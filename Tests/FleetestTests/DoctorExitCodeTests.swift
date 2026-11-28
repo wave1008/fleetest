@@ -31,9 +31,10 @@ final class DoctorExitCodeTests: XCTestCase {
         XCTAssertEqual(body.components(separatedBy: "problems += 1").count - 1, 9,
                        "❌ を出す分岐は9つ(FM text / FM vision / OCR / tool root / xcodebuild / Xcode の版 / simctl list /"
                        + " adb devices / Bridge APK)")
-        XCTAssertTrue(body.contains("if !fm.available { problems += 1 }"), "FM text を数える")
-        XCTAssertTrue(body.contains("if !vision.available, !visionUnsupported { problems += 1 }"),
-                      "FM vision を数える(OS 非対応は数えない)")
+        XCTAssertTrue(body.contains("if !fm.available, !fm.notCheckedInSandbox { problems += 1 }"),
+                      "FM text を数える(サンドボックスの中で確かめられなかった回は数えない)")
+        XCTAssertTrue(body.contains("if !vision.available, !visionUnsupported, !vision.notCheckedInSandbox { problems += 1 }"),
+                      "FM vision を数える(OS 非対応・サンドボックスの中で確かめられなかった回は数えない)")
         XCTAssertTrue(body.contains("if !printRoots() { problems += 1 }"), "tool root の失敗を数える")
     }
 
