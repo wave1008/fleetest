@@ -220,6 +220,26 @@ extension MCPServer {
         }
     }
 
+    /// 手元に `platform` の台が1台も無く、別の機械にはあるときの断り(起こす前に返す)。無ければ nil。
+    /// **`deviceName` が指定され、それが別の機械の台に一致するなら、手元に同じ OS の台があっても断る**(名指しされた台は手元にない)。
+    /// 指定が手元の台に一致する・どこにも一致しないときは従来どおり(後者は呼び手が「台が無い」と言う)
+    static func noLocalDeviceRefusal(profile: String, platform: String,
+                                     local: [ResolvedDevice], elsewhere: [ResolvedDevice],
+                                     deviceName: String? = nil) -> String? {
+        var away = elsewhere.filter { $0.platform == platform }
+        if let deviceName {
+            guard !local.contains(where: { $0.platform == platform && $0.name == deviceName }) else { return nil }
+            away = away.filter { $0.name == deviceName }
+        } else {
+            guard !local.contains(where: { $0.platform == platform }) else { return nil }
+        }
+        guard !away.isEmpty else { return nil }
+        let machines = Set(away.map { MachineDispatch.normalize($0.spec.machine) ?? "local" }).sorted()
+        return "profile \(profile) has no \(platform) device on this machine; its \(platform) device(s) "
+            + away.map(\.name).joined(separator: ", ") + " live on \(machines.joined(separator: ", "))"
+            + " and cannot be operated from here — use `fleetest run --runner <machine>` to run them there"
+    }
+
     /// profile からデバイスを解決する(ft_run_scenario と直接操作系で共通)。iOS は
     /// BridgeProvisioner.provision を伴うため、初回コールドスタートは分単位かかりうる
     func resolveProfileTarget(
@@ -240,11 +260,18 @@ extension MCPServer {
             prologue.append("→ Staged app package(s) into the workspace: " + staged.joined(separator: ", "))
         }
         let platform = platformArg ?? Self.fallbackPlatform(fallback, resolved: resolved)
-        guard let device = resolved.devices.first(where: { $0.platform == platform && (deviceName == nil || $0.name == deviceName) }) else {
+        // 手元の台だけが候補(DSL の `filteringDevices` と同じ判定 = `splitByMachine`)。別の機械の台は起こせない
+        let (localDevices, elsewhereDevices) = resolved.splitByMachine()
+        if let refusal = Self.noLocalDeviceRefusal(
+            profile: profileName, platform: platform, local: localDevices, elsewhere: elsewhereDevices,
+            deviceName: deviceName) {
+            throw MCPError(refusal)
+        }
+        guard let device = localDevices.first(where: { $0.platform == platform && (deviceName == nil || $0.name == deviceName) }) else {
             throw MCPError("profile \(profileName) has no \(platform) device")
         }
         // 2台以上あるのに先頭を使うことを黙らない(回帰の使っている1台目へ黙って向く)。他の台は serial / udid で指せる
-        let sameOS = resolved.devices.filter { $0.platform == platform }
+        let sameOS = localDevices.filter { $0.platform == platform }
         if sameOS.count > 1, deviceName == nil {
             prologue.append("⚠️ profile \(profileName) has \(sameOS.count) \(platform) devices; using the first (\(device.name))."
                 + " To drive another one, drop profile and pass \(platform == "ios" ? "udid" : "serial")"

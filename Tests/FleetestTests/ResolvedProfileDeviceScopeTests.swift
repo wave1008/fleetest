@@ -90,4 +90,15 @@ final class ResolvedProfileDeviceScopeTests: XCTestCase {
         XCTAssertEqual(hosts(scoped), ["local/A"],
                        "\"local\" の明示は「手元」の意味(未指定と同じ扱いにする)")
     }
+
+    func testSplitByMachineMatchesFilteringForLocal() {
+        let p = profile()
+        let split = p.splitByMachine()
+        XCTAssertEqual(split.local.map(\.name), p.filteringDevices(names: [], deviceMachine: "local").devices.map(\.name))
+        XCTAssertEqual(split.local.count + split.elsewhere.count, p.devices.count)
+        XCTAssertTrue(split.elsewhere.allSatisfy { MachineDispatch.normalize($0.spec.machine) != nil })
+        let explicit = make(devices: [device("A", host: "local"), device("B", host: "M1Max")]).splitByMachine()
+        XCTAssertEqual(explicit.local.map(\.name), ["A"])
+        XCTAssertEqual(explicit.elsewhere.map(\.name), ["B"])
+    }
 }

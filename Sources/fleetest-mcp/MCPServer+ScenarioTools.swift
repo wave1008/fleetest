@@ -308,7 +308,12 @@ extension MCPServer {
             if ScenarioDeviceSelection.isDeclared(infos),
                let profileForSelection = try? ProfileResolver.resolve(project: project, runName: profileName) {
                 let selectionPlatform = infos.first?.platform ?? profileForSelection.undeclaredScenarioPlatform
-                let devices = profileForSelection.devices.filter { $0.platform == selectionPlatform }
+                let (localDevices, elsewhereDevices) = profileForSelection.splitByMachine()
+                if let refusal = Self.noLocalDeviceRefusal(
+                    profile: profileName, platform: selectionPlatform, local: localDevices, elsewhere: elsewhereDevices) {
+                    throw MCPError("not run: " + refusal)
+                }
+                let devices = localDevices.filter { $0.platform == selectionPlatform }
                 if let result = ScenarioDeviceSelection.select(
                     infos: infos, candidates: { ScenarioDeviceSelection.profileCandidates(devices: devices) }),
                    let early = try deviceSelectionOutcome(

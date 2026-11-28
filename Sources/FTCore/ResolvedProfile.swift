@@ -243,6 +243,15 @@ public struct ResolvedProfile: Sendable {
         return filtered
     }
 
+    /// 手元(この機械)の台と、別の機械の台に分ける。**手元の定義は `filteringDevices(deviceMachine: "local")` と同一**
+    /// (DSL の `run` と MCP の `ft_run_scenario` / 直接操作が共有する。別々に書くと同じプロファイルで台の選び先が割れる)
+    public func splitByMachine() -> (local: [ResolvedDevice], elsewhere: [ResolvedDevice]) {
+        let local = filteringDevices(names: [], deviceMachine: "local").devices
+        let localKeys = Set(local.map { "\($0.platform)\t\($0.name)\t\($0.spec.machine ?? "")" })
+        let elsewhere = devices.filter { !localKeys.contains("\($0.platform)\t\($0.name)\t\($0.spec.machine ?? "")") }
+        return (local, elsewhere)
+    }
+
     /// `avoiding` のデバイス(MCP が操作しているデバイス。ユーザー決定「避けて、足りなければ警告して使う」)は、**ほかのデバイスで
     /// 本数ぶん足りるなら外す**。本数が分からない(nil = 絞らない)ときは、ほかにデバイスがあれば外す。足りないときだけ足りない
     /// ぶんを加える。本数 0 はその OS の台を外す(`deviceKeepCount`)。**既定値を置かない** —— 呼び出し元が渡し忘れると黙って

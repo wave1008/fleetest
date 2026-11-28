@@ -135,4 +135,44 @@ final class ScenarioDeviceSelectionTests: XCTestCase {
         XCTAssertTrue(code.contains("DeviceRequirementGate.fit"))
         XCTAssertFalse(code.contains("DeviceRequirementMatch.fit("))
     }
+
+    private func rdev(_ name: String, _ machine: String?, _ platform: String = "ios") -> ResolvedDevice {
+        var spec = DeviceSpec(name: name, osVersion: "27.0")
+        spec.machine = machine
+        return ResolvedDevice(platform: platform, spec: spec)
+    }
+
+    func testRefusesWhenOnlyAnotherMachineHasTheDevice() throws {
+        let devices = [rdev("iPhone13", "M1Ultra"), rdev("Pixel", nil, "android")]
+        let refusal = MCPServer.noLocalDeviceRefusal(
+            profile: "ios-device", platform: "ios",
+            local: devices.filter { MachineDispatch.normalize($0.spec.machine) == nil },
+            elsewhere: devices.filter { MachineDispatch.normalize($0.spec.machine) != nil })
+        let text = try XCTUnwrap(refusal)
+        XCTAssertTrue(text.contains("iPhone13") && text.contains("M1Ultra") && text.contains("--runner"), text)
+    }
+
+    func testNoRefusalWhenALocalDeviceExistsOrNothingElsewhere() {
+        let local = [rdev("Sim", nil)]
+        XCTAssertNil(MCPServer.noLocalDeviceRefusal(profile: "p", platform: "ios", local: local, elsewhere: [rdev("Far", "M1Ultra")]))
+        XCTAssertNil(MCPServer.noLocalDeviceRefusal(profile: "p", platform: "ios", local: [], elsewhere: []))
+        XCTAssertNil(MCPServer.noLocalDeviceRefusal(profile: "p", platform: "android", local: [], elsewhere: [rdev("Far", "M1Ultra")]))
+    }
+
+    /// 名指しした台が別の機械にあるなら、手元に同じ OS の台があっても断る(手元の台へ黙って向けない)
+    func testNamedDeviceOnAnotherMachineIsRefusedEvenWithALocalSameOSDevice() throws {
+        let local = [rdev("Sim", nil)], away = [rdev("Far", "M1Ultra")]
+        let text = try XCTUnwrap(MCPServer.noLocalDeviceRefusal(
+            profile: "p", platform: "ios", local: local, elsewhere: away, deviceName: "Far"))
+        XCTAssertTrue(text.contains("Far") && text.contains("M1Ultra") && text.contains("--runner"), text)
+        XCTAssertNil(MCPServer.noLocalDeviceRefusal(profile: "p", platform: "ios", local: local, elsewhere: away, deviceName: "Sim"))
+        XCTAssertNil(MCPServer.noLocalDeviceRefusal(profile: "p", platform: "ios", local: local, elsewhere: away, deviceName: "Nope"))
+        XCTAssertTrue(try MCPServerSourceText.combined().contains("deviceName: deviceName) {"), "resolveProfileTarget が deviceName を渡す")
+    }
+
+    func testResolveProfileTargetAndCandidatesUseTheSharedSplit() throws {
+        let code = try MCPServerSourceText.combined()
+        XCTAssertTrue(code.contains("resolved.splitByMachine()"))
+        XCTAssertTrue(code.contains("profileForSelection.splitByMachine()"))
+    }
 }
