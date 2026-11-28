@@ -164,6 +164,22 @@ extension StepExecutor {
             + " (the swipe lands there but nothing moves)"
     }
 
+    /// 失敗の文言に、直前の探索(同じステップの内蔵探索か1つ前の scrollTo)が撃った見切れの寄せの事実を添える。
+    /// **同じ対象に撃った操作が失敗したときだけ**(対象の鍵が合わなければ黙る)
+    func annotatedWithClipRecovery(_ status: StepResult.Status) -> StepResult.Status {
+        guard case .failed(let message) = status, let element = resolvedElementThisStep,
+              let fact = clipRecoveryFactThisStep ?? clipRecoveryFactFromPreviousStep,
+              !fact.key.isEmpty, fact.key == Self.clipFactKey(element) else { return status }
+        return .failed(message + " (note: " + fact.note + ")")
+    }
+
+    /// 指定した `scrollFrame` が払う軸と違う軸にしか動かないときの注記(flick 用。申告か直下の子の並びで言えるときだけ)
+    static func scrollFrameOtherAxisNote(_ frame: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> String? {
+        guard ContainerGeometry.runsOtherAxis(frame, in: snapshot.elements, vertical: vertical) else { return nil }
+        return "the specified scrollFrame scrolls \(vertical ? "horizontally" : "vertically") only"
+            + " (the flick goes \(vertical ? "vertically" : "horizontally"), so nothing moves)"
+    }
+
     /// 指定した `scrollFrame` が**複数の要素に当たった**ときの申告。`matchDetailed` は
     /// 添字が無ければ `matches[0]` を黙って採るので、同名の容器が並ぶ画面
     /// (Android の `#recycler_view` は1画面に3〜4個)では**preorder 先頭の横カルーセル**を
@@ -255,6 +271,61 @@ extension StepExecutor {
            pendingScrollFrameNote == nil {
             pendingScrollFrameNote = "the specified scrollFrame resolved but leaves nothing to move,"
                 + " so the whole screen was swiped"
+        }
+        return path
+    }
+
+    /// キーボードの帯を除いた範囲の中の払いの余白比(両端)。帯の上に残る領域は横向きで低く(Pixel 4a の横向きで上の約 344px)、
+    /// 通常の余白(.search で始点 0.85 側)だと始点が縁へ寄って掴めない一方、広げすぎるとキーボードの縁へ落ちる。
+    /// 尽きたとき(`ScrollGeometry.minUsableDistance` 未満)は軌跡を作らず、キーボードを閉じる
+    static let keyboardBandSwipeMarginRatio: Double = 0.15
+    /// 軌跡の長さの下限 = タッチの遊び(`androidTouchSlopDp`)の何倍か。指が遊びを越えるまで中身は動かないので、
+    /// 越えた後に動く距離が残る 3 倍を下限にする。下回る帯は軌跡を作らずキーボードを閉じる
+    static let keyboardBandMinSlops: Double = 3
+
+    /// path の無い払いへ、キーボードの帯を除いた範囲の中の軌跡を与える(Android だけ。iOS の枠なしの払いは
+    /// ブリッジ既定の経路があり、キーボード表示中の容器は `scrollContainer` が与える)。
+    /// 作れなければ `closeKeyboardWithoutSideEffects`(戻るキー)で閉じて path なしのまま返す(閉じた後の全画面の払いはキーボードを通らない)。
+    /// 閉じられなければ従来どおり(path なし)で返し、探索の trace に事実を残す。path があるときは何もしない
+    func keyboardSafePath(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse,
+                          step: FlowStep, phase: inout PhaseAccumulator) async throws -> FTSwipePath? {
+        guard path == nil, isAndroid, KeyboardWait.isShown(snapshot) else { return path }
+        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
+                                                 screen: snapshot.screen).frame
+        guard let keyboard else { return path }
+        // **`ScrollGeometry.viewport` は使わない**: 帯が中心線をまたぐ(横向きでキーボードが画面の半分超を占める)と画面全体を返す =
+        // 全画面の払いに戻ってキーボードの上を通る。端に付いた帯だけを見て、残りの帯(キーボードの上/下)を直接採る
+        let screen = snapshot.screen
+        let band: FTRect? = {
+            if keyboard.y + keyboard.height >= screen.y + screen.height - 1 {
+                return FTRect(x: screen.x, y: screen.y, width: screen.width, height: keyboard.y - screen.y)
+            }
+            if keyboard.y <= screen.y + 1 {
+                let top = keyboard.y + keyboard.height
+                return FTRect(x: screen.x, y: top, width: screen.width, height: screen.y + screen.height - top)
+            }
+            return nil
+        }()
+        let scrollDirection = FTScrollDirection.allCases.first { $0.swipe == direction } ?? .down
+        let vertical = scrollDirection == .up || scrollDirection == .down
+        let slop = ScrollGeometry.androidTouchSlopDp * driver.pointScale
+        let container = band.flatMap { band in
+            Self.keyboardScrollContainer(in: snapshot, vertical: vertical)
+                .flatMap { ScrollGeometry.intersection($0.frame, band) } ?? band
+        }
+        if let band, band.height > 0, let container,
+           var made = ScrollGeometry.path(container: container, viewport: band, direction: scrollDirection,
+                                          startMarginRatio: Self.keyboardBandSwipeMarginRatio,
+                                          endMarginRatio: Self.keyboardBandSwipeMarginRatio),
+           made.distance >= Self.keyboardBandMinSlops * slop {
+            made = ScrollGeometry.compensatingTouchSlop(made, slop: slop, viewport: band)
+            scrollSearchTrace.append("keyboard on screen: swipe kept inside \(Self.traceRectText(band))")
+            return made
+        }
+        if case .closed = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
+            scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: closed it before swiping")
+        } else {
+            scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: could not close it, swiped anyway")
         }
         return path
     }
@@ -406,19 +477,8 @@ extension StepExecutor {
     /// 端と申告した容器の**内側**に、同じ列(縦の送りなら容器の中央の x を含む)で同じ軸の、その向きへ送れると申告する
     /// scrollable があるか。あれば端ではない: 外側の ScrollView が [forward] だけでも、バーが戻った後の内側の一覧は
     /// backward を持ち、ブリッジの /scrollAction はその一覧を送る(11/4 の探索 = 12周目の所見 ⑧。同期相手: AndroidRunner の
-    /// BridgeRouter.nestedSenderInColumn)。軸は向きの名前(up/down・left/right)か子の並び(`ContainerGeometry.childrenFlow`)で
+    /// BridgeRouter.nestedSenderInColumn)。軸は向きの名前(up/down・left/right)か子の並び(`ContainerGeometry.directChildrenFlow`)で
     /// 決まるものだけ数え、決まらない内側は数えない(分からないものを「送れる」の根拠にしない)
-    /// preorder で `container` の直後から、一段深い要素だけ(深さが戻ったら終わり)
-    static func directChildren(of container: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo] {
-        guard let start = elements.firstIndex(where: { $0.ref == container.ref }) else { return [] }
-        var out: [ElementInfo] = []
-        for e in elements[(start + 1)...] {
-            if e.depth <= container.depth { break }
-            if e.depth == container.depth + 1 { out.append(e) }
-        }
-        return out
-    }
-
     static func nestedScrollableMoves(inside container: ElementInfo, in snapshot: SnapshotResponse,
                                       finger: FTSwipeDirection, vertical: Bool) -> Bool {
         guard let start = snapshot.elements.firstIndex(where: { $0.ref == container.ref }) else { return false }
@@ -433,7 +493,7 @@ extension StepExecutor {
             let named = actions.contains { vertical ? ($0 == "up" || $0 == "down") : ($0 == "left" || $0 == "right") }
             // 並びは**直接の子**(preorder で一段深い要素)だけで見る。枠の中の全要素で見ると、一覧の上に浮かぶ FAB や
             // 下のバーまで数えて列が揃わず nil になった(E2EY-Android の横向き・FAB が x=2640)
-            let flow = ContainerGeometry.childrenFlow(of: candidate, in: Self.directChildren(of: candidate, in: snapshot.elements))
+            let flow = ContainerGeometry.directChildrenFlow(of: candidate, in: snapshot.elements)
             if named || flow == (vertical ? .alongY : .alongX) { return true }
         }
         return false

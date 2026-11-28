@@ -394,7 +394,7 @@ extension StepExecutor {
                 intent: .search,
                 // **座標も逆向きで作り直す**(path は向きを内包している)
                 path: scrollPath(step: recovery, intent: .search, in: snapshot),
-                phase: &phase)
+                guardingKeyboardIn: snapshot, step: recovery, phase: &phase)
             if !swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { ghostLeftInertia = true }
             ghostTrace.append("\(traceRect(element.frame)) in \(container.map(traceRect) ?? "no container"): swiped \(recovery.direction ?? "?")")
             ghostSwipes += 1
@@ -820,7 +820,8 @@ extension StepExecutor {
                     .notFound,
                     "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? "")
                         + (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot)
-                            ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped)))
+                            ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
+                                                     hasScrollContainer: Self.hasScrollContainer(hintSnapshot)))
                                 + Self.scrollOffHint(step, in: hintSnapshot))
                         + Self.truncationHint(hintSnapshot)
                         + keyboardClause

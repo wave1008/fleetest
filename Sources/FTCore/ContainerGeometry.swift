@@ -22,12 +22,12 @@ public enum ContainerGeometry {
             // 数える(推測で外さない)。横に並ぶ容器を縦の探索で数えると、縦の一覧と合わせて2つになり払い直しも案内も出なかった
             if !ScrollActionsAxis.declares(element.scrollActions, vertical: true),
                !ScrollActionsAxis.declares(element.scrollActions, vertical: false),
-               let flow = childrenFlow(of: element, in: snapshot.elements),
+               let flow = directChildrenFlow(of: element, in: snapshot.elements),
                vertical ? flow == .alongX : flow == .alongY { continue }
             // 横の払い直しは、横へ動くと言える容器(申告か子の横の並び)だけを数える(DR-190)。並びの決まらない全画面の容器を
             // 「横の唯一の容器」にして、縦の本体の中央をもう一度払っていた(SUT Store の iOS の並べ替えチップ・XCUITest の木)
             if !vertical, !ScrollActionsAxis.declares(element.scrollActions, vertical: false),
-               childrenFlow(of: element, in: snapshot.elements) != .alongX { continue }
+               directChildrenFlow(of: element, in: snapshot.elements) != .alongX { continue }
             if found.contains(where: { sameFrame($0.frame, element.frame) }) { continue }
             found.append(element)
         }
@@ -35,6 +35,39 @@ public enum ContainerGeometry {
     }
 
     enum ChildrenFlow { case alongX, alongY }
+
+    /// 容器の直下の子。**木の部分木(preorder で深さが戻るまで)があれば、その中で最も浅い深さの要素**(固定の +1 にしない =
+    /// Android のブリッジは間引いた入れ物を挟んで子を depth+2 以下に出す。部分木に入らない兄弟 = 一覧の上に浮かぶ FAB は数えない)。
+    /// **部分木が空の平らな木**(Flutter の横向き = 子が容器と同じ深さに並ぶ)だけ、容器の枠に収まる要素のうち一番外側のもの
+    /// (別の候補の枠に収まる要素 = ボタンの中のラベルを外す・容器と同じ枠の入れ物は数えない)
+    static func directChildren(of container: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo] {
+        if let start = elements.firstIndex(where: { $0.ref == container.ref }) {
+            var subtree: [ElementInfo] = []
+            for e in elements[(start + 1)...] {
+                if e.depth <= container.depth { break }
+                subtree.append(e)
+            }
+            if let shallowest = subtree.map(\.depth).min() { return subtree.filter { $0.depth == shallowest } }
+        }
+        let f = container.frame
+        func inside(_ a: FTRect, _ b: FTRect) -> Bool {
+            a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1
+        }
+        func sameFrame(_ a: FTRect, _ b: FTRect) -> Bool { inside(a, b) && inside(b, a) }
+        let contained = elements.filter {
+            $0.ref != container.ref && $0.frame.width > 0 && $0.frame.height > 0
+                && inside($0.frame, f) && !sameFrame($0.frame, f)
+        }
+        return contained.filter { e in
+            !contained.contains { o in o.ref != e.ref && inside(e.frame, o.frame) && !sameFrame(e.frame, o.frame) }
+        }
+    }
+
+    /// 軸を決める並びは**直下の子だけ**で見る(`childrenFlow` に木全体を渡すと、子の中の文字が段をずらして並びを言えず、
+    /// 横のカルーセルが「縦に動かせる唯一の容器」に数えられた。容器の軸の判定は全部ここを通す = `scrollFrameRunsOtherAxis` と同じ取り方)
+    static func directChildrenFlow(of container: ElementInfo, in elements: [ElementInfo]) -> ChildrenFlow? {
+        childrenFlow(of: container, in: directChildren(of: container, in: elements))
+    }
 
     /// 容器の中の子が横に並ぶ(`alongX` = 横へ動く容器)か縦に積まれる(`alongY`)か。起点の座標が 2 点以内に揃うのを「同じ段・同じ列」と数える。
     /// 子が 3 つ未満・どちらにも揃わないときは nil(並びと言えない = 呼び手は推測で埋めない)。縦横比は使わない(横向きの低い縦の一覧が横に見える)
@@ -51,6 +84,18 @@ public enum ContainerGeometry {
         if ys <= 2, xs > 2 { return .alongX }
         if xs <= 2, ys > 2 { return .alongY }
         return nil
+    }
+
+    /// 容器が払う軸(`vertical`)と**違う軸にしか動かない**か。申告した向きがあればそれが全て、無ければ直下の子の並び。言い切れなければ false
+    static func runsOtherAxis(_ container: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
+        if let actions = container.scrollActions,
+           ScrollActionsAxis.declares(actions, vertical: true) || ScrollActionsAxis.declares(actions, vertical: false) {
+            return ScrollActionsAxis.declaresOnlyOtherAxis(actions, vertical: vertical)
+        }
+        // **直下の子だけで並びを見る**: 子の中の文字(ボタンの中のラベル)まで数えると段がずれて並びを言えず、横のタブ列に
+        // 縦の向きを案内した(CMP の iOS の `#stab_row`)
+        guard let flow = directChildrenFlow(of: container, in: elements) else { return false }
+        return vertical ? flow == .alongX : flow == .alongY
     }
 
     /// **容器をツリーから推測して行う補正**の殺しスイッチ。`FT_CONTAINER_INFERENCE=off` で

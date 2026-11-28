@@ -54,6 +54,7 @@ tap(x: 120, y: 640)                    // only when no selector is available
   (`did not touch <selector>: where its frame is, the screen shows the text of <element> … (nothing was touched)`).
   In inapp-boost mode this applies even though the in-app bridge could reach the element through the cover, because a person
   could not press it. On Android the tool presses and adds a note instead.
+- **On Android, when a dialog is covered by your own full-screen scrim (a View) that has neither a label nor a `testID`**: the tool cannot see the scrim, so a `tap` / `type` on an element behind it succeeds with no note and the dialog stays open (`type` puts the value into the field behind). Give the scrim a label (`accessibilityLabel`) and the tool sees it as a cover and refuses with "centre is covered". Do not operate behind an open dialog, and after a press or typing check that the dialog is not still there.
 - **When the app has crashed and another app is in front**: if the launched app's process is gone and the screen's tree belongs
   to another app, the step fails without touching or checking anything in that tree (so an element with the same `#id` in
   another app is never operated by mistake).
@@ -89,6 +90,8 @@ tap(x: 120, y: 640)                    // only when no selector is available
   `.plain` button that is tappable only on its text gets a separate note instead: `in-app activated the element at
   its activation point, which is not the centre of its frame that a coordinate tap presses (activation point (x, y),
   centre (x, y))` (machine-readable: `inapp-activation-point-off-centre`; SwiftUI and UIKit apps only).
+  When the app's hit test says a real touch lands on another element of the screen instead (for example the
+  grabber of a collapsed sheet over a row behind it), the step is refused before anything is touched.
 - Coordinate taps: use them only when the app exposes nothing selectable at that spot.
 
   | Use case | Guidance |

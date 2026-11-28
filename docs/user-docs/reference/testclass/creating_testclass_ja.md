@@ -250,6 +250,7 @@ class Checkout {
   `.homeButton`(`appSwitcher()` が使えないデバイス = ホームボタンのある iPhone。Android と iPad は該当しません)・
   `.minOS(ios: "18")` / `.minOS(android: "15")`・`.model("iPhone 1*")`・`.os("iOS 27*")`。`.model` / `.os` はセレクタと同じ `*` と `||` のパターンで、
   `.os` は OS 名から書きます(`"27*"` ではなく `"iOS 27*"`)。
+- `.minOS(ios:)` と `.minOS(android:)` は別の条件で、それぞれ自分の OS の台だけを制約します。`.minOS(android: "13")` だけを書いても iOS の台は外れず、`.minOS(ios: "27")` だけを書いても Android の台は外れません(両 OS の下限を1つの `@RequiresDevice` に並べて書けます)。OS を絞るときは `.os`(`.os("Android*")` / `.os("iOS*")`)を併せて書きます。
 - 条件はリテラルで書きます。変数・誤ったパターン・OS 名の無い `.os`・矛盾する条件・空の並びはコンパイルエラーです。
   `@RunInOrder` / `@RunOnSingleDevice` / `@RunOnSingleMachine` のクラスの `@Test` 単位の宣言もコンパイルエラーです(クラスに書きます)。
 - fleetest は配る前に各デバイスの性質を読みます。プロファイルの台数より少なく準備するときは、条件の組ごとに合うデバイスを1台残します。
@@ -281,6 +282,7 @@ class Checkout {
 - `beforeRun()` はデバイスも compose.yaml のサーバーも使えず、宛先の許可とデータセットの上書きは走ったマシンのものです。マシンごとの準備は `run-setup.sh` / `beforeAll()` に置きます。
 - `afterRun()` はテストが失敗した run でも走ります(中断・異常終了では走らず、合否にも数えません)。合否の前提にしないでください。`@RunHooks` があるプロジェクトの `--fleet` は断られます。
 - 共有サーバーを初期化する `beforeRun()` は、同じサーバーを同時に使う別の run を壊すことがあります(MCP は `ft_run_scenario` の呼び出しごとに `beforeRun()` が走ります)。他の run が動いていても壊れない形で書きます。
+- `.minOS(ios:)` / `.minOS(android:)` は自分の OS の台だけを制約します。`.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るときは `.os("Android*")` / `.os("iOS*")` を併せて書きます。
 
 ### Link
 - [index](../../index_ja.md)

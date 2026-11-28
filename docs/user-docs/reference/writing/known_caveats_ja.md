@@ -192,6 +192,7 @@
 ### スクロール(scrollTo, scrollDown, withScrollDown, scrollFrame, …)
 
 - [iOS の inapp-boost モードの送りは慣性を持たない](../commands/scroll_ja.md#注意点) — 1回の送りは xcuitest(MCP)より短く(SwiftUI・UIKit・React Native で約半分)、scrollDown() の後に見えている前提で書いた tap・exist はモードで割れます。行き先は scrollTo か tap(scroll:) で書きます(探索は進んだ距離で数えるので、作成時に届けば本番でも届きます)。キーボードは先に閉じます。
+- [scrollToBottom() の後に非同期で足される末尾の行](../commands/scroll_ja.md#注意点) — 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗・再試行ボタン等)は窓の下に残ることがあります。`exist(..., scroll: .down)` や `tap(..., scroll: .down)` で探します。
 
 ### select, lastElement
 - [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。
@@ -228,6 +229,7 @@
 - [スクロールで隠れた対象がナビバーの下にあると scroll: が要る](../commands/tap_ja.md#注意点) — `scroll:` が無いと何も押さず失敗し、向きを案内します。`scroll: .up` 等を書きます。
 - [対象が見つからず手前の窓やモーダルがツリーから外しているときは失敗文が名指す](../commands/tap_ja.md#注意点) — 失敗文が窓やモーダルを名指ししても、`waitSeconds:` を伸ばして待つのは無駄です(閉じるまで対象は戻りません)。前のステップで閉じるか `irregularHandler` で宣言します。
 - [重なりの順を知れない画面では推測せず対象の中心を押す](../commands/tap_ja.md#注意点) — SwiftUI・Compose Multiplatform・Flutter・xcuitest・MCP 操作が該当し、覆われていると別の物を押します。ただし iOS は(どちらのモードでも)、対象の枠に重なる要素の文字が描かれていれば押さずに失敗します。
+- [Android でラベルも testID も無い自前の暗幕は見えない](../commands/tap_ja.md#注意点) — 全面を覆う自前の View でダイアログを覆うと、裏の要素への `tap` / `type` が注記なしで成功し、ダイアログは開いたままです。暗幕に `accessibilityLabel` を付け、ダイアログを開いたまま裏を操作せず、押した後にダイアログが残っていないかを確かめます。
 - [アプリが落ちて別のアプリが前面のときは失敗する](../commands/tap_ja.md#注意点) — 同じ `#id` を持つ別のアプリを誤って操作しないための断りです。
 - [tap は対象が enabled になるまで待ってから実行する](../commands/tap_ja.md#注意点) — `waitSeconds:`(既定 5 秒)まで待ち、なお無効でもそのまま実行します。
 - [要素が現れるまでの待ちは短い(約 0.7 秒)](../commands/tap_ja.md#注意点) — 遷移後に遅れて出る要素は `tap("#btn", waitSeconds: 5)` か `waitForDisplay` で待ちます。
@@ -313,6 +315,7 @@
 - [共有サーバーを初期化する beforeRun() は、同時に使う別の run を壊すことがある](../testclass/creating_testclass_ja.md#注意点) — MCP は `ft_run_scenario` の呼び出しごとに走ります。他の run が動いていても壊れない形で書きます。
 - [@RunOnSingleMachine はマシン間で負荷を分けられなくなる](../testclass/creating_testclass_ja.md#注意点) — beforeAll() やデータを1つにまとめたいときと、beforeAll() から run メモ経由で値を渡すクラスにだけ使います。
 - [@RequiresDevice / @ExcludesDevice はアプリを起動せずにデバイスの性質を読む](../testclass/creating_testclass_ja.md#注意点) — 接続していない iOS の物理端末は最後に見えた OS を返し、折りたためる Android の物理端末は `.foldable` ではなく、`avdmanager` が失敗すると Emulator の機種名は読めません。実行プロファイルの外のデバイスと `.tag(...)` はまだ使えません。
+- [`.minOS(android:)` / `.minOS(ios:)` は自分の OS の台だけを制約する](../testclass/creating_testclass_ja.md#注意点) — `.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るなら `.os("Android*")` / `.os("iOS*")` を併せて書きます。
 - [@RunOnSingleDevice はそのクラスの並列が無くなり、順番も決まらない](../testclass/creating_testclass_ja.md#注意点) — 防げるのはそのクラスの中の同時実行だけです。
 - [ロックの中でロックを呼ぶとエラーになる](../commands/run_lock_ja.md#注意点) — 入れ子はキーが同じでも別でもエラーです。要るキーは全部1回の呼び出しで渡します(ロックを取るヘルパー関数をロックの中から呼ぶのも入れ子です)。
 - [同時に走らせる必要が無いテストはロックより @RunInOrder を検討する](../commands/run_lock_ja.md#注意点) — `@RunInOrder` のクラスはテストを1台のデバイスで順に流すので、ロックが要りません。
@@ -348,7 +351,7 @@
 - [iOS の xcuitest モードでは scrollToTop() で更新が1回余分に走ることがある](ui_component_patterns_ja.md#引っ張って更新) — `#id` の無い一覧などで起きます。更新回数の検証は `scrollToTop()` より前に済ませます。
 - [Flutter の iOS でも scrollToTop() で更新が走ることがある](ui_component_patterns_ja.md#引っ張って更新) — 更新が走ることがあり、調査中です。更新回数を検証するシナリオでは、回数を読むのを `scrollToTop()` より前に済ませます。
 - [更新回数を検証するシナリオは scrollToTop() の後に回数を読まない](ui_component_patterns_ja.md#引っ張って更新) — 上の2件に共通の回避策で、回数の検証はそれより前に済ませます。
-- [Android は全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。
+- [Android は一覧が決まっていれば全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。ボトムシートを開いたまま一覧が決まらない `scrollToTop()` / `scrollUp()` / `swipe` は、画面中央がシートの暗幕なので払わずに断ります。中の一覧を `scrollFrame:` で名指します。
 
 ### アニメーション(フェード・切り替え)
 - [Flutter の AnimatedOpacity は iOS では非表示にしてもツリーから消えない](ui_component_patterns_ja.md#アニメーションフェード切り替え) — Android(実機・Emulator)では消えます。OS で結果が違うので、「要素が無いこと」を可視性の根拠にせず、アプリの echo か `checkIsON` / `checkIsOFF` で判定します。

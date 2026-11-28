@@ -22,7 +22,9 @@ extension StepExecutor {
         let snapshot = settledBefore.snapshot
         let hasKeyboard = KeyboardWait.isShown(snapshot)
         let path = hasKeyboard ? scrollPath(step: step, intent: .gesture, in: snapshot) : nil
-        let viaXCUITest = try await swipeWithFallback(direction, path: path, phase: &phase)
+        if let refusal = scrimStartRefusal(path: path, step: step, in: snapshot, finger: direction, intent: .gesture, action: "swipe") { return refusal }
+        let viaXCUITest = try await swipeWithFallback(direction, path: path, guardingKeyboardIn: snapshot, step: step,
+                                                      phase: &phase)
         // 慣性が止まるまで待つ。ランナー側は /swipe を整定対象から外している(そこで待っても
         // budget 内に収束しないため)ので、直後に tap する書き方をここで支える
         let settled = skippingSettle(step) ? true : try await settledSignature(phase: &phase).settled
@@ -132,10 +134,13 @@ extension StepExecutor {
                 noteCodesThisStep.insert(.scrollFrameMissing)
                 return StepOutcome(status: failed(
                     .notFound,
-                    Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: sentSwipes)))
+                    Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: sentSwipes,
+                                                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest))))
             }
             let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) }
+            if let latest, let refusal = scrimStartRefusal(path: path, step: step, in: latest, finger: direction, intent: .search, action: "scroll") { return refusal }
             if try await swipeWithFallback(direction, intent: .search, path: path,
+                                           guardingKeyboardIn: latest, step: step,
                                            phase: &phase) { viaXCUITest = true }
             sentSwipes += 1
             // 続けて投げるとフリングの停止だけに消費されて空振りする(Android 実測)。
@@ -204,6 +209,8 @@ extension StepExecutor {
         var seenSignatures = Set<String>()
         var unchanged = 0
         var reachedEdge = false
+        // 端を、払って確かめずに木の申告(`declaredAtEdge`)だけで確定した。外側の自前の折りたたみ(木に居ない)が残っていても申告は端と言う
+        var edgeFromDeclarationOnly = false
         var sawUnsettled = false
         // 送りの間に見えている中身が一度でも変わった(または確かに動かしたと申告された)か。
         // false のまま「端」と確定した = 1行も動いていない(端に着いたのと区別して言う)
@@ -327,7 +334,8 @@ extension StepExecutor {
                 noteCodesThisStep.insert(.scrollFrameMissing)
                 return StepOutcome(status: failed(
                     .notFound,
-                    Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: sentSwipes)))
+                    Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: sentSwipes,
+                                                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: settled.snapshot))))
             }
             previous = contentSignature
             // **Android の AX 申告で「もう動かせない」と分かるなら、確かめの1本を送らずに端と確定する**
@@ -338,6 +346,7 @@ extension StepExecutor {
             let scrollingElement = Self.scrollContainerElement(step: step, in: settled.snapshot, vertical: vertical)
             if Self.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
                 reachedEdge = true
+                edgeFromDeclarationOnly = true
                 break
             }
             if let jump, let container = Self.webViewContainer(in: settled.snapshot),
@@ -359,6 +368,8 @@ extension StepExecutor {
                 continue
             }
             let path = scrollPath(step: step, intent: .edge, in: settled.snapshot)
+            if let refusal = scrimStartRefusal(path: path, step: step, in: settled.snapshot, finger: direction, intent: .edge,
+                                               action: step.action ?? "scrollToEdge") { return refusal }
             // **行が逆順の容器(RN の反転一覧)へは Android の a11y の scroll 操作を使わず、容器の中のストロークで払う**:
             // 端送りの Android は a11y の操作で先に送るが、反転一覧はその向きも鏡映で、最新の端から scrollToTop が
             // 居る側へ送って「動かない = 端」と ✅ にした(60周目 amax F2)。指の払いは見た目どおりに効く(scrollUp は 4/4 で動いた)
@@ -375,7 +386,8 @@ extension StepExecutor {
                 sentSwipes += 1
                 continue
             }
-            let swipedViaXCUITest = try await swipeWithFallback(direction, intent: .edge, path: path, phase: &phase)
+            let swipedViaXCUITest = try await swipeWithFallback(direction, intent: .edge, path: path,
+                                                                guardingKeyboardIn: settled.snapshot, step: step, phase: &phase)
             if swipedViaXCUITest { viaXCUITest = true }
             sentSwipes += 1
             // 端を申告しない構成のときだけ、次の周回で中身の動いた量を基準と比べる
@@ -445,6 +457,10 @@ extension StepExecutor {
                 + " that edge, or the swipes did not reach a scrolling list"
                 + (aimed ? "" : " (pass scrollFrame: to aim at the list)"))
         }
+        if edgeFromDeclarationOnly {
+            notes.append("took the edge from the scroll declaration alone — no swipe was sent to confirm it, so a collapsing header or"
+                + " other scrolling the tree does not show may still be unscrolled")
+        }
         if let note = pendingScrollFrameNote { notes.append(note) }
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if hintJumps > 0 { notes.append("\(hintJumps) long drag(s) from scroll hints") }
@@ -487,7 +503,15 @@ extension StepExecutor {
             if let rect = step.scrollFrameRect {
                 container = rect
             } else if let locator = step.scrollFrame {
-                container = ScrollFrameResolution.resolve(locator, in: snapshot)?.frame
+                // 払う軸に動けない先頭は、払う軸を申告する一致へ移す。移せないまま軸違いの枠を払う回と複数の一致は注記する
+                // (`scrollContainer` と同じ注記。flick は払った後の前後比較をしないので、撃つ前の木で言えることを言う)
+                let picked = ScrollFrameResolution.resolve(locator, in: snapshot, vertical: kind.isVertical)
+                container = picked?.frame
+                if let picked, pendingScrollFrameNote == nil {
+                    pendingScrollFrameNote = Self.scrollFrameNote(picked, in: snapshot)
+                        ?? Self.ambiguousScrollFrameNote(locator, picked: picked, in: snapshot)
+                        ?? Self.scrollFrameOtherAxisNote(picked, in: snapshot, vertical: kind.isVertical)
+                }
             } else {
                 container = snapshot.screen
             }
@@ -498,7 +522,8 @@ extension StepExecutor {
                 noteCodesThisStep.insert(.scrollFrameMissing)
                 return StepOutcome(status: failed(
                     .notFound,
-                    Self.scrollFrameFailFastMessage(step, action: "flick", swipes: 0)))
+                    Self.scrollFrameFailFastMessage(step, action: "flick", swipes: 0,
+                                                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot))))
             }
             if let container {
                 path = ScrollGeometry.flickPath(
@@ -541,6 +566,20 @@ extension StepExecutor {
         if !settled { note(.settleCapped, into: &notes) }
         return StepOutcome(status: .passed,
                            driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
+    }
+
+    /// 払いの始点がブリッジ既定のまま(path も scrollFrame も無い)で、そこが全面を覆う押せる要素の上なら、撃たずに断る
+    /// (判定は `ScrollStartCover`。枠なしの scrollUp / swipe / scrollToEdge / scrollTo の探索が共通で通る)。
+    /// 撃つと暗幕を押してボトムシートが閉じた(Android の View・CMP)。閉じたシートは戻せないので撃つ前に言う。
+    /// **Android だけ**(観測したのは Android・始点はブリッジ既定の点 = `androidDefaultSwipeStart`。iOS の既定の始点は別で、clickable も申告しない)
+    func scrimStartRefusal(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse,
+                           finger: FTSwipeDirection, intent: FTSwipeIntent, action: String) -> StepOutcome? {
+        guard isAndroid, path == nil, step.scrollFrame == nil, step.scrollFrameRect == nil,
+              let scrim = ScrollStartCover.coveringScrim(
+                in: snapshot, at: ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen))
+        else { return nil }
+        return StepOutcome(status: failedWithoutKind(
+            ScrollStartCover.refusalMessage(action: action, name: TapTargetGeometry.describe(scrim))))
     }
 
     // **座標タップ**(`tap(x:y:)`)。要素解決を一切通さない = アプリが要素を1つも公開しない
@@ -753,6 +792,17 @@ extension StepExecutor {
             noteCodesThisStep.insert(.refLessInputOnOtherApp)
         }
     }
+
+    /// iOS の swipe 系の操作が通った直後に SpringBoard の覆いが前面へ出ていたら注記 `cover-opened-by-swipe` を立てる(合否は変えない・
+    /// 何も撃ち返さない)。照会は `systemUICovering`(セッションを触らない読み取り)の1往復。答えられない・失敗は何も言わない
+    func noteCoverOpenedBySwipe(action: String) async {
+        guard !isAndroid, Self.coverProbeActions.contains(action) else { return }
+        if case .value(let surface) = await ForegroundState.coveringProbe(driver), surface != nil {
+            noteCodesThisStep.insert(.coverOpenedBySwipe)
+        }
+    }
+
+    static let coverProbeActions: Set<String> = ["swipe", "swipeBy", "swipeElementToElement"]
 
     // ロケータ指定のない type はフォーカス中の要素へ送る(直前の tap でフォーカスした欄など)。
     // ref: nil = ブリッジがフォーカス中要素へ入力(iOS/Android とも)。ロケータ解決を挟まない。

@@ -167,6 +167,51 @@ final class OtherLayerOcclusionTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.touchLandsOnCoverInstead(lands([4], unresolved: [2]), target: 2, covers: [cover]), "引けない ref")
         XCTAssertNil(TapTargetGeometry.touchLandsOnCoverInstead(nil, target: 2, covers: [cover]), "答えられない")
     }
+
+    /// OI-414: 畳んだシートのグラバー(枠は中心を含まないが当たり判定だけ広い)。中心を含むシートの子として聞く相手に入る
+    private func grabberTree() -> [ElementInfo] {
+        [element(1, "other", "root", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 0),
+         element(2, "button", "row_main_08", FTRect(x: 0, y: 755, width: 402, height: 74), depth: 1),
+         element(3, "other", "sheet", FTRect(x: 0, y: 700, width: 402, height: 174), depth: 1),
+         element(4, "other", "grabber", FTRect(x: 175, y: 796, width: 52, height: 3), depth: 2)]
+    }
+
+    func testUnrelatedLandsCandidatesTakeTheSheetAndItsChildrenButNotTheLineage() {
+        let tree = grabberTree()
+        let target = tree[1]
+        // 根は深さで祖先と読まれるので除く。シートとその子のグラバーを聞く
+        XCTAssertEqual(TapTargetGeometry.unrelatedLandsCandidates(for: target, in: tree).map(\.ref).sorted(), [3, 4])
+        XCTAssertEqual(TapTargetGeometry.unrelatedLandsCandidates(for: tree[3], in: tree).map(\.ref).contains(2), true)
+        // 中心を含む別の要素が上限を超える子を持つなら聞かない
+        var big = tree
+        for i in 0..<(TapTargetGeometry.unrelatedLandsAskLimit + 1) {
+            big.append(element(10 + i, "other", "c\(i)", FTRect(x: 0, y: 0, width: 1, height: 1), depth: 2))
+        }
+        XCTAssertTrue(TapTargetGeometry.unrelatedLandsCandidates(for: target, in: big).isEmpty)
+    }
+
+    /// 断る材料は「対象の view を引けて・対象に届かず・聞いた木の別の要素に届く」だけ(両方向)
+    func testTouchLandsOnUnrelatedElementOnlyOnPositiveEvidence() {
+        let tree = grabberTree()
+        let asked = [tree[2], tree[3]]
+        let centre = (x: tree[1].frame.centerX, y: tree[1].frame.centerY)
+        func lands(_ refs: [Int], unresolved: [Int] = []) -> TouchLandsResponse {
+            TouchLandsResponse(receiver: "_UIGrabber", lands: refs, unresolved: unresolved)
+        }
+        XCTAssertEqual(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([4]), target: 2, centre: centre, asked: asked)?.ref, 4)
+        XCTAssertNil(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([2, 4]), target: 2, centre: centre, asked: asked), "対象にも届く(自前描画)")
+        XCTAssertNil(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([]), target: 2, centre: centre, asked: asked), "木の要素に届かない(木に無い透明な欄)")
+        XCTAssertNil(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([4], unresolved: [2]), target: 2, centre: centre, asked: asked), "対象の view を引けない")
+        XCTAssertEqual(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([4], unresolved: [3]), target: 2, centre: centre, asked: asked)?.ref, 4,
+                       "別の要素の引けない ref は対象に届かない事実を変えない")
+        XCTAssertNil(TapTargetGeometry.touchLandsOnUnrelatedElement(nil, target: 2, centre: centre, asked: asked), "答えられない(xcuitest モード)")
+        XCTAssertNil(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([9]), target: 2, centre: centre, asked: asked), "聞いていない ref")
+        // 届いた先の枠が対象の中心を含むなら断らない(対象と同じ枠の透明なボタンの兄弟・シート自身)
+        XCTAssertNil(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([3]), target: 2, centre: centre, asked: asked),
+                     "枠が中心を含む要素に届いただけでは断らない")
+        XCTAssertEqual(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([3, 4]), target: 2, centre: centre, asked: asked)?.ref, 4,
+                       "中心を含まない要素にも届けば、その要素で断る")
+    }
 }
 
 /// DSL の tap: 門が開く木で `hitTest(query:)` が false のときだけ撃たずに断る
@@ -274,6 +319,25 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
             let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
                 .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
             XCTAssertEqual(driver.taps.count, 1, "\(String(describing: lands)): 撃たれなかった \(outcome.status)")
+        }
+    }
+
+    /// OI-414: 覆いの候補に無いグラバーに本物のタッチが届くと言い切れたら、撃たずに断る(中心を含む別の要素があるタップだけ聞く)
+    func testTouchLandingOnAnUnrelatedTreeElementRefusesEvenWithoutACoverCandidate() async {
+        let tree = [element(1, "other", "root", "root", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 0),
+                    element(2, "button", "row_main_08", "本文 08", FTRect(x: 0, y: 755, width: 402, height: 74), depth: 1),
+                    element(3, "other", "sheet", "sheet", FTRect(x: 0, y: 700, width: 402, height: 174), depth: 1),
+                    element(4, "other", "grabber", "Sheet Grabber", FTRect(x: 175, y: 796, width: 52, height: 3), depth: 2)]
+        for (lands, fires) in [(TouchLandsResponse(receiver: "_UIGrabber", lands: [4], unresolved: []), false),
+                               (TouchLandsResponse(receiver: "HostingView", lands: [2], unresolved: []), true),
+                               (TouchLandsResponse(receiver: "Field", lands: [], unresolved: []), true)] {
+            let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true), lands: lands)
+            let outcome = await StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false,
+                                             tunables: RunTunables())
+                .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 08")))
+            XCTAssertEqual(driver.landsAsked.first?.first, 2, "\(outcome.status) \(outcome.notes)")
+            XCTAssertEqual(driver.taps.isEmpty, !fires, "\(lands): \(outcome.status)")
+            if !fires, case .failed(let message) = outcome.status { XCTAssertTrue(message.contains("lands on"), message) }
         }
     }
 
@@ -526,7 +590,8 @@ final class AXHitProbeWiringTests: XCTestCase {
 
     func testAskedOnlyWhenTheInAppBridgeIsPrimary() async {
         let (inApp, executor) = await run(inAppPrimary: true)
-        XCTAssertEqual(inApp.landsAsked, [[3]])
+        // 中心の覆いの候補(3)に加え、系統の外で中心を含む要素(2)も1回の問い合わせで聞く(OI-414 の届いた先の判定)
+        XCTAssertEqual(inApp.landsAsked, [[3, 2]])
         XCTAssertEqual(executor.lastInteraction?.axHitSuspect, "#txt_title")
         let (xcuitest, _) = await run(inAppPrimary: false)
         XCTAssertTrue(xcuitest.landsAsked.isEmpty, "答えの無い XCUITest へ聞いた: \(xcuitest.landsAsked)")
@@ -535,5 +600,34 @@ final class AXHitProbeWiringTests: XCTestCase {
     func testActivatePressDropsTheSuspect() async {
         let (_, executor) = await run(inAppPrimary: true, delivery: .activate)
         XCTAssertNil(executor.lastInteraction?.axHitSuspect, "activate は座標を撃たない = 名指さない")
+    }
+}
+
+/// 利用者が切った OCR の段(`ocrTextVisibilityCheck: false`)を、撃つ前の覆いの読みは試みない: 候補を作る前に返し、足跡も残さない
+final class CoverDrawnOverOcrOffTests: XCTestCase {
+    private let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+
+    private func element(_ ref: Int, _ label: String, _ frame: FTRect) -> ElementInfo {
+        ElementInfo(ref: ref, type: "button", identifier: nil, label: label, value: nil, placeholder: nil,
+                    enabled: true, frame: frame, depth: 1)
+    }
+
+    private func traceStages(mode: RegionTextGateMode) async -> [String] {
+        let driver = FakeQueryDriver(elements: [], screen: screen, answer: .unavailable)
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        executor.occlusionOCRMode = mode
+        let target = element(1, "本文", FTRect(x: 0, y: 400, width: 200, height: 60))
+        let cover = element(2, "覆い", FTRect(x: 50, y: 380, width: 200, height: 60))
+        var phase = StepExecutor.PhaseAccumulator()
+        _ = await executor.coverDrawnOver(target, ownText: "本文", elements: [target, cover], screen: screen,
+                                          keyboardShown: false, phase: &phase)
+        return executor.traceThisStep.finished().map(\.stage)
+    }
+
+    func testOffLeavesNoTraceAndOnDoes() async {
+        let off = await traceStages(mode: .off)
+        XCTAssertFalse(off.contains("cover-drawn-check"), "切った段を試みたように見せない: \(off)")
+        let on = await traceStages(mode: .on)
+        XCTAssertTrue(on.contains("cover-drawn-check"), "陽性対照(OCR を切っていなければ答えを出さなかった理由が残る): \(on)")
     }
 }

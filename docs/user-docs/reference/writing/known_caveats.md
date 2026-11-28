@@ -192,6 +192,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 ### scroll (scrollTo, scrollDown, withScrollDown, scrollFrame, ...)
 
 - [A scroll in iOS inapp-boost mode has no inertia](../commands/scroll.md#notes) — one swipe moves less than in xcuitest (MCP), about half on SwiftUI, UIKit and React Native, so a tap or exist written after scrollDown() on the assumption that the element is now visible can differ between the modes; reach it with scrollTo or tap(scroll:) (the search counts distance, so if it reached while writing it reaches in the real run). Close the keyboard first.
+- [Rows appended asynchronously after `scrollToBottom()`](../commands/scroll.md#notes) — the edge is judged when the screen stops moving, so a row added to the end afterwards (a load error, a retry button) can still be below the window; look for it with `exist(..., scroll: .down)` or `tap(..., scroll: .down)` instead of assuming the end is on screen.
 
 ### select, lastElement
 - [`select` never fails by itself](../commands/select.md#notes) — a missing element becomes an empty element; only chained commands such as `.textIs(...)` can fail the step.
@@ -228,6 +229,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Target under a bar outside the list](../commands/tap.md#notes) — without `scroll:` nothing is tapped and the step fails suggesting a direction; add `scroll:` to scroll it out from under.
 - [Target hidden behind a window or modal](../commands/tap.md#notes) — on iOS inapp-boost the failure names the window or modal that left the target out of the tree; close it first.
 - [Unknown draw order: centre is pressed](../commands/tap.md#notes) — SwiftUI, Compose, Flutter, xcuitest and MCP press the centre even if covered (except on iOS in either mode, where a covering element's text drawn in the target's frame fails the step without pressing), so make sure nothing covers the target at that step; a later failing check names the overlapper.
+- [Android: an unlabeled scrim is invisible](../commands/tap.md#notes) — a dialog covered by your own full-screen View with no label and no `testID` does not stop `tap` / `type` on the elements behind it (green, no note, the dialog stays open); give the scrim an `accessibilityLabel`, do not operate behind an open dialog, and check afterwards that the dialog is gone.
 - [App crashed, another app in front](../commands/tap.md#notes) — the step fails without touching that tree, so an element with the same `#id` in another app is never operated.
 - [`tap` waits for the target to be enabled](../commands/tap.md#notes) — up to `waitSeconds:` (5 s), then it taps anyway; skipped when the selector pins `enabled=false` or `waitSeconds: 0`.
 - [Appearance wait is short](../commands/tap.md#notes) — only about 0.7 s without `waitSeconds:`, so pass `waitSeconds: 5` or `waitForDisplay` for elements that appear late; `type` behaves the same.
@@ -313,6 +315,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A `beforeRun()` that resets a shared server can break another run using it at the same time](../testclass/creating_testclass.md#notes) — MCP runs it on every `ft_run_scenario` call; write it to be safe while other runs are in progress.
 - [`@RunOnSingleMachine` stops the load from being split between machines](../testclass/creating_testclass.md#notes) — use it only to gather `beforeAll()` or data on one machine, and also for a class that passes a value from `beforeAll()` through the run memo.
 - [`@RequiresDevice` / `@ExcludesDevice` read device properties without the app](../testclass/creating_testclass.md#notes) — a disconnected iOS physical device reports its last-seen OS; an Android foldable physical device is not `.foldable`; an Android Emulator model is unreadable when `avdmanager` fails; devices outside the run profile and `.tag(...)` are not supported yet.
+- [`.minOS(android:)` / `.minOS(ios:)` constrain only their own OS](../testclass/creating_testclass.md#notes) — a lone `.minOS(android: "13")` still runs on iOS devices; add `.os("Android*")` / `.os("iOS*")` to restrict to one OS.
 - [`@RunOnSingleDevice` removes the class's parallelism and defines no order](../testclass/creating_testclass.md#notes) — it prevents only simultaneous runs inside that class.
 - [Calling a lock inside a lock is an error](../commands/run_lock.md#notes) — nesting is an error whether the key is the same or not; pass all the keys you need in one call (calling a helper that takes a lock from inside a lock is nesting too).
 - [Consider `@RunInOrder` instead of a lock when the tests need not run at the same time](../commands/run_lock.md#notes) — a `@RunInOrder` class runs its tests one after another on one device, so no lock is needed.
@@ -348,7 +351,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [xcuitest: `scrollToTop()` can run an extra refresh](ui_component_patterns.md#pull-to-refresh) — in lists whose rows lack `#id` or short lists not flush with the frame, the edge-confirming swipe becomes a pull.
 - [Flutter iOS `scrollToTop()` can also refresh](ui_component_patterns.md#pull-to-refresh) — this is under investigation, so do not rely on a refresh count after it.
 - [Do not read the refresh count after `scrollToTop()`](ui_component_patterns.md#pull-to-refresh) — verify the count before it in scenarios that check the refresh count.
-- [Android is unaffected](ui_component_patterns.md#pull-to-refresh) — `scrollToTop()` / `scrollToBottom()` use accessibility scroll actions and never overscroll into a pull.
+- [Android is unaffected once the list is determined](ui_component_patterns.md#pull-to-refresh) — `scrollToTop()` / `scrollToBottom()` use accessibility scroll actions and never overscroll into a pull. With a bottom sheet open and no list determined, an unframed `scrollToTop()` / `scrollUp()` / `swipe` is refused (the middle of the screen is the sheet's backdrop) — name the list inside with `scrollFrame:`.
 
 ### Animation (fade, switch)
 - [Flutter `AnimatedOpacity` keeps hidden elements in the tree on iOS](ui_component_patterns.md#animation-fade-switch) — on Android (physical device and Emulator) they drop out. The result differs by OS, so do not use "the element is absent" as a visibility check; judge by the app's state echo or `checkIsON` / `checkIsOFF`.

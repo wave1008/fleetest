@@ -1,0 +1,53 @@
+// ScrollStartCover.swift
+// 枠なしの払いの始点(ブリッジ既定 = 画面中央)が、全面を覆う押せる要素(ボトムシートの暗幕等)の上に落ちるかの幾何判定
+
+import Foundation
+
+public enum ScrollStartCover {
+
+    /// 全面とみなす余白(画面の各辺からの差。単位は木と同じ)。丸め・システムバーの端数を吸うだけ
+    static let fullScreenTolerance: Double = 2
+
+    /// 画面中央に払いを始めると触れる、**全面を覆う押せる要素**(`clickable` を申告し、枠が画面を収める)。
+    /// 中央に**画面より小さい要素が1つでも**・**scrollable を申告する要素が1つでも**あるときは nil(一覧・本文が中央にあれば払いはそちらへ届く = 暗幕ではない)。キーボード表示中も nil。
+    /// 型・id・ラベルの名前は見ない(幾何と申告だけ)。`clickable` を申告しないブリッジ(iOS)は nil
+    public static func coveringScrim(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)? = nil) -> ElementInfo? {
+        let screen = snapshot.screen
+        let x = point?.x ?? screen.centerX, y = point?.y ?? screen.centerY
+        func coversScreen(_ f: FTRect) -> Bool {
+            f.x <= screen.x + fullScreenTolerance && f.y <= screen.y + fullScreenTolerance
+                && f.x + f.width >= screen.x + screen.width - fullScreenTolerance
+                && f.y + f.height >= screen.y + screen.height - fullScreenTolerance
+        }
+        let atCentre = snapshot.elements.filter {
+            $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.containsClosed(x: x, y: y)
+        }
+        guard !atCentre.contains(where: { !coversScreen($0.frame) }) else { return nil }
+        // 中央を含む要素のどれかが scrollable なら暗幕ではない(全画面の ViewPager の中の押せる全画面の画像)
+        guard !atCentre.contains(where: { $0.scrollable == true }) else { return nil }
+        // キーボード表示中の実際の払いは keyboardSafePath が上の帯へ移すので画面中央を通らない
+        guard !KeyboardWait.isShown(snapshot) else { return nil }
+        return atCentre.last { $0.clickable == true && coversScreen($0.frame) }
+    }
+
+    /// Android ブリッジが path なしの `/swipe` を撃つ始点(距離を送らない = ブリッジ既定。縦 0.7→0.3・横 0.8→0.2。
+    /// 同期相手: `AndroidRunner/…/BridgeRouter.java` の swipe の from/to)。端送り(`.edge`)は画面中央から撃つ(`AndroidDriver.edgeStroke`)。
+    /// 画面中央で判定すると、シートの中の一覧へ届く探索の払い(始点 0.7)まで暗幕の上と読んで断った
+    public static func androidDefaultSwipeStart(finger: FTSwipeDirection, intent: FTSwipeIntent,
+                                                screen: FTRect) -> (x: Double, y: Double) {
+        if intent == .edge { return (screen.centerX, screen.centerY) }
+        switch finger {
+        case .up: return (screen.centerX, screen.y + screen.height * 0.7)
+        case .down: return (screen.centerX, screen.y + screen.height * 0.3)
+        case .left: return (screen.x + screen.width * 0.8, screen.centerY)
+        case .right: return (screen.x + screen.width * 0.2, screen.centerY)
+        }
+    }
+
+    /// 断りの文(英語)。`name` は `TapTargetGeometry.describe` の名指し
+    public static func refusalMessage(action: String, name: String) -> String {
+        "did not \(action): the swipe would start on \(name) — a full-screen touchable"
+            + " (the backdrop of a sheet or dialog; no element under that point is scrollable), so it would be pressed or dismissed"
+            + " instead of scrolling (nothing was sent). Name the list inside it with scrollFrame:"
+    }
+}

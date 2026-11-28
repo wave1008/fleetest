@@ -917,6 +917,7 @@ public final class StepExecutor {
         hideKeyboardFoundNoKeyboard = false
         // 探索の注記は段ごと(消さないと、探索しなかった後続の段にも前の段の注記が付き続けた)
         scrollSearchNote = nil
+        clipRecoveryFactFromPreviousStep = clipRecoveryFactThisStep; clipRecoveryFactThisStep = nil
         swipeBridgeNoteThisStep = nil
         suppressedInterruptionSeenThisStep = false
         observedCheckedThisStep = nil
@@ -1007,9 +1008,10 @@ public final class StepExecutor {
                         opensReadyObservation = true
                     }
                 }
+                if Self.isSuccess(outcome.status) { await noteCoverOpenedBySwipe(action: action) }
                 // 失敗したなら、登録の無いシステムアラートが前面に無いかを1回だけ聞いて文言に添える
                 let status = await noteLandscapeWithoutRotate(
-                    onFailure: annotatedWithSystemAlert(outcome.status, phase: &phase))
+                    onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase)))
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 return StepOutcome(status: status, healedStep: outcome.healedStep,
                                    healedByFingerprint: outcome.healedByFingerprint,
@@ -1298,6 +1300,8 @@ public final class StepExecutor {
     /// 内蔵スクロール探索が XCUITest 経由の swipe に落ちたときの注記(execute が載せる)。
     /// StepExecutor+Assert.swift の executeAssertExists からも書くため internal。
     var scrollSearchNote: String?
+    /// 見切れの寄せの後も対象が縁をはみ出したまま見つかった事実と対象の鍵(`clipFactKey`)。1ステップだけ持ち越す(`annotatedWithClipRecovery`)
+    var clipRecoveryFactThisStep: (note: String, key: String)?, clipRecoveryFactFromPreviousStep: (note: String, key: String)?
     /// swipe を撃ったブリッジの注記(Android の /scrollAction が「点の容器でなく入れ子の容器へ送った」等)。
     /// **撃った直後に消費して持ち越さない**(ドライバの控えは読むまで残るので、残すと次の tap/type の説明に付く
     /// = executeDirectType の doc の罠)。探索の最後に代入される scrollSearchNote とは別に持つ(上書きされない)

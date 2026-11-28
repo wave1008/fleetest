@@ -78,6 +78,47 @@ extension TapTargetGeometry {
         return covers.first { answer.lands.contains($0.ref) }
     }
 
+    /// `touchLandsOnUnrelatedElement` に聞く ref の上限。根拠: 聞く相手は「中心を含む別の要素」とその直下の子(シートとそのグラバー等)で、
+    /// 画面全体を覆う層まで含むと数百件になり、その層の子のほとんどは UIView に辿れず(`unresolved`)答えが「分からない」に畳まれる。
+    /// 超えたら聞かない(= 何も言わない。尽きたときの発話は無い)
+    public static let unrelatedLandsAskLimit = 32
+
+    /// 対象の中心を枠に含む、対象の祖先・子孫でない要素と、その直下の子(`touchLandsOnUnrelatedElement` で聞く相手)。
+    /// グラバーのように、枠は中心を含まないが当たり判定だけ広い要素は、中心を含む別の要素(シート)の子として拾う。幾何の事実だけで手前かは言わない。
+    /// 上限(`unrelatedLandsAskLimit`)を超えるなら空(聞かない)
+    public static func unrelatedLandsCandidates(for target: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo] {
+        let family = Set(lineage(of: target, in: elements))
+        let cx = target.frame.centerX, cy = target.frame.centerY
+        var out: [ElementInfo] = []
+        var seen = Set<Int>()
+        func add(_ e: ElementInfo) {
+            guard e.ref != target.ref, !family.contains(e.ref), seen.insert(e.ref).inserted else { return }
+            out.append(e)
+        }
+        for e in elements where !family.contains(e.ref) && e.ref != target.ref && e.frame.width > 0 && e.frame.height > 0
+            && pointInside(cx, cy, e.frame) {
+            add(e)
+            for child in LocatorResolver.descendants(of: e, in: elements) where child.depth == e.depth + 1 { add(child) }
+            if out.count > unrelatedLandsAskLimit { return [] }
+        }
+        return out
+    }
+
+    /// **本物のタッチが対象に届かず、木の別の要素(対象の祖先・子孫でない)に届くと言い切れるとき、その要素**。
+    /// 覆いの候補に無い要素(畳んだシートのグラバー = 当たり判定だけ枠より広い。OI-414)でも断る材料になる。
+    /// 材料は `lands`(聞いた木の要素の view に届くか)だけ: 対象の view を引けて(`unresolved` に無い)届かず、聞いた別の要素の view に届いた。
+    /// OI-172 で取り消した「受け手が無関係な view なら断る」(木に無い透明な入力欄へ届く正しい OTP も赤)とは材料が違い、木の要素に届いた
+    /// ときだけ言う(受け手の型名は使わない)。自前描画(Compose・Flutter)は全要素が同じ view = 対象にも届くので言わない。
+    /// axHit(Compose の最小タッチ領域で枠の外の要素を返しうる)は使わない。
+    /// **届いた先の枠が触れる点(対象の中心 `centre`)を含むときは断らない**: グラバー(51x3)のように枠が中心を含まないのに当たり判定だけ広いなら
+    /// 別物に当たる材料だが、対象と同じ枠の透明なボタンの兄弟は中心を含み、従来どおり押して通っていた(幾何で狭めた断り。
+    /// 誤って断った報告が出たら CLAUDE.md「新しい検知はまず警告から」に従い警告へ戻す = DR-249)
+    public static func touchLandsOnUnrelatedElement(_ answer: TouchLandsResponse?, target: Int, centre: (x: Double, y: Double),
+                                                    asked: [ElementInfo]) -> ElementInfo? {
+        guard let answer, !answer.unresolved.contains(target), !answer.lands.contains(target) else { return nil }
+        return asked.first { answer.lands.contains($0.ref) && !pointInside(centre.x, centre.y, $0.frame) }
+    }
+
     /// 非公開の AX 当たり判定(`TouchLandsResponse.axHit`)が答えた要素が、対象でも対象の祖先・子孫でもないとき、その要素。
     /// **警告の材料だけ**(Compose の最小タッチ領域で枠の少し外の要素を返しうる = 拒否・撃ち方の変更に使わない)。
     /// 実測(CMP): 縮んだヘッダの裏のボタンの中心でナビバーのタイトルを返し、見えている行・手前のタブでは対象自身を返した。答えが無ければ nil

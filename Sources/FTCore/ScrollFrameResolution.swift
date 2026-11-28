@@ -28,6 +28,20 @@ public enum ScrollFrameResolution {
         return scrollable
     }
 
+    /// 払う軸(`vertical`)が決まっている呼び手(flick)の解決。`resolve` に加えて、**添字・相対の無い指定が複数に当たり、先頭が
+    /// 払う軸と違う軸だけを申告する**ときは、払う軸を申告する最初の一致へ移す(型だけの `.other` が全画面の縦の列とページャに当たり、
+    /// 先頭の縦の列を横に払って何も動かなかった)。**申告が無い・払う軸を申告する一致が無いときは `resolve` のまま**
+    /// (木の形・型の名前から軸を補わない)。移したかは `skippedFirstPhrase` の位置で呼び手が注記する
+    public static func resolve(_ locator: FlowLocator, in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
+        guard let picked = resolve(locator, in: snapshot) else { return nil }
+        guard locator.index == nil, locator.relative?.isEmpty ?? true,
+              ScrollActionsAxis.declaresOnlyOtherAxis(picked.scrollActions, vertical: vertical),
+              let onAxis = (LocatorResolver.candidates(locator, elements: snapshot.elements) ?? [])
+                  .first(where: { $0.scrollable == true && ScrollActionsAxis.declares($0.scrollActions, vertical: vertical) })
+        else { return picked }
+        return onAxis
+    }
+
     /// 先頭を飛ばして採ったときの言い方(DSL の注記と MCP のヒントが共有する)。position は候補列の 0 始まり・文言は DSL の `[n]` と同じ 1 始まり
     public static func skippedFirstPhrase(_ position: Int) -> String {
         "match [\(position + 1)] (the first that scrolls — the first match does not scroll)"

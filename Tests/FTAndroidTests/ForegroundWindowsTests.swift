@@ -1,4 +1,5 @@
 import XCTest
+import FTCore
 @testable import FTAndroid
 
 /// `dumpsys window windows` から「アプリより手前の別 window」を拾う規則。
@@ -226,6 +227,42 @@ final class ForegroundWindowsTests: XCTestCase {
         let starting = [block(0, "Splash Screen \(package)", owner: package, type: "APPLICATION_STARTING"),
                         block(1, main, owner: package, type: "BASE_APPLICATION")].joined(separator: "\n")
         XCTAssertEqual(AndroidForegroundWindows.ownDialogs(package: package, dumpsys: starting), [], "起動中の窓はダイアログと言わない")
+    }
+
+    /// OI-419: 窓の矩形(`Frames:` の `frame=`)と flags(`fl=`)を行に載せ、**点が矩形の外 かつ NOT_TOUCH_MODAL の窓だけ**「吸われたかも」の
+    /// 候補から外す。touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので残す。点が無い・矩形/flags が読めない窓も従来どおり言う
+    func testSmallOwnWindowIsDroppedOnlyWhenOutsideAndNotTouchModal() {
+        func block(_ index: Int, _ name: String, type: String, frames: String?, flags: String?) -> String {
+            """
+              Window #\(index) Window{abc\(index) u0 \(name)}:
+                mOwnerUid=10237 showForAllUsers=false package=\(package) appop=NONE
+                mAttrs={(119,1236)(62x75) gr=TOP START sim={state=unchanged adjust=resize} ty=\(type) fmt=TRANSLUCENT\(flags.map { " fl=" + $0 } ?? "") pfl=NOT_TOUCH_MODAL}
+            \(frames.map { "    " + $0 + "\n" } ?? "")    isVisible=true
+            """
+        }
+        let main = "\(package)/\(package).MainActivity"
+        let frames = "Frames: parent=[0,0][1280,2856] display=[0,0][1280,2856] frame=[119,1236][181,1311] last=[119,1236][181,1311]"
+        func lines(_ flags: String?, frames: String? = frames) -> [String] {
+            let text = [block(0, "PopupWindow:h1", type: "APPLICATION_SUB_PANEL", frames: frames, flags: flags),
+                        block(1, main, type: "BASE_APPLICATION", frames: nil, flags: nil)].joined(separator: "\n")
+            return AndroidForegroundWindows.ownDialogs(package: package, dumpsys: text)
+        }
+        let notModal = lines("NOT_FOCUSABLE NOT_TOUCH_MODAL LAYOUT_NO_LIMITS")
+        XCTAssertEqual(notModal, ["PopupWindow:h1 [frame 119,1236 62x75 not-touch-modal] (the app's own dialog window)"])
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(notModal, point: (x: 640, y: 1500)), [], "NOT_TOUCH_MODAL の窓は矩形の外の点では言わない")
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(notModal, point: (x: 150, y: 1270)), notModal, "矩形の中の点では言う")
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(notModal, point: nil), notModal, "点が無い失敗は従来どおり言う")
+        let modal = lines("DIM_BEHIND LAYOUT_INSET_DECOR")
+        XCTAssertEqual(modal, ["PopupWindow:h1 [frame 119,1236 62x75] (the app's own dialog window)"])
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(modal, point: (x: 640, y: 1500)), modal, "touch modal の窓は枠の外の触れも受けるので落とさない")
+        let unreadFlags = lines(nil)
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(unreadFlags, point: (x: 640, y: 1500)), unreadFlags, "flags が読めない窓は落とさない")
+        let legacyHex = lines("0x20", frames: frames)
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(legacyHex, point: (x: 640, y: 1500)), [], "16進表記の NOT_TOUCH_MODAL(0x20)も読む")
+        let unknown = lines("NOT_TOUCH_MODAL", frames: nil)
+        XCTAssertEqual(unknown, ["PopupWindow:h1 (the app's own dialog window)"])
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(unknown, point: (x: 640, y: 1500)), unknown, "矩形が読めない窓は従来どおり言う")
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(["NotificationShade"], point: nil), ["NotificationShade"])
     }
 
     /// 実害の形: アプリ自身のダイアログの窓は Activity と同じ名前(`ty=APPLICATION`)で、`overlaying` は名指せない

@@ -1211,6 +1211,9 @@ public enum ScenarioHost {
                 if event.kind == "scenarioFinished" {
                     passed = event.passed
                     notApplicable = event.notApplicableReason != nil
+                    if event.orientationRestoreFailure != nil, connection.platform == "ios", let udid = connection.udid {
+                        OrientationRestoreRequests.shared.request(udid: udid)
+                    }
                 }
                 emit(event)
             } else if !line.isEmpty {

@@ -287,8 +287,9 @@ tap("OK")
 - **On Flutter's iOS, `scrollToTop()` back to the top can also trigger a refresh** (under investigation)
 - Same workaround for both: in scenarios that verify the refresh count, do not read the count
   **after** `scrollToTop()` (verify the count before it)
-- It does not happen on Android with any framework (`scrollToTop()` / `scrollToBottom()` move the list
-  with accessibility scroll actions, so they never overscroll into a pull)
+- It does not happen on Android with any framework once the list is determined (`scrollToTop()` / `scrollToBottom()` move the list
+  with accessibility scroll actions, so they never overscroll into a pull). With a sheet open and no list determined, an unframed
+  `scrollToTop()` is refused instead of swiping the middle of the screen (name the list with `scrollFrame:`)
 
 ## Snackbar / toast
 

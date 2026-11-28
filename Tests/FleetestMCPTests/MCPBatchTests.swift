@@ -349,11 +349,13 @@ final class MCPBatchTests: XCTestCase {
 
     ///: アプリが居ない失敗で「waitSeconds: を足せ」の対処文を外す(文は FTCore の `defaultWaitHint` が定義元)
     func testDroppingDefaultWaitHintRemovesExactlyTheHint() {
-        let hint = StepExecutor.defaultWaitHint(FlowStep(action: "tap"))
-        XCTAssertFalse(hint.isEmpty)
-        let line = "1. tap \"#a\" — FAILED (700ms): cannot resolve the locator: id=a" + hint + "\n   (next line)"
-        XCTAssertEqual(MCPServer.droppingDefaultWaitHint(line),
-                       "1. tap \"#a\" — FAILED (700ms): cannot resolve the locator: id=a\n   (next line)")
+        for container in [false, true] {
+            let hint = StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: container)
+            XCTAssertFalse(hint.isEmpty)
+            let line = "1. tap \"#a\" — FAILED (700ms): cannot resolve the locator: id=a" + hint + "\n   (next line)"
+            XCTAssertEqual(MCPServer.droppingDefaultWaitHint(line),
+                           "1. tap \"#a\" — FAILED (700ms): cannot resolve the locator: id=a\n   (next line)")
+        }
         XCTAssertEqual(MCPServer.droppingDefaultWaitHint("no hint here"), "no hint here")
     }
 

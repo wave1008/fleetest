@@ -51,6 +51,7 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   (`did not touch <セレクタ>: where its frame is, the screen shows the text of <要素> … (nothing was touched)`)。
   inapp-boost モードの in-app ブリッジは覆いを素通りして対象に届けられますが、人には押せないので同じく失敗にします。
   Android では押したうえで注記を付けます。
+- **Android で、ラベルも `testID` も持たない自前の暗幕(全面を覆う View)でダイアログを覆っているとき**: 暗幕がツールに見えないので、裏の要素への `tap` / `type` が注記なしで成功し、ダイアログは開いたままです(`type` は裏の欄に値が入ります)。暗幕にラベル(`accessibilityLabel`)を付けると、ツールには覆いとして見えて「中心が覆われている」で断ります。ダイアログを開いたまま裏を操作せず、押した後・打った後にダイアログが残っていないかを確かめてください。
 - **アプリが落ちて別のアプリが前面に出ているとき**: 起動したアプリのプロセスが居ないのに、画面のツリーが別のアプリのものなら、
   そのツリーの要素を押したり確かめたりせず、ステップを失敗にします(同じ `#id` を持つ別のアプリを誤って操作しないため)。
 - **`tap` は対象が操作可能になるまで待ってから実行します。** 画面が出た直後は、要素はツリーに
@@ -82,6 +83,8 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   `.plain` のボタンには、代わりに別の注記 `in-app activated the element at its activation point, which is not the
   centre of its frame that a coordinate tap presses (activation point (x, y), centre (x, y))` が付きます(機械可読は
   `inapp-activation-point-off-centre`。SwiftUI と UIKit のアプリだけ)。
+  本物のタッチが画面の別の要素(例: 畳んだシートのグラバーが、背面の行の上に重なる)に当たるとアプリの当たり判定が
+  言い切れるときは、何も触れずにステップを断ります。
 - 座標タップは、その位置にアプリが選択可能な要素を1つも公開していないときだけ使います。
 
   | 用途 | 方針 |

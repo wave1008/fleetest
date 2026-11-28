@@ -10,7 +10,7 @@ final class HorizontalRedirectContainerTests: XCTestCase {
     private func el(_ ref: Int, _ type: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double,
                     scrollable: Bool? = nil) -> ElementInfo {
         ElementInfo(ref: ref, type: type, identifier: "e\(ref)", label: nil, value: nil, placeholder: nil, enabled: true,
-                    frame: FTRect(x: x, y: y, width: w, height: h), depth: 1, scrollable: scrollable)
+                    frame: FTRect(x: x, y: y, width: w, height: h), depth: scrollable == true ? 0 : 1, scrollable: scrollable)
     }
 
     private func snapshot(_ elements: [ElementInfo]) -> SnapshotResponse {

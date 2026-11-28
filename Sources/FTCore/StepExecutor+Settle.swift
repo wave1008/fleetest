@@ -732,9 +732,18 @@ extension StepExecutor {
     /// Android ブリッジは edge のときだけ強いフリングを使う(`SwipeRequest.fling`)
     func swipeWithFallback(_ direction: FTSwipeDirection,
                                    intent: FTSwipeIntent = .gesture,
-                                   path: FTSwipePath? = nil,
+                                   path requestedPath: FTSwipePath? = nil,
+                                   guardingKeyboardIn keyboardSnapshot: SnapshotResponse? = nil,
+                                   step keyboardStep: FlowStep? = nil,
                                    phase: inout PhaseAccumulator) async throws -> Bool {
         let clock = ContinuousClock()
+        // **path の無い払い(= ブリッジ既定の全画面)は、キーボードが出ているとその上を通る**(Android の Gboard は滑らせ入力で
+        // 単語が欄へ入る)。キーボードの帯を除いた軌跡を与え、作れなければ副作用なく閉じる。木を渡さない呼び手は従来どおり
+        var path = requestedPath
+        if let keyboardSnapshot, let keyboardStep {
+            path = try await keyboardSafePath(requestedPath, direction: direction, in: keyboardSnapshot,
+                                              step: keyboardStep, phase: &phase)
+        }
         let latched = path == nil ? swipeFallbackLatched : pathSwipeFallbackLatched
         if typeDriverGestures.contains("swipe") || latched, let td = typeDriver {
             let start = clock.now

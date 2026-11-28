@@ -51,11 +51,11 @@ public enum AndroidForegroundWindows {
     public static func ownDialogs(package: String, dumpsys: String) -> [String] {
         windowBlocks(dumpsys).compactMap { block in
             guard block.visible, isOwnSubWindow(block, package: package) else { return nil }
-            return "\(block.name) (the app's own dialog window)"
+            return "\(block.name) \(StepExecutor.ownDialogFrameText(block.frame, notTouchModal: block.notTouchModal == true))\(StepExecutor.ownDialogWindowMarker)"
         }
     }
 
-    private static func isOwnSubWindow(_ block: (name: String, visible: Bool, type: String?, owner: String?),
+    private static func isOwnSubWindow(_ block: (name: String, visible: Bool, type: String?, owner: String?, frame: FTRect?, notTouchModal: Bool?),
                                        package: String) -> Bool {
         guard let type = block.type else { return false }
         if type == "APPLICATION", block.name.hasPrefix("\(package)/") { return true }
@@ -101,12 +101,16 @@ public enum AndroidForegroundWindows {
 
     /// `Window #N Window{... 名前}:` ブロックを (名前, isVisible) の並び(z 順)に分解する。
     /// overlaying / keyboardVisible の共通パーサ(可視性判定はここ1箇所)
-    private static func windowBlocks(_ dumpsys: String) -> [(name: String, visible: Bool, type: String?, owner: String?)] {
+    private static func windowBlocks(_ dumpsys: String) -> [(name: String, visible: Bool, type: String?, owner: String?, frame: FTRect?, notTouchModal: Bool?)] {
         var names: [String] = []
         var visibility: [Bool] = []
         var types: [String?] = []
         // `mOwnerUid=… package=<pkg> appop=…` の行の package(窓の持ち主。名前に package を持たない PopupWindow を見分ける)
         var owners: [Int: String] = [:]
+        // `Frames: parent=… frame=[l,t][r,b] …` の行(窓の実際の矩形。mAttrs の `(x,y)(WxH)` は gravity 次第で位置でないので使わない)
+        var frames: [Int: FTRect] = [:]
+        // `mAttrs` の `fl=` に NOT_TOUCH_MODAL があるか(窓の枠の外の触れを受けない窓か)。`fl=` が読めない窓は載せない = nil
+        var notModal: [Int: Bool] = [:]
         var current: String?
         for line in dumpsys.split(separator: "\n", omittingEmptySubsequences: false) {
             let text = line.trimmingCharacters(in: .whitespaces)
@@ -122,14 +126,55 @@ public enum AndroidForegroundWindows {
             } else if current != nil, text.hasPrefix("mOwnerUid="),
                       let field = text.split(separator: " ").first(where: { $0.hasPrefix("package=") }) {
                 owners[names.count - 1] = String(field.dropFirst("package=".count))
+            } else if current != nil, text.hasPrefix("Frames:"), let frame = frameRect(text) {
+                frames[names.count - 1] = frame
             } else if current != nil, names.count > types.count, text.hasPrefix("mAttrs="),
                       let type = layoutType(text) {
                 types.append(type)
             }
+            if current != nil, text.hasPrefix("mAttrs="), let flag = notTouchModal(text) {
+                notModal[names.count - 1] = flag
+            }
         }
         if names.count > visibility.count { visibility.append(false) }
         if names.count > types.count { types.append(nil) }
-        return (0..<names.count).map { (name: names[$0], visible: visibility[$0], type: types[$0], owner: owners[$0]) }
+        return (0..<names.count).map { (name: names[$0], visible: visibility[$0], type: types[$0], owner: owners[$0], frame: frames[$0], notTouchModal: notModal[$0]) }
+    }
+
+    /// `Frames: parent=[0,0][1080,2400] display=… frame=[119,1236][181,1311] …` の `frame=` の矩形。読めなければ nil(= 窓の位置は不明)
+    static func frameRect(_ framesLine: String) -> FTRect? {
+        var searchStart = framesLine.startIndex
+        while let found = framesLine.range(of: "frame=[", range: searchStart..<framesLine.endIndex) {
+            searchStart = found.upperBound
+            // `display=` `parent=` ではなく単独の `frame=`(直前が空白か行頭)だけを拾う
+            if found.lowerBound > framesLine.startIndex,
+               !framesLine[framesLine.index(before: found.lowerBound)].isWhitespace { continue }
+            let numbers = framesLine[found.upperBound...].prefix { $0 != " " }
+                .split(whereSeparator: { !($0.isNumber || $0 == "-") }).compactMap { Double($0) }
+            guard numbers.count >= 4, numbers[2] >= numbers[0], numbers[3] >= numbers[1] else { return nil }
+            return FTRect(x: numbers[0], y: numbers[1], width: numbers[2] - numbers[0], height: numbers[3] - numbers[1])
+        }
+        return nil
+    }
+
+    /// `mAttrs={… fl=NOT_FOCUSABLE NOT_TOUCH_MODAL … }` の `fl=` に NOT_TOUCH_MODAL(窓の枠の外の触れを受けない)があるか。
+    /// 無い = touch modal(AlertDialog 等は枠の外の触れも受ける)。`fl=` が読めなければ nil(判定できない)。
+    /// 古い版の16進表記(`fl=0x…` / `fl=#…`)は FLAG_NOT_TOUCH_MODAL = 0x20 のビットで見る
+    static func notTouchModal(_ attrsLine: String) -> Bool? {
+        guard let found = attrsLine.range(of: " fl=") else { return nil }
+        let rest = attrsLine[found.upperBound...]
+        let first = rest.prefix { $0 != " " && $0 != "}" }
+        if first.hasPrefix("0x") || first.hasPrefix("#") {
+            guard let value = UInt64(first.drop { $0 == "#" || $0 == "0" || $0 == "x" }, radix: 16) else { return first == "0x0" ? false : nil }
+            return value & 0x20 != 0
+        }
+        var tokens: [Substring] = []
+        for token in rest.split(separator: " ", omittingEmptySubsequences: true) {
+            if token.contains("=") || token.hasPrefix("{") { break }
+            tokens.append(token.hasSuffix("}") ? token.dropLast() : token)
+            if token.hasSuffix("}") { break }
+        }
+        return tokens.contains("NOT_TOUCH_MODAL")
     }
 
     /// `mAttrs={… ty=APPLICATION …}` の窓の型(`APPLICATION` = ダイアログ・`BASE_APPLICATION` = Activity 本体)。

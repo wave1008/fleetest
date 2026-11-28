@@ -197,6 +197,10 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// (焦点の欄が別のアプリのもの = その欄へ入った可能性)。**断る前の観測**: 率を見て、正しいシナリオ(openURL の先・
     /// リンクで開いたブラウザ)での発火が無いと分かってから断る形へ上げる
     case refLessInputOnOtherApp = "ref-less-input-on-other-app"
+    /// iOS の swipe 系の操作が通った直後、SpringBoard の覆い(通知センター・コントロールセンター・アプリスイッチャー)が
+    /// アプリの手前にあった(払いが画面の端から覆いを引き出した)。合否は変えない(操作は意図どおりに届いている)。
+    /// 以後のステップ・シナリオ終端の向きの復元はアプリが前面でないと断られる。**前面へ戻す操作は撃たない**(観測しただけの相手へ activate しない)
+    case coverOpenedBySwipe = "cover-opened-by-swipe"
     /// Android のロケータなしの `type("…")` の後、木に入力の焦点を申告する要素が無かった(判定は `TypeFocusConfirmation`・MCP と共有)。
     /// 横向きの全画面 IME・WebView の中の欄などは入っていても焦点が木に出ないので、**打った先を確かめられなかった**という事実だけを言う。
     /// 合否は変えない(警告)。**率が上がったら、焦点を申告しない欄・画面を通っている**
@@ -705,6 +709,10 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .absenceCheckedOnAnotherApp:
             return "this absence check read a screen whose foreground app is not the app under test — it says nothing about the"
                 + " app under test; bring that app back first if it was the one meant"
+        case .coverOpenedBySwipe:
+            return "after this swipe the screen shows a system cover (notification centre, control centre or app switcher) over the app,"
+                + " so the swipe probably started at the screen edge and pulled it out — later steps and the end-of-scenario"
+                + " orientation restore may be refused while it stays open; start the swipe away from the edge"
         case .ordinalWithoutScope:
             return "this selector picks by position ([n]) without a container scope — on iOS the in-app tree (inapp-boost mode) and the"
                 + " XCUITest tree (xcuitest mode, MCP) order elements differently, so the same [n] can be another element there;"

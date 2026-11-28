@@ -6,13 +6,20 @@ import Foundation
 extension StepExecutor {
 
     /// 既定の短い待ち(`waitSeconds:` 省略)のまま見つからなかったときだけ、延ばし方を添える。指定した待ちで見つからなかったなら待ちの長さが原因とは言えないので何も足さない
-    static func defaultWaitHint(_ step: FlowStep) -> String {
+    /// 木にスクロール容器(`scrollable`)があるときは「画面に無ければ待っても送っても無駄」と言い切らない(横向き・狭い画面では対象が
+    /// 容器の中の画面の外に居ることがあり、`scroll:` を足すと届く)。末尾の「the element list below shows what is」は MCP が切り取る目印
+    static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool) -> String {
         guard step.timeout == nil else { return "" }
         let seconds = String(format: "%.1f", defaultLocatorRetrySeconds)
+        let notOnScreen = hasScrollContainer ? "" : "; if it is not on this screen at all, neither waiting nor scrolling helps"
         return ". Without waitSeconds: this command looks for the element for only about \(seconds) s;"
             + " if it appears later (for example right after a screen transition), add waitSeconds: to this step"
-            + " (for example waitSeconds: 5); if it is not on this screen at all, neither waiting nor scrolling helps —"
+            + " (for example waitSeconds: 5)" + notOnScreen + " —"
             + " the element list below shows what is"
+    }
+
+    static func hasScrollContainer(_ snapshot: SnapshotResponse) -> Bool {
+        snapshot.elements.contains { $0.scrollable == true }
     }
 
     /// **Android で前面を離れたかもしれない後(`home()`・`back()`・別アプリ向けの `openURL` 等)に見つからなかった失敗文**。
@@ -32,6 +39,43 @@ extension StepExecutor {
 
     /// `AndroidForegroundWindows.ownDialogs` が窓の名前に付ける語尾(片方だけ変えない)
     public static let ownDialogWindowMarker = "(the app's own dialog window)"
+
+    /// 窓の行に埋める矩形の印(`[frame l,t wxh] ` / 枠の外の触れを受けない窓は `[frame l,t wxh not-touch-modal] `)。矩形が読めない窓は空
+    /// (= 位置は不明)。`ownDialogFrame(in:)` / `ownDialogIsNotTouchModal(in:)` が読む(片方だけ変えない)
+    public static func ownDialogFrameText(_ frame: FTRect?, notTouchModal: Bool = false) -> String {
+        guard let f = frame else { return "" }
+        return "[frame \(Int(saturating: f.x)),\(Int(saturating: f.y)) \(Int(saturating: f.width))x\(Int(saturating: f.height))\(notTouchModal ? notTouchModalMarker : "")] "
+    }
+
+    static let notTouchModalMarker = " not-touch-modal"
+
+    static func ownDialogIsNotTouchModal(in line: String) -> Bool { line.contains(notTouchModalMarker + "] ") }
+
+    static func ownDialogFrame(in line: String) -> FTRect? {
+        guard let open = line.range(of: "[frame "), let close = line.range(of: "] ", range: open.upperBound..<line.endIndex)
+        else { return nil }
+        let body = line[open.upperBound..<close.lowerBound].replacingOccurrences(of: notTouchModalMarker, with: "")
+        let numbers = body.split(whereSeparator: { !($0.isNumber || $0 == "-") }).compactMap { Double($0) }
+        guard numbers.count == 4 else { return nil }
+        return FTRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+    }
+
+    /// **失敗した操作の点が、自分の窓の矩形の外に落ちるなら、その窓は「操作を吸った」候補から外す**(カーソルのつまみのような小さな子の窓
+    /// を、ダイアログと数えて警告していた。OI-419)。**外すのは「点が矩形の外 かつ その窓が NOT_TOUCH_MODAL」のときだけ**:
+    /// touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので、点が外でも残す。点が無い(要素に解決する前の断り)・
+    /// 矩形の読めない窓・flags の読めない窓・自分の窓でない行も残す(判定できないときは従来どおり言う)
+    public static func windowLinesLandedOn(_ lines: [String], point: (x: Double, y: Double)?) -> [String] {
+        lines.filter { line in
+            guard line.hasSuffix(ownDialogWindowMarker), let point, ownDialogIsNotTouchModal(in: line),
+                  let frame = ownDialogFrame(in: line) else { return true }
+            return point.x >= frame.x && point.x <= frame.x + frame.width && point.y >= frame.y && point.y <= frame.y + frame.height
+        }
+    }
+
+    /// 直近のステップが照合した要素の中心(失敗した操作の点の近似。解決していなければ nil)。`resolvedElementThisStep` は次のステップの入口まで残る
+    public var lastOperationPoint: (x: Double, y: Double)? {
+        resolvedElementThisStep.map { (x: $0.frame.centerX, y: $0.frame.centerY) }
+    }
 
     /// **対象アプリ自身のダイアログが手前にあるとき、見つからない失敗で待ちを勧めず、そのダイアログを名指す**(ダイアログの窓は
     /// 木に載らず、裏の要素が解決できない = 待っても出ない。8/8: `waitSeconds:` を勧めていた)。申告が無い・引けないときは nil(従来の文)。

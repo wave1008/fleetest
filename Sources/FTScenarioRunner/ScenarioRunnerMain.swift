@@ -825,10 +825,13 @@ struct RunScenario: AsyncParsableCommand {
         // the original orientation on its first call in this scenario, so this is a true no-op
         // (no adb/HTTP round trip) for scenarios that never called rotateTo. Best-effort — a
         // failure here is cleanup, not a scenario assertion, so it doesn't fail the run.
+        var orientationRestoreFailure: String?
         do {
             try await core.restoreOrientationIfNeeded()
         } catch {
-            ConsoleOut.err("⚠️ failed to restore original orientation: \(ErrorText.user(error))")
+            let message = "failed to restore original orientation: \(ErrorText.user(error))"
+            ConsoleOut.err("⚠️ \(message)")
+            orientationRestoreFailure = message
         }
         // 開閉も同じ(fold / unfold / hinge を呼んでいなければ往復なし)。戻さないと次のシナリオが開いた画面で始まる
         do {
@@ -857,6 +860,7 @@ struct RunScenario: AsyncParsableCommand {
         // **レポート書き出しより前に判定する** —— stderr(→ errorLogs)には出るが、書き出しが
         // 先だとレポート(.md)には載らない
         var reportNotices: [String] = []
+        if let orientationRestoreFailure { reportNotices.append(orientationRestoreFailure) }
         if !passed, runPlatform == "android", let serial,
            AndroidPhysicalDevice.screenAwakeAndUnlocked(serial: serial) == false {
             let notice = "\(serial): the screen was off or locked when this scenario failed — steps after"
@@ -917,6 +921,7 @@ struct RunScenario: AsyncParsableCommand {
         if remainingActions > 0 { finished.actions = remainingActions }
         // ロックの待ちで止まっていた時間(結果 JSON の `lockWaitMs`)。待たなかったシナリオは載せない
         if core.runLocks.totalWaitedMs > 0 { finished.lockWaitMs = core.runLocks.totalWaitedMs }
+        finished.orientationRestoreFailure = orientationRestoreFailure
         emit(finished)
 
         // FM 失敗は各呼び出し箇所が nil を返して素通りさせる契約のため、結果からは見えない。

@@ -41,12 +41,12 @@ final class ScrollStartedOnOtherAppTests: XCTestCase {
 
     /// 整定を打ち切った探索の見失いは waitSeconds: を案内しない。打ち切っていなければ従来の案内
     func testWaitHintAfterSearch() {
-        XCTAssertFalse(StepExecutor.waitHintAfterSearch(step, settleCutOff: true).contains("waitSeconds: to this step"))
-        XCTAssertTrue(StepExecutor.waitHintAfterSearch(step, settleCutOff: true).contains("settle wait ran out"))
-        XCTAssertTrue(StepExecutor.waitHintAfterSearch(step, settleCutOff: false).contains("add waitSeconds: to this step"))
+        XCTAssertFalse(StepExecutor.waitHintAfterSearch(step, settleCutOff: true, hasScrollContainer: false).contains("waitSeconds: to this step"))
+        XCTAssertTrue(StepExecutor.waitHintAfterSearch(step, settleCutOff: true, hasScrollContainer: false).contains("settle wait ran out"))
+        XCTAssertTrue(StepExecutor.waitHintAfterSearch(step, settleCutOff: false, hasScrollContainer: false).contains("add waitSeconds: to this step"))
         var noScroll = step
         noScroll.direction = nil
-        XCTAssertTrue(StepExecutor.waitHintAfterSearch(noScroll, settleCutOff: true).contains("add waitSeconds: to this step"),
+        XCTAssertTrue(StepExecutor.waitHintAfterSearch(noScroll, settleCutOff: true, hasScrollContainer: false).contains("add waitSeconds: to this step"),
                       "探索を撃っていない手順は従来")
     }
 }

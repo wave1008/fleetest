@@ -157,6 +157,9 @@ public struct ScenarioEvent: Codable, Sendable {
     /// kind == scenarioFinished: このシナリオが run 全体のロックの待ちで止まっていた合計(ミリ秒)。0 は載せない(キーごと省略)。
     /// 親は `ScenarioRunRecord.lockWaitMs`(省略可。欄が無い = 待った記録が無い)へ畳む
     public var lockWaitMs: Int?
+    /// kind == scenarioFinished: シナリオの終端で向きを元へ戻せなかったときの失敗の文言(事実。戻せたとき・回していないときはキーごと省略)。
+    /// 親は `ScenarioRunRecord.orientationRestoreFailure` へ畳み、次のシナリオの前にその台の向きを戻す(`OrientationRestoreRequests`)
+    public var orientationRestoreFailure: String?
 
     public init(kind: String) {
         self.kind = kind

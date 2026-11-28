@@ -189,6 +189,25 @@ extension StepExecutor {
         var appGone: String? = nil
         /// 払う前に断った理由(素のラベルが無く同じ文字の id が在る = `idWrittenAsLabelRefusal`)。スワイプは1本も撃っていない
         var immediateRefusal: String? = nil
+        /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
+        var clipRecoveryUnresolved: String? = nil
+        /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
+        var scrollFrameTypeAdvice: String? = nil
+    }
+
+    /// 続く操作が同じ対象かを見る鍵(id、無ければラベル。どちらも無ければ空 = 照合しない)
+    static func clipFactKey(_ element: ElementInfo) -> String {
+        if let id = element.identifier, !id.isEmpty { return "#" + id }
+        return element.label ?? ""
+    }
+
+    /// `ScrollSearchResult.clipRecoveryUnresolved` の文。はみ出し量は容器(viewport)の各縁からの最大値(単位は木と同じ)
+    static func clipRecoveryUnresolvedNote(element: ElementInfo, viewport: FTRect, sent: Int) -> String {
+        let f = element.frame
+        let over = max(viewport.y - f.y, (f.y + f.height) - (viewport.y + viewport.height),
+                       viewport.x - f.x, (f.x + f.width) - (viewport.x + viewport.width))
+        return "sent \(sent) drag(s) to bring the element inside its container, but it still sticks out of the container by"
+            + " \(Int(saturating: over.rounded())) — it was not fully inside when the search ended"
     }
 
     /// **半開きシートを広げるドラッグ**(探索が半開きシートの中で1度も動かずに止まったときに1回だけ撃つ)。
@@ -228,6 +247,9 @@ extension StepExecutor {
     func recordedScrollSearchNote(_ result: ScrollSearchResult,
                                   scrollFrameNote: String? = nil) -> String? {
         scrollSwipesThisStep = result.swipes
+        if result.found, let unresolved = result.clipRecoveryUnresolved, let element = result.element {
+            clipRecoveryFactThisStep = (unresolved, Self.clipFactKey(element))
+        }
         if result.settleCapped { noteCodesThisStep.insert(.settleCapped) }
         if result.scrollFrameMissing { noteCodesThisStep.insert(.scrollFrameMissing) }
         // 文言側のシート展開ヒント(scrollNotFoundMessage)と**同じ条件**を機械可読で出す。
@@ -266,6 +288,7 @@ extension StepExecutor {
         }
         if !result.found, let changed = result.ownerChangedDuringSearch { parts.append(ownerChangeFact(changed)) }
         if !result.found, let started = result.startedOnOtherApp { parts.append(startedOnOtherAppFact(started)) }
+        if result.found, let unresolved = result.clipRecoveryUnresolved { parts.append(unresolved) }
         if let scrollFrameNote { parts.append(scrollFrameNote) }
         return parts.isEmpty ? nil : parts.joined(separator: " / ")
     }
@@ -317,7 +340,8 @@ extension StepExecutor {
         // **fail-fast は別の文**: 実際にはスワイプを1本も送っていないので、通常の
         // 「N 回振って見つからなかった」は嘘になる
         if result?.scrollFrameMissing == true {
-            let base = Self.scrollFrameFailFastMessage(step, action: "search", swipes: result?.swipes ?? 0)
+            let base = Self.scrollFrameFailFastMessage(step, action: "search", swipes: result?.swipes ?? 0,
+                                                       typeAdvice: result?.scrollFrameTypeAdvice)
             guard let front = result?.appLeftForeground else { return base }
             return base + " The app was not in the foreground at that point (\(front) was in front: the screen went off,"
                 + " a shade or another app came up), so the container did not vanish from the app — \(bringBackAdvice(front: front))."
@@ -491,8 +515,8 @@ extension StepExecutor {
     /// 探索(`scroll:`)を撃った手順の「見つからない」に添える待ちの案内(`cannot resolve the locator` の文。呼び手は StepExecutor+Actions)。
     /// 探索が対象に着いた後に整定の待ちが上限で切れ(`settleCapped`)、撮り直した木で触れなかったなら、`waitSeconds:` を案内せず
     /// その事実を言う —— `waitSeconds:` は対象を探す待ちで、従っても流れ去った対象は戻らない(12周目 iultra F5)。それ以外は従来の `defaultWaitHint`
-    static func waitHintAfterSearch(_ step: FlowStep, settleCutOff: Bool) -> String {
-        guard step.direction != nil, settleCutOff else { return defaultWaitHint(step) }
+    static func waitHintAfterSearch(_ step: FlowStep, settleCutOff: Bool, hasScrollContainer: Bool) -> String {
+        guard step.direction != nil, settleCutOff else { return defaultWaitHint(step, hasScrollContainer: hasScrollContainer) }
         return ". The scroll search had reached the element, but the screen was still moving when the settle wait ran out"
             + " and the element was not touchable when the screen was read again; waitSeconds: does not apply"
     }
@@ -616,17 +640,35 @@ extension StepExecutor {
         return ScrollFrameResolution.resolve(locator, in: snapshot) == nil
     }
 
+    /// 型つきの scrollFrame が解けないとき、**同じ id の要素が別の型で木にある**なら、その型と書き方を言う
+    /// (型の呼び名は in-app の木と XCUITest の木で違う: 片方の `other` が他方では `scrollView`)。型を無視して採りはしない
+    /// (型で絞った書き手の意図を黙って外さない)。id か型が無い指定・同じ id が木に無いときは nil
+    static func scrollFrameTypeAdvice(_ step: FlowStep, in snapshot: SnapshotResponse) -> String? {
+        guard let locator = step.scrollFrame, let type = locator.type, locator.id != nil, locator.index == nil,
+              locator.relative?.isEmpty ?? true else { return nil }
+        var untyped = locator
+        untyped.type = nil
+        let others = (LocatorResolver.candidates(untyped, elements: snapshot.elements) ?? [])
+            .filter { $0.type != type && !$0.type.isEmpty }
+        guard let other = others.first(where: { $0.scrollable == true }) ?? others.first,
+              let id = other.identifier, !id.isEmpty else { return nil }
+        return "The tree has #\(id) as `\(other.type)`, not `\(type)` (a type name can differ between the in-app and XCUITest"
+            + " trees) — write scrollFrame: \"#\(id)\" or \".\(other.type)#\(id)\"."
+    }
+
     /// 明示 scrollFrame が解決できないときの fail-fast 文言。呼び手ごとに動詞(action)を渡す
     /// (scrollTo/exist/notExist 系="search"・scroll/scrollToEdge="swipe"・flick="flick")。
     /// **`swipes > 0`(容器が解決していたのに送信中に消えた)なら文言を差し替える** ——
     /// スワイプ送信後にも「送られなかった」と言うのは嘘になるため
-    static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int) -> String {
+    /// `typeAdvice` = `scrollFrameTypeAdvice`(型つきの指定が、同じ id の別の型の要素に当たらなかったときの書き方の案内)
+    static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int, typeAdvice: String? = nil) -> String {
         let sel = step.scrollFrame?.summary ?? "?"
         guard swipes > 0 else {
             let verb = action == "search" ? "the search was not run" : "the \(action) was not sent"
             return "scrollFrame \"\(sel)\" matched nothing on this screen, so \(verb) —"
                 + " a whole-screen swipe could tap something under the finger."
                 + " Fix the scrollFrame selector, or remove it to search the whole screen."
+                + (typeAdvice.map { " " + $0 } ?? "")
         }
         return "scrollFrame \"\(sel)\" disappeared from the tree after \(swipes) swipe(s),"
             + " so the search stopped."
@@ -853,7 +895,7 @@ extension StepExecutor {
             if ScrollActionsAxis.declaresOnlyOtherAxis(actions, vertical: vertical) { return false }
             // 向きを申告しない容器は中の子の並びが縦横比に勝つ(横向きの低い縦の一覧が横長に見える)
             if let element = snapshot.elements.first(where: { $0.ref == candidate.ref }),
-               let flow = ContainerGeometry.childrenFlow(of: element, in: snapshot.elements) {
+               let flow = ContainerGeometry.directChildrenFlow(of: element, in: snapshot.elements) {
                 return vertical ? flow == .alongY : flow == .alongX
             }
             return vertical ? candidate.visible.height >= candidate.visible.width
@@ -878,14 +920,7 @@ extension StepExecutor {
     static func scrollFrameRunsOtherAxis(step: FlowStep, in snapshot: SnapshotResponse, vertical: Bool) -> Bool {
         guard step.scrollFrame != nil || step.scrollFrameRect != nil,
               let container = scrollContainerElement(step: step, in: snapshot) else { return false }
-        if let actions = container.scrollActions, ScrollActionsAxis.declares(actions, vertical: true) || ScrollActionsAxis.declares(actions, vertical: false) {
-            return ScrollActionsAxis.declaresOnlyOtherAxis(actions, vertical: vertical)
-        }
-        // **直下の子だけで並びを見る**: 子の中の文字(ボタンの中のラベル)まで数えると段がずれて並びを言えず、横のタブ列に
-        // 縦の向きを案内した(CMP の iOS の `#stab_row`。scrollFrame の候補の判定 `StepExecutor+ScrollFrame` と同じ取り方)
-        guard let flow = ContainerGeometry.childrenFlow(of: container, in: Self.directChildren(of: container, in: snapshot.elements))
-        else { return false }
-        return vertical ? flow == .alongX : flow == .alongY
+        return ContainerGeometry.runsOtherAxis(container, in: snapshot.elements, vertical: vertical)
     }
 
     /// **スクロール探索の本体**。`scrollTo` コマンドと、`tap(scroll:)` / `exist(scroll:)` の
@@ -1105,6 +1140,8 @@ extension StepExecutor {
         // 容器の外(キーボードの下・固定バー)にある対象は、寄せを何本撃っても可視域へ入らず maxSwipes まで空振りしていた
         var justSentClipRecovery = false
         var clipRecoveryUnmoved = 0
+        // 見切れの寄せ(clip-recovery-drag / clip-recovery-swipe)を撃った本数。寄せの後も縁をはみ出したまま見つかった回の注記の材料
+        var clipRecoverySent = 0
         // 探索を始めた時点で木が名乗っていたアプリ。Android は木の持ち主が前面と一緒に替わるので、
         // 打ち切るときの「前面は探索の対象のままか」を現在の木ではなくこちらで引く(frontAppIfSessionAppLeft)
         var searchBundleID: String?
@@ -1369,10 +1406,12 @@ extension StepExecutor {
                     // 解決できない明示 scrollFrame のまま viewport が画面全体へ落ち、寄せの1本が
                     // 文書化した「1本も振らない」を素通りして全画面スワイプになる
                     if await scrollFrameGone(&step, in: snapshot, swipesSent: swipes, phase: &phase) {
-                        return ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
-                                                  hintJumps: hintJumps, swipes: swipes,
-                                                  scrollFrameMissing: true,
-                                                  maxTruncatedDuringSearch: truncatedDuringSearch)
+                        var missing = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
+                                                         hintJumps: hintJumps, swipes: swipes,
+                                                         scrollFrameMissing: true,
+                                                         maxTruncatedDuringSearch: truncatedDuringSearch)
+                        missing.scrollFrameTypeAdvice = Self.scrollFrameTypeAdvice(step, in: snapshot)
+                        return missing
                     }
                     // **行き過ぎた側なら逆へ送る**(recoveryDirection 参照)。探索方向のまま
                     // 送り続けると、既に通り過ぎた要素は遠ざかるだけで永久に可視域へ戻らない
@@ -1412,6 +1451,7 @@ extension StepExecutor {
                         // 寄せの周回では一切効かない
                         swipes += 1
                         scrollTraceLastSend = "clip-recovery-drag"
+                        clipRecoverySent += 1
                         leftInertia = true
                         previousSnapshot = snapshot
                         justSentClipRecovery = true
@@ -1419,11 +1459,13 @@ extension StepExecutor {
                     }
                     let finger = FTSwipeDirection(rawValue: recovery.direction ?? "") ?? direction
                     let swipedViaXCUITest = try await swipeWithFallback(finger, intent: .search, path: path,
+                                                                        guardingKeyboardIn: snapshot, step: step,
                                                                         phase: &phase)
                     if swipedViaXCUITest { viaXCUITest = true }
                     if !swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
                     swipes += 1
                     scrollTraceLastSend = "clip-recovery-swipe"
+                    clipRecoverySent += 1
                     previousSnapshot = snapshot
                     justSentClipRecovery = true
                     continue
@@ -1508,11 +1550,17 @@ extension StepExecutor {
                     // 害が無かったが、MCP の ft_scroll_to が所要時間の内訳へ出すようになり、
                     // 「何本振って辿り着いたか」が常に 0 と報告されるようになった
                     if let confirmed {
-                        return ScrollSearchResult(found: true, fallback: fallback, viaXCUITest: viaXCUITest,
-                                                  hintJumps: hintJumps, settleCapped: settleCapped,
-                                                  swipes: swipes,
-                                                  maxTruncatedDuringSearch: truncatedDuringSearch,
-                                                  element: confirmed)
+                        var found = ScrollSearchResult(found: true, fallback: fallback, viaXCUITest: viaXCUITest,
+                                                       hintJumps: hintJumps, settleCapped: settleCapped,
+                                                       swipes: swipes,
+                                                       maxTruncatedDuringSearch: truncatedDuringSearch,
+                                                       element: confirmed)
+                        // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)
+                        if clipRecoverySent > 0, Self.isClippedByViewport(confirmed, screen: viewport) {
+                            found.clipRecoveryUnresolved = Self.clipRecoveryUnresolvedNote(
+                                element: confirmed, viewport: viewport, sent: clipRecoverySent)
+                        }
+                        return found
                     }
                 }
             }
@@ -1580,6 +1628,7 @@ extension StepExecutor {
                                                      scrollFrameMissing: true,
                                                      maxTruncatedDuringSearch: truncatedDuringSearch)
                     // 容器が消えた理由が「前面を奪われた(消灯・シェード・別のアプリ)」なら、それを言う(払いを送った後だけ)
+                    missing.scrollFrameTypeAdvice = Self.scrollFrameTypeAdvice(step, in: snapshot)
                     if swipes > 0 { missing.appLeftForeground = await frontAppIfSessionAppLeft(searchBundleID, tree: snapshot) }
                     return missing
                 }
@@ -1844,9 +1893,22 @@ extension StepExecutor {
                 // 速度を残す(FTSwipeIntent.searchFling)。一度でも動いた後は掛けない —— 木の公開の遅れで
                 // 「動かなかった」に見える周回があり、そこで慣性を足すと対象を飛び越す
                 let intent: FTSwipeIntent = !contentEverMoved && unmovedRounds > 0 ? .searchFling : .search
+                // 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら撃たずに断る(`ScrollStartCover`)
+                if swipes == 0, isAndroid, step.scrollFrame == nil, step.scrollFrameRect == nil,
+                   scrollPath(step: searchStep, intent: intent, in: snapshot) == nil,
+                   let scrim = ScrollStartCover.coveringScrim(
+                    in: snapshot, at: ScrollStartCover.androidDefaultSwipeStart(finger: direction, intent: intent,
+                                                                              screen: snapshot.screen)) {
+                    var refused = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
+                                                     hintJumps: hintJumps, swipes: swipes)
+                    refused.immediateRefusal = ScrollStartCover.refusalMessage(
+                        action: "scroll", name: TapTargetGeometry.describe(scrim))
+                    return refused
+                }
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
                                                                     path: scrollPath(step: searchStep, intent: intent,
                                                                                      in: snapshot),
+                                                                    guardingKeyboardIn: snapshot, step: searchStep,
                                                                     phase: &phase)
                 if swipedViaXCUITest { viaXCUITest = true }
                 if !swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }

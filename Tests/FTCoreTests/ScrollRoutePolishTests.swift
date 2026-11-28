@@ -1,0 +1,180 @@
+// 送り・scrollFrame の経路の小さな直し(OI-408 / 409 / 411 / 412 / 417 / 423)の判定を固定する
+
+import XCTest
+@testable import FTCore
+
+final class ScrollRoutePolishTests: XCTestCase {
+
+    private let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+
+    private func el(_ ref: Int, _ type: String = "other", id: String? = nil, frame: FTRect, depth: Int = 1,
+                    scrollable: Bool? = nil, actions: [String]? = nil, clickable: Bool? = nil) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: id, label: nil, value: nil, placeholder: nil, enabled: true,
+                    frame: frame, depth: depth, scrollable: scrollable, scrollActions: actions, clickable: clickable)
+    }
+
+    private func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)
+    }
+
+    private func locator(id: String? = nil, type: String? = nil) -> FlowLocator {
+        var l = FlowLocator(); l.id = id; l.type = type; return l
+    }
+
+    // MARK: OI-417 横のカルーセルを縦の唯一の容器と読まない
+
+    /// カルーセル(横に並ぶタグ + 中の文字が別の段にずれる)。木全体で並びを見ると決まらず「縦の唯一の容器」に数えられた
+    private var carouselTree: [ElementInfo] {
+        [el(1, id: "carousel", frame: FTRect(x: 0, y: 700, width: 400, height: 60), depth: 1, scrollable: true),
+         el(2, "button", id: "tag_1", frame: FTRect(x: 0, y: 700, width: 100, height: 60), depth: 2),
+         el(3, "staticText", frame: FTRect(x: 10, y: 730, width: 40, height: 20), depth: 3),
+         el(4, "button", id: "tag_2", frame: FTRect(x: 110, y: 700, width: 100, height: 60), depth: 2),
+         el(5, "staticText", frame: FTRect(x: 120, y: 730, width: 40, height: 20), depth: 3),
+         el(6, "button", id: "tag_3", frame: FTRect(x: 220, y: 700, width: 100, height: 60), depth: 2),
+         el(7, "staticText", frame: FTRect(x: 230, y: 730, width: 40, height: 20), depth: 3)]
+    }
+
+    func testHorizontalCarouselIsNotTheOnlyVerticalContainer() {
+        XCTAssertNil(ContainerGeometry.uniqueScrollContainer(in: snap(carouselTree), vertical: true))
+        XCTAssertNil(StepExecutor.directionMatchedScrollFrameCandidate(in: snap(carouselTree), vertical: true))
+    }
+
+    func testVerticalListStillCountsAsTheOnlyVerticalContainer() {
+        let list = [el(1, id: "list", frame: FTRect(x: 0, y: 0, width: 400, height: 600), depth: 1, scrollable: true),
+                    el(2, "button", frame: FTRect(x: 0, y: 0, width: 400, height: 50), depth: 2),
+                    el(3, "button", frame: FTRect(x: 0, y: 60, width: 400, height: 50), depth: 2),
+                    el(4, "button", frame: FTRect(x: 0, y: 120, width: 400, height: 50), depth: 2)]
+        XCTAssertEqual(ContainerGeometry.uniqueScrollContainer(in: snap(list), vertical: true)?.ref, 1)
+    }
+
+    // MARK: OI-411 flick の枠取り
+
+    private var columnAndPager: [ElementInfo] {
+        [el(3, frame: FTRect(x: 16, y: 142, width: 370, height: 682), scrollable: true, actions: ["up", "down"]),
+         el(4, id: "pager_main", frame: FTRect(x: 16, y: 142, width: 370, height: 240), scrollable: true,
+            actions: ["left", "right"])]
+    }
+
+    func testFlickResolutionMovesPastAFirstMatchThatCannotMoveOnTheAxis() {
+        let tree = snap(columnAndPager)
+        let l = locator(type: "other")
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: tree)?.ref, 3)
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: tree, vertical: false)?.ref, 4)
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: tree, vertical: true)?.ref, 3)
+    }
+
+    func testFlickResolutionKeepsTheFirstWhenNothingDeclaresTheAxis() {
+        let tree = snap([el(3, frame: FTRect(x: 0, y: 0, width: 300, height: 600), scrollable: true, actions: ["up", "down"]),
+                         el(4, frame: FTRect(x: 0, y: 0, width: 300, height: 200), scrollable: true)])
+        XCTAssertEqual(ScrollFrameResolution.resolve(locator(type: "other"), in: tree, vertical: false)?.ref, 3)
+    }
+
+    func testOtherAxisNoteNamesTheAxisOnlyWhenDeclared() {
+        let tree = snap(columnAndPager)
+        XCTAssertNotNil(StepExecutor.scrollFrameOtherAxisNote(tree.elements[0], in: tree, vertical: false))
+        XCTAssertNil(StepExecutor.scrollFrameOtherAxisNote(tree.elements[1], in: tree, vertical: false))
+    }
+
+    // MARK: OI-408 暗幕の上に始点が落ちる払い
+
+    func testFullScreenClickableAtTheCentreIsAScrim() {
+        let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true),
+                         el(2, id: "sheet_list", frame: FTRect(x: 0, y: 500, width: 400, height: 300), scrollable: true)])
+        XCTAssertEqual(ScrollStartCover.coveringScrim(in: tree)?.ref, 1)
+    }
+
+    /// E2EX-Android のボトムシート(回帰の退行): 一覧はシートの中で画面の中心より下。探索の払い(指が上)はブリッジ既定の
+    /// 始点 0.7 = 一覧の上なので断らない。端送り(画面中央から撃つ)と指が下の払い(始点 0.3 = 暗幕の上)は断る
+    func testScrimIsJudgedAtTheBridgeDefaultStartPoint() {
+        let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true),
+                         el(2, id: "recycler_sheet_rows", frame: FTRect(x: 0, y: 500, width: 400, height: 300), scrollable: true)])
+        func at(_ finger: FTSwipeDirection, _ intent: FTSwipeIntent) -> Int? {
+            ScrollStartCover.coveringScrim(
+                in: tree, at: ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: screen))?.ref
+        }
+        XCTAssertNil(at(.up, .search), "始点 y=560 は一覧の上")
+        XCTAssertEqual(at(.down, .search), 1, "始点 y=240 は暗幕の上")
+        XCTAssertEqual(at(.up, .edge), 1, "端送りは画面中央 y=400 から撃つ")
+    }
+
+    func testAnythingSmallerAtTheCentreMeansNoScrim() {
+        let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true),
+                         el(2, id: "list", frame: FTRect(x: 0, y: 300, width: 400, height: 300), scrollable: true)])
+        XCTAssertNil(ScrollStartCover.coveringScrim(in: tree))
+    }
+
+    func testFullScreenThatIsNotClickableIsNotAScrim() {
+        XCTAssertNil(ScrollStartCover.coveringScrim(in: snap([el(1, frame: screen)])))
+        XCTAssertNil(ScrollStartCover.coveringScrim(in: snap([el(1, frame: screen, clickable: false)])))
+    }
+
+    /// 中央を含む要素のどれかが scrollable なら暗幕ではない(全画面の ViewPager の中の押せる全画面の画像)
+    func testScrollableAtTheCentreMeansNoScrim() {
+        let tree = snap([el(1, id: "pager", frame: screen, scrollable: true),
+                         el(2, id: "page_image", frame: screen, depth: 2, clickable: true)])
+        XCTAssertNil(ScrollStartCover.coveringScrim(in: tree))
+        XCTAssertEqual(ScrollStartCover.coveringScrim(in: snap([el(2, id: "page_image", frame: screen, depth: 2, clickable: true)]))?.ref, 2,
+                       "陽性対照: scrollable が無ければ暗幕")
+        XCTAssertFalse(ScrollStartCover.refusalMessage(action: "swipe", name: "x").contains("nothing scrollable is under"))
+    }
+
+    /// キーボード表示中の払いは keyboardSafePath が上の帯へ移すので画面中央を通らない = 暗幕の断りを見ない
+    func testKeyboardShownMeansNoScrimRefusal() {
+        let elements = [el(1, id: "touch_outside", frame: screen, clickable: true)]
+        var tree = snap(elements)
+        XCTAssertEqual(ScrollStartCover.coveringScrim(in: tree)?.ref, 1)
+        tree.keyboardShown = true
+        XCTAssertNil(ScrollStartCover.coveringScrim(in: tree))
+    }
+
+    // MARK: 直下の子は部分木の最も浅い深さ(間引かれた入れ物を挟んでも 0 件にならない)
+
+    func testDirectChildrenSkipPrunedWrapperDepth() {
+        let tree = [el(1, id: "list", frame: FTRect(x: 0, y: 0, width: 400, height: 600), depth: 1, scrollable: true),
+                    el(2, frame: FTRect(x: 0, y: 0, width: 100, height: 50), depth: 3),
+                    el(3, frame: FTRect(x: 100, y: 0, width: 100, height: 50), depth: 3),
+                    el(4, frame: FTRect(x: 200, y: 0, width: 100, height: 50), depth: 3),
+                    el(5, frame: FTRect(x: 200, y: 5, width: 20, height: 20), depth: 4),
+                    el(6, frame: FTRect(x: 0, y: 900, width: 10, height: 10), depth: 1)]
+        XCTAssertEqual(ContainerGeometry.directChildren(of: tree[0], in: tree).map(\.ref), [2, 3, 4])
+        XCTAssertEqual(ContainerGeometry.directChildrenFlow(of: tree[0], in: tree), .alongX)
+        XCTAssertNil(ContainerGeometry.uniqueScrollContainer(in: snap(tree), vertical: true),
+                     "間引かれた入れ物を挟んでも横並びの容器は縦の唯一の容器に数えない")
+    }
+
+    // MARK: OI-423 型の呼び名が違う scrollFrame
+
+    func testTypedScrollFrameAdvisesTheTypeTheTreeHasForTheSameId() {
+        var step = FlowStep(); step.scrollFrame = locator(id: "pager_main", type: "other")
+        let tree = snap([el(1, "scrollView", id: "pager_main", frame: screen, scrollable: true)])
+        let advice = StepExecutor.scrollFrameTypeAdvice(step, in: tree)
+        XCTAssertTrue(advice?.contains(".scrollView#pager_main") == true, advice ?? "")
+        let message = StepExecutor.scrollFrameFailFastMessage(step, action: "swipe", swipes: 0, typeAdvice: advice)
+        XCTAssertTrue(message.contains("#pager_main"), message)
+    }
+
+    func testTypeAdviceIsSilentWithoutAnotherTypedElementOfThatId() {
+        var step = FlowStep(); step.scrollFrame = locator(id: "pager_main", type: "other")
+        XCTAssertNil(StepExecutor.scrollFrameTypeAdvice(step, in: snap([el(1, "scrollView", id: "other_id", frame: screen)])))
+        step.scrollFrame = locator(type: "other")
+        XCTAssertNil(StepExecutor.scrollFrameTypeAdvice(step, in: snap([el(1, "scrollView", id: "pager_main", frame: screen)])))
+    }
+
+    // MARK: OI-412 寄せの後もはみ出した事実
+
+    func testClipRecoveryNoteSaysHowFarItSticksOut() {
+        let element = el(1, id: "row_20", frame: FTRect(x: 16, y: 662, width: 370, height: 56))
+        let note = StepExecutor.clipRecoveryUnresolvedNote(
+            element: element, viewport: FTRect(x: 16, y: 270, width: 370, height: 396), sent: 2)
+        XCTAssertTrue(note.contains("sticks out") && note.contains("52"), note)
+        XCTAssertEqual(StepExecutor.clipFactKey(element), "#row_20")
+    }
+
+    func testRecordedNoteCarriesTheUnresolvedClipRecoveryOnlyWhenFound() {
+        var found = StepExecutor.ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false, hintJumps: 0)
+        found.clipRecoveryUnresolved = "FACT"
+        XCTAssertTrue(StepExecutor.scrollSearchNote(found)?.contains("FACT") == true)
+        found.found = false
+        XCTAssertNil(StepExecutor.scrollSearchNote(found))
+    }
+}

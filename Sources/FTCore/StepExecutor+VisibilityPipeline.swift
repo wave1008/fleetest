@@ -310,7 +310,9 @@ extension StepExecutor {
     /// `coverReadOnScreen` の本体(検証の V3 と、撃つ前の確かめ = `StepExecutor+Actions` の tap が共有する)。返すのは手前と読めた要素と、読めたその文字
     func coverDrawnOver(_ target: ElementInfo, ownText: String, elements: [ElementInfo], screen: FTRect,
                         keyboardShown: Bool, phase: inout PhaseAccumulator) async -> (element: ElementInfo, text: String)? {
-        guard occlusionOCRMode != .off, !ownText.isEmpty else { return nil }
+        guard !ownText.isEmpty else { return nil }
+        // 利用者が切った OCR の段は試みない(候補を作る前に返す・足跡も残さない = 切った段を試みたように見せない)
+        guard occlusionOCRMode != .off else { return nil }
         let centre = (x: target.frame.x + target.frame.width / 2, y: target.frame.y + target.frame.height / 2)
         let expected = TranscriptMatch.normalize(ownText)
         let candidates: [(element: ElementInfo, text: String)] = elements.compactMap { other in
@@ -325,10 +327,16 @@ extension StepExecutor {
         }
         // V15(コンパイル待ち)より前の段なので、近道と同じ門(ready・詰まった読みが無い)と予算を通す。素の read はコンパイル中・
         // ANE の詰まりの後ろで上限なしに待ち、締め切りからも差し引かれない
-        guard !candidates.isEmpty,
-              RegionText.shouldTakeShortcut(mode: occlusionOCRMode, ready: RegionText.isModelReady,
-                                            abandonedInFlight: RegionText.abandonedInFlight),
-              let shot = try? await judgmentScreenshot(keyboardShown: keyboardShown, phase: &phase) else { return nil }
+        guard !candidates.isEmpty else { return nil }
+        guard RegionText.shouldTakeShortcut(mode: occlusionOCRMode, ready: RegionText.isModelReady,
+                                            abandonedInFlight: RegionText.abandonedInFlight) else {
+            trace(.coverDrawnCheck, ["reason": "ocr-not-ready"])
+            return nil
+        }
+        guard let shot = try? await judgmentScreenshot(keyboardShown: keyboardShown, phase: &phase) else {
+            trace(.coverDrawnCheck, ["reason": "no-screenshot"])
+            return nil
+        }
         let outcome = await RegionText.resolveWithinBudget(
             expected: ownText, pngData: shot, frame: target.frame, screen: screen,
             languages: RegionText.languages(forAny: [ownText] + candidates.map(\.text)))
@@ -336,12 +344,16 @@ extension StepExecutor {
         case .budgetExhausted:
             // 予算を越えた = この回は覆いを確かめていない(黙らない。FM には訊かないので ocr-budget-exhausted とは別の注記)
             noteCodesThisStep.insert(.coverReadBudgetExhausted)
+            trace(.coverDrawnCheck, ["reason": "budget-exhausted"])
             return nil
         case .unreadable:
+            trace(.coverDrawnCheck, ["reason": "unreadable"])
             return nil
         case .read(let ownTextReadable, let reading):
-            guard !ownTextReadable else { return nil }
-            return candidates.first { RegionText.readable(expected: $0.text, lines: reading.lines) }
+            guard !ownTextReadable else { trace(.coverDrawnCheck, ["reason": "own-text-readable"]); return nil }
+            let drawn = candidates.first { RegionText.readable(expected: $0.text, lines: reading.lines) }
+            if drawn == nil { trace(.coverDrawnCheck, ["reason": "no-cover-text-readable"]) }
+            return drawn
         }
     }
 

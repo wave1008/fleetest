@@ -46,6 +46,7 @@ withScrollDown {
 ## Notes
 
 - **In iOS inapp-boost mode a scroll has no inertia, so one swipe moves less than in xcuitest mode (and MCP's checks)** — about half on SwiftUI, UIKit and React Native. The search in `scrollTo` and `tap(..., scroll:)` counts `maxSwipes` by the distance moved rather than by swipes (up to twice the number you wrote), so a search that reached its element while you wrote the scenario also reaches it in the real run. `scrollDown()` / `scrollUp()` send just one swipe, so a later `tap` without `scroll:` or an `exist` that assumes the element is now on screen can give different results in the two modes; reach the element with `scrollTo` or `tap(..., scroll:)` instead. A keyboard that is up shrinks the list and shortens each swipe, so close it with `hideKeyboard()` first.
+- **A row appended to the end asynchronously after `scrollToBottom()` is not covered.** The edge is decided when the screen stops moving, so a row added later (a load-error line, a retry button) can end up below the window. Look for such an element with `exist(..., scroll: .down)` or `tap(..., scroll: .down)` instead of assuming it is on screen after `scrollToBottom()`.
 
 ## The scrollable region: `scrollFrame:`
 

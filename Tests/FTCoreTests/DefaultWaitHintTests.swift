@@ -32,6 +32,16 @@ final class DefaultWaitHintTests: XCTestCase {
         XCTAssertEqual(outcome.failureKind, .notFound)
     }
 
+    /// 木にスクロール容器があるときは「画面に無ければ待っても送っても無駄」と言い切らない
+    func testNotOnScreenClaimIsDroppedWhenTreeHasScrollContainer() {
+        let step = FlowStep(action: "tap")
+        XCTAssertTrue(StepExecutor.defaultWaitHint(step, hasScrollContainer: false).contains("neither waiting nor scrolling helps"))
+        let withContainer = StepExecutor.defaultWaitHint(step, hasScrollContainer: true)
+        XCTAssertFalse(withContainer.contains("neither waiting nor scrolling"), withContainer)
+        XCTAssertTrue(withContainer.contains("add waitSeconds: to this step"), withContainer)
+        XCTAssertTrue(withContainer.hasSuffix("the element list below shows what is"), withContainer)
+    }
+
     /// 自分で待ちを決めたステップには言わない(待ちの長さが原因とは言えない)
     func testTapWithExplicitWaitSecondsSaysNothingAboutWaiting() async {
         let outcome = await emptyScreenExecutor().execute(

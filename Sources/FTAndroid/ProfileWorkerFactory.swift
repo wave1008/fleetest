@@ -300,6 +300,40 @@ public enum ProfileWorkerFactory {
     public static func clearResidualSystemAlert(
         worker: RunWorker, profile: (resolved: ResolvedProfile, repoRoot: URL)?
     ) async -> String? {
+        // アラートの片付けが先: 残ったアラートが前面にあるとブリッジが回転を断る(向きは片付けの後に戻す)
+        let alertNotice = await clearResidualSystemAlertOnly(worker: worker, profile: profile)
+        let orientationNotice = await restoreOrientationBeforeScenario(worker: worker)
+        let lines = [alertNotice, orientationNotice].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// 前のシナリオが向きを戻せなかった台(`OrientationRestoreRequests`)を、次のシナリオの前に縦へ戻す。
+    /// 前面のアプリを activate しない(観測しただけの相手へ画面を動かす操作を撃たない)—— 前面がアプリでなければ
+    /// ブリッジが 422 で断り、その事実を1行言う。**戻せなかったら要求を戻して次のシナリオの前にまた試す**が、続けて
+    /// `OrientationRestoreRequests.maxConsecutiveRestoreFailures` 回失敗したら諦める(同じ空振りを毎回繰り返さない)
+    static func restoreOrientationBeforeScenario(worker: RunWorker) async -> String? {
+        guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
+        return await restoreOrientation(label: worker.label, udid: udid, requests: .shared) {
+            _ = try await worker.driver.rotate(to: .portrait)
+        }
+    }
+
+    static func restoreOrientation(label: String, udid: String, requests: OrientationRestoreRequests,
+                                   rotate: () async throws -> Void) async -> String? {
+        guard requests.take(udid: udid) else { return nil }
+        do {
+            try await rotate()
+            requests.restoreSucceeded(udid: udid)
+            return OrientationRestoreRequests.restoredMessage(label: label)
+        } catch {
+            let retrying = requests.restoreFailed(udid: udid)
+            return OrientationRestoreRequests.failedMessage(label: label, reason: ErrorText.user(error), retrying: retrying)
+        }
+    }
+
+    static func clearResidualSystemAlertOnly(
+        worker: RunWorker, profile: (resolved: ResolvedProfile, repoRoot: URL)?
+    ) async -> String? {
         guard let client = systemUIClient(for: worker) else { return nil }
         let device = profile?.resolved.iosDevices.first { $0.name == worker.logicalName }
         // 前のシナリオが「表示条件がアプリへ届かない」で失敗した Simulator は、アラートの有無に関わらず SpringBoard を起こし直す

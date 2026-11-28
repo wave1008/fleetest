@@ -65,10 +65,12 @@ extension StepExecutor {
                 if Self.scrollFrameUnresolved(step, in: snapshot) {
                     noteCodesThisStep.insert(.scrollFrameMissing)
                     return StepOutcome(status: failed(
-                        .notFound, Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: swipes)))
+                        .notFound, Self.scrollFrameFailFastMessage(
+                            step, action: "swipe", swipes: swipes, typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot))))
                 }
                 if try await swipeWithFallback(direction, intent: .search,
                                                path: scrollPath(step: step, intent: .search, in: snapshot),
+                                               guardingKeyboardIn: snapshot, step: step,
                                                phase: &phase) { viaXCUITest = true }
                 swipes += 1
             }

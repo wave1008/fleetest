@@ -693,7 +693,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         case schemaVersion, runID, scenarioID, title, platform, worker, host, profile
         case passed, timedOut, startedAt, durationMs, scenes, steps, reportPath, failedSteps
         case fixSuggestions, errorLogs, fm, timeline, skipKind, skipReason, interrupted, appCrash, mode
-        case humanOperations, lockWaitMs, displaySettings, variant
+        case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure
     }
 
     public init(from decoder: Decoder) throws {
@@ -727,6 +727,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         humanOperations = try c.decodeIfPresent([HumanOperationRecord].self, forKey: .humanOperations)
         lockWaitMs = try c.decodeIfPresent(Int.self, forKey: .lockWaitMs)
         displaySettings = try c.decodeIfPresent(DisplaySettingsRecord.self, forKey: .displaySettings)
+        orientationRestoreFailure = try c.decodeIfPresent(String.self, forKey: .orientationRestoreFailure)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -760,6 +761,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         try c.encodeIfPresent(humanOperations, forKey: .humanOperations)
         try c.encodeIfPresent(lockWaitMs, forKey: .lockWaitMs)
         try c.encodeIfPresent(displaySettings, forKey: .displaySettings)
+        try c.encodeIfPresent(orientationRestoreFailure, forKey: .orientationRestoreFailure)
     }
 
     public var schemaVersion: Int
@@ -831,6 +833,9 @@ public struct ScenarioRunRecord: Codable, Sendable {
     /// (欄が無い = 何もしなかった: dry-run・片付けだけの子・宛先の無い接続・「合わせられない」端末で指定なし。古い記録も同じ =
     /// 欄が無いこと自体が意味を持つので互換の読み替えではない = DR-75。docs/results-json.md)
     public var displaySettings: DisplaySettingsRecord?
+    /// シナリオの終端で向きを元へ戻せなかったときの失敗の文言(事実だけ。合否は変えない)。**戻せなかったときだけ書く**
+    /// (欄が無い = 戻せた・回していない・測っていない。古い記録も同じ = DR-75)。次のシナリオの前にホストが戻す(`OrientationRestoreRequests`)
+    public var orientationRestoreFailure: String?
 
     /// 所要の見積りに使う値 = `durationMs` からロックの待ちを引いたもの(欄が無ければ引かない。最小 1。0 にすると「短いシナリオ」と誤認される)
     public var estimateDurationMs: Int { max(1, durationMs - (lockWaitMs ?? 0)) }
@@ -851,7 +856,9 @@ public struct ScenarioRunRecord: Codable, Sendable {
                 mode: String? = nil,
                 humanOperations: [HumanOperationRecord]? = nil,
                 lockWaitMs: Int? = nil,
-                displaySettings: DisplaySettingsRecord? = nil) {
+                displaySettings: DisplaySettingsRecord? = nil,
+                orientationRestoreFailure: String? = nil) {
+        self.orientationRestoreFailure = orientationRestoreFailure
         self.lockWaitMs = lockWaitMs
         self.displaySettings = displaySettings
         self.mode = mode
@@ -903,6 +910,7 @@ public struct ScenarioRecordBuilder {
     private var appCrash: AppCrashRecord?
     private var notApplicableReason: String?
     private var lockWaitMs: Int?
+    private var orientationRestoreFailure: String?
     /// 開始時の表示条件の処理の結果。`ScenarioHost.run` が子を起こす前に直接入れる(子のイベントではない)
     public var displaySettings: DisplaySettingsRecord?
     /// 全ステップのタイムライン(成否によらず到着順で蓄積。build() で timeline へ)
@@ -950,6 +958,7 @@ public struct ScenarioRecordBuilder {
             appCrash = event.appCrash
             notApplicableReason = event.notApplicableReason
             lockWaitMs = event.lockWaitMs
+            orientationRestoreFailure = event.orientationRestoreFailure
         case "log":
             if let message = event.message,
                message.hasPrefix("❌") || message.hasPrefix("⚠️") || message.hasPrefix("⏱") {
@@ -1071,7 +1080,8 @@ public struct ScenarioRecordBuilder {
             mode: mode,
             humanOperations: humanOperations.isEmpty ? nil : humanOperations,
             lockWaitMs: lockWaitMs,
-            displaySettings: displaySettings)
+            displaySettings: displaySettings,
+            orientationRestoreFailure: orientationRestoreFailure)
     }
 
     private static func relativize(_ path: String?, packageRoot: URL?) -> String? {

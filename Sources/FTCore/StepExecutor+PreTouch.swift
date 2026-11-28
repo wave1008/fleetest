@@ -309,16 +309,28 @@ extension StepExecutor {
                 suspect = TapTargetGeometry.pinnedBandCovering(element, in: snapshot.elements, container: container)
             }
             if let suspect { noteCoverSuspect(TapTargetGeometry.describe(suspect), for: element) }
-            else if !isAndroid, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
+            // 疑いが立っていても聞く(本物のタッチの行き先は疑いと別の材料)。AX の当たり判定の警告だけは疑いが無いときに限る
+            if !isAndroid, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
                     snapshot.elements.allSatisfy({ $0.z == nil }),
                     TapTargetGeometry.centreOverlappedOutsideLineage(element, in: snapshot.elements) {
-                // 他の判定が何も言わなかった形への警告だけ(拒否も撃ち方の変更もしない)。`/touchlands` は in-app だけが答える =
-                // 主が in-app(inapp-boost)で、主の木で解決した回だけ聞く(XCUITest の木の ref を in-app の答えで引かない)。
-                // 問い合わせは木の上で別の要素が中心に重なるタップだけ(普通のタップに往復を足さない)。
-                // 答えは赤の案内を組む時点で名指す(`coveredTouchHint`)
+                // `/touchlands` は in-app だけが答える = 主が in-app(inapp-boost)で、主の木で解決した回だけ聞く
+                // (XCUITest の木の ref を in-app の答えで引かない)。問い合わせは木の上で別の要素が中心に重なるタップだけ(普通のタップに往復を足さない)。
+                // AX の当たり判定の答えは警告だけ(赤の案内を組む時点で名指す = `coveredTouchHint`)。
+                // 中心を含む別の要素とその子も一緒に聞く: 本物のタッチが木の別の要素(畳んだシートのグラバー)へ届くなら断る(OI-414)。
+                // 先に聞いた回(askedLands)の答えは相手を含まないので、断る材料には使わない
+                let asked = askedLands ? [] : TapTargetGeometry.unrelatedLandsCandidates(for: element, in: snapshot.elements)
                 let lands = askedLands
-                    ? priorLands : await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY, refs: [element.ref])
-                if let other = TapTargetGeometry.axHitElsewhere(target: element, in: snapshot.elements, axHit: lands?.axHit),
+                    ? priorLands : await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
+                                                           refs: [element.ref] + asked.map(\.ref))
+                if let landed = TapTargetGeometry.touchLandsOnUnrelatedElement(
+                    lands, target: element.ref, centre: (x: element.frame.centerX, y: element.frame.centerY), asked: asked) {
+                    let name = TapTargetGeometry.describe(landed)
+                    return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
+                        + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
+                        + Self.uncoverRemedy(cover: name, step: nil))
+                }
+                if suspect == nil,
+                   let other = TapTargetGeometry.axHitElsewhere(target: element, in: snapshot.elements, axHit: lands?.axHit),
                    lastInteraction?.target.ref == element.ref {
                     lastInteraction?.axHitSuspect = TapTargetGeometry.describe(other)
                 }

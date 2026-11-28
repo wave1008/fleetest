@@ -52,7 +52,7 @@ final class ResidualSystemAlertClearingWiringTests: XCTestCase {
     /// アクションシートで出ると見落とす)。緑の run では通らない
     func testDefersTheFollowUpChoiceAfterPressingLaterByReadingTheSpringBoardTree() throws {
         let text = try source("Sources/FTAndroid/ProfileWorkerFactory.swift")
-        let start = try XCTUnwrap(text.range(of: "public static func clearResidualSystemAlert("))
+        let start = try XCTUnwrap(text.range(of: "static func clearResidualSystemAlertOnly("))
         let body = String(text[start.lowerBound...].prefix(3000))
         XCTAssertTrue(body.contains("ResidualSystemAlertClearing.softwareUpdateLaterButtons.contains(button)"))
         XCTAssertTrue(body.contains("deferSoftwareUpdateFollowUp("))
