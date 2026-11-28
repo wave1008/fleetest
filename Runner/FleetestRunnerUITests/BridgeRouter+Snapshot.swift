@@ -395,6 +395,16 @@ extension BridgeRouter {
         return string
     }
 
+    /// `typeName` の逆引き(写像の定義を `typeName` の1箇所に保つため、型の rawValue を総当たりして名前の一致で引く。
+    /// rawValue の上限 100 は XCUIElement.ElementType の最大値(約 80)より大きい余裕で、尽きても nil = 引けない)
+    static func elementType(named name: String) -> XCUIElement.ElementType? {
+        guard !name.isEmpty else { return nil }
+        for raw in UInt(0)...100 {
+            if let type = XCUIElement.ElementType(rawValue: raw), typeName(type) == name { return type }
+        }
+        return nil
+    }
+
     static func typeName(_ type: XCUIElement.ElementType) -> String {
         switch type {
         case .button: return "Button"

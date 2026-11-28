@@ -258,6 +258,7 @@ final class InputInjector {
         boolean lastRefreshOK = false;  // 以下3つは期限切れの文言に載せる事実(failureFacts)
         String lastRead = null;
         int accepted = 0;
+        boolean readAfterAccept = false;  // ACTION_SET_TEXT の受理の後に、取り直せたノードを読んだか(false なら lastRead は受理の前の読み)
         boolean refindFailed = false;  // 直近の周回で控えのノードを取り直せなかった / 欄を1つも引けなかった(期限切れの文言に候補の事実を添える。OI-378)
         // 最初の SET_TEXT が受理されたノード。以後の読み・撃ちはこのノードだけ(引き直すと、受理後に焦点が次の欄へ移るアプリ
         // (OTP 等)で次々の欄へ同じ文字列を書いて誤った緑になる)。受理の前は何も届いていないので引き直してよい
@@ -296,6 +297,7 @@ final class InputInjector {
                     CharSequence existing = target.isShowingHintText() ? "" : target.getText();
                     String current = existing == null ? "" : existing.toString();
                     lastRead = current;
+                    if (accepted > 0) readAfterAccept = true;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
                         return joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, target));
@@ -356,7 +358,7 @@ final class InputInjector {
                 throw new BridgeRouter.BridgeException(500,
                         "cannot type into the field that was tapped (" + lastState + ", "
                         + timeoutMs + "ms waited; "
-                        + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted)
+                        + typeFailureFacts(ua, lastRead, masked, lastRefreshOK, accepted, readAfterAccept, refindFailed)
                         + "; giving up rather than typing into the wrong field)" + movedFocusFact(ua, shortId)
                         + (refindFailed ? refindFacts(ua, shortId, (int) x, (int) y) : "")
                         + deliveryUnknownNote(accepted));
@@ -614,6 +616,21 @@ final class InputInjector {
                 + ", refresh " + (lastRefreshOK ? "ok" : "failed")
                 + ", ACTION_SET_TEXT accepted " + accepted + (accepted == 1 ? " time" : " times")
                 + (imeWindowVisible(ua) ? ", the IME window is in front" : "");
+    }
+
+    /** `failureFacts` に、受理の後に読めていないときの事実を足した setTextAt 用。
+     *  受理の後に読み直せなかった(欄が木に無い・取り直せない)とき、「read back」の値は ACTION_SET_TEXT の前の読みで、書いた後の値ではない。
+     *  さらにキーボードが前にあるなら、欄が縮んだ窓の外(キーボードの下)へ押し出された可能性を事実として添える(欄の上の表示が伸びると起きる。OI-418) */
+    private static String typeFailureFacts(UiAutomation ua, String lastRead, boolean masked, boolean lastRefreshOK,
+                                           int accepted, boolean readAfterAccept, boolean fieldGone) {
+        String facts = failureFacts(ua, lastRead, masked, lastRefreshOK, accepted);
+        if (accepted == 0 || readAfterAccept) return facts;
+        facts = "no read after ACTION_SET_TEXT was accepted (the \"read back\" value below is from before it, not the typed value): " + facts;
+        if (fieldGone && imeWindowVisible(ua)) {
+            facts += "; the field is no longer in the tree while the keyboard is up (it may have been pushed below the keyboard,"
+                    + " e.g. by text above it growing; the text may already be in it: close the keyboard and read the field)";
+        }
+        return facts;
     }
 
     /** ref なしの入力・消去の前: 焦点のある欄があるのに IME の窓が前に無ければ、その欄の中心を1回タップして入力接続を

@@ -689,6 +689,10 @@ final class BridgeRouter {
         return .json(OKResponse())
     }
 
+    /// `/hittable` の3本目(型と枠)が枠を読み比べる候補の上限。根拠: 枠の読みは候補1件ごとに XCUITest への往復(数十 ms)で、
+    /// 64 件なら最悪でも数秒に収まる。超えたら引かず unresolved(呼び手は何も言わない)
+    static let typeFrameCandidateLimit = 64
+
     private func handleHittable(_ request: BridgeHTTPServer.Request) throws
         -> BridgeHTTPServer.Response {
         let app = try requireForegroundApp()
@@ -731,7 +735,9 @@ final class BridgeRouter {
             return abs(f.origin.x - frame.origin.x) <= 1 && abs(f.origin.y - frame.origin.y) <= 1
                 && abs(f.width - frame.width) <= 1 && abs(f.height - frame.height) <= 1
         }
-        func unique(_ query: XCUIElementQuery, _ how: String) -> BridgeHTTPServer.Response? {
+        func unique(_ query: XCUIElementQuery, _ how: String, candidateLimit: Int? = nil) -> BridgeHTTPServer.Response? {
+            // 候補の数が上限を超えるなら列挙しない(枠の読みは候補1件ごとに XCUITest への往復。尽きたら nil = 呼び手は unresolved で何も言わない)
+            if let candidateLimit, query.count > candidateLimit { return nil }
             let all = query.allElementsBoundByAccessibilityElement.filter(matches)
             guard all.count == 1, let element = all.first else { return nil }
             return answer(element.isHittable, how)
@@ -744,6 +750,15 @@ final class BridgeRouter {
         if let label = identity.label, !label.isEmpty,
            let hit = unique(app.descendants(matching: .any)
                                 .matching(NSPredicate(format: "label == %@", label)), "label") {
+            return hit
+        }
+        // 3本目: id もラベルも無い容器(CMP のシートの一覧等)は、保存済みの型と枠の一致で引く。
+        // 枠の一致は上の `matches`(1pt)を共有し、同じ型・同じ枠が複数なら引かない(別の個体の可否を返さない)。
+        // **identifier も label も無い要素だけ**(あれば上の2本で引けなかった = 別の個体と取り違えやすいので型と枠だけで引かない)。
+        // 候補は `typeFrameCandidateLimit` 件まで(枠の読みが1件ごとに往復で、型だけの候補は画面の全要素になりうる)
+        let hasName = !(identity.identifier ?? "").isEmpty || !(identity.label ?? "").isEmpty
+        if !hasName, let type = Self.elementType(named: identity.type),
+           let hit = unique(app.descendants(matching: type), "type-frame", candidateLimit: Self.typeFrameCandidateLimit) {
             return hit
         }
         return answer(nil, "unresolved")
