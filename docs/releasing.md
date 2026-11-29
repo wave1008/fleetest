@@ -51,7 +51,8 @@
 ```bash
 # 0. 単体テストの全体(FT_FULL_TEST=1 Scripts/unit-tests.py)→ 回帰(FT_FULL_TEST=1 Scripts/regress.py。リモートは先に Scripts/align.sh)
 # 1. リリースしたい変更をすべてコミット済みにする(作業ツリーをクリーンに)
-# 2. リリースノートを書く(Markdown。受け手が読む —— 何が変わったかを平易に)
+# 2. リリースノートを書く(Markdown。受け手が読む —— 何が変わったかを平易に)。本文は英語 → 日本語の順に同じ内容を並べる
+#    (英語の節の後に `---` を挟んで日本語の節。見出しも英語側は英語)。題名は release.sh が付ける `fleetest <版>`(英語)
 # 3. ヘルパーでビルド+テスト→タグ作成(push はしない)
 Scripts/release.sh 0.1.0 --notes-file /path/to/notes.md
 
