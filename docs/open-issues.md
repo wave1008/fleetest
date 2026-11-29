@@ -27,8 +27,8 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 14 | OI-366・OI-378・OI-405・OI-406・OI-413・OI-425・OI-427・OI-429・OI-435・OI-436・OI-437・OI-439・OI-440・OI-441 |
-| 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 12 | OI-366・OI-378・OI-405・OI-406・OI-413・OI-425・OI-427・OI-429・OI-437・OI-439・OI-440・OI-441 |
+| 要判断 | 直し方の選択をユーザーが決めるもの | 2 | OI-435・OI-436 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 18 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 15 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-412・OI-428・OI-429・OI-430・OI-437 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 6 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413 |
@@ -93,35 +93,7 @@
 - 関係: OI-413(指の合成が届かない台の凍結の離脱)・OI-429(全シナリオの後に run が終わらず止まる形。今回は出ず run は終わった)
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 
-### OI-436 Android View の押せる行が並ぶ一覧で、枠なしの横の払い(`scrollToRightEdge()`・`scrollTo(direction: .right)`)が行を押して別の画面へ遷移し、✅ か遷移先の画面を「検索が止まった画面」と書く
-- 状態: 再現済み
-- 確認: cec0cba12(2026-11-29)
-- 属性: 要測定
-- 運用: 回避可 — 横の容器を `scrollFrame:` で名指す。横の容器の無い画面で枠なしの横の払いを撃たない
-- 優先度: 低 — シナリオ側で避けられる・後続の検証で赤
 
-出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-aultra F4
-- 観測: M1Ultra の E2EX-Android のホーム(`recycler_home` に押せる行 `nav_*`)で、縦向きの `scrollToRightEdge()` → `scrollToLeftEdge()` の後の画面の題が「スナックバー」(DSL 1/1。scrollToRightEdge に「did not move」の注記が無く ✅ = 画面が変わったので動いたと数えたと読める)。MCP の `ft_scroll_to(direction: "right")` は横向きで 2/2 ボトムシートの画面へ遷移し、失敗文の「On screen where the search stopped」が遷移先の画面。横向きの DSL(S0010)は緑 = 中央が行の継ぎ目や別の面に当たったときだけ通る
-- 原因(観測): adb の素の `input swipe 900 1428 300 1428 300`(横 600px・300ms)を3回撃つと y=1428 の行(`nav_snackbar`)を押したのと同じ遷移になる = Android の View は横に動かしても指が行の矩形の中で離れれば click になる(プラットフォームの挙動。ブリッジの払いが特別なのではない)
-- 材料不足: DSL が払いの始点が押せる行の上かを見ているか・scrollToRightEdge が画面の変化を「動いた」と数えたかは確かめていない
-- 次の一手: 払いの前後の木の差(画面が変わったか)と始点の下の要素を trace で確かめ、「横の容器が木に無く始点が押せる行の上」を見分けられるかを既存の SUT で確かめる
-- 関係: OI-58(枠なしの払いの始点)。DR-249 の断りは全面の押せるもの(暗幕)だけで、行の列は対象外
-- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
-
-### OI-435 「既定の払いが動かなかったので画面に1つだけの領域の中を払い直す」救済が、同じ枠に scroll の節が重なる木(View のページャ)・id と scroll が別の節の木(Flutter)・RN のスクロール画面で出ず、横の `tap(scroll: .right)` が赤(CMP だけ救済が出て緑)
-- 状態: 再現済み
-- 確認: cec0cba12(2026-11-29)
-- 属性: 要測定
-- 運用: 回避可 — 失敗文が案内する `scrollFrame:`(`#pager_main`・`#carousel_tags`)を付ける
-- 優先度: 低 — 撃っても動かずに赤(黙らない)・案内どおりに直せる
-
-出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-aultra F2・r4-alocal F5
-- 観測①(ページャ・r4-aultra F2): M1Ultra -02/-03 の E2EX のページャ(縦向き・ページャは y 396〜1116 で画面中央 y=1428 の外)で `tap("#btn_page_3", scroll: .right)` が View・Flutter・RN で「nothing moved at all … A scroll area matching this direction is declared on screen (scrollFrame: "#pager_main") … [moved 0 of 1280]」で赤(各 1/1・MCP の `ft_scroll_to` も 1/1)。CMP は「(the default swipe moved nothing, so the search swiped inside the only scroll area on screen instead …)」の注記つきで緑(1/1)。木: View は `pager_main scroll (48,396 1184x720)` と同じ枠の無名の `collectionView scroll`(ViewPager2 の内側の RecyclerView)の2つ・Flutter は `other id=pager_main (0,324 1280x720)`(scroll の宣言なし)と同じ枠の無名の `other scroll` の2つ・CMP は `pager_main` が id と scroll を兼ねる1つ
-- 観測②(r4-alocal F5): 手元 Emu-01 の E2E-RN のスクロール画面(縦の `#list_rows` と横の `#carousel_tags`)で、`scrollRight` を2回撃った後の `tap("#tag_15", scroll: .right)` が「element not found after 8 scroll(s) … not in the tree (moved 0 of 1280)」で赤(1/1・未反復。案内は `withScrollRight(scrollFrame: "#carousel_tags")`)。CMP・View・Flutter は救済の注記つきで緑。RN の木は見ていない
-- 材料不足: 救済の分岐(払い直し先を一意のときだけ選ぶ `ContainerGeometry.uniqueScrollContainer`)に入ったか・どの数え方で外れたかは取っていない(木の形だけ観測)
-- 次の一手: 失敗の回に救済の候補の数を trace に残すか、同じ枠の入れ子と id の別の節を数えた結果をコードで確かめる
-- 関係: OI-58(払い直し先は払う軸で絞った上で一意のときだけ)
-- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 
 ### OI-429 リモートの run で、全シナリオが終わった後に run が30分以上終わらず止まる(M1Ultra・E2E-CMP の inapp-boost。起こし直しが重なった回)
 - 状態: 再現済み
@@ -226,6 +198,40 @@
 - 検証の所要(11/26): 台帳の読み 約3分
 
 ## 要判断
+### OI-435 「既定の払いが動かなかったので画面に1つだけの領域の中を払い直す」救済が、同じ枠に scroll の節が重なる木(View のページャ)・id と scroll が別の節の木(Flutter)・RN のスクロール画面で出ず、横の `tap(scroll: .right)` が赤(CMP だけ救済が出て緑)
+- 状態: 再現済み
+- 確認: cec0cba12(2026-11-29)
+- 属性: 要判断
+- 運用: 回避可 — 失敗文が案内する `scrollFrame:`(`#pager_main`・`#carousel_tags`)を付ける
+- 優先度: 低 — 撃っても動かずに赤(黙らない)・案内どおりに直せる
+
+出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-aultra F2・r4-alocal F5
+- 観測①(ページャ・r4-aultra F2): M1Ultra -02/-03 の E2EX のページャ(縦向き・ページャは y 396〜1116 で画面中央 y=1428 の外)で `tap("#btn_page_3", scroll: .right)` が View・Flutter・RN で「nothing moved at all … A scroll area matching this direction is declared on screen (scrollFrame: "#pager_main") … [moved 0 of 1280]」で赤(各 1/1・MCP の `ft_scroll_to` も 1/1)。CMP は「(the default swipe moved nothing, so the search swiped inside the only scroll area on screen instead …)」の注記つきで緑(1/1)。木: View は `pager_main scroll (48,396 1184x720)` と同じ枠の無名の `collectionView scroll`(ViewPager2 の内側の RecyclerView)の2つ・Flutter は `other id=pager_main (0,324 1280x720)`(scroll の宣言なし)と同じ枠の無名の `other scroll` の2つ・CMP は `pager_main` が id と scroll を兼ねる1つ
+- 観測②(r4-alocal F5): 手元 Emu-01 の E2E-RN のスクロール画面(縦の `#list_rows` と横の `#carousel_tags`)で、`scrollRight` を2回撃った後の `tap("#tag_15", scroll: .right)` が「element not found after 8 scroll(s) … not in the tree (moved 0 of 1280)」で赤(1/1・未反復。案内は `withScrollRight(scrollFrame: "#carousel_tags")`)。CMP・View・Flutter は救済の注記つきで緑。RN の木は見ていない
+- 材料不足: 救済の分岐(払い直し先を一意のときだけ選ぶ `ContainerGeometry.uniqueScrollContainer`)に入ったか・どの数え方で外れたかは取っていない(木の形だけ観測)
+- 次の一手: 失敗の回に救済の候補の数を trace に残すか、同じ枠の入れ子と id の別の節を数えた結果をコードで確かめる
+- 関係: OI-58(払い直し先は払う軸で絞った上で一意のときだけ)
+- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
+- 関係: OI-436 と同じ根(決めてほしいことは OI-436 に書いた)。この項目の赤は、最初の払いが行を押した文字の幅の変化を「動いた」と数えて救済に入らなかったことによる(OI-436 の測定)
+
+### OI-436 Android View の押せる行が並ぶ一覧で、枠なしの横の払い(`scrollToRightEdge()`・`scrollTo(direction: .right)`)が行を押して別の画面へ遷移し、✅ か遷移先の画面を「検索が止まった画面」と書く
+- 状態: 再現済み
+- 確認: cec0cba12(2026-11-29)
+- 属性: 要判断
+- 運用: 回避可 — 横の容器を `scrollFrame:` で名指す。横の容器の無い画面で枠なしの横の払いを撃たない
+- 優先度: 低 — シナリオ側で避けられる・後続の検証で赤
+
+出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-aultra F4
+- 観測: M1Ultra の E2EX-Android のホーム(`recycler_home` に押せる行 `nav_*`)で、縦向きの `scrollToRightEdge()` → `scrollToLeftEdge()` の後の画面の題が「スナックバー」(DSL 1/1。scrollToRightEdge に「did not move」の注記が無く ✅ = 画面が変わったので動いたと数えたと読める)。MCP の `ft_scroll_to(direction: "right")` は横向きで 2/2 ボトムシートの画面へ遷移し、失敗文の「On screen where the search stopped」が遷移先の画面。横向きの DSL(S0010)は緑 = 中央が行の継ぎ目や別の面に当たったときだけ通る
+- 原因(観測): adb の素の `input swipe 900 1428 300 1428 300`(横 600px・300ms)を3回撃つと y=1428 の行(`nav_snackbar`)を押したのと同じ遷移になる = Android の View は横に動かしても指が行の矩形の中で離れれば click になる(プラットフォームの挙動。ブリッジの払いが特別なのではない)
+- 材料不足: DSL が払いの始点が押せる行の上かを見ているか・scrollToRightEdge が画面の変化を「動いた」と数えたかは確かめていない
+- 次の一手: 払いの前後の木の差(画面が変わったか)と始点の下の要素を trace で確かめ、「横の容器が木に無く始点が押せる行の上」を見分けられるかを既存の SUT で確かめる
+- 関係: OI-58(枠なしの払いの始点)。DR-249 の断りは全面の押せるもの(暗幕)だけで、行の列は対象外
+- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
+- 測定(2026-11-30 未明・手元 Emu-02・E2E-RN の Android のスクロール画面・`fleetest snapshot --json` の前後比較): 枠なしの横の払いの既定の始点(横 0.8→0.2・縦は画面中央 y=1428)は縦の一覧 `#list_rows`(48,745 1184x1561・申告 `forward`/`down`)の行の上に落ち、adb の同じ払い1本で `selected=row_04`(行が押された)になる。その文字の幅の変化で隣の `#txt_ticker` が右へ 125px ずれ、探索はこれを「動いた」と数えた(`round 1: moved 125 of 1280, content went right`)= 「1度も動かなかったら唯一の容器の中で払い直す」救済(`contentEverMoved` が門)に入らず、残り 7 回は 0 で赤。横の唯一の容器 `#carousel_tags`(申告 `forward`/`right`)は木にあり数えられる形だった。E2EX の View・Flutter・RN のページャ(観測①)は scroll の節が向きを申告せず(`forward` だけ)、見えるページが1枚で子の並びも言えない = 救済の門(DR-190: 横は申告か子の横の並び)に当たらない(案内は縦横比で `#pager_main` を推す)
+- 決めてほしいこと(OI-435 と OI-436 は同じ根 = 枠なしの横の払いの既定の始点が縦の一覧の押せる行に落ちる): (a) 横の枠なしの払いで、既定の始点が「向きが縦だけの容器の中の押せる要素」の上に落ち、横を申告する容器が木に1つだけなら、最初の払いからその容器の中で払う(既定の始点を変える = OI-58 で2度取り消した「始点を容器へ寄せる」の3度目に当たる)(b) 始点は変えず、その形の始点のときに「the swipe started on <行> inside a vertical list — a horizontal swipe there can be taken as a tap」と注記する(幾何と申告だけ・合否は変えない)(c) 据え置き
+- **おすすめ**: (b) — 撃つ前に幾何と申告で分かり(名前に頼らない)、既定の始点を変えない(OI-58 の方針を保つ)。押した事実は人の同じ払いでも起きる性質で、利用者が `scrollFrame:` を足せば避けられる
+
 (なし)
 - 原因の候補(2026-11-29・CMP の Android の長い入力の測定から): CMP の Android で、入力で欄の上の表示が伸びて欄がキーボードで縮んだ窓の下へ押し出されると、受理の後の `refresh()` が欄を引けず同じ文言の赤になった(文字は入っている)。この項目の観測(入力で画面が変わった・失敗時の木で欄に値がある)と同じ形の可能性がある(推測)。その直し(Android ブリッジ 156・847835e45)で、受理の後に読めなかったことと押し出された可能性が失敗文に出るので、次に出たらその文で分ける
 
