@@ -122,6 +122,8 @@ public final class RunOrchestrator: Sendable {
         let traits: DeviceTraits
     }
     private let finishedLanes = LockedValue<[FinishedLane]>([])
+    /// run の終わりの停止を分けるための進み・レーン・段の控え(測る口だけ。`RunStallWatch`)
+    private let stall = RunStallWatch.State()
     /// run profile の record:true 時のワーカー動画録画(nil = 無効)。VideoRecordingCoordinator.swift
     private let videoRecording: VideoRecordingCoordinator?
     /// recordingFinalizing を出す時点の判定(TestingSlots の宣言参照)
@@ -725,6 +727,19 @@ public final class RunOrchestrator: Sendable {
 
         await awaitStartGate(startGate)
 
+        stall.progress()
+        let stallWatch = Task { [stall = self.stall, continuation = self.continuation, queues] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: RunStallWatch.pollInterval)
+                guard !Task.isCancelled else { return }
+                var waits: [String: String] = [:]
+                for queue in queues.values { waits.merge(await queue.waitDescriptions()) { $1 } }
+                if let line = stall.reportIfDue(queueWaits: waits) {
+                    continuation.yield(.workerLog(worker: "run", message: line))
+                }
+            }
+        }
+
         failed += await withTaskGroup(of: Int.self, returning: Int.self) { group in
             // **ワーカーは一斉に起こさない**。各シナリオは `condition { launchApp() }`
             // から始まるので、N 本のワーカーを同時に積むと**最初の launch が N 本同時**に走る。
@@ -751,8 +766,10 @@ public final class RunOrchestrator: Sendable {
                 })
                 await testingSlots.open()
                 await queue.laneJoined(ScenarioQueue.lane(of: worker), kind: worker.deviceKind, traits: worker.effectiveTraits)
+                stall.setLane(ScenarioQueue.lane(of: worker), .waitingForNext)
                 group.addTask {
                     let failed = await self.superviseWorker(worker, queue: queue)
+                    self.stall.setLane(ScenarioQueue.lane(of: worker), .ended)
                     // 束ねたクラスの残りは別のレーンへ移さず実行しなかった赤にする(中断のときはドレインが記録する)
                     let orphans = await queue.laneEnded(ScenarioQueue.lane(of: worker), orphaning: await !self.stoppedByUser())
                     return failed + self.recordNotRun(orphans, worker: worker) {
@@ -782,6 +799,7 @@ public final class RunOrchestrator: Sendable {
             // 待つと Ctrl-C が効かず、2回目の Ctrl-C が後始末を飛ばして即終了する。供給は背後で最後まで
             // 走る(取り消す口が無い)が、そのデバイスにはシナリオを配らない(キュー残りは中断として記録される)
             if let late = lateWorkers {
+                stall.setPhase(.lateJoin)
                 let joiners = await awaitUnlessInterrupted(
                     late.provider, interrupted: interruptRequested, fallback: [])
                 // **1台も合流しなかった = その OS の供給が全滅 → 異常として配布を止める**(ユーザー決定)。
@@ -801,6 +819,7 @@ public final class RunOrchestrator: Sendable {
                 // 供給が終わっても合流しなかった台(供給失敗・凍結 triage で除外など)。合流するワーカーを走らせる前に記帳する
                 await Self.registerNeverJoined(planned: plannedLanes.filter { late.platforms.contains($0.platform) },
                                                joinedLanes: Set(joiners.map { ScenarioQueue.lane(of: $0) }), queues: queues, isShared: isSharedDispatch, traits: plannedTraits)
+                stall.setPhase(.lanes)
                 for worker in joiners {
                     guard let queue = queues[queueKey(worker)] else { continue }
                     await joinedKeys.insert(queueKey(worker))
@@ -821,6 +840,7 @@ public final class RunOrchestrator: Sendable {
         let startCancelReason = startCancelled.value
         let cancelledBeforeStart = startCancelReason != nil
         if await !stoppedByUser(), !cancelledBeforeStart {
+            stall.setPhase(.afterAll)
             let lanes = finishedLanes.withLock { $0 }
             // 選んだデバイスの名前(runAfterAlls はクラスごとに target を1回ずつ申告順に呼び、結果も同じ順で返す)
             let chosenLabels = LockedValue<[String]>([])
@@ -871,9 +891,11 @@ public final class RunOrchestrator: Sendable {
         await recordingLeases.releaseAll()
         // 全ワーカー終了後に 1 回だけ index.json を書く(拡張側との契約。RecordingIndexIO 参照)
         let progressDuringClips = progressState
+        stall.setPhase(.recording)
         await videoRecording?.finish { done, total in
             await progressDuringClips?.videoClipsProgress(done: done, total: total)
         }
+        stallWatch.cancel()
 
         // ワーカー全滅(broadcast: そのレーンのデバイスが不在・復帰不能)でキューに残ったシナリオは失敗扱い。
         // 中断による drain は「ワーカーが使えない」ではなく事実が違うので理由を差し替える
@@ -1046,6 +1068,16 @@ public final class RunOrchestrator: Sendable {
         platform == "ios" && !physical && failedStepKinds.contains(StepFailureKind.displayNotApplied.rawValue)
     }
 
+    /// 次のシナリオを取る(待ちと取得をレーンの状態として控える。取得の挙動は `queue.next` のまま)
+    private func nextItem(_ worker: RunWorker, queue: ScenarioQueue) async -> ScenarioRunItem? {
+        let lane = ScenarioQueue.lane(of: worker)
+        stall.setLane(lane, .waitingForNext)
+        let item = await queue.next(lane: lane, shouldStop: { [interruptRequested] in
+            await interruptRequested.isRequested() })
+        if let item { stall.setLane(lane, .running(scenario: item.info.id, since: Date())) }
+        return item
+    }
+
     /// retired ワーカーを reviveWorker で復帰させ、同じ queue の消化を継続する。
     /// runWorker が .completed を返すまで(または復帰を諦めるまで)ループする。
     private func superviseWorker(_ worker: RunWorker, queue: ScenarioQueue) async -> Int {
@@ -1062,6 +1094,7 @@ public final class RunOrchestrator: Sendable {
                 return totalFailed + f
             case .retired(let f, let retired):
                 totalFailed += f
+                stall.setLane(ScenarioQueue.lane(of: retired), .reviving)
                 // **離脱したデバイスの run-lease は復帰を諦めるまで外さない**(runWorker は離脱時に外さない)。
                 // 復帰(ブリッジの作り直しで数十秒)の間に外すと、モニターの watchdog と配信が
                 // そのデバイスへ割り込む —— 「供給フェーズの穴」(SupplyLeaseHolder)と同じ型
@@ -1300,8 +1333,7 @@ public final class RunOrchestrator: Sendable {
         // 中断要求後は新しいシナリオを配らない(既にキューから抜けた1件は最後まで走らせる ——
         // ここで打ち切ると in-flight の子プロセスと記録の整合が崩れる。子を止めるのは
         // registerChildProcess 経由の SIGTERM で、呼び出し側の責務)
-        while await !interruptRequested.isRequested(), let item = await queue.next(lane: ScenarioQueue.lane(of: worker), shouldStop: { [interruptRequested] in
-            await interruptRequested.isRequested() }) {
+        while await !interruptRequested.isRequested(), let item = await nextItem(worker, queue: queue) {
             // @RunInOrder のクラスが同じレーンで先に失敗していたら実行せずに赤(配り手から受け取る経路)
             if let reason = await queue.inOrderSkipReason(for: item, lane: ScenarioQueue.lane(of: worker)) {
                 failed += recordNotRun([item], worker: worker) { _ in reason }
@@ -1376,6 +1408,7 @@ public final class RunOrchestrator: Sendable {
                             }
                         }
                     }
+                    if case .flowFinished = event { self.stall.progress() }
                     if case .flowStarted(let worker, let flowURL, _, _) = event {
                         continuation.yield(.flowStartedAt(worker: worker, flowURL: flowURL, at: Date()))
                     }

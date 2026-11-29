@@ -266,18 +266,22 @@ actor ScenarioQueue {
     func next(lane: String? = nil, shouldStop: (@Sendable () async -> Bool)? = nil) async -> ScenarioRunItem? {
         let lane = lane ?? ""
         settleRunning(lane: lane)
+        defer { waits[lane] = nil }
         while true {
             running[lane] = nil
+            waits[lane] = nil
             if let item = takeAllowed(lane: lane) { return item }
             // 手元で回し直し中(親へ `kept` を知らせた)の item を別のレーンが走らせていて、自分がまだ試していないなら、親へ頼まず手元で待つ
             // (DR-214 ②)。親は他のマシンの回し直しを理由に要求を保留しうるので、頼むと対象外で戻ってくる item を取れるレーンが減り、
             // 2台のマシンが互いの回し直しを待ち合う形に近づく。保留中に回し直しが始まった分は親が `recheck` で起こす
             if pull != nil, awaitsKeptItem(lane: lane) {
+                waits[lane] = describeWait("a kept item running on another lane", lane: lane) { keptUnits.contains($0.id) }
                 if await shouldStop?() == true { return nil }
                 try? await Task.sleep(for: Self.avoidedItemRecheckInterval)
                 continue
             }
             if pull != nil, !pullExhaustedLanes.contains(lane), !parkedUnitAwaitsAnotherLane(lane) {
+                waits[lane] = "waiting for the dispatcher's answer (pull)"
                 if let item = await pullNext(lane: lane) { return item }
                 // 返事を待つ間に別のレーンが離脱して再キューした分を拾う(拾わずに終わると、回せる健全なレーンが居たのに
                 // ドレインで未実行の失敗になる)
@@ -287,6 +291,7 @@ actor ScenarioQueue {
             let candidates = items.indices.filter { !isBlocked(items[$0], lane: lane) }
             if candidates.isEmpty {
                 guard othersMayHandBack(to: lane) else { return nil }
+                waits[lane] = describeWait("a not-applicable item to come back", lane: lane) { !isExcluded($0, lane: lane) }
             } else {
                 let takeable = candidates.filter { !isExcluded(items[$0], lane: lane) }
                 if takeable.isEmpty {
@@ -295,14 +300,32 @@ actor ScenarioQueue {
                         liveLanes.contains { $0 != lane && !isExcluded(items[index], lane: $0) }
                     }
                     guard someoneElse else { return nil }
+                    waits[lane] = "waiting for another lane to take \(candidates.map { items[$0].info.id }.joined(separator: ", ")) (already tried here)"
                 } else if !liveLanes.contains(where: { $0 != lane }) {
                     // 残りは自分が落とした item だけ
                     return take(at: takeable[0], lane: lane)
                 }
             }
+            if waits[lane] == nil {
+                waits[lane] = "waiting for another lane to take \(items.map(\.info.id).prefix(3).joined(separator: ", ")) (avoided here or bound elsewhere)"
+            }
             if await shouldStop?() == true { return nil }
             try? await Task.sleep(for: Self.avoidedItemRecheckInterval)
         }
+    }
+
+    /// `next` が待ちループにいる間の分岐の控え(レーン → 1行)。返るとき・ループの頭で消す。**読むだけ = 挙動に使わない**
+    /// (run の終わりの停止を分けるための測る口。`RunStallWatch`)
+    private var waits: [String: String] = [:]
+
+    func waitDescriptions() -> [String: String] { waits }
+
+    /// 他のレーンが走らせている item のうち `matches` に合うものを名指しした待ちの1行
+    private func describeWait(_ what: String, lane: String, matches: (ScenarioRunItem) -> Bool) -> String {
+        guard let other = running.filter({ $0.key != lane && matches($0.value) }).min(by: { $0.key < $1.key }) else {
+            return "waiting for \(what)"
+        }
+        return "waiting for lane \(other.key)'s \(other.value.info.id) (\(what))"
     }
 
     /// 手元に、このレーンは取れず別の生きているレーンが取れる台の条件つきの item があるか。
