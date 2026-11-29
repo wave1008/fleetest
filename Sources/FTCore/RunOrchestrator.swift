@@ -208,6 +208,10 @@ public final class RunOrchestrator: Sendable {
     /// 戻り値はレーンへ出す1行(nil = 何もしなかった)。**init に既定値を置かない**(呼び手の渡し忘れを
     /// コンパイルで止める。消せない経路は警告だけを返す口を明示して渡す)
     private let clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?
+    /// ワーカーがレーンを離れるとき(キューを掃き切った後)に、向きを戻せなかった台を最後に1回縦へ戻す。戻り値はレーンへ出す1行。
+    /// 次のシナリオの前の復元(`clearResidualSystemAlert`)は最後のシナリオの後には走らない。未注入は合法(配線漏れは
+    /// `OrientationRestoreBeforeScenarioTests.testRunEndRestoreIsWired` が2経路を固定)
+    private let restoreOrientationAtRunEnd: (@Sendable (RunWorker) async -> String?)?
     /// 緑で終わったシナリオの直後に、そのレーンの XCUITest ランナーを測り直す(劣化していれば同じポートで
     /// 起動し直す)。引数 = worker・そのシナリオのステップ snapshot 所要の最大(ms。無ければ nil)・
     /// そのレーンへ 1 行出す口。測るか・どう起動し直すかは FTBridgeClient 側の知識なので
@@ -380,6 +384,7 @@ public final class RunOrchestrator: Sendable {
                 supplyProgress: RunSupplyProgress? = nil,
                 progressHistoryRuns: Int,
                 clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?,
+                restoreOrientationAtRunEnd: (@Sendable (RunWorker) async -> String?)? = nil,
                 cleanupRetiredWorker: (@Sendable (RunWorker) async -> Void)? = nil,
                 reviveWorker: (@Sendable (RunWorker) async -> RunWorker?)? = nil,
                 checkLaneDisplay: LaneDisplayCheck? = nil,
@@ -432,6 +437,7 @@ public final class RunOrchestrator: Sendable {
         self.unrecoveredDevices = unrecoveredDevices
         self.excludedBeforeRun = excludedBeforeRun
         self.clearResidualSystemAlert = clearResidualSystemAlert
+        self.restoreOrientationAtRunEnd = restoreOrientationAtRunEnd
         self.recheckRunner = recheckRunner
         self.lateWorkers = lateWorkers
         self.plannedLanes = plannedLanes
@@ -1689,6 +1695,10 @@ public final class RunOrchestrator: Sendable {
         }
         // もうシナリオを取らないので、切り離しの判定で「引き取れるレーン」に数えない(片付けの間も含めて)
         renderingBook.withLock { $0.leave(laneKey: progressLaneKey) }
+        // 向きを戻せなかった台は、次のシナリオの前の復元が走らない最後のシナリオの後にここで戻す(中断中は撃たない)
+        if await !stoppedByUser(), let line = await restoreOrientationAtRunEnd?(worker) {
+            continuation.yield(.workerLog(worker: worker.label, message: line))
+        }
         // キューを掃き切ったデバイスだけが片付ける(離脱は上で return 済み・中断中は新しい子を起こさない。
         // 遅延参加の中止では片付ける = 利用者が止めたのではない)
         if await !stoppedByUser() {

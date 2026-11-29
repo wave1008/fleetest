@@ -158,6 +158,9 @@ enum ProfileRunOrchestrator {
                 return await ProfileWorkerFactory.clearResidualSystemAlert(
                     worker: worker, profile: (resolved, repoRoot))
             },
+            restoreOrientationAtRunEnd: { worker in
+                await ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)
+            },
             cleanupRetiredWorker: { retired in
                 // ウェッジした旧ブリッジ(/status 無応答)は provision の再利用スキャンに映らないまま
                 // 生き残り、シミュレータを掴み続ける。離脱検知の時点で UDID 照合で明示停止する

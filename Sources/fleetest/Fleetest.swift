@@ -1696,6 +1696,9 @@ struct RunScenarios: AsyncParsableCommand {
                                                return await ProfileWorkerFactory.clearResidualSystemAlert(
                                                    worker: worker, profile: nil)
                                            },
+                                           restoreOrientationAtRunEnd: { worker in
+                                               await ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)
+                                           },
                                            appBundleIDs: Self.appBundleIDs(common.appID),
                                            registerChildProcess: { interruptState.registerChildProcess($0) },
                                            humanOperationsStateDir: HumanOperationStateDir.current)

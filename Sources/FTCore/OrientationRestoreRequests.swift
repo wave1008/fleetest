@@ -2,7 +2,8 @@ import Foundation
 
 /// シナリオの終端で向きを戻せなかった iOS デバイスの、次のシナリオの前に縦へ戻す要求(udid 単位)。
 /// 入れるのは `ScenarioHost`(子の `scenarioFinished.orientationRestoreFailure` を見た所)・取り出すのは
-/// `ProfileWorkerFactory.restoreOrientationBeforeScenario`。戻す先は縦向き(子は元の向きを運ばない。戻せなかった回の
+/// `ProfileWorkerFactory.restoreOrientationBeforeScenario`(次のシナリオの前)と `restoreOrientationAtRunEnd`(ワーカーが
+/// レーンを離れるとき。残った要求があれば最後に1回)。戻す先は縦向き(子は元の向きを運ばない。戻せなかった回の
 /// 「元」は縦向きで始めた台が大半で、横向きで始めた台は run の開始時の警告が先に言う)
 public final class OrientationRestoreRequests: Sendable {
     public static let shared = OrientationRestoreRequests()
@@ -32,6 +33,20 @@ public final class OrientationRestoreRequests: Sendable {
     public func request(udid: String) { udids.withLock { _ = $0.insert(udid) } }
     public func take(udid: String) -> Bool { udids.withLock { $0.remove(udid) != nil } }
 
+    /// run の終わりの最後の1回が失敗したとき: 次のシナリオは無いので要求を戻さず、数も捨てる
+    public func endOfRunFailed(udid: String) { failures.withLock { _ = $0.removeValue(forKey: udid) } }
+
+    /// 向きの復元が失敗した理由の文。**接続断の「ブリッジが止まったらしい」の帰属は付けない** —— 復元は home / terminate で
+    /// 前面がアプリでなくなった後に撃つので、断りの原因は止まったブリッジとは限らない(XCUITest ブリッジが生きたまま in-app の口が
+    /// 閉じていた実測)。アプリの運命が測れている接続断(`appFate`)の文と、その他の失敗(422 など)はそのまま
+    public static func reason(for error: Error) -> String {
+        if let driverError = error as? DriverError,
+           case .bridgeConnectionRefused(let context, let detail) = driverError, context.appFate == nil {
+            return "Connection to the driver was refused (nothing listening on the port). Detail: \(detail)"
+        }
+        return ErrorText.user(error)
+    }
+
     public static func restoredMessage(label: String) -> String {
         "🧹 \(label): the previous scenario could not restore the device's orientation — rotated it back to portrait before this scenario"
     }
@@ -39,7 +54,18 @@ public final class OrientationRestoreRequests: Sendable {
     public static func failedMessage(label: String, reason: String, retrying: Bool) -> String {
         "⚠️ \(label): the previous scenario could not restore the device's orientation, and rotating it back to portrait"
             + " before this scenario failed: \(reason)"
-            + (retrying ? " (will try again before the next scenario)"
+            + (retrying ? " (will try again before the next scenario on this device, or when the run ends)"
                 : " (failed \(maxConsecutiveRestoreFailures) times in a row — not trying again until a scenario ends without restoring it)")
+    }
+}
+
+extension OrientationRestoreRequests {
+    public static func restoredAtRunEndMessage(label: String) -> String {
+        "🧹 \(label): a scenario could not restore the device's orientation — rotated it back to portrait at the end of the run"
+    }
+
+    public static func failedAtRunEndMessage(label: String, reason: String) -> String {
+        "⚠️ \(label): a scenario could not restore the device's orientation, and rotating it back to portrait at the end of"
+            + " the run failed: \(reason) (the device may still be in landscape orientation)"
     }
 }

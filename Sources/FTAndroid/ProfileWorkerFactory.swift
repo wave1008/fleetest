@@ -327,7 +327,30 @@ public enum ProfileWorkerFactory {
             return OrientationRestoreRequests.restoredMessage(label: label)
         } catch {
             let retrying = requests.restoreFailed(udid: udid)
-            return OrientationRestoreRequests.failedMessage(label: label, reason: ErrorText.user(error), retrying: retrying)
+            return OrientationRestoreRequests.failedMessage(label: label, reason: OrientationRestoreRequests.reason(for: error), retrying: retrying)
+        }
+    }
+
+    /// ワーカーがレーンを離れるとき(キューを掃き切った後)、向きを戻せなかった要求が残っていれば最後に1回縦へ戻す。
+    /// 次のシナリオが無いと「次のシナリオの前に戻す」は走らず、台が横向きのまま run が終わる。前面のアプリを activate しない
+    /// (前面がアプリでなければブリッジが 422 で断り、その事実を1行言う)。失敗しても要求は戻さない
+    public static func restoreOrientationAtRunEnd(worker: RunWorker) async -> String? {
+        guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
+        return await restoreOrientationAtRunEnd(label: worker.label, udid: udid, requests: .shared) {
+            _ = try await worker.driver.rotate(to: .portrait)
+        }
+    }
+
+    static func restoreOrientationAtRunEnd(label: String, udid: String, requests: OrientationRestoreRequests,
+                                           rotate: () async throws -> Void) async -> String? {
+        guard requests.take(udid: udid) else { return nil }
+        do {
+            try await rotate()
+            requests.restoreSucceeded(udid: udid)
+            return OrientationRestoreRequests.restoredAtRunEndMessage(label: label)
+        } catch {
+            requests.endOfRunFailed(udid: udid)
+            return OrientationRestoreRequests.failedAtRunEndMessage(label: label, reason: OrientationRestoreRequests.reason(for: error))
         }
     }
 
