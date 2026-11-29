@@ -10,6 +10,24 @@ extension StepExecutor {
                             step: FlowStep, notes: String?, phase: inout PhaseAccumulator) async throws -> StepOutcome {
         // 木に無くて OCR が要るのに OCR が使えない環境(macOS 26)は、撮る前に断る(「読めなかった」と言わない)
         var point = LinkTextLocator.treePoint(linkText: linkText, element: element, in: snapshot.elements)
+        // OCR の無い機械の inapp-boost: in-app の木に子の文字が無くても、アプリの XCUITest の木はリンクを子として持つ(SwiftUI の文中のリンク。
+        // xcuitest モードはこれで押せていた)。同じ要素を引けて子に文字があれば、その点を本物のタッチ(XCUITest)で押す
+        if point == nil, !OCRSupport.isSupported, !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
+           let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
+           let twin = Self.sameElement(element, in: tree.elements),
+           let found = LinkTextLocator.treePoint(linkText: linkText, element: twin, in: tree.elements) {
+            if let refusal = Self.linkTextPointCoverRefusal(x: found.x, y: found.y, snapshot: snapshot) {
+                return StepOutcome(status: failed(.notFound,
+                    "cannot tap the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)): \(refusal)"))
+            }
+            let clock = ContinuousClock()
+            let start = clock.now
+            try await td.tap(x: found.x, y: found.y)
+            phase.actionMs += Self.ms(clock.now - start)
+            return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
+                "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))",
+                "sent via XCUITest"))
+        }
         if point == nil, !OCRSupport.isSupported {
             return StepOutcome(status: failed(.notFound, Self.linkTextOCRUnsupportedMessage(linkText: linkText, element: element)))
         }
@@ -112,6 +130,19 @@ extension StepExecutor {
     }
 
     /// 撃つ点がソフトキーボードの枠・木に出ないオーバーレイ・ウィンドウの中なら、撃たない理由(撃つと別の物=キーを押す)。
+    /// 別の木(アプリの XCUITest の木)で、in-app の木の要素と同じ要素。id が一意ならそれ、無ければ枠(1pt)とラベルが一致する唯一の要素。引けなければ nil
+    static func sameElement(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        if let id = element.identifier, !id.isEmpty {
+            let byID = elements.filter { $0.identifier == id }
+            return byID.count == 1 ? byID[0] : nil
+        }
+        func near(_ a: FTRect, _ b: FTRect) -> Bool {
+            abs(a.x - b.x) <= 1 && abs(a.y - b.y) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
+        }
+        let byFrame = elements.filter { near($0.frame, element.frame) && $0.label == element.label }
+        return byFrame.count == 1 ? byFrame[0] : nil
+    }
+
     /// linkText は tap 本線の reachPastKeyboard を通らないのでここで断る。木で決めた点・OCR で決めた点の両方に掛ける
     static func linkTextPointCoverRefusal(x: Double, y: Double, snapshot: SnapshotResponse) -> String? {
         if CoordinateGuards.keyboardFrame(containing: x, y, in: snapshot) != nil {

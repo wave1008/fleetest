@@ -164,4 +164,19 @@ final class LinkTextLocatorTests: XCTestCase {
                                                           elementTexts: ["@alice さんが https://example.com/a を共有しました"]))
         XCTAssertTrue(LinkTextLocator.readMatchesElement(lines: ["anything"], elementTexts: []), "材料が無ければ撮り直さない")
     }
+
+    /// OCR の無い機械の inapp-boost で、XCUITest の木の同じ要素を引く(id が一意ならそれ・無ければ枠とラベルが一致する唯一の要素)
+    func testSameElementInTheXCUITestTree() {
+        func el(_ ref: Int, _ id: String?, _ label: String?, _ f: FTRect) -> ElementInfo {
+            ElementInfo(ref: ref, type: "staticText", identifier: id, label: label, value: nil, placeholder: nil, enabled: true, frame: f, depth: 1)
+        }
+        let row = el(3, "txt_terms", "利用規約に同意", FTRect(x: 16, y: 260, width: 370, height: 40))
+        let tree = [el(10, "txt_terms", "利用規約に同意", FTRect(x: 16, y: 260, width: 370, height: 40)),
+                    el(11, nil, "利用規約", FTRect(x: 140, y: 270, width: 60, height: 20))]
+        XCTAssertEqual(StepExecutor.sameElement(row, in: tree)?.ref, 10)
+        XCTAssertNil(StepExecutor.sameElement(row, in: tree + [el(12, "txt_terms", "x", FTRect(x: 0, y: 0, width: 1, height: 1))]), "id が一意でなければ引かない")
+        let noID = el(4, nil, "本文", FTRect(x: 16, y: 400, width: 370, height: 40))
+        XCTAssertEqual(StepExecutor.sameElement(noID, in: [el(20, nil, "本文", FTRect(x: 16.5, y: 400, width: 370, height: 40))])?.ref, 20)
+        XCTAssertNil(StepExecutor.sameElement(noID, in: [el(20, nil, "別", FTRect(x: 16, y: 400, width: 370, height: 40))]), "ラベルが違えば引かない")
+    }
 }
