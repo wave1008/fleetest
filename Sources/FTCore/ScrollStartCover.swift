@@ -32,7 +32,7 @@ public enum ScrollStartCover {
 
     /// Android ブリッジが path なしの `/swipe` を撃つ始点(距離を送らない = ブリッジ既定。縦 0.7→0.3・横 0.8→0.2。
     /// 同期相手: `AndroidRunner/…/BridgeRouter.java` の swipe の from/to)。端送り(`.edge`)は画面中央から撃つ(`AndroidDriver.edgeStroke`)。
-    /// 画面中央で判定すると、シートの中の一覧へ届く探索の払い(始点 0.7)まで暗幕の上と読んで断った
+    /// 画面中央で判定すると、シートの中の一覧へ届く探索の払い(始点 0.7)まで暗幕の上と読んだ
     public static func androidDefaultSwipeStart(finger: FTSwipeDirection, intent: FTSwipeIntent,
                                                 screen: FTRect) -> (x: Double, y: Double) {
         if intent == .edge { return (screen.centerX, screen.centerY) }
@@ -44,10 +44,8 @@ public enum ScrollStartCover {
         }
     }
 
-    /// 断りの文(英語)。`name` は `TapTargetGeometry.describe` の名指し
-    public static func refusalMessage(action: String, name: String) -> String {
-        "did not \(action): the swipe would start on \(name) — a full-screen touchable"
-            + " (the backdrop of a sheet or dialog; no element under that point is scrollable), so it would be pressed or dismissed"
-            + " instead of scrolling (nothing was sent). Name the list inside it with scrollFrame:"
+    /// 注記の文(英語)。`name` は `TapTargetGeometry.describe` の名指し。払いは撃っている(断らない)
+    public static func startNote(name: String) -> String {
+        "the swipe started on \(name) — a full-screen touchable; if a sheet or dialog was dismissed, name the list inside it with scrollFrame:"
     }
 }

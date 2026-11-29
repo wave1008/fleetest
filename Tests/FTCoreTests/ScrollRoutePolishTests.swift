@@ -84,7 +84,7 @@ final class ScrollRoutePolishTests: XCTestCase {
     }
 
     /// E2EX-Android のボトムシート(回帰の退行): 一覧はシートの中で画面の中心より下。探索の払い(指が上)はブリッジ既定の
-    /// 始点 0.7 = 一覧の上なので断らない。端送り(画面中央から撃つ)と指が下の払い(始点 0.3 = 暗幕の上)は断る
+    /// 始点 0.7 = 一覧の上なので注記しない。端送り(画面中央から撃つ)と指が下の払い(始点 0.3 = 暗幕の上)は注記する
     func testScrimIsJudgedAtTheBridgeDefaultStartPoint() {
         let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true),
                          el(2, id: "recycler_sheet_rows", frame: FTRect(x: 0, y: 500, width: 400, height: 300), scrollable: true)])
@@ -95,6 +95,26 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertNil(at(.up, .search), "始点 y=560 は一覧の上")
         XCTAssertEqual(at(.down, .search), 1, "始点 y=240 は暗幕の上")
         XCTAssertEqual(at(.up, .edge), 1, "端送りは画面中央 y=400 から撃つ")
+    }
+
+    /// 暗幕の上から始まる払いは撃ったうえで注記に残す(断らない = DR-249 の見直し)。ノートの文は断りの語を含まず、名指しと scrollFrame の案内を持つ
+    func testScrimStartIsANoteNotARefusal() {
+        let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true)])
+        let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
+                                    releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+        executor.noteScrimStart(path: nil, step: FlowStep(), in: tree, finger: .down, intent: .search)
+        let note = executor.pendingScrollFrameNote ?? ""
+        XCTAssertTrue(note.hasPrefix("the swipe started on "), note)
+        XCTAssertTrue(note.contains("scrollFrame:"), note)
+        XCTAssertFalse(note.contains("nothing was sent"), note)
+        // 枠を名指したとき・path があるとき・iOS では何も積まない
+        let named = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
+                                 releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+        var framed = FlowStep(); framed.scrollFrame = locator(id: "x")
+        named.noteScrimStart(path: nil, step: framed, in: tree, finger: .down, intent: .search)
+        XCTAssertNil(named.pendingScrollFrameNote)
+        named.noteScrimStart(path: FTSwipePath(fromX: 1, fromY: 1, toX: 1, toY: 2), step: FlowStep(), in: tree, finger: .down, intent: .search)
+        XCTAssertNil(named.pendingScrollFrameNote)
     }
 
     func testAnythingSmallerAtTheCentreMeansNoScrim() {
@@ -115,11 +135,11 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertNil(ScrollStartCover.coveringScrim(in: tree))
         XCTAssertEqual(ScrollStartCover.coveringScrim(in: snap([el(2, id: "page_image", frame: screen, depth: 2, clickable: true)]))?.ref, 2,
                        "陽性対照: scrollable が無ければ暗幕")
-        XCTAssertFalse(ScrollStartCover.refusalMessage(action: "swipe", name: "x").contains("nothing scrollable is under"))
+        XCTAssertFalse(ScrollStartCover.startNote(name: "x").contains("nothing scrollable is under"))
     }
 
-    /// キーボード表示中の払いは keyboardSafePath が上の帯へ移すので画面中央を通らない = 暗幕の断りを見ない
-    func testKeyboardShownMeansNoScrimRefusal() {
+    /// キーボード表示中の払いは keyboardSafePath が上の帯へ移すので画面中央を通らない = 暗幕の注記を見ない
+    func testKeyboardShownMeansNoScrimNote() {
         let elements = [el(1, id: "touch_outside", frame: screen, clickable: true)]
         var tree = snap(elements)
         XCTAssertEqual(ScrollStartCover.coveringScrim(in: tree)?.ref, 1)

@@ -192,6 +192,10 @@ extension StepExecutor {
             return nil
         }
         guard (try? await xcuitest.hitTest(ref: found.ref)) == .hittable(true) else { return nil }
+        // XCUITest の木で解いた容器は rect になり `scrollContainer` の注記の段を通らないので、複数一致の申告はここで積む
+        if pendingScrollFrameNote == nil {
+            pendingScrollFrameNote = Self.ambiguousScrollFrameNote(locator, picked: found, in: tree)
+        }
         return found.frame
     }
 

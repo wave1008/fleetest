@@ -351,7 +351,7 @@
 - [iOS の xcuitest モードでは scrollToTop() で更新が1回余分に走ることがある](ui_component_patterns_ja.md#引っ張って更新) — `#id` の無い一覧などで起きます。更新回数の検証は `scrollToTop()` より前に済ませます。
 - [Flutter の iOS でも scrollToTop() で更新が走ることがある](ui_component_patterns_ja.md#引っ張って更新) — 更新が走ることがあり、調査中です。更新回数を検証するシナリオでは、回数を読むのを `scrollToTop()` より前に済ませます。
 - [更新回数を検証するシナリオは scrollToTop() の後に回数を読まない](ui_component_patterns_ja.md#引っ張って更新) — 上の2件に共通の回避策で、回数の検証はそれより前に済ませます。
-- [Android は一覧が決まっていれば全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。ボトムシートを開いたまま一覧が決まらない `scrollToTop()` / `scrollUp()` / `swipe` は、画面中央がシートの暗幕なので払わずに断ります。中の一覧を `scrollFrame:` で名指します。
+- [Android は一覧が決まっていれば全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。ボトムシートを開いたまま一覧が決まらない `scrollToTop()` / `scrollUp()` / `swipe` は、画面中央がシートの暗幕なので、スワイプするとシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付きます)。中の一覧を `scrollFrame:` で名指します。
 
 ### アニメーション(フェード・切り替え)
 - [Flutter の AnimatedOpacity は iOS では非表示にしてもツリーから消えない](ui_component_patterns_ja.md#アニメーションフェード切り替え) — Android(実機・Emulator)では消えます。OS で結果が違うので、「要素が無いこと」を可視性の根拠にせず、アプリの echo か `checkIsON` / `checkIsOFF` で判定します。

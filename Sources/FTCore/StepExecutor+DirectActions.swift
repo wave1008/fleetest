@@ -22,7 +22,7 @@ extension StepExecutor {
         let snapshot = settledBefore.snapshot
         let hasKeyboard = KeyboardWait.isShown(snapshot)
         let path = hasKeyboard ? scrollPath(step: step, intent: .gesture, in: snapshot) : nil
-        if let refusal = scrimStartRefusal(path: path, step: step, in: snapshot, finger: direction, intent: .gesture, action: "swipe") { return refusal }
+        noteScrimStart(path: path, step: step, in: snapshot, finger: direction, intent: .gesture)
         let viaXCUITest = try await swipeWithFallback(direction, path: path, guardingKeyboardIn: snapshot, step: step,
                                                       phase: &phase)
         // 慣性が止まるまで待つ。ランナー側は /swipe を整定対象から外している(そこで待っても
@@ -138,7 +138,7 @@ extension StepExecutor {
                                                     typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest))))
             }
             let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) }
-            if let latest, let refusal = scrimStartRefusal(path: path, step: step, in: latest, finger: direction, intent: .search, action: "scroll") { return refusal }
+            if let latest { noteScrimStart(path: path, step: step, in: latest, finger: direction, intent: .search) }
             if try await swipeWithFallback(direction, intent: .search, path: path,
                                            guardingKeyboardIn: latest, step: step,
                                            phase: &phase) { viaXCUITest = true }
@@ -368,8 +368,7 @@ extension StepExecutor {
                 continue
             }
             let path = scrollPath(step: step, intent: .edge, in: settled.snapshot)
-            if let refusal = scrimStartRefusal(path: path, step: step, in: settled.snapshot, finger: direction, intent: .edge,
-                                               action: step.action ?? "scrollToEdge") { return refusal }
+            noteScrimStart(path: path, step: step, in: settled.snapshot, finger: direction, intent: .edge)
             // **行が逆順の容器(RN の反転一覧)へは Android の a11y の scroll 操作を使わず、容器の中のストロークで払う**:
             // 端送りの Android は a11y の操作で先に送るが、反転一覧はその向きも鏡映で、最新の端から scrollToTop が
             // 居る側へ送って「動かない = 端」と ✅ にした(60周目 amax F2)。指の払いは見た目どおりに効く(scrollUp は 4/4 で動いた)
@@ -568,18 +567,19 @@ extension StepExecutor {
                            driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
     }
 
-    /// 払いの始点がブリッジ既定のまま(path も scrollFrame も無い)で、そこが全面を覆う押せる要素の上なら、撃たずに断る
+    /// 払いの始点がブリッジ既定のまま(path も scrollFrame も無い)で、そこが全面を覆う押せる要素の上なら、撃ったうえで注記する
     /// (判定は `ScrollStartCover`。枠なしの scrollUp / swipe / scrollToEdge / scrollTo の探索が共通で通る)。
-    /// 撃つと暗幕を押してボトムシートが閉じた(Android の View・CMP)。閉じたシートは戻せないので撃つ前に言う。
+    /// 撃つと暗幕を押してボトムシートが閉じることがある(Android の View・CMP)一方、シートを閉じる払いを意図した書き方もあるので、
+    /// 撃たずに断らない(誤った断りが出た = DR-249)。ステップの注記 1 つだけ(`pendingScrollFrameNote` の空きで 1 ステップ 1 回)。
     /// **Android だけ**(観測したのは Android・始点はブリッジ既定の点 = `androidDefaultSwipeStart`。iOS の既定の始点は別で、clickable も申告しない)
-    func scrimStartRefusal(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse,
-                           finger: FTSwipeDirection, intent: FTSwipeIntent, action: String) -> StepOutcome? {
+    func noteScrimStart(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse,
+                        finger: FTSwipeDirection, intent: FTSwipeIntent) {
         guard isAndroid, path == nil, step.scrollFrame == nil, step.scrollFrameRect == nil,
+              pendingScrollFrameNote == nil,
               let scrim = ScrollStartCover.coveringScrim(
                 in: snapshot, at: ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen))
-        else { return nil }
-        return StepOutcome(status: failedWithoutKind(
-            ScrollStartCover.refusalMessage(action: action, name: TapTargetGeometry.describe(scrim))))
+        else { return }
+        pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
     }
 
     // **座標タップ**(`tap(x:y:)`)。要素解決を一切通さない = アプリが要素を1つも公開しない
@@ -764,10 +764,12 @@ extension StepExecutor {
         let result = try await runScrollSearch(step: step, phase: &phase)
         let note = recordedScrollSearchNote(result, scrollFrameNote: pendingScrollFrameNote)
         guard result.found else {
+            // 複数一致・払う軸と違う軸などの scrollFrame の申告は、失敗文にも載せる(成功の注記と同じ事実。直す手がかりがここにしか無い)
+            let why = pendingScrollFrameNote.map { " (\($0))" } ?? ""
             if Self.searchStoppedWithoutLooking(result) {
-                return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result)))
+                return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result) + why))
             }
-            return StepOutcome(status: failed(.notFound, scrollSearchFailureMessage(step, result)))
+            return StepOutcome(status: failed(.notFound, scrollSearchFailureMessage(step, result) + why))
         }
         resolvedElementThisStep = result.element
         if let fallback = result.fallback {

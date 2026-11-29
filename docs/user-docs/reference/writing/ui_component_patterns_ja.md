@@ -279,7 +279,7 @@ tap("OK")
   (回数の検証はそれより前に済ませる)
 - Android は、一覧が決まっていれば全フレームワークで起きません(`scrollToTop()` / `scrollToBottom()` は一覧を
   アクセシビリティのスクロール操作で送るので、端を越えた引っ張りにならない)。シートを開いたまま一覧が決まらない
-  `scrollToTop()` は、画面中央を払わず断ります(`scrollFrame:` で中の一覧を名指す)
+  `scrollToTop()` は、シートの暗幕の画面中央からスワイプするのでシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付く。`scrollFrame:` で中の一覧を名指す)
 
 ## スナックバー / トースト
 

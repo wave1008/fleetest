@@ -118,6 +118,10 @@ extension StepExecutor {
         /// **この区別が無いと「stopped early」としか言えず**、末尾に着いただけの回を
         /// 「途中で諦めた」と読ませて maxSwipes の引き上げを繰り返させる
         var contentEverMoved: Bool = false
+        /// 探索の記録(`[search: …]` の「moved N of M」)が測った、どれかの要素のいちばん大きな移動量(単位は木と同じ。0 = 動いたと測った回が無い)。
+        /// 探索が読む中身(`searchSignature`)は動いていないのに記録だけ動きを言う回があり、失敗文が「何も動かなかった」と
+        /// 言い切ると同じ文の中で矛盾するので、文言がこの値で言い分けを変える
+        var measuredShiftWhileUnmoving: Double = 0
         /// 上限の本数を使い切るまで中身が動いていた(= 端に着いていない)。`stoppedUnmoving` が偽の失敗文で
         /// 「上限を上げれば届くかもしれない」と言うための印(上げても無駄と言う枝と取り違えない)
         var exhaustedWhileMoving: Bool = false
@@ -386,9 +390,15 @@ extension StepExecutor {
                         + " so search along its own axis with \(oppositeArgument): \(vertical ? ".left / .right" : ".up / .down")"
                     : "the opposite direction was not searched — if the element"
                         + " is on that side, search with \(oppositeArgument): .\(direction.rawValue)"
+                // 記録が「moved N」と言っているなら、同じ文で「何も動かなかった」と言い切らない(読んだ中身が動かなかったことだけを言う)
+                let shift = result?.measuredShiftWhileUnmoving ?? 0
+                let nothing = shift > 0
+                    ? "nothing the search was reading moved during the search (the \"moved N of M\" in [search] is"
+                        + " the largest shift of some other element, up to \(Int(saturating: shift.rounded())))"
+                    : "nothing moved at all during the search"
                 stopped = result?.coverHint != nil
-                    ? " (nothing moved at all during the search)"
-                    : " (nothing moved at all during the search — either the swipes did not reach a"
+                    ? " (\(nothing))"
+                    : " (\(nothing) — either the swipes did not reach a"
                     + " scrolling area or it was already at its end in this direction; the tool cannot tell which,"
                     + " and raising maxSwipes will not help; \(tail))"
             }
@@ -1122,6 +1132,8 @@ extension StepExecutor {
         var lastMoveAt: ContinuousClock.Instant?
         // 打ち切りの理由文を分けるためだけの記録(ScrollSearchResult.contentEverMoved 参照)
         var contentEverMoved = false
+        // 記録が測った移動量の最大(ScrollSearchResult.measuredShiftWhileUnmoving 参照)
+        var measuredShiftMax = 0.0
         // 最後の周回の読みで直前の1本が動かしたか(弾切れの文言だけが見る)
         var lastSwipeMoved = true
         // 明示 scrollFrame の容器が探索の軸と違う軸にしか動かないと最初の木から言えるか(入れ子で払いが外側へ伝わる形)。
@@ -1328,6 +1340,7 @@ extension StepExecutor {
                                                     ignoringUnmoved: true) ?? travel
                     let heading = Self.measuredContentDirection(before: previousSnapshot, after: snapshot, vertical: vertical)
                         .map { ", content went \($0)" } ?? ""
+                    measuredShiftMax = max(measuredShiftMax, moved)
                     travelTrace = " (moved \(Int(saturating: moved.rounded())) of \(Int(saturating: extent.rounded()))\(heading))"
                     // 動いた要素が無い(heading が nil)なら量らない: 容器ぶん以上動いて行が入れ替わった払いは、共通に残るのが
                     // 動かない要素(容器自身・固定ヘッダ)だけになり「0 動いた」と読める = 1本と数える側(nil)へ倒す
@@ -1443,8 +1456,8 @@ extension StepExecutor {
                        // 自分の viewport にも使う(始点・終点の両方に効く)ので、ここで
                        // 事前にキーボード帯を切り落としておく(ScrollGeometry.viewport 参照)
                        await slowDrag(jump: jump,
-                                      container: ScrollGeometry.viewport(viewport,
-                                                                         excludingKeyboard: effectiveKeyboard),
+                                      container: keyboardAvoidingViewport(viewport, screen: snapshot.screen,
+                                                                              keyboard: effectiveKeyboard),
                                       vertical: back == .up || back == .down, phase: &phase) {
                         // 寄せの1本も**撃った数と比較材料に載せる**(未検出側と同じ)。載せないと
                         // swipes が 0 のまま報告され、「2周不変で打ち切り」と弾切れ後の逆走査が
@@ -1489,7 +1502,7 @@ extension StepExecutor {
                     let extent = alongVertical ? viewport.height : viewport.width
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
                     if await slowDrag(jump: jump,
-                                      container: ScrollGeometry.viewport(viewport, excludingKeyboard: effectiveKeyboard),
+                                      container: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard),
                                       vertical: alongVertical, phase: &phase) {
                         leftInertia = true
                         swipes += 1
@@ -1820,6 +1833,7 @@ extension StepExecutor {
                                                         keyboardFrame: stoppedKeyboard)
                         result.scrollFrameOtherAxis = Self.scrollFrameRunsOtherAxis(
                             step: step, in: confirmed.snapshot, vertical: vertical)
+                        result.measuredShiftWhileUnmoving = measuredShiftMax
                         result.ownerChangedDuringSearch = ownerChanged
                         result.startedOnOtherApp = startedOnOther.flatMap { owner in launchedBundleID.map { (owner, $0) } }
                         // 未指定の全画面探索が的外れな案内(シート展開・端到達)を出す前に、
@@ -1893,17 +1907,10 @@ extension StepExecutor {
                 // 速度を残す(FTSwipeIntent.searchFling)。一度でも動いた後は掛けない —— 木の公開の遅れで
                 // 「動かなかった」に見える周回があり、そこで慣性を足すと対象を飛び越す
                 let intent: FTSwipeIntent = !contentEverMoved && unmovedRounds > 0 ? .searchFling : .search
-                // 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら撃たずに断る(`ScrollStartCover`)
-                if swipes == 0, isAndroid, step.scrollFrame == nil, step.scrollFrameRect == nil,
-                   scrollPath(step: searchStep, intent: intent, in: snapshot) == nil,
-                   let scrim = ScrollStartCover.coveringScrim(
-                    in: snapshot, at: ScrollStartCover.androidDefaultSwipeStart(finger: direction, intent: intent,
-                                                                              screen: snapshot.screen)) {
-                    var refused = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
-                                                     hintJumps: hintJumps, swipes: swipes)
-                    refused.immediateRefusal = ScrollStartCover.refusalMessage(
-                        action: "scroll", name: TapTargetGeometry.describe(scrim))
-                    return refused
+                // 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら、撃ったうえで注記する(`ScrollStartCover`)
+                if swipes == 0 {
+                    noteScrimStart(path: scrollPath(step: searchStep, intent: intent, in: snapshot), step: step,
+                                   in: snapshot, finger: direction, intent: intent)
                 }
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
                                                                     path: scrollPath(step: searchStep, intent: intent,
