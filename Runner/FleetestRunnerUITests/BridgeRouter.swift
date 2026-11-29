@@ -393,7 +393,10 @@ final class BridgeRouter {
         var band = SafeAreaTop.unknown
         _ = FTCatchObjCException({
             let bar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
-            if bar.exists, bar.frame.height > 0, bar.frame.minY <= 1 { band = .measured(Double(bar.frame.maxY)) }
+            // 下端が画面の高さに届く枠は帯ではない(横向きの SE3 の実機で 375 = 画面の高さ全部を申告し、全部の tap に帯の警告が付いた)
+            if bar.exists, bar.frame.height > 0, bar.frame.minY <= 1, bar.frame.maxY < screen.height {
+                band = .measured(Double(bar.frame.maxY))
+            }
         })
         statusBarBottomByScreen[key] = band
         return band

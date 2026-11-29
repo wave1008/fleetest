@@ -27,7 +27,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 10 | OI-366・OI-378・OI-405・OI-413・OI-425・OI-429・OI-437・OI-439・OI-440・OI-441 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 9 | OI-366・OI-378・OI-405・OI-413・OI-425・OI-429・OI-437・OI-439・OI-441 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 2 | OI-435・OI-436 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 18 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 16 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-406・OI-412・OI-428・OI-429・OI-430・OI-437 |
@@ -50,19 +50,6 @@
 - 材料不足: scrollView (0,0 667x375) が払いで動かない理由(キーボードを閉じた後の木・払いの座標は採っていない)。SUT の横向きの配置(画面の外のボタンが木に載らない)か、ツール側かは分けられていない
 - 次の一手: 同じ手順でキーボードを閉じた後の木と払いの座標を採る
 - 関係: OI-146(RN の iOS の横向き)・OI-161 と同じ系統か(未確認)
-- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
-
-### OI-440 iPhone SE3(実機・XCUITest ブリッジ)の横向きで、どの要素の tap にも「top safe-area band (the top 375 of the screen)」の警告が付く(帯の高さが画面の高さ全部)
-- 状態: 再現済み
-- 確認: cec0cba12(2026-11-29)
-- 属性: 要測定
-- 運用: 合否に響かない — 警告だけで操作は通る。ただし従えない対処文(帯の外へ送る)を全部の tap に出す
-- 優先度: 低 — 文言・実機の横向きだけ
-
-出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-phys F3
-- 観測: SE3(667x375 pt)の横向きの E2E-CMP で、`#field_single`・`#nav_input`・`#btn_back` の tap(中心 y=40〜271)に「its centre (333, 271) is inside the top safe-area band (the top 375 of the screen: status bar / notch / Dynamic Island), where the touch can go to the system instead of this element. Scroll it clear of the band first …」(DSL 1回・MCP 2回 = 3/3)。縦向きの tap には出ない
-- 材料不足(推測): 帯の値はランナーの `Runner/FleetestRunnerUITests/BridgeRouter.swift:389-399` が SpringBoard の `statusBars.firstMatch` の frame.maxY を控える作りで、横向きの SE3 では枠が縦の座標系のまま(maxY が 375)になる筋書き。ブリッジが申告した値そのものは見ていない。ホスト側の `TapTargetGeometry.topSafeAreaAdvisory`(`TapTargetGeometry.swift:1640-1650`)は申告の top をそのまま書き、画面の高さに達していても上限を見ない
-- 次の一手: 横向きの SE3 でブリッジが申告する帯の値を読む
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 
 ### OI-439 Android 実機で、type の後の `select(scroll: .down)` の緑のステップに「sent N drag(s) … still sticks out of the container by 88/242/473」の注記が付く(要素は見えていて値も合う)
