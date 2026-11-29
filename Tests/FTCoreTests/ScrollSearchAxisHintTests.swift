@@ -42,6 +42,24 @@ final class ScrollSearchAxisHintTests: XCTestCase {
         XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(col), vertical: true))
     }
 
+    /// 向きの申告が無く、子が容器の枠より縦にはみ出して並びを言えない木(E2E-iOS の SwiftUI・inapp-boost の `#carousel_tags` の実測)は、
+    /// 容器の内容の広さで横と言う。片方の軸だけが越えるときだけ(両方越える・広さが無いときは言わない)
+    func testUndeclaredContainerUsesItsScrollExtent() {
+        func carousel(content: (Double, Double)?) -> [ElementInfo] {
+            var c = el(1, id: "shelf", x: 16, y: 675.7, w: 370, h: 56, scrollable: true)
+            c.scrollExtent = content.map { ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: $0.0, contentHeight: $0.1,
+                                                        visibleWidth: 370, visibleHeight: 56) }
+            return [c, el(2, id: "t1", x: 37, y: 672.7, w: 78, h: 62, depth: 6),
+                    el(3, id: "t2", x: 164, y: 672.7, w: 80, h: 62, depth: 6)]
+        }
+        XCTAssertTrue(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 56))), vertical: true))
+        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 56))), vertical: false))
+        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 900))), vertical: true),
+                       "両方の軸に送れるなら言わない")
+        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: nil)), vertical: true),
+                       "広さも並びも無ければ言わない")
+    }
+
     /// 子(ボタン)の中の文字まで数えると段がずれて並びを言えなかった(CMP の iOS の横のタブ列)。直下の子だけで横と言う
     func testNestedLabelsDoNotHideAHorizontalRow() {
         let row = [el(1, id: "shelf", x: 0, y: 198, w: 402, h: 48),

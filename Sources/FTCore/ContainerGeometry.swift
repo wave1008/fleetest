@@ -92,6 +92,13 @@ public enum ContainerGeometry {
            ScrollActionsAxis.declares(actions, vertical: true) || ScrollActionsAxis.declares(actions, vertical: false) {
             return ScrollActionsAxis.declaresOnlyOtherAxis(actions, vertical: vertical)
         }
+        // 向きの申告が無い木(in-app)は容器自身の内容の広さで見る。**片方の軸だけが見えている広さを越えるとき**だけ言う
+        // (実測 E2E-iOS の SwiftUI・inapp-boost: `#carousel_tags` content 2552x56 / visible 370x56。子のタグは容器の枠より縦に
+        // はみ出していて直下の子と数えられず、並びでは言えなかった)
+        if let along = ScrollFrameResolution.extentOverflows(container, vertical: vertical),
+           let across = ScrollFrameResolution.extentOverflows(container, vertical: !vertical), along != across {
+            return across
+        }
         // **直下の子だけで並びを見る**: 子の中の文字(ボタンの中のラベル)まで数えると段がずれて並びを言えず、横のタブ列に
         // 縦の向きを案内した(CMP の iOS の `#stab_row`)
         guard let flow = directChildrenFlow(of: container, in: elements) else { return false }
