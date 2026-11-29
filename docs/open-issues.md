@@ -26,7 +26,7 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 5 | OI-408・OI-411・OI-412・OI-419・OI-432 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 4 | OI-408・OI-411・OI-412・OI-432 |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 20 | OI-366・OI-378・OI-405・OI-406・OI-410・OI-411・OI-413・OI-414・OI-422・OI-425・OI-427・OI-429・OI-434・OI-435・OI-436・OI-437・OI-438・OI-439・OI-440・OI-441 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 16 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-422・OI-434 |
@@ -52,24 +52,6 @@
 - 関係: DR-248 の直し(df848b2b8)の取りこぼし(最後のシナリオ・次の run への持ち越し)
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 - 直し(2026-11-29・4周目の直し): run の終わりに残った要求の台を縦へ戻す1回を足し、「will try again」を「before the next scenario on this device, or when the run ends」に、復元の失敗の帰属から「most likely stopped」を外した。デバイス(E2E-iOS の inapp-boost・横向き → terminateApp で終わる1本の run・3回): 3/3 で「rotating it back to portrait at the end of the run failed: Connection to the driver was refused … (the device may still be in landscape orientation)」が出て、文言は事実どおり・「most likely stopped」は出ない。**台は縦に戻らない**(前面がアプリでないと戻せない。次の run の開始時に横向きの警告が出る)(`_work/explore-20261129/verify3/`・`verify4/`)。次の一手: 前面がアプリでない台の向きを、画面を動かさずに戻す手段があるか(XCUIDevice の向きはセッションが要るか)を測る
-
-### OI-419 Android で、入力欄のカーソルのつまみ(小さな子の窓)を「アプリ自身のダイアログの窓が手前にある・操作が吸われたかも」と警告する
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 着手可
-- 運用: 合否に響かない — 失敗に添える警告の文言だけ(閉じるものが無いので従えない)
-- 優先度: 低 — 文言
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r3-alocal F1
-- 観測: E2E-CMP の Android の入力画面で、打った直後のパスワード欄への追記の断り(422・正しい赤)に「⚠️ Another window is in front of the app: ポップアップウィンドウ (the app's own dialog window) (interactions may have been swallowed by it)」が付く(手元 Emu-03・8/8)。View 3/3・RN 3/3(`PopupWindow:<hash>`)・Flutter 0/3。直後の `dumpsys window windows` は `ty=APPLICATION_SUB_PANEL`・`mAttrs=(119,1236)(62x75)`・可視 = 入力欄のカーソルのつまみ。キーボードを閉じる段が先に走る失敗(無い要素への tap)ではつまみが消えた後に判定され、出ない(1/1)
-- 原因(観測・コード): `Sources/FTAndroid/ForegroundWindows.swift:51-56` の `ownDialogs` と :58-61 の `isOwnSubWindow` は同じ package の可視の `APPLICATION_SUB_PANEL` を全部ダイアログに数え、窓の大きさを見ない。失敗文は `StepExecutor+ActionHints.swift:40-44` の `ownDialogHint` と `ScenarioReportWriter.swift:88` が同じ一覧を使う(同じファイルのコメントの、メニュー・ドロップダウン・ツールチップも数える方針の過大な拾い)
-- 直し方の案: (a) 窓の矩形(dumpsys の Frames)が画面の一定割合に満たない窓は数えない (b) 失敗した操作の座標がその窓の矩形の外なら言わない (c) 木の要素と重ならない窓は数えない
-- **おすすめ**: (b) — 「吸われたかも」の根拠は操作の点がその窓に落ちたかなので、点と矩形の幾何だけで決まり、割合の定数(DR-4 の根拠が要る)を置かない。座標の無い失敗(type の断り)では言わない側に倒す。入れる前に既存の資産の全数で消える警告を1件ずつ見る(本物のメニュー・ドロップダウンを落とさないか)
-- 決定(2026-11-29): (b) を採る(ユーザーの委任「判断が必要なものはおすすめで」)。
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 直し(2026-11-29・未コミットの作業ツリー): 失敗した操作の点が、NOT_TOUCH_MODAL の窓の矩形の外なら「手前の窓」と言わない(点が無いとき・touch modal の窓は従来どおり言う)。単体テストと回帰(全マシン・xcuitest 込み)は緑。**この形のデバイスでの確かめはまだ**(確かめたら消す)
-- デバイスでの確かめ(2026-11-29・df848b2b8): 直っていなかった — type の断りには操作の点が無く、レビューの直しで「点が無ければ従来どおり言う」にしていた(決定 (b) の「座標の無い失敗では言わない側」と食い違い)。点が無いときは NOT_TOUCH_MODAL の窓を言わない形に直した(作業ツリー・`ForegroundWindowsTests`)。本物のダイアログ(touch modal)では 3/3 で従来どおり警告が付くことは確かめた。直し直した形のデバイスでの確かめはまだ(`_work/explore-20261129/verify2/`)
-- 確かめ(4周目・版 cec0cba12・r4-alocal F1): 手元 Emu-03 の E2E-CMP で type の断り(パスワード欄への追記)に「⚠️ Another window is in front of the app: ポップアップウィンドウ [frame 119,1236 62x75] (the app's own dialog window)」がまだ付いた(1/1)。ただし使った `.build/debug/fleetest` は 09:16 のビルドで、直し直し(6790a433a・09:18)より前だった可能性がある = **確かめ直しが要る**
 
 ### OI-412 iOS で、scrollTo が見切れの寄せを撃っても対象が容器の縁をはみ出したまま「found」で緑・続く tap の失敗文に寄せを撃った事実が出ない
 - 状態: 再現済み
@@ -190,7 +172,7 @@
 - 観測: M1Ultra -05(直前の run から 111 分空いていた)の E2EX-RN(inapp-boost)の run の先頭で「the screen has not changed for 6683s (the same frame came back at two scenario boundaries) — pressing home」→「the display is frozen ... did not change after a home press」→ 結果を捨てて「Worker revived — resuming the run」→ 再キューで 4/4 緑(1/1。他の台は 5 run で 0)
 - 材料不足: ホーム画面で止まっていた暇な台の絵が同じなのは凍結ではなく、ホームを押しても変わらないのはホーム画面に居れば当然、という筋書き(推測)。凍結と判定した2つの境界の絵がどの画面か、その間に台で何が起きていたかは見ていない
 - 次の一手: 次に出たら、2つの境界の絵(ホーム画面か)と、その間に操作が無かったかを測る
-- 関係: OI-413(指の合成が届かない台の凍結の離脱)・OI-429(起こし直しの後に止まる形。今回は出ず run は進んだ)
+- 関係: OI-413(指の合成が届かない台の凍結の離脱)・OI-429(全シナリオの後に run が終わらず止まる形。今回は出ず run は終わった)
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 
 ### OI-436 Android View の押せる行が並ぶ一覧で、枠なしの横の払い(`scrollToRightEdge()`・`scrollTo(direction: .right)`)が行を押して別の画面へ遷移し、✅ か遷移先の画面を「検索が止まった画面」と書く
@@ -272,7 +254,7 @@
 - 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
 - 直し(2026-11-29・未コミットの作業ツリー・XCUITest ブリッジ 321): `/hittable` に保存済みの型と枠で引く3本目を足した。**デバイスで効いていない**: E2E-CMP の inapp-boost で 3/3 が元の「matched nothing」、`GET /hittable?ref=1`(-05 の 321 のブリッジ・id もラベルも無い全画面の scrollView)は今も `resolvedBy: unresolved`。型の名前の写像は `typeName` と一致する。同じ型・同じ枠の要素が XCUITest 側に複数あり「一意」で落ちている可能性(推測・未確かめ)(`_work/explore-20261129/verify/`)。次の一手: ブリッジに引き当ての候補数を答えに載せる口を足して、どの条件で落ちたかを分ける
 
-### OI-429 リモートの run で、表示の凍結からの起こし直し(revive)の後に、ブリッジは ready なのに run が30分以上シナリオを1本も配らず止まる(M1Ultra・E2E-CMP の inapp-boost)
+### OI-429 リモートの run で、全シナリオが終わった後に run が30分以上終わらず止まる(M1Ultra・E2E-CMP の inapp-boost。起こし直しが重なった回)
 - 状態: 再現済み
 - 確認: 5913887e4 + 作業ツリー(2026-11-29)
 - 属性: 要測定・低頻度
@@ -282,8 +264,10 @@
 出典: 回帰(2026-11-29 07:26〜・`Scripts/regress.py --ios-xcuitest`・`_work/regress-20261129/`)
 - 観測: M1Ultra の `E2E-CMP/ios-inapp-boost` のレポートが 07:37 の 98 件で止まり、08:06 までシナリオの実行プロセスが無い。最後の出力は表示の凍結からの起こし直し(-03・-04・-02 の「SpringBoard is running normally — reviving」→ ブリッジの起動し直し)で、最後の行は -02 の in-app ブリッジの起動の開始(port 8128)。08:06 に -02 の in-app(8128)・XCUITest(8129)の `/status` はどちらも `ready: true`。5台のブリッジのログは健康確認の「Getting device orientation」だけが続く。手元の M1Ultra 宛てのディスパッチ(`RemoteDeadlineWait.run`)はリモートの終了を待つだけ。リモートの run の `sample` には非同期の待ちが映らない(`RunLeaseLedger.heartbeat` と `ParentLinkReader.readLoop` だけ)。証跡: `_work/regress-20261129/remote-s45565.txt`・`s93220.txt`・`regress.log`
 - 材料: 起こし直しは `Sources/fleetest/ProfileRunOrchestrator.swift` の `reviveWorker`(`buildWorker` → `installIfNeeded` → `onRevived`)。どの段で止まったか(ブリッジの用意・アプリの入れ直し・合流)は分けられていない。`installIfNeeded` に上限の時間があるかは読んでいない
-- 次の一手: ①起こし直しの各段の開始と終了をログに出す口を足し、次に止まったときにどの段かを分ける ②`installIfNeeded`(simctl install)と合流の待ちに上限があるかをコードで確かめる
+- 次の一手: 次に止まったら見張りの行(`⏳ run has made no progress …`)で待ち先を読む(起こし直しの段は「[revive +Ns]」の行が既に分けている。inapp-boost では `installIfNeeded` は素通り = 待ち先にならない)
 - 検証の所要(2026-11-29): ログ・プロセス・ブリッジの照会とコードの読みで約 15 分
+- 見直し(2026-11-29 夜・同じ `regress.log` を読み直した): 「1本も配らず止まる」は誤り。-02・-03・-04 の起こし直しは「✅ Worker revived — resuming the run」まで済み、その後 85 本の全部が結論を持った(84 本が ✅・`WebViewの中身を操作できること.S0010` は「retry limit reached (1), the failed result stands」で ❌)。止まったのは**全シナリオの後の run の終わり**で、親の afterRun は「a machine's sub-run ended abnormally (exit 15)」で撃たれなかった。run の終わりの待ちの候補は ①各レーンの終了待ち(`superviseWorker`・キューの `next` が他のレーンの戻りを待つ分岐)②遅延参加の供給 ③afterAll ④録画の後始末で、どれかは分けられていない
+- 測る口(2026-11-29 夜): run が 10 分進まないとき、段とレーンごとの状態(実行中・次待ちとキューの待ちの分岐・起こし直し中・終了)を1行出す見張り(`RunStallWatch`)を足した。次に出たら、その行で待ち先を決める
 
 ### OI-427 iOS(SwiftUI)の横向きで、縦の一覧の容器(`table`・`#list_rows`)が木から消え、`scrollDown(scrollFrame: ".table")` が「matched nothing」
 - 状態: 再現済み

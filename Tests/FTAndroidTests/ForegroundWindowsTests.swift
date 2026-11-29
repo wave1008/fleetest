@@ -229,7 +229,7 @@ final class ForegroundWindowsTests: XCTestCase {
         XCTAssertEqual(AndroidForegroundWindows.ownDialogs(package: package, dumpsys: starting), [], "起動中の窓はダイアログと言わない")
     }
 
-    /// OI-419: 窓の矩形(`Frames:` の `frame=`)と flags(`fl=`)を行に載せ、**点が矩形の外 かつ NOT_TOUCH_MODAL の窓だけ**「吸われたかも」の
+    /// 窓の矩形(`Frames:` の `frame=`)と flags(`fl=`)を行に載せ、**点が矩形の外 かつ NOT_TOUCH_MODAL の窓だけ**「吸われたかも」の
     /// 候補から外す。touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので残す。点が無い・矩形/flags が読めない窓も従来どおり言う
     func testSmallOwnWindowIsDroppedOnlyWhenOutsideAndNotTouchModal() {
         func block(_ index: Int, _ name: String, type: String, frames: String?, flags: String?) -> String {
@@ -264,6 +264,33 @@ final class ForegroundWindowsTests: XCTestCase {
         XCTAssertEqual(unknown, ["PopupWindow:h1 (the app's own dialog window)"])
         XCTAssertEqual(StepExecutor.windowLinesLandedOn(unknown, point: (x: 640, y: 1500)), unknown, "矩形が読めない窓は従来どおり言う")
         XCTAssertEqual(StepExecutor.windowLinesLandedOn(["NotificationShade"], point: nil), ["NotificationShade"])
+    }
+
+    /// カーソルのつまみの実物(2026-11-29・Android 17 の Emulator・E2E-CMP のパスワード欄のカーソルのつまみ): `fl=` は `mAttrs=` の**次の行**で、
+    /// NOT_TOUCH_MODAL を書かず NOT_FOCUSABLE だけを持つ(FLAG_NOT_FOCUSABLE は NOT_TOUCH_MODAL を暗に立てる)
+    func testCursorHandleWindowFromARealDumpIsNotTouchModal() {
+        let dump = """
+          Window #7 Window{d4cc1e1 u0 ポップアップウィンドウ}:
+            mDisplayId=0 taskId=5997 mSession=Session{607f0e2 22255:u0a10277} mClient=android.os.BinderProxy@b52af48
+            mOwnerUid=10277 showForAllUsers=false package=\(package) appop=NONE
+            mAttrs={(119,1236)(62x75) gr=TOP START CENTER sim={adjust=pan} ty=APPLICATION_SUB_PANEL fmt=TRANSLUCENT surfaceInsets=Rect(48, 48 - 48, 48)
+              fl=NOT_FOCUSABLE LAYOUT_NO_LIMITS WATCH_OUTSIDE_TOUCH HARDWARE_ACCELERATED
+              pfl=INSET_PARENT_FRAME_BY_IME
+              bhv=DEFAULT
+            Frames: parent=[0,0][1280,2856] display=[0,0][1280,2856] frame=[119,1236][181,1311] last=[119,1236][181,1311]
+            isVisible=true
+          Window #8 Window{de16fa9 u0 \(package)/\(package).MainActivity}:
+            mOwnerUid=10277 showForAllUsers=false package=\(package) appop=NONE
+            mAttrs={(0,0)(fillxfill) sim={adjust=resize forwardNavigation} layoutInDisplayCutoutMode=always ty=BASE_APPLICATION wanim=0x103030d
+              fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH HARDWARE_ACCELERATED DRAWS_SYSTEM_BAR_BACKGROUNDS
+            isVisible=true
+        """
+        let lines = AndroidForegroundWindows.ownDialogs(package: package, dumpsys: dump)
+        XCTAssertEqual(lines, ["ポップアップウィンドウ [frame 119,1236 62x75 not-touch-modal] (the app's own dialog window)"])
+        XCTAssertEqual(StepExecutor.windowLinesLandedOn(lines, point: nil), [], "type の断り(点が無い)ではつまみを言わない")
+        XCTAssertEqual(AndroidForegroundWindows.notTouchModal(" fl=NOT_FOCUSABLE"), true)
+        XCTAssertEqual(AndroidForegroundWindows.notTouchModal(" fl=0x8"), true, "16進の NOT_FOCUSABLE(0x8)")
+        XCTAssertEqual(AndroidForegroundWindows.notTouchModal(" fl=DIM_BEHIND LAYOUT_INSET_DECOR"), false)
     }
 
     /// 実害の形: アプリ自身のダイアログの窓は Activity と同じ名前(`ty=APPLICATION`)で、`overlaying` は名指せない

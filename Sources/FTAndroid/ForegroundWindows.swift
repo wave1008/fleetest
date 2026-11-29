@@ -112,8 +112,11 @@ public enum AndroidForegroundWindows {
         // `mAttrs` の `fl=` に NOT_TOUCH_MODAL があるか(窓の枠の外の触れを受けない窓か)。`fl=` が読めない窓は載せない = nil
         var notModal: [Int: Bool] = [:]
         var current: String?
+        // 直前の行が `mAttrs=` だったか(Android 16 以降の dumpsys は `fl=` を `mAttrs=` の次の行に出す)
+        var afterAttrs = false
         for line in dumpsys.split(separator: "\n", omittingEmptySubsequences: false) {
             let text = line.trimmingCharacters(in: .whitespaces)
+            defer { afterAttrs = text.hasPrefix("mAttrs=") }
             if text.hasPrefix("Window #"), let name = windowName(text) {
                 // 直前のブロックが isVisible / ty= を持たなかった場合に列がずれないよう埋める
                 if current != nil, names.count > visibility.count { visibility.append(false) }
@@ -133,6 +136,9 @@ public enum AndroidForegroundWindows {
                 types.append(type)
             }
             if current != nil, text.hasPrefix("mAttrs="), let flag = notTouchModal(text) {
+                notModal[names.count - 1] = flag
+            } else if current != nil, afterAttrs, text.hasPrefix("fl="), notModal[names.count - 1] == nil,
+                      let flag = notTouchModal(" " + text) {
                 notModal[names.count - 1] = flag
             }
         }
@@ -157,16 +163,17 @@ public enum AndroidForegroundWindows {
         return nil
     }
 
-    /// `mAttrs={… fl=NOT_FOCUSABLE NOT_TOUCH_MODAL … }` の `fl=` に NOT_TOUCH_MODAL(窓の枠の外の触れを受けない)があるか。
-    /// 無い = touch modal(AlertDialog 等は枠の外の触れも受ける)。`fl=` が読めなければ nil(判定できない)。
-    /// 古い版の16進表記(`fl=0x…` / `fl=#…`)は FLAG_NOT_TOUCH_MODAL = 0x20 のビットで見る
+    /// `mAttrs={… fl=NOT_FOCUSABLE NOT_TOUCH_MODAL … }` の `fl=` で、窓の枠の外の触れを受けない窓か。
+    /// **NOT_FOCUSABLE も含む**(Android の FLAG_NOT_FOCUSABLE は FLAG_NOT_TOUCH_MODAL を暗に立てる = カーソルのつまみ・PopupWindow は
+    /// NOT_TOUCH_MODAL を書かずに NOT_FOCUSABLE だけを持つ)。どちらも無い = touch modal(AlertDialog 等は枠の外の触れも受ける)。
+    /// `fl=` が読めなければ nil(判定できない)。古い版の16進表記(`fl=0x…` / `fl=#…`)は NOT_TOUCH_MODAL = 0x20・NOT_FOCUSABLE = 0x8 のビット
     static func notTouchModal(_ attrsLine: String) -> Bool? {
         guard let found = attrsLine.range(of: " fl=") else { return nil }
         let rest = attrsLine[found.upperBound...]
         let first = rest.prefix { $0 != " " && $0 != "}" }
         if first.hasPrefix("0x") || first.hasPrefix("#") {
             guard let value = UInt64(first.drop { $0 == "#" || $0 == "0" || $0 == "x" }, radix: 16) else { return first == "0x0" ? false : nil }
-            return value & 0x20 != 0
+            return value & 0x28 != 0
         }
         var tokens: [Substring] = []
         for token in rest.split(separator: " ", omittingEmptySubsequences: true) {
@@ -174,7 +181,7 @@ public enum AndroidForegroundWindows {
             tokens.append(token.hasSuffix("}") ? token.dropLast() : token)
             if token.hasSuffix("}") { break }
         }
-        return tokens.contains("NOT_TOUCH_MODAL")
+        return tokens.contains("NOT_TOUCH_MODAL") || tokens.contains("NOT_FOCUSABLE")
     }
 
     /// `mAttrs={… ty=APPLICATION …}` の窓の型(`APPLICATION` = ダイアログ・`BASE_APPLICATION` = Activity 本体)。

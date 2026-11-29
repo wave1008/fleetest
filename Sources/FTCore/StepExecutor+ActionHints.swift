@@ -61,7 +61,7 @@ extension StepExecutor {
     }
 
     /// **失敗した操作の点が、自分の窓の矩形の外に落ちるなら、その窓は「操作を吸った」候補から外す**(カーソルのつまみのような小さな子の窓
-    /// を、ダイアログと数えて警告していた。OI-419)。**外すのは「点が矩形の外 かつ その窓が NOT_TOUCH_MODAL」のときだけ**:
+    /// を、ダイアログと数えて警告していた)。**外すのは「点が矩形の外 かつ その窓が NOT_TOUCH_MODAL」のときだけ**:
     /// touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので、点が外でも残す。**点が無い失敗(type の断り)では
     /// NOT_TOUCH_MODAL の窓を言わない**(矩形の中の触れしか受けない窓が吸ったとは言えない)。矩形・flags の読めない窓・自分の窓でない行は残す
     public static func windowLinesLandedOn(_ lines: [String], point: (x: Double, y: Double)?) -> [String] {
