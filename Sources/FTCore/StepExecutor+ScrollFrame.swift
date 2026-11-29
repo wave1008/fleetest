@@ -372,7 +372,7 @@ extension StepExecutor {
         // これを先に返すだけで fail-fast を素通りできる — 別途の分岐は要らない
         if let rect = step.scrollFrameRect { return rect }
         if let locator = step.scrollFrame {
-            guard let element = ScrollFrameResolution.resolve(locator, in: snapshot) else {
+            guard let element = ScrollFrameResolution.resolve(locator, in: snapshot, vertical: vertical) else {
                 // **未解決は呼び手(runScrollSearch / scroll・scrollToEdge・flick アクション)が
                 // fail-fast する**(全画面スワイプへの黙った退化がカードのボタン等を
                 // 誤発火させた実害があったため)。この関数自身は判定せず nil を返すだけでよい
@@ -445,7 +445,9 @@ extension StepExecutor {
             return snapshot.elements.first { $0.scrollable == true && ContainerGeometry.sameFrame($0.frame, rect) }
         }
         if let locator = step.scrollFrame {
-            return ScrollFrameResolution.resolve(locator, in: snapshot)
+            // 払う軸が決まっている呼び手は、軸に送れる一致へ移る(`scrollContainer` と同じ解決)
+            return vertical.map { ScrollFrameResolution.resolve(locator, in: snapshot, vertical: $0) }
+                ?? ScrollFrameResolution.resolve(locator, in: snapshot)
         }
         // 未指定はブリッジが払う画面中央の下の容器。**入れ子(SwipeRefreshLayout の中の RecyclerView 等)は
         // 最小のもの**を採る(「ちょうど1つのときだけ」だと入れ子で常に nil になり、引っ張って更新の一覧で

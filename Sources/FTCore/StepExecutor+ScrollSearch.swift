@@ -540,10 +540,11 @@ extension StepExecutor {
             && !LocatorResolver.descendants(of: element, in: snapshot.elements).contains { $0.scrollable == true }
     }
 
-    static func explicitScrollFrameRegion(_ step: FlowStep, in snapshot: SnapshotResponse) -> FTRect? {
+    static func explicitScrollFrameRegion(_ step: FlowStep, in snapshot: SnapshotResponse, vertical: Bool? = nil) -> FTRect? {
         if let rect = step.scrollFrameRect { return rect }
         guard let locator = step.scrollFrame else { return nil }
-        return ScrollFrameResolution.resolve(locator, in: snapshot)?.frame
+        return (vertical.map { ScrollFrameResolution.resolve(locator, in: snapshot, vertical: $0) }
+            ?? ScrollFrameResolution.resolve(locator, in: snapshot))?.frame
     }
 
     /// 探索が「動いたか」を比べる領域。名指しの scrollFrame → 無ければブリッジが払う画面中央の下にある申告済みのスクロール容器
@@ -551,10 +552,10 @@ extension StepExecutor {
     /// (中央を含まない容器は入れ子の横カルーセルなどで、払いの当たらない所の動きだけを見てしまう)。
     /// どれも無ければ nil = 木全体。容器の外の動き続ける表示(時計・ティッカー)を「動いた」と数えないための領域
     static func searchContentRegion(_ step: FlowStep, in snapshot: SnapshotResponse) -> FTRect? {
-        if let explicit = explicitScrollFrameRegion(step, in: snapshot) { return explicit }
-        if step.scrollFrame != nil { return nil }
         let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
         let vertical = finger == .up || finger == .down
+        if let explicit = explicitScrollFrameRegion(step, in: snapshot, vertical: vertical) { return explicit }
+        if step.scrollFrame != nil { return nil }
         if let declared = scrollContainerElement(step: step, in: snapshot, vertical: vertical) { return declared.frame }
         guard let shaped = overflowingContainer(in: snapshot),
               shaped.containsClosed(x: snapshot.screen.centerX, y: snapshot.screen.centerY) else { return nil }
@@ -1255,7 +1256,7 @@ extension StepExecutor {
             if attempt == 0 { startSnapshot = snapshot }
             // scrollFrame が行(自身は scrollable でない)なら、それを収める容器の中を払う。行は中身と一緒に動いて払う場所が細くなる
             if attempt == 0, step.scrollFrameRect == nil, let frameLocator = step.scrollFrame,
-               let named = ScrollFrameResolution.resolve(frameLocator, in: snapshot),
+               let named = ScrollFrameResolution.resolve(frameLocator, in: snapshot, vertical: direction == .up || direction == .down),
                let container = ScrollFrameResolution.enclosingScrollable(of: named, in: snapshot.elements,
                                                                        vertical: direction == .up || direction == .down) {
                 step.scrollFrame = nil
@@ -1541,7 +1542,12 @@ extension StepExecutor {
                 // 3件)。送れば実際の枠を持つ(素の swipe で届いた)
                 let stackedClamp = OcclusionGeometry.stackedRefs(snapshot.elements).contains(element.ref)
                 if stackedClamp { noteSearchTrace(" stacked onto the same spot as other rows (not drawn there)") }
-                if !buriedUnderBar, !stackedClamp,
+                // **中心がソフトキーボードの下の対象は見つかったにしない**(撃つ前の「キーボードの下」の断りと同じ
+                // `keyboardCoveredAdvisory`)。容器の外に固定された要素(タブ・フッター)は寄せても動かず、見切れの注記つきで ✅ になっていた。
+                // 失敗へ落ちた回は下のキーボードを閉じて探し直す段が拾う
+                let underKeyboard = TapTargetGeometry.keyboardCoveredAdvisory(element, keyboardFrame: effectiveKeyboard) != nil
+                if underKeyboard { noteSearchTrace(" under the soft keyboard") }
+                if !buriedUnderBar, !stackedClamp, !underKeyboard,
                    TapTargetGeometry.offscreenScrollGateAdvisory(for: element, screen: snapshot.screen) == nil {
                     // **スワイプしたなら静止を待つ**(空打ち→静止待ちの順。settleAfterFind 参照)。
                     // スワイプしていない周回(attempt == 0)は静止しているので追加コストを払わない
