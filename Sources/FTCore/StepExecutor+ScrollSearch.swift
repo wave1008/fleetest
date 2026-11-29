@@ -1393,8 +1393,12 @@ extension StepExecutor {
                 // これが無いと viewport が画面全体になり、容器の外に並ぶ ghost 要素を
                 // 「見えている」と判定して探索がそこで止まる(実測: #row_30 が
                 // label=nil・y=783 = 容器 230..692 の外で見つかり、タップが飲まれた)
-                let containerViewport = (scrollContainer(step: step, in: snapshot,
-                                                vertical: direction == .up || direction == .down)
+                // 枠なしのステップでキーボード表示中に `scrollContainer` が返す容器(キーボードの上の払いの置き場)は見切れの判定に使わない:
+                // 容器の外に固定された見出し(容器の上のエコーの文字)を「はみ出した」と読み、動かない寄せを撃ってから注記していた(Pixel 4a で実測)。
+                // キーボードの下はすぐ下の `excludingKeyboard` が別に除く
+                let explicitFrame = step.scrollFrame != nil || step.scrollFrameRect != nil
+                let containerViewport = ((explicitFrame ? scrollContainer(step: step, in: snapshot,
+                                                                         vertical: direction == .up || direction == .down) : nil)
                                 ?? Self.searchClipContainer(of: element, in: snapshot.elements,
                                                             inferring: step.containerInference ?? true))
                     .flatMap { ScrollGeometry.intersection($0, snapshot.screen) } ?? snapshot.screen
