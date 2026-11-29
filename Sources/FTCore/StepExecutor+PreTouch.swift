@@ -176,6 +176,10 @@ extension StepExecutor {
             + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step)
     }
 
+    /// 当たり判定の断りに渡すステップ: `scroll:` を書いた手だけ渡す(書いた向きの案内)。書いていない手は nil =
+    /// `scroll:` を勧めない(塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる)
+    static func hitTestRemedyStep(_ step: FlowStep) -> FlowStep? { step.direction != nil ? step : nil }
+
     static func uncoverRemedy(cover: String, step: FlowStep?) -> String {
         let close = "If \(cover) is part of a sheet or panel, close or collapse it first"
         guard let step else { return close + "; otherwise scroll the list before this step until the target is clear of it" }
@@ -264,7 +268,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
-                            + Self.uncoverRemedy(cover: name, step: nil))
+                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
                     }
                 }
                 if hit == .hittable(false) {
@@ -276,7 +280,7 @@ extension StepExecutor {
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position —"
                             + " \(name) is drawn over it, so a touch would land there (nothing was touched). "
                             // scroll: は勧めない: 塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる
-                            + Self.uncoverRemedy(cover: name, step: nil))
+                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
@@ -293,7 +297,7 @@ extension StepExecutor {
                     guard TapTargetGeometry.touchClearsCovers(lands, target: element.ref, covers: [outside.ref]) else {
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position"
                             + " (something else is drawn over it) — nothing was touched. "
-                            + Self.uncoverRemedy(cover: "what is drawn over it", step: nil))
+                            + Self.uncoverRemedy(cover: "what is drawn over it", step: Self.hitTestRemedyStep(step)))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
@@ -327,7 +331,7 @@ extension StepExecutor {
                     let name = TapTargetGeometry.describe(landed)
                     return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                         + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
-                        + Self.uncoverRemedy(cover: name, step: nil))
+                        + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
                 }
                 // 聞いた相手に届かず AX の当たり判定が別の枝の要素を答えたら、その要素だけを1回聞き直し、届くと言えれば断る(畳んだシートのグラバー)
                 if let other = TapTargetGeometry.axHitToConfirm(lands, target: element, in: snapshot.elements) {
@@ -338,7 +342,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
-                            + Self.uncoverRemedy(cover: name, step: nil))
+                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
                     }
                 }
                 if suspect == nil,
@@ -349,6 +353,21 @@ extension StepExecutor {
             }
             return .none
         case .visiblePart(let rect, let over)?:
+            // 撃つ点(見えている部分の中心)の本物の当たり判定: 対象に届かず木の別の要素(覆いの親の大きな枠 = 半分に開いたシート)に
+            // 届くと言い切れたときだけ断る。答えが無い・自前描画で対象にも届くときは撃つ(`touchLandsOnCoverInstead` = 他の断りと同じ判定)
+            if !isAndroid, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep {
+                let point = (x: rect.centerX, y: rect.centerY)
+                let asked = TapTargetGeometry.unrelatedLandsCandidates(for: element, in: snapshot.elements, at: point)
+                if !asked.isEmpty {
+                    let lands = await driver.touchLands(x: point.x, y: point.y, refs: [element.ref] + asked.map(\.ref))
+                    if let landed = TapTargetGeometry.touchLandsOnCoverInstead(lands, target: element.ref, covers: asked) {
+                        let name = TapTargetGeometry.describe(landed)
+                        return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at the part of it not covered by"
+                            + " \(TapTargetGeometry.describe(over)) lands on \(name), not on the target, so a touch would press that instead"
+                            + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
+                    }
+                }
+            }
             return .part(rect, note: "touched the part of the target not covered by \(TapTargetGeometry.describe(over))"
                 + " or anything else in front (the target's centre is under it)")
         case .tooThin(let visible, let floor, let over)?:

@@ -655,3 +655,45 @@ final class CoverDrawnOverOcrOffTests: XCTestCase {
     }
 }
 
+
+/// 覆われていない部分を押す経路(`.visiblePart`)も、撃つ点の本物の当たり判定で「対象に届かず木の別の要素に届く」と言い切れたら撃たずに断る
+/// (半分に開いたシートの下に丸ごと入った行。覆いに数えられる押せる子だけでは足りない)
+final class VisiblePartTouchLandsRefusalTests: XCTestCase {
+    private let screen = FTRect(x: 0, y: 0, width: 874, height: 402)
+
+    private func tree() -> [ElementInfo] {
+        var target = ElementInfo(ref: 1, type: "button", identifier: "row_main_15", label: "本文 15", value: nil, placeholder: nil,
+                                 enabled: true, frame: FTRect(x: 8, y: 309, width: 858, height: 48), depth: 1)
+        var sheet = ElementInfo(ref: 2, type: "slider", identifier: nil, label: "Bottom Sheet", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: 261, width: 874, height: 288), depth: 1)
+        var queue = ElementInfo(ref: 3, type: "button", identifier: "queue_row_00", label: "キュー 00", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 8, y: 327, width: 858, height: 48), depth: 2)
+        target.z = 10; sheet.z = 20; queue.z = 21
+        return [target, sheet, queue]
+    }
+
+    private func run(lands: TouchLandsResponse?, inApp: Bool = true) async -> (FakeQueryDriver, StepOutcome) {
+        let driver = FakeQueryDriver(elements: tree(), screen: screen, answer: .unavailable, lands: lands)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inApp, isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_15"), timeout: 0))
+        return (driver, outcome)
+    }
+
+    func testRefusesWhenThePartLandsOnTheSheetInstead() async {
+        let (driver, outcome) = await run(lands: TouchLandsResponse(receiver: "View", lands: [2], unresolved: [], axHit: nil))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("lands on") && message.contains("Bottom Sheet") && message.contains("nothing was touched"), message)
+        XCTAssertTrue(driver.taps.isEmpty, "断ったのに撃った: \(driver.taps)")
+    }
+
+    func testFiresWhenTheTouchReachesTheTargetOrNoAnswer() async {
+        let (reaching, a) = await run(lands: TouchLandsResponse(receiver: "View", lands: [1, 2], unresolved: [], axHit: nil))
+        guard case .passed = a.status else { return XCTFail("対象にも届く(自前描画)は撃つ: \(a.status)") }
+        XCTAssertFalse(reaching.taps.isEmpty)
+        let (_, b) = await run(lands: nil)
+        guard case .passed = b.status else { return XCTFail("答えが無ければ撃つ: \(b.status)") }
+        let (xcuitest, c) = await run(lands: TouchLandsResponse(receiver: "View", lands: [2], unresolved: [], axHit: nil), inApp: false)
+        guard case .passed = c.status else { return XCTFail("in-app が主でなければ聞かない: \(c.status)") }
+        XCTAssertTrue(xcuitest.landsAsked.isEmpty)
+    }
+}

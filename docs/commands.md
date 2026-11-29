@@ -206,6 +206,8 @@ frame lands on another view (ChatInputBar at (354, 845))`(機械可読は `inapp
   聞いた木の別の要素(畳んだシートのグラバーのように、枠は中心を含まず当たり判定だけ広いもの)に届くと言い切れたら、撃たずに断る
   (`TapTargetGeometry.touchLandsOnUnrelatedElement`)。受け手の型名だけでは断らない(木に無い透明な入力欄に届く正しい操作を赤にしない = OI-172)。
   自前描画(Compose・Flutter)は全要素が同じ view なので断らない
+- **覆われていない部分を押す経路**(中心が手前の押せる子に覆われ、見えている部分を押すとき)も、撃つ点を同じく `/touchlands` に聞き、
+  対象に届かず中心を含む別の要素(半分に開いたシートの枠)に届くと言い切れたら断る(`TapTargetGeometry.touchLandsOnCoverInstead`)
 
 **SwiftUI の押せる範囲が文字の部分だけ**(`.plain` の Button に `.contentShape` が無い)の形は hitTest に出ないので、
 別の注記で言う: `in-app activated the element at its activation point, which is not the centre of its frame that a

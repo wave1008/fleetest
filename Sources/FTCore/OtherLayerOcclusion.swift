@@ -86,9 +86,11 @@ extension TapTargetGeometry {
     /// 対象の中心を枠に含む、対象の祖先・子孫でない要素と、その直下の子(`touchLandsOnUnrelatedElement` で聞く相手)。
     /// グラバーのように、枠は中心を含まないが当たり判定だけ広い要素は、中心を含む別の要素(シート)の子として拾う。幾何の事実だけで手前かは言わない。
     /// 上限(`unrelatedLandsAskLimit`)を超えるなら空(聞かない)
-    public static func unrelatedLandsCandidates(for target: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo] {
+    /// `point` = 聞く点(省略は対象の中心。覆われていない部分を押す点を聞くときに渡す)
+    public static func unrelatedLandsCandidates(for target: ElementInfo, in elements: [ElementInfo],
+                                                at point: (x: Double, y: Double)? = nil) -> [ElementInfo] {
         let family = Set(lineage(of: target, in: elements))
-        let cx = target.frame.centerX, cy = target.frame.centerY
+        let cx = point?.x ?? target.frame.centerX, cy = point?.y ?? target.frame.centerY
         var out: [ElementInfo] = []
         var seen = Set<Int>()
         func add(_ e: ElementInfo) {

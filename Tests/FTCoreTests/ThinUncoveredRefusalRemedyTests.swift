@@ -34,3 +34,12 @@ final class ThinUncoveredRefusalRemedyTests: XCTestCase {
         XCTAssertTrue(noArgument.contains("this command has no scroll: argument"), noArgument)
     }
 }
+
+final class HitTestRemedyStepTests: XCTestCase {
+    func testOnlyAWrittenScrollDirectionIsPassedOn() {
+        let plain = FlowStep(action: "tap", locator: FlowLocator(id: "x"))
+        let scrolled = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
+        XCTAssertNil(StepExecutor.hitTestRemedyStep(plain))
+        XCTAssertNotNil(StepExecutor.hitTestRemedyStep(scrolled))
+    }
+}

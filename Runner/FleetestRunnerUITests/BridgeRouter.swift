@@ -392,7 +392,16 @@ final class BridgeRouter {
         if let known = statusBarBottomByScreen[key] { return known }
         var band = SafeAreaTop.unknown
         _ = FTCatchObjCException({
-            let bar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            // SpringBoard の木の画面が表示中の画面(アプリの画面)と違う大きさなら、その座標は使わない(内蔵画面が2枚の Simulator は
+            // 閉じていても開いた大きさを返し、帯が画面の半分と申告された)。判定は `AppIconLocator.treeMatchesShownDisplay`(tapAppIcon の
+            // 照合)と同じ: 向きは問わない・1pt 未満は丸め。Runner のビルドに AppIconLocator は入らないので式を写している(片方だけ変えない)
+            let tree = springboard.frame
+            func same(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 1 }
+            guard tree.width <= 0 || tree.height <= 0 || screen.width <= 0 || screen.height <= 0
+                    || (same(tree.width, screen.width) && same(tree.height, screen.height))
+                    || (same(tree.width, screen.height) && same(tree.height, screen.width)) else { return }
+            let bar = springboard.statusBars.firstMatch
             // 下端が画面の高さに届く枠は帯ではない(横向きの SE3 の実機で 375 = 画面の高さ全部を申告し、全部の tap に帯の警告が付いた)
             if bar.exists, bar.frame.height > 0, bar.frame.minY <= 1, bar.frame.maxY < screen.height {
                 band = .measured(Double(bar.frame.maxY))
