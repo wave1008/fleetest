@@ -44,6 +44,25 @@ public enum ScrollStartCover {
         }
     }
 
+    /// 始点が**前面の浮いた窓(ダイアログ・メニュー)の外**か。Android の木は前面の窓1枚だけなので、ダイアログが前面のときは木の全要素を
+    /// 囲む矩形がダイアログの枠になる。判定は3つの幾何だけ: 囲む矩形が画面の幅に届かない(浮いた窓)・始点がその矩形の外・キーボードが出ていない。
+    /// 幅いっぱいの木(WebView の中身が木に無い画面・キーボードで縮んだ窓)は当たらない(固定コーパス 25 画面で当たるのはダイアログとメニューの2画面)。
+    /// 窓の外のタッチで閉じるのは Android の AlertDialog の性質で、人の同じ払いでも閉じる = 断らず注記だけ
+    public static func startsOutsideFloatingWindow(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)) -> Bool {
+        let frames = snapshot.elements.map(\.frame).filter { $0.width > 0 && $0.height > 0 }
+        guard !frames.isEmpty, !KeyboardWait.isShown(snapshot) else { return false }
+        let minX = frames.map(\.x).min()!, minY = frames.map(\.y).min()!
+        let maxX = frames.map { $0.x + $0.width }.max()!, maxY = frames.map { $0.y + $0.height }.max()!
+        let screen = snapshot.screen
+        guard minX > screen.x + fullScreenTolerance || maxX < screen.x + screen.width - fullScreenTolerance else { return false }
+        return point.x < minX || point.x > maxX || point.y < minY || point.y > maxY
+    }
+
+    public static func outsideWindowNote() -> String {
+        "the swipe started outside the window in front (a dialog or menu smaller than the screen); a touch outside such a window"
+            + " can close it — to scroll inside it, name it with scrollFrame:"
+    }
+
     /// 注記の文(英語)。`name` は `TapTargetGeometry.describe` の名指し。払いは撃っている(断らない)
     public static func startNote(name: String) -> String {
         "the swipe started on \(name) — a full-screen touchable; if a sheet or dialog was dismissed, name the list inside it with scrollFrame:"

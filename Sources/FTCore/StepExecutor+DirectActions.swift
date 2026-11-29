@@ -575,11 +575,13 @@ extension StepExecutor {
     func noteScrimStart(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse,
                         finger: FTSwipeDirection, intent: FTSwipeIntent) {
         guard isAndroid, path == nil, step.scrollFrame == nil, step.scrollFrameRect == nil,
-              pendingScrollFrameNote == nil,
-              let scrim = ScrollStartCover.coveringScrim(
-                in: snapshot, at: ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen))
-        else { return }
-        pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
+              pendingScrollFrameNote == nil else { return }
+        let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
+        if let scrim = ScrollStartCover.coveringScrim(in: snapshot, at: start) {
+            pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
+        } else if ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start) {
+            pendingScrollFrameNote = ScrollStartCover.outsideWindowNote()
+        }
     }
 
     // **座標タップ**(`tap(x:y:)`)。要素解決を一切通さない = アプリが要素を1つも公開しない
