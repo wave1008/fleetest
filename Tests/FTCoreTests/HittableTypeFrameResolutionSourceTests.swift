@@ -28,6 +28,8 @@ final class HittableTypeFrameResolutionSourceTests: XCTestCase {
     func testElementTypeLookupIsInverseOfTypeName() throws {
         let snapshot = try read("BridgeRouter+Snapshot.swift")
         XCTAssertTrue(snapshot.contains("static func elementType(named name: String)"))
-        XCTAssertTrue(snapshot.contains("typeName(type) == name"), "逆引きは typeName を定義元にする(写像の2つ目の定義を作らない)")
+        XCTAssertTrue(snapshot.contains("typeName($0).lowercased() == wanted"), "逆引きは typeName を定義元にする(写像の2つ目の定義を作らない)")
+        // 木の型の名前は先頭が小文字(`scrollView`)・typeName は `ScrollView`。区別して比べると1つも一致せず3本目が一度も引けなかった
+        XCTAssertTrue(snapshot.contains("let wanted = name.lowercased()"), "大文字小文字を見ずに比べる")
     }
 }
