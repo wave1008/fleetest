@@ -47,6 +47,13 @@ public final class OrientationRestoreRequests: Sendable {
         return ErrorText.user(error)
     }
 
+    /// シナリオの終端の復元の失敗(子の `scenarioFinished`)の文。`reason` はドライバの対処文(「launchApp で戻せ」等)を含みうるが、
+    /// 向きの復元はツールが次のシナリオの前か run の終わりに引き受けるので、従う必要が無いことを添える(失敗の原因は推測しない)
+    public static func scenarioEndFailureMessage(reason: String) -> String {
+        "failed to restore original orientation: \(reason) — no change to the scenario is needed: the tool rotates the device"
+            + " back before the next scenario or at the end of the run, so any advice above to launch or bring back the app does not apply"
+    }
+
     public static func restoredMessage(label: String) -> String {
         "🧹 \(label): the previous scenario could not restore the device's orientation — rotated it back to portrait before this scenario"
     }

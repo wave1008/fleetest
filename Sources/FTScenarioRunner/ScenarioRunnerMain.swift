@@ -829,7 +829,7 @@ struct RunScenario: AsyncParsableCommand {
         do {
             try await core.restoreOrientationIfNeeded()
         } catch {
-            let message = "failed to restore original orientation: \(OrientationRestoreRequests.reason(for: error))"
+            let message = OrientationRestoreRequests.scenarioEndFailureMessage(reason: OrientationRestoreRequests.reason(for: error))
             ConsoleOut.err("⚠️ \(message)")
             orientationRestoreFailure = message
         }

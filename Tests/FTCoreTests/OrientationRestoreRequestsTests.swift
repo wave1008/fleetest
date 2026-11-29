@@ -39,6 +39,14 @@ final class OrientationRestoreRequestsTests: XCTestCase {
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("orientationRestoreFailure"))
     }
 
+    func testScenarioEndFailureMessageSaysTheToolRestoresIt() {
+        let message = OrientationRestoreRequests.scenarioEndFailureMessage(
+            reason: "422 ... Bring it back first (DSL: launchApp)")
+        XCTAssertTrue(message.hasPrefix("failed to restore original orientation: 422"), message)
+        XCTAssertTrue(message.contains("before the next scenario or at the end of the run"), message)
+        XCTAssertTrue(message.contains("no change to the scenario is needed"), message)
+    }
+
     func testNoteRawValue() {
         XCTAssertEqual(StepNote.coverOpenedBySwipe.rawValue, "cover-opened-by-swipe")
     }

@@ -95,6 +95,10 @@ final class OrientationRestoreBeforeScenarioTests: XCTestCase {
         let call = try XCTUnwrap(orchestrator.range(of: "await restoreOrientationAtRunEnd?(worker)"))
         let tearDown = try XCTUnwrap(orchestrator.range(of: "ScenarioHost.runDeviceTearDowns("))
         XCTAssertLessThan(call.lowerBound, tearDown.lowerBound)
+        // 利用者の中断でも撃つ(門に `stoppedByUser` を置くと、横向きの途中で止めた台が横向きのまま残る)
+        let lineStart = orchestrator[..<call.lowerBound].lastIndex(of: "\n").map { orchestrator.index(after: $0) } ?? orchestrator.startIndex
+        let lineEnd = orchestrator[call.upperBound...].firstIndex(of: "\n") ?? orchestrator.endIndex
+        XCTAssertFalse(orchestrator[lineStart..<lineEnd].contains("stoppedByUser"), "中断の後も向きの戻しを撃つ")
         for path in ["Sources/fleetest/ProfileRunOrchestrator.swift", "Sources/fleetest/Fleetest.swift"] {
             XCTAssertTrue(try text(path).contains("ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)"), path)
         }

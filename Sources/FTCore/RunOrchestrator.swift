@@ -1728,8 +1728,10 @@ public final class RunOrchestrator: Sendable {
         }
         // もうシナリオを取らないので、切り離しの判定で「引き取れるレーン」に数えない(片付けの間も含めて)
         renderingBook.withLock { $0.leave(laneKey: progressLaneKey) }
-        // 向きを戻せなかった台は、次のシナリオの前の復元が走らない最後のシナリオの後にここで戻す(中断中は撃たない)
-        if await !stoppedByUser(), let line = await restoreOrientationAtRunEnd?(worker) {
+        // 向きを戻せなかった台は、次のシナリオの前の復元が走らない最後のシナリオの後にここで戻す。
+        // **利用者の中断でも撃つ**(省くと、横向きの途中で止めた Android の台が横向きの固定のまま残り、次の run がそれを最初の値として控える。
+        // 画面を戻すだけの操作で、1台ぶんは既存のドライバの上限の中)
+        if let line = await restoreOrientationAtRunEnd?(worker) {
             continuation.yield(.workerLog(worker: worker.label, message: line))
         }
         // キューを掃き切ったデバイスだけが片付ける(離脱は上で return 済み・中断中は新しい子を起こさない。
