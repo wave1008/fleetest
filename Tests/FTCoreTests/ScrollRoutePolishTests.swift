@@ -1,4 +1,4 @@
-// 送り・scrollFrame の経路の小さな直し(OI-408 / 409 / 411 / 412 / 417 / 423)の判定を固定する
+// 送り・scrollFrame の経路の小さな直し(OI-408 / 411 / 412 と、横の容器の軸・端の申告・型の呼び名)の判定を固定する
 
 import XCTest
 @testable import FTCore
@@ -21,7 +21,7 @@ final class ScrollRoutePolishTests: XCTestCase {
         var l = FlowLocator(); l.id = id; l.type = type; return l
     }
 
-    // MARK: OI-417 横のカルーセルを縦の唯一の容器と読まない
+    // MARK: 横のカルーセルを縦の唯一の容器と読まない
 
     /// カルーセル(横に並ぶタグ + 中の文字が別の段にずれる)。木全体で並びを見ると決まらず「縦の唯一の容器」に数えられた
     private var carouselTree: [ElementInfo] {
@@ -142,7 +142,7 @@ final class ScrollRoutePolishTests: XCTestCase {
                      "間引かれた入れ物を挟んでも横並びの容器は縦の唯一の容器に数えない")
     }
 
-    // MARK: OI-423 型の呼び名が違う scrollFrame
+    // MARK: 型の呼び名が違う scrollFrame
 
     func testTypedScrollFrameAdvisesTheTypeTheTreeHasForTheSameId() {
         var step = FlowStep(); step.scrollFrame = locator(id: "pager_main", type: "other")
