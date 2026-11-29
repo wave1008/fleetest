@@ -26,54 +26,22 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 4 | OI-408・OI-411・OI-412・OI-432 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 20 | OI-366・OI-378・OI-405・OI-406・OI-410・OI-411・OI-413・OI-414・OI-422・OI-425・OI-427・OI-429・OI-434・OI-435・OI-436・OI-437・OI-438・OI-439・OI-440・OI-441 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 16 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-422・OI-434 |
-| 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 14 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-428・OI-429・OI-430・OI-437 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 17 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-422・OI-434 |
+| 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 15 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-412・OI-428・OI-429・OI-430・OI-437 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 6 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 40 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379 |
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-### OI-432 iOS で、横向きのまま home / terminateApp で終わるシナリオが run の最後に来ると、向きを戻せないまま run が ✅ で終わって台が横向きで残り、文言が「次のシナリオの前にまた試す」「ランナーが止まった」と事実と違う
-- 状態: 再現済み
-- 確認: cec0cba12(2026-11-29)
-- 属性: 着手可
-- 運用: 回避可 — 横向きにしたシナリオは縦へ戻してから終える(`--set orientation=landscape` の run は終了後に縦へ戻る 2/2)。次の run は開始時に横向きを警告する
-- 優先度: 中 — 次の run の最初のシナリオが横向きで始まって赤になる(警告は出る)
-
-出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-ilocal F1
-- 直し中(2026-11-29・4周目の直し)
-- 観測: 手元 -05(inapp-boost・E2E-iOS)の `Ilocal4_向き`(S0010 = landscape → home() で終わる・S0020 = 回転の往復・S0030 = landscape → terminateApp() で終わる・S0040 = 最後の普通のシナリオ)で、S0010 の末「failed to restore original orientation: … 422 … not in the foreground」、S0020 の前「could not restore … rotating back failed: Cannot reach the driver … timed out (will try again before the next scenario)」、S0030 の前は戻せた、S0030 の末 503「not running」、S0040 の前「Connection to the driver was refused (nothing listening on the port) … (will try again before the next scenario)」。S0040 は横向きのまま ✅・run は「All 4 scenario(s) passed」。直後の `/status` は `"orientation":"landscape"`・`ft_snapshot` は 874x402。続けて同じ台へ回した E2EY-iOS の run は開始時に横向きを警告し、最初のシナリオが赤
-- 再現(2/2): -08 で S0030 + S0040 だけの run でも同じ。そのとき XCUITest ブリッジ(8124)の `/status` は応答していた = 失敗文の「the XCUITest runner most likely stopped」は事実と違う(撃った先はアプリの中の口でアプリは terminate 済みと推測・どの口かは未測定)
-- 原因(観測): 最後のシナリオの後には「次のシナリオの前」の再試行が無いのに、文言がそう言う。run の終わりに縦へ戻す段が無い。陽性対照: `--set orientation=landscape` の run(-06・S0020 + S0040)は終了後に縦へ戻っていた(2/2)= terminate / home で前面を外して終わる形だけが残る
-- 関係: DR-248 の直し(df848b2b8)の取りこぼし(最後のシナリオ・次の run への持ち越し)
-- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
-- 直し(2026-11-29・4周目の直し): run の終わりに残った要求の台を縦へ戻す1回を足し、「will try again」を「before the next scenario on this device, or when the run ends」に、復元の失敗の帰属から「most likely stopped」を外した。デバイス(E2E-iOS の inapp-boost・横向き → terminateApp で終わる1本の run・3回): 3/3 で「rotating it back to portrait at the end of the run failed: Connection to the driver was refused … (the device may still be in landscape orientation)」が出て、文言は事実どおり・「most likely stopped」は出ない。**台は縦に戻らない**(前面がアプリでないと戻せない。次の run の開始時に横向きの警告が出る)(`_work/explore-20261129/verify3/`・`verify4/`)。次の一手: 前面がアプリでない台の向きを、画面を動かさずに戻す手段があるか(XCUIDevice の向きはセッションが要るか)を測る
-
-### OI-412 iOS で、scrollTo が見切れの寄せを撃っても対象が容器の縁をはみ出したまま「found」で緑・続く tap の失敗文に寄せを撃った事実が出ない
+## 要測定
+### OI-411 型だけの scrollFrame で、scrollTo の失敗文が容器の軸を言わない形がある(RN・E2E-iOS のカルーセル。flick の先頭の取り違えは直した)
 - 状態: 再現済み
 - 確認: 5913887e4(2026-11-29)
-- 属性: 着手可
-- 運用: 要注意 — scrollTo の直後の tap が覆い(容器の下のカルーセル・ミニプレーヤー)で断られたら、送り直してから押す
-- 優先度: 中 — scrollTo の誤った成功だが、次の tap が赤にする
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r1-iultra F3・r2-iultra F3・r3-iultra M1・F1(原因の測定と訂正)
-- 観測: E2E-iOS(SwiftUI)のスクロール画面で `scrollTo("#row_20")` ✅ → `tap("#row_20")` が「the app's hit test says a touch at its position lands on #tag_02 … scroll the list before this step until the target is clear of it」で赤(M1Ultra -03 で 3/3・r2-iultra は -02 で 1/2)。E2EY-iOS の畳んだシートの `scrollTo("#row_main_30")` → tap が #txt_mini_title で断られた(r1-iultra -05/-06 で 2/2)。結果 JSON の scrollTo の trace は `reason=found / lastSend=clip-recovery-drag / swipes=4 / elementFrame=16,662.3 370x56 / container=16,270.3 370x395.3` = 対象の下端 718 が容器の下端 666 を 52pt はみ出したまま終えた
-- 訂正(r3-iultra M1): 1・2周目の「SwiftUI だけ容器の内側へ寄せない(RN・CMP は寄せて緑)」は、XCUITest の指の合成が届かない台(M1Ultra の -02・-03・-04 = OI-413)で寄せのドラッグが空振りしたのを SwiftUI の差と取り違えていた。指の合成が効く -06 では同じ手順が 2/2 緑(寄せの注記なし)・素の座標ドラッグも 3/3 動く。-03 は素の状態の `swipePointToPoint` も一覧を動かさない(2/2)= 赤緑は台で決まり、表示の状態や SUT では決まらない。1周目の -05/-06 の赤は当時の指の合成の状態と未分離
-- 原因(観測・コード): 寄せの分岐は発火する(`TapTargetGeometry.straddlingContainerEdge`・`TapTargetGeometry.swift:1414`。`straddleJump` = 52+12 = 64 > 床 60 → `StepExecutor+Actions.swift:880` 付近の `slowDrag(jump: 64)`。失敗した tap の actionMs 1241ms = 遅いドラッグ + 整定)。寄せの後に収まらなくても scrollTo は found で終え、緑の注記にも残らない。`straddleNote`「not fully inside — touched it where it is」は成功のときだけ載る(:1978)ので、失敗の文に寄せを撃った事実が出ず、続く PreTouch(`StepExecutor+PreTouch.swift:265`)のヒットテストの断りだけが出る
-- 直す手: ①寄せを撃ったステップは失敗の文にも「寄せを撃った・収まらなかった」を事実として載せる(`straddleNote` を失敗の側へ渡す)②scrollTo が見切れの寄せの後も対象が容器の縁をはみ出したまま found で終えた回は注記を残す(合否は変えない = 新しい検知は警告から)
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 直し(2026-11-29・未コミットの作業ツリー): 見切れの寄せの後も縁をはみ出していた回に、はみ出し量を scrollTo / tap(scroll:) の注記と、同じ対象への次の失敗文に載せる。単体テストと回帰(全マシン・xcuitest 込み)は緑。**この形のデバイスでの確かめはまだ**(確かめたら消す)
-- デバイスでの確かめ(2026-11-29): 判定できない — 手元の -05・-07・-08 で 5回とも `scrollTo("#row_20")` の後に対象が容器に収まり(はみ出しが起きない)、新しい注記の出番が無かった。元の赤は M1Ultra の指の合成が届かない台(OI-413)で出ていた(`_work/explore-20261129/verify2/`)
-- 再発(4周目・版 cec0cba12・r4-iultra F1): E2EY-RN の半分のシートで `scrollTo("#row_main_30")` ✅ → `tap("#row_main_30")` が「its centre is covered by #queue_row_00, and only 4 of the target is left uncovered … (nothing was touched)」で赤(M1Ultra -05・-06 で 2/2。E2EY-Flutter -04 も 1/1 で「#queue_row_03 is drawn over it」の赤・SwiftUI と CMP は各 1/1 緑)。scrollTo の trace は `reason=found / swipes=2 / contentEverMoved=false / elementFrame=8,587.3 386x48 / container=0,168 402x672`(容器は全面 = シートの覆いが容器に入らない)、tap の trace は `stage=keyboard-cover-lift outcome=retaken-still-covered / jump=73.3 / dragArea=0,168 402x402 / movedFrame=8,587.3 386x48 / cover=#queue_row_00 coverFrame=8,570 386x48` = 寄せを撃っても行が動かず覆いの外へ出せないまま断った(動かない理由は材料不足)。この項目の直し(注記の追加)は scrollTo の緑そのものを変えていない
-
-### OI-411 型だけの scrollFrame の flick が、複数の一致の先頭(払う軸に動けない・別の容器)を払い、注記なしの ✅(何も動かない)
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 着手可・要測定
+- 属性: 要測定
 - 運用: 回避可 — flick の scrollFrame は id まで書く(`.other#pager_main`)。払った後に結果を確かめる
 - 優先度: 高 — 既定の inapp-boost で注記なしの誤った成功(後の検証が無ければ緑)
 
@@ -86,27 +54,8 @@
 - 直し(2026-11-29・未コミットの作業ツリー): flick にも複数一致・scrollable でない・軸違いの注記を積み、先頭が払う軸に動けないと申告するときは払う軸の一致へ移す。デバイス(E2EX-CMP の iOS・inapp-boost)では 3/3 で複数一致の注記が付くが、ページャへは移らず page=0 のまま = in-app の木の容器が向きを申告しないので移す条件に当たらない(推測)(`_work/explore-20261129/verify/`)
 - 要測定の逆向き(4周目・版 cec0cba12・r4-imax F2): E2E-iOS のスクロール画面で `scrollTo("#row_30", scrollFrame: ".scrollView", maxSwipes: 12)`(`.scrollView` は横のカルーセルだけに一致)が「nothing moved at all … the opposite direction was not searched」(moved 0 of 56)だけで軸を言わない(M1Max -01・両モード 2/2)。逆の `scrollTo("#tag_12", direction: .right, scrollFrame: ".table")` は「the scrollFrame container scrolls vertically, not horizontally」と言う。軸の注記が縦の容器にだけ出る作りか、木の申告の差かは確かめていない
 - scrollTo の失敗文と XCUITest の木で型を解いた経路の複数一致の注記の欠けは 2026-11-29 の4周目に直した
+- 測定と直し(2026-11-29 夜・手元 -07・E2EX-CMP の iOS・inapp-boost・`fleetest snapshot --json`): in-app の木は縦の列もページャも `scrollActions` を持たない(移す条件に当たらなかった原因)が、`scrollExtent` を持つ = 縦の列 content 370x682・visible 370x682(どちらの軸にも送れない)/ ページャ content 1850x240・visible 370x240(横に送れる)。flick の枠取り(`ScrollFrameResolution.resolve(_:in:vertical:)`)で、向きの申告が無いときは「先頭の中身が払う軸に見えている広さを越えず、後ろの一致が越える」ときに後ろへ移すようにした(広さの無い要素では言わない)。デバイス: `flickRightToLeft(scrollFrame: ".other")` が 3/3 で match [2] の注記つきでページャを払い `page=1`(直す前 0/3)・xcuitest モードの対照も緑(`_work/explore-20261129/verify5/`)。残りは上の要測定(scrollTo の失敗文の軸)
 
-### OI-408 Android の View・CMP で、ボトムシートを開いたままの `scrollToTop()` が画面中央からの払いに落ちてシートを閉じ、注記なしの ✅
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 着手可
-- 運用: 回避可 — シートの中を送るときは `scrollFrame:` でシートの一覧を名指す(付ければ閉じない 3/3)
-- 優先度: 高 — 注記なしで画面の状態を変える(後続の検証が無ければ緑)
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r2-aultra F1・r3-alocal M2(原因の測定と補足)
-- 観測: E2EX の `#nav_sheet` → `#btn_open_sheet` の直後の `scrollToTop()` が 1.7〜2.3 秒・✅・notes 無しでシートが閉じ、`exist("#txt_sheet_title")` が赤(M1Ultra Emu の View 2/2・CMP 2/2・Flutter 0/2・RN 0/1。`scrollDown ×3` の後でも View・CMP は同じ。`scrollDown(repeat:3)` だけならシートは残る)。手元 Emu-02 の View で同じ形(r3-alocal)
-- 原因(観測): `executeDirectScrollToEdge`(`StepExecutor+DirectActions.swift:196〜`)の容器は `scrollContainerElement`(`StepExecutor+ScrollFrame.swift:343-371`)で決まり、未指定なら「scrollable で枠が画面の中心点を含む」(:357-358)。View のシートの一覧 `#recycler_sheet_rows`(48,1776 1184x960)・CMP(上端 約 1620)は画面の中央 y=1428 を含まず nil → `declaredAtEdge`(:375)も使えず、`scrollPath(intent:.edge)` が path の無い払い(ブリッジ既定の画面中央の指)を撃つ。中央は全面の押せる暗幕 `#touch_outside`(0,0 1280x2856)の上 = シートが閉じる。Flutter(一覧の上端 1157)・RN(1214)は中央を含むので閉じない。対照(MCP の `ft_swipe finger:down`・clearAppData から毎回): scrollFrame 無しは 3/3 で閉じ、`scrollFrame:"#recycler_sheet_rows"` は 3/3 で残る。known_caveats(`known_caveats_ja.md:351`)の「Android の scrollToTop は a11y の scroll 操作で送るので端を越えた引っ張りにならない」は、容器が決まったときだけ成り立つ
-- 直し方の案: (a) 容器が決まらず、払いの始点(画面中央)が全面を覆う押せる要素(暗幕)の上なら撃たず、「中の一覧を scrollFrame: で名指す」と断る (b) 撃ったまま、手前の覆いが消えた事実を注記する(合否は変えない) (c) known_caveats の前提を「容器が決まったとき」に直すだけ
-- **おすすめ**: (a) + (c) — 撃つ前に幾何で分かり(名前の一致に頼らない = DR-3)、撃つと閉じたシートは戻せない。始点を容器へ寄せる案(OI-58 の「3度目は無い」)には当たらない。同じ型は枠なしの scrollUp / swipe にも当たるので、判定は払いの経路の共通の段に置く
-- 決定(2026-11-29): (a)+(c) を採る(ユーザーの委任「判断が必要なものはおすすめで」)。DR-249。
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 直し(2026-11-29・未コミットの作業ツリー・DR-249): 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら撃たずに断る。デバイスで View は 3/3 で断り・`scrollFrame: "#recycler_sheet_rows"` で 3/3 緑。**CMP の Android は効いていない**(3/3 で ✅ のままシートが閉じる。`#list_sheet` は木に無い)= CMP の暗幕が clickable を申告していないか中央に別の要素がある(推測・木は見ていない)(`_work/explore-20261129/verify/`)。回帰で「画面中央で判定すると、シートの中の一覧へ届く探索の払いまで断る」退行を出し、始点をブリッジ既定の点(縦 0.7/0.3・端送りは中央)に直した(E2EX-Android のボトムシート 3/3 緑)
-- 再発(4周目・版 cec0cba12・r4-alocal F2): 手元 Emu-01 の E2EX-CMP で `scrollDown` ×2 → `swipe(.up)` → `scrollToTop()` が ✅(2.23s・注記なし)でシートが閉じる(`sheet=dismissed`・1/1)= CMP の Android は効いていないまま。同じ手順の View(Emu-02)は断る(1/1)・Flutter は注記つきの ✅ でシートが残る。CMP の失敗時の木は別の画面で、暗幕が clickable として出ているかは確かめていない
-- 横向きの縮んだシート・Flutter の全画面ダイアログでこの断りが正当な払いを断ったので、4周目に断りから注記に戻した(DR-249 の見直し)
-- 2026-11-29 の4周目の見直し: 暗幕の断り(DR-249)は正当な払いまで断ったので注記に戻した。View のボトムシートを開いたままの枠なしの `scrollToTop()` は撃たれ、「the swipe started on #touch_outside — a full-screen touchable …」の注記が付く(2/2)。シートが閉じること自体は防がない(`_work/explore-20261129/verify3/`・`verify4/`)
-
-## 要測定
 ### OI-441 iPhone SE3(実機・xcuitest)の横向きで、type の後の `tap("#btn_input_submit", scroll: .down)` が「not in the tree (moved 0 of 375)」で赤(縦向きは緑)
 - 状態: 再現済み
 - 確認: cec0cba12(2026-11-29)
@@ -553,7 +502,45 @@
 - 2026-11-26(記述の訂正): CMP の文字のボタンは同じ文字の子(`staticText`)を持つので、11/3 の `sameLabelTextDescendant`(V5)で子の枠を読む = 縁で切れた CMP のボタンは赤になる(実例: 11/26 の sut-ec-mobile の `#btn_save`(xcuitest)・11/22 の `#btn_logout`(inapp-boost)が notRendered の赤)。材料が無いのは文字の子を持たないボタン = SwiftUI・Flutter(11/26 の in-app のダンプで Flutter のボタンは子に文字が無くラベルが自分に畳まれる)と CMP のアイコンのボタン(描かれない説明文 = 読まないのが正しい)
 - 検証の所要(11/26): コードと既存の観測の突き合わせ 約5分
 
+### OI-408 Android の View・CMP で、ボトムシートを開いたままの `scrollToTop()` が画面中央からの払いに落ちてシートを閉じ、注記なしの ✅
+- 状態: 再現済み
+- 確認: 5913887e4(2026-11-29)
+- 属性: 木に材料なし
+- 運用: 回避可 — シートの中を送るときは `scrollFrame:` でシートの一覧を名指す(付ければ閉じない 3/3)
+- 優先度: 高 — 注記なしで画面の状態を変える(後続の検証が無ければ緑)
+
+出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r2-aultra F1・r3-alocal M2(原因の測定と補足)
+- 観測: E2EX の `#nav_sheet` → `#btn_open_sheet` の直後の `scrollToTop()` が 1.7〜2.3 秒・✅・notes 無しでシートが閉じ、`exist("#txt_sheet_title")` が赤(M1Ultra Emu の View 2/2・CMP 2/2・Flutter 0/2・RN 0/1。`scrollDown ×3` の後でも View・CMP は同じ。`scrollDown(repeat:3)` だけならシートは残る)。手元 Emu-02 の View で同じ形(r3-alocal)
+- 原因(観測): `executeDirectScrollToEdge`(`StepExecutor+DirectActions.swift:196〜`)の容器は `scrollContainerElement`(`StepExecutor+ScrollFrame.swift:343-371`)で決まり、未指定なら「scrollable で枠が画面の中心点を含む」(:357-358)。View のシートの一覧 `#recycler_sheet_rows`(48,1776 1184x960)・CMP(上端 約 1620)は画面の中央 y=1428 を含まず nil → `declaredAtEdge`(:375)も使えず、`scrollPath(intent:.edge)` が path の無い払い(ブリッジ既定の画面中央の指)を撃つ。中央は全面の押せる暗幕 `#touch_outside`(0,0 1280x2856)の上 = シートが閉じる。Flutter(一覧の上端 1157)・RN(1214)は中央を含むので閉じない。対照(MCP の `ft_swipe finger:down`・clearAppData から毎回): scrollFrame 無しは 3/3 で閉じ、`scrollFrame:"#recycler_sheet_rows"` は 3/3 で残る。known_caveats(`known_caveats_ja.md:351`)の「Android の scrollToTop は a11y の scroll 操作で送るので端を越えた引っ張りにならない」は、容器が決まったときだけ成り立つ
+- 直し方の案: (a) 容器が決まらず、払いの始点(画面中央)が全面を覆う押せる要素(暗幕)の上なら撃たず、「中の一覧を scrollFrame: で名指す」と断る (b) 撃ったまま、手前の覆いが消えた事実を注記する(合否は変えない) (c) known_caveats の前提を「容器が決まったとき」に直すだけ
+- **おすすめ**: (a) + (c) — 撃つ前に幾何で分かり(名前の一致に頼らない = DR-3)、撃つと閉じたシートは戻せない。始点を容器へ寄せる案(OI-58 の「3度目は無い」)には当たらない。同じ型は枠なしの scrollUp / swipe にも当たるので、判定は払いの経路の共通の段に置く
+- 決定(2026-11-29): (a)+(c) を採る(ユーザーの委任「判断が必要なものはおすすめで」)。DR-249。
+- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
+- 直し(2026-11-29・未コミットの作業ツリー・DR-249): 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら撃たずに断る。デバイスで View は 3/3 で断り・`scrollFrame: "#recycler_sheet_rows"` で 3/3 緑。**CMP の Android は効いていない**(3/3 で ✅ のままシートが閉じる。`#list_sheet` は木に無い)= CMP の暗幕が clickable を申告していないか中央に別の要素がある(推測・木は見ていない)(`_work/explore-20261129/verify/`)。回帰で「画面中央で判定すると、シートの中の一覧へ届く探索の払いまで断る」退行を出し、始点をブリッジ既定の点(縦 0.7/0.3・端送りは中央)に直した(E2EX-Android のボトムシート 3/3 緑)
+- 再発(4周目・版 cec0cba12・r4-alocal F2): 手元 Emu-01 の E2EX-CMP で `scrollDown` ×2 → `swipe(.up)` → `scrollToTop()` が ✅(2.23s・注記なし)でシートが閉じる(`sheet=dismissed`・1/1)= CMP の Android は効いていないまま。同じ手順の View(Emu-02)は断る(1/1)・Flutter は注記つきの ✅ でシートが残る。CMP の失敗時の木は別の画面で、暗幕が clickable として出ているかは確かめていない
+- 横向きの縮んだシート・Flutter の全画面ダイアログでこの断りが正当な払いを断ったので、4周目に断りから注記に戻した(DR-249 の見直し)
+- 2026-11-29 の4周目の見直し: 暗幕の断り(DR-249)は正当な払いまで断ったので注記に戻した。View のボトムシートを開いたままの枠なしの `scrollToTop()` は撃たれ、「the swipe started on #touch_outside — a full-screen touchable …」の注記が付く(2/2)。シートが閉じること自体は防がない(`_work/explore-20261129/verify3/`・`verify4/`)
+- CMP の木の測定(2026-11-29 夜・手元 Emu-03・E2EX-CMP の Android・`fleetest snapshot`): シートを開いた木に**全面を覆う押せる要素(暗幕)が無い**。載るのはシートの面 `clickable "シートを閉じる" (0,1488 1280x1368)`・ドラッグハンドル `clickable (568,1428 144x144)`・シートの一覧 `other scroll (48,1836 1184x960)` 等だけで、裏の画面の要素も載らない。端送りの始点(画面中央 640,1428)はドラッグハンドルの上端に重なる = 「始点が全面の押せる要素の上」を木から言えないので、CMP では暗幕の注記(DR-249 の見直し)の材料が無い。始点を一覧へ寄せる案は OI-58 で不採用。View の分は注記で済んでいる(4周目)。属性を「木に材料なし」へ移す(次の一手: CMP の暗幕が木に出る版が来たら注記の条件に当たるかを見る)
+
 ## 低頻度
+### OI-412 iOS で、scrollTo が見切れの寄せを撃っても対象が容器の縁をはみ出したまま「found」で緑・続く tap の失敗文に寄せを撃った事実が出ない
+- 状態: 再現済み
+- 確認: 5913887e4(2026-11-29)
+- 属性: 低頻度
+- 運用: 要注意 — scrollTo の直後の tap が覆い(容器の下のカルーセル・ミニプレーヤー)で断られたら、送り直してから押す
+- 優先度: 中 — scrollTo の誤った成功だが、次の tap が赤にする
+
+出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r1-iultra F3・r2-iultra F3・r3-iultra M1・F1(原因の測定と訂正)
+- 観測: E2E-iOS(SwiftUI)のスクロール画面で `scrollTo("#row_20")` ✅ → `tap("#row_20")` が「the app's hit test says a touch at its position lands on #tag_02 … scroll the list before this step until the target is clear of it」で赤(M1Ultra -03 で 3/3・r2-iultra は -02 で 1/2)。E2EY-iOS の畳んだシートの `scrollTo("#row_main_30")` → tap が #txt_mini_title で断られた(r1-iultra -05/-06 で 2/2)。結果 JSON の scrollTo の trace は `reason=found / lastSend=clip-recovery-drag / swipes=4 / elementFrame=16,662.3 370x56 / container=16,270.3 370x395.3` = 対象の下端 718 が容器の下端 666 を 52pt はみ出したまま終えた
+- 訂正(r3-iultra M1): 1・2周目の「SwiftUI だけ容器の内側へ寄せない(RN・CMP は寄せて緑)」は、XCUITest の指の合成が届かない台(M1Ultra の -02・-03・-04 = OI-413)で寄せのドラッグが空振りしたのを SwiftUI の差と取り違えていた。指の合成が効く -06 では同じ手順が 2/2 緑(寄せの注記なし)・素の座標ドラッグも 3/3 動く。-03 は素の状態の `swipePointToPoint` も一覧を動かさない(2/2)= 赤緑は台で決まり、表示の状態や SUT では決まらない。1周目の -05/-06 の赤は当時の指の合成の状態と未分離
+- 原因(観測・コード): 寄せの分岐は発火する(`TapTargetGeometry.straddlingContainerEdge`・`TapTargetGeometry.swift:1414`。`straddleJump` = 52+12 = 64 > 床 60 → `StepExecutor+Actions.swift:880` 付近の `slowDrag(jump: 64)`。失敗した tap の actionMs 1241ms = 遅いドラッグ + 整定)。寄せの後に収まらなくても scrollTo は found で終え、緑の注記にも残らない。`straddleNote`「not fully inside — touched it where it is」は成功のときだけ載る(:1978)ので、失敗の文に寄せを撃った事実が出ず、続く PreTouch(`StepExecutor+PreTouch.swift:265`)のヒットテストの断りだけが出る
+- 直す手: ①寄せを撃ったステップは失敗の文にも「寄せを撃った・収まらなかった」を事実として載せる(`straddleNote` を失敗の側へ渡す)②scrollTo が見切れの寄せの後も対象が容器の縁をはみ出したまま found で終えた回は注記を残す(合否は変えない = 新しい検知は警告から)
+- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
+- 直し(2026-11-29・未コミットの作業ツリー): 見切れの寄せの後も縁をはみ出していた回に、はみ出し量を scrollTo / tap(scroll:) の注記と、同じ対象への次の失敗文に載せる。単体テストと回帰(全マシン・xcuitest 込み)は緑。**この形のデバイスでの確かめはまだ**(確かめたら消す)
+- デバイスでの確かめ(2026-11-29): 判定できない — 手元の -05・-07・-08 で 5回とも `scrollTo("#row_20")` の後に対象が容器に収まり(はみ出しが起きない)、新しい注記の出番が無かった。元の赤は M1Ultra の指の合成が届かない台(OI-413)で出ていた(`_work/explore-20261129/verify2/`)
+- 再発(4周目・版 cec0cba12・r4-iultra F1): E2EY-RN の半分のシートで `scrollTo("#row_main_30")` ✅ → `tap("#row_main_30")` が「its centre is covered by #queue_row_00, and only 4 of the target is left uncovered … (nothing was touched)」で赤(M1Ultra -05・-06 で 2/2。E2EY-Flutter -04 も 1/1 で「#queue_row_03 is drawn over it」の赤・SwiftUI と CMP は各 1/1 緑)。scrollTo の trace は `reason=found / swipes=2 / contentEverMoved=false / elementFrame=8,587.3 386x48 / container=0,168 402x672`(容器は全面 = シートの覆いが容器に入らない)、tap の trace は `stage=keyboard-cover-lift outcome=retaken-still-covered / jump=73.3 / dragArea=0,168 402x402 / movedFrame=8,587.3 386x48 / cover=#queue_row_00 coverFrame=8,570 386x48` = 寄せを撃っても行が動かず覆いの外へ出せないまま断った(動かない理由は材料不足)。この項目の直し(注記の追加)は scrollTo の緑そのものを変えていない
+- 確かめ直し(2026-11-29 夜・作業ツリー・M1Ultra の -02・-03・-04 へ `--runner M1Ultra`・E2E-iOS の inapp-boost・`scrollTo("#row_20")` → `tap("#row_20")`): 3/3 緑で対象が容器に収まり、はみ出しが起きない = 新しい注記の出番が無く判定できない(元の赤の台の指の合成が届かない状態 = OI-413 が今は出ていない)。4周目の E2EY-RN の再発は行が容器に収まったままシートの覆いの下にある別の形で、続く tap が覆いを名指して撃たずに断る(誤った成功にならない)。属性を「低頻度」へ移す(次の一手: OI-413 の台が出たときに同じ手順で注記を読む)。検証の所要: 約 8 分(揃え 3 分・3 台へ配って回す 5 分)(`_work/explore-20261129/verify6/`)
+
 ### OI-430 E2E-CMP の iOS(xcuitest)の S0130 で、scrollTo が外側の容器ごと送り、続く検証の表示が画面の外へ出て赤(回帰で1回)
 - 状態: 再現済み
 - 確認: 5913887e4 + 作業ツリー(2026-11-29)

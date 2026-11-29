@@ -63,6 +63,23 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertEqual(ScrollFrameResolution.resolve(l, in: tree, vertical: true)?.ref, 3)
     }
 
+    /// in-app の木(向きの申告なし)は内容の広さで決める。値は E2EX-CMP の iOS・inapp-boost の実測(縦の列は中身 = 見えている広さ)
+    func testFlickResolutionUsesTheScrollExtentWhenNothingDeclaresTheAxis() {
+        var column = el(3, frame: FTRect(x: 16, y: 142, width: 370, height: 682), scrollable: true)
+        column.scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: 370, contentHeight: 682, visibleWidth: 370, visibleHeight: 682)
+        var pager = el(4, id: "pager_main", frame: FTRect(x: 16, y: 142, width: 370, height: 240), scrollable: true)
+        pager.scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: 1850, contentHeight: 240, visibleWidth: 370, visibleHeight: 240)
+        let l = locator(type: "other")
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: snap([column, pager]), vertical: false)?.ref, 4, "横に払う = 横に送れるページャへ移す")
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: snap([column, pager]), vertical: true)?.ref, 3, "縦に送れる一致が無ければ先頭のまま")
+        var tallColumn = column
+        tallColumn.scrollExtent?.contentWidth = 900
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: snap([tallColumn, pager]), vertical: false)?.ref, 3, "先頭も横に送れるなら先頭のまま")
+        var unknown = column
+        unknown.scrollExtent = nil
+        XCTAssertEqual(ScrollFrameResolution.resolve(l, in: snap([unknown, pager]), vertical: false)?.ref, 3, "先頭の広さが無ければ言わない")
+    }
+
     func testFlickResolutionKeepsTheFirstWhenNothingDeclaresTheAxis() {
         let tree = snap([el(3, frame: FTRect(x: 0, y: 0, width: 300, height: 600), scrollable: true, actions: ["up", "down"]),
                          el(4, frame: FTRect(x: 0, y: 0, width: 300, height: 200), scrollable: true)])

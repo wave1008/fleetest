@@ -32,14 +32,29 @@ public enum ScrollFrameResolution {
     /// 払う軸と違う軸だけを申告する**ときは、払う軸を申告する最初の一致へ移す(型だけの `.other` が全画面の縦の列とページャに当たり、
     /// 先頭の縦の列を横に払って何も動かなかった)。**申告が無い・払う軸を申告する一致が無いときは `resolve` のまま**
     /// (木の形・型の名前から軸を補わない)。移したかは `skippedFirstPhrase` の位置で呼び手が注記する
+    /// **向きの申告が無い木(in-app の CMP 等)では、容器自身が申告する内容の広さ(`scrollExtent`)でも同じことをする**:
+    /// 先頭の中身が払う軸に見えている幅を越えず(送れない)、後ろの一致の中身がその軸に越える(送れる)ときだけ移す
+    /// (実測 E2EX-CMP の iOS・inapp-boost: 縦の列 content 370x682 = visible 370x682・ページャ content 1850x240 > visible 370x240)。
+    /// 広さが無い要素は送れるとも送れないとも言わない(従来どおり)
     public static func resolve(_ locator: FlowLocator, in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
         guard let picked = resolve(locator, in: snapshot) else { return nil }
-        guard locator.index == nil, locator.relative?.isEmpty ?? true,
-              ScrollActionsAxis.declaresOnlyOtherAxis(picked.scrollActions, vertical: vertical),
-              let onAxis = (LocatorResolver.candidates(locator, elements: snapshot.elements) ?? [])
-                  .first(where: { $0.scrollable == true && ScrollActionsAxis.declares($0.scrollActions, vertical: vertical) })
-        else { return picked }
-        return onAxis
+        guard locator.index == nil, locator.relative?.isEmpty ?? true else { return picked }
+        let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements) ?? []
+        if ScrollActionsAxis.declaresOnlyOtherAxis(picked.scrollActions, vertical: vertical),
+           let onAxis = candidates.first(where: { $0.scrollable == true && ScrollActionsAxis.declares($0.scrollActions, vertical: vertical) }) {
+            return onAxis
+        }
+        if extentOverflows(picked, vertical: vertical) == false,
+           let onAxis = candidates.first(where: { $0.scrollable == true && extentOverflows($0, vertical: vertical) == true }) {
+            return onAxis
+        }
+        return picked
+    }
+
+    /// 容器の中身が払う軸に見えている広さを越えるか(1 = 端数の遊び。座標系は枠と同じ)。広さの申告が無ければ nil
+    static func extentOverflows(_ element: ElementInfo, vertical: Bool) -> Bool? {
+        guard let e = element.scrollExtent else { return nil }
+        return vertical ? e.contentHeight > e.visibleHeight + 1 : e.contentWidth > e.visibleWidth + 1
     }
 
     /// 先頭を飛ばして採ったときの言い方(DSL の注記と MCP のヒントが共有する)。position は候補列の 0 始まり・文言は DSL の `[n]` と同じ 1 始まり
