@@ -1525,6 +1525,13 @@ public final class BridgeClient: AppDriver, Sendable {
         !DriverError.isBridgeIncapable(error)
     }
 
+    /// XCUITest ランナーの POST /device-orientation(in-app ブリッジはルートを持たない = 404)。アプリが前面に無い台の
+    /// デバイスの向きだけを変える(アプリの UI の向きは約束しない)。`originalOrientation` の控えは触らない
+    public func setDeviceOrientation(_ orientation: FTOrientation) async throws {
+        let _: RotateResponse = try await post(
+            "/device-orientation", body: RotateRequest(orientation: orientation), timeout: interactionTimeout)
+    }
+
     /// XCUITest ランナーの POST /hinge(Simulator だけ。in-app ブリッジはルートを持たない = 404 → 呼び手が回す)
     public func setHingeAngle(degrees: Double) async throws {
         let _: OKResponse = try await post("/hinge", body: HingeRequest(degrees: degrees),

@@ -99,4 +99,55 @@ final class OrientationRestoreBeforeScenarioTests: XCTestCase {
             XCTAssertTrue(try text(path).contains("ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)"), path)
         }
     }
+
+    // MARK: アプリが前面に無い台: 2つ目のデバイスの向きだけを戻す口
+
+    func testBeforeScenarioDeviceRotateRescuesFailedRotate() async {
+        let requests = OrientationRestoreRequests()
+        XCTAssertTrue(requests.restoreFailed(udid: "U"), "前のシナリオで1回失敗した(要求が戻る)")
+        var deviceCalls = 0
+        let done = await ProfileWorkerFactory.restoreOrientation(label: "L", udid: "U", requests: requests, rotate: { throw Boom() }, deviceRotate: { deviceCalls += 1 })
+        XCTAssertEqual(done, OrientationRestoreRequests.restoredDeviceOrientationMessage(label: "L", atRunEnd: false))
+        XCTAssertEqual(deviceCalls, 1)
+        XCTAssertFalse(requests.take(udid: "U"), "要求は片付く")
+        XCTAssertTrue(requests.restoreFailed(udid: "U"), "戻せたので連続の失敗の数は消える(消えなければ上限 2 に当たって諦める)")
+    }
+
+    func testRunEndDeviceRotateRescuesFailedRotate() async {
+        let requests = OrientationRestoreRequests()
+        requests.request(udid: "U")
+        var deviceCalls = 0
+        let done = await ProfileWorkerFactory.restoreOrientationAtRunEnd(label: "L", udid: "U", requests: requests, rotate: { throw Boom() }, deviceRotate: { deviceCalls += 1 })
+        XCTAssertEqual(done, OrientationRestoreRequests.restoredDeviceOrientationMessage(label: "L", atRunEnd: true))
+        XCTAssertTrue(done?.contains("only the device's orientation was rotated back to portrait at the end of the run") == true, done ?? "nil")
+        XCTAssertEqual(deviceCalls, 1)
+        XCTAssertFalse(requests.take(udid: "U"))
+    }
+
+    func testBothRotatesFailingShowsBothReasons() async {
+        let first = DriverError.badResponse(status: 422, body: "first-reason")
+        let second = DriverError.badResponse(status: 422, body: "second-reason")
+        let requests = OrientationRestoreRequests()
+        requests.request(udid: "U")
+        let runEnd = await ProfileWorkerFactory.restoreOrientationAtRunEnd(label: "L", udid: "U", requests: requests, rotate: { throw first }, deviceRotate: { throw second })
+        XCTAssertTrue(runEnd?.contains("first-reason") == true && runEnd?.contains("second-reason") == true, runEnd ?? "nil")
+        XCTAssertFalse(requests.take(udid: "U"), "run の終わりは要求を戻さない")
+        requests.request(udid: "U")
+        let before = await ProfileWorkerFactory.restoreOrientation(label: "L", udid: "U", requests: requests, rotate: { throw first }, deviceRotate: { throw second })
+        XCTAssertTrue(before?.contains("first-reason") == true && before?.contains("second-reason") == true, before ?? "nil")
+        XCTAssertTrue(before?.contains("will try again") == true, before ?? "nil")
+    }
+
+    func testDeviceRotateIsNotFiredWhenFirstSucceedsOrIsNil() async {
+        let requests = OrientationRestoreRequests()
+        requests.request(udid: "U")
+        let a = await ProfileWorkerFactory.restoreOrientation(label: "L", udid: "U", requests: requests, rotate: {}, deviceRotate: { XCTFail("最初が成功") })
+        XCTAssertEqual(a, OrientationRestoreRequests.restoredMessage(label: "L"))
+        requests.request(udid: "U")
+        let b = await ProfileWorkerFactory.restoreOrientationAtRunEnd(label: "L", udid: "U", requests: requests, rotate: {}, deviceRotate: { XCTFail("最初が成功") })
+        XCTAssertEqual(b, OrientationRestoreRequests.restoredAtRunEndMessage(label: "L"))
+        requests.request(udid: "U")
+        let c = await ProfileWorkerFactory.restoreOrientationAtRunEnd(label: "L", udid: "U", requests: requests, rotate: { throw Boom() }, deviceRotate: nil)
+        XCTAssertTrue(c?.contains("at the end of the run failed") == true && c?.contains("also failed") == false, c ?? "nil")
+    }
 }

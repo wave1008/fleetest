@@ -70,7 +70,7 @@ final class BridgeContractTests: XCTestCase {
         // drag / swipe は座標を **SpringBoard 基準**で撃つ(版 80)—— tapAppIcon は
         // home() の直後に呼ぶので、セッションのアプリを原点にする /drag では
         // 背面アプリの座標解決でランナーごと落ちる(BridgeRouter.systemUIAnchor)
-        "GET /systemui/snapshot", "POST /systemui/tap",
+        "GET /systemui/snapshot", "POST /systemui/tap", "POST /device-orientation",
         "POST /systemui/drag", "POST /systemui/swipe",
         "GET /screenshot", "GET /snapshot", "GET /status",
         "POST /appstate", "POST /appswitcher", "POST /clear", "POST /doubletap", "POST /drag",
@@ -151,7 +151,7 @@ final class BridgeContractTests: XCTestCase {
             "InAppBridge/Sources/boot.m": "b23fc93fbc99ce2579c9fd8ae75a6f9bbfd0ec6122bec60eb6cd00775dd635ef",
             "InAppBridge/build.sh": "8840d78ef646796b4ed1e8da9d288c1f8ad0545ed5b47a01f40d5a05dcc7cca1",
             "Sources/FTCore/AXFrameRescale.swift": "eef63f86079f246da9f30f7543f4efb7e912eb70f6a01c721dde6789a1ebe7e7",
-            "Sources/FTCore/BridgeDTO.swift": "51736f795cbba9a726326d15027e038e1bdc4733440657883abc82fc3507c82d",
+            "Sources/FTCore/BridgeDTO.swift": "9df7c2911ec1dc0167ae9db92d4a59743717968bdb2523bfeb216b89df8ddfa0",
             "Sources/FTCore/BridgeSnapshotThinning.swift": "1b467ca47963d6ced8f8f50ced2d3cf0f14a7a560dc7ca2fecbbad07fd642514",
             "Sources/FTCore/TypeReadback.swift": "42a09f40d3f6280bc31b44a0859103308a75255893011fa6e2afedaa95783af1",
             "Sources/FTCore/UIFrameworkMarkers.swift": "6e40a5724138a0cc5b0b6f915e0cce19e5bb3468854cefe97893c7a152a742b6",
@@ -162,7 +162,7 @@ final class BridgeContractTests: XCTestCase {
             "Runner/FleetestRunnerUITests/BridgeRouter+Renderer.swift": "4c75fb95f95ed6a69c5d8a97d13329e3622ea58aac974f83b960763e768aa44c",
             "Runner/FleetestRunnerUITests/BridgeRouter+Snapshot.swift": "ece1d0e348489c89a6edb1081b45631c6b98ea77e9352b26ec7a90e9675491e8",
             "Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift": "148ca2d43e5db2b963c99d14e54a904c4cf587dda5ff1895292437b075587c9b",
-            "Runner/FleetestRunnerUITests/BridgeRouter.swift": "95c3dccfc23e65d01e0f0ce37969291b34c76f2a2feb40e050c542e4005c06e0",
+            "Runner/FleetestRunnerUITests/BridgeRouter.swift": "50be06f2e82c0bdcbea2c5674a9ce7b736d0bd104344199c69c50b38a8a18ee8",
             "Runner/FleetestRunnerUITests/BridgingHeader.h": "61af8b60b5173c25c8203d6f44b2c44b191a374902ba96956c904f518e4b7413",
             "Runner/FleetestRunnerUITests/CoordinatePinch.swift": "ebb8c8348f4dc8826e0555370a5386d627ce5210dfe49f4ecacae9addc8b9ad9",
             "Runner/FleetestRunnerUITests/DisplayHeartbeat.swift": "c62c30a45e842d5ec7aff60210284d679b76f6e44358a3f4c97429fe918e5ffa",
@@ -177,7 +177,7 @@ final class BridgeContractTests: XCTestCase {
             "Runner/FleetestRunnerUITests/ResponseMeasurement.swift": "6254e04c6f0a85d4504e45657f847f6d1a761fe2f635819b482457c34dd095b1",
             "Runner/FleetestRunnerUITests/VirtualHID.swift": "8ee358d73f27c9aabefbd6f98e41091dfde837ee8f15e5066997df1d97df802e",
             "Sources/FTCore/AXFrameRescale.swift": "eef63f86079f246da9f30f7543f4efb7e912eb70f6a01c721dde6789a1ebe7e7",
-            "Sources/FTCore/BridgeDTO.swift": "51736f795cbba9a726326d15027e038e1bdc4733440657883abc82fc3507c82d",
+            "Sources/FTCore/BridgeDTO.swift": "9df7c2911ec1dc0167ae9db92d4a59743717968bdb2523bfeb216b89df8ddfa0",
             "Sources/FTCore/BridgeSnapshotThinning.swift": "1b467ca47963d6ced8f8f50ced2d3cf0f14a7a560dc7ca2fecbbad07fd642514",
             "Sources/FTCore/IOSRendererMarkers.swift": "5eea4c1b28ba36e723cc5faa377636c1b3198ee8141f2f24230ee90d59fdefdc",
             "Sources/FTCore/ResponseMeasurementWire.swift": "19f9ba212d1ce05ad3431dd350895329f0fc62a8bdbf6210c362583d22175dcd",

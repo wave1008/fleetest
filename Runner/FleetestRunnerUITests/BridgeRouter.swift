@@ -162,6 +162,7 @@ final class BridgeRouter {
             case ("POST", "/sliderPosition"): response = try handleSliderPosition(request.body)
             case ("POST", "/gesture"): response = try handleGesture(request.body)
             case ("POST", "/rotate"): response = try handleRotate(request.body)
+            case ("POST", "/device-orientation"): response = try handleDeviceOrientation(request.body)
             case ("POST", "/press"): response = try handlePress(request.body)
             // **mutatingPaths に入れない**: 直後の snapshot が整定を待つと、置いている間の木を読めない
             case ("POST", "/hold"): response = try handleHold(request.body)
@@ -1433,6 +1434,32 @@ final class BridgeRouter {
         // 開閉で表示中の画面が替わる(ホストの次の報告まで、ホーム画面の判定はアイコンに戻る = DisplayRouting)
         DisplayRouting.forgetReportedDisplay()
         return .json(OKResponse())
+    }
+
+    /// POST /device-orientation: アプリが前面に無い台(home / terminate の後)の向きを戻す口。
+    /// アプリのセッションも前面も見ない・アプリの UI の向きは約束しない(`/rotate` と違う)。整定は XCUIDevice の読み返し。
+    private func handleDeviceOrientation(_ body: Data) throws -> BridgeHTTPServer.Response {
+        let req = try decode(RotateRequest.self, body)
+        let target: UIDeviceOrientation
+        switch req.orientation {
+        case .portrait: target = .portrait
+        case .landscape: target = .landscapeLeft
+        }
+        gestureQuiescence { XCUIDevice.shared.orientation = target }
+        func settled() -> Bool {
+            let current = XCUIDevice.shared.orientation
+            switch req.orientation {
+            case .portrait: return current == .portrait
+            case .landscape: return current.isLandscape
+            }
+        }
+        let deadline = Date().addingTimeInterval(RotationSettle.deadlineSeconds)
+        while Date() < deadline {
+            if settled() { return .json(RotateResponse(orientation: req.orientation)) }
+            Thread.sleep(forTimeInterval: RotationSettle.pollIntervalSeconds)
+        }
+        throw BridgeError(422, "device orientation did not settle to \(req.orientation.rawValue) within "
+            + "\(RotationSettle.deadlineSeconds)s (XCUIDevice reads \(XCUIDevice.shared.orientation.rawValue))")
     }
 
     private func handleRotate(_ body: Data) throws -> BridgeHTTPServer.Response {

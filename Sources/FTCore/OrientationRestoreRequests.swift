@@ -68,4 +68,15 @@ extension OrientationRestoreRequests {
         "⚠️ \(label): a scenario could not restore the device's orientation, and rotating it back to portrait at the end of"
             + " the run failed: \(reason) (the device may still be in landscape orientation)"
     }
+
+    /// アプリへの `rotate` が失敗したので、XCUITest ブリッジでデバイスの向きだけを戻せた(失敗の理由は言わない = 前面に無い・届かないを分けて測っていない)
+    public static func restoredDeviceOrientationMessage(label: String, atRunEnd: Bool) -> String {
+        "🧹 \(label): a scenario could not restore the device's orientation, and rotating the app back failed, so only the"
+            + " device's orientation was rotated back to portrait" + (atRunEnd ? " at the end of the run" : " before this scenario")
+    }
+
+    /// 2つ目の理由(デバイスの向きだけを戻す口の失敗)を添える
+    public static func withDeviceRotateFailure(_ message: String, reason: String) -> String {
+        message + " (rotating only the device's orientation also failed: \(reason))"
+    }
 }

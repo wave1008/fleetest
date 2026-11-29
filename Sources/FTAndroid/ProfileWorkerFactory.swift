@@ -313,21 +313,33 @@ public enum ProfileWorkerFactory {
     /// `OrientationRestoreRequests.maxConsecutiveRestoreFailures` 回失敗したら諦める(同じ空振りを毎回繰り返さない)
     static func restoreOrientationBeforeScenario(worker: RunWorker) async -> String? {
         guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
-        return await restoreOrientation(label: worker.label, udid: udid, requests: .shared) {
+        let client = systemUIClient(for: worker)
+        return await restoreOrientation(label: worker.label, udid: udid, requests: .shared, rotate: {
             _ = try await worker.driver.rotate(to: .portrait)
-        }
+        }, deviceRotate: client.map { client in { try await client.setDeviceOrientation(.portrait) } })
     }
 
     static func restoreOrientation(label: String, udid: String, requests: OrientationRestoreRequests,
-                                   rotate: () async throws -> Void) async -> String? {
+                                   rotate: () async throws -> Void,
+                                   deviceRotate: (() async throws -> Void)? = nil) async -> String? {
         guard requests.take(udid: udid) else { return nil }
         do {
             try await rotate()
             requests.restoreSucceeded(udid: udid)
             return OrientationRestoreRequests.restoredMessage(label: label)
         } catch {
+            // アプリが前面に無い台(home / terminate の後)は rotate が届かない・断られる。デバイスの向きだけを1回戻す
+            var secondReason: String?
+            if let deviceRotate {
+                do {
+                    try await deviceRotate()
+                    requests.restoreSucceeded(udid: udid)
+                    return OrientationRestoreRequests.restoredDeviceOrientationMessage(label: label, atRunEnd: false)
+                } catch { secondReason = OrientationRestoreRequests.reason(for: error) }
+            }
             let retrying = requests.restoreFailed(udid: udid)
-            return OrientationRestoreRequests.failedMessage(label: label, reason: OrientationRestoreRequests.reason(for: error), retrying: retrying)
+            let message = OrientationRestoreRequests.failedMessage(label: label, reason: OrientationRestoreRequests.reason(for: error), retrying: retrying)
+            return secondReason.map { OrientationRestoreRequests.withDeviceRotateFailure(message, reason: $0) } ?? message
         }
     }
 
@@ -336,21 +348,32 @@ public enum ProfileWorkerFactory {
     /// (前面がアプリでなければブリッジが 422 で断り、その事実を1行言う)。失敗しても要求は戻さない
     public static func restoreOrientationAtRunEnd(worker: RunWorker) async -> String? {
         guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
-        return await restoreOrientationAtRunEnd(label: worker.label, udid: udid, requests: .shared) {
+        let client = systemUIClient(for: worker)
+        return await restoreOrientationAtRunEnd(label: worker.label, udid: udid, requests: .shared, rotate: {
             _ = try await worker.driver.rotate(to: .portrait)
-        }
+        }, deviceRotate: client.map { client in { try await client.setDeviceOrientation(.portrait) } })
     }
 
     static func restoreOrientationAtRunEnd(label: String, udid: String, requests: OrientationRestoreRequests,
-                                           rotate: () async throws -> Void) async -> String? {
+                                           rotate: () async throws -> Void,
+                                           deviceRotate: (() async throws -> Void)? = nil) async -> String? {
         guard requests.take(udid: udid) else { return nil }
         do {
             try await rotate()
             requests.restoreSucceeded(udid: udid)
             return OrientationRestoreRequests.restoredAtRunEndMessage(label: label)
         } catch {
+            var secondReason: String?
+            if let deviceRotate {
+                do {
+                    try await deviceRotate()
+                    requests.restoreSucceeded(udid: udid)
+                    return OrientationRestoreRequests.restoredDeviceOrientationMessage(label: label, atRunEnd: true)
+                } catch { secondReason = OrientationRestoreRequests.reason(for: error) }
+            }
             requests.endOfRunFailed(udid: udid)
-            return OrientationRestoreRequests.failedAtRunEndMessage(label: label, reason: OrientationRestoreRequests.reason(for: error))
+            let message = OrientationRestoreRequests.failedAtRunEndMessage(label: label, reason: OrientationRestoreRequests.reason(for: error))
+            return secondReason.map { OrientationRestoreRequests.withDeviceRotateFailure(message, reason: $0) } ?? message
         }
     }
 
