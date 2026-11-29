@@ -25,6 +25,17 @@ final class LaneUtilizationTests: XCTestCase {
 
     // MARK: - 集計
 
+    /// 対象外の記録は疑似ワーカー "run" で流れる(台に配られていない)。実在しないレーン "?" を作らない
+    func testNotApplicablePseudoWorkerIsNotALane() {
+        var tracker = ScenarioTimingTracker()
+        run(&tracker, "A", worker: "ios:8123", from: 0, to: 100)
+        run(&tracker, "NA", worker: "run", from: 100, to: 100)
+
+        let stats = tracker.laneUtilizations
+        XCTAssertEqual(stats.map(\.platform), ["ios"])
+        XCTAssertEqual(stats[0].lanes, 1)
+    }
+
     func testFullyBusySingleLaneIsHundredPercent() {
         var tracker = ScenarioTimingTracker()
         run(&tracker, "A", worker: "ios:8123", from: 0, to: 100)

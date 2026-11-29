@@ -1289,7 +1289,31 @@ public enum ScenarioHost {
             }
             return false
         }
-        // scenarioFinished が来なかった場合(クラッシュ等)は exit code で判定
+        // scenarioFinished を出さずに非ゼロで終わった子(SIGKILL・クラッシュ)は、事実だけの失敗の記録を合成する。
+        // failureKind は付けない(原因を言えない)。終了コード 0 で終わった形は従来どおり exit code の合否のまま
+        if passed == nil, process.terminationStatus != 0 {
+            let how = process.terminationReason == .uncaughtSignal
+                ? "was terminated by signal \(process.terminationStatus)"
+                : "exited with code \(process.terminationStatus)"
+            let reason = "The scenario process ended without reporting a result (\(how))"
+            let logEvent = ScenarioEvent.log("❌ \(reason)")
+            eventLog?.appendHost(logEvent)
+            emit(logEvent)
+            var step = ScenarioEvent(kind: "step")
+            step.scenario = scenarioID
+            step.variant = unit.variant
+            step.index = 0
+            step.status = "failed"
+            step.description = reason
+            eventLog?.appendHost(step)
+            emit(step)
+            var finished = ScenarioEvent(kind: "scenarioFinished")
+            finished.scenario = scenarioID
+            finished.variant = unit.variant
+            finished.passed = false
+            eventLog?.appendHost(finished)
+            emit(finished)
+        }
         let result = passed ?? (process.terminationStatus == 0)
         // dry-run は実機能を動かしていないため直近結果を上書きしない(実失敗を消さない)。
         // 対象外の宣言(notApplicable)も同じ —— 走っていないので直近の合否を上書きしない

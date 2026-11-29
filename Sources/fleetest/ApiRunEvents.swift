@@ -261,9 +261,9 @@ struct ScenarioTimingTracker {
 
     /// ワーカー label から platform を戻す。形式の正は RunWorker.platform(fromLabel:)
     /// (デバイス名が "(" や ":" を含むため素朴な split は壊れる)。
-    /// 解釈できない label は "?" に寄せる(集計から落とさない)。
-    private static func platform(ofWorker label: String) -> String {
-        RunWorker.platform(fromLabel: label) ?? "?"
+    /// 解釈できない label(台に配られていない疑似ワーカー "run" = 対象外の記録)は nil = レーンにも稼働にも数えない。
+    private static func platform(ofWorker label: String) -> String? {
+        RunWorker.platform(fromLabel: label)
     }
 
     /// at はテストから時刻を固定するための注入点(既定は実時刻)。
@@ -283,16 +283,18 @@ struct ScenarioTimingTracker {
         case .flowFinished(let worker, let flowURL, _, _, _, _, _, _):
             let now = sentEndAt[flowURL]?.removeValue(forKey: worker) ?? now
             lastFinish = max(lastFinish ?? now, now)
-            let platform = Self.platform(ofWorker: worker)
-            lastFinishByPlatform[platform] = max(lastFinishByPlatform[platform] ?? now, now)
-            lanesByPlatform[platform, default: []].insert(RunWorker.laneKey(fromLabel: worker))
+            if let platform = Self.platform(ofWorker: worker) {
+                lastFinishByPlatform[platform] = max(lastFinishByPlatform[platform] ?? now, now)
+                lanesByPlatform[platform, default: []].insert(RunWorker.laneKey(fromLabel: worker))
+            }
             if let start = takeStart(flowURL: flowURL, worker: worker) {
                 let elapsed = now.timeIntervalSince(start.at)
                 scenarioTotal += elapsed
                 // 実行したのは開始時のワーカー(振り直しで別デバイスに移ることがある)
-                let busyPlatform = Self.platform(ofWorker: start.worker)
-                busyByPlatform[busyPlatform, default: 0] += elapsed
-                lanesByPlatform[busyPlatform, default: []].insert(RunWorker.laneKey(fromLabel: start.worker))
+                if let busyPlatform = Self.platform(ofWorker: start.worker) {
+                    busyByPlatform[busyPlatform, default: 0] += elapsed
+                    lanesByPlatform[busyPlatform, default: []].insert(RunWorker.laneKey(fromLabel: start.worker))
+                }
             }
         default:
             break
