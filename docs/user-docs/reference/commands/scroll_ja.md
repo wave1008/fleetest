@@ -45,6 +45,7 @@ withScrollDown {
 
 - **iOS の inapp-boost モードの送りは慣性を持たないので、1回の送りで進む距離が xcuitest モード(MCP の確認も同じ)より短くなります**(SwiftUI・UIKit・React Native では約半分)。`scrollTo` と `tap(..., scroll:)` の探索は `maxSwipes` をスワイプした回数ではなく進んだ距離で数える(書いた回数の2倍までスワイプする)ので、作成時に届いた探索は本番でも届きます。`scrollDown()` / `scrollUp()` は1回ぶんしか送らないので、その後に見えている前提で `scroll:` の無い `tap` や `exist` を書くと、モードで結果が割れます。行き先は `scrollTo` か `tap(..., scroll:)` で書きます。キーボードが出ていると一覧が縮んで1回の距離が短くなるので、先に `hideKeyboard()` で閉じます。
 - **`scrollToBottom()` の後に非同期で末尾へ足される行は対象外です。** 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗の行・再試行ボタン等)は窓の下に残ることがあります。そのような要素は、`scrollToBottom()` の後に見えている前提にせず、`exist(..., scroll: .down)` や `tap(..., scroll: .down)` で探します。
+- **Android で、縦の一覧の上から枠なしで横にスワイプすると、行を押したことになる場合があります。** `scrollRight()` / `scrollToRightEdge()` / `tap(..., scroll: .right)` など横のスワイプは、既定では画面の中ほどから始まります。そこが縦の一覧の行だと、指が行の中で離れたときにその行のタップになることがあります(人が同じようにスワイプしても起きます)。そのステップには「a horizontal swipe there can be taken as a tap」の注記が付きます。横に送る領域は `scrollFrame:` で名指しします。
 
 ## スクロールさせたい領域: `scrollFrame:`
 

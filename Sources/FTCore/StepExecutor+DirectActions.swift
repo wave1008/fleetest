@@ -581,6 +581,9 @@ extension StepExecutor {
             pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
         } else if ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.outsideWindowNote()
+        } else if finger == .left || finger == .right,
+                  let row = ScrollStartCover.rowUnderHorizontalStart(in: snapshot, at: start) {
+            pendingScrollFrameNote = ScrollStartCover.rowTapNote(name: TapTargetGeometry.describe(row))
         }
     }
 

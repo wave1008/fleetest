@@ -58,6 +58,28 @@ public enum ScrollStartCover {
         return point.x < minX || point.x > maxX || point.y < minY || point.y > maxY
     }
 
+    /// 横の払いの始点が、**縦の向きだけを申告する一覧の中の押せる行**の上か。Android の一覧は、横に動かしても指が行の中で離れれば
+    /// その行の click になる(プラットフォームの性質。E2E-RN・E2EX-Android の Android で、枠なしの横の払いが行を押して画面が変わった)。
+    /// 判定は幾何と申告だけ(行の名前・型を見ない): 始点を含む `clickable` の最小の要素と、その最も近い scrollable の祖先が縦にしか動かないか
+    /// (`ContainerGeometry.runsOtherAxis` = 向きの申告 → 内容の広さ → 直下の子の並び。View の RecyclerView は `forward` しか申告しない)。
+    /// 軸を言えない祖先・キーボード表示中は言わない。払いは撃つ(断らない)
+    public static func rowUnderHorizontalStart(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)) -> ElementInfo? {
+        guard !KeyboardWait.isShown(snapshot) else { return nil }
+        let rows = snapshot.elements.enumerated().filter { _, e in
+            e.clickable == true && e.frame.width > 0 && e.frame.height > 0 && e.frame.containsClosed(x: point.x, y: point.y)
+        }
+        guard let (index, row) = rows.min(by: { $0.element.frame.width * $0.element.frame.height
+                                                 < $1.element.frame.width * $1.element.frame.height }),
+              let list = ContainerGeometry.nearestScrollableAncestor(of: row, at: index, in: snapshot.elements),
+              ContainerGeometry.runsOtherAxis(list, in: snapshot.elements, vertical: false) else { return nil }
+        return row
+    }
+
+    public static func rowTapNote(name: String) -> String {
+        "the swipe started on \(name) inside a list that scrolls only vertically — a horizontal swipe there can be taken as a tap"
+            + " on it; to swipe a horizontal area, name it with scrollFrame:"
+    }
+
     public static func outsideWindowNote() -> String {
         "the swipe started outside the window in front (a dialog or menu smaller than the screen); a touch outside such a window"
             + " can close it — to scroll inside it, name it with scrollFrame:"
