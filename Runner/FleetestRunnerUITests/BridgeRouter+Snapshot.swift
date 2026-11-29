@@ -397,12 +397,13 @@ extension BridgeRouter {
 
     /// `typeName` の逆引き(写像の定義を `typeName` の1箇所に保つため、型の rawValue を総当たりして名前の一致で引く。
     /// rawValue の上限 100 は XCUIElement.ElementType の最大値(約 80)より大きい余裕で、尽きても nil = 引けない)
+    /// 木の型の名前(`ElementInfo.type` は先頭が小文字 = `scrollView`。`typeName` は `ScrollView`)から型へ。**大文字小文字を見ずに比べる**
+    /// (区別して比べていた間は1つも一致せず、`/hittable` の3本目が一度も引けなかった)。同じ名前に写る型が複数(`Other` 等)なら引かない
     static func elementType(named name: String) -> XCUIElement.ElementType? {
         guard !name.isEmpty else { return nil }
-        for raw in UInt(0)...100 {
-            if let type = XCUIElement.ElementType(rawValue: raw), typeName(type) == name { return type }
-        }
-        return nil
+        let wanted = name.lowercased()
+        let hits = (UInt(0)...100).compactMap { XCUIElement.ElementType(rawValue: $0) }.filter { typeName($0).lowercased() == wanted }
+        return hits.count == 1 ? hits[0] : nil
     }
 
     static func typeName(_ type: XCUIElement.ElementType) -> String {

@@ -1,5 +1,5 @@
 // /hittable の3本目の引き当て(型 + 枠)を守る。id もラベルも無い容器(CMP のシートの一覧等)は
-// identifier・label では引けず、これが無いと inapp-boost の scrollFrame が「matched nothing」になる(OI-410)。
+// identifier・label では引けず、これが無いと inapp-boost の scrollFrame が「matched nothing」になる。
 // XCUIElement はホストで動かせないので、ハンドラのソースを走査する。
 
 import XCTest

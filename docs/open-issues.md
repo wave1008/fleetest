@@ -27,7 +27,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 19 | OI-366・OI-378・OI-405・OI-406・OI-410・OI-413・OI-414・OI-422・OI-425・OI-427・OI-429・OI-434・OI-435・OI-436・OI-437・OI-438・OI-439・OI-440・OI-441 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 17 | OI-366・OI-378・OI-405・OI-406・OI-413・OI-414・OI-422・OI-425・OI-427・OI-429・OI-434・OI-435・OI-436・OI-437・OI-439・OI-440・OI-441 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 18 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 15 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-412・OI-428・OI-429・OI-430・OI-437 |
@@ -78,19 +78,6 @@
 - 次の一手: 注記が付いた回の trace で容器の枠とキーボードの帯を見る
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 - 2026-11-29(キーボード表示中の払いの直しの確かめから): Pixel 4a の横向きでキーボードの上の帯が約 296px に狭まり(上のステータスバーの分を外した後)、`select("#txt_bottom_echo", scroll: .down)` が「still sticks out of the container by 88」の注記付きで ✅、続く `textIs` がテキストの可視性検証で赤(3/3。欄への余計な入力・通知シェードは出ない)。背の低い横向きで、キーボードの上まで送り切れない形(`_work/explore-20261129/verify3/`・`verify4/`)
-
-### OI-438 Android 実機(Pixel 3a)で、横向きへ回すシナリオの後に自動回転の設定(`accelerometer_rotation`)が 0 のまま残ることがある
-- 状態: 再現済み
-- 確認: cec0cba12(2026-11-29)
-- 属性: 要測定
-- 運用: 回避不可 — 実機の自動回転が黙って切れたまま残る。run の後に `settings get system accelerometer_rotation` で確かめて戻す
-- 優先度: 中 — 利用者の実機の設定を黙って変える(合否には響かない)
-
-出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-phys F1
-- 観測: Pixel 3a(Android 12)の E2EX-CMP で `rotateTo(.landscape)` を1回呼ぶだけの1シナリオを、毎回直前に `accelerometer_rotation 1` へ戻してから回し、終了5秒後に読むと 7 回中 2 回が 0(`user_rotation=0`)。他の回は 1 に戻る。run のログに「failed to restore」は無い。1回目は直前の `--set orientation=landscape` の run が 3a のワーカーの離脱・復帰を挟んで終わっていた。2回とも同時に他の担当の run が手元で動いていた(相関だけ)
-- 材料不足: シナリオの終端の書き戻し(`ScenarioRunnerMain.swift:830` の restoreOrientationIfNeeded・adb は `AdbPolicy.swift:213-214` で許可)が撃たれなかったのか、撃った後に何かが 0 へ戻したのかを分けられていない(ブリッジに adb のログが無い)。他の run が 3a の回転設定を触る経路は確かめていない
-- 次の一手: 書き戻しの adb を撃った事実と結果を run のログに残し、0 が残った回に書き戻しが撃たれたかを分ける
-- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 
 ### OI-437 長く暇だった iOS Simulator で、run の最初のシナリオの境界に「同じ絵が 6683s」と凍結を検知してワーカーを離脱させ、再キューで1周余計に回す
 - 状態: 再現済み
@@ -168,22 +155,6 @@
 - 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
 - 直し(2026-11-29・未コミットの作業ツリー): touchLands が対象に届かず、中心を含まない木の要素に届いたときに断る形を足した。**デバイスで効いていない**: E2EY-iOS の inapp-boost で畳んだシートの `#row_main_08` への tap が 3/3 で ✅(注記は従来の「real touch … lands on another view (_UIGrabber …)」だけ)。断りの門(`centreOverlappedOutsideLineage`)か候補の組み立てのどちらで外れたかは測っていない(`_work/explore-20261129/verify/`)
 - 再発(4周目・版 cec0cba12・r4-ilocal の探索の結果): 畳んだシートの `#row_main_08`(グラバー)への tap が E2EY の4 SUT とも inapp-boost で緑 + 注記だけ = まだ効いていない
-
-### OI-410 型だけの scrollFrame(`.scrollView` 等)が id もラベルも無い容器を指すとき、inapp-boost だけ「matched nothing」で赤(XCUITest の木の照会が当たり判定の答えを得られない)
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 要測定
-- 運用: 回避可 — 容器を id で書く(`#list_sheet` 等)か、in-app の木の型(`.other#list_rows`)で書く
-- 優先度: 中 — MCP(XCUITest の木)で見た型どおりに書くと本番の既定のモードだけ赤(撃たずに止まる = 黙らない)
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r1-ilocal F1(と追記)・r1-im4 F2・r2-im4 F1 の一部(E2EY-CMP の縦の flick)・r3-im4 M1(原因の測定)
-- 観測: E2E-CMP の iOS のスクロール画面で `scrollTo` / `scrollDown(scrollFrame: ".scrollView")` が「scrollFrame "scrollView" matched nothing on this screen, so the search was not run」・notes は `scroll-frame-missing` だけ(`xcuitest-tree-no-match` も `resolved-via-xcuitest-tree` も無い)(手元 Sim -08 で 7/7・M4Max の inapp-boost で 5/5。xcuitest は 5/5 緑・MCP の `ft_scroll_to` も届く)。E2EX の CMP・Flutter・RN のボトムシートで `withScrollDown(scrollFrame: ".scrollView")` が 3/3 同じ赤(MCP の木ではシートの一覧は id 無しの `scrollView scroll`)。E2EY-CMP の入れ子画面の `flickBottomToTop(scrollFrame: ".scrollView")` も inapp-boost だけ同じ赤(r2-im4)。E2E の Flutter・RN の `.scrollView` は両モード緑
-- 原因(観測): in-app の木に型 scrollView が無い(CMP は other)→ `scrollFrameFromXCUITestTree`(`StepExecutor+XCUITestTreeConsult.swift:157`)は XCUITest の木で scrollView を見つけるが、続く `hittableScrollFrameInXCUITestTree`(:193-194)は `.hittable(true)` のときだけ採る。ランナーの `/hittable?ref=`(`Runner/FleetestRunnerUITests/BridgeRouter.swift:695-750`)は identifier か label で引き直すだけ(:735-747)で、どちらも無い容器は `answer(nil, "unresolved")`(:749)。`refIdentity` は type を持つのに引き直しに使っていない(:43・349)。ホスト側は unresolved を注記なしで nil にする。3 SUT のシートで `GET /hittable?ref=<scrollView の ref>` が `{"resolvedBy":"unresolved"}`(r1-ilocal)。xcuitest モードは主の木が XCUITest の木なので `scrollFrameUnresolved`(`StepExecutor+ScrollSearch.swift:614`)の時点で解け、当たり判定を聞かない = 同じ要素にモードで関門の数が違う
-- 直し方の案: (a) ランナーの `handleHittable` に3本目の引き当てを足す(保存済みの type と枠の一致で `descendants(matching: <type>)` を引く。型の文字列 → `XCUIElement.ElementType` の写像が要る・XCUITest ブリッジの版上げ) (b) ホスト側で、XCUITest の木で型・枠が一意に決まり当たり判定が unresolved のときは、枠が画面の中で手前に重なる要素が木に無いことを幾何で確かめて採る (c) 今のまま、unresolved だった事実を注記に出すだけ
-- **おすすめ**: (a) — 当たり判定の答え(DR-241 の関門)を保ったまま、id の無い容器にも答えられる。(b) は関門を幾何の推測で置き換える。(c) は赤のまま
-- 決定(2026-11-29): (a) を採る(ユーザーの委任「判断が必要なものはおすすめで」)。
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 直し(2026-11-29・未コミットの作業ツリー・XCUITest ブリッジ 321): `/hittable` に保存済みの型と枠で引く3本目を足した。**デバイスで効いていない**: E2E-CMP の inapp-boost で 3/3 が元の「matched nothing」、`GET /hittable?ref=1`(-05 の 321 のブリッジ・id もラベルも無い全画面の scrollView)は今も `resolvedBy: unresolved`。型の名前の写像は `typeName` と一致する。同じ型・同じ枠の要素が XCUITest 側に複数あり「一意」で落ちている可能性(推測・未確かめ)(`_work/explore-20261129/verify/`)。次の一手: ブリッジに引き当ての候補数を答えに載せる口を足して、どの条件で落ちたかを分ける
 
 ### OI-429 リモートの run で、全シナリオが終わった後に run が30分以上終わらず止まる(M1Ultra・E2E-CMP の inapp-boost。起こし直しが重なった回)
 - 状態: 再現済み
@@ -305,7 +276,7 @@
 - 材料不足: CMP の inapp-boost の赤 5/8(in-app の木も隠れたバーを残すと推測・木は未採取)・SwiftUI と CMP の xcuitest の ✅(OI-170 の「隠れた間の木は容器を落とすのに中のボタンを固定領域の下に残す」と同じ形の見込み)・Flutter の誤った注記(木の順で行がバーより手前に来ると推測・木は未採取)
 - 次の一手: 各 SUT・各モードで、バーが隠れた状態の木(対象の枠・覆いと読まれた行の枠)とスクリーンショットを採り、「scroll: が付き、当たらないと答えた対象は送って探す」形が、送っても出ない覆いの下の要素と見分けられるかを確かめる(見分けられなければ材料なしのまま)
 - 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 再発(4周目・版 cec0cba12・r4-im4 F1・XCUITest ブリッジ 321 の後): M4Max の同じ流れを SUT × モードごとに 9 本(8 本は hide=top_action まで・1 本はバーが隠れたことだけを確かめる)。E2EY-iOS: inapp-boost 9/9・xcuitest 1/9(4 本が「cannot be hit at its position (something else is drawn over it)」・4 本は ✅ なのに hide=row_h_40 のまま)/ E2EY-RN: inapp-boost 9/9・xcuitest 1/9(7 本が同じ断り・1 本が ✅ の後に赤)/ E2EY-CMP: inapp-boost 0/9(8 本が同じ断り・残る1本は bars=shown で赤)・xcuitest 1/9(✅ に「中心が #row_h_32/33 に覆われ」の注記・押せていない)/ E2EY-Flutter: 両モード 9/9。321 の3本目の引き当て(OI-410)は対象のボタンの当たり判定には効いていない様子。木・`/hittable` の答えは採っていない
+- 再発(4周目・版 cec0cba12・r4-im4 F1・XCUITest ブリッジ 321 の後): M4Max の同じ流れを SUT × モードごとに 9 本(8 本は hide=top_action まで・1 本はバーが隠れたことだけを確かめる)。E2EY-iOS: inapp-boost 9/9・xcuitest 1/9(4 本が「cannot be hit at its position (something else is drawn over it)」・4 本は ✅ なのに hide=row_h_40 のまま)/ E2EY-RN: inapp-boost 9/9・xcuitest 1/9(7 本が同じ断り・1 本が ✅ の後に赤)/ E2EY-CMP: inapp-boost 0/9(8 本が同じ断り・残る1本は bars=shown で赤)・xcuitest 1/9(✅ に「中心が #row_h_32/33 に覆われ」の注記・押せていない)/ E2EY-Flutter: 両モード 9/9。321 の3本目の引き当て(id もラベルも無い要素を型と枠で引く)は対象のボタンの当たり判定には効いていない様子(2026-11-29 深夜: 3本目は型の名前の写像が大文字小文字の違いで1つも一致せず、v323 まで一度も動いていなかった = この回の結果は3本目の無い形と同じ。v323 で測り直す)。木・`/hittable` の答えは採っていない
 
 ### OI-386 iPhone SE3(実機)で、キーボードで窓が縮んだ画面の複数行の欄への焦点タップが1つ上の欄に当たる(E2E-CMP S0060・決定的・両モード)
 - 状態: 再現済み
