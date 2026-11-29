@@ -160,7 +160,7 @@ public struct BridgeProvisioner: Sendable {
         // TTL 自主終了などで残った死んだランナーの pid ファイル、および対応する実体が消えた
         // .inapp/.endpoint/.device を採番前に回収する(assignPort は .pid/.inapp の有無だけで
         // 使用中とみなすため、放置すると採番がドリフトする)
-        Self.sweepStaleLedgers(repoRoot: repoRoot)
+        await Self.sweepStaleLedgers(repoRoot: repoRoot)
         Self.sweepStaleLeases(repoRoot: repoRoot)
 
         let catalog = try SimulatorCatalog.devices()
@@ -420,16 +420,16 @@ public struct BridgeProvisioner: Sendable {
     /// (sweepStuckStartingRunners)を掃除する。.pid の掃除を
     /// 先に済ませてから残った台帳を見るので、StaleLedgerSweep.decide への pidAlive は
     /// 「.pid が今も存在するか」で代用できる(死んだ分は直前の sweepStalePidFiles で既に消えている)
-    static func sweepStaleLedgers(repoRoot: URL) {
+    static func sweepStaleLedgers(repoRoot: URL) async {
         let stateDir = repoRoot.appendingPathComponent(".fleetest")
         BridgeLauncher.sweepStalePidFiles(repoRoot: repoRoot)
         BridgeLauncher.sweepOrphanResultBundles(repoRoot: repoRoot)
         StaleLedgerSweep.sweepIproxyPidFiles(stateDir: stateDir)
         // **ブリッジを失ったトンネル**も同じ入口で片付ける(残すと採番の窓を食い潰す)。
         // 静的メソッドなので窓は既定の走査範囲を使う(呼び手の portRange は採番用の絞り込み)
-        StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: BridgeDiscovery.portRange,
-                                              stateDir: stateDir,
-                                              log: { ConsoleOut.err($0) })
+        await StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: BridgeDiscovery.portRange,
+                                                    stateDir: stateDir,
+                                                    log: { ConsoleOut.err($0) })
         // **起動しきれないランナー**も同じ入口で(残すとポートと CPU を握ったまま積み上がる)
         StaleLedgerSweep.sweepStuckStartingRunners(repoRoot: repoRoot,
                                                    log: { ConsoleOut.err($0) })

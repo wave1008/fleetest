@@ -9,6 +9,7 @@
 //  PortHolderClassifyTests の commandIsIproxyForPort と、ここの tunnelHasLiveRunner が担う)。
 
 import XCTest
+import Darwin
 @testable import FTBridgeClient
 
 final class TunnelOnlyPortSweepTests: XCTestCase {
@@ -26,24 +27,24 @@ final class TunnelOnlyPortSweepTests: XCTestCase {
     }
 
     /// `.pid` があるポート(= 起動中/稼働中のランナーが記録済み)は走査対象にしない
-    func testPortsWithABridgeLedgerAreLeftAlone() throws {
+    func testPortsWithABridgeLedgerAreLeftAlone() async throws {
         let port: UInt16 = 8123
         try "12345".write(to: stateDir.appendingPathComponent("bridge-\(port).pid"),
                           atomically: true, encoding: .utf8)
         var logs: [String] = []
-        StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: port...port, stateDir: stateDir,
+        await StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: port...port, stateDir: stateDir,
                                               log: { logs.append($0) })
         XCTAssertTrue(logs.isEmpty, "台帳のあるポートに手を出している: \(logs)")
     }
 
     /// `.inapp` があるポートも同じ(in-app ブリッジは pid ファイルを持たない)
-    func testPortsWithAnInAppLedgerAreLeftAlone() throws {
+    func testPortsWithAnInAppLedgerAreLeftAlone() async throws {
         let port: UInt16 = 8124
         try "UDID com.example.app digest".write(
             to: InAppBridgeState.url(stateDir: stateDir, port: port),
             atomically: true, encoding: .utf8)
         var logs: [String] = []
-        StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: port...port, stateDir: stateDir,
+        await StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: port...port, stateDir: stateDir,
                                               log: { logs.append($0) })
         XCTAssertTrue(logs.isEmpty, "台帳のあるポートに手を出している: \(logs)")
     }
@@ -51,11 +52,68 @@ final class TunnelOnlyPortSweepTests: XCTestCase {
     /// 台帳が無く、誰も待受していないポートは何もせず素通りする(止めるものが無い)。
     /// **採番の窓の外のポートで踏む** —— 窓の中は同じ機械で走っている run / MCP が使うので、
     /// テストが実プロセスに手を出しかねない(並列テストはホストの実体を共有する)
-    func testFreePortIsANoOp() {
+    func testFreePortIsANoOp() async {
         var logs: [String] = []
-        StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: 59999...59999, stateDir: stateDir,
+        await StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: 59999...59999, stateDir: stateDir,
                                               log: { logs.append($0) })
         XCTAssertTrue(logs.isEmpty)
+    }
+
+    // MARK: - `.inapp` の残る実機のトンネル(アプリが死んだ後)
+
+    /// 実機の in-app ブリッジはホストの待受がトンネルだけなので、`.inapp` の台帳は掃除されず窓を食い潰す。
+    /// 止めてよいのは「固まった転送」かつ宛先に印が無いときだけ
+    func testDeadInAppTunnelIsReapedOnlyWhenTransportFailedAndNoLease() {
+        XCTAssertTrue(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: false))
+        XCTAssertFalse(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: true))
+        for probe: BridgeDiscovery.StatusProbe in [.answered, .timedOut, .notBound] {
+            XCTAssertFalse(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: probe, leaseHeld: false), "\(probe)")
+        }
+    }
+
+    /// `.inapp` のポートは台帳で一律に素通りせず、トンネルだけが握るときに照会を通す形をソースで固定する
+    func testSweepConsultsInAppLedgerPortsThroughTheProbe() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FTBridgeClient/StaleLedgerSweep.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "static func sweepTunnelOnlyPorts("))
+        let end = try XCTUnwrap(source.range(of: "static func sweepIproxyPidFiles(",
+                                             range: start.upperBound..<source.endIndex))
+        let body = String(source[start.upperBound..<end.lowerBound])
+        XCTAssertTrue(body.contains("PortHolder.isHeldByTunnelOnly(port: port)"))
+        XCTAssertTrue(body.contains("shouldReapDeadInAppTunnel(probe: await probe(port)"))
+    }
+
+    /// トンネルでない占有者(ここではテストプロセス自身の待受)のポートは、`.inapp` があっても
+    /// 照会を撃たず止めない
+    func testInAppLedgerPortHeldByANonTunnelIsLeftAlone() async throws {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(fd) }
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        addr.sin_port = 0
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        XCTAssertEqual(bound, 0)
+        XCTAssertEqual(listen(fd, 4), 0)
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(fd, $0, &len) }
+        }
+        let port = UInt16(bigEndian: addr.sin_port)
+        try "UDID com.example.app digest".write(
+            to: InAppBridgeState.url(stateDir: stateDir, port: port), atomically: true, encoding: .utf8)
+        var probed = false
+        var logs: [String] = []
+        await StaleLedgerSweep.sweepTunnelOnlyPorts(
+            portRange: port...port, stateDir: stateDir,
+            probe: { _ in probed = true; return .transportFailed }, log: { logs.append($0) })
+        XCTAssertFalse(probed)
+        XCTAssertTrue(logs.isEmpty, "\(logs)")
     }
 
     // MARK: - 宛先のランナーが生きているトンネルは止めない

@@ -137,7 +137,7 @@ final class StaleLedgerSweepTests: XCTestCase {
 
     /// .pid も .inapp も無い(実機ランナー不在と同じ形)ポートの .toolchain は
     /// .endpoint/.device と一緒に消える
-    func testSweepRemovesOrphanToolchainWithoutPidOrInApp() throws {
+    func testSweepRemovesOrphanToolchainWithoutPidOrInApp() async throws {
         let root = try makeRepoRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let stateDir = root.appendingPathComponent(".fleetest")
@@ -148,7 +148,7 @@ final class StaleLedgerSweepTests: XCTestCase {
                          atomically: true, encoding: .utf8)
         BridgeToolchainLedger.record(stateDir: stateDir, port: port, toolchain: "Xcode 27.0")
 
-        BridgeProvisioner.sweepStaleLedgers(repoRoot: root)
+        await BridgeProvisioner.sweepStaleLedgers(repoRoot: root)
 
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: BridgeToolchainLedger.url(stateDir: stateDir, port: port).path),
@@ -197,7 +197,7 @@ final class StaleLedgerSweepTests: XCTestCase {
 
     /// 実際の掃除経路(BridgeProvisioner.sweepStaleLedgers)を通した確認。.pid が死んでいれば
     /// 対の .ready も一緒に消える
-    func testSweepRemovesOrphanReadyMarkWithoutAPid() throws {
+    func testSweepRemovesOrphanReadyMarkWithoutAPid() async throws {
         let root = try makeRepoRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let stateDir = root.appendingPathComponent(".fleetest")
@@ -208,7 +208,7 @@ final class StaleLedgerSweepTests: XCTestCase {
         try "127.0.0.1".write(to: stateDir.appendingPathComponent("bridge-\(port).endpoint"),
                               atomically: true, encoding: .utf8)
 
-        BridgeProvisioner.sweepStaleLedgers(repoRoot: root)
+        await BridgeProvisioner.sweepStaleLedgers(repoRoot: root)
 
         XCTAssertFalse(BridgeReadyLedger.exists(stateDir: stateDir, port: port),
                        "対応する .pid が無い .ready は消えること")
