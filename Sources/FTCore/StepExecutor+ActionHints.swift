@@ -62,12 +62,15 @@ extension StepExecutor {
 
     /// **失敗した操作の点が、自分の窓の矩形の外に落ちるなら、その窓は「操作を吸った」候補から外す**(カーソルのつまみのような小さな子の窓
     /// を、ダイアログと数えて警告していた。OI-419)。**外すのは「点が矩形の外 かつ その窓が NOT_TOUCH_MODAL」のときだけ**:
-    /// touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので、点が外でも残す。点が無い(要素に解決する前の断り)・
-    /// 矩形の読めない窓・flags の読めない窓・自分の窓でない行も残す(判定できないときは従来どおり言う)
+    /// touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので、点が外でも残す。**点が無い失敗(type の断り)では
+    /// NOT_TOUCH_MODAL の窓を言わない**(矩形の中の触れしか受けない窓が吸ったとは言えない)。矩形・flags の読めない窓・自分の窓でない行は残す
     public static func windowLinesLandedOn(_ lines: [String], point: (x: Double, y: Double)?) -> [String] {
         lines.filter { line in
-            guard line.hasSuffix(ownDialogWindowMarker), let point, ownDialogIsNotTouchModal(in: line),
-                  let frame = ownDialogFrame(in: line) else { return true }
+            // NOT_TOUCH_MODAL の窓(カーソルのつまみ・PopupWindow)は自分の矩形の中の触れしか受けない = 点が無い失敗(type の断り)では
+            // 吸ったと言えないので言わない。touch modal の窓(AlertDialog 等)は枠の外の触れも受けるので、点に関わらず言う
+            guard line.hasSuffix(ownDialogWindowMarker), ownDialogIsNotTouchModal(in: line) else { return true }
+            guard let point else { return false }
+            guard let frame = ownDialogFrame(in: line) else { return true }
             return point.x >= frame.x && point.x <= frame.x + frame.width && point.y >= frame.y && point.y <= frame.y + frame.height
         }
     }
