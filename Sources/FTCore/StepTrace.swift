@@ -24,7 +24,7 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     case semanticsOrder = "semantics-order"
     /// 撃つ前の「覆いの文字が描かれている」確かめ(`coverDrawnOver`)が、覆いの候補があったのに答えを出さなかった理由(`reason`)。
     /// 値: ocr-off / ocr-not-ready / no-screenshot / budget-exhausted / unreadable / own-text-readable / no-cover-text-readable。
-    /// 候補が無い回(ほとんどのタップ)は残さない。inapp-boost で確かめが黙る理由を測る材料(OI-414)
+    /// 候補が無い回(ほとんどのタップ)は残さない。inapp-boost で確かめが黙る理由を測る材料
     case coverDrawnCheck = "cover-drawn-check"
     /// 上限を超えて捨てた足跡の数(`dropped`)。`StepTraceBuffer` だけが置く
     case traceTruncated = "trace-truncated"

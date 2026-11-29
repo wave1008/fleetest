@@ -27,7 +27,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 17 | OI-366・OI-378・OI-405・OI-406・OI-413・OI-414・OI-422・OI-425・OI-427・OI-429・OI-434・OI-435・OI-436・OI-437・OI-439・OI-440・OI-441 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 16 | OI-366・OI-378・OI-405・OI-406・OI-413・OI-422・OI-425・OI-427・OI-429・OI-434・OI-435・OI-436・OI-437・OI-439・OI-440・OI-441 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 18 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 15 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-412・OI-428・OI-429・OI-430・OI-437 |
@@ -137,25 +137,6 @@
 - 次の一手: 払いの始点とその点の下の要素を trace に残して採り、払いの前後の木で前面のダイアログ・シートの要素が消えた(状態の文字が変わった)ことを注記の材料にできるかを既存の SUT で確かめる
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 
-### OI-414 畳んだシートのグラバーが中心を受ける背面の行への tap が、in-app の当たり判定で「グラバーに届く」と分かっていても押して緑(inapp-boost。xcuitest モードは断る)
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 要測定
-- 運用: 要注意 — シートを畳んだ状態で、ミニプレーヤーの上端に掛かる背面の行は押さない(in-app が行を直接押すので、押した後の結果を確かめても緑になる)
-- 優先度: 中 — 既定のモードの誤った成功(注記は付く)
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r1-iultra F1・F2・r3-ilocal M1(原因の測定)
-- 観測: E2EY-iOS の「引き伸ばせるシート」を畳んだ状態で `tap("#row_main_08")`(行 (0,755 402x74)・中心 y=792)が ✅、echo は player=main:row_main_08(M1Ultra -05 で 8/8 + -05・-06 で 2/2・手元 -05 で 4/4)。timeline の注記は「in-app operated the element directly, but a real touch at the centre of its frame lands on another view (_UIGrabber at (201, 792))」だけ。覆いが #txt_mini_title の位置に来る `#row_main_30` は「the app's hit test says a touch lands on #txt_mini_title」で断られる(2/2)。同じ画面・同じ台の xcuitest モードは「where its frame is, the screen shows the text of #txt_mini_title … (nothing was touched)」で赤(3/3)。M1Ultra -01(直後に凍結した台 = OI-413)の inapp-boost でも同じ文で赤
-- 原因(観測・r3-ilocal M1): in-app の木で「Sheet Grabber」(ref30)の枠は (175,796.1 51.6x3.4) = 行の中心を含まない(UIKit の _UIGrabber は当たり判定だけ枠より広い)。`POST /touchlands {x:201,y:792.33,refs:[21,27,28,30]}` → `{"lands":[30],"receiver":"_UIGrabber","axHit":30}`(refs=[21] だけでも lands=[]・receiver=_UIGrabber)= 本物のタッチは行に届かない。断る分岐(`StepExecutor+PreTouch.swift` の coveredTouchPlan の `touchLandsOnCoverInstead`)は、覆いの候補(`OtherLayerOcclusion.swift:18` の `otherLayerCoverCandidates` = 枠が中心を含む操作可能な要素)に届いたときだけ断る。グラバーは候補に入らず、axHit は警告の材料だけ(`BridgeDTO.swift:1963`)→ activate で押され、注記は `StepExecutor+Actions.swift:1326` の inAppTapOutsideHitArea だけ。OI-170 の 11/25 の処理(半分のシートの裏の行)の取りこぼし
-- 材料不足(r3-ilocal M1 の追加): 撃つ前の「覆いの文字が描かれている」確かめ(`preTapDrawnCover` → `coverDrawnOver`・`StepExecutor+PreTouch.swift:161`・`StepExecutor+VisibilityPipeline.swift:311`。DR-240)が inapp-boost でだけ黙る理由。tap の ocrMs=0・snapshotMs=35 で `cover-read-budget-exhausted` も無い。OCR のモデルの準備前は否定(wait(25) を挟んでも緑 1/1)、候補の門は木の値から満たされる見込み = 残るのは画像の取得と OCR の読み(未測定)
-- 直し方の案: (a) touchLands が「対象に届かず、届いた先が木の要素(lands の ref)」と答えたら、覆いの候補に無くても断る (b) (a) を、届いた先の要素が対象の祖先・子孫でなく、in-app の hit view(receiver)が対象と無関係と言えるときに限る(Compose の最小のタッチ領域で axHit が枠の外の要素を返す例 = `BridgeDTO.swift:1963` を除く) (c) 断らず、注記を「本物の指は押せない」と強める
-- **おすすめ**: (b) — lands は木の要素の ref で答えるので、OI-172 で取り消した「受け手が無関係な view なら断る」(透明な入力欄に当たるのが正しい OTP で誤った赤)とは材料が違う。入れる前に OTP の画面で lands が対象を含むことを確かめる。併せて次の一手として、inapp-boost で `preTapDrawnCover` が nil を返した理由(候補が空・画像が取れない・OCR が読めない)を注記か trace に出す
-- 決定(2026-11-29): (b) を採る(ユーザーの委任「判断が必要なものはおすすめで」)。
-- 次の一手: (b) の実装(`touchLandsOnCoverInstead` の断る条件を、届いた先が木の要素で対象の祖先・子孫でないときへ広げる)の前に OTP の画面で lands が対象を含むことを確かめる。併せて inapp-boost で `preTapDrawnCover` が nil を返した理由を注記か trace に出す
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 直し(2026-11-29・未コミットの作業ツリー): touchLands が対象に届かず、中心を含まない木の要素に届いたときに断る形を足した。**デバイスで効いていない**: E2EY-iOS の inapp-boost で畳んだシートの `#row_main_08` への tap が 3/3 で ✅(注記は従来の「real touch … lands on another view (_UIGrabber …)」だけ)。断りの門(`centreOverlappedOutsideLineage`)か候補の組み立てのどちらで外れたかは測っていない(`_work/explore-20261129/verify/`)
-- 再発(4周目・版 cec0cba12・r4-ilocal の探索の結果): 畳んだシートの `#row_main_08`(グラバー)への tap が E2EY の4 SUT とも inapp-boost で緑 + 注記だけ = まだ効いていない
-
 ### OI-429 リモートの run で、全シナリオが終わった後に run が30分以上終わらず止まる(M1Ultra・E2E-CMP の inapp-boost。起こし直しが重なった回)
 - 状態: 再現済み
 - 確認: 5913887e4 + 作業ツリー(2026-11-29)
@@ -208,7 +189,7 @@
 出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r3-iultra M1 の追加の観測と対照・r1-iultra F4・F2・r2-iultra F4
 - 観測: M1Ultra(load1≈19・iPhone 18 Pro 6台が同居)の -03・-04 で、MCP の `ft_tap #nav_scroll` が「done」でも遷移せず、`ft_swipe up` も動かない(2台)。DSL の `swipePointToPoint(200,600→350, 1.0s)` が ✅(「fell back to XCUITest」)なのに `#txt_scroll_top` は `top=row_01` のまま(-03 で 2/2)。各 run の終わりに「Worker dropped out because of a frozen screen」で再キュー(-02・-03 の全 run)。同じ時刻の -06 は指の合成が届き、同じ座標ドラッグが 3/3 動いた
 - 同じ機械の凍結(r1-iultra F4・3回): -01 で home → launchApp の後に `ft_screenshot` が単色・`ft_tap` が done でも画面不変 → 次の run で frozen の離脱(復帰 49 秒)/ -01 で前の run から 447 秒後の run の頭で frozen → revive 約 27 秒 / -02 で run の途中(60 秒同一フレーム)に frozen → backboardd で復帰・そのシナリオの結果を破棄して再実行(緑)
-- 同じ台で割れた判定(関係は未分離): r1-iultra F2 で凍結の直前の -01 では畳んだシートの裏の tap が画面の文字の確かめで断られ、健全な -05/-06 では緑(OI-414)。r2-iultra F4 で -02・-04 の `appSwitcher` が注記なしの ✅ → `tapAppIcon` が「App icon not found」(SwiftUI 2/2・Flutter 1/1。MCP の `ft_navigate appSwitcher` は「SpringBoard reports no switcher over the app」。CMP・RN は緑)。M1Max では同じ手順が 14/14 緑(r3-imax)
+- 同じ台で割れた判定(関係は未分離): r1-iultra F2 で凍結の直前の -01 では畳んだシートの裏の tap が画面の文字の確かめで断られ、健全な -05/-06 では緑(畳んだシートのグラバーの下の行。2026-11-29 深夜に AX の当たり判定を聞き直して断るようにした)。r2-iultra F4 で -02・-04 の `appSwitcher` が注記なしの ✅ → `tapAppIcon` が「App icon not found」(SwiftUI 2/2・Flutter 1/1。MCP の `ft_navigate appSwitcher` は「SpringBoard reports no switcher over the app」。CMP・RN は緑)。M1Max では同じ手順が 14/14 緑(r3-imax)
 - 材料不足: 指の合成が届かなくなる原因(負荷・台の状態)と、届かなかったことを操作の段で知る材料
 - 次の一手: 届かない台で、XCUITest の合成の要求の答え・アプリに届いたタッチ(in-app ブリッジの記録)・凍結の検知の材料(同一フレームの時間)を同じ時刻で採り、「届いていない」を操作の直後に言える材料があるかを測る
 - 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)

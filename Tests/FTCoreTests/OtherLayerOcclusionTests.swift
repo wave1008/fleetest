@@ -168,7 +168,7 @@ final class OtherLayerOcclusionTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.touchLandsOnCoverInstead(nil, target: 2, covers: [cover]), "答えられない")
     }
 
-    /// OI-414: 畳んだシートのグラバー(枠は中心を含まないが当たり判定だけ広い)。中心を含むシートの子として聞く相手に入る
+    /// 畳んだシートのグラバー(枠は中心を含まないが当たり判定だけ広い)。中心を含むシートの子として聞く相手に入る
     private func grabberTree() -> [ElementInfo] {
         [element(1, "other", "root", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 0),
          element(2, "button", "row_main_08", FTRect(x: 0, y: 755, width: 402, height: 74), depth: 1),
@@ -211,6 +211,29 @@ final class OtherLayerOcclusionTests: XCTestCase {
                      "枠が中心を含む要素に届いただけでは断らない")
         XCTAssertEqual(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([3, 4]), target: 2, centre: centre, asked: asked)?.ref, 4,
                        "中心を含まない要素にも届けば、その要素で断る")
+    }
+
+    /// 実物の形(E2EY-iOS の畳んだシート・inapp-boost の木): グラバーは中心を含む要素(ミニプレーヤー)の子でなく木の別の枝(浅い深さ)にある =
+    /// 聞く相手に入らず lands は空。AX の当たり判定が答えたグラバーを聞き直す相手にする。対象に届く(自前描画)・中心を含む要素なら聞き直さない
+    func testAxHitIsConfirmedOnlyWhenTheTouchMissesTheTarget() {
+        let tree = [element(1, "other", "root", FTRect(x: 0, y: 163, width: 402, height: 711), depth: 0),
+                    element(2, "button", "row_main_08", FTRect(x: 0, y: 755.3, width: 402, height: 74), depth: 4),
+                    element(3, "other", "mini_player", FTRect(x: 41.8, y: 790.9, width: 318.5, height: 55.1), depth: 2),
+                    element(4, "other", "grabber", FTRect(x: 175.2, y: 796.1, width: 51.6, height: 3.4), depth: 1)]
+        let target = tree[1]
+        XCTAssertFalse(TapTargetGeometry.unrelatedLandsCandidates(for: target, in: tree).map(\.ref).contains(4), "グラバーは聞く相手に入らない(実物の形)")
+        func answer(_ lands: [Int], axHit: Int?, unresolved: [Int] = []) -> TouchLandsResponse {
+            TouchLandsResponse(receiver: "_UIGrabber", lands: lands, unresolved: unresolved, axHit: axHit)
+        }
+        XCTAssertEqual(TapTargetGeometry.axHitToConfirm(answer([], axHit: 4), target: target, in: tree)?.ref, 4)
+        XCTAssertNil(TapTargetGeometry.axHitToConfirm(answer([2], axHit: 4), target: target, in: tree), "対象に届く(自前描画)なら聞き直さない")
+        XCTAssertNil(TapTargetGeometry.axHitToConfirm(answer([], axHit: 4, unresolved: [2]), target: target, in: tree), "対象の view を引けない")
+        XCTAssertNil(TapTargetGeometry.axHitToConfirm(answer([], axHit: 3), target: target, in: tree), "枠が中心を含む要素は聞き直さない")
+        XCTAssertNil(TapTargetGeometry.axHitToConfirm(answer([], axHit: nil), target: target, in: tree))
+        XCTAssertNil(TapTargetGeometry.axHitToConfirm(nil, target: target, in: tree))
+        let centre = (x: target.frame.centerX, y: target.frame.centerY)
+        XCTAssertEqual(TapTargetGeometry.touchLandsOnUnrelatedElement(answer([4], axHit: 4), target: 2, centre: centre, asked: [tree[3]])?.ref, 4,
+                       "聞き直してグラバーに届くと言えたら断る")
     }
 }
 
@@ -322,7 +345,7 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         }
     }
 
-    /// OI-414: 覆いの候補に無いグラバーに本物のタッチが届くと言い切れたら、撃たずに断る(中心を含む別の要素があるタップだけ聞く)
+    /// 覆いの候補に無いグラバーに本物のタッチが届くと言い切れたら、撃たずに断る(中心を含む別の要素があるタップだけ聞く)
     func testTouchLandingOnAnUnrelatedTreeElementRefusesEvenWithoutACoverCandidate() async {
         let tree = [element(1, "other", "root", "root", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 0),
                     element(2, "button", "row_main_08", "本文 08", FTRect(x: 0, y: 755, width: 402, height: 74), depth: 1),
@@ -590,7 +613,7 @@ final class AXHitProbeWiringTests: XCTestCase {
 
     func testAskedOnlyWhenTheInAppBridgeIsPrimary() async {
         let (inApp, executor) = await run(inAppPrimary: true)
-        // 中心の覆いの候補(3)に加え、系統の外で中心を含む要素(2)も1回の問い合わせで聞く(OI-414 の届いた先の判定)
+        // 中心の覆いの候補(3)に加え、系統の外で中心を含む要素(2)も1回の問い合わせで聞く(届いた先の判定)
         XCTAssertEqual(inApp.landsAsked, [[3, 2]])
         XCTAssertEqual(executor.lastInteraction?.axHitSuspect, "#txt_title")
         let (xcuitest, _) = await run(inAppPrimary: false)
@@ -631,3 +654,4 @@ final class CoverDrawnOverOcrOffTests: XCTestCase {
         XCTAssertTrue(on.contains("cover-drawn-check"), "陽性対照(OCR を切っていなければ答えを出さなかった理由が残る): \(on)")
     }
 }
+

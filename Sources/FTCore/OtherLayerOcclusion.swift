@@ -105,7 +105,7 @@ extension TapTargetGeometry {
     }
 
     /// **本物のタッチが対象に届かず、木の別の要素(対象の祖先・子孫でない)に届くと言い切れるとき、その要素**。
-    /// 覆いの候補に無い要素(畳んだシートのグラバー = 当たり判定だけ枠より広い。OI-414)でも断る材料になる。
+    /// 覆いの候補に無い要素(畳んだシートのグラバー = 当たり判定だけ枠より広い)でも断る材料になる。
     /// 材料は `lands`(聞いた木の要素の view に届くか)だけ: 対象の view を引けて(`unresolved` に無い)届かず、聞いた別の要素の view に届いた。
     /// OI-172 で取り消した「受け手が無関係な view なら断る」(木に無い透明な入力欄へ届く正しい OTP も赤)とは材料が違い、木の要素に届いた
     /// ときだけ言う(受け手の型名は使わない)。自前描画(Compose・Flutter)は全要素が同じ view = 対象にも届くので言わない。
@@ -117,6 +117,18 @@ extension TapTargetGeometry {
                                                     asked: [ElementInfo]) -> ElementInfo? {
         guard let answer, !answer.unresolved.contains(target), !answer.lands.contains(target) else { return nil }
         return asked.first { answer.lands.contains($0.ref) && !pointInside(centre.x, centre.y, $0.frame) }
+    }
+
+    /// 聞いた相手のどれにも届かなかったとき、AX の当たり判定(`axHit`)が答えた要素を、本物のタッチが届くか聞き直す相手にしてよいか。
+    /// 聞き直すのは **対象の view を引けてタッチが対象に届かない**(`lands` が言えた)うえで、axHit が対象の祖先・子孫でなく、
+    /// 枠が触れる点を含まない木の要素のときだけ。グラバー(枠 51x3・当たり判定だけ広い)は木の別の枝にあり、中心を含む要素の子でもないので
+    /// `unrelatedLandsCandidates` に入らなかった(E2EY-iOS の畳んだシートで実測: lands=[]・axHit=グラバー)。axHit 単独では断らない
+    /// (Compose の最小タッチ領域 = 全要素が同じ view なので `lands` が対象を含み、ここへ来ない)。断るのは聞き直した `lands` が届くと言えたときだけ
+    public static func axHitToConfirm(_ answer: TouchLandsResponse?, target: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        guard let answer, !answer.unresolved.contains(target.ref), !answer.lands.contains(target.ref),
+              let other = axHitElsewhere(target: target, in: elements, axHit: answer.axHit),
+              !pointInside(target.frame.centerX, target.frame.centerY, other.frame) else { return nil }
+        return other
     }
 
     /// 非公開の AX 当たり判定(`TouchLandsResponse.axHit`)が答えた要素が、対象でも対象の祖先・子孫でもないとき、その要素。
