@@ -1224,6 +1224,10 @@ public enum ScenarioHost {
 
         // waitUntilExit() は使わない(永久ハングの実害。理由は ProcessExitWait 参照)
         for await _ in processExited {}
+        // 子が scenarioFinished を出さずに終わった Android の台は、子が回転の設定を戻していない
+        if passed == nil, connection.platform == "android", let serial = connection.serial {
+            AndroidRotationRestoreRequests.shared.request(serial: serial)
+        }
         // 子を**見届けた後**に知らせる(早く知らせると、まだ走っているシナリオの持ち分を外してしまう = 誤った緑)。
         // サーバーは接続が閉じたときに持ち分を外す(`RunLockServer.scenarioEnded`)
         deviceSession.shared.locks.noteScenarioEnded(token: handoff.lockOwnerToken)

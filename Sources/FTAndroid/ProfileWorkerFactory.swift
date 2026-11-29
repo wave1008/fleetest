@@ -312,11 +312,41 @@ public enum ProfileWorkerFactory {
     /// ブリッジが 422 で断り、その事実を1行言う。**戻せなかったら要求を戻して次のシナリオの前にまた試す**が、続けて
     /// `OrientationRestoreRequests.maxConsecutiveRestoreFailures` 回失敗したら諦める(同じ空振りを毎回繰り返さない)
     static func restoreOrientationBeforeScenario(worker: RunWorker) async -> String? {
+        if worker.platform == "android", let serial = worker.connection.serial {
+            // adb はサンドボックスの外(親)から撃つ。ワーカーのドライバは包まれうるので serial から作る(adb は状態を持たない)
+            guard let driver = try? AndroidDriver(serial: serial) else { return nil }
+            return restoreAndroidRotation(
+                label: worker.label, serial: serial, requests: .shared, atRunEnd: false,
+                read: { try driver.readRotationSettings() }, write: { try driver.writeRotationSettings($0) })
+        }
         guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
         let client = systemUIClient(for: worker)
         return await restoreOrientation(label: worker.label, udid: udid, requests: .shared, rotate: {
             _ = try await worker.driver.rotate(to: .portrait)
         }, deviceRotate: client.map { client in { try await client.setDeviceOrientation(.portrait) } })
+    }
+
+    /// Android の回転の設定を、run の最初の値(控え)へ戻す。最初に見た serial の呼び出しで控えを取り(何も書かない)、
+    /// 次のシナリオの前は要求があるときだけ・run の終わりは要求の有無に関わらず、今の値が控えと違えば書く。控えが無ければ何もしない
+    /// (読めなかった台を推測で書かない)。**書く順は user_rotation が先**(`writeRotationSettings`)
+    static func restoreAndroidRotation(label: String, serial: String, requests: AndroidRotationRestoreRequests, atRunEnd: Bool,
+                                       read: () throws -> AndroidRotationSettings,
+                                       write: (AndroidRotationSettings) throws -> Void) -> String? {
+        if requests.firstSighting(serial: serial) {
+            if let current = try? read() { requests.setBaseline(serial: serial, current) }
+            _ = requests.take(serial: serial)
+            return nil
+        }
+        let requested = requests.take(serial: serial)
+        guard requested || atRunEnd, let baseline = requests.baseline(serial: serial) else { return nil }
+        do {
+            guard try read() != baseline else { return nil }
+            try write(baseline)
+            return atRunEnd ? AndroidRotationRestoreRequests.restoredAtRunEndMessage(label: label, baseline: baseline)
+                : AndroidRotationRestoreRequests.restoredMessage(label: label, baseline: baseline)
+        } catch {
+            return AndroidRotationRestoreRequests.failedMessage(label: label, reason: ErrorText.user(error))
+        }
     }
 
     static func restoreOrientation(label: String, udid: String, requests: OrientationRestoreRequests,
@@ -347,6 +377,12 @@ public enum ProfileWorkerFactory {
     /// 次のシナリオが無いと「次のシナリオの前に戻す」は走らず、台が横向きのまま run が終わる。前面のアプリを activate しない
     /// (前面がアプリでなければブリッジが 422 で断り、その事実を1行言う)。失敗しても要求は戻さない
     public static func restoreOrientationAtRunEnd(worker: RunWorker) async -> String? {
+        if worker.platform == "android", let serial = worker.connection.serial {
+            guard let driver = try? AndroidDriver(serial: serial) else { return nil }
+            return restoreAndroidRotation(
+                label: worker.label, serial: serial, requests: .shared, atRunEnd: true,
+                read: { try driver.readRotationSettings() }, write: { try driver.writeRotationSettings($0) })
+        }
         guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
         let client = systemUIClient(for: worker)
         return await restoreOrientationAtRunEnd(label: worker.label, udid: udid, requests: .shared, rotate: {

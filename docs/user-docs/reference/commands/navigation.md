@@ -95,7 +95,7 @@ hinge(130)              // half-open book posture (no argument label: hinge(degr
   left/right distinction).
 - `rotateTo` waits until the orientation has actually changed before returning.
 - **A scenario that rotates reverts to the original orientation automatically at the end**
-  (Android also restores the auto-rotate setting).
+  (Android also restores the auto-rotate setting). If the scenario is stopped partway (for example by a timeout), the settings are restored before the next scenario or at the end of the run.
 - **The app must allow that orientation, or it will not rotate** (iOS
   `UISupportedInterfaceOrientations`, Android `screenOrientation`).
   On Android, when the app in front forbids that orientation, `rotateTo` fails right away and

@@ -1474,6 +1474,22 @@ public final class AndroidDriver: AppDriver {
         return (userRotation, accel)
     }
 
+    /// ホスト側の回転の設定の読み書き。読みは終了コードを見る(`currentRotationSettings`)
+    public func readRotationSettings() throws -> AndroidRotationSettings {
+        let value = try currentRotationSettings()
+        return AndroidRotationSettings(userRotation: value.userRotation, accelerometerRotation: value.accelerometerRotation)
+    }
+
+    /// **user_rotation を先に**(accelerometer を先に auto へ戻すと傾きが角度を上書きする)。終了コードが非ゼロなら投げる
+    public func writeRotationSettings(_ settings: AndroidRotationSettings) throws {
+        for (key, value) in [("user_rotation", settings.userRotation), ("accelerometer_rotation", settings.accelerometerRotation)] {
+            let result = try adbAnswering(["shell", "settings", "put", "system", key, String(value)])
+            guard result.status == 0 else {
+                throw DriverError.badResponse(status: Int(result.status), body: "failed to write \(key): \(result.tail)")
+            }
+        }
+    }
+
     /// 起動に使う `monkey` は終わりに回転の設定を書き換える(固定を解く 1/0→1/1・auto を切る 0/1→0/0・縦へ落とす 1/0→0/0。実測)ので、
     /// 起動の前の両設定を**固定か auto かに関わらず**控える。読めなければ nil(何もしない)
     private func rotationSettingsBeforeLaunch() -> (userRotation: Int, accelerometerRotation: Int)? {
