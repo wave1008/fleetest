@@ -42,21 +42,28 @@ final class AndroidPointScaleTests: XCTestCase {
         let source = try String(
             contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidDriver.swift"),
             encoding: .utf8)
-        guard let range = source.range(of: "public var pointScale: Double {") else {
-            return XCTFail("pointScale の宣言が見つからない(この走査を見直すこと)")
-        }
-        var depth = 0
-        var end = range.upperBound
-        for index in source.indices[range.lowerBound...] {
-            if source[index] == "{" { depth += 1 }
-            if source[index] == "}" {
-                depth -= 1
-                if depth == 0 { end = index; break }
+        // pointScale は読みの関数(readDensityIfKnown)を通し、その関数がデバイスの密度を読む
+        func body(after declaration: String) -> String? {
+            guard let range = source.range(of: declaration) else { return nil }
+            var depth = 0
+            var end = range.upperBound
+            for index in source.indices[range.lowerBound...] {
+                if source[index] == "{" { depth += 1 }
+                if source[index] == "}" {
+                    depth -= 1
+                    if depth == 0 { end = index; break }
+                }
             }
+            return String(source[range.upperBound..<end])
         }
-        let body = String(source[range.upperBound..<end])
-        XCTAssertTrue(body.contains("displayDensity()"),
-                      "pointScale がデバイスの密度を見ていない(床の換算が効かなくなる): \(body)")
+        guard let scale = body(after: "public var pointScale: Double {"),
+              let read = body(after: "func readDensityIfKnown() -> Double? {") else {
+            return XCTFail("pointScale / readDensityIfKnown の宣言が見つからない(この走査を見直すこと)")
+        }
+        XCTAssertTrue(scale.contains("readDensityIfKnown()"),
+                      "pointScale が密度の読みを通っていない(床の換算が効かなくなる): \(scale)")
+        XCTAssertTrue(read.contains("displayDensity()"),
+                      "密度の読みがデバイスの密度を見ていない(床の換算が効かなくなる): \(read)")
     }
 
     /// **読めなかった回の 1 を控えない**: 失敗 → 成功の順に引いて、成功した値が返ること
