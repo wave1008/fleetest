@@ -279,6 +279,14 @@ extension RunCommonOptions {
     /// デバイスの machine による自動ディスパッチは --profile がある側でしか見ないので、ここは引数だけから
     /// 決まる(ファイル I/O が要らない = validate() に置ける)。`hasFleet`: run だけ(各エントリが自分の
     /// --profile を持つので「プロファイル無し」判定は誤り)。続けて `--all-machines` の併用検査
+    /// ランナーのクローンの中で、発行側視点のプロファイルからデバイスを選ばせない(DR-244)。dry-run はデバイスに触れないので通す。
+    /// run と api run が同じ判定・同じ門で呼ぶ(片方だけ変えない)
+    func rejectIfRunnerClone(project: TestProject, runner: String?, dryRun: Bool) throws {
+        guard !dryRun else { return }
+        try RunnerCloneProjectCheck.rejectIfRunnerClone(project: project, deviceMachine: deviceMachine,
+                                                        explicitLocalRunner: MachineDispatch.isExplicitLocal(runner))
+    }
+
     func validateRunnerAndMachines(runner: String?, hasFleet: Bool) throws {
         if profile == nil, !hasFleet, let target = runner, !MachineDispatch.isExplicitLocal(target) {
             throw ValidationError("--runner requires --profile")

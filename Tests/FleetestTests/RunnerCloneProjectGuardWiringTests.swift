@@ -12,17 +12,19 @@ final class RunnerCloneProjectGuardWiringTests: XCTestCase {
     }
 
     func testRunAndApiRunCallTheGuardAndSkipDryRun() throws {
+        // 判定と dry-run の門は共通のオプションの1箇所(CLAUDE.md「両方で同じ意味の検査は RunCommonOptions へ」)
         for path in ["Sources/fleetest/Fleetest.swift", "Sources/fleetest/ApiRunCommand.swift"] {
             let code = try source(path)
-            XCTAssertEqual(code.components(separatedBy: "RunnerCloneProjectCheck.rejectIfRunnerClone").count - 1, 1,
+            XCTAssertEqual(code.components(separatedBy: "common.rejectIfRunnerClone(").count - 1, 1,
                            "\(path) がランナーのクローンの検査を1回呼んでいない")
-            XCTAssertTrue(code.contains("if !dryRun {\n            try RunnerCloneProjectCheck")
-                          || code.contains("if !dryRun { try RunnerCloneProjectCheck"),
-                          "\(path): 検査は dry-run を除いた分岐の中")
-            // `--runner local` の明示は通す(Scripts/e2ex.sh・e2ey.sh の --on がランナーのクローンの中で回す運用)
-            XCTAssertTrue(code.contains("explicitLocalRunner: MachineDispatch.isExplicitLocal(runner)"),
-                          "\(path): --runner local の明示を検査へ渡していない")
+            XCTAssertTrue(code.contains("runner: runner, dryRun: dryRun)"), "\(path): --runner と dry-run を渡していない")
+            XCTAssertFalse(code.contains("RunnerCloneProjectCheck.rejectIfRunnerClone"), "\(path): 共通の検査を通さずに直に呼んでいる")
         }
+        let common = try source("Sources/fleetest/RunCommonOptions.swift")
+        XCTAssertTrue(common.contains("guard !dryRun else { return }"), "検査は dry-run を除いた分岐の中")
+        // `--runner local` の明示は通す(Scripts/e2ex.sh・e2ey.sh の --on がランナーのクローンの中で回す運用)
+        XCTAssertTrue(common.contains("explicitLocalRunner: MachineDispatch.isExplicitLocal(runner)"),
+                      "--runner local の明示を検査へ渡していない")
     }
 
     func testDeviceCommandsHaveNoRunnerExemption() throws {
