@@ -249,4 +249,13 @@ final class TapTargetDrawnOverTests: XCTestCase {
         guard case .failed(let message) = outcome.status else { return XCTFail("同じ id の本物の覆いを見逃した: \(outcome.status)") }
         XCTAssertTrue(message.contains("did not touch"), message)
     }
+
+    /// 枠に重なるどの要素の文字とも合わない行(読み違い)が混じった読みでは手前を決めない = 撃つ。
+    /// 破ると: iPad Pro の横の E2EY A13 で、覆うボタンの枠が「行 Q03 | 覆写¥ダン」(自分の文字の読み違い)と読め、押せるボタンを断った
+    func testUnexplainedLineInTheReadingDoesNotRefuse() async {
+        let log = CallLog()
+        let outcome = await tap(read: ["Ja", "Jqpzn"], isAndroid: false, framework: .swiftUI, log: log)
+        guard case .passed = outcome.status else { return XCTFail("読み違いの混じった読みで断った: \(outcome.status)") }
+        XCTAssertTrue(log.entries.contains { $0.contains(".tap(") }, "\(log.entries)")
+    }
 }

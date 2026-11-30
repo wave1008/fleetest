@@ -351,8 +351,26 @@ extension StepExecutor {
             return nil
         case .read(let ownTextReadable, let reading):
             guard !ownTextReadable else { trace(.coverDrawnCheck, ["reason": "own-text-readable"]); return nil }
+            // **枠に重なるどの要素の文字とも合わない行が読めた回は手前を決めない**(読み違いが混じっている = 対象自身の文字が
+            // 化けた可能性を消せない)。iPad Pro の横の E2EY A13 で覆うボタンの枠が「行 Q03 | 覆写¥ダン」(自分の「覆うボタン」の読み違い)と読め、
+            // 自分が読めない側に倒れて押せるボタンを断った。シートの別の行など木にある文字の行は説明がつくので従来どおり
+            let overlapping = elements.filter { ScrollGeometry.intersection($0.frame, target.frame) != nil }.compactMap(Self.drawnText)
+            let unexplained = reading.lines.filter { line in
+                !RegionText.readable(expected: ownText, lines: [line])
+                    && !overlapping.contains { RegionText.readable(expected: $0, lines: [line]) }
+            }
+            guard unexplained.isEmpty else {
+                trace(.coverDrawnCheck, ["reason": "unexplained-line", "lines": reading.lines.joined(separator: " | ")])
+                return nil
+            }
             let drawn = candidates.first { RegionText.readable(expected: $0.text, lines: reading.lines) }
-            if drawn == nil { trace(.coverDrawnCheck, ["reason": "no-cover-text-readable"]) }
+            if let drawn {
+                // 手前と読んだ回の材料(読んだ行・対象と覆いの枠)。判定には使わない = 断りが事実か測る口(iPad Pro の横で覆うボタンを断った形)
+                trace(.coverDrawnCheck, ["reason": "cover-text-readable", "lines": reading.lines.joined(separator: " | "),
+                                         "target": Self.traceRectText(target.frame), "cover": Self.traceRectText(drawn.element.frame)])
+            } else {
+                trace(.coverDrawnCheck, ["reason": "no-cover-text-readable"])
+            }
             return drawn
         }
     }
