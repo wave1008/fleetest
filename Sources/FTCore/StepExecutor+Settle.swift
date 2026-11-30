@@ -790,7 +790,10 @@ extension StepExecutor {
     /// Android の下端のジェスチャ帯(ホーム・アプリ切替)の中から始まるスクロールの払いを帯の外へ寄せる(`ScrollGeometry.clearingBottomGestureBand(path:)`)。
     /// 寄せられない(枠が帯より上に出ていない)なら撃たずに断る —— 帯の中の払いはアプリを背面へ回す
     func clearingBottomGestureBand(_ path: FTSwipePath, frame: FTRect, screen: FTRect) async throws -> FTSwipePath {
-        guard isAndroid, let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return path }
+        // 始点が帯の高さの上限より上なら問い合わせない(横向きは帯を控えないので、払うたびに dumpsys を撃つ = tap と同じ前置きの篩い)
+        guard isAndroid,
+              path.fromY >= screen.y + screen.height - BottomGestureBandTap.maxBandHeightDp * driver.pointScale,
+              let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return path }
         let cleared = ScrollGeometry.clearingBottomGestureBand(path: path, frame: frame, screen: screen, bottom: band.bottom)
         guard cleared.moved else { return path }
         guard let moved = cleared.path else {

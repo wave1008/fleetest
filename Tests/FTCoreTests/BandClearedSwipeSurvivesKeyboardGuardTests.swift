@@ -7,8 +7,13 @@ import XCTest
 private final class BandSwipeDriver: AppDriver {
     private(set) var swipePaths: [FTSwipePath?] = []
     let screen = FTRect(x: 0, y: 0, width: 1080, height: 2220)
+    var pointScale: Double { 2.75 }   // Pixel 3a の px/dp
+    private(set) var bandQueries = 0
 
-    func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? { (left: 78, right: 78, bottom: 88) }
+    func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
+        bandQueries += 1
+        return (left: 78, right: 78, bottom: 88)
+    }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { swipePaths.append(path) }
     func swipe(_ direction: FTSwipeDirection) async throws { swipePaths.append(nil) }
     func snapshot() async throws -> SnapshotResponse {
@@ -44,5 +49,19 @@ final class BandClearedSwipeSurvivesKeyboardGuardTests: XCTestCase {
         XCTAssertEqual(sent.fromY, (2093 + 2132) / 2, "寄せた軌跡がキーボード避けで元へ戻った")
         XCTAssertLessThan(sent.fromY, 2132)
         XCTAssertTrue(sut.swipeBridgeNoteThisStep?.contains(StepExecutor.scrollStartBottomBandNote) == true)
+    }
+
+    /// 始点が帯の高さの上限(48dp)より上の払いは帯を問い合わせない(横向きは帯を控えないので、払うたびに dumpsys を撃っていた)
+    func testASwipeFarAboveTheBottomDoesNotQueryTheBand() async throws {
+        let driver = BandSwipeDriver()
+        let sut = StepExecutor(driver: driver, typeDriver: nil, isAndroid: true, tunables: RunTunables())
+        let list = FTRect(x: 0, y: 400, width: 1080, height: 1200)
+        let path = FTSwipePath(fromX: 540, fromY: 1400, toX: 540, toY: 600, region: list)
+        sut.lastScrollPathScreen = (path, driver.screen)
+        var phase = StepExecutor.PhaseAccumulator()
+        _ = try await sut.swipeWithFallback(.up, intent: .search, path: path, guardingKeyboardIn: try await driver.snapshot(),
+                                            step: FlowStep(), phase: &phase)
+        XCTAssertEqual(driver.bandQueries, 0)
+        XCTAssertEqual(driver.swipePaths.first??.fromY, 1400)
     }
 }
