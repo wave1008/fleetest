@@ -55,7 +55,7 @@ final class UserFacingSpellingTests: XCTestCase {
         ("見本", "テンプレート画像 / 学習用画像"), ("折り返しの下", "画面外"), ("関門", "ゲート"),
         ("配布口", "配布元"), ("後始末", "後処理"),
         ("(?<![判中診遮横決])断わ?[らりるれろっ]", "失敗にする / 受け付けない / 実行しない"), ("名指(?!定)", "名前を挙げる / 指定する"),
-        ("(?<!API を)叩[いかきくけ]", "タップする"),
+        ("(?<!API[ 　]?を)叩[いかきくけこ]", "タップする"),
     ]
     private static let insiderTermRules: [Rule] = insiderTerms.flatMap { term in [
         Rule(pattern: term.pattern, replacement: term.replacement, applies: { isUserDocJa($0) || isNlsJa($0) }, jaStringsOnly: false),
@@ -122,7 +122,8 @@ final class UserFacingSpellingTests: XCTestCase {
             XCTAssertEqual(found, banned, sample)
         }
         let knock = try NSRegularExpression(pattern: try XCTUnwrap(Self.insiderTerms.first { $0.pattern.contains("叩") }).pattern)
-        for (sample, banned) in [("ボタンを叩く", true), ("叩き直す", true), ("外部の API を叩く", false)] {
+        for (sample, banned) in [("ボタンを叩く", true), ("叩き直す", true), ("ボタンを叩こう", true),
+                                 ("外部の API を叩く", false), ("外部のAPIを叩く", false), ("外部の API　を叩く", false)] {
             let found = knock.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
             XCTAssertEqual(found, banned, sample)
         }

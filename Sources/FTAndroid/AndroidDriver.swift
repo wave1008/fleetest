@@ -778,10 +778,13 @@ public final class AndroidDriver: AppDriver {
     /// 木は px で来るので、**pt/dp で決めた床を px へ換算する倍率**(= 表示密度)。
     /// 端末ごとに固定なので1度だけ引く(`wm density` の adb 往復をタップのたび払わない)。
     /// 引けなければ 1 = 換算しない側(嘘の倍率を作らない)
-    public var pointScale: Double {
+    public var pointScale: Double { readDensityIfKnown() ?? 1 }
+
+    /// 読めた密度(px/dp)。読めなければ nil。**読めた回だけ控える**(adb の一時的な失敗の 1 を控えると、以後ずっと dp の床が
+    /// px として使われる)。「読めたか」と値を1回の読みで返す(`pointScale` の 1 からは mdpi と読めなかった回を区別できない)
+    func readDensityIfKnown() -> Double? {
         if let cachedPointScale { return cachedPointScale }
-        // **読めた回だけ控える**(adb の一時的な失敗の 1 を控えると、以後ずっと dp の床が px として使われる)
-        guard let value = displayDensity() else { return 1 }
+        guard let value = displayDensity() else { return nil }
         cachedPointScale = value
         return value
     }
@@ -812,19 +815,27 @@ public final class AndroidDriver: AppDriver {
         // ジェスチャナビの帯(それ以下)の上限。実測した値ではない(尽きたら dump の値を読む側を足す)。
         // **密度が読めなかった回だけ**最大の段で見積もる(`unknownDensityScale`。1 のまま 48px に細めると帯の中を素通しする)。
         // 読めた密度(mdpi の 1.0 を含む)はその値 = 本当の mdpi の帯を 4 倍に広げて払いを断らない
-        let scale = pointScale
-        let densityKnown = cachedPointScale != nil
-        let bottomFallback = Self.bottomBandFallbackPx(readDensity: densityKnown ? scale : nil)
-        var value: (left: Double, right: Double, bottom: Double)?
-        if case .exited(let status, let output) = outcome, status == 0 {
-            value = AndroidBackGestureEdges.parse(output, bottomFallback: bottomFallback)
+        let readDensity = readDensityIfKnown()
+        var output: String?
+        if case .exited(let status, let text) = outcome, status == 0 { output = text }
+        let read = Self.readBottomBand(dumpsys: output, readDensity: readDensity)
+        if read.value == nil {
+            lastBackGestureBandReadFailure = AndroidBackGestureEdges.unreadReason(
+                outcome, bottomFallback: Self.bottomBandFallbackPx(readDensity: readDensity))
         }
-        if value == nil {
-            lastBackGestureBandReadFailure = AndroidBackGestureEdges.unreadReason(outcome, bottomFallback: bottomFallback)
-        }
-        // 密度が読めなかった回は控えない(見積もりのフォールバックを、密度が読めた後まで持ち越さない)
-        if portrait, densityKnown, let value { cachedBackGestureEdgeWidths = value }
-        return value
+        if portrait, read.cacheable, let value = read.value { cachedBackGestureEdgeWidths = value }
+        return read.value
+    }
+
+    /// ダンプから帯を読む(I/O 抜き)。`cacheable` = 控えてよいか: 密度が読めなかった回の見積もりのフォールバックを使った値だけは
+    /// 控えない(密度が読めた後まで持ち越さない)。ダンプが高さを申告した値・フォールバックを使わなかった値は密度に依らず控える
+    static func readBottomBand(dumpsys: String?, readDensity: Double?)
+        -> (value: (left: Double, right: Double, bottom: Double)?, cacheable: Bool) {
+        guard let dumpsys else { return (nil, false) }
+        let value = AndroidBackGestureEdges.parse(dumpsys, bottomFallback: bottomBandFallbackPx(readDensity: readDensity))
+        let reportedOnly = AndroidBackGestureEdges.parse(dumpsys, bottomFallback: 0)
+        let usedFallback = (value?.bottom ?? 0) > 0 && reportedOnly?.bottom == 0
+        return (value, value != nil && (readDensity != nil || !usedFallback))
     }
 
     public func backGestureBandReadFailure() -> String? { lastBackGestureBandReadFailure }

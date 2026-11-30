@@ -310,7 +310,8 @@ public enum ProfileWorkerFactory {
     /// 次のシナリオの前に向きを戻す(DR-248)。iOS は前のシナリオが向きを戻せなかった台(`OrientationRestoreRequests`)を縦へ、
     /// Android は前の子が `scenarioFinished` を出さずに終わった台(`AndroidRotationRestoreRequests`)の回転の設定を run の最初の値へ。
     /// iOS: 前面のアプリを activate しない(観測しただけの相手へ画面を動かす操作を撃たない)—— 前面がアプリでなければ
-    /// ブリッジが 422 で断り、その事実を1行言う。**戻せなかったら要求を戻して次のシナリオの前にまた試す**が、続けて
+    /// ブリッジが 422 で断るので、デバイスの向きだけを1回縦へ戻す(`setDeviceOrientation`)。その事実を1行言う。
+    /// **戻せなかったら要求を戻して次のシナリオの前にまた試す**が、続けて
     /// `OrientationRestoreRequests.maxConsecutiveRestoreFailures` 回失敗したら諦める(同じ空振りを毎回繰り返さない)。
     /// Android: adb で設定を書く。失敗はその1行を言い、要求は戻さない(run の終わりの戻しが最初の値と違えば書き直す)
     static func restoreOrientationBeforeScenario(worker: RunWorker) async -> String? {

@@ -13,4 +13,34 @@ final class BottomBandFallbackTests: XCTestCase {
     func testUnreadDensityUsesTheLargestBucket() {
         XCTAssertEqual(AndroidDriver.bottomBandFallbackPx(readDensity: nil), 192)
     }
+
+    private let noHeight = """
+          EdgeBackGestureHandler:
+            mIsGestureHandlingEnabled=true
+            mEdgeWidthLeft=78
+            mEdgeWidthRight=78
+          mLastReportedConfig=
+        """
+    private var withHeight: String { noHeight.replacingOccurrences(of: "mEdgeWidthRight=78", with: "mEdgeWidthRight=78\n            mBottomGestureHeight=88") }
+
+    /// 密度が読めなかった回に見積もりのフォールバックを使った帯は控えない(密度が読めた後まで 192px を持ち越さない)
+    func testFallbackFromAnUnreadDensityIsNotCached() {
+        let read = AndroidDriver.readBottomBand(dumpsys: noHeight, readDensity: nil)
+        XCTAssertEqual(read.value?.bottom, 192)
+        XCTAssertFalse(read.cacheable)
+    }
+
+    /// ダンプが高さを申告した値は、密度が読めなくても控える(毎回 dumpsys を払わない)
+    func testReportedHeightIsCachedEvenWithoutDensity() {
+        let read = AndroidDriver.readBottomBand(dumpsys: withHeight, readDensity: nil)
+        XCTAssertEqual(read.value?.bottom, 88)
+        XCTAssertTrue(read.cacheable)
+    }
+
+    /// 読めた密度 1.0(mdpi)はその値のフォールバックで控える
+    func testReadDensityOneIsUsedAndCached() {
+        let read = AndroidDriver.readBottomBand(dumpsys: noHeight, readDensity: 1)
+        XCTAssertEqual(read.value?.bottom, 48)
+        XCTAssertTrue(read.cacheable)
+    }
 }
