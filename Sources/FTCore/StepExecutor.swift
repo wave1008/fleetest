@@ -933,6 +933,7 @@ public final class StepExecutor {
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []
         scrollFrameViaXCUITestTreeThisStep = nil
+        scrollFrameViaXCUITestTreeVertical = nil
         rendererAsksThisStep = [:]
         absenceReadWhileStoppedThisStep = nil
         firstFrameBlankObserved = false
@@ -1402,6 +1403,8 @@ public final class StepExecutor {
     /// このステップの明示 scrollFrame を XCUITest の木で解いたときの元のセレクタ(DR-241)。step の側は `scrollFrameRect` に置き換わるので、
     /// 払うたびの「容器が消えたか」(`scrollFrameGone`)はこれで XCUITest の木を引き直す
     var scrollFrameViaXCUITestTreeThisStep: FlowLocator?
+    /// 上の容器を解いたときの払う軸(払った後の引き直しも同じ軸で選ぶ)
+    var scrollFrameViaXCUITestTreeVertical: Bool?
     /// このステップの失敗の素性。**最初に立てたものを残す**(内側の救済経路が後から
     /// 別の理由で落ちても、読み手が知りたいのは最初に何が起きたか)
     var failureKindThisStep: StepFailureKind?

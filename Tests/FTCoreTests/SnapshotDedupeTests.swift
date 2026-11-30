@@ -103,6 +103,18 @@ final class SnapshotDedupeTests: XCTestCase {
         XCTAssertEqual(merged[0].type, "other")
     }
 
+    /// スクロールの申告(広さ・向き)は中身(B)のもの。包み(A)へ写す(OI-448: 落とすと RN の in-app の木で軸の判定の材料が消えた)
+    func testWrapperScrollMergeCarriesTheScrollExtentAndActions() {
+        let a = element(ref: 1, type: "other", id: "shelf_0", x: 16, y: 180, w: 370, h: 120)
+        var b = element(ref: 2, type: "other", id: nil, x: 16, y: 180, w: 370, h: 120, scrollable: true)
+        b.scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: 740, contentHeight: 120, visibleWidth: 370, visibleHeight: 120)
+        b.scrollActions = ["left", "right"]
+        let merged = SnapshotDedupe.wrapperScrollMerge([a, b])
+        XCTAssertEqual(merged.count, 1)
+        XCTAssertEqual(merged[0].scrollExtent?.contentWidth, 740)
+        XCTAssertEqual(merged[0].scrollActions, ["left", "right"])
+    }
+
     /// B にラベルがあると「別の情報を持つ要素」なので統合しない
     func testWrapperScrollMergeSkipsWhenBHasALabel() {
         let a = element(ref: 1, type: "Other", id: "list_rows", x: 16, y: 251, w: 370, h: 431)

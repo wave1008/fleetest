@@ -51,17 +51,22 @@
 - 直し(4f6abb9e1): `.visiblePart` で撃つ点の本物の当たり判定(`touchLands`)を聞き、対象に届かず別の要素に届くと言い切れたら断る形を足した(単体テスト・変異は緑)。**デバイスで効いていない**: 手元 -06(E2EY-RN・横向き・`setTextSize(.extraLarge)`)で `tap("#row_main_15")` は今も「touched the part of the target not covered by #queue_row_00」の ✅(1/1・`_work/explore-20261130/verify/v2.log`)。聞く相手の組み立て(点を含む系統外の要素)にシートが入らないのか、`touchLands` の答えが「分からない」なのかは測っていない
 - 次の一手: 同じ画面で撃つ点の `POST /touchlands` を手で撃ち、聞いた ref と答え(lands・unresolved・axHit)を読む
 
-### OI-448 型だけの `withScrollRight(scrollFrame: ".scrollView")` が、先頭に一致した縦の一覧を枠に選び、別の棚を送って赤(RN・CMP の iOS の入れ子)
+### OI-448 型だけの `withScrollRight(scrollFrame: ".scrollView")` が、払う軸に送れない枠を選び別の棚を送って赤(CMP の iOS の入れ子・xcuitest モード。RN の inapp-boost は解消)
 - 状態: 再現済み
-- 確認: f8c23bbc6(2026-11-30)
+- 確認: 作業ツリー(2026-11-30・f8c23bbc6 の後)
 - 属性: 要測定
 - 運用: 回避可 — 横の棚を id で名指す(`scrollFrame: "#shelf_0"`)
 - 優先度: 中 — 型どおりに書くと赤(撃って別の容器を動かす = 黙らない)
 
 出典: 探索的テスト(2026-11-30 未明の5周目・版 9d0cc0598・`_work/explore-20261130/`) の iultra F2
-- 観測: E2EY-RN 4/4・E2EY-CMP 4/4(xcuitest でも同じ)。縦の一覧 `#list_nested` を枠に選び、その中央の別の棚を横の端まで送って「枠が動いた・端に着いた」と数えた。Flutter は「枠は縦にしか送れない」と軸を正しく言う
-- 直し(f8c23bbc6): 探索の枠の解決にも flick と同じ `ScrollFrameResolution.resolve(_:in:vertical:)`(払う軸に送れる一致へ移る)を通した(単体テストは緑)。**デバイスで効いていない**: 手元 -06 の E2EY-RN で今も「matched 6 elements; the first one (16,157 370x701) was used」で赤(1/1)。RN の in-app の木の縦の一覧が向きの申告も内容の広さ(`scrollExtent`)も持たず移る条件に当たらないのか、別の経路で枠を決めているのかは測っていない
-- 次の一手: 同じ画面の in-app の木を `fleetest snapshot --json` で採り、6つの一致の `scrollActions` と `scrollExtent` を読む
+- 観測: E2EY-RN 4/4・E2EY-CMP 4/4(xcuitest でも同じ)。Flutter は「枠は縦にしか送れない」と軸を正しく言う
+- 原因(2026-11-30 にデバイスで観測・`_work/oi448-20261130/`): どちらも in-app の木の型が `other` で `.scrollView` が当たらず、XCUITest の木で枠を解く経路(DR-241)へ回る。
+  RN: XCUITest の木は6つの scrollView を持つが向きも広さも無く、先頭の縦の一覧を採った。加えて in-app の木の広さは、RN の包みと中身を畳む `SnapshotDedupe.wrapperScrollMerge` が写さずに捨てていた(CLI の生の木 43 要素には広さがあり、実行中の木 30 要素には無かった)。
+  CMP: XCUITest の木の scrollView は全画面(0,0 402x874)の1つだけ(in-app が中身 0x0 として外す Compose の容器)で、その中央(`#shelf_1`)を払った。in-app の木には棚と一覧が広さ付きで載る
+- 処理(RN の inapp-boost): 畳むときに広さ・向きを包みへ写し、XCUITest の木で解くときは同じ枠(1pt 以内)の in-app の要素の広さを借りて払う軸に送れる一致へ移すようにした(払う軸は呼び手が渡す = 探索の step は向きを持たない)。-06 で再現シナリオが緑・iOS の inapp-boost の RN・iOS の6対象が全部緑
+- 残り: ①CMP の inapp-boost(候補が全画面の1つだけ = 借りても移る先が無い) ②xcuitest モード(in-app の木が無い)
+- 次の一手(CMP): 「XCUITest の木で解いた枠が in-app の木のどの scrollable とも重ならず、in-app の木が scrollable を持つときは採らない」で見分けられるかを、DR-241 の形(E2E-iOS の SwiftUI `TabView(.page)` = XCUITest `collectionView`・in-app `other`)の in-app の木に同じ枠の scrollable があるかで先に確かめる(無ければ規則にしない)
+- 検証の所要(11/30): 原因の観測と直しの確かめで約1時間(デバイス実行は1回 約1分・6対象の回帰 約15分)
 
 ### OI-442 Pixel 3a(実機)で、回転したシナリオがある run の途中に自動回転の設定が 0/0 になり、run の終わりまで残る(run の終わりにホストが戻す)
 - 状態: 再現済み

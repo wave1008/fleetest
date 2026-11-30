@@ -125,7 +125,8 @@ extension StepExecutor {
         // 静止の確認(静止した画面で2枚・約 130ms)は scrollDown/scrollUp のたび毎回払う
         let settledBefore = try await settledSignature(phase: &phase)
         if settledBefore.changed { noteCodesThisStep.insert(.settledBeforeGesture) }
-        var step = await scrollFrameFromXCUITestTree(step, inApp: settledBefore.snapshot, phase: &phase)
+        var step = await scrollFrameFromXCUITestTree(step, inApp: settledBefore.snapshot,
+                                                    vertical: direction == .up || direction == .down, phase: &phase)
         var latest: SnapshotResponse? = settledBefore.snapshot
         for _ in 0..<times {
             // **明示 scrollFrame が解決できないなら、ここで打ち切る(1本も振らない)**。
@@ -261,7 +262,8 @@ extension StepExecutor {
         if limit > 0, step.scrollFrame != nil, typeDriver != nil {
             let first = try await settledSignature(phase: &phase)
             carried = first
-            step = await scrollFrameFromXCUITestTree(step, inApp: first.snapshot, phase: &phase)
+            step = await scrollFrameFromXCUITestTree(step, inApp: first.snapshot,
+                                                    vertical: direction == .up || direction == .down, phase: &phase)
         }
         for _ in 0..<limit {
             let settled: (signature: String, snapshot: SnapshotResponse, settled: Bool, changed: Bool)
@@ -497,7 +499,7 @@ extension StepExecutor {
             let settled = try await settledSignature(phase: &phase)
             if settled.changed { noteCodesThisStep.insert(.settledBeforeGesture) }
             let snapshot = settled.snapshot
-            step = await scrollFrameFromXCUITestTree(step, inApp: snapshot, phase: &phase)
+            step = await scrollFrameFromXCUITestTree(step, inApp: snapshot, vertical: kind.isVertical, phase: &phase)
             let container: FTRect?
             if let rect = step.scrollFrameRect {
                 container = rect

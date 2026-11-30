@@ -72,6 +72,10 @@ public enum SnapshotDedupe {
             guard b.identifier == nil, b.label == nil, b.value == nil,
                   b.scrollable == true, nearlyEqual(a.frame, b.frame) else { continue }
             result[aIndex].scrollable = true
+            // スクロールの申告は中身(b)のもの。写さないと包みの広さ・向きが消え、軸の判定(ScrollFrameResolution)と
+            // 見切れの案内(ScrollOffHint)が RN の in-app の木で材料なしになる(OI-448: CLI の生の木には広さがあった)
+            if result[aIndex].scrollExtent == nil { result[aIndex].scrollExtent = b.scrollExtent }
+            if result[aIndex].scrollActions == nil { result[aIndex].scrollActions = b.scrollActions }
             if result[aIndex].type == "other" && b.type != "other" {
                 result[aIndex].type = b.type
             }

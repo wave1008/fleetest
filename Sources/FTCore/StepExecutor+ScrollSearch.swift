@@ -1248,7 +1248,8 @@ extension StepExecutor {
             try await dismissInterruption(in: &snapshot, phase: &phase)
             // 明示 scrollFrame を XCUITest の木で解く(DR-241)のは、この周の案内(cover.scope)を作る前
             if attempt == 0 {
-                step = await scrollFrameFromXCUITestTree(step, inApp: snapshot, phase: &phase)
+                step = await scrollFrameFromXCUITestTree(step, inApp: snapshot,
+                                                         vertical: direction == .up || direction == .down, phase: &phase)
                 searchStep = step
             }
             cover.hint = Self.coverReportHint(snapshot)

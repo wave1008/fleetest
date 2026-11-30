@@ -51,6 +51,31 @@ public enum ScrollFrameResolution {
         return picked
     }
 
+    /// 広さを持たない木(XCUITest の木)で `resolve(_:in:vertical:)` を引く。広さの無い一致へ、`extentsFrom`(同じ画面の in-app の木 =
+    /// 同じ pt の座標)で**枠が同じ(1pt 以内)要素がちょうど1つ**広さを持つときだけ、その広さを借りる(2つ以上なら割れうるので借りない)。
+    /// 実測(E2EY-RN の iOS 入れ子・inapp-boost): in-app の型は全部 `other` で `.scrollView` が当たらず XCUITest の木で解くが、XCUITest の木は
+    /// 向きも広さも申告せず、先頭の縦の一覧(370x701)を横に払った。in-app の木の同じ枠は縦の一覧 content 370 = visible 370・棚 740 > 370
+    public static func resolve(_ locator: FlowLocator, in tree: SnapshotResponse, vertical: Bool,
+                               extentsFrom inApp: SnapshotResponse) -> ElementInfo? {
+        let donors = inApp.elements.filter { $0.scrollExtent != nil }
+        guard !donors.isEmpty else { return resolve(locator, in: tree, vertical: vertical) }
+        var borrowed = tree
+        borrowed.elements = tree.elements.map { element in
+            guard element.scrollExtent == nil else { return element }
+            let same = donors.filter { sameFrame($0.frame, element.frame) }
+            guard same.count == 1 else { return element }
+            var copy = element
+            copy.scrollExtent = same[0].scrollExtent
+            return copy
+        }
+        guard let picked = resolve(locator, in: borrowed, vertical: vertical) else { return nil }
+        return tree.elements.first { $0.ref == picked.ref } ?? picked
+    }
+
+    private static func sameFrame(_ a: FTRect, _ b: FTRect) -> Bool {
+        abs(a.x - b.x) <= 1 && abs(a.y - b.y) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
+    }
+
     /// 容器の中身が払う軸に見えている広さを越えるか(1 = 端数の遊び。座標系は枠と同じ)。広さの申告が無ければ nil
     static func extentOverflows(_ element: ElementInfo, vertical: Bool) -> Bool? {
         guard let e = element.scrollExtent else { return nil }

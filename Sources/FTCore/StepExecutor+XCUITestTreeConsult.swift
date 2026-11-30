@@ -153,12 +153,14 @@ extension StepExecutor {
     /// 型の出方が両ブリッジで割れる(`TabView(.page)` = XCUITest `collectionView` / in-app `other`)ので、MCP の木で書いた
     /// `.collectionView#pager_main` が本番だけ「matched nothing」になった。押せるかを聞くのは XCUITest の木がモーダルの裏も残すため
     /// (裏の容器の枠を払うと手前の物を撃つ)。**払う前(最初の読み)だけ呼ぶ**。払った後は `scrollFrameGone` が毎回引き直す
-    func scrollFrameFromXCUITestTree(_ step: FlowStep, inApp snapshot: SnapshotResponse,
+    /// `vertical` = 払う軸(探索は step.direction を持たず探索の向きで払うので、呼び手が渡す)。nil = 軸を見ない(先頭の一致の規則のまま)
+    func scrollFrameFromXCUITestTree(_ step: FlowStep, inApp snapshot: SnapshotResponse, vertical: Bool?,
                                      phase: inout PhaseAccumulator) async -> FlowStep {
         guard !isAndroid, Self.scrollFrameUnresolved(step, in: snapshot), let locator = step.scrollFrame,
-              let frame = await hittableScrollFrameInXCUITestTree(locator, phase: &phase) else { return step }
+              let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: vertical, inApp: snapshot, phase: &phase) else { return step }
         noteCodesThisStep.insert(.scrollFrameResolvedViaXCUITestTree)
         scrollFrameViaXCUITestTreeThisStep = locator
+        scrollFrameViaXCUITestTreeVertical = vertical
         var resolved = step
         resolved.scrollFrame = nil
         resolved.scrollFrameRect = frame
@@ -173,7 +175,8 @@ extension StepExecutor {
                          phase: inout PhaseAccumulator) async -> Bool {
         if Self.scrollFrameUnresolved(step, in: snapshot) { return true }
         guard swipesSent > 0, let locator = scrollFrameViaXCUITestTreeThisStep else { return false }
-        guard let frame = await hittableScrollFrameInXCUITestTree(locator, phase: &phase) else {
+        guard let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: scrollFrameViaXCUITestTreeVertical,
+                                                                  inApp: snapshot, phase: &phase) else {
             step.scrollFrame = locator
             step.scrollFrameRect = nil
             return true
@@ -184,10 +187,13 @@ extension StepExecutor {
 
     /// XCUITest の木で解け、XCUITest が押せると答えた容器の枠。注記は言える事実だけ: 一致なし = `xcuitest-tree-no-match` /
     /// 読めない = `xcuitest-tree-unread`(`readAppXCUITestTree`)/ 一致したが押せない・押せるかを答えない = 付けない(セレクタは正しい)
-    private func hittableScrollFrameInXCUITestTree(_ locator: FlowLocator, phase: inout PhaseAccumulator) async -> FTRect? {
+    /// 払う軸が決まっている(`vertical` が nil でない)ときは、in-app の木の広さを借りて払う軸に送れる一致を選ぶ(XCUITest の木は向きも広さも持たない)
+    private func hittableScrollFrameInXCUITestTree(_ locator: FlowLocator, vertical: Bool?, inApp snapshot: SnapshotResponse,
+                                                   phase: inout PhaseAccumulator) async -> FTRect? {
         guard let xcuitest = typeDriver, let bundleID = launchedBundleID,
               let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return nil }
-        guard let found = ScrollFrameResolution.resolve(locator, in: tree) else {
+        guard let found = vertical.map({ ScrollFrameResolution.resolve(locator, in: tree, vertical: $0, extentsFrom: snapshot) })
+                ?? ScrollFrameResolution.resolve(locator, in: tree) else {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
             return nil
         }
