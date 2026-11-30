@@ -23,9 +23,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 塗り順(DR-235)を聞いた結果(名指しを抑える組・検証の注記の確かめ)(`outcome` = answered / unavailable、答えが無ければブリッジの `reason`)
     case semanticsOrder = "semantics-order"
     /// 撃つ前の「覆いの文字が描かれている」確かめ(`coverDrawnOver`)の分かれ目(`reason`)。
-    /// 値: ocr-off / ocr-not-ready / no-screenshot / budget-exhausted / unreadable / own-text-readable / no-cover-text-readable /
+    /// 値: ocr-not-ready / no-screenshot / budget-exhausted / unreadable / own-text-readable / no-cover-text-readable /
     /// unexplained-line(読み違いの行が混じり決めなかった・`lines`)/ cover-text-readable(手前と読んだ・`lines` `target` `cover`)。
-    /// 候補が無い回(ほとんどのタップ)は残さない。inapp-boost で確かめが黙る理由・断りが事実かを測る材料
+    /// 候補が無い回(ほとんどのタップ)と OCR の段を切った回は残さない。inapp-boost で確かめが黙る理由・断りが事実かを測る材料
     case coverDrawnCheck = "cover-drawn-check"
     /// 塗り順のある木の検証で「手前の要素に覆われている」の注記(`covered-by-front-element`)を立てた回の覆いと枠(`cover` `coverFrame` `target`)
     case coveredByFront = "covered-by-front"

@@ -55,4 +55,9 @@ extension DragStartFrontLayerTests {
         XCTAssertEqual(DragStartFrontLayer.visibleViewport(viewport, target: list, in: elements, paintOrderIsReal: true),
                        FTRect(x: 0, y: 141, width: 874, height: 176))
     }
+
+    /// 既定値の固定(根拠は定数の doc。変えるときは窓から外す層・外さない層の両方を実測し直す)
+    func testBandMinimumWidthRatioIsPinned() {
+        XCTAssertEqual(DragStartFrontLayer.bandMinimumWidthRatio, 0.9)
+    }
 }
