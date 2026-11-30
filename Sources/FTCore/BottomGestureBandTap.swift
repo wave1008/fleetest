@@ -10,11 +10,20 @@ public enum BottomGestureBandTap {
     /// 残らずタップのたびに払う)。`AndroidDriver` の帯のフォールバックも同じ値
     public static let maxBandHeightDp: Double = 48
 
-    /// 帯を問い合わせる価値があるか(y が下端から帯の高さの上限の内側)。払いの始点(`StepExecutor.clearingBottomGestureBand`)と共有する。
-    /// **密度が読めない回(`pointScale` が既定の 1 以下)は篩わない** —— AndroidDriver は読めなかった回に 1 を返し(控えない)、
-    /// 48px の篩いは実際の帯(Pixel 3a で 88px)より細く、帯の中の点を問い合わせずに素通しする
+    /// 密度が 1 以下と読めた回に代わりに使う px/dp。Android の標準の密度の段の最大(xxxhdpi = 640dpi = 4.0)。
+    /// AndroidDriver は密度が読めなかった回に 1 を返す(控えない)ので、1 は「mdpi の端末」と「読めなかった」を区別できない。
+    /// 読めなかった側で 48px に細めると実際の帯(Pixel 3a で 88px)の中の点を素通しする = 最大の段で広く取る(mdpi の端末は
+    /// 帯の上限が 48px なのに 192px まで問い合わせる = 問い合わせが少し増えるだけで、取りこぼしはしない)
+    public static let unknownDensityScale: Double = 4
+
+    /// 帯の高さの上限(px)。密度が 1 以下なら `unknownDensityScale` で見積もる
+    public static func maxBandHeightPx(pointScale: Double) -> Double {
+        maxBandHeightDp * (pointScale > 1 ? pointScale : unknownDensityScale)
+    }
+
+    /// 帯を問い合わせる価値があるか(y が下端から帯の高さの上限の内側)。払いの始点(`StepExecutor.clearingBottomGestureBand`)と共有する
     public static func mayLieInBand(y: Double, screen: FTRect, pointScale: Double) -> Bool {
-        pointScale <= 1 || y >= screen.y + screen.height - maxBandHeightDp * pointScale
+        y >= screen.y + screen.height - maxBandHeightPx(pointScale: pointScale)
     }
 
     /// 押す y。寄せない(iOS・中心が帯の外・帯の幅 0)・寄せられない(要素が帯より上に出ていない)なら nil。

@@ -789,8 +789,6 @@ public final class AndroidDriver: AppDriver {
     /// InputInjector が ACTION_SET_TEXT のたび自前で読み返す(DS-4.5「Android のテキスト注入の規律」)
     public var verifiesTypedText: Bool { true }
 
-    static let bottomGestureBandFallbackDp = BottomGestureBandTap.maxBandHeightDp
-
     /// 読めた値(3ボタン navigation の (0,0,0) を含む)は縦向きのときだけ端末ごとに1度控える。**読めなかった回は
     /// 控えない** —— adb の一時的な失敗を控えると、その端末では以後ずっと帯を避けなくなる。
     /// 失敗は投げず除外なし側へ倒す(`AndroidBackGestureEdges.parse` 参照)
@@ -811,8 +809,9 @@ public final class AndroidDriver: AppDriver {
             outcome = .threw(String(describing: error))
         }
         // 下端の帯はダンプに高さが出ない版がある。フォールバックは AOSP の 3ボタンバー高(48dp)=
-        // ジェスチャナビの帯(それ以下)の上限。実測した値ではない(尽きたら dump の値を読む側を足す)
-        let bottomFallback = Self.bottomGestureBandFallbackDp * pointScale
+        // ジェスチャナビの帯(それ以下)の上限。実測した値ではない(尽きたら dump の値を読む側を足す)。
+        // 密度が読めなかった回(1)に 48px へ細めない = 前置きの篩いと同じ見積もり(`BottomGestureBandTap.maxBandHeightPx`)
+        let bottomFallback = BottomGestureBandTap.maxBandHeightPx(pointScale: pointScale)
         var value: (left: Double, right: Double, bottom: Double)?
         if case .exited(let status, let output) = outcome, status == 0 {
             value = AndroidBackGestureEdges.parse(output, bottomFallback: bottomFallback)

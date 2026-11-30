@@ -79,4 +79,22 @@ final class BandClearedSwipeSurvivesKeyboardGuardTests: XCTestCase {
         XCTAssertEqual(driver.bandQueries, 1)
         XCTAssertLessThan(try XCTUnwrap(driver.swipePaths.first ?? nil).fromY, 2132)
     }
+
+    /// tap の前置きの篩いも同じ見積もり: 密度が読めない回でも帯の中の中心は問い合わせて帯より上へ寄せる
+    func testTapWithUnknownDensityStillMovesAboveTheBand() async {
+        let driver = BandSwipeDriver()
+        driver.pointScale = 1
+        let shelf = FTRect(x: 0, y: 2093, width: 1080, height: 94)   // 中心 2140 = 帯 [2132, 2220) の中・48px の篩い(2172)より上
+        let y = await BottomGestureBandTap.tapY(for: shelf, screen: driver.screen, isAndroid: true, driver: driver)
+        XCTAssertEqual(driver.bandQueries, 1)
+        XCTAssertLessThan(try XCTUnwrap(y), 2132)
+    }
+
+    /// 密度 1 と読める端末(mdpi)でも篩いは効く = 画面の中ほどの始点では問い合わせない
+    func testMidScreenStartIsNotQueriedEvenAtDensityOne() {
+        let screen = FTRect(x: 0, y: 0, width: 800, height: 1280)
+        XCTAssertFalse(BottomGestureBandTap.mayLieInBand(y: 640, screen: screen, pointScale: 1))
+        XCTAssertTrue(BottomGestureBandTap.mayLieInBand(y: 1100, screen: screen, pointScale: 1))
+        XCTAssertEqual(BottomGestureBandTap.unknownDensityScale, 4)
+    }
 }
