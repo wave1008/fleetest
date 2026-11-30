@@ -58,7 +58,7 @@ field.type("alice")                // type("#login_id", "alice") と同じ
   コンテナ(Material の `TextInputLayout`)と中身(`TextInputEditText`)に分かれ、`#id` はコンテナ側に
   解決することが多くあります。コンテナをタップしても、必ずしも中の入力欄へフォーカスが移るとは
   限りません。`type` は直前の `tap` の後で焦点が立っていないと判断したときだけ、入力欄を
-  入力欄を指定して入れ直します:
+  指定して入れ直します:
 
   ```
   ✅ type "abc"(typed into textField (the tree showed no focused field after the preceding tap))
