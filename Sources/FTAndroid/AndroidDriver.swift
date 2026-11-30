@@ -810,8 +810,11 @@ public final class AndroidDriver: AppDriver {
         }
         // 下端の帯はダンプに高さが出ない版がある。フォールバックは AOSP の 3ボタンバー高(48dp)=
         // ジェスチャナビの帯(それ以下)の上限。実測した値ではない(尽きたら dump の値を読む側を足す)。
-        // 密度が読めなかった回(1)に 48px へ細めない = 前置きの篩いと同じ見積もり(`BottomGestureBandTap.maxBandHeightPx`)
-        let bottomFallback = BottomGestureBandTap.maxBandHeightPx(pointScale: pointScale)
+        // **密度が読めなかった回だけ**最大の段で見積もる(`unknownDensityScale`。1 のまま 48px に細めると帯の中を素通しする)。
+        // 読めた密度(mdpi の 1.0 を含む)はその値 = 本当の mdpi の帯を 4 倍に広げて払いを断らない
+        let scale = pointScale
+        let densityKnown = cachedPointScale != nil
+        let bottomFallback = Self.bottomBandFallbackPx(readDensity: densityKnown ? scale : nil)
         var value: (left: Double, right: Double, bottom: Double)?
         if case .exited(let status, let output) = outcome, status == 0 {
             value = AndroidBackGestureEdges.parse(output, bottomFallback: bottomFallback)
@@ -819,11 +822,17 @@ public final class AndroidDriver: AppDriver {
         if value == nil {
             lastBackGestureBandReadFailure = AndroidBackGestureEdges.unreadReason(outcome, bottomFallback: bottomFallback)
         }
-        if portrait, let value { cachedBackGestureEdgeWidths = value }
+        // 密度が読めなかった回は控えない(見積もりのフォールバックを、密度が読めた後まで持ち越さない)
+        if portrait, densityKnown, let value { cachedBackGestureEdgeWidths = value }
         return value
     }
 
     public func backGestureBandReadFailure() -> String? { lastBackGestureBandReadFailure }
+
+    /// ダンプに帯の高さが無いときの下端の帯の高さ(px)。`readDensity` は読めた px/dp(読めなかった = nil = 最大の段の見積もり)
+    static func bottomBandFallbackPx(readDensity: Double?) -> Double {
+        BottomGestureBandTap.maxBandHeightDp * (readDensity ?? BottomGestureBandTap.unknownDensityScale)
+    }
 
     public func snapshot() async throws -> SnapshotResponse {
         try await snapshot(bypassingCache: false)

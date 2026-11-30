@@ -65,7 +65,7 @@ final class BandClearedSwipeSurvivesKeyboardGuardTests: XCTestCase {
         XCTAssertEqual(driver.swipePaths.first??.fromY, 1400)
     }
 
-    /// 密度が読めない回(AndroidDriver は 1 を返す)は篩わずに帯を問い合わせる(48px の篩いは実際の帯 88px より細い)
+    /// 密度が読めない回(AndroidDriver は 1 を返す)の篩いは最大の段の見積もり(192px)で、実際の帯 88px の中の始点は問い合わせる
     func testUnknownDensityStillQueriesTheBandForAStartInsideIt() async throws {
         let driver = BandSwipeDriver()
         driver.pointScale = 1

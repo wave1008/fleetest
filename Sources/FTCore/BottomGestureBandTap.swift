@@ -10,10 +10,10 @@ public enum BottomGestureBandTap {
     /// 残らずタップのたびに払う)。`AndroidDriver` の帯のフォールバックも同じ値
     public static let maxBandHeightDp: Double = 48
 
-    /// 密度が 1 以下と読めた回に代わりに使う px/dp。Android の標準の密度の段の最大(xxxhdpi = 640dpi = 4.0)。
-    /// AndroidDriver は密度が読めなかった回に 1 を返す(控えない)ので、1 は「mdpi の端末」と「読めなかった」を区別できない。
-    /// 読めなかった側で 48px に細めると実際の帯(Pixel 3a で 88px)の中の点を素通しする = 最大の段で広く取る(mdpi の端末は
-    /// 帯の上限が 48px なのに 192px まで問い合わせる = 問い合わせが少し増えるだけで、取りこぼしはしない)
+    /// 密度が分からないときの px/dp。Android の標準の密度の段の最大(xxxhdpi = 640dpi = 4.0)。
+    /// 前置きの篩い(`maxBandHeightPx`)は `pointScale` の 1 を「mdpi の端末」と「読めなかった」で区別できない(AndroidDriver は
+    /// 読めなかった回に 1 を返す・控えない)ので、1 以下は広く取る(mdpi の端末は 192px まで問い合わせる = 問い合わせが少し
+    /// 増えるだけで取りこぼさない)。帯の高さそのもののフォールバックは、AndroidDriver が読めなかった回だけにこの値を使う
     public static let unknownDensityScale: Double = 4
 
     /// 帯の高さの上限(px)。密度が 1 以下なら `unknownDensityScale` で見積もる
