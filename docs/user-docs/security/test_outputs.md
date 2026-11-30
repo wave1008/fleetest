@@ -66,7 +66,7 @@ the text that was typed. A report reads fine when opened in VSCode.
 
 Expected result:
 
-- The steps in the report contain text from the app's screen, such as `tap "Login"`.
+- The steps in the report contain text from the app's screen, such as `tap "Login"` (an example from an app that has a login step; you will see your own app's labels).
 - You can play recordings in the "Test Sessions" tab of the VSCode extension.
 - They show the screen text as it was.
 
@@ -86,7 +86,7 @@ In a scenario of your own app that has a login step, change it to read the ID an
 Don't create accounts.json (I will write the values).
 ```
 
-Next, run it unmasked and confirm that the password stays in the output as it is.
+Next, run it unmasked and confirm that the password stays in the output as it is. Read `--profile ios-run` and `TestProjects/project1/` below as your own run profile and project.
 
 ```bash
 ../fleetest/.build/debug/fleetest run --profile ios-run

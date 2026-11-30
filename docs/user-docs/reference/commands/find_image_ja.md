@@ -10,7 +10,7 @@ id もラベルも持たないアイコンのように、セレクタで指せ�
 
 | 関数 | 説明 |
 |---|---|
-| `findImage(label, threshold:, aspectRatioTolerance:, waitSeconds:, scroll:, maxSwipes:)` | 学習用画像に最も近い要素を1つ取得します。見つからなくても失敗せず、空の要素を返します(`.isEmpty` で分岐します)。既定では今の画面を1回だけ見ます(`waitSeconds` 既定 0)。出るのを待つときは `waitSeconds` に秒数を渡します。 |
+| `findImage(label, threshold:, aspectRatioTolerance:, waitSeconds:, scroll:, maxSwipes:)` | 学習用画像に最も近い要素を1つ取得します。見つからなくても失敗せず、空の要素を返します(`.isEmpty` で分岐します)。既定では今の画面を1回だけ見ます(`waitSeconds` 既定 0。`findImages` には `waitSeconds` が無く、待ちません)。出るのを待つときは `findImage` の `waitSeconds` に秒数を渡します。 |
 | `findImages(label, threshold:, aspectRatioTolerance:)` | `threshold` を下回る要素を、近い順にすべて返します(`[FTElement]`)。今の画面を1回だけ見ます(待たない・スクロールしない)。`threshold: nil` なら絞りません。 |
 | `existImage(label, threshold:, aspectRatioTolerance:, waitSeconds:, scroll:, maxSwipes:)` | 学習用画像が画面にあることを検証します。探し方は `findImage` と同じで、**見つからなければ失敗**します。見つけた要素を返します。`waitSeconds` を省くと、実行プロファイルの既定の待ち時間まで、出るのを待ちます(`exist` と同じ)。 |
 | `element.tap(holdSeconds:, maxGestureSeconds:, settle:)` | 取得した要素をタップします。`findImage` / `findImages` で取得した要素は、見つけた枠の中心を座標でタップします。`holdSeconds` を 0 より大きくすると長押しになります(上限は既定 10 秒で、`maxGestureSeconds:` を渡すとこの1回だけ最大 60 秒まで上げられます)。 |
@@ -49,8 +49,8 @@ existImage("[Share Icon]", scroll: .down).tap()
   バリアントの run で `existImage` が失敗したときは、失敗の文言が「そのバリアントで撮った画像(ファイル名に `-variant-<名前>` が付いたもの)があるかどうか」を示します。`findImage` / `findImages` は示さないので、記録の注記(`nearest template …`)に出る使った学習用画像のファイル名を見てください。
   無いときは AI アシスタントが MCP の `ft_capture_element` に `variant` を付けて撮り足せます(端末をそのバリアントの表示条件にして撮り、終わりに元へ戻します)。
   既にあって合わないときは撮り足さず、画面が崩れていないかを確かめてください(崩れた画面を正解として取り込まないため)。
-- `findImage` / `findImages` の `waitSeconds` の既定は 0 で、今の画面を1回だけ見ます(実行プロファイルの既定の待ち時間には従いません)。`existImage` は従います。画面が切り替わった直後など、
-  画像が出るのを待つときは `waitSeconds: 3` のように秒数を渡してください。スクロールしながら探すときは、位置ごとに1回だけ見ます。
+- `findImage` の `waitSeconds` の既定は 0 で、今の画面を1回だけ見ます(実行プロファイルの既定の待ち時間には従いません)。`findImages` は待ちません。`existImage` は従います。画面が切り替わった直後など、
+  画像が出るのを待つときは `findImage` に `waitSeconds: 3` のように秒数を渡してください。スクロールしながら探すときは、位置ごとに1回だけ見ます。
 - `existImage` が失敗したときは、失敗の文言に最も近かった距離と `threshold` が出て、判定に使ったスクリーンショットがレポートの
   そのステップに添えられます。待っている間は、スクリーンショットを撮り直して比べます。
 - `withScrollDown { }` などの中では、`findImage` も `existImage` もスクロールしながら探します。今の画面だけを見るときは

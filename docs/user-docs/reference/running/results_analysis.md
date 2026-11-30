@@ -21,8 +21,7 @@ results/runs/<YYYY-MM>/<runID>/
   host-metrics.ndjson          ... host load (cpu/gpu/mem) during the run
 ```
 
-`results/` is an append-only, git-friendly layout: `runID` embeds the machine name and a random
-suffix, so results from different machines/branches merge without conflicts.
+`results/` is append-only and outside git (it is in `.gitignore`). `runID` is `<UTC time>Z-<8 hex digits>`, so paths from different machines do not collide: copy another machine's results in by hand, month folder by month folder. They do not merge through git. The results of a run dispatched with `run --runner` are collected automatically.
 
 ## `fleetest results` commands
 

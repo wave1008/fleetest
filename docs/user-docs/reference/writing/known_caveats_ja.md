@@ -56,7 +56,7 @@
 - [文字だけが違う同じ形の部品は別の行を取得することがある](../commands/find_image_ja.md#注意点) — 距離が既定の `threshold`(0.15)を下回るためです。記録の距離を見て `threshold: 0.03` などに絞ります。
 - [学習用画像は OS の版・画面の倍率ごとに採る](../commands/find_image_ja.md#注意点) — 版が違うと距離が離れます。版ごとの学習用画像を同じラベルのフォルダへ足せば、両方の端末で取得できます。
 - [バリアントの run ではそのバリアントで撮った学習用画像を同じフォルダへ足す](../commands/find_image_ja.md#注意点) — `existImage` / `imageIs` が失敗したとき、そのバリアントの画像が無ければ失敗文が `ft_capture_element` の `variant` で足せると言います。既にあって合わないときは撮り足さず、画面の崩れを確かめます。`findImage` / `findImages` は言わないので、記録の注記(`nearest template …`)の使った学習用画像のファイル名を見ます。
-- [findImage / findImages の waitSeconds の既定は 0(今の画面を1回だけ見る)](../commands/find_image_ja.md#注意点) — `existImage` は実行プロファイルの既定の待ちに従います。画面切り替え直後は `waitSeconds: 3` のように秒数を渡して待ちます。
+- [findImage の waitSeconds の既定は 0(今の画面を1回だけ見る)](../commands/find_image_ja.md#注意点) — `findImages` は待ちません。`existImage` は実行プロファイルの既定の待ちに従います。画面切り替え直後は `findImage` に `waitSeconds: 3` のように秒数を渡して待ちます。
 - [existImage の失敗時は最も近かった距離と使った画像が出る](../commands/find_image_ja.md#注意点) — 失敗文言に距離と `threshold` が出て、判定に使ったスクリーンショットがレポートに添えられます。
 - [withScrollDown { } の中ではスクロールしながら探す](../commands/find_image_ja.md#注意点) — 今の画面だけを見るなら `scroll: .noScroll` を渡します。
 - [スクロールして探すときは scroll: を渡す](../commands/find_image_ja.md#注意点) — `findImageWithScrollDown` のような別名は無く、`findImage("[Icon]", scroll: .down)` と書きます。

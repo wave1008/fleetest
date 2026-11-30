@@ -28,7 +28,7 @@ When you're done, tell me the names of the run profiles you created. There's no 
 <summary><b>If you do it manually (click to show details)</b></summary>
 
 Build the app first (for the iOS Simulator, `xcodebuild -scheme <scheme> -sdk iphonesimulator -configuration Debug -derivedDataPath build build`
-produces `build/Build/Products/Debug-iphonesimulator/<AppName>.app`; build React Native apps in the Release configuration), then run these in the work folder.
+produces `build/Build/Products/Debug-iphonesimulator/<AppName>.app`; build React Native apps with `-configuration Release`, which produces `Release-iphonesimulator`; if you use CocoaPods, pass `-workspace <name>.xcworkspace` instead of the project. Give the path of the resulting .app to `--app-path`), then run these in the work folder.
 
 ```bash
 ../fleetest/.build/debug/fleetest project create myshop

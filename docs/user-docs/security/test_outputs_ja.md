@@ -66,7 +66,7 @@ ls -d TestProjects/project1/results/runs/*/* | tail -1
 
 期待する結果:
 
-- レポートのステップに `tap "ログイン"` のようにアプリの画面の文字が入っています。
+- レポートのステップに `tap "ログイン"` のようにアプリの画面の文字が入っています(ログインの手順を持つアプリの例です。自分のアプリでは、そのアプリのラベルが出ます)。
 - 録画は VSCode 拡張の「テストセッション」タブで再生できます。
 - 録画には画面の文字がそのまま写ります。
 
@@ -86,7 +86,7 @@ ls -d TestProjects/project1/results/runs/*/* | tail -1
 accounts.json は作らなくていい(値は私が書く)。
 ```
 
-次に、伏せない状態で実行し、パスワードがそのまま残ることを確かめます。
+次に、伏せない状態で実行し、パスワードがそのまま残ることを確かめます。下の `--profile ios-run` と `TestProjects/project1/` は、自分の実行プロファイルとプロジェクトに読み替えてください。
 
 ```bash
 ../fleetest/.build/debug/fleetest run --profile ios-run

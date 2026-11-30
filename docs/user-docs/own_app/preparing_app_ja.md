@@ -28,7 +28,7 @@ fleetest のテストプロジェクト myshop を新しく作り、自分のア
 <summary><b>手動で実行する場合(クリックで詳細表示)</b></summary>
 
 アプリをビルドしてから(iOS Simulator 向けなら `xcodebuild -scheme <スキーム> -sdk iphonesimulator -configuration Debug -derivedDataPath build build` で
-`build/Build/Products/Debug-iphonesimulator/<アプリ名>.app` ができます。React Native は Release 構成)、作業フォルダで実行します。
+`build/Build/Products/Debug-iphonesimulator/<アプリ名>.app` ができます。React Native は `-configuration Release` でビルドすると `Release-iphonesimulator` に出ます。CocoaPods を使う構成なら `-workspace <名>.xcworkspace` を指定します。できた .app のパスを `--app-path` に渡します)、作業フォルダで実行します。
 
 ```bash
 ../fleetest/.build/debug/fleetest project create myshop

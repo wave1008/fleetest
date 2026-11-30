@@ -10,7 +10,7 @@ Use it to grab elements a selector cannot point at, such as icons with neither a
 
 | function | description |
 |---|---|
-| `findImage(label, threshold:, aspectRatioTolerance:, waitSeconds:, scroll:, maxSwipes:)` | Grabs the one element nearest to the sample image. Returns an empty element instead of failing when nothing is found (branch with `.isEmpty`). By default it looks at the current screen once (`waitSeconds` defaults to 0). Pass seconds to `waitSeconds` to wait for it to appear. |
+| `findImage(label, threshold:, aspectRatioTolerance:, waitSeconds:, scroll:, maxSwipes:)` | Grabs the one element nearest to the sample image. Returns an empty element instead of failing when nothing is found (branch with `.isEmpty`). By default it looks at the current screen once (`waitSeconds` defaults to 0; `findImages` has no `waitSeconds` and never waits). Pass seconds to `waitSeconds` of `findImage` to wait for it to appear. |
 | `findImages(label, threshold:, aspectRatioTolerance:)` | Returns every element below `threshold`, nearest first (`[FTElement]`). Looks at the current screen once (no waiting, no scrolling). `threshold: nil` returns every candidate. |
 | `existImage(label, threshold:, aspectRatioTolerance:, waitSeconds:, scroll:, maxSwipes:)` | Asserts that the sample image is on the screen. It searches the same way as `findImage` and **fails when nothing is found**. Returns the found element. Without `waitSeconds` it waits for the image to appear up to the run profile's default wait (same as `exist`). |
 | `element.tap(holdSeconds:, maxGestureSeconds:, settle:)` | Taps the grabbed element. An element grabbed by `findImage` / `findImages` is tapped at the centre of the found frame. `holdSeconds` greater than 0 makes it a long press, capped at 10s by default — pass `maxGestureSeconds:` to allow up to 60 for this one call. |
@@ -45,12 +45,12 @@ existImage("[Share Icon]", scroll: .down).tap()
   apart. `findImage` / `existImage` try every sample in the label folder, so adding a sample for each version to the
   same folder finds the element on both devices (you can keep `threshold` tight). The same goes for `findImages`: for
   parts whose look changes with their state (on / off), put a sample for each state and both are returned.
-- **In a variant run, add templates taken for that variant to the same label folder.** Appearance and text size change how the same part looks. The file name of the template that was used (the nearest one when nothing was found) appears in the run log and in the result's notes.
-  When `existImage` fails in a variant run, the failure message says whether the label folder has an image taken for that variant (a file whose name carries `-variant-<name>`); `findImage` / `findImages` do not say it, so look at the file name of the template used in the record's note (`nearest template …`).
+- **In a variant run, add sample images taken for that variant to the same label folder.** Appearance and text size change how the same part looks. The file name of the sample image that was used (the nearest one when nothing was found) appears in the run log and in the result's notes.
+  When `existImage` fails in a variant run, the failure message says whether the label folder has an image taken for that variant (a file whose name carries `-variant-<name>`); `findImage` / `findImages` do not say it, so look at the file name of the sample image used in the record's note (`nearest template …`).
   If it has none, an AI assistant can add one with the MCP tool `ft_capture_element` and `variant` (it puts the device in that variant's display settings, captures, and returns the device to what it was).
   If one exists and still does not match, do not add another: check whether the screen is broken (so that a broken screen is not taken in as the correct one).
-- For `findImage` / `findImages`, `waitSeconds` defaults to 0: they look at the current screen once (they do not follow the run profile's default wait). `existImage` does follow it. To wait for the
-  image to appear, for example right after a screen transition, pass seconds such as `waitSeconds: 3`. While scrolling, it looks once per position.
+- `findImage`'s `waitSeconds` defaults to 0: it looks at the current screen once (it does not follow the run profile's default wait), and `findImages` never waits. `existImage` does follow the default. To wait for the
+  image to appear, for example right after a screen transition, pass seconds such as `waitSeconds: 3` to `findImage`. While scrolling, it looks once per position.
 - When `existImage` fails, the failure message says the nearest distance and the `threshold`, and the screenshot it judged is
   attached to that step in the report. While it waits, it takes a new screenshot and compares again.
 - Inside `withScrollDown { }` and the like, `findImage` and `existImage` search while scrolling. Pass `scroll: .noScroll`

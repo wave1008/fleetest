@@ -7,7 +7,7 @@ fleetest 固有の用語を五十音順に並べました。英字で始まる�
 ## 用語
 
 - **アプリプロファイル** — テスト対象のアプリ(bundle ID / パッケージ名、ビルド成果物のパス)を記す設定です。`profiles/apps/<name>.json` に置きます。 詳しくは [プロファイル(アプリ / 実行)](../reference/project/profiles_ja.md)。
-- **FM(Foundation Models)** — Apple のオンデバイスの言語モデルです。macOS 26 以降で Apple Intelligence を有効にすると使えます。画像を渡す機能(`screenLooksLike`・テキストの可視性検証の FM 段)だけは macOS 27 以降で、オンデバイス OCR も同じです。`draft-from-testbase` の構造化はテキスト系なので macOS 26 で動きます。使うのはオンデバイスのモデルだけで、画面の情報は Mac の外に出ません。 詳しくは [環境](environments_ja.md)。
+- **FM(Foundation Models)** — Apple のオンデバイスの言語モデルです。macOS 26 以降で使えます(有効にする方法は環境のページを見てください)。画像を渡す機能(`screenLooksLike`・テキストの可視性検証の FM 段)だけは macOS 27 以降で、オンデバイス OCR も同じです。`draft-from-testbase` の構造化はテキスト系なので macOS 26 で動きます。使うのはオンデバイスのモデルだけで、画面の情報は Mac の外に出ません。 詳しくは [環境](environments_ja.md)。
 - **MCP サーバー(ft_*)** — デバイス操作・シナリオ実行・シナリオ作成を `ft_*` ツールとして公開する stdio の MCP サーバー(`fleetest-mcp`)です。AIアシスタントが人の代わりに CLI・拡張と同じ機能を呼び出せます。 詳しくは [MCP サーバー](../reference/tools/mcp_server_ja.md)。
 - **仮想デバイス** — Simulator(iOS)と Emulator(Android)の総称です。実機とは区別します。 詳しくは [フリートの考え方](../fleet/concepts_ja.md)。
 - **型付きセレクタ(Sel)** — セレクタ記法を型で書けるようにしたものです(例: `.id("login_btn").or(.text("ログイン"))`)。文字列版に併設され、綴り誤りをコンパイラで捕まえられます。 詳しくは [型付きセレクタ(Sel)](../reference/selector/typed_selector_ja.md)。
@@ -17,11 +17,11 @@ fleetest 固有の用語を五十音順に並べました。英字で始まる�
 - **作業フォルダ** — `TestProjects/` があるフォルダです。fleetest を使うあなたのフォルダで、fleetest のクローンは既定ではその隣に置きます。 詳しくは [クイックスタート](../quick-start_ja.md)。
 - **サンドボックス(Seatbelt)** — シナリオを常に入れて実行する macOS のサンドボックス(Seatbelt)です。秘密の読み取り・任意の書き込み・許可していない宛先への通信などを OS が拒否します。デバイス操作と外部への通信は、枠の外の fleetest 本体が代行・中継します。 詳しくは [サンドボックスを確かめて、必要な穴をあける](../security/sandbox_ja.md)。
 - **シーン(CAE)** — シナリオの中の場面の単位 `scene(n, "題")` です。中を `condition`(前提)・`action`(操作)・`expectation`(検証)の3層で書きます(CAE)。番号と題はレポートの見出しになります。 詳しくは [テストコードの構造](../reference/testclass/testcode_structure_ja.md)。
+- **JUnit** — `fleetest run --junit <パス>` で追加出力する JUnit XML 形式のレポートです。JUnit XML を読める CI システムでテスト結果を扱うために使います。 詳しくは [CI で回す](../in_action/ci_ja.md)。
 - **自己修復** — セレクタが解決できなくなったとき、直前に解決できた要素の型とラベルの「ロケータのフィンガープリント」が今の画面でちょうど1件だけ一致すれば、その要素を使う仕組みです。FM は使いません。直ったセレクタは実行の終わりにシナリオのソースへ自動で書き戻されます(git で差分を確認してコミットします)。 詳しくは [自己修復](../reference/running/self_healing_ja.md)。
 - **実機** — 物理端末(本物の iPhone / Android)だけを指す語です。Simulator・Emulator は含みません(それらは「仮想デバイス」です)。実行プロファイルには `"kind": "physical"` と端末の識別子を書きます。 詳しくは [実機を追加する](../fleet/adding_physical_devices_ja.md)。
 - **実行プロファイル** — どのアプリを、どのデバイス(それぞれ居るマシンを名乗る)で、どんな実行時設定で回すかを決める設定です。`profiles/runs/<name>.json` に置きます。 詳しくは [実行プロファイルの設定項目](../reference/project/run_profile_ja.md)。
 - **シナリオ** — AIアシスタントが書く Swift のファイルです(1ファイルに複数のテストが入ります)。個々のテスト(`@Test` メソッド)を指すこともあり、実行時のシナリオ ID は `クラス名.メソッド名` です。 詳しくは [テストクラスの作成](../reference/testclass/creating_testclass_ja.md)。
-- **JUnit** — `fleetest run --junit <パス>` で追加出力する JUnit XML 形式のレポートです。JUnit XML を読める CI システムでテスト結果を扱うために使います。 詳しくは [CI で回す](../in_action/ci_ja.md)。
 - **スキル** — 導入・プロファイル設定・シナリオ作成などを自動化する Claude Code のスキルです。インストーラが作業フォルダの `.claude/skills/` へコピーし、`/fleetest-scenario` のように名前で呼び出します。 詳しくは [Claude Code のスキル](../reference/tools/claude_code_skills_ja.md)。
 - **スナップショット** — 今の画面のアクセシビリティツリーです。シナリオを書くときは、スナップショットから実際の id やラベルを採ってセレクタにします(MCP の `ft_snapshot`、CLI の `fleetest snapshot`)。 詳しくは [MCP サーバー](../reference/tools/mcp_server_ja.md)。
 - **整定(settle)** — 操作のあとに画面の遷移が落ち着くのを待つことです。ドライバの中で自動で行うので、固定の `wait()` を置く必要はありません。明示して待つ `waitForSettle` もあります。 詳しくは [wait, waitForDisplay, waitForClose, waitForSettle](../reference/commands/wait_ja.md)。

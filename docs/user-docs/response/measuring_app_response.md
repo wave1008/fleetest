@@ -200,7 +200,7 @@ Expected result:
 Each step in the scenario report (`TestProjects/project1/reports/`) gets its values.
 
 ```
-- ✅ 3. tap "Log in" — 1.21s · first frame 213 ms · ready 283 ms
+- ✅ 3. tap "Product A" — 1.21s · first frame 213 ms · ready 283 ms
 ```
 
 - `first frame` = **time to first frame** (from the tap until the app first redraws the screen)
@@ -232,11 +232,11 @@ List the fleetest response measurement results per step, with the median and the
 One row per step (example).
 
 ```
-scenario                  step                             device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
-------------------------  -------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
-OpenProductDetails.S0010  s1 action tap tap "Log in" #1    R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
-OpenProductDetails.S0010  s2 action tap tap "My page" #1   R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
-OpenProductDetails.S0010  s2 action tap tap "Settings" #1  R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
+scenario                  step                                device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
+------------------------  ----------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
+OpenProductDetails.S0010  s1 action tap tap "Product A" #1    R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
+OpenProductDetails.S0010  s2 action tap tap "Add to cart" #1  R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
+OpenProductDetails.S0010  s2 action tap tap "Back" #1         R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
 ```
 
 For how to read the columns, see "Reading the results" in the reference [Response measurement](../reference/running/response_measurement.md).

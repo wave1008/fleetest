@@ -21,8 +21,7 @@ results/runs/<YYYY-MM>/<runID>/
   host-metrics.ndjson          ... 実行中のホスト負荷(cpu/gpu/mem)
 ```
 
-`results/` は追加専用で git と相性の良いレイアウトです。`runID` にマシン名+乱数を含むため、
-別マシン・別ブランチの結果もコンフリクトなくマージできます。
+`results/` は追加専用で、git の管理外です(`.gitignore` に入っています)。`runID` は `<UTC の時刻>Z-<16進8桁>` の形なので、別のマシンの結果とパスが衝突しません。他のマシンの結果は月のフォルダごと手で取り込めます。git では合流しません。`run --runner` でディスパッチした run の結果は自動で回収されます。
 
 ## `fleetest results` コマンド
 

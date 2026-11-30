@@ -199,7 +199,7 @@ run の中では次のことが起きます。
 シナリオのレポート(`TestProjects/project1/reports/`)の各ステップに、値が付きます。
 
 ```
-- ✅ 3. tap "ログイン" — 1.21s · first frame 213 ms · ready 283 ms
+- ✅ 3. tap "商品A" — 1.21s · first frame 213 ms · ready 283 ms
 ```
 
 - `first frame` = **最初のフレームまで**(タップしてから、アプリが最初に画面を描き直すまで)
@@ -231,11 +231,11 @@ fleetest のレスポンス計測の結果を、ステップごとに中央値�
 ステップごとに1行で並びます(例)。
 
 ```
-scenario              step                               device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
---------------------  ---------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
-商品詳細を開く.S0010  s1 action tap tap "ログイン" #1    R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
-商品詳細を開く.S0010  s2 action tap tap "マイページ" #1  R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
-商品詳細を開く.S0010  s2 action tap tap "設定" #1        R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
+scenario              step                                   device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
+--------------------  -------------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
+商品詳細を開く.S0010  s1 action tap tap "商品A" #1           R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
+商品詳細を開く.S0010  s2 action tap tap "カートに入れる" #1  R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
+商品詳細を開く.S0010  s2 action tap tap "戻る" #1            R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
 ```
 
 列の読み方は、リファレンスの[レスポンス計測](../reference/running/response_measurement_ja.md)の「結果を見る」を見てください。
