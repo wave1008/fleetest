@@ -744,8 +744,9 @@ extension StepExecutor {
             path = try await clearingBottomGestureBand(requestedPath, frame: requestedPath.region ?? recorded.screen,
                                                        screen: recorded.screen)
         }
+        // 帯から寄せた後の path を渡す(requestedPath を渡すと寄せが消え、注記だけ残って帯の中を払う)
         if let keyboardSnapshot, let keyboardStep {
-            path = try await keyboardSafePath(requestedPath, direction: direction, in: keyboardSnapshot,
+            path = try await keyboardSafePath(path, direction: direction, in: keyboardSnapshot,
                                               step: keyboardStep, phase: &phase)
         }
         let latched = path == nil ? swipeFallbackLatched : pathSwipeFallbackLatched
