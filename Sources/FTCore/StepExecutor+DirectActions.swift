@@ -991,6 +991,9 @@ extension StepExecutor {
         await noteRefLessInputOnOtherApp()
         let clock = ContinuousClock()
         let focusNote = try await awaitFocusBeforeKeyInput("pressEnter", phase: &phase)
+        // Enter はキーボードを正当に閉じうる = 改行で終わった type と同じ扱い。直前の type の出現待ちが残ったままだと、
+        // 次のロケータ操作が閉じたキーボードの戻りを待ち切り(約3秒)、事実と違う keyboard-not-shown-after-type を立てる
+        if pendingTypeKeyboardCheck { pendingTypeEndedWithNewline = true }
         let start = clock.now
         do {
             try await driver.pressEnter()
