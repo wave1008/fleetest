@@ -49,17 +49,14 @@ public enum TapTargetGeometry {
         return result
     }
 
-    /// 自分・祖先・子孫の ref(preorder + depth から復元する)
+    /// 自分・祖先・子孫の ref(preorder + depth から復元する)。**子孫は `LocatorResolver.scopeDescendants`(木に出した祖先の数)で引く** ——
+    /// depth は出さなかった入れ物も数えるので、要素の直後に並ぶ別の層が子孫に見え、覆う側から外れる
+    /// (E2EY-RN の半分のシート `slider` d16 が本文の一覧 d15 の子孫になり、一覧を払う窓からシートを外せなかった)。keptDepth の無い木は depth
     public static func lineage(of element: ElementInfo, in elements: [ElementInfo],
                                paintOrderIsReal: Bool = false) -> Set<Int> {
         var result: Set<Int> = [element.ref]
-        guard let index = elements.firstIndex(where: { $0.ref == element.ref }) else { return result }
         result.formUnion(ancestors(of: element, in: elements, paintOrderIsReal: paintOrderIsReal).map(\.ref))
-        var i = elements.index(after: index)
-        while i < elements.endIndex, elements[i].depth > element.depth {
-            result.insert(elements[i].ref)
-            i = elements.index(after: i)
-        }
+        result.formUnion(LocatorResolver.scopeDescendants(of: element, in: elements).map(\.ref))
         return result
     }
 

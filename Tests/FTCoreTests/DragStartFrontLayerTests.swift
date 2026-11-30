@@ -45,3 +45,14 @@ final class DragStartFrontLayerTests: XCTestCase {
         XCTAssertEqual(cut, viewport, "FAB ほどの層では窓を削らない")
     }
 }
+
+extension DragStartFrontLayerTests {
+    /// 一覧そのものを払う窓(scrollPath)でも、一覧の直後に並ぶシート(depth では子孫・keptDepth では兄弟)を外す。
+    /// 破ると: E2EY-RN の半分のシートで、シートの裏の本文の一覧を払う始点がシートの上に落ち、一覧が動かなかった
+    func testSheetAfterTheListItselfIsCutWhenTheListIsTheTarget() {
+        let elements = tree()
+        let list = elements.first { $0.ref == 5 }!
+        XCTAssertEqual(DragStartFrontLayer.visibleViewport(viewport, target: list, in: elements, paintOrderIsReal: true),
+                       FTRect(x: 0, y: 141, width: 874, height: 176))
+    }
+}

@@ -253,16 +253,23 @@ extension StepExecutor {
                 start: margins.start, area: area,
                 viewportBottom: viewport.y + viewport.height, direction: direction)
         }
+        // **枠を覆う一覧の外の手前の層(シート等)の上で指を置かない**(塗り順のある木だけ。`DragStartFrontLayer`。探索の見切れの窓と同じ見分け):
+        // E2EY-RN の半分のシートで、型だけの `.scrollView` が先頭のシートの裏の本文の一覧(0,168 402x672)に当たり、始点 y≈740 が
+        // シート(568〜)の上に落ちて一覧が動かなかった。下部 chrome の床は外す前の窓で決める(外した下端はタブバーではない)
+        let reach = Self.scrollContainerElement(step: step, in: snapshot, vertical: vertical).map {
+            DragStartFrontLayer.visibleViewport(viewport, target: $0, in: snapshot.elements,
+                                                paintOrderIsReal: paintOrderIsReal(snapshot.elements))
+        } ?? viewport
         var path = ScrollGeometry.path(
             container: container,
-            viewport: viewport,
+            viewport: reach,
             direction: direction,
             startMarginRatio: margins.start,
             endMarginRatio: margins.end)
         // Android は指がタッチの遊びを越えるまで中身が動かない = 刻みから遊びの分が欠ける。終点を延ばして刻みどおり動かす
         if isAndroid, let base = path {
             path = ScrollGeometry.compensatingTouchSlop(
-                base, slop: ScrollGeometry.androidTouchSlopDp * driver.pointScale, viewport: viewport)
+                base, slop: ScrollGeometry.androidTouchSlopDp * driver.pointScale, viewport: reach)
         }
         // **容器は解決したのに動かせる幅が無い**(margin で潰れた・画面と交差しない等)。
         // fail-fast はここを通らない(容器自体は見つかっている)ので、黙って全画面へ落ちる前に
