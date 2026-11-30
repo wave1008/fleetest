@@ -26,7 +26,7 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-457・OI-459 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-457 |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-451・OI-452・OI-453・OI-455・OI-456・OI-460 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
@@ -37,17 +37,6 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-
-### OI-459 A13(E2EY-RN の iOS)で、MCP の `ft_tap("#row_q_03")` は行の中心を押して覆うボタンに当たる(partial=cover)のに、DSL の `tap("#row_q_03")` は見えている部分を押して行を押す
-- 状態: 再現済み
-- 確認: 1e1eb84c7(2026-11-30)
-- 属性: 着手可
-- 運用: 要注意 — MCP で書いた手が本番(DSL)と結果が違う
-- 優先度: 中 — MCP と DSL の判定の割れ(CLAUDE.md「判定は MCP と DSL で共有する」)
-
-出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の ilocal F4
-- 観測: MCP 3/3 が partial=cover(警告は付く)・DSL は partial=row_q_03。Android の View の MCP は「見えている部分を使った」と言って正しく押す(alocal)
-- 次の一手: iOS の in-app の MCP の ft_tap が、DSL の覆われた対象の見えている部分を押す判定(`TapTargetGeometry.coveredTouch`)を通っているかを確かめ、通っていなければ共有する
 
 ### OI-457 RN の E2EY-RN の半分のシートで、型だけの `scrollTo("#queue_row_28", scrollFrame: ".scrollView")` が「matched nothing」で払わずに赤
 - 状態: 再現済み
@@ -457,7 +446,7 @@
 - 観測: M1Ultra の E2EY-iOS(xcuitest)は ✅ のあと `partial=cover`(失敗文が `#btn_partial_cover` を名指す)、手元の E2EY-RN(xcuitest)は「where its frame is, the screen shows the text of #btn_partial_cover … (nothing was touched)」で撃たずに赤。同じ SUT の inapp-boost は緑
 - 原因: XCUITest の木には塗り順(z)が無く、浮いたボタンが行より手前だと言えない = 見えている部分を選ぶ材料が無い(Compose・Flutter の in-app と同じ形。FD-5.1 の残っている制約)。推測で手前を補わない
 - 印の扱い: xcuitest の印の条件から外す(`Scripts/mark_exclusions.py`。シナリオは回し続け、外した赤は名指す)
-
+- MCP も同じ形(2026-11-30 午後・6周目の ilocal F4): MCP の iOS は常に XCUITest で動かす(ツールの定義 `MCPServer+ToolDefs.swift` の「iOS is always driven through XCUITest」)ので、E2EY-RN の A13 の `ft_tap("#row_q_03")` は中心を押して覆うボタンに当たる(3/3・警告は付く)。既定の inapp-boost の DSL は見えている部分を押して緑 = 判定の割れではなく、塗り順の無い木の制約。DSL の xcuitest モードが撃たずに断るのに対し MCP が押すのは、MCP が既定で文字の読み取り(fmAndVision)を使わないため(推測・確かめていない)
 ## 低頻度
 ### OI-446 負荷の下で、CLI の `fleetest api results --project E2E-Android --limit 5` が 300 秒で返らなかった(1回・単独では 4 秒)
 - 状態: 再現済み
