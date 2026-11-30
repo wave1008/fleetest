@@ -54,7 +54,7 @@ final class UserFacingSpellingTests: XCTestCase {
         ("指紋", "フィンガープリント"), ("混んで", "負荷が高い"), ("画素", "ピクセル"),
         ("見本", "テンプレート画像 / 学習用画像"), ("折り返しの下", "画面外"), ("関門", "ゲート"),
         ("配布口", "配布元"), ("後始末", "後処理"),
-        ("(?<![判中診遮横決])断[らりるれろっ]", "失敗にする / 受け付けない / 実行しない"), ("名指(?!定)", "名前を挙げる / 指定する"),
+        ("(?<![判中診遮横決])断わ?[らりるれろっ]", "失敗にする / 受け付けない / 実行しない"), ("名指(?!定)", "名前を挙げる / 指定する"),
     ]
     private static let insiderTermRules: [Rule] = insiderTerms.flatMap { term in [
         Rule(pattern: term.pattern, replacement: term.replacement, applies: { isUserDocJa($0) || isNlsJa($0) }, jaStringsOnly: false),
@@ -110,6 +110,17 @@ final class UserFacingSpellingTests: XCTestCase {
         let shoot = try NSRegularExpression(pattern: Self.insiderTerms[3].pattern)
         for (sample, banned) in [("タップを撃つ", true), ("攻撃面", false)] {
             let found = shoot.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
+            XCTAssertEqual(found, banned, sample)
+        }
+        let refuse = try NSRegularExpression(pattern: try XCTUnwrap(Self.insiderTerms.first { $0.pattern.contains("断") }).pattern)
+        for (sample, banned) in [("起動が断られます", true), ("コマンドが断ります", true), ("断わられます", true), ("断って", true),
+                                 ("判断する", false), ("中断された", false), ("遮断する", false), ("診断の結果", false), ("断片", false)] {
+            let found = refuse.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
+            XCTAssertEqual(found, banned, sample)
+        }
+        let name = try NSRegularExpression(pattern: try XCTUnwrap(Self.insiderTerms.first { $0.pattern.hasPrefix("名指") }).pattern)
+        for (sample, banned) in [("名指しします", true), ("理由を名指す", true), ("クラス名指定の一括実行", false)] {
+            let found = name.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
             XCTAssertEqual(found, banned, sample)
         }
     }
