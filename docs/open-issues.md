@@ -26,7 +26,7 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-453 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 0 |  |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
@@ -37,24 +37,6 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-
-### OI-453 Android のブリッジが指の押下の途中で死ぬと、押下が台に残って以後の注入を全部断り(500 injectInputEvent was refused)、ワーカーの復帰も偽の成功になる
-- 状態: 再現済み
-- 確認: a289a09c2(2026-11-30)
-- 属性: 着手可
-- 運用: 回復の操作が要る — `adb -s <serial> shell input tap 1 1` を1回撃つと残った押下が消えて注入が通る
-- 優先度: 中 — 実運用の `bridge down --force` では起きない(払いの連打の最中に force-stop したときだけ)
-
-出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の aultra F1
-- 観測: M1Ultra の Emulator で、払いを連打しながらブリッジ(com.example.ftbridge)を force-stop すると 2/2 で毒された。`dumpsys input` の TouchStatesByDisplay に `DeviceId(-1):[touchingPointers=[Pointer(id=0, FINGER)]` が居残り、新しいブリッジ・「Worker revived」の後も注入が断られる(1台なら3連続失敗でレーン離脱 → 復帰しても失敗)。どの赤も生の 500 で台の側の帰属が出ない
-- 原因の観測: 居残った押下は観測済み。新しいブリッジの注入がそれで断られる仕組み(重複 DOWN を捨てる等)は推測
-- 測定(2026-11-30 夜・手元の emulator-5568・同じ時刻で採った): `/hold`(8秒)を撃って指を置いたまま `am force-stop com.example.ftbridge` →
-  `dumpsys input` の TouchStatesByDisplay に `DeviceId(-1):[touchingPointers=[Pointer(id=0, FINGER)]` が3つの窓(アプリ・PointerEventDispatcherOverlay0・`[Gesture Monitor] swipe-up`)に
-  居残り、長押しの時間を過ぎても消えない。`fleetest bridge up` で起こし直した新しいブリッジは `/status` が ready なのに `/tap` が `injectInputEvent was refused`(500)。
-  `adb shell input motionevent CANCEL <x> <y>` を1回撃つと居残りが消え、新しいブリッジの `/tap` が通った(UP でも消えるが、UP は押していた要素のタップとして完了しうるので使わない。`input tap 1 1` は画面を実際に押す)
-- 次の一手: Android のブリッジを起こす経路(起こし直し・ワーカーの復帰を含む)で、`dumpsys input` に注入の機器(`DeviceId(-1)`)の居残った押下があるときだけ
-  `input motionevent CANCEL` を撃って消し、消した事実を注記に残す(規律は `.claude/rules/bridge-provision.md`・子から撃つなら `AdbPolicy`)。直した後に上の手順を陽性対照にする
-- 検証の所要(11/30): 約20分
 
 ## 要測定
 

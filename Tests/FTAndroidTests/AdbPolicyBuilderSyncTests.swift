@@ -47,6 +47,8 @@ final class AdbPolicyBuilderSyncTests: XCTestCase {
                 assertAllowed(["shell"] + AndroidAnimationSettings.putArguments(key: key, animationsEnabled: enabled))
             }
         }
+        assertAllowed(AndroidDriver.inputStateCommand)
+        assertAllowed(AndroidDriver.cancelInjectedTouchCommand)
         assertAllowed(AdbInstallVerifier.readArguments)
         assertAllowed(AdbInstallVerifier.disableArguments)
         assertAllowed(AdbInstallVerifier.restoreArguments(original: "1"))

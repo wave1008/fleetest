@@ -132,6 +132,8 @@ public enum AdbPolicy {
         ["shell", "dumpsys", "activity", "activities"], ["shell", "dumpsys", "power"],
         ["shell", "dumpsys", "deviceidle", "get", "deep"], ["shell", "date", "+%z"],
         ["shell", "dumpsys", "package", "com.example.ftbridge"],
+        // 前のブリッジが残した押下の確かめと取り消し(`AndroidBridge.inputStateCommand` / `cancelInjectedTouchCommand`)
+        ["shell", "dumpsys", "input"], ["shell", "input", "motionevent", "CANCEL", "1", "1"],
         ["shell", "cat", "/data/local/tmp/ftbridge-instrument.log"],
         ["shell", "settings", "get", "system", "user_rotation"],
         ["shell", "settings", "get", "system", "accelerometer_rotation"],

@@ -346,6 +346,7 @@ extension AndroidDriver {
         allowHiddenAPIReflection()
         try installBridgeIfNeeded()
         _ = try? adb(["shell", "am", "force-stop", Self.bridgePackage])
+        cancelTouchLeftDownByThePreviousBridge()
         // -w 必須(UiAutomationConnection は am プロセス側に生成される)。
         // デバイス内でバックグラウンド化するので adb 切断後も常駐する
         let ttl = BridgeAPI.resolvedBridgeTTLSeconds(ProcessInfo.processInfo.environment[ProcessEnvironmentKey.bridgeTTL])
@@ -361,6 +362,28 @@ extension AndroidDriver {
             context: androidContext(),
             detail: "the Android bridge will not start (check adb logcat -s FTBridge)"
                 + persistInstrumentFailureLog(repoRoot: repoRoot))
+    }
+
+    /// 前のブリッジが押下の途中で止まると(払い・長押しの最中の force-stop)、注入の機器(`DeviceId(-1)`)の押下が OS に居残り、
+    /// 起こし直したブリッジは `/status` が ready なのに注入が全部 `injectInputEvent was refused` になる(emulator で実測: 長押しの時間を
+    /// 過ぎても消えない)。居残っているときだけ CANCEL を1回撃って消す。**UP を使わない**(押していた要素のタップとして完了しうる)・
+    /// **`input tap` を使わない**(画面を押す)。読めない・居残りが無いときは何もしない
+    private func cancelTouchLeftDownByThePreviousBridge() {
+        guard let read = try? adbProbe(Self.inputStateCommand, timeout: Self.deviceAnswerTimeoutSeconds),
+              let state = read.outputIfSucceeded, Self.injectedTouchIsDown(dumpsysInput: state) else { return }
+        _ = try? adb(Self.cancelInjectedTouchCommand)
+        ConsoleOut.err("ℹ️ \(serial ?? "device"): cancelled a touch left down by the previous bridge (it was stopped mid-gesture);"
+            + " while it stays down, every injection by the new bridge is refused")
+    }
+
+    /// 撃つ形は `AdbPolicy.fixedCommands` と同じ(サンドボックスの子からも通す)
+    static let inputStateCommand = ["shell", "dumpsys", "input"]
+    static let cancelInjectedTouchCommand = ["shell", "input", "motionevent", "CANCEL", "1", "1"]
+
+    /// `dumpsys input` の TouchStatesByDisplay に、注入の機器(`DeviceId(-1)`)の触れている指が残っているか
+    /// (形: `DeviceId(-1):[touchingPointers=[Pointer(id=0, FINGER)], …`。指が無ければ `touchingPointers=[]` か機器の行が無い)
+    static func injectedTouchIsDown(dumpsysInput: String) -> Bool {
+        dumpsysInput.contains("DeviceId(-1):[touchingPointers=[Pointer(")
     }
 
     /// am instrument が失敗時にだけ出す診断(デバイス側の一時ファイル)を pull してホストの
