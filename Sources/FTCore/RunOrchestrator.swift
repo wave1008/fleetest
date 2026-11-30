@@ -1334,6 +1334,12 @@ public final class RunOrchestrator: Sendable {
         // ここで打ち切ると in-flight の子プロセスと記録の整合が崩れる。子を止めるのは
         // registerChildProcess 経由の SIGTERM で、呼び出し側の責務)
         while await !interruptRequested.isRequested(), let item = await nextItem(worker, queue: queue) {
+            if LaneLeaveInjection.isInjected(lane: worker.logicalName, environment: ProcessInfo.processInfo.environment) {
+                _ = await queue.requeue(item)
+                continuation.yield(.workerLog(worker: worker.label,
+                    message: "🧪 \(LaneLeaveInjection.environmentKey): this lane leaves without running \(item.info.id) (handed back to the queue)"))
+                break
+            }
             // @RunInOrder のクラスが同じレーンで先に失敗していたら実行せずに赤(配り手から受け取る経路)
             if let reason = await queue.inOrderSkipReason(for: item, lane: ScenarioQueue.lane(of: worker)) {
                 failed += recordNotRun([item], worker: worker) { _ in reason }
