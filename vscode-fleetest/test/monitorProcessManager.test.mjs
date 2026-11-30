@@ -519,6 +519,39 @@ test("保持中(monitor pause)は一覧からリモートのデバイスが消�
   assert.deepEqual(posts.filter((m) => m.type === "hostMetricsMachines").at(-1).machines, []);
 });
 
+test("保持中に「モニター再起動」しても、占有の知らせより先に届く最初の一覧でリモートのグラフの行を外さない", () => {
+  const procs = [];
+  const spawnFn = () => {
+    const proc = makeFakeProc();
+    procs.push(proc);
+    return proc;
+  };
+  const posts = [];
+  const manager = new MonitorProcessManager(makeDeps({ post: (m) => posts.push(m) }), spawnFn);
+  manager.startAll();
+  feedLine(procs[0], { kind: "monitorLock", machine: "mac2", observed: true, held: false, mine: false });
+  feedMonitorDevices(procs[0], [{ id: "ios:mac2/A", name: "A", machine: "mac2" }]);
+  feedLine(procs[0], { kind: "monitorHold", active: true });
+  feedMonitorDevices(procs[0], [{ id: "ios:local1", name: "local1", state: "unknown" }]);
+  assert.deepEqual(posts.filter((m) => m.type === "hostMetricsMachines").at(-1).machines, ["mac2"]);
+
+  manager.restartAll();
+  procs[0].emit("close", 0);
+  const monitor = procs.at(-1);
+  const spawnedBefore = procs.length;
+  // 新しいプロセスの最初の周: 保持の印 → 一覧(リモートのデバイスなし)。占有の知らせはまだ
+  feedLine(monitor, { kind: "monitorHold", active: true });
+  feedMonitorDevices(monitor, [{ id: "ios:local1", name: "local1", state: "unknown" }]);
+  assert.deepEqual(posts.filter((m) => m.type === "hostMetricsMachines").at(-1).machines, ["mac2"],
+    "知らせの無い mac2 の行は残す");
+
+  // 後から観測できないと届いた機械は次の周で外す
+  feedLine(monitor, { kind: "monitorLock", machine: "mac2", observed: false, held: false, mine: false });
+  feedMonitorDevices(monitor, [{ id: "ios:local1", name: "local1", state: "unknown" }]);
+  assert.deepEqual(posts.filter((m) => m.type === "hostMetricsMachines").at(-1).machines, []);
+  assert.ok(procs.length >= spawnedBefore);
+});
+
 test("同じ機械の集合が続く間は子を立て直さない(監視サイクル毎の ssh churn を作らない)", () => {
   const calls = [];
   const procs = [];

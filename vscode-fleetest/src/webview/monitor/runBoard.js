@@ -56,9 +56,8 @@ let showTachometer = true;
 // 動きを減らす設定(バーの慣性とタコメーターのフェードを切る)。**モジュール冒頭に置く** —— 初回 render() が読む
 const reduceMotion = typeof window.matchMedia === 'function'
   && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-// ヘッダの機械要約に出すリモート機の一覧(手元は含まない)。'hostMetricsMachines' に相乗りする
-// (専用のホスト配線を増やさない —— 対象は「直近の monitorDevices に居る機械」で run ボードが
-// 知りたい「フリートに居る機械」と同じ集合)。
+// 機械の行に出すリモート機のうち、登録簿(設定タブ)に無いもの(手元は含まない)。'hostMetricsMachines' に相乗りする
+// (専用のホスト配線を増やさない)。土台は登録簿 = machineList
 let remoteMachines = [];
 
 // ボード全体の開閉。host 復元前の既定は展開(webview 側 splitter.js の isFleetVisible と同じ規律)。
@@ -129,8 +128,11 @@ function machineList() {
   // なので、「空き」と並べると使える機械に見える。isMachineDisabled は '' を手元として読む
   // (LOCAL_MACHINE_KEY と同じ綴り)。**run はこれで消えない** —— 一覧に無い機械の run は
   // render の最後の loop が拾う(走っている事実は隠さない)
+  // **登録簿の機械を土台にする**: remoteMachines(hostMetricsMachines の相乗り = 直近の monitorDevices に居る機械)だけだと、
+  // `monitor pause` の保持中は一覧からリモートのデバイスが消えて機械の行が出たり消えたりし、一覧に無い機械の run は
+  // 最後の loop が名前順で拾うので設定タブの順にならなかった。設定タブの未保存の機械は remoteMachines から拾う
   const order = settingsMachineOrder();
-  const remotes = [...remoteMachines].sort((a, b) => compareMachineOrder(a, b, order));
+  const remotes = [...new Set([...order, ...remoteMachines])].sort((a, b) => compareMachineOrder(a, b, order));
   return [LOCAL_MACHINE_KEY, ...remotes].filter((machine) => !isMachineDisabled(machine));
 }
 

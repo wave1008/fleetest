@@ -131,6 +131,20 @@ test("準備中の段階: 機械の行に「空き」の代わりに段階とプ
   assert.deepEqual(machineRows(document), ["local空き", "M1Max空き", "M1Ultra空き"]);
 });
 
+// 保持中(`monitor pause`)は monitorDevices にリモートのデバイスが居ないので hostMetricsMachines が減る。行は登録簿から出す
+test("機械の行は登録簿(設定タブの順)から出し、グラフの行の集合が減っても消えず・並びも変わらない", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  post(window, { type: "remoteConfig", machineColors: [],
+                 hosts: [{ machine: "M1Ultra", enabled: true }, { machine: "M1Max", enabled: true }, { machine: "M4Max", enabled: true }] });
+  post(window, { type: "hostMetricsMachines", machines: ["M1Max"] });
+  post(window, { type: "monitorRuns", jobs: [], observed: true, services: [], runs: [] });
+  post(window, monitorRunsMessage({ machine: "M1Ultra" }));
+  post(window, monitorRunsMessage({ machine: "M4Max", runs: [], jobs: [] }));
+  assert.deepEqual(boardRows(document).map(badgeOf), ["local", "M1Ultra", "M1Max", "M4Max"], "設定タブの順");
+  assert.deepEqual(machineRows(document), ["local空き", "M1Max—", "M4Max空き"], "グラフの行に居ない M4Max も出す");
+});
+
 test("1行 = 1機械。run のある機械は同じ行に範囲と進捗、無い機械はバッジと状態だけ", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());

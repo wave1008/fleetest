@@ -743,11 +743,13 @@ export class MonitorProcessManager {
     // 行の集合が変わらなくても毎回見る(ランナーの再起動では集合は変わらず state だけが戻る)
     this.applyHostMetricsObservations(devices);
     // 保持中(`fleetest monitor pause`)の monitorDevices はリモートのデバイスを含まない(配信を止めるため)。
-    // グラフは保持と無関係に出す契約なので、**保持の直前に行があった機械**のうち占有を観測できている
-    // (fan-out の子が生きている)ものを残す。新しくは足さない —— fan-out は登録簿の全機械へ張るので、
-    // 占有から足すとデバイスの無い機械の行と ssh が保持の間だけ増える
+    // グラフは保持と無関係に出す契約なので、**保持の直前に行があった機械**のうち、占有を観測できないと
+    // 分かった(fan-out の子が落ちた)もの以外を残す。**まだ知らせの無い機械は残す** —— 「モニター再起動」は
+    // 占有の控えを空にし、新しいプロセスの最初の monitorDevices(保持の印はその前に届く)が fan-out の占有の
+    // 知らせより先に来るので、`observed === true` で絞るとリモートの行が全部外れ、後から足さないので手元だけになった。
+    // 新しくは足さない —— fan-out は登録簿の全機械へ張るので、占有から足すとデバイスの無い機械の行と ssh が保持の間だけ増える
     const heldMachines = this.monitorHoldActive
-      ? this.hostMetricsMachines.filter((machine) => this.machineLocks.get(machine)?.observed === true)
+      ? this.hostMetricsMachines.filter((machine) => this.machineLocks.get(machine)?.observed !== false)
       : [];
     const wanted = [
       ...new Set([...devices.map((device) => device.machine), ...heldMachines]
