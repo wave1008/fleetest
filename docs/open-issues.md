@@ -27,10 +27,10 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-366・OI-378・OI-405・OI-413・OI-429・OI-437 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 0 |  |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
-| 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-406・OI-412・OI-428・OI-429・OI-430・OI-437・OI-442・OI-446 |
+| 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 17 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 7 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 44 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441 |
 
@@ -39,88 +39,6 @@
 ## 着手可
 
 ## 要測定
-
-### OI-437 長く暇だった iOS Simulator で、run の最初のシナリオの境界に「同じ絵が 6683s」と凍結を検知してワーカーを離脱させ、再キューで1周余計に回す
-- 状態: 再現済み
-- 確認: cec0cba12(2026-11-29)
-- 属性: 要測定・低頻度
-- 運用: 再実行で吸収 — 起こし直しの後に再キューで回り直して緑(4/4)
-- 優先度: 低 — 時間の損だけ(今回は run が進んだ)
-
-出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-iultra F2
-- 観測: M1Ultra -05(直前の run から 111 分空いていた)の E2EX-RN(inapp-boost)の run の先頭で「the screen has not changed for 6683s (the same frame came back at two scenario boundaries) — pressing home」→「the display is frozen ... did not change after a home press」→ 結果を捨てて「Worker revived — resuming the run」→ 再キューで 4/4 緑(1/1。他の台は 5 run で 0)
-- 材料不足: ホーム画面で止まっていた暇な台の絵が同じなのは凍結ではなく、ホームを押しても変わらないのはホーム画面に居れば当然、という筋書き(推測)。凍結と判定した2つの境界の絵がどの画面か、その間に台で何が起きていたかは見ていない
-- 次の一手: 次に出たら、2つの境界の絵(ホーム画面か)と、その間に操作が無かったかを測る
-- 関係: OI-413(指の合成が届かない台の凍結の離脱)・OI-429(全シナリオの後に run が終わらず止まる形。今回は出ず run は終わった)
-- 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
-- コードの読み(2026-11-30 未明): 「6683s」は直前の run から空いた 111 分と一致する = 境目の絵の基準は run をまたいで引き継ぐ設計(`DisplayFreezeWatch.Baseline`・device-health.md)で、空いた間も同じ絵なら疑いになる。ただし凍結の確定は「home を押しても絵が変わらない」で、前の run の最後の絵がアプリの画面なら home で変わるはず = 暇だっただけでは確定まで進まない。本当に表示が止まっていた(長く暇だった Simulator)のか、home の前後とも同じ画面だった(ホーム画面で止まっていた)のかは、2つの境目の絵が無いと分けられない。出たときを待つ(次の一手は変わらず)
-
-### OI-429 リモートの run で、全シナリオが終わった後に run が30分以上終わらず止まる(M1Ultra・E2E-CMP の inapp-boost。起こし直しが重なった回)
-- 状態: 再現済み
-- 確認: 5913887e4 + 作業ツリー(2026-11-29)
-- 属性: 要測定・低頻度
-- 運用: 回避不可 — 止まった run は自分では終わらない。手元のディスパッチを中断して回し直す(手元で回し直した同じ対象は 85/85 緑)
-- 優先度: 高 — 回帰の親がその1本を待ち続け、全体が終わらない
-
-出典: 回帰(2026-11-29 07:26〜・`Scripts/regress.py --ios-xcuitest`・`_work/regress-20261129/`)
-- 観測: M1Ultra の `E2E-CMP/ios-inapp-boost` のレポートが 07:37 の 98 件で止まり、08:06 までシナリオの実行プロセスが無い。最後の出力は表示の凍結からの起こし直し(-03・-04・-02 の「SpringBoard is running normally — reviving」→ ブリッジの起動し直し)で、最後の行は -02 の in-app ブリッジの起動の開始(port 8128)。08:06 に -02 の in-app(8128)・XCUITest(8129)の `/status` はどちらも `ready: true`。5台のブリッジのログは健康確認の「Getting device orientation」だけが続く。手元の M1Ultra 宛てのディスパッチ(`RemoteDeadlineWait.run`)はリモートの終了を待つだけ。リモートの run の `sample` には非同期の待ちが映らない(`RunLeaseLedger.heartbeat` と `ParentLinkReader.readLoop` だけ)。証跡: `_work/regress-20261129/remote-s45565.txt`・`s93220.txt`・`regress.log`
-- 材料: 起こし直しは `Sources/fleetest/ProfileRunOrchestrator.swift` の `reviveWorker`(`buildWorker` → `installIfNeeded` → `onRevived`)。どの段で止まったか(ブリッジの用意・アプリの入れ直し・合流)は分けられていない。`installIfNeeded` に上限の時間があるかは読んでいない
-- 次の一手: 次に止まったら見張りの行(`⏳ run has made no progress …`)で待ち先を読む(起こし直しの段は「[revive +Ns]」の行が既に分けている。inapp-boost では `installIfNeeded` は素通り = 待ち先にならない)
-- 検証の所要(2026-11-29): ログ・プロセス・ブリッジの照会とコードの読みで約 15 分
-- 見直し(2026-11-29 夜・同じ `regress.log` を読み直した): 「1本も配らず止まる」は誤り。-02・-03・-04 の起こし直しは「✅ Worker revived — resuming the run」まで済み、その後 85 本の全部が結論を持った(84 本が ✅・`WebViewの中身を操作できること.S0010` は「retry limit reached (1), the failed result stands」で ❌)。止まったのは**全シナリオの後の run の終わり**で、親の afterRun は「a machine's sub-run ended abnormally (exit 15)」で撃たれなかった。run の終わりの待ちの候補は ①各レーンの終了待ち(`superviseWorker`・キューの `next` が他のレーンの戻りを待つ分岐)②遅延参加の供給 ③afterAll ④録画の後始末で、どれかは分けられていない
-- 測る口(2026-11-29 夜): run が 10 分進まないとき、段とレーンごとの状態(実行中・次待ちとキューの待ちの分岐・起こし直し中・終了)を1行出す見張り(`RunStallWatch`)を足した。次に出たら、その行で待ち先を決める
-
-
-
-### OI-413 XCUITest の指の合成が届かなくなった台で、MCP の ft_tap が done・DSL の座標ドラッグが ✅ を返し、ツールは「frozen screen」の離脱でしか言わない(M1Ultra の Simulator)
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 要測定・環境側
-- 運用: 要注意 — その台では操作が届かないまま緑になりうる。凍結の離脱が続く台は起こし直す
-- 優先度: 中 — 届かなかった操作が緑(多くは後続の検証か凍結の検知で赤・再キューになる)
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r3-iultra M1 の追加の観測と対照・r1-iultra F4・F2・r2-iultra F4
-- 観測: M1Ultra(load1≈19・iPhone 18 Pro 6台が同居)の -03・-04 で、MCP の `ft_tap #nav_scroll` が「done」でも遷移せず、`ft_swipe up` も動かない(2台)。DSL の `swipePointToPoint(200,600→350, 1.0s)` が ✅(「fell back to XCUITest」)なのに `#txt_scroll_top` は `top=row_01` のまま(-03 で 2/2)。各 run の終わりに「Worker dropped out because of a frozen screen」で再キュー(-02・-03 の全 run)。同じ時刻の -06 は指の合成が届き、同じ座標ドラッグが 3/3 動いた
-- 同じ機械の凍結(r1-iultra F4・3回): -01 で home → launchApp の後に `ft_screenshot` が単色・`ft_tap` が done でも画面不変 → 次の run で frozen の離脱(復帰 49 秒)/ -01 で前の run から 447 秒後の run の頭で frozen → revive 約 27 秒 / -02 で run の途中(60 秒同一フレーム)に frozen → backboardd で復帰・そのシナリオの結果を破棄して再実行(緑)
-- 同じ台で割れた判定(関係は未分離): r1-iultra F2 で凍結の直前の -01 では畳んだシートの裏の tap が画面の文字の確かめで断られ、健全な -05/-06 では緑(畳んだシートのグラバーの下の行。2026-11-29 深夜に AX の当たり判定を聞き直して断るようにした)。r2-iultra F4 で -02・-04 の `appSwitcher` が注記なしの ✅ → `tapAppIcon` が「App icon not found」(SwiftUI 2/2・Flutter 1/1。MCP の `ft_navigate appSwitcher` は「SpringBoard reports no switcher over the app」。CMP・RN は緑)。M1Max では同じ手順が 14/14 緑(r3-imax)
-- 材料不足: 指の合成が届かなくなる原因(負荷・台の状態)と、届かなかったことを操作の段で知る材料
-- 次の一手: 届かない台で、XCUITest の合成の要求の答え・アプリに届いたタッチ(in-app ブリッジの記録)・凍結の検知の材料(同一フレームの時間)を同じ時刻で採り、「届いていない」を操作の直後に言える材料があるかを測る
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-
-
-### OI-405 iOS Simulator で表示条件がアプリへ届かない事象が、907252fa2 の直しの後にも出る(xcuitest モードは検知の口が無く後続の確かめで赤)
-- 状態: 再現済み
-- 確認: 05f53a121(2026-11-27。907252fa2 = clearAppData で cfprefsd を起こし直さない直しを含む)
-- 属性: 要測定
-- 運用: ①inapp-boost: 再実行で吸収 — `setAppearance` が「did not reach the app」で赤 → SpringBoard の起こし直し → 回し直しで緑 ②xcuitest モード(MCP の `ft_run_scenario` を含む): 要注意 — `setAppearance` は緑のまま。アプリの表示で外観を確かめるシナリオなら赤にできる。確かめないシナリオは light の画面のまま緑
-- 優先度: 中 — 既定の inapp-boost は検知して赤にする。黙って誤るのは既定でない xcuitest モード(と MCP)だけで、外観を確かめるシナリオなら後続で赤
-
-出典: 回帰 `_work/regress-full-xcuitest-20261127/` と、シナリオ作成の評価の作成時の最初の実行(11/22〜11/24c の dc_* / va_* / ip_va_* の 11 本・Flutter / CMP / iPad。`_work/scen-eval-*/logs/<proj>.jsonl`)
-- 観測(回帰・版 05f53a121): E2E の「表示条件を切り替えられること.S0010」が4回赤。①M1Ultra の E2E-iOS・手元の E2E-RN(ios-inapp-boost)は `setAppearance .dark` が `did not reach the app within 5s: appearance: expected dark, the app reports light` で赤 → 回し直しで緑 ②M1Max の E2E-CMP・E2E-Flutter(ios-xcuitest)は `✅ setAppearance .dark — 0.31s` の後 `textIs "#txt_appearance" == "dark"` が `actual "light"`(10 秒)で最後まで赤(例: `TestProjects/E2E-CMP/reports/scenario-20261127-155212-223-…_S0010.md`)
-- 観測(評価・直しの前 = 題の「直しの後にも出る」の根拠ではない): 作成時の `ft_run_scenario`(XCUITest)で、`setAppearance` / `setTextSize` が緑の後の確かめが `dark` → `light`・`UICTContentSizeCategoryXXXL` → `L`。どれも 907252fa2 より前。xcuitest モードで検知の口が無いことの例として残す
-- 反対の材料: 翌 11/28 の回帰 5 回(ios-inapp-boost と android だけ)ではこのシナリオが 56 回中 0 回の赤。xcuitest モードは回していない(直しの後の xcuitest モードは 11/27 の2回とも赤で頻度が測れていないので、低頻度とはしない)
-- 材料: アプリへ届いたかの確かめは `Sources/FTDSL/CommandsDisplay.swift` の `awaitDisplayReachedApp`(in-app ブリッジのアプリの申告を読む)で、xcuitest モードでは仕様で何もしない(読む口が無い)。`applyDisplaySetting` の読み返しは端末の設定の値で、アプリが受け取ったかは見ない
-- 次の一手: ①直しの後にも届かない事象が出た回の SpringBoard / cfprefsd の状態を測る(907252fa2 の原因 = clearAppData の cfprefsd の起こし直しとは別の入口があるか)②xcuitest モードで反復して頻度を取る(11/27 の M1Max は2本とも赤・11/28 は未測定)。xcuitest モードに検知の口を足すか(アプリの申告を読む手段が要る)は、①②の後で決める
-- 検証の所要(11/28): 評価のログ・回帰のレポート・確かめのコードの照合 約25分
-- 再発(2026-11-30・5周目の ipadduo F2・版 9d0cc0598): iPhone Duo(iOS 27.2)-02 で `setTextSize(.extraLarge)` の直後の `setAppearance(.dark)` がアプリへ届かず赤(2 run で 4/4)。再キューの前の SpringBoard の起こし直し(25〜29 秒)は毎回効かない。同じ手順は Duo-01 では 1/1 で届いた = 台に固有の形。診断ファイルは run の diagnostics
-
-### OI-378 Android の Emulator で、入力した欄を ACTION_SET_TEXT の後に見つけ直せず赤(文字は入っている)
-- 状態: 再現済み
-- 確認: ac3b32b62(2026-11-24)
-- 属性: 要測定・低頻度
-- 運用: 再実行で吸収 — 手元の同じ OS の Emulator では緑
-- 優先度: 低 — 1回・リモートの1台だけ
-
-出典: シナリオ作成の評価 11回目(2026-11-24・`_work/scen-eval-20261124c/`。作成 53 セッション(完了前の `ft_start_run` を初めて許した回)・本番 147 回・延べ 467 本・緑 353。各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番のログは `logs/run-*.log`)
-- 直しの見込み(未測定): `setTextAppendingAt` / `setTextAppending` は最初の ACTION_SET_TEXT が受理されたノードを控えて以後はそのノードだけを読む・撃つ形にした(二重入力の予防が目的)。控えたノードを固定するので「見つけ直し」自体が要らなくなり、この症状も消える見込み。控えを取り直せない(refresh が false)まま期限が来たときだけ、従来の文言 + refindFacts で赤になる。測ってから消す
-- 観測: s_contacts_and(M1Max の Pixel 10 Pro(Android 17) Emulator)の `type ".textField&&placeholder=名||.textField[3]" "タロウ"` が `cannot type into the field that was tapped (the field could not be found again after ACTION_SET_TEXT was accepted, 4000ms waited; read back "", refresh ok, ACTION_SET_TEXT accepted 2 times, the IME window is in front …)` で赤。失敗時の木では名の欄が `value="タロウ" ph="名"`、よみがなの欄にも `value="タロウ"`(入力で画面が変わった)。手元の同じ OS の Emulator は緑。作成者の「入力でプレースホルダが消えて指し直せない」は誤り(入力後の木にも `ph="名"` があり、見つけ直しはセレクタを使わない)
-- 材料: 見つけ直しは `AndroidRunner/…/InputInjector.java` の `findEditable(root, shortId, x, y, bounds)`。id の無い欄はタップ座標で追う。どの候補を拾った(拾えなかった)かの記録は無い
-- 次の一手: 見つけ直しの候補の数と座標を注記に残す口を足し、次に出たとき「座標が外れたのか・欄が作り直されたのか」を分ける
-- 処理(2026-11-24): 次の一手(見つけ直しの候補を注記に残す口)は Android のブリッジの変更なので、次の Android ブリッジの版上げで入れる(147 は要素の出どころの申告 = DR-230 だけで上げ、同乗させていない)
-- 処理(2026-11-25・Android ブリッジ 148): 欄を1つも引けなかった周回にも、見つけ直しの候補の事実(findEditable が拾うもの)を失敗文に載せるようにした。次に出たら失敗文で「座標が外れたのか・欄が作り直されたのか」を分ける
-- 照合(2026-11-25 夜・`fleetest/TestProjects` と `_work` の 11/24 以降の結果・ログを全数): 同じ文言は 11/24 の元の1回だけ(新しい発生なし)。Android ブリッジ 148 の材料(見つけ直しの候補の事実)は出たときに読む
-- 2026-11-26(測る余地の見直し): 測る口は Android ブリッジ 148 で入っている。発生はリモートの1台で1回だけで、手元の同じ OS の Emulator は緑 = 出るのを待つ
-- 検証の所要(11/26): 台帳の読み 約3分
 
 ## 要判断
 
@@ -507,22 +425,6 @@
 - 次の一手: 出たら、そのときの `.fleetest/bridge-<port>.log` と in-app ブリッジの生死を採る
 - 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
 
-### OI-366 `ft_swipe` の「nothing on the screen moved」が、横の容器で中身が1枚ずれていても出る
-- 状態: 再現済み
-- 確認: 07d7fc00a(2026-11-23。評価で1回観測・再現の試み 6 回は出ず)
-- 属性: 低頻度・要測定
-- 運用: 合否に響かない — MCP の注記だけ。端に着いたと読ませる
-- 優先度: 低 — 注記・文言だけ
-
-出典: シナリオ作成の評価 9回目(2026-11-23 17:05〜20:30・`_work/scen-eval-20261123b/`。版 07d7fc00a = 0.24.0。作成 86 セッション・本番は手元・M1Max・M1Ultra・M4Max・iPad・Duo・SE3。一覧は同フォルダの `ISSUES.md`・作成の所見の要約は `digest-aa〜ae.md`・観測メモは `findings.md`)
-- 観測: e2ey_cmp_3a。`swipe left sent inside id=shelf_5. (nothing on the screen moved after the swipe(s) — the list may already be at its end in this direction)` の同じ応答の木で `card_5_00/01/02` → `card_5_01/02/03/04`
-- 測定(11/23 夜): 判定は `scrollFrame:` を書いた払いなら枠の中だけを比べる(`StepExecutor+DirectActions.swift` の `sameContentInSearchRegion`)。Emulator(Pixel 10 Pro・Android 17)の E2EY-CMP の同じ画面で、`#shelf_1` を4回・下端にかかった `#shelf_4` を1回払い、5回とも注記は出なかった(中身は正しく1枚ずつずれた)= この台では再現しない
-- 測定(11/23 夜・Pixel 3a の実機): 報告の台で `#list_nested` を送って `#shelf_5` を出し、`ft_swipe finger: left scrollFrame: #shelf_5` → 注記なし(中身は1枚ずれた)。Emulator の5回と合わせて6回とも再現しない → 低頻度へ移す。出たら、払う前後の枠の中の木を残す
-- 評価 11回目(2026-11-24): 作成 53 セッションのログに `nothing on the screen moved` は 0 回(材料なし)
-- 照合(2026-11-25 夜・11/24 以降の `_work` のログを全数): 文言は 11/25 未明の探索(phys の a6・a7・ios1)に出たが、どれも容器でない枠をわざと指定した回(`scrollFrame is not scrollable`)か、縦の一覧で枠を指定せず横へ払った回 = 中身がずれていたのに出た元の形(MCP の横の容器)ではない。新しい材料なし
-- 2026-11-26(測る余地の見直し): 測るには払う前後の枠の中の木が要るが、MCP の応答は保存されない(作成者の記録にだけ残る)。注記に比べた id を足すと MCP の注記の量が増えるので、出たときに `ft_snapshot` で採る扱いのまま
-- 検証の所要(11/26): 台帳とコードの読み 約5分
-
 ### OI-320 Flutter の iOS で `type(sel, text, replace: true)` が「tapping the input field did not give it keyboard focus within 1.5s」で赤
 - 状態: 再現済み
 - 確認: 667a5a9 + 作業ツリー(2026-11-20)
@@ -632,6 +534,65 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   誰が auto を 0 にしたか(前の子の書き込みの遅れか、端末側の書き換えか)は分けられていない(直さない)
 - 次の一手: 再発したら、起動前の読みの時刻と、前の子の書き込みの完了時刻を並べて読む(今の出力の形は `_work/oi442-20261130/` の r4〜r9 の PROBE442 の行)
 - 検証の所要(11/30): 約15分(1回 約1分20秒 × 9)
+
+### OI-378 Android の Emulator で、入力した欄を ACTION_SET_TEXT の後に見つけ直せず赤(文字は入っている)
+- 状態: 再現済み
+- 確認: ac3b32b62(2026-11-24)
+- 属性: 低頻度
+- 運用: 再実行で吸収 — 手元の同じ OS の Emulator では緑
+- 優先度: 低 — 1回・リモートの1台だけ
+
+出典: シナリオ作成の評価 11回目(2026-11-24・`_work/scen-eval-20261124c/`。作成 53 セッション(完了前の `ft_start_run` を初めて許した回)・本番 147 回・延べ 467 本・緑 353。各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番のログは `logs/run-*.log`)
+- 直しの見込み(未測定): `setTextAppendingAt` / `setTextAppending` は最初の ACTION_SET_TEXT が受理されたノードを控えて以後はそのノードだけを読む・撃つ形にした(二重入力の予防が目的)。控えたノードを固定するので「見つけ直し」自体が要らなくなり、この症状も消える見込み。控えを取り直せない(refresh が false)まま期限が来たときだけ、従来の文言 + refindFacts で赤になる。測ってから消す
+- 観測: s_contacts_and(M1Max の Pixel 10 Pro(Android 17) Emulator)の `type ".textField&&placeholder=名||.textField[3]" "タロウ"` が `cannot type into the field that was tapped (the field could not be found again after ACTION_SET_TEXT was accepted, 4000ms waited; read back "", refresh ok, ACTION_SET_TEXT accepted 2 times, the IME window is in front …)` で赤。失敗時の木では名の欄が `value="タロウ" ph="名"`、よみがなの欄にも `value="タロウ"`(入力で画面が変わった)。手元の同じ OS の Emulator は緑。作成者の「入力でプレースホルダが消えて指し直せない」は誤り(入力後の木にも `ph="名"` があり、見つけ直しはセレクタを使わない)
+- 材料: 見つけ直しは `AndroidRunner/…/InputInjector.java` の `findEditable(root, shortId, x, y, bounds)`。id の無い欄はタップ座標で追う。どの候補を拾った(拾えなかった)かの記録は無い
+- 次の一手: 見つけ直しの候補の数と座標を注記に残す口を足し、次に出たとき「座標が外れたのか・欄が作り直されたのか」を分ける
+- 処理(2026-11-24): 次の一手(見つけ直しの候補を注記に残す口)は Android のブリッジの変更なので、次の Android ブリッジの版上げで入れる(147 は要素の出どころの申告 = DR-230 だけで上げ、同乗させていない)
+- 処理(2026-11-25・Android ブリッジ 148): 欄を1つも引けなかった周回にも、見つけ直しの候補の事実(findEditable が拾うもの)を失敗文に載せるようにした。次に出たら失敗文で「座標が外れたのか・欄が作り直されたのか」を分ける
+- 照合(2026-11-25 夜・`fleetest/TestProjects` と `_work` の 11/24 以降の結果・ログを全数): 同じ文言は 11/24 の元の1回だけ(新しい発生なし)。Android ブリッジ 148 の材料(見つけ直しの候補の事実)は出たときに読む
+- 2026-11-26(測る余地の見直し): 測る口は Android ブリッジ 148 で入っている。発生はリモートの1台で1回だけで、手元の同じ OS の Emulator は緑 = 出るのを待つ
+- 検証の所要(11/26): 台帳の読み 約3分
+- 測定(2026-11-30・手元の Emulator emulator-5554・Android 17・連絡先の新規作成): 元の手 `type(".textField&&placeholder=名||.textField[3]", "タロウ")` と replace の2回を MCP で 3/3 緑(欄の値は打った文字・よみがなの欄は空のまま =
+  元の観測の「よみがなの欄にも同じ文字が入る」画面の変化が手元の連絡先では起きない)。11/24 以降の結果・ログの全数に同じ文言は無い(今日の日付で当たったのは 11/8〜9 の記録の控えだけ)。測る口(Android ブリッジ 148 の見つけ直しの候補)は出たときに読む
+- 検証の所要(11/30): 約10分
+
+### OI-405 iOS Simulator で表示条件がアプリへ届かない事象が、907252fa2 の直しの後にも出る(xcuitest モードは検知の口が無く後続の確かめで赤)
+- 状態: 再現済み
+- 確認: 05f53a121(2026-11-27。907252fa2 = clearAppData で cfprefsd を起こし直さない直しを含む)
+- 属性: 低頻度
+- 運用: ①inapp-boost: 再実行で吸収 — `setAppearance` が「did not reach the app」で赤 → SpringBoard の起こし直し → 回し直しで緑 ②xcuitest モード(MCP の `ft_run_scenario` を含む): 要注意 — `setAppearance` は緑のまま。アプリの表示で外観を確かめるシナリオなら赤にできる。確かめないシナリオは light の画面のまま緑
+- 優先度: 中 — 既定の inapp-boost は検知して赤にする。黙って誤るのは既定でない xcuitest モード(と MCP)だけで、外観を確かめるシナリオなら後続で赤
+
+出典: 回帰 `_work/regress-full-xcuitest-20261127/` と、シナリオ作成の評価の作成時の最初の実行(11/22〜11/24c の dc_* / va_* / ip_va_* の 11 本・Flutter / CMP / iPad。`_work/scen-eval-*/logs/<proj>.jsonl`)
+- 観測(回帰・版 05f53a121): E2E の「表示条件を切り替えられること.S0010」が4回赤。①M1Ultra の E2E-iOS・手元の E2E-RN(ios-inapp-boost)は `setAppearance .dark` が `did not reach the app within 5s: appearance: expected dark, the app reports light` で赤 → 回し直しで緑 ②M1Max の E2E-CMP・E2E-Flutter(ios-xcuitest)は `✅ setAppearance .dark — 0.31s` の後 `textIs "#txt_appearance" == "dark"` が `actual "light"`(10 秒)で最後まで赤(例: `TestProjects/E2E-CMP/reports/scenario-20261127-155212-223-…_S0010.md`)
+- 観測(評価・直しの前 = 題の「直しの後にも出る」の根拠ではない): 作成時の `ft_run_scenario`(XCUITest)で、`setAppearance` / `setTextSize` が緑の後の確かめが `dark` → `light`・`UICTContentSizeCategoryXXXL` → `L`。どれも 907252fa2 より前。xcuitest モードで検知の口が無いことの例として残す
+- 反対の材料: 翌 11/28 の回帰 5 回(ios-inapp-boost と android だけ)ではこのシナリオが 56 回中 0 回の赤。xcuitest モードは回していない(直しの後の xcuitest モードは 11/27 の2回とも赤で頻度が測れていないので、低頻度とはしない)
+- 材料: アプリへ届いたかの確かめは `Sources/FTDSL/CommandsDisplay.swift` の `awaitDisplayReachedApp`(in-app ブリッジのアプリの申告を読む)で、xcuitest モードでは仕様で何もしない(読む口が無い)。`applyDisplaySetting` の読み返しは端末の設定の値で、アプリが受け取ったかは見ない
+- 次の一手: ①直しの後にも届かない事象が出た回の SpringBoard / cfprefsd の状態を測る(907252fa2 の原因 = clearAppData の cfprefsd の起こし直しとは別の入口があるか)②xcuitest モードで反復して頻度を取る(11/27 の M1Max は2本とも赤・11/28 は未測定)。xcuitest モードに検知の口を足すか(アプリの申告を読む手段が要る)は、①②の後で決める
+- 検証の所要(11/28): 評価のログ・回帰のレポート・確かめのコードの照合 約25分
+- 再発(2026-11-30・5周目の ipadduo F2・版 9d0cc0598): iPhone Duo(iOS 27.2)-02 で `setTextSize(.extraLarge)` の直後の `setAppearance(.dark)` がアプリへ届かず赤(2 run で 4/4)。再キューの前の SpringBoard の起こし直し(25〜29 秒)は毎回効かない。同じ手順は Duo-01 では 1/1 で届いた = 台に固有の形。診断ファイルは run の diagnostics
+- 測定(2026-11-30・M2Ultra の再起動の後): 元の台 iPhone Duo(iOS 27.2)-02 で同じ手順(`clearAppData → launchApp → setTextSize(.extraLarge) → setAppearance(.dark)` → 閉じて openURL)を
+  単独 3/3・開閉と回転のシナリオの直後 2/2 = 計 0/5 で届いた(対照の Duo-01 も 1/1)。全マシンの回帰3回(xcuitest モード込み)で「表示条件を切り替えられること」は赤 0(xcuitest の 5 SUT × 3 回を含む)。
+  届かなかった回の SpringBoard の記録には `Not push traits update to screen for new style 2, <_UIKeyboardInputScene …>` があったが、届いた回と突き合わせる材料は採れていない = 次に出たら届いた回の同じ行と比べる
+- 検証の所要(11/30): 約25分(Duo の run 1回 約1分)
+
+### OI-413 XCUITest の指の合成が届かなくなった台で、MCP の ft_tap が done・DSL の座標ドラッグが ✅ を返し、ツールは「frozen screen」の離脱でしか言わない(M1Ultra の Simulator)
+- 状態: 再現済み
+- 確認: 5913887e4(2026-11-29)
+- 属性: 低頻度・環境側
+- 運用: 要注意 — その台では操作が届かないまま緑になりうる。凍結の離脱が続く台は起こし直す
+- 優先度: 中 — 届かなかった操作が緑(多くは後続の検証か凍結の検知で赤・再キューになる)
+
+出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r3-iultra M1 の追加の観測と対照・r1-iultra F4・F2・r2-iultra F4
+- 観測: M1Ultra(load1≈19・iPhone 18 Pro 6台が同居)の -03・-04 で、MCP の `ft_tap #nav_scroll` が「done」でも遷移せず、`ft_swipe up` も動かない(2台)。DSL の `swipePointToPoint(200,600→350, 1.0s)` が ✅(「fell back to XCUITest」)なのに `#txt_scroll_top` は `top=row_01` のまま(-03 で 2/2)。各 run の終わりに「Worker dropped out because of a frozen screen」で再キュー(-02・-03 の全 run)。同じ時刻の -06 は指の合成が届き、同じ座標ドラッグが 3/3 動いた
+- 同じ機械の凍結(r1-iultra F4・3回): -01 で home → launchApp の後に `ft_screenshot` が単色・`ft_tap` が done でも画面不変 → 次の run で frozen の離脱(復帰 49 秒)/ -01 で前の run から 447 秒後の run の頭で frozen → revive 約 27 秒 / -02 で run の途中(60 秒同一フレーム)に frozen → backboardd で復帰・そのシナリオの結果を破棄して再実行(緑)
+- 同じ台で割れた判定(関係は未分離): r1-iultra F2 で凍結の直前の -01 では畳んだシートの裏の tap が画面の文字の確かめで断られ、健全な -05/-06 では緑(畳んだシートのグラバーの下の行。2026-11-29 深夜に AX の当たり判定を聞き直して断るようにした)。r2-iultra F4 で -02・-04 の `appSwitcher` が注記なしの ✅ → `tapAppIcon` が「App icon not found」(SwiftUI 2/2・Flutter 1/1。MCP の `ft_navigate appSwitcher` は「SpringBoard reports no switcher over the app」。CMP・RN は緑)。M1Max では同じ手順が 14/14 緑(r3-imax)
+- 材料不足: 指の合成が届かなくなる原因(負荷・台の状態)と、届かなかったことを操作の段で知る材料
+- 次の一手: 届かない台で、XCUITest の合成の要求の答え・アプリに届いたタッチ(in-app ブリッジの記録)・凍結の検知の材料(同一フレームの時間)を同じ時刻で採り、「届いていない」を操作の直後に言える材料があるかを測る
+- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
+- 測定(2026-11-30): 全マシンの回帰3回(xcuitest モード込み・M1Ultra は起動 130 時間超・同居 6〜8 台)で、M1Ultra の iOS Simulator の凍結による離脱は 0(今日の離脱は再起動前の手元の Android Emulator の2回だけ)。
+  届かない台が出ないので、操作の直後に「届いていない」を言える材料は採れていない = 出たら次の一手のとおり同じ時刻で採る
+- 検証の所要(11/30): ログの数え上げ 約5分
 
 ## 環境側
 

@@ -564,8 +564,25 @@ extension StepExecutor {
 
     /// 2つの木が探索の比べる領域(`searchContentRegion`)の中で同じ内容か。ft_swipe の「慣性が収まったか」の判定が共有する
     public static func sameContentInSearchRegion(_ step: FlowStep, _ a: SnapshotResponse, _ b: SnapshotResponse) -> Bool {
-        sameContent(elementsInside(searchContentRegion(step, in: a), a.elements),
-                    elementsInside(searchContentRegion(step, in: b), b.elements))
+        let regionA = searchContentRegion(step, in: a), regionB = searchContentRegion(step, in: b)
+        let insideA = elementsInside(regionA, a.elements), insideB = elementsInside(regionB, b.elements)
+        // **中心が枠に入る中身(枠そのもの以外)が前後とも無いなら、枠と重なる要素で比べる**: 枠だけの一致は「動かなかった」の材料にならない。
+        // 実測(Pixel 3a・E2EY-CMP): 画面の下端に 5px だけかかった `#shelf_6` を払い、カードは x=44 → 0 へ動いたのに
+        // カードの中心(y 約 2195)が枠 2171..2176 の外で、空どうしを「同じ」と読み「nothing on the screen moved」と言った
+        // 枠そのもの(枠を丸ごと含む容器)は中身ではない = 数えない
+        func onlyContainers(_ inside: [ElementInfo], _ region: FTRect?) -> Bool {
+            guard let region else { return false }
+            return inside.allSatisfy { TapTargetGeometry.frameContains($0.frame, region) }
+        }
+        guard onlyContainers(insideA, regionA), onlyContainers(insideB, regionB), let regionA, let regionB else {
+            return sameContent(insideA, insideB)
+        }
+        return sameContent(elementsOverlapping(regionA, a.elements), elementsOverlapping(regionB, b.elements))
+    }
+
+    /// 枠と重なる(面積のある交わりを持つ)要素
+    static func elementsOverlapping(_ region: FTRect, _ elements: [ElementInfo]) -> [ElementInfo] {
+        elements.filter { ScrollGeometry.intersection($0.frame, region) != nil }
     }
 
     /// 中心が `region` の中にある要素だけ(nil = 全部)

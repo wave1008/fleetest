@@ -1,7 +1,7 @@
 import XCTest
 @testable import FTCore
 
-/// run の終わりの停止を分ける測る口(OI-429): 閾値の境界・文言・キューの待ちの分岐の控え
+/// run の終わりの停止を分ける測る口: 閾値の境界・文言・キューの待ちの分岐の控え
 final class RunStallWatchTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
