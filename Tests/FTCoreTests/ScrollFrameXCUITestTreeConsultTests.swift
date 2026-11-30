@@ -141,3 +141,30 @@ final class ScrollFrameXCUITestTreeConsultTests: XCTestCase {
         XCTAssertTrue(inApp.dragCalls.isEmpty && !log.entries.contains { $0.contains(".swipe") }, "\(log.entries)")
     }
 }
+
+extension ScrollFrameXCUITestTreeConsultTests {
+    /// XCUITest の木で解いた枠が縦にしか送れない容器なら、横の flick に軸の注記を付ける(in-app の木の同じ枠の容器の広さで見る)。
+    /// 破ると: E2EX-iOS のページャへ型だけの `.scrollView` で横に flick すると、全画面の縦の容器に当たって動かないのに注記なしの ✅(xcuitest モードは注記が出る)
+    func testXCUITestResolvedFrameThatScrollsTheOtherWayIsNoted() async {
+        let log = CallLog()
+        let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+        var column = ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                 frame: screen, depth: 1, scrollable: true)
+        column.scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: 400, contentHeight: 2400,
+                                           visibleWidth: 400, visibleHeight: 800)
+        let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [[column]])
+        let xcuitestColumn = ElementInfo(ref: 3, type: "scrollView", identifier: nil, label: nil, value: nil, placeholder: nil,
+                                         enabled: true, frame: screen, depth: 1, scrollable: true)
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [[xcuitestColumn]])
+        xcuitest.appForeground = true
+        xcuitest.hitTestAnswer = .hittable(true)
+        let executor = StepExecutor(driver: inApp, typeDriver: xcuitest, isAndroid: false, tunables: RunTunables())
+        executor.launchedBundleID = "com.example.pager"
+        var step = FlowStep(action: "flick", direction: "rightToLeft", maxSwipes: 1)
+        var frame = FlowLocator(); frame.type = "scrollView"
+        step.scrollFrame = frame
+        let outcome = await executor.execute(step)
+        XCTAssertTrue(outcome.notes.contains(.scrollFrameResolvedViaXCUITestTree), "\(outcome.notes) / \(outcome.status)")
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("scrolls vertically only"), "\(outcome.driverFallback ?? "nil")")
+    }
+}

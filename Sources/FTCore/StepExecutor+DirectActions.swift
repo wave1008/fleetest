@@ -504,6 +504,13 @@ extension StepExecutor {
             let container: FTRect?
             if let rect = step.scrollFrameRect {
                 container = rect
+                // **XCUITest の木で解いた枠(inapp-boost の型だけの指定)も軸の注記を言う**: 矩形の分岐は注記を計算せず、型だけの
+                // `.scrollView` が全画面の縦の容器に当たったページャへの横の flick が、動かないのに注記なしの ✅ だった(xcuitest モードは注記が出る)。
+                // 中身の並びは in-app の木の同じ枠の容器で見る(払う前の門で同じ枠の scrollable があると確かめ済み)
+                if scrollFrameViaXCUITestTreeThisStep != nil, pendingScrollFrameNote == nil,
+                   let inApp = Self.scrollContainerElement(step: step, in: snapshot) {
+                    pendingScrollFrameNote = Self.scrollFrameOtherAxisNote(inApp, in: snapshot, vertical: kind.isVertical)
+                }
             } else if let locator = step.scrollFrame {
                 // 払う軸に動けない先頭は、払う軸を申告する一致へ移す。移せないまま軸違いの枠を払う回と複数の一致は注記する
                 // (`scrollContainer` と同じ注記。flick は払った後の前後比較をしないので、撃つ前の木で言えることを言う)

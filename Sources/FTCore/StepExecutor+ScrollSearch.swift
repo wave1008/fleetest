@@ -250,9 +250,10 @@ extension StepExecutor {
     static let selectNotFoundReason = "element not found; select returned an empty element"
 
     /// `defaultMaxSwipes`: step に上限が無いときの既定(呼び手の `tunables.defaultMaxSwipes`)
+    /// `headline`: 文の頭。対象が木に居て画面へ出せなかった回は呼び手が「見つからない」以外を渡す(`scrollSearchFailureMessage`)
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
-                                      defaultMaxSwipes: Int) -> String {
+                                      defaultMaxSwipes: Int, headline: String = "element not found") -> String {
         if let gone = result?.appGone { return gone }
         if let refusal = result?.immediateRefusal { return refusal }
         // **fail-fast は別の文**: 実際にはスワイプを1本も送っていないので、通常の
@@ -274,7 +275,7 @@ extension StepExecutor {
             ? (result?.swipes ?? limit) : limit
         if let scope = result?.scopeHint, !scope.isEmpty, result?.appLeftForeground == nil {
             // 容器が木に無くて止まった回は stoppedUnmoving 等の印が立たず、上限を名乗ると記録(1回)と食い違う
-            return "element not found after \(result?.swipes ?? swipes) scroll(s): \(step.locatorSummary)" + scope
+            return "\(headline) after \(result?.swipes ?? swipes) scroll(s): \(step.locatorSummary)" + scope
         }
         // **「stopped early」と言わない**。旧文言は「途中で諦めた」としか
         // 読めず、実際には**リストの末尾に着いていた**回(iOS の設定アプリで実測)を欠陥と
@@ -396,7 +397,7 @@ extension StepExecutor {
             : ""
         let ownerNote = result?.ownerChangedDuringSearch.map { " (\(ownerChangeFact($0)))" } ?? ""
         let startedNote = result?.startedOnOtherApp.map { " (\(startedOnOtherAppFact($0)))" } ?? ""
-        return "element not found after \(swipes) scroll(s)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
+        return "\(headline) after \(swipes) scroll(s)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
             + sheetHint + keyboardHint + scrollFrameHint
             + (result?.coverHint ?? loadingWaitHint(step, result))
     }
@@ -920,10 +921,17 @@ extension StepExecutor {
     /// 探索の失敗文。覆いの下に潜ったまま見つかった対象があれば、その事実を足す(画面に無いとは読ませない)。
     /// 末尾に回ごとの事実(`scrollSearchTrace`)を添える(探索が見つけられなかった理由を測る口。多いときは `boundedTrace` で round 0 と後ろだけ)
     func scrollSearchFailureMessage(_ step: FlowStep, _ result: ScrollSearchResult) -> String {
-        var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes)
+        // **最後の周で木に居て中心が画面の外だった対象は「見つからない」と言わない**(E2EY-RN の横向き・大きい文字の A13: `#row_q_04` は
+        // 0,389 874x56 で画面 402 の下端に 13pt だけかかり、送れない画面なのに「element not found」と言った)。覆いの下の形は下の文が言う
+        let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
+        var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
+                                              headline: offscreen == nil ? "element not found" : "element not brought onto the screen")
         if let cover = scrollSearchBuriedCover {
             base += " (the target was in the tree but under \(cover), which scrolling in this direction did not clear —"
                 + " nothing was touched; scroll the other way or point at an element that is not covered)"
+        } else if let offscreen {
+            base += " (the target was in the tree at \(Self.traceRectText(offscreen.frame)) with its centre outside the screen"
+                + " \(Self.traceRectText(offscreen.screen)) — nothing was touched)"
         }
         guard !scrollSearchTrace.isEmpty else { return base }
         return base + " [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]"
@@ -1127,6 +1135,7 @@ extension StepExecutor {
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
         scrollSearchBuriedCover = nil
+        scrollSearchOffscreen = nil
         scrollSearchTrace = []
         while attempt < maxSwipes {
             attempt += 1
@@ -1322,6 +1331,7 @@ extension StepExecutor {
                 scrollSearchTrace.append(entry + travelTrace)
             }
             swipesAtLastTraceEntry = swipes
+            if traced == nil { scrollSearchOffscreen = nil }
             if let (element, fallback) = traced {
                 // **見つけただけでは足りない**: 画面の縁で見切れている要素は、フレームワークに
                 // よっては frame がクランプされて**タップが外れる**(Compose iOS の既知の上流制約)。
@@ -1491,8 +1501,9 @@ extension StepExecutor {
                 // 失敗へ落ちた回は下のキーボードを閉じて探し直す段が拾う
                 let underKeyboard = TapTargetGeometry.keyboardCoveredAdvisory(element, keyboardFrame: effectiveKeyboard) != nil
                 if underKeyboard { noteSearchTrace(" under the soft keyboard") }
-                if !buriedUnderBar, !stackedClamp, !underKeyboard,
-                   TapTargetGeometry.offscreenScrollGateAdvisory(for: element, screen: snapshot.screen) == nil {
+                let offscreen = TapTargetGeometry.offscreenScrollGateAdvisory(for: element, screen: snapshot.screen) != nil
+                scrollSearchOffscreen = offscreen ? (element.frame, snapshot.screen) : nil
+                if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen {
                     // **スワイプしたなら静止を待つ**(空打ち→静止待ちの順。settleAfterFind 参照)。
                     // スワイプしていない周回(attempt == 0)は静止しているので追加コストを払わない
                     if attempt > 0 {
