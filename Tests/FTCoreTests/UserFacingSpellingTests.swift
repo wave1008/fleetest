@@ -114,7 +114,9 @@ final class UserFacingSpellingTests: XCTestCase {
         }
         let refuse = try NSRegularExpression(pattern: try XCTUnwrap(Self.insiderTerms.first { $0.pattern.contains("断") }).pattern)
         for (sample, banned) in [("起動が断られます", true), ("コマンドが断ります", true), ("断わられます", true), ("断って", true),
-                                 ("判断する", false), ("中断された", false), ("遮断する", false), ("診断の結果", false), ("断片", false)] {
+                                 ("判断する", false), ("中断された", false), ("遮断する", false), ("診断の結果", false), ("断片", false),
+                                 // 断の後が送り仮名の文字でも、前の字で外す(後読みの否定を通す見本)
+                                 ("判断って", false), ("中断った", false), ("遮断られる", false), ("決断ら", false)] {
             let found = refuse.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
             XCTAssertEqual(found, banned, sample)
         }
