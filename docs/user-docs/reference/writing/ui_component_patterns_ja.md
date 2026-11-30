@@ -407,7 +407,7 @@ tap("#field_search")           // バーを開く
 type(".textField", "...")      // 開いた入力欄を型で指して打つ(Flutter は必須)
 ```
 
-Android View のように開いた欄に id があるならそれを `type("#id", …)` で指す。セレクタ無しの `type("...")` は Flutter で断られる。
+Android View のように開いた欄に id があるならそれを `type("#id", …)` で指す。セレクタ無しの `type("...")` は Flutter で拒否される。
 
 | フレームワーク | 部品・差分 |
 |---|---|
@@ -447,7 +447,7 @@ Android View のように開いた欄に id があるならそれを `type("#id"
 
 **現時点の制約**: RN の `react-native-collapsible-tab-view` で**タブを替えた直後、iOS では一覧の先頭の行がヘッダの裏に居る**
 ことがある。in-app ブリッジのツリーには覆っている物が出ないので、fleetest は覆いを避けて送れない(xcuitest モードでは
-失敗文が `#Toolbar` を名指しする)。ヘッダの下に見えている行を押す
+失敗文が `#Toolbar` の名前を挙げる)。ヘッダの下に見えている行を押す
 
 ## 貼り付く見出し
 

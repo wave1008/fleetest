@@ -54,7 +54,7 @@ hinge(130)              // 半開きのブック姿勢(引数のラベルは書�
 - **iOS の inapp-boost モード(既定)と Android では、`home()`・`appSwitcher()`・`tapAppIcon()`・`openURL()`・`launchApp(url:)`・`back()` の後は、アプリを前面へ戻してから操作します。** iOS では、テスト対象のアプリが前面に無い間(ホーム画面・別のアプリ・アプリスイッチャーが出ている間)は、アプリを読む・触る step(`back()` を含む)は
   いつもの待ち時間のあいだアプリが戻るのを待ち、戻らなければ見えないアプリへ操作せずに失敗します。
   Android のツリーは前面の画面そのものなので、同じ扱いになるのは「無い」で通ってしまう `notExist`・`countIs(0)`・`select`・条件の判定(`ifCanSelect` 等)と、
-  別のアプリへ届いてしまうスクロールの送りだけです(それ以外の読み・操作は前面の画面に効きます。ホーム画面のアイコンを押す・読むこともできます)。断られたときの `failureKind` は `app-in-background`、アプリスイッチャーが開いている間は
+  別のアプリへ届いてしまうスクロールの送りだけです(それ以外の読み・操作は前面の画面に効きます。ホーム画面のアイコンを押す・読むこともできます)。拒否されたときの `failureKind` は `app-in-background`、アプリスイッチャーが開いている間は
   `system-ui-covered` です。`tapAppIcon()` か `launchApp()` で戻してください。
   `home()` 自体も、アプリが前面から外れたことを確かめてから終わります(外れなければ押し直し、3回押しても前面のままなら失敗します)。
 - **`back(settle:)` の確実さは画面によります。** iOS では、システムのナビゲーションバーを持つ画面は
@@ -76,7 +76,7 @@ hinge(130)              // 半開きのブック姿勢(引数のラベルは書�
   失敗します。アイコンは、位置が連続2回の画面読み取りで同じになってからタップします(動いている
   ドロワーやページはタップを飲むため)。アイコンが自分のアプリのものなら、その後アプリが前面に
   来るまで待ち、来なければ(再試行せずに)失敗します。
-- **iOS の `tapAppIcon` は、ホーム画面の手前に出ているシステムアラートを名指して失敗します。** アラートが出ている間はツリーにアラートの中の要素しか載らないので、アイコンは見つかりません。アイコンがツリーに無く、アラートが手前に出ているときは、ページを送り続けずにアラートを名指して失敗します(`App icon not found.(name) — … is in front of the home screen, so the icons are not in the element list and the search was not run`)。シナリオの中でアラートに答えるか、アラートが出るステップの前に [`iosAlertHandler`](./ios_alert_handler_ja.md) を登録してください。
+- **iOS の `tapAppIcon` は、ホーム画面の手前に出ているシステムアラートの名前を挙げて失敗します。** アラートが出ている間はツリーにアラートの中の要素しか載らないので、アイコンは見つかりません。アイコンがツリーに無く、アラートが手前に出ているときは、ページを送り続けずにアラートの名前を挙げて失敗します(`App icon not found.(name) — … is in front of the home screen, so the icons are not in the element list and the search was not run`)。シナリオの中でアラートに答えるか、アラートが出るステップの前に [`iosAlertHandler`](./ios_alert_handler_ja.md) を登録してください。
 - **`tapAppIcon` は、ホーム画面のツリーが表示中の画面と一致しないときは実行しません。** iPhone Duo の Simulator と Xcode 27.2 RC の組み合わせで、内側の画面の配置がツリーに混ざる事象を確認しています。内蔵画面が2枚の Simulator ではツリーの画面の大きさを表示中の画面と照合し、違えば `the home screen tree reports a … screen but the shown display is …` で失敗します。アイコンの中心が画面の外に載っているときは画面の待ち時間まで読み直し、直らなければ `the home screen reports the icon outside the screen …` で失敗します(当たらない所へ送りません)。
 - **Android の `tapAppIcon` は、中心が覆われた・枠が切れたアイコンを押さず、ホーム画面を離れたかも確かめます。** 名前が一致する要素のうち、中心が別の要素(ランチャーの検索バーなど)の下に無く、枠がリストの縁で切り詰められていないものだけを押すので、同名のアイコンが重複して出ても見えている側を押します。条件を満たすものが無ければドロワーを送って探し続け、最後まで無ければ別の物を押さずに `App icon not found.(name) (an icon with this name was on screen but its centre was covered …, so it was not tapped)` で失敗します。テスト対象以外のアプリでは、ランチャーが前面から離れるまで画面待ちの上限まで待ち、離れなければ `the home screen (<package>) stayed in the foreground … the tap did not start another app` で失敗します(iOS では固定 1.5 秒の待ちです)。
 - **`terminateApp()`・`removeApp()`・`clearAppData()` で止めた後(アプリが動いていないとき)の iOS の扱い**(Simulator ではアプリが動いているかを確かめます。実機では確かめられないので、止めた後にアプリを起動しうる操作を挟んでいないときだけ同じ扱いになります。止めた後は `launchApp()` で起動するのが確実です): `back()` は実行せずに失敗します(`back()` はアプリを起動してしまいますが、人は動いていないアプリへ「戻る」ことはできません)。`launchApp()` か `tapAppIcon()` で起動してください。inapp-boost モードの `tapAppIcon()` は、アイコンを見つけた後、押す代わりにアプリを起動し、ステップに注記(`the app was not running, so after finding its icon this launched the app …`)が付きます(アイコンから起きたアプリには inapp-boost モードの操作の口が載らず、後の手順が全部届かないため)。アプリが背面で動いているだけなら、これまでどおりアイコンを押します。inapp-boost モードでは、ほかの操作(`rotateTo` など)も、止めたアプリを起動せずに `The app under test (…) is not running — this scenario stopped it — so this step was not sent` で失敗します。

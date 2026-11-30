@@ -150,7 +150,7 @@ export const monitorStrings = {
   // bridge down が lease/MCP の印で断られた(非 0 終了)ときに OUTPUT へ出す1行。cmd は
   // "bridge down --all" / "bridge down --platform android"。
   "monitor.log.residentKillBridgeRefused": {
-    ja: "{cmd} が断られたため(exit {exitCode})、ブリッジ系の常駐プロセスは残します。",
+    ja: "{cmd} が拒否されたため(exit {exitCode})、ブリッジ系の常駐プロセスは残します。",
     en: "{cmd} was refused (exit {exitCode}); leaving bridge-related resident processes running.",
   },
   "monitor.log.residentKillFailed": {

@@ -49,7 +49,7 @@
 | `sandbox.allowDirectAdb` | 真偽値 | `false` | `true` でシナリオが adb と bundletool を自分で使えます。そのぶん Emulator の中のシェル経由で外部へ出られ、繋がった全 Android 端末に届きます | [サンドボックスを確かめて、必要な穴をあける](../../security/sandbox_ja.md) |
 | `sandbox.disabled` | 真偽値 | `false` | `true` でこの Mac ではサンドボックスを外します | [サンドボックスを確かめて、必要な穴をあける](../../security/sandbox_ja.md) |
 | `hooks.writablePaths` | 文字列の配列 | なし(`<workspace>/data/` だけ) | `run-setup.sh` / `run-teardown.sh` が書ける追加の場所(絶対パスか `~/` 始まり) | [run の前後で処理を走らせる](../writing/extending_ja.md#run-の前後で処理を走らせる) |
-| `services.runtime` | `"docker"` か `"apple"` | 未設定 | compose.yaml のサービスに使うコンテナのランタイム。未設定のときは使えるものを探し、ちょうど1つだけ使えるならそれを使います。両方使えるときは黙って選ばずエラーにするので、その Mac で名指ししてください | [アプリが依存するサービス](../writing/services_ja.md) |
+| `services.runtime` | `"docker"` か `"apple"` | 未設定 | compose.yaml のサービスに使うコンテナのランタイム。未設定のときは使えるものを探し、ちょうど1つだけ使えるならそれを使います。両方使えるときは黙って選ばずエラーにするので、その Mac で指定してください | [アプリが依存するサービス](../writing/services_ja.md) |
 | `services.buildSources` | 文字列の配列 | なし | `build:` の context として `scripts/` の下に加えて許す場所(絶対パス。`~` は展開しません。読み取り専用でマウントしてビルドします) | [アプリが依存するサービス](../writing/services_ja.md) |
 | `services.publishForPhysicalDevices` | 文字列(IPv4) | なし | 実機を含む run でサービスの公開ポートを全インターフェースに束縛することへの同意。この Mac の LAN の IPv4 アドレスを書き、実機がそのアドレスで届きます | [アプリが依存するサービス](../writing/services_ja.md)・[アプリの反応の速さを測る](../../response/measuring_app_response_ja.md) |
 | `redactAccountValues` | 真偽値 | `false`(伏せない) | `true` で `account()` の値をレポート・実行ログ・結果 JSON で `***` に伏せます | [テストデータ・アカウント](../commands/dataset_ja.md) |

@@ -25,7 +25,7 @@ Docker(Rancher Desktop・Docker Desktop など。unix ソケット経由)か、A
 
 `runtime` は `"docker"` か `"apple"` です。未設定なら Docker → Apple Container の順に探し、**使えるものがちょうど1つ**ならそれを
 使います。両方が使える(Docker が動いていて、Apple Container のシステムサービスも起動している)ときは黙って選ばず、
-`runtime` で名指しするよう求めて止まります。Apple のシステムサービスを自動で起動するのは、Docker が使えないときだけです。
+`runtime` で指定するよう求めて止まります。Apple のシステムサービスを自動で起動するのは、Docker が使えないときだけです。
 
 ## 例
 
@@ -35,7 +35,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      # Apple Container のボリュームは根に lost+found があり initdb が断るので、サブディレクトリを使う
+      # Apple Container のボリュームは根に lost+found があり initdb が拒否するので、サブディレクトリを使う
       PGDATA: /var/lib/postgresql/data/pgdata
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -68,7 +68,7 @@ volumes:
 - トップレベル: `networks` と `volumes`。`version` と `x-*` は無視します(無視したことを1行知らせます)。
 - **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・ホストの任意パスの bind
   (bind できるのは `scripts/` と `data/` の下だけ。`scripts/` は読み取り専用)・外部ネットワーク。知らないキーや型は、
-  何が駄目かを名指しして断ります(run は始まりません)。
+  何が駄目かを示して拒否します(run は始まりません)。
 
 ## 規則
 
@@ -91,7 +91,7 @@ volumes:
 - **`run-setup.sh` が失敗したとき・run が赤で終わったときは、各サービスのログの末尾を保存します**(run の結果の
   ディレクトリ `results/runs/<月>/<runID>/services/<service>.log`)。
 - **Docker の API を TCP で公開しないでください**(`0.0.0.0:2375` / `2376`)。コンテナがそこへ届くとこの Mac の
-  ファイルをマウントできます。その状態ではサービスの起動は断られ、`fleetest doctor` が警告します。
+  ファイルをマウントできます。その状態ではサービスの起動は拒否され、`fleetest doctor` が警告します。
 
 ## 秘密
 
@@ -186,7 +186,7 @@ fleetest-services port api 8080            # 公開先の host:port を印字(UD
 **本番の run(`fleetest run` / `ft_start_run`)は、`up` で起動したサービスを引き取ります。** 警告を出して止め、自分で
 起動し直して自分で止めます(結果を再現できる形にするためです)。止めた後は、run の前と同じ指定で `services up` を
 起動し直します(サーバーが使える状態に戻るのを run は待ちません。`fleetest services status` で確かめてください)。
-中断した run の後は起動し直さないので、`fleetest services up` を打ち直してください。run が握っている間の `services down` は断られます。
+中断した run の後は起動し直さないので、`fleetest services up` を打ち直してください。run が握っている間の `services down` は拒否されます。
 
 MCP では `ft_services` が同じことをします。`action` は `up` / `down` / `status`、`profile` はすべての実行プロファイルが同じワークスペースなら省略でき、
 `project`・`physical`・`androidSerials`(文字列の配列)は任意です。`ft_start_run` と同じく承認を求めます

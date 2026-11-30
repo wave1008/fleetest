@@ -17,7 +17,7 @@
 | `setSliderValue(sel, 数, waitSeconds:)` | スライダーを値で1回で合わせます。値はスナップショットの value に出る数です(`%` は無視して数で比べます) |
 | `hold(sel, holdSeconds: 3, maxGestureSeconds:, settle:, waitSeconds:, scroll:, maxSwipes:) { … }` | 指を下げたままブロックを実行します(押している間だけ出る部品の確認用)。`holdSeconds` の既定は 3 秒です。下の「`hold`」の節を参照してください。 |
 
-対象の中心が画面の外のとき、`doubleTap`・長押し(`tap(sel, holdSeconds:)`)・(Android の)`pinchOut` / `pinchIn` は何も送らずに失敗します。画面の外へのタッチはどこにも当たらないためです。画面より大きい対象は断りません。先にスクロールして画面内へ入れてください。
+対象の中心が画面の外のとき、`doubleTap`・長押し(`tap(sel, holdSeconds:)`)・(Android の)`pinchOut` / `pinchIn` は何も送らずに失敗します。画面の外へのタッチはどこにも当たらないためです。画面より大きい対象は失敗にしません。先にスクロールして画面内へ入れてください。
 
 これらとよく組み合わせるパンのジェスチャ `swipeBy(sel?, dxRatio:dyRatio:durationSeconds:)` は
 [swipe](./swipe_ja.md) を参照してください。
@@ -154,7 +154,7 @@ hold("#btn_tooltip_anchor", holdSeconds: 3) {
 
 ## 注意点
 
-- **`setPickerValue` が回すのはホイール1本だけです。** ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールや、ホイールでない要素は、何も送る前に断ります。
+- **`setPickerValue` が回すのはホイール1本だけです。** ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールや、ホイールでない要素は、何も送る前に拒否します。
 - **スライダーを `swipeBy` で動かさず、`setSliderValue` で値を合わせてください。** `swipeBy` は要素の中心を挟んでスワイプするので、つまみが中心に無いと始点がつまみを外れ、スライダーは動きません(iOS の SwiftUI のスライダーで確認)。
 - **`setSliderValue` はスライダーの帯をタップすることがあります。** アクセシビリティの操作で動かせないスライダーは、帯の上のタップで値を合わせます(途中の値を通ります)。
 - **スナップショットに値が出ないスライダーは合わせられません。** iOS の xcuitest モードの Flutter のスライダーがこれにあたります(何も操作せずに失敗します)。既定の inapp-boost モードでは合わせられます。

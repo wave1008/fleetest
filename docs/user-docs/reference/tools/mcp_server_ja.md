@@ -57,8 +57,8 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_doctor` | FM(Foundation Models)・Vision・OCR の可用性。**`fmAndVision: true` を渡したときだけ確かめる**(MCP は既定でこれらを使わないので、渡さなければ触らない)。FM が使えないときは無効になる機能(`screenLooksLike`・テキストの可視性検証)を返す。自己修復は FM を使わないため影響を受けない |
 | `ft_launch` / `ft_terminate` | アプリの起動・終了 |
 | `ft_install` | パッケージファイルからアプリをインストール(iOS: `.app` / Android: `.apk` または分割バンドルの `.apks`) |
-| `ft_snapshot` | 画面要素一覧のスナップショット(圧縮された set-of-mark 形式)。`waitFor` でセレクタが出るまで待つ。対象アプリが前面に居なければ先頭で警告する。スクロールコンテナの外に取り残された要素(ghost)は `⚠️scroll-leftover` で名指しする(その座標には別のものが描かれていることがある)。スクロールコンテナの行には `scroll` が付く(`scrollFrame:` に指定できる領域)が、印が無い = スクロールしない、ではない(Compose / Flutter の in-app は自前描画で申告できない)。同じ id の大群(地図の POI など、非操作の葉が20件以上)は1行に畳まれる(`expandBulk: true` で展開。畳まれた要素も selector でも ref でも指定できる)。上限で要素が落ちたときは先頭で件数を言う(落ちた要素は `waitFor` でも `ft_scroll_to` でも見つからず、スクロールでは戻らない。`maxElements` で上限を上げて撮り直す)。`interactiveOnly: true` でレイアウト専用の行を隠せる(ref・frame は変わらず、隠れた行も selector でも ref でも指定できる)。同じラベルや id が複数に当たるときは、代わりに書けるセレクタを一致ごとに示す(順番でしか名指せない項目には、同じ行の文字を起点にした相対形を示す)。`ft_*` が返したツリー(これ・操作の `snapshotAfter`・`ft_scroll_to`・`ft_batch` 等)の `#id` は `<プロジェクト>/.fleetest/selector-inventory.json` に貯まり、`ft_dry_run` の綴り誤りの照合に使われる |
-| `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | 画面操作 — タップ・入力(`pressEnter: true` で入力後 Enter/IME まで実行する。`ft_type` の `replace: true` で置き換え(読み返し付き。`ft_clear_input` + `ft_type` の2手より安い))・スワイプ・長押し。`selector`(シナリオの行と同じ構文・同じ解決を、撮り直したツリーで行う)を優先する。取るのは `ft_tap` / `ft_type` / `ft_long_press` / `ft_double_tap` / `ft_clear_input` で、`ft_swipe` は取らない(コンテナは `scrollFrame`)。再描画で ref が古くなっても外れず、その手がそのままシナリオの行になる。`ref`・座標とは併用できず、一致が無ければ呼び出しは断られて何も実行されず(アプリの手前にアラートがあればそれを名指しする)、複数一致ならシナリオの行が選ぶ1つを実行する(応答がそう言う。iOS では XCUITest のツリーで数えるので、スコープ無しの `[n]` や複数一致の先頭は、既定の inapp-boost モードで回すシナリオでは別の要素になりうる)。ref は実行する直前に撮り直して照合する(動いていれば今の位置へ送り直し、消えていれば実行せずに理由を返す。スクロール残像は警告つきで実行する)。ref を実行する操作は「その操作を再現するセレクタ」を返す(`tap [40] done (selector: #btn_add)`。ref はセッション限りの番号でシナリオには書けないため。安定したセレクタが無ければ「無い」と言う)。操作系のツールは `snapshotAfter: true` で操作後の要素一覧まで一緒に返す(`waitFor` を併せて渡せば、目的のセレクタが出るまで待つ。その場で書き換わる画面は `waitForChange: true`)。`ft_tap` は `linkText` で段落の中のリンクを押す(シナリオの `tap(selector, linkText:)` と同じ。ツリーで要素になっていない文字は OCR で探すので、`fmAndVision: true` のときだけ)。長押しの秒数は `holdSeconds` |
+| `ft_snapshot` | 画面要素一覧のスナップショット(圧縮された set-of-mark 形式)。`waitFor` でセレクタが出るまで待つ。対象アプリが前面に居なければ先頭で警告する。スクロールコンテナの外に取り残された要素(ghost)は `⚠️scroll-leftover` で名前を挙げる(その座標には別のものが描かれていることがある)。スクロールコンテナの行には `scroll` が付く(`scrollFrame:` に指定できる領域)が、印が無い = スクロールしない、ではない(Compose / Flutter の in-app は自前描画で申告できない)。同じ id の大群(地図の POI など、非操作の葉が20件以上)は1行に畳まれる(`expandBulk: true` で展開。畳まれた要素も selector でも ref でも指定できる)。上限で要素が落ちたときは先頭で件数を言う(落ちた要素は `waitFor` でも `ft_scroll_to` でも見つからず、スクロールでは戻らない。`maxElements` で上限を上げて撮り直す)。`interactiveOnly: true` でレイアウト専用の行を隠せる(ref・frame は変わらず、隠れた行も selector でも ref でも指定できる)。同じラベルや id が複数に当たるときは、代わりに書けるセレクタを一致ごとに示す(順番でしか名前で指せない項目には、同じ行の文字を起点にした相対形を示す)。`ft_*` が返したツリー(これ・操作の `snapshotAfter`・`ft_scroll_to`・`ft_batch` 等)の `#id` は `<プロジェクト>/.fleetest/selector-inventory.json` に貯まり、`ft_dry_run` の綴り誤りの照合に使われる |
+| `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | 画面操作 — タップ・入力(`pressEnter: true` で入力後 Enter/IME まで実行する。`ft_type` の `replace: true` で置き換え(読み返し付き。`ft_clear_input` + `ft_type` の2手より安い))・スワイプ・長押し。`selector`(シナリオの行と同じ構文・同じ解決を、撮り直したツリーで行う)を優先する。取るのは `ft_tap` / `ft_type` / `ft_long_press` / `ft_double_tap` / `ft_clear_input` で、`ft_swipe` は取らない(コンテナは `scrollFrame`)。再描画で ref が古くなっても外れず、その手がそのままシナリオの行になる。`ref`・座標とは併用できず、一致が無ければ呼び出しは失敗して何も実行されず(アプリの手前にアラートがあればそれの名前を挙げる)、複数一致ならシナリオの行が選ぶ1つを実行する(応答がそう言う。iOS では XCUITest のツリーで数えるので、スコープ無しの `[n]` や複数一致の先頭は、既定の inapp-boost モードで回すシナリオでは別の要素になりうる)。ref は実行する直前に撮り直して照合する(動いていれば今の位置へ送り直し、消えていれば実行せずに理由を返す。スクロール残像は警告つきで実行する)。ref を実行する操作は「その操作を再現するセレクタ」を返す(`tap [40] done (selector: #btn_add)`。ref はセッション限りの番号でシナリオには書けないため。安定したセレクタが無ければ「無い」と言う)。操作系のツールは `snapshotAfter: true` で操作後の要素一覧まで一緒に返す(`waitFor` を併せて渡せば、目的のセレクタが出るまで待つ。その場で書き換わる画面は `waitForChange: true`)。`ft_tap` は `linkText` で段落の中のリンクを押す(シナリオの `tap(selector, linkText:)` と同じ。ツリーで要素になっていない文字は OCR で探すので、`fmAndVision: true` のときだけ)。長押しの秒数は `holdSeconds` |
 | `ft_scroll_to` | セレクタが出るまでスクロールして、撮り直した要素一覧を返す。`scrollFrame:` には `scroll` 印のコンテナのセレクタのほか、**任意の要素の ref**(その frame を帯として使う。Compose のチップ列・カルーセル向け)も渡せる |
 | `ft_batch` | 複数の操作/スクロール手を1回の呼び出しにまとめ、1回の承認で実行する |
 | `ft_rotate` | デバイスを回転し、新しい向きの要素一覧を返す。回転前の ref は解決しなくなる。シナリオの `rotateTo()` と違い終了時に向きを戻さないので、次の作業へ渡す前に自分で戻す |
@@ -67,7 +67,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_hide_keyboard` | ソフトキーボードを閉じる(Android は戻る操作。iOS はキーボードの上の空いた所をタップし、閉じなければ失敗にする。Return は送らない) |
 | `ft_open_url` | アプリを再起動せずディープリンクを配送する(`ft_launch` は逆に必ず再起動する)。配送は非同期なので、`snapshotAfter: true` は画面が変わるのを待ってから読む(目的地固有の物を待つなら `waitFor`、待たずに読むなら `waitForChange: false`) |
 | `ft_clear_input` | 入力欄を空にする。欄は `selector` か `ref` で指せる(既定はフォーカス中のもの)(`ft_type` は追記なので、置き換えるならまず消す) |
-| `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確かめられない宛先(`udid` を渡す)では断られる |
+| `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確かめられない宛先(`udid` を渡す)では拒否される |
 | `ft_dsl_commands` | DSL コマンドの索引(名前と署名)。書く前に存在確認できる |
 | `ft_double_tap` / `ft_pinch` / `ft_drag` | ダブルタップ(`selector`・`ref`・x/y で指せる)・ピンチ・任意方向のドラッグ。MCP の iOS は常に XCUITest なので、Compose の iOS アプリのダブルタップは MCP からは届きません(シナリオを inapp-boost モードで回せば成立します)。拡大が目的なら `ft_pinch` を使う([ジェスチャ](../commands/gestures_ja.md))。`ft_drag` は `fromRef`(要素の中心から)と `dx`/`dy`(移動量)でも書ける(半開きのボトムシートはグラバーを引き上げて広げる)。`ft_pinch` は `ref` でも `x`/`y` でも対象を指せる(地図は要素としてツリーに無い。対象を省くと指が画面全体に開き、手前のシートが取得されることがある) |
 | `ft_gesture` | 指ごとの時刻つき経路を1本の連続タッチとして再生する(区切りで指を離さない)—— パターンロック・長押しからのドラッグ・独自の複数指ジェスチャ用。絶対座標のみ・ref/セレクタ形は無い |
@@ -81,7 +81,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_list_projects` | テストプロジェクトと実行プロファイルの一覧 |
 | `ft_draft_scenario` | 探索した操作列を Swift シナリオの下書きにして返す(ファイルには書かない)。`selector` で実行した手は渡したセレクタで、ref や x/y で実行した手は MCP が推奨したセレクタで書かれる。解決できなかった手は TODO コメントとして残る。expectation は空の骨格で出る(アサーションは `ft_dry_run` が作者に埋めさせる)。応答は使った手を番号付きで並べるので、`drop: [n, …]` や `lastN: k` で回り道を落としてから採用する(範囲は直近の `ft_launch` 以降、`all: true` で全体)。`scenes: [9, 13]` で scene を切り、`className:` / `title:` で `@TestClass` 名と `@Test` の題を指定する |
 | `ft_list_devices` / `ft_list_apps` / `ft_logs` | デバイス・アプリ・ログの棚卸し。`ft_list_devices` の `profile:` はその実行プロファイルが参照するデバイスだけに絞る。別のマシンに居るデバイスは名前だけ挙げて一覧には出さない。`ft_list_apps` の既定は user アプリだけで、地図やブラウザのようなプリインストール(system)は出ない —— `filter:`(id と表示名の部分一致)を渡すと system も探し、`includeSystem: true` なら全部を `[system]` 付きで並べる。表示名が出るのは iOS だけ。ブリッジの無い iOS 機は「no bridge」と書かれ、MCP からは操作できない |
-| `ft_release_device` | 操作し終えたデバイスを手放す。MCP セッションが操作したデバイスは、セッションが終わるか `--force` を付けるまで `fleetest bridge down` などはそのデバイスを止めずに断る。これはその保持の印と、セッションが持つそのデバイスの記憶(スナップショット・ref・起動したアプリ・既定の宛先)を捨てる —— 以後、宛先を付けない呼び出しは、このセッションがまだ覚えている別のデバイスへ向かい、残っていなければ断られる(宛先を一度も指していないセッションは今まで通り起動中のブリッジへ向かう)。ブリッジ・アプリ・デバイスは止めず、ブリッジが無くなった後でも使える。外すのはこのセッション自身の印だけで、別のセッションが持っていれば応答でそう伝える。そのデバイスへ届く次の呼び出しは、また印を取る。宛先は他のツールと同じ(`udid` / `serial` / `port` / `profile`) |
+| `ft_release_device` | 操作し終えたデバイスを手放す。MCP セッションが操作したデバイスは、セッションが終わるか `--force` を付けるまで `fleetest bridge down` などはそのデバイスを止めずに拒否する。これはその保持の印と、セッションが持つそのデバイスの記憶(スナップショット・ref・起動したアプリ・既定の宛先)を捨てる —— 以後、宛先を付けない呼び出しは、このセッションがまだ覚えている別のデバイスへ向かい、残っていなければ拒否される(宛先を一度も指していないセッションは今まで通り起動中のブリッジへ向かう)。ブリッジ・アプリ・デバイスは止めず、ブリッジが無くなった後でも使える。外すのはこのセッション自身の印だけで、別のセッションが持っていれば応答でそう伝える。そのデバイスへ届く次の呼び出しは、また印を取る。宛先は他のツールと同じ(`udid` / `serial` / `port` / `profile`) |
 
 ## 実機
 
@@ -116,7 +116,7 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 |---|---|---|
 | `ft_tap` に `scroll:` は無い | `tap("#id", scroll: .down)` | 探索では `ft_scroll_to` で出してから `ft_tap`。シナリオでは `tap(..., scroll:)` の1行にまとめる |
 | `ft_type` の `pressEnter: true` | `type` に Enter の引数は無い | `type("#id", "文字")` の次の行に `pressEnter()` |
-| キーボードの下の対象 | キーボードの下の対象 | どちらも Enter を送らずにキーボードを閉じてから押す(MCP は閉じられなければ断る) |
+| キーボードの下の対象 | キーボードの下の対象 | どちらも Enter を送らずにキーボードを閉じてから押す(MCP は閉じられなければ拒否する) |
 | アプリの自動インストール(`autoInstall`) | 実行プロファイルのとおり | MCP で効くのは iOS のプロファイルの `autoInstall` だけ。Android は `ft_install` で入れる。端末に入っているアプリが `appPath` と違うときは、入れ直さず(探索中の画面を失うため)プロファイルの最初の呼び出しの応答に注記で知らせる。最新で探索するには `ft_install` |
 | `waitFor` / `waitForChange` と `waitSeconds` | 各コマンドの `waitSeconds:` | MCP の `waitSeconds` は `waitFor` / `waitForChange` の待ちの上限だけで、単独では効かない。操作の道具の `waitFor` は `snapshotAfter: true` と一緒に渡す。シナリオでは待つ対象のコマンドに `waitSeconds:` を書く |
 
@@ -170,13 +170,13 @@ MCP サーバーはエージェントのシェルのサンドボックスの**�
 - **他人から受け取ったシナリオは、中身を確かめてから実行してください。** サンドボックスはホストを守りますが、
   [注意事項と制限事項](../../security/limitations_ja.md)に挙げたものと、テスト対象のアプリやアカウントへの操作(削除・購入など)は止めません。
 - **`ft_start_run` の `runner` は、登録済みのマシン名と `local` だけを受け付けます。** `user@host` のような
-  生の宛先は断ります(シナリオとプロファイルを、利用者が登録していないマシンへ送らないため)。
+  生の宛先は拒否します(シナリオとプロファイルを、利用者が登録していないマシンへ送らないため)。
   マシンは `fleetest remote machines add` で登録します。CLI の `fleetest run --runner` は生の宛先も受け付けます。
 - `ft_stop_run` / `ft_run_status` が扱うのは、そのサーバーが `ft_start_run` で起動した実行だけです。
 - `ft_start_run` は決まったコマンド(`fleetest run`)に、検査した引数を配列で渡します(シェルを通さないので、
-  引数から任意のコマンドは注入できません)。`profile`・`runner`・`scenario`・`folder` の値が `-` で始まると断ります
+  引数から任意のコマンドは注入できません)。`profile`・`runner`・`scenario`・`folder` の値が `-` で始まると拒否します
   (`fleetest run` のオプションとして読まれ、上の `runner` の制限をすり抜けられるためです)。
-- `ft_services` も同じです。決まったコマンド(`fleetest services`)に検査した引数を配列で渡し、`-` で始まる `profile`・`project`・`androidSerials` の値は断ります。
+- `ft_services` も同じです。決まったコマンド(`fleetest services`)に検査した引数を配列で渡し、`-` で始まる `profile`・`project`・`androidSerials` の値は拒否します。
 
 ## 構造化出力(明示的に有効にしたときだけ)
 

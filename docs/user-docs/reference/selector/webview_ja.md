@@ -75,7 +75,7 @@ fleetest は黙って a11y ツリーへ落ちます。症状は、DOM にしか�
 なります。他はどこも異常に見えません: APK も WebView の版も同一で、違うのは AVD の
 システムイメージだけです。
 
-これが起きると fleetest はデバイスごとに1回、原因を stderr へ名指しします:
+これが起きると fleetest はデバイスごとに1回、原因の名前を stderr へ出します:
 
 ```
 ⚠️ [emulator-5556] could not read com.example.app's WebView content over CDP — falling back to

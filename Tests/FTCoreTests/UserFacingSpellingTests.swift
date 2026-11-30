@@ -54,6 +54,7 @@ final class UserFacingSpellingTests: XCTestCase {
         ("指紋", "フィンガープリント"), ("混んで", "負荷が高い"), ("画素", "ピクセル"),
         ("見本", "テンプレート画像 / 学習用画像"), ("折り返しの下", "画面外"), ("関門", "ゲート"),
         ("配布口", "配布元"), ("後始末", "後処理"),
+        ("(?<![判中診遮横決])断[らりるれろっ]", "失敗にする / 受け付けない / 実行しない"), ("名指(?!定)", "名前を挙げる / 指定する"),
     ]
     private static let insiderTermRules: [Rule] = insiderTerms.flatMap { term in [
         Rule(pattern: term.pattern, replacement: term.replacement, applies: { isUserDocJa($0) || isNlsJa($0) }, jaStringsOnly: false),

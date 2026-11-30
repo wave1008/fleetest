@@ -131,7 +131,7 @@ class RunWide {
   それぞれ別のプロセスで走るので、**`beforeRun()` から `afterRun()` へクラスの `var` で値は渡せません**。run メモを使います。
   `beforeRun()` が走らないとき、そのキーを `readRunMemo` で読むと `""` が返ります(失敗にはなりません)。読んだ直後に `readRunMemo("token").thisIsNotEmpty()` のように確かめてください。**dry-run は `beforeRun()` を走らせないので、このガードも dry-run では効かず(✅ になる)、値の検証も比べられません。run メモに頼る手順は run で確かめます。**
 - **使えるもの**: run メモ(`writeRunMemo` / `readRunMemo`。`beforeRun()` で書いた値は全テストが最初の行から読めます)・`httpRequest`・`data()` / `account()`・`wait`・値の検証(`thisIs` など)。
-  `httpRequest` は、宛先が走ったマシンの `allowedDomains` に入っていないと断られます(→ [サンドボックス](../../security/sandbox_ja.md)。例のように `response.status` を確かめます)。
+  `httpRequest` は、宛先が走ったマシンの `allowedDomains` に入っていないと拒否されます(→ [サンドボックス](../../security/sandbox_ja.md)。例のように `response.status` を確かめます)。
   **デバイスを操作するコマンドは失敗になります**(エラーにコマンド名が出ます)。**compose.yaml のサーバーには届きません**(マシンごとにあるため)。
   宛先の許可(`allowedDomains`)とデータセットのマシンごとの上書きは**走ったマシンの設定**で、テストを走らせるマシンのものとは違うことがあります。
 - **`beforeRun()` が失敗すると run は止まります**: シナリオは1本も流れず、終了コード 1 で終わり、理由が run の結果に残ります(失敗したテストとしては記録しません)。`--target` で複数のプロジェクトを回すときは、失敗したプロジェクトのシナリオだけが止まり、他のプロジェクトは続きます(終了コードは 1。JUnit には失敗したプロジェクトごとに `beforeRun` の失敗のテストケースが付きます)。
@@ -141,7 +141,7 @@ class RunWide {
   結果は run のログとレポートに残りますが、テストの合否には数えません。片付けを合否の前提にしないでください。
 - **run で使った値を最後に記録に残すには**、`afterRun()` で `readRunMemo("キー")` を呼びます。読んだ値がステップの行(`readRunMemo "キー" → "値"`)として
   run のログとレポートに残ります。記録を残すためだけの値の検証(`thisIsNotEmpty` など)を重ねる必要はありません。
-- **シナリオが0本の run と `--fleet` の run は対象外です**: シナリオが1本も走らない run では走りません。`@RunHooks` があるプロジェクトの `--fleet` は開始時に断られます。
+- **シナリオが0本の run と `--fleet` の run は対象外です**: シナリオが1本も走らない run では走りません。`@RunHooks` があるプロジェクトの `--fleet` は開始時に拒否されます。
 - **MCP**: `ft_run_scenario` も1回の run なので、呼び出しのたびに `beforeRun()` と `afterRun()` が1回ずつ走ります(`beforeRun()` で書いた値は呼び出しごとに新しくなります)。run メモは呼び出しごとに、空から(またはその呼び出しの `beforeRun()` が書いた値から)始まり、その呼び出しのシナリオ間で共有されます。同じ MCP サーバーで同時に走る別の呼び出しとは run メモが別々なのに、[run 全体のロック](../commands/memo_ja.md)は同じプロジェクトどうしで共有され、`beforeRun()` / `afterRun()` はロックで守られません(別の呼び出しの排他ロックの中の状態を片付けうる)。
 - **共有サーバーを初期化する `beforeRun()` は、同じサーバーを同時に使っている別の run(別のターミナル・拡張・MCP)を壊すことがあります。** 別に走っている run は守られません。
 - **`run-setup.sh` / `run-teardown.sh` との順序**: 1台のマシンの run では、`run-setup.sh` が終わってから、最初のシナリオの直前に `beforeRun()` が走ります。`afterRun()` はテストと `afterAll()` の後に走り、その後に `run-teardown.sh` が走ります。
@@ -215,10 +215,10 @@ class 注文フロー {
   `@Order` を `@Test` の無いメソッドやメソッド以外に付けた場合もコンパイルエラーです。`@Draft` / `@Deleted` のテストにも `@Order` は要り、実行からは外れ、「先頭から連続」はそれを除いた並びで数えます。
 - `@RunOnSingleDevice` / `@RunInOrder` のクラスで、テストの OS の宣言(`@TestClass(platform:)` / `@Test(platform:)`)がそろっていない
   (全部が未宣言か、全部が同じ OS でなければなりません。コンパイルエラー)。`@Test(platform: nil)` は書かないのと同じ扱いです。
-- `@RunInOrder` のクラスを、クラス全体か先頭から連続した範囲以外の形で選んだ(`--scenario` で途中の1本だけを流す、拡張のツリーからの途中の1本のデバッグ実行、など。run の開始時に断られます)。
+- `@RunInOrder` のクラスを、クラス全体か先頭から連続した範囲以外の形で選んだ(`--scenario` で途中の1本だけを流す、拡張のツリーからの途中の1本のデバッグ実行、など。run の開始時に拒否されます)。
   途中のテストを確かめるときは、クラスごと流します(MCP の `ft_run_scenario` ではクラス名だけを id に渡します。クラスのテストは `@Order` の順に走り、テストが `launchApp()` / `clearAppData()` をしない限りアプリの状態は次のテストへ持ち越されます)。書きかけの後ろのテストには `@Draft` を付けておきます。
-- [レスポンス計測](../running/response_measurement_ja.md)の run に `@RunInOrder` のクラスがある(run の開始時に断られます)。
-- 両方の OS のテストを持つ `@RunOnSingleMachine` のクラスで、両方の OS のデバイスを持つマシンが無い(run の開始時に断られます。
+- [レスポンス計測](../running/response_measurement_ja.md)の run に `@RunInOrder` のクラスがある(run の開始時に拒否されます)。
+- 両方の OS のテストを持つ `@RunOnSingleMachine` のクラスで、両方の OS のデバイスを持つマシンが無い(run の開始時に拒否されます。
   `@TestClass(platform:)` でクラスを OS ごとに分けるか、1台のマシンに両方の OS のデバイスをそろえます)。
 
 `--broadcast` と、複数のマシンで同じものを流す実行(`--split` の無い `--fleet`。[リモート実行](../../fleet/remote_runners_ja.md)参照)では、この属性は効きません(クラスが複数のデバイス・マシンで走ります)。
@@ -280,7 +280,7 @@ class Checkout {
 - `@RunInOrder` は並列化を妨げ、失敗すると残りは実行されず、再テストもクラスの最初からになります。まず1つの `@Test` にまとめられないかを考え、`@Order` は全テストに必須(整数・重複不可)で、選べるのはクラス全体か先頭から連続した範囲だけです。後のテストが `launchApp()` / `clearAppData()` をしなければ、アプリの画面の状態はテストの間で持ち越されます。
 - `beforeRun()` / `afterRun()` はデバッグ実行・プロファイルなしの run・dry-run では走らず、クラスの `var` では値を渡し合えません(別のプロセス)。run メモを使います。
 - `beforeRun()` はデバイスも compose.yaml のサーバーも使えず、宛先の許可とデータセットの上書きは走ったマシンのものです。マシンごとの準備は `run-setup.sh` / `beforeAll()` に置きます。
-- `afterRun()` はテストが失敗した run でも走ります(中断・異常終了では走らず、合否にも数えません)。合否の前提にしないでください。`@RunHooks` があるプロジェクトの `--fleet` は断られます。
+- `afterRun()` はテストが失敗した run でも走ります(中断・異常終了では走らず、合否にも数えません)。合否の前提にしないでください。`@RunHooks` があるプロジェクトの `--fleet` は拒否されます。
 - 共有サーバーを初期化する `beforeRun()` は、同じサーバーを同時に使う別の run を壊すことがあります(MCP は `ft_run_scenario` の呼び出しごとに `beforeRun()` が走ります)。他の run が動いていても壊れない形で書きます。
 - `.minOS(ios:)` / `.minOS(android:)` は自分の OS の台だけを制約します。`.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るときは `.os("Android*")` / `.os("iOS*")` を併せて書きます。
 

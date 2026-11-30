@@ -109,7 +109,7 @@ run の開始時と終了時に走らせる処理は、`TestProjects/<プロジ�
 ## デバイスの操作は DSL のコマンドで
 
 `adb`・`simctl`・`devicectl` をシナリオから直接呼ぶと、fleetest 本体が決まった形のものだけを代わりに実行し、
-それ以外は断ります。アプリのインストール・起動・データの消去・URL を開くといった操作は、
+それ以外は拒否します。アプリのインストール・起動・データの消去・URL を開くといった操作は、
 DSL のコマンド([installApp](../commands/install_app_ja.md)・[launchApp](../commands/launch_app_ja.md) など)を使ってください。
 
 ## 関連

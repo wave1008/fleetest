@@ -48,7 +48,7 @@
 fleetest run --profile <name> --set responseMeasurement=true --set responseRepeat=3 --scenario <シナリオID>
 ```
 
-- **使うデバイスはちょうど1台で、Android か iOS の実機(`kind: physical`)** でなければなりません。条件を満たさないと実行を断ります。
+- **使うデバイスはちょうど1台で、Android か iOS の実機(`kind: physical`)** でなければなりません。条件を満たさないと実行を拒否します。
   デバイスが複数あるプロファイルでは、`--device <名前>` で1台に絞ります(この Mac につないだデバイスなら `--runner local` も付けます)。
 
   ```sh
@@ -66,7 +66,7 @@ fleetest run --profile <name> --set responseMeasurement=true --set responseRepea
     そのままにします。`--for` で期限付きにしている場合は run の間だけ期限なしに置き換え、終わりにまだ期限前なら元の停止に戻します)。
 - 次の指定と一緒には使えません(名前付きのエラーで止まります): `enableAnimations: false`、`fmTextVisibilityCheck` /
   `ocrTextVisibilityCheck` / `screenLooksLike` / `record` を `true`、`iosMode` かデバイスの `mode` を `inapp-boost`、`--broadcast`・`--fleet`・`--split`。
-  これらのキーを書いていなければ計測モードが自動で止めます。`true` と明示してあるプロファイルは断られるので、`false` にするかキーを消してください。
+  これらのキーを書いていなければ計測モードが自動で止めます。`true` と明示してあるプロファイルは拒否されるので、`false` にするかキーを消してください。
 
 計測モードでは、操作の前に毎回「アプリの描画が止まる」のを待つので(最長 10 秒)、通常の実行より時間がかかります。
 

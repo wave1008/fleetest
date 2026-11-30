@@ -23,7 +23,7 @@ FM を呼ぶのは実行プロファイルの `fmTextVisibilityCheck` / `screenL
 | オプション | 説明 |
 |---|---|
 | `--project <project>` | テストプロジェクト名(省略時の解決順は [creating_project_ja.md](../project/creating_project_ja.md) 参照) |
-| `--profile <profile>` | 実行プロファイル名(`profiles/runs/<name>.json`)。ブリッジ供給と自動インストールを含む。**`--platform`/`--port`/`--serial`/`--app-id` とは併用できない**(プロファイルがそれらを全部供給するため)——併用すると黙って無視されず、エラーになる。`fleetest run` では繰り返して指定でき(`--profile ios-run --profile android-run`)、そのプロジェクトの複数のプロファイルを1回で回す(下の `--target` と同じ割り振り)。繰り返したときは `--target` を2つ以上渡したときと同じ制限がかかる。`fleetest api run` は繰り返しを断る。 |
+| `--profile <profile>` | 実行プロファイル名(`profiles/runs/<name>.json`)。ブリッジ供給と自動インストールを含む。**`--platform`/`--port`/`--serial`/`--app-id` とは併用できない**(プロファイルがそれらを全部供給するため)——併用すると黙って無視されず、エラーになる。`fleetest run` では繰り返して指定でき(`--profile ios-run --profile android-run`)、そのプロジェクトの複数のプロファイルを1回で回す(下の `--target` と同じ割り振り)。繰り返したときは `--target` を2つ以上渡したときと同じ制限がかかる。`fleetest api run` は繰り返しを拒否する。 |
 | `--scenario <id>` | シナリオ ID。クラス名だけならそのクラスの全シナリオ、`Class.method` で1本を指定。複数回指定可・既定は全件。`@Deleted`/`@Draft` シナリオは完全一致のときだけ実行される |
 | `--variant <名前>` | 実行プロファイルの `variants` のうち、この名前のバリアントだけ回す(複数回指定可・既定は全バリアント)。知らない名前や `variants` の無い実行プロファイルは、実行前にエラー。`--scenario <クラス名>.S0010@dark` で単位(シナリオ × バリアント)を直接指せ(`<クラス名>@dark` ならそのクラスの全シナリオをそのバリアントで)、`--variant` や `--failed` と併用すると両方が選ぶ単位だけになる。`--variant` は `--profile` が必須で、`--fleet` とは併用できない。`--target` では全プロファイルがそのバリアントを宣言している必要がある。[バリアント](../project/run_profile_ja.md#バリアント)参照 |
 | `--folder <folder>` | 実行するシナリオフォルダ(`scenarios/` 直下のサブフォルダ)。複数回指定可、`--scenario`/`--failed` と併用可 |
@@ -41,8 +41,8 @@ FM を呼ぶのは実行プロファイルの `fmTextVisibilityCheck` / `screenL
 | `--runner <runner>` / `--fleet <fleet>` | SSH 経由でランナー機/フリートへディスパッチする([リモート実行](../../fleet/remote_runners_ja.md)参照) |
 | `--wait-lock <秒>` | この Mac で別の run が走っているとき、すぐ失敗せずに待機列に並んで待つ上限(秒) |
 | `--device <名>` | 実行プロファイルのそのデバイスだけで実行する(複数回指定可)。`--broadcast` の絞り込みにも使える |
-| `--all-machines` | `--device` の名前が複数のマシンのデバイスに当たるとき、断らずに当たった全マシンで実行する(`--device` と一緒に使う) |
-| `--align` | 1台のリモートのランナーへディスパッチする(`--runner <マシン>`)前に、そのランナーの fleetest のクローンをこのマシンの作業ツリー(`--tool-rev` があればその版)に揃えてビルドする。`fleetest remote align <ランナー>` と同じ処理を同じコマンドで行う。すでに揃っていれば何もしない。このマシンがランナーより古い・両者が分岐しているときは、ランナーに触れずに止まる(更新するのはこのマシンのほう)。ランナーの状態が読めないときも止まり、`--tool-rev` を付けたときはこの確認を行わない(版を名指ししているため)。1台のリモートへのディスパッチでだけ使える。手元の run・`--fleet`・`--target`・複数のマシンにまたがる run では断られる |
+| `--all-machines` | `--device` の名前が複数のマシンのデバイスに当たるとき、失敗にせず当たった全マシンで実行する(`--device` と一緒に使う) |
+| `--align` | 1台のリモートのランナーへディスパッチする(`--runner <マシン>`)前に、そのランナーの fleetest のクローンをこのマシンの作業ツリー(`--tool-rev` があればその版)に揃えてビルドする。`fleetest remote align <ランナー>` と同じ処理を同じコマンドで行う。すでに揃っていれば何もしない。このマシンがランナーより古い・両者が分岐しているときは、ランナーに触れずに止まる(更新するのはこのマシンのほう)。ランナーの状態が読めないときも止まり、`--tool-rev` を付けたときはこの確認を行わない(版を指定しているため)。1台のリモートへのディスパッチでだけ使える。手元の run・`--fleet`・`--target`・複数のマシンにまたがる run では拒否される |
 | `--tool-rev <rev>` | ランナーの fleetest の版を、作業ツリーではなくこのクローンのこのコミット(例: `HEAD`)と照合する。「直す前」を片方のランナーで、作業ツリーをもう片方のランナーで同時に回したいときに使う: `fleetest remote align <ランナーB> --tool-rev HEAD` のあと `fleetest run --runner <ランナーB> --tool-rev HEAD …`(`--align` を付ければ1コマンドで済む)。シナリオは今までどおり作業ツリーから送る。使える範囲は `--align` と同じ |
 | `--target <プロジェクト>:<プロファイル>` | 複数のプロジェクト・プロファイルを1回の実行で回す(繰り返して指定する。例: `--target AppA:ios-run --target AppB:android-run`)。空いたマシンは、実行プロファイルにそのマシンのデバイスがある対象を次に受け取る(速いマシンのほうが早く終わる見込みなら受け取らずに待つ)。始める対象が残っていなければ、走っている対象にシナリオ単位で加わる。各マシンが同時に回すのは1つの対象だけ。`--project`/`--profile` とは併用できず、対象が2つ以上のとき(`--profile` の繰り返しも同じ)は `--broadcast`・`--fleet`・`--runner`・`--dry-run`・`--scenario`・`--folder`・`--failed`・`--port`・`--platform`・`--serial`・`--app-id`・`--device`・`--all-machines` を併用できない。レスポンス計測の実行プロファイルは複数の対象の1つにできない。`fleetest api run` には無い |
 | `--platform <ios\|android>` | `--profile` 無しでの対象プラットフォーム(既定 `ios`) |

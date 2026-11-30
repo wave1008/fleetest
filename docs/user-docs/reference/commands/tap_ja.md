@@ -37,11 +37,11 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   出てこない形なので、`scroll:` が無ければ何も押さずにステップを失敗にし、送る向き(`scroll: .up` 等)を案内します。
   `scroll:` を書くと、対象が覆いの下から出るまで一覧を送ってから押します。
   失敗文は `did not touch <セレクタ>: its centre is under <覆っている物>, and touching it there would land on something else (nothing was touched). Add scroll: .up so the list is scrolled until the target comes out`(向きは状況に合うもの)の形です。
-- **対象が見つからず、手前の窓やモーダルが対象をツリーから外しているとき**: iOS の inapp-boost モードだけ、アプリが「別の窓が手前にある」「モーダルビュー(`accessibilityViewIsModal`)や Compose Multiplatform のダイアログ・メニューの層が開いていて外側の要素がツリーから外れている」と申告します。このとき失敗文がその窓やモーダルを名指します(窓: `a window in front of the app at (x,y WxH) covers N element(s), which are left out of the tree; the target may be behind it. Close that window … — waiting will not bring the target back` / モーダル: `a modal view or popup layer at (x,y WxH) is open and left N element group(s) out of the tree; if the target is behind it, close the modal (dismiss the dialog) first …`)。**これに `waitSeconds:` を伸ばして対処しないでください**。窓やモーダルを閉じるまで対象は戻ってきません。前のステップでダイアログやシートを閉じるか、`irregularHandler` で宣言してください。xcuitest モードと Android にはこの申告が無く、従来どおりの「見つからない」の文言になります。
+- **対象が見つからず、手前の窓やモーダルが対象をツリーから外しているとき**: iOS の inapp-boost モードだけ、アプリが「別の窓が手前にある」「モーダルビュー(`accessibilityViewIsModal`)や Compose Multiplatform のダイアログ・メニューの層が開いていて外側の要素がツリーから外れている」と申告します。このとき失敗文がその窓やモーダルの名前を挙げます(窓: `a window in front of the app at (x,y WxH) covers N element(s), which are left out of the tree; the target may be behind it. Close that window … — waiting will not bring the target back` / モーダル: `a modal view or popup layer at (x,y WxH) is open and left N element group(s) out of the tree; if the target is behind it, close the modal (dismiss the dialog) first …`)。**これに `waitSeconds:` を伸ばして対処しないでください**。窓やモーダルを閉じるまで対象は戻ってきません。前のステップでダイアログやシートを閉じるか、`irregularHandler` で宣言してください。xcuitest モードと Android にはこの申告が無く、従来どおりの「見つからない」の文言になります。
 - **重なりの順を知れない画面**(SwiftUI・Compose Multiplatform・Flutter のアプリ、iOS の xcuitest モード、MCP の操作)では、
   ツールは手前かどうかを推測せず、対象の中心を押します。重なりは端末の画面の大きさで変わるので、シナリオを書く時点では
   避けられません。押した後に結果を確かめるステップが失敗し、その直前の操作の対象に別の要素が重なっていた疑いがあれば、
-  失敗の文言がその要素を名指し、「その操作の時点で対象が覆われないように、覆っている物を閉じるか、対象を送って外してから押す」
+  失敗の文言がその要素の名前を挙げ、「その操作の時点で対象が覆われないように、覆っている物を閉じるか、対象を送って外してから押す」
   ようシナリオの直し方を案内します。直すのはあなたです(失敗した端末の画面を見て判断してください)。
   iOS では、プラットフォームが「その位置では押せない」と答えたときだけ、押さずに失敗にします。このときの文言は、手前のシートやパネルを
   閉じるか、このステップの前に一覧を送って対象を外すよう案内します。
@@ -66,7 +66,7 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   `type` などの他の操作も同じです。
 - **`tap` してから `type` する書き方**: `tap("#field")` の後に `type("文字列")` と書く形も使えます。Android で
   `#id` が入力欄の中身ではなくコンテナ側に解決するとき、タップだけではフォーカスが入力欄へ
-  移らないことがありますが、その場合は `type` がコンテナ内の唯一の入力欄を名指しして入れ直します。
+  移らないことがありますが、その場合は `type` がコンテナ内の唯一の入力欄を指定して入れ直します。
   詳細は [type](./type_ja.md) 参照。
 - **Android の画面最下端の要素**: ジェスチャーナビゲーションの端末では、画面の最下端の帯(ホーム・アプリ切替の操作を
   受け付ける帯)の中を押すと、その押下が OS に取られてアプリが背面へ回ることがあります。要素の中心がこの帯の中にあり、
@@ -84,7 +84,7 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   centre of its frame that a coordinate tap presses (activation point (x, y), centre (x, y))` が付きます(機械可読は
   `inapp-activation-point-off-centre`。SwiftUI と UIKit のアプリだけ)。
   本物のタッチが画面の別の要素(例: 畳んだシートのグラバーが、背面の行の上に重なる)に当たるとアプリの当たり判定が
-  言い切れるときは、何も触れずにステップを断ります。
+  言い切れるときは、何も触れずにステップを失敗にします。
 - 座標タップは、その位置にアプリが選択可能な要素を1つも公開していないときだけ使います。
 
   | 用途 | 方針 |
