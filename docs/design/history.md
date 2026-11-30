@@ -13,7 +13,7 @@
 - DS-8.5 M2(FM 探索)は廃止済み
 - DS-8.6 M3実装で得た知見
 - DS-8.7 M4実装で得た知見(Android)
-- DS-8.7.1 更新: Android もブリッジ化
+- DS-8.7.1 Android の常駐ブリッジ(AndroidRunner)(→ bridge.md)
 - DS-8.8 並列実行の実装知見
 - DS-22 FM ヒールの実装で得た知見と撤去の理由
 - DS-23 Swift DSL の実装で得た知見

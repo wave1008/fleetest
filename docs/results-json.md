@@ -333,13 +333,14 @@ FM を呼ぶ構成だったかは `fmTextVisibilityCheck || screenLooksLike` で
 | kind | String | `degraded`(劣化・離脱)/ `requeued`(振り直し。その回の `scenarios/*.json` は消えずに `superseded/` へ退避される(集計からは外れる。events/ も `events/superseded/` へ同じ連番で退避)。**Android のドライバ不達(ブリッジ断)も 2026-09-16 よりここに入る**)/ `retryLimit`(上限到達。**最後の失敗記録はそのまま残る** —— `failedSteps` / `errorLogs` / `timeline` を持つ実物で、合成の skipped 記録には置き換えない)/ `renderingHeld`(白紙・文字消えを報告したが、同じプラットフォームに他のレーンが居ない・同じシナリオが別のレーンでも同じ状態を報告した、のどちらかでレーンを切り離さず結果を残した。cause `rendering`。reason に事実だけ)/ `rebootAdvised`(デバイスの再起動で戻らなかった、または今回のマシンの起動以降すでに再起動した台で同じ状態をまた見つけた = 再起動を繰り返さず、マシンの再起動を案内した。cause `rendering`。**マシンの再起動はツールが撃たない**)/ `circuitHeld`(連続失敗が閾値に達したが、その間に他のレーンが1本も通っていないので離脱させなかった。streak ごとに1件)/ `preRunExcluded`(run **前**の点検で除外した。2026-09-27 より。点検は blank 判定と、Android Emulator のホストへの経路(2026-10-19 より)。**理由は `reason` に台ごと**)/ `preRunRepaired`(run **前**の点検で修復して復帰させた。2026-09-27 より)/ `recovered`(run **中**の回復操作を1回実行した。効いたかは判定しない。2026-09-27 より) |
 | worker | String? | `"<platform>:<デバイス論理名>"`。**`scenarios/*.json` の `worker` と同じ規則 = join できる** |
 | label | String | 表示用の識別子(`degradedWorkers` の1行と同一) |
-| scenarioID | String? | `requeued` / `retryLimit` / `circuitHeld` / `renderingHeld` の対象 |
+| scenarioID | String? | `requeued` / `retryLimit` / `circuitHeld` / `renderingHeld` の対象。**表示の凍結の回復(`recovered`・cause `frozen`)の記録も持つ** |
 | reason | String | 英語・人間可読 |
-| cause | String? | **`degraded`/`requeued`/`retryLimit`/`circuitHeld`/`renderingHeld`/`rebootAdvised`(どちらも `rendering`)/`preRunExcluded`(Android の消えた台 = `deviceGone`)だけ持つ**理由の分類(生成箇所が型から決める。`reason` の文字列を後から解析しない)。値は `frozen`(画面の凍結)/ `deviceGone`(デバイスが消えた。offline/not found)/ `bridgeUnreachable`(ブリッジに届かない)/ `bridgeTakenOver`(ブリッジが別のデバイスのものになった)/ `rendering`(描画の状態 = 白紙・文字消えを報告したレーンの切り離し)/ `consecutiveFailures`(連続失敗)(**前の run から引き継いだ連続失敗を含むことがある**。`reason` に「including N carried over from earlier runs」と出る。台帳は `<repo>/.fleetest/lane-streak-<platform:デバイス論理名>.json`。通ると消え(離脱では消さない)、中断で終わった失敗は持ち越さない)/ `accessibilityFault`(一時的なアクセシビリティ異常)/ `noResponse`(接続できない・status に応答しない)/ `displayNotApplied`(表示条件がアプリへ届かなかった iOS Simulator。`failureKind=display-not-applied` の失敗を捨てて振り直した。レーンは離脱させず、次のシナリオの前に SpringBoard を起こし直す。外観が届かない件 = docs/verification/resolved.md)。**写像できない reason は省略**(2026-09-27 より前の記録には無い) |
+| cause | String? | **`degraded`/`requeued`/`retryLimit`/`circuitHeld`/`renderingHeld`/`rebootAdvised`(どちらも `rendering`)/`recovered`(描画の回復 = `rendering`・表示の凍結 = `frozen`)/`preRunExcluded`(Android の消えた台 = `deviceGone`)だけ持つ**理由の分類(生成箇所が型から決める。`reason` の文字列を後から解析しない)。値は `frozen`(画面の凍結)/ `deviceGone`(デバイスが消えた。offline/not found)/ `bridgeUnreachable`(ブリッジに届かない)/ `bridgeTakenOver`(ブリッジが別のデバイスのものになった)/ `rendering`(描画の状態 = 白紙・文字消えを報告したレーンの切り離し)/ `consecutiveFailures`(連続失敗)(**前の run から引き継いだ連続失敗を含むことがある**。`reason` に「including N carried over from earlier runs」と出る。台帳は `<repo>/.fleetest/lane-streak-<platform:デバイス論理名>.json`。通ると消え(離脱では消さない)、中断で終わった失敗は持ち越さない)/ `accessibilityFault`(一時的なアクセシビリティ異常)/ `noResponse`(接続できない・status に応答しない)/ `displayNotApplied`(表示条件がアプリへ届かなかった iOS Simulator。`failureKind=display-not-applied` の失敗を捨てて振り直した。レーンは離脱させず、次のシナリオの前に SpringBoard を起こし直す。外観が届かない件 = docs/verification/resolved.md)。**写像できない reason は省略**(2026-09-27 より前の記録には無い) |
 | recovery | String? | **`recovered` と描画の状態を直した `preRunRepaired` だけ持つ**回復の種類。値は `runnerRestart`(XCUITest ランナーを同じポートで起動し直した)/ `displayServerRestart`(全面が黒い Simulator の backboardd を起こし直して戻した)/ `workerRevive`(離脱したワーカーの論理デバイスを復帰させた)/ `displaySleepWake`(止まった表示を sleep/wake で戻した。Android Emulator だけ。2026-10-18 より)/ `deviceRestart`(止まった表示のデバイスを再起動した = Emulator はゲストの再起動か停止→起動・Simulator は shutdown→boot。2026-10-18 より)。`rendering` の `recovered`/`requeued` は、白紙・文字消えを報告したレーンを離脱させて回復を1回撃った記録(下記「描画の状態の手当て」)。`displayServerRestart` と後の 2 つは**シナリオの境目の表示の確認**(`DisplayFreezeWatch`。同じ絵が 60 秒以上返り、home を押しても変わらなかった)が撃ったもので、同じ事象の `requeued`/`degraded`(cause `frozen`・reason「a frozen display (…)」)と対で出る(下記の注記参照) |
 
-**`kind == "degraded"` の行と `degradedWorkers` は同じ事象**(前者が機械可読、後者が人向けの1行)。
-どちらか片方だけ増えることはない。`workerAnomalies` の他の kind(`requeued` / `retryLimit` / `renderingHeld` 等)に対応する `degradedWorkers` の行は無い。
+**レーンを外した `degraded` の行と `degradedWorkers` は対になる**(前者が機械可読、後者が人向けの1行)。
+**cause が `deviceGone` の `degraded`(描画の回復中・Android の run 前の点検でデバイスが消えた台)は anomaly だけを足し、`degradedWorkers` には載らない**
+(`degradedWorkers` へ足すのは `reportWorkerFailed` だけ)。`workerAnomalies` の他の kind(`requeued` / `retryLimit` / `renderingHeld` 等)に対応する `degradedWorkers` の行は無い。
 
 **`preRunExcluded` / `preRunRepaired` は既存の `blankExclusions` / `blankRepairs`(label だけの表示用の2欄)と同じ事実の worker 鍵つき版**(既存の2欄は消さない)。**生成は triage 直後・triage 前のワーカー一覧(label→論理名が引ける)がまだ手元にある場所でだけ行う**(`WorkerAnomalyRecord.preRunTriage`)。`fleetest run --profile` と `api run` は同じ供給の実装(`ProfileSupplyLanes`)を通るので、両 OS の除外が `blankExclusions` と `preRunExcluded` の両方に載る(2026-10-20 より前の `fleetest run --profile` の記録は iOS の除外を `blankExclusions` に載せていない)。
 
@@ -820,8 +821,8 @@ machineHealth の行しか要らないので、**プロジェクトごとの行*
 ## git での扱い
 
 **`results/` は .gitignore**(録画に画面の文字が写るため。`ProjectScaffold.ensureGitignore`)なので、結果は git では合流しない。
-ただし **1 run = 1 ディレクトリ・1 シナリオ実行 = 1 ファイルの追加専用レイアウト**なので、他のマシン・ブランチの結果を
-手で取り込む(`results/runs/` の月ディレクトリを混ぜる)ときにパスが衝突しない(runID の乱数 8hex(2^32)で
+ただし **1 run = 1 ディレクトリ・1 シナリオ実行 = 1 ファイルの追加専用レイアウト**なので、**`run --runner` でディスパッチした run の結果は rsync で自動回収される**(RR-15)。
+それ以外のマシン・ブランチの結果を手で取り込む(`results/runs/` の月ディレクトリを混ぜる)ときにパスが衝突しない(runID の乱数 8hex(2^32)で
 同じパスに二人が書くことがない。旧形式はマシン名+乱数 4hex で同じ性質。`results/` を git 管理にしていた当時の
 2ブランチ同時実行→マージでコンフリクト0の確認がある)。
 

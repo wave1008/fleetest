@@ -170,7 +170,7 @@ targeting = bundletool にしか決められない。feature module を足した
     を撃つ。**この掃討は `skipPhysical: false`(true だと実機のブリッジを素通りし、
     「全て終了」を押しても実機のブリッジが残る)**
   **モニターの「全て終了」は、拡張が自分のライブ操作の serve を畳んで(終了 = デバイスの印
-  `.fleetest/mcp-<鍵>.lease` が消えるまで待って)から撃つ**(`LiveTabHost.suspendServeForSweep`。
+  `.fleetest/mcp-<鍵>@<pid>.lease` が消えるまで待って)から撃つ**(`LiveTabHost.suspendServeForSweep`。
   掃討はどの機械のぶんもキューが空いてから `resumeServeAfterSweep` で立て直す)—— ライブ操作も
   MCP と同じ印を書くので、畳まないと全掃討は sweepRefusal で丸ごと断られ、プロファイル指定でも
   そのデバイスだけ残る(実地 2026-09-24 → MN-48)。
@@ -723,10 +723,10 @@ docs/user-docs/reference/tools/mcp_server_ja.md §サンドボックスと承認
   Emulator の shell と、そこからの外部通信に届く。閉じるにはドライバごと親へ移す必要がある
 - **デバイスを介した持ち出し**。読めたファイルの中身を、アプリへの入力として送れる
 - **テスト対象のアプリ**。Simulator の中のプロセスは枠の外のホストプロセス
-- **setup / teardown スクリプトと `Package.swift`**。前者は `ft_start_run` の確認(`ask`)で受け
-  (枠に入れてコンテナ(Docker / Apple Container)を宣言へ移す設計は RR-17「サービスの宣言とスクリプトのサンドボックス化」。未実装)、後者は
-  SwiftPM 自身のサンドボックスで評価される。`fleetestScenarioDependencies`(DS-11.1)で足した依存のビルド
-  (マクロ・ビルドプラグインを含む)も枠の外 = SwiftPM とコンパイラ自身のサンドボックスだけ
+- **`Package.swift` と依存のビルド**。SwiftPM 自身のサンドボックスで評価される。`fleetestScenarioDependencies`(DS-11.1)で
+  足した依存のビルド(マクロ・ビルドプラグインを含む)も枠の外 = SwiftPM とコンパイラ自身のサンドボックスだけ。
+  setup / teardown スクリプトは `ScriptSandbox` で包むので壁の外ではない(上記「run の前後のスクリプト」)。
+  コンテナ(Docker / Apple Container)の宣言は RR-17「サービスの宣言とスクリプトのサンドボックス化」が受ける
 
 ## DS-13 実行の相乗りガードと launch 事前検査
 
@@ -851,7 +851,8 @@ MCP の `ft_launch` と CLI の `fleetest launch` が持つ)。命令を足す�
 
 シナリオ実行結果をファイルとして `TestProjects/<name>/results/` に蓄積する。**`results/` は .gitignore
 (録画に画面の文字が写るため。`ProjectScaffold.ensureGitignore`・ルート .gitignore)なので、結果は git では合流しない。**
-他のマシン・ブランチの結果が要るときは `results/runs/` の月ディレクトリを手で取り込む(下のレイアウトは追加専用なので
+`run --runner` でディスパッチした run の結果は、ディスパッチ元が rsync で自動回収する(`FTRemote/RemoteDispatch.swift`・RR-15)。
+それ以外のマシン・ブランチの結果が要るときは `results/runs/` の月ディレクトリを手で取り込む(下のレイアウトは追加専用なので
 パスが衝突せず、そのまま混ぜられる)。サーバ DB は使わない。
 
 ### DS-14.1 マージ安全性(設計の核)
@@ -904,8 +905,10 @@ trigger)は CLI エントリでしか分からないため、`RunRecorder` を C
   (`vscode-fleetest/src/monitorDashboardController.ts` + `src/webview/dashboard/`)。
   ペイロード契約は `ApiResultsCommand.swift` ⇔ `dashboardModel.ts` で同期
 - スキーマ進化: 全ファイルに schemaVersion。フィールド追加は Optional でバージョン据え置き、
-  読み側は自分より新しい version をスキップ。既存ファイルの書き換えマイグレーションは
-  しない(git 履歴とマージ安全性を壊すため)
+  読み側は自分より新しい version をスキップ。**欄の追加は既存ファイルを書き換えない**(省略可で読む)。
+  **キーの改名・必須化は互換の読み替えを置かず、既存の記録の移行を同じ変更に入れる**(旧キーの run.json は run ごと読み飛ばされて
+  履歴から黙って消える。`.claude/rules/results-retention.md`・MN-54 = 手元の run.json 28,864 件を移行した)。
+  `results/` は .gitignore なので git 履歴・マージ安全性は移行を止める理由にならない(旧版の「書き換えマイグレーションはしない」は撤回)
 - `fleetest api results` の出力キャッシュと `RunRecordPack` がある(契約・無効化の条件は docs/results-json.md が唯一の定義元)
 
 ## DS-15 外部パッケージ配布(mint 配布は採らない)

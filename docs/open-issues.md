@@ -329,7 +329,7 @@
 
 ### OI-448 xcuitest モードで、型だけの `withScrollRight(scrollFrame: ".scrollView")` が払う軸に送れない枠を選び別の棚を送って赤(RN・CMP の iOS の入れ子。inapp-boost は解消)
 - 状態: 再現済み
-- 確認: f8c23bbc6 の後の作業ツリー(2026-11-30。コミット未記録)
+- 確認: f8c23bbc6 + 作業ツリー(2026-11-30)
 - 属性: 木に材料なし
 - 運用: 回避可 — 横の棚を id で名指す(`scrollFrame: "#shelf_0"`)
 - 優先度: 中 — 型どおりに書くと赤(撃って別の容器を動かす = 黙らない)
@@ -814,7 +814,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 
 ### OI-298 inapp-boost の `swipeBy(dxRatio: -0.6)` が CMP の iOS で行を払い切り、削除を確定させる(作成時の XCUITest では途中で止まる。flick も同じ型)
 - 状態: 再現済み
-- 確認: 91c8c035e + RR-8.3 の実装の作業ツリー(2026-11-19。コミット未記録)
+- 確認: 91c8c035e + 作業ツリー(2026-11-19。RR-8.3 の実装)
 - 属性: 据え置き
 - 運用: 回避可 — 本番と同じモードで確かめ、ボタンを出すだけなら flick ではなく小さめの比率の swipeBy(docs の gestures の注意点・known_caveats に記載)
 - 優先度: 高 — 誤った操作

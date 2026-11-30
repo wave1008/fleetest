@@ -429,8 +429,9 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
   子は `--device-session-stdin` で起動され、**stdin の 1 行目**に `DeviceSessionHandoff`(その時点のメモの写し +
   `runSetUpDevice` + `runBeforeAll` + ロックの扱い `lockAccess` / `lockWaitCapSeconds` / `lockOwnerToken`)を受け取る(制御コマンドの読み手より先に読む)。子→親は `ScenarioEvent` の
   `runMemoWrite` / `runMemoClear` / `deviceSetUp` / beforeAll の開始・結果を**片道通知**(応答なし)で送り、`ScenarioHost.run` が
-  横取りして状態へ反映する(`fleetest api` の NDJSON 契約には出さない)。メモは run 共有なので、シナリオが受け取るのは
-  起動時点の写しで、走行中の他デバイスの書き込みは見えない(書き込みの排他は持たない = DR-208)。
+  横取りして状態へ反映する(`fleetest api` の NDJSON 契約には出さない)。メモは run 共有なので、**ロックの外**でシナリオが受け取るのは
+  起動時点の写しで、走行中の他デバイスの書き込みは見えず、書き込みの排他も無い(DR-208)。**`withRunLock` の中**の `readRunMemo` は
+  接続で最新を読み、書き込みは確定を待つ(DR-210・RR-8.5。`RunLockWire`)。
   **run メモはマシンをまたいで揃う**: 各マシンの親が自分の書き込みをすぐ反映し、発行元(`RunMemoHub`)が届いた順に振った通し番号つきで
   全マシンへ配り返した分で並べ直す(`RunMemoStore`)。保証は「書き込みは消えない・同じマシンでは自分の書き込みが次のシナリオから見える・最後は全マシンで同じ順にそろう」まで。
   **`beforeAll` は 1 run × 1 クラスで 1 回**: そのクラスの最初のシナリオの子が走らせ(`runBeforeAll = true` を受ける)、
