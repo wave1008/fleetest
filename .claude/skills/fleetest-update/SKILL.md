@@ -175,8 +175,8 @@ cd <TOOL_ROOT>/vscode-fleetest && PATH="$(brew --prefix node@26)/bin:$PATH" npm 
 - デバイスモニター等のパネルは**開き直す**（retainContextWhenHidden で古い HTML が残るため）。
 - スキルのコピーが更新された場合（0.7 の出力に再起動案内が出る）は **エージェントの再起動**
   （再起動するまでスキルは旧版のまま読まれる）。
-- **MCP（`ft_*` ツール）を使っている場合も Claude Code の再起動**。`.mcp.json` の
-  `swift build --product fleetest-mcp` は**サーバ起動時にしか走らない**ので、既に動いている
+- **MCP（`ft_*` ツール）を使っている場合も Claude Code の再起動**。`Scripts/mcp-server.sh` の
+  ビルドは**サーバの起動時にしか走らない**ので、既に動いている
   `fleetest-mcp` プロセスは更新前のバイナリのまま応答し続ける。再起動せずに動作確認すると、
   取り込んだはずの修正が効いていないように見える（`ft_*` の挙動だけが古い）。
 

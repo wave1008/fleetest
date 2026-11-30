@@ -75,8 +75,8 @@ bash <TOOL_ROOT>/Scripts/install.sh --work-dir <WORK_DIR> --skip-project --skip-
 失敗したら stderr をそのままユーザーに見せる。よくある原因: Xcode 未導入/版ズレ(macOS ベータ更新後は
 Xcode を同ベータへ揃えてフルリビルド。FoundationModels の ABI 不整合で dyld クラッシュする)。
 
-> `ft_*` の頭脳(シナリオ生成・探索)にはオンデバイス FM(Apple Intelligence)が要る。単純なデバイス操作
-> (`ft_tap`/`ft_screenshot`/`ft_snapshot`)だけなら不要。FM 可否まで確認したいなら TOOL_ROOT で
+> MCP は既定で FM を使わない(`ft_tap`/`ft_screenshot`/`ft_snapshot` 等は FM 不要)。FM(Apple Intelligence)を使うのは
+> `fmAndVision: true` を渡した回の可視性検証・`screenLooksLike` だけ。FM 可否まで確認したいなら TOOL_ROOT で
 > `swift run fleetest doctor --fm-only`(可=exit 0 / 不可=1)。ここは MCP 登録の必須ゲートではないので、
 > 不可でも登録自体は進めてよい(FM 無効の旨だけ 🧑 に伝える)。
 

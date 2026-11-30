@@ -167,7 +167,7 @@ fleetest remote setup <宛先> --project <プロジェクト> --profile <実行�
 ```
 
 **ビルドが通っただけでは成功ではない。** 実ディスパッチ1本が通って初めて完了。
-`✅ [ok] verify: dispatch to <宛先> passed` が出れば導入完了。
+`✅ [ok] verify: dispatch to <宛先> passed` が出れば導入完了(`<宛先>` は ssh 宛先)。
 
 以後の実行は **`runner` を付けない**(ステップ4 でデバイスに `machine` を書いてあれば、
 実行プロファイルを選ぶだけでその機械へ飛ぶ)。エージェントは `ft_start_run`(project=`<プロジェクト>`,

@@ -56,7 +56,7 @@ description: fleetest のアプリプロファイル・実行プロファイル�
 - **アプリID**(iOS は bundle ID、Android はパッケージ名。例 `com.example.shop`。OS ごとに ID が違うアプリもある(例 iOS `com.sutec.mobile.ios` / Android `com.sutec.mobile.android`)。
   **分からなくても中断しない**: 仮の ID `com.example.myapp` を `--app-id` に渡して
   進め、実行前に `profiles/apps/` の `app` を実IDへ差し替える必要があることを 🧑 に伝えて
-  ステップ7の報告にも残す)
+  ステップ5の報告にも残す)
 
 **パッケージパス(`appPath`)は聞かない**。ユーザーが自発的に伝えてきた場合のみ使う
 (ビルド済み `.app`/`.apk`。相対は WORK_DIR 基準・`~`・絶対可)。未指定なら省略する

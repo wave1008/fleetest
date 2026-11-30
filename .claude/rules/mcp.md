@@ -65,7 +65,7 @@ paths:
   (ft_status の udid 診断が全ポートへ `lsof` を同時に撃ってプールを塞ぎ、200 秒返らなくなった。
   台帳から候補を絞る → `ps` 1 回 + `isBound` 数本で 1.2 秒)→ MN-27
 - **引数の値域は `FTCore.ArgumentBounds` の1箇所**(MCP の `intArgument`/`doubleArgument`/
-  `stringArgument` と、ライブ操作の `intField`/`doubleField`/`stringField` が同じ表を引く)。
+  `stringArgument` と、ライブ操作の `doubleField`/`stringField` が同じ表を引く)。
   守る規律3つ: **①値域を持たない引数も `.unbounded` で表に載せる**(載せ忘れと「縛らないと決めた」を
   区別する。`ArgumentBoundsTests` がスキーマの数値プロパティ全数との包含を等号で固定)/
   **②検査は読む場所ではなく `MCPServer.call` の入口で全数**(`waitSeconds` のように条件付きでしか
