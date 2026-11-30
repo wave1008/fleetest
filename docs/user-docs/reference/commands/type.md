@@ -57,16 +57,18 @@ field.type("alice")                // same as type("#login_id", "alice")
 - **`tap(inputField)` → `type("some text")` is supported.** On Android, input fields are often a
   container (Material's `TextInputLayout`) wrapping the actual field (`TextInputEditText`), and
   the `#id` frequently resolves to the container. Tapping the container does not always move
-  focus into the field inside it. When `type` finds that focus did not land in a field after the
-  preceding `tap`, it types into the field itself instead (the tapped element, or the single field inside it):
+  focus into the field inside it. When `type` finds after the preceding `tap` that the tapped field
+  (or the field inside it) has no focus — nothing is focused, or focus stayed in the previous field —
+  it types into the field itself instead (the tapped element, or the single field inside it):
 
   ```
-  ✅ type "abc"(typed into textField (the tree showed no focused field after the preceding tap))
+  ✅ type "abc"(typed into #field_name (the tree showed no focused field, so it went to the field touched last))
   ```
 
-  This recovery only looks at the tree immediately after the tap, only targets the tapped
-  element itself or the single input field inside it (nothing is guessed when there are two or
-  more candidate fields), and is recorded as the note `type-focus-recovered`. If it cannot
+  This recovery only targets the tapped element itself or the single input field inside it, and only
+  a field that was already on the screen before the tap (a field of a screen that appeared after the
+  tap is never used). When there is no such field or there are two or more, nothing is guessed. It is
+  recorded as the note `type-focus-recovered`. If it cannot
   recover (the field is ambiguous), write the selector form instead —
   `type(sel, "some text")` resolves, focuses, and reads the value back in one step.
 

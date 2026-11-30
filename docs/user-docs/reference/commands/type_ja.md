@@ -57,15 +57,17 @@ field.type("alice")                // type("#login_id", "alice") と同じ
 - **`tap(入力欄)` → `type("文字列")` の書き方をサポートしています。** Android の入力欄は
   コンテナ(Material の `TextInputLayout`)と中身(`TextInputEditText`)に分かれ、`#id` はコンテナ側に
   解決することが多くあります。コンテナをタップしても、必ずしも中の入力欄へフォーカスが移るとは
-  限りません。`type` は直前の `tap` の後で焦点が立っていないと判断したときだけ、入力欄を
-  指定して入れ直します:
+  限りません。`type` は直前の `tap` の後で、タップした欄(またはその中の欄)に焦点が無い
+  (どこにも無い・前の欄に残っている)と判断したときは、その入力欄(タップした要素そのもの、
+  またはその中のただ1つの欄)へ入れ直します:
 
   ```
-  ✅ type "abc"(typed into textField (the tree showed no focused field after the preceding tap))
+  ✅ type "abc"(typed into #field_name (the tree showed no focused field, so it went to the field touched last))
   ```
 
-  この復帰処理は**タップ直後のツリー1枚だけ**を見て、入れ先は「タップした要素そのもの」か
-  「その中のただ1つの入力欄」に限られます(入力欄が2つ以上あるときは何もしません)。
+  この復帰処理の入れ先は「タップした要素そのもの」か「その中のただ1つの入力欄」で、しかも
+  タップの前から画面にあった欄に限られます(タップの後に現れた画面の欄には入れません)。
+  当てはまる欄が無いときや2つ以上あるときは何もしません。
   発生したことは注記 `type-focus-recovered` に残ります。それでも入らないとき(欄が
   一意に決まらない等)はセレクタ形で書いてください —— `type(sel, "文字列")` は解決・
   フォーカス・読み返しまで1コマンドで引き受けます。

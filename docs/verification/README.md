@@ -36,7 +36,7 @@ CLAUDE.md「ビルド・検証」からの詳細分。コマンドと最重要�
 - FM 呼び出しの許可枠(FMCallSlots)
 - サーキットブレーカ(FMBreaker)
 
-### [judgment.md](judgment.md) — 検証: 判定の規律(flake・性能・A/B)
+### [judgment.md](judgment.md) — 検証: 判定の規律(flake・性能・A/B・所要の目安)
 
 - flake・性能の判定規律(1回の結果で断じない)
 - 検証は重ねない —— デバイス実行中に本線をビルドしない

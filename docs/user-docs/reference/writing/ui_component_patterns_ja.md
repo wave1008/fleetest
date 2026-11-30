@@ -150,7 +150,7 @@ swipeElementToElement("#sheet_title", "#row_04", durationSeconds: 0.3)
 | SwiftUI(iOS) | `.sheet` + `.presentationDetents([.medium, .large])`。dismiss 判定はアプリが自前管理 |
 
 **現時点の制約**: RN の `@gorhom/bottom-sheet` の常駐シート(`BottomSheet`)を半分まで開いた状態では、**iOS の探索がシートを
-伸ばせない**(シートの中の一覧の上からのスワイプでは、XCUITest のスワイプでも伸びない。Android は伸ばしてから中を送る)。
+伸ばせない**(シートの中の一覧の上からのスワイプでは、XCUITest のスワイプでも伸びない。Android は伸ばしてから中をスクロールする)。
 回避策: 探す前にシートの見出しから上へスワイプして全開にする
 
 ```swift
