@@ -295,6 +295,11 @@ def warmup_plan(targets, fleet):
                 devices = json.load(f).get("devices", [])
         except (OSError, ValueError):
             continue   # 読めないプロファイルは段2の run が名指しして落とす
+        # start-all-devices はプロファイルの全機械へ配る(登録簿の enabled も回帰の機械も見ない)ので、回帰に加わらない機械の台を
+        # 持つ組は先に用意しない(その機械の台を他の利用者から奪う)。その組は段2の run が自分で用意する
+        used = {(d.get("machine") or "local") for d in devices if d.get("platform") == "ios" and d.get("enabled", True)}
+        if not used <= set(labels):
+            continue
         for m in labels:
             names = frozenset(d.get("name") for d in devices if d.get("platform") == "ios"
                               and d.get("enabled", True) and (d.get("machine") or "local") == m)
