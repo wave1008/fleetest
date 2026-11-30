@@ -260,9 +260,11 @@ extension StepExecutor {
     /// 塗り順の分からない木では、重なる要素のラベルが対象の枠に描かれているかを画素で読む(`coverReadOnScreen`。合否は変えない)
     private func stageCoveredByFront(_ e: inout VisibilityEvidence, phase: inout PhaseAccumulator) async -> VisibilityStageOutcome {
         if paintOrderIsReal(e.elements) {
-            if case .tooThin? = TapTargetGeometry.coveredTouch(
+            if case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
                 for: e.element, in: e.elements, screen: e.screen, inferring: true, scale: driver.pointScale, zIsPaintOrder: true) {
                 noteCodesThisStep.insert(.coveredByFrontElement)
+                trace(.coveredByFront, ["cover": TapTargetGeometry.describe(over), "coverFrame": Self.traceRectText(over.frame),
+                                        "target": Self.traceRectText(e.element.frame)])
             }
             return .next
         }
