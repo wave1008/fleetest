@@ -816,10 +816,7 @@ struct ApiRunCommand: AsyncParsableCommand {
         if let abortReason = outcome.abortReason { logStderr("❌ Run stopped: \(abortReason)") }
         // どのデバイスがどのモードで走ったか(run と同じ文言 = WorkerModeSummary)
         for line in WorkerModeSummary.lines(recorder?.recordedWorkerModes ?? []) { logStderr(line) }
-        if !outcome.degradedWorkers.isEmpty {
-            logStderr("⚠️ Degraded or dropped workers (\(outcome.degradedWorkers.count)):")
-            for entry in outcome.degradedWorkers { logStderr("   - \(entry)") }
-        }
+        for line in DegradedWorkerSummary.lines(outcome.degradedWorkers) { logStderr(line) }
         // デバイスそのものが遅いことの観測(SlowWorkerDetector)。自動では何もしない・除外もしない
         for finding in slowWorkers { logStderr(finding.consoleWarning) }
         if !outcome.freezeRetries.isEmpty {

@@ -648,10 +648,7 @@ enum ProfileRunner {
                               log: { ConsoleOut.out($0) })
         await responseTrace?.finish(runDir: recorder?.runDir) { ConsoleOut.out($0) }
         if finalSummary.failed > 0 { servicesSession?.saveLogs(to: servicesLogDir) { ConsoleOut.out($0) } }
-        if !finalSummary.degradedWorkers.isEmpty {
-            ConsoleOut.out("⚠️ Degraded or dropped workers (\(finalSummary.degradedWorkers.count)):")
-            for entry in finalSummary.degradedWorkers { ConsoleOut.out("   - \(entry)") }
-        }
+        for line in DegradedWorkerSummary.lines(finalSummary.degradedWorkers) { ConsoleOut.out(line) }
         if !finalSummary.freezeRetries.isEmpty {
             ConsoleOut.out("🔁 Results discarded and requeued (\(finalSummary.freezeRetries.count)):")
             for entry in finalSummary.freezeRetries { ConsoleOut.out("   - \(entry)") }

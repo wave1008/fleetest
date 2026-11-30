@@ -1733,10 +1733,7 @@ struct RunScenarios: AsyncParsableCommand {
             }
         }
         let result = await summary
-        if !result.degradedWorkers.isEmpty {
-            ConsoleOut.out("⚠️ Degraded or dropped workers (\(result.degradedWorkers.count)):")
-            for entry in result.degradedWorkers { ConsoleOut.out("   - \(entry)") }
-        }
+        for line in DegradedWorkerSummary.lines(result.degradedWorkers) { ConsoleOut.out(line) }
         if !result.freezeRetries.isEmpty {
             ConsoleOut.out("🔁 Results discarded and requeued (\(result.freezeRetries.count)):")
             for entry in result.freezeRetries { ConsoleOut.out("   - \(entry)") }
