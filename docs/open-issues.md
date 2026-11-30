@@ -49,7 +49,16 @@
 出典: 探索的テスト(2026-11-30 未明の5周目・版 9d0cc0598・`_work/explore-20261130/`) の iultra F3
 - 観測: M1Ultra -01〜-04 の inapp-boost で 8/8。撃つ前の判定は覆いに `#queue_row_00` しか数えず `.visiblePart`(見えている部分を押す)で撃つ。押した後の診断は同じ点を「its point was inside "Bottom Sheet", which is in front of the target」と言える。xcuitest モードは1つ前の tap で撃たずに断る
 - 直し(4f6abb9e1): `.visiblePart` で撃つ点の本物の当たり判定(`touchLands`)を聞き、対象に届かず別の要素に届くと言い切れたら断る形を足した(単体テスト・変異は緑)。**デバイスで効いていない**: 手元 -06(E2EY-RN・横向き・`setTextSize(.extraLarge)`)で `tap("#row_main_15")` は今も「touched the part of the target not covered by #queue_row_00」の ✅(1/1・`_work/explore-20261130/verify/v2.log`)。聞く相手の組み立て(点を含む系統外の要素)にシートが入らないのか、`touchLands` の答えが「分からない」なのかは測っていない
-- 次の一手: 同じ画面で撃つ点の `POST /touchlands` を手で撃ち、聞いた ref と答え(lands・unresolved・axHit)を読む
+- 測定(2026-11-30・手元 -06・同じシナリオに一時の出力を入れて撃つ点の答えを採った・`_work/oi447-20261130/`): 撃つ点 (437,321) で聞いた相手は
+  シート `slider "Bottom Sheet"`・`#txt_player_title`・`#btn_player_collapse`・`#list_queue` の4つ。答えは `lands` 空・`unresolved` 空(対象の view も引けて届かない)・
+  `axHit` = シート・受け手は `RCTViewComponentView`(シートの内部の view で、聞いた要素のどれの view でもない)。今の断りは「聞いた別の要素に届いた」
+  ときだけなので断らない。後続の赤は直す前から「its point was inside "Bottom Sheet"」でシートを名指す
+- 断りへ上げられない理由: 「対象に届かず、axHit が対象と別の枝で撃つ点を含む」で断る形はこの1件では言えるが、iOS の inapp-boost の RN・iOS の6対象を
+  同じ出力つきで全部回して、この経路(見えている部分を押す in-app の当たり判定)を通った tap は再現シナリオの1回だけ = 正しい tap の反例が SUT に1本も無く、
+  誤って断らないことを確かめられない(CLAUDE.md 判定の規律)。中心の経路の「axHit の要素だけを聞き直す」を写す版も試したが、聞き直しでも届かず、
+  名指しは既存の文言と重なるだけだったので戻した
+- 次の一手: 見えている部分を正しく押せる形(半分だけ覆われた押せる行)を E2EY の SUT に足して反例にし、上の形で見分けられるかを測る
+- 検証の所要(11/30): 約25分(一時の出力つきの6対象の回帰 約15分)
 
 ### OI-448 型だけの `withScrollRight(scrollFrame: ".scrollView")` が、払う軸に送れない枠を選び別の棚を送って赤(CMP の iOS の入れ子・xcuitest モード。RN の inapp-boost は解消)
 - 状態: 再現済み
