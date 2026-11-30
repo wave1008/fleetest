@@ -159,8 +159,8 @@ extension StepExecutor {
         guard !isAndroid, Self.scrollFrameUnresolved(step, in: snapshot), let locator = step.scrollFrame,
               let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: vertical, inApp: snapshot, phase: &phase) else { return step }
         noteCodesThisStep.insert(.scrollFrameResolvedViaXCUITestTree)
-        scrollFrameViaXCUITestTreeThisStep = locator
-        scrollFrameViaXCUITestTreeVertical = vertical
+        // 払った後の引き直しも同じ軸で選ぶ
+        scrollFrameViaXCUITestTreeThisStep = (locator, vertical)
         var resolved = step
         resolved.scrollFrame = nil
         resolved.scrollFrameRect = frame
@@ -174,8 +174,8 @@ extension StepExecutor {
     func scrollFrameGone(_ step: inout FlowStep, in snapshot: SnapshotResponse, swipesSent: Int,
                          phase: inout PhaseAccumulator) async -> Bool {
         if Self.scrollFrameUnresolved(step, in: snapshot) { return true }
-        guard swipesSent > 0, let locator = scrollFrameViaXCUITestTreeThisStep else { return false }
-        guard let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: scrollFrameViaXCUITestTreeVertical,
+        guard swipesSent > 0, let (locator, vertical) = scrollFrameViaXCUITestTreeThisStep else { return false }
+        guard let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: vertical,
                                                                   inApp: snapshot, phase: &phase) else {
             step.scrollFrame = locator
             step.scrollFrameRect = nil
