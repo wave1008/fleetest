@@ -36,7 +36,7 @@
 | [remote-runner/14-16.md](remote-runner/14-16.md) | 正典 | ランナー機の導入や運用コマンドを変える前 |
 | [remote-runner/17.md](remote-runner/17.md) | 正典 | リモート制御・スクリプト・サービスを変える前 |
 | [remote-runner/18-22.md](remote-runner/18-22.md) | 正典 | 共有の規律やマシン設定を変える前 |
-| [commands.md](commands.md) | 正典 | DSL コマンドの引数・挙動を確かめる/変えるとき(読者は利用者。user-docs と併せて直す) |
+| [commands.md](commands.md) | 正典 | DSL コマンドの引数・挙動を確かめる/変えるとき(読者は保守者。挙動を変えたら user-docs と併せて直す) |
 | [results-json.md](results-json.md) | 正典 | 結果 JSON のスキーマを読む/変えるとき(唯一の定義元) |
 | [framework-differences.md](framework-differences.md) | 正典 | UI フレームワークで挙動が割れる変更を入れるとき(表に1行足す) |
 | [shirates-parity.md](shirates-parity.md) | 正典 | コマンドを足す・改名する・持たないと決めるとき |

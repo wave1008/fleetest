@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 正典 | DSL の操作・検証コマンドの引数と挙動 | コマンドの挙動を確かめる/変えるとき | 構造コマンドとセレクタ記法(→ [user-docs/reference/testclass/](user-docs/reference/testclass/testcode_structure_ja.md)・[selector/](user-docs/reference/selector/selector_expression_ja.md))・Shirates との対応(→ [shirates-parity.md](shirates-parity.md)) |
 
-シナリオ(`TestProjects/<name>/scenarios/*.swift`)で使える**操作・検証コマンド**の説明。読者は**シナリオを書く利用者**。
+シナリオ(`TestProjects/<name>/scenarios/*.swift`)で使える**操作・検証コマンド**の説明。読者は**保守者**(fleetest 本体を変える人。利用者向けの説明は docs/user-docs/reference/commands/ にあり、挙動を変えたらそちらも併せて直す)。
 **構造コマンド**(`scenario` / `scene` / `condition` / `action` / `expectation`)と**セレクタ記法**
 (`#id` `ラベル` `*部分一致*` `.型[n]` `&&` `||` `(a|b)` `!` `>>` `:rightSwitch` など)は
 docs/user-docs/reference/testclass/testcode_structure_ja.md と docs/user-docs/reference/selector/selector_expression_ja.md を参照。
