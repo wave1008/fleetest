@@ -1406,9 +1406,13 @@ extension StepExecutor {
                     .flatMap { ScrollGeometry.intersection($0, snapshot.screen) } ?? snapshot.screen
                 // **キーボードの下は見えていない**: 差し引かないと、打った後にキーボードの下へ残った echo を
                 // 「見つけた」で止まり、可視性検証が描かれていないと赤にした(E2EX-iOS 入力画面 S0040・XCUITest)
-                let viewport = ScrollGeometry.intersection(
-                    containerViewport, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard))
-                    ?? containerViewport
+                // **窓を覆う一覧の外の手前の層(シート等)も見えていない**(塗り順のある木だけ。`DragStartFrontLayer`):
+                // 外さないと、行の中心がシートの下のまま「収まった」で止まり、寄せの始点もシートの上に乗ってシートを引いた
+                let viewport = DragStartFrontLayer.visibleViewport(
+                    ScrollGeometry.intersection(
+                        containerViewport, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard))
+                        ?? containerViewport,
+                    target: element, in: snapshot.elements, paintOrderIsReal: paintOrderIsReal(snapshot.elements))
                 // **in-app の自前描画(Compose / Flutter)の送りは path の長さに関係なく a11y の scroll = 1ページ**なので、
                 // 見切れを戻す1本が逆側へ飛び越して往復し、予算を使い切った(E2EY-CMP の反転チャット: 容器の外の
                 // #msg_40 を8本で拾えず)。この経路では戻しを必ず距離どおりのドラッグで撃つ(下の slowDrag)。
