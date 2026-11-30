@@ -728,7 +728,7 @@ FM が拾えるのは空白と全面の覆いだけで、どちらもインク�
   judge が判定不能を返すので従来どおり FM
 - 失敗文言は `judged by OCR`(FM が使えないときは従来どおり `judged by OCR alone because FM gave no verdict`)。
   FM に訊いていないので `visibility-guard-skipped` は立てない
-- 配線は `OCROnlyVisibilityWiringTests.testOCRNotVisibleShortCircuitsBeforeFM` が FM より前にあることを固定
+- 配線は `OCROnlyVisibilityWiringTests.testOCRNotVisibleShortCircuitsBeforeFM` が FM より前にあることを固定(OG-5.22 で撤去。テストは `testFMAndOCRStagesAreIndependentGates` 等へ置き換えた)
   (変異 2 件 = measure に限定・skipped を立てる、を検出)
 
 ## OG-5.22 FM の段と OCR の段を独立させ、両方の判定を突き合わせる(2026-09-26)

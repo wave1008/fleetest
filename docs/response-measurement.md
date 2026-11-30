@@ -5,7 +5,7 @@
 | 記録 | レスポンス計測の試作の方法と実測(RM-2〜RM-4・RM-7)と、製品に入っていない残り(RM-6) | 定数・方式の根拠になった実測を確かめるとき・計測の残件に手を付けるとき | 現行の設計(→ [design/response.md](design/response.md))・利用者向けの説明(→ [user-docs/response/measuring_app_response_ja.md](user-docs/response/measuring_app_response_ja.md)) |
 
 **状態: RM-2〜RM-4・RM-7 は試作の記録(2026-10-15・ブランチ `poc/response-measurement`)。現行の設計(RM-1・RM-5・RM-8)は [design/response.md](design/response.md) に移した。**
-試作のスクリプトは `Scripts/poc/response-poc.py`(計測)と `Scripts/poc/response-poc-summary.py`(集計)。
+試作のスクリプトとブランチ(`poc/response-measurement`)は残していない。以下の本文が `Scripts/poc/` のスクリプト名を挙げるのは、当時の計測の出どころの記録。
 
 **用語**
 

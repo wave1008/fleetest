@@ -375,7 +375,7 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
 - **回帰の分担(DR-127。`Scripts/regress.py` を使わないときの形)**: E2E はこの Mac(M2Ultra)で `Scripts/e2e.sh --local`、
   E2EX は `Scripts/e2ex.sh --on M1Ultra`(ssh でランナーのクローン `~/fleetest-runner/fleetest` に入り、
   **そこで SUT をビルドして**そこのデバイスで回す。残りの引数はそのまま渡す)を**同時に**起こす。向こうで動くのは
-  align 済みのコミットなので commit → `Scripts/align.sh` → 実行の順。M1Ultra の道具(Flutter は
+  align 済みの中身(未コミットのまま直送)なので `Scripts/align.sh` → 実行の順。M1Ultra の道具(Flutter は
   ~/.local と ~/flutter、Homebrew の CocoaPods)は `~/.zprofile` の fleetest-tools ブロックの PATH にある
   (`zsh -lc` は `.zshrc` を読まない)
 - **`--align`: リモートランナーの版ズレは「部分実行」ではなく「1本も走らない」**(2026-08-28)。
