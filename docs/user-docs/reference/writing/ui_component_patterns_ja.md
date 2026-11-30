@@ -277,9 +277,9 @@ tap("OK")
 - **Flutter の iOS でも、`scrollToTop()` で上端へ戻すと更新が走ることがあります**(調査中)
 - 回避策はどちらも共通: 更新の回数を検証するシナリオでは、`scrollToTop()` の**後に回数を読まない**
   (回数の検証はそれより前に済ませる)
-- Android は、一覧が決まっていれば全フレームワークで起きません(`scrollToTop()` / `scrollToBottom()` は一覧を
-  アクセシビリティのスクロール操作で送るので、端を越えた引っ張りにならない)。シートを開いたまま一覧が決まらない
-  `scrollToTop()` は、シートの暗幕の画面中央からスワイプするのでシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付く。`scrollFrame:` で中の一覧を名指す)
+- Android は、スクロールする一覧を特定できていれば全フレームワークで起きません(`scrollToTop()` / `scrollToBottom()` は一覧を
+  アクセシビリティのスクロール操作で送るので、端を越えた引っ張りにならない)。シートを開いたままスクロールする一覧を特定できない
+  `scrollToTop()` は、シートの暗幕の画面中央からスワイプするのでシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付く。`scrollFrame:` で中の一覧を指定する)
 
 ## スナックバー / トースト
 
@@ -514,7 +514,7 @@ tap("OK")
 select("#txt_dialogs_result").textIs("alert=ok")
 ```
 
-Android でダイアログを開いたまま枠なしでスワイプする(`scrollDown()` 等)と、スワイプの始点がダイアログの窓の外になり、窓の外へのタッチでダイアログが閉じることがあります(人が同じようにスワイプしても閉じます)。そのステップには「the swipe started outside the window in front」の注記が付きます。ダイアログの中を送るときは `scrollFrame:` で中の一覧を名指します。
+**現時点の制約**: Android でダイアログを開いたまま枠なしでスワイプする(`scrollDown()` 等)と、スワイプの始点がダイアログの窓の外になり、窓の外へのタッチでダイアログが閉じることがあります(人が同じようにスワイプしても閉じます)。そのステップには「the swipe started outside the window in front」の注記が付きます。ダイアログの中を送るときは `scrollFrame:` で中の一覧を指定します。
 
 | フレームワーク | 部品・差分 |
 |---|---|

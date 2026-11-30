@@ -193,8 +193,9 @@
 
 - [iOS の inapp-boost モードの送りは慣性を持たない](../commands/scroll_ja.md#注意点) — 1回の送りは xcuitest(MCP)より短く(SwiftUI・UIKit・React Native で約半分)、scrollDown() の後に見えている前提で書いた tap・exist はモードで割れます。行き先は scrollTo か tap(scroll:) で書きます(探索は進んだ距離で数えるので、作成時に届けば本番でも届きます)。キーボードは先に閉じます。
 - [scrollToBottom() の後に非同期で足される末尾の行](../commands/scroll_ja.md#注意点) — 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗・再試行ボタン等)は窓の下に残ることがあります。`exist(..., scroll: .down)` や `tap(..., scroll: .down)` で探します。
-- [Android で縦の一覧の上から枠なしで横にスワイプすると行を押すことがある](../commands/scroll_ja.md#注意点) — 横のスワイプは画面の中ほどから始まるためです。横に送る領域は `scrollFrame:` で名指しします。
+- [Android で縦の一覧の上から枠なしで横にスワイプすると行を押すことがある](../commands/scroll_ja.md#注意点) — 横のスワイプは画面の中ほどから始まるためです。横に送る領域は `scrollFrame:` で指定します。
 - [Android の画面最下端の帯にかかった `scrollFrame:` は帯より上でスワイプする](../commands/scroll_ja.md#注意点) — 枠の全体が帯の中ならスワイプせずに失敗します。先に画面を送って枠を帯より上へ出します。
+- [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じます(人が同じようにスワイプしても閉じます)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中を送るときは `scrollFrame:` で中の一覧を指定します。
 
 ### select, lastElement
 - [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。
@@ -353,7 +354,7 @@
 - [iOS の xcuitest モードでは scrollToTop() で更新が1回余分に走ることがある](ui_component_patterns_ja.md#引っ張って更新) — `#id` の無い一覧などで起きます。更新回数の検証は `scrollToTop()` より前に済ませます。
 - [Flutter の iOS でも scrollToTop() で更新が走ることがある](ui_component_patterns_ja.md#引っ張って更新) — 更新が走ることがあり、調査中です。更新回数を検証するシナリオでは、回数を読むのを `scrollToTop()` より前に済ませます。
 - [更新回数を検証するシナリオは scrollToTop() の後に回数を読まない](ui_component_patterns_ja.md#引っ張って更新) — 上の2件に共通の回避策で、回数の検証はそれより前に済ませます。
-- [Android は一覧が決まっていれば全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。ボトムシートを開いたまま一覧が決まらない `scrollToTop()` / `scrollUp()` / `swipe` は、画面中央がシートの暗幕なので、スワイプするとシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付きます)。中の一覧を `scrollFrame:` で名指します。
+- [Android はスクロールする一覧が特定できていれば全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。ボトムシートを開いたままスクロールする一覧を特定できない `scrollToTop()` / `scrollUp()` / `swipe` は、画面中央がシートの暗幕なので、スワイプするとシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付きます)。中の一覧を `scrollFrame:` で指定します。
 
 ### アニメーション(フェード・切り替え)
 - [Flutter の AnimatedOpacity は iOS では非表示にしてもツリーから消えない](ui_component_patterns_ja.md#アニメーションフェード切り替え) — Android(実機・Emulator)では消えます。OS で結果が違うので、「要素が無いこと」を可視性の根拠にせず、アプリの echo か `checkIsON` / `checkIsOFF` で判定します。

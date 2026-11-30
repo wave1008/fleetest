@@ -195,6 +195,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Rows appended asynchronously after `scrollToBottom()`](../commands/scroll.md#notes) — the edge is judged when the screen stops moving, so a row added to the end afterwards (a load error, a retry button) can still be below the window; look for it with `exist(..., scroll: .down)` or `tap(..., scroll: .down)` instead of assuming the end is on screen.
 - [On Android, an unframed horizontal swipe over a vertical list can tap a row](../commands/scroll.md#notes) — horizontal swipes start around the middle of the screen; name the horizontal area with `scrollFrame:`.
 - [On Android, a `scrollFrame:` in the bottom gesture band is swiped above the band](../commands/scroll.md#notes) — a frame wholly inside the band fails without a swipe; scroll the screen first so the frame comes up above the band.
+- [On Android, an unframed swipe with a dialog open can close the dialog](ui_component_patterns.md#dialogs-alert-with-input-action-sheet-full-screen-toast) — the swipe starts outside the dialog's window, and a touch outside the window closes it (a person's swipe closes it too); the step gets the note "the swipe started outside the window in front". Name the dialog's list with `scrollFrame:`.
 
 ### select, lastElement
 - [`select` never fails by itself](../commands/select.md#notes) — a missing element becomes an empty element; only chained commands such as `.textIs(...)` can fail the step.

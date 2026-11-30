@@ -526,7 +526,7 @@ tap("OK")
 select("#txt_dialogs_result").textIs("alert=ok")
 ```
 
-On Android, an unframed swipe (`scrollDown()` and so on) while a dialog is open starts outside the dialog's window, and a touch outside the window can close the dialog (the same swipe by a person closes it too). The step gets the note "the swipe started outside the window in front". To scroll inside the dialog, name its list with `scrollFrame:`.
+**Current limitation**: On Android, an unframed swipe (`scrollDown()` and so on) while a dialog is open starts outside the dialog's window, and a touch outside the window can close the dialog (the same swipe by a person closes it too). The step gets the note "the swipe started outside the window in front". To scroll inside the dialog, name its list with `scrollFrame:`.
 
 | Framework | Component / difference |
 |---|---|
