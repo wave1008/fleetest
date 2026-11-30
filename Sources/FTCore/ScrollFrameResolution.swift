@@ -73,7 +73,7 @@ public enum ScrollFrameResolution {
     }
 
     /// XCUITest の木で解いた容器を払ってよいか(DR-241 の照会の門)。in-app の木が scrollable を申告しているのに、その枠と同じ枠(1pt 以内)の
-    /// scrollable が in-app に1つも無いなら false = アプリの中で動く容器ではない。実測(2026-11-30): CMP の入れ子で XCUITest の scrollView は全画面
+    /// scrollable が in-app に1つも無いなら false = アプリの中で動く容器ではない。実測: CMP の入れ子で XCUITest の scrollView は全画面
     /// (0,0 402x874)の1つだけ(in-app が中身 0x0 として外す Compose の容器)で、その中央の別の棚を払った(OI-448)。SwiftUI の `TabView(.page)`
     /// (XCUITest `collectionView#pager_main` 16,132 370x240)と RN の棚6つは in-app に同じ枠の scrollable がある。
     /// **in-app の木が scrollable を1つも申告しないときは true**(申告できない木で門にしない)
