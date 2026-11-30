@@ -900,22 +900,42 @@ extension StepExecutor {
         // (RN の半分のシートの背面の行: 送ればシートの上へ出せる = 12周目 iultra F4)。`scroll:` を書ける触る操作だけ。
         // **探索の向きに送れば覆いから離れる形だけ**: 逆側の覆い(`scroll: .up` で下のタブ列の下)は見つかったにして、撃つ前の
         // 送り(`liftCoveredTarget`)に任せる(ここで断ると逆へ送り続けて対象を画面の外へ出す)
-        guard Self.coveredTouchAcceptsScroll(step.action), paintOrderIsReal(snapshot.elements),
-              case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
-                for: element, in: snapshot.elements, screen: snapshot.screen, inferring: step.containerInference ?? true,
-                scale: driver.pointScale, zIsPaintOrder: true) else { return nil }
-        // 覆いが画面のどちら側に付いているかで決める(下半分のシート・タブ列は中身を上へ送る `scroll: .down` で離れる)。
-        // 覆いと対象の中心どうしを比べない: シートのキューの行の中心は対象の中心のわずかに上にもある
-        let screen = snapshot.screen
-        let leavesCover: Bool
-        switch FTSwipeDirection(rawValue: step.direction ?? "") {   // **指の向き**(`scroll: .down` は .up。`FTScrollDirection.swipe`)
-        case .up?: leavesCover = over.frame.centerY >= screen.centerY
-        case .down?: leavesCover = over.frame.centerY <= screen.centerY
-        case .left?: leavesCover = over.frame.centerX >= screen.centerX
-        case .right?: leavesCover = over.frame.centerX <= screen.centerX
-        case nil: leavesCover = false
+        guard Self.coveredTouchAcceptsScroll(step.action) else { return nil }
+        if paintOrderIsReal(snapshot.elements),
+           case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
+               for: element, in: snapshot.elements, screen: snapshot.screen, inferring: step.containerInference ?? true,
+               scale: driver.pointScale, zIsPaintOrder: true) {
+            return Self.searchLeavesCover(over.frame, step: step, screen: snapshot.screen) ? TapTargetGeometry.describe(over) : nil
         }
-        return leavesCover ? TapTargetGeometry.describe(over) : nil
+        // **塗り順の無い木(SwiftUI)は、ブリッジが申告したモーダルの枠(`modalScope.frames`)で同じことを言う**:
+        // E2EY-iOS の A9 の畳んだシート(枠 28,791 346x55)の裏の本文の行 `#row_main_08`(0,755 402x74)を見つかったにして撃つ前に
+        // 「lands on Sheet Grabber」で断っていた。判定は `modalScopeCovering`
+        guard let modal = Self.modalScopeCovering(element, in: snapshot),
+              Self.searchLeavesCover(modal, step: step, screen: snapshot.screen) else { return nil }
+        return "the presented sheet or dialog \(Self.traceRectText(modal))"
+    }
+
+    /// 覆いが画面のどちら側に付いているかで、探索の向きに送れば覆いから離れるかを決める(下半分のシート・タブ列は中身を上へ送る
+    /// `scroll: .down` で離れる)。覆いと対象の中心どうしを比べない: シートのキューの行の中心は対象の中心のわずかに上にもある
+    static func searchLeavesCover(_ cover: FTRect, step: FlowStep, screen: FTRect) -> Bool {
+        switch FTSwipeDirection(rawValue: step.direction ?? "") {   // **指の向き**(`scroll: .down` は .up。`FTScrollDirection.swipe`)
+        case .up?: return cover.centerY >= screen.centerY
+        case .down?: return cover.centerY <= screen.centerY
+        case .left?: return cover.centerX >= screen.centerX
+        case .right?: return cover.centerX <= screen.centerX
+        case nil: return false
+        }
+    }
+
+    /// 対象の中心がブリッジの申告したモーダルの枠(`SnapshotResponse.modalScope`)の中にあり、**横がその枠からはみ出す**(= モーダルの
+    /// 中身ではなく裏の物)なら、その枠。モーダルの中身(E2EY-iOS の半分のシートのキューの行 8,465 386x71 / 枠 8..394)は横が枠に収まるので
+    /// 外れる。裏の物も横が枠に収まる形は見分けられないので言わない(従来どおり見つかったにする)
+    static func modalScopeCovering(_ element: ElementInfo, in snapshot: SnapshotResponse) -> FTRect? {
+        guard let frames = snapshot.modalScope?.frames else { return nil }
+        let f = element.frame
+        return frames.first { m in
+            m.containsClosed(x: f.centerX, y: f.centerY) && (f.x < m.x - 1 || f.x + f.width > m.x + m.width + 1)
+        }
     }
 
     /// 探索の失敗文。覆いの下に潜ったまま見つかった対象があれば、その事実を足す(画面に無いとは読ませない)。

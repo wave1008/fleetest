@@ -27,7 +27,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 3 | OI-453・OI-455・OI-456 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 2 | OI-453・OI-455 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
@@ -63,18 +63,6 @@
 - 観測: iPad Pro 11-inch(M5)の横向きで 7/7 が赤・縦は 3/3 緑・iPad Air の横は 3/3 緑・Duo は緑。MCP の ft_tap は 1/1 で `partial=cover`(DSL と割れる)。スクリーンショットではボタンが手前に全面描かれている
 - 原因の観測: 一部観測(断りの出どころは `StepExecutor+PreTouch.swift` の `drawnCoverRefusal` = 中心に重なる要素の文字が対象の枠に描かれているかを OCR で見る)。横の Pro で OCR が何を読んだかは材料不足(読みを診断に出す口が無い)
 - 次の一手: 断った回の OCR の読み(行と枠)を採る
-
-### OI-456 SwiftUI の E2EY-iOS の A9 で、畳んだシート・半分のシートの裏の行への `tap(sel, scroll: .down)` が赤のまま(5周目の所見の再発。断りの文言だけ変わった)
-- 状態: 再現済み
-- 確認: 1e1eb84c7(2026-11-30)
-- 属性: 要測定
-- 運用: 回避可 — シートを閉じてから押す
-- 優先度: 中 — 誤った失敗(RN の A9 は同じ手が緑)
-
-出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の ilocal F1
-- 観測: 畳んだ状態の `tap("#row_main_08", scroll: .down)` が 0.42 秒で「lands on button "Sheet Grabber" … scroll the other way」で赤(3 run とも)。半分のシートでは `tap("#row_main_14", scroll: .down)` が1回払って中身が動かない(contentEverMoved=false)のに found で終わって赤。`scrollTo("#row_main_08")` は 0.12 秒で送らずに ✅ → 続く tap が赤(OI-412 と同じ形)
-- 原因の観測: trace の容器が画面の下端 874 まで = シートの裏を含む全高。SwiftUI の in-app の木は塗り順が無いので、44c17b720(窓から手前の層を外す)の対象外 = 推測(確かめていない)
-- 次の一手: 同じ画面の in-app の木で、シートの層と一覧の容器の枠・塗り順の有無を採る
 
 ## 要判断
 
@@ -434,7 +422,7 @@
 - 再発(4周目・版 cec0cba12・r4-iultra F1): E2EY-RN の半分のシートで `scrollTo("#row_main_30")` ✅ → `tap("#row_main_30")` が「its centre is covered by #queue_row_00, and only 4 of the target is left uncovered … (nothing was touched)」で赤(M1Ultra -05・-06 で 2/2。E2EY-Flutter -04 も 1/1 で「#queue_row_03 is drawn over it」の赤・SwiftUI と CMP は各 1/1 緑)。scrollTo の trace は `reason=found / swipes=2 / contentEverMoved=false / elementFrame=8,587.3 386x48 / container=0,168 402x672`(容器は全面 = シートの覆いが容器に入らない)、tap の trace は `stage=keyboard-cover-lift outcome=retaken-still-covered / jump=73.3 / dragArea=0,168 402x402 / movedFrame=8,587.3 386x48 / cover=#queue_row_00 coverFrame=8,570 386x48` = 寄せを撃っても行が動かず覆いの外へ出せないまま断った(動かない理由は材料不足)。この項目の直し(注記の追加)は scrollTo の緑そのものを変えていない
 - 確かめ直し(2026-11-29 夜・作業ツリー・M1Ultra の -02・-03・-04 へ `--runner M1Ultra`・E2E-iOS の inapp-boost・`scrollTo("#row_20")` → `tap("#row_20")`): 3/3 緑で対象が容器に収まり、はみ出しが起きない = 新しい注記の出番が無く判定できない(元の赤の台の指の合成が届かない状態 = OI-413 が今は出ていない)。4周目の E2EY-RN の再発は行が容器に収まったままシートの覆いの下にある別の形で、続く tap が覆いを名指して撃たずに断る(誤った成功にならない)。属性を「低頻度」へ移す(次の一手: OI-413 の台が出たときに同じ手順で注記を読む)。検証の所要: 約 8 分(揃え 3 分・3 台へ配って回す 5 分)(`_work/explore-20261129/verify6/`)
 - 再発の形(2026-11-30・5周目の ilocal F1・版 9d0cc0598): E2EY-iOS の畳んだシートで、中心がグラバー・ミニプレーヤーの裏にある行への `tap(scroll: .down)` の探索が、容器の枠の中というだけで found にして送らずに止まり(row_main_09 は容器の縁まで 44pt 寄せただけ)、撃つ前の当たり判定が断って赤(8/8)。断りの文が `scroll:` を書いたステップにも「このステップの前に送れ」と従えない案内をしていた点は同じ日に直した(`hitTestRemedyStep`)。探索の found に当たり判定が入っていない点は残る
-- 再発(2026-11-30 午後・6周目の ilocal F1 の追記): SwiftUI の E2EY-iOS の A9 で `scrollTo("#row_main_08")` が 0.12 秒で送らずに ✅ → 続く tap が赤(OI-456 と同じ画面)
+- 再発(2026-11-30 午後・6周目の ilocal F1 の追記): SwiftUI の E2EY-iOS の A9 で `scrollTo("#row_main_08")` が 0.12 秒で送らずに ✅ → 続く tap が赤(同じ画面の `tap(scroll:)` は 11/30 夜に `modalScope` の枠で見つかったにしない直しが入ったが、`scrollTo` は触る操作でないので対象外)
 ### OI-430 E2E-CMP の iOS(xcuitest)の S0130 で、scrollTo が外側の容器ごと送り、続く検証の表示が画面の外へ出て赤(回帰で1回)
 - 状態: 再現済み
 - 確認: 5913887e4 + 作業ツリー(2026-11-29)
