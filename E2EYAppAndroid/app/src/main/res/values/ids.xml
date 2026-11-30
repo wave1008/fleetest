@@ -4,7 +4,7 @@
 <resources>
     <item name="nav_nested" type="id" /><item name="nav_chat" type="id" /><item name="nav_loading" type="id" /><item name="nav_swipe_actions" type="id" />
     <item name="nav_select" type="id" /><item name="nav_links" type="id" /><item name="nav_pin" type="id" /><item name="nav_back_guard" type="id" />
-    <item name="nav_player" type="id" /><item name="nav_hide_bars" type="id" /><item name="nav_tab_header" type="id" /><item name="nav_staggered" type="id" />
+    <item name="nav_player" type="id" /><item name="nav_hide_bars" type="id" /><item name="nav_tab_header" type="id" /><item name="nav_staggered" type="id" /><item name="nav_partial" type="id" />
 
     <!-- A1 -->
     <item name="txt_shelf_0" type="id" /><item name="txt_shelf_1" type="id" /><item name="txt_shelf_2" type="id" /><item name="txt_shelf_3" type="id" /><item name="txt_shelf_4" type="id" />

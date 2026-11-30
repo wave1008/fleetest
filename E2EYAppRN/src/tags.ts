@@ -118,4 +118,9 @@ export const Tags = {
   txtStaggeredResult: 'txt_staggered_result',
   gridStaggered: 'grid_staggered',
   stag: (n: number) => `stag_${pad2(n)}`,
+
+  // A13
+  txtPartialResult: 'txt_partial_result',
+  rowQ: (n: number) => `row_q_${pad2(n)}`,
+  btnPartialCover: 'btn_partial_cover',
 };

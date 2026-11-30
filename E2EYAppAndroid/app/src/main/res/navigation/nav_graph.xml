@@ -90,4 +90,10 @@
         android:label="高さの揃わないグリッド"
         tools:layout="@layout/fragment_staggered" />
 
+    <fragment
+        android:id="@+id/partialFragment"
+        android:name="com.ftester.e2ey.android.fragments.PartialFragment"
+        android:label="半分覆われた行"
+        tools:layout="@layout/fragment_partial" />
+
 </navigation>

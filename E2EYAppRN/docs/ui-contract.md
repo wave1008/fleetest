@@ -25,6 +25,7 @@
 | A10 スクロールで隠れるバー | core `FlatList` の `onScroll` + `react-native-reanimated`(`translateY`) | reanimated 4.7.0 |
 | A11 折りたたみヘッダとタブ | `react-native-collapsible-tab-view`(`Tabs.Container` + `MaterialTabBar` + `Tabs.FlatList`) | 8.0.1(新規追加・版固定) |
 | A12 高さの揃わないグリッド | `@shopify/flash-list` の `masonry`(`numColumns={2}`) | 2.3.2 |
+| A13 半分覆われた行 | core `View` + `Pressable`(覆うボタンは `position: 'absolute'` で行の兄弟・後から描いて手前) | RN 0.86.2 |
 
 `react-native-collapsible-tab-view` は peer が `react-native-reanimated >= 3.8.1`・`react-native-pager-view`・
 `@shopify/flash-list`(すべて既存)で、New Architecture のビルドは通る。**デバイス上の実挙動は未確認**
@@ -62,6 +63,8 @@
 - **A11 の `#tab_*` は `MaterialTabItem` の `testID` に渡す**(ラベルは `accessibilityLabel`)。左右に払って
   切り替わるページは `react-native-pager-view` が持つ
 - **A12 の `FlashList` は仮想化される**ので、60 枚のうち木に居るのは窓の分だけ
+- **A13 の覆うボタンは行と同じ親 `View` の末尾の子**(`position: 'absolute'`)。行・ボタンとも `TaggedButton` = `Pressable`
+  (iOS は Button・Android は `android.widget.Button` 相当)。行は子を持たないので畳みの影響はない
 
 ## 引き継いだ RN 特有の設定・罠
 

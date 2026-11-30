@@ -15,6 +15,7 @@ struct HomeScreen: View {
             row(.hideBars, "スクロールで隠れるバー", Tags.navHideBars)
             row(.tabHeader, "折りたたみヘッダとタブ", Tags.navTabHeader)
             row(.staggered, "高さの揃わないグリッド", Tags.navStaggered)
+            row(.partial, "半分覆われた行", Tags.navPartial)
         }
         .screenTitleTag("E2EY ホーム")
     }

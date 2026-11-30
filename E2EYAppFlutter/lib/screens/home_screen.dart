@@ -20,6 +20,7 @@ class HomeScreen extends StatelessWidget {
     (Tags.navHideBars, 'スクロールで隠れるバー', '/hide_bars'),
     (Tags.navTabHeader, '折りたたみヘッダとタブ', '/tab_header'),
     (Tags.navStaggered, '高さの揃わないグリッド', '/staggered'),
+    (Tags.navPartial, '半分覆われた行', '/partial'),
   ];
 
   @override

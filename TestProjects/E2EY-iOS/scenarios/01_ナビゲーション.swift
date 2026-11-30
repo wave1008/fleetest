@@ -48,7 +48,7 @@ class ホームから各画面へ行って戻れること {
         }
     }
 
-    @Test("12画面すべての見出しが契約どおり")
+    @Test("13画面すべての見出しが契約どおり")
     func S0020() {
         scenario {
             scene(1, "各行を押して見出しを読み、戻る") {
@@ -62,6 +62,7 @@ class ホームから各画面へ行って戻れること {
                         ("#nav_pin", "PIN と OTP"), ("#nav_back_guard", "戻るの横取り"),
                         ("#nav_player", "引き伸ばせるシート"), ("#nav_hide_bars", "スクロールで隠れるバー"),
                         ("#nav_tab_header", "折りたたみヘッダとタブ"), ("#nav_staggered", "高さの揃わないグリッド"),
+                        ("#nav_partial", "半分覆われた行"),
                     ] {
                         tap(nav, scroll: .down)
                         select("#txt_screen_title").textIs(title)

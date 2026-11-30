@@ -32,6 +32,7 @@ tag 定数は `Sources/Tags.swift`(ホームの `nav_*`・`#txt_screen_title`・
 | A10 スクロールで隠れるバー | SwiftUI: `ScrollView` のスクロール量(`GeometryReader` + `PreferenceKey`)を読んで自前のバーを平行移動。**UIKit の `hidesBarsOnSwipe` は選ばない**(隠れるのが `UINavigationBar` になり、`#bar_top_hiding` 等の `#id` を付けられず、`#txt_screen_title` / 戻るまで一緒に消える) |
 | A11 折りたたみヘッダとタブ | 縦 `ScrollView` 1つ + `LazyVStack(pinnedViews: [.sectionHeaders])`(タブ列が貼り付く)+ 横の paging `ScrollView`(`scrollTargetBehavior(.paging)` + `scrollPosition(id:)`) |
 | A12 高さの揃わないグリッド | 列ごとの `LazyVStack` を2本並べ、短い列へ詰める(同じなら左) |
+| A13 半分覆われた行 | 非スクロールの `VStack`(行 6 つ)の上に `ZStack(alignment: .topLeading)` + `offset` で `Button` を重ねる(行の子にしない) |
 
 ## 契約からの逸脱
 

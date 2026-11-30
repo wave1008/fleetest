@@ -12,6 +12,7 @@ import 'screens/nested_screen.dart';
 import 'screens/pin_screen.dart';
 import 'screens/player_screen.dart';
 import 'screens/select_screen.dart';
+import 'screens/partial_screen.dart';
 import 'screens/staggered_screen.dart';
 import 'screens/swipe_actions_screen.dart';
 import 'screens/tab_header_screen.dart';
@@ -64,6 +65,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/staggered',
       builder: (context, state) => const StaggeredScreen(),
+    ),
+    GoRoute(
+      path: '/partial',
+      builder: (context, state) => const PartialScreen(),
     ),
   ],
 );

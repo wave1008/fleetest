@@ -29,6 +29,7 @@
 | A10 スクロールで隠れるバー | 上部 = `AppBarLayout`(`scroll\|enterAlways`)、下部 = `HideBottomViewOnScrollBehavior`、FAB = 自前の `HideFabOnScrollBehavior`(`hide()` / `show()`) |
 | A11 折りたたみヘッダとタブ | `CoordinatorLayout` + `AppBarLayout`(縮むヘッダ `scroll\|exitUntilCollapsed` + `TabLayout`)+ `ViewPager2`(ページごとに縦の `RecyclerView`)+ `TabLayoutMediator` |
 | A12 高さの揃わないグリッド | `RecyclerView` + `StaggeredGridLayoutManager(2, VERTICAL)`。高さはバインド時に `layoutParams.height` へ設定 |
+| A13 半分覆われた行 | `FrameLayout` = 縦の `LinearLayout`(固定の 6 行)+ 手前の兄弟 `Button`。`topMargin` は行 Q03 のレイアウト後に「行の上端 + 24dp」へ置く |
 
 ## 契約からの逸脱(理由付き)
 

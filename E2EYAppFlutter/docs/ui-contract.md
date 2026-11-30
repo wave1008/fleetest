@@ -36,6 +36,7 @@
 | A10 スクロールで隠れるバー | `UserScrollNotification` の向き + `AnimatedSlide`(3つとも画面外へ平行移動) | |
 | A11 折りたたみヘッダとタブ | `NestedScrollView` + `SliverAppBar(pinned)`(`bottom: TabBar`)+ `TabBarView`(左右の払いで切り替わる) | |
 | A12 高さの揃わないグリッド | `MasonryGridView.count(crossAxisCount: 2)` | flutter_staggered_grid_view 0.7.0 |
+| A13 半分覆われた行 | `Column`(行 6 つ)+ `Stack` / `Positioned` で重ねた `ElevatedButton` | |
 
 ## 契約からの逸脱・実装メモ
 
@@ -55,6 +56,7 @@
   `ScrollEndNotification` の時点の値
 - **A11: `header=collapsed` は外側のスクロール量がヘッダ折りたたみ量(144)に届いた時点**。契約の
   「一部でも見えていれば expanded」とは toolbar の下に残る分だけ差がありうる
+- **A13: ボタンの位置は固定値の計算**(固定領域 48 + 余白 16 + 3×(56+8) + 24 = 上端 280)。固定領域は高さ 48 の `SizedBox` で行の位置を決め打ちにしてある。ボタンは行の兄弟(`Stack` の手前の子)
 - **A6: リンクの子ノードに `#id` は付けない**(`TextSpan` に Semantics を差し込めない)。`利用規約` 等の
   ラベルで指す。段落 `#txt_terms` / `#txt_post` は非マージの `Semantics(identifier:)` で付けている
 - **A6: 折り返さない幅は保証していない**。`fontSize: 13` で最小サポート画面の 1〜2 行に収めているが、

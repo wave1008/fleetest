@@ -16,6 +16,7 @@ object Routes {
     const val HIDE_BARS = "hide_bars"
     const val TAB_HEADER = "tab_header"
     const val STAGGERED = "staggered"
+    const val PARTIAL = "partial"
 }
 
 fun titleForRoute(route: String?): String = when (route) {
@@ -32,5 +33,6 @@ fun titleForRoute(route: String?): String = when (route) {
     Routes.HIDE_BARS -> "スクロールで隠れるバー"
     Routes.TAB_HEADER -> "折りたたみヘッダとタブ"
     Routes.STAGGERED -> "高さの揃わないグリッド"
+    Routes.PARTIAL -> "半分覆われた行"
     else -> "E2EY ホーム"
 }

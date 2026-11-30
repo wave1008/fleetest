@@ -1,5 +1,5 @@
 // 01_ナビゲーション.swift
-// 確かめる癖: ホームの 12 行(小さい画面では折り返しの下)から各画面へ行って戻れる。
+// 確かめる癖: ホームの 13 行(小さい画面では折り返しの下)から各画面へ行って戻れる。
 // native-stack の戻るボタンはネイティブ描画で #btn_back を通せないので、戻りは back()。
 // 契約は E2EYAppCMP/docs/ui-contract.md。
 
@@ -8,7 +8,7 @@ import FTDSL
 @TestClass
 class ホームから各画面へ行って戻れること {
 
-    @Test("12 画面へ順に行って戻る")
+    @Test("13 画面へ順に行って戻る")
     func S0010() {
         scenario {
             scene(1, "ホームが出る") {
@@ -144,6 +144,17 @@ class ホームから各画面へ行って戻れること {
                     tap("#nav_staggered", scroll: .down)
                 }.expectation {
                     select("#txt_screen_title").textIs("高さの揃わないグリッド")
+                }.action {
+                    back()
+                }.expectation {
+                    select("#txt_screen_title").textIs("E2EY ホーム")
+                }
+            }
+            scene(14, "半分覆われた行 へ行って戻る") {
+                action {
+                    tap("#nav_partial", scroll: .down)
+                }.expectation {
+                    select("#txt_screen_title").textIs("半分覆われた行")
                 }.action {
                     back()
                 }.expectation {

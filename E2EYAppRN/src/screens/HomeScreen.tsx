@@ -20,6 +20,7 @@ const ITEMS: Array<{ testID: string; label: string; to: keyof RootStackParamList
   { testID: 'nav_hide_bars', label: 'スクロールで隠れるバー', to: 'HideBars' },
   { testID: 'nav_tab_header', label: '折りたたみヘッダとタブ', to: 'TabHeader' },
   { testID: 'nav_staggered', label: '高さの揃わないグリッド', to: 'Staggered' },
+  { testID: 'nav_partial', label: '半分覆われた行', to: 'PartialCover' },
 ];
 
 export function HomeScreen({ navigation }: Props) {

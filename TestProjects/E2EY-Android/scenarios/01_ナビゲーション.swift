@@ -150,6 +150,17 @@ class ナビゲーションが正しく働くこと {
                     select("#txt_screen_title").textIs("E2EY ホーム")
                 }
             }
+            scene(14, "半分覆われた行へ行って戻る") {
+                action {
+                    tap("#nav_partial", scroll: .down)
+                }.expectation {
+                    select("#txt_screen_title").textIs("半分覆われた行")
+                }.action {
+                    back()
+                }.expectation {
+                    select("#txt_screen_title").textIs("E2EY ホーム")
+                }
+            }
         }
     }
 

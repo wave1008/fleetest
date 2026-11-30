@@ -22,6 +22,7 @@ import com.ftester.e2ey.screens.HomeScreen
 import com.ftester.e2ey.screens.LinksScreen
 import com.ftester.e2ey.screens.LoadingScreen
 import com.ftester.e2ey.screens.NestedScreen
+import com.ftester.e2ey.screens.PartialCoverScreen
 import com.ftester.e2ey.screens.PinScreen
 import com.ftester.e2ey.screens.PlayerScreen
 import com.ftester.e2ey.screens.SelectScreen
@@ -80,6 +81,7 @@ fun App() {
                 composable(Routes.HIDE_BARS) { HideBarsScreen() }
                 composable(Routes.TAB_HEADER) { TabHeaderScreen() }
                 composable(Routes.STAGGERED) { StaggeredScreen() }
+                composable(Routes.PARTIAL) { PartialCoverScreen() }
             }
         }
     }

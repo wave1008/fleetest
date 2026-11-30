@@ -20,6 +20,7 @@ class Tags {
   static const navHideBars = 'nav_hide_bars';
   static const navTabHeader = 'nav_tab_header';
   static const navStaggered = 'nav_staggered';
+  static const navPartial = 'nav_partial';
 
   // A1 入れ子スクロール
   static const listNested = 'list_nested';
@@ -160,4 +161,11 @@ class Tags {
   static const stagCount = 60;
   static String stag(int n) => 'stag_${two(n)}';
   static String stagLabel(int n) => 'タイル ${two(n)}';
+
+  // A13 半分覆われた行
+  static const partialResult = 'txt_partial_result';
+  static const btnPartialCover = 'btn_partial_cover';
+  static const rowQCount = 6;
+  static String rowQ(int n) => 'row_q_${two(n)}';
+  static String rowQLabel(int n) => '行 Q${two(n)}';
 }

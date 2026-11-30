@@ -149,6 +149,17 @@ class ホームから各画面へ行って戻れること {
                     select("#txt_screen_title").textIs("E2EY ホーム")
                 }
             }
+            scene(14, "半分覆われた行へ入って戻る") {
+                action {
+                    tap("#nav_partial", scroll: .down)
+                }.expectation {
+                    select("#txt_screen_title").textIs("半分覆われた行")
+                }.action {
+                    tap("#btn_back")
+                }.expectation {
+                    select("#txt_screen_title").textIs("E2EY ホーム")
+                }
+            }
         }
     }
 

@@ -28,6 +28,7 @@ import { PlayerScreen } from './src/screens/PlayerScreen';
 import { HideBarsScreen } from './src/screens/HideBarsScreen';
 import { TabHeaderScreen } from './src/screens/TabHeaderScreen';
 import { StaggeredScreen } from './src/screens/StaggeredScreen';
+import { PartialCoverScreen } from './src/screens/PartialCoverScreen';
 
 enableScreens();
 
@@ -78,6 +79,11 @@ function App() {
               name="Staggered"
               component={StaggeredScreen}
               options={{ title: '高さの揃わないグリッド' }}
+            />
+            <Stack.Screen
+              name="PartialCover"
+              component={PartialCoverScreen}
+              options={{ title: '半分覆われた行' }}
             />
           </Stack.Navigator>
         </NavigationContainer>
