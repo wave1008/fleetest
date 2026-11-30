@@ -750,7 +750,7 @@ extension StepExecutor {
     public static let bottomBandTapNote = "touched the part of the element above the Android bottom gesture band"
         + " (its centre is inside the band, where a touch can go to home / app switch)"
 
-    /// 押す点を下端のジェスチャ帯の外へ寄せた y(寄せなければ nil)。判定は `BottomGestureBandTap`(MCP・ライブ操作と共有)
+    /// 押す点を下端のジェスチャ帯の外へ寄せた y(寄せなければ nil)。判定は `BottomGestureBandTap`(MCP と共有)
     func bottomBandTapY(for frame: FTRect, screen: FTRect) async -> Double? {
         await BottomGestureBandTap.tapY(for: frame, screen: screen, isAndroid: isAndroid, driver: driver)
     }

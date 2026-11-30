@@ -221,7 +221,7 @@ public var lastElement: FTElement {
 /// このシナリオが走っているバリアントの名前(実行プロファイルの `variants` の `name`)。バリアントの無い run は `nil`。
 /// run メモのキーにバリアント名を含めるのに使う(run メモは全バリアント・全マシンで共有される)。
 ///
-///     runMemo(key: "cart-\(currentVariant ?? "base")")
+///     writeRunMemo("cart-\(currentVariant ?? "base")", text)
 public var currentVariant: String? { CurrentVariant.name }
 
 /// 1つのシナリオ実行プロセスは1つのバリアントだけを走らせる(`--variant`)ので、プロセスに1つ持つ(`ScenarioRunnerMain` が起動時に1回だけ設定する)

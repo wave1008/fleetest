@@ -203,6 +203,21 @@
       "description": "テスト対象アプリのアニメーションを残す(既定 false = 実行開始時にデバイス側のアニメーションを無効化する)。true にすると整定待ちが伸び、Android ではスクリーンショットが遷移途中の絵を掴むことがある。設定は run 開始時に毎回デバイスへ同期される(Android 実機はグローバル設定が永続的に書き換わる)。",
       "default": false
     },
+    "preferCheckStateClassifier": {
+      "type": "boolean",
+      "description": "checkIsON / checkIsOFF で、アクセシビリティより CheckStateClassifier(プロジェクトの vision/classifiers/CheckStateClassifier/[ON]・[OFF] の見本画像で学習する画像分類器)を優先する(既定 true)。false ならアクセシビリティがチェック状態を申告しない要素にだけ使う。見本画像が無ければ効かない。",
+      "default": true
+    },
+    "updateWebView": {
+      "type": "boolean",
+      "description": "run の開始時にデバイスの WebView の版をそろえる(既定 true)。WebView の版が違うデバイスで同じシナリオの挙動が変わらないようにする。",
+      "default": true
+    },
+    "iosPreActionPing": {
+      "type": "boolean",
+      "description": "Compose・Flutter などが埋め込んだ WebView の画面で、tap / type の直前にランナーへ1回問い合わせる(既定 true)。しばらく何もしていない XCUITest のセッションは、座標のイベントを届けられないのに成功を返すことがある。その画面だけ1回あたり約 0.4 秒かかる。inapp-boost モードでだけ効く。",
+      "default": true
+    },
     "responseMeasurement": {
       "type": "boolean",
       "description": "レスポンス計測モード(実験的。既定 false)。Android 実機 1 台だけが対象で、有効なデバイスが 1 台・kind=physical・Android でなければエラー。アニメーションを残し(enableAnimations を true に固定)、fmTextVisibilityCheck・ocrTextVisibilityCheck・screenLooksLike・record・ホスト負荷による減速を止める(これらを true に明示するとエラー)。run の間はモニターを止める。--broadcast・--fleet・--split とは併用できない。",

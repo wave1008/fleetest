@@ -72,8 +72,8 @@ public struct WorkerAnomalyRecord: Codable, Sendable {
     public var scenarioID: String?
     /// 英語・人間可読(prose 側と同じ文)
     public var reason: String
-    /// degraded/requeued/retryLimit/circuitHeld の理由の分類(WorkerAnomalyCause.rawValue)。
-    /// 写像できない reason は nil。他の kind では常に nil
+    /// 理由の分類(WorkerAnomalyCause.rawValue)。持つのは degraded/requeued/retryLimit/circuitHeld・renderingHeld/rebootAdvised
+    /// (rendering)・preRunExcluded(Android の消えた台 = deviceGone)。写像できない reason は nil。他の kind では nil
     public var cause: String?
     /// kind == "recovered" / "preRunRepaired" のときだけの回復の種類(WorkerRecoveryKind.rawValue)。preRunRepaired は撃った段が分かる回復(描画の状態)だけ
     public var recovery: String?
