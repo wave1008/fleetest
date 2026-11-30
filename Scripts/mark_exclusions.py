@@ -16,6 +16,9 @@ EXCLUSIONS = {
     ("E2EX-Flutter", "ios-xcuitest", "貼り付く見出しのリストを扱えること.S0010"): "OI-216",
     ("E2EX-RN", "ios-xcuitest", "貼り付く見出しのリストを扱えること.S0010"): "OI-216",
     ("E2EX-iOS", "ios-xcuitest", "貼り付く見出しのリストを扱えること.S0010"): "OI-216",
+    # 塗り順の無い XCUITest の木で、押せる部品に中心を覆われた行の見えている部分を選べない
+    ("E2EY-iOS", "ios-xcuitest", "半分覆われた行を押せること.S0010"): "OI-449",
+    ("E2EY-RN", "ios-xcuitest", "半分覆われた行を押せること.S0010"): "OI-449",
 }
 
 

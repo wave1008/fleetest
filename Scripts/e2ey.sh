@@ -128,6 +128,8 @@ fi
 FAILED=0
 # iOS のプロファイルを1本も回さなかった実行(--android-native だけ等)は印を書かない(回していない経路を検証済みと言い張らない)。
 NO_IOS_RUN=1
+# 印を止める赤があったか。赤が全部 Scripts/mark_exclusions.py の表の行なら FAILED だけ立てて印は止めない(regress.py・e2ex.sh と共有)
+MARK_BLOCKED=0
 # ${RESULTS} と括る: bash 3.2 は $RESULTS の直後の絵文字の先頭バイトを変数名に含めて unbound で落ちる
 RESULTS=""
 run_profile() {  # $1 = プロジェクト名, $2 = プロファイル名
@@ -135,13 +137,21 @@ run_profile() {  # $1 = プロジェクト名, $2 = プロファイル名
   echo ""
   echo "═══ $1 / $2 ═══"
   if [ "$2" = "$IOS_PROFILE" ]; then NO_IOS_RUN=0; fi
+  local started excluded
+  started=$(date +%s)
   if "$FLEETEST" run --project "$1" --profile "$2" --runner local $RECORD_FLAG; then
     RESULTS="${RESULTS}✅ $1 / $2
 "
+  elif excluded=$(python3 "$ROOT/Scripts/mark_exclusions.py" "$1" "$2" "$started"); then
+    RESULTS="${RESULTS}❌ $1 / $2(赤は印の条件から外した分だけ:
+${excluded})
+"
+    FAILED=1
   else
     RESULTS="${RESULTS}❌ $1 / $2
 "
     FAILED=1
+    MARK_BLOCKED=1
   fi
 }
 
@@ -222,9 +232,10 @@ if [ "$FAILED" = 0 ]; then
 else
   echo "❌ E2EY に失敗があります(レポート: TestProjects/E2EY-*/reports/)"
 fi
-# **印を更新するのは全部成功したときだけ**(失敗したまま更新すると「検証済み」と言い張る装置になる)。
+# **印を更新するのは全部成功したときだけ**(失敗したまま更新すると「検証済み」と言い張る装置になる)。例外は赤が全部
+# Scripts/mark_exclusions.py の表の行のときだけ(上の RESULTS で名指し済み・終了コードは赤のまま)。
 # `[ … ] && { … }` の形にしない(偽のとき終了ステータス 1 を残す。Scripts/e2e.sh の末尾と同じ理由)
-if [ "$FAILED" = 0 ] && [ "$RUN_IOS" = 1 ] && [ "${NO_IOS_RUN:-0}" = 0 ]; then
+if [ "$MARK_BLOCKED" = 0 ] && [ "$RUN_IOS" = 1 ] && [ "${NO_IOS_RUN:-0}" = 0 ]; then
   MARKER="$(bridge_marker "$RUN_MODE")"
   mkdir -p "$(dirname "$MARKER")"
   bridge_digest "$RUN_MODE" > "$MARKER"

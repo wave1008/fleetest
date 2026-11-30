@@ -29,7 +29,7 @@
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-366・OI-378・OI-405・OI-413・OI-429・OI-437 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 21 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-366・OI-378・OI-406・OI-412・OI-428・OI-429・OI-430・OI-437・OI-442・OI-446 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 7 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 44 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441 |
@@ -424,6 +424,18 @@
   ブリッジが SwiftUI でも塗り順か一覧の見えている範囲を送るようになったら見直す
 - 検証の所要(11/30): 原因の観測と案の確かめで約30分(SE3 のデバイス実行は1回 約1分)
 
+### OI-449 xcuitest モードで、A13 の半分覆われた行の見えている部分を押せない(E2EY-iOS は中心を押して覆いのボタンに当たり、E2EY-RN は撃たずに断る)
+- 状態: 再現済み
+- 確認: dc7f30d58(2026-11-30)
+- 属性: 木に材料なし
+- 運用: 要注意 — xcuitest モードで、押せる部品に中心を覆われた行は見えている部分を選んで押せない。inapp-boost モード(既定)では UIKit・RN は押せる
+- 優先度: 低 — 赤になる側(押した後の検証が覆いを名指す・RN は撃たずに断る)
+
+出典: 全マシンの回帰(2026-11-30 昼・dc7f30d58・`_work/regress-20261130d/`)。E2EY の A13 `半分覆われた行を押せること.S0010` の `tap("#row_q_03")`
+- 観測: M1Ultra の E2EY-iOS(xcuitest)は ✅ のあと `partial=cover`(失敗文が `#btn_partial_cover` を名指す)、手元の E2EY-RN(xcuitest)は「where its frame is, the screen shows the text of #btn_partial_cover … (nothing was touched)」で撃たずに赤。同じ SUT の inapp-boost は緑
+- 原因: XCUITest の木には塗り順(z)が無く、浮いたボタンが行より手前だと言えない = 見えている部分を選ぶ材料が無い(Compose・Flutter の in-app と同じ形。FD-5.1 の残っている制約)。推測で手前を補わない
+- 印の扱い: xcuitest の印の条件から外す(`Scripts/mark_exclusions.py`。シナリオは回し続け、外した赤は名指す)
+
 ## 低頻度
 ### OI-446 負荷の下で、CLI の `fleetest api results --project E2E-Android --limit 5` が 300 秒で返らなかった(1回・単独では 4 秒)
 - 状態: 再現済み
@@ -659,6 +671,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 4周目の探索(4周目・版 cec0cba12・r4-im4 の追記): M4Max の E2EX-CMP の **xcuitest モード**で「検索バーで検索できること」S0030・S0040 が「could not empty the field (12 character(s) still there after 4 round(s))」で赤 = 同じ形
 - 全マシンの回帰(2026-11-29 夜・60b0037b2・xcuitest モード込み・`_work/regress-20261129b/`): M4Max の E2EX-CMP の xcuitest モードで S0030・S0040 が同じ形(`could not empty the field (12 character(s) still there after 4 round(s))`)。他の機械は緑
 - 全マシンの回帰(2026-11-30 未明・3d0bd723c・xcuitest モード込み・`_work/regress-20261130/`): M4Max の E2EX-CMP の xcuitest で S0030・S0040 が同じ形。他の 37 対象は全部緑
+- 全マシンの回帰(2026-11-30 昼・dc7f30d58・`_work/regress-20261130d/`): M4Max の E2EX-CMP(inapp-boost)で `検索バーで検索できること` の S0030・S0040 が `clearInput("#field_search")` の「could not empty the field (12 character(s) still there after 4 round(s))」で赤(2本)
 
 ### OI-184 iPhone Duo の開閉の後に SpringBoard が落ちる(FBSDisplayMode の assert)
 - 状態: 再現済み
@@ -917,6 +930,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 全マシンの回帰(2026-11-29 深夜・0824b5a70・xcuitest モード込み・`_work/regress-20261129c/`): M1Ultra の E2EX-RN の xcuitest で `tap "#row_s_B1"` が「the screen shows the text of #hdr_B … (nothing was touched)」で撃たずに赤(DR-234 の形・1本)。他の 38 対象は全部緑
 - 全マシンの回帰(2026-11-30・7a2db89a9・xcuitest モード込み・`_work/regress-20261130b/`): M1Max の E2EX-Flutter(`tap #row_s_F3` の後 `textIs` が赤)と M1Ultra の E2EX-iOS(`tap #row_s_B1` が赤)の xcuitest で `貼り付く見出しのリストを扱えること.S0010` が1本ずつ赤。どちらも xcuitest の印の条件から外した型
 - 全マシンの回帰(2026-11-30 昼・f13cf06cc・xcuitest モード込み・`_work/regress-20261130c/`): M1Ultra の E2EX-RN の xcuitest で `貼り付く見出しのリストを扱えること.S0010` が1本赤。他の 35 対象は全部緑
+- 全マシンの回帰(2026-11-30 午後・dc7f30d58・`_work/regress-20261130d/`): M1Ultra の E2EX-RN の xcuitest で同じ1本が赤
 
 ### OI-205 Android の Flutter のオートコンプリートの候補への tap が選ばずに緑(a11y の枠が描画とずれる)・セレクタの末尾の空白ほか
 - 状態: 再現済み
