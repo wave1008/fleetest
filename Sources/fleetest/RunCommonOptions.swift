@@ -276,7 +276,7 @@ extension RunCommonOptions {
     }
 
     /// ランナーのクローンの中で、発行側視点のプロファイルからデバイスを選ばせない(DR-244)。dry-run はデバイスに触れないので通す。
-    /// run と api run が同じ判定・同じ門で呼ぶ(片方だけ変えない)。`project` は門を通ってから解く(dry-run でプロジェクトを引かない)
+    /// run と api run が同じ判定・同じ門で呼ぶ(片方だけ変えない)
     func rejectIfRunnerClone(project: () throws -> TestProject, runner: String?, dryRun: Bool) throws {
         guard !dryRun else { return }
         try RunnerCloneProjectCheck.rejectIfRunnerClone(project: try project(), deviceMachine: deviceMachine,

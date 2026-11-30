@@ -210,7 +210,8 @@ public final class RunOrchestrator: Sendable {
     /// 戻り値はレーンへ出す1行(nil = 何もしなかった)。**init に既定値を置かない**(呼び手の渡し忘れを
     /// コンパイルで止める。消せない経路は警告だけを返す口を明示して渡す)
     private let clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?
-    /// ワーカーがレーンを離れるとき(キューを掃き切った後)に、向きを戻せなかった台を最後に1回縦へ戻す。戻り値はレーンへ出す1行。
+    /// ワーカーがレーンを離れるとき(キューを掃き切った後)に、向きを最後に1回戻す(iOS は縦へ・Android は run の最初の回転の設定へ。
+    /// 中身は `ProfileWorkerFactory.restoreOrientationAtRunEnd`)。戻り値はレーンへ出す1行。
     /// 次のシナリオの前の復元(`clearResidualSystemAlert`)は最後のシナリオの後には走らない。未注入は合法(配線漏れは
     /// `OrientationRestoreBeforeScenarioTests.testRunEndRestoreIsWired` が2経路を固定)
     private let restoreOrientationAtRunEnd: (@Sendable (RunWorker) async -> String?)?

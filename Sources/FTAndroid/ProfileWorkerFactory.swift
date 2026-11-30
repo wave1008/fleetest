@@ -307,7 +307,8 @@ public enum ProfileWorkerFactory {
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
-    /// 前のシナリオが向きを戻せなかった台(`OrientationRestoreRequests`)を、次のシナリオの前に縦へ戻す。
+    /// 次のシナリオの前に向きを戻す(DR-248)。iOS は前のシナリオが向きを戻せなかった台(`OrientationRestoreRequests`)を縦へ、
+    /// Android は前の子が `scenarioFinished` を出さずに終わった台(`AndroidRotationRestoreRequests`)の回転の設定を run の最初の値へ。
     /// 前面のアプリを activate しない(観測しただけの相手へ画面を動かす操作を撃たない)—— 前面がアプリでなければ
     /// ブリッジが 422 で断り、その事実を1行言う。**戻せなかったら要求を戻して次のシナリオの前にまた試す**が、続けて
     /// `OrientationRestoreRequests.maxConsecutiveRestoreFailures` 回失敗したら諦める(同じ空振りを毎回繰り返さない)
@@ -373,7 +374,8 @@ public enum ProfileWorkerFactory {
         }
     }
 
-    /// ワーカーがレーンを離れるとき(キューを掃き切った後)、向きを戻せなかった要求が残っていれば最後に1回縦へ戻す。
+    /// ワーカーがレーンを離れるとき(キューを掃き切った後)に最後に1回戻す。iOS は向きを戻せなかった要求が残っていれば縦へ、
+    /// Android は要求の有無に関わらず回転の設定が run の最初の値と違えば書き戻す(`restoreAndroidRotation(atRunEnd:)`)。
     /// 次のシナリオが無いと「次のシナリオの前に戻す」は走らず、台が横向きのまま run が終わる。前面のアプリを activate しない
     /// (前面がアプリでなければブリッジが 422 で断り、その事実を1行言う)。失敗しても要求は戻さない
     public static func restoreOrientationAtRunEnd(worker: RunWorker) async -> String? {
