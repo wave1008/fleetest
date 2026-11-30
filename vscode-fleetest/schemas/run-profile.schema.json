@@ -205,12 +205,12 @@
     },
     "preferCheckStateClassifier": {
       "type": "boolean",
-      "description": "checkIsON / checkIsOFF で、アクセシビリティより CheckStateClassifier(プロジェクトの vision/classifiers/CheckStateClassifier/[ON]・[OFF] の見本画像で学習する画像分類器)を優先する(既定 true)。false ならアクセシビリティがチェック状態を申告しない要素にだけ使う。見本画像が無ければ効かない。",
+      "description": "checkIsON / checkIsOFF で、アクセシビリティより CheckStateClassifier(プロジェクトの vision/classifiers/CheckStateClassifier/[ON]・[OFF] の学習用画像で学習する画像分類器)を優先する(既定 true)。false ならアクセシビリティがチェック状態を申告しない要素にだけ使う。学習用画像が無ければ効かない。",
       "default": true
     },
     "updateWebView": {
       "type": "boolean",
-      "description": "run の開始時にデバイスの WebView の版をそろえる(既定 true)。WebView の版が違うデバイスで同じシナリオの挙動が変わらないようにする。",
+      "description": "run の開始時に Android のデバイスの WebView の版をそろえる(既定 true。iOS には効かない)。WebView の版が違うデバイスで同じシナリオの挙動が変わらないようにする。",
       "default": true
     },
     "iosPreActionPing": {
