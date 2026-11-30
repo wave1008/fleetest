@@ -57,6 +57,7 @@
   同じ出力つきで全部回して、この経路(見えている部分を押す in-app の当たり判定)を通った tap は再現シナリオの1回だけ = 正しい tap の反例が SUT に1本も無く、
   誤って断らないことを確かめられない(CLAUDE.md 判定の規律)。中心の経路の「axHit の要素だけを聞き直す」を写す版も試したが、聞き直しでも届かず、
   名指しは既存の文言と重なるだけだったので戻した
+- 反例の探し直し(11/30): 既存の E2EY の A10(隠れるバー)で、下のバーに中心だけ覆われた行を送らずに押す形を RN と iOS で試したが、どちらもこの経路を通らない(覆いが押せない `other` = 帯に数えない。RN は OI-172 の形で中心を撃ち、iOS は押せた)。この経路は**押せる部品**が中心を覆うときだけ通るので、反例は新しい画面が要る
 - 次の一手: 見えている部分を正しく押せる形(半分だけ覆われた押せる行)を E2EY の SUT に足して反例にし、上の形で見分けられるかを測る
 - 検証の所要(11/30): 約25分(一時の出力つきの6対象の回帰 約15分)
 
@@ -1191,6 +1192,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 試して取り消した直し(11/5・iOS v270): 撃つ前に合成タッチの受け手が要素と同じ窓の無関係な view なら断る = 上の形は 8/8 で断ったが、E2EY-RN の PIN/OTP(`#otp_box_3`。透明な入力欄が枠の上に重なり、そこに当たるのが正しい)で誤った赤。不透明なナビゲーションバーと透明な入力欄を見分ける材料が無い
 - 据え置きの理由: 重なりは判定を足さず書き手を促す側で扱う決定(11/5)の範囲。記録は MN-108.4
 - 再発(探索 2026-11-29(`_work/explore-20261129/findings-r<周>-<担当>.md`・版 5913887e4)・r2-imax F2): E2EX-RN の iOS(inapp-boost・M1Max -02)でメニューを開いたまま `tap("#field_fruit")` が ✅・注記「in-app operated the element directly, but a real touch at the centre of its frame lands on another view (RCTViewComponentView at (201, 237)) / activate did not fire -> synthetic touch …」の後、`menu=dismissed` で欄は開かない(人の操作と同じ結果)。同じ操作が SwiftUI・CMP・Flutter では「modal / popup」で赤 = 同じ画面の形で覆いの判定の答えが SUT で割れる(各1回)
+- 再発(2026-11-30・手元 -06・E2EY-RN の iOS(inapp-boost)の A10 隠れるバー・1/1): 最初の画面で中心が下のバー `#bar_bottom_hiding`(押せない `other`)の中の `#row_h_11` を送らずに `tap` すると、注記「the target's centre is covered by #bar_bottom_hiding … a real touch at the centre of its frame lands on another view (RCTViewComponentView at (201, 822))」付きの ✅ で `hide=none` のまま。E2EY-iOS(SwiftUI)の同じ手順は押せて緑
 
 ### OI-170 塗り順の無い iOS の木で、覆われた・描かれていない要素を in-app が押す
 - 状態: 再現済み
