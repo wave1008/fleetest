@@ -792,7 +792,7 @@ extension StepExecutor {
     func clearingBottomGestureBand(_ path: FTSwipePath, frame: FTRect, screen: FTRect) async throws -> FTSwipePath {
         // 始点が帯の高さの上限より上なら問い合わせない(横向きは帯を控えないので、払うたびに dumpsys を撃つ = tap と同じ前置きの篩い)
         guard isAndroid,
-              path.fromY >= screen.y + screen.height - BottomGestureBandTap.maxBandHeightDp * driver.pointScale,
+              BottomGestureBandTap.mayLieInBand(y: path.fromY, screen: screen, pointScale: driver.pointScale),
               let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return path }
         let cleared = ScrollGeometry.clearingBottomGestureBand(path: path, frame: frame, screen: screen, bottom: band.bottom)
         guard cleared.moved else { return path }

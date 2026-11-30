@@ -7,7 +7,7 @@ import XCTest
 private final class BandSwipeDriver: AppDriver {
     private(set) var swipePaths: [FTSwipePath?] = []
     let screen = FTRect(x: 0, y: 0, width: 1080, height: 2220)
-    var pointScale: Double { 2.75 }   // Pixel 3a の px/dp
+    var pointScale: Double = 2.75   // Pixel 3a の px/dp
     private(set) var bandQueries = 0
 
     func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
@@ -63,5 +63,20 @@ final class BandClearedSwipeSurvivesKeyboardGuardTests: XCTestCase {
                                             step: FlowStep(), phase: &phase)
         XCTAssertEqual(driver.bandQueries, 0)
         XCTAssertEqual(driver.swipePaths.first??.fromY, 1400)
+    }
+
+    /// 密度が読めない回(AndroidDriver は 1 を返す)は篩わずに帯を問い合わせる(48px の篩いは実際の帯 88px より細い)
+    func testUnknownDensityStillQueriesTheBandForAStartInsideIt() async throws {
+        let driver = BandSwipeDriver()
+        driver.pointScale = 1
+        let sut = StepExecutor(driver: driver, typeDriver: nil, isAndroid: true, tunables: RunTunables())
+        let shelf = FTRect(x: 0, y: 2093, width: 1080, height: 83)
+        let path = FTSwipePath(fromX: 162, fromY: 2140, toX: 918, toY: 2140, region: shelf)
+        sut.lastScrollPathScreen = (path, driver.screen)
+        var phase = StepExecutor.PhaseAccumulator()
+        _ = try await sut.swipeWithFallback(.right, intent: .search, path: path, guardingKeyboardIn: try await driver.snapshot(),
+                                            step: FlowStep(), phase: &phase)
+        XCTAssertEqual(driver.bandQueries, 1)
+        XCTAssertLessThan(try XCTUnwrap(driver.swipePaths.first ?? nil).fromY, 2132)
     }
 }
