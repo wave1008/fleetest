@@ -209,6 +209,8 @@ actor ScenarioQueue {
             liveLanes.remove(lane)
             settleRunning(lane: lane)
             if !lane.isEmpty { departedLanes.insert(lane) }
+            // 親は終わったレーンを知らないと、そのレーンの最後の単位を走行中と数え続ける(DynamicDispatcher.handleLaneGone)
+            if let pull { pull.source.noteLaneEnded(platform: pull.platform, lane: lane) }
         }
         guard orphaning else { return [] }
         let key = lane ?? ""

@@ -233,6 +233,7 @@ final class ScenarioQueueClassPlacementTests: XCTestCase {
             func declareNotApplicable(platform: String, lane: String, unit: ScenarioUnitKey,
                                       departedUntried: Bool, kinds: Set<String>) async -> NotApplicableHandoff.Verdict { .skipped }
             func noteKept(unit: ScenarioUnitKey, on: Bool) {}
+            func noteLaneEnded(platform: String, lane: String) {}
         }
         let source = PerLaneSource()
         let catalog = [ScenarioUnitKey(id: "O.s2", variant: nil): [item("O.s2", .inOrder, order: 2)]]

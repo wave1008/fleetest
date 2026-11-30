@@ -231,6 +231,20 @@ final class DynamicDispatcher: Sendable {
         for (held, reply) in answers { send(held.lane.entry, reply) }
     }
 
+    /// 子の中のレーンが終わった(`gone`)。そのレーンの印と保留中の要求を捨てて見直す。
+    /// 印はそのレーンの次の要求でしか消えないので、残すと `mayReceiveHandBack` が同じ子の他のレーンを返事の無い保留にし続ける
+    /// (見直しの時刻を持たない保留 = タイマーも張らない)。渡し済みのシナリオは回し直さない(子の中で再キュー・赤にしている)
+    func handleLaneGone(_ gone: WorkQueueProtocol.LaneGone, fromEntry entry: Int) {
+        let lane = DynamicSplit.Lane(entry: entry, lane: gone.lane, platform: gone.platform)
+        let answers: [(Held, WorkQueueProtocol.Reply)] = withState { s in
+            guard !s.exited.contains(entry) else { return [] }
+            s.lanes.removeValue(forKey: lane)
+            s.held.removeAll { $0.lane == lane }
+            return drainLocked(&s)
+        }
+        for (held, reply) in answers { send(held.lane.entry, reply) }
+    }
+
     /// 子が終わった。そのレーンと保留中の要求を捨てる。渡し済みのシナリオは回し直さない
     func childExited(entry: Int) {
         let answers: [(Held, WorkQueueProtocol.Reply)] = withState { s in
@@ -582,6 +596,7 @@ extension DynamicDispatcher {
             writer.write(line: WorkQueueProtocol.encode(handleNotApplicable(na, fromEntry: entry)))
         }
         if let kept = WorkQueueProtocol.decodeKept(trimmed) { handleKept(kept, fromEntry: entry) }
+        if let gone = WorkQueueProtocol.decodeLaneGone(trimmed) { handleLaneGone(gone, fromEntry: entry) }
         return true
     }
 }

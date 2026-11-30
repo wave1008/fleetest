@@ -55,6 +55,10 @@ final class NotApplicableMutualHandOnTests: XCTestCase {
         func noteKept(unit: ScenarioUnitKey, on: Bool) {
             dispatcher.value?.handleKept(WorkQueueProtocol.Kept(unit: unit, on: on), fromEntry: entry)
         }
+
+        func noteLaneEnded(platform: String, lane: String) {
+            dispatcher.value?.handleLaneGone(WorkQueueProtocol.LaneGone(lane: lane, platform: platform), fromEntry: entry)
+        }
     }
 
     private func item(_ id: String) -> ScenarioRunItem {

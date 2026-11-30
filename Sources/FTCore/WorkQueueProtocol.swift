@@ -8,6 +8,9 @@
 // 子 → 親 `kept`(返事なし): 親が配った単位を機械の中の別の台へ回し直し始めた(`on: true`)・その回し直しが終わった(`on: false`)。
 // 親は配った単位を「そのレーンの次の要求」で忘れるので、これが無いと回し直し中の単位を知らず、他のマシンの尽きたレーンを終わらせる
 // (後で対象外が親へ届いたとき、未試行の台が「落ちた」と読まれて赤になる)。
+// 子 → 親 `gone`(返事なし): 子の中のレーンが終わった(台の離脱等)。親はレーンの印(配った単位を走らせている)をそのレーンの次の要求で
+// 消すので、これが無いと終わったレーンの印が残り、同じ子の他のレーンへの返事を「対象外で戻ってくるかもしれない」と保留し続ける
+// (11/30 の回帰で E2E-CMP/android の手元の4台が3.5時間止まった)。
 // 親 → 子にはもう1種類: 開始の行 `{"ftWork":{"op":"start"}}` と取りやめの行 `{"ftWork":{"op":"cancel","reason":"…"}}`(RR-8.4)。
 // 子は開始の行を受けるまでシナリオを流し始めない(StartGate)。
 
@@ -77,6 +80,19 @@ public enum WorkQueueProtocol {
         }
 
         public var unit: ScenarioUnitKey { ScenarioUnitKey(id: id, variant: variant) }
+    }
+
+    /// 子 → 親(返事なし)。子の中のレーン(`RunWorker.logicalName`)が終わった
+    public struct LaneGone: Codable, Equatable, Sendable {
+        public let op: String
+        public let lane: String
+        public let platform: String
+
+        public init(lane: String, platform: String) {
+            self.op = "gone"
+            self.lane = lane
+            self.platform = platform
+        }
     }
 
     /// 親 → 子(stdin)。`id` が無く `none == true` = もう無い。`again == true` = 手元を見直して聞き直す(`PullAnswer.recheck`)。
@@ -193,6 +209,7 @@ public enum WorkQueueProtocol {
     public static func encode(_ reply: Reply) -> String { encodeBody(reply) }
     public static func encode(_ na: NotApplicable) -> String { encodeBody(na) }
     public static func encode(_ kept: Kept) -> String { encodeBody(kept) }
+    public static func encode(_ gone: LaneGone) -> String { encodeBody(gone) }
     public static func encode(_ piece: MemoPiece) -> String { encodeBody(piece) }
     public static func encode(_ hello: MemoHello) -> String { encodeBody(hello) }
 
@@ -238,6 +255,11 @@ public enum WorkQueueProtocol {
     public static func decodeKept(_ line: String) -> Kept? {
         guard isWorkLine(line), let kept = decodeBody(Kept.self, line), kept.op == "kept" else { return nil }
         return kept
+    }
+
+    public static func decodeLaneGone(_ line: String) -> LaneGone? {
+        guard isWorkLine(line), let gone = decodeBody(LaneGone.self, line), gone.op == "gone" else { return nil }
+        return gone
     }
 
     /// `want` の行・他の JSON は nil(req が無い返事は返事として読まない)

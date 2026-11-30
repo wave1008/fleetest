@@ -24,6 +24,19 @@ final class PulledDispatchTests: XCTestCase {
                                   departedUntried: Bool, kinds: Set<String>) async -> NotApplicableHandoff.Verdict { .skipped }
         let kept = LockedValue<[String]>([])
         func noteKept(unit: ScenarioUnitKey, on: Bool) { kept.withLock { $0.append("\(unit.id):\(on)") } }
+        let ended = LockedValue<[String]>([])
+        func noteLaneEnded(platform: String, lane: String) { ended.withLock { $0.append("\(platform):\(lane)") } }
+    }
+
+    /// レーンが終わったら親へ知らせる(知らせないと親は最後に配った単位を走行中と数え、同じ子の他のレーンへの返事を保留し続ける)。
+    /// 中断(orphaning: false)でも知らせる
+    func testLaneEndTellsTheSource() async {
+        let source = FakeSource(["A"])
+        let queue = makeQueue([item("A")], source: source)
+        _ = await queue.next(lane: "Pixel-04")
+        await queue.laneEnded("Pixel-04")
+        await queue.laneEnded("Pixel-06", orphaning: false)
+        XCTAssertEqual(source.ended.value, ["ios:Pixel-04", "ios:Pixel-06"])
     }
 
     private func makeQueue(_ catalog: [ScenarioRunItem], source: FakeSource,
@@ -90,6 +103,7 @@ final class PulledDispatchTests: XCTestCase {
             func declareNotApplicable(platform: String, lane: String, unit: ScenarioUnitKey,
                                       departedUntried: Bool, kinds: Set<String>) async -> NotApplicableHandoff.Verdict { .skipped }
             func noteKept(unit: ScenarioUnitKey, on: Bool) {}
+            func noteLaneEnded(platform: String, lane: String) {}
             func answer(_ unit: ScenarioUnitKey?) { waiter.withLock { $0?.resume(returning: unit); $0 = nil } }
         }
         let source = GatedSource()
@@ -266,6 +280,7 @@ final class PulledDispatchTests: XCTestCase {
             func declareNotApplicable(platform: String, lane: String, unit: ScenarioUnitKey,
                                       departedUntried: Bool, kinds: Set<String>) async -> NotApplicableHandoff.Verdict { .skipped }
             func noteKept(unit: ScenarioUnitKey, on: Bool) {}
+            func noteLaneEnded(platform: String, lane: String) {}
         }
         let a = item("A")
         let queue = ScenarioQueue(pulled: ScenarioQueue.PullState(

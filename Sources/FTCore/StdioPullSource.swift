@@ -323,6 +323,11 @@ public final class StdioPullSource: ScenarioPullSource {
         write(WorkQueueProtocol.encode(WorkQueueProtocol.Kept(unit: unit, on: on)))
     }
 
+    public func noteLaneEnded(platform: String, lane: String) {
+        if state.withLock({ $0.eof }) { return }
+        write(WorkQueueProtocol.encode(WorkQueueProtocol.LaneGone(lane: lane, platform: platform)))
+    }
+
     public func stopWaiting() { resolveAllWaiters() }
 
     /// 端末のエコーを戻す(ssh -tt の先でだけ変えている)。何度呼んでもよい

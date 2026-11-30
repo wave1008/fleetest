@@ -52,6 +52,9 @@ public protocol ScenarioPullSource: Sendable {
     /// 対象外(DR-214): 配られた単位を機械の中の別の台へ回し直し始めた(`on: true`)・終わった(`on: false`)ことを親へ知らせる(返事なし)。
     /// **既定実装を置かない**(知らせ忘れると、親が他のマシンの尽きたレーンを終わらせ、後の対象外が「未試行の台が落ちた」赤になる)
     func noteKept(unit: ScenarioUnitKey, on: Bool)
+    /// キューのレーンが終わった(台の離脱・供給の失敗等)ことを親へ知らせる(返事なし)。
+    /// **既定実装を置かない**(知らせ忘れると、親が終わったレーンを走行中と数え、同じ子の他のレーンへの返事を保留し続ける)
+    func noteLaneEnded(platform: String, lane: String)
 }
 
 /// ブロードキャストの1レーン = 実行プロファイルの1デバイス

@@ -126,6 +126,7 @@ final class ScenarioQueueDeviceRequirementTests: XCTestCase {
             func declareNotApplicable(platform: String, lane: String, unit: ScenarioUnitKey,
                                       departedUntried: Bool, kinds: Set<String>) async -> NotApplicableHandoff.Verdict { .skipped }
             func noteKept(unit: ScenarioUnitKey, on: Bool) {}
+            func noteLaneEnded(platform: String, lane: String) {}
         }
         let source = Source()
         let handed = LockedValue<[String]>([])
