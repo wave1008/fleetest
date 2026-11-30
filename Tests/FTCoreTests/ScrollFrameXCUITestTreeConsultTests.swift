@@ -118,4 +118,26 @@ final class ScrollFrameXCUITestTreeConsultTests: XCTestCase {
         guard case .failed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertFalse(log.entries.contains("xcuitest.snapshot"), "\(log.entries)")
     }
+
+    /// in-app の木が scrollable を申告していて、XCUITest の木で解いた枠と同じ枠の scrollable が無ければ払わない(OI-448 の CMP:
+    /// XCUITest の scrollView は全画面の1つだけで、その中央の別の棚を払った)
+    func testFrameThatIsNotAnAppScrollerIsNotSwiped() async {
+        let log = CallLog()
+        let shelf = ElementInfo(ref: 2, type: "other", identifier: "shelf_0", label: nil, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 0, y: 202, width: 402, height: 120), depth: 1, scrollable: true)
+        let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [[shelf]])
+        let fullScreen = ElementInfo(ref: 1, type: "scrollView", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                     frame: FTRect(x: 0, y: 0, width: 402, height: 874), depth: 1, scrollable: true)
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [[fullScreen]])
+        xcuitest.appForeground = true
+        xcuitest.hitTestAnswer = .hittable(true)
+        let executor = StepExecutor(driver: inApp, typeDriver: xcuitest, isAndroid: false, tunables: RunTunables())
+        executor.launchedBundleID = "com.example.nested"
+        var step = FlowStep(action: "flick", direction: "rightToLeft", maxSwipes: 1)
+        var frame = FlowLocator(); frame.type = "scrollView"
+        step.scrollFrame = frame
+        let outcome = await executor.execute(step)
+        guard case .failed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(inApp.dragCalls.isEmpty && !log.entries.contains { $0.contains(".swipe") }, "\(log.entries)")
+    }
 }

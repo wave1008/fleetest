@@ -197,6 +197,8 @@ extension StepExecutor {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
             return nil
         }
+        // アプリの中で動く容器か(in-app の同じ枠の scrollable)を、押せるかより先に見る(聞かずに済む)。違えば解けなかった扱い = 払わずに赤
+        guard ScrollFrameResolution.xcuitestFrameIsAppScroller(found.frame, inApp: snapshot) else { return nil }
         guard (try? await xcuitest.hitTest(ref: found.ref)) == .hittable(true) else { return nil }
         // XCUITest の木で解いた容器は rect になり `scrollContainer` の注記の段を通らないので、複数一致の申告はここで積む
         if pendingScrollFrameNote == nil {

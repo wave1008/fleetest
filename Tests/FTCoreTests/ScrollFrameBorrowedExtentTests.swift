@@ -55,4 +55,14 @@ final class ScrollFrameBorrowedExtentTests: XCTestCase {
         let inApp = snapshot([el(4, type: "other", frame: listFrame), el(8, type: "other", frame: shelfFrame)])
         XCTAssertEqual(ScrollFrameResolution.resolve(locator, in: xcuitestTree, vertical: false, extentsFrom: inApp)?.ref, 7)
     }
+
+    /// XCUITest の木で解いた枠は、in-app の木の同じ枠に scrollable があるときだけ払ってよい(CMP の全画面の容器は外す・申告の無い木では門にしない)
+    func testXCUITestFrameMustBeAnAppScroller() {
+        let inApp = snapshot([el(4, type: "other", frame: listFrame), el(8, type: "other", frame: shelfFrame)])
+        XCTAssertTrue(ScrollFrameResolution.xcuitestFrameIsAppScroller(shelfFrame, inApp: inApp))
+        XCTAssertFalse(ScrollFrameResolution.xcuitestFrameIsAppScroller(FTRect(x: 0, y: 0, width: 402, height: 874), inApp: inApp))
+        var undeclared = inApp
+        undeclared.elements = undeclared.elements.map { var e = $0; e.scrollable = nil; return e }
+        XCTAssertTrue(ScrollFrameResolution.xcuitestFrameIsAppScroller(FTRect(x: 0, y: 0, width: 402, height: 874), inApp: undeclared))
+    }
 }
