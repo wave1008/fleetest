@@ -128,7 +128,7 @@ one Mac starts to slow things down, it is time to add a Mac.
 
 ## Good to know
 
-- **A runner machine runs only one run at a time.** While someone is using it, other runs wait until it is free
+- **A runner machine runs only one run at a time.** While someone is using it, a run from the extension waits up to 1 hour by default; the CLI fails right away unless you add `--wait-lock <seconds>`
   ("Sharing one runner between several people" in [Remote runs](remote_runners.md)).
 - **Keep a user logged in on each runner machine.** A Mac sitting at the login window cannot run tests.
 - **You can take a machine out temporarily.** Clear "Machine enabled" under "Machines" in the Device Monitor's

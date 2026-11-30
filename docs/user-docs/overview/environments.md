@@ -25,7 +25,7 @@
 
 ### Optional: Foundation Models (FM)
 
-Turn on Apple Intelligence in System Settings.
+On macOS 26, turn on Apple Intelligence in System Settings. On macOS 27 and later, turn Siri on in System Settings → Siri (Siri uses Apple Intelligence).
 
 ## Supported UI frameworks
 

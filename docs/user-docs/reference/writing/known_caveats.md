@@ -56,7 +56,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Same-shape parts differing only in text](../commands/find_image.md#notes) — a different row can be grabbed under the default `threshold` (0.15); check distances and tighten it, for example 0.03.
 - [Capture samples per OS version and scale](../commands/find_image.md#notes) — the same row looks different across versions; put a sample for each version or state in the label folder.
 - [In a variant run, add templates taken for that variant to the same folder](../commands/find_image.md#notes) — when `existImage` or `imageIs` fails and the variant has no image of its own, the failure message says one can be added with `ft_capture_element` and `variant`; if one exists and still does not match, do not add another and check the screen for breakage. `findImage` / `findImages` do not say it: read the template file name in the record's note (`nearest template …`).
-- [`waitSeconds` defaults to 0](../commands/find_image.md#notes) — it looks once; pass `waitSeconds: 3` or similar right after a screen transition.
+- [`waitSeconds` defaults to 0 for `findImage` / `findImages`](../commands/find_image.md#notes) — they look once (`existImage` waits for the run profile's default); pass `waitSeconds: 3` or similar right after a screen transition.
 - [Failure message and attached screenshot](../commands/find_image.md#notes) — a failed `existImage` reports the nearest distance and `threshold` and attaches the judged screenshot.
 - [Inside `withScrollDown { }` it scrolls](../commands/find_image.md#notes) — pass `scroll: .noScroll` to look at the current screen only.
 - [Pass `scroll:` to search while scrolling](../commands/find_image.md#notes) — as with `exist` and `select`; function-name aliases such as `findImageWithScrollDown` do not exist.
@@ -183,6 +183,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Requires macOS 27+](../commands/screen_assertion.md#notes) — on macOS 26 the check is skipped automatically; check availability with `fleetest doctor`.
 - [Not a strict gate](../commands/screen_assertion.md#notes) — results depend on wording and how the screenshot is taken; use it for rough checks and write tree-based checks where failure is not acceptable.
 - [Does not count as an assertion](../commands/screen_assertion.md#notes) — an `expectation` with only `screenLooksLike` is warned about as having no assertions, though a failure still aborts the scenario.
+- [A black screenshot is not judged](../commands/screen_assertion.md#notes) — a screenshot that is black apart from the system bars is skipped with the note `blank-screenshot` instead of failing.
 - [Describe the screen in the call](../commands/screen_assertion.md#notes) — you always write what the screen should look like in the call itself.
 
 ### screenshot

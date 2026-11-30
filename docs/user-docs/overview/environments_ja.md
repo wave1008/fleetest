@@ -25,7 +25,7 @@
 
 ### オプション：Foundation Models (FM)
 
-システム設定で Apple Intelligence をオンにしてください。
+macOS 26 ではシステム設定で Apple Intelligence をオンにします。macOS 27 以降では、システム設定 → Siri で Siri をオンにします(Siri が Apple Intelligence を使います)。
 
 ## サポートする UI フレームワーク
 

@@ -163,7 +163,7 @@ project's workspace. **Servers, databases and stubs are not started by a script*
 
 ## Notes
 
-- The device lists passed to the scripts are one name per line, not space separated — device names such as `iPhone 17 Pro (iOS 27.0)-01` contain spaces, so splitting on spaces breaks them; read them with `while IFS= read -r d; do ...; done <<< "$FT_IOS_DEVICES"`.
+- The device lists passed to the scripts are one name per line, not space separated — device names such as `iPhone 17 Pro(iOS 27.0)-01` contain spaces, so splitting on spaces breaks them; read them with `while IFS= read -r d; do ...; done <<< "$FT_IOS_DEVICES"`.
 
 ### Link
 - [index](../../index.md)

@@ -3,8 +3,8 @@
 [in Japanese(日本語)](measuring_app_response_ja.md)
 
 A follow-up to the [Quick start](../quick-start.md): the shortest path to experiencing response measurement by running the
-sample app (SUT Store) on an **Android physical device**. It assumes you have finished the Quick start up to step 7
-(creating one scenario for the login screen and running it).
+sample app (SUT Store) on an **Android physical device**. It assumes you have finished the Quick start up to step 8
+(creating one scenario and running it).
 
 Response measurement runs the scenarios you already have on a physical device and measures, for every action,
 **how long the app takes to react** and **how long until the next action becomes possible**. The scenarios need no
@@ -165,7 +165,7 @@ Expected result:
 ### Prompt for the AI
 
 ```text
-Run the login scenario created in the Quick start with the fleetest android-response profile.
+Run the "open product details" scenario created in the Quick start with the fleetest android-response profile.
 ```
 
 <details>
@@ -175,7 +175,7 @@ Run the login scenario created in the Quick start with the fleetest android-resp
 ../fleetest/.build/debug/fleetest run --profile android-response --scenario <ClassName>
 ```
 
-`<ClassName>` is the file name (without extension) of the scenario in `TestProjects/project1/scenarios/`.
+`<ClassName>` is the scenario's class name (it is inside the Swift file under `TestProjects/project1/scenarios/`).
 
 </details>
 <br>
@@ -232,11 +232,11 @@ List the fleetest response measurement results per step, with the median and the
 One row per step (example).
 
 ```
-scenario     step                              device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
------------  --------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
-Login.S0010  s1 action tap tap "Log in" #1     R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
-Login.S0010  s2 action tap tap "My page" #1    R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
-Login.S0010  s2 action tap tap "Settings" #1   R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
+scenario                  step                             device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
+------------------------  -------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
+OpenProductDetails.S0010  s1 action tap tap "Log in" #1    R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
+OpenProductDetails.S0010  s2 action tap tap "My page" #1   R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
+OpenProductDetails.S0010  s2 action tap tap "Settings" #1  R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
 ```
 
 For how to read the columns, see "Reading the results" in the reference [Response measurement](../reference/running/response_measurement.md).

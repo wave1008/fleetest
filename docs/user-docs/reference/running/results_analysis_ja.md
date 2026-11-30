@@ -37,6 +37,7 @@ results/runs/<YYYY-MM>/<runID>/
 | `fleetest results response` | レスポンス計測の run(`responseMeasurement=true`)のステップごとに、最初のフレームまでの時間(標本数・中央値・p90・busy 件数)と、次の操作ができるようになるまでの時間(標本数・中央値・p90)、同じマシン・同じデバイスの前回の計測 run からの最初のフレームまでの差を並べる。ステップはシナリオ内の (scene, section, command, description, 出現順) で同一視する。マシンかデバイスが違う run とは比べない。[レスポンス計測](./response_measurement_ja.md)参照 |
 | `fleetest results insights` | 実行履歴に対する10種の検査 —— [`insights` が検知するもの](#insights-が検知するもの)を参照 |
 | `fleetest results log <runID> [--scenario <id>]` | run のシナリオごとの実行ログ —— [シナリオの実行ログを読む](#シナリオの実行ログを読む)を参照 |
+| `fleetest results frames <runID> --scenario <id>` | シナリオの録画からフレームを切り出し、録画時刻とそのとき実行中のステップを添えた PNG 1枚のコンタクトシートにします(既定は最初に失敗したステップと、その直前の5秒)。ほかのオプション: `--device`・`--steps`・`--seconds-before`・`--every`・`--out`・`--json` |
 
 すべて `--project` を受け付け、`log` 以外は `--since <期間>`(`30d`/`12h` のような相対値、または
 `YYYY-MM-DD` —— その日の **UTC** 0時。表の時刻はローカル時刻。既定 `90d`)と単一行 JSON で出す `--json` も受け付けます。正確なフラグは
@@ -103,9 +104,9 @@ results/runs/<YYYY-MM>/<runID>/
 | iOS のどのモードで走ったか | シナリオごとは `mode`(`inapp-boost` / `xcuitest`)。デバイスごとは `run.json` の `workerModes` —— 頼んだモード(`requested`)・実際のモード(`effective`)と、違ったときの理由(`reason`。例: 実機のアプリに in-app ブリッジを注入できず xcuitest モードで走った)。inapp-boost モードで XCUITest ブリッジに回した手順は、手順の説明の末尾に `(fell back to XCUITest)` が付きます(`timeline[].description`・実行ログ。`steps.passedViaFallback` はセレクタの代替候補で解決した手順の数で、別のものです) |
 | 1 台だけ遅かったか | `run.json` の `slowWorkers`(そのデバイスの画面取得の中央値が他のデバイスの 10 倍以上かつ 1 秒以上、または中央値は正常でも画面取得の 5 回以上(2 割以上)が 2 秒を超え、他のデバイスではほとんど起きていない。**警告だけで除外はしない**・デバイスが 1 台の run には出ない) |
 
-`failureKind` の値: `selector-syntax`(デバイスに触れる前の検証で落とした)、`not-found`
+`failureKind` の値: `selector-syntax`(デバイスに触れる前の検証で落とした)、`argument-rejected`(秒数が負などの引数を、何も送る前に失敗にした。デバイスには触れていない)、`not-found`
 (スクロール探索を含めてロケータが解決できなかった)、`assertion`(値・状態が期待と違った)、
-`driver-unreachable`(ブリッジへ到達できなかった)、`driver-error`(ブリッジがエラー応答を返した)、
+`driver-unreachable`(ブリッジへ到達できなかった)、`driver-error`(ブリッジがエラー応答を返した)、`stale-ref`(取得した要素が動いた・消えたので、ブリッジが送る前に拒否した。届いていない。送り直しの予算が尽きた回だけ失敗になる)、
 `timeout`、`app-not-installed`、`app-stopped-by-session`(`terminateApp` で自分が止めたアプリへ、起動し直さずに操作した)、`app-in-background`(iOS で `home()` や別のアプリへ出た後、アプリを前面へ戻さずに操作した)、`system-ui-covered`(OS のシステム UI がアプリを覆っていた。`iosAlertHandler` 登録中の権限アラート等、
 または `appSwitcher()` で開いたアプリスイッチャー)、`display-not-applied`(iOS の `inapp-boost` モードで、設定した外観・文字サイズをアプリが受け取っていなかった)。`failureKind` が無いのは**ツールが判断できなかった**
 ことを意味し、推測で埋めることはしません。

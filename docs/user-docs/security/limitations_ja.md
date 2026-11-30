@@ -52,7 +52,7 @@
 
 | 起きること | 見るところ |
 |---|---|
-| ファイルを書くと「You don’t have permission」で失敗する | 書けるのは `TestLog` の2つのフォルダだけです |
+| ファイルを書くと「You don’t have permission」で失敗する | 書ける場所は決まっています([サンドボックスの既定](../reference/running/sandbox_access_ja.md)の一覧) |
 | 外部への通信がタイムアウトする・`403 Forbidden` が返る・`kCFErrorDomainCFNetwork error 310` で失敗する | [シナリオから外部へ通信する](../reference/writing/network_access_ja.md)の繋がらないときの表 |
 | シナリオが起動せず、設定ファイルのエラーが出る | `~/.config/fleetest/config.json` の JSON の形と、知らないキーが無いか |
 | 環境変数が空に見える | シナリオに渡るのは fleetest が使う変数だけです([サンドボックスの既定(書ける場所・読めない場所・通信先)](../reference/running/sandbox_access_ja.md)) |

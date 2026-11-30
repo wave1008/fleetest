@@ -106,15 +106,15 @@ fleetest clean --dry-run で消える量を見せて、問題なければ fleete
 
 ランナー機の結果・レポート・録画の掃除は[リモート実行](../fleet/remote_runners_ja.md)の「ランナー機の保守」にあります。
 
-### テンプレート画像
+### 学習用画像
 
-`findImage` などで使うテンプレート画像は、OS の版ごとに見え方が変わります。テストに使う端末の OS を更新したら、
-新しい OS でテンプレート画像を採り足してください([画像で探す](../reference/commands/find_image_ja.md))。
+`findImage` などで使う学習用画像は、OS の版ごとに見え方が変わります。テストに使う端末の OS を更新したら、
+新しい OS で学習用画像を採り足してください([画像で探す](../reference/commands/find_image_ja.md))。
 
 #### AIへの指示文
 
 ```text
-テストに使う iOS の Simulator を新しい OS にした。findImage で使っているテンプレート画像を、新しい OS の画面から採り足して。
+テストに使う iOS の Simulator を新しい OS にした。findImage で使っている学習用画像を、新しい OS の画面から採り足して。
 ```
 
 ### 自己修復の提案

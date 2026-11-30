@@ -18,7 +18,7 @@ select("#msg"); textIs("Done")             // implicit (the last grabbed element
 Arguments are `(expected, requireVisible:, strict:, waitSeconds:)` for the positive forms and `(expected, strict:, waitSeconds:)` for the negative forms, and `(strict:, waitSeconds:)` for the empty forms (`textMatchesDateFormat` takes no `strict:` — see the table below). There is
 no form that takes a selector — `textIs("#msg", "Done")` does not compile.
 
-In the implicit form (e.g. `textIs("…")` without lastElement), a string that is `#` followed only by letters/digits, or that contains `||` / `>>`, is treated as a mistyped selector and fails before running. To expect such a string, use the chained form (`select("#tag").textIs("#swift")`).
+In the implicit form (e.g. `textIs("…")` without lastElement), a string that is `#` followed only by ASCII letters, digits, `_`, `-` or `*` (no spaces), or that contains `||` / `>>`, is treated as a mistyped selector and fails before running. To expect such a string, use the chained form (`select("#tag").textIs("#swift")`).
 
 ## Functions
 

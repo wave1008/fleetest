@@ -5,7 +5,7 @@
 Running a test leaves reports, results, logs and recordings on your Mac's disk. They contain **the text on the app's
 screen** (button labels, values you typed, body text that was shown). This page walks through opening what is left to see
 where it is, masking secrets, checking the contents before you send anything out, and deleting what you no longer need.
-It assumes you have finished the [Quick start](../quick-start.md) up to step 7 (creating one scenario and running it).
+It assumes you have finished the [Quick start](../quick-start.md) up to step 8 (creating one scenario and running it).
 
 > fleetest itself does not send the data a test run leaves outside your Mac and devices (except what a scenario sends to `sandbox.allowedDomains` and what moves between Macs in remote runs). When you have an AI assistant run tests or read results, the output you give it (including screen text) is sent to that assistant's model provider. FM runs only on the Mac.
 > See "Privacy" in [Quality characteristics](../overview/quality.md) and [Network exposure and security](network_security.md).
@@ -82,7 +82,7 @@ First, make the scenario use `account()`. Write the real values, such as the pas
 ### Prompt for the AI
 
 ```text
-Change the login scenario to read the ID and the password from account("[account1].id") and account("[account1].password").
+In a scenario of your own app that has a login step, change it to read the ID and the password from account("[account1].id") and account("[account1].password").
 Don't create accounts.json (I will write the values).
 ```
 

@@ -27,8 +27,8 @@ When you're done, tell me the names of the run profiles you created. There's no 
 <details>
 <summary><b>If you do it manually (click to show details)</b></summary>
 
-Build the app first (the [Quick start](../quick-start.md) has an `xcodebuild` example for the iOS Simulator;
-build React Native apps in the Release configuration), then run these in the work folder.
+Build the app first (for the iOS Simulator, `xcodebuild -scheme <scheme> -sdk iphonesimulator -configuration Debug -derivedDataPath build build`
+produces `build/Build/Products/Debug-iphonesimulator/<AppName>.app`; build React Native apps in the Release configuration), then run these in the work folder.
 
 ```bash
 ../fleetest/.build/debug/fleetest project create myshop

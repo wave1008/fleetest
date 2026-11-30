@@ -24,8 +24,8 @@ flickCenterToTop(scrollFrame: "#carousel")  // 特定のスクロール可能領
 ## 注意点
 
 - `flick` は**コンテンツを見ないジェスチャ**です。要素が見つかるまで探索して止まる
-  `scroll*` と違い、`flick` は単に1回速いストロークを送るだけです。既定の
-  `durationSeconds`/`intervalSeconds` は `swipe` より短くしてあります。
+  `scrollTo` や `scroll:` を取るコマンドと違い、`flick` は単に1回速いストロークを送るだけです。
+  既定の `durationSeconds`(0.25)は `swipe`(1.5)より短くしてあります。
 - 対象領域は [scroll](./scroll_ja.md) と同じく `scrollFrame:` のセレクタ式で指定します。
 - **`flick` は「端に着いたか」を判定しません。** `scrollToBottom` 等の代わりに flick を
   何回か並べて速く送っても、到達したかどうかは分かりません —— フリックした後は自分で到達先を

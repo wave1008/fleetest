@@ -14,7 +14,7 @@
 | `select(sel).type(text, replace:settle:waitSeconds:)` | 取得した要素へ入力します。セレクタから引き直すので `type(sel, text)` と同じ挙動です。取得できていない要素では失敗します。`findImage` / `findImages` で取得した要素には入力できません(先に `.tap()` してから `type(text)` と書きます)。入力するだけなら `type(sel, text)` と書けば足ります。 |
 | `lastElement` | **直前に取得した要素**(引数なし)。要素を1つに定めて解決したコマンド(`select`/`exist`/`tap`/`type`/`waitForDisplay`/テキスト・値の検証など)が通るたびに差し替わります。値は取得した時点で固定された値で、その後のスクロールやタップでは更新されません。 |
 
-どのコマンドも、セレクタ文字列の代わりに型付きセレクタ `Sel` を取れます([型付きセレクタ](../selector/typed_selector_ja.md))。
+セレクタを取るコマンドはどれも(`scrollFrame:` を除く。こちらは文字列だけ)、セレクタ文字列の代わりに型付きセレクタ `Sel` を取れます([型付きセレクタ](../selector/typed_selector_ja.md))。
 
 ## 例
 

@@ -30,7 +30,7 @@
 | `preferCheckStateClassifier` | bool | `true` | `checkIsON` / `checkIsOFF` の判定で CheckStateClassifier(プロジェクトの `vision/classifiers/CheckStateClassifier/[ON]`・`[OFF]` に置いた学習用画像から学習する画像分類器)をアクセシビリティより優先する。`false` なら、アクセシビリティが状態を報告しない要素にだけ使う。学習用画像が無ければ効かない |
 | `reportDir` | string | `"reports"` | Markdown レポートの出力先(プロジェクトルート相対) |
 | `defaultTimeout` | number(秒) | `5` | `waitSeconds:` を取る DSL コマンドの既定タイムアウト |
-| `scenarioTimeout` | int(秒) | `600` | シナリオ単位のホスト側 watchdog(壁時計タイムアウト)。個々のコマンド待ちを縛る `defaultTimeout` とは別物。シナリオに `@Test(scenarioTimeout:)` を書くとそのシナリオだけこちらより優先される(短くする向きも効く)。別に、シナリオの出力が 240 秒(1 ステップの上限 120 秒の 2 倍)途切れたときもそこで打ち切る(遅いだけで進んでいるシナリオは止めない)。モニターのプロファイルタブ(実行プロファイルの「テスト実行」)の「シナリオの制限時間(秒)」でも設定できる |
+| `scenarioTimeout` | int(秒) | `600` | シナリオ単位のホスト側 watchdog(壁時計タイムアウト)。個々のコマンド待ちを縛る `defaultTimeout` とは別物。シナリオに `@Test(scenarioTimeout:)` を書くとそのシナリオだけこちらより優先される(短くする向きも効く)。別に、シナリオの出力が 250 秒(1 ステップの上限 120 秒と、止まるまでの猶予 5 秒の合計の 2 倍)途切れたときもそこで打ち切る(遅いだけで進んでいるシナリオは止めない)。モニターのプロファイルタブ(実行プロファイルの「テスト実行」)の「シナリオの制限時間(秒)」でも設定できる |
 | `iosMode` | string | `"inapp-boost"` | `"inapp-boost"` → iOS デバイスは inapp-boost モード(XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成。in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する)で動く。`"xcuitest"` → XCUITest ブリッジのみ。他の値はエラー。`responseMeasurement` の run では既定が `"xcuitest"` になる(計測は XCUITest ブリッジにあるため)。`devices[]` のその要素自身に `mode` を明示していればそちらが優先。Android には影響しない |
 | `wipeDataOnBloat` | bool | `true` | 実行開始時、Android AVD の wipe 対象ファイル(userdata/cache/snapshots)が `wipeDataThresholdGB` を超えていたら Wipe Data する。アプリのインストールが容量不足で失敗したときも、そのデバイスを Wipe Data して 1 回だけ入れ直す(`false` のときは Wipe せず、そのデバイスを実行から外す) |
 | `wipeDataThresholdGB` | number(GB) | `8` | `wipeDataOnBloat` のしきい値 |
@@ -72,7 +72,7 @@
 - 名前は必須で、重複させず、先頭が英小文字の英小文字・数字・ハイフン(`[a-z][a-z0-9-]*`)で書きます。知らないキー・名前の重複・空の一覧・不正な値は、実行前にエラーです。「総当たり」の書き方は無いので、回したい組み合わせを並べます。
 - バリアントが書かないキーは、プロファイルの最上位の同じキー、それも無ければ基準の値(`light` / `default`)になります。**解決した値は書いたものとして扱う**ので、合わせられないバリアントはそのシナリオが失敗します(`default` という名前のバリアントが、ダークのまま残った端末で緑のまま通ることはありません)。
 - どれかのバリアントが `orientation` を書いたら、全バリアントが書く(またはプロファイルの最上位に `orientation` を書く)必要があり、欠けていれば実行前にエラーになります。`launchApp` / `restartApp` のたびに、そのバリアントの向きへ回します(アプリを起動しないシナリオは回りません)。
-- `variants` があるプロファイルでは、`--set appearance=` / `textSize=` / `orientation=` / `variants=` を受け付けません(名前と実際の条件がずれるため)。値を変えたいときはバリアントを足します。
+- `variants` があるプロファイルでは、`--set appearance=` / `textSize=` / `orientation=` を受け付けません(名前と実際の条件がずれるため)。値を変えたいときはバリアントを足します。
 - バリアントの結果・レポート・録画の名前は `<シナリオ ID>@<バリアント名>`(例 `<クラス名>.S0010@dark`)、JUnit のテストケース名はメソッド名に `[バリアント名]` を付けたもの(`S0010[dark]`。クラス名は入りません)です。`variants` が無い run は今までと同じです。
 - バリアントは `--variant <名前>`(繰り返せます)、単位は `--scenario <クラス名>.S0010@dark`(クラス全体なら `--scenario <クラス名>@dark`)で絞ります([テストの実行](../running/running_scenarios_ja.md))。`--failed` は失敗した単位(シナリオ × バリアント)だけを回し直します。
 - **シナリオを書いている途中に、もう一方の表示条件で1回確かめるには、MCP の `ft_run_scenario` に `variant: "<名前>"` を渡します**(`profile` はそのプロファイル)。そのバリアントの表示条件へ端末を合わせてシナリオを1回回します。`variant` を省くと宣言した最初のバリアントで回り、応答がそう言います。`variants` の無いプロファイルに `variant` を渡すとエラーになります。MCP の確認は本番の既定(`inapp-boost`)と違うので、完了前に本番の run でも回します。
@@ -80,7 +80,7 @@
 
 ## 注意点
 
-- プロファイルに書かなくても、各シナリオはどの端末でもライト・標準の文字サイズで始まる。ツールが各シナリオの前後に端末の値を読み、違っているものを設定する。各シナリオの後はプロファイルの指定に関わらずライト・標準の文字サイズへ戻すので、run の後の端末はライト・標準のままで、run の前の値へは戻さない。ダークモードや大きな文字で回していたときは、プロファイルに `appearance` / `textSize` を書く(書かないと、ダークで撮ったテンプレート画像は合わなくなる)。MCP の `ft_run_scenario` も同じなので、他の `ft_*` での探索で端末を自分の状態のままにできるのは、最初の `ft_run_scenario` までになる。
+- プロファイルに書かなくても、各シナリオはどの端末でもライト・標準の文字サイズで始まる。ツールが各シナリオの前後に端末の値を読み、違っているものを設定する。各シナリオの後はプロファイルの指定に関わらずライト・標準の文字サイズへ戻すので、run の後の端末はライト・標準のままで、run の前の値へは戻さない。ダークモードや大きな文字で回していたときは、プロファイルに `appearance` / `textSize` を書く(書かないと、ダークで撮った学習用画像は合わなくなる)。MCP の `ft_run_scenario` も同じなので、他の `ft_*` での探索で端末を自分の状態のままにできるのは、最初の `ft_run_scenario` までになる。
 - 書いた値(`appearance` / `textSize`)を設定できない、または読み返して確かめられないときは、そのシナリオは始める前に失敗する。何も書いていないのにライト・標準へ戻せないときは、実行ログに警告を出して run を続け、何かの設定が成功するまでその端末では試みない。iOS の `inapp-boost` モードで、変更をアプリへ届けない Simulator(設定値は読み返せるのにアプリは元の値のまま)では、5 秒待ってそのシナリオを `failureKind=display-not-applied` で失敗にし、次のシナリオの前にその Simulator の SpringBoard を再起動し、失敗したシナリオは結果を捨てて1回だけ回し直す。`xcuitest` モードと Android は端末の設定値だけを確かめる。確かめた環境は iOS 26.6.2 の実機・iOS 27.2 の Simulator・Android の Emulator と実機で、それより古い iOS や Simulator のランタイムは未確認。
 - フックと run メモはバリアントをまたいで共有する。`beforeAll` / `afterAll` はクラスごとに run で1回(`beforeAll` は最初に走る単位の表示条件で、`afterAll` は基準の状態で)、`setUpDevice` は端末 × クラスで1回、run メモは run 全体で1つ。バリアントごとに値を分けたいときは、メモのキーに `currentVariant` を含める。
 - 配置を固定する属性(`@RunInOrder` など)のクラスは、全バリアントを同じデバイス(同じマシン)で回し、バリアントごとに続けて回る(v1: t1, t2, t3 → v2: t1, t2, t3)。`@RunInOrder` の途中の失敗で止まるのは同じバリアントの残りだけ。
@@ -101,8 +101,8 @@ ON**、プロファイルを使わない素の `fleetest run` は既定 OFF で�
 値は上表に示したキーの型と一致させる。複数回指定できる)。`--profile` の有無を問わず効きます —— 例外は実行
 プロファイルの devices 一覧・供給工程が要るキー(`iosMode`・`updateWebView`・
 `wipeDataOnBloat`・`recoverCpuFallbackToGpu`・`app`・`locale`・
-`wipeDataThresholdGB`・`responseMeasurement`・`responseRepeat`)で、これらは `--profile` が必須です。`devices`/`remoteControl` は
-配列・オブジェクトなので `<キー>=<値>` の形では指定できません(この2つはプロファイル JSON を
+`wipeDataThresholdGB`・`responseMeasurement`・`responseRepeat`)で、これらは `--profile` が必須です。`devices`/`remoteControl`/`variants` は
+配列・オブジェクトなので `<キー>=<値>` の形では指定できません(この3つはプロファイル JSON を
 直接編集してください)。`record` は `--profile` か、`--port` を2回以上指定するかのどちらかが要ります(単一接続には録画セッションを付けるところが無いため)。`reportDir` は `--report-dir` と同時指定できません(同じ欄の二重指定になるため)。実行プロファイルのキー `app` はアプリ**プロファイル名**を指し、`fleetest run` の `--app-id` フラグとは別物です。`--set` に未知のキー・型の合わない値を渡すとエラーになります(プロファイル JSON の中の
 未知のキーは警告を出して無視されます)。
 

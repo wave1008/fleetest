@@ -31,6 +31,7 @@ expectation {
   that must not fail, write tree-based checks (`exist` / `textIs` / `countIs`) instead.
 - **It does not count as an assertion.** An `expectation` with only `screenLooksLike` in it is warned
   about as having no assertions. A failure still aborts the scenario, like any other check.
+- **A black screenshot is not judged.** When the screenshot is black apart from the status/navigation bars (the capture failed or the display is frozen), the step is skipped with the note `blank-screenshot` instead of failing: Foundation Models always reads a black picture as "does not match". If only the retake after a mismatch is black, the first mismatch is reported.
 - You always describe what the screen should look like in the call itself.
 
 ### Link

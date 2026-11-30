@@ -23,9 +23,9 @@ flickCenterToTop(scrollFrame: "#carousel")  // flick inside a specific scrollabl
 
 ## Notes
 
-- `flick` is a **content-agnostic gesture** — unlike `scroll*` (which searches for an element and
-  stops once found), `flick` just sends a single fast stroke. Its default `durationSeconds` /
-  `intervalSeconds` are shorter than `swipe`'s.
+- `flick` is a **content-agnostic gesture** — unlike `scrollTo` and the commands that take
+  `scroll:` (which search for an element and stop once found), `flick` just sends a single fast stroke.
+  Its default `durationSeconds` (0.25) is shorter than `swipe`'s (1.5).
 - Pass the target region as a `scrollFrame:` selector, same as [scroll](./scroll.md).
 - **`flick` has no notion of "reached the edge."** Chaining several flicks to move faster than
   `scrollToBottom` etc. does not tell you whether you arrived — verify the destination yourself

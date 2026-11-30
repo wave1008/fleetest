@@ -14,7 +14,7 @@ Grabs an element without touching the device, for reading values or chaining ass
 | `select(sel).type(text, replace:settle:waitSeconds:)` | Types into the grabbed element. It resolves the grabbed selector again, so it behaves like `type(sel, text)`. It fails on an element that was not found. Elements grabbed by `findImage` / `findImages` cannot be typed into (call `.tap()` first, then `type(text)`). To just type, `type(sel, text)` is enough. |
 | `lastElement` | The **most recently grabbed element** (no arguments). Any command that resolves a single element — `select` / `exist` / `tap` / `type` / `waitForDisplay` / text and value assertions — replaces it when it succeeds. It holds the value at the moment it was grabbed; scrolling or tapping afterwards does not refresh it. |
 
-Every command accepts a typed selector `Sel` in place of a selector string ([typed selector](../selector/typed_selector.md)).
+Every command that takes a selector (except `scrollFrame:`, which is a string only) accepts a typed selector `Sel` in place of a selector string ([typed selector](../selector/typed_selector.md)).
 
 ## Example
 

@@ -17,7 +17,7 @@ select("#msg"); textIs("完了")                // 暗黙(直前に取得した�
 引数は、肯定形が `(期待値, requireVisible:, strict:, waitSeconds:)`、否定形が `(期待値, strict:, waitSeconds:)`、空判定が `(strict:, waitSeconds:)` です(`textMatchesDateFormat` は `strict:` を取りません。下の表のとおり)。セレクタを渡す形はありません
 — `textIs("#msg", "完了")` はコンパイルできません。
 
-暗黙形(`textIs("…")` のように lastElement を省いた形)に、`#` で始まる英数字だけの文字列や `||`・`>>` を含む文字列を渡すと、セレクタの書き誤りとみなして実行前に失敗します。そういう文字列を期待値にしたいときはチェーン形(`select("#tag").textIs("#swift")`)で書いてください。
+暗黙形(`textIs("…")` のように lastElement を省いた形)に、`#` の後に英数字・`_`・`-`・`*` だけが続く(空白を含まない)文字列や `||`・`>>` を含む文字列を渡すと、セレクタの書き誤りとみなして実行前に失敗します。そういう文字列を期待値にしたいときはチェーン形(`select("#tag").textIs("#swift")`)で書いてください。
 
 ## 関数
 

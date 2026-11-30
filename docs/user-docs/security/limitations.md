@@ -53,7 +53,7 @@ What scenarios cannot do (writing to the temporary folder, reading environment v
 
 | What happens | Where to look |
 |---|---|
-| Writing a file fails with "You don’t have permission" | Only the two `TestLog` folders are writable |
+| Writing a file fails with "You don’t have permission" | Only certain places are writable (see the list in [Sandbox defaults](../reference/running/sandbox_access.md)) |
 | Outbound requests time out, return `403 Forbidden` or fail with `kCFErrorDomainCFNetwork error 310` | The troubleshooting table in [Network access from scenarios](../reference/writing/network_access.md) |
 | The scenario does not start and an error about the settings file appears | The JSON in `~/.config/fleetest/config.json` and whether it has unknown keys |
 | An environment variable looks empty | Only the variables fleetest uses are passed to scenarios ([Sandbox defaults (writable places, unreadable places, destinations)](../reference/running/sandbox_access.md)) |

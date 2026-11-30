@@ -72,7 +72,7 @@ may have been swallowed by it (nothing was re-sent: repeating it could double-fi
 `ft_batch` の `steps` にも同じ宣言を1行で書けます(引数は他の手と同じく引用符で囲み、空白で区切ります)。
 
 ```
-irregularHandler '安全に目的地に到達するために' dismiss: 'OK'; tap '赤羽駅、北区'; tap '#TitleLabel-SubtitleLabel'
+irregularHandler '安全にご利用ください' dismiss: 'OK'; tap '#station_row'; tap '#route_card'
 ```
 
 - 効くのは**その呼び出しの中の後続の手だけ**です。次の呼び出しへは持ち越さないので、必要なら呼び出しごとに書きます。

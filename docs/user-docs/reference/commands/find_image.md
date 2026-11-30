@@ -49,7 +49,7 @@ existImage("[Share Icon]", scroll: .down).tap()
   When `existImage` fails in a variant run, the failure message says whether the label folder has an image taken for that variant (a file whose name carries `-variant-<name>`); `findImage` / `findImages` do not say it, so look at the file name of the template used in the record's note (`nearest template …`).
   If it has none, an AI assistant can add one with the MCP tool `ft_capture_element` and `variant` (it puts the device in that variant's display settings, captures, and returns the device to what it was).
   If one exists and still does not match, do not add another: check whether the screen is broken (so that a broken screen is not taken in as the correct one).
-- `waitSeconds` defaults to 0: it looks at the current screen once (it does not follow the run profile's default wait). To wait for the
+- For `findImage` / `findImages`, `waitSeconds` defaults to 0: they look at the current screen once (they do not follow the run profile's default wait). `existImage` does follow it. To wait for the
   image to appear, for example right after a screen transition, pass seconds such as `waitSeconds: 3`. While scrolling, it looks once per position.
 - When `existImage` fails, the failure message says the nearest distance and the `threshold`, and the screenshot it judged is
   attached to that step in the report. While it waits, it takes a new screenshot and compares again.

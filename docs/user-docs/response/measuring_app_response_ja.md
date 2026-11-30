@@ -3,7 +3,7 @@
 [in English](measuring_app_response.md)
 
 [クイックスタート](../quick-start_ja.md)の続きとして、サンプルアプリ(SUT Store)を **Android の実機**で動かし、
-レスポンス計測を体験する最短手順です。クイックスタートのステップ 7 まで(ログイン画面のシナリオを1本作って
+レスポンス計測を体験する最短手順です。クイックスタートのステップ 8 まで(シナリオを1本作って
 実行する)を終えていることが前提です。
 
 レスポンス計測は、作ったシナリオをそのまま実機で回しながら、操作ごとに**アプリが反応するまで**と**次の操作が
@@ -164,7 +164,7 @@ fleetest に、USB でつないでいる Android の実機を使う実行プロ�
 ### AIへの指示文
 
 ```text
-fleetest の android-response プロファイルで、クイックスタートで作ったログインのシナリオを実行して。
+fleetest の android-response プロファイルで、クイックスタートで作った「商品詳細を開く」のシナリオを実行して。
 ```
 
 <details>
@@ -174,7 +174,7 @@ fleetest の android-response プロファイルで、クイックスタート�
 ../fleetest/.build/debug/fleetest run --profile android-response --scenario <クラス名>
 ```
 
-`<クラス名>` は、`TestProjects/project1/scenarios/` にあるシナリオのファイル名(拡張子なし)です。
+`<クラス名>` はシナリオのクラス名(`TestProjects/project1/scenarios/` 配下の Swift ファイルの中にあります)です。
 
 </details>
 <br>
@@ -231,11 +231,11 @@ fleetest のレスポンス計測の結果を、ステップごとに中央値�
 ステップごとに1行で並びます(例)。
 
 ```
-scenario       step                               device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
--------------  ---------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
-ログイン.S0010  s1 action tap tap "ログイン" #1     R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
-ログイン.S0010  s2 action tap tap "マイページ" #1   R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
-ログイン.S0010  s2 action tap tap "設定" #1         R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
+scenario              step                               device       host    n  median ms  p90 ms  busy  ready n  ready median ms  ready p90 ms  prev median ms  delta
+--------------------  ---------------------------------  -----------  ------  -  ---------  ------  ----  -------  ---------------  ------------  --------------  -----
+商品詳細を開く.S0010  s1 action tap tap "ログイン" #1    R5CT1234ABC  my-mac  5  212        230     0     5        279              301           -               -
+商品詳細を開く.S0010  s2 action tap tap "マイページ" #1  R5CT1234ABC  my-mac  5  177        190     0     5        10               15            -               -
+商品詳細を開く.S0010  s2 action tap tap "設定" #1        R5CT1234ABC  my-mac  5  91         98      0     0        -                -             -               -
 ```
 
 列の読み方は、リファレンスの[レスポンス計測](../reference/running/response_measurement_ja.md)の「結果を見る」を見てください。

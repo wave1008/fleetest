@@ -54,13 +54,13 @@
 ### 画像で探す(findImage, findImages, existImage)
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
 - [文字だけが違う同じ形の部品は別の行を取得することがある](../commands/find_image_ja.md#注意点) — 距離が既定の `threshold`(0.15)を下回るためです。記録の距離を見て `threshold: 0.03` などに絞ります。
-- [テンプレート画像は OS の版・画面の倍率ごとに採る](../commands/find_image_ja.md#注意点) — 版が違うと距離が離れます。版ごとのテンプレート画像を同じラベルのフォルダへ足せば、両方の端末で取得できます。
-- [バリアントの run ではそのバリアントで撮ったテンプレート画像を同じフォルダへ足す](../commands/find_image_ja.md#注意点) — `existImage` / `imageIs` が失敗したとき、そのバリアントの画像が無ければ失敗文が `ft_capture_element` の `variant` で足せると言います。既にあって合わないときは撮り足さず、画面の崩れを確かめます。`findImage` / `findImages` は言わないので、記録の注記(`nearest template …`)の使ったテンプレート画像のファイル名を見ます。
-- [waitSeconds の既定は 0(今の画面を1回だけ見る)](../commands/find_image_ja.md#注意点) — 画面切り替え直後は `waitSeconds: 3` のように秒数を渡して待ちます。
+- [学習用画像は OS の版・画面の倍率ごとに採る](../commands/find_image_ja.md#注意点) — 版が違うと距離が離れます。版ごとの学習用画像を同じラベルのフォルダへ足せば、両方の端末で取得できます。
+- [バリアントの run ではそのバリアントで撮った学習用画像を同じフォルダへ足す](../commands/find_image_ja.md#注意点) — `existImage` / `imageIs` が失敗したとき、そのバリアントの画像が無ければ失敗文が `ft_capture_element` の `variant` で足せると言います。既にあって合わないときは撮り足さず、画面の崩れを確かめます。`findImage` / `findImages` は言わないので、記録の注記(`nearest template …`)の使った学習用画像のファイル名を見ます。
+- [findImage / findImages の waitSeconds の既定は 0(今の画面を1回だけ見る)](../commands/find_image_ja.md#注意点) — `existImage` は実行プロファイルの既定の待ちに従います。画面切り替え直後は `waitSeconds: 3` のように秒数を渡して待ちます。
 - [existImage の失敗時は最も近かった距離と使った画像が出る](../commands/find_image_ja.md#注意点) — 失敗文言に距離と `threshold` が出て、判定に使ったスクリーンショットがレポートに添えられます。
 - [withScrollDown { } の中ではスクロールしながら探す](../commands/find_image_ja.md#注意点) — 今の画面だけを見るなら `scroll: .noScroll` を渡します。
 - [スクロールして探すときは scroll: を渡す](../commands/find_image_ja.md#注意点) — `findImageWithScrollDown` のような別名は無く、`findImage("[Icon]", scroll: .down)` と書きます。
-- [テンプレート画像が1枚も無いと設定の誤りとして失敗する](../commands/find_image_ja.md#注意点) — ラベルのフォルダにテンプレート画像を置いてから使います。
+- [学習用画像が1枚も無いと設定の誤りとして失敗する](../commands/find_image_ja.md#注意点) — ラベルのフォルダに学習用画像を置いてから使います。
 - [Vision が一時的におかしな特徴量を返すことがある](../commands/find_image_ja.md#注意点) — Mac の負荷が高いときに出ます。待って探し直し、戻らなければ失敗します(注記 `vision-anomaly-retried`)。
 - [スクリーンショットが一色だと撮れていないとみなして比べない](../commands/find_image_ja.md#注意点) — 待って撮り直し(注記 `blank-screenshot-retaken`)、それでも一色なら失敗します。
 - [inapp-boost モードでの絵の撮り方はテキストの可視性検証と同じ](../commands/find_image_ja.md#注意点) — 覆われた要素は、画面全体の絵では覆いの絵として比べられます。
@@ -183,6 +183,7 @@
 - [macOS 27+ が必要](../commands/screen_assertion_ja.md#注意点) — macOS 26 では自動でスキップされます。可否は `fleetest doctor` で確認します。
 - [厳密な合否ゲートとして使わない](../commands/screen_assertion_ja.md#注意点) — 同じ見た目でも撮られ方で合否が裏返ることがあります。大づかみの確認に留め、重要な検証は `exist` / `textIs` で書きます。
 - [アサーションに数えない](../commands/screen_assertion_ja.md#注意点) — `expectation` に `screenLooksLike` しか無いと「アサーションが無い」と警告されます。
+- [真っ黒なスクリーンショットは判定しない](../commands/screen_assertion_ja.md#注意点) — ステータスバー以外が真っ黒なときは、失敗にせず注記 `blank-screenshot` を付けて見送ります。
 - [画面がどう見えるべきかは呼び出しごとに説明文で書く](../commands/screen_assertion_ja.md#注意点) — 説明文の言い回しが判定に強く効きます。
 
 ### screenshot

@@ -20,7 +20,7 @@ If you use runner machines, delete the work area on each runner machine before r
 ../fleetest/.build/debug/fleetest remote teardown <machine>
 ```
 
-This permanently deletes the runner's base directory. Where no confirmation can be typed (for example, when your AI assistant runs it), it is cancelled; add `--yes` once you have confirmed it is safe to delete.
+This permanently deletes the runner's base directory (`~/fleetest-runner/` by default). Where no confirmation can be typed (for example, when your AI assistant runs it), it is cancelled; add `--yes` once you have confirmed it is safe to delete.
 
 If you created a signing keychain on a runner machine for physical iPhones, delete it on the runner machine too (it
 holds your signing key):
