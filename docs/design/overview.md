@@ -183,10 +183,19 @@ fleetest/
 │   ├── FTDSL / FTDSLMacros/       # Swift DSL とマクロ(DS-10)。
 │   │                              # コマンド本体・FTRuntime・下書き生成(ScenarioDraftCodeGen)
 │   ├── FTScenarioRunner/          # fleetest-scenarios-<project> の CLI 実装
-│   ├── FTFoundationModels/                   # FoundationModels: プロファイル, @Generable 型, Tools
+│   ├── FTFoundationModels/                   # FoundationModels: 常駐プロセス(fm-serve)・可視性検証・下書き
 │   ├── FTBridgeClient/            # iOS ブリッジ HTTP クライアント + SimulatorCatalog / BridgeProvisioner
 │   ├── FTAndroid/                 # AndroidDriver + AndroidBridge / AndroidDeviceCatalog / ProfileWorkerFactory
-│   └── fleetest-mcp/               # MCP サーバ(stdio、自前実装)
+│   ├── FTEmulatorGrpc/            # Android Emulator の gRPC 制御(DS-16。生成コードは Generated/)
+│   ├── FTCoreSimShim/             # CoreSimulator の private API を呼ぶ Objective-C の薄い殻
+│   ├── FTTestSupport/             # 単体テストの共有部品(SharedResource・実アプリのスナップショットのコーパス)
+│   ├── fleetest-mcp/               # MCP サーバ(stdio、自前実装)
+│   ├── fleetest-services/         # スクリプトの枠の中からコンテナを操作する中継コマンド(RR-17)
+│   ├── fleetest-simstream/        # iOS Simulator の画面配信(IOSurface → JPEG。DS-12)
+│   ├── fleetest-androidstream/    # Android の画面配信(adb screenrecord)
+│   └── fleetest-devicepoll/       # 物理端末(iOS / Android)の画面配信の供給源
+├── InAppBridge/                   # iOS の in-app ブリッジ(アプリへ注入する dylib。DS-4)
+├── Bench/                         # MCP の使い勝手の計測(まっさらなエージェントのタスク完了。Bench/README.md)
 ├── Runner/                        # iOS ブリッジ本体
 │   ├── FleetestRunner.xcodeproj/   #   project.xcproj(Xcode 27.2 の JSON プロジェクト形式)がソース。ソースはフォルダ同期
 │   ├── FleetestRunnerApp/          #   空のホストアプリ(UIテストの器)
@@ -209,6 +218,7 @@ fleetest/
 ├── E2EAppAndroid/                 # 自己 E2E の SUT: View/XML + 一部 Compose(→ TestProjects/E2E-Android)
 ├── E2EAppFlutter/                 # 自己 E2E の SUT: Flutter(→ TestProjects/E2E-Flutter)
 ├── E2EAppRN/                      # 自己 E2E の SUT: React Native(→ TestProjects/E2E-RN)
+├── E2EXApp* / E2EYApp*            # E2EX(定番部品)・E2EY(判定を直撃する作り)の SUT(各 5 フレームワーク。.claude/rules/e2e-sut.md)
 │                                  #   各 SUT の docs/ui-contract.md には**型語彙と固有の罠だけ**を置く
 ├── SampleApp/                     # 検証用の小さな SwiftUI デモアプリ(テスト対象)
 ├── vscode-fleetest/                # VSCode 拡張。UI 入口はここに一本化
@@ -249,10 +259,12 @@ fleetest/
 | `ReplayAssist.swift`(`FMReplayDelegate`) | シナリオのプロセスの FM フック: スクリーンショットの画面検証(`ScreenVerdict`。**マルチモーダル**)を常駐プロセスへ頼み、結果を記録する。ロケータ自己修復のフックは持たない(DS-10・MN-22) |
 | `OcclusionVerifier.swift` | アサーションがツリー通過した直後の、遮蔽による誤った緑の排除(マルチモーダル。要素 frame にクロップし、転写を常駐プロセスへ頼む) |
 | `FMServeServer.swift` | FM の常駐プロセス(`fleetest api fm-serve`)の本体。画像を伴う実呼び出し・載せたままにする暖機・無操作での終了。通信と起動は `FTCore/FMServe.swift` |
+| `FMServeActivity.swift` | 常駐プロセスが今どの要求を何件処理しているかの調停(呼び手が FMCallSlots を保持しているので、サーバー内で同じ枠を取り直さない) |
+| `FMServeRetry.swift` | 常駐プロセス内の要求の再試行(`FMServeServer.requestWithRetry`) |
 | `PreloadSlot.swift` | 常駐プロセスの予備のセッション 1 つ分の規則(同じ instructions なら作り直さない・使ったら捨てる) |
 | `FMDoctor.swift` | FM 可用性判定。`check()` は同期・可否を保証しない / `checkLive()` は実際に1回推論する(DS-1.1「可否判定の罠」) |
 | `TestbaseDrafter.swift` | テスト設計資料 → シナリオ下書き(DS-17)。FM 不可用時は決定的パーサへ落ちる |
-| `FMLivenessProbe.swift` | FM の死活プローブ(§リモート「FM の「死活」は回数とは別の軸」)。実呼び出しは常駐プロセスへ頼む。**FMCallAdmission を通さない** |
+| `FMLivenessProbe.swift` | FM の死活プローブ(死活台帳 `FTCore.FMLiveness` は回数とは別の軸 = RR-16.5「フリートの一括診断」の FM 欄・docs/results-json.md の `fmTextState` / `fmVisionState`)。実呼び出しは常駐プロセスへ頼む。**FMCallAdmission を通さない** |
 | `FMLoadGenerator.swift` | `fleetest doctor --fm-load` の負荷測定。**FMCallAdmission を通さない**(測っている対象が門になるため) |
 
 - 生成を伴う FM 呼び出し(`ReplayAssist` / `OcclusionVerifier` / `TestbaseDrafter`)は
@@ -305,7 +317,7 @@ fleetest snapshot [--json] | tap | type | swipe | press | screenshot
 ```
 
 実行結果はシナリオ実行毎に `TestProjects/<name>/reports/scenario-*.md`(DS-10)へ自動出力される。
-集約・分析は別レイヤの `fleetest results list/summary/flaky/trend/devices/slow/response/insights/log`(DS-14)で行う。
+集約・分析は別レイヤの `fleetest results list/summary/flaky/trend/devices/slow/response/insights/log/frames`(DS-14)で行う。
 
 - **`bridge up` が起動するのは xcuitest ブリッジ(iOS)/デバイス内サーバ(Android)のみ**(in-app ブリッジを
   起動する経路は無い)。プロセスは常駐し、停止は `bridge down` か `devices down` を要する

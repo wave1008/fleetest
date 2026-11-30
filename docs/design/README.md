@@ -22,6 +22,7 @@
 ### [bridge.md](bridge.md) — 設計: アプリ操作ブリッジ
 
 - DS-4 アプリ操作ブリッジ(自作)設計
+- DS-8.7.1 Android の常駐ブリッジ(AndroidRunner)(history.md の DS-8.7 の続きだが、今のブリッジの契約を持つので bridge.md に置く)
 - DS-16 エミュレータ操作の gRPC 制御
 
 ### [webview.md](webview.md) — 設計: WebView とブラウザの中身
@@ -43,7 +44,7 @@
 - DS-11 テストプロジェクトと実行プロファイル
 - DS-13 実行の相乗りガードと launch 事前検査
 - DS-14 実行結果のファイルベース DB
-- DS-15 外部パッケージ配布と mint 配布の履歴
+- DS-15 外部パッケージ配布(mint 配布は採らない)
 
 ### [monitor.md](monitor.md) — 設計: デバイスモニター
 

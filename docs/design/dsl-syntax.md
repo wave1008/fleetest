@@ -270,7 +270,7 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   結合の強さは `&&` > `>>` > `||`。ラベルに `>>` `&&` `:right` `*` を含めるときは `=` エスケープ
   (`=A >> B`)。パースは失敗しない契約は不変
 - **木構造セレクタ(`:parent` / `:child` / `:sibling` 等)は実装しない**(2026-07-26 決定)。
-  `祖先 >> 子孫` のスコープでほぼ代替でき、語彙を増やすと生成側の誤用が増えるため。再提案しない
+  `祖先 >> 子孫` のスコープでほぼ代替でき、語彙を増やすと生成側の誤用が増えるため。再提案しない(祖先方向の `:parent` だけは保留 = DR-107)
 - **フローベース相対セレクタ(Shirates の `:flow` / `:input` / `:label` / `:inner` / `:vflow`)は
   実装しない**(2026-07-26 決定・再提案しない)。「ウィジェットを垂直位置でグループ分けし各行を
   左→右に走査」する規則は、**同じ行とみなす閾値という根拠の無い調整値**を1つ要求する
@@ -527,7 +527,7 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
 | `existAll` / `dontExistAll` を持たない | `exist` のチェーンで書く方が保守しやすく、要素ごとに `waitSeconds:` / `scroll:` を指定できる(DR-35・**再提案しない**) |
 | `clearInput` がソフトキー/Appium clear 機構ではない(xcuitest=末尾タップ+delete 連打 / inapp=first responder のテキスト置換(WebView の欄は全選択+削除1回で、確かめは呼び手が木で行う)/ Android=ACTION_SET_TEXT "") | キーボード要素を snapshot から除外しているため(pressEnter と同じ事情) |
 | キーボード可視の取得元がブリッジで違う(iOS xcuitest=AX ツリーの `.keyboard` ノード / iOS in-app=`UITextEffectsWindow` の可視判定 / Android=ホストが見る dumpsys の InputMethod window) | IME が別プロセスの window でアプリの a11y ツリーに出ないため(iOS の2経路の事情は下記「キーボードの観測と `hideKeyboard`」) |
-| `waitForDisplay` / `waitForClose` に `throwsException` が無い(タイムアウトは常に失敗として記録) | `optional:` を持たないのと同じ方針。空振りを許すと腐ったセレクタが緑のまま残る(2026-08-03 承認) |
+| `waitForDisplay` / `waitForClose` に `throwsException` が無い(タイムアウトは常に失敗として記録) | `optional:` を持たないのと同じ方針(DR-34)。空振りを許すと腐ったセレクタが緑のまま残る(2026-08-03 承認) |
 | `waitForClose` の expression 省略(Shirates の直前セレクタ再利用)は不可 | `lastElement`(暗黙の要素保持)があるので「概念が無い」は理由にならないが、**省略形は置かない** —— 待っている対象がソース上で読めなくなり、直前のコマンド次第で待ち先が変わる。値の読み出しと違って**待ちは何を待つかが読めることが要**(2026-08-03 承認の判断を維持) |
 | `waitForDisplay` の判定は `exist` と同じ可視性込み(Shirates は `safeElementOnly=false` のツリー存在判定) | コマンド名の意味(displayed)に沿い、既存の exists 検証機構をそのまま使う(2026-08-03 承認) |
 | 待ち系(`waitForDisplay`/`waitForClose`/`appIs`)のポーリング間隔が `PollBackoff`(100→1000ms)である(Shirates は 0.2s 固定) | ポーリングは既存機構の再利用が契約(PollBackoff.swift「コピペ禁止」)。既定の待ち秒数 15.0(`WAIT_SECONDS_ON_ISSCREEN`)は踏襲(2026-08-03 承認) |

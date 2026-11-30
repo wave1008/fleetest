@@ -25,11 +25,11 @@ VSCode 拡張のデバイスモニターの設計。
 - DS-18.2 監視への相乗り(`monitorRuns`)
 - DS-18.3 時刻は秒に直して運ぶ
 - DS-18.4 残り見積もり(新しい定数を1つも置かない)
-- DS-18.5 UI(ツールバー直下に常設。ユーザー決定 2026-09-20)
+- DS-18.5 UI(ツールバー直下に常設)
 - DS-18.6 実装の段
 - DS-18.7 やらないと決めたもの
-- DS-18.8 タコメーター(アクション/秒。ユーザー決定 2026-10-28)
-- DS-18.9 実行ログを CLI・他人・リモートの run にも流す(`monitorRunLog`。ユーザー決定 2026-10-28)
+- DS-18.8 タコメーター(アクション/秒)
+- DS-18.9 実行ログを CLI・他人・リモートの run にも流す(`monitorRunLog`)
 - DS-18.10 サーバー(compose.yaml)を run ボードに出す(`monitorRuns.services`)
 - DS-18.11 ジョブ(run の上の1階層。`monitorRuns.jobs`)
 
@@ -117,7 +117,7 @@ XCUITest ランナーは HTTP サーバだけ死んで xcodebuild 親が残る�
 - Android エミュレータは headless(-no-window)だと hw.gpu.mode=auto が SwiftShader(CPU描画)へ
   落ちるため **DeviceBooter は `-gpu host` で起動**(モーション時 qemu 約3コア→約1/3)。
   gfxstream+host Vulkan(MoltenVK)は `-gpu host` の時点で既定有効で、HWUI の Vulkan 化は
-  効果なし(DS-6 不採用表)
+  効果なし(PT-6 不採用表)
 - **ただし `-gpu host` が画面凍結(白フレーム固着)の根本原因**(headless + macOS 27 / emulator
   36.5.10。切り分け実測 2026-07-17。PT-7 参照)。swiftshader_indirect は免疫だが
   CPU 約3倍。そこで **基本 host・凍結が軽量修復で治らない個体だけ per-device で swiftshader_indirect
@@ -347,11 +347,11 @@ adb 接続は生きているがゲスト側が不健全(Wi-Fi 無効・ゲスト
     (例: performance-android は M1Max と M1Ultra の両方に "Pixel 10…-01"〜"-04")で**どちらの機械の行か判別できない**。レーン見出しの hover と
     同じ規則(`machine/name`)を1箇所に置いて両方から呼ぶ
   - **iOS ブリッジの実行前プレフライトは不採用**(DR-12): ウェッジ機で
-    `scenarioTimeout`(当時の既定 90s)を失うのを実行前の status 確認で回避する試み。①「item を取ってから
+    `scenarioTimeout`(当時の既定 90s・今の既定は 600s)を失うのを実行前の status 確認で回避する試み。①「item を取ってから
     5s×2 判定→振り直し+離脱」は 10台同時の AX スパイク(一過性の遅さ)で9台一斉離脱・freeze-retry
     上限到達の失敗まで発生、②「取る前に 2s 即断・無応答中は取らずに回復待ち(60s)」も負荷時の
     誤判定で品質が安定せず撤去。**ウェッジの検知は失敗後の事後チェック(bridgeUnreachable/
-    deviceUnreachable/deviceFrozen → 振り直し)のみで行う**(ウェッジ機の1件は 90s を失うが確実)。
+    deviceUnreachable/deviceFrozen → 振り直し)のみで行う**(ウェッジ機の1件は `scenarioTimeout` ぶん(当時の既定 90s・今の既定は 600s)を失うが確実)。
     再提案しないこと
   - **withDeadline は「先着で確定・遅い方を待たない」レースにする**: `withTaskGroup`+`cancelAll` にしてはならない。
     構造化並行はスコープ終端で全子タスクの完了を待つため、op(ウェッジ機への `status`=URLSession)が
@@ -364,7 +364,7 @@ adb 接続は生きているがゲスト側が不健全(Wi-Fi 無効・ゲスト
     **接続を受けたまま応答しない**ため、BridgeClient の既定 120s/リクエストに任せると status 確認・ウォームアップ・
     復帰 provision が 120s×N 直列に積み重なり、全シナリオ記録済みなのに run が数分〜十数分終わらない
     (実測: 8141/8142 への ESTABLISHED 固着で Test Explorer が 69/75 のまま停止)。対策: 死活確認は
-    withDeadline(タスクレース+cancelAll。URLSession await はキャンセルで解ける)で bridgeUnreachable=5s、
+    withDeadline(`DeadlineRace.first` の先着レース。下の「withDeadline は先着で確定」参照)で bridgeUnreachable=5s、
     warmup status=10s・snapshot=15s、復帰 provision(ProfileWorkerFactory.buildWorker)=60s に制限
   - **振り直しの監査記録(freezeRetries)**: 成功した振り直しはシナリオ記録に痕跡を残さない
     (discard 後に別ワーカーの pass で上書き)ため、`RunSummary.freezeRetries` に「シナリオ: 理由
@@ -464,8 +464,8 @@ adb 接続は生きているがゲスト側が不健全(Wi-Fi 無効・ゲスト
   動かさず見送る)。**blank-screen(CPU フォールバック再起動)と wifi 修復は inRun でも実行**(凍結はデータ汚染で
   即対応が要件、wifi は非破壊)。凍結で run のワーカーが壊れる分は DS-12.4 の requeue が回復する
 - **MCP と run の協調(mcp-lease)**(DR-14「避けて、足りなければ警告して使う」):
-  fleetest-mcp はデバイスを指すツールのたびに `.fleetest/mcp-<key>.lease`(`MCPDeviceLease`・鍵は run-lease と同じ)へ
-  `<pid> <開始時刻>` を書く。**生死は pid + 開始時刻**(時間の閾値を置かない —— run は印を避けるだけで断らないので、
+  fleetest-mcp はデバイスを指すツールのたびに `.fleetest/mcp-<鍵>@<pid>.lease`(`MCPDeviceLease`・鍵は run-lease と同じ)へ
+  `<pid> <開始時刻>` を書く(**ファイルは鍵×pid ごとに1つ**なので、1台を複数のセッションが触っても互いの印を消さない)。**生死は pid + 開始時刻**(時間の閾値を置かない —— run は印を避けるだけで断らないので、
   使い終わった後も MCP が生きている間は残る印の損は「そのデバイスを避ける」に収まる。開始時刻まで見るのは pid の再利用で
   印を生き返らせないため)。MCP は stdin EOF で自分の印を消し、死んだ印は `sweepStaleLeases` が掃除する。
   run(`run` / `api run` の両方)は、ほかのデバイスで本数ぶん足りるなら印のあるデバイスを**外す**
@@ -1021,7 +1021,9 @@ CLI 実行・他人の run・ランナー機で直に打たれた run は `inRun
 - **eta も記帳時点の値**(経過と同じ)。**拡張は残り時間を表示しない**(DR-238。割り振りが動的になり、見積もりが当たらない)。
   run の行は経過だけを進捗バーの左に出す(ユーザー決定。動画の切り出し中だけ、その進みを本数の右に添える)
 
-### DS-18.5 UI(ツールバー直下に常設。ユーザー決定 2026-09-20)
+### DS-18.5 UI(ツールバー直下に常設)
+
+ユーザー決定 2026-09-20。
 
 ```
 ┌ ▾ 実行中 2 ────────────────────────────────────────────────────────────┐
@@ -1170,7 +1172,9 @@ CLI 実行・他人の run・ランナー機で直に打たれた run は `inRun
   docs/results-json.md** で、実況のための欄を足すとそちらが汚れる。**記録(永続)と実況(揮発)を
   混ぜない** —— 突き合わせは台帳が持つ `runID` で足りる
 
-### DS-18.8 タコメーター(アクション/秒。ユーザー決定 2026-10-28)
+### DS-18.8 タコメーター(アクション/秒)
+
+ユーザー決定 2026-10-28。
 
 run ボードの見出しに、「実行状況」・全て展開の右から順に推移・数値・30段の LED バーを置く(3案のうち横長のタコメーターを
 採用し、並びはユーザーの見本に合わせた)。バーは幅固定で、見出しの幅に引き伸ばさない(ユーザー決定)。
@@ -1204,7 +1208,9 @@ run ボードの見出しに、「実行状況」・全て展開の右から順�
 - **色は VSCode のテーマに従う**(`body.vscode-dark` はネオンの発光、`vscode-light` は発光なしの計器調、ハイコントラストは
   テーマの色だけ)。発光は点いた段・数値・推移の線だけで、見出し行の地色と文字はテーマ色のまま。**数値の文字色はいちばん上に点いている段の色**(低・中・高。何も点いていなければ最下段の色。ユーザー決定)
 
-### DS-18.9 実行ログを CLI・他人・リモートの run にも流す(`monitorRunLog`。ユーザー決定 2026-10-28)
+### DS-18.9 実行ログを CLI・他人・リモートの run にも流す(`monitorRunLog`)
+
+ユーザー決定 2026-10-28。
 
 実行ログビューの行は、拡張が自分で起こした run の NDJSON(`runEvent`)からしか来なかった。run ボードと同じく
 **誰がどこから起こした run でも**、各マシンの監視が自分のマシンのイベントログを読んで流す。

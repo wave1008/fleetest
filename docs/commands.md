@@ -581,7 +581,7 @@ tap・長押し・`doubleTap`・ドラッグの始点は撃たずに失敗し、
 > **画像判定の絵の撮り方(iOS の inapp-boost モード)**: テキストの可視性検証・`findImage` / `existImage` / `imageIs`・`checkIsON` / `checkIsOFF` の
 > 分類器は、ふだん in-app の絵(キーボードとシステムアラートが写らない)で判定し、**判定に使う木がキーボードを申告しているとき**と
 > **そのフェーズで最初に SpringBoard に聞いた時点でアラートが前面にあったとき**(フェーズごとに1回・約 73ms。触る操作の照会の答えも使う)
-> だけ XCUITest で画面全体を撮る。`screenLooksLike` / `screenIs` は常に画面全体。xcuitest モード・Android は今までどおりそのブリッジの絵。判定は `FTCore.JudgmentCapture`・撮るのは `StepExecutor.judgmentScreenshot`。
+> だけ XCUITest で画面全体を撮る。`screenLooksLike` は常に画面全体。xcuitest モード・Android は今までどおりそのブリッジの絵。判定は `FTCore.JudgmentCapture`・撮るのは `StepExecutor.judgmentScreenshot`。
 > 見逃すもの(通知バナー等の他の覆い・フェーズの途中で出たアラート)は docs/user-docs/reference/testclass/text_visibility_check_ja.md の「制限」
 
 FMの画像推論の一部の中断は、元の20秒の期限に十分な残り時間があれば同じ入力で1回だけ再試行する。

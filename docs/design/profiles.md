@@ -17,14 +17,14 @@
 - DS-11.6 移行と後方互換
 - DS-11.7 シナリオのサンドボックス(Seatbelt・常に有効)
 - DS-13 実行の相乗りガードと launch 事前検査
-- DS-13.1 MonitorLease(占有ガード、B1)は撤去済み
+- DS-13.1 MonitorLease(占有ガード、B1)は置かない
 - DS-13.2 launch 事前検査(LaunchPreflightDriver)
 - DS-13.3 ライブ操作(`api live serve`)の宛先決定と門
 - DS-14 実行結果のファイルベース DB
 - DS-14.1 マージ安全性(設計の核)
 - DS-14.2 記録パス
 - DS-14.3 分析
-- DS-15 外部パッケージ配布と mint 配布の履歴
+- DS-15 外部パッケージ配布(mint 配布は採らない)
 
 ## DS-11 テストプロジェクトと実行プロファイル
 
@@ -365,7 +365,7 @@ Android 実機はグローバル設定が**永続的に**書き換わるので�
 `settle: false` のときだけ飛ばし、それ以外は上限 6s に縮める(/drag と /systemui/* も縮める: 縮めないと、知らせを返さないアプリで 60s 止まってランナーが起動し直される。走査 `RunnerQuiescenceCapCoverageTests` が上限の外の操作を落とす。/type・/clear の中の焦点のタップは待ちを飛ばす = 直後の打鍵の前の待ちと二重になり、/type 1回が 24s でホストの上限 20s を超えるため。/type の中だけ操作の**後**の待ち(isPreEvent == false)も飛ばす = `QuiescenceWait.capping(skipPostEvent:)`。完了は読み返しが値で確かめるので二重で、知らせを返さないアプリで /type が 7.8〜12.9s → 0.9〜1.8s)(/type・/clear・/pressEnter は前の待ちを飛ばさないが、待ちの上限だけ 6s に縮める = `QuiescenceWait.capping`。キーボード出現待ちを quiescence に頼るため飛ばせないが、上限が無いと落ち着かないアプリでは打鍵ごとに XCTest 既定の 60s を待つ)。契約:
 - **ワイヤ**: ホストが該当ステップの実行中、ブリッジへの HTTP リクエストに `X-FT-Settle: 0` を付ける(`BridgeAPI.settleHeader`)。
   ホスト側は `FlowStep.settle` → `StepExecutor.execute` が TaskLocal `SettleOverride.skip` に載せ、ブリッジクライアントが読む。
-  ブリッジの版は iOS `bridgeProtocolVersion` 165・Android `VERSION_CODE` 89。
+  導入したブリッジの版は iOS `bridgeProtocolVersion` v165・Android `VERSION_CODE` v89 から。
 - **ヘッダはそのステップの全要求に付く**ので、複数回スワイプするコマンド(スクロール探索・端送り)では**1本ごとのブリッジ側の待ちも飛ぶ**。
 - **各ブリッジの読み先**: XCUITest ランナーは XCTest の完了通知の待ち(`QuiescenceWait`)と、次の snapshot での木の整定の予約
   (`settlePending` → `captureSettled`)を外す。**GET /snapshot ではヘッダを見ない** —— `settlePending` を立てたのは前の操作(前のステップで
@@ -489,7 +489,7 @@ DeviceBooter.defaultLocale(実行プロファイルの locale が届くのは wi
    各エントリが `platform`/`machine`/実体(`name`/`osVersion`/`udid`/`avd`/`serial` 等)を直接持つので、
    「これは現在のマシンのデバイスか」で絞り込む工程は無い。**どのマシンへ実行を送るかは別の層が
    決める**(`FTRemote.RemoteDispatch` / `DeviceMachineGrouping` がホストごとのサブ実行に分ける。
-   DS-13)。enabled なエントリが1つも無ければエラー(`noEnabledDevices`)。(machine, name) の
+   RR-13「host はデバイス単位」)。enabled なエントリが1つも無ければエラー(`noEnabledDevices`)。(machine, name) の
    重複はエラー(`DeviceMachineGrouping.firstDuplicate`。別マシンの同名は許す)。実体を持たない
    エントリ(`DeviceSpec.lacksConcreteTarget`)は**止めずに警告**する(iOS は名前解決の既定へ
    落ちて別のデバイスで黙って走ることがあるため。既定に頼っている既存プロファイルを赤にしないための
@@ -733,7 +733,7 @@ docs/user-docs/reference/tools/mcp_server_ja.md §サンドボックスと承認
 デモ凍結事故(ライブモニター稼働中のシムへ外部 run が相乗り→ launch ハング→ 60s watchdog で
 ランナー死→ストリーム凍結)への備えは launch 事前検査(13.2)。相乗りの占有ガードは置かない(13.1)。
 
-### DS-13.1 MonitorLease(占有ガード、B1)は撤去済み
+### DS-13.1 MonitorLease(占有ガード、B1)は置かない
 
 「モニターが見ているデバイスへの外部 run を lease で拒否する」占有ガードは置かない
 (**テスト実行をモニターより優先する**方針 = DR-62)。
@@ -849,8 +849,10 @@ MCP の `ft_launch` と CLI の `fleetest launch` が持つ)。命令を足す�
 
 ## DS-14 実行結果のファイルベース DB
 
-シナリオ実行結果を git 管理下の `TestProjects/<name>/results/` に蓄積し、分散チーム(複数マシン・
-複数ブランチ)の結果をコミット・マージで合流させる。サーバ DB は使わない。
+シナリオ実行結果をファイルとして `TestProjects/<name>/results/` に蓄積する。**`results/` は .gitignore
+(録画に画面の文字が写るため。`ProjectScaffold.ensureGitignore`・ルート .gitignore)なので、結果は git では合流しない。**
+他のマシン・ブランチの結果が要るときは `results/runs/` の月ディレクトリを手で取り込む(下のレイアウトは追加専用なので
+パスが衝突せず、そのまま混ぜられる)。サーバ DB は使わない。
 
 ### DS-14.1 マージ安全性(設計の核)
 
@@ -858,30 +860,19 @@ MCP の `ft_launch` と CLI の `fleetest launch` が持つ)。命令を足す�
 runID = `<yyyyMMdd-HHmmss(UTC)>Z-<乱数8hex>`(マシン名は埋めない。埋めたホスト名が表示へ
 漏れ続けるため。衝突は乱数 8hex(2^32)で避ける。
 どの機械の run かは記録の `host` 欄が持つ)をディレクトリ名にするため、異なる実行は必ず
-別パスに書き、git 上は常に純粋な追加になる(同一秒の二重起動も乱数で分離)。JSONL 追記型は
+別パスに書き、手で取り込んでも(git に載せても)常に純粋な追加になる(同一秒の二重起動も乱数で分離)。JSONL 追記型は
 同一ファイルへの複数ブランチ追記で必ず衝突するため不採用。
 
-検証済み(2026-07-17): 2 ブランチで同一シナリオ集合を同時刻に実行→マージで、
+検証済み(2026-07-17。当時は `results/` を git 管理にしていた。今は gitignore): 2 ブランチで同一シナリオ集合を同時刻に実行→マージで、
 コンフリクトゼロ・全 run が合流・`fleetest results list` が統合結果を返すことを確認。
 
 - レイアウト: `results/runs/<YYYY-MM>/<runID>/run.json + scenarios/<シナリオID>.json`
-  (月別シャーディングで走査範囲を限定。間引きは月ディレクトリごと git rm)
+  (月別シャーディングで走査範囲を限定。間引きは月ディレクトリごと消す)
 - run.json のみ実行完了時に同一プロセスが 1 回上書き(finishedAt・集計)。finishedAt 欠落=
   未完了 run(クラッシュ検出に利用)。scenarios/ は追加専用(同一 run 内の再実行は `~2` 連番)
 - スキーマ詳細・フィールド一覧は **docs/results-json.md**(唯一の定義元。DTO は `RunRecord.swift`)。
   **`results/` は .gitignore なので、その中に置いた README は受け手に届かない**
   ドキュメントは docs/ に置く
-- **自動クローズの抑止は `StepExecutor.handlersSuppressed` の1箇所で判定する**。
-  ブロック形(`handlerSuppressionDepth`)と命令形(`handlersDisabled`)を**別に持つ**のは、
-  ブロック形が**1つの CAE ブロックの内側にしか置けない**ため —— 「`condition` で止めて
-  `expectation` で戻す」は命令形でしか書けない。`enableHandler()` はブロック形を解除しない
-  (ブロックは出口で必ず戻るので、内側から外すと入れ子の意味が壊れる)
-- **宣言された割り込みを閉じるのは `StepExecutor.dismissInterruption` の1箇所**。
-  `perform` を通らない条件判定(`ifCanSelect` / `repeatWhileCanSelect` = `FTDriveCore.canSelect`)は
-  `dismissDeclaredInterruption(in:)` から**同じ実装**を呼ぶ。**2つ目の実装を書かない** ——
-  判定が割れると「操作は閉じるのに条件判定は閉じない」という、失敗ではなく**誤った経路**として
-  現れる形になる(受け手が実際に踏んだ)。条件判定は**1回を1ステップとして数え直す**
-  (`beginInterruptionScope`)—— 直前のステップが上限まで閉じていると1回も閉じられない
 - **失敗の素性は事実だけ**: `failedSteps` に `section`(フェーズ)・`command`・
   `failureKind`(`StepFailureKind`)・`notes` を載せ、run.json に `workerAnomalies` を載せる。
   **「環境要因の失敗」の分類は置かない** —— アプリが重いのかマシンが混んでいるのかツールには
@@ -907,7 +898,7 @@ trigger)は CLI エントリでしか分からないため、`RunRecorder` を C
 ### DS-14.3 分析
 
 - 集計は `Sources/FTCore/RunResultsQuery.swift` の純関数に集約(閾値定数も同ファイル冒頭)。
-  CLI(`fleetest results list/summary/flaky/trend/devices/slow/insights/log/response`)と
+  CLI(`fleetest results list/summary/flaky/trend/devices/slow/insights/log/response/frames`)と
   拡張向け `fleetest api results`(1 行 JSON)の両方がこれを使う
 - ダッシュボード: デバイスモニターの「ダッシュボード」タブ
   (`vscode-fleetest/src/monitorDashboardController.ts` + `src/webview/dashboard/`)。
@@ -917,7 +908,7 @@ trigger)は CLI エントリでしか分からないため、`RunRecorder` を C
   しない(git 履歴とマージ安全性を壊すため)
 - `fleetest api results` の出力キャッシュと `RunRecordPack` がある(契約・無効化の条件は docs/results-json.md が唯一の定義元)
 
-## DS-15 外部パッケージ配布と mint 配布の履歴
+## DS-15 外部パッケージ配布(mint 配布は採らない)
 
 **現状(正典)**: onboarding の既定は**外部パッケージ構成**(受け手ディレクトリを `fleetest init` で
 テストパッケージ化し、Projects は受け手側に住む。fleetest は横に clone した「ツール」=

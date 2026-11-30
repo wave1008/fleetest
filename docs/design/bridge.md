@@ -9,6 +9,7 @@
 ## 目次
 
 - DS-4 アプリ操作ブリッジ(自作)設計
+- DS-8.7.1 Android の常駐ブリッジ(AndroidRunner)
 - DS-16 エミュレータ操作の gRPC 制御
 
 ## DS-4 アプリ操作ブリッジ(自作)設計
@@ -1205,8 +1206,8 @@ PT-3.34。
 **エンドポイント契約**: `POST /waitForSettle` に `{region?, quietMs, timeoutMs}` →
 `{settled, elapsedMs, frames, lastChangeRegion?}`。`region` 省略 = 画面全体。`settled` は窓(`quietMs`)のあいだ範囲の画素が1つも変わらなかったか、
 `frames` は撮った枚数、`lastChangeRegion` は最後に画素が変わった矩形(失敗文言 `last change at x, y, w×h` の元)。
-**判定はブリッジの中で完結し、画像はホストへ出さない**(転送は撮影より高い。PT-3.34)。ブリッジの版は iOS `bridgeProtocolVersion` 174・
-Android `VERSION_CODE` 100。XCUITest ランナーと Android ブリッジが持ち、**in-app ブリッジは持たない**。
+**判定はブリッジの中で完結し、画像はホストへ出さない**(転送は撮影より高い。PT-3.34)。導入したブリッジの版は iOS `bridgeProtocolVersion` v174・
+Android `VERSION_CODE` v100 から。XCUITest ランナーと Android ブリッジが持ち、**in-app ブリッジは持たない**。
 
 **2段**(`waitSeconds` は `selector` の要素の解決と両段を合わせた上限。解決に使った分を引いた残りで画像の段、その残りで木の段。
 実装は `StepExecutor+WaitForSettle.swift`、判定の純粋関数は `WaitForSettleJudgement.swift`):

@@ -390,6 +390,18 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
   「毎回出続けている」異常に気付けなくなる。1ステップで閉じるのは最大10回まで(`maxDismissals:`。
   閉じても消えない相手で無限に回らないため)
 
+- **自動クローズの抑止は `StepExecutor.handlersSuppressed` の1箇所で判定する**。
+  ブロック形(`handlerSuppressionDepth`)と命令形(`handlersDisabled`)を**別に持つ**のは、
+  ブロック形が**1つの CAE ブロックの内側にしか置けない**ため —— 「`condition` で止めて
+  `expectation` で戻す」は命令形でしか書けない。`enableHandler()` はブロック形を解除しない
+  (ブロックは出口で必ず戻るので、内側から外すと入れ子の意味が壊れる)
+- **宣言された割り込みを閉じるのは `StepExecutor.dismissInterruption` の1箇所**。
+  `perform` を通らない条件判定(`ifCanSelect` / `repeatWhileCanSelect` = `FTDriveCore.canSelect`)は
+  `dismissDeclaredInterruption(in:)` から**同じ実装**を呼ぶ。**2つ目の実装を書かない** ——
+  判定が割れると「操作は閉じるのに条件判定は閉じない」という、失敗ではなく**誤った経路**として
+  現れる形になる(受け手が実際に踏んだ)。条件判定は**1回を1ステップとして数え直す**
+  (`beginInterruptionScope`)—— 直前のステップが上限まで閉じていると1回も閉じられない
+
 ### 共通ステップとライフサイクル
 
 - **`group("名前") { }`** は記録の見え方だけを変える(実行・失敗セマンティクスは素の列と同一)。
@@ -415,14 +427,16 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
   **run 共有の `RunSharedSession`**(メモと `beforeAll` の状態。1 run に 1 つ)と、
   **1 run × レーンキー(デバイス)ごとの `RunDeviceSession`**(`setUpDevice` / `tearDownDevice` の済み印)。
   子は `--device-session-stdin` で起動され、**stdin の 1 行目**に `DeviceSessionHandoff`(その時点のメモの写し +
-  `runSetUpDevice` + `runBeforeAll`)を受け取る(制御コマンドの読み手より先に読む)。子→親は `ScenarioEvent` の
-  `memoWrite` / `memoClear` / `deviceSetUp` / beforeAll の開始・結果を**片道通知**(応答なし)で送り、`ScenarioHost.run` が
+  `runSetUpDevice` + `runBeforeAll` + ロックの扱い `lockAccess` / `lockWaitCapSeconds` / `lockOwnerToken`)を受け取る(制御コマンドの読み手より先に読む)。子→親は `ScenarioEvent` の
+  `runMemoWrite` / `runMemoClear` / `deviceSetUp` / beforeAll の開始・結果を**片道通知**(応答なし)で送り、`ScenarioHost.run` が
   横取りして状態へ反映する(`fleetest api` の NDJSON 契約には出さない)。メモは run 共有なので、シナリオが受け取るのは
-  起動時点の写しで、走行中の他デバイスの書き込みは見えない(書き込みの直列化・ロックなし)。
+  起動時点の写しで、走行中の他デバイスの書き込みは見えない(書き込みの排他は持たない = DR-208)。
+  **run メモはマシンをまたいで揃う**: 各マシンの親が自分の書き込みをすぐ反映し、発行元(`RunMemoHub`)が届いた順に振った通し番号つきで
+  全マシンへ配り返した分で並べ直す(`RunMemoStore`)。保証は「書き込みは消えない・同じマシンでは自分の書き込みが次のシナリオから見える・最後は全マシンで同じ順にそろう」まで。
   **`beforeAll` は 1 run × 1 クラスで 1 回**: そのクラスの最初のシナリオの子が走らせ(`runBeforeAll = true` を受ける)、
   走っている間、同じクラスのシナリオを受け取った他デバイスの親は終わるまで待つ(待ちはシナリオの所要・タイムアウトに数えない)。
   開始後に失敗・子が落ちたら撃ち直さず、そのクラスの残りは走らせずに失敗として記録する。beforeAll の開始前にそのシナリオが
-  終わった場合(起動失敗等)は別のデバイスが引き継ぐ。run が複数のマシンに分かれるとマシンごとに別の状態になる。
+  終わった場合(起動失敗等)は別のデバイスが引き継ぐ。`beforeAll` / `setUpDevice` の状態は、run が複数のマシンに分かれるとマシンごとに別になる(メモは上のとおり揃う)。
   **`afterAll` は 1 run × 1 クラスで 1 回・全デバイスの仕事の後**: 各シナリオの子が開始時に afterAll の申告を出し
   (`afterAll` "declared"。親はその OS を添えて `RunSharedSession` に貯める)、親は全レーンの合流後(各デバイスの
   tearDownDevice の後)に `ScenarioHost.runAfterAlls` で `--after-all-only` の専用の子を1クラス1本起こす。走らせる先は
