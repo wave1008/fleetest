@@ -195,7 +195,7 @@
 - [scrollToBottom() の後に非同期で足される末尾の行](../commands/scroll_ja.md#注意点) — 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗・再試行ボタン等)は窓の下に残ることがあります。`exist(..., scroll: .down)` や `tap(..., scroll: .down)` で探します。
 - [Android で縦の一覧の上から枠なしで横にスワイプすると行を押すことがある](../commands/scroll_ja.md#注意点) — 横のスワイプは画面の中ほどから始まるためです。横に送る領域は `scrollFrame:` で指定します。
 - [Android の画面最下端の帯にかかった `scrollFrame:` は帯より上でスワイプする](../commands/scroll_ja.md#注意点) — 枠の全体が帯の中ならスワイプせずに失敗します。先に画面を送って枠を帯より上へ出します。
-- [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じることがあります(人が同じようにスワイプしても閉じることがあります)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中を送るときは `scrollFrame:` で中の一覧を指定します。
+- [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じることがあります(人が同じようにスワイプしても閉じることがあります)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中をスクロールするときは `scrollFrame:` で中の一覧を指定します。
 
 ### select, lastElement
 - [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。

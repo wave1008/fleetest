@@ -514,7 +514,7 @@ tap("OK")
 select("#txt_dialogs_result").textIs("alert=ok")
 ```
 
-**現時点の制約**: Android でダイアログを開いたまま枠なしでスワイプする(`scrollDown()` 等)と、スワイプの始点がダイアログの窓の外になり、窓の外へのタッチでダイアログが閉じることがあります(人が同じようにスワイプしても閉じます)。そのステップには「the swipe started outside the window in front」の注記が付きます。ダイアログの中を送るときは `scrollFrame:` で中の一覧を指定します。
+**現時点の制約**: Android でダイアログを開いたまま枠なしでスワイプする(`scrollDown()` 等)と、スワイプの始点がダイアログの窓の外になり、窓の外へのタッチでダイアログが閉じることがあります(人が同じようにスワイプしても閉じることがあります)。そのステップには「the swipe started outside the window in front」の注記が付きます。ダイアログの中をスクロールするときは `scrollFrame:` で中の一覧を指定します。
 
 | フレームワーク | 部品・差分 |
 |---|---|

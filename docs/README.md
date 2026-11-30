@@ -48,7 +48,7 @@
 | [verification/README.md](verification/README.md) | 索引 | 検証の罠と規律の節を探すとき |
 | [verification/constraints.md](verification/constraints.md) | 手順 | 不可解な挙動に当たったとき・同じ制約を踏みそうな変更をする前(iOS・Android・FM の制約と回避) |
 | [verification/triage.md](verification/triage.md) | 手順 | テストが全滅したとき・成功なのに失敗と出るとき・操作が効かないとき |
-| [verification/judgment.md](verification/judgment.md) | 手順 | flake・性能を判定するとき・A/B を取るとき |
+| [verification/judgment.md](verification/judgment.md) | 手順 | flake・性能を判定するとき・A/B を取るとき・残件の検証を見積もるとき |
 | [verification/testing.md](verification/testing.md) | 手順 | 検知やテストを足すとき・原因を調べるとき |
 | [verification/operations.md](verification/operations.md) | 手順 | E2E・実機・録画の検証を回すとき |
 | [performance-tuning/README.md](performance-tuning/README.md) | 索引 | 性能の節を探すとき |

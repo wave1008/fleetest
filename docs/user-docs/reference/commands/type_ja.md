@@ -64,7 +64,7 @@ field.type("alice")                // type("#login_id", "alice") と同じ
   ✅ type "abc"(typed into textField (the tree showed no focused field after the preceding tap))
   ```
 
-  この復帰処理は**タップ直後のツリー1枚だけ**を見て、入れ先は「叩いた要素そのもの」か
+  この復帰処理は**タップ直後のツリー1枚だけ**を見て、入れ先は「タップした要素そのもの」か
   「その中のただ1つの入力欄」に限られます(入力欄が2つ以上あるときは何もしません)。
   発生したことは注記 `type-focus-recovered` に残ります。それでも入らないとき(欄が
   一意に決まらない等)はセレクタ形で書いてください —— `type(sel, "文字列")` は解決・

@@ -58,7 +58,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   container (Material's `TextInputLayout`) wrapping the actual field (`TextInputEditText`), and
   the `#id` frequently resolves to the container. Tapping the container does not always move
   focus into the field inside it. When `type` finds that focus did not land in a field after the
-  preceding `tap`, it locates the field by name and types into it instead:
+  preceding `tap`, it types into the field itself instead (the tapped element, or the single field inside it):
 
   ```
   ✅ type "abc"(typed into textField (the tree showed no focused field after the preceding tap))
