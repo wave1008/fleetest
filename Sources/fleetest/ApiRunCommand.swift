@@ -235,7 +235,7 @@ struct ApiRunCommand: AsyncParsableCommand {
         RunEnvironment.apply(noProfileSettings)
 
         let testProject = try ScenarioHost.project(named: common.project)
-        try common.rejectIfRunnerClone(project: testProject, runner: runner, dryRun: dryRun)
+        try common.rejectIfRunnerClone(project: { testProject }, runner: runner, dryRun: dryRun)
         // 親が送ったビルド済みのシナリオ実行バイナリ(あれば)。ビルド・一覧・実行のどれより前に登録する(stdout は NDJSON 専用)
         prebuilt.install(project: testProject, log: { logStderr($0) })
 

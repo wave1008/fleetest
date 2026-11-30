@@ -19,6 +19,7 @@ final class RunnerCloneProjectGuardWiringTests: XCTestCase {
                            "\(path) がランナーのクローンの検査を1回呼んでいない")
             XCTAssertTrue(code.contains("runner: runner, dryRun: dryRun)"), "\(path): --runner と dry-run を渡していない")
             XCTAssertFalse(code.contains("RunnerCloneProjectCheck.rejectIfRunnerClone"), "\(path): 共通の検査を通さずに直に呼んでいる")
+            XCTAssertFalse(code.contains("if !dryRun { try common.rejectIfRunnerClone"), "\(path): dry-run の門は共通の検査の中の1箇所")
         }
         let common = try source("Sources/fleetest/RunCommonOptions.swift")
         XCTAssertTrue(common.contains("guard !dryRun else { return }"), "検査は dry-run を除いた分岐の中")
