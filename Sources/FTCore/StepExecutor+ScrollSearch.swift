@@ -902,6 +902,14 @@ extension StepExecutor {
         }
     }
 
+    /// シートを広げるドラッグの後に一覧が伸びたか。**前後とも画面と重なる部分で比べる**(`before` は画面と交わった枠)。
+    /// 広げた後だけ素の枠で比べると、画面の下へはみ出した一覧(E2EY-RN の半分のシートの `#list_queue` 568..1176)は
+    /// 広がらなくても 306 → 608 に「伸びた」と読み、失敗文が事実と違う「the sheet was expanded」を言った
+    static func sheetExpandGrew(before: FTRect, after: FTRect?, screen: FTRect) -> Bool {
+        guard let after, let visible = ScrollGeometry.intersection(after, screen) else { return false }
+        return visible.height > before.height + 1
+    }
+
     /// スナップショット中の webView コンテナ(ヒントのドラッグ領域)。無ければ nil
     static func webViewContainer(in snapshot: SnapshotResponse) -> FTRect? {
         snapshot.elements.first(where: { $0.type == "webView" })?.frame
@@ -1781,8 +1789,8 @@ extension StepExecutor {
                             swipes += 1
                             scrollTraceLastSend = "sheet-expand-drag"
                             let expanded = try await settledSignature(phase: &phase).snapshot
-                            if let grown = scrollContainer(step: step, in: expanded, vertical: true),
-                               grown.height > frame.height + 1 {
+                            if Self.sheetExpandGrew(before: frame, after: scrollContainer(step: step, in: expanded, vertical: true),
+                                                    screen: expanded.screen) {
                                 if pendingScrollFrameNote == nil {
                                     pendingScrollFrameNote = "the list sat in a partially open sheet and did not move,"
                                         + " so the sheet was expanded by a drag inside the scrollFrame first"

@@ -26,8 +26,8 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-454・OI-459 |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 8 | OI-451・OI-452・OI-453・OI-455・OI-456・OI-457・OI-458・OI-460 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 3 | OI-454・OI-457・OI-459 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-451・OI-452・OI-453・OI-455・OI-456・OI-460 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
@@ -59,6 +59,23 @@
 出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の ilocal F4
 - 観測: MCP 3/3 が partial=cover(警告は付く)・DSL は partial=row_q_03。Android の View の MCP は「見えている部分を使った」と言って正しく押す(alocal)
 - 次の一手: iOS の in-app の MCP の ft_tap が、DSL の覆われた対象の見えている部分を押す判定(`TapTargetGeometry.coveredTouch`)を通っているかを確かめ、通っていなければ共有する
+
+### OI-457 RN の E2EY-RN の半分のシートで、型だけの `scrollTo("#queue_row_28", scrollFrame: ".scrollView")` が「matched nothing」で払わずに赤
+- 状態: 再現済み
+- 確認: 1e1eb84c7(2026-11-30)
+- 属性: 着手可
+- 運用: 回避可 — `scrollFrame: "#list_queue"` で名指す
+- 優先度: 中 — 型どおりに書くと赤
+
+出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の ilocal F2
+- 観測: 注記 `scroll-frame-missing`(swipes=0)・`xcuitest-tree-no-match` の注記は無い。MCP では type=scrollView の枠が2つ見える(0,168 402x672 id 無し / #list_queue)
+- 原因の観測: 材料不足(in-app の木で型が other か・XCUITest の木の照会が走ったか・d2ab3bff3 の門で外れたかが注記から分からない)
+- 直しとの関係: d2ab3bff3(XCUITest の木で解いた枠は in-app の同じ枠に scrollable があるときだけ払う)の退行の可能性(シートの一覧は XCUITest と in-app で枠が割れうる。未確認)
+- 次の一手: 同じ画面の in-app と XCUITest の木を採り、`.scrollView` の候補の枠と in-app の scrollable の枠を突き合わせる
+- 測定(2026-11-30 夕・手元 -06・同じ画面に一時の出力を入れて1回): 「matched nothing」は再現せず、今回は「nothing moved」で赤。XCUITest の木の `.scrollView` の候補は2つ(シートの裏の本文の一覧 0,168 402x672・`#list_queue` 0,568 402x608)で、
+  in-app の木にも同じ枠の scrollable がそれぞれある = d2ab3bff3 の門は通る(退行ではない)。先頭の一致 = シートの裏の本文の一覧を選び、手前のシートが覆っているので払っても動かない
+- 次の一手: 型だけの指定が複数に当たり、塗り順が本物の木(RN・UIKit)で先頭が一覧の外の手前の層(`DragStartFrontLayer` と同じ見分け)に覆われているなら、覆われていない候補へ移す
+- 検証の所要(11/30): 約15分
 
 ## 要測定
 
@@ -125,32 +142,6 @@
 - 観測: 畳んだ状態の `tap("#row_main_08", scroll: .down)` が 0.42 秒で「lands on button "Sheet Grabber" … scroll the other way」で赤(3 run とも)。半分のシートでは `tap("#row_main_14", scroll: .down)` が1回払って中身が動かない(contentEverMoved=false)のに found で終わって赤。`scrollTo("#row_main_08")` は 0.12 秒で送らずに ✅ → 続く tap が赤(OI-412 と同じ形)
 - 原因の観測: trace の容器が画面の下端 874 まで = シートの裏を含む全高。SwiftUI の in-app の木は塗り順が無いので、44c17b720(窓から手前の層を外す)の対象外 = 推測(確かめていない)
 - 次の一手: 同じ画面の in-app の木で、シートの層と一覧の容器の枠・塗り順の有無を採る
-
-### OI-457 RN の E2EY-RN の半分のシートで、型だけの `scrollTo("#queue_row_28", scrollFrame: ".scrollView")` が「matched nothing」で払わずに赤
-- 状態: 再現済み
-- 確認: 1e1eb84c7(2026-11-30)
-- 属性: 要測定
-- 運用: 回避可 — `scrollFrame: "#list_queue"` で名指す
-- 優先度: 中 — 型どおりに書くと赤
-
-出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の ilocal F2
-- 観測: 注記 `scroll-frame-missing`(swipes=0)・`xcuitest-tree-no-match` の注記は無い。MCP では type=scrollView の枠が2つ見える(0,168 402x672 id 無し / #list_queue)
-- 原因の観測: 材料不足(in-app の木で型が other か・XCUITest の木の照会が走ったか・d2ab3bff3 の門で外れたかが注記から分からない)
-- 直しとの関係: d2ab3bff3(XCUITest の木で解いた枠は in-app の同じ枠に scrollable があるときだけ払う)の退行の可能性(シートの一覧は XCUITest と in-app で枠が割れうる。未確認)
-- 次の一手: 同じ画面の in-app と XCUITest の木を採り、`.scrollView` の候補の枠と in-app の scrollable の枠を突き合わせる
-
-### OI-458 RN の E2EY-RN の半分のシートで、キューの探索の失敗文が「the sheet was expanded by a drag inside the scrollFrame first」と言うのに、失敗時の木はシートが half のまま・一覧も動いていない
-- 状態: 再現済み
-- 確認: 1e1eb84c7(2026-11-30)
-- 属性: 要測定
-- 運用: 要注意 — 失敗文の「伸ばした」は事実と違うことがある
-- 優先度: 中 — 帰属が事実と違う(赤になる側)
-
-出典: 探索的テスト(2026-11-30 午後の6周目・版 1e1eb84c7・`_work/explore-20261130b/`)の ilocal F3・iultra F2
-- 観測: `scrollTo("#queue_row_25", scrollFrame: "#list_queue")`(ilocal 6/6)・`withScrollDown(scrollFrame: "#list_queue") { tap("#queue_row_12") }`(iultra 4/4)が赤。どちらも sheet=half のまま。MCP では一覧の上の drag で伸びず、見出し `トラック 1` の上の drag で `sheet=expanded` になる(SUT の契約は「キューを上へ払うと伸びる」)。SwiftUI の E2EY-iOS は同じシナリオが緑
-- 原因の観測: 材料不足(「伸ばす払い」の始点・向きと、伸びなかった事実を失敗文が確かめているかはコードを読んでいない。SUT 側で一覧の上の払いが伸ばさないことは MCP で観測)
-- 直しとの関係: 不明(f181c8efb で RN の包みの広さを写した後に枠の扱いが変わった可能性は推測)
-- 次の一手: 伸ばす払いの始点・向きと、その前後の sheet の echo を trace に採る
 
 ### OI-460 木に居て画面の下端に少しだけかかった行への `tap(sel, scroll: .down)` が、失敗文で「element not found」と言う(探索の記録はその行の枠を示している)
 - 状態: 再現済み
