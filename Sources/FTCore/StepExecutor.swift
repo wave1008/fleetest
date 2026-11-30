@@ -1306,6 +1306,8 @@ public final class StepExecutor {
     /// **撃った直後に消費して持ち越さない**(ドライバの控えは読むまで残るので、残すと次の tap/type の説明に付く
     /// = executeDirectType の doc の罠)。探索の最後に代入される scrollSearchNote とは別に持つ(上書きされない)
     var swipeBridgeNoteThisStep: String?
+    /// `scrollPath` が最後に作った払いとその木の画面(`swipeWithFallback` が Android の下端のジェスチャ帯を避ける。同じ払いのときだけ使う)
+    var lastScrollPathScreen: (path: FTSwipePath, screen: FTRect)?
     /// checked / notChecked が**チェック状態を観測したか**(execute が StepOutcome に載せる)。
     /// executeAssert は Status しか返さないためインスタンス変数で受け渡す
     /// (StepExecutor+Assert.swift の executeAssertChecked から書くため internal)。
@@ -1741,7 +1743,6 @@ public final class StepExecutor {
         return abs(delta) > 1 ? delta : nil
     }
 
-
     /// **報告された frame の中心が容器の外に落ちるとき、実際に見えている部分の矩形**を返す。
     /// 判定の本体は `TapTargetGeometry.visibleTapRect`(MCP の ft_tap と共有)。理由・実測はそちらの doc。
     /// 中心が容器の中なら nil = ref でタップする(ブリッジが frame の中心へ解決)。
@@ -1937,7 +1938,6 @@ public final class StepExecutor {
             return
         }
     }
-
 
     /// 割り込みの数え直し(1ステップ = 1スコープ)。`execute` と、`perform` を通らない
     /// 条件判定の入口(`beginInterruptionScope`)が共有する

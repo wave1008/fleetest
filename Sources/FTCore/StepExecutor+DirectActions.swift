@@ -379,6 +379,7 @@ extension StepExecutor {
                let stroke = path ?? ScrollGeometry.flickPath(
                     container: element.frame, viewport: settled.snapshot.screen, kind: FlickKind.edge(for: direction),
                     startMarginRatio: FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: vertical)) {
+                let stroke = try await clearingBottomGestureBand(stroke, frame: element.frame, screen: settled.snapshot.screen)
                 let viaTypeDriver = try await dragWithFallback(path: stroke, durationSeconds: FlowStep.defaultFlickDurationSeconds,
                                                                phase: &phase)
                 // フリングは慣性を残す = 次のステップが吸収する(swipeWithFallback と同じ印)
@@ -536,6 +537,9 @@ extension StepExecutor {
                 if path == nil, step.scrollFrame != nil || step.scrollFrameRect != nil {
                     pendingScrollFrameNote = "the specified scrollFrame resolved but leaves"
                         + " nothing to move, so the whole screen was swiped"
+                }
+                if let built = path {
+                    path = try await clearingBottomGestureBand(built, frame: container, screen: snapshot.screen)
                 }
             }
         }

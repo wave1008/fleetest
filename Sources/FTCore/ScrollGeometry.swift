@@ -188,6 +188,29 @@ public enum ScrollGeometry {
         return (limit - 1, true)
     }
 
+    /// スクロールの払い(`path`)の始点が下端のジェスチャ帯の中なら、帯の外へ寄せた払いを返す。帯の外・帯の幅 0 ならそのまま。
+    /// 横の払いは y を「払う枠(`frame`)のうち帯より上に見えている部分」の中央へ動かす(画面の縁にかかった横の棚の
+    /// 中心が帯の中 = Pixel 3a の帯 2132〜・E2EY-CMP の `#shelf_6` の中心 2173 を払ってアプリが切り替わった)。
+    /// 縦の払いは始点だけを帯の上端の 1px 上へ寄せる(`clearingBottomGestureBand(y:)` と同じ規約)。
+    /// 枠が帯より上に出ていない・寄せると `minUsableDistance` に足りないときは `path` が nil(帯の中を払うしかない = 撃たない)
+    /// `frame` は払う枠そのもの(`path.region` に頼らない = flickPath は region を載せない)
+    public static func clearingBottomGestureBand(path: FTSwipePath, frame: FTRect, screen: FTRect,
+                                                 bottom: Double) -> (path: FTSwipePath?, moved: Bool) {
+        guard bottom > 0 else { return (path, false) }
+        let limit = screen.y + screen.height - bottom
+        guard path.fromY >= limit else { return (path, false) }
+        var out = path
+        if abs(path.toY - path.fromY) < 1 {
+            guard let area = intersection(frame, screen), limit - area.y >= 1 else { return (nil, true) }
+            let top = area.y
+            out.fromY = (top + limit) / 2
+            out.toY = out.fromY
+            return (out, true)
+        }
+        out.fromY = limit - 1
+        return (out.distance >= minUsableDistance ? out : nil, true)
+    }
+
     /// 座標ドラッグの始点が左右の戻るジェスチャの帯(画面の物理端から `left` / `right` px)の中なら、帯の内側の 1px へ寄せる。
     /// 帯の幅が 0 なら何もしない。終点は寄せない(`clearingBottomGestureBand` と同じ規約)。DSL の swipePointToPoint と
     /// MCP の ft_drag が共有する(帯の中から始めた払いは OS の「戻る」に取られる。E2EX-CMP のドロワーを x=3 から引く払いで再現)

@@ -272,6 +272,7 @@ extension StepExecutor {
             pendingScrollFrameNote = "the specified scrollFrame resolved but leaves nothing to move,"
                 + " so the whole screen was swiped"
         }
+        if let path { lastScrollPathScreen = (path, screen) }
         return path
     }
 

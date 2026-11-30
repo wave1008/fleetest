@@ -194,6 +194,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A scroll in iOS inapp-boost mode has no inertia](../commands/scroll.md#notes) — one swipe moves less than in xcuitest (MCP), about half on SwiftUI, UIKit and React Native, so a tap or exist written after scrollDown() on the assumption that the element is now visible can differ between the modes; reach it with scrollTo or tap(scroll:) (the search counts distance, so if it reached while writing it reaches in the real run). Close the keyboard first.
 - [Rows appended asynchronously after `scrollToBottom()`](../commands/scroll.md#notes) — the edge is judged when the screen stops moving, so a row added to the end afterwards (a load error, a retry button) can still be below the window; look for it with `exist(..., scroll: .down)` or `tap(..., scroll: .down)` instead of assuming the end is on screen.
 - [On Android, an unframed horizontal swipe over a vertical list can tap a row](../commands/scroll.md#notes) — horizontal swipes start around the middle of the screen; name the horizontal area with `scrollFrame:`.
+- [On Android, a `scrollFrame:` in the bottom gesture band is swiped above the band](../commands/scroll.md#notes) — a frame wholly inside the band fails without a swipe; scroll the screen first so the frame comes up above the band.
 
 ### select, lastElement
 - [`select` never fails by itself](../commands/select.md#notes) — a missing element becomes an empty element; only chained commands such as `.textIs(...)` can fail the step.

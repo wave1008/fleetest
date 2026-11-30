@@ -740,6 +740,10 @@ extension StepExecutor {
         // **path の無い払い(= ブリッジ既定の全画面)は、キーボードが出ているとその上を通る**(Android の Gboard は滑らせ入力で
         // 単語が欄へ入る)。キーボードの帯を除いた軌跡を与え、作れなければ副作用なく閉じる。木を渡さない呼び手は従来どおり
         var path = requestedPath
+        if let requestedPath, let recorded = lastScrollPathScreen, recorded.path == requestedPath {
+            path = try await clearingBottomGestureBand(requestedPath, frame: requestedPath.region ?? recorded.screen,
+                                                       screen: recorded.screen)
+        }
         if let keyboardSnapshot, let keyboardStep {
             path = try await keyboardSafePath(requestedPath, direction: direction, in: keyboardSnapshot,
                                               step: keyboardStep, phase: &phase)
@@ -782,6 +786,25 @@ extension StepExecutor {
         }
     }
 
+    /// Android の下端のジェスチャ帯(ホーム・アプリ切替)の中から始まるスクロールの払いを帯の外へ寄せる(`ScrollGeometry.clearingBottomGestureBand(path:)`)。
+    /// 寄せられない(枠が帯より上に出ていない)なら撃たずに断る —— 帯の中の払いはアプリを背面へ回す
+    func clearingBottomGestureBand(_ path: FTSwipePath, frame: FTRect, screen: FTRect) async throws -> FTSwipePath {
+        guard isAndroid, let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return path }
+        let cleared = ScrollGeometry.clearingBottomGestureBand(path: path, frame: frame, screen: screen, bottom: band.bottom)
+        guard cleared.moved else { return path }
+        guard let moved = cleared.path else {
+            throw ScrollSwipeInBottomGestureBand(limit: screen.y + screen.height - band.bottom)
+        }
+        if swipeBridgeNoteThisStep?.contains(Self.scrollStartBottomBandNote) != true {
+            swipeBridgeNoteThisStep = [swipeBridgeNoteThisStep, Self.scrollStartBottomBandNote].compactMap { $0 }
+                .joined(separator: " / ")
+        }
+        return moved
+    }
+
+    static let scrollStartBottomBandNote = "the swipe was moved above the Android bottom gesture band (home / app switch)"
+
+
     /// swipe の応答の注記(`/scrollAction` の「入れ子の容器へ送った」等)を**撃った直後に消費**して
     /// このステップの `swipeBridgeNoteThisStep` へ合流する。同じ注記の繰り返し(長い探索)は1回だけ残す
     private func consumeSwipeBridgeNote(from acting: AppDriver) {
@@ -796,5 +819,15 @@ extension StepExecutor {
     public func settleAfterDeviceChange() async {
         var phase = PhaseAccumulator()
         _ = try? await settledSignature(phase: &phase)
+    }
+}
+
+/// スクロールの払いが Android の下端のジェスチャ帯の中にしか置けず、ツールが撃たずに断った(ブリッジは何も受け取っていない)。
+/// 失敗の素性(`StepFailureKindProviding`)は名乗らない —— 合う種類が無い(引数の検査でもブリッジの断りでもない)ので欄ごと省く
+struct ScrollSwipeInBottomGestureBand: Error, LocalizedError {
+    let limit: Double
+    var errorDescription: String? {
+        "the swipe for the scroll lies inside the Android bottom gesture band (y >= \(Int(saturating: limit))), where a touch"
+            + " is taken as home / app switch, so nothing was sent. Scroll the screen first so the frame comes up above the band"
     }
 }
