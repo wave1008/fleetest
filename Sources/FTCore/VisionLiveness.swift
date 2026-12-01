@@ -168,6 +168,14 @@ public enum VisionLiveness {
                 }
                 guard due else { continue }
                 group.addTask {
+                    // **確かめはマシン全体で同時に1本だけ**(OI-463): 台帳を共有するプロセスは同じ checkedAt を毎秒見て、古くなった1秒以内に
+                    // そろって撃つ。実行ファイルの違う2本が同時に OCR を撃つと片方が空を返し、生と死が数分おきに入れ替わった(M1Max・この Mac で実測。
+                    // 台帳を分けると 10 分間 0 回)。取れなければ撃たない = 撃っている側の答えを台帳から読む
+                    guard let lock = probeLock(subject) else { return }
+                    defer { if lock >= 0 { close(lock) } }
+                    // 待っている間にほかのプロセスが書いたなら撃たない
+                    if let fresh = read(subject, at: fileURL),
+                       Date().timeIntervalSince1970 - fresh.checkedAt < probeIntervalSeconds { return }
                     guard let observed = await VisionLivenessProbe.check(subject) else { return }
                     let injected = VisionLivenessProbe.isInjectedDead(subject, environment: environment)
                     let write = attempts.withLock { state -> Bool in
@@ -181,6 +189,22 @@ public enum VisionLiveness {
                 }
             }
         }
+    }
+
+    /// 対象ごとの確かめのロック(`vision-probe-<対象>.lock` に待たない flock)。取れたら fd(close で外れる)、ほかのプロセスが
+    /// 持っていれば nil。書く場所が無い(テスト・書き手でない)なら -1 = ロック無しで撃つ
+    static func probeLock(_ subject: Subject) -> Int32? {
+        guard let url = writeURL else { return -1 }
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fd = open(dir.appendingPathComponent("vision-probe-\(subject.rawValue).lock").path, O_CREAT | O_NOFOLLOW | O_RDWR, 0o644)
+        guard fd >= 0 else { return -1 }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            let busy = errno == EWOULDBLOCK
+            close(fd)
+            return busy ? nil : -1  // 持ち主がいる回だけ撃たない(ロックの失敗で確かめを止めない)
+        }
+        return fd
     }
 
     static func isWithinCompileGrace(firstAttemptAt: Double?, now: Double) -> Bool {
