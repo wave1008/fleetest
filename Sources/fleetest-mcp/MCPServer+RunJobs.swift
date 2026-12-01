@@ -110,6 +110,8 @@ struct MCPRunStatusInput {
     var stopRequestedAt: Date? = nil
     /// 呼び手が waitSeconds で待った回か。待った回は応答の先頭に呼び直しの案内があるので、進み具合の行では繰り返さない
     var callerWaited: Bool = false
+    /// 進み具合の行の案内に書く waitSeconds の値(先頭の一文と同じ値 = `MCPRunJobs.advisedWaitSeconds(ceiling:)`)
+    var advisedWait: Int = MCPRunJobs.advisedWaitSeconds()
 }
 
 struct MCPFailedScenario: Equatable {
@@ -384,7 +386,7 @@ enum MCPRunJobs {
         case .running:
             lines.append("Run pid \(input.pid): running (elapsed \(elapsed)) — profile \(input.profile), project \(input.project)")
             let waitHint = input.callerWaited ? ""
-                : " — call ft_run_status again with waitSeconds: \(MCPRunJobs.advisedWaitSeconds()) to wait for the end"
+                : " — call ft_run_status again with waitSeconds: \(input.advisedWait) to wait for the end"
             if let progress = input.progress {
                 lines.append("Progress: \(progress.done)/\(progress.total) done, \(progress.failed) failed,"
                     + " phase: \(progress.phase)" + waitHint)
@@ -579,19 +581,23 @@ extension MCPServer {
         let snapshot = runJobs.state(of: job.pid)
         let stillRunning = wait > 0 && snapshot.state == .running
         // 中断の回は先頭に案内が無いので、進み具合の行に呼び直しの案内を残す
-        var out = runStatusText(job, state: snapshot.state, endedAt: snapshot.endedAt, callerWaited: stillRunning && !interrupted)
+        var out = runStatusText(job, state: snapshot.state, endedAt: snapshot.endedAt, callerWaited: stillRunning && !interrupted,
+                                advisedWait: MCPRunJobs.advisedWaitSeconds(ceiling: waitCeiling))
+        // 中断の枝: 今のサーバは要求の取り消し(notifications/cancelled)を扱わないので、ここへ来るのは sleep が投げたとき
+        // (プロセスの終わり等)だけ。返答が届かないこともあるが、空回りを止めるための枝で、文言は届いたときのためのもの
         if stillRunning, interrupted {
             out = "(the wait was interrupted before the run ended)\n" + out
         } else if stillRunning {
-            // 実際に待った秒数を 0.1 秒の単位で切り捨てて言う。最後の 500ms の sleep で期限を少し越えるので、求めた秒数で頭を押さえる(越えて言わない)・0 とは言わない
-            let waited = max(0.1, (min(Date().timeIntervalSince(waitStarted), wait) * 10).rounded(.down) / 10)
-            out = "(waited \(String(format: "%.1f", waited))s and it is still running — call ft_run_status again with waitSeconds: "
+            // 実際に待った秒数を 0.1 秒の単位で切り捨てて言う。最後の 500ms の sleep で期限を少し越えるので、求めた秒数で頭を押さえる(越えて言わない)・0.1 秒未満は「under 0.1」
+            let waited = (min(Date().timeIntervalSince(waitStarted), wait) * 10).rounded(.down) / 10
+            out = "(waited \(waited < 0.1 ? "under 0.1" : String(format: "%.1f", waited))s and it is still running — call ft_run_status again with waitSeconds: "
                 + "\(MCPRunJobs.advisedWaitSeconds(ceiling: waitCeiling)) to keep waiting)\n" + out
         }
         return text(out)
     }
 
-    private func runStatusText(_ job: MCPRunJob, state: MCPRunJobState, endedAt: Date?, callerWaited: Bool) -> String {
+    private func runStatusText(_ job: MCPRunJob, state: MCPRunJobState, endedAt: Date?, callerWaited: Bool,
+                               advisedWait: Int) -> String {
         var input = MCPRunStatusInput(
             pid: job.pid, state: state,
             elapsedSeconds: Int((endedAt ?? Date()).timeIntervalSince(job.startedAt)),
@@ -600,6 +606,7 @@ extension MCPServer {
             runDirPath: nil, failedScenarios: [], dispatchRefusal: nil)
         input.stopRequestedAt = runJobs.stopRequestedAt(pid: job.pid)
         input.callerWaited = callerWaited
+        input.advisedWait = advisedWait
         // 拒否の記録は「この子がロックの拒否で終わった」(DispatchRefusalReport)。あれば時刻だけの照合をしない —— 同じ project /
         // profile の別の run の結果を、この run の結果として出してしまう
         let refusal = state == .running ? nil : DispatchRefusalReport.read(job.refusalReportURL)
