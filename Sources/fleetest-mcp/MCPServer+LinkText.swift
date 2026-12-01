@@ -1,5 +1,5 @@
 // ft_tap の linkText:(段落の中のリンクの語を押す)。位置の決め方は DSL の tap(sel, linkText:) と同じ `LinkTextLocator`
-// (木の子孫 → OCR)。**OCR は fmAndVision: true のときだけ**(MCP の既定 = DR-61)。DSL の読み手の回復待ちは持たない
+// (木の子孫 → OCR。MCP の iOS の木は XCUITest の木 = DSL の inapp-boost が挟む XCUITest の木の段は要らない)。**OCR は fmAndVision: true のときだけ**(MCP の既定 = DR-61)。DSL の読み手の回復待ちは持たない
 // (外枠の無い呼び手は待たない = StepExecutor+LinkText と同じ)
 
 import FTAndroid

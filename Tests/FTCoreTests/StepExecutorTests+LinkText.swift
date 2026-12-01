@@ -53,6 +53,48 @@ final class StepExecutorLinkTextTests: XCTestCase {
         return (await executor.execute(step), driver)
     }
 
+    /// iOS の inapp-boost で、主(in-app)の木に子の文字が無くアプリの XCUITest の木にはある形: **OCR が使える機械でも** XCUITest の木の
+    /// 子の位置を本物のタッチで押し、OCR へ進まない(DR-253)。絵にはリンクを描いておく = OCR へ進めば「located by ocr」で通ってしまう
+    func testUsesTheAppXCUITestTreeBeforeOCREvenWhenOCRIsAvailable() async throws {
+        let primary = FakeAppDriver(name: "inapp", log: CallLog(), snapshotElements: [[paragraph()]],
+                                    screenshots: [try shot("Please accept the Terms of Service")])
+        let link = ElementInfo(ref: 2, type: "link", identifier: nil, label: "Terms of Service", value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 200, y: 370, width: 150, height: 30), depth: 2)
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [[paragraph(), link]])
+        xcuitest.appForeground = true
+        let executor = StepExecutor(driver: primary, typeDriver: xcuitest, occlusionOCRMode: .off, isAndroid: false,
+                                    tunables: RunTunables())
+        executor.launchedBundleID = "com.example.links"
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "terms"))
+        step.linkText = "Terms of Service"
+        let outcome = await OCRSupport.$supportedOverride.withValue(true) { await executor.execute(step) }
+        guard case .passed = outcome.status else { return XCTFail("実際は \(outcome.status)") }
+        let note = outcome.driverFallback ?? ""
+        XCTAssertTrue(note.contains("located by the app's XCUITest tree"), note)
+        XCTAssertFalse(note.contains("located by ocr"), note)
+        XCTAssertEqual(primary.screenshotCallCount, 0, "OCR へ進んだ(絵を撮った)")
+        XCTAssertEqual(xcuitest.coordinateTaps.map { [$0.0, $0.1] }, [[275, 385]], "XCUITest の木の子の中心を押すこと")
+    }
+
+    /// 反対側: XCUITest の木の同じ要素にリンクの子が無ければ(CMP・UIKit の形)、今までどおり OCR で決める
+    func testFallsBackToOCRWhenTheAppXCUITestTreeHasNoLinkChild() async throws {
+        // 差し替え口は OCR を動かさない(読みは TaskBudget の detached の中 = 実際の答え)。OCR の無い機械では確かめられない
+        try XCTSkipUnless(OCRSupport.osSupportsOCR, "OCR の無い macOS では OCR の経路を確かめられない")
+        let primary = FakeAppDriver(name: "inapp", log: CallLog(), snapshotElements: [[paragraph()]],
+                                    screenshots: [try shot("Please accept the Terms of Service")])
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [[paragraph()]])
+        xcuitest.appForeground = true
+        let executor = StepExecutor(driver: primary, typeDriver: xcuitest, occlusionOCRMode: .off, isAndroid: false,
+                                    tunables: RunTunables())
+        executor.launchedBundleID = "com.example.links"
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "terms"))
+        step.linkText = "Terms of Service"
+        let outcome = await OCRSupport.$supportedOverride.withValue(true) { await executor.execute(step) }
+        guard case .passed = outcome.status else { return XCTFail("実際は \(outcome.status)") }
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("located by ocr"), outcome.driverFallback ?? "nil")
+        XCTAssertGreaterThan(primary.screenshotCallCount, 0)
+    }
+
     func testRetakesWhenTheFirstShotHasNoText() async throws {
         let (outcome, driver) = await run(screenshots: [try shot(nil), try shot("Please accept the Terms of Service")],
                                           linkText: "Terms of Service")
@@ -144,6 +186,32 @@ final class StepExecutorLinkTextTests: XCTestCase {
         XCTAssertGreaterThan(elapsed, .seconds(2), "待たずに諦めた")
         // 外枠 4 秒 + 諦めた後の故障の確かめ1回ぶん
         XCTAssertLessThan(elapsed, .seconds(5), "外枠を越えて待った")
+    }
+
+    /// アプリの XCUITest の木を読んだ時間も、OCR の読み直しの予算(外枠)に数える。木の読みに 2 秒かかり読み手が死んだままの回が、
+    /// 外枠 4 秒を越えて読み直さないこと(数えないと 2 + 4 秒まで読み直す)
+    func testTheAppXCUITestTreeReadCountsTowardsTheCommandTimeout() async throws {
+        try XCTSkipUnless(OCRSupport.osSupportsOCR, "OCR の無い macOS では OCR の経路を確かめられない")
+        setenv(OCRDeadInjection.environmentKey, "1", 1)
+        defer { unsetenv(OCRDeadInjection.environmentKey) }
+        _ = await RegionText.awaitModelCompile(mode: .on)
+        let primary = FakeAppDriver(name: "inapp", log: CallLog(), snapshotElements: [[paragraph()]],
+                                    screenshots: [try shot("Please accept the Terms of Service")])
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [[paragraph()]])
+        xcuitest.appForeground = true
+        xcuitest.snapshotDelay = .seconds(2)
+        let executor = StepExecutor(driver: primary, typeDriver: xcuitest, occlusionOCRMode: .off, isAndroid: false,
+                                    tunables: RunTunables(), commandTimeoutSeconds: 4)
+        executor.launchedBundleID = "com.example.links"
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "terms"))
+        step.linkText = "Terms of Service"
+        let clock = ContinuousClock()
+        let start = clock.now
+        let outcome = await executor.execute(step)
+        let elapsed = clock.now - start
+        guard case .failed = outcome.status else { return XCTFail("実際は \(outcome.status)") }
+        // 外枠 4 秒 + 諦めた後の故障の確かめ1回ぶん(既存の外枠のテストと同じ上限)
+        XCTAssertLessThan(elapsed, .seconds(5), "XCUITest の木の読みを数えずに読み直した")
     }
 
     /// 生死の確認の絵そのものが、生きた読み手で読めること(読めない絵だと常に「故障」と言ってしまう)。

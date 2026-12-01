@@ -1,4 +1,4 @@
-// tap(sel, linkText:) の本体。位置の決め方は LinkTextLocator(木 → OCR)。
+// tap(sel, linkText:) の本体。位置の決め方は 主の木 → (iOS の inapp-boost)アプリの XCUITest の木 → OCR(DR-253)。
 // 位置が決まったら座標タップの既存経路(executeDirectCoordinateTap)で撃つ
 // = in-app が要素の無い点を XCUITest へ回す等の振り分けをそのまま通る
 
@@ -8,11 +8,14 @@ extension StepExecutor {
 
     func executeTapLinkText(_ linkText: String, element: ElementInfo, snapshot: SnapshotResponse,
                             step: FlowStep, notes: String?, phase: inout PhaseAccumulator) async throws -> StepOutcome {
-        // 木に無くて OCR が要るのに OCR が使えない環境(macOS 26)は、撮る前に断る(「読めなかった」と言わない)
         var point = LinkTextLocator.treePoint(linkText: linkText, element: element, in: snapshot.elements)
-        // OCR の無い機械の inapp-boost: in-app の木に子の文字が無くても、アプリの XCUITest の木はリンクを子として持つ(SwiftUI の文中のリンク。
-        // xcuitest モードはこれで押せていた)。同じ要素を引けて子に文字があれば、その点を本物のタッチ(XCUITest)で押す
-        if point == nil, !OCRSupport.isSupported, !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
+        // XCUITest の木を読んだ時間は、後の OCR の読み直しの予算(stepStart からの経過)に数える(数えないと締め切りを越えて読み直す)
+        let lookupClock = ContinuousClock()
+        let lookupStart = lookupClock.now
+        // iOS の inapp-boost: in-app の木に子の文字が無くても、アプリの XCUITest の木はリンクを子として持つ(SwiftUI の文中のリンク。
+        // xcuitest モードはこれで押せていた)。同じ要素を引けて子に文字があれば、その点を本物のタッチ(XCUITest)で押す。
+        // OCR の有無に関わらず OCR より先に見る(子の枠は読み違いが無い・機械で経路を割らない = DR-253)。読むのは主の木で見つからなかったときだけ
+        if point == nil, !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
            let twin = Self.sameElement(element, in: tree.elements),
            let found = LinkTextLocator.treePoint(linkText: linkText, element: twin, in: tree.elements) {
@@ -28,6 +31,7 @@ extension StepExecutor {
                 "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))",
                 "sent via XCUITest"))
         }
+        // どちらの木にも無くて OCR が要るのに OCR が使えない環境(macOS 26)は、撮る前に断る(「読めなかった」と言わない)
         if point == nil, !OCRSupport.isSupported {
             return StepOutcome(status: failed(.notFound, Self.linkTextOCRUnsupportedMessage(linkText: linkText, element: element)))
         }
@@ -42,9 +46,12 @@ extension StepExecutor {
         var unsettledShots = 0
         if point == nil {
             // コンパイルを待つ(待った分は DeadlineExclusion が締め切りから差し引く。テキストの可視性検証の OCR と同じ使い方)
+            let compileStart = lookupClock.now
             _ = await RegionText.awaitModelCompile(mode: .on)
+            // コンパイルの待ちは締め切りから外す(DeadlineExclusion)ので、読み直しの予算にも数えない
+            let compileWait = lookupClock.now - compileStart
             let clock = ContinuousClock()
-            let stepStart = clock.now
+            let stepStart = clock.now - (lookupClock.now - lookupStart - compileWait)
             var roundStart = clock.now
             if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, phase: &phase,
                                                 point: &point, lines: &ocrLines, attempts: &ocrAttempts, blanks: &blankShots, unsettled: &unsettledShots) {

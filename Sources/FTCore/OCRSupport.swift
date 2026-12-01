@@ -16,8 +16,13 @@ public enum OCRSupport {
         osSupported && environment[fakeUnsupportedKey] != "1"
     }
 
+    /// テストの差し替え口(タスクの中だけ効く = 並行するテストに漏れない)。nil = 実際の答え。
+    /// 効くのは `isSupported` プロパティだけ(`isSupported(environment:)` と RegionText の段の決め方は見ない)。
+    /// `Task.detached`(TaskBudget)の中へは引き継がれない = true にしても OCR の無い機械で OCR が動くようにはならない
+    @TaskLocal public static var supportedOverride: Bool?
+
     /// 既定の環境(プロセスの環境変数)で読む
-    public static var isSupported: Bool { isSupported(environment: ProcessInfo.processInfo.environment) }
+    public static var isSupported: Bool { supportedOverride ?? isSupported(environment: ProcessInfo.processInfo.environment) }
 
     public static let osSupportsOCR: Bool = {
         if #available(macOS 27, *) { return true }

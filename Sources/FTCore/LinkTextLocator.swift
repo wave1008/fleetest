@@ -3,6 +3,7 @@ import Foundation
 
 /// `tap(sel, linkText:)`: 要素の**中の一部の文字列**(文中リンク)の位置を決める。
 /// 決め方は 木 → OCR の順で、どちらでも見つからなければ呼び手が失敗にする(要素の中心へ黙って落とさない)。
+/// DSL は iOS の inapp-boost でこの間にアプリの XCUITest の木を挟む(`StepExecutor+LinkText`・DR-253)。
 /// OCR の読み取りは `RegionText.locateLink`(2つ目の OCR 実装を作らない)。
 public enum LinkTextLocator {
     public enum Source: String, Sendable { case tree, ocr }
