@@ -137,7 +137,7 @@ extension StepExecutor {
         reverseSweepDragsSent = 0
         reverseSweepMovedContent = false
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
-        // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため = OI-462)
+        // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
         let before = Self.contentSignature(try await freshSnapshot(.afterOwnMove).elements)
         for _ in 0..<Self.reverseSweepMaxSwipes {
             guard await slowDrag(jump: jump, container: container, vertical: vertical,

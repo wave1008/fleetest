@@ -168,7 +168,7 @@ public enum VisionLiveness {
                 }
                 guard due else { continue }
                 group.addTask {
-                    // **確かめはマシン全体で同時に1本だけ**(OI-463): 台帳を共有するプロセスは同じ checkedAt を毎秒見て、古くなった1秒以内に
+                    // **確かめはマシン全体で同時に1本だけ**: 台帳を共有するプロセスは同じ checkedAt を毎秒見て、古くなった1秒以内に
                     // そろって撃つ。実行ファイルの違う2本が同時に OCR を撃つと片方が空を返し、生と死が数分おきに入れ替わった(M1Max・この Mac で実測。
                     // 台帳を分けると 10 分間 0 回)。取れなければ撃たない = 撃っている側の答えを台帳から読む
                     guard let lock = probeLock(subject) else { return }

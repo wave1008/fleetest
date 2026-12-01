@@ -48,7 +48,7 @@ extension StepExecutor {
         /// 実際に撃った逆走査のドラッグ本数(`reverseSweepDragsSent`)。失敗文は上限でなくこの数を言う
         /// (最初の slowDrag が撃てずに打ち切る回があり、上限を言うと探索の範囲を実際より広く読ませる)
         var reverseSweepDrags: Int = 0
-        /// 逆走査のドラッグで中身が1度も変わらなかった(吸着するページャは半ページのドラッグで元へ戻る)。失敗文は「始めた位置まで探した」と言わない(OI-462)
+        /// 逆走査のドラッグで中身が1度も変わらなかった(吸着するページャは半ページのドラッグで元へ戻る)。失敗文は「始めた位置まで探した」と言わない
         var reverseSweepMovedNothing: Bool = false
         /// 端まで来ても見つからず、**逆向きの細刻みで拾い直した**回数(0 か 1。注記に載せる)
         var reverseSweeps: Int = 0
@@ -344,7 +344,7 @@ extension StepExecutor {
         // 横方向探索にまで出すと、画面のどこかに無関係な縦シートがあるだけで誤誘導になる ——
         // `containerIsPartialHeight` は scrollContainer が解決できないと画面全体から
         // シート的な容器の有無だけを見て決めるため、探索方向を問わず true になり得た)
-        // **対象が木に居て覆いの下のままだった回は出さない**(一覧はシートの中ではなく裏 = 伸ばすと逆に深く潜る。OI-461)
+        // **対象が木に居て覆いの下のままだった回は出さない**(一覧はシートの中ではなく裏 = 伸ばすと逆に深く潜る)
         let sheetHint = vertical && result?.stoppedUnmoving == true
             && result?.containerIsPartialHeight == true && !targetStayedCovered
             ? Self.halfOpenSheetHint
@@ -954,7 +954,7 @@ extension StepExecutor {
         // **最後の周で木に居て中心が画面の外だった対象は「見つからない」と言わない**(E2EY-RN の横向き・大きい文字の A13: `#row_q_04` は
         // 0,389 874x56 で画面 402 の下端に 13pt だけかかり、送れない画面なのに「element not found」と言った)。覆いの下の形は下の文が言う
         let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
-        // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている。OI-461)
+        // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている)
         let headline = scrollSearchBuriedCover != nil ? "element stayed covered"
             : offscreen == nil ? "element not found" : "element not brought onto the screen"
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
@@ -1324,7 +1324,7 @@ extension StepExecutor {
                     let heading = Self.measuredContentDirection(before: previousSnapshot, after: snapshot, vertical: vertical)
                         .map { ", content went \($0)" } ?? ""
                     measuredShiftMax = max(measuredShiftMax, moved)
-                    // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない(OI-462)
+                    // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
                     travelTrace = heading.isEmpty && Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)
                         ? " (moved ? of \(Int(saturating: extent.rounded())) — the content was replaced: only elements that did not move"
                             + " are in common with the previous read)"
