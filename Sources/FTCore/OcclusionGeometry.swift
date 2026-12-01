@@ -81,8 +81,14 @@ public enum OcclusionGeometry {
             // ラッパーか、同じ枠を奪い合う入れ替わり(実測・Apple マップ: 出ていない方が出ている方を
             // 覆っていることになっていた)。**本物の積み重なりは `stackedRefs` が別に見ている**
             if sameFrame(other.frame, element.frame) { return false }
-            // ここから先は「自分を丸ごと包む相手」の話。包まないなら素直に遮蔽
-            guard TapTargetGeometry.contains(other.frame, element.frame) else { return true }
+            // ここから先は「自分を丸ごと包む相手」の話。包まないなら素直に遮蔽。
+            // **画面の端からはみ出した対象は、画面に描かれている部分を包めば下の「画面規模の相手は容器」の門にだけ掛ける**
+            // (実測・Apple マップの「時間とオプション」: 行 y=831..883 が画面 874 を越え、#Toolbar (0,62 402x812) を覆いと
+            // 名指しした。タップは行に届き checked になった)。**外枠の推定(`enclosesAnInnerWrapper`)には掛けない** —— 描かれた
+            // 部分は細い帯になりうるので、行の下へ潜ったタブバーの中の背景が「内側の入れ物」に数えられ、本物の覆いが外枠に化ける(レビューで指摘・実例は未観測)
+            let wrapsWhole = TapTargetGeometry.contains(other.frame, element.frame)
+            guard wrapsWhole || TapTargetGeometry.contains(
+                other.frame, ScrollGeometry.intersection(element.frame, screen) ?? element.frame) else { return true }
             // **奥にある相手は覆えない**(drawnAbove。z があればそれ、無ければ木の順序)。これが無いと
             // **視覚的には親だが木では兄弟**のラッパーが遮蔽物になる(実測・Apple マップの1画面目:
             // 検索バーが中のボタンを覆っていると誤報し、タップは正常だった)
@@ -108,7 +114,7 @@ public enum OcclusionGeometry {
             //   カード:  HomeView ⊃ MapsSearchBar ⊃ userProfileButton → 外枠として外す
             // **depth からの親復元は使えない**(中間ノードはフィルタで落ちる。実測ではアバターの「親」が
             // 無関係なシートグラバーになっていた)
-            if enclosesAnInnerWrapper(of: element, candidate: other, in: elements) { return false }
+            if wrapsWhole, enclosesAnInnerWrapper(of: element, candidate: other, in: elements) { return false }
             // **画面規模の相手だけが容器**。完全包含でも面積が画面の fullScreenContainerAreaRatio 未満なら
             // 容器ではなく遮蔽 —— 面積を見ずに「包む相手はみな容器」とすると app bar の下に潜った行が
             // 丸ごと無警告になっていた(実測: 閉じるボタンを包む相手が画面そのものの Toolbar だった)
