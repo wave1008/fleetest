@@ -139,7 +139,9 @@ public enum SnapshotRenderer {
         let shown = ids.prefix(hiddenScopeIDsShown).map { "#\($0)" }.joined(separator: " ")
         let cut = ids.count > hiddenScopeIDsShown
             ? " (+\(ids.count - hiddenScopeIDsShown) more)" : ""
-        return ". Hidden containers you can scope a selector to: \(shown)\(cut)"
+        // 「送る容器ではない」は事実: scrollable を申告する要素は isSubstantive で隠れない = ここに載らない。
+        // 書かないと scrollFrame: に渡されて「does not scroll itself」で差し替えられる(シナリオ作成の評価で3プロジェクト)
+        return ". Hidden containers you can scope a selector to (with >>; not scroll areas): \(shown)\(cut)"
     }
 
     /// `hiddenScopeClause` が並べる上限(実測の1画面あたり平均 6.4 から)

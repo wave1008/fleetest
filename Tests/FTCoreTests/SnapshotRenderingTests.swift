@@ -323,7 +323,7 @@ final class SnapshotRenderingTests: XCTestCase {
     /// **interactiveOnly 無しでもう1回撮る**(まるごと1往復 + 全行)しかない
     func testInteractiveOnlyNamesHiddenContainersUsableAsAScope() {
         let text = SnapshotRenderer.render(mixedSnapshot(), interactiveOnly: true)
-        XCTAssertTrue(text.contains("Hidden containers you can scope a selector to:"), text)
+        XCTAssertTrue(text.contains("Hidden containers you can scope a selector to (with >>; not scroll areas):"), text)
         XCTAssertTrue(text.contains("#icon_container"), text)
     }
 
@@ -348,7 +348,7 @@ final class SnapshotRenderingTests: XCTestCase {
                                         screen: FTRect(x: 0, y: 0, width: 402, height: 874),
                                         elements: elements, truncatedCount: 0)
         let text = SnapshotRenderer.render(snapshot, interactiveOnly: true)
-        XCTAssertFalse(text.contains("Hidden containers you can scope a selector to:"), text)
+        XCTAssertFalse(text.contains("Hidden containers you can scope a selector to"), text)
     }
 
     /// 操作できる型・文字を持つもの・スクロール容器は残す(`scrollFrame:` に渡せなくなるため)
