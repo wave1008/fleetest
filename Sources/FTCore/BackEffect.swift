@@ -30,9 +30,12 @@ public enum BackEffect {
     }
 
     /// 木が同一かどうかの唯一の判定。指紋は StaleFrameDetector.treeFingerprint を使う
-    /// (2つ目の指紋実装を作らない)
+    /// (2つ目の指紋実装を作らない)。**入力欄の値も比べる** —— 本文を木に出さないブラウザ(実機の Chrome)は戻っても
+    /// URL 欄の値しか変わらず、指紋(型・id・ラベル・枠)だけでは「効かなかった」と誤った。値を比べるのは入力欄だけ
+    /// (`TypeReadback.isTextInput`)= 時計・進み具合のように効かない back の間にも動く値で、注記を黙らせない
     public static func treesAreIdentical(before: [ElementInfo], after: [ElementInfo]) -> Bool {
         StaleFrameDetector.treeFingerprint(of: before) == StaleFrameDetector.treeFingerprint(of: after)
+            && before.filter(TypeReadback.isTextInput).map(\.value) == after.filter(TypeReadback.isTextInput).map(\.value)
     }
 
     /// back が何も変えなかったか。**キーボードの出入りも「効いた」と数える**(`KeyboardWait.isShown`)——

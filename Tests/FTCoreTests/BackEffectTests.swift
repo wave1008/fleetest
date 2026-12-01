@@ -50,6 +50,21 @@ final class BackEffectTests: XCTestCase {
         XCTAssertFalse(BackEffect.treesAreIdentical(before: treeA, after: treeB))
     }
 
+    /// 本文を木に出さないブラウザ(実機の Chrome)は、戻っても URL 欄の値だけが変わる = 効いた。値を比べるのは入力欄だけ
+    /// (時計・進み具合の値が動くだけの画面では、効かなかった back を「効いた」と言わない)
+    func testOnlyAnInputFieldsValueChangingCountsAsAnEffect() {
+        func field(_ value: String) -> ElementInfo {
+            ElementInfo(ref: 1, type: "textField", identifier: "url_bar", label: nil, value: value, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: 100, width: 400, height: 40), depth: 1)
+        }
+        func clock(_ value: String) -> ElementInfo {
+            ElementInfo(ref: 2, type: "staticText", identifier: "clock", label: nil, value: value, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 20), depth: 1)
+        }
+        XCTAssertFalse(BackEffect.treesAreIdentical(before: [field("m.yahoo.co.jp")], after: [field("weathernews.jp")]))
+        XCTAssertTrue(BackEffect.treesAreIdentical(before: [clock("10:00:01")], after: [clock("10:00:02")]))
+    }
+
     func testEmptyTreesAreIdenticalToEachOther() {
         XCTAssertTrue(BackEffect.treesAreIdentical(before: screenA, after: screenA))
     }
