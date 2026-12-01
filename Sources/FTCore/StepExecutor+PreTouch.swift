@@ -217,8 +217,9 @@ extension StepExecutor {
     }
 
     /// XCUITest の木(xcuitest モード・inapp-boost で XCUITest の木に撃つ回)で、対象の一覧の枠が画面の外へはみ出すときだけ
-    /// XCTest に押せるか・押す点を聞く(`TapTargetGeometry.screenOverrunningContainer`)。押す点が中心から外れていればその点を押す。
-    /// 押せないと答えたら撃たずに断る。例外は inapp-boost で後段の別の層の門が聞く形(覆いの候補がある)だけ —— XCUITest の false は
+    /// XCTest に押せるかを聞く(`TapTargetGeometry.screenOverrunningContainer`)。押せないと答えたら撃たずに断る。
+    /// **XCTest の押す点(`HitTestDetail` の点)は使わない** —— 中心から外れた点は子(文中のリンク)の上・画面の切り替えの途中に来て
+    /// 別の物を押した(E2EY-iOS の `#row_with_link` で link=inner)。点の扱いは OI-473 で測ってから入れる。例外は inapp-boost で後段の別の層の門が聞く形(覆いの候補がある)だけ —— XCUITest の false は
     /// 誤ることがあり(SwiftUI で送って戻した FAB)、その門は in-app の当たり判定で確かめてから断る。候補が無いとその門は聞かずに
     /// 中心を撃つ(切り取られた項目が効かないまま ✅)ので、ここで断る。警告にしない理由は DR-252
     /// それ以外は nil(従来どおり)。in-app の木は切り取りの範囲で枠を絞って出すので聞かない
@@ -233,10 +234,7 @@ extension StepExecutor {
             || TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen).isEmpty {
             return .refuse(Self.clippedOffTreeRefusal(step, verb: "touch"))
         }
-        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) else { return nil }
-        return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
-                     note: "touched the part of the target that XCUITest reports as touchable (its centre may be cut off"
-                        + " on screen by an area that is not in the tree)")
+        return nil
     }
 
     /// type / clearInput の撃つ前の断り: 確実に入力欄でないもの(`nonTextInputPreflightRefusal`)→ iOS は欄の中心が描かれていない
@@ -248,7 +246,7 @@ extension StepExecutor {
     }
 
     /// iOS の type / clearInput の焦点のタップの前の断り(門は `clippedByUndrawnAreaPlan` と同じ = XCUITest の木で一覧の枠が画面の外へ
-    /// はみ出すときだけ聞く)。欄は中心で操作する(ランナーの焦点のタップは中心の座標)ので、押せない欄も、押せる点が中心から外れた欄も断る。
+    /// はみ出すときだけ聞く)。押せないと答えた欄を断る。
     /// tap と違い、覆いの候補があっても後段の門へ任せない(type の経路はその門を通らない)。
     /// 中心がキーボードの下の欄の false は断らない(XCUITest はキーボードに覆われて false と答える = 後の段が出してから打つ)。
     /// 焦点がすでにその欄にありキーボードが出ていれば触らずに打つので聞かない(`coveredFieldRefusal` と同じ条件)
@@ -267,11 +265,7 @@ extension StepExecutor {
             } == true
             return centreUnderKeyboard ? nil : Self.clippedOffTreeRefusal(step, verb: verb)
         }
-        guard TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) != nil else { return nil }
-        return "did not \(verb) \(step.locatorSummary): XCUITest reports that only part of it away from its centre can be"
-            + " touched, and the field is operated through its centre, so the touch would land outside it (nothing was"
-            + " \(Self.pastTense(verb))). Its list runs past the edge of the screen in the tree, so it may be"
-            + " cut off on screen by an area the tree does not show; scroll that list before this step until the field is shown"
+        return nil
     }
 
     private static func pastTense(_ verb: String) -> String {

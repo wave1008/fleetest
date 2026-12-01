@@ -519,11 +519,8 @@ extension MCPServer {
                                         paintOrderIsReal: refTreePaintOrderIsReal(doubleTapTree, driver: doubleTapDriver, args: args),
                                         inferring: containerInferenceEnabled(args)) {
             case .none:
-                if let clipped = try await clippedRefTouchPoint(element, in: doubleTapTree, ref: ref, operation: "double tap",
-                                                                driver: doubleTapDriver, args: args) {
-                    coverPart = clipped
-                    break
-                }
+                try await clippedRefTouchRefusal(element, in: doubleTapTree, ref: ref, operation: "double tap",
+                                                 driver: doubleTapDriver, args: args)
                 if let message = await otherLayerRefTouchRefusal(element, in: doubleTapTree, ref: ref,
                                                                  operation: "double tap", driver: doubleTapDriver, args: args) {
                     throw MCPError(message)
@@ -688,12 +685,8 @@ extension MCPServer {
                                         paintOrderIsReal: refTreePaintOrderIsReal(dragTree, driver: dragDriver, args: args),
                                         inferring: containerInferenceEnabled(args)) {
             case .none:
-                if let clipped = try await clippedRefTouchPoint(element, in: dragTree, ref: ref, operation: "drag",
-                                                                driver: dragDriver, args: args) {
-                    fromPoint = (clipped.x, clipped.y)
-                    coverNote = clipped.note
-                    break
-                }
+                try await clippedRefTouchRefusal(element, in: dragTree, ref: ref, operation: "drag",
+                                                 driver: dragDriver, args: args)
                 if let message = await otherLayerRefTouchRefusal(element, in: dragTree, ref: ref,
                                                                  operation: "drag", driver: dragDriver, args: args) {
                     throw MCPError(message)
@@ -972,11 +965,8 @@ extension MCPServer {
                                             paintOrderIsReal: refTreePaintOrderIsReal(tree, driver: pressDriver, args: args),
                                         inferring: containerInferenceEnabled(args)) {
                 case .none:
-                    if let clipped = try await clippedRefTouchPoint(element, in: tree, ref: ref, operation: "long press",
-                                                                    driver: pressDriver, args: args) {
-                        coverPart = clipped
-                        break
-                    }
+                    try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
+                                                     driver: pressDriver, args: args)
                     if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
                                                                      driver: pressDriver, args: args) { throw MCPError(message) }
                     bandPoint = await bottomBandPoint(frame: element.frame, driver: pressDriver, args: args)

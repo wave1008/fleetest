@@ -253,13 +253,13 @@ extension MCPServer {
     }
 
     /// 対象の一覧の枠が画面の外へはみ出すとき(`TapTargetGeometry.screenOverrunningContainer` = DSL の `clippedByUndrawnAreaPlan` と同じ門)
-    /// だけ XCTest に押せるか・押す点を聞く。押せないなら断る(throw)・押す点が中心から外れていればその点と注記・それ以外は nil。
+    /// だけ XCTest に押せるかを聞き、押せないなら断る(throw)。XCTest の押す点は使わない(DSL と同じ。OI-473)。
     /// MCP の iOS は XCUITest の木なので素性と枠でそのまま引ける。文言は DSL とは別に持つ(判定だけ共有)
-    func clippedRefTouchPoint(_ element: ElementInfo, in snapshot: SnapshotResponse?, ref: Int, operation: String,
-                              driver: AppDriver, args: [String: Any]) async throws -> (x: Double, y: Double, note: String)? {
+    func clippedRefTouchRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse?, ref: Int, operation: String,
+                                driver: AppDriver, args: [String: Any]) async throws {
         guard let snapshot, Self.platformName(args) != "android",
               TapTargetGeometry.screenOverrunningContainer(of: element, in: snapshot.elements, screen: snapshot.screen) != nil
-        else { return nil }
+        else { return }
         let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
         if detail.answer == .hittable(false) {
             throw MCPError("refusing \(operation) [\(ref)]: XCUITest reports that no part of \(RefGuard.describe(element)) can be"
@@ -268,9 +268,6 @@ extension MCPServer {
                 + " drawn over it. If it is cut off, scroll that list until the target is shown (ft_scroll_to); if something covers it,"
                 + " close that first. Then take a fresh ft_snapshot")
         }
-        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) else { return nil }
-        return (point.x, point.y, " Its centre may be cut off on screen by an area that is not in the tree, so the point XCUITest reports"
-            + " as touchable was used at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
     }
 
     /// 別の層の押せる要素が中心に重なる対象(`TapTargetGeometry.otherLayerCoverSuspect` = DSL の `coveredTouchPlan` と同じ門)を、
@@ -341,11 +338,9 @@ extension MCPServer {
                                             paintOrderIsReal: refTreePaintOrderIsReal(tree, driver: d, args: args),
                                         inferring: containerInferenceEnabled(args)) {
                 case .none:
-                    if let clipped = try await clippedRefTouchPoint(element, in: tree, ref: ref, operation: "tap",
-                                                                    driver: d, args: args) {
-                        coverPart = clipped
-                    } else if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "tap",
-                                                                            driver: d, args: args) { throw MCPError(message) }
+                    try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "tap", driver: d, args: args)
+                    if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "tap",
+                                                                     driver: d, args: args) { throw MCPError(message) }
                 case .refuse(let message): throw MCPError(message)
                 case .part(let x, let y, let note): coverPart = (x, y, note)
                 }
