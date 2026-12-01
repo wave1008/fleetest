@@ -263,11 +263,13 @@ extension MCPServer {
                 + " ones read and may be mid-relayout; take another ft_snapshot before relying on them." }
             ?? " note: the tree did not settle within the check budget — it may still be"
                 + " mid-relayout; take another ft_snapshot before relying on these frames."
+        // 木を返す口なので interactiveOnly / expandBulk の指定を覚え・引き継ぐ(`inheritingSnapshotFilters` の doc)
+        let (treeArgs, inheritedNote) = inheritingSnapshotFilters(args)
         return text("Rotated to \(settled.rawValue). The frames below are in the new"
             + " coordinate system — prefer the refs below; a ref taken before the rotation is"
             + " re-matched to its element by fingerprint, not by its old position."
-            + relayoutCaveat + autoRotateCaveat + "\n\n"
-            + (await snapshotBody(rotated, driver: rotateDriver, args: args, foldsSelectorTables: true)))
+            + relayoutCaveat + autoRotateCaveat + "\n\n" + inheritedNote
+            + (await snapshotBody(rotated, driver: rotateDriver, args: treeArgs, foldsSelectorTables: true)))
     }
 
     /// StepExecutor へ委ねた手の失敗の文

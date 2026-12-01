@@ -95,9 +95,11 @@ extension MCPServer {
             let relayoutCaveat = settled.fits ? ""
                 : " note: the tree did not settle within the check budget — it may still be"
                     + " mid-relayout; take another ft_snapshot before relying on these frames."
+            // 木を返す口なので interactiveOnly / expandBulk の指定を覚え・引き継ぐ(`inheritingSnapshotFilters` の doc)
+            let (treeArgs, inheritedNote) = inheritingSnapshotFilters(args)
             return text(head + " The frames below are in the new coordinate system — refs taken before"
-                + " this are gone." + relayoutCaveat + "\n\n"
-                + (await snapshotBody(settled.snapshot, driver: foldDriver, args: args, foldsSelectorTables: true)))
+                + " this are gone." + relayoutCaveat + "\n\n" + inheritedNote
+                + (await snapshotBody(settled.snapshot, driver: foldDriver, args: treeArgs, foldsSelectorTables: true)))
         } catch let failure as FoldControl.Failure {
             throw MCPError(Self.foldFailureMessage(failure))
         }

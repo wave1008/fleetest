@@ -409,7 +409,7 @@ extension MCPServer {
             + "Android: turns auto-rotate off; rotating back to portrait restores it, but only on this "
             + "same connection", [
             "orientation": ["type": "string", "enum": ["portrait", "landscape"]],
-        ], required: ["orientation"]),
+        ], extra: foldingProperties, required: ["orientation"]),
         tool("ft_fold", "Fold or unfold a foldable device and return the settled tree of the screen that "
             + "is showing now (new coordinates; earlier refs no longer resolve). Give exactly one of state "
             + "or degrees. state fold/unfold waits (waitSeconds) until the device reports it switched; "
@@ -420,7 +420,7 @@ extension MCPServer {
             "degrees": ["type": "number", "description": "Hinge angle, 0 (folded) to 180 (unfolded)"],
             "waitSeconds": ["type": "number",
                             "description": "state only: max wait for the switch (default \(number(defaultWaitSeconds)))"],
-        ]),
+        ], extra: foldingProperties),
         tool("ft_navigate", "Go back / to the home screen / to the app switcher", [
             "target": ["type": "string", "enum": ["back", "home", "appSwitcher"]],
         ], extra: afterActionProperties(), required: ["target"]),

@@ -231,28 +231,65 @@ extension StepExecutor {
         if detail.answer == .hittable(false),
            !primaryCaptureOmitsSystemUI
             || TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen).isEmpty {
-            return .refuse(Self.clippedOffTreeRefusal(step))
+            return .refuse(Self.clippedOffTreeRefusal(step, verb: "touch"))
         }
         guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element) else { return nil }
         return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
-                     note: Self.clippedOffTreePartNote)
+                     note: "touched the part of the target that XCUITest reports as touchable (its centre may be cut off"
+                        + " on screen by an area that is not in the tree)")
     }
 
-    /// `clippedByUndrawnAreaPlan` の `.part` の注記(`coveredFieldRefusal` がこの注記で出どころを見分ける)
-    static let clippedOffTreePartNote = "touched the part of the target that XCUITest reports as touchable (its centre may be cut off"
-        + " on screen by an area that is not in the tree)"
+    /// type / clearInput の撃つ前の断り: 確実に入力欄でないもの(`nonTextInputPreflightRefusal`)→ iOS は欄の中心が描かれていない
+    /// 範囲に切り取られた形(`clippedFieldRefusal`)。replace の消去も焦点のタップを伴うので、どちらもその前に置く
+    func fieldPreflightRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep, action: String) async -> String? {
+        if let refusal = nonTextInputPreflightRefusal(element, in: snapshot.elements, action: action) { return refusal }
+        guard !isAndroid else { return nil }
+        return await clippedFieldRefusal(element, in: snapshot, step: step, verb: action == "type" ? "type" : "clear")
+    }
+
+    /// iOS の type / clearInput の焦点のタップの前の断り(門は `clippedByUndrawnAreaPlan` と同じ = XCUITest の木で一覧の枠が画面の外へ
+    /// はみ出すときだけ聞く)。欄は中心で操作する(ランナーの焦点のタップは中心の座標)ので、押せない欄も、押せる点が中心から外れた欄も断る。
+    /// tap と違い、覆いの候補があっても後段の門へ任せない(type の経路はその門を通らない)。
+    /// 中心がキーボードの下の欄の false は断らない(XCUITest はキーボードに覆われて false と答える = 後の段が出してから打つ)。
+    /// 焦点がすでにその欄にありキーボードが出ていれば触らずに打つので聞かない(`coveredFieldRefusal` と同じ条件)
+    func clippedFieldRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep, verb: String) async -> String? {
+        if KeyboardWait.isShown(snapshot),
+           element.focused == true || InputFocusRescue.tapFocusedIt(element, priorTap: tapTargetBeforeThisStep, in: snapshot.elements) {
+            return nil
+        }
+        guard !isAndroid, !primaryCaptureOmitsSystemUI || actsOnFallbackTreeThisStep,
+              TapTargetGeometry.screenOverrunningContainer(of: element, in: snapshot.elements, screen: snapshot.screen) != nil
+        else { return nil }
+        let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+        if detail.answer == .hittable(false) {
+            let centreUnderKeyboard = KeyboardWait.isShown(snapshot) && snapshot.keyboardFrame.map {
+                element.frame.centerY >= $0.y && element.frame.centerX >= $0.x && element.frame.centerX <= $0.x + $0.width
+            } == true
+            return centreUnderKeyboard ? nil : Self.clippedOffTreeRefusal(step, verb: verb)
+        }
+        guard TapTargetGeometry.hitPointAwayFromCentre(detail, target: element) != nil else { return nil }
+        return "did not \(verb) \(step.locatorSummary): XCUITest reports that only part of it away from its centre can be"
+            + " touched, and the field is operated through its centre, so the touch would land outside it (nothing was"
+            + " \(Self.pastTense(verb))). Its list runs past the edge of the screen in the tree, so it may be"
+            + " cut off on screen by an area the tree does not show; scroll that list before this step until the field is shown"
+    }
+
+    private static func pastTense(_ verb: String) -> String {
+        ["touch": "touched", "type": "typed", "clear": "cleared"][verb] ?? verb + "ed"
+    }
 
     /// XCUITest が押せないと答えた対象の断り。原因は木から言い切れない(切り取り・覆い・無効のどれでも false)ので、
     /// 「かもしれない」と両方の直し方を言う。`scroll:` の案内は書いた手で分ける(書いた手でも探索は木の位置を見て送らずに
     /// 見つけうる = 「逆へ送れ」とは言わない)
-    static func clippedOffTreeRefusal(_ step: FlowStep) -> String {
+    static func clippedOffTreeRefusal(_ step: FlowStep, verb: String) -> String {
         let scroll: String
         if step.direction == nil, coveredTouchAcceptsScroll(step.action) {
             scroll = "add scroll: in the direction the list continues (for example scroll: .down)"
         } else {
             scroll = "scroll that list before this step (for example scrollDown()) until the target is shown"
         }
-        return "did not touch \(step.locatorSummary): XCUITest reports that no part of it can be touched (nothing was touched)."
+        return "did not \(verb) \(step.locatorSummary): XCUITest reports that no part of it can be touched (nothing was"
+            + " \(pastTense(verb)))."
             + " The list it is in runs past the edge of the screen in the tree, so it may be cut off"
             + " on screen by an area the tree does not show (a menu panel shrunk to fit above the keyboard, for example), or something"
             + " may be drawn over it. If it is cut off, \(scroll); if something covers it, close that first"
@@ -445,14 +482,7 @@ extension StepExecutor {
         switch await coveredTouchPlan(element, in: snapshot, step: step) {
         case .none: return nil
         case .refuse(let message): return message
-        case .part(_, let note):
-            // 中心が描かれていない範囲に切り取られた欄(XCUITest の点が中心から外れた)も、欄は中心で操作するので断る
-            if note == Self.clippedOffTreePartNote {
-                return "did not \(verb) \(step.locatorSummary): XCUITest reports that only part of it away from its centre can be"
-                    + " touched, and the field is operated through its centre, so the touch would land outside it (nothing was"
-                    + " \(verb == "clear" ? "cleared" : "typed")). Its list runs past the edge of the screen in the tree, so it may be"
-                    + " cut off on screen by an area the tree does not show; scroll that list before this step until the field is shown"
-            }
+        case .part:
             guard case .visiblePart(_, let over)? = TapTargetGeometry.coveredTouch(
                 for: element, in: snapshot.elements, screen: snapshot.screen, inferring: step.containerInference ?? true,
                 scale: driver.pointScale, zIsPaintOrder: true) else { return nil }

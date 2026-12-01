@@ -407,8 +407,11 @@ extension MCPServer {
                   let allowed = (properties[key] as? [String: Any])?["enum"] as? [String],
                   !allowed.contains(value) else { continue }
             if let empty = ArgumentBounds.emptyViolation(key, value) { return empty }
+            // DSL・ft_batch の書き方(`.down`)をそのまま渡した形: 受け入れずに外し方を言う(緩めると DSL と割れる = DR-3)
+            let dropDot = value.hasPrefix(".") && allowed.contains(String(value.dropFirst()))
+                ? "; write \(String(value.dropFirst())) without the leading \".\" (\(value) is how scenarios and ft_batch spell it)" : ""
             return "\(key) must be one of \(allowed.joined(separator: ", ")) (got \(value.debugDescription))"
-                + " — nothing was sent"
+                + dropDot + " — nothing was sent"
         }
         return nil
     }
@@ -588,7 +591,22 @@ extension MCPServer {
         "ft_batch": ["waitForChange": "ft_batch has no waitForChange on purpose: there is no single \"before\" screen for"
             + " several steps — it always replies with the screen after the last step; to wait for a result that loads"
             + " after it, pass waitFor with an element only that result has"],
+        "ft_scroll_to": ["snapshotAfter": alwaysReturnsTreeReason("ft_scroll_to")],
+        "ft_rotate": ["snapshotAfter": alwaysReturnsTreeReason("ft_rotate")],
+        "ft_fold": ["snapshotAfter": alwaysReturnsTreeReason("ft_fold")],
+        "ft_run_status": ["project": runPidOnlyReason("ft_run_status")],
+        "ft_stop_run": ["project": runPidOnlyReason("ft_stop_run")],
     ]
+
+    /// 木を常に返す道具の `snapshotAfter`(他の操作の道具と同じ書き方で渡される)
+    static func alwaysReturnsTreeReason(_ tool: String) -> String {
+        "\(tool) always replies with the resulting tree, so it has no snapshotAfter — interactiveOnly / expandBulk shape that tree"
+    }
+
+    /// run を引く道具の `project`(他の ft_* と同じく渡される)。run は ft_start_run が返した pid だけで決まる
+    static func runPidOnlyReason(_ tool: String) -> String {
+        "\(tool) finds the run by pid alone (the pid ft_start_run returned), whatever project it was started in"
+    }
 
     /// 引数名の言い間違い候補(大文字小文字だけ違う、または編集距離2以下)。距離計算は
     /// `FTCore.SimilarLabels.editDistance`(唯一の定義元)を流用するだけの薄い判定 ——

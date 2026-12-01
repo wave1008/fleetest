@@ -1394,7 +1394,7 @@ extension StepExecutor {
             let text = step.text ?? ""
             // **確実に入力欄でないものへは、撃つ前に断る**(nonTextInputPreflightRefusal の doc)。
             // replace のクリアもタップを伴うので、それより前に置く
-            if let refusal = nonTextInputPreflightRefusal(element, in: snapshot.elements, action: "type") {
+            if let refusal = await fieldPreflightRefusal(element, in: snapshot, step: step, action: "type") {
                 return StepOutcome(status: .failed(refusal))
             }
             // 欄の中心が別ウィンドウの下なら焦点のタップが覆いを押す(replace は消去の段 = coveredFieldRefusal が同じ判定で断る)。
@@ -1667,7 +1667,7 @@ extension StepExecutor {
                 pendingTypeEndedWithNewline = text.hasSuffix("\n")
             }
         case "clearInput":
-            if let refusal = nonTextInputPreflightRefusal(element, in: snapshot.elements, action: "clearInput") {
+            if let refusal = await fieldPreflightRefusal(element, in: snapshot, step: step, action: "clearInput") {
                 return StepOutcome(status: .failed(refusal))
             }
             // type と同じく、キーボードの下の欄は先に容器を送ってから撃つ(送ってなお下なら下の reachPastKeyboard が閉じる。inapp F8)

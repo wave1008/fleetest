@@ -654,27 +654,70 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
 
     /// 案内は書いた手で分ける: scroll: を書いていない tap には scroll: を足せと、書いた手・scroll: を受けない手には先に送れと言う
     func testRefusalRemedyFollowsTheWrittenStep() {
-        let plain = StepExecutor.clippedOffTreeRefusal(FlowStep(action: "tap", locator: FlowLocator(label: "項目 14")))
+        let plain = StepExecutor.clippedOffTreeRefusal(FlowStep(action: "tap", locator: FlowLocator(label: "項目 14")), verb: "touch")
         XCTAssertTrue(plain.contains("add scroll:"), plain)
         XCTAssertTrue(plain.contains("may be cut off"), plain)
         let written = StepExecutor.clippedOffTreeRefusal(
-            FlowStep(action: "tap", locator: FlowLocator(label: "項目 14"), direction: "down"))
+            FlowStep(action: "tap", locator: FlowLocator(label: "項目 14"), direction: "down"), verb: "touch")
         XCTAssertFalse(written.contains("add scroll:"), written)
         XCTAssertFalse(written.contains("other way"), written)
         XCTAssertTrue(written.contains("scrollDown()"), written)
     }
 
-    /// 欄の中心が切り取られ XCUITest の点が中心から外れた形: 欄は中心で操作するので打たずに断る(打つと外に当たって何も入らない)
-    func testFieldWhoseCentreIsCutOffIsNotTyped() async {
+    /// 欄の中心が切り取られ XCUITest の点が中心から外れた形・押せない形: 欄は中心で操作するので type も clearInput も撃たずに断る
+    /// (実行の経路で確かめる = iOS の type / clearInput の焦点のタップの前の門が効くこと)
+    func testFieldWhoseCentreIsCutOffIsNeitherTypedNorCleared() async {
         let tree = [element(1, "collectionView", nil, FTRect(x: 15, y: 82, width: 250, height: 874), depth: 0, scrollable: true),
                     element(2, "textField", "メモ", FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1)]
-        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true))
-        driver.hitPoint = (41, 516.5)
-        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
-        let refusal = await executor.coveredFieldRefusal(tree[1], in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0),
-                                                         step: FlowStep(action: "type", locator: FlowLocator(label: "メモ")),
-                                                         verb: "type")
-        XCTAssertTrue(refusal?.contains("operated through its centre") == true, refusal ?? "nil")
+        for (answer, point) in [(HitTestAnswer.hittable(true), (41.0, 516.5) as (Double, Double)?), (.hittable(false), nil)] {
+            for step in [FlowStep(action: "type", locator: FlowLocator(label: "メモ"), text: "x"),
+                         FlowStep(action: "clearInput", locator: FlowLocator(label: "メモ"))] {
+                let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer)
+                driver.hitPoint = point
+                let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+                XCTAssertTrue(driver.taps.isEmpty, "\(step.action) \(answer): 撃った \(driver.taps)")
+                guard case .failed(let message) = outcome.status else { XCTFail("\(step.action) \(answer): \(outcome.status)"); continue }
+                XCTAssertTrue(message.contains("XCUITest reports"), message)
+            }
+        }
+    }
+
+    /// キーボードが出ているとき: 中心がキーボードの下の欄の false は断らない(キーボードに覆われた false = 後の段が出してから打つ)が、
+    /// キーボードより上の欄の false と、中心から外れた点は断る(両方向)
+    func testKeyboardExemptsOnlyAFalseAnswerForAFieldUnderIt() async {
+        let keyboard = FTRect(x: 0, y: 538, width: 402, height: 336)
+        func refusal(fieldY: Double, _ answer: HitTestAnswer, point: (x: Double, y: Double)? = nil) async -> String? {
+            let tree = [element(1, "collectionView", nil, FTRect(x: 15, y: 82, width: 250, height: 874), depth: 0, scrollable: true),
+                        element(2, "textField", "メモ", FTRect(x: 15, y: fieldY, width: 250, height: 42), depth: 1)]
+            let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer)
+            driver.hitPoint = point
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0,
+                                            keyboardShown: true, keyboardFrame: keyboard)
+            return await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).clippedFieldRefusal(
+                tree[1], in: snapshot, step: FlowStep(action: "type", locator: FlowLocator(label: "メモ"), text: "x"), verb: "type")
+        }
+        let underFalse = await refusal(fieldY: 600, .hittable(false))
+        XCTAssertNil(underFalse, "キーボードの下の欄の false を断った")
+        let aboveFalse = await refusal(fieldY: 400, .hittable(false))
+        XCTAssertTrue(aboveFalse?.hasPrefix("did not type") == true, aboveFalse ?? "nil")
+        XCTAssertTrue(aboveFalse?.contains("nothing was typed") == true, aboveFalse ?? "nil")
+        let underShifted = await refusal(fieldY: 600, .hittable(true), point: (41, 605))
+        XCTAssertTrue(underShifted?.contains("operated through its centre") == true, underShifted ?? "nil")
+    }
+
+    /// inapp-boost で XCUITest の木に撃つ回でも、欄は覆いの候補があっても後段へ任せずに断る(type は後段の門を通らない)
+    func testFieldIsRefusedOnTheFallbackTreeEvenWithCoverCandidates() async {
+        let tree = [element(1, "collectionView", nil, FTRect(x: 15, y: 82, width: 250, height: 874), depth: 0, scrollable: true),
+                    element(2, "textField", "メモ", FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1),
+                    element(4, "scrollView", nil, FTRect(x: 0, y: 500, width: 402, height: 100), depth: 0, scrollable: true),
+                    element(5, "button", "覆い", FTRect(x: 0, y: 520, width: 402, height: 30), depth: 1)]
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(false))
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables())
+        executor.actsOnFallbackTreeThisStep = true
+        let refusal = await executor.clippedFieldRefusal(
+            tree[1], in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0),
+            step: FlowStep(action: "type", locator: FlowLocator(label: "メモ"), text: "x"), verb: "type")
+        XCTAssertNotNil(refusal, "覆いの候補があるからと欄を通した")
     }
 
     /// in-app の木(inapp-boost の主)は切り取りの範囲で枠を絞って出す = 聞かない
@@ -728,7 +771,7 @@ private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
     func isAppForeground(bundleID: String) async throws -> Bool { true }
     func terminate() async throws {}
     func screenshot() async throws -> Data { Data() }
-    func type(ref: Int?, text: String) async throws {}
+    func type(ref: Int?, text: String) async throws { taps.append("type:\(ref.map(String.init) ?? "nil")") }
     func tap(ref: Int) async throws { taps.append("ref:\(ref)") }
     func tap(x: Double, y: Double) async throws { taps.append("xy:\(x),\(y)") }
     func press(ref: Int, duration: Double) async throws {}

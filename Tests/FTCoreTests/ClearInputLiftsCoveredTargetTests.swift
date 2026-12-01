@@ -10,7 +10,7 @@ final class ClearInputLiftsCoveredTargetTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
-        let caseStart = try XCTUnwrap(source.range(of: "case \"clearInput\":\n            if let refusal = nonTextInputPreflightRefusal"))
+        let caseStart = try XCTUnwrap(source.range(of: "case \"clearInput\":\n            if let refusal = await fieldPreflightRefusal"))
         let body = String(source[caseStart.upperBound...].prefix(2500))
         let lift = try XCTUnwrap(body.range(of: "liftCoveredTarget(", options: []), "clearInput が容器を送っていない")
         XCTAssertTrue(body.contains("verb: \"clearing\""))

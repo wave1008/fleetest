@@ -634,7 +634,7 @@ extension MCPServer {
 
     /// 直近に明示された指定(`rememberedSnapshotFilters`)を、木を返す応答へ引き継ぐ。
     ///
-    /// **木を返す口はすべてここを通す**(`ft_snapshot`・`snapshotAfter`・`ft_scroll_to`)。片方だけ継承すると
+    /// **木を返す口はすべてここを通す**(`ft_snapshot`・`snapshotAfter`・`ft_scroll_to`・`ft_rotate`・`ft_fold`)。片方だけ継承すると
     /// 「interactiveOnly を渡した後、どのツールで読むかで出力量が変わる」になり、読み手は
     /// 自分の指定が効いていないと読む —— 実際に `ft_scroll_to` だけが継承せず、
     /// 継承しなかったことも言っていない形になっていた。

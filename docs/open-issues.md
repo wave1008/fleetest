@@ -28,7 +28,7 @@
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 0 |  |
-| 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-472 |
+| 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
@@ -40,20 +40,6 @@
 
 ## 要測定
 ## 要判断
-### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要判断
-- 運用: 合否に響かない — 無視した引数は `ignored unknown argument(s)` で言う・`direction` は列挙の失敗文で直せる
-- 優先度: 低 — MCP の使い勝手だけ
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。報告した担当: s_files_ios・s_calendar_ios・s_clock_4a・r3_e2ex_rn_ios・e2e_rn_4a(ft_rotate / ft_scroll_to)・s_yahoo_chrome_and・s_yahoo_safari_se3(ft_run_status の project)・va_e2ex_ios・r6_e2ey_rn_3a(direction)
-- 観測: 他の操作の道具は `snapshotAfter` を受けるので、作成者が同じ書き方で渡して無視される。`ft_run_status` は `pid` だけを受け、他の ft_* と同じく `project` を渡すと無視の注記が付く。
-  `ft_scroll_to direction: ".down"` は `must be one of down, up, right, left` で断り、`ft_batch` の `scrollTo` は `.down` と書く
-- 判断: ①`ft_rotate` / `ft_scroll_to` に木を返す引数を足す(`ArgumentBounds` と `MCPToolCallTests` の表を更新)か、受けない理由を道具の説明に書くか ②`direction` の先頭の `.` を受け入れるか(入力を緩めてエージェントの癖を吸う形 = CLAUDE.md の DR-3 ① が戒める側。断る文言で `.` を外すよう言う案もある)
-
-
-
 ## 木に材料なし
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)
 - 状態: 再現済み
