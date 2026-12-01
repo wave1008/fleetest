@@ -253,7 +253,8 @@ extension StepExecutor {
     /// `headline`: 文の頭。対象が木に居て画面へ出せなかった回は呼び手が「見つからない」以外を渡す(`scrollSearchFailureMessage`)
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
-                                      defaultMaxSwipes: Int, headline: String = "element not found") -> String {
+                                      defaultMaxSwipes: Int, headline: String = "element not found",
+                                      targetStayedCovered: Bool = false) -> String {
         if let gone = result?.appGone { return gone }
         if let refusal = result?.immediateRefusal { return refusal }
         // **fail-fast は別の文**: 実際にはスワイプを1本も送っていないので、通常の
@@ -341,8 +342,9 @@ extension StepExecutor {
         // 横方向探索にまで出すと、画面のどこかに無関係な縦シートがあるだけで誤誘導になる ——
         // `containerIsPartialHeight` は scrollContainer が解決できないと画面全体から
         // シート的な容器の有無だけを見て決めるため、探索方向を問わず true になり得た)
+        // **対象が木に居て覆いの下のままだった回は出さない**(一覧はシートの中ではなく裏 = 伸ばすと逆に深く潜る。OI-461)
         let sheetHint = vertical && result?.stoppedUnmoving == true
-            && result?.containerIsPartialHeight == true
+            && result?.containerIsPartialHeight == true && !targetStayedCovered
             ? Self.halfOpenSheetHint
             : ""
         // `scrollFrame` を指定していれば全画面探索はそもそも起きない = 未指定のときだけ
@@ -385,7 +387,8 @@ extension StepExecutor {
         // 逆走査は探索を始めた位置で止める(DR-189)= その手前は探していない。何も動かなかった分岐と同じく逆向きを名指す
         let sweepNote = result?.reverseSweepRan == true
             ? " (then a reverse sweep of \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way"
-              + " (not counted in the \(swipes) above) also found nothing back to where the search started, so the screen is"
+              + " (not counted in the \(swipes) above) also \(targetStayedCovered ? "did not bring it out from under the cover" : "found nothing")"
+              + " back to where the search started, so the screen is"
               + " left at the swept-back position; what lies before that starting position was not searched — if the element is"
               + " on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue))"
             : ""
@@ -399,7 +402,8 @@ extension StepExecutor {
         let startedNote = result?.startedOnOtherApp.map { " (\(startedOnOtherAppFact($0)))" } ?? ""
         return "\(headline) after \(swipes) scroll(s)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
             + sheetHint + keyboardHint + scrollFrameHint
-            + (result?.coverHint ?? loadingWaitHint(step, result))
+            // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)
+            + (targetStayedCovered ? "" : (result?.coverHint ?? loadingWaitHint(step, result)))
     }
 
     /// 検証の「見つからない」に添える理由(覆いかスコープのどちらか1つ)。**スコープの容器に中身が無いならそれだけを言い、
@@ -944,11 +948,14 @@ extension StepExecutor {
         // **最後の周で木に居て中心が画面の外だった対象は「見つからない」と言わない**(E2EY-RN の横向き・大きい文字の A13: `#row_q_04` は
         // 0,389 874x56 で画面 402 の下端に 13pt だけかかり、送れない画面なのに「element not found」と言った)。覆いの下の形は下の文が言う
         let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
+        // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている。OI-461)
+        let headline = scrollSearchBuriedCover != nil ? "element stayed covered"
+            : offscreen == nil ? "element not found" : "element not brought onto the screen"
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
-                                              headline: offscreen == nil ? "element not found" : "element not brought onto the screen")
+                                              headline: headline, targetStayedCovered: scrollSearchBuriedCover != nil)
         if let cover = scrollSearchBuriedCover {
             base += " (the target was in the tree but under \(cover), which scrolling in this direction did not clear —"
-                + " nothing was touched; scroll the other way or point at an element that is not covered)"
+                + " nothing was touched; close or collapse the cover, or scroll so that the target comes out from under it)"
         } else if let offscreen {
             base += " (the target was in the tree at \(Self.traceRectText(offscreen.frame)) with its centre outside the screen"
                 + " \(Self.traceRectText(offscreen.screen)) — nothing was touched)"
