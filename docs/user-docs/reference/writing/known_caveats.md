@@ -78,6 +78,8 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A slider may not move with `swipeBy`](../commands/gestures.md#notes) — `swipeBy` swipes across the element's centre, so the slider does not move unless the thumb is at the centre. Set the value with `setSliderValue`.
 - [`setSliderValue` may tap the slider's track](../commands/gestures.md#notes) — a slider that accessibility actions cannot move is set by tapping along its track (it passes through other values on the way).
 - [`setSliderValue` cannot set a slider whose value is not in the snapshot](../commands/gestures.md#notes) — Flutter sliders in iOS xcuitest mode are like this. The default inapp-boost mode sets them.
+- [React Native's `@react-native-community/slider` cannot be set with `setSliderValue` on iOS in either mode](../commands/gestures.md#notes) — it appears in the snapshot as an `other` with no value. Check the value through text on the screen.
+- [`setSliderValue` takes the number the snapshot shows, not a fraction](../commands/gestures.md#notes) — for a slider that reads `75%`, pass `75`.
 - [Components whose result depends on the release speed can differ by mode](../commands/gestures.md#notes) — a partway swipe row may run to delete in inapp-boost but stop at the buttons in xcuitest (MCP's checks); check in the real run's mode and use a smaller ratio for the buttons.
 - [`settle: false` skips the settle wait](../commands/gestures.md#notes) — the next step may see a moving screen; use it only when the next step does not depend on final positions.
 

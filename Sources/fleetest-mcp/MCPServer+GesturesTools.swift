@@ -635,7 +635,11 @@ extension MCPServer {
                 tappedAlong = (target.identifier ?? element.identifier, element.frame)
             } catch let failure as SliderValueLoop.Failure {
                 throw MCPError("set slider value \(wantedText) on [\(ref)] failed: \(failure.description)"
-                    + " (no bridge could adjust it through accessibility, so setting it by tapping along its track was tried)")
+                    + " (no bridge could adjust it through accessibility, so setting it by tapping along its track was tried)"
+                    + (SliderTarget.isValueLessSemanticsNode(target)
+                        ? ". XCUITest (which ft_* tools use on iOS) sees this slider only as an element with no value (a Flutter semantics"
+                            + " node); a run in inapp-boost mode (ft_start_run) adjusts it through the in-app bridge"
+                        : ""))
             }
         }
         // 帯のタップの直後の値は一瞬のこともある(タップの間に中身がスクロールすると後で戻る)。DSL と同じ判定で、落ち着いた後の木でも保たれているか確かめる

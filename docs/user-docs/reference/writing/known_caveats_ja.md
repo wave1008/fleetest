@@ -78,6 +78,8 @@
 - [スライダーは `swipeBy` では動かないことがある](../commands/gestures_ja.md#注意点) — `swipeBy` は要素の中心を挟んでスワイプするので、つまみが中心に無いと動きません。値は `setSliderValue` で合わせます。
 - [`setSliderValue` はスライダーの帯をタップすることがある](../commands/gestures_ja.md#注意点) — アクセシビリティの操作で動かせないスライダーは、帯の上のタップで値を合わせます(途中の値を通ります)。
 - [スナップショットに値が出ないスライダーは setSliderValue で合わせられない](../commands/gestures_ja.md#注意点) — iOS の xcuitest モードの Flutter のスライダーがこれにあたります。既定の inapp-boost モードでは合わせられます。
+- [React Native の `@react-native-community/slider` は iOS ではどちらのモードでも setSliderValue で合わせられない](../commands/gestures_ja.md#注意点) — スナップショットに値の無い `other` として出ます。値は画面の表示で確かめます。
+- [setSliderValue の値は割合の小数でなくスナップショットに出る数](../commands/gestures_ja.md#注意点) — `75%` と出るスライダーには `75` を渡します。
 - [離す速さで結果が変わる部品はモードで結果が割れる](../commands/gestures_ja.md#注意点) — 途中までスワイプするとボタンが出る行は inapp-boost で削除まで走り、xcuitest(MCP の確認)ではボタンで止まることがあります。本番と同じモードで確かめ、ボタンだけなら小さめの比率にします。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/gestures_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 

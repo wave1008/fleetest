@@ -248,8 +248,12 @@ public enum SliderValueLoop {
             else if (got.2 < wanted) == (lo.2 < wanted) { lo = got } else { hi = got }
             // 区間が1pt より狭い = これ以上は別のタッチにならない。間の値は無い(刻みが目当てを飛ばす)
             if abs(hi.0 - lo.0) < resolution {
+                // 0〜1 の小数を渡したが、値は表示の数(百分率なら 0〜100)で比べている形(作成者が 0.75 と書いた = シナリオ作成の評価)
+                let unit = wanted > 0 && wanted < 1 && max(lo.2, hi.2) > 1
+                    ? " — the value is compared as the number the slider shows (for example '50%' is 50), so pass that number, not a fraction"
+                    : ""
                 throw Failure.stopped(lastValue: got.1, wanted: wanted,
-                                      reason: "the slider goes from '\(lo.1)' to '\(hi.1)' with nothing in between")
+                                      reason: "the slider goes from '\(lo.1)' to '\(hi.1)' with nothing in between" + unit)
             }
         }
     }
@@ -257,6 +261,13 @@ public enum SliderValueLoop {
 
 /// どの要素を動かすか(DSL の実行器と MCP の ft_set_slider_value が共有する)
 public enum SliderTarget {
+    /// XCUITest がこのスライダーを値の無い要素としか見ていないか(Flutter のセマンティクスのノードの形 = axClass が
+    /// `UIAccessibilityElement` で値が読めない)。XCUITest の経路では合わせられないが、in-app ブリッジは合わせられる(Flutter の2画面で観測)。
+    /// RN の community slider は値の無い `UIView` で、in-app でも合わせられない = 当たらない。文言は呼び手ごと
+    public static func isValueLessSemanticsNode(_ element: ElementInfo) -> Bool {
+        element.axClass == "UIAccessibilityElement" && currentValue(element) == nil
+    }
+
 
     public enum Resolution {
         case target(ElementInfo)

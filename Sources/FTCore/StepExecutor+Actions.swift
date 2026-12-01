@@ -1870,7 +1870,7 @@ extension StepExecutor {
                     driverFallback = Self.joinNotes(driverFallback, "set by tapping along the slider")
                 } catch let failure as SliderValueLoop.Failure {
                     return StepOutcome(status: .failed("setSliderValue \(wantedText) failed: \(failure.description)"
-                        + " (no bridge could adjust it through accessibility, so setting it by tapping along its track was tried)"))
+                        + " (no bridge could adjust it through accessibility, so setting it by tapping along its track was tried)" + (SliderTarget.isValueLessSemanticsNode(target) ? Self.valueLessSemanticsSliderNote : "")))
                 }
             }
             if let moved {

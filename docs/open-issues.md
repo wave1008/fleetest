@@ -26,8 +26,8 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-464・OI-465・OI-466・OI-467・OI-468・OI-469 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-465 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 5 | OI-464・OI-466・OI-467・OI-468・OI-469 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-472 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
@@ -37,6 +37,21 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
+
+### OI-465 iOS の inapp-boost で、合成タッチで押したコンテキストメニューの項目(ファイルの「削除」)が効かないまま ✅(同じメニューの「名称変更」は効く)
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 着手可
+- 運用: 要注意 — 押したステップは ✅(注記 `activate did not fire -> synthetic touch`)で、押した後の検証(`notExist`)が赤にする。検証を置かないと誤った緑
+- 優先度: 中 — 押した後に結果を確かめるシナリオなら赤になる
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_files_ios
+- 観測: 標準の「ファイル」で、フォルダを長押し(`tap(…, hold: 1)` = XCUITest へ回る)→ `tap("削除")` が `activate did not fire -> synthetic touch (… consider adding a testTag or iosMode: "xcuitest")` の ✅ → `notExist("#FT評価フォルダB, Folder")` が `element still exists`。
+  本番(M4Max)3/3・再起動後の手元 3/3・M4Max 3/3 で同じ。同じメニューの `tap("名称変更")` は同じ注記で効いて名前が変わる。作成時(MCP = XCUITest)は緑
+- 材料: 合成タッチがメニューの「削除」に届いたか(別の要素に当たったか・届いたが項目の確定の動作が別か)は観測していない。破壊的な項目だけ効かないのかは1アプリでしか見ていない(DR-3: アプリの形に合わせた直しはしない)
+- 原因(2026-12-01・観測済み・手元 -07・`_work/oi-measure-20261201/oi465/`): 破壊的な項目かは関係ない。押した時点で「削除」はメニューの見えている範囲の外(メニューの台の下端 y≈556 より下で、さらにキーボードの下)にあった。in-app の木は、①スクロール容器でない祖先の切り取り(`clipsToBounds` / マスク)を `clip` に掛けない(`InAppBridge/Sources/InAppSnapshot.swift` の `childClip` はスクロール容器の枠だけを掛け合わせる。メニューの一覧は `visibleHeight 874`・`contentHeight 516` と申告し、送った後も `offsetY 123` のまま矛盾する)、②このキーボードを `keyboardShown: false` と申告する(同じ瞬間の XCUITest の木はキーボードを申告)。そのためホストは送らずに木の枠の中心 (151,650) へ合成タッチを撃ち、メニューの外の点がメニューを閉じただけで ✅。`hitAreaMiss` は当たった先が対象の祖先なら届いたと見なすので黙った。XCUITest で「削除」を見える範囲へ送ってから同じ ref の合成タッチを撃つとフォルダは消えた = 合成タッチは破壊的な項目にも効く。自前の SUT(E2EX-iOS の長押しメニュー・`role: .destructive` の削除を含む)は全項目が見える範囲にあり 3/3 緑で、同じ形は出ない
+- 次の一手: 自前の SUT に陽性側の形(見える範囲を超える長さのコンテキストメニュー、またはキーボードと重なるメニュー)を足し、in-app の `clip` にスクロール容器でない祖先の切り取りを掛ける直し(案 A)を、その画面と全 SUT の木の掃討(`SweepHarnessTests` のコーパスで切り取りの付く要素の増減)で確かめてから入れる。補助の案 B(ref の合成タッチの前に点が見えている範囲かを確かめる)と、in-app がこのキーボードを申告しない原因の測定(案 C)は別に
+
 
 ## 要測定
 ### OI-464 手元から止めたディスパッチの run が、ランナー側で親なし(ppid 1)のまま残り、ディスパッチのロックと in-app ブリッジのポートを持ち続けた
@@ -55,31 +70,18 @@
 - 次の一手: ランナーの Duo(起動の遅い台)で、ブリッジの起動待ちの間に手元の run を止め、ランナー側の run が受けた信号と終了をログで確かめる。止まらなければ供給の段の止めの扱いを読む
 - 文の直し(2026-12-01): 止めた回にランナー側の終わりを確かめられなかったとき(ディスパッチのロックを残したとき)、手元の終わりの1行は「止めた」と言わず「向こうでまだ走っているかもしれない・次のディスパッチはそれを待つ」と言う(`RemoteRunDispatcher.finishedLine`)。ランナー側の run が残る原因は未測定のまま
 
-### OI-465 iOS の inapp-boost で、合成タッチで押したコンテキストメニューの項目(ファイルの「削除」)が効かないまま ✅(同じメニューの「名称変更」は効く)
+### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(testID が外側の箱に付き、値の無い `other` として出る)
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)
 - 属性: 要測定
-- 運用: 要注意 — 押したステップは ✅(注記 `activate did not fire -> synthetic touch`)で、押した後の検証(`notExist`)が赤にする。検証を置かないと誤った緑
-- 優先度: 中 — 押した後に結果を確かめるシナリオなら赤になる
+- 運用: 回避可 — 値は画面の表示で確かめ、動かす場面を外す(known_caveats に行がある)
+- 優先度: 低 — RN のこの部品を使う場面だけ
 
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_files_ios
-- 観測: 標準の「ファイル」で、フォルダを長押し(`tap(…, hold: 1)` = XCUITest へ回る)→ `tap("削除")` が `activate did not fire -> synthetic touch (… consider adding a testTag or iosMode: "xcuitest")` の ✅ → `notExist("#FT評価フォルダB, Folder")` が `element still exists`。
-  本番(M4Max)3/3・再起動後の手元 3/3・M4Max 3/3 で同じ。同じメニューの `tap("名称変更")` は同じ注記で効いて名前が変わる。作成時(MCP = XCUITest)は緑
-- 材料: 合成タッチがメニューの「削除」に届いたか(別の要素に当たったか・届いたが項目の確定の動作が別か)は観測していない。破壊的な項目だけ効かないのかは1アプリでしか見ていない(DR-3: アプリの形に合わせた直しはしない)
-- 次の一手: 自前の SUT のコンテキストメニュー(破壊的な項目を含むもの)で同じ形が出るかを確かめ、出れば合成タッチの前後の木と画面を採って届いた先を見る
-
-### OI-466 `setSliderValue` が作成時(MCP = XCUITest)に Flutter・RN・SwiftUI の iOS のスライダーで失敗し、本番(inapp-boost)では通る。文言から「本番なら通る」が分からず、作成者は場面を `@Draft` に外す
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 回避可 — 作成時の確かめを `ft_start_run`(inapp-boost)で行う(known_caveats に行はある)
-- 優先度: 中 — 作成者が本番で通るはずの検証を外す(4 プロジェクト)
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。ip_flutter・ip_va_flutter・r3_e2ex_rn_ios・va_swiftui_ios
-- 観測: XCUITest で `the slider stopped at an unreadable value … nothing was tapped`(Flutter・RN)/ `the slider stopped at '25%', not 0.75: … with nothing in between`(SwiftUI)。
-  作成者は known_caveats の行を見たが、本番で通るかを確かめずに `@Draft` にした(va_swiftui_ios・ip_flutter)。Android と CMP の iOS は両経路で通る
-- 材料: XCUITest でこれらの値が読めない・刻みでしか動かない理由(アクセシビリティの値の申告か調整の幅か)を、フレームワークごとに観測していない
-- 次の一手: 各フレームワークの XCUITest の木のスライダーの value と、調整の前後の値を採る。読めない形が分かれば、失敗文に「inapp-boost(`ft_start_run`)では通る」を添えるかを決める
+出典: シナリオ作成の評価 13回目(2026-12-01・`_work/scen-eval-20261201/`)の r3_e2ex_rn_ios。再測定は `_work/oi-measure-20261201/oi466/`
+- 観測: E2EX-RN の `#range_slider_min`(`@react-native-community/slider`)は inapp-boost・xcuitest のどちらの木でも `other`・値なしで、中のスライダーは木に出ない。
+  `the slider stopped at an unreadable value … nothing was tapped` で失敗する。自前の adjustable の View(E2E-RN)は両モードで通る
+- 材料: 中のネイティブのスライダーがビューの階層のどこにあり、なぜ木に出ないか(取り込みの条件か、アクセシビリティの申告か)を観測していない
+- 次の一手: in-app の木の取り込みの前のビュー階層を採り、testID の付いた箱の下にスライダーの型の部品があるかを見る。あれば箱の中の1つのスライダーを動かす経路(Android の Flutter と同じ形)へ寄せられるかを決める
 
 ### OI-467 SwiftUI の時刻ピッカー(UIDatePicker のホイール)への `setPickerValue` が、inapp-boost の本番だけ「locator を解決できない」で赤(作成時の XCUITest は緑)
 - 状態: 再現済み

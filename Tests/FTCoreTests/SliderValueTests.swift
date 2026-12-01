@@ -145,6 +145,37 @@ final class SliderValueTests: XCTestCase {
         }
     }
 
+    /// 百分率で読めるスライダーへ 0〜1 の小数を渡した(作成者が 0.75 と書いた)回は、表示の数で比べると添える。
+    /// 表示の数を渡して刻みに当たらない回(上の 60)には添えない
+    func testAFractionForAPercentSliderSaysToPassTheShownNumber() async throws {
+        do {
+            _ = try await SliderValueLoop.byPosition(start: (0.5, "50%"), wanted: 0.75, resolution: 1.0 / 370) { self.steppedValue($0) }
+            XCTFail("通った")
+        } catch let failure as SliderValueLoop.Failure {
+            XCTAssertTrue(failure.description.contains("pass that number, not a fraction"), failure.description)
+        }
+        do {
+            _ = try await SliderValueLoop.byPosition(start: (0.5, "50%"), wanted: 60, resolution: 1.0 / 370) { self.steppedValue($0) }
+            XCTFail("通った")
+        } catch let failure as SliderValueLoop.Failure {
+            XCTAssertFalse(failure.description.contains("not a fraction"), failure.description)
+        }
+    }
+
+    /// XCUITest が値の無い UIAccessibilityElement としか見ないスライダー(Flutter)だけを「in-app なら合わせられる」の対象にする。
+    /// RN の community slider(値の無い UIView)は in-app でも合わせられない・値の読める要素は XCUITest で合わせられる
+    func testOnlyAValueLessAccessibilityElementIsTheFlutterShape() {
+        func slider(_ axClass: String?, value: String?) -> ElementInfo {
+            var e = ElementInfo(ref: 1, type: "other", identifier: "slider_volume", label: nil, value: value, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: 0, width: 300, height: 48), depth: 1)
+            e.axClass = axClass
+            return e
+        }
+        XCTAssertTrue(SliderTarget.isValueLessSemanticsNode(slider("UIAccessibilityElement", value: nil)))
+        XCTAssertFalse(SliderTarget.isValueLessSemanticsNode(slider("UIView", value: nil)))
+        XCTAssertFalse(SliderTarget.isValueLessSemanticsNode(slider("UIAccessibilityElement", value: "50%")))
+    }
+
     /// 刻みの無いスライダーは比例配分で1回で当たる
     func testPositionHitsAContinuousValueByInterpolation() async throws {
         var probes = 0

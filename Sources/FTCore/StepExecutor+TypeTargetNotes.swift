@@ -1,6 +1,10 @@
 import Foundation
 
 extension StepExecutor {
+    /// setSliderValue の失敗に添える(DSL の文言。MCP は MCPServer+GesturesTools に別の文言を持つ)
+    static let valueLessSemanticsSliderNote =
+        ". XCUITest sees this slider only as an element with no value (a Flutter semantics node); in inapp-boost mode the in-app bridge can adjust it"
+
     /// 入力欄の型(type の対象として複数一致を数えるもの)
     static let inputFieldTypes: Set<String> = ["textField", "secureTextField", "searchField", "textView"]
 
