@@ -230,7 +230,8 @@ enum InAppSnapshot {
     /// `flutter` = Flutter の縮んだ AX 矩形の補正の状態(`rescaleBelow` 参照)。nil = 申告どおり
     private static func collect(_ node: NSObject, depth: Int, screen: CGRect, front: [UIWindow],
                                 clip: CGRect?, flutter inherited: FlutterFrames?, parent: Int?,
-                                visited: inout Set<ObjectIdentifier>, gathered: inout [Gathered], tally: CoverTally) {
+                                visited: inout Set<ObjectIdentifier>, gathered: inout [Gathered], tally: CoverTally,
+                                drawClip: CGRect? = nil) {
         guard visited.insert(ObjectIdentifier(node)).inserted else { return }
         // 非表示サブツリーは丸ごと除外
         if let view = node as? UIView, view.isHidden || view.alpha < 0.01
@@ -255,7 +256,17 @@ enum InAppSnapshot {
 
         let nodeFrame = frame(node, rescale: rescale)
         var included = false
-        if let info = shouldInclude(node, type: type, frame: nodeFrame, screen: screen) {
+        if var info = shouldInclude(node, type: type, frame: nodeFrame, screen: screen) {
+            // スクロール容器の枠は、切り取る祖先(clipsToBounds)の外を描かない。ホストは容器の枠で「容器の外の行」を決めて送るので、
+            // 枠のまま出すと描かれていない行の中心へ撃って ✅ になる(キーボードで縮んだメニューの台 = 一覧の枠 874・台 452)
+            var drawClipped = false
+            if let drawClip, isScrollableContainer(node) == true {
+                let visible = info.frame.intersection(drawClip)
+                if !visible.isNull, visible.width > 0, visible.height > 0, visible != info.frame {
+                    info.frame = visible
+                    drawClipped = true
+                }
+            }
             if let covering = coveringWindow(info.frame, by: front) {
                 tally.record(covering)
             } else {
@@ -263,8 +274,15 @@ enum InAppSnapshot {
                 if tally.layerNesting > 0, !(info.frame.width >= screen.width - 1 && info.frame.height >= screen.height - 1) {
                     tally.layerFrames.append(info.frame)
                 }
+                var element = makeInfo(node, type: type, ref: 0, depth: depth, frame: info.frame)
+                // 見えている広さも絞った枠に揃える(申告のままだと「全部見えている = 送れない」と読まれる)
+                if drawClipped, var extent = element.scrollExtent {
+                    extent.visibleWidth = min(extent.visibleWidth, Double(info.frame.width))
+                    extent.visibleHeight = min(extent.visibleHeight, Double(info.frame.height))
+                    element.scrollExtent = extent
+                }
                 gathered.append(Gathered(
-                    info: makeInfo(node, type: type, ref: 0, depth: depth, frame: info.frame),
+                    info: element,
                     frame: info.frame, node: node, clip: clip, rescale: rescale, parent: parent))
             }
         }
@@ -287,6 +305,8 @@ enum InAppSnapshot {
         let children = modalChildOnly(allChildren, tally: tally)
         let childClip = isScrollableContainer(node) == true
             ? (clip ?? .infinite).intersection(nodeFrame) : clip
+        let childDrawClip = (node as? UIView)?.clipsToBounds == true
+            ? (drawClip ?? .infinite).intersection(nodeFrame) : drawClip
         var childParent = included ? gathered.count - 1 : parent
         // **Flutter のセマンティクスの容器は子の先頭に自分自身のノードを持ち、中身はその後ろに兄弟として並ぶ**(rescaleBelow と
         // 同じ実測)。id はその先頭の子に付くので、先頭の子を木に出したら後ろの兄弟はその子の中身として数える(keptDepth)。
@@ -295,7 +315,8 @@ enum InAppSnapshot {
         for child in children {
             let before = gathered.count
             collect(child, depth: depth + 1, screen: screen, front: front, clip: childClip,
-                    flutter: flutter, parent: childParent, visited: &visited, gathered: &gathered, tally: tally)
+                    flutter: flutter, parent: childParent, visited: &visited, gathered: &gathered, tally: tally,
+                    drawClip: childDrawClip)
             if let ownNode, child === ownNode, gathered.count > before, gathered[before].node === child {
                 childParent = before
             }
@@ -407,7 +428,7 @@ enum InAppSnapshot {
         return order.map { subviews[$0] }
     }
 
-    private struct Included { let frame: CGRect }
+    private struct Included { var frame: CGRect }
 
     private static func shouldInclude(_ node: NSObject, type: UIKitType, frame: CGRect,
                                       screen: CGRect) -> Included? {

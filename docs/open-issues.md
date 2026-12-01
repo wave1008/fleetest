@@ -26,53 +26,32 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 2 | OI-465・OI-466 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-473 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 0 |  |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-472 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
-| 据え置き | 直さないと決めたもの。症状が出たら見直す | 44 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441 |
+| 据え置き | 直さないと決めたもの。症状が出たら見直す | 45 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466 |
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
 
+### OI-473 iOS の xcuitest モードで、キーボードを出したまま開いたメニューの台に切り取られた項目を押すと ✅ のまま効かない
+- 状態: 再現済み
+- 確認: 未コミット(2026-12-01)
+- 属性: 着手可
+- 運用: 要注意 — 押した後の検証(`textIs` 等)が赤にする。検証を置かないと誤った緑
+- 優先度: 中 — 既定の inapp-boost では起きない(MCP の確かめと xcuitest モードだけ)
+
+出典: 「ファイル」のメニューの項目が効かない件(in-app の木の枠の直し)の確かめ(2026-12-01・手元・`_work/oi-measure-20261201/oi465c/e2ex-ios-xcuitest.log`)
+- 観測: E2EX-iOS の `34_長押しメニュー` の S0020(台の縁の `項目 11`)・S0030(台の外の `項目 14`)が xcuitest モードで押した ✅ のまま `context=none`。inapp-boost では寄せて・送ってから押して緑
+- 原因(観測済み): XCUITest の木は一覧の枠を台で切らずに出す(`collectionView scroll (15,82 250x874)`・台は y≈529 まで)。ホストは一覧の枠の中と読み、台の外の中心を押す。
+  in-app は枠を台で絞るので、in-app の直しはこのモードには届かない
+- 次の一手: XCUITest で切り取りの材料(要素の `isHittable`・`hitPoint` か、台の要素の枠)を一覧の枠の代わりに使えるかを測る
+
 ## 要測定
-### OI-465 iOS の inapp-boost で、合成タッチで押したコンテキストメニューの項目(ファイルの「削除」)が効かないまま ✅(同じメニューの「名称変更」は効く)
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 要注意 — 押したステップは ✅(注記 `activate did not fire -> synthetic touch`)で、押した後の検証(`notExist`)が赤にする。検証を置かないと誤った緑
-- 優先度: 中 — 押した後に結果を確かめるシナリオなら赤になる
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_files_ios
-- 観測: 標準の「ファイル」で、フォルダを長押し(`tap(…, hold: 1)` = XCUITest へ回る)→ `tap("削除")` が `activate did not fire -> synthetic touch (… consider adding a testTag or iosMode: "xcuitest")` の ✅ → `notExist("#FT評価フォルダB, Folder")` が `element still exists`。
-  本番(M4Max)3/3・再起動後の手元 3/3・M4Max 3/3 で同じ。同じメニューの `tap("名称変更")` は同じ注記で効いて名前が変わる。作成時(MCP = XCUITest)は緑
-- 材料: 合成タッチがメニューの「削除」に届いたか(別の要素に当たったか・届いたが項目の確定の動作が別か)は観測していない。破壊的な項目だけ効かないのかは1アプリでしか見ていない(DR-3: アプリの形に合わせた直しはしない)
-- 原因(2026-12-01・観測済み・手元 -07・`_work/oi-measure-20261201/oi465/`): 破壊的な項目かは関係ない。押した時点で「削除」はメニューの見えている範囲の外(メニューの台の下端 y≈556 より下で、さらにキーボードの下)にあった。in-app の木は、①スクロール容器でない祖先の切り取り(`clipsToBounds` / マスク)を `clip` に掛けない(`InAppBridge/Sources/InAppSnapshot.swift` の `childClip` はスクロール容器の枠だけを掛け合わせる。メニューの一覧は `visibleHeight 874`・`contentHeight 516` と申告し、送った後も `offsetY 123` のまま矛盾する)、②このキーボードを `keyboardShown: false` と申告する(同じ瞬間の XCUITest の木はキーボードを申告)。そのためホストは送らずに木の枠の中心 (151,650) へ合成タッチを撃ち、メニューの外の点がメニューを閉じただけで ✅。`hitAreaMiss` は当たった先が対象の祖先なら届いたと見なすので黙った。XCUITest で「削除」を見える範囲へ送ってから同じ ref の合成タッチを撃つとフォルダは消えた = 合成タッチは破壊的な項目にも効く。自前の SUT(E2EX-iOS の長押しメニュー・`role: .destructive` の削除を含む)は全項目が見える範囲にあり 3/3 緑で、同じ形は出ない
-- 自前の SUT の証人の試し(2026-12-01・手元・`_work/oi-measure-20261201/oi465b/`): E2EX-iOS の長押しメニューに①30項目のメニュー
-  ②入力欄でキーボードを出してから長押し ③`.searchable` の検索欄でキーボードを出してから長押し、を一時に足して inapp-boost で押した。
-  どれも形が出ない —— 木にある項目(〜12)は押して効き、台の外の項目は木に作られず `cannot resolve` で赤(誤った緑ではない)。②③は
-  メニューが開くときにキーボードが閉じた(項目 12 が y=797 で押せた)。SUT の変更は戻した
-- 次の一手: 「ファイル」でメニューが開いている間のビュー階層を採り、どの祖先が切り取っているか(`clipsToBounds` かマスクか)と、
-  キーボードが閉じない理由(検索欄の持ち主か、メニューの出し方か)を確かめる。その形を自前の SUT に作れたら、in-app の `clip` に
-  スクロール容器でない祖先の切り取りを掛ける直し(案 A)を、その画面と全 SUT の木の掃討で確かめてから入れる。補助の案 B
-  (ref の合成タッチの前に点が見えている範囲かを確かめる)と、in-app がこのキーボードを申告しない原因の測定(案 C)は別に
-
-### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(testID が外側の箱に付き、値の無い `other` として出る)
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 回避可 — 値は画面の表示で確かめ、動かす場面を外す(known_caveats に行がある)
-- 優先度: 低 — RN のこの部品を使う場面だけ
-
-出典: シナリオ作成の評価 13回目(2026-12-01・`_work/scen-eval-20261201/`)の r3_e2ex_rn_ios。再測定は `_work/oi-measure-20261201/oi466/`
-- 観測: E2EX-RN の `#range_slider_min`(`@react-native-community/slider`)は inapp-boost・xcuitest のどちらの木でも `other`・値なしで、中のスライダーは木に出ない。
-  `the slider stopped at an unreadable value … nothing was tapped` で失敗する。自前の adjustable の View(E2E-RN)は両モードで通る
-- 材料: 中のネイティブのスライダーがビューの階層のどこにあり、なぜ木に出ないか(取り込みの条件か、アクセシビリティの申告か)を観測していない
-- 次の一手: in-app の木の取り込みの前のビュー階層を採り、testID の付いた箱の下にスライダーの型の部品があるかを見る。あれば箱の中の1つのスライダーを動かす経路(Android の Flutter と同じ形)へ寄せられるかを決める
-
 ## 要判断
 ### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`
 - 状態: 再現済み
@@ -720,6 +699,20 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 次の一手: 再発したら、落ち始める前の数分の Simulator の統合ログ(`xcrun simctl spawn <udid> log show --last 15m`。今回は取り出せなかった)と、その台に撃った最後の操作を採る
 
 ## 据え置き
+
+### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(部品が外側の箱を値の無いアクセシビリティの要素にして、中のスライダーを隠す)
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 据え置き
+- 運用: 回避可 — 値は画面の表示で確かめ、動かす場面を外す(known_caveats と gestures の注意点に行がある)
+- 優先度: 低 — RN のこの部品を使う場面だけ・何も押さずに赤(黙らない)
+
+出典: シナリオ作成の評価 13回目(2026-12-01・`_work/scen-eval-20261201/`)の r3_e2ex_rn_ios。再測定は `_work/oi-measure-20261201/oi466/`・`oi466b/`
+- 観測: E2EX-RN の `#range_slider_min` は inapp-boost・xcuitest のどちらの木でも `other`・値なしで、`the slider stopped at an unreadable value … nothing was tapped` で失敗する。
+  自前の adjustable の View(E2E-RN)は両モードで通る
+- 原因(2026-12-01・観測済み・lldb でビュー階層を採った): testID の付いた `RNCSliderComponentView` が `isAccessibilityElement=1`・traits 0・値なしの要素で、
+  子の `RNCSlider`(UISlider・値 `20%`・adjustable)を隠す。同じ画面の RN の普通の箱(`#range_slider`)は要素ではない。この形では VoiceOver も外側の箱に止まり、調整できない
+- 据え置きの理由: 部品の作りが原因で、人が支援技術で操作できない形。ツールが中を読みに行くと in-app だけ通り、作成時(XCUITest)と割れる(作成時に失敗して本番で通る形 = この項目の最初の訴えに戻る)。値を読めないまま帯を押すと確かめられないので、何も押さずに赤のままにする
 
 ### OI-435 「既定の払いが動かなかったので画面に1つだけの領域の中を払い直す」救済が、同じ枠に scroll の節が重なる木(View のページャ)・id と scroll が別の節の木(Flutter)・RN のスクロール画面で出ず、横の `tap(scroll: .right)` が赤(CMP だけ救済が出て緑)
 - 状態: 再現済み

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContextScreen: View {
     @State private var result = "context=none"
+    @State private var note = ""
 
     var body: some View {
         ScreenColumn {
@@ -18,6 +19,16 @@ struct ContextScreen: View {
                         Button("削除", role: .destructive) { result = "context=row\(n):delete" }
                     }
             }
+            // キーボードを出したまま開くメニュー(台がキーボードの上に縮み、後ろの項目は台に切り取られて描かれない)
+            TextField("メモ", text: $note)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier(Tags.fieldCtxNote)
+            Menu("ボタンのメニュー") {
+                ForEach(1...14, id: \.self) { i in
+                    Button("項目 \(i)") { result = "context=menu:\(i)" }
+                }
+            }
+            .accessibilityIdentifier(Tags.btnCtxMenu)
         }
         .screenTitleTag("長押しメニュー")
     }

@@ -62,6 +62,8 @@ testTag を付けられる所には全部付ける・付けられない部品の
 
 - 行 `#ctx_row_1` … `#ctx_row_3`(`長押し行 1` …)を長押しするとコンテキストメニュー(`編集` / `複製` / `削除`)
 - `#txt_context_result` = `context=row2:copy` 等(初期 `context=none`)
+- 入力欄 `#field_ctx_note` とボタンのメニュー `#btn_ctx_menu`(`ボタンのメニュー`・`項目 1` … `項目 14`。押すと `context=menu:<n>`)。**E2EXAppIOS だけ**
+  (入力欄でキーボードを出したまま開くと、台がキーボードの上に縮み、後ろの項目は台に切り取られて描かれない = 切り取られた項目を押す前に送る形の証人)
 - 実装の例: iOS `.contextMenu` / Android `registerForContextMenu` か長押しの `PopupMenu` / Flutter 長押し + `showMenu`
   (Cupertino なら `CupertinoContextMenu`)/ Compose `combinedClickable(onLongClick)` + `DropdownMenu` / RN 長押し + メニュー
 

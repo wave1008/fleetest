@@ -153,6 +153,8 @@ enum Tags {
     // 長押しメニュー
     static func ctxRow(_ n: Int) -> String { "ctx_row_\(n)" }
     static let txtContextResult = "txt_context_result"
+    static let fieldCtxNote = "field_ctx_note"
+    static let btnCtxMenu = "btn_ctx_menu"
 
     // 並べ替え
     static func reorderRow(_ n: Int) -> String { "reorder_row_\(n)" }

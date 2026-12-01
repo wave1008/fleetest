@@ -763,6 +763,18 @@ final class FTInAppBridge {
             do {
                 let p = try freshTapPoint ?? self.resolvePoint(ref: ref, x: req.x, y: req.y)
                 hitAreaMiss = targetNode.flatMap { Self.hitAreaMiss(node: $0, at: p) }
+                // 点が対象を切り取る祖先の外で、当たり先が対象でもその子孫でもない = 描かれていない所を押す。撃たずに断る
+                // (ホストの木が古い = 開く途中のメニュー。撮り直した木では容器の枠が絞られ、ホストが寄せる・送る)。
+                // 祖先に当たるのも届かない側に数える(「ファイル」のメニューは画面全体の入れ物の中 = 台の外の点はその入れ物に当たる)
+                if let node = targetNode, let clip = Self.drawnClip(of: node), !clip.contains(p),
+                   !Self.landsOnTargetOrInside(node: node, at: p) {
+                    note = nil
+                    delivery = nil
+                    hitAreaMiss = nil
+                    throw InAppError(422, "reference [\(ref)] is cut off at the point to touch \(Self.describe(CGRect(origin: p, size: .zero)))"
+                        + " by a view that clips it (drawn area \(Self.describe(clip))); nothing was sent — take a new snapshot"
+                        + " and bring the target into the drawn area first", reason: BridgeAPI.staleRefReason)
+                }
                 before = InAppRenderCatchUp.pixelPrint(window)
                 FTSynthTap(window, p)
             } catch {
@@ -1036,6 +1048,29 @@ final class FTInAppBridge {
             activationX: Double(point.x), activationY: Double(point.y),
             frameX: Double(frame.minX), frameY: Double(frame.minY),
             width: Double(frame.width), height: Double(frame.height))
+    }
+
+    /// 点の当たり先が対象(最も近い UIView)自身かその子孫か。当たり先が無い・祖先だけなら false
+    private static func landsOnTargetOrInside(node: NSObject, at point: CGPoint) -> Bool {
+        guard let anchor = (node as? UIView) ?? nearestView(of: node),
+              let hit = topmostHitView(at: point)?.view else { return false }
+        return hit === anchor || hit.isDescendant(of: anchor)
+    }
+
+    /// node を切り取る祖先(clipsToBounds)の枠の積(窓の座標)。切り取る祖先が無ければ nil。
+    /// スナップショットの容器の枠を絞る規則(InAppSnapshot.collect の drawClip)と同じ祖先を見る
+    static func drawnClip(of node: NSObject) -> CGRect? {
+        guard let view = (node as? UIView) ?? nearestView(of: node) else { return nil }
+        var clip: CGRect?
+        var current = view.superview
+        while let ancestor = current, !(ancestor is UIWindow) {
+            if ancestor.clipsToBounds {
+                let frame = ancestor.convert(ancestor.bounds, to: nil)
+                clip = (clip ?? .infinite).intersection(frame)
+            }
+            current = ancestor.superview
+        }
+        return clip
     }
 
     /// node から辿れる最も近い UIView。AX 専用ノード(SwiftUI 等)は accessibilityContainer を
