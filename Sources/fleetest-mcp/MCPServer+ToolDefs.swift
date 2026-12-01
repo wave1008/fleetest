@@ -654,10 +654,11 @@ extension MCPServer {
             "pid": runPidProperty,
             "waitSeconds": ["type": "number", "description": "While the run is still going, wait up to this many seconds "
                 + "(at most \(Int(MCPRunJobs.statusWaitCeilingSeconds))) for it to finish before answering — pass it instead "
-                + "of calling ft_run_status over and over. It answers as soon as the run ends"],
+                + "of calling ft_run_status over and over. It answers as soon as the run ends. Other ft_* calls (ft_stop_run too) "
+                + "wait until it answers"],
         ], scope: .none),
-        tool("ft_stop_run", "Stop an ft_start_run run (SIGTERM; teardown may take a while — poll "
-            + "ft_run_status)", [
+        tool("ft_stop_run", "Stop an ft_start_run run (SIGTERM; teardown may take a while — wait with "
+            + "ft_run_status and waitSeconds)", [
             "pid": runPidProperty,
         ], scope: .none),
         tool("ft_services", "Start, stop or inspect the services a workspace declares in scripts/compose.yaml "

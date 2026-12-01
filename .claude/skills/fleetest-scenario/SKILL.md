@@ -328,14 +328,14 @@ id の照合は**ステップ2で木を返させた画面ぶんだけ**効く(�
   **`ft_start_run` も MCP なので既定では FM と Vision を使わない** —— 本番と同じ可視性検証をさせるには `fmAndVision: true` を渡す。
   1台の Mac で run は同時に1本なので、同じ Mac で別の run が走っていると断られる。待つなら `waitLockSeconds` を渡す。
   `ft_start_run` はすぐ返るので、**`ft_run_status` で結果が出るまで確かめてから報告する**(結果を見ずに完了と言わない)。
-  待つときは `ft_run_status` に `waitSeconds: 50` を渡す(終わった時点で返る。`sleep` や短い間隔の撃ち直しで待たない)。
+  待つときは `ft_run_status` に `waitSeconds: 50` を渡す(終わった時点で返る。`sleep` や短い間隔の呼び直しで待たない)。
 - 実行プロファイルに `variants`(表示条件の名前付きの一覧。外観・文字サイズ・向き)があるときは、`ft_run_scenario` に
   `variant: "<名前>"` を足して、もう一方の表示条件(ダーク・大きい文字など)でも1回確かめる。省くと宣言した最初の
   バリアントで回る。`variants` の無いプロファイルでは `variant` はエラーになる。MCP の確認は外観がアプリへ届いたかを
   確かめない(端末は dark でアプリは light のままでも緑・赤の判定は端末の値だけ)ので、本番の run でも確かめる
   (docs/user-docs/reference/project/run_profile_ja.md のバリアントの節)。
 - 利用者に全部の実行を頼まれたら `ft_start_run`(profile=実行プロファイル。`fleetest run --profile` と同じで
-  結果の履歴・録画が残る)。裏で始まってすぐ返るので、`ft_run_status` で進み具合と結果を引く。
+  結果の履歴・録画が残る)。裏で始まってすぐ返るので、`ft_run_status` で進み具合と結果を引く(`waitSeconds: 50` で待つ)。
 
 レポートで期待通りか確認する。セレクタが自己修復で通っている場合、run の終わりに修正はソースへ自動で書き戻される。
 `git diff` を利用者に見せてコミットの判断を取る(DS-10「ロケータの指紋」= `docs/design/dsl-execution.md`)。

@@ -169,6 +169,21 @@ final class MCPRunJobsTests: XCTestCase {
         XCTAssertTrue((out.first?["text"] as? String ?? "").contains(": running"))
     }
 
+    func testStatusWaitStopsAtTheCeilingAndSaysToCallAgain() async throws {
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
+        let child = try registerChild(server, seconds: "30")
+        defer { child.terminate() }
+        let started = Date()
+        // 上限を 1 秒に差し替えて、30 秒を求めても上限で返ることを見る(min を外すと 30 秒待つ)
+        let out = try await server.runStatus(["waitSeconds": 30.0], waitCeiling: 1)
+        let waited = Date().timeIntervalSince(started)
+        let text = out.first?["text"] as? String ?? ""
+        XCTAssertGreaterThan(waited, 0.8)
+        XCTAssertLessThan(waited, 5, "waited past the ceiling")
+        XCTAssertTrue(text.contains("still running — call ft_run_status again with waitSeconds"), text)
+        XCTAssertTrue(text.contains(": running"), text)
+    }
+
     func testStatusWaitCeilingIsPinned() {
         // 60 秒で呼び出しを切るクライアントがある・待つ間は他の ft_* が止まる(MCPRunJobs.statusWaitCeilingSeconds)
         XCTAssertEqual(MCPRunJobs.statusWaitCeilingSeconds, 50)

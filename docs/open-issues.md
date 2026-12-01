@@ -26,10 +26,10 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-471・OI-472 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-471 |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 10 | OI-461・OI-462・OI-463・OI-464・OI-465・OI-466・OI-467・OI-468・OI-469・OI-470 |
-| 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 23 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-467 |
+| 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-472 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 44 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441 |
@@ -48,25 +48,12 @@
 - 観測: Android の時計の世界時計の行のラベル `# 1` を `tap("# 1")` と書くと、dry-run は `no snapshot … contains this id (it may be misspelled)` の警告で passed。作成者は id のつもりが無く、`=` のエスケープを docs から探して直した
 - 次の一手: dry-run の「この id は無い」の警告で、`#` の後に空白がある・木に同じラベルの要素があるときは、`=` で文字として書く形を添える
 
-### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 着手可
-- 運用: 合否に響かない — 無視した引数は `ignored unknown argument(s)` で言う・`direction` は列挙の失敗文で直せる
-- 優先度: 低 — MCP の使い勝手だけ
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。報告した担当: s_files_ios・s_calendar_ios・s_clock_4a・r3_e2ex_rn_ios・e2e_rn_4a(ft_rotate / ft_scroll_to)・s_yahoo_chrome_and・s_yahoo_safari_se3(ft_run_status の project)・va_e2ex_ios・r6_e2ey_rn_3a(direction)
-- 観測: 他の操作の道具は `snapshotAfter` を受けるので、作成者が同じ書き方で渡して無視される。`ft_run_status` は `pid` だけを受け、他の ft_* と同じく `project` を渡すと無視の注記が付く。
-  `ft_scroll_to direction: ".down"` は `must be one of down, up, right, left` で断り、`ft_batch` の `scrollTo` は `.down` と書く
-- 次の一手: `ft_rotate` / `ft_scroll_to` に木を返す引数を足す(`ArgumentBounds` と `MCPToolCallTests` の表を更新)か、受けない理由を道具の説明に書く・`direction` は先頭の `.` を読み替えるかを決める(読み替えは DR-5 の互換の読みではなく表記の揺れの吸収)
-
-
 ## 要測定
 ### OI-464 手元から止めたディスパッチの run が、ランナー側で親なし(ppid 1)のまま残り、ディスパッチのロックと in-app ブリッジのポートを持ち続けた
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)
 - 属性: 要測定
-- 運用: 回避不可 — 観測は1回。ランナー側の run を手で止めるまで、そのランナーへの次のディスパッチは待ち続ける。巻き添えで次の run が供給で落ちる
+- 運用: 回避可 — 観測は1回。ランナー側の run を手で止める(止めるまで、そのランナーへの次のディスパッチは待ち続け、巻き添えで次の run が供給で落ちる)
 - 優先度: 中 — 止めたつもりの run が残り、後続の run が待つか赤になる(誤った緑ではない)
 
 出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)(再測定の 14:33〜14:45・M1Ultra)
@@ -103,19 +90,19 @@
 - 材料: XCUITest でこれらの値が読めない・刻みでしか動かない理由(アクセシビリティの値の申告か調整の幅か)を、フレームワークごとに観測していない
 - 次の一手: 各フレームワークの XCUITest の木のスライダーの value と、調整の前後の値を採る。読めない形が分かれば、失敗文に「inapp-boost(`ft_start_run`)では通る」を添えるかを決める
 
-### OI-467 SwiftUI の時刻ピッカー(UIDatePicker のホイール)が inapp-boost の in-app の木に出ず、`setPickerValue` が本番だけ赤(作成時の XCUITest は緑)
+### OI-467 SwiftUI の時刻ピッカー(UIDatePicker のホイール)への `setPickerValue` が、inapp-boost の本番だけ「locator を解決できない」で赤(作成時の XCUITest は緑)
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定・木に材料なし
-- 運用: 回避不可 — 本番(inapp-boost)ではホイールを指せない。作成者は `@Draft` に外した
-- 優先度: 中 — 作成時に緑・本番で赤に割れる
+- 属性: 要測定
+- 運用: 回避不可 — 本番(inapp-boost)ではホイールを指せなかった。作成者は `@Draft` に外した
+- 優先度: 高 — 普通の書き方で避けられない赤(観測は1プロジェクト・木を見比べて原因が分かるまで)
 
 出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の va_e2ex_ios(作成中の `ft_start_run`)
 - 観測: `setPickerValue` が `cannot resolve the locator: text=時刻:left(pickerWheel)… a modal view or popup layer … is open` で赤。同じシナリオの `ft_run_scenario`(XCUITest)と variants の確認は緑。失敗文からはモードの差が読めない
 - 材料: in-app の木でホイールが落ちる段(UIDatePicker の内部のビューを写像が拾わないのか・ポップアップの窓が別か)は観測していない。DR-199 / DR-241 のように XCUITest の木へ照会する経路がピッカーにあるかも読んでいない
 - 次の一手: E2EX-iOS の時刻ピッカーを開いた状態の in-app の木と XCUITest の木を採り、ホイールの有無と窓を比べる
 
-### OI-468 iPhone Duo で、開いた画面の座標のままキーボードを閉じに行き、畳んだ画面の外を押して赤
+### OI-468 iPhone Duo で、畳んだ後のキーボードを閉じる操作・tap が画面の外の座標 `(851, 336)` を押して赤
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)
 - 属性: 要測定
@@ -190,8 +177,19 @@
 - 次の一手: 同じ手順で各周の前後の木を採り、移動量の比べに使った要素と枠を確かめる
 
 ## 要判断
+### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要判断
+- 運用: 合否に響かない — 無視した引数は `ignored unknown argument(s)` で言う・`direction` は列挙の失敗文で直せる
+- 優先度: 低 — MCP の使い勝手だけ
 
-(いまこの属性を持つ項目は無い)
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。報告した担当: s_files_ios・s_calendar_ios・s_clock_4a・r3_e2ex_rn_ios・e2e_rn_4a(ft_rotate / ft_scroll_to)・s_yahoo_chrome_and・s_yahoo_safari_se3(ft_run_status の project)・va_e2ex_ios・r6_e2ey_rn_3a(direction)
+- 観測: 他の操作の道具は `snapshotAfter` を受けるので、作成者が同じ書き方で渡して無視される。`ft_run_status` は `pid` だけを受け、他の ft_* と同じく `project` を渡すと無視の注記が付く。
+  `ft_scroll_to direction: ".down"` は `must be one of down, up, right, left` で断り、`ft_batch` の `scrollTo` は `.down` と書く
+- 判断: ①`ft_rotate` / `ft_scroll_to` に木を返す引数を足す(`ArgumentBounds` と `MCPToolCallTests` の表を更新)か、受けない理由を道具の説明に書くか ②`direction` の先頭の `.` を受け入れるか(入力を緩めてエージェントの癖を吸う形 = CLAUDE.md の DR-3 ① が戒める側。断る文言で `.` を外すよう言う案もある)
+
+
 
 ## 木に材料なし
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)
