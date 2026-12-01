@@ -36,9 +36,9 @@ final class DispatchLockHandoffWiringTests: XCTestCase {
             gated.append(enclosing)
         }
         XCTAssertEqual(gated.sorted(),
-                       // logKeptDispatchLock はロック操作ではなく「保持している」と言うかの門
-                       // (親が握るロックを子が「まだ終わっていないかも・保持」と言わない)
-                       ["acquireDispatchLock", "logKeptDispatchLock", "releaseDispatchLock",
+                       // logKeptDispatchLock と performDispatch はロック操作ではなく「保持している」と言うかの門
+                       // (親が握るロックを子が「まだ終わっていないかも・保持」と言わない。performDispatch は終わりの1行)
+                       ["acquireDispatchLock", "logKeptDispatchLock", "performDispatch", "releaseDispatchLock",
                         "releaseLockIfRunEnded"],
                        "親が握っているときに飛ばす箇所が増減した(取得と解放は必ず両方)")
     }
