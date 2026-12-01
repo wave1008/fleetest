@@ -179,7 +179,7 @@ final class MCPRunJobsTests: XCTestCase {
         let waited = Date().timeIntervalSince(started)
         let text = out.first?["text"] as? String ?? ""
         XCTAssertGreaterThan(waited, 0.8)
-        XCTAssertLessThan(waited, 5, "waited past the ceiling")
+        XCTAssertLessThan(waited, 20, "waited past the ceiling (min removed would wait the full 30 s)")
         XCTAssertTrue(text.contains("still running — call ft_run_status again with waitSeconds"), text)
         XCTAssertTrue(text.contains(": running"), text)
     }

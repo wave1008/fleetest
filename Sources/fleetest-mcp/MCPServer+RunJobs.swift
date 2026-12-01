@@ -383,7 +383,7 @@ enum MCPRunJobs {
                 lines.append("Progress: \(progress.done)/\(progress.total) done, \(progress.failed) failed,"
                     + " phase: \(progress.phase)")
             } else {
-                lines.append("Progress: not available yet (building or starting up)")
+                lines.append("Progress: not available yet (building or starting up) — call ft_run_status again (waitSeconds waits for the end)")
             }
         case .exited(let code):
             lines.append("Run pid \(input.pid): finished with exit code \(code) (elapsed \(elapsed)) — profile \(input.profile), project \(input.project)")
@@ -558,6 +558,7 @@ extension MCPServer {
         let job = try resolveRunJob(args)
         let requestedWait = try Self.doubleArgument(args, "waitSeconds") ?? 0
         let wait = min(requestedWait, waitCeiling)
+        let waitStarted = Date()
         if wait > 0 {
             let deadline = Date().addingTimeInterval(wait)
             await SlowCallWatchdog.marking("waiting for run pid \(job.pid) to end (waitSeconds \(Int(wait)))") {
@@ -568,8 +569,10 @@ extension MCPServer {
             }
         }
         var out = runStatusText(job)
-        if wait > 0, runJobs.state(of: job.pid).state == .running {
-            out = "(waited \(Int(wait))s and it is still running — call ft_run_status again with waitSeconds: "
+        // 実際に待った秒数で言う(中断で早く抜けた回に求めた秒数を言わない)。1 秒未満は切り上げて 0 秒と言わない
+        if wait > 0, !Task.isCancelled, runJobs.state(of: job.pid).state == .running {
+            let waited = Int(Date().timeIntervalSince(waitStarted).rounded(.up))
+            out = "(waited \(waited)s and it is still running — call ft_run_status again with waitSeconds: "
                 + "\(Int(waitCeiling)) to keep waiting)\n" + out
         }
         return text(out)
