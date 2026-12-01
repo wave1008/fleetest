@@ -175,14 +175,16 @@ final class MCPRunJobsTests: XCTestCase {
         defer { child.terminate() }
         let started = Date()
         // 上限を 0.5 秒に差し替えて、30 秒を求めても上限で返ることを見る(min を外すと 30 秒待つ)。
-        // 0.5 は 1 秒未満の切り上げも見る(求めた秒数を Int で言う形なら "waited 0s")
+        // 0.5 は小数の待ちの言い方も見る(求めた秒数を Int で言う形なら "waited 0s")
         let out = try await server.runStatus(["waitSeconds": 30.0], waitCeiling: 0.5)
         let waited = Date().timeIntervalSince(started)
         let text = out.first?["text"] as? String ?? ""
         XCTAssertGreaterThan(waited, 0.4)
         XCTAssertLessThan(waited, 8, "waited past the ceiling (min removed would wait the full 30 s)")
         // 実際に待った秒数で、上限(切り上げ)を越えて言わない
-        XCTAssertTrue(text.contains("(waited 1s and it is still running — call ft_run_status again with waitSeconds"), text)
+        XCTAssertTrue(text.contains("(waited 0.5s and it is still running — call ft_run_status again with waitSeconds: 1 to keep waiting)"), text)
+        // 待った回は進み具合の行で呼び直しの案内を繰り返さない
+        XCTAssertEqual(text.components(separatedBy: "call ft_run_status again").count - 1, 1, text)
         XCTAssertTrue(text.contains(": running"), text)
     }
 
