@@ -1204,15 +1204,15 @@ public final class FTDriveCore {
     /// 綴り誤りは「多数の正しい id に少数の誤り」という形で出るので、この比で拾える
     public func warnAboutUnknownIDs() {
         guard !unknownIDs.isEmpty else { return }
-        let total = unknownIDs.count + seenKnownIDs.count
-        guard unknownIDs.count * 3 <= total else { return }
+        guard unknownIDs.count * 3 <= unknownIDs.count + seenKnownIDs.count else { return }
         let listed = unknownIDs.keys.sorted().map { "`#\($0)`" }.joined(separator: ", ")
+        let labelLike = unknownIDs.keys.contains { $0.first?.isWhitespace == true }  // id は空白で始まらない = `# 1` はラベルのつもり
         let message = "\(listed): no snapshot taken for this project contains this id "
             + "(it may be misspelled). If it belongs to a screen that has not been captured yet, "
             + "take a fresh ft_snapshot of that screen"
+            + (labelLike ? ". A selector that starts with `#` is read as an id; to match a label that starts with `#`, write it with a leading `=` (for example `=# 1`)" : "")
         emit(.log("⚠️ " + message))
-        addSuggestion(FixSuggestion(isStrong: false, message: message),
-                      emitEvent: false, file: "", line: 0)
+        addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
     }
 
     /// 否定側でしか現れず、一度も解決できなかった `#id` を弱い提案として残す。

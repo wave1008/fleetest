@@ -352,6 +352,16 @@ final class AuthoringGuardTests: XCTestCase {
         XCTAssertTrue(messages.isEmpty, "薄い台帳を根拠に誤警告した: \(messages)")
     }
 
+    /// `#` の後が空白の id(`# 1` = `#` で始まるラベルを書いたつもり)には `=` で文字として書く形を添え、
+    /// 普通の綴り誤りには添えない(id は空白で始まらない)
+    func testLabelLikeUnknownIDSuggestsTheEqualsEscape() {
+        let inventory = makeInventory(ids: ["field", "submit"])
+        let labelLike = runWithInventory(inventory) { tap("#field"); tap("#submit"); tap("# 1") }
+        XCTAssertTrue(labelLike.contains { $0.contains("write it with a leading `=`") }, "\(labelLike)")
+        let typo = runWithInventory(inventory) { tap("#field"); tap("#submit"); tap("#feild") }
+        XCTAssertFalse(typo.contains { $0.contains("leading `=`") }, "\(typo)")
+    }
+
     func testKnownIDIsNotReported() {
         let inventory = makeInventory(ids: ["field", "submit"])
         let messages = runWithInventory(inventory) { tap("#field"); exist("#submit") }
