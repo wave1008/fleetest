@@ -48,6 +48,8 @@ extension StepExecutor {
         /// 実際に撃った逆走査のドラッグ本数(`reverseSweepDragsSent`)。失敗文は上限でなくこの数を言う
         /// (最初の slowDrag が撃てずに打ち切る回があり、上限を言うと探索の範囲を実際より広く読ませる)
         var reverseSweepDrags: Int = 0
+        /// 逆走査のドラッグで中身が1度も変わらなかった(吸着するページャは半ページのドラッグで元へ戻る)。失敗文は「始めた位置まで探した」と言わない(OI-462)
+        var reverseSweepMovedNothing: Bool = false
         /// 端まで来ても見つからず、**逆向きの細刻みで拾い直した**回数(0 か 1。注記に載せる)
         var reverseSweeps: Int = 0
         /// 拾い直しに使った容器を**そのまま書けるセレクタ**にしたもの(nil = 名指しできない)。
@@ -385,7 +387,11 @@ extension StepExecutor {
         // 逆走査を撃った失敗だけ(数に入らない遅いドラッグが走り、画面が戻されていることを見せる)。
         // **「reached its end」「not reaching a scrolling area」を含めない**: 順方向の事実を言う別の分岐の語
         // 逆走査は探索を始めた位置で止める(DR-189)= その手前は探していない。何も動かなかった分岐と同じく逆向きを名指す
-        let sweepNote = result?.reverseSweepRan == true
+        let sweepNote = result?.reverseSweepRan == true && result?.reverseSweepMovedNothing == true
+            ? " (then \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way (not counted in the \(swipes) above)"
+              + " moved nothing, so the part between where the search started and where it ended was not searched again"
+              + " and the screen is left where the search ended)"
+            : result?.reverseSweepRan == true
             ? " (then a reverse sweep of \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way"
               + " (not counted in the \(swipes) above) also \(targetStayedCovered ? "did not bring it out from under the cover" : "found nothing")"
               + " back to where the search started, so the screen is"
@@ -1318,7 +1324,11 @@ extension StepExecutor {
                     let heading = Self.measuredContentDirection(before: previousSnapshot, after: snapshot, vertical: vertical)
                         .map { ", content went \($0)" } ?? ""
                     measuredShiftMax = max(measuredShiftMax, moved)
-                    travelTrace = " (moved \(Int(saturating: moved.rounded())) of \(Int(saturating: extent.rounded()))\(heading))"
+                    // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない(OI-462)
+                    travelTrace = heading.isEmpty && Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)
+                        ? " (moved ? of \(Int(saturating: extent.rounded())) — the content was replaced: only elements that did not move"
+                            + " are in common with the previous read)"
+                        : " (moved \(Int(saturating: moved.rounded())) of \(Int(saturating: extent.rounded()))\(heading))"
                     // 動いた要素が無い(heading が nil)なら量らない: 容器ぶん以上動いて行が入れ替わった払いは、共通に残るのが
                     // 動かない要素(容器自身・固定ヘッダ)だけになり「0 動いた」と読める = 1本と数える側(nil)へ倒す
                     if swipeAwaitingWeight, extent > 0, heading != "" {
@@ -1856,6 +1866,7 @@ extension StepExecutor {
                         // 撃てた本数で決める(最初の1本が撃てずに諦めた回に「逆走査した」と言わない)
                         result.reverseSweepRan = reverseSweepDragsSent > 0
                         result.reverseSweepDrags = reverseSweepDragsSent
+                        result.reverseSweepMovedNothing = reverseSweepDragsSent > 0 && !reverseSweepMovedContent
                         if let recovered = recoveredBySweep {
                             result.found = true
                             result.fallback = recovered.fallback
@@ -1924,6 +1935,7 @@ extension StepExecutor {
         // 正常系のコストはゼロ。ゲートは stoppedUnmoving 側の逆走査と同じ)
         var reverseSweepRan = false
         var reverseSweepDrags = 0
+        var reverseSweepMovedNothing = false
         // **「動いた」の根拠が木全体の署名だけのときは撃たない**: 領域が採れない画面(searchContentRegion が nil)で、位置の動いた/
         // 入れ替わった容器(scrolledContainer)を1度も観測していないなら、動いたのは容器の外の動き続ける表示(時計・ティッカー)かもしれず、
         // 動いていない一覧を先頭側へ引き戻す(順方向で動かなかった探索は逆走査しない、という決定の裏口になる)
@@ -1938,6 +1950,7 @@ extension StepExecutor {
                                                           searching: direction, start: startSnapshot, phase: &phase)
             reverseSweepRan = reverseSweepDragsSent > 0
             reverseSweepDrags = reverseSweepDragsSent
+            reverseSweepMovedNothing = reverseSweepRan && !reverseSweepMovedContent
             if let recovered = recoveredBySweep {
                 var result = ScrollSearchResult(found: true, fallback: recovered.fallback,
                                                 viaXCUITest: viaXCUITest,
@@ -1955,6 +1968,7 @@ extension StepExecutor {
                                            reverseSweepRan: reverseSweepRan,
                                            maxTruncatedDuringSearch: truncatedDuringSearch)
         exhausted.reverseSweepDrags = reverseSweepDrags
+        exhausted.reverseSweepMovedNothing = reverseSweepMovedNothing
         exhausted.scrollFrameOtherAxis = frameOtherAxis
         exhausted.ownerChangedDuringSearch = ownerChanged
         exhausted.startedOnOtherApp = startedOnOther.flatMap { owner in launchedBundleID.map { (owner, $0) } }

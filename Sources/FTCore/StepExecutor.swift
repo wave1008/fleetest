@@ -1996,5 +1996,5 @@ public final class StepExecutor {
     var spanScale: Double = 1
     /// 直前の `reverseSweep` が実際に送ったドラッグの本数(0 = 最初の1本も撃てずに諦めた)。
     /// 失敗文の「逆走査を撃った・画面を戻した位置のまま」は 1 本以上のときだけ言う(ScrollSearchResult.reverseSweepRan)
-    var reverseSweepDragsSent = 0
+    var reverseSweepDragsSent = 0, reverseSweepMovedContent = false  // 後者 = 逆走査のドラッグで中身が1度でも変わったか
 }

@@ -107,6 +107,15 @@ extension StepExecutor {
 
     /// `ignoringUnmoved`: 動かなかった要素を中央値から外す(探索の記録用)。固定の見出し・タブなど id 付きで動かない要素が
     /// 多い木では、中身が動いても中央値が 0 になる(Google マップの場所シートの口コミ一覧で実測)。刻みの自己補正は今の値のまま
+    /// 払った後の木の `region` に、前の木に無かった `#id` の要素が出たか(中身が入れ替わった印)。記録の文だけに使う(判定には使わない)
+    static func contentReplaced(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
+        let previous = Set(before.elements.compactMap { $0.identifier }.filter { !$0.isEmpty })
+        return after.elements.contains { element in
+            guard let id = element.identifier, !id.isEmpty, !previous.contains(id) else { return false }
+            return ScrollGeometry.intersection(element.frame, region) != nil
+        }
+    }
+
     static func measuredTravel(before: SnapshotResponse, after: SnapshotResponse,
                                vertical: Bool, ignoringUnmoved: Bool = false) -> Double? {
         var deltas: [Double] = []

@@ -135,12 +135,17 @@ extension StepExecutor {
         reverseStep.direction = back.rawValue
         var previous: String?
         reverseSweepDragsSent = 0
+        reverseSweepMovedContent = false
+        // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
+        // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため = OI-462)
+        let before = Self.contentSignature(try await freshSnapshot(.afterOwnMove).elements)
         for _ in 0..<Self.reverseSweepMaxSwipes {
             guard await slowDrag(jump: jump, container: container, vertical: vertical,
                                  phase: &phase) else { return nil }
             reverseSweepDragsSent += 1
             scrollTraceLastSend = "reverse-sweep-drag"
             let snapshot = try await freshSnapshot(.afterOwnMove)
+            if Self.contentSignature(snapshot.elements) != before { reverseSweepMovedContent = true }
             let crossed = start.map { Self.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
                                                                  region: container, finger: back) } ?? 0
             if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot,
