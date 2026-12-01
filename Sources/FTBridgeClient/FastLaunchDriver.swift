@@ -146,6 +146,9 @@ public final class FastLaunchDriver: AppDriver {
     public func hitTest(query: HitTestQuery) async -> HitTestAnswer {
         await base.hitTest(query: query)
     }
+    public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        await base.hitTestWithPoint(query: query)
+    }
 
     public func observationSnapshot() async throws -> SnapshotResponse { try await base.observationSnapshot() }
     public func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {

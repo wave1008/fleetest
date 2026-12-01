@@ -1,6 +1,7 @@
 // 34_長押しメニュー.swift
 // 確かめる癖: 長押しで開くコンテキストメニュー(長押しの保持時間・メニューは別ウィンドウ)。
 // S0020・S0030: キーボードを出したまま開いたメニューは台が縮み、台の縁・台の外の項目は切り取られて描かれない(開いてすぐ押す)。
+// S0030 の scroll: は xcuitest モードに要る(台の外の項目は送らないと押せない)。
 
 import FTDSL
 
@@ -52,7 +53,7 @@ class 長押しメニューを操作できること {
                 }.action {
                     type("#field_ctx_note", "a")
                     tap("#btn_ctx_menu")
-                    tap("項目 14")
+                    tap("項目 14", scroll: .down)
                 }.expectation {
                     select("#txt_context_result").textIs("context=menu:14")
                 }

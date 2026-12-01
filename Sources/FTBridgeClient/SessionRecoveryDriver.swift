@@ -203,6 +203,9 @@ public final class SessionRecoveryDriver: AppDriver {
     public func hitTest(query: HitTestQuery) async -> HitTestAnswer {
         await base.hitTest(query: query)
     }
+    public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        await base.hitTestWithPoint(query: query)
+    }
 
     public func observationSnapshot() async throws -> SnapshotResponse {
         try await withRecovery { try await self.base.observationSnapshot() }

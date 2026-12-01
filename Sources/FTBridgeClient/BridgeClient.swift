@@ -969,13 +969,21 @@ public final class BridgeClient: AppDriver, Sendable {
     /// `AppDriver.hitTest(query:)`。GET /hittable に素性と枠を送る(ref を持たない呼び手用)。
     /// 失敗(in-app・旧ブリッジの 404・通信断)は全部 `.unavailable`
     public func hitTest(query: HitTestQuery) async -> HitTestAnswer {
-        struct Answer: Decodable { let hittable: Bool? }
+        await hitTestWithPoint(query: query).answer
+    }
+
+    /// `AppDriver.hitTestWithPoint(query:)`。`hitPoint` はランナーが押せると答えたときだけ載せる(旧ブリッジは欄が無い = nil)
+    public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        struct Point: Decodable { let x: Double; let y: Double }
+        struct Answer: Decodable { let hittable: Bool?; let hitPoint: Point? }
         do {
             let answer: Answer = try await get("/hittable", query: Self.hitTestQueryString(query),
                                                queryIsPercentEncoded: true, timeout: sessionTimeout)
-            return HitTestAnswer.fromBridge(hittable: answer.hittable)
+            let result = HitTestAnswer.fromBridge(hittable: answer.hittable)
+            guard result == .hittable(true), let point = answer.hitPoint else { return HitTestDetail(answer: result) }
+            return HitTestDetail(answer: result, pointX: point.x, pointY: point.y)
         } catch {
-            return .unavailable
+            return HitTestDetail(answer: .unavailable)
         }
     }
 

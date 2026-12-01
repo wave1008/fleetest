@@ -292,6 +292,10 @@ public final class HybridFallbackDriver: AppDriver {
         if delegatedApp, let foreignApp { return await foreignApp.hitTest(query: query) }
         return await fallback.hitTest(query: query)
     }
+    public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        if delegatedApp, let foreignApp { return await foreignApp.hitTestWithPoint(query: query) }
+        return await fallback.hitTestWithPoint(query: query)
+    }
 
     /// **home()/openAppSwitcher() の直後(delegatedApp ではない背面化)だけ特別扱い**する。
     /// それ以外(通常時・foreignApp への明示委譲中)は通常どおり `active` を読む

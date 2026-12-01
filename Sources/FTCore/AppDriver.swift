@@ -50,6 +50,20 @@ public enum HitTestAnswer: Sendable, Equatable {
     }
 }
 
+/// `AppDriver.hitTestWithPoint(query:)` の答え: 可否と、XCTest が押す点(`hitPoint`。画面の pt)。
+/// 点は押せる(`.hittable(true)`)と答えたときだけで、中心が切り取られた要素では見えている部分の点になる
+/// (キーボードで縮んだメニューの台の縁の項目 = 木の枠は台で切られない)。読めない版・in-app・Android は nil
+public struct HitTestDetail: Sendable, Equatable {
+    public let answer: HitTestAnswer
+    public let pointX: Double?
+    public let pointY: Double?
+    public init(answer: HitTestAnswer, pointX: Double? = nil, pointY: Double? = nil) {
+        self.answer = answer
+        self.pointX = pointX
+        self.pointY = pointY
+    }
+}
+
 /// `AppDriver.hitTest(query:)` の問い。ref の名前空間が違うブリッジ(inapp-boost モードの in-app の木)でも
 /// 聞けるよう、要素の素性(identifier・label・type)と枠で引き当てる
 public struct HitTestQuery: Sendable, Equatable {
@@ -124,6 +138,9 @@ public protocol AppDriver {
     /// `hitTest(ref:)` の素性+枠版。ref を持たない呼び手(DSL は inapp-boost モードで in-app の番号しか持たない)用。
     /// 答えられない・失敗は全部 `.unavailable`(throw しない)。**プロトコル要件として宣言すること**(理由は上と同じ)
     func hitTest(query: HitTestQuery) async -> HitTestAnswer
+    /// `hitTest(query:)` に XCTest が押す点を添えた版(1往復)。**プロトコル要件として宣言し、ラッパーは転送すること**
+    /// (`HitTestQueryForwardingTests`)
+    func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail
     /// 直近の木の `ref` の要素の描画の出どころ(`IOSRendererMarkers` の値: flutter / compose / reactNative / swiftUI / uikit / keyboard /
     /// web / uikitCustom)。XCTest の非公開属性の本当のクラス名と祖先から決める = **XCUITest ランナーを話す BridgeClient だけ**が答える。
     /// nil = 答えられない・古い ref・問い合わせの失敗(throw しない)。UI フレームワークが不明の iOS の空打ちの判断だけが聞く。
@@ -744,6 +761,7 @@ public extension AppDriver {
     /// 既定は「答えられない」。答えられるのは XCUITest ブリッジを話す BridgeClient だけ
     func hitTest(ref: Int) async throws -> HitTestAnswer { .unavailable }
     func hitTest(query: HitTestQuery) async -> HitTestAnswer { .unavailable }
+    func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail { HitTestDetail(answer: await hitTest(query: query)) }
     func elementRenderer(ref: Int) async -> String? { nil }
     var lastLaunchTiming: LaunchTiming? { nil }
 

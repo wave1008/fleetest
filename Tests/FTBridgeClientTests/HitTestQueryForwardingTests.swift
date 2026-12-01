@@ -37,7 +37,8 @@ final class HitTestQueryForwardingTests: XCTestCase {
                   wrapsADriver.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)) != nil
             else { continue }
             wrappers.append(file.lastPathComponent)
-            if !source.contains("func hitTest(query: HitTestQuery) async -> HitTestAnswer") {
+            if !source.contains("func hitTest(query: HitTestQuery) async -> HitTestAnswer")
+                || !source.contains("func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail") {
                 missing.append(file.lastPathComponent)
             }
         }

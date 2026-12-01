@@ -216,6 +216,48 @@ extension StepExecutor {
             + " — this command has no scroll: argument"
     }
 
+    /// XCUITest の木(xcuitest モード・inapp-boost で XCUITest の木に撃つ回)で、対象の一覧の枠が画面の外へはみ出すときだけ
+    /// XCTest に押せるか・押す点を聞く(`TapTargetGeometry.screenOverrunningContainer`)。押す点が中心から外れていればその点を押す。
+    /// 押せないと答えたら撃たずに断る。例外は inapp-boost で後段の別の層の門が聞く形(覆いの候補がある)だけ —— XCUITest の false は
+    /// 誤ることがあり(SwiftUI で送って戻した FAB)、その門は in-app の当たり判定で確かめてから断る。候補が無いとその門は聞かずに
+    /// 中心を撃つ(切り取られた項目が効かないまま ✅)ので、ここで断る。警告にしない理由は DR-252
+    /// それ以外は nil(従来どおり)。in-app の木は切り取りの範囲で枠を絞って出すので聞かない
+    func clippedByUndrawnAreaPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> CoveredTouchPlan? {
+        guard !isAndroid, !primaryCaptureOmitsSystemUI || actsOnFallbackTreeThisStep,
+              TapTargetGeometry.screenOverrunningContainer(of: element, in: snapshot.elements, screen: snapshot.screen) != nil
+        else { return nil }
+        // ref は使わない(素性と枠で引く = inapp-boost の木の番号でも同じ問い)
+        let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+        if detail.answer == .hittable(false),
+           !primaryCaptureOmitsSystemUI
+            || TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen).isEmpty {
+            return .refuse(Self.clippedOffTreeRefusal(step))
+        }
+        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element) else { return nil }
+        return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
+                     note: Self.clippedOffTreePartNote)
+    }
+
+    /// `clippedByUndrawnAreaPlan` の `.part` の注記(`coveredFieldRefusal` がこの注記で出どころを見分ける)
+    static let clippedOffTreePartNote = "touched the part of the target that XCUITest reports as touchable (its centre may be cut off"
+        + " on screen by an area that is not in the tree)"
+
+    /// XCUITest が押せないと答えた対象の断り。原因は木から言い切れない(切り取り・覆い・無効のどれでも false)ので、
+    /// 「かもしれない」と両方の直し方を言う。`scroll:` の案内は書いた手で分ける(書いた手でも探索は木の位置を見て送らずに
+    /// 見つけうる = 「逆へ送れ」とは言わない)
+    static func clippedOffTreeRefusal(_ step: FlowStep) -> String {
+        let scroll: String
+        if step.direction == nil, coveredTouchAcceptsScroll(step.action) {
+            scroll = "add scroll: in the direction the list continues (for example scroll: .down)"
+        } else {
+            scroll = "scroll that list before this step (for example scrollDown()) until the target is shown"
+        }
+        return "did not touch \(step.locatorSummary): XCUITest reports that no part of it can be touched (nothing was touched)."
+            + " The list it is in runs past the edge of the screen in the tree, so it may be cut off"
+            + " on screen by an area the tree does not show (a menu panel shrunk to fit above the keyboard, for example), or something"
+            + " may be drawn over it. If it is cut off, \(scroll); if something covers it, close that first"
+    }
+
     func coveredTouchPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> CoveredTouchPlan {
         if let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) { return .refuse(message) }
         // 見えている部分を押す/薄ければ断るは手前の判定に頼るので、塗り順のある木だけ(`PaintOrder.isReal`)
@@ -226,6 +268,7 @@ extension StepExecutor {
             : nil
         switch covered {
         case nil:
+            if let plan = await clippedByUndrawnAreaPlan(element, in: snapshot, step: step) { return plan }
             // 塗り順の無い木(iOS)で別の層の押せる要素が中心に重なるときだけプラットフォームに聞く。断るのは false の答えだけ
             // (true・引き当て不能・答えられないは従来どおり = true は誤ることがある。門の doc 参照)。
             // **見えている部分を押す判定(上の .visiblePart)より後に聞く**: 中心だけ帯に覆われた対象は中心で聞くと false になり、
@@ -402,7 +445,14 @@ extension StepExecutor {
         switch await coveredTouchPlan(element, in: snapshot, step: step) {
         case .none: return nil
         case .refuse(let message): return message
-        case .part:
+        case .part(_, let note):
+            // 中心が描かれていない範囲に切り取られた欄(XCUITest の点が中心から外れた)も、欄は中心で操作するので断る
+            if note == Self.clippedOffTreePartNote {
+                return "did not \(verb) \(step.locatorSummary): XCUITest reports that only part of it away from its centre can be"
+                    + " touched, and the field is operated through its centre, so the touch would land outside it (nothing was"
+                    + " \(verb == "clear" ? "cleared" : "typed")). Its list runs past the edge of the screen in the tree, so it may be"
+                    + " cut off on screen by an area the tree does not show; scroll that list before this step until the field is shown"
+            }
             guard case .visiblePart(_, let over)? = TapTargetGeometry.coveredTouch(
                 for: element, in: snapshot.elements, screen: snapshot.screen, inferring: step.containerInference ?? true,
                 scale: driver.pointScale, zIsPaintOrder: true) else { return nil }

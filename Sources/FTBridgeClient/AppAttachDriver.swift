@@ -136,11 +136,14 @@ public final class AppAttachDriver: AppDriver {
     /// そのまま聞くと「no session」で全部「答えられない」に落ちていた(デバイスで実測。偽ドライバの単体テストでは通らない)。
     /// activate(`ensureAttached`)は使わない = 照会のために画面を動かさない
     public func hitTest(query: HitTestQuery) async -> HitTestAnswer {
+        await hitTestWithPoint(query: query).answer
+    }
+    public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
         let session = (try? await client.status(timeout: BridgeLauncher.quickProbeTimeoutSeconds))?.sessionBundleID
         if session != bundleID {
-            guard (try? await client.attach(bundleID: bundleID)) != nil else { return .unavailable }
+            guard (try? await client.attach(bundleID: bundleID)) != nil else { return HitTestDetail(answer: .unavailable) }
         }
-        return await client.hitTest(query: query)
+        return await client.hitTestWithPoint(query: query)
     }
 
     public func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {

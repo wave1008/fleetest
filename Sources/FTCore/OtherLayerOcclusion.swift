@@ -152,6 +152,38 @@ extension TapTargetGeometry {
         }
     }
 
+    /// 容器の枠のはみ出しとみなす量(pt)。根拠: 木の枠は pt の小数で来るので、縁ちょうどの容器の丸めを拾わない
+    static let screenOverrunTolerance = 1.0
+
+    /// 対象を持つ最も内側のスクロール容器の枠が画面の外へはみ出しているとき、その容器(無ければ nil・対象の中心が画面の外も nil)。
+    /// 使い道は XCUITest に「押せるか・どこを押すか」(`hitTestWithPoint`)を聞くきっかけだけで、はみ出し自体では何も言わない。
+    /// XCUITest の木は容器の枠を、それを切り取って描く範囲で絞らない(キーボードで縮んだメニューの台は y≈529 で終わるのに、
+    /// 一覧は (15,82 250x874) と画面の下へはみ出して出る = 中心が台の外の項目を押すと台の外に当たり、何も選ばれない)。
+    /// 実アプリのコーパス(iOS 23 画面)ではみ出すのは入れ子の内側の一覧の2画面だけ(聞く回が増えるだけで断る材料にはならない)
+    public static func screenOverrunningContainer(of element: ElementInfo, in elements: [ElementInfo],
+                                                  screen: FTRect) -> ElementInfo? {
+        guard screen.width > 0, screen.height > 0,
+              isPointOnScreen(x: element.frame.centerX, y: element.frame.centerY, screen: screen),
+              let container = innermostScrollableAncestor(of: element, in: elements) else { return nil }
+        let f = container.frame
+        let t = screenOverrunTolerance
+        let overruns = f.x < screen.x - t || f.y < screen.y - t
+            || f.x + f.width > screen.x + screen.width + t || f.y + f.height > screen.y + screen.height + t
+        return overruns ? container : nil
+    }
+
+    /// XCTest が押す点(`HitTestDetail` の点)へ寄せる必要があるときの点。点が対象の枠の中にあり、中心から
+    /// `hitPointShiftTolerance` より離れているときだけ(普通の要素では XCTest の点は中心 = nil で従来どおり中心を押す)
+    public static func hitPointAwayFromCentre(_ detail: HitTestDetail, target: ElementInfo) -> (x: Double, y: Double)? {
+        guard detail.answer == .hittable(true), let x = detail.pointX, let y = detail.pointY,
+              pointInside(x, y, target.frame) else { return nil }
+        let dx = x - target.frame.centerX, dy = y - target.frame.centerY
+        return (dx * dx + dy * dy).squareRoot() > hitPointShiftTolerance ? (x, y) : nil
+    }
+
+    /// 中心と XCTest の点の差を「同じ点」とみなす量(pt)。根拠: 実測で全体が見える項目の点は中心と 0.0 で一致、縁の項目は 16pt 以上離れた
+    static let hitPointShiftTolerance = 1.0
+
     private static func innermostScrollableAncestor(of element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         ancestors(of: element, in: elements).first { $0.scrollable == true }
     }

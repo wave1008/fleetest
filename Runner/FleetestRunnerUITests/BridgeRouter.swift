@@ -731,14 +731,28 @@ final class BridgeRouter {
             identity = (request.queryValue("identifier")?.removingPercentEncoding,
                         request.queryValue("label")?.removingPercentEncoding, "")
         }
+        struct Point: Encodable { let x: Double; let y: Double }
         struct Out: Encodable {
             let ref: Int
             /// nil = 引き当てられなかった(呼び手は何も言わない)
             let hittable: Bool?
             let resolvedBy: String
+            /// XCTest が要素を押すときに使う点(画面の pt)。押せる(hittable)と答えたときだけ。中心が切り取られた要素
+            /// (キーボードで縮んだメニューの台の縁の項目)では見えている部分の点になる。読めなければ nil
+            let hitPoint: Point?
         }
-        func answer(_ hittable: Bool?, _ how: String) -> BridgeHTTPServer.Response {
-            .json(Out(ref: ref, hittable: hittable, resolvedBy: how))
+        func answer(_ hittable: Bool?, _ how: String, hitPoint: Point? = nil) -> BridgeHTTPServer.Response {
+            .json(Out(ref: ref, hittable: hittable, resolvedBy: how, hitPoint: hitPoint))
+        }
+        // 非公開の `hitPointCoordinate`(XCUIAutomation に在る)。押せない要素で読むと XCTest が失敗を記録しうるので
+        // isHittable が true のときだけ読む。セレクタが無い版・例外は nil
+        func hitPoint(of element: XCUIElement) -> Point? {
+            let key = "hitPointCoordinate"
+            guard element.responds(to: NSSelectorFromString(key)) else { return nil }
+            var coordinate: XCUICoordinate?
+            _ = FTCatchObjCException({ coordinate = element.value(forKey: key) as? XCUICoordinate })
+            guard let point = coordinate?.screenPoint, point.x.isFinite, point.y.isFinite else { return nil }
+            return Point(x: Double(point.x), y: Double(point.y))
         }
 
         // **frame の一致まで確かめる**: 同じ id/label が複数あるとき、別の個体の可否を
@@ -753,7 +767,8 @@ final class BridgeRouter {
             if let candidateLimit, query.count > candidateLimit { return nil }
             let all = query.allElementsBoundByAccessibilityElement.filter(matches)
             guard all.count == 1, let element = all.first else { return nil }
-            return answer(element.isHittable, how)
+            let hittable = element.isHittable
+            return answer(hittable, how, hitPoint: hittable ? hitPoint(of: element) : nil)
         }
 
         if let id = identity.identifier, !id.isEmpty,

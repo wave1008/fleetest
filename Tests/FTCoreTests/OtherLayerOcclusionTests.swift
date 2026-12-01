@@ -541,11 +541,156 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
     }
 }
 
+/// XCUITest の木で一覧の枠が画面の外へはみ出す形(キーボードで縮んだメニューの台 = 台は木に出ない)の門と、DSL の tap の配線。
+/// 実測(E2EX-iOS の長押しメニュー・xcuitest): 一覧 (15,82 250x874)・台の縁の項目 11 は hittable で点 (41,516.5)・台の外の 12 は false
+final class ClippedByUndrawnAreaTests: XCTestCase {
+    private let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+
+    private func element(_ ref: Int, _ type: String, _ label: String?, _ frame: FTRect, depth: Int,
+                         scrollable: Bool? = nil) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil,
+                    enabled: true, frame: frame, depth: depth, scrollable: scrollable)
+    }
+
+    private func menuTree(listHeight: Double = 874) -> [ElementInfo] {
+        [element(1, "collectionView", nil, FTRect(x: 15, y: 82, width: 250, height: listHeight), depth: 0, scrollable: true),
+         element(2, "button", "項目 1", FTRect(x: 15, y: 92, width: 250, height: 42), depth: 1),
+         element(3, "button", "項目 11", FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1)]
+    }
+
+    func testListRunningPastTheScreenOpensTheGate() {
+        let tree = menuTree()
+        XCTAssertEqual(TapTargetGeometry.screenOverrunningContainer(of: tree[2], in: tree, screen: screen)?.ref, 1)
+    }
+
+    func testListInsideTheScreenKeepsTheGateClosed() {
+        let tree = menuTree(listHeight: 447)
+        XCTAssertNil(TapTargetGeometry.screenOverrunningContainer(of: tree[2], in: tree, screen: screen))
+        // 縁ちょうど(丸めの 1pt 以内)も閉じる
+        let edge = menuTree(listHeight: 792.5)
+        XCTAssertNil(TapTargetGeometry.screenOverrunningContainer(of: edge[2], in: edge, screen: screen))
+    }
+
+    func testCentreOffTheScreenOrNoListKeepsTheGateClosed() {
+        let tree = menuTree()
+        let below = element(4, "button", "項目 30", FTRect(x: 15, y: 880, width: 250, height: 42), depth: 1)
+        XCTAssertNil(TapTargetGeometry.screenOverrunningContainer(of: below, in: tree + [below], screen: screen))
+        let loose = element(9, "button", "単独", FTRect(x: 0, y: 400, width: 100, height: 40), depth: 0)
+        XCTAssertNil(TapTargetGeometry.screenOverrunningContainer(of: loose, in: [loose], screen: screen))
+    }
+
+    func testHitPointAwayFromCentreOnlyWhenInsideTheTargetAndShifted() {
+        let target = menuTree()[2]   // 中心 (140, 533)
+        XCTAssertEqual(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 516.5), target: target).map { [$0.x, $0.y] }, [41, 516.5])
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 140.5, pointY: 533), target: target), "中心と同じ点")
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 600), target: target), "対象の枠の外の点")
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .unavailable, pointX: 41, pointY: 516.5), target: target), "押せると答えていない")
+    }
+
+    private func run(_ tree: [ElementInfo], answer: HitTestAnswer, point: (x: Double, y: Double)?,
+                     omitsSystemUI: Bool = false) async -> (FakeQueryDriver, StepOutcome) {
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer)
+        driver.hitPoint = point
+        let outcome = await StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: omitsSystemUI, isAndroid: false,
+                                         tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "項目 11")))
+        return (driver, outcome)
+    }
+
+    func testNotHittableRefusesWithoutTouching() async {
+        let (driver, outcome) = await run(menuTree(), answer: .hittable(false), point: nil)
+        XCTAssertTrue(driver.taps.isEmpty, "撃った: \(driver.taps)")
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("no part of it can be touched"), message)
+        XCTAssertEqual(driver.queries.first?.label, "項目 11")
+    }
+
+    func testHittableAtAShiftedPointTouchesThatPoint() async {
+        let (driver, outcome) = await run(menuTree(), answer: .hittable(true), point: (41, 516.5))
+        XCTAssertEqual(driver.taps, ["xy:41.0,516.5"])
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("XCUITest reports as touchable"), outcome.driverFallback ?? "")
+    }
+
+    func testHittableAtTheCentreTouchesAsBefore() async {
+        let (driver, _) = await run(menuTree(), answer: .hittable(true), point: (140, 533))
+        XCTAssertEqual(driver.taps, ["ref:3"], "中心(ref)で撃つこと")
+    }
+
+    func testListInsideTheScreenNeverAsks() async {
+        let (driver, _) = await run(menuTree(listHeight: 447), answer: .hittable(false), point: nil)
+        XCTAssertTrue(driver.queries.isEmpty, "門が閉じているのに照会した")
+        XCTAssertFalse(driver.taps.isEmpty)
+    }
+
+    /// inapp-boost で XCUITest の木に撃つ回: 覆いの候補があれば false でも断らず後段の門(in-app の当たり判定で確かめる)へ任せ、
+    /// 候補が無ければ断る(後段の門は聞かずに中心を撃つ = 切り取られた項目が効かないまま ✅)。点はどちらでも使う
+    func testFallbackTreeInInAppBoostDefersOnlyWhenTheLaterGateWillCheck() async {
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "項目 11"))
+        func plan(_ tree: [ElementInfo], _ answer: HitTestAnswer, point: (x: Double, y: Double)? = nil) async -> StepExecutor.CoveredTouchPlan? {
+            let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer)
+            driver.hitPoint = point
+            let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables())
+            executor.actsOnFallbackTreeThisStep = true
+            return await executor.clippedByUndrawnAreaPlan(
+                tree[2], in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0), step: step)
+        }
+        guard case .refuse? = await plan(menuTree(), .hittable(false)) else { return XCTFail("候補が無いのに断らなかった") }
+        // 別のスクロール容器の押せる行が中心に重なる = 後段の門が聞く形
+        let covered = menuTree() + [
+            element(4, "scrollView", nil, FTRect(x: 0, y: 500, width: 402, height: 100), depth: 0, scrollable: true),
+            element(5, "button", "覆い", FTRect(x: 0, y: 520, width: 402, height: 30), depth: 1)]
+        let deferred = await plan(covered, .hittable(false))
+        XCTAssertNil(deferred.map { "\($0)" }, "後段の門が確かめる形で断った")
+        guard case .part(let rect, _)? = await plan(menuTree(), .hittable(true), point: (41, 516.5)) else {
+            return XCTFail("点を使わなかった")
+        }
+        XCTAssertEqual([rect.centerX, rect.centerY], [41, 516.5])
+    }
+
+    /// 案内は書いた手で分ける: scroll: を書いていない tap には scroll: を足せと、書いた手・scroll: を受けない手には先に送れと言う
+    func testRefusalRemedyFollowsTheWrittenStep() {
+        let plain = StepExecutor.clippedOffTreeRefusal(FlowStep(action: "tap", locator: FlowLocator(label: "項目 14")))
+        XCTAssertTrue(plain.contains("add scroll:"), plain)
+        XCTAssertTrue(plain.contains("may be cut off"), plain)
+        let written = StepExecutor.clippedOffTreeRefusal(
+            FlowStep(action: "tap", locator: FlowLocator(label: "項目 14"), direction: "down"))
+        XCTAssertFalse(written.contains("add scroll:"), written)
+        XCTAssertFalse(written.contains("other way"), written)
+        XCTAssertTrue(written.contains("scrollDown()"), written)
+    }
+
+    /// 欄の中心が切り取られ XCUITest の点が中心から外れた形: 欄は中心で操作するので打たずに断る(打つと外に当たって何も入らない)
+    func testFieldWhoseCentreIsCutOffIsNotTyped() async {
+        let tree = [element(1, "collectionView", nil, FTRect(x: 15, y: 82, width: 250, height: 874), depth: 0, scrollable: true),
+                    element(2, "textField", "メモ", FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1)]
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true))
+        driver.hitPoint = (41, 516.5)
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let refusal = await executor.coveredFieldRefusal(tree[1], in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0),
+                                                         step: FlowStep(action: "type", locator: FlowLocator(label: "メモ")),
+                                                         verb: "type")
+        XCTAssertTrue(refusal?.contains("operated through its centre") == true, refusal ?? "nil")
+    }
+
+    /// in-app の木(inapp-boost の主)は切り取りの範囲で枠を絞って出す = 聞かない
+    func testInAppTreeNeverAsks() async {
+        let (driver, _) = await run(menuTree(), answer: .hittable(false), point: nil, omitsSystemUI: true)
+        XCTAssertTrue(driver.queries.isEmpty, "in-app の木で照会した")
+    }
+}
+
 private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
     let elements: [ElementInfo]
     let screen: FTRect
     let answer: HitTestAnswer
     let lands: TouchLandsResponse?
+    /// `hitTestWithPoint` が添える XCTest の点(nil = 点なし)
+    var hitPoint: (x: Double, y: Double)?
     private(set) var taps: [String] = []
     private(set) var queries: [HitTestQuery] = []
     private(set) var landsAsked: [[Int]] = []
@@ -562,6 +707,11 @@ private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
     func hitTest(query: HitTestQuery) async -> HitTestAnswer {
         queries.append(query)
         return answer
+    }
+
+    func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        queries.append(query)
+        return HitTestDetail(answer: answer, pointX: hitPoint?.x, pointY: hitPoint?.y)
     }
 
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
