@@ -363,7 +363,7 @@ final class FTInAppBridge {
             guard let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]
                 as? NSValue)?.cgRectValue else { return }
             // 閉じるときは end frame が画面外(minY >= 画面下端)で来る
-            let screen = UIScreen.main.bounds
+            let screen = FTInAppBridge.sceneBounds()
             let onScreen = frame.minY < screen.maxY - 1
             observedKeyboardFrame = onScreen ? frame : nil
             observedKeyboardShown = onScreen
@@ -642,9 +642,9 @@ final class FTInAppBridge {
             let p = try self.resolvePoint(ref: nil, x: req.x, y: req.y)
             // **画面外は撃たない**(実害: 直近 snapshot の frame は古い/クランプされていない
             // ことがあり、画面外の座標でも「点を含む最小要素」が見つかって activate してしまう)。
-            // 画面は window ではなく UIScreen そのものから見る —— window.bounds は手前の別窓の
+            // 画面は window ではなくシーンの広さから見る —— window.bounds は手前の別窓の
             // モーダルで縮むことがある(別窓で木の screen が縮む件と同じ理由。ここは別窓の frame では判定しない)
-            let screen = UIScreen.main.bounds
+            let screen = FTInAppBridge.sceneBounds()
             // **端ちょうどは画面内として許す**(過剰な拒否をしない。CGRect.contains は上端/右端を
             // 含まない半開区間なので使わない —— MCP 側の同種ガード
             // `MCPOffscreenCoordinateGuardTests.testAllowsACoordinateExactlyOnTheScreenEdge` と
@@ -2275,6 +2275,15 @@ final class FTInAppBridge {
         return windows.sorted { a, b in
             a.windowLevel != b.windowLevel ? a.windowLevel < b.windowLevel : rank(a) < rank(b)
         }
+    }
+
+    /// アプリのシーンの広さ(画面外の判定と、木の `screen` = 窓の広さを揃える)。**`UIScreen.main` を使わない** —— iPhone Duo の
+    /// Simulator は開いた状態でも `UIScreen.main` が外側の画面(466x678)を返し、木の画面(951x669)で選んだ座標を画面外と断った
+    static func sceneBounds() -> CGRect {
+        for scene in UIApplication.shared.connectedScenes {
+            if let windowScene = scene as? UIWindowScene { return windowScene.coordinateSpace.bounds }
+        }
+        return UIScreen.main.bounds
     }
 
     private func keyWindow() -> UIWindow? {

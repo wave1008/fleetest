@@ -432,7 +432,7 @@ enum InAppSnapshot {
 
         switch type {
         case .button, .toggle, .textField, .secureTextField, .textView, .adjustable, .pickerWheel, .cell,
-             .link, .searchField, .picker:
+             .link, .searchField, .picker, .datePicker:
             return Included(frame: frame)
         case .staticText, .image:
             return hasText ? Included(frame: frame) : nil
@@ -634,6 +634,9 @@ enum InAppSnapshot {
         /// XCUITest の elementType は pickerWheel を返すので、in-app だけ Slider だと `.pickerWheel` が inapp-boost モードで当たらない
         case pickerWheel
         case cell, link, searchField, picker, navigationBar, tabBar, alert, sheet, keyboardKey, other
+        /// UIDatePicker の入れ物。XCUITest は `datePicker`(ラベル付き)と出す = 落とすと `時刻:left(.pickerWheel)` のような
+        /// 入れ物を起点にした指定が inapp-boost でだけ解けない
+        case datePicker
         /// switch は予約語なので toggle と命名(型名は "Switch" = XCUITest 版と同じ語彙)
         case toggle
         /// WKWebView。**a11y ツリー経由では中身が一切見えない**(Web コンテンツの AX は別プロセスが
@@ -655,6 +658,7 @@ enum InAppSnapshot {
         // trait 判定より先に置く: WKWebView は内部に別の trait を持つ子を抱えており、
         // 後ろに置くと other に落ちてホストが webview 画面だと気付けない
         if let webViewClass, node.isKind(of: webViewClass) { return .webView }
+        if node is UIDatePicker { return .datePicker }
         if let tf = node as? UITextField {
             if tf.isSecureTextEntry { return .secureTextField }
             // 検索欄(UISearchBar の中身)は XCUITest が searchField と報告する。UITextField の判定を先に
@@ -753,6 +757,7 @@ enum InAppSnapshot {
         case .link: return "Link"
         case .searchField: return "SearchField"
         case .picker: return "Picker"
+        case .datePicker: return "DatePicker"
         case .navigationBar: return "NavigationBar"
         case .tabBar: return "TabBar"
         case .alert: return "Alert"

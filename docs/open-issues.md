@@ -27,7 +27,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-465 |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 5 | OI-464・OI-466・OI-467・OI-468・OI-469 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 1 | OI-466 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-472 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
@@ -54,22 +54,6 @@
 
 
 ## 要測定
-### OI-464 手元から止めたディスパッチの run が、ランナー側で親なし(ppid 1)のまま残り、ディスパッチのロックと in-app ブリッジのポートを持ち続けた
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 回避可 — 観測は1回。ランナー側の run を手で止める(止めるまで、そのランナーへの次のディスパッチは待ち続け、巻き添えで次の run が供給で落ちる)
-- 優先度: 中 — 止めたつもりの run が残り、後続の run が待つか赤になる(誤った緑ではない)
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)(再測定の 14:33〜14:45・M1Ultra)
-- 観測: 手元の `fleetest run --profile m1ultra-duo`(fd_va_flutter)を、Duo の in-app ブリッジの起動中(XCUITest ブリッジの確かめが 2.05 秒で遅いと警告した直後)に SIGTERM。
-  手元は `==> remote run stopped (this run received SIGINT/SIGTERM and stopped it; exit 15)` と言ったが、M1Ultra の `fleetest run … --runner local`(pid 9257・ppid 1)と子の xcodebuild は 11 分後も動いていた
-- 観測: 次のディスパッチ(s_notes_se3)は `the dispatch lock … was left by an earlier dispatch of yours whose run is still going there … (pid 9257)` で待ち、手で pid 9257 を SIGTERM すると流れたが、
-  `port 8123 is in use by another process (another device's in-app bridge (udid …Duo…))` で台を用意できず 3/3 赤(別のポートへ移らない)
-- 材料: 止めの信号がランナー側の run に届いたか(ssh の切断で届く経路か)・届いて供給の途中で無視されたかは未確認。供給の段(ブリッジの起動待ち)で止めの信号を拾う経路を読んでいない
-- 次の一手: ランナーの Duo(起動の遅い台)で、ブリッジの起動待ちの間に手元の run を止め、ランナー側の run が受けた信号と終了をログで確かめる。止まらなければ供給の段の止めの扱いを読む
-- 文の直し(2026-12-01): 止めた回にランナー側の終わりを確かめられなかったとき(ディスパッチのロックを残したとき)、手元の終わりの1行は「止めた」と言わず「向こうでまだ走っているかもしれない・次のディスパッチはそれを待つ」と言う(`RemoteRunDispatcher.finishedLine`)。ランナー側の run が残る原因は未測定のまま
-
 ### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(testID が外側の箱に付き、値の無い `other` として出る)
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)
@@ -82,42 +66,6 @@
   `the slider stopped at an unreadable value … nothing was tapped` で失敗する。自前の adjustable の View(E2E-RN)は両モードで通る
 - 材料: 中のネイティブのスライダーがビューの階層のどこにあり、なぜ木に出ないか(取り込みの条件か、アクセシビリティの申告か)を観測していない
 - 次の一手: in-app の木の取り込みの前のビュー階層を採り、testID の付いた箱の下にスライダーの型の部品があるかを見る。あれば箱の中の1つのスライダーを動かす経路(Android の Flutter と同じ形)へ寄せられるかを決める
-
-### OI-467 SwiftUI の時刻ピッカー(UIDatePicker のホイール)への `setPickerValue` が、inapp-boost の本番だけ「locator を解決できない」で赤(作成時の XCUITest は緑)
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 回避不可 — 本番(inapp-boost)ではホイールを指せなかった。作成者は `@Draft` に外した
-- 優先度: 高 — 普通の書き方で避けられない赤(観測は1プロジェクト・木を見比べて原因が分かるまで)
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の va_e2ex_ios(作成中の `ft_start_run`)
-- 観測: `setPickerValue` が `cannot resolve the locator: text=時刻:left(pickerWheel)… a modal view or popup layer … is open` で赤。同じシナリオの `ft_run_scenario`(XCUITest)と variants の確認は緑。失敗文からはモードの差が読めない
-- 材料: in-app の木でホイールが落ちる段(UIDatePicker の内部のビューを写像が拾わないのか・ポップアップの窓が別か)は観測していない。DR-199 / DR-241 のように XCUITest の木へ照会する経路がピッカーにあるかも読んでいない
-- 次の一手: E2EX-iOS の時刻ピッカーを開いた状態の in-app の木と XCUITest の木を採り、ホイールの有無と窓を比べる
-
-### OI-468 iPhone Duo で、畳んだ後のキーボードを閉じる操作・tap が画面の外の座標 `(851, 336)` を押して赤
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 回避可 — 観測は1回(2本)。開閉の直後にキーボードを閉じる操作を置かない(作成者はキーボードを閉じる操作を外した)
-- 優先度: 低 — Duo だけ・赤になる側
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の duo_memo_cmp(作成中の `ft_start_run`)
-- 観測: `the point (851, 336) is outside the screen (466x678) — nothing to tap there`(開いた画面は 951 幅)。S0020 の tap と S0010 の hideKeyboard の2本。`ft_run_scenario`(XCUITest)は緑
-- 材料: 座標を出した時の画面の大きさの読み(開閉の後に古い画面の大きさを使ったか)は推測。再測定の回は作成者がシナリオを書き換えていて踏まなかった
-- 次の一手: Duo で開く → 入力 → 畳む → `hideKeyboard()` の手順を inapp-boost で回し、キーボードを閉じる位置を出したときの画面の大きさをログで確かめる
-
-### OI-469 Chrome で `back()` が実際は戻っているのに「back appears to have had no effect」の注記が付く(ブラウザの本文が木に出ない台)
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 合否に響かない — 注記だけ。続く URL 欄の検証は緑。注記を信じない
-- 優先度: 低 — 文言(ただし読み手を「戻れていない」へ誤らせる)
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_wn_chrome_4a(実機 Pixel 4a・本番の M4Max の Emulator でも)
-- 観測: `the tree is identical to the one before back — back appears to have had no effect`。直後の `valueContains "#url_bar"` は戻った先の URL で緑。実機の Chrome は本文を a11y にも CDP にも出さない(`the browser published no page content to the accessibility tree at all`)
-- 材料: 前後の木で変わったのが URL 欄だけか(URL 欄も同じに見えたのか)は採っていない
-- 次の一手: 同じ手順の back の前後の木を採り、URL 欄の値が比べに入っているかを確かめる。入っていれば比べの対象、入っていなければブラウザの本文が無い木で「効かなかった」と言う条件を読む
 
 ## 要判断
 ### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`

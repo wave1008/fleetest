@@ -69,4 +69,19 @@ final class SupplyAbandonBridgeStartTests: XCTestCase {
                                  encoding: .utf8)
         XCTAssertTrue(factory.contains("isStopped: isStopped)"), "buildIOSWorkers が BridgeProvisioner に印を渡していない")
     }
+
+    /// in-app の起動の枝も、段の境目(起動 → 入れ直し → 起動し直し)で止まった run を見る(緑の run では通らないのでソースで固定)。
+    /// 見ないと、止めた run が入れ直しとアプリの起動まで走り、止めた後に in-app ブリッジがポートを掴んで残った(M1Ultra の Duo)
+    func testTheInAppBranchChecksTheStopBetweenItsStages() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let provisioner = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift"),
+                                     encoding: .utf8)
+        // 起動の枝は relaunch を含む最後の `if bridge == "inapp" {`(その前の同じ行は記録の掃除の枝)
+        let branch = try XCTUnwrap(provisioner.components(separatedBy: "if bridge == \"inapp\" {").last)
+        let beforeRelaunch = try XCTUnwrap(branch.components(separatedBy: "try await launcher.relaunch(bundleID:").first)
+        let checks = beforeRelaunch.components(separatedBy: "if isStopped() { throw LauncherError.abandoned }").count - 1
+        XCTAssertGreaterThanOrEqual(checks, 3, "起動の前・入れ直しの前・起動し直しの前のどこかで止まった run を見ていない")
+        let afterInstall = try XCTUnwrap(beforeRelaunch.components(separatedBy: "}.value").last)
+        XCTAssertTrue(afterInstall.contains("if isStopped() { throw LauncherError.abandoned }"), "入れ直しの後・起動し直しの前に見ていない")
+    }
 }

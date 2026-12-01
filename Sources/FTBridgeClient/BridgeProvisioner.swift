@@ -1471,12 +1471,18 @@ public struct BridgeProvisioner: Sendable {
                                              physical: sim.physical, appBundle: preinstallAppPath, wired: sim.wired,
                                              keepPeerPort: sim.physical ? keepPeerPort : nil)
                 let supplyStage = self.supplyStage
+                // **段の境目ごとに止まった run を見る**(起動 → 入れ直し → 起動し直し)。見ないと、止めた run が入れ直しと
+                // アプリの起動まで走り続け、止めた後に in-app ブリッジがポートを掴んだまま残った(M1Ultra の Duo で観測)。
+                // 段の中の外部コマンド(simctl install 等)は打ち切らない = 段の後で抜ける
+                let isStopped = self.isStopped
+                if isStopped() { throw LauncherError.abandoned }
                 // dylib ビルドは prepareSharedBuilds で完了済み(ここで buildIfNeeded すると並列で競合)
                 try await Task.detached(priority: .userInitiated) {
                     if !sim.physical, !sim.booted, bootHandled.withLock({ $0.insert(sim.udid).inserted }) {
                         supplyStage?(name, "ios", .booting)
                     }
                     if !sim.physical { try launcher.ensureBooted(log: log) }  // simctl launch はブート済み前提(実機にブートは無い)
+                    if isStopped() { throw LauncherError.abandoned }
                     if preinstallAppPath != nil, needsInstall { supplyStage?(name, "ios", .installing) }
                     try self.ensureAppInstalled(deviceName: name, sim: sim, bundleID: bundleID,
                                                 preinstallAppPath: preinstallAppPath,
@@ -1484,6 +1490,7 @@ public struct BridgeProvisioner: Sendable {
                                                     || self.erasedSimulators.withLock { $0.contains(sim.udid) },
                                                 log: log)
                 }.value
+                if isStopped() { throw LauncherError.abandoned }
                 supplyStage?(name, "ios", .bridge)
                 do {
                     // **in-app は relaunch の中で記録の書き込みと ready 待ちが分かれていない**ので、
