@@ -174,14 +174,32 @@ final class MCPRunJobsTests: XCTestCase {
         let child = try registerChild(server, seconds: "30")
         defer { child.terminate() }
         let started = Date()
-        // 上限を 1 秒に差し替えて、30 秒を求めても上限で返ることを見る(min を外すと 30 秒待つ)
-        let out = try await server.runStatus(["waitSeconds": 30.0], waitCeiling: 1)
+        // 上限を 0.5 秒に差し替えて、30 秒を求めても上限で返ることを見る(min を外すと 30 秒待つ)。
+        // 0.5 は 1 秒未満の切り上げも見る(求めた秒数を Int で言う形なら "waited 0s")
+        let out = try await server.runStatus(["waitSeconds": 30.0], waitCeiling: 0.5)
         let waited = Date().timeIntervalSince(started)
         let text = out.first?["text"] as? String ?? ""
-        XCTAssertGreaterThan(waited, 0.8)
-        XCTAssertLessThan(waited, 20, "waited past the ceiling (min removed would wait the full 30 s)")
-        XCTAssertTrue(text.contains("still running — call ft_run_status again with waitSeconds"), text)
+        XCTAssertGreaterThan(waited, 0.4)
+        XCTAssertLessThan(waited, 8, "waited past the ceiling (min removed would wait the full 30 s)")
+        // 実際に待った秒数で、上限(切り上げ)を越えて言わない
+        XCTAssertTrue(text.contains("(waited 1s and it is still running — call ft_run_status again with waitSeconds"), text)
         XCTAssertTrue(text.contains(": running"), text)
+    }
+
+    func testStatusWaitInterruptedSaysSoInsteadOfAWaitedTime() async throws {
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
+        let child = try registerChild(server, seconds: "30")
+        defer { child.terminate() }
+        // MCPServer は Sendable でない(テストの中で1つの子タスクへ渡すだけ = 同時に触らない)
+        let box = UncheckedTransfer(server)
+        let task = Task { (try await box.value.runStatus(["waitSeconds": 20.0])).first?["text"] as? String ?? "" }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        let started = Date()
+        let text = try await task.value
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3, "kept waiting after the cancel")
+        XCTAssertTrue(text.hasPrefix("(the wait was interrupted before the run ended)"), text)
+        XCTAssertFalse(text.contains("waited "), text)
     }
 
     func testStatusWaitCeilingIsPinned() {

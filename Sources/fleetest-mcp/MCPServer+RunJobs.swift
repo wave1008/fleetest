@@ -383,7 +383,7 @@ enum MCPRunJobs {
                 lines.append("Progress: \(progress.done)/\(progress.total) done, \(progress.failed) failed,"
                     + " phase: \(progress.phase)")
             } else {
-                lines.append("Progress: not available yet (building or starting up) — call ft_run_status again (waitSeconds waits for the end)")
+                lines.append("Progress: not available yet (building or starting up) — call ft_run_status again with waitSeconds: \(Int(MCPRunJobs.statusWaitCeilingSeconds)) to wait for the end")
             }
         case .exited(let code):
             lines.append("Run pid \(input.pid): finished with exit code \(code) (elapsed \(elapsed)) — profile \(input.profile), project \(input.project)")
@@ -569,9 +569,12 @@ extension MCPServer {
             }
         }
         var out = runStatusText(job)
-        // 実際に待った秒数で言う(中断で早く抜けた回に求めた秒数を言わない)。1 秒未満は切り上げて 0 秒と言わない
-        if wait > 0, !Task.isCancelled, runJobs.state(of: job.pid).state == .running {
-            let waited = Int(Date().timeIntervalSince(waitStarted).rounded(.up))
+        // 実際に待った秒数で言う(中断で早く抜けた回に求めた秒数を言わない)。1 秒未満は切り上げて 0 秒と言わない・
+        // 最後の 500ms の sleep で期限を少し越えるので、求めた秒数(切り上げ)で頭を押さえる(上限 50 を越えて言わない)
+        if wait > 0, Task.isCancelled, runJobs.state(of: job.pid).state == .running {
+            out = "(the wait was interrupted before the run ended)\n" + out
+        } else if wait > 0, runJobs.state(of: job.pid).state == .running {
+            let waited = min(Int(Date().timeIntervalSince(waitStarted).rounded(.up)), Int(wait.rounded(.up)))
             out = "(waited \(waited)s and it is still running — call ft_run_status again with waitSeconds: "
                 + "\(Int(waitCeiling)) to keep waiting)\n" + out
         }
