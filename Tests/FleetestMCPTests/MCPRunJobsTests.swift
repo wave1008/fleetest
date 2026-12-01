@@ -202,6 +202,8 @@ final class MCPRunJobsTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 3, "kept waiting after the cancel")
         XCTAssertTrue(text.hasPrefix("(the wait was interrupted before the run ended)"), text)
         XCTAssertFalse(text.contains("waited "), text)
+        // 中断の回も次の一手(呼び直し)は残す
+        XCTAssertTrue(text.contains("call ft_run_status again with waitSeconds: 50"), text)
     }
 
     func testStatusWaitCeilingIsPinned() {

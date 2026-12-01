@@ -653,7 +653,7 @@ extension MCPServer {
             + "failed scenarios with report paths and the results directory once finished; plus the log tail", [
             "pid": runPidProperty,
             "waitSeconds": ["type": "number", "description": "While the run is still going, wait up to this many seconds "
-                + "(at most \(Int(MCPRunJobs.statusWaitCeilingSeconds))) for it to finish before answering — pass it instead "
+                + "(at most \(MCPRunJobs.advisedWaitSeconds())) for it to finish before answering — pass it instead "
                 + "of calling ft_run_status over and over. It answers as soon as the run ends. Other ft_* calls (ft_stop_run too) "
                 + "wait until it answers"],
         ], scope: .none),

@@ -125,6 +125,8 @@ enum MCPRunJobs {
     /// ft_run_status の `waitSeconds` が1回の呼び出しで待つ上限(秒)。根拠: MCPServer は要求を1つずつ処理するので、待つ間は他の ft_* が止まる・
     /// Codex は MCP の呼び出しを約 60 秒で切る(このファイルの冒頭)= 60 を下回る値。尽きたら走っている状態を返し、続けるなら呼び直すよう言う
     static let statusWaitCeilingSeconds: Double = 50
+    /// 案内に書く waitSeconds の値(全部の文言がこの1箇所を通る。小数の上限でも 0 と言わない)
+    static func advisedWaitSeconds(ceiling: Double = statusWaitCeilingSeconds) -> Int { Int(ceiling.rounded(.up)) }
 
     /// `/usr/bin/env` へ渡す引数。**`--scenario` / `--folder` は1回のフラグに値を並べる**
     /// (`FleetRunner.buildArgs` と同じ形。両方 upToNextOption)
@@ -381,12 +383,13 @@ enum MCPRunJobs {
         switch input.state {
         case .running:
             lines.append("Run pid \(input.pid): running (elapsed \(elapsed)) — profile \(input.profile), project \(input.project)")
+            let waitHint = input.callerWaited ? ""
+                : " — call ft_run_status again with waitSeconds: \(MCPRunJobs.advisedWaitSeconds()) to wait for the end"
             if let progress = input.progress {
                 lines.append("Progress: \(progress.done)/\(progress.total) done, \(progress.failed) failed,"
-                    + " phase: \(progress.phase)")
+                    + " phase: \(progress.phase)" + waitHint)
             } else {
-                lines.append("Progress: not available yet (building or starting up)" + (input.callerWaited ? ""
-                    : " — call ft_run_status again with waitSeconds: \(Int(MCPRunJobs.statusWaitCeilingSeconds)) to wait for the end"))
+                lines.append("Progress: not available yet (building or starting up)" + waitHint)
             }
         case .exited(let code):
             lines.append("Run pid \(input.pid): finished with exit code \(code) (elapsed \(elapsed)) — profile \(input.profile), project \(input.project)")
@@ -473,7 +476,7 @@ extension MCPServer {
         let broadcast = try Self.flagArgument(args, "broadcast")
         if let running = runJobs.runningJob {
             throw MCPError("a run started by this server is still running (pid \(running.pid), profile"
-                + " \(running.profile)) — wait for it with ft_run_status (pid: \(running.pid), waitSeconds: \(Int(MCPRunJobs.statusWaitCeilingSeconds))) or stop it with"
+                + " \(running.profile)) — wait for it with ft_run_status (pid: \(running.pid), waitSeconds: \(MCPRunJobs.advisedWaitSeconds())) or stop it with"
                 + " ft_stop_run (pid: \(running.pid)) before starting another")
         }
         guard let packageRoot = ScenarioHost.packageRoot() else {
@@ -531,7 +534,7 @@ extension MCPServer {
         return text("Started a run in the background (pid \(job.pid)).\n"
             + "Command: \(MCPRunJobs.commandLine(arguments))\n"
             + "Log: \(logURL.path)\n"
-            + "Wait for it with ft_run_status (pid: \(job.pid), waitSeconds: \(Int(MCPRunJobs.statusWaitCeilingSeconds)));"
+            + "Wait for it with ft_run_status (pid: \(job.pid), waitSeconds: \(MCPRunJobs.advisedWaitSeconds()));"
             + " stop it with ft_stop_run (pid: \(job.pid))."
             + (args["fmAndVision"] as? Bool == true ? "" : "\n" + Self.fmAndVisionOffNote))
     }
@@ -565,7 +568,7 @@ extension MCPServer {
         var interrupted = false
         if wait > 0 {
             let deadline = Date().addingTimeInterval(wait)
-            await SlowCallWatchdog.marking("waiting for run pid \(job.pid) to end (waitSeconds \(Int(wait)))") {
+            await SlowCallWatchdog.marking("waiting for run pid \(job.pid) to end (waitSeconds \(String(format: "%.1f", wait)))") {
                 while runJobs.state(of: job.pid).state == .running, Date() < deadline {
                     // 中断で sleep が投げたら待ちをやめる(握りつぶすとループが空回りする)。中断の判定はこの印だけで行う
                     do { try await Task.sleep(for: .milliseconds(500)) } catch { interrupted = true; break }
@@ -575,14 +578,15 @@ extension MCPServer {
         // 状態は待ちの後に1回だけ読み、本文と先頭の一文の両方に使う(別々に読むと間で run が終わって食い違う)
         let snapshot = runJobs.state(of: job.pid)
         let stillRunning = wait > 0 && snapshot.state == .running
-        var out = runStatusText(job, state: snapshot.state, endedAt: snapshot.endedAt, callerWaited: stillRunning)
+        // 中断の回は先頭に案内が無いので、進み具合の行に呼び直しの案内を残す
+        var out = runStatusText(job, state: snapshot.state, endedAt: snapshot.endedAt, callerWaited: stillRunning && !interrupted)
         if stillRunning, interrupted {
             out = "(the wait was interrupted before the run ended)\n" + out
         } else if stillRunning {
-            // 実際に待った秒数で言う。最後の 500ms の sleep で期限を少し越えるので、求めた秒数で頭を押さえる(上限を越えて言わない)
-            let waited = min(Date().timeIntervalSince(waitStarted), wait)
+            // 実際に待った秒数を 0.1 秒の単位で切り捨てて言う。最後の 500ms の sleep で期限を少し越えるので、求めた秒数で頭を押さえる(越えて言わない)・0 とは言わない
+            let waited = max(0.1, (min(Date().timeIntervalSince(waitStarted), wait) * 10).rounded(.down) / 10)
             out = "(waited \(String(format: "%.1f", waited))s and it is still running — call ft_run_status again with waitSeconds: "
-                + "\(Int(waitCeiling.rounded(.up))) to keep waiting)\n" + out
+                + "\(MCPRunJobs.advisedWaitSeconds(ceiling: waitCeiling)) to keep waiting)\n" + out
         }
         return text(out)
     }
@@ -627,7 +631,7 @@ extension MCPServer {
         kill(job.pid, SIGTERM)
         runJobs.noteStopRequested(pid: job.pid)
         return text("Sent SIGTERM to run pid \(job.pid). It tears down on its own (this can take a while) —"
-            + " wait with ft_run_status (pid: \(job.pid), waitSeconds: \(Int(MCPRunJobs.statusWaitCeilingSeconds))) until it reports finished.")
+            + " wait with ft_run_status (pid: \(job.pid), waitSeconds: \(MCPRunJobs.advisedWaitSeconds())) until it reports finished.")
     }
 
     /// 省略 = false の真偽値引数(型違いは `booleanArgumentTypeError`)
