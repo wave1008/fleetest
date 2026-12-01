@@ -115,6 +115,13 @@ final class RemoteDispatcherScenarioTextsTests: XCTestCase {
                        "==> remote run stopped (this run received SIGINT/SIGTERM and stopped it; exit 255)")
     }
 
+    /// 止めた回でランナー側の終わりを確かめられなかったときは「止めた」と言わない(ランナー側に残った実例)
+    func testFinishedLineDoesNotClaimTheStopWhenTheRemoteEndIsUnconfirmed() {
+        let line = RemoteRunDispatcher.finishedLine(exitCode: 15, interrupted: true, remoteEndUnconfirmed: true)
+        XCTAssertFalse(line.contains("stopped it"), line)
+        XCTAssertTrue(line.contains("may still be running there"), line)
+    }
+
     // MARK: - recordedBoolField
 
     func testRecordedBoolFieldReadsTrueAndFalse() {

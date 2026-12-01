@@ -322,7 +322,9 @@ struct RemoteRunDispatcher {
         writeBackHealedSelectors(texts: texts, project: project)
         cleanupDispatchDir(layout: layout, stamp: stamp)
 
-        log(Self.finishedLine(exitCode: exitCode, interrupted: interruptFlag.interrupted))
+        log(Self.finishedLine(exitCode: exitCode, interrupted: interruptFlag.interrupted,
+                              remoteEndUnconfirmed: lockDisposition == .kept
+                                  && Self.shouldLogKeptDispatchLock(parentHoldsLock: parentHoldsThisLock)))
         return exitCode
     }
 
@@ -1507,7 +1509,14 @@ struct RemoteRunDispatcher {
     /// run の終わりの1行。255 は ssh 自身の失敗なので、向こうの run が「終わった」とは言わない。
     /// **中断(こちらが SIGINT/SIGTERM を受けて止めた)を先に見る**(reportsMissingNote と同じ順) ——
     /// 中断でも ssh は 255 で返り、「接続が切れた」と環境のせいにしていた(負荷テストの SIGTERM の注入で実測)
-    static func finishedLine(exitCode: Int32, interrupted: Bool) -> String {
+    /// `remoteEndUnconfirmed`: 止めた回にランナー側の終わりを確かめられなかった(`awaitRemoteRunEnd` が `.kept`)。
+    /// そのときは「止めた」と言わない —— 根拠は手元が信号を受けたことだけで、ランナー側は台の用意の途中なら
+    /// ブリッジの起動が終わるまで止まらない(親なしのまま残り、ロックを持ち続けた実例)
+    static func finishedLine(exitCode: Int32, interrupted: Bool, remoteEndUnconfirmed: Bool = false) -> String {
+        if interrupted, remoteEndUnconfirmed {
+            return "==> this run received SIGINT/SIGTERM and closed the connection (exit \(exitCode)); the remote run's end "
+                + "was not confirmed, so it may still be running there — the next dispatch to that machine waits for it"
+        }
         if interrupted {
             return "==> remote run stopped (this run received SIGINT/SIGTERM and stopped it; exit \(exitCode))"
         }
