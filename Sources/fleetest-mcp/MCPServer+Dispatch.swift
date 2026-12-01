@@ -1204,7 +1204,7 @@ extension MCPServer {
             return try startRun(args)
 
         case "ft_run_status":
-            return try runStatus(args)
+            return try await runStatus(args)
 
         case "ft_stop_run":
             return try stopRun(args)

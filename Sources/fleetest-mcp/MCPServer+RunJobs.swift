@@ -120,6 +120,9 @@ struct MCPFailedScenario: Equatable {
 }
 
 enum MCPRunJobs {
+    /// ft_run_status の `waitSeconds` が1回の呼び出しで待つ上限(秒)。根拠: MCPServer は要求を1つずつ処理するので、待つ間は他の ft_* が止まる・
+    /// Codex は MCP の呼び出しを約 60 秒で切る(このファイルの冒頭)= 60 を下回る値。尽きたら走っている状態を返し、続けるなら呼び直すよう言う
+    static let statusWaitCeilingSeconds: Double = 50
 
     /// `/usr/bin/env` へ渡す引数。**`--scenario` / `--folder` は1回のフラグに値を並べる**
     /// (`FleetRunner.buildArgs` と同じ形。両方 upToNextOption)
@@ -525,7 +528,8 @@ extension MCPServer {
         return text("Started a run in the background (pid \(job.pid)).\n"
             + "Command: \(MCPRunJobs.commandLine(arguments))\n"
             + "Log: \(logURL.path)\n"
-            + "Poll ft_run_status (pid: \(job.pid)); stop it with ft_stop_run (pid: \(job.pid))."
+            + "Wait for it with ft_run_status (pid: \(job.pid), waitSeconds: \(Int(MCPRunJobs.statusWaitCeilingSeconds)));"
+            + " stop it with ft_stop_run (pid: \(job.pid))."
             + (args["fmAndVision"] as? Bool == true ? "" : "\n" + Self.fmAndVisionOffNote))
     }
 
@@ -546,8 +550,26 @@ extension MCPServer {
         return job
     }
 
-    func runStatus(_ args: [String: Any]) throws -> [[String: Any]] {
+    /// `waitSeconds` を渡すと、走っている間はその秒数(上限 `MCPRunJobs.statusWaitCeilingSeconds`)まで終わりを待ってから答える。
+    /// 呼び手の AI が結果を待つたびに ft_run_status を撃ち直すと、1回ごとに文脈全体を読み直す(評価 13回目で全ターンの 27%)
+    func runStatus(_ args: [String: Any]) async throws -> [[String: Any]] {
         let job = try resolveRunJob(args)
+        let requestedWait = try Self.doubleArgument(args, "waitSeconds") ?? 0
+        let wait = min(requestedWait, MCPRunJobs.statusWaitCeilingSeconds)
+        if wait > 0 {
+            let deadline = Date().addingTimeInterval(wait)
+            while runJobs.state(of: job.pid).state == .running, Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        var out = runStatusText(job)
+        if requestedWait > MCPRunJobs.statusWaitCeilingSeconds, runJobs.state(of: job.pid).state == .running {
+            out = "(waited \(Int(MCPRunJobs.statusWaitCeilingSeconds))s, the most one call waits — call again with waitSeconds to keep waiting)\n" + out
+        }
+        return text(out)
+    }
+
+    private func runStatusText(_ job: MCPRunJob) -> String {
         let (state, endedAt) = runJobs.state(of: job.pid)
         var input = MCPRunStatusInput(
             pid: job.pid, state: state,
@@ -574,7 +596,7 @@ extension MCPServer {
             input.failedScenarios = MCPRunJobs.failedScenarios(
                 records: RunResultsStore.records(runDir: found.dir), packageRoot: job.packageRoot)
         }
-        return text(MCPRunJobs.statusText(input))
+        return MCPRunJobs.statusText(input)
     }
 
     func stopRun(_ args: [String: Any]) throws -> [[String: Any]] {

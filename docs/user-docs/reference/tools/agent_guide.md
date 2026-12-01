@@ -116,7 +116,7 @@ class SignInExample {
 
 `ft_run_scenario` is for checking while you write a scenario; it leaves no result history (`results/`) and no recording.
 When the user asks you to run tests, use `ft_start_run`. It starts the same run as `fleetest run --profile` in the
-background and returns at once; follow progress and the result with `ft_run_status` (stop it with `ft_stop_run`).
+background and returns at once; follow progress and the result with `ft_run_status` (stop it with `ft_stop_run`). To wait for the result, pass `waitSeconds: 50` and repeat the same call until the run has finished.
 `ft_start_run` may ask the user for approval, depending on their settings. If it is refused, do not work around it
 with `fleetest run` in the shell or similar; tell the user the run needs their approval (the approval setting is the
 safety line the user chose).

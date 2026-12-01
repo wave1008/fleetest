@@ -652,6 +652,9 @@ extension MCPServer {
         tool("ft_run_status", "State of an ft_start_run run: progress while running; exit code, totals, "
             + "failed scenarios with report paths and the results directory once finished; plus the log tail", [
             "pid": runPidProperty,
+            "waitSeconds": ["type": "number", "description": "While the run is still going, wait up to this many seconds "
+                + "(at most \(Int(MCPRunJobs.statusWaitCeilingSeconds))) for it to finish before answering — pass it instead "
+                + "of calling ft_run_status over and over. It answers as soon as the run ends"],
         ], scope: .none),
         tool("ft_stop_run", "Stop an ft_start_run run (SIGTERM; teardown may take a while — poll "
             + "ft_run_status)", [

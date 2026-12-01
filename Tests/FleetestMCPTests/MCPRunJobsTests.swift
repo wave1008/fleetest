@@ -117,15 +117,61 @@ final class MCPRunJobsTests: XCTestCase {
         XCTAssertNil(MCPRunJobs.optionLikeValueRefusal(profile: "p", runner: nil, scenarios: [], folders: []))
     }
 
-    func testStatusAndStopRefuseUnknownPIDs() {
+    func testStatusAndStopRefuseUnknownPIDs() async {
         let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
-        XCTAssertThrowsError(try server.runStatus([:])) {
-            XCTAssertTrue($0.localizedDescription.contains("no run has been started"), $0.localizedDescription)
+        do { _ = try await server.runStatus([:]); XCTFail("runStatus without a run must throw") } catch {
+            XCTAssertTrue(error.localizedDescription.contains("no run has been started"), error.localizedDescription)
         }
         XCTAssertThrowsError(try server.stopRun(["pid": 1])) {
             XCTAssertTrue($0.localizedDescription.contains("not a run started by this server"),
                           $0.localizedDescription)
         }
+    }
+
+    // MARK: - waitSeconds(待ちのたびに撃ち直さない)
+
+    /// 実の子プロセスを run の代わりに台帳へ載せる(`fleetest run` は起こさない)
+    private func registerChild(_ server: MCPServer, seconds: String) throws -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = [seconds]
+        let registry = server.runJobs
+        process.terminationHandler = { registry.recordExit(pid: $0.processIdentifier, reason: $0.terminationReason, status: $0.terminationStatus) }
+        try process.run()
+        let log = tempDir.appendingPathComponent("run-\(process.processIdentifier).log")
+        FileManager.default.createFile(atPath: log.path, contents: Data())
+        registry.add(MCPRunJob(pid: process.processIdentifier, process: process, arguments: [], logURL: log, startedAt: Date(),
+                               project: "Shop", profile: "smoke", packageRoot: tempDir,
+                               resultsDir: tempDir.appendingPathComponent("results"),
+                               refusalReportURL: tempDir.appendingPathComponent("refusal-\(process.processIdentifier).json")))
+        return process
+    }
+
+    func testStatusWaitReturnsAsSoonAsTheRunEnds() async throws {
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
+        _ = try registerChild(server, seconds: "1")
+        let started = Date()
+        let out = try await server.runStatus(["waitSeconds": 20.0])
+        let waited = Date().timeIntervalSince(started)
+        let text = out.first?["text"] as? String ?? ""
+        XCTAssertGreaterThan(waited, 0.5, "returned before the run ended: \(text)")
+        XCTAssertLessThan(waited, 10, "kept waiting after the run ended")
+        XCTAssertFalse(text.contains(": running"), text)
+    }
+
+    func testStatusWithoutWaitAnswersAtOnceWhileRunning() async throws {
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
+        let child = try registerChild(server, seconds: "30")
+        defer { child.terminate() }
+        let started = Date()
+        let out = try await server.runStatus([:])
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        XCTAssertTrue((out.first?["text"] as? String ?? "").contains(": running"))
+    }
+
+    func testStatusWaitCeilingIsPinned() {
+        // 60 秒で呼び出しを切るクライアントがある・待つ間は他の ft_* が止まる(MCPRunJobs.statusWaitCeilingSeconds)
+        XCTAssertEqual(MCPRunJobs.statusWaitCeilingSeconds, 50)
     }
 
     // MARK: - 突き合わせ
