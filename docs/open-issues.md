@@ -26,10 +26,10 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 3 | OI-461・OI-462・OI-463 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-471・OI-472 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 10 | OI-461・OI-462・OI-463・OI-464・OI-465・OI-466・OI-467・OI-468・OI-469・OI-470 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 23 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-467 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 44 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441 |
@@ -37,8 +37,120 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
+### OI-471 先頭が `#` のラベル(`# 1`)が id のセレクタとして読まれ、dry-run の警告は「id の綴り違い」へ誘導する
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 着手可
+- 運用: 回避可 — 先頭を `=` で始めて文字として書く(`=# 1`)
+- 優先度: 低 — dry-run は警告を出し、デバイスでは赤になる
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_clock_and
+- 観測: Android の時計の世界時計の行のラベル `# 1` を `tap("# 1")` と書くと、dry-run は `no snapshot … contains this id (it may be misspelled)` の警告で passed。作成者は id のつもりが無く、`=` のエスケープを docs から探して直した
+- 次の一手: dry-run の「この id は無い」の警告で、`#` の後に空白がある・木に同じラベルの要素があるときは、`=` で文字として書く形を添える
+
+### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 着手可
+- 運用: 合否に響かない — 無視した引数は `ignored unknown argument(s)` で言う・`direction` は列挙の失敗文で直せる
+- 優先度: 低 — MCP の使い勝手だけ
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。報告した担当: s_files_ios・s_calendar_ios・s_clock_4a・r3_e2ex_rn_ios・e2e_rn_4a(ft_rotate / ft_scroll_to)・s_yahoo_chrome_and・s_yahoo_safari_se3(ft_run_status の project)・va_e2ex_ios・r6_e2ey_rn_3a(direction)
+- 観測: 他の操作の道具は `snapshotAfter` を受けるので、作成者が同じ書き方で渡して無視される。`ft_run_status` は `pid` だけを受け、他の ft_* と同じく `project` を渡すと無視の注記が付く。
+  `ft_scroll_to direction: ".down"` は `must be one of down, up, right, left` で断り、`ft_batch` の `scrollTo` は `.down` と書く
+- 次の一手: `ft_rotate` / `ft_scroll_to` に木を返す引数を足す(`ArgumentBounds` と `MCPToolCallTests` の表を更新)か、受けない理由を道具の説明に書く・`direction` は先頭の `.` を読み替えるかを決める(読み替えは DR-5 の互換の読みではなく表記の揺れの吸収)
+
 
 ## 要測定
+### OI-464 手元から止めたディスパッチの run が、ランナー側で親なし(ppid 1)のまま残り、ディスパッチのロックと in-app ブリッジのポートを持ち続けた
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定
+- 運用: 回避不可 — 観測は1回。ランナー側の run を手で止めるまで、そのランナーへの次のディスパッチは待ち続ける。巻き添えで次の run が供給で落ちる
+- 優先度: 中 — 止めたつもりの run が残り、後続の run が待つか赤になる(誤った緑ではない)
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)(再測定の 14:33〜14:45・M1Ultra)
+- 観測: 手元の `fleetest run --profile m1ultra-duo`(fd_va_flutter)を、Duo の in-app ブリッジの起動中(XCUITest ブリッジの確かめが 2.05 秒で遅いと警告した直後)に SIGTERM。
+  手元は `==> remote run stopped (this run received SIGINT/SIGTERM and stopped it; exit 15)` と言ったが、M1Ultra の `fleetest run … --runner local`(pid 9257・ppid 1)と子の xcodebuild は 11 分後も動いていた
+- 観測: 次のディスパッチ(s_notes_se3)は `the dispatch lock … was left by an earlier dispatch of yours whose run is still going there … (pid 9257)` で待ち、手で pid 9257 を SIGTERM すると流れたが、
+  `port 8123 is in use by another process (another device's in-app bridge (udid …Duo…))` で台を用意できず 3/3 赤(別のポートへ移らない)
+- 材料: 止めの信号がランナー側の run に届いたか(ssh の切断で届く経路か)・届いて供給の途中で無視されたかは未確認。供給の段(ブリッジの起動待ち)で止めの信号を拾う経路を読んでいない
+- 次の一手: ランナーの Duo(起動の遅い台)で、ブリッジの起動待ちの間に手元の run を止め、ランナー側の run が受けた信号と終了をログで確かめる。止まらなければ供給の段の止めの扱いを読む
+
+### OI-465 iOS の inapp-boost で、合成タッチで押したコンテキストメニューの項目(ファイルの「削除」)が効かないまま ✅(同じメニューの「名称変更」は効く)
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定
+- 運用: 要注意 — 押したステップは ✅(注記 `activate did not fire -> synthetic touch`)で、押した後の検証(`notExist`)が赤にする。検証を置かないと誤った緑
+- 優先度: 中 — 押した後に結果を確かめるシナリオなら赤になる
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_files_ios
+- 観測: 標準の「ファイル」で、フォルダを長押し(`tap(…, hold: 1)` = XCUITest へ回る)→ `tap("削除")` が `activate did not fire -> synthetic touch (… consider adding a testTag or iosMode: "xcuitest")` の ✅ → `notExist("#FT評価フォルダB, Folder")` が `element still exists`。
+  本番(M4Max)3/3・再起動後の手元 3/3・M4Max 3/3 で同じ。同じメニューの `tap("名称変更")` は同じ注記で効いて名前が変わる。作成時(MCP = XCUITest)は緑
+- 材料: 合成タッチがメニューの「削除」に届いたか(別の要素に当たったか・届いたが項目の確定の動作が別か)は観測していない。破壊的な項目だけ効かないのかは1アプリでしか見ていない(DR-3: アプリの形に合わせた直しはしない)
+- 次の一手: 自前の SUT のコンテキストメニュー(破壊的な項目を含むもの)で同じ形が出るかを確かめ、出れば合成タッチの前後の木と画面を採って届いた先を見る
+
+### OI-466 `setSliderValue` が作成時(MCP = XCUITest)に Flutter・RN・SwiftUI の iOS のスライダーで失敗し、本番(inapp-boost)では通る。文言から「本番なら通る」が分からず、作成者は場面を `@Draft` に外す
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定
+- 運用: 回避可 — 作成時の確かめを `ft_start_run`(inapp-boost)で行う(known_caveats に行はある)
+- 優先度: 中 — 作成者が本番で通るはずの検証を外す(4 プロジェクト)
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。ip_flutter・ip_va_flutter・r3_e2ex_rn_ios・va_swiftui_ios
+- 観測: XCUITest で `the slider stopped at an unreadable value … nothing was tapped`(Flutter・RN)/ `the slider stopped at '25%', not 0.75: … with nothing in between`(SwiftUI)。
+  作成者は known_caveats の行を見たが、本番で通るかを確かめずに `@Draft` にした(va_swiftui_ios・ip_flutter)。Android と CMP の iOS は両経路で通る
+- 材料: XCUITest でこれらの値が読めない・刻みでしか動かない理由(アクセシビリティの値の申告か調整の幅か)を、フレームワークごとに観測していない
+- 次の一手: 各フレームワークの XCUITest の木のスライダーの value と、調整の前後の値を採る。読めない形が分かれば、失敗文に「inapp-boost(`ft_start_run`)では通る」を添えるかを決める
+
+### OI-467 SwiftUI の時刻ピッカー(UIDatePicker のホイール)が inapp-boost の in-app の木に出ず、`setPickerValue` が本番だけ赤(作成時の XCUITest は緑)
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定・木に材料なし
+- 運用: 回避不可 — 本番(inapp-boost)ではホイールを指せない。作成者は `@Draft` に外した
+- 優先度: 中 — 作成時に緑・本番で赤に割れる
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の va_e2ex_ios(作成中の `ft_start_run`)
+- 観測: `setPickerValue` が `cannot resolve the locator: text=時刻:left(pickerWheel)… a modal view or popup layer … is open` で赤。同じシナリオの `ft_run_scenario`(XCUITest)と variants の確認は緑。失敗文からはモードの差が読めない
+- 材料: in-app の木でホイールが落ちる段(UIDatePicker の内部のビューを写像が拾わないのか・ポップアップの窓が別か)は観測していない。DR-199 / DR-241 のように XCUITest の木へ照会する経路がピッカーにあるかも読んでいない
+- 次の一手: E2EX-iOS の時刻ピッカーを開いた状態の in-app の木と XCUITest の木を採り、ホイールの有無と窓を比べる
+
+### OI-468 iPhone Duo で、開いた画面の座標のままキーボードを閉じに行き、畳んだ画面の外を押して赤
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定
+- 運用: 回避可 — 観測は1回(2本)。開閉の直後にキーボードを閉じる操作を置かない(作成者はキーボードを閉じる操作を外した)
+- 優先度: 低 — Duo だけ・赤になる側
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の duo_memo_cmp(作成中の `ft_start_run`)
+- 観測: `the point (851, 336) is outside the screen (466x678) — nothing to tap there`(開いた画面は 951 幅)。S0020 の tap と S0010 の hideKeyboard の2本。`ft_run_scenario`(XCUITest)は緑
+- 材料: 座標を出した時の画面の大きさの読み(開閉の後に古い画面の大きさを使ったか)は推測。再測定の回は作成者がシナリオを書き換えていて踏まなかった
+- 次の一手: Duo で開く → 入力 → 畳む → `hideKeyboard()` の手順を inapp-boost で回し、キーボードを閉じる位置を出したときの画面の大きさをログで確かめる
+
+### OI-469 Chrome で `back()` が実際は戻っているのに「back appears to have had no effect」の注記が付く(ブラウザの本文が木に出ない台)
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定
+- 運用: 合否に響かない — 注記だけ。続く URL 欄の検証は緑。注記を信じない
+- 優先度: 低 — 文言(ただし読み手を「戻れていない」へ誤らせる)
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_wn_chrome_4a(実機 Pixel 4a・本番の M4Max の Emulator でも)
+- 観測: `the tree is identical to the one before back — back appears to have had no effect`。直後の `valueContains "#url_bar"` は戻った先の URL で緑。実機の Chrome は本文を a11y にも CDP にも出さない(`the browser published no page content to the accessibility tree at all`)
+- 材料: 前後の木で変わったのが URL 欄だけか(URL 欄も同じに見えたのか)は採っていない
+- 次の一手: 同じ手順の back の前後の木を採り、URL 欄の値が比べに入っているかを確かめる。入っていれば比べの対象、入っていなければブラウザの本文が無い木で「効かなかった」と言う条件を読む
+
+### OI-470 snapshot が「名指せる容器」として挙げる縦の一覧が、`scrollFrame:` に渡すと「自分では送らない」と外側へ差し替えられる
+- 状態: 再現済み
+- 確認: 9fcdc0156(2026-12-01)
+- 属性: 要測定
+- 運用: 合否に響かない — 差し替えた先で探して結果は正しい。注記で分かる
+- 優先度: 低 — 案内と挙動の食い違い
+
+出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。ip_cmp・va_cmp_se3・va_e2ey_cmp_ios(CMP の iOS)
+- 観測: snapshot の `Hidden containers you can scope a selector to: #list_rows #carousel_tags` を見て `scrollFrame: "#list_rows"` と書くと `scrollFrame (...) does not scroll itself and sits inside a scroll container … searched inside the container [1] instead`。`#list_nested`(va_e2ey_cmp_ios)も同じ。横の `#carousel_tags` は効く
+- 材料: 「名指せる容器」の一覧はセレクタの範囲を絞る容器で、送る容器とは別の判定(と読める)。docs と snapshot の文が送る容器にも使えると読ませるかを確かめていない
+- 次の一手: 一覧を出す箇所の条件を読み、送れない容器にも `scrollFrame:` を案内しているかを確かめる。別の判定なら、一覧の見出しを「範囲を絞る容器(送る容器ではない)」に寄せる
+
 ### OI-463 OCR の確かめ(`api host-metrics --vision-probe`)が同じマシンで2本動くと、Vision の OCR の死活が数分おきに dead / alive を行き来し、モニターの警告が点滅する
 - 状態: 再現済み
 - 確認: 9f0d8314d(2026-12-01)
@@ -392,6 +504,8 @@
 - 原因: XCUITest の木には塗り順(z)が無く、浮いたボタンが行より手前だと言えない = 見えている部分を選ぶ材料が無い(Compose・Flutter の in-app と同じ形。FD-5.1 の残っている制約)。推測で手前を補わない
 - 印の扱い: xcuitest の印の条件から外す(`Scripts/mark_exclusions.py`。シナリオは回し続け、外した赤は名指す)
 - MCP も同じ形(2026-11-30 午後・6周目の ilocal F4): MCP の iOS は常に XCUITest で動かす(ツールの定義 `MCPServer+ToolDefs.swift` の「iOS is always driven through XCUITest」)ので、E2EY-RN の A13 の `ft_tap("#row_q_03")` は中心を押して覆うボタンに当たる(3/3・警告は付く)。既定の inapp-boost の DSL は見えている部分を押して緑 = 判定の割れではなく、塗り順の無い木の制約。DSL の xcuitest モードが撃たずに断るのに対し MCP が押すのは、MCP が既定で文字の読み取り(fmAndVision)を使わないため(推測・確かめていない)
+- 評価 13回目(12/01): 作成 6 プロジェクト(e2e_ios_sim・ip_e2ey_swiftui・ip_swiftui・r9_e2ey_ios・ip_e2ex_cmp・va_e2ey_cmp_ios)が「MCP の `ft_tap` は覆われた要素を警告付きで押し(`… is drawn over the center of #row_q_03, so this may have hit … instead`)、本番の inapp-boost は押さずに失敗」の割れを報告。va_e2ey_cmp_ios は実際に覆い側に当たった(echo `partial=cover`)。覆いを確かめるシナリオは MCP で緑にできず書けない(ip_e2ey_swiftui)。docs の tap に MCP の挙動の行が無い(r9_e2ey_ios が提案)
+
 ## 低頻度
 ### OI-446 負荷の下で、CLI の `fleetest api results --project E2E-Android --limit 5` が 300 秒で返らなかった(1回・単独では 4 秒)
 - 状態: 再現済み
@@ -536,6 +650,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 11/8: 照合の記述に同じ距離の候補の数と次点の距離を足した(cd6a3f792 = `found (distance …, N candidates at that distance, next …)`)。マシンの再起動の後は手元の8台で4周 96 本すべて緑で、S0040 は 24 本とも特徴量では閾値に届かず分類器で採った(`distance 0.066 > threshold 0.030`)= 健全なら正しい行でも 0.066 で、別の行が 0.000 になるのは候補の特徴量が壊れたときだけ。今の門(白紙との距離・見本の取り直し)は候補の計算の前にしか掛からない。次に赤が出たら記述の同じ距離の候補の数で、全候補が並ぶ縮退か(候補の側にも門を掛ける)を確かめてから直す。長く動かした機械の FM・Vision の停止とも重なりうる
 - 11/10: 配信を張ったままの全体の回帰(9d8f94471・`_work/regress-20261110b`)で再発。手元は再起動から 6.9 時間 = 「長く動かした機械」だけではない。記述は `found (distance 0.000, next 0.066) / 11 compared` = 同じ距離の候補は1つだけ(全候補が並ぶ縮退ではない)・次点 0.066 は健全なときの正しい行の距離 = 正しい行の計算は健全で、**別の1行だけが 0.000 になった**。直後に手元の6台で3周(72 本)回すと全部緑(正しい行を分類器が 0.066 で採る)。候補の側の門は、何が 0.000 を作るか(その行の切り出しの絵)を観測するまで掛けない
 - 11/11(材料の採り口): 通った単数の `findImage` / `existImage` の照合の絵を次の1ステップへ持ち越し、そのステップ(`idIs` 等)が自分の絵を持たずに落ちたらレポートに添える(印 `preceding-image-match`)。照合の記述に採った候補の切り出しの枠(`cropped at x,y wxh`)も出す。**次に赤が出たら、添えた絵のその枠を切り出して 0.000 を作った絵を見る**(白紙・一色・正しい行と同じ絵か)。同じ時刻のその機械の Vision の死活の履歴(`vision-history.ndjson`)も見る
+- 評価 13回目(12/01): 長く動かしたこの Mac(FM も死んでいた)で、va_rn_and の `existImage("[Nav Light]")` が距離 0.233 で赤・判定に使った絵(`…judged_by_findImage.png`)が同じ run の別シナリオの画面(木は Home)。ステップは 9.16 秒(単独では 1〜2 秒)。再起動の後に同じ台で 3/3 緑 = 機械の状態の型
 
 ### OI-289 Android 実機の横向きのフルスクリーン IME(extract view)で、DSL の type・Enter・検証が割れる
 - 状態: 再現済み
@@ -688,6 +803,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 評価 7回目(11/22・`_work/scen-eval-20261122/`): 05:48 に FBSDisplayMode の SpringBoard の落ち 1 件(DiagnosticReports)・Duo の作成 6 セッションが全部この落ちに当たった
 - 評価 8回目(11/23): 作成の 8 セッションで開いた後に SpringBoard が落ち続け、MCP では起こし直せず探索が止まった(duo_lk_rn・duo_swiftui はシナリオ 0 本)。本番の Duo -02 は供給で合流できず `no iOS device joined the run … Run stopped`(0 本の緑にはならない)。05:30 に手で止めた後の fd_* の本番は 13 回中 11 回緑。M1Ultra の Duo は開いた後に `devicectl reports 0 active built-in displays` で送らずに赤(19d06abd3 どおり)。手元の Duo -02 は run の中で `SpringBoard restarted 5 time(s) in 45s … shutting the simulator down` で切り離された
 - 評価 11回目(11/24): 手元の Duo の本番の大半が落ち続けの区間で `423 … is in the background`・`no key window (409)`・`devicectl reports 0 active built-in displays` → 台の離脱 → `no usable workers`。duo2-19・duo2-21 は供給で SpringBoard が居らず0本(`Run stopped: no iOS device joined the run`)。同じプロジェクトを M1Ultra の Duo で回した run は全部緑。MCP の探索中に固まった fd_e2ey_swiftui は、注記が「Simulator の起動し直し」を勧めるが MCP に起動し直す道具が無く、探索が止まった
+- 評価 13回目(12/01・`_work/scen-eval-20261201/`): 手元の Duo の作成の最初の2セッション(s_web_duo・fd_va_flutter)が開いた後の SpringBoard の落ち続け・`0 active built-in displays` で時間切れ(シナリオ 0 本)。devices down/up で戻った。作成 6 プロジェクトが開閉の後のランナーの落ち・423 を報告。M1Ultra の本番(fd_va_flutter)は `a frozen screen` でワーカー離脱。M1Ultra を再起動し、Duo を 20 分以上起動したまま負荷 6 前後で回し直しても、開閉の後に `dropped out because of a frozen screen`(起こし直しも失敗)= 起動直後の重さではない。起動直後の回はブリッジの確かめが `took 2.05s for a one-element accessibility query` で遅い(落ち着くと出ない)
 
 ### OI-450 iPhone Duo の Simulator(Duo 専用の iOS 27.2 ランタイム 24B91016s)で、SpringBoard が約13秒おきに落ち続け、台が使えなくなる
 - 状態: 再現済み
