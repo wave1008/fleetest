@@ -268,7 +268,7 @@ extension MCPServer {
                 + " drawn over it. If it is cut off, scroll that list until the target is shown (ft_scroll_to); if something covers it,"
                 + " close that first. Then take a fresh ft_snapshot")
         }
-        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element) else { return nil }
+        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) else { return nil }
         return (point.x, point.y, " Its centre may be cut off on screen by an area that is not in the tree, so the point XCUITest reports"
             + " as touchable was used at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
     }

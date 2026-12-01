@@ -173,10 +173,17 @@ extension TapTargetGeometry {
     }
 
     /// XCTest が押す点(`HitTestDetail` の点)へ寄せる必要があるときの点。点が対象の枠の中にあり、中心から
-    /// `hitPointShiftTolerance` より離れているときだけ(普通の要素では XCTest の点は中心 = nil で従来どおり中心を押す)
-    public static func hitPointAwayFromCentre(_ detail: HitTestDetail, target: ElementInfo) -> (x: Double, y: Double)? {
+    /// `hitPointShiftTolerance` より離れているときだけ(普通の要素では XCTest の点は中心 = nil で従来どおり中心を押す)。
+    /// **点が対象の中の別の押せる要素(子孫)の上なら nil**(中心を押す)—— そこを押すと対象でなくその子が効く。
+    /// 実測: 文中のリンクを子に持つ行(E2EY-iOS の `#row_with_link`)で、XCTest の点がリンクの上に来て `link=inner` になった
+    public static func hitPointAwayFromCentre(_ detail: HitTestDetail, target: ElementInfo,
+                                              in elements: [ElementInfo]) -> (x: Double, y: Double)? {
         guard detail.answer == .hittable(true), let x = detail.pointX, let y = detail.pointY,
               pointInside(x, y, target.frame) else { return nil }
+        let onOperableChild = LocatorResolver.descendants(of: target, in: elements).contains {
+            BridgeSnapshotThinning.operableTypes.contains($0.type) && pointInside(x, y, $0.frame)
+        }
+        guard !onOperableChild else { return nil }
         let dx = x - target.frame.centerX, dy = y - target.frame.centerY
         return (dx * dx + dy * dy).squareRoot() > hitPointShiftTolerance ? (x, y) : nil
     }

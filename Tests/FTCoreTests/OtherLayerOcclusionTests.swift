@@ -582,13 +582,27 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
     func testHitPointAwayFromCentreOnlyWhenInsideTheTargetAndShifted() {
         let target = menuTree()[2]   // 中心 (140, 533)
         XCTAssertEqual(TapTargetGeometry.hitPointAwayFromCentre(
-            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 516.5), target: target).map { [$0.x, $0.y] }, [41, 516.5])
+            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 516.5), target: target, in: menuTree()).map { [$0.x, $0.y] }, [41, 516.5])
         XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
-            HitTestDetail(answer: .hittable(true), pointX: 140.5, pointY: 533), target: target), "中心と同じ点")
+            HitTestDetail(answer: .hittable(true), pointX: 140.5, pointY: 533), target: target, in: menuTree()), "中心と同じ点")
         XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
-            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 600), target: target), "対象の枠の外の点")
+            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 600), target: target, in: menuTree()), "対象の枠の外の点")
         XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
-            HitTestDetail(answer: .unavailable, pointX: 41, pointY: 516.5), target: target), "押せると答えていない")
+            HitTestDetail(answer: .unavailable, pointX: 41, pointY: 516.5), target: target, in: menuTree()), "押せると答えていない")
+    }
+
+    /// XCTest の点が対象の中の別の押せる要素(文中のリンク)の上なら使わない(中心を押す)。実測: E2EY-iOS の `#row_with_link`
+    /// (行 (16,257 370x44)・リンク「こちら」(136,268 47x20))で XCTest の点がリンクに来て `link=inner` になった
+    func testHitPointOnAnOperableChildIsNotUsed() {
+        let row = element(10, "staticText", "お知らせ: 詳細はこちら", FTRect(x: 16, y: 257, width: 370, height: 44), depth: 1)
+        let link = element(11, "link", "こちら", FTRect(x: 136, y: 268, width: 47, height: 20), depth: 2)
+        let label = element(12, "staticText", "お知らせ", FTRect(x: 20, y: 268, width: 100, height: 20), depth: 2)
+        let tree = [row, link, label]
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 150, pointY: 278), target: row, in: tree), "リンクの上の点を使った")
+        // 押せない子(ラベル)の上の点は使う
+        XCTAssertEqual(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 40, pointY: 278), target: row, in: tree).map { [$0.x, $0.y] }, [40, 278])
     }
 
     private func run(_ tree: [ElementInfo], answer: HitTestAnswer, point: (x: Double, y: Double)?,

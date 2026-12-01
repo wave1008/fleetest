@@ -233,7 +233,7 @@ extension StepExecutor {
             || TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen).isEmpty {
             return .refuse(Self.clippedOffTreeRefusal(step, verb: "touch"))
         }
-        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element) else { return nil }
+        guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) else { return nil }
         return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
                      note: "touched the part of the target that XCUITest reports as touchable (its centre may be cut off"
                         + " on screen by an area that is not in the tree)")
@@ -267,7 +267,7 @@ extension StepExecutor {
             } == true
             return centreUnderKeyboard ? nil : Self.clippedOffTreeRefusal(step, verb: verb)
         }
-        guard TapTargetGeometry.hitPointAwayFromCentre(detail, target: element) != nil else { return nil }
+        guard TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) != nil else { return nil }
         return "did not \(verb) \(step.locatorSummary): XCUITest reports that only part of it away from its centre can be"
             + " touched, and the field is operated through its centre, so the touch would land outside it (nothing was"
             + " \(Self.pastTense(verb))). Its list runs past the edge of the screen in the tree, so it may be"
