@@ -260,10 +260,7 @@ extension StepExecutor {
         else { return nil }
         let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
         if detail.answer == .hittable(false) {
-            let centreUnderKeyboard = KeyboardWait.isShown(snapshot) && snapshot.keyboardFrame.map {
-                element.frame.centerY >= $0.y && element.frame.centerX >= $0.x && element.frame.centerX <= $0.x + $0.width
-            } == true
-            return centreUnderKeyboard ? nil : Self.clippedOffTreeRefusal(step, verb: verb)
+            return KeyboardWait.centreUnderKeyboard(element, in: snapshot) ? nil : Self.clippedOffTreeRefusal(step, verb: verb)
         }
         return nil
     }

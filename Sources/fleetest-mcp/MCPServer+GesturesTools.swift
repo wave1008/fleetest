@@ -520,7 +520,7 @@ extension MCPServer {
                                         inferring: containerInferenceEnabled(args)) {
             case .none:
                 try await clippedRefTouchRefusal(element, in: doubleTapTree, ref: ref, operation: "double tap",
-                                                 driver: doubleTapDriver, args: args)
+                                                 driver: doubleTapDriver, args: args, field: false)
                 if let message = await otherLayerRefTouchRefusal(element, in: doubleTapTree, ref: ref,
                                                                  operation: "double tap", driver: doubleTapDriver, args: args) {
                     throw MCPError(message)
@@ -686,7 +686,7 @@ extension MCPServer {
                                         inferring: containerInferenceEnabled(args)) {
             case .none:
                 try await clippedRefTouchRefusal(element, in: dragTree, ref: ref, operation: "drag",
-                                                 driver: dragDriver, args: args)
+                                                 driver: dragDriver, args: args, field: false)
                 if let message = await otherLayerRefTouchRefusal(element, in: dragTree, ref: ref,
                                                                  operation: "drag", driver: dragDriver, args: args) {
                     throw MCPError(message)
@@ -966,7 +966,7 @@ extension MCPServer {
                                         inferring: containerInferenceEnabled(args)) {
                 case .none:
                     try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
-                                                     driver: pressDriver, args: args)
+                                                     driver: pressDriver, args: args, field: false)
                     if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
                                                                      driver: pressDriver, args: args) { throw MCPError(message) }
                     bandPoint = await bottomBandPoint(frame: element.frame, driver: pressDriver, args: args)

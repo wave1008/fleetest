@@ -124,6 +124,16 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         return hitTestAnswersByRef[ref] ?? hitTestAnswer
     }
 
+    /// 素性と枠で引く問い(`hitTest(query:)`)の答え。既定は「答えられない」(番号の答え `hitTestAnswer` とは別に持つ =
+    /// 既存のテストの番号の答えを素性の問いへ漏らさない)
+    var hitTestQueryAnswer: HitTestAnswer = .unavailable
+    private(set) var hitTestQueries: [HitTestQuery] = []
+
+    func hitTest(query: HitTestQuery) async -> HitTestAnswer {
+        hitTestQueries.append(query)
+        return hitTestQueryAnswer
+    }
+
     func isAppForeground(bundleID: String) async throws -> Bool {
         try record("isAppForeground(\(bundleID))", "isAppForeground")
         return foregroundBundleID == bundleID

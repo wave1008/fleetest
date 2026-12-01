@@ -255,18 +255,23 @@ extension MCPServer {
     /// 対象の一覧の枠が画面の外へはみ出すとき(`TapTargetGeometry.screenOverrunningContainer` = DSL の `clippedByUndrawnAreaPlan` と同じ門)
     /// だけ XCTest に押せるかを聞き、押せないなら断る(throw)。XCTest の押す点は使わない(DSL と同じ。OI-473)。
     /// MCP の iOS は XCUITest の木なので素性と枠でそのまま引ける。文言は DSL とは別に持つ(判定だけ共有)
+    /// `field: true` は ft_type / ft_clear_input の欄(既定値を置かない = 呼び手に決めさせる)。除外は2つ: 焦点を持つ欄(内側のノードの
+    /// 焦点も = MCP のキーボードの門 `typesWithoutTouching` と同じ `InputFocusRescue.holdsFocus`。ドライバは触らずに打つ)は聞かない・
+    /// 中心がキーボードの下の欄の false はキーボードに覆われた false なので断らない(MCP では手前の `keyboardRefusal` がその欄を先に
+    /// 断る = DSL と判定を揃えるため)。`note` は `verifiedRef` の注記(キーボードを閉じた等)= 断りでも落とさない
     func clippedRefTouchRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse?, ref: Int, operation: String,
-                                driver: AppDriver, args: [String: Any]) async throws {
+                                driver: AppDriver, args: [String: Any], field: Bool, note: String = "") async throws {
         guard let snapshot, Self.platformName(args) != "android",
               TapTargetGeometry.screenOverrunningContainer(of: element, in: snapshot.elements, screen: snapshot.screen) != nil
         else { return }
+        if field, InputFocusRescue.holdsFocus(element, in: snapshot.elements) { return }
         let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
-        if detail.answer == .hittable(false) {
+        if detail.answer == .hittable(false), !(field && KeyboardWait.centreUnderKeyboard(element, in: snapshot)) {
             throw MCPError("refusing \(operation) [\(ref)]: XCUITest reports that no part of \(RefGuard.describe(element)) can be"
                 + " touched. Nothing was sent. Its list runs past the edge of the screen in the tree, so it may be cut off on screen by"
                 + " an area the tree does not show (a menu panel shrunk to fit above the keyboard, for example), or something may be"
                 + " drawn over it. If it is cut off, scroll that list until the target is shown (ft_scroll_to); if something covers it,"
-                + " close that first. Then take a fresh ft_snapshot")
+                + " close that first. Then take a fresh ft_snapshot" + note)
         }
     }
 
@@ -338,7 +343,7 @@ extension MCPServer {
                                             paintOrderIsReal: refTreePaintOrderIsReal(tree, driver: d, args: args),
                                         inferring: containerInferenceEnabled(args)) {
                 case .none:
-                    try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "tap", driver: d, args: args)
+                    try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "tap", driver: d, args: args, field: false)
                     if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "tap",
                                                                      driver: d, args: args) { throw MCPError(message) }
                 case .refuse(let message): throw MCPError(message)
@@ -471,7 +476,11 @@ extension MCPServer {
             // 対象そのものが分かっているのだから、ここで一度に断る
             if let priorElement, let elements = lastSnapshots[Self.sessionKey(args)]?.elements {
                 switch TapTargetGeometry.typeTargetVerdict(priorElement, in: elements) {
-                case .textInput: break
+                case .textInput:
+                    // XCUITest が押せないと答えた欄は撃たずに断る(DSL の type と同じ門。DR-252)。容器は欄ではないので聞かない
+                    try await clippedRefTouchRefusal(priorElement, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
+                                                     operation: "type", driver: typeDriver, args: args, field: true,
+                                                     note: verified.note)
                 case .containerWithOneField(let warn):
                     note = note.isEmpty ? " (warning: \(warn))"
                         : note + " (warning: \(warn))"
@@ -836,7 +845,11 @@ extension MCPServer {
             // 警告のうえで撃つが、それ以外の非入力欄は撃つ前に拒否する
             if let clearTarget, let elements = lastSnapshots[Self.sessionKey(args)]?.elements {
                 switch TapTargetGeometry.typeTargetVerdict(clearTarget, in: elements) {
-                case .textInput: break
+                case .textInput:
+                    // XCUITest が押せないと答えた欄は撃たずに断る(DSL の clearInput と同じ門。DR-252)。容器は欄ではないので聞かない
+                    try await clippedRefTouchRefusal(clearTarget, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
+                                                     operation: "clear input", driver: clearDriver, args: args, field: true,
+                                                     note: verified.note)
                 case .containerWithOneField(let warn): clearNote += " (warning: \(warn))"
                 case .notATextField:
                     throw MCPError(Self.notATextFieldRefusal(clearTarget, ref: verified.ref))

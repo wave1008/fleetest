@@ -30,6 +30,14 @@ public enum KeyboardWait {
         shownState(snapshot) == true
     }
 
+    /// 要素の中心が、出ているキーボードの申告の矩形の中(下端は問わない)にあるか。欄を押せるかを XCUITest に聞いた答えの false を
+    /// 「キーボードに覆われた false」と読むかの判定(DSL の `clippedFieldRefusal` と MCP の `ft_type` / `ft_clear_input` が共有)
+    public static func centreUnderKeyboard(_ element: ElementInfo, in snapshot: SnapshotResponse) -> Bool {
+        guard isShown(snapshot), let keyboard = snapshot.keyboardFrame else { return false }
+        return element.frame.centerY >= keyboard.y && element.frame.centerX >= keyboard.x
+            && element.frame.centerX <= keyboard.x + keyboard.width
+    }
+
     /// `isShown` の3値版。nil = 分からない(矩形も `keyboardShown` も無い)。**nil を非表示と読まない**
     /// 呼び手(`keyboardIsNotShown` の検証)が使う
     public static func shownState(_ snapshot: SnapshotResponse) -> Bool? {
