@@ -26,8 +26,8 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-471 |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 7 | OI-464・OI-465・OI-466・OI-467・OI-468・OI-469・OI-470 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-464・OI-465・OI-466・OI-467・OI-468・OI-469 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-472 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
@@ -37,16 +37,6 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-### OI-471 先頭が `#` のラベル(`# 1`)が id のセレクタとして読まれ、dry-run の警告は「id の綴り違い」へ誘導する
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 着手可
-- 運用: 回避可 — 先頭を `=` で始めて文字として書く(`=# 1`)
-- 優先度: 低 — dry-run は警告を出し、デバイスでは赤になる
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`) の s_clock_and
-- 観測: Android の時計の世界時計の行のラベル `# 1` を `tap("# 1")` と書くと、dry-run は `no snapshot … contains this id (it may be misspelled)` の警告で passed。作成者は id のつもりが無く、`=` のエスケープを docs から探して直した
-- 次の一手: dry-run の「この id は無い」の警告で、`#` の後に空白がある・木に同じラベルの要素があるときは、`=` で文字として書く形を添える
 
 ## 要測定
 ### OI-464 手元から止めたディスパッチの run が、ランナー側で親なし(ppid 1)のまま残り、ディスパッチのロックと in-app ブリッジのポートを持ち続けた
@@ -63,6 +53,7 @@
   `port 8123 is in use by another process (another device's in-app bridge (udid …Duo…))` で台を用意できず 3/3 赤(別のポートへ移らない)
 - 材料: 止めの信号がランナー側の run に届いたか(ssh の切断で届く経路か)・届いて供給の途中で無視されたかは未確認。供給の段(ブリッジの起動待ち)で止めの信号を拾う経路を読んでいない
 - 次の一手: ランナーの Duo(起動の遅い台)で、ブリッジの起動待ちの間に手元の run を止め、ランナー側の run が受けた信号と終了をログで確かめる。止まらなければ供給の段の止めの扱いを読む
+- 文の直し(2026-12-01): 止めた回にランナー側の終わりを確かめられなかったとき(ディスパッチのロックを残したとき)、手元の終わりの1行は「止めた」と言わず「向こうでまだ走っているかもしれない・次のディスパッチはそれを待つ」と言う(`RemoteRunDispatcher.finishedLine`)。ランナー側の run が残る原因は未測定のまま
 
 ### OI-465 iOS の inapp-boost で、合成タッチで押したコンテキストメニューの項目(ファイルの「削除」)が効かないまま ✅(同じメニューの「名称変更」は効く)
 - 状態: 再現済み
@@ -125,18 +116,6 @@
 - 観測: `the tree is identical to the one before back — back appears to have had no effect`。直後の `valueContains "#url_bar"` は戻った先の URL で緑。実機の Chrome は本文を a11y にも CDP にも出さない(`the browser published no page content to the accessibility tree at all`)
 - 材料: 前後の木で変わったのが URL 欄だけか(URL 欄も同じに見えたのか)は採っていない
 - 次の一手: 同じ手順の back の前後の木を採り、URL 欄の値が比べに入っているかを確かめる。入っていれば比べの対象、入っていなければブラウザの本文が無い木で「効かなかった」と言う条件を読む
-
-### OI-470 snapshot が「名指せる容器」として挙げる縦の一覧が、`scrollFrame:` に渡すと「自分では送らない」と外側へ差し替えられる
-- 状態: 再現済み
-- 確認: 9fcdc0156(2026-12-01)
-- 属性: 要測定
-- 運用: 合否に響かない — 差し替えた先で探して結果は正しい。注記で分かる
-- 優先度: 低 — 案内と挙動の食い違い
-
-出典: シナリオ作成の評価 13回目(2026-12-01・版 9fcdc0156・`_work/scen-eval-20261201/`。作成 72 セッション・本番はリモート 65 回・延べ 220 本・緑 176。一覧は同フォルダの `ISSUES.md`・各セッションの所見は `ws/TestProjects/<proj>/EVAL_REPORT.md`・本番と再測定のログは `logs/run-*.log`)。ip_cmp・va_cmp_se3・va_e2ey_cmp_ios(CMP の iOS)
-- 観測: snapshot の `Hidden containers you can scope a selector to: #list_rows #carousel_tags` を見て `scrollFrame: "#list_rows"` と書くと `scrollFrame (...) does not scroll itself and sits inside a scroll container … searched inside the container [1] instead`。`#list_nested`(va_e2ey_cmp_ios)も同じ。横の `#carousel_tags` は効く
-- 材料: 「名指せる容器」の一覧はセレクタの範囲を絞る容器で、送る容器とは別の判定(と読める)。docs と snapshot の文が送る容器にも使えると読ませるかを確かめていない
-- 次の一手: 一覧を出す箇所の条件を読み、送れない容器にも `scrollFrame:` を案内しているかを確かめる。別の判定なら、一覧の見出しを「範囲を絞る容器(送る容器ではない)」に寄せる
 
 ## 要判断
 ### OI-472 MCP の引数のそろい: `ft_rotate` / `ft_scroll_to` が `snapshotAfter` / `interactiveOnly` を受けない・`ft_run_status` が `project` を受けない・`direction` が MCP は `down`・ft_batch と DSL は `.down`
