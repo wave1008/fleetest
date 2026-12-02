@@ -451,7 +451,7 @@ button.bulk-cancel:hover:not(:disabled) {
   position: relative;
   /* #devices-separator のドラッグで高さが決まるペイン(splitter.js)。高さを超えた行は
      #run-board-rows が自前でスクロールする —— ボードが伸びると3ペインの取り分が変わるので、
-     はみ出しはここで止める。**保存値が無い間は高さを書かない**(中身なりに伸び縮みする) */
+     はみ出しはここで止める。**保存値が無い間は高さを書かず、上限(max-height)だけ書く**(中身なりに伸び縮みする) */
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -752,8 +752,8 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
 .run-board-rows {
   display: flex;
   flex-direction: column;
-  /* 高さを明示されたときだけスクロールする。min-height: 0 が無いと flex の既定(auto)で
-     中身の高さまで伸びて overflow が効かない */
+  /* ボードの height(ドラッグ後)か max-height(保存値が無い間。splitter.js)で止まったぶんをスクロールする。
+     min-height: 0 が無いと flex の既定(auto)で中身の高さまで伸びて overflow が効かない */
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;

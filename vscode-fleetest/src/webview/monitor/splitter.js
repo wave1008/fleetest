@@ -7,13 +7,13 @@
 // tile-pane(ラインビュー) → splitter → output-pane(グリッドビュー。flex:1 1 auto で残りを占有) →
 // splitter-log → log-pane(実行ログビュー)。run ボード・tile-pane・log-pane は明示高さ
 // (このモジュールが計算)・output-pane は残りを自動で占める。
-// **run ボードだけは保存値が無ければ高さを書かない**(中身なりの高さ = 従来の見え方)。
+// **run ボードだけは保存値が無ければ高さを書かず、上限(max-height)だけ書く**(上限までは中身なりの高さ)。
 
 import { vscode, persistedState } from './vscodeApi.js';
 import {
   toolbar, banner, devicesPanel, tilePane, splitter, lineViewHeader, lineViewToggle, lineViewTitle,
   logPane, logViewHeader, logViewToggle, splitterLog, outputPane, gridViewHeader, gridViewToggle,
-  runBoard, runBoardHeader, devicesSeparator,
+  runBoard, runBoardHeader, devicesSeparator, rebootAdvice,
 } from './domRefs.js';
 import { clampHeight, tilePaneLimits, logPaneLimits, runBoardLimits } from './paneLayoutModel.js';
 import { t } from '../i18n.js';
@@ -40,8 +40,8 @@ let fleetVisible = persistedState.fleetVisible !== false;
 let logViewVisible = persistedState.logViewVisible !== false;
 let gridViewVisible = persistedState.gridViewVisible !== false;
 
-// null = 保存値が無い。**run ボードだけは既定比を持たない** —— ドラッグされるまでは高さを書かず、
-// 中身なりに伸び縮みする(従来の見え方)。
+// null = 保存値が無い。**run ボードだけは既定比を持たない** —— ドラッグされるまでは高さを書かず
+// (上限 = max-height だけ書く)、中身なりに伸び縮みする。
 let desiredRunBoardHeight =
   typeof persistedState.runBoardHeight === 'number' && persistedState.runBoardHeight > 0
     ? persistedState.runBoardHeight
@@ -62,16 +62,24 @@ let logPaneHeight = desiredLogPaneHeight ?? 0;
 
 // document.body.clientHeight だとタブバー分ずれるため、「デバイスモニター」タブパネル自身の
 // clientHeight を基準にする。run ボードと3つのペイン(tile-pane / log-pane / output-pane)が
-// 分け合う高さなので、**その外に居るもの全部**(ツールバー・バナー・ラインビューの見出し・
+// 分け合う高さなので、**その外に居るもの全部**(ツールバー・バナー・再起動の案内・ラインビューの見出し・
 // セパレーター3本)を引く。畳んで消えているもの(スプリッター)は offsetHeight が 0 なので
 // 自動で勘定から外れる。
-// **run ボードの margin-top も引く** —— offsetHeight に入らないので、引かないとその分だけ下端がはみ出す。
+// **margin も引く**(run ボード・バナー・再起動の案内)—— offsetHeight に入らないので、引かないとその分だけ下端がはみ出す。
 function runBoardAvailableHeight() {
-  const bannerHeight = banner.classList.contains('visible') ? banner.offsetHeight : 0;
   const runBoardMargin = parseFloat(getComputedStyle(runBoard).marginTop) || 0;
   return devicesPanel.clientHeight - runBoardMargin
-    - toolbar.offsetHeight - bannerHeight - lineViewHeader.offsetHeight
+    - toolbar.offsetHeight - outerHeight(banner) - outerHeight(rebootAdvice) - lineViewHeader.offsetHeight
     - devicesSeparator.offsetHeight - splitter.offsetHeight - splitterLog.offsetHeight;
+}
+
+// 出ていない(display:none = offsetHeight 0)ときは margin ごと 0。
+function outerHeight(el) {
+  if (el.offsetHeight === 0) {
+    return 0;
+  }
+  const style = getComputedStyle(el);
+  return el.offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
 }
 
 // 3つのペインの取り分。run ボードは実測で引く —— 高さを書いていない(保存値が無い)間は
@@ -126,7 +134,7 @@ function splitAreaHidden() {
 }
 
 // ---- run ボード(#run-board)の高さ ----
-// **ドラッグされるまでは高さを書かない**(desired が null)。畳んでいる間も書かない ——
+// **ドラッグされるまでは高さを書かず、上限(max-height)だけ書く**(desired が null)。畳んでいる間はどちらも書かない ——
 // 行が CSS で消えるので、見出し行だけの高さへ戻すのが正しい。
 
 function runBoardCollapsed() {
@@ -147,24 +155,45 @@ function clampRunBoardHeight(height) {
     headerHeight: paneChromeHeight(runBoard, runBoardHeader),
     panesMin: panesMinHeight(),
   });
-  return clampHeight(height, min, max);
+  // 上限は切り捨てる(下限 = 見出しの高さは下回らない)—— 引く相手の高さは整数(offsetHeight)と
+  // 小数(margin)の混在で、拡大表示では端数の分だけ上限が大きくなり下端が切れる
+  return clampHeight(height, min, Math.floor(max));
 }
 
-// .run-board-sized = 高さを明示した印(CSS が末尾の余白を箱に持たせる)。
+// .run-board-sized = 高さを明示(ドラッグ)した印(CSS が末尾の余白を箱に持たせる)。上限だけの間は付けない。
+// 保存値が無い間も**上限(max-height)だけは書く** —— 書かないと「すべて展開」等で中身がパネルより
+// 高くなり、下の行と仕切り(#devices-separator)がはみ出して切れる(ドラッグで直す手段も消える)。
+// 上限で止まった行は .run-board-rows が自前でスクロールする。
 function renderRunBoardHeight() {
-  if (desiredRunBoardHeight === null || runBoardCollapsed()) {
+  if (runBoardCollapsed()) {
     runBoard.style.height = '';
+    runBoard.style.maxHeight = '';
     runBoard.classList.remove('run-board-sized');
     return;
   }
-  runBoard.style.height = clampRunBoardHeight(desiredRunBoardHeight) + 'px';
+  if (desiredRunBoardHeight === null) {
+    runBoard.style.height = '';
+    runBoard.style.maxHeight = clampRunBoardHeight(Infinity) + 'px';
+    // .run-board-sized(末尾の余白)は付けない —— 上限で止まったかで切り替えると、余白の 3px が
+    // 止まったかどうかの判定を自分で動かす(付けると溢れ、外すと収まる)。行の余白はスクロールの中に残る
+    runBoard.classList.remove('run-board-sized');
+    return;
+  }
+  // 印はクランプより先に付ける —— 下限(paneChromeHeight)は印が足す padding-bottom を含めて測る。
+  // 後で付けると、最小まで縮めた最初のドラッグで見出しの下端がその分切れる
   runBoard.classList.add('run-board-sized');
+  runBoard.style.maxHeight = '';
+  runBoard.style.height = clampRunBoardHeight(desiredRunBoardHeight) + 'px';
 }
 
 // 明示操作(ドラッグ)用。run ボードが伸びれば3ペインの取り分が減るので続けて再クランプする。
 export function applyRunBoardHeight(height) {
   if (panelHidden()) {
     return;
+  }
+  // 理由は renderRunBoardHeight(印をクランプより先に付ける)
+  if (!runBoardCollapsed()) {
+    runBoard.classList.add('run-board-sized');
   }
   desiredRunBoardHeight = clampRunBoardHeight(height);
   renderRunBoardHeight();
@@ -258,8 +287,10 @@ function renderFleetVisible() {
 function applyFleetVisible(visible) {
   fleetVisible = visible;
   renderFleetVisible();
-  // 表示へ戻したときに現レイアウトで高さを取り直す(隠れている間の resize は splitAreaHidden で素通り)
-  reapplyTilePaneHeight();
+  // 表示へ戻したときに現レイアウトで高さを取り直す(隠れている間の resize は splitAreaHidden で素通り)。
+  // **run ボードの上限も取り直す** —— 上限はラインビューの最小の高さと #splitter を引いて決まるが、
+  // この切替ではボードの大きさが変わらず ResizeObserver が鳴らない
+  reapplyPaneHeights();
 }
 
 function toggleFleetVisible() {
@@ -364,7 +395,9 @@ function applyLogViewVisible(visible) {
   logViewVisible = visible;
   renderLogViewVisible();
   renderPaneFlex();
-  reapplyLogPaneHeight();
+  // run ボードの上限から取り直す —— この切替で #splitter-log が出入りし(上限が変わる)、ボード自身の
+  // 大きさは変わらないので ResizeObserver が鳴らない
+  reapplyPaneHeights();
 }
 
 function applyGridViewVisible(visible) {
@@ -372,7 +405,7 @@ function applyGridViewVisible(visible) {
   renderGridViewVisible();
   renderLogViewVisible();
   renderPaneFlex();
-  reapplyLogPaneHeight();
+  reapplyPaneHeights(); // 理由は applyLogViewVisible
 }
 
 function toggleLogViewVisible() {
@@ -404,11 +437,40 @@ export function setGridViewVisible(visible) {
   applyGridViewVisible(visible);
 }
 
-// run ボードは中身と開閉で高さが変わる = 3ペインが分け合う残りも変わる。**ここは自分でも高さを
-// 書く相手になった**が、書くのはクランプ済みの同じ値なので箱の大きさが変わらず、観測は1周で収まる
-// (jsdom には ResizeObserver が無いので存在するときだけ)。
+// run ボードの高さが変わると3ペインの取り分が変わり、上限(max-height)は引く相手の高さで変わる:
+// - ボード自身の通知: **その場で3ペインだけ**取り直す(次のフレームへ送ると行の追加ごとに3ペインが1フレームはみ出す)。
+//   **ボードの上限・高さはここで書かない** —— 通知の中でボードを縮めると自分の通知が配れず
+//   'ResizeObserver loop completed with undelivered notifications' になる(上限はボード自身の大きさに依らない)
+// - 引く相手(ツールバーの折り返し・ボタンの出入り、バナー、再起動の案内、各見出し): 枠の高さが変わったときだけ、
+//   同じ理由で次のフレームへ送って全部取り直す(その1フレームの下端のはみ出しは受け入れる)。幅だけの変化は window の resize が取り直す
+// (jsdom には ResizeObserver が無いので存在するときだけ)
 if (typeof ResizeObserver !== 'undefined') {
-  new ResizeObserver(() => reapplyPaneHeights()).observe(runBoard);
+  new ResizeObserver(() => {
+    reapplyTilePaneHeight();
+    reapplyLogPaneHeight();
+  }).observe(runBoard);
+  const lastHeights = new WeakMap();
+  let reapplyFrame = 0;
+  const siblingObserver = new ResizeObserver((entries) => {
+    let heightChanged = false;
+    for (const entry of entries) {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight;
+      if (lastHeights.get(entry.target) !== height) {
+        lastHeights.set(entry.target, height);
+        heightChanged = true;
+      }
+    }
+    if (!heightChanged || reapplyFrame) {
+      return;
+    }
+    reapplyFrame = requestAnimationFrame(() => {
+      reapplyFrame = 0;
+      reapplyPaneHeights();
+    });
+  });
+  for (const el of [toolbar, banner, rebootAdvice, runBoardHeader, lineViewHeader, logViewHeader, gridViewHeader]) {
+    siblingObserver.observe(el, { box: 'border-box' });
+  }
 }
 
 // ラインビュー非表示中は reapplyTilePaneHeight が素通りする(領域が測れない)ので、

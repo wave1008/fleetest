@@ -481,6 +481,57 @@ test("splitter.js: セパレーターのドラッグが run ボードの高さ�
   assert.match(source, /devicesSeparatorStartHeight = runBoard\.offsetHeight;/);
 });
 
+// ドラッグされていない(保存値が無い)ボードにも上限を書く。書かないと「すべて展開」等で中身が
+// パネルより高くなり、下の行と仕切りがはみ出して切れる(仕切りが見えないのでドラッグでも直せない)。
+// jsdom には寸法が無いので、上限を書く分岐をソースで固定する。
+test("splitter.js: 保存値が無い run ボードにも max-height で上限を書く", () => {
+  const source = readFileSync(path.resolve("src/webview/monitor/splitter.js"), "utf8");
+  const render = /function renderRunBoardHeight\(\)[\s\S]*?\n\}/.exec(source);
+  assert.ok(render, "renderRunBoardHeight がある");
+  const unsized = /if \(desiredRunBoardHeight === null\) \{([\s\S]*?)\n  \}/.exec(render[0]);
+  assert.ok(unsized, "保存値が無い分岐がある");
+  assert.match(unsized[1], /runBoard\.style\.maxHeight = clampRunBoardHeight\(Infinity\) \+ 'px';/);
+  assert.match(unsized[1], /runBoard\.style\.height = '';/, "高さそのものは書かない(中身なりに伸び縮みする)");
+});
+
+// 上限を残したまま明示高さ・畳みへ移ると、ドラッグで広げた高さが古い上限で頭打ちになる
+test("splitter.js: 明示高さ・畳みの分岐は max-height を消す", () => {
+  const source = readFileSync(path.resolve("src/webview/monitor/splitter.js"), "utf8");
+  const render = /function renderRunBoardHeight\(\)[\s\S]*?\n\}/.exec(source)[0];
+  const collapsed = /if \(runBoardCollapsed\(\)\) \{([\s\S]*?)\n  \}/.exec(render);
+  assert.ok(collapsed, "畳みの分岐がある");
+  assert.match(collapsed[1], /runBoard\.style\.maxHeight = '';/);
+  const sized = render.slice(render.lastIndexOf("\n  }") );
+  assert.match(sized, /runBoard\.style\.maxHeight = '';\s*\n\s*runBoard\.style\.height = clampRunBoardHeight\(desiredRunBoardHeight\)/);
+});
+
+// 上限はラインビューの最小の高さ・#splitter・バナー・再起動の案内で変わるが、どれもボード自身の
+// 大きさを変えないので、ボードの ResizeObserver だけでは取り直されない
+test("splitter.js: 上限が変わる場面で run ボードの上限を取り直す", () => {
+  const source = readFileSync(path.resolve("src/webview/monitor/splitter.js"), "utf8");
+  const applyFleet = /function applyFleetVisible\(visible\)[\s\S]*?\n\}/.exec(source);
+  assert.ok(applyFleet, "applyFleetVisible がある");
+  assert.match(applyFleet[0], /reapplyPaneHeights\(\);/);
+  for (const name of ["applyLogViewVisible", "applyGridViewVisible"]) {
+    const fn = new RegExp(`function ${name}\\(visible\\)[\\s\\S]*?\\n\\}`).exec(source);
+    assert.ok(fn, `${name} がある`);
+    assert.match(fn[0], /reapplyPaneHeights\(\);/, `${name} は run ボードの上限から取り直す`);
+  }
+  // ボード自身の通知の中ではボードの上限を書かない(自分の通知が配れずループのエラーになる)
+  const boardObserver = /new ResizeObserver\(\(\) => \{([\s\S]*?)\}\)\.observe\(runBoard\);/.exec(source);
+  assert.ok(boardObserver, "run ボードの ResizeObserver がある");
+  assert.doesNotMatch(boardObserver[1], /reapplyPaneHeights|renderRunBoardHeight/);
+  assert.match(boardObserver[1], /reapplyTilePaneHeight\(\);[\s\S]*reapplyLogPaneHeight\(\);/);
+  const observed = /for \(const el of \[([^\]]*)\]\) \{\s*siblingObserver\.observe\(el, \{ box: 'border-box' \}\);/.exec(source);
+  assert.ok(observed, "ResizeObserver で観測する一覧がある");
+  for (const name of ["toolbar", "banner", "rebootAdvice", "runBoardHeader", "lineViewHeader", "logViewHeader", "gridViewHeader"]) {
+    assert.match(observed[1], new RegExp(`\\b${name}\\b`), `${name} を観測する`);
+  }
+  const available = /function runBoardAvailableHeight\(\)[\s\S]*?\n\}/.exec(source)[0];
+  assert.match(available, /outerHeight\(banner\)/);
+  assert.match(available, /outerHeight\(rebootAdvice\)/);
+});
+
 test("main.js: host からの runBoardHeight を splitter.js へ渡す", () => {
   const source = readFileSync(path.resolve("src/webview/monitor/main.js"), "utf8");
   assert.match(source, /case 'runBoardHeight':\s*\n\s*setRunBoardHeight\(message\.value\);/);
