@@ -579,6 +579,32 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.screenOverrunningContainer(of: loose, in: [loose], screen: screen))
     }
 
+    func testHitPointAwayFromCentreOnlyWhenInsideTheTargetAndShifted() {
+        let target = menuTree()[2]   // 中心 (140, 533)
+        XCTAssertEqual(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 516.5), target: target, in: menuTree()).map { [$0.x, $0.y] }, [41, 516.5])
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 140.5, pointY: 533), target: target, in: menuTree()), "中心と同じ点")
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 41, pointY: 600), target: target, in: menuTree()), "対象の枠の外の点")
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .unavailable, pointX: 41, pointY: 516.5), target: target, in: menuTree()), "押せると答えていない")
+    }
+
+    /// XCTest の点が対象の中の別の押せる要素(文中のリンク)の上なら使わない(中心を押す)。実測: E2EY-iOS の `#row_with_link`
+    /// (行 (16,257 370x44)・リンク「こちら」(136,268 47x20))で XCTest の点がリンクに来て `link=inner` になった
+    func testHitPointOnAnOperableChildIsNotUsed() {
+        let row = element(10, "staticText", "お知らせ: 詳細はこちら", FTRect(x: 16, y: 257, width: 370, height: 44), depth: 1)
+        let link = element(11, "link", "こちら", FTRect(x: 136, y: 268, width: 47, height: 20), depth: 2)
+        let label = element(12, "staticText", "お知らせ", FTRect(x: 20, y: 268, width: 100, height: 20), depth: 2)
+        let tree = [row, link, label]
+        XCTAssertNil(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 150, pointY: 278), target: row, in: tree), "リンクの上の点を使った")
+        // 押せない子(ラベル)の上の点は使う
+        XCTAssertEqual(TapTargetGeometry.hitPointAwayFromCentre(
+            HitTestDetail(answer: .hittable(true), pointX: 40, pointY: 278), target: row, in: tree).map { [$0.x, $0.y] }, [40, 278])
+    }
+
     private func run(_ tree: [ElementInfo], answer: HitTestAnswer, point: (x: Double, y: Double)?,
                      omitsSystemUI: Bool = false) async -> (FakeQueryDriver, StepOutcome) {
         let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer)
@@ -597,14 +623,16 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
         XCTAssertEqual(driver.queries.first?.label, "項目 11")
     }
 
-    /// XCTest の押す点は使わない(中心から外れた点は文中のリンクの上・画面の切り替えの途中に来て別の物を押した = OI-473)。
-    /// 押せると答えたら、点がどこでも従来どおり中心(ref)で撃つ
-    func testHittableTouchesTheCentreWhateverPointXCTestReports() async {
-        for point in [(41.0, 516.5), (140.0, 533.0)] {
-            let (driver, outcome) = await run(menuTree(), answer: .hittable(true), point: point)
-            XCTAssertEqual(driver.taps, ["ref:3"], "中心(ref)で撃つこと: 点 \(point)")
-            guard case .passed = outcome.status else { XCTFail("\(outcome.status)"); continue }
-        }
+    func testHittableAtAShiftedPointTouchesThatPoint() async {
+        let (driver, outcome) = await run(menuTree(), answer: .hittable(true), point: (41, 516.5))
+        XCTAssertEqual(driver.taps, ["xy:41.0,516.5"])
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("XCUITest reports as touchable"), outcome.driverFallback ?? "")
+    }
+
+    func testHittableAtTheCentreTouchesAsBefore() async {
+        let (driver, _) = await run(menuTree(), answer: .hittable(true), point: (140, 533))
+        XCTAssertEqual(driver.taps, ["ref:3"], "中心(ref)で撃つこと")
     }
 
     func testListInsideTheScreenNeverAsks() async {
@@ -614,7 +642,7 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
     }
 
     /// inapp-boost で XCUITest の木に撃つ回: 覆いの候補があれば false でも断らず後段の門(in-app の当たり判定で確かめる)へ任せ、
-    /// 候補が無ければ断る(後段の門は聞かずに中心を撃つ = 切り取られた項目が効かないまま ✅)。押せると答えたら何もしない(点は使わない)
+    /// 候補が無ければ断る(後段の門は聞かずに中心を撃つ = 切り取られた項目が効かないまま ✅)。点はどちらでも使う
     func testFallbackTreeInInAppBoostDefersOnlyWhenTheLaterGateWillCheck() async {
         let step = FlowStep(action: "tap", locator: FlowLocator(label: "項目 11"))
         func plan(_ tree: [ElementInfo], _ answer: HitTestAnswer, point: (x: Double, y: Double)? = nil) async -> StepExecutor.CoveredTouchPlan? {
@@ -632,8 +660,10 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
             element(5, "button", "覆い", FTRect(x: 0, y: 520, width: 402, height: 30), depth: 1)]
         let deferred = await plan(covered, .hittable(false))
         XCTAssertNil(deferred.map { "\($0)" }, "後段の門が確かめる形で断った")
-        let hittable = await plan(menuTree(), .hittable(true), point: (41, 516.5))
-        XCTAssertNil(hittable.map { "\($0)" }, "押せると答えたのに何かした")
+        guard case .part(let rect, _)? = await plan(menuTree(), .hittable(true), point: (41, 516.5)) else {
+            return XCTFail("点を使わなかった")
+        }
+        XCTAssertEqual([rect.centerX, rect.centerY], [41, 516.5])
     }
 
     /// 案内は書いた手で分ける: scroll: を書いていない tap には scroll: を足せと、書いた手・scroll: を受けない手には先に送れと言う
@@ -648,12 +678,12 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
         XCTAssertTrue(written.contains("scrollDown()"), written)
     }
 
-    /// XCUITest が押せないと答えた欄: type も clearInput も撃たずに断る
+    /// 欄の中心が切り取られ XCUITest の点が中心から外れた形・押せない形: 欄は中心で操作するので type も clearInput も撃たずに断る
     /// (実行の経路で確かめる = iOS の type / clearInput の焦点のタップの前の門が効くこと)
     func testFieldWhoseCentreIsCutOffIsNeitherTypedNorCleared() async {
         let tree = [element(1, "collectionView", nil, FTRect(x: 15, y: 82, width: 250, height: 874), depth: 0, scrollable: true),
                     element(2, "textField", "メモ", FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1)]
-        for (answer, point) in [(HitTestAnswer.hittable(false), nil as (Double, Double)?)] {
+        for (answer, point) in [(HitTestAnswer.hittable(true), (41.0, 516.5) as (Double, Double)?), (.hittable(false), nil)] {
             for step in [FlowStep(action: "type", locator: FlowLocator(label: "メモ"), text: "x"),
                          FlowStep(action: "clearInput", locator: FlowLocator(label: "メモ"))] {
                 let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer)
@@ -667,7 +697,7 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
     }
 
     /// キーボードが出ているとき: 中心がキーボードの下の欄の false は断らない(キーボードに覆われた false = 後の段が出してから打つ)が、
-    /// キーボードより上の欄の false は断る(両方向)。押せると答えた欄は、点がどこでも断らない(点は使わない)
+    /// キーボードより上の欄の false と、中心から外れた点は断る(両方向)
     func testKeyboardExemptsOnlyAFalseAnswerForAFieldUnderIt() async {
         let keyboard = FTRect(x: 0, y: 538, width: 402, height: 336)
         func refusal(fieldY: Double, _ answer: HitTestAnswer, point: (x: Double, y: Double)? = nil) async -> String? {
@@ -686,7 +716,7 @@ final class ClippedByUndrawnAreaTests: XCTestCase {
         XCTAssertTrue(aboveFalse?.hasPrefix("did not type") == true, aboveFalse ?? "nil")
         XCTAssertTrue(aboveFalse?.contains("nothing was typed") == true, aboveFalse ?? "nil")
         let underShifted = await refusal(fieldY: 600, .hittable(true), point: (41, 605))
-        XCTAssertNil(underShifted, "押せると答えた欄を断った")
+        XCTAssertTrue(underShifted?.contains("operated through its centre") == true, underShifted ?? "nil")
     }
 
     /// inapp-boost で XCUITest の木に撃つ回でも、欄は覆いの候補があっても後段へ任せずに断る(type は後段の門を通らない)

@@ -331,6 +331,26 @@ final class SimulatorCrashReportTests: XCTestCase {
         XCTAssertTrue(notice.hasSuffix("SpringBoard-b.ips)"), notice)
     }
 
+    /// testmanagerd の .ips はヘッダに bundleID を持たない(実物: macOS 27.2・iPhone Duo を開いた直後)= app_name で照合する。
+    /// 名前だけ同じで app_name の違う報告・別のデバイスは数えない
+    func testSystemCrashesCountsTestmanagerdByAppNameWithoutBundleID() throws {
+        let since = try XCTUnwrap(SimulatorCrashReport.reportTime(inReport: #"{"timestamp":"2026-12-02 14:54:00.00 +0900"}"#))
+        func write(_ name: String, appName: String, device: String) throws {
+            let header = #"{"app_name":"\#(appName)","timestamp":"2026-12-02 14:54:58.00 +0900","bug_type":"309","name":"\#(appName)"}"#
+            let payload = #"{"procPath":"\/Volumes\/VOLUME\/*\/testmanagerd","coalitionName" : "com.apple.CoreSimulator.SimDevice.\#(device)"}"#
+            try "\(header)\n\(payload)".write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try write("testmanagerd-2026-12-02-145458.ips", appName: "testmanagerd", device: deviceA)
+        try write("testmanagerd-other.ips", appName: "testmanagerd", device: deviceB)
+        try write("testmanagerd-renamed.ips", appName: "X", device: deviceA)
+
+        let crashes = SimulatorCrashReport.systemCrashes(udid: deviceA, since: since, dir: dir)
+
+        XCTAssertEqual(crashes.map(\.name), ["testmanagerd"])
+        let notice = try XCTUnwrap(SimulatorCrashReport.systemCrashNotice(crashes, timeZone: TimeZone(identifier: "Asia/Tokyo")!))
+        XCTAssertTrue(notice.contains("testmanagerd 1 time (the XCUITest runner loses its test session"), notice)
+    }
+
     func testSystemCrashNoticeIsNilWithoutCrashes() {
         XCTAssertNil(SimulatorCrashReport.systemCrashNotice([]))
     }

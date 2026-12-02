@@ -201,10 +201,14 @@ public enum SimulatorCrashReport {
 
     /// 落ちると、起き直すまでの間ステップが見る画面そのものが欠けるシステムのプロセス(`file` = .ips のファイル名の頭 = app_name)。
     /// SpringBoard: アプリが背景に回る(in-app ブリッジは 423)/ InputUI: キーボードが消える(hideKeyboard が「出ていない」で ✅)。
-    /// iPhone Duo の開閉の後に FBSDisplayMode の assert で約 18 秒おきに落ち続ける。観測したこの2つだけ
-    public static let screenSystemProcesses: [(file: String, bundleID: String, role: String)] = [
+    /// testmanagerd: XCUITest のテストのセッションが切れ、XCUITest ブリッジ(ランナー)が答えなくなる。
+    /// iPhone Duo の開閉の後に FBSDisplayMode の assert で落ちる(SpringBoard / InputUI は約 18 秒おきに落ち続け、testmanagerd は開いた直後に
+    /// 1回 = 開くたび 4/4 の実測)。観測したこの3つだけ。**bundleID が nil の行はヘッダの app_name で照合する**(testmanagerd の .ips は
+    /// ヘッダに bundleID を持たない)
+    public static let screenSystemProcesses: [(file: String, bundleID: String?, role: String)] = [
         ("SpringBoard", "com.apple.springboard", "the app goes to the background while it restarts"),
         ("InputUI", "com.apple.InputUI", "no keyboard is on screen while it restarts"),
+        ("testmanagerd", nil, "the XCUITest runner loses its test session and the xcuitest bridge stops answering"),
     ]
 
     public struct SystemCrash: Equatable, Sendable {
@@ -226,7 +230,7 @@ public enum SimulatorCrashReport {
                 let url = dir.appendingPathComponent(name)
                 guard let content = readWholeText(url),
                       let header = splitHeaderAndPayload(content)?.header,
-                      header.contains("\"bundleID\":\"\(process.bundleID)\""),
+                      header.contains(process.bundleID.map { "\"bundleID\":\"\($0)\"" } ?? "\"app_name\":\"\(process.file)\""),
                       deviceUDID(inReport: content) == udid.uppercased(),
                       let time = reportTime(inReport: content), time >= since else { continue }
                 found.append(SystemCrash(name: process.file, time: time, path: url.path))

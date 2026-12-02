@@ -402,8 +402,11 @@ final class BridgeRouter {
                     || (same(tree.width, screen.width) && same(tree.height, screen.height))
                     || (same(tree.width, screen.height) && same(tree.height, screen.width)) else { return }
             let bar = springboard.statusBars.firstMatch
-            // 下端が画面の高さに届く枠は帯ではない(横向きの SE3 の実機で 375 = 画面の高さ全部を申告し、全部の tap に帯の警告が付いた)
-            if bar.exists, bar.frame.height > 0, bar.frame.minY <= 1, bar.frame.maxY < screen.height {
+            // 下端が画面の高さに届く枠は帯ではない(横向きの SE3 の実機で 375 = 画面の高さ全部を申告し、全部の tap に帯の警告が付いた)。
+            // **縦長の枠も上端の帯ではない**(閉じた iPhone Duo の Simulator はステータスバーを右端に縦に置き、枠の下端 317 を帯と申告して
+            // 画面の上半分の tap に警告が付いた。実測)= 横に伸びた枠だけを帯と読む
+            if bar.exists, bar.frame.height > 0, bar.frame.width > bar.frame.height,
+               bar.frame.minY <= 1, bar.frame.maxY < screen.height {
                 band = .measured(Double(bar.frame.maxY))
             }
         })

@@ -108,4 +108,34 @@ final class MCPClippedFieldRefusalTests: XCTestCase {
             XCTAssertNotNil(source.range(of: pattern, options: .regularExpression), "\(operation) が欄の case で門を通らない")
         }
     }
+
+    /// XCTest の押す点が中心から外れたとき(DR-252): 欄でなければその点を返して撃たせ、欄は中心で操作するので断る。
+    /// 押せる子(文中のリンク)の上の点は使わない(nil = 中心で撃つ)
+    func testShiftedPointIsUsedForATargetAndRefusedForAField() async throws {
+        let list = ElementInfo(ref: 1, type: "collectionView", identifier: nil, label: nil, value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 15, y: 82, width: 250, height: 874), depth: 0, scrollable: true)
+        let item = ElementInfo(ref: 2, type: "button", identifier: nil, label: "項目 11", value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1)
+        let link = ElementInfo(ref: 3, type: "link", identifier: nil, label: "こちら", value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 30, y: 514, width: 40, height: 10), depth: 2)
+        func ask(_ target: ElementInfo, _ elements: [ElementInfo], field: Bool) async -> (point: (x: Double, y: Double, note: String)?, error: String?) {
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)
+            let driver = FakeDriver()
+            driver.hitTestQueryAnswer = .hittable(true)
+            driver.hitTestQueryPoint = (41, 516.5)
+            let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+            do {
+                return (try await server.clippedRefTouchRefusal(target, in: snapshot, ref: 2, operation: "tap", driver: driver,
+                                                                args: ["platform": "ios"], field: field), nil)
+            } catch { return (nil, "\(error)") }
+        }
+        let tapped = await ask(item, [list, item], field: false)
+        XCTAssertEqual(tapped.point.map { [$0.x, $0.y] }, [41, 516.5])
+        XCTAssertTrue(tapped.point?.note.contains("(41, 517)") == true, tapped.point?.note ?? "nil")
+        let typed = await ask(field(y: 512), [list, field(y: 512)], field: true)
+        XCTAssertTrue(typed.error?.contains("away from its centre") == true, typed.error ?? "nil")
+        let onChild = await ask(item, [list, item, link], field: false)
+        XCTAssertNil(onChild.point.map { [$0.x, $0.y] }, "押せる子の上の点を使った")
+        XCTAssertNil(onChild.error)
+    }
 }

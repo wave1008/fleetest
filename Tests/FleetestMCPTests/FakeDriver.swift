@@ -134,6 +134,13 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         return hitTestQueryAnswer
     }
 
+    /// 素性の問いで XCTest が答える押す点(`hitTestWithPoint`)。nil = 点を返さない(既定)
+    var hitTestQueryPoint: (x: Double, y: Double)?
+
+    func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        HitTestDetail(answer: await hitTest(query: query), pointX: hitTestQueryPoint?.x, pointY: hitTestQueryPoint?.y)
+    }
+
     func isAppForeground(bundleID: String) async throws -> Bool {
         try record("isAppForeground(\(bundleID))", "isAppForeground")
         return foregroundBundleID == bundleID

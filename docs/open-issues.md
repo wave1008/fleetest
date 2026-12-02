@@ -27,87 +27,17 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 4 | OI-473・OI-477・OI-481・OI-482 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 0 |  |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 23 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
-| 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
-| 据え置き | 直さないと決めたもの。症状が出たら見直す | 48 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466・OI-474・OI-480・OI-484 |
+| 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 9 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482 |
+| 据え置き | 直さないと決めたもの。症状が出たら見直す | 50 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466・OI-474・OI-480・OI-481・OI-482・OI-484 |
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
 ## 要測定
-### OI-473 iOS の xcuitest モード(と MCP)で、キーボードで縮んだメニューの台の縁で一部だけ見える項目を押すと ✅ のまま効かない
-- 状態: 再現済み
-- 確認: 6896d2e84(2026-12-02)
-- 属性: 要測定
-- 運用: 要注意 — 押した後の検証が赤にする(E2EX-iOS の `34_長押しメニュー` の S0020 は xcuitest で赤 = `Scripts/mark_exclusions.py` の行)。台の外の項目は断る(DR-252)。既定の inapp-boost では起きない
-- 優先度: 中 — 既定のモードでは起きない
-
-出典: 「ファイル」のメニューの項目が効かない件の確かめ(2026-12-01・`_work/oi-measure-20261201/oi465c/`)と、xcuitest モードの直し(ea2695150)の回帰(2026-12-02・`_work/regress-20261202/`)
-- 観測: XCUITest の木はメニューの台を出さず、一覧の枠は台で切られないまま画面の下へはみ出す(`collectionView (15,82 250x874)`・台は y≈529 まで)。台の縁の `項目 11`(512〜554)は `isHittable` が true で中心(533)が台の外 = 中心を押すと何も選ばれない
-- 外した直し: XCTest の押す点(`hitPointCoordinate`・ランナーの `/hittable` の `hitPoint`)が中心から外れていればその点を押す段を入れ(ea2695150)、項目 11 は (41,516.5) を押して緑になった。回帰の E2EY-iOS の xcuitest で、画面の切り替えの途中の木(前の画面の一覧が x=-121)で門が開き、行 `#row_with_link` の点が中の文中リンクに来て `link=inner` になった(古い MCP で中心を押すと `link=row`)。子の上の点を外す直し(6896d2e84)は、「点が外れた = 中心が押せない」のに中心を押して ✅ に戻すとレビューで分かり、点を使う段ごと外した
-- 次の一手: 点を使う前に、①画面の切り替えの途中の木で門が開く形 ②子(リンク・ボタン・クリアボタン)のある行・欄 ③中心が押せないのに点が子の上に来る形 を、SUT で XCTest の点と実際に効いた先で測り、効かない側の形を見分けられるか確かめる(MN-108)。見分けられなければ点は使わず、台の縁の項目は断る側を検討する
-- 検証の所要: 直しと回帰・退行の切り分けで約 3 時間(回帰 36.5 分・対照の MCP で約 5 分・直しの確かめ両モード各 1 分)
-- 評価 14回目(12/02・s_files_ios・MCP): 「ファイル」の長押しメニューの「削除」で `refusing tap [417]: XCUITest reports that no part of button "削除" can be touched … scroll that list until the target is shown (ft_scroll_to)` → 案内どおりの `ft_scroll_to` が 29 秒(払い 2・ドラッグ 2)で 1pt も動かず `NOT hittable at its position … hidden under a bar or overlay`。メニューは送れない固定の台で、案内が効かない形(作成者の観測は報告の文だけ)。同じ画面の `ft_hide_keyboard` も `tapping (293, 574) above the keyboard did not close it`
-
-### OI-477 iPhone Duo で、上端の安全領域の警告の帯が 317pt と広く、押せた戻るボタンにも警告が出る(はみ出した対象・覆いの警告の残り)
-- 状態: 再現済み
-- 確認: 9177abc78(2026-12-02)
-- 属性: 要測定
-- 運用: 合否に響かない — 警告だけ。ただし同じ形の警告で本当に効かなかった回(sutstore_ios の `only 43 of its height is drawn`)と区別がつかず、警告を読み流す癖を作る
-- 優先度: 中 — 本物の警告が読み流される
-
-出典: 評価 14回目の s_maps_ios(マップの表示モードのボタンで `#Toolbar` を覆いと名指し・毎回)・s_maps_ipad(「#ChromeViewController.Viewport is drawn over the center of #LookAroundPreview」)・s_files_ios(選択モードのツールバーの「削除」)・va_e2ey_cmp_ios(`#btn_retry`)・duo_swiftui(`#btn_back` の中心 (44,47) が `top safe-area band (the top 317 of the screen …)`)
-- 観測: 5 件とも押した結果(遷移・件数・値の変化)で効いたことを報告が確かめている。9177abc78(マップの「時間とオプション」の誤った覆いの直し)の後も、マップの別の画面で `#Toolbar` を名指している
-- 未観測: 各警告の幾何(対象の枠・覆いと名指した要素の枠・画面の枠)。Duo の上端 317pt の帯の根拠
-- 次の一手: マップの表示モードの画面と Duo の戻るボタンで木を採り、警告の判定の入力(TapTargetGeometry の材料)を再現して、効いた形と効かなかった形(sutstore_ios)を同じ材料で見分けられるか確かめる(MN-108)
-- 測定(2026-12-02・MCP = XCUITest・Simulator -03): マップ「東京タワー」→ 地図モード → `tap "航空写真"` で両方の警告が再現し、タップは効いた(checked になる)。
-  ① 覆い: `toolbar "ツールバー" id=Toolbar (8,641 386x224)` が地図モードの台全体を囲み、ボタン `(278,708 118x106)` も、ボタンの属するスクロール容器
-  「#MapModesHeader (8,641 386x240)」・「#MapStylePicker (8,709 386x153)」 も Toolbar の枠の中。Toolbar は木の順でボタンの後ろ。9177abc78 の「画面規模の容器」の免除は台の大きさの Toolbar に当たらない。
-  見分けの候補: 覆いと名指した要素が対象の属するスクロール容器ごと囲む = 台の入れ物(本物の覆い = 一覧の行に掛かる下のバーは行の容器を囲まない)。MN-108 の確かめ(コーパスと sutstore_ios の本物の覆い)が要る
-  ② 縁: ボタンは 「#MapStylePicker」 から右へ 2pt・上へ 1pt はみ出すだけ(中心は容器の奥)で「straddles the edge … may land on a neighbouring row」
-  ③ Duo の「top 317」は in-app ブリッジの `keyWindow().safeAreaInsets.top` の申告そのもの。Duo のその時の開閉状態で 317 だったかは未確認
-- 直した(2026-12-02): ① 対象が自分のスクロール容器から少しだけはみ出す形は、容器の中に描かれる部分(過半が描かれるときだけ)で「包むか・内側の入れ物か」を見る
-  (`OcclusionGeometry.drawnWithinOwnScroller`)。実アプリのコーパスの件数は変わらず(SweepHarnessTests の基準値のまま)、マップの DSL の run で「covered by #Toolbar」が消えた
-- 残り: ② 1〜2pt のはみ出しで「straddles the edge」・DSL は「nudged … but it is not fully inside」の注記(横のはみ出しは縦の寄せで直らない)③ Duo の上端 317pt
-- ②を直した(2026-12-02): 縁またぎ(MCP の警告と DSL の寄せ)は、焦点で中身が動く文字の欄(`TapTargetGeometry.focusShiftTypes`)と、中心が容器の外の形だけにした。
-  測定(E2EX-CMP の inapp-boost・入力の種類): 下端で 48pt のうち 12pt 隠れた欄の中心を指で押すと、Compose は欄が焦点で 64pt に伸びる分も含めて 28pt 寄せ、欄の下端を容器の下端(840)に揃えた
-  = 寄せの量は隠れた量と同じではない(伸びる分が乗る)。焦点を取らない部品(ボタン)は寄せが起きないので、中心が容器の中なら中心のタップが届く。マップの DSL の run 2/2 で注記と寄せが消え、選択の確かめは緑
-- 残り: ③ Duo の上端 317pt(in-app ブリッジの `keyWindow().safeAreaInsets.top` の申告。Duo の開閉状態で UIKit が 317 を返したかは未確認)
-- 検証の所要(2026-12-02): MCP で再現と木の読み 約12分・①の直しとコーパスの突き合わせ・デバイスの確かめ 約20分・②の測定(CLI の snapshot と一時シナリオ)と直し 約40分
-
-### OI-481 Apple マップ(iPad)の地図モードのメニュー(ポップアップ)が木に出ず、項目を押せない
-- 状態: 再現済み
-- 確認: 9177abc78(2026-12-02)
-- 属性: 要測定
-- 運用: 回避不可 — その切り替えを確かめるシナリオが書けない(iPhone では押せる)
-- 優先度: 低 — 標準アプリの1画面
-
-出典: 評価 14回目の s_maps_ipad(iPad Air 11-inch -01)
-- 観測: `ft_tap` の後の絵は暗転とポップアップなのに、`ft_snapshot` の木はタップの前と同一で項目が出ない。同じボタンは iPhone(s_maps_ios)では押せた
-- 未観測: ポップアップの種類(別のウィンドウ・シーンか)と、in-app / XCUITest のどちらの木に出るか
-- 次の一手: iPad のマップで同じ画面の in-app と XCUITest の木を採る
-- 測定(2026-12-02・iPad Air 13-inch (M4)・MCP): 地図モードを2回押しても木も絵も変わらず(評価の「暗転とポップアップ」が出ない)= 測れなかった。
-  評価の台(iPad Air 11 -01)は VS Code のライブビューが握っていて触っていない。次はその台で同じ手順の絵と2つの木を採る
-- 検証の所要(2026-12-02): 約8分
-
-### OI-482 iPhone Duo の開いた画面(951×669pt)で、E2EX-RN のホームの一覧が `scrollTo` / `ft_swipe` / `ft_scroll_to` で全く動かない
-- 状態: 再現済み
-- 確認: 9177abc78(2026-12-02)
-- 属性: 要測定
-- 運用: 回避不可 — 開いた画面で下の項目へ行けない(作成者は `gesture` の短いドラッグで代えた・長いドラッグは慣性で行き過ぎた)
-- 優先度: 低 — 既定の inapp-boost では起きない(xcuitest と MCP の開いた画面だけ)
-
-出典: 評価 14回目の duo_e2ex_rn(iPhone Duo -02・開いた画面)
-- 観測: `scrollTo "#nav_search" — FAILED: nothing moved at all during the search …`(`ft_batch` の DSL でも同じ)。`gesture` の 580→150pt のドラッグは大きく行き過ぎ、250〜300pt なら止まった
-- 未観測: 払いの始点・終点(開いた画面の右半分か・ヒンジの帯に掛かるか)と、RN の一覧がその払いを受けない理由。閉じた画面・他のフレームワークでの同じ操作
-- 次の一手: 開いた Duo で E2EX-RN のホームに `scrollTo` を撃ち、trace の払いの座標と画面の寸法を採る。閉じた画面・E2EX-CMP と比べる
-- 測定(2026-12-02・Duo -02): inapp-boost(既定)では閉じた画面・開いた画面とも `scrollTo("#nav_search")` が緑(2/2)= 本番の既定では起きない。
-  xcuitest モードは `unfold` の直後の launchApp で XCUITest のランナーが落ち(Duo を起こし直した直後でも同じ・OI-184/450 の系統)、開いた画面の送りまで届かず測れなかった
-- 検証の所要(2026-12-02): 約14分(Duo の起こし直しを含む)
-
 ## 要判断
 ## 木に材料なし
 ### OI-483 xcuitest モードで、Simulator のキーボードが日本語のかなのとき、`type` が欄に何も入れないまま注記付きの ✅ になる
@@ -686,6 +616,23 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 
 ## 環境側
 
+### OI-482 iPhone Duo の開いた画面で、xcuitest モード(と MCP)の操作を測れない(開くと Simulator の testmanagerd が落ちる)
+- 状態: 再現済み
+- 確認: a424baa4c(2026-12-02)
+- 属性: 環境側・据え置き
+- 運用: 回避不可 — 開いた画面の xcuitest モードは測れない。既定の inapp-boost は開いた画面・閉じた画面とも送れる(2/2)
+- 優先度: 低 — 既定の inapp-boost では起きない(xcuitest と MCP の開いた画面だけ)
+
+出典: 評価 14回目の duo_e2ex_rn(iPhone Duo -02・開いた画面)で `scrollTo "#nav_search" — FAILED: nothing moved at all during the search …`(MCP の `ft_batch` の DSL でも同じ)
+- 観測(2026-12-02・Duo -02・xcuitest): `unfold` の直後に XCUITest のランナーが答えなくなる(起動の前に開いても・起動してから開いても 4/4。アプリを起こさずに開くだけの回は 1/1 で生き残った)。
+  同じ時刻に Simulator の testmanagerd(XCTest のデーモン)の .ips が毎回あり、落ちた場所は 5/5 とも `-[FBSDisplayMode _initWithWidth:height:…]`(EXC_BREAKPOINT。
+  `FBSDisplaySource observeValueForKeyPath` からの画面の構成の変化の通知 = 開いて内側の画面へ切り替わる処理)。SpringBoard / InputUI が同じ assert で落ちる既知の形(`SimulatorCrashReport.screenSystemProcesses`)と同じ系統
+- 直した(2026-12-02): 落ちた回の報告で testmanagerd を名指す(`screenSystemProcesses` に足した。ヘッダに bundleID が無いので app_name で照合)。
+  デバイスで `testmanagerd 1 time (the XCUITest runner loses its test session …)` が出ることを確かめた
+- 据え置き(2026-12-02): 評価で見た「開いた画面で1pt も動かない」は、ランナーが開いた画面で生き残った回の事象で、今は再現の手段が無い(測れない = 判定できない)。
+  Xcode / Simulator の更新で testmanagerd が開閉に耐えるようになったら、開いた画面の `scrollTo` の trace(払いの座標)を採る
+- 検証の所要(2026-12-02): 開閉の再現と .ips の突き合わせ・報告の直しと確かめ 約30分
+
 ### OI-425 OCR の無い macOS 26 の機械で、CMP の文中のリンクへの `tap(linkText:)` が両モードで「cannot find the link text」で赤(SwiftUI の inapp-boost は直した)
 - 状態: 再現済み
 - 確認: 5913887e4(2026-11-29)
@@ -768,6 +715,22 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 評価 14回目(12/02): duo_swiftui(Duo -02・作成)で `ft_fold unfold` の直後に `Lost connection to the application` → `the simulator's SpringBoard is not running (launchctl lists it with no pid)` のまま数分戻らず(無人の作成では Simulator を起動し直せない)。本番の Duo@M1Ultra(m1ultra-duomix)でも `unfold` が `devicectl reports 0 active built-in displays` で赤・別の回は Duo のブリッジが落ちて離脱。作成側は評価の構成の誤り(ランナーの持ち主の取り違え)が重なっていて切り分けられていない
 
 ## 据え置き
+### OI-481 Apple マップ(iPad)の地図モードのボタンが、ツールのどの押し方でも開かない(木にメニューが出ないのではなく、メニューが開かない)
+- 状態: 再現済み
+- 確認: a424baa4c(2026-12-02)
+- 属性: 据え置き
+- 運用: 回避不可 — その切り替えを確かめるシナリオが書けない(iPhone では押せる)
+- 優先度: 低 — 標準アプリの1画面
+
+出典: 評価 14回目の s_maps_ipad(iPad Air 11-inch -01)。評価の報告では「押した後の木に選択肢が出ず、スクリーンショットでも地図は標準のまま・ポップオーバーが写らなかった」
+- 観測(2026-12-02・評価と同じ iPad Air 11 -01・一時シナリオ): `#SettingsButton.Explore`(`button "地図モード" (756,48 48x48)`・絵の地図アイコンの位置と一致)を
+  inapp-boost(in-app の activate が効かず合成のタッチ。注記は中心にステータスバーの背景のビューが重なると言う)・xcuitest のタップ・1 秒の長押しで押しても、
+  2 秒後の絵は押す前と同じ(暗転もポップオーバーも無い)・木にも「航空写真」等が出ない。同じ列のすぐ下の `#UserLocationButton` を xcuitest で押すと
+  位置情報のダイアログが出た = その位置までタッチは届いている
+- 据え置き(2026-12-02): 木の問題ではなく、ツールの3つの押し方のどれでもボタンが反応しない。人の操作(Simulator のクリック)で開くかは確かめていない
+  (確かめるならデスクトップ操作が要る)。人の操作でも開かないならアプリ側・開くならタッチの合成の差で、どちらも木からは分けられない
+- 検証の所要(2026-12-02): iPad Air 13 での空振り 約8分 + -01 での両モード・長押し・隣のボタンの確かめ 約12分
+
 ### OI-484 Android の木で、一覧の縁で切れた行の枠が見えている部分へ詰めて申告される(縁の行の寄せを Android にも効かせるかは据え置き)
 - 状態: 再現済み
 - 確認: 6f15ec720(2026-12-02)
