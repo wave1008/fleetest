@@ -854,14 +854,16 @@ final class MultiTargetCoordinator: Sendable {
         let candidates = beginRetry(excluding: machine)
         reconsider()
         if !candidates.isEmpty {
-            retry(candidates)
+            let kept = retry(candidates)
             reconsider()
+            releaseRetakenButUnused(kept)
         }
     }
 
     /// 届かなかったマシンの試し直し。**時刻も定数も使わず、他のマシンの子が終わったという出来事だけで動く**
     /// (probeRemote が待たないのと同じ。待ちの根拠になる数字がこちらに無い)。1出来事につき1マシン1回。
-    /// 未着手の対象でそのマシンに回せるものが無ければ、ロックを取り直さない(取っても使えず握るだけになる)。
+    /// 回せそうな対象(未着手か走っていて加われるもの)が無ければロックを取り直さない。取り直した後に配り手が何も渡さなければ
+    /// `releaseRetakenButUnused` がその場で外す(見込みは前ふるいで、握り続けないことはそちらが保つ)。
     /// **ロックは待たずに1回だけ**(`DispatchPrelock.tryAcquire`。待つと全順序の外から循環待ちを作れる)
     private func beginRetry(excluding justFinished: Int) -> [Int] {
         state.withLock { s in
@@ -883,7 +885,28 @@ final class MultiTargetCoordinator: Sendable {
         }
     }
 
-    private func retry(_ candidates: [Int]) {
+    /// 取り直して残したマシンのうち、直後の配り直しで何も始めなかったもの(配り手が .done・.hold・加わらないと決めた)を、
+    /// 届かなかった状態へ戻してロックを外す。**渡せるかの見込み(hasWorkForRetried)では決めない** —— 見込みと配り手の判断
+    /// (台の種類・加わる利得)が食い違うと、取ったロックを使わずに run の終わりまで握った
+    private func releaseRetakenButUnused(_ kept: [Int]) {
+        let unused: [Int] = state.withLock { s in
+            kept.filter { m in
+                if case .busy = s.status[m] { return false }
+                s.unreachable.insert(m)
+                s.status[m] = .finished
+                return true
+            }
+        }
+        for m in unused {
+            let name = machineLabels.indices.contains(m) ? machineLabels[m] : "#\(m)"
+            log("==> machine \(name) was taken back but given nothing to run; releasing its dispatch lock")
+            onMachineOut(m, RemoteDispatchExit.unreachable)
+        }
+    }
+
+    @discardableResult
+    private func retry(_ candidates: [Int]) -> [Int] {
+        var keptMachines: [Int] = []
         for m in candidates {
             let name = machineLabels.indices.contains(m) ? machineLabels[m] : "#\(m)"
             log("==> retrying machine \(name): taking its dispatch lock once without waiting")
@@ -898,6 +921,7 @@ final class MultiTargetCoordinator: Sendable {
                 return true
             }
             if kept {
+                keptMachines.append(m)
                 log("==> machine \(name) is back in the run")
             } else if taken {
                 log("==> machine \(name) was reached but the run is ending or has nothing left for it; releasing its dispatch lock")
@@ -906,6 +930,7 @@ final class MultiTargetCoordinator: Sendable {
                 log("==> machine \(name) is still out (its dispatch lock could not be taken without waiting); trying again after the next child finishes")
             }
         }
+        return keptMachines
     }
 
     private func reconsider() {

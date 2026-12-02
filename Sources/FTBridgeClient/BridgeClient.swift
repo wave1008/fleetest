@@ -1439,10 +1439,8 @@ public final class BridgeClient: AppDriver, Sendable {
                 tried.append(candidate)
                 if let note = res.note { lastNote = note }
                 guard let read = res.value else { continue }
-                // 表記の違い("13" と "13 o’clock")は動いたと数えない(木の値とランナーの読みは書き方が揃わない)
-                let sameAsStart = roundStart.map {
-                    PickerValueMatch.matches(current: read, wanted: $0) || PickerValueMatch.matches(current: $0, wanted: read)
-                } ?? false
+                // 表記の違い("13" と "13 o’clock")は動いたと数えない(木の値とランナーの読みは書き方が揃わない)。"1" と "1.5" は別の行
+                let sameAsStart = roundStart.map { PickerValueMatch.sameRow(read, $0) } ?? false
                 if !sameAsStart { movedThisRound = true }
                 lastRead = read
                 if PickerValueMatch.matches(current: read, wanted: wanted) {

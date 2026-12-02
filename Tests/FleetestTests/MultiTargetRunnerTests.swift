@@ -352,6 +352,23 @@ final class MultiTargetRunnerTests: XCTestCase {
         XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0], "加われる対象があるのに試し直さなかった")
         XCTAssertTrue(h.coordinator.unreachableMachines.isEmpty, "加われる対象があるのに取り直したマシンを外した")
         XCTAssertEqual(h.outMachines.withLock { $0.filter { $0.machine == 0 }.count }, 1, "取り直したロックを使わずに外した")
+        XCTAssertEqual(on(0), ["T2", "T1"], "残したのに加わっていない(ロックを使わずに握る)")
+    }
+
+    /// 見込みでは加われても配り手が何も渡さない(残りがそのマシンの台の種類で回せない)ときは、取ったロックをその場で外す
+    func testRetakenMachineGivenNothingIsReleasedAtOnce() {
+        let h = Harness(machines: 3, lanes: ["T0": [1, 2], "T1": [0, 1], "T2": [0]],
+                        scenarios: ["T0": 1, "T1": 5, "T2": 9], order: ["T0", "T1", "T2"])
+        h.reacquireResult.withLock { $0 = true }
+        h.coordinator.start()
+        // T1 の残りはこのマシンの台(ios)で回せない = 加われない
+        h.pending.withLock { $0["T1"] = (0..<5).map { DynamicSplit.Scenario(id: "T1.a\($0)", variant: nil, platform: "android") } }
+        h.finish("T2", 0, code: RemoteDispatchExit.unreachable, drain: false)
+        h.finish("T0", 2)
+        XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0])
+        XCTAssertEqual(h.launches.withLock { $0.filter { $0.machine == 0 }.count }, 1, "回せないのに起こした")
+        XCTAssertEqual(h.outMachines.withLock { $0.filter { $0.machine == 0 }.count }, 2, "何も渡されないのに取り直したロックを外していない")
+        XCTAssertEqual(h.coordinator.unreachableMachines, [0], "届かなかった状態へ戻していない")
     }
 
     /// 取り直せなければ何も起こさず、unreachable のまま次の出来事を待つ

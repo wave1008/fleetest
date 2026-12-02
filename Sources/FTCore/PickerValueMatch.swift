@@ -11,12 +11,28 @@ public enum PickerValueMatch {
         case forward, backward
     }
 
-    /// 完全一致(見えない文字・空白の揺れを除いて)か、`wanted` が数字だけで `current` の先頭の整数と数値で等しいか
+    /// 完全一致(見えない文字・空白の揺れを除いて)か、`wanted` が数字だけで `current` と同じ行(`sameRow` = 先頭の数が等しく
+    /// 残りが単位・接尾だけ)か。**先頭の整数だけでは比べない**("1.5"・"10:30" を "1"・"10" と読むと止まった別の行で成功になる)
     public static func matches(current: String, wanted: String) -> Bool {
         let c = canonical(current), w = canonical(wanted)
         if !w.isEmpty, c == w { return true }
-        guard let wantedNumber = digitsOnly(w), let currentNumber = leadingInteger(c) else { return false }
-        return wantedNumber == currentNumber
+        guard digitsOnly(w) != nil else { return false }
+        return sameRow(c, w)
+    }
+
+    /// 2つの読みが同じ行か(合わせ直しの巡で「動いたか」を決める)。正規化して一致するか、先頭の数(小数も含む)が等しく、
+    /// 残りが数字を含まない(単位・接尾だけ = "13" と "13 o’clock"・"14時")とき。**先頭の整数だけでは比べない**
+    /// ("1" と "1.5"・"10" と "10:30" は別の行)
+    public static func sameRow(_ a: String, _ b: String) -> Bool {
+        let x = canonical(a), y = canonical(b)
+        if x == y { return true }
+        func split(_ s: String) -> (number: Double, rest: Substring)? {
+            let head = s.prefix(while: { ($0.isASCII && $0.isNumber) || $0 == "." })
+            guard !head.isEmpty, let value = Double(head) else { return nil }
+            return (value, s.dropFirst(head.count))
+        }
+        guard let p = split(x), let q = split(y), p.number == q.number else { return false }
+        return !p.rest.contains(where: { $0.isNumber }) && !q.rest.contains(where: { $0.isNumber })
     }
 
     /// 先頭の整数(`"14時"` → 14・`"09"` → 9・`"30 minutes"` → 30)。数字で始まらない・桁あふれは nil

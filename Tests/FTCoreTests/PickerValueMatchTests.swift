@@ -70,4 +70,23 @@ final class PickerValueMatchTests: XCTestCase {
         XCTAssertNil(PickerValueMatch.androidDirection(current: "January", wanted: "3"), "現在値が数値でない")
         XCTAssertNil(PickerValueMatch.androidDirection(current: "3", wanted: "March"), "目標が数字だけでない")
     }
+
+    /// 合わせ直しの「動いたか」: 単位・接尾の違いは同じ行・先頭の整数が同じでも別の数・数字の続く行は別の行
+    func testSameRowTreatsOnlyUnitSuffixesAsTheSameRow() {
+        XCTAssertTrue(PickerValueMatch.sameRow("13", "13 o’clock"))
+        XCTAssertTrue(PickerValueMatch.sameRow("14時", "14"))
+        XCTAssertTrue(PickerValueMatch.sameRow("8:30 AM", "8:30 AM"))
+        XCTAssertFalse(PickerValueMatch.sameRow("1", "1.5"))
+        XCTAssertFalse(PickerValueMatch.sameRow("10", "10:30"))
+        XCTAssertFalse(PickerValueMatch.sameRow("12 o’clock", "13 o’clock"))
+    }
+
+    /// 数字だけの指定は、先頭の整数が同じでも別の行("1.5"・"10:30")では合ったと言わない(止まった別の行で成功にしない)
+    func testDigitsOnlyWantedDoesNotMatchADifferentRowSharingTheLeadingInteger() {
+        XCTAssertFalse(PickerValueMatch.matches(current: "1.5", wanted: "1"))
+        XCTAssertFalse(PickerValueMatch.matches(current: "10:30", wanted: "10"))
+        XCTAssertTrue(PickerValueMatch.matches(current: "14時", wanted: "14"))
+        XCTAssertTrue(PickerValueMatch.matches(current: "09", wanted: "9"))
+        XCTAssertTrue(PickerValueMatch.matches(current: "5 分", wanted: "5"))
+    }
 }

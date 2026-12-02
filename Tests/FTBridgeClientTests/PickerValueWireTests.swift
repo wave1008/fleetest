@@ -127,6 +127,15 @@ final class PickerValueWireTests: XCTestCase {
         } catch DriverError.badResponse { XCTAssertEqual(sent, 2, "書き方の違いを動いたと数えて2巡した") }
     }
 
+    // 先頭の整数が同じでも別の行("1" → "1.5")へ動いたら動いたと数え、次の巡で届く
+    func testPickerSearchCountsAMoveToARowSharingTheLeadingIntegerAsMoved() async throws {
+        var script = ["1.5", "1.5", "2"]
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["2", "2.0"], wanted: "2", startingValue: "1") { c in
+            PickerValueResponse(matched: nil, value: script.removeFirst(), tried: [c])
+        }
+        XCTAssertEqual(outcome.value, "2")
+    }
+
     // 開始時の値が分からない(nil)ときは従来どおり、1巡の終わりの値が2回目に現れて止まる
     func testPickerSearchWithoutStartingValueStopsAfterTwoRounds() async throws {
         var sent = 0

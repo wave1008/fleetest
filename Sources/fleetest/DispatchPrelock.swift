@@ -237,7 +237,7 @@ final class DispatchPrelock {
     ///
     /// **待たない・列に並ばないのが不変条件**: 全順序(`acquireInOrder`)の外から、他の機械のロックを握ったまま取りに行く形なので、
     /// 待つと「A が①を握って②を待ち、B が②を握って①を待つ」循環を作れる。待たなければ hold-and-wait が成り立たず、
-    /// 取れなかった側が引くだけで循環は作れない。取れたら解放済みの印が `finishedCodes` に残らないよう消す
+    /// 取れなかった側が引くだけで循環は作れない。取れたらこのラベルの解放済みの印だけ消す(別名の印は残して合成に使う)
     func tryAcquire(machine label: String) -> Bool {
         releaseLock.lock(); defer { releaseLock.unlock() }
         guard !closed, let machine = machinesByLabel[label], markers[label] != nil,
