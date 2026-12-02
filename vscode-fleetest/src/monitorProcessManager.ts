@@ -311,6 +311,15 @@ export class MonitorProcessManager {
    * 観測が新スコープの表示として再送されないようにする。
    */
   private latestDevices: readonly MonitorDevice[] | undefined;
+  /** 拡張が起こした run のレーンをタイルへ揃えるための一覧(runLaneDeviceMapping.ts)。**モニターが止まる・起動し直すときに捨てる**
+   * —— 止まっている間の一覧は古いまま残り、その間に同じ serial で別の AVD が起きると取り違える。latestDevices とは別に持つ
+   * (あちらは停止後の webview への再送にも使う) */
+  private devicesForLaneMapping: readonly MonitorDevice[] = [];
+
+  /** 動いているモニターの直近の一覧(止まっている・まだ届いていないなら空) */
+  get currentDevicesForLaneMapping(): readonly MonitorDevice[] {
+    return this.devicesForLaneMapping;
+  }
   /** 設定タブのマシン一覧の順(登録簿の順)。monitorPanel.ts が remoteConfig を配るたびに setMachineOrder で入れる */
   private machineOrder: readonly string[] = [];
 
@@ -361,6 +370,7 @@ export class MonitorProcessManager {
       this.monitorRestartTimer = undefined;
     }
     this.latestDevices = undefined;
+    this.devicesForLaneMapping = [];
     const config = this.deps.getConfig();
     const resolution = resolveProjectName(this.deps.workspaceRoot, config);
     if (resolution.kind !== "resolved") {
@@ -480,6 +490,10 @@ export class MonitorProcessManager {
           // プロファイルタブの表示順に整列してから全消費側へ配る(sortMonitorDevices 参照)。
           // 先に届いた1台ぶんの「測り終えた」を巻き戻さない(keepFinishedStorage の doc)
           this.publishDevices(keepFinishedStorage(this.latestDevices, sortMonitorDevices(value.devices, this.machineOrder)));
+          // レーンを揃える一覧は**今動いていて止めていないモニター**の観測だけ(止めたプロセスが終わるまでの最後の行で埋め直さない)
+          if (this.monitorProcess === proc && !this.stoppingMonitors.has(proc)) {
+            this.devicesForLaneMapping = value.devices;
+          }
           return;
         }
         if (value.kind === "monitorRunLog") {
@@ -535,6 +549,8 @@ export class MonitorProcessManager {
       stderrParser.end();
       if (this.monitorProcess === proc) {
         this.monitorProcess = undefined;
+        // 予期せず落ちたときも捨てる(再起動の待ち・諦めた後も古い一覧で揃えない)。flush(上の end)の後に置く
+        this.devicesForLaneMapping = [];
       }
       // 意図した停止(dispose/再起動)かどうかはフラグだけで判定する。
       // stdin EOF 経由で終了した場合は signal が null になるため、signal では判定できない。
@@ -609,6 +625,7 @@ export class MonitorProcessManager {
   /** 実行中の monitor プロセスがあれば SIGTERM(2秒後 SIGKILL)で止める。無ければ何もしない。 */
   stopMonitorProcess(): void {
     this.monitorStopEpoch += 1;
+    this.devicesForLaneMapping = [];
     if (this.monitorRestartTimer) {
       clearTimeout(this.monitorRestartTimer);
       this.monitorRestartTimer = undefined;

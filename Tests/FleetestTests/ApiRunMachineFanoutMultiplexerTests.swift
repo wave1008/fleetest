@@ -132,12 +132,12 @@ final class ApiRunMachineFanoutMultiplexerTests: XCTestCase {
         XCTAssertEqual(remote?["machine"] as? String, "M1Max", "リモートのワーカーには machine が載る")
     }
 
-    /// 子の deviceKey(adb serial / UDID)は中継しても落とさない —— 拡張はこれでモニターのタイルを引く(名前はプロファイルの
-    /// 名前でタイルと限らない)。子が出さなければ載せない
+    /// 手元の子の deviceKey(adb serial / UDID)は中継しても落とさない —— 拡張はこれでモニターのタイルを引く(名前はプロファイルの
+    /// 名前でタイルと限らない)。子が出さなければ載せない。リモートの子の deviceKey はこの手前の中継(RemoteRunDispatcher)が外す
     func testWorkersReadyRelaysDeviceKey() {
         var mux = MachineFanoutMultiplexer(groupMachines: [nil, "M1Max"])
         let ready = #"{"kind":"workersReady","workers":[{"name":"Pixel 10","platform":"android","detail":"serial X","deviceKey":"emulator-5554"},{"name":"iPhone A","platform":"ios","detail":""}]}"#
-        let workers = jsonObject(mux.ingest(childIndex: 1, line: ready)[0])["workers"] as? [[String: Any]] ?? []
+        let workers = jsonObject(mux.ingest(childIndex: 0, line: ready)[0])["workers"] as? [[String: Any]] ?? []
         XCTAssertEqual(workers.first { ($0["platform"] as? String) == "android" }?["deviceKey"] as? String, "emulator-5554")
         XCTAssertNil(workers.first { ($0["platform"] as? String) == "ios" }?["deviceKey"], "無ければ載せない")
     }

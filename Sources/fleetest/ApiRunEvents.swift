@@ -110,8 +110,8 @@ struct ApiScenarioRequeuedEvent: Encodable {
 }
 
 /// --profile 指定(ワーカー並列実行時)のみ、runStarted 直後に 1 回 emit するイベント。
-/// id は "<platform>:<デバイス論理名>"(ApiMonitorCommand.swift の monitorDevices の id と
-/// 同一規則。VSCode 拡張がモニタータイルと突合するため)。internal: 複数機械にまたがる
+/// id は "<platform>:<デバイス論理名>"(プロファイルの devices[].name。タイルの名前とは限らない =
+/// vscode-fleetest/src/runLaneDeviceMapping.ts が deviceKey で揃える)。internal: 複数機械にまたがる
 /// プロファイルでは ApiRunMachineFanout が各子ぶんを合流させて1回だけ emit する
 struct ApiWorkersReadyEvent: Encodable {
     let kind = "workersReady"
@@ -130,10 +130,9 @@ struct ApiWorkerInfo: Encodable {
     let detail: String
     /// 複数機械にまたがるプロファイルでこのワーカーが居る機械(手元は nil = キー省略)
     let machine: String?
-    /// デバイスの識別子(Android = adb serial / iOS = シミュレータ UDID。`RunProgressLane.key` と同じ鍵)。拡張はこれで
-    /// モニターのタイル(monitorDevices の udid / serial)を引き、レーンの id をタイルの id に揃える —— `id` の名前は
-    /// プロファイルの devices[].name で、タイルの名前と限らない(Android のタイルは AVD 名)。分からないときは nil = キー省略
-    /// (iOS は供給前に宣言するので、プロファイルに udid が無ければ分からない)。同期相手: src/model.ts の WorkerInfo
+    /// デバイスの識別子(Android = adb serial / iOS = UDID(Simulator・実機)。ワーカーからは `RunProgressLane.key` と同じ鍵)。
+    /// iOS は供給前に宣言するので**プロファイルの udid を書かれたまま**運ぶ(無ければ nil = キー省略。タイルの udid と形が違えば
+    /// 拡張は揃えない = 名前のレーンのまま)。使い方は vscode-fleetest/src/runLaneDeviceMapping.ts
     let deviceKey: String?
 
     /// deviceKey に既定値を置かない(渡し忘れをコンパイルで止める)

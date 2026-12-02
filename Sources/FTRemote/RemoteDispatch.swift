@@ -1642,4 +1642,22 @@ public enum RemoteRelay {
         if trimmed.hasPrefix("{") { return trimmed.contains("\"kind\":\"runStarted\"") }
         return trimmed.hasPrefix("🚀 Starting")
     }
+
+    /// リモートへ出した `api run` の `workersReady` から各ワーカーの `deviceKey` を外す(それ以外の行はそのまま)。1台のリモートへ
+    /// 丸ごと出すと machine が付かず、残すと拡張が手元の同じ serial のタイルへ寄せる(理由の本体は vscode-fleetest/src/runLaneDeviceMapping.ts)
+    public static func strippingWorkerDeviceKeys(_ line: String) -> String {
+        guard line.contains("\"workersReady\""), line.contains("\"deviceKey\""),
+              let data = line.data(using: .utf8),
+              var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["kind"] as? String == "workersReady",
+              let workers = object["workers"] as? [[String: Any]] else { return line }
+        object["workers"] = workers.map { worker -> [String: Any] in
+            var copy = worker
+            copy.removeValue(forKey: "deviceKey")
+            return copy
+        }
+        guard let encoded = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]),
+              let text = String(data: encoded, encoding: .utf8) else { return line }
+        return text
+    }
 }

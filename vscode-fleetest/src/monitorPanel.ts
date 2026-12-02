@@ -37,7 +37,7 @@ import * as vscode from "vscode";
 import { repairDisplay, repairWifi } from "./adbWifiRepair";
 import { childEnv, streamOwnerValue } from "./childEnv";
 import { reduceMonitorRunLog } from "./monitorRunLogModel";
-import { resolveWorkerTileIds, rewriteRunEventLaneIds } from "./runLaneDeviceMapping";
+import { decideWorkerTileIds, rewriteRunEventLaneIds, type WorkerTileDecisions } from "./runLaneDeviceMapping";
 import type { FleetestCli } from "./cli";
 import { type FleetestConfig, resolveAdb, resolveProjectName } from "./config";
 import { binaryDirs } from "./binaryPathResolve";
@@ -257,10 +257,8 @@ export class MonitorPanelController implements vscode.Disposable {
 
   /** パネル再作成時にhydrateLaneUi()で流し込むため、実行を跨いで保持する。 */
   private readonly laneState = createRunLaneState();
-  /** 直近の monitorDevices(拡張が起こした run のレーン id をタイルの id に揃えるのに使う = runLaneDeviceMapping.ts) */
-  private latestMonitorDevices: readonly MonitorDevice[] = [];
-  /** この run の worker.id → タイルの id(workersReady で決めて run の間は変えない。runStarted で捨てる) */
-  private readonly workerTileIds = new Map<string, string>();
+  /** この run の worker.id → タイルの id / null(揃えない)。workersReady で決めて run の間は変えない。runStarted で捨てる */
+  private readonly workerTileIds: WorkerTileDecisions = new Map();
   private readonly unsubscribeBus: () => void;
   private readonly configChangeSubscription: vscode.Disposable;
   /** show(tab) が新規作成時に指定したタブ。sendInitialState() で switchTab を post した後クリアする
@@ -414,7 +412,6 @@ export class MonitorPanelController implements vscode.Disposable {
       isDeviceStreaming: (deviceId) => this.deviceStream.isStreaming(deviceId),
       getStreamingDeviceIds: () => this.deviceStream.streamingIds(),
       notifyMonitorDevices: (devices) => {
-        this.latestMonitorDevices = devices;
         this.deviceOps.syncCpuRenderNames(devices);
         this.deviceStream.applyDevices(devices);
         this.bridgeWatchdog.observe(devices);
@@ -939,14 +936,9 @@ export class MonitorPanelController implements vscode.Disposable {
         if (message.event.kind === "recordingFinalizing") {
           this.setRecordingsFinalizing(true);
         }
-        // レーンの id をタイルの id に揃える(runLaneDeviceMapping.ts)。一度決めた対応は run の間変えない
-        // (workersReady は累積再送される・devices は周期で変わる)
+        // レーンの id をタイルの id に揃える(runLaneDeviceMapping.ts。ワーカーごとの最初の判断を run の間変えない)
         if (message.event.kind === "workersReady") {
-          for (const [workerId, tileId] of resolveWorkerTileIds(message.event.workers, this.latestMonitorDevices)) {
-            if (!this.workerTileIds.has(workerId)) {
-              this.workerTileIds.set(workerId, tileId);
-            }
-          }
+          decideWorkerTileIds(message.event.workers, this.processManager.currentDevicesForLaneMapping, this.workerTileIds);
         }
         for (const action of reduceLaneEvent(
           this.laneState, rewriteRunEventLaneIds(message.event, this.workerTileIds), Date.now(),

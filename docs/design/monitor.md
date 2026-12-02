@@ -225,10 +225,16 @@ adb 接続は生きているがゲスト側が不健全(Wi-Fi 無効・ゲスト
     宣言する(iOS は供給前でも id="ios:論理名" が確定。detail「ブリッジ供給中...」のプレースホルダ)。
     label→id 変換は WorkerIDMap(NSLock)で iOS 合流時に merge。CLI(ProfileRunner)も同構成。
     **workersReady の id はプロファイルの名前で作るので、モニターのタイルの id と限らない**(Android のタイルは AVD 名)。
-    各ワーカーに `deviceKey`(adb serial / UDID。分からなければ省略)を載せ、拡張が monitorDevices の serial / udid と
-    machine でタイルを1台に決められたときだけ、webview へ出す前にレーンの id をタイルの id に揃える
-    (`runLaneDeviceMapping.ts`。対応は workersReady で決めて run の間は変えない)。揃えないと実行ログ・実行中の印がその
-    デバイスに出ない。CLI の run の同じ揃え方は DS-18.9。
+    各ワーカーに `deviceKey`(adb serial / UDID。分からなければ省略)を載せ、拡張が webview へ出す前にレーンの id を
+    タイルの id に揃える(`runLaneDeviceMapping.ts`)。揃えないと実行ログ・実行中の印がそのデバイスに出ない。
+    **誤ったタイルへは寄せない**: deviceKey・platform・machine が合う connected のタイルがちょうど1台のときだけ揃え、
+    ワーカーごとの最初の判断(揃えない、も含む)を run の間変えない(workersReady は累積で送り直される = 後から揃えると途中で
+    レーンの id が変わる)・揃え先が別のワーカーのレーンと重なるなら揃えない。**リモートの台は揃えない** —— リモートへ出した
+    `api run` の中継(`RemoteRunDispatcher` の relayLine)は workersReady の deviceKey を外す(`RemoteRelay.strippingWorkerDeviceKeys`。
+    1台のリモートへ丸ごと出すと machine が付かないので、残すと手元の同じ serial のタイルへ寄せる)。
+    **受け入れた限界**: run が起動した Emulator は workersReady の時点でまだ観測されていないことが多く、そのときは名前のレーンの
+    まま(見えないだけ)/ 判断に使う一覧は debounce 後の最新の monitorDevices なので、止まった AVD の serial を数周期持ち越す
+    間に別の AVD が同じ serial で起きると取り違えうる(CLI の run の揃え方 = DS-18.9 はその周期の観測から作るので起きない)
     **供給の手順(両レーンの中身)は `ProfileSupplyLanes` の1箇所**で、run・api run の並列経路・--debug の逐次経路が
     同じ関数を呼ぶ(2経路に別々に持つと片方だけ WebView の更新・実機の画面の観測・Android のホームが抜ける。
     `ProfileSupplyLanesWiringTests`)。**全滅は異常として run を止める**(DR-11): Android のレーンは

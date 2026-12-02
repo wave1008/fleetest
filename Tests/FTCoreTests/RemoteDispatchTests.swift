@@ -1483,6 +1483,20 @@ final class RemoteDispatchTests: XCTestCase {
         }
     }
 
+    // MARK: - RemoteRelay の workersReady の deviceKey 外し(リモートの serial で手元の別のタイルへ揃えさせない)
+
+    func testStrippingWorkerDeviceKeysRemovesOnlyDeviceKeyFromWorkersReady() throws {
+        let ready = #"{"kind":"workersReady","workers":[{"deviceKey":"emulator-5554","detail":"serial emulator-5554","id":"android:P","name":"P","platform":"android"}]}"#
+        let stripped = RemoteRelay.strippingWorkerDeviceKeys(ready)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(stripped.utf8)) as? [String: Any])
+        let worker = try XCTUnwrap((object["workers"] as? [[String: Any]])?.first)
+        XCTAssertNil(worker["deviceKey"], "deviceKey は外す")
+        XCTAssertEqual(worker["id"] as? String, "android:P", "他の欄は残す")
+        XCTAssertEqual(worker["detail"] as? String, "serial emulator-5554")
+        let other = #"{"kind":"scenarioStarted","worker":"android:P","deviceKey":"x"}"#
+        XCTAssertEqual(RemoteRelay.strippingWorkerDeviceKeys(other), other, "workersReady 以外は書き換えない")
+    }
+
     // MARK: - RemoteRelay(-tt で合流するリモート stderr の振り分け)
 
     func testIsMachineReadableLineAcceptsNDJSON() {

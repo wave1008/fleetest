@@ -1805,7 +1805,7 @@ struct RemoteRunDispatcher {
                 ConsoleOut.err(rewritten)
                 return
             }
-            ConsoleOut.out(rewritten)
+            ConsoleOut.out(mode == .apiRun ? RemoteRelay.strippingWorkerDeviceKeys(rewritten) : rewritten)
         }
         try process.run()
         DispatchQueue.global(qos: .utility).async {
