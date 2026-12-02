@@ -130,7 +130,8 @@ test("ツールバーは1台選択のときだけ拡大表示の右隣のカラ�
   // 「戻る」は矢印だけのアイコンボタン = 名前は aria-label
   const labels = [...document.querySelectorAll("#grid-live-controls button")].filter((b) => !b.hidden)
     .map((b) => b.getAttribute("aria-label") || b.textContent);
-  assert.deepEqual(labels, ["戻る", "ホーム", "タスク切替", "拡大", "縮小"]);
+  // 「戻る」の下に操作パネルのタブ(要素と操作 / 実行ログ)、その下にデバイス操作のグループ
+  assert.deepEqual(labels, ["戻る", "要素と操作", "実行ログ", "ホーム", "タスク切替", "拡大", "縮小"]);
   const back = document.getElementById("grid-live-btn-back");
   assert.equal(back.textContent.trim(), "", "文字は出さない(矢印だけ)");
   assert.ok(back.querySelector("svg"), "矢印のアイコン");
@@ -287,8 +288,10 @@ test("失敗はその台のものだけ出し、処理中はボタンを止め�
   send(window, { type: "live", message: { type: "actionError", message: "" } });
   assert.equal(error.textContent, "");
 
-  // 「戻る」は選択を変えるだけ(デバイスを触らない)なので処理中も押せる
-  const deviceButtons = () => [...document.querySelectorAll("#grid-live-controls button")].filter((b) => b.id !== "grid-live-btn-back");
+  // 「戻る」は選択を変えるだけ・操作パネルのタブは表示を切り替えるだけ(デバイスを触らない)なので busy の対象にしない
+  // (タブの活性は表示中かどうか = webviewGridLivePanel.test.mjs)
+  const deviceButtons = () => [...document.querySelectorAll("#grid-live-controls button")]
+    .filter((b) => b.id !== "grid-live-btn-back" && !b.classList.contains("grid-live-side-tab"));
   send(window, { type: "live", message: { type: "busy", busy: true } });
   assert.ok(deviceButtons().length > 0 && deviceButtons().every((b) => b.disabled));
   assert.equal(document.getElementById("grid-live-btn-back").disabled, false);

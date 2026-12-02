@@ -16,6 +16,7 @@ function makePanel(runAllTests) {
   const panel = Object.create(MonitorPanelController.prototype);
   Object.assign(panel, {
     laneState: createRunLaneState(),
+    workerTileIds: new Map(),
     wipeInProgress: new Map(),
     testRunActive: false,
     busRunActive: false,
@@ -26,7 +27,7 @@ function makePanel(runAllTests) {
     recordings: { refreshSessions: async () => {}, revealRun: async () => {} },
     deviceOps: { bulkUpWithRestarts() {}, whenLifecycleQueueIdle: async () => {}, cancelBulkUp() {} },
     deviceStream: { restartAllStreams() {} },
-    processManager: { restartAll() {} },
+    processManager: { restartAll() {}, currentDevicesForLaneMapping: [] },
     post: (message) => posts.push(message),
   });
   panel.runAllTests = () => runAllTests(panel);

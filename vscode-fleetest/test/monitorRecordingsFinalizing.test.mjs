@@ -18,6 +18,8 @@ function makePanel() {
   const panel = Object.create(MonitorPanelController.prototype);
   Object.assign(panel, {
     laneState: createRunLaneState(),
+    workerTileIds: new Map(),
+    processManager: { currentDevicesForLaneMapping: [] },
     wipeInProgress: new Map(),
     testRunActive: false,
     recordingsFinalizing: false,
