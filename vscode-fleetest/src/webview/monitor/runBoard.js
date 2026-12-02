@@ -56,8 +56,8 @@ let showTachometer = true;
 // 動きを減らす設定(バーの慣性とタコメーターのフェードを切る)。**モジュール冒頭に置く** —— 初回 render() が読む
 const reduceMotion = typeof window.matchMedia === 'function'
   && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-// 機械の行に出すリモート機のうち、登録簿(設定タブ)に無いもの(手元は含まない)。'hostMetricsMachines' に相乗りする
-// (専用のホスト配線を増やさない)。土台は登録簿 = machineList
+// 機械の行に出すリモート機(= グラフの行の集合。手元は含まない)。'hostMetricsMachines' に相乗りする
+// (専用のホスト配線を増やさない)。並べ方は machineList
 let remoteMachines = [];
 
 // ボード全体の開閉。host 復元前の既定は展開(webview 側 splitter.js の isFleetVisible と同じ規律)。
@@ -123,16 +123,22 @@ function machineKey(machine) {
   return machine === LOCAL_MACHINE_KEY ? undefined : machine;
 }
 
-function machineList() {
+function machineList(groups, jobs) {
   // **「マシン有効」が off の機械は出さない**(ユーザー決定)—— ディスパッチの対象外
   // なので、「空き」と並べると使える機械に見える。isMachineDisabled は '' を手元として読む
   // (LOCAL_MACHINE_KEY と同じ綴り)。**run はこれで消えない** —— 一覧に無い機械の run は
   // render の最後の loop が拾う(走っている事実は隠さない)
-  // **登録簿の機械を土台にする**: remoteMachines(hostMetricsMachines の相乗り = 直近の monitorDevices に居る機械)だけだと、
-  // `monitor pause` の保持中は一覧からリモートのデバイスが消えて機械の行が出たり消えたりし、一覧に無い機械の run は
-  // 最後の loop が名前順で拾うので設定タブの順にならなかった。設定タブの未保存の機械は remoteMachines から拾う
+  // **リモートはグラフの行の集合(remoteMachines)に揃える**(ユーザー決定)—— 再起動中などで一覧から消えた機械を
+  // 「—」で残すと、グラフでは消えているのに実行状況だけ居続ける。保持中(`monitor pause`)も
+  // グラフの行は残る(monitorProcessManager.ts の syncHostMetricsMachines)。run のある機械・ジョブが準備中の段階を
+  // 知らせている機械はグラフに居なくても出す(デバイスが一覧に出る前の準備中を消さない)。
+  // 並びは設定タブの順(設定に無い機械は compareMachineOrder が後ろへ)
   const order = settingsMachineOrder();
-  const remotes = [...new Set([...order, ...remoteMachines])].sort((a, b) => compareMachineOrder(a, b, order));
+  const runMachines = groups.flatMap((group) => group.runs.map((run) => run.machine ?? LOCAL_MACHINE_KEY));
+  const preparingMachines = jobs.flatMap((job) => job.preparing.map((item) => item.machine));
+  const remotes = [...new Set([...remoteMachines, ...runMachines, ...preparingMachines])]
+    .filter((machine) => machine !== LOCAL_MACHINE_KEY && machine !== 'local')   // preparing の手元は 'local'
+    .sort((a, b) => compareMachineOrder(a, b, order));
   return [LOCAL_MACHINE_KEY, ...remotes].filter((machine) => !isMachineDisabled(machine));
 }
 
@@ -1079,10 +1085,10 @@ function render() {
   }
   setRunningDevices(running);
   const idleByMachine = new Map(
-    machinesWithoutRuns(runsByMachine, machineList(), groups).map((e) => [e.machine, e]),
+    machinesWithoutRuns(runsByMachine, machineList(groups, jobs), groups).map((e) => [e.machine, e]),
   );
 
-  // **並びは常に機械の順**(machineList = local → 登録簿の順)。run が始まっても機械の位置は
+  // **並びは常に機械の順**(machineList = local → 設定タブの順)。run が始まっても機械の位置は
   // 動かさない(ユーザー決定)—— 動くと目が追えない
   const seen = new Set();
   const placeRun = (run) => {
@@ -1109,7 +1115,7 @@ function render() {
     }
   }
   const placedMachines = new Set();
-  for (const machine of machineList()) {
+  for (const machine of machineList(groups, jobs)) {
     placedMachines.add(machine);
     // 同じ機械で run が複数走っていれば、その機械の行が run の数だけ続く
     for (const group of groups) {
@@ -1128,7 +1134,7 @@ function render() {
       runBoardRows.appendChild(row.rowEl);
     }
   }
-  // 登録簿に無い機械(無効にした機械を含む)の run も落とさない —— 走っている事実は隠さない
+  // machineList から外した機械(無効にした機械)の run も落とさない —— 走っている事実は隠さない
   for (const group of groups) {
     for (const run of group.runs) {
       if (!placedMachines.has(run.machine ?? LOCAL_MACHINE_KEY)) {

@@ -131,18 +131,46 @@ test("準備中の段階: 機械の行に「空き」の代わりに段階とプ
   assert.deepEqual(machineRows(document), ["local空き", "M1Max空き", "M1Ultra空き"]);
 });
 
-// 保持中(`monitor pause`)は monitorDevices にリモートのデバイスが居ないので hostMetricsMachines が減る。行は登録簿から出す
-test("機械の行は登録簿(設定タブの順)から出し、グラフの行の集合が減っても消えず・並びも変わらない", (t) => {
+// グラフの行の集合(hostMetricsMachines)から外れた機械(再起動中など)は実行状況からも外す。run のある機械は残す
+test("機械の行はグラフの行の集合に揃え(外れた機械は出さない)、run のある機械は残し、並びは設定タブの順", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   post(window, { type: "remoteConfig", machineColors: [],
                  hosts: [{ machine: "M1Ultra", enabled: true }, { machine: "M1Max", enabled: true }, { machine: "M4Max", enabled: true }] });
-  post(window, { type: "hostMetricsMachines", machines: ["M1Max"] });
+  post(window, { type: "hostMetricsMachines", machines: ["M1Max", "M4Max"] });
   post(window, { type: "monitorRuns", jobs: [], observed: true, services: [], runs: [] });
   post(window, monitorRunsMessage({ machine: "M1Ultra" }));
   post(window, monitorRunsMessage({ machine: "M4Max", runs: [], jobs: [] }));
-  assert.deepEqual(boardRows(document).map(badgeOf), ["local", "M1Ultra", "M1Max", "M4Max"], "設定タブの順");
-  assert.deepEqual(machineRows(document), ["local空き", "M1Max—", "M4Max空き"], "グラフの行に居ない M4Max も出す");
+  assert.deepEqual(boardRows(document).map(badgeOf), ["local", "M1Ultra", "M1Max", "M4Max"], "設定タブの順(グラフに居ない M1Ultra も run があるので出す)");
+  post(window, { type: "hostMetricsMachines", machines: ["M1Max"] });
+  assert.deepEqual(machineRows(document), ["local空き", "M1Max—"], "グラフから外れた M4Max は出さない");
+  post(window, { type: "hostMetricsMachines", machines: ["M1Max", "M4Max"] });
+  assert.deepEqual(machineRows(document), ["local空き", "M1Max—", "M4Max空き"], "グラフに戻れば行も戻る");
+});
+
+test("グラフの行に居ない機械でも、ジョブが準備中の段階を知らせていれば行を出す(段階が消えたら外す)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  post(window, { type: "hostMetricsMachines", machines: [] });
+  post(window, monitorRunsMessage({ runs: [], jobs: [jobFixture()] }));
+  post(window, monitorRunsMessage({ machine: "M4Max", runs: [], jobs: [] }));
+  assert.deepEqual(machineRows(document), ["local空き"], "グラフに居なければ段階が無い間は出さない");
+  post(window, monitorRunsMessage({ runs: [], jobs: [{ ...jobFixture(), preparing: [
+    { machine: "M4Max", stage: "sendingScenarios", project: "E2E-RN", profile: "ios-inapp-boost" }] }] }));
+  assert.deepEqual(machineRows(document), ["local空き", "M4Maxシナリオを送信中(E2E-RN / ios-inapp-boost)"]);
+  post(window, monitorRunsMessage({ runs: [], jobs: [jobFixture()] }));
+  assert.deepEqual(machineRows(document), ["local空き"]);
+});
+
+test("観測できなくなった機械(—)も、グラフの行から外れたら実行状況から外す", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  post(window, { type: "hostMetricsMachines", machines: ["M1Max"] });
+  post(window, { type: "monitorRuns", jobs: [], observed: true, services: [], runs: [] });
+  post(window, { type: "monitorRuns", jobs: [], machine: "M1Max", observed: false, services: [], runs: [] });
+  assert.deepEqual(machineRows(document), ["local空き", "M1Max—"]);
+  post(window, { type: "hostMetricsMachines", machines: [] });
+  assert.deepEqual(machineRows(document), ["local空き"]);
 });
 
 test("1行 = 1機械。run のある機械は同じ行に範囲と進捗、無い機械はバッジと状態だけ", (t) => {
