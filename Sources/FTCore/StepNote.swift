@@ -465,6 +465,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// inapp-boost の操作(tap・type 等)の対象が in-app の木で解けず、アプリの XCUITest の木で見つかって押せると答えたので、
     /// XCUITest ブリッジで撃った(DR-202)。**率が上がったら in-app の木が読めない描き方の画面が増えている**
     case actedViaXCUITestTree = "acted-via-xcuitest-tree"
+    /// tap の送りの探索が in-app の木で対象を見つけられず、失敗にする直前にアプリの XCUITest の木を1回照会し、そこで一意に見つかり
+    /// XCUITest が押せると答え・in-app の木で覆われていなかったので、中心を XCUITest で押した(DR-254)。**率が上がったら in-app の木が降りない部品の画面が増えている**
+    case xcuitestTreeTap = "xcuitest-tree-tap"
     /// notExist / waitForClose のスコープ(`>>`)の容器が in-app の木で子を持たず「無い」に見えたので、アプリの XCUITest の木を照会したら
     /// 居た(DR-199)。**不在を結論せず、居るものとして待つ・赤にした**。率が上がったら in-app の木が子を落とす部品の画面が増えている
     case absenceContradictedByXCUITestTree = "absence-contradicted-by-xcuitest-tree"
@@ -859,6 +862,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " viewport (or scroll to each item and check it)"
         case .actedViaXCUITestTree:
             return "not in the in-app tree, but found in the app's XCUITest tree, reported hittable there, and acted on through XCUITest"
+        case .xcuitestTreeTap:
+            return "not found by the scroll search in the in-app tree, but found once in the app's XCUITest tree, reported hittable there,"
+                + " not covered in the in-app tree, and pressed at its centre through XCUITest"
         case .settleIgnoredCaret:
             return "the only thing still changing was the blinking cursor of the focused input field,"
                 + " so the screen was treated as still"

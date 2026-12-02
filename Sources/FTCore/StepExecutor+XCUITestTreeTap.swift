@@ -1,0 +1,63 @@
+import Foundation
+
+// tap の送りの探索が「見つからない」で終わる直前、アプリの XCUITest の木を1回だけ照会して押す(DR-254)。
+// 原因: in-app の木は isAccessibilityElement の view を葉として降りない(InAppSnapshot の「AX 子の探索」)。標準アプリのリマインダーの
+// 行は in-app では1つの `clickable "題名、未実行、今日 7:30"` で、XCUITest の木だけが完了ボタン `button "円"` を持つ
+// (MCP = XCUITest で書いた `tap("円")` が本番だけ赤)
+extension StepExecutor {
+    enum XCUITestTreeTapResult {
+        /// 照会しなかった・XCUITest の木にも無かった(失敗文は従来のまま)
+        case notApplicable
+        /// 押した
+        case tapped(StepOutcome)
+        /// 一致はあったが押さなかった(失敗文へ添える事実)
+        case refused(String)
+    }
+
+    /// 呼び手は送りの探索が見つけられなかった tap の失敗の直前だけ(送りごとには呼ばない)。
+    /// **XCUITest の木はモーダルの裏の要素も残す**ので、一致だけで押さない = 一意・中心が画面の中・XCUITest が押せる(`isHittable`)と答える・
+    /// in-app の木で中心がキーボード・オーバーレイの下でない、の全部を満たしたときだけ中心を押す。**撃ち直さない**(DR-136)
+    func tapViaXCUITestTreeAfterSearchMiss(step: FlowStep, notes: String?, phase: inout PhaseAccumulator) async -> XCUITestTreeTapResult {
+        guard !isAndroid, step.action == "tap", step.linkText == nil, let locator = step.locator,
+              let xcuitest = typeDriver, let bundleID = launchedBundleID else { return .notApplicable }
+        // 序数は木の並びに依存し、モードで別の要素を指しうる(`ordinalWithoutScope`)
+        if locator.hasUnscopedOrdinal || (step.fallbacks ?? []).contains(where: \.hasUnscopedOrdinal) { return .notApplicable }
+        guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return .notApplicable }
+        guard let (element, usedFallback) = LocatorResolver.resolve(step: step, in: tree) else {
+            noteCodesThisStep.insert(.xcuitestTreeNoMatch)
+            return .notApplicable
+        }
+        let f = element.frame
+        let at = "(\(Int(saturating: f.centerX.rounded())), \(Int(saturating: f.centerY.rounded())))"
+        let head = "the app's XCUITest tree has \(TapTargetGeometry.describe(element)) at \(at)"
+        if usedFallback == nil, locator.index == nil,
+           let all = LocatorResolver.candidates(locator, elements: tree.elements), all.count > 1 {
+            return .refused("\(head), but it matched \(all.count) elements there, so it was not pressed")
+        }
+        let s = tree.screen
+        guard f.width > 0, f.height > 0, f.centerX >= 0, f.centerX <= s.width, f.centerY >= 0, f.centerY <= s.height else {
+            return .refused("\(head), but its centre is outside the screen, so it was not pressed")
+        }
+        guard (try? await xcuitest.hitTest(ref: element.ref)) == .hittable(true) else {
+            return .refused("\(head), but XCTest does not report it hittable there, so it was not pressed")
+        }
+        // 手前の覆いは in-app の木で見る(判定は DR-253 の文中リンクと同じ)。読めなければ押さない
+        guard let inApp = try? await driver.snapshot() else {
+            return .refused("\(head), but the in-app tree could not be read to check what covers it, so it was not pressed")
+        }
+        if let refusal = Self.linkTextPointCoverRefusal(x: f.centerX, y: f.centerY, snapshot: inApp) {
+            return .refused("\(head), but it is covered in the in-app tree (\(refusal)), so it was not pressed")
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        do { try await xcuitest.tap(x: f.centerX, y: f.centerY) } catch {
+            // 届いたか分からない(DR-136)ので撃ち直さず、失敗に事実を添える
+            return .refused("\(head); pressing it through XCUITest failed (\(error)) — it is not known whether the press arrived, so it was not retried")
+        }
+        phase.actionMs += Self.ms(clock.now - start)
+        noteCodesThisStep.insert(.xcuitestTreeTap)
+        return .tapped(StepOutcome(status: usedFallback.map { .passedViaFallback($0) } ?? .passed,
+            driverFallback: Self.joinNotes(notes, "located by the app's XCUITest tree (not in the in-app tree) at \(at)",
+                                           "sent via XCUITest")))
+    }
+}

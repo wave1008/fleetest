@@ -249,6 +249,7 @@
 - [linkText: にはリンクの文字列だけを渡す](../commands/tap_ja.md#注意点) — 周りの文を含めると文字列の中心を押すので、デバイスでリンクに当たったり外れたりします。
 - [左上隅の小さな四角として報告された要素は押さない](../commands/tap_ja.md#注意点) — そこを押すとステータスバーに当たるので、隣の要素を指します。
 - [settle: false はそのコマンド1回だけ操作後の待ちを省く](../commands/tap_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見て位置がずれることがあります。
+- [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり押せて覆われていないときだけ押し、注記が付きます。序数だけのセレクタは調べません。
 
 ### テキストの検証(textIs, textContains, …)
 - [比べ方の約束は4つ](../commands/text_assertion_ja.md#注意点) — 見えているとおりに比較・半角と全角スペースと改行は区別(`ft_snapshot` の行は改行を空白で表示する)・空の期待値は不可・正規表現は書いたとおりです。
@@ -311,6 +312,9 @@
 - [scrollFrame: だけは文字列版のみ](../selector/typed_selector_ja.md#注意点) — 他の引数が `Sel` 版を持つコマンドでも、`scrollFrame:` には文字列で書きます。
 - [#id のある要素は型で絞らない](../selector/typed_selector_ja.md#注意点) — iOS では XCUITest ブリッジ(MCP)と inapp-boost モードで同じ要素の型が違うことがあり(`TabView(.page)` は `collectionView` と `other`)、型で絞ると MCP で通って本番の run で何にも一致しません。同じ id が複数に一致するなら `[n]` か祖先で選びます。
 - [生成されるコードは既定で文字列版](../selector/typed_selector_ja.md#注意点) — `Sel` は手書きで型指定を好む人の選択肢です。詳細はセレクタ式のページを参照します。
+
+### WebView
+- [Android 実機の Chrome はページの中身を要素の一覧に出さないことがある](../selector/webview_ja.md#android-実機の-chrome-ページの中身が要素の一覧に出ない) — アドレスバーなど Chrome 自身の部品だけが出ます。中身はアドレスバーの値と画面の比較で確かめるか、Emulator で回します。
 
 ## テストデータとクラスを1か所で・順番に流す指定
 

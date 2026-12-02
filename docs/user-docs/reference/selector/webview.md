@@ -53,6 +53,14 @@ one of id/placeholder is exposed — the two-clause form above is for when you n
 *both* possibilities because the configuration can vary at runtime (e.g. across Android
 WebView versions).
 
+## Android physical devices: Chrome page content does not appear in the element list
+
+**Current limitation**: on a physical Android device, Chrome may put none of the page's content (headings, text, links) into the
+element list — only Chrome's own parts such as the address bar (`#url_bar`) and the tab count appear (seen on a Pixel 4a with Android 13
+and a Pixel 3a with Android 12, both with Chrome 158). fleetest then notes "the browser published no page content", and reading again does
+not change it. Chrome is not your app, so the DOM path below cannot read it either. To check page content, run on an Emulator (some Chrome
+versions there do expose it), or check the address bar value (`select("#url_bar").textContains(...)`) and compare the screen (`screenLooksLike`).
+
 ## Android: the WebView layer can be missing from screenshots
 
 On Android, a device screenshot can occasionally drop the WebView layer entirely (the

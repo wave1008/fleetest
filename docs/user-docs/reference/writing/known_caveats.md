@@ -249,6 +249,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Pass only the link's own text to linkText:](../commands/tap.md#notes) — with surrounding words the tap lands on the centre of the whole string and may miss the link on some devices.
 - [An element reported as a small box at the top-left corner is not touched](../commands/tap.md#notes) — a touch there lands on the status bar; point at a neighbouring element.
 - [`settle: false` skips the settle wait](../commands/tap.md#notes) — the next step may see a moving screen; use it only when speed matters and the next step does not depend on final positions.
+- [A tap target missing from the app's element list may be pressed from the XCUITest list (iOS inapp-boost)](../commands/tap.md#notes) — only one pressable, uncovered match is pressed, with a note; an ordinal-only selector is not looked up.
 
 ### Text assertion (textIs, textContains, ...)
 - [Four rules for comparing text](../commands/text_assertion.md#notes) — compared as it looks on screen, half-width/full-width spaces and line breaks differ (a line of `ft_snapshot` shows a line break as a space), empty expected values cannot be used with contains-style checks, and regexes are used as written.
@@ -311,6 +312,9 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`scrollFrame:` stays string-only](../selector/typed_selector.md#notes) — there is no `Sel` overload for that argument, even on commands with a full `Sel` overload.
 - [Do not narrow an element with an #id by type](../selector/typed_selector.md#notes) — on iOS the type can differ between the XCUITest bridge (MCP) and inapp-boost mode (`TabView(.page)` is `collectionView` vs `other`), so a type filter passes through MCP and matches nothing in the real run; if the id matches several elements, pick with `[n]` or an ancestor.
 - [Generated code uses the string form](../selector/typed_selector.md#notes) — `Sel` is for people who prefer to write selectors by hand.
+
+### WebView
+- [Chrome on a physical Android device may not put page content into the element list](../selector/webview.md#android-physical-devices-chrome-page-content-does-not-appear-in-the-element-list) — only Chrome's own parts such as the address bar appear. Check content through the address bar value and a screen comparison, or run on an Emulator.
 
 ## Test data and running a class in one place
 

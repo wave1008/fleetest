@@ -38,6 +38,7 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   `scroll:` を書くと、対象が覆いの下から出るまで一覧を送ってから押します。
   失敗文は `did not touch <セレクタ>: its centre is under <覆っている物>, and touching it there would land on something else (nothing was touched). Add scroll: .up so the list is scrolled until the target comes out`(向きは状況に合うもの)の形です。
 - **対象が見つからず、手前の窓やモーダルが対象をツリーから外しているとき**: iOS の inapp-boost モードだけ、アプリが「別の窓が手前にある」「モーダルビュー(`accessibilityViewIsModal`)や Compose Multiplatform のダイアログ・メニューの層が開いていて外側の要素がツリーから外れている」と申告します。このとき失敗文がその窓やモーダルの名前を挙げます(窓: `a window in front of the app at (x,y WxH) covers N element(s), which are left out of the tree; the target may be behind it. Close that window … — waiting will not bring the target back` / モーダル: `a modal view or popup layer at (x,y WxH) is open and left N element group(s) out of the tree; if the target is behind it, close the modal (dismiss the dialog) first …`)。**これに `waitSeconds:` を伸ばして対処しないでください**。窓やモーダルを閉じるまで対象は戻ってきません。前のステップでダイアログやシートを閉じるか、`irregularHandler` で宣言してください。xcuitest モードと Android にはこの申告が無く、従来どおりの「見つからない」の文言になります。
+- **対象が見つからないとき(iOS の inapp-boost モード)**: `scroll:` の探索が、アプリの要素の一覧で対象を見つけられずに終わると、ツールは XCUITest の要素の一覧を1回だけ調べます。1つに決まり、プラットフォームが「押せる」と答え、手前に覆う物が無ければ、その中心を本物のタッチで押します(注記が付きます)。そうでなければ従来どおり失敗にし、押さなかった理由を文言に添えます。序数だけのセレクタ(`[2]` のみでスコープ無し)はこの調べの対象外です。
 - **重なりの順を知れない画面**(SwiftUI・Compose Multiplatform・Flutter のアプリ、iOS の xcuitest モード、MCP の操作)では、
   ツールは手前かどうかを推測せず、対象の中心を押します。重なりは端末の画面の大きさで変わるので、シナリオを書く時点では
   避けられません。押した後に結果を確かめるステップが失敗し、その直前の操作の対象に別の要素が重なっていた疑いがあれば、

@@ -49,6 +49,15 @@ type("#email_input", "user@example.com")   // id で一致、無ければ placeh
 カバーできます。上の2節形が必要なのは、実行時に構成が揺れて(例: Android の WebView の版)
 **両方の可能性**を覆いたいときです。
 
+## Android 実機の Chrome: ページの中身が要素の一覧に出ない
+
+**現時点の制約**: Android の実機の Chrome では、表示したページの中身(見出し・本文・リンク)が要素の一覧に1つも出ず、
+アドレスバー(`#url_bar`)やタブの数など Chrome 自身の部品だけが出ることがあります(Pixel 4a の Android 13・Pixel 3a の
+Android 12 で、どちらも Chrome 158 で確認)。このとき fleetest は「the browser published no page content」と注記します。
+読み直しても変わりません。Chrome は利用者のアプリではないので、下の DOM 経路でも読めません。
+ページの中身を確かめたいときは、Emulator(Chrome の版によっては中身が出ます)で回すか、アドレスバーの値
+(`select("#url_bar").textContains(...)`)と画面の比較(`screenLooksLike`)で確かめます。
+
 ## Android: WebView の層がスクリーンショットに写らないことがある
 
 Android では、端末のスクリーンショットが WebView の層をまるごと落とすことがあります

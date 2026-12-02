@@ -27,8 +27,8 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 5 | OI-473・OI-474・OI-477・OI-481・OI-482 |
-| 要判断 | 直し方の選択をユーザーが決めるもの | 3 | OI-475・OI-480・OI-483 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-473・OI-474・OI-477・OI-481・OI-482・OI-483 |
+| 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-480 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
@@ -117,23 +117,26 @@
   xcuitest モードは `unfold` の直後の launchApp で XCUITest のランナーが落ち(Duo を起こし直した直後でも同じ・OI-184/450 の系統)、開いた画面の送りまで届かず測れなかった
 - 検証の所要(2026-12-02): 約14分(Duo の起こし直しを含む)
 
-## 要判断
-### OI-475 標準アプリのリマインダーで、行の中の完了ボタン(「円」)を押す `tap("円")` が作成時(xcuitest)で緑・本番(inapp-boost)で「要素が無い」の赤
+### OI-483 xcuitest モードで、Simulator のキーボードが日本語のかなのとき、`type` が欄に何も入れないまま注記付きの ✅ になる
 - 状態: 再現済み
 - 確認: 9177abc78(2026-12-02)
-- 属性: 要判断
-- 運用: 回避可 — 長押しのメニューの「実行済みにする」で書ける(作成者はそう書き直して両モードで緑)
-- 優先度: 中 — 作成時に緑で本番だけ赤になり、文言からモードの差と読めない
+- 属性: 要測定
+- 運用: 要注意 — 打った後に欄の値を確かめれば赤になる。既定の inapp-boost では起きない。台のキーボードを英字にしておけば避けられる
+- 優先度: 中 — 失敗文から原因(キーボードの配列)が読めない
 
-出典: 評価 14回目の builtin_ios(Simulator -07 で作成・本番 M4Max)
-- 観測: 本番の失敗文は `element not found after 3 scroll(s) … text=円`。報告によれば、失敗時の要素一覧では行が1つの押せる要素にまとまり、MCP の木では `button "円"` が出ていた
-- 原因(2026-12-02 に観測): inapp-boost の失敗時の木では一覧の行が `clickable "FT評価タスク、未実行、今日 7:30" id=<x-apple-reminderkit://…> (0,168 402x65)` の1つだけで「円」の子が無い
-  (編集中の行の木には `button "円" (16,175 26x26)` がある)。in-app の木の走査は、木に出した isAccessibilityElement の要素を葉にして中へ降りない(InAppSnapshot.swift の「AX 子の探索」)。
-  XCUITest の木は行の中のボタンを出す
-- 判断が要ること: ①in-app で見つからないとき XCUITest の木で解決する(DR-253 の文中リンクと同じ考え・見つからない回ごとに XCUITest の木の読み 1 回)
-  ②葉の扱いを変える(全アプリの in-app の木が変わる)③失敗文で「行の中の部品は in-app の木に出ないことがある」と言うだけ
-- 検証の所要(2026-12-02): 評価の失敗時の木とコードを読むだけで約6分
+出典: 評価 14回目の duo_e2ex_rn(iPhone Duo -02。11/30 に作り直した台)
+- 観測: `the field did not change after re-sending the missing text (2 round(s) of keystrokes left 0 character(s) against the expected 9)`。地球儀のキーで英字の配列にしたら直後に通った
+- 未観測: 打つ経路(キーの合成か貼り付けか)がかなの配列で効かない理由と、木からキーボードの種類を読めるか
+- 次の一手: かなのキーボードの台で `type` の trace と木(キーボードの要素)を採り、配列を名指して案内できるか確かめる
+- 確認(2026-12-02): Duo -02 の `com.apple.keyboard.preferences.plist` の 「KeyboardsCurrentAndNext」 に `ja_JP-Kana@sw=Kana` がある(作成者が英字へ替えた後)。
+  普段の Simulator(-03)は QWERTY だけ。ツールが起動時に書くのは `AutomaticMinimizationEnabled` だけで配列には触らない(IOSSoftwareKeyboard.swift)
+- 方針: ツールは Simulator のキーボードの配列を書き換えない(DR-255)。失敗文・注記で配列を言えるかを先に測る
+- 測定(2026-12-02・Duo -02 の設定を一時的にかなへ戻して測り、元へ戻した): inapp-boost は `type("#field_search", "abcdefghi")` で欄が "abcdefghi" になった(かなでも打てる)。
+  xcuitest モードは欄が空のまま `type` が ✅(`when read back right after typing, the field did not show the typed text, while the screen outside it changed — taken as the app consuming the input … not re-sent`)。
+  保存された木はアプリの要素だけで、キーボード(配列)は出ていない
+- 次の一手: xcuitest モードの type の最中に XCUITest の木のキーボードのキー(かなのキー)を読めるかを測り、読めれば「アプリが入力を使った」と読む前にかなの配列を名指す
 
+## 要判断
 ### OI-480 Pixel 4a(実機)の Chrome で、ページの本文が a11y の木にも DOM にも出ない
 - 状態: 再現済み
 - 確認: 9177abc78(2026-12-02)
@@ -148,23 +151,9 @@
 - 測定(2026-12-02・MCP): 4a で `ft_open_url https://example.com/` の後 13 秒・読み直し 2 回とも Chrome の外枠だけ(絵では本文が描かれている)。
   4a = Android 13・Chrome 158.0.8127.44 / Emu -05 = Android 17・Chrome 149.0.7827.5(Emu は評価で本文を読めた)。どちらも `enabled_accessibility_services` は null。
   DOM の退避(WebViewDOMFallback)はアプリ自身の WebView だけが対象で、非 debuggable の端末の Chrome は devtools のソケットを開かない(コードで確認)
-- 判断が要ること: 版で分かれるかを測るには、Emulator へ Chrome 158 を入れるか 4a の Chrome を旧版へ戻す(端末のアプリの入れ替え)
+- 追加の測定(2026-12-02): Pixel 3a(Android 12・Chrome 158.0.8127.42)でも同じく本文が出ない = 実機の 2 台(Android 12・13)で再現。利用者向けの注意(webview の「Android 実機の Chrome」の節・known_caveats)に、アドレスバーの値と画面の比較で確かめる・Emulator で回す、を書いた
+- 判断が要ること: 版か実機かを分けるには、Emulator の Chrome を 158 へ上げる必要がある(Play ストアのサインインか外部の APK = 無人では行わない)
 - 検証の所要(2026-12-02): 約6分
-
-### OI-483 Simulator の既定のキーボードが日本語のかなのとき、`type` が英字すら打てず、失敗文がキーボードの種類に触れない
-- 状態: 再現済み
-- 確認: 9177abc78(2026-12-02)
-- 属性: 要判断
-- 運用: 回避可 — 台のキーボードを英字にしておく(DSL に切り替えのコマンドは無い)
-- 優先度: 中 — 失敗文から原因(キーボードの配列)が読めない
-
-出典: 評価 14回目の duo_e2ex_rn(iPhone Duo -02。11/30 に作り直した台)
-- 観測: `the field did not change after re-sending the missing text (2 round(s) of keystrokes left 0 character(s) against the expected 9)`。地球儀のキーで英字の配列にしたら直後に通った
-- 未観測: 打つ経路(キーの合成か貼り付けか)がかなの配列で効かない理由と、木からキーボードの種類を読めるか
-- 次の一手: かなのキーボードの台で `type` の trace と木(キーボードの要素)を採り、配列を名指して案内できるか確かめる
-- 確認(2026-12-02): Duo -02 の `com.apple.keyboard.preferences.plist` の 「KeyboardsCurrentAndNext」 に `ja_JP-Kana@sw=Kana` がある(作成者が英字へ替えた後)。
-  普段の Simulator(-03)は QWERTY だけ。ツールが起動時に書くのは `AutomaticMinimizationEnabled` だけで配列には触らない(IOSSoftwareKeyboard.swift)
-- 判断が要ること: 再現には台のキーボードの設定を変える。ツールが Simulator の配列を英字へ揃える(設定の書き換え)か、失敗文で配列を言うだけにするか
 
 ## 木に材料なし
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)

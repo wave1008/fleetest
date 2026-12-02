@@ -212,7 +212,16 @@ extension StepExecutor {
                 if Self.searchStoppedWithoutLooking(result) {
                     return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result) + why))
                 }
-                return StepOutcome(status: failed(.notFound, scrollSearchFailureMessage(step, result) + why))
+                // inapp-boost: in-app の木が降りない部品は XCUITest の木にだけ居る。失敗にする直前に1回だけ照会する(DR-254)
+                var xcuitestFact = ""
+                if action == "tap" {
+                    switch await tapViaXCUITestTreeAfterSearchMiss(step: step, notes: scrollSearchNote, phase: &phase) {
+                    case .tapped(let outcome): return outcome
+                    case .refused(let fact): xcuitestFact = " — " + fact
+                    case .notApplicable: break
+                    }
+                }
+                return StepOutcome(status: failed(.notFound, scrollSearchFailureMessage(step, result) + why + xcuitestFact))
             }
             searchSwiped = true
         }

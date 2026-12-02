@@ -1,0 +1,113 @@
+import XCTest
+@testable import FTCore
+
+/// tap の送りの探索が in-app の木で見つけられないとき、失敗の直前に XCUITest の木を1回照会して押す(DR-254)
+final class XCUITestTreeTapAfterSearchTests: XCTestCase {
+
+    private static let row = ElementInfo(ref: 1, type: "clickable", identifier: nil, label: "FT評価タスク、未実行、今日 7:30",
+                                         value: nil, placeholder: nil, enabled: true,
+                                         frame: FTRect(x: 0, y: 100, width: 400, height: 60), depth: 1)
+    private static let circle = ElementInfo(ref: 9, type: "button", identifier: nil, label: "円", value: nil, placeholder: nil,
+                                            enabled: true, frame: FTRect(x: 10, y: 110, width: 40, height: 40), depth: 2)
+
+    private struct Setup {
+        var inApp: [ElementInfo] = [row]
+        var xcuitest: [ElementInfo] = [row, circle]
+        var hittable: HitTestAnswer = .hittable(true)
+        var isAndroid = false
+        var withTypeDriver = true
+        var keyboard: FTRect?
+    }
+
+    private func run(_ s: Setup = Setup(), locator: FlowLocator = FlowLocator(label: "円")) async -> (StepOutcome, FakeAppDriver, FakeAppDriver) {
+        let log = CallLog()
+        let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [s.inApp])
+        inApp.keyboardFrame = s.keyboard
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [s.xcuitest])
+        xcuitest.appForeground = true
+        xcuitest.hitTestAnswer = s.hittable
+        let executor = StepExecutor(driver: inApp, typeDriver: s.withTypeDriver ? xcuitest : nil, occlusionOCRMode: .off,
+                                    isAndroid: s.isAndroid, tunables: RunTunables())
+        executor.launchedBundleID = "com.example.reminders"
+        let step = FlowStep(action: "tap", locator: locator, direction: "down", maxSwipes: 1, occlusionGuard: false)
+        return (await executor.execute(step), inApp, xcuitest)
+    }
+
+    func testUniqueHittableUncoveredMatchIsPressedAtItsCentre() async {
+        let (outcome, _, xcuitest) = await run()
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(xcuitest.coordinateTaps.map { [$0.x, $0.y] }, [[30, 130]])
+        XCTAssertTrue(outcome.notes.contains(.xcuitestTreeTap), "\(outcome.notes)")
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("located by the app's XCUITest tree (not in the in-app tree) at (30, 130)"),
+                      outcome.driverFallback ?? "nil")
+    }
+
+    func testNotHittableIsNotPressedAndTheFactIsAppended() async {
+        var s = Setup()
+        s.hittable = .hittable(false)
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("does not report it hittable there, so it was not pressed"), message.description)
+        XCTAssertTrue(message.description.contains("element not found"), message.description)
+    }
+
+    func testUnansweredHitTestIsNotPressed() async {
+        var s = Setup()
+        s.hittable = .unavailable
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .failed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+    }
+
+    func testCoveredByTheKeyboardInTheInAppTreeIsNotPressed() async {
+        var s = Setup()
+        s.keyboard = FTRect(x: 0, y: 90, width: 400, height: 200)
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("covered in the in-app tree"), message.description)
+    }
+
+    func testAmbiguousMatchIsNotPressed() async {
+        var s = Setup()
+        var twin = Self.circle
+        twin.ref = 10
+        twin.frame = FTRect(x: 10, y: 400, width: 40, height: 40)
+        s.xcuitest = [Self.row, Self.circle, twin]
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("matched 2 elements"), message.description)
+    }
+
+    func testOrdinalWithoutScopeIsNotConsulted() async {
+        let (outcome, _, xcuitest) = await run(locator: FlowLocator(label: "円", index: 1))
+        guard case .failed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertEqual(xcuitest.snapshotCallCount, 0, "序数だけのセレクタでは XCUITest の木を読まない")
+    }
+
+    func testAndroidAndNoTypeDriverAreUnchanged() async {
+        var android = Setup()
+        android.isAndroid = true
+        let (a, _, xa) = await run(android)
+        guard case .failed(let message) = a.status else { return XCTFail("\(a.status)") }
+        XCTAssertTrue(xa.coordinateTaps.isEmpty)
+        XCTAssertFalse(message.description.contains("XCUITest"), message.description)
+        var none = Setup()
+        none.withTypeDriver = false
+        let (b, _, xb) = await run(none)
+        guard case .failed = b.status else { return XCTFail("\(b.status)") }
+        XCTAssertTrue(xb.coordinateTaps.isEmpty)
+    }
+
+    func testTargetInTheInAppTreeNeverReadsTheXCUITestTree() async {
+        var s = Setup()
+        s.inApp = [Self.row, Self.circle]
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(xcuitest.snapshotCallCount, 0)
+        XCTAssertFalse(outcome.notes.contains(.xcuitestTreeTap))
+    }
+}
