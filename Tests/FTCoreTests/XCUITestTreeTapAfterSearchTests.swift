@@ -66,7 +66,8 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         let (outcome, _, xcuitest) = await run(s)
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
-        XCTAssertTrue(message.description.contains("covered in the in-app tree"), message.description)
+        XCTAssertTrue(message.description.contains("under the software keyboard in the in-app tree"), message.description)
+        XCTAssertFalse(message.description.contains("the link"), "文中リンクの対処文を流用しない: \(message.description)")
     }
 
     func testAmbiguousMatchIsNotPressed() async {
@@ -76,6 +77,27 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         twin.frame = FTRect(x: 10, y: 400, width: 40, height: 40)
         s.xcuitest = [Self.row, Self.circle, twin]
         let (outcome, _, xcuitest) = await run(s)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("matched 2 elements"), message.description)
+    }
+
+    func testAmbiguousFallbackMatchIsNotPressed() async {
+        var s = Setup()
+        var twin = Self.circle
+        twin.ref = 10
+        twin.frame = FTRect(x: 10, y: 400, width: 40, height: 40)
+        s.xcuitest = [Self.row, Self.circle, twin]
+        var step = FlowStep(action: "tap", locator: FlowLocator(label: "存在しない"), direction: "down", maxSwipes: 1, occlusionGuard: false)
+        step.fallbacks = [FlowLocator(label: "円")]
+        let log = CallLog()
+        let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [s.inApp])
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [s.xcuitest])
+        xcuitest.appForeground = true
+        xcuitest.hitTestAnswer = s.hittable
+        let executor = StepExecutor(driver: inApp, typeDriver: xcuitest, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+        executor.launchedBundleID = "com.example.reminders"
+        let outcome = await executor.execute(step)
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
         XCTAssertTrue(message.description.contains("matched 2 elements"), message.description)

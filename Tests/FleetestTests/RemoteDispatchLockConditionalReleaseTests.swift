@@ -9,6 +9,8 @@
 // checks are used instead of exact multi-line literals so continuation-line indentation can't
 // make this brittle.
 
+import FTCore
+import FTRemote
 @testable import fleetest
 import Foundation
 import XCTest
@@ -134,7 +136,7 @@ final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
             .compactMap { body.dropFirst(1).range(of: $0)?.lowerBound }
             .min() ?? body.endIndex
         let ownBody = body[body.startIndex..<boundary]
-        guard let normalCheckRange = ownBody.range(of: "exitCode == 0 || exitCode == 1") else {
+        guard let normalCheckRange = ownBody.range(of: "Self.subRunNeverStartedOrEndedNormally(exitCode: exitCode)") else {
             return XCTFail("must special-case exactly the normal exit codes (0/1) — treating nil"
                           + " (unknown) as normal would release a lock whose sub-run's fate is"
                           + " unknown")
@@ -144,6 +146,25 @@ final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
         }
         XCTAssertTrue(normalCheckRange.upperBound < livePIDsRange.lowerBound,
                       "liveDispatchedRunPIDs must be checked inside the non-normal-exit-code branch")
+    }
+
+    /// 正常終了(0/1)と、run を始める前の断り(125 = 不一致・122 = 確かめられなかった)は生死を確かめずに外す。
+    /// 届かないホストへ生死の照会を撃って失敗し、ロックが残り続けた。不明(nil)・その他の異常は確かめる側
+    func testReleaseWithoutLivenessProbeOnlyWhenTheSubRunNeverStartedOrEndedNormally() {
+        for code: Int32 in [0, 1, RemoteDispatchExit.incompatible, RemoteDispatchExit.unreachable] {
+            XCTAssertTrue(RemoteRunDispatcher.subRunNeverStartedOrEndedNormally(exitCode: code), "\(code)")
+        }
+        for code: Int32? in [nil, 2, 124, 130, 255, 91] {
+            XCTAssertFalse(RemoteRunDispatcher.subRunNeverStartedOrEndedNormally(exitCode: code), "\(String(describing: code))")
+        }
+    }
+
+    /// 照会の失敗の分類は型で決める: ssh 自身の失敗と打ち切りだけが「届かなかった」。向こうのコマンドの失敗・その他は違う
+    func testProbeTransportClassificationIsStructural() {
+        XCTAssertTrue(RemoteRunDispatcher.isTransportFailure(SSHTransportFailure(detail: "x")))
+        XCTAssertTrue(RemoteRunDispatcher.isTransportFailure(ShellError.timedOut(args: ["ssh"], seconds: 1)))
+        XCTAssertFalse(RemoteRunDispatcher.isTransportFailure(RemoteDispatchError.remoteSetupFailed("ssh command failed (status 255)")))
+        XCTAssertFalse(RemoteRunDispatcher.isTransportFailure(ShellError.argumentContainsNUL(index: 1)))
     }
 
     /// defer が外すのは「未決定」だけ。「残す」と判断したロックを関数末尾で外すと、後始末中の run に次の run が重なる

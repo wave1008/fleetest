@@ -4,6 +4,13 @@
 import Foundation
 
 extension StepExecutor {
+    /// 主の木が見切れた行の枠を見えている部分へ詰めて出すか(`flushClipEstimate` の門)。**根拠があるのは Flutter の in-app の木だけ**
+    /// (InAppSnapshot の `rescaleBelow` = Flutter の縮んだ AX 矩形の補正)。UIKit / SwiftUI / XCUITest の木は枠を詰めず、縁に付いた
+    /// 本当に低い行を見切れと読むと寄せのドラッグ(引っ張って更新)を撃つ。Compose は詰めると言える材料が無いので含めない
+    var treeTrimsFramesToVisibleSlice: Bool {
+        primaryCaptureOmitsSystemUI && uiFramework == .flutter
+    }
+
     /// 半開のボトムシートの中で止まった探索の総称ヒント(失敗文の末尾)。**MCP はシート展開の救済を撃った回にこれを
     /// 失敗文から外す**(救済が同じことを試して結果を名指ししているので、残すと「3回目もうまくいかない」の直後に
     /// 「広げて再試行」と言う矛盾になる = 計測で指摘)
@@ -1410,7 +1417,8 @@ extension StepExecutor {
                 // **見えている部分へ枠を詰めて出す木(Flutter の in-app)の縁の行**は、枠が丸ごと viewport の中に見えて見切れと読めない。
                 // 縁に付き背の高い兄弟が2つ以上ある形(`flushClipEstimate`)は、切られる前の枠の推定で
                 // 以降の見切れの判定・向き・量を決める(寄せの部品は既存のまま)
-                let flushEstimate = TapTargetGeometry.flushClipEstimate(of: viewport, element: element, in: snapshot.elements)
+                let flushEstimate = treeTrimsFramesToVisibleSlice
+                    ? TapTargetGeometry.flushClipEstimate(of: viewport, element: element, in: snapshot.elements) : nil
                 let clipSubject = flushEstimate ?? element
                 if attempt < maxSwipes,
                    clipRecoveryUnmoved < Self.unmovedRoundsToStopSearch,

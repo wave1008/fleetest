@@ -81,6 +81,9 @@ final class DispatchPrelock {
     private var machinesByLabel: [String: DispatchOrder.Machine] = [:]
     /// held / finishedCodes の更新と解放の直列化(MultiTargetRunner は複数の子の終了スレッドから `release(machine:)` を呼ぶ)
     private let releaseLock = NSRecursiveLock()
+    /// `releaseAll` 済み(releaseLock で守る)。**閉じた後の `tryAcquire` は何も取らない** —— run の終わりと並行した取り直しが
+    /// `releaseAll` の後にロックを取ると、誰も外さずに残る
+    private var closed = false
 
     init(actions: Actions) {
         self.actions = actions
@@ -237,7 +240,7 @@ final class DispatchPrelock {
     /// 取れなかった側が引くだけで循環は作れない。取れたら解放済みの印が `finishedCodes` に残らないよう消す
     func tryAcquire(machine label: String) -> Bool {
         releaseLock.lock(); defer { releaseLock.unlock() }
-        guard let machine = machinesByLabel[label], markers[label] != nil,
+        guard !closed, let machine = machinesByLabel[label], markers[label] != nil,
               !held.contains(where: { $0.machine.host == machine.host }) else { return false }
         do {
             let (_, release) = try actions.tryAcquire(machine)
@@ -260,6 +263,7 @@ final class DispatchPrelock {
 
     func releaseAll(exitCodes: [String: Int32] = [:]) {
         releaseLock.lock(); defer { releaseLock.unlock() }
+        closed = true
         for entry in held.reversed() { entry.release(exitCodes[entry.machine.machine]) }
         held.removeAll()
         interruptRelay?.stop()
@@ -290,20 +294,21 @@ final class DispatchPrelock {
         let factsDir = RemoteHostFactsStore.dir(project: project)
         let localHost = RunRecorder.currentMachine()
         // UUID の採取も取得も**同じ dispatcher**(= 子とまったく同じ ssh の組み立て)を通す
-        func dispatcher(for machine: DispatchOrder.Machine, waitLock: Int?) throws -> RemoteRunDispatcher {
+        func dispatcher(for machine: DispatchOrder.Machine, waitLock: Int?, force: Bool) throws -> RemoteRunDispatcher {
             let resolved = try RemoteHostResolver.resolve(rawHost: machine.machine,
                                                           remoteDirOverride: remoteDir)
             return RemoteRunDispatcher(
                 host: resolved.hostSpec, remoteDirRaw: resolved.remoteDirRaw,
                 localRepoRoot: try RepoRoot.find(), mode: mode,
-                forceLock: forceLock, waitLock: waitLock, hostLabel: machine.machine)
+                forceLock: force, waitLock: waitLock, hostLabel: machine.machine)
         }
         // 取得(待つ) と 取り直し(待たない)は waitLock だけが違う
-        func take(_ machine: DispatchOrder.Machine, waitLock: Int?) throws -> (marker: String, release: Release) {
+        // `force` は取得だけが run の `--force-lock` を渡す。**取り直しは奪わない**(他の run が握っているロックを後から奪わない)
+        func take(_ machine: DispatchOrder.Machine, waitLock: Int?, force: Bool) throws -> (marker: String, release: Release) {
             guard !MachineDispatch.isExplicitLocal(machine.machine) else {
                 // 待機の NDJSON はリモート(`RemoteRunDispatcher.emitDispatchWaiting`)と同じく apiRun のときだけ
                 let local = LocalDispatchLock(runGroup: runGroup, waitLock: waitLock,
-                                              forceLock: forceLock, log: log,
+                                              forceLock: force, log: log,
                                               emitWaiting: mode == .apiRun
                                                   ? LocalDispatchLock.apiRunWaitingEmitter() : nil)
                 // **nil = この fan-out 自身が誰かの子で、手元のロックは既に上が握っている**
@@ -317,7 +322,7 @@ final class DispatchPrelock {
                 }
                 return (DispatchLockHandoff.localTarget, { _ in holder.release() })
             }
-            let target = try dispatcher(for: machine, waitLock: waitLock)
+            let target = try dispatcher(for: machine, waitLock: waitLock, force: force)
             let layout = try target.acquireDispatchLockAsParent(project: project,
                                                                 runGroup: runGroup)
             return (target.host.sshTarget,
@@ -341,11 +346,11 @@ final class DispatchPrelock {
                 guard !MachineDispatch.isExplicitLocal(machine.machine) else {
                     return LocalDispatchLock.probeHardwareUUID()
                 }
-                return try dispatcher(for: machine, waitLock: waitLockProvider()).probeHardwareUUIDAsParent(project: project)
+                return try dispatcher(for: machine, waitLock: waitLockProvider(), force: forceLock).probeHardwareUUIDAsParent(project: project)
             },
-            acquire: { machine in try take(machine, waitLock: waitLockProvider()) },
+            acquire: { machine in try take(machine, waitLock: waitLockProvider(), force: forceLock) },
             // 待たない(waitLock nil = 取れなければ即拒否)・チケットで列を通る点は取得と同じ
-            tryAcquire: { machine in try take(machine, waitLock: nil) },
+            tryAcquire: { machine in try take(machine, waitLock: nil, force: false) },
             log: log)
     }
 

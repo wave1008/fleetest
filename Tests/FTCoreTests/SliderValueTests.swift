@@ -469,6 +469,21 @@ final class SliderValueTests: XCTestCase {
                        ": \"範囲の先頭\" (now 20.0), \"範囲の末尾\" (now 80.0)")
     }
 
+    /// `>>` は木に出した祖先の数(keptDepth)で子孫を引く。depth だけで引くと、出さなかった入れ物の中の別のスライダーを数えて
+    /// 曖昧と言い、提案する `.slider[n]` の n が `>>` の数え方とずれる
+    func testDescendantPoolIsTheScopePoolOfTheChildCombinator() {
+        var container = el(1, "other", id: "box", depth: 1)
+        container.keptDepth = 1
+        var inside = el(2, "slider", label: "音量", value: "30", x: 60, width: 24, depth: 2)
+        inside.keptDepth = 2
+        var stranger = el(3, "slider", label: "別", value: "80", x: 300, width: 24, depth: 2)
+        stranger.keptDepth = 1
+        guard case .target(let target) = SliderTarget.resolve(container, in: [container, inside, stranger]) else {
+            return XCTFail("`>>` の子孫は1つだけ = 曖昧ではない")
+        }
+        XCTAssertEqual(target.ref, 2)
+    }
+
     /// Flutter: つまみは入れ物の子孫・ラベルは値と同じ(使えない)ので `#id >> .slider[n]` で名指す
     func testDescendantThumbsWithoutUsableLabelsAreNamedByOrdinal() {
         let container = el(1, "other", id: "range_slider", depth: 1)

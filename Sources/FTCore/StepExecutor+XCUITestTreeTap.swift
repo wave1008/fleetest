@@ -30,8 +30,10 @@ extension StepExecutor {
         let f = element.frame
         let at = "(\(Int(saturating: f.centerX.rounded())), \(Int(saturating: f.centerY.rounded())))"
         let head = "the app's XCUITest tree has \(TapTargetGeometry.describe(element)) at \(at)"
-        if usedFallback == nil, locator.index == nil,
-           let all = LocatorResolver.candidates(locator, elements: tree.elements), all.count > 1 {
+        // 一意性は実際に一致した側(代替セレクタを含む)で見る。明示の序数は曖昧さを引き受けている
+        let matched = usedFallback ?? locator
+        if matched.index == nil,
+           let all = LocatorResolver.candidates(matched, elements: tree.elements), all.count > 1 {
             return .refused("\(head), but it matched \(all.count) elements there, so it was not pressed")
         }
         let s = tree.screen
@@ -45,8 +47,9 @@ extension StepExecutor {
         guard let inApp = try? await driver.snapshot() else {
             return .refused("\(head), but the in-app tree could not be read to check what covers it, so it was not pressed")
         }
-        if let refusal = Self.linkTextPointCoverRefusal(x: f.centerX, y: f.centerY, snapshot: inApp) {
-            return .refused("\(head), but it is covered in the in-app tree (\(refusal)), so it was not pressed")
+        if let cover = Self.pointCover(x: f.centerX, y: f.centerY, snapshot: inApp) {
+            let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"
+            return .refused("\(head), but its centre is under \(what) in the in-app tree, so it was not pressed")
         }
         let clock = ContinuousClock()
         let start = clock.now

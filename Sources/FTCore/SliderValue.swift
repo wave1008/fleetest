@@ -306,7 +306,8 @@ public enum SliderTarget {
     /// 親子だけで探すと入れ物のまま XCUITest へ回って断られた = 実測)
     public static func resolve(_ element: ElementInfo, in elements: [ElementInfo]) -> Resolution {
         guard element.type != "slider" else { return .target(element) }
-        var inner = LocatorResolver.descendants(of: element, in: elements).filter { $0.type == "slider" }
+        // 子孫は `>>` の解決と同じ集合(`scopeDescendants`)で数える = 提案する `#id >> .slider[n]` の n が同じ並びを指す
+        var inner = LocatorResolver.scopeDescendants(of: element, in: elements).filter { $0.type == "slider" }
         var descendants = true
         if inner.isEmpty { inner = sliders(inside: element.frame, in: elements).filter { $0.ref != element.ref }; descendants = false }
         if inner.count > 1 { return .ambiguous(count: inner.count, sliders: inner, areDescendants: descendants) }

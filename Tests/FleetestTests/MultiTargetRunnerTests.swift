@@ -26,6 +26,8 @@ final class MultiTargetRunnerTests: XCTestCase {
         /// 取り直しの口が呼ばれたマシン / その答え(false = 取れない)
         let reacquireCalls = LockedValue<[Int]>([])
         let reacquireResult = LockedValue<Bool>(false)
+        /// 取り直しの口の中で呼ぶ処理(順序を作るテスト用)
+        let onReacquire = LockedValue<(@Sendable () -> Void)?>(nil)
         var coordinator: MultiTargetCoordinator!
 
         static func key(_ unit: String, _ machine: Int) -> String { "\(unit)#\(machine)" }
@@ -66,6 +68,7 @@ final class MultiTargetRunnerTests: XCTestCase {
                 onMachineOut: { [self] machine, code in outMachines.withLock { $0.append((machine, code)) } },
                 tryReacquire: { [self] machine in
                     reacquireCalls.withLock { $0.append(machine) }
+                    onReacquire.withLock { $0 }?()
                     return reacquireResult.withLock { $0 }
                 })
         }
@@ -295,7 +298,7 @@ final class MultiTargetRunnerTests: XCTestCase {
                        scenarios: Dictionary(uniqueKeysWithValues: ids.map { ($0, 1) }), order: ids)
     }
 
-    /// 126(届かなかっただけ)は dead にせず、ロックは外す。他のマシンの子が終わったとき、取り直せれば未着手の別の対象を起こす
+    /// 122(届かなかっただけ)は dead にせず、ロックは外す。他のマシンの子が終わったとき、取り直せれば未着手の別の対象を起こす
     func testUnreachableMachineIsNotDeadAndIsRetriedAfterAnotherChildFinishes() {
         let h = unreachableHarness()
         h.reacquireResult.withLock { $0 = true }
@@ -303,7 +306,7 @@ final class MultiTargetRunnerTests: XCTestCase {
         let first0 = h.launches.withLock { $0.first { $0.machine == 0 }! }
         let first1 = h.launches.withLock { $0.first { $0.machine == 1 }! }
         h.finish(first0.unit, 0, code: RemoteDispatchExit.unreachable, drain: false)
-        XCTAssertFalse(h.coordinator.deadMachines.contains(0), "126 を dead にした")
+        XCTAssertFalse(h.coordinator.deadMachines.contains(0), "122 を dead にした")
         XCTAssertEqual(h.coordinator.unreachableMachines, [0])
         XCTAssertEqual(h.outMachines.withLock { $0.map(\.code) }, [RemoteDispatchExit.unreachable], "ロックを外していない")
         XCTAssertTrue(h.reacquireCalls.withLock { $0.isEmpty }, "自分の終了では試し直さない(他のマシンの子が終わってから)")
@@ -343,11 +346,55 @@ final class MultiTargetRunnerTests: XCTestCase {
         XCTAssertTrue(h.coordinator.deadMachines.contains(0))
     }
 
+    /// 取り直しの最中は run を終えない。取り直しの ssh の間に最後の子が終わっても、取れたロックを外せる状態で待つ
+    func testRunDoesNotFinishWhileARetryIsInFlightAndReleasesAfterInterrupt() {
+        let h = unreachableHarness()
+        let inRetry = LockedValue<Bool>(false)
+        h.reacquireResult.withLock { $0 = true }
+        h.coordinator.start()
+        let first0 = h.launches.withLock { $0.first { $0.machine == 0 }! }
+        let first1 = h.launches.withLock { $0.first { $0.machine == 1 }! }
+        h.finish(first0.unit, 0, code: RemoteDispatchExit.unreachable, drain: false)
+        // 取り直しの最中(= tryReacquire の中)に中断が来る順序を作る
+        let coordinatorRef = UncheckedTransfer(h.coordinator!)
+        let outBefore = h.outMachines.withLock { $0.count }
+        h.onReacquire.withLock { $0 = {
+            inRetry.withLock { $0 = true }
+            coordinatorRef.value.interrupt()
+        } }
+        h.finish(first1.unit, 1)
+        XCTAssertTrue(inRetry.withLock { $0 })
+        XCTAssertEqual(h.coordinator.unreachableMachines, [0], "中断後に取れたマシンを run へ戻した")
+        XCTAssertEqual(h.outMachines.withLock { $0.count }, outBefore + 1, "中断後に取れたロックを外していない")
+        XCTAssertEqual(h.launches.withLock { $0.filter { $0.machine == 0 }.count }, 1, "中断後に子を起こした")
+    }
+
+    /// 取り直しより先に、今空いたマシンへ配る(取り直しの ssh で待たせない)
+    func testFreedMachineIsReconsideredBeforeTheRetryAttempt() {
+        let h = unreachableHarness()
+        h.reacquireResult.withLock { $0 = false }
+        let launchedAtRetry = LockedValue<Int?>(nil)
+        let ref = UncheckedTransfer(h)
+        h.onReacquire.withLock { $0 = {
+            launchedAtRetry.withLock { $0 = ref.value.launches.withLock { $0.filter { $0.machine == 1 }.count } }
+        } }
+        h.coordinator.start()
+        let first0 = h.launches.withLock { $0.first { $0.machine == 0 }! }
+        let first1 = h.launches.withLock { $0.first { $0.machine == 1 }! }
+        h.finish(first0.unit, 0, code: RemoteDispatchExit.unreachable, drain: false)
+        h.finish(first1.unit, 1)
+        XCTAssertEqual(launchedAtRetry.withLock { $0 }, 2, "取り直しの時点で、空いたマシンに次の対象が起きていない")
+    }
+
     func testRefusalExitCodeIsNotAScenarioFailureCode() {
         XCTAssertEqual(RemoteDispatchExit.incompatible, 125)
         XCTAssertNotEqual(RemoteDispatchExit.incompatible, 1)
         XCTAssertNotEqual(RemoteDispatchExit.incompatible, RemoteDispatchExit.runUnconfirmed)
-        XCTAssertEqual(RemoteDispatchExit.unreachable, 126)
+        XCTAssertEqual(RemoteDispatchExit.unreachable, 122)
+        // シェル・ssh が自分で出す値と、既存の専用の値に重ならない(向こうの終了コードをそのまま返す中継役と取り違えない)
+        let reserved: Set<Int32> = [1, 2, 124, 125, 126, 127, 130, 255, RemoteDispatchExit.runUnconfirmed]
+        XCTAssertFalse(reserved.contains(RemoteDispatchExit.unreachable))
+        XCTAssertLessThan(RemoteDispatchExit.unreachable, 128)
         XCTAssertNotEqual(RemoteDispatchExit.unreachable, RemoteDispatchExit.incompatible)
     }
 

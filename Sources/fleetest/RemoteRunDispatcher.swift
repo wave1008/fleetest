@@ -42,6 +42,13 @@ private final class DispatchInterruptFlag: @unchecked Sendable {
     }
 }
 
+/// ssh 自体が届かなかった(終了 255)。向こうのコマンドが非 0 で終わった失敗(`RemoteDispatchError.remoteSetupFailed`)と型で分ける
+/// (適合チェックの「届かなかっただけ」の判定は文言でなくこの型で決める)
+struct SSHTransportFailure: Error, LocalizedError {
+    let detail: String
+    var errorDescription: String? { RemoteDispatchError.remoteSetupFailed(detail).errorDescription }
+}
+
 struct RemoteRunDispatcher {
     /// `sshCapture` の timeout(秒)。ここを通るのは git/mkdir/xcodebuild -version 等の短い
     /// 照会だけで実測は数秒 —— timeout 無しだと向こうが刺さったとき手元の run が永久に待つ。
@@ -174,7 +181,7 @@ struct RemoteRunDispatcher {
         } }
     }
 
-    /// 適合チェックの拒否(`.incompatible` = 125)と、確かめられなかった(`.unreachable` = 126)だけを専用の終了コードへ写す。他の失敗は投げ直す(= 従来どおり 1)。
+    /// 適合チェックの拒否(`.incompatible` = 125)と、確かめられなかった(`.unreachable` = 122)だけを専用の終了コードへ写す。他の失敗は投げ直す(= 従来どおり 1)。
     /// 文言は `Error: ` 付きで stderr へ出す(投げたときに ArgumentParser が出すものと同じ形)
     static func refusalAsExit(_ body: () async throws -> Int32) async throws -> Int32 {
         do { return try await body() } catch let error as RemoteDispatchError {
@@ -460,6 +467,7 @@ struct RemoteRunDispatcher {
         guard let toolchainProbe = toolchainOutcome else { throw RemoteDispatchError.incompatible(["toolchain: not queried"]) }
         let verdict = RemoteCompat.verdict(
             local: localTool, remoteTool: remoteTool, remoteToolFailure: toolProbe.failureDetail,
+            remoteToolFailureIsTransport: toolProbe.isTransportFailure,
             localToolchain: localToolchain, remoteToolchain: toolchainProbe)
         // advisory(toolchain のベータ seed 差)はディスパッチを止めない —— 1行ずつ警告して続行する
         for advisory in verdict.advisory { log("warning: \(advisory)") }
@@ -625,6 +633,15 @@ struct RemoteRunDispatcher {
         return layout
     }
 
+    /// 向こうの run が**始まっていない・正常に終わった**と終了コードから確定するか(生死を確かめずに外してよい)。
+    /// 0/1 = 正常終了。125 = 適合の不一致・122 = 適合を確かめられなかった: どちらも run を始める前の断りで、向こうに run は居ない
+    /// (届かないホストへ生死の照会を撃っても失敗し、ロックが残り続ける)
+    static func subRunNeverStartedOrEndedNormally(exitCode: Int32?) -> Bool {
+        guard let exitCode else { return false }
+        return exitCode == 0 || exitCode == 1
+            || exitCode == RemoteDispatchExit.incompatible || exitCode == RemoteDispatchExit.unreachable
+    }
+
     /// 上で取ったロックを外す(親の defer から。成功・失敗・中断のいずれでも1回)。
     /// **`exitCode` が 0/1(正常終了)なら無条件に外す**。それ以外(timeout・ssh 断・
     /// SIGKILL 等。**不明(nil)も含む** —— 不明を正常と混同しない)は、親はこの子が使った
@@ -633,7 +650,7 @@ struct RemoteRunDispatcher {
     /// **どれか**あるか)で確かめてから外す。`autoReleaseOurStaleLock` と同じ生死判定を共有する
     /// (2つ目の判定を作らない)
     func releaseDispatchLockAsParent(layout: RemoteLayout, exitCode: Int32?) {
-        guard exitCode == 0 || exitCode == 1 else {
+        guard Self.subRunNeverStartedOrEndedNormally(exitCode: exitCode) else {
             guard let livePIDs = liveDispatchedRunPIDs(layout: layout), livePIDs.isEmpty else {
                 log("==> \(host.sshTarget): keeping the dispatch lock (the sub-run did not exit"
                     + " normally and a dispatched run may still be alive there — the next dispatch"
@@ -1670,7 +1687,7 @@ struct RemoteRunDispatcher {
             do {
                 return .value(try body())
             } catch {
-                return .failed(detail: describe(error))
+                return .failed(detail: describe(error), transport: Self.isTransportFailure(error))
             }
         }
     }
@@ -1681,12 +1698,24 @@ struct RemoteRunDispatcher {
         (error as? LocalizedError)?.errorDescription ?? "\(error)"
     }
 
+    /// ssh が自分の失敗で返す終了コード(ssh(1) の EXIT STATUS)
+    static let sshOwnFailureStatus: Int32 = 255
+
+    /// 照会の失敗が「届かなかった」か(ssh 自身の失敗・打ち切り)。型で決める(文言を見ない)
+    static func isTransportFailure(_ error: Error) -> Bool {
+        if error is SSHTransportFailure { return true }
+        if case ShellError.timedOut = error { return true }
+        return false
+    }
+
     private func sshCapture(_ command: String) throws -> String {
         let result = try Shell.run(sshBase + [host.sshTarget, command],
                                     timeout: Self.sshCaptureTimeoutSeconds)
         guard result.status == 0 else {
-            throw RemoteDispatchError.remoteSetupFailed(
-                "ssh command failed (status \(result.status)): \(command)\n\(result.tail)")
+            let detail = "ssh command failed (status \(result.status)): \(command)\n\(result.tail)"
+            // 255 = ssh 自身の失敗(接続できない・切れた)。それ以外の非 0 は向こうのコマンドの終了コード
+            if result.status == Self.sshOwnFailureStatus { throw SSHTransportFailure(detail: detail) }
+            throw RemoteDispatchError.remoteSetupFailed(detail)
         }
         return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
     }

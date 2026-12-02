@@ -56,8 +56,10 @@ public enum RemoteDispatchExit {
     /// 複数対象の配り手は1と取り違えず(1 = テストの失敗)、そのマシンへ以後配らない。125 = 起こした側の失敗を表す慣例の隣の値
     public static let incompatible: Int32 = 125
     /// 適合を確かめられなかった = 届かなかっただけ(照会の ssh が失敗した)。中身の不一致ではないので、この run の後でまた試してよい。
-    /// 複数対象の配り手は1と取り違えず、ロックを外して他のマシンの子が終わるたびに1回だけ試し直す
-    public static let unreachable: Int32 = 126
+    /// 複数対象の配り手は1と取り違えず、ロックを外して他のマシンの子が終わるたびに1回だけ試し直す。
+    /// **シェル・ssh が自分で出す値(126 = 実行できない・127 = 見つからない・128+n = シグナル・255 = ssh の失敗)を避ける**
+    /// (中継役は向こうの run の終了コードをそのまま返すので、同じ値だと取り違える)。使っていない値の中から選んだ
+    public static let unreachable: Int32 = 122
 }
 
 public struct RemoteHostSpec: Equatable, Sendable {
@@ -155,15 +157,21 @@ public enum RemoteCompat {
     /// `could not determine the remote value` だけが出て、そのプロファイルの4本が1本も走らなかった)
     public enum ProbeOutcome: Equatable, Sendable {
         case value(String)
-        case failed(detail: String)
+        /// `transport` = 届かなかった(ssh の接続失敗 = 終了 255・打ち切り)。向こうのコマンドが非 0 で終わっただけの失敗は false
+        /// (構造化した印で決める。文言の一致で決めない)
+        case failed(detail: String, transport: Bool)
 
         public var capturedValue: String? {
             if case let .value(value) = self { return value }
             return nil
         }
         public var failureDetail: String? {
-            if case let .failed(detail) = self { return detail }
+            if case let .failed(detail, _) = self { return detail }
             return nil
+        }
+        public var isTransportFailure: Bool {
+            if case let .failed(_, transport) = self { return transport }
+            return false
         }
     }
 
@@ -210,6 +218,7 @@ public enum RemoteCompat {
     /// 照会の失敗行がそこへ食い込まないよう別の接頭辞にしてある
     public static func verdict(
         local: LocalTool?, remoteTool: AlignSnapshot.RemoteToolState?, remoteToolFailure: String?,
+        remoteToolFailureIsTransport: Bool,
         localToolchain: String?, remoteToolchain: ProbeOutcome
     ) -> CompatVerdict {
         let base = verdict(
@@ -230,8 +239,11 @@ public enum RemoteCompat {
             appendToolchain(&rest, &restAdvisory, local: localToolchain, remote: remoteToolchain.capturedValue)
         }
         let probeFailed = remoteToolFailure != nil || remoteToolchain.failureDetail != nil
+        // 失敗した照会が全部「届かなかった」ときだけ。向こうのコマンドが失敗した(xcodebuild 等)のは届いた上での失敗 = 試し直しても変わらない
+        let allTransport = (remoteToolFailure == nil || remoteToolFailureIsTransport)
+            && (remoteToolchain.failureDetail == nil || remoteToolchain.isTransportFailure)
         return CompatVerdict(blocking: blocking, advisory: base.advisory,
-                             unreachableOnly: probeFailed && rest.isEmpty)
+                             unreachableOnly: probeFailed && rest.isEmpty && allTransport)
     }
 
     /// fail-closed: 片方でも取得できなければ(nil)blocking に含める(古い/未検証の組で

@@ -19,8 +19,9 @@ final class ScrollerOverhangOcclusionTests: XCTestCase {
         let header = node(43, "scrollView", "MapModesHeader", nil, depth: 2, scroll: true, 8, 641, 386, 240)
         let picker = node(44, "scrollView", "MapStylePicker", nil, depth: 3, scroll: true, 8, 709, 386, 153)
         let button = node(58, "button", nil, "航空写真", depth: 4, 278, 708, 118, 106)
+        let sibling = node(57, "button", nil, "地図", depth: 4, 20, 709, 118, 106)
         let toolbar = node(63, "toolbar", "Toolbar", "ツールバー", depth: 1, 8, 641, 386, 224)
-        return (button, [header, picker, button, toolbar])
+        return (button, [header, picker, sibling, button, toolbar])
     }
 
     func testToolbarHoldingTheButtonsScrollerIsNotAnOccluder() {
@@ -30,7 +31,7 @@ final class ScrollerOverhangOcclusionTests: XCTestCase {
 
     func testDrawnPartIsTheFrameClippedByTheNearestScroller() {
         let (button, elements) = mapModes
-        let drawn = OcclusionGeometry.drawnWithinOwnScroller(button, in: elements).frame
+        let drawn = OcclusionGeometry.drawnWithinOwnScroller(button, in: elements, paintOrderIsReal: false).frame
         XCTAssertEqual(drawn, FTRect(x: 278, y: 709, width: 116, height: 105))
     }
 
@@ -46,7 +47,15 @@ final class ScrollerOverhangOcclusionTests: XCTestCase {
     func testMostlyScrolledOutRowIsNotClipped() {
         let list = node(10, "scrollView", "List", nil, depth: 2, scroll: true, 0, 100, 402, 700)
         let row = node(11, "button", "Row", "行", depth: 3, 0, 790, 402, 50)
-        XCTAssertEqual(OcclusionGeometry.drawnWithinOwnScroller(row, in: [list, row]).frame, row.frame)
+        XCTAssertEqual(OcclusionGeometry.drawnWithinOwnScroller(row, in: [list, row], paintOrderIsReal: false).frame, row.frame)
+    }
+
+    /// 深さだけで復元した偽の祖先(容器の中にその深さの兄弟が1つも居ない = 間引きで繋がっただけ)では切らない
+    func testUnconfirmedScrollerAncestorIsNotUsedForClipping() {
+        let picker = node(44, "scrollView", "MapStylePicker", nil, depth: 3, scroll: true, 8, 709, 386, 153)
+        let button = node(58, "button", nil, "航空写真", depth: 4, 278, 708, 118, 106)
+        // button だけでは picker の中の d4 の兄弟が1つ(自分)= 裏が取れない
+        XCTAssertEqual(OcclusionGeometry.drawnWithinOwnScroller(button, in: [picker, button], paintOrderIsReal: false).frame, button.frame)
     }
 
     func testThresholdIsPinned() {

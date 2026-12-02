@@ -723,9 +723,11 @@ final class MultiTargetCoordinator: Sendable {
         /// 対象ごとの「終わる見込みの時刻」の記憶[ms]。始めた・加わったときの見込みの早いほう(expectedFreeAt を見よ)
         var anchor: [String: Double] = [:]
         var dead: Set<Int> = []
-        /// 適合を確かめられなかった(終了 126 = 届かなかっただけ)マシン。dead と違い、他のマシンの子が終わるたびに1回だけ試し直す。
+        /// 適合を確かめられなかった(終了 122 = 届かなかっただけ)マシン。dead と違い、他のマシンの子が終わるたびに1回だけ試し直す。
         /// status は .finished のまま(試し直しで取り直せたときだけ .idle へ戻す)
         var unreachable: Set<Int> = []
+        /// 試し直しの最中のマシン(ロックを取り直している間)。**空になるまで run を終えない** —— 取り直したロックを誰も外せなくなる
+        var retrying: Set<Int> = []
         var active = 0
         var interrupted = false
         var cancelTimer: DynamicDispatcher.Cancel?
@@ -848,33 +850,52 @@ final class MultiTargetCoordinator: Sendable {
             log("⚠️ machine #\(machine) ended abnormally (exit \(exitCode)) while running \(unit); no further work goes to it")
         }
         if isOut { onMachineOut(machine, exitCode) }
-        retryUnreachable(excluding: machine)
+        // 先に今空いたマシンへ配り(ssh を待たせない)、そのあと試し直す。試し直しの間は run を終えない(`retrying`)
+        let candidates = beginRetry(excluding: machine)
         reconsider()
+        if !candidates.isEmpty {
+            retry(candidates)
+            reconsider()
+        }
     }
 
     /// 届かなかったマシンの試し直し。**時刻も定数も使わず、他のマシンの子が終わったという出来事だけで動く**
     /// (probeRemote が待たないのと同じ。待ちの根拠になる数字がこちらに無い)。1出来事につき1マシン1回。
     /// 未着手の対象でそのマシンに回せるものが無ければ、ロックを取り直さない(取っても使えず握るだけになる)。
     /// **ロックは待たずに1回だけ**(`DispatchPrelock.tryAcquire`。待つと全順序の外から循環待ちを作れる)
-    private func retryUnreachable(excluding justFinished: Int) {
-        let candidates: [Int] = state.withLock { s in
+    private func beginRetry(excluding justFinished: Int) -> [Int] {
+        state.withLock { s in
             guard !s.interrupted else { return [] }
-            return s.unreachable.filter { $0 != justFinished }.sorted().filter { m in
+            let picked = s.unreachable.filter { $0 != justFinished && !s.retrying.contains($0) }.sorted().filter { m in
                 s.unstarted.contains { id in
                     units[id]?.lanes[m] != nil && !s.launched.contains(Pair(unit: id, machine: m))
                         && !(units[id]?.pending().isEmpty ?? true)
                 }
             }
+            s.retrying.formUnion(picked)
+            return picked
         }
+    }
+
+    private func retry(_ candidates: [Int]) {
         for m in candidates {
             let name = machineLabels.indices.contains(m) ? machineLabels[m] : "#\(m)"
             log("==> retrying machine \(name): taking its dispatch lock once without waiting")
-            if tryReacquire(m) {
-                state.withLock { s in
-                    s.unreachable.remove(m)
-                    if s.status[m] == .finished { s.status[m] = .idle }
-                }
+            let taken = tryReacquire(m)
+            // 取れたあとに run が中断・終了していたら使わずその場で外す(外し損ねたロックが残る)
+            let kept = state.withLock { s -> Bool in
+                s.retrying.remove(m)
+                guard taken else { return false }
+                guard !s.interrupted, !s.finished else { return false }
+                s.unreachable.remove(m)
+                if s.status[m] == .finished { s.status[m] = .idle }
+                return true
+            }
+            if kept {
                 log("==> machine \(name) is back in the run")
+            } else if taken {
+                log("==> machine \(name) was reached but the run is ending; releasing its dispatch lock")
+                onMachineOut(m, RemoteDispatchExit.unreachable)
             } else {
                 log("==> machine \(name) is still out (its dispatch lock could not be taken without waiting); trying again after the next child finishes")
             }
@@ -928,7 +949,7 @@ final class MultiTargetCoordinator: Sendable {
                     for m in s.status.indices where s.status[m] == .idle { s.status[m] = .finished }
                 }
             }
-            if s.active == 0, !s.status.contains(.idle), s.cancelTimer == nil || s.interrupted {
+            if s.active == 0, s.retrying.isEmpty, !s.status.contains(.idle), s.cancelTimer == nil || s.interrupted {
                 s.cancelTimer?()
                 s.cancelTimer = nil
                 s.finished = true

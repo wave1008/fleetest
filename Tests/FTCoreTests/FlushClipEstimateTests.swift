@@ -49,4 +49,18 @@ final class FlushClipEstimateTests: XCTestCase {
         let elements = [mid, row(2, y: 208, h: 56), row(3, y: 264, h: 56)]
         XCTAssertNil(TapTargetGeometry.flushClipEstimate(of: container, element: mid, in: elements))
     }
+
+    /// 枠を詰めて出す木は Flutter の in-app だけ。他では縁に付いた低い行を見切れと読まない(寄せのドラッグを撃たない)
+    func testOnlyTheFlutterInAppTreeTrimsFrames() {
+        func make(_ app: AppUIFramework?, inApp: Bool) -> StepExecutor {
+            StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()), primaryCaptureOmitsSystemUI: inApp,
+                         isAndroid: false, tunables: RunTunables(), uiFramework: app)
+        }
+        XCTAssertTrue(make(.flutter, inApp: true).treeTrimsFramesToVisibleSlice)
+        XCTAssertFalse(make(.flutter, inApp: false).treeTrimsFramesToVisibleSlice)
+        XCTAssertFalse(make(.uikit, inApp: true).treeTrimsFramesToVisibleSlice)
+        XCTAssertFalse(make(.swiftUI, inApp: true).treeTrimsFramesToVisibleSlice)
+        XCTAssertFalse(make(.compose, inApp: true).treeTrimsFramesToVisibleSlice)
+        XCTAssertFalse(make(nil, inApp: true).treeTrimsFramesToVisibleSlice)
+    }
 }

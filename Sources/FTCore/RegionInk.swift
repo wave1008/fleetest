@@ -45,8 +45,11 @@ public enum RegionInk {
         return ratio
     }
 
-    /// frame(pt)領域の「いちばん暗い側と明るい側」のコントラスト比(WCAG の式 (L1+0.05)/(L2+0.05)・1〜21)。nil = 画像/領域が不正。
-    /// 両端は画素の 2% / 98% 点で取る(縁の1画素の黒・白に引っ張られない)。輝度は灰色の値を sRGB から線形へ戻して求める
+    /// frame(pt)領域の「背景と字」のコントラスト比(WCAG の式 (L1+0.05)/(L2+0.05)・1〜21)。nil = 画像/領域が不正、または背景以外の画素が無い。
+    /// 背景 = 最頻の灰色値。字 = 背景と違う画素のうち、背景から輝度がいちばん遠い値(背景と違う画素の 1% 以上が持つ値だけ = 縁の1画素の
+    /// 黒・白やノイズに引っ張られない)。**領域全体の百分位で両端を取らない**: 幅広い要素の短い文字は字の画素が 2% に届かず、
+    /// 両端が背景になって 1:1 = 偽の「薄い」になる。1% は背景と違う画素の中での割合なので、要素の広さに依らない。
+    /// 輝度は灰色の値を sRGB から線形へ戻して求める
     public static func contrastRatio(pngData: Data, frame: FTRect, screen: FTRect) -> Double? {
         guard let src = CGImageSourceCreateWithData(pngData as CFData, nil),
               let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
@@ -64,13 +67,23 @@ public enum RegionInk {
                                   bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
         ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let sorted = buf.sorted()
-        func luminance(_ v: UInt8) -> Double {
+        func luminance(_ v: Int) -> Double {
             let c = Double(v) / 255
             return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         }
-        let dark = luminance(sorted[Int(Double(sorted.count - 1) * 0.02)])
-        let light = luminance(sorted[Int(Double(sorted.count - 1) * 0.98)])
+        var histogram = [Int](repeating: 0, count: 256)
+        for v in buf { histogram[Int(v)] += 1 }
+        guard let background = histogram.indices.max(by: { histogram[$0] < histogram[$1] }) else { return nil }
+        let inkPixels = buf.count - histogram[background]
+        guard inkPixels > 0 else { return nil }
+        let minCount = max(1, inkPixels / 100)
+        let backgroundLuminance = luminance(background)
+        var farthest = backgroundLuminance
+        for v in histogram.indices where v != background && histogram[v] >= minCount {
+            let l = luminance(v)
+            if abs(l - backgroundLuminance) > abs(farthest - backgroundLuminance) { farthest = l }
+        }
+        let (light, dark) = (max(farthest, backgroundLuminance), min(farthest, backgroundLuminance))
         return (light + 0.05) / (dark + 0.05)
     }
 }

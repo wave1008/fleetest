@@ -560,7 +560,7 @@ final class DispatchPrelockTests: XCTestCase {
         XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"), "握っている機械を取り直した")
         XCTAssertFalse(prelock.tryAcquire(machine: "Unknown"), "印の無い機械を取った")
         XCTAssertTrue(tried.isEmpty)
-        prelock.release(machine: "M1Max", exitCode: 126)
+        prelock.release(machine: "M1Max", exitCode: RemoteDispatchExit.unreachable)
         refuse = true
         XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"))
         refuse = false
@@ -568,6 +568,37 @@ final class DispatchPrelockTests: XCTestCase {
         XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"), "取り直した後に二重に取った")
         prelock.releaseAll()
         XCTAssertTrue(released.contains("retaken:M1Max"), "取り直したロックを releaseAll が外していない: \(released)")
+    }
+
+    /// `releaseAll` の後の取り直しは何も取らない(run の終わりと並行した取り直しがロックを残さない)。
+    /// `closed` を外すと取れてしまい落ちる
+    func testTryAcquireAfterReleaseAllTakesNothing() {
+        var tried = 0
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { Self.keys($0) },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in (machine.host, { _ in }) },
+            tryAcquire: { machine in
+                tried += 1
+                return (machine.host, { _ in })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["M1Max"])
+        prelock.release(machine: "M1Max", exitCode: RemoteDispatchExit.unreachable)
+        prelock.releaseAll()
+        XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"))
+        XCTAssertEqual(tried, 0, "閉じた後にロックを取りに行った")
+    }
+
+    /// 取り直しは `--force-lock` で奪わない: 本番の `tryAcquire` の口は force を false で `take` へ渡す(ソース走査)
+    func testRetryPathNeverForcesTheLock() throws {
+        let path = #filePath.replacingOccurrences(of: "Tests/FleetestTests/DispatchPrelockTests.swift",
+                                                  with: "Sources/fleetest/DispatchPrelock.swift")
+        let src = try String(contentsOfFile: path)
+        XCTAssertTrue(src.contains("tryAcquire: { machine in try take(machine, waitLock: nil, force: false) }"),
+                      "取り直しが force: false で take を呼んでいない")
+        XCTAssertTrue(src.contains("acquire: { machine in try take(machine, waitLock: waitLockProvider(), force: forceLock) }"),
+                      "取得は run の forceLock を渡す")
     }
 
     // MARK: - 2つ目の run(この経路の存在理由)

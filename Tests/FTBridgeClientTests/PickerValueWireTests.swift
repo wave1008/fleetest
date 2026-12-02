@@ -54,7 +54,7 @@ final class PickerValueWireTests: XCTestCase {
     /// 1つ目の候補で値が動いても合わなければ、次の候補を別のリクエストで試す
     func testPickerSearchTriesNextCandidateWhenFirstOnlyMovedTheWheel() async throws {
         var sent: [String] = []
-        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock") { c in
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock", startingValue: "9 o’clock") { c in
             sent.append(c)
             return PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : "14 o’clock", tried: [c])
         }
@@ -65,7 +65,7 @@ final class PickerValueWireTests: XCTestCase {
 
     func testPickerSearchReportsLastReadValueAndAllTriedWhenNothingMatches() async throws {
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14") { c in
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { c in
                 PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : nil, tried: [c], note: "n-\(c)")
             }
             XCTFail()
@@ -79,7 +79,7 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchRunsAnotherRoundWhileTheValueKeepsMoving() async throws {
         var wheel = 9
         var sent: [String] = []
-        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14") { c in
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { c in
             sent.append(c)
             if c == "14 o’clock" { wheel = min(wheel + 1, 14) } else if wheel < 12 { wheel = min(wheel + 3, 12) }
             return PickerValueResponse(matched: nil, value: "\(wheel) o’clock", tried: [c])
@@ -92,15 +92,27 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchStopsWhenARoundEndsOnAValueSeenBefore() async throws {
         var sent = 0
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14") { c in
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "12 o’clock") { c in
                 sent += 1
                 return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
             }
             XCTFail()
         } catch DriverError.badResponse(_, let body) {
-            XCTAssertEqual(sent, 4)
+            XCTAssertEqual(sent, 2, "開始時の値から動かない = 1巡で止める")
             XCTAssertTrue(body.contains("(tried '14', '14 o’clock';"), body)
         }
+    }
+
+    // 開始時の値が分からない(nil)ときは従来どおり、1巡の終わりの値が2回目に現れて止まる
+    func testPickerSearchWithoutStartingValueStopsAfterTwoRounds() async throws {
+        var sent = 0
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: nil) { c in
+                sent += 1
+                return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
+            }
+            XCTFail()
+        } catch DriverError.badResponse { XCTAssertEqual(sent, 4) }
     }
 
     func testAndroidStepWire() async throws {

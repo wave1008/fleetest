@@ -93,7 +93,7 @@ extension RemoteDispatchTests {
     func testProbeFailureKeepsFailClosedAndCarriesTheReason() {
         let v = RemoteCompat.verdict(
             local: Self.localTool("abc"), remoteTool: nil,
-            remoteToolFailure: "ssh command failed (status 128): git -C /x rev-parse HEAD",
+            remoteToolFailure: "ssh command failed (status 128): git -C /x rev-parse HEAD", remoteToolFailureIsTransport: true,
             localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
         XCTAssertEqual(v.blocking.count, 2, "\(v.blocking)")
         XCTAssertTrue(v.blocking[0].contains("could not determine the remote value"), v.blocking[0])
@@ -106,8 +106,8 @@ extension RemoteDispatchTests {
     /// 分岐するので、照会の失敗がそこへ食い込むと「push していない」等の誤誘導になる
     func testProbeFailureDoesNotCollideWithTheAdvicePrefix() {
         let v = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out",
-            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "timed out"))
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out", remoteToolFailureIsTransport: true,
+            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "timed out", transport: true))
         XCTAssertEqual(v.blocking.filter { $0.hasPrefix("git revision") }.count, 1, "\(v.blocking)")
         XCTAssertEqual(v.blocking.filter { $0.hasPrefix("toolchain") }.count, 1, "\(v.blocking)")
         XCTAssertEqual(v.blocking.count, 4, "\(v.blocking)")
@@ -116,30 +116,50 @@ extension RemoteDispatchTests {
     /// 照会の失敗だけが原因なら「届かなかっただけ」(125 でなく 126 へ写す根拠)。失敗しなかった側に不一致が1つでもあれば違う
     func testUnreachableOnlyWhenEveryBlockingReasonIsAProbeFailure() {
         let allFailed = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "Connection timed out during banner exchange",
-            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "timed out"))
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "Connection timed out during banner exchange", remoteToolFailureIsTransport: true,
+            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "timed out", transport: true))
         XCTAssertTrue(allFailed.unreachableOnly, "\(allFailed.blocking)")
         XCTAssertFalse(allFailed.isCompatible, "fail-closed は変えない")
         let toolOnlyFailed = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out",
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out", remoteToolFailureIsTransport: true,
             localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
         XCTAssertTrue(toolOnlyFailed.unreachableOnly)
         // 照会が成功した側に実際の不一致があれば、届かなかった側があっても不一致として扱う
         let realMismatch = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out",
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out", remoteToolFailureIsTransport: true,
             localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 26.0"))
         XCTAssertFalse(realMismatch.unreachableOnly, "\(realMismatch.blocking)")
         let mismatchOnly = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: Self.remoteTool("def"), remoteToolFailure: nil,
+            local: Self.localTool("abc"), remoteTool: Self.remoteTool("def"), remoteToolFailure: nil, remoteToolFailureIsTransport: true,
             localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
         XCTAssertFalse(mismatchOnly.unreachableOnly)
         XCTAssertFalse(mismatchOnly.isCompatible)
     }
 
+    /// 向こうのコマンドが失敗しただけ(届いた上での失敗)の照会は「届かなかっただけ」にしない。1つでも届いた上の失敗が混ざれば違う
+    func testNonTransportProbeFailureIsNotUnreachable() {
+        let toolchainRan = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: Self.remoteTool("abc"), remoteToolFailure: nil,
+            remoteToolFailureIsTransport: true,
+            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "xcodebuild failed", transport: false))
+        XCTAssertFalse(toolchainRan.unreachableOnly, "\(toolchainRan.blocking)")
+        XCTAssertFalse(toolchainRan.isCompatible)
+        let toolRan = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "git failed",
+            remoteToolFailureIsTransport: false,
+            localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
+        XCTAssertFalse(toolRan.unreachableOnly)
+        let mixed = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out",
+            remoteToolFailureIsTransport: true,
+            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "xcodebuild failed", transport: false))
+        XCTAssertFalse(mixed.unreachableOnly)
+    }
+
     /// 値が揃っていれば失敗行は出ない(照会が成功した回に余計な行を足さない)
     func testProbeValuesMatchingYieldNoReasons() {
         let v = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: Self.remoteTool("abc"), remoteToolFailure: nil,
+            local: Self.localTool("abc"), remoteTool: Self.remoteTool("abc"), remoteToolFailure: nil, remoteToolFailureIsTransport: true,
             localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
         XCTAssertEqual(v.blocking, [])
         XCTAssertEqual(v.advisory, [])
@@ -148,7 +168,7 @@ extension RemoteDispatchTests {
     /// 照会が成功して製品版が同じ・build だけ違うなら ProbeOutcome 経由でも advisory になる
     func testProbeSameProductVersionDifferentBuildIsAdvisory() {
         let v = RemoteCompat.verdict(
-            local: Self.localTool("abc"), remoteTool: Self.remoteTool("abc"), remoteToolFailure: nil,
+            local: Self.localTool("abc"), remoteTool: Self.remoteTool("abc"), remoteToolFailure: nil, remoteToolFailureIsTransport: true,
             localToolchain: "Xcode 27.0 Build version 27A5228h / iphonesimulator 24A434",
             remoteToolchain: .value("Xcode 27.0 Build version 27A5231e / iphonesimulator 24A5423a"))
         XCTAssertEqual(v.blocking, [])

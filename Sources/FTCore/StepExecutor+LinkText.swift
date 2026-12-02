@@ -150,16 +150,25 @@ extension StepExecutor {
         return byFrame.count == 1 ? byFrame[0] : nil
     }
 
-    /// linkText は tap 本線の reachPastKeyboard を通らないのでここで断る。木で決めた点・OCR で決めた点の両方に掛ける
-    static func linkTextPointCoverRefusal(x: Double, y: Double, snapshot: SnapshotResponse) -> String? {
-        if CoordinateGuards.keyboardFrame(containing: x, y, in: snapshot) != nil {
-            return "the link lies under the software keyboard — close it first (hideKeyboard()), then tap again"
-        }
+    /// 撃つ点を覆うもの。判定だけを共有し、文言は呼び手が持つ(対処が呼び手ごとに違う)
+    enum PointCover { case keyboard, overlayWindow }
+
+    static func pointCover(x: Double, y: Double, snapshot: SnapshotResponse) -> PointCover? {
+        if CoordinateGuards.keyboardFrame(containing: x, y, in: snapshot) != nil { return .keyboard }
         let overlays = OverlayWindowOcclusion.resolve(reported: snapshot.overlayWindowFrames).frames
         if overlays.contains(where: { x >= $0.x && x <= $0.x + $0.width && y >= $0.y && y <= $0.y + $0.height }) {
-            return "the link lies under an overlay window drawn above the app — dismiss it first"
+            return .overlayWindow
         }
         return nil
+    }
+
+    /// linkText は tap 本線の reachPastKeyboard を通らないのでここで断る。木で決めた点・OCR で決めた点の両方に掛ける
+    static func linkTextPointCoverRefusal(x: Double, y: Double, snapshot: SnapshotResponse) -> String? {
+        switch pointCover(x: x, y: y, snapshot: snapshot) {
+        case .keyboard: return "the link lies under the software keyboard — close it first (hideKeyboard()), then tap again"
+        case .overlayWindow: return "the link lies under an overlay window drawn above the app — dismiss it first"
+        case nil: return nil
+        }
     }
 
     static func linkTextOCRUnsupportedMessage(linkText: String, element: ElementInfo) -> String {

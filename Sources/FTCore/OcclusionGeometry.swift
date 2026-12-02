@@ -28,7 +28,7 @@ public enum OcclusionGeometry {
         // **いちばん手前を返す**(DSL の `OcclusionSuspicion.covering` と揃えた)。配列順で最初の候補を
         // 返すと中間層を名指しして実際の最前面(タップを受け取った要素)を素通しする。塗り順が
         // 採れる場では最前面を計算できるので、当てずっぽうを残す理由が無い
-        let drawn = drawnWithinOwnScroller(element, in: elements)
+        let drawn = drawnWithinOwnScroller(element, in: elements, paintOrderIsReal: paintOrderIsReal)
         let isOccluder: (ElementInfo) -> Bool = { other in
             guard !excluded.contains(other.ref),
                   other.frame.x <= cx, cx <= other.frame.x + other.frame.width,
@@ -56,13 +56,9 @@ public enum OcclusionGeometry {
             let chain = [other] + TapTargetGeometry.ancestors(of: other, in: elements)
             if chain.indices.dropFirst().contains(where: { index in
                 let scroller = chain[index]
-                return scroller.scrollable == true
-                    && !(scroller.frame.x <= cx && cx <= scroller.frame.x + scroller.frame.width
+                return !(scroller.frame.x <= cx && cx <= scroller.frame.x + scroller.frame.width
                          && scroller.frame.y <= cy && cy <= scroller.frame.y + scroller.frame.height)
-                    && (TapTargetGeometry.hasSiblingsInside(at: other.depth, inside: scroller, in: elements)
-                        || TapTargetGeometry.hasSiblingsInside(at: chain[index - 1].depth, inside: scroller, in: elements))
-                    // 横一列の容器から上下にだけ外れた鎖の要素 = 間引きで繋がっただけの偽の親(outsideDeclaredScroller と同じ門)
-                    && !TapTargetGeometry.isOffTheRowAxis(chain[index - 1], of: scroller, in: elements)
+                    && isConfirmedScroller(at: index, inChain: chain, in: elements)
             }) { return false }
             // **容器の内側でも、原点へ潰れているだけなら描かれていない**。`isOutsideContainer` は容器の
             // **外**しか見ないため、容器の**原点にクランプ**された残骸(同じ原点の同 depth 兄弟が3つ以上=
@@ -403,6 +399,17 @@ public enum OcclusionGeometry {
         }
     }
 
+    /// `chain`(先頭 = 対象、以降は近い順の祖先)の `index` 番目が、**本当に鎖の下の要素を収める申告スクロール容器か**。
+    /// 祖先は depth から復元した推測で間引きに嘘をつかれるので、①容器の中にその深さの兄弟が2つ以上いること(対象の深さか直下の鎖の要素の深さ)
+    /// ②横一列の容器から上下にだけ外れた偽の親でないこと、で裏を取る(遮蔽物の鎖の判定と対象の枠の切り取りが共有する)
+    static func isConfirmedScroller(at index: Int, inChain chain: [ElementInfo], in elements: [ElementInfo]) -> Bool {
+        let scroller = chain[index]
+        return scroller.scrollable == true
+            && (TapTargetGeometry.hasSiblingsInside(at: chain[0].depth, inside: scroller, in: elements)
+                || TapTargetGeometry.hasSiblingsInside(at: chain[index - 1].depth, inside: scroller, in: elements))
+            && !TapTargetGeometry.isOffTheRowAxis(chain[index - 1], of: scroller, in: elements)
+    }
+
     /// 包むか・内側の入れ物かを見るときの描かれる部分の下限(要素の面積に対する割合)。**過半が描かれているときだけ**容器で切った枠を使う ——
     /// 細い帯まで切ると、行の下へ潜ったバーの中の背景が「内側の入れ物」に数えられ、本物の覆いが外枠に化ける(9177abc78 のレビュー)
     static let drawnShareForClipping = 0.5
@@ -411,8 +418,10 @@ public enum OcclusionGeometry {
     /// 過半(`drawnShareForClipping` 超)が描かれていないとき・容器が無いときは元の要素。
     /// 実測・Apple マップの地図モード: ボタン (278,708 118x106) が容器 #MapStylePicker (8,709 386x153) から右へ 2pt・上へ 1pt はみ出すだけで、
     /// 台を丸ごと囲む #Toolbar (8,641 386x224) を覆いと名指しした(タップは届いて checked になった)
-    static func drawnWithinOwnScroller(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo {
-        guard let scroller = TapTargetGeometry.ancestors(of: element, in: elements).first(where: { $0.scrollable == true }),
+    static func drawnWithinOwnScroller(_ element: ElementInfo, in elements: [ElementInfo], paintOrderIsReal: Bool) -> ElementInfo {
+        let chain = [element] + TapTargetGeometry.ancestors(of: element, in: elements, paintOrderIsReal: paintOrderIsReal)
+        guard let scroller = chain.indices.dropFirst().first(where: { isConfirmedScroller(at: $0, inChain: chain, in: elements) })
+                .map({ chain[$0] }),
               let visible = ScrollGeometry.intersection(element.frame, scroller.frame) else { return element }
         let area = element.frame.width * element.frame.height
         guard area > 0, visible.width * visible.height > area * drawnShareForClipping else { return element }
