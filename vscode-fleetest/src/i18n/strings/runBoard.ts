@@ -29,9 +29,9 @@ export const runBoardStrings = {
   "runBoard.machineUnknown": { ja: "実行状況を観測できていません", en: "Run status not observed" },
   "runBoard.issuerRun": { ja: "{issuer} の run", en: "{issuer}'s run" },
   // ジョブ(run の上の1階層。ProtocolVersion 76)。見出しの行の数・経過と、数のホバーの一覧
-  "runBoard.jobDone": { ja: "run 済 {done}/{total}", en: "{done}/{total} runs done" },
+  "runBoard.jobDone": { ja: "run進捗 {done}/{total}", en: "Run progress {done}/{total}" },
   "runBoard.jobRunning": { ja: "実行中 {count}", en: "{count} running" },
-  "runBoard.jobPending": { ja: "待機 {count}", en: "{count} waiting" },
+  "runBoard.jobPending": { ja: "待機中 {count}", en: "{count} waiting" },
   "runBoard.jobFailedTip": { ja: "失敗した run の数", en: "Failed runs" },
   "runBoard.jobPendingTip": { ja: "待機中の run({count} 本)", en: "Waiting runs ({count})" },
   "runBoard.jobAllTip": { ja: "run の一覧({count} 本・済 {done})", en: "All runs ({count}, {done} done)" },

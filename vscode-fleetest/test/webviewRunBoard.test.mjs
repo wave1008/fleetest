@@ -1001,28 +1001,21 @@ test("マシン名は独立した列に入り、列の幅はいちばん長い�
   assert.equal(machineWidth(), "118px", "機械が消えても縮めない(縮めると全行のプロジェクト名が動く)");
 });
 
-// 経過の列の右の罫線(ユーザー決定 2026-11-28)。線だけで掴めない。x は境目 + 経過の列の箱の幅で、
-// **.run-board-col-time の min-width と padding-left と同じ式**(片方だけ変えると線と列が割れる)。jsdom は CSS を読まないのでテキストで押さえる
-test("経過の列の右に罫線を引き、位置は経過の列の幅と同じ式で決める", (t) => {
+// 縦の罫線は見せない(ユーザー決定 2026-12-02)。経過の列の右の罫線は置かず、2カラムの境目は掴む相手なので
+// 載せた・掴んだ間だけ線を出す。jsdom は CSS を読まないのでテキストで押さえる
+test("縦の罫線は出さず、境目の線は載せた・掴んだ間だけ出す", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
-  const line = document.getElementById("run-board-time-line");
-  assert.ok(line, "罫線の要素が無い");
-  assert.equal(line.getAttribute("aria-hidden"), "true", "掴む相手ではない = separator にしない");
-  assert.equal(line.parentElement, document.getElementById("run-board-split").parentElement, "境目と同じ基準で置く");
+  assert.equal(document.getElementById("run-board-time-line"), null, "経過の列の右の罫線は置かない");
+  assert.ok(document.getElementById("run-board-split"), "境目(掴む相手)は残す");
   const css = readFileSync(new URL("../src/webview/monitor/style.css", import.meta.url), "utf8");
   const block = (selector) => {
     const start = css.indexOf("\n" + selector + " {");
     assert.notEqual(start, -1, selector + " の宣言が見つからない");
     return css.slice(start, css.indexOf("}", start));
   };
-  const lineDecl = block(".run-board-time-line");
-  assert.match(lineDecl, /left:\s*calc\(8px \+ var\(--rb-left, 25%\) \+ max\(4ch \+ 16px, var\(--rb-time, 0px\)\)\)/);
-  assert.match(lineDecl, /pointer-events:\s*none/);
-  const timeDecl = block(".run-board-col-time");
-  assert.match(timeDecl, /min-width:\s*max\(4ch, var\(--rb-time, 0px\) - 16px\)/, "経過の列の幅の式が変わったら罫線の式も直す");
-  assert.match(timeDecl, /padding:\s*0 8px;/, "経過の列の左右の余白が変わったら罫線の式も直す");
-  assert.match(css, /\.run-board\[data-collapsed="true"\] \.run-board-time-line/, "畳んでいる間は消す");
+  assert.match(block(".run-board-split::before"), /background-color:\s*transparent;/, "普段は線を見せない");
+  assert.match(css, /\.run-board-split:hover::before,\s*\n\.run-board-split\.dragging::before \{\s*\n\s*background-color:\s*var\(--vscode-focusBorder/, "載せた・掴んだ間だけ出す");
 });
 
 test("境目は端まで引き切れない(左右どちらも 80px は残す)", (t) => {
@@ -1391,10 +1384,10 @@ test("ジョブ: 数(run 済・失敗・実行中・待機)と経過だけを見
     "タコメーターの右");
   assert.equal(head.querySelector(".run-board-job-title").textContent, "", "ジョブが1つなら題名は出さない");
   const lead = head.querySelector(".run-board-job-lead").textContent;
-  assert.match(lead, /run 済 4\/8/);
+  assert.match(lead, /run進捗 4\/8/);
   assert.match(lead, /❌1/);
   assert.match(lead, /実行中 1/);
-  assert.match(lead, /待機 3/, "pending + 未知の state");
+  assert.match(lead, /待機中 3/, "pending + 未知の state");
   assert.match(head.querySelector(".run-board-job-elapsed").textContent, /^12:4\d$/);
   assert.equal(runRows(document).length, 1, "run の行はマシンの行のまま");
 });
@@ -1413,7 +1406,7 @@ test("ジョブ: 「待機 N」にマウスを載せると、待機中の run �
   const done = jobFixture();
   done.runs = done.runs.map((run) => ({ ...run, state: "passed" }));
   post(window, monitorRunsMessage({ jobs: [done] }));
-  assert.match(jobHeadsOf(document)[0].querySelector(".run-board-job-lead").textContent, /run 済 8\/8/, "見出しの数は残る");
+  assert.match(jobHeadsOf(document)[0].querySelector(".run-board-job-lead").textContent, /run進捗 8\/8/, "見出しの数は残る");
   assert.equal(jobHeadsOf(document)[0].querySelector(".run-board-job-count-pending").getAttribute("data-hover-tip"), null);
 });
 

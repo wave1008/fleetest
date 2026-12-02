@@ -395,12 +395,10 @@ function renderDevicesPanel(): string {
         <span id="run-board-tachometer" class="run-board-tachometer"></span>
       </div>
       <div id="run-board-rows" class="run-board-rows"></div>
-      <!-- 2カラムの境目(ユーザー決定)。マウスで幅を変える。**見出し行には掛けない**
+      <!-- 2カラムの境目(ユーザー決定)。マウスで幅を変える。線は普段は見せず、載せた・掴んだ間だけ出す。**見出し行には掛けない**
            ので top は runBoard.js が測ったヘッダの高さ(--rb-head)。飾りではなく掴む相手なので
            role="separator"(向きは縦) -->
       <div id="run-board-split" class="run-board-split" role="separator" aria-orientation="vertical" aria-label="${t("panels.runBoard.splitAriaLabel")}"></div>
-      <!-- 経過の列の右の罫線(ユーザー決定)。線だけで掴めない(列の幅は中身で決まる) -->
-      <div id="run-board-time-line" class="run-board-time-line" aria-hidden="true"></div>
     </div>
 
     <div id="banner" class="banner"></div>

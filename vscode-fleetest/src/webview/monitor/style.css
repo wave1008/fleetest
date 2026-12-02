@@ -909,27 +909,15 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: var(--vscode-widget-border, rgba(127, 127, 127, 0.35));
+  /* 縦の罫線は見せない(ユーザー決定)。掴む相手なので、載せた・掴んだ間だけ下の規則で出す */
+  background-color: transparent;
 }
 .run-board-split:hover::before,
 .run-board-split.dragging::before {
   background-color: var(--vscode-focusBorder, #007acc);
 }
-/* 経過の列(.run-board-col-time)の右の罫線(ユーザー決定)。色・見出し行に掛けないのは境目と同じ。
-   x は境目 + 経過の列の箱の幅(**.run-board-col-time の min-width + 左右の padding 8px×2 と同じ式**。片方だけ変えない)。
-   掴めない = pointer-events: none(列の幅は中身で決まる) */
-.run-board-time-line {
-  position: absolute;
-  top: var(--rb-head, 28px);
-  bottom: 0;
-  left: calc(8px + var(--rb-left, 25%) + max(4ch + 16px, var(--rb-time, 0px)));
-  width: 1px;
-  background-color: var(--vscode-widget-border, rgba(127, 127, 127, 0.35));
-  pointer-events: none;
-}
 /* 畳んでいる間は列が見えないので掴む相手も無い */
-.run-board[data-collapsed="true"] .run-board-split,
-.run-board[data-collapsed="true"] .run-board-time-line {
+.run-board[data-collapsed="true"] .run-board-split {
   display: none;
 }
 /* ジョブ(run の上の1階層)。数と経過だけを見出しの行(.run-board-header-jobs)に出す */
@@ -967,6 +955,10 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+/* 「実行中」の前だけ離す(ユーザー決定)。gap の 8px に足して 16px = 進捗・失敗のまとまりと実行中・待機のまとまりを分ける */
+.run-board-job-lead > .run-board-job-count-running {
+  margin-left: 8px;
 }
 .run-board-job-elapsed {
   color: var(--vscode-descriptionForeground);
