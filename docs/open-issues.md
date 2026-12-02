@@ -26,17 +26,35 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 6 | OI-473・OI-474・OI-477・OI-481・OI-482・OI-483 |
-| 要判断 | 直し方の選択をユーザーが決めるもの | 1 | OI-480 |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-474 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 4 | OI-473・OI-477・OI-481・OI-482 |
+| 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 23 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
-| 据え置き | 直さないと決めたもの。症状が出たら見直す | 45 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466 |
+| 据え置き | 直さないと決めたもの。症状が出たら見直す | 46 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466・OI-480 |
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
+### OI-474 iOS の Compose Multiplatform の範囲スライダーで、つまみを名指して `setSliderValue` すると1段で値を飛び越し、合わせられない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 着手可
+- 運用: 回避不可 — CMP の範囲スライダーの値を変えて確かめるシナリオは書けない(Flutter はつまみを `#range_slider >> .slider[n]` で合わせられる)
+- 優先度: 低 — 赤になる側で、失敗文が飛び越しを言う
+
+出典: シナリオ作成の評価 14回目(2026-12-02・`_work/scen-eval-20261202/`)の ip_e2ex_cmp・r3_e2ex_flutter_ios(範囲スライダーへの `setSliderValue` が両モードで赤)。測った記録は `_work/oi-measure-20261202/NOTES.md`
+- 直したところ(2026-12-02): xcuitest の添え書きがフレームワークを Flutter と決めつけていた → 自前描画一般の言い方に。入れ物を指した曖昧の断りに、つまみの書き方を並べる
+  (子なら `#id >> .slider[n]`・兄弟ならラベル。DSL と MCP)。Flutter の inapp-boost は `#range_slider >> .slider[1]` / `[2]` で 30% / 70% に合った
+- 残り(観測): E2EX-CMP の inapp-boost で `setSliderValue("範囲の先頭", 30)` が `the slider stopped at '80.0', not 30: one step moves it from '20.0' to '80.0', past the value`。
+  CMP の木ではつまみが入れ物の兄弟で `slider "範囲の先頭" value="20.0"`・`slider "範囲の末尾" value="80.0"`
+- 原因(2026-12-02 に観測): 失敗時の木で `slider "範囲の先頭" value="80.0" (298,408 24x44)`・`slider "範囲の末尾" value="80.0"`・`staticText "range=80-80"` = 読み違いではなく、
+  アクセシビリティの増分1回で始点のつまみが終点のつまみの値まで実際に動いた(264ms・帯のタップは撃っていない)。アプリの値も 80-80 のまま残る
+- 次の一手: 1段で飛び越すつまみ(増分が使えない)は、つまみを狙った位置へドラッグして合わせる(位置は帯の枠とつまみの幅から。自前描画は `dragWithFallback`)。
+  範囲スライダーの帯のタップは近いほうのつまみを動かすので使わない
+- 検証の所要(2026-12-02): 名指しの確かめ(Flutter・CMP 各1本)約5分・直しの確かめ約3分・1段の飛び越しの確かめ(失敗時の木を読む)約5分
+
 ## 要測定
 ### OI-473 iOS の xcuitest モード(と MCP)で、キーボードで縮んだメニューの台の縁で一部だけ見える項目を押すと ✅ のまま効かない
 - 状態: 再現済み
@@ -51,22 +69,6 @@
 - 次の一手: 点を使う前に、①画面の切り替えの途中の木で門が開く形 ②子(リンク・ボタン・クリアボタン)のある行・欄 ③中心が押せないのに点が子の上に来る形 を、SUT で XCTest の点と実際に効いた先で測り、効かない側の形を見分けられるか確かめる(MN-108)。見分けられなければ点は使わず、台の縁の項目は断る側を検討する
 - 検証の所要: 直しと回帰・退行の切り分けで約 3 時間(回帰 36.5 分・対照の MCP で約 5 分・直しの確かめ両モード各 1 分)
 - 評価 14回目(12/02・s_files_ios・MCP): 「ファイル」の長押しメニューの「削除」で `refusing tap [417]: XCUITest reports that no part of button "削除" can be touched … scroll that list until the target is shown (ft_scroll_to)` → 案内どおりの `ft_scroll_to` が 29 秒(払い 2・ドラッグ 2)で 1pt も動かず `NOT hittable at its position … hidden under a bar or overlay`。メニューは送れない固定の台で、案内が効かない形(作成者の観測は報告の文だけ)。同じ画面の `ft_hide_keyboard` も `tapping (293, 574) above the keyboard did not close it`
-
-### OI-474 iOS の Compose Multiplatform の範囲スライダーで、つまみを名指して `setSliderValue` すると1段で値を飛び越し、合わせられない
-- 状態: 再現済み
-- 確認: 9177abc78(2026-12-02)
-- 属性: 要測定
-- 運用: 回避不可 — CMP の範囲スライダーの値を変えて確かめるシナリオは書けない(Flutter はつまみを `#range_slider >> .slider[n]` で合わせられる)
-- 優先度: 低 — 赤になる側で、失敗文が飛び越しを言う
-
-出典: シナリオ作成の評価 14回目(2026-12-02・`_work/scen-eval-20261202/`)の ip_e2ex_cmp・r3_e2ex_flutter_ios(範囲スライダーへの `setSliderValue` が両モードで赤)。測った記録は `_work/oi-measure-20261202/NOTES.md`
-- 直したところ(2026-12-02): xcuitest の添え書きがフレームワークを Flutter と決めつけていた → 自前描画一般の言い方に。入れ物を指した曖昧の断りに、つまみの書き方を並べる
-  (子なら `#id >> .slider[n]`・兄弟ならラベル。DSL と MCP)。Flutter の inapp-boost は `#range_slider >> .slider[1]` / `[2]` で 30% / 70% に合った
-- 残り(観測): E2EX-CMP の inapp-boost で `setSliderValue("範囲の先頭", 30)` が `the slider stopped at '80.0', not 30: one step moves it from '20.0' to '80.0', past the value`。
-  CMP の木ではつまみが入れ物の兄弟で `slider "範囲の先頭" value="20.0"`・`slider "範囲の末尾" value="80.0"`
-- 未観測: 1段が 20 → 80 になる理由(in-app ブリッジのアクセシビリティの増分を CMP の範囲スライダーがどう受けるか・帯のタップへ落ちたか)
-- 次の一手: 同じ画面で trace(合わせ方の段 = accessibility か帯のタップか)と、1段ごとの値を採る
-- 検証の所要(2026-12-02): 名指しの確かめ(Flutter・CMP 各1本)約5分・直しの確かめ約3分
 
 ### OI-477 はみ出した対象・覆いの警告(`straddles the edge of its scroll container`・`the target's centre is covered by …`)が、実際に押せた回にも出る
 - 状態: 再現済み
@@ -85,7 +87,10 @@
   見分けの候補: 覆いと名指した要素が対象の属するスクロール容器ごと囲む = 台の入れ物(本物の覆い = 一覧の行に掛かる下のバーは行の容器を囲まない)。MN-108 の確かめ(コーパスと sutstore_ios の本物の覆い)が要る
   ② 縁: ボタンは 「#MapStylePicker」 から右へ 2pt・上へ 1pt はみ出すだけ(中心は容器の奥)で「straddles the edge … may land on a neighbouring row」
   ③ Duo の「top 317」は in-app ブリッジの `keyWindow().safeAreaInsets.top` の申告そのもの。Duo のその時の開閉状態で 317 だったかは未確認
-- 検証の所要(2026-12-02): MCP で再現と木の読み 約12分
+- 直した(2026-12-02): ① 対象が自分のスクロール容器から少しだけはみ出す形は、容器の中に描かれる部分(過半が描かれるときだけ)で「包むか・内側の入れ物か」を見る
+  (`OcclusionGeometry.drawnWithinOwnScroller`)。実アプリのコーパスの件数は変わらず(SweepHarnessTests の基準値のまま)、マップの DSL の run で「covered by #Toolbar」が消えた
+- 残り: ② 1〜2pt のはみ出しで「straddles the edge」・DSL は「nudged … but it is not fully inside」の注記(横のはみ出しは縦の寄せで直らない)③ Duo の上端 317pt
+- 検証の所要(2026-12-02): MCP で再現と木の読み 約12分・①の直しとコーパスの突き合わせ・デバイスの確かめ 約20分
 
 ### OI-481 Apple マップ(iPad)の地図モードのメニュー(ポップアップ)が木に出ず、項目を押せない
 - 状態: 再現済み
@@ -117,10 +122,12 @@
   xcuitest モードは `unfold` の直後の launchApp で XCUITest のランナーが落ち(Duo を起こし直した直後でも同じ・OI-184/450 の系統)、開いた画面の送りまで届かず測れなかった
 - 検証の所要(2026-12-02): 約14分(Duo の起こし直しを含む)
 
+## 要判断
+## 木に材料なし
 ### OI-483 xcuitest モードで、Simulator のキーボードが日本語のかなのとき、`type` が欄に何も入れないまま注記付きの ✅ になる
 - 状態: 再現済み
 - 確認: 9177abc78(2026-12-02)
-- 属性: 要測定
+- 属性: 木に材料なし
 - 運用: 要注意 — 打った後に欄の値を確かめれば赤になる。既定の inapp-boost では起きない。台のキーボードを英字にしておけば避けられる
 - 優先度: 中 — 失敗文から原因(キーボードの配列)が読めない
 
@@ -134,28 +141,9 @@
 - 測定(2026-12-02・Duo -02 の設定を一時的にかなへ戻して測り、元へ戻した): inapp-boost は `type("#field_search", "abcdefghi")` で欄が "abcdefghi" になった(かなでも打てる)。
   xcuitest モードは欄が空のまま `type` が ✅(`when read back right after typing, the field did not show the typed text, while the screen outside it changed — taken as the app consuming the input … not re-sent`)。
   保存された木はアプリの要素だけで、キーボード(配列)は出ていない
-- 次の一手: xcuitest モードの type の最中に XCUITest の木のキーボードのキー(かなのキー)を読めるかを測り、読めれば「アプリが入力を使った」と読む前にかなの配列を名指す
+- 材料(2026-12-02 に確認): XCUITest ランナーの木はキーボードとキーの要素を除く(`BridgeRouter+Snapshot.swift` の `.keyboard` / `.key` = 枠だけ keyboardFrame に残す)。xcuitest モードには in-app ブリッジが無いので入力の方式も聞けない = 配列を言う材料が木に無い
+- 次の一手: ランナーが打つ前後にキーボードの種類(キーの並び・入力方式の言語)を申告する口を足す(ブリッジの版が上がる)。「打った後に欄が空のまま・外が変わった = アプリが入力を使った」の読みがかな以外でも誤った緑になるかも併せて見る
 
-## 要判断
-### OI-480 Pixel 4a(実機)の Chrome で、ページの本文が a11y の木にも DOM にも出ない
-- 状態: 再現済み
-- 確認: 9177abc78(2026-12-02)
-- 属性: 要判断
-- 運用: 回避不可 — 検証が URL 欄の値だけになり、本文の描画が壊れても緑になりうる
-- 優先度: 中 — ブラウザの本文を確かめるシナリオが実機の Chrome で書けない
-
-出典: 評価 14回目の s_wn_chrome_4a(weathernews.jp・example.com)
-- 観測: `the browser published no page content to the accessibility tree at all — not even a webView container, only its own chrome` が毎回。`waitFor` は 3 秒変化が無いと早く諦める
-- 未観測: DOM への退避(DS-20)が働かない理由(Chrome の DevTools の口が開いていないか・退避の条件に入らないか)。Emulator の Chrome では同じ評価の s_yahoo_chrome_and が本文を読めている
-- 次の一手: 4a で `fleetest snapshot` と DOM の口(`adb forward` の devtools)を確かめ、退避の判定の記録を採る
-- 測定(2026-12-02・MCP): 4a で `ft_open_url https://example.com/` の後 13 秒・読み直し 2 回とも Chrome の外枠だけ(絵では本文が描かれている)。
-  4a = Android 13・Chrome 158.0.8127.44 / Emu -05 = Android 17・Chrome 149.0.7827.5(Emu は評価で本文を読めた)。どちらも `enabled_accessibility_services` は null。
-  DOM の退避(WebViewDOMFallback)はアプリ自身の WebView だけが対象で、非 debuggable の端末の Chrome は devtools のソケットを開かない(コードで確認)
-- 追加の測定(2026-12-02): Pixel 3a(Android 12・Chrome 158.0.8127.42)でも同じく本文が出ない = 実機の 2 台(Android 12・13)で再現。利用者向けの注意(webview の「Android 実機の Chrome」の節・known_caveats)に、アドレスバーの値と画面の比較で確かめる・Emulator で回す、を書いた
-- 判断が要ること: 版か実機かを分けるには、Emulator の Chrome を 158 へ上げる必要がある(Play ストアのサインインか外部の APK = 無人では行わない)
-- 検証の所要(2026-12-02): 約6分
-
-## 木に材料なし
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)
 - 状態: 再現済み
 - 確認: 9d0cc0598(2026-11-30)
@@ -794,6 +782,23 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 評価 14回目(12/02): duo_swiftui(Duo -02・作成)で `ft_fold unfold` の直後に `Lost connection to the application` → `the simulator's SpringBoard is not running (launchctl lists it with no pid)` のまま数分戻らず(無人の作成では Simulator を起動し直せない)。本番の Duo@M1Ultra(m1ultra-duomix)でも `unfold` が `devicectl reports 0 active built-in displays` で赤・別の回は Duo のブリッジが落ちて離脱。作成側は評価の構成の誤り(ランナーの持ち主の取り違え)が重なっていて切り分けられていない
 
 ## 据え置き
+### OI-480 Pixel 4a(実機)の Chrome で、ページの本文が a11y の木にも DOM にも出ない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 据え置き
+- 運用: 回避不可 — 検証が URL 欄の値だけになり、本文の描画が壊れても緑になりうる
+- 優先度: 中 — ブラウザの本文を確かめるシナリオが実機の Chrome で書けない
+
+出典: 評価 14回目の s_wn_chrome_4a(weathernews.jp・example.com)
+- 観測: `the browser published no page content to the accessibility tree at all — not even a webView container, only its own chrome` が毎回。`waitFor` は 3 秒変化が無いと早く諦める
+- 未観測: DOM への退避(DS-20)が働かない理由(Chrome の DevTools の口が開いていないか・退避の条件に入らないか)。Emulator の Chrome では同じ評価の s_yahoo_chrome_and が本文を読めている
+- 次の一手: 4a で `fleetest snapshot` と DOM の口(`adb forward` の devtools)を確かめ、退避の判定の記録を採る
+- 測定(2026-12-02・MCP): 4a で `ft_open_url https://example.com/` の後 13 秒・読み直し 2 回とも Chrome の外枠だけ(絵では本文が描かれている)。
+  4a = Android 13・Chrome 158.0.8127.44 / Emu -05 = Android 17・Chrome 149.0.7827.5(Emu は評価で本文を読めた)。どちらも `enabled_accessibility_services` は null。
+  DOM の退避(WebViewDOMFallback)はアプリ自身の WebView だけが対象で、非 debuggable の端末の Chrome は devtools のソケットを開かない(コードで確認)
+- 追加の測定(2026-12-02): Pixel 3a(Android 12・Chrome 158.0.8127.42)でも同じく本文が出ない = 実機の 2 台(Android 12・13)で再現。利用者向けの注意(webview の「Android 実機の Chrome」の節・known_caveats)に、アドレスバーの値と画面の比較で確かめる・Emulator で回す、を書いた
+- 据え置き(2026-12-02 ユーザー決定): 版か実機かを分けるには Emulator の Chrome を 158 へ上げる必要がある(Play ストアのサインインか外部の APK)。利用者向けの注意(webview の「Android 実機の Chrome」の節)に対処を書いたので測らない。見直すのは実機の Chrome で中身を確かめたい要望が出たとき
+- 検証の所要(2026-12-02): 約6分
 
 ### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(部品が外側の箱を値の無いアクセシビリティの要素にして、中のスライダーを隠す)
 - 状態: 再現済み

@@ -28,6 +28,7 @@ public enum OcclusionGeometry {
         // **いちばん手前を返す**(DSL の `OcclusionSuspicion.covering` と揃えた)。配列順で最初の候補を
         // 返すと中間層を名指しして実際の最前面(タップを受け取った要素)を素通しする。塗り順が
         // 採れる場では最前面を計算できるので、当てずっぽうを残す理由が無い
+        let drawn = drawnWithinOwnScroller(element, in: elements)
         let isOccluder: (ElementInfo) -> Bool = { other in
             guard !excluded.contains(other.ref),
                   other.frame.x <= cx, cx <= other.frame.x + other.frame.width,
@@ -86,9 +87,10 @@ public enum OcclusionGeometry {
             // (実測・Apple マップの「時間とオプション」: 行 y=831..883 が画面 874 を越え、#Toolbar (0,62 402x812) を覆いと
             // 名指しした。タップは行に届き checked になった)。**外枠の推定(`enclosesAnInnerWrapper`)には掛けない** —— 描かれた
             // 部分は細い帯になりうるので、行の下へ潜ったタブバーの中の背景が「内側の入れ物」に数えられ、本物の覆いが外枠に化ける(レビューで指摘・実例は未観測)
-            let wrapsWhole = TapTargetGeometry.contains(other.frame, element.frame)
+            // 包むかは**自分のスクロール容器の中に描かれる部分**で見る(`drawnWithinOwnScroller`。大半が描かれているときだけ)
+            let wrapsWhole = TapTargetGeometry.contains(other.frame, drawn.frame)
             guard wrapsWhole || TapTargetGeometry.contains(
-                other.frame, ScrollGeometry.intersection(element.frame, screen) ?? element.frame) else { return true }
+                other.frame, ScrollGeometry.intersection(drawn.frame, screen) ?? drawn.frame) else { return true }
             // **奥にある相手は覆えない**(drawnAbove。z があればそれ、無ければ木の順序)。これが無いと
             // **視覚的には親だが木では兄弟**のラッパーが遮蔽物になる(実測・Apple マップの1画面目:
             // 検索バーが中のボタンを覆っていると誤報し、タップは正常だった)
@@ -114,7 +116,7 @@ public enum OcclusionGeometry {
             //   カード:  HomeView ⊃ MapsSearchBar ⊃ userProfileButton → 外枠として外す
             // **depth からの親復元は使えない**(中間ノードはフィルタで落ちる。実測ではアバターの「親」が
             // 無関係なシートグラバーになっていた)
-            if wrapsWhole, enclosesAnInnerWrapper(of: element, candidate: other, in: elements) { return false }
+            if wrapsWhole, enclosesAnInnerWrapper(of: drawn, candidate: other, in: elements) { return false }
             // **画面規模の相手だけが容器**。完全包含でも面積が画面の fullScreenContainerAreaRatio 未満なら
             // 容器ではなく遮蔽 —— 面積を見ずに「包む相手はみな容器」とすると app bar の下に潜った行が
             // 丸ごと無警告になっていた(実測: 閉じるボタンを包む相手が画面そのものの Toolbar だった)
@@ -399,6 +401,24 @@ public enum OcclusionGeometry {
                   TapTargetGeometry.contains(candidate.frame, inner.frame) else { return false }
             return inner.frame.width * inner.frame.height < candidateArea
         }
+    }
+
+    /// 包むか・内側の入れ物かを見るときの描かれる部分の下限(要素の面積に対する割合)。**過半が描かれているときだけ**容器で切った枠を使う ——
+    /// 細い帯まで切ると、行の下へ潜ったバーの中の背景が「内側の入れ物」に数えられ、本物の覆いが外枠に化ける(9177abc78 のレビュー)
+    static let drawnShareForClipping = 0.5
+
+    /// 対象を**いちばん近い申告スクロール容器の枠で切った**要素(容器は自分の枠の外に中身を描かない = 幾何で決まる事実)。
+    /// 過半(`drawnShareForClipping` 超)が描かれていないとき・容器が無いときは元の要素。
+    /// 実測・Apple マップの地図モード: ボタン (278,708 118x106) が容器 #MapStylePicker (8,709 386x153) から右へ 2pt・上へ 1pt はみ出すだけで、
+    /// 台を丸ごと囲む #Toolbar (8,641 386x224) を覆いと名指しした(タップは届いて checked になった)
+    static func drawnWithinOwnScroller(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo {
+        guard let scroller = TapTargetGeometry.ancestors(of: element, in: elements).first(where: { $0.scrollable == true }),
+              let visible = ScrollGeometry.intersection(element.frame, scroller.frame) else { return element }
+        let area = element.frame.width * element.frame.height
+        guard area > 0, visible.width * visible.height > area * drawnShareForClipping else { return element }
+        var clipped = element
+        clipped.frame = visible
+        return clipped
     }
 
     private static func sameFrame(_ a: FTRect, _ b: FTRect) -> Bool {
