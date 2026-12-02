@@ -121,9 +121,11 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   can operate that device in place (**Back** leaves the single-device view: it restores the selection you had before
   "Select only this device", or clears the selection if there was none). On the screen, **click taps**, **Command(⌘)+click double-taps**,
   **holding 500ms or more long-presses**, **dragging swipes** and **Option(⌥)+drag traces the exact finger
-  path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). Next to the enlarged screen you get the same
+  path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). The pane next to the enlarged screen switches with the **"Elements & Ops"** and **"Run Log"** tabs under ←.
+  "Elements & Ops" has the same
   **element list** (Refresh re-reads it; "Show bounding boxes", next to the device count in the header, overlays frames on the screen;
-  long rows scroll sideways) and **operation log**, and **text to type** (Enter sends) sits right below the enlarged screen. Selecting a device does not connect to it, so the
+  long rows scroll sideways) and **operation log**. "Run Log" shows that device's run log (the same content as the run log view below;
+  keep it open to watch both at once). **Text to type** (Enter sends) sits right below the enlarged screen. Selecting a device does not connect to it, so the
   element list appears after your first operation or Refresh (or right away when "Show bounding boxes" is on; that switch starts off each time the panel opens). The operation log is kept per device. Its right-hand column shows the DSL line
   for each operation as you would write it in a scenario; click it to copy. Pressing a button or another operable element gives a
   selector line (`tap("#login")` and so on), and the operation column shows that selector too (`Tap: Log in("#login")`). Pressing a

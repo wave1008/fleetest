@@ -166,7 +166,9 @@ test("1台選択の間に届いた行は実行ログビューのレーンに出�
   assert.deepEqual(lines(body), ["line A"]);
   post(window, { type: "runEvent", action: { type: "line", laneId: "d1", text: "line B" } });
   assert.deepEqual(lines(body), ["line A"], "選択していない台の行は出ない");
-  assert.equal(document.querySelectorAll("#preview-grid .lane-line").length, 0, "グリッドビューにはログの行を置かない");
+  // ログの本体は実行ログビューのレーン。グリッドビューに出るのは1台表示の「実行ログ」タブの写しだけ(拡大表示の絵の側には置かない)
+  assert.equal(document.querySelectorAll("#preview-grid .lane-preview .lane-line").length, 0, "拡大表示にはログの行を置かない");
+  assert.deepEqual(lines(document.getElementById("grid-live-runlog-list")), ["line A"], "1台表示の実行ログのタブは同じ行の写し");
 });
 
 // ---- ④: 見出し行クリックで畳める・もう一度で戻る ----

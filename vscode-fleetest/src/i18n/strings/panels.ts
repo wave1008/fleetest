@@ -471,6 +471,8 @@ export const panelsStrings = {
     en: "Open the app switcher (task list)",
   },
   "panels.live.elementsHeader": { ja: "要素一覧", en: "Elements" },
+  "panels.live.tabElements": { ja: "要素と操作", en: "Elements & Ops" },
+  "panels.live.runLogEmpty": { ja: "このデバイスの実行ログはまだありません", en: "No run log for this device yet" },
   "panels.live.refreshSnapshot": { ja: "更新", en: "Refresh" },
   "panels.live.refreshSnapshotTitle": {
     ja: "要素一覧とタップ座標を現在の画面で取り直します。映像は自動更新されますが、操作なしで画面が変わった直後(非同期ロード・端末を直接操作など)に押すと要素一覧を拾い直せます。",

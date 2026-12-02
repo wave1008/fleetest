@@ -834,3 +834,84 @@ test("操作パネルと実行ログの間の区切りも、幅の割合の保�
   assert.equal(document.getElementById("grid-live-panel").style.flexGrow, "", "幅は CSS の flex に任せる");
   assert.equal(document.querySelector("#preview-grid .lane-log-mirror"), null);
 });
+
+// ---- タブ(要素一覧と操作記録 / 実行ログ。ユーザー決定 2026-12-02) ----
+
+const runLogLines = (document) =>
+  [...document.querySelectorAll("#grid-live-runlog-list .lane-line")].map((el) => el.textContent);
+const laneLine = (window, laneId, text) => send(window, { type: "runEvent", action: { type: "line", laneId, text } });
+const clickTab = (window, document, id) =>
+  document.getElementById(id).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+test("タブ: パネルの上にはタブを置かず、操作カラムの「←」の下の「要素と操作」「実行ログ」がタブ。既定は要素一覧で、デバイスを替えても選んだタブを保つ", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 2);
+  selectOneWithPicture(window, document, 0);
+  const inspect = document.getElementById("grid-live-tabpanel-inspect");
+  const runLog = document.getElementById("grid-live-tabpanel-runlog");
+  assert.equal(panelOf(document).querySelector('[role="tab"]'), null, "パネルの中にタブを置かない");
+  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true]);
+  assert.ok(inspect.querySelector("#grid-live-elements-list") && inspect.querySelector("#grid-live-oplog-list"),
+    "要素一覧と操作記録は1枚目の中");
+  assert.equal(inspect.getAttribute("aria-labelledby"), "grid-live-btn-show-elements");
+  assert.equal(runLog.getAttribute("aria-labelledby"), "grid-live-btn-show-runlog");
+
+  clickTab(window, document, "grid-live-btn-show-runlog");
+  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false]);
+
+  clickTile(document, 1); // 2台
+  clickTile(document, 0); // d1 だけ
+  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false], "デバイスを替えても実行ログのまま");
+  clickTab(window, document, "grid-live-btn-show-elements");
+  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true]);
+});
+
+test("実行ログのタブ: 実行ログビューのそのデバイスのレーンと同じ行を出す(開く前の行も・他のデバイスの行は出さない・消えたら消す)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 2);
+  laneLine(window, "d0", "before-open");
+  laneLine(window, "d1", "other-device");
+  selectOneWithPicture(window, document, 0);
+  assert.deepEqual(runLogLines(document), ["before-open"], "開く前に積まれた行も出す");
+  assert.equal(document.getElementById("grid-live-runlog-empty").style.display, "none");
+
+  laneLine(window, "d0", "after-open");
+  laneLine(window, "d1", "other-again");
+  laneLine(window, "__overall__", "overall");
+  assert.deepEqual(runLogLines(document), ["before-open", "after-open"]);
+  const laneTexts = [...document.querySelectorAll("#lanes-grid .lane")]
+    .find((lane) => lane.querySelector(".lane-name")?.textContent === "Dev 0")
+    .querySelectorAll(".lane-line");
+  assert.deepEqual([...laneTexts].map((el) => el.textContent), runLogLines(document), "下の実行ログビューと同じ中身");
+
+  send(window, { type: "runEvent", action: { type: "cleared" } });
+  assert.deepEqual(runLogLines(document), [], "実行開始で消えたら写しも消す");
+  assert.notEqual(document.getElementById("grid-live-runlog-empty").style.display, "none", "空の案内を出す");
+});
+
+test("「←」の下の「要素と操作」「実行ログ」タブ: 押すとそのタブを開き、表示中のタブは選択状態で非活性", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  selectOneWithPicture(window, document, 0);
+  const elementsBtn = document.getElementById("grid-live-btn-show-elements");
+  const runLogBtn = document.getElementById("grid-live-btn-show-runlog");
+  const back = document.getElementById("grid-live-btn-back");
+  const tablist = back.nextElementSibling;
+  assert.equal(tablist.getAttribute("role"), "tablist", "「←」のすぐ下");
+  assert.deepEqual([...tablist.children], [elementsBtn, runLogBtn], "上から「要素と操作」「実行ログ」");
+  assert.deepEqual([elementsBtn.textContent, runLogBtn.textContent], ["要素と操作", "実行ログ"]);
+  assert.deepEqual([elementsBtn.getAttribute("role"), runLogBtn.getAttribute("role")], ["tab", "tab"]);
+  const runLogShown = () => !document.getElementById("grid-live-tabpanel-runlog").hidden;
+  const states = () => [runLogShown(), elementsBtn.disabled, runLogBtn.disabled,
+    elementsBtn.getAttribute("aria-selected"), runLogBtn.getAttribute("aria-selected")];
+  assert.deepEqual(states(), [false, true, false, "true", "false"], "既定は要素と操作 = 「要素と操作」が選択・非活性");
+
+  runLogBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  assert.deepEqual(states(), [true, false, true, "false", "true"]);
+
+  elementsBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  assert.deepEqual(states(), [false, true, false, "true", "false"]);
+});

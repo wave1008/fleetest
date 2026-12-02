@@ -1839,11 +1839,55 @@ body.vscode-dark .run-lamp {
   min-height: 0;
   max-width: 11em;
   overflow-y: auto;
+  /* 右の縁 = 操作パネルの左の罫線(パネルは左の罫線を持たず、ここへ寄せて接する = .grid-live-panel)。
+     **罫線を子の下に背景で引く** —— 選んだタブ(.grid-live-side-tab)が不透明の地で縁まで伸びてこの線を隠し、パネルと地続きに
+     見せる。パネル側の border にすると、このカラムの overflow(auto)がタブのはみ出しを切って線を隠せない。
+     padding-right 8px = .lane-pair の gap の代わり(パネルを寄せた分、中身と線の間を同じだけ空ける) */
+  padding-right: 8px;
+  background: linear-gradient(var(--vscode-widget-border, var(--vscode-panel-border)), var(--vscode-widget-border, var(--vscode-panel-border)))
+    right / 1px 100% no-repeat;
 }
 .grid-live-top {
   align-self: start;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+/* 操作パネルのタブ(「←」の下の縦の2つ)。右の縁(= パネルの左の罫線)まで伸ばす: margin-right は
+   .grid-live-controls の padding-right と同じ値(片方だけ変えない) */
+.grid-live-side-tabs {
+  display: flex;
+  flex-direction: column;
+  margin-right: -8px;
+}
+/* グローバルな button {...}(青い地)より詳細度を上げる。選んでいないタブは地も枠も持たず、選んだタブは
+   下の規則で塗る(右の辺は開けてパネルへつなぐ) */
+#grid-live-controls .grid-live-side-tab {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  margin: 0;
+  text-align: center;
+  border: 1px solid transparent;
+  border-right: none;
+  border-radius: 4px 0 0 4px;
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+#grid-live-controls .grid-live-side-tab:hover:not(:disabled) {
+  color: var(--vscode-foreground);
+  background-color: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
+/* 表示中のタブは押しても変わらないので disabled(gridLivePanel.js)。button:disabled の半透明は打ち消す */
+/* 選んだタブは**地の色で示す**(ユーザー決定: 地と枠・帯だけでは地味で分からない)。色は「←」と同じ主ボタンの青で、
+   右の縁(= パネルの左の罫線)まで塗ってパネルにつなぐ */
+#grid-live-controls .grid-live-side-tab[aria-selected="true"] {
+  opacity: 1;
+  cursor: default;
+  color: var(--vscode-button-foreground, #ffffff);
+  background-color: var(--vscode-button-background, #0078d4);
+  border-color: var(--vscode-button-background, #0078d4);
 }
 .grid-live-bottom {
   align-self: end;
@@ -1906,7 +1950,11 @@ body.vscode-dark .run-lamp {
   min-height: 0;
   box-sizing: border-box;
   border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
-  border-radius: 4px;
+  /* 左の罫線は操作カラムの右の縁が引く(タブと地続きにするため。.grid-live-controls)。
+     .lane-pair の gap を打ち消してカラムに接する */
+  border-left: none;
+  margin-left: -8px;
+  border-radius: 0 4px 4px 0;
   padding: 6px;
   overflow: hidden;
 }
@@ -1918,6 +1966,16 @@ body.vscode-dark .run-lamp {
   flex-direction: column;
   gap: 4px;
 }
+.grid-live-tabpanel {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.grid-live-tabpanel[hidden] { display: none; }
+/* 実行ログ = 実行ログビューのレーンの本文と同じ見た目(.lane-body / .lane-line) */
+.grid-live-runlog-list { border-radius: 2px; }
 #grid-live-panel .elements-header { flex-wrap: wrap; }
 .grid-live-elements-empty {
   font-size: 12px;

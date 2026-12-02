@@ -15,9 +15,19 @@ import { setHoverTip } from './hoverTip.js';
 import { computePreviewGrid, computeSinglePreviewWidth } from './previewGridModel.js';
 import { paintMachineBadge } from './machineColors.js';
 import { isGridLiveScreenTarget, syncGridLiveControls } from './gridLiveControls.js';
+import { initGridRunLog, noteRunLogLine, noteRunLogCleared } from './gridLivePanel.js';
 
 // レーン id(worker id、または OVERALL_LANE_ID) -> DOM 要素・自動スクロール状態
 const lanes = new Map();
+
+// グリッドビューの1台表示の「実行ログ」タブ(gridLivePanel.js)は、ここのレーンの行の写し。
+// 行を足す・消す経路は appendLaneLine / removeLane の2つだけなので、そこで写しへも渡す
+initGridRunLog({
+  linesOf: (id) => {
+    const lane = lanes.get(id);
+    return lane ? [...lane.bodyEl.children].map((line) => line.textContent) : [];
+  },
+});
 
 // devices同期(タイルと同じ配列)のid順。レーンの列順は常にこれに合わせる。
 // lanesConfigured(workersReady)はワーカー合流順(Android先行・iOS後合流)で届くため、
@@ -181,6 +191,7 @@ function ensureLane(id, name, platform, updateLabel, machine) {
 // レーンを畳むときは拡大表示の登録も外す(残すと deviceTiles.js が DOM から外れた要素へ
 // 描き続ける)。lanes からの delete は呼び手が行う(反復中の削除を呼び手側で制御するため)。
 function removeLane(id, lane) {
+  noteRunLogCleared(id);
   detachDeviceMirror(id);
   lane.el.remove();
   lane.previewEl.remove();
@@ -205,6 +216,7 @@ function appendLaneLine(laneId, text) {
   if (wasAtBottom) {
     lane.bodyEl.scrollTop = lane.bodyEl.scrollHeight;
   }
+  noteRunLogLine(laneId, text);
 
   if (laneId === OVERALL_LANE_ID) {
     syncOverallLinesClass();

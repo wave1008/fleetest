@@ -1,5 +1,6 @@
 // グリッドビュー(1台だけ選択したときの拡大表示)の操作パネル: 要素一覧・バウンディングボックス・
-// 入力するテキスト・操作記録。
+// 入力するテキスト・操作記録と、タブで切り替える実行ログ(そのデバイスのレーンの写し。laneLog.js が
+// initGridRunLog / noteRunLogLine / noteRunLogCleared で渡す)。
 // gridLiveControls.js(ツールバー・画面の操作)から initGridLivePanel で postAction を受け、
 // syncGridLiveControls から syncGridLivePanel、applyGridLiveMessage から applyGridLivePanelMessage が呼ばれる。
 // DOM は monitorHtml.ts の #grid-live-panel。1台表示の間は .lane-pair の中の操作カラム(#grid-live-controls)の右隣に置く。
@@ -10,6 +11,7 @@
 // gridLiveAction 経由で起こる。
 // 絵はモニター自身の配信なので、host の snapshot の image は使わず screen と elements だけ採る。
 
+import { MAX_LANE_LINES } from '../../runLaneModel';
 import { BOXES_SETTLE_CAP_MS, SETTLE_REFRESH_MS } from './liveConstants.js';
 import {
   clockText, createOplogView, frameToDisplayRect, hitTestRef, renderElementRows,
@@ -31,6 +33,13 @@ const typeRow = document.getElementById('grid-live-type-row');
 typeRow.addEventListener('dblclick', (event) => event.stopPropagation());
 typeRow.addEventListener('contextmenu', (event) => event.stopPropagation());
 const oplogList = document.getElementById('grid-live-oplog-list');
+const tabpanelInspect = document.getElementById('grid-live-tabpanel-inspect');
+const tabpanelRunLog = document.getElementById('grid-live-tabpanel-runlog');
+// タブ = 操作カラム(gridLiveControls.js の #grid-live-controls)の「←」の下。押すとそのタブを開く(表示中のタブは非活性)
+const showElementsBtn = document.getElementById('grid-live-btn-show-elements');
+const showRunLogBtn = document.getElementById('grid-live-btn-show-runlog');
+const runLogList = document.getElementById('grid-live-runlog-list');
+const runLogEmpty = document.getElementById('grid-live-runlog-empty');
 const oplogClearBtn = document.getElementById('grid-live-btn-oplog-clear');
 
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -235,6 +244,81 @@ boxesToggle.checked = showBoxes;
 const boxesToggleLabel = boxesToggle.closest('.grid-view-boxes-toggle');
 boxesToggleLabel.addEventListener('click', (event) => event.stopPropagation());
 
+// ---- タブ(要素一覧と操作記録 / 実行ログ。タブの見た目のボタンは操作カラムに居る) ----
+// 選んだタブはデバイスを替えても保つ(覚えない = パネルを開き直した webview では最初のタブから)
+let activeTab = 'inspect';
+
+function setPanelTab(tab) {
+  activeTab = tab;
+  const runLog = tab === 'runlog';
+  showElementsBtn.setAttribute('aria-selected', runLog ? 'false' : 'true');
+  showRunLogBtn.setAttribute('aria-selected', runLog ? 'true' : 'false');
+  tabpanelInspect.hidden = runLog;
+  tabpanelRunLog.hidden = !runLog;
+  showElementsBtn.disabled = !runLog;
+  showRunLogBtn.disabled = runLog;
+  // 隠れている間は scrollHeight が 0 で末尾へ追従できない(laneLog.js の updateLaneVisibility と同じ)
+  if (runLog && runLogAtBottom) { runLogList.scrollTop = runLogList.scrollHeight; }
+}
+showElementsBtn.addEventListener('click', () => setPanelTab('inspect'));
+showRunLogBtn.addEventListener('click', () => setPanelTab('runlog'));
+
+// ---- 実行ログ(実行ログビューのそのデバイスのレーンと同じ行) ----
+// 行の持ち主は laneLog.js(レーンの本文)。ここは1台表示の間だけ写しを持ち、対象が変わったら linesOf で引き直す
+let linesOf = () => [];
+let runLogAtBottom = true;
+runLogList.dataset.autoScrollLog = ''; // 行が足されるたびに自分で末尾へスクロールする欄の印(laneLog.js の lane-body と同じ)
+runLogList.addEventListener('scroll', () => {
+  runLogAtBottom = runLogList.scrollHeight - runLogList.scrollTop - runLogList.clientHeight < 24;
+});
+
+/** laneLog.js がレーンの行の読み口を渡す(ここから laneLog.js を import しない = 循環 import の評価順) */
+export function initGridRunLog(deps) {
+  linesOf = deps.linesOf;
+}
+
+function appendRunLogRow(text) {
+  const line = document.createElement('div');
+  line.className = 'lane-line';
+  line.textContent = text;
+  runLogList.appendChild(line);
+}
+
+function syncRunLogEmpty() {
+  const empty = runLogList.childElementCount === 0;
+  runLogEmpty.style.display = empty ? '' : 'none';
+  runLogList.style.display = empty ? 'none' : '';
+}
+
+function reloadRunLog() {
+  runLogList.replaceChildren();
+  if (target) {
+    for (const text of linesOf(target.id)) { appendRunLogRow(text); }
+  }
+  runLogAtBottom = true;
+  syncRunLogEmpty();
+  runLogList.scrollTop = runLogList.scrollHeight;
+}
+
+/** レーンに1行足された(laneLog.js の appendLaneLine)。上限はレーンと同じ MAX_LANE_LINES */
+export function noteRunLogLine(id, text) {
+  if (!target || target.id !== id) { return; }
+  const wasAtBottom = runLogAtBottom;
+  appendRunLogRow(text);
+  while (runLogList.childElementCount > MAX_LANE_LINES) { runLogList.firstChild.remove(); }
+  syncRunLogEmpty();
+  if (wasAtBottom) { runLogList.scrollTop = runLogList.scrollHeight; }
+}
+
+/** レーンが消された(laneLog.js の removeLane。全消し = 実行開始・hydrate もここを通る)。
+ * id のレーンが1台表示の対象のときだけ写しを消す(同じ id のレーンが作り直されても行は空から) */
+export function noteRunLogCleared(id) {
+  if (!target || target.id !== id) { return; }
+  runLogList.replaceChildren();
+  runLogAtBottom = true;
+  syncRunLogEmpty();
+}
+
 /** gridLiveControls.js が postAction を渡す(循環 import を避けて関数で受ける) */
 export function initGridLivePanel(deps) {
   postAction = deps.postAction;
@@ -296,6 +380,8 @@ export function syncGridLivePanel(id, previewEl, anchorEl = previewEl) {
     previewEl.addEventListener('pointermove', handlePreviewMove);
     previewEl.addEventListener('pointerleave', handlePreviewLeave);
     oplogView.replace(oplogByDevice.get(id) ?? []);
+    reloadRunLog();
+    setPanelTab(activeTab);
     renderElements();
     refreshBusy();
     // **枠のトグルが既に ON なら開いた時点で木を取りに行く**(トグルを ON にしたときと同じ扱い。ON は利用者の

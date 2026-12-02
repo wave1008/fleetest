@@ -474,6 +474,13 @@ function renderDevicesPanel(): string {
             <!-- 1台だけの選択を抜ける(deviceTiles.js の exitSingleSelection)。busy でも止めない(デバイスを触らない)。
                  見た目は青い地の角丸の正方形に矢印だけ(ユーザー決定)。名前は aria-label、説明は title -->
             <button id="grid-live-btn-back" class="grid-live-back" type="button" title="${t("panels.devices.gridBackTitle")}" aria-label="${t("panels.devices.gridBackButton")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+            <!-- 操作パネル(#grid-live-panel)のタブ(ユーザー決定)。パネルの左の縁に付いた縦のタブの見た目
+                 (選んだタブはパネルと地続き = style.css の .grid-live-side-tab)。表示中のタブは押しても変わらないので非活性
+                 (gridLivePanel.js の setPanelTab が aria-selected と disabled を書く) -->
+            <div class="grid-live-side-tabs" role="tablist" aria-orientation="vertical">
+              <button id="grid-live-btn-show-elements" class="grid-live-side-tab" type="button" role="tab" aria-selected="true" aria-controls="grid-live-tabpanel-inspect" disabled>${t("panels.live.tabElements")}</button>
+              <button id="grid-live-btn-show-runlog" class="grid-live-side-tab" type="button" role="tab" aria-selected="false" aria-controls="grid-live-tabpanel-runlog">${t("panels.common.runLog")}</button>
+            </div>
           </div>
           <div class="screenshot-actions grid-live-device-group">
             <button id="grid-live-btn-home" class="secondary" type="button" title="${t("panels.live.homeButtonTitle")}">${t("panels.live.homeButton")}</button>
@@ -497,8 +504,11 @@ function renderDevicesPanel(): string {
         <div id="grid-live-type-row" class="grid-live-type-row">
           <input id="grid-live-type-text" type="text" placeholder="${t("panels.live.typeTextPlaceholder")}">
         </div>
-        <!-- 1台表示のとき gridLivePanel.js が .lane-pair の中の操作カラムの右隣へ移す(要素一覧・入力するテキスト・操作記録)。 -->
+        <!-- 1台表示のとき gridLivePanel.js が .lane-pair の中の操作カラムの右隣へ移す。中身は2枚(ユーザー決定):
+             要素一覧と操作記録 / 実行ログ(そのデバイスの実行ログビューのレーンと同じ行。laneLog.js が写す)。
+             タブは操作カラムの「←」の下(#grid-live-btn-show-elements / -runlog)。切り替えは gridLivePanel.js の setPanelTab -->
         <div id="grid-live-panel" class="grid-live-panel">
+          <div id="grid-live-tabpanel-inspect" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-elements">
           <div class="grid-live-elements-section">
             <div class="elements-header">
               <span>${t("panels.live.elementsHeader")}</span>
@@ -513,6 +523,11 @@ function renderDevicesPanel(): string {
               <button id="grid-live-btn-oplog-clear" class="secondary" type="button">${t("panels.live.oplogClear")}</button>
             </div>
             <div id="grid-live-oplog-list" class="oplog-list"></div>
+          </div>
+          </div>
+          <div id="grid-live-tabpanel-runlog" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-runlog" hidden>
+            <div id="grid-live-runlog-empty" class="grid-live-elements-empty">${t("panels.live.runLogEmpty")}</div>
+            <div id="grid-live-runlog-list" class="lane-body grid-live-runlog-list"></div>
           </div>
         </div>
       </div>
