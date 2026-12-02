@@ -115,6 +115,18 @@ final class PickerValueWireTests: XCTestCase {
         XCTAssertEqual(sent, 3)
     }
 
+    // 木の値とランナーの読みの書き方の違い("13" と "13 o’clock")は動いたと数えない = 動かないホイールは1巡で止まる
+    func testPickerSearchTreatsAFormatOnlyDifferenceFromTheStartAsNotMoved() async throws {
+        var sent = 0
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "13") { c in
+                sent += 1
+                return PickerValueResponse(matched: nil, value: "13 o’clock", tried: [c])
+            }
+            XCTFail()
+        } catch DriverError.badResponse { XCTAssertEqual(sent, 2, "書き方の違いを動いたと数えて2巡した") }
+    }
+
     // 開始時の値が分からない(nil)ときは従来どおり、1巡の終わりの値が2回目に現れて止まる
     func testPickerSearchWithoutStartingValueStopsAfterTwoRounds() async throws {
         var sent = 0

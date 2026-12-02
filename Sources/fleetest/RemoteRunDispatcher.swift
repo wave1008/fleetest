@@ -1703,7 +1703,8 @@ struct RemoteRunDispatcher {
 
     /// 照会の失敗が「届かなかった」か(ssh 自身の失敗・打ち切り)。型で決める(文言を見ない)
     /// ssh の 255 は接続の失敗のほか、認証・ホスト鍵の検証の失敗と、向こうのコマンド自身の 255 も含む(ssh からは区別できない)。
-    /// それらも「届かなかった」として試し直しに回るが、取り直しは毎回同じ失敗で断られるだけでロックは握らない(DR-256)
+    /// それらも「届かなかった」として試し直しに回る。接続・認証・ホスト鍵の失敗なら取り直しは毎回断られるだけでロックは握らない。
+    /// 向こうのコマンド自身の 255 は接続できるので取り直しが通り、その機械へ次の子を起こして同じ 122 で抜ける(対象ごとに1回ずつ)(DR-256)
     static func isTransportFailure(_ error: Error) -> Bool {
         if error is SSHTransportFailure { return true }
         if case ShellError.timedOut = error { return true }

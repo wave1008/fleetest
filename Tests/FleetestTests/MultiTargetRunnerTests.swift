@@ -327,12 +327,31 @@ final class MultiTargetRunnerTests: XCTestCase {
         let first0 = h.launches.withLock { $0.first { $0.machine == 0 }! }
         let first1 = h.launches.withLock { $0.first { $0.machine == 1 }! }
         XCTAssertEqual(first0.unit, "T2")
+        // T1 は1本だけ = 起こした子が取った時点で配る分が無くなる(加われる対象にもならない)
+        h.onLaunch.withLock { $0 = { h.pending.withLock { $0["T1"] = [] } } }
         h.finish(first0.unit, 0, code: RemoteDispatchExit.unreachable, drain: false)
         h.finish(first1.unit, 1)
         XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0], "試し直していない(前提が崩れた)")
         XCTAssertEqual(h.launches.withLock { $0.filter { $0.machine == 0 }.count }, 1, "回せる対象が無いのに起こした")
         XCTAssertEqual(h.outMachines.withLock { $0.filter { $0.machine == 0 }.count }, 2, "取り直したロックを外していない")
         XCTAssertEqual(h.coordinator.unreachableMachines, [0])
+    }
+
+    /// 未着手が無くても、走っていて加われる対象があれば取り直したマシンは残す(配り手は .join で途中から加える)
+    func testRetakenMachineStaysWhenItCanJoinARunningTarget() {
+        let h = Harness(machines: 3, lanes: ["T0": [1, 2], "T1": [0, 1], "T2": [0]],
+                        scenarios: ["T0": 1, "T1": 5, "T2": 9], order: ["T0", "T1", "T2"])
+        h.reacquireResult.withLock { $0 = true }
+        h.coordinator.start()
+        let on = { (m: Int) in h.launches.withLock { $0.filter { $0.machine == m }.map(\.unit) } }
+        XCTAssertEqual(on(0), ["T2"])
+        XCTAssertEqual(on(1), ["T1"])
+        XCTAssertEqual(on(2), ["T0"])
+        h.finish("T2", 0, code: RemoteDispatchExit.unreachable, drain: false)
+        h.finish("T0", 2)
+        XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0], "加われる対象があるのに試し直さなかった")
+        XCTAssertTrue(h.coordinator.unreachableMachines.isEmpty, "加われる対象があるのに取り直したマシンを外した")
+        XCTAssertEqual(h.outMachines.withLock { $0.filter { $0.machine == 0 }.count }, 1, "取り直したロックを使わずに外した")
     }
 
     /// 取り直せなければ何も起こさず、unreachable のまま次の出来事を待つ

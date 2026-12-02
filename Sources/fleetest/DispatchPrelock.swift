@@ -245,7 +245,8 @@ final class DispatchPrelock {
         do {
             let (_, release) = try actions.tryAcquire(machine)
             held.append((machine, release))
-            for other in labelsByHost[machine.host] ?? [] { finishedCodes.removeValue(forKey: other) }
+            // 取り直したラベルの分だけ消す(別名の分は残す = 取り直して使わずに外すとき、別名の終わりを待って run の終わりまで握らない)
+            finishedCodes.removeValue(forKey: label)
             return true
         } catch {
             // 拒否の記録は取り消す(ここは捕まえて続けるので、このプロセスは拒否で終わらない)

@@ -873,10 +873,11 @@ final class MultiTargetCoordinator: Sendable {
         }
     }
 
-    /// 取り直したマシンに回せる未着手の対象があるか。**取る前(beginRetry)と取った後(retry)の両方で見る** —— 間の reconsider が
+    /// 取り直したマシンに回せる対象(未着手か、走っていて加われるもの)があるか。**取る前(beginRetry)と取った後(retry)の両方で見る** —— 間の reconsider が
     /// 最後の未着手を空いた別のマシンへ渡すと、取ったロックを使わずに run の終わりまで握る
     private func hasWorkForRetried(_ m: Int, in s: State) -> Bool {
-        s.unstarted.contains { id in
+        // 未着手の対象と、走っていて加われる対象(配り手は .join で途中から加える)の両方を数える
+        (s.unstarted + Array(s.running.keys)).contains { id in
             units[id]?.lanes[m] != nil && !s.launched.contains(Pair(unit: id, machine: m))
                 && !(units[id]?.pending().isEmpty ?? true)
         }

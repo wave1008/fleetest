@@ -709,6 +709,25 @@ final class DispatchPrelockTests: XCTestCase {
         XCTAssertEqual(recorder.entries.count, 2, "解放済みの機械を二重に外している")
     }
 
+    /// 別名の宛先を1つのラベルで取り直し、使わずに外すときは、別名の終わりを待たずにその場で外す
+    /// (取り直しで別名の終了コードまで消すと、別名の終わりが来ないまま run の終わりまで握る)
+    func testRetakenAliasedDestinationIsReleasedAtOnceWhenUnused() {
+        var released: [String] = []
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { $0.map { DispatchOrder.Machine(machine: $0, host: "shared.local", hardwareUUID: Self.uuids[$0]) } },
+            probeHardwareUUID: { _ in nil },
+            acquire: { machine in (machine.host, { _ in released.append("first") }) },
+            tryAcquire: { machine in (machine.host, { _ in released.append("retaken") }) },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["M1Max", "M1Ultra"])
+        prelock.release(machine: "M1Max", exitCode: RemoteDispatchExit.unreachable)
+        prelock.release(machine: "M1Ultra", exitCode: RemoteDispatchExit.unreachable)
+        XCTAssertEqual(released, ["first"])
+        XCTAssertTrue(prelock.tryAcquire(machine: "M1Max"))
+        prelock.release(machine: "M1Max", exitCode: RemoteDispatchExit.unreachable)
+        XCTAssertEqual(released, ["first", "retaken"], "取り直して使わなかった宛先を、別名の終わりを待って握り続けた")
+    }
+
     /// 同じ宛先を指す別名は、**全部の子が終わってから**外す(片方が走っている宛先を外さない)
     func testAnAliasedDestinationIsReleasedOnlyAfterEveryChildSharingItEnds() {
         let recorder = Recorder()
