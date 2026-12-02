@@ -36,8 +36,15 @@ final class DispatchPrelock {
         /// 1台ぶんの取得。成功 = (子へ渡す印の値 = ssh 宛先, 解放手続き)。
         /// 取れなければ throw(その機械は飛ばす)
         var acquire: (DispatchOrder.Machine) throws -> (marker: String, release: Release)
+        /// 1台ぶんの**待たない1回きりの取得**(列に並ばず・待たず、取れなければ throw)。`tryAcquire(machine:)` だけが使う。
+        /// 既定は「取れない」(差し替えない呼び手・テストはここへ来ない)
+        var tryAcquire: (DispatchOrder.Machine) throws -> (marker: String, release: Release) = { _ in
+            throw DispatchPrelockError.tryAcquireUnsupported
+        }
         var log: (String) -> Void
     }
+
+    enum DispatchPrelockError: Error { case tryAcquireUnsupported }
 
     private let actions: Actions
     /// 取った順(解放は逆順)
@@ -70,6 +77,10 @@ final class DispatchPrelock {
     private var labelsByHost: [String: Set<String>] = [:]
     /// 子が終わったラベルとその終了コード(nil = 不明)
     private var finishedCodes: [String: Int32?] = [:]
+    /// 取得の対象にした機械ラベル → その機械(外した後の `tryAcquire(machine:)` が宛先を引く)
+    private var machinesByLabel: [String: DispatchOrder.Machine] = [:]
+    /// held / finishedCodes の更新と解放の直列化(MultiTargetRunner は複数の子の終了スレッドから `release(machine:)` を呼ぶ)
+    private let releaseLock = NSRecursiveLock()
 
     init(actions: Actions) {
         self.actions = actions
@@ -104,6 +115,7 @@ final class DispatchPrelock {
         var markerByHost: [String: String] = [:]
         for machine in ordered {
             if abortIfInterrupted() { return false }
+            machinesByLabel[machine.machine] = machine
             if let marker = markerByHost[machine.host] {
                 markers[machine.machine] = marker
                 labelsByHost[machine.host, default: []].insert(machine.machine)
@@ -200,6 +212,7 @@ final class DispatchPrelock {
     /// `FleetRunner` = ホストの重複は `FleetProfile.validate` が断る)。同じラベルに子が2つ並ぶ呼び手を
     /// 足すなら、1つ目の子の終了で外れてしまうので数え方を変えること
     func release(afterChildOf label: String, exitCode: Int32?) {
+        releaseLock.lock(); defer { releaseLock.unlock() }
         guard let index = held.firstIndex(where: { labelsByHost[$0.machine.host]?.contains(label) == true })
         else { return }
         finishedCodes.updateValue(exitCode, forKey: label)
@@ -207,6 +220,35 @@ final class DispatchPrelock {
         guard labels.allSatisfy({ finishedCodes.keys.contains($0) }) else { return }
         held[index].release(Self.combinedExitCode(labels.map { finishedCodes[$0] ?? nil }))
         held.remove(at: index)
+    }
+
+    /// **この run でこの機械へはもう何も配らない**と決まった時点で、その宛先のロックを外す
+    /// (`MultiTargetRunner` が機械を以後使わないと外すとき。1機械に子が順に何本も走るので `release(afterChildOf:)` の
+    /// 「子1つ = 1回」は合わない)。別名が同じ宛先を共有していれば全部が外れてから。二重に呼んでも、
+    /// 外した後の `releaseAll` も無害(held から消えているので2度外さない)。終了コードは右から左へ渡すだけ
+    func release(machine label: String, exitCode: Int32?) {
+        release(afterChildOf: label, exitCode: exitCode)
+    }
+
+    /// **一度外した機械のロックを、待たずに1回だけ取り直す**(取れたら true)。印を配った機械で、今は握っていないものだけ。
+    ///
+    /// **待たない・列に並ばないのが不変条件**: 全順序(`acquireInOrder`)の外から、他の機械のロックを握ったまま取りに行く形なので、
+    /// 待つと「A が①を握って②を待ち、B が②を握って①を待つ」循環を作れる。待たなければ hold-and-wait が成り立たず、
+    /// 取れなかった側が引くだけで循環は作れない。取れたら解放済みの印が `finishedCodes` に残らないよう消す
+    func tryAcquire(machine label: String) -> Bool {
+        releaseLock.lock(); defer { releaseLock.unlock() }
+        guard let machine = machinesByLabel[label], markers[label] != nil,
+              !held.contains(where: { $0.machine.host == machine.host }) else { return false }
+        do {
+            let (_, release) = try actions.tryAcquire(machine)
+            held.append((machine, release))
+            for other in labelsByHost[machine.host] ?? [] { finishedCodes.removeValue(forKey: other) }
+            return true
+        } catch {
+            // 拒否の記録は取り消す(ここは捕まえて続けるので、このプロセスは拒否で終わらない)
+            DispatchRefusalReport.clear()
+            return false
+        }
     }
 
     /// 同じ宛先を共有した子たちの終了コードを1つにする(純粋関数)。**1つでも不明・異常があればそれ**
@@ -217,6 +259,7 @@ final class DispatchPrelock {
     }
 
     func releaseAll(exitCodes: [String: Int32] = [:]) {
+        releaseLock.lock(); defer { releaseLock.unlock() }
         for entry in held.reversed() { entry.release(exitCodes[entry.machine.machine]) }
         held.removeAll()
         interruptRelay?.stop()
@@ -247,13 +290,38 @@ final class DispatchPrelock {
         let factsDir = RemoteHostFactsStore.dir(project: project)
         let localHost = RunRecorder.currentMachine()
         // UUID の採取も取得も**同じ dispatcher**(= 子とまったく同じ ssh の組み立て)を通す
-        func dispatcher(for machine: DispatchOrder.Machine) throws -> RemoteRunDispatcher {
+        func dispatcher(for machine: DispatchOrder.Machine, waitLock: Int?) throws -> RemoteRunDispatcher {
             let resolved = try RemoteHostResolver.resolve(rawHost: machine.machine,
                                                           remoteDirOverride: remoteDir)
             return RemoteRunDispatcher(
                 host: resolved.hostSpec, remoteDirRaw: resolved.remoteDirRaw,
                 localRepoRoot: try RepoRoot.find(), mode: mode,
-                forceLock: forceLock, waitLock: waitLockProvider(), hostLabel: machine.machine)
+                forceLock: forceLock, waitLock: waitLock, hostLabel: machine.machine)
+        }
+        // 取得(待つ) と 取り直し(待たない)は waitLock だけが違う
+        func take(_ machine: DispatchOrder.Machine, waitLock: Int?) throws -> (marker: String, release: Release) {
+            guard !MachineDispatch.isExplicitLocal(machine.machine) else {
+                // 待機の NDJSON はリモート(`RemoteRunDispatcher.emitDispatchWaiting`)と同じく apiRun のときだけ
+                let local = LocalDispatchLock(runGroup: runGroup, waitLock: waitLock,
+                                              forceLock: forceLock, log: log,
+                                              emitWaiting: mode == .apiRun
+                                                  ? LocalDispatchLock.apiRunWaitingEmitter() : nil)
+                // **nil = この fan-out 自身が誰かの子で、手元のロックは既に上が握っている**
+                // (入れ子の run)。そのときも印は配る —— 配らないと孫が自分で取りに行き、
+                // 祖先の握っているロックを待って詰む。解放は握った1箇所(= 上)だけが行う。
+                // **local の release は終了コードを見ない** —— 呼び手は子プロセスの終了
+                // (waitForExit 完了)を待ってから release を呼ぶので、渡された時点で子は
+                // 既に死んでいる(リモートと違い「後始末が非同期でまだ生きているかも」が無い)
+                guard let holder = try local.acquire() else {
+                    return (DispatchLockHandoff.localTarget, { _ in })
+                }
+                return (DispatchLockHandoff.localTarget, { _ in holder.release() })
+            }
+            let target = try dispatcher(for: machine, waitLock: waitLock)
+            let layout = try target.acquireDispatchLockAsParent(project: project,
+                                                                runGroup: runGroup)
+            return (target.host.sshTarget,
+                    { exitCode in target.releaseDispatchLockAsParent(layout: layout, exitCode: exitCode) })
         }
         return Actions(
             keys: { labels in
@@ -273,32 +341,11 @@ final class DispatchPrelock {
                 guard !MachineDispatch.isExplicitLocal(machine.machine) else {
                     return LocalDispatchLock.probeHardwareUUID()
                 }
-                return try dispatcher(for: machine).probeHardwareUUIDAsParent(project: project)
+                return try dispatcher(for: machine, waitLock: waitLockProvider()).probeHardwareUUIDAsParent(project: project)
             },
-            acquire: { machine in
-                guard !MachineDispatch.isExplicitLocal(machine.machine) else {
-                    // 待機の NDJSON はリモート(`RemoteRunDispatcher.emitDispatchWaiting`)と同じく apiRun のときだけ
-                    let local = LocalDispatchLock(runGroup: runGroup, waitLock: waitLockProvider(),
-                                                  forceLock: forceLock, log: log,
-                                                  emitWaiting: mode == .apiRun
-                                                      ? LocalDispatchLock.apiRunWaitingEmitter() : nil)
-                    // **nil = この fan-out 自身が誰かの子で、手元のロックは既に上が握っている**
-                    // (入れ子の run)。そのときも印は配る —— 配らないと孫が自分で取りに行き、
-                    // 祖先の握っているロックを待って詰む。解放は握った1箇所(= 上)だけが行う。
-                    // **local の release は終了コードを見ない** —— 呼び手は子プロセスの終了
-                    // (waitForExit 完了)を待ってから release を呼ぶので、渡された時点で子は
-                    // 既に死んでいる(リモートと違い「後始末が非同期でまだ生きているかも」が無い)
-                    guard let holder = try local.acquire() else {
-                        return (DispatchLockHandoff.localTarget, { _ in })
-                    }
-                    return (DispatchLockHandoff.localTarget, { _ in holder.release() })
-                }
-                let target = try dispatcher(for: machine)
-                let layout = try target.acquireDispatchLockAsParent(project: project,
-                                                                    runGroup: runGroup)
-                return (target.host.sshTarget,
-                        { exitCode in target.releaseDispatchLockAsParent(layout: layout, exitCode: exitCode) })
-            },
+            acquire: { machine in try take(machine, waitLock: waitLockProvider()) },
+            // 待たない(waitLock nil = 取れなければ即拒否)・チケットで列を通る点は取得と同じ
+            tryAcquire: { machine in try take(machine, waitLock: nil) },
             log: log)
     }
 

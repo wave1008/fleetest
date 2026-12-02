@@ -82,8 +82,11 @@ final class DispatchLockBeforeBuildOrderingTests: XCTestCase {
     /// **必ず** `LocalDispatchLock(...).acquire()` を呼んでから応答する(呼ぶ前に return しない)
     func testDispatchPrelockNeverSkipsTheRealLocalAcquire() throws {
         let text = try Self.source("Sources/fleetest/DispatchPrelock.swift")
-        guard let acquireClosureStart = text.range(of: "acquire: { machine in")?.upperBound else {
-            return XCTFail("acquire クロージャが見当たらない")
+        // 取得(待つ)と取り直し(待たない)は共通の take(_:waitLock:) を通る。acquire がそこへ繋がっていることも固定する
+        XCTAssertTrue(text.contains("acquire: { machine in try take(machine, waitLock: waitLockProvider()) }"),
+                      "acquire が take を通っていない(local 分岐の検査が本番の取得を見なくなる)")
+        guard let acquireClosureStart = text.range(of: "func take(_ machine: DispatchOrder.Machine, waitLock: Int?)")?.upperBound else {
+            return XCTFail("取得の本体 take(_:waitLock:) が見当たらない")
         }
         guard let elseStart = text.range(
             of: "guard !MachineDispatch.isExplicitLocal(machine.machine) else {",
@@ -92,7 +95,7 @@ final class DispatchLockBeforeBuildOrderingTests: XCTestCase {
             return XCTFail("acquire クロージャの local 分岐(isExplicitLocal else)が見当たらない")
         }
         guard let afterBlock = text.range(
-            of: "let target = try dispatcher(for: machine)", range: elseStart..<text.endIndex
+            of: "let target = try dispatcher(for: machine, waitLock: waitLock)", range: elseStart..<text.endIndex
         )?.lowerBound else {
             return XCTFail("local 分岐の終わり(次の非 local 経路)が見当たらない")
         }

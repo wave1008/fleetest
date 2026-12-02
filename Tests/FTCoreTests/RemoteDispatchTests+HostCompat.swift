@@ -113,6 +113,29 @@ extension RemoteDispatchTests {
         XCTAssertEqual(v.blocking.count, 4, "\(v.blocking)")
     }
 
+    /// 照会の失敗だけが原因なら「届かなかっただけ」(125 でなく 126 へ写す根拠)。失敗しなかった側に不一致が1つでもあれば違う
+    func testUnreachableOnlyWhenEveryBlockingReasonIsAProbeFailure() {
+        let allFailed = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "Connection timed out during banner exchange",
+            localToolchain: "Xcode 27.0", remoteToolchain: .failed(detail: "timed out"))
+        XCTAssertTrue(allFailed.unreachableOnly, "\(allFailed.blocking)")
+        XCTAssertFalse(allFailed.isCompatible, "fail-closed は変えない")
+        let toolOnlyFailed = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out",
+            localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
+        XCTAssertTrue(toolOnlyFailed.unreachableOnly)
+        // 照会が成功した側に実際の不一致があれば、届かなかった側があっても不一致として扱う
+        let realMismatch = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: nil, remoteToolFailure: "timed out",
+            localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 26.0"))
+        XCTAssertFalse(realMismatch.unreachableOnly, "\(realMismatch.blocking)")
+        let mismatchOnly = RemoteCompat.verdict(
+            local: Self.localTool("abc"), remoteTool: Self.remoteTool("def"), remoteToolFailure: nil,
+            localToolchain: "Xcode 27.0", remoteToolchain: .value("Xcode 27.0"))
+        XCTAssertFalse(mismatchOnly.unreachableOnly)
+        XCTAssertFalse(mismatchOnly.isCompatible)
+    }
+
     /// 値が揃っていれば失敗行は出ない(照会が成功した回に余計な行を足さない)
     func testProbeValuesMatchingYieldNoReasons() {
         let v = RemoteCompat.verdict(

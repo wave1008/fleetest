@@ -13,6 +13,9 @@ public enum RemoteDispatchError: Error, LocalizedError {
     case invalidDevice(String)
     case invalidRemoteDir(String)
     case incompatible([String])
+    /// 適合を**確かめられなかった**(照会が届かなかっただけで、中身の不一致は1つも見つかっていない)。
+    /// `incompatible` と分ける理由は `RemoteDispatchExit.unreachable`
+    case unreachable([String])
     case remoteSetupFailed(String)
     /// run 中の打ち切り(`--remote-timeout`)。向こうの run がまだ生きているかもしれない
     case remoteRunTimedOut(String)
@@ -31,6 +34,9 @@ public enum RemoteDispatchError: Error, LocalizedError {
         case .incompatible(let reasons):
             return (["remote host is not compatible:"] + reasons.map { "  - \($0)" })
                 .joined(separator: "\n")
+        case .unreachable(let reasons):
+            return (["remote host could not be reached to check compatibility (no mismatch was found):"]
+                + reasons.map { "  - \($0)" }).joined(separator: "\n")
         case .remoteSetupFailed(let detail):
             return "remote setup failed: \(detail)"
         case .remoteRunTimedOut(let detail):
@@ -46,9 +52,12 @@ public enum RemoteDispatchError: Error, LocalizedError {
 /// 取り違えないための専用の値。124 = timeout(1) の慣例(打ち切り)
 public enum RemoteDispatchExit {
     public static let runUnconfirmed: Int32 = 124
-    /// 適合チェックで断られた(run は始めていない)。そのマシンはこの run の間ずっと同じ理由で断る = 複数対象の配り手は
-    /// 1と取り違えず(1 = テストの失敗)、そのマシンへ以後配らない。125 = 起こした側の失敗を表す慣例の隣の値
+    /// 適合チェックで**中身の不一致**を理由に断られた(run は始めていない)。そのマシンはこの run の間ずっと同じ理由で断る =
+    /// 複数対象の配り手は1と取り違えず(1 = テストの失敗)、そのマシンへ以後配らない。125 = 起こした側の失敗を表す慣例の隣の値
     public static let incompatible: Int32 = 125
+    /// 適合を確かめられなかった = 届かなかっただけ(照会の ssh が失敗した)。中身の不一致ではないので、この run の後でまた試してよい。
+    /// 複数対象の配り手は1と取り違えず、ロックを外して他のマシンの子が終わるたびに1回だけ試し直す
+    public static let unreachable: Int32 = 126
 }
 
 public struct RemoteHostSpec: Equatable, Sendable {
@@ -163,10 +172,14 @@ public enum RemoteCompat {
     public struct CompatVerdict: Equatable, Sendable {
         public let blocking: [String]
         public let advisory: [String]
+        /// blocking の原因が**照会の失敗だけ**(失敗しなかった側に中身の不一致が1つも無い)。ProbeOutcome を取る `verdict` だけが立てる。
+        /// 文言の一致で決めない(文言を変えた瞬間に静かに壊れる)
+        public let unreachableOnly: Bool
 
-        public init(blocking: [String] = [], advisory: [String] = []) {
+        public init(blocking: [String] = [], advisory: [String] = [], unreachableOnly: Bool = false) {
             self.blocking = blocking
             self.advisory = advisory
+            self.unreachableOnly = unreachableOnly
         }
 
         public var isCompatible: Bool { blocking.isEmpty }
@@ -209,7 +222,16 @@ public enum RemoteCompat {
         if let detail = remoteToolchain.failureDetail {
             blocking.append("could not query the remote toolchain: \(detail)")
         }
-        return CompatVerdict(blocking: blocking, advisory: base.advisory)
+        // 失敗した側を除いて照合し直し、残りに不一致が無ければ「届かなかっただけ」
+        var rest: [String] = []
+        var restAdvisory: [String] = []
+        if remoteToolFailure == nil { appendRevision(&rest, local: local, remote: remoteTool) }
+        if remoteToolchain.failureDetail == nil {
+            appendToolchain(&rest, &restAdvisory, local: localToolchain, remote: remoteToolchain.capturedValue)
+        }
+        let probeFailed = remoteToolFailure != nil || remoteToolchain.failureDetail != nil
+        return CompatVerdict(blocking: blocking, advisory: base.advisory,
+                             unreachableOnly: probeFailed && rest.isEmpty)
     }
 
     /// fail-closed: 片方でも取得できなければ(nil)blocking に含める(古い/未検証の組で

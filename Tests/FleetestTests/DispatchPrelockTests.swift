@@ -517,6 +517,59 @@ final class DispatchPrelockTests: XCTestCase {
         XCTAssertEqual(received["M1Max"] ?? .some(-1), nil)
     }
 
+    // MARK: - 機械単位の解放(MultiTargetRunner が使わない機械の分を早く外す)
+
+    /// `release(machine:)` は終了コードをそのまま渡して1回だけ外し、後の `releaseAll` は二度外さない・他の機械は握ったまま。
+    /// 外す呼び出しを消せば release が走らず落ちる
+    func testReleaseByMachineReleasesOnceWithTheExitCodeAndReleaseAllSkipsIt() {
+        var received: [(String, Int32?)] = []
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { Self.keys($0) },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in
+                (machine.host, { code in received.append((machine.machine, code)) })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["M1Max", "M1mini"])
+        prelock.release(machine: "M1Max", exitCode: 125)
+        prelock.release(machine: "M1Max", exitCode: 125)
+        XCTAssertEqual(received.count, 1, "外すのは1回だけ(他の機械は握ったまま): \(received)")
+        XCTAssertEqual(received.first?.0, "M1Max")
+        XCTAssertEqual(received.first?.1, 125)
+        prelock.releaseAll(exitCodes: ["M1Max": 125, "M1mini": 0])
+        XCTAssertEqual(received.filter { $0.0 == "M1Max" }.count, 1, "releaseAll が外し済みを再度外した")
+        XCTAssertEqual(received.filter { $0.0 == "M1mini" }.count, 1)
+    }
+
+    /// 待たない取り直し: 外した機械だけ取れ、握っている機械・印の無い機械は取らない。取れなければ false で何も握らない
+    func testTryAcquireRetakesOnlyAReleasedMachineWithoutWaiting() {
+        var tried: [String] = []
+        var refuse = false
+        var released: [String] = []
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { Self.keys($0) },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in (machine.host, { _ in released.append("first:\(machine.machine)") }) },
+            tryAcquire: { machine in
+                tried.append(machine.machine)
+                if refuse { throw DispatchPrelock.DispatchPrelockError.tryAcquireUnsupported }
+                return (machine.host, { _ in released.append("retaken:\(machine.machine)") })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["M1Max", "M1mini"])
+        XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"), "握っている機械を取り直した")
+        XCTAssertFalse(prelock.tryAcquire(machine: "Unknown"), "印の無い機械を取った")
+        XCTAssertTrue(tried.isEmpty)
+        prelock.release(machine: "M1Max", exitCode: 126)
+        refuse = true
+        XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"))
+        refuse = false
+        XCTAssertTrue(prelock.tryAcquire(machine: "M1Max"))
+        XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"), "取り直した後に二重に取った")
+        prelock.releaseAll()
+        XCTAssertTrue(released.contains("retaken:M1Max"), "取り直したロックを releaseAll が外していない: \(released)")
+    }
+
     // MARK: - 2つ目の run(この経路の存在理由)
 
     /// **2つ目の run は列の先頭で待ち、1つ目が外してから同じ順序で取り切る**。

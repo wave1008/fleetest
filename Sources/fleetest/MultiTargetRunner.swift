@@ -5,6 +5,8 @@
 //
 // - 対象(unit)の ID は "<project>/<profile>"、マシンは全対象のグループから作る一覧の添字(Int)
 // - マシンは同時に1つの子だけ。dispatch.lock は使う全マシンを最初に `DispatchPrelock` で取り、最後まで手放さない
+//   (例外: 異常終了・適合チェック拒否でそのマシンを以後使わないと決めたときだけ、その場でそのマシンの分を外す = `onMachineOut`。
+//   `.finished` なだけのマシンは起こし直しうるので外さない)
 // - 同じ (対象, マシン) の子は1回だけ起こす(DynamicDispatcher は終わったエントリの要求を無視するので、起こし直すと返事が来ない)
 
 import ArgumentParser
@@ -498,9 +500,16 @@ enum MultiTargetRunner {
                 finished(code)
             }
         }
+        // DispatchPrelock の解放は内部の releaseLock で直列化されている(複数の子の終了スレッドから呼ばれる)
+        let sharedPrelock = UncheckedTransfer(prelock)
+        let labelsForPrelock = machineLabels
         let coordinator = MultiTargetCoordinator(
             units: specs, machineCount: machineLabels.count, overheadMs: overheadByMachine,
-            nowMs: clock, lpt: !noLPT, machineLabels: machineLabels, launch: launch, log: { FleetRunner.log($0) })
+            nowMs: clock, lpt: !noLPT, machineLabels: machineLabels, launch: launch, log: { FleetRunner.log($0) },
+            onMachineOut: { machine, code in
+                sharedPrelock.value.release(machine: labelsForPrelock[machine], exitCode: code)
+            },
+            tryReacquire: { machine in sharedPrelock.value.tryAcquire(machine: labelsForPrelock[machine]) })
         // catchUp: ロックの取得中(DispatchPrelock の購読が受けた)の中断も、ここで配り手へ伝える
         let relay = InterruptRelay.observing(catchUp: true) { coordinator.interrupt() }
         defer { relay.stop() }
@@ -714,6 +723,9 @@ final class MultiTargetCoordinator: Sendable {
         /// 対象ごとの「終わる見込みの時刻」の記憶[ms]。始めた・加わったときの見込みの早いほう(expectedFreeAt を見よ)
         var anchor: [String: Double] = [:]
         var dead: Set<Int> = []
+        /// 適合を確かめられなかった(終了 126 = 届かなかっただけ)マシン。dead と違い、他のマシンの子が終わるたびに1回だけ試し直す。
+        /// status は .finished のまま(試し直しで取り直せたときだけ .idle へ戻す)
+        var unreachable: Set<Int> = []
         var active = 0
         var interrupted = false
         var cancelTimer: DynamicDispatcher.Cancel?
@@ -728,6 +740,10 @@ final class MultiTargetCoordinator: Sendable {
     private let timer: DynamicDispatcher.Timer
     private let launch: Launch
     private let log: @Sendable (String) -> Void
+    /// マシンが以後この run で使われないと決まった(0/1 以外の終了)ときに1回呼ぶ。state の lock の外から呼ぶ(中で ssh を撃ってよい)
+    private let onMachineOut: @Sendable (_ machine: Int, _ exitCode: Int32) -> Void
+    /// 届かなかったマシンのロックを**待たずに1回だけ**取り直す(取れたら true)。state の lock の外から呼ぶ
+    private let tryReacquire: @Sendable (_ machine: Int) -> Bool
     /// ログに出すマシン名(添字で引く。無ければ `#添字`)
     private let machineLabels: [String]
     /// false = `--no-lpt`(未着手の対象を宣言の順に試す)
@@ -737,7 +753,11 @@ final class MultiTargetCoordinator: Sendable {
          nowMs: @escaping @Sendable () -> Double = DynamicDispatcher.monotonicClock(),
          timer: @escaping DynamicDispatcher.Timer = DynamicDispatcher.dispatchTimer,
          lpt: Bool = true, machineLabels: [String] = [],
-         launch: @escaping Launch, log: @escaping @Sendable (String) -> Void = { _ in }) {
+         launch: @escaping Launch, log: @escaping @Sendable (String) -> Void = { _ in },
+         onMachineOut: @escaping @Sendable (Int, Int32) -> Void = { _, _ in },
+         tryReacquire: @escaping @Sendable (Int) -> Bool = { _ in false }) {
+        self.onMachineOut = onMachineOut
+        self.tryReacquire = tryReacquire
         self.lpt = lpt
         self.machineLabels = machineLabels
         self.units = Dictionary(units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -777,6 +797,7 @@ final class MultiTargetCoordinator: Sendable {
         state.withLock { s in s.unstarted.filter { id in !s.launched.contains { $0.unit == id } } }
     }
     var deadMachines: Set<Int> { state.withLock { $0.dead } }
+    var unreachableMachines: Set<Int> { state.withLock { $0.unreachable } }
     var statuses: [Status] { state.withLock { $0.status } }
 
     // MARK: - 判定
@@ -784,6 +805,7 @@ final class MultiTargetCoordinator: Sendable {
     private func childFinished(unit: String, machine: Int, exitCode: Int32) {
         if let spec = units[unit], let lane = spec.lanes[machine] { spec.childExited(lane.entry) }
         let pendingLeft = !(units[unit]?.pending().isEmpty ?? true)
+        let isOut = exitCode != 0 && exitCode != 1
         state.withLock { s in
             s.active -= 1
             s.running[unit]?.remove(machine)
@@ -800,26 +822,63 @@ final class MultiTargetCoordinator: Sendable {
                     // 終えていると誰も取らず「どの端末にも渡されなかった」の赤になった(11/23 昼の回帰の E2E-iOS の折りたたみ2本 =
                     // M1Ultra は他の対象を終えた時点で E2E-iOS の残りが空だった)。見直すのは .idle だけなので、戻さないと届かない
                     for m in s.status.indices where s.status[m] == .finished && !s.dead.contains(m)
-                        && units[unit]?.lanes[m] != nil && !s.launched.contains(Pair(unit: unit, machine: m)) {
+                        && !s.unreachable.contains(m) && units[unit]?.lanes[m] != nil && !s.launched.contains(Pair(unit: unit, machine: m)) {
                         s.status[m] = .idle
                     }
                 }
             }
             // 0(全緑)と 1(シナリオの失敗)以外は子が異常終了した印。そのマシンには以後配らない
             if exitCode != 0 && exitCode != 1 {
-                s.dead.insert(machine)
+                if exitCode == RemoteDispatchExit.unreachable {
+                    s.unreachable.insert(machine)
+                } else {
+                    s.dead.insert(machine)
+                }
                 s.status[machine] = .finished
             } else {
                 s.status[machine] = .idle
             }
         }
         let name = machineLabels.indices.contains(machine) ? machineLabels[machine] : "#\(machine)"
-        if exitCode == RemoteDispatchExit.incompatible {
+        if exitCode == RemoteDispatchExit.unreachable {
+            log("⚠️ machine \(name) could not be reached to check compatibility for \(unit) (not a mismatch); its dispatch lock is released and it is retried once each time another machine's child finishes")
+        } else if exitCode == RemoteDispatchExit.incompatible {
             log("⚠️ machine \(name) refused the dispatch of \(unit) (remote host is not compatible); it stays out for the rest of this run and the remaining targets go elsewhere")
         } else if exitCode != 0 && exitCode != 1 {
             log("⚠️ machine #\(machine) ended abnormally (exit \(exitCode)) while running \(unit); no further work goes to it")
         }
+        if isOut { onMachineOut(machine, exitCode) }
+        retryUnreachable(excluding: machine)
         reconsider()
+    }
+
+    /// 届かなかったマシンの試し直し。**時刻も定数も使わず、他のマシンの子が終わったという出来事だけで動く**
+    /// (probeRemote が待たないのと同じ。待ちの根拠になる数字がこちらに無い)。1出来事につき1マシン1回。
+    /// 未着手の対象でそのマシンに回せるものが無ければ、ロックを取り直さない(取っても使えず握るだけになる)。
+    /// **ロックは待たずに1回だけ**(`DispatchPrelock.tryAcquire`。待つと全順序の外から循環待ちを作れる)
+    private func retryUnreachable(excluding justFinished: Int) {
+        let candidates: [Int] = state.withLock { s in
+            guard !s.interrupted else { return [] }
+            return s.unreachable.filter { $0 != justFinished }.sorted().filter { m in
+                s.unstarted.contains { id in
+                    units[id]?.lanes[m] != nil && !s.launched.contains(Pair(unit: id, machine: m))
+                        && !(units[id]?.pending().isEmpty ?? true)
+                }
+            }
+        }
+        for m in candidates {
+            let name = machineLabels.indices.contains(m) ? machineLabels[m] : "#\(m)"
+            log("==> retrying machine \(name): taking its dispatch lock once without waiting")
+            if tryReacquire(m) {
+                state.withLock { s in
+                    s.unreachable.remove(m)
+                    if s.status[m] == .finished { s.status[m] = .idle }
+                }
+                log("==> machine \(name) is back in the run")
+            } else {
+                log("==> machine \(name) is still out (its dispatch lock could not be taken without waiting); trying again after the next child finishes")
+            }
+        }
     }
 
     private func reconsider() {
@@ -937,6 +996,7 @@ final class MultiTargetCoordinator: Sendable {
         let leftAlready = s.launched.contains(Pair(unit: id, machine: machine))
             && !(s.running[id]?.contains(machine) ?? false)
         guard let unit = units[id], let lane = unit.lanes[machine], !s.dead.contains(machine),
+              !s.unreachable.contains(machine),
               !leftAlready else { return nil }
         let fitting = unit.pending().filter { lane.platforms.contains($0.platform) }
         guard !fitting.isEmpty else { return nil }

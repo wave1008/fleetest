@@ -174,13 +174,20 @@ struct RemoteRunDispatcher {
         } }
     }
 
-    /// 適合チェックの拒否(`.incompatible`)だけを専用の終了コードへ写す。他の失敗は投げ直す(= 従来どおり 1)。
+    /// 適合チェックの拒否(`.incompatible` = 125)と、確かめられなかった(`.unreachable` = 126)だけを専用の終了コードへ写す。他の失敗は投げ直す(= 従来どおり 1)。
     /// 文言は `Error: ` 付きで stderr へ出す(投げたときに ArgumentParser が出すものと同じ形)
     static func refusalAsExit(_ body: () async throws -> Int32) async throws -> Int32 {
         do { return try await body() } catch let error as RemoteDispatchError {
-            guard case .incompatible = error else { throw error }
-            ConsoleOut.err("Error: \(error.localizedDescription)")
-            return RemoteDispatchExit.incompatible
+            switch error {
+            case .incompatible:
+                ConsoleOut.err("Error: \(error.localizedDescription)")
+                return RemoteDispatchExit.incompatible
+            case .unreachable:
+                ConsoleOut.err("Error: \(error.localizedDescription)")
+                return RemoteDispatchExit.unreachable
+            default:
+                throw error
+            }
         }
     }
 
@@ -466,6 +473,8 @@ struct RemoteRunDispatcher {
             reasons.append(RemoteCompat.relationAdvice(
                 relation, localIssuer: layout.issuer, remoteSnapshotIssuer: remoteTool.snapshotIssuer))
         }
+        // 照会が届かなかっただけなら不一致と言わない(中身は何も確かめられていない)
+        if verdict.unreachableOnly { throw RemoteDispatchError.unreachable(reasons) }
         guard reasons.isEmpty else { throw RemoteDispatchError.incompatible(reasons) }
 
         // ワークスペースの実在は転送より前に確かめる(RR-18.6)。remoteRunCommand の 91 ガードに
