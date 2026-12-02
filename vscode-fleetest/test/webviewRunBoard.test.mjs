@@ -1077,8 +1077,9 @@ test("アクション/秒メーター: run 0 本でも出て、再適用で要�
   const litAfter = tacho.querySelectorAll(".tacho-seg[data-lit='1']").length;
   assert.ok(litAfter > 0 && litAfter < 30, `途中まで伸びている(${litAfter} 段)`);
   const shownNumber = Number(tacho.querySelector(".tacho-value").textContent);
-  // 数値 = バーの表示値(1 目盛り = 1/秒)。点いている段数(途中の段を含む)と同じ値の帯にある
-  assert.ok(shownNumber > litAfter - 1 && shownNumber <= litAfter, `数値 ${shownNumber} が ${litAfter} 段と連動`);
+  // 数値 = バーの表示値(1 目盛り = 1/秒)。点いている段数(途中の段を含む)と同じ値の帯にある。
+  // 下端は等号を含める: 表示値 13.03 は14段目を薄く点けるが数値は小数1桁に丸めて「13.0」になる(> だと実時間次第で落ちる)
+  assert.ok(shownNumber >= litAfter - 1 && shownNumber <= litAfter, `数値 ${shownNumber} が ${litAfter} 段と連動`);
   const tip = tacho.getAttribute("data-hover-tip");
   // 説明と読み上げはバーの目標値(直近 3 秒の 160 = 160 / 3 = 53.3/秒)
   assert.match(tip, /M1Max: 53\.3/, "機械別の内訳");
