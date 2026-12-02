@@ -922,7 +922,7 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
   position: absolute;
   top: var(--rb-head, 28px);
   bottom: 0;
-  left: calc(8px + var(--rb-left, 25%) + max(5ch + 16px, var(--rb-time, 0px)));
+  left: calc(8px + var(--rb-left, 25%) + max(4ch + 16px, var(--rb-time, 0px)));
   width: 1px;
   background-color: var(--vscode-widget-border, rgba(127, 127, 127, 0.35));
   pointer-events: none;
@@ -1036,7 +1036,8 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
      空きの行・デバイスの行も箱を持つ(右の列の左端を揃えるため)。左の 8px は境目から、右の 8px は右の罫線から離すぶん(--rb-time は padding 込みの幅) */
   flex: 0 0 auto;
   box-sizing: content-box;
-  min-width: max(5ch, var(--rb-time, 0px) - 16px);
+  /* 4ch = "9:59" まで(右寄せなので広いと左が空く)。それより長い経過は --rb-time(実測)が広げる */
+  min-width: max(4ch, var(--rb-time, 0px) - 16px);
   padding: 0 8px;
   text-align: right;
   font-variant-numeric: tabular-nums;

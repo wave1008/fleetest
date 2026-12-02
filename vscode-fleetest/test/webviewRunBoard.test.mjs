@@ -1017,10 +1017,10 @@ test("経過の列の右に罫線を引き、位置は経過の列の幅と同�
     return css.slice(start, css.indexOf("}", start));
   };
   const lineDecl = block(".run-board-time-line");
-  assert.match(lineDecl, /left:\s*calc\(8px \+ var\(--rb-left, 25%\) \+ max\(5ch \+ 16px, var\(--rb-time, 0px\)\)\)/);
+  assert.match(lineDecl, /left:\s*calc\(8px \+ var\(--rb-left, 25%\) \+ max\(4ch \+ 16px, var\(--rb-time, 0px\)\)\)/);
   assert.match(lineDecl, /pointer-events:\s*none/);
   const timeDecl = block(".run-board-col-time");
-  assert.match(timeDecl, /min-width:\s*max\(5ch, var\(--rb-time, 0px\) - 16px\)/, "経過の列の幅の式が変わったら罫線の式も直す");
+  assert.match(timeDecl, /min-width:\s*max\(4ch, var\(--rb-time, 0px\) - 16px\)/, "経過の列の幅の式が変わったら罫線の式も直す");
   assert.match(timeDecl, /padding:\s*0 8px;/, "経過の列の左右の余白が変わったら罫線の式も直す");
   assert.match(css, /\.run-board\[data-collapsed="true"\] \.run-board-time-line/, "畳んでいる間は消す");
 });
