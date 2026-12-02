@@ -1833,27 +1833,11 @@ extension StepExecutor {
             guard let wanted = step.text.flatMap(Double.init) else {
                 return StepOutcome(status: .failed("setSliderValue needs a number to set"))
             }
-            // 入れ物の中のスライダーへ寄せる・複数なら撃たずに断る(判定は MCP と共有 = SliderTarget)
+            // 動かすスライダーを決める・撃つ前に断れるものは断る(StepExecutor+SliderTarget.swift)
             let target: ElementInfo
-            switch SliderTarget.resolve(element, in: snapshot.elements) {
-            case .target(let resolved): target = resolved
-            case .ambiguous(let count, let sliders, let areDescendants):
-                return StepOutcome(status: .failed(
-                    "setSliderValue: \(element.identifier.map { "#\($0)" } ?? element.type) holds \(count) sliders,"
-                        + " so which one to move is ambiguous and nothing was sent. Name one slider"
-                        + Self.ambiguousSliderNaming(containerIdentifier: element.identifier,
-                                                     candidates: SliderTarget.candidates(of: sliders, areDescendants: areDescendants))))
-            }
-            // Android は木でスライダーか・範囲の外かを撃つ前に言える(判定は MCP と共有 = SliderTarget)
-            if isAndroid {
-                if SliderTarget.androidHasNoSlider(element: element, target: target, in: snapshot.elements) {
-                    return StepOutcome(status: .failed(
-                        "setSliderValue: \(element.identifier.map { "#\($0)" } ?? element.type) is not a slider in the tree — neither it"
-                            + " nor anything at its position has the slider type or a range there, so nothing was sent"))
-                }
-                if let refusal = SliderTarget.outOfRangeRefusal(target, wanted: wanted) {
-                    return StepOutcome(status: .failed("setSliderValue \(step.text ?? "") failed: \(refusal)"))
-                }
+            switch sliderTargetOrRefusal(element: element, snapshot: snapshot, step: step, wanted: wanted) {
+            case .success(let resolved): target = resolved
+            case .failure(let refusal): return refusal.outcome
             }
             let wantedText = step.text ?? ""
             let current = SliderTarget.currentValue(target)
