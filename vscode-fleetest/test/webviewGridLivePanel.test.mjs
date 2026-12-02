@@ -915,3 +915,36 @@ test("「←」の下の「要素と操作」「実行ログ」タブ: 押すと
   elementsBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   assert.deepEqual(states(), [false, true, false, "true", "false"]);
 });
+
+// 置き場(#grid-live-parking は hidden)・裏のタブにいる間は高さが 0 で末尾へ送れない(jsdom は寸法を持たないので、その性質を
+// scrollHeight の差し替えで写す)。実地: 実行の終わった後に1台表示を開くと、実行ログのタブが先頭のまま止まっていた
+function stubRunLogScroll(document) {
+  const list = document.getElementById("grid-live-runlog-list");
+  let top = 0;
+  const hidden = () => !!list.closest("[hidden]");
+  Object.defineProperty(list, "scrollHeight", { configurable: true, get: () => (hidden() ? 0 : list.childElementCount * 20) });
+  Object.defineProperty(list, "clientHeight", { configurable: true, get: () => (hidden() ? 0 : 40) });
+  Object.defineProperty(list, "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: (value) => { top = Math.max(0, Math.min(value, list.scrollHeight - list.clientHeight)); },
+  });
+  return { list, top: () => top, reset: () => { top = 0; } };
+}
+
+test("実行ログのタブ: 実行ログのタブのまま1台表示を開き直すと、置き場で読み込んだ行の末尾まで送る(行が増えなくても)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const scroll = stubRunLogScroll(document);
+  sendDevices(window, 2);
+  for (let i = 0; i < 10; i += 1) { laneLine(window, "d0", `line ${i}`); }
+  selectOneWithPicture(window, document, 0);
+  clickTab(window, document, "grid-live-btn-show-runlog");
+  assert.equal(scroll.top(), 10 * 20 - 40, "タブを開いたら末尾");
+
+  clickTile(document, 1); // 2台 = パネルは置き場へ
+  scroll.reset();         // 付け直した要素はスクロール位置を失う
+  clickTile(document, 1); // d0 だけ(実行ログのタブのまま開く)
+  assert.equal(runLogLines(document).length, 10);
+  assert.equal(scroll.top(), 10 * 20 - 40, "置き場で読み込んだ後、画面に付けた時点で末尾へ送る");
+});

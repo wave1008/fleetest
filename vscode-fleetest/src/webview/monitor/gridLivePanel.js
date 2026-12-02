@@ -257,8 +257,14 @@ function setPanelTab(tab) {
   tabpanelRunLog.hidden = !runLog;
   showElementsBtn.disabled = !runLog;
   showRunLogBtn.disabled = runLog;
-  // 隠れている間は scrollHeight が 0 で末尾へ追従できない(laneLog.js の updateLaneVisibility と同じ)
-  if (runLog && runLogAtBottom) { runLogList.scrollTop = runLogList.scrollHeight; }
+  followRunLogTail();
+}
+
+/** 末尾を見ている間は末尾へ送る。**隠れている間(タブが裏・パネルが置き場 = #grid-live-parking は hidden)は
+ * scrollHeight が 0 で効かない**ので、見えるようになる箇所(タブの切り替え・パネルを拡大表示の隣へ付けた後)で呼び直す。
+ * 要素を付け直すとスクロール位置は 0 に戻り、scroll イベントは出ない(runLogAtBottom は true のまま)ので、付け直した後も呼ぶ */
+function followRunLogTail() {
+  if (runLogAtBottom && !tabpanelRunLog.hidden) { runLogList.scrollTop = runLogList.scrollHeight; }
 }
 showElementsBtn.addEventListener('click', () => setPanelTab('inspect'));
 showRunLogBtn.addEventListener('click', () => setPanelTab('runlog'));
@@ -297,7 +303,7 @@ function reloadRunLog() {
   }
   runLogAtBottom = true;
   syncRunLogEmpty();
-  runLogList.scrollTop = runLogList.scrollHeight;
+  followRunLogTail();
 }
 
 /** レーンに1行足された(laneLog.js の appendLaneLine)。上限はレーンと同じ MAX_LANE_LINES */
@@ -307,7 +313,7 @@ export function noteRunLogLine(id, text) {
   appendRunLogRow(text);
   while (runLogList.childElementCount > MAX_LANE_LINES) { runLogList.firstChild.remove(); }
   syncRunLogEmpty();
-  if (wasAtBottom) { runLogList.scrollTop = runLogList.scrollHeight; }
+  if (wasAtBottom) { followRunLogTail(); }
 }
 
 /** レーンが消された(laneLog.js の removeLane。全消し = 実行開始・hydrate もここを通る)。
@@ -401,6 +407,8 @@ export function syncGridLivePanel(id, previewEl, anchorEl = previewEl) {
   if (previewEl.parentElement && anchor.nextElementSibling !== panel) {
     anchor.after(panel);
   }
+  // 置き場から付けた直後・付け直した直後に末尾へ(置き場で読み込んだ時点では隠れていて送れていない = followRunLogTail)
+  followRunLogTail();
   // 拡大表示は作り直すときに中身を空にする(deviceTiles.js の attachDeviceMirror)ので毎回見る。
   // 入力欄は絵のすぐ下。**ずれているときだけ動かす**(入力中に動かすとフォーカスが外れる)。高さの固定費は
   // 呼び手の後の段組み(laneLog.js の relayoutPreviewGrid → layoutSinglePreview)が実測する
