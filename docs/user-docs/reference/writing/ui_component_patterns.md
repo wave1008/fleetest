@@ -400,6 +400,7 @@ while the finger is down is already gone by then. `hold { }` runs its block whil
 
 - A FilterChip's / SegmentedButton's selection can be read with `checkIsON()` / `checkIsOFF()`. **The default selection of a SegmentedButton may not be readable** (with Android View's `MaterialButtonToggleGroup`, `#seg_day`, selected by default, was `switch "Day" value="0"` and `checkIsON` failed; only after a tap did it read `value="1" checked`). Confirm the initial selection through the app's echo
 - A range slider's thumbs cannot carry an `#id`. Check the value with the label the app shows
+  To move one thumb: Flutter `setSliderValue("#range_slider >> .slider[1]", 30)` (the thumbs are the container's children, counted from 1); Compose Multiplatform names each thumb by its label (the failure message lists the names), but on iOS one step of a thumb can jump past the value (20 to 80), so setting it may fail
 
 | Framework | Component / difference |
 |---|---|

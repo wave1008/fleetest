@@ -22,7 +22,7 @@ final class PickerValueWireTests: XCTestCase {
         XCTAssertEqual(stub.paths, ["POST /pickerValue"])
         let sent = try JSONDecoder().decode(PickerValueRequest.self,
                                             from: Data(try XCTUnwrap(stub.body(for: "POST /pickerValue")).utf8))
-        XCTAssertEqual(sent.candidates, ["19", "19時"], "行の文字の形の候補も送る")
+        XCTAssertEqual(sent.candidates, ["19"], "候補は1本ずつ送る(合えば残りは送らない)")
         XCTAssertEqual(sent.frame, frame, "ref ではなく frame で指す(inapp-boost モードの ref は別名前空間)")
     }
 
@@ -48,6 +48,58 @@ final class PickerValueWireTests: XCTestCase {
         } catch DriverError.badResponse(let status, let body) {
             XCTAssertEqual(status, 422)
             XCTAssertTrue(body.contains("could not be read"), body)
+        }
+    }
+
+    /// 1つ目の候補で値が動いても合わなければ、次の候補を別のリクエストで試す
+    func testPickerSearchTriesNextCandidateWhenFirstOnlyMovedTheWheel() async throws {
+        var sent: [String] = []
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock") { c in
+            sent.append(c)
+            return PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : "14 o’clock", tried: [c])
+        }
+        XCTAssertEqual(sent, ["14", "14 o’clock"])
+        XCTAssertEqual(outcome.value, "14 o’clock")
+        XCTAssertEqual(outcome.steps, 2)
+    }
+
+    func testPickerSearchReportsLastReadValueAndAllTriedWhenNothingMatches() async throws {
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14") { c in
+                PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : nil, tried: [c], note: "n-\(c)")
+            }
+            XCTFail()
+        } catch DriverError.badResponse(let status, let body) {
+            XCTAssertEqual(status, 422)
+            XCTAssertTrue(body.contains("stopped at '12 o’clock'") && body.contains("'14', '14 o’clock'") && body.contains("n-14 o’clock"), body)
+        }
+    }
+
+    // adjust が手前の行で止まる(12 → 13)ホイールは、もう一巡すれば届く(実測の形)
+    func testPickerSearchRunsAnotherRoundWhileTheValueKeepsMoving() async throws {
+        var wheel = 9
+        var sent: [String] = []
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14") { c in
+            sent.append(c)
+            if c == "14 o’clock" { wheel = min(wheel + 1, 14) } else if wheel < 12 { wheel = min(wheel + 3, 12) }
+            return PickerValueResponse(matched: nil, value: "\(wheel) o’clock", tried: [c])
+        }
+        XCTAssertEqual(outcome.value, "14 o’clock")
+        XCTAssertEqual(sent, ["14", "14 o’clock", "14", "14 o’clock"])
+    }
+
+    // 一巡の終わりの値が前と同じなら止める(動かないホイールで回り続けない)・失敗文の候補は重ねない
+    func testPickerSearchStopsWhenARoundEndsOnAValueSeenBefore() async throws {
+        var sent = 0
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14") { c in
+                sent += 1
+                return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
+            }
+            XCTFail()
+        } catch DriverError.badResponse(_, let body) {
+            XCTAssertEqual(sent, 4)
+            XCTAssertTrue(body.contains("(tried '14', '14 o’clock';"), body)
         }
     }
 

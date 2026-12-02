@@ -280,7 +280,7 @@ final class SliderValueTests: XCTestCase {
         let container = el(1, "other", id: "range")
         let low = el(2, "slider", value: "20", x: 10, width: 48, depth: 2)
         let high = el(3, "slider", value: "80", x: 300, width: 48, depth: 2)
-        guard case .ambiguous(let count) = SliderTarget.resolve(container, in: [container, low, high]) else {
+        guard case .ambiguous(let count, _, _) = SliderTarget.resolve(container, in: [container, low, high]) else {
             return XCTFail("断らなかった")
         }
         XCTAssertEqual(count, 2)
@@ -449,5 +449,47 @@ final class SliderValueTests: XCTestCase {
             reported: SliderValueOutcome(value: "75", steps: 1), tappedFrame: frame, area: frame,
             identifier: "s", wanted: 75, settled: heldTree("50", y: 201)))
         XCTAssertTrue(text.contains("frame moved") && text.contains("scrolled"), text)
+    }
+
+    // MARK: - 範囲スライダーの名指し(OI-474)
+
+    /// Compose Multiplatform: つまみは入れ物の兄弟(枠の中にあるだけ)・ラベルで名指す
+    func testSiblingThumbsWithLabelsAreNamedByLabel() {
+        let container = el(1, "other", id: "range_slider", x: 16, width: 370, depth: 2)
+        let low = el(2, "slider", label: "範囲の先頭", value: "20.0", x: 79, width: 24, depth: 2)
+        let high = el(3, "slider", label: "範囲の末尾", value: "80.0", x: 298, width: 24, depth: 2)
+        guard case .ambiguous(_, let sliders, let areDescendants) = SliderTarget.resolve(container, in: [container, low, high]) else {
+            return XCTFail("断らなかった")
+        }
+        XCTAssertFalse(areDescendants)
+        let candidates = SliderTarget.candidates(of: sliders, areDescendants: areDescendants)
+        XCTAssertEqual(candidates.map(\.label), ["範囲の先頭", "範囲の末尾"])
+        XCTAssertEqual(candidates.map(\.ordinal), [nil, nil])
+        XCTAssertEqual(StepExecutor.ambiguousSliderNaming(containerIdentifier: "range_slider", candidates: candidates),
+                       ": \"範囲の先頭\" (now 20.0), \"範囲の末尾\" (now 80.0)")
+    }
+
+    /// Flutter: つまみは入れ物の子孫・ラベルは値と同じ(使えない)ので `#id >> .slider[n]` で名指す
+    func testDescendantThumbsWithoutUsableLabelsAreNamedByOrdinal() {
+        let container = el(1, "other", id: "range_slider", depth: 1)
+        let low = el(2, "slider", label: "30%", value: "30%", x: 60, width: 24, depth: 2)
+        let high = el(3, "slider", label: "80%", x: 300, width: 24, depth: 2)
+        guard case .ambiguous(_, let sliders, let areDescendants) = SliderTarget.resolve(container, in: [container, low, high]) else {
+            return XCTFail("断らなかった")
+        }
+        XCTAssertTrue(areDescendants)
+        let candidates = SliderTarget.candidates(of: sliders, areDescendants: areDescendants)
+        XCTAssertEqual(candidates.map(\.label), [nil, nil], "値と同じ・数字/百分率だけのラベルは使わない")
+        XCTAssertEqual(candidates.map(\.ordinal), [1, 2])
+        XCTAssertEqual(StepExecutor.ambiguousSliderNaming(containerIdentifier: "range_slider", candidates: candidates),
+                       ": #range_slider >> .slider[1] (now 30%), #range_slider >> .slider[2] (now 80%)")
+    }
+
+    func testNothingNameableSaysSo() {
+        let candidates = SliderTarget.candidates(of: [el(2, "slider", label: "30%", x: 60, width: 24, depth: 2),
+                                                      el(3, "slider", label: "80%", x: 300, width: 24, depth: 2)],
+                                                 areDescendants: false)
+        XCTAssertTrue(StepExecutor.ambiguousSliderNaming(containerIdentifier: nil, candidates: candidates)
+            .contains("none can be named by a selector"))
     }
 }

@@ -602,9 +602,12 @@ extension MCPServer {
         let target: ElementInfo
         switch SliderTarget.resolve(element, in: elements) {
         case .target(let resolved): target = resolved
-        case .ambiguous(let count):
+        case .ambiguous(let count, let sliders, let areDescendants):
+            let named = SliderTarget.candidates(of: sliders, areDescendants: areDescendants).map { candidate in
+                "[\(candidate.element.ref)]" + (candidate.label.map { " \"\($0)\"" } ?? "") + (candidate.value.map { " (now \($0))" } ?? "")
+            }.joined(separator: ", ")
             throw MCPError("[\(ref)] holds \(count) sliders, so which one to move is ambiguous — nothing was sent."
-                + " Pass the ref of one slider")
+                + " Pass the ref of one slider: \(named)")
         }
         // DSL と同じ: Android は木でスライダーか・範囲の外かを撃つ前に言える(SliderTarget)
         if sliderDriver is AndroidDriver {
@@ -641,8 +644,9 @@ extension MCPServer {
                 throw MCPError("set slider value \(wantedText) on [\(ref)] failed: \(failure.description)"
                     + " (no bridge could adjust it through accessibility, so setting it by tapping along its track was tried)"
                     + (SliderTarget.isValueLessSemanticsNode(target)
-                        ? ". XCUITest (which ft_* tools use on iOS) sees this slider only as an element with no value (a Flutter semantics"
-                            + " node); a run in inapp-boost mode (ft_start_run) adjusts it through the in-app bridge"
+                        ? ". XCUITest (which ft_* tools use on iOS) sees this slider only as an element with no value (a custom-drawn slider,"
+                            + " as Flutter and Compose Multiplatform publish them); a run in inapp-boost mode (ft_start_run) reads the slider through"
+                            + " the in-app bridge and can adjust it — a range slider then shows its two thumbs as separate sliders, to be named one at a time"
                         : ""))
             }
         }

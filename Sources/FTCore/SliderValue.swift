@@ -261,8 +261,8 @@ public enum SliderValueLoop {
 
 /// どの要素を動かすか(DSL の実行器と MCP の ft_set_slider_value が共有する)
 public enum SliderTarget {
-    /// XCUITest がこのスライダーを値の無い要素としか見ていないか(Flutter のセマンティクスのノードの形 = axClass が
-    /// `UIAccessibilityElement` で値が読めない)。XCUITest の経路では合わせられないが、in-app ブリッジは合わせられる(Flutter の2画面で観測)。
+    /// XCUITest がこのスライダーを値の無い要素としか見ていないか(自前描画のスライダーの形 = axClass が
+    /// `UIAccessibilityElement` で値が読めない。Flutter も Compose Multiplatform もこの形)。XCUITest の経路では合わせられないが、in-app ブリッジは合わせられる(Flutter の2画面で観測)。
     /// RN の community slider は値の無い `UIView` で、in-app でも合わせられない = 当たらない。文言は呼び手ごと
     public static func isValueLessSemanticsNode(_ element: ElementInfo) -> Bool {
         element.axClass == "UIAccessibilityElement" && currentValue(element) == nil
@@ -271,8 +271,33 @@ public enum SliderTarget {
 
     public enum Resolution {
         case target(ElementInfo)
-        /// 入れ物の中にスライダーが複数(範囲スライダーのつまみ等)= どれを動かすか決まらない
-        case ambiguous(count: Int)
+        /// 入れ物の中にスライダーが複数(範囲スライダーのつまみ等)= どれを動かすか決まらない。
+        /// `sliders` = 候補(木の順)・`areDescendants` = 木の子孫か(真なら `#id >> .slider[n]` で名指せる。
+        /// 偽 = 枠の中にあるだけの兄弟で、ラベルで名指す。Flutter は前者・Compose Multiplatform は後者を実測)
+        case ambiguous(count: Int, sliders: [ElementInfo], areDescendants: Bool)
+    }
+
+    /// 曖昧なスライダー1つを名指すための事実(文言は呼び手ごと)。`ordinal` = 子孫のときの `.slider[n]` の n(1始まり)・
+    /// `label` = 使えるラベル(空でない・今の値と同じでない・数字/百分率だけでない)・`value` = 今の値
+    public struct Candidate: Sendable {
+        public let element: ElementInfo
+        public let ordinal: Int?
+        public let label: String?
+        public let value: String?
+    }
+
+    public static func candidates(of sliders: [ElementInfo], areDescendants: Bool) -> [Candidate] {
+        sliders.enumerated().map { index, slider in
+            let value = currentValue(slider).map(FlowMatchMode.normalizeInvisibleCharacters).flatMap { $0.isEmpty ? nil : $0 }
+            return Candidate(element: slider, ordinal: areDescendants ? index + 1 : nil,
+                             label: usableLabel(slider.label, value: value), value: value)
+        }
+    }
+
+    private static func usableLabel(_ label: String?, value: String?) -> String? {
+        guard let label = label.map(FlowMatchMode.normalizeInvisibleCharacters), !label.isEmpty, label != value,
+              label.range(of: #"^[+-]?\d+([.,]\d+)?\s*%?$"#, options: .regularExpression) == nil else { return nil }
+        return label
     }
 
     /// **id が外側の入れ物に付き、スライダーが子にある形**(Flutter の Android = `other #slider_volume` の中に `slider "50%"`)は
@@ -282,8 +307,9 @@ public enum SliderTarget {
     public static func resolve(_ element: ElementInfo, in elements: [ElementInfo]) -> Resolution {
         guard element.type != "slider" else { return .target(element) }
         var inner = LocatorResolver.descendants(of: element, in: elements).filter { $0.type == "slider" }
-        if inner.isEmpty { inner = sliders(inside: element.frame, in: elements).filter { $0.ref != element.ref } }
-        if inner.count > 1 { return .ambiguous(count: inner.count) }
+        var descendants = true
+        if inner.isEmpty { inner = sliders(inside: element.frame, in: elements).filter { $0.ref != element.ref }; descendants = false }
+        if inner.count > 1 { return .ambiguous(count: inner.count, sliders: inner, areDescendants: descendants) }
         return .target(inner.first ?? element)
     }
 

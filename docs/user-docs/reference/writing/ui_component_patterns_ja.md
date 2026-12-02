@@ -389,6 +389,7 @@ ios { tap("<削除ボタンのラベル。スナップショットから採る>"
   (Android View の `MaterialButtonToggleGroup` で既定で選ばれている `#seg_day` が `switch "日" value="0"` で `checkIsON` が赤。タップの後だけ `value="1" checked`)。初期選択はアプリの echo で確かめる
 - RangeSlider(範囲スライダー)のつまみには `#id` を付けられません。値はアプリが出している
   表示で確かめる
+  つまみを1つ動かすには、Flutter は `setSliderValue("#range_slider >> .slider[1]", 30)`(つまみは入れ物の子で、1から数える)、Compose Multiplatform はつまみをラベルで指定できる(失敗メッセージに名前が出る)が、iOS では1段の送りで値を飛び越す(20 から 80)ことがあり、合わせられないことがある
 
 | フレームワーク | 部品・差分 |
 |---|---|

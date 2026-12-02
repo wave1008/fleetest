@@ -27,8 +27,8 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 1 | OI-473 |
-| 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 5 | OI-473・OI-474・OI-477・OI-481・OI-482 |
+| 要判断 | 直し方の選択をユーザーが決めるもの | 3 | OI-475・OI-480・OI-483 |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 22 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 8 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450 |
@@ -37,7 +37,6 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-
 ## 要測定
 ### OI-473 iOS の xcuitest モード(と MCP)で、キーボードで縮んだメニューの台の縁で一部だけ見える項目を押すと ✅ のまま効かない
 - 状態: 再現済み
@@ -51,7 +50,122 @@
 - 外した直し: XCTest の押す点(`hitPointCoordinate`・ランナーの `/hittable` の `hitPoint`)が中心から外れていればその点を押す段を入れ(ea2695150)、項目 11 は (41,516.5) を押して緑になった。回帰の E2EY-iOS の xcuitest で、画面の切り替えの途中の木(前の画面の一覧が x=-121)で門が開き、行 `#row_with_link` の点が中の文中リンクに来て `link=inner` になった(古い MCP で中心を押すと `link=row`)。子の上の点を外す直し(6896d2e84)は、「点が外れた = 中心が押せない」のに中心を押して ✅ に戻すとレビューで分かり、点を使う段ごと外した
 - 次の一手: 点を使う前に、①画面の切り替えの途中の木で門が開く形 ②子(リンク・ボタン・クリアボタン)のある行・欄 ③中心が押せないのに点が子の上に来る形 を、SUT で XCTest の点と実際に効いた先で測り、効かない側の形を見分けられるか確かめる(MN-108)。見分けられなければ点は使わず、台の縁の項目は断る側を検討する
 - 検証の所要: 直しと回帰・退行の切り分けで約 3 時間(回帰 36.5 分・対照の MCP で約 5 分・直しの確かめ両モード各 1 分)
+- 評価 14回目(12/02・s_files_ios・MCP): 「ファイル」の長押しメニューの「削除」で `refusing tap [417]: XCUITest reports that no part of button "削除" can be touched … scroll that list until the target is shown (ft_scroll_to)` → 案内どおりの `ft_scroll_to` が 29 秒(払い 2・ドラッグ 2)で 1pt も動かず `NOT hittable at its position … hidden under a bar or overlay`。メニューは送れない固定の台で、案内が効かない形(作成者の観測は報告の文だけ)。同じ画面の `ft_hide_keyboard` も `tapping (293, 574) above the keyboard did not close it`
+
+### OI-474 iOS の Compose Multiplatform の範囲スライダーで、つまみを名指して `setSliderValue` すると1段で値を飛び越し、合わせられない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要測定
+- 運用: 回避不可 — CMP の範囲スライダーの値を変えて確かめるシナリオは書けない(Flutter はつまみを `#range_slider >> .slider[n]` で合わせられる)
+- 優先度: 低 — 赤になる側で、失敗文が飛び越しを言う
+
+出典: シナリオ作成の評価 14回目(2026-12-02・`_work/scen-eval-20261202/`)の ip_e2ex_cmp・r3_e2ex_flutter_ios(範囲スライダーへの `setSliderValue` が両モードで赤)。測った記録は `_work/oi-measure-20261202/NOTES.md`
+- 直したところ(2026-12-02): xcuitest の添え書きがフレームワークを Flutter と決めつけていた → 自前描画一般の言い方に。入れ物を指した曖昧の断りに、つまみの書き方を並べる
+  (子なら `#id >> .slider[n]`・兄弟ならラベル。DSL と MCP)。Flutter の inapp-boost は `#range_slider >> .slider[1]` / `[2]` で 30% / 70% に合った
+- 残り(観測): E2EX-CMP の inapp-boost で `setSliderValue("範囲の先頭", 30)` が `the slider stopped at '80.0', not 30: one step moves it from '20.0' to '80.0', past the value`。
+  CMP の木ではつまみが入れ物の兄弟で `slider "範囲の先頭" value="20.0"`・`slider "範囲の末尾" value="80.0"`
+- 未観測: 1段が 20 → 80 になる理由(in-app ブリッジのアクセシビリティの増分を CMP の範囲スライダーがどう受けるか・帯のタップへ落ちたか)
+- 次の一手: 同じ画面で trace(合わせ方の段 = accessibility か帯のタップか)と、1段ごとの値を採る
+- 検証の所要(2026-12-02): 名指しの確かめ(Flutter・CMP 各1本)約5分・直しの確かめ約3分
+
+### OI-477 はみ出した対象・覆いの警告(`straddles the edge of its scroll container`・`the target's centre is covered by …`)が、実際に押せた回にも出る
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要測定
+- 運用: 合否に響かない — 警告だけ。ただし同じ形の警告で本当に効かなかった回(sutstore_ios の `only 43 of its height is drawn`)と区別がつかず、警告を読み流す癖を作る
+- 優先度: 中 — 本物の警告が読み流される
+
+出典: 評価 14回目の s_maps_ios(マップの表示モードのボタンで `#Toolbar` を覆いと名指し・毎回)・s_maps_ipad(「#ChromeViewController.Viewport is drawn over the center of #LookAroundPreview」)・s_files_ios(選択モードのツールバーの「削除」)・va_e2ey_cmp_ios(`#btn_retry`)・duo_swiftui(`#btn_back` の中心 (44,47) が `top safe-area band (the top 317 of the screen …)`)
+- 観測: 5 件とも押した結果(遷移・件数・値の変化)で効いたことを報告が確かめている。9177abc78(マップの「時間とオプション」の誤った覆いの直し)の後も、マップの別の画面で `#Toolbar` を名指している
+- 未観測: 各警告の幾何(対象の枠・覆いと名指した要素の枠・画面の枠)。Duo の上端 317pt の帯の根拠
+- 次の一手: マップの表示モードの画面と Duo の戻るボタンで木を採り、警告の判定の入力(TapTargetGeometry の材料)を再現して、効いた形と効かなかった形(sutstore_ios)を同じ材料で見分けられるか確かめる(MN-108)
+- 測定(2026-12-02・MCP = XCUITest・Simulator -03): マップ「東京タワー」→ 地図モード → `tap "航空写真"` で両方の警告が再現し、タップは効いた(checked になる)。
+  ① 覆い: `toolbar "ツールバー" id=Toolbar (8,641 386x224)` が地図モードの台全体を囲み、ボタン `(278,708 118x106)` も、ボタンの属するスクロール容器
+  「#MapModesHeader (8,641 386x240)」・「#MapStylePicker (8,709 386x153)」 も Toolbar の枠の中。Toolbar は木の順でボタンの後ろ。9177abc78 の「画面規模の容器」の免除は台の大きさの Toolbar に当たらない。
+  見分けの候補: 覆いと名指した要素が対象の属するスクロール容器ごと囲む = 台の入れ物(本物の覆い = 一覧の行に掛かる下のバーは行の容器を囲まない)。MN-108 の確かめ(コーパスと sutstore_ios の本物の覆い)が要る
+  ② 縁: ボタンは 「#MapStylePicker」 から右へ 2pt・上へ 1pt はみ出すだけ(中心は容器の奥)で「straddles the edge … may land on a neighbouring row」
+  ③ Duo の「top 317」は in-app ブリッジの `keyWindow().safeAreaInsets.top` の申告そのもの。Duo のその時の開閉状態で 317 だったかは未確認
+- 検証の所要(2026-12-02): MCP で再現と木の読み 約12分
+
+### OI-481 Apple マップ(iPad)の地図モードのメニュー(ポップアップ)が木に出ず、項目を押せない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要測定
+- 運用: 回避不可 — その切り替えを確かめるシナリオが書けない(iPhone では押せる)
+- 優先度: 低 — 標準アプリの1画面
+
+出典: 評価 14回目の s_maps_ipad(iPad Air 11-inch -01)
+- 観測: `ft_tap` の後の絵は暗転とポップアップなのに、`ft_snapshot` の木はタップの前と同一で項目が出ない。同じボタンは iPhone(s_maps_ios)では押せた
+- 未観測: ポップアップの種類(別のウィンドウ・シーンか)と、in-app / XCUITest のどちらの木に出るか
+- 次の一手: iPad のマップで同じ画面の in-app と XCUITest の木を採る
+- 測定(2026-12-02・iPad Air 13-inch (M4)・MCP): 地図モードを2回押しても木も絵も変わらず(評価の「暗転とポップアップ」が出ない)= 測れなかった。
+  評価の台(iPad Air 11 -01)は VS Code のライブビューが握っていて触っていない。次はその台で同じ手順の絵と2つの木を採る
+- 検証の所要(2026-12-02): 約8分
+
+### OI-482 iPhone Duo の開いた画面(951×669pt)で、E2EX-RN のホームの一覧が `scrollTo` / `ft_swipe` / `ft_scroll_to` で全く動かない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要測定
+- 運用: 回避不可 — 開いた画面で下の項目へ行けない(作成者は `gesture` の短いドラッグで代えた・長いドラッグは慣性で行き過ぎた)
+- 優先度: 低 — 既定の inapp-boost では起きない(xcuitest と MCP の開いた画面だけ)
+
+出典: 評価 14回目の duo_e2ex_rn(iPhone Duo -02・開いた画面)
+- 観測: `scrollTo "#nav_search" — FAILED: nothing moved at all during the search …`(`ft_batch` の DSL でも同じ)。`gesture` の 580→150pt のドラッグは大きく行き過ぎ、250〜300pt なら止まった
+- 未観測: 払いの始点・終点(開いた画面の右半分か・ヒンジの帯に掛かるか)と、RN の一覧がその払いを受けない理由。閉じた画面・他のフレームワークでの同じ操作
+- 次の一手: 開いた Duo で E2EX-RN のホームに `scrollTo` を撃ち、trace の払いの座標と画面の寸法を採る。閉じた画面・E2EX-CMP と比べる
+- 測定(2026-12-02・Duo -02): inapp-boost(既定)では閉じた画面・開いた画面とも `scrollTo("#nav_search")` が緑(2/2)= 本番の既定では起きない。
+  xcuitest モードは `unfold` の直後の launchApp で XCUITest のランナーが落ち(Duo を起こし直した直後でも同じ・OI-184/450 の系統)、開いた画面の送りまで届かず測れなかった
+- 検証の所要(2026-12-02): 約14分(Duo の起こし直しを含む)
+
 ## 要判断
+### OI-475 標準アプリのリマインダーで、行の中の完了ボタン(「円」)を押す `tap("円")` が作成時(xcuitest)で緑・本番(inapp-boost)で「要素が無い」の赤
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要判断
+- 運用: 回避可 — 長押しのメニューの「実行済みにする」で書ける(作成者はそう書き直して両モードで緑)
+- 優先度: 中 — 作成時に緑で本番だけ赤になり、文言からモードの差と読めない
+
+出典: 評価 14回目の builtin_ios(Simulator -07 で作成・本番 M4Max)
+- 観測: 本番の失敗文は `element not found after 3 scroll(s) … text=円`。報告によれば、失敗時の要素一覧では行が1つの押せる要素にまとまり、MCP の木では `button "円"` が出ていた
+- 原因(2026-12-02 に観測): inapp-boost の失敗時の木では一覧の行が `clickable "FT評価タスク、未実行、今日 7:30" id=<x-apple-reminderkit://…> (0,168 402x65)` の1つだけで「円」の子が無い
+  (編集中の行の木には `button "円" (16,175 26x26)` がある)。in-app の木の走査は、木に出した isAccessibilityElement の要素を葉にして中へ降りない(InAppSnapshot.swift の「AX 子の探索」)。
+  XCUITest の木は行の中のボタンを出す
+- 判断が要ること: ①in-app で見つからないとき XCUITest の木で解決する(DR-253 の文中リンクと同じ考え・見つからない回ごとに XCUITest の木の読み 1 回)
+  ②葉の扱いを変える(全アプリの in-app の木が変わる)③失敗文で「行の中の部品は in-app の木に出ないことがある」と言うだけ
+- 検証の所要(2026-12-02): 評価の失敗時の木とコードを読むだけで約6分
+
+### OI-480 Pixel 4a(実機)の Chrome で、ページの本文が a11y の木にも DOM にも出ない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要判断
+- 運用: 回避不可 — 検証が URL 欄の値だけになり、本文の描画が壊れても緑になりうる
+- 優先度: 中 — ブラウザの本文を確かめるシナリオが実機の Chrome で書けない
+
+出典: 評価 14回目の s_wn_chrome_4a(weathernews.jp・example.com)
+- 観測: `the browser published no page content to the accessibility tree at all — not even a webView container, only its own chrome` が毎回。`waitFor` は 3 秒変化が無いと早く諦める
+- 未観測: DOM への退避(DS-20)が働かない理由(Chrome の DevTools の口が開いていないか・退避の条件に入らないか)。Emulator の Chrome では同じ評価の s_yahoo_chrome_and が本文を読めている
+- 次の一手: 4a で `fleetest snapshot` と DOM の口(`adb forward` の devtools)を確かめ、退避の判定の記録を採る
+- 測定(2026-12-02・MCP): 4a で `ft_open_url https://example.com/` の後 13 秒・読み直し 2 回とも Chrome の外枠だけ(絵では本文が描かれている)。
+  4a = Android 13・Chrome 158.0.8127.44 / Emu -05 = Android 17・Chrome 149.0.7827.5(Emu は評価で本文を読めた)。どちらも `enabled_accessibility_services` は null。
+  DOM の退避(WebViewDOMFallback)はアプリ自身の WebView だけが対象で、非 debuggable の端末の Chrome は devtools のソケットを開かない(コードで確認)
+- 判断が要ること: 版で分かれるかを測るには、Emulator へ Chrome 158 を入れるか 4a の Chrome を旧版へ戻す(端末のアプリの入れ替え)
+- 検証の所要(2026-12-02): 約6分
+
+### OI-483 Simulator の既定のキーボードが日本語のかなのとき、`type` が英字すら打てず、失敗文がキーボードの種類に触れない
+- 状態: 再現済み
+- 確認: 9177abc78(2026-12-02)
+- 属性: 要判断
+- 運用: 回避可 — 台のキーボードを英字にしておく(DSL に切り替えのコマンドは無い)
+- 優先度: 中 — 失敗文から原因(キーボードの配列)が読めない
+
+出典: 評価 14回目の duo_e2ex_rn(iPhone Duo -02。11/30 に作り直した台)
+- 観測: `the field did not change after re-sending the missing text (2 round(s) of keystrokes left 0 character(s) against the expected 9)`。地球儀のキーで英字の配列にしたら直後に通った
+- 未観測: 打つ経路(キーの合成か貼り付けか)がかなの配列で効かない理由と、木からキーボードの種類を読めるか
+- 次の一手: かなのキーボードの台で `type` の trace と木(キーボードの要素)を採り、配列を名指して案内できるか確かめる
+- 確認(2026-12-02): Duo -02 の `com.apple.keyboard.preferences.plist` の 「KeyboardsCurrentAndNext」 に `ja_JP-Kana@sw=Kana` がある(作成者が英字へ替えた後)。
+  普段の Simulator(-03)は QWERTY だけ。ツールが起動時に書くのは `AutomaticMinimizationEnabled` だけで配列には触らない(IOSSoftwareKeyboard.swift)
+- 判断が要ること: 再現には台のキーボードの設定を変える。ツールが Simulator の配列を英字へ揃える(設定の書き換え)か、失敗文で配列を言うだけにするか
+
 ## 木に材料なし
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)
 - 状態: 再現済み
@@ -364,6 +478,7 @@
 - 印の扱い: xcuitest の印の条件から外す(`Scripts/mark_exclusions.py`。シナリオは回し続け、外した赤は名指す)
 - MCP も同じ形(2026-11-30 午後・6周目の ilocal F4): MCP の iOS は常に XCUITest で動かす(ツールの定義 `MCPServer+ToolDefs.swift` の「iOS is always driven through XCUITest」)ので、E2EY-RN の A13 の `ft_tap("#row_q_03")` は中心を押して覆うボタンに当たる(3/3・警告は付く)。既定の inapp-boost の DSL は見えている部分を押して緑 = 判定の割れではなく、塗り順の無い木の制約。DSL の xcuitest モードが撃たずに断るのに対し MCP が押すのは、MCP が既定で文字の読み取り(fmAndVision)を使わないため(推測・確かめていない)
 - 評価 13回目(12/01): 作成 6 プロジェクト(e2e_ios_sim・ip_e2ey_swiftui・ip_swiftui・r9_e2ey_ios・ip_e2ex_cmp・va_e2ey_cmp_ios)が「MCP の `ft_tap` は覆われた要素を警告付きで押し(`… is drawn over the center of #row_q_03, so this may have hit … instead`)、本番の inapp-boost は押さずに失敗」の割れを報告。va_e2ey_cmp_ios は実際に覆い側に当たった(echo `partial=cover`)。覆いを確かめるシナリオは MCP で緑にできず書けない(ip_e2ey_swiftui)。docs の tap に MCP の挙動の行が無い(r9_e2ey_ios が提案)
+- 評価 14回目(12/02): ip_e2ey_cmp・va_cmp_se3・sutstore_ios・e2e_ios_sim・e2ey_rn_ios で同じ割れ(MCP は警告付きで押す・本番は断る)。新しい点: 本番の断り `If #btn_partial_cover is part of a sheet or panel, close or collapse it first; otherwise add scroll:` の「scroll: を足せ」が、帯と行が同じ縦スクロールで一緒に動く画面(E2EY-CMP の iPad)では効かず、作成者はその場面を削った。sutstore_ios は `only 43 of its height is drawn … may have hit whatever is drawn there instead` の `done` の後、実際にログアウトされなかった(MCP が押して外した)
 
 ## 低頻度
 ### OI-446 負荷の下で、CLI の `fleetest api results --project E2E-Android --limit 5` が 300 秒で返らなかった(1回・単独では 4 秒)
@@ -687,6 +802,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 処理(2026-11-30・ユーザー指示): Duo-01・Duo-02 を削除して作り直した(新しい UDID 2105CD5F・1CD1BADA)。どちらもツールの経路のシナリオが緑・SpringBoard のクラッシュ 0
 - 見張りの細部: 作り直す前、手で起動し直した直後(PosterBoard は 15:49:27 にまた落ちていた)に見張りがもう一度止めた(15:50:18)。直近 30 分の回数で数えるので、回復の直後でも止めうる
 - 次の一手: 再発したら、落ち始める前の数分の Simulator の統合ログ(`xcrun simctl spawn <udid> log show --last 15m`。今回は取り出せなかった)と、その台に撃った最後の操作を採る
+- 評価 14回目(12/02): duo_swiftui(Duo -02・作成)で `ft_fold unfold` の直後に `Lost connection to the application` → `the simulator's SpringBoard is not running (launchctl lists it with no pid)` のまま数分戻らず(無人の作成では Simulator を起動し直せない)。本番の Duo@M1Ultra(m1ultra-duomix)でも `unfold` が `devicectl reports 0 active built-in displays` で赤・別の回は Duo のブリッジが落ちて離脱。作成側は評価の構成の誤り(ランナーの持ち主の取り違え)が重なっていて切り分けられていない
 
 ## 据え置き
 

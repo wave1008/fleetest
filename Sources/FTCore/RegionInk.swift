@@ -34,4 +34,43 @@ public enum RegionInk {
         let mean = sum / n
         return max(0, sumSq / n - mean * mean).squareRoot()
     }
+
+    /// 文字が人に読めないほど薄いと言う上限(未満なら低い)。根拠は WCAG 2.x の大きい文字の最低コントラスト 3:1(SC 1.4.3)。
+    /// 合否には使わない(可視性検証の赤の理由に事実を添えるだけ。白地にほぼ白の字 1.02:1 を OCR が「単 → 单」と読み違えた)
+    public static let lowTextContrastRatio = 3.0
+
+    /// 領域の文字が低いコントラストで描かれているなら、その比(`lowTextContrastRatio` 未満)。読めない・低くないなら nil
+    public static func lowTextContrast(pngData: Data, frame: FTRect, screen: FTRect) -> Double? {
+        guard let ratio = contrastRatio(pngData: pngData, frame: frame, screen: screen), ratio < lowTextContrastRatio else { return nil }
+        return ratio
+    }
+
+    /// frame(pt)領域の「いちばん暗い側と明るい側」のコントラスト比(WCAG の式 (L1+0.05)/(L2+0.05)・1〜21)。nil = 画像/領域が不正。
+    /// 両端は画素の 2% / 98% 点で取る(縁の1画素の黒・白に引っ張られない)。輝度は灰色の値を sRGB から線形へ戻して求める
+    public static func contrastRatio(pngData: Data, frame: FTRect, screen: FTRect) -> Double? {
+        guard let src = CGImageSourceCreateWithData(pngData as CFData, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let sx = Double(img.width) / (screen.width == 0 ? Double(img.width) : screen.width)
+        let sy = Double(img.height) / (screen.height == 0 ? Double(img.height) : screen.height)
+        let rect = CGRect(x: frame.x * sx, y: frame.y * sy,
+                          width: frame.width * sx, height: frame.height * sy)
+            .intersection(CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        guard !rect.isNull, rect.width >= 1, rect.height >= 1,
+              let crop = img.cropping(to: rect.integral) else { return nil }
+        let w = crop.width, h = crop.height
+        guard w * h > 0 else { return nil }
+        var buf = [UInt8](repeating: 0, count: w * h)
+        guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8,
+                                  bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let sorted = buf.sorted()
+        func luminance(_ v: UInt8) -> Double {
+            let c = Double(v) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let dark = luminance(sorted[Int(Double(sorted.count - 1) * 0.02)])
+        let light = luminance(sorted[Int(Double(sorted.count - 1) * 0.98)])
+        return (light + 0.05) / (dark + 0.05)
+    }
 }

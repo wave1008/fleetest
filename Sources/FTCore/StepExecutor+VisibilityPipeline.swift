@@ -920,7 +920,14 @@ extension StepExecutor {
         if v.state == TranscriptMatch.State.notRendered.rawValue {
             lastNotRenderedFrame = (e.screenshot, e.elements, e.screen)
         }
+        // 読み違いの赤のうち字が薄い回は、その事実を言う(簡体字の添え書きだけだと期待値の字体を直す方へ誘う)
+        let faint = v.state == TranscriptMatch.State.textMismatch.rawValue
+            ? RegionInk.lowTextContrast(pngData: e.screenshot, frame: e.element.frame, screen: e.screen).map {
+                " — the text in the element's area is drawn with a contrast of only \(String(format: "%.2f", $0)):1 against its background"
+                    + " (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text"
+            } ?? "" : ""
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
+                             + faint
                              + " observed=\"\(v.observedText)\""
                              + e.emptyTranscriptOnInk
                              + Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,

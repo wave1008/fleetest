@@ -524,22 +524,23 @@ public enum TapTargetGeometry {
 
     private static func clippedAtEdge(of containerFrame: FTRect, element: ElementInfo,
                                       in elements: [ElementInfo]) -> Bool {
+        flushClippedEdges(of: containerFrame, element: element, in: elements) != nil
+    }
+
+    /// 容器の上端/下端に付いた(≤1)うえで高さ不足の根拠(`clippedAtContainerEdge` の ⒜ ⒝)がある縁。無ければ nil。
+    /// 判定の実装はここ1つ(警告・`bottomEdgeClipLift`・スクロール探索の見切れの門 `flushClipEstimate` が共有する)
+    public static func flushClippedEdges(of containerFrame: FTRect, element: ElementInfo,
+                                         in elements: [ElementInfo]) -> (top: Bool, bottom: Bool)? {
         let elementBottom = element.frame.y + element.frame.height
         let containerBottom = containerFrame.y + containerFrame.height
         let atBottom = abs(elementBottom - containerBottom) <= 1
         let atTop = abs(element.frame.y - containerFrame.y) <= 1
-        guard atBottom || atTop else { return false }
+        guard atBottom || atTop else { return nil }
 
-        let taller = elements.filter { sibling in
-            sibling.ref != element.ref && sibling.depth == element.depth
-                && sibling.type == element.type && contains(containerFrame, sibling.frame)
-                && sibling.frame.height > element.frame.height + containerEdgeShortfallFloor
-                && sameRowWidth(sibling.frame.width, element.frame.width)
-        }
-        if taller.count >= 2 { return true }
+        if shortfallWitnesses(of: containerFrame, element: element, in: elements).count >= 2 { return (atTop, atBottom) }
 
         let tol = 1.0
-        return LocatorResolver.descendants(of: element, in: elements).contains { child in
+        let collapsedChildAtEdge = LocatorResolver.descendants(of: element, in: elements).contains { child in
             guard let label = child.label,
                   !FlowMatchMode.normalizeInvisibleCharacters(label).isEmpty,
                   child.frame.height < TapTargetGeometry.minimumVisibleTapExtent,
@@ -550,6 +551,36 @@ public enum TapTargetGeometry {
             return (atBottom && abs(childBottom - containerBottom) <= 1)
                 || (atTop && abs(child.frame.y - containerFrame.y) <= 1)
         }
+        return collapsedChildAtEdge ? (atTop, atBottom) : nil
+    }
+
+    /// 高さ不足の根拠 ⒜: 同じ depth・同じ型・同じ行幅で、容器の中に収まり自分より `containerEdgeShortfallFloor` を超えて高い兄弟
+    private static func shortfallWitnesses(of containerFrame: FTRect, element: ElementInfo,
+                                           in elements: [ElementInfo]) -> [ElementInfo] {
+        elements.filter { sibling in
+            sibling.ref != element.ref && sibling.depth == element.depth
+                && sibling.type == element.type && contains(containerFrame, sibling.frame)
+                && sibling.frame.height > element.frame.height + containerEdgeShortfallFloor
+                && sameRowWidth(sibling.frame.width, element.frame.width)
+        }
+    }
+
+    /// **スクロール探索の見切れの門用**: 枠が「容器の縁に付くまで切り詰められた」行(Flutter の in-app の木は見切れた行の枠を
+    /// 見えている部分へ詰めて出す。実測 `#msg_50 (0,186 402x22)` の容器 `list_chat (0,186 402x616)`・兄弟は 56)の
+    /// **切られる前の枠の推定**を載せた要素を返す(上端に付く = 欠けは上・下端に付く = 欠けは下。高さは背の高い兄弟の最大)。
+    /// 根拠は兄弟の高さ(⒜)だけ = 子のラベルが潰れた形(⒝)は欠けた高さを言えないので nil。両縁に付く・縁に付かない・
+    /// 同じ高さの行が縁に付いただけの形(兄弟が背高でない)も nil
+    public static func flushClipEstimate(of containerFrame: FTRect, element: ElementInfo,
+                                         in elements: [ElementInfo]) -> ElementInfo? {
+        guard let edges = flushClippedEdges(of: containerFrame, element: element, in: elements),
+              edges.top != edges.bottom else { return nil }
+        let taller = shortfallWitnesses(of: containerFrame, element: element, in: elements)
+        guard taller.count >= 2, let rowHeight = taller.map(\.frame.height).max() else { return nil }
+        var estimate = element
+        let missing = rowHeight - element.frame.height
+        if edges.top { estimate.frame.y -= missing }
+        estimate.frame.height = rowHeight
+        return estimate
     }
 
     /// **容器の縁が木に無いまま切られた押せる要素**: 中の文字の子(ラベルあり・要素の幅の内側)の高さだけが

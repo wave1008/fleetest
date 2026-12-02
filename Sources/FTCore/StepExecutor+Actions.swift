@@ -1828,10 +1828,12 @@ extension StepExecutor {
             let target: ElementInfo
             switch SliderTarget.resolve(element, in: snapshot.elements) {
             case .target(let resolved): target = resolved
-            case .ambiguous(let count):
+            case .ambiguous(let count, let sliders, let areDescendants):
                 return StepOutcome(status: .failed(
                     "setSliderValue: \(element.identifier.map { "#\($0)" } ?? element.type) holds \(count) sliders,"
-                        + " so which one to move is ambiguous and nothing was sent. Name one slider"))
+                        + " so which one to move is ambiguous and nothing was sent. Name one slider"
+                        + Self.ambiguousSliderNaming(containerIdentifier: element.identifier,
+                                                     candidates: SliderTarget.candidates(of: sliders, areDescendants: areDescendants))))
             }
             // Android は木でスライダーか・範囲の外かを撃つ前に言える(判定は MCP と共有 = SliderTarget)
             if isAndroid {

@@ -1400,24 +1400,54 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     /// XCUITest ランナー(POST /pickerValue)。候補は `PickerValueMatch.iosCandidates`。**合ったかの判定はここ(ホスト)** ——
-    /// ランナーは最後に読めた値を返すだけ。読めない・合わないときは事実(止まった値・試した候補)を言って 422 で投げる
+    /// ランナーは最後に読めた値を返すだけ。読めない・合わないときは事実(止まった値・試した候補)を言って 422 で投げる。
+    /// **候補は1本ずつ別のリクエストで送る**: ランナーは「値が動いた」時点で残りの候補を試さずに止まるので、
+    /// まとめて送ると行の文字の違う候補("14" → 9時から12時へ動いて止まり "14 o’clock" を試さない)に届かない
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
         let candidates = PickerValueMatch.iosCandidates(current: currentValue ?? "", wanted: value)
-        let res: PickerValueResponse = try await post(
-            "/pickerValue", body: PickerValueRequest(frame: frame, identifier: identifier, candidates: candidates),
-            // 候補1つが操作1回(XCTest の待ちを1回払う)なので、操作1回ぶんの上限を候補の数だけ持つ(固定の1回ぶんでは
-            // 外れの候補の後に当たりを試している最中に打ち切り、ランナーが起動し直された = Apple マップの実測)
-            timeout: interactionTimeout * Double(max(candidates.count, 1)))
-        let tried = res.tried.map { "'\($0)'" }.joined(separator: ", ") + (res.note.map { "; the runner reported: \($0)" } ?? "")
-        guard let read = res.value else {
-            throw DriverError.badResponse(status: 422, body: "the picker's value could not be read after trying \(tried)")
+        return try await Self.searchPickerValue(candidates: candidates, wanted: value) { candidate in
+            // 1リクエスト = 候補1つ = 操作1回ぶんの上限
+            try await self.post("/pickerValue", body: PickerValueRequest(frame: frame, identifier: identifier, candidates: [candidate]),
+                                timeout: self.interactionTimeout)
         }
-        guard PickerValueMatch.matches(current: read, wanted: value) else {
-            throw DriverError.badResponse(status: 422, body: "the picker stopped at '\(read)', not '\(value)'"
-                + " (tried \(tried); the wheel may not have a row with that text)")
+    }
+
+    /// `setPickerValue` の候補ループ(送り口を差し替えられる形。単体テスト用に分けてある)。
+    /// 合った時点で返す・読めた値が1度も無ければ「読めない」・読めたが合わなければ最後に読めた値を言う。
+    /// **候補を一巡しても合わず値が動いていれば、もう一巡する**: XCTest の adjust は目標の手前の行で止まることがある
+    /// (E2EX-RN の時のホイールで "14 o’clock" の adjust が 12 → 13 で止まった・同じ呼び出しのやり直しで届いた)。
+    /// 値を目標へ合わせ直すだけなので繰り返して害は無い。**止めるのは一巡の終わりの値が前に見た値に戻ったとき**(動かない・往復)=
+    /// 行は有限なので必ず止まる(回数の定数は置かない)
+    static func searchPickerValue(candidates: [String], wanted: String,
+                                  send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
+        var tried: [String] = []
+        var lastRead: String?
+        var lastNote: String?
+        func triedText() -> String {
+            var unique: [String] = []
+            for candidate in tried where !unique.contains(candidate) { unique.append(candidate) }
+            return unique.map { "'\($0)'" }.joined(separator: ", ") + (lastNote.map { "; the runner reported: \($0)" } ?? "")
         }
-        return PickerValueOutcome(value: read, steps: res.tried.count)
+        var seenAtRoundEnd: Set<String> = []
+        while true {
+            for candidate in candidates {
+                let res = try await send(candidate)
+                tried.append(candidate)
+                if let note = res.note { lastNote = note }
+                guard let read = res.value else { continue }
+                lastRead = read
+                if PickerValueMatch.matches(current: read, wanted: wanted) {
+                    return PickerValueOutcome(value: read, steps: tried.count)
+                }
+            }
+            guard let read = lastRead, seenAtRoundEnd.insert(read).inserted else { break }
+        }
+        guard let read = lastRead else {
+            throw DriverError.badResponse(status: 422, body: "the picker's value could not be read after trying \(triedText())")
+        }
+        throw DriverError.badResponse(status: 422, body: "the picker stopped at '\(read)', not '\(wanted)'"
+            + " (tried \(triedText()); the wheel may not have a row with that text)")
     }
 
     /// Android ブリッジ(POST /pickerStep)。NumberPicker を1段送って値を読み直す。ref は直近の木の番号

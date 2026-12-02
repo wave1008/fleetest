@@ -1407,10 +1407,16 @@ extension StepExecutor {
                 // SwiftUI は含めない(下の +28% は SwiftUI の実測)
                 let pagesPerSwipe = typeDriver != nil
                     && AppUIFrameworkQuery.hostsOwnTouches(element, app: uiFramework, renderer: nil) == true
+                // **見えている部分へ枠を詰めて出す木(Flutter の in-app)の縁の行**は、枠が丸ごと viewport の中に見えて見切れと読めない。
+                // 縁に付き背の高い兄弟が2つ以上ある形(`flushClipEstimate`)は、切られる前の枠の推定で
+                // 以降の見切れの判定・向き・量を決める(寄せの部品は既存のまま)
+                let flushEstimate = TapTargetGeometry.flushClipEstimate(of: viewport, element: element, in: snapshot.elements)
+                let clipSubject = flushEstimate ?? element
                 if attempt < maxSwipes,
                    clipRecoveryUnmoved < Self.unmovedRoundsToStopSearch,
-                   Self.isClippedByViewport(element, screen: viewport) {
-                    noteSearchTrace(" clipped by \(Self.traceRectText(viewport))")
+                   Self.isClippedByViewport(clipSubject, screen: viewport) {
+                    noteSearchTrace(" clipped by \(Self.traceRectText(viewport))"
+                        + (flushEstimate != nil ? " (flush-clipped, estimated full frame \(Self.traceRectText(clipSubject.frame)))" : ""))
                     // **寄せる前にも fail-fast を通す**(未検出側と同じ判定)。ここを飛ばすと
                     // 解決できない明示 scrollFrame のまま viewport が画面全体へ落ち、寄せの1本が
                     // 文書化した「1本も振らない」を素通りして全画面スワイプになる
@@ -1425,7 +1431,7 @@ extension StepExecutor {
                     // **行き過ぎた側なら逆へ送る**(recoveryDirection 参照)。探索方向のまま
                     // 送り続けると、既に通り過ぎた要素は遠ざかるだけで永久に可視域へ戻らない
                     var recovery = step
-                    let back = Self.recoveryDirection(for: element, container: viewport,
+                    let back = Self.recoveryDirection(for: clipSubject, container: viewport,
                                                       searching: direction)
                     recovery.direction = back.rawValue
                     let path = scrollPath(step: recovery, intent: .search, in: snapshot)
@@ -1442,10 +1448,10 @@ extension StepExecutor {
                     // 慣性で容器幅以上流れ、横の棚(容器 370pt・カード 140pt)で 268 → -50 → 333 → -48 と往復した(xcuitest の
                     // E2EY-iOS の入れ子スクロール 9 回中 2 回)。下の +28% は寄せ全体を置き換えた版の値
                     let oneEdgeCentreInside = TapTargetGeometry.isClippedAtOneEdgeWithCentreInside(
-                        element.frame, container: viewport, vertical: back == .up || back == .down)
+                        clipSubject.frame, container: viewport, vertical: back == .up || back == .down)
                     let widened = pagesPerSwipe || oneEdgeCentreInside
                     if path == nil || pagesPerSwipe || oneEdgeCentreInside,
-                       let raw = Self.clipRecoveryJump(for: element, viewport: viewport, finger: back),
+                       let raw = Self.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back),
                        case let jump = widened ? (raw < 0 ? -1 : 1) * max(abs(raw), Self.clipRecoveryMinimumJump) : raw,
                        abs(jump) >= 40,
                        // **キーボードを避けて掴む**: slowDrag は渡した container をそのまま
