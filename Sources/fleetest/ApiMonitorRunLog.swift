@@ -81,16 +81,17 @@ final class RunLogTailer {
     var trackedPaths: Set<String> { Set(tails.keys) }
 
     /// 1周期ぶん。台帳の全 record を渡す(読んだ直後に呼ぶ)。
-    /// `deviceIDByKey` = 直前の周期で観測したデバイスの udid / serial → monitorDevices の id。**nil = 観測の無い周期**
+    /// `deviceIDsByKey` = 直前の周期で観測したデバイスの udid / serial → その key を名乗った monitorDevices の id。**nil = 観測の無い周期**
     /// (起動直後・hold・一時停止 = `ApiMonitorCommand.runLogRouting`)。ログは観測を待たずに開く(参照はシナリオの間だけ。
     /// 開いた fd は rename 後も読める)。宛先の決まっていないログは:
-    /// - **台帳が指している間(シナリオがその台で動いている間)に、観測のある周期の表で key を引けたら、そのタイルに決める**。
+    /// - **台帳が指している間(シナリオがその台で動いている間)に、観測のある周期の表で key を引けたら、そのタイルに決める**
+    ///   (2つ以上が名乗るときは `destination`)。
     ///   引けない(観測から一時的に外れた・観測の無い周期)なら決めずに待つ = 読まない(名前の推測で出すとタイルの無いレーンへ
     ///   出て消える。台は動いているので戻ってくる)
     /// - **台帳が指さなくなった(シナリオが終わった)まま決まっていなければ、名前の宛先で読み切って閉じる**。終わった後の表は
     ///   引かない = serial が別の AVD に使い回された表で別のタイルへ流さない。hold の間に終わったログも溜めずに閉じる
     /// 決まった宛先は変えない(1本のログは1台のシナリオ)。決まったログは観測の有無に関わらず読む
-    func poll(records: [RunProgressRecord], deviceIDByKey: [String: String]?) -> [ApiMonitorRunLogEvent] {
+    func poll(records: [RunProgressRecord], deviceIDsByKey: [String: Set<String>]?) -> [ApiMonitorRunLogEvent] {
         let refs = Self.references(records: records)
         for (path, meta) in refs.sorted(by: { $0.key < $1.key }) {
             if var tail = tails[path] {
@@ -110,7 +111,8 @@ final class RunLogTailer {
             if tail.device == nil {
                 if refs[path] == nil {
                     tail.device = tail.meta.device
-                } else if let id = deviceIDByKey?[tail.meta.key] {
+                } else if let ids = deviceIDsByKey?[tail.meta.key],
+                          let id = Self.destination(claimedBy: ids, nameDestination: tail.meta.device) {
                     tail.device = id
                 } else {
                     // 待つ: 読まない・閉じない(閉じる条件は「読み切った」なので、読まずに閉じない)
@@ -149,6 +151,14 @@ final class RunLogTailer {
     }
 
     // MARK: - pure
+
+    /// key を名乗った id → 宛先。1つならそれ。**2つ以上(同じ実体を指す別々の登録)なら run が使った登録の名前の宛先が
+    /// その中にあるときだけそれ**(どれも同じ台を映すが、どれか分からないまま選ぶと run と関係の無い登録のタイルへ出す)。
+    /// 無ければ nil = 決めずに待つ(シナリオが終われば名前の宛先で読み切る)
+    static func destination(claimedBy ids: Set<String>, nameDestination: String) -> String? {
+        if ids.count == 1 { return ids.first }
+        return ids.contains(nameDestination) ? nameDestination : nil
+    }
 
     /// 台帳が指しているイベントログ(パス → 持ち主)。device は名前の宛先 `<platform>:<lane.name>`(タイルを引くのは poll が
     /// key で行う。lane.name はプロファイルの devices[].name で、タイルの名前と限らない = Android のタイルは AVD 名)。

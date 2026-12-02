@@ -48,6 +48,17 @@ test("2台が同じ識別子を名乗るとき・揃え先が別のワーカー�
   assert.equal(decisions.get("ios:iPhone X"), null, "重なるなら揃えない");
 });
 
+// 同じ AVD を別の名前で書いた2つの登録(2枚のタイルが同じ serial を名乗る)。揃えずに名前のレーンに残すと、それは run が
+// 使った登録のタイルの id そのもの = そのタイルに出る(CLI の run の RunLogTailer.destination と同じ結果)
+test("同じ serial を名乗る2枚のうち run が使った登録のタイルには、揃えずにそのまま出る", () => {
+  const decisions = decide([worker("android:Pixel 8", "emulator-5554")], [
+    device("android:Pixel 8", { serial: "emulator-5554" }), device("android:Pixel_8", { serial: "emulator-5554" }),
+  ]);
+  assert.equal(decisions.get("android:Pixel 8"), null);
+  const event = rewriteRunEventLaneIds({ kind: "scenarioStarted", worker: "android:Pixel 8" }, decisions);
+  assert.equal(event.worker, "android:Pixel 8", "run が使った登録のタイルの id");
+});
+
 test("同じ周期の中で断ったワーカーは元の id のまま = その id へ別のワーカーを揃えない", () => {
   // A の候補(android:T1)は C の元の id と重なって断られ、A は android:X のまま。B の候補 android:X は A と重なる
   const decisions = decide(

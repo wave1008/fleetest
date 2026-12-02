@@ -237,8 +237,8 @@ struct ApiMonitorCommand: AsyncParsableCommand {
         let servicesHome = NSHomeDirectory()
         // 台帳が指すシナリオのイベントログを tail して monitorRunLog を出す(ApiMonitorRunLog.swift)
         let runLogTailer = RunLogTailer()
-        // 直近の周期で観測したデバイスの udid / serial → id(実行ログの宛先を引く。nil = まだ観測していない = RunLogTailer.poll)
-        var runLogDeviceIDs: [String: String]?
+        // 直近の周期で観測したデバイスの udid / serial → その key を名乗った id(実行ログの宛先を引く。nil = まだ観測していない = RunLogTailer.poll)
+        var runLogDeviceIDs: [String: Set<String>]?
         // 直前の周期が観測を飛ばしたか(hold・一時停止)。飛ばした周期の表は古いので使わない(runLogRouting)
         var observationSkipped = false
         while !stop.isSet {
@@ -274,7 +274,7 @@ struct ApiMonitorCommand: AsyncParsableCommand {
             }
             // 変化の有無に関わらず毎周期読む(増分があるかはファイルを見ないと分からない。待たない・件数で切らない)
             for event in runLogTailer.poll(records: currentRunRecords,
-                                           deviceIDByKey: Self.runLogRouting(observed: runLogDeviceIDs,
+                                           deviceIDsByKey: Self.runLogRouting(observed: runLogDeviceIDs,
                                                                              lastCycleSkippedObservation: observationSkipped)) {
                 emitLine(event)
             }
@@ -442,7 +442,7 @@ struct ApiMonitorCommand: AsyncParsableCommand {
             storageBoard.setDeviceIDs(deviceIDByKey)
             // 実行ログの宛先は debounce 前のこの周期の観測から作る(debounce は落ちた台の serial を数周期持ち越すので、
             // 同じ serial で起きた別の AVD と取り違えて、一度決めたら変えない宛先を別のタイルに固定する)
-            runLogDeviceIDs = Self.unambiguousDeviceIDs(observed.compactMap { state in
+            runLogDeviceIDs = Self.deviceIDsByKey(observed.compactMap { state in
                 (state.iosUdid ?? state.androidSerial).map { (key: $0, id: state.target.id) }
             })
             observationSkipped = false
@@ -732,18 +732,18 @@ struct ApiMonitorCommand: AsyncParsableCommand {
             .filter { !$0.isEmpty && MachineDispatch.normalize($0) != nil && seen.insert($0).inserted }
     }
 
-    /// key(UDID / serial)→ id。**2台以上が同じ key を名乗る周期はその key を載せない**(どちらか分からないまま宛先を決めると、
-    /// 一度決めたら変えない実行ログの宛先を別のタイルに固定する。載せなければ RunLogTailer が次の周期まで待つ)
-    static func unambiguousDeviceIDs(_ pairs: [(key: String, id: String)]) -> [String: String] {
+    /// key(UDID / serial)→ その周期にその key を名乗った id。1周期の観測で1つの key を名乗るのは1つの実体なので、2つ以上の id は
+    /// 同じ実体を指す別々の登録(同じ AVD・UDID を別の名前で書いた実行プロファイル)。どれにするかは RunLogTailer.destination が決める
+    static func deviceIDsByKey(_ pairs: [(key: String, id: String)]) -> [String: Set<String>] {
         var ids: [String: Set<String>] = [:]
         for pair in pairs { ids[pair.key, default: []].insert(pair.id) }
-        return ids.compactMapValues { $0.count == 1 ? $0.first : nil }
+        return ids
     }
 
     /// 実行ログの宛先の対応表(RunLogTailer.poll へ渡す)。直前の周期が観測したならその表、観測を飛ばした(hold・一時停止)・
     /// まだ観測していないなら nil(宛先の決まっていないログは観測のある周期まで読まない。古い表は使わない = hold の間に
     /// Android の serial が別の AVD に使い回されたとき別のタイルへ流す)
-    static func runLogRouting(observed: [String: String]?, lastCycleSkippedObservation: Bool) -> [String: String]? {
+    static func runLogRouting(observed: [String: Set<String>]?, lastCycleSkippedObservation: Bool) -> [String: Set<String>]? {
         lastCycleSkippedObservation ? nil : observed
     }
 
