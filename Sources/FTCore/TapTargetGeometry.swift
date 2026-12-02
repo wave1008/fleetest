@@ -1446,8 +1446,24 @@ public enum TapTargetGeometry {
                                                                   inferring: inferring),
               ScrollGeometry.intersection(element.frame, container) != nil,
               isClippedByViewport(element, screen: container),
+              focusMayShiftContent(element) || !centreInside(element.frame, container),
               let jump = straddleJump(for: element, container: container) else { return nil }
         return (container, jump)
+    }
+
+    /// 縁またぎを危険と言う相手の型。**またぎの害は焦点で中身が動くこと**(Compose は文字の欄が焦点を受けると bringIntoView で
+    /// 中身を寄せ、キーボードで縮んだ窓へ大きく動かすと隣の行が指の下へ来る)なので、焦点を取らない部品(ボタン等)で中心が容器の中なら
+    /// 中心のタップはその部品に届く(実測・Apple マップの地図モードのボタンが容器から 2pt はみ出すだけで警告と空振りの寄せが出た。
+    /// タップは届いて checked になった)。中心が容器の外の形は型に関わらず従来どおり
+    static let focusShiftTypes: Set<String> = ["textField", "secureTextField", "searchField", "textView"]
+
+    static func focusMayShiftContent(_ element: ElementInfo) -> Bool {
+        focusShiftTypes.contains(element.type)
+    }
+
+    private static func centreInside(_ frame: FTRect, _ container: FTRect) -> Bool {
+        container.x <= frame.centerX && frame.centerX <= container.x + container.width
+            && container.y <= frame.centerY && frame.centerY <= container.y + container.height
     }
 
     /// **報告された frame の中心が容器の外に落ちるとき、実際に見えている部分の矩形**を返す。
