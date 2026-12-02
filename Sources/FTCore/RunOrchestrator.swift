@@ -1292,8 +1292,8 @@ public final class RunOrchestrator: Sendable {
         if waitsForOCRCompile {
             await progressState?.ocrCompileWaitBegan()
         }
-        // **名前はモニターのタイルと同じ logicalName**(実行プロファイルの devices[].name)——
-        // label はポート込み("…-01(ios:8130)")なので、同じデバイスがボードとタイルで別名に見える
+        // **名前は logicalName**(実行プロファイルの devices[].name)—— label はポート込み("…-01(ios:8130)")なので
+        // 使わない。タイルの名前とは限らない(Android のタイルは AVD 名)ので、タイルを引くのは key(ApiMonitorRunLog.swift)
         await progressState?.laneJoined(key: progressLaneKey,
                                         name: worker.logicalName ?? worker.label,
                                         platform: worker.platform)

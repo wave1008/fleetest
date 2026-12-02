@@ -239,6 +239,8 @@ struct ApiMonitorCommand: AsyncParsableCommand {
         let runLogTailer = RunLogTailer()
         // 直近の周期で観測したデバイスの udid / serial → id(実行ログの宛先を引く。nil = まだ観測していない = RunLogTailer.poll)
         var runLogDeviceIDs: [String: String]?
+        // 直前の周期が観測を飛ばしたか(hold・一時停止)。飛ばした周期の表は古いので使わない(runLogRouting)
+        var observationSkipped = false
         while !stop.isSet {
             // 待たない(BridgeLogRotationSampler の doc)。間隔が経っていれば背景で測り始めるだけ
             bridgeLogRotationSampler.scheduleIfDue()
@@ -271,7 +273,12 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                     jobs: Self.monitorJobs(records: currentJobRecords, now: Date(), myIssuer: myIssuer)))
             }
             // 変化の有無に関わらず毎周期読む(増分があるかはファイルを見ないと分からない。待たない・件数で切らない)
-            for event in runLogTailer.poll(records: currentRunRecords, deviceIDByKey: runLogDeviceIDs) { emitLine(event) }
+            for event in runLogTailer.poll(records: currentRunRecords,
+                                           deviceIDByKey: Self.runLogRouting(observed: runLogDeviceIDs,
+                                                                             lastCycleSkippedObservation: observationSkipped)) {
+                emitLine(event)
+            }
+            observationSkipped = true // 観測まで届いたら下で false に戻す(hold・一時停止の continue では true のまま)
             // **保持ファイル(`fleetest monitor pause`)は毎周期の頭で見る** —— kill と違い
             // 拡張に再起動されない止め方(FTCore.MonitorHold)。手元スコープのときだけ:
             // fan-out の子(--device-machine 付き)はランナー機側の hold を親の拡張へ波及させない。
@@ -433,7 +440,12 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                 (state.iosUdid ?? state.androidSerial).map { ($0, state.target.id) }
             }, uniquingKeysWith: { first, _ in first })
             storageBoard.setDeviceIDs(deviceIDByKey)
-            runLogDeviceIDs = deviceIDByKey
+            // 実行ログの宛先は debounce 前のこの周期の観測から作る(debounce は落ちた台の serial を数周期持ち越すので、
+            // 同じ serial で起きた別の AVD と取り違えて、一度決めたら変えない宛先を別のタイルに固定する)
+            runLogDeviceIDs = Self.unambiguousDeviceIDs(observed.compactMap { state in
+                (state.iosUdid ?? state.androidSerial).map { (key: $0, id: state.target.id) }
+            })
+            observationSkipped = false
             let handledStorageRefreshId = storageBoard.handledRefreshId
             let scheduledStorageKeys = storageSampler.schedule(candidates: states.compactMap { state in
                 guard storageUpStates.contains(state.state), !state.target.spec.isPhysical,
@@ -718,6 +730,21 @@ struct ApiMonitorCommand: AsyncParsableCommand {
         return registry
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && MachineDispatch.normalize($0) != nil && seen.insert($0).inserted }
+    }
+
+    /// key(UDID / serial)→ id。**2台以上が同じ key を名乗る周期はその key を載せない**(どちらか分からないまま宛先を決めると、
+    /// 一度決めたら変えない実行ログの宛先を別のタイルに固定する。載せなければ RunLogTailer が次の周期まで待つ)
+    static func unambiguousDeviceIDs(_ pairs: [(key: String, id: String)]) -> [String: String] {
+        var ids: [String: Set<String>] = [:]
+        for pair in pairs { ids[pair.key, default: []].insert(pair.id) }
+        return ids.compactMapValues { $0.count == 1 ? $0.first : nil }
+    }
+
+    /// 実行ログの宛先の対応表(RunLogTailer.poll へ渡す)。直前の周期が観測したならその表、観測を飛ばした(hold・一時停止)・
+    /// まだ観測していないなら nil(宛先の決まっていないログは観測のある周期まで読まない。古い表は使わない = hold の間に
+    /// Android の serial が別の AVD に使い回されたとき別のタイルへ流す)
+    static func runLogRouting(observed: [String: String]?, lastCycleSkippedObservation: Bool) -> [String: String]? {
+        lastCycleSkippedObservation ? nil : observed
     }
 
     /// `RunProgressRecord`(台帳。ISO8601 を持つ)→ 拡張へ渡す形(秒に直し、mine を判定する)。

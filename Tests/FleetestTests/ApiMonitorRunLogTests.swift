@@ -50,6 +50,9 @@ final class ApiMonitorRunLogTests: XCTestCase {
                                  phase: "running", supply: [], videoClips: nil, owner: owner, jobID: nil)
     }
 
+    /// 観測した表(record の lane の key → タイルの id。iOS はプロファイルの名前とタイルの名前が同じ)
+    private let observed = ["K": "ios:iPhone 17-01", "K2": "ios:iPhone 17-02"]
+
     private func stdoutLine(_ eventJSON: String) -> String {
         #"{"t":"2026-09-20T10:00:00.000Z","stream":"stdout","event":\#(eventJSON)}"# + "\n"
     }
@@ -89,40 +92,92 @@ final class ApiMonitorRunLogTests: XCTestCase {
 
     func testReferencesBuildDeviceIDAndInferPlatformOnlyWhenUnambiguous() {
         let path = "/tmp/x/events/.inflight-A.ndjson"
-        let named = RunLogTailer.references(records: [record(eventLog: path)], deviceIDByKey: [:])
-        XCTAssertEqual(named[path], RunLogTailer.Meta(device: "ios:iPhone 17-01", runID: "r1", pid: 100, owner: "host:1"))
+        let named = RunLogTailer.references(records: [record(eventLog: path)])
+        XCTAssertEqual(named[path], RunLogTailer.Meta(device: "ios:iPhone 17-01", key: "K", runID: "r1", pid: 100, owner: "host:1"))
         let sibling = RunProgressLane(key: "K2", name: "iPhone 17-02", platform: "ios", scenario: nil,
                                       scenarioStartedAt: nil, expectedSeconds: nil)
-        XCTAssertEqual(RunLogTailer.references(records: [record(eventLog: path, platform: nil, lanes: [sibling])], deviceIDByKey: [:])[path]?.device,
+        XCTAssertEqual(RunLogTailer.references(records: [record(eventLog: path, platform: nil, lanes: [sibling])])[path]?.device,
                        "ios:iPhone 17-01", "他の lane の platform が1種類ならそれで推せる")
-        XCTAssertNil(RunLogTailer.references(records: [record(eventLog: path, platform: nil)], deviceIDByKey: [:])[path],
+        XCTAssertNil(RunLogTailer.references(records: [record(eventLog: path, platform: nil)])[path],
                      "推せないときは出さない")
+    }
+
+    /// 観測した周期の表だけ渡す。hold・一時停止で観測を飛ばした周期は nil(古い表で、使い回された Android の serial を引かない)
+    func testRunLogRoutingPassesOnlyAFreshObservation() {
+        XCTAssertNil(ApiMonitorCommand.runLogRouting(observed: nil, lastCycleSkippedObservation: false), "最初の観測を待つ")
+        XCTAssertEqual(ApiMonitorCommand.runLogRouting(observed: ["K": "android:A"], lastCycleSkippedObservation: false),
+                       ["K": "android:A"])
+        XCTAssertNil(ApiMonitorCommand.runLogRouting(observed: ["K": "android:A"], lastCycleSkippedObservation: true),
+                     "観測を飛ばした周期は古い表を使わない")
+    }
+
+    private let tile = "android:Pixel_10_Pro_Android_17_-03"
+    private func androidRecord(_ path: String?) -> RunProgressRecord {
+        record(eventLog: path, laneName: "Pixel 10 Pro(Android 17)-03", platform: "android")
     }
 
     /// 宛先はタイルの id(lane.key = udid / serial で引く)。プロファイルの表示名とタイルの名前は Android でずれる
     /// (表示名「Pixel 10 Pro(Android 17)-03」/ タイル = AVD 名「Pixel_10_Pro_Android_17_-03」)ので、名前で作ると
-    /// 行がタイルの無いレーンへ出て、どのデバイスを選んでも見えなかった(実地 2026-12-02)
-    func testReferencesResolveTheTileIDByLaneKeyBeforeTheProfileName() {
-        let path = "/tmp/x/events/.inflight-A.ndjson"
-        let android = record(eventLog: path, laneName: "Pixel 10 Pro(Android 17)-03", platform: "android")
-        XCTAssertEqual(RunLogTailer.references(records: [android],
-                                               deviceIDByKey: ["K": "android:Pixel_10_Pro_Android_17_-03"])[path]?.device,
-                       "android:Pixel_10_Pro_Android_17_-03", "観測中のデバイスの id を lane.key で引く")
-        XCTAssertEqual(RunLogTailer.references(records: [android], deviceIDByKey: ["other": "android:X"])[path]?.device,
-                       "android:Pixel 10 Pro(Android 17)-03", "引けない(観測していない台)ときだけ名前で作る")
+    /// 行がタイルの無いレーンへ出て、どのデバイスを選んでも見えなかった
+    func testRunningLogIsRoutedToTheTileFoundByLaneKey() throws {
+        let path = newLogPath()
+        try append(textLine(stream: "stdout", "one"), to: path)
+        let tailer = RunLogTailer()
+        XCTAssertEqual(tailer.poll(records: [androidRecord(path)], deviceIDByKey: ["K": tile]).map(\.device), [tile])
+        XCTAssertEqual(RunLogTailer.references(records: [androidRecord(path)])[path]?.device,
+                       "android:Pixel 10 Pro(Android 17)-03", "台帳から作るのは名前の宛先(タイルは poll が key で引く)")
     }
 
-    /// 観測前(nil)は開かない = その周期の行を名前の推測で別のレーンへ出して失わない。観測後に先頭から読む
-    func testPollWaitsForTheFirstObservationAndThenReadsFromTheStart() throws {
+    /// 宛先の決まっていないログは、台帳が指している間は表で key を引けるまで待つ(観測の無い周期・観測から一時的に外れた台)。
+    /// 開くのは待たない = 待っている間に書かれた行も失わない
+    func testRunningLogWaitsForItsTileWithoutLosingLines() throws {
         let path = newLogPath()
         try append(textLine(stream: "stdout", "early"), to: path)
         let tailer = RunLogTailer()
-        let rec = record(eventLog: path, laneName: "Pixel 10 Pro(Android 17)-03", platform: "android")
-        XCTAssertTrue(tailer.poll(records: [rec], deviceIDByKey: nil).isEmpty)
-        XCTAssertTrue(tailer.trackedPaths.isEmpty, "観測前は開かない")
-        let events = tailer.poll(records: [rec], deviceIDByKey: ["K": "android:Pixel_10_Pro_Android_17_-03"])
-        XCTAssertEqual(events.map(\.device), ["android:Pixel_10_Pro_Android_17_-03"])
-        XCTAssertEqual(events.first?.lines, ["early"], "観測前に書かれた行も失わない")
+        XCTAssertTrue(tailer.poll(records: [androidRecord(path)], deviceIDByKey: nil).isEmpty, "観測の無い周期は待つ")
+        XCTAssertEqual(tailer.trackedPaths, [path], "待つ間も開いておく")
+        XCTAssertTrue(tailer.poll(records: [androidRecord(path)], deviceIDByKey: [:]).isEmpty, "観測から外れた台も待つ")
+        try append(textLine(stream: "stdout", "late"), to: path)
+        let events = tailer.poll(records: [androidRecord(path)], deviceIDByKey: ["K": tile])
+        XCTAssertEqual(events.map(\.device), [tile])
+        XCTAssertEqual(events.first?.lines, ["early", "late"])
+    }
+
+    /// 一度決めた宛先は変えない: 観測から外れても・観測の無い周期でも・serial が使い回された表が来ても同じタイルへ
+    func testResolvedLogKeepsItsTile() throws {
+        let path = newLogPath()
+        let tailer = RunLogTailer()
+        try append(textLine(stream: "stdout", "one"), to: path)
+        XCTAssertEqual(tailer.poll(records: [androidRecord(path)], deviceIDByKey: ["K": tile]).map(\.device), [tile])
+        for (index, table) in [[:], nil, ["K": "android:Other_AVD"]].enumerated() {
+            try append(textLine(stream: "stdout", "line \(index)"), to: path)
+            XCTAssertEqual(tailer.poll(records: [androidRecord(path)], deviceIDByKey: table).map(\.device), [tile],
+                           "表 \(String(describing: table)) でも変えない")
+        }
+    }
+
+    /// 宛先の決まらないまま台帳が指さなくなった(シナリオが終わった)ログは、名前の宛先で読み切って閉じる。終わった後の表は
+    /// 引かない(serial が別の AVD に使い回されていると別のタイルへ流す)・観測の無い周期(hold)でも溜めずに閉じる
+    func testEndedUnresolvedLogDrainsToTheNameDestinationWithoutTheLaterTable() throws {
+        let path = newLogPath()
+        try append(textLine(stream: "stdout", "held"), to: path)
+        let tailer = RunLogTailer()
+        XCTAssertTrue(tailer.poll(records: [androidRecord(path)], deviceIDByKey: nil).isEmpty)
+        let renamed = path.replacingOccurrences(of: ".inflight-", with: "done-")
+        try FileManager.default.moveItem(atPath: path, toPath: renamed)
+        let events = tailer.poll(records: [androidRecord(nil)], deviceIDByKey: ["K": "android:Other_AVD"])
+        XCTAssertEqual(events.map(\.device), ["android:Pixel 10 Pro(Android 17)-03"], "終わった後の表は引かない")
+        XCTAssertEqual(events.first?.lines, ["held"], "行は失わない")
+        XCTAssertTrue(tailer.poll(records: [androidRecord(nil)], deviceIDByKey: nil).isEmpty)
+        XCTAssertTrue(tailer.trackedPaths.isEmpty, "読み切ったら閉じる(hold の間も溜めない)")
+    }
+
+    /// 同じ key を2台が名乗る周期はその key を載せない(どちらか分からないまま宛先を固定しない)
+    func testUnambiguousDeviceIDsDropsKeysClaimedByTwoDevices() {
+        XCTAssertEqual(ApiMonitorCommand.unambiguousDeviceIDs([
+            (key: "emulator-5554", id: "android:X"), (key: "emulator-5554", id: "android:Y"),
+            (key: "U1", id: "ios:A"), (key: "U1", id: "ios:A"),
+        ]), ["U1": "ios:A"])
     }
 
     func testOnlyInflightEventLogPathsAreOpenable() {
@@ -140,16 +195,16 @@ final class ApiMonitorRunLogTests: XCTestCase {
         try append(textLine(stream: "stderr", "one"), to: path)
         let tailer = RunLogTailer()
         let rec = record(eventLog: path)
-        let first = tailer.poll(records: [rec], deviceIDByKey: [:])
+        let first = tailer.poll(records: [rec], deviceIDByKey: observed)
         XCTAssertEqual(first.count, 1)
         XCTAssertEqual(first[0].lines, ["one"], "後から開いても先頭から出す")
         XCTAssertEqual(first[0].device, "ios:iPhone 17-01")
         XCTAssertEqual(first[0].pid, 100)
         XCTAssertEqual(first[0].owner, "host:1")
         XCTAssertNil(first[0].machine)
-        XCTAssertTrue(tailer.poll(records: [rec], deviceIDByKey: [:]).isEmpty, "増えていなければ何も出さない")
+        XCTAssertTrue(tailer.poll(records: [rec], deviceIDByKey: observed).isEmpty, "増えていなければ何も出さない")
         try append(textLine(stream: "stderr", "two"), to: path)
-        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: [:]).first?.lines, ["two"], "追記ぶんだけ")
+        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: observed).first?.lines, ["two"], "追記ぶんだけ")
     }
 
     func testPartialLineIsCarriedToTheNextPoll() throws {
@@ -159,9 +214,9 @@ final class ApiMonitorRunLogTests: XCTestCase {
         try append(String(full[..<cut]), to: path)
         let tailer = RunLogTailer()
         let rec = record(eventLog: path)
-        XCTAssertTrue(tailer.poll(records: [rec], deviceIDByKey: [:]).isEmpty)
+        XCTAssertTrue(tailer.poll(records: [rec], deviceIDByKey: observed).isEmpty)
         try append(String(full[cut...]), to: path)
-        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: [:]).first?.lines, ["split me"])
+        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: observed).first?.lines, ["split me"])
     }
 
     func testKeepsReadingAfterTheInflightFileIsRenamed() throws {
@@ -169,25 +224,25 @@ final class ApiMonitorRunLogTests: XCTestCase {
         try append(textLine(stream: "stderr", "before"), to: path)
         let tailer = RunLogTailer()
         let rec = record(eventLog: path)
-        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: [:]).first?.lines, ["before"])
+        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: observed).first?.lines, ["before"])
         try FileManager.default.moveItem(atPath: path, toPath: eventsDir.appendingPathComponent("final.ndjson").path)
         // rename 後に書き手が書く(finish は fd を閉じた後に rename するので実際は無いが、同じ inode を読めることの確認)
         try append(textLine(stream: "stderr", "after"), to: eventsDir.appendingPathComponent("final.ndjson").path)
-        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: [:]).first?.lines, ["after"])
+        XCTAssertEqual(tailer.poll(records: [rec], deviceIDByKey: observed).first?.lines, ["after"])
     }
 
     func testDrainsThenClosesOnlyAfterTheReferenceIsGone() throws {
         let path = newLogPath()
         try append(textLine(stream: "stderr", "last"), to: path)
         let tailer = RunLogTailer()
-        _ = tailer.poll(records: [record(eventLog: path)], deviceIDByKey: [:])
+        _ = tailer.poll(records: [record(eventLog: path)], deviceIDByKey: observed)
         XCTAssertEqual(tailer.trackedPaths, [path])
         try append(textLine(stream: "stderr", "tail end"), to: path)
         // 参照が消えた周期でも、増分があれば読み切って出す(まだ閉じない)
-        let drained = tailer.poll(records: [record(eventLog: nil)], deviceIDByKey: [:])
+        let drained = tailer.poll(records: [record(eventLog: nil)], deviceIDByKey: observed)
         XCTAssertEqual(drained.first?.lines, ["tail end"])
         XCTAssertEqual(tailer.trackedPaths, [path], "増分が0になるまで閉じない")
-        XCTAssertTrue(tailer.poll(records: [record(eventLog: nil)], deviceIDByKey: [:]).isEmpty)
+        XCTAssertTrue(tailer.poll(records: [record(eventLog: nil)], deviceIDByKey: observed).isEmpty)
         XCTAssertTrue(tailer.trackedPaths.isEmpty, "参照なし + 増分0 で閉じる")
     }
 
@@ -195,10 +250,10 @@ final class ApiMonitorRunLogTests: XCTestCase {
         let path = newLogPath()
         try append(textLine(stream: "stderr", "a"), to: path)
         let tailer = RunLogTailer()
-        _ = tailer.poll(records: [record(eventLog: path)], deviceIDByKey: [:])
+        _ = tailer.poll(records: [record(eventLog: path)], deviceIDByKey: observed)
         try append(textLine(stream: "stderr", "b"), to: path)
-        XCTAssertEqual(tailer.poll(records: [], deviceIDByKey: [:]).first?.lines, ["b"])
-        XCTAssertTrue(tailer.poll(records: [], deviceIDByKey: [:]).isEmpty)
+        XCTAssertEqual(tailer.poll(records: [], deviceIDByKey: observed).first?.lines, ["b"])
+        XCTAssertTrue(tailer.poll(records: [], deviceIDByKey: observed).isEmpty)
         XCTAssertTrue(tailer.trackedPaths.isEmpty)
     }
 
@@ -211,7 +266,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
         }
         body += textLine(stream: "stderr", "warn")
         try append(body, to: path)
-        let events = RunLogTailer().poll(records: [record(eventLog: path)], deviceIDByKey: [:])
+        let events = RunLogTailer().poll(records: [record(eventLog: path)], deviceIDByKey: observed)
         XCTAssertEqual(events.count, 1, "lane ごと・周期ごとに1件")
         XCTAssertEqual(events[0].lines.count, 1 + count + 1, "件数で打ち切らない・間引かない")
         XCTAssertEqual(events[0].lines.first, "▶ S — T")
@@ -223,7 +278,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
         let outside = root.appendingPathComponent("secret.txt").path
         try append("secret\n", to: outside)
         let tailer = RunLogTailer()
-        XCTAssertTrue(tailer.poll(records: [record(eventLog: outside)], deviceIDByKey: [:]).isEmpty)
+        XCTAssertTrue(tailer.poll(records: [record(eventLog: outside)], deviceIDByKey: observed).isEmpty)
         XCTAssertTrue(tailer.trackedPaths.isEmpty)
     }
 
@@ -233,7 +288,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
         try append(textLine(stream: "stderr", "from b"), to: b)
         let laneB = RunProgressLane(key: "K2", name: "iPhone 17-02", platform: "ios", scenario: "S",
                                     scenarioStartedAt: nil, expectedSeconds: nil, eventLog: b)
-        let events = RunLogTailer().poll(records: [record(eventLog: a, lanes: [laneB])], deviceIDByKey: [:])
+        let events = RunLogTailer().poll(records: [record(eventLog: a, lanes: [laneB])], deviceIDByKey: observed)
         XCTAssertEqual(Set(events.map(\.device)), ["ios:iPhone 17-01", "ios:iPhone 17-02"])
         XCTAssertEqual(events.first { $0.device == "ios:iPhone 17-02" }?.lines, ["from b"])
     }

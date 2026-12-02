@@ -472,7 +472,7 @@ test("準備中の段階: 観測できなくなった機械のジョブの段階
 const jr = (state, extra) => ({ project: "P", profile: "ios", state, machines: [], ...extra });
 const job = (overrides) => ({ jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 760, runs: [], preparing: [], ...overrides });
 
-test("ジョブの数え上げ: run 済 = passed+failed+canceled+skipped・待機 = pending・未知の state は待機に数える(落とさない)", () => {
+test("ジョブの数え上げ: run進捗の N = passed+failed+canceled+skipped・待機中 = pending・未知の state は待機中に数える(落とさない)", () => {
   const counts = jobCounts(job({ runs: [
     jr("passed"), jr("failed"), jr("canceled"), jr("skipped"), jr("running"), jr("pending"), jr("future-state"),
   ] }));

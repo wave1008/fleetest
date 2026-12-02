@@ -1001,7 +1001,7 @@ test("マシン名は独立した列に入り、列の幅はいちばん長い�
   assert.equal(machineWidth(), "118px", "機械が消えても縮めない(縮めると全行のプロジェクト名が動く)");
 });
 
-// 縦の罫線は見せない(ユーザー決定 2026-12-02)。経過の列の右の罫線は置かず、2カラムの境目は掴む相手なので
+// 縦の罫線は見せない(ユーザー決定)。経過の列の右の罫線は置かず、2カラムの境目は掴む相手なので
 // 載せた・掴んだ間だけ線を出す。jsdom は CSS を読まないのでテキストで押さえる
 test("縦の罫線は出さず、境目の線は載せた・掴んだ間だけ出す", (t) => {
   const { window, document } = createWebview();
@@ -1372,7 +1372,7 @@ const jobFixture = () => ({
   ],
 });
 
-test("ジョブ: 数(run 済・失敗・実行中・待機)と経過だけを見出しの行のタコメーターの右に出し、マシンの行の並びには何も出さない", (t) => {
+test("ジョブ: 数(run進捗・失敗・実行中・待機中)と経過だけを見出しの行のタコメーターの右に出し、マシンの行の並びには何も出さない", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   post(window, monitorRunsMessage({ jobs: [jobFixture()] }));
@@ -1410,7 +1410,7 @@ test("ジョブ: 「待機 N」にマウスを載せると、待機中の run �
   assert.equal(jobHeadsOf(document)[0].querySelector(".run-board-job-count-pending").getAttribute("data-hover-tip"), null);
 });
 
-test("ジョブ: 「run 済」は終わっていない run も含めた全件を状態つき(実行中はマシン名も)で、「実行中」は走っている run をマシン名つきで、マウスを載せると出す", (t) => {
+test("ジョブ: 「run進捗」は終わっていない run も含めた全件を状態つき(実行中はマシン名も)で、「実行中」は走っている run をマシン名つきで、マウスを載せると出す", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   post(window, monitorRunsMessage({ jobs: [jobFixture()] }));
@@ -1423,7 +1423,7 @@ test("ジョブ: 「run 済」は終わっていない run も含めた全件を
   assert.equal(jobEl.querySelector(".run-board-job-count-running").getAttribute("data-hover-tip"),
     ["実行中の run(1 本)", "1. E2E-Flutter / android(M1Ultra)"].join("\n"));
 
-  // 全部待機でも「run 済」は全件を出す(済 0)。実行中が無ければそちらのツールチップは外す
+  // 全部待機でも「run進捗」は全件を出す(済 0)。実行中が無ければそちらのツールチップは外す
   const fresh = jobFixture();
   fresh.runs = fresh.runs.map((run) => ({ ...run, state: "pending", machines: [] }));
   post(window, monitorRunsMessage({ jobs: [fresh] }));
@@ -1433,7 +1433,7 @@ test("ジョブ: 「run 済」は終わっていない run も含めた全件を
   assert.equal(after.querySelector(".run-board-job-count-running").getAttribute("data-hover-tip"), null);
 });
 
-test("ジョブ: 「run 済」の一覧は実行中と待機が交互に宣言されていても、実行中を先に・待機を後に並べ、番号は並べた順に振る", (t) => {
+test("ジョブ: 「run進捗」の一覧は実行中と待機が交互に宣言されていても、実行中を先に・待機を後に並べ、番号は並べた順に振る", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   const job = { ...jobFixture(), runs: [

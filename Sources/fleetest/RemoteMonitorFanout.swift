@@ -367,7 +367,7 @@ final class RemoteMonitorFanout: @unchecked Sendable {
         }
         if kind == "monitorRunLog" {
             // 他人・CLI・リモートの run のログ。**マシン名と device のマシン付き id は親が直す**
-            // (子は `--device-machine local` で `machine` を出さず、device は `<platform>:<lane.name>`)
+            // (子は `--device-machine local` で `machine` を出さず、device はマシン無しの id = `<platform>:<name>`)
             guard var event = try? JSONDecoder().decode(ApiMonitorRunLogEvent.self, from: data) else {
                 log("[monitor] \(machine): cannot read the remote monitorRunLog line")
                 return

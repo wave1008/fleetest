@@ -28,8 +28,10 @@ const controls = document.getElementById('grid-live-controls');
 const errorEl = document.getElementById('grid-live-error');
 const traceIndicator = document.getElementById('grid-live-trace-indicator');
 const doubleTapIndicator = document.getElementById('grid-live-doubletap-indicator');
-// 「戻る」は選択を変えるだけでデバイスを触らないので busy の対象にしない
-const buttons = [...controls.querySelectorAll('button')].filter((button) => button.id !== 'grid-live-btn-back');
+// 「戻る」は選択を変えるだけ・操作パネルのタブ(.grid-live-side-tab)は表示を切り替えるだけでデバイスを触らないので
+// busy の対象にしない(タブの disabled は gridLivePanel.js の setPanelTab が「表示中のタブ」の印として書く = ここで上書きしない)
+const buttons = [...controls.querySelectorAll('button')]
+  .filter((button) => button.id !== 'grid-live-btn-back' && !button.classList.contains('grid-live-side-tab'));
 
 const svgNS = 'http://www.w3.org/2000/svg';
 const dragOverlay = document.createElementNS(svgNS, 'svg');

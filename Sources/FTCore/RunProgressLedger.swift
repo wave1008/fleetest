@@ -26,8 +26,8 @@ import Foundation
 /// (iOS = シミュレータ UDID / Android = adb serial)
 public struct RunProgressLane: Codable, Equatable, Sendable {
     public let key: String
-    /// 表示名。**モニターのタイルと同じ名前**(実行プロファイルの devices[].name =
-    /// `RunWorker.logicalName`。label はポート込みなので使わない)
+    /// 表示名(実行プロファイルの devices[].name = `RunWorker.logicalName`。label はポート込みなので使わない)。
+    /// **モニターのタイルの名前とは限らない**(Android のタイルは AVD 名)—— タイルを引くのは `key`(ApiMonitorRunLog.swift)
     public let name: String
     /// "ios" / "android"
     public let platform: String?

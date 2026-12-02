@@ -835,7 +835,7 @@ test("操作パネルと実行ログの間の区切りも、幅の割合の保�
   assert.equal(document.querySelector("#preview-grid .lane-log-mirror"), null);
 });
 
-// ---- タブ(要素一覧と操作記録 / 実行ログ。ユーザー決定 2026-12-02) ----
+// ---- タブ(要素と操作 / 実行ログ。ユーザー決定) ----
 
 const runLogLines = (document) =>
   [...document.querySelectorAll("#grid-live-runlog-list .lane-line")].map((el) => el.textContent);
@@ -917,7 +917,7 @@ test("「←」の下の「要素と操作」「実行ログ」タブ: 押すと
 });
 
 // 置き場(#grid-live-parking は hidden)・裏のタブにいる間は高さが 0 で末尾へ送れない(jsdom は寸法を持たないので、その性質を
-// scrollHeight の差し替えで写す)。実地: 実行の終わった後に1台表示を開くと、実行ログのタブが先頭のまま止まっていた
+// scrollHeight の差し替えで写す)。行が増えなくても(実行の終わった後に開いても)末尾へ送ること
 function stubRunLogScroll(document) {
   const list = document.getElementById("grid-live-runlog-list");
   let top = 0;
@@ -947,4 +947,18 @@ test("実行ログのタブ: 実行ログのタブのまま1台表示を開き�
   clickTile(document, 1); // d0 だけ(実行ログのタブのまま開く)
   assert.equal(runLogLines(document).length, 10);
   assert.equal(scroll.top(), 10 * 20 - 40, "置き場で読み込んだ後、画面に付けた時点で末尾へ送る");
+});
+
+test("操作パネルのタブは busy(デバイスの操作中)で活性・非活性を変えない(表示中のタブの非活性は保つ)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  selectOneWithPicture(window, document, 0);
+  const elementsBtn = document.getElementById("grid-live-btn-show-elements");
+  const runLogBtn = document.getElementById("grid-live-btn-show-runlog");
+  live(window, { type: "busy", busy: true });
+  assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [true, false], "操作中も別のタブは開ける");
+  assert.equal(document.getElementById("grid-live-btn-home").disabled, true, "デバイスを触るボタンは止まる(対照)");
+  live(window, { type: "busy", busy: false });
+  assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [true, false], "操作が終わっても表示中のタブは非活性のまま");
 });

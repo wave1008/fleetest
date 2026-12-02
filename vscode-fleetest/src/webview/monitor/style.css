@@ -1025,7 +1025,7 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
 }
 .run-board-col-time {
   /* 左右の列の間の、経過だけの列(ユーザー決定)。幅は全行で揃える(--rb-time = runBoard.js の renderLeadWidth)。
-     空きの行・デバイスの行も箱を持つ(右の列の左端を揃えるため)。左の 8px は境目から、右の 8px は右の罫線から離すぶん(--rb-time は padding 込みの幅) */
+     空きの行・デバイスの行も箱を持つ(右の列の左端を揃えるため)。左の 8px は境目から、右の 8px は右の列から離すぶん(--rb-time は padding 込みの幅) */
   flex: 0 0 auto;
   box-sizing: content-box;
   /* 4ch = "9:59" まで(右寄せなので広いと左が空く)。それより長い経過は --rb-time(実測)が広げる */
@@ -1950,13 +1950,17 @@ body.vscode-dark .run-lamp {
   min-height: 0;
   box-sizing: border-box;
   border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
-  /* 左の罫線は操作カラムの右の縁が引く(タブと地続きにするため。.grid-live-controls)。
-     .lane-pair の gap を打ち消してカラムに接する */
+  border-radius: 4px;
+  padding: 6px;
+  overflow: hidden;
+}
+/* 操作カラムの直後に居るときだけ、左の罫線はカラムの右の縁が引く(タブと地続きにするため。.grid-live-controls)。
+   .lane-pair の gap を打ち消してカラムに接する。カラムが隣に居ない形(gridLivePanel.js の syncGridLivePanel の
+   代わりの置き場 = 拡大表示の直後)では自分の罫線を持ち、拡大表示に重ならない */
+.grid-live-controls + .grid-live-panel {
   border-left: none;
   margin-left: -8px;
   border-radius: 0 4px 4px 0;
-  padding: 6px;
-  overflow: hidden;
 }
 .grid-live-elements-section,
 .grid-live-oplog-section {

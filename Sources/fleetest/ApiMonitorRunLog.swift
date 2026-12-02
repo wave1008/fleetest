@@ -21,8 +21,8 @@ import FTCore
 
 /// monitorRunLog イベント。lane ごと・周期ごとに、行があるときだけ1件出す。
 /// `machine` は **var**(欠落 = 手元。monitorRuns と同じ綴り。リモートぶんは RemoteMonitorFanout が埋める)。
-/// `device` は monitorDevices の id(lane.key = udid / serial で引く。引けなければ `<platform>:<lane.name>`。
-/// リモートは中継側が `<platform>:<machine>/<name>` へ直す)
+/// `device` は monitorDevices の id(lane.key = udid / serial で引く。シナリオの間に引けなければ待ち、引けないまま終わった
+/// ログだけ `<platform>:<lane.name>` = RunLogTailer.poll。リモートは中継側が `<platform>:<machine>/<name>` へ直す)
 struct ApiMonitorRunLogEvent: Codable, Equatable {
     private(set) var kind = "monitorRunLog"
     var machine: String?
@@ -45,7 +45,10 @@ struct ApiMonitorRunLogEvent: Codable, Equatable {
 
 final class RunLogTailer {
     struct Meta: Equatable {
+        /// 名前の宛先 `<platform>:<lane.name>`(タイルを表で引けないまま終わったログの行き先)。ログの宛先は `Tail.device`
         let device: String
+        /// lane.key(UDID / adb serial)
+        let key: String
         let runID: String?
         let pid: Int32
         let owner: String?
@@ -58,6 +61,10 @@ final class RunLogTailer {
         var offset: Int64
         var carry: Data
         var meta: Meta
+        /// このログの宛先。**観測した周期で一度決めたら変えない**(1本のログは1つのレーン = 1台のシナリオ)。key ごとの表を
+        /// 周期ごとに引き直すと、serial が別の AVD に使い回されたとき・観測から一時的に外れたときに別のタイル / タイルの無い
+        /// レーンへ流す。nil = まだ決まっていない(観測の無い周期を待っている)
+        var device: String?
     }
 
     /// pread のバッファの大きさ(バイト)。読む量の上限ではない(1周期で開始時点のファイルサイズまで全部読む)
@@ -74,13 +81,17 @@ final class RunLogTailer {
     var trackedPaths: Set<String> { Set(tails.keys) }
 
     /// 1周期ぶん。台帳の全 record を渡す(読んだ直後に呼ぶ)。
-    /// `deviceIDByKey` = 直近の周期で観測したデバイスの udid / serial → monitorDevices の id。
-    /// **nil(まだ1周期も観測していない)の間は新しいログを開かない** —— 名前の推測で開くと、その周期に読んだ行が
-    /// 別の id(タイルの無いレーン)へ出て消える。開かなければ次の周期に先頭から読むので行は失われない
+    /// `deviceIDByKey` = 直前の周期で観測したデバイスの udid / serial → monitorDevices の id。**nil = 観測の無い周期**
+    /// (起動直後・hold・一時停止 = `ApiMonitorCommand.runLogRouting`)。ログは観測を待たずに開く(参照はシナリオの間だけ。
+    /// 開いた fd は rename 後も読める)。宛先の決まっていないログは:
+    /// - **台帳が指している間(シナリオがその台で動いている間)に、観測のある周期の表で key を引けたら、そのタイルに決める**。
+    ///   引けない(観測から一時的に外れた・観測の無い周期)なら決めずに待つ = 読まない(名前の推測で出すとタイルの無いレーンへ
+    ///   出て消える。台は動いているので戻ってくる)
+    /// - **台帳が指さなくなった(シナリオが終わった)まま決まっていなければ、名前の宛先で読み切って閉じる**。終わった後の表は
+    ///   引かない = serial が別の AVD に使い回された表で別のタイルへ流さない。hold の間に終わったログも溜めずに閉じる
+    /// 決まった宛先は変えない(1本のログは1台のシナリオ)。決まったログは観測の有無に関わらず読む
     func poll(records: [RunProgressRecord], deviceIDByKey: [String: String]?) -> [ApiMonitorRunLogEvent] {
-        // 観測前は開いている fd にも触らない(参照が空 = 閉じる条件に見えるので、読みも閉じもせず素通りさせる)
-        guard let deviceIDByKey else { return [] }
-        let refs = Self.references(records: records, deviceIDByKey: deviceIDByKey)
+        let refs = Self.references(records: records)
         for (path, meta) in refs.sorted(by: { $0.key < $1.key }) {
             if var tail = tails[path] {
                 tail.meta = meta
@@ -89,13 +100,23 @@ final class RunLogTailer {
             }
             // 開けなかった(もう rename 済み・消えた)パスは覚えない。参照されている間は次の周期でも試す
             guard let fd = Self.open(path: path) else { continue }
-            tails[path] = Tail(order: nextOrder, fd: fd, offset: 0, carry: Data(), meta: meta)
+            tails[path] = Tail(order: nextOrder, fd: fd, offset: 0, carry: Data(), meta: meta, device: nil)
             nextOrder += 1
         }
 
         var grouped: [(meta: Meta, lines: [String])] = []
         for (path, current) in tails.sorted(by: { $0.value.order < $1.value.order }) {
             var tail = current
+            if tail.device == nil {
+                if refs[path] == nil {
+                    tail.device = tail.meta.device
+                } else if let id = deviceIDByKey?[tail.meta.key] {
+                    tail.device = id
+                } else {
+                    // 待つ: 読まない・閉じない(閉じる条件は「読み切った」なので、読まずに閉じない)
+                    continue
+                }
+            }
             let (data, newOffset) = Self.readIncrement(fd: tail.fd, offset: tail.offset)
             tail.offset = newOffset
             var rawLines: [Data] = []
@@ -112,11 +133,13 @@ final class RunLogTailer {
                 tails[path] = tail
             }
             let lines = rawLines.flatMap { Self.displayLines(rawLine: String(decoding: $0, as: UTF8.self)) }
-            guard !lines.isEmpty else { continue }
-            if let index = grouped.firstIndex(where: { $0.meta.pid == tail.meta.pid && $0.meta.device == tail.meta.device }) {
+            guard !lines.isEmpty, let device = tail.device else { continue }
+            let meta = Meta(device: device, key: tail.meta.key,
+                            runID: tail.meta.runID, pid: tail.meta.pid, owner: tail.meta.owner)
+            if let index = grouped.firstIndex(where: { $0.meta.pid == meta.pid && $0.meta.device == meta.device }) {
                 grouped[index].lines.append(contentsOf: lines)
             } else {
-                grouped.append((tail.meta, lines))
+                grouped.append((meta, lines))
             }
         }
         return grouped.map {
@@ -127,20 +150,18 @@ final class RunLogTailer {
 
     // MARK: - pure
 
-    /// 台帳が指しているイベントログ(パス → 持ち主)。device は **lane.key(iOS = UDID / Android = adb serial)で
-    /// 観測中のデバイスの id を引く**。名前(`<platform>:<lane.name>`)はプロファイルの devices[].name で、
-    /// モニターのタイルの名前と限らない(Android の AVD 名は空白・括弧を持てないので、プロファイルの表示名とずれる =
-    /// 名前で作ると行がタイルの無いレーンへ出て、どのデバイスを選んでも見えなかった)。引けないとき(観測していない台)
-    /// だけ名前で作る。lane.platform が nil のときは同じ record の他の lane の platform が1種類だけならそれを使い、
+    /// 台帳が指しているイベントログ(パス → 持ち主)。device は名前の宛先 `<platform>:<lane.name>`(タイルを引くのは poll が
+    /// key で行う。lane.name はプロファイルの devices[].name で、タイルの名前と限らない = Android のタイルは AVD 名)。
+    /// lane.platform が nil のときは同じ record の他の lane の platform が1種類だけならそれを使い、
     /// 推せなければそのログは出さない(誤ったタイルへ流さない)
-    static func references(records: [RunProgressRecord], deviceIDByKey: [String: String]) -> [String: Meta] {
+    static func references(records: [RunProgressRecord]) -> [String: Meta] {
         var refs: [String: Meta] = [:]
         for record in records {
             let platforms = Set(record.lanes.compactMap(\.platform))
             for lane in record.lanes {
                 guard let path = lane.eventLog, isEventLogPath(path) else { continue }
                 guard let platform = lane.platform ?? (platforms.count == 1 ? platforms.first : nil) else { continue }
-                refs[path] = Meta(device: deviceIDByKey[lane.key] ?? "\(platform):\(lane.name)", runID: record.runID,
+                refs[path] = Meta(device: "\(platform):\(lane.name)", key: lane.key, runID: record.runID,
                                   pid: record.pid, owner: record.owner)
             }
         }

@@ -364,7 +364,7 @@ export function jobRunKind(state: string): JobRunKind {
 export interface JobCounts {
   /** 全行(M)。 */
   readonly total: number;
-  /** run 済 = passed + failed + canceled + skipped(N)。 */
+  /** run進捗の N = passed + failed + canceled + skipped。 */
   readonly finished: number;
   readonly failed: number;
   readonly running: number;

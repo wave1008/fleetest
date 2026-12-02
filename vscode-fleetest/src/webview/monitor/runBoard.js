@@ -930,7 +930,7 @@ function renderServices(row, machine, first) {
 }
 
 // ---- ジョブ(run の上の1階層。ProtocolVersion 76)----------------------------------------------
-// run ボードの見出しの行(タコメーターの右)に、ジョブごとの数(run 済 N/M・❌n・実行中・待機)と経過だけを出す。
+// run ボードの見出しの行(タコメーターの右)に、ジョブごとの数(run進捗 N/M・❌n・実行中・待機中)と経過だけを出す。
 // 各 run の中身は数のホバーで一覧する。run の行はマシンの行の中のまま。ジョブ単位の残り時間は出さない(見積もりの材料が無い。DR-4)。
 // ジョブの鍵(jobKey)→ 見出しの行に置いた要素
 const jobRows = new Map();
@@ -986,7 +986,7 @@ function updateJobRow(row, job, showTitle) {
     const doneEl = jobCountSpan('run-board-job-count run-board-job-count-done', t('runBoard.jobDone', {
       done: String(counts.finished), total: String(counts.total),
     }));
-    // 「run 済 N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
+    // 「run進捗 N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
     setHoverTip(doneEl, jobRunsTip(job, null, 'runBoard.jobAllTip', 'state', counts.finished));
     row.leadEl.append(doneEl);
     if (counts.failed > 0) {
@@ -1168,7 +1168,7 @@ function renderLeadWidth() {
   for (const row of rows.values()) {
     if (row.run) {
       widestLeadSeen = Math.max(widestLeadSeen, row.leadEl.offsetWidth);
-      // 罫線の位置に効くので矩形の実寸で測り、最後に切り上げる(naturalLeftWidth と同じ理由)
+      // 経過の列の幅(右の列の左端を揃える)に効くので矩形の実寸で測り、最後に切り上げる(naturalLeftWidth と同じ理由)
       widestTimeSeen = Math.max(widestTimeSeen, Math.ceil(row.timeEl.getBoundingClientRect().width));
     }
   }
