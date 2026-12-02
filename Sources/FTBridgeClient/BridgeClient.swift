@@ -1417,8 +1417,9 @@ public final class BridgeClient: AppDriver, Sendable {
     /// 合った時点で返す・読めた値が1度も無ければ「読めない」・読めたが合わなければ最後に読めた値を言う。
     /// **候補を一巡しても合わず値が動いていれば、もう一巡する**: XCTest の adjust は目標の手前の行で止まることがある
     /// (E2EX-RN の時のホイールで "14 o’clock" の adjust が 12 → 13 で止まった・同じ呼び出しのやり直しで届いた)。
-    /// 値を目標へ合わせ直すだけなので繰り返して害は無い。**止めるのは一巡の終わりの値が前に見た値に戻ったとき**(動かない・往復。開始時の値も数える)=
-    /// 行は有限なので必ず止まる(回数の定数は置かない)
+    /// 値を目標へ合わせ直すだけなので繰り返して害は無い。**止めるのは、一巡の間に値が一度も変わらなかったとき(動かない = 候補を2巡撃たない)か、
+    /// 一巡の終わりの値が前の巡の終わりに見た値に戻ったとき(往復)** = 行は有限なので必ず止まる(回数の定数は置かない)。
+    /// **開始時の値を「見た値」に数えない** —— 1つ目の候補が逆へ回し 2つ目が手前で止まると、巡の終わりが開始時の値に戻るのに次の巡で届く(13 → 12 → 13 → 14)
     static func searchPickerValue(candidates: [String], wanted: String, startingValue: String?,
                                   send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
         var tried: [String] = []
@@ -1429,20 +1430,22 @@ public final class BridgeClient: AppDriver, Sendable {
             for candidate in tried where !unique.contains(candidate) { unique.append(candidate) }
             return unique.map { "'\($0)'" }.joined(separator: ", ") + (lastNote.map { "; the runner reported: \($0)" } ?? "")
         }
-        // 開始時の値も「前に見た値」に数える = 動かないホイールは1巡で止まる(候補を2回ずつ撃たない)
-        var seenAtRoundEnd: Set<String> = startingValue.map { [$0] } ?? []
+        var seenAtRoundEnd: Set<String> = []
         while true {
+            let roundStart = lastRead ?? startingValue
+            var movedThisRound = false
             for candidate in candidates {
                 let res = try await send(candidate)
                 tried.append(candidate)
                 if let note = res.note { lastNote = note }
                 guard let read = res.value else { continue }
+                if read != roundStart { movedThisRound = true }
                 lastRead = read
                 if PickerValueMatch.matches(current: read, wanted: wanted) {
                     return PickerValueOutcome(value: read, steps: tried.count)
                 }
             }
-            guard let read = lastRead, seenAtRoundEnd.insert(read).inserted else { break }
+            guard movedThisRound, let read = lastRead, seenAtRoundEnd.insert(read).inserted else { break }
         }
         guard let read = lastRead else {
             throw DriverError.badResponse(status: 422, body: "the picker's value could not be read after trying \(triedText())")

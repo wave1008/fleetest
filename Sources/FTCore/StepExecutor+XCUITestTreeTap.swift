@@ -47,7 +47,7 @@ extension StepExecutor {
         guard let inApp = try? await driver.snapshot() else {
             return .refused("\(head), but the in-app tree could not be read to check what covers it, so it was not pressed")
         }
-        if let cover = Self.pointCover(x: f.centerX, y: f.centerY, snapshot: inApp) {
+        if let cover = PointCover.at(x: f.centerX, y: f.centerY, in: inApp) {
             let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"
             return .refused("\(head), but its centre is under \(what) in the in-app tree, so it was not pressed")
         }

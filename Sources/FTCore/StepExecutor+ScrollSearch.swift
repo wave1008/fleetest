@@ -7,6 +7,7 @@ extension StepExecutor {
     /// 主の木が見切れた行の枠を見えている部分へ詰めて出すか(`flushClipEstimate` の門)。**根拠があるのは Flutter の in-app の木だけ**
     /// (InAppSnapshot の `rescaleBelow` = Flutter の縮んだ AX 矩形の補正)。UIKit / SwiftUI / XCUITest の木は枠を詰めず、縁に付いた
     /// 本当に低い行を見切れと読むと寄せのドラッグ(引っ張って更新)を撃つ。Compose は詰めると言える材料が無いので含めない
+    /// 未確認: Android の木(getBoundsInScreen は見えている範囲へ切られる)も縁の行を詰めて申告するか。デバイスの木で確かめたら門へ足す
     var treeTrimsFramesToVisibleSlice: Bool {
         primaryCaptureOmitsSystemUI && uiFramework == .flutter
     }

@@ -318,6 +318,23 @@ final class MultiTargetRunnerTests: XCTestCase {
         XCTAssertEqual(Set(on0).count, 2, "同じ (対象, マシン) を起こし直した")
     }
 
+    /// 取り直す前に見えた未着手が、間の配り直しで別のマシンへ渡ったら、取ったロックをその場で外す(握ったまま run の終わりまで残さない)
+    func testRetakenLockIsReleasedWhenTheLastUnstartedTargetWentElsewhere() {
+        let h = Harness(machines: 2, lanes: ["T0": [0, 1], "T1": [0, 1], "T2": [0]],
+                        scenarios: ["T0": 1, "T1": 1, "T2": 5], order: ["T0", "T1", "T2"])
+        h.reacquireResult.withLock { $0 = true }
+        h.coordinator.start()
+        let first0 = h.launches.withLock { $0.first { $0.machine == 0 }! }
+        let first1 = h.launches.withLock { $0.first { $0.machine == 1 }! }
+        XCTAssertEqual(first0.unit, "T2")
+        h.finish(first0.unit, 0, code: RemoteDispatchExit.unreachable, drain: false)
+        h.finish(first1.unit, 1)
+        XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0], "試し直していない(前提が崩れた)")
+        XCTAssertEqual(h.launches.withLock { $0.filter { $0.machine == 0 }.count }, 1, "回せる対象が無いのに起こした")
+        XCTAssertEqual(h.outMachines.withLock { $0.filter { $0.machine == 0 }.count }, 2, "取り直したロックを外していない")
+        XCTAssertEqual(h.coordinator.unreachableMachines, [0])
+    }
+
     /// 取り直せなければ何も起こさず、unreachable のまま次の出来事を待つ
     func testUnreachableMachineStaysOutWhenTheLockCannotBeRetaken() {
         let h = unreachableHarness()

@@ -103,6 +103,18 @@ final class PickerValueWireTests: XCTestCase {
         }
     }
 
+    // 巡の間に動いていれば、巡の終わりが開始時の値に戻っても次の巡へ進む(開始時の値を「見た値」に数えない)
+    func testPickerSearchContinuesWhenARoundMovedButEndedOnTheStartingValue() async throws {
+        var script = ["12 o’clock", "13 o’clock", "14 o’clock"]
+        var sent = 0
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "13 o’clock") { c in
+            sent += 1
+            return PickerValueResponse(matched: nil, value: script.removeFirst(), tried: [c])
+        }
+        XCTAssertEqual(outcome.value, "14 o’clock")
+        XCTAssertEqual(sent, 3)
+    }
+
     // 開始時の値が分からない(nil)ときは従来どおり、1巡の終わりの値が2回目に現れて止まる
     func testPickerSearchWithoutStartingValueStopsAfterTwoRounds() async throws {
         var sent = 0

@@ -728,6 +728,15 @@ final class DispatchPrelockTests: XCTestCase {
         XCTAssertEqual(DispatchPrelock.combinedExitCode([1, 137]), 137)
     }
 
+    /// 「向こうを始めていない」(122・125)は、別名の全部が 0/1/122/125 のときだけ返す(先に見つけた 122 で生死の確かめを飛ばさない)
+    func testNotStartedCodeIsChosenOnlyWhenNoAliasIsUnknownOrAbnormal() {
+        XCTAssertNil(DispatchPrelock.combinedExitCode([RemoteDispatchExit.unreachable, nil]))
+        XCTAssertEqual(DispatchPrelock.combinedExitCode([RemoteDispatchExit.unreachable, 137]), 137)
+        XCTAssertEqual(DispatchPrelock.combinedExitCode([RemoteDispatchExit.incompatible, 137]), 137)
+        XCTAssertEqual(DispatchPrelock.combinedExitCode([RemoteDispatchExit.unreachable, 0]), RemoteDispatchExit.unreachable)
+        XCTAssertEqual(DispatchPrelock.combinedExitCode([1, RemoteDispatchExit.incompatible]), RemoteDispatchExit.incompatible)
+    }
+
     /// 1ラベル1子の fan-out は、子が終わるたびに解放を撃つこと(全子の収集後にまとめて撃たない)。
     /// afterRun を撃つ run(RR-8.4)だけは手元のロックを afterRun の後まで持つので、その条件付きの形も受ける(リモートは子ごとに外す)
     func testFanoutsReleaseEachMachineAsItsChildEnds() throws {

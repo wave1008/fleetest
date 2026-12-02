@@ -39,6 +39,10 @@ public enum RegionInk {
     /// 合否には使わない(可視性検証の赤の理由に事実を添えるだけ。白地にほぼ白の字 1.02:1 を OCR が「単 → 单」と読み違えた)
     public static let lowTextContrastRatio = 3.0
 
+    /// 字の色として数える値の下限(背景と違う画素のうちの割合)。背景と違う画素の中で1値だけ紛れた点(縁の1画素・圧縮の揺れ)を字と読まない。
+    /// 割合は「背景と違う画素」の中で取るので要素の広さに依らない(要素全体の割合で取ると、広い要素の短い字で字の値が数えられず 1:1 と誤った)
+    public static let inkShareFloor = 0.01
+
     /// 領域の文字が低いコントラストで描かれているなら、その比(`lowTextContrastRatio` 未満)。読めない・低くないなら nil
     public static func lowTextContrast(pngData: Data, frame: FTRect, screen: FTRect) -> Double? {
         guard let ratio = contrastRatio(pngData: pngData, frame: frame, screen: screen), ratio < lowTextContrastRatio else { return nil }
@@ -76,7 +80,7 @@ public enum RegionInk {
         guard let background = histogram.indices.max(by: { histogram[$0] < histogram[$1] }) else { return nil }
         let inkPixels = buf.count - histogram[background]
         guard inkPixels > 0 else { return nil }
-        let minCount = max(1, inkPixels / 100)
+        let minCount = max(1, Int((Double(inkPixels) * inkShareFloor).rounded(.down)))
         let backgroundLuminance = luminance(background)
         var farthest = backgroundLuminance
         for v in histogram.indices where v != background && histogram[v] >= minCount {

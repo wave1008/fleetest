@@ -52,7 +52,7 @@ final class OverlayWindowOcclusionWiringTests: XCTestCase {
     private static let resolveSites: [String: String] = [
         "FTCore/StepExecutor+Actions.swift": "DSL の tap / doubleTap",
         "FTCore/StepExecutor+Hold.swift": "DSL の hold",
-        "FTCore/StepExecutor+LinkText.swift": "linkText の座標の遮蔽",
+        "FTCore/PointCover.swift": "撃つ点の覆い(linkText と XCUITest の木で押す処理が共有。文言は呼び手)",
         "FTCore/StepExecutor+PreTouch.swift": "打つ・消すの前の注記",
         "fleetest-mcp/MCPServer+GesturesTools.swift": "ft_double_tap",
         "fleetest-mcp/MCPServer+Hints.swift": "MCP の遮蔽ヒント",

@@ -866,14 +866,19 @@ final class MultiTargetCoordinator: Sendable {
     private func beginRetry(excluding justFinished: Int) -> [Int] {
         state.withLock { s in
             guard !s.interrupted else { return [] }
-            let picked = s.unreachable.filter { $0 != justFinished && !s.retrying.contains($0) }.sorted().filter { m in
-                s.unstarted.contains { id in
-                    units[id]?.lanes[m] != nil && !s.launched.contains(Pair(unit: id, machine: m))
-                        && !(units[id]?.pending().isEmpty ?? true)
-                }
-            }
+            let picked = s.unreachable.filter { $0 != justFinished && !s.retrying.contains($0) }.sorted()
+                .filter { hasWorkForRetried($0, in: s) }
             s.retrying.formUnion(picked)
             return picked
+        }
+    }
+
+    /// 取り直したマシンに回せる未着手の対象があるか。**取る前(beginRetry)と取った後(retry)の両方で見る** —— 間の reconsider が
+    /// 最後の未着手を空いた別のマシンへ渡すと、取ったロックを使わずに run の終わりまで握る
+    private func hasWorkForRetried(_ m: Int, in s: State) -> Bool {
+        s.unstarted.contains { id in
+            units[id]?.lanes[m] != nil && !s.launched.contains(Pair(unit: id, machine: m))
+                && !(units[id]?.pending().isEmpty ?? true)
         }
     }
 
@@ -886,7 +891,7 @@ final class MultiTargetCoordinator: Sendable {
             let kept = state.withLock { s -> Bool in
                 s.retrying.remove(m)
                 guard taken else { return false }
-                guard !s.interrupted, !s.finished else { return false }
+                guard !s.interrupted, !s.finished, hasWorkForRetried(m, in: s) else { return false }
                 s.unreachable.remove(m)
                 if s.status[m] == .finished { s.status[m] = .idle }
                 return true
@@ -894,7 +899,7 @@ final class MultiTargetCoordinator: Sendable {
             if kept {
                 log("==> machine \(name) is back in the run")
             } else if taken {
-                log("==> machine \(name) was reached but the run is ending; releasing its dispatch lock")
+                log("==> machine \(name) was reached but the run is ending or has nothing left for it; releasing its dispatch lock")
                 onMachineOut(m, RemoteDispatchExit.unreachable)
             } else {
                 log("==> machine \(name) is still out (its dispatch lock could not be taken without waiting); trying again after the next child finishes")

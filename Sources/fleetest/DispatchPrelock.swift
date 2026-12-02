@@ -257,7 +257,12 @@ final class DispatchPrelock {
     /// 同じ宛先を共有した子たちの終了コードを1つにする(純粋関数)。**1つでも不明・異常があればそれ**
     /// (受け手 `releaseDispatchLockAsParent` が生死を確かめてから外す)、全部が正常(0/1)なら 1 優先
     static func combinedExitCode(_ codes: [Int32?]) -> Int32? {
-        if let abnormal = codes.first(where: { $0 != 0 && $0 != 1 }) { return abnormal }
+        // 「向こうを始めていない」(125・122)は、受け手が生死を確かめずに外す印。別名の1つでも不明(nil)や他の異常があれば
+        // そちらを返す —— 先に見つけた 122 を返すと、まだ後始末をしているかもしれない別名の sub-run の上でロックを外す
+        let notStarted: Set<Int32> = [RemoteDispatchExit.incompatible, RemoteDispatchExit.unreachable]
+        if codes.contains(where: { $0 == nil }) { return nil }
+        if let abnormal = codes.first(where: { $0 != 0 && $0 != 1 && !notStarted.contains($0!) }) { return abnormal }
+        if let refusal = codes.first(where: { notStarted.contains($0!) }) { return refusal }
         return codes.contains(1) ? 1 : 0
     }
 

@@ -9,6 +9,7 @@ final class RegionInkContrastTests: XCTestCase {
 
     func testThresholdIsPinnedToTheLargeTextMinimum() {
         XCTAssertEqual(RegionInk.lowTextContrastRatio, 3.0)
+        XCTAssertEqual(RegionInk.inkShareFloor, 0.01)
     }
 
     // 実測の形: 白地にほぼ白の字(輝度 0.98 前後)= 1.02:1
