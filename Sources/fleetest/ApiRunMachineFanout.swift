@@ -820,7 +820,8 @@ struct MachineFanoutMultiplexer {
                 let detail = entry["detail"] as? String ?? ""
                 return ApiWorkerInfo(
                     id: DeviceMachineGrouping.workerID(platform: platform, machine: host, name: name),
-                    name: name, platform: platform, detail: detail, machine: host)
+                    name: name, platform: platform, detail: detail, machine: host,
+                    deviceKey: entry["deviceKey"] as? String)
             }
             return .workersReady(workers)
         default:

@@ -1300,7 +1300,7 @@ struct ApiRunCommand: AsyncParsableCommand {
         if iosWorkersTask != nil {
             readyInfo += resolved.iosDevices.map {
                 ApiWorkerInfo(id: "ios:\($0.name)", name: $0.name, platform: "ios",
-                              detail: "provisioning the bridge...")
+                              detail: "provisioning the bridge...", deviceKey: $0.spec.udid)
             }
         }
         emitLine(ApiWorkersReadyEvent(workers: readyInfo))
@@ -1436,7 +1436,8 @@ struct ApiRunCommand: AsyncParsableCommand {
                 detail = ""
             }
             return ApiWorkerInfo(id: "\(worker.platform):\(name)", name: name,
-                                 platform: worker.platform, detail: detail)
+                                 platform: worker.platform, detail: detail,
+                                 deviceKey: worker.connection.serial ?? worker.connection.udid)
         }
     }
 

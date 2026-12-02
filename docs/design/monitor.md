@@ -224,6 +224,11 @@ adb 接続は生きているがゲスト側が不健全(Wi-Fi 無効・ゲスト
     workersReady はレーン構成の**全置換**(runLaneModel.applyWorkers)のため1回だけ・全ワーカー分を
     宣言する(iOS は供給前でも id="ios:論理名" が確定。detail「ブリッジ供給中...」のプレースホルダ)。
     label→id 変換は WorkerIDMap(NSLock)で iOS 合流時に merge。CLI(ProfileRunner)も同構成。
+    **workersReady の id はプロファイルの名前で作るので、モニターのタイルの id と限らない**(Android のタイルは AVD 名)。
+    各ワーカーに `deviceKey`(adb serial / UDID。分からなければ省略)を載せ、拡張が monitorDevices の serial / udid と
+    machine でタイルを1台に決められたときだけ、webview へ出す前にレーンの id をタイルの id に揃える
+    (`runLaneDeviceMapping.ts`。対応は workersReady で決めて run の間は変えない)。揃えないと実行ログ・実行中の印がその
+    デバイスに出ない。CLI の run の同じ揃え方は DS-18.9。
     **供給の手順(両レーンの中身)は `ProfileSupplyLanes` の1箇所**で、run・api run の並列経路・--debug の逐次経路が
     同じ関数を呼ぶ(2経路に別々に持つと片方だけ WebView の更新・実機の画面の観測・Android のホームが抜ける。
     `ProfileSupplyLanesWiringTests`)。**全滅は異常として run を止める**(DR-11): Android のレーンは

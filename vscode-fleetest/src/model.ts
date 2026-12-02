@@ -109,6 +109,10 @@ export interface WorkerInfo {
    * monitorDeviceModel.ts の MonitorDevice.machine と同じ(対向は
    * Sources/fleetest/ApiRunEvents.swift の ApiWorkerInfo)。 */
   machine?: string;
+  /** デバイスの識別子(Android = adb serial / iOS = シミュレータ UDID)。分からないときは省略。`id` はプロファイルの
+   * 名前で作るのでタイルの id と限らない(Android のタイルは AVD 名)—— モニターはこれでタイルを引き、レーンの id を
+   * タイルの id に揃える(runLaneDeviceMapping.ts)。 */
+  deviceKey?: string;
 }
 
 /**

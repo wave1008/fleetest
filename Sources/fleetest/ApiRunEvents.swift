@@ -130,13 +130,20 @@ struct ApiWorkerInfo: Encodable {
     let detail: String
     /// 複数機械にまたがるプロファイルでこのワーカーが居る機械(手元は nil = キー省略)
     let machine: String?
+    /// デバイスの識別子(Android = adb serial / iOS = シミュレータ UDID。`RunProgressLane.key` と同じ鍵)。拡張はこれで
+    /// モニターのタイル(monitorDevices の udid / serial)を引き、レーンの id をタイルの id に揃える —— `id` の名前は
+    /// プロファイルの devices[].name で、タイルの名前と限らない(Android のタイルは AVD 名)。分からないときは nil = キー省略
+    /// (iOS は供給前に宣言するので、プロファイルに udid が無ければ分からない)。同期相手: src/model.ts の WorkerInfo
+    let deviceKey: String?
 
-    init(id: String, name: String, platform: String, detail: String, machine: String? = nil) {
+    /// deviceKey に既定値を置かない(渡し忘れをコンパイルで止める)
+    init(id: String, name: String, platform: String, detail: String, machine: String? = nil, deviceKey: String?) {
         self.id = id
         self.name = name
         self.platform = platform
         self.detail = detail
         self.machine = machine
+        self.deviceKey = deviceKey
     }
 }
 
