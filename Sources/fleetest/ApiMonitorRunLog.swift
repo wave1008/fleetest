@@ -21,7 +21,8 @@ import FTCore
 
 /// monitorRunLog イベント。lane ごと・周期ごとに、行があるときだけ1件出す。
 /// `machine` は **var**(欠落 = 手元。monitorRuns と同じ綴り。リモートぶんは RemoteMonitorFanout が埋める)。
-/// `device` は monitorDevices の id と同じ規則(`<platform>:<lane.name>`。リモートは中継側が `<platform>:<machine>/<name>` へ直す)
+/// `device` は monitorDevices の id(lane.key = udid / serial で引く。引けなければ `<platform>:<lane.name>`。
+/// リモートは中継側が `<platform>:<machine>/<name>` へ直す)
 struct ApiMonitorRunLogEvent: Codable, Equatable {
     private(set) var kind = "monitorRunLog"
     var machine: String?
@@ -72,9 +73,14 @@ final class RunLogTailer {
     /// 追跡中のパス(テスト用)
     var trackedPaths: Set<String> { Set(tails.keys) }
 
-    /// 1周期ぶん。台帳の全 record を渡す(読んだ直後に呼ぶ)
-    func poll(records: [RunProgressRecord]) -> [ApiMonitorRunLogEvent] {
-        let refs = Self.references(records: records)
+    /// 1周期ぶん。台帳の全 record を渡す(読んだ直後に呼ぶ)。
+    /// `deviceIDByKey` = 直近の周期で観測したデバイスの udid / serial → monitorDevices の id。
+    /// **nil(まだ1周期も観測していない)の間は新しいログを開かない** —— 名前の推測で開くと、その周期に読んだ行が
+    /// 別の id(タイルの無いレーン)へ出て消える。開かなければ次の周期に先頭から読むので行は失われない
+    func poll(records: [RunProgressRecord], deviceIDByKey: [String: String]?) -> [ApiMonitorRunLogEvent] {
+        // 観測前は開いている fd にも触らない(参照が空 = 閉じる条件に見えるので、読みも閉じもせず素通りさせる)
+        guard let deviceIDByKey else { return [] }
+        let refs = Self.references(records: records, deviceIDByKey: deviceIDByKey)
         for (path, meta) in refs.sorted(by: { $0.key < $1.key }) {
             if var tail = tails[path] {
                 tail.meta = meta
@@ -121,17 +127,20 @@ final class RunLogTailer {
 
     // MARK: - pure
 
-    /// 台帳が指しているイベントログ(パス → 持ち主)。device は `<platform>:<lane.name>`。
-    /// lane.platform が nil のときは同じ record の他の lane の platform が1種類だけならそれを使い、
+    /// 台帳が指しているイベントログ(パス → 持ち主)。device は **lane.key(iOS = UDID / Android = adb serial)で
+    /// 観測中のデバイスの id を引く**。名前(`<platform>:<lane.name>`)はプロファイルの devices[].name で、
+    /// モニターのタイルの名前と限らない(Android の AVD 名は空白・括弧を持てないので、プロファイルの表示名とずれる =
+    /// 名前で作ると行がタイルの無いレーンへ出て、どのデバイスを選んでも見えなかった)。引けないとき(観測していない台)
+    /// だけ名前で作る。lane.platform が nil のときは同じ record の他の lane の platform が1種類だけならそれを使い、
     /// 推せなければそのログは出さない(誤ったタイルへ流さない)
-    static func references(records: [RunProgressRecord]) -> [String: Meta] {
+    static func references(records: [RunProgressRecord], deviceIDByKey: [String: String]) -> [String: Meta] {
         var refs: [String: Meta] = [:]
         for record in records {
             let platforms = Set(record.lanes.compactMap(\.platform))
             for lane in record.lanes {
                 guard let path = lane.eventLog, isEventLogPath(path) else { continue }
                 guard let platform = lane.platform ?? (platforms.count == 1 ? platforms.first : nil) else { continue }
-                refs[path] = Meta(device: "\(platform):\(lane.name)", runID: record.runID,
+                refs[path] = Meta(device: deviceIDByKey[lane.key] ?? "\(platform):\(lane.name)", runID: record.runID,
                                   pid: record.pid, owner: record.owner)
             }
         }

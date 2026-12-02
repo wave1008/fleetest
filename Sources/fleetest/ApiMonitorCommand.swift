@@ -237,6 +237,8 @@ struct ApiMonitorCommand: AsyncParsableCommand {
         let servicesHome = NSHomeDirectory()
         // 台帳が指すシナリオのイベントログを tail して monitorRunLog を出す(ApiMonitorRunLog.swift)
         let runLogTailer = RunLogTailer()
+        // 直近の周期で観測したデバイスの udid / serial → id(実行ログの宛先を引く。nil = まだ観測していない = RunLogTailer.poll)
+        var runLogDeviceIDs: [String: String]?
         while !stop.isSet {
             // 待たない(BridgeLogRotationSampler の doc)。間隔が経っていれば背景で測り始めるだけ
             bridgeLogRotationSampler.scheduleIfDue()
@@ -269,7 +271,7 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                     jobs: Self.monitorJobs(records: currentJobRecords, now: Date(), myIssuer: myIssuer)))
             }
             // 変化の有無に関わらず毎周期読む(増分があるかはファイルを見ないと分からない。待たない・件数で切らない)
-            for event in runLogTailer.poll(records: currentRunRecords) { emitLine(event) }
+            for event in runLogTailer.poll(records: currentRunRecords, deviceIDByKey: runLogDeviceIDs) { emitLine(event) }
             // **保持ファイル(`fleetest monitor pause`)は毎周期の頭で見る** —— kill と違い
             // 拡張に再起動されない止め方(FTCore.MonitorHold)。手元スコープのときだけ:
             // fan-out の子(--device-machine 付き)はランナー機側の hold を親の拡張へ波及させない。
@@ -427,9 +429,11 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                 storageSampler.requestRefresh()
                 storageBoard.setHandledRefreshId(refreshId)
             }
-            storageBoard.setDeviceIDs(Dictionary(states.compactMap { state in
+            let deviceIDByKey = Dictionary(states.compactMap { state in
                 (state.iosUdid ?? state.androidSerial).map { ($0, state.target.id) }
-            }, uniquingKeysWith: { first, _ in first }))
+            }, uniquingKeysWith: { first, _ in first })
+            storageBoard.setDeviceIDs(deviceIDByKey)
+            runLogDeviceIDs = deviceIDByKey
             let handledStorageRefreshId = storageBoard.handledRefreshId
             let scheduledStorageKeys = storageSampler.schedule(candidates: states.compactMap { state in
                 guard storageUpStates.contains(state.state), !state.target.spec.isPhysical,
