@@ -20,19 +20,35 @@ enum DevicectlErrorDomains {
     static let coreDeviceDomain = "com.apple.dt.CoreDeviceError"
     static let unknownDeviceCode = 1000
 
+    /// 起動を受け付けたが pid を取れなかった(`The process identifier of the launched application could not be determined.
+    /// It may have already terminated.` Xcode 27.2 の回帰で実測)。**届いたかどうかは分からない**(起動して即死したのか、
+    /// 起動しなかったのか区別できない)ので撃ち直さない(DR-136)
+    static let launchedProcessUnknownCode = 10004
+
     /// devicectl の出力が「CoreDevice がそのデバイスを知らない」= **何も届いていないと確定している**失敗か。
     /// 説明文(`The specified device was not found`)の一致では決めない。**最上位のエラーだけ**のドメインとコードで決める
-    /// (下位のエラーに 1000 が入れ子で出ただけで「届いていない」と読むと、届いた起動を撃ち直す = DR-136):
+    /// (下位のエラーに 1000 が入れ子で出ただけで「届いていない」と読むと、届いた起動を撃ち直す = DR-136)
+    static func indicatesUnknownDevice(_ output: String) -> Bool { topLevelCoreDeviceCode(output) == unknownDeviceCode }
+
+    /// 起動が pid を取れずに終わった(`launchedProcessUnknownCode`)か。最上位のエラーだけで決める
+    static func indicatesLaunchedProcessUnknown(_ output: String) -> Bool {
+        topLevelCoreDeviceCode(output) == launchedProcessUnknownCode
+    }
+
+    /// 最上位のエラーが CoreDevice のものならそのコード:
     /// 標準エラーの最初の `(<ドメイン> error <コード> (0x…))` か、JSON の最上位の `error` の `domain` と `code`(Xcode 27.2 で実測した形)
-    static func indicatesUnknownDevice(_ output: String) -> Bool {
-        if let first = output.range(of: #"\([^\s()]+ error -?[0-9]+ \(0x"#, options: .regularExpression) {
-            return output[first] == "(\(coreDeviceDomain) error \(unknownDeviceCode) (0x"
+    static func topLevelCoreDeviceCode(_ output: String) -> Int? {
+        if let first = output.range(of: #"\(([^\s()]+) error (-?[0-9]+) \(0x"#, options: .regularExpression) {
+            let parts = output[first].dropFirst().split(separator: " ")
+            guard parts.count >= 3, parts[0] == coreDeviceDomain else { return nil }
+            return Int(parts[2])
         }
         guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
               let data = String(output[start...end]).data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let error = root["error"] as? [String: Any] else { return false }
-        return error["domain"] as? String == coreDeviceDomain && (error["code"] as? NSNumber)?.intValue == unknownDeviceCode
+              let error = root["error"] as? [String: Any],
+              error["domain"] as? String == coreDeviceDomain else { return nil }
+        return (error["code"] as? NSNumber)?.intValue
     }
 
     /// `devicectl device info apps --include-all-apps --bundle-id <bid> --json-output -` の標準出力 → 入っているか。

@@ -1302,8 +1302,16 @@ CoreSimulator.framework を直接叩き、`SimulatorCatalog.devices()` が直叩
 
 **適用範囲は列挙だけではない**。シナリオ毎に1回走る simctl 往復2つも
 同じ作法で置き換えている(`CoreSimAppControl` が振り分け。殺しスイッチは同じ `FT_SIMULATOR_CONTROL=simctl`)。
-直叩きが使えない(サンドボックスの子・殺しスイッチ)ときの次点は devicectl で、simctl へ倒れるのは devicectl が
-「デバイスを知らない」(CoreDeviceError 1000)と答えたときだけ(他の失敗は撃ち直さない = DR-136。所要は PT-13):
+直叩きが使えない(サンドボックスの子・殺しスイッチ)ときの次点は devicectl。simctl へ倒れる条件は操作で違う(所要は PT-13):
+
+- **起動**: devicectl が最上位のエラーで「デバイスを知らない」(CoreDeviceError 1000)と答えたときだけ(何も届いていないと確定。
+  他の失敗は撃ち直さない = DR-136)。**pid を取れなかった(10004)も撃ち直さず失敗にし、文で 10004 を名指す**
+  (`InAppLauncher.devicectlLaunchDisposition`)。到達待ちで救わない —— in-app ブリッジは起動ごとの印を /status に持たないので、
+  `--terminate-existing` が効かずに残った前のインスタンスが ready を答えると前の状態のまま緑になる
+- **未インストール検査**: devicectl が答えを出せなければ種類を問わず simctl(読むだけで副作用が無い)。期限は2段で共有する1つ
+  (devicectl の時間切れなら倒れない)。**simctl の非ゼロを「入っていない」と読むのは devicectl が「デバイスを知らない」と答えたときだけ**
+  (他の失敗の後は判定不能。落ちかけの Simulator では両方が失敗する)
+- **撮影**(`SimulatorActiveDisplay.screenshot`・親だけ): devicectl が撮れなければ種類を問わず simctl io。期限は全段で共有する1つ
 
 | 置き換え | 旧 | 新(CoreSimulator) | 次点(devicectl) |
 |---|---|---|---|

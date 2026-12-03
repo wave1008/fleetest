@@ -916,7 +916,7 @@ ghost を検出しておきながら**1本も送らずにそのままタップ**
   この環境変数1つで両方効く)。挙動差の切り分けはまずこれ。
   **iOS も同様に CoreSimulator 直叩きが既定**(DS-16.4)で、
   **`FT_SIMULATOR_CONTROL=simctl`** が殺しスイッチ。列挙は simctl へ戻るが、**アプリ起動と未インストール検査は
-  直叩きを止めると devicectl へ進む**(simctl へ倒れるのは devicectl が「デバイスを知らない」ときだけ = PT-13)ので、
+  直叩きを止めると devicectl へ進む**(simctl へ倒れるのは、起動は devicectl が「デバイスを知らない」ときだけ・未インストール検査は時間切れ以外の失敗のとき = DS-16.4)ので、
   「launch がおかしい」ときに比べられるのは直叩きと devicectl
 - **run が遅くなったら負荷トリアージを先に**: ① `top` で qemu の空転(劣化個体はアイドルでも
   ~73%/デバイス消費しホスト全体を遅くする)② run 同梱の `host-metrics.ndjson`(遅い run だけ CPU 飽和

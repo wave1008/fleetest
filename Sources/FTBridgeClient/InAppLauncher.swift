@@ -338,6 +338,9 @@ public struct InAppLauncher: Sendable {
     /// FT_SIMULATOR_CONTROL=simctl は直叩きを止めるだけ(devicectl へ進む。simctl へ戻す口は無い)。
     /// 環境変数は接頭辞なしで持つ(CoreSimulator・devicectl はそのまま。simctl だけ SIMCTL_CHILD_ を前置する)。
     /// **コマンド形は固定**(`DevicectlPolicy` の許可表と1対1。`--environment-variables` の中身は許可表が検める)
+    /// **devicectl が pid を取れなかった(10004)ときも撃ち直さず失敗にする**(届いたか分からない)。到達待ちで救わない ——
+    /// in-app ブリッジは起動ごとの印を /status に持たないので、`--terminate-existing` が効かずに残った前のインスタンスが ready を
+    /// 答えると、前の状態のまま緑になる。失敗の文は 10004 と撃ち直していないことを名指す
     private func launchViaCoreSimOrDevicectl(bundleID: String, environment: [String: String]) throws {
         if let result = CoreSimAppControl.launch(
             udid: udid, bundleID: bundleID, environment: environment, terminateRunningProcess: true) {
@@ -348,13 +351,25 @@ public struct InAppLauncher: Sendable {
         }
         let envJSON = String(data: try JSONSerialization.data(withJSONObject: environment, options: [.sortedKeys]),
                              encoding: .utf8) ?? "{}"
-        let viaDevicectl = try Shell.run([
-            "xcrun", "devicectl", "device", "process", "launch", "--device", udid,
-            "--terminate-existing", "--environment-variables", envJSON, bundleID, "-q",
-        ], timeout: 120)
-        if viaDevicectl.status == 0 { return }
-        guard DevicectlErrorDomains.indicatesUnknownDevice(viaDevicectl.output) else {
-            throw Self.launchFailure(tail: viaDevicectl.tail, bundleID: bundleID, udid: udid)
+        let viaDevicectl: Shell.Result
+        do {
+            viaDevicectl = try Shell.run([
+                "xcrun", "devicectl", "device", "process", "launch", "--device", udid,
+                "--terminate-existing", "--environment-variables", envJSON, bundleID, "-q",
+            ], timeout: Self.simulatorDevicectlLaunchTimeoutSeconds)
+        } catch ShellError.timedOut {
+            throw Self.launchFailure(
+                tail: "devicectl process launch did not finish within \(Int(Self.simulatorDevicectlLaunchTimeoutSeconds))s;"
+                    + " not retried, since the launch may have reached the app", bundleID: bundleID, udid: udid)
+        }
+        switch Self.devicectlLaunchDisposition(status: viaDevicectl.status, output: viaDevicectl.output) {
+        case .launched: return
+        case .unconfirmed:
+            throw Self.launchFailure(
+                tail: "devicectl could not determine the launched process (CoreDeviceError 10004); not retried, since the launch may"
+                    + " have reached the app: \(viaDevicectl.tail)", bundleID: bundleID, udid: udid)
+        case .failed: throw Self.launchFailure(tail: viaDevicectl.tail, bundleID: bundleID, udid: udid)
+        case .unknownDevice: break
         }
         // --terminate-running-process で terminate+launch を1コールに。
         // Shell.run は /usr/bin/env 経由なので、先頭に NAME=VALUE を置けば launch されるアプリへ
@@ -366,6 +381,27 @@ public struct InAppLauncher: Sendable {
         guard result.status == 0 else {
             throw Self.launchFailure(tail: result.tail, bundleID: bundleID, udid: udid)
         }
+    }
+
+    /// Simulator への devicectl の起動の上限(秒)。根拠: 中央値は 0.54 秒(7台同時・PT-13)だが、Simulator の起動直後は全コア 100% が
+    /// 約 1.5 分続く(M1Max の実測)ので、その間のコールド起動を切らない長さ。置き換える前の simctl には上限が無かった。
+    /// 尽きたら子を止め、時間切れを名指す起動の失敗にする(撃ち直さない = 届いていたかもしれない)
+    static let simulatorDevicectlLaunchTimeoutSeconds: Double = 120
+
+    enum DevicectlLaunchDisposition: Equatable {
+        case launched
+        /// 届いたか分からない(10004)。撃ち直さず失敗にする(10004 を名指す)
+        case unconfirmed
+        /// 何も届いていないと確定(デバイスを知らない)。simctl で撃ってよい
+        case unknownDevice
+        case failed
+    }
+
+    /// devicectl `process launch` の結果の分類(純粋関数)。最上位のエラーのコードだけで決める
+    static func devicectlLaunchDisposition(status: Int32, output: String) -> DevicectlLaunchDisposition {
+        if status == 0 { return .launched }
+        if DevicectlErrorDomains.indicatesLaunchedProcessUnknown(output) { return .unconfirmed }
+        return DevicectlErrorDomains.indicatesUnknownDevice(output) ? .unknownDevice : .failed
     }
 
     /// 実機の `copy to` の失敗の分類。devicectl のエラーのドメインがコンテナ不在なら入っていないと名指す(取れなければ従来の文)

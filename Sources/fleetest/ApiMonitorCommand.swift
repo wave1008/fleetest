@@ -1389,7 +1389,8 @@ private final class MonitorControl: @unchecked Sendable {
 enum MonitorError: Error, LocalizedError {
     /// ブリッジのポートも撮れる udid/serial も無い(ブリッジ無しの実機・serial 未解決)
     case noEndpoint
-    /// `simctl io screenshot` が失敗した、または 15 秒で切った(run に使われて混んでいる形が典型)
+    /// 撮影(devicectl → simctl io。`SimulatorActiveDisplay.screenshot`)が失敗した、または全段で共有する 15 秒の期限で切った
+    /// (run に使われて混んでいる形が典型)
     case simulatorScreenshotFailed(udid: String)
     /// adb 実行ファイルが見つからない(AndroidDriver.findADB() 参照)
     case adbNotFound
@@ -1406,7 +1407,7 @@ enum MonitorError: Error, LocalizedError {
             // **事実だけ言う** —— 混んでいる理由はここからは分からない(run・一括起動・詰まった
             // simctl のどれかは断定できない)。起こりうる原因だけを候補として並べる
             return "The simulator screenshot (`devicectl device capture screenshot`, then `simctl io screenshot`)"
-                + " failed or did not return within 15 s each (\(udid))."
+                + " failed or was stopped after 15 s in total (\(udid))."
                 + " Something else may be holding the simulator (a run, a bulk start/stop, or a stuck"
                 + " devicectl/simctl); the connection is kept and the next cycle retries"
         case .adbNotFound:

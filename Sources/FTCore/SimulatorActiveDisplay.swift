@@ -48,10 +48,12 @@ public enum SimulatorActiveDisplay {
     }
 
     /// 1回の問い合わせ(実測 0.14 秒・M2 Ultra)。失敗・単画面は nil
-    public static func resolve(udid: String) -> Display? {
+    public static func resolve(udid: String) -> Display? { resolve(udid: udid, timeout: 15) }
+
+    static func resolve(udid: String, timeout: Double) -> Display? {
         guard let out = try? Shell.runData(
             ["xcrun", "devicectl", "device", "info", "displays", "--device", udid, "--quiet", "--json-output", "-"],
-            timeout: 15), out.status == 0 else { return nil }
+            timeout: timeout), out.status == 0 else { return nil }
         return select(fromDevicectlJSON: out.data)
     }
 
@@ -65,14 +67,25 @@ public enum SimulatorActiveDisplay {
     /// 倒れた先は従来と同じ: 表示中の画面を引いて(`resolve` = 問い合わせ1回)複数画面なら `simctl io --display=`、
     /// 引けない・単画面なら指定なしの simctl を1回。fold の開閉にも毎回追従する。
     /// 複数画面(iPhone Duo)で devicectl が何を撮るかは未確認(PT-13)。
-    /// 時間切れは段ごとに `timeout` なので、最悪は devicectl・問い合わせ・simctl の和になる(呼び手が外から予算で切る)。
+    /// **`timeout` は全段で共有する1つの期限**(段ごとに渡すと最悪3倍待つ)。期限で止めた段は `Shell` の kill と出力の回収の
+    /// 猶予(計 3 秒)だけ延びる。期限が尽きた段の先は撃たない(devicectl の時間切れなら simctl へ倒れない)。
     /// 子(サンドボックス)からは撃たない(`DevicectlPolicy` に `capture screenshot` は無い。親だけ)
     public static func screenshot(udid: String, path: String, timeout: Double) -> Shell.Result? {
+        let deadline = Date().addingTimeInterval(timeout)
         let first = try? Shell.run(
             ["xcrun", "devicectl", "device", "capture", "screenshot", "--device", udid, "-q", "--destination", path],
             timeout: timeout)
         if let first, first.status == 0 { return first }
-        let display = simctlIOArguments(udid: udid)
-        return try? Shell.run(["xcrun", "simctl", "io", udid, "screenshot"] + display + [path], timeout: timeout)
+        // devicectl の時間切れはここで期限が尽きている(kill の猶予の分だけ過ぎる)ので simctl へ倒れない
+        guard let afterCapture = remaining(until: deadline) else { return nil }
+        let display = resolve(udid: udid, timeout: afterCapture).map { ["--display=\($0.displayID)"] } ?? []
+        guard let afterResolve = remaining(until: deadline) else { return nil }
+        return try? Shell.run(["xcrun", "simctl", "io", udid, "screenshot"] + display + [path], timeout: afterResolve)
+    }
+
+    /// 期限までの残り(秒)。尽きていれば nil
+    static func remaining(until deadline: Date, now: Date = Date()) -> Double? {
+        let left = deadline.timeIntervalSince(now)
+        return left > 0 ? left : nil
     }
 }

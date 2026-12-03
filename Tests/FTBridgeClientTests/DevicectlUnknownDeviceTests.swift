@@ -46,4 +46,32 @@ final class DevicectlUnknownDeviceTests: XCTestCase {
         // 別の bundle だけが返った(前方一致等)なら入っているとは言わない
         XCTAssertNil(DevicectlErrorDomains.installedAppCount(fromInfoAppsJSON: #"{"result":{"apps":[{"bundleIdentifier":"a.b"}]}}"#, bundleID: "a"))
     }
+
+    /// 10004(pid を取れなかった)は「届いたか分からない」= 撃ち直さず失敗にする(到達待ちで救わない = 残った前のインスタンスが
+    /// ready を答えて緑になる)。入れ子の 10004 は数えない
+    func testLaunchDispositionOf10004IsUnconfirmed() {
+        let verbatim = "ERROR: The process identifier of the launched application could not be determined. It may have already terminated."
+            + " (com.apple.dt.CoreDeviceError error 10004 (0x2714))"
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(status: 1, output: verbatim), .unconfirmed)
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(
+            status: 1, output: #"{"error":{"domain":"com.apple.dt.CoreDeviceError","code":10004}}"#), .unconfirmed)
+        let nested = "ERROR: Launch failed. (com.apple.dt.CoreDeviceError error 10002 (0x2712))\n"
+            + "       Underlying error: x (com.apple.dt.CoreDeviceError error 10004 (0x2714))"
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(status: 1, output: nested), .failed)
+    }
+
+    func testLaunchDispositionOfTheOtherShapes() {
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(status: 0, output: ""), .launched)
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(
+            status: 1, output: "ERROR: x (com.apple.dt.CoreDeviceError error 1000 (0x3E8))"), .unknownDevice)
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(
+            status: 1, output: "ERROR: x (com.apple.dt.CoreDeviceError error 1001 (0x3E9))"), .failed)
+        // 別のドメインの 10004 は CoreDevice の 10004 ではない
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(status: 1, output: "ERROR: x (Other error 10004 (0x2714))"), .failed)
+    }
+
+    /// 上限の既定はリテラルで固定する(InAppLauncher.simulatorDevicectlLaunchTimeoutSeconds の doc)
+    func testSimulatorLaunchTimeoutIsPinned() {
+        XCTAssertEqual(InAppLauncher.simulatorDevicectlLaunchTimeoutSeconds, 120)
+    }
 }

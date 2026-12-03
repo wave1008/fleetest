@@ -6,8 +6,8 @@ import Foundation
 import FTCore
 
 public enum InstalledAppCheck {
-    /// `simctl get_app_container` の時間切れ(秒)。根拠: 正常は約 0.7s(実測)で、他の同じ照会(`simulatorInstallVerdict`)の
-    /// 15s に揃える。尽きたら simctl を止め、呼び手は「確かめられなかった」として扱う(要インストール・未インストール断定はしない)
+    /// インストールの照会の上限(秒)。`simulatorInstallVerdict(udid:)` では devicectl → simctl の2段で共有する1つの期限、
+    /// 他の呼び手では `simctl get_app_container` 1回ごとの上限。根拠: simctl は正常で約 0.7s・devicectl は 0.16s(実測)。尽きたら simctl を止め、呼び手は「確かめられなかった」として扱う(要インストール・未インストール断定はしない)
     public static let containerQueryTimeoutSeconds: Double = 15
 
     /// インストール済みアプリがインストールファイル(.app)と同一内容か。simctl install はバンドルを
@@ -64,34 +64,58 @@ public enum InstalledAppCheck {
     /// udid が分かっているときの判定(`deviceName:` 版と違い名前の曖昧さが無いので即断定できる)。
     /// run の起動前の検査(`LaunchPreflightDriver.ensureInstalled`)もこれを呼ぶ(判定は1箇所)。順序: CoreSimulator 直叩き(ほぼ0ms)→
     /// devicectl `info apps`(サンドボックスの子は直叩きできない。simctl 0.57 → 0.16 秒・7台同時の中央値 = PT-13)→
-    /// devicectl が「デバイスを知らない」ときだけ simctl get_app_container。devicectl の他の失敗・読めない出力は `.unknown`
+    /// devicectl が答えを出せなかったら**種類を問わず** simctl get_app_container(読むだけで副作用が無いので撃ち直してよい)。
+    /// **simctl の非ゼロを「入っていない」と読むのは devicectl が「デバイスを知らない」と答えたときだけ**(従来の経路)。
+    /// それ以外の devicectl の失敗の後の simctl の非ゼロは `.unknown` —— 落ちかけの Simulator では両方が失敗し、失敗の出力から
+    /// 「無い」を作ると入っているアプリを未インストールと断る。**期限は2段で共有する1つ**(段ごとだと最悪2倍待つ)
     public static func simulatorInstallVerdict(udid: String, bundleID: String) -> InstallVerdict {
+        simulatorInstallVerdict(udid: udid, bundleID: bundleID, timeout: containerQueryTimeoutSeconds)
+    }
+
+    /// `timeout` は2段で共有する期限(テストが短い値で時間切れの経路を通す口)
+    static func simulatorInstallVerdict(udid: String, bundleID: String, timeout: Double) -> InstallVerdict {
         if let installed = CoreSimAppControl.isInstalled(udid: udid, bundleID: bundleID) {
             return installed ? .installed : .notInstalled
         }
+        let deadline = Date().addingTimeInterval(timeout)
         // **コマンド形は固定**(`DevicectlPolicy` の許可表と1対1)。`--include-all-apps` を外さない ——
         // 無いと開発者が入れたアプリしか返さず、設定(com.apple.Preferences)等のシステムアプリが0件 = 「入っていない」になる(Xcode 27.2 で実測)
-        guard let apps = try? Shell.run([
-            "xcrun", "devicectl", "device", "info", "apps", "--device", udid, "-q", "--include-all-apps",
-            "--bundle-id", bundleID, "--json-output", "-",
-        ], timeout: containerQueryTimeoutSeconds) else {
-            return .unknown("devicectl device info apps failed for \(udid)")
-        }
-        if apps.status == 0 {
-            // 0件と1件はどちらも exit 0。読めなければ入っていないと決めない
-            guard let installed = DevicectlErrorDomains.installedAppCount(fromInfoAppsJSON: apps.output, bundleID: bundleID) else {
-                return .unknown("devicectl device info apps: could not read the app list: \(apps.tail)")
+        let devicectlFailure: String
+        var unknownDevice = false
+        var devicectlTimedOut = false
+        do {
+            let apps = try Shell.run([
+                "xcrun", "devicectl", "device", "info", "apps", "--device", udid, "-q", "--include-all-apps",
+                "--bundle-id", bundleID, "--json-output", "-",
+            ], timeout: timeout)
+            // 0件と1件はどちらも exit 0。読めなければ入っていないと決めない(simctl へ倒す)
+            if apps.status == 0,
+               let installed = DevicectlErrorDomains.installedAppCount(fromInfoAppsJSON: apps.output, bundleID: bundleID) {
+                return installed ? .installed : .notInstalled
             }
-            return installed ? .installed : .notInstalled
+            unknownDevice = apps.status != 0 && DevicectlErrorDomains.indicatesUnknownDevice(apps.output)
+            devicectlFailure = apps.status == 0 ? "could not read the app list: \(apps.tail)" : apps.tail
+        } catch ShellError.timedOut {
+            devicectlTimedOut = true
+            devicectlFailure = "timed out"
+        } catch {
+            devicectlFailure = "\(error)"
         }
-        guard DevicectlErrorDomains.indicatesUnknownDevice(apps.output) else {
-            return .unknown("devicectl device info apps failed: \(apps.tail)")
+        // devicectl の時間切れはここで期限が尽きている(kill の猶予の分だけ過ぎる)ので simctl へ倒れない
+        let left = deadline.timeIntervalSinceNow
+        guard left > 0 else {
+            return .unknown(devicectlTimedOut
+                ? "devicectl device info apps did not answer within \(timeout)s for \(udid)"
+                : "devicectl device info apps failed (\(devicectlFailure)) and used up the \(timeout)s budget before"
+                    + " simctl get_app_container could run for \(udid)")
         }
         guard let result = try? Shell.run(
-            ["xcrun", "simctl", "get_app_container", udid, bundleID], timeout: containerQueryTimeoutSeconds) else {
-            return .unknown("simctl get_app_container failed for \(udid)")
+            ["xcrun", "simctl", "get_app_container", udid, bundleID], timeout: left) else {
+            return .unknown("devicectl device info apps failed (\(devicectlFailure)) and simctl get_app_container failed for \(udid)")
         }
-        return result.status == 0 ? .installed : .notInstalled
+        if result.status == 0 { return .installed }
+        return unknownDevice ? .notInstalled
+            : .unknown("devicectl device info apps failed (\(devicectlFailure)) and simctl get_app_container failed: \(result.tail)")
     }
 
     /// **同名が複数でも「どれにも入っていない」なら断定できる**(どれが宛先でも未インストール)。
