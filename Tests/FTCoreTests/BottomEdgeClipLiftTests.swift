@@ -30,8 +30,8 @@ final class BottomEdgeClipLiftTests: XCTestCase {
     }
 }
 
-/// Android: 見切れた行は見えている部分を押せるので送らない。ただし見えている部分が文字を描けない細さ(DR-231 の床 =
-/// `minimumVisibleTapExtent` × pointScale)なら送る(探索が対象を縁の細い帯で止めると、続く exist が「無い」と読む)
+/// Android も下端で見切れた行は撃つ前に送る: 細い帯(DR-231 の床)なら続く exist が「無い」と読み、床以上でも見えている部分の
+/// 中心が容器の送られない余白に落ちて何も押さなかった(OI-502・DR-231 の追補)。見切れていない行は送らない
 final class AndroidSliverEdgeLiftTests: XCTestCase {
     private func row(_ ref: Int, _ id: String, y: Double, h: Double = 168) -> ElementInfo {
         ElementInfo(ref: ref, type: "button", identifier: id, label: id, value: nil, placeholder: nil,
@@ -58,8 +58,28 @@ final class AndroidSliverEdgeLiftTests: XCTestCase {
         XCTAssertFalse(driver.dragCalls.isEmpty, "床より細い帯で止まった行を送らなかった")
     }
 
-    func testPartlyVisibleRowIsNotLiftedOnAndroid() async {
+    func testPartlyVisibleRowIsLiftedOnAndroid() async {
         let driver = await run(lastRowHeight: TapTargetGeometry.minimumVisibleTapExtent * 4)
-        XCTAssertTrue(driver.dragCalls.isEmpty, "見えている部分を押せる行まで送った: \(driver.dragCalls)")
+        XCTAssertFalse(driver.dragCalls.isEmpty, "床以上の見切れた行を送らずに見えている部分を押した")
+    }
+
+    /// 送った後の木でまだ見切れていれば(動いた = 高さが伸びたが縁に付いたまま)もう1回送る。Android でも送った後の再判定に
+    /// 下端の見切れを数える(数えないと1回目の後に見切れたまま撃つ)。送る前の撮影の回数は1回目の実行で数えて合わせる
+    func testRowStillClippedAfterTheFirstLiftIsLiftedAgainOnAndroid() async {
+        let probe = await run(lastRowHeight: 32)
+        let log = probe.log.entries
+        guard let firstDrag = log.firstIndex(where: { $0.contains("drag") }) else { return XCTFail("前提: 1回目の送りが無い: \(log)") }
+        let before = log[..<firstDrag].filter { $0.hasSuffix(".snapshot") }.count
+        let driver = FakeAppDriver(name: "primary", log: CallLog(),
+                                   snapshotElements: Array(repeating: tree(lastRowHeight: 32), count: before)
+                                       + [tree(lastRowHeight: 100), tree(lastRowHeight: 168)])
+        _ = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(defaultTimeout: 0.2))
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_21")))
+        XCTAssertEqual(driver.dragCalls.count, 2, "送った後もまだ見切れた行をもう1回送らなかった: \(driver.log.entries)")
+    }
+
+    func testFullyDrawnRowIsNotLiftedOnAndroid() async {
+        let driver = await run(lastRowHeight: 168)
+        XCTAssertTrue(driver.dragCalls.isEmpty, "見切れていない行まで送った: \(driver.dragCalls)")
     }
 }

@@ -99,17 +99,20 @@
 - 関係: c367cf38e(in-app の木でスクロール容器の枠を切り取る祖先の範囲に絞る・ブリッジ v327)の後に出た形
 - 次の一手: 断った回の木を失敗の記録に残す(切り取る祖先の枠を文に添える)
 
-### OI-502 横向きの CMP のメニューの最下項目への tap が ✅ なのに選ばれない(iPhone SE3・Pixel 4a の実機。Pixel 3a は選べる)
+### OI-502 横向きの CMP のメニューの最下項目への tap が ✅ なのに選ばれない(iPhone SE3 の実機。Android は直した)
 - 状態: 再現済み
-- 確認: fc21726d9(2026-12-03)
+- 確認: 10559456b(2026-12-03)
 - 属性: 要測定
 - 運用: 要注意 — 選んだ後に値を確かめれば赤になる
-- 優先度: 中 — 誤った緑(注記は「most likely hit the target」と言う)
+- 優先度: 中 — 誤った緑
 
 出典: 探索 2026-12-03 の r2-phys F2・r3-phys F1(材料)
-- 観測: E2EX-CMP の横向きでメニューを開き最下項目 `#opt_fruit_cherry` を tap → ✅・`fruit=none`(SE3 の DSL 7/7 + scroll 付き 1/1・Pixel 4a の DSL 5/5)。Pixel 3a は 5/5 選べる・縦向きは選べる・RN・Flutter・View は選べる。座標で押すと項目の上端 + 8pt(Android は + 22px = 8dp)より下は入力を受けない(SE3・4a・3a とも同じ境界)。枠の中心の座標タップは 4a・3a とも外れるのに、3a はセレクタなら選べる = ツールが撃つ点は枠の中心ではない
-- 未観測: ツールが実際に撃った点(結果 JSON・events に押した座標が無い)。メニューの台の枠は木に無い
-- 次の一手: 撃った点を trace に残し、4a と 3a で割れる理由を測る。SUT のメニューの内側の余白の可能性も残る
+- 観測: E2EX-CMP の横向きでメニューを開き最下項目 `#opt_fruit_cherry` を tap → ✅・`fruit=none`(SE3 の DSL 7/7 + scroll 付き 1/1)。縦向き・RN・Flutter・View は選べる。座標で押すと項目の上端 + 8pt より下は入力を受けない
+- Android(Pixel 4a)の分は直した: 容器の枠が送られない内側の余白(8dp)を含み、見えている部分の中心がそこに落ちていた → 下端で見切れた対象は撃つ前に送る(DR-231 の追補・`Scripts/replay-cases/oi502-dropdown-bottom-item-padding.json`)
+- iOS の材料(2026-12-03・SE3 の XCUITest の木・MCP): 木に容器もメニューの台も無く(全画面の `scrollView (0,0 667x375)` だけ)、`#opt_fruit_cherry` は `(16,328 280x47)` と画面の下端まで伸びるが、絵の台は y≈342pt で終わる(見えているのは上の約 14pt)。兄弟は 48pt = 縁に付いた背の低い行に見えず、送りの判定(`clippedAtContainerEdge`)に掛からない
+- 未観測: DSL(inapp-boost)の in-app の木での枠と、ツールが撃った点
+- 次の一手: SE3 の inapp-boost で同じ画面の in-app の木を読み、台か容器の縁が木にあるかを見る。無ければ属性を「木に材料なし」へ移す
+- 所要(2026-12-03): Android の原因の観測(MCP で 4a・3a の木と絵を比べる)約 20 分・replay 3 周 約 2 分・SE3 の XCUITest の木と絵 約 3 分
 
 ### OI-503 実機の iOS で、合成タッチの注記「the screen looked the same」の画素の指紋が、画面の違いに関係なく run の中で同じ値
 - 状態: 再現済み

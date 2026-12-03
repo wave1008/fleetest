@@ -688,10 +688,11 @@ public enum TapTargetGeometry {
             let edge = isClippedAtBottomEdge(element, container: container) ? "bottom" : "top"
             let h = Int(saturating: element.frame.height.rounded())
             if isAndroid {
+                // 「たぶん当たった」と言わない: 容器の枠は送られない内側の余白を含みうり、見えている部分の中心がそこに落ちて外れた(OI-502)
                 return "the target is cut off at the \(edge) edge of \(describe(container)) — only"
-                    + " \(h) of its height is drawn (px), but on Android the visible part is"
-                    + " normally still tappable at its visible centre, so the tap most likely hit"
-                    + " the target. Scroll it fully into view first if the result looks wrong"
+                    + " \(h) of its height is drawn (px); its visible centre was tapped, but the container's frame can"
+                    + " include padding that does not scroll, so the tap may have landed on that padding instead of the"
+                    + " target. Scroll it fully into view first"
             }
             return "the target is cut off at the \(edge) edge of \(describe(container)) — only"
                 + " \(h) of its height is drawn (pt on iOS / px on Android), so the tap may land on"
@@ -701,10 +702,10 @@ public enum TapTargetGeometry {
             let lh = Int(saturating: label.frame.height.rounded())
             let h = Int(saturating: element.frame.height.rounded())
             if isAndroid {
-                // Android の木は枠を見えている所に切って返す = 中心は見えている部分に落ちる(`clippedByContainer` の Android と同じ立場)
+                // 「たぶん当たった」と言わない(`clippedByContainer` の Android と同じ立場・OI-502)
                 return "the target's label is only \(lh) tall inside the \(h)-tall target (px) — the target is probably cut off"
-                    + " at an edge, but on Android the visible part is normally still tappable at its visible centre, so the"
-                    + " tap most likely hit the target. Scroll it fully into view first if the result looks wrong"
+                    + " at an edge; its visible centre was tapped, but that can fall on padding of the container that does not"
+                    + " scroll. Scroll it fully into view first"
             }
             return "the target's label is only \(lh) tall inside the \(h)-tall target (pt) — the target is probably cut off by"
                 + " the edge of a container this tree does not report, so the tap may land on whatever is drawn there"
@@ -1407,12 +1408,18 @@ public enum TapTargetGeometry {
     /// 縁から外す送りの下限(pt/px)。dragGesture の実行下限(距離 50 超)を割らないため(straddleJump の doc)
     static let minimumEdgeLiftJump = 60.0
 
-    /// **容器の下端で見切れた要素を、撃つ前に全体が見えるまで上へ送る量**(iOS の DSL の tap / type)。
+    /// **容器の下端で見切れた要素を、撃つ前に全体が見えるまで上へ送る量**(DSL の tap / type)。
     /// iOS は ref を撃つとブリッジが frame の中心へ解決するので、見切れた要素の中心は描かれていない所に落ち、
     /// 焦点が立たないまま打った(実測: E2EX-CMP の `#field_bottom` は枠 827..873 と申告されるが絵は上の縁しか
-    /// 描かれず、XCUITest の type が 0 文字で 422)。判定は `clippedAtContainerEdge`(警告と同じ)、欠けた高さは
-    /// 同じ幅・同じ型・同じ深さの兄弟の行の高さから推す。**Android は送らない**(見えている部分の中心で届く =
-    /// `clippedByContainer` の DSL の文言と同じ立場)。送り過ぎは害が無い(次の判定で見切れが無ければ撃つ)
+    /// 描かれず、XCUITest の type が 0 文字で 422)。**Android も送る**: 木は枠を容器の見えている所に切るが、容器の枠は
+    /// 送られない内側の余白を含みうり、見えている部分の中心がその余白に落ちて何も押さなかった(実測: CMP の DropdownMenu の
+    /// 容器 (180,209 770x330)・最初の行は 22px = 8dp 下から・切れた最下行 (180,495 770x44) の本当に見えているのは上の 22px。
+    /// OI-502・DR-231 の追補)。判定は `clippedAtContainerEdge`(警告と同じ)、欠けた高さは
+    /// 同じ幅・同じ型・同じ深さの兄弟の行の高さから推す。送り過ぎは害が無い(次の判定で見切れが無ければ撃つ)。
+    /// 余白は Android の px の木でも 12 のまま(換算しない): Pixel 4a の OI-502 の形(欠け 88px・送りの外の余白 22px)は送り 100px の後、
+    /// 木が行を容器の枠で切るので再判定で見切れが消え、中心が余白より上に入って選べた(3/3。行の下 10px は余白の下のまま = 「全体が見えた」
+    /// ではない)。所要は tap 3.43 秒・余白を換算した 121px の版で 3.52 / 3.56 秒 = 差はドラッグが伸びた分の範囲で、2本目の送りは出ていない見込み
+    /// (足跡の pass は見ていない)。余白が大きく行が低い組では中心が余白に残りうる(未観測)
     public static func bottomEdgeClipLift(_ element: ElementInfo, in elements: [ElementInfo]) -> Double? {
         guard let container = clippedAtContainerEdge(element, in: elements),
               isClippedAtBottomEdge(element, container: container) else { return nil }

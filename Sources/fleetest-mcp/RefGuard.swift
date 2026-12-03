@@ -422,11 +422,13 @@ enum RefGuard {
                 ? "bottom" : "top"
             let h = Int(saturating: found.frame.height.rounded())
             if isAndroid {
-                return " (note: \(describe(found)) is cut off at the \(edge) edge of"
-                    + " \(describe(container)), only \(h) of its height is drawn, but on Android"
-                    + " the visible part is normally still tappable at its visible centre, so this"
-                    + " most likely hit \(describe(found)) — scroll it fully into view with"
-                    + " ft_scroll_to if the result looks wrong)"
+                // 「たぶん当たった」と言わない(OI-502)。案内は ft_swipe: Android の木は見切れた行の枠を縁に付くまで切るので、
+                // ft_scroll_to の探索はこの形を見切れと読まず送らない(`treeTrimsFramesToVisibleSlice` は iOS の Flutter だけ)
+                return " (warning: \(describe(found)) is cut off at the \(edge) edge of"
+                    + " \(describe(container)), only \(h) of its height is drawn; the \(operation) went to its visible"
+                    + " centre, but the container's frame can include padding that does not scroll, so it may have"
+                    + " landed on that padding instead — ft_swipe inside the container to move it away from that"
+                    + " \(edge) edge until it is fully drawn, and verify with ft_screenshot)"
             }
             return " (warning: \(describe(found)) is cut off at the \(edge) edge of"
                 + " \(describe(container)), only \(h) of its height is drawn, so this may have hit"
@@ -437,10 +439,10 @@ enum RefGuard {
             let lh = Int(saturating: label.frame.height.rounded())
             let h = Int(saturating: found.frame.height.rounded())
             if isAndroid {
-                return " (note: the label of \(describe(found)) is only \(lh) tall inside its \(h)-tall frame — it is probably"
-                    + " cut off at an edge, but on Android the visible part is normally still tappable at its visible centre,"
-                    + " so this most likely hit \(describe(found)) — scroll it fully into view with ft_scroll_to if the result"
-                    + " looks wrong)"
+                return " (warning: the label of \(describe(found)) is only \(lh) tall inside its \(h)-tall frame — it is probably"
+                    + " cut off at an edge; the \(operation) went to its visible centre, which can fall on padding of the"
+                    + " container that does not scroll — ft_swipe inside the container until it is fully drawn, and verify"
+                    + " with ft_screenshot)"
             }
             return " (warning: the label of \(describe(found)) is only \(lh) tall inside its \(h)-tall frame — it is probably cut off by"
                 + " the edge of a container this tree does not report, so this may have hit whatever is drawn there"

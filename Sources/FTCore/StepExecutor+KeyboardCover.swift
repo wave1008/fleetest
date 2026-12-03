@@ -216,12 +216,9 @@ extension StepExecutor {
                 coverKind = "pinned-band"
                 coverElement = band
             }
-            // **iOS: 容器の下端で見切れた対象**(覆いは無いが中心が描かれていない。bottomEdgeClipLift の doc)。
-            // 指は見切れた行より上に当てる(行そのものを覆いとして避ける)
-            // Android は見切れた行も見えている部分を押せるので送らない。ただし見えている部分が文字を描けない細さ(DR-231 の床)なら送る
-            // = 探索が対象を縁の細い帯で止めると、押せても続く exist / textIs がその要素を「無い」と読む
+            // **容器の下端で見切れた対象**(覆いは無いが、iOS は中心が描かれていない・Android は見えている部分の中心が容器の
+            // 送られない余白に落ちうる。bottomEdgeClipLift の doc・DR-231 の追補)。指は見切れた行より上に当てる(行そのものを覆いとして避ける)
             if jump == nil,
-               !isAndroid || OcclusionEligibility.unreadableSliver(current, scale: driver.pointScale) != nil,
                let lift = TapTargetGeometry.bottomEdgeClipLift(current, in: currentSnapshot.elements) {
                 jump = lift
                 coverName = coverName ?? "the bottom edge of its scroll container"
@@ -299,7 +296,7 @@ extension StepExecutor {
                 } != nil)
                 || (paintOrderIsReal(after.elements) && TapTargetGeometry.overlayCoveringForUncover(
                        moved, in: after.elements, screen: after.screen, paintOrderIsReal: true) != nil)
-                || (!isAndroid && TapTargetGeometry.bottomEdgeClipLift(moved, in: after.elements) != nil)
+                || TapTargetGeometry.bottomEdgeClipLift(moved, in: after.elements) != nil
                 || (takesFocus && ownContainer != nil && TapTargetGeometry.topEdgeCentreLift(moved, container: container) != nil)
                 || (paintOrderIsReal(after.elements)
                     && TapTargetGeometry.pinnedBandCovering(moved, in: after.elements, container: container) != nil)

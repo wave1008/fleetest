@@ -220,17 +220,24 @@ final class TapAdvisoryKindSharedTests: XCTestCase {
         XCTAssertTrue(dslAndroid?.contains("#screen_account") == true,
                       "Android 側も容器を名指しすること: \(dslAndroid ?? "-")")
         XCTAssertNotEqual(dslIOS, dslAndroid, "OS で文言が同じでは意味がない(判定は共有、文言は別)")
-        XCTAssertTrue(dslAndroid?.contains("most likely hit") == true,
-                      "Android は見えている部分を撃てると言うこと: \(dslAndroid ?? "-")")
+        XCTAssertTrue(dslAndroid?.contains("padding that does not scroll") == true,
+                      "Android は容器の送られない余白に落ちうると言うこと(OI-502): \(dslAndroid ?? "-")")
+        XCTAssertFalse(dslAndroid?.contains("most likely hit") == true, "当たったと断定しない: \(dslAndroid ?? "-")")
         let mcpAndroid = RefGuard.overlapWarning(found: logout, in: elements, screen: screen,
                                                  isAndroid: true, framework: nil, operation: "tap")
         XCTAssertTrue(mcpAndroid.contains("cut off"), mcpAndroid)
         XCTAssertTrue(mcpAndroid.contains("#btn_logout"), "MCP 側は要素を名指しすること: \(mcpAndroid)")
         XCTAssertNotEqual(mcpIOS, mcpAndroid, "MCP も OS で文言が同じでは意味がない")
+        XCTAssertTrue(mcpAndroid.contains("padding that does not scroll"), mcpAndroid)
+        XCTAssertTrue(mcpAndroid.contains("the tap went to"), "操作名を使う: \(mcpAndroid)")
+        XCTAssertTrue(mcpAndroid.contains("ft_swipe") && mcpAndroid.contains("away from that bottom edge"),
+                      "Android は ft_scroll_to が切られた行を寄せないので、向き付きで ft_swipe を案内する: \(mcpAndroid)")
+        XCTAssertFalse(mcpAndroid.contains("ft_scroll_to"), mcpAndroid)
+        XCTAssertFalse(mcpAndroid.contains("most likely hit"), "当たったと断定しない: \(mcpAndroid)")
     }
 
     /// collapsedLabel: 容器の縁が木に無く、中の文字の子だけが床より薄く潰れている(XCUITest の木の住所フォーム。
-    /// 実測は TapTargetGeometry.collapsedLabelInside の doc)。文言は OS で違う(Android は「たぶん押せている」)
+    /// 実測は TapTargetGeometry.collapsedLabelInside の doc)。文言は OS で違う(Android は「見えている部分の中心が余白に落ちうる」)
     func testCollapsedLabelKindDrivesBothWordings() {
         let phone = FTRect(x: 0, y: 0, width: 402, height: 874)
         let container = element(1, nil, "scrollView", 0, 0, 402, 874, depth: 0)
@@ -249,6 +256,8 @@ final class TapAdvisoryKindSharedTests: XCTestCase {
         XCTAssertTrue(mcpIOS.contains("#btn_save"), "MCP 側は要素を名指しすること: \(mcpIOS)")
         XCTAssertTrue(mcpIOS.contains("ft_scroll_to"), "MCP 側は逃げ道を書くこと: \(mcpIOS)")
         let mcpAndroid = RefGuard.overlapWarning(found: save, in: elements, screen: phone, isAndroid: true, framework: nil, operation: "tap")
-        XCTAssertTrue(mcpAndroid.contains("most likely hit"), "Android は見えている部分を撃てると言うこと: \(mcpAndroid)")
+        XCTAssertTrue(mcpAndroid.contains("padding of the"), mcpAndroid)
+        XCTAssertFalse(mcpAndroid.contains("most likely hit"), "当たったと断定しない(OI-502): \(mcpAndroid)")
+        XCTAssertTrue(mcpAndroid.contains("ft_swipe"), "Android は ft_scroll_to が見切れを寄せないので ft_swipe を案内する: \(mcpAndroid)")
     }
 }
