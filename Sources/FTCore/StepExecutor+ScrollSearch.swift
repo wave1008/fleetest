@@ -120,6 +120,10 @@ extension StepExecutor {
         var clipRecoveryUnresolved: String? = nil
         /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
         var scrollFrameTypeAdvice: String? = nil
+        /// 探索の向きが縦か(`ScrollSearchVerdict.sheetCollapsed` の入力。シートは縦の概念)
+        var searchedVertically = true
+        /// 払いの始点が全面の押せる幕の上だった(`ScrollSearchVerdict.scrimStartName`)ときのその名指し。失敗文が「端に着いた」と言わない
+        var startedOnScrim: String? = nil
     }
 
     /// 続く操作が同じ対象かを見る鍵(id、無ければラベル。どちらも無ければ空 = 照合しない)
@@ -179,13 +183,11 @@ extension StepExecutor {
         }
         if result.settleCapped { noteCodesThisStep.insert(.settleCapped) }
         if result.scrollFrameMissing { noteCodesThisStep.insert(.scrollFrameMissing) }
-        // 文言側のシート展開ヒント(scrollNotFoundMessage)と**同じ条件**を機械可読で出す。
-        // 片方だけ変えない —— MCP はこのコードで自動展開へ分岐する。
-        // [F7b] **見つかった回には出さない** —— 端で一度 stoppedUnmoving になっても、その後の
-        // 逆走査(reverseSweep)で見つかれば `result.found` が立つが `stoppedUnmoving` /
-        // `containerIsPartialHeight` は立てたまま返る(このファイル下方の reverseSweep 経路参照)。
-        // 通った探索に「シートを広げろ」を付けると読み手を誤誘導する
-        if !result.found, result.stoppedUnmoving, result.containerIsPartialHeight {
+        // 文言側のシート展開ヒント(scrollNotFoundMessage)と同じ条件(`ScrollSearchVerdict.sheetCollapsed`)。MCP はこのコードで自動展開へ分岐する。
+        // 見つかった回には出ない: 逆走査で見つかっても `stoppedUnmoving` / `containerIsPartialHeight` は立ったまま返る
+        if ScrollSearchVerdict.sheetCollapsed(stoppedUnmoving: result.stoppedUnmoving,
+                                              containerIsPartialHeight: result.containerIsPartialHeight, found: result.found,
+                                              vertical: result.searchedVertically, targetStayedCovered: scrollSearchBuriedCover != nil) {
             noteCodesThisStep.insert(.sheetCollapsed)
         }
         // **見つかった回には出さない**: 打ち切りが害になるのは「不在」と読まれる回だけで、
@@ -287,18 +289,17 @@ extension StepExecutor {
             // 容器が木に無くて止まった回は stoppedUnmoving 等の印が立たず、上限を名乗ると記録(1回)と食い違う
             return "\(headline) after \(result?.swipes ?? swipes) scroll(s): \(step.locatorSummary)" + scope
         }
-        // **「stopped early」と言わない**。旧文言は「途中で諦めた」としか
-        // 読めず、実際には**リストの末尾に着いていた**回(iOS の設定アプリで実測)を欠陥と
-        // 受け取らせ、maxSwipes を上げた再試行を誘っていた。上げても結果は変わらないので明言する。
-        // **2形を分ける**: `contentEverMoved`(順方向)で「動いた末の停止」か「1度も動かなかった」か。
-        // 後者では逆走査を撃たない(runScrollSearch の guard)ので、反対側は探していないと言う
+        // 「stopped early」と言わない(末尾に着いただけの回を欠陥と読ませ、maxSwipes を上げた再試行を誘う。上げても変わらないので明言する)。
+        // 2形を分ける: `contentEverMoved` で「動いた末の停止」か「1度も動かなかった」か(後者は逆走査しない = 反対側は探していないと言う)
         let stopped: String
         if let front = result?.appLeftForeground {
             // 端とも「何も動かなかった」とも言わない: 前面が別のアプリになった間の払いは、木が変わらないだけで端の証拠にならない
             stopped = " (the app was not in the foreground when the search stopped — \(front) was in front — so the"
                 + " screen did not show where the list ends; \(bringBackAdvice(front: front)))"
         } else if result?.stoppedUnmoving == true {
-            if result?.contentEverMoved == true {
+            if let scrim = result?.startedOnScrim {
+                stopped = ScrollSearchVerdict.scrimStartStopped(name: scrim)
+            } else if result?.contentEverMoved == true {
                 stopped = " (the scroll area reached its end — the content stopped moving,"
                     + " so raising maxSwipes will not help)"
             } else {
@@ -344,18 +345,11 @@ extension StepExecutor {
         } else {
             stopped = ""
         }
-        // **シート展開のヒント**: 半開ボトムシート内のリストは容器が動いても中身は動かず、
-        // 「動かなくなった」だけでは利用者がシートの状態に気付けない(Google マップで実測)。
-        // **全画面リストの末尾到達には出さない**(containerIsPartialHeight)。
-        // **縦方向の探索のときだけ**(ボトムシートは縦の概念。`tap(scroll: .right)` 等の
-        // 横方向探索にまで出すと、画面のどこかに無関係な縦シートがあるだけで誤誘導になる ——
-        // `containerIsPartialHeight` は scrollContainer が解決できないと画面全体から
-        // シート的な容器の有無だけを見て決めるため、探索方向を問わず true になり得た)
-        // **対象が木に居て覆いの下のままだった回は出さない**(一覧はシートの中ではなく裏 = 伸ばすと逆に深く潜る)
-        let sheetHint = vertical && result?.stoppedUnmoving == true
-            && result?.containerIsPartialHeight == true && !targetStayedCovered
-            ? Self.halfOpenSheetHint
-            : ""
+        // シート展開のヒント: 半開ボトムシート内のリストは容器が動いても中身は動かず、「動かなくなった」だけではシートの状態に気付けない。
+        // 条件(全画面リストの末尾到達・横の探索・覆いの下のままの対象には出さない)は `ScrollSearchVerdict.sheetCollapsed`
+        let sheetHint = ScrollSearchVerdict.sheetCollapsed(
+            stoppedUnmoving: result?.stoppedUnmoving == true, containerIsPartialHeight: result?.containerIsPartialHeight == true,
+            found: false, vertical: vertical, targetStayedCovered: targetStayedCovered) ? Self.halfOpenSheetHint : ""
         // `scrollFrame` を指定していれば全画面探索はそもそも起きない = 未指定のときだけ
         // 埋まる(ScrollSearchResult.directionMatchedScrollFrameCandidate の doc)。
         // 画面に探索方向へ動かせそうな容器が申告されているのに、全画面スワイプだけを繰り返して
@@ -381,19 +375,16 @@ extension StepExecutor {
                     + " — consider wrapping the step in \(withScrollBlock)(scrollFrame: \(ScenarioCodeGen.literal($0))) { }"
                     + " to search inside it instead of the whole screen."
         } ?? ""
-        // **キーボードが主因の可能性を名指しする**: swipe の始点は画面全体の固定比率で作られるため、
-        // ソフトキーボードの上で振ると始点がキー面に乗って何も動かない(キーボードは常にタッチを
-        // 飲む)。**1度も動かなかった回にだけ出す**(`!contentEverMoved`)——
-        // 末尾に着いた回はキーボードと無関係
+        // キーボードが主因の可能性を名指しする: 始点が画面全体の固定比率で作られ、キー面に乗るとタッチを飲まれて動かない。
+        // 1度も動かなかった回にだけ出す(末尾に着いた回はキーボードと無関係)
         var keyboardHint = ""
         if result?.stoppedUnmoving == true, result?.contentEverMoved == false,
            let kb = result?.keyboardFrame {
             keyboardHint = ": the soft keyboard covers (\(Int(saturating: kb.x)),\(Int(saturating: kb.y))"
                 + " \(Int(saturating: kb.width))x\(Int(saturating: kb.height))); pass scrollFrame or close the keyboard"
         }
-        // 逆走査を撃った失敗だけ(数に入らない遅いドラッグが走り、画面が戻されていることを見せる)。
-        // **「reached its end」「not reaching a scrolling area」を含めない**: 順方向の事実を言う別の分岐の語
-        // 逆走査は探索を始めた位置で止める(DR-189)= その手前は探していない。何も動かなかった分岐と同じく逆向きを名指す
+        // 逆走査を撃った失敗だけ(数に入らない遅いドラッグが走り、画面が戻されていることを見せる)。順方向の事実を言う語
+        // 「reached its end」「not reaching a scrolling area」を含めない。逆走査は探索を始めた位置で止める(DR-189)= その手前は探していない
         let sweepNote = result?.reverseSweepRan == true && result?.reverseSweepMovedNothing == true
             ? " (then \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way (not counted in the \(swipes) above)"
               + " moved nothing, so the part between where the search started and where it ended was not searched again"
@@ -1171,6 +1162,7 @@ extension StepExecutor {
         // 容器に満たない払いの端数(ScrollSearchBudget.weight)。重みは払った後の最初の読みで1回だけ量る
         // (払わずに読み直す周回で同じ払いを二度量らない)。量った周回のうちに戻す = 最後の払いの端数も上限の判定に効く
         var swipeAwaitingWeight = false
+        var scrimStartName: String?
         var budgetCredit = 0.0
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
@@ -1273,9 +1265,8 @@ extension StepExecutor {
                 left.appLeftForeground = front
                 return left
             }
-            // **同じ顔ぶれの要素が枠だけ違うなら、整定してから比べる**(払いの直後の1枚は端のバウンスの途中かもしれない。
-            // 全部が収まる一覧を「まだ動いていた」と読んで maxSwipes まで回り、逆走査まで撃っていた。ScrollSearchBounce)。
-            // 整定後も違えば本物の移動。顔ぶれが変わる普通のスクロールには掛からない
+            // **同じ顔ぶれの要素が枠だけ違うなら、整定してから比べる**(払いの直後の1枚は端のバウンスの途中かもしれない。全部が収まる一覧を
+            // 「まだ動いていた」と読んで maxSwipes まで回り逆走査まで撃っていた。ScrollSearchBounce)。顔ぶれが変わる普通のスクロールには掛からない
             if let earlier = previousSnapshot, searchSignature(earlier) != searchSignature(snapshot),
                ScrollSearchBounce.sameElementsOnlyDisplaced(
                    Self.elementsInside(Self.searchContentRegion(searchStep, in: earlier), earlier.elements),
@@ -1401,11 +1392,11 @@ extension StepExecutor {
                 // 「見つけた」で止まり、可視性検証が描かれていないと赤にした(E2EX-iOS 入力画面 S0040・XCUITest)
                 // **窓を覆う一覧の外の手前の層(シート等)も見えていない**(塗り順のある木だけ。`DragStartFrontLayer`):
                 // 外さないと、行の中心がシートの下のまま「収まった」で止まり、寄せの始点もシートの上に乗ってシートを引いた
-                let viewport = DragStartFrontLayer.visibleViewport(
-                    ScrollGeometry.intersection(
-                        containerViewport, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard))
-                        ?? containerViewport,
-                    target: element, in: snapshot.elements, paintOrderIsReal: paintOrderIsReal(snapshot.elements))
+                let unclipped = ScrollGeometry.intersection(
+                    containerViewport, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard)) ?? containerViewport
+                let viewport = DragStartFrontLayer.visibleViewport(unclipped, target: element, in: snapshot.elements,
+                    paintOrderIsReal: paintOrderIsReal(snapshot.elements), systemBottomBand: DragStartFrontLayer.bottomSystemBand(
+                        of: unclipped, screen: snapshot.screen, isAndroid: isAndroid, pointScale: driver.pointScale))
                 // **in-app の自前描画(Compose / Flutter)の送りは path の長さに関係なく a11y の scroll = 1ページ**なので、
                 // 見切れを戻す1本が逆側へ飛び越して往復し、予算を使い切った(E2EY-CMP の反転チャット: 容器の外の
                 // #msg_40 を8本で拾えず)。この経路では戻しを必ず距離どおりのドラッグで撃つ(下の slowDrag)。
@@ -1562,10 +1553,8 @@ extension StepExecutor {
                                                                  snapshot: snapshot, afterInertialMove: leftInertia,
                                                                  phase: &phase)
                     }
-                    // **整定の待ちが上限で切れた回は、撮り直した木でまだ見えていて触れるときだけ見つかったにする**。
-                    // 画面は見つけた後も流れていて、見つけた時点の木で ok にすると対象が固定領域の裏へ流れたまま返った
-                    // (CMP の隠れるバーの画面の scrollTo・11〜13周目 ilocal F6)。見えなければ探索を続ける(行き過ぎは逆走査が拾う)。
-                    // 整定した回には読みを足さない
+                    // **整定の待ちが上限で切れた回は、撮り直した木でまだ見えていて触れるときだけ見つかったにする**(見つけた時点の木で ok にすると
+                    // 対象が固定領域の裏へ流れたまま返った = CMP の隠れるバーの scrollTo)。見えなければ探索を続ける。整定した回には読みを足さない
                     var confirmed: ElementInfo? = element
                     if settleCapped {
                         let after = try await freshSnapshot(.afterOwnMove)
@@ -1575,15 +1564,15 @@ extension StepExecutor {
                         }
                         if confirmed != nil { snapshot = after } else { noteSearchTrace(" the settle wait was cut off and the re-read did not show it touchable") }
                     }
-                    // **成功時も swipes を載せる**: 失敗文にしか使わなかった頃は既定の 0 で
-                    // 害が無かったが、MCP の ft_scroll_to が所要時間の内訳へ出すようになり、
-                    // 「何本振って辿り着いたか」が常に 0 と報告されるようになった
+                    // 成功時も swipes を載せる(MCP の ft_scroll_to が所要時間の内訳へ「何本振って辿り着いたか」を出す)
                     if let confirmed {
                         var found = ScrollSearchResult(found: true, fallback: fallback, viaXCUITest: viaXCUITest,
                                                        hintJumps: hintJumps, settleCapped: settleCapped,
                                                        swipes: swipes,
                                                        maxTruncatedDuringSearch: truncatedDuringSearch,
                                                        element: confirmed)
+                        found.contentEverMoved = contentEverMoved  // 撃つ前の断りの文が読む。見つけた読みは下の動きの比較より前に返るので直前の読みと比べる
+                            || previousSnapshot.map { searchSignature($0) != searchSignature(snapshot) } == true
                         // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)
                         if clipRecoverySent > 0, Self.isClippedByViewport(confirmed, screen: viewport) {
                             found.clipRecoveryUnresolved = Self.clipRecoveryUnresolvedNote(
@@ -1593,8 +1582,7 @@ extension StepExecutor {
                     }
                 }
             }
-            // **始点の木が起こしたアプリでなく別のアプリのものなら、1本も払わずに断る**(見えている対象は上で返した後)。
-            // 背面のまま撃つと、ランチャーの上の最初の送りが通知のシェードを開いて残した。
+                // **始点の木が起こしたアプリでなく別のアプリのものなら、1本も払わずに断る**(見えている対象は上で返した後。撃つとランチャーの上の送りが通知のシェードを開いた)。
             // 断り文は appGone に載せる = 「対象の有無を確かめていない」扱い(searchStoppedWithoutLooking)に乗る
             if attempt == 0, attempt < maxSwipes, let owner = startedOnOther, let launched = startBaselineBundleID {
                 return ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
@@ -1609,6 +1597,23 @@ extension StepExecutor {
                                                 hintJumps: hintJumps, swipes: swipes)
                 result.immediateRefusal = refusal
                 return result
+            }
+            // **対象に触れられずモーダルが開いていて、送る先(名指した容器 → 申告された容器 → 払いの始点 = 画面中央)がモーダルの枠の外なら払わずに断る**
+            // (背面を送るとポップアップの層が閉じ、背面を押す。`searchesOutsideModalScope`)。Android は `modalScope` を申告しない。
+            // 名指していない容器は見ない(枠なしの scrollContainer はキーボード表示中に画面全体を返す)。中央に載る小さいダイアログは素通りする(OI-487)
+            if attempt == 0, !isAndroid, let scope = snapshot.modalScope {
+                let start = (x: snapshot.screen.centerX, y: snapshot.screen.centerY)
+                let container = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
+                let scrollables = snapshot.elements.filter { $0.scrollable == true }.map(\.frame)
+                let outside = ScrollSearchVerdict.searchesOutsideModalScope(scope, container: container, scrollables: scrollables, start: start)
+                trace(.modalGate, facts: ScrollSearchVerdict.modalGateFacts(scope, container: container, scrollables: scrollables, start: start, refused: outside))
+                if outside {
+                    var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
+                                                    hintJumps: hintJumps, swipes: swipes)
+                    result.immediateRefusal = ScrollSearchVerdict.modalStartRefusal(
+                        locator: step.locatorSummary, container: container, start: start, modalHint: Self.modalScopeHint(snapshot) ?? "")
+                    return result
+                }
             }
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**
             // (見えている帯が低いと横の払いが画面の縁に乗る。`ScrollGeometry.bringIntoView`)。
@@ -1734,16 +1739,8 @@ extension StepExecutor {
                             left.appLeftForeground = front
                             return left
                         }
-                        // シート展開ヒントは**対象の容器がボトムシートの幾何に合う**ときだけ
-                        // (全画面リストの末尾到達・シートの無い画面で毎回誤って出すのを防ぐゲート。
-                        // [F7b] 「画面の大半を占めない」だけでは、
-                        // 下端が画面下端から離れた固定高リストやシートの無いホーム画面の容器にも
-                        // 中〜広い高さ比のものがあり誤って鳴る。判定は `SheetGeometry` に一本化)。
-                        // **scrollFrame 未指定でも判定する**: 半開きシートの中で
-                        // 止まる形は指定の有無に関係なく起きるのに、指定したときにしかヒントが
-                        // 出ていなかった —— 実測(Apple マップの経路手順)では、未指定の1回目が
-                        // 「動かなくなった」としか言わず、同じ画面で scrollFrame を渡した2回目に
-                        // だけ「シートを広げろ」が出て、そこで初めて解けた
+                        // シート展開ヒントは対象の容器がボトムシートの幾何に合い、かつシートの材料が木にあるときだけ(`SheetGeometry.isPlausibleSheet`)。
+                        // scrollFrame 未指定でも判定する: 半開きシートの中で止まる形は指定の有無に関係なく起きる(Apple マップの経路手順)
                         let containerIsPartialHeight = scrollContainer(
                             step: step, in: snapshot, vertical: vertical)
                             .map { SheetGeometry.isPlausibleSheet(frame: $0, in: snapshot) }
@@ -1752,10 +1749,10 @@ extension StepExecutor {
                         // 容器は scrollFrame で指した物だけ(scrollContainer は未指定なら nil・キーボードが出ていれば画面全体 =
                         // シートの幾何に合わない)= 利用者が指していない画面は動かさない
                         let bottomGestureBand = isAndroid ? (await driver.backGestureEdgeWidths())?.bottom ?? 0 : 0
-                        if !sheetExpandTried, !contentEverMoved, containerIsPartialHeight, direction == .up,
-                           !defersPartialSheetRecovery,
+                        if !sheetExpandTried, !contentEverMoved, direction == .up, !defersPartialSheetRecovery,
                            let frame = scrollContainer(step: step, in: confirmed.snapshot, vertical: true)
                                .flatMap({ ScrollGeometry.intersection($0, confirmed.snapshot.screen) }),
+                           SheetGeometry.mayExpandNamedFrame(frame, in: confirmed.snapshot),
                            let drag = Self.sheetExpandDrag(container: frame, screen: confirmed.snapshot.screen,
                                                               bottomGestureBand: bottomGestureBand) {
                             sheetExpandTried = true
@@ -1849,6 +1846,8 @@ extension StepExecutor {
                                                         keyboardFrame: stoppedKeyboard)
                         result.scrollFrameOtherAxis = Self.scrollFrameRunsOtherAxis(
                             step: step, in: confirmed.snapshot, vertical: vertical)
+                        result.searchedVertically = vertical
+                        result.startedOnScrim = scrimStartName
                         result.measuredShiftWhileUnmoving = measuredShiftMax
                         result.ownerChangedDuringSearch = ownerChanged
                         result.startedOnOtherApp = startedOnOther.flatMap { owner in launchedBundleID.map { (owner, $0) } }
@@ -1926,8 +1925,11 @@ extension StepExecutor {
                 let intent: FTSwipeIntent = !contentEverMoved && unmovedRounds > 0 ? .searchFling : .search
                 // 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら、撃ったうえで注記する(`ScrollStartCover`)
                 if swipes == 0 {
-                    noteScrimStart(path: scrollPath(step: searchStep, intent: intent, in: snapshot), step: step,
-                                   in: snapshot, finger: direction, intent: intent)
+                    let startPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
+                    noteScrimStart(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
+                    scrimStartName = ScrollSearchVerdict.scrimStartName(
+                        isAndroid: isAndroid, path: startPath, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil,
+                        in: snapshot, finger: direction, intent: intent)
                 }
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
                                                                     path: scrollPath(step: searchStep, intent: intent,
@@ -1970,8 +1972,8 @@ extension StepExecutor {
                                                 viaXCUITest: viaXCUITest,
                                                 hintJumps: hintJumps, swipes: swipes,
                                                 maxTruncatedDuringSearch: truncatedDuringSearch)
-                result.element = recovered.element
-                result.reverseSweeps = 1
+                result.element = recovered.element; result.reverseSweeps = 1
+                result.contentEverMoved = true  // 逆走査は中身が動いた探索でだけ走る(上の guard)
                 result.suggestedScrollFrame = ScrollFrameCandidates.selector(matching: container,
                                                                              in: latest)
                 return result

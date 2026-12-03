@@ -250,12 +250,19 @@ final class ScrollSearchStopTests: XCTestCase {
                     scrollable: true)
     }
 
+    /// シートの材料(グラバー)。幾何だけではシートと読まないので、シートを期待するテストはこれを木に足す
+    private func grabber(ref: Int = 90, y: Double = 668) -> ElementInfo {
+        ElementInfo(ref: ref, type: "other", identifier: "sheet_grabber", label: nil, value: nil,
+                    placeholder: nil, enabled: true,
+                    frame: FTRect(x: 171, y: y, width: 60, height: 8), depth: 2)
+    }
+
     /// **実測の形**(Apple マップの経路手順): 折りたたまれたトレイの中の
     /// `#TransitDirectionsListView` は 189/874 = 22%。scrollFrame を渡していない1回目でも
     /// 「シートを広げろ」に辿り着けること
     func testPartialHeightSheetIsFoundWithoutAnExplicitScrollFrame() {
         XCTAssertTrue(SheetGeometry.declaredSheetExists(
-            in: snapshot([scroller(1, y: 676, height: 189)])))
+            in: snapshot([scroller(1, y: 676, height: 189), grabber()])))
     }
 
     /// 全画面リストは対象外(末尾到達で毎回シートを探しに行かせない)
@@ -320,14 +327,14 @@ final class ScrollSearchStopTests: XCTestCase {
 
     func testDeclaredSheetExistsUsesTheSameGeometryAsTheSingleFramePredicate() {
         XCTAssertTrue(SheetGeometry.declaredSheetExists(
-            in: snapshot([scroller(1, y: 676, height: 189)])))
+            in: snapshot([scroller(1, y: 676, height: 189), grabber()])))
         XCTAssertFalse(SheetGeometry.declaredSheetExists(
-            in: snapshot([scroller(1, y: 300, height: 374)])),
+            in: snapshot([scroller(1, y: 300, height: 374), grabber(y: 292)])),
             "下端が画面下端から離れた容器はシートと判定しないはず")
     }
 
     /// 横向きで固定のヘッダ・タブの下にある本文の一覧(下端の隙間 0・上端は画面の上 1/4 より下)をシートと読まない。
-    /// グラバーが木にあるときだけシートと読む。縦向きは従来どおり幾何だけ
+    /// 材料(グラバー等)が木にあるときだけシートと読む(縦向きも同じ。`SheetEvidenceTests`)
     func testLandscapeBodyListIsASheetOnlyWithAGrabber() {
         let body = ElementInfo(ref: 1, type: "scrollView", identifier: "list", label: nil, value: nil,
                                placeholder: nil, enabled: true,
@@ -341,7 +348,7 @@ final class ScrollSearchStopTests: XCTestCase {
         }
         XCTAssertFalse(SheetGeometry.declaredSheetExists(in: landscape([body])))
         XCTAssertTrue(SheetGeometry.declaredSheetExists(in: landscape([body, grabber])))
-        XCTAssertTrue(SheetGeometry.declaredSheetExists(in: snapshot([scroller(1, y: 676, height: 189)])))
+        XCTAssertTrue(SheetGeometry.declaredSheetExists(in: snapshot([scroller(1, y: 676, height: 189), self.grabber()])))
     }
 
     /// 打ち切られていない(上限まで振った/探索が続いている)ときはシートの話は出さない

@@ -29,6 +29,11 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     case coverDrawnCheck = "cover-drawn-check"
     /// 塗り順のある木の検証で「手前の要素に覆われている」の注記(`covered-by-front-element`)を立てた回の覆いと枠(`cover` `coverFrame` `target`)
     case coveredByFront = "covered-by-front"
+    /// 探索の終端の空打ち(`emptyDrag`)を撃ったか・押せる要素の中で始まり終わるので撃たなかったか(`outcome` `from` `to` `pass`)
+    case emptyDrag = "empty-drag"
+    /// 探索の始めにモーダルが開いていたときの関所(`ScrollSearchVerdict.searchesOutsideModalScope`)の材料と答え
+    /// (`dropped` `frames` `container` `scrollables` `refused`)。モーダルの申告が無い回は残さない
+    case modalGate = "modal-gate"
     /// 上限を超えて捨てた足跡の数(`dropped`)。`StepTraceBuffer` だけが置く
     case traceTruncated = "trace-truncated"
 }

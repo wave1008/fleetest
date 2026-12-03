@@ -173,17 +173,29 @@ extension StepExecutor {
         noteCodesThisStep.insert(.tapTargetDrawnOver)
         return "did not touch \(step.locatorSummary): where its frame is, the screen shows the text of \(name)"
             + " (\"\(drawnCover.text)\") instead of its own, so a touch there would land on \(name)"
-            + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step)
+            + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep)
     }
 
     /// 当たり判定の断りに渡すステップ: `scroll:` を書いた手だけ渡す(書いた向きの案内)。書いていない手は nil =
     /// `scroll:` を勧めない(塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる)
     static func hitTestRemedyStep(_ step: FlowStep) -> FlowStep? { step.direction != nil ? step : nil }
 
-    static func uncoverRemedy(cover: String, step: FlowStep?) -> String {
+    /// このステップの探索が中身を実際に動かしたか(最後の `scroll-search-end` の `contentEverMoved`)。文言の出し分け専用で判定には使わない。
+    /// 探索の足跡が無い(1本も送らずに見つかった回は残らない)・動いていないは false
+    var searchMovedContentThisStep: Bool {
+        traceThisStep.entries.last { $0.stage == StepTraceStage.scrollSearchEnd.rawValue }?
+            .facts["contentEverMoved"] == StepTraceFormat.bool(true)
+    }
+
+    /// `searchMovedContent` = 探索が中身を動かしたか。false(探索が一度も動かさずに見つけた)のときは「送ったが出なかった」と言わない
+    static func uncoverRemedy(cover: String, step: FlowStep?, searchMovedContent: Bool = true) -> String {
         let close = "If \(cover) is part of a sheet or panel, close or collapse it first"
         guard let step else { return close + "; otherwise scroll the list before this step until the target is clear of it" }
         if step.direction != nil {
+            if !searchMovedContent {
+                return close + "; otherwise the search never moved the content, so the target is where it was; scroll it out from under \(cover)"
+                    + " (e.g. one scroll in the step's direction) before tapping"
+            }
             return close + "; scrolling in the step's scroll: direction did not bring the target out, so scroll the other way"
         }
         if coveredTouchAcceptsScroll(step.action) { return close + "; otherwise add scroll: so the target is scrolled clear of it" }
@@ -346,7 +358,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
-                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
+                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                 }
                 if hit == .hittable(false) {
@@ -358,7 +370,7 @@ extension StepExecutor {
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position —"
                             + " \(name) is drawn over it, so a touch would land there (nothing was touched). "
                             // scroll: は勧めない: 塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる
-                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
+                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
@@ -375,7 +387,7 @@ extension StepExecutor {
                     guard TapTargetGeometry.touchClearsCovers(lands, target: element.ref, covers: [outside.ref]) else {
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position"
                             + " (something else is drawn over it) — nothing was touched. "
-                            + Self.uncoverRemedy(cover: "what is drawn over it", step: Self.hitTestRemedyStep(step)))
+                            + Self.uncoverRemedy(cover: "what is drawn over it", step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
@@ -409,7 +421,7 @@ extension StepExecutor {
                     let name = TapTargetGeometry.describe(landed)
                     return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                         + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
-                        + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
+                        + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                 }
                 // 聞いた相手に届かず AX の当たり判定が別の枝の要素を答えたら、その要素だけを1回聞き直し、届くと言えれば断る(畳んだシートのグラバー)
                 if let other = TapTargetGeometry.axHitToConfirm(lands, target: element, in: snapshot.elements) {
@@ -420,7 +432,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
-                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
+                            + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                 }
                 if suspect == nil,
@@ -442,7 +454,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at the part of it not covered by"
                             + " \(TapTargetGeometry.describe(over)) lands on \(name), not on the target, so a touch would press that instead"
-                            + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step)))
+                            + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                 }
             }
@@ -454,7 +466,7 @@ extension StepExecutor {
             return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name),"
                 + " and only \(n(visible)) of the target is left uncovered by what is in front of it"
                 + " (the minimum is \(n(floor)), in the snapshot's units), so a touch would land on \(name)"
-                + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step))
+                + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep))
         }
     }
 
@@ -487,7 +499,7 @@ extension StepExecutor {
             let name = TapTargetGeometry.describe(over)
             return "did not \(verb) \(step.locatorSummary): its centre is covered by \(name), and the field is operated through"
                 + " its centre, so the touch would land on \(name) (nothing was \(verb == "clear" ? "cleared" : "typed")). "
-                + Self.uncoverRemedy(cover: name, step: step)
+                + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep)
         }
     }
 

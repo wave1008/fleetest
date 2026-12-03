@@ -957,14 +957,16 @@ extension StepExecutor {
         // **待ち切れなくても撃つ** —— 無効な要素をわざと叩いて「反応しない」ことを確かめる
         // 書き方は正当なので、失敗にはしない(注記は出る)
         var enabledWaitNote: String?
+        // 待ち切れずに撃つ回の待った時間(説明は「効かない」と断言しない = `disabledAfterWaitAdvisory`)
+        var enabledWaitTimedOutMs: Int?
         // fallback へ切り替えたステップでは待たない(待ちは primary の木を読み直す = ref の名前空間が混ざる)
-        if action == "tap", !switchedToFallbackDriver, !element.enabled,
-           let waited = try await waitUntilEnabled(step: step, phase: &phase) {
-            snapshot = waited.snapshot
-            element = waited.element
-            resolvedElementThisStep = element
-            noteCodesThisStep.insert(.waitedForEnabled)
-            enabledWaitNote = "waited \(waited.waitedMs)ms for the target to become enabled"
+        if action == "tap", !switchedToFallbackDriver, !element.enabled {
+            let waited = try await awaitEnabledBeforeTap(step: step, element: &element, snapshot: &snapshot, phase: &phase)
+            (enabledWaitNote, enabledWaitTimedOutMs) = (waited.note, waited.timedOutMs)
+            if let ms = waited.lostMs {  // 最後の読みで引けなかった = 待つ前の ref は古い木のもの。撃たない
+                return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — it was disabled, and after waiting \(ms)ms for it to become enabled it was no longer on the screen, so it was not tapped"))
+            }
+            if waited.replaced { resolvedElementThisStep = element }
         }
 
         // **要素を指で触る操作(長押し・doubleTap・要素から要素へのドラッグ・holdStart)の撃つ前の入口**。
@@ -1091,7 +1093,8 @@ extension StepExecutor {
                 for: element.frame, safeAreaTop: snapshot.safeAreaTop, screen: snapshot.screen) != nil
             if !topBandCanBeCleared { adviseTarget(topBandAdvisory) }
             func bandAdvisoryIfNotCleared() { if topBandCanBeCleared { adviseTarget(topBandAdvisory) } }
-            adviseTarget(TapTargetGeometry.disabledAdvisory(for: element))
+            adviseTarget(enabledWaitTimedOutMs.flatMap { element.enabled ? nil : TapTargetGeometry.disabledAfterWaitAdvisory(waitedMs: $0) }
+                ?? TapTargetGeometry.disabledAdvisory(for: element))
             adviseTarget(duplicateRegionAdvisory(element, in: snapshot))
             // 文中リンク: 要素の中の文字列の位置を座標で撃つ(中心へ黙って落とさない)
             if let linkText = step.linkText {

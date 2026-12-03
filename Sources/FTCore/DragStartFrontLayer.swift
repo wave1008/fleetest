@@ -12,20 +12,37 @@ public enum DragStartFrontLayer {
 
     /// `viewport` から、上端か下端に接して幅の大半を覆う手前の層を外した残り(キーボードを外すのと同じ扱い)。
     /// 層が無い・塗り順の無い木は `viewport` のまま。外すと何も残らないときも `viewport` のまま(窓を消さない)
+    /// `systemBottomBand` = viewport の下端に重なるシステムのバーの高さ(Android のナビゲーションバー・下端のジェスチャ帯。無い = 0。
+    /// `bottomSystemBand(of:screen:gestureBand:)` で出す)。層の下端がバーの上端まで届いていれば「下端に届く」と数える
+    /// (バーは木に出ず、アプリの窓は画面の下端でなくバーの上端で終わる)。既定 0 = 渡さない呼び手は従来どおり
     public static func visibleViewport(_ viewport: FTRect, target: ElementInfo, in elements: [ElementInfo],
-                                       paintOrderIsReal: Bool) -> FTRect {
+                                       paintOrderIsReal: Bool, systemBottomBand: Double = 0) -> FTRect {
         guard paintOrderIsReal else { return viewport }
         let excluded = listContent(of: target, in: elements)
         var top = viewport.y, bottom = viewport.y + viewport.height
+        let reachBottom = bottom - max(0, systemBottomBand)
         for e in elements where !excluded.contains(e.ref) && PaintOrder.drawnAbove(e, target)
             && e.frame.width >= viewport.width * bandMinimumWidthRatio
             && e.frame.x <= viewport.x + viewport.width * (1 - bandMinimumWidthRatio) {
             let eTop = e.frame.y, eBottom = e.frame.y + e.frame.height
-            if eTop > top, eTop < bottom, eBottom >= bottom { bottom = eTop }        // 下端から覆う
+            if eTop > top, eTop < bottom, eBottom >= reachBottom { bottom = eTop }        // 下端から覆う
             else if eBottom < bottom, eBottom > top, eTop <= top { top = eBottom }    // 上端から覆う
         }
         guard bottom > top else { return viewport }
         return FTRect(x: viewport.x, y: top, width: viewport.width, height: bottom - top)
+    }
+
+    /// `viewport` の下端に重なる Android の下端のシステムバー(ナビゲーションバー・ジェスチャ帯)の高さの上限。iOS・viewport の下端が
+    /// バーより上(容器で切られた窓・キーボードの上)は 0。実際の帯の高さは driver への問い合わせ(async)なので、同期の判定には
+    /// 帯の高さの上限の見積り(`BottomGestureBandTap.maxBandHeightPx`。ジェスチャナビの帯も 3 ボタンのバーもこれ以下)を使う
+    /// = 同じ判定を2つ持たない。層が窓の幅の大半を覆い、かつ画面の下端から見積り以内で終わる形だけが「届く」に変わる
+    public static func bottomSystemBand(of viewport: FTRect, screen: FTRect, isAndroid: Bool, pointScale: Double) -> Double {
+        guard isAndroid else { return 0 }
+        let screenBottom = screen.y + screen.height
+        let viewportBottom = viewport.y + viewport.height
+        let barTop = screenBottom - BottomGestureBandTap.maxBandHeightPx(pointScale: pointScale)
+        guard viewportBottom > barTop else { return 0 }
+        return viewportBottom - barTop
     }
 
     /// 対象の祖先・子孫と、対象を含む一番近いスクロール容器の中身(同じ一覧の行は塗り順では後ろの行が手前に来る)

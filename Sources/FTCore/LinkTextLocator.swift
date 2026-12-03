@@ -45,15 +45,32 @@ public enum LinkTextLocator {
     /// Flutter・RN・UITextView のリンクは子ノードとして出るのでこれで済む。
     /// 枠が潰れている(幅か高さが 0 以下)子孫は位置の根拠にならないので飛ばす
     public static func treePoint(linkText: String, element: ElementInfo, in elements: [ElementInfo]) -> Point? {
+        treeChild(linkText: linkText, element: element, in: elements).map(centrePoint(of:))
+    }
+
+    /// `treePoint` が中心を取る子孫そのもの(押す点を XCTest へ聞き直す呼び手が要る)
+    public static func treeChild(linkText: String, element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         let needle = TextNormalization.text.apply(linkText)
         guard !needle.isEmpty else { return nil }
         for child in LocatorResolver.descendants(of: element, in: elements)
         where child.frame.width > 0 && child.frame.height > 0 {
             let matches = [child.label, child.value].contains { $0.map { TextNormalization.text.apply($0) == needle } ?? false }
-            if matches { return Point(x: child.frame.centerX, y: child.frame.centerY, source: .tree) }
+            if matches { return child }
         }
         return nil
     }
+
+    public static func centrePoint(of child: ElementInfo) -> Point {
+        Point(x: child.frame.centerX, y: child.frame.centerY, source: .tree)
+    }
+
+    /// 子の枠(pt)がこの高さを超えたら、折り返した外接矩形かもしれないので XCTest の押す点を聞く。
+    /// 根拠: 木に行ごとの矩形・フォントの大きさは無く、1行か複数行かは枠の高さからしか言えない。最小の文字(約 14pt)でも
+    /// 2 行は 28pt を超え、標準サイズの1行は約 20pt = 24pt を境にすれば複数行を取りこぼさない(大きな文字の1行は聞くだけで、
+    /// 押す点が中心と同じなら従来どおり中心を押す)
+    public static let wrapSuspectMinHeight = 24.0
+
+    public static func maybeWrapped(_ child: ElementInfo) -> Bool { child.frame.height > wrapSuspectMinHeight }
 
     /// `text` の中で `linkText` が最初に現れる範囲。OCR の候補文字列の添字を返すので、**正規化した文字列では
     /// なく原文で探す**(`boundingBox(for:)` は候補の添字を要る)。大小・全半角の違いは吸う

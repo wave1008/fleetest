@@ -297,8 +297,14 @@ extension StepExecutor {
                                 in: snapshot.elements, screen: snapshot.screen),
            let end = Self.emptyDragEnd(of: element, x: x, y: y, searching: step.direction,
                                        screen: snapshot.screen) {
-            await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
-            drag = ((x, y), end)
+            if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, vertical: Self.emptyDragSearchVertical(step),
+                                                  alongAxisMinTravel: Self.emptyDragMinAlongAxisTravelPt, in: snapshot.elements) {
+                traceEmptyDrag(sent: false, from: (x, y), to: end, pass: 1)
+            } else {
+                await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
+                traceEmptyDrag(sent: true, from: (x, y), to: end, pass: 1)
+                drag = ((x, y), end)
+            }
         }
         // 空打ちは次のタッチのための操作なので残し、その後の静止待ちだけ飛ばす
         if skippingSettle(step) { return false }
@@ -326,9 +332,23 @@ extension StepExecutor {
                          fresh.screen.y + fresh.screen.height - Self.bottomUncoveredBand - 1)
         guard Self.emptyDragIsSafe(x: againX, y: againY, of: stopped, in: fresh.elements, screen: fresh.screen),
               let againEnd = Self.emptyDragEnd(of: stopped, x: againX, y: againY, searching: step.direction,
-                                               screen: fresh.screen) else { return !settled.rested }
+                                               screen: fresh.screen)
+        else { return !settled.rested }
+        if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, vertical: Self.emptyDragSearchVertical(step),
+                                                 alongAxisMinTravel: Self.emptyDragMinAlongAxisTravelPt, in: fresh.elements) {
+            traceEmptyDrag(sent: false, from: (againX, againY), to: againEnd, pass: 2)
+            return !settled.rested
+        }
         await emptyDrag(x: againX, y: againY, toX: againEnd.x, toY: againEnd.y)
+        traceEmptyDrag(sent: true, from: (againX, againY), to: againEnd, pass: 2)
         return try await !settleAfterScroll(step: step, found: stopped, foundIn: fresh.elements, phase: &phase).rested
+    }
+
+    /// 空打ちの足跡。押せる要素の中で始まり終わる空打ちは Compose がクリックとして受けるので撃たない(撃たなかった回も残す)
+    func traceEmptyDrag(sent: Bool, from: (x: Double, y: Double), to: (x: Double, y: Double), pass: Int) {
+        func point(_ p: (x: Double, y: Double)) -> String { "\(Int(saturating: p.x.rounded())),\(Int(saturating: p.y.rounded()))" }
+        trace(.emptyDrag, ["outcome": sent ? "sent" : "skipped-same-pressable",
+                           "from": point(from), "to": point(to), "pass": String(pass)])
     }
 
     /// 空打ちの後の対象の移動が、空打ち自身では起こせない「探索の向きへの流れ続け」か。境目は**空打ちの探索軸上の移動距離**
@@ -652,6 +672,11 @@ extension StepExecutor {
     /// 上の行を押して遷移した。値は既知のタッチの遊びの大きい方(Flutter `kTouchSlop` 18 / Compose iOS `CUPERTINO_TOUCH_SLOP` 10。
     /// どちらも iOS では pt)+ 他の抜き先と同じ余白 4pt
     static let emptyDragMinAlongAxisTravelPt: Double = 22
+
+    /// 空打ちの探索の軸(`emptyDragEnd` と同じ読み: 指が左右なら横・それ以外は縦)
+    static func emptyDragSearchVertical(_ step: FlowStep) -> Bool {
+        step.direction != FTSwipeDirection.left.rawValue && step.direction != FTSwipeDirection.right.rawValue
+    }
 
     /// 軸に沿う抜き先を、押す点から `emptyDragMinAlongAxisTravelPt` 以上離す(普段の抜き = 行の中心から矩形の外までは約 32pt で
     /// そのまま)。延ばした先が画面の外か下端の帯なら逆向きに同じだけ動かし、それも無理なら nil(撃たない)

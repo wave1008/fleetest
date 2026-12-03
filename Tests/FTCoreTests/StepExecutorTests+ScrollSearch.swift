@@ -194,8 +194,10 @@ extension StepExecutorTests {
                                                                        fromY: Double,
                                                                        toX: Double, toY: Double)] {
             let log = CallLog()
-            let container = framed(ref: 100, id: "list", x: 0, y: 0, width: 400, height: 700,
+            // 容器は scrollable(押せる型の非 scrollable だと「同じ押せる要素の中の空打ち」として撃たない)
+            var container = framed(ref: 100, id: "list", x: 0, y: 0, width: 400, height: 700,
                                    depth: 1)
+            container.scrollable = true
             let filler = framed(ref: 1, id: "cell_01", x: targetX, y: 100, width: width,
                                 height: 116, depth: 2)
             let target = framed(ref: 2, id: "cell_40", x: targetX, y: 300, width: width,
@@ -606,7 +608,9 @@ extension StepExecutorTests {
                          scrollable: true),
              framed(ref: 2, id: "row_a", x: 16, y: 570 - offset, width: 368, height: 40, depth: 1),
              framed(ref: 3, id: "row_b", x: 16, y: 640 - offset, width: 368, height: 40, depth: 1),
-             framed(ref: 4, id: "row_c", x: 16, y: 710 - offset, width: 368, height: 40, depth: 1)]
+             framed(ref: 4, id: "row_c", x: 16, y: 710 - offset, width: 368, height: 40, depth: 1),
+             // シートの材料(グラバー)。幾何だけではシートと読まない
+             framed(ref: 5, id: "sheet_grabber", x: 170, y: 540, width: 60, height: 8, depth: 1)]
         }
         return [tree(offset: 0), tree(offset: 0), tree(offset: 60)]
     }

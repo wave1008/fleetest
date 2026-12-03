@@ -8,17 +8,28 @@ public enum ScrollStartCover {
     /// 全面とみなす余白(画面の各辺からの差。単位は木と同じ)。丸め・システムバーの端数を吸うだけ
     static let fullScreenTolerance: Double = 2
 
+    static func coversScreen(_ f: FTRect, screen: FTRect) -> Bool {
+        f.x <= screen.x + fullScreenTolerance && f.y <= screen.y + fullScreenTolerance
+            && f.x + f.width >= screen.x + screen.width - fullScreenTolerance
+            && f.y + f.height >= screen.y + screen.height - fullScreenTolerance
+    }
+
+    /// 木に、全面を覆う押せる要素(`clickable` を申告し scrollable でなく、枠が画面を収める)があるか。シートの暗幕(scrim)の材料
+    /// (`SheetGeometry.hasSheetEvidence`)。始点を問わない = `coveringScrim` と違い中央の要素は見ない。`clickable` を申告しないブリッジ(iOS)は false
+    public static func hasFullScreenTouchable(in snapshot: SnapshotResponse) -> Bool {
+        snapshot.elements.contains {
+            $0.clickable == true && $0.scrollable != true && $0.frame.width > 0 && $0.frame.height > 0
+                && coversScreen($0.frame, screen: snapshot.screen)
+        }
+    }
+
     /// 画面中央に払いを始めると触れる、**全面を覆う押せる要素**(`clickable` を申告し、枠が画面を収める)。
     /// 中央に**画面より小さい要素が1つでも**・**scrollable を申告する要素が1つでも**あるときは nil(一覧・本文が中央にあれば払いはそちらへ届く = 暗幕ではない)。キーボード表示中も nil。
     /// 型・id・ラベルの名前は見ない(幾何と申告だけ)。`clickable` を申告しないブリッジ(iOS)は nil
     public static func coveringScrim(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)? = nil) -> ElementInfo? {
         let screen = snapshot.screen
         let x = point?.x ?? screen.centerX, y = point?.y ?? screen.centerY
-        func coversScreen(_ f: FTRect) -> Bool {
-            f.x <= screen.x + fullScreenTolerance && f.y <= screen.y + fullScreenTolerance
-                && f.x + f.width >= screen.x + screen.width - fullScreenTolerance
-                && f.y + f.height >= screen.y + screen.height - fullScreenTolerance
-        }
+        func coversScreen(_ f: FTRect) -> Bool { Self.coversScreen(f, screen: screen) }
         let atCentre = snapshot.elements.filter {
             $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.containsClosed(x: x, y: y)
         }

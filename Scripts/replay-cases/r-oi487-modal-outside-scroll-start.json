@@ -1,0 +1,64 @@
+{
+  "id": "r-oi487-modal-outside-scroll-start",
+  "finding": "CMP の iOS で、ダイアログを開いたままの tap(..., scroll:) の探索の払いがダイアログの外(背面の一覧)を払ってダイアログを閉じ、背面の要素を押して ✅(OI-487。直し = 対象が木に無くモーダルの申告があり払いの始点が申告枠の外なら、払わずに断る)",
+  "platform": "ios",
+  "rounds": 5,
+  "redNote": "デバイス実行は未確認(直しを外した版で赤を確かめていない)。確かめるには iOS Simulator の inapp-boost モードで E2E-CMP を回し、直しを外して #txt_dialog_title が消えて ✅ になる事実と、直して応答が `scroll search not started` になる事実を読む",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e",
+        "resume": true
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_dialog'; tap '#btn_show_dialog'"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "forms": [
+    {
+      "name": "ft_batch の tap(DSL と同じ実行機)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_maybe_dialog' scroll: .down"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyExpect": [
+        "scroll search not started"
+      ]
+    },
+    {
+      "name": "ft_scroll_to",
+      "steps": [
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#btn_maybe_dialog",
+            "direction": "down"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyExpect": [
+        "scroll search not started"
+      ]
+    }
+  ]
+}

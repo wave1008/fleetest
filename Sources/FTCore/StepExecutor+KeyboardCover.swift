@@ -5,6 +5,15 @@
 import Foundation
 
 extension StepExecutor {
+    /// 起動し直しでキーボードは消える: 前の type / 欄 tap の「出るのを待つ」印を持ち越すと、次の操作が上限まで待って
+    /// 事実と違う keyboard-not-shown-after-type を立てる(`noteAppLaunched` が呼ぶ。消費は `consumePendingTypeKeyboardCheck`)
+    func clearTypeKeyboardMarks() {
+        pendingTypeKeyboardCheck = false
+        keyboardWaitFollowsFieldTap = false
+        keyboardFrameBeforeType = nil
+        pendingTypeEndedWithNewline = false
+    }
+
     /// Android で入力欄を叩く tap の後、次のロケータ操作の解決の前にキーボードが木に出るのを待たせる(`pendingTypeKeyboardCheck` の
     /// 出現待ちをそのまま使う)。叩いた直後の木は上がる途中のキーボードを持たず、CMP の横向きでは欄が押し出されて木から消える
     /// 直前の位置で解決され、続く type がタップ点に欄を見つけず 500 で落ちる(Emulator の横向き CMP で 1/2)。

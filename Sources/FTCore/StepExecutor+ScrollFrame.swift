@@ -265,9 +265,12 @@ extension StepExecutor {
         // **枠を覆う一覧の外の手前の層(シート等)の上で指を置かない**(塗り順のある木だけ。`DragStartFrontLayer`。探索の見切れの窓と同じ見分け):
         // E2EY-RN の半分のシートで、型だけの `.scrollView` が先頭のシートの裏の本文の一覧(0,168 402x672)に当たり、始点 y≈740 が
         // シート(568〜)の上に落ちて一覧が動かなかった。下部 chrome の床は外す前の窓で決める(外した下端はタブバーではない)
+        // 層の下端が「画面の下端に届く」は下端のシステムバーを除いた見えている帯で見る(バーの分だけ届かないミニプレーヤーを外す)
         let reach = Self.scrollContainerElement(step: step, in: snapshot, vertical: vertical).map {
-            DragStartFrontLayer.visibleViewport(viewport, target: $0, in: snapshot.elements,
-                                                paintOrderIsReal: paintOrderIsReal(snapshot.elements))
+            DragStartFrontLayer.visibleViewport(
+                viewport, target: $0, in: snapshot.elements, paintOrderIsReal: paintOrderIsReal(snapshot.elements),
+                systemBottomBand: DragStartFrontLayer.bottomSystemBand(
+                    of: viewport, screen: screen, isAndroid: isAndroid, pointScale: driver.pointScale))
         } ?? viewport
         var path = ScrollGeometry.path(
             container: container,

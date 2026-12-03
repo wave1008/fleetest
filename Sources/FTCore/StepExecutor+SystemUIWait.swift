@@ -117,13 +117,54 @@ extension StepExecutor {
     /// 「無効なものを狙って掴む」宣言なので、待つと必ず予算を捨てる
     func waitUntilEnabled(step: FlowStep, phase: inout PhaseAccumulator) async throws
         -> (element: ElementInfo, snapshot: SnapshotResponse, waitedMs: Int)? {
+        if case .enabled(let element, let snapshot, let waitedMs) = try await waitUntilEnabledOutcome(step: step, phase: &phase) {
+            return (element, snapshot, waitedMs)
+        }
+        return nil
+    }
+
+    /// tap の撃つ前の有効待ち。有効になれば要素と木をその読みへ差し替えて注記の文を返す。待ち切れなければ撃つ直前の読みへ
+    /// 差し替え(element と snapshot は必ず対 = ref の名前空間を混ぜない)、待った時間を返す
+    func awaitEnabledBeforeTap(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
+                               phase: inout PhaseAccumulator) async throws -> (note: String?, timedOutMs: Int?, replaced: Bool, lostMs: Int?) {
+        switch try await waitUntilEnabledOutcome(step: step, phase: &phase) {
+        case .notWaited:
+            return (nil, nil, false, nil)
+        case .lost(let waitedMs):
+            return (nil, nil, false, waitedMs)
+        case .enabled(let waitedElement, let waitedSnapshot, let waitedMs):
+            (element, snapshot) = (waitedElement, waitedSnapshot)
+            noteCodesThisStep.insert(.waitedForEnabled)
+            return ("waited \(waitedMs)ms for the target to become enabled", nil, true, nil)
+        case .timedOut(let lastElement, let lastSnapshot, let waitedMs):
+            guard let lastElement, let lastSnapshot else { return (nil, waitedMs, false, nil) }
+            (element, snapshot) = (lastElement, lastSnapshot)
+            return (nil, waitedMs, true, nil)
+        }
+    }
+
+    /// `waitUntilEnabled` の結果を3つに分ける。呼び手(`StepExecutor+Actions`)が `.timedOut` のときだけ
+    /// `TapTargetGeometry.disabledAfterWaitAdvisory` を言う(待たなかった `.notWaited` は従来の文言)
+    enum EnabledWaitOutcome {
+        case notWaited
+        case enabled(element: ElementInfo, snapshot: SnapshotResponse, waitedMs: Int)
+        /// 期限まで無効のままだった。`element` / `snapshot` は撃つ直前の最後の読み(解決できなかったら nil)
+        case timedOut(element: ElementInfo?, snapshot: SnapshotResponse?, waitedMs: Int)
+        /// 期限の最後の読みで対象を引けなかった。読んだ時点で ref の表は作り直されている = 待つ前の ref では撃てない(executor.md の ref の規律)
+        case lost(waitedMs: Int)
+    }
+
+    func waitUntilEnabledOutcome(step: FlowStep, phase: inout PhaseAccumulator) async throws -> EnabledWaitOutcome {
         let constrained = ([step.locator] + (step.fallbacks ?? []))
             .contains { $0?.enabled != nil }
-        guard !constrained else { return nil }
+        guard !constrained else { return .notWaited }
         let clock = ContinuousClock()
         let began = clock.now
         let deadline = began.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout))
         var backoff = PollBackoff()
+        var lastElement: ElementInfo?
+        var lastSnapshot: SnapshotResponse?
+        var lastReadUnresolved = false
         while clock.now < deadline {
             var start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
@@ -136,12 +177,17 @@ extension StepExecutor {
             // ことになる(有効になった瞬間に覆いの上を撃つ)。解決の前に閉じるのは
             // executeAction 入口と同じ規律。宣言が無ければコストゼロ
             try await dismissInterruption(in: &snapshot, phase: &phase)
-            guard let (element, _) = LocatorResolver.resolve(step: step, in: snapshot) else { continue }
-            if element.enabled {
-                return (element, snapshot, Self.ms(clock.now - began))
+            guard let (element, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
+                lastElement = nil; lastSnapshot = nil; lastReadUnresolved = true
+                continue
             }
+            if element.enabled {
+                return .enabled(element: element, snapshot: snapshot, waitedMs: Self.ms(clock.now - began))
+            }
+            lastElement = element; lastSnapshot = snapshot; lastReadUnresolved = false
         }
-        return nil
+        if lastReadUnresolved { return .lost(waitedMs: Self.ms(clock.now - began)) }
+        return .timedOut(element: lastElement, snapshot: lastSnapshot, waitedMs: Self.ms(clock.now - began))
     }
 
     /// 直前のタップが**叩いた対象へ焦点を立てられていなかった**ときに、入れ直す先を決める。

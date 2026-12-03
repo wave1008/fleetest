@@ -43,24 +43,34 @@ extension StepExecutor {
         guard (try? await xcuitest.hitTest(ref: element.ref)) == .hittable(true) else {
             return .refused("\(head), but XCTest does not report it hittable there, so it was not pressed")
         }
+        // 押す点: 折り返した要素(2行の外接矩形)は中心が行間に落ちる = XCTest の押す点が枠の中・中心から離れていればそれを押す。
+        // 押せるかの門は ref 版のまま(押す点は素性の問いでしか返らないので、ここだけもう1回聞く)
+        let hit = await Self.linkHitPoint(child: element, in: tree.elements, via: xcuitest)
+        let px = hit?.x ?? f.centerX, py = hit?.y ?? f.centerY
+        let pressedAt = "(\(Int(saturating: px.rounded())), \(Int(saturating: py.rounded())))"
         // 手前の覆いは in-app の木で見る(判定は DR-253 の文中リンクと同じ)。読めなければ押さない
         guard let inApp = try? await driver.snapshot() else {
             return .refused("\(head), but the in-app tree could not be read to check what covers it, so it was not pressed")
         }
-        if let cover = PointCover.at(x: f.centerX, y: f.centerY, in: inApp) {
+        if let cover = PointCover.at(x: px, y: py, in: inApp) {
             let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"
-            return .refused("\(head), but its centre is under \(what) in the in-app tree, so it was not pressed")
+            return .refused("\(head), but the point to press \(pressedAt) is under \(what) in the in-app tree, so it was not pressed")
+        }
+        // モーダル(in-app の申告)の枠の外の点は押さない: Compose のポップアップの層は外の触れで閉じ、裏の物を押して緑になる(探索のモーダルの門と同じ判定 = `ScrollSearchVerdict`)
+        if let scope = inApp.modalScope, ScrollSearchVerdict.startsOutsideModalScope(scope, at: (x: px, y: py)) {
+            return .refused("\(head), but the point to press \(pressedAt) is outside the open modal's frame in the in-app tree, so it was not pressed")
         }
         let clock = ContinuousClock()
         let start = clock.now
-        do { try await xcuitest.tap(x: f.centerX, y: f.centerY) } catch {
+        do { try await xcuitest.tap(x: px, y: py) } catch {
             // 届いたか分からない(DR-136)ので撃ち直さず、失敗に事実を添える
             return .refused("\(head); pressing it through XCUITest failed (\(error)) — it is not known whether the press arrived, so it was not retried")
         }
         phase.actionMs += Self.ms(clock.now - start)
         noteCodesThisStep.insert(.xcuitestTreeTap)
         return .tapped(StepOutcome(status: usedFallback.map { .passedViaFallback($0) } ?? .passed,
-            driverFallback: Self.joinNotes(notes, "located by the app's XCUITest tree (not in the in-app tree) at \(at)",
+            driverFallback: Self.joinNotes(notes, "located by the app's XCUITest tree (not in the in-app tree) at \(pressedAt)"
+                                           + (hit != nil ? " (the point XCTest presses, away from the centre of its frame)" : ""),
                                            "sent via XCUITest")))
     }
 }

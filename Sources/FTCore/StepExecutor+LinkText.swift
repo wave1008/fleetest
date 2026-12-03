@@ -8,7 +8,8 @@ extension StepExecutor {
 
     func executeTapLinkText(_ linkText: String, element: ElementInfo, snapshot: SnapshotResponse,
                             step: FlowStep, notes: String?, phase: inout PhaseAccumulator) async throws -> StepOutcome {
-        var point = LinkTextLocator.treePoint(linkText: linkText, element: element, in: snapshot.elements)
+        let primaryChild = LinkTextLocator.treeChild(linkText: linkText, element: element, in: snapshot.elements)
+        var point = primaryChild.map(LinkTextLocator.centrePoint(of:))
         // XCUITest の木を読んだ時間は、後の OCR の読み直しの予算(stepStart からの経過)に数える(数えないと締め切りを越えて読み直す)
         let lookupClock = ContinuousClock()
         let lookupStart = lookupClock.now
@@ -18,7 +19,10 @@ extension StepExecutor {
         if point == nil, !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
            let twin = Self.sameElement(element, in: tree.elements),
-           let found = LinkTextLocator.treePoint(linkText: linkText, element: twin, in: tree.elements) {
+           let child = LinkTextLocator.treeChild(linkText: linkText, element: twin, in: tree.elements) {
+            // 折り返したリンクの子の枠は2行の外接矩形で、中心は行間に落ちうる = XCTest の押す点を聞く(取れなければ中心)
+            let hit = await Self.linkHitPoint(child: child, in: tree.elements, via: td)
+            let found = hit.map { LinkTextLocator.Point(x: $0.x, y: $0.y, source: .tree) } ?? LinkTextLocator.centrePoint(of: child)
             if let refusal = Self.linkTextPointCoverRefusal(x: found.x, y: found.y, snapshot: snapshot) {
                 return StepOutcome(status: failed(.notFound,
                     "cannot tap the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)): \(refusal)"))
@@ -28,8 +32,20 @@ extension StepExecutor {
             try await td.tap(x: found.x, y: found.y)
             phase.actionMs += Self.ms(clock.now - start)
             return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
-                "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))",
+                "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))"
+                    + (hit != nil ? Self.linkHitPointNote : Self.linkCentreNote),
                 "sent via XCUITest"))
+        }
+        // 主の木で決まった点でも、子の枠が1行の高さに収まらないとき(折り返したかもしれない)だけ、アプリの XCUITest の木の同じ子で
+        // XCTest の押す点を聞き直す。1行のリンクでは木も照会も増やさない(Android は XCTest が無い)
+        var xcuitestHit = false
+        if let primary = point, primary.source == .tree, let child = primaryChild, LinkTextLocator.maybeWrapped(child),
+           !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
+           let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
+           let twin = Self.sameElement(child, in: tree.elements),
+           let hit = await Self.linkHitPoint(child: twin, in: tree.elements, via: td) {
+            point = LinkTextLocator.Point(x: hit.x, y: hit.y, source: .tree)
+            xcuitestHit = true
         }
         // どちらの木にも無くて OCR が要るのに OCR が使えない環境(macOS 26)は、撮る前に断る(「読めなかった」と言わない)
         if point == nil, !OCRSupport.isSupported {
@@ -127,6 +143,17 @@ extension StepExecutor {
                                    "link text \"\(linkText)\" located by ocr"
                                        + " at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))",
                                    "sent via XCUITest (a point inside one node)", waitedFact, unsettledFact))
+        }
+        // XCTest が押す点は本物のタッチで押す(in-app の座標タップは点を含むノードの activate)
+        if xcuitestHit, let td = typeDriver {
+            let clock = ContinuousClock()
+            let start = clock.now
+            try await td.tap(x: point.x, y: point.y)
+            phase.actionMs += Self.ms(clock.now - start)
+            return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
+                "link text \"\(linkText)\" located by tree at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))"
+                    + Self.linkHitPointNote,
+                "sent via XCUITest", waitedFact, unsettledFact))
         }
         let tapped = try await executeDirectCoordinateTap(step: step, x: point.x, y: point.y, phase: &phase)
         return StepOutcome(status: tapped.status,

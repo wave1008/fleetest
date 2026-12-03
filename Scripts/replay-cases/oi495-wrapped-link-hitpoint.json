@@ -1,0 +1,25 @@
+{
+  "id": "oi495",
+  "finding": "iOS: 折り返した文中リンク(子の枠が2行の外接矩形)を枠の中心で押し、行間に落ちて link=none のまま ✅",
+  "platform": "ios",
+  "redNote": "折り返しが出るのは AX 文字サイズ(setTextSize(.accessibility))のときだけで、MCP にも replay の手にも文字サイズを変える口が無い = ここの形は経路(標準サイズ)の確認だけ。赤は DSL で確かめる: E2EY-iOS で setTextSize(.accessibility) の後 tap('#txt_terms', linkText: 'プライバシーポリシー') と tap('プライバシーポリシー', scroll: .down) が link=privacy になること(直しの前は link=none)。1行のリンクでは XCUITest の木も押す点の問い合わせも増えない(単体テスト LinkTextHitPointTests)",
+  "setup": [
+    ["ft_launch", {"bundleId": "com.ftester.e2ey.ios"}]
+  ],
+  "reset": [
+    ["ft_launch", {"bundleId": "com.ftester.e2ey.ios"}]
+  ],
+  "resetSeconds": 1,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "linkText で押す",
+      "steps": [
+        ["ft_batch", {"steps": "tap '#nav_links' scroll: .down\ntap '#txt_terms' linkText: 'プライバシーポリシー'"}]
+      ],
+      "settleSeconds": 1,
+      "expect": ["link=privacy"],
+      "reject": ["link=none", "link=terms"]
+    }
+  ]
+}

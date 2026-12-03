@@ -21,8 +21,10 @@ extension TapTargetGeometry {
     /// 床は `minimumVisibleTapExtent` × scale(新しい定数は置かない)。scale・inferring に既定値を置かない = 渡し忘れをコンパイルで止める
     /// `zIsPaintOrder`: 木の z が本物の塗り順か(iOS の in-app = UIKit・RN のときだけ送る = true。Android は z を必ず送るが、
     /// Flutter・Compose のように1枚の描画面で描くアプリでは木の順と同じで塗り順ではない = false)。既定値を置かない
+    /// `legacyWrapperExclusion`: true = 対象を包む相手を常に入れ物として引かない旧条件(コーパスの新旧比較テスト専用。production は渡さない)
     public static func coveredTouch(for element: ElementInfo, in elements: [ElementInfo], screen: FTRect,
-                                    inferring: Bool, scale: Double, zIsPaintOrder: Bool) -> CoveredTouch? {
+                                    inferring: Bool, scale: Double, zIsPaintOrder: Bool,
+                                    legacyWrapperExclusion: Bool = false) -> CoveredTouch? {
         var nearest = overlayCoveringForUncover(element, in: elements, screen: screen, paintOrderIsReal: zIsPaintOrder)
         // 最前面の決め方(`OcclusionGeometry.occluder`)は枠がぴったり同じ相手を覆いと言わない(ラッパー・入れ替わりの誤報を避ける規則で、
         // 警告と MCP に広く効くので変えない)。塗り順が本物の木では、同じ枠で手前に描かれた押せる別の要素は撃てば当たる覆い
@@ -64,12 +66,16 @@ extension TapTargetGeometry {
         // 落ちて隣のタブを押した(実測・Flutter の横向き: 欄の左の片が #tab_home の下 = ホームへ遷移)。
         // 対象を丸ごと包む相手はラッパーなので引かない(引くと何でも「薄い」になる)。スクロール容器・容器の外の残像も覆わない。
         // 引くのは押せる型だけ(⓪と同じ理由 = 押せない覆いの上を押しても別の部品には当たらない)
+        // 塗り順が本物の木で両方に z があれば、対象を包む相手でも手前に描かれ、対象の祖先でない(z の逆転した「祖先」は祖先と数えない)なら
+        // 入れ物ではなく覆い(全面の暗幕)。引かないと残りの片の中心が暗幕の上に落ちる。z が無い・塗り順でない木は従来どおり包む相手を引かない
+        let realLineage = zIsPaintOrder && !legacyWrapperExclusion ? TapTargetGeometry.lineage(of: element, in: elements, paintOrderIsReal: true) : targetLineage
         let covers = [over] + elements.filter { other in
-            other.ref != over.ref && other.ref != element.ref && !targetLineage.contains(other.ref)
+            other.ref != over.ref && other.ref != element.ref && !realLineage.contains(other.ref)
                 && isOperableCover(other)
                 && other.scrollable != true
                 && PaintOrder.drawnAbove(other, element)
-                && !TapTargetGeometry.contains(other.frame, element.frame)
+                && (!TapTargetGeometry.contains(other.frame, element.frame)
+                    || (zIsPaintOrder && !legacyWrapperExclusion && other.z != nil && element.z != nil))
                 && ScrollGeometry.intersection(other.frame, t) != nil
                 && !ContainerGeometry.isOutsideContainer(other, in: elements, screen: screen)
         }

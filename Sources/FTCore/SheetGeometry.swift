@@ -71,13 +71,27 @@ public enum SheetGeometry {
         }
     }
 
-    /// 幾何が合い、かつ**シートと言える印がある**矩形。**横向き(幅 > 高さ)では位置だけでシートと読まない** ——
-    /// 固定のヘッダ・タブの下の本文の一覧は下端が画面の下端に接し上端が上 1/4 より下になるのが普通で、幾何は区別できない
-    /// (実測 E2EY-Flutter・RN の A11: 隙間 0 の本文の一覧に「半開のボトムシートなら広げて」が付いた)。
-    /// 横向きではグラバーが木にあるときだけシートと読む。縦向きは従来どおり幾何だけ
+    /// 幾何が合い、かつ**シートと言える材料がある**矩形。**幾何だけではシートと読まない** —— 下端まで伸びて上端が画面の上 1/4 より下から
+    /// 始まる一覧は、シートの無い画面(選択モード・読み込み中の本文の一覧、横向きの固定ヘッダの下の本文)にも普通にあり、
+    /// 幾何は区別できない(実測 E2EY-RN の選択モード・読み込みの状態、E2EY-Flutter・RN の横向き A11)
     public static func isPlausibleSheet(frame: FTRect, in snapshot: SnapshotResponse) -> Bool {
-        guard looksLikeBottomSheet(frame: frame, screen: snapshot.screen) else { return false }
-        return snapshot.screen.width <= snapshot.screen.height || grabber(in: snapshot) != nil
+        looksLikeBottomSheet(frame: frame, screen: snapshot.screen) && hasSheetEvidence(in: snapshot)
+    }
+
+    /// **利用者が `scrollFrame:` で名指した枠**を、探索の中でシートとして広げるドラッグ(`sheetExpandDrag`)を試してよいか。材料(`hasSheetEvidence`)は
+    /// 求めない —— 背面を操作できる半開きのシート(E2EY-CMP の xcuitest)は申告・グラバー・暗幕のどれも木に無く、求めると広げずに赤になった。
+    /// 名指しの枠だけ・広がったかを後で確かめるので、材料の無い画面で誤って引いても注記は出ない。横向きはグラバーがあるときだけ(本文の一覧と区別できない)
+    public static func mayExpandNamedFrame(_ frame: FTRect, in snapshot: SnapshotResponse) -> Bool {
+        looksLikeBottomSheet(frame: frame, screen: snapshot.screen)
+            && (snapshot.screen.width <= snapshot.screen.height || grabber(in: snapshot) != nil)
+    }
+
+    /// 木に**シートの材料**があるか(判定は1箇所)。どれか1つ: モーダルの申告(`modalScope` = iOS の in-app が申告するモーダル・
+    /// Compose のポップアップの層)・グラバー(`grabber`)・全面を覆う押せる幕(暗幕。`ScrollStartCover.hasFullScreenTouchable`)。
+    /// どれも木に無い画面は、幾何が合ってもシートと読まない(シートの注記と、MCP のシートを広げる自動の操作の引き金になるため。DR-258)
+    public static func hasSheetEvidence(in snapshot: SnapshotResponse) -> Bool {
+        snapshot.modalScope != nil || grabber(in: snapshot) != nil
+            || ScrollStartCover.hasFullScreenTouchable(in: snapshot)
     }
 
     /// `scrollFrame` 未指定のときの、**申告された(scrollable)容器だけ**からの判定

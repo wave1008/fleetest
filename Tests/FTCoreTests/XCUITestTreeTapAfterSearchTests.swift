@@ -17,12 +17,14 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         var isAndroid = false
         var withTypeDriver = true
         var keyboard: FTRect?
+        var modalScope: ModalScopeCover?
     }
 
     private func run(_ s: Setup = Setup(), locator: FlowLocator = FlowLocator(label: "円")) async -> (StepOutcome, FakeAppDriver, FakeAppDriver) {
         let log = CallLog()
         let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [s.inApp])
         inApp.keyboardFrame = s.keyboard
+        inApp.modalScope = s.modalScope
         let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [s.xcuitest])
         xcuitest.appForeground = true
         xcuitest.hitTestAnswer = s.hittable
@@ -68,6 +70,23 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
         XCTAssertTrue(message.description.contains("under the software keyboard in the in-app tree"), message.description)
         XCTAssertFalse(message.description.contains("the link"), "文中リンクの対処文を流用しない: \(message.description)")
+    }
+
+    /// モーダルの枠の外の点は押さない(Compose のポップアップは外の触れで閉じ、裏の物を押して緑になる)。
+    /// 申告の枠が押す点を含めば押す(陽性対照)
+    func testPointOutsideTheOpenModalIsNotPressed() async {
+        var s = Setup()
+        s.modalScope = ModalScopeCover(droppedCount: 2, frames: [FTRect(x: 50, y: 300, width: 300, height: 200)])
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("outside the open modal's frame"), message.description)
+
+        var inside = Setup()
+        inside.modalScope = ModalScopeCover(droppedCount: 2, frames: [FTRect(x: 0, y: 0, width: 400, height: 800)])
+        let (passed, _, x2) = await run(inside)
+        guard case .passed = passed.status else { return XCTFail("\(passed.status)") }
+        XCTAssertEqual(x2.coordinateTaps.count, 1)
     }
 
     func testAmbiguousMatchIsNotPressed() async {

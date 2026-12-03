@@ -67,6 +67,8 @@ final class FakeAppDriver: AppDriver {
     /// SnapshotResponse.overlayWindowFrames(木に出ないオーバーレイ・ウィンドウの申告。
     /// keyboardFrame と同じく全 snapshot() 呼び出しに一律で乗せる)
     var overlayWindowFrames: [FTRect]?
+    /// SnapshotResponse.modalScope(in-app のモーダルの申告。全 snapshot() 呼び出しに一律で乗せる)
+    var modalScope: ModalScopeCover?
     /// テスト専用: snapshot() を返す前にこの分だけ待つ(SlowSnapshotBudget の配線を実際の
     /// StepExecutor ループで検証するため。nil = 待たない)
     var snapshotDelay: Duration?
@@ -154,13 +156,15 @@ final class FakeAppDriver: AppDriver {
             effectiveKeyboardFrame = keyboardFrame
         }
         let owner: String? = sessionBundleIDs.flatMap { $0.isEmpty ? nil : $0[min(snapshotCallCount - 1, $0.count - 1)] } ?? nil
-        return SnapshotResponse(sessionBundleID: owner,
+        var response = SnapshotResponse(sessionBundleID: owner,
                                 screen: screenOrientation == .portrait
                                     ? FTRect(x: 0, y: 0, width: 400, height: 800)
                                     : FTRect(x: 0, y: 0, width: 800, height: 400),
                                 elements: elements, truncatedCount: 0, keyboardShown: keyboardShown,
                                 keyboardFrame: effectiveKeyboardFrame,
                                 overlayWindowFrames: overlayWindowFrames)
+        response.modalScope = modalScope
+        return response
     }
 
     var supportsCacheBypass: Bool { bypassSupported }

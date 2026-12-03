@@ -418,7 +418,7 @@ public final class StepExecutor {
         semanticsOrderUnavailableApp = nil
         semanticsOrderCache = nil
         paintRanksCache = nil
-        semanticsOrderTransientMisses = [:]
+        semanticsOrderTransientMisses = [:]; clearTypeKeyboardMarks()
         armUnregisteredSystemAlertProbe()
         firstFrameGatePending = true
         pendingLaunchSettle = true
