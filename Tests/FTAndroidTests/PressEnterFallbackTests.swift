@@ -55,5 +55,14 @@ final class PressEnterFallbackTests: XCTestCase {
             encoding: .utf8)
         XCTAssertTrue(java.contains("\"\(AndroidDriver.noInputFocusMarker)"),
                       "InputInjector.java に接頭辞 \(AndroidDriver.noInputFocusMarker) が無い")
+        XCTAssertTrue(java.contains("\"\(AndroidDriver.fieldNotInTreeMarker)"),
+                      "InputInjector.java に接頭辞 \(AndroidDriver.fieldNotInTreeMarker) が無い")
+    }
+
+    /// **木に欄が無いが接続が生きている 409 はキーイベントへ落とす**(止めると、キーボードに押し潰された欄への Enter が届かずに赤になる)
+    func testFieldNotInTree409FallsBack() {
+        XCTAssertNil(AndroidDriver.pressEnterAbort(after: .badResponse(
+            status: 409, body: "field-not-in-tree: the focused field is not in the accessibility tree but its input connection is live:"
+                + " Enter is sent as a key event")))
     }
 }

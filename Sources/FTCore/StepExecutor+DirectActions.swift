@@ -1013,7 +1013,9 @@ extension StepExecutor {
                                driverFallback: Self.joinNotes(focusNote, "fell back to XCUITest"))
         }
         phase.actionMs += Self.ms(clock.now - start)
-        return StepOutcome(status: .passed, driverFallback: focusNote)
+        // Android のドライバが Enter をどう送ったかの事実(木に無い欄へキーイベントで送った等)。iOS のドライバの控えは type の注記なので読まない
+        let enterNote = isAndroid ? driver.lastActionNote : nil
+        return StepOutcome(status: .passed, driverFallback: Self.joinNotes(focusNote, enterNote))
     }
 
     // hideKeyboard もロケータを持たない。Android はブリッジ(出ているときだけ戻るキー)、iOS は入力欄の外を叩く

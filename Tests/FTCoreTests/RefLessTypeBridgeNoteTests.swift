@@ -30,6 +30,16 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
         let plain = await withoutNote.execute(FlowStep(action: "type", text: "7654321", timeout: 0.1))
         XCTAssertTrue(plain.notes.contains(.typeFocusNotReported), "\(plain.notes)")
     }
+
+    /// Android の pressEnter でドライバが控えた事実(木に無い欄へキーイベントで Enter を送った)は、その pressEnter のステップの説明に載る
+    func testPressEnterCarriesTheDriverNoteOnAndroid() async {
+        let enterNote = "Enter was sent as a key event: the focused field is not in the accessibility tree"
+        let executor = StepExecutor(driver: NoteOnTypeDriver(note: enterNote), isAndroid: true, tunables: RunTunables())
+        let pressed = await executor.execute(FlowStep(action: "pressEnter", timeout: 0.1))
+        XCTAssertTrue(StepExecutor.isSuccess(pressed.status), "\(pressed.status)")
+        XCTAssertTrue(pressed.driverFallback?.contains("not in the accessibility tree") == true,
+                      "pressEnter の説明に注記が無い: \(pressed.driverFallback ?? "nil")")
+    }
 }
 
 /// type の応答に注記を載せ、読んだら消える(AndroidDriver.lastActionNote と同じ規約)
@@ -58,6 +68,7 @@ private final class NoteOnTypeDriver: AppDriver {
     func tap(ref: Int) async throws {}   // AndroidDriver の tap は type の注記を消さない(読むまで残る)
     func tap(x: Double, y: Double) async throws {}
     func type(ref: Int?, text: String) async throws { pending = note }
+    func pressEnter() async throws { pending = note }
     func press(ref: Int, duration: Double) async throws {}
     func swipe(_ direction: FTSwipeDirection) async throws {}
     func screenshot() async throws -> Data { Data() }

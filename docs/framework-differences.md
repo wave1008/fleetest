@@ -282,7 +282,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   (inputType が MULTI_LINE で、imeOptions が IME_FLAG_NO_ENTER_ACTION かアクション無し)で見る —— 複数行でも「次へ」等のアクションを
   持つ欄はアクション(E2EX-CMP の「姓」= 0x28001・次へ)。
   **Compose を一律に keyevent へ回さない**(keyevent 66 は単一行の ImeAction.Next を起こさない = E2EX-CMP 入力の種類 S0020)
-- **Android の `pressEnter`**: 焦点の欄が無い・入力接続が閉じた欄(Flutter の2回目の Enter が届かずに ok になっていた)へは、撃たずに 409 `no-input-focus` で断る(v126。DSL の失敗文が理由を言う)。**A**
+- **Android の `pressEnter`**: 焦点の欄が無い・入力接続が閉じた欄(Flutter の2回目の Enter が届かずに ok になっていた)へは、撃たずに 409 `no-input-focus` で断る(v126。DSL の失敗文が理由を言う)。木に焦点の欄が無くても、前面のアプリの欄の入力接続が生きていれば(横向きの Flutter のダイアログがキーボードに押し潰された欄を木から落とす)、断らずにキーイベントの Enter へ回す(v159)。**A**
 - **Android の読み取り専用の欄への `type`**: `ACTION_SET_TEXT` は inputType を見ずに書くので、View の読み取り専用のドロップダウン
   (Material の `ExposedDropdownMenu` = inputType none・a11y では `android.widget.Spinner` を名乗る)へも書けて ✅ になる(人は打てない)。
   **注記で残す**(Android v134・合否は変えない): inputType が none・EditText を名乗らない・IME が入力接続を持たない、の3つが揃うときだけ。

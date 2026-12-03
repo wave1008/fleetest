@@ -464,6 +464,45 @@ final class InputInjector {
         return null;
     }
 
+    /** 入力接続が生きていて、IME が見ている欄(IMMS の mInputEditorInfo)の持ち主が pkg か。どちらかが読めなければ false
+     *  (= 呼び手は「誰も受け取らない」側に倒す)。`dumpsys input_method` は1回だけ読む */
+    static boolean liveConnectionOwnedBy(UiAutomation ua, CharSequence pkg) {
+        if (pkg == null) return false;
+        String owner = null;
+        Boolean live = null;
+        boolean inEditor = false;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new android.os.ParcelFileDescriptor.AutoCloseInputStream(ua.executeShellCommand("dumpsys input_method")),
+                java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            int lines = 0;
+            while ((line = reader.readLine()) != null && ++lines <= EDITOR_INFO_SCAN_MAX_LINES) {
+                if (owner == null) {
+                    if (line.contains("mInputEditorInfo:")) {
+                        inEditor = true;
+                    } else if (inEditor) {
+                        java.util.regex.Matcher m = EDITOR_PACKAGE.matcher(line);
+                        if (m.find()) owner = m.group(1);
+                        else if (line.contains("hintLocales=")) inEditor = false;
+                    }
+                }
+                if (live == null) {
+                    for (String key : SERVED_INPUT_CONNECTION_KEYS) {
+                        int at = line.indexOf(key);
+                        if (at < 0) continue;
+                        String value = line.substring(at + key.length()).trim();
+                        if (!value.isEmpty()) live = !value.equals("null");
+                        break;
+                    }
+                }
+                if (owner != null && live != null) break;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        return Boolean.TRUE.equals(live) && pkg.toString().equals(owner);
+    }
+
     // 欄の名前は OS で違う(実測: Android 17 の Emulator は mServedInputConnection= / Android 12 の Pixel 3a は
     // mServedInputConnectionWrapper=)。前者だけ探すと 12 で null = 不明になり、読み取り専用の欄の注記が黙って出ない
     private static final String[] SERVED_INPUT_CONNECTION_KEYS = {"mServedInputConnection=", "mServedInputConnectionWrapper="};
@@ -1081,6 +1120,14 @@ final class InputInjector {
         // 入れ物へ倒れた findFocus に ACTION_IME_ENTER を撃つと必ず失敗する(focusedEditable の doc)
         AccessibilityNodeInfo focus = root == null ? null : focusedEditable(root);
         if (focus == null) {
+            // 木に焦点の欄が無くても、前面のアプリの欄が生きた入力接続を持っていれば欄は焦点を持っている(横向きの Flutter のダイアログは
+            // キーボードに押し潰された欄を木から落とす。そのとき keyevent 66 は欄に届き単一行の IME アクションを起こすと実測)。目印を付けない
+            // 409 でホストのキーイベント経路へ回す。接続が無い・読めない・持ち主が別のアプリなら「誰も受け取らない」の目印を付ける
+            // (別のアプリの欄へ黙って Enter を送らない)。接頭辞 field-not-in-tree はホストが注記を立てる目印(AndroidDriver.fieldNotInTreeMarker)
+            if (liveConnectionOwnedBy(ua, root == null ? null : root.getPackageName())) {
+                throw new BridgeRouter.BridgeException(409,
+                        "field-not-in-tree: the focused field is not in the accessibility tree but its input connection is live: Enter is sent as a key event");
+            }
             throw new BridgeRouter.BridgeException(409,
                     "no-input-focus: nothing has input focus (tap the field by ref first)");
         }

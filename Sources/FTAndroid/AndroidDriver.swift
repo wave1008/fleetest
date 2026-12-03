@@ -1223,12 +1223,20 @@ public final class AndroidDriver: AppDriver {
                 + " field, so read it with ft_snapshot after ft_hide_keyboard instead of typing it again")
     }
 
+    /// ブリッジが「焦点の欄は木に無いが入力接続は生きている」と言うときの目印(InputInjector.pressImeEnter と同期。文言でなく接頭辞で見る)
+    static let fieldNotInTreeMarker = "field-not-in-tree"
+    /// その回にキーイベントで Enter を送った事実(木に欄が無いので値も改行の有無も読み返せない = 言っておく)
+    static let enterSentToFieldNotInTreeNote = "Enter was sent as a key event: the focused field is not in the accessibility tree"
+        + " (a field squeezed by the keyboard can drop out of it), so a single-line field submits and a multi-line one gets a new line"
+
     public func pressEnter() async throws {
+        var fieldNotInTree = false
         do {
             try await withBridge { try await $0.pressEnter() }
             return
         } catch let error as DriverError {
             if let abort = Self.pressEnterAbort(after: error) { throw abort }
+            if case .badResponse(_, let body) = error, body.contains(Self.fieldNotInTreeMarker) { fieldNotInTree = true }
         }
         // gRPC の名前付きキーは使わない(理由は home())。"Enter" は GoHome/AppSwitch と同じ
         // sendKey なので同型の無音 no-op になる — ここは成功が返ると adb へ落ちない救済経路で、
@@ -1237,6 +1245,10 @@ public final class AndroidDriver: AppDriver {
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(home() と同様)。
         // ブリッジ経路はサーバ側 settle() 込みで応答するため不要
         await settleViaBridge()
+        // 送れた後にだけ足す(type の末尾の改行から来た回は type の注記に続ける)
+        if fieldNotInTree {
+            pendingTypeNote = [pendingTypeNote, Self.enterSentToFieldNotInTreeNote].compactMap { $0 }.joined(separator: " / ")
+        }
     }
 
     public func swipe(_ direction: FTSwipeDirection) async throws {
