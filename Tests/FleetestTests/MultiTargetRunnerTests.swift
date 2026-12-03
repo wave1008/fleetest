@@ -28,6 +28,7 @@ final class MultiTargetRunnerTests: XCTestCase {
         let reacquireResult = LockedValue<Bool>(false)
         /// 取り直しの口の中で呼ぶ処理(順序を作るテスト用)
         let onReacquire = LockedValue<(@Sendable () -> Void)?>(nil)
+        let logs = LockedValue<[String]>([])
         var coordinator: MultiTargetCoordinator!
 
         static func key(_ unit: String, _ machine: Int) -> String { "\(unit)#\(machine)" }
@@ -60,11 +61,13 @@ final class MultiTargetRunnerTests: XCTestCase {
                     timers.withLock { $0.append((afterMs, fire)) }
                     return {}
                 },
+                machineLabels: (0..<machines).map { "m\($0)" },
                 launch: { [self] unit, machine, finished in
                     launches.withLock { $0.append((unit, machine)) }
                     finishers.withLock { $0[Self.key(unit, machine)] = finished }
                     onLaunch.withLock { $0 }?()
                 },
+                log: { [self] line in logs.withLock { $0.append(line) } },
                 onMachineOut: { [self] machine, code in outMachines.withLock { $0.append((machine, code)) } },
                 tryReacquire: { [self] machine in
                     reacquireCalls.withLock { $0.append(machine) }
@@ -163,6 +166,31 @@ final class MultiTargetRunnerTests: XCTestCase {
                         overheadMs: [0: 500])
         h.coordinator.start()
         XCTAssertEqual(h.launched, ["A@0"], "置かれた先の固定費を足していない: \(h.launched)")
+    }
+
+    /// 待たせた判断の中身をログへ1行出し、同じ判断が続く間は出し直さない(測る口。DR-259 が始めなかった理由を回帰のログから読む)
+    func testHoldIsLoggedOnceWithItsReason() {
+        let h = Harness(machines: 2, lanes: ["A": [0], "B": [0, 1]],
+                        scenarios: ["A": 10, "B": 2], order: ["A", "B"], msPerScenario: [0: 980, 1: 10000],
+                        overheadMs: [0: 500])
+        h.coordinator.start()
+        let holds = { h.logs.withLock { $0 }.filter { $0.hasPrefix("[schedule]") } }
+        XCTAssertEqual(holds().count, 1, "\(holds())")
+        XCTAssertTrue(holds().first?.hasPrefix("[schedule] m1 waits — B (placed on m0 at +") == true, "\(holds())")
+        XCTAssertTrue(holds().first?.contains("starting now would gain -") == true, "\(holds())")
+        h.timers.withLock { $0 }.last?.fire()   // 同じ時刻に判断し直す = 同じ判断
+        XCTAssertFalse(h.launched.contains("B@1"), "\(h.launched)")
+        XCTAssertEqual(holds().count, 1, "同じ判断を出し直した: \(holds())")
+    }
+
+    func testHoldLineNamesTheOtherWorkOfThePlacedMachine() {
+        let trace = TargetSchedule.HoldTrace(machine: 1, reconsiderAt: 3000, candidates: [
+            .init(unit: "J", placedOn: 0, placedAt: 2000, verdict: .placedMachineHasOtherWork(unit: "K", on: 2)),
+            .init(unit: "K", placedOn: 2, placedAt: 1500, verdict: .placedMachineCouldJoin(unit: "X")),
+        ])
+        XCTAssertEqual(MultiTargetCoordinator.holdLine(trace, now: 1000, labels: ["local", "M4Max", "M1Max"]),
+                       "[schedule] M4Max waits — J (placed on local at +1.0s): local can also run K, placed on M1Max;"
+                       + " K (placed on M1Max at +0.5s): M1Max could join X; reconsider at +2.0s")
     }
 
     func testThirdMachineJoinsTheLongestRunningJobWhenNothingIsUnstarted() {

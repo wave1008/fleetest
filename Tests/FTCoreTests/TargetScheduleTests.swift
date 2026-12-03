@@ -18,7 +18,8 @@ final class TargetScheduleTests: XCTestCase {
         pending: Set<String>? = nil, machines: [State], alone: [String: [Int: Double]],
         overhead: [Int: Double] = [:], join: [String: [Int: Double]] = [:],
         ahead: [String: [Int: Double]] = [:], asked: ((String, Int, Double) -> Void)? = nil,
-        aheadAt: ((Double, Double) -> Double?)? = nil, lpt: Bool = true
+        aheadAt: ((Double, Double) -> Double?)? = nil, lpt: Bool = true,
+        trace: ((TargetSchedule.HoldTrace) -> Void)? = nil
     ) -> TargetSchedule.Decision {
         TargetSchedule.decide(
             for: machine, now: now, unstarted: unstarted, running: running,
@@ -27,7 +28,51 @@ final class TargetScheduleTests: XCTestCase {
             startAheadGainMs: { unit, on, at, startAt in
                 asked?(unit, on, at)
                 return aheadAt.map { $0(at, startAt) } ?? ahead[unit]?[on]
-            }, lpt: lpt)
+            }, lpt: lpt, holdTrace: trace)
+    }
+
+    private typealias Verdict = TargetSchedule.Verdict
+
+    /// 待ちの中身: 控えの最後の1本ごとに、始めなかった理由を判断と同じ順(空き → 回せない → 他の仕事 → 早まり)で返す
+    private func traced(_ machine: Int, unstarted: [String], running: [String: Set<Int>] = [:], pending: Set<String>? = nil,
+                        machines: [State], alone: [String: [Int: Double]], ahead: [String: [Int: Double]] = [:])
+        -> TargetSchedule.HoldTrace? {
+        var got: TargetSchedule.HoldTrace?
+        _ = decide(machine, unstarted: unstarted, running: running, pending: pending, machines: machines, alone: alone,
+                   ahead: ahead, trace: { got = $0 })
+        return got
+    }
+
+    func testHoldTraceNamesWhyEachCandidateWasNotStarted() {
+        // 機械1 の控えの最後 j は機械1 が k も回せる(k は機械2 の控え)ので外れる。k はこのマシンで回せない(機械2 は j も回せるが、
+        // 回せない理由が先 = 判断と同じ順)
+        let other = traced(0, unstarted: ["j", "k"], machines: [idle(0), busy(1, until: 1200), busy(2, until: 1100)],
+                           alone: ["j": [0: 1000, 1: 100, 2: 300], "k": [1: 300, 2: 100]], ahead: ["j": [1: 50]])
+        XCTAssertEqual(other?.machine, 0)
+        XCTAssertEqual(other?.reconsiderAt, 1100)
+        XCTAssertEqual(other?.candidates.map(\.unit), ["j", "k"])
+        XCTAssertEqual(other?.candidates.map(\.placedOn), [1, 2])
+        XCTAssertEqual(other?.candidates.map(\.placedAt), [1200, 1100])
+        XCTAssertEqual(other?.candidates.map(\.verdict), [.placedMachineHasOtherWork(unit: "k", on: 2), .cannotRunHere])
+
+        let join = traced(0, unstarted: ["j"], running: ["x": [2]], machines: [idle(0), busy(1, until: 1200), busy(2, "x", until: 1500)],
+                          alone: ["j": [0: 1000, 1: 100], "x": [1: 300, 2: 300]], ahead: ["j": [1: 50]])
+        XCTAssertEqual(join?.candidates.map(\.verdict), [.placedMachineCouldJoin(unit: "x")])
+
+        let gains = traced(0, unstarted: ["j"], machines: [idle(0), busy(1, until: 1200)], alone: ["j": [0: 1000, 1: 100]],
+                           ahead: ["j": [1: 0.5]])
+        XCTAssertEqual(gains?.candidates.map(\.verdict), [.gain(0.5)])
+        let none = traced(0, unstarted: ["j"], machines: [idle(0), busy(1, until: 1200)], alone: ["j": [0: 1000, 1: 100]])
+        XCTAssertEqual(none?.candidates.map(\.verdict), [.gain(nil)])
+
+        let idleThere = traced(0, unstarted: ["j"], machines: [idle(0), idle(1)], alone: ["j": [0: 1000, 1: 100]])
+        XCTAssertEqual(idleThere?.candidates.map(\.verdict), [.placedMachineIdle])
+    }
+
+    /// 始める・加わる判断では中身を出さない(待たせたときだけ)
+    func testHoldTraceIsOnlyReportedForHolds() {
+        XCTAssertNil(traced(0, unstarted: ["j"], machines: [idle(0), busy(1, until: 1200)], alone: ["j": [0: 1000, 1: 100]],
+                            ahead: ["j": [1: 50]]))
     }
 
     // MARK: 先に始める(DR-259)

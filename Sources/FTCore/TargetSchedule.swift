@@ -44,6 +44,46 @@ public enum TargetSchedule {
         case done
     }
 
+    /// 待たせた判断の中身(先に始める候補ごとに、なぜ始めなかったか)。判断は変えない・呼び手がログへ写すだけ(測る口)
+    public struct HoldTrace: Equatable, Sendable {
+        public let machine: Int
+        public let reconsiderAt: Double?
+        /// 他マシンごとの控えの最後の1本(マシン番号の昇順)
+        public let candidates: [Candidate]
+        public init(machine: Int, reconsiderAt: Double?, candidates: [Candidate]) {
+            self.machine = machine
+            self.reconsiderAt = reconsiderAt
+            self.candidates = candidates
+        }
+    }
+
+    public struct Candidate: Equatable, Sendable {
+        public let unit: String
+        public let placedOn: Int
+        /// 仮に積んだとき積まれた先が始める時刻[ms]
+        public let placedAt: Double
+        public let verdict: Verdict
+        public init(unit: String, placedOn: Int, placedAt: Double, verdict: Verdict) {
+            self.unit = unit
+            self.placedOn = placedOn
+            self.placedAt = placedAt
+            self.verdict = verdict
+        }
+    }
+
+    public enum Verdict: Equatable, Sendable {
+        /// 積まれた先が今空いている(そのマシンの要求で判断される)
+        case placedMachineIdle
+        /// このマシンでは回せない
+        case cannotRunHere
+        /// 積まれた先が回せる未着手の対象が別のマシンの控えにある(空いたときそちらを始めうる)
+        case placedMachineHasOtherWork(unit: String, on: Int)
+        /// 積まれた先が加わりうる走っている対象がある
+        case placedMachineCouldJoin(unit: String)
+        /// 比べた結果の早まり[ms](nil = 先に始めても1本も取れない・測れない)。最小の早まり未満なので始めなかった
+        case gain(Double?)
+    }
+
     /// マシンの今。currentTarget nil = 空いて次を待っている。expectedFreeAt = 走っている対象が終わる見込み[ms](busy のとき。nil = 見込み無し)
     public struct MachineState: Sendable {
         public let machine: Int
@@ -66,7 +106,8 @@ public enum TargetSchedule {
         overheadMs: (Int) -> Double,
         joinGainMs: (String, Int) -> Double?,
         startAheadGainMs: (_ unit: String, _ placedOn: Int, _ placedAt: Double, _ startAt: Double) -> Double?,
-        lpt: Bool = true
+        lpt: Bool = true,
+        holdTrace: ((HoldTrace) -> Void)? = nil
     ) -> Decision {
         let overhead = overheadMs(machine)
         // lpt false(`--no-lpt`)= unstarted の並び(宣言の順)のまま試す
@@ -105,19 +146,28 @@ public enum TargetSchedule {
         var lastOnWorker: [Int: BacklogPlacement.Placement<String, Int>] = [:]
         for p in placed.placements where p.worker != machine { lastOnWorker[p.worker] = p }
         let busyOthers = Dictionary(others.filter { $0.currentTarget != nil }.map { ($0.machine, $0) }, uniquingKeysWith: { a, _ in a })
-        func joinsWhenFree(_ worker: Int) -> Bool {
-            placed.placements.allSatisfy { $0.worker == worker || aloneMs($0.job, worker) == nil }
-                && !running.contains { unit, members in
-                    !members.contains(worker) && hasPending(unit) && aloneMs(unit, worker) != nil
-                }
+        /// 積まれた先が空いたとき別の対象を始める・加わる理由(nil = この対象に加わる)。走っている対象は ID 順の最初を名指す
+        func otherWork(_ worker: Int) -> Verdict? {
+            if let p = placed.placements.first(where: { $0.worker != worker && aloneMs($0.job, worker) != nil }) {
+                return .placedMachineHasOtherWork(unit: p.job, on: p.worker)
+            }
+            if let unit = running.keys.sorted().first(where: { unit in
+                !(running[unit]?.contains(worker) ?? false) && hasPending(unit) && aloneMs(unit, worker) != nil
+            }) {
+                return .placedMachineCouldJoin(unit: unit)
+            }
+            return nil
         }
+        func joinsWhenFree(_ worker: Int) -> Bool { otherWork(worker) == nil }
         let aheadCandidates = lastOnWorker.values
             .filter { p in busyOthers[p.worker] != nil && candidates.contains { $0.unit == p.job } && joinsWhenFree(p.worker) }
             .sorted { a, b in (order.firstIndex(of: a.job) ?? 0) < (order.firstIndex(of: b.job) ?? 0) }
         var ahead: (unit: String, gain: Double)?
+        var gains: [String: Double?] = [:]
         for p in aheadCandidates {
-            if let gain = startAheadGainMs(p.job, p.worker, p.availableBefore, now), gain >= startAheadMinimumGainMs,
-               gain > (ahead?.gain ?? 0) {
+            let measured = startAheadGainMs(p.job, p.worker, p.availableBefore, now)
+            gains[p.job] = .some(measured)
+            if let gain = measured, gain >= startAheadMinimumGainMs, gain > (ahead?.gain ?? 0) {
                 ahead = (p.job, gain)
             }
         }
@@ -169,6 +219,18 @@ public enum TargetSchedule {
                         t += step
                     }
                 }
+            }
+            if let holdTrace {
+                let traced = lastOnWorker.keys.sorted().compactMap { worker -> Candidate? in
+                    guard let p = lastOnWorker[worker] else { return nil }
+                    let verdict: Verdict
+                    if busyOthers[worker] == nil { verdict = .placedMachineIdle }
+                    else if !candidates.contains(where: { $0.unit == p.job }) { verdict = .cannotRunHere }
+                    else if let other = otherWork(worker) { verdict = other }
+                    else { verdict = .gain(gains[p.job] ?? nil) }
+                    return Candidate(unit: p.job, placedOn: worker, placedAt: p.availableBefore, verdict: verdict)
+                }
+                holdTrace(HoldTrace(machine: machine, reconsiderAt: reconsiderAt, candidates: traced))
             }
             return .hold(reconsiderAt: reconsiderAt)
         }

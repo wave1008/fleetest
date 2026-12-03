@@ -45,6 +45,7 @@ final class StepNoteTests: XCTestCase {
         XCTAssertEqual(StepNote.unchangedTapBeforeFailure.rawValue, "unchanged-tap-before-failure")
         XCTAssertEqual(StepNote.runMemoKeyNotFound.rawValue, "run-memo-key-not-found")
         XCTAssertEqual(StepNote.launchActivatedBeforeForeground.rawValue, "launch-activated-before-foreground")
+        XCTAssertEqual(StepNote.launchRetriedAfterUnconfirmedProcess.rawValue, "launch-retried-after-unconfirmed-process")
         XCTAssertEqual(StepNote.ocrReadWhatFMMissed.rawValue, "ocr-read-what-fm-missed")
         XCTAssertEqual(StepNote.fmReadWhatOCRMissed.rawValue, "fm-read-what-ocr-missed")
         XCTAssertEqual(StepNote.visionAnomalyRetried.rawValue, "vision-anomaly-retried")

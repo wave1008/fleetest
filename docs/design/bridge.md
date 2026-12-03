@@ -1305,9 +1305,11 @@ CoreSimulator.framework を直接叩き、`SimulatorCatalog.devices()` が直叩
 直叩きが使えない(サンドボックスの子・殺しスイッチ)ときの次点は devicectl。simctl へ倒れる条件は操作で違う(所要は PT-13):
 
 - **起動**: devicectl が最上位のエラーで「デバイスを知らない」(CoreDeviceError 1000)と答えたときだけ(何も届いていないと確定。
-  他の失敗は撃ち直さない = DR-136)。**pid を取れなかった(10004)も撃ち直さず失敗にし、文で 10004 を名指す**
-  (`InAppLauncher.devicectlLaunchDisposition`)。到達待ちで救わない —— in-app ブリッジは起動ごとの印を /status に持たないので、
-  `--terminate-existing` が効かずに残った前のインスタンスが ready を答えると前の状態のまま緑になる
+  他の失敗は撃ち直さない = DR-136)。**pid を取れなかった(10004)は、落ちた記録を待ってから(最大 4 秒)launchctl でアプリの生死を聞き、
+  居ない・落ちた記録も無いときだけ simctl で1回起こし直して注記 `launch-retried-after-unconfirmed-process` を残す**。居る・答えが無い・
+  落ちた記録があれば撃ち直さず失敗にし、文で 10004 と理由を名指す(`InAppLauncher.unconfirmedLaunchFollowUp`・DR-260)。到達待ちで救わない ——
+  in-app ブリッジは起動ごとの印を /status に持たないので、`--terminate-existing` が効かずに残った前のインスタンスが ready を答えると
+  前の状態のまま緑になる
 - **未インストール検査**: devicectl が答えを出せなければ種類を問わず simctl(読むだけで副作用が無い)。期限は2段で共有する1つ
   (devicectl の時間切れなら倒れない)。**simctl の非ゼロを「入っていない」と読むのは devicectl が「デバイスを知らない」と答えたときだけ**
   (他の失敗の後は判定不能。落ちかけの Simulator では両方が失敗する)

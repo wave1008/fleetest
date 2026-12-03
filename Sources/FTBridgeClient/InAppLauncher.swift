@@ -146,7 +146,7 @@ public struct InAppLauncher: Sendable {
         }
         let clock = ContinuousClock()
         let actionStart = clock.now
-        try launchViaCoreSimOrDevicectl(bundleID: bundleID, environment: env)
+        let relaunchedAfterUnconfirmed = try launchViaCoreSimOrDevicectl(bundleID: bundleID, environment: env)
         let actionMs = DurationConversion.milliseconds(clock.now - actionStart)
         // pid ファイルを持たない in-app ブリッジを bridge down 系コマンドが後始末できるよう記録。
         // **ready を待つ前に書く**: 待っている間に run が中断される・アプリの起動が
@@ -173,7 +173,7 @@ public struct InAppLauncher: Sendable {
             throw InAppLauncherError.notReady(crashAnnotated(detail, bundleID: bundleID))
         }
         let waitMs = DurationConversion.milliseconds(clock.now - waitStart)
-        return LaunchTiming(actionMs: actionMs, waitMs: waitMs)
+        return LaunchTiming(actionMs: actionMs, waitMs: waitMs, relaunchedAfterUnconfirmedLaunch: relaunchedAfterUnconfirmed)
     }
 
     /// 実機 in-app。**署名・配置・iproxy は供給(親プロセス)でだけ行い**、シナリオ(サンドボックスの中)の
@@ -334,20 +334,22 @@ public struct InAppLauncher: Sendable {
     /// CoreSimulator 直叩き優先(simctl launch 883〜909ms → ほぼ0ms・実測)。次点は devicectl(simctl 1.05 秒 → 0.54 秒・7台同時の中央値)。
     /// **フォールバックするのは「シムが使えない」ときだけ**(nil)。起動そのものの失敗は投げる
     /// (撃ち直すと、届いていた場合に二重起動になる = DR-136)。
-    /// **simctl へ倒すのは devicectl が「デバイスを知らない」と答えたときだけ**(何も届いていないと確定している)。
+    /// **simctl へ倒すのは devicectl が「デバイスを知らない」と答えたときと、10004 の後にアプリが居ないと確かめたときだけ**
+    /// (どちらも何も届いていないと確定している)。
     /// FT_SIMULATOR_CONTROL=simctl は直叩きを止めるだけ(devicectl へ進む。simctl へ戻す口は無い)。
     /// 環境変数は接頭辞なしで持つ(CoreSimulator・devicectl はそのまま。simctl だけ SIMCTL_CHILD_ を前置する)。
     /// **コマンド形は固定**(`DevicectlPolicy` の許可表と1対1。`--environment-variables` の中身は許可表が検める)
-    /// **devicectl が pid を取れなかった(10004)ときも撃ち直さず失敗にする**(届いたか分からない)。到達待ちで救わない ——
-    /// in-app ブリッジは起動ごとの印を /status に持たないので、`--terminate-existing` が効かずに残った前のインスタンスが ready を
-    /// 答えると、前の状態のまま緑になる。失敗の文は 10004 と撃ち直していないことを名指す
-    private func launchViaCoreSimOrDevicectl(bundleID: String, environment: [String: String]) throws {
+    /// **devicectl が pid を取れなかった(10004)ときは到達待ちで救わない** —— in-app ブリッジは起動ごとの印を /status に持たないので、
+    /// `--terminate-existing` が効かずに残った前のインスタンスが ready を答えると、前の状態のまま緑になる。
+    /// アプリのプロセスが居ず、落ちた記録も無いと確かめたときだけ simctl で1回起こし直す(`unconfirmedLaunchFollowUp`・DR-260)。
+    /// 戻り値は起こし直したか(注記の材料)
+    private func launchViaCoreSimOrDevicectl(bundleID: String, environment: [String: String]) throws -> Bool {
         if let result = CoreSimAppControl.launch(
             udid: udid, bundleID: bundleID, environment: environment, terminateRunningProcess: true) {
             guard result.success else {
                 throw Self.launchFailure(tail: result.error ?? "unknown", bundleID: bundleID, udid: udid)
             }
-            return
+            return false
         }
         let envJSON = String(data: try JSONSerialization.data(withJSONObject: environment, options: [.sortedKeys]),
                              encoding: .utf8) ?? "{}"
@@ -362,12 +364,17 @@ public struct InAppLauncher: Sendable {
                 tail: "devicectl process launch did not finish within \(Int(Self.simulatorDevicectlLaunchTimeoutSeconds))s;"
                     + " not retried, since the launch may have reached the app", bundleID: bundleID, udid: udid)
         }
+        var relaunched = false
         switch Self.devicectlLaunchDisposition(status: viaDevicectl.status, output: viaDevicectl.output) {
-        case .launched: return
+        case .launched: return false
         case .unconfirmed:
-            throw Self.launchFailure(
-                tail: "devicectl could not determine the launched process (CoreDeviceError 10004); not retried, since the launch may"
-                    + " have reached the app: \(viaDevicectl.tail)", bundleID: bundleID, udid: udid)
+            switch Self.followUpAfterUnconfirmedLaunch(udid: udid, bundleID: bundleID) {
+            case .relaunch: relaunched = true
+            case .fail(let why):
+                throw Self.launchFailure(
+                    tail: "devicectl could not determine the launched process (CoreDeviceError 10004); not retried, since \(why):"
+                        + " \(viaDevicectl.tail)", bundleID: bundleID, udid: udid)
+            }
         case .failed: throw Self.launchFailure(tail: viaDevicectl.tail, bundleID: bundleID, udid: udid)
         case .unknownDevice: break
         }
@@ -379,7 +386,41 @@ public struct InAppLauncher: Sendable {
             "xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleID,
         ])
         guard result.status == 0 else {
-            throw Self.launchFailure(tail: result.tail, bundleID: bundleID, udid: udid)
+            let prefix = relaunched ? "simctl launch after devicectl's CoreDeviceError 10004 failed: " : ""
+            throw Self.launchFailure(tail: prefix + result.tail, bundleID: bundleID, udid: udid)
+        }
+        return relaunched
+    }
+
+    /// 10004 の後に落ちた記録を探す窓(秒)。根拠: 起動のコマンド自体は 1 秒未満(PT-13)で、報告の待ちが最大 4 秒
+    /// (`SimulatorAppProcess.awaitCrashReport`)。その和を覆い、前のシナリオの落ちた記録は拾いにくい長さ。拾ったら起こし直さない側に倒れる
+    static let unconfirmedLaunchCrashWindowSeconds: TimeInterval = 10
+
+    /// 10004 の後に聞く(同期で最大 4 秒 + launchctl の 5 秒 × 2)。落ちたアプリはクラッシュの報告を書く間(0.2〜0.5 秒)プロセスが
+    /// 残るので、報告を待ってから生死を聞く
+    static func followUpAfterUnconfirmedLaunch(udid: String, bundleID: String) -> UnconfirmedLaunchFollowUp {
+        let crashed = SimulatorAppProcess.awaitCrashReport(
+            bundleID: bundleID, udid: udid, within: unconfirmedLaunchCrashWindowSeconds) != nil
+            || SimulatorAppProcess.rewrittenReportCrash(
+                bundleID: bundleID, udid: udid, within: unconfirmedLaunchCrashWindowSeconds) != nil
+        return unconfirmedLaunchFollowUp(running: SimulatorAppProcess.isRunning(udid: udid, bundleID: bundleID), crashed: crashed)
+    }
+
+    enum UnconfirmedLaunchFollowUp: Equatable {
+        case relaunch
+        /// 起こし直さない理由(失敗の文に入る)
+        case fail(String)
+    }
+
+    /// 10004 の後の扱い(純粋関数)。**起こし直すのは、アプリのプロセスが居ない(false)と答え、落ちた記録も無いときだけ** ——
+    /// 居る・答えが無いなら届いたか分からない(DR-136)。落ちた記録があれば起動は届いて落ちた(起こし直すと2回目の起動になり、
+    /// 起動の失敗がクラッシュとして残らない)
+    static func unconfirmedLaunchFollowUp(running: Bool?, crashed: Bool) -> UnconfirmedLaunchFollowUp {
+        if crashed { return .fail("the app left a crash report after the launch") }
+        switch running {
+        case .some(false): return .relaunch
+        case .some(true): return .fail("the app process is running, so the launch may have reached it")
+        case .none: return .fail("whether the app process is running could not be read, so the launch may have reached it")
         }
     }
 
@@ -390,7 +431,7 @@ public struct InAppLauncher: Sendable {
 
     enum DevicectlLaunchDisposition: Equatable {
         case launched
-        /// 届いたか分からない(10004)。撃ち直さず失敗にする(10004 を名指す)
+        /// pid を取れなかった(10004)。扱いは `unconfirmedLaunchFollowUp`
         case unconfirmed
         /// 何も届いていないと確定(デバイスを知らない)。simctl で撃ってよい
         case unknownDevice

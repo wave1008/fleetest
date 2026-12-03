@@ -733,6 +733,9 @@ final class MultiTargetCoordinator: Sendable {
         var cancelTimer: DynamicDispatcher.Cancel?
         var finished = false
         var continuation: CheckedContinuation<Void, Never>?
+        /// マシンごとに最後にログへ出した待ちの判断の鍵(同じ判断が続く間は出し直さない)と、ロックの外で出す行
+        var lastHoldKey: [Int: String] = [:]
+        var holdLines: [String] = []
     }
 
     private let state: LockedValue<State>
@@ -934,7 +937,7 @@ final class MultiTargetCoordinator: Sendable {
     }
 
     private func reconsider() {
-        let starts: [(unit: String, machine: Int)] = state.withLock { s in
+        let (starts, holdLines): ([(unit: String, machine: Int)], [String]) = state.withLock { s in
             var out: [(unit: String, machine: Int)] = []
             let now = nowMs()
             s.cancelTimer?()
@@ -987,8 +990,11 @@ final class MultiTargetCoordinator: Sendable {
                 s.continuation?.resume()
                 s.continuation = nil
             }
-            return out
+            let lines = s.holdLines
+            s.holdLines = []
+            return (out, lines)
         }
+        for line in holdLines { log(line) }
         for (unit, machine) in starts {
             // **予約したあとに中断が来ていたら起こさない**(予約はロックの中・起動は外なので、その間の中断を見落とすと
             // 中断のあとに子が起きる)。予約を戻して終わりの判定をし直す
@@ -1019,7 +1025,8 @@ final class MultiTargetCoordinator: Sendable {
         let snapshot = s
         // 先に始める判断は1回の判断で同じ対象を何度も測る(見直しの時刻の探索)ので、残りのシナリオは対象ごとに1回だけ取る
         var pendingCache: [String: [DynamicSplit.Scenario]] = [:]
-        return TargetSchedule.decide(
+        var traced: TargetSchedule.HoldTrace?
+        let decision = TargetSchedule.decide(
             for: machine, now: now, unstarted: s.unstarted, running: s.running,
             hasPending: { id in !(units[id]?.pending().isEmpty ?? true) },
             machines: states,
@@ -1032,7 +1039,53 @@ final class MultiTargetCoordinator: Sendable {
                 pendingCache[id] = pending
                 return startAheadGain(unit: id, pending: pending, machine: machine, placedOn: placedOn, placedAt: placedAt,
                                       startAt: startAt) },
-            lpt: lpt)
+            lpt: lpt, holdTrace: { traced = $0 })
+        if let traced, !traced.candidates.isEmpty {
+            let key = Self.holdKey(traced)
+            if s.lastHoldKey[machine] != key {
+                s.lastHoldKey[machine] = key
+                s.holdLines.append(Self.holdLine(traced, now: now, labels: machineLabels))
+            }
+        } else {
+            s.lastHoldKey.removeValue(forKey: machine)
+        }
+        return decision
+    }
+
+    /// 待ちの判断の鍵(時刻と早まりの値を除く = 刻々と動く数字で毎回出し直さない)
+    static func holdKey(_ trace: TargetSchedule.HoldTrace) -> String {
+        trace.candidates.map { c in
+            let kind: String
+            switch c.verdict {
+            case .placedMachineIdle: kind = "idle"
+            case .cannotRunHere: kind = "cannot-run"
+            case .placedMachineHasOtherWork(let unit, let on): kind = "other:\(unit)@\(on)"
+            case .placedMachineCouldJoin(let unit): kind = "join:\(unit)"
+            case .gain(let g): kind = g == nil ? "gain:none" : "gain"
+            }
+            return "\(c.unit)@\(c.placedOn)=\(kind)"
+        }.joined(separator: "|")
+    }
+
+    /// 待たせた判断の1行(測る口。DR-259 が始めなかった理由を回帰のログから読む)。時刻は今からの秒
+    static func holdLine(_ trace: TargetSchedule.HoldTrace, now: Double, labels: [String]) -> String {
+        func label(_ m: Int) -> String { m < labels.count ? labels[m] : "#\(m)" }
+        func secs(_ ms: Double) -> String { String(format: "%+.1fs", (ms - now) / 1000) }
+        let parts = trace.candidates.map { c -> String in
+            let why: String
+            switch c.verdict {
+            case .placedMachineIdle: why = "\(label(c.placedOn)) is idle"
+            case .cannotRunHere: why = "this machine cannot run it"
+            case .placedMachineHasOtherWork(let unit, let on):
+                why = "\(label(c.placedOn)) can also run \(unit), placed on \(label(on))"
+            case .placedMachineCouldJoin(let unit): why = "\(label(c.placedOn)) could join \(unit)"
+            case .gain(let g): why = g.map { String(format: "starting now would gain %.1fs", $0 / 1000) }
+                ?? "starting now would get no scenario"
+            }
+            return "\(c.unit) (placed on \(label(c.placedOn)) at \(secs(c.placedAt))): \(why)"
+        }
+        let at = trace.reconsiderAt.map { "; reconsider at \(secs($0))" } ?? ""
+        return "[schedule] \(label(trace.machine)) waits — " + parts.joined(separator: "; ") + at
     }
 
     /// machine が、placedOn に placedAt[ms] から積まれた未着手の対象を startAt[ms] に先に始めると、待った場合より終わりがどれだけ早まるか

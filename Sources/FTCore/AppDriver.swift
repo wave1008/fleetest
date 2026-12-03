@@ -15,10 +15,15 @@ public struct LaunchTiming: Sendable {
     /// 起動させた後、**XCUITest ランナーがアプリを前面と見ないまま activate を頼んだ**
     /// (FastLaunchDriver。注記 `StepNote.launchActivatedBeforeForeground` の材料)
     public let activatedBeforeForeground: Bool
-    public init(actionMs: Int, waitMs: Int, activatedBeforeForeground: Bool = false) {
+    /// in-app の Simulator 起動で devicectl が 10004 を返し、アプリが居ず落ちた記録も無いと確かめてから simctl で起こし直した
+    /// (`InAppLauncher.unconfirmedLaunchFollowUp`。注記 `StepNote.launchRetriedAfterUnconfirmedProcess` の材料)
+    public let relaunchedAfterUnconfirmedLaunch: Bool
+    public init(actionMs: Int, waitMs: Int, activatedBeforeForeground: Bool = false,
+                relaunchedAfterUnconfirmedLaunch: Bool = false) {
         self.actionMs = actionMs
         self.waitMs = waitMs
         self.activatedBeforeForeground = activatedBeforeForeground
+        self.relaunchedAfterUnconfirmedLaunch = relaunchedAfterUnconfirmedLaunch
     }
 }
 

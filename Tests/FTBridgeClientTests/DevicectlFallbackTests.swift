@@ -24,6 +24,7 @@ final class DevicectlFallbackTests: XCTestCase {
           "devicectl device capture screenshot") m=$(cat "$d/mode-capture") ;;
           "devicectl device info displays") m=$(cat "$d/mode-displays" 2>/dev/null || echo fail) ;;
           "simctl get_app_container"*) m=$(cat "$d/mode-simctl" 2>/dev/null || echo ok) ;;
+          "simctl spawn "*) [ -f "$d/launchctl" ] && cat "$d/launchctl"; m=ok ;;
           *) m=ok ;;
         esac
         case "$m" in
@@ -130,5 +131,18 @@ final class DevicectlFallbackTests: XCTestCase {
         XCTAssertEqual(SimulatorActiveDisplay.remaining(until: now.addingTimeInterval(2), now: now), 2)
         XCTAssertNil(SimulatorActiveDisplay.remaining(until: now, now: now))
         XCTAssertNil(SimulatorActiveDisplay.remaining(until: now.addingTimeInterval(-1), now: now))
+    }
+
+    /// 10004 の後: launchctl にアプリが居なければ起こし直す・居れば起こし直さない(本物の `simctl spawn … launchctl list` の経路を通す)
+    func testUnconfirmedLaunchFollowUpReadsTheAppProcess() throws {
+        let bundle = "com.ftester.fallback-\(UUID().uuidString)"
+        try "123\t0\tcom.apple.SpringBoard\n".write(to: dir.appendingPathComponent("launchctl"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(InAppLauncher.followUpAfterUnconfirmedLaunch(udid: "U1", bundleID: bundle), .relaunch)
+        try "123\t0\tUIKitApplication:\(bundle)[a1b2][rb-legacy]\n"
+            .write(to: dir.appendingPathComponent("launchctl"), atomically: true, encoding: .utf8)
+        guard case .fail(let why) = InAppLauncher.followUpAfterUnconfirmedLaunch(udid: "U1", bundleID: bundle) else {
+            return XCTFail("居るアプリは起こし直さない")
+        }
+        XCTAssertTrue(why.contains("running"), why)
     }
 }

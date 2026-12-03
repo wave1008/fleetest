@@ -47,7 +47,7 @@ final class DevicectlUnknownDeviceTests: XCTestCase {
         XCTAssertNil(DevicectlErrorDomains.installedAppCount(fromInfoAppsJSON: #"{"result":{"apps":[{"bundleIdentifier":"a.b"}]}}"#, bundleID: "a"))
     }
 
-    /// 10004(pid を取れなかった)は「届いたか分からない」= 撃ち直さず失敗にする(到達待ちで救わない = 残った前のインスタンスが
+    /// 10004(pid を取れなかった)は `.unconfirmed`(扱いは `unconfirmedLaunchFollowUp`。到達待ちで救わない = 残った前のインスタンスが
     /// ready を答えて緑になる)。入れ子の 10004 は数えない
     func testLaunchDispositionOf10004IsUnconfirmed() {
         let verbatim = "ERROR: The process identifier of the launched application could not be determined. It may have already terminated."
@@ -73,5 +73,19 @@ final class DevicectlUnknownDeviceTests: XCTestCase {
     /// 上限の既定はリテラルで固定する(InAppLauncher.simulatorDevicectlLaunchTimeoutSeconds の doc)
     func testSimulatorLaunchTimeoutIsPinned() {
         XCTAssertEqual(InAppLauncher.simulatorDevicectlLaunchTimeoutSeconds, 120)
+    }
+
+    /// 10004 の後に起こし直すのは、アプリが居ないと答え落ちた記録も無いときだけ(居る・答えが無い・落ちた記録 = 届いたか分からないか届いた)
+    func testUnconfirmedLaunchRelaunchesOnlyWhenTheAppIsConfirmedAbsent() {
+        XCTAssertEqual(InAppLauncher.unconfirmedLaunchFollowUp(running: false, crashed: false), .relaunch)
+        for (running, crashed) in [(Bool?.some(true), false), (nil, false), (.some(false), true), (.some(true), true)] {
+            guard case .fail = InAppLauncher.unconfirmedLaunchFollowUp(running: running, crashed: crashed) else {
+                return XCTFail("running=\(String(describing: running)) crashed=\(crashed) は起こし直さない")
+            }
+        }
+    }
+
+    func testUnconfirmedLaunchCrashWindowIsPinned() {
+        XCTAssertEqual(InAppLauncher.unconfirmedLaunchCrashWindowSeconds, 10)
     }
 }

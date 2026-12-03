@@ -530,6 +530,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// **率が上がったら起動の遅いデバイス・高負荷**で、ランナー喪失の手前にいる
     case launchActivatedBeforeForeground = "launch-activated-before-foreground"
 
+    /// inapp-boost の Simulator 起動で devicectl が起こしたプロセスを確かめられず(CoreDeviceError 10004)、アプリのプロセスが
+    /// 居ない・落ちた記録も無いと確かめてから simctl で1回だけ起こし直した(DR-260)。**緑のままでも立つ**。率が上がったら devicectl の起動が
+    /// 届いていない回が多い
+    case launchRetriedAfterUnconfirmedProcess = "launch-retried-after-unconfirmed-process"
+
     /// `readMemo` のキーが**このテストのメモに無かった**(`""` を返した)。**どこで書かれたかは推測しない**(事実だけ)
     case memoKeyNotFound = "memo-key-not-found"
 
@@ -883,6 +888,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .launchActivatedBeforeForeground:
             return "the test runner did not see the app in the foreground after launching it, so it was"
                 + " asked to activate it anyway (which can make the runner relaunch the app)"
+        case .launchRetriedAfterUnconfirmedProcess:
+            return "devicectl could not determine the launched process (CoreDeviceError 10004); the app was not running"
+                + " and left no crash report, so it was launched once more with simctl"
         case .inAppTapOutsideHitArea:
             return "in-app operated the element directly, but a real touch at the centre of its frame"
                 + " lands on another view"

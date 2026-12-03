@@ -38,6 +38,12 @@ func clearAppDataReinstallRefusal(_ verdict: ReinstallPackageCheck, path: String
     }
 }
 
+/// 起動の内訳から立てる注記(launchApp / restartApp で共有。1つしか載せられないので、起こし直した事実を先に)
+func launchNote(_ timing: LaunchTiming?) -> StepNote? {
+    if timing?.relaunchedAfterUnconfirmedLaunch == true { return .launchRetriedAfterUnconfirmedProcess }
+    return timing?.activatedBeforeForeground == true ? .launchActivatedBeforeForeground : nil
+}
+
 /// アプリを起動する(引数省略時は実行プロファイルのアプリ)。url を渡すと「起動 → URL 配送」を
 /// 1ステップで行う(driver.openURL が再起動直後の warm な状態へそのまま届く)。
 /// **配送は最初の画面が描かれてから**(`StepExecutor.awaitInteractiveUI` / LaunchURLReadiness): in-app の
@@ -53,8 +59,7 @@ public func launchApp(_ appID: String? = nil, url: String? = nil,
                        launchTiming: { driver.lastLaunchTiming },
                        note: {
                            if deliveredBeforeUI { return .launchURLBeforeInteractiveUI }
-                           return driver.lastLaunchTiming?.activatedBeforeForeground == true
-                               ? .launchActivatedBeforeForeground : nil
+                           return launchNote(driver.lastLaunchTiming)
                        }) {
         try refuseBridgeItself(command: "launchApp", bundleID: bundle)
         try await driver.launch(bundleID: bundle)
@@ -112,10 +117,7 @@ public func restartApp(_ appID: String? = nil,
     let driver = core.driver
     core.performCustom(description: "restart \(bundle)", command: "restartApp", launchedBundleID: bundle, file: file, line: line,
                        launchTiming: { driver.lastLaunchTiming },
-                       note: {
-                           driver.lastLaunchTiming?.activatedBeforeForeground == true
-                               ? .launchActivatedBeforeForeground : nil
-                       }) {
+                       note: { launchNote(driver.lastLaunchTiming) }) {
         try refuseBridgeItself(command: "restartApp", bundleID: bundle)
         try? await driver.terminate()
         try await driver.launch(bundleID: bundle)
