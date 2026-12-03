@@ -688,6 +688,12 @@ extension StepExecutor {
             actsOnFallbackTreeThisStep = true
         }
 
+        // 要素0個の木の読み直し。XCUITest の木への切り替え(上の2つ)の後に置く(前に置くと、その木でしか解けない対象への切り替えが遅れる)
+        if resolved == nil, step.timeout == nil, !switchedToFallbackDriver, Self.treeIsEmptyForAbsence(snapshot) {
+            resolved = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: searchSwiped, composeSeen: &composeSeenInWait,
+                                                        phase: &phase, resolve: reresolve)
+        }
+
         // select は掴むだけ(撃たない)ので、スコープの容器が in-app の木で空の形だけ XCUITest の木の要素を掴む(DR-199。ref は撃たないので使わない)
         if resolved == nil, action == "select",
            let tree = await scopedPresenceTree(step: step, snapshot: snapshot, phase: &phase),
@@ -830,7 +836,7 @@ extension StepExecutor {
                 return StepOutcome(status: failed(
                     .notFound,
                     "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? "")
-                        + (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot)
+                        + (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
                             ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
                                                      hasScrollContainer: Self.hasScrollContainer(hintSnapshot)))
                                 + Self.scrollOffHint(step, in: hintSnapshot))
@@ -1977,24 +1983,5 @@ extension StepExecutor {
                            healedByFingerprint: healedByFingerprint,
                            driverFallback: Self.joinNotes(Self.joinNotes(driverFallback, ghostNote),
                                                           straddleNote))
-    }
-
-    /// typeDriver で始点・終点を取り直してドラッグする(ref はブリッジごとに別名前空間なので、
-    /// typeViaTypeDriver と同じ理由で両方とも撮り直す)。解決できなければ false(呼び出し側で再スロー)。
-    private func dragViaTypeDriver(_ td: AppDriver, step: FlowStep, endStep: FlowStep,
-                                   durationSeconds: Double,
-                                   phase: inout PhaseAccumulator) async throws -> Bool {
-        let clock = ContinuousClock()
-        var start = clock.now
-        let snapshot = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
-        guard let (from, _) = LocatorResolver.resolve(step: step, in: snapshot),
-              let (to, _) = LocatorResolver.resolve(step: endStep, in: snapshot) else { return false }
-        start = clock.now
-        try await td.drag(fromX: from.frame.centerX, fromY: from.frame.centerY,
-                          toX: to.frame.centerX, toY: to.frame.centerY,
-                          pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
-        phase.actionMs += Self.ms(clock.now - start)
-        return true
     }
 }

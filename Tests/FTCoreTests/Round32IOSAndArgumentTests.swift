@@ -22,8 +22,9 @@ final class Round32IOSAndArgumentTests: XCTestCase {
         XCTAssertNil(executor(isAndroid: false).nonTextInputPreflightRefusal(label, in: [label], action: "type"))
     }
 
+    /// 木に要素を1つ持たせる(要素0個の木は別の文 = `ModalScopeAttributionTests.testHintOnAnEmptyTreeDoesNotClaimWaitingWillNotHelp`)
     func testModalHintStatesOnlyWhatIsKnown() throws {
-        let snapshot = SnapshotResponse(sessionBundleID: "app", screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [],
+        let snapshot = SnapshotResponse(sessionBundleID: "app", screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [el("button")],
                                         truncatedCount: 0, modalScope: ModalScopeCover(
                                             droppedCount: 1, frames: [FTRect(x: 8, y: 415, width: 386, height: 450)]))
         let hint = try XCTUnwrap(StepExecutor.modalScopeHint(snapshot))

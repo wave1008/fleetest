@@ -54,7 +54,9 @@ exist("#total"); textStartsWith("Total")
 
 Element lookups retry until a timeout instead of failing on the first miss:
 
-- **Operations (`tap`, `type`, …)**: default `waitSeconds:` is about 0.7 seconds.
+- **Operations (`tap`, `type`, …)**: default `waitSeconds:` is about 0.7 seconds. If the screen's element
+  information still has no elements at all at the end (for example while a menu is still closing), the lookup
+  keeps reading for up to `defaultTimeout` more.
 - **`select` and assertion commands (`exist`, `textIs`, …)**: default `waitSeconds:` is 5
   seconds (the run profile's `defaultTimeout`).
 

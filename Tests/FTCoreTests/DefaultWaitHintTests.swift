@@ -6,8 +6,13 @@ import XCTest
 
 final class DefaultWaitHintTests: XCTestCase {
 
+    /// 対象の無い画面。要素は対象と無関係の1つだけ持たせる(要素0個の木は別の規則 = 既定の待ちの上限まで読み直し、
+    /// 失敗文は「0 要素だった」事実を言う。`ModalScopeAttributionTests`)
     private func emptyScreenExecutor() -> StepExecutor {
-        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
+        let other = ElementInfo(ref: 1, type: "button", identifier: "tab_home", label: "ホーム",
+                                value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 0, y: 548, width: 134, height: 62), depth: 1)
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[other]])
         return StepExecutor(driver: driver, typeDriver: nil, isAndroid: false, tunables: RunTunables(),
                             uiFramework: .uikit)
     }

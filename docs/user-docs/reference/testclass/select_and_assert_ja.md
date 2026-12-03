@@ -52,7 +52,8 @@ exist("#total"); textStartsWith("合計")
 
 要素の解決は、最初の1回で失敗させるのではなく、タイムアウトまでリトライします。
 
-- **操作系(`tap` / `type` など)**: 既定の `waitSeconds:` は約 0.7 秒。
+- **操作系(`tap` / `type` など)**: 既定の `waitSeconds:` は約 0.7 秒。ただし画面の要素の情報が1つも取れないまま終わったとき
+  (メニューを閉じる途中など)は、さらに最長 `defaultTimeout` 取り直します。
 - **`select` と検証系(`exist` / `textIs` など)**: 既定の `waitSeconds:` は 5 秒
   (実行プロファイルの `defaultTimeout`)。
 

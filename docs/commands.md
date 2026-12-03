@@ -45,7 +45,7 @@ docs/user-docs/reference/testclass/testcode_structure_ja.md と docs/user-docs/r
 
 | コマンド | 省略時 |
 |---|---|
-| `tap` / `type` / `clearInput` / `doubleTap` / ジェスチャ系(セレクタあり) | 約 0.7 秒(ロケータ解決の再試行) |
+| `tap` / `type` / `clearInput` / `doubleTap` / ジェスチャ系(セレクタあり) | 約 0.7 秒(ロケータ解決の再試行)。**読んだ画面の要素情報が0個のまま終わったら**、さらに最長 `defaultTimeout` 読み直す(メニューを閉じる途中などに一時的に空になる。inapp-boost で XCUITest の木から解けたときは待たない) |
 | `select` / `exist` / `notExist` / `countIs` / テキスト・値・状態の検証 / `existImage` | 実行プロファイルの `defaultTimeout`(既定 5 秒) |
 | `findImage` / `ifCanSelect` / `repeatWhileCanSelect` | 0(今の画面を1回だけ見る) |
 | `waitForDisplay` / `waitForClose` / `waitForSettle` / `appIs` | 15 秒 |

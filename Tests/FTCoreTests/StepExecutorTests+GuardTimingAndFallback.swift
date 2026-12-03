@@ -773,10 +773,14 @@ extension StepExecutorTests {
     }
 
     /// 回帰ガード: step.timeout が nil(省略)のときアクションは従来どおり
-    /// 初回+3回リトライ(計4回スナップショット)のまま変わらないこと
+    /// 初回+3回リトライ(計4回スナップショット)のまま変わらないこと。
+    /// 木は対象と無関係の要素を1つ持たせる(要素0個の木は既定の待ちの上限まで読み直す。別の規則)
     func testNilTimeoutKeepsLegacyThreeRetries() async throws {
         let log = CallLog()
-        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[]])
+        let other = ElementInfo(ref: 1, type: "button", identifier: "tab_home", label: "ホーム",
+                                value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 0, y: 548, width: 134, height: 62), depth: 1)
+        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[other]])
         let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
         let step = FlowStep(action: "select", locator: FlowLocator(id: "target"))
 

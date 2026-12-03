@@ -138,7 +138,10 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
     }
 
     func testRefusalSaysNothingWasSwipedAndKeepsTheModalHint() {
-        let tree = snapshot([], modalScope: ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)]))
+        // ダイアログの中身を1つ持たせる(要素0個の木は別の文 = `ModalScopeAttributionTests`)
+        let button = ElementInfo(ref: 1, type: "button", identifier: "btn_ok", label: "OK", value: nil, placeholder: nil, enabled: true,
+                                 frame: FTRect(x: 100, y: 440, width: 100, height: 44), depth: 2)
+        let tree = snapshot([button], modalScope: ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)]))
         let text = ScrollSearchVerdict.modalStartRefusal(locator: "#btn", container: nil, scrollables: [],
                                                          modalHint: StepExecutor.modalScopeHint(tree) ?? "")
         XCTAssertTrue(text.contains("nothing was swiped"), text)

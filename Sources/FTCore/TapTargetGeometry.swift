@@ -1219,7 +1219,12 @@ public enum TapTargetGeometry {
             let name = elements.first { $0.scrollable == true && $0.frame == outer }.map(describe) ?? "the list around it"
             let cy = element.frame.centerY, cx = element.frame.centerX
             let scroll = cy < outer.y ? ".up" : cy > outer.y + outer.height ? ".down" : cx < outer.x ? ".left" : ".right"
-            return ("the outer scrolling list \(name), which clips it", scroll)
+            // 枠を添えるのは事実の記録(遷移の直後にだけ低率で出る断りで、断った回の木は残らない)
+            func rect(_ r: FTRect) -> String {
+                func n(_ v: Double) -> String { v.isFinite ? String(Int(saturating: v.rounded())) : "?" }
+                return "(\(n(r.x)),\(n(r.y)) \(n(r.width))x\(n(r.height)))"
+            }
+            return ("the outer scrolling list \(name) at \(rect(outer)), which clips it (the target is at \(rect(element.frame)))", scroll)
         }
         if paintOrderIsReal, let finger = searchFinger,
            let bar = edgeBarCoveringCentre(element, in: elements, screen: screen, safeAreaTop: safeAreaTop, finger: finger) {

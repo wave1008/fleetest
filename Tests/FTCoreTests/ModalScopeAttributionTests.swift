@@ -18,13 +18,106 @@ final class ModalScopeAttributionTests: XCTestCase {
     }
 
     func testHintNamesTheModalAndDoesNotSuggestWaitingOrKeyboard() throws {
-        let hint = try XCTUnwrap(StepExecutor.modalScopeHint(snapshot(scope: ModalScopeCover(
-            droppedCount: 3, frames: [FTRect(x: 20, y: 300, width: 362, height: 200)]))))
+        var withContent = snapshot(scope: ModalScopeCover(
+            droppedCount: 3, frames: [FTRect(x: 20, y: 300, width: 362, height: 200)]))
+        withContent.elements = [ElementInfo(ref: 1, type: "button", identifier: "btn_ok", label: "OK", value: nil, placeholder: nil,
+                                            enabled: true, frame: FTRect(x: 40, y: 420, width: 100, height: 44), depth: 2)]
+        let hint = try XCTUnwrap(StepExecutor.modalScopeHint(withContent))
         XCTAssertTrue(hint.contains("(20,300 362x200)"))
         XCTAssertTrue(hint.contains("3 element group(s)"))
         XCTAssertTrue(hint.contains("close the modal"))
         XCTAssertTrue(hint.contains("waiting will not bring"))
         XCTAssertFalse(hint.lowercased().contains("hidekeyboard"))
+    }
+
+    /// 木が 0 要素のときは「閉じろ・待っても戻らない」と言わない(実測: メニューを閉じる間の約 1.2 秒だけこの形で、その後は申告ごと消えた)
+    func testHintOnAnEmptyTreeDoesNotClaimWaitingWillNotHelp() throws {
+        let hint = try XCTUnwrap(StepExecutor.modalScopeHint(snapshot(scope: ModalScopeCover(
+            droppedCount: 3, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)]))))
+        XCTAssertTrue(hint.contains("0 elements"), hint)
+        XCTAssertTrue(hint.contains("3 element group(s)"), hint)
+        XCTAssertFalse(hint.contains("waiting will not bring"), hint)
+        XCTAssertFalse(hint.contains("close the modal"), hint)
+    }
+
+    /// 既定の探し直し(約 0.7 秒)の間ずっと木が 0 要素でも、既定の待ちの上限までは読み直して押す(実測の形:
+    /// 項目を選んだ後の約 1.1〜1.3 秒は 0 要素 + modalScope、その後に木が戻る)
+    func testDefaultRetryKeepsReadingWhileTheTreeIsEmpty() async {
+        let target = ElementInfo(ref: 7, type: "button", identifier: "btn_open_menu", label: "メニューを開く", value: nil,
+                                 placeholder: nil, enabled: true, frame: FTRect(x: 16, y: 200, width: 200, height: 44), depth: 2)
+        let driver = EmptyThenTreeDriver(emptyFor: .milliseconds(1300), filled: [target],
+                                         modal: ModalScopeCover(droppedCount: 3, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)]))
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 10))
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_open_menu")))
+        if case .failed(let text) = outcome.status { XCTFail(text) }
+        XCTAssertEqual(driver.tappedRefs.value, [7])
+    }
+
+    /// 上限まで空のままなら押さずに失敗する(空の木を「押せた」にしない)
+    func testDefaultRetryGivesUpAtTheDefaultTimeoutWhenTheTreeStaysEmpty() async {
+        let driver = EmptyThenTreeDriver(emptyFor: .seconds(60), filled: [], modal: nil)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 1.5))
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_open_menu")))
+        guard case .failed(let text) = outcome.status else { return XCTFail("failed を期待: \(outcome.status)") }
+        // 上限まで空なら「待て」と言わず、要素が0個だった事実を言う
+        XCTAssertTrue(text.contains("0 elements at every read"), text)
+        XCTAssertFalse(text.contains("add waitSeconds"), text)
+        let elapsed = clock.now - start
+        XCTAssertGreaterThanOrEqual(elapsed, .milliseconds(1400))
+        // 上限(1.5 秒)で打ち切る: 既定の探し直し約 0.7 秒 + 上限 1.5 秒 + 撮影と backoff の端数。並列のテストの負荷に余裕を取って 10 秒
+        // (打ち切りが外れると 60 秒の空の窓まで読み続けるので、この余裕でも外れは見分けられる)
+        XCTAssertLessThan(elapsed, .seconds(10))
+        XCTAssertEqual(driver.tappedRefs.value, [])
+    }
+
+    /// inapp-boost: in-app の木が空でも、XCUITest の木で解ける対象は待たずにそちらで押す(空の木の待ちは切り替えの後ろ)
+    func testEmptyInAppTreeDoesNotDelayTheXCUITestFallback() async {
+        let alertButton = ElementInfo(ref: 3, type: "button", identifier: nil, label: "許可", value: nil, placeholder: nil,
+                                      enabled: true, frame: FTRect(x: 100, y: 500, width: 200, height: 44), depth: 2)
+        let inApp = EmptyThenTreeDriver(emptyFor: .seconds(60), filled: [], modal: nil)
+        let xcuitest = EmptyThenTreeDriver(emptyFor: .zero, filled: [alertButton], modal: nil)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let outcome = await StepExecutor(driver: inApp, fallbackDriver: xcuitest, isAndroid: false,
+                                         tunables: RunTunables(defaultTimeout: 30))
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "許可")))
+        if case .failed(let text) = outcome.status { XCTFail(text) }
+        XCTAssertEqual(xcuitest.tappedRefs.value, [3])
+        // 空の木の待ち(30 秒)を払っていない。既定の探し直し約 0.7 秒 + 端数に、並列のテストの負荷の余裕を取って 10 秒
+        XCTAssertLessThan(clock.now - start, .seconds(10))
+    }
+
+    private final class EmptyThenTreeDriver: AppDriver, @unchecked Sendable {
+        // 不変条件: 可変の状態は LockedValue の中だけ
+        let started = ContinuousClock.now
+        let emptyFor: Duration
+        let filled: [ElementInfo]
+        let modal: ModalScopeCover?
+        let tappedRefs = LockedValue<[Int]>([])
+        init(emptyFor: Duration, filled: [ElementInfo], modal: ModalScopeCover?) {
+            self.emptyFor = emptyFor; self.filled = filled; self.modal = modal
+        }
+        func status() async throws -> StatusResponse {
+            StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
+        }
+        func install(packagePath: String) async throws -> String? { nil }
+        func uninstall(bundleID: String) async throws {}
+        func isAppForeground(bundleID: String) async throws -> Bool { true }
+        func launch(bundleID: String) async throws {}
+        func snapshot() async throws -> SnapshotResponse {
+            let empty = ContinuousClock.now - started < emptyFor
+            return SnapshotResponse(sessionBundleID: "app", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                    elements: empty ? [] : filled, truncatedCount: 0, modalScope: empty ? modal : nil)
+        }
+        func tap(ref: Int) async throws { tappedRefs.withLock { $0.append(ref) } }
+        func tap(x: Double, y: Double) async throws {}
+        func type(ref: Int?, text: String) async throws {}
+        func swipe(_ direction: FTSwipeDirection) async throws {}
+        func press(ref: Int, duration: Double) async throws {}
+        func screenshot() async throws -> Data { Data() }
+        func terminate() async throws {}
     }
 
     func testNoHintWithoutTheReport() {

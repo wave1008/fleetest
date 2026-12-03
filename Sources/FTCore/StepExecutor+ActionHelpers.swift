@@ -252,4 +252,48 @@ extension StepExecutor {
             return true
         }
     }
+
+    /// **要素0個の木は「無い」の根拠にしない**(`treeIsEmptyForAbsence` と同じ規則・上限も同じ既定の待ち `defaultTimeout`)。
+    /// `waitSeconds:` 省略の操作が既定の探し直しを終えても木が空のときだけ呼ぶ(指定した待ちは呼び手のループが期限まで読む)。
+    /// 実測(E2EX-iOS の SwiftUI の Menu・inapp-boost): 項目を選んだ後の約 1.1〜1.3 秒、in-app の木は 0 要素で modalScope だけを
+    /// 申告し(3/3)、既定の約 0.7 秒の探し直しはその窓の中で失敗を確定させていた。戻り値は最後の木での解決(nil = 解けない)
+    func rereadWhileTreeIsEmpty(_ snapshot: inout SnapshotResponse, searchSwiped: Bool, composeSeen: inout Bool,
+                                phase: inout PhaseAccumulator,
+                                resolve: (SnapshotResponse) -> (ElementInfo, FlowLocator?)?) async throws -> (ElementInfo, FlowLocator?)? {
+        let clock = ContinuousClock()
+        var backoff = PollBackoff()
+        let deadline = clock.now.advanced(by: .seconds(tunables.defaultTimeout))
+        var resolved: (ElementInfo, FlowLocator?)?
+        while resolved == nil, Self.treeIsEmptyForAbsence(snapshot), clock.now < deadline {
+            var start = clock.now
+            try await Task.sleep(for: backoff.nextDelay())
+            phase.waitMs += Self.ms(clock.now - start)
+            start = clock.now
+            snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: searchSwiped, composeSeen: composeSeen))
+            composeSeen = composeSeen || ElementRenderer.containsCompose(snapshot.elements)
+            phase.snapshotMs += Self.ms(clock.now - start)
+            try await dismissInterruption(in: &snapshot, phase: &phase)
+            resolved = resolve(snapshot)
+        }
+        return resolved
+    }
+
+    /// typeDriver で始点・終点を取り直してドラッグする(ref はブリッジごとに別名前空間なので、
+    /// typeViaTypeDriver と同じ理由で両方とも撮り直す)。解決できなければ false(呼び出し側で再スロー)。
+    func dragViaTypeDriver(_ td: AppDriver, step: FlowStep, endStep: FlowStep,
+                                   durationSeconds: Double,
+                                   phase: inout PhaseAccumulator) async throws -> Bool {
+        let clock = ContinuousClock()
+        var start = clock.now
+        let snapshot = try await td.snapshot()
+        phase.snapshotMs += Self.ms(clock.now - start)
+        guard let (from, _) = LocatorResolver.resolve(step: step, in: snapshot),
+              let (to, _) = LocatorResolver.resolve(step: endStep, in: snapshot) else { return false }
+        start = clock.now
+        try await td.drag(fromX: from.frame.centerX, fromY: from.frame.centerY,
+                          toX: to.frame.centerX, toY: to.frame.centerY,
+                          pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
+        phase.actionMs += Self.ms(clock.now - start)
+        return true
+    }
 }

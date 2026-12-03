@@ -730,6 +730,12 @@ extension StepExecutor {
         let frames = scope.frames.prefix(2).map { "(\(Int(saturating: $0.x)),\(Int(saturating: $0.y)) \(Int(saturating: $0.width))x\(Int(saturating: $0.height)))" }
             .joined(separator: ", ")
         let samples = scope.droppedSamples.isEmpty ? "" : " (" + scope.droppedSamples.joined(separator: "; ") + ")"
+        // 木が 0 要素なら「待っても戻らない」と言わない: 実測(E2EX-iOS の SwiftUI の Menu)ではメニューを閉じる間の約 1.2 秒だけこの形で、その後は申告ごと消えた
+        if snapshot.elements.isEmpty {
+            return " — the screen tree had 0 elements at the last read, while a modal view or popup layer\(frames.isEmpty ? "" : " at \(frames)")"
+                + " was reported to leave \(scope.droppedCount) element group(s) out of the tree\(samples); a menu or transition that is"
+                + " still closing reads this way, so nothing on the screen could be checked"
+        }
         return " — a modal view or popup layer\(frames.isEmpty ? "" : " at \(frames)") is open and left \(scope.droppedCount) element group(s) out of"
             + " the tree\(samples); if the target is behind it, close the modal (dismiss the dialog) first — waiting will not bring back"
             + " what is behind it"
