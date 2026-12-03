@@ -20,9 +20,13 @@ extension StepExecutor {
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
            let twin = Self.sameElement(element, in: tree.elements),
            let child = LinkTextLocator.treeChild(linkText: linkText, element: twin, in: tree.elements) {
-            // 折り返したリンクの子の枠は2行の外接矩形で、中心は行間に落ちうる = XCTest の押す点を聞く(取れなければ中心)
-            let hit = await Self.linkHitPoint(child: child, in: tree.elements, via: td)
-            let found = hit.map { LinkTextLocator.Point(x: $0.x, y: $0.y, source: .tree) } ?? LinkTextLocator.centrePoint(of: child)
+            // 折り返したリンクの子の枠は2行の外接矩形で、中心は行間に落ちうる = XCTest の押す点を聞く → 中心と同じなら段落の他の片を引いた残り
+            // (`uncoveredPoint`)→ どちらも無ければ中心
+            let answer = await Self.linkHitAnswer(child: child, in: tree.elements, via: td)
+            let hit = answer.point
+            let uncovered = hit == nil && answer.hittable && LinkTextLocator.maybeWrapped(child)
+                ? LinkTextLocator.uncoveredPoint(of: child, paragraph: twin, in: tree.elements, scale: td.pointScale) : nil
+            let found = hit.map { LinkTextLocator.Point(x: $0.x, y: $0.y, source: .tree) } ?? uncovered ?? LinkTextLocator.centrePoint(of: child)
             if let refusal = Self.linkTextPointCoverRefusal(x: found.x, y: found.y, snapshot: snapshot) {
                 return StepOutcome(status: failed(.notFound,
                     "cannot tap the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)): \(refusal)"))
@@ -33,19 +37,26 @@ extension StepExecutor {
             phase.actionMs += Self.ms(clock.now - start)
             return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
                 "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))"
-                    + (hit != nil ? Self.linkHitPointNote : Self.linkCentreNote),
+                    + (hit != nil ? Self.linkHitPointNote : uncovered != nil ? Self.linkUncoveredNote : Self.linkCentreNote),
                 "sent via XCUITest"))
         }
         // 主の木で決まった点でも、子の枠が1行の高さに収まらないとき(折り返したかもしれない)だけ、アプリの XCUITest の木の同じ子で
         // XCTest の押す点を聞き直す。1行のリンクでは木も照会も増やさない(Android は XCTest が無い)
-        var xcuitestHit = false
+        // XCUITest の木で同じ子を引け、押せると答えた点が中心と同じなら、主の木で段落の前後の片を引いた残り(`uncoveredPoint`)。
+        // 木を読めない・同じ子を引けない・押せないと答えた・xcuitest モード(typeDriver なし)は中心
+        var xcuitestHit = false, uncoveredHit = false
         if let primary = point, primary.source == .tree, let child = primaryChild, LinkTextLocator.maybeWrapped(child),
            !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
-           let twin = Self.sameElement(child, in: tree.elements),
-           let hit = await Self.linkHitPoint(child: twin, in: tree.elements, via: td) {
-            point = LinkTextLocator.Point(x: hit.x, y: hit.y, source: .tree)
-            xcuitestHit = true
+           let twin = Self.sameElement(child, in: tree.elements) {
+            let answer = await Self.linkHitAnswer(child: twin, in: tree.elements, via: td)
+            if let hit = answer.point {
+                point = LinkTextLocator.Point(x: hit.x, y: hit.y, source: .tree)
+                xcuitestHit = true
+            } else if answer.hittable, let free = LinkTextLocator.uncoveredPoint(of: child, paragraph: element, in: snapshot.elements, scale: driver.pointScale) {
+                point = free
+                uncoveredHit = true
+            }
         }
         // どちらの木にも無くて OCR が要るのに OCR が使えない環境(macOS 26)は、撮る前に断る(「読めなかった」と言わない)
         if point == nil, !OCRSupport.isSupported {
@@ -159,7 +170,8 @@ extension StepExecutor {
         return StepOutcome(status: tapped.status,
                            driverFallback: Self.joinNotes(notes,
                                "link text \"\(linkText)\" located by \(point.source.rawValue)"
-                                   + " at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))",
+                                   + " at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))"
+                                   + (uncoveredHit ? Self.linkUncoveredNote : ""),
                                tapped.driverFallback, waitedFact, unsettledFact))
     }
 

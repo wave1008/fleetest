@@ -179,4 +179,86 @@ final class LinkTextLocatorTests: XCTestCase {
         XCTAssertEqual(StepExecutor.sameElement(noID, in: [el(20, nil, "本文", FTRect(x: 16.5, y: 400, width: 370, height: 40))])?.ref, 20)
         XCTAssertNil(StepExecutor.sameElement(noID, in: [el(20, nil, "別", FTRect(x: 16, y: 400, width: 370, height: 40))]), "ラベルが違えば引かない")
     }
+
+    // MARK: - uncoveredPoint(折り返したリンクの外接矩形から段落の他の片を引いた残り。Flutter の iOS で測った枠)
+
+    private func span(_ ref: Int, _ label: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, depth: Int = 9) -> ElementInfo {
+        ElementInfo(ref: ref, type: "staticText", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: x, y: y, width: w, height: h), depth: depth)
+    }
+
+    /// 前後の片が2行目の後ろと1行目の前を占める形: 1行目の、前の片の後ろの片(上端に接する)の左端から1行の高さぶんの中心
+    func testUncoveredPointOfAWrappedLinkIsOnItsFirstLine() {
+        let post = span(10, "", 16, 329, 370, 74, depth: 8)
+        let link = span(13, "https://example.com/a", 12, 328, 266, 77)
+        let tree = [post, span(11, "@alice", 12, 328, 88, 40), span(12, " さんが ", 91, 328, 101, 40), link,
+                    span(14, " を共有しました", 194, 365, 194, 40)]
+        let p = LinkTextLocator.uncoveredPoint(of: link, paragraph: post, in: tree, scale: 1)
+        XCTAssertEqual(p.map { [$0.x, $0.y] }, [210.5, 346.5])
+    }
+
+    /// 次の片が折り返して2行目を丸ごと覆う形(「プライバシーポリシー」): 1行目の後ろの片の中心
+    func testUncoveredPointWhenTheNextSpanAlsoWraps() {
+        let terms = span(4, "", 16, 197, 370, 108, depth: 8)
+        let link = span(8, "プライバシーポリシー", 12, 198, 363, 70)
+        let tree = [terms, span(5, "続行すると", 12, 198, 136, 34), span(6, "利用規約", 139, 198, 111, 34), span(7, "と", 241, 198, 34, 34),
+                    link, span(9, "に同意したものとみなされます。", 12, 234, 365, 70)]
+        let p = LinkTextLocator.uncoveredPoint(of: link, paragraph: terms, in: tree, scale: 1)
+        XCTAssertEqual(p.map { [$0.x, $0.y] }, [292, 215])
+    }
+
+    /// 段落の最後のリンク(後ろに片が無い): 最後の行の帯(字の後ろの空白を含む)は使わず、1行目の前の片の後ろ
+    func testUncoveredPointIgnoresTheLastLineBandWhenNothingFollowsTheLink() {
+        let para = span(1, "", 12, 198, 365, 70, depth: 8)
+        let link = span(3, "https://example.com/long/a", 12, 198, 365, 70)
+        let p = LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, span(2, "詳しくは ", 12, 198, 100, 34), link], scale: 1)
+        XCTAssertEqual(p.map { [$0.x, $0.y] }, [129, 215])
+    }
+
+    /// 2行目の途中から始まるリンク: 前の行の片が上端に 3pt 重なっても(床より薄い)引かず、リンクの1行目の前の片の後ろを選ぶ
+    func testUncoveredPointIgnoresThinOverlapsFromTheLineAbove() {
+        let para = span(1, "", 12, 328, 366, 114, depth: 8)
+        let link = span(3, "https://example.com/a", 12, 365, 366, 77)
+        let tree = [para, span(2, "@alice さんが今日", 12, 328, 366, 40), span(4, "共有: ", 12, 365, 150, 40), link,
+                    span(5, " を共有しました", 100, 402, 288, 40)]
+        let p = LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: tree, scale: 1)
+        XCTAssertEqual(p.map { [$0.x, $0.y] }, [180.5, 383.5])
+    }
+
+    /// リンクだけを子に出す木(地の文「続行すると」「と」が木に無い): 1行目の片の左が隙間なく埋まらない = 地の文を押しうるので nil(中心)
+    func testUncoveredPointIsNilWhenThePlainTextIsNotInTheTree() {
+        let terms = span(4, "", 16, 197, 370, 108, depth: 8)
+        let link = span(8, "プライバシーポリシー", 12, 198, 363, 70)
+        let tree = [terms, span(6, "利用規約", 139, 198, 111, 34), link]
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: terms, in: tree, scale: 1))
+    }
+
+    /// リンクだけを子に出す木: 直前の片がリンク(地の文「と」が木に無い)・リンクが行の始まりで段落に地の文の片が無い = nil(中心)
+    func testUncoveredPointNeedsPlainTextInTheTree() {
+        func link(_ ref: Int, _ label: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "link", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: y, width: w, height: h), depth: 9)
+        }
+        let para = span(1, "", 12, 198, 366, 108, depth: 8)
+        let privacy = link(3, "プライバシーポリシー", 12, 198, 363, 70)
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: privacy, paragraph: para,
+                                                    in: [para, link(2, "利用規約", 12, 198, 111, 34), privacy], scale: 1))
+        let first = link(4, "privacy policy that wraps", 12, 198, 363, 70)
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: first, paragraph: para,
+                                                    in: [para, first, link(5, "terms", 200, 234, 80, 34)], scale: 1))
+        // 同じ形でも地の文の片が木にあれば、行の始まりのリンクの1行目
+        XCTAssertNotNil(LinkTextLocator.uncoveredPoint(of: first, paragraph: para,
+                                                       in: [para, first, span(6, " and ", 120, 234, 80, 34)], scale: 1))
+    }
+
+    /// 枠に掛かる片が無い(リンクだけの段落)・残りが床(8pt)より薄い・子を丸ごと含む入れ物は引かない = nil(呼び手は中心)
+    func testUncoveredPointIsNilWithoutOverlappingSpansOrWithOnlyThinRemains() {
+        let para = span(1, "", 0, 100, 400, 80, depth: 8)
+        let link = span(2, "link", 10, 100, 300, 60)
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, link], scale: 1))
+        let wrapper = span(3, "", 0, 100, 400, 70)
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, wrapper, link], scale: 1))
+        let almostAll = span(4, "rest", 10, 100, 300, 53)
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, link, almostAll], scale: 1))
+    }
 }

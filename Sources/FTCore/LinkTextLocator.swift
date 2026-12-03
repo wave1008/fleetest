@@ -72,6 +72,52 @@ public enum LinkTextLocator {
 
     public static func maybeWrapped(_ child: ElementInfo) -> Bool { child.frame.height > wrapSuspectMinHeight }
 
+    /// 折り返した子の枠(行をまたぐ外接矩形)の中で、この子の文字だけが描かれている点。XCTest の押す点が中心と同じときに使う
+    /// (外接矩形の中心は行間や前後の片に落ちる)。同じ段落の前後の文字の片(文字を持つ子孫。この子の祖先・子孫は除く)の枠を引き、
+    /// **残りのうち子の枠の上端に接する最も右の片**(1行目 = 最後の前の片の後ろから折り返しまでは必ずこの子の文字)の、
+    /// **左端から1行の高さぶん**の中心を返す(片の右は外接矩形の右端まで伸び、1行目の字がそこまで届かないことがある)。左から右へ書く文字だけを想定する。
+    /// **地の文が木に出ている証拠があるときだけ**使う(リンクだけを子に出す木では、片の左端が木に無い地の文の字になりうる):
+    /// 片の直前の片(行の中で最も右に届く片)がリンクでない文字の片で、片の左が行の始まりから片で隙間なく埋まっていること。
+    /// 直前に片が無い(リンクが行の始まり)なら、段落にリンクでない文字の片が1つはあること。
+    /// 下の片は使わない(最後の行は、後ろに片が無いと字の後ろの空白まで残る)。行の高さは段落の文字の片の高さの最小(1行の片)。
+    /// 前の片が折り返して1行目を丸ごと覆う形は上端に接する片が残らず nil。
+    /// **重なり・隙間が床より薄いものは数えない**(片の枠は隣の行・隣の片と数 pt 重なる)。
+    /// 当てはまらなければ nil = 呼び手は中心を押す。子の枠を丸ごと含む相手(入れ物)は引かない。
+    /// 床は `TapTargetGeometry.minimumVisibleTapExtent` × scale(木の単位へ換算。新しい定数は置かない・scale に既定値を置かない)
+    public static func uncoveredPoint(of child: ElementInfo, paragraph: ElementInfo, in elements: [ElementInfo], scale: Double) -> Point? {
+        let floor = TapTargetGeometry.minimumVisibleTapExtent * scale
+        let lineage = TapTargetGeometry.lineage(of: child, in: elements)
+        let texts = LocatorResolver.scopeDescendants(of: paragraph, in: elements).filter { other in
+            !lineage.contains(other.ref) && other.frame.width > 0 && other.frame.height > 0
+                && [other.label, other.value].contains { !($0 ?? "").isEmpty }
+                && !TapTargetGeometry.contains(other.frame, child.frame)
+        }
+        let spans = texts.filter { ScrollGeometry.intersection($0.frame, child.frame).map { min($0.width, $0.height) >= floor } == true }
+        guard !spans.isEmpty, let lineHeight = texts.map(\.frame.height).min() else { return nil }
+        var pieces = [child.frame]
+        for span in spans { pieces = pieces.flatMap { TapTargetGeometry.subtract(span.frame, from: $0) } }
+        guard let best = pieces.filter({ $0.y - child.frame.y < floor && min($0.width, $0.height) >= floor })
+            .max(by: { $0.x < $1.x }) else { return nil }
+        let side = min(best.height, lineHeight)
+        // 片の行(1行目の帯)で、左にある文字の片が行の始まりから片の左端まで隙間なく続くか
+        let band = (top: best.y, bottom: best.y + side)
+        let onLine = texts.filter { min($0.frame.y + $0.frame.height, band.bottom) - max($0.frame.y, band.top) >= floor && $0.frame.x < best.x }
+        let lineStart = min(child.frame.x, onLine.map(\.frame.x).min() ?? child.frame.x)
+        var reach = lineStart
+        for span in onLine.sorted(by: { $0.frame.x < $1.frame.x }) {
+            guard span.frame.x - reach < floor else { return nil }
+            reach = max(reach, span.frame.x + span.frame.width)
+        }
+        guard best.x - reach < floor else { return nil }
+        let isPlainText = { (e: ElementInfo) in e.type != "link" }
+        if let before = onLine.max(by: { $0.frame.x + $0.frame.width < $1.frame.x + $1.frame.width }) {
+            guard isPlainText(before) else { return nil }
+        } else {
+            guard texts.contains(where: isPlainText) else { return nil }
+        }
+        return Point(x: best.x + min(best.width, side) / 2, y: best.y + side / 2, source: .tree)
+    }
+
     /// `text` の中で `linkText` が最初に現れる範囲。OCR の候補文字列の添字を返すので、**正規化した文字列では
     /// なく原文で探す**(`boundingBox(for:)` は候補の添字を要る)。大小・全半角の違いは吸う
     public static func range(of linkText: String, in text: String) -> Range<String.Index>? {

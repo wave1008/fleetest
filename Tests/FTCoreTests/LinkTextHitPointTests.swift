@@ -74,6 +74,49 @@ final class LinkTextHitPointTests: XCTestCase {
         XCTAssertEqual(p3.coordinateTaps.map { [$0.x, $0.y] }, [[192.5, 209]])
     }
 
+    /// DR-257 の追補(Flutter の iOS・AX の文字サイズで測った枠): XCTest の押す点が外接矩形の中心と同じ(= 聞いても nil)とき、段落の前後の片を
+    /// 引いた残りの中心を押す。中心 (145,366.5) は前の片「 さんが 」の枠の中 = in-app はそちらを activate して link=none だった
+    func testWrappedLinkWithoutAHitPointPressesThePartNoOtherSpanCovers() async {
+        func el(_ ref: Int, _ type: String, _ id: String?, _ label: String?, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ depth: Int) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: y, width: w, height: h), depth: depth)
+        }
+        let post = el(10, "other", "txt_post", nil, 16, 329, 370, 74, 8)
+        let spans = [el(11, "link", nil, "@alice", 12, 328, 88, 40, 9), el(12, "staticText", nil, " さんが ", 91, 328, 101, 40, 9),
+                     el(13, "link", nil, "https://example.com/a", 12, 328, 266, 77, 9), el(14, "staticText", nil, " を共有しました", 194, 365, 194, 40, 9)]
+        // Simulator の答え = 押す点が外接矩形の中心そのもの。押せると答えて点が無い回も同じ
+        func run(inApp: [ElementInfo], xcuitest: [ElementInfo], hitPoint: (x: Double, y: Double)? = (145, 366.5)) async -> (StepOutcome, HitPointFakeDriver, FakeAppDriver) {
+            let primary = FakeAppDriver(name: "inapp", log: CallLog(), snapshotElements: [inApp])
+            let td = HitPointFakeDriver(elements: xcuitest, answer: .hittable(true), hitPoint: hitPoint)
+            let executor = StepExecutor(driver: primary, typeDriver: td, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+            executor.launchedBundleID = "com.example.links"
+            var step = FlowStep(action: "tap", locator: FlowLocator(id: "txt_post"))
+            step.linkText = "https://example.com/a"
+            return (await executor.execute(step), td, primary)
+        }
+        // 主の木に子がある経路(Flutter の inapp-boost): in-app の座標タップで残りの中心
+        let (primaryOutcome, _, p1) = await run(inApp: [post] + spans, xcuitest: [post] + spans)
+        guard case .passed = primaryOutcome.status else { return XCTFail("\(primaryOutcome.status)") }
+        XCTAssertEqual(p1.coordinateTaps.map { [$0.x, $0.y] }, [[210.5, 346.5]])
+        XCTAssertTrue((primaryOutcome.driverFallback ?? "").contains("no other text of the paragraph covers"), primaryOutcome.driverFallback ?? "nil")
+        // XCUITest の木の分岐(主の木に子が無い): 本物のタッチで同じ点
+        let (treeOutcome, d2, _) = await run(inApp: [post], xcuitest: [post] + spans)
+        guard case .passed = treeOutcome.status else { return XCTFail("\(treeOutcome.status)") }
+        XCTAssertEqual(d2.taps.map { [$0.0, $0.1] }, [[210.5, 346.5]])
+        XCTAssertTrue((treeOutcome.driverFallback ?? "").contains("no other text of the paragraph covers"), treeOutcome.driverFallback ?? "nil")
+        let (_, _, p3) = await run(inApp: [post] + spans, xcuitest: [post] + spans, hitPoint: nil)
+        XCTAssertEqual(p3.coordinateTaps.map { [$0.x, $0.y] }, [[210.5, 346.5]])
+        // 押せないと答えた回は計算した点を使わず中心
+        let primary = FakeAppDriver(name: "inapp", log: CallLog(), snapshotElements: [[post] + spans])
+        let td = HitPointFakeDriver(elements: [post] + spans, answer: .hittable(false), hitPoint: nil)
+        let executor = StepExecutor(driver: primary, typeDriver: td, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+        executor.launchedBundleID = "com.example.links"
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "txt_post"))
+        step.linkText = "https://example.com/a"
+        _ = await executor.execute(step)
+        XCTAssertEqual(primary.coordinateTaps.map { [$0.x, $0.y] }, [[145, 366.5]])
+    }
+
     /// DR-254 の救済: hitPoint が返ればその点・返らなければ中心
     func testSearchMissRescuePressesTheHitPointOrElseTheCentre() async {
         let row = ElementInfo(ref: 3, type: "staticText", identifier: nil, label: "two line label", value: nil, placeholder: nil,

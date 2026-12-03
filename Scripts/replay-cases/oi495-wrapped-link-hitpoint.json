@@ -2,7 +2,7 @@
   "id": "oi495",
   "finding": "iOS: 折り返した文中リンク(子の枠が2行の外接矩形)を枠の中心で押し、行間に落ちて link=none のまま ✅",
   "platform": "ios",
-  "redNote": "折り返しが出るのは AX 文字サイズ(setTextSize(.accessibility))のときだけで、MCP にも replay の手にも文字サイズを変える口が無い = ここの形は経路(標準サイズ)の確認だけ。赤は DSL で確かめる: E2EY-iOS で setTextSize(.accessibility) の後 tap('#txt_terms', linkText: 'プライバシーポリシー') と tap('プライバシーポリシー', scroll: .down) が link=privacy になること(直しの前は link=none)。1行のリンクでは XCUITest の木も押す点の問い合わせも増えない(単体テスト LinkTextHitPointTests)",
+  "redNote": "折り返しが出るのは AX 文字サイズ(setTextSize(.accessibility))のときだけで、MCP にも replay の手にも文字サイズを変える口が無い = ここの形は経路(標準サイズ)の確認だけ。赤は DSL で確かめる: E2EY-iOS で setTextSize(.accessibility) の後 tap('#txt_terms', linkText: 'プライバシーポリシー') と tap('プライバシーポリシー', scroll: .down) が link=privacy になること(直しの前は link=none)。1行のリンクでは XCUITest の木も押す点の問い合わせも増えない(単体テスト LinkTextHitPointTests)。Flutter(E2EY-Flutter の iOS・inapp-boost)は hitPoint が外接矩形の中心と同じで差し替えが効かず、直しの前は setTextSize(.accessibility) の後の tap('#txt_post', linkText: 'https://example.com/a') が link=none(M1Ultra 5/5・直し DR-257 の後も 3/3)。段落の前後の片を引いた1行目を押す直し(DR-257 の追補)の後は、2026-12-03 に M2Ultra の iPhone 18 Pro -01 で AX の文字サイズの4つのリンク(利用規約・プライバシーポリシー・@alice・URL)が 2/2 で緑(SwiftUI・RN・CMP の同じ4本も緑 = 経路は変わらず)",
   "setup": [
     ["ft_launch", {"bundleId": "com.ftester.e2ey.ios"}]
   ],
