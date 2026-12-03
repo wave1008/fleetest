@@ -354,15 +354,21 @@ public struct InAppLauncher: Sendable {
         let envJSON = String(data: try JSONSerialization.data(withJSONObject: environment, options: [.sortedKeys]),
                              encoding: .utf8) ?? "{}"
         let viaDevicectl: Shell.Result
-        do {
-            viaDevicectl = try Shell.run([
-                "xcrun", "devicectl", "device", "process", "launch", "--device", udid,
-                "--terminate-existing", "--environment-variables", envJSON, bundleID, "-q",
-            ], timeout: Self.simulatorDevicectlLaunchTimeoutSeconds)
-        } catch ShellError.timedOut {
-            throw Self.launchFailure(
-                tail: "devicectl process launch did not finish within \(Int(Self.simulatorDevicectlLaunchTimeoutSeconds))s;"
-                    + " not retried, since the launch may have reached the app", bundleID: bundleID, udid: udid)
+        if Self.injectsUnconfirmedLaunch(ProcessInfo.processInfo.environment) {
+            // 届かなかった 10004 の形を作る: 撃たずにアプリを止め、10004 の出力を返す
+            try BridgeClient.stopOnSimulator(bundleID: bundleID, target: udid, purpose: "for \(Self.unconfirmedLaunchInjectionKey)")
+            viaDevicectl = Shell.Result(status: 1, output: Self.injectedUnconfirmedLaunchOutput)
+        } else {
+            do {
+                viaDevicectl = try Shell.run([
+                    "xcrun", "devicectl", "device", "process", "launch", "--device", udid,
+                    "--terminate-existing", "--environment-variables", envJSON, bundleID, "-q",
+                ], timeout: Self.simulatorDevicectlLaunchTimeoutSeconds)
+            } catch ShellError.timedOut {
+                throw Self.launchFailure(
+                    tail: "devicectl process launch did not finish within \(Int(Self.simulatorDevicectlLaunchTimeoutSeconds))s;"
+                        + " not retried, since the launch may have reached the app", bundleID: bundleID, udid: udid)
+            }
         }
         var relaunched = false
         switch Self.devicectlLaunchDisposition(status: viaDevicectl.status, output: viaDevicectl.output) {
@@ -390,6 +396,16 @@ public struct InAppLauncher: Sendable {
             throw Self.launchFailure(tail: prefix + result.tail, bundleID: bundleID, udid: udid)
         }
         return relaunched
+    }
+
+    /// 陽性対照の注入口(DR-260 の起こし直しは 10004 が狙って出せないので、緑の run では1度も通らない)。"1" のとき Simulator の
+    /// devicectl の起動を撃たず、アプリを止めてから 10004 が返ったものとして扱う。CoreSimulator 直叩きが効く経路(供給の親)には効かない
+    static let unconfirmedLaunchInjectionKey = "FT_FAKE_DEVICECTL_10004"
+    static let injectedUnconfirmedLaunchOutput = "ERROR: The process identifier of the launched application could not be determined."
+        + " It may have already terminated. (com.apple.dt.CoreDeviceError error 10004 (0x2714)) [injected by FT_FAKE_DEVICECTL_10004]"
+
+    static func injectsUnconfirmedLaunch(_ environment: [String: String]) -> Bool {
+        environment[unconfirmedLaunchInjectionKey] == "1"
     }
 
     /// 10004 の後に落ちた記録を探す窓(秒)。根拠: 起動のコマンド自体は 1 秒未満(PT-13)で、報告の待ちが最大 4 秒

@@ -88,4 +88,13 @@ final class DevicectlUnknownDeviceTests: XCTestCase {
     func testUnconfirmedLaunchCrashWindowIsPinned() {
         XCTAssertEqual(InAppLauncher.unconfirmedLaunchCrashWindowSeconds, 10)
     }
+
+    /// 陽性対照の口: "1" のときだけ効き、作る出力は 10004(`.unconfirmed`)に分類される(別の分類になると起こし直しの経路を通らない)
+    func testUnconfirmedLaunchInjectionTakesThe10004Path() {
+        XCTAssertTrue(InAppLauncher.injectsUnconfirmedLaunch([InAppLauncher.unconfirmedLaunchInjectionKey: "1"]))
+        XCTAssertFalse(InAppLauncher.injectsUnconfirmedLaunch([InAppLauncher.unconfirmedLaunchInjectionKey: "0"]))
+        XCTAssertFalse(InAppLauncher.injectsUnconfirmedLaunch([:]))
+        XCTAssertEqual(InAppLauncher.devicectlLaunchDisposition(status: 1, output: InAppLauncher.injectedUnconfirmedLaunchOutput),
+                       .unconfirmed)
+    }
 }
