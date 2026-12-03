@@ -7,7 +7,11 @@
 // - 未着手の対象を全部(このマシンで回せないものも = 他マシンを塞ぐ)LPT の順に「終わり = 空く時刻 + 固定費 + 見込み」が
 //   一番早いマシンへ仮に積み(BacklogPlacement。同着はこのマシン)、このマシンに最初に積まれた対象を始める。
 //   控えが1本なら here = 今 + 固定費 + 見込み <= alt = 他マシンの一番早い終わり、と同じ
-// - 1本も積まれなければ待たせる(遅いマシンが終わり際に長い対象を取って全体を引き延ばさない = 待たせる理由)。
+// - 1本も積まれなければ、**後から加われるので先に始める**(DR-259): 他マシンごとの控えの最後の1本ごとに、そのマシンを担当(積まれた時刻に空く)・
+//   このマシンを先に始める側(今 + 固定費に空く)として、待った場合(積まれた先が始め、このマシンは後から加わる)より終わりがどれだけ早まるか
+//   (呼び手が `startAheadGain` = 配り手の動きを写したシナリオ単位の仮積みで出す)を見て、正で最大のものを始める。積まれた先のマシンは
+//   空いたとき終わり際の加わる規則で加わるので、積まれた先が回せる未着手の対象が全部その控えにあるときだけ(他に積まれた対象があると加わらない)。
+//   早まらない(遅いマシンが一番長い1本を抱えて全体を引き延ばす形を含む)なら待たせる。
 //   他マシンに控えている対象を数えずに比べると、控えの山を前に遅いマシンが待ち続ける
 // - 安全弁: 他マシンが見込みの時刻を過ぎても空かないときは、超過した分だけ空く時刻を後ろへ倒す(固まったマシンを待ち続けない)。
 //   見込みの無い busy マシンは空く時刻を無限遠とみなす(待たない)。待たせた判断が変わりうる時刻は reconsiderAt で返す
@@ -15,6 +19,19 @@
 //   走っている対象 J(未配のシナリオあり・このマシンはまだ加わっていない・回せる)ごとに joinGainMs(J, このマシン)
 //   (呼び手が joinGain で出す)が正で最大のものに加わる。nil・0 以下は加わらない
 public enum TargetSchedule {
+
+    /// 先に始める(DR-259)のに要る最小の早まり[ms]。根拠: 見込みは ms の単位で、同着(早まらない)でも足す順の違いで浮動小数の誤差が残る。
+    /// 1 ms 未満の差は早まらないとみなす(同着は待たせる)
+    public static let startAheadMinimumGainMs: Double = 1
+
+    /// 止まったマシンを待つ間に、先に始めて早まり始める時刻を探す刻み[ms]。根拠: 見直しの時刻の精度で、シナリオ1本(秒の単位)より十分細かい。
+    /// 粗いと少し遅れて見直すだけ(誤って始めはしない = 見直した時刻に判断し直す)
+    public static let startAheadProbeResolutionMs: Double = 100
+
+    /// 上の探索で試す回数の上限(対象ごと)。根拠: 判断は配り手のロックの中で走るので、1回の判断の仮積みを対象ごとに 100 回までに抑える
+    /// (見直しの範囲が広ければ刻みを広げる)。尽きる(範囲 / 刻み がこれを超える)と刻みが粗くなり、早まる窓が刻みより短いと見落とす
+    /// = 次の見直しの時刻まで待つ
+    public static let startAheadProbeLimit = 100
 
     public enum Decision: Equatable, Sendable {
         /// まだ誰も始めていない対象をこのマシンで始める
@@ -48,6 +65,7 @@ public enum TargetSchedule {
         aloneMs: (String, Int) -> Double?,
         overheadMs: (Int) -> Double,
         joinGainMs: (String, Int) -> Double?,
+        startAheadGainMs: (_ unit: String, _ placedOn: Int, _ placedAt: Double, _ startAt: Double) -> Double?,
         lpt: Bool = true
     ) -> Decision {
         let overhead = overheadMs(machine)
@@ -78,6 +96,33 @@ public enum TargetSchedule {
             cost: { unit, m in aloneMs(unit, m).map { overheadMs(m) + $0 } })
         if let first = placed.first { return .start(first) }
 
+        // 先に始める(DR-259)。候補の条件(どれが欠けても、積まれた先が加わらず遅いマシンが1台で抱える):
+        // - 他マシンごとの控えの最後の1本だけ(積まれた先は空いたらまず自分の控えを片付けてから加わる)
+        // - 積まれた先が今 busy(空いているマシンは自分の要求で始める)
+        // - 積まれた先が回せる未着手の対象が全部その控えにあり、加わりうる走っている対象(残りがあり・まだ加わっていない)も無い
+        //   (空いたときそちらを始める・加わるので、この対象に加わるとは限らない)
+        // 同着は仮に積んだ順(LPT の順・`--no-lpt` なら宣言の順)の先
+        var lastOnWorker: [Int: BacklogPlacement.Placement<String, Int>] = [:]
+        for p in placed.placements where p.worker != machine { lastOnWorker[p.worker] = p }
+        let busyOthers = Dictionary(others.filter { $0.currentTarget != nil }.map { ($0.machine, $0) }, uniquingKeysWith: { a, _ in a })
+        func joinsWhenFree(_ worker: Int) -> Bool {
+            placed.placements.allSatisfy { $0.worker == worker || aloneMs($0.job, worker) == nil }
+                && !running.contains { unit, members in
+                    !members.contains(worker) && hasPending(unit) && aloneMs(unit, worker) != nil
+                }
+        }
+        let aheadCandidates = lastOnWorker.values
+            .filter { p in busyOthers[p.worker] != nil && candidates.contains { $0.unit == p.job } && joinsWhenFree(p.worker) }
+            .sorted { a, b in (order.firstIndex(of: a.job) ?? 0) < (order.firstIndex(of: b.job) ?? 0) }
+        var ahead: (unit: String, gain: Double)?
+        for p in aheadCandidates {
+            if let gain = startAheadGainMs(p.job, p.worker, p.availableBefore, now), gain >= startAheadMinimumGainMs,
+               gain > (ahead?.gain ?? 0) {
+                ahead = (p.job, gain)
+            }
+        }
+        if let ahead { return .start(ahead.unit) }
+
         if !candidates.isEmpty {
             // 規則が反転しうる最も早い時刻。空いている他マシンは時刻を作らない(そのマシンの要求で判断される)
             var reconsiderAt: Double?
@@ -100,6 +145,28 @@ public enum TargetSchedule {
                         if let p = placedOn[candidate.unit], p.worker == state.machine {
                             consider(base - (p.availableBefore - freeAt(state)))
                         }
+                    }
+                }
+            }
+            // 先に始めて早まる最初の時刻も見直しの時刻に入れる。遅く始めるほうが早まることがある(遅いマシンが積まれた先の加わる前に2本目を
+            // 抱えずに済む)ので今だけでは見ない。積まれた時刻は、見込みを過ぎている間は時刻の2倍で伸び(安全弁)、それ以外は動かない
+            // (仮に積んだ並びは見直しの時刻までは変わらないとみなす)。**前から刻んで探す**(早まるのは窓の間だけで単調でない = 二分探索しない)。
+            // 上限は今の見直しの時刻(見つかるたびに縮める)
+            if let upper = reconsiderAt {
+                let step = max(startAheadProbeResolutionMs, (upper - now) / Double(startAheadProbeLimit))
+                for p in aheadCandidates {
+                    guard let state = busyOthers[p.worker], let expected = state.expectedFreeAt else { continue }
+                    let rate: Double = expected <= now ? 2 : 0
+                    var t = now + step
+                    while t < (reconsiderAt ?? upper) {
+                        let gain = startAheadGainMs(p.job, p.worker, p.availableBefore + rate * (t - now), t)
+                        if (gain ?? 0) >= startAheadMinimumGainMs {
+                            consider(t)
+                            break
+                        }
+                        // 積まれた時刻が動かないなら、先に1本も取れなくなった(nil)後はずっと nil
+                        if gain == nil, rate == 0 { break }
+                        t += step
                     }
                 }
             }
@@ -142,36 +209,98 @@ public enum TargetSchedule {
         pending: [DynamicSplit.Scenario], members: [JoinLane], joiner: JoinLane,
         estimateMs: (DynamicSplit.Scenario, Int) -> Double
     ) -> Double? {
-        struct Slot: Equatable { let lane: Int; let device: Int }
-        func slots(_ lanes: [JoinLane], offset: Int) -> [(worker: Slot, available: Double)] {
-            lanes.enumerated().flatMap { i, lane in
-                (0..<max(lane.devices, 1)).map { (worker: Slot(lane: offset + i, device: $0), available: lane.availableAt) }
-            }
-        }
         let all = members + [joiner]
+        let order = backlogOrder(pending, lanes: all, estimateMs: estimateMs)
+        let memberSlots = slots(members, offset: 0)
+        let without = finish(order, memberSlots, lanes: all, estimateMs: estimateMs)
+        let with = finish(order, memberSlots + slots([joiner], offset: members.count), lanes: all, estimateMs: estimateMs)
+        guard with.tookBy.contains(members.count), with.end.isFinite else { return nil }
+        return without.end - with.end
+    }
+
+    /// 空いたマシン(here)が、他のマシン(there)の控えの最後に積まれた対象を**先に始める**と、待った場合より終わりがどれだけ早まるか[ms]
+    /// (DR-259)。配り手(DynamicSplit)の動きを写す:
+    /// - 先に始める: there が加わる(there.availableAt)までは配り手のレーンが here だけなので、here のデバイスが空くたびに残りの長い順の
+    ///   1本を取る(他のレーンを知らない配り手は要求した側に渡す = 遅いマシンが一番長い1本を抱える形もそのまま数える)。there が空いた時刻
+    ///   (thereDecidesAt)に加わるかは、終わり際の加わる判定と同じ `joinGain`(here は今空くとみなす)で決め、加われば残りを2台へ・加わらなければ
+    ///   here だけで回す
+    /// - 待つ: there が始め、here は hereJoinsAt に加わる(加わる規則と同じ仮積み。here に1本も積まれなければ there だけ)
+    /// here が先に1本も取れなければ nil。どちらにも回せないシナリオ(他のマシンの担当分)は積まない
+    public static func startAheadGain(
+        pending: [DynamicSplit.Scenario], here: JoinLane, there: JoinLane, thereDecidesAt: Double, hereJoinsAt: Double,
+        estimateMs: (DynamicSplit.Scenario, Int) -> Double
+    ) -> Double? {
+        let lanes = [here, there]
+        let order = backlogOrder(pending, lanes: lanes, estimateMs: estimateMs)
+        var hereSlots = slots([here], offset: 0)
+        var deferred: [DynamicSplit.Scenario] = []
+        // there が加わるかを決める時刻(thereDecidesAt)にまだ配られていない分 = 加わる判定が見る残り(here がその後に取る分も入る)
+        var undealtAtDecision: [DynamicSplit.Scenario] = []
+        var took = false
+        for scenario in order {
+            guard here.platforms.contains(scenario.platform),
+                  let i = hereSlots.indices.min(by: { hereSlots[$0].available < hereSlots[$1].available }),
+                  hereSlots[i].available < there.availableAt else {
+                deferred.append(scenario)
+                undealtAtDecision.append(scenario)
+                continue
+            }
+            if hereSlots[i].available >= thereDecidesAt { undealtAtDecision.append(scenario) }
+            hereSlots[i].available += estimateMs(scenario, here.entry)
+            took = true
+        }
+        guard took else { return nil }
+        let thereSlots = slots([there], offset: 1)
+        let hereAtDecision = JoinLane(entry: here.entry, devices: here.devices, platforms: here.platforms, availableAt: thereDecidesAt)
+        let thereJoins = (joinGain(pending: undealtAtDecision, members: [hereAtDecision], joiner: there, estimateMs: estimateMs) ?? 0) > 0
+        let ahead = finish(deferred, hereSlots + (thereJoins ? thereSlots : []), lanes: lanes, estimateMs: estimateMs,
+                           floor: hereSlots.map(\.available).max() ?? 0)
+        let alone = finish(order, thereSlots, lanes: lanes, estimateMs: estimateMs)
+        let hereLater = JoinLane(entry: here.entry, devices: here.devices, platforms: here.platforms, availableAt: hereJoinsAt)
+        // 待つ側で here が加わるかも、加わる判定と同じ見方(担当は決める時刻に空くとみなす)で決める
+        let thereAtDecision = JoinLane(entry: there.entry, devices: there.devices, platforms: there.platforms, availableAt: thereDecidesAt)
+        let hereJoinsLater = (joinGain(pending: order, members: [thereAtDecision], joiner: hereLater, estimateMs: estimateMs) ?? 0) > 0
+        let wait = hereJoinsLater
+            ? finish(order, thereSlots + slots([hereLater], offset: 0), lanes: lanes, estimateMs: estimateMs).end : alone.end
+        guard ahead.end.isFinite else { return nil }
+        return wait - ahead.end
+    }
+
+    private struct Slot: Equatable { let lane: Int; let device: Int }
+
+    private static func slots(_ lanes: [JoinLane], offset: Int) -> [(worker: Slot, available: Double)] {
+        lanes.enumerated().flatMap { i, lane in
+            (0..<max(lane.devices, 1)).map { (worker: Slot(lane: offset + i, device: $0), available: lane.availableAt) }
+        }
+    }
+
+    /// 仮に積む順: どれかのレーンで回せるシナリオだけ、回せるレーンの最短の見込みの長い順(同着は ID 昇順)
+    private static func backlogOrder(
+        _ pending: [DynamicSplit.Scenario], lanes: [JoinLane], estimateMs: (DynamicSplit.Scenario, Int) -> Double
+    ) -> [DynamicSplit.Scenario] {
+        // 鍵は1本につき1回だけ出す(先に始める判断は1回の判断で何度も並べ直すので、比較のたびに出さない)
+        pending.compactMap { s -> (scenario: DynamicSplit.Scenario, key: Double)? in
+            let keys = lanes.filter { $0.platforms.contains(s.platform) }.map { estimateMs(s, $0.entry) }
+            return keys.min().map { (s, $0) }
+        }.sorted { $0.key != $1.key ? $0.key > $1.key : $0.scenario.id < $1.scenario.id }.map(\.scenario)
+    }
+
+    /// 終わりの時刻と、1本でも積まれたレーン。積めないシナリオが残れば無限遠。同着は先頭の担い手の側
+    /// (配る側でも同着は先に要求したレーン = 後から来る側に寄せない)。floor = 先に積んだ分の終わり(無ければ 0)
+    private static func finish(
+        _ order: [DynamicSplit.Scenario], _ workers: [(worker: Slot, available: Double)], lanes: [JoinLane],
+        estimateMs: (DynamicSplit.Scenario, Int) -> Double, floor: Double = 0
+    ) -> (end: Double, tookBy: Set<Int>) {
         func cost(_ scenario: DynamicSplit.Scenario, _ slot: Slot) -> Double? {
-            let lane = all[slot.lane]
+            let lane = lanes[slot.lane]
             return lane.platforms.contains(scenario.platform) ? estimateMs(scenario, lane.entry) : nil
         }
-        let order = pending.filter { s in all.contains { $0.platforms.contains(s.platform) } }.sorted { a, b in
-            let ka = all.filter { $0.platforms.contains(a.platform) }.map { estimateMs(a, $0.entry) }.min() ?? 0
-            let kb = all.filter { $0.platforms.contains(b.platform) }.map { estimateMs(b, $0.entry) }.min() ?? 0
-            return ka != kb ? ka > kb : a.id < b.id
-        }
-        /// 終わりの時刻。積めないシナリオが残れば無限遠。同着は担当の側(配る側でも同着は先に要求したレーン = 加わる側に寄せない)
-        func finish(_ workers: [(worker: Slot, available: Double)]) -> (end: Double, joinerTook: Bool) {
-            guard let head = workers.first else { return (.infinity, false) }
-            let placed = BacklogPlacement.place(
-                jobs: order, requester: head.worker, requesterAvailable: head.available,
-                workers: Array(workers.dropFirst()), cost: cost)
-            if placed.placements.count < order.count { return (.infinity, false) }
-            let end = placed.placements.map { $0.availableBefore + (cost($0.job, $0.worker) ?? 0) }.max() ?? 0
-            return (end, placed.placements.contains { $0.worker.lane == members.count })
-        }
-        let memberSlots = slots(members, offset: 0)
-        let without = finish(memberSlots)
-        let with = finish(memberSlots + slots([joiner], offset: members.count))
-        guard with.joinerTook, with.end.isFinite else { return nil }
-        return without.end - with.end
+        guard let head = workers.first else { return (order.isEmpty ? floor : .infinity, []) }
+        let placed = BacklogPlacement.place(
+            jobs: order, requester: head.worker, requesterAvailable: head.available,
+            workers: Array(workers.dropFirst()), cost: cost)
+        if placed.placements.count < order.count { return (.infinity, []) }
+        let end = placed.placements.map { $0.availableBefore + (cost($0.job, $0.worker) ?? 0) }.max() ?? 0
+        return (max(end, floor), Set(placed.placements.map(\.worker.lane)))
     }
 }

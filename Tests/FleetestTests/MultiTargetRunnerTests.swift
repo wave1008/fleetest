@@ -73,6 +73,9 @@ final class MultiTargetRunnerTests: XCTestCase {
                 })
         }
 
+        /// 張られている(まだ撃っていない)タイマーの待ち[ms]
+        var timerDelays: [Double] { timers.withLock { $0.map(\.afterMs) } }
+
         /// 張られたタイマーを全部撃つ(手動の時計を進めたあとに呼ぶ)
         func fireTimers() {
             let pendingTimers = timers.withLock { list -> [(afterMs: Double, fire: @Sendable () -> Void)] in
@@ -105,19 +108,61 @@ final class MultiTargetRunnerTests: XCTestCase {
     }
 
     /// 速いマシンの対象が見込みより遅れている(残りが減らない)とき、遅いマシンは待ち続けず未着手の対象を取る。
-    /// 終わる見込みを毎回「今 + 残り」で作り直すと期限を過ぎた側へ倒れず、安全弁が効かなかった
+    /// 終わる見込みを毎回「今 + 残り」で作り直すと期限を過ぎた側へ倒れず、安全弁が効かなかった。
+    /// B は1本だけ(先に始めて早まる時刻 = 安全弁が倒れる時刻になり、先に始める規則 DR-259 と切り分けられる)
     func testSlowerMachineStopsWaitingOnceTheFastMachineIsOverdue() {
+        let h = Harness(machines: 2, lanes: ["A": [0], "B": [0, 1]],
+                        scenarios: ["A": 10, "B": 1], order: ["A", "B"], msPerScenario: [0: 1000, 1: 30000])
+        h.coordinator.start()
+        XCTAssertEqual(h.launched, ["A@0"], "遅いマシンは速いマシンが空くのを待つ(10s + 1s < 30s)")
+        // A は 10s の見込み。超過ぶん倒した空き時刻 2t - 10s + 1s >= t + 30s になるのは 39s から
+        h.clock.withLock { $0 = 38000 }
+        h.fireTimers()
+        XCTAssertEqual(h.launched, ["A@0"], "まだ待つほうが早い: \(h.launched)")
+        h.clock.withLock { $0 = 40000 }
+        h.fireTimers()
+        XCTAssertEqual(h.launched, ["A@0", "B@1"], "速いマシンが見込みを大きく過ぎたら遅いマシンが取る: \(h.launched)")
+    }
+
+    /// 速いマシンが見込みを過ぎている間、B が複数本なら、安全弁(t + 60s <= 2t - 10s + 2s = 68s)より前に先に始める側(DR-259)で取る。
+    /// 先に始めると遅いマシンが B の1本を t + 30s まで・速いマシンが 2t - 10s から残りの1本。待てば 2t - 8s → 38s を過ぎると早まる。
+    /// 見直しのタイマーはその時刻(30s〜68s を 100 回 = 刻み 380ms で前から探して 38.36s)に張られる。早まるのは 41s ごろまでの窓だけ(遅すぎると遅いマシンが
+    /// 2本とも1台で回して早まらない)
+    func testOverdueFastMachineWithSeveralScenariosLetsTheSlowMachineStartAhead() throws {
+        let h = Harness(machines: 2, lanes: ["A": [0], "B": [0, 1]],
+                        scenarios: ["A": 10, "B": 2], order: ["A", "B"], msPerScenario: [0: 1000, 1: 30000])
+        h.coordinator.start()
+        XCTAssertEqual(h.launched, ["A@0"])
+        h.clock.withLock { $0 = 30000 }
+        h.fireTimers()
+        XCTAssertEqual(h.launched, ["A@0"], "30s では先に始めても早まらない: \(h.launched)")
+        let due = try XCTUnwrap(h.timerDelays.min()) + 30000
+        XCTAssertTrue((38000...38400).contains(due), "見直しは早まり始める 38s 台(安全弁の 68s ではない): \(due)")
+        h.clock.withLock { $0 = due }
+        h.fireTimers()
+        XCTAssertEqual(h.launched, ["A@0", "B@1"], "見直しの時刻に先に始める: \(h.launched)")
+    }
+
+    /// 終わり際の最後の対象が速いマシンの控えに積まれても、先に始めて終わりが早まるなら遅い空きマシンが始め、
+    /// 速いマシンは空いたら加わる(DR-259)。B は 2 本: 速いマシンだけなら 10s から 12s、遅いマシンが 1 本先に回せば 11s
+    func testIdleSlowMachineStartsAheadAndTheFastMachineJoinsLater() {
         let h = Harness(machines: 2, lanes: ["A": [0], "B": [0, 1]],
                         scenarios: ["A": 10, "B": 2], order: ["A", "B"], msPerScenario: [0: 1000, 1: 10000])
         h.coordinator.start()
-        XCTAssertEqual(h.launched, ["A@0"], "遅いマシンは速いマシンが空くのを待つ(10s + 2s < 20s)")
-        // A は 10s の見込み。28s を過ぎると 超過ぶん倒した空き時刻 + 2s >= 今 + 20s になる
-        h.clock.withLock { $0 = 27000 }
-        h.fireTimers()
-        XCTAssertEqual(h.launched, ["A@0"], "まだ待つほうが早い: \(h.launched)")
-        h.clock.withLock { $0 = 30000 }
-        h.fireTimers()
-        XCTAssertEqual(h.launched, ["A@0", "B@1"], "速いマシンが見込みを大きく過ぎたら遅いマシンが取る: \(h.launched)")
+        XCTAssertEqual(h.launched, ["A@0", "B@1"], "遅いマシンが待たずに B を始める: \(h.launched)")
+        h.clock.withLock { $0 = 10000 }
+        h.finish("A", 0)
+        XCTAssertEqual(h.launched, ["A@0", "B@1", "B@0"], "速いマシンは空いたら B に加わる: \(h.launched)")
+    }
+
+    /// 置かれた先の固定費を足して比べる。A は 9.8s に空き、マシン0 の固定費 0.5s で B を始めるのは 10.3s。遅いマシン(1本 10s)が
+    /// 先に始めると 10s に1本目を終えて2本目も取る = 20s、待てば 12.3s → 待つ(固定費を足さないと 9.8s に始まり、1本目の後は待つ側が取る = 先に始める)
+    func testStartAheadCountsTheOverheadOfThePlacedMachine() {
+        let h = Harness(machines: 2, lanes: ["A": [0], "B": [0, 1]],
+                        scenarios: ["A": 10, "B": 2], order: ["A", "B"], msPerScenario: [0: 980, 1: 10000],
+                        overheadMs: [0: 500])
+        h.coordinator.start()
+        XCTAssertEqual(h.launched, ["A@0"], "置かれた先の固定費を足していない: \(h.launched)")
     }
 
     func testThirdMachineJoinsTheLongestRunningJobWhenNothingIsUnstarted() {

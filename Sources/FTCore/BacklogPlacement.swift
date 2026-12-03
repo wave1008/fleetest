@@ -13,7 +13,8 @@ public enum BacklogPlacement {
 
     /// jobs は試す順(LPT なら見込みの長い順)。cost(job, worker) = その担い手で始めてから終わるまで[ms](nil = 回せない)。
     /// 同着は requester を先に・次に workers の並び順(here <= alt の規則と同じ向き = 同着なら要求した側が取る)。
-    /// requester に1本も積まれなければ first は nil(= 待つほうが早い)
+    /// requester に1本も積まれなければ first は nil(その意味は呼び手が決める: DynamicSplit は待つ・TargetSchedule は先に始めるかを
+    /// 別に測る = DR-259)
     public static func place<Job, Worker: Equatable>(
         jobs: [Job], requester: Worker, requesterAvailable: Double,
         workers: [(worker: Worker, available: Double)], cost: (Job, Worker) -> Double?

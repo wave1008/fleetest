@@ -1017,13 +1017,39 @@ final class MultiTargetCoordinator: Sendable {
             return TargetSchedule.MachineState(machine: m, currentTarget: nil, expectedFreeAt: nil)
         }
         let snapshot = s
+        // 先に始める判断は1回の判断で同じ対象を何度も測る(見直しの時刻の探索)ので、残りのシナリオは対象ごとに1回だけ取る
+        var pendingCache: [String: [DynamicSplit.Scenario]] = [:]
         return TargetSchedule.decide(
             for: machine, now: now, unstarted: s.unstarted, running: s.running,
             hasPending: { id in !(units[id]?.pending().isEmpty ?? true) },
             machines: states,
             aloneMs: { id, m in aloneMs(unit: id, machine: m, state: snapshot) },
             overheadMs: { m in m < overheadMs.count ? overheadMs[m] : 0 },
-            joinGainMs: { id, m in joinGain(unit: id, machine: m, state: snapshot, now: now) }, lpt: lpt)
+            joinGainMs: { id, m in joinGain(unit: id, machine: m, state: snapshot, now: now) },
+            startAheadGainMs: { id, placedOn, placedAt, startAt in
+                guard let unit = units[id] else { return nil }
+                let pending = pendingCache[id] ?? unit.pending()
+                pendingCache[id] = pending
+                return startAheadGain(unit: id, pending: pending, machine: machine, placedOn: placedOn, placedAt: placedAt,
+                                      startAt: startAt) },
+            lpt: lpt)
+    }
+
+    /// machine が、placedOn に placedAt[ms] から積まれた未着手の対象を startAt[ms] に先に始めると、待った場合より終わりがどれだけ早まるか
+    /// (DR-259。`TargetSchedule.startAheadGain`)。先に始めれば machine は startAt + 固定費・placedOn は placedAt + その固定費に空き、
+    /// placedOn は placedAt に加わるかを決める。待てば machine は placedOn が始めた時刻(placedAt)から固定費の後に加わる
+    private func startAheadGain(unit id: String, pending: [DynamicSplit.Scenario], machine: Int, placedOn: Int,
+                                placedAt: Double, startAt: Double) -> Double? {
+        guard let unit = units[id], let here = unit.lanes[machine], let there = unit.lanes[placedOn] else { return nil }
+        func overhead(_ m: Int) -> Double { m < overheadMs.count ? overheadMs[m] : 0 }
+        func joinLane(_ l: Lane, at t: Double) -> TargetSchedule.JoinLane {
+            TargetSchedule.JoinLane(entry: l.entry, devices: l.devices, platforms: l.platforms, availableAt: t)
+        }
+        return TargetSchedule.startAheadGain(
+            pending: pending, here: joinLane(here, at: startAt + overhead(machine)),
+            there: joinLane(there, at: placedAt + overhead(placedOn)), thereDecidesAt: placedAt,
+            hereJoinsAt: placedAt + overhead(machine),
+            estimateMs: unit.estimateMs)
     }
 
     /// machine が走っている対象に加わると終わりがどれだけ早まるか(`TargetSchedule.joinGain`)。担当のデバイスは今、加わるデバイスは固定費の後に空く
