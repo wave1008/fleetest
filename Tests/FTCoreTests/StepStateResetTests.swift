@@ -21,8 +21,10 @@ final class StepStateResetTests: XCTestCase {
     func testEveryPerStepFieldIsResetAtAnEntry() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.coreDir, includingPropertiesForKeys: nil)
             .filter { $0.lastPathComponent.hasPrefix("StepExecutor") && $0.pathExtension == "swift" }
-        // 型の欄 = 字下げ 4 の `var`(関数の中の局所変数は字下げが深い)
-        let declaration = try NSRegularExpression(pattern: #"(?m)^    (?:(?:private|fileprivate|public|internal) )?var ([A-Za-z]+ThisStep)\b"#)
+        // 型の欄 = 字下げ 4 の `var`(関数の中の局所変数は字下げが深い)。**計算プロパティ(`var x: T {`)は数えない** ——
+        // 値を持たず、毎回ほかの欄(入口で戻す `traceThisStep` 等)から導く(`searchMovedContentThisStep`)
+        let declaration = try NSRegularExpression(
+            pattern: #"(?m)^    (?:(?:private|fileprivate|public|internal) )?var ([A-Za-z]+ThisStep)\b(?!\s*:[^=\n]*\{\s*$)"#)
         var fields: Set<String> = []
         var sources: [String: String] = [:]
         for file in files {

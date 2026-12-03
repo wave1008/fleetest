@@ -124,10 +124,13 @@ final class RunLeaseLedgerTests: XCTestCase {
     /// 離脱時に外すと、復帰(数十秒)の間にモニターの watchdog と配信がそのデバイスへ割り込む
     func testRetiredWorkerKeepsItsRunLeaseUntilTheSupervisorGivesUp() throws {
         let lines = try orchestratorCode
-        guard let runWorker = body(of: "private func runWorker(", in: lines),
+        // runWorker は裏の準備を待つ包みで、離脱の return と完走時の release は本体の runWorkerLoop にある。包みにも release を置かせない
+        guard let wrapper = body(of: "private func runWorker(", in: lines),
+              let loop = body(of: "private func runWorkerLoop(", in: lines),
               let supervise = body(of: "private func superviseWorker(", in: lines) else {
-            return XCTFail("runWorker / superviseWorker が見つからない(走査の前提が崩れた)")
+            return XCTFail("runWorker / runWorkerLoop / superviseWorker が見つからない(走査の前提が崩れた)")
         }
+        let runWorker = wrapper + loop
         let releasesInRunWorker = runWorker.filter { $0.contains("runLeases.release(") }
         XCTAssertEqual(releasesInRunWorker.count, 1,
                        "runWorker で run-lease を外すのは完走時の1箇所だけのはず: \(releasesInRunWorker)")

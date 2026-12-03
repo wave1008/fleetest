@@ -871,7 +871,8 @@ final class VisiblePartTouchLandsRefusalTests: XCTestCase {
     private func tree() -> [ElementInfo] {
         var target = ElementInfo(ref: 1, type: "button", identifier: "row_main_15", label: "本文 15", value: nil, placeholder: nil,
                                  enabled: true, frame: FTRect(x: 8, y: 309, width: 858, height: 48), depth: 1)
-        var sheet = ElementInfo(ref: 2, type: "slider", identifier: nil, label: "Bottom Sheet", value: nil, placeholder: nil,
+        // シートは押せない型: 押せる型だと対象を包む手前の要素として覆いに数えられ(`coveredTouch`)、幾何だけで tooThin に断られて当たり判定まで来ない
+        var sheet = ElementInfo(ref: 2, type: "other", identifier: nil, label: "Bottom Sheet", value: nil, placeholder: nil,
                                 enabled: true, frame: FTRect(x: 0, y: 261, width: 874, height: 288), depth: 1)
         var queue = ElementInfo(ref: 3, type: "button", identifier: "queue_row_00", label: "キュー 00", value: nil, placeholder: nil,
                                 enabled: true, frame: FTRect(x: 8, y: 327, width: 858, height: 48), depth: 2)

@@ -334,7 +334,7 @@ final class ScrollSearchStopTests: XCTestCase {
     }
 
     /// 横向きで固定のヘッダ・タブの下にある本文の一覧(下端の隙間 0・上端は画面の上 1/4 より下)をシートと読まない。
-    /// 材料(グラバー等)が木にあるときだけシートと読む(縦向きも同じ。`SheetEvidenceTests`)
+    /// 材料(グラバー等)が木にあるときだけシートと読む(縦向きも同じ。`SheetEvidenceAndScrollGateTests`)
     func testLandscapeBodyListIsASheetOnlyWithAGrabber() {
         let body = ElementInfo(ref: 1, type: "scrollView", identifier: "list", label: nil, value: nil,
                                placeholder: nil, enabled: true,

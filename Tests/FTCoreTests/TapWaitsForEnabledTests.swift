@@ -117,7 +117,8 @@ final class TapWaitsForEnabledTests: XCTestCase {
 
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertEqual(driver.tappedRefs, [1], "撃たずに終わってはいけない")
-        XCTAssertTrue((outcome.driverFallback ?? "").contains("is disabled"),
+        // 待ち切れずに撃った回の文(`TapTargetGeometry.disabledAfterWaitAdvisory`。撃った後に有効になったかは分からないので断言しない)
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("still disabled when last read"),
                       "従来どおり警告は出す: \(outcome.driverFallback ?? "")")
     }
 
