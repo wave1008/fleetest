@@ -18,6 +18,15 @@ public enum AndroidPackageNameGrammar {
         }
     }
 
+    /// `<package>/<class>`(class は英数字 / `_` / `.` だけ。`$` は端末の sh が解釈するので含めない = 通らなければ呼び手は別の経路)
+    public static func isLauncherComponent(_ name: String) -> Bool {
+        let parts = name.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, isShellSafe(String(parts[0])), !parts[1].isEmpty else { return false }
+        return parts[1].unicodeScalars.allSatisfy {
+            isASCIILetter($0) || ("0"..."9").contains($0) || $0 == "_" || $0 == "."
+        }
+    }
+
     private static func isASCIILetter(_ s: Unicode.Scalar) -> Bool {
         ("a"..."z").contains(s) || ("A"..."Z").contains(s)
     }
@@ -226,6 +235,15 @@ public enum AdbPolicy {
         // 前面化(`AndroidDriver.activateMonkeyArguments` と同期)
         if c.count == 9, Array(c[0..<5]) == ["shell", "monkey", "--pct-syskeys", "0", "-p"] {
             return pkg(c[5]) && Array(c[6...]) == ["-c", "android.intent.category.LAUNCHER", "1"]
+        }
+        // 前面化のランチャー intent(`AndroidDriver.launcherStartArguments` と同期)と起動口の解決
+        if c.count == 11, Array(c[0..<10]) == ["shell", "am", "start", "-a", "android.intent.action.MAIN", "-c",
+                                              "android.intent.category.LAUNCHER", "-f", "0x10200000", "-n"] {
+            return AndroidPackageNameGrammar.isLauncherComponent(c[10])
+        }
+        if c.count == 8, Array(c[0..<7]) == ["shell", "cmd", "package", "resolve-activity", "--brief", "-c",
+                                            "android.intent.category.LAUNCHER"] {
+            return pkg(c[7])
         }
         // shell am start -W -a android.intent.action.VIEW -d '<url>' [<pkg>]
         if c.count == 8 || c.count == 9,

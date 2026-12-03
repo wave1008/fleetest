@@ -38,6 +38,8 @@ final class TapWaitsForEnabledTests: XCTestCase {
         }
         func tap(ref: Int) async throws { tappedRefs.append(ref) }
         func tap(x: Double, y: Double) async throws {}
+        private(set) var snapshotCountAtDoubleTap: Int?
+        func doubleTap(x: Double, y: Double) async throws { snapshotCountAtDoubleTap = snapshotCount }
         func type(ref: Int?, text: String) async throws {}
         func swipe(_ direction: FTSwipeDirection) async throws {}
         func press(ref: Int, duration: Double) async throws {}
@@ -162,5 +164,17 @@ final class TapWaitsForEnabledTests: XCTestCase {
         XCTAssertEqual(driver.tappedRefs, [1])
         XCTAssertFalse(outcome.notes.contains(.waitedForEnabled))
         XCTAssertLessThanOrEqual(driver.snapshotCount, 2, "待たずに撃つこと(予算を捨てない)")
+    }
+
+    /// 指で触る他の操作(doubleTap)も、無効な間は待ってから撃つ(待たずに撃つと後段の検証で初めて赤になる)
+    func testDoubleTapAlsoWaitsUntilTheTargetBecomesEnabled() async throws {
+        let driver = LateEnableDriver(enabledFrom: 3)
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "doubleTap", locator: FlowLocator(id: "btnLogin"), timeout: 3))
+
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertNotNil(driver.snapshotCountAtDoubleTap, "撃っていない")
+        XCTAssertGreaterThanOrEqual(driver.snapshotCountAtDoubleTap ?? 0, 3, "有効になる前に撃っている")
+        XCTAssertTrue(outcome.notes.contains(.waitedForEnabled))
     }
 }

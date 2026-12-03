@@ -1,0 +1,45 @@
+// in-app ブリッジは、Return のキーを持たないキーボード(数字・電話・小数のパッド)の UITextField / UITextView へ
+// Enter を合成しない(人が押せない操作を通さない)。ObjC の実体は単体で動かせないのでソースの形で固定する。
+// 読めない実体(Flutter・Compose の受け口)は変えない。
+
+import XCTest
+@testable import FTCore
+
+final class InAppNoReturnKeySourceTests: XCTestCase {
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    private func body(of marker: String, in text: String, length: Int = 1200) throws -> String {
+        let start = try XCTUnwrap(text.range(of: marker), "\(marker) が見つからない")
+        return String(text[start.upperBound...].prefix(length))
+    }
+
+    func testTheDetectorReadsOnlyUIKitFieldsAndOnlyThePadsWithoutReturn() throws {
+        let m = try source("InAppBridge/Sources/InAppInput.m")
+        let fn = try body(of: "BOOL FTFocusedKeyboardHasNoReturnKey(void) {", in: m, length: 1100)
+        XCTAssertTrue(fn.contains("if (ftIsFlutterTextInput(v)) return NO;"), "Flutter の受け口は読まない")
+        XCTAssertTrue(fn.contains("[v isKindOfClass:[UITextField class]]") && fn.contains("[v isKindOfClass:[UITextView class]]"))
+        for kind in ["UIKeyboardTypeNumberPad", "UIKeyboardTypePhonePad", "UIKeyboardTypeDecimalPad"] {
+            XCTAssertTrue(fn.contains(kind), kind)
+        }
+        XCTAssertFalse(fn.contains("NamePhonePad"), "NamePhonePad は Return を持つ")
+        XCTAssertTrue(fn.contains("else return NO;"), "読めない実体は変えない(NO)")
+    }
+
+    func testPressEnterRefusesBeforeSendingAndWithTheInvalidArgumentReason() throws {
+        let swift = try source("InAppBridge/Sources/InAppBridge.swift")
+        let fn = try body(of: "private func handlePressEnter() throws -> InAppHTTPServer.Response {", in: swift, length: 700)
+        let gate = try XCTUnwrap(fn.range(of: "FTFocusedKeyboardHasNoReturnKey()"))
+        let send = try XCTUnwrap(fn.range(of: "FTPressEnterOnComposeFirstResponder()"))
+        XCTAssertLessThan(gate.lowerBound, send.lowerBound, "断りは Enter を撃つより前")
+        XCTAssertTrue(fn.contains("reason: BridgeAPI.invalidArgumentReason"))
+    }
+
+    func testTypeWithTrailingNewlineDoesNotFireReturnOnAKeyboardWithoutOne() throws {
+        let swift = try source("InAppBridge/Sources/InAppBridge.swift")
+        XCTAssertTrue(swift.contains("enterFired = noReturnKey ? false : FTPressEnterOnComposeFirstResponder()"))
+        XCTAssertTrue(swift.contains("if noReturnKey { throw InAppError(422, Self.noReturnKeyMessage(typed: true)) }"))
+    }
+}

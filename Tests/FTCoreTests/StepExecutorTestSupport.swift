@@ -116,6 +116,10 @@ final class FakeAppDriver: AppDriver {
     /// `hitTest(ref:)` の答え(既定 = 答えられない = AppDriver の既定実装と同じ)
     var hitTestAnswer: HitTestAnswer = .unavailable
     func hitTest(ref: Int) async throws -> HitTestAnswer { hitTestAnswer }
+    /// `hitTest(query:)` の答え(ref 版とは別。既定 = 答えられない = AppDriver の既定実装と同じ)と、聞かれた回数
+    var hitTestQueryAnswer: HitTestAnswer = .unavailable
+    private(set) var hitTestQueryCount = 0
+    func hitTest(query: HitTestQuery) async -> HitTestAnswer { hitTestQueryCount += 1; return hitTestQueryAnswer }
     /// `elementRenderer(ref:)` の答え(既定 nil = 答えられない = AppDriver の既定実装と同じ)と、聞かれた回数
     var elementRendererAnswer: String?
     private(set) var elementRendererCallCount = 0

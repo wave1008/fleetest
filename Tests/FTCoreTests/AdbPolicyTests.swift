@@ -38,6 +38,9 @@ final class AdbPolicyTests: XCTestCase {
             lane("shell", "true"), lane("shell", "wm", "density"), lane("shell", "dumpsys", "window", "windows"),
             lane("shell", "pm", "clear", "com.ftester.e2e"), lane("shell", "am", "force-stop", "com.example.ftbridge"),
             lane("shell", "monkey", "--pct-syskeys", "0", "-p", "com.ftester.e2e", "-c", "android.intent.category.LAUNCHER", "1"),
+            lane("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
+                 "-f", "0x10200000", "-n", "com.ftester.e2e/.MainActivity"),
+            lane("shell", "cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.LAUNCHER", "com.ftester.e2e"),
             lane("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "'fte2e://screen/detail?a=1&b=2'"),
             lane("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "'https://x.example'", "com.ftester.e2e"),
             lane("shell", "input", "keyevent", "KEYCODE_HOME"), lane("shell", "input", "keyevent", "66"),
@@ -73,6 +76,9 @@ final class AdbPolicyTests: XCTestCase {
             lane("shell", "pidof", "com.x|sh"), lane("uninstall", "-k com.x"),
             lane("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "'a'; reboot; echo '"),
             lane("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "https://unquoted"),
+            lane("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
+                 "-f", "0x10200000", "-n", "com.x/.Main;reboot"),
+            lane("shell", "cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.LAUNCHER", "com.x;reboot"),
             lane("shell", "am instrument -w -e port 8123 -e ttl 1 -e owner '/x'; reboot; echo '' "
                  + "com.example.ftbridge/.BridgeInstrumentation </dev/null >/data/local/tmp/ftbridge-instrument.log 2>&1 &"),
             lane("shell", "am instrument -w -e port 8123 -e ttl 1 com.example.ftbridge/.BridgeInstrumentation "

@@ -196,6 +196,8 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     private final class CountingForeground: AppDriver {
         var appInFront: Bool? = false
         private(set) var asks = 0
+        var alert: Probe<SystemAlertProbeResponse> = .notAnswerable
+        func systemAlert() async -> Probe<SystemAlertProbeResponse> { alert }
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
         }
@@ -470,6 +472,22 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertEqual(outcome.failureKind, .appInBackground)
         XCTAssertTrue(message.contains("still inactive after openURL"), message)
         XCTAssertEqual(inApp.reads, 0)
+    }
+
+    /// 上限まで inactive の理由がシステムアラートなら、「別のアプリが開く途中」と言わずアラートを名指す
+    /// (種類も system-ui-covered。アプリは背面ではない)。アラートが無いときは上の従来の文(対照)
+    func testNamesTheSystemAlertWhenInactiveAfterOpenURLBehindAnAlert() async {
+        let (executor, inApp, xcuitest) = make()
+        executor.noteAppMayHaveLeft(true)
+        executor.noteOpenedURL()
+        xcuitest.appInFront = true
+        xcuitest.alert = .value(SystemAlertProbeResponse(present: true, title: "写真へのアクセス", buttons: ["許可しない"]))
+        inApp.appState = "inactive"
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 0.6))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(outcome.failureKind, .systemUICovered)
+        XCTAssertTrue(message.contains("写真へのアクセス"), message)
+        XCTAssertFalse(message.contains("another app is opening over it —"), message)
     }
 
     /// active へ戻れば撃ち、印も落とす(自アプリのディープリンク・同意を断った後)

@@ -976,7 +976,13 @@ extension StepExecutor {
     }
 
     /// 409 の後の対処。**このシナリオが対象アプリを止めたままなら、欄をタップしろとは言わない**(アプリが居ないので従えない)
-    static func pressEnterRefusalAdvice(isAndroid: Bool, stopped: Bool, stoppedCommand: String?) -> String {
+    static func pressEnterRefusalAdvice(isAndroid: Bool, stopped: Bool, stoppedCommand: String?,
+                                        multiLineNotInTree: Bool) -> String {
+        if multiLineNotInTree {
+            return " — the focused field makes a new line on Enter, but the keyboard squeezed it out of the accessibility tree,"
+                + " and a key event Enter sent to such a field can move focus elsewhere instead of adding the line, so it was not sent."
+                + " Close the keyboard (hideKeyboard()), bring the field on screen, tap it, then press Enter again"
+        }
         if stopped {
             return " — the app under test was stopped by this scenario (\(stoppedCommand ?? "terminateApp")()), so no field has input focus."
                 + " \(StoppedAppAdvice.startAgain(afterStopping: stoppedCommand)) before pressing Enter"
@@ -1005,7 +1011,8 @@ extension StepExecutor {
                 let left = appUnderTestStopped ? nil : await leftForegroundHint()
                 return StepOutcome(status: .failed(Self.focusedFieldRefusal("press Enter in", isAndroid: isAndroid)
                     + (left ?? Self.pressEnterRefusalAdvice(isAndroid: isAndroid, stopped: appUnderTestStopped,
-                                                            stoppedCommand: appUnderTestStoppedCommand))))
+                                                            stoppedCommand: appUnderTestStoppedCommand,
+                                                            multiLineNotInTree: DriverError.isMultiLineNotInTreeRefusal(error)))))
             }
             try await td.pressEnter()
             phase.actionMs += Self.ms(clock.now - start)
@@ -1068,7 +1075,15 @@ extension StepExecutor {
         // 焦点の欄の値を Enter の前に控える(複数行の欄では Enter が改行を入れる。閉じなかったとき事実で言うため。値は文言に出さない)
         let beforeEnter = try? await freshSnapshot(.afterOwnMove)
         let focusedBeforeEnter = beforeEnter?.elements.first { $0.focused == true }
-        let enter = try await executeDirectPressEnter(phase: &phase)
+        let enter: StepOutcome
+        do {
+            enter = try await executeDirectPressEnter(phase: &phase)
+        } catch DriverError.argumentRejected(let detail) {
+            // ブリッジが Return の無いキーボード(数字パッド等)の欄への Enter を撃たずに断った = 人もこのキーボードでは Enter で閉じられない。
+            // Enter へ進まず、背景では閉じなかった事実と断りの理由を言う(`DriverError.argumentRejected` は撃ち直さない種別)
+            return StepOutcome(status: failed(.argumentRejected,
+                "the keyboard is still shown: \(tried); Enter was not sent: \(detail)"))
+        }
         guard StepExecutor.isSuccess(enter.status) else {
             return StepOutcome(status: .failed("the keyboard was not closed: \(tried), and"
                 + " sending Enter failed too"))
@@ -1181,6 +1196,12 @@ extension StepExecutor {
         var unconfirmedSeen: KeyboardDismissPoint.Choice?
         var before: SnapshotResponse
         var keyboard: FTRect
+        // 当たり判定が同じ拒否を返し続ける点。点ごとに答えの文と初めて聞いた時刻を持ち、`keyboardDismissRefusalPatienceSeconds`
+        // 同じ答えが続いたら以後は聞かない。候補が全部これなら待っても答えは変わらないので、deadline まで聞き直さず次の手段へ進む
+        var refusedSince: [String: (answer: String, since: ContinuousClock.Instant)] = [:]
+        var droppedSpots = Set<String>()
+        let searchStart = clock.now
+        var stoppedEarly = false
         searching: while true {
             var nextUnconfirmed: KeyboardDismissPoint.Choice?
             defer { unconfirmedSeen = nextUnconfirmed }
@@ -1209,7 +1230,9 @@ extension StepExecutor {
                     overlays: before.overlayWindowFrames ?? [])
             }
             var refusals: [String] = []
-            for candidate in candidates.prefix(Self.keyboardDismissProbeLimit) {
+            let live = candidates.filter { !droppedSpots.contains(Self.spotKey($0)) }
+            if !candidates.isEmpty, live.isEmpty { stoppedEarly = true; break searching }
+            for candidate in live.prefix(Self.keyboardDismissProbeLimit) {
                 start = clock.now
                 let answer = await driver.tapProbe(x: candidate.x, y: candidate.y)
                 phase.actionMs += Self.ms(clock.now - start)
@@ -1232,10 +1255,18 @@ extension StepExecutor {
                     continue
                 }
                 if answer.background { point = candidate; break searching }
-                refusals.append("(\(Int(saturating: candidate.x)), \(Int(saturating: candidate.y))) \(answer.reason ?? "could react")"
-                    + (answer.receiver.map { " on \($0)" } ?? ""))
+                let answerText = "\(answer.reason ?? "could react")" + (answer.receiver.map { " on \($0)" } ?? "")
+                refusals.append("(\(Int(saturating: candidate.x)), \(Int(saturating: candidate.y))) \(answerText)")
+                let key = Self.spotKey(candidate)
+                if let seen = refusedSince[key], seen.answer == answerText {
+                    if clock.now - seen.since >= .seconds(Self.keyboardDismissRefusalPatienceSeconds) { droppedSpots.insert(key) }
+                } else {
+                    refusedSince[key] = (answerText, clock.now)
+                }
             }
-            if !refusals.isEmpty { lastReason = "every spot checked could react to a tap — " + refusals.prefix(3).joined(separator: "; ") }
+            if !refusals.isEmpty {
+                lastReason = "\(refusedSince.count) spot(s) checked, none could be tapped — " + refusals.prefix(3).joined(separator: "; ")
+            }
             guard clock.now < deadline else { break }
             try await Task.sleep(for: .milliseconds(Int(FocusWait.pollSeconds * 1000)))
         }
@@ -1260,8 +1291,11 @@ extension StepExecutor {
             }
             tried.append("tapping \(place) did not close it")
         } else if accessoryDone == nil {
-            tried.append("\(lastReason) (waited \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s), so nothing"
-                + " was tapped")
+            let waited = clock.now - searchStart
+            let waitedSeconds = stoppedEarly ? Double(waited.components.seconds) + Double(waited.components.attoseconds) / 1e18
+                : (step.timeout ?? tunables.defaultTimeout)
+            tried.append("\(lastReason) (waited \(FTSeconds.format((waitedSeconds * 10).rounded() / 10))s\(stoppedEarly ? ", the answers did not change" : "")),"
+                + " so nothing was tapped")
         }
         // 空きを叩いても閉じなかった・叩ける空きが無かったときは、OS の入力補助バーの Done を押す(KeyboardAccessoryDone)
         // inapp-boost モードの主ドライバの木に OS のバーは載らない(別の窓)ので、XCUITest の木で探して XCUITest で押す
@@ -1319,6 +1353,15 @@ extension StepExecutor {
     static func topmostElementY(_ snapshot: SnapshotResponse) -> Double? {
         snapshot.elements.map(\.frame.y).filter { $0 > snapshot.screen.y }.min()
     }
+
+    /// 同じ点が同じ拒否(別の窓が手前)を返し続けたとき、その点を見切るまでの秒数。**根拠**: 実測なし(暫定)。トーストなら消えるのを待てるが、
+    /// 入力バー(inputAccessoryView)のようにキーボードと一緒に居座る窓は永久に同じ答えを返す(既定の 5 秒を毎回使い切っていた)。
+    /// 両者を答えから見分けられないので、閉じるアニメーション(約 0.3 秒)の5倍まで待つ折衷。
+    /// **尽きたときの発話**: その点は以後聞かず、候補が全部こうなったら待たずに次の手段(Enter)へ進み、失敗文に待った秒数と「答えが変わらなかった」を出す
+    static let keyboardDismissRefusalPatienceSeconds: Double = 1.5
+
+    /// 当たり判定の拒否を数える点の鍵
+    static func spotKey(_ c: KeyboardDismissPoint.Choice) -> String { "\(c.x),\(c.y)" }
 
     /// iOS の hideKeyboard で当たり判定を聞く候補の数の上限。**根拠**: 1点 = in-app への HTTP 1往復(数〜数十 ms)。
     /// 候補は領域ごとの代表なので、Compose・Flutter のように画面全体が1つの面のアプリでは全部同じ答えになる =

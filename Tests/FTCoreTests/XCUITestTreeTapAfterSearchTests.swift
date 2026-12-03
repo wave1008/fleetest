@@ -16,12 +16,13 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         var hittable: HitTestAnswer = .hittable(true)
         var isAndroid = false
         var withTypeDriver = true
+        var pressAccepted = true
         var keyboard: FTRect?
         var modalScope: ModalScopeCover?
         var modalScopeSequence: [ModalScopeCover?]?
     }
 
-    private func run(_ s: Setup = Setup(), locator: FlowLocator = FlowLocator(label: "円")) async -> (StepOutcome, FakeAppDriver, FakeAppDriver) {
+    private func run(_ s: Setup = Setup(), locator: FlowLocator = FlowLocator(label: "円"), hold: Double? = nil) async -> (StepOutcome, FakeAppDriver, FakeAppDriver) {
         let log = CallLog()
         let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [s.inApp])
         inApp.keyboardFrame = s.keyboard
@@ -30,11 +31,14 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [s.xcuitest])
         xcuitest.appForeground = true
         xcuitest.hitTestAnswer = s.hittable
+        xcuitest.acceptsCoordinatePress = s.pressAccepted
         let executor = StepExecutor(driver: inApp, typeDriver: s.withTypeDriver ? xcuitest : nil, occlusionOCRMode: .off,
                                     isAndroid: s.isAndroid, tunables: RunTunables())
         executor.launchedBundleID = "com.example.reminders"
         let step = FlowStep(action: "tap", locator: locator, direction: "down", maxSwipes: 1, occlusionGuard: false)
-        return (await executor.execute(step), inApp, xcuitest)
+        var held = step
+        held.duration = hold
+        return (await executor.execute(held), inApp, xcuitest)
     }
 
     func testUniqueHittableUncoveredMatchIsPressedAtItsCentre() async {
@@ -164,5 +168,32 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertEqual(xcuitest.snapshotCallCount, 0)
         XCTAssertFalse(outcome.notes.contains(.xcuitestTreeTap))
+    }
+
+    /// 長押し(holdSeconds:)の tap が救済へ回っても長押しのまま送る。普通のタップに落とすと効かないのに ✅ になる
+    func testHoldIsMirroredAsALongPressNotAPlainTap() async {
+        let (outcome, _, xcuitest) = await run(hold: 1.0)
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty, "長押しを普通のタップで送らない")
+        XCTAssertEqual(xcuitest.lastCoordinatePress?.duration, 1.0)
+        XCTAssertEqual(xcuitest.lastCoordinatePress.map { [$0.x, $0.y] }, [30, 130])
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("hold 1.0s"), outcome.driverFallback ?? "nil")
+    }
+
+    /// 陽性対照(普通のタップは長押しにならない)
+    func testPlainTapStaysAPlainTap() async {
+        let (_, _, xcuitest) = await run()
+        XCTAssertNil(xcuitest.lastCoordinatePress)
+        XCTAssertEqual(xcuitest.coordinateTaps.count, 1)
+    }
+
+    /// 長押しを送れない XCUITest なら普通のタップへ落とさず、撃ち直さずに赤
+    func testHoldThatCannotBeSentIsNotDowngradedToATap() async {
+        var s = Setup()
+        s.pressAccepted = false
+        let (outcome, _, xcuitest) = await run(s, hold: 1.0)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("it was not retried"), message.description)
     }
 }

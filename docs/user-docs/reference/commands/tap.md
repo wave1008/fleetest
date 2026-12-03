@@ -67,7 +67,7 @@ tap(x: 120, y: 640)                    // only when no selector is available
   step's `waitSeconds:` (default: the run profile's `defaultTimeout`, 5 seconds unless changed). If it never becomes enabled, `tap` still taps
   it — a scenario that deliberately taps a disabled element to assert "nothing happens" keeps
   working. Waiting is skipped when the selector explicitly pins the state, e.g.
-  `#btn&&enabled=false`, or when `waitSeconds: 0` is given.
+  `#btn&&enabled=false`, or when `waitSeconds: 0` is given. Long presses and `doubleTap` wait the same way.
 - **Waiting for the element to appear is short**: without `waitSeconds:`, resolution is retried for only about
   0.7 seconds until the element is found (once found, `tap` waits up to the `defaultTimeout` (5 seconds unless changed) for it to become enabled, as above).
   For an element that appears late after a screen transition, pass `tap("#btn", waitSeconds: 5)` or wait first with

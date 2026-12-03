@@ -50,9 +50,7 @@ extension StepExecutor {
             // 変異テストで実際にハングして見つけた。消費が有限なのは偶然の歯止めであって設計ではない)
             guard clock.now < deadline else {
                 return failed(.systemUICovered,
-                              SystemUIGate.failureMessage(covering: covering,
-                                                          actualButtons: actualButtons,
-                                                          declaredButtons: systemAlertWatchlist.describedRules))
+                              await alertGateFailureMessage(covering: covering, actualButtons: actualButtons))
             }
             start = clock.now
             let fsnap = try await fb.snapshot()
@@ -100,9 +98,16 @@ extension StepExecutor {
                                    via fallback: AppDriver) async -> String? {
         guard let (button, index) = systemAlertWatchlist.buttonToTap(in: snapshot.elements),
               let label = button.label else {
+            // 一致しない回は前のアラートの「押せなかった」を引きずらない
+            lastAlertPressFailure = nil
             return nil
         }
-        do { try await fallback.tap(ref: button.ref) } catch { return nil }
+        do { try await fallback.tap(ref: button.ref) } catch {
+            // 一致したが押せなかった(横向きの SpringBoard 等)。台帳は進めない。門の失敗文が「一致しない」と言わないよう控える
+            lastAlertPressFailure = SystemUIGate.PressFailure(label: label, reason: error.localizedDescription)
+            return nil
+        }
+        lastAlertPressFailure = nil
         systemAlertWatchlist.notePressed(index)
         onSystemAlertDismissed?(
             SystemAlertDismissal.actionDescription(pressed: button, in: snapshot.elements))
@@ -140,7 +145,7 @@ extension StepExecutor {
         case lost(waitedMs: Int)
     }
 
-    /// 対象が**操作可能になるまで**待つ(`tap` だけ。呼び手は `awaitEnabledBeforeTap`)。予算はステップの `timeout`、無ければ既定の待ち
+    /// 対象が**操作可能になるまで**待つ(指で触る操作 = `interactsByTouch`。呼び手は `awaitEnabledBeforeTap`。DR-44)。予算はステップの `timeout`、無ければ既定の待ち
     /// (`tunables.defaultTimeout`。**新しい数字は作らない**)。
     ///
     /// **`enabled` を明示したセレクタでは待たない** —— `&&enabled=false` は

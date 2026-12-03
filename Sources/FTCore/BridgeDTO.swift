@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 329
+    public static let bridgeProtocolVersion = 331
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -67,7 +67,8 @@ public enum BridgeAPI {
 
     /// `ErrorResponse.reason` の値: **要求の値だけで撃つ前に断った**(今は in-app の座標の tap が画面の外)。デバイスの状態に
     /// よらず同じ要求は同じ断りになるので、ホストは撃ち直さず、レーンの連続失敗にも数えない(`DriverError.argumentRejected` →
-    /// `StepFailureKind.argumentRejected`)。同期相手: InAppBridge/Sources/InAppBridge.swift(画面の外の座標)・BridgeClient.check
+    /// `StepFailureKind.argumentRejected`)。今は in-app の座標の tap が画面の外 / `/pressEnter` が Return の無いキーボード(数字・電話・小数のパッド)の欄。
+    /// 同期相手: InAppBridge/Sources/InAppBridge.swift(画面の外の座標・`handlePressEnter`)・BridgeClient.check
     public static let invalidArgumentReason = "invalid-argument"
 
     /// **アラートのボタンのラベルを、ラベルと枠の組で重複を除いて最初の出現の順に並べる**。XCUITest はアラートの各ボタンを

@@ -83,3 +83,43 @@ final class AndroidSliverEdgeLiftTests: XCTestCase {
         XCTAssertTrue(driver.dragCalls.isEmpty, "見切れていない行まで送った: \(driver.dragCalls)")
     }
 }
+
+/// OI-551: 入れ子(縦の一覧の中の横の棚)で下端で見切れたカード。送る容器は見切れの原因の容器(注記が名指す縦の一覧)で、
+/// 最も近い送れる祖先(見切れて画面の下端に貼り付いた横の棚自身 = 覆いの矩形が容器の全部になり `no-drag-area`)ではない
+final class NestedShelfBottomClipTests: XCTestCase {
+    private let list = FTRect(x: 0, y: 100, width: 400, height: 700)
+
+    private func el(_ ref: Int, _ id: String, type: String, frame: FTRect, depth: Int, scrollable: Bool = false) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: id, label: id, value: nil, placeholder: nil, enabled: true,
+                    frame: frame, depth: depth, scrollable: scrollable)
+    }
+
+    private var tree: [ElementInfo] {
+        [el(1, "list_nested", type: "scrollView", frame: list, depth: 1, scrollable: true),
+         el(2, "shelf_8", type: "scrollView", frame: FTRect(x: 0, y: 400, width: 400, height: 120), depth: 2, scrollable: true),
+         el(3, "card_8_00", type: "button", frame: FTRect(x: 10, y: 400, width: 130, height: 120), depth: 3),
+         el(4, "card_8_01", type: "button", frame: FTRect(x: 150, y: 400, width: 130, height: 120), depth: 3),
+         el(5, "card_8_02", type: "button", frame: FTRect(x: 290, y: 400, width: 100, height: 120), depth: 3),
+         el(6, "shelf_9", type: "scrollView", frame: FTRect(x: 0, y: 740, width: 400, height: 60), depth: 2, scrollable: true),
+         el(7, "card_9_00", type: "button", frame: FTRect(x: 10, y: 740, width: 130, height: 60), depth: 3),
+         el(8, "card_9_01", type: "button", frame: FTRect(x: 150, y: 740, width: 130, height: 60), depth: 3)]
+    }
+
+    func testBottomEdgeClipNamesTheOuterListNotTheNearestShelf() throws {
+        let card = tree[6]
+        let clip = try XCTUnwrap(TapTargetGeometry.bottomEdgeClip(card, in: tree))
+        XCTAssertEqual(clip.container, list, "見切れの原因の容器(縦の一覧)を返す")
+        XCTAssertEqual(clip.jump, try XCTUnwrap(TapTargetGeometry.bottomEdgeClipLift(card, in: tree)))
+    }
+
+    /// 配線: 送りのドラッグは縦の一覧の中(覆いの矩形 = 見切れた帯より上)に置く。送り先が棚自身だと置き場が無く1本も撃たなかった
+    func testLiftDragsInsideTheOuterListAboveTheClippedStrip() async throws {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tree])
+        _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "card_9_00")))
+        let drag = try XCTUnwrap(driver.dragCalls.first, "送りを1本も撃たなかった(no-drag-area): \(driver.log.entries)")
+        XCTAssertGreaterThanOrEqual(drag.fromY, list.y)
+        XCTAssertLessThan(drag.fromY, 740)
+        XCTAssertLessThan(drag.toY, 740)
+    }
+}

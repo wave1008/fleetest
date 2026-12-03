@@ -725,7 +725,9 @@ extension StepExecutor {
 
     /// in-app が `accessibilityViewIsModal` の view の外を木から外したと申告した木で解決できなかったときの案内
     /// (`SnapshotResponse.modalScope`)。待っても閉じないので `waitSeconds:` は案内しない。申告が無い木は nil = 従来の案内
-    static func modalScopeHint(_ snapshot: SnapshotResponse) -> String? {
+    /// `step` = 失敗したステップ。**id で指しているとき**だけ、モーダルの中の id の無い操作できる要素の可能性を添える(
+    /// 型・ラベルの一致で候補を推さない = 「居るかもしれない」までで、選び方は利用者へ)
+    static func modalScopeHint(_ snapshot: SnapshotResponse, step: FlowStep? = nil) -> String? {
         guard let scope = snapshot.modalScope, scope.droppedCount > 0 else { return nil }
         let frames = scope.frames.prefix(2).map { "(\(Int(saturating: $0.x)),\(Int(saturating: $0.y)) \(Int(saturating: $0.width))x\(Int(saturating: $0.height)))" }
             .joined(separator: ", ")
@@ -738,7 +740,17 @@ extension StepExecutor {
         }
         return " — a modal view or popup layer\(frames.isEmpty ? "" : " at \(frames)") is open and left \(scope.droppedCount) element group(s) out of"
             + " the tree\(samples); if the target is behind it, close the modal (dismiss the dialog) first — waiting will not bring back"
-            + " what is behind it"
+            + " what is behind it" + (step.map { modalIdlessElementsClause($0, snapshot) } ?? "")
+    }
+
+    /// id で指して見つからず、モーダルの中(木に残った要素)に id の無い操作できる要素があるときだけ言う添え書き。無ければ空
+    static func modalIdlessElementsClause(_ step: FlowStep, _ snapshot: SnapshotResponse) -> String {
+        guard step.locator?.id != nil else { return "" }
+        let hasIdless = snapshot.elements.contains {
+            ($0.identifier ?? "").isEmpty && BridgeSnapshotThinning.operableTypes.contains($0.type)
+        }
+        guard hasIdless else { return "" }
+        return "; or the target may be one of the elements inside the modal that have no id — select it by its label or type"
     }
 
     /// `resolveAfterClosingKeyboard` の結果。呼び手(`StepExecutor+Actions`)が失敗文を決める

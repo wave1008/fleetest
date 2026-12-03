@@ -43,9 +43,11 @@ extension RegionText {
             var lines: [String] = []
             // 全部の行を読んでから返す(呼び手が読みを要素のテキストと突き合わせる = LinkTextLocator.readMatchesElement)
             var found: (x: Double, y: Double)?
+            var candidates: [RecognizedText] = []
             for observation in observations {
                 guard let candidate = observation.topCandidates(1).first else { continue }
                 lines.append(candidate.string)
+                candidates.append(candidate)
                 guard found == nil, let range = LinkTextLocator.range(of: linkText, in: candidate.string),
                       let box = candidate.boundingBox(for: range),
                       let point = LinkTextLocator.screenPoint(
@@ -53,6 +55,20 @@ extension RegionText {
                         imageWidth: full.width, imageHeight: full.height, screen: screen)
                 else { continue }
                 found = point
+            }
+            // 1行の中で見つからなければ、縦に連なる隣の行と繋いで探す(語が折り返しで2行に割れた形)
+            if found == nil,
+               let match = LinkTextLocator.crossLineMatch(
+                of: linkText, lines: candidates.map { ($0.string, $0.boundingBox(for: $0.string.startIndex..<$0.string.endIndex)?.boundingBox.cgRect ?? .zero) }) {
+                let candidate = candidates[match.lineIndex]
+                let utf16 = candidate.string.utf16
+                if let lo = utf16.index(utf16.startIndex, offsetBy: match.utf16Range.lowerBound, limitedBy: utf16.endIndex),
+                   let hi = utf16.index(utf16.startIndex, offsetBy: match.utf16Range.upperBound, limitedBy: utf16.endIndex),
+                   let box = candidate.boundingBox(for: lo..<hi) {
+                    found = LinkTextLocator.screenPoint(
+                        normalizedBox: box.boundingBox.cgRect, crop: rect,
+                        imageWidth: full.width, imageHeight: full.height, screen: screen)
+                }
             }
             if let found { return LinkLocation(point: found, lines: lines, attempts: attempts) }
             lastLines = lines

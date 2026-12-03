@@ -66,12 +66,17 @@ private final class TruncatingDriver: AppDriver {
 private final class TruncatingSearchDriver: AppDriver {
     private let truncatedUntil: Int
     private var snapshots = 0
+    /// 動く回数の上限(nil = 動き続ける = 端に着かない)。端に着いた探索だけが「無い」を結論にできる
+    private let movesUntilEnd: Int?
 
-    init(truncatedUntil: Int) { self.truncatedUntil = truncatedUntil }
+    init(truncatedUntil: Int, movesUntilEnd: Int? = nil) {
+        self.truncatedUntil = truncatedUntil
+        self.movesUntilEnd = movesUntilEnd
+    }
 
     func snapshot() async throws -> SnapshotResponse {
         snapshots += 1
-        let y = 600 - Double((snapshots - 1) / 2) * 40
+        let y = 600 - Double(min((snapshots - 1) / 2, movesUntilEnd ?? .max)) * 40
         return SnapshotResponse(
             sessionBundleID: nil,
             screen: FTRect(x: 0, y: 0, width: 402, height: 874),
@@ -213,7 +218,7 @@ final class TruncatedAbsenceTests: XCTestCase {
 
     /// 逆方向: 一度も切り詰められていない探索は従来どおり通る
     func testScrollSearchAbsenceStillPassesWithoutTruncation() async {
-        let driver = TruncatingSearchDriver(truncatedUntil: 0)
+        let driver = TruncatingSearchDriver(truncatedUntil: 0, movesUntilEnd: 1)
         let step = FlowStep(assert: "notExists", locator: FlowLocator(id: "missing"),
                             direction: "up", timeout: 0, maxSwipes: 3, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)

@@ -685,13 +685,50 @@ public final class AndroidDriver: AppDriver {
         return ["shell", "monkey", "--pct-syskeys", "0", "-p", bundleID, "-c", "android.intent.category.LAUNCHER", "1"]
     }
 
+    /// ランチャーが送る intent と同じ形の `am start` の引数(`-f 0x10200000` = NEW_TASK|RESET_TASK_IF_NEEDED)。
+    /// ブリッジの `BridgeRouter.attemptLaunch` と同期。形は `AdbPolicy` と同期
+    static func launcherStartArguments(component: String) throws -> [String] {
+        guard AndroidPackageNameGrammar.isLauncherComponent(component) else {
+            throw DriverError.badResponse(status: 400, body: "not a valid Android component name: \"\(component)\"")
+        }
+        return ["shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
+                "-f", "0x10200000", "-n", component]
+    }
+
+    /// `cmd package resolve-activity --brief` の出力から `<pkg>/<class>` の行を取る(最後の `/` を含む行)。無ければ nil
+    /// 対象のパッケージの起動口だけを返す(LAUNCHER が複数あると選択画面 `android/…ResolverActivity` が返る = nil で monkey へ戻す)
+    static func parseLauncherComponent(_ output: String, bundleID: String) -> String? {
+        var found: String?
+        for line in output.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.contains("/") { found = trimmed }
+        }
+        return found.flatMap { AndroidPackageNameGrammar.isLauncherComponent($0) && $0.hasPrefix(bundleID + "/") ? $0 : nil }
+    }
+
+    /// パッケージの LAUNCHER の起動口。解決できない(読めない・出力が想定外)ときは nil = 呼び手は monkey へ戻る
+    func launcherComponent(bundleID: String) throws -> String? {
+        try AndroidPackageName.require(bundleID)
+        let result = try adbAnswering(["shell", "cmd", "package", "resolve-activity", "--brief",
+                                       "-c", "android.intent.category.LAUNCHER", bundleID])
+        guard result.status == 0 else { return nil }
+        return Self.parseLauncherComponent(result.output, bundleID: bundleID)
+    }
+
     /// ランチャー intent を送る(起動中ならタスクが前面に来るだけ)。
     public func activate(bundleID: String) async throws {
         try AndroidPackageName.require(bundleID)
         try requireDeviceAnswers()
         let lockBefore = rotationSettingsBeforeLaunch()
         defer { restoreRotationSettings(lockBefore) }
-        let result = try adb(try Self.activateMonkeyArguments(bundleID: bundleID))
+        // ランチャーと同じ intent(MAIN/LAUNCHER)で前面へ出す。monkey の intent は action・category が無く、既存タスクの root と
+        // 一致せず standard の Activity が積まれる。起動口を解決できないときだけ monkey
+        let result: Shell.Result
+        if let component = try launcherComponent(bundleID: bundleID) {
+            result = try adb(try Self.launcherStartArguments(component: component))
+        } else {
+            result = try adb(try Self.activateMonkeyArguments(bundleID: bundleID))
+        }
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "failed to bring the app to the foreground: \(Self.monkeyFailureDetail(result.tail))")
@@ -1215,6 +1252,13 @@ public final class AndroidDriver: AppDriver {
     static func pressEnterAbort(after error: DriverError) -> DriverError? {
         guard case .badResponse(let status, let body) = error,
               status == 404 || status == 409 || status == 501 else { return error }
+        if body.contains(multiLineNotInTreeMarker) {
+            return DriverError.badResponse(status: status,
+                body: "\(multiLineNotInTreeMarker): pressEnter did nothing: the focused field makes a new line on Enter but the keyboard squeezed it out of"
+                    + " the accessibility tree, and a key event Enter sent to such a field can move focus elsewhere instead of"
+                    + " adding the line. Close the keyboard (hideKeyboard) and bring the field on screen, then tap it and press"
+                    + " Enter again")
+        }
         guard body.contains(noInputFocusMarker) else { return nil }
         return DriverError.badResponse(status: status,
             body: "pressEnter did nothing: no field has input focus (the bridge found no focused input field to send Enter to)."
@@ -1223,11 +1267,14 @@ public final class AndroidDriver: AppDriver {
                 + " field, so read it with ft_snapshot after ft_hide_keyboard instead of typing it again")
     }
 
+    /// ブリッジが「焦点の欄は Enter が改行になるが木に無い」と言うときの目印(InputInjector.pressImeEnter と同期)。止める側:
+    /// 木から落ちた View の複数行の欄へのキーイベントは改行を入れず焦点を別の部品へ移した(実機 Pixel 4a / 3a)
+    static let multiLineNotInTreeMarker = DriverError.multiLineNotInTreeMarker
     /// ブリッジが「焦点の欄は木に無いが入力接続は生きている」と言うときの目印(InputInjector.pressImeEnter と同期。文言でなく接頭辞で見る)
     static let fieldNotInTreeMarker = "field-not-in-tree"
     /// その回にキーイベントで Enter を送った事実(木に欄が無いので値も改行の有無も読み返せない = 言っておく)
     static let enterSentToFieldNotInTreeNote = "Enter was sent as a key event: the focused field is not in the accessibility tree"
-        + " (a field squeezed by the keyboard can drop out of it), so a single-line field submits and a multi-line one gets a new line"
+        + " (a field squeezed by the keyboard can drop out of it); the field is not one where Enter makes a new line, but whether the key event ran its action (submit / next) was not checked"
 
     public func pressEnter() async throws {
         var fieldNotInTree = false

@@ -391,5 +391,8 @@
 - [Flutter の AnimatedSlide で隠すバーは iOS ではツリーでは元の位置に居ると申告される](ui_component_patterns_ja.md#スクロールで隠れるバー) — 見た目には無いボタンを押すことがあります。Android の Flutter(実機・Emulator)ではツリーから消えました。隠れている間は押さず、バーが出たことを確かめてから押します。
 - [Compose Multiplatform の iOS で隠れた下部のバーは scroll: .up で出てこない](ui_component_patterns_ja.md#スクロールで隠れるバー) — 一覧の先頭まで戻してバーを出してから押します。
 
+### フレームワーク固有部品
+- [Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられない](ui_component_patterns_ja.md#フレームワーク固有部品) — ホイールが `pickerWheel` として木に出ません。`swipe` / `drag` で回し、値はアプリの echo で確かめます。
+
 ### Link
 - [index](../../index_ja.md)

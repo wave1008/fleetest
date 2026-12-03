@@ -927,7 +927,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "OCR did not find the typed text drawn in the field although the tree reports it as the value"
                 + " (the field may have discarded the input)"
         case .scrollRedirectedToContainer:
-            return "the default swipe moved nothing, so the search swiped inside the only scroll area on screen instead"
+            return "the default swipe moved nothing, so the search swiped inside the only scroll area on screen that moves along the search's axis instead"
         case .actedOutsideContainer:
             return "the element was still reported outside its scroll container when this acted on it,"
                 + " so the interaction may have landed elsewhere"

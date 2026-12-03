@@ -108,9 +108,7 @@ public final class SessionRecoveryDriver: AppDriver {
             return try await operation()
         } catch {
             guard isSessionLost(error) else { throw error }
-            guard lastBundleID != nil else {
-                throw DriverError.badResponse(status: 409, body: Self.noSessionMessage)
-            }
+            guard lastBundleID != nil else { throw noSessionError() }
             if let dead = await appNotRunningMessage() { throw DriverError.badResponse(status: 409, body: dead) }
             await recover()
             return try await operation()
@@ -130,10 +128,12 @@ public final class SessionRecoveryDriver: AppDriver {
     // セッションは無いまま = 覚えないと次の照会が「launch せよ」で赤になり、従うと着地した画面を捨てる)。宛先を無条件に覚えない ——
     // 実機の run はプロセスの有無を答えられず(appIsRunning = nil)、URL が別のアプリへ開いたとき回復の activate がアプリを冷間起動する
     public func openURL(_ url: String, bundleID: String?) async throws {
+        // openURL はアプリを起こしうる(撃った後の前面照会は起動途中で false になりうる)ので、撃った時点で「止めたまま」の断言を下ろす。
+        // 失敗で投げても届いたか分からない。止めた事実を言えるのは、止めた後に起こしうる操作が無かったときだけ
+        defer { stoppedBySession = false }
         try await base.openURL(url, bundleID: bundleID)
         if let bundleID, lastBundleID == nil, (try? await base.isAppForeground(bundleID: bundleID)) == true {
             lastBundleID = bundleID
-            stoppedBySession = false
         }
     }
     public func addMedia(path: String) async throws { try await base.addMedia(path: path) }
@@ -422,6 +422,19 @@ public final class SessionRecoveryDriver: AppDriver {
         + " session yet (or it was terminated). Launch it first"
         + " (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)"
 
+    /// セッションが無いときの投げ物。**このセッションが terminate で止めた後**は、まだ launch していない形(409 = driver-error)ではなく
+    /// 「止めた」事実を case で言う(`StoppedAppRefusal` = failureKind app-stopped-by-session。文言の一致で決めない = DR-1)。
+    /// Android の止めた後と同じ扱いにそろえる(select は呼び手が空要素に畳み、次の検証がこの失敗で赤になる)
+    private func noSessionError() -> Error {
+        if stoppedBySession {
+            return StoppedAppRefusal(message: Self.stoppedBySessionMessage)
+        }
+        return DriverError.badResponse(status: 409, body: Self.noSessionMessage)
+    }
+
+    static let stoppedBySessionMessage = "the app under test is not running — this session stopped it with terminate, so this step did not read or"
+        + " touch it. Launch it again first (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)"
+
     private func recoverAndRethrow(_ error: Error) async throws -> Never {
         guard isSessionLost(error) else { throw error }
         // launch 前(lastBundleID なし)は張り直す相手が分からない。実際に張り直したときだけ
@@ -429,7 +442,7 @@ public final class SessionRecoveryDriver: AppDriver {
         if let dead = await appNotRunningMessage() { throw DriverError.badResponse(status: 409, body: dead) }
         // launch 前・terminate 後は「ランナーが再起動した」と言う根拠が無い(ブリッジの PID は変わっていない)。
         // 他の操作(withRecovery)と同じ事実を言う
-        guard lastBundleID != nil else { throw DriverError.badResponse(status: 409, body: Self.noSessionMessage) }
+        guard lastBundleID != nil else { throw noSessionError() }
         await recover()
         throw DriverError.badResponse(status: 409, body:
             "the XCUITest runner session was lost (the runner may have restarted). "

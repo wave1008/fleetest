@@ -207,7 +207,7 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         if let last = lastSnapshot, actual == expectedCount, Self.treeIsEmptyForAbsence(last) {
-            return failedWithoutKind(Self.emptyTreeAbsenceMessage("the count", step: step))
+            return failedWithoutKind(Self.emptyTreeAbsenceMessage("the count", step: step, last: last))
         }
         // 節が複数あるときは**どの節が何件拾ったか**まで出す。和集合の総数だけだと
         // 「どれが想定より多く拾ったのか」が分からず、セレクタを直すのに snapshot を

@@ -25,10 +25,45 @@ extension StepExecutor {
         traceModalWatch("search-read", snapshot)
         let frames = start.frames.map { StepExecutor.traceRectText($0) }.joined(separator: ", ")
         var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
-        result.immediateRefusal = "element not found: \(step.locatorSummary) — a modal at \(frames) was open when the search began, and after"
+        result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a modal at \(frames) was open when the search began, and after"
             + " \(swipes) scroll(s) it was no longer reported and elements outside its frame were back in the tree, so the search stopped"
             + " instead of acting on what is now on the screen. If the target is behind the modal, close it first; if it is inside, name"
             + " the scroll area inside the modal with scrollFrame:"
+        result.modalStopped = true
+        return result
+    }
+
+    /// **探索の始めの木が0要素なのにモーダルの申告だけがあるときは、関所を掛けず読み直す**。閉じる途中のメニュー・遷移の窓の形
+    /// (SwiftUI の Menu で項目を選んだ直後の約 1.2 秒。3/3・`select(scroll:)` が 0.17 秒で赤)。0要素は判定の材料が無く、
+    /// 申告された容器が無いので関所は常に「外」と断っていた。上限は操作の既定の探し直しと同じ `rereadWhileTreeIsEmpty`(`defaultTimeout`)。
+    /// 上限まで空なら関所へ進む(従来の断り。0要素の文は `modalScopeHint`)。**全画面のキーボードが木を隠している間は読み直さない**
+    /// (閉じるまで要素は戻らない = `KeyboardWait.fullScreenKeyboardHidingTree`)。申告が無い木・Android は読み直さない(読む理由が無い)
+    func rereadWhileModalTreeIsEmpty(_ snapshot: inout SnapshotResponse, phase: inout PhaseAccumulator) async throws {
+        guard !isAndroid, snapshot.modalScope != nil, Self.treeIsEmptyForAbsence(snapshot),
+              KeyboardWait.fullScreenKeyboardHidingTree(snapshot) == nil else { return }
+        var composeSeen = false
+        _ = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: false, composeSeen: &composeSeen, phase: &phase, resolve: { _ in nil })
+    }
+
+    /// 探索の始めのモーダルの関所。**対象に触れられずモーダルが開いていて、送る先(名指した容器 → 申告された容器)がモーダルの枠の外・申告された容器が無いなら
+    /// 払わずに断る**(背面を送るとポップアップの層が閉じ、背面を押す。`searchesOutsideModalScope`)。Android は `modalScope` を申告しない。
+    /// 名指していない容器は見ない(枠なしの scrollContainer はキーボード表示中に画面全体を返す)。
+    /// 容器は画面で切ってから見る(メニューの一覧の枠が画面の下へはみ出して申告される。`ScrollSearchVerdict.clippedToScreen`)
+    func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: FlowStep, vertical: Bool,
+                          viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
+        guard !isAndroid, let scope = snapshot.modalScope else { return nil }
+        let named = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil
+            ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
+        let container = named.map { ScrollSearchVerdict.clippedToScreen([$0], screen: snapshot.screen).first ?? $0 }
+        let scrollables = ScrollSearchVerdict.clippedToScreen(snapshot.elements.filter { $0.scrollable == true }.map(\.frame), screen: snapshot.screen)
+        let outside = ScrollSearchVerdict.searchesOutsideModalScope(scope, container: container, scrollables: scrollables, screen: snapshot.screen)
+        modalAtSearchStart = scope.droppedCount > 0 ? scope : nil
+        trace(.modalGate, facts: ScrollSearchVerdict.modalGateFacts(scope, container: container, scrollables: scrollables, refused: outside))
+        guard outside else { return nil }
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        result.immediateRefusal = ScrollSearchVerdict.modalStartRefusal(
+            headline: ScrollSearchVerdict.refusalHeadline(for: step), locator: step.locatorSummary, container: container,
+            scrollables: scrollables, modalHint: Self.modalScopeHint(snapshot) ?? "")
         result.modalStopped = true
         return result
     }

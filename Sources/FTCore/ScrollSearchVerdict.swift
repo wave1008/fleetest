@@ -41,21 +41,95 @@ enum ScrollSearchVerdict {
     /// それでもブリッジの既定の送り(自前描画は画面中央を含む要素への AX の scroll)は裏の一覧まで辿って動かし、Compose のダイアログが
     /// 閉じた(E2E-CMP のダイアログ 85,403 232x96・`modal-watch` で1本目の送りの直後に申告が消えた 3/3)。**点では見ない** ——
     /// ダイアログが画面中央に載ると門を素通りした。反例の形(E2EX-CMP のシート 0,0 402x893 の中の一覧)は中の容器を申告する
-    static func searchesOutsideModalScope(_ scope: ModalScopeCover, container: FTRect?, scrollables: [FTRect]) -> Bool {
+    ///
+    /// **容器の枠は画面で切ってから収まりを見る**: SwiftUI のメニューの一覧の枠は画面の下へはみ出して申告される(下端 1006・画面 874)ので、
+    /// 画面の中ではモーダルの枠に収まっていても「外」と数えていた。画面の外へはみ出しただけの容器を外と数えない(形の一般的な性質)。
+    /// 呼び手は切った後の矩形をそのまま足跡・断りの文へも使う(`clippedToScreen`)。切るのは容器だけで、モーダルの枠は申告のまま
+    static func searchesOutsideModalScope(_ scope: ModalScopeCover, container: FTRect?, scrollables: [FTRect], screen: FTRect) -> Bool {
         guard scope.droppedCount > 0, !scope.frames.isEmpty else { return false }
         func insideModal(_ r: FTRect) -> Bool { scope.frames.contains { TapTargetGeometry.contains($0, r) } }
+        let container = container.flatMap { clippedToScreen([$0], screen: screen).first ?? $0 }
+        let scrollables = clippedToScreen(scrollables, screen: screen)
         if let container { return !insideModal(container) }
         return !scrollables.contains(where: insideModal)
     }
 
+    /// 探索を断る・止める文の文頭。notExist は「見つからない」が期待どおりの語なので、不在を確かめられなかった形の文頭にする。
+    /// 呼び手(探索の本体の断り)が step から決める
+    static func refusalHeadline(for step: FlowStep) -> String {
+        step.assert == "notExists" ? absenceUnverifiedHeadline : "element not found"
+    }
+    static let absenceUnverifiedHeadline = "absence not verified"
+
+    /// 画面と交わる部分だけにした矩形(画面と全く交わらない矩形は落とす = 見えない容器は送れる容器に数えない)
+    static func clippedToScreen(_ rects: [FTRect], screen: FTRect) -> [FTRect] {
+        rects.compactMap { ScrollGeometry.intersection($0, screen) }
+    }
+
     /// 対象が木に無くモーダルが開いていて、探索がモーダルの外を送るとき、払わずに断る文。
     /// Compose のポップアップの層は外の操作で閉じ、払った後の探索は背面の要素を押す(誤った成功)
-    static func modalStartRefusal(locator: String, container: FTRect?, scrollables: [FTRect], modalHint: String) -> String {
+    static func modalStartRefusal(headline: String, locator: String, container: FTRect?, scrollables: [FTRect], modalHint: String) -> String {
         let what = container.map { "the scroll area to search at \(StepExecutor.traceRectText($0)) is outside the open modal's frame" }
             ?? (scrollables.isEmpty ? "nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, name it with scrollFrame:)"
                 : "the scroll areas on the screen (\(scrollables.map { StepExecutor.traceRectText($0) }.joined(separator: ", "))) are outside the open modal's frame")
-        return "element not found: \(locator) — scroll search not started: \(what), and scrolling"
+        return "\(headline): \(locator) — scroll search not started: \(what), and scrolling"
             + " behind it can dismiss the modal and then act on what is behind it (nothing was swiped)" + modalHint
+    }
+
+    /// notExist(scroll:) が「無い」を結論できない(赤にする)探索の終わり方。探索が「見ていない」と言える形だけ。
+    /// 払いの上限・読み飛ばしの疑いは赤にせず `AbsenceCaveat`(緑 + 警告の注記)。判定は1箇所(ここ)・文言は呼び手(`absenceUnverifiedMessage`)が持つ
+    enum AbsenceUnverified: Equatable {
+        /// 探索の途中で画面の大きさが変わった(回転等。端とも「動かなかった」とも言えない)
+        case screenResized
+        /// 枠なしの払いが、同じ軸に動かせる容器のうち1つを送り切っただけ(ほかの容器の中は見ていない)
+        case otherScrollAreas
+    }
+
+    /// 緑のまま警告の注記を添える終わり方(新しい検知はまず警告から。量れない材料で赤にしない)
+    enum AbsenceCaveat: Equatable {
+        /// 本数の上限を使い切り、端に着いたと言えない(払った範囲だけで確かめた)
+        case swipeLimit
+        /// 前の読みと共通の要素が無い周があり、読み飛ばした区間がありうる(id の付いた要素で量れた周だけ)
+        case contentSkipped
+        /// 枠なしの払いが1度も動かなかったが、同じ軸に送れると申告された容器がある。ページャの外を払った形と、中身が収まる一覧
+        /// (iOS は中身が収まっても UIScrollView を scrollable と申告する)を木では見分けられない = 赤にしない
+        case neverMoved
+    }
+
+    /// `result` は `!found` で、アプリ・モーダル・前面の理由の止まり(`searchStoppedWithoutLooking`)・断り(`immediateRefusal`)・scrollFrame の解決失敗・要素上限は呼び手が先に見る。
+    /// nil = 赤にしない(動いた末に端まで着いた・上限切れ = `absenceCaveats` が注記・送る物が無い画面)。
+    /// 名指しの探索は1度も動かなくても端 = 払いは名指しの容器の中に撃つので、動かない = 端と読める
+    static func absenceUnverified(_ result: StepExecutor.ScrollSearchResult, hasScrollFrame: Bool) -> AbsenceUnverified? {
+        // スコープの容器が木に無くて止まった回は容器ごと不在 = 従来どおり「無い」(失敗文は scopeHint が言う)
+        if !result.scopeHint.isEmpty, !result.screenResized { return nil }
+        if result.screenResized { return .screenResized }
+        // 本数を使い切った回(`!stoppedUnmoving`)は端に着いていないだけ = 赤にしない(`absenceCaveats`)
+        guard result.stoppedUnmoving else { return nil }
+        // 1度も動かなかった回は赤にしない(`AbsenceCaveat.neverMoved`)
+        if !result.contentEverMoved { return nil }
+        if !hasScrollFrame, result.sameAxisAreas > 1 { return .otherScrollAreas }
+        return nil
+    }
+
+    /// 赤にしないが「払った範囲だけで確かめた」と注記で言う終わり方(`absenceUnverified` が nil のときだけ呼ぶ)
+    static func absenceCaveats(_ result: StepExecutor.ScrollSearchResult, hasScrollFrame: Bool) -> [AbsenceCaveat] {
+        if !result.scopeHint.isEmpty { return [] }
+        var caveats: [AbsenceCaveat] = []
+        if !result.stoppedUnmoving { caveats.append(.swipeLimit) }
+        if result.stoppedUnmoving, !result.contentEverMoved, !hasScrollFrame, result.sameAxisAreas >= 1 { caveats.append(.neverMoved) }
+        if result.contentSkipped { caveats.append(.contentSkipped) }
+        return caveats
+    }
+
+    /// 払う軸に動かせる容器の数。送った容器(`swept`)が分かれば、それと入れ子(包む・包まれる)でない容器の数 + 1。
+    /// 分からなければ、ほかの容器を包まない(いちばん内側の)容器の数 —— 外側の頁を包む容器と内側の一覧を2つと数えない
+    static func sameAxisAreaCount(containers: [FTRect], swept: FTRect?) -> Int {
+        if let swept {
+            return 1 + containers.filter { !TapTargetGeometry.contains($0, swept) && !TapTargetGeometry.contains(swept, $0) }.count
+        }
+        return containers.filter { c in
+            !containers.contains { $0 != c && TapTargetGeometry.contains(c, $0) }
+        }.count
     }
 
     /// `modal-gate` の足跡の facts(枠は `;` 区切り)

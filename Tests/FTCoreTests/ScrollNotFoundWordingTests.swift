@@ -15,6 +15,7 @@ final class ScrollNotFoundWordingTests: XCTestCase {
                                                 hintJumps: 0, swipes: 3, stoppedUnmoving: true,
                                                 contentEverMoved: moved)
         r.reverseSweepRan = sweepRan
+        r.reverseSweepReachedStart = true
         r.reverseSweepDrags = sweepRan ? 2 : 0
         r.directionMatchedScrollFrameCandidate = candidate
         return r

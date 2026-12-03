@@ -57,6 +57,22 @@ final class PressEnterFallbackTests: XCTestCase {
                       "InputInjector.java に接頭辞 \(AndroidDriver.noInputFocusMarker) が無い")
         XCTAssertTrue(java.contains("\"\(AndroidDriver.fieldNotInTreeMarker)"),
                       "InputInjector.java に接頭辞 \(AndroidDriver.fieldNotInTreeMarker) が無い")
+        XCTAssertTrue(java.contains("\"\(AndroidDriver.multiLineNotInTreeMarker)"),
+                      "InputInjector.java に接頭辞 \(AndroidDriver.multiLineNotInTreeMarker) が無い")
+    }
+
+    /// **木から落ちた改行の欄の 409 は止める**(キーイベントへ落とすと改行が入らず焦点が別の部品へ移ったまま緑になる)
+    func testMultiLineNotInTree409Aborts() {
+        guard case .badResponse(let status, let body)? = AndroidDriver.pressEnterAbort(after: .badResponse(
+            status: 409, body: "multi-line-not-in-tree: the focused field makes a new line on Enter but is not in the"
+                + " accessibility tree, so a key event Enter is not known to reach it")) else {
+            return XCTFail("止めていない(キーイベントへ落ちる)")
+        }
+        XCTAssertEqual(status, 409)
+        XCTAssertTrue(body.contains("makes a new line on Enter"), body)
+        XCTAssertTrue(body.contains("hideKeyboard"), body)
+        // 止めた文も目印を持つ(DSL はこれで対処を出し分ける)
+        XCTAssertTrue(DriverError.isMultiLineNotInTreeRefusal(DriverError.badResponse(status: status, body: body)), body)
     }
 
     /// **木に欄が無いが接続が生きている 409 はキーイベントへ落とす**(止めると、キーボードに押し潰された欄への Enter が届かずに赤になる)

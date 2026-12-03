@@ -1171,10 +1171,9 @@ extension MCPServer {
     /// ここで読み手が撃つべきは撮り直しではなく `waitFor` 付きの1回
     static func emptyTreeNote(_ snapshot: SnapshotResponse) -> String {
         guard snapshot.elements.isEmpty else { return "" }
-        // 全画面のキーボード(横向きの抽出ビュー)の下ではアプリの窓が窓一覧に出ず、木は本当に空になる = 遷移中ではない。
-        // 「大半」= 画面の高さの過半(定数ではなく定義)。矩形が申告されない回は大きさを言えないので従来の文のまま
-        if KeyboardWait.isShown(snapshot), let kb = snapshot.keyboardFrame, snapshot.screen.height > 0,
-           kb.height * 2 > snapshot.screen.height {
+        // 全画面のキーボードの下では木は本当に空 = 遷移中ではない(判定は KeyboardWait.fullScreenKeyboardHidingTree)。
+        // 矩形が申告されない回は大きさを言えないので従来の文のまま
+        if let kb = KeyboardWait.fullScreenKeyboardHidingTree(snapshot) {
             return "note: the element list is empty and the soft keyboard covers most of the screen"
                 + " (\(Int(saturating: kb.width))x\(Int(saturating: kb.height)) of \(Int(saturating: snapshot.screen.width))x\(Int(saturating: snapshot.screen.height)))"
                 + " — a full-screen keyboard (such as the landscape extract view) hides the app's window from the tree, so"

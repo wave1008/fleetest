@@ -38,6 +38,15 @@ public enum KeyboardWait {
             && element.frame.centerX <= keyboard.x + keyboard.width
     }
 
+    /// **全画面のキーボード(横向きの抽出ビュー等)が木を隠している**ときのキーボードの枠。要素0個の木で、出ているキーボードが
+    /// 画面の高さの過半(「大半」の定義。定数ではない)を占めるとき。その間アプリの窓は窓一覧に出ず木は本当に空 = 読み直しても
+    /// 要素は戻らない(閉じるまで)。MCP の `emptyTreeNote` と DSL の要素0個の読み直し・不在の文が共有する。矩形が無ければ nil
+    public static func fullScreenKeyboardHidingTree(_ snapshot: SnapshotResponse) -> FTRect? {
+        guard snapshot.elements.isEmpty, isShown(snapshot), let keyboard = snapshot.keyboardFrame,
+              snapshot.screen.height > 0, keyboard.height * 2 > snapshot.screen.height else { return nil }
+        return keyboard
+    }
+
     /// `isShown` の3値版。nil = 分からない(矩形も `keyboardShown` も無い)。**nil を非表示と読まない**
     /// 呼び手(`keyboardIsNotShown` の検証)が使う
     public static func shownState(_ snapshot: SnapshotResponse) -> Bool? {

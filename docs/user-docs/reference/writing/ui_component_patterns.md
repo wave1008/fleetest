@@ -841,5 +841,7 @@ as any other section — target by `#id` or label, verify with the echo.
 | Android View | `Spinner` / `NumberPicker` / `MotionLayout` (a button-driven, one-way transition) |
 | SwiftUI (iOS) | `UICollectionView` (compositional layout) / `.popover` / `.confirmationDialog`. **`.popover` can render as a sheet on iPhone through adaptive presentation** (a standard iOS default behaviour) |
 
+**Current limitation**: **Flutter's `CupertinoPicker` (iOS) cannot be set with `setPickerValue`.** The wheel is not exposed as a `pickerWheel` in the tree, so the step is refused (the failure text says the tree has no `pickerWheel`). Turn it with `swipe` / `drag` on the wheel and check the chosen value through the app's echo.
+
 ### Link
 - [index](../../index.md)

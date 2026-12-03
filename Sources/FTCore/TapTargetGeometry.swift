@@ -654,6 +654,18 @@ public enum TapTargetGeometry {
     public static let unnamedCoverCaution = "the target's centre may be covered by another element (this app's"
         + " accessibility tree does not tell which one is drawn in front), so this may have hit that element instead"
 
+    /// 覆いが文字の型で、枠が対象の1.5倍以上の高さ = 折り返した文字の外接矩形(2行ぶんの枠が1行目のリンクの中心を含む形。
+    /// OI-524: Android の Flutter の文中リンクで、リンクは効いて緑なのに「覆われている」と言っていた)。
+    /// 本当に覆う文字との区別は木の枠だけでは付かない(塗り順が無い)ので、判定は変えず文言だけで可能性を言う。1.5 = 1行と2行の枠の高さの比(2倍)の手前
+    static let wrappedTextHeightRatio = 1.5
+
+    static func wrappedTextCaveat(over: ElementInfo, target: ElementInfo) -> String {
+        guard OcclusionEligibility.isTextType(over.type), target.frame.height > 0,
+              over.frame.height >= target.frame.height * wrappedTextHeightRatio else { return "" }
+        return " (its frame spans more than one line, so it may be the wrapped continuation of the same text"
+            + " rather than something drawn over the target)"
+    }
+
     private static func occlusionAdvisoryText(kind: TapAdvisoryKind, for element: ElementInfo,
                                               in elements: [ElementInfo], screen: FTRect,
                                               isAndroid: Bool) -> String? {
@@ -672,7 +684,7 @@ public enum TapTargetGeometry {
                 + " currently drawn there"
         case .overlayCovering(let over):
             return "the target's centre is covered by \(describe(over)), so this may have hit"
-                + " \(describe(over)) instead"
+                + " \(describe(over)) instead" + wrappedTextCaveat(over: over, target: element)
         case .missedContent:
             return missedContentAdvisory(for: element, in: elements, screen: screen)
         case .nestedAction(let nested):
@@ -1426,13 +1438,20 @@ public enum TapTargetGeometry {
     /// ではない)。所要は tap 3.43 秒・余白を換算した 121px の版で 3.52 / 3.56 秒 = 差はドラッグが伸びた分の範囲で、2本目の送りは出ていない見込み
     /// (足跡の pass は見ていない)。余白が大きく行が低い組では中心が余白に残りうる(未観測)
     public static func bottomEdgeClipLift(_ element: ElementInfo, in elements: [ElementInfo]) -> Double? {
+        bottomEdgeClip(element, in: elements)?.jump
+    }
+
+    /// `bottomEdgeClipLift` の送り量と、**見切れの原因の容器**(下端で見切れたと判定した祖先。注記が名指すのもこの容器)。
+    /// 送る(ドラッグを置く)容器は呼び手がこれを使う: 最も近い送れる祖先(`ContainerGeometry.clippingContainer`)を使うと、入れ子の
+    /// 縦の一覧の中の横の棚(見切れて画面の下端に貼り付いた枠)を選び、覆いの矩形が容器の全部になってドラッグを置く場所が無かった(OI-551)
+    public static func bottomEdgeClip(_ element: ElementInfo, in elements: [ElementInfo]) -> (container: FTRect, jump: Double)? {
         guard let container = clippedAtContainerEdge(element, in: elements),
               isClippedAtBottomEdge(element, container: container) else { return nil }
         let rowHeight = elements.filter {
             $0.ref != element.ref && $0.depth == element.depth && $0.type == element.type
                 && sameRowWidth($0.frame.width, element.frame.width)
         }.map(\.frame.height).max() ?? element.frame.height
-        return max(rowHeight - element.frame.height + edgeLiftMargin, minimumEdgeLiftJump)
+        return (container.frame, max(rowHeight - element.frame.height + edgeLiftMargin, minimumEdgeLiftJump))
     }
 
     /// **欄の中心が、欄を切り取る容器の上端より上にあるとき、中へ戻す送り量(負 = 内容を下へ・指を下へ)**。

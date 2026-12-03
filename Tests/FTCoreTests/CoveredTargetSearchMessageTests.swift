@@ -10,6 +10,7 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
                                                      swipes: 7, stoppedUnmoving: true, contentEverMoved: true)
         result.containerIsPartialHeight = true
         result.reverseSweepRan = true
+        result.reverseSweepReachedStart = true
         result.reverseSweepDrags = 7
         result.coverHint = " (a modal view or popup layer is open; close the modal first)"
         return result

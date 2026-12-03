@@ -237,7 +237,7 @@ final class SystemUIGateTests: XCTestCase {
         let message = SystemUIGate.failureMessage(
             covering: "トラッキングを許可しますか?",
             actualButtons: ["Appにトラッキングしないよう要求", "許可"],
-            declaredButtons: ["アプリの使用中は許可", "許可"])
+            declaredButtons: ["アプリの使用中は許可", "許可"], pressFailure: nil, landscapeRemedy: nil)
         XCTAssertTrue(message.contains("トラッキングを許可しますか?"),
                       "何が覆っているかを名指しすること: \(message)")
         XCTAssertTrue(message.contains("アプリの使用中は許可 / 許可"),
@@ -248,11 +248,29 @@ final class SystemUIGateTests: XCTestCase {
                       "「人手では不可能」がこの失敗の理由そのもの: \(message)")
     }
 
+    /// 一致して押したが押せなかったときは「一致しない」と言わず、横向きなら「縦へ戻してから」を言う。
+    /// 押す手が失敗していないとき(従来の「一致しない」)は変えない = 上のテスト
+    func testFailureMessageSaysMatchedButNotPressedAndTheLandscapeRemedy() {
+        let message = SystemUIGate.failureMessage(
+            covering: "写真ライブラリ", actualButtons: ["許可しない"], declaredButtons: ["許可しない"],
+            pressFailure: .init(label: "許可しない", reason: "HTTP 422"),
+            landscapeRemedy: "rotateTo(.portrait) first")
+        XCTAssertFalse(message.contains("matched a button on it"), "一致したのに「一致しない」と言わない: \(message)")
+        XCTAssertTrue(message.contains("matched the button \"許可しない\""), message)
+        XCTAssertTrue(message.contains("pressing it failed (HTTP 422)"), message)
+        XCTAssertTrue(message.contains("rotateTo(.portrait) first"), message)
+
+        let portrait = SystemUIGate.failureMessage(
+            covering: "写真ライブラリ", actualButtons: ["許可しない"], declaredButtons: ["許可しない"],
+            pressFailure: .init(label: "許可しない", reason: "HTTP 422"), landscapeRemedy: nil)
+        XCTAssertFalse(portrait.contains("rotateTo"), "縦向きには言わない: \(portrait)")
+    }
+
     /// **読めなかったときは黙らずにそう言う**。「出していない」のか「読めなかった」のかで
     /// 受け手の次の一手が変わる(前者ならラベルを足す・後者はシナリオで閉じるしかない)
     func testFailureMessageSaysSoWhenNoButtonLabelsCouldBeRead() {
         let message = SystemUIGate.failureMessage(covering: "何か", actualButtons: ["", ""],
-                                                  declaredButtons: ["許可"])
+                                                  declaredButtons: ["許可"], pressFailure: nil, landscapeRemedy: nil)
         XCTAssertTrue(message.contains("no button labels"),
                       "読めなかったことを明示すること: \(message)")
         XCTAssertFalse(message.contains("Buttons on this alert"),

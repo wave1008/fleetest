@@ -633,7 +633,7 @@ public enum DriverError: Error, LocalizedError {
     /// (`ErrorResponse.reason == BridgeAPI.systemAlertBlockedReason`。今は XCUITest ランナーの `/tap` だけ)。
     /// 登録(iosAlertHandler)があれば閉じてから撃ち直してよい。detail はブリッジの文言(題名・ボタンを含む)
     case systemAlertBlocked(detail: String)
-    /// ブリッジが**要求の値だけで撃つ前に**断った(`ErrorResponse.reason == BridgeAPI.invalidArgumentReason`。今は in-app の
+    /// ブリッジが**要求の値(と焦点の欄の状態)だけで撃つ前に**断った(`ErrorResponse.reason == BridgeAPI.invalidArgumentReason`。今は in-app の
     /// 画面の外の座標)。同じ要求は同じ断りになるので撃ち直さない。レーンの連続失敗に数えない。detail はブリッジの文言
     case argumentRejected(detail: String)
     /// **何も送っていないと確定している**到達不能(送る前の門で断った: 端末が adb shell に答えない・`adb forward` が張れない等)。
@@ -698,6 +698,17 @@ public enum DriverError: Error, LocalizedError {
         guard let driverError = error as? DriverError,
               case .badResponse(let status, let body) = driverError else { return false }
         return status == 422 && body.hasPrefix(AndroidBridgeErrorPrefix.noActiveWindowRoot)
+    }
+
+    /// Android ブリッジの pressEnter の断りのうち「焦点の欄は Enter が改行になるが木に無い」の目印(InputInjector.pressImeEnter・
+    /// AndroidDriver.pressEnterAbort と同期。文言ではなく目印で見る)。DSL の失敗文の対処の出し分けに使う
+    public static let multiLineNotInTreeMarker = "multi-line-not-in-tree"
+
+    /// pressEnter の断りが「改行の欄が木から落ちた」か。409 の本文に目印を含むかで見る(本文は JSON に包まれうるので接頭辞にしない。
+    /// 他の 409 の本文にこの語は無い)
+    public static func isMultiLineNotInTreeRefusal(_ error: Error) -> Bool {
+        guard let driverError = error as? DriverError, case .badResponse(409, let body) = driverError else { return false }
+        return body.contains(multiLineNotInTreeMarker)
     }
 
     /// 入力系(pressEnter・type(ref: nil))が一時的競合で失敗したか = 別ドライバ(XCUITest)へ

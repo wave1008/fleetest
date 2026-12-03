@@ -110,7 +110,7 @@ public final class AppAttachDriver: AppDriver {
     }
 
     static func appGoneMessage(bundleID: String) -> String {
-        "the app \(bundleID) is not running (it crashed or exited), so this step was not sent. It is not relaunched here:"
+        "the app \(bundleID) is not running (it was not launched in this scenario, or it crashed or exited), so this step was not sent. It is not relaunched here:"
             + " a relaunch starts from the first screen without the in-app bridge, so the step would act on a screen the"
             + " scenario did not read. Start it again with launchApp"
     }

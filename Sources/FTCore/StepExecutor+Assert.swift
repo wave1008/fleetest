@@ -367,8 +367,14 @@ extension StepExecutor {
     }
 
     /// 上限まで木が空だったときの失敗文言(事実だけ。アプリが空の画面なのか木が組み上がっていないのかは言わない)
-    static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep) -> String {
-        "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
+    static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse) -> String {
+        if let keyboard = KeyboardWait.fullScreenKeyboardHidingTree(last) {
+            return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
+                + " and the soft keyboard covers most of the screen (\(Int(saturating: keyboard.width))x\(Int(saturating: keyboard.height))"
+                + " of \(Int(saturating: last.screen.width))x\(Int(saturating: last.screen.height))): a full-screen keyboard (such as the"
+                + " landscape extract view) hides the app from the tree. Close the keyboard first (hideKeyboard()), then check again."
+        }
+        return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
             + " so an absent element cannot be told apart from a tree that was not built yet."
     }
 
@@ -519,10 +525,8 @@ extension StepExecutor {
             return try await dispatchAssert(assert, step: step, phase: &phase)
         }
         return failed(.systemUICovered,
-                      SystemUIGate.failureMessage(
-                          covering: SystemUIGate.describeCovering(probe),
-                          actualButtons: actualButtons,
-                          declaredButtons: systemAlertWatchlist.describedRules))
+                      await alertGateFailureMessage(covering: SystemUIGate.describeCovering(probe),
+                                                    actualButtons: actualButtons))
     }
 
     private func dispatchAssert(_ assert: String, step: FlowStep,
@@ -1049,6 +1053,10 @@ extension StepExecutor {
             let result = try await runScrollSearch(step: step, recoverOnMiss: false, phase: &phase)
             scrollSearchNote = recordedScrollSearchNote(result)
             guard !result.found else { return .failed(Self.scrollFoundMessage(step)) }
+            // 払う前の断り(素のラベルが無く同じ文字の id が在る)は探索していない。断りの文をそのまま返す(払いの上限の句を足さない)
+            if let refusal = result.immediateRefusal, !Self.searchStoppedWithoutLooking(result) {
+                return failedWithoutKind(refusal)
+            }
             // アプリが落ちた・前面を離れて止まった探索は「無い」を確かめていない(別アプリの木で無いと言うと誤った緑)
             if Self.searchStoppedWithoutLooking(result) {
                 return failedWithoutKind(scrollSearchFailureMessage(step, result))
@@ -1069,6 +1077,15 @@ extension StepExecutor {
                     evidence: "the tree hit the element limit during the scroll search"
                         + " (\(result.maxTruncatedDuringSearch) element(s) were omitted in at"
                         + " least one round)"))
+            }
+            // **探索が「見ていない」と言える形は「無い」を結論にしない**(枠なしの払いが同じ軸の容器を動かせない・別の容器だけを送り切った・
+            // 画面の大きさが変わった)。事実は文に書く(「環境のせい」等の帰属は置かない)。払いの上限・読み飛ばしの疑いは赤にせず注記だけ足す(量れない材料で赤にしない)
+            if let unverified = ScrollSearchVerdict.absenceUnverified(
+                result, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil) {
+                return failedWithoutKind(absenceUnverifiedMessage(step, result, unverified))
+            }
+            if let caveat = Self.absenceCaveatNote(ScrollSearchVerdict.absenceCaveats(result, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil)) {
+                scrollSearchNote = [scrollSearchNote, caveat].compactMap { $0 }.joined(separator: " / ")
             }
         }
         // 「消えるまで待つ」。初回で不在なら即 pass、在るならタイムアウトまで消滅を待つ。
@@ -1117,7 +1134,7 @@ extension StepExecutor {
                        freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
                         continue
                     }
-                    return failedWithoutKind(Self.emptyTreeAbsenceMessage("absence", step: step))
+                    return failedWithoutKind(Self.emptyTreeAbsenceMessage("absence", step: step, last: snapshot))
                 }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())

@@ -1,0 +1,76 @@
+// StepExecutor+SystemAlertProbe.swift
+// 登録の無いシステムアラートの照会(`GET /systemalert` の唯一の口 probeSystemAlert)と、失敗文への添え方。
+// 状態(systemAlertProbeFailure 等)は StepExecutor.swift に置く(stored property は extension に置けない)
+
+import Foundation
+
+extension StepExecutor {
+    /// **登録が無いときだけ**1回 SpringBoard に聞き、前面に出ていれば申告(probe)を返す。
+    /// **返すのは生の probe**(呼び手が `SystemUIGate.describeUnregistered`/`mayBeLeftover` へ
+    /// 渡す。題名を素通りさせないと 「前の run の残りかも」判断ができない)。
+    /// 登録がある間は `waitOutSystemUI` / `SystemUIGate` が担うので nil(二重に聞かない)。
+    /// XCUITest ランナー(fallback)が無い構成も nil(聞く口が無い)。
+    /// 契機は2つだけ(安さのため): launch 直後の最初の触る操作 / ステップの失敗。
+    /// **操作は止めない**(閉じるのはシナリオの責務。新しい検知は警告から)
+    func unregisteredSystemAlert(phase: inout PhaseAccumulator) async -> SystemAlertProbeResponse? {
+        guard !systemAlertWatchlist.isWatching, let fb = fallbackDriver else { return nil }
+        let probe = await probeSystemAlert(fb, phase: &phase)
+        // 同じフェーズの画像判定は聞き直さずにこの答えを使う(照会が落ちたら nil のまま = 判定の側で聞く)
+        if let probe { judgmentAlertCovering = SystemUIGate.isCovered(probe) }
+        guard SystemUIGate.isCovered(probe) else { return nil }
+        noteCodesThisStep.insert(.systemAlertPresent)
+        return probe
+    }
+
+    /// 失敗したステップに「横向きで、このシナリオは回していない」を注記する(`StepNote.landscapeWithoutRotate`)。
+    /// 1往復の /status だけ・答えない/向きを申告しないブリッジ(Android)では黙る。
+    /// **失敗の文言にも添える**(実行器の注記は結果 JSON にしか載らず、人が読むレポートは文言を出す =
+    /// annotatedWithSystemAlert と同じ見せ方)
+    func noteLandscapeWithoutRotate(onFailure status: StepResult.Status) async -> StepResult.Status {
+        guard case .failed(let message) = status, !rotatedThisScenario, notesLandscapeWithoutRotate, !landscapeCheckedOnFailure else { return status }
+        landscapeCheckedOnFailure = true
+        guard (try? await driver.status())?.orientation == .landscape else { return status }
+        noteCodesThisStep.insert(.landscapeWithoutRotate)
+        return .failed(message + " (note: \(StepNote.landscapeWithoutRotate.text))")
+    }
+
+    /// 失敗ステータスに「前面のシステムアラート」を添える(登録が無いときだけ・1往復)。
+    /// 時間切れ・操作が効かなかった失敗の原因がアラートなら、その題名が失敗文言に出る
+    func annotatedWithSystemAlert(_ status: StepResult.Status,
+                                  phase: inout PhaseAccumulator) async -> StepResult.Status {
+        guard case .failed(let message) = status else { return status }
+        guard let probe = await unregisteredSystemAlert(phase: &phase) else {
+            // 照会が落ちていたら「アラートは無かった」とは言えない —— 確かめられなかったことを添える
+            // (登録がある回は waitOutSystemUI / 検証の門で落ちたぶんが残っている)
+            guard let reason = systemAlertProbeFailure else { return status }
+            return .failed(message + " — " + Self.systemAlertProbeFailedAdvice(reason))
+        }
+        let advice = SystemUIGate.unregisteredAdvice(SystemUIGate.describeUnregistered(probe),
+                                                      title: probe.title,
+                                                      currentAppDisplayName: expectedAppDisplayName)
+        return .failed(message + " — " + advice)
+    }
+    /// SpringBoard への1問(`GET /systemalert`)の**唯一の口**。**失敗は「アラート無し」ではない** ——
+    /// nil を返して呼び手を「覆われていない」側へ倒すが、注記 `.systemAlertProbeFailed` と理由を残す
+    /// (P2: 登録があるのに照会が落ちると、吸われた操作が注記なしの緑になっていた。実機 SE3)。
+    /// MCP 側の同じ規律は `MCPServer.systemAlertGate`
+    func probeSystemAlert(_ fb: AppDriver, phase: inout PhaseAccumulator) async -> SystemAlertProbeResponse? {
+        let clock = ContinuousClock()
+        let start = clock.now
+        defer { phase.snapshotMs += Self.ms(clock.now - start) }
+        switch await fb.systemAlert() {
+        case .value(let probe): return probe
+        case .notAnswerable: return nil
+        case .failed(let reason):
+            noteCodesThisStep.insert(.systemAlertProbeFailed)
+            systemAlertProbeFailure = reason
+            return nil
+        }
+    }
+
+    static func systemAlertProbeFailedAdvice(_ reason: String) -> String {
+        "the check for a system alert in front of the app failed (\(reason)), so an alert could"
+            + " not be ruled out as the cause; check the bridge (token / LAN) before reading this"
+            + " as a scenario failure"
+    }
+}

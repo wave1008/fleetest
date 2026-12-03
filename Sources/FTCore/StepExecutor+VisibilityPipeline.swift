@@ -920,6 +920,10 @@ extension StepExecutor {
         if v.state == TranscriptMatch.State.notRendered.rawValue {
             lastNotRenderedFrame = (e.screenshot, e.elements, e.screen)
         }
+        if let covered = Self.keyboardCoveredRed(element: e.element, elements: e.elements, screen: e.screen,
+                                                 keyboardFrame: guardKeyboardFrame, state: v.state) {
+            return .fail(.failed(covered), .consume(visible: false, sd: e.sd))
+        }
         // 読み違いの赤のうち字が薄い回は、その事実を言う(簡体字の添え書きだけだと期待値の字体を直す方へ誘う)
         let faint = v.state == TranscriptMatch.State.textMismatch.rawValue
             ? RegionInk.lowTextContrast(pngData: e.screenshot, frame: e.element.frame, screen: e.screen).map {
@@ -1027,6 +1031,17 @@ extension StepExecutor {
             + " \(frame)), so the container cuts it off: bring it into view with scrollTo (or tap(…, scroll:)) before checking it"
     }
 
+    /// 要素の中心がソフトキーボードの枠の中にあるときの赤の文言(無ければ nil)。判定の絵はキーボードが写る全画面なので、
+    /// そこで読んだ文字(CMP ではキーのラベル)は欄の文字ではなく、「描かれていない」とも言えない = 観測値は載せずキーボードを名指す。
+    /// 判定は `KeyboardOcclusion.coversCentre`(MCP の覆いの警告・`stageInkCutoff` と同じ)
+    static func keyboardCoveredRed(element: ElementInfo, elements: [ElementInfo], screen: FTRect,
+                                   keyboardFrame: FTRect?, state: String) -> String? {
+        let occlusion = KeyboardOcclusion.resolve(reported: keyboardFrame, in: elements, screen: screen)
+        guard let frame = occlusion.frame, occlusion.coversCentre(of: element) else { return nil }
+        return "text visibility check failed (on screen): present in the tree but its centre is covered by the soft keyboard"
+            + " (keyboard \(Self.traceFrame(frame))), so the text drawn there cannot be checked [\(state)]"
+            + " — hideKeyboard() and check again"
+    }
 
     /// 失敗文へ添える「画面全体が描かれていない」の事実。一色(`blankAppAreaFact`)でなければ、**枠は描けて文字だけが
     /// 画面のどこにも描かれていない**形(描画崩壊の `RenderCollapse.noTextDrawn` と同じ基準 = 描画崩壊の判定と
@@ -1122,6 +1137,10 @@ extension StepExecutor {
             // FM の反転と同じ扱い(呼び出し側の poll が見えるまで撮り直し、尽きたら赤)
             if state == .notRendered {
                 lastNotRenderedFrame = (screenshot, elements, screen)
+            }
+            if let covered = Self.keyboardCoveredRed(element: element, elements: elements, screen: screen,
+                                                     keyboardFrame: guardKeyboardFrame, state: state.rawValue) {
+                return .fail(.failed(covered), .consume(visible: false, sd: ink))
             }
             let judgedBy = fmGaveNoVerdict ? "judged by OCR alone because FM gave no verdict" : "judged by OCR"
             return .fail(.failed("text visibility check failed (on screen, \(judgedBy)):"

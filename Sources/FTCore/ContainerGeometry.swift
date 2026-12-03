@@ -9,6 +9,13 @@ public enum ContainerGeometry {
     /// 枠なしの払いが「nothing moved at all」で終わる経路の払い直し先。軸の違う向きだけを申告する容器は数えない。
     /// 複数なら当てずっぽうに選ばない(別の一覧を動かす)ので nil = 呼び手は払い直さず `scrollFrame` を勧める
     public static func uniqueScrollContainer(in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
+        let found = scrollContainers(in: snapshot, vertical: vertical)
+        return found.count == 1 ? found[0] : nil
+    }
+
+    /// 払う軸で動かせる scrollable(枠の同じものは1つ)。`uniqueScrollContainer` の数え方そのまま = 「唯一」と「複数」が食い違わない
+    /// (探索の失敗文が「同じ軸に他の容器がある」と言う条件も同じ数え方を使う)
+    public static func scrollContainers(in snapshot: SnapshotResponse, vertical: Bool) -> [ElementInfo] {
         let axis: Set<String> = vertical ? ["up", "down"] : ["left", "right"]
         let other: Set<String> = vertical ? ["left", "right"] : ["up", "down"]
         var found: [ElementInfo] = []
@@ -31,7 +38,7 @@ public enum ContainerGeometry {
             if found.contains(where: { sameFrame($0.frame, element.frame) }) { continue }
             found.append(element)
         }
-        return found.count == 1 ? found[0] : nil
+        return found
     }
 
     enum ChildrenFlow { case alongX, alongY }

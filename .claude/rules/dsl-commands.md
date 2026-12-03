@@ -53,7 +53,7 @@ paths:
 - **書けないテストのための検証の語彙(要素の寸法・位置・描画落ち・伏せ字・アプリが落ちたこと)は置かない**(DR-227。今の機能で書ける分は user-docs に書き方を足す)
 - **置いていない名前は `Sources/FTDSL/UnavailableCommands.swift` で受け止める**(他ツールの名前・
   対称性から実在すると誤解される別名。`cannot find in scope` の代わりに正しい書き方を出す)
-- **`tap` は対象が操作可能になるまで待ってから撃つ**(DR-44「待って、それでも無効なら撃つ」)。
+- **`tap` は対象が操作可能になるまで待ってから撃つ**(DR-44「待って、それでも無効なら撃つ」。範囲は指で触る操作 = `interactsByTouch` = tap・press・doubleTap・holdStart)。
   **待ち切れなくても撃つ** = 無効な要素をわざと叩く書き方を壊さない。`&&enabled=` 明示の
   セレクタでは待たない。witness は `E2EAppAndroid` の `#btn_enables_late`(1.5 秒後に有効)
 - **`tap(入力欄)` → `type("文字列")`(Shirates 伝統形)は支えるべき書き方**(DR-45)——

@@ -391,5 +391,8 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Flutter `AnimatedSlide` bar stays at its original place on iOS](ui_component_patterns.md#bars-that-hide-on-scroll) — on Android with Flutter (physical device and Emulator) it dropped out of the tree. On iOS the search does not scroll and the tap may land where the button no longer is.
 - [Compose Multiplatform hidden bottom bar on iOS does not come back with scroll: .up](ui_component_patterns.md#bars-that-hide-on-scroll) — scroll back to the top of the list so the bar shows, then tap.
 
+### Framework-native components
+- [Flutter `CupertinoPicker` (iOS) cannot be set with `setPickerValue`](ui_component_patterns.md#framework-native-components) — the wheel is not a `pickerWheel` in the tree; turn it with `swipe` / `drag` and check the value through the app's echo.
+
 ### Link
 - [index](../../index.md)

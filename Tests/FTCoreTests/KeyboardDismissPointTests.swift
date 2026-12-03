@@ -116,8 +116,28 @@ final class KeyboardDismissPointTests: XCTestCase {
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.3))
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
-        XCTAssertTrue(message.contains("every spot checked could react"), message)
+        XCTAssertTrue(message.contains("spot(s) checked, none could be tapped"), message)
         XCTAssertTrue(message.contains("ToastWindow"), message)
+        XCTAssertTrue(driver.coordinateTaps.isEmpty)
+    }
+
+    /// 同じ点が同じ拒否を返し続けるなら、既定の待ち(5秒)を使い切らずに次の手段へ進む。失敗文は待った秒数を事実で言う
+    func testIOSHideKeyboardStopsWaitingWhenTheSameSpotKeepsBeingRefused() async throws {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
+        driver.keyboardFrame = keyboard
+        driver.tapProbeAnswer = TapProbeResponse(background: false, receiver: "UITextEffectsWindow",
+                                                 reason: "another window is in front there (a toast or another overlay)")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 8))
+        executor.hideKeyboardFallsBackToEnter = false  // Enter 後の閉じるのを待つ時間をこのテストに混ぜない
+        let clock = ContinuousClock()
+        let start = clock.now
+        let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
+        let elapsed = clock.now - start
+        XCTAssertLessThan(elapsed, .seconds(5), "同じ拒否が続くのに待ち続けた(待ちの上限は 8 秒)")
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("the answers did not change"), message)
+        XCTAssertFalse(message.contains("waited 8s"), message)
         XCTAssertTrue(driver.coordinateTaps.isEmpty)
     }
 
@@ -201,6 +221,22 @@ final class KeyboardDismissPointTests: XCTestCase {
         XCTAssertTrue(message.contains("Enter was not sent"), message)
         XCTAssertFalse(log.entries.contains("primary.pressEnter"), log.entries.description)
         XCTAssertEqual(driver.coordinateTaps.count, 1)
+    }
+
+    /// Return の無いキーボード(数字パッド等)でブリッジが Enter を断ったら、hideKeyboard は「Enter で閉じた」と言わず、
+    /// 背景では閉じなかった事実と断りの理由を言う(種別は撃ち直さない argument-rejected)
+    func testIOSHideKeyboardDoesNotReportSuccessWhenTheBridgeRefusesEnterForALackOfReturnKey() async throws {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
+        driver.keyboardFrame = keyboard
+        driver.tapProbeAnswer = background
+        driver.pressEnterError = DriverError.argumentRejected(detail: "the focused field's keyboard has no Return key")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("the keyboard is still shown"), message)
+        XCTAssertTrue(message.contains("Enter was not sent") && message.contains("no Return key"), message)
+        XCTAssertEqual(outcome.failureKind, .argumentRejected)
     }
 
     func testIOSHideKeyboardDoesNothingWhenNoKeyboardIsShown() async throws {

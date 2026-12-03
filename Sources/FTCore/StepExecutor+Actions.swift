@@ -95,7 +95,8 @@ extension StepExecutor {
         // 下で早期 return するので、ここで通さないと覆いを素通りする。①(シナリオ自身が
         // アラートを操作している)の判定は step.locator が要るので、locator を取らない
         // アクションでは②③(閉じる/待って落ちる)だけが働く = 正しい
-        if let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
+        // `rotateTo` は門から外す(OI-545。向きはアラートの上でも回せ、縦へ回すのが押せるようにする唯一の手)
+        if action != "rotateTo", let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
             return StepOutcome(status: blocked)
         }
         // **登録が無いとき**の安い防御: launch 系の直後の**最初の触る操作**で1回だけ SpringBoard に
@@ -234,7 +235,13 @@ extension StepExecutor {
         let freshness: SnapshotFreshness = nextResolveBypassesCache
             ? .afterOwnMove : .afterSearch(swiped: searchSwiped)
         nextResolveBypassesCache = false
-        var snapshot = try await freshSnapshot(freshness)
+        var snapshot: SnapshotResponse
+        do {
+            snapshot = try await freshSnapshot(freshness)
+        } catch where action == "select" && Self.failureKind(thrown: error) == .appStoppedBySession {
+            // 止めたアプリの select は空要素(Android と同じ)。次の検証が app-stopped-by-session で赤になる
+            return StepOutcome(status: .skipped(Self.selectNotFoundReason))
+        }
         phase.snapshotMs += Self.ms(clock.now - start)
         // アプリのプロセスが居ないのに別アプリの木で解決しようとしているなら、撃たずに断る(AppProcessGone)
         if let gone = await appGoneFailure(owner: snapshot.sessionBundleID) {
@@ -688,8 +695,10 @@ extension StepExecutor {
             actsOnFallbackTreeThisStep = true
         }
 
-        // 要素0個の木の読み直し。XCUITest の木への切り替え(上の2つ)の後に置く(前に置くと、その木でしか解けない対象への切り替えが遅れる)
-        if resolved == nil, step.timeout == nil, !switchedToFallbackDriver, Self.treeIsEmptyForAbsence(snapshot) {
+        // 要素0個の木の読み直し。XCUITest の木への切り替え(上の2つ)の後に置く(前に置くと、その木でしか解けない対象への切り替えが遅れる)。
+        // 全画面のキーボードが木を隠している間は読み直さない(閉じるまで要素は戻らない。Android の横向きの抽出ビューで毎回 5〜7 秒払っていた)
+        if resolved == nil, step.timeout == nil, !switchedToFallbackDriver, Self.treeIsEmptyForAbsence(snapshot),
+           KeyboardWait.fullScreenKeyboardHidingTree(snapshot) == nil {
             resolved = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: searchSwiped, composeSeen: &composeSeenInWait,
                                                         phase: &phase, resolve: reresolve)
         }
@@ -828,7 +837,7 @@ extension StepExecutor {
                 }
                 var reasonHint = await leftForegroundHint()
                     ?? (scopeHint.isEmpty ? nil : scopeHint)
-                    ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot))
+                    ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step))
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
                 // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
@@ -967,10 +976,13 @@ extension StepExecutor {
         var enabledWaitNote: String?
         // 待ち切れずに撃つ回の待った時間(説明は「効かない」と断言しない = `disabledAfterWaitAdvisory`)
         var enabledWaitTimedOutMs: Int?
-        // fallback へ切り替えたステップでは待たない(待ちは primary の木を読み直す = ref の名前空間が混ざる)
-        if action == "tap", !switchedToFallbackDriver, !element.enabled {
+        // fallback へ切り替えたステップでは待たない(待ちは primary の木を読み直す = ref の名前空間が混ざる)。
+        // 対象は指で触る操作すべて(撃つ段で XCUITest へ回る viaXCUITest は switchedToFallbackDriver と別物)
+        if Self.interactsByTouch(action), !switchedToFallbackDriver, !element.enabled {
             let waited = try await awaitEnabledBeforeTap(step: step, element: &element, snapshot: &snapshot, phase: &phase)
             (enabledWaitNote, enabledWaitTimedOutMs) = (waited.note, waited.timedOutMs)
+            // tap は自分の分岐で注記を載せる。他の操作はここで
+            if action != "tap" { driverFallback = Self.joinNotes(driverFallback, waited.note) }
             if let ms = waited.lostMs {  // 最後の読みで引けなかった = 待つ前の ref は古い木のもの。撃たない
                 return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — it was disabled, and after waiting \(ms)ms for it to become enabled it was no longer on the screen, so it was not tapped"))
             }
@@ -1042,6 +1054,14 @@ extension StepExecutor {
                                    driverFallback: "not visible: returned an empty element")
             }
         case "tap":
+            // 閉じ始めた全面の層(メニュー・ダイアログの背景)が消えるのを短く待つ。待った後の木・対象で続ける(撃つ前の ref は読み直しで無効)
+            if !switchedToFallbackDriver, let waited = try await awaitClosingFullScreenLayer(element, in: snapshot, step: step, phase: &phase) {
+                guard let again = waited.element else {
+                    return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — \(waited.note)"))
+                }
+                (element, snapshot) = (again, waited.snapshot)
+                driverFallback = Self.joinNotes(driverFallback, waited.note)
+            }
             // 飲まれたタップの証跡(LastInteraction 参照)。**操作の前**に採る = 比較の基準は
             // 「この操作を撃つ直前の画面」でなければ意味がない
             await recordInteraction(step: step, element: element, in: snapshot)
@@ -1497,6 +1517,13 @@ extension StepExecutor {
                     driverFallback = Self.joinNotes(driverFallback, note)
                 }
             }
+            // 焦点合わせのタップにも tap と同じ「中心が別の押せる要素に覆われている」判定を撃つ前に通す(覆いのボタンを押して
+            // アプリの状態が変わった)。iOS だけ(Android は上の overlayWindowFieldRefusal)。断るのは `.refuse` だけ(`.part` は tap の仕様で
+            // type は中心を撃つ)。焦点が欄にありキーボードが出ていれば触らないので聞かない
+            if !isAndroid, !fieldFocusedWithKeyboardShown(element, in: snapshot),
+               case .refuse(let message) = await coveredTouchPlan(element, in: snapshot, step: step) {
+                return StepOutcome(status: .failed(message))
+            }
             var typesIntoFocusAfterClear = false
             // **replace の消去は、容器を送る・キーボードの向こうへ届かせる段の後**(消去も欄へ焦点を当てるタップを伴う。先に撃つと
             // キーボードの下の欄で焦点のタップがキーの上になり、ブリッジが撃たずに断って赤になった = 9周目の探索 im4 F1)
@@ -1755,19 +1782,7 @@ extension StepExecutor {
             // pinch / swipeBy は「要素を掴んで動かす」形で、無効でも意味があるので対象外
             // pinch / gesture は中心がキーボードの下ならそう言う(注記のみ。swipeBy は容器の枠がキーボードの下まで伸びるのが通常で、
             // 中心が下でも払いは画面の中で切られるので言わない = 毎回の注記にしない)
-            let doubleTapAdvisory = action == "doubleTap"
-                ? await resolvingPaintOrder(snapshot, fetch: true, { naming in TapTargetGeometry.advisoryResult(for: element, in: snapshot.elements,
-                                               screen: snapshot.screen,
-                                               keyboardOcclusion: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
-                                                  in: snapshot.elements, screen: snapshot.screen),
-                                               overlayWindows: OverlayWindowOcclusion.resolve(
-                                                  reported: snapshot.overlayWindowFrames),
-                                               // 上端の帯は撃つ点を寄せる(performGesture)ので警告しない(tap と同じ)
-                                               safeAreaTop: TapTargetGeometry.topBandTapY(
-                                                   for: element.frame, safeAreaTop: snapshot.safeAreaTop,
-                                                   screen: snapshot.screen) == nil ? snapshot.safeAreaTop : .unknown,
-                                               naming: naming) }, suppressed: \.namingSuppressed)
-                : nil
+            let doubleTapAdvisory = action == "doubleTap" ? await doubleTapAdvisoryResult(element, in: snapshot) : nil
             if doubleTapAdvisory?.namingSuppressed == true { noteCodesThisStep.insert(.occluderNamingSuppressed) }
             let gestureAdvisory = action == "doubleTap"
                 ? Self.joinNotes(doubleTapAdvisory?.text, duplicateRegionAdvisory(element, in: snapshot))
@@ -1809,10 +1824,8 @@ extension StepExecutor {
             }
             // 対象は pickerWheel(iOS)/ NumberPicker(Android)1本。型違い・複数本は撃たずに断る(別のホイールを回さない)
             guard element.type == "pickerWheel" else {
-                return StepOutcome(status: .failed(
-                    "setPickerValue needs a pickerWheel (an iOS picker wheel or an Android NumberPicker), but the selector"
-                        + " resolved to a \(element.type)\(element.label.map { " \"\($0)\"" } ?? ""). Name the wheel itself"
-                        + " (for example .pickerWheel with an index, or its #id), not the picker around it"))
+                return StepOutcome(status: .failed(Self.setPickerValueNotAWheelMessage(
+                    element: element, treeHasPickerWheel: snapshot.elements.contains { $0.type == "pickerWheel" })))
             }
             // 序数 `[n]`・相対の指定は自分で1本を選んだ書き方なので数えない(数えると `.pickerWheel[1]` まで断った = 実測)
             if let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,

@@ -92,6 +92,16 @@ extension StepExecutor {
                         return "The app under test is not in the foreground, so this step did not read or touch it"
                             + " — a person could not either. Bring the app back first (\(await bringBackAdvice()))"
                     }
+                    // 上限まで inactive のとき、理由が「別のアプリが開く途中」とは限らない: 前面のシステムアラートでも in-app は inactive のまま
+                    // (URL は届いて遷移済みでも)。アラートが答えなら名指す。アラートが無いときだけ従来の文
+                    if case .value(let probe) = await fallback.systemAlert(), SystemUIGate.isCovered(probe) {
+                        backgroundedRefusalKind = .systemUICovered
+                        return "The app under test is still inactive after openURL, and a system alert is in front of it"
+                            + " (\(SystemUIGate.describeUnregistered(probe) ?? "title unreadable")) — that, not another app opening"
+                            + " over it, is what keeps it inactive — so this step did not read or touch it (a person could not either)."
+                            + " Close the alert first: press one of its buttons in the scenario, or register"
+                            + " iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it"
+                    }
                     return "The app under test is still inactive after openURL — another app is opening over it — so this step"
                         + " did not read or touch it. Bring the app back first (\(await bringBackAdvice()))"
                 }
@@ -149,7 +159,8 @@ extension StepExecutor {
     /// `canSelect`)が共有する = 読みが in-app ブリッジを通る経路はどちらも通す
     public func appLeftRefusal(step: FlowStep) async -> (message: String, kind: StepFailureKind)? {
         if let message = await appSwitcherRefusal(step: step) { return (message, .systemUICovered) }
-        if let message = await backgroundedAppRefusal(step: step) { return (message, .appInBackground) }
+        backgroundedRefusalKind = .appInBackground
+        if let message = await backgroundedAppRefusal(step: step) { return (message, backgroundedRefusalKind) }
         if let message = await stoppedAppRefusal(step: step) { return (message, .appStoppedBySession) }
         return nil
     }

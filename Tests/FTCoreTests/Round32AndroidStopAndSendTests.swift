@@ -104,14 +104,14 @@ final class Round32AndroidStopAndSendTests: XCTestCase {
     // MARK: pressEnter
 
     func testPressEnterAdviceAfterStopDoesNotSayTapTheField() {
-        let stopped = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: true, stoppedCommand: "removeApp")
+        let stopped = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: true, stoppedCommand: "removeApp", multiLineNotInTree: false)
         XCTAssertTrue(stopped.contains("removeApp()") && stopped.contains("installApp()"), stopped)
         XCTAssertFalse(stopped.contains("tap the field"), stopped)
-        let terminated = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: true, stoppedCommand: "terminateApp")
+        let terminated = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: true, stoppedCommand: "terminateApp", multiLineNotInTree: false)
         XCTAssertTrue(terminated.contains("launchApp()"), terminated)
-        XCTAssertTrue(StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: false, stoppedCommand: nil)
+        XCTAssertTrue(StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: false, stoppedCommand: nil, multiLineNotInTree: false)
             .contains("tap the field before pressing Enter again"))
-        XCTAssertEqual(StepExecutor.pressEnterRefusalAdvice(isAndroid: false, stopped: false, stoppedCommand: nil), "")
+        XCTAssertEqual(StepExecutor.pressEnterRefusalAdvice(isAndroid: false, stopped: false, stoppedCommand: nil, multiLineNotInTree: false), "")
     }
 
     func testPressEnterThroughTheExecutorUsesTheStoppedAdvice() async {
@@ -146,6 +146,15 @@ final class Round32AndroidStopAndSendTests: XCTestCase {
         let usual = await plain.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_open_panel")))
         guard case .failed(let usualMessage) = usual.status else { return XCTFail("\(usual.status)") }
         XCTAssertTrue(usualMessage.contains("add waitSeconds"), "ダイアログが無ければ従来の文: \(usualMessage)")
+    }
+
+    /// DSL の失敗文は「焦点の欄が無い」と言わず、改行の欄が木から落ちたことと閉じてから押し直す対処を言う
+    func testDSLAdviceNamesTheSqueezedMultiLineField() {
+        let advice = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: false, stoppedCommand: nil, multiLineNotInTree: true)
+        XCTAssertTrue(advice.contains("makes a new line on Enter"), advice)
+        XCTAssertFalse(advice.contains("no field has input focus"), advice)
+        XCTAssertFalse(DriverError.isMultiLineNotInTreeRefusal(DriverError.badResponse(
+            status: 409, body: "pressEnter did nothing: no field has input focus")))
     }
 }
 

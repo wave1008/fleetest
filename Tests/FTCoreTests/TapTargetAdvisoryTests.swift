@@ -1609,3 +1609,24 @@ final class TapResolvedTargetNamingTests: XCTestCase {
         XCTAssertFalse(BridgeAPI.springBoardTapWouldMiss(bundleID: nil, isLandscape: true))
     }
 }
+
+/// OI-524: 折り返した文字の外接矩形が覆いに数えられたとき、文言で可能性を言う(判定は変えない)
+final class WrappedTextCaveatTests: XCTestCase {
+    private func el(_ type: String, _ f: FTRect) -> ElementInfo {
+        ElementInfo(ref: 1, type: type, identifier: nil, label: "x", value: nil, placeholder: nil,
+                    enabled: true, frame: f, depth: 1)
+    }
+
+    func testTallTextCoverGetsTheWrappedContinuationCaveat() {
+        let target = el("button", FTRect(x: 432, y: 492, width: 423, height: 84))
+        let cover = el("staticText", FTRect(x: 36, y: 492, width: 1179, height: 141))
+        XCTAssertTrue(TapTargetGeometry.wrappedTextCaveat(over: cover, target: target).contains("wrapped continuation"))
+    }
+
+    /// 反例: 同じ高さの文字・高い非文字(ボタン・画像)には付けない
+    func testNoCaveatForSameHeightTextOrNonTextCover() {
+        let target = el("button", FTRect(x: 432, y: 492, width: 423, height: 84))
+        XCTAssertEqual(TapTargetGeometry.wrappedTextCaveat(over: el("staticText", FTRect(x: 0, y: 492, width: 900, height: 84)), target: target), "")
+        XCTAssertEqual(TapTargetGeometry.wrappedTextCaveat(over: el("button", FTRect(x: 0, y: 492, width: 900, height: 200)), target: target), "")
+    }
+}

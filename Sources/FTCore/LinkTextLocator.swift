@@ -127,6 +127,50 @@ public enum LinkTextLocator {
         return text.range(of: needle, options: [.caseInsensitive, .widthInsensitive])
     }
 
+    /// 行を跨いだ一致。`range(of:)` が1行の中で見つからなかったときだけ使う(文字を大きくした段落の折り返しでリンクの語が2行に割れる)。
+    public struct CrossLineMatch: Equatable, Sendable {
+        /// `lines` の添字(押す側の行)
+        public let lineIndex: Int
+        /// その行の文字列の中の、リンクの片(UTF-16 の範囲)
+        public let utf16Range: Range<Int>
+    }
+
+    /// 縦に連なる隣り合う2行を繋いだ文字列で `linkText` を探し、語の割れ目を跨ぐ一致の**長い方の片**(同じ長さなら1行目側)を返す。
+    /// - `lines`: OCR の行(文字列・Vision 座標 = 原点左下の正規化矩形)。並びは問わない(上から下へ並べ直す)
+    /// - 繋ぐのは行間(上の行の下端と下の行の上端の隙間)が上の行の高さ以下の対だけ = 別の段落の行末と次の段落の行頭は繋がない
+    /// - 横並びの行(縦に重なる)・箱の無い行(`.zero`)・横の範囲が重ならない行は繋がない
+    /// - 繋ぎ目は空白なし(和文の折り返し)と空白1つ(欧文)の両方を試す
+    /// - 3行以上に跨る語は扱わない(nil)
+    public static func crossLineMatch(of linkText: String, lines: [(text: String, box: CGRect)]) -> CrossLineMatch? {
+        let needle = TextNormalization.text.apply(linkText)
+        guard !TextNormalization.isBlank(needle) else { return nil }
+        let order = lines.indices.sorted { lines[$0].box.maxY > lines[$1].box.maxY }
+        for (a, b) in zip(order, order.dropFirst()) {
+            let upper = lines[a], lower = lines[b]
+            // 箱の無い行(`.zero`)は位置が言えないので繋がない。下の行は上の行の下にある(縦に重ならない)・2行の横の範囲が重なる
+            guard upper.box != .zero, lower.box != .zero,
+                  upper.box.minY >= lower.box.maxY,
+                  upper.box.minX < lower.box.maxX, lower.box.minX < upper.box.maxX,
+                  upper.box.minY - lower.box.maxY <= upper.box.height else { continue }
+            for separator in ["", " "] {
+                let joined = upper.text + separator + lower.text
+                guard let range = joined.range(of: needle, options: [.caseInsensitive, .widthInsensitive]) else { continue }
+                let lo = joined.utf16.distance(from: joined.startIndex, to: range.lowerBound)
+                let hi = joined.utf16.distance(from: joined.startIndex, to: range.upperBound)
+                let upperEnd = upper.text.utf16.count
+                let lowerStart = upperEnd + separator.utf16.count
+                // 割れ目を跨ぐ一致だけ(片方に収まる一致は1行ずつの探索の仕事)
+                guard lo < upperEnd, hi > lowerStart else { continue }
+                let upperPiece = lo..<upperEnd
+                let lowerPiece = 0..<(hi - lowerStart)
+                return upperPiece.count >= lowerPiece.count
+                    ? CrossLineMatch(lineIndex: a, utf16Range: upperPiece)
+                    : CrossLineMatch(lineIndex: b, utf16Range: lowerPiece)
+            }
+        }
+        return nil
+    }
+
     /// クロップ内の正規化矩形(Vision の座標系 = 原点は左下・0...1)の中心を画面座標へ写す純粋関数。
     /// - `crop`: 元スクリーンショット内のクロップ矩形(px・`OcclusionCrop.rect` の戻り値)
     /// - 拡大(`upscale`)は縦横同率なので正規化座標には効かない(引数に取らない)

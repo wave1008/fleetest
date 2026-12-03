@@ -130,6 +130,6 @@ extension StepExecutor {
     /// 探索がアプリの消失・前面を離れた・開いたモーダル(`modalStopped`)で止まった = 対象の有無を確かめていない
     /// (「見つからない」の記録・select の空要素・notExist の緑にしない)
     static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
-        result.appGone != nil || result.appLeftForeground != nil || result.modalStopped
+        result.appGone != nil || result.appLeftForeground != nil || result.modalStopped || result.keyboardCloseChangedScreen
     }
 }

@@ -136,6 +136,7 @@ extension StepExecutor {
         var previous: String?
         reverseSweepDragsSent = 0
         reverseSweepMovedContent = false
+        reverseSweepReachedStart = false
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
         // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
         let before = Self.contentSignature(try await freshSnapshot(.afterOwnMove).elements)
@@ -174,10 +175,11 @@ extension StepExecutor {
                 }
             }
             // 開始位置まで戻った = 飛び越した区間は見終えた
-            if crossed > 0 { return nil }
+            if crossed > 0 { reverseSweepReachedStart = true; return nil }
             // 反対の端まで戻った(もう動かない)なら、この画面には無い
             let signature = Self.contentSignature(snapshot.elements)
             if signature == previous {
+                reverseSweepReachedStart = true
                 return nil
             }
             previous = signature

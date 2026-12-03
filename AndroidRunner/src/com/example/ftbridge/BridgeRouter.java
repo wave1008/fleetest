@@ -1485,19 +1485,26 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     /** 1回分の起動試行。前面判定タイムアウトは例外ではなく false */
     private boolean attemptLaunch(String bundleID) {
         shell("am force-stop " + bundleID);
-        String output = shell("monkey -p " + bundleID + " -c android.intent.category.LAUNCHER 1");
-        if (!output.contains("Events injected: 1")) {
-            // monkey はプロビジョニング直後の AVD などで理由なく失敗することがある(実測 exit 251)。
-            // LAUNCHER アクティビティを解決して am start で起動するフォールバック
-            String resolve = shell("cmd package resolve-activity --brief "
-                    + "-c android.intent.category.LAUNCHER " + bundleID);
-            String component = null;
-            for (String line : resolve.split("\n")) {
-                line = line.trim();
-                if (line.contains("/")) component = line;
-            }
-            String start = component == null ? null : shell("am start -n " + component);
-            if (component == null || start == null || start.contains("Error")) {
+        // ランチャーと同じ intent(MAIN/LAUNCHER + NEW_TASK|RESET_TASK_IF_NEEDED)で起こす。monkey の intent は
+        // action・category が無く、タスクの root がランチャー経由の intent と一致しないため、home → アイコンのタップで
+        // standard の Activity が積まれた
+        String resolve = shell("cmd package resolve-activity --brief "
+                + "-c android.intent.category.LAUNCHER " + bundleID);
+        String component = null;
+        for (String line : resolve.split("\n")) {
+            line = line.trim();
+            if (line.contains("/")) component = line;
+        }
+        // 対象のパッケージの起動口に限る(LAUNCHER が複数あると選択画面 android/…ResolverActivity が返る = monkey へ戻す)
+        if (component != null && !component.startsWith(bundleID + "/")) component = null;
+        String start = component == null ? null : shell("am start -a android.intent.action.MAIN "
+                + "-c android.intent.category.LAUNCHER -f 0x10200000 -n " + component);
+        // am start の失敗の文は標準エラーへ出て rawShell には届かない(標準出力は Starting: だけ)= ここで拾えるのは解決できない形だけ。
+        // 解決できたのに起動しない形は下の前面待ちの上限と handleLaunch の再試行で失敗になる
+        if (component == null || start == null || start.contains("Error")) {
+            // プロビジョニング直後の AVD などで解決できないことがある(実測 monkey exit 251)。最後の手段として monkey
+            String output = shell("monkey -p " + bundleID + " -c android.intent.category.LAUNCHER 1");
+            if (!output.contains("Events injected: 1")) {
                 throw new BridgeException(500,
                         "cannot launch the app: " + bundleID + " (" + launchFailureReason(bundleID) + ")");
             }

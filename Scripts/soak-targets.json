@@ -17,5 +17,13 @@
     ],
     "mode_note": "inapp-boost モード。M4Max でだけ 3 回(他の機械では出ない)。実行機は M4Max を推奨",
     "watch": "clearInput が「could not empty the field」(422)か「reported success but the value remained」。失敗時の木の欄の value(検索候補の読み上げの文か)と候補の窓が前面かを見る"
+  },
+  "OI-501": {
+    "project": "E2EX-iOS",
+    "profile": "ios-inapp-boost",
+    "scenario": "ステッパーと進捗を扱えること.S0010",
+    "mode_note": "inapp-boost モード。M1Max で 4/18・手元(M2Ultra)で 0/12。実行機は M1Max を推奨 = broadcast で4台へ",
+    "broadcast": true,
+    "watch": "遷移直後の最初の tap が「the outer scrolling list … at (…), which clips it (the target is at (…))」で断る。文の2つの枠で、外側の一覧が遷移途中の位置か(前の画面の一覧を読んだか)を見る"
   }
 }

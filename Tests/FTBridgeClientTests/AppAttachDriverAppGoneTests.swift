@@ -58,7 +58,7 @@ final class AppAttachDriverAppGoneTests: XCTestCase {
             XCTFail("居ないアプリへの操作は断るはず")
         } catch DriverError.badResponse(let code, let body) {
             XCTAssertEqual(code, 503)
-            XCTAssertTrue(body.contains("is not running (it crashed or exited)"), body)
+            XCTAssertTrue(body.contains("is not running (it was not launched in this scenario, or it crashed or exited)"), body)
         }
         XCTAssertEqual(stub.paths, ["POST /appstate"], "activate も操作も撃たない: \(stub.paths)")
     }

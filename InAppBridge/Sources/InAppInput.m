@@ -560,6 +560,25 @@ BOOL FTPressEnterOnComposeFirstResponder(void) {
     return NO;
 }
 
+BOOL FTFocusedKeyboardHasNoReturnKey(void) {
+    for (UIView *v in ftTextReceivers()) {
+        if (!v.isFirstResponder) continue;
+        // Flutter の受け口(secure 欄は UITextField の子)・Compose の受け口は、焦点の実体から keyboardType を読めると確かめていない = 読まない
+        if (ftIsFlutterTextInput(v)) return NO;
+        // iPad は数字・電話のパッドを指定しても Return のある通常のキーボード(数字の頁)を出す / 独自の inputView は
+        // keyboardType と無関係に自分のキーを出す = どちらも「Return が無い」と言えない
+        if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone || v.inputView != nil) return NO;
+        UIKeyboardType type;
+        if ([v isKindOfClass:[UITextField class]]) type = ((UITextField *)v).keyboardType;
+        else if ([v isKindOfClass:[UITextView class]]) type = ((UITextView *)v).keyboardType;
+        else return NO;
+        // Return(改行・完了)のキーを持たない標準のキーボード(これ以外のパッドは持つので入れない)
+        return type == UIKeyboardTypeNumberPad || type == UIKeyboardTypePhonePad || type == UIKeyboardTypeDecimalPad
+            || type == UIKeyboardTypeASCIICapableNumberPad;
+    }
+    return NO;
+}
+
 BOOL FTResignReactNativeTextInput(void) {
     // クラス名の完全一致で React Native(Fabric / Paper とも)の入力欄に限る。Compose / Flutter / UIKit の欄は対象外
     // (Compose は resign では閉じない。UIKit の欄は xcuitest 側の背景タップで閉じる = 呼び手の既存手順)

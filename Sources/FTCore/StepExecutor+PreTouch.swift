@@ -252,6 +252,13 @@ extension StepExecutor {
                         + " on screen by an area that is not in the tree)")
     }
 
+    /// 焦点がすでにその欄にありキーボードが出ている = 打つ・消すは触らずに撃つ(撃つ前の覆い・切り取りの断りを飛ばす条件の1箇所。
+    /// 木に焦点の印を出さない構成は直前の tap がこの欄に焦点を立てた形で見る = `reachPastKeyboard` と同じ式)
+    func fieldFocusedWithKeyboardShown(_ element: ElementInfo, in snapshot: SnapshotResponse) -> Bool {
+        KeyboardWait.isShown(snapshot)
+            && (element.focused == true || InputFocusRescue.tapFocusedIt(element, priorTap: tapTargetBeforeThisStep, in: snapshot.elements))
+    }
+
     /// type / clearInput の撃つ前の断り: 確実に入力欄でないもの(`nonTextInputPreflightRefusal`)→ iOS は欄の中心が描かれていない
     /// 範囲に切り取られた形(`clippedFieldRefusal`)。replace の消去も焦点のタップを伴うので、どちらもその前に置く
     func fieldPreflightRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep, action: String) async -> String? {
@@ -262,14 +269,11 @@ extension StepExecutor {
 
     /// iOS の type / clearInput の焦点のタップの前の断り(門は `clippedByUndrawnAreaPlan` と同じ = XCUITest の木で一覧の枠が画面の外へ
     /// はみ出すときだけ聞く)。欄は中心で操作する(ランナーの焦点のタップは中心の座標)ので、押せない欄も、押せる点が中心から外れた欄も断る。
-    /// tap と違い、覆いの候補があっても後段の門へ任せない(type の経路はその門を通らない)。
+    /// tap と違い、覆いの候補があっても後段の門へ任せない(type の覆いの門 `coveredTouchPlan` は `.refuse` だけを断る = 候補があっても `.part` は撃つので、ここで断る)。
     /// 中心がキーボードの下の欄の false は断らない(XCUITest はキーボードに覆われて false と答える = 後の段が出してから打つ)。
     /// 焦点がすでにその欄にありキーボードが出ていれば触らずに打つので聞かない(`coveredFieldRefusal` と同じ条件)
     func clippedFieldRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep, verb: String) async -> String? {
-        if KeyboardWait.isShown(snapshot),
-           element.focused == true || InputFocusRescue.tapFocusedIt(element, priorTap: tapTargetBeforeThisStep, in: snapshot.elements) {
-            return nil
-        }
+        if fieldFocusedWithKeyboardShown(element, in: snapshot) { return nil }
         guard !isAndroid, !primaryCaptureOmitsSystemUI || actsOnFallbackTreeThisStep,
               TapTargetGeometry.screenOverrunningContainer(of: element, in: snapshot.elements, screen: snapshot.screen) != nil
         else { return nil }
@@ -484,10 +488,7 @@ extension StepExecutor {
     /// 焦点がすでにその欄にあるときは触らず撃つので飛ばす(`reachPastKeyboard` と同じ条件)
     func coveredFieldRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep, verb: String) async -> String? {
         // (欄の中心が別ウィンドウの下なら、木の塗り順を見る前に断る = 下の overlayWindowFieldRefusal)
-        if KeyboardWait.isShown(snapshot),
-           element.focused == true || InputFocusRescue.tapFocusedIt(element, priorTap: tapTargetBeforeThisStep, in: snapshot.elements) {
-            return nil
-        }
+        if fieldFocusedWithKeyboardShown(element, in: snapshot) { return nil }
         if let refusal = overlayWindowFieldRefusal(element, in: snapshot, step: step, verb: verb) { return refusal }
         switch await coveredTouchPlan(element, in: snapshot, step: step) {
         case .none: return nil
@@ -613,5 +614,17 @@ extension StepExecutor {
             + " of the screen, so the framework did not report where it is drawn — a touch would land on that corner (the status"
             + " bar, which can switch to the previous app), so nothing was touched. Point at a neighbouring element instead"
             + " (the row or label next to it, or a relative selector such as :right)"
+    }
+
+    /// doubleTap の撃つ前の注記(tap と同じ内容。MCP の ft_double_tap も同じ。片方だけ黙ると判断が食い違う)
+    func doubleTapAdvisoryResult(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> TapTargetGeometry.OcclusionAdvisory {
+        await resolvingPaintOrder(snapshot, fetch: true, { naming in TapTargetGeometry.advisoryResult(
+            for: element, in: snapshot.elements, screen: snapshot.screen,
+            keyboardOcclusion: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen),
+            overlayWindows: OverlayWindowOcclusion.resolve(reported: snapshot.overlayWindowFrames),
+            // 上端の帯は撃つ点を寄せる(performGesture)ので警告しない(tap と同じ)
+            safeAreaTop: TapTargetGeometry.topBandTapY(for: element.frame, safeAreaTop: snapshot.safeAreaTop,
+                                                       screen: snapshot.screen) == nil ? snapshot.safeAreaTop : .unknown,
+            naming: naming) }, suppressed: \.namingSuppressed)
     }
 }

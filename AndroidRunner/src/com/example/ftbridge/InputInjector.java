@@ -464,12 +464,20 @@ final class InputInjector {
         return null;
     }
 
-    /** 入力接続が生きていて、IME が見ている欄(IMMS の mInputEditorInfo)の持ち主が pkg か。どちらかが読めなければ false
-     *  (= 呼び手は「誰も受け取らない」側に倒す)。`dumpsys input_method` は1回だけ読む */
-    static boolean liveConnectionOwnedBy(UiAutomation ua, CharSequence pkg) {
-        if (pkg == null) return false;
+    static final int OWNED_NONE = 0;
+    static final int OWNED_SUBMITS = 1;
+    static final int OWNED_NEW_LINE = 2;
+
+    /** 入力接続が生きていて、IME が見ている欄(IMMS の mInputEditorInfo)の持ち主が pkg か。OWNED_NONE = 違う・どれかが読めない
+     *  (= 呼び手は「誰も受け取らない」側に倒す)/ OWNED_SUBMITS = 持ち主で Enter がアクション(単一行・アクション付きの複数行)/
+     *  OWNED_NEW_LINE = 持ち主で Enter が改行(規則は editorEnterIsNewLine と同じ。inputType・imeOptions が読めなければ改行の側 =
+     *  キーイベントへ回さない)。`dumpsys input_method` は1回だけ読む */
+    static int liveConnectionOwnedBy(UiAutomation ua, CharSequence pkg) {
+        if (pkg == null) return OWNED_NONE;
         String owner = null;
         Boolean live = null;
+        Integer inputType = null;
+        Integer imeOptions = null;
         boolean inEditor = false;
         try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
                 new android.os.ParcelFileDescriptor.AutoCloseInputStream(ua.executeShellCommand("dumpsys input_method")),
@@ -477,14 +485,16 @@ final class InputInjector {
             String line;
             int lines = 0;
             while ((line = reader.readLine()) != null && ++lines <= EDITOR_INFO_SCAN_MAX_LINES) {
-                if (owner == null) {
-                    if (line.contains("mInputEditorInfo:")) {
-                        inEditor = true;
-                    } else if (inEditor) {
-                        java.util.regex.Matcher m = EDITOR_PACKAGE.matcher(line);
-                        if (m.find()) owner = m.group(1);
-                        else if (line.contains("hintLocales=")) inEditor = false;
-                    }
+                if (line.contains("mInputEditorInfo:")) {
+                    inEditor = owner == null;
+                } else if (inEditor) {
+                    java.util.regex.Matcher m = EDITOR_PACKAGE.matcher(line);
+                    if (owner == null && m.find()) owner = m.group(1);
+                    java.util.regex.Matcher t = EDITOR_INPUT_TYPE.matcher(line);
+                    if (inputType == null && t.find()) inputType = parseHex(t.group(1));
+                    java.util.regex.Matcher o = EDITOR_IME_OPTIONS.matcher(line);
+                    if (imeOptions == null && o.find()) imeOptions = parseHex(o.group(1));
+                    if (line.contains("hintLocales=")) inEditor = false;
                 }
                 if (live == null) {
                     for (String key : SERVED_INPUT_CONNECTION_KEYS) {
@@ -495,12 +505,22 @@ final class InputInjector {
                         break;
                     }
                 }
-                if (owner != null && live != null) break;
+                if (owner != null && live != null && !inEditor) break;
             }
         } catch (Exception e) {
-            return false;
+            return OWNED_NONE;
         }
-        return Boolean.TRUE.equals(live) && pkg.toString().equals(owner);
+        if (!Boolean.TRUE.equals(live) || !pkg.toString().equals(owner)) return OWNED_NONE;
+        if (inputType == null || imeOptions == null) return OWNED_NEW_LINE;
+        return enterIsNewLine(inputType, imeOptions) ? OWNED_NEW_LINE : OWNED_SUBMITS;
+    }
+
+    private static Integer parseHex(String hex) {
+        try {
+            return (int) Long.parseLong(hex, 16);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     // 欄の名前は OS で違う(実測: Android 17 の Emulator は mServedInputConnection= / Android 12 の Pixel 3a は
@@ -1124,9 +1144,18 @@ final class InputInjector {
             // キーボードに押し潰された欄を木から落とす。そのとき keyevent 66 は欄に届き単一行の IME アクションを起こすと実測)。目印を付けない
             // 409 でホストのキーイベント経路へ回す。接続が無い・読めない・持ち主が別のアプリなら「誰も受け取らない」の目印を付ける
             // (別のアプリの欄へ黙って Enter を送らない)。接頭辞 field-not-in-tree はホストが注記を立てる目印(AndroidDriver.fieldNotInTreeMarker)
-            if (liveConnectionOwnedBy(ua, root == null ? null : root.getPackageName())) {
+            // **Enter が改行になる欄(EditorInfo)は回さない**: 木から落ちた View の複数行の欄へのキーイベントは改行を入れず焦点を別の部品へ
+            // 移した(実機 Pixel 4a / 3a の E2E-Android `#field_multiline`・dumpsys の mServedView が btn_back へ)。欄に届くかを端末側で
+            // 見分けられないので、改行の欄は断る(届かない Enter を緑にしない。接頭辞 multi-line-not-in-tree はホストが止める目印 =
+            // AndroidDriver.multiLineNotInTreeMarker)
+            int owned = liveConnectionOwnedBy(ua, root == null ? null : root.getPackageName());
+            if (owned == OWNED_SUBMITS) {
                 throw new BridgeRouter.BridgeException(409,
                         "field-not-in-tree: the focused field is not in the accessibility tree but its input connection is live: Enter is sent as a key event");
+            }
+            if (owned == OWNED_NEW_LINE) {
+                throw new BridgeRouter.BridgeException(409,
+                        "multi-line-not-in-tree: the focused field makes a new line on Enter but is not in the accessibility tree, so a key event Enter is not known to reach it");
             }
             throw new BridgeRouter.BridgeException(409,
                     "no-input-focus: nothing has input focus (tap the field by ref first)");
@@ -1207,8 +1236,11 @@ final class InputInjector {
     private static Boolean editorEnterIsNewLine(UiAutomation ua, AccessibilityNodeInfo focus) {
         int[] editor = editorInfo(ua, focus);
         if (editor == null) return null;
-        int inputType = editor[0];
-        int imeOptions = editor[1];
+        return enterIsNewLine(editor[0], editor[1]);
+    }
+
+    /** ソフトキーボードの Enter が改行になる EditorInfo か(複数行で、Enter をアクションにしない) */
+    private static boolean enterIsNewLine(int inputType, int imeOptions) {
         if ((inputType & TYPE_TEXT_FLAG_MULTI_LINE) == 0) return false;
         int action = imeOptions & IME_MASK_ACTION;
         return (imeOptions & IME_FLAG_NO_ENTER_ACTION) != 0 || action == 0 || action == IME_ACTION_NONE;

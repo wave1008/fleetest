@@ -20,7 +20,8 @@ public enum SimulatorAppearanceArbiter {
     /// 同じ = 起こし直した直後の確かめでも立ち上がりを待てる。尽きたら確かめない(`.unchecked`。反応なしとは読まない)
     static let arbiterStartWaitSeconds: Double = 30
 
-    /// 起動の行を探す窓(時間)。これより前に起動した SpringBoard は起動の行が窓の外 = 確かめない(言えないことで起こし直さない)
+    /// 起動の行を探す窓(時間)。これより前に起動した SpringBoard は起動の行が窓の外 = 確かめない(言えないことで起こし直さない)。
+    /// `startLogCommand` の `--last` と、窓の外かの判定(`springBoardIsOutsideLogWindow`)が同じ値を使う(1箇所)
     static let startLookbackHours = 24
 
     /// `xcrun simctl ui <udid> appearance` の答えを読む。light / dark 以外は nil
@@ -41,6 +42,32 @@ public enum SimulatorAppearanceArbiter {
         logOutput.split(separator: "\n").contains {
             $0.contains("UserInterfaceStyleArbiter") && $0.contains("forReason:0")
         }
+    }
+
+    /// `ps -o etime=` の出力(`[[dd-]hh:]mm:ss`)を秒に。読めなければ nil
+    static func parseElapsedSeconds(_ output: String) -> Int? {
+        let text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        var days = 0
+        var clock = Substring(text)
+        if let dash = text.firstIndex(of: "-") {
+            guard let d = Int(text[text.startIndex..<dash]) else { return nil }
+            days = d
+            clock = text[text.index(after: dash)...]
+        }
+        let parts = clock.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard (2...3).contains(parts.count), !parts.contains(where: { $0 == nil }) else { return nil }
+        let numbers = parts.compactMap { $0 }
+        let seconds = numbers.reduce(0) { $0 * 60 + $1 }
+        return days * 86_400 + seconds
+    }
+
+    /// その pid の SpringBoard が `startLookbackHours` より前に起動していたか(起動の行が窓の外 = 待っても現れない)。
+    /// 読めなければ false(言えないことは言わない = 従来どおり待つ)
+    static func springBoardIsOutsideLogWindow(pid: Int, run: CommandRunner) -> Bool {
+        guard let output = (try? run(["ps", "-o", "etime=", "-p", "\(pid)"], 10))?.outputIfSucceeded,
+              let age = parseElapsedSeconds(output) else { return false }
+        return age >= startLookbackHours * 3600
     }
 
     /// `launchctl list` の出力から SpringBoard の pid
@@ -92,12 +119,17 @@ public enum SimulatorAppearanceArbiter {
                arbiterStarted(output) {
                 return .success(pid)
             }
-            guard now() < deadline else { return .failure(ArbiterUnseen()) }
+            // 起動の行が窓の外なら、待っても現れない(pid は取れている = 起動時刻は待たずに分かる)
+            if let pid = (try? run(["xcrun", "simctl", "spawn", udid, "launchctl", "list"], 30))?
+                .outputIfSucceeded.flatMap(springBoardPID), springBoardIsOutsideLogWindow(pid: pid, run: run) {
+                return .failure(ArbiterUnseen(outsideLogWindow: true))
+            }
+            guard now() < deadline else { return .failure(ArbiterUnseen(outsideLogWindow: false)) }
             sleep(reactionWaitSeconds)
         }
     }
 
-    struct ArbiterUnseen: Error {}
+    struct ArbiterUnseen: Error { let outsideLogWindow: Bool }
 
     /// 1回確かめる(反応したか / nil = 確かめられなかった)。外観は必ず元へ戻し、ログは戻した後で読む
     static func probe(udid: String, pid: Int, run: CommandRunner, now: () -> Date, sleep: (Double) -> Void) -> Bool? {
@@ -117,10 +149,15 @@ public enum SimulatorAppearanceArbiter {
                                         restart: (String) -> (ok: Bool, detail: String) = SimulatorSpringBoard.restart,
                                         now: () -> Date = Date.init,
                                         sleep: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) }) -> Verdict {
-        let unseen = "SpringBoard's appearance arbiter was not seen starting in the unified log"
-            + " within \(Int(arbiterStartWaitSeconds))s (or SpringBoard started over \(startLookbackHours)h ago)"
-        guard case .success(let pid) = liveArbiter(udid: udid, run: run, now: now, sleep: sleep) else {
-            return .unchecked(unseen)
+        func unseenText(_ unseen: ArbiterUnseen) -> String {
+            unseen.outsideLogWindow
+                ? "SpringBoard started over \(startLookbackHours)h ago, so its appearance arbiter's start is outside the unified log window"
+                : "SpringBoard's appearance arbiter was not seen starting in the unified log within \(Int(arbiterStartWaitSeconds))s"
+        }
+        let pid: Int
+        switch liveArbiter(udid: udid, run: run, now: now, sleep: sleep) {
+        case .success(let value): pid = value
+        case .failure(let unseen): return .unchecked(unseenText(unseen))
         }
         guard let first = probe(udid: udid, pid: pid, run: run, now: now, sleep: sleep) else {
             return .unchecked("the appearance or the unified log could not be read")
@@ -136,8 +173,10 @@ public enum SimulatorAppearanceArbiter {
             + " before starting the runner, as apps on this simulator would not receive display settings")
         let restarted = restart(udid)
         guard restarted.ok else { return .unchecked("restarting SpringBoard failed: \(restarted.detail)") }
-        guard case .success(let newPID) = liveArbiter(udid: udid, run: run, now: now, sleep: sleep) else {
-            return .unchecked("after restarting SpringBoard: " + unseen)
+        let newPID: Int
+        switch liveArbiter(udid: udid, run: run, now: now, sleep: sleep) {
+        case .success(let value): newPID = value
+        case .failure(let unseen): return .unchecked("after restarting SpringBoard: " + unseenText(unseen))
         }
         let after = probe(udid: udid, pid: newPID, run: run, now: now, sleep: sleep) ?? false
         if !after {

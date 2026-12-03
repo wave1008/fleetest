@@ -438,77 +438,14 @@ public final class StepExecutor {
                                                         previous: nil).record
     }
 
-    /// **登録が無いときだけ**1回 SpringBoard に聞き、前面に出ていれば申告(probe)を返す。
-    /// **返すのは生の probe**(呼び手が `SystemUIGate.describeUnregistered`/`mayBeLeftover` へ
-    /// 渡す。題名を素通りさせないと 「前の run の残りかも」判断ができない)。
-    /// 登録がある間は `waitOutSystemUI` / `SystemUIGate` が担うので nil(二重に聞かない)。
-    /// XCUITest ランナー(fallback)が無い構成も nil(聞く口が無い)。
-    /// 契機は2つだけ(安さのため): launch 直後の最初の触る操作 / ステップの失敗。
-    /// **操作は止めない**(閉じるのはシナリオの責務。新しい検知は警告から)
-    func unregisteredSystemAlert(phase: inout PhaseAccumulator) async -> SystemAlertProbeResponse? {
-        guard !systemAlertWatchlist.isWatching, let fb = fallbackDriver else { return nil }
-        let probe = await probeSystemAlert(fb, phase: &phase)
-        // 同じフェーズの画像判定は聞き直さずにこの答えを使う(照会が落ちたら nil のまま = 判定の側で聞く)
-        if let probe { judgmentAlertCovering = SystemUIGate.isCovered(probe) }
-        guard SystemUIGate.isCovered(probe) else { return nil }
-        noteCodesThisStep.insert(.systemAlertPresent)
-        return probe
-    }
-
-    /// 失敗したステップに「横向きで、このシナリオは回していない」を注記する(`StepNote.landscapeWithoutRotate`)。
-    /// 1往復の /status だけ・答えない/向きを申告しないブリッジ(Android)では黙る。
-    /// **失敗の文言にも添える**(実行器の注記は結果 JSON にしか載らず、人が読むレポートは文言を出す =
-    /// annotatedWithSystemAlert と同じ見せ方)
-    func noteLandscapeWithoutRotate(onFailure status: StepResult.Status) async -> StepResult.Status {
-        guard case .failed(let message) = status, !rotatedThisScenario, notesLandscapeWithoutRotate, !landscapeCheckedOnFailure else { return status }
-        landscapeCheckedOnFailure = true
-        guard (try? await driver.status())?.orientation == .landscape else { return status }
-        noteCodesThisStep.insert(.landscapeWithoutRotate)
-        return .failed(message + " (note: \(StepNote.landscapeWithoutRotate.text))")
-    }
-
-    /// 失敗ステータスに「前面のシステムアラート」を添える(登録が無いときだけ・1往復)。
-    /// 時間切れ・操作が効かなかった失敗の原因がアラートなら、その題名が失敗文言に出る
-    func annotatedWithSystemAlert(_ status: StepResult.Status,
-                                  phase: inout PhaseAccumulator) async -> StepResult.Status {
-        guard case .failed(let message) = status else { return status }
-        guard let probe = await unregisteredSystemAlert(phase: &phase) else {
-            // 照会が落ちていたら「アラートは無かった」とは言えない —— 確かめられなかったことを添える
-            // (登録がある回は waitOutSystemUI / 検証の門で落ちたぶんが残っている)
-            guard let reason = systemAlertProbeFailure else { return status }
-            return .failed(message + " — " + Self.systemAlertProbeFailedAdvice(reason))
-        }
-        let advice = SystemUIGate.unregisteredAdvice(SystemUIGate.describeUnregistered(probe),
-                                                      title: probe.title,
-                                                      currentAppDisplayName: expectedAppDisplayName)
-        return .failed(message + " — " + advice)
-    }
-    /// SpringBoard への1問(`GET /systemalert`)の**唯一の口**。**失敗は「アラート無し」ではない** ——
-    /// nil を返して呼び手を「覆われていない」側へ倒すが、注記 `.systemAlertProbeFailed` と理由を残す
-    /// (P2: 登録があるのに照会が落ちると、吸われた操作が注記なしの緑になっていた。実機 SE3)。
-    /// MCP 側の同じ規律は `MCPServer.systemAlertGate`
-    func probeSystemAlert(_ fb: AppDriver, phase: inout PhaseAccumulator) async -> SystemAlertProbeResponse? {
-        let clock = ContinuousClock()
-        let start = clock.now
-        defer { phase.snapshotMs += Self.ms(clock.now - start) }
-        switch await fb.systemAlert() {
-        case .value(let probe): return probe
-        case .notAnswerable: return nil
-        case .failed(let reason):
-            noteCodesThisStep.insert(.systemAlertProbeFailed)
-            systemAlertProbeFailure = reason
-            return nil
-        }
-    }
-
     /// このステップで照会が落ちた理由(ステップの入口で nil に戻す)。失敗の文言に添える
     var systemAlertProbeFailure: String?
-
-    static func systemAlertProbeFailedAdvice(_ reason: String) -> String {
-        "the check for a system alert in front of the app failed (\(reason)), so an alert could"
-            + " not be ruled out as the cause; check the bridge (token / LAN) before reading this"
-            + " as a scenario failure"
-    }
+    /// 登録が一致して押そうとしたが押す手が失敗した直近の事実(`dismissSystemAlert` が書き、押せたら消す。ステップの入口で消す)。
+    /// 門が期限で落ちるとき「一致しない」と言わないために使う
+    var lastAlertPressFailure: SystemUIGate.PressFailure?
+    /// `backgroundedAppRefusal` の断りの種類。既定は app-in-background で、openURL の後に inactive のままの理由がシステムアラートだったときだけ
+    /// system-ui-covered(アプリは背面ではない)。`appLeftRefusal` が撃つ前に既定へ戻す
+    var backgroundedRefusalKind: StepFailureKind = .appInBackground
 
     /// inapp-boost モード用: type アクションを XCUITest(アプリ attach)で実行する代替ドライバ。inapp が
     /// UIKit 非依存アプリ(Compose 等)で type 不能(409)なときの経路。fallbackDriver(springboard
@@ -948,6 +885,7 @@ public final class StepExecutor {
         elementLimitCeilingLatchedThisStep = false
         systemAlertAdvisoryThisStep = nil
         systemAlertProbeFailure = nil
+        lastAlertPressFailure = nil
         // iOS の序数は木の並びに依存し、モード(in-app / XCUITest)で別の要素を指しうる(`FlowLocator.hasUnscopedOrdinal`)
         if !isAndroid, step.locator?.hasUnscopedOrdinal == true { noteCodesThisStep.insert(.ordinalWithoutScope) }
         // デバイスに触る前に断る(アクションも検証も通る入口。秒数の型へ変える所が下流に散っている)
@@ -1088,7 +1026,7 @@ public final class StepExecutor {
         } catch let thrown {
             let error = await attributingBackgroundedApp(thrown)
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
-            return StepOutcome(status: .failed("execution error: \(error.localizedDescription)"),
+            return StepOutcome(status: .failed(await driverFailureText(for: error)),
                                timing: StepTiming(durationMs: Self.ms(clock.now - start),
                                                   snapshotMs: phase.snapshotMs,
                                                   actionMs: phase.actionMs, waitMs: phase.waitMs,
@@ -1996,5 +1934,5 @@ public final class StepExecutor {
     var spanScale: Double = 1
     /// 直前の `reverseSweep` が実際に送ったドラッグの本数(0 = 最初の1本も撃てずに諦めた)。
     /// 失敗文の「逆走査を撃った・画面を戻した位置のまま」は 1 本以上のときだけ言う(ScrollSearchResult.reverseSweepRan)
-    var reverseSweepDragsSent = 0, reverseSweepMovedContent = false  // 後者 = 逆走査のドラッグで中身が1度でも変わったか
+    var reverseSweepDragsSent = 0, reverseSweepMovedContent = false, reverseSweepReachedStart = false  // 後者2つ = 逆走査のドラッグで中身が変わったか・始めた位置(か反対の端)まで戻ったか(false = 本数の上限・ドラッグ不発)
 }

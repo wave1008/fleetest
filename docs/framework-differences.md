@@ -250,8 +250,8 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 
 | フレームワーク | `type` | `pressEnter` | `clearInput` |
 |---|---|---|---|
-| Compose | 別ウィンドウにある本物の受け口(`IntermediateTextInputUIView`)を探して `insertText` | `insertText("\n")` が IME アクションになる(完全一致の `"\n"` だけ) | 全範囲を空に置換 → 残れば deleteBackward |
-| UIKit / SwiftUI / RN | `insertText` | `textFieldShouldReturn:` + EditingDidEndOnExit を再現(SwiftUI の `onSubmit` もこの経路) | 置換後に EditingChanged と通知を補う |
+| Compose | 別ウィンドウにある本物の受け口(`IntermediateTextInputUIView`)を探して `insertText` | `insertText("\n")` が IME アクションになる(完全一致の `"\n"` だけ。keyboardType を読めないので Return の無いキーボードの断りは無い = 数字だけの欄に改行が入る) | 全範囲を空に置換 → 残れば deleteBackward |
+| UIKit / SwiftUI / RN | `insertText` | `textFieldShouldReturn:` + EditingDidEndOnExit を再現(SwiftUI の `onSubmit` もこの経路)。**Return の無いキーボード(数字・電話・小数のパッド)の欄には撃たず 422 で断る**(keyboardType を読める UITextField / UITextView だけ) | 置換後に EditingChanged と通知を補う |
 | Flutter | `insertText` | Flutter engine の私有 API(`flutterTextInputView:performAction:withClient:`)へ配送。欠けていれば 409 | **in-app では非対応** → XCUITest へ |
 
 - **Flutter(iOS in-app)の焦点**(2026-11-03): in-app の木に焦点の印が出ないので、キーボードの下の欄への `type` / `clearInput` の免除(焦点のある欄)が効かず、横向きの `tap(欄)` → `type(欄)` が「キーボードの下で閉じられない」で断られていた(7/7)。直前のステップの `tap` がその欄を叩いていて、木のどこにも別の場所の焦点の申告が無ければ、焦点のある欄として閉じずに打つ(`InputFocusRescue.tapFocusedIt`。区分 A。直した後は 8/8 で打てた)
@@ -282,7 +282,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   (inputType が MULTI_LINE で、imeOptions が IME_FLAG_NO_ENTER_ACTION かアクション無し)で見る —— 複数行でも「次へ」等のアクションを
   持つ欄はアクション(E2EX-CMP の「姓」= 0x28001・次へ)。
   **Compose を一律に keyevent へ回さない**(keyevent 66 は単一行の ImeAction.Next を起こさない = E2EX-CMP 入力の種類 S0020)
-- **Android の `pressEnter`**: 焦点の欄が無い・入力接続が閉じた欄(Flutter の2回目の Enter が届かずに ok になっていた)へは、撃たずに 409 `no-input-focus` で断る(v126。DSL の失敗文が理由を言う)。木に焦点の欄が無くても、前面のアプリの欄の入力接続が生きていれば(横向きの Flutter のダイアログがキーボードに押し潰された欄を木から落とす)、断らずにキーイベントの Enter へ回す(v159)。**A**
+- **Android の `pressEnter`**: 焦点の欄が無い・入力接続が閉じた欄(Flutter の2回目の Enter が届かずに ok になっていた)へは、撃たずに 409 `no-input-focus` で断る(v126。DSL の失敗文が理由を言う)。木に焦点の欄が無くても、前面のアプリの欄の入力接続が生きていれば(横向きの Flutter のダイアログがキーボードに押し潰された欄を木から落とす)、断らずにキーイベントの Enter へ回す(v159)。ただし Enter が改行になる欄(EditorInfo の複数行・アクション無し)は回さず 409 `multi-line-not-in-tree` で止める(View の欄は改行が入らず焦点が別の部品へ移った。v161)。**A**
 - **Android の読み取り専用の欄への `type`**: `ACTION_SET_TEXT` は inputType を見ずに書くので、View の読み取り専用のドロップダウン
   (Material の `ExposedDropdownMenu` = inputType none・a11y では `android.widget.Spinner` を名乗る)へも書けて ✅ になる(人は打てない)。
   **注記で残す**(Android v134・合否は変えない): inputType が none・EditText を名乗らない・IME が入力接続を持たない、の3つが揃うときだけ。

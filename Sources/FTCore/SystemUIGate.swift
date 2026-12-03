@@ -152,6 +152,13 @@ public enum SystemUIGate {
         return message
     }
 
+    /// 登録が一致して押したが、押す手が失敗した事実(`StepExecutor.dismissSystemAlert` が控える)
+    public struct PressFailure: Sendable, Equatable {
+        public let label: String
+        public let reason: String
+        public init(label: String, reason: String) { self.label = label; self.reason = reason }
+    }
+
     /// 待ち切れなかったときの失敗の言い分。
     ///
     /// ここに来る時点で登録は必ずある(門が登録の有無で閉じる)。一致しなかったのだから、
@@ -159,12 +166,21 @@ public enum SystemUIGate {
     /// ボタンは `GET /systemalert` が題名と同じ1往復で返しているので出せる。
     /// **読めなかったときは黙らずにそう言う** —— 「出していない」のか「読めなかった」のかで
     /// 受け手の次の一手が変わる
+    /// `pressFailure`: 一致して押そうとして失敗した事実。あるときは「一致しない」と言わず、そのとおり言う(横向きで押せない
+    /// アラートが「一致しない」と読めた)。`landscapeRemedy`: 横向きのときの対処(呼び手が渡す = 既定を置かない)
     public static func failureMessage(covering: String?, actualButtons: [String],
-                                      declaredButtons: [String]) -> String {
+                                      declaredButtons: [String], pressFailure: PressFailure?,
+                                      landscapeRemedy: String?) -> String {
         var message = "system UI is covering the app"
         if let covering { message += " (\(covering))" }
         message += ". The in-app bridge could still reach the app, but a person could not,"
             + " so the step was not performed."
+        if let pressFailure {
+            message += " A registered iosAlertHandler entry (\(declaredButtons.joined(separator: " / "))) matched the button"
+                + " \"\(pressFailure.label)\" on it, but pressing it failed (\(pressFailure.reason)), so the alert stayed."
+            if let landscapeRemedy { message += " " + landscapeRemedy + "." }
+            return message
+        }
         message += " None of the registered iosAlertHandler entries"
             + " (\(declaredButtons.joined(separator: " / "))) matched a button on it."
         let actual = actualButtons.filter { !$0.isEmpty }

@@ -824,5 +824,7 @@ tap("#fab_hiding", scroll: .up)
 | Android View | `Spinner` / `NumberPicker` / `MotionLayout`(ボタン駆動の片道遷移) |
 | SwiftUI(iOS) | `UICollectionView`(compositional layout)/ `.popover` / `.confirmationDialog`。**`.popover` は iPhone では adaptive presentation によりシート状に表示されることがある**(iOS 標準の既定挙動) |
 
+**現時点の制約**: **Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられません。** ホイールが `pickerWheel` として木に出ないため拒否します(失敗文は「木に `pickerWheel` が無い」と言います)。ホイールを `swipe` / `drag` で回し、選ばれた値はアプリの echo で確かめてください。
+
 ### Link
 - [index](../../index_ja.md)

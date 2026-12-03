@@ -116,6 +116,12 @@ extension StepExecutor {
         }
     }
 
+    /// 木に identifier の付いた要素が1つでもあるか。`measuredTravel` / `contentReplaced` は identifier の付いた要素しか見ないので、
+    /// 無い木では「量れない」(入れ替わった・飛び越したとは言えない)
+    static func hasIdentifiedElement(_ snapshot: SnapshotResponse) -> Bool {
+        snapshot.elements.contains { !($0.identifier ?? "").isEmpty }
+    }
+
     static func measuredTravel(before: SnapshotResponse, after: SnapshotResponse,
                                vertical: Bool, ignoringUnmoved: Bool = false) -> Double? {
         var deltas: [Double] = []

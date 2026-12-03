@@ -46,6 +46,7 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
         XCTAssertTrue(message.contains("moved nothing"), message)
         XCTAssertFalse(message.contains("back to where the search started"), message)
         result.reverseSweepMovedNothing = false
+        result.reverseSweepReachedStart = true
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8)
             .contains("back to where the search started"))
     }

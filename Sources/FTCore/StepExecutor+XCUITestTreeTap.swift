@@ -68,7 +68,12 @@ extension StepExecutor {
         }
         let clock = ContinuousClock()
         let start = clock.now
-        do { try await xcuitest.tap(x: px, y: py) } catch {
+        // 押し方は元の操作のまま写す: 長押し(`holdSeconds:` = step.duration)を普通のタップへ落とすと、効かないのに ✅ になる。
+        // tap の他の押し方の引数(linkText は冒頭で除外・x/y 等は別の action)は救済に入らないので、写すのはこの1つだけ
+        let hold = step.duration ?? FlowStep.defaultTapHoldSeconds
+        do {
+            if hold > 0 { try await xcuitest.press(x: px, y: py, duration: hold) } else { try await xcuitest.tap(x: px, y: py) }
+        } catch {
             // 届いたか分からない(DR-136)ので撃ち直さず、失敗に事実を添える
             return .refused("\(head); pressing it through XCUITest failed (\(error)) — it is not known whether the press arrived, so it was not retried")
         }
@@ -77,6 +82,6 @@ extension StepExecutor {
         return .tapped(StepOutcome(status: usedFallback.map { .passedViaFallback($0) } ?? .passed,
             driverFallback: Self.joinNotes(notes, "located by the app's XCUITest tree (not in the in-app tree) at \(pressedAt)"
                                            + (hit != nil ? " (the point XCTest presses, away from the centre of its frame)" : ""),
-                                           "sent via XCUITest")))
+                                           hold > 0 ? "sent via XCUITest (hold \(hold)s)" : "sent via XCUITest")))
     }
 }

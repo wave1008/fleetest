@@ -207,10 +207,10 @@ public final class FTDriveCore {
     /// **nil = 台帳が無い / このプラットフォームの記録が無い** → 照合しない(黙る)
     private let knownIDs: Set<String>?
     /// dry-run 中に見つけた「台帳に無い id」→ 最初に見たステップの説明
-    private var unknownIDs: [String: String] = [:]
+    var unknownIDs: [String: String] = [:]
     /// 同じく、台帳に**在った** id。**台帳がこのシナリオの範囲を実際にカバーしているか**の判定に使う
     /// (warnAboutUnknownIDs 参照)
-    private var seenKnownIDs: Set<String> = []
+    var seenKnownIDs: Set<String> = []
     private var _scenarioAborted = false
     var scenarioAborted: Bool {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _scenarioAborted }
@@ -1192,80 +1192,7 @@ public final class FTDriveCore {
         fingerprintCache.flush(scenarioID: scenarioID, platform: platform, scenarioPassed: scenarioPassed)
     }
 
-    /// **台帳(ft_snapshot が貯めた実在 id)に無い `#id`** を dry-run で警告する。
-    /// 綴り誤り・でっち上げは構文検証を通ってしまうため、この警告が無いと実機で初めて分かる。
-    /// **失敗にはしない** —— 台帳は「撮った画面ぶんだけ」なので、新しい画面の id は当然載っていない。
-    /// シナリオ終了時に1回だけ呼ぶ(dry-run 以外では unknownIDs が空なので no-op)。
-    ///
-    /// **薄い台帳では黙る**: 台帳の有無だけで判定すると、1画面しか撮っていない状態で
-    /// 既存シナリオを回したときに**他画面の id を全部「綴り誤り」と言う**(実測 44/47 シナリオが
-    /// 誤警告。ドッグフーディングで判明)。**そのシナリオが触る id の 2/3 以上が
-    /// 台帳に在るときだけ**警告する = 台帳がこの範囲をカバーしている証拠がある場合に限る。
-    /// 綴り誤りは「多数の正しい id に少数の誤り」という形で出るので、この比で拾える
-    public func warnAboutUnknownIDs() {
-        guard !unknownIDs.isEmpty else { return }
-        guard unknownIDs.count * 3 <= unknownIDs.count + seenKnownIDs.count else { return }
-        let listed = unknownIDs.keys.sorted().map { "`#\($0)`" }.joined(separator: ", ")
-        let labelLike = unknownIDs.keys.contains { $0.first?.isWhitespace == true }  // id は空白で始まらない = `# 1` はラベルのつもり
-        let message = "\(listed): no snapshot taken for this project contains this id "
-            + "(it may be misspelled). If it belongs to a screen that has not been captured yet, "
-            + "take a fresh ft_snapshot of that screen"
-            + (labelLike ? ". A selector that starts with `#` is read as an id; to match a label that starts with `#`, write it with a leading `=` (for example `=# 1`)" : "")
-        emit(.log("⚠️ " + message))
-        addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
-    }
-
-    /// 否定側でしか現れず、一度も解決できなかった `#id` を弱い提案として残す。
-    /// シナリオ終了時に1回だけ呼ぶ(ftRunAfterEach 後)
-    public func warnAboutNeverResolvedIDs() {
-        for (id, description) in negativeOnlyIDs.sorted(by: { $0.key < $1.key })
-        where !resolvedIDs.contains(id) {
-            addSuggestion(FixSuggestion(
-                isStrong: false,
-                message: "`#\(id)` never resolved during this scenario"
-                    + " (\(description)). Negative assertions also pass when the id is misspelled, "
-                    + "so make sure the id really exists"),
-                emitEvent: false, file: "", line: 0)
-        }
-        for (selector, description) in notCheckedOnlySelectors.sorted(by: { $0.key < $1.key })
-        where !checkedObservedSelectors.contains(selector) {
-            let message = "`\(selector)` passed checkIsOFF, but the element never reported a check state "
-                + "(on or off) during this scenario (\(description)). If it points at an element with no "
-                + "check state (a plain button) or at an implementation that reports only \"on\" or nothing "
-                + "(custom-drawn SwiftUI buttons; Compose checkboxes on iOS), **any assertion passes**. "
-                + "Turn it on and verify checkIsON as well"
-            emit(.log("⚠️ " + message))  // 提案だけだとレポートにしか残らず、run と ft_run_scenario の出力に出ない
-            addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
-        }
-        // 見本はあるのに分類器を学習・読み込みできなかった = checkIsON/OFF は黙って a11y へ倒れている(注記
-        // vision-classifier-unavailable)。理由は分類器の言ったことをそのまま出す(原因を推測して書き足さない)
-        for (name, error) in executor.visionClassifierErrors.sorted(by: { $0.key < $1.key }) {
-            let message = "\(name) has sample images but could not be trained or loaded during this scenario: \(error)"
-                + (name == CheckStateClassifier.name ? " — checkIsON / checkIsOFF used accessibility only" : "")
-            emit(.log("⚠️ " + message))
-            addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
-        }
-        // 画像分類器が自分の見本を取り違えている = 本番の画像でも取り違えうる(学習の点検。VisionClassifier.selfCheck)
-        for (name, mismatches) in executor.visionClassifierMismatches.sorted(by: { $0.key < $1.key }) {
-            let shown = mismatches.prefix(5).map(VisionClassifier.describe).joined(separator: "; ")
-            let more = mismatches.count > 5 ? " and \(mismatches.count - 5) more" : ""
-            addSuggestion(FixSuggestion(
-                isStrong: false,
-                message: "\(name) cannot tell its own sample images apart: \(shown)\(more)."
-                    + " Add samples that separate these labels or remove the misleading ones"
-                    + " (check with `fleetest vision check`)"),
-                emitEvent: false, file: "", line: 0)
-        }
-        for (selector, met) in branchOutcomes.sorted(by: { $0.key < $1.key }) where !met {
-            addSuggestion(FixSuggestion(
-                isStrong: false,
-                message: "ifCanSelect \"\(selector)\" never matched during this scenario"
-                    + " (the selector may be stale; a non-match is not a failure, so it goes unnoticed)"),
-                emitEvent: false, file: "", line: 0)
-        }
-    }
-
-    private func addSuggestion(_ suggestion: FixSuggestion, emitEvent: Bool,
+    func addSuggestion(_ suggestion: FixSuggestion, emitEvent: Bool,
                                description: String? = nil,
                                file: String, line: Int,
                                oldSelector: String? = nil, newSelector: String? = nil) {
@@ -1359,6 +1286,8 @@ public final class FTDriveCore {
         if let command, ["home", "appSwitcher", "tapAppIcon", "terminateApp", "removeApp"].contains(command) {
             executor.launchedBundleID = nil
         }
+        // アプリを離れる・止める・URL で遷移する操作でキーボードは消える: 直前の type の出現待ちの印を持ち越さない
+        if let command, Self.keyboardDismissingCommands.contains(command) { executor.clearTypeKeyboardMarks() }
         // スイッチャーが前面の間はアプリへのステップを断る(StepExecutor.appSwitcherRefusal)。前面を替えるコマンドで落とす
         if let command {
             if command == "appSwitcher" { executor.noteAppSwitcher(opened: true) }
@@ -1550,6 +1479,13 @@ public final class FTDriveCore {
     /// 名指す材料。`recordStep` は失敗したステップ自身も記録してから `handleFailure` を呼ぶので、読むのは1つ前(`...Previous`)
     private var _lastStepWasBackLeftApp = false
     private var _stepBeforeLastWasBackLeftApp = false
+    /// 同じ形で「注記 back-closed-keyboard の back()」(キーボードを閉じただけで画面を戻していない)。後続の失敗の ⚠️ が名指す
+    private var _lastStepWasBackClosedKeyboard = false
+    private var _stepBeforeLastWasBackClosedKeyboard = false
+    var precedingStepWasBackClosedKeyboard: Bool {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return _stepBeforeLastWasBackClosedKeyboard
+    }
     var precedingStepWasBackLeftApp: Bool {
         stateLock.lock(); defer { stateLock.unlock() }
         return _stepBeforeLastWasBackLeftApp
@@ -1584,6 +1520,8 @@ public final class FTDriveCore {
     /// 対象アプリを止める3コマンド。`AppUnderTestLifeRecord` と `_appStoppedByScenario` の両方がこの1つの集合で「このシナリオが止めた」を数える
     /// (片方だけが terminateApp しか数えず、clearAppData / removeApp の後の失敗に「クラッシュしたかも」が並んでいた)
     static let stoppingCommands: Set<String> = ["terminateApp", "removeApp", "clearAppData"]
+    /// キーボードごとアプリの面を離れる・止める・URL で移すコマンド(`clearTypeKeyboardMarks` を呼ぶ)。launch 系は `noteAppLaunched` が呼ぶ
+    static let keyboardDismissingCommands: Set<String> = ["home", "appSwitcher", "tapAppIcon", "openURL", "terminateApp", "removeApp"]
     /// 撃つと画面が移る(直前の tap の記録を捨てる)コマンド。`StepExecutor.forgetLastInteraction` を呼ぶ
     static let screenMovingCommands: Set<String> = ["back", "home", "appSwitcher", "tapAppIcon", "openURL", "launchApp",
                                                      "restartApp", "terminateApp", "removeApp", "clearAppData", "installApp"]
@@ -1779,6 +1717,8 @@ public final class FTDriveCore {
         stepCounter += 1
         _stepBeforeLastWasBackLeftApp = _lastStepWasBackLeftApp
         _lastStepWasBackLeftApp = command == "back" && notes.contains(.backLeftApp)
+        _stepBeforeLastWasBackClosedKeyboard = _lastStepWasBackClosedKeyboard
+        _lastStepWasBackClosedKeyboard = command == "back" && notes.contains(.backClosedKeyboard)
         if let command, Self.stoppingCommands.contains(command) {
             // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
             switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command
@@ -1959,6 +1899,11 @@ public final class FTDriveCore {
         if stoppedByScenario {
             emit(.log("The app process is not running: this scenario stopped it with \(appStoppedCommand ?? "terminateApp")()"
                       + " and no later step started it again"))
+        }
+        // 直前の back() がキーボードを閉じただけなら、「戻る操作の結果」を待つ検証の赤の原因はそこにある(back() の行の注記は
+        // 失敗文だけを読む人に届かない。`precedingStepWasBackLeftApp` と同じ形)
+        if precedingStepWasBackClosedKeyboard {
+            emit(.log("⚠️ The preceding back() only closed the soft keyboard: \(BackEffect.keyboardClosedNote)"))
         }
         let processEvidence = stoppedByScenario || (appProcessEvidenceRequiresLaunch && !appLaunchedInThisProcess)
             ? [] : appProcessEvidence?(appUnderTestLife == .launched) ?? []

@@ -5,9 +5,11 @@
 import Foundation
 
 extension StepExecutor {
-    /// 起動し直しでキーボードは消える: 前の type / 欄 tap の「出るのを待つ」印を持ち越すと、次の操作が上限まで待って
-    /// 事実と違う keyboard-not-shown-after-type を立てる(`noteAppLaunched` が呼ぶ。消費は `consumePendingTypeKeyboardCheck`)
-    func clearTypeKeyboardMarks() {
+    /// 起動し直し・アプリを離れる操作でキーボードは消える: 前の type / 欄 tap の「出るのを待つ」印を持ち越すと、次の操作が上限まで
+    /// 待って事実と違う keyboard-not-shown-after-type を立てる(`noteAppLaunched` と、FTRuntime の home / appSwitcher / tapAppIcon /
+    /// openURL / terminateApp / removeApp が呼ぶ。消費は `consumePendingTypeKeyboardCheck`)。
+    /// **呼ばない**: back()(自分で消費する = `awaitKeyboardBeforeBack`)・rotateTo / setAppearance(キーボードは出たまま = 印は有効)
+    public func clearTypeKeyboardMarks() {
         pendingTypeKeyboardCheck = false
         keyboardWaitFollowsFieldTap = false
         keyboardFrameBeforeType = nil
@@ -164,7 +166,7 @@ extension StepExecutor {
                 ? TapTargetGeometry.primaryScrollContainer(in: currentSnapshot.elements,
                                                            screen: currentSnapshot.screen)?.frame
                 : nil
-            guard let container = ownContainer ?? outsideContainer else {
+            guard var container = ownContainer ?? outsideContainer else {
                 return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
             }
             let keyboard = KeyboardOcclusion.resolve(reported: currentSnapshot.keyboardFrame,
@@ -219,8 +221,11 @@ extension StepExecutor {
             // **容器の下端で見切れた対象**(覆いは無いが、iOS は中心が描かれていない・Android は見えている部分の中心が容器の
             // 送られない余白に落ちうる。bottomEdgeClipLift の doc・DR-231 の追補)。指は見切れた行より上に当てる(行そのものを覆いとして避ける)
             if jump == nil,
-               let lift = TapTargetGeometry.bottomEdgeClipLift(current, in: currentSnapshot.elements) {
-                jump = lift
+               let clip = TapTargetGeometry.bottomEdgeClip(current, in: currentSnapshot.elements) {
+                jump = clip.jump
+                // **送る容器は見切れの原因の容器**(判定と送り先を同じ容器にする。最も近い送れる祖先だと、入れ子の横の棚を選んで
+                // 覆いの矩形が容器の全部になり `no-drag-area` で諦めた = OI-551)
+                container = clip.container
                 coverName = coverName ?? "the bottom edge of its scroll container"
                 coverKind = "bottom-edge-clip"
                 coverElement = nil  // 前の段で見た覆いを持ち越さない(足跡が別の覆いを名指す)
@@ -373,5 +378,24 @@ extension StepExecutor {
     static func targetWasInTreeBeforeKeyboard(_ step: FlowStep, _ before: SnapshotResponse?) -> Bool {
         guard let before else { return false }
         return LocatorResolver.resolve(step: step, in: before) != nil
+    }
+
+    /// **探索の「キーボードを閉じるタップ」の後にキーボードの上の要素が消えていたら、画面が変わったので探索を止める結果**(無ければ nil)。
+    /// 閉じるタップが入力つきダイアログの幕を叩いて閉じると、続けた探索は裏の対象を押して ✅ になった(iOS の Flutter 7/7)。
+    /// 判定は tap / type の閉じる経路と同じ1か所(`allElementsGoneAfterKeyboardClose`)。名前では決めない。Android は窓の縮みで要素が動くので見ない。
+    /// `modalStopped` にしない。呼び手(tap)は `searchStoppedWithoutLooking` で XCUITest の木の救済より前に断りを返す = 押さない(救済へ進むのは `modalStopped` の回だけ)。
+    /// 文頭は呼び手で変わる(notExist は `refusalHeadline(for:)` = 「element not found」と言わない)
+    func keyboardCloseStoppedSearch(step: FlowStep, closedNote: String, before: SnapshotResponse, keyboard: FTRect,
+                                    after: SnapshotResponse, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
+        guard !isAndroid else { return nil }
+        let gone = Self.allElementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: after)
+        guard !gone.isEmpty else { return nil }
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — nothing moved while the soft keyboard covered the scroll area,"
+            + " so the search \(closedNote); \(gone.count) element(s) that were above the keyboard"
+            + " (\(gone.prefix(3).joined(separator: ", "))) are gone after that, so the screen the step was written for may have"
+            + " been closed or replaced and the target was not touched. Close the keyboard from the app first and check the screen"
+        stopped.keyboardCloseChangedScreen = true
+        return stopped
     }
 }

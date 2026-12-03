@@ -53,6 +53,10 @@ id _Nullable FTCurrentTextReceiver(void);
 /// xcuitest の typeText("\n") へ回す判断をする)。
 BOOL FTPressEnterOnComposeFirstResponder(void);
 
+/// 焦点の UITextField / UITextView(Flutter の受け口は除く)のキーボードが Return のキーを持たない(数字・電話・小数のパッド)か。
+/// **人が Enter を押せない欄**なので、呼び手(/pressEnter・/type の末尾改行)は Enter を合成せずに断る。読めない実体・焦点なしは NO
+BOOL FTFocusedKeyboardHasNoReturnKey(void);
+
 /// hideKeyboard 用: first responder が React Native の入力欄(RCTUITextField / RCTUITextView)なら resignFirstResponder で
 /// 閉じて YES(Enter を送らないので submit は走らない。RN の onBlur / onEndEditing は人が背景を叩いたときと同じに発火する)。
 /// それ以外の first responder・フォーカス無しは何もせず NO

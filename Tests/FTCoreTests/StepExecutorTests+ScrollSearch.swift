@@ -9,19 +9,20 @@ import UniformTypeIdentifiers
 extension StepExecutorTests {
     // MARK: - notExist(scroll:) の内蔵探索(exist(scroll:) の裏返し)
 
-    /// スクロール探索を尽くしても見つからなければ、現在のビューポート(最終フレーム)でも
-    /// 不在なので pass すること
+    /// 動いた末に端まで着いて見つからなければ(現在のビューポートにも無い)pass すること。
+    /// **1度も動かなかった探索は pass にしない**(`AbsenceUnverifiedTests`)
     func testNotExistWithScrollPassesWhenNeverFoundDuringSearch() async throws {
         let log = CallLog()
-        // 空の木は「無い」の根拠にしない(treeIsEmptyForAbsence)ので、探す行と無関係な行を置く
-        let other = framed(ref: 1, id: "row_01", x: 16, y: 100, width: 370, height: 56)
-        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[other], [other], [other]])
+        // 空の木は「無い」の根拠にしない(treeIsEmptyForAbsence)ので、探す行と無関係な行を置く。1本目で動き、2本目以降は動かない = 端
+        let first = framed(ref: 1, id: "row_01", x: 16, y: 100, width: 370, height: 56)
+        let moved = framed(ref: 1, id: "row_01", x: 16, y: 44, width: 370, height: 56)
+        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[first], [first], [first]] + Array(repeating: [moved], count: 8))
         let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
         let step = FlowStep(assert: "notExists", locator: FlowLocator(id: "row_99"),
-                            direction: "up", timeout: 0, maxSwipes: 2)
+                            direction: "up", timeout: 0, maxSwipes: 4)
 
         guard case .passed = await executor.execute(step).status else {
-            XCTFail("スクロール探索で見つからなければ pass のはず"); return
+            XCTFail("動いた末に端まで着いて見つからなければ pass のはず"); return
         }
     }
 

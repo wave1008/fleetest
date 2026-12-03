@@ -163,13 +163,22 @@ final class SessionRecoveryDriverTests: XCTestCase {
             _ = try await driver.snapshot()
             XCTFail("terminate 後の 409 は回復せず再スローされるべき")
         } catch {
-            guard case DriverError.badResponse(let status, _) = error, status == 409 else {
-                XCTFail("409 の再スローを期待したが \(error) だった")
-                return
-            }
+            // 止めた後は「まだ launch していない」の 409(driver-error)でなく、止めた事実を case で言う
+            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .appStoppedBySession, "\(error)")
+            XCTAssertTrue(error is StoppedAppRefusal, "\(error)")
         }
         XCTAssertEqual(fake.activateCalls, [], "アプリを起動し直してはいけない")
         XCTAssertEqual(fake.snapshotCallCount, 1, "再試行してはいけない")
+    }
+
+    /// 対照: 一度も止めていない launch 前の 409 は従来どおり driver-error(止めた事実を言わない)
+    func testPreLaunchStillSaysNoSessionNotStopped() async throws {
+        let fake = FakeAppDriver()
+        let driver = SessionRecoveryDriver(base: fake)
+        fake.snapshotShouldFail = [true, false]
+        do { _ = try await driver.snapshot(); XCTFail("409 を期待") } catch {
+            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .driverError, "\(error)")
+        }
     }
 
     /// terminate の後の openURL は OS がアプリを起こす。前面に居ると観測できたら張り直して読む(張らないと「launch せよ」で赤になり、従うと
@@ -202,6 +211,20 @@ final class SessionRecoveryDriverTests: XCTestCase {
         elsewhere.snapshotShouldFail = [true, false]
         do { _ = try await other.snapshot(); XCTFail("前面に居ないアプリへ張り直した(冷間起動になる)") } catch {}
         XCTAssertEqual(elsewhere.activateCalls, [])
+    }
+
+    /// openURL はアプリを起こしうる。撃った直後の前面照会が false(起動途中)でも「このセッションが止めた」と言い続けない
+    /// (言うと起動したアプリへの読みが StoppedAppRefusal になる)。素の launch 前の 409 と同じ扱いに戻る
+    func testOpenURLAfterTerminateDropsTheStoppedClaimEvenWhenNotYetForeground() async throws {
+        let fake = FakeAppDriver()  // foreground = false(起動途中)
+        let driver = SessionRecoveryDriver(base: fake)
+        try await driver.launch(bundleID: "com.example.app")
+        try await driver.terminate()
+        try await driver.openURL("myapp://x", bundleID: "com.example.app")
+        fake.snapshotShouldFail = [true, false]
+        do { _ = try await driver.snapshot(); XCTFail("409 を期待") } catch {
+            XCTAssertFalse(error is StoppedAppRefusal, "\(error)")
+        }
     }
 
     /// terminate が 409 で失敗しても(アプリが既に落ちていた)回復対象から外す。残すと次の snapshot の回復が

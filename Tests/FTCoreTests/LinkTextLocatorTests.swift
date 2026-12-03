@@ -261,4 +261,65 @@ final class LinkTextLocatorTests: XCTestCase {
         let almostAll = span(4, "rest", 10, 100, 300, 53)
         XCTAssertNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, link, almostAll], scale: 1))
     }
+
+    // MARK: - 行を跨いだ一致
+
+    private func line(_ text: String, top: Double) -> (text: String, box: CGRect) {
+        (text, CGRect(x: 0, y: top - 0.05, width: 1, height: 0.05))
+    }
+
+    /// 実機の OCR の読み(E2EY-CMP・accessibility): 「プライバシーポリシ」「ーに同意…」に割れる。片は 8 字と 1 字 → 1行目側
+    func testCrossLineMatchPicksTheLongerPieceOfASplitWord() throws {
+        let lines = [line("続行すると利用規約とプライバシーポリシ", top: 0.9), line("ーに同意したものとみなされます。", top: 0.84)]
+        let m = try XCTUnwrap(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: lines))
+        XCTAssertEqual(m.lineIndex, 0)
+        XCTAssertEqual(m.utf16Range, 10..<19)
+    }
+
+    func testCrossLineMatchPrefersTheSecondLineWhenItHoldsMore() throws {
+        let lines = [line("同意する プ", top: 0.9), line("ライバシーポリシーに", top: 0.84)]
+        let m = try XCTUnwrap(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: lines))
+        XCTAssertEqual(m.lineIndex, 1)
+        XCTAssertEqual(m.utf16Range, 0..<9)
+    }
+
+    /// 並びは問わず(下の行が先に来ても)上から下へ並べ直し、欧文は空白1つで繋ぐ
+    func testCrossLineMatchSortsLinesAndJoinsLatinWithASpace() throws {
+        let lines = [line("world is", top: 0.84), line("say hello", top: 0.9)]
+        let m = try XCTUnwrap(LinkTextLocator.crossLineMatch(of: "hello world", lines: lines))
+        XCTAssertEqual(m.lineIndex, 1)
+        XCTAssertEqual(m.utf16Range, 4..<9)
+    }
+
+    /// 反例: 別の段落の行末と次の段落の行頭が語を作る形(行間が行の高さより大きい)は繋がない
+    func testCrossLineMatchDoesNotJoinLinesOfDifferentParagraphs() {
+        let lines = [line("…プライバシーポリシ", top: 0.9), line("ーに同意", top: 0.6)]
+        XCTAssertNil(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: lines))
+    }
+
+    /// 1行に収まる一致は1行ずつの探索の仕事(ここでは拾わない)
+    func testCrossLineMatchIgnoresAMatchInsideOneLine() {
+        let lines = [line("利用規約とプライバシーポリシー", top: 0.9), line("に同意", top: 0.84)]
+        XCTAssertNil(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: lines))
+    }
+
+    func testCrossLineMatchReturnsNilWhenTheWordIsNotThere() {
+        XCTAssertNil(LinkTextLocator.crossLineMatch(of: "存在しない", lines: [line("あいう", top: 0.9), line("えお", top: 0.84)]))
+    }
+
+    /// 反例: 横並びの2片(縦に重なる・横の範囲が重ならない)は折り返しではないので繋がない
+    func testCrossLineMatchDoesNotJoinSideBySideFragments() {
+        let left: (text: String, box: CGRect) = ("プライバシーポリシ", CGRect(x: 0, y: 0.85, width: 0.4, height: 0.05))
+        let right: (text: String, box: CGRect) = ("ーに同意", CGRect(x: 0.5, y: 0.85, width: 0.4, height: 0.05))
+        XCTAssertNil(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: [left, right]))
+    }
+
+    /// 反例: 箱の取れない行(`.zero`)は位置が言えないので、どちらの側でも繋がない
+    func testCrossLineMatchDoesNotJoinLinesWithoutABox() {
+        let a: (text: String, box: CGRect) = ("プライバシーポリシ", .zero)
+        let b: (text: String, box: CGRect) = ("ーに同意", .zero)
+        XCTAssertNil(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: [a, b]))
+        let boxed = line("ーに同意", top: 0.84)
+        XCTAssertNil(LinkTextLocator.crossLineMatch(of: "プライバシーポリシー", lines: [a, boxed]))
+    }
 }

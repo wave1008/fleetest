@@ -287,6 +287,30 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         }
     }
 
+    /// type の焦点合わせのタップにも、tap と同じ覆いの判定を撃つ前に通す(覆いに届くと言い切れたら撃たずに断る)
+    func testTypeIsRefusedWhenTheFocusTapWouldLandOnACover() async {
+        var tree = sheetTree()
+        tree[1] = element(2, "textField", "row_main_07", "本文 07", FTRect(x: 0, y: 400, width: 402, height: 60), depth: 2)
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true),
+                                     lands: TouchLandsResponse(receiver: "HostingView", lands: [4], unresolved: []))
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "type", locator: FlowLocator(label: "本文 07"), text: "7"))
+        XCTAssertTrue(driver.taps.isEmpty, "撃った: \(driver.taps)")
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("did not touch"), message)
+        XCTAssertTrue(message.contains("queue_row_03") || message.contains("キュー 03"), "覆いを名指しすること: \(message)")
+    }
+
+    /// 対照: 覆いの疑いが無い木では type は従来どおり撃つ
+    func testTypeFiresWhenNothingCoversTheField() async {
+        var tree = closedGateTree()
+        tree[1] = element(2, "textField", "row_main_07", "本文 07", FTRect(x: 0, y: 400, width: 402, height: 60), depth: 2)
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true))
+        _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "type", locator: FlowLocator(label: "本文 07"), text: "7"))
+        XCTAssertTrue(driver.taps.contains { $0.hasPrefix("type") }, "撃たれていない: \(driver.taps)")
+    }
+
     func testClosedGateNeverAsks() async {
         let (driver, _) = await run(closedGateTree(), answer: .hittable(false))
         XCTAssertTrue(driver.queries.isEmpty, "門が閉じているのに照会した")

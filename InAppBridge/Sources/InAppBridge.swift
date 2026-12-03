@@ -1240,6 +1240,7 @@ final class FTInAppBridge {
         // 返す実例)。以前はここを `inserted || enterFired` で畳んでいたため、Enter が不発でも
         // 200 を返し呼び出し側は「\n も含めて全部入った」と誤解した(下の 422 で正しく伝える)
         var enterFired = true
+        var noReturnKey = false
         try performWithSettle(operation: "the text input") { _ in
             if replacesSecureText { _ = FTClearTextInFirstResponder() }
             // ref 付きは自分の合成タップの後なので、キャレットは常に末尾へ畳む(同じ欄への続けての type は同じ点への
@@ -1247,7 +1248,9 @@ final class FTInAppBridge {
             if tappedField { FTMoveCursorToEndInFirstResponder() }
             if hasTrailingNewline {
                 inserted = FTInsertTextIntoFirstResponder(main)
-                enterFired = FTPressEnterOnComposeFirstResponder()
+                // Return の無いキーボードの欄には Enter を合成しない(人が押せない。pressEnter と同じ判定)
+                noReturnKey = FTFocusedKeyboardHasNoReturnKey()
+                enterFired = noReturnKey ? false : FTPressEnterOnComposeFirstResponder()
             } else {
                 inserted = FTInsertTextIntoFirstResponder(req.text)
             }
@@ -1269,6 +1272,7 @@ final class FTInAppBridge {
         // 二重に入る。422 は同ルートで他の意味を持たない(clearInput の 422 は XCUITest 側の
         // 話で /type には来ない)ので、ここでだけ使ってよい
         guard hasTrailingNewline, !enterFired else { return ok() }
+        if noReturnKey { throw InAppError(422, Self.noReturnKeyMessage(typed: true)) }
         throw InAppError(422, "typed the text but could not fire the Return key on this field"
             + " (the input is not UIKit- or Compose-backed, or its return key is not wired to an"
             + " action) — the text is already in the field: call pressEnter() separately, or set"
@@ -1329,7 +1333,20 @@ final class FTInAppBridge {
         return (String(text.dropLast()), true)
     }
 
+    /// Return の無いキーボードの欄への Enter を断る文(`typed` = /type の末尾改行で、本文は既に入っている)
+    static func noReturnKeyMessage(typed: Bool) -> String {
+        (typed ? "typed the text but did not fire the Return key: " : "did not press Enter: ")
+            + "the focused field's keyboard (number, phone or decimal pad) has no Return key, so a person could not press Enter here"
+            + (typed ? " — the text is already in the field." : "; nothing was sent.")
+            + " Close the keyboard with the app's own control (a toolbar Done button, or tapping outside the field)"
+    }
+
     private func handlePressEnter() throws -> InAppHTTPServer.Response {
+        // Return の無いキーボード(数字パッド等)の欄へは、人が押せない Enter を合成しない(合成の Return が閉じる・改行を入れる誤った成功になる)。
+        // 何も撃たずに断る = invalid-argument(同じ焦点の状態なら同じ断り。ホストは撃ち直さず、hideKeyboard は Enter へ進まない)
+        if mainSync({ FTFocusedKeyboardHasNoReturnKey() }) {
+            throw InAppError(422, Self.noReturnKeyMessage(typed: false), reason: BridgeAPI.invalidArgumentReason)
+        }
         var inserted = false
         try performWithSettle { _ in inserted = FTPressEnterOnComposeFirstResponder() }
         guard inserted else {

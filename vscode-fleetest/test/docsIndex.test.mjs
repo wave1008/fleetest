@@ -118,8 +118,13 @@ export function issueAttributes(text) {
     .map((m) => ({ id: m[1], values: m[2].match(/^- 属性: (.+)$/)?.[1].split("・") ?? [] }));
 }
 
+// 先頭の属性が「据え置き」の項目は open-issues-deferred.md に分けてある(大きさの上限)。属性の表は open-issues.md にあり両方を数える
+function openIssuesText() {
+  return ["open-issues.md", "open-issues-deferred.md"].map((f) => readFileSync(path.join(DOCS, f), "utf8")).join("\n");
+}
+
 test("open-issues の項目は属性の次に運用と優先度の行を持つ", () => {
-  const text = readFileSync(path.join(DOCS, "open-issues.md"), "utf8");
+  const text = openIssuesText();
   const missing = [...text.matchAll(/^### (OI-\d+)[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n([^\n]*)\n([^\n]*)/gm)]
     .filter((m) => !/^- 運用: \S/.test(m[2]) || !/^- 優先度: [高中低] — \S/.test(m[3])).map((m) => m[1]);
   assert.ok(text.match(/^### OI-\d+/gm).length > 0, "docs/open-issues.md の項目(`### OI-n …`)が読めない");
@@ -127,7 +132,7 @@ test("open-issues の項目は属性の次に運用と優先度の行を持つ",
 });
 
 test("open-issues の項目は表にある属性を持ち、一覧の件数と項目・置かれた節が属性と一致する", () => {
-  const text = readFileSync(path.join(DOCS, "open-issues.md"), "utf8");
+  const text = openIssuesText();
   // 項目の欄は空でもよい(その属性を持つ項目が無い行)
   const rows = [...text.matchAll(/^\| ([^|]+?) \| [^|]+ \| (\d+) \| ([^|]*?) *\|$/gm)];
   const allowed = new Set(rows.map((row) => row[1]));

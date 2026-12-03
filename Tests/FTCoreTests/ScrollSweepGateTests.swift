@@ -11,6 +11,7 @@ final class ScrollSweepGateTests: XCTestCase {
         var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
         r.scrollFrameOtherAxis = true
         r.reverseSweepRan = true
+        r.reverseSweepReachedStart = true
         r.reverseSweepDrags = 2
         let m = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)
         XCTAssertTrue(m.contains("scrolls horizontally"), m)
