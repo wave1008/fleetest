@@ -19,7 +19,7 @@ final class TargetScheduleTests: XCTestCase {
         overhead: [Int: Double] = [:], join: [String: [Int: Double]] = [:],
         ahead: [String: [Int: Double]] = [:], asked: ((String, Int, Double) -> Void)? = nil,
         aheadAt: ((Double, Double) -> Double?)? = nil, lpt: Bool = true,
-        trace: ((TargetSchedule.HoldTrace) -> Void)? = nil
+        trace: ((TargetSchedule.HoldTrace) -> Void)? = nil, startedAhead: ((TargetSchedule.StartAhead) -> Void)? = nil
     ) -> TargetSchedule.Decision {
         TargetSchedule.decide(
             for: machine, now: now, unstarted: unstarted, running: running,
@@ -28,7 +28,7 @@ final class TargetScheduleTests: XCTestCase {
             startAheadGainMs: { unit, on, at, startAt in
                 asked?(unit, on, at)
                 return aheadAt.map { $0(at, startAt) } ?? ahead[unit]?[on]
-            }, lpt: lpt, holdTrace: trace)
+            }, lpt: lpt, holdTrace: trace, startedAhead: startedAhead)
     }
 
     private typealias Verdict = TargetSchedule.Verdict
@@ -67,6 +67,21 @@ final class TargetScheduleTests: XCTestCase {
 
         let idleThere = traced(0, unstarted: ["j"], machines: [idle(0), idle(1)], alone: ["j": [0: 1000, 1: 100]])
         XCTAssertEqual(idleThere?.candidates.map(\.verdict), [.placedMachineIdle])
+    }
+
+    /// 先に始めたときは、選んだ候補(早まりが最大)の積まれた先・時刻・早まりを返す。ふつうに始める・待つときは返さない
+    func testStartedAheadReportsTheChosenCandidate() {
+        let alone: [String: [Int: Double]] = ["a": [0: 2000, 1: 100], "b": [0: 2000, 2: 100]]
+        let machines = [idle(0), busy(1, until: 1100), busy(2, until: 1300)]
+        var got: [TargetSchedule.StartAhead] = []
+        XCTAssertEqual(decide(0, unstarted: ["a", "b"], machines: machines, alone: alone, ahead: ["a": [1: 10], "b": [2: 30]],
+                              startedAhead: { got.append($0) }), .start("b"))
+        XCTAssertEqual(got, [.init(unit: "b", placedOn: 2, placedAt: 1300, gainMs: 30)])
+        got = []
+        _ = decide(0, unstarted: ["j"], machines: [idle(0), busy(1, until: 1200)], alone: ["j": [0: 1000, 1: 100]],
+                   ahead: ["j": [1: 0]], startedAhead: { got.append($0) })
+        _ = decide(0, unstarted: ["j"], machines: [idle(0), idle(1)], alone: ["j": [0: 100, 1: 1000]], startedAhead: { got.append($0) })
+        XCTAssertEqual(got, [], "待つ・ふつうに始めるときは返さない")
     }
 
     /// 始める・加わる判断では中身を出さない(待たせたときだけ)

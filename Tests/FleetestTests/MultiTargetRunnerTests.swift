@@ -153,6 +153,8 @@ final class MultiTargetRunnerTests: XCTestCase {
                         scenarios: ["A": 10, "B": 2], order: ["A", "B"], msPerScenario: [0: 1000, 1: 10000])
         h.coordinator.start()
         XCTAssertEqual(h.launched, ["A@0", "B@1"], "遅いマシンが待たずに B を始める: \(h.launched)")
+        let aheads = h.logs.withLock { $0 }.filter { $0.hasPrefix("[schedule] m1 starts B ahead of m0") }
+        XCTAssertEqual(aheads.count, 1, "先に始めた判断をログに出していない: \(h.logs.withLock { $0 })")
         h.clock.withLock { $0 = 10000 }
         h.finish("A", 0)
         XCTAssertEqual(h.launched, ["A@0", "B@1", "B@0"], "速いマシンは空いたら B に加わる: \(h.launched)")
@@ -181,6 +183,12 @@ final class MultiTargetRunnerTests: XCTestCase {
         h.timers.withLock { $0 }.last?.fire()   // 同じ時刻に判断し直す = 同じ判断
         XCTAssertFalse(h.launched.contains("B@1"), "\(h.launched)")
         XCTAssertEqual(holds().count, 1, "同じ判断を出し直した: \(holds())")
+    }
+
+    func testStartAheadLineNamesThePlacedMachineAndTheGain() {
+        XCTAssertEqual(MultiTargetCoordinator.startAheadLine(
+            .init(unit: "J", placedOn: 0, placedAt: 31000, gainMs: 8250), machine: 1, now: 1000, labels: ["local", "M4Max"]),
+            "[schedule] M4Max starts J ahead of local (placed there at +30.0s; expected to finish 8.2s earlier than waiting)")
     }
 
     func testHoldLineNamesTheOtherWorkOfThePlacedMachine() {

@@ -84,6 +84,22 @@ public enum TargetSchedule {
         case gain(Double?)
     }
 
+    /// 先に始めた判断(DR-259)。判断は変えない・呼び手がログへ写すだけ(測る口。緑の run で規則が発火したかを数える)
+    public struct StartAhead: Equatable, Sendable {
+        public let unit: String
+        public let placedOn: Int
+        /// 仮に積んだとき積まれた先が始める時刻[ms]
+        public let placedAt: Double
+        /// 待った場合より終わりが早まる見込み[ms]
+        public let gainMs: Double
+        public init(unit: String, placedOn: Int, placedAt: Double, gainMs: Double) {
+            self.unit = unit
+            self.placedOn = placedOn
+            self.placedAt = placedAt
+            self.gainMs = gainMs
+        }
+    }
+
     /// マシンの今。currentTarget nil = 空いて次を待っている。expectedFreeAt = 走っている対象が終わる見込み[ms](busy のとき。nil = 見込み無し)
     public struct MachineState: Sendable {
         public let machine: Int
@@ -107,7 +123,8 @@ public enum TargetSchedule {
         joinGainMs: (String, Int) -> Double?,
         startAheadGainMs: (_ unit: String, _ placedOn: Int, _ placedAt: Double, _ startAt: Double) -> Double?,
         lpt: Bool = true,
-        holdTrace: ((HoldTrace) -> Void)? = nil
+        holdTrace: ((HoldTrace) -> Void)? = nil,
+        startedAhead: ((StartAhead) -> Void)? = nil
     ) -> Decision {
         let overhead = overheadMs(machine)
         // lpt false(`--no-lpt`)= unstarted の並び(宣言の順)のまま試す
@@ -162,16 +179,20 @@ public enum TargetSchedule {
         let aheadCandidates = lastOnWorker.values
             .filter { p in busyOthers[p.worker] != nil && candidates.contains { $0.unit == p.job } && joinsWhenFree(p.worker) }
             .sorted { a, b in (order.firstIndex(of: a.job) ?? 0) < (order.firstIndex(of: b.job) ?? 0) }
-        var ahead: (unit: String, gain: Double)?
+        var ahead: (unit: String, gain: Double, placement: BacklogPlacement.Placement<String, Int>)?
         var gains: [String: Double?] = [:]
         for p in aheadCandidates {
             let measured = startAheadGainMs(p.job, p.worker, p.availableBefore, now)
             gains[p.job] = .some(measured)
             if let gain = measured, gain >= startAheadMinimumGainMs, gain > (ahead?.gain ?? 0) {
-                ahead = (p.job, gain)
+                ahead = (p.job, gain, p)
             }
         }
-        if let ahead { return .start(ahead.unit) }
+        if let ahead {
+            startedAhead?(StartAhead(unit: ahead.unit, placedOn: ahead.placement.worker,
+                                     placedAt: ahead.placement.availableBefore, gainMs: ahead.gain))
+            return .start(ahead.unit)
+        }
 
         if !candidates.isEmpty {
             // 規則が反転しうる最も早い時刻。空いている他マシンは時刻を作らない(そのマシンの要求で判断される)

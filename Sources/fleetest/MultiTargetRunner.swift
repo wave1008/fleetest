@@ -733,9 +733,9 @@ final class MultiTargetCoordinator: Sendable {
         var cancelTimer: DynamicDispatcher.Cancel?
         var finished = false
         var continuation: CheckedContinuation<Void, Never>?
-        /// マシンごとに最後にログへ出した待ちの判断の鍵(同じ判断が続く間は出し直さない)と、ロックの外で出す行
+        /// マシンごとに最後にログへ出した待ちの判断の鍵(同じ判断が続く間は出し直さない)と、ロックの外で出す配り方の判断の行
         var lastHoldKey: [Int: String] = [:]
-        var holdLines: [String] = []
+        var scheduleLines: [String] = []
     }
 
     private let state: LockedValue<State>
@@ -937,7 +937,7 @@ final class MultiTargetCoordinator: Sendable {
     }
 
     private func reconsider() {
-        let (starts, holdLines): ([(unit: String, machine: Int)], [String]) = state.withLock { s in
+        let (starts, scheduleLines): ([(unit: String, machine: Int)], [String]) = state.withLock { s in
             var out: [(unit: String, machine: Int)] = []
             let now = nowMs()
             s.cancelTimer?()
@@ -990,11 +990,11 @@ final class MultiTargetCoordinator: Sendable {
                 s.continuation?.resume()
                 s.continuation = nil
             }
-            let lines = s.holdLines
-            s.holdLines = []
+            let lines = s.scheduleLines
+            s.scheduleLines = []
             return (out, lines)
         }
-        for line in holdLines { log(line) }
+        for line in scheduleLines { log(line) }
         for (unit, machine) in starts {
             // **予約したあとに中断が来ていたら起こさない**(予約はロックの中・起動は外なので、その間の中断を見落とすと
             // 中断のあとに子が起きる)。予約を戻して終わりの判定をし直す
@@ -1026,6 +1026,7 @@ final class MultiTargetCoordinator: Sendable {
         // 先に始める判断は1回の判断で同じ対象を何度も測る(見直しの時刻の探索)ので、残りのシナリオは対象ごとに1回だけ取る
         var pendingCache: [String: [DynamicSplit.Scenario]] = [:]
         var traced: TargetSchedule.HoldTrace?
+        var ahead: TargetSchedule.StartAhead?
         let decision = TargetSchedule.decide(
             for: machine, now: now, unstarted: s.unstarted, running: s.running,
             hasPending: { id in !(units[id]?.pending().isEmpty ?? true) },
@@ -1039,17 +1040,26 @@ final class MultiTargetCoordinator: Sendable {
                 pendingCache[id] = pending
                 return startAheadGain(unit: id, pending: pending, machine: machine, placedOn: placedOn, placedAt: placedAt,
                                       startAt: startAt) },
-            lpt: lpt, holdTrace: { traced = $0 })
+            lpt: lpt, holdTrace: { traced = $0 }, startedAhead: { ahead = $0 })
+        if let ahead { s.scheduleLines.append(Self.startAheadLine(ahead, machine: machine, now: now, labels: machineLabels)) }
         if let traced, !traced.candidates.isEmpty {
             let key = Self.holdKey(traced)
             if s.lastHoldKey[machine] != key {
                 s.lastHoldKey[machine] = key
-                s.holdLines.append(Self.holdLine(traced, now: now, labels: machineLabels))
+                s.scheduleLines.append(Self.holdLine(traced, now: now, labels: machineLabels))
             }
         } else {
             s.lastHoldKey.removeValue(forKey: machine)
         }
         return decision
+    }
+
+    /// 先に始めた判断の1行(DR-259 が発火した回を回帰のログから数える)。時刻は今からの秒
+    static func startAheadLine(_ ahead: TargetSchedule.StartAhead, machine: Int, now: Double, labels: [String]) -> String {
+        func label(_ m: Int) -> String { m < labels.count ? labels[m] : "#\(m)" }
+        return "[schedule] \(label(machine)) starts \(ahead.unit) ahead of \(label(ahead.placedOn))"
+            + String(format: " (placed there at %+.1fs; expected to finish %.1fs earlier than waiting)",
+                     (ahead.placedAt - now) / 1000, ahead.gainMs / 1000)
     }
 
     /// 待ちの判断の鍵(時刻と早まりの値を除く = 刻々と動く数字で毎回出し直さない)
