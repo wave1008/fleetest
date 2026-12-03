@@ -18,7 +18,7 @@ public enum PortHolder {
     /// in-app ブリッジは注入先アプリが背面に回ると TCP は受け付けるが HTTP に答えないので、
     /// 注入の失敗を「応答が無い」とだけ言うと残骸が原因だと分からない(受け手報告)
     public static func describe(port: UInt16) -> String? {
-        lookup(port: port).map { "pid \($0.pid): \($0.command)" }
+        describe(port: port, in: nil)
     }
 
     /// そのポートを握っているのが**実機の USB トンネル(iproxy)だけ**か。
@@ -27,8 +27,7 @@ public enum PortHolder {
     /// **プロセスの実体で判定する** —— 応答の速さ(`probeStatus`)で決めると、駆動中で答えない
     /// だけの in-app ブリッジまで拾う
     public static func isHeldByTunnelOnly(port: UInt16) -> Bool {
-        guard let (_, command) = lookup(port: port) else { return false }
-        return commandIsIproxyForPort(command, port: port)
+        isHeldByTunnelOnly(port: port, in: nil)
     }
 
     /// `describe` の有無と `isHeldByTunnelOnly` を1回の lsof/ps で両方返す
@@ -106,10 +105,7 @@ public enum PortHolder {
     /// **自分の busy なブリッジ**なら待てばよく、**別のデバイスのもの**なら掴んではいけない
     /// (掴むと自動起動がそのポートへ自分のブリッジを立て、占有者を残骸として殺す)
     public static func isHeldByAnotherDevice(port: UInt16, udid: String) -> Bool {
-        guard let listener = describe(port: port) else { return false }
-        let tokens = RunnerDestination.udidTokens(inCommand: listener)
-        guard !tokens.isEmpty else { return false }
-        return !tokens.contains { $0.caseInsensitiveCompare(udid) == .orderedSame }
+        isHeldByAnotherDevice(port: port, udid: udid, in: nil)
     }
 
     /// stopIfOwnedBridge の in-app 分岐の所有判定(純粋関数)。ownerUDID が分かっていて、かつ
@@ -139,7 +135,7 @@ public enum PortHolder {
     }
 
     /// lsof → ps で LISTEN しているプロセスを引く。lsof が見つけた直後に死んだ等は nil
-    private static func lookup(port: UInt16) -> (pid: Int32, command: String)? {
+    static func lookup(port: UInt16) -> (pid: Int32, command: String)? {
         guard let lsof = try? Shell.run(["lsof", "-nP", "-tiTCP:\(port)", "-sTCP:LISTEN"]),
               lsof.status == 0,
               let pidLine = lsof.output.split(separator: "\n")

@@ -160,6 +160,7 @@ enum ProfileSupplyLanes {
                        anomalies: WorkerAnomalyRecord.preRunTriage(
                            excluded: recovered.excludedWorkers, repaired: recovered.repairedWorkers))
             ws = recovered.workers
+            PhaseLog.mark("ios-workers-blank-triaged")
             // 描画の状態(白紙・文字消え)が公表されたまま残る Simulator は、使う前に1回だけ回復する(台帳を通す。
             // 再起動とブリッジの張り直しは凍結の回復と同じ関数)
             let screen = await ScreenRenderingRecoverer.prepareBeforeRun(
@@ -172,6 +173,7 @@ enum ProfileSupplyLanes {
             triage.add(repaired: screen.repairedWorkers.map(\.label), excluded: screen.excludedWorkers.map(\.label),
                        anomalies: screen.anomalies)
             ws = screen.workers
+            PhaseLog.mark("ios-workers-screen-checked")
             // 中断後は録画の解消も home も撃たない(run は始まらない)
             if isStopped() {
                 log("⏹ stopping — skipping the rest of the device supply")
@@ -180,7 +182,9 @@ enum ProfileSupplyLanes {
             // 録画ありの run では、端末側に録画セッションが残ったデバイスを再起動して解く(HostRecordingProbe)
             ws = await ProfileWorkerFactory.recoverStaleRecordingIOSWorkers(
                 workers: ws, resolved: resolved, repoRoot: repoRoot, apps: resolved.apps, log: log)
+            PhaseLog.mark("ios-workers-recording-checked")
             await ProfileWorkerFactory.prepareDevicesOnStart(ws, homeOnStart: resolved.homeOnStart, log: log)
+            PhaseLog.mark("ios-workers-prepared")
             log("🚀 \(ws.count) iOS worker(s) joined")
             return ws
         } catch {

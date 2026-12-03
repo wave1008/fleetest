@@ -34,9 +34,9 @@ public struct BridgeProvisioner: Sendable {
     /// この供給の中で起動を扱った Simulator の udid。`sim.booted` は計画を立てた時点の値なので、同じ端末の2つ目のブリッジ
     /// (inapp-boost モードの xcuitest → in-app)で古い「未起動」を見て、起動済みの端末に「起動中」を立て直さないため
     private let bootHandled = LockedValue<Set<String>>([])
-    /// assignPort が候補ポートを弾くための判定(lsof を伴うので production は
-    /// `PortHolder.isHeldByAnotherDevice`。テストは注入して lsof を避ける)
-    let portHeldByAnotherDevice: @Sendable (UInt16, String) -> Bool
+    /// assignPort が候補ポートを弾くための判定。nil = production(`PortHolder.isHeldByAnotherDevice` を
+    /// 計画の1回で読んだ待受の表から引く)。テストは注入して lsof を避ける
+    let portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)?
     /// 供給の最後の手としてのシミュレータの初期化(erase)を、この供給の呼び手が許すか。**許してよいのは、供給の後でアプリを入れ直す
     /// 経路(run の供給・ワーカー復帰)だけ** —— 初期化で消えたアプリを戻す手が無い呼び手(MCP・デバイス起動・
     /// ライブ操作)から撃つと、アプリの無いデバイスができる。実際に初期化するかは `preinstallAppPath` の有無も見る
@@ -58,9 +58,7 @@ public struct BridgeProvisioner: Sendable {
                 supplyStage: SupplyStageReporter? = nil,
                 mayEraseSimulatorForRecovery: Bool = false,
                 isStopped: @escaping @Sendable () -> Bool = { false },
-                portHeldByAnotherDevice: @escaping @Sendable (UInt16, String) -> Bool = {
-                    PortHolder.isHeldByAnotherDevice(port: $0, udid: $1)
-                }) {
+                portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)? = nil) {
         self.mayEraseSimulatorForRecovery = mayEraseSimulatorForRecovery
         self.isStopped = isStopped
         self.repoRoot = repoRoot
@@ -150,8 +148,10 @@ public struct BridgeProvisioner: Sendable {
 
         // クロスプロセス排他: scan→採番→起動(pid ファイル書き込み)を跨いで直列化する。
         // 他 fleetest プロセスと同じ空きポートを取り合う bindFailed(48) を防ぐ(ProvisionLock 参照)。
+        PhaseLog.mark("provision-start")
         let provisionLock = try ProvisionLock(stateDir: repoRoot.appendingPathComponent(".fleetest"))
         await provisionLock.acquire(onWait: { safeLog("→ " + $0) })
+        PhaseLog.mark("provision-lock-acquired")
         // 早期解放と adopt の起動し直し区間の調停(ProvisionLockHold)。finish が末尾の解放を兼ねる(冪等)
         let lockHold = ProvisionLockHold(
             held: provisionLock, stateDir: repoRoot.appendingPathComponent(".fleetest"))
@@ -162,8 +162,10 @@ public struct BridgeProvisioner: Sendable {
         // 使用中とみなすため、放置すると採番がドリフトする)
         await Self.sweepStaleLedgers(repoRoot: repoRoot)
         Self.sweepStaleLeases(repoRoot: repoRoot)
+        PhaseLog.mark("provision-ledgers-swept")
 
         let catalog = try SimulatorCatalog.devices()
+        PhaseLog.mark("provision-catalog-read")
 
         // 1. デバイス指定 → シミュレータ実体(UDID)。**解決できない機はその機だけ失敗として控え**、
         // 手順7の集約へ合流させる(ここで throw すると、消えた Simulator・外れた実機 1台で
@@ -184,6 +186,7 @@ public struct BridgeProvisioner: Sendable {
         // 2. 稼働中ブリッジのスキャン(ポート → (UDID, bridge)。同一 UDID に inapp/xcuitest が
         // 共存する inapp-boost モードのため、bridge まで見て正しいブリッジを再利用する)
         let running = await scanRunningBridges(catalog: catalog)
+        PhaseLog.mark("provision-running-bridges-scanned")
         if !running.isEmpty {
             let summary = running.keys.sorted().map(String.init).joined(separator: ", ")
             safeLog("→ Running bridges: port \(summary)")
@@ -193,6 +196,7 @@ public struct BridgeProvisioner: Sendable {
         // (プランニングが needsInstall の決定に使うため先に必要)
         let appIsCurrent = await checkInstalledAppCurrency(
             targets: targets, bundleID: bundleID, preinstallAppPath: preinstallAppPath)
+        PhaseLog.mark("provision-app-currency-checked")
 
         // 3.5. 起動済みだが /status 未応答(= announce 前)の xcuitest ランナー。
         // announce 済みしか映らない running では拾えないため、プロセス引数(-destination id=<UDID>)
@@ -222,6 +226,8 @@ public struct BridgeProvisioner: Sendable {
         // 今このツリーの in-app ソースが作る dylib の digest(再利用判定に使う。
         // 計算できない構成では nil = 版と注入先だけで判定する)
         let inappSourceDigest = try? BridgeSourceSet.inApp.digest(repoRoot: repoRoot)
+        // 採番の「別のデバイスが待受しているか」は計画の間に1回読んだ表から(計画は起動を撃たないので待受は変わらない)
+        let listeners = PortHolder.LazyListenerTable(ports: portRange)
         for (position, target) in targets.enumerated() {
             let index = targetIndices[position]
             var mode = target.spec.mode ?? IOSMode.xcuitest
@@ -253,7 +259,7 @@ public struct BridgeProvisioner: Sendable {
                             sim: target.sim, bundleID: bundleID, appIsCurrent: appIsCurrent,
                             preinstallAppPath: preinstallAppPath,
                             running: running, starting: startingByUDID, foreign: foreignByUDID,
-                            inappSourceDigest: inappSourceDigest,
+                            inappSourceDigest: inappSourceDigest, listeners: listeners,
                             claimed: &claimed, usedPorts: &usedPorts)
                     }
                     func planXCUITest() throws -> BridgePlan {
@@ -262,7 +268,7 @@ public struct BridgeProvisioner: Sendable {
                             sim: target.sim, bundleID: bundleID, appIsCurrent: appIsCurrent,
                             preinstallAppPath: preinstallAppPath,
                             running: running, starting: startingByUDID, foreign: foreignByUDID,
-                            inappSourceDigest: inappSourceDigest,
+                            inappSourceDigest: inappSourceDigest, listeners: listeners,
                             claimed: &claimed, usedPorts: &usedPorts)
                     }
                     if preferredXCUITestPorts[target.name] != nil {
@@ -280,7 +286,7 @@ public struct BridgeProvisioner: Sendable {
                         sim: target.sim, bundleID: bundleID, appIsCurrent: appIsCurrent,
                         preinstallAppPath: preinstallAppPath,
                         running: running, starting: startingByUDID, foreign: foreignByUDID,
-                        inappSourceDigest: inappSourceDigest,
+                        inappSourceDigest: inappSourceDigest, listeners: listeners,
                         claimed: &claimed, usedPorts: &usedPorts)))
                 }
             } catch {
@@ -295,9 +301,11 @@ public struct BridgeProvisioner: Sendable {
         // 予定の端末を全台ぶん「待機」で立てる(起動の枠を待つ端末に行が無いと、先に済んだ端末だけで全台 ready に見える)。
         // 起動に失敗した端末の行は executeDevice が消す
         for plan in plans { supplyStage?(plan.name, "ios", .pending) }
+        PhaseLog.mark("provision-planned")
 
         // 5. 共有ビルド(直列)。並列起動フェーズより前に必ず済ませる
         try await prepareSharedBuilds(plans: plans, log: safeLog)
+        PhaseLog.mark("provision-shared-builds-ready")
 
         // **ロックはここから「ポート確保が済むまで」しか要らない**。採番と確保(pid ファイル/
         // 記録の書き込み)さえ直列なら bindFailed(48) は防げる —— ready 待ちまで握っていると、
@@ -341,6 +349,7 @@ public struct BridgeProvisioner: Sendable {
                 return .failure(error)
             }
         }
+        PhaseLog.mark("provision-devices-launched")
         let outcomes = Dictionary(uniqueKeysWithValues: zip(plans.map(\.index), results))
 
         // 7. 元のデバイス順に集約。**供給できなかった機はその機だけ離脱させ、残りで走る**。
@@ -437,6 +446,8 @@ public struct BridgeProvisioner: Sendable {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: stateDir, includingPropertiesForKeys: nil) else { return }
         var ports: Set<UInt16> = []
+        // 持ち主の判定は1回読んだ表から(上のトンネルの掃除の後に読む = 止めたトンネルを映さない)
+        let listeners = PortHolder.LazyListenerTable(ports: BridgeDiscovery.portRange)
         for entry in entries where entry.lastPathComponent.hasPrefix("bridge-") {
             guard ["pid", "inapp", "endpoint", "device", "toolchain", "ready"].contains(entry.pathExtension)
             else { continue }
@@ -464,7 +475,7 @@ public struct BridgeProvisioner: Sendable {
             // 別のデバイスのブリッジがこのポートを取っていると古い `.inapp` が生き続け、
             // 供給が「別アプリに注入された in-app ブリッジ」と読んで無関係なデバイスのアプリを
             // terminate する(実測)。**肯定的に別のシミュレータと読めた回だけ**外す
-            let inappListener = hasInApp ? PortHolder.describe(port: port) : nil
+            let inappListener = hasInApp ? PortHolder.describe(port: port, in: listeners) : nil
             let inappListening = inappListener.map { listener in
                 InAppBridgeState.read(at: inappPath).map {
                     !PortHolder.listenerIsAnotherSimulator(listener: listener, recordedUDID: $0.udid)
@@ -553,6 +564,7 @@ public struct BridgeProvisioner: Sendable {
                             starting: [String: [UInt16]] = [:],
                             foreign: [String: [BridgeOwnership.RunnerProcess]] = [:],
                             inappSourceDigest: String? = nil,
+                            listeners: PortHolder.LazyListenerTable? = nil,
                             claimed: inout Set<UInt16>,
                             usedPorts: inout Set<UInt16>) throws -> BridgePlan {
         // autoInstall(preinstallAppPath)付き inapp は「インストールファイルが更新されているとき
@@ -660,7 +672,7 @@ public struct BridgeProvisioner: Sendable {
             stopStalePort = stale.key
         }
         let port = try assignPort(preferred: preferred, used: &usedPorts, ownerUDID: sim.udid,
-                                  ignoringPidFileFor: stopStalePort)
+                                  ignoringPidFileFor: stopStalePort, listeners: listeners)
         claimed.insert(port)
         // in-app の新規起動には注入対象アプリの bundleID が要る。無ければ XCUITest に
         // フォールバックせず明示エラー(単一実装。device/live 等は bridge=inapp 非対応)
@@ -1864,7 +1876,10 @@ public struct BridgeProvisioner: Sendable {
     /// それだけでは空きに見える —— 採ってしまうと次の段の PortHolder.stopIfOwnedBridge が
     /// その生きたブリッジを「残留」として kill する(実地の負荷テストで確認)
     func assignPort(preferred: UInt16?, used: inout Set<UInt16>, ownerUDID: String,
-                    ignoringPidFileFor: UInt16? = nil) throws -> UInt16 {
+                    ignoringPidFileFor: UInt16? = nil,
+                    listeners: PortHolder.LazyListenerTable? = nil) throws -> UInt16 {
+        let heldByAnotherDevice = portHeldByAnotherDevice
+            ?? { PortHolder.isHeldByAnotherDevice(port: $0, udid: $1, in: listeners) }
         func isPidFree(_ port: UInt16) -> Bool {
             port == ignoringPidFileFor
                 || !FileManager.default.fileExists(
@@ -1890,7 +1905,7 @@ public struct BridgeProvisioner: Sendable {
         // 待受の無い瞬間(アプリの起こし直しの間)は lsof に映らないので、別のデバイスの in-app が記録された
         // ポートは台帳でも弾く(preferred・2nd パスでも。MCP の起動し直しが run の in-app ポートを採った)
         func isFreeOfOtherDevice(_ port: UInt16) -> Bool {
-            !portHeldByAnotherDevice(port, ownerUDID)
+            !heldByAnotherDevice(port, ownerUDID)
                 && !InAppBridgeState.isRecordedForAnotherDevice(
                     stateDir: repoRoot.appendingPathComponent(".fleetest"), port: port, udid: ownerUDID)
         }

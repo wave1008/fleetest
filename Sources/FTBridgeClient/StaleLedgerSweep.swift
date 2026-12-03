@@ -151,6 +151,8 @@ enum StaleLedgerSweep {
             await BridgeDiscovery.probeStatus(port: port, repoRoot: nil)
         },
         log: (String) -> Void = { _ in }) async {
+        // 持ち主の判定は1周で1回読んだ表から(ポートごとの lsof + ps を `.inapp` の数だけ払わない)。止める口は生で確かめ直す
+        let listeners = PortHolder.LazyListenerTable(ports: portRange)
         for port in portRange {
             let pidPath = stateDir.appendingPathComponent("bridge-\(port).pid")
             let inappPath = InAppBridgeState.url(stateDir: stateDir, port: port)
@@ -167,8 +169,8 @@ enum StaleLedgerSweep {
                 // 読む台帳の掃除(sweepStaleLedgers)はこの残骸を一生消さない。
                 // 台帳は手掛かりにならない代わりに、そのポートの /status が**固まった転送**
                 // (connect は通るのに応答無しで即切れる)で、宛先のデバイスに run/MCP の印が無いときだけ止める
-                guard let listener = PortHolder.describe(port: port),
-                      PortHolder.isHeldByTunnelOnly(port: port) else { continue }
+                guard let listener = PortHolder.describe(port: port, in: listeners),
+                      PortHolder.isHeldByTunnelOnly(port: port, in: listeners) else { continue }
                 let udid = PortHolder.udidFromListener(listener)
                 let leaseHeld = udid.map {
                     RunLease.holderPID(stateDir: stateDir, key: $0) != nil

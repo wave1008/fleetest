@@ -80,7 +80,7 @@ final class TunnelOnlyPortSweepTests: XCTestCase {
         let end = try XCTUnwrap(source.range(of: "static func sweepIproxyPidFiles(",
                                              range: start.upperBound..<source.endIndex))
         let body = String(source[start.upperBound..<end.lowerBound])
-        XCTAssertTrue(body.contains("PortHolder.isHeldByTunnelOnly(port: port)"))
+        XCTAssertTrue(body.contains("PortHolder.isHeldByTunnelOnly(port: port, in: listeners)"))
         XCTAssertTrue(body.contains("shouldReapDeadInAppTunnel(probe: await probe(port)"))
     }
 
