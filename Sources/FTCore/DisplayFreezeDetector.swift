@@ -72,6 +72,9 @@ public enum LaneDisplayCheckOutcome: Equatable, Sendable {
     /// 判定しなかった(実機・撮れなかった・対象外)
     case notChecked
     case healthy
+    /// 疑いを確かめるために home を押して SUT を前面へ戻した(凍結は確定しなかった = 絵が変わった・その後に撮れなかった)。
+    /// 画面と前面のアプリを動かしたので、境目で先に済ませた準備を信用しない(`RunOrchestrator.prepareBeforeScenario` を撃ち直す)
+    case nudged
     /// 確認(home)でも絵が変わらなかった。`recovery` は撃った回復(nil = 何も撃てなかった)。
     /// レーンは RunOrchestrator が .frozen と同じ扱いにする(直前の結果を捨てて振り直し・離脱・revive)
     case frozen(detail: String, recovery: WorkerRecoveryKind?)

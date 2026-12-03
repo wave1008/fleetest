@@ -13,6 +13,11 @@ final class IOSSoftwareKeyboardTests: XCTestCase {
                        "書く先は com.apple.keyboard.preferences(com.apple.Preferences に書いても効かなかった)")
     }
 
+    /// 上限の既定はリテラルで固定する(裏の準備の待ちがレーンの終了を止めない上限 = IOSSoftwareKeyboard.writeTimeoutSeconds の doc)
+    func testWriteTimeoutIsPinned() {
+        XCTAssertEqual(IOSSoftwareKeyboard.writeTimeoutSeconds, 15)
+    }
+
     /// 供給の2経路(run の iOS 供給・ブリッジのコールド起動)が、シミュレータにだけ撃つ
     func testBothSupplyPathsApplyItToSimulatorsOnly() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

@@ -11,7 +11,7 @@ final class RunStartGateOrchestratorTests: XCTestCase {
         return RunOrchestrator(
             project: TestProject(name: "StartGate", rootURL: root), workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
-            reportDir: root.appendingPathComponent("reports"), progressHistoryRuns: 1, clearResidualSystemAlert: nil,
+            reportDir: root.appendingPathComponent("reports"), progressHistoryRuns: 1, clearResidualSystemAlert: nil, prepareBeforeScenario: nil,
             // android を担当する(遅れて加わる)ワーカーがいる形にする。担当のいない OS のシナリオは開始待ちより前に
             // 「no worker available」で失敗に数えられるので、ワーカー0台のままだと取りやめの経路を見られない
             lateWorkers: (platforms: ["android"], provider: { [] }))

@@ -197,7 +197,7 @@ final class PulledDispatchTests: XCTestCase {
             project: TestProject(name: "Pulled", rootURL: root), workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
-            progressHistoryRuns: 1, clearResidualSystemAlert: nil)
+            progressHistoryRuns: 1, clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
         let source = FakeSource(["A"])
         async let started = Self.startedTotal(orchestrator)
         let summary = await orchestrator.run(items: [item("A"), item("B")], defaultPlatform: "ios",
@@ -220,7 +220,7 @@ final class PulledDispatchTests: XCTestCase {
             project: TestProject(name: "Pulled", rootURL: root), workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
-            progressHistoryRuns: 1, clearResidualSystemAlert: nil)
+            progressHistoryRuns: 1, clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
         let source = FakeSource([])
         orchestrator.requestInterrupt()
         _ = await orchestrator.run(items: [item("A")], defaultPlatform: "ios", dispatch: .pulled(source: source))

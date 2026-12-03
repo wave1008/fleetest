@@ -16,7 +16,7 @@ final class LateJoinAbortTests: XCTestCase {
         let orchestrator = RunOrchestrator(
             project: project, workers: [], settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
-            progressHistoryRuns: 1, clearResidualSystemAlert: nil,
+            progressHistoryRuns: 1, clearResidualSystemAlert: nil, prepareBeforeScenario: nil,
             lateWorkers: (platforms: ["ios"], provider: late))
         return (orchestrator, root)
     }

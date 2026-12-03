@@ -210,6 +210,11 @@ public final class RunOrchestrator: Sendable {
     /// 戻り値はレーンへ出す1行(nil = 何もしなかった)。**init に既定値を置かない**(呼び手の渡し忘れを
     /// コンパイルで止める。消せない経路は警告だけを返す口を明示して渡す)
     private let clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?
+    /// 各シナリオの前に済ませる、画面を動かさない準備。前のシナリオの終了直後に裏で始め(`checkLaneDisplay` と並走)、
+    /// 次のシナリオの前(`clearResidualSystemAlert` より前)に完了を待つ。そのワーカーの最初のシナリオの前は同期で撃つ。
+    /// ワーカーが抜けるときも裏の準備の完了を待ってから抜ける(`runWorker`)。**init に既定値を置かない**
+    /// 戻り値はそのシナリオのログへ出す1行(nil = 何も言うことが無い。上限切れ等の警告)
+    private let prepareBeforeScenario: (@Sendable (RunWorker) async -> String?)?
     /// ワーカーがレーンを離れるとき(キューを掃き切った後)に、向きを最後に1回戻す(iOS は縦へ・Android は run の最初の回転の設定へ。
     /// 中身は `ProfileWorkerFactory.restoreOrientationAtRunEnd`)。戻り値はレーンへ出す1行。
     /// 次のシナリオの前の復元(`clearResidualSystemAlert`)は最後のシナリオの後には走らない。未注入は合法(配線漏れは
@@ -387,6 +392,7 @@ public final class RunOrchestrator: Sendable {
                 supplyProgress: RunSupplyProgress? = nil,
                 progressHistoryRuns: Int,
                 clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?,
+                prepareBeforeScenario: (@Sendable (RunWorker) async -> String?)?,
                 restoreOrientationAtRunEnd: (@Sendable (RunWorker) async -> String?)? = nil,
                 cleanupRetiredWorker: (@Sendable (RunWorker) async -> Void)? = nil,
                 reviveWorker: (@Sendable (RunWorker) async -> RunWorker?)? = nil,
@@ -440,6 +446,7 @@ public final class RunOrchestrator: Sendable {
         self.unrecoveredDevices = unrecoveredDevices
         self.excludedBeforeRun = excludedBeforeRun
         self.clearResidualSystemAlert = clearResidualSystemAlert
+        self.prepareBeforeScenario = prepareBeforeScenario
         self.restoreOrientationAtRunEnd = restoreOrientationAtRunEnd
         self.recheckRunner = recheckRunner
         self.lateWorkers = lateWorkers
@@ -1262,7 +1269,32 @@ public final class RunOrchestrator: Sendable {
         states.contains(.blank) ? .blank : states.first
     }
 
+    /// 裏の準備の完了待ちは2箇所: ここ = 離脱の return を含む全出口の安全網 / runWorkerLoop のループ直後 = 片付け・lease の解放より前(どちらも消さない)
     private func runWorker(_ worker: RunWorker, queue: ScenarioQueue, revived: Bool) async -> WorkerExit {
+        let pending = LockedValue<Task<String?, Never>?>(nil)
+        let exit = await runWorkerLoop(worker, queue: queue, revived: revived, pending: pending)
+        // ここに残るのは離脱の return だけ(通常の終わりはループ直後で済む)。警告は出す(詰まりの発話を消さない。
+        // 凍結の回復の再起動と重なった回は離脱の理由と無関係な警告になりうるが、黙るより害が小さい)
+        if let task = Self.takePending(pending), let line = await task.value {
+            continuation.yield(.workerLog(worker: worker.label, message: line))
+        }
+        return exit
+    }
+
+    /// 裏の準備を取り出して空にする(取り出した側が待つ。空にし忘れると次のシナリオが撃ち直さずに古い準備を使う)
+    private static func takePending(_ pending: LockedValue<Task<String?, Never>?>) -> Task<String?, Never>? {
+        pending.withLock { (t: inout Task<String?, Never>?) -> Task<String?, Never>? in defer { t = nil }; return t }
+    }
+
+    /// 裏の準備を待って捨てる(次のシナリオの前に同期で撃ち直させる)。警告はレーンへ出す(上限切れの発話を消さない)
+    private func discardPendingPreparation(_ pending: LockedValue<Task<String?, Never>?>, worker: RunWorker) async {
+        guard let stale = Self.takePending(pending)
+        else { return }
+        if let line = await stale.value { continuation.yield(.workerLog(worker: worker.label, message: line)) }
+    }
+
+    private func runWorkerLoop(_ worker: RunWorker, queue: ScenarioQueue, revived: Bool,
+                               pending: LockedValue<Task<String?, Never>?>) async -> WorkerExit {
         // 期限付き(ウェッジしたブリッジで 120s×N 待たないため。withDeadline 参照)。
         guard await withDeadline(seconds: 10, { try await worker.driver.status() }) != nil else {
             await reportWorkerFailed(worker, "dropped out — cannot connect (no response to status)", cause: .noResponse)
@@ -1349,6 +1381,9 @@ public final class RunOrchestrator: Sendable {
             let positionNotice = await queue.positionNotice(for: item)
             // 録画の区間・進捗の開始より前に置く(消すのに掛かった時間をシナリオに数えない)。
             // 何をしたかは**そのシナリオのログ**に残す(結果のイベントログに載る = 権限を拒否で閉じた等が残る)
+            // 準備の完了 → 片付けの順を守る(片付けの SpringBoard の起こし直しが設定の書き直しの後に来る)
+            let prepared = Self.takePending(pending)
+            let prepareNotice: String? = if let prepared { await prepared.value } else { await prepareBeforeScenario?(worker) ?? nil }
             let residualAlertNotice = await clearResidualSystemAlert?(worker)
             // **録画が撮れていることを確かめてから始める**(止まっていれば撮り直して開始を確かめる・駄目なら静止画方式へ)。
             // 静止画方式(物理 iPhone・動画を起動/撮り直しできなかったデバイス)は子が操作の直後に撮る置き場を返す。動画なら nil
@@ -1377,7 +1412,7 @@ public final class RunOrchestrator: Sendable {
                 appBundleID: appBundleIDs[worker.platform],
                 appPath: appTargets[worker.platform]?
                     .packagePath(physical: worker.connection.physical),
-                hostNotices: (residualAlertNotice.map { [$0] } ?? []) + (positionNotice.map { [$0] } ?? []),
+                hostNotices: [prepareNotice, residualAlertNotice, positionNotice].compactMap { $0 },
                 registerChildProcess: registerChildProcess,
                 humanOperationsStateDir: humanOperationsStateDir,
                 onActions: { [weak self] actions in
@@ -1430,6 +1465,13 @@ public final class RunOrchestrator: Sendable {
                     }
                     continuation.yield(event)
                 })
+            // 次のシナリオの準備を `checkLaneDisplay` と並走で始める(凍結の明示 = 次を配らない・中断中・このレーンに残りが無いときは始めない)。
+            // 回復の再起動と重なりうるので、準備の側に上限を持たせる(`IOSSoftwareKeyboard.writeTimeoutSeconds`)
+            if outcome != .frozen, let prepare = prepareBeforeScenario,
+               await !interruptRequested.isRequested(), await !stoppedByUser(),
+               await queue.hasItems(lane: ScenarioQueue.lane(of: worker)) {
+                pending.withLock { $0 = Task { await prepare(worker) } }
+            }
             // 表示条件がアプリへ届かなかった iOS Simulator は、次のシナリオの前に SpringBoard を起こし直す(`clearResidualSystemAlert` の口が取り出す)。
             // 実機は回復しない(失敗のまま)。失敗したシナリオは振り直さない
             if Self.requeuesForDisplayNotApplied(platform: worker.platform, physical: worker.connection.physical,
@@ -1445,13 +1487,16 @@ public final class RunOrchestrator: Sendable {
             // 確かめない** —— 画面を見ていないので捨てる結果が無く、上限で書き換える成功の記録も無い(次の境目が確かめる)
             var displayFreeze: (detail: String, recovery: WorkerRecoveryKind?)?
             if outcome != .frozen, outcome != .notApplicable, let checkLaneDisplay,
-               await !stoppedByUser(),
-               case .frozen(let detail, let recovery) = await checkLaneDisplay(
-                   worker, Self.restoreAppID(fromProfile: appBundleIDs[worker.platform],
-                                             scenarioID: item.info.id), { [continuation] message in
-                       continuation.yield(.workerLog(worker: worker.label, message: message))
-                   }) {
-                displayFreeze = (detail, recovery)
+               await !stoppedByUser() {
+                switch await checkLaneDisplay(
+                    worker, Self.restoreAppID(fromProfile: appBundleIDs[worker.platform],
+                                              scenarioID: item.info.id), { [continuation] message in
+                        continuation.yield(.workerLog(worker: worker.label, message: message))
+                    }) {
+                case .frozen(let detail, let recovery): displayFreeze = (detail, recovery)
+                case .nudged: await discardPendingPreparation(pending, worker: worker)  // home と SUT の戻しの後に撃ち直す
+                case .healthy, .notChecked: break
+                }
             }
             // **描画の状態(白紙・文字消え)を報告したレーンの切り離し**。凍結が確定した回は凍結が先(同じレーンを二重に離脱させない)。
             // 緑で終わった回も、画素で確かめられていない検証を含むので凍結と同じく結果を捨てる(invalidatesPassedRecord)
@@ -1558,6 +1603,8 @@ public final class RunOrchestrator: Sendable {
                     }
                     switch verdict {
                     case .restarted:
+                        // 裏の準備は起動し直しより前に終わっているかもしれないので捨て、次のシナリオの前に同期で撃ち直す
+                        await discardPendingPreparation(pending, worker: worker)
                         await anomalies.add(WorkerAnomalyRecord(
                             kind: "recovered", worker: Self.workerID(worker), label: worker.label,
                             reason: "restarted the xcuitest bridge after a mid-run degradation",
@@ -1732,6 +1779,10 @@ public final class RunOrchestrator: Sendable {
             }
             await progressState?.scenarioFinished(laneKey: progressLaneKey, passed: false)
             failed += await failureCount(item, worker: worker, queue: queue)
+        }
+        // 片付け・lease の解放より前に裏の準備を待つ(手放した台へ simctl を撃たない。離脱の return は runWorker が待つ)
+        if let task = Self.takePending(pending) {
+            if let line = await task.value { continuation.yield(.workerLog(worker: worker.label, message: line)) }
         }
         // もうシナリオを取らないので、切り離しの判定で「引き取れるレーン」に数えない(片付けの間も含めて)
         renderingBook.withLock { $0.leave(laneKey: progressLaneKey) }

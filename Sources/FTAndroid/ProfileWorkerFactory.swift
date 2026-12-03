@@ -277,17 +277,19 @@ public enum ProfileWorkerFactory {
         }
     }
 
-    /// **各シナリオの前に、ソフトキーボードを縮めない設定を書き直す**(iOS の Simulator だけ)。run の開始時の書き込み
+    /// **各シナリオの前の準備(`RunOrchestrator.prepareBeforeScenario`)として、ソフトキーボードを縮めない設定を書き直す**(iOS の Simulator だけ)。run の開始時の書き込み
     /// (`buildIOSWorkers`)だけでは足りない —— XCUITest が Return を撃つと iOS がハードウェアキーボードありと見なして
     /// `AutomaticMinimizationEnabled` を true に戻し、以後のシナリオでソフトキーボードが出なくなる(実測: RN の入力画面で
     /// XCUITest の pressEnter / 改行で終わる type の直後に 0 → 1。in-app の Enter・文字の打鍵では戻らない)。前のシナリオの
-    /// 打鍵で次のシナリオの画面の配置が変わり、台によって結果が割れた。simctl を1回撃つだけ(専用スレッドで待つ)
-    public static func keepSoftwareKeyboardShown(worker: RunWorker) async {
-        guard worker.platform == "ios", !worker.connection.physical, let udid = worker.connection.udid else { return }
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+    /// 打鍵で次のシナリオの画面の配置が変わり、台によって結果が割れた。simctl を1回撃つだけ(専用スレッドで待つ)。
+    /// 戻り値は書き直せなかったときの警告の1行(上限切れを含む。nil = 書けた・対象外)
+    public static func keepSoftwareKeyboardShown(worker: RunWorker) async -> String? {
+        guard worker.platform == "ios", !worker.connection.physical, let udid = worker.connection.udid else { return nil }
+        return await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
             let thread = Thread {
-                IOSSoftwareKeyboard.apply(udid: udid) { _ in }
-                done.resume()
+                var warning: String?
+                IOSSoftwareKeyboard.apply(udid: udid) { warning = $0 }
+                done.resume(returning: warning)
             }
             thread.name = "fleetest-keep-software-keyboard"
             thread.start()

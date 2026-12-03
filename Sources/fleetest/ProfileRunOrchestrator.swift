@@ -154,9 +154,11 @@ enum ProfileRunOrchestrator {
             supplyProgress: supply,
             progressHistoryRuns: progressHistoryRuns,
             clearResidualSystemAlert: { worker in
-                await ProfileWorkerFactory.keepSoftwareKeyboardShown(worker: worker)
                 return await ProfileWorkerFactory.clearResidualSystemAlert(
                     worker: worker, profile: (resolved, repoRoot))
+            },
+            prepareBeforeScenario: { worker in
+                await ProfileWorkerFactory.keepSoftwareKeyboardShown(worker: worker)
             },
             restoreOrientationAtRunEnd: { worker in
                 await ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)

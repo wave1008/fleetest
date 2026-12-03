@@ -81,7 +81,7 @@ final class DisplayFreezeWatchTests: XCTestCase {
         XCTAssertEqual(probe.nudges, 0)
         probe.now += 40  // 最初の絵から 80 秒
         let third = await watch.check(worker(), restoring: "app") { _ in }
-        XCTAssertEqual(third, .healthy)  // nudge で別の絵 = 健全
+        XCTAssertEqual(third, .nudged)  // nudge で別の絵 = 凍結ではない(home を押した)
         XCTAssertEqual(probe.nudges, 1)
     }
 
@@ -132,7 +132,7 @@ final class DisplayFreezeWatchTests: XCTestCase {
         _ = await watch.check(worker(), restoring: "app") { _ in }
         probe.now += DisplayFreezeDetector.minSpanSeconds
         let outcome = await watch.check(worker(), restoring: "app") { probe.logs.append($0) }
-        XCTAssertEqual(outcome, .healthy)
+        XCTAssertEqual(outcome, .nudged)
         XCTAssertEqual(probe.nudges, 1)
         XCTAssertEqual(probe.repairs, 0)
         XCTAssertEqual(probe.restores, ["app"], "確認で背面に回した SUT を前面へ戻す")
@@ -203,7 +203,7 @@ final class DisplayFreezeWatchTests: XCTestCase {
         probe.frames = [frameA, frameB]
         probe.now += 1
         let later = await watch.check(worker(), restoring: "app") { _ in }
-        XCTAssertEqual(later, .healthy)
+        XCTAssertEqual(later, .nudged)
         XCTAssertEqual(probe.nudges, 1)
     }
 

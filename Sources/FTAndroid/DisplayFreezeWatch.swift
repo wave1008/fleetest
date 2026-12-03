@@ -90,10 +90,10 @@ public actor DisplayFreezeWatch {
             remember(key, after)
             log("✅ \(worker.label): the screen changed after the home press — the display is not frozen")
             await restore(worker, appID)
-            return .healthy
+            return .nudged
         case .unobservable:
             await restore(worker, appID)
-            return .notChecked
+            return .nudged
         case .unchanged:
             break
         }

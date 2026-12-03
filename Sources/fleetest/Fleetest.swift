@@ -1687,9 +1687,11 @@ struct RunScenarios: AsyncParsableCommand {
                                            progressHistoryRuns: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns,
                                            // デバイス定義が無くブリッジを作り直せない = 残ったアラートは警告だけ
                                            clearResidualSystemAlert: { worker in
-                                               await ProfileWorkerFactory.keepSoftwareKeyboardShown(worker: worker)
                                                return await ProfileWorkerFactory.clearResidualSystemAlert(
                                                    worker: worker, profile: nil)
+                                           },
+                                           prepareBeforeScenario: { worker in
+                                               await ProfileWorkerFactory.keepSoftwareKeyboardShown(worker: worker)
                                            },
                                            restoreOrientationAtRunEnd: { worker in
                                                await ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)

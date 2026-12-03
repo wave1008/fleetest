@@ -46,7 +46,7 @@ final class RunOrchestratorDeviceRequirementTests: XCTestCase {
         let orchestrator = RunOrchestrator(
             project: project, workers: [], settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"), recorder: recorder, progressHistoryRuns: 1,
-            clearResidualSystemAlert: nil)
+            clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
         return Fixture(orchestrator: orchestrator, recorder: recorder)
     }
     private func records(_ recorder: RunRecorder) throws -> [ScenarioRunRecord] {

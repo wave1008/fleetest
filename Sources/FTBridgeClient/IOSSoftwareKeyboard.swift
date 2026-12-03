@@ -15,9 +15,24 @@ public enum IOSSoftwareKeyboard {
          "defaults", "write", "com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "-bool", "false"]
     }
 
+    /// 書き込みの上限(秒)。根拠: 負荷下の実測 0.9〜1.1 秒(PT-14)の10倍超。超えるのは CoreSimulator が詰まった形
+    /// (再起動中の台など)。尽きたら子を止めて上限切れの警告を返す。呼び手の待ちの最大はこれに `Shell` の kill の猶予と
+    /// 出力の回収の猶予を足した分(D 状態で死なない子は `Shell` 側の待ちに残る)。上限が無いと、裏で走らせる呼び手
+    /// (`RunOrchestrator.prepareBeforeScenario`)がレーンの終了ごと止まる
+    public static let writeTimeoutSeconds: Double = 15
+
     /// 失敗は非致命(警告を渡して続行)
     public static func apply(udid: String, warn: (String) -> Void) {
-        let result = try? Shell.run(writeArguments(udid: udid))
+        let result: Shell.Result?
+        do {
+            result = try Shell.run(writeArguments(udid: udid), timeout: writeTimeoutSeconds)
+        } catch ShellError.timedOut {
+            warn("⚠️ Keeping the software keyboard shown did not finish within \(Int(writeTimeoutSeconds))s (\(udid)) — "
+                 + "CoreSimulator may be busy or stuck. If iOS treats a hardware keyboard as attached, the on-screen keyboard stays hidden")
+            return
+        } catch {
+            result = nil
+        }
         guard result?.status != 0 else { return }
         warn("⚠️ Failed to keep the software keyboard shown (\(udid)). "
              + "If iOS treats a hardware keyboard as attached, the on-screen keyboard stays hidden")
