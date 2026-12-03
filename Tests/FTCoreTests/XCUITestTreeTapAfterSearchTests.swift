@@ -18,6 +18,7 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         var withTypeDriver = true
         var keyboard: FTRect?
         var modalScope: ModalScopeCover?
+        var modalScopeSequence: [ModalScopeCover?]?
     }
 
     private func run(_ s: Setup = Setup(), locator: FlowLocator = FlowLocator(label: "円")) async -> (StepOutcome, FakeAppDriver, FakeAppDriver) {
@@ -25,6 +26,7 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [s.inApp])
         inApp.keyboardFrame = s.keyboard
         inApp.modalScope = s.modalScope
+        inApp.modalScopeSequence = s.modalScopeSequence
         let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [s.xcuitest])
         xcuitest.appForeground = true
         xcuitest.hitTestAnswer = s.hittable
@@ -87,6 +89,18 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         let (passed, _, x2) = await run(inside)
         guard case .passed = passed.status else { return XCTFail("\(passed.status)") }
         XCTAssertEqual(x2.coordinateTaps.count, 1)
+    }
+
+    /// 探索の始めに開いていたモーダルが、押す前の in-app の木で消えていたら押さない(探索の送りが閉じた後の画面を押すことになる。CMP のメニューの形)。
+    /// 開いたままの画面全体のモーダルの中は押す(上の陽性対照)
+    func testModalGoneSinceTheSearchBeganIsNotPressed() async {
+        var s = Setup()
+        let menu = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 300, width: 400, height: 200)])  // 閉じた後の行 (0,100) は枠の外 = 戻った
+        s.modalScopeSequence = [menu, menu, nil]
+        let (outcome, _, xcuitest) = await run(s)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty)
+        XCTAssertTrue(message.description.contains("that was open when the search began is gone"), message.description)
     }
 
     func testAmbiguousMatchIsNotPressed() async {

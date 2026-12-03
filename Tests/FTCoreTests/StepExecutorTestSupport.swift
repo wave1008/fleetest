@@ -69,6 +69,8 @@ final class FakeAppDriver: AppDriver {
     var overlayWindowFrames: [FTRect]?
     /// SnapshotResponse.modalScope(in-app のモーダルの申告。全 snapshot() 呼び出しに一律で乗せる)
     var modalScope: ModalScopeCover?
+    /// 指定すると modalScope の代わりに、snapshot() の呼び出し回数ぶんの列(尽きたら最後を繰り返す)で申告を差し替える
+    var modalScopeSequence: [ModalScopeCover?]?
     /// テスト専用: snapshot() を返す前にこの分だけ待つ(SlowSnapshotBudget の配線を実際の
     /// StepExecutor ループで検証するため。nil = 待たない)
     var snapshotDelay: Duration?
@@ -163,7 +165,7 @@ final class FakeAppDriver: AppDriver {
                                 elements: elements, truncatedCount: 0, keyboardShown: keyboardShown,
                                 keyboardFrame: effectiveKeyboardFrame,
                                 overlayWindowFrames: overlayWindowFrames)
-        response.modalScope = modalScope
+        response.modalScope = modalScopeSequence.flatMap { $0.isEmpty ? nil : .some($0[min(snapshotCallCount - 1, $0.count - 1)]) } ?? modalScope
         return response
     }
 

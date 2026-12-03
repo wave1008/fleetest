@@ -208,8 +208,9 @@ extension StepExecutor {
                 // 実測: 同名 `#recycler_view` が4つある画面で先頭の横チップ行を
                 // 掴んだまま「element not found」としか言わず、曖昧だったことが伝わらなかった
                 let why = pendingScrollFrameNote.map { " (\($0))" } ?? ""
-                // アプリが落ちた・前面を離れたのは「見つからない」ではない(失敗の記録に notFound を付けない = 言えない)
-                if Self.searchStoppedWithoutLooking(result) {
+                // アプリが落ちた・前面を離れた・モーダルで止めたのは「見つからない」ではない(失敗の記録に notFound を付けない = 言えない)。
+                // モーダルで止めた回だけは下の XCUITest の木の照会へ進む(モーダルの中の部品が in-app の木に降りない形。照会は自分でモーダルの枠と消失を門にする)
+                if Self.searchStoppedWithoutLooking(result), !result.modalStopped {
                     return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result) + why))
                 }
                 // inapp-boost: in-app の木が降りない部品は XCUITest の木にだけ居る。失敗にする直前に1回だけ照会する(DR-254)
@@ -221,7 +222,8 @@ extension StepExecutor {
                     case .notApplicable: break
                     }
                 }
-                return StepOutcome(status: failed(.notFound, scrollSearchFailureMessage(step, result) + why + xcuitestFact))
+                let message = scrollSearchFailureMessage(step, result) + why + xcuitestFact
+                return StepOutcome(status: result.modalStopped ? failedWithoutKind(message) : failed(.notFound, message))
             }
             searchSwiped = true
         }

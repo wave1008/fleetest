@@ -29,41 +29,50 @@ enum ScrollSearchVerdict {
             + " if one was dismissed, reopen it and name the list inside it with scrollFrame:)"
     }
 
-    /// 払いの始点(`start`)が、ブリッジが申告したモーダルの枠のどれの中にもないとき true。
-    /// 枠が画面全体のシートなら始点は必ず枠の中 = 掛からない(シートの中の一覧を探す探索を止めない)
+    /// 点(`start`。XCUITest の木の救済が押す点)が、ブリッジが申告したモーダルの枠のどれの中にもないとき true
     static func startsOutsideModalScope(_ scope: ModalScopeCover, at start: (x: Double, y: Double)) -> Bool {
         scope.droppedCount > 0 && !scope.frames.isEmpty
             && !scope.frames.contains { $0.containsClosed(x: start.x, y: start.y) }
     }
 
     /// 探索が送るものがモーダルの外か。①容器を名指した探索はその枠がどのモーダルの枠にも収まらないとき ②名指していなければ
-    /// (ブリッジの既定の送り = どの容器を送るかはブリッジが決める)木のスクロール容器が1つも枠に収まらないとき(どれを送っても裏を動かす)
-    /// ③スクロール容器も無ければ払いの始点で見る。**点では見ない** —— 背面の一覧の中央・画面の中央がダイアログの枠に入り、門を素通りした
-    static func searchesOutsideModalScope(_ scope: ModalScopeCover, container: FTRect?, scrollables: [FTRect],
-                                          start: (x: Double, y: Double)) -> Bool {
+    /// (ブリッジの既定の送り = どの容器を送るかはブリッジが決める)木の申告された送れる容器が1つも枠に収まらないとき。
+    /// **申告された容器が無ければ掛ける** —— in-app の木はモーダルの裏の要素を外すので、申告が無い = モーダルの中に送れる物が無い。
+    /// それでもブリッジの既定の送り(自前描画は画面中央を含む要素への AX の scroll)は裏の一覧まで辿って動かし、Compose のダイアログが
+    /// 閉じた(E2E-CMP のダイアログ 85,403 232x96・`modal-watch` で1本目の送りの直後に申告が消えた 3/3)。**点では見ない** ——
+    /// ダイアログが画面中央に載ると門を素通りした。反例の形(E2EX-CMP のシート 0,0 402x893 の中の一覧)は中の容器を申告する
+    static func searchesOutsideModalScope(_ scope: ModalScopeCover, container: FTRect?, scrollables: [FTRect]) -> Bool {
         guard scope.droppedCount > 0, !scope.frames.isEmpty else { return false }
         func insideModal(_ r: FTRect) -> Bool { scope.frames.contains { TapTargetGeometry.contains($0, r) } }
         if let container { return !insideModal(container) }
-        if !scrollables.isEmpty { return !scrollables.contains(where: insideModal) }
-        return startsOutsideModalScope(scope, at: start)
+        return !scrollables.contains(where: insideModal)
     }
 
     /// 対象が木に無くモーダルが開いていて、探索がモーダルの外を送るとき、払わずに断る文。
     /// Compose のポップアップの層は外の操作で閉じ、払った後の探索は背面の要素を押す(誤った成功)
-    static func modalStartRefusal(locator: String, container: FTRect?, start: (x: Double, y: Double), modalHint: String) -> String {
-        let what = container.map { "the scroll area to search at \(StepExecutor.traceRectText($0)) is" }
-            ?? "the search swipe would begin at (\(Int(saturating: start.x)),\(Int(saturating: start.y))),"
-        return "element not found: \(locator) — scroll search not started: \(what) outside the open modal's frame, and scrolling"
+    static func modalStartRefusal(locator: String, container: FTRect?, scrollables: [FTRect], modalHint: String) -> String {
+        let what = container.map { "the scroll area to search at \(StepExecutor.traceRectText($0)) is outside the open modal's frame" }
+            ?? (scrollables.isEmpty ? "nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, name it with scrollFrame:)"
+                : "the scroll areas on the screen (\(scrollables.map { StepExecutor.traceRectText($0) }.joined(separator: ", "))) are outside the open modal's frame")
+        return "element not found: \(locator) — scroll search not started: \(what), and scrolling"
             + " behind it can dismiss the modal and then act on what is behind it (nothing was swiped)" + modalHint
     }
 
     /// `modal-gate` の足跡の facts(枠は `;` 区切り)
-    static func modalGateFacts(_ scope: ModalScopeCover, container: FTRect?, scrollables: [FTRect], start: (x: Double, y: Double),
-                                refused: Bool) -> [String: String] {
+    static func modalGateFacts(_ scope: ModalScopeCover, container: FTRect?, scrollables: [FTRect], refused: Bool) -> [String: String] {
         var facts = ["dropped": String(scope.droppedCount), "frames": scope.frames.map { StepTraceFormat.frame($0) }.joined(separator: ";"),
-                     "scrollables": scrollables.map { StepTraceFormat.frame($0) }.joined(separator: ";"), "refused": StepTraceFormat.bool(refused),
-                     "start": StepTraceFormat.number(start.x) + "," + StepTraceFormat.number(start.y)]
+                     "scrollables": scrollables.map { StepTraceFormat.frame($0) }.joined(separator: ";"), "refused": StepTraceFormat.bool(refused)]
         if let container { facts["container"] = StepTraceFormat.frame(container) }
         return facts
+    }
+
+    /// 探索の始めに開いていたモーダル(`start`)が、今の木(`now`)で**閉じた**と言えるか。申告が消えた(外した要素なし)だけでは言わない ——
+    /// 全画面のカバーは呈示元の view を階層から外すので、開いたまま申告が消える。**もとのモーダルの枠の外の要素が木に戻った**ときだけ閉じたと読む
+    /// (CMP のダイアログ・メニューは閉じると背面の要素が枠の外に戻る)。探索の止め(`modalClosedBySearchResult`)と XCUITest の木の救済が共有する
+    static func modalGone(start: ModalScopeCover, now: SnapshotResponse) -> Bool {
+        guard (now.modalScope?.droppedCount ?? 0) == 0, !start.frames.isEmpty else { return false }
+        return now.elements.contains { e in
+            e.frame.width > 0 && e.frame.height > 0 && !start.frames.contains { TapTargetGeometry.contains($0, e.frame) }
+        }
     }
 }

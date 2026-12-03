@@ -114,8 +114,9 @@ extension StepExecutor {
         /// 起こしたアプリのプロセスが居ないのに木が別アプリのものだった(`AppProcessGone`)の断り文、または始点の木が別アプリのもので送らず断った文(`startedOnOtherAppRefusal`)。始点の木なら探索せずに断った
         /// (`message`)、途中の回なら送りを止めた(`messageAfterSearch` = 送った数を言う)
         var appGone: String? = nil
-        /// 払う前に断った理由(素のラベルが無く同じ文字の id が在る = `idWrittenAsLabelRefusal`)。スワイプは1本も撃っていない
-        var immediateRefusal: String? = nil
+        /// 断った理由(素のラベルが無く同じ文字の id が在る = `idWrittenAsLabelRefusal` / モーダルの関所 / 送りでモーダルが閉じた = `modalClosedBySearchResult`)。
+        /// `modalStopped` = 後の2つ(対象の有無を確かめていない = `searchStoppedWithoutLooking`。notExist・select の空要素を緑にしない)
+        var immediateRefusal: String? = nil, modalStopped = false
         /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
         var clipRecoveryUnresolved: String? = nil
         /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
@@ -1166,7 +1167,7 @@ extension StepExecutor {
         var budgetCredit = 0.0
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
-        scrollSearchBuriedCover = nil
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil
         scrollSearchOffscreen = nil
         scrollSearchTrace = []
         while attempt < maxSwipes {
@@ -1224,6 +1225,7 @@ extension StepExecutor {
                                                     launched: launchedBundleID ?? base, owner: owner, sentSwipes: swipes))
                     }
                 }
+                if let closed = modalClosedBySearchResult(snapshot, step: step, base: searchBundleID, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
             }
             try await dismissInterruption(in: &snapshot, phase: &phase)
             // 明示 scrollFrame を XCUITest の木で解く(DR-241)のは、この周の案内(cover.scope)を作る前
@@ -1593,26 +1595,24 @@ extension StepExecutor {
             // **素のラベルが無く同じ文字の id が画面に在るなら、払わずに断る**(始点の木で分かる事実。払うと 18 秒かけて同じことを言う)
             if attempt == 0, let locator = step.locator,
                let refusal = LocatorResolver.idWrittenAsLabelRefusal(for: locator, fallbacks: step.fallbacks, in: snapshot.elements) {
-                var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
-                                                hintJumps: hintJumps, swipes: swipes)
+                var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
                 result.immediateRefusal = refusal
                 return result
             }
-            // **対象に触れられずモーダルが開いていて、送る先(名指した容器 → 申告された容器 → 払いの始点 = 画面中央)がモーダルの枠の外なら払わずに断る**
+            // **対象に触れられずモーダルが開いていて、送る先(名指した容器 → 申告された容器)がモーダルの枠の外・申告された容器が無いなら払わずに断る**
             // (背面を送るとポップアップの層が閉じ、背面を押す。`searchesOutsideModalScope`)。Android は `modalScope` を申告しない。
-            // 名指していない容器は見ない(枠なしの scrollContainer はキーボード表示中に画面全体を返す)。中央に載る小さいダイアログは素通りする(OI-487)
+            // 名指していない容器は見ない(枠なしの scrollContainer はキーボード表示中に画面全体を返す)
             if attempt == 0, !isAndroid, let scope = snapshot.modalScope {
-                let start = (x: snapshot.screen.centerX, y: snapshot.screen.centerY)
                 let container = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
                 let scrollables = snapshot.elements.filter { $0.scrollable == true }.map(\.frame)
-                let outside = ScrollSearchVerdict.searchesOutsideModalScope(scope, container: container, scrollables: scrollables, start: start)
-                trace(.modalGate, facts: ScrollSearchVerdict.modalGateFacts(scope, container: container, scrollables: scrollables, start: start, refused: outside))
+                let outside = ScrollSearchVerdict.searchesOutsideModalScope(scope, container: container, scrollables: scrollables); modalAtSearchStart = scope.droppedCount > 0 ? scope : nil
+                trace(.modalGate, facts: ScrollSearchVerdict.modalGateFacts(scope, container: container, scrollables: scrollables, refused: outside))
                 if outside {
                     var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
                                                     hintJumps: hintJumps, swipes: swipes)
                     result.immediateRefusal = ScrollSearchVerdict.modalStartRefusal(
-                        locator: step.locatorSummary, container: container, start: start, modalHint: Self.modalScopeHint(snapshot) ?? "")
-                    return result
+                        locator: step.locatorSummary, container: container, scrollables: scrollables, modalHint: Self.modalScopeHint(snapshot) ?? "")
+                    result.modalStopped = true; return result
                 }
             }
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**

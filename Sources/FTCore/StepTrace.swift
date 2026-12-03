@@ -34,6 +34,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 探索の始めにモーダルが開いていたときの関所(`ScrollSearchVerdict.searchesOutsideModalScope`)の材料と答え
     /// (`dropped` `frames` `container` `scrollables` `refused`)。モーダルの申告が無い回は残さない
     case modalGate = "modal-gate"
+    /// 探索の始めにモーダルが開いていたステップで、閉じたと読んだ木のモーダルの申告(`at` = search-read = 探索が止まった読み /
+    /// before-xcuitest-press = XCUITest の木の救済が押さなかった読み。`dropped` = 外した要素の群の数・申告が無ければ `none`、`frames`)
+    case modalWatch = "modal-watch"
     /// 上限を超えて捨てた足跡の数(`dropped`)。`StepTraceBuffer` だけが置く
     case traceTruncated = "trace-truncated"
 }

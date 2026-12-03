@@ -52,6 +52,12 @@ extension StepExecutor {
         guard let inApp = try? await driver.snapshot() else {
             return .refused("\(head), but the in-app tree could not be read to check what covers it, so it was not pressed")
         }
+        // 探索の始めに開いていたモーダルが今の in-app の木で閉じていたら押さない(`ScrollSearchVerdict.modalGone`): 閉じた後の画面の、モーダルの裏だった
+        // 要素を押すことになる(CMP のメニューの形: 探索が止まった後にここが `#btn_back` を押して緑)。開いたままなら下の枠の門に任せる
+        if let start = modalAtSearchStart, ScrollSearchVerdict.modalGone(start: start, now: inApp) {
+            traceModalWatch("before-xcuitest-press", inApp)
+            return .refused("\(head), but the modal (\(start.frames.map { Self.traceRectText($0) }.joined(separator: ", "))) that was open when the search began is gone, so it was not pressed")
+        }
         if let cover = PointCover.at(x: px, y: py, in: inApp) {
             let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"
             return .refused("\(head), but the point to press \(pressedAt) is under \(what) in the in-app tree, so it was not pressed")

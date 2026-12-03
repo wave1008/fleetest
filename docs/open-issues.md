@@ -27,7 +27,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 | |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 15 | OI-487・OI-493・OI-495・OI-497・OI-498・OI-499・OI-500・OI-501・OI-502・OI-503・OI-504・OI-505・OI-506・OI-507・OI-508 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 14 | OI-493・OI-495・OI-497・OI-498・OI-499・OI-500・OI-501・OI-502・OI-503・OI-504・OI-505・OI-506・OI-507・OI-508 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 | |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 23 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 21 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450・OI-501・OI-505・OI-509 |
@@ -38,21 +38,6 @@
 
 ## 着手可
 ## 要測定
-### OI-487 CMP の iOS で、ダイアログ・メニュー・シートを開いたままの `tap(…, scroll:)` / `scrollTo` の探索の払いがモーダルの外を払って黙って閉じ、背面の要素を押して ✅
-- 状態: 再現済み
-- 確認: fc21726d9(2026-12-03)
-- 属性: 要測定
-- 運用: 要注意 — 押した後に結果を確かめれば赤になることがある(ダイアログを開き直す・背面のスイッチを入れる等、別の状態で緑のまま続くことがある)
-- 優先度: 高 — モーダルの裏の物を押した誤った緑(人はモーダルを閉じないと押せない)
-
-出典: 探索 2026-12-03 の r2-iultra F1・r3-ilocal F1(材料)
-- 観測: E2E-CMP の iOS(inapp-boost)でダイアログを開いたまま `tap("#btn_maybe_dialog", scroll: .down)` が ✅(M1Ultra 4/4・手元 1/1)。同型: メニューを開いたままの `tap("#btn_back", scroll: .up)` ✅・ダイアログ中の `tap("#sw_auto_dialog", scroll: .down)` で背面のスイッチが入る・`scrollTo("#btn_maybe_dialog")` の後の `notExist("#txt_dialog_title")` ✅(各 DSL 1/1)。scroll 無しの tap は「a modal view or popup layer … is open」で正しく断る。E2EX-iOS(SwiftUI)の Menu・confirmationDialog・popover は 3/3 で赤(払いは動かずモーダルも閉じない)= Compose だけ
-- 材料(r3-ilocal): trace は `scroll-search-end`(reason found・swipes 1)だけで XCUITest の木の救済(DR-254)は走っていない = 払いがモーダルを閉じた後の普通の tap。モーダルの層の申告枠は E2E-CMP のダイアログ (85,403 232x96)・E2EX-CMP のシート (0,0 402x824)、探索の容器は背面の一覧 (16,158 370x618)。座標を指定しない `ft_swipe` でもダイアログが閉じる(3/3)
-- 原因(推測): 探索の送りか、見つけた後の触れ(空打ち・XCUITest のタップ)がモーダルの枠の外に届き、Compose のポップアップの層は層の外の触れで閉じる。**どの触れで閉じたかは観測していない**
-- 直しの試み(2026-12-03・未コミットの作業ツリー): 探索の始めの関所(`ScrollSearchVerdict.searchesOutsideModalScope`。名指した容器 → 申告された容器 → 画面中央の順で枠の外なら払わずに断る)を入れた。単体テストの形(申告された容器が枠の外)には効くが、**E2E-CMP のダイアログ(A: `tap("#btn_maybe_dialog", scroll: .down)`・C: `tap("#sw_auto_dialog", scroll: .down)`)は 2/2 ずつ緑のまま**(M2Ultra の iPhone 18 Pro -01・inapp-boost)。足跡 `modal-gate` は 4回とも `dropped=1`・`frames=85,403 232x96`・`scrollables=""`・`refused=false`(画面中央 201,437 がダイアログの中)。続く `empty-drag` は `outcome=sent`(A: 93,270 → 174,270・C: 166,326 → 196,326 = どちらもダイアログの枠の外)、`scroll-search-end` は `reason=found`・`swipes=1`・`contentEverMoved=true`・`container=16,158 370x618`(動いた容器)、タップは `fell back to XCUITest`。CMP の in-app の木は背面の一覧を送れる容器と申告しない(`scrollables` が空)ので、容器の判定は働かない
-- 次の一手: どの触れで閉じたかを測る —— 探索の送り(in-app の送りか XCUITest の払いか・その始点)の直後と空打ちの直後に読んだ木の `modalScope` を足跡に残し、閉じた読みを特定する。閉じたのが空打ちなら「モーダルが開いている木では枠の外へ空打ちしない」、送りなら送りの経路ごとの始点で門を掛ける(画面中央で見る門は小さいダイアログを素通りする)
-- 関係: Android は「swipe started outside the window in front」の注記がある(✅ のまま)。OI-498
-
 ### OI-497 Android(CMP)の横ページャの探索の失敗文が「払い戻した」「端に着いていない・maxSwipes を上げよ」と言うが、端のページ(page=4)のまま
 - 状態: 再現済み
 - 確認: fc21726d9(2026-12-03)
@@ -1099,6 +1084,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 決定(11/22・DR-216): ①今のまま赤。待ちの上限は延ばさず、両方の読み手が読めない回を判定不能の緑にもしない。見直す条件は DR-216
 - 評価 8回目(11/23): 本番で同じ形が 4 回(dc_rn_ios の手元 Sim -08・ip_va_cmp の手元 iPad Air 13 で 2 回・r2_e2ey_cmp_4a の手元 Emu)。切り抜きはどれも文字が鮮明。マシンの Vision は alive・ホストの負荷 25〜40(13 の作成セッションが並行)。DR-216 の見直す条件(負荷の低い機械・時間帯)には当たらない
 - 関連の直し(2026-11-25 夜): OCR が等倍で0行のときだけ、文字の領域の検出で文字の矩形から切り直して1回読むようにした(`RegionText.readTextRegion`)。保存してある切り出し 553 枚で等倍0行の 368 枚のうち 5 枚(描かれた文字)がこれで読めた。この項目の「確かめの OCR も文字なし」の回のうち、文字が鮮明な切り出しに効く見込み(この項目の回の切り出しでは未確認)。見直す条件は変えない
+- 回帰(12/03・`_work/explore-20261203/regress-final4.log`): 同じ形が手元の E2EX-Android で 2 回(グリッド S0010 の「セル 00」・Pixel 10 Pro -03 / 伸縮するヘッダ S0010 の「大きな見出し」・-01。4 秒差・別の Emulator)。切り抜きはどちらも文字が鮮明・理由は `not read again: Vision was not ready, and this step had already waited 10.0 seconds for it`。手元の負荷 14・同じ回帰の手元の E2EY-RN で Emulator の白紙による外れ 1 台。DR-216 の見直す条件には当たらない
 
 ### OI-282 注記の誤誘導の残り(OTP の装飾ボックスの重なりに「may have hit」・⑧の文言が両方の可能性を言う)
 - 状態: 再現済み

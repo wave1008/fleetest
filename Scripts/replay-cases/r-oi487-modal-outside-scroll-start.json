@@ -1,9 +1,9 @@
 {
   "id": "r-oi487-modal-outside-scroll-start",
-  "finding": "CMP の iOS で、ダイアログを開いたままの tap(..., scroll:) の探索の払いがダイアログの外(背面の一覧)を払ってダイアログを閉じ、背面の要素を押して ✅(OI-487。直し = 対象が木に無くモーダルの申告があり払いの始点が申告枠の外なら、払わずに断る)",
+  "finding": "CMP の iOS で、ダイアログを開いたままの tap(..., scroll:) の探索の1本目の送り(in-app の AX の scroll が画面中央を含む背面の一覧まで辿る)がダイアログを閉じ、背面の要素を押して ✅(直し = モーダルの申告があり、名指した容器も申告された送れる容器もモーダルの枠の中に無いなら、払わずに断る)",
   "platform": "ios",
   "rounds": 5,
-  "redNote": "デバイス実行は未確認(直しを外した版で赤を確かめていない)。確かめるには iOS Simulator の inapp-boost モードで E2E-CMP を回し、直しを外して #txt_dialog_title が消えて ✅ になる事実と、直して応答が `scroll search not started` になる事実を読む",
+  "redNote": "直す前の版で赤(誤った緑)を確かめた: 2026-12-03 に M2Ultra の iPhone 18 Pro -01・inapp-boost・E2E-CMP で、足跡 modal-watch が1本目の送りの直後に申告の消滅を示し ✅(3/3)。直した版の応答は `scroll search not started: nothing inside the open modal is a scroll area`",
   "setup": [
     [
       "ft_launch",

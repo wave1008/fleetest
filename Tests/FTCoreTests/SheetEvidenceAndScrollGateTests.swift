@@ -115,7 +115,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertNil(name(framed: true))
     }
 
-    // MARK: - モーダルの外から払う探索の門
+    // MARK: - モーダルの外を送る探索の門・送りでモーダルが閉じた探索
 
     func testStartOutsideTheModalFrameIsGated() {
         let dialog = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)])
@@ -139,37 +139,46 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
 
     func testRefusalSaysNothingWasSwipedAndKeepsTheModalHint() {
         let tree = snapshot([], modalScope: ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)]))
-        let text = ScrollSearchVerdict.modalStartRefusal(locator: "#btn", container: nil, start: (x: 201, y: 250),
+        let text = ScrollSearchVerdict.modalStartRefusal(locator: "#btn", container: nil, scrollables: [],
                                                          modalHint: StepExecutor.modalScopeHint(tree) ?? "")
         XCTAssertTrue(text.contains("nothing was swiped"), text)
         XCTAssertTrue(text.contains("close the modal"), text)
-        XCTAssertTrue(text.contains("(201,250)"), text)
+        XCTAssertTrue(text.contains("nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, name it with scrollFrame:)"), text)
         let named = ScrollSearchVerdict.modalStartRefusal(locator: "#btn", container: FTRect(x: 16, y: 158, width: 370, height: 618),
-                                                          start: (x: 201, y: 250), modalHint: "")
+                                                          scrollables: [], modalHint: "")
         XCTAssertTrue(named.contains("(16,158 370x618)"), named)
+        let behind = ScrollSearchVerdict.modalStartRefusal(locator: "#btn", container: nil,
+                                                           scrollables: [FTRect(x: 16, y: 158, width: 370, height: 618)], modalHint: "")
+        XCTAssertTrue(behind.contains("the scroll areas on the screen ((16,158 370x618)) are outside"), behind)
     }
 
     /// 送る容器で見る: E2E-CMP のダイアログ (85,403 232x96) の裏の一覧 (16,158 370x618) は、中央 (201,467) がダイアログの枠に入るが
-    /// 容器はダイアログに収まらない = 掛かる(始点だけで見て素通りした実測の形)。画面全体のシートの中の一覧は掛からない
+    /// 容器はダイアログに収まらない = 掛かる。画面全体のシートの中の一覧は掛からない
     func testContainerBehindADialogIsGatedEvenWhenItsCentreFallsInsideTheDialog() {
         let dialog = ModalScopeCover(droppedCount: 3, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)])
         let list = FTRect(x: 16, y: 158, width: 370, height: 618)
-        XCTAssertTrue(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: list, scrollables: [], start: (x: 201, y: 467)))
+        XCTAssertTrue(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: list, scrollables: []))
         let sheet = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 0, width: 402, height: 824)])
-        XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(sheet, container: list, scrollables: [], start: (x: 201, y: 467)))
-        // 容器が分からなければ始点(画面中央)で見る
-        XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: nil, scrollables: [], start: (x: 201, y: 450)))
-        XCTAssertTrue(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: nil, scrollables: [], start: (x: 201, y: 250)))
+        XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(sheet, container: list, scrollables: []))
         XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(ModalScopeCover(droppedCount: 0, frames: dialog.frames),
-                                                                     container: list, scrollables: [], start: (x: 1, y: 1)))
-        // 容器を名指さない探索は木のスクロール容器で見る: 裏の一覧だけなら掛かり(中央がダイアログの枠の中でも)、枠の中の一覧があれば掛からない
-        XCTAssertTrue(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: nil, scrollables: [list], start: (x: 201, y: 450)))
+                                                                     container: list, scrollables: []))
+        // 容器を名指さない探索は木の申告された容器で見る: 裏の一覧だけなら掛かり、枠の中の一覧があれば掛からない
+        XCTAssertTrue(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: nil, scrollables: [list]))
         let inSheet = FTRect(x: 0, y: 400, width: 402, height: 400)
-        XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(sheet, container: nil, scrollables: [list, inSheet], start: (x: 201, y: 450)))
+        XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(sheet, container: nil, scrollables: [list, inSheet]))
     }
 
-    /// 配線: 対象が木に無くモーダルが開いていて、探索の払いの始点(枠なし = 画面中央)が申告の枠の外なら、1本も払わずに断る。
-    /// 申告の枠が始点を含めば払う(陽性対照)
+    /// 申告された容器が1つも無い = モーダルの中に送れる物が無い = 掛ける(E2E-CMP のダイアログの実測: `scrollables` 空・画面中央はダイアログの中でも、
+    /// 送りは裏の一覧へ届いてモーダルを閉じる)。反例 = E2EX-CMP のシート(枠 0,0 402x893・中の一覧 16,573 370x301)は掛けない
+    func testNoDeclaredScrollAreaInsideTheModalIsGated() {
+        let dialog = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)])
+        XCTAssertTrue(ScrollSearchVerdict.searchesOutsideModalScope(dialog, container: nil, scrollables: []))
+        let sheet = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 0, width: 402, height: 893)])
+        XCTAssertFalse(ScrollSearchVerdict.searchesOutsideModalScope(sheet, container: nil, scrollables: [FTRect(x: 16, y: 573, width: 370, height: 301)]))
+    }
+
+    /// 配線: 対象が木に無くモーダルが開いていて、申告された送れる容器がどれも申告の枠に収まらなければ、1本も払わずに断る。
+    /// 枠が容器を含めば払う(陽性対照)
     func testSearchDoesNotSwipeFromOutsideTheOpenModal() async {
         func run(_ frames: [FTRect]) async -> (StepOutcome, FakeAppDriver) {
             let row = ElementInfo(ref: 1, type: "button", identifier: "btn_ok", label: "OK", value: nil, placeholder: nil,
@@ -184,7 +193,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
                                                           direction: "down", maxSwipes: 2, occlusionGuard: false))
             return (outcome, driver)
         }
-        let (refused, gated) = await run([FTRect(x: 85, y: 350, width: 232, height: 100)])  // 画面の中央 (200,400) はこの枠の中 = 始点だけで見ると素通りする
+        let (refused, gated) = await run([FTRect(x: 85, y: 350, width: 232, height: 100)])  // 画面の中央 (200,400) は枠の中でも、送れる容器 list は枠の外
         guard case .failed(let message) = refused.status else { return XCTFail("\(refused.status)") }
         XCTAssertTrue(message.description.contains("scroll search not started"), message.description)
         XCTAssertTrue(gated.swipeDirections.isEmpty && gated.dragCalls.isEmpty, "払っていないこと: \(gated.swipeDirections) \(gated.dragCalls)")
@@ -202,5 +211,70 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertFalse(SheetGeometry.isPlausibleSheet(frame: sheet, in: portrait))
         let landscape = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: 402), elements: [], truncatedCount: 0)
         XCTAssertFalse(SheetGeometry.mayExpandNamedFrame(FTRect(x: 0, y: 150, width: 874, height: 252), in: landscape))
+    }
+
+    /// 探索の始めにモーダルが開いていて、送りの後の読みで申告が消えたら止めて断る(裏を押さない。CMP のメニューの形)。
+    /// 申告が残る探索(シートの中の一覧)は止めない(陽性対照)
+    func testSearchStopsWhenItsOwnScrollDismissedTheModal() async {
+        func run(_ sequence: [ModalScopeCover?]) async -> (StepOutcome, FakeAppDriver) {
+            var menu = ElementInfo(ref: 2, type: "other", identifier: "menu", label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 16, y: 198, width: 112, height: 144), depth: 1)
+            menu.scrollable = true
+            let item = ElementInfo(ref: 3, type: "button", identifier: "menu_item_copy", label: "Copy", value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 16, y: 200, width: 112, height: 40), depth: 2)
+            let back = ElementInfo(ref: 4, type: "button", identifier: "btn_back", label: "Back", value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 4, y: 70, width: 48, height: 48), depth: 1)
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[menu, item], [menu, item], [back]])
+            driver.modalScopeSequence = sequence
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_back"), direction: "down", maxSwipes: 3, occlusionGuard: false))
+            return (outcome, driver)
+        }
+        let open = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 16, y: 198, width: 112, height: 144)])
+        let (stopped, driver) = await run([open, open, nil])
+        guard case .failed(let message) = stopped.status else { return XCTFail("\(stopped.status)") }
+        XCTAssertTrue(message.description.contains("was open when the search began, and after 1 scroll(s) it was no longer reported"), message.description)
+        XCTAssertFalse(driver.log.entries.contains { $0.contains(".tap(") }, "\(driver.log.entries)")
+        let (kept, keptDriver) = await run([open, open, open])  // 申告が残る = 止めない(同じ1本目の送りの後の読みで対象を見つけて押す)
+        guard case .passed = kept.status else { return XCTFail("\(kept.status)") }
+        XCTAssertEqual(keptDriver.swipeDirections.count + keptDriver.dragCalls.count, 1, "\(keptDriver.swipeDirections) \(keptDriver.dragCalls)")
+    }
+
+    /// モーダルで止めた探索は対象の有無を確かめていない: notExist を緑にせず、select も空要素(skipped)にせず、どちらも「見つからない」を記録しない
+    func testModalStoppedSearchIsNotReadAsAbsence() async {
+        func run(_ step: FlowStep) async -> StepOutcome {
+            let ok = ElementInfo(ref: 1, type: "button", identifier: "btn_ok", label: "OK", value: nil, placeholder: nil,
+                                 enabled: true, frame: FTRect(x: 100, y: 420, width: 100, height: 40), depth: 1)
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[ok]])
+            driver.modalScope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)])
+            return await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+        }
+        var absent = FlowStep(assert: "notExists", locator: FlowLocator(id: "row_99"), timeout: 0)
+        absent.direction = "down"; absent.maxSwipes = 2
+        let notExist = await run(absent)
+        guard case .failed(let message) = notExist.status else { return XCTFail("\(notExist.status)") }
+        XCTAssertTrue(message.description.contains("scroll search not started"), message.description)
+        XCTAssertNil(notExist.failureKind)
+        let select = await run(FlowStep(action: "select", locator: FlowLocator(id: "row_99"), direction: "down", maxSwipes: 2, occlusionGuard: false))
+        guard case .failed = select.status else { return XCTFail("\(select.status)") }
+        XCTAssertNil(select.failureKind)
+    }
+
+    /// 閉じたと読むのは、申告が消え、もとの枠の外の要素が木に戻ったときだけ。全画面のカバー(呈示元が階層から外れて申告が消える)は閉じたと読まない
+    func testModalGoneNeedsElementsBackOutsideItsFrame() {
+        let menu = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 16, y: 198, width: 112, height: 144)])
+        func tree(_ frames: [FTRect], modal: ModalScopeCover? = nil) -> SnapshotResponse {
+            var r = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                     elements: frames.enumerated().map { ElementInfo(ref: $0.offset, type: "button", identifier: "e\($0.offset)", label: nil,
+                                                                                     value: nil, placeholder: nil, enabled: true, frame: $0.element, depth: 1) },
+                                     truncatedCount: 0)
+            r.modalScope = modal
+            return r
+        }
+        XCTAssertTrue(ScrollSearchVerdict.modalGone(start: menu, now: tree([FTRect(x: 4, y: 70, width: 48, height: 48)])))
+        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: menu, now: tree([FTRect(x: 20, y: 200, width: 100, height: 40)])))
+        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: menu, now: tree([FTRect(x: 4, y: 70, width: 48, height: 48)], modal: menu)))
+        let cover = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)])
+        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: cover, now: tree([FTRect(x: 16, y: 300, width: 370, height: 56)])))
     }
 }

@@ -1546,7 +1546,7 @@ public enum TapTargetGeometry {
         element.enabled ? nil : "the target is disabled, so this almost certainly did nothing"
     }
 
-    /// `waitUntilEnabled` が期限まで待ち切れずに撃った回の説明。**撃った後に有効になったかは木から分からない**ので断言しない
+    /// `waitUntilEnabledOutcome` が期限まで待ち切れずに撃った回の説明。**撃った後に有効になったかは木から分からない**ので断言しない
     /// (待ちの終わりと撃つ間に読み込みが終わって効いた回がある)。`disabledAdvisory` の代わりに呼び手が選ぶ
     public static func disabledAfterWaitAdvisory(waitedMs: Int) -> String {
         "the target was still disabled when last read, after waiting \(waitedMs)ms for it to become enabled, so the action may have done nothing"

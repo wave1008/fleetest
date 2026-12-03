@@ -120,8 +120,9 @@ extension StepExecutor {
     /// scroll: を持たない操作(doubleTap 等)は先に送る手を案内する)
     /// (スクロールで木から消えた部品 = 隠れるバーに `waitSeconds:` だけを案内すると、従っても直らない。10周目の探索 iultra F5)。
     /// `defaultWaitHint` とは別に持つ(MCP があちらの文言をそのまま取り除くので混ぜない)
-    /// 探索がアプリの消失・前面を離れたことで止まった = 対象の有無を確かめていない(「見つからない」の記録・select の空要素にしない)
+    /// 探索がアプリの消失・前面を離れた・開いたモーダル(`modalStopped`)で止まった = 対象の有無を確かめていない
+    /// (「見つからない」の記録・select の空要素・notExist の緑にしない)
     static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
-        result.appGone != nil || result.appLeftForeground != nil
+        result.appGone != nil || result.appLeftForeground != nil || result.modalStopped
     }
 }

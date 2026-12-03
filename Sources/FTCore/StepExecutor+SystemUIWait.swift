@@ -19,7 +19,7 @@ extension StepExecutor {
     ///   ③ どちらでもない → **撃たずに待つ**。消えたら進み、待ち切れなければ失敗
     ///
     /// 予算はステップの `timeout`、無ければ既定の待ち(**新しい数字は作らない**。
-    /// `waitUntilEnabled` と同じ規律)。
+    /// `waitUntilEnabledOutcome` と同じ規律)。
     ///
     /// **`iosAlertHandler` の登録が残っているときだけ働く**。
     /// アラートが出る操作は書き手が知っているので直前に登録でき、**登録の無い実行に
@@ -109,20 +109,6 @@ extension StepExecutor {
         return label
     }
 
-    /// 対象が**操作可能になるまで**待つ(`tap` だけ)。戻り値 nil = 待たなかった/待ち切れなかった
-    /// (呼び手はそのまま撃つ)。予算はステップの `timeout`、無ければ既定の待ち
-    /// (`tunables.defaultTimeout`。**新しい数字は作らない**)。
-    ///
-    /// **`enabled` を明示したセレクタでは待たない** —— `&&enabled=false` は
-    /// 「無効なものを狙って掴む」宣言なので、待つと必ず予算を捨てる
-    func waitUntilEnabled(step: FlowStep, phase: inout PhaseAccumulator) async throws
-        -> (element: ElementInfo, snapshot: SnapshotResponse, waitedMs: Int)? {
-        if case .enabled(let element, let snapshot, let waitedMs) = try await waitUntilEnabledOutcome(step: step, phase: &phase) {
-            return (element, snapshot, waitedMs)
-        }
-        return nil
-    }
-
     /// tap の撃つ前の有効待ち。有効になれば要素と木をその読みへ差し替えて注記の文を返す。待ち切れなければ撃つ直前の読みへ
     /// 差し替え(element と snapshot は必ず対 = ref の名前空間を混ぜない)、待った時間を返す
     func awaitEnabledBeforeTap(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
@@ -143,7 +129,7 @@ extension StepExecutor {
         }
     }
 
-    /// `waitUntilEnabled` の結果を3つに分ける。呼び手(`StepExecutor+Actions`)が `.timedOut` のときだけ
+    /// 有効待ちの結果。呼び手(`StepExecutor+Actions`)が `.timedOut` のときだけ
     /// `TapTargetGeometry.disabledAfterWaitAdvisory` を言う(待たなかった `.notWaited` は従来の文言)
     enum EnabledWaitOutcome {
         case notWaited
@@ -154,6 +140,11 @@ extension StepExecutor {
         case lost(waitedMs: Int)
     }
 
+    /// 対象が**操作可能になるまで**待つ(`tap` だけ。呼び手は `awaitEnabledBeforeTap`)。予算はステップの `timeout`、無ければ既定の待ち
+    /// (`tunables.defaultTimeout`。**新しい数字は作らない**)。
+    ///
+    /// **`enabled` を明示したセレクタでは待たない** —— `&&enabled=false` は
+    /// 「無効なものを狙って掴む」宣言なので、待つと必ず予算を捨てる
     func waitUntilEnabledOutcome(step: FlowStep, phase: inout PhaseAccumulator) async throws -> EnabledWaitOutcome {
         let constrained = ([step.locator] + (step.fallbacks ?? []))
             .contains { $0?.enabled != nil }

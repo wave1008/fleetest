@@ -57,7 +57,9 @@ final class LinkTextHitPointTests: XCTestCase {
         XCTAssertEqual(d1.snapshotCount, 1)
         XCTAssertEqual(p1.coordinateTaps.count, 0, "in-app の座標タップへ回した")
 
-        // 1行の高さ(境界 = wrapSuspectMinHeight ちょうど)は読まない・聞かない(従来の経路 = in-app の座標タップ)
+        // 1行の高さ(境界 = wrapSuspectMinHeight ちょうど)は読まない・聞かない(従来の経路 = in-app の座標タップ)。
+        // 境界はリテラルで固定する(記号だけで呼ぶと値を変えても緑のまま)
+        XCTAssertEqual(LinkTextLocator.wrapSuspectMinHeight, 24)
         let one = [Self.paragraph, Self.link(height: LinkTextLocator.wrapSuspectMinHeight)]
         let (single, d2, p2) = await run(inApp: one, xcuitest: one, hitPoint: (281.2, 192.8))
         guard case .passed = single.status else { return XCTFail("\(single.status)") }
