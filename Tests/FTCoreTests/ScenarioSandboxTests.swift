@@ -357,7 +357,7 @@ final class ScenarioSandboxTests: XCTestCase {
     func testBrokerSocketIsReachableOnlyWhenDeclared() throws {
         let recorder = NSLock()
         let broker = try SandboxBroker(
-            context: SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [], childWritableRoots: []),
+            context: SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: []),
             directory: NSTemporaryDirectory(), execute: { _, _, _ in recorder.lock(); recorder.unlock(); return (0, Data()) })
         defer { broker.stop() }
         // curl は繋げなければ 7 で終わる。繋がれば broker の(HTTP でない)応答を読んで別のコードで終わる
@@ -377,7 +377,7 @@ final class ScenarioSandboxTests: XCTestCase {
     /// 画像判定の補助プロセスのソケットも、名指ししたときだけ繋がる(閉じたままだと Vision の異常を救えない)
     func testHelperSocketIsReachableOnlyWhenDeclared() throws {
         let listener = try SandboxBroker(
-            context: SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [], childWritableRoots: []),
+            context: SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: []),
             directory: NSTemporaryDirectory(), execute: { _, _, _ in (0, Data()) })
         defer { listener.stop() }
         let probe = ["/usr/bin/curl", "-s", "-m", "3", "--unix-socket", listener.socketPath, "http://helper/"]

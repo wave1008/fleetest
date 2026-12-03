@@ -2,7 +2,7 @@
 // exit 22** になる(録画は毎回空・モニターの撮影も失敗していた)。画面の選び方は
 // `FTCore.SimulatorActiveDisplay` の1箇所(表示中の画面を devicectl で引く)。**新しく `simctl io` で
 // 撮る/録る行を書いて、そこを通さなかったら落ちる**(その行に `SimulatorActiveDisplay` が無い)。
-// 定義元(SimulatorActiveDisplay.swift)は「まず指定なしで撮る」行を持つので対象外。
+// 定義元(SimulatorActiveDisplay.swift)は画面を引けないときの指定なしの行を持つので対象外。
 
 import Foundation
 import XCTest
@@ -34,7 +34,7 @@ final class SimctlIODisplayScanTests: XCTestCase {
         }
         XCTAssertEqual(offenders, [], """
             simctl io の screenshot / recordVideo が画面を選んでいない —— 2画面の機種で exit 22 になる。\
-            SimulatorActiveDisplay.simctlIOArguments(udid:) か simctlScreenshot を通す
+            SimulatorActiveDisplay.simctlIOArguments(udid:) か screenshot を通す
             """)
         // 走査が録画の3行(IOSSimulatorVideoRecorder ×2・HostRecordingProbe)に届いていること
         XCTAssertGreaterThanOrEqual(routed, 3, "走査が simctl io の呼び出しに届いていない")

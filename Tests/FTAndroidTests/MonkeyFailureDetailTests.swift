@@ -75,7 +75,7 @@ final class AndroidBridgeHeldByAnotherSessionMessageTests: XCTestCase {
         let args = try AndroidDriver.activateMonkeyArguments(bundleID: "com.ftester.e2e")
         XCTAssertEqual(args, ["shell", "monkey", "--pct-syskeys", "0", "-p", "com.ftester.e2e",
                               "-c", "android.intent.category.LAUNCHER", "1"])
-        let context = SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [], childWritableRoots: [],
+        let context = SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: [],
                                            serial: "emulator-5554", adbPath: "/parent/platform-tools/adb", bundletool: [])
         XCTAssertNil(AdbPolicy.check(["-s", "emulator-5554"] + args, context: context))
         // shell へ埋める前に検める(シェルの区切りを含む名前は組み立てずに断る)

@@ -512,7 +512,10 @@ window/transition/animator の `*_scale` はチューニングノブではなく
   Xcode 27.2 の `devicectl` は Simulator にも効き、同じ操作が約3倍速い(静かな機械・1台の実測。表は PT-13)。
   候補の経路: DSL の `openURL` / `launchApp(url:)` の Simulator 側(0.6〜0.9 → 0.2 秒。実機は既に `devicectl`)・
   凍結の監視(`DisplayFreezeWatch`)とモニターのブリッジの無い Simulator の撮影(0.85 → 0.54 秒)・
-  アプリの生死の照会(`SimulatorAppProcess`。0.8 → 0.27 秒。失敗と回復の経路だけ)・`ft_list_apps`(0.55 → 0.2 秒)。
+  アプリの生死の照会(`SimulatorAppProcess`。`devicectl` は Simulator のプロセスを名指せないので置き換え先は Mac の `ps` = 0.78 → 0.28 秒。
+  起動の待ちの間にも1秒おきに撃つ)・`ft_list_apps`(0.55 → 0.2 秒)・**シナリオの子の起動**(サンドボックスの子は CoreSimulator を
+  直接呼べず `simctl launch` を起動のたびに払う。xcuitest モードは起動前の `get_app_container` も毎シナリオ。`devicectl` で 1.05 → 0.54 秒と
+  0.57 → 0.16 秒・7台同時。注入も効く。採用は注入起動とインストール確認と撮影まで —— xcuitest モードの高速起動は回帰で起動の赤が出たので simctl のまま)。12/3 の追試(7台同時でも全部速い)と未確認の項目は PT-13。
   **着手の前に**: ①並列の run(E2E・8台)の最中に同じ比較を測る(8台同時の単独の計測では `devicectl` は伸びなかった = PT-13)②撮影は iPhone Duo の画面の選択(`SimulatorActiveDisplay`)が `devicectl` でできるか ③iOS 27.2 より古い Simulator の
   ランタイムで使えるか。置き換えても速くならない経路(起動・起動前の検査 = 既に CoreSimulator を直接呼ぶ / 止める操作 = pid が要る)は対象外
 

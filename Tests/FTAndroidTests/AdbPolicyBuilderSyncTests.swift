@@ -17,7 +17,7 @@ private extension SimctlPolicy.Context {
 
 final class AdbPolicyBuilderSyncTests: XCTestCase {
 
-    private let context = SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [], childWritableRoots: [],
+    private let context = SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: [],
                                                serial: "emulator-5554", adbPath: "/parent/adb")
 
     private func assertAllowed(_ args: [String], file: StaticString = #filePath, line: UInt = #line) {
@@ -105,7 +105,7 @@ final class AdbPolicyBuilderSyncTests: XCTestCase {
 /// 親だけが呼ぶ形は下の表に載せる(シナリオ実行バイナリの経路 = FTScenarioRunner・FTDSL・StepExecutor から呼ばれない)
 final class SimctlDevicectlPolicySourceSyncTests: XCTestCase {
 
-    private let context = SimctlPolicy.Context(udid: "UDID-1", deviceName: nil, toolRoots: [], childWritableRoots: [])
+    private let context = SimctlPolicy.Context(udid: "UDID-1", deviceName: nil, physical: false, toolRoots: [], childWritableRoots: [])
 
     private static let sourcesRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -231,7 +231,12 @@ final class SimctlDevicectlPolicySourceSyncTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(policyHeads.count, 10, "DevicectlPolicy の形を読めていない(定義の形が変わった)")
         XCTAssertGreaterThanOrEqual(calledHeads.count, 10, "走査が devicectl の呼び出しに届いていない")
-        XCTAssertEqual(calledHeads.subtracting(policyHeads).sorted(), [],
+        // 親だけが呼ぶので方針に載せない形(撮影 = SimulatorActiveDisplay.screenshot。子は simctl io へ倒れる)。
+        // SandboxBrokerTests の parentOnly と同じ集合
+        let parentOnlyHeads: Set<String> = ["device capture screenshot"]
+        XCTAssertEqual(parentOnlyHeads.subtracting(calledHeads).sorted(), [], "parentOnlyHeads に呼び手が無い(表から消す)")
+        XCTAssertEqual(parentOnlyHeads.intersection(policyHeads).sorted(), [], "方針にある形を parentOnlyHeads に載せない")
+        XCTAssertEqual(calledHeads.subtracting(policyHeads).subtracting(parentOnlyHeads).sorted(), [],
                        "呼び出しがあるが DevicectlPolicy に形が無い(子から呼ぶなら SandboxBroker.swift に足す)")
         XCTAssertEqual(policyHeads.subtracting(calledHeads).sorted(), [],
                        "DevicectlPolicy に形があるが Sources に呼び手が無い(方針の残りを消す)")

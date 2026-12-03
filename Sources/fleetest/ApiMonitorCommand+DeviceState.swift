@@ -669,7 +669,7 @@ extension ApiMonitorCommand {
                 guard let udid = state.iosUdid, !state.target.spec.isPhysical else {
                     throw MonitorError.noEndpoint
                 }
-                return try Self.simctlScreenshot(udid: udid)
+                return try Self.simulatorScreenshot(udid: udid)
             }
             // 宛先と token は scanBridgeStatuses と同じ引き方(記録を丸ごと)
             let endpoint = repoRoot.map { BridgeEndpoint.load(port: port, repoRoot: $0) }
@@ -683,12 +683,12 @@ extension ApiMonitorCommand {
     /// ブリッジを持たないシミュレータの1枚。**実測 1.7 秒**(M2 Ultra・iPhone 17 Pro)なので、
     /// 混雑時の伸びを見て 15 秒で切る —— 1サイクル(既定 2 秒)を握り続けさせない。
     /// 切れた場合は呼び出し側が過渡的失敗として扱い、前回フレームがタイルに残る
-    private static func simctlScreenshot(udid: String) throws -> Data {
+    private static func simulatorScreenshot(udid: String) throws -> Data {
         let path = NSTemporaryDirectory() + "ft-monitor-\(udid).png"
         defer { try? FileManager.default.removeItem(atPath: path) }
-        guard let result = SimulatorActiveDisplay.simctlScreenshot(udid: udid, path: path, timeout: 15),
+        guard let result = SimulatorActiveDisplay.screenshot(udid: udid, path: path, timeout: 15),
               result.status == 0 else {
-            throw MonitorError.simctlScreenshotFailed(udid: udid)
+            throw MonitorError.simulatorScreenshotFailed(udid: udid)
         }
         return try Data(contentsOf: URL(fileURLWithPath: path))
     }

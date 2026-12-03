@@ -19,6 +19,9 @@ public enum SimctlPolicy {
         /// このレーンのデバイス。nil(ポートだけを指定した run)ならデバイスは問わない
         public var udid: String?
         public var deviceName: String?
+        /// 実機のレーンか。false(Simulator)のレーンでは devicectl の注入起動の環境変数(JSON)を中身まで検める
+        /// (実機は注入先がデバイスの中の dylib なので検めなくてよかったが、Simulator は Mac 上の任意の dylib を注入できてしまう)
+        public var physical: Bool
         /// ツール本体のルート(注入する dylib の置き場 `<root>/InAppBridge/build/` の親)
         public var toolRoots: [String]
         /// 子が書ける場所(実体パス)。ここにある物はインストールも注入もさせない
@@ -33,12 +36,13 @@ public enum SimctlPolicy {
         /// 写真ライブラリへ送ってよいファイルの置き場(`PhotoLibraryMedia.datasetRoots`)。空なら `addmedia` / `push` は断る
         public var datasetRoots: [String]
 
-        public init(udid: String?, deviceName: String?, toolRoots: [String],
+        public init(udid: String?, deviceName: String?, physical: Bool, toolRoots: [String],
                     childWritableRoots: [String], childWritablePattern: String? = nil,
                     serial: String? = nil, adbPath: String? = nil, bundletool: [String]? = nil,
                     datasetRoots: [String] = []) {
             self.udid = udid
             self.deviceName = deviceName
+            self.physical = physical
             self.toolRoots = toolRoots
             self.childWritableRoots = childWritableRoots
             self.childWritablePattern = childWritablePattern
@@ -180,13 +184,20 @@ public enum SimctlPolicy {
             guard key.hasPrefix("SIMCTL_CHILD_") else {
                 return Refusal(reason: "environment variable \(key) is not allowed for simctl launch")
             }
-            let name = String(key.dropFirst("SIMCTL_CHILD_".count))
-            guard launchEnvironmentKeys.contains(name) else {
-                return Refusal(reason: "environment variable \(name) is not allowed for the launched app")
+            if let refusal = launchVariable(String(key.dropFirst("SIMCTL_CHILD_".count)), value, context: context) {
+                return refusal
             }
-            if name == "DYLD_INSERT_LIBRARIES", !isBridgeLibrary(value, context: context) {
-                return Refusal(reason: "DYLD_INSERT_LIBRARIES is not the in-app bridge: \(value)")
-            }
+        }
+        return nil
+    }
+
+    /// 起動するアプリへ渡す環境変数1つの検め(simctl の `SIMCTL_CHILD_` 付きも devicectl の JSON も共有)
+    static func launchVariable(_ name: String, _ value: String, context: Context) -> Refusal? {
+        guard launchEnvironmentKeys.contains(name) else {
+            return Refusal(reason: "environment variable \(name) is not allowed for the launched app")
+        }
+        if name == "DYLD_INSERT_LIBRARIES", !isBridgeLibrary(value, context: context) {
+            return Refusal(reason: "DYLD_INSERT_LIBRARIES is not the in-app bridge: \(value)")
         }
         return nil
     }
@@ -273,6 +284,14 @@ public enum DevicectlPolicy {
         case let a where a.count == 10 && Array(a[0..<4]) == ["device", "process", "launch", "--device"]
                 && a[5] == "--terminate-existing" && a[6] == "--environment-variables"
                 && a[9] == "-q":
+            if let refusal = device(a[4]) { return refusal }
+            if !SimctlPolicy.isBundleID(a[8]) { return refuse("not a bundle ID: \(a[8])") }
+            // 実機は注入先がデバイスの中の dylib なので中身は問わない。Simulator は Mac 上のパスを注入するので検める
+            return context.physical ? nil : simulatorLaunchEnvironment(a[7], context: context)
+        // Simulator のアプリが入っているかの照会(InstalledAppCheck.simulatorInstallVerdict(udid:))。出力が標準出力だけの形で、ファイルへ書く `--include-all-apps` の8語の形とは別
+        case let a where a.count == 11 && Array(a[0..<4]) == ["device", "info", "apps", "--device"]
+                && a[5] == "-q" && a[6] == "--include-all-apps" && a[7] == "--bundle-id"
+                && Array(a[9...]) == ["--json-output", "-"]:
             return device(a[4]) ?? (SimctlPolicy.isBundleID(a[8]) ? nil : refuse("not a bundle ID: \(a[8])"))
         // 実機のアプリの終了(IOSPhysicalRunningApps.terminate)。devicectl は --pid しか受けない。宛先はレーンの端末だけ
         case let a where a.count == 8 && Array(a[0..<4]) == ["device", "process", "terminate", "--device"]
@@ -289,6 +308,29 @@ public enum DevicectlPolicy {
         default:
             return refuse("devicectl \(args.prefix(3).joined(separator: " ")) is not allowed from a sandboxed scenario")
         }
+    }
+
+    /// Simulator のレーンの `--environment-variables` の JSON。全部文字列・接頭辞なしの名前で、`simctl launch` と同じ規則で検める
+    static func simulatorLaunchEnvironment(_ json: String, context: SimctlPolicy.Context) -> SimctlPolicy.Refusal? {
+        guard let environment = launchEnvironmentObject(json) else {
+            return SimctlPolicy.Refusal(reason: "devicectl process launch: --environment-variables is not a JSON object of strings")
+        }
+        for (name, value) in environment {
+            if let refusal = SimctlPolicy.launchVariable(name, value, context: context) { return refusal }
+        }
+        return nil
+    }
+
+    /// JSON → `[String: String]`。値が文字列でない・オブジェクトでなければ nil
+    static func launchEnvironmentObject(_ json: String) -> [String: String]? {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        var result: [String: String] = [:]
+        for (key, value) in object {
+            guard let string = value as? String else { return nil }
+            result[key] = string
+        }
+        return result
     }
 
     /// `--timeout` の値(整数の秒)
@@ -363,10 +405,10 @@ public enum BrokerPolicy {
     /// 子が送ったパスの文字列のまま実行すると、途中に子が書ける場所の symlink を挟んで「子が書けない場所」として検めさせ、
     /// 実行の直前に向きを変えて子が作ったアプリ・ライブラリを入れさせられる(判定と実行の間の差し替え)。実体パスの祖先は
     /// 子が書けない場所なので、固定した後は差し替えようがない。対象は install の元(simctl / devicectl / adb)・
-    /// 注入するライブラリ(`SIMCTL_CHILD_DYLD_INSERT_LIBRARIES`)・bundletool の `--apks=`。
+    /// 注入するライブラリ(`SIMCTL_CHILD_DYLD_INSERT_LIBRARIES` と、Simulator のレーンの devicectl launch の JSON 内の `DYLD_INSERT_LIBRARIES`)・bundletool の `--apks=`。
     /// devicectl の `--json-output <子のパス>` は親だけの一時ファイル(`outputDirectory` の下)へ差し替え、元のパスを
     /// `childOutput` で返す —— **親は子の書ける場所へ書かない**(書くと symlink を辿らされる)。中身は応答で子へ返し、子が枠の中で書く
-    public static func pinned(_ argv: [String], outputDirectory: String)
+    public static func pinned(_ argv: [String], outputDirectory: String, physical: Bool)
         -> (argv: [String], childOutput: String?, parentOutput: String?) {
         guard let (_, tool, original) = split(argv) else { return (argv, nil, nil) }
         let real = { (path: String) in ScenarioSandbox.canonicalPath(path) }
@@ -384,6 +426,16 @@ public enum BrokerPolicy {
             if args.count == 3, args[0] == "install" || args[0] == "addmedia" { args[2] = real(args[2]) }
         case "devicectl":
             if args.count == 6, Array(args[0..<4]) == ["device", "install", "app", "--device"] { args[5] = real(args[5]) }
+            // 注入するライブラリ(Simulator のレーン)。検めたパスを実体へ固定して JSON を作り直す。
+            // 実機のレーンはデバイスの中のパスで Mac の実体パスではないので触らない
+            if !physical, args.count == 10, Array(args[0..<4]) == ["device", "process", "launch", "--device"],
+               args[6] == "--environment-variables", let env = DevicectlPolicy.launchEnvironmentObject(args[7]),
+               let dylib = env["DYLD_INSERT_LIBRARIES"],
+               let data = try? JSONSerialization.data(withJSONObject: env.merging(["DYLD_INSERT_LIBRARIES": real(dylib)]) { $1 },
+                                                      options: [.sortedKeys]),
+               let json = String(data: data, encoding: .utf8) {
+                args[7] = json
+            }
             if let i = args.firstIndex(of: "--json-output"), i + 1 < args.count, args[i + 1] != "-" {
                 childOutput = args[i + 1]
                 let path = (outputDirectory as NSString).appendingPathComponent("ftb-out-\(UUID().uuidString).json")
@@ -501,7 +553,7 @@ public final class SandboxBroker: @unchecked Sendable {
             UnixSocket.writeLine(client, ["refused": refusal.reason])
             return
         }
-        let pinned = BrokerPolicy.pinned(argv, outputDirectory: NSTemporaryDirectory())
+        let pinned = BrokerPolicy.pinned(argv, outputDirectory: NSTemporaryDirectory(), physical: context.physical)
         guard let executable = BrokerPolicy.executableArgv(pinned.argv, context: context) else {
             UnixSocket.writeLine(client, ["refused": "cannot resolve the command to run"])
             return

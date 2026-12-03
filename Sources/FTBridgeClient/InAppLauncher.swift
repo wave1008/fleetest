@@ -121,7 +121,7 @@ public struct InAppLauncher: Sendable {
 
     /// アプリを dylib 注入付きで再起動 → /status 到達待ち。
     /// シナリオ開始時の fresh 状態確保(launchApp/relaunchApp)に使う。
-    /// 戻り値は AppDriver.lastLaunchTiming 用の内訳(actionMs=launchViaCoreSimOrSimctl・
+    /// 戻り値は AppDriver.lastLaunchTiming 用の内訳(actionMs=launchViaCoreSimOrDevicectl・
     /// waitMs=waitUntilReady())。BridgeProvisioner からは戻り値を使わず呼ぶ
     @discardableResult
     public func relaunch(bundleID: String) async throws -> LaunchTiming {
@@ -131,7 +131,7 @@ public struct InAppLauncher: Sendable {
             throw InAppLauncherError.dylibMissing(dylib.path)
         }
         // dylib 注入とブリッジポートの指定。**接頭辞なし**の名前で持つ(simctl 経路のときだけ
-        // launchViaCoreSimOrSimctl が SIMCTL_CHILD_ を前置する。CoreSimulator 経路にこの接頭辞は無い
+        // launchViaCoreSimOrDevicectl が SIMCTL_CHILD_ を前置する。CoreSimulator・devicectl 経路にこの接頭辞は無い
         // ので剥がし忘れると dylib が注入されずブリッジが上がらない=in-app ブリッジが丸ごと死ぬ)。
         // DOM 経路の殺しスイッチはホスト側の環境変数で受けて注入先へ引き渡す
         // (dylib はアプリのプロセスで動くので、そこへ伝えないと効かない)
@@ -146,7 +146,7 @@ public struct InAppLauncher: Sendable {
         }
         let clock = ContinuousClock()
         let actionStart = clock.now
-        try launchViaCoreSimOrSimctl(bundleID: bundleID, environment: env)
+        try launchViaCoreSimOrDevicectl(bundleID: bundleID, environment: env)
         let actionMs = DurationConversion.milliseconds(clock.now - actionStart)
         // pid ファイルを持たない in-app ブリッジを bridge down 系コマンドが後始末できるよう記録。
         // **ready を待つ前に書く**: 待っている間に run が中断される・アプリの起動が
@@ -331,13 +331,14 @@ public struct InAppLauncher: Sendable {
         return detail + " / the app crashed on launch: \(hit.path)\(suffix)"
     }
 
-    /// CoreSimulator 直叩き優先(simctl launch 883〜909ms → ほぼ0ms・実測)。
+    /// CoreSimulator 直叩き優先(simctl launch 883〜909ms → ほぼ0ms・実測)。次点は devicectl(simctl 1.05 秒 → 0.54 秒・7台同時の中央値)。
     /// **フォールバックするのは「シムが使えない」ときだけ**(nil)。起動そのものの失敗は投げる
-    /// (simctl で撃ち直しても同じ結果になり、本物の失敗を隠して二重に時間を使うだけ)。
-    /// 強制的に simctl へ戻すには FT_SIMULATOR_CONTROL=simctl
-    /// simctl 経路だけ環境変数キーへ SIMCTL_CHILD_ を前置する(simctl がこの接頭辞を剥がして
-    /// 子プロセスへ渡す仕様。CoreSimulator 経路の options.environment には接頭辞なしで渡す契約)
-    private func launchViaCoreSimOrSimctl(bundleID: String, environment: [String: String]) throws {
+    /// (撃ち直すと、届いていた場合に二重起動になる = DR-136)。
+    /// **simctl へ倒すのは devicectl が「デバイスを知らない」と答えたときだけ**(何も届いていないと確定している)。
+    /// FT_SIMULATOR_CONTROL=simctl は直叩きを止めるだけ(devicectl へ進む。simctl へ戻す口は無い)。
+    /// 環境変数は接頭辞なしで持つ(CoreSimulator・devicectl はそのまま。simctl だけ SIMCTL_CHILD_ を前置する)。
+    /// **コマンド形は固定**(`DevicectlPolicy` の許可表と1対1。`--environment-variables` の中身は許可表が検める)
+    private func launchViaCoreSimOrDevicectl(bundleID: String, environment: [String: String]) throws {
         if let result = CoreSimAppControl.launch(
             udid: udid, bundleID: bundleID, environment: environment, terminateRunningProcess: true) {
             guard result.success else {
@@ -345,7 +346,17 @@ public struct InAppLauncher: Sendable {
             }
             return
         }
-        // --terminate-running-process で terminate+launch を1コールに(simctl 往復を2→1)。
+        let envJSON = String(data: try JSONSerialization.data(withJSONObject: environment, options: [.sortedKeys]),
+                             encoding: .utf8) ?? "{}"
+        let viaDevicectl = try Shell.run([
+            "xcrun", "devicectl", "device", "process", "launch", "--device", udid,
+            "--terminate-existing", "--environment-variables", envJSON, bundleID, "-q",
+        ], timeout: 120)
+        if viaDevicectl.status == 0 { return }
+        guard DevicectlErrorDomains.indicatesUnknownDevice(viaDevicectl.output) else {
+            throw Self.launchFailure(tail: viaDevicectl.tail, bundleID: bundleID, udid: udid)
+        }
+        // --terminate-running-process で terminate+launch を1コールに。
         // Shell.run は /usr/bin/env 経由なので、先頭に NAME=VALUE を置けば launch されるアプリへ
         // SIMCTL_CHILD_* が伝わる
         let simctlEnv = environment.map { "SIMCTL_CHILD_\($0.key)=\($0.value)" }

@@ -100,26 +100,16 @@ public final class LaunchPreflightDriver: AppDriver {
 
     private func ensureInstalled(bundleID: String) throws {
         if confirmedInstalled.contains(bundleID) { return }
-        // CoreSimulator 直叩き優先(simctl get_app_container 約703ms → ほぼ0ms・実測)。
-        // シム利用不能なら simctl へフォールバック(FT_SIMULATOR_CONTROL=simctl で強制)
-        if let installed = CoreSimAppControl.isInstalled(udid: udid, bundleID: bundleID) {
-            guard installed else {
-                throw LaunchPreflightError.appNotInstalled(bundleID: bundleID, udid: udid)
-            }
+        // 判定は `InstalledAppCheck.simulatorInstallVerdict(udid:)` の1箇所(MCP の ft_launch の門と共有)。
+        // 順序は CoreSimulator 直叩き → devicectl → simctl(サンドボックスの子は直叩きできない = FT_SIMULATOR_CONTROL=simctl)
+        switch InstalledAppCheck.simulatorInstallVerdict(udid: udid, bundleID: bundleID) {
+        case .installed:
             confirmedInstalled.insert(bundleID)
-            return
-        }
-        let container: Shell.Result
-        do {
-            container = try Shell.run(["xcrun", "simctl", "get_app_container", udid, bundleID])
-        } catch {
-            throw LaunchPreflightError.checkFailed(bundleID: bundleID, detail: "\(error)")
-        }
-        guard container.status == 0,
-              !container.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        case .notInstalled:
             throw LaunchPreflightError.appNotInstalled(bundleID: bundleID, udid: udid)
+        case .unknown(let detail):
+            throw LaunchPreflightError.checkFailed(bundleID: bundleID, detail: detail)
         }
-        confirmedInstalled.insert(bundleID)
     }
     public func openAppSwitcher() async throws { try await base.openAppSwitcher() }
     public func home() async throws { try await base.home() }

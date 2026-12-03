@@ -29,7 +29,7 @@ final class PhotoLibraryMediaTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
     private var context: SimctlPolicy.Context {
-        SimctlPolicy.Context(udid: "UDID-1", deviceName: "iPhone", toolRoots: [], childWritableRoots: [],
+        SimctlPolicy.Context(udid: "UDID-1", deviceName: "iPhone", physical: false, toolRoots: [], childWritableRoots: [],
                              serial: "emulator-5554", adbPath: "/parent/adb",
                              datasetRoots: [project + "/dataset", machineDataset])
     }
@@ -111,7 +111,7 @@ final class PhotoLibraryMediaTests: XCTestCase {
 
     func testSimctlAddMediaIsPinnedToTheCheckedRealPath() {
         let link = project + "/dataset/inner.png"
-        let pinned = BrokerPolicy.pinned(["xcrun", "simctl", "addmedia", "UDID-1", link], outputDirectory: NSTemporaryDirectory())
+        let pinned = BrokerPolicy.pinned(["xcrun", "simctl", "addmedia", "UDID-1", link], outputDirectory: NSTemporaryDirectory(), physical: false)
         XCTAssertEqual(pinned.argv.last, ScenarioSandbox.canonicalPath(project + "/dataset/img/a.png"))
     }
 
@@ -178,7 +178,7 @@ final class PhotoLibraryMediaTests: XCTestCase {
     func testAdbPushIsPinnedToTheCheckedRealPath() {
         let link = project + "/dataset/inner.png"
         let pinned = BrokerPolicy.pinned(["/any/adb", "-s", "emulator-5554", "push", link, "/sdcard/Pictures/inner.png"],
-                                         outputDirectory: NSTemporaryDirectory())
+                                         outputDirectory: NSTemporaryDirectory(), physical: false)
         XCTAssertEqual(pinned.argv[4], ScenarioSandbox.canonicalPath(project + "/dataset/img/a.png"))
         XCTAssertEqual(pinned.argv[5], "/sdcard/Pictures/inner.png")
     }

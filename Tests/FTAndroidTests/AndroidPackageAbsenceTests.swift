@@ -29,7 +29,7 @@ final class AndroidPackageAbsenceTests: XCTestCase {
 
     /// サンドボックスの中の adb は表の形だけ通る: 組み立てた形が表に載っていること(`pm path` は載っていない)
     func testQueryShapeIsAllowedBySandboxPolicyAndPmPathIsNot() {
-        let context = SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [], childWritableRoots: [],
+        let context = SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: [],
                                            serial: "emulator-5554", adbPath: "/parent/adb")
         XCTAssertNil(AdbPolicy.check(["-s", "emulator-5554", "shell", "pm", "list", "packages", pkg], context: context))
         XCTAssertNotNil(AdbPolicy.check(["-s", "emulator-5554", "shell", "pm", "path", pkg], context: context))

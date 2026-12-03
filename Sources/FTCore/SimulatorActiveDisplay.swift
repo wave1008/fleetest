@@ -60,13 +60,19 @@ public enum SimulatorActiveDisplay {
         resolve(udid: udid).map { ["--display=\($0.displayID)"] } ?? []
     }
 
-    /// `simctl io screenshot`。**まず画面を指定せずに撮り、失敗したときだけ**表示中の画面を引いて撮り直す
-    /// (単画面の機種は devicectl を1度も呼ばない)。fold の開閉にも毎回追従する
-    public static func simctlScreenshot(udid: String, path: String, timeout: Double) -> Shell.Result? {
-        let first = try? Shell.run(["xcrun", "simctl", "io", udid, "screenshot", path], timeout: timeout)
+    /// 撮影。**まず devicectl**(simctl 0.83 → 0.50 秒・7台同時の中央値)で撮り、**失敗したら種類を問わず simctl へ倒す**
+    /// (読むだけで副作用が無い)。devicectl が撮れたときは表示中の画面の問い合わせを撃たない。
+    /// 倒れた先は従来と同じ: 表示中の画面を引いて(`resolve` = 問い合わせ1回)複数画面なら `simctl io --display=`、
+    /// 引けない・単画面なら指定なしの simctl を1回。fold の開閉にも毎回追従する。
+    /// 複数画面(iPhone Duo)で devicectl が何を撮るかは未確認(PT-13)。
+    /// 時間切れは段ごとに `timeout` なので、最悪は devicectl・問い合わせ・simctl の和になる(呼び手が外から予算で切る)。
+    /// 子(サンドボックス)からは撃たない(`DevicectlPolicy` に `capture screenshot` は無い。親だけ)
+    public static func screenshot(udid: String, path: String, timeout: Double) -> Shell.Result? {
+        let first = try? Shell.run(
+            ["xcrun", "devicectl", "device", "capture", "screenshot", "--device", udid, "-q", "--destination", path],
+            timeout: timeout)
         if let first, first.status == 0 { return first }
         let display = simctlIOArguments(udid: udid)
-        guard !display.isEmpty else { return first }
         return try? Shell.run(["xcrun", "simctl", "io", udid, "screenshot"] + display + [path], timeout: timeout)
     }
 }

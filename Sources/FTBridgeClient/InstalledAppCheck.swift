@@ -62,11 +62,30 @@ public enum InstalledAppCheck {
     }
 
     /// udid が分かっているときの判定(`deviceName:` 版と違い名前の曖昧さが無いので即断定できる)。
-    /// **run 側(`LaunchPreflightDriver.ensureInstalled`)と同じ順序**: CoreSimulator 直叩き
-    /// (ほぼ0ms)優先・利用不能なら simctl get_app_container へフォールバック
+    /// run の起動前の検査(`LaunchPreflightDriver.ensureInstalled`)もこれを呼ぶ(判定は1箇所)。順序: CoreSimulator 直叩き(ほぼ0ms)→
+    /// devicectl `info apps`(サンドボックスの子は直叩きできない。simctl 0.57 → 0.16 秒・7台同時の中央値 = PT-13)→
+    /// devicectl が「デバイスを知らない」ときだけ simctl get_app_container。devicectl の他の失敗・読めない出力は `.unknown`
     public static func simulatorInstallVerdict(udid: String, bundleID: String) -> InstallVerdict {
         if let installed = CoreSimAppControl.isInstalled(udid: udid, bundleID: bundleID) {
             return installed ? .installed : .notInstalled
+        }
+        // **コマンド形は固定**(`DevicectlPolicy` の許可表と1対1)。`--include-all-apps` を外さない ——
+        // 無いと開発者が入れたアプリしか返さず、設定(com.apple.Preferences)等のシステムアプリが0件 = 「入っていない」になる(Xcode 27.2 で実測)
+        guard let apps = try? Shell.run([
+            "xcrun", "devicectl", "device", "info", "apps", "--device", udid, "-q", "--include-all-apps",
+            "--bundle-id", bundleID, "--json-output", "-",
+        ], timeout: containerQueryTimeoutSeconds) else {
+            return .unknown("devicectl device info apps failed for \(udid)")
+        }
+        if apps.status == 0 {
+            // 0件と1件はどちらも exit 0。読めなければ入っていないと決めない
+            guard let installed = DevicectlErrorDomains.installedAppCount(fromInfoAppsJSON: apps.output, bundleID: bundleID) else {
+                return .unknown("devicectl device info apps: could not read the app list: \(apps.tail)")
+            }
+            return installed ? .installed : .notInstalled
+        }
+        guard DevicectlErrorDomains.indicatesUnknownDevice(apps.output) else {
+            return .unknown("devicectl device info apps failed: \(apps.tail)")
         }
         guard let result = try? Shell.run(
             ["xcrun", "simctl", "get_app_container", udid, bundleID], timeout: containerQueryTimeoutSeconds) else {

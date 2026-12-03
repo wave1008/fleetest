@@ -915,9 +915,9 @@ ghost を検出しておきながら**1本も送らずにそのままタップ**
   (gRPC を話すのは Swift だけ。拡張の凍結修復も `fleetest api repair-display` 経由でここを通るため、
   この環境変数1つで両方効く)。挙動差の切り分けはまずこれ。
   **iOS も同様に CoreSimulator 直叩きが既定**(DS-16.4)で、
-  **`FT_SIMULATOR_CONTROL=simctl`** が殺しスイッチ。対象は**列挙だけでなく
-  アプリ起動と未インストール検査も**(2026-08-02 拡張)なので、
-  「launch がおかしい」ときもこれ1つで simctl 経路と比較できる
+  **`FT_SIMULATOR_CONTROL=simctl`** が殺しスイッチ。列挙は simctl へ戻るが、**アプリ起動と未インストール検査は
+  直叩きを止めると devicectl へ進む**(simctl へ倒れるのは devicectl が「デバイスを知らない」ときだけ = PT-13)ので、
+  「launch がおかしい」ときに比べられるのは直叩きと devicectl
 - **run が遅くなったら負荷トリアージを先に**: ① `top` で qemu の空転(劣化個体はアイドルでも
   ~73%/デバイス消費しホスト全体を遅くする)② run 同梱の `host-metrics.ndjson`(遅い run だけ CPU 飽和
   していれば環境要因)。Spotlight/mediaanalysisd のインデックスストームは CPU 数百%でも run を

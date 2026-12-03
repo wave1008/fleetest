@@ -16,6 +16,38 @@ enum DevicectlErrorDomains {
         return found
     }
 
+    /// CoreDevice のエラードメインと「デバイスを知らない」のコード(一度も起動していない Simulator 等。Xcode 27.2 で実測)
+    static let coreDeviceDomain = "com.apple.dt.CoreDeviceError"
+    static let unknownDeviceCode = 1000
+
+    /// devicectl の出力が「CoreDevice がそのデバイスを知らない」= **何も届いていないと確定している**失敗か。
+    /// 説明文(`The specified device was not found`)の一致では決めない。**最上位のエラーだけ**のドメインとコードで決める
+    /// (下位のエラーに 1000 が入れ子で出ただけで「届いていない」と読むと、届いた起動を撃ち直す = DR-136):
+    /// 標準エラーの最初の `(<ドメイン> error <コード> (0x…))` か、JSON の最上位の `error` の `domain` と `code`(Xcode 27.2 で実測した形)
+    static func indicatesUnknownDevice(_ output: String) -> Bool {
+        if let first = output.range(of: #"\([^\s()]+ error -?[0-9]+ \(0x"#, options: .regularExpression) {
+            return output[first] == "(\(coreDeviceDomain) error \(unknownDeviceCode) (0x"
+        }
+        guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
+              let data = String(output[start...end]).data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = root["error"] as? [String: Any] else { return false }
+        return error["domain"] as? String == coreDeviceDomain && (error["code"] as? NSNumber)?.intValue == unknownDeviceCode
+    }
+
+    /// `devicectl device info apps --include-all-apps --bundle-id <bid> --json-output -` の標準出力 → 入っているか。
+    /// `result.apps` に `bundleIdentifier` が `bundleID` と一致する要素があれば true・0件なら false。
+    /// 読めない・要素はあるのにどれも一致しない(絞り込みの意味が版で変わった)なら nil(入っている/いないを決めない)
+    static func installedAppCount(fromInfoAppsJSON output: String, bundleID: String) -> Bool? {
+        guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
+              let data = String(output[start...end]).data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = root["result"] as? [String: Any],
+              let apps = result["apps"] as? [Any] else { return nil }
+        if apps.isEmpty { return false }
+        return apps.contains { ($0 as? [String: Any])?["bundleIdentifier"] as? String == bundleID } ? true : nil
+    }
+
     static func indicatesNotInstalled(_ output: String) -> Bool { domains(in: output).contains(containerLookup) }
 
     private static func collect(_ node: Any, into found: inout Set<String>) {

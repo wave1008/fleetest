@@ -739,6 +739,7 @@ public enum ScenarioSandbox {
     static func brokerContext(_ scope: Scope, connection: DriverConnection?) throws -> SimctlPolicy.Context {
         SimctlPolicy.Context(
             udid: connection?.udid, deviceName: connection?.deviceName,
+            physical: connection?.physical ?? false,
             toolRoots: scope.stateRoots,
             childWritableRoots: ["/dev"] + writablePaths(scope).map(canonicalPath),
             // 子が書ける場所からの install を断る判定なので、広い側(全 Simulator)で断る

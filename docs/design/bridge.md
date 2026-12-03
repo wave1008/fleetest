@@ -1301,12 +1301,14 @@ CoreSimulator.framework を直接叩き、`SimulatorCatalog.devices()` が直叩
   HID 注入バイパスは評価済み不採用(backboardd クラッシュ)・再提案しない(DR-158)
 
 **適用範囲は列挙だけではない**。シナリオ毎に1回走る simctl 往復2つも
-同じ作法で置き換えている(`CoreSimAppControl` が振り分け。殺しスイッチは同じ `FT_SIMULATOR_CONTROL=simctl`):
+同じ作法で置き換えている(`CoreSimAppControl` が振り分け。殺しスイッチは同じ `FT_SIMULATOR_CONTROL=simctl`)。
+直叩きが使えない(サンドボックスの子・殺しスイッチ)ときの次点は devicectl で、simctl へ倒れるのは devicectl が
+「デバイスを知らない」(CoreDeviceError 1000)と答えたときだけ(他の失敗は撃ち直さない = DR-136。所要は PT-13):
 
-| 置き換え | 旧 | 新(CoreSimulator) |
-|---|---|---|
-| アプリ起動 | `simctl launch --terminate-running-process` | `launchApplicationWithID:options:error:` |
-| 未インストール検査 | `simctl get_app_container` | `applicationIsInstalled:type:error:` |
+| 置き換え | 旧 | 新(CoreSimulator) | 次点(devicectl) |
+|---|---|---|---|
+| アプリ起動 | `simctl launch --terminate-running-process` | `launchApplicationWithID:options:error:` | in-app の注入起動(`InAppLauncher`)だけ `device process launch --terminate-existing --environment-variables`。xcuitest モードの高速起動(`FastLaunchDriver`)は simctl のまま(devicectl で回帰に起動の赤が出た = PT-13) |
+| 未インストール検査 | `simctl get_app_container` | `applicationIsInstalled:type:error:` | `device info apps --include-all-apps --bundle-id` |
 
 - **launch の環境変数は接頭辞が違う**。simctl は `SIMCTL_CHILD_` を剥がして子へ渡すが、
   CoreSimulator の `options["environment"]` は**接頭辞なし**で渡す。剥がし忘れると

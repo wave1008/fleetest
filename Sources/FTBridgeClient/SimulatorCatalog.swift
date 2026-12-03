@@ -62,8 +62,8 @@ public enum SimulatorCatalogError: Error, LocalizedError {
 public enum SimulatorCatalog {
 
     /// simctl の締切(秒)。`api monitor` の既定周期 2 秒のループから呼ばれるので、CoreSimulatorService
-    /// が凍った simctl に無期限に握らせない。値はモニターが simctl screenshot に置く 15 秒
-    /// (ApiMonitorCommand.simctlScreenshot。実測 1.7 秒の混雑時の伸び)と同じ。
+    /// が凍った simctl に無期限に握らせない。値はモニターが Simulator の撮影に置く 15 秒
+    /// (ApiMonitorCommand.simulatorScreenshot。実測 1.7 秒の混雑時の伸び)と同じ。
     /// 尽きると Shell が子を kill して `ShellError.timedOut` を投げる = 呼び出し側は simctl 失敗と
     /// 同じ扱い(モニターは `try?` で空一覧、供給はコマンド名入りのエラーで落ちる)
     public static let simctlTimeoutSeconds: Double = 15

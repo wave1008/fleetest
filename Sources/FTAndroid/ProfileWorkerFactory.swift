@@ -640,7 +640,7 @@ public enum ProfileWorkerFactory {
                 _ = try? Shell.run(["xcrun", "simctl", "launch", udid, bundleID], timeout: 20)
             }
         }
-        guard let result = SimulatorActiveDisplay.simctlScreenshot(udid: udid, path: path, timeout: 25),
+        guard let result = SimulatorActiveDisplay.screenshot(udid: udid, path: path, timeout: 25),
               result.status == 0 else { return nil }
         return try? Data(contentsOf: URL(fileURLWithPath: path))
     }

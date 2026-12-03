@@ -1390,7 +1390,7 @@ enum MonitorError: Error, LocalizedError {
     /// ブリッジのポートも撮れる udid/serial も無い(ブリッジ無しの実機・serial 未解決)
     case noEndpoint
     /// `simctl io screenshot` が失敗した、または 15 秒で切った(run に使われて混んでいる形が典型)
-    case simctlScreenshotFailed(udid: String)
+    case simulatorScreenshotFailed(udid: String)
     /// adb 実行ファイルが見つからない(AndroidDriver.findADB() 参照)
     case adbNotFound
     /// `adb exec-out screencap -p` が失敗した、または締切で切った
@@ -1402,12 +1402,13 @@ enum MonitorError: Error, LocalizedError {
         case .noEndpoint:
             return "no bridge port and no capturable device id"
                 + " (a physical device without a bridge, or an unresolved Android serial)"
-        case .simctlScreenshotFailed(let udid):
+        case .simulatorScreenshotFailed(let udid):
             // **事実だけ言う** —— 混んでいる理由はここからは分からない(run・一括起動・詰まった
             // simctl のどれかは断定できない)。起こりうる原因だけを候補として並べる
-            return "`simctl io screenshot` failed or did not return within 15 s (\(udid))."
-                + " Something else is holding the simulator (a run, a bulk start/stop, or a stuck"
-                + " simctl); the connection is kept and the next cycle retries"
+            return "The simulator screenshot (`devicectl device capture screenshot`, then `simctl io screenshot`)"
+                + " failed or did not return within 15 s each (\(udid))."
+                + " Something else may be holding the simulator (a run, a bulk start/stop, or a stuck"
+                + " devicectl/simctl); the connection is kept and the next cycle retries"
         case .adbNotFound:
             return "adb not found (set ANDROID_HOME)"
         case .androidScreencapFailed(let serial):

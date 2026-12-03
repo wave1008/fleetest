@@ -88,7 +88,10 @@ public final class FastLaunchDriver: AppDriver {
     /// CoreSimulator 直叩き優先(simctl launch 883〜909ms → ほぼ0ms・実測)。
     /// **フォールバックするのは「シムが使えない」ときだけ**(nil)。起動そのものの失敗は投げる
     /// (simctl で撃ち直しても同じ結果になり、本物の失敗を隠して二重に時間を使うだけ)。
-    /// 強制的に simctl へ戻すには FT_SIMULATOR_CONTROL=simctl
+    /// 強制的に simctl へ戻すには FT_SIMULATOR_CONTROL=simctl。
+    /// **次点を devicectl にしない**(InAppLauncher とは違う): devicectl `process launch --terminate-existing` で回帰を回すと、
+    /// xcuitest モードの起動が `CoreDeviceError 10004`(pid を取れない・アプリは動いていない)で2回赤になった
+    /// (simctl の頃は過去 13 回の回帰で起動の赤 0。原因は未解明 = PT-13)
     private func launchViaCoreSimOrSimctl(bundleID: String) throws {
         if let result = CoreSimAppControl.launch(
             udid: udid, bundleID: bundleID, environment: [:], terminateRunningProcess: true) {

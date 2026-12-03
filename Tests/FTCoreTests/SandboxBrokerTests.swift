@@ -25,7 +25,7 @@ final class SimctlPolicyTests: XCTestCase {
 
     private var context: SimctlPolicy.Context {
         SimctlPolicy.Context(
-            udid: "UDID-1", deviceName: "iPhone A", toolRoots: [path("tool")],
+            udid: "UDID-1", deviceName: "iPhone A", physical: false, toolRoots: [path("tool")],
             childWritableRoots: [ScenarioSandbox.canonicalPath(path("writable"))],
             childWritablePattern: "^/nonexistent-ft/Devices/[^/]+/data/")
     }
@@ -187,7 +187,7 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
 
     private func makeBroker(_ recorder: Recorder) throws -> SandboxBroker {
         try SandboxBroker(
-            context: SimctlPolicy.Context(udid: "UDID-1", deviceName: nil, toolRoots: [], childWritableRoots: []),
+            context: SimctlPolicy.Context(udid: "UDID-1", deviceName: nil, physical: false, toolRoots: [], childWritableRoots: []),
             directory: NSTemporaryDirectory(),
             execute: { argv, _, stdin in
                 recorder.record(argv)
@@ -240,7 +240,7 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
         try fm.createSymbolicLink(at: base.appendingPathComponent("link"), withDestinationURL: base.appendingPathComponent("real"))
         let link = base.appendingPathComponent("link").path
         let real = ScenarioSandbox.canonicalPath(base.appendingPathComponent("real").path)
-        func pinned(_ argv: [String]) -> [String] { BrokerPolicy.pinned(argv, outputDirectory: "/out").argv }
+        func pinned(_ argv: [String]) -> [String] { BrokerPolicy.pinned(argv, outputDirectory: "/out", physical: false).argv }
 
         XCTAssertEqual(pinned(["xcrun", "simctl", "install", "UDID-1", link + "/App.app"]).last, real + "/App.app")
         XCTAssertEqual(pinned(["SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=" + link + "/lib.dylib", "xcrun", "simctl", "launch",
@@ -265,7 +265,7 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
         defer { try? fm.removeItem(at: childDir) }
         let recorder = Recorder()
         let broker = try SandboxBroker(
-            context: SimctlPolicy.Context(udid: "PHONE-1", deviceName: nil, toolRoots: [],
+            context: SimctlPolicy.Context(udid: "PHONE-1", deviceName: nil, physical: true, toolRoots: [],
                                           childWritableRoots: [ScenarioSandbox.canonicalPath(childDir.path)]),
             directory: NSTemporaryDirectory(),
             execute: { argv, _, _ in
@@ -318,7 +318,7 @@ final class DevicectlPolicyTests: XCTestCase {
     private let writable = ScenarioSandbox.canonicalPath(NSTemporaryDirectory()) + "/ft-devicectl-writable"
 
     private var context: SimctlPolicy.Context {
-        SimctlPolicy.Context(udid: "PHONE-1", deviceName: nil, toolRoots: [], childWritableRoots: [writable])
+        SimctlPolicy.Context(udid: "PHONE-1", deviceName: nil, physical: true, toolRoots: [], childWritableRoots: [writable])
     }
 
     private func refusal(_ arguments: [String]) -> String? {
@@ -442,8 +442,13 @@ final class DevicectlPolicyTests: XCTestCase {
                 }
             }
         }
+        // 親だけが撃つ形(子からは断る = 許可表に足さない)。呼び手は凍結の確認・モニター・run 前の点検
+        let parentOnly: Set<String> = ["device capture screenshot"]
+        for shape in parentOnly {
+            XCTAssertNotNil(refusal(shape.split(separator: " ").map(String.init) + ["--device", "PHONE-1"]), shape)
+        }
         XCTAssertGreaterThanOrEqual(found.count, 8, "the scan did not reach the devicectl call sites")
-        XCTAssertEqual(found.filter { !known.contains($0) }, [])
+        XCTAssertEqual(found.filter { !known.contains($0) && !parentOnly.contains($0) }, [])
     }
 
     /// 代行した外部コマンドが時間切れになったら、その事実(時間切れ・秒・コマンド)を子へ返す。

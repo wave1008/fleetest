@@ -2,7 +2,7 @@
 
 | 種別 | 範囲 | 読む場面 | 扱わないこと |
 |---|---|---|---|
-| 記録 | 個別の実測(ブラウザ DOM・実機 iOS の tap・xcuitest のスクロール探索)とドライバ改良の A/B 再計測・表示設定と devicectl / simctl の所要(PT-9〜13) | 過去の実測を確かめるとき | 調整ノブと現在の既定(→ [guide.md](guide.md)) |
+| 記録 | 個別の実測(ブラウザ DOM・実機 iOS の tap・xcuitest のスクロール探索)とドライバ改良の A/B 再計測・表示設定と devicectl / simctl の所要・シナリオ1本あたりの固定費の内訳(PT-9〜14) | 過去の実測を確かめるとき | 調整ノブと現在の既定(→ [guide.md](guide.md)) |
 
 現在の仕様ではない。日付はその時点のもの。
 
@@ -210,3 +210,101 @@ Android Emulator(API 37)・Pixel 4a(API 33・USB)。**静かな機械で1台ず�
   launch の内訳は PT-3)。止める操作は pid が要るので差が無い。
 - 撮影は `SimulatorActiveDisplay` が画面の選択(iPhone Duo の複数の画面)を `simctl io` の引数で渡しているので、`devicectl` で同じ
   選択ができるかを先に確かめる。
+
+**追試(2026-12-03。M2 Ultra・Xcode 27.2・iPhone 18 Pro の Simulator・iOS 27.2・モニター停止・回帰の直後で load 7〜26)**。
+同じ台へ置き換え前と置き換え先を**交互に**撃ち(1回目は捨てる)、1台 = 10 回ずつ / 7台同時 = 各台 6 回ずつ(計 42)。中央値(7台同時は p90・最大も):
+
+| 操作 | 置き換え前 | 置き換え先 | 1台 | 7台同時 |
+|---|---|---|---|---|
+| 撮影 | `simctl io screenshot` | `devicectl device capture screenshot --destination` | 0.75 → 0.47 | 0.83 / 0.89 / 0.94 → 0.50 / 0.53 / 0.53 |
+| アプリの生死 | `simctl spawn launchctl list` | Mac の `ps -axo pid=,comm=`(パスに udid と `.app/`) | 0.66 → 0.18 | 0.78 / 0.81 / 0.84 → 0.28 / 0.30 / 0.30 |
+| インストール済みか | `simctl get_app_container` | `devicectl device info apps --include-all-apps --bundle-id` | 0.49 → 0.14 | 0.57 / 0.58 / 0.62 → 0.16 / 0.17 / 0.17 |
+| アプリの一覧 | `simctl listapps` | `devicectl device info apps` | 0.48 → 0.14 | — |
+| in-app 注入の起動(コマンド) | `simctl launch --terminate-running-process`(`SIMCTL_CHILD_*`) | `devicectl device process launch --terminate-existing -e <JSON>` | 0.58 → 0.23 | 1.05 / 1.24 / 1.35 → 0.54 / 0.64 / 0.72 |
+| 同上(撃ってから `/status` が ready まで) | | | 2.68 → 2.35 | 3.31 → 2.81 |
+| URL を開く | `simctl openurl` | `devicectl device process openURL` | 0.45 → 0.14 | 0.57 / 0.60 / 1.00 → 0.18 / 0.19 / 0.20 |
+
+- **`devicectl` の注入起動は Simulator で効く**: `-e` の JSON で渡した `DYLD_INSERT_LIBRARIES` / `FT_PORT` / `FT_OWNER_REPO` が届き、
+  in-app ブリッジが ready・`ownerRepo` も一致した(42 回すべて)。
+- **Simulator に対する `devicectl device info processes` は使えない**: Mac 全体の pid だけ(名前・実行ファイル無し。約 3,900 件)を返し、
+  どのアプリが生きているかを言えない(所要も `launchctl list` と同等)。上の表(11/22)の 0.27 秒は所要だけで中身を見ていなかった。
+  生死の置き換え先は Mac の `ps`(Simulator のアプリは Mac のプロセス)。止める操作の pid もここからは取れない。
+- **`devicectl list devices` は Simulator を全部は返さない**(`simctl` の 30 台に対し、実機を含めて 26 件)。一覧は置き換えない。
+- 置き換え前の「起動・起動前の検査は既に CoreSimulator を直接呼んでいる」は**シナリオの子では成り立たない**: サンドボックスの子は
+  `FT_SIMULATOR_CONTROL=simctl`(`ScenarioHost+Sandbox`)で直叩きを止め、broker が親で `xcrun simctl` を起こす。
+  inapp-boost モードの子は起動のたびに注入起動(`InAppLauncher`)を1回払う。xcuitest モード(と inapp-boost で別のアプリを駆る分岐)の子は、
+  高速起動(`FastLaunchDriver`)に加えて起動前のインストール確認(`LaunchPreflightDriver`。子のプロセスの中でしか覚えない)を
+  シナリオごとに1回払う(コード上。inapp-boost の run で `get_app_container` が子から出ないことは下の陽性対照で確かめた)。
+- `devicectl device info apps --bundle-id <bid> --json-output -` は、入っていれば `result.apps` が1件・入っていなければ0件で、どちらも exit 0。
+  **`--include-all-apps` が無いと開発者が入れたアプリしか返さない**(設定 `com.apple.Preferences`・Safari が0件 = 「入っていない」と誤る。
+  2回目のレビューで見つかった)。置き換えには `--include-all-apps` を付ける。付けても所要は同じ(1台・load 10・交互に10回の中央値:
+  `simctl get_app_container` 0.54 / `--include-all-apps` 付き 0.14 / 無し 0.14)。
+- devicectl が知らない Simulator を指定すると、`launch` も `capture screenshot` も exit 1 で
+  `ERROR: The specified device was not found. … (com.apple.dt.CoreDeviceError error 1000 (0x3E8))`。知らないのは一度も起動していない
+  既定の Simulator 8台(全部 Shutdown)で、起動中の台は全部載っていた。
+- **空の環境変数 `--environment-variables '{}'` は断られる**(exit 64・`Unable to decode environment variables`)。渡す変数が無い起動
+  (xcuitest モードの高速起動)は欄ごと省く。置き換えた版で xcuitest モードを回したとき4本すべてがこれで赤になり、省く形にして
+  4/4 → 3/3 が緑。子から `devicectl device process launch … --terminate-existing <bid> -q` が5回・`info apps --bundle-id` が2回出て(この時点では `--include-all-apps` 無し)、
+  子からの `simctl launch` / `get_app_container` は出なかった(`pgrep` を休まず回した陽性対照。`get_app_container` は親の供給時の分だけ)。
+  起動のコマンドの所要(結果の `actionMs`)は 1台ずつ・負荷なしで 0.17〜0.21 秒。
+- **回帰(2026-12-03 14:17。全マシン・`--ios-xcuitest` 付き・iOS の起動 約1,000回)での効果と、戻したもの**:
+  - 起動のコマンドの所要(結果の `actionMs`・全マシンの中央値 / p90)。置き換え前の回帰3回(12/2 23:12・12/3 10:42・12:59)と比べて:
+    inapp-boost 0.79〜0.88 / 1.09〜1.17 → 0.38 / 0.45、xcuitest 0.73 / 1.05 → 0.36 / 0.45。
+    launchApp 全体(起動後の準備の待ちを含む)は inapp-boost 3.11〜3.51 → 3.00、xcuitest 3.94 → 3.21(xcuitest の比較元は1回)。
+  - 回帰全体の所要は縮まなかった(段2 1,863 秒。`--ios-xcuitest` 付きの過去3回は 1,574〜1,631 秒)。この回は手元の E2EY-CMP の
+    xcuitest で6台が真っ白の画面で外れて起こし直しを待ち、手元の load が 137〜158 まで上がった。所要の差を置き換えに帰せない。
+  - **xcuitest モードの高速起動(環境変数なし)で `CoreDeviceError 10004`**(`The process identifier of the launched application could not
+    be determined. It may have already terminated.`)が2回出て、そのシナリオが起動で赤(E2E-RN・E2EY-Flutter。失敗時の絵はホーム画面 =
+    アプリは動いていない)。simctl の頃の回帰13回(12/1〜12/3)では起動の赤は0回。inapp-boost の注入起動(同じ回で約1,000回)には出ていない。
+    SwiftUI の SUT へ9台同時に20回ずつ(計180回)起こし直しても再現せず、原因は分からない。**高速起動だけ simctl に戻した**
+    (注入起動・インストール確認・撮影は devicectl のまま)。
+  - 戻した版の回帰(同日 15:04。同じ条件): 起動のコマンドは inapp-boost 0.37 / 0.68(p90)・xcuitest 0.74 / 0.90(simctl に戻った)。
+    launchApp 全体は inapp-boost 2.92・xcuitest 3.47。`CoreDeviceError 10004` は0回。シナリオの所要の合計は置き換え前の
+    `--ios-xcuitest` 付きの回(12/2 23:12)と比べて inapp-boost 6,570 → 6,308 秒・xcuitest 9,889 → 9,410 秒・Android 6,225 → 6,544 秒。
+    段2は 1,868 秒で縮まなかった: 開始時に Android の Emulator 18台と Simulator 6台が止まっていて起こし直し(過去の回帰では0台)、
+    対象ごとの最初のシナリオまでの準備の合計が 495 → 1,128 秒。止まっていた理由は調べていない。
+- devicectl で起こしたアプリも `simctl spawn launchctl list` に `UIKitApplication:<bundleID>[…]` の行で載る(simctl で起こしたときと同じ)。
+- `devicectl device capture screenshot` には画面を指定する `--display-unique-id` がある(iPhone Duo で使えるかは未確認)。
+- 未確認: iPhone Duo での撮影・iOS 27.2 より古い Simulator のランタイム。
+
+## PT-14 シナリオ1本あたりの固定費の内訳(2026-12-03 実測)
+
+**材料**: 2026-12-03 10:41 開始の `Scripts/regress.py`(4台の機械・24 対象・約 951 秒・runGroup `20261203-014222Z-8a284a28`)の結果 JSON
+(`scenarios/*.json`)とイベントログ(`events/*.ndjson`)。時刻の取れた 1166 本(iOS 585・Android 581。全部 inapp-boost / android)。
+
+**区間ごとの所要**(中央値・秒。「前の終了 → 次の起動」は同じワーカーで 60 秒未満の間隔だけ):
+
+| 区間 | 端の時刻 | iOS | Android |
+|---|---|---|---|
+| 前のシナリオの終了 → 次の子プロセスの起動 | `scenarioFinished` → サンドボックスの通知行 | **2.18**(平均 2.09・p90 2.73) | 0.36 |
+| 子の起動 → 表示条件の確認 → `scenarioStarted` | | 0.27 | 0.27 |
+| `scenarioStarted` → 最初のステップ | | 0.02 | 0.02 |
+| 冒頭の `launchApp` / `restartApp` | ステップの `durationMs` | **3.52**(p90 4.17) | 1.89 |
+| ペースの待ち(`deadlineExclusion`) | | 0(平均 0.49) | 0.20(平均 0.85) |
+| 最後のステップ → `scenarioFinished` | | 0.01 | 0.01 |
+
+- シナリオ1本の所要(`durationMs`)の中央値は 8.5 秒(iOS 8.9・Android 8.0)で、1本あたり約 5 秒が上の固定費。
+- 1194 本のうち 1114 本が `launchApp` で始まり、`launchApp` の合計は 3265 秒(全シナリオの所要の合計 12538 秒の 27%)。
+- 同じ回帰の run ごとの所要は、シナリオの区間の前(供給)が iOS で 7〜29 秒・Android で 3〜4 秒。
+
+**iOS だけがシナリオの境目で撃つもの**(`RunOrchestrator.runWorker` のループ。コード上):
+
+- シナリオの後: 表示の凍結の確認(`DisplayFreezeWatch.check` = `simctl io screenshot` を毎回1枚)。
+- 次のシナリオの前: ソフトキーボードの設定の書き直し(`keepSoftwareKeyboardShown` = `simctl spawn … defaults write`)と、残ったシステムアラートの照会
+  (XCUITest ブリッジの `GET /systemalert`)。
+- ランナーの測り直し(`RunnerMidRunRecheck`)は xcuitest モードだけで、inapp-boost では撃たない。
+
+**上の処理の単発の所要**(別のセッションの回帰の最中 = load average 17〜20。回帰が使っていない iPad Air 11-inch (M4) の Simulator・10 回):
+
+| 処理 | 中央値の目安 |
+|---|---|
+| `xcrun simctl io <udid> screenshot` | 2.0〜2.3 秒(xcrun を介さず simctl を直に起こしても 1.3〜2.1 秒) |
+| `xcrun simctl spawn <udid> defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false` | 0.9〜1.1 秒 |
+| `GET /systemalert`(XCUITest ブリッジ) | 0.03 秒 |
+| 何もしない `xcrun simctl help` | 0.6〜0.8 秒 |
+| `simctl getenv`(spawn の固定費の目安) | 0.7 秒 |
+
+- iPad の画面の大きさと負荷が回帰と違うので、上の2つの合計(約 3 秒)は回帰の境目の 2.18 秒と合わない。内訳の比率は推定に留まる。
+- 負荷の下では simctl を1回起こすだけで 0.6 秒以上かかる。
+- 10/6(サンドボックスの導入)より前の結果は保持期間で消えていて、導入の前後の `launchApp` の比較はできなかった
+  (残っている 10/18 以降の iOS inapp-boost の `launchApp` の日ごとの中央値は 2.9〜4.6 秒)。

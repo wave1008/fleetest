@@ -21,7 +21,7 @@ final class AdbPolicyTests: XCTestCase {
     private func path(_ sub: String) -> String { root.appendingPathComponent(sub).path }
 
     private var context: SimctlPolicy.Context {
-        SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [path("tool")],
+        SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [path("tool")],
                              childWritableRoots: [ScenarioSandbox.canonicalPath(path("writable"))],
                              serial: "emulator-5554", adbPath: "/parent/platform-tools/adb",
                              bundletool: ["/parent/bin/bundletool"])

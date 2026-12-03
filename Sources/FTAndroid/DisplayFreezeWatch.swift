@@ -205,11 +205,11 @@ public actor DisplayFreezeWatch {
         return nil
     }
 
-    /// OS 側の撮影(simctl io screenshot)。終了コードが 0 で中身があるときだけ返す
+    /// OS 側の撮影(devicectl → simctl io screenshot = `SimulatorActiveDisplay.screenshot`)。終了コードが 0 で中身があるときだけ返す
     static func simulatorScreenshot(udid: String, timeout: Double = captureBudgetSeconds) -> Data? {
         let path = TemporaryDirectory.url.appendingPathComponent("ft-display-freeze-\(udid)-\(UUID().uuidString).png").path
         defer { try? FileManager.default.removeItem(atPath: path) }
-        guard let result = SimulatorActiveDisplay.simctlScreenshot(udid: udid, path: path, timeout: timeout),
+        guard let result = SimulatorActiveDisplay.screenshot(udid: udid, path: path, timeout: timeout),
               result.status == 0,
               let data = try? Data(contentsOf: URL(fileURLWithPath: path)), !data.isEmpty else { return nil }
         return data

@@ -1,6 +1,7 @@
 // CoreSimulator 直叩き(FTCoreSimShim)によるアプリ起動/インストール確認。
 // SimulatorCatalog のデバイス列挙(simctl 567ms → 6ms)と同じ作法: シム利用不能/失敗時は
-// 呼び出し側が simctl へフォールバックする。殺しスイッチ: FT_SIMULATOR_CONTROL=simctl。
+// 呼び出し側が次の手段へ進む(起動・インストール確認は devicectl、それが「デバイスを知らない」ときだけ simctl)。
+// FT_SIMULATOR_CONTROL=simctl はこの直叩きを止めるだけ(simctl へ戻す口ではない)。
 
 import Foundation
 import FTCore

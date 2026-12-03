@@ -301,6 +301,7 @@ E2E では赤にならないが、書けないと**黙って効かなくなる**
 | 子が書ける場所からの `install` | 枠の中で作った実行物を Simulator で動かせる |
 | `launch` の環境変数のうち、決まった4つ以外 | 起動するアプリ(枠の外のプロセス)へ任意の環境を渡せる |
 | ツール本体の `InAppBridge/build/` 以外の `DYLD_INSERT_LIBRARIES` | 任意のライブラリを注入できる |
+| Simulator のレーンの `devicectl device process launch` の `--environment-variables`(JSON)で、上の2行に当たるもの | 同じ(Simulator の in-app の注入起動は devicectl が先 = PT-13。実機のレーンは注入先が端末の中の dylib なので検めない。実行の前に JSON の dylib を実体パスへ固定して作り直す) |
 
 `spawn` で残した形は、`launchctl list` と、`clearAppData` が消す前に撃つ `defaults delete <パス>`
 (パスはそのレーンの Simulator のアプリの容器の `Library/Preferences[/ByHost]/<ドメイン>` だけ。symlink を辿った実体で

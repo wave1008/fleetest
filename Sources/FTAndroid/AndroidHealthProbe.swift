@@ -24,8 +24,8 @@ public enum AndroidHealthProbe {
     static let metalErrorLogSizeCap = 5_000_000
 
     /// このプローブの adb 呼び出しの締切(秒)。`api monitor` の既定周期 2 秒のループから呼ばれるので、
-    /// wedge した adbd に無期限に握らせない。値はモニターが simctl screenshot に置く 15 秒
-    /// (ApiMonitorCommand.simctlScreenshot)と同じ。尽きると Shell が子を kill して
+    /// wedge した adbd に無期限に握らせない。値はモニターが Simulator の撮影に置く 15 秒
+    /// (ApiMonitorCommand.simulatorScreenshot)と同じ。尽きると Shell が子を kill して
     /// `ShellError.timedOut` を投げる = 各呼び出し側の `try?` が「取得できない」に倒す
     /// (プローブは判定スキップ・renderMode は nil・sleep/wake は次の周へ)
     public static let adbTimeoutSeconds: Double = 15

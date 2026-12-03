@@ -7,8 +7,8 @@ import XCTest
 
 final class DisplaySettingsSandboxPolicyTests: XCTestCase {
 
-    private let ios = SimctlPolicy.Context(udid: "LANE-UDID", deviceName: nil, toolRoots: [], childWritableRoots: [])
-    private let android = SimctlPolicy.Context(udid: nil, deviceName: nil, toolRoots: [], childWritableRoots: [],
+    private let ios = SimctlPolicy.Context(udid: "LANE-UDID", deviceName: nil, physical: true, toolRoots: [], childWritableRoots: [])
+    private let android = SimctlPolicy.Context(udid: nil, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: [],
                                                serial: "emulator-5554", adbPath: "/parent/adb")
 
     private func iosRefusal(_ argv: [String]) -> String? { BrokerPolicy.check(argv, context: ios)?.reason }
