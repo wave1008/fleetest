@@ -84,25 +84,25 @@ enum ScrollSearchVerdict {
         var pieces = [c]
         for hole in scope.frames { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
         guard let piece = pieces.filter({ $0.width >= 1 && $0.height >= 1 }).max(by: { area($0) < area($1) }) else { return nil }
-        guard let containerAncestors = LocatorResolver.keptAncestors(of: container.element, in: elements) else { return nil }
-        let lineage = Set(containerAncestors.map(\.ref) + [container.element.ref])
-        var modalRefs: [Int] = []
-        for e in elements where !lineage.contains(e.ref) {
-            guard let f = clipped(e.frame), scope.frames.contains(where: { ScrollGeometry.intersection($0, f) != nil }),
-                  let ancestors = LocatorResolver.keptAncestors(of: e, in: elements) else { continue }
-            if !ancestors.contains(where: { $0.ref == container.element.ref }) { modalRefs.append(e.ref) }
-        }
+        // 子孫 = preorder で容器の直後から keptDepth が容器以下になるまでの連続区間(keptAncestors は全要素の keptDepth を要る = 欠けたら nil)
+        guard let containerAncestors = LocatorResolver.keptAncestors(of: container.element, in: elements),
+              let start = elements.firstIndex(where: { $0.ref == container.element.ref }), let depth = elements[start].keptDepth else { return nil }
+        let descendants = elements[(start + 1)...].prefix { ($0.keptDepth ?? 0) > depth }
+        let lineage = Set(containerAncestors.map(\.ref) + [container.element.ref] + descendants.map(\.ref))
+        let modalRefs = elements.filter { e in
+            !lineage.contains(e.ref) && clipped(e.frame).map { f in scope.frames.contains { ScrollGeometry.intersection($0, f) != nil } } == true
+        }.map(\.ref)
         return (container.element, piece.centerX, piece.centerY, modalRefs)
     }
 
     /// 払う道筋の帯の縁の割合 = 探索が容器へ撃つ送りの余白の最小: 払い(`scrollPath` と同じ値 = ステップの指定か `FTScrollDefaults` の探索の既定を
-    /// `ScrollGeometry.clampMargin` で挟む)と遅いドラッグ(`StepExecutor.dragGestureMarginRatio`)。自己補正(`scaledMargins`)は余白を広げるだけなので
+    /// `ScrollGeometry.clampMargin` で挟む)と遅いドラッグ(`ScrollGeometry.searchDragMarginRatio`)。自己補正(`scaledMargins`)は余白を広げるだけなので
     /// 帯の内側に収まる。キーボードで詰める余白は呼び手がキーボード表示中に聞かないことで外す
     static func behindModalSwipeMargin(_ step: FlowStep, vertical: Bool) -> Double {
         ([FTSwipeIntent.search, .searchFling].flatMap { intent in
             [step.startMarginRatio ?? FTScrollDefaults.startMarginRatio(intent: intent, vertical: vertical),
              step.endMarginRatio ?? FTScrollDefaults.endMarginRatio(intent: intent, vertical: vertical)]
-        }.map(ScrollGeometry.clampMargin) + [StepExecutor.dragGestureMarginRatio]).min() ?? 0
+        }.map(ScrollGeometry.clampMargin) + [ScrollGeometry.searchDragMarginRatio]).min() ?? 0
     }
 
     /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届き、モーダルの中の要素のどれにも届かないと言い切れたか

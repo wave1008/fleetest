@@ -15,16 +15,13 @@ extension StepExecutor {
     /// **容器は画面と交差させる**(`ScrollGeometry.intersection` と同じ規則)。
     /// 交差を取らないと、画面からはみ出した容器で**画面外の座標を撃つ**ことになる
     /// (WebView が画面より高いときに起き得た。scrollFrame 側と規則を揃えた)
-    /// 探索の遅いドラッグ(寄せ・逆走査)の始点の、容器の縁からの余白の割合(モーダルの裏の帯 `ScrollSearchVerdict.behindModalSwipeMargin` も読む)
-    static let dragGestureMarginRatio = 0.15
-
     static func dragGesture(jump: Double, container rawContainer: FTRect,
                             viewport: FTRect? = nil, vertical: Bool = true)
         -> (fromX: Double, fromY: Double, toX: Double, toY: Double)? {
         let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
             ?? rawContainer
         let extent = vertical ? container.height : container.width
-        let margin = extent * dragGestureMarginRatio
+        let margin = extent * ScrollGeometry.searchDragMarginRatio
         let usable = extent - margin * 2
         // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
         // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
