@@ -298,7 +298,7 @@ extension MCPServer {
     }
 
     /// 覆い(`TapTargetGeometry.hitPointAvoidedCovers`)に中心を覆われた対象で、XCTest が覆いの外に選んだ押す点(DSL の `coveredTouchPlan` と同じ
-    /// `TapTargetGeometry.hitPointClearOfCovers`。OI-449・OI-216)。聞くのは覆いの疑いがある回だけ・iOS だけ。nil = 従来どおり。
+    /// `TapTargetGeometry.hitPointClearOfCovers`。OI-216)。聞くのは覆いの疑いがある回だけ・iOS だけ。nil = 従来どおり。
     /// 指の操作(ft_tap・ft_double_tap・ft_long_press・ft_drag の始点)だけが呼ぶ(欄は中心で操作する = DSL と同じ)
     func coverHitPointTouch(_ element: ElementInfo, in snapshot: SnapshotResponse, driver: AppDriver,
                             args: [String: Any]) async -> (x: Double, y: Double, note: String)? {

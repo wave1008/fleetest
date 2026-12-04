@@ -211,7 +211,7 @@ extension TapTargetGeometry {
     /// 覆い(`hitPointAvoidedCovers`)に中心を覆われた対象で、XCTest が覆いを避けて選んだ押す点。
     /// `hitPointAwayFromCentre` が返す点が**どの覆いの枠にも、系列の外の押せる要素(層を問わない)の枠にも入らない**ときだけ(入るなら nil = 従来どおり)。
     /// 実測(手元の Simulator・xcuitest): UIKit の view で描く画面(SwiftUI・RN)は覆いの外の点を返し、押すと対象が効いた(E2EY A13・E2EX-RN の
-    /// 貼り付く見出し)。自前描画(CMP・Flutter)は覆いが AX の当たり判定に載らず点は中心のまま = nil(OI-449・OI-216)
+    /// 貼り付く見出し)。自前描画(CMP・Flutter)は覆いが AX の当たり判定に載らず点は中心のまま = nil(OI-216)
     public static func hitPointClearOfCovers(_ detail: HitTestDetail, target: ElementInfo, covers: [FTRect],
                                              in elements: [ElementInfo]) -> (x: Double, y: Double)? {
         guard let point = hitPointAwayFromCentre(detail, target: target, in: elements),

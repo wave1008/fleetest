@@ -40,7 +40,7 @@ final class ModalIdlessElementsHintTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(StepExecutor.modalScopeHint(tree)).contains(clause))
     }
 
-    // OI-542: ラベルで指して見つからず、モーダルの枠の中にラベルの無い押せる要素(id だけ)があるとき id を挙げる
+    // ラベルで指して見つからず、モーダルの枠の中にラベルの無い押せる要素(id だけ)があるとき id を挙げる
     private let labelless = "the app reports no label for"
 
     func testLabelTargetWithLabellessClickablesInTheModalNamesTheirIds() throws {

@@ -28,9 +28,9 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 0 |  |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 1 | OI-559 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 35 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483・OI-498・OI-500・OI-502・OI-504・OI-505・OI-524・OI-526・OI-530・OI-542・OI-552・OI-555・OI-558 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 31 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-445・OI-448・OI-483・OI-498・OI-500・OI-502・OI-504・OI-505・OI-524・OI-526・OI-552・OI-555・OI-558 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 21 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450・OI-505・OI-506・OI-552 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 10 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-506 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 52 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466・OI-474・OI-480・OI-481・OI-482・OI-484・OI-504・OI-526 |
@@ -40,6 +40,19 @@
 ## 着手可
 
 ## 要測定
+
+### OI-559 スクロール探索で対象が最初の読みで木に居て見切れているとき、見切れの寄せ・先頭の縁の寄せのドラッグがモーダルの関所を通らずに撃たれる(モーダルを開いたまま始めた探索が、背面へ座標のドラッグ・枠なしの swipe を送りうる)
+- 状態: 推測
+- 確認: 93db3273f(2026-12-05)
+- 属性: 要測定
+- 運用: 要注意 — 条件が揃えば背面への誤った操作が黙って起こりうる(デバイスでは未再現)
+- 優先度: 中 — 誤った操作が静かに起こりうるが、条件(モーダルを開いたまま・対象が最初の読みで木に居て見切れ)が狭く未再現
+
+出典: モーダルの関所の外し(12/4 に直した)のレビュー(2026-12-05)で見つけた以前からの隙間。コードの読みだけ(デバイスで再現していない)
+- 観測(コードの読み): `Sources/FTCore/StepExecutor+ScrollSearch.swift` の探索ループで、対象が木に居て見切れている回(`isClippedByViewport(clipSubject` の周り)の見切れの寄せ(`clip-recovery-drag` / `clip-recovery-swipe`)と先頭の縁の寄せ(`leading-edge-nudge`)は、モーダルの関所(`modalGateRefusal(`。ループの後ろにあり `attempt == 0` で「最初の読みで対象に触れられない」ときだけ評価される)より前に撃たれる
+- 結果(推測): モーダル(シート・ダイアログ)を開いたまま始めた探索で、対象が背面に木で居て見切れていると、関所を通らずに座標のドラッグか枠なしの swipe が背面へ(あるいはモーダルを閉じる向きへ)送られうる
+- 未観測: デバイスでの再現(E2EY-iOS の A9 など、モーダルを開いたまま見切れた対象を最初の読みで木に持つ形)・実際に撃たれた寄せの軌跡
+- 次の一手: 先に再現できるかを測る(再現できなければ推測のまま直さない = MN-108)。再現したら、寄せ・縁の寄せを撃つ前にも `modalGateRefusal` と同じ判定を通す
 
 ## 要判断
 
@@ -64,7 +77,7 @@
   (`#txt_collapse_header` が `16,122 123x28` → `16,200 157x36`)、戻した行 `0,189` が再び帯の裏に入って赤 = 位置を戻す直しでは届かない
 - 直しとの関係(2026-12-04): 空打ちの後に流れて帯の下に入った行の直し(文字の子が潰れた・消えた行も戻す = `SettleDriftClip.textLost`)は、この画面でも 10 回中 2 回動くが緑にはならない(直した後 1/10 緑)。
   塗り順の無い木で帯の文字の枠から手前を補う直しは入れない(fm-occlusion.md の規律・OI-170)
-- 次の一手: 撃つ点の当たり判定(XCUITest の `hitTest` / `isHittable` の照会)か、撃った後の画面の変化で確かめる材料をデバイスから取る。それまでは据え置き
+- 次の一手(2026-12-04 の精査(コードの読み)で訂正): 点の照会は使えない — XCUITest の `isHittable` は OI-216 で見出しの下の行にも true を返すと測定済み・`/hittable` の `hitPoint` も CMP は中心のまま(2026-12-04 実測・E2EY-CMP の A13)。残る道は、ランナーの生の AX で帯が要素として在るかの測定(`BridgeRouter+Snapshot.swift` は id の無い `other` を捨てている)か、OCR の門を「枠に重なる」へ広げる案(ユーザー判断)。それまでは据え置き
 - 検証の所要(2026-12-04): SE3 実機 10 回・約 4 分(1 回約 25 秒)
 
 ### OI-526 横向きの Android の Flutter の複数行の欄で、`pressEnter()` はキーイベントへ回って通るのに、直後のセレクタなしの `type("e")` が「no-input-focus」で赤になる(欄の入力接続は生きたまま)
@@ -99,20 +112,7 @@
 - 未観測: 「外接矩形が2行に跨る文字の片を覆いと数えない」判定の反例(本当に別の文字が覆っている形)を既存の SUT で見分けられるか(直しの確かめ)
 - 次の一手: 覆いの数え方のうち、折り返した片(外接矩形が2行に跨る文字の片)を覆いに数えない、または覆いの面積(文字の片の実際の描画の広がり)を使う。反例(本当に別の文字が覆っている形)が見分けられることを直しの一部として固定コーパスと E2EY の覆いの形の全数で確かめ、発火の増減を1件ずつ見る(見分けられなければ注記の文言をぼかす案へ戻す)。陽性対照は E2EY-Flutter の A6 の「プライバシーポリシー」「利用規約」(標準・extraLarge)
 - 関係: 10559456b・DR-257 は iOS の Flutter の折り返したリンクの押す点を直したが、Android の覆いの注記は同じ「折り返した片の外接矩形」の形
-- 直しの経過(2026-12-04): 注記に「枠が2行に跨るので同じ文の折り返しかもしれない」と添えた(覆いの文字の要素の高さが対象の 1.5 倍以上 = `TapTargetGeometry.wrappedTextHeightRatio`)。覆いの判定は変えていない —— 木の材料(2つの枠と親の `#txt_terms`)では折り返しと本当の覆いを見分けられない(親の段落のラベルが観測されていない・Android の Flutter の木に塗り順が無い)。次の一手: デバイスの木で親の段落のラベルを採り、折り返しの片を覆いに数えない判定が反例と見分けられるかを確かめる
-
-### OI-542 E2EX-CMP(iOS)で、アラートを一度開いて閉じた後に回転して開き直すと、アラートのボタンのラベルと本文が木から消え、`tap("OK")` / `tap("キャンセル")` が「モーダルが開いている・裏なら先に閉じよ」と赤になる(ボタンは描かれている)
-- 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
-- 属性: 木に材料なし
-- 運用: 回避可 — `#btn_alert_ok` / `#btn_alert_cancel` を id で押す(ボタンは id が木にある)・回転の後に最初に開く(開閉してから回転しない)。SUT・Compose の iOS のアクセシビリティ側の疑いが強い
-- 優先度: 低 — 誤った赤だが、ツールの不具合と言い切れない(失敗文の帰属だけ残る)
-
-出典: 探索 2026-12-04 の r1-ilocal F1
-- 観測: 手元 -01・-02・E2EX-CMP(com.ftester.e2ex)・ダイアログ画面の `#btn_alert`・inapp-boost・DSL。3/3(回転を挟んだ直後に開いた回): `rotateTo(.landscape)` → `tap("#btn_alert", scroll: .down)` → `tap("OK", scroll: .down)` が 0.42 秒で「element not found: text=OK — scroll search not started: nothing inside the open modal is reported as a scroll area … a modal view or popup layer at (321,153 232x96) is open … if the target is behind it, close the modal (dismiss the dialog) first」。失敗時の木は `staticText "アラート"`・`button id=btn_alert_cancel`・`button id=btn_alert_ok` の3つだけ(ボタンにラベル無し・本文「よろしいですか?」も無い)。横向きで開いて OK(緑)→ `rotateTo(.portrait)` → `tap("#btn_alert")` → `tap("キャンセル")`(scroll なし 1.23 秒)も両方赤。MCP の ft_snapshot(数十秒後)も `button id=btn_alert_cancel` / `button id=btn_alert_ok` がラベル無しのまま = 一時的ではない。注記 `xcuitest-tree-no-match` = XCUITest の木でも一致しない。simctl の画面撮影ではボタンに「キャンセル」「OK」が描かれ、本文は描かれていない。決定的な手順(MCP・-01): **アラートを開閉 → 回転 → 開く**(2/2。frame も本文の分だけ詰まる)。反例: 回転を最初に1回だけして 0.5 秒待ち、同じ向きで開閉を繰り返す形は 18/18 緑・開いたことの無い状態で回転して開くとラベル・本文とも木にある(1/1)。E2EX-Flutter の同じ手順は回転の後もラベル・本文が木にある(1/1)= CMP の SUT だけの形
-- 材料: ラベルの無いボタンは in-app と XCUITest の両方の木で観測済み(= ツールが読み落としたのではなく、アプリのアクセシビリティが出していない側)。本文が描かれていないことから SUT の作り(回転の後のダイアログの組み直し)の疑い
-- 未観測: なぜ消えるか(Compose の iOS の a11y・SUT のダイアログの再構成)
-- 次の一手: Compose の素のアプリ(SUT 以外)で「アラートを開閉 → 回転 → 開く」を測り、SUT の作りか Compose の側かを切り分ける。ツール側に残るのは失敗文の帰属(対象がモーダルの中にあり id で押せるのに「裏なら閉じよ」とだけ言う = 「モーダルの中の id の無い要素の案内」(12/4 に直した) と同じ入口)。1fea98020 の modal-gate はこの赤の原因ではない(scroll なしでも同じ赤)
+- 直しの経過(2026-12-04): 注記に「枠が2行に跨るので同じ文の折り返しかもしれない」と添えた(覆いの文字の要素の高さが対象の 1.5 倍以上 = `TapTargetGeometry.wrappedTextHeightRatio`)。覆いの判定は変えていない —— 木の材料(2つの枠と親の `#txt_terms`)では折り返しと本当の覆いを見分けられない(親の段落のラベルが観測されていない・Android の Flutter の木に塗り順が無い)。次の一手(2026-12-04 の精査(コードの読み)で訂正): 「親の段落のラベルを採る」は成り立たない(リンクを含む段落の親は構造上ラベルを持たない = Flutter の paragraph.dart:1231)。代わりに、同じ段落の片はダンプで同じ親の葉・名前の無い OrdinalSortKey の連番になる形を覆いの候補から外す(debug のみ)。反例はフレームワークの幕とルート・AppBar(片方が入れ物 = 「両方葉」で分かれる見込み)で、固定コーパスと E2EY の覆いの形の全数で見分けられるかを確かめる
 
 ### OI-500 縦の探索の払いが、同じ画面の横のカルーセルの項目を選ぶ(失敗は正しく言うが、選択の状態が残る)
 - 状態: 再現済み
@@ -175,6 +175,7 @@
 - 材料: 「モーダルが背面を木から外した・先に閉じよ」の案内(`modalScopeHint`・`StepExecutor+TypeClear.swift`)はブリッジが `snapshot.modalScope`(`droppedCount > 0`)を申告した木でだけ立つ。Flutter の木にはその申告が無く、材料は全面の "Scrim" の名前だけ = 名前の一致に頼ることになる(DR-3)。直すなら Flutter の in-app ブリッジが `modalScope` を申告する側で、デバイスで材料を取ってから(2026-11-30 の担当 D の調べ)
 - 同型(探索 2026-12-03(`_work/explore-20261203/findings-r<周>-<担当>.md`・版 fc21726d9)・r2-aultra F2): Android の Flutter(E2E-Flutter)でもダイアログを開いたまま背面への tap の失敗文が `cannot resolve the locator` だけでダイアログに触れない(3/3。CMP・RN・View は「close the dialog first」を付ける)
 - 追記(探索 2026-12-04): 同型の再発(探索 2026-12-04): ①r1-ilocal(E2E-Flutter の iOS・inapp-boost で `#btn_show_dialog` を開いたまま `tap("#btn_maybe_dialog", scroll: .down)` が XCUITest へ落ちて2回払い(moved 0 of 874)・失敗文はダイアログに触れず「nothing moved … scroll: .up」・ダイアログは閉じずに残った・-02 1/1。CMP は「scroll search not started … close the modal first」で払わずに赤)②r1-ilocal2 F2(E2EY-Flutter の iOS・A8 戻るの横取りの確認ダイアログを開いたまま `tap("#btn_open_panel", scroll: .down)` が 4/4 で払わずに断る門を通らず2回払い、1.59 秒で「nothing moved at all … search with scroll: .up」(`.up` でも同じ文で `.down` を勧める)・trace に `modal-gate` / `modal-watch` が無く `scroll-search-end`(container=none・swipes=2)だけ・ダイアログは残り panel=closed)③r1-aultra(Android の E2EX-Flutter でアラートを開いたまま背面への tap の失敗文がダイアログに触れず waitSeconds を案内・1/1)④r2-imax F4(E2E-Flutter の iOS・確認ダイアログを開いたまま `openURL(自分のスキーム)` した後の `select` / `textIs` が「element not found」だけで赤・失敗時の木は `staticText "確認"`・`button キャンセル`・`button OK`・`staticText "Dismiss" (0,0 402x874)` の4つ・1/1。撮影では暗い膜の裏にライフサイクル画面が描かれている。CMP は遷移でダイアログが閉じて緑)⑤r2-im4(E2EX-Flutter の iOS でアクションシート・メニュー・長押しメニューを開いたままの裏への `tap(…, scroll: .down)` / `select(…, scroll: .down)` の赤がモーダルに触れない・各 3〜4/4。E2EY-Flutter の確認ダイアログを開いたままの裏の欄への `type(…, scroll: .down)` も同じ文・1/1)⑥r2-alocal(Android の E2E-Flutter で確認ダイアログを開いたまま `openURL` → 裏の `#txt_screen_title` の `textIs` が「element not found」だけで赤・ダイアログに触れない・Flutter の Android のダイアログは別の窓でなく申告が無い形)。材料は同じ(Flutter の木に `modalScope` の申告が無い・全面の `Scrim` / `Dismiss`)。Flutter のダイアログ形(キーボードが出ているとき)の誤った成功は 「キーボードを閉じるタップの後の画面の変化」(12/4 に直した)。材料(探索 2026-12-04 の r3-ilocal2・ブリッジの答えを直に読んだ): E2EY-Flutter の iOS の確認ダイアログが出たまま、in-app ブリッジ(port 8123・uiFramework=flutter)の `GET /snapshot` の最上位の欄は `keyboardShown, sessionBundleID, screen, truncatedCount, safeAreaTop` だけで **`modalScope` が無い**(`coveredByFrontWindow` も無い)。要素はダイアログの5つだけで scrollable の申告も無い。門は `if attempt == 0, !isAndroid, let scope = snapshot.modalScope`(`StepExecutor+ScrollSearch.swift:1605`)なので掛からない = Flutter の in-app は裏の要素を木から落としているのに、落とした事実(modalScope)を申告しない(観測済み)。回し直し 1/1 で `notExist("#btn_open_panel", scroll: .down)` も trace は `scroll-search-end` だけ・5.6 秒・注記 `tree-underreported` の ✅(「見た」と言えない notExist(scroll:) の直し(12/4) の⑤・OI-200 の形)。次の一手の候補: 次の一手を「Flutter の in-app ブリッジが、モーダルの幕(ModalBarrier など)が最前面にあるとき `modalScope`(外した要素の件数・枠)を申告できるか測る」に更新する(ブリッジの版を上げる)。Android の Flutter(r3-phys・Pixel 4a・ft_batch 1/1)も E2EX-Flutter で確認アラートを開いたまま `tap("#btn_toast", scroll: .down)` が「nothing moved at all … search with scroll: .up」でダイアログに触れずに赤(ダイアログは開いたまま・裏は押していない)
+- 更新(2026-12-04・3dba13dbf): Android の debug / profile の Flutter のダイアログは、失敗文が VM サービスのダンプのダイアログ申告で名指すようになった(OI-200 ①と同じ判定)。払わずに断る門は変えていない。残る: iOS の Flutter(in-app が `modalScope` を申告しない・上の同型)と Android の release(ダンプが取れない。release でも ModalBarrier は全面の葉に dismiss を出すので、`isDismissable` を木へ載せるブリッジの版上げが材料 = 2026-12-04 の精査(コードの読み))
 
 ### OI-422 隠れた上部バーのボタンへの `tap(scroll: .up)` が xcuitest モードで割れる(RN は送らずに断る・SwiftUI と CMP は押せないまま ✅ がある)
 - 状態: 再現済み
@@ -261,7 +262,7 @@
 - 次の一手(②): XCUITest の木で「ラベルが要素に比べて極端に切られている」を到達の判定に入れるかは、既存の SUT と実アプリのコーパスで反例を見分けられるか確かめてから(MN-108)
 - 評価 6回目(11/21・`_work/scen-eval-20261121b/`): hk_sutstore_ios の本番 M1Ultra 0/4(登録直後の `exist "#btn_logout"`・赤の文言は「容器の外」を言う = ①の直しが効いた)・作成時の `#btn_save` の飲まれ(hk_sutstore_ios・r8_order_ios)。e2ey_rn_ios で入れ子のリストの下端のカードへの `tap(scroll: .down)` も同じ形で飲まれた
 - 評価 7回目(11/22・`_work/scen-eval-20261122/`): hk_sutstore_ios の本番 M1Ultra 1 本(赤の文言は「容器の枠の外」を名指し = 正しい赤)・作成時の `#btn_save` の飲まれ 2 セッション
-- 測定(2026-11-25・手元 Sim・E2E-CMP の入力画面を xcuitest モードで1本・XCUITest ランナーに一時的な記録を足して測った): XCTest のスナップショットの `visibleFrame` は取れるが、CMP の全画面の容器 `scrollView (0,0 402x874)` には枠と同じ全画面を返す(217/217)。枠と違ったのはキーボードの窓の中・画面の縁で切れたノードだけ = 容器の窓を言う材料にならない
+- 測定(2026-11-25・手元 Sim・E2E-CMP の入力画面を xcuitest モードで1本・XCUITest ランナーに一時的な記録を足して測った): XCTest のスナップショットの `visibleFrame` は取れるが、CMP の全画面の容器 `scrollView (0,0 402x874)` には枠と同じ全画面を返す(217/217)。枠と違ったのはキーボードの窓の中・画面の縁で切れたノードだけ = 容器の窓を言う材料にならない(2026-12-04 の精査(コードの読み)で補足: 測ったのは容器の `visibleFrame` だけで、**切られた子の `visibleFrame` は未測定**。ランナーは id の無い `other` と画面外の子をスナップショットから捨てている(`BridgeRouter+Snapshot.swift:323-324`)ので、生の AX で容器の候補・切られた子の `visibleFrame`・子の枠の和を採る測定が OI-327・279②・502・448・411 を1回で決める)
 - 材料の候補の測定(2026-11-25 夜・固定の実アプリのコーパス 55 画面): 押せる要素(button・link・cell・clickable。高さ 20 以上)の中に収まる文字の子で、高さが床(`TapTargetGeometry.minimumVisibleTapExtent` = 8 pt × 密度。DR-231 と同じ床)未満のものは **0 件** = 「子の文字の枠だけが床より細く切られている」は実アプリの普通の画面では出ない(反例なし)。正例(縁で切れたボタン = SUT Store の住所の保存・高さ 4pt)もコーパスには無い。次の一手: この形を `tap(scroll:)` の到達の判定(XCUITest の木)に足す前に、正例が出る SUT の画面(xcuitest モード)と、文字の小さいボタンの反例を同じ材料で見分けられるかをデバイスで確かめる
 - 正例を探した(2026-11-26・手元 Sim -08・XCUITest の木): E2EY-RN の入れ子の一覧の下端のカード(評価で `tap(scroll: .down)` が吸われた形)は、XCUITest の木でも容器 `list_nested` の枠が正しく(下端 858)、カード(下端 921)が容器の外へはみ出すと木から言える = 「子の文字の枠だけが細い」形ではない。E2EY-CMP の同じ画面は容器の枠が正しく、外のカードは木から落ちる。自前の SUT(E2E・E2EX・E2EY の CMP)に、全画面の容器の下端でボタンが半分切れる画面は無い = 正例は外部の SUT Store の住所のフォームだけ。判定に足すのは、正例の画面を自前の SUT に足すか、SUT Store で測ってから
 - 再現(2026-11-26・b1b4e83 + 作業ツリー・手元 Sim・xcuitest モード): 登録 → 住所を入れて閉じる → `tap("#btn_save", scroll: .down)` を `fleetest run-file` で回し、同じ形(容器 `scrollView (0,0 402x874)`・`button "保存" (16,789 370x48)`・中の `staticText "保存" (187,801 28x4)`)で注記なしの ✅・保存されず次の検証で赤 = 記述どおり
@@ -330,6 +331,7 @@
 - 検証の所要(11/26): 約6分
 - 近縁(探索 2026-12-03(`_work/explore-20261203/findings-r<周>-<担当>.md`・版 fc21726d9)・r1-ilocal2・r3-ilocal2 F3): E2EX-CMP の iOS の1行の欄(`#field_second` が textView で出る)で `type` + `pressEnter()` の後の `hideKeyboard()` が「tapping (25, 462) above the keyboard did not close it, and then sent Enter …」で赤(1/1)。入力つきダイアログでも 8/8 赤で、Enter が欄に改行を入れて値を汚す。E2EX-Flutter の DSL と CMP の MCP では同じ背景のタップでダイアログごと閉じる(Flutter は後続の `tap("保存")` が 3/3 赤)
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): r1-ilocal(E2E-Flutter の iOS の `#field_multiline` で type の後の `hideKeyboard()` が「tapping … above the keyboard did not close it, and then sent Enter … did not close it either」で赤・-01 1/1。E2E-iOS(SwiftUI)の `#field_multiline` で赤 + 「a newline was probably added」・-02 1/1。E2EY-CMP の A8 `#field_title` で同じ赤・-02 1/1 = 原形)・r1-phys(iPhone SE3 実機・xcuitest モードの E2E-iOS(SwiftUI)横向きで `type("#field_multiline","m1")` → `hideKeyboard()` が「tapping (125, 34) above the keyboard did not close it, and then sent Enter …」で赤・欄の値が "m1 " に変わった・1/1)。関連: 数字キーパッドの欄の Enter の直し(12/4)・入力バーの点の待ちの直し(12/4。入力バーが inputAccessoryView の画面の hideKeyboard)。
+- 訂正(2026-12-04 の精査(コードの読み)): 上の「Compose / Flutter が申告するようになったら見直す」「材料なし」は Flutter では言い過ぎ — Flutter の受け口は `returnKeyType` を既に読んでいる(in-app)ので、Flutter の hideKeyboard の Enter を既定(↵)の欄では断る道がある。CMP は上の測定どおり「動作の無い1行」と複数行が同じ ↵ で分けられないが、コードのコメントと台帳が食い違っているので測り直す
 
 ### OI-163 キーボードの下の欄への clearInput の時間切れ・タブの下の行への tap・上端の一覧の scroll: が引っ張って更新を走らせるほか
 - 状態: 再現済み
@@ -343,23 +345,23 @@
 - 11/7: ④の XCUITest の木のタブの枠の高さの揺れ(24/42/48)は送った位置で決まる(同じ静止画面は同じ高さ)。タブの下端は最初の行の上端と一致し、描かれたタブは 48pt = 木に材料なし
 - 11/7: ⑩上端の一覧(4 SUT)は子の行の preorder が y 昇順。RN の反転チャットは y 降順で申告が上下鏡映、CMP の reverseLayout も y 降順だが申告は正しい = 木の材料で鏡映と正しいを分けられない。試して取り消した直し: 申告だけで端と確定する(E2EY-RN の Android で過去の行を1本も払わずに赤 2/2)
 - 棚卸し(2026-11-25 夜): 新しい材料なし(小項目ごとの材料は従来の記載のとおり)
-- 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): ④(CMP の xcuitest の木の行の位置のずれ)は重なりの無い所でも対象の枠を OCR で読むしかなく、押す前の OCR を絞った決定(11/10・DR-233)を変えることになる。⑩は Android のブリッジが別プロセスで `canScrollVertically` を呼べない = 材料なし
+- 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): ④(CMP の xcuitest の木の行の位置のずれ)は重なりの無い所でも対象の枠を OCR で読むしかなく、押す前の OCR を絞った決定(11/10・DR-233)を変えることになる。⑩は Android のブリッジが別プロセスで `canScrollVertically` を呼べない。ただし `scrollActions` は木に送っている(2026-12-04 の精査(コードの読み)で訂正: 「材料なし」ではない)。子の並びが y 昇順の一覧だけ scrollActions を端の確定に使う案があり、誤ると誤った緑の側 = Android 全 SUT とコーパスで「並び × 申告の正誤」を全数で確かめてから
 
-### OI-161 横向きの低い一覧で maxSwipes が足りない・Flutter のはみ出した欄の帯を押しても当たらない・覆いが押せない型のときの警告
+### OI-161 横向きの低い一覧で maxSwipes が足りない・Flutter のはみ出した欄の帯を押しても当たらない
 - 状態: 再現済み
 - 確認: コミット未記録(2026-11-03)
 - 属性: 木に材料なし・低頻度・据え置き
-- 運用: ①回避可 — `maxSwipes:` を上げる ⑧要注意 — 何も起きずに ok・後続で赤 ⑪合否に響かない(警告だけ)
+- 運用: ①回避可 — `maxSwipes:` を上げる ⑧要注意 — 何も起きずに ok・後続で赤
 - 優先度: 中 — ⑧何も起きずに ok・他は回避可か文言
 
-出典: `_work/explore-20261103b/findings-*.md`(7周目・11/3)。①横向きの低い一覧で1回の送りが行の高さを下回り既定の maxSwipes で届かない(ascroll F1)⑧Flutter の横向きで Column からはみ出した欄の、木の上では覆われていない帯(タブの上の 32px)を押しても何にも当たらない(親の箱の外の子へ Flutter のヒットテストが届かない)= 覆われた対象の見えている部分を押す tap は注記付きの ok のまま何も起きない⑪覆いの最前面がタブの中の文字(押せない型)のときは、見えている部分を押す扱いに入らず従来どおり警告して中心を撃つ(押せる祖先へ持ち上げる案は、祖先の復元が preorder+depth で行・包む祖先・無関係のボタンを拾うので外した)
+出典: `_work/explore-20261103b/findings-*.md`(7周目・11/3)。①横向きの低い一覧で1回の送りが行の高さを下回り既定の maxSwipes で届かない(ascroll F1)⑧Flutter の横向きで Column からはみ出した欄の、木の上では覆われていない帯(タブの上の 32px)を押しても何にも当たらない(親の箱の外の子へ Flutter のヒットテストが届かない)= 覆われた対象の見えている部分を押す tap は注記付きの ok のまま何も起きない
 - 11/4: ①の型の追加の観測: M1Max の Emulator 4 台・横向きで、貼り付く見出し・グリッド・伸縮するヘッダの探索が 12/12 赤(「still moving … raise maxSwipes」。HEAD の対照は無し)
 - 11/7: ①払いは容器の高さの 69%(88px)・送り量 ≈ 指の移動 − タッチの遊び 24px・行は 168px で容器より高い = 行が容器より高い低い一覧の形。直すなら払いの長さ
 - 11/7: ⑧レンダーツリー(debug ビルドの `debugDumpRenderTree`)で欄は Column の箱の完全に外にあり、a11y の木には出ない(座標で直接撃って 6/6 無反応)
 - ③④(払いの始点の形)は OI-58 へ
 - 評価 8回目(11/23): 縦向きでも、作成(MCP)では届き本番(inapp-boost)では届かない形が出た。11/23 に `maxSwipes:` を動いた距離で数えるよう直した(容器の長さに満たない払いは動いた割合だけ数える・最大で上限の2倍。`ScrollSearchBudget.weight`)。①の形(1回 88px・容器 218px = 比 0.4 → 0.5 本と数える)では届く距離が2倍になるだけで、60 行の一覧の端には既定の回数で届かない(所見の `maxSwipes: 150` が 75 相当になる見積もり・デバイスでは未確認)= ①は残る
 - 棚卸し(2026-11-25 夜): 新しい材料なし
-- 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): ⑪は両ブリッジが本当の親(kept parent)を持っているのに `keptDepth` だけ送っている(`BridgeSnapshotThinning.swift` の keptParents)= 親の ref を送れば材料になる(ワイヤの変更・版上げ)。⑧(Flutter の Column の外の欄)は外から当たり判定を聞く手が無く、押した後に焦点・キーボードが出たかで見るのが材料
+- 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): ⑧(Flutter の Column の外の欄)は外から当たり判定を聞く手が無く、押した後に焦点・キーボードが出たかで見るのが材料
 - 再発(2026-11-30 午後・6周目の alocal・手元の Emulator): ①E2EY-Android(View)・E2EY-RN の A9 で半分のシートを開いたまま背面に `scrollTo("#row_main_25")` が「scroll area reached its end」で赤(DSL 各 1/1・MCP 1/1。13周目 amax F2 と同じ形・44c17b720 でも変わらない)②E2EX-Android の横向きで縮んだボトムシートを開いたまま `tap("#row_sheet_25", scroll: .down)` がシートを閉じて赤(1/1・注記「the swipe started on #touch_outside」。縦・暗い外観・大きい文字は緑)
 - 追記(探索 2026-12-04): ①再発(探索 2026-12-04): r1-alocal(E2E-Android の `#nav_scroll` を横向き・`tap("#row_40", scroll: .down)` が一覧の高さ 158px の容器を 80px ずつ送り 15 本で尽きて赤・emulator-5558・1/1)・r1-amax(横向きの E2E の低い一覧(高さ 104〜158px)で CMP・RN が maxSwipes 不足の赤・Flutter と View は緑)・r2-aultra(E2E-CMP 横向き + 大きな文字で `#list_rows` が高さ 66px になり `tap("#row_25", scroll: .down)` が 35px ずつしか送れず maxSwipes 8 で赤・1/1。失敗文は既に払っている `#list_rows` をさらに scrollFrame に勧める = OI-192 の近縁)。④再発: r1-ilocal(E2EY-CMP の iOS・A9 で sheet=half のまま `tap("#queue_row_21", scroll: .down)` が背面の一覧 (0,192 402x291) を送って端まで行き、逆走査の後に赤・1/1。失敗文は `#list_queue` も言わない = 「容器が複数のときの案内」(12/4 に直した) の形)。⑧再発: r1-aultra(E2E-Flutter の Android 横向きで、Column からはみ出してタブの下に一部だけ見える `#btn_input_clear` への `tap` が ✅(注記「closed the keyboard … the target was collapsed, covered by a bar …」)なのに入力は消えず、続く `textIs("single=")` が `single=abc` で赤・BOTTOM OVERFLOWED BY 241 PIXELS・-03・DSL 1/1)。
 - 再発(探索 2026-12-04 夜・aultra・M1Ultra の Android Emulator -01 ほか 1 台): 横向きの E2EX-Android「貼り付く見出し」(一覧の高さ 707px)で `tap("#row_s_F3", scroll: .down)` が払い 15 本 + 逆走査 8 本で届かず赤(DSL 2/2・MCP の ft_scroll_to 1/1)。alocal も横向きの E2E-Android の低い一覧(158px)で MCP の ft_scroll_to が 139.7 秒かけて届かず(1/1)
@@ -396,14 +398,14 @@
 - 再発(4周目・版 cec0cba12・r4-alocal F2): 手元 Emu-01 の E2EX-CMP で `scrollDown` ×2 → `swipe(.up)` → `scrollToTop()` が ✅(2.23s・注記なし)でシートが閉じる(`sheet=dismissed`・1/1)= CMP の Android は効いていないまま。同じ手順の View(Emu-02)は断る(1/1)・Flutter は注記つきの ✅ でシートが残る。CMP の失敗時の木は別の画面で、暗幕が clickable として出ているかは確かめていない
 - 横向きの縮んだシート・Flutter の全画面ダイアログでこの断りが正当な払いを断ったので、4周目に断りから注記に戻した(DR-249 の見直し)
 - 2026-11-29 の4周目の見直し: 暗幕の断り(DR-249)は正当な払いまで断ったので注記に戻した。View のボトムシートを開いたままの枠なしの `scrollToTop()` は撃たれ、「the swipe started on #touch_outside — a full-screen touchable …」の注記が付く(2/2)。シートが閉じること自体は防がない(`_work/explore-20261129/verify3/`・`verify4/`)
-- CMP の木の測定(2026-11-29 夜・手元 Emu-03・E2EX-CMP の Android・`fleetest snapshot`): シートを開いた木に**全面を覆う押せる要素(暗幕)が無い**。載るのはシートの面 `clickable "シートを閉じる" (0,1488 1280x1368)`・ドラッグハンドル `clickable (568,1428 144x144)`・シートの一覧 `other scroll (48,1836 1184x960)` 等だけで、裏の画面の要素も載らない。端送りの始点(画面中央 640,1428)はドラッグハンドルの上端に重なる = 「始点が全面の押せる要素の上」を木から言えないので、CMP では暗幕の注記(DR-249 の見直し)の材料が無い。始点を一覧へ寄せる案は OI-58 で不採用。View の分は注記で済んでいる(4周目)。属性を「木に材料なし」へ移す(次の一手: CMP の暗幕が木に出る版が来たら注記の条件に当たるかを見る)
+- CMP の木の測定(2026-11-29 夜・手元 Emu-03・E2EX-CMP の Android・`fleetest snapshot`): シートを開いた木に**全面を覆う押せる要素(暗幕)が無い**。載るのはシートの面 `clickable "シートを閉じる" (0,1488 1280x1368)`・ドラッグハンドル `clickable (568,1428 144x144)`・シートの一覧 `other scroll (48,1836 1184x960)` 等だけで、裏の画面の要素も載らない。端送りの始点(画面中央 640,1428)はドラッグハンドルの上端に重なる = 「始点が全面の押せる要素の上」を木から言えないので、CMP では暗幕の注記(DR-249 の見直し)の材料が無い。始点を一覧へ寄せる案は OI-58 で不採用。View の分は注記で済んでいる(4周目)。属性を「木に材料なし」へ移す(次の一手(2026-12-04 の精査(コードの読み)で訂正): 「暗幕が木に出る版が来たら」は来ない — Compose は覆われていない領域へ暗幕の枠を縮めるので原理的に木に出ない。材料の候補は Android ブリッジが `stateActions`(expand / collapse / dismiss。Material の BottomSheetBehavior と Compose M3 のシートが申告)を木へ載せること(ブリッジの版上げ))
 
 ### OI-411 xcuitest モードの SwiftUI の横のカルーセルを scrollFrame にした縦の探索で、失敗文が容器の軸を言わない(inapp-boost・RN は言う)
 - 状態: 再現済み
 - 確認: 5913887e4(2026-11-29)
 - 属性: 木に材料なし
 - 運用: 回避可 — flick の scrollFrame は id まで書く(`.other#pager_main`)。払った後に結果を確かめる
-- 優先度: 高 — 既定の inapp-boost で注記なしの誤った成功(後の検証が無ければ緑)
+- 優先度: 低 — 残るのは xcuitest モードの失敗文だけ(inapp-boost の誤った成功は 2026-11-29 に直した。2026-12-04 の精査(コードの読み)で「高」は古いと確認)
 
 出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r1-im4 F3・r2-im4 F1・r3-imax M1(原因の測定)・r1-imax F2(scrollTo の同じ曖昧さの文言)
 - 観測: E2EX-CMP の iOS のページャで `flickRightToLeft(scrollFrame: ".other")` が inapp-boost で ✅・notes 無し・page=0 のまま(M4Max 5/5・M1Max 3/3。xcuitest は 5/5 で page=1。macOS 26 と 27 で同じ)。E2EY の入れ子画面(縦の一覧 `#list_nested` の中に横の棚)で、RN の両モード・CMP の xcuitest・SwiftUI の両モードの型だけの flick が、別の容器か逆の軸の容器を払って ✅(各1本・未反復)
@@ -451,42 +453,6 @@
 - 残り: xcuitest モード(in-app の木が無く、XCUITest の木は向きも広さも申告しない = 軸を見分ける材料が無い)。ランナーが容器の広さを送るようになったら見直す
 - 検証の所要(11/30): 原因の観測と直しの確かめで約1.5時間(デバイス実行は1回 約1分・6対象の回帰 約15分)
 
-### OI-444 SE3(実機)で、探索の払いがタブを押して別のタブへ移っても、失敗文が「the scroll area reached its end」と言い画面が変わったことに触れない
-- 状態: 再現済み
-- 確認: 9d0cc0598(2026-11-30)
-- 属性: 木に材料なし
-- 運用: 要注意 — 失敗の直後の画面が別のタブなら、探索の払いがタブを押した疑い。対象の画面を `scrollFrame:` で名指す
-- 優先度: 中 — 帰属が事実と違う(赤になる側)
-
-出典: 探索的テスト(2026-11-30 未明の5周目・版 9d0cc0598・`_work/explore-20261130/`) の phys F1
-- 観測: E2E-iOS の覆い画面の `tap("#btn_under_footer", scroll: .down)` が 10/10 赤(inapp-boost 7/7・xcuitest 3/3)。失敗の直後の木はコントロールのタブ。MCP で画面の中央から払うとボタンはタブの上に出る(送れば押せる画面)
-- 原因(2026-11-30 にデバイスで観測・SE3・inapp-boost・同じ手順に一時の出力を入れて3回・`_work/oi444-20261130/`): 画面を移したのは**見切れを寄せる遅いドラッグ**
-  (`clip-recovery-drag`)。探索の0回目の木は「覆い」の画面・対象 `#btn_under_footer (16,615 343x62)` が画面の下端 667 で見切れ、寄せのドラッグ
-  (187,609)→(187,555)・0.6 秒の直後の1回目の木は「コントロール」の画面(3/3)。窓は容器が無く画面全体で、始点はタブバーのボタン `#tab_controls` の上
-- 試して戻した直し: 寄せの始点で in-app の当たり判定を聞き、一覧の中身に届かない・一覧の外の固定の押せる要素に届くなら寄せない形。SE3 では聞いた相手が
-  画面全体のスクロールする根(`other` scrollable)と `#tab_controls` の2つで、答えは両方に届く(`lands` [1, 21]・axHit 21)。SwiftUI の in-app の木ではタブバーも根の子孫なので、
-  「一覧の中身か一覧の外の固定の部品か」を木の親子では分けられず、一覧の行の上から始める正しい寄せも「ボタンに届く」で同じ形になる = 判定にしない(試した版の写しは `_work/oi444-20261130/` に置いた)
-- 処理の範囲(2026-11-30): 同じ根(見切れの寄せの始点が一覧の外の層に乗る)の RN の横向きの畳んだシートは、塗り順のある木で窓から手前の層を外す形で直した
-  (`DragStartFrontLayer`)。SE3 の SwiftUI の in-app の木は塗り順が無く、一覧の容器もタブバーの下まで画面全体 = 窓からタブバーを外す材料が無い(推測で手前を補わない)。
-  ブリッジが SwiftUI でも塗り順か一覧の見えている範囲を送るようになったら見直す
-- 検証の所要(11/30): 原因の観測と案の確かめで約30分(SE3 のデバイス実行は1回 約1分)
-
-### OI-449 xcuitest モードで、A13 の半分覆われた行の見えている部分を押せない(E2EY-iOS は中心を押して覆いのボタンに当たり、E2EY-RN は撃たずに断る)
-- 状態: 再現済み
-- 確認: dc7f30d58(2026-11-30)
-- 属性: 木に材料なし
-- 運用: 要注意 — xcuitest モードで、押せる部品に中心を覆われた行は見えている部分を選んで押せない。inapp-boost モード(既定)では UIKit・RN は押せる
-- 優先度: 低 — 赤になる側(押した後の検証が覆いを名指す・RN は撃たずに断る)
-
-出典: 全マシンの回帰(2026-11-30 昼・dc7f30d58・`_work/regress-20261130d/`)。E2EY の A13 `半分覆われた行を押せること.S0010` の `tap("#row_q_03")`
-- 観測: M1Ultra の E2EY-iOS(xcuitest)は ✅ のあと `partial=cover`(失敗文が `#btn_partial_cover` を名指す)、手元の E2EY-RN(xcuitest)は「where its frame is, the screen shows the text of #btn_partial_cover … (nothing was touched)」で撃たずに赤。同じ SUT の inapp-boost は緑
-- 原因: XCUITest の木には塗り順(z)が無く、浮いたボタンが行より手前だと言えない = 見えている部分を選ぶ材料が無い(Compose・Flutter の in-app と同じ形。FD-5.1 の残っている制約)。推測で手前を補わない
-- 印の扱い: xcuitest の印の条件から外す(`Scripts/mark_exclusions.py`。シナリオは回し続け、外した赤は名指す)
-- 2026-12-03 の全マシンの回帰(xcuitest を含む2回)でも E2EY-iOS・E2EY-RN の xcuitest が同じ形で赤(2/2)。HEAD(fc21726d9)の対照でも同じく赤 = 今日の直しの影響ではない
-- MCP も同じ形(2026-11-30 午後・6周目の ilocal F4): MCP の iOS は常に XCUITest で動かす(ツールの定義 `MCPServer+ToolDefs.swift` の「iOS is always driven through XCUITest」)ので、E2EY-RN の A13 の `ft_tap("#row_q_03")` は中心を押して覆うボタンに当たる(3/3・警告は付く)。既定の inapp-boost の DSL は見えている部分を押して緑 = 判定の割れではなく、塗り順の無い木の制約。DSL の xcuitest モードが撃たずに断るのに対し MCP が押すのは、MCP が既定で文字の読み取り(fmAndVision)を使わないため(推測・確かめていない)
-- 評価 13回目(12/01): 作成 6 プロジェクト(e2e_ios_sim・ip_e2ey_swiftui・ip_swiftui・r9_e2ey_ios・ip_e2ex_cmp・va_e2ey_cmp_ios)が「MCP の `ft_tap` は覆われた要素を警告付きで押し(`… is drawn over the center of #row_q_03, so this may have hit … instead`)、本番の inapp-boost は押さずに失敗」の割れを報告。va_e2ey_cmp_ios は実際に覆い側に当たった(echo `partial=cover`)。覆いを確かめるシナリオは MCP で緑にできず書けない(ip_e2ey_swiftui)。docs の tap に MCP の挙動の行が無い(r9_e2ey_ios が提案)
-- 評価 14回目(12/02): ip_e2ey_cmp・va_cmp_se3・sutstore_ios・e2e_ios_sim・e2ey_rn_ios で同じ割れ(MCP は警告付きで押す・本番は断る)。新しい点: 本番の断り `If #btn_partial_cover is part of a sheet or panel, close or collapse it first; otherwise add scroll:` の「scroll: を足せ」が、帯と行が同じ縦スクロールで一緒に動く画面(E2EY-CMP の iPad)では効かず、作成者はその場面を削った。sutstore_ios は `only 43 of its height is drawn … may have hit whatever is drawn there instead` の `done` の後、実際にログアウトされなかった(MCP が押して外した)
-
 ### OI-505 accessibility の文字サイズで、上の約 1/3 が見えている半分覆われた行を、CMP・Flutter の iOS が「覆われている」と断る
 - 状態: 再現済み
 - 確認: fc21726d9(2026-12-03)
@@ -498,26 +464,8 @@
 - 観測: E2EY-CMP・E2EY-Flutter の iOS の「半分覆われた行」で `setTextSize(.accessibility)` の後に `row_q_03`(上の約 24pt = 行の 1/3 が見えている)を「覆われている」と断る(各 1/1)。既定の文字サイズ・RN は通る
 - 未観測: 断った判定(見えている部分の幅の下限か・覆いの枠か)
 - 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost・DSL): 既定の文字サイズでも CMP・Flutter の両方で `tap("#row_q_03")` が断る(各 2/2 = 既定 1・accessibility 1)。trace の `cover-drawn-check`: CMP `cover (16,394 370x48)`・Flutter `cover (16,398 370x40)`・どちらも `target (0,374 402x56)`・`lines 覆うボタン`・`reason cover-text-readable` = 撃つ前の文字の読み取りが行の中心に覆いの文字を読んで撃たずに断った。塗り順の無い木(自前描画の iOS)では「見えている部分を押す」が使えない(`coveredTouch` は `PaintOrder.isReal` の木だけ)ので、断るのは既知の制約どおり(docs/framework-differences.md FD-5.1 の「残っている制約」・E2EY の `63_半分覆われた行` の `@Draft`)。文字サイズで変わるのではなかった
-- 次の一手: 自前描画の iOS の木に塗り順が載るまで据え置く(Flutter の iOS は VM サービスの塗り順 = DR-235 の段2 の撃ち方と合わせて見直す)
+- 次の一手: 自前描画の iOS の木に塗り順が載るまで据え置く。**訂正(2026-12-04 の精査(コードの読み))**: DR-235 の VM サービスの塗り順は Android だけで、Flutter の iOS の段2 は無い(iOS は FlutterEngine.vmServiceUrl と SemanticsObject の `uid` をブリッジが送る変更が先に要る)。XCTest の押す点(`/hittable` の `hitPoint`)も CMP・Flutter は中心のままと実測済み(2026-12-04・E2EY A13)= 見えている部分を押す道は無い。in-app の axHit で確かめて押す案は DR-240(断る)を変えるのでユーザー判断
 - 検証の所要(2026-12-04): 2 SUT × 2 シナリオのデバイス実行・約 2 分
-
-### OI-530 背面を操作できる SwiftUI のシート(`.presentationBackgroundInteraction(.enabled)`)を畳んだ画面で、背面の一覧の下の行への `tap(…, scroll: .down)` をモーダルの関所が払わずに断る(閉じられないシートなので対処文にも従えない)
-- 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
-- 属性: 木に材料なし
-- 運用: 回避不可 — 背面の一覧の下の行を `scroll:` で押せない(`scrollFrame:` を付けても関所は掛かる)。畳んだシートでは背面の行が見えているときだけ押せる
-- 優先度: 高 — 誤った失敗(4/4)・普通の書き方・対処文(閉じよ)に従えない
-
-出典: 探索 2026-12-04 の r1-iultra F4
-- 観測: M1Ultra -02・-03・E2EY-iOS(SwiftUI)の「引き伸ばせるシート」A9(`.sheet` + `.presentationDetents([.height(64), .medium, …])` + `.presentationBackgroundInteraction(.enabled)` + `.interactiveDismissDisabled()`)・inapp-boost・DSL。`launchApp()` → `tap("#nav_player", scroll: .down)` → `tap("#row_main_33", scroll: .down)`(sheet=collapsed のまま)が 3/3 で 0.65〜0.71 秒の赤(+ `setTextSize(.accessibility)` の後でも 1/1)。失敗文「element not found: id=row_main_33 — scroll search not started: the scroll areas on the screen ((0,163 402x711)) are outside the open modal's frame … a modal view or popup layer at (28,790 346x55) is open and left 1 element group(s) out of the tree (UIDimmingView …); if the target is behind it, close the modal first」。対照: 同じ画面の CMP(BottomSheetScaffold)は背面の一覧を送って緑。E2EY-RN・E2EY-Flutter・E2EY-CMP の同じ手順も緑(modal-gate の trace なし)。同じシートを半分(sheet=half)にした後の `tap("#row_main_30", scroll: .down)` は緑(modal-gate: frames=8,415 386x451・scrollables=背面 + シートの中・refused=false)= 関所の答えは「シートの中に送れる容器が1つあるか」で決まり、背面を送れるかとは関係しない
-- 材料(trace・コードで観測): trace の modal-gate: dropped=1(UIDimmingView のみ)・frames=28,790.9 346x55.1・scrollables=0,163.3 402x710.7(背面の一覧)・refused=true。`StepExecutor+ScrollSearch.swift:1602-1616` の関所は申告された容器がモーダルの枠(畳んだシート)に収まるかだけを見る(`ScrollSearchVerdict.swift:44-48`)
-- 未観測: 「外した要素が暗幕だけで背面の要素が木に残っている」ことを関所の判定に使ってよいか(反例: 背面を操作できないダイアログでも暗幕だけが外れる形)。実アプリのコーパスでの前後の発火
-- 次の一手: 関所の判定に使える形の材料(外した要素の件数・背面の容器が木に残っているか・暗幕の外した理由)で、「背面を操作できるシート」と「背面を操作できないダイアログ」を既存の SUT(E2E-iOS のアラート・E2EX の Menu・E2EY のシート)で見分けられるかを全数で確かめる(MN-108・DR-3。名前の一致 UIDimmingView で決めない)。見分けられなければ判定にしない・文言を「閉じよ」から外す案へ
-- 関係: cc0a59e70(探索の始めのモーダルの関所)・1fea98020 の重点③・DR-258(シートの材料)・「画面の下へはみ出すメニューの枠」(12/4 に直した)(同じ関所の別の形)
-- 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost): 関所の材料(`modal-gate`)を E2EX-iOS の 11 形(アラート・プロンプト・アクションシート・全画面・メニュー・コンテキストメニュー・シート・日付・時刻・detent・popover)と E2EY-iOS の A9 で採った。背面を操作できないダイアログの形はどれもモーダルの枠に全画面 `0,0 402x874` を含み、申告された送れる容器は全部その枠の中(か無し)。A9 だけが小さい枠(`28,790.9 346x55.1`)で、背面の一覧(`0,163.3 402x710.7`)が木に残る
-- 判定にしない理由(MN-108 の反例): 「背面の一覧が枠の外に木に残る = 背面を操作できる」は、E2E-CMP のダイアログ(枠 `85,403 232x96`・裏の一覧 `16,158 370x618` が木に残る。送るとダイアログが閉じる = `SheetEvidenceAndScrollGateTests` の実測)と見分けられない。暗幕(UIDimmingView)の名前でも決めない(DR-3)
-- 次の一手(要る材料): in-app ブリッジがシートの「背面が触れる」状態(`UISheetPresentationController.largestUndimmedDetentIdentifier` が今の detent 以上か = 暗幕が触れを通すか)を申告し、関所がそれを見る。ブリッジの版を上げる変更
-- 検証の所要(2026-12-04): 12 形のデバイス実行・約 4 分
 
 ### OI-555 Android の Flutter で折りたたみヘッダを縮め切った後、画面に描かれていない「フォロー」への `tap("#btn_follow", scroll: .up)` が送らずにその場を押して ✅(アプリはフォローを受け取る)。`exist("#btn_follow")` も ✅。同じ手順の RN・CMP は上へ送ってヘッダを出してから押す
 - 状態: 再現済み
@@ -530,8 +478,8 @@
 - 観測: Pixel 3a・Pixel 4a(実機・ジェスチャナビ)・E2EY-Flutter の A11「折りたたみヘッダとタブ」(NestedScrollView + pinned SliverAppBar + FlexibleSpaceBar(CollapseMode.pin))・DSL 2/2(Pixel 3a)+ MCP の ft_batch 6/6(Pixel 3a 3・Pixel 4a 3)= 8/8: `tap("#nav_tab_header", scroll: .down)` → `tap("#post_30", scroll: .down)`(ヘッダが縮み切る・`header=collapsed`)→ `tap("#btn_follow", scroll: .up)` ✅ 1.0〜1.8 秒・送りの注記なし(DSL の注記は `semantics-order-unavailable` だけ)→ echo `tabhdr=follow`・`header=collapsed` のまま。送りなしの素の `tap("#btn_follow")` も ✅ 0.5 秒・`tabhdr=follow`。`exist("#btn_follow")` も ✅(46ms)。同じ画面の `#txt_profile_header` は「element not found」= 木から落ちている。adb の screencap(Pixel 3a・4a)では、タブの列の上(木の `#btn_follow` の枠 396,440 288x61)は**何も描かれていない空白**。木には `button "フォロー" id=btn_follow (396,440 288x61)` が残る(縦の容器 `scrollView (0,440 1080x1736)` の上端に重なる)。対照: 同じ手順を E2EY-RN・E2EY(CMP)の Android(Pixel 4a)で撃つと `tap("#btn_follow", scroll: .up)` は 6.5〜7.8 秒かけて上へ送り `header=expanded` になってから押す(各 1/1)
 - 材料(SUT のソースで観測): `E2EYAppFlutter/lib/screens/tab_header_screen.dart:112〜131` は SliverAppBar(pinned)の FlexibleSpaceBar の background にフォローを置く = 縮み切ると FlexibleSpaceBar は中身を透明にするが、木(セマンティクス)には残り、当たり判定も生きている(echo が follow になる = 押されたことは観測済み)
 - 未観測: ツールが「見えていない」を知る材料が木に在るか(Android の `visibleToUser` 等)。ブリッジが申告する欄
-- 次の一手: Android のブリッジが `AccessibilityNodeInfo.isVisibleToUser`(または不透明度)を木へ載せるか測る(ブリッジの版を上げる)。材料があれば、見えていない対象は「上へ送ってから押す」(RN・CMP と同じ)・送れなければ断る。FD-5.1(SwiftUI で不透明度 0 にした FAB・バーは XCUITest の木に残る)の Android の Flutter 版として docs/framework-differences.md の表へ1行
-- 2026-12-04: docs/framework-differences.md FD-5.1 の「残っている制約」へ1行足した。次の一手(Android のブリッジの `isVisibleToUser` 等を測る = ブリッジの版を上げる)は変わらない
+- 次の一手(2026-12-04 の精査(コードの読み)で訂正): 当初の「Android のブリッジが `isVisibleToUser`(または不透明度)を木へ載せる」は効かない — Flutter の Android 埋め込みは `setVisibleToUser(true)` を無条件に呼び、FlexibleSpaceBar は不透明度 0 でもセマンティクスを残すので、どちらにも出ない。残る道は OCR の門を広げる(描かれていないことを画素で読む。ユーザー判断)
+- 2026-12-04: docs/framework-differences.md FD-5.1 の「残っている制約」へ1行足した
 
 ### OI-498 Android の横向きで、「前面のウィンドウ(ダイアログかメニュー)の外から始めた」の注記が、ダイアログの無い画面で出る
 - 状態: 再現済み
@@ -559,13 +507,11 @@
 - 観測: E2EX-CMP の横向きでメニューを開き最下項目 `#opt_fruit_cherry` を tap → ✅・`fruit=none`(SE3 の DSL 7/7 + scroll 付き 1/1)。縦向き・RN・Flutter・View は選べる。座標で押すと項目の上端 + 8pt より下は入力を受けない
 - Android(Pixel 4a)の分は直した: 容器の枠が送られない内側の余白(8dp)を含み、見えている部分の中心がそこに落ちていた → 下端で見切れた対象は撃つ前に送る(DR-231 の追補・`Scripts/replay-cases/oi502-dropdown-bottom-item-padding.json`)
 - iOS の材料(2026-12-03・SE3 の XCUITest の木・MCP): 木に容器もメニューの台も無く(全画面の `scrollView (0,0 667x375)` だけ)、`#opt_fruit_cherry` は `(16,328 280x47)` と画面の下端まで伸びるが、絵の台は y≈342pt で終わる(見えているのは上の約 14pt)。兄弟は 48pt = 縁に付いた背の低い行に見えず、送りの判定(`clippedAtContainerEdge`)に掛からない
-- 未観測: DSL(inapp-boost)の in-app の木での枠と、ツールが撃った点
-- 次の一手: SE3 の inapp-boost で同じ画面の in-app の木を読み、台か容器の縁が木にあるかを見る。無ければ属性を「木に材料なし」へ移す
 - 所要(2026-12-03): Android の原因の観測(MCP で 4a・3a の木と絵を比べる)約 20 分・replay 3 周 約 2 分・SE3 の XCUITest の木と絵 約 3 分
-- 2026-12-04: この周は測っていない(SE3 の inapp-boost の段取りが要る)。次の一手は変わらない
 - 測定(2026-12-04・SE3 実機・E2EX-CMP・DSL): **inapp-boost では選べる**(4/4 で `fruit=cherry`・「nudged the element fully inside its container before touching it」= 押す前に台の中へ寄せた)。in-app の木にはメニューの台が送れる容器として載り(横向きで `other scroll (16,232 280x104)`・項目は 48pt)、最下項目の中心が容器の外と読める(開いたままの `exist("#opt_fruit_cherry")` は「the element's centre is outside the scroll container it belongs to」で赤 = 事実どおり)。**xcuitest モードは赤のまま**(1/1 `fruit=none`)= XCUITest の木に台も容器も無い(12/3 の材料)ので、見切れと判定する材料が木に無い
 - 次の一手(要る材料): XCUITest の木でポップアップの台の枠が分かる材料(ランナーの側で窓・ポップアップの枠を申告する等)。それまでは xcuitest モードで見切れた最下項目を押す前に scrollTo で送る
 - 検証の所要(2026-12-04): 実機の 1 シナリオ × 5 回・約 6 分
+- 訂正(2026-12-04 の精査(コードの読み)): 上の済んだ次の一手・未観測の行は削った(2026-12-04 の SE3 の測定で済み)。残るのは「次の一手(要る材料)」
 
 ### OI-552 CMP の iOS でドロワー・日付ダイアログを開いたまま `notExist(…, scroll: .down)` を撃つと、直後の `exist`(開いたままの面の要素・画面は止まっている)が「古い絵」(`stale-screenshot`)と判定されて毎回約 4.6 秒余計に待つ
 - 状態: 再現済み
@@ -579,7 +525,7 @@
 - 材料: 観測(12/4 夜の soak 33/33)= 基準にした木が移り変わりの途中(ドロワーの裏の画面が残り暗幕のボタンが無い)で、絵だけが最終の形だった。「絵が同じで木が変わった」は「絵が古い」とも「前の木が古かった」とも読め、**どちらが遅れたかは絵と木の指紋からは分からない**(本物の古い絵 = E2E-RN の WebView の `wv_result=-` も、木が新しく絵が止まったまま安定する同じ形)。以下の当初の推測(XCUITest に退いた絵)は外れ
 - 次の一手: 見分ける材料を先に取る(ブリッジが「木がまだ移り変わっている」を申告する・木の取得の前後で画面の更新を数える 等)。材料なしに「消えた要素は覆いの裏だった」「足された要素はラベルの無いボタン」のような形で古い絵の判定を外すと、本物の古い絵を黙って通す(MN-108・反例を同じ材料で見分けられない)。`stale-frame` の差の足跡(`treeDiffFacts`)は測る口として残す
 - 関係: 「見た」と言えない notExist(scroll:) の直し(12/4)(同じ形の notExist(scroll:))
-- 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost・DSL 1/1・古い絵の判定の記録つき): 0/1(出なかった)。前の `notExist("#meas_oi552_nope", scroll: .down)` は「fell back to XCUITest」付き・払い 2 本(XCUITest)・`content-unmoving` で、続く `exist("#drawer_item_inbox")` は 380ms・waitMs 0・注記 `stale-frame-text-visible`。trace の `stale-frame` は `baseline: visibility main`・`retake: main`・`shot: main`・`at: fresh`(比べた絵はどれも主ドライバ = in-app)。出た回の値はまだ無い = 次に出たら同じ段で出どころが XCUITest の絵か分かる
+- 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost・DSL 1/1・古い絵の判定の記録つき): (当時「0/1 出なかった」と読んだのは誤読 — 古い絵の判定は出ていて救済が通した回 = 下の注記 `stale-frame-text-visible`。2026-12-04 の精査(コードの読み))。前の `notExist("#meas_oi552_nope", scroll: .down)` は「fell back to XCUITest」付き・払い 2 本(XCUITest)・`content-unmoving` で、続く `exist("#drawer_item_inbox")` は 380ms・waitMs 0・注記 `stale-frame-text-visible`。trace の `stale-frame` は `baseline: visibility main`・`retake: main`・`shot: main`・`at: fresh`(比べた絵はどれも主ドライバ = in-app)。この回が既に出た回(救済が通した形)。絵の出どころは下の soak で主ドライバと確定した
 - 検証の所要(2026-12-04): 1 シナリオのデバイス実行・約 1 分
 - 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 4 回): 0/8(出なかった)。前回の出た回(8 回中 6 回・11/? の探索)と同じ機械・同じ手順でも再現しない = 低頻度のまま。出たら trace の `stale-frame` で絵の出どころを見る
 - 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 6 回・e824be0f2 の後): 0/12(出なかった)。出た日から通算 0/21。手順は E2EX-CMP の `ドロワーを操作できること.S0030`(06_ドロワー)として足し、`Scripts/soak-targets.json` の OI-552 に載せた(手元の Simulator と Emulator で各 1 回緑・iOS の notExist は XCUITest に退いた)
@@ -588,6 +534,7 @@
 - 検証の所要(2026-12-04): soak 1 時間(135 周 × 2 台)+ 集計 約 10 分
 - 測定(2026-12-04 夜・同じ soak 30 分・`stale-frame` の足跡に基準の木との差(`StaleFrameDetector.treeDiffFacts`)を足した版): **33/158 で出て、33 回とも差が同じ** = `treeCount 13→10`・`added: button#|ナビゲーションメニューを閉じる`(暗幕の閉じるボタン)・`removed: other#| / button#btn_open_drawer / staticText#txt_drawer_result|drawer=none`(ドロワーの裏の画面)・`moved 0`。**原因の観測**: 基準(scene 1 の `exist` の可視性検証)の木は、ドロワーが開き切って絵は最終の形なのに、裏の画面がまだ木に残り暗幕のボタンが無い**移り変わりの途中の木**だった(iOS はドロワーが開くと裏を木から外す = 06_ドロワー の注記)。scene 2 の検証では木が追いつき、絵は同じ(画面は止まっている)なので「絵が同じで木だけ変わった = 絵が古い」と読まれた。**遅れていたのは絵ではなく基準の木**。`notExist(scroll:)` は差に現れない(間に可視性検証が入らないので基準が scene 1 のまま残る、という役だけと考えられるが、notExist なしの形では測っていない)。出ない回は、scene 1 の検証の時点で木がすでに追いついていたと考えられる(出ない回の基準の木は記録していない)
 - 検証の所要(2026-12-04): soak 30 分(79 周 × 2 台)+ 集計 約 5 分
+- 測る口(2026-12-04・2162b2892): `stale-frame` の足跡に救済の結果(`rescue`)を残す — 期待する文字が絵に描かれていれば通す救済が、撃たなかった理由(off / not-ready / abandoned-in-flight)か撃った結果(text-visible ほか)を書く。救済は OCR 準備済みの近道(`RegionText.shouldTakeShortcut`)でしか撃たない = not-ready の回は救済なしで待つ。OCR のコンパイル待ちを救済の前に通す直しは、soak で not-ready を観測してから
 
 ## 低頻度
 

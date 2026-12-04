@@ -311,11 +311,11 @@
 - 解消した部分(2026-11-25 に確認): 経路カードを直前の横カルーセルの外と読む取り違え。今のブリッジ(keptDepth あり)で同じ画面(東京駅 → 新宿駅の経路)を撮ると、カルーセル `#query_options_filter_carousel` は depth 22・keptDepth 4、経路カード(clickable「14 分」)は depth 23・keptDepth 3 = カルーセルの部分木に居ない → `isOutsideContainer` は keptDepth の門(11/18 c516bddf6)で送り残しと読まない。コーパスの木は keptDepth を持たない古い採取なので、コーパスの上ではまだ取り違える
 - 次の一手: この画面を今のブリッジで撮り直してコーパスを差し替え、overlay 3 件の覆いをスクリーンショットで確かめる(差し替えは `SweepHarnessTests` の基準値の変化を1件ずつ見てから)
 
-### OI-216 xcuitest モードで、貼り付く見出しのリストの行への tap が何も起こさないまま ✅(E2EX の Flutter・iOS。RN は DR-234 で撃たずに断る)
+### OI-216 xcuitest モードで、貼り付く見出しのリストの行への tap が何も起こさないまま ✅(E2EX の Flutter・iOS。RN は XCTest の押す点で直した)
 - 状態: 再現済み
 - 確認: 69f3cfe5b(2026-11-11)
 - 属性: 据え置き・木に材料なし
-- 運用: 要注意 — Flutter・iOS は tap が ✅ で、後続の結果の検証が赤になる(文言が見出しを名指して直し方を言う)。RN は tap が見出しを名指して撃たずに赤
+- 運用: 要注意 — Flutter・iOS は tap が ✅ で、後続の結果の検証が赤になる(文言が見出しを名指して直し方を言う)。RN は直した(下の更新)
 - 優先度: 中 — 押した後に結果を確かめるシナリオなら赤にできる
 
 出典: `_work/xcui-20261111`・`_work/fix215`(11/11 の xcuitest の3スイート)。E2EX の「貼り付く見出しのリストを扱えること」S0010 で、`tap("#row_s_F3")`・`tap("#row_s_B1")` が ✅ のあと `textIs("#txt_sticky_result", …)` が赤(「the preceding tap … did not change the screen at all」。Flutter は `found by sweeping back after overshooting it` の注記付き)。inapp-boost モードは緑。
@@ -341,6 +341,7 @@
 - 全マシンの回帰(2026-11-30・7a2db89a9・xcuitest モード込み・`_work/regress-20261130b/`): M1Max の E2EX-Flutter(`tap #row_s_F3` の後 `textIs` が赤)と M1Ultra の E2EX-iOS(`tap #row_s_B1` が赤)の xcuitest で `貼り付く見出しのリストを扱えること.S0010` が1本ずつ赤。どちらも xcuitest の印の条件から外した型
 - 全マシンの回帰(2026-11-30 昼・f13cf06cc・xcuitest モード込み・`_work/regress-20261130c/`): M1Ultra の E2EX-RN の xcuitest で `貼り付く見出しのリストを扱えること.S0010` が1本赤。他の 35 対象は全部緑
 - 全マシンの回帰(2026-11-30 午後・dc7f30d58・`_work/regress-20261130d/`): M1Ultra の E2EX-RN の xcuitest で同じ1本が赤
+- 更新(2026-12-04): RN の分は直した — XCTest の `/hittable` の `hitPoint` が中心から外れ、どの覆いの枠にも入らないときだけ、その点を押す(DSL の `coveredTouchPlan` と MCP の `ft_tap` で共有。e3d9f1c7f・7469fb486 ほか)。実測(手元 -07): E2EX-RN の貼り付く見出しは hitPoint が見出しの外で、押すと `sticky=row_s_A0` ✅。xcuitest モードの E2EY-iOS・E2EY-RN の A13 は各 1/1 緑。残る Flutter は材料なしと確定: XCTest が返す点は中心のまま(E2EX-Flutter の貼り付く見出し・E2EY-Flutter の A13・CMP も同じ)で、中心を押すと `sticky=none`。帯・覆いが AX の当たり判定に載らない自前描画。次の一手はランナーの生の AX で帯が要素として在るかの測定(2026-12-04 の精査(コードの読み)・`_work/oi-no-material-review-20261204.md`)
 
 ### OI-205 Android の Flutter のオートコンプリートの候補への tap が選ばずに緑(a11y の枠が描画とずれる)・セレクタの末尾の空白ほか
 - 状態: 再現済み
@@ -531,6 +532,7 @@
 - 検証の所要(11/26 夜): ダンプでの材料の確かめ 約5分 + 実装・テスト・変異 約20分 + デバイス(一時シナリオ1本・3スイート 135 本)約15分
 - 再発(探索 2026-11-29(`_work/explore-20261129/findings-r<周>-<担当>.md`・版 5913887e4)・r2-alocal F3・r2-amax の確認): E2EY-Flutter の Android の A8 で `back()` してダイアログを出した後の `tap("#btn_open_panel")` の失敗文が「cannot resolve the locator … neither waiting nor scrolling helps」だけで、ダイアログを名指さない(DSL 1/1・MCP 1/1。CMP・View は「the app's own dialog window is in front … close the dialog first」)= ①の残り(失敗文がダイアログを名指さない部分)と同じ
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): ②r1-aultra・r2-amax の WebView の無い画面(E2EX-RN のダイアログ画面・E2EY-RN の編集画面・E2EX の詳細・スナックバー・アニメ・E2EY の編集画面・検索バー)の `notExist` / `countIs` に `tree-underreported` が毎回付く(View・Flutter・RN)。①r2-im4: E2EX-Flutter の iOS で確認アラートを開いたままの `notExist("#btn_fullscreen", scroll: .down)` が 6/6・`scroll:` 無しが 1/1 で注記なしの ✅(Flutter の iOS のダイアログの間の notExist が注記なし)。RN・SwiftUI の `notExist(scroll:)` は画面によって割れる = 「見た」と言えない notExist(scroll:) の直し(12/4)。再発(探索 2026-12-04 の r3-ilocal2): E2EY-Flutter の iOS で確認ダイアログを開いたままの `notExist("#btn_open_panel", scroll: .down)` が 5.6 秒・注記 `tree-underreported`・「(fell back to XCUITest)」で ✅(1/1)。原因は OI-445 の材料(Flutter の in-app の `/snapshot` が `modalScope` を申告しない = ブリッジの答えで観測済み)
+- 更新(2026-12-04・3dba13dbf): Android の debug / profile の Flutter のダイアログは、`cannot resolve the locator` と検証の `element not found` も VM サービスのダンプのダイアログ申告で名指すようになった(`flutterDialogPresented` を否定の検証の注記と共有)。払わずに断る門は変えていない(枠が取れず、送る先がダイアログの外かを言う材料が無い)。①の残り: iOS の Flutter(in-app が `modalScope` を申告しない)と Android の release(ダンプが取れない)。訂正(2026-12-04 の精査(コードの読み)): Android の release にも手掛かりがある — Flutter の ModalBarrier は release でも全面の葉に dismiss の操作を出す(`isDismissable` を木へ載せるのはブリッジの版上げ・Sources に参照は 0 件)
 
 ### OI-168 settle: false の flick の直後のワイルドカードの tap が寄せの後に見失う
 - 状態: 再現済み
@@ -619,7 +621,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - MCP で RN の iOS の半分のシートの上端の下の行への `ft_tap` が警告なしで done・行は押されない(37周目 ilocal F2・6/6。MCP の iOS は XCUITest の木 = 塗り順が無く、覆いの slider も木に出ていない。同じ画面の DSL(inapp-boost の RN = z あり)は slider を名指して見えている部分を押す)
 - RN のスワイプ行で同じラベルの「アーカイブ」が複数あるとき、MCP の iOS と xcuitest モードでは覆われた先頭(行1の裏)を撃つ(シナリオは `#btn_sw_archive_4` のように1つを名指す。inapp-boost の RN は z があるので露出した候補を撃つ)
 - 据え置きの理由(ユーザー決定 11/4): 9〜11周目に木の順で手前を推測するたびに別の縁で誤った赤が出た。塗り順の無い木では手前の推測で撃ち方を変えず、中心を撃ち、後続が赤になったときに失敗の文言が覆いの疑いと直し方を言う。既知の制約として FD-2.1 と user-docs「覆われた要素を押した後は結果を確かめる」に書いた。探索ではこの形を新しい所見に数えない。見直すのは、ブリッジが塗り順か当たり判定を申告できるようになったとき
-- XCUITest の `isHittable`(11/5): false は全部正しく、true は誤ることがある(SwiftUI の半分のシートの裏の行・CMP の縮んだヘッダでナビゲーションバーの裏の `btn_follow`)。そこで「撃つ点に別のスクロール容器の押せる要素が重なり、`isHittable` が false なら断る」だけを入れた(`TapTargetGeometry.otherLayerCoverSuspect`)。残るのは true が誤る2つの形
+- XCUITest の `isHittable`(11/5): false は全部正しく、true は誤ることがある(SwiftUI の半分のシートの裏の行・CMP の縮んだヘッダでナビゲーションバーの裏の `btn_follow`)。そこで「撃つ点に別のスクロール容器の押せる要素が重なり、`isHittable` が false なら断る」だけを入れた(`TapTargetGeometry.otherLayerCoverSuspect`)。残るのは true が誤る2つの形(2026-12-04 の精査(コードの読み)で訂正: 「false は全部正しく」は OI-211 で崩れた — 文字の無い FAB は `isHittable` が false でも本物のタッチが届く)
 - 処理(2026-11-25): true が誤る形のうち SwiftUI の半分のシートの裏の行は、inapp-boost モードで true のときも in-app の当たり判定(`/touchlands`)を聞き、対象に届かず覆いに届くと言い切れたときだけ断るようにした(`TapTargetGeometry.touchLandsOnCoverInstead`・FD-2.1)。E2EY-iOS の `#row_main_08`: 直しの前は in-app が行を直接押して ✅(本物のタッチはシートのセルに届く)・直しの後は断る。対照の見えている背面の行・シートの行と、E2EY の CMP・Flutter・RN のシート・E2EX-iOS の FAB は緑のまま。残るのは xcuitest モード(当たり判定を聞けない)と自前描画(CMP の縮んだヘッダの `btn_follow` = 全要素が同じ view で対象にも届く)
 - 棚卸し(2026-11-25 夜): 材料の候補あり。塗り順の分からない木で「対象の中心に重なるラベル付きの別の要素の文字が対象の枠に描かれている」を画素(OCR)で読む検知を検証の側に足した(`covered-by-front-element-read-on-screen`・OI-387)。同じ読みを in-app の撃つ前の確かめに使えば、覆われた要素を押す前に注意を出せる。検証の側の誤検知を次の全体の回帰で確かめてから、撃つ前へ広げるかを決める
 - 次の一手の条件(2026-11-26): 検証の側の判定(`covered-by-front-element-read-on-screen`)の誤検知を全体の回帰で確かめた後に、押す前の確かめへ広げるかの判断をもらう(OI-205 ①の 11/10 のユーザー決定「押す前の OCR は入れない」と関わる。重なりがあるときだけに絞れば全 tap の費用にはならない)

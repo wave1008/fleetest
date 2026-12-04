@@ -418,7 +418,7 @@ extension StepExecutor {
                 let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
                 let hit = detail.answer
                 if hit == .hittable(true) {
-                    // XCTest が覆いの外の点を選んだら、その点を押す(中心は覆いの上 = OI-449)。中心で届く先の断りより先に見る
+                    // XCTest が覆いの外の点を選んだら、その点を押す(中心は覆いの上 = E2EY の A13)。中心で届く先の断りより先に見る
                     // (中心は覆いに届くのが当然 = 点で届く先は `hitPointPartPlan` が確かめる)
                     if let plan = await hitPointPartPlan(element, in: snapshot, step: step, known: detail) { return plan }
                     // true も誤ることがある(SwiftUI の半分のシートの裏の行)。対象に届かず覆いに届くと言い切れたときだけ断る(自前描画・xcuitest モードは素通り)
@@ -473,7 +473,7 @@ extension StepExecutor {
                    || TapTargetGeometry.isDeclaredScrollerFrame(container, in: snapshot.elements) {
                 suspect = TapTargetGeometry.pinnedBandCovering(element, in: snapshot.elements, container: container)
             }
-            // 別の層の覆いが無い回(上で聞いていない): 押せる最前面の覆い(OI-449 の A13)・貼り付く見出しの帯(OI-216 の RN)に中心を覆われた行も、
+            // 別の層の覆いが無い回(上で聞いていない): 押せる最前面の覆い(E2EY の A13)・貼り付く見出しの帯(OI-216 の RN)に中心を覆われた行も、
             // XCTest が覆いの外の点を選んだらその点を押す。入口と避ける枠は MCP と同じ(`hitPointAvoidedCovers` が空でない)。
             // 自前描画は点が中心のまま(実測)なので聞かない
             if covers.isEmpty, uiFramework?.isSelfRendered != true,

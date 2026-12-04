@@ -219,7 +219,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertFalse(swiped.swipeDirections.isEmpty && swiped.dragCalls.isEmpty, "枠の中の始点は払う(陽性対照)")
     }
 
-    /// OI-530: 関所が断る前に、背面の容器のモーダルの外の点で届く先を聞く。実測の A9(畳んだシート 28,790.9 346x55・背面の一覧 0,163 402x711)は
+    /// 関所が断る前に、背面の容器のモーダルの外の点で届く先を聞く。実測の A9(畳んだシート 28,790.9 346x55・背面の一覧 0,163 402x711)は
     /// 背面の一覧に届く → 外して払う。届かない(アラート・CMP のダイアログ = lands [])・分からない(unresolved)・xcuitest モード(主が in-app でない)・
     /// 自前描画・フレームワーク不明・モーダルの中の要素にも届く(区別できない答え)・キーボード表示中は断るまま。外した探索は聞いた容器へ固定する
     func testGateIsLiftedOnlyWhenTheTouchReachesTheContainerBehind() async {

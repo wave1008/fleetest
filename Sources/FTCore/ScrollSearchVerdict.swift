@@ -84,7 +84,7 @@ enum ScrollSearchVerdict {
     /// 背面の容器の祖先・子孫でないもの(枠から少しはみ出す中身も拾う。容器の行はシートの下にあっても外す。`touchReachesBehindModal` が使う)。
     /// 木の親子(keptDepth)が取れなければ nil
     /// 背面に届くのは背面を操作できるシート(`.presentationBackgroundInteraction`)を畳んだ形(E2EY-iOS A9)で、アラート・アクションシート・
-    /// CMP のダイアログは何にも届かない(台帳 OI-530 の測定)
+    /// CMP のダイアログは何にも届かない(2026-12-04 の `/touchlands` の測定: E2EY A9・E2EX のアラート・アクションシート・E2E-CMP のダイアログ)
     static func behindModalProbe(_ scope: ModalScopeCover, named: FTRect?, elements: [ElementInfo], screen: FTRect,
                                  vertical: Bool, margin: Double) -> (container: ElementInfo, x: Double, y: Double, modalRefs: [Int])? {
         func clipped(_ r: FTRect) -> FTRect? { clippedToScreen([r], screen: screen).first }

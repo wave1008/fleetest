@@ -1,5 +1,5 @@
 // MCP の ft_tap も、別の層の押せる要素・貼り付く見出しの帯に中心を覆われた対象は、XCTest が覆いの外に選んだ点を押す
-// (DSL の `coveredTouchPlan` と同じ `TapTargetGeometry.hitPointClearOfCovers`。OI-449・OI-216)
+// (DSL の `coveredTouchPlan` と同じ `TapTargetGeometry.hitPointClearOfCovers`。OI-216)
 
 import XCTest
 import FTCore

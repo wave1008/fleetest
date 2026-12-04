@@ -562,7 +562,7 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertFalse(check.notes.contains(.coveredTouchBeforeFailure), "\(check.notes)")
     }
 
-    /// 覆いに中心を覆われた行で XCTest が覆いの外の点を選んだら、その点を押す(OI-449。実測 E2EY A13: 点 (40.2, 362.6) で行が効いた)。
+    /// 覆いに中心を覆われた行で XCTest が覆いの外の点を選んだら、その点を押す(実測 E2EY A13: 点 (40.2, 362.6) で行が効いた)。
     /// 点が覆いの中・中心のままなら従来どおり中心(ref)
     func testTrueWithAPointClearOfTheCoverTouchesThatPoint() async {
         for (point, expected) in [((200.0, 450.0), "xy:200.0,450.0"), ((200.0, 420.0), "ref:2"), ((201.0, 430.0), "ref:2")] {

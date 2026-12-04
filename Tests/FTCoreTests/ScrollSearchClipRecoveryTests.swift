@@ -101,7 +101,7 @@ final class ScrollSearchClipRecoveryTests: XCTestCase {
                        "寄せの1本が swipes に載っていない(旧実装は 0 と報告した)")
     }
 
-    // OI-444: 寄せの直前の木に居た対象(中心が画面内)が寄せの直後の木に居ないとき、失敗文が事実を言う
+    // 寄せの直前の木に居た対象(中心が画面内)が寄せの直後の木に居ないとき、失敗文が事実を言う
     private func failureReason(scripted: [[ElementInfo]]) async -> String? {
         let driver = ScriptedSwipeDriver(scripted: scripted)
         var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "target"), direction: "up", maxSwipes: 3)
