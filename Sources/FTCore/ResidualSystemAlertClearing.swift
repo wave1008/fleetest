@@ -44,8 +44,9 @@ public enum ResidualSystemAlertClearing {
     public static let softwareUpdateLaterButtons: Set<String> = ["あとで", "Later"]
     /// 「あとで」の後に続けて出る選択の、通知だけ先送りする側(完全一致)。**もう片方の「今夜インストール」は押さない**
     public static let softwareUpdateRemindButtons: Set<String> = ["あとで通知", "Remind Me Later"]
-    /// 続けて出る選択を見分ける印(今夜インストールと並んでいるときだけ「あとで通知」を押す)
-    public static let softwareUpdateInstallTonightButtons: Set<String> = ["今夜インストール", "Install Tonight"]
+    /// 続けて出る選択を見分ける印(インストールを先へ送る側と並んでいるときだけ「あとで通知」を押す。印の側は押さない)。
+    /// 「あとでインストール」は SE3(iOS 26.6)で「あとで」を押した後に再び出た組(あとでインストール / あとで通知)の実測(OI-506)。英語の綴りは未観測
+    public static let softwareUpdateInstallTonightButtons: Set<String> = ["今夜インストール", "Install Tonight", "あとでインストール"]
 
     /// `canRebuildBridge` = 起こし直しで死ぬ XCUITest ランナーを作り直せるか(プロファイルの run の Simulator)。
     /// 判定できない(probe が nil = 旧ランナーの 404・問い合わせの失敗)ときは何もしない

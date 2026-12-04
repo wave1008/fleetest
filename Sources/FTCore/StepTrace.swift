@@ -29,6 +29,21 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     case coverDrawnCheck = "cover-drawn-check"
     /// 塗り順のある木の検証で「手前の要素に覆われている」の注記(`covered-by-front-element`)を立てた回の覆いと枠(`cover` `coverFrame` `target`)
     case coveredByFront = "covered-by-front"
+    /// スクロール探索の払い(寄せ・逆走査を含む)ごとの種類・始点→終点・経路・所要と、各読みの容器の先頭の要素(`g01`…。測る口)
+    case scrollSearchGestures = "scroll-search-gestures"
+    /// ステップの間に 1 秒以上かかったドライバ呼び出し(`c01`… = `<包みの役>.<呼び出し> <ms>ms`。`SlowDriverCalls`。測る口)
+    case slowDriverCalls = "slow-driver-calls"
+    /// 可視性検証・画像照合が「絵が古い」と読んだ回の、比べた控えと絵の出どころ(`at` = fresh / known / find-image・`baseline` = 控えを置いた段と
+    /// 絵の出どころ・`shot` / `retake` = 今回の絵の出どころ(main / xcuitest / cached-…))。測る口(OI-552)
+    case staleFrame = "stale-frame"
+    /// 可視性検証の FM の赤で、失敗文の observed の出どころ(`source` = fm / fm-enlarged / ocr-near-miss)と FM の転写そのもの
+    /// (`fmTranscript`・拡大して読み直したら `fmEnlargedTranscript`)。測る口
+    case visibilityTranscript = "visibility-transcript"
+    /// 払いの始点が「前面の小さな窓の外」と読んで注記した回の判定の入力(`bounds` = 木の全要素の外接矩形・`screen`・`start`)。測る口(OI-498)
+    case floatingWindowStart = "floating-window-start"
+    /// 撃つ前に「外側の一覧に切り取られている」と断った回の切り取る枠(`outer` `target` `screen`)と、0.1 秒後に読み直した木での同じ判定の枠
+    /// (`rereadOuter`。切り取られていなければ `none`)・最も幅の広い送れる容器(`rereadWidestScrollable`)。測る口(OI-501)
+    case outerClipRefusal = "outer-clip-refusal"
     /// 探索の終端の空打ち(`emptyDrag`)を撃ったか・押せる要素の中で始まり終わるので撃たなかったか(`outcome` `from` `to` `pass`)
     case emptyDrag = "empty-drag"
     /// 探索の始めにモーダルが開いていたときの関所(`ScrollSearchVerdict.searchesOutsideModalScope`)の材料と答え

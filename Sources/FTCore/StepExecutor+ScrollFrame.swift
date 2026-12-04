@@ -583,4 +583,57 @@ extension StepExecutor {
     static let coordinateScrollEnabled =
         ProcessInfo.processInfo.environment["FT_SCROLL_TARGET"] != "legacy"
 
+
+    /// **枠なしの探索の払いが、比べている一覧と別の送れる一覧の上から始まる**なら、比べている一覧の見えている上の部分(帯)とその別の一覧(当たらなければ nil =
+    /// 従来どおりブリッジ既定の払い)。Android だけ(ブリッジ既定の始点 `ScrollStartCover.androidDefaultSwipeStart` が分かる)。
+    /// 実測(Pixel 3a・4a の E2EY-Flutter・半分に開いたシート): 比べる一覧(背面)は1度も動かず、始点が落ちたシートの中の一覧だけが送られ、
+    /// シートの一覧の末尾で「端に着いた」と読んで赤。見えている部分 = 比べる一覧の上端から、別の一覧と、その上に積まれた幅いっぱいの層
+    /// (比べる一覧の部分木の外・木の順で後ろ = シートの見出し)の上端まで。塗り順に頼らない(Flutter・CMP の Android は申告しない)。
+    /// 別の一覧が上から覆う形・作った始点がまだ別の一覧の上なら nil(同じ誤りを座標で撃たない)
+    /// 呼び手(探索)は比べる一覧の帯を先に払い、その一覧が端に着いたら既定の払いへ戻す(`avoidingOtherList`。対象がシートの中の先にある画面のため)。
+    /// 帯は見つけた判定の窓にも使う(帯の下 = シートの裏の行を見つけたにしない)
+    func unframedVisibleBandAboveOtherScrollable(step: FlowStep, intent: FTSwipeIntent,
+                                                 in snapshot: SnapshotResponse) -> (band: FTRect, other: ElementInfo)? {
+        guard isAndroid, step.scrollFrame == nil, step.scrollFrameRect == nil,
+              let region = Self.searchContentRegion(step, in: snapshot) else { return nil }
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        let vertical = finger == .up || finger == .down
+        guard vertical else { return nil }
+        let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
+        // 別の軸だけを申告する一覧(縦の一覧の中の横の棚)は数えない: 縦の払いは棚を越えて外の一覧へ渡る
+        func otherScrollable(at x: Double, _ y: Double) -> ElementInfo? {
+            snapshot.elements.first { e in
+                e.scrollable == true && e.frame.containsClosed(x: x, y: y)
+                    && !ContainerGeometry.sameFrame(e.frame, region) && !TapTargetGeometry.frameContains(e.frame, region)
+                    && !ScrollActionsAxis.declaresOnlyOtherAxis(e.scrollActions, vertical: true)
+            }
+        }
+        // 比べる一覧の要素が木に無い(形から推した領域)なら部分木が分からない = 当てない
+        guard let regionElement = snapshot.elements.first(where: { $0.scrollable == true && ContainerGeometry.sameFrame($0.frame, region) })
+        else { return nil }
+        let inside = Set(LocatorResolver.scopeDescendants(of: regionElement, in: snapshot.elements).map(\.ref))
+        // 比べる一覧の中の縦に送れる子(複数行の欄・入れ子の一覧)は別の一覧ではない
+        guard region.containsClosed(x: start.x, y: start.y), let other = otherScrollable(at: start.x, start.y),
+              !inside.contains(other.ref), other.frame.y > region.y else { return nil }
+        let lastInside = inside.max() ?? regionElement.ref
+        let stacked = snapshot.elements.filter { e in
+            e.ref > lastInside && !inside.contains(e.ref) && e.frame.width >= region.width * DragStartFrontLayer.bandMinimumWidthRatio
+                && e.frame.y > region.y && e.frame.y < other.frame.y && e.frame.y + e.frame.height >= other.frame.y
+        }
+        let cut = stacked.map(\.frame.y).reduce(other.frame.y, min)
+        return (FTRect(x: region.x, y: region.y, width: region.width, height: cut - region.y), other)
+    }
+
+    /// `unframedVisibleBandAboveOtherScrollable` の帯の中の払いの軌跡(帯が無い・作った始点がまだ別の一覧の上なら nil)
+    func unframedSwipeAvoidingOtherScrollable(step: FlowStep, intent: FTSwipeIntent, in snapshot: SnapshotResponse) -> FTSwipePath? {
+        guard let (band, other) = unframedVisibleBandAboveOtherScrollable(step: step, intent: intent, in: snapshot) else { return nil }
+        var redirected = step
+        redirected.scrollFrameRect = band
+        // 借りた枠で作れなかった回に「指定した scrollFrame が…」の注記を残さない(利用者は枠を書いていない)
+        let note = pendingScrollFrameNote
+        defer { pendingScrollFrameNote = note }
+        guard let path = scrollPath(step: redirected, intent: intent, in: snapshot),
+              !other.frame.containsClosed(x: path.fromX, y: path.fromY), path.fromY < band.y + band.height else { return nil }
+        return path
+    }
 }

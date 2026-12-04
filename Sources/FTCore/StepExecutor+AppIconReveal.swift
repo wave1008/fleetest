@@ -11,7 +11,7 @@ extension StepExecutor {
                   let jump = Self.recoveryJump(for: icon, container: container.frame),
                   let area = Self.visibleDragArea(container.frame, in: snapshot) else { continue }
             var phase = PhaseAccumulator()
-            if await slowDrag(jump: jump, container: area, avoidingPressablesIn: snapshot.elements, phase: &phase) {
+            if await slowDrag(jump: jump, container: area, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
                 return true
             }
         }

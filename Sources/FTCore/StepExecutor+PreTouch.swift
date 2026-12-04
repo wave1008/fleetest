@@ -309,8 +309,34 @@ extension StepExecutor {
             + " may be drawn over it. If it is cut off, \(scroll); if something covers it, close that first"
     }
 
+    /// 「外側の一覧に切り取られている」と断る直前に、切り取る枠を 0.1 秒後の読みでも測って足跡へ残す(判定は変えない。測る口: OI-501 =
+    /// 遷移の直後にだけ低率で、全幅のはずの外側の一覧が幅 281 で読まれた)。切り取りの形でなければ何もしない
+    func traceOuterClipReread(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async {
+        guard step.containerInference ?? true,
+              let outer = TapTargetGeometry.clippedByOuterScroller(element, in: snapshot.elements, screen: snapshot.screen,
+                                                                   scale: driver.pointScale) else { return }
+        var facts = ["outer": StepTraceFormat.frame(outer), "target": StepTraceFormat.frame(element.frame),
+                     "screen": StepTraceFormat.frame(snapshot.screen)]
+        try? await Task.sleep(for: .milliseconds(100))
+        if Task.isCancelled { return }
+        if let again = try? await driver.snapshot(bypassingCache: true) {
+            let same = again.elements.first { $0.identifier != nil && $0.identifier == element.identifier }
+            facts["rereadOuter"] = same.flatMap {
+                TapTargetGeometry.clippedByOuterScroller($0, in: again.elements, screen: again.screen, scale: driver.pointScale)
+            }.map(StepTraceFormat.frame) ?? "none"
+            facts["rereadWidestScrollable"] = StepTraceFormat.frame(
+                again.elements.filter { $0.scrollable == true }.max { $0.frame.width < $1.frame.width }?.frame)
+        } else {
+            facts["rereadOuter"] = "unread"
+        }
+        trace(.outerClipRefusal, facts: facts)
+    }
+
     func coveredTouchPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> CoveredTouchPlan {
-        if let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) { return .refuse(message) }
+        if let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
+            await traceOuterClipReread(element, in: snapshot, step: step)
+            return .refuse(message)
+        }
         // 見えている部分を押す/薄ければ断るは手前の判定に頼るので、塗り順のある木だけ(`PaintOrder.isReal`)
         let covered = paintOrderIsReal(snapshot.elements)
             ? TapTargetGeometry.coveredTouch(for: element, in: snapshot.elements, screen: snapshot.screen,

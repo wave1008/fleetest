@@ -149,4 +149,38 @@ enum ScrollSearchVerdict {
             e.frame.width > 0 && e.frame.height > 0 && !start.frames.contains { TapTargetGeometry.contains($0, e.frame) }
         }
     }
+
+    /// **払いの後の読みで見つけた対象が、払いで送られたのではなく手前の物が閉じて現れた形**なら、消えた手前の物の id を返す(無ければ nil)。
+    /// 条件はすべて: 対象(id で引く)が前の読みにも同じ枠で居た / 前の読みの id が消え、新しい id が1つも無い / 両方の読みにある id の要素が1つも
+    /// 動いていない / 消えた要素のどれかが前の読みで対象の中心を覆っていた。実測: RN の入力つきダイアログを開いたままの `tap(scroll:)` の 2 本目の払いで
+    /// `ids -7 +0`・共通の要素は不動 = ダイアログが閉じ、裏のボタンを押して ✅。一覧の末尾で行が流れ出るだけの送り(`ids -N +0`)は共通の要素が動くので当たらない。
+    /// 枠の比較に許容を置かない(1px でも動いた = 送った側に倒す = 従来どおり押す)
+    /// 覆いと読む面の大きさの下限(対象の面積に対する比)。根拠: 対象と同じ幅・同じ高さほどのスナックバー(比 1〜1.5)を外し、
+    /// 対象を囲むダイアログの面(実測の RN Dialog は対象の数倍)を残す間の値。測って詰めた値ではない。
+    /// 尽きたとき(対象とほぼ同じ大きさの覆い)は判定しない = 従来どおり押す
+    static let coverMinimumAreaRatio: Double = 2
+
+    static func coverClosedBySwipe(previous: [ElementInfo], now: [ElementInfo], target: ElementInfo) -> [String]? {
+        guard let targetID = target.identifier, !targetID.isEmpty,
+              let before = previous.first(where: { $0.identifier == targetID }), before.frame == target.frame else { return nil }
+        func byID(_ elements: [ElementInfo]) -> [String: ElementInfo] {
+            var out: [String: ElementInfo] = [:]
+            for e in elements { if let id = e.identifier, !id.isEmpty, out[id] == nil { out[id] = e } }
+            return out
+        }
+        let was = byID(previous), isNow = byID(now)
+        guard Set(isNow.keys).subtracting(was.keys).isEmpty else { return nil }
+        for (id, e) in isNow where was[id].map({ $0.frame != e.frame }) == true { return nil }
+        let centre = (x: target.frame.centerX, y: target.frame.centerY)
+        let gone = was.filter { isNow[$0.key] == nil }
+        // 覆いは対象を丸ごと含み、面積が対象の `coverMinimumAreaRatio` 倍以上のものだけ(ダイアログ・シートの面)。対象と同じ帯の
+        // スナックバー・トースト(時間で消える)を「払いが閉じた」と読まない
+        guard gone.values.contains(where: { e in
+            e.frame.width > 0 && e.frame.height > 0 && centre.x >= e.frame.x && centre.x <= e.frame.x + e.frame.width
+                && centre.y >= e.frame.y && centre.y <= e.frame.y + e.frame.height
+                && TapTargetGeometry.frameContains(e.frame, target.frame)
+                && e.frame.width * e.frame.height >= target.frame.width * target.frame.height * coverMinimumAreaRatio
+        }) else { return nil }
+        return gone.values.sorted { ($0.frame.y, $0.frame.x) < ($1.frame.y, $1.frame.x) }.compactMap(\.identifier)
+    }
 }

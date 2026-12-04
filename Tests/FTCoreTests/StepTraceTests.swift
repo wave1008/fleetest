@@ -13,8 +13,8 @@ final class StepTraceTests: XCTestCase {
     /// 段の rawValue は永続化される(一度出したものは変えない)
     func testStageRawValuesArePersistedIdentifiers() {
         XCTAssertEqual(StepTraceStage.allCases.map(\.rawValue).sorted(), [
-            "container-outside", "cover-drawn-check", "covered-by-front", "empty-drag", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "screen-state-publish", "scroll-search-end", "semantics-order",
-            "trace-truncated",
+            "container-outside", "cover-drawn-check", "covered-by-front", "empty-drag", "floating-window-start", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "outer-clip-refusal", "screen-state-publish", "scroll-search-end", "scroll-search-gestures", "semantics-order", "slow-driver-calls",
+            "stale-frame", "trace-truncated", "visibility-transcript",
         ])
     }
 
@@ -126,7 +126,7 @@ final class StepTraceTests: XCTestCase {
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("trace: event.trace)"))
         // StepOutcome を組む3つの出口が足跡を詰める
         let executor = try read("Sources/FTCore/StepExecutor.swift")
-        XCTAssertEqual(executor.components(separatedBy: "trace: traceThisStep.finished(),").count - 1, 3)
+        XCTAssertEqual(executor.components(separatedBy: "trace: finishedTrace(),").count - 1, 3)
     }
 
     // MARK: - 他モジュールからの記録口
@@ -140,5 +140,48 @@ final class StepTraceTests: XCTestCase {
         XCTAssertEqual(collected.result, 7)
         XCTAssertEqual(collected.items.map(\.stage), [.ocrNearMiss])
         XCTAssertEqual(collected.items.first?.facts, ["ocr": "read"])
+    }
+}
+
+/// 探索の払いごとの記録(`scroll-search-gestures`)の上限と先頭の要素の読み
+final class SearchGestureLogTests: XCTestCase {
+    /// 両方の読みにある id の枠・文字の変化を数える(測る口: id の出入りが無いのに「動いた」と数えた差の出どころ)
+    func testCommonChangeCountsShiftsAndTextChanges() {
+        func e(_ id: String, y: Double, label: String? = nil) -> ElementInfo {
+            ElementInfo(ref: 0, type: "other", identifier: id, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 10, height: 10), depth: 1)
+        }
+        let before = ["a": e("a", y: 100), "b": e("b", y: 200, label: "x"), "c": e("c", y: 300)]
+        let after = ["a": e("a", y: 102), "b": e("b", y: 200, label: "y"), "c": e("c", y: 300), "d": e("d", y: 0)]
+        XCTAssertEqual(StepExecutor.commonChange(previous: before, now: after), " moved=1/max2 text=1")
+        XCTAssertEqual(StepExecutor.commonChange(previous: before, now: before), "")
+    }
+
+    func testLimitsArePinned() {
+        XCTAssertEqual(SearchGestureLogLimits.maxEntries, 40)
+        XCTAssertEqual(SearchGestureLogLimits.keepHead, 4)
+    }
+
+    func testBoundedLinesKeepHeadAndTail() {
+        let lines = (1...50).map { "l\($0)" }
+        let bounded = StepExecutor.boundedGestureLines(lines)
+        XCTAssertEqual(bounded.count, SearchGestureLogLimits.maxEntries)
+        XCTAssertEqual(Array(bounded.prefix(4)), ["l1", "l2", "l3", "l4"])
+        XCTAssertEqual(bounded[4], "… 11 more")
+        XCTAssertEqual(bounded.last, "l50")
+        XCTAssertEqual(StepExecutor.boundedGestureLines(["a"]), ["a"])
+    }
+
+    func testTopIdentifiedElementIsTheHighestInsideTheRegion() {
+        func el(_ id: String?, _ y: Double) -> ElementInfo {
+            ElementInfo(ref: Int(y), type: "button", identifier: id, label: nil, value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: y, width: 100, height: 40), depth: 1)
+        }
+        let region = FTRect(x: 0, y: 100, width: 400, height: 400)
+        let top = StepExecutor.topIdentifiedElement(
+            in: [el("header", 20), el(nil, 110), el("row_02", 200), el("row_01", 140),
+                 ElementInfo(ref: 99, type: "scrollView", identifier: "list", label: nil, value: nil, placeholder: nil,
+                             enabled: true, frame: region, depth: 0)], region: region)
+        XCTAssertEqual(top?.identifier, "row_01")
     }
 }

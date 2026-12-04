@@ -30,6 +30,17 @@ class ステッパーと進捗を扱えること {
                     notExist("#spinner_busy")
                 }
             }
+            scene(3, "下限で − が押せない") {
+                action {
+                    // SwiftUI の Stepper の子ボタンは端でも traits に notEnabled を立てない(in-app の木は UIStepper の値から読む)
+                    tap("#stepper_qty-Decrement")
+                    tap("#stepper_qty-Decrement")
+                }.expectation {
+                    select("#txt_qty").textIs("qty=0")
+                    select("#stepper_qty-Decrement").enabledIsFalse()
+                    select("#stepper_qty-Increment").enabledIsTrue()
+                }
+            }
         }
     }
 }

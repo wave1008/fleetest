@@ -442,7 +442,7 @@ struct RunScenario: AsyncParsableCommand {
                         // a11y の一時停止の読み直し)。MCP の同じ経路(foreignApp)も包んでいる
                         driver = SessionRecoveryDriver(
                             base: LaunchPreflightDriver.wrapping(client, udid: udid, physical: physical),
-                            appIsRunning: simulatorAppProbe)
+                            appIsRunning: simulatorAppProbe, openURLAttachWaitSeconds: runTunables.defaultTimeout)
                     } else {
                         // in-app は launch=simctl 再起動+dylib 注入(自己再起動できないため)
                         let repoRoot = try RepoRoot.find()
@@ -498,7 +498,8 @@ struct RunScenario: AsyncParsableCommand {
                     // 未インストール検査を効かせるため)。inapp-boost モードの経路には入れない
                     // (InAppDriver は別プロトコルで 409 の意味が違う)。
                     let preflighted = LaunchPreflightDriver.wrapping(inner, udid: udid, physical: physical)
-                    driver = SessionRecoveryDriver(base: preflighted, appIsRunning: simulatorAppProbe)
+                    driver = SessionRecoveryDriver(base: preflighted, appIsRunning: simulatorAppProbe,
+                                                   openURLAttachWaitSeconds: runTunables.defaultTimeout)
                     // 通常ドライバのセッションは対象アプリに縛られ、home() 後の snapshot が
                     // 背面アプリ照会でハングする(実機で確認)。springboard 参照専用を渡す
                     // 同じインスタンスをシステム UI のフォールバックにも使う。
@@ -615,10 +616,10 @@ struct RunScenario: AsyncParsableCommand {
         let deviceIdentifier = runPlatform == "android" ? serial : udid
         // 型判定(`driver is InAppDriver` 等)はここより前で終えている。以後に渡る AppDriver は全部この数え箱を共有する包みを通す
         let actionCounter = ActionCounter()
-        let countedDriver: AppDriver = ActionCountingDriver(base: driver, counter: actionCounter)
-        let countedFallbackDriver = fallbackDriver.map { ActionCountingDriver(base: $0, counter: actionCounter) as AppDriver }
-        let countedTypeDriver = typeDriver.map { ActionCountingDriver(base: $0, counter: actionCounter) as AppDriver }
-        let countedHomeScreenDriver = homeScreenDriver.map { ActionCountingDriver(base: $0, counter: actionCounter) as AppDriver }
+        let countedDriver: AppDriver = ActionCountingDriver(base: driver, counter: actionCounter, role: "main")
+        let countedFallbackDriver = fallbackDriver.map { ActionCountingDriver(base: $0, counter: actionCounter, role: "fallback") as AppDriver }
+        let countedTypeDriver = typeDriver.map { ActionCountingDriver(base: $0, counter: actionCounter, role: "type") as AppDriver }
+        let countedHomeScreenDriver = homeScreenDriver.map { ActionCountingDriver(base: $0, counter: actionCounter, role: "home") as AppDriver }
         let profileOrientation: FTOrientation?
         if let orientation {
             guard let parsed = FTOrientation.parse(orientation) else {

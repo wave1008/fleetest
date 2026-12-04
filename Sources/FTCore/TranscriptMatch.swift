@@ -132,7 +132,7 @@ public enum TranscriptMatch {
                 + " simplified Chinese form of the same character — look at the screenshot before changing the expected text)"
             : ""
         return Verdict(visible: false, state: .textMismatch,
-                       reason: "the text drawn there reads \"\(transcript)\", not the expected text" + variantHint)
+                       reason: drawnTextPhrase + " \"\(transcript)\", not the expected text" + variantHint)
     }
 
     /// 正規化後の転写と期待が同じ長さで、違う位置がどれも「期待は日本語の漢字・読んだ字は日本語の文字集合に無い漢字」か
@@ -282,6 +282,31 @@ public enum TranscriptMatch {
         return (0...(oc.count - ec.count)).contains { start in
             ec.indices.allSatisfy { confusable(oc[start + $0], ec[$0]) }
         }
+    }
+
+    /// `judge` の textMismatch の文の書き出し(`fmReadingReason` が差し替える)
+    static let drawnTextPhrase = "the text drawn there reads"
+
+    /// FM の転写を観測値にした textMismatch の文。`judge` の文は OCR だけの判定(`OCROnlyVisibility`)と共有で「描かれている文字は」と
+    /// 言い切るが、FM は切り抜きに無い文を作ることがある(実測: 日本語の題の上半分の切り抜きを、拡大して英文
+    /// 「100% of the time, you'll be able to get a refund」・等倍で「Klimat -」と読んだ)ので、読み手の答えとして言う(判定は変えない)。
+    /// `reading` = 文に引いた転写(引用符を含みうるので文から切り出さない)・`otherReading` = もう一方の倍率の転写。
+    /// 両方が空でなく、文字(字・数字)を1つも共有しないなら、どちらも描かれた文字でないかもしれないと添える
+    public static func fmReadingReason(_ reason: String, reading: String, enlarged: Bool, otherReading: String?) -> String {
+        guard reason.hasPrefix(drawnTextPhrase) else { return reason }
+        let reader = enlarged ? "the on-device model, reading the area enlarged, read" : "the on-device model read"
+        var out = reader + reason.dropFirst(drawnTextPhrase.count)
+        if let other = otherReading, readingsShareNoCharacter(reading, other) {
+            out += " (at \(enlarged ? "normal size" : "the enlarged size") it read \"\(other)\" instead; the two readings share no"
+                + " character, so neither may be what is drawn there — look at the crop)"
+        }
+        return out
+    }
+
+    static func readingsShareNoCharacter(_ a: String, _ b: String) -> Bool {
+        func chars(_ s: String) -> Set<Character> { Set(normalize(s).filter { $0.isLetter || $0.isNumber }) }
+        let x = chars(a), y = chars(b)
+        return !x.isEmpty && !y.isEmpty && x.isDisjoint(with: y)
     }
 
     /// NFKC 互換合成 → 引用符の半角化 → 空白(半角・全角・改行・タブ)除去 → 末尾の省略記号

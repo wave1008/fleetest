@@ -198,8 +198,10 @@ enum InAppRenderCatchUp {
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
         guard let data = image.cgImage?.dataProvider?.data as Data? else { return 0 }
+        // 画素のバイト列を明示して全部畳む。`hasher.combine(data)`(Data の Hashable)は実機の iOS で中身を畳まず、
+        // 色数 206〜386 の別々の絵が run の中ずっと同じ値になった(SE3・iOS 26.6。Simulator と macOS では全体を畳む)
         var hasher = Hasher()
-        hasher.combine(data)
+        data.withUnsafeBytes { hasher.combine(bytes: $0) }
         return hasher.finalize()
     }
 

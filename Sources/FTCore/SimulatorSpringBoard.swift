@@ -99,6 +99,9 @@ extension SimulatorSpringBoard {
         return nil
     }
 
+    /// `launchctl list` の Status 欄の SIGTERM(止めるよう求められた終了)
+    public static let requestedTerminationStatus = -15
+
     /// 採った読みの並び(nil = その回は読めなかった)から判定する
     public static func crashLoopVerdict(_ readings: [Reading?]) -> CrashLoopVerdict {
         let read = readings.compactMap { $0 }
@@ -126,6 +129,11 @@ extension SimulatorSpringBoard {
                                       onWatch: (Reading?) -> Void = { _ in }) async -> CrashLoopVerdict {
         let first = reader(udid)
         if let first, first.lastExit == 0 { return .healthy }
+        // **動いている SpringBoard の前回の終了が SIGTERM(-15)なら窓を払わない** —— SIGTERM は止めるよう求められた終了で落ちではない
+        // (ツール自身の起こし直し `kickstart -k` もこの値を残す)。今の pid が動いている以上、落ち続けの兆候にならない。
+        // 実測: 対象アプリを外から止めた後の蘇生で、生きている SpringBoard(pid 10572・status -15)を「異常終了した」と読み 45 秒見張った。
+        // 落ち続けの実例(DR-200 の iPhone Duo)は SIGTRAP(-5)で、こちらは従来どおり見張る
+        if let first, first.pid != nil, first.lastExit == requestedTerminationStatus { return .healthy }
         onWatch(first)
         var readings: [Reading?] = [first]
         let count = Int(crashLoopWindowSeconds / crashLoopIntervalSeconds)

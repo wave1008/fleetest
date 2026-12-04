@@ -74,6 +74,8 @@ final class AppAttachDriverAppGoneTests: XCTestCase {
         for site in sites {
             let call = site.prefix(300)  // 呼び出しの引数(2〜3行)が収まる長さ
             XCTAssertTrue(call.contains("appIsRunning: simulatorAppProbe"), "生死の口を渡していない: \(call.prefix(120))")
+            // openURL が起こしたアプリを待つ上限は書かれた待ちの既定(nil = 待たない は MCP だけ)
+            XCTAssertTrue(call.contains("openURLAttachWaitSeconds: runTunables.defaultTimeout"), "待ちの上限を渡していない: \(call.prefix(160))")
         }
         XCTAssertTrue(source.contains("attach.appIsRunning.withLock { $0 = simulatorAppProbe }"))
     }

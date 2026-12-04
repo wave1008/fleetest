@@ -66,7 +66,7 @@ final class AccessibilityOutageRetryTests: XCTestCase {
     /// 読み取りは待って撃ち直す(復旧は数秒)
     func testSnapshotRetriesThroughATransientOutage() async throws {
         let base = FlakyAccessibilityDriver(failuresBeforeSuccess: 1)
-        let driver = SessionRecoveryDriver(base: base)
+        let driver = SessionRecoveryDriver(base: base, openURLAttachWaitSeconds: nil)
 
         _ = try await driver.snapshot()
 
@@ -78,7 +78,7 @@ final class AccessibilityOutageRetryTests: XCTestCase {
     /// **書き込みは撃ち直さない**(二重実行を作らない)
     func testWritesDoNotRetryThroughTheOutage() async {
         let base = FlakyAccessibilityDriver(failuresBeforeSuccess: 1)
-        let driver = SessionRecoveryDriver(base: base)
+        let driver = SessionRecoveryDriver(base: base, openURLAttachWaitSeconds: nil)
 
         do {
             try await driver.tap(x: 1, y: 2)

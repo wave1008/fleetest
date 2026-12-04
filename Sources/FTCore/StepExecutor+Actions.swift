@@ -391,7 +391,7 @@ extension StepExecutor {
             if let container,
                let jump = Self.recoveryJump(for: element, container: container),
                let dragArea = Self.visibleDragArea(container, in: snapshot),
-               await slowDrag(jump: jump, container: dragArea, avoidingPressablesIn: snapshot.elements, phase: &phase) {
+               await slowDrag(jump: jump, container: dragArea, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
                 ghostTrace.append("\(traceRect(element.frame)) in \(traceRect(container)): slow-dragged (jump \(traceNumber(jump)))"
                     + " within \(traceRect(dragArea))")
                 ghostSwipes += 1
@@ -901,7 +901,7 @@ extension StepExecutor {
         if !switchedToFallbackDriver, Self.interactsByTouch(action), step.containerInference ?? true,
            let (container, jump) = TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements),
            let dragArea = Self.visibleDragArea(container, in: snapshot),
-           await slowDrag(jump: jump, container: dragArea, avoidingPressablesIn: snapshot.elements, phase: &phase) {
+           await slowDrag(jump: jump, container: dragArea, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
             _ = try await settledSignature(phase: &phase)
             let refreshed = try await freshSnapshot(.afterOwnMove)
             // **寄せの後に引けなければ撃たない**: 寄せの払いが押下になって画面が変わることがある(RN の iOS の横向き: 行の上で始めた
@@ -1269,8 +1269,8 @@ extension StepExecutor {
             // 覆われていない見えている部分を押す。床に届かなければ撃たない(中心を撃つとタブへ遷移していた)
             var coverVisiblePartTap: FTRect?
             // 容器の外で1回の送りでは外せない覆いの下に潜った対象は、撃つ点を決める前に断る(下の見えている部分の分岐を通る形でも)
-            if keyboardVisiblePartTap == nil,
-               let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
+            if keyboardVisiblePartTap == nil, let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
+                await traceOuterClipReread(element, in: snapshot, step: step)
                 return StepOutcome(status: failedWithoutKind(message))
             }
             // 中心が容器の外に落ちる要素は、下の「容器の中の見えている部分」(visibleTapRect)が先(撃つ点はそちらが決める)

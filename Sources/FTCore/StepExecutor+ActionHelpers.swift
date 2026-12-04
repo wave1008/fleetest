@@ -207,11 +207,15 @@ extension StepExecutor {
     /// **private ではない**: StepExecutor+DirectActions.swift の executeDirectFlick からも呼ぶ
     func dragWithFallback(path: FTSwipePath, durationSeconds: Double,
                           phase: inout PhaseAccumulator) async throws -> Bool {
-        try await gestureWithFallback(phase: &phase) {
+        let clock = ContinuousClock()
+        let start = clock.now
+        let viaX = try await gestureWithFallback(phase: &phase) {
             try await $0.drag(fromX: path.fromX, fromY: path.fromY,
                               toX: path.toX, toY: path.toY,
                               pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
         }
+        logSearchGesture("drag", path: path, viaXCUITest: viaX, ms: Self.ms(clock.now - start))
+        return viaX
     }
 
     private func doubleTapWithFallback(x: Double, y: Double,

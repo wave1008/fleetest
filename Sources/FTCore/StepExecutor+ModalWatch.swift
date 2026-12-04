@@ -67,4 +67,20 @@ extension StepExecutor {
         result.modalStopped = true
         return result
     }
+
+    /// 払いの後の読みで見つけた対象が、手前の物(ダイアログ等)が閉じて現れただけなら、押さずに止める結果(`ScrollSearchVerdict.coverClosedBySwipe`)。
+    /// 申告の無いモーダル(RN の Dialog)は `modalClosedBySearchResult` に掛からない
+    /// 触らない検証(exist・select の scroll:)にも掛ける = `modalClosedBySearchResult` と同じ(探索が画面を変えた後の読みで緑にしない)
+    func swipeClosedCoverResult(step: FlowStep, element: ElementInfo, before: SnapshotResponse, after: SnapshotResponse,
+                                viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
+        guard let gone = ScrollSearchVerdict.coverClosedBySwipe(previous: before.elements, now: after.elements, target: element) else { return nil }
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — after scroll \(swipes) nothing on the screen had moved,"
+            + " but \(gone.count) element(s) that covered the target (\(gone.prefix(3).map { "#\($0)" }.joined(separator: ", "))) were gone —"
+            + " the swipe most likely closed a dialog or sheet instead of scrolling (or it went away on its own), so the target was not touched."
+            + " Close it from the app first, or wait for it to go away; if the target is inside it, name the scroll area inside it with scrollFrame:"
+        stopped.swipeClosedCover = true
+        return stopped
+    }
 }
+

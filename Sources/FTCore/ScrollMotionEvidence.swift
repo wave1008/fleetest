@@ -1,0 +1,38 @@
+// ScrollMotionEvidence.swift
+// 探索の失敗文の「まだ動いていた(maxSwipes を上げよ)」「逆走査で戻した」の材料になる「払いで中身が動いたか」の判定(文言の側だけが使う。
+// 逆走査を撃つかの門 contentEverMoved は木の署名の差のまま)。
+// 呼び手: StepExecutor+ScrollSearch.swift(最後の払いの比較)・StepExecutor+Settle.swift(逆走査のドラッグごと)
+
+import Foundation
+
+enum ScrollMotionEvidence {
+    /// 「動いた」と数える最小のずれ(dp。iOS は pt = 同じ物理量。木の単位へは `pointScale` を掛ける)。
+    /// 根拠: Android(CMP)の横ページャが止まる間際の揺れは実測 1〜2px(Pixel 10 Pro・密度約 3 = 1dp 未満)で、1行・1ページの送りは
+    /// 行の高さ(48dp 前後)以上。間を取った値で、測って詰めた値ではない。尽きたとき(4dp 未満しか送らない払い)は「動いていない」と
+    /// 数えるので、失敗文が「端に着いた」側に倒れる(合否は変わらない)
+    static let minimumShiftDp: Double = 4
+
+    /// `before` → `after` で中身が動いたか。**木の署名の差だけでは決めない**: 要素の顔ぶれ(id の集合・id の無い要素の数と並び)と
+    /// 文字(label/value)・型が同じで、どの要素のずれも `minimumShiftDp` 未満なら動いていない(止まる間際の揺れ)。
+    /// id の無い要素は木の順で対にする(数が違えば動いた)
+    static func moved(before: [ElementInfo], after: [ElementInfo], pointScale: Double) -> Bool {
+        guard StepExecutor.contentSignature(before) != StepExecutor.contentSignature(after) else { return false }
+        let floor = minimumShiftDp * max(pointScale, 1)
+        func differs(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
+            if a.type != b.type || a.label != b.label || a.value != b.value { return true }
+            return max(abs(a.frame.x - b.frame.x), abs(a.frame.y - b.frame.y),
+                       abs(a.frame.width - b.frame.width), abs(a.frame.height - b.frame.height)) >= floor
+        }
+        func byID(_ elements: [ElementInfo]) -> [String: ElementInfo] {
+            var out: [String: ElementInfo] = [:]
+            for e in elements { if let id = e.identifier, !id.isEmpty, out[id] == nil { out[id] = e } }
+            return out
+        }
+        let was = byID(before), now = byID(after)
+        if Set(was.keys) != Set(now.keys) { return true }
+        for (id, a) in was { if let b = now[id], differs(a, b) { return true } }
+        let plainBefore = before.filter { ($0.identifier ?? "").isEmpty }, plainAfter = after.filter { ($0.identifier ?? "").isEmpty }
+        guard plainBefore.count == plainAfter.count else { return true }
+        return zip(plainBefore, plainAfter).contains { differs($0, $1) }
+    }
+}

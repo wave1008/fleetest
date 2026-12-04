@@ -503,7 +503,7 @@ enum InAppSnapshot {
     private static func makeInfo(_ node: NSObject, type: UIKitType, ref: Int, depth: Int,
                                  frame: CGRect) -> ElementInfo {
         let traits = node.accessibilityTraits
-        let enabled = !traits.contains(.notEnabled)
+        let enabled = !traits.contains(.notEnabled) && Self.stepperPartEnabled(node) != false
         let id = axIdentifier(node)
         // `accessibilityLabel` が空でも、OS が子から合成したラベルが `accessibilityAttributedLabel` にあることがある
         // (リマインダーの行。XCUITest の木の label と同じ値 = 2026-11-24 の測定)。空のときだけ落とす
@@ -529,6 +529,26 @@ enum InAppSnapshot {
             scrollable: Self.isScrollableContainer(node),
             drawnTitle: type == .button ? drawnTitle(node) : nil,
             scrollExtent: Self.isScrollableContainer(node) == true ? scrollExtent(node) : nil)
+    }
+
+    /// `UIStepper` が子として出す +/- の要素(`UIAccessibilityElement`・container が UIStepper)の押せるか。
+    /// 要素の traits は端でも `.notEnabled` を立てない(実測: SwiftUI の Stepper は UIStepper へ橋渡しされ、子の traits は 0x1 のまま・
+    /// 描画は SwiftUI のホスティングビューで UIControl のボタンも無い)ので、UIStepper の公開の値で決める: 無効なら両方押せない・
+    /// wraps なら両方押せる・それ以外は + は value < maximumValue、− は value > minimumValue(SwiftUI は端に着いた側だけ
+    /// min / max を今の値に揃える = qty 0/1/10 で min 0/-2/-2・max 2/2/0・value 0)。どちらの子かは中心が UIStepper の
+    /// どちらの半分か(右から左の言語では逆)。UIStepper の子でなければ nil(従来どおり traits だけで決める)
+    static func stepperPartEnabled(_ node: NSObject) -> Bool? {
+        guard let element = node as? UIAccessibilityElement,
+              let stepper = element.accessibilityContainer as? UIStepper else { return nil }
+        guard stepper.isEnabled else { return false }
+        if stepper.wraps { return true }
+        let whole = UIAccessibility.convertToScreenCoordinates(stepper.bounds, in: stepper)
+        // 枠が空・UIStepper の枠の外(窓に載っていない代理のビュー等)なら左右を決められない = traits だけに戻す
+        let part = element.accessibilityFrame
+        guard !part.isEmpty, !whole.isEmpty, whole.contains(CGPoint(x: part.midX, y: part.midY)) else { return nil }
+        let rightHalf = part.midX > whole.midX
+        let isIncrement = rightHalf != (stepper.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        return isIncrement ? stepper.value < stepper.maximumValue : stepper.value > stepper.minimumValue
     }
 
     /// スクロール容器の内容の広さ(`ElementInfo.scrollExtent`)。UIScrollView = contentOffset・contentSize・bounds.size /

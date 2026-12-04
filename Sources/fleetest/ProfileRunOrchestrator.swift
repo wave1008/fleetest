@@ -191,8 +191,8 @@ enum ProfileRunOrchestrator {
                     let watched = LockedValue(false)
                     let verdict = await SimulatorSpringBoard.probeCrashLoop(udid: udid, onWatch: { first in
                         watched.withLock { $0 = true }
-                        let state = first.map { "exited abnormally before (status \($0.lastExit))" } ?? "could not be read"
-                        log("🔍 \(name): SpringBoard \(state) — watching it for \(Int(SimulatorSpringBoard.crashLoopWindowSeconds))s before reviving")
+                        let state = first.map { "'s previous instance ended with status \($0.lastExit)" + ($0.pid.map { " (the current one, pid \($0), is running)" } ?? " and it is not running now") } ?? " state could not be read"
+                        log("🔍 \(name): SpringBoard\(state) — watching it for \(Int(SimulatorSpringBoard.crashLoopWindowSeconds))s before reviving")
                     })
                     if watched.withLock({ $0 }), !verdict.isUnusable { log("🔍 \(name): \(verdict.description) — reviving") }
                     if verdict.isUnusable {

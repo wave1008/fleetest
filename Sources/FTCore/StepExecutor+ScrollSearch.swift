@@ -128,6 +128,8 @@ extension StepExecutor {
         /// 探索の「キーボードを閉じるタップ」の後にキーボードの上の要素が消えた = 画面が変わったので止めた(`immediateRefusal` が文)。
         /// 対象の有無を確かめていない扱い(`searchStoppedWithoutLooking`)。`modalStopped` にしない = 呼び手(tap)は XCUITest の木の救済より前に断りを返す(押さない。救済へ進むのは `modalStopped` の回だけ)
         var keyboardCloseChangedScreen = false
+        /// 払いの後に対象の手前の物が消えて対象が現れた(`ScrollSearchVerdict.coverClosedBySwipe`)= 押さずに止めた。扱いは `keyboardCloseChangedScreen` と同じ
+        var swipeClosedCover = false
         /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
         var clipRecoveryUnresolved: String? = nil
         /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
@@ -422,7 +424,12 @@ extension StepExecutor {
             : ""
         let ownerNote = result?.ownerChangedDuringSearch.map { " (\(ownerChangeFact($0)))" } ?? ""
         let startedNote = result?.startedOnOtherApp.map { " (\(startedOnOtherAppFact($0)))" } ?? ""
-        return "\(headline) after \(swipes) scroll(s)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
+        // 上限を超えた本数を言う回は、なぜ超えたかを添える(数えるのは撃った本数で、maxSwipes が数えるのは中身を動かした払い)
+        let overLimitNote = swipes > limit
+            ? " (more than maxSwipes \(limit): a swipe that moved nothing or less than the scroll area, and an extra send such as the"
+              + " retry inside the only scroll area, does not use up maxSwipes, but every send is counted here)"
+            : ""
+        return "\(headline) after \(swipes) scroll(s)\(overLimitNote)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
             + sheetHint + keyboardHint + scrollFrameHint
             // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)
             + (targetStayedCovered ? "" : (result?.coverHint ?? loadingWaitHint(step, result)))
@@ -737,112 +744,6 @@ extension StepExecutor {
         }
     }
 
-    /// 撃つドラッグの距離の下限(pt/px)。これ以下はタッチの遊びに吸われて動かない(`TapTargetGeometry.uncoverScrollJump` の
-    /// `minimumJump` 60 はこの値と 0.9 掛けから逆算)
-    static let minimumDragDistance = 50.0
-
-    /// 長距離ドラッグの1ジェスチャ分の始点・終点(純粋関数・単体テスト対象)。
-    /// container(webView の可視矩形)内で、上下 15% のマージンを避けて縦線上を動かす。
-    /// 1ジェスチャで賄えない距離は呼び手のループ(スナップショット→再計算)が刻む。
-    ///
-    /// **容器は画面と交差させる**(`ScrollGeometry.intersection` と同じ規則)。
-    /// 交差を取らないと、画面からはみ出した容器で**画面外の座標を撃つ**ことになる
-    /// (WebView が画面より高いときに起き得た。scrollFrame 側と規則を揃えた)
-    static func dragGesture(jump: Double, container rawContainer: FTRect,
-                            viewport: FTRect? = nil, vertical: Bool = true)
-        -> (fromX: Double, fromY: Double, toX: Double, toY: Double)? {
-        let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
-            ?? rawContainer
-        let extent = vertical ? container.height : container.width
-        let margin = extent * 0.15
-        let usable = extent - margin * 2
-        // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
-        // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
-        guard usable > minimumDragDistance else { return nil }
-        // 0.9 掛け: フリング分の過走を抑える(過走しても次周回の再計算で戻るが、往復は遅い)
-        let distance = min(abs(jump) * 0.9, usable)
-        guard distance > minimumDragDistance else { return nil }
-        if vertical {
-            let x = container.x + container.width / 2
-            if jump > 0 {   // 指を上へ
-                let fromY = container.y + container.height - margin
-                return (x, fromY, x, fromY - distance)
-            }
-            let fromY = container.y + margin
-            return (x, fromY, x, fromY + distance)
-        }
-        // 横: y は容器の中心線。jump > 0 = 指を左へ(縦の「+ = 上」と同じ「進む向き」規約)
-        let y = container.y + container.height / 2
-        if jump > 0 {
-            let fromX = container.x + container.width - margin
-            return (fromX, y, fromX - distance, y)
-        }
-        let fromX = container.x + margin
-        return (fromX, y, fromX + distance, y)
-    }
-
-    /// ヒント跳躍のドラッグ実行。ゆっくり終える(pressSeconds でフリングを抑えつつ、
-    /// 距離に応じた duration)。失敗したら false(呼び手は通常のスワイプへ落ちる)
-    func hintDrag(jump: Double, container: FTRect, viewport: FTRect,
-                          phase: inout PhaseAccumulator) async -> Bool {
-        guard let g = Self.dragGesture(jump: jump, container: container,
-                                       viewport: viewport) else { return false }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let duration = min(max(abs(g.toY - g.fromY) / 2500, 0.3), 0.7)
-        do {
-            // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
-            try await dragWithFallback(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY,
-                                       pressSeconds: 0.08, durationSeconds: duration)
-            phase.actionMs += Self.ms(clock.now - start)
-            return true
-        } catch {
-            phase.actionMs += Self.ms(clock.now - start)
-            return false   // drag 未対応ドライバ等 → このヒントは諦めて通常スワイプ
-        }
-    }
-
-    /// **フリングを出さないドラッグ**。逆走査専用。hintDrag(0.3〜0.7s)は Android では
-    /// まだ速く、189px のドラッグが慣性で 700px 走って**逆向きの飛び越し**になった
-    /// (Emulator で観測)。指を離す直前の速度が閾値を下回るよう、
-    /// **距離ぶんの時間を必ず取る**(reverseSweepDragSpeed px/s)
-    /// `avoidingInputsIn` = 渡したら、始点が入力欄に乗るときにずらす(`dragStartAvoidingTextInputs`。縦だけ)
-    func slowDrag(jump: Double, container: FTRect, vertical: Bool = true,
-                  avoidingInputsIn elements: [ElementInfo]? = nil,
-                  avoidingPressablesIn pressableTree: [ElementInfo]? = nil,
-                  phase: inout PhaseAccumulator) async -> Bool {
-        guard var g = Self.dragGesture(jump: jump, container: container,
-                                       viewport: container, vertical: vertical) else { return false }
-        if vertical, let pressableTree {
-            let distance = abs(g.toY - g.fromY)
-            let fromY = TapTargetGeometry.dragStartOffPressables(
-                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
-                area: container, elements: pressableTree)
-            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
-        }
-        if vertical, let elements {
-            let distance = abs(g.toY - g.fromY)
-            guard let fromY = TapTargetGeometry.dragStartAvoidingTextInputs(
-                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
-                area: container, elements: elements) else { return false }
-            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
-        }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let distance = vertical ? abs(g.toY - g.fromY) : abs(g.toX - g.fromX)
-        let duration = min(max(distance / Self.reverseSweepDragSpeed, 0.6), 3.0)
-        defer { phase.actionMs += Self.ms(clock.now - start) }
-        do {
-            // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
-            try await dragWithFallback(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY,
-                                       pressSeconds: 0.15, durationSeconds: duration)
-            slowDragsThisStep = (slowDragsThisStep ?? 0) + 1
-            return true
-        } catch {
-            return false
-        }
-    }
-
     /// シートを広げるドラッグの後に一覧が伸びたか。**前後とも画面と重なる部分で比べる**(`before` は画面と交わった枠)。
     /// 広げた後だけ素の枠で比べると、画面の下へはみ出した一覧(E2EY-RN の半分のシートの `#list_queue` 568..1176)は
     /// 広がらなくても 306 → 608 に「伸びた」と読み、失敗文が事実と違う「the sheet was expanded」を言った
@@ -1029,7 +930,15 @@ extension StepExecutor {
         let cover = CoverHintBox()
         scrollTraceLastSend = "none"
         scrollTraceContainer = nil
-        var result = try await searchBody(step: step, recoverOnMiss: recoverOnMiss, cover: cover, phase: &phase)
+        beginSearchGestureLog()
+        var result: ScrollSearchResult
+        do {
+            result = try await searchBody(step: step, recoverOnMiss: recoverOnMiss, cover: cover, phase: &phase)
+        } catch {
+            finishSearchGestureLog()
+            throw error
+        }
+        finishSearchGestureLog()
         result.coverHint = cover.hint
         result.scopeHint = cover.scope
         // 足跡(判定には使わない)。止まった理由は結果の印から順に読む(複数立つときは先に挙げたもの)。
@@ -1096,6 +1005,9 @@ extension StepExecutor {
         // (1周で切らないのは、遅れて描画される行を「動かなかった」と誤断しないため)
         var swipes = 0
         var unmovedRounds = 0
+        /// 既定の払いの始点が別の一覧(半分のシート)に落ちる間は、比べる一覧の見えている帯から払う(`unframedSwipeAvoidingOtherScrollable`)。
+        /// 比べる一覧が端に着いたら false = 既定の払いへ戻す(対象が別の一覧の中の先にある画面のため)
+        var avoidingOtherList = true
         var swipesAtLastTraceEntry = -1
         // 最後に中身が動いた時刻。打ち切りの猶予(edgeClaimGraceAfterMove)の起点
         var lastMoveAt: ContinuousClock.Instant?
@@ -1106,6 +1018,7 @@ extension StepExecutor {
         var measuredShiftMax = 0.0
         // 最後の周回の読みで直前の1本が動かしたか(弾切れの文言だけが見る)
         var lastSwipeMoved = true
+        var lastSwipeMovedBeyondJitter = true
         // 明示 scrollFrame の容器が探索の軸と違う軸にしか動かないと最初の木から言えるか(入れ子で払いが外側へ伝わる形)。
         // 動いたのは外側の一覧なので、逆走査(容器の推測は外側になる)を撃たず、失敗文でこの事実を言う
         var frameOtherAxis = false
@@ -1217,7 +1130,11 @@ extension StepExecutor {
                 }
                 if let closed = modalClosedBySearchResult(snapshot, step: step, base: searchBundleID, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
             }
+            let dismissalsBeforeRead = interruptDismissals.values.reduce(0, +)
             try await dismissInterruption(in: &snapshot, phase: &phase)
+            // 割り込みの処理が閉じた物は払いが閉じたのではない(`swipeClosedCoverResult` を掛けない)
+            let interruptionClosedThisRead = interruptDismissals.values.reduce(0, +) != dismissalsBeforeRead
+            logSearchRead("read r\(attempt)", snapshot, container: Self.searchContentRegion(searchStep, in: snapshot))
             // 明示 scrollFrame を XCUITest の木で解く(DR-241)のは、この周の案内(cover.scope)を作る前
             if attempt == 0 {
                 try await rereadWhileModalTreeIsEmpty(&snapshot, phase: &phase)  // 以降の判断(関所・案内)は読み直した木で
@@ -1391,9 +1308,15 @@ extension StepExecutor {
                 // 外さないと、行の中心がシートの下のまま「収まった」で止まり、寄せの始点もシートの上に乗ってシートを引いた
                 let unclipped = ScrollGeometry.intersection(
                     containerViewport, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard)) ?? containerViewport
-                let viewport = DragStartFrontLayer.visibleViewport(unclipped, target: element, in: snapshot.elements,
+                var viewport = DragStartFrontLayer.visibleViewport(unclipped, target: element, in: snapshot.elements,
                     paintOrderIsReal: paintOrderIsReal(snapshot.elements), systemBottomBand: DragStartFrontLayer.bottomSystemBand(
                         of: unclipped, screen: snapshot.screen, isAndroid: isAndroid, pointScale: driver.pointScale))
+                // 別の一覧(シート)を避けて払っている間は、その上の帯だけが見えている(塗り順の無い Flutter・CMP でシートの裏の行を見つけたにしない)
+                // 対象が別の一覧の中(シートの行)なら帯で切らない(切ると見えているシートの行を見切れと読み、背面を寄せ続けた)
+                if avoidingOtherList, let (band, other) = unframedVisibleBandAboveOtherScrollable(step: searchStep, intent: .search, in: snapshot),
+                   !other.frame.containsClosed(x: element.frame.centerX, y: element.frame.centerY) {
+                    viewport = ScrollGeometry.intersection(viewport, band) ?? viewport
+                }
                 // **in-app の自前描画(Compose / Flutter)の送りは path の長さに関係なく a11y の scroll = 1ページ**なので、
                 // 見切れを戻す1本が逆側へ飛び越して往復し、予算を使い切った(E2EY-CMP の反転チャット: 容器の外の
                 // #msg_40 を8本で拾えず)。この経路では戻しを必ず距離どおりのドラッグで撃つ(下の slowDrag)。
@@ -1456,6 +1379,7 @@ extension StepExecutor {
                        await slowDrag(jump: jump,
                                       container: keyboardAvoidingViewport(viewport, screen: snapshot.screen,
                                                                               keyboard: effectiveKeyboard),
+                                      screen: snapshot.screen,
                                       vertical: back == .up || back == .down, phase: &phase) {
                         // 寄せの1本も**撃った数と比較材料に載せる**(未検出側と同じ)。載せないと
                         // swipes が 0 のまま報告され、「2周不変で打ち切り」と弾切れ後の逆走査が
@@ -1501,6 +1425,7 @@ extension StepExecutor {
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
                     if await slowDrag(jump: jump,
                                       container: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard),
+                                      screen: snapshot.screen,
                                       vertical: alongVertical, phase: &phase) {
                         leftInertia = true
                         swipes += 1
@@ -1542,6 +1467,9 @@ extension StepExecutor {
                 if underKeyboard { noteSearchTrace(" under the soft keyboard") }
                 let offscreen = TapTargetGeometry.offscreenScrollGateAdvisory(for: element, screen: snapshot.screen) != nil
                 scrollSearchOffscreen = offscreen ? (element.frame, snapshot.screen) : nil
+                if attempt > 0, swipes > 0, !interruptionClosedThisRead, let previousSnapshot,
+                   let closed = swipeClosedCoverResult(step: step, element: element, before: previousSnapshot, after: snapshot,
+                                                       viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
                 if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen {
                     // **スワイプしたなら静止を待つ**(空打ち→静止待ちの順。settleAfterFind 参照)。
                     // スワイプしていない周回(attempt == 0)は静止しているので追加コストを払わない
@@ -1607,7 +1535,7 @@ extension StepExecutor {
                    frame: frame,
                    screen: ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard),
                    elements: snapshot.elements),
-               await slowDrag(jump: reach.jump, container: reach.outer, vertical: true, phase: &phase) {
+               await slowDrag(jump: reach.jump, container: reach.outer, screen: snapshot.screen, vertical: true, phase: &phase) {
                 bringIntoViewDrags += 1
                 leftInertia = true
                 swipes += 1
@@ -1623,6 +1551,9 @@ extension StepExecutor {
             // 比べないと maxSwipes: 1 で1本が動いて対象を通り過ぎた探索を「1度も動かなかった」と読み、弾切れの逆走査を撃たない
             if attempt == maxSwipes, let earlier = previousSnapshot {
                 lastSwipeMoved = searchSignature(earlier) != searchSignature(snapshot)
+                // 「まだ動いていた(maxSwipes を上げよ)」の文言だけは止まる間際の揺れを数えない(`ScrollMotionEvidence`)。逆走査の門(contentEverMoved)は署名のまま
+                lastSwipeMovedBeyondJitter = lastSwipeMoved
+                    && ScrollMotionEvidence.moved(before: earlier.elements, after: snapshot.elements, pointScale: driver.pointScale)
                 if lastSwipeMoved {
                     contentEverMoved = true
                     previousSnapshot = snapshot
@@ -1682,7 +1613,22 @@ extension StepExecutor {
                     // **動いた後に端へ着いた探索も、書かれた予算の間は端と確定しない**(末尾で遅れて出る要素 = 読み込みの後の「再試行」を
                     // 待つ。人は末尾で読み込みを待つ)。起点は端に着いた最初の時刻(探索に費やした時間を予算から引かない)。
                     // 動かなかった探索は従来どおり探索の開始から数える
-                    if unmovedRounds >= Self.unmovedRoundsToStopSearch, let budget = step.timeout,
+                    // **唯一の容器の中での払い直しがまだ撃てるなら、書かれた予算を待つ前に撃つ**(下の打ち切りの段の払い直し)。
+                    // 先に待つと、既定の払いが届かない形(SwiftUI の半分のシートの中の行)で select / exist だけが予算(既定 5 秒)を
+                    // 待ってから容器の中へ送り直していた(tap は予算が無いので待たない)。払い直しが動かなければ予算の待ちへ戻る
+                    // **別の一覧(半分に開いたシート)を避けて比べる一覧の帯を払っていて、その一覧が端に着いた**なら、端とは言わず既定の払い
+                    // (始点がシートの中 = シートの一覧を送る)へ戻す。対象がシートの中の先にある画面のため。戻すのは1回だけ。
+                    // 逆の順(シートを先に送る)は不可: Flutter のシートは中の一覧を送ると全面まで伸び、背面の一覧を覆い切った(Pixel 4a で実測)
+                    if unmovedRounds >= Self.unmovedRoundsToStopSearch, avoidingOtherList,
+                       unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: .search, in: snapshot) != nil {
+                        avoidingOtherList = false
+                        unmovedRounds = 0
+                        noteSearchTrace(" the searched list stopped moving while swiped above another scroll area — swiping from the default start (inside that area) instead")
+                    }
+                    let redirectPending = !containerRedirectTried && !contentEverMoved && step.scrollFrame == nil
+                        && step.scrollFrameRect == nil && !KeyboardWait.isShown(snapshot)
+                        && ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: vertical) != nil
+                    if unmovedRounds >= Self.unmovedRoundsToStopSearch, !redirectPending, let budget = step.timeout,
                        clock.now - Self.endWaitStart(contentEverMoved: contentEverMoved, searchStart: searchStart,
                                                      firstEndClaim: &firstEndClaim, now: clock.now) < .seconds(budget) {
                         let waitStart = clock.now
@@ -1817,6 +1763,17 @@ extension StepExecutor {
                                 scrollSearchTrace.append("swipe inside the only scroll area \(Self.traceRectText(only.frame)): nothing moved")
                             }
                         }
+                        // 予算の待ちを払い直しのために飛ばした回(上の redirectPending)は、払い直しが動かなかった・撃てなかった
+                        // (整定した木で門が閉じた)なら、予算が残っていれば待ちへ戻る(払わずに読み直す)。待たずに打ち切ると書かれた予算を縮める
+                        if redirectPending, let budget = step.timeout,
+                           clock.now - Self.endWaitStart(contentEverMoved: contentEverMoved, searchStart: searchStart,
+                                                         firstEndClaim: &firstEndClaim, now: clock.now) < .seconds(budget) {
+                            containerRedirectTried = true
+                            unmovedRounds = Self.unmovedRoundsToStopSearch - 1
+                            previousSnapshot = confirmed.snapshot
+                            attempt -= 1
+                            continue
+                        }
                         // 打ち切り確定時点(confirmed)で引き直す —— ループ先頭の effectiveKeyboard は
                         // この settledSignature 呼び出しより前の木の情報なので使い回さない
                         let stoppedKeyboard = KeyboardOcclusion.resolve(reported: confirmed.snapshot.keyboardFrame,
@@ -1899,6 +1856,7 @@ extension StepExecutor {
                    await hintDrag(jump: jump, container: container,
                                   viewport: ScrollGeometry.viewport(snapshot.screen,
                                                                     excludingKeyboard: effectiveKeyboard),
+                                  screen: snapshot.screen,
                                   phase: &phase) {
                     hintJumps += 1
                     leftInertia = true
@@ -1914,14 +1872,15 @@ extension StepExecutor {
                 // 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら、撃ったうえで注記する(`ScrollStartCover`)
                 if swipes == 0 {
                     let startPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
+                        ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
                     noteScrimStart(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
                     scrimStartName = ScrollSearchVerdict.scrimStartName(
                         isAndroid: isAndroid, path: startPath, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil,
                         in: snapshot, finger: direction, intent: intent)
                 }
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
-                                                                    path: scrollPath(step: searchStep, intent: intent,
-                                                                                     in: snapshot),
+                                                                    path: scrollPath(step: searchStep, intent: intent, in: snapshot)
+                                                                        ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil),
                                                                     guardingKeyboardIn: snapshot, step: searchStep,
                                                                     phase: &phase)
                 if swipedViaXCUITest { viaXCUITest = true }
@@ -1984,7 +1943,7 @@ extension StepExecutor {
         exhausted.ownerChangedDuringSearch = ownerChanged
         exhausted.startedOnOtherApp = startedOnOther.flatMap { owner in launchedBundleID.map { (owner, $0) } }
         // 最後の払いで動いたときだけ(途中で動いて末尾で止まった探索に「端に着いていない」と言わない)
-        exhausted.exhaustedWhileMoving = movedByEvidence && lastSwipeMoved
+        exhausted.exhaustedWhileMoving = movedByEvidence && lastSwipeMovedBeyondJitter
         if step.scrollFrame == nil, step.scrollFrameRect == nil, let latest = previousSnapshot {
             exhausted.directionMatchedScrollFrameCandidate =
                 Self.directionMatchedScrollFrameCandidate(in: latest,

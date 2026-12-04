@@ -139,14 +139,18 @@ extension StepExecutor {
         reverseSweepReachedStart = false
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
         // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
-        let before = Self.contentSignature(try await freshSnapshot(.afterOwnMove).elements)
+        let sweepStart = try await freshSnapshot(.afterOwnMove)
         for _ in 0..<Self.reverseSweepMaxSwipes {
-            guard await slowDrag(jump: jump, container: container, vertical: vertical,
+            guard await slowDrag(jump: jump, container: container, screen: sweepStart.screen, vertical: vertical,
                                  phase: &phase) else { return nil }
             reverseSweepDragsSent += 1
             scrollTraceLastSend = "reverse-sweep-drag"
             let snapshot = try await freshSnapshot(.afterOwnMove)
-            if Self.contentSignature(snapshot.elements) != before { reverseSweepMovedContent = true }
+            logSearchRead("read back\(reverseSweepDragsSent)", snapshot, container: container)
+            // 「戻した」の材料なので止まる間際の揺れは数えない(`ScrollMotionEvidence`)
+            if ScrollMotionEvidence.moved(before: sweepStart.elements, after: snapshot.elements, pointScale: driver.pointScale) {
+                reverseSweepMovedContent = true
+            }
             let crossed = start.map { Self.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
                                                                  region: container, finger: back) } ?? 0
             if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot,
@@ -737,27 +741,47 @@ extension StepExecutor {
     /// MCP は HybridFallbackDriver が drag を転送するので同じ探索が通った)。
     /// 501 を見たら以後は latch して typeDriver から撃つ(emptyDrag と同じ規律)。
     /// typeDriver が無いブリッジ非対応はそのまま投げる(呼び手が「ドラッグできない」として扱う)
+    /// `avoidingXCUITest`: XCUITest へ回る回だけ撃たずに `XCUITestDragAvoided` を投げる(主ドライバの 501 は撃っていない =
+    /// 届いていない)。呼び手は撃てなかった扱いで別の手段へ進む。撃って投げた回は払いの記録に `drag-failed` で残す(見送った回は撃っていないので残さない)
     func dragWithFallback(fromX: Double, fromY: Double, toX: Double, toY: Double,
-                          pressSeconds: Double, durationSeconds: Double) async throws {
+                          pressSeconds: Double, durationSeconds: Double,
+                          avoidingXCUITest: Bool = false) async throws {
         func drag(_ target: AppDriver) async throws {
             try await target.drag(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
                                   pressSeconds: pressSeconds, durationSeconds: durationSeconds)
         }
-        if dragFallbackLatched, let td = typeDriver {
-            try await drag(td)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let path = FTSwipePath(fromX: fromX, fromY: fromY, toX: toX, toY: toY)
+        func viaFallback(_ td: AppDriver) async throws {
+            guard !avoidingXCUITest else { throw XCUITestDragAvoided() }
+            do { try await drag(td) } catch {
+                logSearchGesture("drag-failed", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
+                throw error
+            }
             gestureDeliveredThisStep = true
+            logSearchGesture("drag", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
+        }
+        if dragFallbackLatched, let td = typeDriver {
+            try await viaFallback(td)
             return
         }
         do {
             try await drag(driver)
             gestureDeliveredThisStep = true
+            logSearchGesture("drag", path: path, viaXCUITest: false, ms: Self.ms(clock.now - start))
         } catch {
-            guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
+            guard DriverError.isBridgeIncapable(error), let td = typeDriver else {
+                logSearchGesture("drag-failed", path: path, viaXCUITest: false, ms: Self.ms(clock.now - start))
+                throw error
+            }
             dragFallbackLatched = true
-            try await drag(td)
-            gestureDeliveredThisStep = true
+            try await viaFallback(td)
         }
     }
+
+    /// `dragWithFallback(avoidingXCUITest: true)` が XCUITest へ回すのを見送った印(撃っていない)
+    struct XCUITestDragAvoided: Error {}
 
     /// intent: swipe の用途(`FTSwipeIntent`)。in-app の Compose/Flutter は
     /// gesture かどうかだけを見る(混ぜるとジェスチャ画面が黙って空振りする)。
@@ -788,6 +812,7 @@ extension StepExecutor {
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += Self.ms(clock.now - start)
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: true)
             swipeInertiaDirection = direction
             return true
@@ -798,6 +823,7 @@ extension StepExecutor {
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: driver)
             phase.actionMs += Self.ms(clock.now - start)
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: false, ms: Self.ms(clock.now - start))
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: false)
             swipeInertiaDirection = direction
             return false
@@ -813,6 +839,7 @@ extension StepExecutor {
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += Self.ms(clock.now - start)
             if path == nil { swipeFallbackLatched = true } else { pathSwipeFallbackLatched = true }
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: true)
             swipeInertiaDirection = direction
             return true
@@ -840,6 +867,24 @@ extension StepExecutor {
     }
 
     static let scrollStartBottomBandNote = "the swipe was moved above the Android bottom gesture band (home / app switch)"
+
+    /// 座標ドラッグの始点を選ぶ枠から Android の下端のジェスチャ帯を切り落とす(始点を帯の外・枠の中で選び、押せる要素・入力欄を
+    /// 避ける処理もその中で効かせるため。選んだ後に帯の外へ動かすと、枠の外や押せる要素の上へ出うる)。`areas` を同じ線で切り、
+    /// どれかが帯より上に出ていなければ nil。**帯を問い合わせるのは `startY`(元の枠で選んだ始点)が帯の高さの上限より下のときだけ**
+    /// (`clearingBottomGestureBand` と同じ篩い。横向きは帯を控えないので、枠の下端で篩うと全画面の一覧のドラッグのたびに dumpsys を撃つ)
+    func areasAboveBottomGestureBand(_ areas: [FTRect], startY: Double, screen: FTRect) async -> [FTRect]? {
+        guard isAndroid,
+              BottomGestureBandTap.mayLieInBand(y: startY, screen: screen, pointScale: driver.pointScale),
+              let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return areas }
+        let limit = screen.y + screen.height - band.bottom
+        var out: [FTRect] = []
+        for area in areas {
+            guard area.y + area.height > limit else { out.append(area); continue }
+            guard limit - area.y >= 1 else { return nil }
+            out.append(FTRect(x: area.x, y: area.y, width: area.width, height: limit - area.y))
+        }
+        return out
+    }
 
 
     /// swipe の応答の注記(`/scrollAction` の「入れ子の容器へ送った」等)を**撃った直後に消費**して

@@ -9,6 +9,10 @@ private final class LowListDriver: AppDriver {
     private(set) var defaultSwipes = 0
     private(set) var pathSwipes = 0
     private var offset = 0.0
+    /// false = 容器の中の払いも動かない(払い直しが効かない画面)
+    var pathSwipeMoves = true
+    let created = ContinuousClock.now
+    private(set) var firstPathSwipeAfter: Duration?
     init(containers: [FTRect]) { self.containers = containers }
 
     func status() async throws -> StatusResponse {
@@ -28,7 +32,8 @@ private final class LowListDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
         guard let path else { defaultSwipes += 1; return }
         pathSwipes += 1
-        if containers.contains(where: { $0.x <= path.fromX && path.fromX <= $0.x + $0.width
+        if firstPathSwipeAfter == nil { firstPathSwipeAfter = ContinuousClock.now - created }
+        if pathSwipeMoves, containers.contains(where: { $0.x <= path.fromX && path.fromX <= $0.x + $0.width
             && $0.y <= path.fromY && path.fromY <= $0.y + $0.height }), pathSwipes <= 2 {
             offset += 60
         }
@@ -80,5 +85,30 @@ final class ScrollSearchContainerRedirectTests: XCTestCase {
         XCTAssertFalse(result.notes.contains(.scrollRedirectedToContainer))
         guard case .failed(let reason) = result.status else { return XCTFail("\(result.status)") }
         XCTAssertTrue(reason.contains("nothing moved at all"), reason)
+    }
+
+    /// 書かれた予算(select / exist の timeout)があっても、払い直しは予算を待つ前に撃つ(実測: SwiftUI の半分のシートの中の行へ
+    /// select だけが既定 5 秒を待ってから送り直していた。tap は予算が無いので待たない)
+    func testRedirectIsSentBeforeTheBudgetWait() async throws {
+        let driver = LowListDriver(containers: [low])
+        var budgeted = step()
+        budgeted.timeout = 3
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(budgeted)
+        XCTAssertTrue(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes)")
+        let first = try XCTUnwrap(driver.firstPathSwipeAfter)
+        XCTAssertLessThan(first, .seconds(1.5), "予算の待ちを払ってから容器の中へ送り直した")
+    }
+
+    /// 払い直しが動かなければ予算の待ちへ戻る(払い直しのために待ちを飛ばしたまま打ち切ると、書かれた予算を縮める)
+    func testUnmovedRedirectStillWaitsOutTheBudget() async throws {
+        let driver = LowListDriver(containers: [low])
+        driver.pathSwipeMoves = false
+        var budgeted = step()
+        budgeted.timeout = 2
+        let start = ContinuousClock.now
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(budgeted)
+        XCTAssertEqual(driver.pathSwipes, 1, "払い直しは1回だけ")
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - start, .seconds(2), "払い直しの後に予算を待たずに打ち切った")
+        guard case .failed = result.status else { return XCTFail("\(result.status)") }
     }
 }

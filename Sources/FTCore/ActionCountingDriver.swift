@@ -27,7 +27,7 @@ public final class ActionCounter: Sendable {
 /// 数えない: 読み取り(snapshot・hitTest・tapProbe・screenshot・status・systemAlert 等)・waitForSettle・応答計測・
 /// ツール内部の向け直し(activate / attach)・install / uninstall / clearAppData / addMedia・設定(captureKeyboardState…・
 /// raiseElementLimit…)・restoreOrientationIfNeeded・acknowledgeOpenURLConsentIfPresent・continueAfterFold。
-/// 数える側は `counted { }` を通る行だけ(下の「数える操作」の節)。
+/// 数える側は `counted("<名>") { }` を通る行だけ。`counted` / `timed` / `timedProbe` は所要が `SlowDriverCalls.thresholdMs` 以上なら記録する(下の「数える操作」の節)。
 ///
 /// **全要件を明示的に転送する**(要件に既定実装があるものも含む。書き漏らすと存在型越しの呼び出しが既定実装へ
 /// 静的ディスパッチされ、中のドライバの実装が呼ばれない = `AppDriverDefaultDispatchTests`)。
@@ -36,29 +36,55 @@ public final class ActionCounter: Sendable {
 public final class ActionCountingDriver: AppDriver {
     private let base: AppDriver
     private let counter: ActionCounter
+    /// 遅い呼び出しの記録(`SlowDriverCalls`)に添える包みの役(main / fallback / type / home)
+    private let role: String
 
-    public init(base: AppDriver, counter: ActionCounter) {
+    public init(base: AppDriver, counter: ActionCounter, role: String) {
         self.base = base
         self.counter = counter
+        self.role = role
     }
 
-    private func counted<T>(_ operation: () async throws -> T) async throws -> T {
-        let result = try await operation()
+    private func counted<T>(_ name: String, _ operation: () async throws -> T) async throws -> T {
+        let result = try await timed(name, operation)
         counter.increment()
         return result
     }
 
+    /// 所要を測り、`SlowDriverCalls.thresholdMs` 以上なら記録する(投げた呼び出しも記録する = 待った末の失敗も材料)
+    private func timed<T>(_ name: String, _ operation: () async throws -> T) async throws -> T {
+        let clock = ContinuousClock()
+        let start = clock.now
+        defer {
+            let elapsed = clock.now - start
+            SlowDriverCalls.record(name, role: role,
+                                   ms: Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
+        }
+        return try await operation()
+    }
+
+    private func timedProbe<T>(_ name: String, _ operation: () async -> T) async -> T {
+        let clock = ContinuousClock()
+        let start = clock.now
+        defer {
+            let elapsed = clock.now - start
+            SlowDriverCalls.record(name, role: role,
+                                   ms: Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
+        }
+        return await operation()
+    }
+
     // MARK: 数える操作
 
-    public func launch(bundleID: String) async throws { try await counted { try await base.launch(bundleID: bundleID) } }
-    public func terminate() async throws { try await counted { try await base.terminate() } }
-    public func openAppSwitcher() async throws { try await counted { try await base.openAppSwitcher() } }
-    public func home() async throws { try await counted { try await base.home() } }
-    public func back() async throws { try await counted { try await base.back() } }
-    public func tap(ref: Int) async throws { try await counted { try await base.tap(ref: ref) } }
-    public func tap(x: Double, y: Double) async throws { try await counted { try await base.tap(x: x, y: y) } }
-    public func type(ref: Int?, text: String) async throws { try await counted { try await base.type(ref: ref, text: text) } }
-    public func clearInput(ref: Int?) async throws { try await counted { try await base.clearInput(ref: ref) } }
+    public func launch(bundleID: String) async throws { try await counted("launch") { try await base.launch(bundleID: bundleID) } }
+    public func terminate() async throws { try await counted("terminate") { try await base.terminate() } }
+    public func openAppSwitcher() async throws { try await counted("openAppSwitcher") { try await base.openAppSwitcher() } }
+    public func home() async throws { try await counted("home") { try await base.home() } }
+    public func back() async throws { try await counted("back") { try await base.back() } }
+    public func tap(ref: Int) async throws { try await counted("tap") { try await base.tap(ref: ref) } }
+    public func tap(x: Double, y: Double) async throws { try await counted("tap") { try await base.tap(x: x, y: y) } }
+    public func type(ref: Int?, text: String) async throws { try await counted("type") { try await base.type(ref: ref, text: text) } }
+    public func clearInput(ref: Int?) async throws { try await counted("clearInput") { try await base.clearInput(ref: ref) } }
     /// 送ったときだけ数える(Android の hideKeyboard は出ていなければ何も送らない = hideKeyboardIfShown と同じ数え方)
     public func hideKeyboard() async throws { _ = try await hideKeyboardIfShown() }
     /// **送ったとき(true)だけ数える**(出ていなくて何も送らなかった回 = 画面に触れていないので数えない)
@@ -68,29 +94,29 @@ public final class ActionCountingDriver: AppDriver {
         return sent
     }
     public func openURL(_ url: String, bundleID: String?) async throws {
-        try await counted { try await base.openURL(url, bundleID: bundleID) }
+        try await counted("openURL") { try await base.openURL(url, bundleID: bundleID) }
     }
-    public func pressEnter() async throws { try await counted { try await base.pressEnter() } }
-    public func swipe(_ direction: FTSwipeDirection) async throws { try await counted { try await base.swipe(direction) } }
+    public func pressEnter() async throws { try await counted("pressEnter") { try await base.pressEnter() } }
+    public func swipe(_ direction: FTSwipeDirection) async throws { try await counted("swipe") { try await base.swipe(direction) } }
     public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
-        try await counted { try await base.swipe(direction, intent: intent, path: path) }
+        try await counted("swipe") { try await base.swipe(direction, intent: intent, path: path) }
     }
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
-        try await counted {
+        try await counted("drag") {
             try await base.drag(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
                                 pressSeconds: pressSeconds, durationSeconds: durationSeconds)
         }
     }
-    public func doubleTap(x: Double, y: Double) async throws { try await counted { try await base.doubleTap(x: x, y: y) } }
+    public func doubleTap(x: Double, y: Double) async throws { try await counted("doubleTap") { try await base.doubleTap(x: x, y: y) } }
     public func pinch(frame: FTRect?, identifier: String?, scale: Double, durationSeconds: Double) async throws {
-        try await counted {
+        try await counted("pinch") {
             try await base.pinch(frame: frame, identifier: identifier, scale: scale, durationSeconds: durationSeconds)
         }
     }
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
-        try await counted {
+        try await counted("setPickerValue") {
             try await base.setPickerValue(ref: ref, frame: frame, identifier: identifier,
                                           currentValue: currentValue, value: value)
         }
@@ -98,22 +124,22 @@ public final class ActionCountingDriver: AppDriver {
 
     public func setSliderValue(ref: Int?, frame: FTRect, area: FTRect, identifier: String?, currentValue: String?,
                                value: Double) async throws -> SliderValueOutcome {
-        try await counted {
+        try await counted("setSliderValue") {
             try await base.setSliderValue(ref: ref, frame: frame, area: area, identifier: identifier,
                                           currentValue: currentValue, value: value)
         }
     }
-    public func gesture(_ request: GestureRequest) async throws { try await counted { try await base.gesture(request) } }
+    public func gesture(_ request: GestureRequest) async throws { try await counted("gesture") { try await base.gesture(request) } }
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
-        try await counted { try await base.rotate(to: orientation) }
+        try await counted("rotate") { try await base.rotate(to: orientation) }
     }
-    public func setHingeAngle(degrees: Double) async throws { try await counted { try await base.setHingeAngle(degrees: degrees) } }
-    public func press(ref: Int, duration: Double) async throws { try await counted { try await base.press(ref: ref, duration: duration) } }
+    public func setHingeAngle(degrees: Double) async throws { try await counted("setHingeAngle") { try await base.setHingeAngle(degrees: degrees) } }
+    public func press(ref: Int, duration: Double) async throws { try await counted("press") { try await base.press(ref: ref, duration: duration) } }
     public func press(x: Double, y: Double, duration: Double) async throws {
-        try await counted { try await base.press(x: x, y: y, duration: duration) }
+        try await counted("press") { try await base.press(x: x, y: y, duration: duration) }
     }
     public func hold(x: Double, y: Double, duration: Double) async throws {
-        try await counted { try await base.hold(x: x, y: y, duration: duration) }
+        try await counted("hold") { try await base.hold(x: x, y: y, duration: duration) }
     }
 
     // MARK: 数えない(読み取り・設定・ツール内部の操作。素通し)
@@ -122,15 +148,15 @@ public final class ActionCountingDriver: AppDriver {
     @discardableResult
     public func install(packagePath: String) async throws -> String? { try await base.install(packagePath: packagePath) }
     public func uninstall(bundleID: String) async throws { try await base.uninstall(bundleID: bundleID) }
-    public func activate(bundleID: String) async throws { try await base.activate(bundleID: bundleID) }
-    public func attach(bundleID: String) async throws { try await base.attach(bundleID: bundleID) }
-    public func snapshot() async throws -> SnapshotResponse { try await base.snapshot() }
-    public func observationSnapshot() async throws -> SnapshotResponse { try await base.observationSnapshot() }
+    public func activate(bundleID: String) async throws { try await timed("activate") { try await base.activate(bundleID: bundleID) } }
+    public func attach(bundleID: String) async throws { try await timed("attach") { try await base.attach(bundleID: bundleID) } }
+    public func snapshot() async throws -> SnapshotResponse { try await timed("snapshot") { try await base.snapshot() } }
+    public func observationSnapshot() async throws -> SnapshotResponse { try await timed("observationSnapshot") { try await base.observationSnapshot() } }
     public func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {
-        try await base.snapshot(bypassingCache: bypassingCache)
+        try await timed("snapshot") { try await base.snapshot(bypassingCache: bypassingCache) }
     }
     public func hitTest(ref: Int) async throws -> HitTestAnswer { try await base.hitTest(ref: ref) }
-    public func hitTest(query: HitTestQuery) async -> HitTestAnswer { await base.hitTest(query: query) }
+    public func hitTest(query: HitTestQuery) async -> HitTestAnswer { await timedProbe("hitTest") { await base.hitTest(query: query) } }
     public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail { await base.hitTestWithPoint(query: query) }
     public func elementRenderer(ref: Int) async -> String? { await base.elementRenderer(ref: ref) }
     public func clearAppData(bundleID: String) async throws { try await base.clearAppData(bundleID: bundleID) }
@@ -143,15 +169,15 @@ public final class ActionCountingDriver: AppDriver {
     public var reachedEdgeOnLastSwipe: Bool? { base.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { base.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { base.lastTapDelivery }
-    public func tapProbe(x: Double, y: Double) async -> TapProbeResponse? { await base.tapProbe(x: x, y: y) }
+    public func tapProbe(x: Double, y: Double) async -> TapProbeResponse? { await timedProbe("tapProbe") { await base.tapProbe(x: x, y: y) } }
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
-        await base.touchLands(x: x, y: y, refs: refs)
+        await timedProbe("touchLands") { await base.touchLands(x: x, y: y, refs: refs) }
     }
-    public func semanticsOrder() async -> SemanticsOrderResponse? { await base.semanticsOrder() }
+    public func semanticsOrder() async -> SemanticsOrderResponse? { await timedProbe("semanticsOrder") { await base.semanticsOrder() } }
     public func inAppApplicationState() async -> String? { await base.inAppApplicationState() }
     public func inAppDisplayReport() async -> InAppDisplayReport? { await base.inAppDisplayReport() }
     public func waitForSettle(_ request: WaitForSettleRequest, timeoutSeconds: Double) async throws -> WaitForSettleResponse {
-        try await base.waitForSettle(request, timeoutSeconds: timeoutSeconds)
+        try await timed("waitForSettle") { try await base.waitForSettle(request, timeoutSeconds: timeoutSeconds) }
     }
     public func prepareResponseMeasurement(quietMs: Int, timeoutMs: Int, observeMs: Int) async throws -> ResponsePrepareResult {
         try await base.prepareResponseMeasurement(quietMs: quietMs, timeoutMs: timeoutMs, observeMs: observeMs)
@@ -167,14 +193,14 @@ public final class ActionCountingDriver: AppDriver {
     public func consumeRotationUnconfirmed() -> String? { base.consumeRotationUnconfirmed() }
     public func foldObservation() async -> FoldObservation? { await base.foldObservation() }
     public func continueAfterFold() async { await base.continueAfterFold() }
-    public func screenshot() async throws -> Data { try await base.screenshot() }
-    public func isAppForeground(bundleID: String) async throws -> Bool { try await base.isAppForeground(bundleID: bundleID) }
-    public func systemAlert() async -> Probe<SystemAlertProbeResponse> { await base.systemAlert() }
+    public func screenshot() async throws -> Data { try await timed("screenshot") { try await base.screenshot() } }
+    public func isAppForeground(bundleID: String) async throws -> Bool { try await timed("isAppForeground") { try await base.isAppForeground(bundleID: bundleID) } }
+    public func systemAlert() async -> Probe<SystemAlertProbeResponse> { await timedProbe("systemAlert") { await base.systemAlert() } }
     public func systemUITree() async -> Probe<SnapshotResponse> { await base.systemUITree() }
     public func systemUICovering() async -> Probe<SystemUICoveringResponse> { await base.systemUICovering() }
     public func keyguardShowing() async -> Probe<Bool> { await base.keyguardShowing() }
     public func systemUIHoldsInputFocus() async -> Probe<Bool> { await base.systemUIHoldsInputFocus() }
-    public func foregroundAppID() async -> Probe<String> { await base.foregroundAppID() }
+    public func foregroundAppID() async -> Probe<String> { await timedProbe("foregroundAppID") { await base.foregroundAppID() } }
     public var lastActionNote: String? { base.lastActionNote }
     public var lastLaunchTiming: LaunchTiming? { base.lastLaunchTiming }
     public var supportsCacheBypass: Bool { base.supportsCacheBypass }

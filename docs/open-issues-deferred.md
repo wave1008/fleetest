@@ -288,6 +288,7 @@
 - 据え置きの理由: 注記の文は「整定した時点で同じに見えた」+「後から反応する処理(RN の onPress 等)はまだ動きうる」で、事実と食い違わない。直すなら、WebView の DOM へ撃った回は注記の「後から反応する」の例に WebView を足すか注記を出さない(ブリッジの版上げが要る)
 - 測る口(2026-11-25・iOS ブリッジ 312): 注記を出した回に、比べた前後の指紋と1フレーム後に撮り直した指紋を同じ注記へ足した(`pixel prints before=… after=… one-frame-later=… (differs from before | same as before)`)。1フレーム後に違えば「整定より後に描画が入った」と分かる。実機では未通過
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): r1-iultra(Simulator・CMP の iOS・M1Ultra -03・E2EY-CMP の引き伸ばせるシートで `tap("#txt_mini_title")` が「the screen looked the same when it settled … pixel prints before=f6995b4a763fbc1a after=… one-frame-later=… (same as before)」の注記付きで緑・直後の読みで sheet=half = シートは開いた。`setTextSize(.accessibility)`・横向きの後に縦へ戻した直後・1/1)。OI-225 は実機の記録で、Simulator の CMP で1フレーム後も同じ指紋の例が出た(指紋の口は同じ)。
+- 2026-12-04(実機の分の原因・iOS ブリッジ 333): 実機の指紋は画面が変わっても run の中ずっと同じ値だった —— 同じ撮り方で撮り直した絵は色数 206〜386 と毎回違うのに、指紋(`InAppRenderCatchUp.pixelPrint` の `hasher.combine(data)`)が変わらない(SE3・E2E-RN の2本で合成タッチ 30/30 に「looked the same」)。`Data` のハッシュが実機では中身を畳まない(macOS では全体を畳むことを確かめた。実機の仕組みは推測)。バイト列を明示して畳む直しの後は 0/30。実機で「表示が変わったのに同じに見えた」の分はこれで説明がつく。Simulator の CMP の例(上の追記)は別の形で、据え置きのまま
 
 ### OI-224 失敗文の添え書きが、後の操作が効いた後でも、前の「画面が変わらなかったタップ」(選択中のタブの押し直し等)を「飲まれたかも」と名指す
 - 状態: 再現済み

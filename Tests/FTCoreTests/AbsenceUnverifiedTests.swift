@@ -151,6 +151,18 @@ final class AbsenceUnverifiedTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("absence not verified: #x"), text)
     }
 
+    /// 撃った本数が maxSwipes を超えた回は、なぜ超えたかを添える(実測: maxSwipes 2 で「after 3 scroll(s)」と言った)。超えない回は添えない
+    func testSwipesBeyondMaxSwipesSayWhy() {
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "up")
+        step.maxSwipes = 2
+        var r = result()
+        r.stoppedUnmoving = true; r.swipes = 3
+        let over = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)
+        XCTAssertTrue(over.contains("after 3 scroll(s) (more than maxSwipes 2:"), over)
+        r.swipes = 2
+        XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8).contains("more than maxSwipes"))
+    }
+
     /// 逆走査が上限で止まり始点に届いたと言えないなら「back to where the search started」と言わない
     func testReverseSweepStoppedAtItsLimitDoesNotClaimItGotBack() {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "left")

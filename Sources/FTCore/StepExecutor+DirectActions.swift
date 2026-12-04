@@ -360,7 +360,7 @@ extension StepExecutor {
             }
             if let jump, let container = Self.webViewContainer(in: settled.snapshot),
                await hintDrag(jump: jump, container: container,
-                              viewport: settled.snapshot.screen, phase: &phase) {
+                              viewport: settled.snapshot.screen, screen: settled.snapshot.screen, phase: &phase) {
                 hintJumps += 1
                 sentSwipes += 1
                 continue
@@ -601,6 +601,15 @@ extension StepExecutor {
             pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
         } else if ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.outsideWindowNote()
+            // 判定の入力(木の全要素の外接矩形・画面・始点)を残す(測る口: OI-498 = 横向きのダイアログの無い画面で出る)
+            let frames = snapshot.elements.map(\.frame).filter { $0.width > 0 && $0.height > 0 }
+            let minX = frames.map(\.x).min() ?? 0, minY = frames.map(\.y).min() ?? 0
+            let bounds = FTRect(x: minX, y: minY, width: (frames.map { $0.x + $0.width }.max() ?? 0) - minX,
+                                height: (frames.map { $0.y + $0.height }.max() ?? 0) - minY)
+            trace(.floatingWindowStart, facts: [
+                "bounds": StepTraceFormat.frame(bounds), "screen": StepTraceFormat.frame(snapshot.screen),
+                "start": "\(StepTraceFormat.number(start.x.rounded())),\(StepTraceFormat.number(start.y.rounded()))",
+            ])
         } else if finger == .left || finger == .right,
                   let row = ScrollStartCover.rowUnderHorizontalStart(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.rowTapNote(name: TapTargetGeometry.describe(row))

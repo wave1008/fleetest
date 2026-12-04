@@ -25,9 +25,17 @@ private final class FakeAppDriver: AppDriver {
     func install(packagePath: String) async throws -> String? { nil }
     func uninstall(bundleID: String) async throws {}
     var foreground = false
-    func isAppForeground(bundleID: String) async throws -> Bool { foreground }
+    /// 非 nil なら、この回数目(0 起点)以降の前面照会は true(起動途中のアプリが遅れて前面に来る形)
+    var foregroundFromQuery: Int?
+    private(set) var foregroundQueries = 0
+    func isAppForeground(bundleID: String) async throws -> Bool {
+        defer { foregroundQueries += 1 }
+        return foreground || foregroundFromQuery.map { foregroundQueries >= $0 } == true
+    }
     func launch(bundleID: String) async throws {}
     func activate(bundleID: String) async throws { activateCalls.append(bundleID) }
+    private(set) var attachCalls: [String] = []
+    func attach(bundleID: String) async throws { attachCalls.append(bundleID) }
     func openAppSwitcher() async throws {}
     func home() async throws {}
     func openURL(_ url: String, bundleID: String?) async throws {}
@@ -83,7 +91,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testSnapshotRecoversAfterSingle409() async throws {
         let fake = FakeAppDriver()
         fake.snapshotShouldFail = [true, false]
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
 
         _ = try await driver.snapshot()
@@ -98,7 +106,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
         let fake = FakeAppDriver()
         fake.snapshotShouldFail = [true, false]
         fake.tapRefShouldFail = [true]
-        let driver = SessionRecoveryDriver(base: fake, appIsRunning: { _ in false })
+        let driver = SessionRecoveryDriver(base: fake, appIsRunning: { _ in false }, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         do {
             _ = try await driver.snapshot()
@@ -123,7 +131,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
         for answer in [true as Bool?, nil] {
             let fake = FakeAppDriver()
             fake.snapshotShouldFail = [true, false]
-            let driver = SessionRecoveryDriver(base: fake, appIsRunning: { _ in answer })
+            let driver = SessionRecoveryDriver(base: fake, appIsRunning: { _ in answer }, openURLAttachWaitSeconds: nil)
             try await driver.launch(bundleID: "com.example.app")
             _ = try await driver.snapshot()
             XCTAssertEqual(fake.activateCalls, ["com.example.app"], "\(String(describing: answer))")
@@ -135,7 +143,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testConflictIsPassedThroughWhenTheBaseIsAnInAppBridge() async throws {
         let fake = FakeAppDriver()
         fake.snapshotShouldFail = [true, false]
-        let driver = SessionRecoveryDriver(base: fake, readsConflictAsSessionLoss: false)
+        let driver = SessionRecoveryDriver(base: fake, readsConflictAsSessionLoss: false, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         do {
             _ = try await driver.snapshot()
@@ -154,7 +162,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     /// 明示的な terminate を黙って打ち消してしまう(セッション消失=障害 と 意図的な終了 は別物)。
     func testTerminateStopsRecoveryAndDoesNotRelaunch() async throws {
         let fake = FakeAppDriver()
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         try await driver.terminate()
         fake.snapshotShouldFail = [true, false]
@@ -174,7 +182,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     /// 対照: 一度も止めていない launch 前の 409 は従来どおり driver-error(止めた事実を言わない)
     func testPreLaunchStillSaysNoSessionNotStopped() async throws {
         let fake = FakeAppDriver()
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         fake.snapshotShouldFail = [true, false]
         do { _ = try await driver.snapshot(); XCTFail("409 を期待") } catch {
             XCTAssertEqual(StepExecutor.failureKind(thrown: error), .driverError, "\(error)")
@@ -186,7 +194,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testOpenURLAfterTerminateReattachesToTheDestinationApp() async throws {
         let fake = FakeAppDriver()
         fake.foreground = true
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         try await driver.terminate()
         try await driver.openURL("myapp://x?tag=cold", bundleID: "com.example.app")
@@ -195,7 +203,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
         XCTAssertEqual(fake.activateCalls, ["com.example.app"])
 
         let bare = FakeAppDriver()
-        let unnamed = SessionRecoveryDriver(base: bare)
+        let unnamed = SessionRecoveryDriver(base: bare, openURLAttachWaitSeconds: nil)
         try await unnamed.launch(bundleID: "com.example.app")
         try await unnamed.terminate()
         try await unnamed.openURL("https://example.com", bundleID: nil)
@@ -204,7 +212,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
         XCTAssertEqual(bare.activateCalls, [])
 
         let elsewhere = FakeAppDriver()  // foreground = false: Safari 等が前面
-        let other = SessionRecoveryDriver(base: elsewhere)
+        let other = SessionRecoveryDriver(base: elsewhere, openURLAttachWaitSeconds: nil)
         try await other.launch(bundleID: "com.example.app")
         try await other.terminate()
         try await other.openURL("https://example.com", bundleID: "com.example.app")
@@ -217,13 +225,16 @@ final class SessionRecoveryDriverTests: XCTestCase {
     /// (言うと起動したアプリへの読みが StoppedAppRefusal になる)。素の launch 前の 409 と同じ扱いに戻る
     func testOpenURLAfterTerminateDropsTheStoppedClaimEvenWhenNotYetForeground() async throws {
         let fake = FakeAppDriver()  // foreground = false(起動途中)
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         try await driver.terminate()
         try await driver.openURL("myapp://x", bundleID: "com.example.app")
         fake.snapshotShouldFail = [true, false]
         do { _ = try await driver.snapshot(); XCTFail("409 を期待") } catch {
             XCTAssertFalse(error is StoppedAppRefusal, "\(error)")
+            // 張らなかった理由(openURL の直後の前面照会の答え)を文に残す
+            XCTAssertTrue("\(error)".contains("after openURL to com.example.app, the check whether it was in the foreground"), "\(error)")
+            XCTAssertTrue("\(error)".contains("answered false"), "\(error)")
         }
     }
 
@@ -231,7 +242,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     /// 止めようとしたアプリを activate で起こし直す
     func testFailedTerminateAlsoStopsRecovery() async throws {
         let fake = FakeAppDriver()
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         fake.terminateShouldFail = true
         do { try await driver.terminate(); XCTFail("409 は呼び手へ返るべき") } catch {}
@@ -244,7 +255,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     /// 一度も止めていないセッションの 409 は従来どおり呼び手へ返す
     func testSecondTerminateAfterStopIsNoOpButOtherConflictsStillThrow() async throws {
         let fake = FakeAppDriver()
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         try await driver.terminate()
         fake.terminateShouldFail = true
@@ -257,7 +268,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     /// 届いたか分からない失敗(時間切れ)では控えを残す = アプリが生きていれば以後の 409 を回復できる
     func testTerminateTimeoutKeepsRecovery() async throws {
         let fake = FakeAppDriver()
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
         fake.terminateError = URLError(.timedOut)
         do { try await driver.terminate(); XCTFail("時間切れは呼び手へ返るべき") } catch {}
@@ -269,7 +280,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testTapRefDoesNotRetryButRecoversSessionAndRethrows() async throws {
         let fake = FakeAppDriver()
         fake.tapRefShouldFail = [true]
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
 
         do {
@@ -287,7 +298,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testNoRecoveryBeforeLaunch() async throws {
         let fake = FakeAppDriver()
         fake.snapshotShouldFail = [true]
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
 
         do {
             _ = try await driver.snapshot()
@@ -306,7 +317,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testPreLaunch409SaysToLaunchFirst() async throws {
         let fake = FakeAppDriver()
         fake.snapshotShouldFail = [true]
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
 
         do {
             _ = try await driver.snapshot()
@@ -322,7 +333,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
         for (answer, expectFact) in [(false as Bool?, true), (true, false), (nil, false)] {
             let fake = FakeAppDriver()
             fake.typeError = DriverError.badResponse(status: 500, body: "XCTest failure")
-            let driver = SessionRecoveryDriver(base: fake, appIsRunning: { _ in answer })
+            let driver = SessionRecoveryDriver(base: fake, appIsRunning: { _ in answer }, openURLAttachWaitSeconds: nil)
             try await driver.launch(bundleID: "com.example.app")
             do {
                 try await driver.type(ref: nil, text: "abc")
@@ -337,8 +348,8 @@ final class SessionRecoveryDriverTests: XCTestCase {
 
     /// ft_status が「死んだ」と「別アプリが前面」を分ける材料。口が無ければ判定しない(nil)
     func testAppProcessRunningAnswersThroughTheProbe() async {
-        let gone = SessionRecoveryDriver(base: FakeAppDriver(), appIsRunning: { _ in false })
-        let unknown = SessionRecoveryDriver(base: FakeAppDriver())
+        let gone = SessionRecoveryDriver(base: FakeAppDriver(), appIsRunning: { _ in false }, openURLAttachWaitSeconds: nil)
+        let unknown = SessionRecoveryDriver(base: FakeAppDriver(), openURLAttachWaitSeconds: nil)
         let goneAnswer = await gone.appProcessRunning(bundleID: "com.example.app")
         let unknownAnswer = await unknown.appProcessRunning(bundleID: "com.example.app")
         XCTAssertEqual(goneAnswer, false)
@@ -350,7 +361,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testPressEnterRecoversAfterSingle409() async throws {
         let fake = FakeAppDriver()
         fake.pressEnterShouldFail = [true, false]
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
 
         try await driver.pressEnter()
@@ -362,7 +373,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
     func testRetryAlsoFailingDoesNotLoop() async throws {
         let fake = FakeAppDriver()
         fake.snapshotShouldFail = [true, true]
-        let driver = SessionRecoveryDriver(base: fake)
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         try await driver.launch(bundleID: "com.example.app")
 
         do {
@@ -398,13 +409,67 @@ final class SessionRecoveryDriverTests: XCTestCase {
         let fake = FakeAppDriver()
         fake.snapshotElements = [wrapper, scroll]
         fake.snapshotBundleID = bundleID
-        let selfRendered = try await SessionRecoveryDriver(base: fake).snapshot()
+        let selfRendered = try await SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil).snapshot()
         XCTAssertEqual(selfRendered.elements.count, 2, "自前描画と判っているアプリの木を畳んだ")
         fake.snapshotBundleID = "com.example.unknown-\(UUID().uuidString)"
-        let unknown = try await SessionRecoveryDriver(base: fake).snapshot()
+        let unknown = try await SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil).snapshot()
         XCTAssertEqual(unknown.elements.count, 1, "判らないアプリには従来どおり畳む")
         fake.snapshotBundleID = nil
-        let noBundle = try await SessionRecoveryDriver(base: fake).snapshot()
+        let noBundle = try await SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil).snapshot()
         XCTAssertEqual(noBundle.elements.count, 1)
+    }
+
+    /// openURL の直後はまだ前面に居なかった(実機の冷間起動)アプリが、次の 409 の時点で上限までに前面に来たら張って読み直す
+    /// (409 = 撃つ前に断られた = 届いていない読みなので、撃ち直しは二重実行にならない)
+    func testOpenedAppThatComesToTheForegroundLaterIsAttachedOnTheNext409() async throws {
+        let fake = FakeAppDriver()
+        fake.foregroundFromQuery = 3   // openURL の直後(0 回目)は false・待ちの 3 回目で前面
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: 2)
+        try await driver.launch(bundleID: "com.example.app")
+        try await driver.terminate()
+        try await driver.openURL("myapp://x", bundleID: "com.example.app")
+        fake.snapshotShouldFail = [true, false]
+        _ = try await driver.snapshot()
+        XCTAssertEqual(fake.attachCalls, ["com.example.app"], "前面に来たアプリへ張っていない")
+        XCTAssertEqual(fake.activateCalls, [], "前面と観測しただけの相手へ activate を撃った(向け直しは attach)")
+        XCTAssertEqual(fake.snapshotCallCount, 2)
+    }
+
+    /// ref の操作は張った後も撃ち直さず、「ランナーが再起動した」とは言わない(初めて張っただけ)
+    func testRefOperationAfterOpenURLAttachesWithoutClaimingARunnerRestart() async throws {
+        let fake = FakeAppDriver()
+        fake.foregroundFromQuery = 1
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: 2)
+        try await driver.openURL("myapp://x", bundleID: "com.example.app")
+        fake.tapRefShouldFail = [true, false]
+        do { try await driver.tap(ref: 3); XCTFail("撃ち直さずに 409 を返すはず") } catch {
+            let text = "\(error)"
+            XCTAssertTrue(text.contains("had not attached yet to com.example.app"), text)
+            XCTAssertFalse(text.contains("runner may have restarted"), text)
+        }
+        XCTAssertEqual(fake.tapRefCallCount, 1, "ref の操作を撃ち直した")
+        XCTAssertEqual(fake.attachCalls, ["com.example.app"])
+        XCTAssertEqual(fake.activateCalls, [])
+    }
+
+    /// 上限まで待っても前面に来なければ従来どおり「launch せよ」で、待った事実を添える。待たない設定(MCP)は1回だけ聞く
+    func testOpenedAppThatNeverComesForwardStillSaysNoSessionWithTheWait() async throws {
+        let fake = FakeAppDriver()
+        let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: 0.3)
+        try await driver.launch(bundleID: "com.example.app")
+        try await driver.terminate()
+        try await driver.openURL("myapp://x", bundleID: "com.example.app")
+        fake.snapshotShouldFail = [true]
+        do { _ = try await driver.snapshot(); XCTFail("409 を期待") } catch {
+            XCTAssertTrue("\(error)".contains("still not in the foreground after waiting 0.3s more"), "\(error)")
+        }
+        XCTAssertTrue(fake.activateCalls.isEmpty, "前面に居ないアプリを activate で起こした(冷間起動になりうる)")
+        let once = FakeAppDriver()
+        let mcp = SessionRecoveryDriver(base: once, openURLAttachWaitSeconds: nil)
+        try await mcp.openURL("myapp://x", bundleID: "com.example.app")
+        once.snapshotShouldFail = [true]
+        let before = once.foregroundQueries
+        do { _ = try await mcp.snapshot(); XCTFail("409 を期待") } catch {}
+        XCTAssertEqual(once.foregroundQueries - before, 1, "待たない設定で聞き直しを繰り返した")
     }
 }

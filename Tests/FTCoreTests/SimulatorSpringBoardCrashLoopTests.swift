@@ -56,6 +56,29 @@ final class SimulatorSpringBoardCrashLoopTests: XCTestCase {
         XCTAssertFalse(watched.withLock { $0 })
     }
 
+    /// 動いている SpringBoard の前回の終了が SIGTERM(止めるよう求められた終了)なら窓を払わない(実測: pid 10572・status -15)
+    func testRunningAfterARequestedTerminationReturnsWithoutSampling() async {
+        let calls = LockedValue(0)
+        let watched = LockedValue(false)
+        let verdict = await SimulatorSpringBoard.probeCrashLoop(udid: "X", reader: { _ in
+            calls.withLock { $0 += 1 }
+            return R(pid: 10572, lastExit: -15)
+        }, onWatch: { _ in watched.withLock { $0 = true } })
+        XCTAssertEqual(verdict, .healthy)
+        XCTAssertEqual(calls.withLock { $0 }, 1)
+        XCTAssertFalse(watched.withLock { $0 })
+        XCTAssertEqual(SimulatorSpringBoard.requestedTerminationStatus, -15)
+    }
+
+    /// SIGTERM の後に動いていない台は従来どおり見張る(止まったまま = 使えない、を見落とさない)
+    func testStoppedAfterARequestedTerminationIsStillWatched() async {
+        let task = Task { await SimulatorSpringBoard.probeCrashLoop(udid: "X", reader: { _ in R(pid: nil, lastExit: -15) },
+                                                                    onWatch: { _ in }) }
+        task.cancel()
+        let verdict = await task.value
+        XCTAssertEqual(verdict, .unreadable)
+    }
+
     /// 窓の途中で取り消されたら判定しない(落ち続けの最中の1回の「pid 無し」を止まったままと読まない)
     func testCancelledWatchIsUnreadable() async {
         let task = Task { await SimulatorSpringBoard.probeCrashLoop(udid: "X", reader: { _ in R(pid: nil, lastExit: -5) }) }

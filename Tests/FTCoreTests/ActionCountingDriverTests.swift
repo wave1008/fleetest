@@ -91,7 +91,7 @@ final class ActionCountingDriverTests: XCTestCase {
     private func make() -> (ActionCountingDriver, RecordingDriver, ActionCounter) {
         let base = RecordingDriver()
         let counter = ActionCounter()
-        return (ActionCountingDriver(base: base, counter: counter), base, counter)
+        return (ActionCountingDriver(base: base, counter: counter, role: "main"), base, counter)
     }
 
     func testOperationsThatSendInputAreCounted() async throws {

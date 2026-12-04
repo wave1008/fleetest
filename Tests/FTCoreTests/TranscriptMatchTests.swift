@@ -223,4 +223,23 @@ final class TranscriptCJKVariantHintTests: XCTestCase {
             XCTAssertFalse(verdict.reason.contains(hint), "\(transcript) / \(expected): \(verdict.reason)")
         }
     }
+
+    /// FM の転写を観測値にした文は「描かれている文字は」と言い切らない(実測の作話: 拡大で英文・等倍で「Klimat -」)
+    func testFMReadingIsAttributedToTheReaderAndDisagreementIsFlagged() {
+        let judged = TranscriptMatch.judge(transcript: "100% of the time, you'll be able to get a refund", expected: "プロフィール見出し")
+        XCTAssertEqual(judged.state, .textMismatch)
+        let out = TranscriptMatch.fmReadingReason(judged.reason, reading: "100% of the time, you'll be able to get a refund", enlarged: true, otherReading: "Klimat -")
+        XCTAssertFalse(out.contains("the text drawn there reads"), out)
+        XCTAssertTrue(out.hasPrefix("the on-device model, reading the area enlarged, read \"100% of the time"), out)
+        XCTAssertTrue(out.contains("at normal size it read \"Klimat -\" instead"), out)
+        // 文字を共有する2つの読み(覆いで短くなった等)は食い違いと言わない
+        let shared = TranscriptMatch.fmReadingReason(TranscriptMatch.judge(transcript: "Settings", expected: "Profile").reason,
+                                                     reading: "Settings", enlarged: false, otherReading: "Setting")
+        XCTAssertTrue(shared.hasPrefix("the on-device model read \"Settings\""), shared)
+        XCTAssertFalse(shared.contains("share no"), shared)
+        // 空のもう一方は添えない・textMismatch 以外の文は変えない
+        XCTAssertFalse(TranscriptMatch.fmReadingReason(judged.reason, reading: "x", enlarged: true, otherReading: "").contains("share no"))
+        XCTAssertEqual(TranscriptMatch.fmReadingReason("only the tail \"x\" of the expected text is drawn", reading: "x", enlarged: false, otherReading: "y"),
+                       "only the tail \"x\" of the expected text is drawn")
+    }
 }

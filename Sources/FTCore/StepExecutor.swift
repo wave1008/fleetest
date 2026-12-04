@@ -436,6 +436,7 @@ public final class StepExecutor {
               let tree = try? await driver.snapshot() else { return }
         lastGuardFrameRecord = StaleFrameDetector.judge(png: shot, elements: tree.elements,
                                                         previous: nil).record
+        lastGuardFrameSource = "pre-launch main"
     }
 
     /// このステップで照会が落ちた理由(ステップの入口で nil に戻す)。失敗の文言に添える
@@ -522,6 +523,10 @@ public final class StepExecutor {
     /// 同じくブリッジ1本につき1系列(StepExecutor はブリッジごとに1インスタンス)。
     /// **cache 供給(同一 Data 使い回し)のときは更新しない** —— guardScreenshot 参照
     var lastGuardFrameRecord: StaleFrameDetector.Record?
+    /// 控え(`lastGuardFrameRecord`)を置いた段と絵の出どころ(足跡 `stale-frame` の材料。測る口: OI-552)。控えを置く箇所で必ず一緒に書く
+    var lastGuardFrameSource = "none"
+    /// `guardScreenshot` が最後に返した絵の出どころ(main = 主ドライバ / xcuitest = 画面全体を XCUITest で / cached- = 200ms 以内の使い回し)
+    var lastGuardShotSource = "none"
     /// occlusion-guard が古いと判定した絵のハッシュ(同じ絵のままなら次のステップでも判定しない。
     /// StaleFrameDetector.isKnownStale)。新しい絵で判定したら消す
     var knownStaleGuardImageHash: Int?
@@ -761,6 +766,7 @@ public final class StepExecutor {
                                                         phase: &phase)
         if let shot = cachedScreenshot, let at = cachedShotAt, clock.now - at < .milliseconds(200),
            cachedShotWholeScreen == wholeScreen {
+            if !lastGuardShotSource.hasPrefix("cached-") { lastGuardShotSource = "cached-" + lastGuardShotSource }
             return (shot, false)
         }
         let start = clock.now
@@ -769,6 +775,7 @@ public final class StepExecutor {
         cachedScreenshot = captured.data
         cachedShotAt = clock.now
         cachedShotWholeScreen = captured.wholeScreen
+        lastGuardShotSource = captured.wholeScreen ? "xcuitest" : "main"
         return (captured.data, true)
     }
 
@@ -875,6 +882,7 @@ public final class StepExecutor {
         firstFrameBlankObserved = false
         failureKindThisStep = nil
         traceThisStep = StepTraceBuffer()
+        _ = SlowDriverCalls.drain()  // 前のステップ・ステップの外(フックの間)の分を捨てる
         failureKindWithheldThisStep = false
         classifierScreenshotThisStep = nil
         precedingImageMatchScreenshot = imageMatchScreenshotForNextStep
@@ -961,7 +969,7 @@ public final class StepExecutor {
                                        Self.joinNotes(outcome.driverFallback, systemAlertAdvisoryThisStep, readerNotesText()),
                                        failed: !Self.isSuccess(status)),
                                    notes: collectedNotes(),
-                                   trace: traceThisStep.finished(),
+                                   trace: finishedTrace(),
                                    // アクションは**解決した時点**で立てる(操作の成否より前)ため、
                                    // 失敗した操作の要素を持ち帰らないようここで落とす
                                    resolvedElement: Self.isSuccess(outcome.status)
@@ -1013,7 +1021,7 @@ public final class StepExecutor {
                                    driverFallback: noteWithInterrupt(readerNotesText(),
                                                                      failed: !Self.isSuccess(status)),
                                    notes: collectedNotes(),
-                                   trace: traceThisStep.finished(),
+                                   trace: finishedTrace(),
                                    guardEntered: guardEnteredThisStep,
                                    observedChecked: observedCheckedThisStep,
                                    resolvedElement: resolvedElementThisStep,
@@ -1032,7 +1040,7 @@ public final class StepExecutor {
                                                   actionMs: phase.actionMs, waitMs: phase.waitMs,
                                                   guardMs: phase.guardMs, ocrMs: phase.ocrMs),
                                notes: collectedNotes(),
-                                   trace: traceThisStep.finished(),
+                                   trace: finishedTrace(),
                                // **注記を載せる枝は分母も載せる** —— ガードに入って
                                // stale/skipped を立てた後に例外が出ると、分子だけ数えて
                                // 分母が落ちる(guardStaleFrame > guarded が起こりうる)
@@ -1196,6 +1204,17 @@ public final class StepExecutor {
         "the app under test (\(appUnderTest)) was stopped by this scenario (\(command ?? "terminateApp")()) and has not been started"
             + " since, so this absence check read the screen of \(owner) — it says nothing about the app under test."
             + " \(StoppedAppAdvice.startAgain(afterStopping: command)) if it was the one meant"
+    }
+
+    /// ステップの足跡を閉じる(遅いドライバ呼び出しの記録 `SlowDriverCalls` を最後の段として載せる)
+    func finishedTrace() -> [StepTraceEntry] {
+        let slow = SlowDriverCalls.bounded(SlowDriverCalls.drain())
+        if !slow.isEmpty {
+            var facts: [String: String] = [:]
+            for (i, line) in slow.enumerated() { facts[String(format: "c%02d", i + 1)] = line }
+            traceThisStep.append(.slowDriverCalls, facts: facts)
+        }
+        return traceThisStep.finished()
     }
 
     /// 判定の分かれ目の足跡を残す(`StepTraceStage` ごとの facts は docs/results-json.md)。**記録だけで判定には使わない**
@@ -1363,7 +1382,9 @@ public final class StepExecutor {
     var semanticsOrderTransientMisses: [String: (count: Int, response: SemanticsOrderResponse?)] = [:]
     /// 足跡用: 直近のスクロール探索で最後に撃った1本の種類(`swipe` = 払い・`*-drag` / `*-swipe` = 寄せなどの回復)と、
     /// 内容が動いた容器。`runScrollSearch` の入口で捨てる。判定には使わない
-    var scrollTraceLastSend = "none"
+    var scrollTraceLastSend = "none" { didSet { tagLastSearchGesture(scrollTraceLastSend) } }
+    /// 探索の払いごとの記録(`StepExecutor+SearchGestureLog`)。nil = 記録していない(探索の外)
+    var searchGestureLog: SearchGestureLogState?
     var scrollTraceContainer: FTRect?
     /// 判定そのものができなかった失敗(`failedWithoutKind`)で立つ。立っている間は素性を立てない
     /// = 結果 JSON の failureKind を欄ごと省く(「言えないときは省く」。出口の丸め `markFailure(.assertion)` も止める)
@@ -1445,7 +1466,7 @@ public final class StepExecutor {
     /// アサーションのポーリングごとにタップし続けるのを防ぐ)
     private var interruptNote: String?
     /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptHandler.maxDismissals`)
-    private var interruptDismissals: [String: Int] = [:]
+    private(set) var interruptDismissals: [String: Int] = [:]
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
     private var interruptDismissalTotal = 0
     /// 直前に閉じた割り込みの detect(閉じた直後にまた一致したかを見る)

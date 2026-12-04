@@ -90,7 +90,9 @@ public enum ExploreDriverResolver {
             return Resolved(driver: SessionRecoveryDriver(
                 base: FastLaunchDriver.wrapping(client, simulatorUDID: physicalUDID == nil ? udid : nil),
                 appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: physicalUDID == nil ? udid : nil,
-                                                                physicalUDID: physicalUDID)),
+                                                                physicalUDID: physicalUDID),
+                // MCP は待たずにその時点で聞く(待つ予算を持たない。赤の文が ft_launch(resume: true) を案内する)
+                openURLAttachWaitSeconds: nil),
                             bridge: status?.bridge ?? "xcuitest", udid: udid ?? physicalUDID, port: endpoint.port)
         }
         // in-app だった(または背面で止まった in-app)= 同じデバイスの XCUITest ブリッジへ振り替える(無ければ起動する)
@@ -111,7 +113,7 @@ public enum ExploreDriverResolver {
             // endpoint をそのまま渡す(host だけ渡すと usb トンネルの token を落とす)
             return Resolved(driver: SessionRecoveryDriver(
                 base: FastLaunchDriver.wrapping(BridgeClient(endpoint: resolution.endpoint), simulatorUDID: udid),
-                appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: udid)),
+                appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: udid), openURLAttachWaitSeconds: nil),
                             bridge: "xcuitest", udid: udid, port: port)
         case .noXCUITest, .direct:   // bridge: "inapp" を渡しているので .direct は来ない
             throw ExploreDriverResolverError.noXCUITestBridge(inAppPort: preferred)

@@ -272,7 +272,7 @@ extension StepExecutor {
                 trace(.keyboardCoverLift, facts: coverFacts("no-drag-area"))
                 return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
             }
-            guard await slowDrag(jump: jump, container: dragArea,
+            guard await slowDrag(jump: jump, container: dragArea, screen: currentSnapshot.screen,
                                  avoidingInputsIn: currentSnapshot.elements, phase: &phase) else {
                 trace(.keyboardCoverLift, facts: coverFacts("slow-drag-refused",
                                                             extra: ["dragArea": StepTraceFormat.frame(dragArea)]))

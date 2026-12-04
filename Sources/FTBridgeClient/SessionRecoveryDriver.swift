@@ -37,11 +37,48 @@ public final class SessionRecoveryDriver: AppDriver {
     /// アプリのプロセスが居るか(iOS。nil = 判定できない)。前面に居ないときに「死んだ」と「別アプリが前面」を分ける
     public func appProcessRunning(bundleID: String) async -> Bool? { await appIsRunning?(bundleID) }
 
+    /// openURL が起こしたアプリへ張れなかった(撃った直後はまだ前面に居ない)とき、次の 409 で前面に来るのを待つ上限(秒)。
+    /// nil = 待たずにその時点で1回だけ聞く。**既定を置かない**(シナリオ実行は RunTunables.defaultTimeout = 書かれた待ちの既定。
+    /// 実測: 実機の冷間起動で openURL の 321ms 後の照会は false、`wait(3.0)` を挟むと前面)
+    private let openURLAttachWaitSeconds: Double?
+    /// 張れなかった openURL の宛先(次の 409 で前面に来たら張る)。launch / activate / attach / terminate で消える
+    private var openURLPendingBundleID: String?
+    /// 前面に来るのを待つ間の照会の間隔。/appstate はセッション不要の軽い読み
+    static let openURLAttachPollInterval: Duration = .milliseconds(250)
+
     public init(base: AppDriver, readsConflictAsSessionLoss: Bool = true,
-                appIsRunning: (@Sendable (String) async -> Bool?)? = nil) {
+                appIsRunning: (@Sendable (String) async -> Bool?)? = nil,
+                openURLAttachWaitSeconds: Double?) {
         self.base = base
         self.readsConflictAsSessionLoss = readsConflictAsSessionLoss
         self.appIsRunning = appIsRunning
+        self.openURLAttachWaitSeconds = openURLAttachWaitSeconds
+    }
+
+    /// openURL が起こしたのに張れなかったアプリが前面に来ていれば(来るまで上限まで待って)`attach` で張る(前面と観測しただけの
+    /// 相手なので activate は撃たない = bridge-provision.md)。張れたら true。呼び手は `recover()` を重ねない。
+    /// 409 = ランナーがその操作を撃つ前に断った(届いていない)ので、張った後の撃ち直しは二重実行にならない(DR-136 の確定の側)
+    private func attachToOpenedApp() async -> Bool {
+        guard lastBundleID == nil, let pending = openURLPendingBundleID else { return false }
+        let clock = ContinuousClock()
+        let deadline = clock.now + .milliseconds(Int(((openURLAttachWaitSeconds ?? 0) * 1000).rounded()))
+        while true {
+            if (try? await base.isAppForeground(bundleID: pending)) == true,
+               (try? await base.attach(bundleID: pending)) != nil {
+                lastBundleID = pending
+                openURLPendingBundleID = nil
+                openURLUnattached = nil
+                return true
+            }
+            if clock.now >= deadline || Task.isCancelled { break }
+            try? await Task.sleep(for: Self.openURLAttachPollInterval)
+        }
+        if let waited = openURLAttachWaitSeconds, waited > 0 {
+            openURLUnattached = (openURLUnattached ?? "after openURL to \(pending), this session did not attach to it")
+                + "; it was still not in the foreground after waiting \(StepTraceFormat.number(waited))s more"
+            openURLPendingBundleID = nil
+        }
+        return false
     }
 
     /// アプリのプロセスが居ないと確かめられたときだけ非 nil(activate を撃たない理由)
@@ -108,7 +145,10 @@ public final class SessionRecoveryDriver: AppDriver {
             return try await operation()
         } catch {
             guard isSessionLost(error) else { throw error }
-            guard lastBundleID != nil else { throw noSessionError() }
+            if lastBundleID == nil {
+                guard await attachToOpenedApp() else { throw noSessionError() }
+                return try await operation()
+            }
             if let dead = await appNotRunningMessage() { throw DriverError.badResponse(status: 409, body: dead) }
             await recover()
             return try await operation()
@@ -131,11 +171,28 @@ public final class SessionRecoveryDriver: AppDriver {
         // openURL はアプリを起こしうる(撃った後の前面照会は起動途中で false になりうる)ので、撃った時点で「止めたまま」の断言を下ろす。
         // 失敗で投げても届いたか分からない。止めた事実を言えるのは、止めた後に起こしうる操作が無かったときだけ
         defer { stoppedBySession = false }
+        let clock = ContinuousClock()
+        let start = clock.now
         try await base.openURL(url, bundleID: bundleID)
-        if let bundleID, lastBundleID == nil, (try? await base.isAppForeground(bundleID: bundleID)) == true {
-            lastBundleID = bundleID
+        guard let bundleID, lastBundleID == nil else { return }
+        let answer: String
+        do {
+            let foreground = try await base.isAppForeground(bundleID: bundleID)
+            if foreground { lastBundleID = bundleID }
+            answer = foreground ? "true" : "false"
+        } catch {
+            answer = "an error"
         }
+        // 覚えなかった回の事実(次の「launch せよ」の文に載せる)。覚えた回は張り直せるので残さない
+        let ms = Int((clock.now - start) / .milliseconds(1))
+        openURLPendingBundleID = lastBundleID == nil ? bundleID : nil
+        openURLUnattached = lastBundleID == nil
+            ? "after openURL to \(bundleID), the check whether it was in the foreground (\(ms)ms after the URL was sent) answered \(answer),"
+                + " so this session did not attach to it"
+            : nil
     }
+    /// openURL の後に前面と確かめられず張らなかった事実(`noSessionError` の文に添える)。launch / activate / attach で消える
+    private var openURLUnattached: String?
     public func addMedia(path: String) async throws { try await base.addMedia(path: path) }
     public func acknowledgeOpenURLConsentIfPresent(bundleID: String, url: String) async {
         await base.acknowledgeOpenURLConsentIfPresent(bundleID: bundleID, url: url)
@@ -167,18 +224,24 @@ public final class SessionRecoveryDriver: AppDriver {
         try await base.launch(bundleID: bundleID)
         lastBundleID = bundleID
         stoppedBySession = false
+        openURLUnattached = nil
+        openURLPendingBundleID = nil
     }
 
     public func activate(bundleID: String) async throws {
         try await base.activate(bundleID: bundleID)
         lastBundleID = bundleID
         stoppedBySession = false
+        openURLUnattached = nil
+        openURLPendingBundleID = nil
     }
 
     public func attach(bundleID: String) async throws {
         try await base.attach(bundleID: bundleID)
         lastBundleID = bundleID
         stoppedBySession = false
+        openURLUnattached = nil
+        openURLPendingBundleID = nil
     }
 
     public func openAppSwitcher() async throws { try await withRecovery { try await base.openAppSwitcher() } }
@@ -370,6 +433,8 @@ public final class SessionRecoveryDriver: AppDriver {
         }
         lastBundleID = nil
         stoppedBySession = true
+        openURLUnattached = nil
+        openURLPendingBundleID = nil
     }
 
     // ref を使う操作は再試行禁止(冒頭コメント参照)。409 はセッションだけ張り直した上で
@@ -430,7 +495,7 @@ public final class SessionRecoveryDriver: AppDriver {
         if stoppedBySession {
             return StoppedAppRefusal(message: Self.stoppedBySessionMessage)
         }
-        return DriverError.badResponse(status: 409, body: Self.noSessionMessage)
+        return DriverError.badResponse(status: 409, body: Self.noSessionMessage + (openURLUnattached.map { " (\($0))" } ?? ""))
     }
 
     static let stoppedBySessionMessage = "the app under test is not running — this session stopped it with terminate, so this step did not read or"
@@ -443,7 +508,14 @@ public final class SessionRecoveryDriver: AppDriver {
         if let dead = await appNotRunningMessage() { throw DriverError.badResponse(status: 409, body: dead) }
         // launch 前・terminate 後は「ランナーが再起動した」と言う根拠が無い(ブリッジの PID は変わっていない)。
         // 他の操作(withRecovery)と同じ事実を言う
-        guard lastBundleID != nil else { throw noSessionError() }
+        if lastBundleID == nil {
+            guard let opened = openURLPendingBundleID, await attachToOpenedApp() else { throw noSessionError() }
+            // 張り直したのではなく初めて張った(ランナーの再起動を言う根拠は無い)
+            throw DriverError.badResponse(status: 409, body:
+                "this session had not attached yet to \(opened), which the earlier openURL opened (it was not in the foreground"
+                + " when the URL was sent); it is attached now. This step is not retried: whatever it targeted was read"
+                + " before the session was attached")
+        }
         await recover()
         throw DriverError.badResponse(status: 409, body:
             "the XCUITest runner session was lost (the runner may have restarted). "

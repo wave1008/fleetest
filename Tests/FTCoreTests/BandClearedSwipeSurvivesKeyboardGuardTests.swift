@@ -9,6 +9,10 @@ private final class BandSwipeDriver: AppDriver {
     let screen = FTRect(x: 0, y: 0, width: 1080, height: 2220)
     var pointScale: Double = 2.75   // Pixel 3a の px/dp
     private(set) var bandQueries = 0
+    private(set) var drags: [(fromY: Double, toY: Double)] = []
+    func drag(fromX: Double, fromY: Double, toX: Double, toY: Double, pressSeconds: Double, durationSeconds: Double) async throws {
+        drags.append((fromY, toY))
+    }
 
     func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
         bandQueries += 1
@@ -96,5 +100,44 @@ final class BandClearedSwipeSurvivesKeyboardGuardTests: XCTestCase {
         XCTAssertFalse(BottomGestureBandTap.mayLieInBand(y: 640, screen: screen, pointScale: 1))
         XCTAssertTrue(BottomGestureBandTap.mayLieInBand(y: 1100, screen: screen, pointScale: 1))
         XCTAssertEqual(BottomGestureBandTap.unknownDensityScale, 4)
+    }
+
+    /// 探索の遅いドラッグ(縁の寄せ・逆走査・救済)も帯の外から始める。実測の形: 横向きの Pixel 10 Pro の画面 2856x1280・
+    /// 縁の寄せが (1428,1205 > 1428,982) から始まり、ランチャーが前面に出た。帯の幅は払いの寄せのテストと同じ 88px で組む
+    func testSlowDragStartingInTheBandIsMovedAboveIt() async throws {
+        let driver = BandSwipeDriver()
+        let sut = StepExecutor(driver: driver, typeDriver: nil, isAndroid: true, tunables: RunTunables())
+        let screen = FTRect(x: 0, y: 0, width: 2856, height: 1280)
+        let container = FTRect(x: 0, y: 783, width: 2856, height: 497)
+        var phase = StepExecutor.PhaseAccumulator()
+        let sent = await sut.slowDrag(jump: 223, container: container, screen: screen, phase: &phase)
+        XCTAssertTrue(sent)
+        let drag = try XCTUnwrap(driver.drags.first)
+        XCTAssertLessThan(drag.fromY, 1280 - 88, "帯の中から始めた(アプリが背面へ回る)")
+        XCTAssertLessThan(drag.toY, drag.fromY, "向きが変わった")
+    }
+
+    /// 帯の外へ寄せられない(横の棚が丸ごと帯の中)なら撃たずに false
+    func testSlowDragThatCannotLeaveTheBandIsNotSent() async {
+        let driver = BandSwipeDriver()
+        let sut = StepExecutor(driver: driver, typeDriver: nil, isAndroid: true, tunables: RunTunables())
+        let screen = FTRect(x: 0, y: 0, width: 2856, height: 1280)
+        let shelf = FTRect(x: 0, y: 1200, width: 2856, height: 80)
+        var phase = StepExecutor.PhaseAccumulator()
+        let sent = await sut.slowDrag(jump: 600, container: shelf, screen: screen, vertical: false, phase: &phase)
+        XCTAssertFalse(sent)
+        XCTAssertTrue(driver.drags.isEmpty)
+    }
+
+    /// 縦の一覧が丸ごと帯の中なら撃たない(始点を帯の上へ動かすと一覧の外 = 別の物の上から払う)。帯は先に枠から切り落とす
+    func testVerticalSlowDragInsideTheBandIsNotSentFromOutsideTheList() async {
+        let driver = BandSwipeDriver()
+        let sut = StepExecutor(driver: driver, typeDriver: nil, isAndroid: true, tunables: RunTunables())
+        let screen = FTRect(x: 0, y: 0, width: 2856, height: 1280)
+        let list = FTRect(x: 0, y: 1195, width: 2856, height: 85)
+        var phase = StepExecutor.PhaseAccumulator()
+        let sent = await sut.slowDrag(jump: 60, container: list, screen: screen, phase: &phase)
+        XCTAssertFalse(sent)
+        XCTAssertTrue(driver.drags.isEmpty, "\(driver.drags)")
     }
 }

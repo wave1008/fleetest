@@ -50,8 +50,8 @@ final class DriverErrorDeliveryAttributionTests: XCTestCase {
         XCTAssertTrue(executor.contains("gestureDeliveredThisStep ? $0.afterDeliveredGesture() : $0"))
         XCTAssertTrue(executor.contains("gestureDeliveredThisStep = false"), "ステップの頭で降ろす")
         let settle = try source("Sources/FTCore/StepExecutor+Settle.swift")
-        XCTAssertEqual(settle.components(separatedBy: "gestureDeliveredThisStep = true").count - 1, 6,
-                       "dragWithFallback の3経路 + swipeWithFallback の3経路")
+        XCTAssertEqual(settle.components(separatedBy: "gestureDeliveredThisStep = true").count - 1, 5,
+                       "dragWithFallback の2か所(主ドライバ・typeDriver の2経路が通る viaFallback)+ swipeWithFallback の3経路")
         // 座標の path ドラッグ・ダブルタップ・ピンチ・長押しが通る共通の経路(主ドライバ・typeDriver の2経路)
         let helpers = try source("Sources/FTCore/StepExecutor+ActionHelpers.swift")
         let body = try XCTUnwrap(helpers.components(separatedBy: "func gestureWithFallback(").dropFirst().first?

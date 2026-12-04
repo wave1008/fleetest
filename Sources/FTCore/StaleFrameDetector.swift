@@ -18,10 +18,11 @@ public enum StaleFrameDetector {
     }
 
     /// PNG 生バイトのハッシュ。**縮小前のバイト列**を渡すこと —— JPEG 再エンコードは決定的でない
-    /// 可能性があるため、比較は常に生 PNG で行う
+    /// 可能性があるため、比較は常に生 PNG で行う。バイト列を明示して全部畳む(`combine(data)` は格納の形によって
+    /// 中身を畳まない = 実機 iOS の in-app の指紋で観測。macOS では再現していないが、外れると古い絵を黙って通す)
     public static func hashBytes(_ data: Data) -> Int {
         var hasher = Hasher()
-        hasher.combine(data)
+        data.withUnsafeBytes { hasher.combine(bytes: $0) }
         return hasher.finalize()
     }
 

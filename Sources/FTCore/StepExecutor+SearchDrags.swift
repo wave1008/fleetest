@@ -1,0 +1,128 @@
+// スクロール探索の座標ドラッグ(ヒント跳躍の `hintDrag`・慣性を出さない `slowDrag`)と、その始点・終点の幾何(`dragGesture`)。
+// **座標ドラッグは `dragWithFallback` だけから撃つ**(in-app の drag は自前描画だけ受け、UIKit/SwiftUI は 501)
+
+import Foundation
+
+extension StepExecutor {
+    /// 撃つドラッグの距離の下限(pt/px)。これ以下はタッチの遊びに吸われて動かない(`TapTargetGeometry.uncoverScrollJump` の
+    /// `minimumJump` 60 はこの値と 0.9 掛けから逆算)
+    static let minimumDragDistance = 50.0
+
+    /// 長距離ドラッグの1ジェスチャ分の始点・終点(純粋関数・単体テスト対象)。
+    /// container(webView の可視矩形)内で、上下 15% のマージンを避けて縦線上を動かす。
+    /// 1ジェスチャで賄えない距離は呼び手のループ(スナップショット→再計算)が刻む。
+    ///
+    /// **容器は画面と交差させる**(`ScrollGeometry.intersection` と同じ規則)。
+    /// 交差を取らないと、画面からはみ出した容器で**画面外の座標を撃つ**ことになる
+    /// (WebView が画面より高いときに起き得た。scrollFrame 側と規則を揃えた)
+    static func dragGesture(jump: Double, container rawContainer: FTRect,
+                            viewport: FTRect? = nil, vertical: Bool = true)
+        -> (fromX: Double, fromY: Double, toX: Double, toY: Double)? {
+        let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
+            ?? rawContainer
+        let extent = vertical ? container.height : container.width
+        let margin = extent * 0.15
+        let usable = extent - margin * 2
+        // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
+        // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
+        guard usable > minimumDragDistance else { return nil }
+        // 0.9 掛け: フリング分の過走を抑える(過走しても次周回の再計算で戻るが、往復は遅い)
+        let distance = min(abs(jump) * 0.9, usable)
+        guard distance > minimumDragDistance else { return nil }
+        if vertical {
+            let x = container.x + container.width / 2
+            if jump > 0 {   // 指を上へ
+                let fromY = container.y + container.height - margin
+                return (x, fromY, x, fromY - distance)
+            }
+            let fromY = container.y + margin
+            return (x, fromY, x, fromY + distance)
+        }
+        // 横: y は容器の中心線。jump > 0 = 指を左へ(縦の「+ = 上」と同じ「進む向き」規約)
+        let y = container.y + container.height / 2
+        if jump > 0 {
+            let fromX = container.x + container.width - margin
+            return (fromX, y, fromX - distance, y)
+        }
+        let fromX = container.x + margin
+        return (fromX, y, fromX + distance, y)
+    }
+
+    /// ヒント跳躍のドラッグ実行。ゆっくり終える(pressSeconds でフリングを抑えつつ、
+    /// 距離に応じた duration)。失敗したら false(呼び手は通常のスワイプへ落ちる)
+    /// `screen` = 木の画面の枠(Android の下端のジェスチャ帯の基準。`clearingBottomGestureBand`)
+    func hintDrag(jump: Double, container rawContainer: FTRect, viewport rawViewport: FTRect, screen: FTRect,
+                          phase: inout PhaseAccumulator) async -> Bool {
+        guard let raw = Self.dragGesture(jump: jump, container: rawContainer, viewport: rawViewport),
+              let clipped = await areasAboveBottomGestureBand([rawContainer, rawViewport], startY: raw.fromY, screen: screen),
+              let g = Self.dragGesture(jump: jump, container: clipped[0], viewport: clipped[1]) else { return false }
+        let container = clipped[0]
+        let clock = ContinuousClock()
+        let start = clock.now
+        do {
+            let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
+                                                        frame: container, screen: screen)
+            let duration = min(max(abs(p.toY - p.fromY) / 2500, 0.3), 0.7)
+            // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
+            try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
+                                       pressSeconds: 0.08, durationSeconds: duration)
+            phase.actionMs += Self.ms(clock.now - start)
+            return true
+        } catch {
+            phase.actionMs += Self.ms(clock.now - start)
+            return false   // drag 未対応ドライバ等 → このヒントは諦めて通常スワイプ
+        }
+    }
+
+    /// **フリングを出さないドラッグ**。逆走査専用。hintDrag(0.3〜0.7s)は Android では
+    /// まだ速く、189px のドラッグが慣性で 700px 走って**逆向きの飛び越し**になった
+    /// (Emulator で観測)。指を離す直前の速度が閾値を下回るよう、
+    /// **距離ぶんの時間を必ず取る**(reverseSweepDragSpeed px/s)
+    /// `avoidingInputsIn` = 渡したら、始点が入力欄に乗るときにずらす(`dragStartAvoidingTextInputs`。縦だけ)
+    /// `screen` = 木の画面の枠。**始点は Android の下端のジェスチャ帯を切り落とした枠の中で選び(`areasAboveBottomGestureBand`)、枠が帯より上に無ければ撃たずに false**
+    /// (`clearingBottomGestureBand`。帯の中のドラッグはアプリを背面へ回す: 横向きの Flutter で縁の寄せが y=1205/1280 から
+    /// 始まりランチャーが前面に出た)。必須にしてある = 新しい呼び手が帯を素通りしない
+    func slowDrag(jump: Double, container rawContainer: FTRect, screen: FTRect, vertical: Bool = true,
+                  avoidingInputsIn elements: [ElementInfo]? = nil,
+                  avoidingPressablesIn pressableTree: [ElementInfo]? = nil,
+                  phase: inout PhaseAccumulator) async -> Bool {
+        // 帯を先に切り落としてから始点を選ぶ(下の clearingBottomGestureBand は残る見落としの最後の砦)
+        guard let raw = Self.dragGesture(jump: jump, container: rawContainer, viewport: rawContainer, vertical: vertical),
+              let container = await areasAboveBottomGestureBand([rawContainer], startY: raw.fromY, screen: screen)?.first,
+              var g = Self.dragGesture(jump: jump, container: container,
+                                       viewport: container, vertical: vertical) else { return false }
+        if vertical, let pressableTree {
+            let distance = abs(g.toY - g.fromY)
+            let fromY = TapTargetGeometry.dragStartOffPressables(
+                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
+                area: container, elements: pressableTree)
+            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
+        }
+        if vertical, let elements {
+            let distance = abs(g.toY - g.fromY)
+            guard let fromY = TapTargetGeometry.dragStartAvoidingTextInputs(
+                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
+                area: container, elements: elements) else { return false }
+            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        defer { phase.actionMs += Self.ms(clock.now - start) }
+        do {
+            let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
+                                                        frame: container, screen: screen)
+            let distance = vertical ? abs(p.toY - p.fromY) : abs(p.toX - p.fromX)
+            let duration = min(max(distance / Self.reverseSweepDragSpeed, 0.6), 3.0)
+            // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
+            // **登録の無いシステムアラートが前面と分かっている間は XCUITest へ回さない**: 遮られた XCUITest のドラッグは
+            // 約 7 秒待って投げる(実測 7383ms・in-app の払いは 107ms で通った)。false = 呼び手は払いへ進む
+            try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
+                                       pressSeconds: 0.15, durationSeconds: duration,
+                                       avoidingXCUITest: noteCodesThisStep.contains(.systemAlertPresent))
+            slowDragsThisStep = (slowDragsThisStep ?? 0) + 1
+            return true
+        } catch {
+            return false
+        }
+    }
+}

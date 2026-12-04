@@ -97,16 +97,21 @@ public struct OcclusionVerifier {
         else { return nil }
         var verdict = TranscriptMatch.judge(transcript: first, expected: expectedText)
         var observed = first
+        /// 観測値(observedText)の出どころ(足跡 `visibility-transcript`)
+        var observedSource = "fm"
+        var enlargedTranscript: String?
         if !verdict.visible {
             // 等倍で読めなかった回だけ拡大して読み直す。読めれば見えている(誤った赤を作らない側)。
             // 読めなくても判定は等倍と同じ向き(空・別の文字)なので、reason は拡大側の転写で作る
             let enlarged = RegionText.enlarged(crop, by: Self.enlargedRetryFactor)
             if enlarged !== crop,
                let second = await Self.transcribe(enlarged) {
+                enlargedTranscript = second
                 let retried = TranscriptMatch.judge(transcript: second, expected: expectedText)
                 if retried.visible || second.count > first.count {
                     verdict = retried
                     observed = second
+                    observedSource = "fm-enlarged"
                 }
             }
         }
@@ -140,6 +145,7 @@ public struct OcclusionVerifier {
                     if readable {
                         verdict = TranscriptMatch.Verdict(visible: true, state: .fullyVisible, reason: "")
                         observed = reading.lines.joined(separator: " ")
+                        observedSource = "ocr-near-miss"
                     }
                 } else if case .unreadable = budgeted {
                     facts["ocr"] = "unreadable"
@@ -150,7 +156,18 @@ public struct OcclusionVerifier {
                 StepTraceSink.record(.ocrNearMiss, facts)
             }
         }
+        // 赤の回だけ、失敗文の observed がどの段の転写かを残す(FM の転写の作話か OCR の読みかを事後に分ける)
+        if !verdict.visible {
+            var facts = ["source": observedSource, "fmTranscript": first]
+            if let enlargedTranscript { facts["fmEnlargedTranscript"] = enlargedTranscript }
+            StepTraceSink.record(.visibilityTranscript, facts)
+        }
         var reason = verdict.reason
+        if !verdict.visible, verdict.state == .textMismatch, observedSource != "ocr-near-miss" {
+            let enlarged = observedSource == "fm-enlarged"
+            reason = TranscriptMatch.fmReadingReason(reason, reading: observed, enlarged: enlarged,
+                                                     otherReading: enlarged ? first : enlargedTranscript)
+        }
         // 反転(不可視判定)したときだけ、**FM が実際に見た crop** を保存する。
         // レポートの失敗時スクショは poll が尽きた後の別撮りで、FM の入力ではない。
         // これを残さないと「FM の誤判定」なのか「渡した crop が別物だった」のかを

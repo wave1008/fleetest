@@ -484,16 +484,22 @@ extension StepExecutor {
             // 行うと、elements はこの呼び出し内で不変なので treeFingerprint が必ず一致し
             // 「撮り直しても stale のまま」が原理的に起こり得なくなる)。
             let baseline = lastGuardFrameRecord
+            let baselineSource = lastGuardFrameSource
+            let firstShotSource = lastGuardShotSource
             let (record, isStale) = StaleFrameDetector.judge(
                 png: screenshot, elements: elements, previous: baseline)
             lastGuardFrameRecord = record
+            lastGuardFrameSource = "visibility " + lastGuardShotSource
             if isStale {
                 invalidateScreenshotCache()
                 let retaken = try await guardScreenshot(keyboardShown: keyboardShown, phase: &phase)
                 let (record2, stillStale) = StaleFrameDetector.judge(
                     png: retaken.data, elements: elements, previous: baseline)
                 lastGuardFrameRecord = record2
+                lastGuardFrameSource = "visibility " + lastGuardShotSource
                 if stillStale {
+                    trace(.staleFrame, facts: ["at": "fresh", "baseline": baselineSource, "shot": firstShotSource,
+                                               "retake": lastGuardShotSource])
                     if await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
                                                          element: element, screen: screen, phase: &phase) {
                         return .pass(.keep)
@@ -524,6 +530,7 @@ extension StepExecutor {
             invalidateScreenshotCache()
             let retaken = try await guardScreenshot(keyboardShown: e.keyboardShown, phase: &phase)
             if StaleFrameDetector.isKnownStale(png: retaken.data, knownStaleImageHash: knownStaleGuardImageHash) {
+                trace(.staleFrame, facts: ["at": "known", "baseline": lastGuardFrameSource, "retake": lastGuardShotSource])
                 if await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
                                                      element: element, screen: screen, phase: &phase) {
                     knownStaleGuardImageHash = nil
@@ -535,6 +542,7 @@ extension StepExecutor {
             }
             screenshot = retaken.data
             lastGuardFrameRecord = StaleFrameDetector.judge(png: screenshot, elements: elements, previous: nil).record
+            lastGuardFrameSource = "visibility " + lastGuardShotSource
         }
         knownStaleGuardImageHash = nil
         e.screenshot = screenshot

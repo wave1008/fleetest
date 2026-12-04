@@ -164,7 +164,7 @@ final class WaitForSettleWireTests: XCTestCase {
             ("SystemUIDriver", { SystemUIDriver(port: $0.port, host: BridgeEndpoint.loopbackHost, physicalUDID: nil) }),
             ("AppAttachDriver", { AppAttachDriver(port: $0.port, host: BridgeEndpoint.loopbackHost,
                                                   bundleID: "com.example.target", physicalUDID: nil) }),
-            ("SessionRecoveryDriver", { SessionRecoveryDriver(base: self.client($0)) }),
+            ("SessionRecoveryDriver", { SessionRecoveryDriver(base: self.client($0), openURLAttachWaitSeconds: nil) }),
             ("LaunchPreflightDriver", { LaunchPreflightDriver(base: self.client($0), udid: "no-such-udid") }),
             ("FastLaunchDriver", { FastLaunchDriver(base: self.client($0), udid: "no-such-udid") }),
         ]

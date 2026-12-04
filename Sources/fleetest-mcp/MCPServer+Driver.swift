@@ -1014,7 +1014,8 @@ extension MCPServer {
         let driver = SessionRecoveryDriver(
             base: FastLaunchDriver.wrapping(client, simulatorUDID: provisioned.physical ? nil : provisioned.udid),
             appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: provisioned.physical ? nil : provisioned.udid,
-                                                            physicalUDID: provisioned.physical ? provisioned.udid : nil))
+                                                            physicalUDID: provisioned.physical ? provisioned.udid : nil),
+            openURLAttachWaitSeconds: nil)
         return (driver, probePort(physical: provisioned.physical, endpoint: resolution.endpoint))
     }
 

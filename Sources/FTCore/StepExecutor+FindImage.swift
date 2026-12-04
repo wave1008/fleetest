@@ -207,9 +207,11 @@ extension StepExecutor {
         let frame = StaleFrameDetector.judge(png: png, elements: snapshot.elements, previous: lastGuardFrameRecord)
         if judgeStale, frame.isStale || StaleFrameDetector.isKnownStale(png: png, knownStaleImageHash: knownStaleGuardImageHash) {
             knownStaleGuardImageHash = frame.record.imageHash
+            trace(.staleFrame, facts: ["at": "find-image", "baseline": lastGuardFrameSource])
             throw FindImage.MatchError.staleScreenshot
         }
         lastGuardFrameRecord = frame.record
+        lastGuardFrameSource = "find-image"
         knownStaleGuardImageHash = nil
         let matchStart = clock.now
         defer { phase.actionMs += Self.ms(clock.now - matchStart) }

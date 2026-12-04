@@ -17,7 +17,7 @@ final class MCPBatchAppGoneTests: XCTestCase {
         let wrapped = SessionRecoveryDriver(base: fake, appIsRunning: { _ in
             probes.withLock { $0 += 1 }
             return running
-        })
+        }, openURLAttachWaitSeconds: nil)
         let server = MCPServer(write: { _ in }, makeDriver: { _ in wrapped }, recordSnapshot: { _, _, _ in })
         server.settleWaitSeconds = 0
         server.launchedBundleIDs[MCPServer.sessionKey([:])] = "com.example.app"
