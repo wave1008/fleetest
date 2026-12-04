@@ -15,7 +15,9 @@ final class OCRShortcutWiringTests: XCTestCase {
 
     func testExecutorPassesTheLiveInFlightCountAndReadyState() throws {
         let text = try String(contentsOf: assertFile, encoding: .utf8)
+        // 古いと判定した絵の確認は同じ門の理由つきの版(`shortcutRefusal` = shouldTakeShortcut の本体)を呼ぶ
         let calls = text.components(separatedBy: "RegionText.shouldTakeShortcut(").dropFirst()
+            + text.components(separatedBy: "RegionText.shortcutRefusal(").dropFirst()
         // 撃つ前の覆いの読み(coverDrawnOver = DR-233)・occlusionFlip の近道・古いと判定した絵の確認(staleFrameShowsExpectedText)の
         // 3箇所。増えたら見直す
         XCTAssertEqual(calls.count, 3, "門の呼び出しの数が変わった(増えた口も生の状態を渡すか見直す)")

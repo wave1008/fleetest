@@ -25,7 +25,7 @@ final class StaleFrameTextVisibleWiringTests: XCTestCase {
         let start = try XCTUnwrap(code.range(of: "    func occlusionFlip(element: ElementInfo"),
                                   "occlusionFlip が見つからない(走査の前提が崩れた)")
         let rest = code[start.upperBound...]
-        let end = try XCTUnwrap(rest.range(of: "private func staleFrameShowsExpectedText("),
+        let end = try XCTUnwrap(rest.range(of: "func staleFrameShowsExpectedText("),
                                 "staleFrameShowsExpectedText の定義が見つからない(走査の前提が崩れた)").lowerBound
         return String(code[start.lowerBound..<end])
     }
@@ -37,8 +37,8 @@ final class StaleFrameTextVisibleWiringTests: XCTestCase {
         var sites = 0
         while let hit = body.range(of: marker, range: searchFrom..<body.endIndex) {
             sites += 1
-            // その見送りの直前(同じ if の中)に確認があること
-            let windowStart = body.index(hit.lowerBound, offsetBy: -500, limitedBy: body.startIndex)
+            // その見送りの直前に確認があること(結果を trace に残してから見送るので 1100 文字の窓)
+            let windowStart = body.index(hit.lowerBound, offsetBy: -1100, limitedBy: body.startIndex)
                 ?? body.startIndex
             let window = String(body[windowStart..<hit.lowerBound])
             // 3つ目の口(読めた文字が1つ前の緑の値 = showsPreviousValue)は、期待と違う文字が読めたことが入口の条件
@@ -51,12 +51,12 @@ final class StaleFrameTextVisibleWiringTests: XCTestCase {
 
     func testTheCheckOnlyTrustsAWholeReading() throws {
         let code = try Self.source
-        let start = try XCTUnwrap(code.range(of: "private func staleFrameShowsExpectedText("))
+        let start = try XCTUnwrap(code.range(of: "func staleFrameShowsExpectedText("))
         let body = String(code[start.lowerBound...].prefix(1400))
         // 近道が撃てないときは確かめない(未コンパイル の読みで古い絵を通さない)
-        XCTAssertTrue(body.contains("RegionText.shouldTakeShortcut("), "OCR の近道の門を通していない")
+        XCTAssertTrue(body.contains("RegionText.shortcutRefusal("), "OCR の近道の門を通していない")
         // 丸ごと読めた(readable)ときだけ古くないとみなす
-        XCTAssertTrue(body.contains("case .read(let readable, _) = outcome, readable"),
+        XCTAssertTrue(body.contains("guard readable else"),
                       "丸ごと読めたときだけ古くないとみなす条件が崩れた")
         XCTAssertTrue(body.contains("noteCodesThisStep.insert(.staleFrameTextVisible)"), "注記を立てていない")
     }

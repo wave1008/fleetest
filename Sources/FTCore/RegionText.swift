@@ -465,7 +465,23 @@ public enum RegionText {
     ///   それが戻るまで FM に任せるほうが、予算を 12 回捨てるより安い
     public static func shouldTakeShortcut(mode: RegionTextGateMode, ready: Bool,
                                           abandonedInFlight: Int) -> Bool {
-        mode != .off && ready && abandonedInFlight == 0
+        shortcutRefusal(mode: mode, ready: ready, abandonedInFlight: abandonedInFlight) == nil
+    }
+
+    /// 近道を撃たなかった理由(足跡 `stale-frame` の `rescue` に残す事実。rawValue が文言)。判定の順は off → not-ready → abandoned-in-flight
+    public enum ShortcutRefusal: String, Sendable {
+        case off
+        case notReady = "not-ready"
+        case abandonedInFlight = "abandoned-in-flight"
+    }
+
+    /// `shouldTakeShortcut` の門が閉じている理由。nil = 撃ってよい(門の判定は1箇所 = こちら)
+    public static func shortcutRefusal(mode: RegionTextGateMode, ready: Bool,
+                                       abandonedInFlight: Int) -> ShortcutRefusal? {
+        if mode == .off { return .off }
+        if !ready { return .notReady }
+        if abandonedInFlight != 0 { return .abandonedInFlight }
+        return nil
     }
 
     private static let abandoned = Mutex(0)

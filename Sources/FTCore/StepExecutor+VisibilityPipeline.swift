@@ -500,11 +500,12 @@ extension StepExecutor {
                 lastGuardFrameRecord = record2
                 lastGuardFrameSource = "visibility " + lastGuardShotSource
                 if stillStale {
+                    let rescue = await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
+                                                                   element: element, screen: screen, phase: &phase)
                     trace(.staleFrame, facts: ["at": "fresh", "baseline": baselineSource, "shot": firstShotSource,
-                                               "retake": lastGuardShotSource].merging(
+                                               "retake": lastGuardShotSource, "rescue": rescue.fact].merging(
                         StaleFrameDetector.treeDiffFacts(before: baselineElements, after: elements)) { a, _ in a })
-                    if await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
-                                                         element: element, screen: screen, phase: &phase) {
+                    if rescue.shown {
                         return .pass(.keep)
                     }
                     knownStaleGuardImageHash = record2.imageHash
@@ -533,9 +534,11 @@ extension StepExecutor {
             invalidateScreenshotCache()
             let retaken = try await guardScreenshot(keyboardShown: e.keyboardShown, phase: &phase)
             if StaleFrameDetector.isKnownStale(png: retaken.data, knownStaleImageHash: knownStaleGuardImageHash) {
-                trace(.staleFrame, facts: ["at": "known", "baseline": lastGuardFrameSource, "retake": lastGuardShotSource])
-                if await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
-                                                     element: element, screen: screen, phase: &phase) {
+                let rescue = await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
+                                                               element: element, screen: screen, phase: &phase)
+                trace(.staleFrame, facts: ["at": "known", "baseline": lastGuardFrameSource,
+                                           "retake": lastGuardShotSource, "rescue": rescue.fact])
+                if rescue.shown {
                     knownStaleGuardImageHash = nil
                     return .pass(.keep)
                 }
@@ -1078,10 +1081,15 @@ extension StepExecutor {
     /// スイッチを叩いた直後、絵は `location=on` なのに木は `location=off`。静止した画面の絵が変わるのを
     /// 撮り直しの予算いっぱい待っていた)。本当に古い絵(E2E-RN の WebView で `wv_result=-` のまま)には
     /// 期待する文字が無いので従来どおり待つ。OCR の近道が撃てない(off・未コンパイル・詰まり)ときは確かめない
-    private func staleFrameShowsExpectedText(_ png: Data, expectedText: String, element: ElementInfo,
-                                             screen: FTRect, phase: inout PhaseAccumulator) async -> Bool {
-        guard RegionText.shouldTakeShortcut(mode: occlusionOCRMode, ready: RegionText.isModelReady,
-                                            abandonedInFlight: RegionText.abandonedInFlight) else { return false }
+    /// 戻りの `fact` は足跡 `stale-frame` の `rescue`(OI-552 の測る口。事実だけ): 撃たなかった理由(`off` / `not-ready` /
+    /// `abandoned-in-flight` = `RegionText.ShortcutRefusal`)か、撃った結果(`text-visible` / `text-not-visible` / `unreadable` /
+    /// `budget-exhausted`)。この段は OCR のコンパイル待ち(`stageOCRCompileWait`)より前なので、未準備のプロセスでは `not-ready` で外れうる
+    func staleFrameShowsExpectedText(_ png: Data, expectedText: String, element: ElementInfo,
+                                     screen: FTRect, phase: inout PhaseAccumulator) async -> StaleRescue {
+        if let refusal = RegionText.shortcutRefusal(mode: occlusionOCRMode, ready: RegionText.isModelReady,
+                                                    abandonedInFlight: RegionText.abandonedInFlight) {
+            return StaleRescue(shown: false, fact: refusal.rawValue)
+        }
         let clock = ContinuousClock()
         let start = clock.now
         let outcome = await RegionText.resolveWithinBudget(expected: expectedText, pngData: png,
@@ -1089,9 +1097,19 @@ extension StepExecutor {
         let elapsed = Self.ms(clock.now - start)
         phase.guardMs += elapsed
         phase.ocrMs += elapsed
-        guard case .read(let readable, _) = outcome, readable else { return false }
-        noteCodesThisStep.insert(.staleFrameTextVisible)
-        return true
+        switch outcome {
+        case .unreadable: return StaleRescue(shown: false, fact: "unreadable")
+        case .budgetExhausted: return StaleRescue(shown: false, fact: "budget-exhausted")
+        case .read(let readable, _):
+            guard readable else { return StaleRescue(shown: false, fact: "text-not-visible") }
+            noteCodesThisStep.insert(.staleFrameTextVisible)
+            return StaleRescue(shown: true, fact: "text-visible")
+        }
+    }
+
+    struct StaleRescue: Equatable {
+        let shown: Bool
+        let fact: String
     }
 
     /// launch 直後の一度きりの門(DS-24.4)。**呼ぶのは `applyFirstFrameGate` だけ**。FM の判定と OCR だけの判定の両方が
