@@ -260,8 +260,7 @@ extension StepExecutor {
                           known: HitTestDetail?) async -> CoveredTouchPlan? {
         guard !isAndroid, !step.operatesFieldWithoutCoordinates else { return nil }
         let avoid = TapTargetGeometry.hitPointAvoidedCovers(for: element, in: snapshot.elements, screen: snapshot.screen,
-                                                            inferContainer: step.containerInference ?? true,
-                                                            paintOrderIsReal: paintOrderIsReal(snapshot.elements))
+                                                            inferContainer: step.containerInference ?? true)
         guard !avoid.isEmpty else { return nil }
         let detail: HitTestDetail
         if let known { detail = known } else { detail = await driver.hitTestWithPoint(query: HitTestQuery(element)) }

@@ -191,21 +191,21 @@ extension TapTargetGeometry {
         return (dx * dx + dy * dy).squareRoot() > hitPointShiftTolerance ? (x, y) : nil
     }
 
-    /// XCTest の押す点が避けるべき覆い(DSL の `hitPointPartPlan` と MCP の `coverHitPointTouch` が共有する1箇所): 別の層の押せる要素
-    /// (`otherLayerCoverCandidates`)・中心の最前面の覆い(`advisoryKind` の overlayCovering)・申告された一覧の貼り付く見出しの帯。木の順
+    /// XCTest の押す点が避けるべき覆い(DSL の `hitPointPartPlan` と MCP の `coverHitPointTouch` が共有する1箇所)。空なら点を聞かない
+    /// (入る条件も共有)。別の層の押せる要素(`otherLayerCoverCandidates`)と、申告された一覧の貼り付く見出しの帯。木の順。
+    /// 最前面の覆い(`advisoryKind`)は足さない: 押せない大きな入れ物を名指すことがあり、その枠が点を含むと測定済みの形(OI-449・OI-216)まで止まる。
+    /// 押せる要素の上の点は `hitPointClearOfCovers` が層を問わず捨てる
     public static func hitPointAvoidedCovers(for element: ElementInfo, in elements: [ElementInfo], screen: FTRect,
-                                             inferContainer: Bool, paintOrderIsReal: Bool) -> [ElementInfo] {
+                                             inferContainer: Bool) -> [ElementInfo] {
         var avoid = otherLayerCoverCandidates(element, in: elements, screen: screen)
-        func add(_ e: ElementInfo?) { if let e, !avoid.contains(where: { $0.ref == e.ref }) { avoid.append(e) } }
-        if case .overlayCovering(let over)? = advisoryKind(for: element, in: elements, screen: screen, naming: .alwaysName,
-                                                           paintOrderIsReal: paintOrderIsReal) {
-            add(over)
+        if let band = pinnedBandInDeclaredScroller(for: element, in: elements, inferContainer: inferContainer),
+           !avoid.contains(where: { $0.ref == band.ref }) {
+            avoid.append(band)
         }
-        add(pinnedBandInDeclaredScroller(for: element, in: elements, inferContainer: inferContainer))
         return avoid
     }
 
-    /// 覆い(別の層の押せる要素・貼り付く見出しの帯)に中心を覆われた対象で、XCTest が覆いを避けて選んだ押す点。
+    /// 覆い(`hitPointAvoidedCovers`)に中心を覆われた対象で、XCTest が覆いを避けて選んだ押す点。
     /// `hitPointAwayFromCentre` が返す点が**どの覆いの枠にも、系列の外の押せる要素(層を問わない)の枠にも入らない**ときだけ(入るなら nil = 従来どおり)。
     /// 実測(手元の Simulator・xcuitest): UIKit の view で描く画面(SwiftUI・RN)は覆いの外の点を返し、押すと対象が効いた(E2EY A13・E2EX-RN の
     /// 貼り付く見出し)。自前描画(CMP・Flutter)は覆いが AX の当たり判定に載らず点は中心のまま = nil(OI-449・OI-216)
