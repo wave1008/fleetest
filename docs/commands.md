@@ -514,6 +514,7 @@ withScrollDown {
 **例外: Android の Flutter(デバッグビルドでアプリの VM サービスが答えるとき)**は、木で手前と言えない組でもアプリが答えた塗り順(DR-235)で手前と分かった覆いが
 対象の中心にあれば、撃つ前に容器を送って外し(注記は上と同じ `scrolled the container to bring the target out from under <要素>`)、
 外せなければ**中心を撃たずに断ります**(`its centre is covered by <要素>, which the app reports is drawn in front of it`。DR-262)。
+同じ段落の折り返した文字の片(2行の外接矩形が1行に収まるリンクの中心を含むだけ)は、アプリの答えで手前でも覆いに数えません(段落は字の位置で当たりを決める。DR-235)。
 覆いに数えるのは押せる要素と、押せる要素(シートの本体など)に包まれた文字です。包まれていない文字はタッチを奥へ通しうるので数えません。
 効くのは座標で触る操作(tap・doubleTap・長押し・ドラッグの始点・ピンチ・swipeBy・gesture)だけで、clearInput・type は対象外です。見えている部分を選んで押す段はありません。
 

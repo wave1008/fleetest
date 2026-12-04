@@ -43,21 +43,26 @@ public struct OccluderNamingContext: Equatable, Sendable {
         OccluderNamingContext(isAndroid: isAndroid, framework: framework, paintRanks: paintRanks)
     }
 
-    /// 今の規則(`OccluderNaming.mayName`)が偽の組は、塗り順が「覆いが手前」と答えたときだけ名指す
+    /// 今の規則(`OccluderNaming.mayName`)が偽の組は、塗り順が「覆いが手前」と答えたときだけ名指す。
+    /// ただし同じ段落の折り返した片(`coverIsWrappedTextOfSameRun`。対象の前後を問わない)は名指さない: 段落は字の位置で当たりを決めるので
+    /// 折り返した片の外接矩形は覆いではない(塗り順の条件を足さない = 前の片は奥と答えられ、答えの無い候補の側で拾い直す)
     public func mayName(_ occluder: ElementInfo, _ target: ElementInfo) -> Bool {
         if OccluderNaming.mayName(occluder: occluder, target: target, isAndroid: isAndroid, framework: framework) { return true }
+        if paintRanks?.coverIsWrappedTextOfSameRun(occluder, of: target) == true { return false }
         return paintRanks?.inFront(occluder, of: target) == true
     }
 
-    /// 今の規則では名指せない組で、塗り順が「覆いは対象より奥」と答えた = 覆いの疑い自体が当たらない(注意も出さない。範囲を狭める向き)
+    /// 今の規則では名指せない組で、塗り順が「覆いは対象より奥」と答えた・覆いは同じ段落の折り返した片だと答えた(2行の
+    /// 外接矩形が中心を含むだけ)= 覆いの疑い自体が当たらない(注意も出さない。範囲を狭める向き)
     public func answeredBehind(_ occluder: ElementInfo, _ target: ElementInfo) -> Bool {
         guard !OccluderNaming.mayName(occluder: occluder, target: target, isAndroid: isAndroid, framework: framework) else { return false }
+        if paintRanks?.coverIsWrappedTextOfSameRun(occluder, of: target) == true { return true }
         return paintRanks?.inFront(occluder, of: target) == false
     }
 
     /// 木の順で選んだ覆い `cover` を、塗り順の答えで見直す(DR-235)。`candidates` = 呼び手の判定が同じ点・枠に重なると数えた相手の全部
-    /// (木の順で選ぶ前の集合)。`cover` が奥と答えられた組だけ見直す(それ以外は `cover` のまま):
-    /// 手前と答えられた候補があればその最前面(名指せる)/ 答えの無い候補が残れば木の順でその最前面(今の規則のまま = 注意)/
+    /// (木の順で選ぶ前の集合)。`cover` が奥と答えられた組・同じ段落の折り返した片の組だけ見直す(それ以外は `cover` のまま):
+    /// 手前と答えられた候補(同じ段落の折り返した片を除く = 外した `cover` と同じ形の片を拾い直さない)があればその最前面(名指せる)/ 答えの無い候補が残れば木の順でその最前面(今の規則のまま = 注意)/
     /// 全部が奥と答えられたら nil(疑いごと外す)。**`cover` 1つの答えで外すと、木の順で選ばれなかった本当の覆いを黙って素通しする**
     /// (Flutter の木の順は塗り順ではない = 選ばれた1つが奥でも、同じ点に手前の別の要素がありうる)
     public func reconsideredCover(_ cover: ElementInfo, target: ElementInfo,
@@ -68,15 +73,10 @@ public struct OccluderNamingContext: Equatable, Sendable {
         if let nameable = others.filter({
             OccluderNaming.mayName(occluder: $0, target: target, isAndroid: isAndroid, framework: framework)
         }).max(by: { PaintOrder.drawnAbove($1, $0) }) { return nameable }
-        let inFront = others.filter { ranks.inFront($0, of: target) == true }
+        let inFront = others.filter { ranks.inFront($0, of: target) == true && !ranks.coverIsWrappedTextOfSameRun($0, of: target) }
         if let front = inFront.max(by: { (ranks.ranks[$0.ref] ?? 0) < (ranks.ranks[$1.ref] ?? 0) }) { return front }
-        return others.filter { ranks.inFront($0, of: target) == nil }.max { PaintOrder.drawnAbove($1, $0) }
-    }
-
-    /// 今の規則では名指せない組で、名指しを塗り順で決めた(手前でも奥でも)
-    public func decidedByPaintRanks(_ occluder: ElementInfo, _ target: ElementInfo) -> Bool {
-        guard !OccluderNaming.mayName(occluder: occluder, target: target, isAndroid: isAndroid, framework: framework) else { return false }
-        return paintRanks?.inFront(occluder, of: target) != nil
+        return others.filter { ranks.inFront($0, of: target) == nil && !ranks.coverIsWrappedTextOfSameRun($0, of: target) }
+            .max { PaintOrder.drawnAbove($1, $0) }
     }
 }
 

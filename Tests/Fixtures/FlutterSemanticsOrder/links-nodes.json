@@ -1,0 +1,106 @@
+{
+ "nodes": [
+  {
+   "ref": 1,
+   "semanticsId": 82,
+   "cx": 84,
+   "cy": 240
+  },
+  {
+   "ref": 2,
+   "semanticsId": 86,
+   "cx": 381,
+   "cy": 240
+  },
+  {
+   "ref": 3,
+   "semanticsId": 62,
+   "cx": 141.5,
+   "cy": 402
+  },
+  {
+   "ref": 4,
+   "semanticsId": 64,
+   "cx": 640,
+   "cy": 561
+  },
+  {
+   "ref": 5,
+   "semanticsId": 66,
+   "cx": 148.5,
+   "cy": 534
+  },
+  {
+   "ref": 6,
+   "semanticsId": 67,
+   "cx": 327,
+   "cy": 534
+  },
+  {
+   "ref": 7,
+   "semanticsId": 68,
+   "cx": 426,
+   "cy": 534
+  },
+  {
+   "ref": 8,
+   "semanticsId": 69,
+   "cx": 643.5,
+   "cy": 534
+  },
+  {
+   "ref": 9,
+   "semanticsId": 70,
+   "cx": 625.5,
+   "cy": 562.5
+  },
+  {
+   "ref": 10,
+   "semanticsId": 71,
+   "cx": 530,
+   "cy": 720
+  },
+  {
+   "ref": 11,
+   "semanticsId": 73,
+   "cx": 109.5,
+   "cy": 723
+  },
+  {
+   "ref": 12,
+   "semanticsId": 74,
+   "cx": 240,
+   "cy": 718.5
+  },
+  {
+   "ref": 13,
+   "semanticsId": 75,
+   "cx": 517.5,
+   "cy": 723
+  },
+  {
+   "ref": 14,
+   "semanticsId": 76,
+   "cx": 868.5,
+   "cy": 718.5
+  },
+  {
+   "ref": 15,
+   "semanticsId": 77,
+   "cx": 280.5,
+   "cy": 894
+  },
+  {
+   "ref": 16,
+   "semanticsId": 79,
+   "cx": 222,
+   "cy": 892.5
+  },
+  {
+   "ref": 17,
+   "semanticsId": 80,
+   "cx": 430.5,
+   "cy": 892.5
+  }
+ ]
+}

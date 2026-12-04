@@ -1,0 +1,158 @@
+SemanticsNode#0
+ │ Rect.fromLTRB(0.0, 0.0, 1280.0, 2856.0)
+ │
+ └─SemanticsNode#1
+   │ Rect.fromLTRB(0.0, 0.0, 426.7, 952.0) scaled by 3.0x
+   │ textDirection: ltr
+   │ sortKey: OrdinalSortKey#4d616(order: 0.0)
+   │
+   └─SemanticsNode#61
+     │ Rect.fromLTRB(0.0, 0.0, 426.7, 952.0)
+     │ flags: scopesRoute
+     │
+     ├─SemanticsNode#62
+     │ │ merge boundary ⛔️
+     │ │ Rect.fromLTRB(16.0, 124.0, 78.4, 144.0)
+     │ │
+     │ └─SemanticsNode#63
+     │     merged up ⬆️
+     │     Rect.fromLTRB(0.0, 0.0, 62.4, 20.0)
+     │     identifier: "txt_links_result"
+     │     label: "link=none"
+     │     textDirection: ltr
+     │
+     ├─SemanticsNode#64
+     │ │ Rect.fromLTRB(16.0, 168.0, 410.7, 206.0)
+     │ │ identifier: "txt_terms"
+     │ │
+     │ └─SemanticsNode#65
+     │   │ Rect.fromLTRB(0.0, 0.0, 394.7, 38.0)
+     │   │
+     │   ├─SemanticsNode#66
+     │   │   Rect.fromLTRB(-4.0, -4.0, 71.0, 24.0)
+     │   │   label: "続行すると"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#f902a(order: 0.0)
+     │   │
+     │   ├─SemanticsNode#67
+     │   │   Rect.fromLTRB(62.0, -4.0, 124.0, 24.0)
+     │   │   actions: tap
+     │   │   flags: isLink
+     │   │   label: "利用規約"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#4160c(order: 1.0)
+     │   │
+     │   ├─SemanticsNode#68
+     │   │   Rect.fromLTRB(115.0, -4.0, 137.0, 24.0)
+     │   │   label: "と"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#6147c(order: 2.0)
+     │   │
+     │   ├─SemanticsNode#69
+     │   │   Rect.fromLTRB(128.0, -4.0, 269.0, 24.0)
+     │   │   actions: tap
+     │   │   flags: isLink
+     │   │   label: "プライバシーポリシー"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#751e4(order: 3.0)
+     │   │
+     │   └─SemanticsNode#70
+     │       Rect.fromLTRB(-4.0, -4.0, 389.0, 43.0)
+     │       label: "に同意したものとみなされます。"
+     │       textDirection: ltr
+     │       sortKey: OrdinalSortKey#42576(order: 4.0)
+     │
+     ├─SemanticsNode#71
+     │ │ Rect.fromLTRB(16.0, 230.0, 337.2, 250.0)
+     │ │ identifier: "txt_post"
+     │ │
+     │ └─SemanticsNode#72
+     │   │ Rect.fromLTRB(0.0, 0.0, 321.2, 20.0)
+     │   │
+     │   ├─SemanticsNode#73
+     │   │   Rect.fromLTRB(-4.0, -1.0, 45.0, 23.0)
+     │   │   actions: tap
+     │   │   flags: isLink
+     │   │   label: "@alice"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#9e48d(order: 0.0)
+     │   │
+     │   ├─SemanticsNode#74
+     │   │   Rect.fromLTRB(36.0, -4.0, 92.0, 23.0)
+     │   │   label: " さんが "
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#6cd1f(order: 1.0)
+     │   │
+     │   ├─SemanticsNode#75
+     │   │   Rect.fromLTRB(83.0, -1.0, 230.0, 23.0)
+     │   │   actions: tap
+     │   │   flags: isLink
+     │   │   label: "https://example.com/a"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#b00b1(order: 2.0)
+     │   │
+     │   └─SemanticsNode#76
+     │       Rect.fromLTRB(221.0, -4.0, 326.0, 23.0)
+     │       label: " を共有しました"
+     │       textDirection: ltr
+     │       sortKey: OrdinalSortKey#7c1c9(order: 3.0)
+     │
+     ├─SemanticsNode#77
+     │ │ Rect.fromLTRB(16.0, 274.0, 171.1, 322.0)
+     │ │ actions: focus, tap
+     │ │ flags: isButton, isFocusable
+     │ │ identifier: "row_with_link"
+     │ │
+     │ └─SemanticsNode#78
+     │   │ Rect.fromLTRB(8.0, 14.0, 147.1, 34.0)
+     │   │
+     │   ├─SemanticsNode#79
+     │   │   Rect.fromLTRB(-4.0, -4.0, 104.0, 23.0)
+     │   │   label: "お知らせ: 詳細は"
+     │   │   textDirection: ltr
+     │   │   sortKey: OrdinalSortKey#7738e(order: 0.0)
+     │   │
+     │   └─SemanticsNode#80
+     │       Rect.fromLTRB(95.0, -4.0, 144.0, 23.0)
+     │       actions: tap
+     │       flags: isLink
+     │       label: "こちら"
+     │       textDirection: ltr
+     │       sortKey: OrdinalSortKey#361ff(order: 1.0)
+     │
+     └─SemanticsNode#81
+       │ Rect.fromLTRB(0.0, 0.0, 426.7, 108.0)
+       │
+       ├─SemanticsNode#82
+       │ │ merge boundary ⛔️
+       │ │ Rect.fromLTRB(0.0, 52.0, 56.0, 108.0)
+       │ │
+       │ └─SemanticsNode#83
+       │   │ merged up ⬆️
+       │   │ Rect.fromLTRB(0.0, 0.0, 56.0, 56.0)
+       │   │ flags: isButton
+       │   │ identifier: "btn_back"
+       │   │
+       │   └─SemanticsNode#84
+       │       merged up ⬆️
+       │       Rect.fromLTRB(0.0, 0.0, 56.0, 56.0)
+       │       actions: focus, tap
+       │       flags: isButton, hasEnabledState, isEnabled, isFocusable
+       │       traversalParentIdentifier: _OverlayPortalState#9aa83
+       │       tooltip: "戻る"
+       │       textDirection: ltr
+       │
+       └─SemanticsNode#85
+         │ Rect.fromLTRB(72.0, 66.0, 182.0, 94.0)
+         │ flags: isHeader, namesRoute
+         │
+         └─SemanticsNode#86
+           │ merge boundary ⛔️
+           │ Rect.fromLTRB(0.0, 0.0, 110.0, 28.0)
+           │
+           └─SemanticsNode#87
+               merged up ⬆️
+               Rect.fromLTRB(0.0, 0.0, 110.0, 28.0)
+               identifier: "txt_screen_title"
+               label: "文中リンク"
+               textDirection: ltr

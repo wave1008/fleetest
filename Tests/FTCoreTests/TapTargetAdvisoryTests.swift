@@ -1610,7 +1610,7 @@ final class TapResolvedTargetNamingTests: XCTestCase {
     }
 }
 
-/// OI-524: 折り返した文字の外接矩形が覆いに数えられたとき、文言で可能性を言う(判定は変えない)
+/// Android の Flutter の文中リンク: 折り返した文字の外接矩形が覆いに数えられたとき、文言で可能性を言う(判定は変えない)
 final class WrappedTextCaveatTests: XCTestCase {
     private func el(_ type: String, _ f: FTRect) -> ElementInfo {
         ElementInfo(ref: 1, type: type, identifier: nil, label: "x", value: nil, placeholder: nil,
@@ -1628,5 +1628,39 @@ final class WrappedTextCaveatTests: XCTestCase {
         let target = el("button", FTRect(x: 432, y: 492, width: 423, height: 84))
         XCTAssertEqual(TapTargetGeometry.wrappedTextCaveat(over: el("staticText", FTRect(x: 0, y: 492, width: 900, height: 84)), target: target), "")
         XCTAssertEqual(TapTargetGeometry.wrappedTextCaveat(over: el("button", FTRect(x: 0, y: 492, width: 900, height: 200)), target: target), "")
+    }
+
+    /// アプリの答え(DR-235)が別々の段落と決めた組(片方でも段落の片と認めた)だけ、折り返しの可能性を言わない
+    func testCaveatIsDroppedOnlyWhenTheAppAnsweredTheParagraphs() {
+        var target = el("button", FTRect(x: 432, y: 492, width: 423, height: 84)); target.ref = 1
+        var cover = el("staticText", FTRect(x: 36, y: 492, width: 1179, height: 141)); cover.ref = 2; cover.label = "後ろ"
+        let screen = FTRect(x: 0, y: 0, width: 1280, height: 2856)
+        // 別々の段落の片と答えた組: 折り返しの可能性は無い
+        let ranks = PaintRankAnswer(ranks: [1: 1, 2: 2], textRunParents: [1: 10, 2: 20])
+        let answered = TapTargetGeometry.occlusionAdvisoryResult(
+            for: target, in: [target, cover], screen: screen,
+            naming: OccluderNamingContext(isAndroid: true, framework: .flutter, paintRanks: ranks))
+        XCTAssertTrue(answered.text?.contains("covered by") == true, answered.text ?? "nil")
+        XCTAssertFalse(answered.text?.contains("wrapped continuation") == true)
+        // 順番だけ答えた(片の形を認めなかった)組: 可能性を言い続ける
+        let orderOnly = TapTargetGeometry.occlusionAdvisoryResult(
+            for: target, in: [target, cover], screen: screen,
+            naming: OccluderNamingContext(isAndroid: true, framework: .flutter, paintRanks: PaintRankAnswer(ranks: [1: 1, 2: 2])))
+        XCTAssertTrue(orderOnly.text?.contains("wrapped continuation") == true, orderOnly.text ?? "nil")
+        // 対象だけ段落の片と認め、その段落の片を全部対応づけた組: 覆いは別の段落
+        let targetOnly = TapTargetGeometry.occlusionAdvisoryResult(
+            for: target, in: [target, cover], screen: screen,
+            naming: OccluderNamingContext(isAndroid: true, framework: .flutter,
+                                          paintRanks: PaintRankAnswer(ranks: [1: 1, 2: 2], textRunParents: [1: 10], completeTextRuns: [10])))
+        XCTAssertFalse(targetOnly.text?.contains("wrapped continuation") == true, targetOnly.text ?? "nil")
+        // 対応づけが欠けた段落: 覆いが同じ段落の片かもしれないので可能性を言う
+        let incomplete = TapTargetGeometry.occlusionAdvisoryResult(
+            for: target, in: [target, cover], screen: screen,
+            naming: OccluderNamingContext(isAndroid: true, framework: .flutter,
+                                          paintRanks: PaintRankAnswer(ranks: [1: 1, 2: 2], textRunParents: [1: 10])))
+        XCTAssertTrue(incomplete.text?.contains("wrapped continuation") == true, incomplete.text ?? "nil")
+        let named = TapTargetGeometry.occlusionAdvisoryResult(for: target, in: [target, cover], screen: screen,
+                                                              naming: .alwaysName)
+        XCTAssertTrue(named.text?.contains("wrapped continuation") == true, named.text ?? "nil")
     }
 }

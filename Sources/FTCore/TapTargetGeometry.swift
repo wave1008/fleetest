@@ -643,7 +643,7 @@ public enum TapTargetGeometry {
                                         paintOrderIsReal: PaintOrder.isReal(in: elements, isAndroid: naming.isAndroid,
                                                                             framework: naming.framework))
         let named = result.kind.flatMap { occlusionAdvisoryText(kind: $0, for: element, in: elements, screen: screen,
-                                                                isAndroid: naming.isAndroid) }
+                                                                isAndroid: naming.isAndroid, paintRanks: naming.paintRanks) }
         return OcclusionAdvisory(
             text: named ?? (result.namingSuppressed ? unnamedCoverCaution : nil),
             namingSuppressed: result.namingSuppressed)
@@ -654,9 +654,11 @@ public enum TapTargetGeometry {
     public static let unnamedCoverCaution = "the target's centre may be covered by another element (this app's"
         + " accessibility tree does not tell which one is drawn in front), so this may have hit that element instead"
 
-    /// 覆いが文字の型で、枠が対象の1.5倍以上の高さ = 折り返した文字の外接矩形(2行ぶんの枠が1行目のリンクの中心を含む形。
-    /// OI-524: Android の Flutter の文中リンクで、リンクは効いて緑なのに「覆われている」と言っていた)。
-    /// 本当に覆う文字との区別は木の枠だけでは付かない(塗り順が無い)ので、判定は変えず文言だけで可能性を言う。1.5 = 1行と2行の枠の高さの比(2倍)の手前
+    /// 覆いが文字の型で、枠が対象の1.5倍以上の高さ = 折り返した文字の外接矩形(2行ぶんの枠が1行目のリンクの中心を含む形。Android の Flutter の文中リンク)。
+    /// 本当に覆う文字との区別は木の枠だけでは付かない(塗り順が無い)ので、判定は変えず文言だけで可能性を言う。
+    /// アプリの VM サービスの答えで同じ段落の片と分かれば、同じ比で折り返しを決めて疑いごと外す(`PaintRankAnswer.coverIsWrappedTextOfSameRun`)。
+    /// 1.5 = 1行と2行の枠の高さの比の手前。Flutter の片の枠は字の外へ各辺 4 論理px 膨らむ(実測: 20 の行が 28・2行が 47)ので
+    /// 比は (2L+8)/(L+8)= 行の高さ L が 8 で 1.5、20 で 1.7。8 論理px 未満の字は2行でも届かない(外さない・添え書きを付けない側)
     static let wrappedTextHeightRatio = 1.5
 
     static func wrappedTextCaveat(over: ElementInfo, target: ElementInfo) -> String {
@@ -668,7 +670,7 @@ public enum TapTargetGeometry {
 
     private static func occlusionAdvisoryText(kind: TapAdvisoryKind, for element: ElementInfo,
                                               in elements: [ElementInfo], screen: FTRect,
-                                              isAndroid: Bool) -> String? {
+                                              isAndroid: Bool, paintRanks: PaintRankAnswer?) -> String? {
         switch kind {
         case .zeroFrame:
             return "its reported frame has zero width/height — the tap may land on whatever"
@@ -684,7 +686,10 @@ public enum TapTargetGeometry {
                 + " currently drawn there"
         case .overlayCovering(let over):
             return "the target's centre is covered by \(describe(over)), so this may have hit"
-                + " \(describe(over)) instead" + wrappedTextCaveat(over: over, target: element)
+                + " \(describe(over)) instead"
+                // アプリの答え(DR-235)が別々の段落と決めた組は折り返しの可能性を言わない。順番を答えただけ(片の形を認めなかった・
+                // 片の対応づけが欠けた)組では言う
+                + (paintRanks?.answeredDifferentTextRuns(over, element) == true ? "" : wrappedTextCaveat(over: over, target: element))
         case .missedContent:
             return missedContentAdvisory(for: element, in: elements, screen: screen)
         case .nestedAction(let nested):

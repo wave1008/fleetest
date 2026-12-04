@@ -591,7 +591,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// z が木の順で塗り順ではないので、同じウィンドウの中の「手前」を根拠にしない(DR-230)。判定・撃ち方は変えない。事実だけ
     case occluderNamingSuppressed = "occluder-naming-suppressed"
 
-    /// 名指しを抑える組(`OccluderNaming`)を、アプリの VM サービスの塗り順(DR-235)で名指した・覆いの疑いから外した。判定・撃ち方は変えない
+    /// 名指しを抑える組(`OccluderNaming`)を、アプリの VM サービスの塗り順(DR-235)で名指した・覆いの疑いから外した(同じ段落の折り返した片も)。
+    /// 判定は変えない。撃つ前の断り(DR-262)は答えに従う
     case occluderOrderFromSemantics = "occluder-order-from-semantics"
 
     /// 名指しを抑える組で塗り順(DR-235)を聞いたが答えが無かった(release のビルド・旧ブリッジ・VM サービスが見つからない・木が撮り直された)。
@@ -843,7 +844,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .occluderNamingSuppressed:
             return "an overlapping element was not named: on an Android Flutter app the tree order is not the paint order"
         case .occluderOrderFromSemantics:
-            return "whether an overlapping element is drawn in front was read from the app's Dart VM service (debug or profile build)"
+            return "whether an overlapping element is drawn in front, or is only the wrapped rest of the same paragraph,"
+                + " was read from the app's Dart VM service (debug or profile build)"
         case .semanticsOrderUnavailable:
             return "the app's Dart VM service did not tell which overlapping element is drawn in front, so it was not named"
         case .descriptionOnlyLabelNotChecked:

@@ -184,6 +184,163 @@ final class SemanticsPaintOrderTests: XCTestCase {
                        "named=\(named) cleared=\(cleared) kept=\(kept) keptForOther=\(keptForOther)")
     }
 
+    /// 文中リンク(E2EY-Flutter の A6・Android の debug。ダンプ・木・ブリッジの答えを同じ瞬間に撮った): 折り返した後ろの片の
+    /// 外接矩形がリンクの中心を含み、木の順でも塗り順でも「手前」になる。同じ段落の片と答えて覆いの疑いごと外す
+    func testWrappedPiecesOfTheSameParagraphAreNotCovers() throws {
+        let dump = try String(contentsOf: Self.fixtures.appendingPathComponent("links-dump.txt"), encoding: .utf8)
+        let snapshot = try JSONDecoder().decode(SnapshotResponse.self,
+                                                from: Data(contentsOf: Self.fixtures.appendingPathComponent("links-snap.json")))
+        struct Nodes: Decodable { let nodes: [SemanticsOrderResponse.Node] }
+        let nodes = try JSONDecoder().decode(Nodes.self,
+                                             from: Data(contentsOf: Self.fixtures.appendingPathComponent("links-nodes.json"))).nodes
+        let answer = try XCTUnwrap(PaintRankAnswer.make(response: .init(dump: dump, nodes: nodes, reason: nil), elements: snapshot.elements))
+        let base = OccluderNamingContext(isAndroid: true, framework: .flutter, paintRanks: nil)
+        let withAnswer = OccluderNamingContext(isAndroid: true, framework: .flutter, paintRanks: answer)
+        let tail = try XCTUnwrap(snapshot.elements.first { $0.label == "に同意したものとみなされます。" })
+        for label in ["プライバシーポリシー", "利用規約"] {
+            let link = try XCTUnwrap(snapshot.elements.first { $0.label == label && $0.type == "button" })
+            XCTAssertTrue(answer.coverIsWrappedTextOfSameRun(tail, of: link), label)
+            XCTAssertEqual(answer.inFront(tail, of: link), true, "前提: 塗り順だけなら後ろの片が手前と答える(注記の原因)")
+            let before = TapTargetGeometry.advisoryKindResult(for: link, in: snapshot.elements, screen: snapshot.screen, naming: base)
+            XCTAssertTrue(before.namingSuppressed, "前提: 答えが無ければ名指さない注意: \(label)")
+            let after = TapTargetGeometry.advisoryKindResult(for: link, in: snapshot.elements, screen: snapshot.screen, naming: withAnswer)
+            if case .overlayCovering(let o)? = after.kind { XCTFail("\(label): 同じ段落の片 \(o.label ?? "") を覆いと言った") }
+            XCTAssertFalse(after.namingSuppressed, label)
+        }
+        // 別の段落の片どうしは同じ段落と言わない・同じ段落でも折り返していない片(高さで決める。リンクかは見ない)は覆いのまま
+        let alice = try XCTUnwrap(snapshot.elements.first { $0.label == "@alice" })
+        XCTAssertFalse(answer.coverIsWrappedTextOfSameRun(tail, of: alice))
+        XCTAssertTrue(answer.answeredDifferentTextRuns(tail, alice))
+        let terms = try XCTUnwrap(snapshot.elements.first { $0.label == "利用規約" && $0.type == "button" })
+        let privacy = try XCTUnwrap(snapshot.elements.first { $0.label == "プライバシーポリシー" && $0.type == "button" })
+        XCTAssertFalse(answer.coverIsWrappedTextOfSameRun(privacy, of: terms), "折り返していない片は外さない")
+        XCTAssertFalse(answer.answeredDifferentTextRuns(privacy, terms))
+        XCTAssertFalse(answer.coverIsWrappedTextOfSameRun(terms, of: tail), "覆いの方が低い")
+        // 高さはダンプの片の枠で見る: ホストの枠を(中心を保って)縮めた・伸ばした木でも答えは変わらない(容器の縁で切られた枠に引かれない)
+        let resized = snapshot.elements.map { e -> ElementInfo in
+            var e = e
+            let h: Double? = e.ref == terms.ref ? 40 : e.ref == tail.ref ? 50 : nil
+            if let h { e.frame = FTRect(x: e.frame.x, y: e.frame.centerY - h / 2, width: e.frame.width, height: h) }
+            return e
+        }
+        let hostResized = try XCTUnwrap(PaintRankAnswer.make(response: .init(dump: dump, nodes: nodes, reason: nil), elements: resized))
+        XCTAssertTrue(hostResized.coverIsWrappedTextOfSameRun(tail, of: terms), "ホストの枠の高さに引かれない")
+        // 対象自身が折り返している(他の片の1行 28 の 1.5 倍以上)と外さない: ダンプの「利用規約」を2行(44)・後ろの片を4行(84)にした答え
+        let tallDump = dump.replacingOccurrences(of: "Rect.fromLTRB(62.0, -4.0, 124.0, 24.0)", with: "Rect.fromLTRB(62.0, -4.0, 124.0, 40.0)")
+            .replacingOccurrences(of: "Rect.fromLTRB(-4.0, -4.0, 389.0, 43.0)", with: "Rect.fromLTRB(-4.0, -4.0, 389.0, 80.0)")
+        XCTAssertNotEqual(tallDump, dump, "前提: 書き換えが当たった")
+        let tall = try XCTUnwrap(PaintRankAnswer.make(response: .init(dump: tallDump, nodes: nodes, reason: nil), elements: snapshot.elements))
+        XCTAssertFalse(tall.coverIsWrappedTextOfSameRun(tail, of: terms), "対象が折り返している = 中心が別の片の字に落ちうる")
+        // 段落の片を1つでもホストの木と対応づけられなければ、片方だけ載る組を別の段落と言わない
+        let tailNode = try XCTUnwrap(nodes.first { $0.ref == tail.ref })
+        let partial = try XCTUnwrap(PaintRankAnswer.make(response: .init(dump: dump, nodes: nodes.filter { $0.ref != tail.ref }, reason: nil),
+                                                         elements: snapshot.elements))
+        XCTAssertTrue(answer.answeredDifferentTextRuns(alice, terms), "前提: 全部対応づけた段落なら言う")
+        XCTAssertFalse(partial.answeredDifferentTextRuns(terms, tail), "後ろの片(semanticsId \(tailNode.semanticsId))が欠けた段落")
+        // 同じ semanticsId が2つの ref で来ても1つと数える(後ろの片の代わりに「利用規約」の id が後ろの片の ref に載った答え)
+        let termsNode = try XCTUnwrap(nodes.first { $0.ref == terms.ref })
+        let doubled = nodes.map { $0.ref == tail.ref ? .init(ref: tail.ref, semanticsId: termsNode.semanticsId, cx: $0.cx, cy: $0.cy) : $0 }
+        let twice = try XCTUnwrap(PaintRankAnswer.make(response: .init(dump: dump, nodes: doubled, reason: nil), elements: snapshot.elements))
+        XCTAssertTrue(answer.completeTextRuns.contains(65), "前提: 全部対応づけた段落")
+        XCTAssertFalse(twice.completeTextRuns.contains(65))
+    }
+
+    /// 見直し(`reconsideredCover`)は、順番の答えが無い候補からも同じ段落の折り返した片を拾い直さない
+    func testReconsideredCoverSkipsUnrankedWrappedPieceOfTheSameRun() {
+        func el(_ ref: Int, _ type: String) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: "t\(ref)", value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 30), depth: 1)
+        }
+        let target = el(1, "button"), behind = el(2, "staticText"), wrapped = el(3, "staticText")
+        let ranks = PaintRankAnswer(ranks: [1: 2, 2: 1], textRunParents: [1: 10, 3: 10, 4: 10], completeTextRuns: [10],
+                                    textRunHeights: [1: 28, 3: 47, 4: 28])
+        let context = OccluderNamingContext(isAndroid: true, framework: .flutter, paintRanks: ranks)
+        XCTAssertTrue(context.answeredBehind(behind, target), "前提: 選んだ覆いは奥")
+        XCTAssertNil(context.reconsideredCover(behind, target: target, candidates: [behind, wrapped]))
+    }
+
+    func testWrappedTextHeightRatioIsPinned() {
+        XCTAssertEqual(TapTargetGeometry.wrappedTextHeightRatio, 1.5)
+        XCTAssertEqual(FlutterSemanticsDump.rectHeight("Rect.fromLTRB(-4.0, -4.0, 389.0, 43.0)"), 47)
+        XCTAssertNil(FlutterSemanticsDump.rectHeight("Rect.fromLTRB(0.0, 10.0, 1.0)"))
+    }
+
+    /// 片を全部ホストの木と対応づけた段落だけ、片方だけ載る組を「別の段落」と言う
+    func testDifferentRunsNeedTheWholeParagraphMatched() {
+        func el(_ ref: Int, height: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "staticText", identifier: nil, label: "t", value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: height), depth: 1)
+        }
+        let piece = el(1, height: 20), other = el(2, height: 40)
+        XCTAssertTrue(PaintRankAnswer(ranks: [:], textRunParents: [1: 10], completeTextRuns: [10]).answeredDifferentTextRuns(piece, other))
+        XCTAssertFalse(PaintRankAnswer(ranks: [:], textRunParents: [1: 10]).answeredDifferentTextRuns(piece, other), "対応づけが欠けた段落")
+        XCTAssertFalse(PaintRankAnswer(ranks: [:]).answeredDifferentTextRuns(piece, other))
+        // 同じ段落: 折り返した(2行の)片が1行の片を覆うのは外す・逆は外さない
+        let same = PaintRankAnswer(ranks: [:], textRunParents: [1: 10, 2: 10, 3: 10, 4: 10], completeTextRuns: [10],
+                                   textRunHeights: [1: 20, 2: 40, 3: 80, 4: 20])
+        XCTAssertTrue(same.coverIsWrappedTextOfSameRun(other, of: piece))
+        let pair = PaintRankAnswer(ranks: [:], textRunParents: [1: 10, 2: 10], completeTextRuns: [10], textRunHeights: [1: 20, 2: 40])
+        XCTAssertFalse(pair.coverIsWrappedTextOfSameRun(other, of: piece), "他の片が無い = 1行の高さが分からない")
+        // 対象(2行 = 47)と同じ片が別の ref(5)で来ても、それを1行の高さに数えない
+        let twoLine = el(1, height: 47), cover = el(3, height: 84)
+        let dup = PaintRankAnswer(ranks: [:], textRunParents: [1: 10, 3: 10, 5: 10], completeTextRuns: [10],
+                                  textRunHeights: [1: 47, 3: 84, 5: 47], textRunIds: [1: 101, 3: 103, 5: 101])
+        XCTAssertFalse(dup.coverIsWrappedTextOfSameRun(cover, of: twoLine), "他の片は対象自身の別の ref だけ")
+        XCTAssertFalse(same.coverIsWrappedTextOfSameRun(piece, of: other))
+        XCTAssertFalse(same.answeredDifferentTextRuns(piece, other))
+        // 対象自身が2行(行の境目に中心)なら、4行の片でも外さない
+        XCTAssertFalse(same.coverIsWrappedTextOfSameRun(el(3, height: 80), of: other), "対象が折り返している")
+    }
+
+    /// 段落の片の形を丸ごと要る(名前の無い鍵だけでは決めない)。手前の正解を絵で確かめた4画面には1つも無い
+    func testTextRunParentsNeedTheWholeParagraphShape() throws {
+        for name in ["half", "fab", "hide"] {
+            XCTAssertTrue(FlutterSemanticsDump.textRunParents(dump: try load(name).dump).isEmpty, name)
+        }
+        let dialog = try String(contentsOf: Self.fixtures.appendingPathComponent("dialog-dump.txt"), encoding: .utf8)
+        XCTAssertTrue(FlutterSemanticsDump.textRunParents(dump: dialog).isEmpty, "幕の Dismiss(名前の無い鍵)は段落ではない")
+        func paragraph(_ kids: [String], parent: String = "") -> String {
+            "SemanticsNode#1\n └─SemanticsNode#2\n" + parent + kids.enumerated().map { i, k in
+                "   ├─SemanticsNode#\(10 + i)\n" + k
+            }.joined()
+        }
+        let text = { (order: Int) in "   │   label: \"t\"\n   │   textDirection: ltr\n   │   sortKey: OrdinalSortKey#a\(order)(order: \(order).0)\n" }
+        let link = { (order: Int) in "   │   actions: tap\n   │   flags: isLink\n" + text(order) }
+        let runs = { (kids: [String], parent: String) in FlutterSemanticsDump.textRunParents(dump: paragraph(kids, parent: parent)) }
+        let run = { (kids: [String]) in runs(kids, "") }
+        XCTAssertEqual(run([text(0), link(1), text(2)]), [10: 2, 11: 2, 12: 2])
+        let longPress = "   │   actions: longPress\n" + text(1)
+        XCTAssertEqual(run([text(0), longPress]), [10: 2, 11: 2], "長押しの span も認識器の片")
+        let onTap = "   │   actions: tap\n" + text(1)
+        XCTAssertTrue(run([text(0), onTap]).isEmpty, "isLink の無い tap はアプリの onTap(段落の片ではない)")
+        let button = "   │   actions: tap\n   │   flags: isButton\n" + text(1)
+        XCTAssertTrue(run([text(0), button]).isEmpty, "ボタン(アプリの鍵)は片ではない")
+        XCTAssertTrue(run([text(0), text(1)]).isEmpty, "認識器の span が無い(アプリが鍵を付けた文字の並び)")
+        let identified = "   │   identifier: \"x\"\n" + text(1)
+        XCTAssertTrue(run([link(0), identified]).isEmpty, "片が持たない欄がある")
+        XCTAssertTrue(run([link(0), text(2)]).isEmpty, "順番が欠ける")
+        XCTAssertTrue(run([link(0)]).isEmpty, "片が1つ")
+        let named = "   │   label: \"t\"\n   │   textDirection: ltr\n   │   sortKey: OrdinalSortKey#b(name: \"x\", order: 1.0)\n"
+        XCTAssertTrue(run([link(0), named]).isEmpty, "名前付きの鍵")
+        XCTAssertTrue(runs([link(0), text(1)], "   │ label: \"p\"\n").isEmpty, "親がラベルを持つ")
+        XCTAssertTrue(runs([link(0), text(1)], "   │ flags: scopesRoute\n").isEmpty, "親が旗を持つ(画面の根)")
+        XCTAssertTrue(runs([link(0), text(1)], "   │ identifier: \"p\"\n").isEmpty, "親が identifier を持つ")
+        // 葉でない子(下に子を持つ)は片ではない
+        XCTAssertTrue(run([link(0), text(1) + "   │   └─SemanticsNode#99\n"]).isEmpty, "葉でない")
+        // id の読めないノード行は場所取り: その行の操作を前の片へ付けず、その行自身は片にならない
+        let garbled = "SemanticsNode#1\n └─SemanticsNode#2\n   ├─SemanticsNode#10\n" + link(0) + "   ├─SemanticsNode#11\n" + text(1)
+            + "   └─SemanticsNode#zz\n     actions: scrollUp\n"
+        XCTAssertTrue(FlutterSemanticsDump.textRunParents(dump: garbled).isEmpty, "読めない子があれば段落と言わない")
+        let garbledSibling = "SemanticsNode#1\n ├─SemanticsNode#2\n │ ├─SemanticsNode#10\n" + link(0) + " │ └─SemanticsNode#11\n" + text(1)
+            + " └─SemanticsNode#zz\n   actions: scrollUp\n"
+        XCTAssertEqual(FlutterSemanticsDump.textRunParents(dump: garbledSibling), [10: 2, 11: 2], "読めない兄弟の属性を片へ付けない")
+        XCTAssertEqual(FlutterSemanticsDump.textRuns(dump: paragraph([text(0), link(1), text(2)])).pieceCount, [2: 3])
+        // 2回現れた id は最初のノード(`ranks` と同じ): 最初が片でなければ片と言わない
+        let duplicated = "SemanticsNode#1\n ├─SemanticsNode#11\n │   label: \"x\"\n ├─SemanticsNode#2\n │ ├─SemanticsNode#10\n" + link(0)
+            + " │ └─SemanticsNode#11\n" + text(1)
+        XCTAssertTrue(FlutterSemanticsDump.textRunParents(dump: duplicated).isEmpty, "片の列挙が欠ける段落は載せない")
+    }
+
     static let expectedNamed = 7
     static let expectedCleared = 4
     static let expectedKept = 3
