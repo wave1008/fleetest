@@ -219,6 +219,41 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertFalse(swiped.swipeDirections.isEmpty && swiped.dragCalls.isEmpty, "枠の中の始点は払う(陽性対照)")
     }
 
+    /// OI-530: 関所が断る前に、背面の容器のモーダルの外の点で届く先を聞く。実測の A9(畳んだシート 28,790.9 346x55・背面の一覧 0,163 402x711)は
+    /// 背面の一覧に届く → 外して払う。届かない(アラート・CMP のダイアログ = lands [])・分からない(unresolved)・xcuitest モード(主が in-app でない)は断るまま
+    func testGateIsLiftedOnlyWhenTheTouchReachesTheContainerBehind() async {
+        func run(lands: TouchLandsResponse?, inApp: Bool = true) async -> (StepOutcome, FakeAppDriver) {
+            var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 163, width: 402, height: 711), depth: 1)
+            list.scrollable = true
+            let row = ElementInfo(ref: 4, type: "button", identifier: "row_main_10", label: "行 10", value: nil, placeholder: nil,
+                                  enabled: true, frame: FTRect(x: 0, y: 200, width: 402, height: 56), depth: 2)
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[list, row]])
+            driver.modalScope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 28, y: 790.9, width: 346, height: 55.1)])
+            driver.touchLandsAnswer = lands
+            let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inApp, isAndroid: false, tunables: RunTunables())
+            let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_33"),
+                                                          direction: "down", maxSwipes: 2, occlusionGuard: false))
+            return (outcome, driver)
+        }
+        let (_, lifted) = await run(lands: TouchLandsResponse(receiver: "CellHostingView", lands: [3], unresolved: []))
+        XCTAssertFalse(lifted.swipeDirections.isEmpty && lifted.dragCalls.isEmpty, "背面に届くなら払う")
+        XCTAssertEqual(lifted.touchLandsAsked.first?.refs, [3])
+        if let p = lifted.touchLandsAsked.first {
+            XCTAssertFalse(FTRect(x: 28, y: 790.9, width: 346, height: 55.1).containsClosed(x: p.x, y: p.y), "点はモーダルの外")
+        }
+        for (name, lands, inApp) in [("届かない", TouchLandsResponse(receiver: "UIView", lands: [], unresolved: []), true),
+                                     ("分からない", TouchLandsResponse(receiver: nil, lands: [], unresolved: [3]), true),
+                                     ("答え無し", nil, true),
+                                     ("xcuitest", TouchLandsResponse(receiver: "CellHostingView", lands: [3], unresolved: []), false)] as [(String, TouchLandsResponse?, Bool)] {
+            let (outcome, driver) = await run(lands: lands, inApp: inApp)
+            guard case .failed(let message) = outcome.status else { XCTFail("\(name): \(outcome.status)"); continue }
+            XCTAssertTrue(message.description.contains("scroll search not started"), "\(name): \(message.description)")
+            XCTAssertTrue(driver.swipeDirections.isEmpty && driver.dragCalls.isEmpty, "\(name): 払った")
+            if !inApp { XCTAssertTrue(driver.touchLandsAsked.isEmpty, "xcuitest モードで聞いた") }
+        }
+    }
+
     /// 名指しの枠を広げるドラッグは材料を求めない(背面を操作できる半開きのシート = E2EY-CMP の xcuitest は申告・グラバー・暗幕が木に無い)。
     /// 注記の判定(`isPlausibleSheet`)は材料を求めたまま
     func testNamedFrameMayExpandWithoutEvidenceButHintStillNeedsIt() {

@@ -54,6 +54,34 @@ enum ScrollSearchVerdict {
         return !scrollables.contains(where: insideModal)
     }
 
+    /// 関所(`searchesOutsideModalScope`)が断る直前に、本物のタッチが背面へ届くかを聞く相手と点(OI-530)。背面の容器 = 名指した容器
+    /// (無ければモーダルのどの枠にも収まらない申告された容器のうち画面で切った面積が最大のもの)。点 = その容器からモーダルの枠を全部引いた
+    /// 残りの最大の片の中心。nil = 聞かない(容器が無い・残りが無い)。背面を操作できるシート(`.presentationBackgroundInteraction`)を畳んだ形だけが
+    /// 背面に届く: 実測(手元の Simulator・inapp-boost の `/touchlands`)で E2EY-iOS A9 は背面の一覧だけに届き、アラート・アクションシート・
+    /// CMP のダイアログは何にも届かなかった(背面は木から外れるか、暗幕が受ける)
+    static func behindModalProbe(_ scope: ModalScopeCover, named: FTRect?, elements: [ElementInfo],
+                                 screen: FTRect) -> (container: ElementInfo, x: Double, y: Double)? {
+        func area(_ r: FTRect) -> Double { r.width * r.height }
+        func clipped(_ r: FTRect) -> FTRect? { clippedToScreen([r], screen: screen).first }
+        let candidates: [(element: ElementInfo, frame: FTRect)] = elements.compactMap { e in
+            guard e.scrollable == true, let f = clipped(e.frame) else { return nil }
+            if let named { return ContainerGeometry.sameFrame(f, named) || ContainerGeometry.sameFrame(e.frame, named) ? (e, f) : nil }
+            return scope.frames.contains(where: { TapTargetGeometry.contains($0, f) }) ? nil : (e, f)
+        }
+        guard let container = candidates.max(by: { area($0.frame) < area($1.frame) }) else { return nil }
+        var pieces = [container.frame]
+        for hole in scope.frames { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
+        guard let piece = pieces.filter({ $0.width >= 1 && $0.height >= 1 }).max(by: { area($0) < area($1) }) else { return nil }
+        return (container.element, piece.centerX, piece.centerY)
+    }
+
+    /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届くと言い切れたか(答えが揃っているときだけ)。
+    /// 言い切れたら関所を外す = 背面は人の指で操作できる(届かない・分からないは断るまま)
+    static func touchReachesBehindModal(_ lands: TouchLandsResponse?, container: Int) -> Bool {
+        guard let lands, lands.unresolved.isEmpty else { return false }
+        return lands.lands.contains(container)
+    }
+
     /// 探索を断る・止める文の文頭。notExist は「見つからない」が期待どおりの語なので、不在を確かめられなかった形の文頭にする。
     /// 呼び手(探索の本体の断り)が step から決める
     static func refusalHeadline(for step: FlowStep) -> String {

@@ -120,6 +120,12 @@ final class FakeAppDriver: AppDriver {
     var hitTestQueryAnswer: HitTestAnswer = .unavailable
     private(set) var hitTestQueryCount = 0
     func hitTest(query: HitTestQuery) async -> HitTestAnswer { hitTestQueryCount += 1; return hitTestQueryAnswer }
+    /// `touchLands` の答え(既定 = 答えられない = AppDriver の既定実装と同じ)と、聞かれた点と ref
+    var touchLandsAnswer: TouchLandsResponse?
+    private(set) var touchLandsAsked: [(x: Double, y: Double, refs: [Int])] = []
+    func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
+        touchLandsAsked.append((x, y, refs)); return touchLandsAnswer
+    }
     /// `elementRenderer(ref:)` の答え(既定 nil = 答えられない = AppDriver の既定実装と同じ)と、聞かれた回数
     var elementRendererAnswer: String?
     private(set) var elementRendererCallCount = 0
