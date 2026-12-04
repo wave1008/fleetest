@@ -303,13 +303,10 @@ extension MCPServer {
     func coverHitPointTouch(_ element: ElementInfo, in snapshot: SnapshotResponse, driver: AppDriver,
                             args: [String: Any]) async -> (x: Double, y: Double, note: String)? {
         guard Self.platformName(args) != "android" else { return nil }
-        // 避ける枠は DSL の `hitPointPartPlan` と同じ(別の層の覆い + 貼り付く見出しの帯)
-        var covers = TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen)
-        if let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
-                                                                     inferContainer: containerInferenceEnabled(args)),
-           !covers.contains(where: { $0.ref == band.ref }) {
-            covers.append(band)
-        }
+        // 避ける枠は DSL の `hitPointPartPlan` と同じ1箇所
+        let covers = TapTargetGeometry.hitPointAvoidedCovers(for: element, in: snapshot.elements, screen: snapshot.screen,
+                                                             inferContainer: containerInferenceEnabled(args),
+                                                             paintOrderIsReal: refTreePaintOrderIsReal(snapshot, driver: driver, args: args))
         guard !covers.isEmpty else { return nil }
         let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: covers.map(\.frame),

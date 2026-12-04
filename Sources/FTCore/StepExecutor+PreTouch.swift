@@ -253,18 +253,16 @@ extension StepExecutor {
     }
 
     /// 覆いに中心を覆われた対象を、XCTest が覆いの外に選んだ押す点で押す計画(`TapTargetGeometry.hitPointClearOfCovers`)。nil = 従来どおり。
-    /// 欄の操作(type・clearInput)は使わない(欄は中心で操作する = 点を押しても焦点の tap は中心へ行く)。避ける枠には貼り付く見出しの帯も足す
-    /// (MCP と同じ門 `pinnedBandInDeclaredScroller`)。in-app が答える構成(inapp-boost)は、その点で届く先を聞き、覆いに届くと言えたら使わない。
-    /// 使うときは覆いを疑いに控える(赤になったときの名指し = `lastTapHint`)。`known` = 同じ木で聞いた答え(往復を増やさない)
-    func hitPointPartPlan(_ element: ElementInfo, covers: [ElementInfo], in snapshot: SnapshotResponse, step: FlowStep,
+    /// 欄の操作(type・clearInput)は使わない(欄は中心で操作する = 点を押しても焦点の tap は中心へ行く)。避ける枠は MCP と共有の
+    /// `hitPointAvoidedCovers`。主が in-app で主の木で解決した回は、点で届く先を聞き、答えが揃っていて対象に届かないなら使わない。
+    /// 使うときは避けた覆いを疑いに控える(赤になったときの名指し = `lastTapHint`)。`known` = 同じ木で聞いた答え(往復を増やさない)
+    func hitPointPartPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep,
                           known: HitTestDetail?) async -> CoveredTouchPlan? {
-        guard !isAndroid, !step.operatesFieldWithoutCoordinates, !covers.isEmpty else { return nil }
-        var avoid = covers
-        if let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
-                                                                     inferContainer: step.containerInference ?? true),
-           !avoid.contains(where: { $0.ref == band.ref }) {
-            avoid.append(band)
-        }
+        guard !isAndroid, !step.operatesFieldWithoutCoordinates else { return nil }
+        let avoid = TapTargetGeometry.hitPointAvoidedCovers(for: element, in: snapshot.elements, screen: snapshot.screen,
+                                                            inferContainer: step.containerInference ?? true,
+                                                            paintOrderIsReal: paintOrderIsReal(snapshot.elements))
+        guard !avoid.isEmpty else { return nil }
         let detail: HitTestDetail
         if let known { detail = known } else { detail = await driver.hitTestWithPoint(query: HitTestQuery(element)) }
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: avoid.map(\.frame),
@@ -422,7 +420,7 @@ extension StepExecutor {
                 if hit == .hittable(true) {
                     // XCTest が覆いの外の点を選んだら、その点を押す(中心は覆いの上 = OI-449)。中心で届く先の断りより先に見る
                     // (中心は覆いに届くのが当然 = 点で届く先は `hitPointPartPlan` が確かめる)
-                    if let plan = await hitPointPartPlan(element, covers: covers, in: snapshot, step: step, known: detail) { return plan }
+                    if let plan = await hitPointPartPlan(element, in: snapshot, step: step, known: detail) { return plan }
                     // true も誤ることがある(SwiftUI の半分のシートの裏の行)。対象に届かず覆いに届くと言い切れたときだけ断る(自前描画・xcuitest モードは素通り)
                     let lands = await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
                                                         refs: [element.ref] + covers.map(\.ref))
@@ -468,7 +466,6 @@ extension StepExecutor {
             // 容器の縁に貼り付いた見出しの下(木の並びでは見出しが奥 = 上の2つは拾わない)。塗り順の無い木では送り出しを撃たない
             // (`liftCoveredTarget`)ので、赤になったときに名指す(E2EX の sticky・xcuitest = OI-216)
             // 名指しを抑えたときは、推定した容器での判定を新しく動かさない(MCP の `pinnedBandNote` と同じ門 = OI-282)
-            let suspectBeforeBand = suspect
             if suspect == nil,
                let container = ContainerGeometry.clippingContainer(of: element, in: snapshot.elements,
                                                                    inferring: step.containerInference ?? true),
@@ -477,12 +474,11 @@ extension StepExecutor {
                 suspect = TapTargetGeometry.pinnedBandCovering(element, in: snapshot.elements, container: container)
             }
             // 見出しの帯に中心を覆われた行: XCTest が帯の外の点を選んだらその点を押す(中心は見出しに当たる = OI-216 の RN)。
-            // 門は MCP と同じ `pinnedBandInDeclaredScroller`(`hitPointPartPlan` の中)。自前描画は点が中心のまま(実測)なので聞かない
-            // 別の覆いの疑いがある回は使わない(点がその覆いの上かもしれず、疑いの名指しも見出しに置き換わる)
-            if suspectBeforeBand == nil, covers.isEmpty, uiFramework?.isSelfRendered != true,
-               let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
-                                                                         inferContainer: step.containerInference ?? true),
-               let plan = await hitPointPartPlan(element, covers: [band], in: snapshot, step: step, known: nil) {
+            // 別の層の覆いがある回は上で聞いた。門と避ける枠は MCP と同じ(`hitPointAvoidedCovers`)。自前描画は点が中心のまま(実測)なので聞かない
+            if covers.isEmpty, uiFramework?.isSelfRendered != true,
+               TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
+                                                              inferContainer: step.containerInference ?? true) != nil,
+               let plan = await hitPointPartPlan(element, in: snapshot, step: step, known: nil) {
                 return plan
             }
             if let suspect { noteCoverSuspect(TapTargetGeometry.describe(suspect), for: element) }

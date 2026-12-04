@@ -574,7 +574,7 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         }
     }
 
-    /// 欄の操作は点を使わない(欄は中心で操作する)・in-app が点で覆いに届くと答えたら使わない・点が系列の外の押せる要素の上なら使わない
+    /// 欄の操作は点を使わない(欄は中心で操作する)・in-app の答えが揃っていて点が対象に届かないなら使わない・点が系列の外の押せる要素の上なら使わない
     func testThePointIsNotUsedForFieldsOrWhenItLandsElsewhere() async {
         var fieldTree = sheetTree()
         fieldTree[1] = element(2, "textField", "row_main_07", "本文 07", FTRect(x: 0, y: 400, width: 402, height: 60), depth: 2)
@@ -605,16 +605,22 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertFalse(otherDriver.taps.contains { $0.hasPrefix("xy:") }, "別の押せる要素の上の点を使った: \(otherDriver.taps)")
     }
 
-    /// 別の層(裏の一覧)の押せる要素は数えない・xcuitest モード(主が in-app でない)は点の届く先を聞かない
-    func testOtherLayerElementsDoNotBlockThePointAndXCUITestModeDoesNotAskLands() async {
+    /// 別の層の押せる要素の上の点も使わない(塗り順の無い木では手前か奥か言えない)・xcuitest モード(主が in-app でない)は点の届く先を聞かない
+    func testOtherLayerElementsAlsoBlockThePointAndXCUITestModeDoesNotAskLands() async {
         var tree = sheetTree()
         tree.append(element(5, "button", "queue_row_04", "キュー 04", FTRect(x: 150, y: 440, width: 100, height: 20), depth: 2))
-        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true),
+        let blocked = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true))
+        blocked.hitPoint = (200, 450)
+        _ = await StepExecutor(driver: blocked, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+        XCTAssertFalse(blocked.taps.contains { $0.hasPrefix("xy:") }, "\(blocked.taps)")
+
+        let driver = FakeQueryDriver(elements: sheetTree(), screen: screen, answer: .hittable(true),
                                      lands: TouchLandsResponse(receiver: "HostingView", lands: [], unresolved: []))
         driver.hitPoint = (200, 450)
         _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
-        XCTAssertEqual(driver.taps.first, "xy:200.0,450.0")
+        XCTAssertEqual(driver.taps.first, "xy:200.0,450.0", "xcuitest モードは届く先を聞かずに点を使う")
     }
 
     /// in-app の答えが揃っていて、点が対象に届かないなら点を使わない
