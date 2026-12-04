@@ -77,6 +77,7 @@ extension StepExecutor {
             // 外したら探索を聞いた容器へ固定する(枠なしの in-app の払いは窓の中央の UIScrollView を選び、聞いていない容器を送りうる)
             if reaches {
                 outside = false
+                liftedModalFramesThisStep = scope.frames
                 if searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil { searchStep.scrollFrameRect = probe.container.frame }
             }
         }

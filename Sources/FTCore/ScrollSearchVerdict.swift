@@ -105,6 +105,11 @@ enum ScrollSearchVerdict {
         }.map(ScrollGeometry.clampMargin) + [ScrollGeometry.searchDragMarginRatio]).min() ?? 0
     }
 
+    /// ドラッグの始点か終点が、関所を外したモーダルの枠(`StepExecutor.liftedModalFramesThisStep`)に入るか。入ればシートを引く・閉じる
+    static func dragTouchesModal(_ path: FTSwipePath, frames: [FTRect]?) -> Bool {
+        (frames ?? []).contains { $0.containsClosed(x: path.fromX, y: path.fromY) || $0.containsClosed(x: path.toX, y: path.toY) }
+    }
+
     /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届き、モーダルの中の要素のどれにも届かないと言い切れたか
     /// (答えが揃っているときだけ)。言い切れたら関所を外す = 背面は人の指で操作できる(届かない・分からないは断るまま)。
     /// **モーダルの中の要素にも届くなら区別できない答え** —— 自身の view を持たない要素は最寄りの view(根の HostingView 等)に写り、

@@ -1330,7 +1330,7 @@ extension StepExecutor {
                 // 容器の外に固定された見出し(容器の上のエコーの文字)を「はみ出した」と読み、動かない寄せを撃ってから注記していた(Pixel 4a で実測)。
                 // キーボードの下はすぐ下の `excludingKeyboard` が別に除く
                 let explicitFrame = step.scrollFrame != nil || step.scrollFrameRect != nil
-                let containerViewport = (behindModalPin ?? (explicitFrame ? scrollContainer(step: step, in: snapshot,
+                let containerViewport = ((explicitFrame ? scrollContainer(step: step, in: snapshot,
                                                                          vertical: direction == .up || direction == .down) : nil)
                                 ?? Self.searchClipContainer(of: element, in: snapshot.elements,
                                                             inferring: step.containerInference ?? true))
@@ -1427,7 +1427,7 @@ extension StepExecutor {
                         continue
                     }
                     let finger = FTSwipeDirection(rawValue: recovery.direction ?? "") ?? direction
-                    // モーダルの裏で関所を外した探索は、枠なしの払いも聞いた容器の中で撃つ(`modalGateRefusal`。上の遅いドラッグは viewport = 聞いた容器)
+                    // モーダルの裏で関所を外した探索は、枠なしの払いも聞いた容器の中で撃つ(`modalGateRefusal`。遅いドラッグは `liftedModalFramesThisStep` が守る)
                     var pinned = recovery
                     if path == nil, recovery.scrollFrame == nil, let behindModalPin { pinned.scrollFrameRect = behindModalPin }
                     let swipedViaXCUITest = try await swipeWithFallback(finger, intent: .search,
@@ -1771,7 +1771,7 @@ extension StepExecutor {
                         // 既定の始点が一覧の外に落ちる)。ブリッジ既定の始点は変えない = この失敗経路でだけ撃つ。
                         // 動かなかったと観測した後の別の始点での払いで、探索の一部(届いたか分からない操作の撃ち直しではない)。
                         // 容器が複数なら当てずに払わない(失敗文が scrollFrame を勧める)。動いたときだけ探索を続ける
-                        if !containerRedirectTried, !contentEverMoved, step.scrollFrame == nil, step.scrollFrameRect == nil,
+                        if !containerRedirectTried, !contentEverMoved, step.scrollFrame == nil, step.scrollFrameRect == nil, behindModalPin == nil,
                            !KeyboardWait.isShown(confirmed.snapshot),
                            let only = ContainerGeometry.uniqueScrollContainer(in: confirmed.snapshot, vertical: vertical) {
                             containerRedirectTried = true
@@ -1851,7 +1851,7 @@ extension StepExecutor {
                               // 半開きシートで呼び手が展開・再試行するなら、逆走査はそちらの
                               // 再試行(全画面高)に譲る(defersPartialSheetRecovery の宣言参照)
                               !(defersPartialSheetRecovery && containerIsPartialHeight),
-                              let container = (behindModalPin ?? scrolledContainer
+                              let container = (scrolledContainer
                                                ?? Self.overflowingContainer(in: snapshot))
                                   .flatMap({ ScrollGeometry.intersection($0, snapshot.screen) })
                         else { return result }
@@ -1894,7 +1894,7 @@ extension StepExecutor {
                 // ヒント跳躍: 距離が分かるときは固定幅スワイプでなく長距離ドラッグで寄せる。
                 // ドラッグ後は静止を待たず次周回のスナップショット(25ms)で測り直す(自己補正)
                 if let jump = Self.offscreenJump(step: step, snapshot: snapshot, finger: direction),
-                   let container = Self.webViewContainer(in: snapshot), behindModalPin.map({ ContainerGeometry.sameFrame($0, container) }) ?? true,
+                   let container = Self.webViewContainer(in: snapshot),
                    // **キーボードを避けて掴む**(ScrollGeometry.viewport 参照。無ければ screen のまま)
                    await hintDrag(jump: jump, container: container,
                                   viewport: ScrollGeometry.viewport(snapshot.screen,
@@ -1951,7 +1951,7 @@ extension StepExecutor {
         // 順方向で1度も動かなかったら撃たない(端で打ち切った側の guard と同じ理由)
         if startedOnOther == nil, movedByEvidence, !frameOtherAxis, recoverOnMiss, step.containerInference ?? true,
            let latest = previousSnapshot,
-           let container = (behindModalPin ?? scrolledContainer ?? Self.overflowingContainer(in: latest))
+           let container = (scrolledContainer ?? Self.overflowingContainer(in: latest))
                .flatMap({ ScrollGeometry.intersection($0, latest.screen) }) {
             let recoveredBySweep = try await reverseSweep(step: step, container: container,
                                                           searching: direction, start: startSnapshot,
