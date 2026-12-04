@@ -192,16 +192,15 @@ extension TapTargetGeometry {
     }
 
     /// XCTest の押す点が避けるべき覆い(DSL の `hitPointPartPlan` と MCP の `coverHitPointTouch` が共有する1箇所)。空なら点を聞かない
-    /// (入る条件も共有)。別の層の押せる要素(`otherLayerCoverCandidates`)・中心の最前面の覆い(`advisoryKind` の overlayCovering)のうち
-    /// **押せる型のもの**・申告された一覧の貼り付く見出しの帯。木の順。押せない最前面の覆いは足さない(大きな入れ物を名指すことがあり、
+    /// (DSL は加えて自前描画では聞かない)。別の層の押せる要素(`otherLayerCoverCandidates`)・中心の最前面の覆い(`OcclusionGeometry.overlayCovering`)のうち
+    /// **押せる型のもの**・申告された一覧の貼り付く見出しの帯(この順)。押せない最前面の覆いは足さない(大きな入れ物を名指すことがあり、
     /// その枠が点を含むと測定済みの形まで止まる)。実測の A13(E2EY-iOS・RN の xcuitest)は覆いが行と同じ層の押せる兄弟 = overlayCovering だけで来る。
     /// 押せる要素の上の点は `hitPointClearOfCovers` が層を問わず捨てる
     public static func hitPointAvoidedCovers(for element: ElementInfo, in elements: [ElementInfo], screen: FTRect,
                                              inferContainer: Bool, paintOrderIsReal: Bool) -> [ElementInfo] {
         var avoid = otherLayerCoverCandidates(element, in: elements, screen: screen)
         func add(_ e: ElementInfo?) { if let e, !avoid.contains(where: { $0.ref == e.ref }) { avoid.append(e) } }
-        if case .overlayCovering(let over)? = advisoryKind(for: element, in: elements, screen: screen, naming: .alwaysName,
-                                                           paintOrderIsReal: paintOrderIsReal),
+        if let over = OcclusionGeometry.overlayCovering(element, in: elements, screen: screen, paintOrderIsReal: paintOrderIsReal),
            BridgeSnapshotThinning.operableTypes.contains(over.type) {
             add(over)
         }

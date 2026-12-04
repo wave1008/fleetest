@@ -316,7 +316,7 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
     func testClosedGateNeverRefuses() async {
         let (driver, outcome) = await run(closedGateTree(), answer: .hittable(false))
         XCTAssertFalse(driver.taps.isEmpty, "門が閉じているのに断った: \(outcome.status)")
-        XCTAssertLessThanOrEqual(driver.queries.count, 1)
+        XCTAssertEqual(driver.queries.count, 1)
     }
 
     /// false でも、in-app の当たり判定が「対象だけに届く」と答えたら撃ち、注記を残す(送って戻した SwiftUI の FAB の形)
