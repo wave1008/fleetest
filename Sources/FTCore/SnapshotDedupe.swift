@@ -93,7 +93,7 @@ public enum SnapshotDedupe {
     /// 要素を外し、外した要素の部分木(直後から keptDepth が外した要素以下になるまで)の keptDepth を `lowering[i]` 段下げる
     /// (外した要素の子は外した要素の親へ付く = 1)。下げないと keptDepth で親を引く `LocatorResolver.keptAncestors` が
     /// 整合の崩れで諦め、覆いの持ち上げ・帯の祖先が材料なしになる。**ホストがブリッジの木から要素を外すときは必ずここを通す**
-    /// (`SnapshotKeptDepthRemovalTests` が外す経路をソース走査で固定)。段数の差は外した要素の値で測る = 添字の昇順に処理し、
+    /// (`SnapshotKeptDepthRemovalTests` はドライバの1行の間引き `.elements = ….filter` だけを走査で落とす = 網羅ではない)。段数の差は外した要素の値で測る = 添字の昇順に処理し、
     /// 先に外した要素の部分木で下がった値のまま比べる(入れ子で外しても整合する)
     public static func removing(_ lowering: [Int: Int], from elements: [ElementInfo]) -> [ElementInfo] {
         guard !lowering.isEmpty else { return elements }
@@ -109,12 +109,17 @@ public enum SnapshotDedupe {
         return result.enumerated().compactMap { lowering[$0.offset] == nil ? $0.element : nil }
     }
 
-    /// `isRedundant` の重複を畳む(先に出した要素と同じ物を外す)。外した重複の子は重複の親へ付ける
+    /// `isRedundant` の重複を畳む(先に出した要素と同じ物を外す)。外した重複の子は、直前に残した同じ深さの片割れ(兄弟の形)が
+    /// あればその子へ(0段)、無ければ重複の親へ(1段)付ける(`wrapperScrollMerge` の兄弟の形と同じ = 片割れを容器として残す)
     public static func droppingRedundantTwins(_ elements: [ElementInfo]) -> [ElementInfo] {
         var emitted: [ElementInfo] = []
         var lowering: [Int: Int] = [:]
         for (index, element) in elements.enumerated() {
-            if isRedundant(element, alreadyEmitted: emitted) { lowering[index] = 1 } else { emitted.append(element) }
+            guard isRedundant(element, alreadyEmitted: emitted) else { emitted.append(element); continue }
+            let prev = index - 1
+            let siblingTwin = prev >= 0 && lowering[prev] == nil && element.keptDepth != nil
+                && elements[prev].keptDepth == element.keptDepth && isRedundant(element, alreadyEmitted: [elements[prev]])
+            lowering[index] = siblingTwin ? 0 : 1
         }
         return removing(lowering, from: elements)
     }

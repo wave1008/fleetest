@@ -210,6 +210,13 @@ final class SnapshotDedupeTests: XCTestCase {
         XCTAssertEqual(dropped.map(\.ref), [1, 3])
         XCTAssertEqual(LocatorResolver.keptAncestors(of: dropped[1], in: dropped)?.map(\.ref), [1])
 
+        // 片割れが直前の同じ深さ(兄弟の形)なら子は片割れの下に残す
+        let host = k(element(ref: 9, type: "Other", id: "host", x: 0, y: 0, w: 400, h: 400), 0)
+        let siblingDropped = SnapshotDedupe.droppingRedundantTwins([host, k(outer, 1), k(twin, 1), text])
+        XCTAssertEqual(siblingDropped.map(\.ref), [9, 1, 3])
+        XCTAssertEqual(siblingDropped.map(\.keptDepth), [0, 1, 2])
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: siblingDropped[2], in: siblingDropped)?.map(\.ref), [1, 9])
+
         let button = k(element(ref: 1, type: "button", label: "OK", x: 0, y: 0), 0)
         let label = k(element(ref: 2, type: "staticText", label: "OK", x: 0, y: 0), 1)
         let inner = k(element(ref: 3, type: "image", id: "glyph", x: 10, y: 10, w: 10, h: 10), 2)
@@ -296,8 +303,8 @@ final class SnapshotDedupeTests: XCTestCase {
     }
 }
 
-/// ホストがブリッジの木から要素を外す経路は `SnapshotDedupe.removing` を通す(keptDepth の整合を保つ)。ドライバで木の要素を
-/// filter / compactMap で間引くと keptAncestors が諦め、覆いの持ち上げ・帯の祖先が黙って材料なしになる
+/// ホストがブリッジの木から要素を外す経路は `SnapshotDedupe.removing` を通す(keptDepth の整合を保つ)。ドライバの1行の間引き
+/// (`.elements = ….filter / compactMap`)だけを落とす = 網羅ではない(ローカルを経る形・removeAll は見ない)
 final class SnapshotKeptDepthRemovalTests: XCTestCase {
     func testDriversDoNotThinTheTreeOutsideTheSharedRemoval() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
