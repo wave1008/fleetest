@@ -231,10 +231,10 @@
     {
       "project": "E2EY-Flutter", "file": "91_半分のシートの裏の行の名指し.swift", "profile": "android", "os": "android",
       "class": "半分のシートの裏の行の名指し",
-      "guards": "Android の Flutter の debug ビルドで、木の z が奥と言うシートの行を、アプリの VM サービスの塗り順(POST /semanticsorder)で手前と決めて名指す(DR-235)。見えている背面の行・シートの行は押せる",
-      "watches": ["Sources/FTCore/SemanticsPaintOrder.swift", "Sources/FTCore/OccluderNaming.swift", "AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java"],
+      "guards": "Android の Flutter の debug ビルドで、木の z が奥と言うシートの行を、アプリの VM サービスの塗り順(POST /semanticsorder)で手前と決め、送っても外せない背面の行へは撃たずに覆いを名指して断る(DR-235・DR-262)。見えている背面の行・シートの行は押せる",
+      "watches": ["Sources/FTCore/SemanticsPaintOrder.swift", "Sources/FTCore/OccluderNaming.swift", "AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java", "Sources/FTCore/StepExecutor+PreTouch.swift"],
       "scenarios": {
-        "S0010": { "expect": "red", "command": "textIs", "detailContains": ["#queue_row_02 overlapped the target's centre"], "notesContains": ["covered-touch-before-failure"] }
+        "S0010": { "expect": "red", "command": "tap", "detailContains": ["its centre is covered by #queue_row_02", "nothing was touched"], "notesContains": ["occluder-order-from-semantics"] }
       }
     }
   ],
