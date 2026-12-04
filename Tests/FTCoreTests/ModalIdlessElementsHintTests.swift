@@ -76,6 +76,13 @@ final class ModalIdlessElementsHintTests: XCTestCase {
         XCTAssertTrue(hint.contains("#b4") && !hint.contains("#b5") && hint.contains("…"), hint)
     }
 
+    /// 書けない id(メモリアドレス入り = 起動のたびに変わる)は挙げない(`SelectorNaming.isWritableIdentifier`)
+    func testLabellessClauseSkipsUnwritableIds() throws {
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "OK"))
+        let unstable = try XCTUnwrap(StepExecutor.modalScopeHint(snapshot([element("button", id: "Foo<0x808a60000>")]), step: step))
+        XCTAssertFalse(unstable.contains(labelless), unstable)
+    }
+
     func testTheTapFailurePathPassesTheStep() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)

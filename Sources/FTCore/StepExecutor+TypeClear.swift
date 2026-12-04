@@ -753,19 +753,15 @@ extension StepExecutor {
         return "; or the target may be one of the elements inside the modal that have no id — select it by its label or type"
     }
 
-    /// ラベルで指して見つからず、モーダルの枠(`scope.frames`)の中に**ラベルも値も無い**押せる要素(id だけ持つ)があるときだけ言う添え書き。
-    /// id の添え書きと対。id を最大 `maxIds` 件挙げるだけで、どれが対象かは推さない(合否は変えない)。無ければ空
-    static func modalLabellessElementsClause(_ step: FlowStep, _ snapshot: SnapshotResponse, maxIds: Int = 4) -> String {
-        guard step.locator?.label != nil, step.locator?.id == nil, let scope = snapshot.modalScope else { return "" }
-        let ids = snapshot.elements.filter { e in
-            guard BridgeSnapshotThinning.operableTypes.contains(e.type),
-                  let id = e.identifier, !id.isEmpty,
-                  (e.label ?? "").isEmpty, (e.value ?? "").isEmpty else { return false }
-            let cx = e.frame.x + e.frame.width / 2, cy = e.frame.y + e.frame.height / 2
-            return scope.frames.contains { cx >= $0.x && cx <= $0.x + $0.width && cy >= $0.y && cy <= $0.y + $0.height }
-        }.map { "#\($0.identifier ?? "")" }
+    /// ラベルで指して見つからず、モーダルの枠の中に**ラベルも値も無い**押せる要素(書ける id だけ持つ)があるときだけ言う添え書き。
+    /// id の添え書きと対。どれが対象かは推さない(合否は変えない)。要素の選びは `ModalScopeContents.labellessOperables`。無ければ空
+    static func modalLabellessElementsClause(_ step: FlowStep, _ snapshot: SnapshotResponse) -> String {
+        guard step.locator?.label != nil, step.locator?.id == nil else { return "" }
+        let ids = ModalScopeContents.labellessOperables(in: snapshot).compactMap(\.identifier)
+            .map { SelectorNaming.asWritten("#\($0)") }
         guard !ids.isEmpty else { return "" }
-        let shown = ids.prefix(maxIds).joined(separator: ", ") + (ids.count > maxIds ? ", …" : "")
+        let cap = ModalScopeContents.listedIdLimit
+        let shown = ids.prefix(cap).joined(separator: ", ") + (ids.count > cap ? ", …" : "")
         return "; the modal has clickable element(s) the app reports no label for (\(shown)) — the target may be one of them: select it by id"
     }
 

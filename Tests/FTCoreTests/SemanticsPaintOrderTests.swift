@@ -438,6 +438,21 @@ final class FlutterDialogAbsenceTests: XCTestCase {
         XCTAssertNil(withScope, "modalScope の申告が先に言う")
         XCTAssertEqual(driver.semanticsOrderCalls, 0, "申告があれば聞かない")
     }
+
+    /// 呼び手が他の理由(前面を離れた・自分のダイアログの窓)を言っていれば聞かない(失敗の文に載る案内は1つ)
+    func testNotFoundHintDoesNotAskWhenAnotherReasonIsAlreadyGiven() async throws {
+        let step = FlowStep(action: "exist", locator: FlowLocator(id: "btn_keep"))
+        let driver = FakeAppDriver(name: "p", log: CallLog())
+        driver.semanticsOrderAnswer = SemanticsOrderResponse(
+            dump: try String(contentsOf: Self.fixtures.appendingPathComponent("dialog-dump.txt"), encoding: .utf8),
+            nodes: Self.keepButtonNode, reason: nil)
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+        let silent = await executor.notFoundCoverOrScopeHint(step, snapshot(renderer: "virtual"), askFlutterDialog: false)
+        XCTAssertEqual(silent, "")
+        XCTAssertEqual(driver.semanticsOrderCalls, 0)
+        let asked = await executor.notFoundCoverOrScopeHint(step, snapshot(renderer: "virtual"), askFlutterDialog: true)
+        XCTAssertTrue(asked.contains("is showing a dialog"), asked)
+    }
 }
 
 

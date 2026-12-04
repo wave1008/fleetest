@@ -236,6 +236,17 @@ final class CoveredTouchPartTests: XCTestCase {
                                                     inferring: true, scale: 3, zIsPaintOrder: false))
     }
 
+    /// ホストがブリッジの後に要素を外した木(本当の親が居ない)は nil = 手前の別の枝の要素を親に読まない
+    func testKeptAncestorsGiveUpWhenTheParentWasRemovedByTheHost() {
+        func e(_ ref: Int, _ id: String, _ depth: Int) -> ElementInfo {
+            kept(ref, "other", id, FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: depth, depth: depth)
+        }
+        // a(0) の下に toolbar(1)・その子 tb_child(2)、a の直下の容器 b(1)は外され、b の子 row(2)だけ残る
+        let tree = [e(1, "a", 0), e(2, "toolbar", 1), e(3, "tb_child", 2), e(4, "wrapper_kept", 0), e(5, "row", 2)]
+        XCTAssertNil(LocatorResolver.keptAncestors(of: tree[4], in: tree), "親(keptDepth 1)より先に浅い要素(0)に当たる")
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: tree[2], in: tree)?.map(\.identifier), ["toolbar", "a"])
+    }
+
     func testKeptAncestorsAreNearestFirstAndNeedEveryKeptDepth() {
         let a = kept(1, "other", "a", FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: 0, depth: 0)
         let b = kept(2, "other", "b", FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: 1, depth: 3)

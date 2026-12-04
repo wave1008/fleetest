@@ -183,4 +183,10 @@ enum ScrollSearchVerdict {
         }) else { return nil }
         return gone.values.sorted { ($0.frame.y, $0.frame.x) < ($1.frame.y, $1.frame.x) }.compactMap(\.identifier)
     }
+
+    /// 見切れの寄せの直前の木に居て中心が画面内だった対象が、寄せの直後の木に居ないか(事実の照合だけ。原因は言わない)。
+    /// 寄せの前に中心が画面の外だった対象は、寄せで画面外へ出ても「消えた」と言わない
+    static func clipRecoveryTargetVanished(before: ElementInfo, screenBefore: FTRect, foundAfter: Bool) -> Bool {
+        !foundAfter && TapTargetGeometry.isPointOnScreen(x: before.frame.centerX, y: before.frame.centerY, screen: screenBefore)
+    }
 }

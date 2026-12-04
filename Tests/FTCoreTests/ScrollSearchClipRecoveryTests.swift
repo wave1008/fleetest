@@ -129,8 +129,8 @@ final class ScrollSearchClipRecoveryTests: XCTestCase {
         let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
         let onScreen = row(ref: 2, id: "t", y: 780)
         let offScreen = row(ref: 2, id: "t", y: 900)
-        XCTAssertTrue(StepExecutor.clipRecoveryTargetVanished(before: onScreen, screenBefore: screen, foundAfter: false))
-        XCTAssertFalse(StepExecutor.clipRecoveryTargetVanished(before: onScreen, screenBefore: screen, foundAfter: true))
-        XCTAssertFalse(StepExecutor.clipRecoveryTargetVanished(before: offScreen, screenBefore: screen, foundAfter: false))
+        XCTAssertTrue(ScrollSearchVerdict.clipRecoveryTargetVanished(before: onScreen, screenBefore: screen, foundAfter: false))
+        XCTAssertFalse(ScrollSearchVerdict.clipRecoveryTargetVanished(before: onScreen, screenBefore: screen, foundAfter: true))
+        XCTAssertFalse(ScrollSearchVerdict.clipRecoveryTargetVanished(before: offScreen, screenBefore: screen, foundAfter: false))
     }
 }

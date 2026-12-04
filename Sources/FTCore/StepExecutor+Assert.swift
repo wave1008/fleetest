@@ -772,7 +772,7 @@ extension StepExecutor {
         // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
         if reason == nil, !scopeIsTheReason { reason = await springBoardSheetHint(lastSnapshot) }
         let leftHint = reason ?? ""
-        let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot)
+        let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: reason == nil)
         return failed(.notFound, "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)"
                        + leftHint
                        + coverHint
@@ -1002,7 +1002,7 @@ extension StepExecutor {
             return .passed
         }
         let leftHint = found ? "" : (await leftForegroundHint() ?? "")
-        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot)
+        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: leftHint.isEmpty)
         return found
             ? .failed("\(subject) \(relation): expected \"\(expected)\", actual \(Self.quotedActual(lastActual))"
                       // **どちらの規則なら一致したか**を必ず添える(ユーザー指示)。
@@ -1344,7 +1344,7 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         guard found else {
-            let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot)
+            let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
             return failed(.notFound, "element not found: \(step.locatorSummary)"
                            + coverHint
                            + Self.truncationHint(lastSnapshot)
@@ -1446,7 +1446,7 @@ extension StepExecutor {
             try await Task.sleep(for: backoff.nextDelay())
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
-        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot)
+        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
         return found
             ? .failed("the element is \(wantEnabled ? "disabled" : "enabled"): \(step.locatorSummary)")
             : failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
@@ -1621,7 +1621,7 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         let classifierError = visionClassifierErrors[CheckStateClassifier.name] ?? classifierFailureThisStep
-        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot)
+        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
         return found
             ? .failed(Self.checkStateFailure(lastState, locator: step.locatorSummary,
                                              classification: lastClassification, classifierError: classifierError,
@@ -1679,7 +1679,7 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         guard found else {
-            let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot)
+            let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
             return failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
                           + Self.truncationHint(lastSnapshot))
         }

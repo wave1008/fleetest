@@ -438,12 +438,14 @@ extension StepExecutor {
     /// 検証の「見つからない」に添える理由(覆いかスコープのどちらか1つ)。**スコープの容器に中身が無いならそれだけを言い、
     /// 覆いの案内(モーダルを閉じろ)は言わない** —— 容器に中身が無いのは覆いの有無に関わらない事実で、閉じても直らない
     /// (tap の `cannot resolve the locator` と同じ順。57周目 im4・imax・alocal)
-    /// 申告の無い Android の Flutter のダイアログだけ、最後にダンプへ聞く(`flutterDialogHint`。失敗の経路だけ)
-    func notFoundCoverOrScopeHint(_ step: FlowStep, _ snapshot: SnapshotResponse?) async -> String {
+    /// 申告の無い Android の Flutter のダイアログだけ、最後にダンプへ聞く(`flutterDialogHint`。失敗の経路だけ)。
+    /// `askFlutterDialog` = 呼び手が他の理由(前面を離れた・自分のダイアログの窓)をまだ言っていない(失敗の文に載る案内は1つ)
+    func notFoundCoverOrScopeHint(_ step: FlowStep, _ snapshot: SnapshotResponse?, askFlutterDialog: Bool) async -> String {
         let scope = Self.scopeReasonHint(step, snapshot?.elements, isAndroid: isAndroid)
         if !scope.isEmpty { return scope }
         if let inModal = Self.scopeIsTheModalHint(step, snapshot) { return inModal }
         if let covered = Self.coverReportHint(snapshot) { return covered }
+        guard askFlutterDialog else { return "" }
         return await flutterDialogHint(snapshot, step: step) ?? ""
     }
 
@@ -862,14 +864,8 @@ extension StepExecutor {
         return base + " [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]"
     }
 
-    /// 見切れの寄せの直前の木に居て中心が画面内だった対象が、寄せの直後の木に居ないか(居なければ、寄せのドラッグが何かを押して画面を移した可能性)。
-    /// 事実の照合だけ(原因は言わない)。寄せの前に中心が画面の外だった対象は、寄せで画面外へ出ても「消えた」と言わない
-    static func clipRecoveryTargetVanished(before: ElementInfo, screenBefore: FTRect, foundAfter: Bool) -> Bool {
-        !foundAfter && TapTargetGeometry.isPointOnScreen(x: before.frame.centerX, y: before.frame.centerY, screen: screenBefore)
-    }
-
-    static let clipRecoveryVanishedClause = " (the clip-recovery drag was followed by the target disappearing from the tree — the drag may have"
-        + " activated something and changed the screen)"
+    static let clipRecoveryVanishedClause = " (the target was in the tree with its centre on screen right before the drag that brings a"
+        + " clipped target fully onto the screen, and was missing from the tree read right after it)"
 
     /// 失敗文に添える回の数の上限(既定の maxSwipes 8 の回と0回目が収まる倍。逆走査の回は記録しない。長い探索で文が膨らまないように)
     static let searchTraceLimit = 16
@@ -1312,9 +1308,11 @@ extension StepExecutor {
             if traced == nil { scrollSearchOffscreen = nil }
             // 見切れの寄せの直後の読み: 寄せの前の木に居て中心が画面内だった対象が居なくなっていたら事実を控える(失敗文が言う)
             if let sentAt = clipRecoveryTargetBeforeSend, let earlier = clipRecoveryScreenBeforeSend {
-                scrollSearchClipRecoveryVanished = Self.clipRecoveryTargetVanished(
+                scrollSearchClipRecoveryVanished = ScrollSearchVerdict.clipRecoveryTargetVanished(
                     before: sentAt, screenBefore: earlier, foundAfter: traced != nil)
                 clipRecoveryTargetBeforeSend = nil
+            } else if traced != nil {
+                scrollSearchClipRecoveryVanished = false   // 後の読みで戻った = 失敗の理由ではない
             }
             if let (element, fallback) = traced {
                 // **見つけただけでは足りない**: 画面の縁で見切れている要素は、フレームワークに
