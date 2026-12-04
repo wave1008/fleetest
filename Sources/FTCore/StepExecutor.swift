@@ -437,6 +437,7 @@ public final class StepExecutor {
         lastGuardFrameRecord = StaleFrameDetector.judge(png: shot, elements: tree.elements,
                                                         previous: nil).record
         lastGuardFrameSource = "pre-launch main"
+        lastGuardFrameElements = tree.elements
     }
 
     /// このステップで照会が落ちた理由(ステップの入口で nil に戻す)。失敗の文言に添える
@@ -525,6 +526,8 @@ public final class StepExecutor {
     var lastGuardFrameRecord: StaleFrameDetector.Record?
     /// 控え(`lastGuardFrameRecord`)を置いた段と絵の出どころ(足跡 `stale-frame` の材料。測る口: OI-552)。控えを置く箇所で必ず一緒に書く
     var lastGuardFrameSource = "none"
+    /// 控えの指紋を作った木(足跡 `stale-frame` の差の材料 = `StaleFrameDetector.treeDiffFacts`。測る口: OI-552)。控えを置く箇所で必ず一緒に書く
+    var lastGuardFrameElements: [ElementInfo] = []
     /// `guardScreenshot` が最後に返した絵の出どころ(main = 主ドライバ / xcuitest = 画面全体を XCUITest で / cached- = 200ms 以内の使い回し)
     var lastGuardShotSource = "none"
     /// occlusion-guard が古いと判定した絵のハッシュ(同じ絵のままなら次のステップでも判定しない。

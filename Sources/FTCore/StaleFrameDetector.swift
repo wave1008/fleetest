@@ -73,6 +73,40 @@ public enum StaleFrameDetector {
     /// 全バイト比較(`judge`)は1回しか機会が無く、1画素でも違うと基準が上書きされて以後発火しない穴を、文字で塞ぐ。
     /// 前の値と無関係な文字が描かれていれば false(従来どおり赤)。読んだ文字が無い・前の値が無い・前の値が今の期待と
     /// 同じ(= 古い絵ではなく単なる不一致)も false。誤読は `TranscriptMatch.judge` の許容に任せる(OCR は足さない)
+    /// 足跡 `stale-frame` の材料(測る口: OI-552): 指紋を変えた木の差を、指紋と同じ欄(type・id・label・整数の枠)で要約する。
+    /// 要素の鍵は type#id|label(同じ鍵が複数あれば出現順で対にする)。例は各 `exampleLimit` 件まで
+    public static func treeDiffFacts(before: [ElementInfo], after: [ElementInfo],
+                                     exampleLimit: Int = 3) -> [String: String] {
+        func key(_ e: ElementInfo) -> String { "\(e.type)#\(e.identifier ?? "")|\(e.label ?? "")" }
+        func box(_ r: FTRect) -> [Int] {
+            [r.x, r.y, r.width, r.height].map { Int(saturating: $0.rounded()) }
+        }
+        var pool: [String: [[Int]]] = [:]
+        for e in before { pool[key(e), default: []].append(box(e.frame)) }
+        var added: [String] = []
+        var moved: [String] = []
+        for e in after {
+            let k = key(e)
+            let b = box(e.frame)
+            guard var list = pool[k], !list.isEmpty else { added.append(k); continue }
+            let old = list.removeFirst()
+            pool[k] = list
+            if old != b { moved.append("\(k) \(old.map(String.init).joined(separator: ","))→\(b.map(String.init).joined(separator: ","))") }
+        }
+        var removed: [String] = []
+        for e in before {
+            let k = key(e)
+            guard pool[k]?.isEmpty == false else { continue }
+            removed.append(k)
+            pool[k]?.removeFirst()
+        }
+        func summary(_ xs: [String]) -> String {
+            xs.isEmpty ? "0" : "\(xs.count): " + xs.prefix(exampleLimit).joined(separator: " / ")
+        }
+        return ["treeCount": "\(before.count)→\(after.count)", "added": summary(added),
+                "removed": summary(removed), "moved": summary(moved)]
+    }
+
     public static func showsPreviousValue(observed: String, expected: String, previous: String?) -> Bool {
         guard let previous else { return false }
         let p = TranscriptMatch.normalize(previous)

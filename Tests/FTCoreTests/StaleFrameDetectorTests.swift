@@ -58,4 +58,30 @@ final class StaleFrameDetectorTests: XCTestCase {
         let result = StaleFrameDetector.judge(png: pngA, elements: [element()], previous: nil)
         XCTAssertFalse(result.isStale)
     }
+
+    private func at(_ label: String, id: String? = nil, y: Double) -> ElementInfo {
+        ElementInfo(ref: 1, type: "cell", identifier: id, label: label, value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: 0, y: y, width: 100, height: 20), depth: 0)
+    }
+
+    /// 足跡の差(OI-552 の測る口): 足された・消えた・枠の変わった要素を指紋と同じ欄で数え、同じ鍵は出現順に対にする
+    func testTreeDiffFactsNamesAddedRemovedAndMovedElements() {
+        let before = [at("A", y: 0), at("B", id: "row_b", y: 20), at("dup", y: 40), at("dup", y: 60), at("gone", y: 80)]
+        let after = [at("A", y: 0), at("B", id: "row_b", y: 25.4), at("dup", y: 40), at("dup", y: 60), at("new", y: 90)]
+        let facts = StaleFrameDetector.treeDiffFacts(before: before, after: after)
+        XCTAssertEqual(facts["treeCount"], "5→5")
+        XCTAssertEqual(facts["added"], "1: cell#|new")
+        XCTAssertEqual(facts["removed"], "1: cell#|gone")
+        XCTAssertEqual(facts["moved"], "1: cell#row_b|B 0,20,100,20→0,25,100,20")
+    }
+
+    /// 指紋が同じ丸め(整数)で同じなら動いたと言わない・例は上限で切り件数は全部数える
+    func testTreeDiffFactsIgnoresSubPointJitterAndCapsExamples() {
+        let before = (0..<5).map { at("r\($0)", y: Double($0) * 20) }
+        let after = (0..<5).map { at("r\($0)", y: Double($0) * 20 + 0.3) } + (5..<10).map { at("r\($0)", y: 0) }
+        let facts = StaleFrameDetector.treeDiffFacts(before: before, after: after, exampleLimit: 2)
+        XCTAssertEqual(facts["moved"], "0")
+        XCTAssertEqual(facts["removed"], "0")
+        XCTAssertEqual(facts["added"], "5: cell#|r5 / cell#|r6")
+    }
 }

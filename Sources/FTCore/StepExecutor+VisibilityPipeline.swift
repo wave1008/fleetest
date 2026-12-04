@@ -486,10 +486,12 @@ extension StepExecutor {
             let baseline = lastGuardFrameRecord
             let baselineSource = lastGuardFrameSource
             let firstShotSource = lastGuardShotSource
+            let baselineElements = lastGuardFrameElements
             let (record, isStale) = StaleFrameDetector.judge(
                 png: screenshot, elements: elements, previous: baseline)
             lastGuardFrameRecord = record
             lastGuardFrameSource = "visibility " + lastGuardShotSource
+            lastGuardFrameElements = elements
             if isStale {
                 invalidateScreenshotCache()
                 let retaken = try await guardScreenshot(keyboardShown: keyboardShown, phase: &phase)
@@ -499,7 +501,8 @@ extension StepExecutor {
                 lastGuardFrameSource = "visibility " + lastGuardShotSource
                 if stillStale {
                     trace(.staleFrame, facts: ["at": "fresh", "baseline": baselineSource, "shot": firstShotSource,
-                                               "retake": lastGuardShotSource])
+                                               "retake": lastGuardShotSource].merging(
+                        StaleFrameDetector.treeDiffFacts(before: baselineElements, after: elements)) { a, _ in a })
                     if await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
                                                          element: element, screen: screen, phase: &phase) {
                         return .pass(.keep)
@@ -543,6 +546,7 @@ extension StepExecutor {
             screenshot = retaken.data
             lastGuardFrameRecord = StaleFrameDetector.judge(png: screenshot, elements: elements, previous: nil).record
             lastGuardFrameSource = "visibility " + lastGuardShotSource
+            lastGuardFrameElements = elements
         }
         knownStaleGuardImageHash = nil
         e.screenshot = screenshot
