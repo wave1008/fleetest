@@ -50,7 +50,7 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 探索の終端の空打ち(`emptyDrag`)を撃ったか・押せる要素の中で始まり終わるので撃たなかったか(`outcome` `from` `to` `pass`)
     case emptyDrag = "empty-drag"
     /// 探索の始めにモーダルが開いていたときの関所(`ScrollSearchVerdict.searchesOutsideModalScope`)の材料と答え
-    /// (`dropped` `frames` `container` `scrollables` `refused`。断る前に背面へ届くかを聞いた回は `behindProbe` `behindLands` `behindReached` = OI-530)。
+    /// (`dropped` `frames` `container` `scrollables` `refused`。断る前に背面へ届くかを聞いた回は `behindProbe` `behindLands`(`[ref,…]`・`unresolved`・`none`)`behindReached`)。
     /// モーダルの申告が無い回は残さない
     case modalGate = "modal-gate"
     /// 探索の始めにモーダルが開いていたステップで、閉じたと読んだ木のモーダルの申告(`at` = search-read = 探索が止まった読み /

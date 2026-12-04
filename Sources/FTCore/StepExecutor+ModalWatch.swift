@@ -49,7 +49,7 @@ extension StepExecutor {
     /// 払わずに断る**(背面を送るとポップアップの層が閉じ、背面を押す。`searchesOutsideModalScope`)。Android は `modalScope` を申告しない。
     /// 名指していない容器は見ない(枠なしの scrollContainer はキーボード表示中に画面全体を返す)。
     /// 容器は画面で切ってから見る(メニューの一覧の枠が画面の下へはみ出して申告される。`ScrollSearchVerdict.clippedToScreen`)。
-    /// 断る前に背面の容器へ本物のタッチが届くかを in-app に聞き、届くと言い切れたら断らない(背面を操作できる畳んだシート = OI-530)
+    /// 断る前に背面の容器へ本物のタッチが届くかを in-app に聞き、届くと言い切れたら断らない(背面を操作できる畳んだシート。`behindModalProbe`)
     func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: FlowStep, vertical: Bool,
                           viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
         guard !isAndroid, let scope = snapshot.modalScope else { return nil }
@@ -59,15 +59,17 @@ extension StepExecutor {
         let scrollables = ScrollSearchVerdict.clippedToScreen(snapshot.elements.filter { $0.scrollable == true }.map(\.frame), screen: snapshot.screen)
         var outside = ScrollSearchVerdict.searchesOutsideModalScope(scope, container: container, scrollables: scrollables, screen: snapshot.screen)
         modalAtSearchStart = scope.droppedCount > 0 ? scope : nil
-        // 断る前に、背面の容器の、モーダルの外の点で本物のタッチの届く先を聞く(OI-530)。背面の容器に届くと言い切れたら外す。
-        // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)
+        // 断る前に、背面の容器の、モーダルの外の点で本物のタッチの届く先を聞く。背面の容器に届くと言い切れたら外す。
+        // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)・
+        // view を持つ UI フレームワークと分かっている回だけ(自前描画は全要素が同じ view に写り、どの点でも「届く」と答える。不明も聞かない)
         var behindFacts: [String: String] = [:]
-        if outside, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
-           let probe = ScrollSearchVerdict.behindModalProbe(scope, named: container, elements: snapshot.elements, screen: snapshot.screen) {
+        if outside, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep, uiFramework.map({ !$0.isSelfRendered }) == true,
+           let probe = ScrollSearchVerdict.behindModalProbe(scope, named: container, elements: snapshot.elements, screen: snapshot.screen,
+                                                            vertical: vertical) {
             let lands = await driver.touchLands(x: probe.x, y: probe.y, refs: [probe.container.ref])
             let reaches = ScrollSearchVerdict.touchReachesBehindModal(lands, container: probe.container.ref)
             behindFacts = ["behindProbe": "\(StepTraceFormat.number(probe.x)),\(StepTraceFormat.number(probe.y))",
-                           "behindLands": lands.map { $0.unresolved.isEmpty ? $0.lands.map(String.init).joined(separator: ",") : "unresolved" } ?? "none",
+                           "behindLands": lands.map { $0.unresolved.isEmpty ? "[\($0.lands.map(String.init).joined(separator: ","))]" : "unresolved" } ?? "none",
                            "behindReached": StepTraceFormat.bool(reaches)]
             if reaches { outside = false }
         }
