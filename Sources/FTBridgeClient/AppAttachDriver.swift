@@ -109,6 +109,24 @@ public final class AppAttachDriver: AppDriver {
         throw DriverError.badResponse(status: 503, body: Self.appGoneMessage(bundleID: bundleID))
     }
 
+    /// 対象アプリが前面にいないと確かめられたか(`rotate` の付け直しを外す材料)。答えない・食い違うときは false
+    /// **前面かを先に聞く**(前面なら 5 秒上限のプロセス照会を払わない = `activateRunningApp` と同じ方針)
+    private func appConfirmedOutOfForeground() async -> Bool {
+        let target = try? await client.isAppForeground(bundleID: bundleID)
+        if target == true { return false }
+        let running: Bool? = if let probe = appIsRunning.withLock({ $0 }) { await probe(bundleID) } else { nil }
+        if running == false { return true }
+        let home = target == false ? (try? await client.isAppForeground(bundleID: "com.apple.springboard")) : nil
+        return Self.outOfForeground(processRunning: running, targetForeground: target, homeScreenInFront: home)
+    }
+
+    /// 判定そのもの(照会の答えだけから決める純粋関数)。プロセスが居ない、または対象が前面でないと答えホーム画面が前面のときだけ真。
+    /// 対象の false だけでは言わない(セッション外の proxy の state は実機で前面のアプリにも false = `handleAppState`)
+    static func outOfForeground(processRunning: Bool?, targetForeground: Bool?, homeScreenInFront: Bool?) -> Bool {
+        if processRunning == false { return true }
+        return targetForeground == false && homeScreenInFront == true
+    }
+
     static func appGoneMessage(bundleID: String) -> String {
         "the app \(bundleID) is not running (it was not launched in this scenario, or it crashed or exited), so this step was not sent. It is not relaunched here:"
             + " a relaunch starts from the first screen without the in-app bridge, so the step would act on a screen the"
@@ -375,8 +393,25 @@ public final class AppAttachDriver: AppDriver {
         }
     }
 
-    /// rotate も ref を使わないので pinch と同じ回復を入れる(上の pinch のコメント参照)
+    /// rotate も ref を使わないので pinch と同じ回復を入れる(上の pinch のコメント参照)。
+    /// **対象アプリが前面にいない(止まっている・背面にある)と確かめられたら、付け直さずそのままランナーの /rotate を撃つ**
+    /// (人はアプリが止まっていても裏にあっても端末を回せる。付け直す activate は、`home()` の後に撃つと背面のアプリを黙って
+    /// 前面へ戻し、止まったアプリは `refuseIfAppGone` で断っていた)。home / appSwitcher と同じ、セッション不要の端末の操作。
+    /// ランナーはアプリの窓を読まずに端末の向きだけを変え、`unconfirmed` を返す(`consumeRotationUnconfirmed`)。
+    /// 前面にいないと言うのは、プロセスが居ない(`appIsRunning` = false)か、ホーム画面が前面(SpringBoard のアイコンが木にある)と
+    /// 確かめたときだけ。対象の `isAppForeground == false` だけでは言わない(セッション外の proxy の state は実機で前面のアプリにも
+    /// false を返す = `handleAppState` のコメント。そこで外すと向きを確かめずに緑になる)。言えないときは従来どおり付け直す
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
+        rotationUnconfirmed.withLock { $0 = nil }
+        if await appConfirmedOutOfForeground() {
+            let settled = try await client.rotate(to: orientation)
+            let reason = client.consumeRotationUnconfirmed() ?? RotateResponse.appNotInForegroundReason
+            rotationUnconfirmed.withLock { $0 = reason }
+            return settled
+        }
+        // 前面外と確かめられないときは断らずに従来どおり付け直す(別のアプリ・スイッチャーなら activate で前へ戻る)。
+        // 対象の false で断ると実機の inapp-boost では前面のアプリでも断る(セッション外の proxy の state は false、
+        // attachOnly も同じ state を 5 秒待って 500 = `handleAppState`)
         try await ensureAttached()
         do {
             return try await client.rotate(to: orientation)
@@ -384,6 +419,17 @@ public final class AppAttachDriver: AppDriver {
             try await recoverSession(after: error)
             return try await client.rotate(to: orientation)
         }
+    }
+
+    private let rotationUnconfirmed = LockedValue<String?>(nil)
+
+    public func consumeRotationUnconfirmed() -> String? {
+        let reason = rotationUnconfirmed.withLock { state -> String? in
+            let value = state
+            state = nil
+            return value
+        }
+        return reason ?? client.consumeRotationUnconfirmed()
     }
 
     /// client 側の originalOrientation が nil(未 rotate)なら no-op で返る。rotate 済みなら

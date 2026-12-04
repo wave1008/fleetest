@@ -324,6 +324,7 @@ public final class InAppDriver: AppDriver {
     public func restoreOrientationIfNeeded() async throws {
         try await withCrashContext { try await client.restoreOrientationIfNeeded() }
     }
+    public func consumeRotationUnconfirmed() -> String? { client.consumeRotationUnconfirmed() }
     // in-app では原理的に実行できない操作(自プロセス外・座標ジェスチャ)。inapp-boost モードでは StepExecutor /
     // FTDriveCore が XCUITest ブリッジへ回すのでここへは来ない。XCUITest ブリッジが無いとき(ライブ操作・MCP の縮退)
     // だけがここに到達するため、既定実装の汎用メッセージではなく直し方を示す(501 = このブリッジでは未対応)

@@ -162,6 +162,13 @@ public final class HybridFallbackDriver: AppDriver {
         try await withFallback { try await $0.rotate(to: orientation) }
     }
 
+    /// 回した先(primary / fallback / foreignApp)のどれかが答えた理由を返す(全員から読んで捨てる = 古い答えを残さない)
+    public func consumeRotationUnconfirmed() -> String? {
+        var reasons: [String?] = [primary.consumeRotationUnconfirmed(), fallback.consumeRotationUnconfirmed()]
+        if let foreignApp { reasons.append(foreignApp.consumeRotationUnconfirmed()) }
+        return reasons.compactMap { $0 }.first
+    }
+
     /// **回した先すべてに戻させる**。各ドライバは自分が rotate したときだけ戻す(BridgeClient の
     /// originalOrientation)ので、withFallback で1本に絞ると fallback/foreignApp が回した回転が
     /// 残る(primary は「回していない」と答えて no-op)。501(そのブリッジでは不可)は無視し、

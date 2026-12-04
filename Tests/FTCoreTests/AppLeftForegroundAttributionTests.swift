@@ -274,13 +274,14 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertEqual(inApp.reads, 0, "断る前に in-app を読んだ")
     }
 
-    /// **iOS の rotateTo も背面なら撃たない**: 回転は XCUITest のセッションを対象アプリへ付け直し(activate)、home() の後の背面の
-    /// アプリを黙って前面へ戻して ✅ だった(34周目 ilocal F1)
-    func testRotateIsRefusedWhileTheAppIsInBackground() async {
+    /// **rotateTo は背面でも門に断られない**(端末の向きはアプリを触らない操作。付け直さずランナーの端末の向きの口を撃つ =
+    /// `AppAttachDriver.rotate`。34周目 ilocal F1 の「背面のアプリを黙って前面へ戻す」はそちらで止める)。
+    /// 撃った先の結果(この偽の in-app は回転を持たず 501)は別の失敗で、背面の断りではない
+    func testRotateIsNotRefusedByTheBackgroundGate() async {
         let (executor, _, _) = make()
         executor.noteAppMayHaveLeft(true)
         let outcome = await executor.execute(FlowStep(action: "rotateTo", direction: "landscape", timeout: 0.1))
-        XCTAssertEqual(outcome.failureKind, .appInBackground, "\(outcome.status)")
+        XCTAssertNotEqual(outcome.failureKind, .appInBackground, "\(outcome.status)")
     }
 
     /// **背面と断った後の失敗の証跡は、停止中のアプリの木を読まない**ための問い(19周目 phys F1: 読むと 45 秒返らない)。

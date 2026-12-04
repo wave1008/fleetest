@@ -221,6 +221,7 @@ public final class LaunchPreflightDriver: AppDriver {
     }
 
     public func restoreOrientationIfNeeded() async throws { try await base.restoreOrientationIfNeeded() }
+    public func consumeRotationUnconfirmed() -> String? { base.consumeRotationUnconfirmed() }
     public func setHingeAngle(degrees: Double) async throws { try await base.setHingeAngle(degrees: degrees) }
     public func foldObservation() async -> FoldObservation? { await base.foldObservation() }
     public func continueAfterFold() async { await base.continueAfterFold() }

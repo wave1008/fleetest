@@ -97,19 +97,24 @@ final class BridgeRouterStatusContractTests: XCTestCase {
                       + "(.notRunning の否定では .runningBackground が素通りする)")
     }
 
-    /// **回転はセッションのアプリが前面で生きているときだけ窓を読む**(`requireForegroundAppForRotation`)。
-    /// 判定は `app.frame` を読むので、落ちた・背面のアプリで読むと XCTest が Tear Down してランナーごと消える
-    /// (2026-09-19 負荷テスト: クラッシュ後の ft_rotate でブリッジが消えた。起動 → 停止 → rotate で毎回再現)。
-    /// 待ちの途中で消えた形も `appOrientation` が前面を確かめてから読むことで止める
+    /// **回転はセッションのアプリが前面で生きているときだけ窓を読む**。判定は `app.frame` を読むので、落ちた・背面のアプリで読むと
+    /// XCTest が Tear Down してランナーごと消える(2026-09-19 負荷テスト: クラッシュ後の ft_rotate でブリッジが消えた。起動 → 停止 →
+    /// rotate で毎回再現)。**前面にいないときは断らず、窓を読まずに端末の向きだけを変えて `unconfirmed` を返す**(
+    /// 人はアプリが止まっていても裏にあっても端末を回せる)。待ちの途中で消えた形も `appOrientation` が前面を確かめてから読むことで止める
     func testRotationReadsTheWindowOnlyWhileTheAppIsInTheForeground() throws {
         let source = try routerSource
         let rotate = try XCTUnwrap(handlerBody("handleRotate", in: source))
-        XCTAssertTrue(rotate.contains("try requireForegroundAppForRotation()"),
-                      "handleRotate はセッションがあるとき requireForegroundAppForRotation() を通すこと")
-        let guardBody = try XCTUnwrap(handlerBody("requireForegroundAppForRotation", in: source))
-        XCTAssertTrue(guardBody.contains("try requireLiveApp()"), "落ちたアプリは requireLiveApp の 503 で断る")
-        XCTAssertTrue(guardBody.contains("BridgeError(422,") && guardBody.contains("== .runningForeground"),
-                      "背面は前面と等しいことを要求して 422 で断る")
+        let guardRange = try XCTUnwrap(rotate.range(of: "!= .runningForeground"),
+                                       "handleRotate は窓を読む前に前面かを確かめること(背面を前面と等しいことの否定で弾く)")
+        XCTAssertTrue(rotate.contains("settleDeviceOrientation(req, unconfirmed: RotateResponse.appNotInForegroundReason)"),
+                      "前面にいないときは断らず、端末の向きだけを変えて unconfirmed を返すこと")
+        let device = try XCTUnwrap(handlerBody("settleDeviceOrientation", in: source))
+        XCTAssertFalse(device.contains("app.frame") || device.contains("appOrientation()"), "端末だけの口がアプリの窓を読んでいる")
+        if let window = rotate.range(of: "appOrientation()") {
+            XCTAssertLessThan(guardRange.lowerBound, window.lowerBound, "前面の確認は窓の読みより前")
+        }
+        XCTAssertFalse(rotate.contains("requireLiveApp()") || rotate.contains("requireApp()"),
+                       "回転はアプリの不在・セッション無しで断らない")
         let orientation = try XCTUnwrap(handlerBody("appOrientation", in: source))
         let check = try XCTUnwrap(orientation.range(of: "app.state == .runningForeground"),
                                   "appOrientation は窓を読む前に前面を確かめること")

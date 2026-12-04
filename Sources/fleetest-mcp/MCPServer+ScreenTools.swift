@@ -88,12 +88,22 @@ extension MCPServer {
         return await bottomBandPoint(frame: element.frame, driver: driver, args: args)
     }
 
+    /// 要素が丸ごと Android の下端の帯の中なら警告の文(寄せられない = 押し方は変えない。DSL の `bottomBandWholeAdvisory` と同じ判定)
+    func bottomBandWholeNote(frame: FTRect, driver: AppDriver, args: [String: Any]) async -> String {
+        guard let snapshot = lastSnapshots[Self.sessionKey(args)],
+              case .entirelyInBand(let top)? = await BottomGestureBandTap.placement(
+                  for: frame, screen: snapshot.screen, isAndroid: driver is AndroidDriver, driver: driver) else { return "" }
+        return Self.bottomBandWholeTouchNote(bandTopY: top)
+    }
+
     /// 枠を既に持っている呼び手(verifiedElement が位置を合わせ直した要素)用。画面の大きさ・上端の帯は直近の木から
     func bottomBandPoint(frame: FTRect, driver: AppDriver, args: [String: Any]) async -> (x: Double, y: Double, note: String)? {
         guard let snapshot = lastSnapshots[Self.sessionKey(args)] else { return nil }
-        if let y = await BottomGestureBandTap.tapY(for: frame, screen: snapshot.screen,
-                                                   isAndroid: driver is AndroidDriver, driver: driver) {
-            return (frame.centerX, y, Self.bottomBandTouchNote)
+        switch await BottomGestureBandTap.placement(for: frame, screen: snapshot.screen,
+                                                    isAndroid: driver is AndroidDriver, driver: driver) {
+        case .moved(let y)?: return (frame.centerX, y, Self.bottomBandTouchNote)
+        // 丸ごと帯の中は寄せない = ref で押す経路(撃つ前の守り)を残す。注記は呼び手が `bottomBandWholeTouchNote` で足す
+        case .entirelyInBand?, nil: break
         }
         if let y = TapTargetGeometry.topBandTapY(for: frame, safeAreaTop: snapshot.safeAreaTop, screen: snapshot.screen) {
             return (frame.centerX, y, Self.topBandTouchNote)
@@ -313,6 +323,13 @@ extension MCPServer {
     static let bottomBandTouchNote = " Its centre is inside the Android bottom gesture band (a touch there can go to"
         + " home / app switch), so the part of the element above the band was touched instead."
 
+    /// 要素が丸ごと帯の中で、寄せずに中心を押した警告(DSL は `StepExecutor.bottomBandWholeTapNote` で同じ事実を言う)
+    static func bottomBandWholeTouchNote(bandTopY: Double) -> String {
+        " The element lies entirely inside the Android bottom gesture band (y >= \(Int(saturating: bandTopY.rounded())) px) and its centre"
+            + " inside the band was touched: a touch there can be taken by the system back / home gesture."
+            + " Check the result of the touch, or bring the element above the band before touching it."
+    }
+
     /// 上端の帯(安全領域の上端 = ステータスバー・ノッチ)の寄せの注記。DSL は `StepExecutor.topBandTapNote` で同じ事実を言う
     static let topBandTouchNote = " Its centre is inside the top safe-area band (a touch there goes to the system status bar / notch,"
         + " not to the element), so the part of the element below the band was touched instead."
@@ -366,6 +383,12 @@ extension MCPServer {
             }
             let bandPoint = visiblePoint == nil && coverPart == nil
                 ? await bottomBandPoint(sessionRef: target.ref, driver: d, args: args) : nil
+            // 丸ごと下端の帯の中: 寄せられないので ref で押し、警告だけ言う(DSL の `bottomBandWholeAdvisory` と同じ判定)
+            var wholeBandNote = ""
+            if coverPart == nil, bandPoint == nil, visibleBandNote.isEmpty,
+               let element = lastSnapshots[Self.sessionKey(args)]?.elements.first(where: { $0.ref == target.ref }) {
+                wholeBandNote = await bottomBandWholeNote(frame: element.frame, driver: d, args: args)
+            }
             // キーボードが出たまま ScrollView の中を押すと React Native の既定では閉じるだけになりうる(判定は DSL と共有。MCP は閉じてから撃たない)
             let keyboardNote = lastSnapshots[Self.sessionKey(args)].flatMap { tree in
                 tree.elements.first(where: { $0.ref == target.ref }).map {
@@ -390,7 +413,7 @@ extension MCPServer {
             lastTapTargets[Self.sessionKey(args)] = treeBeforeTap?.first { $0.ref == target.ref }
             treesBeforeLastTap[Self.sessionKey(args)] = treeBeforeTap
             focusedBeforeLastTaps[Self.sessionKey(args)] = treeBeforeTap?.first { $0.focused == true }
-            return text(Self.tapRefLead(ref: ref, targetNote: (coverPart?.note ?? "") + target.note + keyboardNote
+            return text(Self.tapRefLead(ref: ref, targetNote: (coverPart?.note ?? "") + target.note + keyboardNote + wholeBandNote
                                             + ((visiblePoint != nil && visibleBandNote.isEmpty) || coverPart != nil
                                                ? suppressedTopBandWarning(ref: target.ref, args: args) : ""),
                                         visiblePoint: visiblePoint, bandNote: bandPoint?.note ?? "", visibleBandNote: visibleBandNote)

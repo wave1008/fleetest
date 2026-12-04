@@ -25,6 +25,8 @@ public final class BridgeClient: AppDriver, Sendable {
         var lastTapHitAreaMiss: TapHitAreaMiss?
         var lastTapDelivery: TapDelivery?
         var originalOrientation: FTOrientation?
+        /// 直近の rotate の応答の `unconfirmed`(`consumeRotationUnconfirmed` が読んで捨てる)
+        var rotationUnconfirmed: String?
         /// 撮り方(`screenshot`)。最初の1回に /status の multiDisplay で決めて使い回す(画面の枚数は機種で決まる)
         var screenCapture: ScreenCapture?
     }
@@ -1555,10 +1557,20 @@ public final class BridgeClient: AppDriver, Sendable {
         do {
             let response: RotateResponse = try await post(
                 "/rotate", body: RotateRequest(orientation: orientation), timeout: interactionTimeout)
+            mutable.withLock { $0.rotationUnconfirmed = response.unconfirmed }
             return response.orientation
         } catch {
             if capturedNow, !Self.keepsOriginalOrientation(afterRotateError: error) { originalOrientation = nil }
             throw error
+        }
+    }
+
+    /// 直近の `rotate(to:)` が「端末は回したがアプリの窓では確かめていない」と答えたときの理由(読んだら捨てる)
+    public func consumeRotationUnconfirmed() -> String? {
+        mutable.withLock { state in
+            let reason = state.rotationUnconfirmed
+            state.rotationUnconfirmed = nil
+            return reason
         }
     }
 

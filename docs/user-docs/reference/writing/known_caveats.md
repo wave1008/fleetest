@@ -141,6 +141,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Android `tapAppIcon` skips covered or cut-off icons](../commands/navigation.md#notes) — it taps only an icon whose centre is uncovered and whose frame is not cut at the list edge, and for another app it fails if the launcher stays in front.
 - [iOS `back()` after the app was stopped](../commands/navigation.md#notes) — after `terminateApp()`, `removeApp()` or `clearAppData()` it fails unsent, and in inapp-boost `tapAppIcon()` launches instead of tapping; start the app with `launchApp()` first.
 - [`rotateTo` follows the app's UI orientation](../commands/navigation.md#notes) — only `.portrait` and `.landscape` exist, with identical frames across OS and frameworks.
+- [On iOS, `rotateTo` does not fail while the app is stopped or the home screen is in front](../commands/navigation.md#notes) — only the device orientation is changed; whether the app's screen followed is not checked, and the step gets a note.
 - [`rotateTo` waits for the change](../commands/navigation.md#notes) — it returns only once the orientation has actually changed.
 - [Orientation reverts automatically](../commands/navigation.md#notes) — a scenario that rotates is restored at the end, with Android's auto-rotate setting too.
 - [The app must allow the orientation](../commands/navigation.md#notes) — otherwise it will not rotate; on Android a forbidden orientation fails right away naming the app's declaration.
@@ -243,7 +244,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`tap` waits for the target to be enabled](../commands/tap.md#notes) — up to `waitSeconds:` (5 s), then it taps anyway; skipped when the selector pins `enabled=false` or `waitSeconds: 0`.
 - [Appearance wait is short](../commands/tap.md#notes) — only about 0.7 s without `waitSeconds:`, so pass `waitSeconds: 5` or `waitForDisplay` for elements that appear late; `type` behaves the same.
 - [`tap` then `type` works](../commands/tap.md#notes) — on Android a container may not take focus, and `type` recovers by locating the single input inside; see `type`.
-- [Android bottom gesture band](../commands/tap.md#notes) — an element whose centre is in the gesture band is touched above it (note), so the OS cannot send the app to the background; an element wholly in the band is touched at its centre.
+- [Android bottom gesture band](../commands/tap.md#notes) — an element whose centre is in the gesture band is touched above it (note), so the OS cannot send the app to the background; an element wholly in the band is touched at its centre with a warning note (the touch can be taken by the system gesture; check the result).
 - [iOS in-app "real touch would land elsewhere" note](../commands/tap.md#notes) — the step stays green with `inapp-tap-outside-hit-area`, but the same tap can fail on the XCUITest bridge; check that the element is truly reachable.
 - [Coordinate taps are a last resort](../commands/tap.md#notes) — prefer a selector in scenarios you keep, because coordinates hit whatever is there after the layout moves.
 - [A SwiftUI link may look like an element in MCP but not in scenarios](../commands/tap.md#notes) — write `tap(element, linkText:)`.

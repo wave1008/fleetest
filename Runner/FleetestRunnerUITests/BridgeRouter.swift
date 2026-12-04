@@ -1450,9 +1450,9 @@ final class BridgeRouter {
     /// POST /rotate. See InAppBridge.handleRotate for why this polls (XCUIDevice's readback is
     /// immediate per PoC, but the shared budget/behavior stays symmetric across both iOS bridges).
     /// **No requireApp()**: rotation is device-level, not app-session-scoped (same as handleAppState).
-    /// **セッションがあるときは前面で生きていることを先に確かめる**(`requireForegroundAppForRotation`)——
-    /// 判定はアプリの窓を読むので、落ちた・背面のアプリで読むとランナーごと消える
-    /// (2026-09-19 負荷テスト: クラッシュ後の ft_rotate でブリッジが消え、以後 881 回「no running bridge」)
+    /// **セッションのアプリが前面にいないときは窓を読まず、端末の向きだけを変えて `unconfirmed` を返す**
+    /// (判定はアプリの窓を読むので、落ちた・背面のアプリで読むとランナーごと消える
+    /// = 2026-09-19 負荷テスト: クラッシュ後の ft_rotate でブリッジが消え、以後 881 回「no running bridge」)
     /// 折りたたみ機のヒンジ角を送る(セッション不要・端末の状態)。送れたことだけを返す ——
     /// 画面が切り替わったかはホストの FoldControl が devicectl で確かめる(ランナーは表示中の画面を知らない)
     private func handleHinge(_ body: Data) throws -> BridgeHTTPServer.Response {
@@ -1470,6 +1470,11 @@ final class BridgeRouter {
     /// アプリのセッションも前面も見ない・アプリの UI の向きは約束しない(`/rotate` と違う)。整定は XCUIDevice の読み返し。
     private func handleDeviceOrientation(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(RotateRequest.self, body)
+        return try settleDeviceOrientation(req, unconfirmed: nil)
+    }
+
+    /// 端末の向きだけを変えて XCUIDevice の読み返しで整定を待つ(アプリの窓は読まない)。`unconfirmed` は応答へそのまま載せる
+    private func settleDeviceOrientation(_ req: RotateRequest, unconfirmed: String?) throws -> BridgeHTTPServer.Response {
         let target: UIDeviceOrientation
         switch req.orientation {
         case .portrait: target = .portrait
@@ -1485,7 +1490,7 @@ final class BridgeRouter {
         }
         let deadline = Date().addingTimeInterval(RotationSettle.deadlineSeconds)
         while Date() < deadline {
-            if settled() { return .json(RotateResponse(orientation: req.orientation)) }
+            if settled() { return .json(RotateResponse(orientation: req.orientation, unconfirmed: unconfirmed)) }
             Thread.sleep(forTimeInterval: RotationSettle.pollIntervalSeconds)
         }
         throw BridgeError(422, "device orientation did not settle to \(req.orientation.rawValue) within "
@@ -1494,7 +1499,14 @@ final class BridgeRouter {
 
     private func handleRotate(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(RotateRequest.self, body)
-        if app != nil { _ = try requireForegroundAppForRotation() }
+        // **アプリが無い・前面にいないときは断らず、端末の向きだけを変える**(人はアプリが止まっていても裏にあっても端末を回せる。OI-545)。
+        // 窓は読めない(落ちた・背面のアプリの `frame` はランナーごと消す)ので、アプリの UI が従ったかは確かめていないと応答に載せる
+        // セッションが無い・SpringBoard を指している(inapp-boost でホストが付け直さなかったとき)も同じ: ホーム画面は横へ回らないので、
+        // 窓で待つと「app stayed portrait」の 422 になる
+        let sessionIsTheHomeScreen = sessionBundleID == "com.apple.springboard"
+        if app == nil || sessionIsTheHomeScreen || app?.state != .runningForeground {
+            return try settleDeviceOrientation(req, unconfirmed: RotateResponse.appNotInForegroundReason)
+        }
         // 契約は「アプリの UI が横になること」で物理方向は約束しない(FTOrientation の宣言を参照)
         // ので、`UIDeviceOrientation` と `UIInterfaceOrientation` の左右が逆であることは問題に
         // ならない —— どちらの landscape でも成功とする(読み側も左右をまとめている)
@@ -2092,19 +2104,6 @@ final class BridgeRouter {
                 + " runner down). Bring it back first (DSL: launchApp / MCP: ft_launch \(sessionBundleID ?? "<bundleId>") / CLI: fleetest launch \(sessionBundleID ?? "<bundleId>")"
                 + " — resume: true keeps its state), or point the session at what IS in front"
                 + " (MCP: ft_launch com.apple.springboard for the home screen)")
-        }
-        return app
-    }
-
-    /// **回転(/rotate)専用**の前面確認。判定にアプリの窓(`app.frame`)を読むので、ジェスチャ系と同じく
-    /// 落ちたアプリ(503 = requireLiveApp)・背面のアプリ(422)では撃たない
-    private func requireForegroundAppForRotation() throws -> XCUIApplication {
-        let app = try requireLiveApp()
-        guard app.state == .runningForeground else {
-            throw BridgeError(422, "the session's app (\(sessionBundleID ?? "?")) is not in the foreground,"
-                + " so it cannot be rotated (reading its window in this state takes the runner down)."
-                + " Bring it back first (DSL: launchApp / MCP: ft_launch \(sessionBundleID ?? "<bundleId>") / CLI: fleetest launch \(sessionBundleID ?? "<bundleId>")"
-                + " — resume: true keeps its state)")
         }
         return app
     }

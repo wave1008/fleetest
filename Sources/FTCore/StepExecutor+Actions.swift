@@ -95,7 +95,7 @@ extension StepExecutor {
         // 下で早期 return するので、ここで通さないと覆いを素通りする。①(シナリオ自身が
         // アラートを操作している)の判定は step.locator が要るので、locator を取らない
         // アクションでは②③(閉じる/待って落ちる)だけが働く = 正しい
-        // `rotateTo` は門から外す(OI-545。向きはアラートの上でも回せ、縦へ回すのが押せるようにする唯一の手)
+        // `rotateTo` は門から外す(向きはアラートの上でも回せ、縦へ回すのが押せるようにする唯一の手)
         if action != "rotateTo", let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
             return StepOutcome(status: blocked)
         }
@@ -1112,9 +1112,7 @@ extension StepExecutor {
             // keyboard と同じく座標に依らないので、この時点で載せてよい
             adviseTarget(OverlayWindowOcclusion.resolve(
                 reported: snapshot.overlayWindowFrames).advisory(for: element))
-            // 帯の下に見えている部分があれば撃つ点をそちらへ寄せる(下の bandClearedTap)ので、警告は寄せられないときだけ。
-            // **消すのは bandClearedTap で実際に寄せた枝だけ**: 寄せない枝(linkText・型ドライバの長押し・キーボードの見えている部分)は
-            // `bandAdvisoryIfNotCleared` で言う
+            // 帯の外に見えている部分があれば寄せる(bandClearedTap)ので警告は寄せられないときだけ。寄せない枝は `bandAdvisoryIfNotCleared`
             let topBandAdvisory = TapTargetGeometry.topSafeAreaAdvisory(
                 for: element, safeAreaTop: snapshot.safeAreaTop, screen: snapshot.screen)
             let topBandCanBeCleared = TapTargetGeometry.topBandTapY(
@@ -1145,7 +1143,7 @@ extension StepExecutor {
                 case .refuse(let message): return StepOutcome(status: failedWithoutKind(message))
                 case .part(let rect, let note):
                     let band = await bandClearedTap(for: rect, snapshot: snapshot)
-                    if band == nil { bandAdvisoryIfNotCleared() }
+                    if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: rect, screen: snapshot.screen)) }
                     let viaXCUITest = try await gestureWithFallback(phase: &phase) {
                         try await $0.press(x: rect.centerX, y: band?.y ?? rect.centerY, duration: hold)
                     }
@@ -1169,6 +1167,7 @@ extension StepExecutor {
                         try await actingDriver.press(x: element.frame.centerX, y: band.y, duration: hold)
                         driverFallback = Self.joinNotes(driverFallback, band.note)
                     } else {
+                        adviseTarget(await bottomBandWholeAdvisory(for: element.frame, screen: snapshot.screen))
                         try await RefExpectationScope.firing(element) {
                             try await actingDriver.press(ref: element.ref, duration: hold)
                         }
@@ -1301,15 +1300,15 @@ extension StepExecutor {
                 bandAdvisoryIfNotCleared()
                 try await actingDriver.tap(x: kbVisible.centerX, y: kbVisible.centerY)
             } else if let coverPart = coverVisiblePartTap {
-                let band = await bandClearedTap(for: coverPart, snapshot: snapshot)
-                if band == nil { bandAdvisoryIfNotCleared() }
+                let band = await bandClearedTap(for: coverPart, snapshot: snapshot)  // 帯の注記は押す枠・送った後で見る
+                if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: coverPart, screen: snapshot.screen)) }
                 try await actingDriver.tap(x: coverPart.centerX, y: band?.y ?? coverPart.centerY)
                 if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
             } else if let visible = Self.visibleTapRect(for: element, in: snapshot.elements,
                                                 inferring: step.containerInference ?? true,
                                                 scale: driver.pointScale) {
                 let band = await bandClearedTap(for: visible, snapshot: snapshot)
-                if band == nil { bandAdvisoryIfNotCleared() }
+                if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: visible, screen: snapshot.screen)) }
                 try await actingDriver.tap(x: visible.centerX, y: band?.y ?? visible.centerY)
                 driverFallback = Self.joinNotes(driverFallback,
                     "tapped the visible part (the reported frame's centre falls outside its container)")
@@ -1347,6 +1346,7 @@ extension StepExecutor {
                 if let refusal = drawnCoverRefusal(drawnCover, step: step) {
                     return StepOutcome(status: failedWithoutKind(refusal))
                 }
+                adviseTarget(await bottomBandWholeAdvisory(for: element.frame, screen: snapshot.screen))  // 送った後の枠で見る
                 do {
                     try await RefExpectationScope.firing(element) { try await actingDriver.tap(ref: element.ref) }
                     let pressedByActivate = actingDriver.lastTapDelivery == .activate

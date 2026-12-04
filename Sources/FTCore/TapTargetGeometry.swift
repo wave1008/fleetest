@@ -1443,7 +1443,7 @@ public enum TapTargetGeometry {
 
     /// `bottomEdgeClipLift` の送り量と、**見切れの原因の容器**(下端で見切れたと判定した祖先。注記が名指すのもこの容器)。
     /// 送る(ドラッグを置く)容器は呼び手がこれを使う: 最も近い送れる祖先(`ContainerGeometry.clippingContainer`)を使うと、入れ子の
-    /// 縦の一覧の中の横の棚(見切れて画面の下端に貼り付いた枠)を選び、覆いの矩形が容器の全部になってドラッグを置く場所が無かった(OI-551)
+    /// 縦の一覧の中の横の棚(見切れて画面の下端に貼り付いた枠)を選び、覆いの矩形が容器の全部になってドラッグを置く場所が無かった
     public static func bottomEdgeClip(_ element: ElementInfo, in elements: [ElementInfo]) -> (container: FTRect, jump: Double)? {
         guard let container = clippedAtContainerEdge(element, in: elements),
               isClippedAtBottomEdge(element, container: container) else { return nil }

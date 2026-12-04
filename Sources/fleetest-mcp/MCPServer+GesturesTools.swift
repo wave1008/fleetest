@@ -180,6 +180,15 @@ extension MCPServer {
         rotateStep.direction = settled.rawValue
         recordAction(InteractionLog.Entry(step: rotateStep, unresolved: nil,
                                           summary: "rotateTo .\(settled.rawValue)"), args: args)
+        // **アプリの窓で確かめられなかった回し**(アプリが止まっている・前面にいない): 端末は回したが、アプリの UI が従ったかは
+        // 言えない。背面・停止中のアプリの木は読みに行かない(DSL の rotateTo と同じ)。DSL と同じ事実(ランナーの理由)を言う
+        if let unconfirmed = rotateDriver.consumeRotationUnconfirmed() {
+            lastSnapshots[Self.sessionKey(args)] = nil  // 回転前の木と画面の控えを残さない(座標の判定が古い向きで引く)
+            knownScreens[Self.sessionKey(args)] = nil
+            return text("Rotated the device to \(settled.rawValue), but " + unconfirmed + ". No tree was read —"
+                + " launch the app (ft_launch) and take an ft_snapshot to see how its screen looks in \(settled.rawValue)"
+                + " (ft_rotate portrait to undo the rotation)")
+        }
         // **回転はツリーの座標系ごと変える**ので、覚えている木は必ず捨てる
         // (古い ref を残すと、次のタップが回転前の座標で撃たれる)
         //
@@ -507,6 +516,7 @@ extension MCPServer {
         // (`[17]` と返す)と食い違って読み手が取り違える(棚卸しで発覚)
         var doubleTapWhat: String
         var doubleTapNote = ""
+        var doubleTapWholeBandNote = ""
         var doubleTapSelector = ""
         var doubleTapResolvedRef: Int?
         if let ref = try Self.intArgument(args, "ref") {
@@ -529,6 +539,7 @@ extension MCPServer {
                     throw MCPError(message)
                 }
                 bandPoint = await bottomBandPoint(frame: element.frame, driver: doubleTapDriver, args: args)
+                if bandPoint == nil { doubleTapWholeBandNote = await bottomBandWholeNote(frame: element.frame, driver: doubleTapDriver, args: args) }
             case .refuse(let message): throw MCPError(message)
             case .part(let x, let y, let note): coverPart = (x, y, note)
             }
@@ -557,7 +568,7 @@ extension MCPServer {
         try await doubleTapDriver.doubleTap(x: doubleTapPoint.x, y: doubleTapPoint.y)
         recordInteraction(action: "doubleTap", resolvedRef: doubleTapResolvedRef, args: args,
                           coordinate: doubleTapResolvedRef == nil ? doubleTapPoint : nil)
-        return text("double tap \(doubleTapWhat) done.\(doubleTapNote)\(doubleTapSelector)"
+        return text("double tap \(doubleTapWhat) done.\(doubleTapNote)\(doubleTapWholeBandNote)\(doubleTapSelector)"
             + changedHintOnce(args)
             + iosModeHint("Compose Multiplatform", frameworkKey: .compose, "double tap", args: args)
             + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
@@ -969,6 +980,7 @@ extension MCPServer {
             let pressTarget = try await verifiedRef(ref, driver: pressDriver, args: args, operation: "long press")
             // pressTarget.ref はセッション ref。ブリッジへ渡す直前にだけ native へ戻す。帯の中なら ft_tap と同じく座標で
             var bandPoint: (x: Double, y: Double, note: String)?
+            var pressWholeBandNote = ""
             var coverPart: (x: Double, y: Double, note: String)?
             if let tree = lastSnapshots[Self.sessionKey(args)],
                let element = tree.elements.first(where: { $0.ref == pressTarget.ref }) {
@@ -984,6 +996,7 @@ extension MCPServer {
                     if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
                                                                      driver: pressDriver, args: args) { throw MCPError(message) }
                     bandPoint = await bottomBandPoint(frame: element.frame, driver: pressDriver, args: args)
+                    if bandPoint == nil { pressWholeBandNote = await bottomBandWholeNote(frame: element.frame, driver: pressDriver, args: args) }
                 case .refuse(let message): throw MCPError(message)
                 case .part(let x, let y, let note): coverPart = (x, y, note)
                 }
@@ -1002,7 +1015,7 @@ extension MCPServer {
             // 長押しも ft_gesture と同じく、操作の後に前面を確かめる(画面の端での長押しがシェード・ホームに取られうる)
             let pressLeftAppNote = await leftAppAfterGestureNote(pressDriver, args: args, alreadyWarned: false)
             return text("press [\(ref)] done.\(pressTarget.note)"
-                + (bandPoint?.note ?? "") + (coverPart?.note ?? "")
+                + (bandPoint?.note ?? "") + pressWholeBandNote + (coverPart?.note ?? "")
                 + (coverPart != nil ? suppressedTopBandWarning(ref: pressTarget.ref, args: args) : "")
                 + pressLeftAppNote
                 + reproductionNote(resolvedRef: pressTarget.ref, args: args)

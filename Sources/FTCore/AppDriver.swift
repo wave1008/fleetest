@@ -291,6 +291,10 @@ public protocol AppDriver {
     /// scenario, if any (no-op — no round trip — if rotate was never called). Called unconditionally
     /// at scenario end. **Protocol requirement** (same reasoning as above).
     func restoreOrientationIfNeeded() async throws
+    /// 直近の `rotate(to:)` が「端末は回したが、アプリの窓で向きを確かめていない」と答えたときの理由(英文)。読んだら捨てる。
+    /// iOS の XCUITest ランナーが、セッションのアプリが前面にいない間に回したときだけ答える(`RotateResponse.unconfirmed`)。
+    /// **プロトコル要件として宣言すること**、包むドライバは必ず素通しする
+    func consumeRotationUnconfirmed() -> String?
     /// 折りたたみ機のヒンジ角(`FoldControl.degreesRange`)を送る。送れたことだけを返し、画面の切り替わりは
     /// `FoldControl.apply` が確かめる。**既定は 501**(折りたたみを送れないドライバ)。
     /// **プロトコル要件として宣言すること**、包むドライバは必ず素通しする
@@ -943,6 +947,8 @@ public extension AppDriver {
     }
 
     func restoreOrientationIfNeeded() async throws {}
+
+    func consumeRotationUnconfirmed() -> String? { nil }
 
     func setHingeAngle(degrees: Double) async throws {
         throw DriverError.badResponse(status: 501, body: "This driver cannot fold or unfold the device")

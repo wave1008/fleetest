@@ -27,7 +27,7 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-545・OI-551 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 25 | OI-497・OI-498・OI-501・OI-502・OI-503・OI-505・OI-506・OI-507・OI-509・OI-526・OI-528・OI-529・OI-530・OI-532・OI-535・OI-536・OI-537・OI-539・OI-540・OI-552・OI-553・OI-554・OI-555・OI-556・OI-557 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483・OI-500・OI-504・OI-524・OI-542 |
@@ -37,41 +37,9 @@
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
-
-
-
-
 ## 着手可
 
-### OI-545 iOS の `rotateTo` が、アプリが動いていない・前面にいない・登録済みのシステムアラートが横向きで押せない間に断られて赤になる(人はどの状態でも端末を回せる)
-- 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
-- 属性: 着手可
-- 運用: 回避可 — `launchApp()` / `tapAppIcon()` を先に置く・シナリオの冒頭の `rotateTo` の前に起動する。シナリオの冒頭に `rotateTo` を置くと、前のシナリオがアプリを止めて終わったかで合否が割れる(LPT の並び順で変わる)
-- 優先度: 中 — 誤った失敗・順序依存(同じ書き方が前のシナリオの終わり方で赤になる)・iOS と Android で倒す向きが割れている
-
-出典: 探索 2026-12-04 の r3-imax F1・F2
-- 観測: iOS(M1Max・inapp-boost・DSL)・E2E-iOS・E2E-Flutter。①アプリが動いていない間(止めた後 3/3(SwiftUI 2・Flutter 1)・home の後 2/2・前のシナリオの止めた状態を引き継いだ冒頭 3/3): `terminateApp(); rotateTo(.portrait)` が「The driver returned an error (503): the target app (com.ftester.e2e.ios) is not running, so it cannot be driven …」・`home()` の後の `rotateTo(.portrait)` が「The app under test is not in the foreground … a person could not either」。冒頭が `condition { iosAlertHandler(…); rotateTo(.portrait); clearAppData() … }` のシナリオ(S0020・S0030・S0090)は、前の S0010 がアプリを止めて終わったため全部赤「the app com.ftester.e2e.ios is not running (it crashed or exited) … not relaunched here」(このシナリオはアプリを起こしていない・落ちてもいない = 「crashed or exited」は事実と違う)。対照: 同じ書き方でも前のシナリオがアプリを動かしたまま終わった run では全部緑。止めた後の `home()`・`appSwitcher()`・`setTextSize(.extraLarge)`・`setAppearance(.dark)` は緑(4/4)= アプリの不在で断られる端末の操作は回転だけ ②登録した `iosAlertHandler` が横向きで押せないアラートが出ている間は、`rotateTo(.portrait)`(押せるようになる唯一の手)が「None of the registered iosAlertHandler entries … matched a button on it」で赤(3/3・durationMs 約 6.9 秒・actionMs 0 = 回していない)。対照: 登録の無い同じ流れ(横でアラート → `rotateTo(.portrait)` → `tap("許可しない")`)は 1/1 緑・縦の同じ登録は緑
-- 材料(コードで観測): ①の2つ目の文は `Sources/FTBridgeClient/AppAttachDriver.swift:111-115` の `appGoneMessage`(`refuseIfAppGone` が launchctl でアプリの不在を確かめて撃たずに投げる文)。`rotateTo` は `StepExecutor+DirectActions.swift:56-58` で `typeDriver ?? driver` の rotate を呼び、iOS は XCUITest ブリッジの付け直し(`AppAttachDriver`)を通るので、アプリの不在で回転ごと断られる。同 :59-66 の Android の分岐には「止めたまま回すこと自体は正しい = 断らない」とある ②`StepExecutor+Actions.swift:98` の `waitOutSystemUI` は「どのアクションも撃たない」として全アクションの前に置かれ、`rotateTo` の分岐(同 :125-128)はその後ろ。`StepExecutor+SystemUIWait.swift:35-56` は登録がある間 `isCovered` なら①(ロケータがアラートの中の要素に一致)か②(閉じる)でしか抜けず、`rotateTo` はロケータを持たないので期限で `SystemUIGate.failureMessage`(「一致しない」)を返す。横向きで②の押しが効かないのは 「横向きのシステムアラートのボタン」(12/4 に直した)(MN-66.6)の制約
-- 次の一手: `rotateTo` を、アプリの不在・前面外・システムアラートの門から外す(端末の向きはアプリを触らない操作。Android と同じ)。外せない理由があるなら、失敗文を「前のシナリオがアプリを止めて終わった」と言い、「crashed or exited」と言わない。陽性対照は E2E-iOS の `terminateApp(); rotateTo(.portrait)`・`home(); rotateTo(.portrait)`・横向きの登録アラート + `rotateTo(.portrait)`(直しを外した版で赤を確かめる)。DR-260 付近の「起動し直さない」門の対象に回転が入っている経緯を先に読む
-- 関係: 「横向きのシステムアラートのボタン」(12/4 に直した)
-- 直しの経過(2026-12-04): 登録済みのシステムアラートの門から `rotateTo` を外した(横向きの権限アラートで縦へ戻せる)。アプリ不在・前面外の断りは据え置き: iOS の回転は `AppAttachDriver.rotate` → `ensureAttached` の activate で対象アプリを付け直し(`home()` の後に撃つと背面のアプリを黙って前面へ戻して ✅ になった = 34 周目)、ランナーの `handleRotate` も前面のアプリの窓を読むので、外すにはランナーの改修(ブリッジの版上げ)が要る。断りの文は「crashed or exited」と決めつけず「it was not launched in this scenario, or it crashed or exited」と言うようにした
-
-### OI-551 入れ子(縦の一覧の中の横の棚)で、下端で見切れたカードを押す前に送る直し(88e2aea83)が、送り先に内側の横の棚(見切れて画面の下端に貼り付いた枠)を選んで「no-drag-area」で諦め、見えている細い帯の中心を押す(Flutter はその帯が丸ごとジェスチャの帯の中)
-- 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
-- 属性: 着手可
-- 運用: 合否に響かない — この回は緑(押した結果は正しかった)。Flutter はジェスチャの帯の中を押すが、帯の注記・断りが出ない
-- 優先度: 低 — 直しが効かない形・押す点がジェスチャの帯の中(合否は緑)
-
-出典: 探索 2026-12-04 の r3-aultra F2
-- 観測: M1Ultra の Pixel 10 Pro(Android 17)-03(CMP)・-01(Flutter)・E2EY 入れ子スクロール(A1)・縦向き・DSL。CMP 5/5(同じ run の3段 + 別の run の `#card_9_00`・`#card_9_01` 各 1/1。全部 `no-drag-area`・容器 `0,2599 1280x185`)・Flutter 3/3(`#card_9_00` 2回・`#card_9_01` 1回。見えている 86px・`no-drag-area`・帯の中を押して ✅)・RN・View は探索が全体の見える位置で止まり出ない(各 1/1)。`tap("#nav_nested", scroll: .down)` → `tap("#card_9_00", scroll: .down)` ✅(探索は棚 9 を画面の下端で見切れた位置で止める)→ 注記「the target is cut off at the bottom edge of #list_nested — only 185 of its height is drawn (px); its visible centre was tapped, but … may have landed on that padding … Scroll it fully into view first」。CMP はさらに `scrollToRightEdge(scrollFrame: "#shelf_9")` の後の `tap("#card_9_14")`・`scrollToLeftEdge` の後の `tap("#card_9_00")` も同じ注記で送らずに押す。Flutter は `container: 0,2770 1280x86`・`targetFrame: 48,2770 420x86`・`jump: 286`・`no-drag-area` = 見えている 86px は全部 y ≥ 2760(続く `scrollToRightEdge(scrollFrame: "#shelf_9")` は「the swipe for the scroll lies inside the Android bottom gesture band (y >= 2760) … nothing was sent」で断った = 帯の境は 2760)。それでもカードの tap は帯の中の中心(y≈2813)へ撃って ✅・ジェスチャの帯の注記も付かない(同じ run の `#btn_bottom_b` は「touched the part of the element above the Android bottom gesture band」と言っている)
-- 材料(trace・コードで観測): trace の stage `keyboard-cover-lift`: CMP は `container: 0,2599 1280x185`・`containerIsOwn: true`・`coverKind: bottom-edge-clip`・`coverFrame: 0,2599 1280x185`・`jump: 187`・`outcome: no-drag-area`(3段とも同じ)。この容器は見切れた `#shelf_9`(横の棚)自身の枠で、送りが要るのは外側の `#list_nested`(探索の trace の container `0,468 1280x2316`)。覆いの矩形が容器の全部なので、ドラッグを置く場所が無い。送り先は `StepExecutor+KeyboardCover.swift:161-163` の `ContainerGeometry.clippingContainer(of: current…)`(最も近い送れる祖先)、見切れの判定は `TapTargetGeometry.bottomEdgeClipLift` → `clippedAtContainerEdge`(注記の名指し = `#list_nested`)で、判定と送り先が別の容器を見ている。帯の注記が付かないのは `BottomGestureBandTap.tapY`(`Sources/FTCore/BottomGestureBandTap.swift:29-35`)が「要素が帯より上に出ていない = 寄せられない」ときは nil を返し、注記も断りも無いまま中心(帯の中)を押す作りのため
-- 次の一手: ①見切れの送りは、見切れの原因の容器(注記が名指した `#list_nested`)を送る(判定と送り先で同じ容器を使う)。②送れないとき、帯の中の点を撃つ前に帯の注記・断りの規則(他の押す操作と同じ)を通す(`BottomGestureBandTap.tapY` が nil のときの扱い)。陽性対照は E2EY の入れ子の `#card_9_00` / `#card_9_01`(CMP 5/5・Flutter 3/3)
-- 関係: 88e2aea83(下端の見切れは送ってから押す)の取りこぼし
-
 ## 要測定
-- 直しの経過(2026-12-04): ①を直した(見切れの原因の容器を `TapTargetGeometry.bottomEdgeClip` が返し、送る先に同じ容器を使う)。②(送れないとき帯の中の点を撃つ前の注記・断り)は据え置き: 他の押す操作にも「要素が丸ごとジェスチャの帯の中」の注記・断りの規則が無く、新しい検知になる(入れるなら警告から)
 
 ### OI-497 Android(CMP)の横ページャの探索の失敗文が「払い戻した」「端に着いていない・maxSwipes を上げよ」と言うが、端のページ(page=4)のまま
 - 状態: 再現済み

@@ -296,6 +296,13 @@ final class FakeAppDriver: AppDriver {
         log.entries.append("\(name).swipe")
     }
 
+    /// `consumeRotationUnconfirmed` の答え(読んだら捨てる)。既定 nil = アプリの窓で確かめた
+    var rotationUnconfirmed: String?
+    func consumeRotationUnconfirmed() -> String? {
+        defer { rotationUnconfirmed = nil }
+        return rotationUnconfirmed
+    }
+
     func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
         if let rotateError {
             log.entries.append("\(name).rotate(throws)")

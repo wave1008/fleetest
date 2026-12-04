@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 331
+    public static let bridgeProtocolVersion = 332
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -1264,9 +1264,16 @@ public struct HingeRequest: Codable {
 
 /// Response to POST /rotate. Only sent on success (settled within budget) — `orientation` always
 /// equals the requested one. Timeout is a 422 ErrorResponse instead (never a silent partial success).
+/// `unconfirmed`: 向きは変えたがアプリの窓で確かめていない理由(英文。ランナーがアプリの前面外で回したときだけ)。**欄が無い = 窓で確かめた**(DR-75)
 public struct RotateResponse: Codable {
     public var orientation: FTOrientation
-    public init(orientation: FTOrientation) { self.orientation = orientation }
+    public var unconfirmed: String?
+    public init(orientation: FTOrientation, unconfirmed: String? = nil) { self.orientation = orientation; self.unconfirmed = unconfirmed }
+    /// ランナーが載せる理由と注記の文(DSL・MCP が同じ事実を言う)の定義元
+    public static let appNotInForegroundReason = "the app under test was not in the foreground, so whether its UI followed the rotation was not checked"
+    public static func unconfirmedNote(_ reason: String) -> String {
+        "the device was rotated, but \(reason)"
+    }
 }
 
 /// Settle-poll budget shared by the in-app and XCUITest bridges' POST /rotate (Android is

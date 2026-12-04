@@ -64,6 +64,13 @@ extension StepExecutor {
                 + " is another one. " + StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand)
                 + " before rotating if the rotation is meant for it"))
         }
+        // **アプリの窓で確かめられなかった回し**(アプリが止まっている・前面にいない): 端末は回したが、アプリの UI が従ったかは
+        // ドライバも言えない。木を読みに行かない(背面・停止中のアプリの読みは待ちの上限まで返らない)ので、向きの確認と整定の待ちは
+        // 飛ばし、事実だけを注記に残す(失敗にしない = 人も端末は回せる)
+        if let unconfirmed = rotator.consumeRotationUnconfirmed() {
+            phase.actionMs += Self.ms(clock.now - start)
+            return StepOutcome(status: .passed, driverFallback: RotateResponse.unconfirmedNote(unconfirmed))
+        }
         var matched = await verifyOrientation(orientation)
         if !matched {
             // 撃ち直してよい: 向きの変更は冪等(同じ向きへの要求を重ねても二重に効かない = 送信・購入のような
@@ -750,9 +757,24 @@ extension StepExecutor {
     public static let bottomBandTapNote = "touched the part of the element above the Android bottom gesture band"
         + " (its centre is inside the band, where a touch can go to home / app switch)"
 
+    /// 要素が丸ごと下端のジェスチャ帯の中にあり、寄せずに中心を押したときの注記(警告。断らない)
+    static func bottomBandWholeTapNote(bandTopY: Double) -> String {
+        "the element lies entirely inside the Android bottom gesture band (y >= \(Int(saturating: bandTopY.rounded())) px)"
+            + " and its centre inside the band was touched: a touch there can be taken by the system back / home gesture."
+            + " Check the result of the touch, or bring the element above the band before touching it"
+    }
+
     /// 押す点を下端のジェスチャ帯の外へ寄せた y(寄せなければ nil)。判定は `BottomGestureBandTap`(MCP と共有)
     func bottomBandTapY(for frame: FTRect, screen: FTRect) async -> Double? {
         await BottomGestureBandTap.tapY(for: frame, screen: screen, isAndroid: isAndroid, driver: driver)
+    }
+
+    /// 要素が丸ごと下端の帯の中なら警告の注記(寄せられない = 押し方は変えない。ref で押す経路の撃つ前の守りを残すため、
+    /// `bandClearedTap` には載せず呼び手が注記として足す)
+    func bottomBandWholeAdvisory(for frame: FTRect, screen: FTRect) async -> String? {
+        guard case .entirelyInBand(let top)? = await BottomGestureBandTap.placement(
+            for: frame, screen: screen, isAndroid: isAndroid, driver: driver) else { return nil }
+        return Self.bottomBandWholeTapNote(bandTopY: top)
     }
 
     // ピンチ・ダブルタップ・相対ドラッグ(斜め可)の**対象未指定版** = 画面全体を対象にする。

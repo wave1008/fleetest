@@ -164,6 +164,7 @@ public final class ActionCountingDriver: AppDriver {
     }
     public func stopResponseObservation() async throws { try await base.stopResponseObservation() }
     public func restoreOrientationIfNeeded() async throws { try await base.restoreOrientationIfNeeded() }
+    public func consumeRotationUnconfirmed() -> String? { base.consumeRotationUnconfirmed() }
     public func foldObservation() async -> FoldObservation? { await base.foldObservation() }
     public func continueAfterFold() async { await base.continueAfterFold() }
     public func screenshot() async throws -> Data { try await base.screenshot() }

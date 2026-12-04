@@ -333,6 +333,7 @@ public final class SessionRecoveryDriver: AppDriver {
     public func restoreOrientationIfNeeded() async throws {
         try await withRecovery { try await base.restoreOrientationIfNeeded() }
     }
+    public func consumeRotationUnconfirmed() -> String? { base.consumeRotationUnconfirmed() }
     /// セッション不要(端末の状態)なので回復を挟まない(home と同じ)
     public func setHingeAngle(degrees: Double) async throws { try await base.setHingeAngle(degrees: degrees) }
     public func foldObservation() async -> FoldObservation? { await base.foldObservation() }

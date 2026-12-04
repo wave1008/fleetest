@@ -79,6 +79,7 @@ extension StepExecutor {
         let band = await bandClearedTap(for: rect, snapshot: snapshot)
         if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
         else if topBandCanBeCleared { adviseTarget(topBandAdvisory) }  // 寄せたのは element.frame 基準の見込み。実際の点が寄らなければ言う
+        if band == nil { adviseTarget(await bottomBandWholeAdvisory(for: rect, screen: snapshot.screen)) }  // 送った後・指を置く枠で見る
         // **指を置く前に OCR のコンパイルを済ませる**: ブロックの最初の可視性検証がコンパイルを待つと(実測 12 秒)、
         // その間に指が離れて押している間だけ出る部品が消える。occlusionFlip と同じ条件で待つ
         // (詰まった読みがある間は待たない)。待った時間は可視性検証の内訳へ入れる

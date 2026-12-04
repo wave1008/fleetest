@@ -226,8 +226,9 @@ extension StepExecutor {
         return owner != appUnderTest
     }
 
-    /// アプリスイッチャーの間も撃つステップ(アプリを読まず触らない)。**rotateTo を入れない**: iOS の回転は XCUITest のセッションを
-    /// 対象アプリへ付け直す(`AppAttachDriver.rotate` → `ensureAttached` の activate)ので、home() の後に撃つと背面のアプリを黙って
-    /// 前面へ戻して ✅ だった(34周目 ilocal F1 2/2・後続の tap / exist も緑)
-    static let runsWithoutTheApp: Set<String> = ["waitForSettle", "holdEnd", "fold", "unfold", "hinge"]
+    /// アプリスイッチャーの間も・止まっている間も・背面にある間も撃つステップ(アプリを読まず触らない = 端末の操作)。
+    /// **`rotateTo` を入れる**: iOS の回転は、対象アプリが前面にいないと `AppAttachDriver.rotate` が付け直さずランナーの
+    /// 端末の向きだけを変える口を撃つ(`home()` の後に付け直すと背面のアプリを黙って前面へ戻して ✅ だった = 34周目 ilocal F1)。
+    /// アプリの窓で確かめていないことは応答の `unconfirmed` が注記に残す
+    static let runsWithoutTheApp: Set<String> = ["waitForSettle", "holdEnd", "fold", "unfold", "hinge", "rotateTo"]
 }

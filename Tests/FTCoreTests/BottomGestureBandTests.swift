@@ -117,6 +117,41 @@ final class BottomGestureBandTests: XCTestCase {
                       "\(String(describing: outcome.driverFallback))")
     }
 
+    /// 帯は 700〜(bottom 100)。丸ごと帯の中 → .entirelyInBand・一部が帯の上 → .moved・帯より上 → nil・iOS は対象外
+    func testPlacementDistinguishesEntirelyInBandFromMovedFromAbove() async {
+        let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+        let driver = bandDriver([])
+        let whole = FTRect(x: 0, y: 710, width: 400, height: 60)
+        let wholeAt = await BottomGestureBandTap.placement(for: whole, screen: screen, isAndroid: true, driver: driver)
+        XCTAssertEqual(wholeAt, .entirelyInBand(bandTopY: 700))
+        let tapY = await BottomGestureBandTap.tapY(for: whole, screen: screen, isAndroid: true, driver: driver)
+        XCTAssertNil(tapY)
+        let partial = FTRect(x: 0, y: 680, width: 400, height: 40)
+        let partialAt = await BottomGestureBandTap.placement(for: partial, screen: screen, isAndroid: true, driver: driver)
+        XCTAssertEqual(partialAt, .moved(y: 690))
+        let above = FTRect(x: 0, y: 600, width: 400, height: 40)
+        let aboveAt = await BottomGestureBandTap.placement(for: above, screen: screen, isAndroid: true, driver: driver)
+        XCTAssertNil(aboveAt)
+        let iosAt = await BottomGestureBandTap.placement(for: whole, screen: screen, isAndroid: false, driver: driver)
+        XCTAssertNil(iosAt)
+    }
+
+    /// 丸ごと帯の中は寄せられない = ref で押す経路(撃つ前の守り)のまま、警告の注記だけ足す
+    func testTapOnAnElementEntirelyInTheBandStaysOnTheRefWithAWarningNote() async throws {
+        let primary = bandDriver([element(1, "deep", FTRect(x: 0, y: 710, width: 400, height: 60))])
+        let outcome = await StepExecutor(driver: primary, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "deep")))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(primary.coordinateTaps.isEmpty, "座標で押した: \(primary.coordinateTaps)")
+        XCTAssertTrue(primary.log.entries.contains("primary.tap(ref:1)"), "\(primary.log.entries)")
+        XCTAssertTrue(outcome.driverFallback?.contains("entirely inside the Android bottom gesture band (y >= 700 px)") == true,
+                      "\(String(describing: outcome.driverFallback))")
+        let ios = bandDriver([element(1, "deep", FTRect(x: 0, y: 710, width: 400, height: 60))])
+        let iosOutcome = await StepExecutor(driver: ios, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "deep")))
+        XCTAssertFalse(iosOutcome.driverFallback?.contains("bottom gesture band") == true)
+    }
+
     func testTapAboveTheBandStaysOnTheRefAndIOSIsUntouched() async throws {
         let primary = bandDriver([element(1, "row", FTRect(x: 0, y: 600, width: 400, height: 40))])
         _ = await StepExecutor(driver: primary, isAndroid: true, tunables: RunTunables())

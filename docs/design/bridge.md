@@ -208,8 +208,10 @@ SpringBoard は system shell なので背面に回らず、`requireForegroundApp
 in-app のまま回し、実際に回る(同じ2機種で実測)。in-app が 501 で断った回は元の向きの控えを捨てる(`BridgeClient.keepsOriginalOrientation`。
 残すと終端の戻しが in-app へ撃って同じ 501 を出す)。inapp-boost モードはこの 501 だけで XCUITest ブリッジへ回し
 (`StepExecutor.executeDirectRotateTo`・ライブ操作は `HybridFallbackDriver`)、422 は回さない。Android は adb(`AndroidDriver`)で直接行うためルートを持たない。XCUITest ランナーは判定に
-アプリの窓を読むので、**セッションのアプリが落ちていれば 503・背面なら 422 で撃たずに断る**
-(`requireForegroundAppForRotation`。読むと XCTest が Tear Down してランナーごと消える。v118)。
+アプリの窓を読むので、**セッションのアプリが無い・落ちている・背面にいるときは窓を読まず、端末の向きだけを変える**
+(読むと XCTest が Tear Down してランナーごと消える。v118 は 503・422 で断っていたが、人はアプリが止まっていても裏にあっても端末を回せるので
+v332 で改めた)。応答の `unconfirmed`(アプリの窓で確かめていない理由)がそれを言い、ホストは `AppDriver.consumeRotationUnconfirmed` で
+読んでステップの注記・`ft_rotate` の文にする。ホストの `AppAttachDriver.rotate` は前面にいないと確かめたら付け直さずこの口を撃つ。
 
 **回転の契約は「アプリの UI がその向きになること」**(DR-66)。デバイスがどう
 傾いているかではない —— テストが観測できる frame と画面サイズは、iOS も Android も、

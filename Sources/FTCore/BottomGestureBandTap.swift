@@ -26,12 +26,29 @@ public enum BottomGestureBandTap {
         y >= screen.y + screen.height - maxBandHeightPx(pointScale: pointScale)
     }
 
-    /// 押す y。寄せない(iOS・中心が帯の外・帯の幅 0)・寄せられない(要素が帯より上に出ていない)なら nil。
-    /// `driver.pointScale` は px/dp(Android の木は px)
-    public static func tapY(for frame: FTRect, screen: FTRect, isAndroid: Bool, driver: AppDriver) async -> Double? {
+    /// 押す点の帯に対する扱い
+    public enum Placement: Equatable {
+        /// 要素の帯より上に出ている部分の中心 y へ寄せる
+        case moved(y: Double)
+        /// 要素が丸ごと帯の中(寄せ先が無い = 中心を押す)。呼び手は注記だけ付ける(断らない)
+        case entirelyInBand(bandTopY: Double)
+    }
+
+    /// 中心が帯の中にあるときの扱い。帯の外・iOS・帯の幅 0 は nil。`driver.pointScale` は px/dp(Android の木は px)
+    public static func placement(for frame: FTRect, screen: FTRect, isAndroid: Bool, driver: AppDriver) async -> Placement? {
         guard isAndroid,
               mayLieInBand(y: frame.centerY, screen: screen, pointScale: driver.pointScale),
               let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return nil }
-        return ScrollGeometry.tapYClearingBottomGestureBand(frame: frame, viewport: screen, bottom: band.bottom)
+        if let y = ScrollGeometry.tapYClearingBottomGestureBand(frame: frame, viewport: screen, bottom: band.bottom) {
+            return .moved(y: y)
+        }
+        let limit = screen.y + screen.height - band.bottom
+        return frame.centerY >= limit ? .entirelyInBand(bandTopY: limit) : nil
+    }
+
+    /// 押す y。寄せない(iOS・中心が帯の外・帯の幅 0)・寄せられない(要素が丸ごと帯の中 = `placement` が `.entirelyInBand`)なら nil
+    public static func tapY(for frame: FTRect, screen: FTRect, isAndroid: Bool, driver: AppDriver) async -> Double? {
+        if case .moved(let y)? = await placement(for: frame, screen: screen, isAndroid: isAndroid, driver: driver) { return y }
+        return nil
     }
 }

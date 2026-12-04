@@ -9,7 +9,7 @@
 | 関数 | 説明 |
 |---|---|
 | `exist(selector, requireVisible:, waitSeconds:, scroll:, maxSwipes:)` | 存在検証です。マッチした要素を返すので、text・value・id の検証をチェーンできます。既定では(実行プロファイルの `fmTextVisibilityCheck` と `ocrTextVisibilityCheck` のどちらか一方でも `true` なら)、実際に見えていることも確認します。 |
-| `notExist(selector, waitSeconds:, scroll:, maxSwipes:)` | 要素が消えるまで待ちます(初回で不在なら即成功)。`scroll:` を指定すると、その方向へスクロールしながら探し、見つかった時点で不在検証を失敗させます。動いた末にスクロール領域の端まで探して見つからなければ、通常どおり現在のビューポートでの消滅待ちに進みます。探索が「見ていない」と言える形は `absence not verified` で失敗します(同じ向きに動くスクロール領域が複数あり1つしか探していない = 正しい領域を `scrollFrame:` で名指します・画面の大きさが変わった・モーダルで探索が止まった)。`maxSwipes:` を使い切って端に着かなかった・読みの間で中身が入れ替わった・`scrollFrame:` なしの払いが1度も動かなかった(中身が画面に収まるのか、ページャの外を払ったのかを見分けられない)場合は失敗にせず、払った範囲だけで確かめたという注記を付けて進みます(端まで確かめるなら `maxSwipes:` を上げるか `scrollFrame:` で名指します)。 |
+| `notExist(selector, waitSeconds:, scroll:, maxSwipes:)` | 要素が消えるまで待ちます(初回で不在なら即成功)。`scroll:` を指定すると、その方向へスクロールしながら探し、見つかった時点で不在検証を失敗させます。動いた末にスクロール領域の端まで探して見つからなければ、通常どおり現在のビューポートでの消滅待ちに進みます。探索が「見ていない」と言える形は `absence not verified` で失敗します(同じ向きに動くスクロール領域が複数あり1つしか探していない = 正しい領域を `scrollFrame:` で指定します・画面の大きさが変わった・モーダルで探索が止まった)。`maxSwipes:` を使い切って端に着かなかった・読みの間で中身が入れ替わった・`scrollFrame:` なしのスワイプが1度も動かなかった(中身が画面に収まるのか、ページャの外をスワイプしたのかを見分けられない)場合は失敗にせず、スワイプした範囲だけで確かめたという注記を付けて進みます(端まで確かめるなら `maxSwipes:` を上げるか `scrollFrame:` で指定します)。 |
 | `countIs(selector, count, waitSeconds:)` | ツリー上の候補件数を検証します。可視性は見ません。`\|\|` は和集合の総数(重複は1度だけ)。ラベルで数えるときは型で絞ってください(例: `.button&&追加` — ボタンと内側のラベルは別要素として両方マッチするため)。 |
 | `exist(selector, scroll: .noScroll)` | `withScrollDown` / `withScrollUp` / `withScrollRight` / `withScrollLeft` ブロックの内側でも、現在の画面だけで存在検証します。 |
 

@@ -120,8 +120,7 @@ final class RecordingStubServer: @unchecked Sendable {
 
 final class AppAttachDriverAttachTests: XCTestCase {
 
-    /// **動いていない対象アプリを activate で起こさない**(起こしたアプリには in-app ブリッジが載らず、操作は ✅ のまま後続が全部届かない =
-    /// `terminateApp()` → `rotateTo()` で観測)。断るときは /session を撃たず、操作も撃たない
+    /// **動いていない対象アプリを activate で起こさない**(起こしたアプリには in-app ブリッジが載らず、操作は ✅ のまま後続が全部届かない)。断るときは /session を撃たず、操作も撃たない
     func testDoesNotActivateAnAppThatIsNotRunning() async throws {
         let stub = try RecordingStubServer()
         defer { stub.stop() }
@@ -129,8 +128,8 @@ final class AppAttachDriverAttachTests: XCTestCase {
                                      bundleID: "com.example.target", physicalUDID: nil)
         driver.revivalRefusal.withLock { $0 = { "stopped" } }
 
-        for operation in [{ try await driver.swipe(.up) },
-                          { _ = try await driver.rotate(to: .landscape) }] as [() async throws -> Void] {
+        // rotate はここに入れない: 前面にいないと確かめられたら付け直さずランナーの端末の向きの口を撃つ(AppAttachDriverRotateWithoutAppTests)
+        for operation in [{ try await driver.swipe(.up) }] as [() async throws -> Void] {
             do {
                 try await operation()
                 XCTFail("止めたアプリへの操作は断るはず")

@@ -84,7 +84,7 @@ final class AndroidSliverEdgeLiftTests: XCTestCase {
     }
 }
 
-/// OI-551: 入れ子(縦の一覧の中の横の棚)で下端で見切れたカード。送る容器は見切れの原因の容器(注記が名指す縦の一覧)で、
+/// 入れ子(縦の一覧の中の横の棚)で下端で見切れたカード。送る容器は見切れの原因の容器(注記が名指す縦の一覧)で、
 /// 最も近い送れる祖先(見切れて画面の下端に貼り付いた横の棚自身 = 覆いの矩形が容器の全部になり `no-drag-area`)ではない
 final class NestedShelfBottomClipTests: XCTestCase {
     private let list = FTRect(x: 0, y: 100, width: 400, height: 700)

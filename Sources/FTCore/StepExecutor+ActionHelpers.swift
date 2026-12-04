@@ -64,7 +64,7 @@ extension StepExecutor {
             let band = await bandClearedTap(for: target, screen: viewport, safeAreaTop: safeAreaTop)
             viaXCUITest = try await doubleTapWithFallback(x: target.centerX, y: band?.y ?? target.centerY,
                                                           phase: &phase)
-            if let band { bandNote = band.note }
+            if let band { bandNote = band.note } else { bandNote = await bottomBandWholeAdvisory(for: target, screen: viewport) }
         case "swipeBy":
             // iOS/3ボタン navigation は nil → 除外なし(0, 0)。既定値を panPath 側に置かないのは
             // この分岐に確実に決めさせるため(ScrollGeometry.panPath の doc 参照)

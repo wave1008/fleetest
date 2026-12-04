@@ -224,7 +224,7 @@ extension StepExecutor {
                let clip = TapTargetGeometry.bottomEdgeClip(current, in: currentSnapshot.elements) {
                 jump = clip.jump
                 // **送る容器は見切れの原因の容器**(判定と送り先を同じ容器にする。最も近い送れる祖先だと、入れ子の横の棚を選んで
-                // 覆いの矩形が容器の全部になり `no-drag-area` で諦めた = OI-551)
+                // 覆いの矩形が容器の全部になり `no-drag-area` で諦めた)
                 container = clip.container
                 coverName = coverName ?? "the bottom edge of its scroll container"
                 coverKind = "bottom-edge-clip"

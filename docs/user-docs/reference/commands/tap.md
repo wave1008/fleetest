@@ -81,7 +81,8 @@ tap(x: 120, y: 640)                    // only when no selector is available
   the background. When an element's centre lies inside this band and part of the element is above it, `tap` (and long press
   and `doubleTap`) touches the centre of the part above the band (the step gets the note
   `touched the part of the element above the Android bottom gesture band`). An element entirely inside the band is touched
-  at its centre.
+  at its centre, and the step gets the note `the element lies entirely inside the Android bottom gesture band (y >= N px) …`
+  (a touch there can be taken by the system back / home gesture: check the result, or bring the element above the band first).
 - **iOS in-app bridge: "a real touch would land elsewhere" note.** The in-app bridge operates the element
   directly (its accessibility action, or a touch sent straight to the element's window), so it can reach an
   element that a real finger cannot — for example a button hidden under a keyboard accessory bar. When a real

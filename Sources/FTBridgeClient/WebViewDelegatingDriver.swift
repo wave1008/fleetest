@@ -443,6 +443,7 @@ public final class WebViewDelegatingDriver: AppDriver {
     public func restoreOrientationIfNeeded() async throws {
         try await primary.restoreOrientationIfNeeded()
     }
+    public func consumeRotationUnconfirmed() -> String? { primary.consumeRotationUnconfirmed() }
     /// 端末の状態を変える操作。in-app は 501 なので XCUITest 側で行う(home と同じ)
     public func setHingeAngle(degrees: Double) async throws {
         resetDelegation()

@@ -141,6 +141,7 @@
 - [Android の tapAppIcon は覆われた・切れたアイコンを押さない](../commands/navigation_ja.md#注意点) — 中心が覆われず枠が切れていないものだけを押し、他アプリでランチャーが前面のままなら失敗します。
 - [terminateApp() 等で止めた後の iOS の back() 等は実行せずに失敗する](../commands/navigation_ja.md#注意点) — 止めた後は `launchApp()` でアプリを起動してから操作します。
 - [rotateTo が契約するのはアプリの UI の向き](../commands/navigation_ja.md#注意点) — 実機の傾きではありません。値は `.portrait` / `.landscape` の2つだけです。
+- [iOS の rotateTo はアプリが止まっていてもホーム画面が前面でも失敗しない](../commands/navigation_ja.md#注意点) — 端末の向きだけを変え、アプリの画面が追従したかは確かめず、ステップに注記が付きます。
 - [rotateTo は向きが変わるまで待ってから返る](../commands/navigation_ja.md#注意点) — 向きが変わったことを別に待つ必要はありません。
 - [回転は終了時に元の向きへ自動で戻る](../commands/navigation_ja.md#注意点) — Android は自動回転の設定も戻します。
 - [アプリがその向きを許可していないと回らない](../commands/navigation_ja.md#注意点) — Android は禁じていれば待たずに失敗し、理由にアプリの宣言を示します。
@@ -243,7 +244,7 @@
 - [tap は対象が enabled になるまで待ってから実行する](../commands/tap_ja.md#注意点) — `waitSeconds:`(既定 5 秒)まで待ち、なお無効でもそのまま実行します。
 - [要素が現れるまでの待ちは短い(約 0.7 秒)](../commands/tap_ja.md#注意点) — 遷移後に遅れて出る要素は `tap("#btn", waitSeconds: 5)` か `waitForDisplay` で待ちます。
 - [tap してから type する書き方もできる](../commands/tap_ja.md#注意点) — Android で `#id` がコンテナに解決して焦点が移らないとき、`type` が入力欄を指定して入れ直します。
-- [Android の画面最下端の帯の要素は OS に押下を取られることがある](../commands/tap_ja.md#注意点) — ジェスチャーナビの端末では、要素の帯より上の部分を押します(注記付き)。
+- [Android の画面最下端の帯の要素は OS に押下を取られることがある](../commands/tap_ja.md#注意点) — ジェスチャーナビの端末では、要素の帯より上の部分を押します(注記付き)。要素が丸ごと帯の中なら中心を押し、警告の注記を付けます(押下が OS に取られることがあるので結果を確かめます)。
 - [iOS の in-app ブリッジは本物の指で押せない要素にも届くことがある](../commands/tap_ja.md#注意点) — 緑のまま「本物のタッチは別の物に当たる」注記が付くので、注記が出たら画面の覆いを疑います。
 - [座標タップは最後の手段](../commands/tap_ja.md#注意点) — アプリが要素を公開しないときだけ使い、長く使うシナリオではセレクタを優先します。
 - [SwiftUI のリンクは MCP では要素に見えてもシナリオでは見えない](../commands/tap_ja.md#注意点) — `tap(要素, linkText:)` と書きます。
@@ -392,7 +393,7 @@
 - [Compose Multiplatform の iOS で隠れた下部のバーは scroll: .up で出てこない](ui_component_patterns_ja.md#スクロールで隠れるバー) — 一覧の先頭まで戻してバーを出してから押します。
 
 ### フレームワーク固有部品
-- [Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられない](ui_component_patterns_ja.md#フレームワーク固有部品) — ホイールが `pickerWheel` として木に出ません。`swipe` / `drag` で回し、値はアプリの echo で確かめます。
+- [Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられない](ui_component_patterns_ja.md#フレームワーク固有部品) — ホイールが `pickerWheel` としてツリーに出ません。`swipe` / `drag` で回し、値はアプリの echo で確かめます。
 
 ### Link
 - [index](../../index_ja.md)
