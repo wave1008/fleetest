@@ -1558,7 +1558,7 @@ extension StepExecutor {
                 return result
             }
             // **モーダルの関所**(対象に触れられずモーダルが開いていて、送る先がモーダルの外なら払わずに断る。`modalGateRefusal`)
-            if attempt == 0, let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: searchStep, vertical: vertical,
+            if attempt == 0, let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
                                                                       viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**
             // (見えている帯が低いと横の払いが画面の縁に乗る。`ScrollGeometry.bringIntoView`)。

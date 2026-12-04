@@ -302,6 +302,13 @@ final class FakeAppDriver: AppDriver {
         log.entries.append("\(name).swipe")
     }
 
+    /// 払いに渡った始点の道筋(nil = 枠なし)。既定実装と同じく `swipe(direction)` へ委ねる
+    private(set) var swipePaths: [FTSwipePath?] = []
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
+        swipePaths.append(path)
+        try await swipe(direction)
+    }
+
     /// `consumeRotationUnconfirmed` の答え(読んだら捨てる)。既定 nil = アプリの窓で確かめた
     var rotationUnconfirmed: String?
     func consumeRotationUnconfirmed() -> String? {

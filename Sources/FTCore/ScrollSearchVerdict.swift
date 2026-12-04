@@ -55,23 +55,27 @@ enum ScrollSearchVerdict {
     }
 
     /// 関所(`searchesOutsideModalScope`)が断る直前に、本物のタッチが背面へ届くかを聞く相手と点。背面の容器 = 名指した容器
-    /// (無ければモーダルのどの枠にも収まらない申告された容器が**ちょうど1つ**のときのそれ = 既定の送りがどれを動かすかはブリッジが決めるので、
-    /// 候補が複数なら聞いた容器と送られる容器が割れうる)。点 = その容器からモーダルの枠を全部引いた残りの最大の片の中心。
-    /// **払う道筋の帯(容器の軸方向の `behindModalSwipeBand` 〜 1 − それ)にモーダルの枠がかかるなら nil** —— 点で背面に届いても、払いの始点・
-    /// 道筋がモーダルに乗ってシートを引き伸ばす・閉じる。nil = 聞かない(断るまま)。
+    /// (無ければモーダルのどの枠にも収まらず、払う軸と違う軸にしか動かないと言い切れない申告された容器が**ちょうど1つ**のときのそれ。
+    /// 呼び手は外した探索をこの容器へ固定する = in-app の枠なしの払いは窓の中央の UIScrollView を選び、聞いた容器と割れうる)。
+    /// 点 = その容器からモーダルの枠を全部引いた残りの最大の片の中心。
+    /// **払う道筋の帯(容器の軸方向の `margin` 〜 1 − それ)にモーダルの枠がかかるなら nil** —— 点で背面に届いても、払いの始点・
+    /// 道筋がモーダルに乗ってシートを引き伸ばす・閉じる。nil = 聞かない(断るまま)。`modalRefs` = 同じ照会に載せるモーダルの中の要素
+    /// (`touchReachesBehindModal` が使う)。
     /// 背面に届くのは背面を操作できるシート(`.presentationBackgroundInteraction`)を畳んだ形(E2EY-iOS A9)で、アラート・アクションシート・
     /// CMP のダイアログは何にも届かない(台帳 OI-530 の測定)
     static func behindModalProbe(_ scope: ModalScopeCover, named: FTRect?, elements: [ElementInfo], screen: FTRect,
-                                 vertical: Bool) -> (container: ElementInfo, x: Double, y: Double)? {
+                                 vertical: Bool, margin: Double) -> (container: ElementInfo, x: Double, y: Double, modalRefs: [Int])? {
         func area(_ r: FTRect) -> Double { r.width * r.height }
         func clipped(_ r: FTRect) -> FTRect? { clippedToScreen([r], screen: screen).first }
         let candidates: [(element: ElementInfo, frame: FTRect)] = elements.compactMap { e in
             guard e.scrollable == true, let f = clipped(e.frame) else { return nil }
             if let named { return ContainerGeometry.sameFrame(f, named) || ContainerGeometry.sameFrame(e.frame, named) ? (e, f) : nil }
-            return scope.frames.contains(where: { TapTargetGeometry.contains($0, f) }) ? nil : (e, f)
+            guard !scope.frames.contains(where: { TapTargetGeometry.contains($0, f) }),
+                  !ContainerGeometry.runsOtherAxis(e, in: elements, vertical: vertical) else { return nil }
+            return (e, f)
         }
         guard candidates.count == 1, let container = candidates.first else { return nil }
-        let c = container.frame, m = behindModalSwipeBand
+        let c = container.frame, m = margin
         let band = vertical
             ? FTRect(x: c.x, y: c.y + c.height * m, width: c.width, height: c.height * (1 - 2 * m))
             : FTRect(x: c.x + c.width * m, y: c.y, width: c.width * (1 - 2 * m), height: c.height)
@@ -79,18 +83,28 @@ enum ScrollSearchVerdict {
         var pieces = [c]
         for hole in scope.frames { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
         guard let piece = pieces.filter({ $0.width >= 1 && $0.height >= 1 }).max(by: { area($0) < area($1) }) else { return nil }
-        return (container.element, piece.centerX, piece.centerY)
+        let modalRefs = elements.filter { e in
+            e.ref != container.element.ref && clipped(e.frame).map { f in scope.frames.contains { TapTargetGeometry.contains($0, f) } } == true
+        }.map(\.ref)
+        return (container.element, piece.centerX, piece.centerY, modalRefs)
     }
 
-    /// 払う道筋の帯の縁の割合。根拠: 探索の払いの余白は `FTScrollDefaults` の 0.2〜0.25(始点・終点とも容器の軸の内側)なので、
-    /// 道筋は容器の 0.2〜0.8 に収まる。帯にモーダルが重なれば外さない(断るまま = 尽きたときの発話は従来の関所の断り)
-    static let behindModalSwipeBand = 0.2
+    /// 払う道筋の帯の縁の割合 = 探索の払いの余白(`scrollPath` と同じ値: ステップの指定、無ければ `FTScrollDefaults` の探索の既定)の小さい方。
+    /// 自己補正(`scaledMargins`)は余白を広げるだけなので帯の内側に収まる。キーボードで詰める余白は呼び手がキーボード表示中に聞かないことで外す
+    static func behindModalSwipeMargin(_ step: FlowStep, vertical: Bool) -> Double {
+        [FTSwipeIntent.search, .searchFling].flatMap { intent in
+            [step.startMarginRatio ?? FTScrollDefaults.startMarginRatio(intent: intent, vertical: vertical),
+             step.endMarginRatio ?? FTScrollDefaults.endMarginRatio(intent: intent, vertical: vertical)]
+        }.min() ?? 0
+    }
 
-    /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届くと言い切れたか(答えが揃っているときだけ)。
-    /// 言い切れたら関所を外す = 背面は人の指で操作できる(届かない・分からないは断るまま)
-    static func touchReachesBehindModal(_ lands: TouchLandsResponse?, container: Int) -> Bool {
+    /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届き、モーダルの中の要素のどれにも届かないと言い切れたか
+    /// (答えが揃っているときだけ)。言い切れたら関所を外す = 背面は人の指で操作できる(届かない・分からないは断るまま)。
+    /// **モーダルの中の要素にも届くなら区別できない答え** —— 自身の view を持たない要素は最寄りの view(根の HostingView 等)に写り、
+    /// 同じ view の中に描いたオーバーレイのモーダルと背面の容器がどの点でも「届く」になりうる
+    static func touchReachesBehindModal(_ lands: TouchLandsResponse?, container: Int, modalRefs: [Int]) -> Bool {
         guard let lands, lands.unresolved.isEmpty else { return false }
-        return lands.lands.contains(container)
+        return lands.lands.contains(container) && !lands.lands.contains(where: modalRefs.contains)
     }
 
     /// 探索を断る・止める文の文頭。notExist は「見つからない」が期待どおりの語なので、不在を確かめられなかった形の文頭にする。

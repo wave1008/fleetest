@@ -50,7 +50,7 @@ extension StepExecutor {
     /// 名指していない容器は見ない(枠なしの scrollContainer はキーボード表示中に画面全体を返す)。
     /// 容器は画面で切ってから見る(メニューの一覧の枠が画面の下へはみ出して申告される。`ScrollSearchVerdict.clippedToScreen`)。
     /// 断る前に背面の容器へ本物のタッチが届くかを in-app に聞き、届くと言い切れたら断らない(背面を操作できる畳んだシート。`behindModalProbe`)
-    func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: FlowStep, vertical: Bool,
+    func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
                           viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
         guard !isAndroid, let scope = snapshot.modalScope else { return nil }
         let named = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil
@@ -61,17 +61,24 @@ extension StepExecutor {
         modalAtSearchStart = scope.droppedCount > 0 ? scope : nil
         // 断る前に、背面の容器の、モーダルの外の点で本物のタッチの届く先を聞く。背面の容器に届くと言い切れたら外す。
         // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)・
-        // view を持つ UI フレームワークと分かっている回だけ(自前描画は全要素が同じ view に写り、どの点でも「届く」と答える。不明も聞かない)
+        // view を持つ UI フレームワークと分かっている回だけ(自前描画は全要素が同じ view に写り、どの点でも「届く」と答える。不明も聞かない)。
+        // キーボード表示中は聞かない(払いの余白をキーボード側で詰め、帯の確かめと割れる)
         var behindFacts: [String: String] = [:]
         if outside, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep, uiFramework.map({ !$0.isSelfRendered }) == true,
+           !KeyboardWait.isShown(snapshot),
            let probe = ScrollSearchVerdict.behindModalProbe(scope, named: container, elements: snapshot.elements, screen: snapshot.screen,
-                                                            vertical: vertical) {
-            let lands = await driver.touchLands(x: probe.x, y: probe.y, refs: [probe.container.ref])
-            let reaches = ScrollSearchVerdict.touchReachesBehindModal(lands, container: probe.container.ref)
+                                                            vertical: vertical,
+                                                            margin: ScrollSearchVerdict.behindModalSwipeMargin(searchStep, vertical: vertical)) {
+            let lands = await driver.touchLands(x: probe.x, y: probe.y, refs: [probe.container.ref] + probe.modalRefs)
+            let reaches = ScrollSearchVerdict.touchReachesBehindModal(lands, container: probe.container.ref, modalRefs: probe.modalRefs)
             behindFacts = ["behindProbe": "\(StepTraceFormat.number(probe.x)),\(StepTraceFormat.number(probe.y))",
                            "behindLands": lands.map { $0.unresolved.isEmpty ? "[\($0.lands.map(String.init).joined(separator: ","))]" : "unresolved" } ?? "none",
                            "behindReached": StepTraceFormat.bool(reaches)]
-            if reaches { outside = false }
+            // 外したら探索を聞いた容器へ固定する(枠なしの in-app の払いは窓の中央の UIScrollView を選び、聞いていない容器を送りうる)
+            if reaches {
+                outside = false
+                if searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil { searchStep.scrollFrameRect = probe.container.frame }
+            }
         }
         trace(.modalGate, facts: ScrollSearchVerdict.modalGateFacts(scope, container: container, scrollables: scrollables, refused: outside)
             .merging(behindFacts) { a, _ in a })

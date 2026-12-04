@@ -221,10 +221,11 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
 
     /// OI-530: 関所が断る前に、背面の容器のモーダルの外の点で届く先を聞く。実測の A9(畳んだシート 28,790.9 346x55・背面の一覧 0,163 402x711)は
     /// 背面の一覧に届く → 外して払う。届かない(アラート・CMP のダイアログ = lands [])・分からない(unresolved)・xcuitest モード(主が in-app でない)・
-    /// 自前描画・フレームワーク不明は断るまま
+    /// 自前描画・フレームワーク不明・モーダルの中の要素にも届く(区別できない答え)・キーボード表示中は断るまま。外した探索は聞いた容器へ固定する
     func testGateIsLiftedOnlyWhenTheTouchReachesTheContainerBehind() async {
         func run(lands: TouchLandsResponse?, inApp: Bool = true, framework: AppUIFramework? = .swiftUI,
-                 modal: FTRect = FTRect(x: 28, y: 790.9, width: 346, height: 55.1), extra: [ElementInfo] = []) async -> (StepOutcome, FakeAppDriver) {
+                 modal: FTRect = FTRect(x: 28, y: 790.9, width: 346, height: 55.1), extra: [ElementInfo] = [],
+                 keyboard: FTRect? = nil) async -> (StepOutcome, FakeAppDriver) {
             var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
                                    enabled: true, frame: FTRect(x: 0, y: 163, width: 402, height: 711), depth: 1)
             list.scrollable = true
@@ -233,6 +234,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[list, row] + extra])
             driver.modalScope = ModalScopeCover(droppedCount: 1, frames: [modal])
             driver.touchLandsAnswer = lands
+            driver.keyboardFrame = keyboard
             let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inApp, isAndroid: false, tunables: RunTunables(),
                                         uiFramework: framework)
             let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_33"),
@@ -240,9 +242,25 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             return (outcome, driver)
         }
         let reaches = TouchLandsResponse(receiver: "CellHostingView", lands: [3], unresolved: [])
-        let (_, lifted) = await run(lands: reaches)
+        // モーダルの中の要素(ref 6)も同じ照会に載せる
+        let mini = ElementInfo(ref: 6, type: "button", identifier: "btn_mini_play", label: "再生", value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 300, y: 792, width: 44, height: 8), depth: 1)  // 偽ドライバの画面は 400x800
+        let (_, lifted) = await run(lands: reaches, extra: [mini])
         XCTAssertFalse(lifted.swipeDirections.isEmpty && lifted.dragCalls.isEmpty, "背面に届くなら払う")
-        XCTAssertEqual(lifted.touchLandsAsked.first?.refs, [3])
+        XCTAssertEqual(lifted.touchLandsAsked.first?.refs, [3, 6])
+        // 外した探索は聞いた容器へ固定する = 払いの始点は背面の一覧の中(枠なしの nil の道筋では in-app が窓の中央の容器を選ぶ)
+        XCTAssertFalse(lifted.swipePaths.isEmpty)
+        for path in lifted.swipePaths {
+            guard let path else { XCTFail("枠なしで払った"); continue }
+            XCTAssertTrue(FTRect(x: 0, y: 163, width: 402, height: 711).containsClosed(x: path.fromX, y: path.fromY), "\(path)")
+        }
+        // 払う軸と違う軸にしか動かない容器は候補に数えない(横の帯が外にあっても縦の探索は外れる)
+        var tabs = ElementInfo(ref: 7, type: "scrollView", identifier: "tabs", label: nil, value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 0, y: 100, width: 402, height: 60), depth: 1)
+        tabs.scrollable = true
+        tabs.scrollActions = ["left", "right"]
+        let (_, liftedWithTabs) = await run(lands: reaches, extra: [tabs])
+        XCTAssertFalse(liftedWithTabs.swipeDirections.isEmpty && liftedWithTabs.dragCalls.isEmpty, "横だけの容器は数えない")
         if let p = lifted.touchLandsAsked.first {
             XCTAssertFalse(FTRect(x: 28, y: 790.9, width: 346, height: 55.1).containsClosed(x: p.x, y: p.y), "点はモーダルの外")
         }
@@ -257,19 +275,24 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             ("自前描画", reaches, true, .compose, FTRect(x: 28, y: 790.9, width: 346, height: 55.1), []),
             ("不明", reaches, true, nil, FTRect(x: 28, y: 790.9, width: 346, height: 55.1), []),
             ("道筋の帯にモーダル", reaches, true, .swiftUI, FTRect(x: 8, y: 415, width: 386, height: 451), []),
-            ("外の容器が2つ", reaches, true, .swiftUI, FTRect(x: 28, y: 790.9, width: 346, height: 55.1), [strip])]
+            ("外の容器が2つ", reaches, true, .swiftUI, FTRect(x: 28, y: 790.9, width: 346, height: 55.1), [strip]),
+            ("モーダルの中にも届く", TouchLandsResponse(receiver: "UIHostingView", lands: [3, 6], unresolved: []), true, .swiftUI,
+             FTRect(x: 28, y: 790.9, width: 346, height: 55.1), [mini]),
+            ("キーボード表示中", reaches, true, .swiftUI, FTRect(x: 28, y: 790.9, width: 346, height: 55.1), [])]
         for (name, lands, inApp, framework, modal, extra) in cases {
-            let (outcome, driver) = await run(lands: lands, inApp: inApp, framework: framework, modal: modal, extra: extra)
+            let (outcome, driver) = await run(lands: lands, inApp: inApp, framework: framework, modal: modal, extra: extra,
+                                              keyboard: name == "キーボード表示中" ? FTRect(x: 0, y: 538, width: 402, height: 336) : nil)
             guard case .failed(let message) = outcome.status else { XCTFail("\(name): \(outcome.status)"); continue }
             XCTAssertTrue(message.description.contains("scroll search not started"), "\(name): \(message.description)")
             XCTAssertTrue(driver.swipeDirections.isEmpty && driver.dragCalls.isEmpty, "\(name): 払った")
-            if ["xcuitest", "自前描画", "不明", "道筋の帯にモーダル", "外の容器が2つ"].contains(name) {
+            if ["xcuitest", "自前描画", "不明", "道筋の帯にモーダル", "外の容器が2つ", "キーボード表示中"].contains(name) {
                 XCTAssertTrue(driver.touchLandsAsked.isEmpty, "\(name): 聞いた")
             }
         }
     }
 
-    /// 名指した容器があればそれを背面の容器として聞く(候補の数は見ない)
+    /// 名指した容器があればそれを背面の容器として聞く(外の候補が複数でもよい。名指しに一致する容器が2つなら聞かない)。
+    /// 帯の余白はステップの払いの余白に従う(狭い余白なら下端の畳んだシートも道筋に掛かる)
     func testBehindModalProbeUsesTheNamedContainer() {
         func scrollable(_ ref: Int, _ frame: FTRect) -> ElementInfo {
             var e = ElementInfo(ref: ref, type: "scrollView", identifier: "s\(ref)", label: nil, value: nil, placeholder: nil,
@@ -279,8 +302,18 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         }
         let a = scrollable(1, FTRect(x: 0, y: 163, width: 402, height: 600)), b = scrollable(2, FTRect(x: 0, y: 100, width: 402, height: 60))
         let scope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 28, y: 790, width: 346, height: 55)])
-        XCTAssertNil(ScrollSearchVerdict.behindModalProbe(scope, named: nil, elements: [a, b], screen: screen, vertical: true))
-        XCTAssertEqual(ScrollSearchVerdict.behindModalProbe(scope, named: b.frame, elements: [a, b], screen: screen, vertical: true)?.container.ref, 2)
+        let m = ScrollSearchVerdict.behindModalSwipeMargin(FlowStep(action: "tap"), vertical: true)
+        XCTAssertEqual(m, 0.25)
+        XCTAssertNil(ScrollSearchVerdict.behindModalProbe(scope, named: nil, elements: [a, b], screen: screen, vertical: true, margin: m))
+        XCTAssertEqual(ScrollSearchVerdict.behindModalProbe(scope, named: b.frame, elements: [a, b], screen: screen, vertical: true, margin: m)?.container.ref, 2)
+        let tall = scrollable(3, FTRect(x: 0, y: 163, width: 402, height: 711))
+        XCTAssertNotNil(ScrollSearchVerdict.behindModalProbe(scope, named: tall.frame, elements: [tall], screen: screen, vertical: true, margin: m))
+        var narrow = FlowStep(action: "tap")
+        narrow.startMarginRatio = 0.05
+        let n = ScrollSearchVerdict.behindModalSwipeMargin(narrow, vertical: true)
+        XCTAssertEqual(n, 0.05)
+        XCTAssertNil(ScrollSearchVerdict.behindModalProbe(scope, named: tall.frame, elements: [tall], screen: screen, vertical: true, margin: n),
+                     "余白 0.05 の道筋は 163+711×0.95 = 838 まで = シート 790〜845 に掛かる")
     }
 
     /// 名指しの枠を広げるドラッグは材料を求めない(背面を操作できる半開きのシート = E2EY-CMP の xcuitest は申告・グラバー・暗幕が木に無い)。
