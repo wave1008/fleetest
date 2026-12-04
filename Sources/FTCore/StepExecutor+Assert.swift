@@ -593,6 +593,7 @@ extension StepExecutor {
                 return failedWithoutKind(scrollSearchFailureMessage(step, result))
             }
             guard result.found else { return failed(.notFound, scrollSearchFailureMessage(step, result)) }
+            if let refusal = liftedUnderSheetRefusal(result.element, step: step) { return failedWithoutKind(refusal) }
         }
         var deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
         let stepStart = clock.now

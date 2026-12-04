@@ -395,15 +395,29 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             _ = await executor.execute(FlowStep(action: "hideKeyboard"))
             XCTAssertNil(executor.liftedModalFramesThisStep, "次のステップの始めに消える")
         }
-        // 同じステップの次の探索(待ちの探し直し・代替のセレクタ)へは持ち越す(関所を通る前の見切れの寄せもドラッグを撃たない側)
+        // 同じステップの次の探索(待ちの探し直し・代替のセレクタ)へは、同じモーダルの申告が残る間だけ持ち越す(関所を通る前の見切れの寄せも
+        // ドラッグを撃たない側)。申告が消えた・枠が変わったら捨てる
         let target = ElementInfo(ref: 1, type: "button", identifier: "x", label: nil, value: nil, placeholder: nil,
                                  enabled: true, frame: FTRect(x: 100, y: 100, width: 100, height: 40), depth: 0)
-        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[target]])
-        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        for (reported, kept) in [(nil, false), ([sheet], true), ([FTRect(x: 0, y: 500, width: 400, height: 300)], false)] as [([FTRect]?, Bool)] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[target]])
+            driver.modalScope = reported.map { ModalScopeCover(droppedCount: 1, frames: $0) }
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            executor.liftedModalFramesThisStep = [sheet]
+            executor.liftedContainerFrameThisStep = whole
+            var phase = StepExecutor.PhaseAccumulator()
+            _ = try? await executor.runScrollSearch(step: FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down"), phase: &phase)
+            XCTAssertEqual(executor.liftedModalFramesThisStep, kept ? [sheet] : nil, "\(String(describing: reported))")
+            XCTAssertEqual(executor.liftedContainerFrameThisStep, kept ? whole : nil)
+        }
+        // 固定し直し: 同じ申告なら枠なしの探索を聞いた容器へ固定する
+        let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]]), isAndroid: false, tunables: RunTunables())
         executor.liftedModalFramesThisStep = [sheet]
-        var phase = StepExecutor.PhaseAccumulator()
-        _ = try? await executor.runScrollSearch(step: FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down"), phase: &phase)
-        XCTAssertEqual(executor.liftedModalFramesThisStep, [sheet])
+        executor.liftedContainerFrameThisStep = whole
+        var pinned = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
+        executor.reconcileLiftedModal(SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0,
+                                                       modalScope: ModalScopeCover(droppedCount: 1, frames: [sheet])), searchStep: &pinned)
+        XCTAssertEqual(pinned.scrollFrameRect, whole)
     }
 
     /// 関所を外したステップの触る操作は、容器の外の残り・縁にまたがる対象を押さない(救済・寄せはドラッグか聞いていない払いを撃つ)。
@@ -432,6 +446,21 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertNil(refusal(row(640), action: "select"), "掴むだけの操作")
         XCTAssertNotNil(refusal(row(640), action: "type"), "焦点のタップを撃つ type")
         XCTAssertNotNil(refusal(row(690)), "中心がシートの枠の中")
+        // 絞るのは聞いた容器の子孫だけ = シート自身のボタン(容器の兄弟)は押せる
+        executor.liftedContainerFrameThisStep = list.frame
+        var keptList = list
+        keptList.keptDepth = 0
+        var inList = row(690)
+        inList.keptDepth = 1
+        var sheetButton = ElementInfo(ref: 9, type: "button", identifier: "btn_sheet", label: "再生", value: nil, placeholder: nil,
+                                      enabled: true, frame: FTRect(x: 300, y: 710, width: 44, height: 30), depth: 0)
+        sheetButton.keptDepth = 0
+        let tree = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [keptList, inList, sheetButton], truncatedCount: 0)
+        XCTAssertNotNil(executor.liftedEdgeRefusal(inList, ghost: false, action: "tap", step: step, in: tree), "一覧の行")
+        XCTAssertNil(executor.liftedEdgeRefusal(sheetButton, ghost: true, action: "tap", step: step, in: tree), "シートのボタン")
+        // exist(scroll:) も中心がシートの下の対象を緑にしない
+        XCTAssertNotNil(executor.liftedUnderSheetRefusal(row(690), step: step))
+        XCTAssertNil(executor.liftedUnderSheetRefusal(row(300), step: step))
         XCTAssertNil(executor.liftedEdgeRefusal(nil, ghost: true, action: "tap", step: step,
                                                 in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0)))
     }
@@ -466,6 +495,18 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         }
         XCTAssertTrue(driver.dragCalls.isEmpty, "\(driver.dragCalls)")
         XCTAssertTrue(driver.log.entries.contains { $0.hasPrefix("primary.tap") })
+    }
+
+    /// 見切れの枠は払う軸と直交する幅を丸ごと持つ帯から選ぶ(中ほどに浮いたシートの両脇の柱を選ばない)。無ければ nil
+    func testUncoveredBandSpansTheCrossAxis() {
+        let list = FTRect(x: 0, y: 163, width: 400, height: 600)
+        let floating = FTRect(x: 40, y: 200, width: 320, height: 540)
+        XCTAssertEqual(ScrollSearchVerdict.largestUncoveredPiece(of: list, holes: [floating])?.width, 40, "向きを見ないと柱")
+        XCTAssertEqual(ScrollSearchVerdict.largestUncoveredPiece(of: list, holes: [floating], spanningAcross: true),
+                       FTRect(x: 0, y: 163, width: 400, height: 37))
+        XCTAssertEqual(ScrollSearchVerdict.largestUncoveredPiece(of: list, holes: [FTRect(x: 28, y: 700, width: 346, height: 55)], spanningAcross: true),
+                       FTRect(x: 0, y: 163, width: 400, height: 537))
+        XCTAssertNil(ScrollSearchVerdict.largestUncoveredPiece(of: list, holes: [list], spanningAcross: true))
     }
 
     func testShortenedNudgeKeepsTheStartAndClampsTheLength() {

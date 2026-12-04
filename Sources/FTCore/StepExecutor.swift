@@ -880,7 +880,7 @@ public final class StepExecutor {
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []
         scrollFrameViaXCUITestTreeThisStep = nil
-        liftedModalFramesThisStep = nil
+        liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
         rendererAsksThisStep = [:]
         absenceReadWhileStoppedThisStep = nil
         firstFrameBlankObserved = false
@@ -1369,6 +1369,8 @@ public final class StepExecutor {
     /// 座標ドラッグ(寄せ・逆走査・ヒント跳躍・空打ち・シートを広げる)は `dragWithFallback` が撃たない = どの矩形から組んだドラッグもシートを引かない。
     /// 立てるのは探索の関所(`modalGateRefusal`)だけ・消すのはステップの始めだけ(同じステップの次の探索は、関所を通る前の寄せでも撃たない側に倒す)
     var liftedModalFramesThisStep: [FTRect]?
+    /// 関所を外したときに聞いた背面の容器の枠(同じステップの次の探索を同じ容器へ固定し直す・押さない判定をその容器の子孫に絞る)。消すのは上と一緒
+    var liftedContainerFrameThisStep: FTRect?
     /// このステップの失敗の素性。**最初に立てたものを残す**(内側の救済経路が後から
     /// 別の理由で落ちても、読み手が知りたいのは最初に何が起きたか)
     var failureKindThisStep: StepFailureKind?
