@@ -152,7 +152,7 @@ final class FakeAppDriver: AppDriver {
         } else if snapshotElements.isEmpty {
             elements = []
         } else {
-            let index = min(snapshotCallCount - 1, snapshotElements.count - 1)
+            let index = min(advancesOnSends ? swipeDirections.count + dragCalls.count : snapshotCallCount - 1, snapshotElements.count - 1)
             elements = snapshotElements[index]
         }
         let keyboardShown: Bool?
@@ -303,6 +303,8 @@ final class FakeAppDriver: AppDriver {
     }
 
     /// 払いに渡った始点の道筋(nil = 枠なし)。既定実装と同じく `swipe(direction)` へ委ねる
+    /// true = `snapshotElements` を読んだ回数でなく送った本数(払い + ドラッグ)で進める(探索の前の読みの回数に依らない)
+    var advancesOnSends = false
     private(set) var swipePaths: [FTSwipePath?] = []
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
         swipePaths.append(path)

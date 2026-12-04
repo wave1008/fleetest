@@ -1062,7 +1062,7 @@ extension StepExecutor {
         // 容器の外の動き続ける表示(時計・カウンタ)を「動いた」と数えると端を検知できず、動かなかった探索で撃たない
         // はずの逆走査まで走って一覧が先頭へ戻された。領域が採れない画面だけ木全体
         // 枠なしの払いが動かず、唯一の scrollable の中で払い直して動いたら、以降の探索はその容器を枠にして続ける
-        var searchStep = step
+        var searchStep = step, behindModalPin: FTRect?
         var containerRedirectTried = false
         // キーボードが容器の下部を覆ったまま動かなかった探索で、閉じてやり直すのは1回だけ
         var keyboardRetryTried = false
@@ -1427,7 +1427,11 @@ extension StepExecutor {
                         continue
                     }
                     let finger = FTSwipeDirection(rawValue: recovery.direction ?? "") ?? direction
-                    let swipedViaXCUITest = try await swipeWithFallback(finger, intent: .search, path: path,
+                    // モーダルの裏で関所を外した探索は、枠なしの払いを聞いた容器の中で撃つ(`modalGateRefusal`。上の遅いドラッグは元から容器の中)
+                    var pinned = recovery
+                    if path == nil, recovery.scrollFrame == nil, let behindModalPin { pinned.scrollFrameRect = behindModalPin }
+                    let swipedViaXCUITest = try await swipeWithFallback(finger, intent: .search,
+                                                                        path: path ?? scrollPath(step: pinned, intent: .search, in: snapshot),
                                                                         guardingKeyboardIn: snapshot, step: step,
                                                                         phase: &phase)
                     if swipedViaXCUITest { viaXCUITest = true }
@@ -1558,8 +1562,10 @@ extension StepExecutor {
                 return result
             }
             // **モーダルの関所**(対象に触れられずモーダルが開いていて、送る先がモーダルの外なら払わずに断る。`modalGateRefusal`)
-            if attempt == 0, let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
-                                                                      viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
+            if attempt == 0, case let framedBefore = searchStep.scrollFrameRect {
+                if let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
+                                                            viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
+                if framedBefore == nil { behindModalPin = searchStep.scrollFrameRect } }
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**
             // (見えている帯が低いと横の払いが画面の縁に乗る。`ScrollGeometry.bringIntoView`)。
             // 探索の払いを1本も撃っていない間だけ・上限 2 回。外側が無ければ従来どおり探索する

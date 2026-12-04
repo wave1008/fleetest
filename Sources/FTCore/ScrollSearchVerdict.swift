@@ -59,8 +59,9 @@ enum ScrollSearchVerdict {
     /// 呼び手は外した探索をこの容器へ固定する = in-app の枠なしの払いは窓の中央の UIScrollView を選び、聞いた容器と割れうる)。
     /// 点 = その容器からモーダルの枠を全部引いた残りの最大の片の中心。
     /// **払う道筋の帯(容器の軸方向の `margin` 〜 1 − それ)にモーダルの枠がかかるなら nil** —— 点で背面に届いても、払いの始点・
-    /// 道筋がモーダルに乗ってシートを引き伸ばす・閉じる。nil = 聞かない(断るまま)。`modalRefs` = 同じ照会に載せるモーダルの中の要素
-    /// (`touchReachesBehindModal` が使う)。
+    /// 道筋がモーダルに乗ってシートを引き伸ばす・閉じる。nil = 聞かない(断るまま)。`modalRefs` = 同じ照会に載せる、モーダルの枠と交わる要素のうち
+    /// 背面の容器の祖先・子孫でないもの(枠から少しはみ出す中身も拾う。容器の行はシートの下にあっても外す。`touchReachesBehindModal` が使う)。
+    /// 木の親子(keptDepth)が取れなければ nil
     /// 背面に届くのは背面を操作できるシート(`.presentationBackgroundInteraction`)を畳んだ形(E2EY-iOS A9)で、アラート・アクションシート・
     /// CMP のダイアログは何にも届かない(台帳 OI-530 の測定)
     static func behindModalProbe(_ scope: ModalScopeCover, named: FTRect?, elements: [ElementInfo], screen: FTRect,
@@ -83,19 +84,25 @@ enum ScrollSearchVerdict {
         var pieces = [c]
         for hole in scope.frames { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
         guard let piece = pieces.filter({ $0.width >= 1 && $0.height >= 1 }).max(by: { area($0) < area($1) }) else { return nil }
-        let modalRefs = elements.filter { e in
-            e.ref != container.element.ref && clipped(e.frame).map { f in scope.frames.contains { TapTargetGeometry.contains($0, f) } } == true
-        }.map(\.ref)
+        guard let containerAncestors = LocatorResolver.keptAncestors(of: container.element, in: elements) else { return nil }
+        let lineage = Set(containerAncestors.map(\.ref) + [container.element.ref])
+        var modalRefs: [Int] = []
+        for e in elements where !lineage.contains(e.ref) {
+            guard let f = clipped(e.frame), scope.frames.contains(where: { ScrollGeometry.intersection($0, f) != nil }),
+                  let ancestors = LocatorResolver.keptAncestors(of: e, in: elements) else { continue }
+            if !ancestors.contains(where: { $0.ref == container.element.ref }) { modalRefs.append(e.ref) }
+        }
         return (container.element, piece.centerX, piece.centerY, modalRefs)
     }
 
-    /// 払う道筋の帯の縁の割合 = 探索の払いの余白(`scrollPath` と同じ値: ステップの指定、無ければ `FTScrollDefaults` の探索の既定)の小さい方。
-    /// 自己補正(`scaledMargins`)は余白を広げるだけなので帯の内側に収まる。キーボードで詰める余白は呼び手がキーボード表示中に聞かないことで外す
+    /// 払う道筋の帯の縁の割合 = 探索が容器へ撃つ送りの余白の最小: 払い(`scrollPath` と同じ値 = ステップの指定か `FTScrollDefaults` の探索の既定を
+    /// `ScrollGeometry.clampMargin` で挟む)と遅いドラッグ(`StepExecutor.dragGestureMarginRatio`)。自己補正(`scaledMargins`)は余白を広げるだけなので
+    /// 帯の内側に収まる。キーボードで詰める余白は呼び手がキーボード表示中に聞かないことで外す
     static func behindModalSwipeMargin(_ step: FlowStep, vertical: Bool) -> Double {
-        [FTSwipeIntent.search, .searchFling].flatMap { intent in
+        ([FTSwipeIntent.search, .searchFling].flatMap { intent in
             [step.startMarginRatio ?? FTScrollDefaults.startMarginRatio(intent: intent, vertical: vertical),
              step.endMarginRatio ?? FTScrollDefaults.endMarginRatio(intent: intent, vertical: vertical)]
-        }.min() ?? 0
+        }.map(ScrollGeometry.clampMargin) + [StepExecutor.dragGestureMarginRatio]).min() ?? 0
     }
 
     /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届き、モーダルの中の要素のどれにも届かないと言い切れたか
