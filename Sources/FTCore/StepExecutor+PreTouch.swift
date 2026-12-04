@@ -269,9 +269,13 @@ extension StepExecutor {
         if let known { detail = known } else { detail = await driver.hitTestWithPoint(query: HitTestQuery(element)) }
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: avoid.map(\.frame),
                                                                    in: snapshot.elements) else { return nil }
-        // ref は `snapshot`(直前に撮った木)の番号 = 間に木を撮らないこと
-        let lands = await driver.touchLands(x: point.x, y: point.y, refs: [element.ref] + avoid.map(\.ref))
-        if TapTargetGeometry.touchLandsOnCoverInstead(lands, target: element.ref, covers: avoid) != nil { return nil }
+        // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)。
+        // ref は `snapshot`(直前に撮った木)の番号 = 間に木を撮らないこと。答えが揃っていて対象に届かないなら点を使わない
+        if primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
+           let lands = await driver.touchLands(x: point.x, y: point.y, refs: [element.ref] + avoid.map(\.ref)),
+           lands.unresolved.isEmpty, !lands.lands.contains(element.ref) {
+            return nil
+        }
         let names = avoid.map(TapTargetGeometry.describe).joined(separator: ", ")
         noteCoverSuspect(names, for: element)
         return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
@@ -464,6 +468,7 @@ extension StepExecutor {
             // 容器の縁に貼り付いた見出しの下(木の並びでは見出しが奥 = 上の2つは拾わない)。塗り順の無い木では送り出しを撃たない
             // (`liftCoveredTarget`)ので、赤になったときに名指す(E2EX の sticky・xcuitest = OI-216)
             // 名指しを抑えたときは、推定した容器での判定を新しく動かさない(MCP の `pinnedBandNote` と同じ門 = OI-282)
+            let suspectBeforeBand = suspect
             if suspect == nil,
                let container = ContainerGeometry.clippingContainer(of: element, in: snapshot.elements,
                                                                    inferring: step.containerInference ?? true),
@@ -473,7 +478,8 @@ extension StepExecutor {
             }
             // 見出しの帯に中心を覆われた行: XCTest が帯の外の点を選んだらその点を押す(中心は見出しに当たる = OI-216 の RN)。
             // 門は MCP と同じ `pinnedBandInDeclaredScroller`(`hitPointPartPlan` の中)。自前描画は点が中心のまま(実測)なので聞かない
-            if covers.isEmpty, uiFramework?.isSelfRendered != true,
+            // 別の覆いの疑いがある回は使わない(点がその覆いの上かもしれず、疑いの名指しも見出しに置き換わる)
+            if suspectBeforeBand == nil, covers.isEmpty, uiFramework?.isSelfRendered != true,
                let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
                                                                          inferContainer: step.containerInference ?? true),
                let plan = await hitPointPartPlan(element, covers: [band], in: snapshot, step: step, known: nil) {

@@ -192,17 +192,21 @@ extension TapTargetGeometry {
     }
 
     /// 覆い(別の層の押せる要素・貼り付く見出しの帯)に中心を覆われた対象で、XCTest が覆いを避けて選んだ押す点。
-    /// `hitPointAwayFromCentre` が返す点が**どの覆いの枠にも、対象の系列の外の押せる要素の枠にも入らない**ときだけ(入るなら nil = 従来どおり)。
+    /// `hitPointAwayFromCentre` が返す点が**どの覆いの枠にも、同じ層の系列の外の押せる要素の枠にも入らない**ときだけ(入るなら nil = 従来どおり)。
     /// 実測(手元の Simulator・xcuitest): UIKit の view で描く画面(SwiftUI・RN)は覆いの外の点を返し、押すと対象が効いた(E2EY A13・E2EX-RN の
     /// 貼り付く見出し)。自前描画(CMP・Flutter)は覆いが AX の当たり判定に載らず点は中心のまま = nil(OI-449・OI-216)
     public static func hitPointClearOfCovers(_ detail: HitTestDetail, target: ElementInfo, covers: [FTRect],
                                              in elements: [ElementInfo]) -> (x: Double, y: Double)? {
         guard let point = hitPointAwayFromCentre(detail, target: target, in: elements),
               !covers.contains(where: { $0.containsClosed(x: point.x, y: point.y) }) else { return nil }
+        // 数えるのは対象と同じ層(最も内側のスクロール容器が同じ)の要素だけ。塗り順の無い木では別の層の要素が手前か奥か言えず、
+        // シートの行の裏の一覧の行まで数えると点を捨てて覆いの上の中心を押す
         let related = lineage(of: target, in: elements)
+        let layer = innermostScrollableAncestor(of: target, in: elements)?.ref
         let onOtherOperable = elements.contains {
             $0.ref != target.ref && !related.contains($0.ref) && $0.scrollable != true
                 && BridgeSnapshotThinning.operableTypes.contains($0.type) && $0.frame.containsClosed(x: point.x, y: point.y)
+                && innermostScrollableAncestor(of: $0, in: elements)?.ref == layer
         }
         return onOtherOperable ? nil : point
     }
