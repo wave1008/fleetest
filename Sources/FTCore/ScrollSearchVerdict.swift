@@ -64,9 +64,16 @@ enum ScrollSearchVerdict {
     /// 木の親子(keptDepth)が取れなければ nil
     /// 背面に届くのは背面を操作できるシート(`.presentationBackgroundInteraction`)を畳んだ形(E2EY-iOS A9)で、アラート・アクションシート・
     /// CMP のダイアログは何にも届かない(台帳 OI-530 の測定)
+    /// 矩形から `holes` を全部引いた残りの最大の片(1pt 未満の片は捨てる)。無ければ nil。背面の容器の聞く点と、関所を外した探索の
+    /// 見切れの枠(シートの下は見えていない = `StepExecutor.liftedModalFramesThisStep`)が共有する
+    static func largestUncoveredPiece(of rect: FTRect, holes: [FTRect]) -> FTRect? {
+        var pieces = [rect]
+        for hole in holes { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
+        return pieces.filter { $0.width >= 1 && $0.height >= 1 }.max { $0.width * $0.height < $1.width * $1.height }
+    }
+
     static func behindModalProbe(_ scope: ModalScopeCover, named: FTRect?, elements: [ElementInfo], screen: FTRect,
                                  vertical: Bool, margin: Double) -> (container: ElementInfo, x: Double, y: Double, modalRefs: [Int])? {
-        func area(_ r: FTRect) -> Double { r.width * r.height }
         func clipped(_ r: FTRect) -> FTRect? { clippedToScreen([r], screen: screen).first }
         let candidates: [(element: ElementInfo, frame: FTRect)] = elements.compactMap { e in
             guard e.scrollable == true, let f = clipped(e.frame) else { return nil }
@@ -81,9 +88,7 @@ enum ScrollSearchVerdict {
             ? FTRect(x: c.x, y: c.y + c.height * m, width: c.width, height: c.height * (1 - 2 * m))
             : FTRect(x: c.x + c.width * m, y: c.y, width: c.width * (1 - 2 * m), height: c.height)
         guard !scope.frames.contains(where: { TapTargetGeometry.subtract($0, from: band) != [band] }) else { return nil }
-        var pieces = [c]
-        for hole in scope.frames { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
-        guard let piece = pieces.filter({ $0.width >= 1 && $0.height >= 1 }).max(by: { area($0) < area($1) }) else { return nil }
+        guard let piece = largestUncoveredPiece(of: c, holes: scope.frames) else { return nil }
         // 子孫 = preorder で容器の直後から keptDepth が容器以下になるまでの連続区間(keptAncestors は全要素の keptDepth を要る = 欠けたら nil)
         guard let containerAncestors = LocatorResolver.keptAncestors(of: container.element, in: elements),
               let start = elements.firstIndex(where: { $0.ref == container.element.ref }), let depth = elements[start].keptDepth else { return nil }

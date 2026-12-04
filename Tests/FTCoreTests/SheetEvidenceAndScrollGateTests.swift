@@ -305,7 +305,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
 
     /// 関所を外した探索で見つけた対象が一覧の縁で見切れたら、ドラッグを撃たず聞いた一覧の中の払いで寄せてから押す(A9 の実測の形:
     /// 払い1本で 355pt 送った先で行が下の縁で見切れた)
-    func testClippedFindBehindTheLiftedModalIsNotTouched() async {
+    func testClippedFindBehindTheLiftedModalIsSwipedInsideTheListThenTouched() async {
         var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
                                enabled: true, frame: FTRect(x: 0, y: 450, width: 400, height: 424), depth: 1)  // 幅は偽ドライバの画面(400)以下 = 収まらない要素は見切れと数えない
         list.scrollable = true
@@ -333,12 +333,17 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             guard let path else { XCTFail("枠なしで払った"); continue }
             XCTAssertTrue(FTRect(x: 0, y: 450, width: 400, height: 424).containsClosed(x: path.fromX, y: path.fromY), "\(path)")
         }
+        // 寄せの払いは見切れの量(16pt + 余白 24 → 下限 60)まで縮める = 全長の払いで反対の縁へ行き過ぎない
+        if driver.swipePaths.count == 2, let first = driver.swipePaths[0], let nudge = driver.swipePaths[1] {
+            XCTAssertEqual(abs(nudge.toY - nudge.fromY), 60, accuracy: 0.01)
+            XCTAssertLessThan(abs(nudge.toY - nudge.fromY), abs(first.toY - first.fromY))
+        }
         XCTAssertTrue(driver.dragCalls.isEmpty, "\(driver.dragCalls)")
         XCTAssertTrue(driver.log.entries.contains { $0.hasPrefix("primary.tap") }, "寄せた後に押す")
     }
 
     /// 関所を外した探索で、対象が縁に薄く(押せる大きさ未満)見えただけなら、ドラッグでなく聞いた一覧の中の払いで送ってから押す
-    func testSliverBehindTheLiftedModalIsNotTouched() async {
+    func testSliverBehindTheLiftedModalIsSwipedInsideTheListThenTouched() async {
         var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
                                enabled: true, frame: FTRect(x: 0, y: 163, width: 402, height: 711), depth: 1)
         list.scrollable = true
@@ -362,7 +367,10 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
                                                       direction: "down", maxSwipes: 4, occlusionGuard: false))
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertEqual(driver.swipePaths.count, 2, "探索の払い + 縁の寄せの払い")
-        XCTAssertFalse(driver.swipePaths.contains { $0 == nil }, "枠なしで払った")
+        for path in driver.swipePaths {
+            guard let path else { XCTFail("枠なしで払った"); continue }
+            XCTAssertTrue(FTRect(x: 0, y: 163, width: 402, height: 711).containsClosed(x: path.fromX, y: path.fromY), "\(path)")
+        }
         XCTAssertTrue(driver.dragCalls.isEmpty, "\(driver.dragCalls)")
         XCTAssertTrue(driver.log.entries.contains { $0.hasPrefix("primary.tap") }, "送った後に押す")
     }
@@ -387,7 +395,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             _ = await executor.execute(FlowStep(action: "hideKeyboard"))
             XCTAssertNil(executor.liftedModalFramesThisStep, "次のステップの始めに消える")
         }
-        // 同じステップの次の探索(待ちの探し直し・代替のセレクタ)の関所は探索の始めに決め直す = モーダルの無い木では消える
+        // 同じステップの次の探索(待ちの探し直し・代替のセレクタ)へは持ち越す(関所を通る前の見切れの寄せもドラッグを撃たない側)
         let target = ElementInfo(ref: 1, type: "button", identifier: "x", label: nil, value: nil, placeholder: nil,
                                  enabled: true, frame: FTRect(x: 100, y: 100, width: 100, height: 40), depth: 0)
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[target]])
@@ -395,7 +403,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         executor.liftedModalFramesThisStep = [sheet]
         var phase = StepExecutor.PhaseAccumulator()
         _ = try? await executor.runScrollSearch(step: FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down"), phase: &phase)
-        XCTAssertNil(executor.liftedModalFramesThisStep)
+        XCTAssertEqual(executor.liftedModalFramesThisStep, [sheet])
     }
 
     /// 関所を外したステップの触る操作は、容器の外の残り・縁にまたがる対象を押さない(救済・寄せはドラッグか聞いていない払いを撃つ)。
@@ -421,9 +429,51 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertTrue(refusal(row(640))?.contains("across the edge of its list") == true, "縁にまたがる")
         XCTAssertNotNil(refusal(row(300), ghost: true), "容器の外の残り")
         XCTAssertNil(refusal(row(300)), "容器の中に収まる")
-        XCTAssertNil(refusal(row(640), action: "exist"), "触らない操作")
+        XCTAssertNil(refusal(row(640), action: "select"), "掴むだけの操作")
+        XCTAssertNotNil(refusal(row(640), action: "type"), "焦点のタップを撃つ type")
+        XCTAssertNotNil(refusal(row(690)), "中心がシートの枠の中")
         XCTAssertNil(executor.liftedEdgeRefusal(nil, ghost: true, action: "tap", step: step,
                                                 in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0)))
+    }
+
+    /// 関所を外した探索で、一覧の中だがシートの下にある行は見えていないと数え、縮めた払いで寄せてから押す
+    func testRowUnderTheLiftedSheetIsSwipedOutBeforeTouching() async {
+        var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 0, y: 163, width: 400, height: 600), depth: 1)
+        list.scrollable = true
+        list.keptDepth = 0
+        func row(_ n: Int, y: Double) -> ElementInfo {
+            var e = ElementInfo(ref: 10 + n, type: "button", identifier: "row_main_\(n)", label: "行 \(n)", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: y, width: 400, height: 56), depth: 2)
+            e.keptDepth = 1
+            return e
+        }
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [list, row(10, y: 300)],
+            [list, row(20, y: 400), row(33, y: 702)],   // 一覧の中(下端 763)だが中心 730 はシート(700〜755)の下
+            [list, row(20, y: 300), row(33, y: 600)]])
+        driver.advancesOnSends = true
+        driver.modalScope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 28, y: 700, width: 346, height: 55)])
+        driver.touchLandsAnswer = TouchLandsResponse(receiver: "CellHostingView", lands: [3], unresolved: [])
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables(),
+                                    uiFramework: .swiftUI)
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_33"),
+                                                      direction: "down", maxSwipes: 4, occlusionGuard: false))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.swipePaths.count, 2, "探索の払い + シートの下から出す払い")
+        if driver.swipePaths.count == 2, let nudge = driver.swipePaths[1] {
+            XCTAssertEqual(abs(nudge.toY - nudge.fromY), 82, accuracy: 0.01, "758 − 700 + 余白 24")
+        }
+        XCTAssertTrue(driver.dragCalls.isEmpty, "\(driver.dragCalls)")
+        XCTAssertTrue(driver.log.entries.contains { $0.hasPrefix("primary.tap") })
+    }
+
+    func testShortenedNudgeKeepsTheStartAndClampsTheLength() {
+        let p = FTSwipePath(fromX: 200, fromY: 700, toX: 200, toY: 300)
+        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: 100).toY, 600, accuracy: 0.001)
+        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: 10).toY, 650, accuracy: 0.001, "下限 minimumDragDistance")
+        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: .infinity), p)
+        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: 100).fromY, 700)
     }
 
     /// 関所を外した探索の止め(払いの道筋が作れない)は対象の有無を確かめていない扱い(notExist を緑にしない)・外していなければ nil

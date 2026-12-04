@@ -103,14 +103,28 @@ extension StepExecutor {
         return stopped
     }
 
-    /// 関所を外したステップで、触る操作の対象が容器の外の残り(ghost)か容器の縁にまたがっていたら押さない文(救済・寄せはドラッグか
-    /// 聞いていない払いを撃つ。押すとシートか隣の行に当たる)。外していない・触らない操作・どちらでもないなら nil
+    /// 関所を外したステップで、対象に指を置く操作(掴むだけの select・待つだけの waitForSettle 以外 = type・clearInput も焦点のタップを撃つ)の対象が
+    /// 容器の外の残り(ghost)・容器の縁にまたがる・中心がシートの枠の中なら押さない文(救済・寄せはドラッグか聞いていない払いを撃つ。押すとシートか隣の行に当たる)。
+    /// 外していない・どれでもないなら nil
     func liftedEdgeRefusal(_ element: ElementInfo?, ghost: Bool, action: String, step: FlowStep, in snapshot: SnapshotResponse) -> String? {
-        guard liftedModalFramesThisStep != nil, Self.interactsByTouch(action), let element else { return nil }
-        guard ghost || TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements,
-                                                                  inferring: step.containerInference ?? true) != nil else { return nil }
-        return "did not touch \(step.locatorSummary): it was found behind the open sheet outside or across the edge of its list,"
+        guard let holes = liftedModalFramesThisStep, action != "select", action != "waitForSettle", let element else { return nil }
+        guard ghost || holes.contains(where: { $0.containsClosed(x: element.frame.centerX, y: element.frame.centerY) })
+                || TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements, inferring: step.containerInference ?? true) != nil
+        else { return nil }
+        return "did not touch \(step.locatorSummary): it was found behind the open sheet outside or across the edge of its list, or under the sheet,"
             + " and a step that searched behind a sheet does not drag it into view"
+    }
+
+    /// 関所を外した寄せの払いを、軌跡の向きのまま `distance` まで縮める(始点は据え置き。全長の払いは見切れの寄せで反対の縁へ行き過ぎて往復し、
+    /// 縁の薄い片を慣性で飛び越す。in-app の払いは軌跡の長さだけ送る)。長さは `minimumDragDistance` 以上・元の長さ以下に挟む
+    static func shortenedNudge(_ p: FTSwipePath, distance: Double) -> FTSwipePath {
+        let dx = p.toX - p.fromX, dy = p.toY - p.fromY, length = (dx * dx + dy * dy).squareRoot()
+        guard length > 0 else { return p }
+        let k = min(max(distance, minimumDragDistance), length) / length
+        var q = p
+        q.toX = p.fromX + dx * k
+        q.toY = p.fromY + dy * k
+        return q
     }
 
     /// 払いの後の読みで見つけた対象が、手前の物(ダイアログ等)が閉じて現れただけなら、押さずに止める結果(`ScrollSearchVerdict.coverClosedBySwipe`)。

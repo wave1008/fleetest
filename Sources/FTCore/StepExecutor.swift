@@ -1367,7 +1367,7 @@ public final class StepExecutor {
     var scrollFrameViaXCUITestTreeThisStep: (locator: FlowLocator, vertical: Bool?)?
     /// このステップで探索がモーダルの関所を外した(背面に届くと聞いた)ときのモーダルの枠。立っている間は払い(聞いた容器・帯を確かめた道筋)だけを撃ち、
     /// 座標ドラッグ(寄せ・逆走査・ヒント跳躍・空打ち・シートを広げる)は `dragWithFallback` が撃たない = どの矩形から組んだドラッグもシートを引かない。
-    /// 探索の関所が毎回決め直す(`modalGateRefusal`)
+    /// 立てるのは探索の関所(`modalGateRefusal`)だけ・消すのはステップの始めだけ(同じステップの次の探索は、関所を通る前の寄せでも撃たない側に倒す)
     var liftedModalFramesThisStep: [FTRect]?
     /// このステップの失敗の素性。**最初に立てたものを残す**(内側の救済経路が後から
     /// 別の理由で落ちても、読み手が知りたいのは最初に何が起きたか)

@@ -1082,7 +1082,7 @@ extension StepExecutor {
         var budgetCredit = 0.0
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
-        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; liftedModalFramesThisStep = nil
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
         scrollSearchTrace = []
@@ -1351,11 +1351,11 @@ extension StepExecutor {
                    !other.frame.containsClosed(x: element.frame.centerX, y: element.frame.centerY) {
                     viewport = ScrollGeometry.intersection(viewport, band) ?? viewport
                 }
+                if let holes = liftedModalFramesThisStep { viewport = ScrollSearchVerdict.largestUncoveredPiece(of: viewport, holes: holes) ?? viewport }  // シートの下の行は見切れ = 寄せる
                 // **in-app の自前描画(Compose / Flutter)の送りは path の長さに関係なく a11y の scroll = 1ページ**なので、
                 // 見切れを戻す1本が逆側へ飛び越して往復し、予算を使い切った(E2EY-CMP の反転チャット: 容器の外の
                 // #msg_40 を8本で拾えず)。この経路では戻しを必ず距離どおりのドラッグで撃つ(下の slowDrag)。
-                // 縁にぴったり(浮動小数の差)は見切れと数えない(`TapTargetGeometry.clipTolerance`)。
-                // 中心が中なら撃つ、にはしない —— 見切れた行の中心を撃つと別の行に当たる(Compose iOS の実測・上の doc)。
+                // 縁にぴったり(浮動小数の差)は見切れと数えない(`TapTargetGeometry.clipTolerance`)。中心が中なら撃つ、にはしない —— 見切れた行の中心を撃つと別の行に当たる(Compose iOS の実測・上の doc)。
                 // SwiftUI は含めない(下の +28% は SwiftUI の実測)
                 let pagesPerSwipe = typeDriver != nil
                     && AppUIFrameworkQuery.hostsOwnTouches(element, app: uiFramework, renderer: nil) == true
@@ -1388,7 +1388,8 @@ extension StepExecutor {
                     let back = Self.recoveryDirection(for: clipSubject, container: viewport,
                                                       searching: direction)
                     recovery.direction = back.rawValue
-                    let path = scrollPath(step: recovery, intent: .search, in: snapshot)
+                    let path = scrollPath(step: recovery, intent: .search, in: snapshot).map { p in liftedModalFramesThisStep == nil ? p : Self.shortenedNudge(
+                        p, distance: Self.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back).map { max(abs($0), Self.clipRecoveryMinimumJump) } ?? .infinity) }
                     if path == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                     // **path が無い(= 全幅フリングになる)既定経路だけ**、必要距離の遅いドラッグで
                     // 寄せる(clipRecoveryJump 参照。フリングは逆側へ再飛び越しして往復振動する)。
@@ -1459,7 +1460,7 @@ extension StepExecutor {
                     let extent = alongVertical ? viewport.height : viewport.width
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
                     // 関所を外した回はドラッグの代わりに聞いた容器の中の払いを同じ向きへ1本(軌跡が無ければ止める)
-                    let liftedPath = liftedModalFramesThisStep != nil ? scrollPath(step: searchStep, intent: .search, in: snapshot) : nil
+                    let liftedPath = liftedModalFramesThisStep != nil ? scrollPath(step: searchStep, intent: .search, in: snapshot).map { Self.shortenedNudge($0, distance: abs(jump)) } : nil
                     if liftedPath == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                     var nudged = false
                     if let liftedPath {
