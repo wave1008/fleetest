@@ -31,3 +31,13 @@ public enum RealAppSnapshotCorpus {
             }
     }
 }
+
+/// `Tests/Fixtures/TreeCoverageTrees/` の自前 SUT で撮った木(`TreeCoverage` の短い画面とモーダルの証人。読み手は
+/// TreeCoverageTests・DuplicateRegionNoteTests)
+public enum TreeCoverageTrees {
+    public static func load(_ name: String) throws -> SnapshotResponse {
+        let url = RealAppSnapshotCorpus.directory.deletingLastPathComponent()
+            .appendingPathComponent("TreeCoverageTrees/\(name).json")
+        return try JSONDecoder().decode(SnapshotResponse.self, from: try Data(contentsOf: url))
+    }
+}

@@ -9,6 +9,7 @@
 import XCTest
 @testable import fleetest_mcp
 import FTCore
+import FTTestSupport
 
 final class DuplicateRegionNoteTests: XCTestCase {
 
@@ -151,10 +152,29 @@ final class DuplicateRegionNoteTests: XCTestCase {
     func testDoesNotUseTheBrowserWordingWhenAWebViewElementIsPresent() {
         var elements = chromeOnlyElements()
         elements.append(element(3, "webView", label: "page", x: 0, y: 100, width: 10, height: 10))
-        let note = MCPServer.missingPageContentNote(tree(elements))
+        var snapshot = tree(elements)
+        snapshot.safeAreaTop = .measured(0)  // 上端(アドレス欄)から始まる = 外れた短い画面の形
+        let note = MCPServer.missingPageContentNote(snapshot)
         XCTAssertFalse(note.contains("no page content"), note)
-        // 左端から始まる木なのでモーダルの形ではなく、縁が空いているという一般形の文言(どちらも同じ鍵)
+        // 左端・上端から始まる木なのでモーダルを疑わず、縁が空いているという一般形の文言(どちらも同じ鍵)
         XCTAssertTrue(note.contains("at its edge has no element in the tree"), note)
+    }
+
+    /// **DSL が注記しない短い画面も MCP は弱い文言で言う**(MCP と DSL が割れる形。`TreeCoverage.collapsedTreeSuspectsModal`)
+    func testShortScreensKeepTheWeakWordingThoughTheDSLDoesNotNote() throws {
+        for name in ["ios-rn-short-after-menu", "and-cmp-short-menu", "ios-rn-editor"] {
+            let snapshot = try TreeCoverageTrees.load(name)
+            XCTAssertFalse(TreeCoverage.underreports(snapshot), "前提: DSL は注記しない: \(name)")
+            XCTAssertTrue(MCPServer.missingPageContentNote(snapshot).contains("at its edge has no element in the tree"), name)
+            // 上端が測れない(横向き等)と DSL は数える側へ倒すが、MCP の文言は形だけで決める = 弱いまま
+            var unmeasured = snapshot; unmeasured.safeAreaTop = .unknown
+            XCTAssertTrue(TreeCoverage.underreports(unmeasured), name)
+            XCTAssertTrue(MCPServer.missingPageContentNote(unmeasured).contains("at its edge has no element in the tree"), name)
+        }
+        // 上端に届かないメニュー(Flutter の iOS・形ではモーダルと言えない)は DSL と同じく強い文言
+        let menu = try TreeCoverageTrees.load("ios-flutter-menu")
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(menu), "前提: 形ではモーダルと言えない")
+        XCTAssertTrue(MCPServer.missingPageContentNote(menu).contains("a modal, sheet or menu may have replaced it"))
     }
 
     /// **アドレス欄が無ければブラウザとは判定しない**(ブラウザ専用の文言は使わない)。

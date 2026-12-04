@@ -1,0 +1,80 @@
+{
+ "truncatedCount": 0,
+ "keyboardShown": false,
+ "screen": {
+  "width": 402,
+  "height": 874,
+  "x": 0,
+  "y": 0
+ },
+ "sessionBundleID": "com.ftester.e2ex.flutter",
+ "safeAreaTop": {
+  "top": 54,
+  "measured": true
+ },
+ "elements": [
+  {
+   "type": "scrollView",
+   "frame": {
+    "height": 160,
+    "x": 16,
+    "y": 162,
+    "width": 112
+   },
+   "keptDepth": 0,
+   "depth": 9,
+   "ref": 1,
+   "enabled": true,
+   "scrollable": true,
+   "axClass": "UIScrollView"
+  },
+  {
+   "type": "button",
+   "frame": {
+    "height": 48,
+    "x": 16,
+    "y": 170,
+    "width": 112
+   },
+   "keptDepth": 0,
+   "identifier": "menu_item_copy",
+   "depth": 9,
+   "label": "\u30b3\u30d4\u30fc",
+   "ref": 2,
+   "enabled": true,
+   "axClass": "UIAccessibilityElement"
+  },
+  {
+   "type": "button",
+   "frame": {
+    "height": 48,
+    "x": 16,
+    "y": 218,
+    "width": 112
+   },
+   "keptDepth": 0,
+   "identifier": "menu_item_share",
+   "depth": 9,
+   "label": "\u5171\u6709",
+   "ref": 3,
+   "enabled": true,
+   "axClass": "UIAccessibilityElement"
+  },
+  {
+   "type": "button",
+   "frame": {
+    "height": 48,
+    "x": 16,
+    "y": 266,
+    "width": 112
+   },
+   "keptDepth": 0,
+   "identifier": "menu_item_delete",
+   "depth": 9,
+   "label": "\u524a\u9664",
+   "ref": 4,
+   "enabled": true,
+   "axClass": "UIAccessibilityElement"
+  }
+ ]
+}

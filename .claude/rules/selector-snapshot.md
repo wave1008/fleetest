@@ -46,7 +46,8 @@ paths:
   同型で `FTCore.DuplicateRegion`(横スクロールで前後のコピーが両方 木に残る形。DSL の tap は
   `StepNote.staleDuplicateRegion`)—— こちらは `hasClampedCoordinates` では**発火し得ない**ので
   独立に持つ。どちらも固定コーパスで**発火する画面の集合を等号で固定**する
-  (`TreeCoverageTests` / `DuplicateRegionTests`)
+  (`TreeCoverageTests` / `DuplicateRegionTests`)。**MCP と DSL が割れる形**: 木がモーダルの部分木だけに見える
+  `collapsedTree` のうち上端のバーから始まり下端だけ空いた短い画面(モーダルの形でなく、セーフエリアの上端に届いている)は、MCP が弱い文言で言い DSL は注記しない(`collapsedTreeSuspectsModal`)
 - **要素上限の撮り直しは肯定側にも要る**。`retakenAtElementLimitCeiling` は notExists/count
   (誤った成功)だけを塞いでいたが、操作側は**実在する要素で赤くなる**。操作側は**ドライバ切替と
   指紋照合より前**に置く —— 切り詰められた木で指紋を照合すると、実在する本命が候補に無いまま

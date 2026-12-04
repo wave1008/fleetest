@@ -13,6 +13,7 @@
 //
 // **判定だけをここに置き、文言は呼び手ごとに持つ**(docs/design/ の規律)。
 // MCP はツール名で逃げ道を書き(ft_screenshot / ft_snapshot)、DSL は StepNote で運ぶ。
+// 例外は1つ: `collapsedTree` のうち `collapsedTreeSuspectsModal` が外す短い画面は MCP だけが弱い文言で言う。
 //
 // **断定はしない**(新しい検知は警告から始める)。DSL 側はこの判定で run を赤にせず注記に留める
 // —— 空のページに対する `notExist` は正当な書き方で、区別する材料が木に無い。
@@ -409,20 +410,43 @@ public enum TreeCoverage {
         return edgeUnrepresentedFractionExcludingKeyboard(snapshot) >= collapsedTreeFractionThreshold
     }
 
-    /// `collapsedTree` が真の木のうち「モーダルが木を置き換えた」と言う根拠がある形か(**文言だけを分ける**。発火は変えない)。
+    /// `collapsedTree` が真の木のうち「モーダルが木を置き換えた」と言う根拠がある形か。
     /// モーダルは左に余白があるか、上端の側も空く。下端だけが空いた全幅の木は、内容が画面の途中で終わる短い画面と
     /// 見分けられない(シナリオ作成の評価: 戻るとタイトルの下に数行だけの画面で5セッションが「モーダルかも」を読み、
-    /// スクリーンショットで確かめてから無視した)
+    /// スクリーンショットで確かめてから無視した)。
+    /// **アラート・シートの役割の申告(iOS の `alert` / `sheet`)があれば幾何を見ずにモーダル** —— 幅 393pt の iPhone の
+    /// 320pt のアラートは左の余白 0.093 で、キーボードの出た入力つきのアラートは上端の空きも閾値を割る。
+    /// `collapsedTreeSuspectsModal`(DSL の注記と MCP の強い文言)の条件の片方。
+    /// 証人は `Tests/Fixtures/TreeCoverageTrees/`
     public static func collapsedTreeLooksLikeModal(_ snapshot: SnapshotResponse) -> Bool {
         let screen = snapshot.screen
         guard screen.width > 0, screen.height > 0, !snapshot.elements.isEmpty else { return false }
-        let minX = snapshot.elements.map(\.frame.x).min() ?? screen.x
-        let leftMargin = (minX - screen.x) / screen.width
-        if leftMargin >= modalSideMarginRatio { return true }
+        // 描かれた要素だけで測る(枠0の残り・画面の外のセルで余白を 0 に潰さない)
+        let drawn = drawnElements(snapshot)
         let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: screen).frame
         let viewport = ScrollGeometry.viewport(screen, excludingKeyboard: keyboard)
+        // viewport の中の要素(中心で見る)。キーボードのキー(xcuitest モードでは木に載る)を余白・収まりに数えない
+        let inViewport = drawn.filter { viewport.contains($0.frame) }
+        // 描かれた面(枠0・画面の外は閉じた後の残りかもしれない = `AlertTreeScope` と同じ判定)に viewport の要素の中心が全部
+        // 入るときだけ(閉じた後に残った面が短い画面の裏に描かれている形を、モーダルと読まない)
+        let surfaces = AlertTreeScope.frontInAppAlertAndActionSheet(in: snapshot).map(\.frame)
+        if !surfaces.isEmpty, !inViewport.isEmpty,
+           inViewport.allSatisfy({ element in surfaces.contains { $0.contains(element.frame) } }) {
+            return true
+        }
+        // 左の余白は viewport と縦に交わる描かれた要素で測る(中心で絞ると、左に一部はみ出したセルが落ちて余白が生まれる)
+        let besideViewport = drawn.filter { $0.frame.y + $0.frame.height > viewport.y && $0.frame.y < viewport.y + viewport.height }
+        guard let minX = (besideViewport.isEmpty ? drawn : besideViewport).map({ max($0.frame.x, screen.x) }).min() else {
+            return false
+        }
+        let leftMargin = (minX - screen.x) / screen.width
+        if leftMargin >= modalSideMarginRatio { return true }
         guard viewport.height > 0 else { return false }
-        let topEdge = snapshot.elements.map(\.frame.y).filter { $0 >= viewport.y }.min() ?? viewport.y
+        // viewport で切って数える(上に はみ出た要素は上端を覆う・viewport の外の要素は数えない。`edgeUnrepresentedFractionExcludingKeyboard` と同じ)。
+        // viewport に1つも無い = 全部が空き(端の空白率 1 と同じ読み)
+        guard let topEdge = drawn.filter({
+            $0.frame.y + $0.frame.height > viewport.y && $0.frame.y < viewport.y + viewport.height
+        }).map({ max($0.frame.y, viewport.y) }).min() else { return true }
         return (topEdge - viewport.y) / viewport.height >= collapsedTreeFractionThreshold
     }
 
@@ -437,7 +461,46 @@ public enum TreeCoverage {
     /// 呼ぶ(`StepExecutor` の notExists / count)。**真なら失敗にするのではなく注記する** ——
     /// 幾何からの疑いであって申告された事実ではないので、断定すると空のページに対する
     /// 正当な `notExist` が書けなくなる
+    /// **`collapsedTree` は「モーダルの形」か「木がセーフエリアの上端に届いていない」ときだけ数える** —— 上端のバーから始まり
+    /// 下端だけが空いた全幅の短い画面(モーダルを閉じた後の画面)を外す。左上に寄るメニュー・ドロップダウン(Flutter の iOS は
+    /// 窓の申告も無い)は形では外れるが、上端に届かないので残る。全画面のカバー・大きなシートも外れる(裏が人にも見えない =
+    /// 押し進めた画面と同じ)。上端のバーの左に付いたメニュー・背景のバーを残した左端から始まるダイアログも外れる(既存の SUT に
+    /// 無い形)。限界の一覧と実測は docs/design/dsl-execution.md
     public static func underreports(_ snapshot: SnapshotResponse) -> Bool {
-        gap(in: snapshot) != nil || missingPageContent(in: snapshot) || collapsedTree(in: snapshot)
+        gap(in: snapshot) != nil || missingPageContent(in: snapshot)
+            || collapsedTreeSuspectsModal(snapshot, unmeasuredTop: true)
     }
+
+    /// `collapsedTree` のうち「モーダル・メニューが木を置き換えた」と言う形(DSL の注記と MCP の強い文言が共有する)。
+    /// **上端が測れない木(XCUITest ブリッジの横向き・API 30 未満の Android。in-app ブリッジは横向きでも 0 を測る)は `unmeasuredTop` で呼び手が決める** —— DSL は数える側
+    /// (言わずに誤った緑を残すより注記の多いほう)、MCP の文言は形だけで決める(弱い文言のまま = 測れない事実でモーダルと言わない)
+    public static func collapsedTreeSuspectsModal(_ snapshot: SnapshotResponse, unmeasuredTop: Bool) -> Bool {
+        guard collapsedTree(in: snapshot) else { return false }
+        if collapsedTreeLooksLikeModal(snapshot) { return true }
+        guard let reaches = treeReachesSafeAreaTop(snapshot) else { return unmeasuredTop }
+        return !reaches
+    }
+
+    /// 描かれた要素のどれかがセーフエリアの上端から `safeAreaTopReachFraction`(画面の高さ比)以内で始まるか(上端のバー・題の行)。
+    /// 上端が測れていない・描かれた物が無い木は nil
+    static func treeReachesSafeAreaTop(_ snapshot: SnapshotResponse) -> Bool? {
+        guard case .measured(let top) = snapshot.safeAreaTop, snapshot.screen.height > 0 else { return nil }
+        let reach = top + snapshot.screen.height * safeAreaTopReachFraction
+        let drawn = drawnElements(snapshot)
+        guard !drawn.isEmpty else { return nil }  // 描かれた物が無い木はどちらとも言えない
+        return drawn.contains { $0.frame.y + $0.frame.height > top && $0.frame.y <= reach }
+    }
+
+    /// 枠が0でなく画面に掛かる要素(閉じた後の残り・画面の外のセルを測りに入れない)
+    static func drawnElements(_ snapshot: SnapshotResponse) -> [ElementInfo] {
+        snapshot.elements.filter {
+            $0.frame.width > 0 && $0.frame.height > 0 && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
+        }
+    }
+
+    /// セーフエリアの上端から「届いている」と言える距離(画面の高さ比)。実測(E2EX・E2EY の SUT・XCUITest の上端 54pt): 上端のバーから始まる短い画面は
+    /// 0.009(iOS の RN・CMP の Android)〜0.025(戻るの無い Flutter の題)、木を置き換えたメニュー・ダイアログは 0.12(Flutter の iOS の
+    /// メニュー)〜0.14(Android のドロップダウン)以上。in-app の上端(同じ iPhone で 62pt)で測っても短い画面 0・メニュー 0.11 で両側に収まる。
+    /// 間を取った値で、尽きる = 0.05 を超えて下から始まる短い画面は注記が付いたまま
+    static let safeAreaTopReachFraction = 0.05
 }

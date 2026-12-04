@@ -3,7 +3,8 @@
 // 2つを守る:
 //   1. **MCP と DSL が同じ答えを出す** —— 判定は `TreeCoverage` の1本で、MCP の
 //      webViewGapNote / missingPageContentNote はその文言。実アプリの固定コーパスで
-//      発火する画面の集合を**等号で**固定する(片方だけ動いたら落ちる)。
+//      発火する画面の集合を**等号で**固定する(片方だけ動いたら落ちる)。例外は `collapsedTree` の
+//      上端のバーから始まり下端だけ空いた短い画面: MCP は弱い文言で言い、DSL は注記しない。
 //   2. **DSL の否定アサーションが黙らない** —— 空の木・部分的な木では notExist が必ず通るので、
 //      緑であることは証拠にならない。注記が付くことを直接見る。
 //
@@ -103,6 +104,93 @@ final class TreeCoverageTests: XCTestCase {
                                      elements: [el(1, 60, 0, 300, 100), el(2, 60, 100, 300, 100), el(3, 60, 200, 300, 100)],
                                      truncatedCount: 0)
         XCTAssertTrue(TreeCoverage.collapsedTreeLooksLikeModal(inset))
+        // 幅 393pt の 320pt のアラート(左 0.093)が上寄り(上 0.2)でも、役割の申告でモーダル。同じ枠の button だけなら形では外れる
+        func alertTree(_ type: String) -> SnapshotResponse {
+            var box = el(1, 36.5, 170, 320, 160); box.type = type
+            return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 393, height: 852),
+                                    elements: [box, el(2, 52, 190, 288, 20), el(3, 52, 270, 288, 44)], truncatedCount: 0)
+        }
+        XCTAssertTrue(TreeCoverage.collapsedTreeLooksLikeModal(alertTree("alert")))
+        XCTAssertTrue(TreeCoverage.underreports(alertTree("alert")), "役割の申告だけで救われる形も DSL の注記に届く")
+        // 入力つきのアラートでキーボードのキーが木に載る(xcuitest モード)形: キーは viewport の外なので収まりの判定に数えない
+        var typingAlert = alertTree("alert")
+        typingAlert.keyboardFrame = FTRect(x: 0, y: 538, width: 393, height: 314)
+        typingAlert.elements += [el(10, 0, 600, 40, 50), el(11, 353, 800, 40, 50)]
+        XCTAssertTrue(TreeCoverage.collapsedTreeLooksLikeModal(typingAlert))
+        // 形でモーダルと言えなくても、上端(セーフエリア 54pt)に届かない木は数える(左上に寄るメニュー)。届いていれば数えない
+        var menuLike = alertTree("other"); menuLike.safeAreaTop = .measured(54)
+        XCTAssertTrue(TreeCoverage.underreports(menuLike))
+        var reaching = menuLike; reaching.elements.append(el(4, 0, 62, 393, 54))
+        reaching.elements.append(el(5, 0, 62, 44, 44))
+        XCTAssertTrue(TreeCoverage.collapsedTree(in: reaching), "前提: 端の空白では発火する形")
+        XCTAssertFalse(TreeCoverage.underreports(reaching))
+        // セーフエリアより上で終わる帯(ステータスバーの下地)は届いたと数えない
+        var strip = menuLike; strip.elements.append(el(6, 0, 0, 393, 54))
+        XCTAssertTrue(TreeCoverage.underreports(strip))
+        // 画面の外(横)の要素は届いたと数えない
+        var offscreen = menuLike; offscreen.elements.append(el(7, -402, 62, 393, 54))
+        XCTAssertTrue(TreeCoverage.underreports(offscreen))
+        // 描かれた alert が木の全部を収めないなら(閉じた後の残り)役割ではモーダルと言わない
+        var stale = reaching; stale.elements[0].type = "sheet"
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(stale))
+        // 上端が測れていない木は数える側
+        var unmeasured = reaching; unmeasured.safeAreaTop = .unknown
+        XCTAssertTrue(TreeCoverage.underreports(unmeasured))
+        // 閉じた後に残った枠0の alert は数えない
+        var leftover = alertTree("other")
+        leftover.elements.append(ElementInfo(ref: 9, type: "alert", identifier: nil, label: "old", value: nil, placeholder: nil,
+                                             enabled: true, frame: FTRect(x: 0, y: 0, width: 0, height: 0), depth: 1))
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(leftover))
+        XCTAssertTrue(TreeCoverage.collapsedTreeLooksLikeModal(alertTree("sheet")))
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(alertTree("other")))
+        // 上に はみ出た要素は切って数える: y=-10 の行が上端を覆っていれば上端の空きではない
+        let scrolled = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                        elements: [el(1, 8, -10, 380, 100), el(2, 8, 400, 380, 60), el(3, 8, 460, 380, 60)],
+                                        truncatedCount: 0)
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(scrolled))
+        // viewport(キーボードの上)に1つも無い木は全部が空き = モーダルの形(端の空白率 1 と同じ読み)
+        var typing = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                      elements: [el(1, 8, 600, 380, 60), el(2, 8, 660, 380, 60), el(3, 8, 720, 380, 60)],
+                                      truncatedCount: 0)
+        typing.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        XCTAssertTrue(TreeCoverage.collapsedTreeLooksLikeModal(typing))
+        // viewport の下の要素は上端に数えない: 上端の行(y=20)と、キーボードの下の行(y=600)の組は上端が詰まっている
+        var typingTop = typing
+        typingTop.elements = [el(1, 8, 20, 380, 60), el(2, 8, 600, 380, 60), el(3, 8, 660, 380, 60)]
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(typingTop))
+        // 枠0の残り・画面の外のセルで左の余白を潰さない
+        var centred = inset
+        centred.elements += [ElementInfo(ref: 8, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 0, y: 0, width: 0, height: 0), depth: 1),
+                             el(9, -300, 100, 200, 100)]
+        XCTAssertTrue(TreeCoverage.collapsedTreeLooksLikeModal(centred))
+        // 左に一部はみ出したセル(中心は画面の外)は余白を潰す側に数える = 左端から始まる短い画面はモーダルと読まない
+        let shelf = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                     elements: [el(1, -150, 0, 200, 100), el(2, 60, 0, 300, 100), el(3, 60, 100, 300, 100)],
+                                     truncatedCount: 0)
+        XCTAssertFalse(TreeCoverage.collapsedTreeLooksLikeModal(shelf))
+    }
+
+    /// **DSL の注記は短い画面に付けない・本物のモーダルとメニューには付ける**(E2EX・E2EY の SUT で撮った木)。
+    /// 短い画面は `collapsedTree` が真のまま(MCP は弱い文言で言う)で、`underreports` だけ外れる。
+    /// Flutter の iOS のメニュー(左上に寄る・窓の申告も無い)は形ではモーダルと言えず、上端に届かないことで残る
+    func testUnderreportsSkipsShortScreensButKeepsModals() throws {
+        func tree(_ name: String) throws -> SnapshotResponse { try TreeCoverageTrees.load(name) }
+        for name in ["ios-alert", "ios-action-sheet", "ios-flutter-dialog", "ios-flutter-menu", "and-cmp-dropdown-menu"] {
+            let modal = try tree(name)
+            XCTAssertTrue(TreeCoverage.collapsedTree(in: modal), name)
+            XCTAssertTrue(TreeCoverage.underreports(modal), "本物のモーダルの裏の notExist は注記する: \(name)")
+        }
+        for name in ["ios-rn-short-after-menu", "and-cmp-short-menu", "ios-rn-editor"] {
+            let short = try tree(name)
+            XCTAssertTrue(TreeCoverage.collapsedTree(in: short), "前提: 端の空白では発火する形: \(name)")
+            XCTAssertFalse(TreeCoverage.underreports(short), "モーダルを閉じた後の短い画面: \(name)")
+        }
+    }
+
+    /// 既定値はリテラルで固定する(根拠は `TreeCoverage.safeAreaTopReachFraction` の doc)
+    func testSafeAreaTopReachFractionIsPinned() {
+        XCTAssertEqual(TreeCoverage.safeAreaTopReachFraction, 0.05)
     }
 
     /// **モーダル形の発火集合を等号で固定する**(ネイティブを含む)

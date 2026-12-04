@@ -1,0 +1,128 @@
+{
+ "sessionBundleID": "com.ftester.e2ey.rn",
+ "truncatedCount": 0,
+ "keyboardShown": false,
+ "elements": [
+  {
+   "type": "navigationBar",
+   "keptDepth": 0,
+   "depth": 10,
+   "frame": {
+    "height": 54,
+    "x": 0,
+    "y": 62,
+    "width": 402
+   },
+   "enabled": true,
+   "ref": 1,
+   "identifier": "\u7de8\u96c6",
+   "axClass": "UINavigationBar"
+  },
+  {
+   "axClass": "UIAccessibilityElement",
+   "type": "button",
+   "keptDepth": 1,
+   "depth": 11,
+   "frame": {
+    "height": 44,
+    "x": 16,
+    "y": 62,
+    "width": 44
+   },
+   "enabled": true,
+   "ref": 2,
+   "identifier": "BackButton",
+   "label": "Back"
+  },
+  {
+   "axClass": "UIView",
+   "type": "staticText",
+   "keptDepth": 1,
+   "depth": 11,
+   "frame": {
+    "height": 17.33333333333333,
+    "x": 187.66666666666666,
+    "y": 75.33333333333333,
+    "width": 26.333333333333343
+   },
+   "enabled": true,
+   "ref": 3,
+   "label": "\u7de8\u96c6"
+  },
+  {
+   "axClass": "UIView",
+   "type": "staticText",
+   "keptDepth": 2,
+   "depth": 12,
+   "frame": {
+    "height": 16.999998092651367,
+    "x": 187.66666666666666,
+    "y": 75.33333333333333,
+    "width": 26.333335876464844
+   },
+   "enabled": true,
+   "ref": 4,
+   "identifier": "txt_screen_title",
+   "label": "\u7de8\u96c6"
+  },
+  {
+   "axClass": "UITextField",
+   "type": "textField",
+   "keptDepth": 0,
+   "depth": 16,
+   "frame": {
+    "height": 43.33333331346512,
+    "x": 16.33333334326744,
+    "y": 132.33333334326744,
+    "width": 369.3333333134651
+   },
+   "enabled": true,
+   "ref": 5,
+   "identifier": "field_title",
+   "placeholder": "\u30bf\u30a4\u30c8\u30eb",
+   "label": "\u30bf\u30a4\u30c8\u30eb"
+  },
+  {
+   "axClass": "UIView",
+   "type": "staticText",
+   "keptDepth": 0,
+   "depth": 15,
+   "frame": {
+    "height": 17,
+    "x": 16,
+    "y": 184,
+    "width": 370
+   },
+   "enabled": true,
+   "ref": 6,
+   "identifier": "txt_editor_state",
+   "label": "panel=closed"
+  },
+  {
+   "axClass": "UIView",
+   "type": "button",
+   "keptDepth": 0,
+   "depth": 15,
+   "frame": {
+    "height": 44,
+    "x": 16,
+    "y": 209,
+    "width": 370
+   },
+   "enabled": true,
+   "ref": 7,
+   "identifier": "btn_open_panel",
+   "label": "\u30d1\u30cd\u30eb\u3092\u958b\u304f"
+  }
+ ],
+ "safeAreaTop": {
+  "measured": true,
+  "top": 54
+ },
+ "screen": {
+  "y": 0,
+  "height": 874,
+  "x": 0,
+  "width": 402
+ }
+}

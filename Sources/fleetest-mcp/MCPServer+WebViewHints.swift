@@ -107,8 +107,9 @@ extension MCPServer {
             // 内側込みの素の未代表率を出すと、読み手が確かめようのない数字になる
             let percent = Int(
                 (TreeCoverage.edgeUnrepresentedFractionExcludingKeyboard(snapshot) * 100).rounded())
-            // 文言だけを形で分ける(判定は `TreeCoverage.collapsedTreeLooksLikeModal`。発火は同じ)
-            guard TreeCoverage.collapsedTreeLooksLikeModal(snapshot) else {
+            // 文言を形で分ける(判定は DSL の注記と同じ `TreeCoverage.collapsedTreeSuspectsModal`)。外れた短い画面も弱い文言で言う
+            // (DSL は注記しない = 上端のバーから始まる短い画面の notExist に毎回付かないように)
+            guard TreeCoverage.collapsedTreeSuspectsModal(snapshot, unmeasuredTop: false) else {
                 return "note: \(percent)% of the screen at its edge has no element in the tree — if the screen draws something"
                     + " there, it is not in the tree (an assertion that something is absent would pass for the wrong reason);"
                     + " a short screen that simply ends there is normal. Check with ft_screenshot.\n"

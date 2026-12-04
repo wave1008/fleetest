@@ -1,0 +1,93 @@
+{
+ "truncatedCount": 0,
+ "keyboardShown": false,
+ "sessionBundleID": "com.ftester.e2ey.flutter",
+ "safeAreaTop": {
+  "top": 54,
+  "measured": true
+ },
+ "screen": {
+  "height": 874,
+  "x": 0,
+  "y": 0,
+  "width": 402
+ },
+ "elements": [
+  {
+   "enabled": true,
+   "axClass": "UIAccessibilityElement",
+   "identifier": "txt_discard_title",
+   "ref": 1,
+   "depth": 11,
+   "keptDepth": 0,
+   "type": "staticText",
+   "label": "\u5909\u66f4\u3092\u7834\u68c4\u3057\u307e\u3059\u304b?",
+   "frame": {
+    "width": 232,
+    "height": 33,
+    "x": 85,
+    "y": 400.5
+   }
+  },
+  {
+   "axClass": "UIAccessibilityElement",
+   "enabled": true,
+   "keptDepth": 0,
+   "ref": 2,
+   "depth": 11,
+   "type": "button",
+   "frame": {
+    "width": 64,
+    "height": 48,
+    "x": 136.82000732421875,
+    "y": 453.5
+   }
+  },
+  {
+   "enabled": true,
+   "axClass": "UIAccessibilityElement",
+   "identifier": "btn_discard",
+   "ref": 3,
+   "depth": 11,
+   "keptDepth": 0,
+   "type": "button",
+   "label": "\u7834\u68c4",
+   "frame": {
+    "width": 28.200002034505218,
+    "height": 20,
+    "x": 154.72000122070312,
+    "y": 467.5
+   }
+  },
+  {
+   "axClass": "UIAccessibilityElement",
+   "enabled": true,
+   "keptDepth": 0,
+   "ref": 4,
+   "depth": 11,
+   "type": "button",
+   "frame": {
+    "width": 108.17999267578125,
+    "height": 48,
+    "x": 208.82000732421875,
+    "y": 453.5
+   }
+  },
+  {
+   "enabled": true,
+   "axClass": "UIAccessibilityElement",
+   "identifier": "btn_keep",
+   "ref": 5,
+   "depth": 11,
+   "keptDepth": 0,
+   "type": "button",
+   "label": "\u7de8\u96c6\u3092\u7d9a\u3051\u308b",
+   "frame": {
+    "width": 84.17999267578125,
+    "height": 20,
+    "x": 220.82000732421875,
+    "y": 467.5
+   }
+  }
+ ]
+}

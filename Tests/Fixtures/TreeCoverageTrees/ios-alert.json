@@ -1,0 +1,107 @@
+{
+ "safeAreaTop": {
+  "measured": true,
+  "top": 54
+ },
+ "screen": {
+  "y": 0,
+  "x": 0,
+  "width": 402,
+  "height": 874
+ },
+ "sessionBundleID": "com.ftester.e2ex.ios",
+ "elements": [
+  {
+   "type": "alert",
+   "depth": 3,
+   "frame": {
+    "width": 320,
+    "height": 126,
+    "x": 41,
+    "y": 388
+   },
+   "axClass": "_UIAlertControllerPhoneTVMacView",
+   "ref": 1,
+   "enabled": true,
+   "keptDepth": 0,
+   "label": "\u78ba\u8a8d"
+  },
+  {
+   "type": "scrollView",
+   "depth": 7,
+   "frame": {
+    "width": 320,
+    "height": 46,
+    "x": 41,
+    "y": 388
+   },
+   "axClass": "_UIInterfaceActionGroupHeaderScrollView",
+   "ref": 2,
+   "enabled": true,
+   "scrollable": true,
+   "keptDepth": 1
+  },
+  {
+   "type": "staticText",
+   "depth": 9,
+   "frame": {
+    "width": 260,
+    "height": 20.333333333333314,
+    "x": 71,
+    "y": 409.6666666666667
+   },
+   "axClass": "UILabel",
+   "ref": 3,
+   "enabled": true,
+   "keptDepth": 2,
+   "label": "\u78ba\u8a8d"
+  },
+  {
+   "type": "scrollView",
+   "depth": 7,
+   "frame": {
+    "width": 320,
+    "height": 80,
+    "x": 41,
+    "y": 434
+   },
+   "axClass": "_UIInterfaceActionRepresentationsSequenceView",
+   "ref": 4,
+   "enabled": true,
+   "scrollable": true,
+   "keptDepth": 1
+  },
+  {
+   "type": "button",
+   "depth": 10,
+   "frame": {
+    "width": 140,
+    "height": 48,
+    "x": 57,
+    "y": 450
+   },
+   "axClass": "_UIInterfaceActionCustomViewRepresentationView",
+   "ref": 5,
+   "enabled": true,
+   "keptDepth": 2,
+   "label": "\u30ad\u30e3\u30f3\u30bb\u30eb"
+  },
+  {
+   "type": "button",
+   "depth": 10,
+   "frame": {
+    "width": 140,
+    "height": 48,
+    "x": 205,
+    "y": 450
+   },
+   "axClass": "_UIInterfaceActionCustomViewRepresentationView",
+   "ref": 6,
+   "enabled": true,
+   "keptDepth": 2,
+   "label": "OK"
+  }
+ ],
+ "keyboardShown": false,
+ "truncatedCount": 0
+}

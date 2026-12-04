@@ -1,0 +1,143 @@
+{
+ "screen": {
+  "height": 874,
+  "x": 0,
+  "y": 0,
+  "width": 402
+ },
+ "safeAreaTop": {
+  "measured": true,
+  "top": 54
+ },
+ "elements": [
+  {
+   "type": "navigationBar",
+   "ref": 1,
+   "identifier": "\u30e1\u30cb\u30e5\u30fc",
+   "axClass": "UINavigationBar",
+   "enabled": true,
+   "frame": {
+    "x": 0,
+    "width": 402,
+    "y": 62,
+    "height": 54
+   },
+   "keptDepth": 0,
+   "depth": 11
+  },
+  {
+   "type": "button",
+   "ref": 2,
+   "label": "Back",
+   "identifier": "BackButton",
+   "axClass": "UIAccessibilityElement",
+   "enabled": true,
+   "frame": {
+    "x": 16,
+    "width": 44,
+    "y": 62,
+    "height": 44
+   },
+   "keptDepth": 1,
+   "depth": 12
+  },
+  {
+   "type": "staticText",
+   "ref": 3,
+   "label": "\u30e1\u30cb\u30e5\u30fc",
+   "axClass": "UIView",
+   "enabled": true,
+   "frame": {
+    "x": 174.66666666666666,
+    "width": 52.66666666666666,
+    "y": 75.33333333333333,
+    "height": 17.33333333333333
+   },
+   "keptDepth": 1,
+   "depth": 12
+  },
+  {
+   "type": "staticText",
+   "ref": 4,
+   "label": "\u30e1\u30cb\u30e5\u30fc",
+   "identifier": "txt_screen_title",
+   "axClass": "UIView",
+   "enabled": true,
+   "frame": {
+    "x": 174.66666666666666,
+    "width": 52.666664123535156,
+    "y": 75.33333333333333,
+    "height": 16.999998092651367
+   },
+   "keptDepth": 2,
+   "depth": 13
+  },
+  {
+   "type": "button",
+   "ref": 5,
+   "label": "\u30e1\u30cb\u30e5\u30fc\u3092\u958b\u304f",
+   "identifier": "btn_open_menu",
+   "axClass": "UIView",
+   "enabled": true,
+   "frame": {
+    "x": 16,
+    "width": 370,
+    "y": 132,
+    "height": 44
+   },
+   "keptDepth": 0,
+   "depth": 17
+  },
+  {
+   "type": "staticText",
+   "ref": 6,
+   "label": "menu=share",
+   "identifier": "txt_menu_result",
+   "axClass": "UIView",
+   "enabled": true,
+   "frame": {
+    "x": 16,
+    "width": 370,
+    "y": 184,
+    "height": 17
+   },
+   "keptDepth": 0,
+   "depth": 16
+  },
+  {
+   "type": "other",
+   "ref": 7,
+   "label": "\u679c\u7269",
+   "identifier": "field_fruit",
+   "axClass": "UIView",
+   "enabled": true,
+   "frame": {
+    "x": 16,
+    "width": 370,
+    "y": 209,
+    "height": 56
+   },
+   "keptDepth": 0,
+   "depth": 18
+  },
+  {
+   "type": "staticText",
+   "ref": 8,
+   "label": "fruit=none",
+   "identifier": "txt_fruit_result",
+   "axClass": "UIView",
+   "enabled": true,
+   "frame": {
+    "height": 17,
+    "y": 273,
+    "x": 16,
+    "width": 370
+   },
+   "keptDepth": 0,
+   "depth": 16
+  }
+ ],
+ "keyboardShown": false,
+ "sessionBundleID": "com.ftester.e2ex.rn",
+ "truncatedCount": 0
+}

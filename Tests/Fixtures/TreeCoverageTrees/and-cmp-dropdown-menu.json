@@ -1,0 +1,118 @@
+{
+ "sessionBundleID": "com.ftester.e2ex",
+ "screen": {
+  "x": 0,
+  "y": 0,
+  "width": 1280,
+  "height": 2856
+ },
+ "elements": [
+  {
+   "ref": 1,
+   "type": "Clickable",
+   "identifier": "menu_item_copy",
+   "label": "\u30b3\u30d4\u30fc",
+   "enabled": true,
+   "clickable": true,
+   "renderer": "compose",
+   "z": 5,
+   "frame": {
+    "x": 48,
+    "y": 564,
+    "width": 336,
+    "height": 144
+   },
+   "depth": 7,
+   "keptDepth": 0
+  },
+  {
+   "ref": 2,
+   "type": "StaticText",
+   "label": "\u30b3\u30d4\u30fc",
+   "enabled": true,
+   "renderer": "compose",
+   "z": 6,
+   "frame": {
+    "x": 84,
+    "y": 606,
+    "width": 128,
+    "height": 61
+   },
+   "depth": 8,
+   "keptDepth": 1
+  },
+  {
+   "ref": 3,
+   "type": "Clickable",
+   "identifier": "menu_item_share",
+   "label": "\u5171\u6709",
+   "enabled": true,
+   "clickable": true,
+   "renderer": "compose",
+   "z": 7,
+   "frame": {
+    "x": 48,
+    "y": 708,
+    "width": 336,
+    "height": 144
+   },
+   "depth": 7,
+   "keptDepth": 0
+  },
+  {
+   "ref": 4,
+   "type": "StaticText",
+   "label": "\u5171\u6709",
+   "enabled": true,
+   "renderer": "compose",
+   "z": 8,
+   "frame": {
+    "x": 84,
+    "y": 750,
+    "width": 86,
+    "height": 61
+   },
+   "depth": 8,
+   "keptDepth": 1
+  },
+  {
+   "ref": 5,
+   "type": "Clickable",
+   "identifier": "menu_item_delete",
+   "label": "\u524a\u9664",
+   "enabled": true,
+   "clickable": true,
+   "renderer": "compose",
+   "z": 9,
+   "frame": {
+    "x": 48,
+    "y": 852,
+    "width": 336,
+    "height": 144
+   },
+   "depth": 7,
+   "keptDepth": 0
+  },
+  {
+   "ref": 6,
+   "type": "StaticText",
+   "label": "\u524a\u9664",
+   "enabled": true,
+   "renderer": "compose",
+   "z": 10,
+   "frame": {
+    "x": 84,
+    "y": 894,
+    "width": 86,
+    "height": 61
+   },
+   "depth": 8,
+   "keptDepth": 1
+  }
+ ],
+ "truncatedCount": 0,
+ "safeAreaTop": {
+  "measured": true,
+  "top": 156
+ }
+}

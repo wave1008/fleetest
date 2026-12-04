@@ -84,7 +84,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     case webViewNotRendered = "webview-not-rendered"
 
     /// 否定判定に使った木が**画面を代表していない疑い**があった(`FTCore.TreeCoverage`。
-    /// webView の内側に大きな空白帯が残る / アドレス欄はあるのにページ本体が1要素も無い)。
+    /// webView の内側に大きな空白帯が残る / アドレス欄はあるのにページ本体が1要素も無い /
+    /// 木がモーダルの部分木だけになった形(`collapsedTree` のうち、モーダルの形か、木がセーフエリアの上端に届いていない・測れていないもの)。
     /// 打ち切り(`truncatedDuringSearch`)と失敗の型は同じだが、あちらはブリッジの申告に基づく
     /// 事実、こちらは**幾何からの疑い**なので判定は変えず注記だけにする ——
     /// 断定すると空のページに対する正当な `notExist` が書けなくなる。
