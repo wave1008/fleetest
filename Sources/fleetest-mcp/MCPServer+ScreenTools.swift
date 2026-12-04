@@ -298,15 +298,17 @@ extension MCPServer {
     }
 
     /// 別の層の押せる要素か貼り付く見出しの帯に中心を覆われた対象で、XCTest が覆いの外に選んだ押す点(DSL の `coveredTouchPlan` と同じ
-    /// `TapTargetGeometry.hitPointClearOfCovers`。OI-449・OI-216)。聞くのは覆いの疑いがある回だけ・iOS だけ。nil = 従来どおり
+    /// `TapTargetGeometry.hitPointClearOfCovers`。OI-449・OI-216)。聞くのは覆いの疑いがある回だけ・iOS だけ。nil = 従来どおり。
+    /// 指の操作(ft_tap・ft_double_tap・ft_long_press・ft_drag の始点)だけが呼ぶ(欄は中心で操作する = DSL と同じ)
     func coverHitPointTouch(_ element: ElementInfo, in snapshot: SnapshotResponse, driver: AppDriver,
                             args: [String: Any]) async -> (x: Double, y: Double, note: String)? {
         guard Self.platformName(args) != "android" else { return nil }
+        // 避ける枠は DSL の `hitPointPartPlan` と同じ(別の層の覆い + 貼り付く見出しの帯)
         var covers = TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen)
-        if covers.isEmpty,
-           let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
-                                                                     inferContainer: containerInferenceEnabled(args)) {
-            covers = [band]
+        if let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
+                                                                     inferContainer: containerInferenceEnabled(args)),
+           !covers.contains(where: { $0.ref == band.ref }) {
+            covers.append(band)
         }
         guard !covers.isEmpty else { return nil }
         let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))

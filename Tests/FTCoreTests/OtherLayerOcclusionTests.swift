@@ -574,6 +574,35 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         }
     }
 
+    /// 欄の操作は点を使わない(欄は中心で操作する)・in-app が点で覆いに届くと答えたら使わない・点が系列の外の押せる要素の上なら使わない
+    func testThePointIsNotUsedForFieldsOrWhenItLandsElsewhere() async {
+        var fieldTree = sheetTree()
+        fieldTree[1] = element(2, "textField", "row_main_07", "本文 07", FTRect(x: 0, y: 400, width: 402, height: 60), depth: 2)
+        // 点(y 450)は欄に届き、中心(y 430)は覆いに届く: 欄は点を使わず、中心で届く先の断りまで進む
+        let fieldDriver = FakeQueryDriver(elements: fieldTree, screen: screen, answer: .hittable(true))
+        fieldDriver.hitPoint = (200, 450)
+        fieldDriver.landsAt = { _, y in TouchLandsResponse(receiver: "HostingView", lands: y >= 440 ? [2] : [4], unresolved: []) }
+        let fieldOutcome = await StepExecutor(driver: fieldDriver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "type", locator: FlowLocator(label: "本文 07"), text: "7"))
+        XCTAssertTrue(fieldDriver.taps.isEmpty, "欄に点を使った: \(fieldDriver.taps)")
+        guard case .failed = fieldOutcome.status else { return XCTFail("\(fieldOutcome.status)") }
+
+        let landsDriver = FakeQueryDriver(elements: sheetTree(), screen: screen, answer: .hittable(true),
+                                          lands: TouchLandsResponse(receiver: "HostingView", lands: [4], unresolved: []))
+        landsDriver.hitPoint = (200, 450)
+        _ = await StepExecutor(driver: landsDriver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+        XCTAssertFalse(landsDriver.taps.contains { $0.hasPrefix("xy:") }, "覆いに届く点を使った: \(landsDriver.taps)")
+
+        var otherTree = sheetTree()
+        otherTree.append(element(5, "button", "btn_badge", "バッジ", FTRect(x: 150, y: 440, width: 100, height: 20), depth: 2))
+        let otherDriver = FakeQueryDriver(elements: otherTree, screen: screen, answer: .hittable(true))
+        otherDriver.hitPoint = (200, 450)
+        _ = await StepExecutor(driver: otherDriver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+        XCTAssertFalse(otherDriver.taps.contains { $0.hasPrefix("xy:") }, "別の押せる要素の上の点を使った: \(otherDriver.taps)")
+    }
+
     /// 貼り付く見出しの下の行も、XCTest が見出しの外の点を選んだらその点を押す(OI-216 の RN。実測 E2EX-RN: 点 (65.8, 205.6))
     func testStickyHeaderRowIsTouchedAtThePointClearOfTheHeader() async {
         let rn = [element(1, "other", "scroll", "scroll", FTRect(x: 16, y: 157, width: 370, height: 700), depth: 1, scrollable: true),
@@ -825,9 +854,12 @@ private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
         return HitTestDetail(answer: answer, pointX: hitPoint?.x, pointY: hitPoint?.y)
     }
 
+    /// 点ごとの届く先(nil = どの点でも `lands`)
+    var landsAt: ((Double, Double) -> TouchLandsResponse?)?
+
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         landsAsked.append(refs)
-        return lands
+        return landsAt?(x, y) ?? lands
     }
 
     func status() async throws -> StatusResponse {

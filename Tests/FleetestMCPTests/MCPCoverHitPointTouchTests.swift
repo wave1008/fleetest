@@ -58,4 +58,13 @@ final class MCPCoverHitPointTouchTests: XCTestCase {
         XCTAssertNil(android)
         XCTAssertEqual(d2.hitTestQueries.count, 0)
     }
+
+    /// 指の操作の4つ(ft_tap・ft_double_tap・ft_drag の始点・ft_long_press)が、覆いの断りより前に点の選び直しを通す
+    func testEveryFingerTouchToolConsultsTheHitPoint() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try ["MCPServer+ScreenTools.swift", "MCPServer+GesturesTools.swift"].map {
+            try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/\($0)"), encoding: .utf8)
+        }.joined()
+        XCTAssertEqual(text.components(separatedBy: "await coverHitPointTouch(element").count - 1, 4)
+    }
 }

@@ -192,14 +192,19 @@ extension TapTargetGeometry {
     }
 
     /// 覆い(別の層の押せる要素・貼り付く見出しの帯)に中心を覆われた対象で、XCTest が覆いを避けて選んだ押す点。
-    /// `hitPointAwayFromCentre` が返す点が**どの覆いの枠にも入らない**ときだけ(入るなら nil = 従来どおり)。
-    /// 実測(2026-12-04・-07): UIKit の view で描く画面(SwiftUI・RN)は覆いの外の点を返し、押すと対象が効いた(E2EY A13・E2EX-RN の
+    /// `hitPointAwayFromCentre` が返す点が**どの覆いの枠にも、対象の系列の外の押せる要素の枠にも入らない**ときだけ(入るなら nil = 従来どおり)。
+    /// 実測(手元の Simulator・xcuitest): UIKit の view で描く画面(SwiftUI・RN)は覆いの外の点を返し、押すと対象が効いた(E2EY A13・E2EX-RN の
     /// 貼り付く見出し)。自前描画(CMP・Flutter)は覆いが AX の当たり判定に載らず点は中心のまま = nil(OI-449・OI-216)
     public static func hitPointClearOfCovers(_ detail: HitTestDetail, target: ElementInfo, covers: [FTRect],
                                              in elements: [ElementInfo]) -> (x: Double, y: Double)? {
         guard let point = hitPointAwayFromCentre(detail, target: target, in: elements),
               !covers.contains(where: { $0.containsClosed(x: point.x, y: point.y) }) else { return nil }
-        return point
+        let related = lineage(of: target, in: elements)
+        let onOtherOperable = elements.contains {
+            $0.ref != target.ref && !related.contains($0.ref) && $0.scrollable != true
+                && BridgeSnapshotThinning.operableTypes.contains($0.type) && $0.frame.containsClosed(x: point.x, y: point.y)
+        }
+        return onOtherOperable ? nil : point
     }
 
     /// 中心と XCTest の点の差を「同じ点」とみなす量(pt)。根拠: 実測で全体が見える項目の点は中心と 0.0 で一致、縁の項目は 16pt 以上離れた

@@ -534,6 +534,11 @@ extension MCPServer {
                     coverPart = clipped
                     break
                 }
+                if let doubleTapTree,
+                   let point = await coverHitPointTouch(element, in: doubleTapTree, driver: doubleTapDriver, args: args) {
+                    coverPart = point
+                    break
+                }
                 if let message = await otherLayerRefTouchRefusal(element, in: doubleTapTree, ref: ref,
                                                                  operation: "double tap", driver: doubleTapDriver, args: args) {
                     throw MCPError(message)
@@ -707,6 +712,11 @@ extension MCPServer {
                                                                   driver: dragDriver, args: args, field: false) {
                     fromPoint = (clipped.x, clipped.y)
                     coverNote = clipped.note
+                    break
+                }
+                if let dragTree, let point = await coverHitPointTouch(element, in: dragTree, driver: dragDriver, args: args) {
+                    fromPoint = (point.x, point.y)
+                    coverNote = point.note
                     break
                 }
                 if let message = await otherLayerRefTouchRefusal(element, in: dragTree, ref: ref,
@@ -991,6 +1001,10 @@ extension MCPServer {
                     if let clipped = try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
                                                                       driver: pressDriver, args: args, field: false) {
                         coverPart = clipped
+                        break
+                    }
+                    if let point = await coverHitPointTouch(element, in: tree, driver: pressDriver, args: args) {
+                        coverPart = point
                         break
                     }
                     if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "long press",
