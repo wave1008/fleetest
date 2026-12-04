@@ -225,7 +225,7 @@ public enum TapTargetGeometry {
     }
 
     /// ブリッジの keptDepth で見て `element` が `container` の部分木に居るか(`LocatorResolver.scopeDescendants`)。
-    /// 木に keptDepth の無い要素があれば(XCUITest の木・固定コーパス)判断できないので true = 従来の depth の判定に任せる
+    /// 木に keptDepth の無い要素があれば(固定コーパス・ホストで組んだ木。3 ブリッジは全要素に送る)判断できないので true = 従来の depth の判定に任せる
     static func isKeptDescendant(_ element: ElementInfo, of container: ElementInfo, in elements: [ElementInfo]) -> Bool {
         guard container.keptDepth != nil, elements.allSatisfy({ $0.keptDepth != nil }) else { return true }
         return LocatorResolver.scopeDescendants(of: container, in: elements).contains { $0.ref == element.ref }
@@ -1056,9 +1056,11 @@ public enum TapTargetGeometry {
     public static func pinnedBandCovering(_ element: ElementInfo, in elements: [ElementInfo],
                                           container: FTRect) -> ElementInfo? {
         let cx = element.frame.centerX, cy = element.frame.centerY
-        // 祖先は preorder + depth から復元するので、木で容器の直前に並んだ貼り付く見出しは「祖先」と読まれる(Flutter)。
-        // 本物の祖先は対象の枠を含むので、含まないものは祖先に数えない
-        let related = Set(ancestors(of: element, in: elements).filter { frameContains($0.frame, element.frame) }.map(\.ref))
+        // 祖先は木に出した祖先の数(`keptAncestors`)で引く。keptDepth の無い木だけ preorder + depth の復元で、木で容器の直前に並んだ
+        // 貼り付く見出しが「祖先」と読まれる(Flutter)ので、本物の祖先は対象の枠を含むことを使い、含まないものは祖先に数えない
+        let trueAncestors = LocatorResolver.keptAncestors(of: element, in: elements)
+            ?? ancestors(of: element, in: elements).filter { frameContains($0.frame, element.frame) }
+        let related = Set(trueAncestors.map(\.ref))
             .union(LocatorResolver.descendants(of: element, in: elements).map(\.ref))
         func covers(_ f: FTRect) -> Bool { cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height }
         // 操作できる要素は型か Android の `clickable` の申告で見る(押せる TextView の行は staticText に写る。キューの容器の上端に揃った

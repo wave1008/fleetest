@@ -169,6 +169,84 @@ final class CoveredTouchPartTests: XCTestCase {
         XCTAssertEqual(rect.height, 80)
     }
 
+    // ---- 覆いの最前面が押せない文字のとき、keptDepth の本当の親が押せるならその親を覆いにする(OI-161 ⑪) ----
+
+    private func kept(_ ref: Int, _ type: String, _ id: String, _ r: FTRect, keptDepth: Int?, depth: Int = 2) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: id, label: id, value: nil, placeholder: nil, enabled: true,
+                    frame: r, depth: depth, keptDepth: keptDepth)
+    }
+
+    /// タブ(押せる)の中の文字(押せない)が対象の中心を覆う。文字の枠は対象の中心を含む
+    private func tabTextTree(keptDepths: Bool) -> (ElementInfo, [ElementInfo]) {
+        let target = kept(1, "button", "btn_input_submit", FTRect(x: 100, y: 2000, width: 800, height: 200), keptDepth: keptDepths ? 0 : nil)
+        let tab = kept(2, "button", "tab_home", FTRect(x: 0, y: 2080, width: 1080, height: 320), keptDepth: keptDepths ? 0 : nil, depth: 1)
+        let text = kept(3, "staticText", "tab_home_title", FTRect(x: 100, y: 2050, width: 800, height: 150), keptDepth: keptDepths ? 1 : nil, depth: 2)
+        return (target, [target, tab, text])
+    }
+
+    func testTabTextCoverIsLiftedToTheTabWhenKeptDepthIsKnown() {
+        let (target, elements) = tabTextTree(keptDepths: true)
+        XCTAssertEqual(TapTargetGeometry.overlayCoveringForUncover(target, in: elements, screen: screen)?.identifier, "tab_home_title",
+                       "前提: 最前面は押せない文字")
+        guard case .visiblePart(let rect, let over)? = TapTargetGeometry.coveredTouch(
+            for: target, in: elements, screen: screen, inferring: true, scale: 3, zIsPaintOrder: false) else {
+            return XCTFail("文字の本当の親(タブ)が押せるなら見えている部分を押す")
+        }
+        XCTAssertEqual(over.identifier, "tab_home")
+        XCTAssertLessThan(rect.centerY, 2080, "押す点はタブの外")
+    }
+
+    func testTabTextCoverWithoutKeptDepthIsLeftToTheOldPath() {
+        let (target, elements) = tabTextTree(keptDepths: false)
+        XCTAssertNil(TapTargetGeometry.coveredTouch(for: target, in: elements, screen: screen,
+                                                    inferring: true, scale: 3, zIsPaintOrder: false))
+    }
+
+    /// 一部の要素にだけ keptDepth が無い木は使えない(混在させて親を決めない)
+    func testPartialKeptDepthIsLeftToTheOldPath() {
+        var (target, elements) = tabTextTree(keptDepths: true)
+        elements[0].keptDepth = nil
+        target = elements[0]
+        XCTAssertNil(TapTargetGeometry.coveredTouch(for: target, in: elements, screen: screen,
+                                                    inferring: true, scale: 3, zIsPaintOrder: false))
+    }
+
+    /// 文字の親が対象を包む押せる入れ物(対象の祖先)のときは持ち上げない(対象を引いて何でも「薄い」になる)
+    func testParentThatIsTheTargetsAncestorIsNotLifted() {
+        let box = kept(1, "button", "box", FTRect(x: 0, y: 1900, width: 1080, height: 500), keptDepth: 0, depth: 1)
+        let target = kept(2, "button", "btn_inner", FTRect(x: 100, y: 2000, width: 800, height: 200), keptDepth: 1)
+        let text = kept(3, "staticText", "box_caption", FTRect(x: 100, y: 2050, width: 800, height: 150), keptDepth: 1)
+        let elements = [box, target, text]
+        XCTAssertEqual(TapTargetGeometry.overlayCoveringForUncover(target, in: elements, screen: screen)?.identifier, "box_caption",
+                       "前提: 最前面は押せない文字")
+        XCTAssertNil(TapTargetGeometry.coveredTouch(for: target, in: elements, screen: screen,
+                                                    inferring: true, scale: 3, zIsPaintOrder: false))
+    }
+
+    /// depth の復元では押せるタブが文字の親に見えるが、keptDepth の親は押せない入れ物(間に出さなかった層): 持ち上げない
+    func testParentByDepthButAnotherLayerByKeptDepthIsNotLifted() {
+        let target = kept(1, "button", "btn_input_submit", FTRect(x: 100, y: 2000, width: 800, height: 200), keptDepth: 0, depth: 2)
+        let tab = kept(2, "button", "tab_home", FTRect(x: 0, y: 2080, width: 1080, height: 320), keptDepth: 0, depth: 0)
+        let box = kept(3, "other", "box", FTRect(x: 0, y: 2040, width: 1080, height: 360), keptDepth: 0, depth: 3)
+        let text = kept(4, "staticText", "box_title", FTRect(x: 100, y: 2050, width: 800, height: 150), keptDepth: 1, depth: 1)
+        let elements = [target, tab, box, text]
+        XCTAssertEqual(TapTargetGeometry.ancestors(of: text, in: elements).first?.identifier, "tab_home", "前提: depth ではタブが親に見える")
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: text, in: elements)?.first?.identifier, "box", "前提: keptDepth の親は入れ物")
+        XCTAssertNil(TapTargetGeometry.coveredTouch(for: target, in: elements, screen: screen,
+                                                    inferring: true, scale: 3, zIsPaintOrder: false))
+    }
+
+    func testKeptAncestorsAreNearestFirstAndNeedEveryKeptDepth() {
+        let a = kept(1, "other", "a", FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: 0, depth: 0)
+        let b = kept(2, "other", "b", FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: 1, depth: 3)
+        let c = kept(3, "other", "c", FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: 1, depth: 3)
+        let d = kept(4, "other", "d", FTRect(x: 0, y: 0, width: 10, height: 10), keptDepth: 2, depth: 4)
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: d, in: [a, b, c, d])?.map(\.identifier), ["c", "a"])
+        var broken = [a, b, c, d]
+        broken[1].keptDepth = nil
+        XCTAssertNil(LocatorResolver.keptAncestors(of: d, in: broken))
+    }
+
     func testUncoveredTargetIsNil() {
         let target = el(1, "button", id: "btn", FTRect(x: 100, y: 1000, width: 800, height: 100))
         let tab = el(2, "button", id: "tab_home", FTRect(x: 0, y: 2200, width: 1080, height: 200))

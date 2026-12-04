@@ -46,6 +46,31 @@ final class PinnedBandCoveringTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.pinnedBandCovering(tree[2], in: tree, container: container))
     }
 
+    // ---- 祖先は木に出した祖先の数(keptDepth)で引く ----
+
+    private func kept(_ element: ElementInfo, _ keptDepth: Int, depth: Int) -> ElementInfo {
+        var copy = element
+        copy.keptDepth = keptDepth
+        copy.depth = depth
+        return copy
+    }
+
+    /// keptDepth が親は見出しと言う行は、見出しの枠が行を含まなくても見出しを覆いと数えない(本物の祖先は覆わない)
+    func testTrueKeptAncestorIsNeverTheCover() {
+        let scroller = kept(tree[0], 0, depth: 1)
+        let header = kept(tree[2], 1, depth: 1)
+        let row = kept(tree[3], 2, depth: 2)
+        XCTAssertNil(TapTargetGeometry.pinnedBandCovering(row, in: [scroller, header, row], container: container))
+    }
+
+    /// 同じ並びで行の本当の親が容器(keptDepth 1)なら、見出しは兄弟で覆いのまま(深さの復元に依らない)
+    func testKeptSiblingHeaderStillCoversTheRow() {
+        let scroller = kept(tree[0], 0, depth: 1)
+        let header = kept(tree[2], 1, depth: 1)
+        let row = kept(tree[3], 1, depth: 2)
+        XCTAssertEqual(TapTargetGeometry.pinnedBandCovering(row, in: [scroller, header, row], container: container)?.identifier, "hdr_B")
+    }
+
     // ---- 文字の幅しか申告しない見出し(Flutter の sticky・XCUITest の実物の枠: 容器 0,170 402x704) ----
 
     private let flutterContainer = FTRect(x: 0, y: 170, width: 402, height: 704)

@@ -50,13 +50,17 @@ extension TapTargetGeometry {
            let same = sameFrameOperableCover(of: element, in: elements, screen: screen) {
             nearest = same
         }
-        guard let over = nearest else { return nil }
+        guard var over = nearest else { return nil }
         // 次の3形は nil = 呼び手の従来の扱い(警告して中心を撃つ)。断ると押せる対象を押さなくなる(回帰で実際に赤):
         // ⓪覆い(中心の最前面)が押せる型でない: 防ぐ害は「別の押せる部品(タブ)に当たる」こと。背景・装飾・行の文字なら中心を
         //   撃っても別の部品は押さず、塗り順の推測違い(見出しの容器が中の文字を覆うと読む)で断ると誤った赤になる。
-        //   **最前面を押せる祖先へ持ち上げない**: 祖先は preorder+depth の復元で、行の中の文字が行(cell)へ上がって浮いたボタンを
-        //   断る・対象を包む祖先が対象を丸ごと引く・平たい木で無関係のボタンを祖先と読む(タブの中の文字が最前面の形は従来の扱い)
-        guard isOperableCover(over) else { return nil }
+        //   例外は `liftedToOperableParent` だけ: 木に出した祖先の数(keptDepth)で一意に引いた本当の親が押せる要素のとき(タブの中の
+        //   文字が最前面の形)はその親を覆いとして続ける。**depth の復元(`ancestors`)で持ち上げない** —— 行の中の文字が行(cell)へ上がって
+        //   浮いたボタンを断る・対象を包む祖先が対象を丸ごと引く・平たい木で無関係のボタンを祖先と読む
+        if !isOperableCover(over) {
+            guard let parent = liftedToOperableParent(over, target: element, in: elements) else { return nil }
+            over = parent
+        }
         let targetLineage = TapTargetGeometry.lineage(of: element, in: elements)
         // ①対象が押せる型でなく、覆いが入力欄: 手前の入力欄こそが受け手(OTP の箱の上に重ねた透明な入力欄)。型だけで外すと、
         //   クリックを付けた Android の TextView の行(木では staticText)を外して下のバーのボタンを押した
@@ -104,6 +108,19 @@ extension TapTargetGeometry {
             return .visiblePart(pick.rect, over: over)
         }
         return .tooThin(visible: best.map(\.thickness).max() ?? 0, floor: floor, over: over)
+    }
+
+    /// 押せない最前面の覆い(タブの中の文字)の、押せる本当の親。次を全部満たすときだけ返す(返さなければ呼び手の従来の扱い):
+    /// 木の全要素に keptDepth がある(`LocatorResolver.keptAncestors` が非 nil)・親が押せる型(`isOperableCover`)でスクロール容器でない・
+    /// 親が対象の系列(自分・祖先・子孫。祖先は keptDepth でも depth でも)でない・親の枠が対象の中心を覆う
+    static func liftedToOperableParent(_ cover: ElementInfo, target: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        guard let parent = LocatorResolver.keptAncestors(of: cover, in: elements)?.first,
+              isOperableCover(parent), parent.scrollable != true,
+              !lineage(of: target, in: elements).contains(parent.ref),
+              !(LocatorResolver.keptAncestors(of: target, in: elements) ?? []).contains(where: { $0.ref == parent.ref }),
+              parent.frame.contains(target.frame)   // 中心点判定
+        else { return nil }
+        return parent
     }
 
     /// 対象と同じ枠で手前に描かれた押せる別の要素(祖先・子孫・スクロール容器・容器の外の残像は除く。複数なら最前面)。

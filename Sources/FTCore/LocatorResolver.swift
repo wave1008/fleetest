@@ -668,6 +668,25 @@ public enum LocatorResolver {
         return result
     }
 
+    /// 木に出した祖先(`keptDepth`)で引く本当の祖先を**近い順**に。木の全要素に keptDepth があるときだけ(無ければ nil =
+    /// 呼び手は従来の depth の復元に任せる。XCUITest・in-app・Android は全要素に送る・固定コーパスとホストで組んだ木は無い)。
+    /// 部分木は preorder で連続するので、本当の親は「直前にある keptDepth == 自分 - 1 の要素」と一意に決まる
+    /// (`TapTargetGeometry.ancestors` の素の depth は出さなかった入れ物も数え、直前に並ぶ別の層を祖先に読む)
+    public static func keptAncestors(of element: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo]? {
+        guard elements.allSatisfy({ $0.keptDepth != nil }),
+              let index = elements.firstIndex(where: { $0.ref == element.ref }),
+              var want = elements[index].keptDepth else { return nil }
+        var result: [ElementInfo] = []
+        var cursor = index
+        while want > 0 {
+            want -= 1
+            guard let found = elements[..<cursor].lastIndex(where: { $0.keptDepth == want }) else { break }
+            result.append(elements[found])
+            cursor = found
+        }
+        return result
+    }
+
     /// 要素の子孫(スナップショットは pre-order + 元ツリーの depth を保つため、
     /// 直後から depth がその要素以下になるまでが子孫。3 ブリッジとも同じ規約で組み立てる
     /// [BridgeRouter.collect / InAppSnapshot.collect / SnapshotBuilder.collect])。
