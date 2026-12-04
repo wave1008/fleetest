@@ -56,6 +56,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 探索の始めにモーダルが開いていたステップで、閉じたと読んだ木のモーダルの申告(`at` = search-read = 探索が止まった読み /
     /// before-xcuitest-press = XCUITest の木の救済が押さなかった読み。`dropped` = 外した要素の群の数・申告が無ければ `none`、`frames`)
     case modalWatch = "modal-watch"
+    /// 注記 `ax-hit-other-element-at-centre` を立てた回の材料(`action` = 撃つ前の確かめを呼んだ操作・`axHit` = AX の当たり判定が答えた要素・
+    /// `suspect` = 同じ回に木から立てた覆いの疑い(無ければ `none`))。測る口(OI-170 ①)
+    case axHitAtCentre = "ax-hit-at-centre"
     /// 上限を超えて捨てた足跡の数(`dropped`)。`StepTraceBuffer` だけが置く
     case traceTruncated = "trace-truncated"
 }

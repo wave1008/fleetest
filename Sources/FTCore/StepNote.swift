@@ -286,6 +286,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 覆いの候補のどれにも届かないと確かめたので撃った(`TapTargetGeometry.touchClearsCovers`)
     case touchReachesTargetDespiteHitTest = "touch-reaches-target-despite-hit-test"
 
+    /// 自前描画(CMP・Flutter)の iOS の inapp-boost で、撃つ前の AX の当たり判定(`/touchlands` の `axHit`)が対象の系統の外の要素を答え、
+    /// その枠が撃つ点を含んだ(`TapTargetGeometry.axHitCoversCentre`)。測る口だけ(撃ち方・合否は変えない・OI-170 ①)。撃つ前の確かめ
+    /// (`coveredTouchPlan`)を通るどの操作の回でも立ち、届け方・後段の断りに関わらず残る。どの操作の回かと材料は足跡 `ax-hit-at-centre`
+    case axHitOtherElementAtCentre = "ax-hit-other-element-at-centre"
+
     /// occlusion-guard が緑と判定したが、読めた文字は期待文字列の先頭部分だけ(`TranscriptMatch.State.partiallyHidden`)。
     /// **率を見たい注記**: 増えているならレイアウトが要素を部分的に隠す構成(長いラベルが
     /// 隣の要素に隠れる等)を疑う
@@ -811,6 +816,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " permission grants are reset too, so the next launch can show system alerts"
         case .slowSnapshot:
             return "a single snapshot took longer than this step's wait budget"
+        case .axHitOtherElementAtCentre:
+            return "before touching, the app's accessibility hit test reported another element (outside the target and its ancestors and"
+                + " descendants) at the target's centre, whose frame contains that point; this was only recorded and did not change the step"
         case .touchReachesTargetDespiteHitTest:
             return "XCUITest reported the target cannot be hit at its position, but the in-app hit test showed a touch there"
                 + " reaches the target and none of the elements suspected to cover it, so it was touched"

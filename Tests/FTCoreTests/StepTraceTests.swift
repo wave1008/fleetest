@@ -13,7 +13,7 @@ final class StepTraceTests: XCTestCase {
     /// 段の rawValue は永続化される(一度出したものは変えない)
     func testStageRawValuesArePersistedIdentifiers() {
         XCTAssertEqual(StepTraceStage.allCases.map(\.rawValue).sorted(), [
-            "container-outside", "cover-drawn-check", "covered-by-front", "empty-drag", "floating-window-start", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "outer-clip-refusal", "screen-state-publish", "scroll-search-end", "scroll-search-gestures", "semantics-order", "settle-after-find", "slow-driver-calls",
+            "ax-hit-at-centre", "container-outside", "cover-drawn-check", "covered-by-front", "empty-drag", "floating-window-start", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "outer-clip-refusal", "screen-state-publish", "scroll-search-end", "scroll-search-gestures", "semantics-order", "settle-after-find", "slow-driver-calls",
             "stale-frame", "trace-truncated", "visibility-transcript",
         ])
     }

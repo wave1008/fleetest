@@ -518,6 +518,13 @@ extension StepExecutor {
                    lastInteraction?.target.ref == element.ref {
                     lastInteraction?.axHitSuspect = TapTargetGeometry.describe(other)
                 }
+                // 測る口(OI-170 ①。注記 `ax-hit-other-element-at-centre` の doc)
+                if uiFramework?.isSelfRendered == true,
+                   let other = TapTargetGeometry.axHitCoversCentre(target: element, in: snapshot.elements, axHit: lands?.axHit) {
+                    noteCodesThisStep.insert(.axHitOtherElementAtCentre)
+                    traceThisStep.append(.axHitAtCentre, ["action": (step.action ?? "unknown") + ((step.duration ?? 0) > 0 ? "+hold" : ""), "axHit": TapTargetGeometry.describe(other),
+                                                          "suspect": suspect.map(TapTargetGeometry.describe) ?? "none"])
+                }
             }
             return .none
         case .visiblePart(let rect, let over)?:

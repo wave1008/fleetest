@@ -44,6 +44,12 @@ final class OtherLayerOcclusionTests: XCTestCase {
     func testAxHitOnAnotherElementIsReturned() {
         let tree = axTree()
         XCTAssertEqual(TapTargetGeometry.axHitElsewhere(target: tree[2], in: tree, axHit: 2)?.identifier, "title")
+        // 枠が撃つ点(対象の中心 (70,70))を含まない答え(Compose の最小タッチ領域の形)は「点を覆う」と言わない
+        XCTAssertNil(TapTargetGeometry.axHitCoversCentre(target: tree[2], in: tree, axHit: 2))
+        var covering = tree
+        covering[1].frame = FTRect(x: 60, y: 50, width: 200, height: 40)
+        XCTAssertEqual(TapTargetGeometry.axHitCoversCentre(target: covering[2], in: covering, axHit: 2)?.identifier, "title")
+        XCTAssertNil(TapTargetGeometry.axHitCoversCentre(target: covering[2], in: covering, axHit: 4), "子孫")
     }
 
     func testAxHitOnTargetItsChildItsAncestorOrNothingIsSilent() {
@@ -947,29 +953,53 @@ final class AXHitProbeWiringTests: XCTestCase {
          ElementInfo(ref: 2, type: "staticText", identifier: "txt_title", label: "題名", value: nil, placeholder: nil, enabled: true,
                      frame: FTRect(x: 56, y: 80, width: 226, height: 28), depth: 1),
          ElementInfo(ref: 3, type: "button", identifier: "btn_follow", label: "フォロー", value: nil, placeholder: nil, enabled: true,
-                     frame: FTRect(x: 16, y: 66, width: 101, height: 48), depth: 1)]
+                     frame: FTRect(x: 16, y: 66, width: 101, height: 48), depth: 1),
+         // 中心を含まない別の要素(Compose の最小タッチ領域で枠の外の要素を答えた形)
+         ElementInfo(ref: 4, type: "button", identifier: "btn_far", label: "離れた", value: nil, placeholder: nil, enabled: true,
+                     frame: FTRect(x: 120, y: 66, width: 40, height: 48), depth: 1)]
     }
 
-    private func run(inAppPrimary: Bool, delivery: TapDelivery? = nil) async -> (FakeQueryDriver, StepExecutor) {
+    private func run(inAppPrimary: Bool, delivery: TapDelivery? = nil, framework: AppUIFramework? = nil,
+                     axHit: Int? = 2) async -> (FakeQueryDriver, StepExecutor, StepOutcome) {
         let driver = FakeQueryDriver(elements: tree(), screen: screen, answer: .hittable(true),
-                                     lands: TouchLandsResponse(receiver: "View", lands: [3], unresolved: [], axHit: 2))
+                                     lands: TouchLandsResponse(receiver: "View", lands: [3], unresolved: [], axHit: axHit))
         driver.delivery = delivery
-        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inAppPrimary, isAndroid: false, tunables: RunTunables())
-        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_follow")))
-        return (driver, executor)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inAppPrimary, isAndroid: false, tunables: RunTunables(),
+                                    uiFramework: framework)
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_follow")))
+        return (driver, executor, outcome)
+    }
+
+    /// 測る口(OI-170 ①): 自前描画で AX の当たり判定が系統の外の要素を答え、その枠が撃つ点を含んだら注記だけ(撃つのは同じ)
+    func testSelfRenderedAxHitCoveringTheCentreIsNoted() async {
+        let (driver, _, outcome) = await run(inAppPrimary: true, framework: .compose)
+        XCTAssertTrue(outcome.notes.contains(.axHitOtherElementAtCentre), "\(outcome.notes)")
+        XCTAssertEqual(driver.taps.count, 1, "撃ち方は変えない")
+        let (_, _, swiftUI) = await run(inAppPrimary: true, framework: .swiftUI)
+        XCTAssertFalse(swiftUI.notes.contains(.axHitOtherElementAtCentre), "自前描画だけ")
+        let (_, _, own) = await run(inAppPrimary: true, framework: .compose, axHit: 3)
+        XCTAssertFalse(own.notes.contains(.axHitOtherElementAtCentre), "対象自身")
+        let facts = outcome.trace.first { $0.stage == StepTraceStage.axHitAtCentre.rawValue }?.facts
+        XCTAssertEqual(facts, ["action": "tap", "axHit": "#txt_title", "suspect": "none"])
+        let (_, _, activated) = await run(inAppPrimary: true, delivery: .activate, framework: .compose)
+        XCTAssertTrue(activated.notes.contains(.axHitOtherElementAtCentre), "届け方に関わらず残す(断るなら撃つ前)")
+        let (_, _, xcuitest) = await run(inAppPrimary: false, framework: .compose)
+        XCTAssertFalse(xcuitest.notes.contains(.axHitOtherElementAtCentre), "答えの無い XCUITest には聞かない")
+        let (_, _, far) = await run(inAppPrimary: true, framework: .compose, axHit: 4)
+        XCTAssertFalse(far.notes.contains(.axHitOtherElementAtCentre), "枠が撃つ点を含まない")
     }
 
     func testAskedOnlyWhenTheInAppBridgeIsPrimary() async {
-        let (inApp, executor) = await run(inAppPrimary: true)
+        let (inApp, executor, _) = await run(inAppPrimary: true)
         // 中心の覆いの候補(3)に加え、系統の外で中心を含む要素(2)も1回の問い合わせで聞く(届いた先の判定)
         XCTAssertEqual(inApp.landsAsked, [[3, 2]])
         XCTAssertEqual(executor.lastInteraction?.axHitSuspect, "#txt_title")
-        let (xcuitest, _) = await run(inAppPrimary: false)
+        let (xcuitest, _, _) = await run(inAppPrimary: false)
         XCTAssertTrue(xcuitest.landsAsked.isEmpty, "答えの無い XCUITest へ聞いた: \(xcuitest.landsAsked)")
     }
 
     func testActivatePressDropsTheSuspect() async {
-        let (_, executor) = await run(inAppPrimary: true, delivery: .activate)
+        let (_, executor, _) = await run(inAppPrimary: true, delivery: .activate)
         XCTAssertNil(executor.lastInteraction?.axHitSuspect, "activate は座標を撃たない = 名指さない")
     }
 }

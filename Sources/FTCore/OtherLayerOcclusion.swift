@@ -133,6 +133,15 @@ extension TapTargetGeometry {
         return other
     }
 
+    /// `axHitElsewhere` のうち、答えた要素の枠が撃つ点(対象の中心)を含むもの。Compose の最小タッチ領域で枠の外の要素を答えた形
+    /// (枠が点を含まない = `axHitToConfirm` の側。同じ `pointInside` で分ける)と分ける。今は測る口(注記 `ax-hit-other-element-at-centre`)
+    /// だけで、撃ち方は変えない(OI-170 ①)
+    public static func axHitCoversCentre(target: ElementInfo, in elements: [ElementInfo], axHit: Int?) -> ElementInfo? {
+        guard let other = axHitElsewhere(target: target, in: elements, axHit: axHit),
+              pointInside(target.frame.centerX, target.frame.centerY, other.frame) else { return nil }
+        return other
+    }
+
     /// 非公開の AX 当たり判定(`TouchLandsResponse.axHit`)が答えた要素が、対象でも対象の祖先・子孫でもないとき、その要素。
     /// **警告の材料だけ**(Compose の最小タッチ領域で枠の少し外の要素を返しうる = 拒否・撃ち方の変更に使わない)。
     /// 実測(CMP): 縮んだヘッダの裏のボタンの中心でナビバーのタイトルを返し、見えている行・手前のタブでは対象自身を返した。答えが無ければ nil
