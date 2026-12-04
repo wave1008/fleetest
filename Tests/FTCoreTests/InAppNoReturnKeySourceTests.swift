@@ -1,6 +1,6 @@
 // in-app ブリッジは、Return のキーを持たないキーボード(数字・電話・小数のパッド)の UITextField / UITextView へ
 // Enter を合成しない(人が押せない操作を通さない)。ObjC の実体は単体で動かせないのでソースの形で固定する。
-// 読めない実体(Flutter・Compose の受け口)は変えない。
+// Compose の受け口は keyboardType に答えれば読む(E2EX-CMP の数字欄で実測)。読めない実体(Flutter の受け口・答えない受け口)は変えない。
 
 import XCTest
 @testable import FTCore
@@ -18,9 +18,10 @@ final class InAppNoReturnKeySourceTests: XCTestCase {
 
     func testTheDetectorReadsOnlyUIKitFieldsAndOnlyThePadsWithoutReturn() throws {
         let m = try source("InAppBridge/Sources/InAppInput.m")
-        let fn = try body(of: "BOOL FTFocusedKeyboardHasNoReturnKey(void) {", in: m, length: 1100)
+        let fn = try body(of: "BOOL FTFocusedKeyboardHasNoReturnKey(void) {", in: m, length: 1800)
         XCTAssertTrue(fn.contains("if (ftIsFlutterTextInput(v)) return NO;"), "Flutter の受け口は読まない")
         XCTAssertTrue(fn.contains("[v isKindOfClass:[UITextField class]]") && fn.contains("[v isKindOfClass:[UITextView class]]"))
+        XCTAssertTrue(fn.contains("else if ([v respondsToSelector:@selector(keyboardType)])"), "Compose の受け口は keyboardType に答えれば読む")
         for kind in ["UIKeyboardTypeNumberPad", "UIKeyboardTypePhonePad", "UIKeyboardTypeDecimalPad"] {
             XCTAssertTrue(fn.contains(kind), kind)
         }

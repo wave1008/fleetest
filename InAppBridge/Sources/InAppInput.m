@@ -563,7 +563,7 @@ BOOL FTPressEnterOnComposeFirstResponder(void) {
 BOOL FTFocusedKeyboardHasNoReturnKey(void) {
     for (UIView *v in ftTextReceivers()) {
         if (!v.isFirstResponder) continue;
-        // Flutter の受け口(secure 欄は UITextField の子)・Compose の受け口は、焦点の実体から keyboardType を読めると確かめていない = 読まない
+        // Flutter の受け口(secure 欄は UITextField の子)は、焦点の実体から keyboardType を読めると確かめていない = 読まない
         if (ftIsFlutterTextInput(v)) return NO;
         // iPad は数字・電話のパッドを指定しても Return のある通常のキーボード(数字の頁)を出す / 独自の inputView は
         // keyboardType と無関係に自分のキーを出す = どちらも「Return が無い」と言えない
@@ -571,6 +571,9 @@ BOOL FTFocusedKeyboardHasNoReturnKey(void) {
         UIKeyboardType type;
         if ([v isKindOfClass:[UITextField class]]) type = ((UITextField *)v).keyboardType;
         else if ([v isKindOfClass:[UITextView class]]) type = ((UITextView *)v).keyboardType;
+        // Compose の受け口(UIKeyInput の UIView)は UITextInputTraits の keyboardType を答える(E2EX-CMP の数字欄で Return の無いパッドを出したまま
+        // insertText:@"\n" で改行が値に入り ✅ だった)。答えない受け口は従来どおり「言えない」
+        else if ([v respondsToSelector:@selector(keyboardType)]) type = ((UIKeyboardType (*)(id, SEL))objc_msgSend)(v, @selector(keyboardType));
         else return NO;
         // Return(改行・完了)のキーを持たない標準のキーボード(これ以外のパッドは持つので入れない)
         return type == UIKeyboardTypeNumberPad || type == UIKeyboardTypePhonePad || type == UIKeyboardTypeDecimalPad

@@ -138,6 +138,28 @@ final class AbsenceUnverifiedTests: XCTestCase {
         XCTAssertNil(message, message ?? "")
     }
 
+    /// 縦の一覧を端まで送り切った notExist は、横にしか動かないカルーセルが同じ画面にあっても緑(実測 E2E-iOS の SwiftUI・inapp-boost:
+    /// タグがカルーセルの枠より縦にはみ出して直下の子と数えられず、並びでは軸が決まらない。中身の広さ content 2552x56 / visible 370x56 で決まる)
+    func testNotExistPassesWhenTheOtherScrollAreaRunsOnlySideways() async {
+        func screen(rowY: Double) -> [ElementInfo] {
+            var list = row("list_rows", y: 270); list.type = "other"; list.depth = 4; list.scrollable = true
+            list.frame = FTRect(x: 16, y: 270, width: 370, height: 395)
+            list.scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: 370, contentHeight: 2240, visibleWidth: 370, visibleHeight: 395)
+            var r = row("row_01", y: rowY); r.depth = 5
+            var carousel = row("carousel_tags", y: 675); carousel.type = "other"; carousel.depth = 4; carousel.scrollable = true
+            carousel.scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: 2552, contentHeight: 56, visibleWidth: 370, visibleHeight: 56)
+            let tags = (0..<3).map { i -> ElementInfo in
+                var t = row("tag_0\(i)", y: 672); t.depth = 6
+                t.frame = FTRect(x: 37 + Double(i) * 127, y: 672, width: 78, height: 62); return t
+            }
+            return [list, r, carousel] + tags
+        }
+        let first = screen(rowY: 300), moved = screen(rowY: 244)
+        let step = FlowStep(assert: "notExists", locator: FlowLocator(id: "row_99"), direction: "up", timeout: 0, maxSwipes: 4)
+        let message = await failure(step, [first, first, first] + Array(repeating: moved, count: 8))
+        XCTAssertNil(message, message ?? "")
+    }
+
     // MARK: 文言
 
     /// notExist の断りは「element not found」で始めない。tap などは従来どおり

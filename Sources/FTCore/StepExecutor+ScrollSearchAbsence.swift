@@ -78,8 +78,13 @@ extension StepExecutor {
         // 候補(`ScrollFrameCandidates`)に居る容器だけ数える = キーボードの部品を数えない除外を二重に持たない
         let keys = Set(ScrollFrameCandidates.candidates(in: snapshot).map { ScrollFrameCandidates.frameKey($0.visible) })
         // 入力欄(UITextView は UIScrollView)は送る対象の一覧ではない = 数えない(複数行の欄がある画面を「容器が複数」と読まない)
+        // 別の軸にしか動かない容器も数えない(`runsOtherAxis` = 申告・中身の広さ・直下の子の並び)。`scrollContainers` は並びが決まらない容器を
+        // 数えるので、子が枠からはみ出す横のカルーセル(SwiftUI・RN の in-app。content 2552x56 / visible 370x56)が縦の2つ目に数えられ、
+        // 端まで送り切った無い物への notExist(scroll:) が「容器が2つ」で赤になった
         let areas = ContainerGeometry.scrollContainers(in: snapshot, vertical: vertical)
-            .filter { !SnapshotRenderer.textInputTypes.contains($0.type) }.map(\.frame).filter { frame in
+            .filter { !SnapshotRenderer.textInputTypes.contains($0.type) }
+            .filter { !ContainerGeometry.runsOtherAxis($0, in: snapshot.elements, vertical: vertical) }
+            .map(\.frame).filter { frame in
             ScrollGeometry.intersection(frame, snapshot.screen).map { keys.contains(ScrollFrameCandidates.frameKey($0)) } ?? false
         }
         result.sameAxisAreas = ScrollSearchVerdict.sameAxisAreaCount(containers: areas, swept: swept)
