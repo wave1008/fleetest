@@ -21,10 +21,11 @@ extension StepExecutor {
     /// 上限はフリングの減速が収まる実測レンジに合わせた固定値で、調整ノブにはしない
     /// 戻り値: `rested` = **静止を確認できたか**(false = 周回上限で打ち切った = まだ動いているかもしれない。
     /// 呼び手は注記にする。黙ると「動いている画面の座標をタップ」が誤った成功として通る)/ `lastFrame` = 最後に見た対象の枠 /
-    /// `movingPolls` = 対象が動いていた周回の数(1 = 最初の1周で動いてすぐ止まった段差・2 以上 = 動き続けた)
+    /// `movingPolls` = 対象が動いていた周回の数(1 = 最初の1周で動いてすぐ止まった段差・2 以上 = 動き続けた) /
+    /// `lastSeen` = 最後に解決できた対象とその木(静止を確かめた周回のもの。解決できずに抜けた・上限で打ち切った回は nil)
     func settleAfterScroll(step: FlowStep, found: ElementInfo, foundIn foundElements: [ElementInfo],
                                    phase: inout PhaseAccumulator) async throws
-        -> (rested: Bool, lastFrame: FTRect, movingPolls: Int) {
+        -> (rested: Bool, lastFrame: FTRect, movingPolls: Int, lastSeen: (element: ElementInfo, elements: [ElementInfo])?) {
         let clock = ContinuousClock()
         var previous = found.frame
         var lastSnapshotMs = 0
@@ -47,15 +48,15 @@ extension StepExecutor {
             // 解決できなくなった = このスナップショットでは判定材料が無い。静止は名乗らない
             guard let (element, _) = SameTargetResolution.resolve(step: step, original: found, originalElements: foundElements,
                                                                   in: snapshot, strictForAssert: true)
-            else { return (false, previous, motion.count) }
-            if element.frame == previous { return (true, previous, motion.count) }
+            else { return (false, previous, motion.count, nil) }
+            if element.frame == previous { return (true, previous, motion.count, (element, snapshot.elements)) }
             let moved = max(abs(element.frame.x - previous.x), abs(element.frame.y - previous.y))
-            if restsWithinThreshold(moved) { return (true, element.frame, motion.count) }
+            if restsWithinThreshold(moved) { return (true, element.frame, motion.count, (element, snapshot.elements)) }
             motion.append(moved)
             previous = element.frame
             if poll + 1 >= Self.scrollSettleMaxPolls, !SettleMotion.isDecelerating(motion) { break }
         }
-        return (false, previous, motion.count)
+        return (false, previous, motion.count, nil)
     }
 
     /// `launchApp(url:)` が URL を配送する前に、最初の画面が描かれる(利用者が触れる要素が木に載る)
@@ -335,8 +336,14 @@ extension StepExecutor {
         // 空打ち自身の送り(探索軸上の移動)より流れた回だけ(空打ちの送りだけで縁に掛かった行は戻さない = 指を逆へ動かすと隠れるバーを戻す。
         // keptFlowingAfterEmptyDrag の doc)
         let ownTravel = drag.map { abs($0.to.y - $0.from.y) } ?? 0
+        // 枠は縮まずに文字だけ潰れた・消えた行も切られたと数える(帯の下まで描く一覧。`SettleDriftClip.textLost`)
+        let textLost = settled.lastSeen.map {
+            SettleDriftClip.textLost(found: element, in: snapshot.elements, settled: $0.element, in: $0.elements,
+                                     scale: driver.pointScale)
+        } ?? false
         let backJump = returnsDrift && drag != nil && !keptFlowing && settled.rested
-            ? SettleDriftClip.backJump(found: element.frame, settled: settled.lastFrame, finger: finger, ownTravel: ownTravel) : nil
+            ? SettleDriftClip.backJump(found: element.frame, settled: settled.lastFrame, finger: finger, ownTravel: ownTravel,
+                                       textLost: textLost) : nil
         var sentJump: Double?
         if let backJump {
             // dragGesture は量の 0.9 倍が minimumDragDistance を超えないと撃たない(`clipRecoveryMinimumJump`)ので小さい量は広げる
@@ -349,6 +356,7 @@ extension StepExecutor {
             var facts = ["found": StepTraceFormat.frame(element.frame), "lastFrame": StepTraceFormat.frame(settled.lastFrame),
                          "movingPolls": String(settled.movingPolls), "rested": StepTraceFormat.bool(settled.rested),
                          "secondDrag": keptFlowing ? "considered" : "not-flowing", "pass": returnsDrift ? "1" : "2"]
+            if textLost { facts["textLost"] = "true" }
             if let backJump {
                 facts["clippedBack"] = StepTraceFormat.number(backJump)
                 facts["clippedBackSent"] = sentJump.map(StepTraceFormat.number) ?? "refused"

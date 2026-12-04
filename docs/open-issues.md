@@ -28,9 +28,9 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 3 | OI-552・OI-557・OI-558 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 1 | OI-552 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 33 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483・OI-498・OI-500・OI-502・OI-504・OI-505・OI-524・OI-526・OI-530・OI-542・OI-555 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 34 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-444・OI-445・OI-448・OI-449・OI-483・OI-498・OI-500・OI-502・OI-504・OI-505・OI-524・OI-526・OI-530・OI-542・OI-555・OI-558 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 21 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450・OI-505・OI-506・OI-552 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 10 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-506 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 52 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466・OI-474・OI-480・OI-481・OI-482・OI-484・OI-504・OI-526 |
@@ -41,47 +41,31 @@
 
 ## 要測定
 
-### OI-557 実機 iPhone(xcuitest)の E2EX-CMP のホームで、`tap("#nav_sticky", scroll: .down)` が、探索の後に上の見出しの帯の下へ流れた行を押し、遷移しないのに ✅(直した後も MCP の ft_batch で 30 回中 6 回・行は切られずに帯の下)
-- 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
-- 属性: 要測定
-- 運用: 要注意 — 操作の段は ✅・画面は遷移しない。注記は「切れているかも・押した所に別の物があるかも」の可能性だけ。続く検証の失敗文は「#nav_sticky が画面の上端の見出しを覆っている」と事実と逆の覆いを言う
-- 優先度: 中 — 誤った成功寄り(MCP で 30 回中 6 回)
+## 要判断
 
-出典: 探索 2026-12-04 の r3-phys F6
-- 観測: iPhone SE3(実機・xcuitest・8128)・E2EX-CMP(com.ftester.e2ex)の「E2EX ホーム」(縦の一覧 28 行・容器 `scrollView (0,0 375x667)` = 画面全体)・DSL(1/1)+ MCP の ft_batch(2/5)。`launch com.ftester.e2ex` → `tap("#nav_sticky", scroll: .down)` → ✅ 4.0 秒・注記「the target's label is only 4〜5 tall inside the 44〜45-tall target (pt) — the target is probably cut off by the edge of a container this tree does not report, so the tap may land on whatever is drawn there instead of the target. Scroll it fully into view first」→ 直後の木は `#txt_screen_title "E2EX ホーム"` のまま(遷移していない)。1 回目は続く `tap("#row_s_F3", scroll: .down)` がホームの一覧を送って「端に着いた」で赤。残り 3 回は 4.0 秒で ✅ 遷移あり(注記なし)。DSL の回: `select("#txt_screen_title").textIs("貼り付く見出し")` ❌「actual "E2EX ホーム" … (the target is covered by #nav_sticky) (the preceding tap id=nav_sticky did not change the screen at all …)」
-- 材料: 一部観測: 注記が言うとおり、押した時点の `#nav_sticky` は「枠 44〜45pt・文字 4〜5pt」= 枠は容器の下端の外まで伸びて申告され、見えているのは文字の上端だけ。探索の止め方(枠が容器に入ったと見たか)は trace に無く材料不足
-- 未観測: 探索の止め方・DSL の回の枠(記録で未確認)
-- 関係: OI-412
-- 測定(2026-12-04・SE3 実機・xcuitest・DSL 3 回・払いの記録つき): 0/3(3 回とも遷移して緑)。払いは毎回 2 本(`txt_screen_title@38 → nav_drawer → nav_tooltip`)で見つけ、終端の空打ち(`drag 188,2xx>188,1xx`)の後に押した。出た回の材料は採れていない = 次に出たら払いの記録で「4〜5pt だけ覗いた位置で止めたか」を確かめる
-- 検証の所要(2026-12-04): 実機 3 回・約 3 分
-- 原因を観測(2026-12-04・SE3 実機・xcuitest・DSL 5+5 回・新しい測る口 trace の `settle-after-find`): 赤 6/10。赤の回は全部、探索が見つけた枠(`found` 0,144〜150 375x56)から
-  終端の空打ち(32pt)の後の静止待ちの1周で 84〜90pt 上へ流れて止まり(`movingPolls 1`・`rested true`)、止まった枠が `0,60 375x40`(高さ 56 のうち 40 = 上端で切られている)。
-  緑の回は止まった枠が `0,78 375x56`(丸ごと)か画面の下側(491)。`movingPolls 1` なので2回目の空打ちの条件(2周以上動き続けた)に当たらず、切られた行をそのまま押して何も起きない
-- 直した形(2026-12-04): 空打ちの後に流れて進む側の縁で切られたまま止まった行は、見つけた位置へ戻してから押す(`SettleDriftClip`・trace `settle-after-find` の `clippedBack`)。
-  SE3 実機・DSL 10 回で 10/10 緑(戻しは 3 回動き、止まった行の高さ 28・38・54.5 → 戻した後は 56 のまま見える位置)
-- 残る形(2026-12-04・SE3 実機・MCP の ft_batch 30 回): 6 回赤。押した後の木で `#nav_sticky` は `0,23〜26 375x56`(切られていない)= 画面の見出しの帯(約 0..99。木には題名の文字 `#txt_screen_title (16,38 122x28)` しか無い)の下に丸ごと入っている。
-  探索の止め方・空打ちの後の枠は MCP では trace を読めず未観測(DSL 10 回では出ていない)
-- 次の一手: 残る形を DSL で出して結果 JSON の trace(`settle-after-find` の `found` / `lastFrame`・`scroll-search-gestures`)で、止まった位置と木の枠の食い違い(切られて申告されたか)を確かめる。
-  `Scripts/replay-cases/oi557-drift-clip.json` が MCP の形を回す(直しを外した版の赤はまだ確かめていない)
+## 木に材料なし
 
 ### OI-558 実機 iPhone(xcuitest)の E2EX-CMP の「伸縮するヘッダ」で、`tap("#row_c_30", scroll: .down)` が縮んだヘッダの帯の裏に半分入った行の中心を押し、行が選ばれないのに ✅(7 回中 5 回)
 - 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
-- 属性: 要測定
+- 確認: e824be0f2(2026-12-04)
+- 属性: 木に材料なし
 - 運用: 要注意 — 操作の段は ✅(「the screen did not change」の警告つき)・続く検証の失敗文は事実と逆の覆いを言う
 - 優先度: 中 — 誤った成功(7 回中 5 回)
 
 出典: 探索 2026-12-04 の r3-phys F5(貼り付く見出しのリストの赤の項目の追記から分けた。貼り付く見出しの形は直した)
 - 観測: 実機 iPhone SE3(xcuitest)の E2EX-CMP の「伸縮するヘッダ」で `tap("#nav_collapse", scroll: .down)` → `tap("#row_c_30", scroll: .down)` が縮んだヘッダの裏に半分入った行の中心を押して ✅(警告「the screen did not change after this tap — it may have been swallowed …」・echo `collapse=none`)が **7 回中 5 回**(MCP の ft_batch 4/6・DSL 1/1。外れた 2 回は正しく `collapse=row_c_30`)。直後の木: 容器 `scrollView (0,0 375x667)`(画面全体)・縮んだヘッダの `#txt_collapse_header (16,122 123x28)`・`#txt_collapse_result (254,124 116x24)` の行のすぐ下に `#row_c_30 (0,130 375x56)`(中心 y=158)= 行の上半分がヘッダの帯と重なる位置で探索が止まり中心を押した。row_c_27・28 は label の無い button としてヘッダの裏(y=-28・27)に残る。ft_screenshot ではヘッダの帯(「大きな見出し」「collapse=none」の灰色の帯)が約 y=168pt まで画面を覆い、「行 C30」は帯の下に文字の下端がわずかに覗くだけ = 押したのはヘッダの帯。対照: 同じ手順は Android(Pixel 4a)の CMP・RN・View・Flutter で全部 `collapse=row_c_30`・iOS の CMP でも `#row_c_31`(中心 y=214)・`#row_c_40` / `#row_c_20` / `#row_c_25` / `#row_c_35` は正しい行 = 探索の止まり位置で行の中心がヘッダの帯に入る行(row_c_30)だけ。DSL の回: `tap` の注記は「the target's label is only 7 tall inside the 56-tall target … the tap may land on whatever is drawn there」・続く `textIs("collapse=row_c_30")` が「actual "collapse=none" … **(the target is covered by #row_c_30)**」= 検証の失敗文が「echo が行に覆われている」と事実と逆の覆いを言う(行がヘッダの帯の下に潜っている)。ツールが行の枠と帯の重なりを数えなかった理由(帯が木で別の要素として見えていないのか)は材料不足
-- 未観測: 縮んだヘッダの帯が木に要素として載っているか(載っていれば貼り付く見出しの帯の判定 `pinnedBandCovering` に当たるか)。コードを読んだ推測では、見出しの文字 `#txt_collapse_header (16,122 123x28)` は容器の上端から離れていて文字の幅しかないので、貼り付く帯とも推定した帯とも読まれない
-- 次の一手: 赤の回の撃つ前の木(帯の要素の有無と枠)と trace の `keyboard-cover-lift` / `cover-drawn-check` を採り、ツールが帯を数えない理由を確かめる
-- 関係: OI-557(見出しの帯の下に潜った行)
-- 2026-12-04(SE3 実機・xcuitest・DSL 3 回): 1 回赤。`tap("#row_c_37")` の後に `collapse=none`(「did not change the screen」)。この回は OI-557 の戻し(`clippedBack`)も見出しの帯の送り(`pinned-band-drawn`)も動いていない = この形はどちらの直しの条件にも当たらない
-
-## 要判断
-
-## 木に材料なし
+- 関係: OI-170(塗り順の無い木で手前を言えない)
+- 2026-12-04(SE3 実機・xcuitest・DSL 3 回): 1 回赤。`tap("#row_c_37")` の後に `collapse=none`(「did not change the screen」)。この回は空打ちの後に流れた行の戻し(`clippedBack`)も見出しの帯の送り(`pinned-band-drawn`)も動いていない = この形はどちらの直しの条件にも当たらない
+- 原因を観測(2026-12-04・SE3 実機・xcuitest・DSL 10+10 回・trace `settle-after-find` と赤の回の押した後の木・絵): 直す前 10/10 赤。毎回、探索が丸ごと見える位置で行を見つけ(`found` 0,183〜241)、
+  終端の空打ちの後の静止待ちの1周で 105〜170pt 上へ流れて(`movingPolls 1`)ヘッダの帯の裏で止まる。帯(Material3 の `LargeTopAppBar`・
+  一覧は `contentPadding` で帯の裏まで描かれる)は木に要素として載らず、載るのは帯の中の文字(`#txt_collapse_header` / `#txt_collapse_result`)だけ。
+  帯の裏の行は、木では枠 56 のまま切られずに申告され、文字の子も多くは 24pt のまま(潰れる・消えるのは 10 回中 2 回)= 手前に帯があることを木から言う材料が無い。
+  さらに帯の高さは探索・戻しのドラッグに合わせて変わる: 文字を失った形で行を見つけた位置へ戻した回(`clippedBack -139`)は、指を下げる戻しで帯が広がり
+  (`#txt_collapse_header` が `16,122 123x28` → `16,200 157x36`)、戻した行 `0,189` が再び帯の裏に入って赤 = 位置を戻す直しでは届かない
+- 直しとの関係(2026-12-04): 空打ちの後に流れて帯の下に入った行の直し(文字の子が潰れた・消えた行も戻す = `SettleDriftClip.textLost`)は、この画面でも 10 回中 2 回動くが緑にはならない(直した後 1/10 緑)。
+  塗り順の無い木で帯の文字の枠から手前を補う直しは入れない(fm-occlusion.md の規律・OI-170)
+- 次の一手: 撃つ点の当たり判定(XCUITest の `hitTest` / `isHittable` の照会)か、撃った後の画面の変化で確かめる材料をデバイスから取る。それまでは据え置き
+- 検証の所要(2026-12-04): SE3 実機 10 回・約 4 分(1 回約 25 秒)
 
 ### OI-526 横向きの Android の Flutter の複数行の欄で、`pressEnter()` はキーイベントへ回って通るのに、直後のセレクタなしの `type("e")` が「no-input-focus」で赤になる(欄の入力接続は生きたまま)
 - 状態: 再現済み
@@ -840,6 +824,8 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost・DSL 1/1・古い絵の判定の記録つき): 0/1(出なかった)。前の `notExist("#meas_oi552_nope", scroll: .down)` は「fell back to XCUITest」付き・払い 2 本(XCUITest)・`content-unmoving` で、続く `exist("#drawer_item_inbox")` は 380ms・waitMs 0・注記 `stale-frame-text-visible`。trace の `stale-frame` は `baseline: visibility main`・`retake: main`・`shot: main`・`at: fresh`(比べた絵はどれも主ドライバ = in-app)。出た回の値はまだ無い = 次に出たら同じ段で出どころが XCUITest の絵か分かる
 - 検証の所要(2026-12-04): 1 シナリオのデバイス実行・約 1 分
 - 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 4 回): 0/8(出なかった)。前回の出た回(8 回中 6 回・11/? の探索)と同じ機械・同じ手順でも再現しない = 低頻度のまま。出たら trace の `stale-frame` で絵の出どころを見る
+- 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 6 回・e824be0f2 の後): 0/12(出なかった)。出た日から通算 0/21。手順のシナリオはコミットしていない(CMP だけの一時シナリオ)ので soak の対象には載せていない —— 載せるなら手順を 06_ドロワー の1本として足してから
+- 検証の所要(2026-12-04): M4Max の2台 × 6 回・約 6 分
 
 ## 環境側
 

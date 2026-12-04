@@ -1,0 +1,47 @@
+{
+  "id": "settle-drift-under-band",
+  "finding": "実機 iPhone(xcuitest)の E2EX-CMP のホームで tap(#nav_sticky, scroll: .down) が、空打ちの後に流れて上の見出しの帯の下に潜った行(枠は縮まず文字が消えた形を含む)を押し、遷移しないのに ✅",
+  "redConfirmed": true,
+  "platform": "ios",
+  "setup": [],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "rounds": 10,
+  "forms": [
+    {
+      "name": "ft_batch の tap(scroll:)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_sticky' scroll: .down"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.5
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "セクション"
+      ],
+      "reject": [
+        "E2EX ホーム"
+      ]
+    }
+  ],
+  "redNote": "直しを外した版(e824be0f2 = 枠が縮んだ形だけ戻す版)で SE3 実機 30 回中 6 回赤・直した版で 0/30(2026-12-04)"
+}

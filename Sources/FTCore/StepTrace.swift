@@ -32,7 +32,7 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// スクロール探索の払い(寄せ・逆走査を含む)ごとの種類・始点→終点・経路・所要と、各読みの容器の先頭の要素(`g01`…。測る口)
     case scrollSearchGestures = "scroll-search-gestures"
     /// 探索の終端の空打ちの後の静止待ちの結果(`found` = 見つけた枠・`lastFrame` = 待ちの最後の枠・`movingPolls`・`rested`・
-    /// `secondDrag` = 2回目の空打ちの分かれ目・`pass`・`clippedBack` / `clippedBackSent` = 流れて縁で切られた行を戻す量と送った量(`SettleDriftClip`))。空打ちを撃った回だけ
+    /// `secondDrag` = 2回目の空打ちの分かれ目・`pass`・`textLost` = 枠は縮まずに文字の子が潰れた・消えた・`clippedBack` / `clippedBackSent` = 流れて縁で切られた行を戻す量と送った量(`SettleDriftClip`))。空打ちを撃った回だけ
     case settleAfterFind = "settle-after-find"
     /// ステップの間に 1 秒以上かかったドライバ呼び出し(`c01`… = `<包みの役>.<呼び出し> <ms>ms`。`SlowDriverCalls`。測る口)
     case slowDriverCalls = "slow-driver-calls"
