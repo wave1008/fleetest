@@ -81,17 +81,42 @@ public enum SnapshotDedupe {
             }
             indicesToRemove.insert(bIndex)
         }
-        // b を外したら b の部分木の keptDepth を1つ下げる(親は a になる)。下げないと keptDepth で親を引く
-        // `LocatorResolver.keptAncestors` が整合の崩れで諦め、覆いの持ち上げ・帯の祖先が材料なしになる
-        for bIndex in indicesToRemove.sorted() {
-            guard let bKept = result[bIndex].keptDepth else { continue }
-            var j = result.index(after: bIndex)
-            while j < result.endIndex, let d = result[j].keptDepth, d > bKept {
-                result[j].keptDepth = d - 1
+        // b の中身は a の子へ付け替える: b が a の子なら1段・兄弟(a は葉)なら0段下げる。a の方が深い(b が a の子でも兄弟でもない)
+        // ときは b の親へ(1段)。a は id を持つので外されない = 添字は b - 1
+        return removing(Dictionary(uniqueKeysWithValues: indicesToRemove.map { bIndex in
+            let aKept = result[result.index(before: bIndex)].keptDepth, bKept = result[bIndex].keptDepth
+            guard let aKept, let bKept, bKept >= aKept else { return (bIndex, 1) }
+            return (bIndex, bKept - aKept)
+        }), from: result)
+    }
+
+    /// 要素を外し、外した要素の部分木(直後から keptDepth が外した要素以下になるまで)の keptDepth を `lowering[i]` 段下げる
+    /// (外した要素の子は外した要素の親へ付く = 1)。下げないと keptDepth で親を引く `LocatorResolver.keptAncestors` が
+    /// 整合の崩れで諦め、覆いの持ち上げ・帯の祖先が材料なしになる。**ホストがブリッジの木から要素を外すときは必ずここを通す**
+    /// (`SnapshotKeptDepthRemovalTests` が外す経路をソース走査で固定)。段数の差は外した要素の値で測る = 添字の昇順に処理し、
+    /// 先に外した要素の部分木で下がった値のまま比べる(入れ子で外しても整合する)
+    public static func removing(_ lowering: [Int: Int], from elements: [ElementInfo]) -> [ElementInfo] {
+        guard !lowering.isEmpty else { return elements }
+        var result = elements
+        for (index, delta) in lowering.sorted(by: { $0.key < $1.key }) where delta > 0 {
+            guard let removedKept = result[index].keptDepth else { continue }
+            var j = result.index(after: index)
+            while j < result.endIndex, let d = result[j].keptDepth, d > removedKept {
+                result[j].keptDepth = d - delta
                 j = result.index(after: j)
             }
         }
-        return result.enumerated().compactMap { indicesToRemove.contains($0.offset) ? nil : $0.element }
+        return result.enumerated().compactMap { lowering[$0.offset] == nil ? $0.element : nil }
+    }
+
+    /// `isRedundant` の重複を畳む(先に出した要素と同じ物を外す)。外した重複の子は重複の親へ付ける
+    public static func droppingRedundantTwins(_ elements: [ElementInfo]) -> [ElementInfo] {
+        var emitted: [ElementInfo] = []
+        var lowering: [Int: Int] = [:]
+        for (index, element) in elements.enumerated() {
+            if isRedundant(element, alreadyEmitted: emitted) { lowering[index] = 1 } else { emitted.append(element) }
+        }
+        return removing(lowering, from: elements)
     }
 
     /// RN(Android)の Pressable は accessible でも子の Text が別ノードで出て、button と同ラベルの
@@ -101,19 +126,18 @@ public enum SnapshotDedupe {
     /// View/XML の Button はテキスト内蔵(子ノード無し)・Compose は単一ノードなので既存 SUT では発火しない。
     public static func dropLabelTwinsInsideButtons(_ elements: [ElementInfo]) -> [ElementInfo] {
         var buttons: [ElementInfo] = []
-        return elements.filter { element in
+        var lowering: [Int: Int] = [:]
+        for (index, element) in elements.enumerated() {
             if element.type == "button" || element.type == "Button" {
                 buttons.append(element)
-                return true
+                continue
             }
             guard element.type == "staticText" || element.type == "StaticText",
                   element.identifier == nil, let label = element.label
-            else { return true }
-            let twin = buttons.contains { b in
-                b.label == label && contains(b.frame, element.frame)
-            }
-            return !twin
+            else { continue }
+            if buttons.contains(where: { b in b.label == label && contains(b.frame, element.frame) }) { lowering[index] = 1 }
         }
+        return removing(lowering, from: elements)
     }
 
     private static func contains(_ outer: FTRect, _ inner: FTRect) -> Bool {

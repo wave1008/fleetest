@@ -227,13 +227,7 @@ public final class InAppDriver: AppDriver {
     private func normalizedSnapshot(_ fetch: () async throws -> SnapshotResponse) async throws -> SnapshotResponse {
         var response = try await withCrashContext(fetch)
         guard let framework = await cachedUIFramework(), !framework.isSelfRendered else { return response }
-        let merged = SnapshotDedupe.wrapperScrollMerge(response.elements)
-        var emitted: [ElementInfo] = []
-        response.elements = merged.filter { element in
-            guard !SnapshotDedupe.isRedundant(element, alreadyEmitted: emitted) else { return false }
-            emitted.append(element)
-            return true
-        }
+        response.elements = SnapshotDedupe.droppingRedundantTwins(SnapshotDedupe.wrapperScrollMerge(response.elements))
         return response
     }
     /// **転送必須**(既定実装に任せると最内のブリッジ接続へ届かず、上げたつもりで 120 のまま)

@@ -160,22 +160,66 @@ final class SnapshotDedupeTests: XCTestCase {
         XCTAssertEqual(merged[2].identifier, "btn_after")
     }
 
-    /// **隣接していない**同枠一致は統合しない(全画面 ScrollView と同寸の id 付きオーバーレイが
-    /// 重なる形を誤結合しないため。RN のラッパー分離は常に隣接で出る)
-    /// 外した中身(b)の部分木は keptDepth を1つ下げる = keptDepth で引く本当の親が a になる(下げないと整合が崩れ親が引けない)
-    func testWrapperScrollMergeLowersTheKeptDepthOfTheRemovedSubtree() {
-        func k(_ e: ElementInfo, _ d: Int) -> ElementInfo { var e = e; e.keptDepth = d; return e }
+    private func k(_ e: ElementInfo, _ d: Int) -> ElementInfo { var e = e; e.keptDepth = d; return e }
+
+    /// b が a の子なら b の部分木は1段下がり、keptDepth で引く本当の親が a になる。b の部分木の後の a の兄弟(keptDepth = b と同じ)は動かさない
+    func testWrapperScrollMergeReparentsTheChildContentsToA() {
         let root = k(element(ref: 1, type: "other", id: "root", x: 0, y: 0, w: 400, h: 900), 0)
         let a = k(element(ref: 2, type: "other", id: "list", x: 0, y: 100, w: 400, h: 600), 1)
         let b = k(element(ref: 3, type: "other", x: 0, y: 100, w: 400, h: 600, scrollable: true), 2)
         let row = k(element(ref: 4, type: "button", id: "row", x: 0, y: 100), 3)
         let cell = k(element(ref: 5, type: "staticText", label: "t", x: 0, y: 100), 4)
-        let after = k(element(ref: 6, type: "button", id: "tab", x: 0, y: 800), 1)
-        let merged = SnapshotDedupe.wrapperScrollMerge([root, a, b, row, cell, after])
-        XCTAssertEqual(merged.map(\.keptDepth), [0, 1, 2, 3, 1])
+        let aSibling = k(element(ref: 6, type: "button", id: "in_a", x: 0, y: 700), 2)
+        let after = k(element(ref: 7, type: "button", id: "tab", x: 0, y: 800), 1)
+        let merged = SnapshotDedupe.wrapperScrollMerge([root, a, b, row, cell, aSibling, after])
+        XCTAssertEqual(merged.map(\.keptDepth), [0, 1, 2, 3, 2, 1])
         XCTAssertEqual(LocatorResolver.keptAncestors(of: merged[3], in: merged)?.map(\.ref), [4, 2, 1])
     }
 
+    /// b が a(葉)の兄弟なら中身は既に a の子の深さ = 下げない(下げると a の兄弟になり容器を失う)
+    func testWrapperScrollMergeKeepsTheContentsUnderASiblingWrapper() {
+        let root = k(element(ref: 1, type: "other", id: "root", x: 0, y: 0, w: 400, h: 900), 0)
+        let a = k(element(ref: 2, type: "other", id: "list", x: 0, y: 100, w: 400, h: 600), 1)
+        let b = k(element(ref: 3, type: "other", x: 0, y: 100, w: 400, h: 600, scrollable: true), 1)
+        let row = k(element(ref: 4, type: "button", id: "row", x: 0, y: 100), 2)
+        let merged = SnapshotDedupe.wrapperScrollMerge([root, a, b, row])
+        XCTAssertEqual(merged.map(\.keptDepth), [0, 1, 2])
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: merged[2], in: merged)?.map(\.ref), [2, 1])
+    }
+
+    /// 入れ子で外しても整合する(外側の b の部分木で下がった値のまま内側を比べる)
+    func testWrapperScrollMergeNestedMergesStayConsistent() {
+        let a1 = k(element(ref: 1, type: "other", id: "outer", x: 0, y: 0, w: 400, h: 900), 0)
+        let b1 = k(element(ref: 2, type: "other", x: 0, y: 0, w: 400, h: 900, scrollable: true), 1)
+        let a2 = k(element(ref: 3, type: "other", id: "inner", x: 0, y: 100, w: 400, h: 300), 2)
+        let b2 = k(element(ref: 4, type: "other", x: 0, y: 100, w: 400, h: 300, scrollable: true), 3)
+        let row = k(element(ref: 5, type: "button", id: "row", x: 0, y: 100), 4)
+        let tail = k(element(ref: 6, type: "button", id: "tail", x: 0, y: 500), 2)
+        let merged = SnapshotDedupe.wrapperScrollMerge([a1, b1, a2, b2, row, tail])
+        XCTAssertEqual(merged.map(\.keptDepth), [0, 1, 2, 1])
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: merged[2], in: merged)?.map(\.ref), [3, 1])
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: merged[3], in: merged)?.map(\.ref), [1])
+    }
+
+    /// 重複の畳み・ボタン内の同ラベルの外しも、外した要素の子を外した要素の親へ付ける
+    func testTwinRemovalsReparentTheChildren() {
+        let outer = k(element(ref: 1, type: "Button", id: "btn_ok", x: 0, y: 0), 0)
+        let twin = k(element(ref: 2, type: "Button", id: "btn_ok", x: 0, y: 0), 1)
+        let text = k(element(ref: 3, type: "Image", id: "icon", x: 10, y: 10, w: 10, h: 10), 2)
+        let dropped = SnapshotDedupe.droppingRedundantTwins([outer, twin, text])
+        XCTAssertEqual(dropped.map(\.ref), [1, 3])
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: dropped[1], in: dropped)?.map(\.ref), [1])
+
+        let button = k(element(ref: 1, type: "button", label: "OK", x: 0, y: 0), 0)
+        let label = k(element(ref: 2, type: "staticText", label: "OK", x: 0, y: 0), 1)
+        let inner = k(element(ref: 3, type: "image", id: "glyph", x: 10, y: 10, w: 10, h: 10), 2)
+        let kept = SnapshotDedupe.dropLabelTwinsInsideButtons([button, label, inner])
+        XCTAssertEqual(kept.map(\.ref), [1, 3])
+        XCTAssertEqual(kept.map(\.keptDepth), [0, 1])
+    }
+
+    /// **隣接していない**同枠一致は統合しない(全画面 ScrollView と同寸の id 付きオーバーレイが
+    /// 重なる形を誤結合しないため。RN のラッパー分離は常に隣接で出る)
     func testWrapperScrollMergeSkipsWhenBIsNotAdjacent() {
         let a = element(ref: 1, type: "Other", id: "list_rows", x: 16, y: 251, w: 370, h: 431)
         let c = element(ref: 2, type: "Button", id: "btn_other", x: 0, y: 0)
@@ -249,5 +293,26 @@ final class SnapshotDedupeTests: XCTestCase {
         let second = element(ref: 2, type: "StaticText", id: nil, label: "こんにちは",
                              x: 24, y: 120, w: 200, h: 24)
         XCTAssertTrue(SnapshotDedupe.isRedundant(second, alreadyEmitted: [first]))
+    }
+}
+
+/// ホストがブリッジの木から要素を外す経路は `SnapshotDedupe.removing` を通す(keptDepth の整合を保つ)。ドライバで木の要素を
+/// filter / compactMap で間引くと keptAncestors が諦め、覆いの持ち上げ・帯の祖先が黙って材料なしになる
+final class SnapshotKeptDepthRemovalTests: XCTestCase {
+    func testDriversDoNotThinTheTreeOutsideTheSharedRemoval() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let fm = FileManager.default
+        var offenders: [String] = []
+        for dir in ["Sources/FTBridgeClient", "Sources/FTAndroid"] {
+            let url = root.appendingPathComponent(dir)
+            for name in try fm.contentsOfDirectory(atPath: url.path) where name.hasSuffix(".swift") {
+                let text = try String(contentsOf: url.appendingPathComponent(name), encoding: .utf8)
+                for line in text.components(separatedBy: "\n")
+                where line.range(of: #"\.elements\s*=\s*.*\.(filter|compactMap)\b"#, options: .regularExpression) != nil {
+                    offenders.append("\(name): \(line.trimmingCharacters(in: .whitespaces))")
+                }
+            }
+        }
+        XCTAssertEqual(offenders, [])
     }
 }

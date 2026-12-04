@@ -673,7 +673,7 @@ public enum LocatorResolver {
     /// 部分木は preorder で連続するので、本当の親は「直前にある keptDepth == 自分 - 1 の要素」と一意に決まる
     /// (`TapTargetGeometry.ancestors` の素の depth は出さなかった入れ物も数え、直前に並ぶ別の層を祖先に読む)。
     /// **親より浅い要素に先に当たったら nil**: ホストがブリッジの後に入れ物を外して keptDepth を詰め忘れると、本当の親が木に無く
-    /// 手前の別の枝の要素を親に読む(`SnapshotDedupe.wrapperScrollMerge` は外した入れ物の部分木を1つ下げて整合を保つ)
+    /// 手前の別の枝の要素を親に読む(ホストの外しは `SnapshotDedupe.removing` が部分木を下げて整合を保つ)
     public static func keptAncestors(of element: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo]? {
         guard elements.allSatisfy({ $0.keptDepth != nil }),
               let index = elements.firstIndex(where: { $0.ref == element.ref }),
