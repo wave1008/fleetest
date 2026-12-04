@@ -92,6 +92,21 @@ extension StepExecutor {
         return again
     }
 
+    /// 塗り順の無い Android の木で、今の規則では名指せず(`namingSuppressed`)アプリの塗り順の答え(DR-235)で手前と言えた、
+    /// 対象の中心を覆う要素(DR-262)。答えが無い・今の規則で名指せる組(答えに頼っていない)は nil = 撃ち方を変えない。
+    /// 木を撮った直後(撃つ前)の呼び手だけ(`resolvingPaintOrder` の fetch)
+    func semanticsConfirmedCover(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> ElementInfo? {
+        guard isAndroid, !paintOrderIsReal(snapshot.elements) else { return nil }
+        let compute: (OccluderNamingContext) -> TapTargetGeometry.TapAdvisoryResult = {
+            TapTargetGeometry.advisoryKindResult(for: element, in: snapshot.elements, screen: snapshot.screen, naming: $0)
+        }
+        guard compute(OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: nil)).namingSuppressed else { return nil }
+        let result = await resolvingPaintOrder(snapshot, fetch: true, compute, suppressed: \.namingSuppressed)
+        guard !result.namingSuppressed, case .overlayCovering(let over)? = result.kind,
+              TapTargetGeometry.receivesTouchesItself(over, in: snapshot.elements, target: element) else { return nil }
+        return over
+    }
+
     /// その木の塗り順の答え(DR-235)。控えが無ければ聞く(Android だけ)。**呼ぶのは木を撮った直後(撃つ前・検証の段)だけ** ——
     /// ブリッジの ref は直近の木の中でだけ有効(違えば `make` が捨てる)。答えの木が違った回は控えない(同じ内容の木で次に聞けば合いうる)
     func paintRanks(for snapshot: SnapshotResponse) async -> PaintRankAnswer? {

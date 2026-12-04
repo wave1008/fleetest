@@ -54,7 +54,7 @@ extension StepExecutor {
         var sameAxisCandidates: [String] = []
         /// 探索の途中で画面の大きさが変わった(回転)。端とも「動かなかった」とも言わず、向きが変わったと言う
         var screenResized: Bool = false
-        /// 逆走査(slowDrag 最大 `reverseSweepMaxSwipes` 本・`swipes` に数えない)を**1本以上撃てた**か(`reverseSweepDragsSent`。見つけた回は found が真なので
+        /// 逆走査(slowDrag 最大 `reverseSweepBudget` 本・`swipes` に数えない)を**1本以上撃てた**か(`reverseSweepDragsSent`。見つけた回は found が真なので
         /// 文言は読まない)。失敗文が「after N scroll(s)」と言うだけだと、直後に反対向きへ遅いドラッグが走り画面が
         /// 動いたこと・所要時間の大半がそれであることが読み手に見えない
         var reverseSweepRan: Bool = false
@@ -1217,10 +1217,11 @@ extension StepExecutor {
             // **効くのは `scrollFrame` を書いた経路だけ**。刻みを縮める唯一の口は `spanScale` →
             // `scrollPath` で、あちらは領域未指定なら nil を返してブリッジ既定に任せるため。
             // 既定経路の飛び越しをホスト側で塞ぐには座標スワイプを常用するしかなく、それは
-            // 2度撤回済み(PT-3.19)。**ここを既定経路へ広げないこと**
+            // 2度撤回済み(PT-3.19)。**ここを既定経路へ広げないこと**(例外は飛び越しを観測した後だけ容器の大きさへ切り替える DR-263 = 下の skippedThisRead)
             let vertical = direction == .up || direction == .down
             // 記録に添える移動量(前の回と重なっていたか = 飛び越しの有無を後から読むための測る口。端・飛び越しの判定には使わず、払いの回数の重みにだけ使う)
             var travelTrace = ""
+            var skippedThisRead = false
             if let previousSnapshot {
                 // searchStep = 払い直した容器を持つ(scroll-redirected-to-container の後は画面ではなくその容器で量る)
                 let container = scrollContainer(step: searchStep, in: snapshot, vertical: vertical)
@@ -1234,7 +1235,7 @@ extension StepExecutor {
                     measuredShiftMax = max(measuredShiftMax, moved)
                     // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
                     let replaced = heading.isEmpty && Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)
-                    if replaced { contentSkipped = true }
+                    if replaced { contentSkipped = true; skippedThisRead = true }
                     travelTrace = replaced
                         ? " (moved ? of \(Int(saturating: extent.rounded())) — the content was replaced: only elements that did not move"
                             + " are in common with the previous read)"
@@ -1252,10 +1253,22 @@ extension StepExecutor {
                     }
                 } else {
                     // 前後の両方に identifier の付いた要素があったのに共通のものが無い周だけ数える(id の無い画面は量れない ≠ 入れ替わった)
-                    if Self.hasIdentifiedElement(previousSnapshot), Self.hasIdentifiedElement(snapshot) { contentSkipped = true }
+                    if Self.hasIdentifiedElement(previousSnapshot), Self.hasIdentifiedElement(snapshot) {
+                        contentSkipped = true; skippedThisRead = true
+                    }
                     travelTrace = " (moved ? of \(Int(saturating: extent.rounded())) — no element in common with the previous read)"
                 }
                 swipeAwaitingWeight = false
+                // 枠なしの縦の探索で1本が共通の行を残さないほど送った(飛び越した)なら、以後の払いは比べている容器の大きさで撃つ(DR-263)。
+                // 既定の払いを常に容器基準にする案は2度撤回(PT-3.19 = 届く距離が縮む)ので、飛び越しを観測した探索だけ。
+                // 別の一覧(半分のシート)を避けて払う形(`unframedVisibleBandAboveOtherScrollable`)は枠を立てると避けが外れるので切り替えない
+                if skippedThisRead, vertical, step.scrollFrame == nil, step.scrollFrameRect == nil, searchStep.scrollFrameRect == nil,
+                   unframedVisibleBandAboveOtherScrollable(step: searchStep, intent: .search, in: snapshot) == nil,
+                   let declared = Self.scrollContainerElement(step: searchStep, in: snapshot, vertical: true) {
+                    searchStep.scrollFrameRect = declared.frame
+                    noteSearchTrace(" a swipe skipped past rows (no row in common with the previous read), so the following swipes"
+                        + " use the size of the scroll area \(TapTargetGeometry.describe(declared))")
+                }
             }
             // スクロール探索でも type+index フォールバックは誤検知のもとなので使わない
             var traced = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
@@ -1475,7 +1488,7 @@ extension StepExecutor {
                     // スワイプしていない周回(attempt == 0)は静止しているので追加コストを払わない
                     if attempt > 0 {
                         settleCapped = try await settleAfterFind(step: step, element: element,
-                                                                 snapshot: snapshot, afterInertialMove: leftInertia,
+                                                                 snapshot: snapshot, afterInertialMove: leftInertia, returnsDrift: true,
                                                                  phase: &phase)
                     }
                     // **整定の待ちが上限で切れた回は、撮り直した木でまだ見えていて触れるときだけ見つかったにする**(見つけた時点の木で ok にすると
@@ -1819,7 +1832,9 @@ extension StepExecutor {
                         // ここでだけ推測した容器で細刻みの逆走査を掛ける
                         // (通常の送りには触らない = 2度撤回した「暗黙の座標化」にならない)
                         let recoveredBySweep = try await reverseSweep(step: step, container: container,
-                                                                      searching: direction, start: startSnapshot, phase: &phase)
+                                                                      searching: direction, start: startSnapshot,
+                                                          maxDrags: Self.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
+                                                          phase: &phase)
                         // 撃てた本数で決める(最初の1本が撃てずに諦めた回に「逆走査した」と言わない)
                         result.reverseSweepRan = reverseSweepDragsSent > 0
                         result.reverseSweepDrags = reverseSweepDragsSent
@@ -1911,7 +1926,9 @@ extension StepExecutor {
            let container = (scrolledContainer ?? Self.overflowingContainer(in: latest))
                .flatMap({ ScrollGeometry.intersection($0, latest.screen) }) {
             let recoveredBySweep = try await reverseSweep(step: step, container: container,
-                                                          searching: direction, start: startSnapshot, phase: &phase)
+                                                          searching: direction, start: startSnapshot,
+                                                          maxDrags: Self.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
+                                                          phase: &phase)
             reverseSweepRan = reverseSweepDragsSent > 0
             reverseSweepDrags = reverseSweepDragsSent
             reverseSweepMovedNothing = reverseSweepRan && !reverseSweepMovedContent

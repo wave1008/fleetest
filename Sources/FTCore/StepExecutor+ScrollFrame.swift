@@ -26,6 +26,17 @@ extension StepExecutor {
     /// 上限は「近くを通り過ぎた」を拾える程度でよい(遠くまで戻すと失敗が遅くなるだけ)
     static let reverseSweepSpanRatio: Double = 0.5
     static let reverseSweepMaxSwipes = 8
+    /// 順方向の払いが行を飛び越した(`contentSkipped`)探索の逆走査で、探索で撃った払い1本あたり(寄せ・回収・払い直しも数える = 多めに倒れる)に許すドラッグの本数(DR-263)。
+    /// 根拠: 飛び越した払いは1本で容器の1倍以上送り、実測の最大は約 1.85 倍(SE3 の実機・Flutter・枠なし 620pt / 容器 339pt)。
+    /// 逆走査の1本は容器の半分(`reverseSweepSpanRatio`)なので、払い1本ぶんを戻すのに 4 本。普段は開始位置を越えた・動かなくなったで
+    /// 先に止まる(上限は安全網)。尽きたときは失敗文が「開始位置へ戻る前に上限で止めた」と言う
+    static let reverseSweepDragsPerSkippingSwipe = 4
+
+    /// 逆走査の上限本数。飛び越しを観測しなかった探索は `reverseSweepMaxSwipes` のまま
+    static func reverseSweepBudget(forwardSwipes: Int, contentSkipped: Bool) -> Int {
+        guard contentSkipped else { return reverseSweepMaxSwipes }
+        return max(reverseSweepMaxSwipes, forwardSwipes * reverseSweepDragsPerSkippingSwipe)
+    }
     /// 逆走査のドラッグ速度(px/s)。**フリングの閾値を下回る**ことが目的で、速いと慣性で走り、
     /// 遅いと1周が高くつく
     static let reverseSweepDragSpeed: Double = 120

@@ -1,0 +1,120 @@
+// 塗り順の無い Android の木で、アプリの VM サービスが手前と答えた覆いが中心に残る対象は撃たずに断る(DR-262)。
+// 破ると: 横向きの Flutter で畳んだシートの裏の行への tap(scroll:) が、シートの題名を押して注記付きの ✅(E2EY-Flutter・DSL 2/2・MCP 6/6)
+
+import XCTest
+@testable import FTCore
+
+final class SemanticsConfirmedCoverTests: XCTestCase {
+    private let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+
+    private func el(_ ref: Int, _ id: String, y: Double) -> ElementInfo {
+        ElementInfo(ref: ref, type: "button", identifier: id, label: id, value: nil, placeholder: nil,
+                    enabled: true, frame: FTRect(x: 0, y: y, width: 400, height: 100), depth: 1)
+    }
+
+    /// `between` = 奥と手前の間に描かれる要素(手前の要素を包むシートの本体)
+    private func executor(front: ElementInfo, back: ElementInfo, between: [ElementInfo] = [], framework: AppUIFramework) -> StepExecutor {
+        let driver = FakeAppDriver(name: "p", log: CallLog())
+        let order = [back] + between + [front]
+        driver.semanticsOrderAnswer = SemanticsOrderResponse(
+            dump: "SemanticsNode#0\n" + order.map { " ├─SemanticsNode#\($0.ref + 10)\n" }.joined(),
+            nodes: order.map { .init(ref: $0.ref, semanticsId: $0.ref + 10, cx: $0.frame.centerX, cy: $0.frame.centerY) },
+            reason: nil)
+        return StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(), uiFramework: framework)
+    }
+
+    private func snapshot(_ elements: [ElementInfo]) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0,
+                         keyboardShown: false, keyboardFrame: nil)
+    }
+
+    private var row: ElementInfo { el(1, "row_main_12", y: 300) }
+    private var sheet: ElementInfo { el(2, "txt_mini_title", y: 320) }
+
+    func testCoverTheAppDrawsInFrontIsConfirmed() async {
+        let sut = executor(front: sheet, back: row, framework: .flutter)
+        let cover = await sut.semanticsConfirmedCover(row, in: snapshot([row, sheet]))
+        XCTAssertEqual(cover?.identifier, "txt_mini_title")
+    }
+
+    func testCoverBehindIsNotConfirmed() async {
+        let sut = executor(front: row, back: sheet, framework: .flutter)
+        let cover = await sut.semanticsConfirmedCover(row, in: snapshot([row, sheet]))
+        XCTAssertNil(cover)
+    }
+
+    func testTouchUnderAConfirmedCoverIsRefused() async {
+        let sut = executor(front: sheet, back: row, framework: .flutter)
+        guard case .refuse(let message) = await sut.coveredTouchPlan(row, in: snapshot([row, sheet]), step: FlowStep(action: "tap")) else {
+            return XCTFail("覆いが手前と答えられたのに撃つ")
+        }
+        XCTAssertTrue(message.contains("#txt_mini_title"), message)
+        XCTAssertTrue(message.contains("nothing was touched"), message)
+    }
+
+    /// 押せるシートの中の文字は覆い(実測: 畳んだシートの題名 #txt_mini_title は clickable の子 = 上を押して奥の行が選ばれなかった)。
+    /// 木の形は横向きの E2EY-Flutter の畳んだシート(list_queue > scroll > mini_player > clickable > 題名)で、行は丸ごとシートの下
+    /// (枠の包含ではシートが行の祖先に見える形)
+    func testATextCoverInsideAClickableSheetIsACover() async {
+        func box(_ ref: Int, _ type: String, _ id: String?, depth: Int) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: nil, value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: 300, width: 400, height: 140), depth: depth)
+        }
+        let underRow = ElementInfo(ref: 1, type: "button", identifier: "row_main_12", label: "row", value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 320, width: 400, height: 100), depth: 1)
+        let sheetTitle = ElementInfo(ref: 7, type: "staticText", identifier: "txt_mini_title", label: "title", value: nil, placeholder: nil,
+                                     enabled: true, frame: FTRect(x: 20, y: 350, width: 300, height: 40), depth: 5)
+        var scroll = box(4, "scrollView", nil, depth: 2); scroll.scrollable = true
+        var body = box(6, "other", nil, depth: 4); body.clickable = true
+        let sheetTree = [box(3, "other", "list_queue", depth: 1), scroll, box(5, "other", "mini_player", depth: 3), body, sheetTitle]
+        let sut = executor(front: sheetTitle, back: underRow, between: Array(sheetTree.dropLast()), framework: .flutter)
+        let elements = [underRow] + sheetTree
+        let cover = await sut.semanticsConfirmedCover(underRow, in: snapshot(elements))
+        XCTAssertEqual(cover?.identifier, "txt_mini_title")
+    }
+
+    /// 押せる要素に包まれていない手前の文字は覆いに数えない(IgnorePointer の文字はタッチを奥へ通しうる = 塗り順は当たり判定ではない)
+    func testABareTextInFrontIsNotACover() async {
+        let title = ElementInfo(ref: 2, type: "staticText", identifier: "txt_mini_title", label: "title", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: 320, width: 400, height: 100), depth: 1)
+        let sut = executor(front: title, back: row, framework: .flutter)
+        let cover = await sut.semanticsConfirmedCover(row, in: snapshot([row, title]))
+        XCTAssertNil(cover)
+        guard case .none = await sut.coveredTouchPlan(row, in: snapshot([row, title]), step: FlowStep(action: "tap")) else {
+            return XCTFail("素通しでありうる文字で断った")
+        }
+    }
+
+    /// depth では直前の押せる行の子に見えても、木に出した祖先の数(keptDepth)で子でない素の文字は覆いに数えない
+    /// (depth は出さなかった入れ物も数える = シートの入れ物を木に出さない画面)
+    func testABareTextAfterAnUnrelatedPressableRowIsNotACover() async {
+        var otherRow = ElementInfo(ref: 3, type: "button", identifier: "row_main_11", label: "row11", value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 200, width: 400, height: 100), depth: 5)
+        otherRow.keptDepth = 2
+        var target = row; target.depth = 5; target.keptDepth = 2
+        var badge = ElementInfo(ref: 2, type: "staticText", identifier: "txt_badge", label: "badge", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: 320, width: 400, height: 100), depth: 7)
+        badge.keptDepth = 1
+        let elements = [target, otherRow, badge]
+        XCTAssertFalse(TapTargetGeometry.receivesTouchesItself(badge, in: elements, target: target))
+        XCTAssertTrue(TapTargetGeometry.ancestors(of: badge, in: elements).contains { $0.ref == otherRow.ref },
+                      "前提: depth では直前の行が祖先に見える形")
+    }
+
+    /// 座標に触れない欄の操作(消去・type の replace の前処理)には断りを掛けない
+    func testClearingUnderAConfirmedCoverIsNotRefused() async {
+        let sut = executor(front: sheet, back: row, framework: .flutter)
+        for action in ["clearInput", "type"] {
+            guard case .none = await sut.coveredTouchPlan(row, in: snapshot([row, sheet]), step: FlowStep(action: action)) else {
+                return XCTFail("\(action) を座標のタッチとして断った")
+            }
+        }
+    }
+
+    func testTouchOverACoverBehindIsNotRefused() async {
+        let sut = executor(front: row, back: sheet, framework: .flutter)
+        guard case .none = await sut.coveredTouchPlan(row, in: snapshot([row, sheet]), step: FlowStep(action: "tap")) else {
+            return XCTFail("奥の要素で断った")
+        }
+    }
+}

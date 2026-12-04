@@ -309,8 +309,8 @@ extension StepExecutor {
             + " may be drawn over it. If it is cut off, \(scroll); if something covers it, close that first"
     }
 
-    /// 「外側の一覧に切り取られている」と断る直前に、切り取る枠を 0.1 秒後の読みでも測って足跡へ残す(判定は変えない。測る口: OI-501 =
-    /// 遷移の直後にだけ低率で、全幅のはずの外側の一覧が幅 281 で読まれた)。切り取りの形でなければ何もしない
+    /// 「外側の一覧に切り取られている」と断る直前に、切り取る枠を 0.1 秒後の読みでも測って足跡へ残す(判定は変えない。測る口:
+    /// 遷移の途中の木で前の画面の一覧が画面で切った幅 281 で読まれた形を見分けた材料)。切り取りの形でなければ何もしない
     func traceOuterClipReread(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async {
         guard step.containerInference ?? true,
               let outer = TapTargetGeometry.clippedByOuterScroller(element, in: snapshot.elements, screen: snapshot.screen,
@@ -365,6 +365,15 @@ extension StepExecutor {
                 || TapTargetGeometry.advisoryKindResult(
                     for: element, in: snapshot.elements, screen: snapshot.screen,
                     naming: OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: nil)).namingSuppressed
+            // 塗り順の答え(DR-235)で手前と言えた覆いが中心に残った = 撃つ前の送り(`liftCoveredTarget`)で外せなかった。撃つと覆いに当たる(DR-262)。
+            // 座標で触る操作だけ: Android の消去・打鍵(type の replace の前処理も)はブリッジが ACTION_CLICK / SET_TEXT で撃ち、座標に触れない
+            // 判定は送りの段と同じ `semanticsConfirmedCover`(別に組むと送りと断りが割れる)。塗り順の答えは木ごとに控えるので照会は増えない
+            if !step.operatesFieldWithoutCoordinates, let over = await semanticsConfirmedCover(element, in: snapshot) {
+                let name = TapTargetGeometry.describe(over)
+                return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name), which the app reports is drawn"
+                    + " in front of it, so a touch would land on \(name) (nothing was touched). "
+                    + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep))
+            }
             if case .overlayCovering(let over)? = kindResult.kind {
                 suspect = over
             }

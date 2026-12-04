@@ -208,6 +208,16 @@ extension StepExecutor {
                 coverKind = outsideContainer == nil ? "overlay" : "overlay-outside-container"
                 coverElement = over
             }
+            // 塗り順の無い Android の木でも、アプリの VM サービスが手前と答えた覆い(DR-235)は送って外す(DR-262)。
+            // 外せなければ撃つ前の段(`coveredTouchPlan`)が同じ答えで断る。消去・打鍵は座標に触れないので送らない
+            if jump == nil, !paintOrderKnown, !takesFocus, ownContainer != nil,
+               let over = await semanticsConfirmedCover(current, in: currentSnapshot) {
+                jump = TapTargetGeometry.uncoverScrollJump(target: current, coveredBy: over.frame, container: container)
+                coverName = coverName ?? TapTargetGeometry.describe(over)
+                coverRect = over.frame
+                coverKind = "semantics-confirmed"
+                coverElement = over
+            }
             // **容器の縁に貼り付いた見出しの下に潜った対象**(木の並びでは見出しが奥 = 上の判定は拾えない。pinnedBandCovering の doc)
             if jump == nil, paintOrderKnown, ownContainer != nil,
                let band = TapTargetGeometry.pinnedBandCovering(current, in: currentSnapshot.elements,
@@ -216,6 +226,18 @@ extension StepExecutor {
                 coverName = coverName ?? TapTargetGeometry.describe(band)
                 coverRect = band.frame
                 coverKind = "pinned-band"
+                coverElement = band
+            }
+            // 塗り順の無い iOS の木(xcuitest・SwiftUI・Flutter)でも、貼り付く見出しの帯の文字が対象の枠に描かれていると画素で読めた
+            // (撃つ前の確かめ `coverDrawnOver` = DR-233 と同じ読み)ときは送って外す。手前は木から推測せず絵で決める。読めなければ従来どおり
+            // (撃つ段の確かめが断るか押す)。実測: 見出しの裏から出した行の中心が帯に残り、断る(E2EX-iOS)・見出しを押す(E2EX-Flutter)
+            if jump == nil, !paintOrderKnown, !isAndroid, ownContainer != nil,
+               let band = TapTargetGeometry.pinnedBandCovering(current, in: currentSnapshot.elements, container: container),
+               await pinnedBandIsDrawnOver(current, band: band, in: currentSnapshot, phase: &phase) {
+                jump = TapTargetGeometry.uncoverScrollJump(target: current, coveredBy: band, container: container)
+                coverName = coverName ?? TapTargetGeometry.describe(band)
+                coverRect = band.frame
+                coverKind = "pinned-band-drawn"
                 coverElement = band
             }
             // **容器の下端で見切れた対象**(覆いは無いが、iOS は中心が描かれていない・Android は見えている部分の中心が容器の
@@ -292,18 +314,20 @@ extension StepExecutor {
                                                             extra: ["dragArea": StepTraceFormat.frame(dragArea)]))
                 return .lost(snapshot: after)
             }
+            let semanticsCoverRemains = coverKind == "semantics-confirmed"
+                ? await semanticsConfirmedCover(moved, in: after) != nil : false
             let afterBand = KeyboardOcclusion.resolve(reported: after.keyboardFrame,
                                                       in: after.elements, screen: after.screen).frame
                 ?? (after.keyboardFrame == nil
                     ? TapTargetGeometry.keyboardBandFromChrome(in: after.elements, screen: after.screen) : nil)
-            let stillCovered = (afterBand.flatMap {
+            let stillCovered = semanticsCoverRemains || (afterBand.flatMap {
                     TapTargetGeometry.keyboardCoveredAdvisory(moved, keyboardFrame: $0)
                 } != nil)
                 || (paintOrderIsReal(after.elements) && TapTargetGeometry.overlayCoveringForUncover(
                        moved, in: after.elements, screen: after.screen, paintOrderIsReal: true) != nil)
                 || TapTargetGeometry.bottomEdgeClipLift(moved, in: after.elements) != nil
                 || (takesFocus && ownContainer != nil && TapTargetGeometry.topEdgeCentreLift(moved, container: container) != nil)
-                || (paintOrderIsReal(after.elements)
+                || ((paintOrderIsReal(after.elements) || coverKind == "pinned-band-drawn")
                     && TapTargetGeometry.pinnedBandCovering(moved, in: after.elements, container: container) != nil)
             trace(.keyboardCoverLift, facts: coverFacts(stillCovered ? "retaken-still-covered" : "retaken-clear", extra: [
                 "dragArea": StepTraceFormat.frame(dragArea), "movedFrame": StepTraceFormat.frame(moved.frame),
@@ -325,6 +349,17 @@ extension StepExecutor {
             currentSnapshot = after
         }
         return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
+    }
+
+    /// 貼り付く見出しの帯(`pinnedBandCovering` の結果。Flutter は文字の枠を推定した帯へ広げた写し)の文字が、対象の枠に描かれているか(画素)。
+    /// 読みは撃つ前の確かめと同じ `coverDrawnOver`。帯の写しで木の要素を置き換えて渡す(文字の枠だけでは対象の中心を含まず候補にならない)
+    func pinnedBandIsDrawnOver(_ target: ElementInfo, band: ElementInfo, in snapshot: SnapshotResponse,
+                               phase: inout PhaseAccumulator) async -> Bool {
+        guard let own = Self.drawnText(of: target) else { return false }
+        let elements = snapshot.elements.map { $0.ref == band.ref ? band : $0 }
+        guard let drawn = await coverDrawnOver(target, ownText: own, elements: elements, screen: snapshot.screen,
+                                               keyboardShown: KeyboardWait.isShown(snapshot), phase: &phase) else { return false }
+        return drawn.element.ref == band.ref
     }
 
     /// 呼び手が撃つ ref を、送った後の木から取り直すための結果(`liftCoveredTarget` の doc)

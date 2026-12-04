@@ -614,3 +614,9 @@ public extension FlowStep {
         return parts.isEmpty ? "(no locator)" : parts.joined(separator: " || ")
     }
 }
+
+extension FlowStep {
+    /// 欄の操作(消去・打鍵。type の replace の前処理も step.action は "type")か。DR-262 の送り・断りを掛けない ——
+    /// Android のブリッジは ACTION_CLICK / SET_TEXT で撃ち、通常は座標に触れない(入力接続の張り直し等で欄の中心を押す稀な経路はある)
+    var operatesFieldWithoutCoordinates: Bool { action == "clearInput" || action == "type" }
+}

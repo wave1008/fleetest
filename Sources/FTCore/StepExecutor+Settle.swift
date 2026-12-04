@@ -110,7 +110,7 @@ extension StepExecutor {
     /// `start`(送る前の木)にあった `#id` の要素が開始位置を越えて戻ったら、越えた帯で見つけた物は採らずに止める
     /// 戻り値の `element` は逆走査が最後に読んだ木のもの(呼び手は `ScrollSearchResult.element` に必ず入れる。nil のままだと DSL の scrollTo が空の要素を返す)
     func reverseSweep(step: FlowStep, container: FTRect,
-                              searching finger: FTSwipeDirection, start: SnapshotResponse?,
+                              searching finger: FTSwipeDirection, start: SnapshotResponse?, maxDrags: Int,
                               phase: inout PhaseAccumulator) async throws -> (fallback: FlowLocator?, element: ElementInfo)? {
         let back: FTSwipeDirection = switch finger {
         case .up: .down
@@ -140,7 +140,7 @@ extension StepExecutor {
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
         // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
         let sweepStart = try await freshSnapshot(.afterOwnMove)
-        for _ in 0..<Self.reverseSweepMaxSwipes {
+        for _ in 0..<maxDrags {
             guard await slowDrag(jump: jump, container: container, screen: sweepStart.screen, vertical: vertical,
                                  phase: &phase) else { return nil }
             reverseSweepDragsSent += 1
@@ -170,7 +170,7 @@ extension StepExecutor {
                    !buriedUnderBarForTouch(element, step: reverseStep, in: snapshot) {
                     // 空打ちの抜き先・流れ続けの判定は**いま送っている指の向き**(reverseStep)で読む
                     _ = try await settleAfterFind(step: reverseStep, element: element,
-                                                  snapshot: snapshot, afterInertialMove: true, phase: &phase)
+                                                  snapshot: snapshot, afterInertialMove: true, returnsDrift: true, phase: &phase)
                     // **連続2回一致まで待つ**(settleAfterScroll より強い)。逆走査のドラッグは
                     // 遅い代わりに離した後もしばらく減速しながら動き、**掴んだ座標が
                     // タップまでにずれる**(実測: 176px ずれて隣の行を叩いた)
@@ -253,8 +253,9 @@ extension StepExecutor {
     /// **順序に意味がある**(逆にすると Android で誤タップが再発する。実測)
     /// `afterInertialMove` = 探索の動きが慣性を残しうる(`swipeLeavesNoInertia` でない送り・ドラッグが1本でもあった)。
     /// false なら空打ちを撃たない —— 空打ちは慣性を吸うための操作で、吸う慣性が無いと空打ち自身が慣性を作る
+    /// `returnsDrift`: 流れて縁で切られた行を戻す段(`SettleDriftClip`)を掛けるか。戻した後の2回目の呼び出しだけ false(戻しを繰り返さない)
     func settleAfterFind(step: FlowStep, element: ElementInfo,
-                                 snapshot: SnapshotResponse, afterInertialMove: Bool,
+                                 snapshot: SnapshotResponse, afterInertialMove: Bool, returnsDrift: Bool,
                                  phase: inout PhaseAccumulator) async throws -> Bool {
         // 順序:
         //  1. **空打ちの極小ドラッグ**: iOS(Compose)のスクロール容器は次の1タッチを
@@ -322,12 +323,50 @@ extension StepExecutor {
         // **空打ち自身の送り(22pt)や逆向きの戻り(+123..152pt)では撃たない** —— 前者で撃つと2回目がさらに送ってタップが
         // 吸われ、後者は緑の回の形(MN-74.11)。**1周で動いてすぐ止まった段差でも撃たない**(隠れるバー・折りたたみ
         // ヘッダが縮んだ分。E2EY-CMP の隠れるバーで 2回目が指を下へ動かしてバーを戻し、24 回中 23 回が赤になった)
-        guard let drag,
-              Self.keptFlowingAfterEmptyDrag(before: element.frame, after: settled.lastFrame,
-                                             movingPolls: settled.movingPolls,
-                                             dragFrom: drag.from, dragTo: drag.to,
-                                             finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up)
-        else { return !settled.rested }
+        let keptFlowing = drag.map {
+            Self.keptFlowingAfterEmptyDrag(before: element.frame, after: settled.lastFrame, movingPolls: settled.movingPolls,
+                                           dragFrom: $0.from, dragTo: $0.to,
+                                           finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up)
+        } ?? false
+        // **空打ちの後に流れて、進む側の縁で切られたまま止まった行は、流れた分だけ戻す**(`SettleDriftClip`)。切られた行の見えている
+        // 所は縁の外の帯(画面の見出し等)の下のことがあり、押しても何も起きなかった(E2EX-CMP のホーム・実機 xcuitest で 10 回中 6 回)。
+        // 流れ続けた形(下の2回目の空打ち)とは別: あちらは止まっていない
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        // 空打ち自身の送り(探索軸上の移動)より流れた回だけ(空打ちの送りだけで縁に掛かった行は戻さない = 指を逆へ動かすと隠れるバーを戻す。
+        // keptFlowingAfterEmptyDrag の doc)
+        let ownTravel = drag.map { abs($0.to.y - $0.from.y) } ?? 0
+        let backJump = returnsDrift && drag != nil && !keptFlowing && settled.rested
+            ? SettleDriftClip.backJump(found: element.frame, settled: settled.lastFrame, finger: finger, ownTravel: ownTravel) : nil
+        var sentJump: Double?
+        if let backJump {
+            // dragGesture は量の 0.9 倍が minimumDragDistance を超えないと撃たない(`clipRecoveryMinimumJump`)ので小さい量は広げる
+            let widened = (backJump < 0 ? -1.0 : 1.0) * max(abs(backJump), Self.clipRecoveryMinimumJump)
+            let area = keyboardAvoidingViewport(Self.searchContentRegion(step, in: snapshot) ?? snapshot.screen,
+                                                screen: snapshot.screen, keyboard: snapshot.keyboardFrame)
+            if await slowDrag(jump: widened, container: area, screen: snapshot.screen, vertical: true, phase: &phase) { sentJump = widened }
+        }
+        if drag != nil {
+            var facts = ["found": StepTraceFormat.frame(element.frame), "lastFrame": StepTraceFormat.frame(settled.lastFrame),
+                         "movingPolls": String(settled.movingPolls), "rested": StepTraceFormat.bool(settled.rested),
+                         "secondDrag": keptFlowing ? "considered" : "not-flowing", "pass": returnsDrift ? "1" : "2"]
+            if let backJump {
+                facts["clippedBack"] = StepTraceFormat.number(backJump)
+                facts["clippedBackSent"] = sentJump.map(StepTraceFormat.number) ?? "refused"
+            }
+            trace(.settleAfterFind, facts: facts)
+        }
+        // 戻しの遅いドラッグも次のタッチを容器に吸わせうる(探索の見切れの寄せと同じ扱い = `leftInertia`)ので、空打ちと静止待ちをもう1回。
+        // 戻しは慣性を残しうるので、撮り直した木の枠と ref で渡す(古い木で空打ちの安全を決めると隣の行の上で撃ちうる)
+        if sentJump != nil {
+            let fresh = try await freshSnapshot(.afterOwnMove)
+            guard let (returned, _) = SameTargetResolution.resolve(step: step, original: element, originalElements: snapshot.elements,
+                                                                    in: fresh, strictForAssert: true) else {
+                return try await !settleAfterScroll(step: step, found: element, foundIn: snapshot.elements, phase: &phase).rested
+            }
+            return try await settleAfterFind(step: step, element: returned, snapshot: fresh, afterInertialMove: true,
+                                             returnsDrift: false, phase: &phase)
+        }
+        guard drag != nil, keptFlowing else { return !settled.rested }
         let fresh = try await freshSnapshot(.afterOwnMove)
         guard let (stopped, _) = SameTargetResolution.resolve(step: step, original: element, originalElements: snapshot.elements,
                                                               in: fresh, strictForAssert: true) else {

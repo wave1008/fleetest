@@ -348,6 +348,16 @@ final class UncoverOutsideContainerTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.clippedByOuterScroller(likes, in: [leaving, tabRow, likes], screen: screen, scale: 1))
     }
 
+    /// in-app の木の push の途中: 前の画面の一覧は画面で切った枠(0,0 281x874)で来て、新しい画面の全幅の一覧の中の対象を外側が切ると読まない
+    /// (M1Max の soak で `#stepper_qty-Increment` を約 3.5% 断った形)
+    func testScreenClippedListOfTheLeavingScreenIsNotTheOuterList() {
+        var leaving = el(1, "other", FTRect(x: 0, y: 0, width: 281, height: 874), scrollable: true); leaving.depth = 1
+        var row = el(2, "button", id: "nav_search", FTRect(x: -105, y: 111, width: 370, height: 52)); row.depth = 2
+        var page = el(38, "other", FTRect(x: 0, y: 0, width: 402, height: 874), scrollable: true); page.depth = 2
+        var plus = el(41, "button", id: "stepper_qty-Increment", FTRect(x: 339, y: 132, width: 47, height: 32)); plus.depth = 3
+        XCTAssertNil(TapTargetGeometry.clippedByOuterScroller(plus, in: [leaving, row, page, plus], screen: screen, scale: 1))
+    }
+
     /// Android は容器の外へはみ出す行を可視の範囲へ切って返す(最後の行が高さ 12・他は 168)。またぐ要素が無くても案内を足す。
     /// 収まった一覧の端の行(全高)には足さない
     func testScrollOffHintFiresForRowClippedToContainerEdgeOnAndroid() {

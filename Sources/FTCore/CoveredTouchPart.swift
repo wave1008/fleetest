@@ -9,6 +9,21 @@ extension TapTargetGeometry {
         BridgeSnapshotThinning.operableTypes.contains(element.type) || element.clickable == true
     }
 
+    /// 手前と答えられた覆い(DR-262)が、タッチを自分で受けると言えるか: 押せる覆いか、木の祖先に押せる要素(対象の系譜の外)があるか。
+    /// 塗り順の答えは描く順だけで当たり判定の材料ではない —— 押せる祖先の無い文字は IgnorePointer で素通しでありうるので覆いに数えない
+    /// (実測: 畳んだシートの題名 #txt_mini_title は押せるシートの clickable の子 = 上を押して奥の行が選ばれなかった)。
+    /// 祖先は枠の包含で決めない: 対象が丸ごとシートの下に潜ると、シートの枠が対象も包んで対象の祖先に見える(横向きの同じ画面)
+    public static func receivesTouchesItself(_ cover: ElementInfo, in elements: [ElementInfo], target: ElementInfo) -> Bool {
+        if isOperableCover(cover) { return true }
+        let targetLineage = lineage(of: target, in: elements)
+        // depth の祖先は出さなかった入れ物も数えるので、直前に並ぶ浅い押せる葉が祖先に化けうる。木に出した祖先の数(`scopeDescendants`)でも
+        // 覆いを子孫に持つものだけ残す(素の文字を押せる行の子と取り違えて断らない)
+        return ancestors(of: cover, in: elements).contains { candidate in
+            !targetLineage.contains(candidate.ref) && isOperableCover(candidate)
+                && LocatorResolver.scopeDescendants(of: candidate, in: elements).contains { $0.ref == cover.ref }
+        }
+    }
+
     public enum CoveredTouch {
         /// 見えている部分(対象の枠から覆いの枠を引いた残りのうち、床以上で最大のもの)。この中心を押す
         case visiblePart(FTRect, over: ElementInfo)
