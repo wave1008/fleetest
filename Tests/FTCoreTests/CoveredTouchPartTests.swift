@@ -236,6 +236,19 @@ final class CoveredTouchPartTests: XCTestCase {
                                                     inferring: true, scale: 3, zIsPaintOrder: false))
     }
 
+    /// keptDepth で引いた親の枠が文字の中心を含まない(外された兄弟を親に読んだ形)ときは持ち上げない
+    func testParentWhoseFrameMissesTheCoverIsNotLifted() {
+        let target = kept(1, "button", "btn_input_submit", FTRect(x: 100, y: 2000, width: 800, height: 200), keptDepth: 0)
+        let tab = kept(2, "button", "tab_home", FTRect(x: 0, y: 1950, width: 1080, height: 160), keptDepth: 0, depth: 1)
+        let text = kept(3, "staticText", "tab_home_title", FTRect(x: 100, y: 2050, width: 800, height: 150), keptDepth: 1, depth: 2)
+        let elements = [target, tab, text]
+        XCTAssertEqual(TapTargetGeometry.overlayCoveringForUncover(target, in: elements, screen: screen)?.identifier, "tab_home_title",
+                       "前提: 最前面は押せない文字")
+        XCTAssertTrue(tab.frame.contains(target.frame), "前提: 親の枠は対象の中心を含む")
+        XCTAssertNil(TapTargetGeometry.coveredTouch(for: target, in: elements, screen: screen,
+                                                    inferring: true, scale: 3, zIsPaintOrder: false))
+    }
+
     /// ホストがブリッジの後に要素を外した木(本当の親が居ない)は nil = 手前の別の枝の要素を親に読まない
     func testKeptAncestorsGiveUpWhenTheParentWasRemovedByTheHost() {
         func e(_ ref: Int, _ id: String, _ depth: Int) -> ElementInfo {

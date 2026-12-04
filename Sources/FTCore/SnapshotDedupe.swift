@@ -81,6 +81,16 @@ public enum SnapshotDedupe {
             }
             indicesToRemove.insert(bIndex)
         }
+        // b を外したら b の部分木の keptDepth を1つ下げる(親は a になる)。下げないと keptDepth で親を引く
+        // `LocatorResolver.keptAncestors` が整合の崩れで諦め、覆いの持ち上げ・帯の祖先が材料なしになる
+        for bIndex in indicesToRemove.sorted() {
+            guard let bKept = result[bIndex].keptDepth else { continue }
+            var j = result.index(after: bIndex)
+            while j < result.endIndex, let d = result[j].keptDepth, d > bKept {
+                result[j].keptDepth = d - 1
+                j = result.index(after: j)
+            }
+        }
         return result.enumerated().compactMap { indicesToRemove.contains($0.offset) ? nil : $0.element }
     }
 

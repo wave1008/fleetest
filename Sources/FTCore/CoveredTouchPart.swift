@@ -111,11 +111,13 @@ extension TapTargetGeometry {
     }
 
     /// 押せない最前面の覆い(タブの中の文字)の、押せる本当の親。次を全部満たすときだけ返す(返さなければ呼び手の従来の扱い):
-    /// 木の全要素に keptDepth がある(`LocatorResolver.keptAncestors` が非 nil)・親が押せる型(`isOperableCover`)でスクロール容器でない・
+    /// keptDepth で親が引ける(`LocatorResolver.keptAncestors` が非 nil = 全要素に keptDepth があり整合が崩れていない)・
+    /// 親が押せる型(`isOperableCover`)でスクロール容器でない・親の枠が覆いの中心を含む(外された兄弟を親に読んでいない裏付け)・
     /// 親が対象の系列(自分・祖先・子孫。祖先は keptDepth でも depth でも)でない・親の枠が対象の中心を覆う
     static func liftedToOperableParent(_ cover: ElementInfo, target: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         guard let parent = LocatorResolver.keptAncestors(of: cover, in: elements)?.first,
               isOperableCover(parent), parent.scrollable != true,
+              parent.frame.contains(cover.frame),   // 中心点判定
               !lineage(of: target, in: elements).contains(parent.ref),
               !(LocatorResolver.keptAncestors(of: target, in: elements) ?? []).contains(where: { $0.ref == parent.ref }),
               parent.frame.contains(target.frame)   // 中心点判定

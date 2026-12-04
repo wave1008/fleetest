@@ -162,6 +162,20 @@ final class SnapshotDedupeTests: XCTestCase {
 
     /// **隣接していない**同枠一致は統合しない(全画面 ScrollView と同寸の id 付きオーバーレイが
     /// 重なる形を誤結合しないため。RN のラッパー分離は常に隣接で出る)
+    /// 外した中身(b)の部分木は keptDepth を1つ下げる = keptDepth で引く本当の親が a になる(下げないと整合が崩れ親が引けない)
+    func testWrapperScrollMergeLowersTheKeptDepthOfTheRemovedSubtree() {
+        func k(_ e: ElementInfo, _ d: Int) -> ElementInfo { var e = e; e.keptDepth = d; return e }
+        let root = k(element(ref: 1, type: "other", id: "root", x: 0, y: 0, w: 400, h: 900), 0)
+        let a = k(element(ref: 2, type: "other", id: "list", x: 0, y: 100, w: 400, h: 600), 1)
+        let b = k(element(ref: 3, type: "other", x: 0, y: 100, w: 400, h: 600, scrollable: true), 2)
+        let row = k(element(ref: 4, type: "button", id: "row", x: 0, y: 100), 3)
+        let cell = k(element(ref: 5, type: "staticText", label: "t", x: 0, y: 100), 4)
+        let after = k(element(ref: 6, type: "button", id: "tab", x: 0, y: 800), 1)
+        let merged = SnapshotDedupe.wrapperScrollMerge([root, a, b, row, cell, after])
+        XCTAssertEqual(merged.map(\.keptDepth), [0, 1, 2, 3, 1])
+        XCTAssertEqual(LocatorResolver.keptAncestors(of: merged[3], in: merged)?.map(\.ref), [4, 2, 1])
+    }
+
     func testWrapperScrollMergeSkipsWhenBIsNotAdjacent() {
         let a = element(ref: 1, type: "Other", id: "list_rows", x: 16, y: 251, w: 370, h: 431)
         let c = element(ref: 2, type: "Button", id: "btn_other", x: 0, y: 0)
