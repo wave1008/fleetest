@@ -31,14 +31,15 @@ extension StepExecutor {
     func beginSearchGestureLog() { searchGestureLog = SearchGestureLogState() }
 
     /// 撃った払いを1行で残す(`main` = 主ドライバ(inapp-boost なら in-app・xcuitest モードなら XCUITest)/ `fallback` = typeDriver(XCUITest)へ回した)
-    func logSearchGesture(_ kind: String, path: FTSwipePath?, viaXCUITest: Bool, ms: Int) {
+    /// `isGesture` = 撃った払いか(false = 撃たなかった記録。`tagLastSearchGesture` が種類を付けない)
+    func logSearchGesture(_ kind: String, path: FTSwipePath?, viaXCUITest: Bool, ms: Int, isGesture: Bool = true) {
         guard searchGestureLog != nil else { return }
         let where_ = path.map { p in
             "\(StepTraceFormat.number(p.fromX.rounded())),\(StepTraceFormat.number(p.fromY.rounded()))"
                 + ">\(StepTraceFormat.number(p.toX.rounded())),\(StepTraceFormat.number(p.toY.rounded()))"
         } ?? "bridge-default"
         searchGestureLog?.entries.append(SearchGestureEntry(
-            text: "\(kind) \(where_) \(viaXCUITest ? "fallback" : "main") \(ms)ms", tag: nil, isGesture: true))
+            text: "\(kind) \(where_) \(viaXCUITest ? "fallback" : "main") \(ms)ms", tag: nil, isGesture: isGesture))
     }
 
     /// `scrollTraceLastSend` を立てた直後に、まだ種類の付いていない最後の払いへ付ける

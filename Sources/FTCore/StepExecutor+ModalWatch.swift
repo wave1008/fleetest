@@ -52,7 +52,6 @@ extension StepExecutor {
     /// 断る前に背面の容器へ本物のタッチが届くかを in-app に聞き、届くと言い切れたら断らない(背面を操作できる畳んだシート。`behindModalProbe`)
     func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
                           viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
-        liftedModalFramesThisStep = nil
         guard !isAndroid, let scope = snapshot.modalScope else { return nil }
         let named = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil
             ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
@@ -93,13 +92,25 @@ extension StepExecutor {
         return result
     }
 
-    /// 関所を外したステップで、見切れた・縁に薄く見えただけの対象を寄せられない(ドラッグを撃たない)ときの断り。押すとシートか隣の行に当たる。外していなければ nil
-    func liftedSliverRefusal(step: FlowStep, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
+    /// 関所を外したステップで、聞いた容器の中の払いの軌跡を作れなかったときの断り(枠なしの払いはブリッジ既定の点 = シートの上を撃ちうる。
+    /// 見切れ・縁の薄い片の寄せもドラッグでなくこの払いで撃つ)。外していなければ nil
+    func liftedNoPathRefusal(step: FlowStep, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
         guard liftedModalFramesThisStep != nil else { return nil }
         var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
-        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — only part of it showed at the"
-            + " edge of the list behind the open sheet, and a search behind a sheet sends nothing but its swipes, so it was not touched"
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — no swipe could be made inside the list"
+            + " behind the open sheet, and a search behind a sheet swipes only inside that list, so it stopped after \(swipes) scroll(s)"
+        stopped.stoppedBehindSheet = true
         return stopped
+    }
+
+    /// 関所を外したステップで、触る操作の対象が容器の外の残り(ghost)か容器の縁にまたがっていたら押さない文(救済・寄せはドラッグか
+    /// 聞いていない払いを撃つ。押すとシートか隣の行に当たる)。外していない・触らない操作・どちらでもないなら nil
+    func liftedEdgeRefusal(_ element: ElementInfo?, ghost: Bool, action: String, step: FlowStep, in snapshot: SnapshotResponse) -> String? {
+        guard liftedModalFramesThisStep != nil, Self.interactsByTouch(action), let element else { return nil }
+        guard ghost || TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements,
+                                                                  inferring: step.containerInference ?? true) != nil else { return nil }
+        return "did not touch \(step.locatorSummary): it was found behind the open sheet outside or across the edge of its list,"
+            + " and a step that searched behind a sheet does not drag it into view"
     }
 
     /// 払いの後の読みで見つけた対象が、手前の物(ダイアログ等)が閉じて現れただけなら、押さずに止める結果(`ScrollSearchVerdict.coverClosedBySwipe`)。

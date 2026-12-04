@@ -8,8 +8,12 @@ extension StepExecutor {
     /// `minimumJump` 60 はこの値と 0.9 掛けから逆算)
     static let minimumDragDistance = 50.0
 
+    /// `dragGesture` の始点・終点の余白(容器の軸の長さに対する比)。元の実測は残っていない。変えるなら E2EY で
+    /// 縁の押せる物・バーの上に始点が落ちないかを測る(`SheetEvidenceAndScrollGateTests.testDragGestureMarginRatioIsPinned` が値を固定)
+    static let dragGestureMarginRatio = 0.15
+
     /// 長距離ドラッグの1ジェスチャ分の始点・終点(純粋関数・単体テスト対象)。
-    /// container(webView の可視矩形)内で、上下 15% のマージンを避けて縦線上を動かす。
+    /// container(webView の可視矩形)内で、軸の両端 `dragGestureMarginRatio` の余白を避けて動かす。
     /// 1ジェスチャで賄えない距離は呼び手のループ(スナップショット→再計算)が刻む。
     ///
     /// **容器は画面と交差させる**(`ScrollGeometry.intersection` と同じ規則)。
@@ -21,7 +25,7 @@ extension StepExecutor {
         let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
             ?? rawContainer
         let extent = vertical ? container.height : container.width
-        let margin = extent * 0.15
+        let margin = extent * dragGestureMarginRatio
         let usable = extent - margin * 2
         // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
         // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった

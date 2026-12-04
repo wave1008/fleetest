@@ -128,8 +128,9 @@ extension StepExecutor {
         /// 探索の「キーボードを閉じるタップ」の後にキーボードの上の要素が消えた = 画面が変わったので止めた(`immediateRefusal` が文)。
         /// 対象の有無を確かめていない扱い(`searchStoppedWithoutLooking`)。`modalStopped` にしない = 呼び手(tap)は XCUITest の木の救済より前に断りを返す(押さない。救済へ進むのは `modalStopped` の回だけ)
         var keyboardCloseChangedScreen = false
-        /// 払いの後に対象の手前の物が消えて対象が現れた(`ScrollSearchVerdict.coverClosedBySwipe`)= 押さずに止めた。扱いは `keyboardCloseChangedScreen` と同じ
-        var swipeClosedCover = false
+        /// `swipeClosedCover` = 払いの後に対象の手前の物が消えて対象が現れた(`ScrollSearchVerdict.coverClosedBySwipe`)= 押さずに止めた /
+        /// `stoppedBehindSheet` = 関所を外した探索が払い以外の手を要して止めた(`liftedNoPathRefusal`)。扱いはどちらも `keyboardCloseChangedScreen` と同じ
+        var swipeClosedCover = false, stoppedBehindSheet = false
         /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
         var clipRecoveryUnresolved: String? = nil
         /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
@@ -1081,7 +1082,7 @@ extension StepExecutor {
         var budgetCredit = 0.0
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
-        scrollSearchBuriedCover = nil; modalAtSearchStart = nil
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; liftedModalFramesThisStep = nil
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
         scrollSearchTrace = []
@@ -1382,12 +1383,13 @@ extension StepExecutor {
                     }
                     // **行き過ぎた側なら逆へ送る**(recoveryDirection 参照)。探索方向のまま
                     // 送り続けると、既に通り過ぎた要素は遠ざかるだけで永久に可視域へ戻らない
-                    if let stopped = liftedSliverRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
-                    var recovery = step
+                    // 関所を外した回はドラッグを撃たず、聞いた容器の中の払い(`searchStep` の軌跡)で寄せる。軌跡が無ければ止める
+                    var recovery = liftedModalFramesThisStep != nil ? searchStep : step
                     let back = Self.recoveryDirection(for: clipSubject, container: viewport,
                                                       searching: direction)
                     recovery.direction = back.rawValue
                     let path = scrollPath(step: recovery, intent: .search, in: snapshot)
+                    if path == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                     // **path が無い(= 全幅フリングになる)既定経路だけ**、必要距離の遅いドラッグで
                     // 寄せる(clipRecoveryJump 参照。フリングは逆側へ再飛び越しして往復振動する)。
                     // scrollFrame あり = path は元々容器基準の短い送りなので置き換えない
@@ -1403,21 +1405,17 @@ extension StepExecutor {
                     let oneEdgeCentreInside = TapTargetGeometry.isClippedAtOneEdgeWithCentreInside(
                         clipSubject.frame, container: viewport, vertical: back == .up || back == .down)
                     let widened = pagesPerSwipe || oneEdgeCentreInside
-                    if path == nil || pagesPerSwipe || oneEdgeCentreInside,
+                    if liftedModalFramesThisStep == nil, path == nil || pagesPerSwipe || oneEdgeCentreInside,
                        let raw = Self.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back),
                        case let jump = widened ? (raw < 0 ? -1 : 1) * max(abs(raw), Self.clipRecoveryMinimumJump) : raw,
                        abs(jump) >= 40,
-                       // **キーボードを避けて掴む**: slowDrag は渡した container をそのまま
-                       // 自分の viewport にも使う(始点・終点の両方に効く)ので、ここで
-                       // 事前にキーボード帯を切り落としておく(ScrollGeometry.viewport 参照)
+                       // **キーボードを避けて掴む**: slowDrag は渡した container を自分の viewport にも使う(始点・終点の両方)ので事前に帯を切り落とす
                        await slowDrag(jump: jump,
                                       container: keyboardAvoidingViewport(viewport, screen: snapshot.screen,
                                                                               keyboard: effectiveKeyboard),
                                       screen: snapshot.screen,
                                       vertical: back == .up || back == .down, phase: &phase) {
-                        // 寄せの1本も**撃った数と比較材料に載せる**(未検出側と同じ)。載せないと
-                        // swipes が 0 のまま報告され、「2周不変で打ち切り」と弾切れ後の逆走査が
-                        // 寄せの周回では一切効かない
+                        // 寄せの1本も**撃った数と比較材料に載せる**(載せないと「2周不変で打ち切り」と弾切れ後の逆走査が寄せの周回で効かない)
                         swipes += 1
                         scrollTraceLastSend = "clip-recovery-drag"
                         clipRecoverySent += 1
@@ -1460,17 +1458,20 @@ extension StepExecutor {
                     leadingEdgeNudged = true
                     let extent = alongVertical ? viewport.height : viewport.width
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
-                    if await slowDrag(jump: jump,
-                                      container: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard),
-                                      screen: snapshot.screen,
-                                      vertical: alongVertical, phase: &phase) {
-                        leftInertia = true
-                        swipes += 1
-                        scrollTraceLastSend = "leading-edge-nudge"
-                        previousSnapshot = snapshot
-                        continue
+                    // 関所を外した回はドラッグの代わりに聞いた容器の中の払いを同じ向きへ1本(軌跡が無ければ止める)
+                    let liftedPath = liftedModalFramesThisStep != nil ? scrollPath(step: searchStep, intent: .search, in: snapshot) : nil
+                    if liftedPath == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
+                    var nudged = false
+                    if let liftedPath {
+                        let viaX = try await swipeWithFallback(direction, intent: .search, path: liftedPath, guardingKeyboardIn: snapshot, step: searchStep, phase: &phase)
+                        if viaX { viaXCUITest = true }
+                        if !swipeLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
+                        nudged = true
+                    } else if await slowDrag(jump: jump, container: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard),
+                                             screen: snapshot.screen, vertical: alongVertical, phase: &phase) {
+                        leftInertia = true; nudged = true
                     }
-                    if let stopped = liftedSliverRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
+                    if nudged { swipes += 1; scrollTraceLastSend = "leading-edge-nudge"; previousSnapshot = snapshot; continue }
                 }
                 // **木に居ること ≠ 画面に居ること**: 中心が**画面**の外なら「見つかった」に
                 // しない(下の未検出経路へ合流)。**効くのは弾切れの周回だけ** —— それ以外は上の
@@ -1918,9 +1919,11 @@ extension StepExecutor {
                         isAndroid: isAndroid, path: startPath, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil,
                         in: snapshot, finger: direction, intent: intent)
                 }
+                let searchPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
+                    ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
+                if searchPath == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
-                                                                    path: scrollPath(step: searchStep, intent: intent, in: snapshot)
-                                                                        ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil),
+                                                                    path: searchPath,
                                                                     guardingKeyboardIn: snapshot, step: searchStep,
                                                                     phase: &phase)
                 if swipedViaXCUITest { viaXCUITest = true }

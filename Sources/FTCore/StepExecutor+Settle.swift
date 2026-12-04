@@ -802,7 +802,7 @@ extension StepExecutor {
         let path = FTSwipePath(fromX: fromX, fromY: fromY, toX: toX, toY: toY)
         // モーダルの関所を外したステップはドラッグを撃たない(撃っていない = 呼び手は撃てなかった扱い。`liftedModalFramesThisStep`)
         guard liftedModalFramesThisStep == nil else {
-            logSearchGesture("drag-withheld-behind-modal", path: path, viaXCUITest: false, ms: 0)
+            logSearchGesture("drag-withheld-behind-modal", path: path, viaXCUITest: false, ms: 0, isGesture: false)
             throw DragWithheldBehindModal()
         }
         func viaFallback(_ td: AppDriver) async throws {

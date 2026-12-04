@@ -334,8 +334,8 @@ extension StepExecutor {
             swappedFrom = first
             resolved = (inside, nil)
         }
-        // 足跡用(判定には使わない): 救済の前に容器の外と読んだか・そのときの枠
-        let initiallyOutside = grabbedGhost(resolved)
+        if let refusal = liftedEdgeRefusal(resolved?.0, ghost: grabbedGhost(resolved), action: action, step: step, in: snapshot) { return StepOutcome(status: failedWithoutKind(refusal)) }
+        let initiallyOutside = grabbedGhost(resolved)  // 足跡用(判定には使わない): 救済の前に容器の外と読んだか・そのときの枠
         let initialTargetFrame = resolved?.0.frame
         var ghostRetries = 0
         var ghostSwipes = 0
