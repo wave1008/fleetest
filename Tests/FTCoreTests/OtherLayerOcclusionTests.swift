@@ -311,9 +311,12 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertTrue(driver.taps.contains { $0.hasPrefix("type") }, "撃たれていない: \(driver.taps)")
     }
 
-    func testClosedGateNeverAsks() async {
-        let (driver, _) = await run(closedGateTree(), answer: .hittable(false))
-        XCTAssertTrue(driver.queries.isEmpty, "門が閉じているのに照会した")
+    /// 同じ容器の中の重なりは別の層の門を開けない = false でも断らずに撃つ。押せる兄弟の最前面の覆いなので押す点は1回聞く
+    /// (`hitPointAvoidedCovers`。false なら点は使わない)
+    func testClosedGateNeverRefuses() async {
+        let (driver, outcome) = await run(closedGateTree(), answer: .hittable(false))
+        XCTAssertFalse(driver.taps.isEmpty, "門が閉じているのに断った: \(outcome.status)")
+        XCTAssertLessThanOrEqual(driver.queries.count, 1)
     }
 
     /// false でも、in-app の当たり判定が「対象だけに届く」と答えたら撃ち、注記を残す(送って戻した SwiftUI の FAB の形)
@@ -631,6 +634,28 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         _ = await StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
         XCTAssertFalse(driver.taps.contains { $0.hasPrefix("xy:200") }, "\(driver.taps)")
+    }
+
+    /// 実測の A13(E2EY-iOS の xcuitest・報告書の木): 覆うボタンは行と同じ層の押せる兄弟 = 最前面の覆いの形だけで来る。
+    /// XCTest の点 (40.2, 357.3) は覆いの外 → その点を押す。押せない最前面の覆いは避ける枠に入れない
+    func testOperableFrontCoverOfTheSameLayerUsesThePoint() async {
+        let tree = [element(1, "other", "list_q", "list_q", FTRect(x: 0, y: 160, width: 402, height: 600), depth: 1, scrollable: true),
+                    element(2, "button", "row_q_02", "行 Q02", FTRect(x: 0, y: 295, width: 402, height: 56), depth: 2),
+                    element(3, "button", "row_q_03", "本文 07", FTRect(x: 0, y: 351, width: 402, height: 56), depth: 2),
+                    element(4, "button", "btn_partial_cover", "覆うボタン", FTRect(x: 16, y: 375, width: 370, height: 40), depth: 2)]
+        XCTAssertEqual(TapTargetGeometry.hitPointAvoidedCovers(for: tree[2], in: tree, screen: screen, inferContainer: true,
+                                                              paintOrderIsReal: false).map(\.ref), [4])
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: .hittable(true))
+        driver.hitPoint = (40.2, 357.3)
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+        XCTAssertEqual(driver.taps.first, "xy:40.2,357.3")
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("btn_partial_cover"), outcome.driverFallback ?? "")
+
+        var textCover = tree
+        textCover[3] = element(4, "staticText", "txt_cover", "覆う文字", FTRect(x: 16, y: 375, width: 370, height: 40), depth: 2)
+        XCTAssertTrue(TapTargetGeometry.hitPointAvoidedCovers(for: textCover[2], in: textCover, screen: screen, inferContainer: true,
+                                                             paintOrderIsReal: false).isEmpty, "押せない覆いは足さない")
     }
 
     /// 貼り付く見出しの下の行も、XCTest が見出しの外の点を選んだらその点を押す(OI-216 の RN。実測 E2EX-RN: 点 (65.8, 205.6))

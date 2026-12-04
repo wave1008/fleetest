@@ -260,7 +260,8 @@ extension StepExecutor {
                           known: HitTestDetail?) async -> CoveredTouchPlan? {
         guard !isAndroid, !step.operatesFieldWithoutCoordinates else { return nil }
         let avoid = TapTargetGeometry.hitPointAvoidedCovers(for: element, in: snapshot.elements, screen: snapshot.screen,
-                                                            inferContainer: step.containerInference ?? true)
+                                                            inferContainer: step.containerInference ?? true,
+                                                            paintOrderIsReal: paintOrderIsReal(snapshot.elements))
         guard !avoid.isEmpty else { return nil }
         let detail: HitTestDetail
         if let known { detail = known } else { detail = await driver.hitTestWithPoint(query: HitTestQuery(element)) }
@@ -472,11 +473,10 @@ extension StepExecutor {
                    || TapTargetGeometry.isDeclaredScrollerFrame(container, in: snapshot.elements) {
                 suspect = TapTargetGeometry.pinnedBandCovering(element, in: snapshot.elements, container: container)
             }
-            // 見出しの帯に中心を覆われた行: XCTest が帯の外の点を選んだらその点を押す(中心は見出しに当たる = OI-216 の RN)。
-            // 別の層の覆いがある回は上で聞いた。門と避ける枠は MCP と同じ(`hitPointAvoidedCovers`)。自前描画は点が中心のまま(実測)なので聞かない
+            // 別の層の覆いが無い回(上で聞いていない): 押せる最前面の覆い(OI-449 の A13)・貼り付く見出しの帯(OI-216 の RN)に中心を覆われた行も、
+            // XCTest が覆いの外の点を選んだらその点を押す。入口と避ける枠は MCP と同じ(`hitPointAvoidedCovers` が空でない)。
+            // 自前描画は点が中心のまま(実測)なので聞かない
             if covers.isEmpty, uiFramework?.isSelfRendered != true,
-               TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
-                                                              inferContainer: step.containerInference ?? true) != nil,
                let plan = await hitPointPartPlan(element, in: snapshot, step: step, known: nil) {
                 return plan
             }

@@ -305,7 +305,8 @@ extension MCPServer {
         guard Self.platformName(args) != "android" else { return nil }
         // 避ける枠は DSL の `hitPointPartPlan` と同じ1箇所
         let covers = TapTargetGeometry.hitPointAvoidedCovers(for: element, in: snapshot.elements, screen: snapshot.screen,
-                                                             inferContainer: containerInferenceEnabled(args))
+                                                             inferContainer: containerInferenceEnabled(args),
+                                                             paintOrderIsReal: refTreePaintOrderIsReal(snapshot, driver: driver, args: args))
         guard !covers.isEmpty else { return nil }
         let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: covers.map(\.frame),

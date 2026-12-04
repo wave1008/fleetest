@@ -40,6 +40,16 @@ final class MCPCoverHitPointTouchTests: XCTestCase {
         XCTAssertNil(inside, "覆いの中の点は使わない")
     }
 
+    /// 実測の A13: 同じ層の押せる兄弟が最前面の覆い(DSL と同じ入口)
+    func testOperableFrontCoverOfTheSameLayerUsesThePoint() async {
+        let tree = [e(1, "other", "list_q", FTRect(x: 0, y: 160, width: 402, height: 600), depth: 1, scrollable: true),
+                    e(2, "button", "row_q_03", FTRect(x: 0, y: 351, width: 402, height: 56), depth: 2),
+                    e(3, "button", "btn_partial_cover", FTRect(x: 16, y: 375, width: 370, height: 40), depth: 2)]
+        let (hit, _) = await touch(tree, target: 2, point: (40.2, 357.3))
+        XCTAssertEqual(hit?.x, 40.2)
+        XCTAssertTrue(hit?.note.contains("btn_partial_cover") == true, hit?.note ?? "nil")
+    }
+
     func testStickyHeaderUsesThePointClearOfTheBand() async {
         let rn = [e(1, "other", "scroll", FTRect(x: 16, y: 157, width: 370, height: 700), depth: 1, scrollable: true),
                   e(2, "staticText", "hdr_A", FTRect(x: 16, y: 157, width: 370, height: 33), depth: 2),
