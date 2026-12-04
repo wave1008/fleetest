@@ -559,6 +559,36 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertFalse(check.notes.contains(.coveredTouchBeforeFailure), "\(check.notes)")
     }
 
+    /// 覆いに中心を覆われた行で XCTest が覆いの外の点を選んだら、その点を押す(OI-449。実測 E2EY A13: 点 (40.2, 362.6) で行が効いた)。
+    /// 点が覆いの中・中心のままなら従来どおり中心(ref)
+    func testTrueWithAPointClearOfTheCoverTouchesThatPoint() async {
+        for (point, expected) in [((200.0, 450.0), "xy:200.0,450.0"), ((200.0, 420.0), "ref:2"), ((201.0, 430.0), "ref:2")] {
+            let driver = FakeQueryDriver(elements: sheetTree(), screen: screen, answer: .hittable(true))
+            driver.hitPoint = point
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+            XCTAssertEqual(driver.taps.first, expected, "\(point)")
+            if expected.hasPrefix("xy") {
+                XCTAssertTrue((outcome.driverFallback ?? "").contains("away from #queue_row_03"), outcome.driverFallback ?? "")
+            }
+        }
+    }
+
+    /// 貼り付く見出しの下の行も、XCTest が見出しの外の点を選んだらその点を押す(OI-216 の RN。実測 E2EX-RN: 点 (65.8, 205.6))
+    func testStickyHeaderRowIsTouchedAtThePointClearOfTheHeader() async {
+        let rn = [element(1, "other", "scroll", "scroll", FTRect(x: 16, y: 157, width: 370, height: 700), depth: 1, scrollable: true),
+                  element(2, "staticText", "hdr_A", "セクション A", FTRect(x: 16, y: 157, width: 370, height: 33), depth: 2),
+                  element(3, "button", "row_s_A0", "本文 07", FTRect(x: 32, y: 166, width: 338, height: 44), depth: 2),
+                  element(4, "button", "row_s_A1", "行 A1", FTRect(x: 32, y: 214, width: 338, height: 44), depth: 2)]
+        for (point, expected) in [((65.8, 205.6), "xy:65.8,205.6"), ((201.0, 188.0), "ref:3")] {
+            let driver = FakeQueryDriver(elements: rn, screen: screen, answer: .hittable(true))
+            driver.hitPoint = point
+            _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+            XCTAssertEqual(driver.taps.first, expected, "\(point)")
+        }
+    }
+
     func testAndroidNeverAsks() async {
         let (driver, _) = await run(sheetTree(), answer: .hittable(false), android: true)
         XCTAssertTrue(driver.queries.isEmpty, "Android で照会した")

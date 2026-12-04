@@ -252,6 +252,16 @@ extension StepExecutor {
                         + " on screen by an area that is not in the tree)")
     }
 
+    /// 覆いに中心を覆われた対象を、XCTest が覆いの外に選んだ押す点で押す計画(`TapTargetGeometry.hitPointClearOfCovers`)。nil = 従来どおり
+    static func hitPointPart(_ detail: HitTestDetail, target: ElementInfo, covers: [ElementInfo],
+                             in elements: [ElementInfo]) -> CoveredTouchPlan? {
+        guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: target, covers: covers.map(\.frame), in: elements)
+        else { return nil }
+        let names = covers.map(TapTargetGeometry.describe).joined(separator: ", ")
+        return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
+                     note: "touched the part of the target that XCUITest reports as touchable, away from \(names) drawn over its centre")
+    }
+
     /// 焦点がすでにその欄にありキーボードが出ている = 打つ・消すは触らずに撃つ(撃つ前の覆い・切り取りの断りを飛ばす条件の1箇所。
     /// 木に焦点の印を出さない構成は直前の tap がこの欄に焦点を立てた形で見る = `reachPastKeyboard` と同じ式)
     func fieldFocusedWithKeyboardShown(_ element: ElementInfo, in snapshot: SnapshotResponse) -> Bool {
@@ -387,7 +397,8 @@ extension StepExecutor {
                 // XCUITest の false は誤ることがある(SwiftUI で送って戻した FAB = 本物のタッチは FAB に届く)。in-app の当たり判定で
                 // 「対象に届き、覆いの候補のどれにも届かない」と言えたときだけ撃つ(言えない・xcuitest モード・自前描画は断るまま)。
                 // ref は `snapshot`(直前に撮った木)の番号 = 間に木を撮らないこと
-                let hit = await driver.hitTest(query: HitTestQuery(element))
+                let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+                let hit = detail.answer
                 if hit == .hittable(true) {
                     // true も誤ることがある(SwiftUI の半分のシートの裏の行)。対象に届かず覆いに届くと言い切れたときだけ断る(自前描画・xcuitest モードは素通り)
                     let lands = await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
@@ -399,6 +410,8 @@ extension StepExecutor {
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched). "
                             + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
+                    // XCTest が覆いの外の点を選んだら、その点を押す(中心は覆いの上 = OI-449)
+                    if let plan = Self.hitPointPart(detail, target: element, covers: covers, in: snapshot.elements) { return plan }
                 }
                 if hit == .hittable(false) {
                     let lands = await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
@@ -440,6 +453,12 @@ extension StepExecutor {
                !suppressedWithoutPaintOrder
                    || TapTargetGeometry.isDeclaredScrollerFrame(container, in: snapshot.elements) {
                 suspect = TapTargetGeometry.pinnedBandCovering(element, in: snapshot.elements, container: container)
+                // 見出しの帯に中心を覆われた行: XCTest が帯の外の点を選んだらその点を押す(中心は見出しに当たる = OI-216 の RN)。
+                // 点を選ぶのは XCTest(inapp-boost でも素性と枠で引いて XCUITest に聞く)。Android は XCTest が無い
+                if let band = suspect, !isAndroid {
+                    let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+                    if let plan = Self.hitPointPart(detail, target: element, covers: [band], in: snapshot.elements) { return plan }
+                }
             }
             if let suspect { noteCoverSuspect(TapTargetGeometry.describe(suspect), for: element) }
             // 疑いが立っていても聞く(本物のタッチの行き先は疑いと別の材料)。AX の当たり判定の警告だけは疑いが無いときに限る

@@ -297,6 +297,26 @@ extension MCPServer {
             + " as touchable was used at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
     }
 
+    /// 別の層の押せる要素か貼り付く見出しの帯に中心を覆われた対象で、XCTest が覆いの外に選んだ押す点(DSL の `coveredTouchPlan` と同じ
+    /// `TapTargetGeometry.hitPointClearOfCovers`。OI-449・OI-216)。聞くのは覆いの疑いがある回だけ・iOS だけ。nil = 従来どおり
+    func coverHitPointTouch(_ element: ElementInfo, in snapshot: SnapshotResponse, driver: AppDriver,
+                            args: [String: Any]) async -> (x: Double, y: Double, note: String)? {
+        guard Self.platformName(args) != "android" else { return nil }
+        var covers = TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen)
+        if covers.isEmpty,
+           let band = TapTargetGeometry.pinnedBandInDeclaredScroller(for: element, in: snapshot.elements,
+                                                                     inferContainer: containerInferenceEnabled(args)) {
+            covers = [band]
+        }
+        guard !covers.isEmpty else { return nil }
+        let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+        guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: covers.map(\.frame),
+                                                                   in: snapshot.elements) else { return nil }
+        let names = covers.map { RefGuard.describe($0) }.joined(separator: ", ")
+        return (point.x, point.y, " Its centre is under \(names), so the point XCUITest reports as touchable away from it was used at"
+            + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
+    }
+
     /// 別の層の押せる要素が中心に重なる対象(`TapTargetGeometry.otherLayerCoverSuspect` = DSL の `coveredTouchPlan` と同じ門)を、
     /// プラットフォームが「その位置では hittable でない」と答えたときだけ断る文(それ以外・Android は nil = 従来どおり)。
     /// true は誤ることがあるので使わない。MCP の iOS は XCUITest の木なので ref で聞ける(`nativeRef` = ブリッジの番号)。
@@ -375,6 +395,8 @@ extension MCPServer {
                     if let clipped = try await clippedRefTouchRefusal(element, in: tree, ref: ref, operation: "tap", driver: d,
                                                                       args: args, field: false) {
                         coverPart = clipped
+                    } else if let point = await coverHitPointTouch(element, in: tree, driver: d, args: args) {
+                        coverPart = point
                     } else if let message = await otherLayerRefTouchRefusal(element, in: tree, ref: ref, operation: "tap",
                                                                             driver: d, args: args) { throw MCPError(message) }
                 case .refuse(let message): throw MCPError(message)

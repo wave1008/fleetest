@@ -1092,11 +1092,17 @@ public enum TapTargetGeometry {
     /// 代償: 一覧が申告しない CMP iOS の貼り付く見出しには言わない(申告は画面全体の scrollView だけ)。DSL の送り(`liftCoveredTarget`)は変えない
     public static func pinnedBandNote(for element: ElementInfo, in elements: [ElementInfo],
                                       inferContainer: Bool = true, operation: String) -> String? {
-        guard let container = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferContainer),
-              isDeclaredScrollerFrame(container, in: elements),
-              let band = pinnedBandCovering(element, in: elements, container: container) else { return nil }
+        guard let band = pinnedBandInDeclaredScroller(for: element, in: elements, inferContainer: inferContainer) else { return nil }
         return " (warning: \(describe(element))'s centre is under the sticky header \(describe(band)), so this \(operation)"
             + " may land on the header instead — scroll the element clear of it first with ft_scroll_to or by dragging)"
+    }
+
+    /// MCP が見る貼り付く見出しの帯(申告された一覧の枠の中だけ = `pinnedBandNote` と撃つ点の選び直しが共有する門)
+    public static func pinnedBandInDeclaredScroller(for element: ElementInfo, in elements: [ElementInfo],
+                                                    inferContainer: Bool) -> ElementInfo? {
+        guard let container = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferContainer),
+              isDeclaredScrollerFrame(container, in: elements) else { return nil }
+        return pinnedBandCovering(element, in: elements, container: container)
     }
 
     /// 外枠が内枠を含むか(丸めの差を `pinnedBandEdgeTolerance` で許す)
