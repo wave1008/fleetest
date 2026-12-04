@@ -819,12 +819,12 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 出典: 探索 2026-12-04 の r3-im4 F1
 - 観測: M4Max iPhone 18 Pro(iOS 27.2)-01 / -02・E2EX-CMP のドロワー(ModalNavigationDrawer)と日付ピッカー(DatePickerDialog)・inapp-boost・DSL。`launchApp(); tap("#nav_drawer", scroll: .down); tap("#btn_open_drawer"); exist("#drawer_item_inbox"); notExist(<裏の #btn_open_drawer か 無い #im4_nope>, scroll: .down); exist("#drawer_item_inbox")` の最後の exist が durationMs 6086〜6195・waitMs 4589〜4664・notes `["stale-screenshot"]`(ドロワー 8 回中 6 回・日付ダイアログ 1/1)。H005・J005 だけ 134〜138ms・注記なし。日付ダイアログ: `notExist("#btn_open_date", scroll: .down)` の後の `exist("#btn_date_ok")` が 5111ms・waitMs 3588。対照(モーダルなしの同じ画面・3/3): exist は 132〜137ms・注記なし。前後の形: 遅い回も早い回も、前の `notExist(scroll:)` は説明に「(fell back to XCUITest)」が付き(対照には付かない)・trace は `scroll-search-end {container: none, contentEverMoved: false, swipes: 2, reason: content-unmoving}`・modal-gate の段なし(ドロワーは modalScope の申告が無い)。ドロワーは閉じていない
 - 材料: 推測(遅くなるのは「notExist が XCUITest に退いた」回の次の可視性検証だけ。古い絵の判定 `FTCore.StaleFrameDetector` の控えが XCUITest に退いた読みの木/絵と in-app の木で食い違う、という筋書きは見ていない。8 回中 2 回は出ない理由も材料不足)
-- 次の一手: 退いた回の次の検証で `StaleFrameDetector` が比べる木と絵の出どころ(in-app / XCUITest)を trace に残し、出る回・出ない回を分ける。9964cff6f・1fea98020 のどちらの経路かを確かめる
+- 次の一手: `Scripts/soak.py --targets OI-552`(M4Max 推奨)で出た回を貯め、退いた回の次の検証で `StaleFrameDetector` が比べる木と絵の出どころ(in-app / XCUITest)を trace に残し、出る回・出ない回を分ける。9964cff6f・1fea98020 のどちらの経路かを確かめる
 - 関係: 「見た」と言えない notExist(scroll:) の直し(12/4)(同じ形の notExist(scroll:))
 - 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost・DSL 1/1・古い絵の判定の記録つき): 0/1(出なかった)。前の `notExist("#meas_oi552_nope", scroll: .down)` は「fell back to XCUITest」付き・払い 2 本(XCUITest)・`content-unmoving` で、続く `exist("#drawer_item_inbox")` は 380ms・waitMs 0・注記 `stale-frame-text-visible`。trace の `stale-frame` は `baseline: visibility main`・`retake: main`・`shot: main`・`at: fresh`(比べた絵はどれも主ドライバ = in-app)。出た回の値はまだ無い = 次に出たら同じ段で出どころが XCUITest の絵か分かる
 - 検証の所要(2026-12-04): 1 シナリオのデバイス実行・約 1 分
 - 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 4 回): 0/8(出なかった)。前回の出た回(8 回中 6 回・11/? の探索)と同じ機械・同じ手順でも再現しない = 低頻度のまま。出たら trace の `stale-frame` で絵の出どころを見る
-- 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 6 回・e824be0f2 の後): 0/12(出なかった)。出た日から通算 0/21。手順のシナリオはコミットしていない(CMP だけの一時シナリオ)ので soak の対象には載せていない —— 載せるなら手順を 06_ドロワー の1本として足してから
+- 測定(2026-12-04・M4Max の2台・inapp-boost・`--broadcast` × 6 回・e824be0f2 の後): 0/12(出なかった)。出た日から通算 0/21。手順は E2EX-CMP の `ドロワーを操作できること.S0030`(06_ドロワー)として足し、`Scripts/soak-targets.json` の OI-552 に載せた(手元の Simulator と Emulator で各 1 回緑・iOS の notExist は XCUITest に退いた)
 - 検証の所要(2026-12-04): M4Max の2台 × 6 回・約 6 分
 
 ## 環境側

@@ -25,5 +25,13 @@
     "mode_note": "inapp-boost モード。M1Max で 4/18・手元(M2Ultra)で 0/12。実行機は M1Max を推奨 = broadcast で4台へ",
     "broadcast": true,
     "watch": "遷移直後の最初の tap が「the outer scrolling list … at (…), which clips it (the target is at (…))」で断る。文の2つの枠で、外側の一覧が遷移途中の位置か(前の画面の一覧を読んだか)を見る"
+  },
+  "OI-552": {
+    "project": "E2EX-CMP",
+    "profile": "ios-inapp-boost",
+    "scenario": "ドロワーを操作できること.S0030",
+    "mode_note": "inapp-boost モード。M4Max の2台で 8 回中 6 回(探索 12/4)・その後 0/21。実行機は M4Max を推奨 = broadcast で2台へ",
+    "broadcast": true,
+    "watch": "合否は緑のまま。scene 2 の exist(#drawer_item_inbox)の durationMs が数秒・waitMs 3.5 秒超・注記 stale-screenshot の回を数え、その回の trace の stale-frame で比べた木と絵の出どころ(in-app / XCUITest)を見る。前の notExist に「fell back to XCUITest」が付いているかも見る"
   }
 }
