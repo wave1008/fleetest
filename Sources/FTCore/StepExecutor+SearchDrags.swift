@@ -21,7 +21,7 @@ extension StepExecutor {
         let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
             ?? rawContainer
         let extent = vertical ? container.height : container.width
-        let margin = extent * ScrollGeometry.searchDragMarginRatio
+        let margin = extent * 0.15
         let usable = extent - margin * 2
         // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
         // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
@@ -62,7 +62,6 @@ extension StepExecutor {
         do {
             let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
                                                         frame: container, screen: screen)
-            guard !ScrollSearchVerdict.dragTouchesModal(p, frames: liftedModalFramesThisStep) else { return false }
             let duration = min(max(abs(p.toY - p.fromY) / 2500, 0.3), 0.7)
             // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
             try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
@@ -112,8 +111,6 @@ extension StepExecutor {
         do {
             let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
                                                         frame: container, screen: screen)
-            // 関所を外したモーダル(背面を操作できるシート)に始点・終点が乗るドラッグは撃たない = 呼び手は送れなかったとして扱う
-            guard !ScrollSearchVerdict.dragTouchesModal(p, frames: liftedModalFramesThisStep) else { return false }
             let distance = vertical ? abs(p.toY - p.fromY) : abs(p.toX - p.fromX)
             let duration = min(max(distance / Self.reverseSweepDragSpeed, 0.6), 3.0)
             // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)

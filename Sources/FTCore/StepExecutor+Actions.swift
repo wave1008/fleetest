@@ -372,9 +372,9 @@ extension StepExecutor {
                   snapshot.elements.map(\.frame) != framesBeforeGhostSwipe else { return false }
             return ContainerGeometry.sameFrame(now, before)
         }
-        // 救済の「送り」1回(2周目以降の再試行から呼ぶ。待ち付き・既定の両方の分岐で同じ救済を掛ける)。
-        // 送った後の撮り直し・再解決・打ち切り判定は呼び手の周回の末尾が受け持つ
+        // 救済の「送り」1回(2周目以降の再試行から呼ぶ・両分岐で同じ救済)。撮り直し・再解決・打ち切りは呼び手の周回の末尾。関所を外したステップは撃たない
         func sendGhostRescue(_ element: ElementInfo, phase: inout PhaseAccumulator) async throws {
+            guard liftedModalFramesThisStep == nil else { return ghostTrace.append("\(traceRect(element.frame)): not sent (searched behind an open sheet)") }
             frameBeforeGhostSwipe = element.frame
             framesBeforeGhostSwipe = snapshot.elements.map(\.frame)
             let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up

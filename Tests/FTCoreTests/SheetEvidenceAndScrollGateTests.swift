@@ -303,62 +303,92 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         }
     }
 
-    /// 関所を外した探索で見つけた対象が一覧の縁で見切れたとき、寄せの送りも聞いた容器の中で撃つ(枠なしの nil の道筋で撃たない)。
-    /// ここで通るのは遅いドラッグの寄せ(寄せの量が 40 未満で払いへ落ちる枝は偽ドライバでは作れず、この形では通らない)
-    func testClipRecoveryAfterTheLiftStaysInTheProbedContainer() async {
+    /// 関所を外した探索で見つけた対象が一覧の縁で見切れたら、寄せ(ドラッグ・一覧の外の払い)を撃たず、押さずに断る
+    func testClippedFindBehindTheLiftedModalIsNotTouched() async {
+        var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 0, y: 450, width: 400, height: 424), depth: 1)  // 幅は偽ドライバの画面(400)以下 = 収まらない要素は見切れと数えない
+        list.scrollable = true
+        list.keptDepth = 0
+        func row(_ n: Int, y: Double) -> ElementInfo {
+            var e = ElementInfo(ref: 10 + n, type: "button", identifier: "row_main_\(n)", label: "行 \(n)", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: y, width: 400, height: 56), depth: 2)
+            e.keptDepth = 1
+            return e
+        }
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [list, row(10, y: 500)],
+            [list, row(20, y: 500), row(33, y: 760)],   // 中心は画面の中・下の縁(画面 800)で見切れ
+            [list, row(20, y: 460), row(33, y: 600)]])
+        driver.advancesOnSends = true
+        driver.modalScope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 28, y: 455, width: 346, height: 40)])  // 一覧の上部(払いの帯の外)・見切れた行と重ならない
+        driver.touchLandsAnswer = TouchLandsResponse(receiver: "CellHostingView", lands: [3], unresolved: [])
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables(),
+                                    uiFramework: .swiftUI)
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_33"),
+                                                      direction: "down", maxSwipes: 4, occlusionGuard: false))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.description.contains("only part of it showed"), message.description)
+        XCTAssertEqual(driver.swipePaths.count, 1, "探索の払い1本だけ")
+        XCTAssertTrue(driver.dragCalls.isEmpty, "\(driver.dragCalls)")
+        XCTAssertFalse(driver.log.entries.contains { $0.hasPrefix("primary.tap") }, "押していない")
+    }
+
+    /// 関所を外した探索で、対象が縁に薄く(押せる大きさ未満)見えただけなら、寄せのドラッグを撃てないので押さずに断る
+    func testSliverBehindTheLiftedModalIsNotTouched() async {
         var list = ElementInfo(ref: 3, type: "collectionView", identifier: "list_main", label: nil, value: nil, placeholder: nil,
                                enabled: true, frame: FTRect(x: 0, y: 163, width: 402, height: 711), depth: 1)
         list.scrollable = true
         list.keptDepth = 0
-        func row(_ n: Int, y: Double, height: Double = 56) -> ElementInfo {
+        func row(_ n: Int, y: Double, height: Double) -> ElementInfo {
             var e = ElementInfo(ref: 10 + n, type: "button", identifier: "row_main_\(n)", label: "行 \(n)", value: nil, placeholder: nil,
                                 enabled: true, frame: FTRect(x: 0, y: y, width: 402, height: height), depth: 2)
             e.keptDepth = 1
             return e
         }
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
-            [list, row(10, y: 200)],
-            [list, row(20, y: 200), row(33, y: 782)],   // 下の縁(画面 800)で見切れ(見えるのは 18/56)
-            [list, row(20, y: 100), row(33, y: 500)]])
+            [list, row(10, y: 300, height: 56)],
+            [list, row(33, y: 163, height: 6), row(34, y: 169, height: 56)]])   // 指を下へ送った先の縁(上端)に 6pt だけ
         driver.advancesOnSends = true
         driver.modalScope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 28, y: 790.9, width: 346, height: 55.1)])
         driver.touchLandsAnswer = TouchLandsResponse(receiver: "CellHostingView", lands: [3], unresolved: [])
         let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables(),
                                     uiFramework: .swiftUI)
-        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_33"),
-                                            direction: "down", maxSwipes: 4, occlusionGuard: false))
-        XCTAssertGreaterThan(driver.swipePaths.count + driver.dragCalls.count, 1, "寄せの送りまで撃った")
-        let probed = FTRect(x: 0, y: 163, width: 402, height: 711)
-        for path in driver.swipePaths {
-            guard let path else { XCTFail("枠なしで払った: \(driver.swipePaths)"); continue }
-            XCTAssertTrue(probed.containsClosed(x: path.fromX, y: path.fromY), "\(path)")
-        }
-        for d in driver.dragCalls { XCTAssertTrue(probed.containsClosed(x: d.fromX, y: d.fromY), "\(d)") }
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_main_33"),
+                                                      direction: "down", maxSwipes: 4, occlusionGuard: false))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.description.contains("only part of it showed"), message.description)
+        XCTAssertFalse(driver.log.entries.contains { $0.hasPrefix("primary.tap") }, "押していない")
     }
 
-    /// 関所を外したステップは、始点か終点がモーダルの枠に入る遅いドラッグ・ヒント跳躍を撃たない(どの矩形から組んだドラッグでも)。
+    /// 関所を外したステップは座標ドラッグ(遅いドラッグ・ヒント跳躍・空打ち)を撃たない(どの矩形から組んだドラッグでも = シートから離れた枠でも)。
     /// 外した事実(枠)は探索が記録し、次のステップの始めに消える
-    func testDragsOntoTheLiftedModalAreNotSent() async {
+    func testDragsAreNotSentInAStepThatLiftedTheModalGate() async {
         let sheet = FTRect(x: 0, y: 600, width: 400, height: 200)
-        XCTAssertTrue(ScrollSearchVerdict.dragTouchesModal(FTSwipePath(fromX: 200, fromY: 650, toX: 200, toY: 300), frames: [sheet]))
-        XCTAssertTrue(ScrollSearchVerdict.dragTouchesModal(FTSwipePath(fromX: 200, fromY: 300, toX: 200, toY: 650), frames: [sheet]))
-        XCTAssertFalse(ScrollSearchVerdict.dragTouchesModal(FTSwipePath(fromX: 200, fromY: 500, toX: 200, toY: 200), frames: [sheet]))
-        XCTAssertFalse(ScrollSearchVerdict.dragTouchesModal(FTSwipePath(fromX: 200, fromY: 650, toX: 200, toY: 300), frames: nil))
         let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
-        let whole = FTRect(x: 0, y: 0, width: 400, height: 800)   // 始点は下の縁から 0.15 = y 680 = シートの上
+        let whole = FTRect(x: 0, y: 0, width: 400, height: 500)   // シートに掛からない枠
         for lifted in [nil, [sheet]] as [[FTRect]?] {
             let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
             let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             executor.liftedModalFramesThisStep = lifted
             var phase = StepExecutor.PhaseAccumulator()
-            let slow = await executor.slowDrag(jump: 300, container: whole, screen: screen, phase: &phase)
-            let hint = await executor.hintDrag(jump: 300, container: whole, viewport: whole, screen: screen, phase: &phase)
+            let slow = await executor.slowDrag(jump: 200, container: whole, screen: screen, phase: &phase)
+            let hint = await executor.hintDrag(jump: 200, container: whole, viewport: whole, screen: screen, phase: &phase)
+            await executor.emptyDrag(x: 200, y: 300, toX: 200, toY: 290)
             XCTAssertEqual(slow, lifted == nil, "slowDrag \(String(describing: lifted))")
             XCTAssertEqual(hint, lifted == nil, "hintDrag \(String(describing: lifted))")
-            XCTAssertEqual(driver.dragCalls.count, lifted == nil ? 2 : 0)
+            XCTAssertEqual(driver.dragCalls.count, lifted == nil ? 3 : 0)
             _ = await executor.execute(FlowStep(action: "hideKeyboard"))
             XCTAssertNil(executor.liftedModalFramesThisStep, "次のステップの始めに消える")
         }
+        // 同じステップの次の探索(待ちの探し直し・代替のセレクタ)の関所は決め直す = モーダルの無い木では消える
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        executor.liftedModalFramesThisStep = [sheet]
+        var searchStep = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
+        let noModal = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0)
+        _ = try? await executor.modalGateRefusal(noModal, step: searchStep, searchStep: &searchStep, vertical: true,
+                                                 viaXCUITest: false, hintJumps: 0, swipes: 0)
+        XCTAssertNil(executor.liftedModalFramesThisStep)
     }
 
     /// 名指した容器があればそれを背面の容器として聞く(外の候補が複数でもよい。名指しに一致する容器が2つなら聞かない)。
@@ -374,8 +404,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         let a = scrollable(1, FTRect(x: 0, y: 163, width: 402, height: 600)), b = scrollable(2, FTRect(x: 0, y: 100, width: 402, height: 60))
         let scope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 28, y: 790, width: 346, height: 55)])
         let m = ScrollSearchVerdict.behindModalSwipeMargin(FlowStep(action: "tap"), vertical: true)
-        XCTAssertEqual(m, 0.15, "払いの 0.25 と遅いドラッグの 0.15 の小さい方")
-        XCTAssertEqual(ScrollGeometry.searchDragMarginRatio, 0.15)
+        XCTAssertEqual(m, 0.25)
         var huge = FlowStep(action: "tap")
         huge.startMarginRatio = .nan
         XCTAssertEqual(ScrollSearchVerdict.behindModalSwipeMargin(huge, vertical: true), 0, "NaN は払いと同じく 0 に挟む")

@@ -1062,7 +1062,7 @@ extension StepExecutor {
         // 容器の外の動き続ける表示(時計・カウンタ)を「動いた」と数えると端を検知できず、動かなかった探索で撃たない
         // はずの逆走査まで走って一覧が先頭へ戻された。領域が採れない画面だけ木全体
         // 枠なしの払いが動かず、唯一の scrollable の中で払い直して動いたら、以降の探索はその容器を枠にして続ける
-        var searchStep = step, behindModalPin: FTRect?
+        var searchStep = step
         var containerRedirectTried = false
         // キーボードが容器の下部を覆ったまま動かなかった探索で、閉じてやり直すのは1回だけ
         var keyboardRetryTried = false
@@ -1382,6 +1382,7 @@ extension StepExecutor {
                     }
                     // **行き過ぎた側なら逆へ送る**(recoveryDirection 参照)。探索方向のまま
                     // 送り続けると、既に通り過ぎた要素は遠ざかるだけで永久に可視域へ戻らない
+                    if let stopped = liftedSliverRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                     var recovery = step
                     let back = Self.recoveryDirection(for: clipSubject, container: viewport,
                                                       searching: direction)
@@ -1427,11 +1428,8 @@ extension StepExecutor {
                         continue
                     }
                     let finger = FTSwipeDirection(rawValue: recovery.direction ?? "") ?? direction
-                    // モーダルの裏で関所を外した探索は、枠なしの払いも聞いた容器の中で撃つ(`modalGateRefusal`。遅いドラッグは `liftedModalFramesThisStep` が守る)
-                    var pinned = recovery
-                    if path == nil, recovery.scrollFrame == nil, let behindModalPin { pinned.scrollFrameRect = behindModalPin }
                     let swipedViaXCUITest = try await swipeWithFallback(finger, intent: .search,
-                                                                        path: path ?? scrollPath(step: pinned, intent: .search, in: snapshot),
+                                                                        path: path,
                                                                         guardingKeyboardIn: snapshot, step: step,
                                                                         phase: &phase)
                     if swipedViaXCUITest { viaXCUITest = true }
@@ -1472,6 +1470,7 @@ extension StepExecutor {
                         previousSnapshot = snapshot
                         continue
                     }
+                    if let stopped = liftedSliverRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                 }
                 // **木に居ること ≠ 画面に居ること**: 中心が**画面**の外なら「見つかった」に
                 // しない(下の未検出経路へ合流)。**効くのは弾切れの周回だけ** —— それ以外は上の
@@ -1562,10 +1561,8 @@ extension StepExecutor {
                 return result
             }
             // **モーダルの関所**(対象に触れられずモーダルが開いていて、送る先がモーダルの外なら払わずに断る。`modalGateRefusal`)
-            if attempt == 0, case let framedBefore = searchStep.scrollFrameRect {
-                if let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
-                                                            viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
-                if framedBefore == nil { behindModalPin = searchStep.scrollFrameRect } }
+            if attempt == 0, let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
+                                                                      viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**
             // (見えている帯が低いと横の払いが画面の縁に乗る。`ScrollGeometry.bringIntoView`)。
             // 探索の払いを1本も撃っていない間だけ・上限 2 回。外側が無ければ従来どおり探索する
@@ -1718,7 +1715,7 @@ extension StepExecutor {
                         // 容器は scrollFrame で指した物だけ(scrollContainer は未指定なら nil・キーボードが出ていれば画面全体 =
                         // シートの幾何に合わない)= 利用者が指していない画面は動かさない
                         let bottomGestureBand = isAndroid ? (await driver.backGestureEdgeWidths())?.bottom ?? 0 : 0
-                        if !sheetExpandTried, !contentEverMoved, direction == .up, !defersPartialSheetRecovery,
+                        if !sheetExpandTried, !contentEverMoved, direction == .up, !defersPartialSheetRecovery, liftedModalFramesThisStep == nil,
                            let frame = scrollContainer(step: step, in: confirmed.snapshot, vertical: true)
                                .flatMap({ ScrollGeometry.intersection($0, confirmed.snapshot.screen) }),
                            SheetGeometry.mayExpandNamedFrame(frame, in: confirmed.snapshot),
@@ -1771,7 +1768,7 @@ extension StepExecutor {
                         // 既定の始点が一覧の外に落ちる)。ブリッジ既定の始点は変えない = この失敗経路でだけ撃つ。
                         // 動かなかったと観測した後の別の始点での払いで、探索の一部(届いたか分からない操作の撃ち直しではない)。
                         // 容器が複数なら当てずに払わない(失敗文が scrollFrame を勧める)。動いたときだけ探索を続ける
-                        if !containerRedirectTried, !contentEverMoved, step.scrollFrame == nil, step.scrollFrameRect == nil, behindModalPin == nil,
+                        if !containerRedirectTried, !contentEverMoved, step.scrollFrame == nil, step.scrollFrameRect == nil, liftedModalFramesThisStep == nil,
                            !KeyboardWait.isShown(confirmed.snapshot),
                            let only = ContainerGeometry.uniqueScrollContainer(in: confirmed.snapshot, vertical: vertical) {
                             containerRedirectTried = true

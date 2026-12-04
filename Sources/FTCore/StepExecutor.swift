@@ -1365,8 +1365,9 @@ public final class StepExecutor {
     /// このステップの明示 scrollFrame を XCUITest の木で解いたときの元のセレクタ(DR-241)。step の側は `scrollFrameRect` に置き換わるので、
     /// 払うたびの「容器が消えたか」(`scrollFrameGone`)はこれで XCUITest の木を引き直す(同じ払う軸 `vertical` で選ぶ)
     var scrollFrameViaXCUITestTreeThisStep: (locator: FlowLocator, vertical: Bool?)?
-    /// このステップで探索がモーダルの関所を外した(背面に届くと聞いた)ときのモーダルの枠。遅いドラッグ・ヒント跳躍は始点・終点がこの枠に入れば撃たない
-    /// (`ScrollSearchVerdict.dragTouchesModal`。どの矩形から組んだドラッグでも、古い枠のままでもシートを引かない)
+    /// このステップで探索がモーダルの関所を外した(背面に届くと聞いた)ときのモーダルの枠。立っている間は払い(聞いた容器・帯を確かめた道筋)だけを撃ち、
+    /// 座標ドラッグ(寄せ・逆走査・ヒント跳躍・空打ち・シートを広げる)は `dragWithFallback` が撃たない = どの矩形から組んだドラッグもシートを引かない。
+    /// 探索の関所が毎回決め直す(`modalGateRefusal`)
     var liftedModalFramesThisStep: [FTRect]?
     /// このステップの失敗の素性。**最初に立てたものを残す**(内側の救済経路が後から
     /// 別の理由で落ちても、読み手が知りたいのは最初に何が起きたか)

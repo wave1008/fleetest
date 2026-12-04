@@ -800,6 +800,11 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         let path = FTSwipePath(fromX: fromX, fromY: fromY, toX: toX, toY: toY)
+        // モーダルの関所を外したステップはドラッグを撃たない(撃っていない = 呼び手は撃てなかった扱い。`liftedModalFramesThisStep`)
+        guard liftedModalFramesThisStep == nil else {
+            logSearchGesture("drag-withheld-behind-modal", path: path, viaXCUITest: false, ms: 0)
+            throw DragWithheldBehindModal()
+        }
         func viaFallback(_ td: AppDriver) async throws {
             guard !avoidingXCUITest else { throw XCUITestDragAvoided() }
             do { try await drag(td) } catch {
@@ -829,6 +834,8 @@ extension StepExecutor {
 
     /// `dragWithFallback(avoidingXCUITest: true)` が XCUITest へ回すのを見送った印(撃っていない)
     struct XCUITestDragAvoided: Error {}
+    /// `dragWithFallback` がモーダルの関所を外したステップで撃たなかった印(撃っていない)
+    struct DragWithheldBehindModal: Error {}
 
     /// intent: swipe の用途(`FTSwipeIntent`)。in-app の Compose/Flutter は
     /// gesture かどうかだけを見る(混ぜるとジェスチャ画面が黙って空振りする)。

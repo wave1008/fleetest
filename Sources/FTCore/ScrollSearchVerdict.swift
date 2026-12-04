@@ -95,19 +95,14 @@ enum ScrollSearchVerdict {
         return (container.element, piece.centerX, piece.centerY, modalRefs)
     }
 
-    /// 払う道筋の帯の縁の割合 = 探索が容器へ撃つ送りの余白の最小: 払い(`scrollPath` と同じ値 = ステップの指定か `FTScrollDefaults` の探索の既定を
-    /// `ScrollGeometry.clampMargin` で挟む)と遅いドラッグ(`ScrollGeometry.searchDragMarginRatio`)。自己補正(`scaledMargins`)は余白を広げるだけなので
-    /// 帯の内側に収まる。キーボードで詰める余白は呼び手がキーボード表示中に聞かないことで外す
+    /// 払う道筋の帯の縁の割合 = 探索の払いの余白(`scrollPath` と同じ値 = ステップの指定か `FTScrollDefaults` の探索の既定を `ScrollGeometry.clampMargin` で挟む)の最小。
+    /// 自己補正(`scaledMargins`)は余白を広げるだけなので帯の内側に収まる。キーボードで詰める余白は呼び手がキーボード表示中に聞かないことで外す。
+    /// 外したステップはドラッグを撃たない(`StepExecutor.liftedModalFramesThisStep`)ので、払いの余白だけを見る
     static func behindModalSwipeMargin(_ step: FlowStep, vertical: Bool) -> Double {
         ([FTSwipeIntent.search, .searchFling].flatMap { intent in
             [step.startMarginRatio ?? FTScrollDefaults.startMarginRatio(intent: intent, vertical: vertical),
              step.endMarginRatio ?? FTScrollDefaults.endMarginRatio(intent: intent, vertical: vertical)]
-        }.map(ScrollGeometry.clampMargin) + [ScrollGeometry.searchDragMarginRatio]).min() ?? 0
-    }
-
-    /// ドラッグの始点か終点が、関所を外したモーダルの枠(`StepExecutor.liftedModalFramesThisStep`)に入るか。入ればシートを引く・閉じる
-    static func dragTouchesModal(_ path: FTSwipePath, frames: [FTRect]?) -> Bool {
-        (frames ?? []).contains { $0.containsClosed(x: path.fromX, y: path.fromY) || $0.containsClosed(x: path.toX, y: path.toY) }
+        }.map(ScrollGeometry.clampMargin)).min() ?? 0
     }
 
     /// `behindModalProbe` の点で聞いた答えが、背面の容器(かその子孫)に届き、モーダルの中の要素のどれにも届かないと言い切れたか

@@ -12,10 +12,6 @@ public enum ScrollGeometry {
     /// マージン比の上限。start + end が 1 に達すると始点と終点が重なって**1ミリも動かない**ので、
     /// 片側 0.45(= スパン最小 0.1)で頭打ちにする
     public static let maxMarginRatio: Double = 0.45
-    /// 探索の遅いドラッグ(寄せ・逆走査・ヒント跳躍。`StepExecutor.dragGesture`)の始点の、容器の縁からの余白の割合(モーダルの裏の帯
-    /// `ScrollSearchVerdict.behindModalSwipeMargin` も読む)。値の根拠は記録が無い(元は dragGesture のリテラル・4f6532211 より前から)。
-    /// 下げると始点が容器の縁(貼り付く見出し・下のバー)へ寄り、モーダルの裏の帯も広がる(帯の確かめが厳しくなる側)。`SheetEvidenceAndScrollGateTests` が値を固定する
-    static let searchDragMarginRatio = 0.15
 
     /// この距離(pt/px)未満のスワイプは注入しても意味がない = 呼び出し側が全画面固定経路へ落ちる
     public static let minUsableDistance: Double = 8

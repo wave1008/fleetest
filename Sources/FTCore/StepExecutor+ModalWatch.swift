@@ -52,6 +52,7 @@ extension StepExecutor {
     /// 断る前に背面の容器へ本物のタッチが届くかを in-app に聞き、届くと言い切れたら断らない(背面を操作できる畳んだシート。`behindModalProbe`)
     func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
                           viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
+        liftedModalFramesThisStep = nil
         guard !isAndroid, let scope = snapshot.modalScope else { return nil }
         let named = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil
             ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
@@ -90,6 +91,15 @@ extension StepExecutor {
             scrollables: scrollables, modalHint: Self.modalScopeHint(snapshot) ?? "")
         result.modalStopped = true
         return result
+    }
+
+    /// 関所を外したステップで、見切れた・縁に薄く見えただけの対象を寄せられない(ドラッグを撃たない)ときの断り。押すとシートか隣の行に当たる。外していなければ nil
+    func liftedSliverRefusal(step: FlowStep, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
+        guard liftedModalFramesThisStep != nil else { return nil }
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — only part of it showed at the"
+            + " edge of the list behind the open sheet, and a search behind a sheet sends nothing but its swipes, so it was not touched"
+        return stopped
     }
 
     /// 払いの後の読みで見つけた対象が、手前の物(ダイアログ等)が閉じて現れただけなら、押さずに止める結果(`ScrollSearchVerdict.coverClosedBySwipe`)。
