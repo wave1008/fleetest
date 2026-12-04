@@ -408,6 +408,36 @@ final class FlutterDialogAbsenceTests: XCTestCase {
         await executor.noteAbsenceBehindModal(snapshot(renderer: "virtual"), step: step)
         XCTAssertFalse(executor.noteCodesThisStep.contains(.absenceBehindFlutterDialog), "容器が木に在る = ダイアログの中の本物の不在")
     }
+
+    /// OI-445: 失敗文の添え書き。ダイアログのダンプ → 言う / シートのダンプ・仮想の木でない・modalScope あり・ダンプ無しは言わない
+    func testFailureHintNamesTheDialogOnlyWhenTheDumpReportsOne() async throws {
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_keep"))
+        func hint(dumpName: String?, renderer: String? = "virtual", reason: String? = nil) async throws -> String? {
+            let driver = FakeAppDriver(name: "p", log: CallLog())
+            let dump = try dumpName.map { try String(contentsOf: Self.fixtures.appendingPathComponent("\($0)-dump.txt"), encoding: .utf8) }
+            driver.semanticsOrderAnswer = SemanticsOrderResponse(dump: dump, nodes: dump == nil ? nil : Self.keepButtonNode, reason: reason)
+            let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            return await executor.flutterDialogHint(snapshot(renderer: renderer), step: step)
+        }
+        let said = try await hint(dumpName: "dialog")
+        XCTAssertTrue(try XCTUnwrap(said).contains("is showing a dialog"), said ?? "")
+        let sheet = try await hint(dumpName: "half")
+        XCTAssertNil(sheet, "シートはダイアログではない")
+        let viewTree = try await hint(dumpName: "dialog", renderer: "view")
+        XCTAssertNil(viewTree)
+        let noDump = try await hint(dumpName: nil, reason: "no-vm-service")
+        XCTAssertNil(noDump, "ダンプが取れなければ何も足さない")
+        var modal = snapshot(renderer: "virtual")
+        modal.modalScope = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 0, width: 10, height: 10)])
+        let driver = FakeAppDriver(name: "p", log: CallLog())
+        driver.semanticsOrderAnswer = SemanticsOrderResponse(
+            dump: try String(contentsOf: Self.fixtures.appendingPathComponent("dialog-dump.txt"), encoding: .utf8),
+            nodes: Self.keepButtonNode, reason: nil)
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+        let withScope = await executor.flutterDialogHint(modal, step: step)
+        XCTAssertNil(withScope, "modalScope の申告が先に言う")
+        XCTAssertEqual(driver.semanticsOrderCalls, 0, "申告があれば聞かない")
+    }
 }
 
 

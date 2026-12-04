@@ -317,19 +317,36 @@ extension StepExecutor {
         if let step, Self.scopeContainerIsInModal(step, snapshot) { return }
         if Self.hasModalScope(snapshot) || (snapshot.coveredByFrontWindow?.droppedCount ?? 0) > 0 || ownDialogHint() != nil {
             noteCodesThisStep.insert(.absenceBehindModal)
-        } else if isAndroid, snapshot.elements.contains(where: { $0.renderer == "virtual" }),
-                  // スコープの容器が木に在る = Flutter のダイアログの間は裏が木から外れるので、容器はダイアログの中 = 本物の不在
-                  !(step.map { LocatorResolver.scopeContainerResolves($0, in: snapshot) } ?? false),
-                  let response = await askSemanticsOrder(elements: snapshot.elements, app: snapshot.sessionBundleID),
-                  // 答えがこの木のもの(中心が合う)ときだけダンプを信じる(後から開いたダイアログを、前の木の「無い」に付けない)
-                  PaintRankAnswer.make(response: response, elements: snapshot.elements) != nil,
-                  let dump = response.dump, FlutterSemanticsDump.presentsDialog(dump: dump) {
+        } else if await flutterDialogPresented(snapshot, step: step) {
             noteCodesThisStep.insert(.absenceBehindFlutterDialog)
         } else {
             return
         }
         noteCodesThisStep.remove(.treeUnderreported)
     }
+
+    /// Android の Flutter(仮想の要素の木)で、アプリの VM サービスのダンプがダイアログの役割(`role: dialog` / `alertDialog`。メニュー・シートは含まない)を
+    /// 申告しているか。**聞くのは失敗・否定の検証の経路だけ**(`askSemanticsOrder` = ブリッジへ1回・控えあり)。ダンプが取れない(release・no-vm-service)・
+    /// 答えが木と合わないは false(言わない)。判定の共有点: 否定の検証の注記と、失敗文の添え書き(文言は呼び手ごと)
+    func flutterDialogPresented(_ snapshot: SnapshotResponse, step: FlowStep? = nil) async -> Bool {
+        guard isAndroid, snapshot.elements.contains(where: { $0.renderer == "virtual" }),
+              // スコープの容器が木に在る = Flutter のダイアログの間は裏が木から外れるので、容器はダイアログの中 = 本物の不在
+              !(step.map { LocatorResolver.scopeContainerResolves($0, in: snapshot) } ?? false),
+              let response = await askSemanticsOrder(elements: snapshot.elements, app: snapshot.sessionBundleID),
+              // 答えがこの木のもの(中心が合う)ときだけダンプを信じる(後から開いたダイアログを、前の木に付けない)
+              PaintRankAnswer.make(response: response, elements: snapshot.elements) != nil,
+              let dump = response.dump else { return false }
+        return FlutterSemanticsDump.presentsDialog(dump: dump)
+    }
+
+    /// 失敗文の添え書き(`flutterDialogPresented` が真のときだけ)。`modalScope` があるときは出さない(iOS 型の申告が先に言う)
+    func flutterDialogHint(_ snapshot: SnapshotResponse?, step: FlowStep) async -> String? {
+        guard let snapshot, !Self.hasModalScope(snapshot), await flutterDialogPresented(snapshot, step: step) else { return nil }
+        return Self.flutterDialogClause
+    }
+
+    static let flutterDialogClause = " — the app is showing a dialog (its semantics report a dialog role) and the screen tree does not include what is"
+        + " behind it; if the target is behind it, close the dialog first — waiting will not bring back what is behind it"
 
     /// ロケータのスコープの最内の容器が木に在り、`modalScope` の枠の中にあるか。モーダルの外は木から外されているので、
     /// 木に残った容器はモーダルの中(か、その枠と同じ大きさの祖先)= 裏の対象は容器の中に入りえない。型名・ラベルでは決めない
@@ -755,9 +772,10 @@ extension StepExecutor {
         // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
         if reason == nil, !scopeIsTheReason { reason = await springBoardSheetHint(lastSnapshot) }
         let leftHint = reason ?? ""
+        let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot)
         return failed(.notFound, "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)"
                        + leftHint
-                       + notFoundCoverOrScopeHint(step, lastSnapshot)
+                       + coverHint
                        + Self.truncationHint(lastSnapshot)
                        + Self.keyboardResizedHint(lastSnapshot)
                        + tapDiagnosisHint(lastSnapshot?.elements)
@@ -984,6 +1002,7 @@ extension StepExecutor {
             return .passed
         }
         let leftHint = found ? "" : (await leftForegroundHint() ?? "")
+        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot)
         return found
             ? .failed("\(subject) \(relation): expected \"\(expected)\", actual \(Self.quotedActual(lastActual))"
                       // **どちらの規則なら一致したか**を必ず添える(ユーザー指示)。
@@ -996,7 +1015,7 @@ extension StepExecutor {
                       + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true))
             : failed(.notFound, "element not found: \(step.locatorSummary)"
                       + leftHint
-                      + notFoundCoverOrScopeHint(step, lastSnapshot)
+                      + coverHint
                       + Self.truncationHint(lastSnapshot)
                       + Self.keyboardResizedHint(lastSnapshot)
                       + tapDiagnosisHint(lastSnapshot?.elements)
@@ -1325,8 +1344,9 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         guard found else {
+            let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot)
             return failed(.notFound, "element not found: \(step.locatorSummary)"
-                           + notFoundCoverOrScopeHint(step, lastSnapshot)
+                           + coverHint
                            + Self.truncationHint(lastSnapshot)
                            + Self.keyboardResizedHint(lastSnapshot)
                            + tapDiagnosisHint(lastSeenElements))
@@ -1426,9 +1446,10 @@ extension StepExecutor {
             try await Task.sleep(for: backoff.nextDelay())
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
+        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot)
         return found
             ? .failed("the element is \(wantEnabled ? "disabled" : "enabled"): \(step.locatorSummary)")
-            : failed(.notFound, "element not found: \(step.locatorSummary)" + notFoundCoverOrScopeHint(step, lastSnapshot)
+            : failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
                       + Self.truncationHint(lastSnapshot)
                       + Self.keyboardResizedHint(lastSnapshot))
     }
@@ -1600,12 +1621,13 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         let classifierError = visionClassifierErrors[CheckStateClassifier.name] ?? classifierFailureThisStep
+        let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot)
         return found
             ? .failed(Self.checkStateFailure(lastState, locator: step.locatorSummary,
                                              classification: lastClassification, classifierError: classifierError,
                                              isAndroid: isAndroid)
                       + tapDiagnosisHint(lastSnapshot?.elements))
-            : failed(.notFound, "element not found: \(step.locatorSummary)" + notFoundCoverOrScopeHint(step, lastSnapshot)
+            : failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
                       + Self.truncationHint(lastSnapshot)
                       + Self.keyboardResizedHint(lastSnapshot))
     }
@@ -1657,7 +1679,8 @@ extension StepExecutor {
             phase.waitMs += Self.ms(clock.now - waitStart)
         }
         guard found else {
-            return failed(.notFound, "element not found: \(step.locatorSummary)" + notFoundCoverOrScopeHint(step, lastSnapshot)
+            let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot)
+            return failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
                           + Self.truncationHint(lastSnapshot))
         }
         guard let lastClassification else {

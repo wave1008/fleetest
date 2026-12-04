@@ -40,6 +40,42 @@ final class ModalIdlessElementsHintTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(StepExecutor.modalScopeHint(tree)).contains(clause))
     }
 
+    // OI-542: ラベルで指して見つからず、モーダルの枠の中にラベルの無い押せる要素(id だけ)があるとき id を挙げる
+    private let labelless = "the app reports no label for"
+
+    func testLabelTargetWithLabellessClickablesInTheModalNamesTheirIds() throws {
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "OK"))
+        let hint = try XCTUnwrap(StepExecutor.modalScopeHint(
+            snapshot([element("button", id: "btn_alert_ok"), element("button", id: "btn_alert_cancel")]), step: step))
+        XCTAssertTrue(hint.contains(labelless), hint)
+        XCTAssertTrue(hint.contains("#btn_alert_ok") && hint.contains("#btn_alert_cancel"), hint)
+        XCTAssertTrue(hint.contains("close the modal"), "裏にある場合の対処は残す: \(hint)")
+    }
+
+    func testNoLabellessClauseForCounterExamples() throws {
+        let byLabel = FlowStep(action: "tap", locator: FlowLocator(label: "OK"))
+        let byId = FlowStep(action: "tap", locator: FlowLocator(id: "btn_x"))
+        // ラベルの有る要素・押せない型・id の無い要素・id 指定・step 無し・枠の外の要素は言わない
+        for tree in [snapshot([element("button", id: "btn_ok", label: "OK")]),
+                     snapshot([element("other", id: "box")]),
+                     snapshot([element("button", id: nil)])] {
+            XCTAssertFalse(try XCTUnwrap(StepExecutor.modalScopeHint(tree, step: byLabel)).contains(labelless))
+        }
+        let ids = snapshot([element("button", id: "btn_ok")])
+        XCTAssertFalse(try XCTUnwrap(StepExecutor.modalScopeHint(ids, step: byId)).contains(labelless))
+        XCTAssertFalse(try XCTUnwrap(StepExecutor.modalScopeHint(ids)).contains(labelless))
+        var outside = element("button", id: "btn_far")
+        outside.frame = FTRect(x: 0, y: 700, width: 50, height: 40)
+        XCTAssertFalse(try XCTUnwrap(StepExecutor.modalScopeHint(snapshot([outside]), step: byLabel)).contains(labelless))
+    }
+
+    func testLabellessClauseCapsTheIdList() throws {
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "OK"))
+        let many = (1...6).map { element("button", id: "b\($0)") }
+        let hint = try XCTUnwrap(StepExecutor.modalScopeHint(snapshot(many), step: step))
+        XCTAssertTrue(hint.contains("#b4") && !hint.contains("#b5") && hint.contains("…"), hint)
+    }
+
     func testTheTapFailurePathPassesTheStep() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)

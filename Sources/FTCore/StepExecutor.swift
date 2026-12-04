@@ -1585,6 +1585,8 @@ public final class StepExecutor {
     var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: ModalScopeCover?
     /// 直近のスクロール探索の回ごとの事実(対象が木に居たか・枠・見つかったにしなかった理由)。探索の失敗文の末尾に出す(測る口)。探索の入口で捨てる
     var scrollSearchTrace: [String] = []
+    /// 直近のスクロール探索で、見切れの寄せの直後に対象が木から居なくなった(`clipRecoveryTargetVanished`)。探索の入口で捨てる
+    var scrollSearchClipRecoveryVanished = false
     /// 直前の type / clearInput が叩いた欄(`InputFocusRescue.tapFocusedIt` の priorTap に使う)。次の手の入口で捨て、type / clearInput が撃つ直前に立て直す
     var lastFieldTouchTarget: ElementInfo?
     /// 直前のステップが type(改行なし)で打った欄。**間に画面へ触る操作が1つも無い間だけ**生きる(ロケータなしの type は保つ・それ以外の

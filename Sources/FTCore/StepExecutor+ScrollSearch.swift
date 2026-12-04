@@ -438,11 +438,13 @@ extension StepExecutor {
     /// 検証の「見つからない」に添える理由(覆いかスコープのどちらか1つ)。**スコープの容器に中身が無いならそれだけを言い、
     /// 覆いの案内(モーダルを閉じろ)は言わない** —— 容器に中身が無いのは覆いの有無に関わらない事実で、閉じても直らない
     /// (tap の `cannot resolve the locator` と同じ順。57周目 im4・imax・alocal)
-    func notFoundCoverOrScopeHint(_ step: FlowStep, _ snapshot: SnapshotResponse?) -> String {
+    /// 申告の無い Android の Flutter のダイアログだけ、最後にダンプへ聞く(`flutterDialogHint`。失敗の経路だけ)
+    func notFoundCoverOrScopeHint(_ step: FlowStep, _ snapshot: SnapshotResponse?) async -> String {
         let scope = Self.scopeReasonHint(step, snapshot?.elements, isAndroid: isAndroid)
         if !scope.isEmpty { return scope }
         if let inModal = Self.scopeIsTheModalHint(step, snapshot) { return inModal }
-        return Self.coverReportHint(snapshot) ?? ""
+        if let covered = Self.coverReportHint(snapshot) { return covered }
+        return await flutterDialogHint(snapshot, step: step) ?? ""
     }
 
     /// 木の覆いの申告の名指し(モーダル → 手前の窓の順。`cannot resolve the locator` と同じ順)。申告が無い木・木が無いは nil
@@ -848,6 +850,7 @@ extension StepExecutor {
             : offscreen == nil ? "element not found" : "element not brought onto the screen")
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
                                               headline: headline, targetStayedCovered: scrollSearchBuriedCover != nil)
+        if scrollSearchClipRecoveryVanished { base += Self.clipRecoveryVanishedClause }
         if let cover = scrollSearchBuriedCover {
             base += " (the target was in the tree but under \(cover), which scrolling in this direction did not clear —"
                 + " nothing was touched; close or collapse the cover, or scroll so that the target comes out from under it)"
@@ -858,6 +861,15 @@ extension StepExecutor {
         guard !scrollSearchTrace.isEmpty else { return base }
         return base + " [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]"
     }
+
+    /// 見切れの寄せの直前の木に居て中心が画面内だった対象が、寄せの直後の木に居ないか(居なければ、寄せのドラッグが何かを押して画面を移した可能性)。
+    /// 事実の照合だけ(原因は言わない)。寄せの前に中心が画面の外だった対象は、寄せで画面外へ出ても「消えた」と言わない
+    static func clipRecoveryTargetVanished(before: ElementInfo, screenBefore: FTRect, foundAfter: Bool) -> Bool {
+        !foundAfter && TapTargetGeometry.isPointOnScreen(x: before.frame.centerX, y: before.frame.centerY, screen: screenBefore)
+    }
+
+    static let clipRecoveryVanishedClause = " (the clip-recovery drag was followed by the target disappearing from the tree — the drag may have"
+        + " activated something and changed the screen)"
 
     /// 失敗文に添える回の数の上限(既定の maxSwipes 8 の回と0回目が収まる倍。逆走査の回は記録しない。長い探索で文が膨らまないように)
     static let searchTraceLimit = 16
@@ -1037,6 +1049,9 @@ extension StepExecutor {
         var clipRecoveryUnmoved = 0
         // 見切れの寄せ(clip-recovery-drag / clip-recovery-swipe)を撃った本数。寄せの後も縁をはみ出したまま見つかった回の注記の材料
         var clipRecoverySent = 0
+        // 寄せを撃った時点の対象と画面(次の読みで居なくなったかを見る。読んだら捨てる)
+        var clipRecoveryTargetBeforeSend: ElementInfo?
+        var clipRecoveryScreenBeforeSend: FTRect?
         // 探索を始めた時点で木が名乗っていたアプリ。Android は木の持ち主が前面と一緒に替わるので、
         // 打ち切るときの「前面は探索の対象のままか」を現在の木ではなくこちらで引く(frontAppIfSessionAppLeft)
         var searchBundleID: String?
@@ -1072,6 +1087,7 @@ extension StepExecutor {
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
         scrollSearchBuriedCover = nil; modalAtSearchStart = nil
         scrollSearchOffscreen = nil
+        scrollSearchClipRecoveryVanished = false
         scrollSearchTrace = []
         while attempt < maxSwipes {
             attempt += 1
@@ -1294,6 +1310,12 @@ extension StepExecutor {
             }
             swipesAtLastTraceEntry = swipes
             if traced == nil { scrollSearchOffscreen = nil }
+            // 見切れの寄せの直後の読み: 寄せの前の木に居て中心が画面内だった対象が居なくなっていたら事実を控える(失敗文が言う)
+            if let sentAt = clipRecoveryTargetBeforeSend, let earlier = clipRecoveryScreenBeforeSend {
+                scrollSearchClipRecoveryVanished = Self.clipRecoveryTargetVanished(
+                    before: sentAt, screenBefore: earlier, foundAfter: traced != nil)
+                clipRecoveryTargetBeforeSend = nil
+            }
             if let (element, fallback) = traced {
                 // **見つけただけでは足りない**: 画面の縁で見切れている要素は、フレームワークに
                 // よっては frame がクランプされて**タップが外れる**(Compose iOS の既知の上流制約)。
@@ -1400,6 +1422,7 @@ extension StepExecutor {
                         swipes += 1
                         scrollTraceLastSend = "clip-recovery-drag"
                         clipRecoverySent += 1
+                        clipRecoveryTargetBeforeSend = element; clipRecoveryScreenBeforeSend = snapshot.screen
                         leftInertia = true
                         previousSnapshot = snapshot
                         justSentClipRecovery = true
@@ -1414,6 +1437,7 @@ extension StepExecutor {
                     swipes += 1
                     scrollTraceLastSend = "clip-recovery-swipe"
                     clipRecoverySent += 1
+                    clipRecoveryTargetBeforeSend = element; clipRecoveryScreenBeforeSend = snapshot.screen
                     previousSnapshot = snapshot
                     justSentClipRecovery = true
                     continue

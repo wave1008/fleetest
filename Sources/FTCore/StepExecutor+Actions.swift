@@ -764,8 +764,7 @@ extension StepExecutor {
                 }
             } else {
                 // **操作は続けるが healedStep は立てない**(healUnwritable と同じ規律)。
-                // 掴んだ要素は手元にあるので叩くこと自体は正しく、書き戻せないという理由だけで
-                // 緑の run を赤にしない
+                // 掴んだ要素は手元にあるので叩くこと自体は正しく、書き戻せないという理由だけで緑の run を赤にしない
                 note(.healUnwritable, into: &notes)
             }
             driverFallback = Self.joinNotes(driverFallback, notes.joined(separator: " / "))
@@ -840,8 +839,9 @@ extension StepExecutor {
                     ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step))
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
-                // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
+                // SpringBoard の読み・申告の無い Android の Flutter のダイアログは他の案内が無いときだけ聞く(失敗の文に載る案内は1つ)
                 if reasonHint == nil { reasonHint = await springBoardSheetHint(hintSnapshot) }
+                if reasonHint == nil, scopeHint.isEmpty { reasonHint = await flutterDialogHint(hintSnapshot, step: step) }
                 return StepOutcome(status: failed(
                     .notFound,
                     "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? "")

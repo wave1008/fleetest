@@ -100,4 +100,37 @@ final class ScrollSearchClipRecoveryTests: XCTestCase {
         XCTAssertEqual(outcome.scrollSwipes, driver.swipeCount,
                        "寄せの1本が swipes に載っていない(旧実装は 0 と報告した)")
     }
+
+    // OI-444: 寄せの直前の木に居た対象(中心が画面内)が寄せの直後の木に居ないとき、失敗文が事実を言う
+    private func failureReason(scripted: [[ElementInfo]]) async -> String? {
+        let driver = ScriptedSwipeDriver(scripted: scripted)
+        var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "target"), direction: "up", maxSwipes: 3)
+        step.scrollFrame = FlowLocator(id: "list")
+        let outcome = await StepExecutor(driver: driver, releasesScrollTouch: true,
+                                         isAndroid: false, tunables: RunTunables()).execute(step)
+        guard case .failed(let reason) = outcome.status else { return nil }
+        return reason
+    }
+
+    func testFailureNamesTheTargetVanishingAfterTheClipRecovery() async throws {
+        let clipped = [list(), row(ref: 2, id: "target", y: 780)]
+        let got = await failureReason(scripted: [clipped, clipped, [list()]])
+        let reason = try XCTUnwrap(got)
+        XCTAssertTrue(reason.contains(StepExecutor.clipRecoveryVanishedClause), reason)
+    }
+
+    func testNoVanishedClauseWhenTheTargetWasNeverClipped() async throws {
+        let got = await failureReason(scripted: [[list()]])
+        let reason = try XCTUnwrap(got)
+        XCTAssertFalse(reason.contains(StepExecutor.clipRecoveryVanishedClause), reason)
+    }
+
+    func testVanishedJudgmentNeedsTheCentreOnScreenBeforeAndTheTargetGoneAfter() {
+        let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+        let onScreen = row(ref: 2, id: "t", y: 780)
+        let offScreen = row(ref: 2, id: "t", y: 900)
+        XCTAssertTrue(StepExecutor.clipRecoveryTargetVanished(before: onScreen, screenBefore: screen, foundAfter: false))
+        XCTAssertFalse(StepExecutor.clipRecoveryTargetVanished(before: onScreen, screenBefore: screen, foundAfter: true))
+        XCTAssertFalse(StepExecutor.clipRecoveryTargetVanished(before: offScreen, screenBefore: screen, foundAfter: false))
+    }
 }
