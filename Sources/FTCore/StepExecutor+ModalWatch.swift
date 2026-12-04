@@ -106,30 +106,39 @@ extension StepExecutor {
     /// 関所を外したステップで、対象に指を置く操作(掴むだけの select・待つだけの waitForSettle 以外 = type・clearInput も焦点のタップを撃つ)の対象が
     /// 容器の外の残り(ghost)・容器の縁にまたがる・中心がシートの枠の中なら押さない文(救済・寄せはドラッグか聞いていない払いを撃つ。押すとシートか隣の行に当たる)。
     /// 外していない・どれでもないなら nil
-    /// 絞るのは聞いた容器の子孫だけ(シート自身のボタンは押せる)。子孫か分からなければ絞る側
+    /// 容器の外の残り・縁のまたぎは聞いた容器の子孫だけで見る(子孫か分からなければ見る側)。中心がシートの下は、子孫でなく枠が丸ごとシートの枠の中に
+    /// ある要素(シート自身の部品とみなす = 塗り順の材料は無い)だけ除き、背面の他の部品(縁が出たバー等)は押さない
     func liftedEdgeRefusal(_ element: ElementInfo?, ghost: Bool, action: String, step: FlowStep, in snapshot: SnapshotResponse) -> String? {
-        guard let holes = liftedModalFramesThisStep, action != "select", action != "waitForSettle", let element,
-              liftedContainerFrameThisStep.flatMap({ ScrollSearchVerdict.isDescendant(element, ofContainerFramed: $0, in: snapshot.elements) }) != false
-        else { return nil }
-        guard ghost || holes.contains(where: { $0.containsClosed(x: element.frame.centerX, y: element.frame.centerY) })
-                || TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements, inferring: step.containerInference ?? true) != nil
+        guard liftedModalFramesThisStep != nil, action != "select", action != "waitForSettle", let element else { return nil }
+        let inList = liftedContainerFrameThisStep.flatMap { ScrollSearchVerdict.isDescendant(element, ofContainerFramed: $0, in: snapshot.elements) } != false
+        guard liftedUnderSheet(element, inList: inList)
+                || (inList && (ghost || TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements, inferring: step.containerInference ?? true) != nil))
         else { return nil }
         return "did not touch \(step.locatorSummary): it was found behind the open sheet outside or across the edge of its list, or under the sheet,"
             + " and a step that searched behind a sheet does not drag it into view"
     }
 
-    /// 持ち越した関所の外し(同じステップの前の探索)を探索の最初の読みで突き合わせる: モーダルの申告の枠が変わった・消えたら捨て(関所が決め直す)、
-    /// 同じなら探索を聞いた容器へ固定し直す(枠なしの払いがシートの上を撃たない)
+    /// 持ち越した関所の外し(同じステップの前の探索)を探索の最初の読みで突き合わせる: モーダルの申告が消えたら捨てる(関所が決め直す)。
+    /// 枠が変わった(段の変わったシート・数 pt のずれ)なら撃たない側(ドラッグを撃たない・押さない)は新旧の枠の和で残し、容器へは固定し直さない
+    /// (帯を確かめていない = 枠なしの払いは `liftedNoPathRefusal` で止まり、触れない対象は関所が聞き直す)。同じなら探索を聞いた容器へ固定し直す
     func reconcileLiftedModal(_ snapshot: SnapshotResponse, searchStep: inout FlowStep) {
         guard let frames = liftedModalFramesThisStep else { return }
-        guard snapshot.modalScope?.frames == frames else { liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil; return }
+        guard let now = snapshot.modalScope?.frames else { liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil; return }
+        guard now == frames else { liftedModalFramesThisStep = frames + now.filter { !frames.contains($0) }; return }
         if searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil { searchStep.scrollFrameRect = liftedContainerFrameThisStep }
     }
 
+    /// 中心がシートの枠の中にあり、シート自身の部品(聞いた容器の子孫でなく、枠が丸ごとシートの枠の中)ではないか。関所を外していなければ false
+    func liftedUnderSheet(_ element: ElementInfo, inList: Bool) -> Bool {
+        guard let holes = liftedModalFramesThisStep,
+              holes.contains(where: { $0.containsClosed(x: element.frame.centerX, y: element.frame.centerY) }) else { return false }
+        return inList || !holes.contains { TapTargetGeometry.contains($0, element.frame) }
+    }
+
     /// 関所を外した探索の後の `exist` で、見つけた対象の中心がシートの枠の下なら緑にしない文(人には見えていない。`tap` 等は `liftedEdgeRefusal`)。それ以外は nil
-    func liftedUnderSheetRefusal(_ element: ElementInfo?, step: FlowStep) -> String? {
-        guard let holes = liftedModalFramesThisStep, let element,
-              holes.contains(where: { $0.containsClosed(x: element.frame.centerX, y: element.frame.centerY) }) else { return nil }
+    func liftedUnderSheetRefusal(_ element: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse) -> String? {
+        let inList = liftedContainerFrameThisStep.flatMap { ScrollSearchVerdict.isDescendant(element, ofContainerFramed: $0, in: snapshot.elements) } != false
+        guard liftedUnderSheet(element, inList: inList) else { return nil }
         return "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — it was found under the open sheet (its centre is inside the sheet's frame),"
             + " so it is not visible; the search behind the sheet could not swipe it out"
     }

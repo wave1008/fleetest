@@ -593,7 +593,6 @@ extension StepExecutor {
                 return failedWithoutKind(scrollSearchFailureMessage(step, result))
             }
             guard result.found else { return failed(.notFound, scrollSearchFailureMessage(step, result)) }
-            if let refusal = liftedUnderSheetRefusal(result.element, step: step) { return failedWithoutKind(refusal) }
         }
         var deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
         let stepStart = clock.now
@@ -654,6 +653,7 @@ extension StepExecutor {
             // アサーションでは type+index のみのフォールバックを使わない。
             // 別画面の無関係な要素にマッチして誤った緑になる(実測済み)
             if let d = resolvedDetail {
+                if let refusal = liftedUnderSheetRefusal(d.element, step: step, in: snapshot) { return failedWithoutKind(refusal) }
                 guardEvalCount += 1
                 if let flip = try await occlusionFlip(
                     element: d.element, expectedText: d.element.label ?? step.locator?.label ?? "",

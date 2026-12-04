@@ -1089,9 +1089,8 @@ extension StepExecutor {
         while attempt < maxSwipes {
             attempt += 1
             previousSwipeMoved = true
-            // **1周目だけは静止を待ってから撮る**。直前の操作がプログラム的なアニメーションスクロール(「先頭へ」等)だと、ブリッジの整定は
-            // すり抜けることがあり(アニメが始まる前に「変化なし」と判定される)、動く前のツリーで解決すると **古い座標をタップして別の要素が選ばれる**(CMP で実測。
-            // ステップは成功のまま = 黙って誤った結果)。2周目以降はスワイプ後の
+            // **1周目だけは静止を待ってから撮る**。直前の操作がプログラム的なアニメーションスクロール(「先頭へ」等)だと、ブリッジの整定はすり抜けることがあり(アニメが始まる前に
+            // 「変化なし」と判定される)、動く前のツリーで解決すると **古い座標をタップして別の要素が選ばれる**(CMP で実測。ステップは成功のまま = 黙って誤った結果)。2周目以降はスワイプ後の
             // settleAfterScroll / settledSignature が既に待っているので素取得でよい
             var snapshot: SnapshotResponse
             if attempt == 0 {
@@ -1351,7 +1350,8 @@ extension StepExecutor {
                     viewport = ScrollGeometry.intersection(viewport, band) ?? viewport
                 }
                 if let holes = liftedModalFramesThisStep {  // シートの下の行は見切れ = 寄せる
-                    viewport = ScrollSearchVerdict.largestUncoveredPiece(of: viewport, holes: holes, spanningAcross: direction == .up || direction == .down) ?? viewport }
+                    viewport = ScrollSearchVerdict.largestUncoveredPiece(of: viewport, holes: holes, spanningAcross: direction == .up || direction == .down)
+                        ?? ScrollSearchVerdict.largestUncoveredPiece(of: viewport, holes: holes) ?? viewport }
                 // **in-app の自前描画(Compose / Flutter)の送りは path の長さに関係なく a11y の scroll = 1ページ**なので、
                 // 見切れを戻す1本が逆側へ飛び越して往復し、予算を使い切った(E2EY-CMP の反転チャット: 容器の外の
                 // #msg_40 を8本で拾えず)。この経路では戻しを必ず距離どおりのドラッグで撃つ(下の slowDrag)。

@@ -54,9 +54,9 @@ enum ScrollSearchVerdict {
         return !scrollables.contains(where: insideModal)
     }
 
-    /// 関所(`searchesOutsideModalScope`)が断る直前に、本物のタッチが背面へ届くかを聞く相手と点。背面の容器 = 名指した容器
-    /// (無ければモーダルのどの枠にも収まらず、払う軸と違う軸にしか動かないと言い切れない申告された容器が**ちょうど1つ**のときのそれ。
-    /// 呼び手は外した探索をこの容器へ固定する = in-app の枠なしの払いは窓の中央の UIScrollView を選び、聞いた容器と割れうる)。
+    /// 帯と数える片の直交する幅の欠けの許し[pt / Android は px]。`subtract` の和差の浮動小数の割れを吸う(1pt 以上欠けた片は帯でない)
+    static let bandSpanTolerance = 0.5
+
     /// 矩形から `holes` を全部引いた残りの最大の片(1pt 未満の片は捨てる)。無ければ nil。背面の容器の聞く点と、関所を外した探索の
     /// 見切れの枠(シートの下は見えていない = `StepExecutor.liftedModalFramesThisStep`)が共有する。
     /// `spanningAcross` = 払う軸(true = 縦)を渡したら、払う軸と直交する幅を丸ごと持つ片(帯)だけから選ぶ(見切れの枠。中ほどに浮いたシートの両脇の細い柱を枠にしない)
@@ -65,19 +65,19 @@ enum ScrollSearchVerdict {
         for hole in holes { pieces = pieces.flatMap { TapTargetGeometry.subtract(hole, from: $0) } }
         return pieces.filter { p in
             p.width >= 1 && p.height >= 1
-                && vertical.map { $0 ? abs(p.width - rect.width) < 0.5 : abs(p.height - rect.height) < 0.5 } ?? true
+                && vertical.map { $0 ? abs(p.width - rect.width) < bandSpanTolerance : abs(p.height - rect.height) < bandSpanTolerance } ?? true
         }.max { $0.width * $0.height < $1.width * $1.height }
     }
 
-    /// `element` が `containerFrame` と同じ枠の送れる容器の子孫か(preorder で容器の直後から keptDepth が容器より深い連続区間 = `behindModalProbe` と同じ)。
-    /// 容器が木に無い・keptDepth が欠けたら nil(呼び手が安全側を選ぶ)
+    /// `element` の祖先(`LocatorResolver.keptAncestors`)に `containerFrame` と同じ枠の送れる容器があるか。keptDepth が1つでも欠けたら nil(呼び手が安全側を選ぶ)
     static func isDescendant(_ element: ElementInfo, ofContainerFramed containerFrame: FTRect, in elements: [ElementInfo]) -> Bool? {
-        guard let start = elements.firstIndex(where: { $0.scrollable == true && ContainerGeometry.sameFrame($0.frame, containerFrame) }),
-              let depth = elements[start].keptDepth else { return nil }
-        let run = elements[(start + 1)...].prefix { ($0.keptDepth ?? 0) > depth }
-        return run.contains { $0.ref == element.ref }
+        guard let ancestors = LocatorResolver.keptAncestors(of: element, in: elements) else { return nil }
+        return ancestors.contains { $0.scrollable == true && ContainerGeometry.sameFrame($0.frame, containerFrame) }
     }
 
+    /// 関所(`searchesOutsideModalScope`)が断る直前に、本物のタッチが背面へ届くかを聞く相手と点。背面の容器 = 名指した容器
+    /// (無ければモーダルのどの枠にも収まらず、払う軸と違う軸にしか動かないと言い切れない申告された容器が**ちょうど1つ**のときのそれ。
+    /// 呼び手は外した探索をこの容器へ固定する = in-app の枠なしの払いは窓の中央の UIScrollView を選び、聞いた容器と割れうる)。
     /// 点 = その容器からモーダルの枠を全部引いた残りの最大の片の中心。
     /// **払う道筋の帯(容器の軸方向の `margin` 〜 1 − それ)にモーダルの枠がかかるなら nil** —— 点で背面に届いても、払いの始点・
     /// 道筋がモーダルに乗ってシートを引き伸ばす・閉じる。nil = 聞かない(断るまま)。`modalRefs` = 同じ照会に載せる、モーダルの枠と交わる要素のうち
