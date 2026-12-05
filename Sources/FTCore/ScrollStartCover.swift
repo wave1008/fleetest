@@ -55,18 +55,47 @@ public enum ScrollStartCover {
         }
     }
 
-    /// 始点が**前面の浮いた窓(ダイアログ・メニュー)の外**か。Android の木は前面の窓1枚だけなので、ダイアログが前面のときは木の全要素を
-    /// 囲む矩形がダイアログの枠になる。判定は3つの幾何だけ: 囲む矩形が画面の幅に届かない(浮いた窓)・始点がその矩形の外・キーボードが出ていない。
-    /// 幅いっぱいの木(WebView の中身が木に無い画面・キーボードで縮んだ窓)は当たらない(固定コーパス 25 画面で当たるのはダイアログとメニューの2画面)。
+    /// 始点が**前面の浮いた窓(ダイアログ・メニュー)の外**か。窓の枠はブリッジの申告(`activeWindowFrame` = Android の
+    /// 木の根の `AccessibilityWindowInfo` の枠)だけで決める: 枠の左右が両方とも・上下の少なくとも一方が画面の縁から離れている(浮いた窓)・始点がその枠の外・キーボードが出ていない。
+    /// **木の要素を囲む矩形から窓を推さない** —— 横向きで全幅の要素が木から消える画面(左寄せの文字だけ)が浮いた窓と同じ形になった(誤った注記。
+    /// 固定 `Tests/Fixtures/ActiveWindowTrees`)。申告の無い木(iOS)は言わない。
     /// 窓の外のタッチで閉じるのは Android の AlertDialog の性質で、人の同じ払いでも閉じる = 断らず注記だけ
     public static func startsOutsideFloatingWindow(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)) -> Bool {
-        let frames = snapshot.elements.map(\.frame).filter { $0.width > 0 && $0.height > 0 }
-        guard !frames.isEmpty, !KeyboardWait.isShown(snapshot) else { return false }
-        let minX = frames.map(\.x).min()!, minY = frames.map(\.y).min()!
-        let maxX = frames.map { $0.x + $0.width }.max()!, maxY = frames.map { $0.y + $0.height }.max()!
+        guard let window = snapshot.activeWindowFrame, window.width > 0, window.height > 0,
+              !KeyboardWait.isShown(snapshot) else { return false }
         let screen = snapshot.screen
-        guard minX > screen.x + fullScreenTolerance || maxX < screen.x + screen.width - fullScreenTolerance else { return false }
-        return point.x < minX || point.x > maxX || point.y < minY || point.y > maxY
+        // 左右の両方が画面の縁から離れ、上下の少なくとも一方も離れた窓だけ(片側が縁に付く窓 = 分割画面のアプリの窓・上下いっぱいの窓 =
+        // 横向きの3ボタンナビで切り欠きとバーに左右を削られたアプリの窓は浮いた窓ではない)
+        guard window.x > screen.x + fullScreenTolerance
+                && window.x + window.width < screen.x + screen.width - fullScreenTolerance,
+              window.y > screen.y + fullScreenTolerance
+                || window.y + window.height < screen.y + screen.height - fullScreenTolerance else { return false }
+        guard point.x < window.x || point.x > window.x + window.width
+            || point.y < window.y || point.y > window.y + window.height else { return false }
+        // 窓の前に出た別の窓(ダイアログから開いたドロップダウン = `inOverlayWindow`)の上の始点は窓の外と言わない
+        return !snapshot.elements.contains { $0.inOverlayWindow == true && $0.frame.containsClosed(x: point.x, y: point.y) }
+    }
+
+    /// 始点を含む要素のうち、**状態を変える操作(expand / collapse / dismiss)を申告する**最小の要素(Android のブリッジの `stateActions`。
+    /// 実測: View のボトムシートの面・CMP のシートの取っ手・Flutter の暗幕。RN は申告しない)。その上で始めた払いはシートを畳む・閉じることがある
+    /// (CMP の半分のシートは押せる暗幕が木に無く、端送りの始点が取っ手の上だった)。申告と幾何だけ(名前・型を見ない)。送れる一覧の中の要素・キーボード表示中は nil
+    public static func stateChangingElement(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)) -> ElementInfo? {
+        guard !KeyboardWait.isShown(snapshot) else { return nil }
+        // 送れる一覧の中の要素(展開できる行・カード・スワイプで消す行)は数えない = 一覧の中身でシートではない。
+        // 要素自身が送れる(NestedScrollView がシートの面)は数える: 半分のシートは中身より先にシートが広がる・畳まれる
+        return snapshot.elements.enumerated().filter { index, e in
+            e.stateActions?.isEmpty == false && e.frame.width > 0 && e.frame.height > 0
+                && e.frame.containsClosed(x: point.x, y: point.y)
+                && ContainerGeometry.nearestScrollableAncestor(of: e, at: index, in: snapshot.elements) == nil
+                // 始点が中の送れる一覧の上なら払いはその一覧が引き取る(シートの中の一覧を払うのは普通の操作)
+                && !LocatorResolver.descendants(of: e, in: snapshot.elements).contains {
+                    $0.scrollable == true && $0.frame.containsClosed(x: point.x, y: point.y) }
+        }.map(\.element).min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    public static func stateChangeNote(name: String, actions: [String]) -> String {
+        "the swipe started on \(name), which reports it can \(actions.joined(separator: " / ")) — a swipe there can change it"
+            + " instead of scrolling; to scroll a list, name it with scrollFrame:"
     }
 
     /// 横の払いの始点が、**縦の向きだけを申告する一覧の中の押せる行**の上か。Android の一覧は、横に動かしても指が行の中で離れれば

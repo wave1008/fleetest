@@ -1,4 +1,4 @@
-// 送り・scrollFrame の経路の小さな直し(OI-408 / 411 / 412 と、横の容器の軸・端の申告・型の呼び名)の判定を固定する
+// 送り・scrollFrame の経路の小さな直し(暗幕の上の始点・OI-411 / 412 と、横の容器の軸・端の申告・型の呼び名)の判定を固定する
 
 import XCTest
 @testable import FTCore
@@ -92,7 +92,7 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertNil(StepExecutor.scrollFrameOtherAxisNote(tree.elements[1], in: tree, vertical: false))
     }
 
-    // MARK: OI-408 暗幕の上に始点が落ちる払い
+    // MARK: 暗幕の上に始点が落ちる払い
 
     func testFullScreenClickableAtTheCentreIsAScrim() {
         let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true),

@@ -1,0 +1,159 @@
+{
+  "activeWindowFrame" : {
+    "height" : 1280,
+    "width" : 2856,
+    "x" : 0,
+    "y" : 0
+  },
+  "elements" : [
+    {
+      "depth" : 9,
+      "enabled" : true,
+      "frame" : {
+        "height" : 72,
+        "width" : 286,
+        "x" : 204,
+        "y" : 372
+      },
+      "identifier" : "txt_tabhdr_result",
+      "keptDepth" : 0,
+      "label" : "tabhdr=none",
+      "ref" : 1,
+      "renderer" : "compose",
+      "type" : "staticText",
+      "z" : 7
+    },
+    {
+      "depth" : 9,
+      "enabled" : true,
+      "frame" : {
+        "height" : 72,
+        "width" : 228,
+        "x" : 204,
+        "y" : 450
+      },
+      "identifier" : "txt_tabhdr_tab",
+      "keptDepth" : 0,
+      "label" : "tab=posts",
+      "ref" : 2,
+      "renderer" : "compose",
+      "type" : "staticText",
+      "z" : 8
+    },
+    {
+      "depth" : 9,
+      "enabled" : true,
+      "frame" : {
+        "height" : 72,
+        "width" : 401,
+        "x" : 204,
+        "y" : 528
+      },
+      "identifier" : "txt_tabhdr_header",
+      "keptDepth" : 0,
+      "label" : "header=expanded",
+      "ref" : 3,
+      "renderer" : "compose",
+      "type" : "staticText",
+      "z" : 9
+    },
+    {
+      "depth" : 11,
+      "enabled" : true,
+      "frame" : {
+        "height" : 72,
+        "width" : 445,
+        "x" : 204,
+        "y" : 672
+      },
+      "identifier" : "txt_profile_header",
+      "keptDepth" : 0,
+      "label" : "プロフィール見出し",
+      "ref" : 4,
+      "renderer" : "compose",
+      "type" : "staticText",
+      "z" : 12
+    },
+    {
+      "clickable" : true,
+      "depth" : 11,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 314,
+        "x" : 204,
+        "y" : 768
+      },
+      "identifier" : "btn_follow",
+      "keptDepth" : 0,
+      "label" : "フォロー",
+      "ref" : 5,
+      "renderer" : "compose",
+      "type" : "button",
+      "z" : 13
+    },
+    {
+      "clickable" : true,
+      "depth" : 10,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 144,
+        "x" : 168,
+        "y" : 180
+      },
+      "identifier" : "btn_back",
+      "keptDepth" : 0,
+      "ref" : 7,
+      "renderer" : "compose",
+      "type" : "clickable",
+      "z" : 18
+    },
+    {
+      "depth" : 11,
+      "enabled" : true,
+      "frame" : {
+        "height" : 72,
+        "width" : 49,
+        "x" : 216,
+        "y" : 216
+      },
+      "keptDepth" : 1,
+      "label" : "戻る",
+      "labelSource" : "desc",
+      "ref" : 8,
+      "renderer" : "compose",
+      "type" : "staticText",
+      "z" : 19
+    },
+    {
+      "depth" : 11,
+      "enabled" : true,
+      "frame" : {
+        "height" : 96,
+        "width" : 726,
+        "x" : 324,
+        "y" : 204
+      },
+      "identifier" : "txt_screen_title",
+      "keptDepth" : 0,
+      "label" : "折りたたみヘッダとタブ",
+      "ref" : 9,
+      "renderer" : "compose",
+      "type" : "staticText",
+      "z" : 22
+    }
+  ],
+  "safeAreaTop" : {
+    "measured" : true,
+    "top" : 156
+  },
+  "screen" : {
+    "height" : 1280,
+    "width" : 2856,
+    "x" : 0,
+    "y" : 0
+  },
+  "sessionBundleID" : "com.ftester.e2ey",
+  "truncatedCount" : 0
+}

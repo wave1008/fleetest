@@ -36,6 +36,7 @@ final class ElementInfoCodingTests: XCTestCase {
             range: "0-100",
             axClass: "UIAccessibilityElement",
             scrollActions: ["backward", "forward"],
+            scrollAxis: "vertical", stateActions: ["expand", "dismiss"],
             inOverlayWindow: true,
             clickable: true,
             keptDepth: 3,
@@ -98,6 +99,24 @@ final class ElementInfoCodingTests: XCTestCase {
         bare.scrollExtent = extent
         let back = try JSONDecoder().decode(ElementInfo.self, from: JSONEncoder().encode(bare))
         XCTAssertEqual(back.scrollExtent, extent)
+    }
+
+    /// scrollAxis / stateActions / activeWindowFrame は Android ブリッジの生の JSON のキー名で読め、無い JSON は nil(申告なし)
+    func testAndroidDeclaredFactsDecodeFromRawJSONAndAbsentIsNil() throws {
+        let base = #""ref":1,"type":"other","enabled":true,"frame":{"x":0,"y":0,"width":1,"height":1},"depth":0"#
+        let full = try JSONDecoder().decode(ElementInfo.self, from: Data(
+            "{\(base),\"scrollAxis\":\"horizontal\",\"stateActions\":[\"collapse\",\"dismiss\"]}".utf8))
+        XCTAssertEqual(full.scrollAxis, "horizontal")
+        XCTAssertEqual(full.stateActions, ["collapse", "dismiss"])
+        let bare = try JSONDecoder().decode(ElementInfo.self, from: Data("{\(base)}".utf8))
+        XCTAssertNil(bare.scrollAxis)
+        XCTAssertNil(bare.stateActions)
+
+        let snap = #"{"screen":{"x":0,"y":0,"width":1080,"height":2400},"elements":[],"truncatedCount":0,"safeAreaTop":{"measured":false}"#
+        let withFrame = try JSONDecoder().decode(SnapshotResponse.self, from: Data(
+            (snap + #","activeWindowFrame":{"x":0,"y":0,"width":1080,"height":2200}}"#).utf8))
+        XCTAssertEqual(withFrame.activeWindowFrame, FTRect(x: 0, y: 0, width: 1080, height: 2200))
+        XCTAssertNil(try JSONDecoder().decode(SnapshotResponse.self, from: Data((snap + "}").utf8)).activeWindowFrame)
     }
 
     func testTouchLandsAxHitAbsentAndPresent() throws {

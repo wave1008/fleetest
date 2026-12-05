@@ -1,0 +1,172 @@
+{
+  "activeWindowFrame" : {
+    "height" : 480,
+    "width" : 588,
+    "x" : 48,
+    "y" : 541
+  },
+  "elements" : [
+    {
+      "clickable" : true,
+      "depth" : 5,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 588,
+        "x" : 48,
+        "y" : 565
+      },
+      "keptDepth" : 0,
+      "label" : "コピー",
+      "ref" : 1,
+      "renderer" : "view",
+      "type" : "clickable",
+      "z" : 3
+    },
+    {
+      "depth" : 6,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 588,
+        "x" : 48,
+        "y" : 565
+      },
+      "identifier" : "content",
+      "keptDepth" : 1,
+      "ref" : 2,
+      "renderer" : "view",
+      "type" : "other",
+      "z" : 4
+    },
+    {
+      "depth" : 8,
+      "enabled" : true,
+      "frame" : {
+        "height" : 70,
+        "width" : 492,
+        "x" : 96,
+        "y" : 602
+      },
+      "identifier" : "title",
+      "keptDepth" : 2,
+      "label" : "コピー",
+      "ref" : 3,
+      "renderer" : "view",
+      "type" : "staticText",
+      "z" : 6
+    },
+    {
+      "clickable" : true,
+      "depth" : 5,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 588,
+        "x" : 48,
+        "y" : 709
+      },
+      "keptDepth" : 0,
+      "label" : "共有",
+      "ref" : 4,
+      "renderer" : "view",
+      "type" : "clickable",
+      "z" : 7
+    },
+    {
+      "depth" : 6,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 588,
+        "x" : 48,
+        "y" : 709
+      },
+      "identifier" : "content",
+      "keptDepth" : 1,
+      "ref" : 5,
+      "renderer" : "view",
+      "type" : "other",
+      "z" : 8
+    },
+    {
+      "depth" : 8,
+      "enabled" : true,
+      "frame" : {
+        "height" : 70,
+        "width" : 492,
+        "x" : 96,
+        "y" : 746
+      },
+      "identifier" : "title",
+      "keptDepth" : 2,
+      "label" : "共有",
+      "ref" : 6,
+      "renderer" : "view",
+      "type" : "staticText",
+      "z" : 10
+    },
+    {
+      "clickable" : true,
+      "depth" : 5,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 588,
+        "x" : 48,
+        "y" : 853
+      },
+      "keptDepth" : 0,
+      "label" : "削除",
+      "ref" : 7,
+      "renderer" : "view",
+      "type" : "clickable",
+      "z" : 11
+    },
+    {
+      "depth" : 6,
+      "enabled" : true,
+      "frame" : {
+        "height" : 144,
+        "width" : 588,
+        "x" : 48,
+        "y" : 853
+      },
+      "identifier" : "content",
+      "keptDepth" : 1,
+      "ref" : 8,
+      "renderer" : "view",
+      "type" : "other",
+      "z" : 12
+    },
+    {
+      "depth" : 8,
+      "enabled" : true,
+      "frame" : {
+        "height" : 70,
+        "width" : 492,
+        "x" : 96,
+        "y" : 890
+      },
+      "identifier" : "title",
+      "keptDepth" : 2,
+      "label" : "削除",
+      "ref" : 9,
+      "renderer" : "view",
+      "type" : "staticText",
+      "z" : 14
+    }
+  ],
+  "safeAreaTop" : {
+    "measured" : true,
+    "top" : 156
+  },
+  "screen" : {
+    "height" : 2856,
+    "width" : 1280,
+    "x" : 0,
+    "y" : 0
+  },
+  "sessionBundleID" : "com.ftester.e2ex.android",
+  "truncatedCount" : 0
+}

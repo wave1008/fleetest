@@ -108,8 +108,8 @@ final class ScrollActionAvailabilityTests: XCTestCase {
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1080, height: 2424),
                                         elements: pagerAndList(), truncatedCount: 0)
         let step = FlowStep(action: "scrollToEdge", direction: "down")
-        XCTAssertEqual(StepExecutor.scrollContainerElement(step: step, in: snapshot, vertical: true)?.ref, 11)
-        XCTAssertEqual(StepExecutor.scrollContainerElement(step: step, in: snapshot, vertical: false)?.ref, 10)
+        XCTAssertEqual(DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: true)?.ref, 11)
+        XCTAssertEqual(DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: false)?.ref, 10)
     }
 
     /// RN の collapsible-tab-view(実測): 同じ枠に汎用の forward だけの容器が2つと、up/down を申告する一覧
@@ -120,7 +120,7 @@ final class ScrollActionAvailabilityTests: XCTestCase {
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1080, height: 2424),
                                         elements: elements, truncatedCount: 0)
         let step = FlowStep(action: "scrollToEdge", direction: "down")
-        XCTAssertEqual(StepExecutor.scrollContainerElement(step: step, in: snapshot, vertical: true)?.ref, 8)
+        XCTAssertEqual(DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: true)?.ref, 8)
     }
 
     func testScrollToTopSwipesWhenOnlyTheListCanStillMove() async {

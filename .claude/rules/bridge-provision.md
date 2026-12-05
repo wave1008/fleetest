@@ -74,6 +74,8 @@ paths:
   落ちる**ので、そこで版を上げてから期待値を貼り替える(貼り付け用のリテラルは失敗メッセージが
   出す)。検出は2段: ルート表(エンドポイントの増減)+ ソース指紋(**ルートが同じで
   ハンドラだけ変えた場合も落ちる**)。**版を上げること自体は強制できない**ので最後は人間の規律。
+  **`BridgeDTO.swift` に Android だけが送る省略可の欄を足す・コメントだけ直すときは iOS の `bridgeProtocolVersion` を上げず指紋の貼り替えだけ**
+  (iOS のブリッジの挙動は変わらない。欄の doc にその旨を1行書く)。
   **試行的な変更ほどブリッジに入れない**。
   **ブリッジの入力ファイル一覧は `Sources/FTCore/BridgeSourceSet.swift` が唯一の定義元**
   (`InAppLauncher` の dylib 再ビルド判定と、XCUITest ランナーの作り直し判定 `BridgeLauncher.newestRunnerSourceTimestamp`

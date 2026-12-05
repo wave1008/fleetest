@@ -971,7 +971,15 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
      * RecyclerView は汎用の backward/forward しか申告しないので CollectionInfo(縦の一覧は列 1・横は行 1)、
      * ScrollView 系はクラス名で決める。グリッド(行も列も 2 以上)は分からない側
      */
-    private static int scrollAxis(AccessibilityNodeInfo node) {
+    static int scrollAxis(AccessibilityNodeInfo node) { return scrollAxis(node, false); }
+
+    /**
+     * 木へ載せる軸(ホストが別の軸の送りを断る根拠)。送りの経路(/scrollAction)と違い、CollectionInfo の行 1 が縦に送れる1行の縦のグリッドにも
+     * 見える形(`looksLikeOneRowGrid`)は軸を言わない(0)= 曖昧なら断らない側へ。送りの経路は今までどおり横と読む
+     */
+    static int snapshotScrollAxis(AccessibilityNodeInfo node) { return scrollAxis(node, true); }
+
+    private static int scrollAxis(AccessibilityNodeInfo node, boolean ambiguousRowIsUnknown) {
         List<AccessibilityNodeInfo.AccessibilityAction> actions = node.getActionList();
         boolean v = actions.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP)
                 || actions.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN);
@@ -981,13 +989,45 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         AccessibilityNodeInfo.CollectionInfo info = node.getCollectionInfo();
         if (info != null) {
             if (info.getColumnCount() <= 1 && info.getRowCount() > 1) return 1;
-            if (info.getRowCount() <= 1 && info.getColumnCount() > 1) return 2;
+            // 行 1 は横の一覧(列 = 項目数)と、項目が列の数以下の縦のグリッド(列 = span 数)の両方が出す。後者が縦に送れるのは
+            // 行が容器の上か下の縁まで届く(はみ出す)ときだけなので、木へ載せる軸はその形で中身が横にもはみ出さないとき言わない
+            // (背の高いカードで縦に送れるグリッドの縦の送りを断らない。間隔の広い横の一覧が同じ形なら言わない = 断らないだけ)
+            if (info.getRowCount() <= 1 && info.getColumnCount() > 1)
+                return ambiguousRowIsUnknown && looksLikeOneRowGrid(node, info.getColumnCount()) ? 0 : 2;
         }
         CharSequence cls = node.getClassName();
         String name = cls == null ? "" : cls.toString();
         if (name.endsWith("HorizontalScrollView")) return 2;
         if (name.endsWith("ScrollView")) return 1;
         return 0;
+    }
+
+    /**
+     * 縦に送れる1行の縦のグリッドに見えるか: 見えている子が容器の上か下の縁(1px 以内)に届き、かつ
+     * 列の数 × 子の1列ぶんの最大幅(列の span で割る)が容器の幅を越えない(= 横にはみ出さない)。見えている子が無ければ false
+     */
+    /** 枠の比較の遊び(px)。境界の整数への丸め(1px)だけを吸う = 余白・間隔は吸わない(吸うと間隔の広い横の一覧をグリッドと読む)。足りなければ「グリッドに見えない」= 横のまま */
+    private static final int EDGE_SLACK_PX = 1;
+
+    private static boolean looksLikeOneRowGrid(AccessibilityNodeInfo node, int columns) {
+        Rect box = new Rect();
+        node.getBoundsInScreen(box);
+        double perColumn = 0;
+        boolean reachesEdge = false;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            if (child.isVisibleToUser()) {  // 画面の外の子の枠は幅に数えない
+                Rect r = new Rect();
+                child.getBoundsInScreen(r);
+                AccessibilityNodeInfo.CollectionItemInfo item = child.getCollectionItemInfo();
+                int span = item != null ? Math.max(1, item.getColumnSpan()) : 1;
+                perColumn = Math.max(perColumn, (double) r.width() / span);
+                if (r.top <= box.top + EDGE_SLACK_PX || r.bottom >= box.bottom - EDGE_SLACK_PX) reachesEdge = true;
+            }
+            child.recycle();
+        }
+        return reachesEdge && box.width() > 0 && columns * perColumn <= box.width() + EDGE_SLACK_PX;
     }
 
     /**

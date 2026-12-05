@@ -93,6 +93,19 @@ public enum ContainerGeometry {
         return nil
     }
 
+    /// 容器が**ブリッジの申告した軸**(Android の `scrollAxis` = 向きつきの scroll 操作・CollectionInfo・ScrollView の型)で、送る軸と違う軸にだけ動き、
+    /// 部分木に送る軸へ動きうる容器(申告の違う・申告の無い scrollable)が無いか。**申告の無い容器は false** —— 直下の子の並び
+    /// (`runsOtherAxis`)は縦の容器を横と読む反例が実アプリのコーパスにあり、払わない判定には使わない
+    public static func declaresOnlyOtherAxis(_ container: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
+        guard let axis = container.scrollAxis, axis == (vertical ? "horizontal" : "vertical"),
+              let start = elements.firstIndex(where: { $0.ref == container.ref }) else { return false }
+        for element in elements[(start + 1)...] {
+            guard element.depth > container.depth else { break }
+            if element.scrollable == true, element.scrollAxis != axis { return false }
+        }
+        return true
+    }
+
     /// 容器が払う軸(`vertical`)と**違う軸にしか動かない**か。申告した向きがあればそれが全て、無ければ直下の子の並び。言い切れなければ false
     static func runsOtherAxis(_ container: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
         if let actions = container.scrollActions,

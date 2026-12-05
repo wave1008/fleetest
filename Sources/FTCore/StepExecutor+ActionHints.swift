@@ -131,6 +131,6 @@ extension StepExecutor {
     /// (「見つからない」の記録・select の空要素・notExist の緑にしない)
     static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
         result.appGone != nil || result.appLeftForeground != nil || result.modalStopped || result.keyboardCloseChangedScreen
-            || result.swipeClosedCover || result.stoppedBehindSheet
+            || result.swipeClosedCover || result.stoppedBehindSheet || result.refusedOtherAxis
     }
 }

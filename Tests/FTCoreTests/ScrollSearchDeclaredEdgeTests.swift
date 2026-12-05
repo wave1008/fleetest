@@ -108,7 +108,7 @@ final class ScrollSearchDeclaredEdgeTests: XCTestCase {
 
     func testDeclaredAtEdgeHelperIsPureFunctionOfTheTree() async throws {
         let atTop = try await DeclaredEdgeDriver(scrollActions: ["forward", "down"]).snapshot()
-        XCTAssertTrue(StepExecutor.declaredAtEdge(step: step(), in: atTop, finger: .down))
-        XCTAssertFalse(StepExecutor.declaredAtEdge(step: step(), in: atTop, finger: .up))
+        XCTAssertTrue(DeclaredScrollEdge.declaredAtEdge(step: step(), in: atTop, finger: .down))
+        XCTAssertFalse(DeclaredScrollEdge.declaredAtEdge(step: step(), in: atTop, finger: .up))
     }
 }

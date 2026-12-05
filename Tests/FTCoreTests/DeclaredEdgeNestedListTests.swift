@@ -29,13 +29,13 @@ final class DeclaredEdgeNestedListTests: XCTestCase {
     private let step = FlowStep(action: "scrollToTop")
 
     func testNestedListThatCanMoveUpMeansNotAtEdge() {
-        XCTAssertFalse(StepExecutor.declaredAtEdge(step: step, in: tree(innerActions: ["backward", "forward"]), finger: .down),
+        XCTAssertFalse(DeclaredScrollEdge.declaredAtEdge(step: step, in: tree(innerActions: ["backward", "forward"]), finger: .down),
                        "内側の一覧がまだ上へ送れるのに、外側の申告だけで上端と確定した")
     }
 
     func testWithoutAMovableNestedListTheOuterDeclarationStillDecides() {
-        XCTAssertTrue(StepExecutor.declaredAtEdge(step: step, in: tree(innerActions: ["forward"]), finger: .down))
-        XCTAssertTrue(StepExecutor.declaredAtEdge(step: step, in: tree(innerActions: nil), finger: .down),
+        XCTAssertTrue(DeclaredScrollEdge.declaredAtEdge(step: step, in: tree(innerActions: ["forward"]), finger: .down))
+        XCTAssertTrue(DeclaredScrollEdge.declaredAtEdge(step: step, in: tree(innerActions: nil), finger: .down),
                       "申告の無い内側を「送れる」の根拠にした")
     }
 }

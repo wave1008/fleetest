@@ -100,6 +100,10 @@ final class SnapshotBuilder {
         /** scrollable な容器がこの瞬間に持つスクロール系アクション(BridgeDTO.ElementInfo.scrollActions
          *  参照)。null = 非 scrollable。空リストは「容器だが今はどちらへも動けない」で null とは区別する */
         List<String> scrollActions;
+        /** scrollable な容器の軸(BridgeDTO.ElementInfo.scrollAxis 参照)。null = 非 scrollable または軸が分からない */
+        String scrollAxis;
+        /** expand / collapse / dismiss のうち持つもの(BridgeDTO.ElementInfo.stateActions 参照)。null = 無し */
+        List<String> stateActions;
         /** 根から自分までの描画順の並び(各段は API24+ の getDrawingOrder)。
          *  **preorder は描画順ではない** —— ViewGroup は elevation で子を並べ替えるので、
          *  木で後に出る要素が奥にあることがある(実測: Google マップは地図の FAB を
@@ -420,8 +424,11 @@ final class SnapshotBuilder {
         response.put("truncatedCount", truncated);
         response.put("safeAreaTop", safeAreaTopJSON(context));
         if (offscreen.length() > 0) response.put("offscreen", offscreen);
-        WindowRects hidden = hiddenWindowRects(ua);
+        WindowRects hidden = hiddenWindowRects(ua, root.getWindowId());
         if (hidden.keyboard != null) response.put("keyboardFrame", rectJSON(hidden.keyboard));
+        // 木の根の窓の枠(根と同じ id の窓だけ = 読みの間に窓が替わっても木と食い違わない)。無ければ根ノードの枠で代える(どちらも空なら省略 = 申告なし)
+        Rect activeFrame = hidden.active != null ? hidden.active : activeWindowBounds;
+        if (!activeFrame.isEmpty()) response.put("activeWindowFrame", rectJSON(activeFrame));
         if (!hidden.overlays.isEmpty()) {
             JSONArray overlayFrames = new JSONArray();
             for (Rect overlay : hidden.overlays) overlayFrames.put(rectJSON(overlay));
@@ -456,6 +463,8 @@ final class SnapshotBuilder {
      */
     static final class WindowRects {
         Rect keyboard;
+        /** 木の根の窓(`getWindowId` が一致する窓)の枠。見つからなければ null */
+        Rect active;
         final List<Rect> overlays = new ArrayList<>();
     }
 
@@ -463,7 +472,7 @@ final class SnapshotBuilder {
      *  超える画面は実測で1つも無い(溢れたら黙って落とす = 従来動作) */
     static final int MAX_OVERLAY_WINDOWS = 8;
 
-    private static WindowRects hiddenWindowRects(UiAutomation ua) {
+    private static WindowRects hiddenWindowRects(UiAutomation ua, int rootWindowId) {
         WindowRects out = new WindowRects();
         try {
             List<AccessibilityWindowInfo> windows = ua.getWindows();
@@ -480,6 +489,7 @@ final class SnapshotBuilder {
                 Rect bounds = new Rect();
                 window.getBoundsInScreen(bounds);
                 if (bounds.isEmpty()) continue;
+                if (rootWindowId != -1 && window.getId() == rootWindowId) out.active = bounds;
                 int type = window.getType();
                 if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
                     if (out.keyboard == null) out.keyboard = bounds;
@@ -578,7 +588,12 @@ final class SnapshotBuilder {
         n.selected = node.isSelected();
         n.focused = node.isFocused();
         n.scrollable = node.isScrollable();
-        if (n.scrollable) n.scrollActions = scrollActionNames(node);
+        if (n.scrollable) {
+            n.scrollActions = scrollActionNames(node);
+            int axis = BridgeRouter.snapshotScrollAxis(node);
+            if (axis != 0) n.scrollAxis = axis == 1 ? "vertical" : "horizontal";
+        }
+        n.stateActions = stateActionNames(node);
         AccessibilityNodeInfo.RangeInfo range = node.getRangeInfo();
         if (range != null) {
             n.hasRange = true;
@@ -706,6 +721,25 @@ final class SnapshotBuilder {
         AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT,
     };
     private static final String[] SCROLL_ACTION_NAMES = {"backward", "forward", "up", "down", "left", "right"};
+
+    private static final AccessibilityNodeInfo.AccessibilityAction[] STATE_ACTIONS = {
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS,
+    };
+    private static final String[] STATE_ACTION_NAMES = {"expand", "collapse", "dismiss"};
+
+    /** STATE_ACTIONS のうちノードが持つものの名前。無ければ null(JSON は省略) */
+    private static List<String> stateActionNames(AccessibilityNodeInfo node) {
+        List<AccessibilityNodeInfo.AccessibilityAction> actions = node.getActionList();
+        List<String> names = null;
+        for (int i = 0; i < STATE_ACTIONS.length; i++) {
+            if (!actions.contains(STATE_ACTIONS[i])) continue;
+            if (names == null) names = new ArrayList<>();
+            names.add(STATE_ACTION_NAMES[i]);
+        }
+        return names;
+    }
 
     /**
      * scrollable な容器がこの瞬間に申告しているスクロール系アクションだけを名前で返す
@@ -999,6 +1033,12 @@ final class SnapshotBuilder {
             JSONArray actions = new JSONArray();
             for (String action : node.scrollActions) actions.put(action);
             info.put("scrollActions", actions);
+        }
+        if (node.scrollAxis != null) info.put("scrollAxis", node.scrollAxis);
+        if (node.stateActions != null) {
+            JSONArray states = new JSONArray();
+            for (String action : node.stateActions) states.put(action);
+            info.put("stateActions", states);
         }
         if (range != null) info.put("range", range);
         // 塗り順は**常に**送る(0 も有効な値。省略すると「奥から数えて0番目」と

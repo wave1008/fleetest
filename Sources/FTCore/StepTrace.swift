@@ -42,7 +42,7 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 可視性検証の FM の赤で、失敗文の observed の出どころ(`source` = fm / fm-enlarged / ocr-near-miss)と FM の転写そのもの
     /// (`fmTranscript`・拡大して読み直したら `fmEnlargedTranscript`)。測る口
     case visibilityTranscript = "visibility-transcript"
-    /// 払いの始点が「前面の小さな窓の外」と読んで注記した回の判定の入力(`bounds` = 木の全要素の外接矩形・`screen`・`start`)。測る口(OI-498)
+    /// 払いの始点が「前面の小さな窓の外」と読んで注記した回の判定の入力(`window` = ブリッジが申告した前面の窓の枠・`screen`・`start`)。測る口
     case floatingWindowStart = "floating-window-start"
     /// 撃つ前に「外側の一覧に切り取られている」と断った回の切り取る枠(`outer` `target` `screen`)と、0.1 秒後に読み直した木での同じ判定の枠
     /// (`rereadOuter`。切り取られていなければ `none`)・最も幅の広い送れる容器(`rereadWidestScrollable`)。測る口

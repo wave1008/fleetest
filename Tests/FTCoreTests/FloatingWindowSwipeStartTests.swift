@@ -10,30 +10,71 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
                     enabled: true, frame: frame, depth: ref)
     }
 
-    private func snap(_ elements: [ElementInfo], keyboard: Bool = false) -> SnapshotResponse {
+    private func snap(_ elements: [ElementInfo], window: FTRect?, keyboard: Bool = false) -> SnapshotResponse {
         SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0,
                          keyboardShown: keyboard ? true : nil,
-                         keyboardFrame: keyboard ? FTRect(x: 0, y: 1800, width: 1280, height: 1056) : nil)
+                         keyboardFrame: keyboard ? FTRect(x: 0, y: 1800, width: 1280, height: 1056) : nil,
+                         activeWindowFrame: window)
     }
 
-    /// E2E-Android のダイアログの実測(木の根 = ダイアログの窓 80,1274 1120x391)。上向きの払いの始点(0.7 = y 1999)は窓の外
+    private func fixture(_ name: String) throws -> SnapshotResponse {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/ActiveWindowTrees/\(name).json")
+        return try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: url))
+    }
+
+    /// E2E-Android のダイアログの実測(ブリッジ 162 の申告 = 32,1226 1216x487)。上向きの払いの始点(0.7 = y 1999)は窓の外
     func testDialogInFrontWithTheStartBelowIt() {
+        let window = FTRect(x: 32, y: 1226, width: 1216, height: 487)
         let dialog = [el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391)), el(2, FTRect(x: 140, y: 1334, width: 108, height: 79))]
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: .up, intent: .gesture, screen: screen)
-        XCTAssertTrue(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog), at: start))
-        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog), at: (x: 640, y: 1400)), "窓の中の始点")
-        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog, keyboard: true), at: start), "キーボード表示中は言わない")
+        XCTAssertTrue(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog, window: window), at: start))
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog, window: window), at: (x: 640, y: 1400)), "窓の中の始点")
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog, window: window, keyboard: true), at: start),
+                       "キーボード表示中は言わない")
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog, window: nil), at: start),
+                       "窓の申告が無ければ木の形から推さない")
+        // ダイアログから開いたドロップダウン(窓の前の別の窓 = inOverlayWindow)が始点を覆うなら窓の外と言わない
+        var dropdown = el(3, FTRect(x: 140, y: 1600, width: 900, height: 600)); dropdown.inOverlayWindow = true
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog + [dropdown], window: window), at: start))
     }
 
-    /// 幅いっぱいの木(普通の画面・中身の無い WebView・キーボードで縮んだ窓)は、始点が囲む矩形の外でも言わない
-    func testFullWidthTreesNeverCount() {
-        let shrunk = [el(1, FTRect(x: 0, y: 63, width: 1280, height: 1478))]
-        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(shrunk), at: (x: 640, y: 1999)))
-        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap([]), at: (x: 640, y: 1999)), "木が空なら言わない")
+    /// 全幅の窓は、木の要素が狭く固まっていても言わない(E2EY-CMP の折りたたみヘッダの横向き。要素は左の 168〜1050px だけ)
+    func testLandscapeTreeNarrowerThanItsFullScreenWindow() throws {
+        let s = try fixture("android-cmp-collapsing-header-landscape")
+        XCTAssertEqual(s.activeWindowFrame, s.screen)
+        for finger in [FTSwipeDirection.up, .down, .left, .right] {
+            let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .gesture, screen: s.screen)
+            XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: s, at: start), "\(finger)")
+        }
     }
 
-    /// 固定コーパスの全数(Android): 当たるのはダイアログとメニューの2画面だけ(2026-11-30 に1件ずつ見た)。増えたら1件ずつ見てから変える
-    func testRealAppCorpus() throws {
+    /// E2EX-Android の PopupMenu(申告 48,541 588x480)。どの向きの既定の始点も窓の外
+    func testPopupMenuWindow() throws {
+        let s = try fixture("android-view-popup-menu")
+        for finger in [FTSwipeDirection.up, .down, .left, .right] {
+            let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .gesture, screen: s.screen)
+            XCTAssertTrue(ScrollStartCover.startsOutsideFloatingWindow(in: s, at: start), "\(finger)")
+        }
+    }
+
+    /// 幅いっぱいの窓(普通の画面・キーボードで縮んだ窓)は、始点が窓の外でも言わない
+    func testFullWidthWindowsNeverCount() {
+        let shrunk = FTRect(x: 0, y: 63, width: 1280, height: 1478)
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap([el(1, shrunk)], window: shrunk), at: (x: 640, y: 1999)))
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap([], window: FTRect(x: 0, y: 0, width: 0, height: 0)),
+                                                                    at: (x: 640, y: 1999)), "空の枠なら言わない")
+        // 分割画面の左のアプリの窓(片側が画面の縁に付く)は、既定の始点が窓の外でも浮いた窓ではない
+        let splitLeft = FTRect(x: 0, y: 0, width: 600, height: 2856)
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap([el(1, splitLeft)], window: splitLeft), at: (x: 640, y: 1999)))
+        // 横向きの3ボタンナビ: 切り欠きとバーに左右を削られた上下いっぱいのアプリの窓は浮いた窓ではない
+        let landscape = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 2856, height: 1280), elements: [],
+                                         truncatedCount: 0, activeWindowFrame: FTRect(x: 136, y: 0, width: 2552, height: 1280))
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: landscape, at: (x: 60, y: 640)))
+    }
+
+    /// 固定コーパス(Android)は窓の申告を持たない(ブリッジ 162 より前に撮った)= どれも言わない。申告の無い木で形から推す変更を落とす
+    func testRealAppCorpusWithoutDeclarationNeverCounts() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/RealAppSnapshots")
         let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
@@ -43,6 +84,7 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
         var named: [String] = []
         for file in files {
             let s = try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: file))
+            XCTAssertNil(s.activeWindowFrame, file.lastPathComponent)
             for finger in [FTSwipeDirection.up, .down, .left, .right] {
                 let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .gesture, screen: s.screen)
                 if ScrollStartCover.startsOutsideFloatingWindow(in: s, at: start) {
@@ -50,6 +92,35 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(named, ["and-dialog_confirm.json", "and-overflow.json"], named.joined(separator: "\n"))
+        XCTAssertEqual(named, [], named.joined(separator: "\n"))
+    }
+
+    /// 状態を変える操作を申告する要素(E2EX-CMP のシートの取っ手の実測 = 568,1428 144x144・[expand, dismiss])の上の始点。
+    /// 端送り(画面中央 640,1428)は取っ手の上端に乗る。面の大きい要素より小さい方を名指す
+    func testStateChangingElementUnderTheStart() {
+        func info(_ ref: Int, _ frame: FTRect, _ actions: [String]?) -> ElementInfo {
+            ElementInfo(ref: ref, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                        enabled: true, frame: frame, depth: ref, stateActions: actions)
+        }
+        let surface = info(1, FTRect(x: 0, y: 1488, width: 1280, height: 1368), ["dismiss"])
+        let handle = info(2, FTRect(x: 568, y: 1428, width: 144, height: 144), ["expand", "dismiss"])
+        let centre = ScrollStartCover.androidDefaultSwipeStart(finger: .down, intent: .edge, screen: screen)
+        XCTAssertEqual(ScrollStartCover.stateChangingElement(in: snap([surface, handle], window: screen), at: centre)?.ref, 2)
+        XCTAssertEqual(ScrollStartCover.stateChangingElement(in: snap([surface, handle], window: screen), at: (x: 640, y: 2000))?.ref, 1,
+                       "取っ手の外は面")
+        XCTAssertNil(ScrollStartCover.stateChangingElement(in: snap([surface, handle], window: screen, keyboard: true), at: centre))
+        XCTAssertNil(ScrollStartCover.stateChangingElement(in: snap([info(3, handle.frame, []), info(4, handle.frame, nil)], window: screen),
+                                                           at: centre), "申告の無い要素")
+        // 送れる一覧の中の展開できる行はシートではない
+        var list = info(5, FTRect(x: 0, y: 0, width: 1280, height: 2856), nil); list.scrollable = true; list.depth = 1
+        var row = info(6, FTRect(x: 0, y: 1300, width: 1280, height: 300), ["expand"]); row.depth = 2
+        XCTAssertNil(ScrollStartCover.stateChangingElement(in: snap([list, row], window: screen), at: centre))
+        // シートの面の中の一覧の上の始点は一覧が引き取る(シートの中の一覧を払うのは普通の操作)
+        var inner = info(7, FTRect(x: 0, y: 1600, width: 1280, height: 1200), nil); inner.scrollable = true; inner.depth = 2
+        var sheet = surface; sheet.depth = 1
+        XCTAssertNil(ScrollStartCover.stateChangingElement(in: snap([sheet, inner], window: screen), at: (x: 640, y: 2000)))
+        XCTAssertEqual(ScrollStartCover.stateChangingElement(in: snap([sheet, inner], window: screen), at: (x: 640, y: 1500))?.ref, 1,
+                       "一覧の外(シートの上の縁)は面")
+        XCTAssertTrue(ScrollStartCover.stateChangeNote(name: "x", actions: ["expand", "dismiss"]).contains("can expand / dismiss"))
     }
 }

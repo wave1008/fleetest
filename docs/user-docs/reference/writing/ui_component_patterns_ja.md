@@ -279,7 +279,7 @@ tap("OK")
   (回数の検証はそれより前に済ませる)
 - Android は、スクロールする一覧を特定できていれば全フレームワークで起きません(`scrollToTop()` / `scrollToBottom()` は一覧を
   アクセシビリティのスクロール操作で送るので、端を越えた引っ張りにならない)。シートを開いたままスクロールする一覧を特定できない
-  `scrollToTop()` は、シートの暗幕の画面中央からスワイプするのでシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付く。`scrollFrame:` で中の一覧を指定する)。
+  `scrollToTop()` は、シートの暗幕の画面中央からスワイプするのでシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付く。`scrollFrame:` で中の一覧を指定する)。暗幕が画面のツリーに出ないシート(Compose 等)でも、始点がシートの取っ手など「広げる・閉じる」操作を持つ要素の上なら「the swipe started on …, which reports it can expand / dismiss」の注記が付きます(React Native はこの操作を公開しないので付きません)。
   上端にある一覧を `scroll: .up`(`scrollTo` は `direction: .up`)で探すときも、一覧が上端にいると申告し、行が上から順に
   並んでいれば1本もスワイプせずに止めるので更新は走りません(探す側のコマンドは見つからなければ「no swipe was sent」で失敗し、`notExist` は申告だけに拠った旨の注記付きで成功します)。
   最新の行が下に来る反転チャットでは、過去の行を探すためにスワイプします

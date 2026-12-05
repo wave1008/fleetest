@@ -598,9 +598,9 @@ extension StepExecutor {
                                            vertical: finger == .up || finger == .down) {
             return container
         }
-        let screen = snapshot.screen
+        let screen = snapshot.screen, other = finger == .up || finger == .down ? "horizontal" : "vertical"
         return snapshot.elements
-            .filter { $0.scrollable == true
+            .filter { $0.scrollable == true && $0.scrollAxis != other  // Android の申告で別の軸の容器は外す(`DeclaredScrollEdge.scrollContainerElement` と揃える)
                 && $0.frame.containsClosed(x: screen.centerX, y: screen.centerY) }
             .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }?
             .frame

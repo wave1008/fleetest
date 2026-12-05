@@ -733,24 +733,20 @@ public struct ElementInfo: Codable, Sendable {
     /// 据え置き(axClass と同じ方針。Android は AndroidBridge.expectedBridgeVersionCode を上げる)
     public var scrollActions: [String]?
 
-    /// **アクティブウィンドウより手前の別ウィンドウ(ポップアップ)から集めた要素か**
-    /// (true のときだけ送る = scrollable と同じ省略規約)。**Android だけが埋める**
-    /// (`AccessibilityNodeInfo` の木の根は `getRootInActiveWindow()` = アクティブウィンドウ1枚だけなので、
-    /// フォーカスを取らないポップアップ〈`MaterialAutoCompleteTextView`/ExposedDropdownMenu の
-    /// 選択肢・カスタム `PopupWindow` のツールチップ等〉は本来 elements に1要素も載らない。
-    /// SnapshotBuilder はそれらの木も `overlayWindowFrames` と同じ手前判定〈layer〉+ 同じ package の
-    /// 条件で集め、要素の末尾に追加する)。**この要素自身は `OverlayWindowOcclusion` の遮蔽対象にしない**
-    /// —— 覆っているのではなくオーバーレイの中身そのものだから(判定は OverlayWindowOcclusion.covering)。
-    /// iOS は XCUITest が手前の別 UIWindow から集めた要素に付ける(`overlayWindowFrames` と対。in-app は送らない)。
-    /// 追加 optional フィールドのみなので bridgeProtocolVersion は据え置き(scrollActions と同じ方針。
-    /// Android は AndroidBridge.expectedBridgeVersionCode を上げる)
+    /// scrollable な容器の軸(`"vertical"` / `"horizontal"`)。Android ブリッジだけが送る(`BridgeRouter.snapshotScrollAxis`)。省略 = 申告なし(軸が分からない)。Android だけの省略可の欄なので iOS の bridgeProtocolVersion は据え置き(stateActions・activeWindowFrame も同じ)
+    public var scrollAxis: String?
+
+    /// ノードが持つ状態系アクション(`expand` / `collapse` / `dismiss` のうち実際に持つもの)。Android ブリッジだけが送り、1つも無ければ省略 = 申告なし
+    public var stateActions: [String]?
+
+    /// **アクティブウィンドウより手前の別ウィンドウ(ポップアップ)から集めた要素か**(true のときだけ送る)。Android は木の根が
+    /// アクティブウィンドウ1枚なので、フォーカスを取らないポップアップ(ExposedDropdownMenu の選択肢・`PopupWindow` 等)を
+    /// SnapshotBuilder が `overlayWindowFrames` と同じ手前判定(layer)+ 同じ package で集めて末尾に足す。iOS は XCUITest が手前の別 UIWindow の要素に付ける
+    /// (in-app は送らない)。**この要素自身は `OverlayWindowOcclusion` の遮蔽対象にしない**(覆いではなくオーバーレイの中身)
     public var inOverlayWindow: Bool?
 
-    /// **押せるノードか**(`AccessibilityNodeInfo.isClickable`。true のときだけ送る = scrollable と同じ省略規約)。**Android だけが埋める** ——
-    /// 型は className から決まるので、`setOnClickListener` を付けた TextView(一覧の行)は `staticText` に写り、型だけでは押せると言えない。
-    /// 覆いの判定(`TapTargetGeometry.isOperableCover`)が押せる覆いとして扱う(36周目 amax F1: シートの裏の行への tap が手前のキューの行を
-    /// 押して ✅)。iOS は送らない(型が役割を語る)ので、nil を「押せない」と読まない。追加 optional フィールドのみなので
-    /// bridgeProtocolVersion は据え置き(inOverlayWindow と同じ方針。Android は AndroidBridge.expectedBridgeVersionCode を上げる)
+    /// **押せるノードか**(`AccessibilityNodeInfo.isClickable`。true のときだけ送る)。**Android だけが埋める** —— `setOnClickListener` を付けた
+    /// TextView は `staticText` に写り型では押せると言えない。`TapTargetGeometry.isOperableCover` が押せる覆いとして扱う。iOS は送らないので nil を「押せない」と読まない
     public var clickable: Bool?
 
     /// **木に出した祖先の数**(出さなかった入れ物を数えない深さ。根 = 0)。in-app・XCUITest・Android のブリッジが全要素に送る。
@@ -801,6 +797,7 @@ public struct ElementInfo: Codable, Sendable {
                 checked: Bool? = nil, web: Bool? = nil, focused: Bool? = nil,
                 scrollable: Bool? = nil, z: Int? = nil, range: String? = nil,
                 axClass: String? = nil, scrollActions: [String]? = nil,
+                scrollAxis: String? = nil, stateActions: [String]? = nil,
                 inOverlayWindow: Bool? = nil, clickable: Bool? = nil, keptDepth: Int? = nil,
                 labelSource: String? = nil, renderer: String? = nil, renderHost: Int? = nil,
                 drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil) {
@@ -815,6 +812,8 @@ public struct ElementInfo: Codable, Sendable {
         self.axClass = axClass
         self.scrollable = scrollable
         self.scrollActions = scrollActions
+        self.scrollAxis = scrollAxis
+        self.stateActions = stateActions
         self.inOverlayWindow = inOverlayWindow
         self.z = z
         self.ref = ref
@@ -850,6 +849,8 @@ public struct ElementInfo: Codable, Sendable {
         range = try container.decodeIfPresent(String.self, forKey: .range)
         axClass = try container.decodeIfPresent(String.self, forKey: .axClass)
         scrollActions = try container.decodeIfPresent([String].self, forKey: .scrollActions)
+        scrollAxis = try container.decodeIfPresent(String.self, forKey: .scrollAxis)
+        stateActions = try container.decodeIfPresent([String].self, forKey: .stateActions)
         inOverlayWindow = try container.decodeIfPresent(Bool.self, forKey: .inOverlayWindow)
         clickable = try container.decodeIfPresent(Bool.self, forKey: .clickable)
         keptDepth = try container.decodeIfPresent(Int.self, forKey: .keptDepth)
@@ -924,6 +925,8 @@ public struct SnapshotResponse: Codable, Sendable {
     /// Android=UiAutomation.getWindows() の TYPE_INPUT_METHOD ウィンドウ bounds。
     /// 読み手はホストの遮蔽警告(TapTargetGeometry)。
     public var keyboardFrame: FTRect?
+    /// 木の根の窓(`AccessibilityWindowInfo` の id が根と一致する窓)の枠(画面座標・px)。Android ブリッジだけが送る(窓が読めなければ根ノードの枠)。省略 = 申告なし
+    public var activeWindowFrame: FTRect?
     /// **木に出ないオーバーレイ・ウィンドウ**が覆っている矩形(画面座標)。省略は「無し、
     /// または旧ブリッジ」。読み手はホストの遮蔽警告(`OverlayWindowOcclusion`)。
     ///
@@ -949,15 +952,8 @@ public struct SnapshotResponse: Codable, Sendable {
     /// 失敗の文で「対象はモーダルの外にあるので木に無い」と名指すためだけの材料(タップ判定には使わない)。外した物が無ければ nil
     /// 出どころは `accessibilityViewIsModal` の view か、Compose の popup/dialog の層(`ModalScopeCover` 参照)
     public var modalScope: ModalScopeCover?
-    /// **何を捨てたか**の内訳(`BridgeSnapshotThinning.tierKey` の値 → 件数)。
-    /// `truncatedCount` は「何件落ちたか」しか言わないので、ホストは
-    /// 「選べる物が消えたのか、飾りが消えただけなのか」を区別できなかった ——
-    /// 実測(Apple マップの経路プランナー): 候補 211 件中 91 件が落ちたが、
-    /// **内訳が分からないと間引きの方針が妥当かを議論できない**。
-    /// 落とした本人にしか分からないのでブリッジが申告する。
-    /// 追加 optional フィールドのみ = 旧ブリッジは返さず nil(件数だけ出す)で安全に縮退する
-    /// (webViewPath と同じ方針)。**iOS の2ブリッジだけが申告する** ——
-    /// Android の SnapshotBuilder は tier3 を持たず、内訳の語彙が揃わない
+    /// **何を捨てたか**の内訳(`BridgeSnapshotThinning.tierKey` の値 → 件数)。`truncatedCount` だけでは選べる物と飾りのどちらが消えたかを
+    /// 区別できない(落とした本人だけが知る)。**iOS の2ブリッジだけが申告する**(Android の SnapshotBuilder は tier3 を持たず語彙が揃わない)
     public var truncatedTiers: [String: Int]?
 
     /// **要素上限の外で送った bulk 要素の数**(61。`BridgeSnapshotThinning.bulkExemptCount`)。
@@ -991,7 +987,9 @@ public struct SnapshotResponse: Codable, Sendable {
                 bulkExemptCount: Int? = nil,
                 safeAreaTop: SafeAreaTop = .unknown,
                 coveredByFrontWindow: FrontWindowCover? = nil,
-                modalScope: ModalScopeCover? = nil) {
+                modalScope: ModalScopeCover? = nil,
+                activeWindowFrame: FTRect? = nil) {
+        self.activeWindowFrame = activeWindowFrame
         self.safeAreaTop = safeAreaTop
         self.modalScope = modalScope
         self.coveredByFrontWindow = coveredByFrontWindow

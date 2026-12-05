@@ -29,7 +29,7 @@ final class ScrollSearchFrameAxisTests: XCTestCase {
                                     tunables: RunTunables(), uiFramework: .uikit)
         XCTAssertEqual(executor.scrollContainer(step: step("left"), in: tree, vertical: false)?.y, 490)
         XCTAssertEqual(executor.scrollContainer(step: step("up"), in: tree, vertical: true)?.y, 150)
-        XCTAssertEqual(StepExecutor.scrollContainerElement(step: step("left"), in: tree, vertical: false)?.ref, 2)
+        XCTAssertEqual(DeclaredScrollEdge.scrollContainerElement(step: step("left"), in: tree, vertical: false)?.ref, 2)
         XCTAssertEqual(StepExecutor.searchContentRegion(step("left"), in: tree), FTRect(x: 16, y: 490, width: 370, height: 120))
         XCTAssertEqual(StepExecutor.searchContentRegion(step("up"), in: tree), FTRect(x: 16, y: 150, width: 370, height: 700))
     }

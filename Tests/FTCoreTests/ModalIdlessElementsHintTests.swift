@@ -88,4 +88,9 @@ final class ModalIdlessElementsHintTests: XCTestCase {
         let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
         XCTAssertTrue(text.contains("Self.modalScopeHint(hintSnapshot, step: step)"))
     }
+
+    /// 失敗文に挙げる id の上限の既定をリテラルで固定する(他のテストが上限より少ない数で通るので、値を変えても緑のまま通る)
+    func testListedIdLimitIsPinned() {
+        XCTAssertEqual(ModalScopeContents.listedIdLimit, 4)
+    }
 }

@@ -30,7 +30,7 @@
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108) | 1 | OI-559 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
-| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 30 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-408・OI-411・OI-422・OI-434・OI-445・OI-448・OI-483・OI-498・OI-500・OI-502・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558 |
+| 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-327・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-483・OI-502・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 21 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-289・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-428・OI-430・OI-442・OI-446・OI-450・OI-505・OI-506・OI-552 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 10 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-506 |
 | 据え置き | 直さないと決めたもの。症状が出たら見直す | 52 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-253・OI-255・OI-256・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-425・OI-427・OI-435・OI-441・OI-466・OI-474・OI-480・OI-481・OI-482・OI-484・OI-504・OI-526 |
@@ -97,21 +97,6 @@
 - 材料(コードで観測・2026-12-04): セレクタなしの type(`AndroidRunner/.../InputInjector.java` の `setTextAppending`)は木の焦点の欄(`focusedEditable`)に ACTION_SET_TEXT を撃つ経路だけで、木に焦点の欄が無ければ期限まで待って `no-input-focus` で断る。pressEnter が持つ「前面のアプリの入力接続が生きていればキーイベントへ回す」(`liveConnectionOwnedBy`)の口は無い = 筋書きどおり
 - 判断が要る点: 木に欄が無いまま文字を送る手段はキーイベント(`input text`)だけで、届いた文字を木から読み返せない(読み返しで確かめる type の規律が効かない)。選択肢: ①今のまま断る(文言で「hideKeyboard の後にセレクタで type」を案内済み)②接続が生きていればキーイベントで送り、読み返せない事実を注記して緑にする ③送った後にキーボードを閉じて欄が木に戻ったら読み返す(閉じると欄の状態が変わりうる)
 - 決定(2026-12-04・DR-264): 今のまま断る(キーイベントで送った文字は木から読み返せない)。失敗文は「hideKeyboard の後にセレクタで type」と回避を言う
-
-### OI-500 縦の探索の払いが、同じ画面の横のカルーセルの項目を選ぶ(失敗は正しく言うが、選択の状態が残る)
-- 状態: 再現済み
-- 確認: aa0fff122(2026-12-04)
-- 属性: 木に材料なし
-- 運用: 要注意 — 探索が赤で終わった後に選択が残る(後続が別の状態から始まる)
-- 優先度: 中 — アプリの状態を黙って変える
-
-出典: 探索 2026-12-03 の r2-aultra F1・r3-aultra(材料)
-- 観測: E2E-Android(View)・E2E-RN・E2E-CMP の Android のスクロール画面で、横のカルーセルの項目を縦の向きで探して見つからずに終わると、`tag=-` が `tag=tag_19` 等に変わる(DSL 1/1・MCP の `ft_scroll_to` 3/3・`ft_swipe` 1/1)。Flutter は選ばれない
-- 原因(観測 12/04・emulator-5554・E2E-Android・MCP): `ft_swipe finger: up scrollFrame: "#carousel_tags"`(枠 48,2355 1184x180)1本で `tag=tag_02`(1/1)。払いの軌跡は `ScrollGeometry.path` の `.down` = 枠の中央 x=640 で、始点・終点とも枠の高さ 180px の中(タッチの遊びの補正 24px を足しても)= 指はずっと `tag_02`(x 408〜768・y 2355〜2523)の上。縦に送る祖先が無いので、Android の View は指が要素の外へ出ない押し上げをクリックとして扱う(選ばれたのは軌跡の x にある項目そのもの)。Flutter はタップの判定が指の移動(touch slop 超え)で外れるので選ばれない
-- 直せない理由(材料): 探索は最初の周で「枠が別の軸にしか動かない」(`scrollFrameRunsOtherAxis`)を知っているが、Android の木のカルーセルは向きの無い `scrollActions: ["forward"]` だけで、軸は直下の子の並び(`ContainerGeometry.directChildrenFlow`)から推している。**この推しを「払わない」の判定に使うと反例がある**: 実アプリのコーパスの Maps の場所シート(`ios-place_guides_scrolled.json` の `MUScrollableStackView` 0,72 402x802 = 縦に動く)・`ios-maps_station.json` は、見えている直下の子が横一列のボタン3つで「横の容器」と読まれる
-- 次の一手: Android のブリッジが `AccessibilityNodeInfo.CollectionInfo`(行数・列数。RecyclerView の LinearLayoutManager・Compose の LazyRow が申告する)を木へ載せ、それで軸が言える容器だけ、軸の合わない探索の払いを撃たずに断る。先に CMP・RN・View の各 SUT で何を申告するかをブリッジに足して測る(ブリッジの版上げを伴う)
-- 検証の所要(2026-12-04): MCP で再現と軌跡の計算 約10分・コーパスの反例の走査(`directChildrenFlow` を Python で写して 55 件に当てる)約10分
-- 追記(探索 2026-12-04): 逆向きの形(探索 2026-12-04): 枠なしの横の探索の払いが縦の一覧の行を押す形が E2E-CMP・View・RN の Android で再現した(OI-435 の追記①②)。r2-phys の `tap(scroll: .down)` が一覧の直下に横のカルーセルがある画面で枠の有無で割れる(実機の Flutter の飛び越し = DR-263)にも関わる可能性がある。
 
 ### OI-504 RN の Android で、確認ダイアログ(戻るの横取り)を開いたままの背面のボタンへの tap、ドロワーの暗幕「Close drawer」への tap が ✅ のまま効かない
 - 状態: 再現済み
@@ -363,26 +348,6 @@
 - 2026-11-26(記述の訂正): CMP の文字のボタンは同じ文字の子(`staticText`)を持つので、11/3 の `sameLabelTextDescendant`(V5)で子の枠を読む = 縁で切れた CMP のボタンは赤になる(実例: 11/26 の sut-ec-mobile の `#btn_save`(xcuitest)・11/22 の `#btn_logout`(inapp-boost)が notRendered の赤)。材料が無いのは文字の子を持たないボタン = SwiftUI・Flutter(11/26 の in-app のダンプで Flutter のボタンは子に文字が無くラベルが自分に畳まれる)と CMP のアイコンのボタン(描かれない説明文 = 読まないのが正しい)
 - 検証の所要(11/26): コードと既存の観測の突き合わせ 約5分
 
-### OI-408 Android の View・CMP で、ボトムシートを開いたままの `scrollToTop()` が画面中央からの払いに落ちてシートを閉じ、注記なしの ✅
-- 状態: 再現済み
-- 確認: 5913887e4(2026-11-29)
-- 属性: 木に材料なし
-- 運用: 回避可 — シートの中を送るときは `scrollFrame:` でシートの一覧を名指す(付ければ閉じない 3/3)
-- 優先度: 高 — 注記なしで画面の状態を変える(後続の検証が無ければ緑)
-
-出典: 探索的テスト(2026-11-29・版 5913887e4・`_work/explore-20261129/`)の r2-aultra F1・r3-alocal M2(原因の測定と補足)
-- 観測: E2EX の `#nav_sheet` → `#btn_open_sheet` の直後の `scrollToTop()` が 1.7〜2.3 秒・✅・notes 無しでシートが閉じ、`exist("#txt_sheet_title")` が赤(M1Ultra Emu の View 2/2・CMP 2/2・Flutter 0/2・RN 0/1。`scrollDown ×3` の後でも View・CMP は同じ。`scrollDown(repeat:3)` だけならシートは残る)。手元 Emu-02 の View で同じ形(r3-alocal)
-- 原因(観測): `executeDirectScrollToEdge`(`StepExecutor+DirectActions.swift:196〜`)の容器は `scrollContainerElement`(`StepExecutor+ScrollFrame.swift:343-371`)で決まり、未指定なら「scrollable で枠が画面の中心点を含む」(:357-358)。View のシートの一覧 `#recycler_sheet_rows`(48,1776 1184x960)・CMP(上端 約 1620)は画面の中央 y=1428 を含まず nil → `declaredAtEdge`(:375)も使えず、`scrollPath(intent:.edge)` が path の無い払い(ブリッジ既定の画面中央の指)を撃つ。中央は全面の押せる暗幕 `#touch_outside`(0,0 1280x2856)の上 = シートが閉じる。Flutter(一覧の上端 1157)・RN(1214)は中央を含むので閉じない。対照(MCP の `ft_swipe finger:down`・clearAppData から毎回): scrollFrame 無しは 3/3 で閉じ、`scrollFrame:"#recycler_sheet_rows"` は 3/3 で残る。known_caveats(`known_caveats_ja.md:351`)の「Android の scrollToTop は a11y の scroll 操作で送るので端を越えた引っ張りにならない」は、容器が決まったときだけ成り立つ
-- 直し方の案: (a) 容器が決まらず、払いの始点(画面中央)が全面を覆う押せる要素(暗幕)の上なら撃たず、「中の一覧を scrollFrame: で名指す」と断る (b) 撃ったまま、手前の覆いが消えた事実を注記する(合否は変えない) (c) known_caveats の前提を「容器が決まったとき」に直すだけ
-- **おすすめ**: (a) + (c) — 撃つ前に幾何で分かり(名前の一致に頼らない = DR-3)、撃つと閉じたシートは戻せない。始点を容器へ寄せる案(OI-58 の「3度目は無い」)には当たらない。同じ型は枠なしの scrollUp / swipe にも当たるので、判定は払いの経路の共通の段に置く
-- 決定(2026-11-29): (a)+(c) を採る(ユーザーの委任「判断が必要なものはおすすめで」)。DR-249。
-- 検証の所要: 項目ごとの時間は所見に無い(3周 × 約1時間の探索の中で測った)
-- 直し(2026-11-29・未コミットの作業ツリー・DR-249): 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら撃たずに断る。デバイスで View は 3/3 で断り・`scrollFrame: "#recycler_sheet_rows"` で 3/3 緑。**CMP の Android は効いていない**(3/3 で ✅ のままシートが閉じる。`#list_sheet` は木に無い)= CMP の暗幕が clickable を申告していないか中央に別の要素がある(推測・木は見ていない)(`_work/explore-20261129/verify/`)。回帰で「画面中央で判定すると、シートの中の一覧へ届く探索の払いまで断る」退行を出し、始点をブリッジ既定の点(縦 0.7/0.3・端送りは中央)に直した(E2EX-Android のボトムシート 3/3 緑)
-- 再発(4周目・版 cec0cba12・r4-alocal F2): 手元 Emu-01 の E2EX-CMP で `scrollDown` ×2 → `swipe(.up)` → `scrollToTop()` が ✅(2.23s・注記なし)でシートが閉じる(`sheet=dismissed`・1/1)= CMP の Android は効いていないまま。同じ手順の View(Emu-02)は断る(1/1)・Flutter は注記つきの ✅ でシートが残る。CMP の失敗時の木は別の画面で、暗幕が clickable として出ているかは確かめていない
-- 横向きの縮んだシート・Flutter の全画面ダイアログでこの断りが正当な払いを断ったので、4周目に断りから注記に戻した(DR-249 の見直し)
-- 2026-11-29 の4周目の見直し: 暗幕の断り(DR-249)は正当な払いまで断ったので注記に戻した。View のボトムシートを開いたままの枠なしの `scrollToTop()` は撃たれ、「the swipe started on #touch_outside — a full-screen touchable …」の注記が付く(2/2)。シートが閉じること自体は防がない(`_work/explore-20261129/verify3/`・`verify4/`)
-- CMP の木の測定(2026-11-29 夜・手元 Emu-03・E2EX-CMP の Android・`fleetest snapshot`): シートを開いた木に**全面を覆う押せる要素(暗幕)が無い**。載るのはシートの面 `clickable "シートを閉じる" (0,1488 1280x1368)`・ドラッグハンドル `clickable (568,1428 144x144)`・シートの一覧 `other scroll (48,1836 1184x960)` 等だけで、裏の画面の要素も載らない。端送りの始点(画面中央 640,1428)はドラッグハンドルの上端に重なる = 「始点が全面の押せる要素の上」を木から言えないので、CMP では暗幕の注記(DR-249 の見直し)の材料が無い。始点を一覧へ寄せる案は OI-58 で不採用。View の分は注記で済んでいる(4周目)。属性を「木に材料なし」へ移す(次の一手(2026-12-04 の精査(コードの読み)で訂正): 「暗幕が木に出る版が来たら」は来ない — Compose は覆われていない領域へ暗幕の枠を縮めるので原理的に木に出ない。材料の候補は Android ブリッジが `stateActions`(expand / collapse / dismiss。Material の BottomSheetBehavior と Compose M3 のシートが申告)を木へ載せること(ブリッジの版上げ))
-
 ### OI-411 xcuitest モードの SwiftUI の横のカルーセルを scrollFrame にした縦の探索で、失敗文が容器の軸を言わない(inapp-boost・RN は言う)
 - 状態: 再現済み
 - 確認: 5913887e4(2026-11-29)
@@ -412,11 +377,12 @@
 出典: 探索的テスト(2026-11-29 の4周目・版 cec0cba12・`_work/explore-20261129/`)の r4-amax F2・r4-alocal F4
 - 観測①(ダイアログ・r4-amax F2): M1Max emulator-5554 の E2E-Android「ダイアログ」で `#btn_show_dialog` の後の `scrollDown()`(✅・注記なし)→ `scrollUp()`(✅ +「nothing moved」)→ `exist("#txt_dialog_title")` が赤・木は `dialog=none`(OK もキャンセルも押されていない = 外側の操作で閉じた)(2/2。`scrollToBottom()` → `scrollToTop()` も 1/1)。E2E-CMP は scrollDown → scrollUp が 1/1 で同じ赤・scrollToBottom → scrollToTop は緑。MCP の `ft_swipe`(up・セレクタなし)1本でも View・CMP は閉じ、Flutter・RN は残る。Android の AlertDialog は窓の外のタッチの離しで閉じる(人の同じ払いでも閉じる)= SUT の性質が大きく、ツール側の論点は「前面にあったダイアログが消えた」を注記しないこと。始点が暗幕の上だったか・どちらの払いで閉じたかは未測定
 - 観測②(半分のプレーヤーシート・r4-alocal F4): 手元 Emu-01 の E2EY-CMP で `#nav_player` → `#txt_mini_title`(sheet=half)→ `scrollDown` ×2 ✅ → `scrollUp`(✅・1.15s・注記なし)→ `exist("#txt_player_title")` が赤・失敗時の木は `sheet=collapsed`(4/4)。View・Flutter の同じ流れは緑(シートは半分のまま)。scrollUp の始点・その点の下の要素は見ていない。`scrollDown` ×2 の後の状態が畳みに効いた可能性もある(単独の scrollUp かは未確認)
-- 関係: DR-249 の断りは木に全面の押せる暗幕があるときだけ(OI-408)。暗幕が木に無い形の材料の無さは OI-170・OI-172 と同じ系統
+- 関係: DR-249 の断りは木に全面の押せる暗幕があるときだけ。暗幕が木に無い形の材料の無さは OI-170・OI-172 と同じ系統
 - 次の一手: 払いの始点とその点の下の要素を trace に残して採り、払いの前後の木で前面のダイアログ・シートの要素が消えた(状態の文字が変わった)ことを注記の材料にできるかを既存の SUT で確かめる
 - 検証の所要: 項目ごとの時間は所見に無い(4周目 = 約55分の探索の中で測った)
 - 測定と直し(2026-11-30 未明・手元 Emu・`fleetest snapshot` と dumpsys): ダイアログが前面のとき Android の木はダイアログの窓だけ(E2E-Android: 根 = 80,1274 1120x391)で、枠なしの上向きの払いの既定の始点(縦 0.7 = y 1999)は木の全要素を囲む矩形の外。dumpsys にも自分の `ty=APPLICATION` の窓が出る。注記の条件を木の幾何だけで決めた(`ScrollStartCover.startsOutsideFloatingWindow` = 囲む矩形が画面の幅に届かない・始点がその外・キーボードなし)。固定コーパスの Android 25 画面で当たるのはダイアログとメニューの2画面だけ(幅いっぱいの WebView の穴・キーボードで縮んだ窓は当たらない = `FloatingWindowSwipeStartTests`)。デバイス: E2E-Android と E2E-CMP のダイアログを開いたままの `scrollDown()` に「the swipe started outside the window in front …」が付き、普通のスクロール画面には付かない(各 1/1)。残りは半分のシート(観測②)= 窓が幅いっぱいで囲む矩形の材料にならない。属性を「木に材料なし」だけへ
 
+- 追記(2026-12-05・ブリッジ 163): 枠なしの払いの始点が状態を変える操作(`stateActions`)を申告する要素の上なら注記するようにした(CMP のシートの取っ手・View のシートの面・Flutter の暗幕)。観測②(E2EY-CMP の半分のプレーヤーシートへの `scrollUp`)の始点(縦 0.3 = y 857)は申告する取っ手(568,2592)の上ではないので、この注記は付かない = 観測②は残る
 ### OI-448 xcuitest モードで、型だけの `withScrollRight(scrollFrame: ".scrollView")` が払う軸に送れない枠を選び別の棚を送って赤(RN・CMP の iOS の入れ子。inapp-boost は解消)
 - 状態: 再現済み
 - 確認: f8c23bbc6 + 作業ツリー(2026-11-30)
@@ -463,21 +429,6 @@
 - 未観測: ツールが「見えていない」を知る材料が木に在るか(Android の `visibleToUser` 等)。ブリッジが申告する欄
 - 次の一手(2026-12-04 の精査(コードの読み)で訂正): 当初の「Android のブリッジが `isVisibleToUser`(または不透明度)を木へ載せる」は効かない — Flutter の Android 埋め込みは `setVisibleToUser(true)` を無条件に呼び、FlexibleSpaceBar は不透明度 0 でもセマンティクスを残すので、どちらにも出ない。残る道は OCR の門を広げる(描かれていないことを画素で読む。ユーザー判断)
 - 2026-12-04: docs/framework-differences.md FD-5.1 の「残っている制約」へ1行足した
-
-### OI-498 Android の横向きで、「前面のウィンドウ(ダイアログかメニュー)の外から始めた」の注記が、ダイアログの無い画面で出る
-- 状態: 再現済み
-- 確認: fc21726d9(2026-12-03)
-- 属性: 木に材料なし
-- 運用: 合否に響かない — 注記だけ
-- 優先度: 低 — 注記
-
-出典: 探索 2026-12-03 の r1-amax F3・r2-amax(DSL 2/2)
-- 観測: E2EY-CMP の Android の「折りたたみヘッダとタブ」を横向きにして `scrollDown()` → 「ok (the swipe started outside the window in front (a dialog or menu smaller than the screen); …)」(MCP 3/3・DSL 2/2)。dumpsys の可視の窓は ScreenDecorOverlay・Taskbar・StatusBar とアプリの MainActivity。縦向き・View 版は出ない
-- 未観測: 判定の入力(どの窓を「前面の窓」と読んだか)
-- 測定(2026-12-04・手元 Pixel 10 Pro(Android 17)-01・DSL 1/1・判定の入力の記録つき + MCP で木): trace の `floating-window-start` は `bounds 168,180 882x732`・`screen 0,0 2856x1280`・`start 1428,896`。同じ画面の横向きの木(ft_rotate)は戻る・題・結果の文字・見出し・フォローの 8 要素だけで、全部が左の 168〜1050px に収まる(縦向きで木にあるタブ・投稿の一覧は、横向きでは見出しが高さを占めて画面の外 = 木から消える)。= 原因を観測: 判定(`ScrollStartCover.startsOutsideFloatingWindow`)は「木の全要素を囲む枠が画面の幅に届かない = 前面の浮いた窓」と読むが、全幅の要素が木に1つも残らない画面(左寄せの文字だけ)でも同じ形になる
-- 木で直さない理由(MN-108): 囲む枠の位置・大きさ(中央にあるか等)で本物のダイアログと分けるのは形の当て推量で、別の画面で外れる
-- 次の一手(要る材料): Android のブリッジが前面の窓の枠(`AccessibilityWindowInfo.getBoundsInScreen`)を申告し、判定はその枠が画面より小さいときだけ言う。ブリッジの版を上げる変更
-- 検証の所要(2026-12-04): 1 シナリオのデバイス実行と MCP の木・約 3 分
 
 ### OI-502 横向きの CMP のメニューの最下項目への tap が ✅ なのに選ばれない(iPhone SE3 の実機の xcuitest モード。inapp-boost と Android は選べる)
 - 状態: 再現済み

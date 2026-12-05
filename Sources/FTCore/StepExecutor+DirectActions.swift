@@ -135,6 +135,10 @@ extension StepExecutor {
         var step = await scrollFrameFromXCUITestTree(step, inApp: settledBefore.snapshot,
                                                     vertical: direction == .up || direction == .down, phase: &phase)
         var latest: SnapshotResponse? = settledBefore.snapshot
+        // 名指しの容器が申告で別の軸にしか動かないなら1本も撃たずに断る(撃つと項目を押す)
+        if let refusal = Self.declaredOtherAxisRefusal(step: step, in: settledBefore.snapshot, vertical: direction == .up || direction == .down) {
+            return StepOutcome(status: .failed("swipe not sent: " + refusal))  // 経路の分類が無い = failureKind は省く(DR-1)
+        }
         for _ in 0..<times {
             // **明示 scrollFrame が解決できないなら、ここで打ち切る(1本も振らない)**。
             // 黙って全画面スワイプへ退化させない(runScrollSearch の fail-fast と同じ理由)
@@ -272,6 +276,14 @@ extension StepExecutor {
             step = await scrollFrameFromXCUITestTree(step, inApp: first.snapshot,
                                                     vertical: direction == .up || direction == .down, phase: &phase)
         }
+        // 名指しの容器が申告で別の軸にしか動かないなら撃たずに断る(scroll と同じ。申告の端の近道が別の軸の汎用の申告を端と読んで緑にもしない)。読みは1周目へ持ち越す
+        if limit > 0, step.scrollFrame != nil || step.scrollFrameRect != nil {
+            if carried == nil { carried = try await settledSignature(phase: &phase) }
+            let first = carried!
+            if let refusal = Self.declaredOtherAxisRefusal(step: step, in: first.snapshot, vertical: vertical) {
+                return StepOutcome(status: .failed("swipe not sent: " + refusal))  // 経路の分類が無い = failureKind は省く(DR-1)
+            }
+        }
         for _ in 0..<limit {
             let settled: (signature: String, snapshot: SnapshotResponse, settled: Bool, changed: Bool)
             if let carried {
@@ -352,8 +364,8 @@ extension StepExecutor {
             // 確認の1本を送ると引っ張り更新に化ける実測があるため、送る前に分かるものは送らない)。
             // 容器を一意に決められない・申告が無い(iOS・旧ブリッジ)ときは nil のままなので
             // 今までどおり撃って確かめる
-            let scrollingElement = Self.scrollContainerElement(step: step, in: settled.snapshot, vertical: vertical)
-            if Self.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
+            let scrollingElement = DeclaredScrollEdge.scrollContainerElement(step: step, in: settled.snapshot, vertical: vertical)
+            if DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
                 reachedEdge = true
                 edgeFromDeclarationOnly = true
                 break
@@ -382,7 +394,7 @@ extension StepExecutor {
             // 端送りの Android は a11y の操作で先に送るが、反転一覧はその向きも鏡映で、最新の端から scrollToTop が
             // 居る側へ送って「動かない = 端」と ✅ にした(60周目 amax F2)。指の払いは見た目どおりに効く(scrollUp は 4/4 で動いた)
             if isAndroid, let element = scrollingElement,
-               Self.rowsRunAgainstAxis(of: element, in: settled.snapshot, vertical: vertical),
+               DeclaredScrollEdge.rowsRunAgainstAxis(of: element, in: settled.snapshot, vertical: vertical),
                let stroke = path ?? ScrollGeometry.flickPath(
                     container: element.frame, viewport: settled.snapshot.screen, kind: FlickKind.edge(for: direction),
                     startMarginRatio: FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: vertical)) {
@@ -515,7 +527,7 @@ extension StepExecutor {
                 // `.scrollView` が全画面の縦の容器に当たったページャへの横の flick が、動かないのに注記なしの ✅ だった(xcuitest モードは注記が出る)。
                 // 中身の並びは in-app の木の同じ枠の容器で見る(払う前の門で同じ枠の scrollable があると確かめ済み)
                 if scrollFrameViaXCUITestTreeThisStep != nil, pendingScrollFrameNote == nil,
-                   let inApp = Self.scrollContainerElement(step: step, in: snapshot) {
+                   let inApp = DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot) {
                     pendingScrollFrameNote = Self.scrollFrameOtherAxisNote(inApp, in: snapshot, vertical: kind.isVertical)
                 }
             } else if let locator = step.scrollFrame {
@@ -540,6 +552,10 @@ extension StepExecutor {
                     .notFound,
                     Self.scrollFrameFailFastMessage(step, action: "flick", swipes: 0,
                                                     typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot))))
+            }
+            // 名指しの容器が申告で別の軸にしか動かないなら撃たずに断る(scroll と同じ。撃つと項目を押す)
+            if let refusal = Self.declaredOtherAxisRefusal(step: step, in: snapshot, vertical: kind.isVertical) {
+                return StepOutcome(status: .failed("flick not sent: " + refusal))
             }
             if let container {
                 path = ScrollGeometry.flickPath(
@@ -601,15 +617,14 @@ extension StepExecutor {
             pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
         } else if ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.outsideWindowNote()
-            // 判定の入力(木の全要素の外接矩形・画面・始点)を残す(測る口: OI-498 = 横向きのダイアログの無い画面で出る)
-            let frames = snapshot.elements.map(\.frame).filter { $0.width > 0 && $0.height > 0 }
-            let minX = frames.map(\.x).min() ?? 0, minY = frames.map(\.y).min() ?? 0
-            let bounds = FTRect(x: minX, y: minY, width: (frames.map { $0.x + $0.width }.max() ?? 0) - minX,
-                                height: (frames.map { $0.y + $0.height }.max() ?? 0) - minY)
+            // 判定の入力(申告された前面の窓の枠・画面・始点)を残す(測る口)
             trace(.floatingWindowStart, facts: [
-                "bounds": StepTraceFormat.frame(bounds), "screen": StepTraceFormat.frame(snapshot.screen),
+                "window": StepTraceFormat.frame(snapshot.activeWindowFrame), "screen": StepTraceFormat.frame(snapshot.screen),
                 "start": "\(StepTraceFormat.number(start.x.rounded())),\(StepTraceFormat.number(start.y.rounded()))",
             ])
+        } else if let changing = ScrollStartCover.stateChangingElement(in: snapshot, at: start) {
+            pendingScrollFrameNote = ScrollStartCover.stateChangeNote(name: TapTargetGeometry.describe(changing),
+                                                                      actions: changing.stateActions ?? [])
         } else if finger == .left || finger == .right,
                   let row = ScrollStartCover.rowUnderHorizontalStart(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.rowTapNote(name: TapTargetGeometry.describe(row))

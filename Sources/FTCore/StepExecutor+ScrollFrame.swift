@@ -199,6 +199,30 @@ extension StepExecutor {
         return .failed(message + " (note: " + fact.note + ")")
     }
 
+    /// 名指しの容器(`scrollFrame:`)がブリッジの申告で払う軸と別の軸にしか動かないなら、撃たずに断る文(`ContainerGeometry.declaresOnlyOtherAxis`)。
+    /// 撃つと指が容器の高さの中で項目の上から出ず、Android の View・CMP・RN はその項目の click にする(E2E の横のカルーセルの項目が選ばれた)。
+    /// 申告の無い容器(iOS・in-app)・枠なしは nil = 従来どおり撃つ
+    static func declaredOtherAxisRefusal(step: FlowStep, in snapshot: SnapshotResponse, vertical: Bool) -> String? {
+        guard let container = DeclaredScrollEdge.namedContainerOnOtherAxis(step: step, in: snapshot, vertical: vertical) else { return nil }
+        let argument = step.action == "scrollTo" ? "direction" : "scroll"
+        let along = vertical ? "horizontally" : "vertically", across = vertical ? "vertical" : "horizontal"
+        return "the scrollFrame \(TapTargetGeometry.describe(container)) reports it scrolls only \(along),"
+            + " and a \(across) swipe inside it can press one of its items — "
+            + (step.locator == nil ? "swipe it \(along)" : "search along its own axis with \(argument): \(vertical ? ".left / .right" : ".up / .down")")
+            + ", or name the area that scrolls \(vertical ? "vertically" : "horizontally") with scrollFrame:"
+    }
+
+    /// 探索の断り(`declaredOtherAxisRefusal`)。最初の読みで何も撃つ前に呼ぶ。対象を探していない = `searchStoppedWithoutLooking`
+    /// (select の空要素・notFound の記録・notExist の緑にしない)
+    func declaredOtherAxisStop(step: FlowStep, in snapshot: SnapshotResponse, vertical: Bool, viaXCUITest: Bool) -> ScrollSearchResult? {
+        guard let refusal = Self.declaredOtherAxisRefusal(step: step, in: snapshot, vertical: vertical) else { return nil }
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: 0, swipes: 0)
+        stopped.scrollFrameOtherAxis = true
+        stopped.refusedOtherAxis = true
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — no swipe was sent: \(refusal)"
+        return stopped
+    }
+
     /// 指定した `scrollFrame` が払う軸と違う軸にしか動かないときの注記(flick 用。申告か直下の子の並びで言えるときだけ)
     static func scrollFrameOtherAxisNote(_ frame: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> String? {
         guard ContainerGeometry.runsOtherAxis(frame, in: snapshot.elements, vertical: vertical) else { return nil }
@@ -283,7 +307,7 @@ extension StepExecutor {
         // E2EY-RN の半分のシートで、型だけの `.scrollView` が先頭のシートの裏の本文の一覧(0,168 402x672)に当たり、始点 y≈740 が
         // シート(568〜)の上に落ちて一覧が動かなかった。下部 chrome の床は外す前の窓で決める(外した下端はタブバーではない)
         // 層の下端が「画面の下端に届く」は下端のシステムバーを除いた見えている帯で見る(バーの分だけ届かないミニプレーヤーを外す)
-        let reach = Self.scrollContainerElement(step: step, in: snapshot, vertical: vertical).map {
+        let reach = DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: vertical).map {
             DragStartFrontLayer.visibleViewport(
                 viewport, target: $0, in: snapshot.elements, paintOrderIsReal: paintOrderIsReal(snapshot.elements),
                 systemBottomBand: DragStartFrontLayer.bottomSystemBand(
@@ -468,82 +492,6 @@ extension StepExecutor {
         return onAxis.filter { visibleArea($0) > 0 }.max { visibleArea($0) < visibleArea($1) }
     }
 
-    /// `scrollContainer` と同じ解決規則で、rect ではなく**この swipe が当たる要素そのもの**を返す
-    /// (`ElementInfo.scrollActions` を読むため。scrollToEdge の空振り回避に使う)。
-    /// **未指定(scrollFrame も rect も無い)は、画面に scrollable がちょうど1つのときだけ確定**
-    /// (2つ以上・0個は「どれに当たるか分からない」ので nil = 呼び手は今までどおり撃って確かめる)
-    /// `vertical`(払う軸)を渡すと、**軸の違う向きだけを申告した容器を外す**(同じ枠に横のページャと縦の一覧が
-    /// 重なる画面で、ページャの申告「forward・right」を縦の端と読み、scrollToTop が1本も払わずに終わった。
-    /// E2EY-CMP の折りたたみヘッダ)。軸を申告しない容器(nil・汎用の backward/forward だけ)は残す。
-    /// 同期相手: AndroidRunner の BridgeRouter.smallestScrollableOnAxis(あちらは軸の分からない容器も外す)
-    static func scrollContainerElement(step: FlowStep, in snapshot: SnapshotResponse,
-                                       vertical: Bool? = nil) -> ElementInfo? {
-        if let rect = step.scrollFrameRect {
-            return snapshot.elements.first { $0.scrollable == true && ContainerGeometry.sameFrame($0.frame, rect) }
-        }
-        if let locator = step.scrollFrame {
-            // 払う軸が決まっている呼び手は、軸に送れる一致へ移る(`scrollContainer` と同じ解決)
-            return vertical.map { ScrollFrameResolution.resolve(locator, in: snapshot, vertical: $0) }
-                ?? ScrollFrameResolution.resolve(locator, in: snapshot)
-        }
-        // 未指定はブリッジが払う画面中央の下の容器。**入れ子(SwipeRefreshLayout の中の RecyclerView 等)は
-        // 最小のもの**を採る(「ちょうど1つのときだけ」だと入れ子で常に nil になり、引っ張って更新の一覧で
-        // 端の確認の送りが更新を撃っていた)。`edgeContentRegion` と同じ規則
-        let screen = snapshot.screen
-        return snapshot.elements
-            .filter { element in
-                element.scrollable == true
-                    && element.frame.containsClosed(x: screen.centerX, y: screen.centerY)
-                    && !(vertical.map { ScrollActionsAxis.declaresOnlyOtherAxis(element.scrollActions, vertical: $0) } ?? false)
-            }
-            .min { a, b in
-                let areaA = a.frame.width * a.frame.height, areaB = b.frame.width * b.frame.height
-                if areaA != areaB { return areaA < areaB }
-                // **同じ大きさなら払う軸の向きを申告している容器を採る**(RN の collapsible-tab-view: 同じ枠に
-                // 汎用の forward だけの容器が2つと up/down を申告する一覧。先頭を採ると縦の端と読み、
-                // scrollToTop が1本も払わずに終わった)
-                guard let vertical else { return false }
-                return ScrollActionsAxis.declares(a.scrollActions, vertical: vertical)
-                    && !ScrollActionsAxis.declares(b.scrollActions, vertical: vertical)
-            }
-    }
-
-    /// 払う前の木の申告から、`finger` へ送る払いが**既に効果が無い**と言えるか(scrollToEdge と、探索の上端の近道 `searchStartsAtDeclaredTop` が使う。行が降順の容器はここで外す = 反転チャット)。
-    /// 容器を一意に決められない・申告が無い(iOS・旧ブリッジ)ときは false = 従来どおり撃って確かめる
-    static func declaredAtEdge(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {
-        let vertical = finger == .up || finger == .down
-        guard let element = scrollContainerElement(step: step, in: snapshot, vertical: vertical) else { return false }
-        // **行が読みの逆順(preorder で y / x が降順)に並ぶ容器の申告は信じない** = 撃って確かめる側へ戻す。
-        // RN の反転一覧(FlatList inverted)は申告が上下鏡映で、最新の端を「上端」と読んで scrollToTop が1本も払わずに ✅ だった
-        // (60周目 amax F2・12/12)。CMP の reverseLayout も降順だが申告は正しい = 木で見分けられない(OI-163)ので、
-        // 両方とも近道を使わない(代償は端の確かめの1本)
-        if rowsRunAgainstAxis(of: element, in: snapshot, vertical: vertical) { return false }
-        guard ScrollActionAvailability.atEdge(
-            container: element,
-            enclosing: enclosingScrollables(of: element, step: step, in: snapshot),
-            forSwipe: finger) else { return false }
-        return !nestedScrollableMoves(inside: element, in: snapshot, finger: finger, vertical: vertical)
-    }
-
-    /// **探索を1本も払わずに上端で止めてよいか**(上端で払うと引っ張って更新が走る): Android で先頭側へ探す(指が下 = `scroll: .up`)最初の読みで、容器が端と申告し
-    /// (`declaredAtEdge`)、行が読みの順に軸に沿って並ぶ(`ContainerGeometry.rowOrigins` が狭義に増える3行以上)とき。上端で払うと引っ張って更新が走る
-    /// (Android の 4 SUT で 14/14)。反転チャット(申告が上下鏡映・行は降順)は `declaredAtEdge` が外す。昇順の検査が外すのは順の分からない容器(行が2つ以下・
-    /// 増減が混じる = 降順の検査を素通りする)・iOS(申告の材料が違う・上端は `EdgeProbe`)・末尾側(払っても副作用が無い)は従来どおり払って確かめる
-    static func searchStartsAtDeclaredTop(isAndroid: Bool, step: FlowStep, in snapshot: SnapshotResponse,
-                                          finger: FTSwipeDirection) -> Bool {
-        // 間引かれた木(載っていない行がありうる)・キーボード(閉じて読み直す救済)は払う側へ。待ち(step.timeout)は呼び手が払わずに読み直す
-        guard isAndroid, finger == .down, snapshot.truncatedCount == 0, !KeyboardWait.isShown(snapshot),
-              declaredAtEdge(step: step, in: snapshot, finger: finger),
-              let container = scrollContainerElement(step: step, in: snapshot, vertical: true),
-              // 同じ軸に容器が複数ある画面は使わない(他の容器を探さずに「無い」と言わない)。数えた唯一の容器が判定した容器と同じこと
-              step.scrollFrame != nil || step.scrollFrameRect != nil
-                || ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: true).map({ ContainerGeometry.sameFrame($0.frame, container.frame) }) == true
-        else { return false }
-        return ContainerGeometry.rowOrigins(of: container, in: snapshot, vertical: true).map { origins in
-            zip(origins, origins.dropFirst()).allSatisfy { $0 < $1 }
-        } ?? false
-    }
-
     /// 申告の上端で払わずに止めた探索の結果(`searchStartsAtDeclaredTop`)。1本も払っていない = 「動かなかった」とは言わない
     func declaredTopStop(step: FlowStep, snapshot: SnapshotResponse, viaXCUITest: Bool) -> ScrollSearchResult {
         var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: 0, swipes: 0, stoppedUnmoving: true)
@@ -551,22 +499,27 @@ extension StepExecutor {
         result.searchedVertically = true
         // 判定した容器を「送った容器」として渡す(入れ子の内側を別の容器に数えない)
         recordSameAxisAreas(&result, step: step, snapshot: snapshot, vertical: true,
-                            swept: Self.scrollContainerElement(step: step, in: snapshot, vertical: true)?.frame)
+                            swept: DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: true)?.frame)
         return result
     }
 
     /// 申告の上端で、待ち(waitSeconds・exist 等の既定の待ち。scrollTo は書いたときだけ)が尽きるまで払わずに読み直す(動かない探索の予算の
-    /// 待ちと同じ間隔)。nil = 木が最初の読みから変わった(遅れて載る行・ダイアログ・前面の交代・間引き・キーボード)= 探索の次の周回で読み直す。
+    /// 待ちと同じ間隔)。nil = 木が最初の読みから変わった(容器の中の変化・対象の一致が現れた・前面の交代・間引き・キーボード)=
+    /// 探索の次の周回で解決からやり直し、まだ払っていなければ近道も判定し直す(呼び手は払いの周回に数えない)。
+    /// 比べるのは容器の中だけ(容器の外の時計・進捗で周回をやり直さない)+ **対象の一致が現れたか**(容器の外 = ツールバーに遅れて現れた
+    /// 対象を待ちの間に解決する。一致の数え方は `LocatorResolver.candidates`。採るかは周回の解決が決める)。
     /// **変化の扱いはここで持たない**(割り込みを閉じる・前面の確かめ・解決は探索のループが読みごとにやる)。変わらないまま尽きたら止める
     func declaredTopWaitOrStop(step: FlowStep, first: SnapshotResponse, since searchStart: ContinuousClock.Instant, viaXCUITest: Bool,
                                phase: inout PhaseAccumulator) async throws -> ScrollSearchResult? {
         let clock = ContinuousClock()
-        // 比べるのは容器の中だけ(容器の外の時計・インジケーターで読み直しをやり直さない = 探索のループの比べ方と同じ)
-        let region = Self.scrollContainerElement(step: step, in: first, vertical: true)?.frame
+        let region = DeclaredScrollEdge.scrollContainerElement(step: step, in: first, vertical: true)?.frame
         func contentPrint(_ snapshot: SnapshotResponse) -> Int {
             StaleFrameDetector.treeFingerprint(of: snapshot.elements.filter { e in region.map { ScrollGeometry.intersection(e.frame, $0) != nil } ?? true })
         }
-        let firstPrint = contentPrint(first)
+        func matchCount(_ snapshot: SnapshotResponse) -> [Int] {  // 代替セレクタ(fallbacks)も1つずつ数える = どれかが現れたら戻す(近道は対象が木に無いときだけ = 最初はどれも 0)
+            ([step.locator].compactMap { $0 } + (step.fallbacks ?? [])).map { LocatorResolver.candidates($0, elements: snapshot.elements)?.count ?? 0 }
+        }
+        let firstPrint = contentPrint(first), firstMatches = matchCount(first)
         var composeSeen = ElementRenderer.containsCompose(first.elements)  // Compose の遅れはキャッシュを迂回して読む(他の待ちと同じ)
         while let budget = step.timeout, clock.now - searchStart < .seconds(budget) {
             let waitStart = clock.now
@@ -578,7 +531,7 @@ extension StepExecutor {
             composeSeen = composeSeen || ElementRenderer.containsCompose(snapshot.elements)
             if snapshot.sessionBundleID != first.sessionBundleID || snapshot.truncatedCount != first.truncatedCount
                 || KeyboardWait.isShown(snapshot) != KeyboardWait.isShown(first)
-                || contentPrint(snapshot) != firstPrint { return nil }
+                || contentPrint(snapshot) != firstPrint || matchCount(snapshot) != firstMatches { return nil }
         }
         return declaredTopStop(step: step, snapshot: first, viaXCUITest: viaXCUITest)
     }
@@ -588,50 +541,6 @@ extension StepExecutor {
         " (no swipe was sent: the scroll area reports it is already at its top;"
             + " the opposite direction was not searched — if the element is on that side, search with"
             + " \(step.action == "scrollTo" ? "direction" : "scroll"): .\(finger.rawValue))"
-    }
-
-    /// 容器のすぐ下の段の行(枠のあるもの・3つ以上)の起点が、preorder で払う軸に沿って狭義に減っていくか
-    static func rowsRunAgainstAxis(of container: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> Bool {
-        ContainerGeometry.rowOrigins(of: container, in: snapshot, vertical: vertical).map { o in zip(o, o.dropFirst()).allSatisfy { $0 > $1 } } ?? false
-    }
-
-    /// 端と申告した容器の**内側**に、同じ列(縦の送りなら容器の中央の x を含む)で同じ軸の、その向きへ送れると申告する
-    /// scrollable があるか。あれば端ではない: 外側の ScrollView が [forward] だけでも、バーが戻った後の内側の一覧は
-    /// backward を持ち、ブリッジの /scrollAction はその一覧を送る(11/4 の探索 = 12周目の所見 ⑧。同期相手: AndroidRunner の
-    /// BridgeRouter.nestedSenderInColumn)。軸は向きの名前(up/down・left/right)か子の並び(`ContainerGeometry.directChildrenFlow`)で
-    /// 決まるものだけ数え、決まらない内側は数えない(分からないものを「送れる」の根拠にしない)
-    static func nestedScrollableMoves(inside container: ElementInfo, in snapshot: SnapshotResponse,
-                                      finger: FTSwipeDirection, vertical: Bool) -> Bool {
-        guard let start = snapshot.elements.firstIndex(where: { $0.ref == container.ref }) else { return false }
-        let column = vertical ? container.frame.x + container.frame.width / 2 : container.frame.y + container.frame.height / 2
-        for candidate in snapshot.elements[(start + 1)...] {
-            guard candidate.depth > container.depth else { break }
-            guard candidate.scrollable == true, let actions = candidate.scrollActions,
-                  !ScrollActionAvailability.atEdge(scrollActions: actions, forSwipe: finger) else { continue }
-            let lo = vertical ? candidate.frame.x : candidate.frame.y
-            let hi = lo + (vertical ? candidate.frame.width : candidate.frame.height)
-            guard column >= lo, column < hi else { continue }
-            let named = actions.contains { vertical ? ($0 == "up" || $0 == "down") : ($0 == "left" || $0 == "right") }
-            // 並びは**直接の子**(preorder で一段深い要素)だけで見る。枠の中の全要素で見ると、一覧の上に浮かぶ FAB や
-            // 下のバーまで数えて列が揃わず nil になった(E2EY-Android の横向き・FAB が x=2640)
-            let flow = ContainerGeometry.directChildrenFlow(of: candidate, in: snapshot.elements)
-            if named || flow == (vertical ? .alongY : .alongX) { return true }
-        }
-        return false
-    }
-
-    /// `container` を包む scrollable(端の判定で「外側がまだ送れるか」を見る相手)。
-    /// **scrollFrame を明示した送りは外へ出ない**(指定した容器の中だけを動かす契約)ので空を返す
-    static func enclosingScrollables(of container: ElementInfo, step: FlowStep,
-                                     in snapshot: SnapshotResponse) -> [ElementInfo] {
-        guard step.scrollFrameRect == nil, step.scrollFrame == nil else { return [] }
-        return snapshot.elements.filter {
-            $0.scrollable == true && $0.ref != container.ref
-                && !ContainerGeometry.sameFrame($0.frame, container.frame)
-                && $0.frame.x <= container.frame.x && $0.frame.y <= container.frame.y
-                && $0.frame.x + $0.frame.width >= container.frame.x + container.frame.width
-                && $0.frame.y + $0.frame.height >= container.frame.y + container.frame.height
-        }
     }
 
     /// 自己補正の倍率をマージンへ写す。span = 1 - start - end を scale 倍し、両端へ等分に戻す

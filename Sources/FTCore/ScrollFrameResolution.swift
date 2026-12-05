@@ -44,6 +44,13 @@ public enum ScrollFrameResolution {
            let onAxis = candidates.first(where: { $0.scrollable == true && ScrollActionsAxis.declares($0.scrollActions, vertical: vertical) }) {
             return onAxis
         }
+        // ブリッジが軸を申告する木(Android の `scrollAxis`)は、先頭が別の軸と申告し払う軸と申告する一致があればそちらへ移す
+        // (汎用の forward だけの RecyclerView が並ぶ画面で、先頭の横のチップ行を掴んで断らない)
+        let wanted = vertical ? "vertical" : "horizontal"
+        if let axis = picked.scrollAxis, axis != wanted,
+           let onAxis = candidates.first(where: { $0.scrollable == true && $0.scrollAxis == wanted }) {
+            return onAxis
+        }
         if extentOverflows(picked, vertical: vertical) == false,
            let onAxis = candidates.first(where: { $0.scrollable == true && extentOverflows($0, vertical: vertical) == true }) {
             return onAxis
@@ -117,7 +124,8 @@ public enum ScrollFrameResolution {
             guard c.ref != element.ref, c.scrollable == true, c.frame.width > 0, c.frame.height > 0,
                   c.frame.contains(element.frame),
                   vertical ? c.frame.height > element.frame.height + 1 : c.frame.width > element.frame.width + 1,
-                  !ScrollActionsAxis.declaresOnlyOtherAxis(c.scrollActions, vertical: vertical) else { return false }
+                  !ScrollActionsAxis.declaresOnlyOtherAxis(c.scrollActions, vertical: vertical),
+                  c.scrollAxis != (vertical ? "horizontal" : "vertical") else { return false }  // Android の申告(汎用の forward だけの横の RecyclerView)
             if !vertical, !ScrollActionsAxis.declares(c.scrollActions, vertical: false),
                ContainerGeometry.childrenFlow(of: c, in: elements) != .alongX { return false }
             return true
