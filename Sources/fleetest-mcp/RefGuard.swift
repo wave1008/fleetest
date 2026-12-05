@@ -422,7 +422,7 @@ enum RefGuard {
                 ? "bottom" : "top"
             let h = Int(saturating: found.frame.height.rounded())
             if isAndroid {
-                // 「たぶん当たった」と言わない(OI-502)。案内は ft_swipe: Android の木は見切れた行の枠を縁に付くまで切るので、
+                // 「たぶん当たった」と言わない(DR-231 の追補)。案内は ft_swipe: Android の木は見切れた行の枠を縁に付くまで切るので、
                 // ft_scroll_to の探索はこの形を見切れと読まず送らない(`treeTrimsFramesToVisibleSlice` は iOS の Flutter だけ)
                 return " (warning: \(describe(found)) is cut off at the \(edge) edge of"
                     + " \(describe(container)), only \(h) of its height is drawn; the \(operation) went to its visible"

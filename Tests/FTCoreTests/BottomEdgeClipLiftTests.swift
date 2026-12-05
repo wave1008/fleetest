@@ -31,7 +31,7 @@ final class BottomEdgeClipLiftTests: XCTestCase {
 }
 
 /// Android も下端で見切れた行は撃つ前に送る: 細い帯(DR-231 の床)なら続く exist が「無い」と読み、床以上でも見えている部分の
-/// 中心が容器の送られない余白に落ちて何も押さなかった(OI-502・DR-231 の追補)。見切れていない行は送らない
+/// 中心が容器の送られない余白に落ちて何も押さなかった(DR-231 の追補)。見切れていない行は送らない
 final class AndroidSliverEdgeLiftTests: XCTestCase {
     private func row(_ ref: Int, _ id: String, y: Double, h: Double = 168) -> ElementInfo {
         ElementInfo(ref: ref, type: "button", identifier: id, label: id, value: nil, placeholder: nil,

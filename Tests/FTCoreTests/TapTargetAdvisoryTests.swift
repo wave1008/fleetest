@@ -542,7 +542,7 @@ final class TapTargetAdvisoryTests: XCTestCase {
 
     /// **clippedByContainer の文言は OS で違う**(判定は共有・Sources/FTCore/TapTargetGeometry.swift
     /// の advisoryKind は1つ): iOS は「別の物に当たるかもしれない」、Android は「見えている部分の中心を押したが、容器の送られない
-    /// 余白に落ちたかもしれない」と言う(Android の木は枠を見えている所に切るが、容器の枠が余白を含む = OI-502)
+    /// 余白に落ちたかもしれない」と言う(Android の木は枠を見えている所に切るが、容器の枠が余白を含む = DR-231 の追補)
     func testClippedByContainerAdvisoryIOSSaysItMayHitSomethingElse() {
         let container = element(1, "screen_account", "other", 0, 47, 390, 683, depth: 0)
         let tall1 = element(2, "", "button", 16, 100, 358, 56, depth: 1)
@@ -565,7 +565,7 @@ final class TapTargetAdvisoryTests: XCTestCase {
                                                         isAndroid: true, framework: nil)
         XCTAssertTrue(note?.contains("cut off") == true, note ?? "-")
         XCTAssertTrue(note?.contains("padding that does not scroll") == true, note ?? "-")
-        XCTAssertFalse(note?.contains("most likely hit") == true, "当たったと断定しない(OI-502): \(note ?? "-")")
+        XCTAssertFalse(note?.contains("most likely hit") == true, "当たったと断定しない(DR-231 の追補): \(note ?? "-")")
     }
 
     /// **優先順**: 画面外と遮蔽が両方成り立つ形で、画面外(強い事実)だけが出る
@@ -988,7 +988,7 @@ final class TapTargetAdvisoryTests: XCTestCase {
         let android = TapTargetGeometry.occlusionAdvisory(for: save, in: elements, screen: phoneScreen,
                                                          isAndroid: true, framework: nil)
         XCTAssertTrue(android?.contains("padding of the container that does not scroll") == true, android ?? "nil")
-        XCTAssertFalse(android?.contains("most likely hit") == true, "当たったと断定しない(OI-502): \(android ?? "nil")")
+        XCTAssertFalse(android?.contains("most likely hit") == true, "当たったと断定しない(DR-231 の追補): \(android ?? "nil")")
     }
 
     /// 陰性対照: 普通の高さの文字・高さ 0 の文字(描かれていない子)・要素ごと小さい・文字が要素の幅の外
