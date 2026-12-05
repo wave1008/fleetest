@@ -33,11 +33,9 @@ extension StepExecutor {
         var swipes: Int = 0
         /// **もう動かないので上限より手前で打ち切った**。上限まで振り続けても結果は変わらないため
         var stoppedUnmoving: Bool = false
-        /// 探索中に木が**一度でも変わったか**。`stoppedUnmoving` の2形を分けるためだけに持つ:
-        /// true = スクロールできていて末尾に着いた / false = 最初から1度も動いていない
-        /// (指が容器の外・上に重なったモーダル・そもそもスクロールしない画面)。
-        /// **この区別が無いと「stopped early」としか言えず**、末尾に着いただけの回を
-        /// 「途中で諦めた」と読ませて maxSwipes の引き上げを繰り返させる
+        var stoppedAtDeclaredTop = false  // 払わずに止めた(`searchStartsAtDeclaredTop`)= 文言は「動かなかった」と言わない
+        /// 探索中に木が**一度でも変わったか**。`stoppedUnmoving` の2形(true = 末尾に着いた / false = 1度も動いていない =
+        /// 指が容器の外・上に重なったモーダル・スクロールしない画面)を分ける。無いと「stopped early」としか言えず maxSwipes の引き上げを誘う
         var contentEverMoved: Bool = false
         /// 探索の記録(`[search: …]` の「moved N of M」)が測った、どれかの要素のいちばん大きな移動量(単位は木と同じ。0 = 動いたと測った回が無い)。
         /// 探索が読む中身(`searchSignature`)は動いていないのに記録だけ動きを言う回があり、失敗文が「何も動かなかった」と
@@ -317,6 +315,8 @@ extension StepExecutor {
             } else if result?.contentEverMoved == true {
                 stopped = " (the scroll area reached its end — the content stopped moving,"
                     + " so raising maxSwipes will not help)"
+            } else if result?.stoppedAtDeclaredTop == true {
+                stopped = Self.declaredTopStopped(step: step, finger: direction)
             } else {
                 // 何も動かなかったとき、スワイプが領域に届いていないのか、既にその向きの端なのかは
                 // ツールには区別できない(どちらも木が変わらない)。帰属を断定せず両方を事実として言う
@@ -382,7 +382,7 @@ extension StepExecutor {
         // **動いた末に止まった(端まで送った)なら勧めない**: 全画面スワイプが送っていたのは多くがその容器自身で、
         // 包んでも同じ端に着く。動かなかった(届いていないのか既に端なのか区別できない)ときだけ勧める
         let sweptToItsEnd = result?.stoppedUnmoving == true && result?.contentEverMoved == true
-        let multiAreaHint = Self.multiAreaHint(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
+        let multiAreaHint = result?.stoppedAtDeclaredTop == true ? nil : Self.multiAreaHint(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
         let scrollFrameHint = multiAreaHint ?? (sweptToItsEnd ? nil : result?.directionMatchedScrollFrameCandidate).map {
             takesScrollFrame
                 ? " A scroll area matching this direction is declared on screen (scrollFrame: \(ScenarioCodeGen.literal($0)))"
@@ -964,6 +964,7 @@ extension StepExecutor {
             let sentNothing = result.swipes == 0 && result.reverseSweepDrags == 0 && !result.keyboardCloseChangedScreen
             reason = sentNothing ? "refused-before-send" : "refused"
         }
+        else if result.stoppedAtDeclaredTop { reason = "declared-top" }
         else if result.stoppedUnmoving { reason = "content-unmoving" }
         else if result.exhaustedWhileMoving { reason = "max-swipes" }
         else if result.screenResized { reason = "screen-resized" }
@@ -1072,11 +1073,9 @@ extension StepExecutor {
         }
         // while で回すのは、書かれた waitSeconds: の待ちの周回に払いの回数(maxSwipes)を使わせないため
         var attempt = -1
-        // 直前の払いが木を動かしたか。動かさなかった払いは回数に数えない(ScrollSearchBudget)。
-        // 周回ごとに「数える」へ戻す = 比べていない周回(初回・引き直しの外れ・寄せの後)の払いは数える
+        // 直前の払いが木を動かしたか(動かさなかった払いは数えない = ScrollSearchBudget)。周回ごとに戻す = 比べていない周回の払いは数える
         var previousSwipeMoved = true
-        // 容器に満たない払いの端数(ScrollSearchBudget.weight)。重みは払った後の最初の読みで1回だけ量る
-        // (払わずに読み直す周回で同じ払いを二度量らない)。量った周回のうちに戻す = 最後の払いの端数も上限の判定に効く
+        // 容器に満たない払いの端数(ScrollSearchBudget.weight)。払った後の最初の読みで1回だけ量り、その周回のうちに戻す(最後の端数も上限に効く)
         var swipeAwaitingWeight = false
         var scrimStartName: String?
         var budgetCredit = 0.0
@@ -1630,9 +1629,7 @@ extension StepExecutor {
                     turned.screenResized = true
                     return turned
                 }
-                // **探索は払う前の申告(scrollActions)で端と確定しない**: 上端の PullToRefresh の一覧と RN の反転チャット
-                // (最新の行が下・過去は上)はどちらも ["forward","down"] を申告し、申告だけでは見分けられない(反転チャットで
-                // 過去の行を1本も払わずに「何も動かない」と赤にした = E2EY-RN の Android 2/2)。端は木の署名(2回の不変と猶予)で確かめる
+                // 端は木の署名(2回の不変と猶予)で確かめる。払う前の申告で止めるのは行の順で反転チャットと分かれる上端だけ(`searchStartsAtDeclaredTop`)
                 if previousSnapshot.map({ searchSignature($0) == searchSignature(snapshot) }) ?? false {
                     unmovedRounds += 1
                     previousSwipeMoved = false
@@ -1814,8 +1811,7 @@ extension StepExecutor {
                             attempt -= 1
                             continue
                         }
-                        // 打ち切り確定時点(confirmed)で引き直す —— ループ先頭の effectiveKeyboard は
-                        // この settledSignature 呼び出しより前の木の情報なので使い回さない
+                        // 打ち切り確定時点(confirmed)で引き直す(ループ先頭の effectiveKeyboard は settledSignature より前の木)
                         let stoppedKeyboard = KeyboardOcclusion.resolve(reported: confirmed.snapshot.keyboardFrame,
                             in: confirmed.snapshot.elements, screen: confirmed.snapshot.screen).frame
                         var result = ScrollSearchResult(found: false, fallback: nil,
@@ -1912,6 +1908,10 @@ extension StepExecutor {
                 // 「動かなかった」に見える周回があり、そこで慣性を足すと対象を飛び越す
                 let intent: FTSwipeIntent = !contentEverMoved && unmovedRounds > 0 ? .searchFling : .search
                 // 枠なしの払いの始点(ブリッジ既定の点)が全面を覆う押せる要素の上なら、撃ったうえで注記する(`ScrollStartCover`)
+                if swipes == 0, previousSnapshot == nil, traced == nil, startedOnOther == nil, !(avoidingOtherList && unframedVisibleBandAboveOtherScrollable(step: searchStep, intent: .search, in: snapshot) != nil),  // 申告の上端で払わずに止める(対象が木に無い回だけ = 覆われた対象は払って出す。暗幕の注記より前。シートの上の帯を払う形は容器が違う)
+                   Self.searchStartsAtDeclaredTop(isAndroid: isAndroid, step: searchStep, in: snapshot, finger: direction) {
+                    if let stopped = try await declaredTopWaitOrStop(step: searchStep, first: snapshot, since: searchStart, viaXCUITest: viaXCUITest, phase: &phase) { return stopped }
+                    previousSnapshot = snapshot; continue }  // 木が変わった = 次の周回(前面・持ち主の確かめを持つ側)で読み直す。最初の読みの準備はやり直さない
                 if swipes == 0 {
                     let startPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                         ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)

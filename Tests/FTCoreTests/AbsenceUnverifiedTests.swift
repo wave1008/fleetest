@@ -29,6 +29,12 @@ final class AbsenceUnverifiedTests: XCTestCase {
         XCTAssertNil(ScrollSearchVerdict.absenceUnverified(pager, hasScrollFrame: false))
         XCTAssertEqual(ScrollSearchVerdict.absenceCaveats(pager, hasScrollFrame: false), [.neverMoved])
         XCTAssertEqual(ScrollSearchVerdict.absenceCaveats(pager, hasScrollFrame: true), [], "名指しの容器が動かない = 端")
+        // 申告の上端で払わずに止めた(引っ張って更新を避ける)= 払っていないので「動かなかった」と言わず、申告に拠ったと言う
+        var declaredTop = pager; declaredTop.stoppedAtDeclaredTop = true
+        XCTAssertEqual(ScrollSearchVerdict.absenceCaveats(declaredTop, hasScrollFrame: false), [.declaredTop], "申告だけに拠ったと言う")
+        let note = StepExecutor.absenceCaveatNote([.declaredTop]) ?? ""
+        XCTAssertTrue(note.contains("no swipe was sent"), note)
+        XCTAssertFalse(note.contains("maxSwipes"), "払っていない回に maxSwipes を上げろと言った: \(note)")
         // 送れる容器が0(中身が画面に収まる)は緑・注記なし
         let nothingToScroll = result(moved: false)
         XCTAssertNil(ScrollSearchVerdict.absenceUnverified(nothingToScroll, hasScrollFrame: false))

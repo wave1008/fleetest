@@ -53,9 +53,13 @@ extension StepExecutor {
         return message
     }
 
+    static let declaredTopAbsenceFact = "absence was taken from the scroll declaration alone: no swipe was sent because the scroll area reports it is already at its top"
+
     /// notExist(scroll:) が緑で終わるが「払った範囲だけで確かめた」と言う注記(`ScrollSearchVerdict.absenceCaveats`)。事実だけを言う
     static func absenceCaveatNote(_ caveats: [ScrollSearchVerdict.AbsenceCaveat]) -> String? {
         guard !caveats.isEmpty else { return nil }
+        // 申告の上端で止めた回は払っていない = 「払った範囲」「maxSwipes を上げろ」と言わない(上げても払わない)。他の印と並ばない(`absenceCaveats`)
+        if caveats.contains(.declaredTop) { return Self.declaredTopAbsenceFact }
         let facts = caveats.map { caveat -> String in
             switch caveat {
             case .swipeLimit: return "the search used up its swipe limit without reaching the end of the scroll area"
@@ -64,6 +68,7 @@ extension StepExecutor {
             case .neverMoved:
                 return "no swipe moved anything although the tree reports a scroll area on this axis (the content may fit,"
                     + " or the swipes may have missed a pager or carousel)"
+            case .declaredTop: return Self.declaredTopAbsenceFact  // 上で先に返す(他の印と並ばない)
             }
         }
         return "absence was verified only over the part that was swiped: " + facts.joined(separator: "; ")

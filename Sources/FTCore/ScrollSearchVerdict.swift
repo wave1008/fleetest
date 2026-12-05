@@ -172,6 +172,8 @@ enum ScrollSearchVerdict {
         /// 枠なしの払いが1度も動かなかったが、同じ軸に送れると申告された容器がある。ページャの外を払った形と、中身が収まる一覧
         /// (iOS は中身が収まっても UIScrollView を scrollable と申告する)を木では見分けられない = 赤にしない
         case neverMoved
+        /// 申告の上端で1本も払わずに止めた(`stoppedAtDeclaredTop`)= 不在は申告だけに拠る
+        case declaredTop
     }
 
     /// `result` は `!found` で、アプリ・モーダル・前面の理由の止まり(`searchStoppedWithoutLooking`)・断り(`immediateRefusal`)・scrollFrame の解決失敗・要素上限は呼び手が先に見る。
@@ -194,6 +196,8 @@ enum ScrollSearchVerdict {
         if !result.scopeHint.isEmpty { return [] }
         var caveats: [AbsenceCaveat] = []
         if !result.stoppedUnmoving { caveats.append(.swipeLimit) }
+        // 申告の上端で払わずに止めた回は「動かなかった」と言わず、申告だけに拠ったと言う(同じ軸に容器が複数の画面では近道を使わない。scrollFrame: を渡した探索はその容器だけを見る)
+        if result.stoppedAtDeclaredTop { return [.declaredTop] }
         if result.stoppedUnmoving, !result.contentEverMoved, !hasScrollFrame, result.sameAxisAreas >= 1 { caveats.append(.neverMoved) }
         if result.contentSkipped { caveats.append(.contentSkipped) }
         return caveats

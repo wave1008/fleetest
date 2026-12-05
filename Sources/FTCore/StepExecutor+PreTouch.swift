@@ -522,8 +522,9 @@ extension StepExecutor {
                 if uiFramework?.isSelfRendered == true,
                    let other = TapTargetGeometry.axHitCoversCentre(target: element, in: snapshot.elements, axHit: lands?.axHit) {
                     noteCodesThisStep.insert(.axHitOtherElementAtCentre)
-                    traceThisStep.append(.axHitAtCentre, ["action": (step.action ?? "unknown") + ((step.duration ?? 0) > 0 ? "+hold" : ""), "axHit": TapTargetGeometry.describe(other),
-                                                          "suspect": suspect.map(TapTargetGeometry.describe) ?? "none"])
+                    var facts = ["axHit": TapTargetGeometry.describe(other), "suspect": suspect.map(TapTargetGeometry.describe) ?? "none"]
+                    facts["action"] = step.action.map { $0 + ((step.duration ?? 0) > 0 ? "+hold" : "") }  // 言えないときは欄ごと省く
+                    traceThisStep.append(.axHitAtCentre, facts: facts)
                 }
             }
             return .none

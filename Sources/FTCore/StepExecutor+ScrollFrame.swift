@@ -508,7 +508,7 @@ extension StepExecutor {
             }
     }
 
-    /// 払う前の木の申告から、`finger` へ送る払いが**既に効果が無い**と言えるか(scrollToEdge だけの判定。探索では使わない = 上端の一覧と RN の反転チャットが同じ申告で見分けられない)。
+    /// 払う前の木の申告から、`finger` へ送る払いが**既に効果が無い**と言えるか(scrollToEdge と、探索の上端の近道 `searchStartsAtDeclaredTop` が使う。行が降順の容器はここで外す = 反転チャット)。
     /// 容器を一意に決められない・申告が無い(iOS・旧ブリッジ)ときは false = 従来どおり撃って確かめる
     static func declaredAtEdge(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {
         let vertical = finger == .up || finger == .down
@@ -525,20 +525,74 @@ extension StepExecutor {
         return !nestedScrollableMoves(inside: element, in: snapshot, finger: finger, vertical: vertical)
     }
 
+    /// **探索を1本も払わずに上端で止めてよいか**(上端で払うと引っ張って更新が走る): Android で先頭側へ探す(指が下 = `scroll: .up`)最初の読みで、容器が端と申告し
+    /// (`declaredAtEdge`)、行が読みの順に軸に沿って並ぶ(`ContainerGeometry.rowOrigins` が狭義に増える3行以上)とき。上端で払うと引っ張って更新が走る
+    /// (Android の 4 SUT で 14/14)。反転チャット(申告が上下鏡映・行は降順)は `declaredAtEdge` が外す。昇順の検査が外すのは順の分からない容器(行が2つ以下・
+    /// 増減が混じる = 降順の検査を素通りする)・iOS(申告の材料が違う・上端は `EdgeProbe`)・末尾側(払っても副作用が無い)は従来どおり払って確かめる
+    static func searchStartsAtDeclaredTop(isAndroid: Bool, step: FlowStep, in snapshot: SnapshotResponse,
+                                          finger: FTSwipeDirection) -> Bool {
+        // 間引かれた木(載っていない行がありうる)・キーボード(閉じて読み直す救済)は払う側へ。待ち(step.timeout)は呼び手が払わずに読み直す
+        guard isAndroid, finger == .down, snapshot.truncatedCount == 0, !KeyboardWait.isShown(snapshot),
+              declaredAtEdge(step: step, in: snapshot, finger: finger),
+              let container = scrollContainerElement(step: step, in: snapshot, vertical: true),
+              // 同じ軸に容器が複数ある画面は使わない(他の容器を探さずに「無い」と言わない)。数えた唯一の容器が判定した容器と同じこと
+              step.scrollFrame != nil || step.scrollFrameRect != nil
+                || ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: true).map({ ContainerGeometry.sameFrame($0.frame, container.frame) }) == true
+        else { return false }
+        return ContainerGeometry.rowOrigins(of: container, in: snapshot, vertical: true).map { origins in
+            zip(origins, origins.dropFirst()).allSatisfy { $0 < $1 }
+        } ?? false
+    }
+
+    /// 申告の上端で払わずに止めた探索の結果(`searchStartsAtDeclaredTop`)。1本も払っていない = 「動かなかった」とは言わない
+    func declaredTopStop(step: FlowStep, snapshot: SnapshotResponse, viaXCUITest: Bool) -> ScrollSearchResult {
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: 0, swipes: 0, stoppedUnmoving: true)
+        result.stoppedAtDeclaredTop = true
+        result.searchedVertically = true
+        // 判定した容器を「送った容器」として渡す(入れ子の内側を別の容器に数えない)
+        recordSameAxisAreas(&result, step: step, snapshot: snapshot, vertical: true,
+                            swept: Self.scrollContainerElement(step: step, in: snapshot, vertical: true)?.frame)
+        return result
+    }
+
+    /// 申告の上端で、待ち(waitSeconds・exist 等の既定の待ち。scrollTo は書いたときだけ)が尽きるまで払わずに読み直す(動かない探索の予算の
+    /// 待ちと同じ間隔)。nil = 木が最初の読みから変わった(遅れて載る行・ダイアログ・前面の交代・間引き・キーボード)= 探索の次の周回で読み直す。
+    /// **変化の扱いはここで持たない**(割り込みを閉じる・前面の確かめ・解決は探索のループが読みごとにやる)。変わらないまま尽きたら止める
+    func declaredTopWaitOrStop(step: FlowStep, first: SnapshotResponse, since searchStart: ContinuousClock.Instant, viaXCUITest: Bool,
+                               phase: inout PhaseAccumulator) async throws -> ScrollSearchResult? {
+        let clock = ContinuousClock()
+        // 比べるのは容器の中だけ(容器の外の時計・インジケーターで読み直しをやり直さない = 探索のループの比べ方と同じ)
+        let region = Self.scrollContainerElement(step: step, in: first, vertical: true)?.frame
+        func contentPrint(_ snapshot: SnapshotResponse) -> Int {
+            StaleFrameDetector.treeFingerprint(of: snapshot.elements.filter { e in region.map { ScrollGeometry.intersection(e.frame, $0) != nil } ?? true })
+        }
+        let firstPrint = contentPrint(first)
+        var composeSeen = ElementRenderer.containsCompose(first.elements)  // Compose の遅れはキャッシュを迂回して読む(他の待ちと同じ)
+        while let budget = step.timeout, clock.now - searchStart < .seconds(budget) {
+            let waitStart = clock.now
+            try await Task.sleep(for: Self.unmovedBudgetPollInterval)
+            phase.waitMs += Self.ms(clock.now - waitStart)
+            let readStart = clock.now
+            let snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: false, composeSeen: composeSeen))
+            phase.snapshotMs += Self.ms(clock.now - readStart)
+            composeSeen = composeSeen || ElementRenderer.containsCompose(snapshot.elements)
+            if snapshot.sessionBundleID != first.sessionBundleID || snapshot.truncatedCount != first.truncatedCount
+                || KeyboardWait.isShown(snapshot) != KeyboardWait.isShown(first)
+                || contentPrint(snapshot) != firstPrint { return nil }
+        }
+        return declaredTopStop(step: step, snapshot: first, viaXCUITest: viaXCUITest)
+    }
+
+    /// 申告の上端で止めた探索の失敗文の括弧
+    static func declaredTopStopped(step: FlowStep, finger: FTSwipeDirection) -> String {
+        " (no swipe was sent: the scroll area reports it is already at its top;"
+            + " the opposite direction was not searched — if the element is on that side, search with"
+            + " \(step.action == "scrollTo" ? "direction" : "scroll"): .\(finger.rawValue))"
+    }
+
     /// 容器のすぐ下の段の行(枠のあるもの・3つ以上)の起点が、preorder で払う軸に沿って狭義に減っていくか
     static func rowsRunAgainstAxis(of container: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> Bool {
-        guard let start = snapshot.elements.firstIndex(where: { $0.ref == container.ref }) else { return false }
-        var descendants: [ElementInfo] = []
-        for e in snapshot.elements[(start + 1)...] {
-            if e.depth <= container.depth { break }
-            if e.frame.width > 0, e.frame.height > 0 { descendants.append(e) }
-        }
-        // ブリッジは入れ物を間引くので「直接の子」ではなく、容器の下で一番浅い段を行と見る
-        guard let shallowest = descendants.map(\.depth).min() else { return false }
-        let rows = descendants.filter { $0.depth == shallowest }
-        guard rows.count >= 3 else { return false }
-        let origins = rows.map { vertical ? $0.frame.y : $0.frame.x }
-        return zip(origins, origins.dropFirst()).allSatisfy { $0 > $1 }
+        ContainerGeometry.rowOrigins(of: container, in: snapshot, vertical: vertical).map { o in zip(o, o.dropFirst()).allSatisfy { $0 > $1 } } ?? false
     }
 
     /// 端と申告した容器の**内側**に、同じ列(縦の送りなら容器の中央の x を含む)で同じ軸の、その向きへ送れると申告する

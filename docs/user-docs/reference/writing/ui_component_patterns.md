@@ -289,7 +289,10 @@ tap("OK")
   **after** `scrollToTop()` (verify the count before it)
 - It does not happen on Android with any framework once the list is determined (`scrollToTop()` / `scrollToBottom()` move the list
   with accessibility scroll actions, so they never overscroll into a pull). With a sheet open and no list determined, an unframed
-  `scrollToTop()` swipes from the middle of the screen, the sheet's backdrop, so the sheet may close (the step gets the note "the swipe started on … a full-screen touchable"; name the list with `scrollFrame:`)
+  `scrollToTop()` swipes from the middle of the screen, the sheet's backdrop, so the sheet may close (the step gets the note "the swipe started on … a full-screen touchable"; name the list with `scrollFrame:`).
+  A search with `scroll: .up` (`direction: .up` for `scrollTo`) in a list that is already at its top sends no swipe when
+  the list reports it is at its top and its rows run top to bottom, so no refresh runs (a search for an element that is not found fails with
+  "no swipe was sent"; `notExist` passes with a note that absence was taken from the declaration alone). In an inverted chat, where the newest row is at the bottom, it still swipes to search the older rows
 
 ## Snackbar / toast
 

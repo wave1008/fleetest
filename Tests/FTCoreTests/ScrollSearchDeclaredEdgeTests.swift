@@ -1,7 +1,7 @@
-// 探索(scrollTo / select の scroll:)は払う前の申告(scrollActions)で端と確定しない: 上端の PullToRefresh の一覧と
+// 探索(scrollTo / select の scroll:)は払う前の申告(scrollActions)だけで端と確定しない: 上端の PullToRefresh の一覧と
 // RN の反転チャット(最新の行が下・過去は上)はどちらも ["forward","down"] を申告し、申告だけでは見分けられない
-// (反転チャットで過去の行を1本も払わずに赤にした = E2EY-RN の Android)。端の申告の判定(StepExecutor.declaredAtEdge)は
-// scrollToEdge だけが使う。
+// (反転チャットで過去の行を1本も払わずに赤にした = E2EY-RN の Android)。探索が申告で止めるのは、行の順で反転と分かれる
+// Android の上端だけ(`searchStartsAtDeclaredTop`。DeclaredEdgeReversedRowsTests)。ここの木は行が1つ = 順が分からないので払う
 
 import XCTest
 @testable import FTCore

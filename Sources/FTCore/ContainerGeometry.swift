@@ -532,4 +532,19 @@ public enum ContainerGeometry {
         abs(a.x - b.x) <= tolerance && abs(a.y - b.y) <= tolerance
             && abs(a.width - b.width) <= tolerance && abs(a.height - b.height) <= tolerance
     }
+
+    /// 容器のすぐ下の段の行(枠のあるもの・3つ以上)の起点(preorder の順)。3つ未満・容器が木に無ければ nil
+    static func rowOrigins(of container: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> [Double]? {
+        guard let start = snapshot.elements.firstIndex(where: { $0.ref == container.ref }) else { return nil }
+        var descendants: [ElementInfo] = []
+        for e in snapshot.elements[(start + 1)...] {
+            if e.depth <= container.depth { break }
+            if e.frame.width > 0, e.frame.height > 0 { descendants.append(e) }
+        }
+        // ブリッジは入れ物を間引くので「直接の子」ではなく、容器の下で一番浅い段を行と見る
+        guard let shallowest = descendants.map(\.depth).min() else { return nil }
+        let rows = descendants.filter { $0.depth == shallowest }
+        guard rows.count >= 3 else { return nil }
+        return rows.map { vertical ? $0.frame.y : $0.frame.x }
+    }
 }
