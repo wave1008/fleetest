@@ -1310,8 +1310,7 @@ extension StepExecutor {
                 let band = await bandClearedTap(for: visible, snapshot: snapshot)
                 if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: visible, screen: snapshot.screen)) }
                 try await actingDriver.tap(x: visible.centerX, y: band?.y ?? visible.centerY)
-                driverFallback = Self.joinNotes(driverFallback,
-                    "tapped the visible part (the reported frame's centre falls outside its container)")
+                driverFallback = Self.joinNotes(driverFallback, "tapped the visible part (the reported frame's centre falls outside its container)")
                 if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
             } else if let band = await bandClearedTap(for: element.frame, snapshot: snapshot) {
                 // ref で撃つと frame の中心(帯の中)を押すので座標で撃つ
@@ -1320,8 +1319,7 @@ extension StepExecutor {
                 driverFallback = Self.joinNotes(driverFallback, band.note)
             } else {
                 // 寄せずに frame の中心を撃つ = 座標に依るチェーンが言える経路。
-                // **keyboard/disabled はここでは足さない**(上ですでに1回付けている。
-                // ここで足すと同文が2回付く)
+                // **keyboard/disabled はここでは足さない**(上ですでに1回付けている。ここで足すと同文が2回付く)
                 // 中心の覆いの注記は撃った後に決める: in-app が activate で押したら座標を撃っていない = 覆いに当たりえない
                 // (UIKit の縁の帯・SwiftUI の貼り付くタブで、押せているのに「may have hit」が付いた)。失敗後の案内の疑いも捨てる
                 let centreResult = await resolvingPaintOrder(snapshot, fetch: true, {
@@ -1347,49 +1345,53 @@ extension StepExecutor {
                     return StepOutcome(status: failedWithoutKind(refusal))
                 }
                 adviseTarget(await bottomBandWholeAdvisory(for: element.frame, screen: snapshot.screen))  // 送った後の枠で見る
+                let declaredPart = DeclaredVisibleFrame.lastResortTapRect(for: element, scale: driver.pointScale)  // 確かめを全部通した後だけ(理由は doc)
                 do {
-                    try await RefExpectationScope.firing(element) { try await actingDriver.tap(ref: element.ref) }
-                    let pressedByActivate = actingDriver.lastTapDelivery == .activate
-                    if !(centreCoverOnly && pressedByActivate) { adviseCentre() }
-                    if let drawnCover {
-                        // ここへ来るのは Android だけ(iOS は上で断る)= 座標で撃った = そちらに当たったかもしれない
-                        let name = drawnCover.element.identifier.map { "#\($0)" } ?? "a \(drawnCover.element.type)"
-                        noteCodesThisStep.insert(.tapTargetDrawnOver)
-                        driverFallback = Self.joinNotes(driverFallback,
-                                                        StepNote.tapTargetDrawnOver.text + " (\(name), which reads \"\(drawnCover.text)\")")
-                        noteCoverSuspect(name, for: element)
-                    }
-                    // 読むのは ref で撃った直後だけ(座標の経路は tap(ref:) を通らない = 前回の値が残る)
-                    if let miss = actingDriver.lastTapHitAreaMiss {
-                        let centre = "(\(Int(saturating: miss.x.rounded())), \(Int(saturating: miss.y.rounded())))"
-                        switch miss.kind {
-                        case .receivedBy(let receiver):
-                            noteCodesThisStep.insert(.inAppTapOutsideHitArea)
-                            driverFallback = Self.joinNotes(driverFallback, StepNote.inAppTapOutsideHitArea.text
-                                + " (\(receiver) at \(centre))")
-                            noteCoverSuspect("another view (\(receiver))", for: element)
-                        case .activationPoint(let x, let y):
-                            noteCodesThisStep.insert(.inAppActivationPointOffCentre)
-                            driverFallback = Self.joinNotes(driverFallback, StepNote.inAppActivationPointOffCentre.text
-                                + " (activation point (\(Int(saturating: x.rounded())), \(Int(saturating: y.rounded()))), centre \(centre))")
-                        case .movedBeforeFire:
-                            noteCodesThisStep.insert(.staleRefAtTap)
-                            driverFallback = Self.joinNotes(driverFallback, StepNote.staleRefAtTap.text + " (at \(centre))")
+                    if let part = declaredPart {  // 押すのは中心ではない = 中心の覆いの疑いは捨てる
+                        driverFallback = Self.joinNotes(driverFallback, try await tapDeclaredVisiblePart(part, snapshot: snapshot, driver: actingDriver))
+                        lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil
+                    } else {
+                        try await RefExpectationScope.firing(element) { try await actingDriver.tap(ref: element.ref) }
+                        let pressedByActivate = actingDriver.lastTapDelivery == .activate
+                        if !(centreCoverOnly && pressedByActivate) { adviseCentre() }
+                        if let drawnCover {
+                            // ここへ来るのは Android だけ(iOS は上で断る)= 座標で撃った = そちらに当たったかもしれない
+                            let name = drawnCover.element.identifier.map { "#\($0)" } ?? "a \(drawnCover.element.type)"
+                            noteCodesThisStep.insert(.tapTargetDrawnOver)
+                            driverFallback = Self.joinNotes(driverFallback,
+                                                            StepNote.tapTargetDrawnOver.text + " (\(name), which reads \"\(drawnCover.text)\")")
+                            noteCoverSuspect(name, for: element)
                         }
+                        // 読むのは ref で撃った直後だけ(座標の経路は tap(ref:) を通らない = 前回の値が残る)
+                        if let miss = actingDriver.lastTapHitAreaMiss {
+                            let centre = "(\(Int(saturating: miss.x.rounded())), \(Int(saturating: miss.y.rounded())))"
+                            switch miss.kind {
+                            case .receivedBy(let receiver):
+                                noteCodesThisStep.insert(.inAppTapOutsideHitArea)
+                                driverFallback = Self.joinNotes(driverFallback, StepNote.inAppTapOutsideHitArea.text
+                                    + " (\(receiver) at \(centre))")
+                                noteCoverSuspect("another view (\(receiver))", for: element)
+                            case .activationPoint(let x, let y):
+                                noteCodesThisStep.insert(.inAppActivationPointOffCentre)
+                                driverFallback = Self.joinNotes(driverFallback, StepNote.inAppActivationPointOffCentre.text
+                                    + " (activation point (\(Int(saturating: x.rounded())), \(Int(saturating: y.rounded()))), centre \(centre))")
+                            case .movedBeforeFire:
+                                noteCodesThisStep.insert(.staleRefAtTap)
+                                driverFallback = Self.joinNotes(driverFallback, StepNote.staleRefAtTap.text + " (at \(centre))")
+                            }
+                        }
+                        // activate で押した = 座標を撃っていない = 撃つ前の判定や当たり判定の申告から立った「覆いかも」の疑いは失敗後の案内に使わない
+                        if pressedByActivate { lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil }
                     }
-                    // activate で押した = 座標を撃っていない。撃つ前の判定(別の層の覆い・中心の覆い)や当たり判定の申告から立った
-                    // 「触れたのは覆いかも」の疑いは、失敗後の案内に使わない(どこで立ったかに関わらず最後に捨てる)
-                    if pressedByActivate { lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil }
                 } catch {
-                    // in-app が「activate 不発・合成タッチは効かない」(SwiftUI)で 501 を返したら、
-                    // 今の木の枠の中心を XCUITest の座標タップで押す(ref は別名前空間なので渡さない)。
-                    // 撃ち直しではない: 501 は in-app が何も撃たずに返した場合だけ
+                    // in-app が「activate 不発・合成タッチは効かない」(SwiftUI)で 501 を返したら、今の木の枠の中心を XCUITest の座標タップで押す(ref は別名前空間)。
+                    // 撃ち直しではない: 501 は in-app が何も撃たずに返した場合だけ。申告の可視域を押した失敗は中心へ押し直さない
+                    guard declaredPart == nil else { throw error }
                     adviseCentre()
                     guard DriverError.isBridgeIncapable(error),
                           let td = typeDriver else { throw error }
-                    // 長押しと同じく XCUITest の木で引き直して ref で押す(木を撮る段でランナーのセッションが
-                    // 今のアプリへ向く。座標を直に撃つと、直前のプロファイルのアプリに向いたままのランナーが
-                    // 「対象アプリが動いていない」(503)で断った = E2E-iOS で実測)。引き直せなければ座標
+                    // 長押しと同じく XCUITest の木で引き直して ref で押す(木を撮る段でランナーのセッションが今のアプリへ向く。座標を直に撃つと、
+                    // 直前のプロファイルのアプリに向いたままのランナーが「対象アプリが動いていない」(503)で断った = E2E-iOS で実測)。引き直せなければ座標
                     if try await !tapViaTypeDriver(td, step: step, phase: &phase) {
                         try await td.tap(x: element.frame.centerX, y: element.frame.centerY)
                     }
@@ -1397,11 +1399,8 @@ extension StepExecutor {
                 }
             }
             phase.actionMs += Self.ms(clock.now - start)
-            // ドライバが「無言 no-op になり得る経路を通った」と申告した注記(例: InAppBridge の
-            // activate 不発→合成タッチ)。失敗ではないので driverFallback に載せて可視化するだけ。
-            // **代入ではなく合流**: 上書きすると、直前に積んだ注記(無効な要素・中身外し)が
-            // 消える —— しかも消えるのは activate 不発のような**まさに飲まれた場面**で、
-            // 両方が要るときに片方を失っていた(レビューで発覚)
+            // ドライバが「無言 no-op になり得る経路を通った」と申告した注記(例: InAppBridge の activate 不発→合成タッチ)。失敗ではないので載せて可視化するだけ。
+            // **代入ではなく合流**: 上書きすると直前に積んだ注記(無効な要素・中身外し)が、activate 不発のような**まさに飲まれた場面**で消える
             driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
         case "waitForSettle":
             // 範囲 = 解決した要素の frame(解決できなかった失敗は上で確定済み)。待つだけで何も送らない

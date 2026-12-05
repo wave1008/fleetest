@@ -426,7 +426,7 @@ public enum OcclusionGeometry {
         let area = element.frame.width * element.frame.height
         guard area > 0, visible.width * visible.height > area * drawnShareForClipping else { return element }
         var clipped = element
-        clipped.frame = visible
+        clipped.frame = visible; clipped.visibleFrame = nil  // 申告の可視域は元の枠に対するもの
         return clipped
     }
 

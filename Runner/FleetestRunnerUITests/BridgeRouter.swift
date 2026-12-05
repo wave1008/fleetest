@@ -876,6 +876,10 @@ final class BridgeRouter {
             let r = display.interfaceRect(CGRect(x: info.frame.x, y: info.frame.y,
                                                  width: info.frame.width, height: info.frame.height))
             copy.frame = FTRect(x: r.minX, y: r.minY, width: r.width, height: r.height)
+            if let v = info.visibleFrame {  // 申告の可視域も枠と同じ座標系へ(回さないと別の点を撃つ)
+                let rv = display.interfaceRect(CGRect(x: v.x, y: v.y, width: v.width, height: v.height))
+                copy.visibleFrame = FTRect(x: rv.minX, y: rv.minY, width: rv.width, height: rv.height)
+            }
             return copy
         }
         return Captured(elements: elements.map(rotated), frames: frames.mapValues(display.interfaceRect),

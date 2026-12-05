@@ -57,4 +57,38 @@ final class MCPTapVisiblePartTests: XCTestCase {
         XCTAssertFalse(text.contains("visible part was tapped"), text)
         XCTAssertFalse(fake.calls.contains { $0.hasPrefix("tap(x:") }, "\(fake.calls)")
     }
+
+    /// ブリッジが申告した可視域(中心が外)で寄せる前にも、別の層の覆いの確かめを通す(DSL の tap と同じ順)。
+    /// 申告は兄弟の覆いを数えない = 覆いに届かないと言い切れたら撃たない・答えが無ければ申告の可視域を撃つ
+    func testDeclaredVisiblePartStillPassesTheCoverCheck() async throws {
+        func sheet(_ fake: FakeDriver) {
+            var target = element(2, id: "row_main_07", frame: FTRect(x: 0, y: 400, width: 402, height: 60), type: "button")
+            target.visibleFrame = FTRect(x: 0, y: 440, width: 402, height: 20)
+            fake.snapshotResponse.screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+            fake.snapshotResponse.elements = [
+                element(1, id: "list_main", frame: FTRect(x: 0, y: 0, width: 402, height: 874), type: "other", depth: 1),
+                target,
+                element(3, id: "list_queue", frame: FTRect(x: 0, y: 300, width: 402, height: 574), type: "other", depth: 1),
+                element(4, id: "queue_row_03", frame: FTRect(x: 0, y: 380, width: 402, height: 60), type: "button"),
+            ]
+            fake.snapshotResponse.elements[0].scrollable = true
+            fake.snapshotResponse.elements[2].scrollable = true
+        }
+        let (refusing, refusingFake) = make(rowY: 0)
+        sheet(refusingFake)
+        refusingFake.hitTestAnswer = .hittable(false)
+        do {
+            let text = try await tap(refusing, ref: 2)
+            XCTFail("断るはず: \(text) \(refusingFake.calls)")
+        } catch {
+            XCTAssertTrue("\(error)".contains("refusing tap"), "\(error)")
+        }
+        XCTAssertFalse(refusingFake.calls.contains { $0.hasPrefix("tap(") }, "\(refusingFake.calls)")
+
+        let (firing, firingFake) = make(rowY: 0)
+        sheet(firingFake)
+        let firedText = try await tap(firing, ref: 2)
+        XCTAssertTrue(firedText.contains("XCUITest reports the element's frame centre as cut off"), firedText)
+        XCTAssertTrue(firingFake.calls.contains { $0.hasPrefix("tap(x:201.0,y:450.0)") }, "\(firingFake.calls)")
+    }
 }

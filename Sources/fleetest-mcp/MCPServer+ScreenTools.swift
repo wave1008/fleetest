@@ -121,8 +121,11 @@ extension MCPServer {
 
     /// 見えている部分の点を撃ったときの注記。**応答では警告(`target.note`)より前に置く**(打ち消す相手より先に読ませる。
     /// 後ろに置くと「may have hit …」が先頭に残り、読み手が中心を撃ったと誤読した = OI-163 ⑲)。frame の中心を前提にした遮蔽・縁またぎの警告は撃った点の話ではない
-    static func visiblePartTapNote(x: Double, y: Double) -> String {
-        " The element's reported frame has its centre outside its scroll container (a row cut in half at the edge),"
+    /// `declared` = 点は XCUITest が申告した可視域から(容器の推測ではない = 木に容器が無いことがある)
+    static func visiblePartTapNote(x: Double, y: Double, declared: Bool) -> String {
+        (declared ? " XCUITest reports the element's frame centre as cut off by what contains it (only part of the element is visible;"
+                + " a scenario run in inapp-boost mode does not get this report and presses the centre — run it in xcuitest mode or scroll it fully into view),"
+            : " The element's reported frame has its centre outside its scroll container (a row cut in half at the edge),")
             + " so the visible part was tapped at (\(Int(saturating: x.rounded())), \(Int(saturating: y.rounded()))) instead of the centre —"
             + " nothing was scrolled and the ref is unchanged. Warnings below about the frame's centre do not describe this point."
     }
@@ -144,10 +147,10 @@ extension MCPServer {
     }
 
     /// ft_tap の ref 経路の応答の頭。見えている部分を撃ったなら、その注記を中心についての警告(`targetNote`)より前に置く
-    static func tapRefLead(ref: Int, targetNote: String, visiblePoint: (x: Double, y: Double)?,
+    static func tapRefLead(ref: Int, targetNote: String, visiblePoint: (x: Double, y: Double)?, visibleFromDeclaration: Bool,
                            bandNote: String, visibleBandNote: String) -> String {
         "tap [\(ref)] done."
-            + (visiblePoint.map { visiblePartTapNote(x: $0.x, y: $0.y) } ?? "") + targetNote
+            + (visiblePoint.map { visiblePartTapNote(x: $0.x, y: $0.y, declared: visibleFromDeclaration) } ?? "") + targetNote
             + bandNote + visibleBandNote
     }
 
@@ -374,7 +377,8 @@ extension MCPServer {
             var visibleBandNote = ""
             if let tree = lastSnapshots[Self.sessionKey(args)]?.elements,
                let element = tree.first(where: { $0.ref == target.ref }),
-               let visible = TapTargetGeometry.visibleTapRect(for: element, in: tree, scale: d.pointScale) {
+               let visible = TapTargetGeometry.visibleTapRect(for: element, in: tree, inferring: containerInferenceEnabled(args),
+                                                                 scale: d.pointScale) {
                 if let band = await bottomBandPoint(frame: visible, driver: d, args: args) {
                     visiblePoint = (band.x, band.y)
                     visibleBandNote = band.note
@@ -401,6 +405,16 @@ extension MCPServer {
                 case .refuse(let message): throw MCPError(message)
                 case .part(let x, let y, let note): coverPart = (x, y, note)
                 }
+            }
+            // 中心を ref で押すしかないときだけ、ブリッジが申告した可視域を押す(覆いと当たり点の確かめの後 = DSL の tap と同じ順。理由は `lastResortTapRect`)
+            var visibleFromDeclaration = false
+            if visiblePoint == nil, coverPart == nil,
+               let element = lastSnapshots[Self.sessionKey(args)]?.elements.first(where: { $0.ref == target.ref }),
+               let declared = DeclaredVisibleFrame.lastResortTapRect(for: element, scale: d.pointScale) {
+                if let band = await bottomBandPoint(frame: declared, driver: d, args: args) {
+                    visiblePoint = (band.x, band.y); visibleBandNote = band.note
+                } else { visiblePoint = (declared.centerX, declared.centerY) }
+                visibleFromDeclaration = true
             }
             let bandPoint = visiblePoint == nil && coverPart == nil
                 ? await bottomBandPoint(sessionRef: target.ref, driver: d, args: args) : nil
@@ -437,7 +451,8 @@ extension MCPServer {
             return text(Self.tapRefLead(ref: ref, targetNote: (coverPart?.note ?? "") + target.note + keyboardNote + wholeBandNote
                                             + ((visiblePoint != nil && visibleBandNote.isEmpty) || coverPart != nil
                                                ? suppressedTopBandWarning(ref: target.ref, args: args) : ""),
-                                        visiblePoint: visiblePoint, bandNote: bandPoint?.note ?? "", visibleBandNote: visibleBandNote)
+                                        visiblePoint: visiblePoint, visibleFromDeclaration: visibleFromDeclaration,
+                                        bandNote: bandPoint?.note ?? "", visibleBandNote: visibleBandNote)
                 // ブリッジの /tap が返す note(例:
                 // 「activate 不発 → 合成タッチ」— BridgeClient.tap(ref:) の lastActionNote)を
                 // 捨てない。DSL は同じ note を StepExecutor+Actions.swift の driverFallback へ

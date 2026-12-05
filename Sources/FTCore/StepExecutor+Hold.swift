@@ -72,9 +72,12 @@ extension StepExecutor {
             coverPartRect = part
             driverFallback = Self.joinNotes(driverFallback, note)
         }
-        let rect = coverPartRect ?? Self.visibleTapRect(for: element, in: snapshot.elements,
+        let inferred = coverPartRect ?? Self.visibleTapRect(for: element, in: snapshot.elements,
                                        inferring: step.containerInference ?? true,
-                                       scale: driver.pointScale) ?? element.frame
+                                       scale: driver.pointScale)
+        let declared = inferred == nil ? DeclaredVisibleFrame.lastResortTapRect(for: element, scale: driver.pointScale) : nil  // 確かめの後だけ
+        if declared != nil { driverFallback = Self.joinNotes(driverFallback, Self.declaredVisiblePartNote) }
+        let rect = inferred ?? declared ?? element.frame
         let duration = step.duration ?? tunables.defaultHoldDuration
         let band = await bandClearedTap(for: rect, snapshot: snapshot)
         if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }

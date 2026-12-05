@@ -192,7 +192,9 @@ extension BridgeRouter {
         }
         let included = shouldInclude(node, frame: frame, screen: screen)
         if included {
-            let info = makeInfo(node, frame: frame, ref: 0, depth: depth)
+            var info = makeInfo(node, frame: frame, ref: 0, depth: depth)
+            // 写した枠(Flutter の縮んだ木)は visibleFrame と座標系が違うので送らない
+            if frame == node.frame { info.visibleFrame = Self.clippedVisibleFrame(node, screen: screen) }
             gathered.append(Gathered(info: info, frame: frame, link: link, parent: parent))
         } else if insideWebView, offscreenHints.count < BridgeAPI.maxSnapshotElements,
                   isOffscreenHintCandidate(node, screen: screen) {
@@ -222,6 +224,15 @@ extension BridgeRouter {
                 isFirst: at == 0,
                 gatheredIndexIfKept: gathered.count > before && gathered[before].link?.node === child ? before : nil)
         }
+    }
+
+    /// `ElementInfo.visibleFrame`: XCTest の非公開 `visibleFrame`(祖先の枠で切った可視域)を読み、送るかは `RunnerVisibleFrame.report`(ホストと共有・単体テストあり)
+    private static func clippedVisibleFrame(_ node: XCUIElementSnapshot, screen: CGRect) -> FTRect? {
+        var read: CGRect?
+        _ = FTCatchObjCException({
+            read = ((node as AnyObject).value(forKey: "visibleFrame") as? NSValue)?.cgRectValue
+        })
+        return RunnerVisibleFrame.report(read: read, frame: node.frame, screen: screen)
     }
 
     /// 本当のクラス名(`XC_kAXXCAttributeElementType`。属性 5004 は Flutter の容器も `UIAccessibilityElement` と返すので使えない)。

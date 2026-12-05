@@ -293,6 +293,20 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         }
     }
 
+    /// ブリッジが申告した可視域(中心が外)で寄せる前にも、覆いの当たりの確かめを通す(申告は兄弟の覆いを数えない)。
+    /// 届かないと言い切れたら撃たない・答えが無ければ申告の可視域の中心を撃つ
+    func testDeclaredVisiblePartStillPassesTheCoverCheck() async {
+        var tree = sheetTree()
+        tree[1].visibleFrame = FTRect(x: 0, y: 440, width: 402, height: 20)
+        let (refused, refusedOutcome) = await run(tree, answer: .hittable(false))
+        XCTAssertTrue(refused.taps.isEmpty, "撃った: \(refused.taps)")
+        guard case .failed(let message) = refusedOutcome.status else { return XCTFail("\(refusedOutcome.status)") }
+        XCTAssertTrue(message.contains("cannot be hit"), "覆いの確かめで断る: \(message)")
+        let (fired, _) = await run(tree, answer: .unavailable)
+        XCTAssertEqual(fired.taps.count, 1, "\(fired.taps)")
+        XCTAssertEqual(fired.taps, ["xy:201.0,450.0"], "申告の可視域の中心")
+    }
+
     /// type の焦点合わせのタップにも、tap と同じ覆いの判定を撃つ前に通す(覆いに届くと言い切れたら撃たずに断る)
     func testTypeIsRefusedWhenTheFocusTapWouldLandOnACover() async {
         var tree = sheetTree()

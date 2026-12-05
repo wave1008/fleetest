@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 336
+    public static let bridgeProtocolVersion = 337
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -706,13 +706,8 @@ public struct ElementInfo: Codable, Sendable {
     /// 生成は SnapshotBuilder.assignPaintOrder。**nil のときは ref 順へ落ちる**
     public var z: Int?
 
-    /// スライダー/プログレスの**取り得る範囲**(`"0-100"`)。nil = 範囲を持たない要素、
-    /// またはブリッジが申告しない。現在値は `value` に入る。
-    ///
-    /// **パーセントへ正規化しない**のが決定: 0..10 のスライダーで current=3 を
-    /// "30%" と言うのは、生値を読みたい側には嘘に近い。範囲を別に添えて割合は読み手に任せる。
-    /// 取得元: Android=`AccessibilityNodeInfo.getRangeInfo`。
-    /// **iOS はまだ出さない**(XCUIElement.value が `"50%"` を返すので value 側だけは読める)
+    /// スライダー/プログレスの**取り得る範囲**(`"0-100"`)。nil = 範囲を持たない要素・申告なし。現在値は `value`。**パーセントへ正規化しない**
+    /// (0..10 で current=3 を "30%" と言うと生値を読みたい側に嘘に近い)。取得元: Android=`getRangeInfo`。**iOS はまだ出さない**(value が `"50%"`)
     public var range: String?
 
     /// **その要素を実装しているクラス名**(XCUITest ランナーだけが出す。in-app / Android は nil)。
@@ -724,15 +719,10 @@ public struct ElementInfo: Codable, Sendable {
     /// 追加 optional フィールドのみなので bridgeProtocolVersion は据え置き(webViewPath と同じ方針)
     public var axClass: String?
 
-    /// **scrollable な容器がこの瞬間に動かせる方向**(scrollable と同じ省略規約: 非scrollableは省略)。
-    /// **Android だけが埋める**(`AccessibilityNodeInfo` の action 一覧から
-    /// `ACTION_SCROLL_BACKWARD`/`FORWARD` と方向つき `ACTION_SCROLL_UP`/`DOWN`/`LEFT`/`RIGHT` のうち
-    /// 実際に持つものだけを名前で送る。空配列 = 容器だが今はどちらへも動けない、nil = 非scrollable
-    /// または申告なし)。**iOS の2ブリッジは送らない**(木を動的に問わずに端かどうかを知る API を
-    /// 持たない)ので、**nil を「まだ動かせる」と読んではいけない** —— 使ってよいのは値が
-    /// 入っているときだけ(scrollToEdge が端で無駄な1回を送らずに済ませる判定に使う。
-    /// `ScrollActionAvailability` 参照)。追加 optional フィールドのみなので bridgeProtocolVersion は
-    /// 据え置き(axClass と同じ方針。Android は AndroidBridge.expectedBridgeVersionCode を上げる)
+    /// **scrollable な容器がこの瞬間に動かせる方向**(非scrollableは省略)。**Android だけが埋める**(action 一覧の
+    /// `ACTION_SCROLL_BACKWARD`/`FORWARD`/`UP`/`DOWN`/`LEFT`/`RIGHT` のうち持つものの名前。空配列 = 今はどちらへも動けない・nil = 非scrollable か申告なし)。
+    /// **iOS の2ブリッジは送らない**ので **nil を「まだ動かせる」と読まない**(使うのは値があるときだけ = `ScrollActionAvailability`)。
+    /// 追加 optional なので iOS の bridgeProtocolVersion は据え置き(Android は AndroidBridge.expectedBridgeVersionCode を上げる)
     public var scrollActions: [String]?
 
     /// scrollable な容器の軸(`"vertical"` / `"horizontal"`)。Android ブリッジだけが送る(`BridgeRouter.snapshotScrollAxis`)。省略 = 申告なし(軸が分からない)。Android だけの省略可の欄なので iOS の bridgeProtocolVersion は据え置き(stateActions・activeWindowFrame も同じ)
@@ -794,6 +784,10 @@ public struct ElementInfo: Codable, Sendable {
     /// 追加 optional フィールドなので bridgeProtocolVersion の判断は変更側(`drawnTitle` と同じ方針)
     public var scrollExtent: ScrollExtent?
 
+    /// **祖先の枠で切った後の見えている部分**(XCUITest ランナーだけが、XCTest の `visibleFrame` を画面で切った形が、画面で切った枠と `BridgeCoordinateTapTarget.clipTolerance` を越えて違うときに送る。
+    /// 大きさ 0 = 可視域が空(丸ごと切られた、または XCTest が値を返さなかった = 区別できない。読み手は使わない)。省略 = 違わない・測っていない: in-app・Android)。塗り順ではない。読み方は `DeclaredVisibleFrame`
+    public var visibleFrame: FTRect?
+
     public init(ref: Int, type: String, identifier: String?, label: String?, value: String?,
                 placeholder: String?, enabled: Bool, frame: FTRect, depth: Int,
                 checked: Bool? = nil, web: Bool? = nil, focused: Bool? = nil,
@@ -802,8 +796,9 @@ public struct ElementInfo: Codable, Sendable {
                 scrollAxis: String? = nil, stateActions: [String]? = nil,
                 inOverlayWindow: Bool? = nil, clickable: Bool? = nil, keptDepth: Int? = nil,
                 labelSource: String? = nil, renderer: String? = nil, renderHost: Int? = nil,
-                drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil) {
+                drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil, visibleFrame: FTRect? = nil) {
         self.scrollExtent = scrollExtent
+        self.visibleFrame = visibleFrame
         self.drawnTitle = drawnTitle
         self.renderer = renderer
         self.renderHost = renderHost
@@ -861,6 +856,7 @@ public struct ElementInfo: Codable, Sendable {
         renderHost = try container.decodeIfPresent(Int.self, forKey: .renderHost)
         drawnTitle = try container.decodeIfPresent(String.self, forKey: .drawnTitle)
         scrollExtent = try container.decodeIfPresent(ScrollExtent.self, forKey: .scrollExtent)
+        visibleFrame = try container.decodeIfPresent(FTRect.self, forKey: .visibleFrame)
     }
 
     /// 先頭 1 文字だけ小文字化する(`StaticText` → `staticText`)。冪等なので二重適用しても安全

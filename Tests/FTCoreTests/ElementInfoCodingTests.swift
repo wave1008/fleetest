@@ -43,7 +43,8 @@ final class ElementInfoCodingTests: XCTestCase {
             labelSource: "desc",
             renderer: "virtual", renderHost: 17, drawnTitle: "保存",
             scrollExtent: ScrollExtent(offsetX: 0, offsetY: 12, contentWidth: 435.3, contentHeight: 120,
-                                       visibleWidth: 402, visibleHeight: 120))
+                                       visibleWidth: 402, visibleHeight: 120),
+            visibleFrame: FTRect(x: 31, y: 163, width: 758, height: 40))
     }
 
     func testEveryFieldSurvivesAnEncodeDecodeRoundTrip() throws {

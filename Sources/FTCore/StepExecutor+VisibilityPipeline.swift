@@ -438,7 +438,7 @@ extension StepExecutor {
         let element = e.element
         let elements = e.elements
         if let restored = TouchOverhangFrameRestore.restoredFrame(for: element, in: elements) {
-            e.element.frame = restored
+            e.element.frame = restored; e.element.visibleFrame = nil  // 申告の可視域は元の枠に対するもの
             noteCodesThisStep.insert(.a11yFrameRestored)
         }
         return .next

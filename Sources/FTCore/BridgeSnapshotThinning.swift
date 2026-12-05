@@ -408,3 +408,24 @@ extension BridgeAPI {
         name == "SemanticsObjectContainer"
     }
 }
+
+/// XCUITest ランナーが送る `ElementInfo.visibleFrame` の決め方(`BridgeRouter+Snapshot.clippedVisibleFrame` が XCTest の `visibleFrame` を読んで渡す)。
+/// 送るのは画面で切った枠と `BridgeCoordinateTapTarget.clipTolerance`(端数を吸う同じ見逃し幅)を越えて違う縁があるときだけ(画面の縁だけで切れた分は送らない)。
+/// 読めた値が空・null・無限・非有限 = 大きさ 0(原点は枠。丸ごと切られたか、XCTest が値を返さなかったかは区別できない)。大きさ 0 の要素・読めない・画面の外の要素は nil
+public enum RunnerVisibleFrame {
+    public static func report(read: CGRect?, frame: CGRect, screen: CGRect) -> FTRect? {
+        guard let read, frame.width > 0, frame.height > 0 else { return nil }  // 大きさ 0 の要素は visibleFrame が常に空 = 切られたと区別できない
+        let onScreen = screen.isEmpty ? frame : frame.intersection(screen)
+        guard !onScreen.isNull, !onScreen.isEmpty else { return nil }  // 画面の縁に触れるだけ = 画面で切れた分は申告しない
+        // 画面でも切る(XCTest が画面の外まで含めて返しても、申告は「画面で切り、さらに祖先で切った」部分だけ)
+        let visible = read.isNull || read.isInfinite ? CGRect.null : read.standardized.intersection(onScreen)
+        if visible.isNull || !visible.origin.x.isFinite || !visible.origin.y.isFinite
+            || visible.width <= 0 || visible.height <= 0 {
+            return FTRect(x: Double(frame.origin.x), y: Double(frame.origin.y), width: 0, height: 0)
+        }
+        let t = BridgeCoordinateTapTarget.clipTolerance
+        guard abs(visible.minX - onScreen.minX) > t || abs(visible.minY - onScreen.minY) > t
+            || abs(visible.maxX - onScreen.maxX) > t || abs(visible.maxY - onScreen.maxY) > t else { return nil }
+        return FTRect(x: Double(visible.minX), y: Double(visible.minY), width: Double(visible.width), height: Double(visible.height))
+    }
+}

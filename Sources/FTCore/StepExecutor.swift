@@ -1735,6 +1735,17 @@ public final class StepExecutor {
         TapTargetGeometry.visibleTapRect(for: element, in: elements, inferring: inferring, scale: scale)
     }
 
+    /// 中心を ref で押す代わりに XCUITest が申告した可視域を押したときの注記(`DeclaredVisibleFrame.lastResortTapRect`)
+    static let declaredVisiblePartNote = "tapped the part XCUITest reports as visible (the frame's centre is cut off by what contains it)"
+
+    /// tap の中心の分岐で、ref の代わりに申告の可視域を座標で押す(帯は容器の推測で見えている部分を押す分岐と同じ `bandClearedTap` で避ける。MCP は下端の帯だけ = 推測の分岐と同じ)。返すのは注記。
+    /// **座標で撃つので ref の鮮度の断り(stale-ref)は効かない**(容器の推測で見えている部分を押す分岐と同じ)・呼び手は tap(ref:) の後の値(`lastTapDelivery` 等)を読まない
+    func tapDeclaredVisiblePart(_ part: FTRect, snapshot: SnapshotResponse, driver acting: AppDriver) async throws -> String? {
+        let band = await bandClearedTap(for: part, snapshot: snapshot)
+        try await acting.tap(x: part.centerX, y: band?.y ?? part.centerY)
+        return Self.joinNotes(Self.declaredVisiblePartNote, band?.note)
+    }
+
     /// 見えている部分が床に届かず撃たなかったときの失敗文。数値は木の単位(iOS=pt / Android=px)
     static func thinVisibleSliverMessage(_ step: FlowStep, thin: (visible: Double, floor: Double)) -> String {
         func n(_ v: Double) -> String { String(format: "%g", (v * 10).rounded() / 10) }

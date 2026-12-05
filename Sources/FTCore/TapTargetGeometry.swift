@@ -579,7 +579,7 @@ public enum TapTargetGeometry {
         var estimate = element
         let missing = rowHeight - element.frame.height
         if edges.top { estimate.frame.y -= missing }
-        estimate.frame.height = rowHeight
+        estimate.frame.height = rowHeight; estimate.visibleFrame = nil  // 申告の可視域は元の枠に対するもの
         return estimate
     }
 
@@ -1078,7 +1078,7 @@ public enum TapTargetGeometry {
             if isPinnedTextBand(band, in: container), covers(band.frame) { return band }
             if let inferred = inferredPinnedBand(band, over: element, in: container), covers(inferred) {
                 var widened = band
-                widened.frame = inferred
+                widened.frame = inferred; widened.visibleFrame = nil
                 return widened
             }
         }
