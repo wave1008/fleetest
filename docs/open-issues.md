@@ -431,7 +431,7 @@
 - 観測: E2EY-CMP・E2EY-Flutter の iOS の「半分覆われた行」で `setTextSize(.accessibility)` の後に `row_q_03`(上の約 24pt = 行の 1/3 が見えている)を「覆われている」と断る(各 1/1)。既定の文字サイズ・RN は通る
 - 未観測: 断った判定(見えている部分の幅の下限か・覆いの枠か)
 - 測定(2026-12-04・手元 iPhone 18 Pro(iOS 27.2)-06・inapp-boost・DSL): 既定の文字サイズでも CMP・Flutter の両方で `tap("#row_q_03")` が断る(各 2/2 = 既定 1・accessibility 1)。trace の `cover-drawn-check`: CMP `cover (16,394 370x48)`・Flutter `cover (16,398 370x40)`・どちらも `target (0,374 402x56)`・`lines 覆うボタン`・`reason cover-text-readable` = 撃つ前の文字の読み取りが行の中心に覆いの文字を読んで撃たずに断った。塗り順の無い木(自前描画の iOS)では「見えている部分を押す」が使えない(`coveredTouch` は `PaintOrder.isReal` の木だけ)ので、断るのは既知の制約どおり(docs/framework-differences.md FD-5.1 の「残っている制約」・E2EY の `63_半分覆われた行` の `@Draft`)。文字サイズで変わるのではなかった
-- 次の一手: 自前描画の iOS の木に塗り順が載るまで据え置く。**訂正(2026-12-04 の精査(コードの読み))**: DR-235 の VM サービスの塗り順は Android だけで、Flutter の iOS の段2 は無い(iOS は FlutterEngine.vmServiceUrl と SemanticsObject の `uid` をブリッジが送る変更が先に要る)。XCTest の押す点(`/hittable` の `hitPoint`)も CMP・Flutter は中心のままと実測済み(2026-12-04・E2EY A13)= 見えている部分を押す道は無い。in-app の axHit で確かめて押す案は DR-240(断る)を変えるのでユーザー判断
+- 次の一手: 自前描画の iOS の木に塗り順が載るまで据え置く。DR-235 の VM サービスの塗り順は Android だけで、Flutter の iOS の段2 は無い。**iOS へ広げる案(エンジンの `SemanticsObject.childrenInHitTestOrder` を in-app から読む = release でも効く)は 2026-12-05 にコストに見合わないとして見送った(ユーザー決定・DR-235)**。XCTest の押す点(`/hittable` の `hitPoint`)も CMP・Flutter は中心のままと実測済み(2026-12-04・E2EY A13)= 見えている部分を押す道は無い。in-app の axHit で確かめて押す案は DR-240(断る)を変えるのでユーザー判断
 - 検証の所要(2026-12-04): 2 SUT × 2 シナリオのデバイス実行・約 2 分
 
 ### OI-555 Android の Flutter で折りたたみヘッダを縮め切った後、画面に描かれていない「フォロー」への `tap("#btn_follow", scroll: .up)` が送らずにその場を押して ✅(アプリはフォローを受け取る)。`exist("#btn_follow")` も ✅。同じ手順の RN・CMP は上へ送ってヘッダを出してから押す
