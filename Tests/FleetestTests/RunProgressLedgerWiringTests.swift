@@ -190,17 +190,19 @@ final class RunProgressLedgerWiringTests: XCTestCase {
     func testSupplyCallSitesPassSupplyStage() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for path in ["Sources/fleetest/ProfileSupplyLanes.swift", "Sources/fleetest/ProfileRunner.swift",
-                     "Sources/fleetest/ApiRunCommand.swift"] {
-            let text = try Self.code(path)
-            for call in ["bootMissingDevices(", "buildIOSWorkers(", "installIfNeeded("] {
-                var from = text.startIndex
-                while let hit = text.range(of: call, range: from..<text.endIndex) {
-                    let window = String(text[hit.upperBound...].prefix(500))
-                    XCTAssertTrue(window.contains("supplyStage:"), "\(path): \(call) に supplyStage: が無い")
-                    from = hit.upperBound
-                }
+        // run と api run の供給は ProfileSupplyLanes の1箇所(7556087d8 でまとめた)。0 件は置き場が移った = 走査が空回りするので落とす
+        let path = "Sources/fleetest/ProfileSupplyLanes.swift"
+        let text = try Self.code(path)
+        for call in ["bootMissingDevices(", "buildIOSWorkers(", "installIfNeeded("] {
+            var from = text.startIndex
+            var hits = 0
+            while let hit = text.range(of: call, range: from..<text.endIndex) {
+                let window = String(text[hit.upperBound...].prefix(500))
+                XCTAssertTrue(window.contains("supplyStage:"), "\(path): \(call) に supplyStage: が無い")
+                hits += 1
+                from = hit.upperBound
             }
+            XCTAssertGreaterThan(hits, 0, "\(path) に \(call) が無い(供給の置き場が移ったなら検査の対象を移す)")
         }
         // レーンは受け取った通知を供給の4箇所(Android 起こし直し・Android install・iOS 供給・iOS install)へ渡す
         let lanes = try Self.code("Sources/fleetest/ProfileSupplyLanes.swift")
