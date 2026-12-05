@@ -212,10 +212,10 @@
     {
       "project": "E2EY-iOS", "file": "90_半分のシートの裏の行.swift", "profile": "ios-inapp-boost", "os": "ios",
       "class": "半分のシートの裏の行",
-      "guards": "isHittable が true と答えた行でも、in-app の当たり判定が対象に届かず覆いに届くと言い切れたら撃たずに断る(TapTargetGeometry.touchLandsOnCoverInstead)。見えている背面の行・シートの行は撃つ",
-      "watches": ["Sources/FTCore/StepExecutor+PreTouch.swift", "Sources/FTCore/OtherLayerOcclusion.swift", "InAppBridge/Sources/InAppBridge.swift"],
+      "guards": "中心を半分のシートに覆われた背面の行は、XCTest が覆いの外(iOS 26 以降の浮いたシートの左右の隙間)に選んだ点を押して効く(hitPointPartPlan)。in-app の座標タップは同じ枠の外側の clickable でなくボタンを activate する(BridgeCoordinateTapTarget。外側を選ぶと tap が ✅ のまま効かない)。見えている背面の行・シートの行も撃つ。隙間の無いシートで断る門(touchLandsOnCoverInstead)はこの画面では通らない",
+      "watches": ["Sources/FTCore/StepExecutor+PreTouch.swift", "Sources/FTCore/OtherLayerOcclusion.swift", "InAppBridge/Sources/InAppBridge.swift", "Sources/FTCore/BridgeSnapshotThinning.swift"],
       "scenarios": {
-        "S0010": { "expect": "red", "command": "tap", "detailContains": ["lands on", "not on the target"] }
+        "S0010": { "expect": "green" }
       }
     },
     {

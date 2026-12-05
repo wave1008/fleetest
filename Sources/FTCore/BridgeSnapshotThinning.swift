@@ -113,6 +113,8 @@ public enum BridgeCoordinateTapTarget {
         /// 点を frame に含むが容器で切れていたため外した要素のうち、**選んだ要素より小さい**もの
         /// (= 見えていれば撃たれたはずの要素。呼び手が注記で名指しする)。無ければ nil
         public let clippedRef: Int?
+        /// `ref` と同じ面積の見えている候補(ref の大きい順)。呼び手は `ref` の activate が false(発火しなかった)のときだけ順に試す
+        public let sameAreaFallbacks: [Int]
     }
 
     /// 端の端数(1/scale pt)で見えている行を落とさないための見逃し幅(pt)
@@ -121,10 +123,12 @@ public enum BridgeCoordinateTapTarget {
     public static func choose(point: CGPoint, frames: [Int: CGRect], clips: [Int: CGRect]) -> Choice {
         var best: (ref: Int, area: CGFloat)?
         var clipped: (ref: Int, area: CGFloat)?
-        // 同じ面積なら ref の小さい方(辞書の走査順に結果を依存させない)
+        var visible: [(ref: Int, area: CGFloat)] = []
+        // 同じ面積なら ref の大きい方 = 深い方か後ろの兄弟(ref は木の前順。後ろの兄弟は手前に描かれる)。SwiftUI の一覧の行は外側の `clickable` とボタンが同じ枠で、
+        // 外側の activate は false = 発火せず合成タッチも SwiftUI のジェスチャを起こさない(座標タップが黙って空振りした)
         func smaller(_ ref: Int, _ area: CGFloat, than current: (ref: Int, area: CGFloat)?) -> Bool {
             guard let current else { return true }
-            return area < current.area || (area == current.area && ref < current.ref)
+            return area < current.area || (area == current.area && ref > current.ref)
         }
         for (ref, frame) in frames where frame.contains(point) {
             let area = frame.width * frame.height
@@ -133,10 +137,14 @@ public enum BridgeCoordinateTapTarget {
                 if smaller(ref, area, than: clipped) { clipped = (ref, area) }
                 continue
             }
+            visible.append((ref, area))
             if smaller(ref, area, than: best) { best = (ref, area) }
         }
         let named = clipped.flatMap { c in smaller(c.ref, c.area, than: best) ? c.ref : nil }
-        return Choice(ref: best?.ref, clippedRef: named)
+        let fallbacks = best.map { b in
+            visible.filter { $0.ref != b.ref && $0.area == b.area }.map(\.ref).sorted(by: >)
+        } ?? []
+        return Choice(ref: best?.ref, clippedRef: named, sameAreaFallbacks: fallbacks)
     }
 }
 

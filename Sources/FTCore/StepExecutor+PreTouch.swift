@@ -269,11 +269,23 @@ extension StepExecutor {
                                                                    in: snapshot.elements) else { return nil }
         // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)。
         // ref は `snapshot`(直前に撮った木)の番号 = 間に木を撮らないこと。答えが揃っていて対象に届かないなら点を使わない
-        if primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
-           let lands = await driver.touchLands(x: point.x, y: point.y, refs: [element.ref] + avoid.map(\.ref)),
-           lands.unresolved.isEmpty, !lands.lands.contains(element.ref) {
-            return nil
+        var facts = ["point": "\(point.x),\(point.y)", "target": "\(element.ref)",
+                     "avoid": avoid.map { "\($0.ref)" }.joined(separator: ",")]
+        let asks = primaryCaptureOmitsSystemUI && !actsOnFallbackTreeThisStep
+        facts["asked"] = asks ? "yes" : "no"
+        if asks {
+            let lands = await driver.touchLands(x: point.x, y: point.y, refs: [element.ref] + avoid.map(\.ref))
+            facts["lands"] = lands.map { $0.lands.map(String.init).joined(separator: ",") } ?? "unanswered"
+            facts["unresolved"] = lands.map { $0.unresolved.map(String.init).joined(separator: ",") } ?? ""
+            facts["receiver"] = lands?.receiver ?? "none"
+            if let lands, lands.unresolved.isEmpty, !lands.lands.contains(element.ref) {
+                facts["outcome"] = "dropped"
+                trace(.hitPointPart, facts: facts)
+                return nil
+            }
         }
+        facts["outcome"] = "used"
+        trace(.hitPointPart, facts: facts)
         let names = avoid.map(TapTargetGeometry.describe).joined(separator: ", ")
         noteCoverSuspect(names, for: element)
         return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),

@@ -47,6 +47,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 撃つ前に「外側の一覧に切り取られている」と断った回の切り取る枠(`outer` `target` `screen`)と、0.1 秒後に読み直した木での同じ判定の枠
     /// (`rereadOuter`。切り取られていなければ `none`)・最も幅の広い送れる容器(`rereadWidestScrollable`)。測る口
     case outerClipRefusal = "outer-clip-refusal"
+    /// 覆いに中心を覆われた対象を XCTest の押す点で押すか(`hitPointPartPlan`)の分かれ目。点が覆いの外に出た回だけ残す。
+    /// `outcome` `point` `avoid` `asked`、聞いたら `lands` `unresolved` `receiver`。測る口
+    case hitPointPart = "hit-point-part"
     /// 探索の終端の空打ち(`emptyDrag`)を撃ったか・押せる要素の中で始まり終わるので撃たなかったか(`outcome` `from` `to` `pass`)
     case emptyDrag = "empty-drag"
     /// 探索の始めにモーダルが開いていたときの関所(`ScrollSearchVerdict.searchesOutsideModalScope`)の材料と答え

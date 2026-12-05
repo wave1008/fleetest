@@ -1,16 +1,16 @@
 // 90_半分のシートの裏の行.swift
-// **陽性対照**(既定スイートには載せない): SwiftUI の半分のシートの裏の行への tap を、撃たずに断ることを DSL で確かめる。
+// **陽性対照**(既定スイートには載せない): SwiftUI の半分のシートに中心を覆われた背面の行への tap が、XCTest が覆いの外に
+// 選んだ点(iOS 26 以降の浮いたシートの左右の隙間 = 人も押せる)を押して効くことを DSL で確かめる。
 // 回すのは Scripts/e2e-negative.sh(期待値は Scripts/negative-controls.json)。
-// XCUITest の `isHittable` はこの行に true を返す(誤り)ので、inapp-boost モードの in-app の当たり判定(`/touchlands`)が
-// 「対象に届かずシートに届く」と言い切ったときだけ断る(`TapTargetGeometry.touchLandsOnCoverInstead`・FD-2.1)。
-// **S0010 は scene 4 の tap で落ちるのが正常**。緑になったら退行(in-app が人には押せない行を直接押している)。
+// inapp-boost モードの座標タップは in-app が点を含む最小の要素を activate する。行は外側の `clickable` とボタンが同じ枠で、
+// 外側を選ぶと tap は ✅ のまま効かず scene 4 の textIs が赤になる。
 // scene 2・3 は対照(見えている背面の行・シートの行は撃つ)
 import FTDSL
 
 @TestClass(platform: "ios")
 class 半分のシートの裏の行 {
 
-    @Test("半分のシートの裏の行を押すと断る(落ちるのが正常)")
+    @Test("半分のシートの裏の行を覆いの外の点で押す")
     func S0010() {
         scenario {
             scene(1, "半分へ") {

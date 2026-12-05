@@ -65,11 +65,32 @@ final class BridgeCoordinateTapTargetTests: XCTestCase {
         XCTAssertNil(choice.clippedRef)
     }
 
-    /// 同じ面積なら ref の小さい方(辞書の走査順に依存しない)
-    func testTieBreaksOnTheLowerRef() {
+    /// 同じ面積なら ref の大きい方 = 深い方(辞書の走査順に依存しない)。残りは深い順に控える
+    func testTieBreaksOnTheHigherRefAndKeepsTheRestDeepestFirst() {
         let a = CGRect(x: 0, y: 0, width: 100, height: 100)
         let choice = BridgeCoordinateTapTarget.choose(
             point: CGPoint(x: 50, y: 50), frames: [7: a, 3: a, 5: a], clips: [:])
-        XCTAssertEqual(choice.ref, 3)
+        XCTAssertEqual(choice.ref, 7)
+        XCTAssertEqual(choice.sameAreaFallbacks, [5, 3])
+    }
+
+    /// E2EY-iOS の半分のシートの画面の実測(Sim・inapp-boost): 一覧の行は外側の `clickable`(ref 20)とボタン(ref 21)が同じ枠で、
+    /// 外側の activate は発火しない。ボタンを先に選び、外側は控えに回す。大きい容器は控えに入れない
+    func testSwiftUIListRowPicksTheButtonOverItsSameFrameWrapper() {
+        let row = CGRect(x: 0, y: 755.3333333333333, width: 402, height: 74)
+        let list = CGRect(x: 0, y: 163.33333333333331, width: 402, height: 710.6666666666667)
+        let choice = BridgeCoordinateTapTarget.choose(
+            point: CGPoint(x: 5, y: 821.93), frames: [3: list, 20: row, 21: row], clips: [20: list, 21: list])
+        XCTAssertEqual(choice.ref, 21)
+        XCTAssertEqual(choice.sameAreaFallbacks, [20])
+    }
+
+    /// 同じ面積の候補が無ければ控えは空
+    func testNoFallbacksWithoutASameAreaCandidate() {
+        let tabBar = CGRect(x: 0, y: 778, width: 402, height: 62)
+        let tab = CGRect(x: 134, y: 778, width: 134, height: 62)
+        let choice = BridgeCoordinateTapTarget.choose(
+            point: CGPoint(x: 201, y: 800), frames: [1: tabBar, 2: tab], clips: [:])
+        XCTAssertEqual(choice.sameAreaFallbacks, [])
     }
 }

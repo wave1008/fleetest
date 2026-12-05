@@ -974,11 +974,15 @@ final class FTInAppBridge {
             if let id = FTAccessibilityIdentifier(node), !id.isEmpty { return "#\(id)" }
             return node.accessibilityLabel.map { "\"\($0)\"" } ?? "an element"
         }
-        guard let ref = choice.ref,
-              let node = nodes.object(forKey: NSNumber(value: ref)) as? NSObject,
-              Self.isReachable(hitView, forNode: node) else { return .notActivated(clipped: clippedName) }
-        if Self.opensMenuAsPrimaryAction(node) { return .opensMenuAsPrimaryAction }
-        return node.accessibilityActivate() ? .activated : .notActivated(clipped: clippedName)
+        guard let ref = choice.ref else { return .notActivated(clipped: clippedName) }
+        // 同じ枠の候補は activate が false(発火しなかった)ときだけ次へ。true を返した後は撃ち直さない
+        for candidate in [ref] + choice.sameAreaFallbacks {
+            guard let node = nodes.object(forKey: NSNumber(value: candidate)) as? NSObject,
+                  Self.isReachable(hitView, forNode: node) else { continue }
+            if Self.opensMenuAsPrimaryAction(node) { return .opensMenuAsPrimaryAction }
+            if node.accessibilityActivate() { return .activated }
+        }
+        return .notActivated(clipped: clippedName)
     }
 
     /// 押すとメニューが出る部品か(`UIControl.showsMenuAsPrimaryAction`)。activate は true を返すのにメニューは出ず、座標の合成タッチでも
