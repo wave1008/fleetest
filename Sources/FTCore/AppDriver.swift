@@ -408,7 +408,7 @@ extension DriverError {
         switch self {
         case .bridgeUnreachable, .deliveryUnknown: return true
         case .bridgeConnectionRefused, .badResponse, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected,
-             .notDelivered, .displayNotApplied:
+             .returnKeyInsertsLine, .notDelivered, .displayNotApplied:
             return false
         }
     }
@@ -431,7 +431,7 @@ extension DriverError {
                 detail: "An earlier gesture of this step had already been delivered; this failure came from a later"
                     + " read of the screen, not from that gesture. \(localizedDescription)")
         case .bridgeUnreachable, .deliveryUnknown, .badResponse, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected,
-             .displayNotApplied:
+             .returnKeyInsertsLine, .displayNotApplied:
             return self
         }
     }
@@ -455,7 +455,7 @@ extension DriverError: StepFailureKindProviding {
         case .badResponse, .deliveryUnknown: return .driverError
         case .staleRef: return .staleRef
         case .systemAlertBlocked: return .systemUICovered
-        case .argumentRejected: return .argumentRejected
+        case .argumentRejected, .returnKeyInsertsLine: return .argumentRejected
         case .displayNotApplied: return .displayNotApplied
         }
     }
@@ -640,6 +640,10 @@ public enum DriverError: Error, LocalizedError {
     /// ブリッジが**要求の値(と焦点の欄の状態)だけで撃つ前に**断った(`ErrorResponse.reason == BridgeAPI.invalidArgumentReason`。今は in-app の
     /// 画面の外の座標)。同じ要求は同じ断りになるので撃ち直さない。レーンの連続失敗に数えない。detail はブリッジの文言
     case argumentRejected(detail: String)
+    /// in-app ブリッジが「焦点の Flutter の欄のリターンキーは既定(↵ = 改行)で、in-app から発火できる動作が無い」と**何も撃たずに**断った
+    /// (`ErrorResponse.reason == BridgeAPI.returnKeyInsertsLineReason`・409)。入力系の 409 と同じく XCUITest の Enter へ回してよい
+    /// (`isTextInputFallback`)。hideKeyboard だけは回さない(改行が入って値が変わり、閉じない)。detail はブリッジの文言
+    case returnKeyInsertsLine(detail: String)
     /// **何も送っていないと確定している**到達不能(送る前の門で断った: 端末が adb shell に答えない・`adb forward` が張れない等)。
     /// `bridgeConnectionRefused` と違い URLSession 由来ではなく、ブリッジ以外(adb 等)の理由。
     /// 撃ち直しの判定(`isDefiniteDeliveryFailure`)は URLError だけを見る別の層なので、この case は含めない
@@ -671,6 +675,8 @@ public enum DriverError: Error, LocalizedError {
             return "The driver returned an error (422): \(detail)"
         case .argumentRejected(let detail):
             return "The driver returned an error (422): \(detail)"
+        case .returnKeyInsertsLine(let detail):
+            return "The driver returned an error (409): \(detail)"
         case .notDelivered(_, let detail):
             return "The action was not sent: the device could not be reached, and nothing was sent to it. \(detail)"
         case .deliveryUnknown(_, let detail):
@@ -721,8 +727,9 @@ public enum DriverError: Error, LocalizedError {
     /// isBridgeIncapable が表す「このブリッジでは原理的に無理」とは事情が違う ——
     /// hideKeyboard が 409 でなく isBridgeIncapable で判定する理由もこの区別から来る)
     public static func isTextInputFallback(_ error: Error) -> Bool {
-        guard let driverError = error as? DriverError,
-              case .badResponse(let status, _) = driverError else { return false }
+        guard let driverError = error as? DriverError else { return false }
+        if case .returnKeyInsertsLine = driverError { return true }
+        guard case .badResponse(let status, _) = driverError else { return false }
         return status == 409
     }
 

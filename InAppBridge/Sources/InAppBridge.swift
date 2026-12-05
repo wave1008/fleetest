@@ -1236,9 +1236,9 @@ final class FTInAppBridge {
         var inserted = false
         // Enter の発火は挿入の成否と別に持つ: 挿入できていても Enter が不発な入力欄がある
         // (UIKit/Compose 以外が受け口、または return key が action を持たない場合。Flutter の
-        // 既定 return key = TextInputAction.done で FTPressEnterOnComposeFirstResponder が NO を
-        // 返す実例)。以前はここを `inserted || enterFired` で畳んでいたため、Enter が不発でも
-        // 200 を返し呼び出し側は「\n も含めて全部入った」と誤解した(下の 422 で正しく伝える)
+        // 複数行の欄の既定 TextInputAction.newline = UIReturnKeyDefault で FTPressEnterOnComposeFirstResponder が NO を
+        // 返す。1行の欄の既定 done は発火する)。`inserted || enterFired` で畳むと、Enter が不発でも
+        // 200 を返し呼び出し側は「\n も含めて全部入った」と誤解する(下の 422 で伝える)
         var enterFired = true
         var noReturnKey = false
         try performWithSettle(operation: "the text input") { _ in
@@ -1346,6 +1346,13 @@ final class FTInAppBridge {
         // 何も撃たずに断る = invalid-argument(同じ焦点の状態なら同じ断り。ホストは撃ち直さず、hideKeyboard は Enter へ進まない)
         if mainSync({ FTFocusedKeyboardHasNoReturnKey() }) {
             throw InAppError(422, Self.noReturnKeyMessage(typed: false), reason: BridgeAPI.invalidArgumentReason)
+        }
+        // Flutter の既定(↵)の欄には in-app から発火できる動作が無い(ftFlutterPerformInputAction が写せない)。撃たずに理由付きの 409 で断る
+        // = ホストの pressEnter は XCUITest の本物の Enter へ回し(改行が入る)、hideKeyboard は回さずに止める
+        if mainSync({ FTFocusedFlutterReturnKeyInsertsLine() }) {
+            throw InAppError(409, "did not press Enter from the in-app bridge: the focused Flutter text field's return key is the default (↵),"
+                + " which has no input action this bridge can fire (in a multi-line field it inserts a new line); nothing was sent",
+                reason: BridgeAPI.returnKeyInsertsLineReason)
         }
         var inserted = false
         try performWithSettle { _ in inserted = FTPressEnterOnComposeFirstResponder() }

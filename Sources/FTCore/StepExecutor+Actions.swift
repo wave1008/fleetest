@@ -160,7 +160,7 @@ extension StepExecutor {
             return try await executeDirectUnfocusedType(step: step, phase: &phase)
         }
         if action == "pressEnter" {
-            return try await executeDirectPressEnter(phase: &phase)
+            return try await executeDirectPressEnter(forHideKeyboard: false, phase: &phase)
         }
         if action == "hideKeyboard" {
             return try await executeDirectHideKeyboard(step: step, phase: &phase)

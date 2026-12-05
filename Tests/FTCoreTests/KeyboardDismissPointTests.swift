@@ -224,7 +224,7 @@ final class KeyboardDismissPointTests: XCTestCase {
     }
 
     /// Return の無いキーボード(数字パッド等)でブリッジが Enter を断ったら、hideKeyboard は「Enter で閉じた」と言わず、
-    /// 背景では閉じなかった事実と断りの理由を言う(種別は撃ち直さない argument-rejected)
+    /// 背景では閉じなかった事実と断りの理由を言う(種別は付けない = 背景のタップは撃った。argument-rejected は「触れていない」と読まれる)
     func testIOSHideKeyboardDoesNotReportSuccessWhenTheBridgeRefusesEnterForALackOfReturnKey() async throws {
         let log = CallLog()
         let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
@@ -236,6 +236,50 @@ final class KeyboardDismissPointTests: XCTestCase {
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(message.contains("the keyboard is still shown"), message)
         XCTAssertTrue(message.contains("Enter was not sent") && message.contains("no Return key"), message)
+        XCTAssertNil(outcome.failureKind)
+    }
+
+    /// in-app ブリッジが「焦点の Flutter の欄のリターンキーは改行」と断ったら、hideKeyboard は XCUITest の Enter へ回さずに止める
+    /// (回すと改行が入って値が変わり、閉じない = OI-245)。種別は付けない(背景のタップは撃った)
+    func testIOSHideKeyboardDoesNotSendEnterWhenTheFocusedFieldsReturnKeyInsertsALine() async throws {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
+        let typeDriver = FakeAppDriver(name: "type", log: log, snapshotElements: [form()])
+        driver.keyboardFrame = keyboard
+        driver.tapProbeAnswer = background
+        driver.pressEnterError = DriverError.returnKeyInsertsLine(detail: "did not press Enter")
+        typeDriver.afterPressEnter = { driver.keyboardFrame = nil }
+        let executor = StepExecutor(driver: driver, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("the keyboard is still shown: tapping"), message)
+        XCTAssertTrue(message.contains("Enter was not sent") && message.contains("inserts a new line"), message)
+        XCTAssertFalse(log.entries.contains("type.pressEnter"), log.entries.description)
+        XCTAssertNil(outcome.failureKind)
+    }
+
+    /// 同じ断りでも pressEnter そのものは XCUITest の Enter へ回す(人の Enter と同じく改行が入るのが正しい)
+    func testPressEnterStillFallsBackToXCUITestWhenTheReturnKeyInsertsALine() async throws {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
+        let typeDriver = FakeAppDriver(name: "type", log: log, snapshotElements: [form()])
+        driver.pressEnterError = DriverError.returnKeyInsertsLine(detail: "did not press Enter")
+        let executor = StepExecutor(driver: driver, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "pressEnter"))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(log.entries.contains("type.pressEnter"), log.entries.description)
+    }
+
+    /// XCUITest ブリッジの無い構成の pressEnter: 焦点はある(ブリッジが焦点の欄のリターンキーを読んだ)ので「欄を叩け」と言わず、専用の文言で失敗
+    func testPressEnterWithoutXCUITestSaysTheReturnKeyIsTheDefaultInsteadOfAskingForATap() async throws {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
+        driver.pressEnterError = DriverError.returnKeyInsertsLine(detail: "did not press Enter")
+        let executor = StepExecutor(driver: driver, typeDriver: nil, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "pressEnter"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("return key is the default"), message)
+        XCTAssertFalse(message.lowercased().contains("tap"), message)
         XCTAssertEqual(outcome.failureKind, .argumentRejected)
     }
 

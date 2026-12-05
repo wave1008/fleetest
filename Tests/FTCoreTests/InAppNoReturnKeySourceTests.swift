@@ -31,11 +31,25 @@ final class InAppNoReturnKeySourceTests: XCTestCase {
 
     func testPressEnterRefusesBeforeSendingAndWithTheInvalidArgumentReason() throws {
         let swift = try source("InAppBridge/Sources/InAppBridge.swift")
-        let fn = try body(of: "private func handlePressEnter() throws -> InAppHTTPServer.Response {", in: swift, length: 700)
+        let fn = try body(of: "private func handlePressEnter() throws -> InAppHTTPServer.Response {", in: swift, length: 1400)
         let gate = try XCTUnwrap(fn.range(of: "FTFocusedKeyboardHasNoReturnKey()"))
         let send = try XCTUnwrap(fn.range(of: "FTPressEnterOnComposeFirstResponder()"))
         XCTAssertLessThan(gate.lowerBound, send.lowerBound, "断りは Enter を撃つより前")
         XCTAssertTrue(fn.contains("reason: BridgeAPI.invalidArgumentReason"))
+    }
+
+    /// Flutter の既定(↵)の欄への Enter は撃たずに理由付きで断る(Flutter の受け口だけ・UIReturnKeyDefault だけ)
+    func testPressEnterRefusesAFlutterFieldWhoseReturnKeyInsertsALineBeforeSending() throws {
+        let m = try source("InAppBridge/Sources/InAppInput.m")
+        let detector = try body(of: "BOOL FTFocusedFlutterReturnKeyInsertsLine(void) {", in: m, length: 500)
+        XCTAssertTrue(detector.contains("if (!ftIsFlutterTextInput(v)"), "Flutter の受け口だけ")
+        XCTAssertTrue(detector.contains("== UIReturnKeyDefault;"))
+        let swift = try source("InAppBridge/Sources/InAppBridge.swift")
+        let fn = try body(of: "private func handlePressEnter() throws -> InAppHTTPServer.Response {", in: swift, length: 1400)
+        let gate = try XCTUnwrap(fn.range(of: "FTFocusedFlutterReturnKeyInsertsLine()"))
+        let send = try XCTUnwrap(fn.range(of: "FTPressEnterOnComposeFirstResponder()"))
+        XCTAssertLessThan(gate.lowerBound, send.lowerBound, "断りは Enter を撃つより前")
+        XCTAssertTrue(fn.contains("reason: BridgeAPI.returnKeyInsertsLineReason"))
     }
 
     func testTypeWithTrailingNewlineDoesNotFireReturnOnAKeyboardWithoutOne() throws {

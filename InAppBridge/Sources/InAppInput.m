@@ -582,6 +582,15 @@ BOOL FTFocusedKeyboardHasNoReturnKey(void) {
     return NO;
 }
 
+BOOL FTFocusedFlutterReturnKeyInsertsLine(void) {
+    for (UIView *v in ftTextReceivers()) {
+        if (!v.isFirstResponder) continue;
+        if (!ftIsFlutterTextInput(v) || ![v respondsToSelector:@selector(returnKeyType)]) return NO;
+        return ((UIReturnKeyType (*)(id, SEL))objc_msgSend)(v, @selector(returnKeyType)) == UIReturnKeyDefault;
+    }
+    return NO;
+}
+
 BOOL FTResignReactNativeTextInput(void) {
     // クラス名の完全一致で React Native(Fabric / Paper とも)の入力欄に限る。Compose / Flutter / UIKit の欄は対象外
     // (Compose は resign では閉じない。UIKit の欄は xcuitest 側の背景タップで閉じる = 呼び手の既存手順)

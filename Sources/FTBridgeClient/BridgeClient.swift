@@ -1919,6 +1919,7 @@ public final class BridgeClient: AppDriver, Sendable {
                 if err.reason == BridgeAPI.staleRefReason { throw DriverError.staleRef(detail: err.error) }
                 if err.reason == BridgeAPI.systemAlertBlockedReason { throw DriverError.systemAlertBlocked(detail: err.error) }
                 if err.reason == BridgeAPI.invalidArgumentReason { throw DriverError.argumentRejected(detail: err.error) }
+                if err.reason == BridgeAPI.returnKeyInsertsLineReason { throw DriverError.returnKeyInsertsLine(detail: err.error) }
                 message = err.error
             } else {
                 message = String(data: data, encoding: .utf8) ?? "<binary>"

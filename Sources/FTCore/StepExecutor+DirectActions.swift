@@ -1039,7 +1039,8 @@ extension StepExecutor {
             : ""
     }
 
-    func executeDirectPressEnter(phase: inout PhaseAccumulator) async throws -> StepOutcome {
+    /// `forHideKeyboard`: 焦点の欄の Enter が改行を入れるとブリッジが断った(`DriverError.returnKeyInsertsLine`)ら XCUITest へ回さずに投げ返す
+    func executeDirectPressEnter(forHideKeyboard: Bool, phase: inout PhaseAccumulator) async throws -> StepOutcome {
         await noteRefLessInputOnOtherApp()
         let clock = ContinuousClock()
         let focusNote = try await awaitFocusBeforeKeyInput("pressEnter", phase: &phase)
@@ -1050,6 +1051,17 @@ extension StepExecutor {
         do {
             try await driver.pressEnter()
         } catch {
+            if case DriverError.returnKeyInsertsLine = error {
+                if forHideKeyboard { throw error }
+                // 焦点はある(ブリッジが焦点の欄のリターンキーを読んだ)= 「欄を先に叩け」の案内へ落とさない
+                if typeDriver == nil {
+                    phase.actionMs += Self.ms(clock.now - start)
+                    return StepOutcome(status: failed(.argumentRejected, "Enter was not pressed: the focused Flutter text field's return"
+                        + " key is the default (↵), which has no input action the in-app bridge can fire; nothing was sent. To press the"
+                        + " real Enter key (it inserts a new line in a multi-line field), run with an iosMode: \"xcuitest\" run profile"),
+                                       driverFallback: focusNote)
+                }
+            }
             guard DriverError.isTextInputFallback(error) else { throw error }
             guard let td = typeDriver else {
                 // Android の 409 は「焦点の欄が無い・欄の入力の接続が閉じている」(Flutter は Enter の後に接続を閉じる = OI-163 ⑬)
@@ -1123,11 +1135,18 @@ extension StepExecutor {
         let focusedBeforeEnter = beforeEnter?.elements.first { $0.focused == true }
         let enter: StepOutcome
         do {
-            enter = try await executeDirectPressEnter(phase: &phase)
+            enter = try await executeDirectPressEnter(forHideKeyboard: true, phase: &phase)
+        } catch DriverError.returnKeyInsertsLine {
+            // Flutter の既定(↵)の欄: 複数行の欄なら本物の Enter は改行を入れて閉じない。受け口から複数行かは読めないので撃たずに止める。
+            // 種別は付けない(背景のタップは撃った = 「デバイスに触れていない」の argument-rejected にしない。DR-1)
+            return StepOutcome(status: .failed(
+                "the keyboard is still shown: \(tried); Enter was not sent: the focused Flutter text field's return key is the default"
+                + " (↵), which inserts a new line in a multi-line field instead of closing the keyboard. Close it with the app's own"
+                + " control (a button that ends the editing), or tap an element that takes the focus away"))
         } catch DriverError.argumentRejected(let detail) {
             // ブリッジが Return の無いキーボード(数字パッド等)の欄への Enter を撃たずに断った = 人もこのキーボードでは Enter で閉じられない。
             // Enter へ進まず、背景では閉じなかった事実と断りの理由を言う(`DriverError.argumentRejected` は撃ち直さない種別)
-            return StepOutcome(status: failed(.argumentRejected,
+            return StepOutcome(status: .failed(  // 種別なし(背景のタップは撃った)
                 "the keyboard is still shown: \(tried); Enter was not sent: \(detail)"))
         }
         guard StepExecutor.isSuccess(enter.status) else {

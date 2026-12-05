@@ -35,6 +35,19 @@ final class BridgeClientStaleRefTests: XCTestCase {
         }
     }
 
+    /// in-app の /pressEnter が「Flutter の欄のリターンキーは改行」と撃たずに断った 409 は returnKeyInsertsLine
+    /// (入力系の 409 と同じく XCUITest へ回してよい = isTextInputFallback)
+    func testReturnKeyInsertsLineReasonMapsToItsOwnCaseAndStillFallsBack() throws {
+        let body = try JSONEncoder().encode(ErrorResponse(error: "did not press Enter", reason: BridgeAPI.returnKeyInsertsLineReason))
+        XCTAssertThrowsError(try BridgeClient.check(response: response(409), data: body)) { error in
+            guard case DriverError.returnKeyInsertsLine(let detail)? = error as? DriverError else {
+                return XCTFail("returnKeyInsertsLine になっていない: \(error)")
+            }
+            XCTAssertEqual(detail, "did not press Enter")
+            XCTAssertTrue(DriverError.isTextInputFallback(error))
+        }
+    }
+
     /// アプリへの ref の撃ち(/tap /type /clear /press)は控えた期待を添え、システム UI の /systemui/tap は添えない
     /// (システム UI の ref はアプリの ref と別の番号の振り方)
     func testAppRefRequestsCarryTheExpectationAndSystemUITapDoesNot() throws {
