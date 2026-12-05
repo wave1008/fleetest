@@ -134,7 +134,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
 2. `ft_status`(profile 指定)で接続を確認。未起動なら実行プロファイルのデバイスを起動しておく。
 3. `ft_launch`(bundleId=対象アプリ・profile 指定)で先頭画面へ。
 4. **画面ごとに `ft_snapshot`** を撮り、各行 `[ref] Type "label" id=... (x,y WxH)` から
-   **セレクタに使う id / ラベル / 型を控える**。`ft_tap` / `ft_type` / `ft_long_press` は **`selector:`(`#id`・ラベル)で撃つのを基本**にし(再描画・アラートで ref が古くなっても外れず、通った手がそのままシナリオの行になる)、
+   **セレクタに使う id / ラベル / 型を控える**。`ft_tap` / `ft_type` / `ft_long_press` は **`selector:`(`#id`・ラベル)で撃つのを基本**にし(再描画・アラートで ref が古くなっても外れず、通った手がそのままシナリオの行になる。渡すセレクタも、対象を1つに決める一番短い形で選ぶ。データの状態で変わる番号を含む id と画面に見えない要素は避ける = 全文はステップ3で読む `dsl-reference.md` の「セレクタの規約」)、
    ラベルも id も無い部品だけ ref / 座標を使って、フローを1手ずつ進め、遷移の各画面でまた snapshot する。これが CAE の action と expectation の素になる。
    **最初の `ft_snapshot` に `interactiveOnly: true` を渡す**(以後の木を返す呼び出しにも引き継がれる)。レイアウトだけの行
    (ラベルも値も無く、操作もスクロールもしない行)を省くので木が半分〜3分の1になり、ラベル・値を持つ行(検証に使う文字)は残る。
@@ -163,6 +163,8 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
 安定したセレクタが無かった手は TODO コメントで残る。返ってきた番号付きの手順一覧を読み、寄り道・
 やり直しを `drop:` / `lastN:` で落として撃ち直す。**expectation は必ず空で返る**(アサーションを推測しない)
 ので、次の規則で自分で埋める(ステップ2の探索で見た値をそのまま写さない)。
+**下書きの行にはコメントが無く、ref・座標で撃った手のセレクタはツールの推奨(画面で一意な `#id` が先)のまま**なので、
+ステップ3で規約に沿ってコメントを付け、セレクタを見直す(連番入りの id・見えない要素に当たる形は置き換える)。
 
 **期待値(`textIs` の文字・`checkIsON` 等の状態)も推測しない**。取るのは次のどちらかだけ:
 - 仕様書(testbase)・依頼文に書いてある値
@@ -192,8 +194,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
 // <ファイル名>.swift
 import FTDSL
 
-@TestClass                                 // 対象アプリは実行プロファイルが決める(app: は書かない)
-                                           // その OS でしか意味を持たないなら @TestClass(platform: "ios")
+@TestClass
 class ログインできること {
 
     @Test("メールとパスワードでログインできる")
@@ -201,25 +202,41 @@ class ログインできること {
         scenario {
             scene(1, "ログイン画面を開く") {
                 condition {
-                    launchApp()                      // 引数省略 = 実行プロファイルが決めた対象アプリ
+                    // アプリを起動する
+                    launchApp()
                 }.expectation {
-                    exist("#email")                  // 実 snapshot の id を使う
+                    // メールアドレスの入力欄が表示されていること
+                    exist("#email")
+                    // パスワードの入力欄が表示されていること
                     exist("#password")
                 }
             }
             scene(2, "資格情報を入れて送信する") {
                 action {
-                    type("#email", account("[user1].id"))           // 入力は type(sel, text)。資格情報は直書きしない
+                    // メールアドレスの入力欄に user1 のメールアドレスを入力する
+                    type("#email", account("[user1].id"))
+                    // パスワードの入力欄に user1 のパスワードを入力する
                     type("#password", account("[user1].password"))
-                    tap("#login_btn||ログイン")       // id か ラベル(節の順で先に見つかった方)
+                    // 「ログイン」ボタンをタップする
+                    tap("#login_btn")
                 }.expectation {
-                    exist("ようこそ")                 // 着地画面の実ラベル
+                    // 「ようこそ」が表示されていること
+                    exist("ようこそ")
                 }
             }
         }
     }
 }
 ```
+
+- `@TestClass` に `app:` は書かない(対象アプリは実行プロファイルが決める)。その OS でしか意味を持たないときだけ `@TestClass(platform: "ios")`
+- `launchApp()` は引数を省く(実行プロファイルが決めた対象アプリ)。入力は `type(sel, text)`、資格情報は直書きせず `account(...)`
+- セレクタは実際のスナップショットの id・ラベルだけを使う
+
+**コメントとセレクタは `dsl-reference.md` の「コメントの規約」「セレクタの規約」に従う**(コマンド1行ごとに直前の `//` で、
+画面の文言を使い、操作は「〜する」・確認は「〜こと」で終える。セレクタは対象を1つに決める一番短い形で、データの状態で変わる番号を含む id と
+画面に見えない要素は避ける)。利用者のリポジトリ(AGENTS.md 等)に別の規約があればそちらを優先する。
+既存のシナリオを直したときは、手を入れた scene のコメントも規約に合わせる。
 
 **画面の解像度に依存しない形で書く**(必須)。採取したときの端末で緑でも、**背の低い端末では
 落ちる**(逆向きも同じだけ起きる)。守るのは5つ:

@@ -41,21 +41,29 @@ class SignInExample {
         scenario {
             scene(1, "The sign-in screen opens") {
                 condition {
+                    // Launch the app
                     launchApp()
                 }.action {
+                    // Tap the "Sign in" button
                     tap("#btn_signin")
                 }.expectation {
+                    // The email field is shown
                     exist("#field_email")
                 }
             }
             scene(2, "Signing in lands on home") {
                 action {
+                    // Type the email address into the email field
                     type("#field_email", "user@example.com")
+                    // Close the tips dialog if it appears
                     ifCanSelect("#btn_dismiss_tips", waitSeconds: 1) {
+                        // Tap "Got it" on the tips dialog
                         tap("#btn_dismiss_tips")
                     }
+                    // Tap the "Submit" button (scroll down to find it: it is off screen on short screens)
                     tap("#btn_submit", scroll: .down)
                 }.expectation {
+                    // The title reads "Home"
                     select("#txt_title").textIs("Home")
                 }
             }
@@ -91,7 +99,10 @@ class SignInExample {
 
 ## Selectors
 
-- Prefer `#id`. A bare label (`"Home"`) matches the whole label exactly; `*text*` is a wildcard
+- Write a `//` comment on the line before every command. Say what it does or checks in the words and part names shown on screen, not by restating the selector. Word actions as actions ("Tap the Sign in button") and checks as states ("The email field is shown"), and add the reason for `scroll:` or a narrowing in parentheses. If the user's repository has its own convention, follow that.
+- Write the shortest selector that picks out exactly one element. Add a `||` alternative or a type only when you have seen on the actual screen that the short form also matches another element.
+- Don't use an id that carries a number which changes with the data (registration order, such as `#product_card_5`); point at the text shown on screen instead. Don't target elements whose label is not shown as text, such as an image's label (if a text has the same label, write `.staticText&&Product name`).
+- Otherwise prefer `#id`. A bare label (`"Home"`) matches the whole label exactly; `*text*` is a wildcard
   for dynamic text only.
 - `.type[n]` breaks when siblings are added or removed. Scope it instead: `#container >> .button`. The ancestor must have its contents under it in the tree, though: on iOS, a Compose Multiplatform Row/Column with only a `testTag` has nothing under it, so the scope matches only on Android. For a scenario that runs on both OSes, check that it passes on iOS too; if not, write a unique `#id` or a relative selector.
 - Never write a selector you have not seen in a snapshot.

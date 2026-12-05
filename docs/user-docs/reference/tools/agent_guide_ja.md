@@ -40,21 +40,29 @@ class SignInExample {
         scenario {
             scene(1, "The sign-in screen opens") {
                 condition {
+                    // アプリを起動する
                     launchApp()
                 }.action {
+                    // 「Sign in」ボタンをタップする
                     tap("#btn_signin")
                 }.expectation {
+                    // メールアドレスの入力欄が表示されていること
                     exist("#field_email")
                 }
             }
             scene(2, "Signing in lands on home") {
                 action {
+                    // メールアドレスの入力欄にメールアドレスを入力する
                     type("#field_email", "user@example.com")
+                    // ヒントのダイアログが出ているときだけ、次の操作をする
                     ifCanSelect("#btn_dismiss_tips", waitSeconds: 1) {
+                        // ヒントのダイアログの「Got it」ボタンをタップする
                         tap("#btn_dismiss_tips")
                     }
+                    // 「Submit」ボタンをタップする(背の低い画面では画面の外にあるため、下にスクロールして探す)
                     tap("#btn_submit", scroll: .down)
                 }.expectation {
+                    // タイトルが「Home」であること
                     select("#txt_title").textIs("Home")
                 }
             }
@@ -85,7 +93,13 @@ class SignInExample {
 
 ## セレクタ
 
-- `#id` を優先する。素のラベル(`"Home"`)はラベル全体との完全一致。`*text*` のワイルドカードは
+- コマンド1行ごとに、直前の行へ `//` のコメントを書く。画面に出ている文言や部品の名前で、何をするか・何を確かめるかを書き、
+  セレクタの言い換えにしない。日本語なら操作は「〜する」、確認は「〜こと」で終え、`scroll:` や絞り込みの理由は括弧で添える。
+  利用者のリポジトリに別の規約があればそちらに従う。
+- 対象を1つに決める一番短いセレクタを書く。念のための `||` の代替や型の指定は、実際の画面で別の要素にも当たると確かめたときだけ付ける。
+- データの状態で変わる番号を含む id(登録順の `#product_card_5` 等)は使わず、画面に出ている文言で指す。
+  画像のラベルのように画面に文字として出ない要素には当てない(同じラベルのテキストがあるなら `.staticText&&商品名`)。
+- それ以外は `#id` を優先する。素のラベル(`"Home"`)はラベル全体との完全一致。`*text*` のワイルドカードは
   動的なテキストにだけ使う。
 - `.type[n]` は兄弟要素が増減すると壊れる。スコープで絞る: `#container >> .button`。ただし祖先はツリーの上で中身を子に持っている必要がある(iOS の Compose Multiplatform の `testTag` だけの Row/Column は中身を持たず、iOS だけ一致しない)。両 OS で回すなら iOS でも通るのを確かめ、通らなければ一意な `#id` か相対セレクタで書く。
 - スナップショットで見ていないセレクタは書かない。
