@@ -69,6 +69,9 @@ private final class RecordingDriver: AppDriver, @unchecked Sendable {
     /// 直前の swipe の端申告(nil = 答えられない)
     var edge: Bool?
     var reachedEdgeOnLastSwipe: Bool? { edge }
+    /// このドライバ自身の注記(lastActionNote の読み先の確かめ用)
+    var actionNote: String?
+    var lastActionNote: String? { actionNote }
     func swipe(_ direction: FTSwipeDirection) async throws { try record("swipe") }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
                path: FTSwipePath?) async throws {
@@ -122,6 +125,33 @@ final class HybridAttachRoutingTests: XCTestCase {
         foreign = RecordingDriver(name: "foreign", log: log)
         driver = HybridFallbackDriver(primary: inApp, fallback: xcui,
                                       primaryBundleID: "com.example.app", foreignApp: foreign)
+    }
+
+    /// 別アプリへ委譲している間は、委譲先が受ける操作のたびに委譲の注記が付く。自アプリへ戻したら付かない
+    func testEveryOperationWhileDelegatedCarriesTheDelegationNote() async throws {
+        try await driver.launch(bundleID: "com.apple.springboard")
+        XCTAssertEqual(driver.lastActionNote, "delegated to XCUITest (the in-app bridge only sees com.example.app)")
+        try await driver.tap(ref: 3)
+        XCTAssertEqual(driver.lastActionNote, "delegated to XCUITest (the in-app bridge only sees com.example.app)")
+        try await driver.launch(bundleID: "com.example.app")
+        try await driver.tap(ref: 3)
+        XCTAssertNil(driver.lastActionNote)
+    }
+
+    /// 委譲先にも注記があれば、委譲の事実に続けて両方載せる(片方を選ばない)
+    func testDelegationNoteIsJoinedWithTheForeignDriversNote() async throws {
+        try await driver.launch(bundleID: "com.apple.springboard")
+        foreign.actionNote = "foreign fact"
+        try await driver.tap(ref: 3)
+        XCTAssertEqual(driver.lastActionNote,
+                       "delegated to XCUITest (the in-app bridge only sees com.example.app) / foreign fact")
+    }
+
+    /// 自アプリへ attach して委譲を解いたら、その attach に委譲の注記を残さない(委譲中に決めた経路の注記を解いた後で決め直す)
+    func testAttachBackToTheOwnAppLeavesNoDelegationNote() async throws {
+        try await driver.launch(bundleID: "com.apple.springboard")
+        try await driver.attach(bundleID: "com.example.app")
+        XCTAssertNil(driver.lastActionNote, "委譲を解いた attach に委譲の注記が残った")
     }
 
     /// **自アプリでも in-app へ回さない**(ここが実害の本体)
@@ -243,6 +273,37 @@ final class HybridFallbackDriverTests: XCTestCase {
                                      "inapp.gesture", "xcui.gesture",
                                      "inapp.home", "xcui.home"])
         XCTAssertEqual(driver.lastActionNote, "fell back to XCUITest")
+    }
+
+    /// 予備へ回した座標の tap は、in-app 側に残った前の操作の注記ではなく、撃った側の注記を回した事実に続けて返す
+    func testFallenBackTapReadsTheNoteOfTheDriverThatFired() async throws {
+        primary.actionNote = "activate did not fire -> synthetic touch"
+        try await driver.tap(ref: 3)
+        XCTAssertEqual(driver.lastActionNote, "activate did not fire -> synthetic touch", "対照: in-app が撃った操作は in-app の注記")
+        primary.errors = ["tap": Self.notCapable]
+        try await driver.tap(x: 1, y: 2)
+        XCTAssertEqual(driver.lastActionNote, "fell back to XCUITest")
+        fallback.actionNote = "xcui note"
+        XCTAssertEqual(driver.lastActionNote, "fell back to XCUITest / xcui note",
+                       "撃った側に注記があっても回した事実を消さない(経路の事実が先)")
+    }
+
+    /// 予備へ回した操作の「回した」は次の操作へ持ち越さない(in-app で通った ref の操作・起動・後始末に付けない)
+    func testFallbackNoteDoesNotOutliveTheOperationThatFellBack() async throws {
+        primary.errors = ["tap": Self.notCapable]
+        try await driver.tap(x: 1, y: 2)
+        XCTAssertEqual(driver.lastActionNote, "fell back to XCUITest")
+        primary.errors = [:]
+        try await driver.tap(ref: 3)
+        XCTAssertNil(driver.lastActionNote, "in-app で通った tap(ref:) に前の操作の注記が付いた")
+        for operation in [{ try await self.driver.terminate() }, { try await self.driver.attach(bundleID: "com.example.app") },
+                          { try await self.driver.uninstall(bundleID: "com.example.app") }] as [() async throws -> Void] {
+            primary.errors = ["tap": Self.notCapable]
+            try await driver.tap(x: 1, y: 2)
+            primary.errors = [:]
+            try await operation()
+            XCTAssertNil(driver.lastActionNote)
+        }
     }
 
     /// **ref を使う操作は回さない**(別名前空間の ref を渡すと無関係な要素を操作する)

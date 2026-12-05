@@ -16,4 +16,14 @@ final class InAppDriverCoordinateTapTests: XCTestCase {
         let sent = stub.paths.filter { $0.hasPrefix("GET /snapshot") || $0.hasPrefix("POST /tap") }
         XCTAssertEqual(sent.map { $0.split(separator: "?")[0] }, ["GET /snapshot", "POST /tap"], "\(stub.paths)")
     }
+
+    /// 撃つ前に読んだ木の注記(取りこぼしの申告)は、tap が始まりで注記を消しても、その tap の注記として残る
+    func testTheNoteOfThePreReadTreeStaysWithTheTap() async throws {
+        let stub = try RecordingStubServer(
+            body: #"{"ok":true,"note":"tree note","screen":{"x":0,"y":0,"width":402,"height":874},"elements":[],"truncatedCount":0,"safeAreaTop":{"measured":false}}"#)
+        defer { stub.stop() }
+        let driver = InAppDriver(repoRoot: URL(fileURLWithPath: NSTemporaryDirectory()), udid: "no-such-udid", port: stub.port)
+        try await driver.tap(x: 358, y: 744)
+        XCTAssertEqual(driver.lastActionNote, "tree note")
+    }
 }

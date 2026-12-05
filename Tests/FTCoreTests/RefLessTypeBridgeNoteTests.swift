@@ -40,6 +40,40 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
         XCTAssertTrue(pressed.driverFallback?.contains("not in the accessibility tree") == true,
                       "pressEnter の説明に注記が無い: \(pressed.driverFallback ?? "nil")")
     }
+
+    /// iOS の pressEnter が 409 で typeDriver へ回った回も、typeDriver が控えた事実を回した事実に続けて載せる(type の経路と同じ形)
+    func testPressEnterFallbackCarriesTheTypeDriverNote() async {
+        let enterNote = "the settle wait after Enter hit its ceiling"
+        let executor = StepExecutor(driver: EnterRefusingDriver(), typeDriver: NoteOnTypeDriver(note: enterNote),
+                                    isAndroid: false, tunables: RunTunables())
+        let pressed = await executor.execute(FlowStep(action: "pressEnter", timeout: 0.1))
+        XCTAssertTrue(StepExecutor.isSuccess(pressed.status), "\(pressed.status)")
+        let fallback = pressed.driverFallback ?? ""
+        XCTAssertTrue(fallback.contains("fell back to XCUITest") && fallback.contains(enterNote), fallback)
+    }
+}
+
+/// pressEnter を 409(焦点の欄が in-app の扱えない種類)で断る primary
+private final class EnterRefusingDriver: AppDriver {
+    func snapshot() async throws -> SnapshotResponse {
+        let field = ElementInfo(ref: 1, type: "textField", identifier: "field", label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 10, y: 100, width: 300, height: 60), depth: 1, focused: true)
+        return SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                elements: [field], truncatedCount: 0)
+    }
+    func pressEnter() async throws { throw DriverError.badResponse(status: 409, body: "not compose") }
+    func status() async throws -> StatusResponse { StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil) }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func tap(ref: Int) async throws {}
+    func tap(x: Double, y: Double) async throws {}
+    func type(ref: Int?, text: String) async throws {}
+    func press(ref: Int, duration: Double) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func terminate() async throws {}
 }
 
 /// type の応答に注記を載せ、読んだら消える(AndroidDriver.lastActionNote と同じ規約)

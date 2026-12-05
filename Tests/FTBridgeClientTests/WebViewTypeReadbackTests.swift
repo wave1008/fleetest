@@ -51,6 +51,9 @@ private final class DOMPrimaryDriver: AppDriver, @unchecked Sendable {
 /// XCUITest 側(委譲先)。タップと入力を記録するだけ
 private final class DelegatedDriver: AppDriver, @unchecked Sendable {
     let log: DOMPrimaryDriver.Log
+    /// type が応答に載せた注記(BridgeClient の type と同じく、撃った type の事実)
+    var typeNote: String?
+    var lastActionNote: String? { typeNote }
     init(log: DOMPrimaryDriver.Log) { self.log = log }
 
     func tap(x: Double, y: Double) async throws { log.entries.append("delegated.tap(\(x),\(y))") }
@@ -110,6 +113,31 @@ final class WebViewTypeReadbackTests: XCTestCase {
 
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("delegated.type") }.count, 1,
                        "反映されていれば1回だけ: \\(log.entries)")
+    }
+
+    /// 値が変わった普通の経路でも、読み返しの snapshot は注記の読み先を動かさない(delegated の type の注記が残る)
+    func testDelegatedTypeNoteSurvivesTheReadBackWhenTheValueChanged() async throws {
+        let log = DOMPrimaryDriver.Log()
+        let primary = DOMPrimaryDriver(scripted: [[field(value: "")], [field(value: "hello123")]], log: log)
+        let delegated = DelegatedDriver(log: log)
+        let driver = WebViewDelegatingDriver(primary: primary, delegated: delegated)
+        _ = try await driver.snapshot()
+        delegated.typeNote = "the XCUITest type fact"
+        try await driver.type(ref: 1, text: "hello123")
+        XCTAssertEqual(driver.lastActionNote, "the XCUITest type fact")
+    }
+
+    /// 張り直した経路は、張り直した事実と delegated の注記の両方を載せる
+    func testRetypeNoteIsJoinedWithTheDelegatedTypeNote() async throws {
+        let log = DOMPrimaryDriver.Log()
+        let primary = DOMPrimaryDriver(scripted: [[field(value: "")], [field(value: "")]], log: log)
+        let delegated = DelegatedDriver(log: log)
+        let driver = WebViewDelegatingDriver(primary: primary, delegated: delegated)
+        _ = try await driver.snapshot()
+        delegated.typeNote = "the XCUITest type fact"
+        try await driver.type(ref: 1, text: "hello123")
+        XCTAssertEqual(driver.lastActionNote,
+                       "the typed text did not reach the WebView field; tapped and typed again / the XCUITest type fact")
     }
 
     /// **加工されて期待どおりでない値でも、変わっていれば張り直さない**

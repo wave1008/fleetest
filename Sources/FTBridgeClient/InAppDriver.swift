@@ -251,8 +251,9 @@ public final class InAppDriver: AppDriver {
     /// 落ちて ✅ のまま何も押さない(E2EY-iOS の隠れるバーの FAB で 2/2・読んでから撃てば押せた)
     public func tap(x: Double, y: Double) async throws {
         try await withCrashContext {
-            _ = try await client.snapshot()
+            let tree = try await client.snapshot()
             try await client.tap(x: x, y: y)
+            client.appendActionNote(tree.note)   // tap の beginAction が消した、読んだ木の取りこぼしの申告を戻す
         }
     }
     public func type(ref: Int?, text: String) async throws {

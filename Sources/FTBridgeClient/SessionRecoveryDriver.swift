@@ -127,7 +127,7 @@ public final class SessionRecoveryDriver: AppDriver {
                 return try await operation()
             } catch {
                 guard Self.isAccessibilityTemporarilyDown(error) else { throw error }
-                accessibilityOutageNote = "the accessibility server was momentarily unavailable"
+                pendingOutageNote = "the accessibility server was momentarily unavailable"
                     + " (kAXErrorAPIDisabled); retried the read"
                 try? await Task.sleep(for: .seconds(delay))
             }
@@ -140,7 +140,9 @@ public final class SessionRecoveryDriver: AppDriver {
     /// 何をすべきかを返す** —— ブリッジ側の 409 本文は「ランナーが再起動したかもしれない」で、
     /// 実際には「まだアプリを起動していない」ときにも出る。MCP で最初に ft_snapshot を
     /// 撃つとこれを踏むので(iPhone 実機で確認)、原因の取り違えを防ぐ
-    private func withRecovery<T>(_ operation: () async throws -> T) async throws -> T {
+    /// `isRead` = 読み(snapshot・照会)。読みは `beginOperation` を呼ばない(読みが控えた撃ち直しを次の操作へ渡す前に消さない)
+    private func withRecovery<T>(isRead: Bool = false, _ operation: () async throws -> T) async throws -> T {
+        if !isRead { beginOperation() }
         do {
             return try await operation()
         } catch {
@@ -155,14 +157,26 @@ public final class SessionRecoveryDriver: AppDriver {
         }
     }
 
-    private var accessibilityOutageNote: String?
+    /// a11y の一時停止で読みを撃ち直した事実の受け渡し。撃ち直すのは読み(snapshot・screenshot)だけで、読みはステップの解決に使われ
+    /// 注記はその後の操作の直後に読まれる。だから読みは `pendingOutageNote` に控え、**次の操作の頭で `outageNote` へ移す**
+    /// (その操作に付く)。その次の操作の頭で `outageNote` は消える = 後の注記の無い操作(pressEnter・座標 tap 等)へ持ち越さない
+    private var pendingOutageNote: String?
+    private var outageNote: String?
+    /// throw する操作(読みの表を除く)はすべて、`withRecovery`(isRead なし)を通すかこれを頭で呼ぶ
+    /// (AccessibilityOutageRetryTests.testEveryThrowingOperationBeginsAnOperation が走査で守る)
+    private func beginOperation() {
+        outageNote = pendingOutageNote
+        pendingOutageNote = nil
+    }
 
     public func status() async throws -> StatusResponse { try await base.status() }
     @discardableResult
-    public func install(packagePath: String) async throws -> String? { try await base.install(packagePath: packagePath) }
-    public func uninstall(bundleID: String) async throws { try await base.uninstall(bundleID: bundleID) }
+    public func install(packagePath: String) async throws -> String? {
+        beginOperation(); return try await base.install(packagePath: packagePath)
+    }
+    public func uninstall(bundleID: String) async throws { beginOperation(); try await base.uninstall(bundleID: bundleID) }
     // install と同じくセッション不要の host 側操作なので回復なしで素通し
-    public func clearAppData(bundleID: String) async throws { try await base.clearAppData(bundleID: bundleID) }
+    public func clearAppData(bundleID: String) async throws { beginOperation(); try await base.clearAppData(bundleID: bundleID) }
     // simctl/devicectl 経由で /session を経ないため 409(セッション消失)を踏まない。install と同じ扱い
     // 宛先のアプリが**前面に居ると観測できたら**張り直す相手として覚える(terminate の後の openURL は OS がアプリを起こすが、ランナーの
     // セッションは無いまま = 覚えないと次の照会が「launch せよ」で赤になり、従うと着地した画面を捨てる)。宛先を無条件に覚えない ——
@@ -170,6 +184,7 @@ public final class SessionRecoveryDriver: AppDriver {
     public func openURL(_ url: String, bundleID: String?) async throws {
         // openURL はアプリを起こしうる(撃った後の前面照会は起動途中で false になりうる)ので、撃った時点で「止めたまま」の断言を下ろす。
         // 失敗で投げても届いたか分からない。止めた事実を言えるのは、止めた後に起こしうる操作が無かったときだけ
+        beginOperation()
         defer { stoppedBySession = false }
         let clock = ContinuousClock()
         let start = clock.now
@@ -193,21 +208,25 @@ public final class SessionRecoveryDriver: AppDriver {
     }
     /// openURL の後に前面と確かめられず張らなかった事実(`noSessionError` の文に添える)。launch / activate / attach で消える
     private var openURLUnattached: String?
-    public func addMedia(path: String) async throws { try await base.addMedia(path: path) }
+    public func addMedia(path: String) async throws { beginOperation(); try await base.addMedia(path: path) }
     public func acknowledgeOpenURLConsentIfPresent(bundleID: String, url: String) async {
         await base.acknowledgeOpenURLConsentIfPresent(bundleID: bundleID, url: url)
     }
     // /appstate はセッション不要の読み取りなので withRecovery を挟まず素通し(install と同じ扱い)
     public func isAppForeground(bundleID: String) async throws -> Bool {
-        try await base.isAppForeground(bundleID: bundleID)
+        return try await base.isAppForeground(bundleID: bundleID)
     }
     public func foregroundAppID() async -> Probe<String> { await base.foregroundAppID() }
     public func systemAlert() async -> Probe<SystemAlertProbeResponse> { await base.systemAlert() }
     public func systemUITree() async -> Probe<SnapshotResponse> { await base.systemUITree() }
     public func systemUICovering() async -> Probe<SystemUICoveringResponse> { await base.systemUICovering() }
     /// a11y の一時停止で撃ち直したことは**必ず見せる**(黙って遅くなるだけだと、
-    /// 8 秒級の遅れの理由が読めない)。base の注記があればそちらを優先する
-    public var lastActionNote: String? { base.lastActionNote ?? accessibilityOutageNote }
+    /// 8 秒級の遅れの理由が読めない)。base の注記と**両方載せる**(片方を選ぶと他方の事実が消える)
+    public var lastActionNote: String? {
+        // 控え(pendingOutageNote)は載せない: 読みの後のステップと次の操作の2箇所に同じ撃ち直しが出る。読みの撃ち直しは次の操作で1回だけ言う
+        let notes = [base.lastActionNote, outageNote].compactMap { $0 }
+        return notes.isEmpty ? nil : notes.joined(separator: " / ")
+    }
     public var reachedEdgeOnLastSwipe: Bool? { base.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { base.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { base.lastTapDelivery }
@@ -221,6 +240,7 @@ public final class SessionRecoveryDriver: AppDriver {
     public var lastLaunchTiming: LaunchTiming? { base.lastLaunchTiming }
 
     public func launch(bundleID: String) async throws {
+        beginOperation()
         try await base.launch(bundleID: bundleID)
         lastBundleID = bundleID
         stoppedBySession = false
@@ -229,6 +249,7 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func activate(bundleID: String) async throws {
+        beginOperation()
         try await base.activate(bundleID: bundleID)
         lastBundleID = bundleID
         stoppedBySession = false
@@ -237,6 +258,7 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func attach(bundleID: String) async throws {
+        beginOperation()
         try await base.attach(bundleID: bundleID)
         lastBundleID = bundleID
         stoppedBySession = false
@@ -249,14 +271,14 @@ public final class SessionRecoveryDriver: AppDriver {
     public func back() async throws { try await withRecovery { try await base.back() } }
     public func snapshot() async throws -> SnapshotResponse {
         normalizedWrapperScroll(
-            try await withAccessibilityRetry { try await self.withRecovery { try await self.base.snapshot() } })
+            try await withAccessibilityRetry { try await self.withRecovery(isRead: true) { try await self.base.snapshot() } })
     }
     /// bypassingCache 版の素通し(既定実装に任せるとフラグが落ちて最内へ届かない。
     /// SnapshotCacheBypassForwardingTests がラッパー全体でこれを守る)
     /// **転送必須**(既定実装 nil に落ちると、ラッパー越しでは常に「答えられない」になる。
     /// AppDriver.hittable の doc と AppDriverDefaultDispatchTests 参照)
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
-        try await withRecovery { try await self.base.hitTest(ref: ref) }
+        try await withRecovery(isRead: true) { try await self.base.hitTest(ref: ref) }
     }
 
     /// **転送必須**。throw しない照会なので回復は掛けない(失敗は nil = 答えられない)
@@ -271,12 +293,12 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func observationSnapshot() async throws -> SnapshotResponse {
-        try await withRecovery { try await self.base.observationSnapshot() }
+        try await withRecovery(isRead: true) { try await self.base.observationSnapshot() }
     }
 
     public func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {
         normalizedWrapperScroll(try await withAccessibilityRetry {
-            try await self.withRecovery { try await self.base.snapshot(bypassingCache: bypassingCache) }
+            try await self.withRecovery(isRead: true) { try await self.base.snapshot(bypassingCache: bypassingCache) }
         })
     }
 
@@ -370,11 +392,11 @@ public final class SessionRecoveryDriver: AppDriver {
     /// 回復の activate は待っている画面(キーボード・アラート)を動かしうる
     public func waitForSettle(_ request: WaitForSettleRequest,
                               timeoutSeconds: Double) async throws -> WaitForSettleResponse {
-        try await base.waitForSettle(request, timeoutSeconds: timeoutSeconds)
+        return try await base.waitForSettle(request, timeoutSeconds: timeoutSeconds)
     }
 
     public func fetchResponseObservation(firstDownTimeMs: Int) async throws -> ResponseObservation {
-        try await base.fetchResponseObservation(firstDownTimeMs: firstDownTimeMs)
+        return try await base.fetchResponseObservation(firstDownTimeMs: firstDownTimeMs)
     }
 
     public func stopResponseObservation() async throws {
@@ -382,11 +404,11 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func prepareResponseMeasurement(quietMs: Int, timeoutMs: Int, observeMs: Int) async throws -> ResponsePrepareResult {
-        try await base.prepareResponseMeasurement(quietMs: quietMs, timeoutMs: timeoutMs, observeMs: observeMs)
+        return try await base.prepareResponseMeasurement(quietMs: quietMs, timeoutMs: timeoutMs, observeMs: observeMs)
     }
 
     public func collectResponseMeasurement() async throws -> ResponseCollectResult {
-        try await base.collectResponseMeasurement()
+        return try await base.collectResponseMeasurement()
     }
 
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
@@ -398,12 +420,12 @@ public final class SessionRecoveryDriver: AppDriver {
     }
     public func consumeRotationUnconfirmed() -> String? { base.consumeRotationUnconfirmed() }
     /// セッション不要(端末の状態)なので回復を挟まない(home と同じ)
-    public func setHingeAngle(degrees: Double) async throws { try await base.setHingeAngle(degrees: degrees) }
+    public func setHingeAngle(degrees: Double) async throws { beginOperation(); try await base.setHingeAngle(degrees: degrees) }
     public func foldObservation() async -> FoldObservation? { await base.foldObservation() }
     public func continueAfterFold() async { await base.continueAfterFold() }
 
     public func screenshot() async throws -> Data {
-        try await withAccessibilityRetry { try await self.withRecovery { try await self.base.screenshot() } }
+        try await withAccessibilityRetry { try await self.withRecovery(isRead: true) { try await self.base.screenshot() } }
     }
     // ref を使わない(フォーカス中要素へ作用する)ので tap(x:y:) と同じ扱い: 1回だけ回復+再試行する
     public func pressEnter() async throws { try await withRecovery { try await base.pressEnter() } }
@@ -421,6 +443,7 @@ public final class SessionRecoveryDriver: AppDriver {
     /// (止めたアプリをもう一度止める = 何も起きない。ランナーはセッションを失っているので 409 を返すが、止める相手が
     /// 既に居ないのは自分の記録で確定している)。それ以外の 409(起動中のアプリへ撃った・launch の記録が無い)は従来どおり呼び手へ返す
     public func terminate() async throws {
+        beginOperation()
         let alreadyStoppedBySession = stoppedBySession
         do {
             try await base.terminate()
@@ -440,6 +463,7 @@ public final class SessionRecoveryDriver: AppDriver {
     // ref を使う操作は再試行禁止(冒頭コメント参照)。409 はセッションだけ張り直した上で
     // 文言を差し替えて再スローする。次のステップの snapshot から ref が振り直され復帰できる。
     public func tap(ref: Int) async throws {
+        beginOperation()
         do {
             try await base.tap(ref: ref)
         } catch {
@@ -448,6 +472,7 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func type(ref: Int?, text: String) async throws {
+        beginOperation()
         do {
             try await base.type(ref: ref, text: text)
         } catch {
@@ -468,6 +493,7 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func clearInput(ref: Int?) async throws {
+        beginOperation()
         do {
             try await base.clearInput(ref: ref)
         } catch {
@@ -476,6 +502,7 @@ public final class SessionRecoveryDriver: AppDriver {
     }
 
     public func press(ref: Int, duration: Double) async throws {
+        beginOperation()
         do {
             try await base.press(ref: ref, duration: duration)
         } catch {

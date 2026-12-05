@@ -41,6 +41,24 @@ public final class HybridFallbackDriver: AppDriver {
     private var delegatedApp = false
     /// 直前の swipe を実際に受けたドライバ(reachedEdgeOnLastSwipe の読み先)
     private var lastSwipeDriver: AppDriver?
+    /// 直前の操作を実際に受けたドライバ(lastActionNote の読み先。nil = 読まない)。操作の始まりに `beginAction` で立てる
+    /// (読み出しでは立てない)。立てないと、予備へ回した操作に in-app の前の操作の注記が付く
+    private var noteSource: AppDriver?
+
+    /// 操作の始まり: 注記の読み先を受ける側へ立て、前の操作の「回した」(`fallbackNote`)を消す。ただし別アプリへ委譲している間に
+    /// primary 以外が受ける操作には委譲の注記を毎回付ける(in-app が見ていない相手を触っていることを操作ごとに言う)。
+    /// 操作を足したらここを通す(`ActionNoteResetScanTests.testHybridOperationsSetWhoseNoteIsRead` が public の操作を走査する)
+    private func beginAction(_ performer: AppDriver?) {
+        noteSource = performer
+        let routedAway = performer.map { ($0 as AnyObject) !== (primary as AnyObject) } ?? false
+        fallbackNote = routedAway ? delegationNote : nil
+    }
+
+    /// 別アプリへ委譲している間の注記(委譲していなければ nil)
+    private var delegationNote: String? {
+        guard delegatedApp, let own = primaryBundleID else { return nil }
+        return "delegated to XCUITest (the in-app bridge only sees \(own))"
+    }
 
     /// primary を使えない状態か(背面化 or primary が抱えられない対象)
     private var delegating: Bool { appBackgrounded || delegatedApp }
@@ -86,14 +104,15 @@ public final class HybridFallbackDriver: AppDriver {
     ) async throws -> (value: T, performer: AppDriver) {
         // 背面化中・別アプリを見ている間は primary を撃たない
         // (前者は応答が返らずタイムアウト分待たされる。後者は無関係な木を触る)
-        if delegatedApp, let foreignApp { return (try await operation(foreignApp), foreignApp) }
-        if delegating { return (try await operation(fallback), fallback) }
+        if delegatedApp, let foreignApp { beginAction(foreignApp); return (try await operation(foreignApp), foreignApp) }
+        if delegating { beginAction(fallback); return (try await operation(fallback), fallback) }
         do {
+            beginAction(primary)
             let result = try await operation(primary)
-            fallbackNote = nil
             return (result, primary)
         } catch {
             guard isFallbackWorthy(error) else { throw error }
+            noteSource = fallback
             let result = try await operation(fallback)
             fallbackNote = "fell back to XCUITest"
             return (result, fallback)
@@ -175,6 +194,7 @@ public final class HybridFallbackDriver: AppDriver {
     /// それ以外の失敗は全員に撃ってから最初の1つを投げる。
     /// primary は delegating 中は撃たない(背面化した in-app は応答せずタイムアウト分固まる)
     public func restoreOrientationIfNeeded() async throws {
+        beginAction(nil)   // 全員へ撃つので読み先を1つに決めない
         var targets: [AppDriver] = delegating ? [] : [primary]
         targets.append(fallback)
         if let foreignApp { targets.append(foreignApp) }
@@ -242,7 +262,7 @@ public final class HybridFallbackDriver: AppDriver {
     /// (DSL 側は typeViaTypeDriver で typeDriver の snapshot から ref を取り直すが、この層には
     /// その手段が無い)。ref なしは 409(一時的競合)でも回す(pressEnter と同じ判定)
     public func type(ref: Int?, text: String) async throws {
-        guard ref == nil else { return try await active.type(ref: ref, text: text) }
+        guard ref == nil else { beginAction(active); return try await active.type(ref: ref, text: text) }
         try await withFallback(isFallbackWorthy: Self.textInputFallbackWorthy) { try await $0.type(ref: nil, text: text) }
     }
 
@@ -250,7 +270,7 @@ public final class HybridFallbackDriver: AppDriver {
     /// 422 は XCUITest ランナーが同じ事情を表すときに使う status(あちらは 409 を使えない)。
     /// ref ありは primary 限定(type(ref:) と同じ理由)
     public func clearInput(ref: Int?) async throws {
-        guard ref == nil else { return try await active.clearInput(ref: ref) }
+        guard ref == nil else { beginAction(active); return try await active.clearInput(ref: ref) }
         try await withFallback(isFallbackWorthy: DriverError.isClearInputFallback) {
             try await $0.clearInput(ref: nil)
         }
@@ -263,25 +283,27 @@ public final class HybridFallbackDriver: AppDriver {
     /// primary(自分の木を持たない別アプリの ref)へ投げてしまい、springboard 委譲中の press(ref:) が
     /// 無関係な要素を長押しするか、suspend されたアプリへの応答待ちでタイムアウトする
     public func press(ref: Int, duration: Double) async throws {
-        if delegating { return try await active.press(ref: ref, duration: duration) }
+        if delegating { beginAction(active); return try await active.press(ref: ref, duration: duration) }
         do {
+            beginAction(primary)
             try await primary.press(ref: ref, duration: duration)
-            fallbackNote = nil
         } catch {
             guard DriverError.isBridgeIncapable(error) else { throw error }
             let snapshot = try await primary.snapshot()
             guard let element = snapshot.elements.first(where: { $0.ref == ref }) else {
                 throw error
             }
+            noteSource = fallback
             try await fallback.press(x: element.frame.centerX, y: element.frame.centerY,
                                      duration: duration)
-            fallbackNote = "fell back to XCUITest (by coordinates)"
+            // 座標を引いた in-app の木の注記(取りこぼしの申告)も添える(読み先は fallback なので primary の控えは読まれない)
+            fallbackNote = ["fell back to XCUITest (by coordinates)", snapshot.note].compactMap { $0 }.joined(separator: " / ")
         }
     }
 
     // MARK: - primary 限定(ref の名前空間・注入・ブリッジの identity を跨がせない)
 
-    public func tap(ref: Int) async throws { try await active.tap(ref: ref) }
+    public func tap(ref: Int) async throws { beginAction(active); try await active.tap(ref: ref) }
     public func snapshot() async throws -> SnapshotResponse { try await snapshot(bypassingCache: false) }
     /// **転送必須**(既定実装 nil に落ちると、ラッパー越しでは常に「答えられない」になる。
     /// AppDriver.hittable の doc と AppDriverDefaultDispatchTests 参照)
@@ -364,12 +386,14 @@ public final class HybridFallbackDriver: AppDriver {
     /// ブリッジが載らない)。前面へ戻るので寄せ替えも解除する
     public func launch(bundleID: String) async throws {
         if try await delegateForeignApp(bundleID, { try await $0.launch(bundleID: bundleID) }) { return }
+        beginAction(primary)
         try await primary.launch(bundleID: bundleID)
         appBackgrounded = false
         delegatedApp = false
     }
     public func activate(bundleID: String) async throws {
         if try await delegateForeignApp(bundleID, { try await $0.activate(bundleID: bundleID) }) { return }
+        beginAction(primary)
         try await primary.activate(bundleID: bundleID)
         appBackgrounded = false
         delegatedApp = false
@@ -382,9 +406,12 @@ public final class HybridFallbackDriver: AppDriver {
     /// 以後の木を foreignApp(別アプリのセッション)から読み続ける(ライブ操作で別アプリから自アプリへ戻る形)
     public func attach(bundleID: String) async throws {
         if try await delegateForeignApp(bundleID, { try await $0.attach(bundleID: bundleID) }) { return }
+        beginAction(fallback)
         try await fallback.attach(bundleID: bundleID)
         appBackgrounded = false
         delegatedApp = false
+        // 経路の注記は委譲を解いた後で決め直す(beginAction は委譲中に呼んだので「委譲した」が残っている)
+        fallbackNote = delegationNote
     }
 
     /// **自分の中に居ないアプリは XCUITest 側で開く**。in-app ブリッジは対象アプリの
@@ -395,21 +422,25 @@ public final class HybridFallbackDriver: AppDriver {
     private func delegateForeignApp(
         _ bundleID: String, _ operation: (AppDriver) async throws -> Void) async throws -> Bool {
         guard let own = primaryBundleID, bundleID != own, let foreignApp else { return false }
+        beginAction(foreignApp)
         try await operation(foreignApp)
         delegatedApp = true
         appBackgrounded = false
-        fallbackNote = "delegated to XCUITest (the in-app bridge only sees \(own))"
+        fallbackNote = delegationNote
         return true
     }
-    public func terminate() async throws { try await primary.terminate() }
+    public func terminate() async throws { beginAction(primary); try await primary.terminate() }
     @discardableResult
     public func install(packagePath: String) async throws -> String? {
-        try await primary.install(packagePath: packagePath)
+        beginAction(primary)
+        return try await primary.install(packagePath: packagePath)
     }
     public func uninstall(bundleID: String) async throws {
+        beginAction(primary)
         try await primary.uninstall(bundleID: bundleID)
     }
     public func clearAppData(bundleID: String) async throws {
+        beginAction(primary)
         try await primary.clearAppData(bundleID: bundleID)
     }
     /// 座標・identifier で完結する操作と同じ扱いで withFallback に乗せる: primary(in-app)は
@@ -447,9 +478,12 @@ public final class HybridFallbackDriver: AppDriver {
         primary.captureKeyboardStateOnNextSnapshot()
     }
 
-    /// フォールバックしたことは注記として見せる(黙って別経路へ回ると挙動差の原因が読めない)。
-    /// primary 自身の注記があればそちらを優先する(最内の観測を潰さない)
-    public var lastActionNote: String? { primary.lastActionNote ?? fallbackNote }
+    /// フォールバック・委譲したことは注記として見せる(黙って別経路へ回ると挙動差の原因が読めない)。
+    /// 経路の事実を先に、直前の操作を受けたドライバ自身の注記を続けて**両方載せる**(片方を選ぶと他方の事実が消える)
+    public var lastActionNote: String? {
+        let notes = [fallbackNote, noteSource?.lastActionNote].compactMap { $0 }
+        return notes.isEmpty ? nil : notes.joined(separator: " / ")
+    }
     /// 端の申告は**素通し**(捨てると端送りが毎回ホストの署名判定まで回る)。
     /// 読むのは**直前の swipe を受けたドライバ**(fallback/foreignApp が送ったのに primary を
     /// 読むと、古い申告か nil を返す)

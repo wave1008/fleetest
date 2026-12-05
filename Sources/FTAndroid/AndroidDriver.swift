@@ -75,6 +75,9 @@ public final class AndroidDriver: AppDriver {
         defer { pendingTypeNote = nil }
         return pendingTypeNote
     }
+    /// 画面を触る操作の始まり: 読まれずに残った前の操作の注記(失敗で読み手が読まなかった回)を消す。
+    /// 触る操作を足したらここを通す(`ActionNoteResetScanTests` が走査する)
+    private func beginAction() { pendingTypeNote = nil }
     /// Android の操作は当たり判定の外れ・届け方を申告しない(既定と同じ nil。注記を運ぶ型は両方を宣言する = TapHitAreaMissForwardingTests)
     public var lastTapHitAreaMiss: TapHitAreaMiss? { nil }
     public var lastTapDelivery: TapDelivery? { nil }
@@ -629,6 +632,7 @@ public final class AndroidDriver: AppDriver {
     public private(set) var lastLaunchStoppedForeground: String?
 
     public func launch(bundleID: String) async throws {
+        beginAction()
         lastLaunchStoppedForeground = nil
         // force-stop+monkey+am start フォールバックと整定待ちはブリッジ側 handleLaunch() が持つ
         // (ここでの追加 sleep は不要)
@@ -717,6 +721,7 @@ public final class AndroidDriver: AppDriver {
 
     /// ランチャー intent を送る(起動中ならタスクが前面に来るだけ)。
     public func activate(bundleID: String) async throws {
+        beginAction()
         try AndroidPackageName.require(bundleID)
         try requireDeviceAnswers()
         let lockBefore = rotationSettingsBeforeLaunch()
@@ -761,6 +766,7 @@ public final class AndroidDriver: AppDriver {
     /// タスク一覧(最近使ったアプリ)を開く。**gRPC の名前付きキーは使わない**(理由は home())。
     /// adb keyevent 直行。
     public func openAppSwitcher() async throws {
+        beginAction()
         try sendKeyevent("KEYCODE_APP_SWITCH", what: "opening the app switcher")
         let sentAt = ContinuousClock.now
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(activate と同様)
@@ -793,6 +799,7 @@ public final class AndroidDriver: AppDriver {
     /// gpio-keys に載る KEY_POWER/KEY_SLEEP = sleepWake だけは届く。DS-16.3)。
     /// adb keyevent 直行。
     public func home() async throws {
+        beginAction()
         try sendKeyevent("KEYCODE_HOME", what: "going to the home screen")
         let sentAt = ContinuousClock.now
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(openAppSwitcher と同様)
@@ -803,6 +810,7 @@ public final class AndroidDriver: AppDriver {
     /// 前の画面へ戻る。**gRPC "GoBack" は使わない** — 成功を返すのにキーが届かない
     /// (実機で確認。KEY_WAKEUP 不発と同型の無音 no-op。機序は home())。adb keyevent 直行。
     public func back() async throws {
+        beginAction()
         try sendKeyevent("KEYCODE_BACK", what: "going back")
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(home() と同様)
         await settleViaBridge()
@@ -1025,6 +1033,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func tap(ref: Int) async throws {
+        beginAction()
         restoreStateIfNeeded()
         guard let center = refCenters[ref] else {
             throw DriverError.staleRef(detail: "unknown reference number [\(ref)]; nothing was sent — take a snapshot first")
@@ -1048,6 +1057,7 @@ public final class AndroidDriver: AppDriver {
 
     public func tap(x: Double, y: Double) async throws {
         typedSinceLastTap = false
+        beginAction()
         try await withBridge { try await $0.tap(x: x, y: y) }
         // 離れた先で操作を届けた = 利用者がそのアプリで続けている(リンクで開いたブラウザ・ランチャーから別のアプリ)。
         // 残すと、そこで焦点なしに落ちた文が「離れた側が前面に居ない・落ちたかも」と事実と逆を言う
@@ -1055,6 +1065,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func clearInput(ref: Int?) async throws {
+        beginAction()
         restoreStateIfNeeded()
         try refuseIfStepExpectationContradicts(ref)
         let target = bridgeRef(ref)
@@ -1113,10 +1124,11 @@ public final class AndroidDriver: AppDriver {
     /// /hidekeyboard は撃っても IME が閉じない)ので、唯一効く BACK キーを使う。
     /// **BACK は出ていないときに撃つと画面が戻ってしまう**ため、必ず dumpsys で可視を確かめてから
     /// 撃つ(hideKeyboard は冪等が契約。出ていなければ no-op)
-    public func hideKeyboard() async throws { _ = try await hideKeyboardIfShown() }
+    public func hideKeyboard() async throws { beginAction(); _ = try await hideKeyboardIfShown() }
 
     /// 出ていなければ何も送らずに false(AppDriver.hideKeyboardIfShown の doc)
     public func hideKeyboardIfShown() async throws -> Bool {
+        beginAction()
         // **読めないを「出ていない」に畳まない**(デバイスが居ない・adb が詰まった回に成功を返していた)
         let dumpsys = try adbAnswering(["shell", "dumpsys", "window", "windows"])
         guard dumpsys.status == 0 else {
@@ -1172,7 +1184,7 @@ public final class AndroidDriver: AppDriver {
         // 分離して本文の SET_TEXT 後に Enter キーイベントを送る(pressEnter と同じ経路。文中の
         // 改行はそのまま文字として本文に残す)
         restoreStateIfNeeded()
-        pendingTypeNote = nil
+        beginAction()
         try refuseIfStepExpectationContradicts(ref)
         let target = bridgeRef(ref)
         let (main, hasTrailingNewline) = Self.splitTrailingNewline(text)
@@ -1208,13 +1220,13 @@ public final class AndroidDriver: AppDriver {
                 ?? Self.noFocusFrontAdvice(after: error, front: front, lastTreePackage: lastTree) ?? error
         }
         do {
-            try await pressEnter()
+            try await sendEnter()
         } catch let error as DriverError {
             throw Self.enterAfterTypedBody(error)
         }
     }
 
-    /// 打てた後にだけ足す(失敗した type の注記は次の操作へ持ち越される = 読むまで残る)
+    /// 打てた後にだけ足す(読まれなかった注記は次の操作の頭 = beginAction で消える)
     private func noteInnerNewline(_ body: String) {
         guard body.contains("\n") else { return }
         pendingTypeNote = [pendingTypeNote, Self.innerNewlineNote(bridgeNote: pendingTypeNote)].compactMap { $0 }.joined(separator: " / ")
@@ -1277,6 +1289,12 @@ public final class AndroidDriver: AppDriver {
         + " (a field squeezed by the keyboard can drop out of it); the field is not one where Enter makes a new line, but whether the key event ran its action (submit / next) was not checked"
 
     public func pressEnter() async throws {
+        beginAction()
+        try await sendEnter()
+    }
+
+    /// Enter を送る本体。type の末尾の改行からも呼ぶので、注記は消さずに追記する(type の注記に続ける)
+    private func sendEnter() async throws {
         var fieldNotInTree = false
         do {
             try await withBridge { try await $0.pressEnter() }
@@ -1299,6 +1317,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func swipe(_ direction: FTSwipeDirection) async throws {
+        beginAction()
         try await withBridge { try await $0.swipe(direction) }
     }
 
@@ -1312,6 +1331,7 @@ public final class AndroidDriver: AppDriver {
     /// **飛ばせなければ通常のジェスチャへ落ちる**(判定は1インスタンスにつき1回だけ試す)
     public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
                       path: FTSwipePath?) async throws {
+        beginAction()
         atEdgeOnLastSwipe = nil
         if intent == .edge, await webViewJumpToEdge(direction) { return }
         // **ドラッグより先に a11y のスクロール操作で送る**: ドラッグは端を越えた余りが入れ子の親
@@ -1335,9 +1355,11 @@ public final class AndroidDriver: AppDriver {
             if answer.performed { return }
         }
         if intent == .edge, let stroke = edgeStroke(direction, path: path) {
+            let note = pendingTypeNote   // drag は操作の始まりで注記を消すので、この送りの注記を持ち越す
             try await drag(fromX: stroke.fromX, fromY: stroke.fromY,
                            toX: stroke.toX, toY: stroke.toY,
                            pressSeconds: 0, durationSeconds: Self.edgeStrokeSeconds)
+            pendingTypeNote = note
             return
         }
         try await withBridge { try await $0.swipe(direction, intent: intent, path: path) }
@@ -1421,6 +1443,7 @@ public final class AndroidDriver: AppDriver {
     /// `UiAutomation.injectInputEvent` は両方で動く。1操作の中で時間制約(ダブルタップ判定)や
     /// 多点の同期が要るので、実装を2本持つと差が出るところでもある
     public func doubleTap(x: Double, y: Double) async throws {
+        beginAction()
         try await withBridge { try await $0.doubleTap(x: x, y: y) }
     }
 
@@ -1430,6 +1453,7 @@ public final class AndroidDriver: AppDriver {
     /// 1回 snapshot して埋める(呼ぶたびに撮ると snapshot 分のコストを毎回払う)
     public func pinch(frame: FTRect?, identifier: String?, scale: Double,
                       durationSeconds: Double) async throws {
+        beginAction()
         var target = frame ?? screen
         if target.width <= 0 || target.height <= 0 {
             target = try await snapshot().screen
@@ -1447,6 +1471,7 @@ public final class AndroidDriver: AppDriver {
     /// 失敗は止まった値を言う 422。`frame` / `identifier` は iOS 用で読まない
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
+        beginAction()
         do {
             return try await PickerValueLoop.run(start: currentValue, wanted: value) { direction in
                 try await self.withBridge { try await $0.pickerStep(ref: ref, direction: direction) }
@@ -1460,6 +1485,7 @@ public final class AndroidDriver: AppDriver {
     /// 持たない(Flutter は送りだけ)か置いても合わなかったら1段ずつ送って合わせる(`SliderValueLoop`)。`frame` / `identifier` は iOS 用
     public func setSliderValue(ref: Int?, frame: FTRect, area: FTRect, identifier: String?, currentValue: String?,
                                value: Double) async throws -> SliderValueOutcome {
+        beginAction()
         // 既に合っていれば撃たない(同じ値への SET_PROGRESS は値が変わらず、ブリッジが読み直しの上限まで待つ)
         if let now = currentValue, SliderValueMatch.matches(current: now, wanted: value) {
             return SliderValueOutcome(value: now, steps: 0)
@@ -1492,6 +1518,7 @@ public final class AndroidDriver: AppDriver {
 
     /// gesture も apk 経由だけ(doubleTap/pinch と同じ理由。多点の同期が要る)
     public func gesture(_ request: GestureRequest) async throws {
+        beginAction()
         try await withBridge { try await $0.gesture(request) }
     }
 
@@ -1606,6 +1633,7 @@ public final class AndroidDriver: AppDriver {
     static let rotationRefusalConfirmations = 2
 
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
+        beginAction()
         if originalRotationSettings == nil {
             originalRotationSettings = try currentRotationSettings()
         }
@@ -1734,6 +1762,7 @@ public final class AndroidDriver: AppDriver {
     /// 短く切られて誤った成功になる → MN-49.1)。
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
+        beginAction()
         let durationMs = min(max(Int((durationSeconds * 1000).rounded()), 50),
                              Int(BridgeAPI.gestureSecondsCeiling * 1000))
         let fromXi = try Self.checkedInt32(fromX, field: "fromX")
@@ -1786,6 +1815,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func press(ref: Int, duration: Double) async throws {
+        beginAction()
         restoreStateIfNeeded()
         guard let center = refCenters[ref] else {
             throw DriverError.staleRef(detail: "unknown reference number [\(ref)]; nothing was sent — take a snapshot first")
@@ -1800,6 +1830,7 @@ public final class AndroidDriver: AppDriver {
     /// 座標ロングプレス。gRPC タッチ(down→保持→up)優先・同一点 input swipe フォールバック。
     /// クランプは `drag` と同じ 60000ms(絶対上限)が最後の砦
     public func press(x: Double, y: Double, duration: Double) async throws {
+        beginAction()
         let durationMs = min(max(Int((duration * 1000).rounded()), 300),
                              Int(BridgeAPI.gestureSecondsCeiling * 1000))
         let xi = try Self.checkedInt32(x, field: "x")
@@ -1829,6 +1860,7 @@ public final class AndroidDriver: AppDriver {
     /// BridgeRouter.handleHold)。座標は JSON で Double のまま渡す(Int32 への畳み込みは
     /// この経路には無い ——判定はブリッジ側)
     public func hold(x: Double, y: Double, duration: Double) async throws {
+        beginAction()
         try await withBridge { try await $0.hold(x: x, y: y, duration: duration) }
     }
 

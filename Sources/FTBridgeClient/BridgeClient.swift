@@ -822,6 +822,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// いた —— **両方の名前空間が 1 から採番される**ので、番号はアプリ側の `refFrames` で
     /// 引き当たり、SpringBoard を叩いたつもりで**無関係なアプリの要素を黙ってタップ**していた
     public func systemUITap(ref: Int) async throws {
+        beginAction()
         // **期待は添えない**: システム UI の ref はアプリの ref と別の番号の振り方(上の doc)。アプリの木から控えた期待は当てにならない
         let _: OKResponse = try await post("/systemui/tap", body: TapRequest(ref: ref),
                                            timeout: interactionTimeout)
@@ -832,6 +833,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// `systemUIAnchor` の doc に理由がある)
     public func systemUIDrag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                              pressSeconds: Double, durationSeconds: Double) async throws {
+        beginAction()
         let _: OKResponse = try await post("/systemui/drag", body: DragRequest(
             fromX: fromX, fromY: fromY, toX: toX, toY: toY,
             press: pressSeconds, duration: durationSeconds),
@@ -841,6 +843,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// `/swipe` の SpringBoard 版(`POST /systemui/swipe`)。向きだけ = 呼び手は
     /// ページ送りの座標を作れなかった退避先としてしか使わない
     public func systemUISwipe(_ direction: FTSwipeDirection) async throws {
+        beginAction()
         let _: OKResponse = try await post("/systemui/swipe",
                                            body: SwipeRequest(direction: direction),
                                            timeout: interactionTimeout)
@@ -858,6 +861,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func launch(bundleID: String) async throws {
+        beginAction()
         let _: OKResponse = try await post("/session", body: LaunchRequest(bundleID: bundleID),
                                            timeout: sessionTimeout)
     }
@@ -873,11 +877,13 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func activate(bundleID: String) async throws {
+        beginAction()
         let _: OKResponse = try await post("/session", body: LaunchRequest(bundleID: bundleID, activate: true),
                                            timeout: sessionTimeout)
     }
 
     public func openAppSwitcher() async throws {
+        beginAction()
         let _: OKResponse = try await post("/appswitcher", body: OKResponse(),
                                            timeout: sessionTimeout)
     }
@@ -885,11 +891,12 @@ public final class BridgeClient: AppDriver, Sendable {
     /// プロトコルの要件 `home()` の実装(**既定引数付きの `home(bundleID:)` だけでは要件の実装にならず**、存在型越しの呼び出し
     /// (LaunchPreflightDriver・SessionRecoveryDriver の `base.home()`)が AppDriver の既定実装 = 501 に落ちていた。xcuitest モードの
     /// DSL の `home()` と MCP の `ft_navigate home` が常に赤 = 35周目 phys F1。`AppDriverRequirementShadowTests` が走査で落とす)
-    public func home() async throws { try await home(bundleID: nil) }
+    public func home() async throws { beginAction(); try await home(bundleID: nil) }
 
     /// `bundleID` = 対象アプリ(ランナーにセッションが無い inapp-boost で、遮ったアラートがアプリ自身のものかを名指すため。
     /// `HomeRequest`)。対象を持たない呼び手は `home()`
     public func home(bundleID: String?) async throws {
+        beginAction()
         let _: OKResponse = try await post("/home", body: HomeRequest(bundleID: bundleID),
                                            timeout: sessionTimeout)
     }
@@ -1165,10 +1172,23 @@ public final class BridgeClient: AppDriver, Sendable {
         throw DriverError.staleRef(detail: RefExpectationScope.refusalDetail(ref: ref, expected: expected, latest: latest))
     }
 
-    public func tap(ref: Int) async throws {
+    /// 画面を触る操作の始まり: 前の操作の注記・当たり判定の外れ・届け方を消す(残すと次の操作のステップに前の事実が付く)。
+    /// 触る操作を足したらここを通す(`ActionNoteResetScanTests` が走査する)
+    private func beginAction() {
         lastActionNote = nil
         lastTapHitAreaMiss = nil
         lastTapDelivery = nil
+    }
+
+    /// 操作の前に読んだ木の注記(取りこぼしの申告 = snapshot の `note`)を、その操作の注記に足す。操作の `beginAction` が消した分を戻す
+    /// (先に木を読んでから撃つ経路 = `back()`・`InAppDriver.tap(x:y:)` が使う)
+    func appendActionNote(_ note: String?) {
+        guard let note else { return }
+        lastActionNote = [lastActionNote, note].compactMap { $0 }.joined(separator: " / ")
+    }
+
+    public func tap(ref: Int) async throws {
+        beginAction()
         if let center = browserDOMCenters[ref] {
             try await tap(x: center.x, y: center.y)
             return
@@ -1205,12 +1225,13 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func tap(x: Double, y: Double) async throws {
+        beginAction()
         let _: OKResponse = try await post("/tap", body: TapRequest(x: x, y: y),
                                            timeout: interactionTimeout)
     }
 
     public func type(ref: Int?, text: String) async throws {
-        lastActionNote = nil
+        beginAction()
         var ref = ref
         // DOM の入力欄は座標で焦点を立ててから、焦点中の欄へ打つ(ref 無し = ランナーの requireKeyboardFocus が確かめる)
         if let domRef = ref, let center = browserDOMCenters[domRef] {
@@ -1226,10 +1247,14 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func pressEnter() async throws {
-        let _: OKResponse = try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+        beginAction()
+        // XCUITest ランナーは静止の待ちが上限で切れたことを note で返す(in-app は返さない)
+        let res: OKResponse = try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+        lastActionNote = res.note
     }
 
     public func clearInput(ref: Int?) async throws {
+        beginAction()
         var ref = ref
         if let domRef = ref, let center = browserDOMCenters[domRef] {
             try await tap(x: center.x, y: center.y)
@@ -1243,6 +1268,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func hideKeyboard() async throws {
+        beginAction()
         let _: OKResponse = try await post("/hidekeyboard", body: OKResponse(), timeout: interactionTimeout)
     }
 
@@ -1261,10 +1287,12 @@ public final class BridgeClient: AppDriver, Sendable {
     /// **Compose / Flutter は自前描画でシステムのナビゲーションバーを持たない**ので nil になり、
     /// エッジスワイプへ落ちる
     public func back() async throws {
+        beginAction()
         let tree = try await snapshot()
         if let button = Self.navigationBackButton(in: tree) {
             try await tap(x: button.frame.x + button.frame.width / 2,
                           y: button.frame.y + button.frame.height / 2)
+            appendActionNote(tree.note)
             return
         }
         let screen = tree.screen
@@ -1273,6 +1301,7 @@ public final class BridgeClient: AppDriver, Sendable {
         let y = BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)
         try await drag(fromX: fromX, fromY: y, toX: toX, toY: y,
                        pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.25)
+        appendActionNote(tree.note)
     }
 
     /// ナビゲーションバーの戻るボタン。**識別子で引く**(位置や順序で当てると、左に別のボタンを
@@ -1284,6 +1313,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func swipe(_ direction: FTSwipeDirection) async throws {
+        beginAction()
         try await swipe(direction, intent: .gesture)
     }
 
@@ -1297,6 +1327,7 @@ public final class BridgeClient: AppDriver, Sendable {
 
     public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
                       path: FTSwipePath? = nil) async throws {
+        beginAction()
         atEdgeOnLastSwipe = nil
         let response: OKResponse = try await post(
             "/swipe",
@@ -1367,6 +1398,7 @@ public final class BridgeClient: AppDriver, Sendable {
 
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
+        beginAction()
         let _: OKResponse = try await post("/drag", body: DragRequest(
             fromX: fromX, fromY: fromY, toX: toX, toY: toY,
             press: pressSeconds, duration: durationSeconds),
@@ -1374,6 +1406,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func doubleTap(x: Double, y: Double) async throws {
+        beginAction()
         let _: OKResponse = try await post("/doubletap", body: TapRequest(x: x, y: y),
                                            timeout: interactionTimeout)
     }
@@ -1386,6 +1419,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// interactionTimeout に収まる範囲でしか使えない
     public func pinch(frame: FTRect?, identifier: String?, scale: Double,
                       durationSeconds: Double) async throws {
+        beginAction()
         try await pinch(request: PinchRequest(
             scale: scale, durationSeconds: durationSeconds, frame: frame, identifier: identifier,
             fingers: try frame.map { try PinchGesture.ios(frame: $0, scale: scale,
@@ -1397,6 +1431,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// これを使う —— 上の `pinch(frame:identifier:scale:durationSeconds:)` は XCUITest 向けの
     /// 組み立て済みの形でしかない
     public func pinch(request: PinchRequest) async throws {
+        beginAction()
         let _: OKResponse = try await post("/pinch", body: request,
                                            timeout: timeout(forDuration: request.durationSeconds ?? 0))
     }
@@ -1407,6 +1442,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// まとめて送ると行の文字の違う候補("14" → 9時から12時へ動いて止まり "14 o’clock" を試さない)に届かない
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
+        beginAction()
         let candidates = PickerValueMatch.iosCandidates(current: currentValue ?? "", wanted: value)
         return try await Self.searchPickerValue(candidates: candidates, wanted: value, startingValue: currentValue) { candidate in
             // 1リクエスト = 候補1つ = 操作1回ぶんの上限
@@ -1471,6 +1507,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// **合ったかの判定はホスト**(`SliderValueLoop`)。合わなければ止まった値を言って 422
     public func setSliderValue(ref: Int?, frame: FTRect, area: FTRect, identifier: String?, currentValue: String?,
                                value: Double) async throws -> SliderValueOutcome {
+        beginAction()
         // ref が無い(別の木の番号しか無い)= 1段ずつの経路(ref で撃つ)を飛ばして位置で合わせる
         guard let ref else { return try await setSliderValueByPosition(frame: frame, identifier: identifier, value: value) }
         do {
@@ -1528,6 +1565,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// pinch と同じ理由(合成タッチを最後の指が離れるまで送り切ってから応答する)で
     /// `request.totalSeconds` ぶん timeout を延ばす
     public func gesture(_ request: GestureRequest) async throws {
+        beginAction()
         let _: OKResponse = try await post("/gesture", body: request,
                                            timeout: timeout(forDuration: request.totalSeconds))
     }
@@ -1549,6 +1587,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
+        beginAction()
         let capturedNow = originalOrientation == nil
         if capturedNow {
             let current: StatusResponse = try await status()
@@ -1602,6 +1641,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func press(ref: Int, duration: Double) async throws {
+        beginAction()
         if let center = browserDOMCenters[ref] {
             try await press(x: center.x, y: center.y, duration: duration)
             return
@@ -1612,6 +1652,7 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func press(x: Double, y: Double, duration: Double) async throws {
+        beginAction()
         let _: OKResponse = try await post("/press", body: PressRequest(x: x, y: y, duration: duration),
                                            timeout: timeout(forDuration: duration))
     }
@@ -1619,6 +1660,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// `/hold` は `/press` と違い**指を離すのを待たずに応答する**(BridgeDTO.HoldRequest 参照)。
     /// そのため `timeout(forDuration:)` は要らない —— 応答は即返るので既定の interactionTimeout で足りる
     public func hold(x: Double, y: Double, duration: Double) async throws {
+        beginAction()
         let _: OKResponse = try await post("/hold", body: HoldRequest(x: x, y: y, duration: duration),
                                            timeout: interactionTimeout)
     }

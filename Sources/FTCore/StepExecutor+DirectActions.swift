@@ -1075,11 +1075,12 @@ extension StepExecutor {
             try await td.pressEnter()
             phase.actionMs += Self.ms(clock.now - start)
             return StepOutcome(status: .passed,
-                               driverFallback: Self.joinNotes(focusNote, "fell back to XCUITest"))
+                               driverFallback: Self.joinNotes(focusNote, "fell back to XCUITest", td.lastActionNote))
         }
         phase.actionMs += Self.ms(clock.now - start)
-        // Android のドライバが Enter をどう送ったかの事実(木に無い欄へキーイベントで送った等)。iOS のドライバの控えは type の注記なので読まない
-        let enterNote = isAndroid ? driver.lastActionNote : nil
+        // ドライバが Enter をどう送ったかの事実(Android = 木に無い欄へキーイベントで送った等・iOS の XCUITest = 静止の待ちが上限で切れた)。
+        // どちらのドライバも pressEnter の始まりで前の操作の注記を消すので、読むのはこの Enter の注記だけ
+        let enterNote = driver.lastActionNote
         return StepOutcome(status: .passed, driverFallback: Self.joinNotes(focusNote, enterNote))
     }
 

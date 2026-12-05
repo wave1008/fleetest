@@ -1362,7 +1362,7 @@ extension StepExecutor {
                                                             StepNote.tapTargetDrawnOver.text + " (\(name), which reads \"\(drawnCover.text)\")")
                             noteCoverSuspect(name, for: element)
                         }
-                        // 読むのは ref で撃った直後だけ(座標の経路は tap(ref:) を通らない = 前回の値が残る)
+                        // 読むのは ref で撃った直後だけ(値は撃った tap のもの。どの操作も頭で消すので前の操作の値は残らない)
                         if let miss = actingDriver.lastTapHitAreaMiss {
                             let centre = "(\(Int(saturating: miss.x.rounded())), \(Int(saturating: miss.y.rounded())))"
                             switch miss.kind {

@@ -43,7 +43,26 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// 一度見えたら待たない(空ページや全要素が画面外の画面で毎ステップ待たされないため)
     private var sawWebContent = false
 
-    private var note: String?
+    /// 委譲中であることの申告(状態。委譲の区間のあいだ毎操作に載る = 経路の事実)。snapshot が立て、委譲を外れる snapshot / resetDelegation で消える
+    private var delegationNote: String?
+    /// その操作だけの事実(type の張り直し・openURL の同意で戻せなかった)。**操作の頭(`beginOperation`)で消す**
+    private var operationNote: String?
+    /// 直近の操作を実際に撃ったドライバ(注記の読み先)。nil = その時点の screenDriver。
+    /// 撃った相手と screenDriver は一致しない(rotate は primary・back / home は delegated 等)ので、読み先を撃った側に揃える
+    private var noteSource: AppDriver?
+    /// throw する操作はすべて頭でこれを呼ぶ(注記を変えない読みの observationSnapshot・screenshot・status・isAppForeground を除く。WebViewDelegatingNoteTests が走査で守る)
+    private func beginOperation(_ performer: AppDriver?) {
+        operationNote = nil
+        noteSource = performer
+    }
+    /// 操作の途中で自分の snapshot を読む(type の読み返し)。snapshot も頭で `beginOperation` を呼ぶので、読み先とその操作の事実を
+    /// 読む前の値へ**どの経路でも**戻す(戻さないと値が変わった普通の経路で delegated の type の注記が消える)
+    private func readMidOperation<T>(_ read: () async throws -> T) async rethrows -> T {
+        let source = noteSource
+        let note = operationNote
+        defer { noteSource = source; operationNote = note }
+        return try await read()
+    }
     /// 直前の tap(ref:) を screenDriver が受けたか(lastTapHitAreaMiss の素通しの条件)
     private var lastTapWentToScreen = false
 
@@ -118,6 +137,7 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// 既定実装に任せてもフラグが落ちて最内へ届かない
     /// (SnapshotCacheBypassForwardingTests がラッパー全体でこれを守る)
     public func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {
+        beginOperation(primary)
         let inapp = try await primary.snapshot(bypassingCache: bypassingCache)
         // in-app が DOM 経路で中身まで読めていれば画面ごとの委譲はしない(委譲すると 3ms →
         // 378ms になる)。読めないのは JS 無効・評価失敗・未ロード・旧 dylib のとき。
@@ -143,13 +163,14 @@ public final class WebViewDelegatingDriver: AppDriver {
                 domValues = [:]
             }
             sawWebContent = false
-            note = nil
+            delegationNote = nil
             return inapp
         }
 
         mode = .delegated
         domFrames = [:]
-        note = Self.delegatedNote
+        delegationNote = Self.delegatedNote
+        noteSource = delegated
         var snapshot = try await delegated.snapshot(bypassingCache: bypassingCache)
         // 経路は**返した本人が名乗る**(StepExecutor が失敗文言に添える。要素の形から
         // 推測させると Android が「XCUITest へ委譲」を名乗る事故になる)
@@ -175,7 +196,7 @@ public final class WebViewDelegatingDriver: AppDriver {
             // 「本当に空のページ」を区別できないので失敗にはしないが、黙って空の木を返すと
             // 不在アサーションがそれを根拠に通ってしまう。StepExecutor が注記と失敗文言に使う
             snapshot.webViewPath = WebViewPath.delegatedEmpty
-            note = Self.delegatedNote
+            delegationNote = Self.delegatedNote
                 + " (it produced no content within \(Self.contentWaitMs)ms, so an absence here is not evidence)"
         }
         return snapshot
@@ -242,13 +263,17 @@ public final class WebViewDelegatingDriver: AppDriver {
     }
 
     public func tap(ref: Int) async throws {
+        beginOperation(mode == .domInterop ? delegated : nil)
         lastTapWentToScreen = mode != .domInterop
         guard mode == .domInterop else { try await screenDriver.tap(ref: ref); return }
         let p = try domInteropPoint(ref: ref)
         await pingDelegatedBeforeEvent()
         try await delegated.tap(x: p.x, y: p.y)
     }
-    public func tap(x: Double, y: Double) async throws { try await screenDriver.tap(x: x, y: y) }
+    public func tap(x: Double, y: Double) async throws {
+        beginOperation(nil)
+        try await screenDriver.tap(x: x, y: y)
+    }
     /// domInterop の入力は「座標タップでフォーカス → フォーカス中要素へ typeText」なので、
     /// **タップがフォーカスを立て損なうと打鍵が丸ごと落ちる**(値が空のまま。実測:
     /// E2E-CMP の WebView シナリオが 4/78 でこれを踏み、後段の検証だけが落ちていた)。
@@ -257,6 +282,7 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// 含まない」で判定すると、入力を加工するフィールド(大文字化・書式化)で二重入力になる
     /// (Android の SET_TEXT で踏んだ二重追記と同じ型。DS-4.5「Android のテキスト注入の規律」)
     public func type(ref: Int?, text: String) async throws {
+        beginOperation(mode == .domInterop ? delegated : nil)
         guard mode == .domInterop else { try await screenDriver.type(ref: ref, text: text); return }
         guard let ref else {
             try await delegated.type(ref: nil, text: text)
@@ -272,16 +298,20 @@ public final class WebViewDelegatingDriver: AppDriver {
         // ここを空文字で代用すると、value を持たない要素で毎回二重入力になる)
         guard !text.isEmpty, let before, before != nil else { return }
         // 読み返しは DOM の再取得(in-app 経路。実測 1手 3ms 級なので正常系でも重くない)
-        _ = try await snapshot()
+        _ = try await readMidOperation { try await self.snapshot() }
         // ref は snapshot ごとに振り直される: 同じ枠に居る要素だけを同じ欄とみなす
         // (別の欄の値と比べて「不変」と誤認すると、届いていた入力を二重に打つ)
         guard domFrames[ref] == frameBefore, let after = domValues[ref], after != nil, after == before else { return }
-        note = "the typed text did not reach the WebView field; tapped and typed again"
+        operationNote = "the typed text did not reach the WebView field; tapped and typed again"
         try await delegated.tap(x: point.x, y: point.y)
         try await delegated.type(ref: nil, text: text)
     }
-    public func pressEnter() async throws { try await screenDriver.pressEnter() }
+    public func pressEnter() async throws {
+        beginOperation(nil)
+        try await screenDriver.pressEnter()
+    }
     public func clearInput(ref: Int?) async throws {
+        beginOperation(mode == .domInterop ? delegated : nil)
         guard mode == .domInterop else { try await screenDriver.clearInput(ref: ref); return }
         if let ref {
             let p = try domInteropPoint(ref: ref)
@@ -290,9 +320,16 @@ public final class WebViewDelegatingDriver: AppDriver {
         }
         try await delegated.clearInput(ref: nil)
     }
-    public func hideKeyboard() async throws { try await screenDriver.hideKeyboard() }
-    public func hideKeyboardIfShown() async throws -> Bool { try await screenDriver.hideKeyboardIfShown() }
+    public func hideKeyboard() async throws {
+        beginOperation(nil)
+        try await screenDriver.hideKeyboard()
+    }
+    public func hideKeyboardIfShown() async throws -> Bool {
+        beginOperation(nil)
+        return try await screenDriver.hideKeyboardIfShown()
+    }
     public func swipe(_ direction: FTSwipeDirection) async throws {
+        beginOperation(nil)
         try await screenDriver.swipe(direction)
     }
     /// 用途つき版。**delegated/domInterop 中でもスクロール目的だけは in-app を先に試す**:
@@ -306,6 +343,7 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// in-app は interop のジェスチャを駆動できない。
     public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
                       path: FTSwipePath?) async throws {
+        beginOperation(mode != .normal && intent != .gesture ? primary : nil)
         guard mode != .normal, intent != .gesture else {
             try await screenDriver.swipe(direction, intent: intent, path: path)
             return
@@ -314,23 +352,28 @@ public final class WebViewDelegatingDriver: AppDriver {
             try await primary.swipe(direction, intent: intent, path: path)
         } catch {
             guard DriverError.isBridgeIncapable(error) else { throw error }
+            noteSource = delegated
             try await delegated.swipe(direction, intent: intent, path: path)
         }
     }
     public func press(ref: Int, duration: Double) async throws {
+        beginOperation(mode == .domInterop ? delegated : nil)
         guard mode == .domInterop else { try await screenDriver.press(ref: ref, duration: duration); return }
         let p = try domInteropPoint(ref: ref)
         await pingDelegatedBeforeEvent()
         try await delegated.press(x: p.x, y: p.y, duration: duration)
     }
     public func press(x: Double, y: Double, duration: Double) async throws {
+        beginOperation(nil)
         try await screenDriver.press(x: x, y: y, duration: duration)
     }
     public func hold(x: Double, y: Double, duration: Double) async throws {
+        beginOperation(nil)
         try await screenDriver.hold(x: x, y: y, duration: duration)
     }
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
+        beginOperation(nil)
         try await screenDriver.drag(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
                                     pressSeconds: pressSeconds, durationSeconds: durationSeconds)
     }
@@ -338,28 +381,33 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// 多点・座標ジェスチャは WebView の中でも画面側(screenDriver)が撃つ(drag と同じ理由。
     /// DOM 側に相当する口が無い)
     public func doubleTap(x: Double, y: Double) async throws {
+        beginOperation(nil)
         try await screenDriver.doubleTap(x: x, y: y)
     }
 
     public func pinch(frame: FTRect?, identifier: String?, scale: Double,
                       durationSeconds: Double) async throws {
+        beginOperation(nil)
         try await screenDriver.pinch(frame: frame, identifier: identifier, scale: scale,
                                      durationSeconds: durationSeconds)
     }
 
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
-        try await screenDriver.setPickerValue(ref: ref, frame: frame, identifier: identifier,
+        beginOperation(nil)
+        return try await screenDriver.setPickerValue(ref: ref, frame: frame, identifier: identifier,
                                               currentValue: currentValue, value: value)
     }
 
     public func setSliderValue(ref: Int?, frame: FTRect, area: FTRect, identifier: String?, currentValue: String?,
                                value: Double) async throws -> SliderValueOutcome {
-        try await screenDriver.setSliderValue(ref: ref, frame: frame, area: area, identifier: identifier,
+        beginOperation(nil)
+        return try await screenDriver.setSliderValue(ref: ref, frame: frame, area: area, identifier: identifier,
                                               currentValue: currentValue, value: value)
     }
 
     public func gesture(_ request: GestureRequest) async throws {
+        beginOperation(nil)
         try await screenDriver.gesture(request)
     }
 
@@ -367,7 +415,8 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// normal のとき screenDriver(= primary)へ送ると毎回 501 を拾うだけになる
     public func waitForSettle(_ request: WaitForSettleRequest,
                               timeoutSeconds: Double) async throws -> WaitForSettleResponse {
-        try await delegated.waitForSettle(request, timeoutSeconds: timeoutSeconds)
+        beginOperation(delegated)
+        return try await delegated.waitForSettle(request, timeoutSeconds: timeoutSeconds)
     }
 
     // MARK: - 常に in-app 側で扱う操作
@@ -375,28 +424,34 @@ public final class WebViewDelegatingDriver: AppDriver {
     // ライフサイクルは注入起動を持つ in-app 側の責務(XCUITest から起動すると dylib が入らない)。
     // 画面が変わるので委譲状態はここで畳む
     public func launch(bundleID: String) async throws {
+        beginOperation(primary)
         resetDelegation()
         try await primary.launch(bundleID: bundleID)
     }
     public func activate(bundleID: String) async throws {
+        beginOperation(primary)
         resetDelegation()
         try await primary.activate(bundleID: bundleID)
     }
     /// **画面が変わらない**ので委譲状態は畳まない。向け先のセッションを持つのは XCUITest 側だけ
-    public func attach(bundleID: String) async throws { try await delegated.attach(bundleID: bundleID) }
+    public func attach(bundleID: String) async throws { beginOperation(delegated); try await delegated.attach(bundleID: bundleID) }
 
     public func terminate() async throws {
+        beginOperation(primary)
         resetDelegation()
         try await primary.terminate()
     }
     @discardableResult
     public func install(packagePath: String) async throws -> String? {
-        try await primary.install(packagePath: packagePath)
+        beginOperation(primary)
+        return try await primary.install(packagePath: packagePath)
     }
     public func uninstall(bundleID: String) async throws {
+        beginOperation(primary)
         try await primary.uninstall(bundleID: bundleID)
     }
     public func clearAppData(bundleID: String) async throws {
+        beginOperation(primary)
         try await primary.clearAppData(bundleID: bundleID)
     }
     /// URL 配送は画面遷移を伴う起動系操作なので launch/activate と同じ扱い(primary=in-app 固定・
@@ -406,6 +461,7 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// 確かめを撃たない(InAppDriver.acknowledgeOpenURLConsentIfPresent・BridgeClient.deliverURL)。delegated は
     /// XCUITest 接続なので springboard を見られる
     public func openURL(_ url: String, bundleID: String?) async throws {
+        beginOperation(primary)
         resetDelegation()
         try await primary.openURL(url, bundleID: bundleID)
         if let bundleID {
@@ -413,12 +469,12 @@ public final class WebViewDelegatingDriver: AppDriver {
             // 確かめが走って張り戻せなかった回だけ注記を写す(BridgeClient.acknowledgeOpenURLConsent が入口で消す = 走らなかった回は nil)
             if let delegatedNote = delegated.lastActionNote,
                delegatedNote.hasPrefix(StepNote.openURLSessionNotRestoredPrefix) {
-                note = delegatedNote
+                operationNote = delegatedNote
             }
         }
     }
     /// simctl 経由のホスト操作でセッション不要。画面は変えないので委譲状態は触らない
-    public func addMedia(path: String) async throws { try await primary.addMedia(path: path) }
+    public func addMedia(path: String) async throws { beginOperation(primary); try await primary.addMedia(path: path) }
     /// primary(in-app)は何もしない(InAppDriver の no-op)ので delegated(XCUITest attach)側が試す。
     /// 実際の操作は BridgeClient 側が (デバイス, bundleID) ごとに1回だけ行う
     public func acknowledgeOpenURLConsentIfPresent(bundleID: String, url: String) async {
@@ -438,14 +494,17 @@ public final class WebViewDelegatingDriver: AppDriver {
     public func systemUICovering() async -> Probe<SystemUICoveringResponse> { await delegated.systemUICovering() }
     // Unrelated to WebView delegation mode, same as status()/isAppForeground — primary 固定
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
-        try await primary.rotate(to: orientation)
+        beginOperation(primary)
+        return try await primary.rotate(to: orientation)
     }
     public func restoreOrientationIfNeeded() async throws {
+        beginOperation(primary)
         try await primary.restoreOrientationIfNeeded()
     }
     public func consumeRotationUnconfirmed() -> String? { primary.consumeRotationUnconfirmed() }
     /// 端末の状態を変える操作。in-app は 501 なので XCUITest 側で行う(home と同じ)
     public func setHingeAngle(degrees: Double) async throws {
+        beginOperation(delegated)
         resetDelegation()
         try await delegated.setHingeAngle(degrees: degrees)
     }
@@ -453,14 +512,17 @@ public final class WebViewDelegatingDriver: AppDriver {
     public func continueAfterFold() async { await primary.continueAfterFold() }
     /// 画面を離れる操作。in-app は 501 を返すので XCUITest 側で行う(委譲状態は畳む)
     public func home() async throws {
+        beginOperation(delegated)
         resetDelegation()
         try await delegated.home()
     }
     public func openAppSwitcher() async throws {
+        beginOperation(delegated)
         resetDelegation()
         try await delegated.openAppSwitcher()
     }
     public func back() async throws {
+        beginOperation(delegated)
         resetDelegation()
         try await delegated.back()
     }
@@ -471,11 +533,14 @@ public final class WebViewDelegatingDriver: AppDriver {
         mode = .normal
         domFrames = [:]
         sawWebContent = false
-        note = nil
+        delegationNote = nil
     }
 
-    /// 委譲中は自分の注記を優先し、無ければ実行したドライバのものを透過する
-    public var lastActionNote: String? { note ?? screenDriver.lastActionNote }
+    /// 経路の事実(委譲中)を先に、その操作の事実・撃ったドライバの注記を続けて**全部載せる**(片方を選ぶと他方の事実が消える)
+    public var lastActionNote: String? {
+        let notes = [delegationNote, operationNote, (noteSource ?? screenDriver).lastActionNote].compactMap { $0 }
+        return notes.isEmpty ? nil : notes.joined(separator: " / ")
+    }
     public var reachedEdgeOnLastSwipe: Bool? { screenDriver.reachedEdgeOnLastSwipe }
     /// DOM 経路の tap は screenDriver を通らない = そちらの値は前回の tap のまま残っているので返さない
     public var lastTapHitAreaMiss: TapHitAreaMiss? { lastTapWentToScreen ? screenDriver.lastTapHitAreaMiss : nil }
