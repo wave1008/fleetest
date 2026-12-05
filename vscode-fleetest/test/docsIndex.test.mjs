@@ -131,6 +131,15 @@ test("open-issues の項目は属性の次に運用と優先度の行を持つ",
   assert.deepEqual(missing, [], "docs/open-issues.md の項目に `- 運用: …` / `- 優先度: 高|中|低 — 理由` の行が無い(属性の行の次に置く。書式は docs/README.md「台帳の項目」)");
 });
 
+// 費用は優先度の次の行(DR-268)。据え置きの台帳は棚卸しの前の項目を含むので open-issues.md だけを見る
+test("open-issues の項目は優先度の次に費用の行を持つ", () => {
+  const text = readFileSync(path.join(DOCS, "open-issues.md"), "utf8");
+  const missing = [...text.matchAll(/^### (OI-\d+)[^\n]*\n(?:[^\n]*\n){5}([^\n]*)/gm)]
+    .filter((m) => !/^- 費用: [軽重] — \S/.test(m[2])).map((m) => m[1]);
+  assert.ok(text.match(/^### OI-\d+/gm).length > 0, "docs/open-issues.md の項目(`### OI-n …`)が読めない");
+  assert.deepEqual(missing, [], "docs/open-issues.md の項目に `- 費用: 軽|重 — 見込みの根拠` の行が無い(優先度の行の次に置く。DR-268)");
+});
+
 test("open-issues の項目は表にある属性を持ち、一覧の件数と項目・置かれた節が属性と一致する", () => {
   const text = openIssuesText();
   // 項目の欄は空でもよい(その属性を持つ項目が無い行)
