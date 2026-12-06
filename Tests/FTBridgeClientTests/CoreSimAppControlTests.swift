@@ -25,7 +25,7 @@ final class CoreSimAppControlTests: XCTestCase {
     /// 通った後のホスト問い合わせだけ
     private func requireShim() throws -> String {
         let udid = try bootedUDID()
-        guard CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID) != nil else {
+        guard CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID, timeout: InstalledAppCheck.containerQueryTimeoutSeconds) != nil else {
             throw XCTSkip("CoreSimulator シム利用不能(この環境では simctl フォールバックのみ)")
         }
         return udid
@@ -46,7 +46,7 @@ final class CoreSimAppControlTests: XCTestCase {
         try requireLiveSim()
         try SharedResource.iosSimulatorHost.locked {
             let udid = try requireShim()
-            let viaShim = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID)
+            let viaShim = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID, timeout: InstalledAppCheck.containerQueryTimeoutSeconds)
             let viaSimctl = try isInstalledViaSimctl(udid: udid, bundleID: Self.installedBundleID)
             XCTAssertEqual(viaShim, viaSimctl)
             XCTAssertEqual(viaShim, true)
@@ -57,7 +57,7 @@ final class CoreSimAppControlTests: XCTestCase {
         try requireLiveSim()
         try SharedResource.iosSimulatorHost.locked {
             let udid = try requireShim()
-            let viaShim = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.missingBundleID)
+            let viaShim = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.missingBundleID, timeout: InstalledAppCheck.containerQueryTimeoutSeconds)
             let viaSimctl = try isInstalledViaSimctl(udid: udid, bundleID: Self.missingBundleID)
             XCTAssertEqual(viaShim, viaSimctl)
             XCTAssertEqual(viaShim, false)
@@ -69,9 +69,9 @@ final class CoreSimAppControlTests: XCTestCase {
         try requireLiveSim()
         try SharedResource.iosSimulatorHost.locked {
             let udid = try requireShim()
-            _ = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID)
+            _ = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID, timeout: InstalledAppCheck.containerQueryTimeoutSeconds)
             let t0 = Date()
-            _ = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID)
+            _ = CoreSimAppControl.isInstalled(udid: udid, bundleID: Self.installedBundleID, timeout: InstalledAppCheck.containerQueryTimeoutSeconds)
             let shimSec = Date().timeIntervalSince(t0)
             let t1 = Date()
             _ = try isInstalledViaSimctl(udid: udid, bundleID: Self.installedBundleID)
@@ -79,5 +79,27 @@ final class CoreSimAppControlTests: XCTestCase {
             XCTAssertLessThan(shimSec, simctlSec,
                               "shim \(shimSec * 1000)ms >= simctl \(simctlSec * 1000)ms")
         }
+    }
+
+    // MARK: 起動の期限(偽の起動。実マシンには触れない)
+
+    func testLaunchReturnsWithinDeadline() throws {
+        let r = try XCTUnwrap(CoreSimAppControl.launch(timeout: 5) { ["success": true, "pid": NSNumber(value: 42)] })
+        XCTAssertTrue(r.success)
+        XCTAssertEqual(r.pid, 42)
+    }
+
+    func testNeverReturningLaunchFailsAsTimedOutWithoutFallback() throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let started = Date()
+        let r = try XCTUnwrap(CoreSimAppControl.launch(timeout: 0.3) { gate.wait(); return ["success": true] })
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        XCTAssertFalse(r.success)
+        XCTAssertTrue(r.error?.contains("not retried") ?? false)
+    }
+
+    func testDefaultLaunchDeadlineIsPinned() {
+        XCTAssertEqual(CoreSimAppControl.launchTimeoutSeconds, 120)
     }
 }

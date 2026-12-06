@@ -74,10 +74,13 @@ public enum InstalledAppCheck {
 
     /// `timeout` は2段で共有する期限(テストが短い値で時間切れの経路を通す口)
     static func simulatorInstallVerdict(udid: String, bundleID: String, timeout: Double) -> InstallVerdict {
-        if let installed = CoreSimAppControl.isInstalled(udid: udid, bundleID: bundleID) {
+        let deadline = Date().addingTimeInterval(timeout)
+        if let installed = CoreSimAppControl.isInstalled(udid: udid, bundleID: bundleID, timeout: timeout) {
             return installed ? .installed : .notInstalled
         }
-        let deadline = Date().addingTimeInterval(timeout)
+        guard deadline.timeIntervalSinceNow > 0 else {
+            return .unknown("CoreSimulator did not answer within \(Int(timeout))s whether \(bundleID) is installed on \(udid)")
+        }
         // **コマンド形は固定**(`DevicectlPolicy` の許可表と1対1)。`--include-all-apps` を外さない ——
         // 無いと開発者が入れたアプリしか返さず、設定(com.apple.Preferences)等のシステムアプリが0件 = 「入っていない」になる(Xcode 27.2 で実測)
         let devicectlFailure: String
@@ -87,7 +90,7 @@ public enum InstalledAppCheck {
             let apps = try Shell.run([
                 "xcrun", "devicectl", "device", "info", "apps", "--device", udid, "-q", "--include-all-apps",
                 "--bundle-id", bundleID, "--json-output", "-",
-            ], timeout: timeout)
+            ], timeout: max(0, deadline.timeIntervalSinceNow))
             // 0件と1件はどちらも exit 0。読めなければ入っていないと決めない(simctl へ倒す)
             if apps.status == 0,
                let installed = DevicectlErrorDomains.installedAppCount(fromInfoAppsJSON: apps.output, bundleID: bundleID) {
