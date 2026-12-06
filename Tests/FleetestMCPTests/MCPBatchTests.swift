@@ -473,6 +473,10 @@ final class MCPBatchTests: XCTestCase {
         let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"#login_btn\")"), draft)
         XCTAssertTrue(draft.contains("type(\"#field_email\", \"abc\")"), draft)
+        // #id の行のコメントは解決した要素の名前で書く(セレクタの言い直しにしない)
+        XCTAssertTrue(draft.contains("// Tap \"ログイン\"\n"), draft)
+        // 名前の無い要素はセレクタで言う
+        XCTAssertTrue(draft.contains("// Type \"abc\" into \"#field_email\"\n"), draft)
     }
 
     // MARK: - (f) ステップ数の上限を超えたら実行前に弾く

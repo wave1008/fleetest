@@ -398,9 +398,7 @@ extension MCPServer {
                 selector = given
                 durability = Self.givenSelectorDurability(given, acted: element, in: snapshot) ?? durability
             }
-            // コメント用の名前(行の前の説明に使う。ラベルが長い・無い要素は nil = セレクタそのものを使う)
-            let shown = SnapshotRenderer.displayText(element.label ?? "")
-            targetName = TextNormalization.isBlank(shown) || shown.count > SnapshotRenderer.labelDisplayLimit ? nil : shown
+            targetName = Self.draftTargetName(element)
             described = "\(action) ref \(resolvedRef) — \(RefGuard.describe(element))"
         } else if let coordinate {
             described = "\(action) at (\(coordinate.x), \(coordinate.y))"
@@ -480,6 +478,14 @@ extension MCPServer {
     /// 撮ったスナップショットの `#id` をプロジェクトの台帳へ足す(ft_dry_run が綴り誤りの照合に使う。
     /// SelectorInventory 参照)。**best-effort** —— プロジェクトを特定できない・書けないなら黙って諦める
     /// (探索の邪魔をしない。台帳が薄いと dry-run が黙るだけで、誤検知にはならない)
+    /// 下書きのコメント用の名前(行の前の説明に使う。ラベルが長い・無い要素は nil = コメントはセレクタそのものを使う)。
+    /// 1手ずつの記録(`recordInteraction`)と ft_batch の記録が共有する
+    static func draftTargetName(_ element: ElementInfo?) -> String? {
+        guard let element else { return nil }
+        let shown = SnapshotRenderer.displayText(element.label ?? "")
+        return TextNormalization.isBlank(shown) || shown.count > SnapshotRenderer.labelDisplayLimit ? nil : shown
+    }
+
     static func recordSelectors(_ snapshot: SnapshotResponse, _ platform: String,
                                 _ args: [String: Any]) {
         guard let project = try? ScenarioHost.project(named: args["project"] as? String) else { return }

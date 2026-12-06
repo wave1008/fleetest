@@ -252,7 +252,29 @@ public enum LocatorResolver {
         typed.type = imageType
         guard candidates(typed, elements: elements)?.isEmpty == false else { return nil }
         return "only an image has this label, and a label without a type does not match images"
-            + " — to tap or check the image, write \"\(SelectorNaming.imageSelector(forLabel: label))\""
+            + " — " + imageTypeAdvice(for: locator, label: label)
+    }
+
+    /// `.image&&…` の案内の後半(DSL の失敗文・dry-run の警告が共有)。書き方を示せないときは型を書けとだけ言う
+    public static func imageTypeAdvice(for locator: FlowLocator, label: String) -> String {
+        if let written = typedImageSelector(for: locator) { return "to tap or check the image, write \"\(written)\"" }
+        return "to tap or check the image, add its type (.image) to the selector for \"\(label)\""
+    }
+
+    /// 元の節に型 `.image` だけを足した書き方。照合の形(完全一致・`*x*` 等)とほかの条件は元のまま。
+    /// **読み直して同じ意味に戻るときだけ**返す(`&&` `||` `>>` を含むラベルは `=` で逃がしても節が割れる = 貼っても当たらない形を示さない)。
+    /// 照合の形の nil と `.exact` は同じ意味なので揃えてから比べる
+    public static func typedImageSelector(for locator: FlowLocator) -> String? {
+        var typed = locator
+        typed.type = imageType
+        let written = FTSelector.serialize(primary: typed, fallbacks: [])
+        func normalized(_ value: FlowLocator) -> FlowLocator {
+            var value = value
+            if value.labelMatch == .exact { value.labelMatch = nil }
+            return value
+        }
+        guard !written.isEmpty, normalized(FTSelector.parse(written).primary) == normalized(typed) else { return nil }
+        return written
     }
 
     private static func candidates(_ locator: FlowLocator, elements: [ElementInfo], inferring: Bool,

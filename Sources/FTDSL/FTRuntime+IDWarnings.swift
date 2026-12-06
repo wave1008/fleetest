@@ -31,9 +31,9 @@ extension FTDriveCore {
     /// 型を書かないラベルが、撮った画面では画像にしか付いていなかった(DR-270 で画像に当たらない)ことを dry-run で警告する。
     /// シナリオ終了時に1回だけ呼ぶ(dry-run 以外では imageOnlyLabelHits が空なので no-op)
     public func warnAboutImageOnlyLabels() {
-        for (label, description) in imageOnlyLabelHits.sorted(by: { $0.key < $1.key }) {
-            let message = "\"\(label)\" (\(description)): in the snapshots taken for this project only an image has this label,"
-                + " and a label without a type does not match images — to tap or check the image, write \"\(SelectorNaming.imageSelector(forLabel: label))\""
+        for (label, hit) in imageOnlyLabelHits.sorted(by: { $0.key < $1.key }) {
+            let message = "\"\(label)\" (\(hit.description)): in the snapshots taken for this project only an image has this label,"
+                + " and a label without a type does not match images — " + LocatorResolver.imageTypeAdvice(for: hit.locator, label: label)
             emit(.log("⚠️ " + message))
             addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
         }

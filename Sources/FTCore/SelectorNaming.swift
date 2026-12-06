@@ -432,12 +432,6 @@ public extension SelectorNaming {
         return LocatorResolver.resolvedCandidates(parsed.primary, elements: snapshot.elements)?.count == 1
     }
 
-    /// 画像を型付きで指す書き方(`.image&&ラベル`)。記法として読まれるラベルは `=` で逃がす(候補の `.型&&=…` と同じ規則)。
-    /// DR-270 の案内(`LocatorResolver.imageLabelHint`・dry-run の `warnAboutImageOnlyLabels`)が共有する
-    static func imageSelector(forLabel label: String) -> String {
-        asWritten(".\(LocatorResolver.imageType)&&" + (needsEscaping(label) ? "=\(label)" : label))
-    }
-
     /// id が「データで変わる番号」を持つ形か(`_` `-` `.` で区切られた数字だけの節。`row_25` `item-3` `slot_07`)。
     /// DR-271: ツールは番号がデータで変わるかを知れない(材料は形だけ)ので、形で一律に画面の文字を先に勧める。
     /// 英字と数字が地続きの `v2` `btn_2fa` `h1title` は節ではないので false。**判定はここの1箇所**

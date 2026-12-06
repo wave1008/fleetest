@@ -884,6 +884,8 @@ extension MCPServer {
                    recorded.x != nil, recorded.y != nil, recorded.note == nil {
                     recorded.note = DraftNotes.coordinates
                 }
+                // コメント用の名前は実行で解決した要素から(ft_tap 等の1手ずつの記録と同じ。無いと #id の行のコメントがセレクタの言い直しになる)
+                if recorded.locator != nil { recorded.targetName = Self.draftTargetName(outcome.resolvedElement) }
                 var entry = InteractionLog.Entry(step: recorded, unresolved: nil, summary: plan.summary)
                 if index == 0 { entry.retargeted = firstStepRetargeted }
                 if !StepExecutor.isSuccess(outcome.status) {

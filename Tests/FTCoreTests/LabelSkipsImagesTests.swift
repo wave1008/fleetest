@@ -68,6 +68,27 @@ final class LabelSkipsImagesTests: XCTestCase {
         XCTAssertEqual(pick(".image&&text=#タグ", imageOnly)?.ref, 1, "案内どおりに書いても当たらない")
     }
 
+    /// 案内の形は元の行の照合の形を保つ(部分一致の行に完全一致の形を示さない)。示した形は画像に当たる
+    func testHintKeepsThePartialMatchOfTheLine() {
+        let imageOnly = [element(1, type: "image", label: "その他のオプション")]
+        let written = LocatorResolver.typedImageSelector(for: FTSelector.parse("*オプション*").primary)
+        XCTAssertNotNil(written)
+        XCTAssertEqual(written.flatMap { pick($0, imageOnly)?.ref }, 1, String(describing: written))
+        let hint = LocatorResolver.imageLabelHint(for: FTSelector.parse("*オプション*").primary, in: imageOnly)
+        XCTAssertTrue(hint?.contains("\"\(written ?? "")\"") == true, String(describing: hint))
+    }
+
+    /// 逃がしても節が割れるラベル(`&&` を含む)には貼っても当たらない形を示さず、型を書けとだけ言う
+    func testHintDoesNotShowAFormThatSplitsTheLabel() {
+        let label = "A&&B"
+        let locator = FlowLocator(label: label)
+        XCTAssertNil(LocatorResolver.typedImageSelector(for: locator))
+        let imageOnly = [element(1, type: "image", label: label)]
+        let hint = LocatorResolver.imageLabelHint(for: locator, in: imageOnly)
+        XCTAssertTrue(hint?.contains("add its type (.image)") == true, String(describing: hint))
+        XCTAssertFalse(hint?.contains(".image&&") == true, String(describing: hint))
+    }
+
     /// 文字が当たる(外れた理由が画像ではない = 序数・相対・スコープ)ときは画像の案内を出さない
     func testHintStaysQuietWhenTheTextIsThere() {
         let elements = [element(1, type: "image", label: "腕時計"),

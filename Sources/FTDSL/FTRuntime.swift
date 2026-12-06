@@ -214,7 +214,7 @@ public final class FTDriveCore {
     /// 撮った画面で画像にしか付いていなかったラベル(dry-run だけ。nil = 記録が無い → 黙る)
     private let imageOnlyLabels: Set<String>?
     /// dry-run 中に見つけた「型を書かず、画像にしか無いラベルを指す」セレクタのラベル → 最初に見たステップの説明
-    var imageOnlyLabelHits: [String: String] = [:]
+    var imageOnlyLabelHits: [String: (description: String, locator: FlowLocator)] = [:]
     private var _scenarioAborted = false
     var scenarioAborted: Bool {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _scenarioAborted }
@@ -1035,7 +1035,7 @@ public final class FTDriveCore {
         where locator.type == nil && (locator.labelMatch ?? .exact) == .exact {
             guard let label = locator.label.map({ SnapshotRenderer.displayText($0) }),
                   imageOnlyLabels.contains(label), imageOnlyLabelHits[label] == nil else { continue }
-            imageOnlyLabelHits[label] = description
+            imageOnlyLabelHits[label] = (description, locator)
         }
     }
 
