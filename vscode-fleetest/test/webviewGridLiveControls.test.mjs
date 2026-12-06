@@ -131,7 +131,7 @@ test("ツールバーは1台選択のときだけ拡大表示の右隣のカラ�
   const labels = [...document.querySelectorAll("#grid-live-controls button")].filter((b) => !b.hidden)
     .map((b) => b.getAttribute("aria-label") || b.textContent);
   // 「戻る」の下に操作パネルのタブ(要素と操作 / 実行ログ)、その下にデバイス操作のグループ
-  assert.deepEqual(labels, ["戻る", "要素と操作", "実行ログ", "ホーム", "タスク切替", "拡大", "縮小"]);
+  assert.deepEqual(labels, ["戻る", "実行ログ", "要素と操作", "ホーム", "タスク切替", "拡大", "縮小"]);
   const back = document.getElementById("grid-live-btn-back");
   assert.equal(back.textContent.trim(), "", "文字は出さない(矢印だけ)");
   assert.ok(back.querySelector("svg"), "矢印のアイコン");
