@@ -52,8 +52,8 @@ export function stepLogLines(
     lines.push(`${indent}${event.section}`);
   }
   const passed = event.status === "passed" || event.status === "passedViaFallback";
-  // describeCommand だけの行(DR-273)は検証ではないので ✅ を付けない(StepLogLayout.marksPassedStep と同じ)
-  const mark = passed ? (event.section === "expectation" && event.command !== "describeCommand" ? STATUS_MARK.passed : undefined) : (STATUS_MARK[event.status] ?? "•");
+  // describeCommand だけの行(DR-273)と範囲の区切りの1行(command "comment"・DR-275)は検証ではないので ✅ を付けない(StepLogLayout.marksPassedStep と同じ)
+  const mark = passed ? (event.section === "expectation" && event.command !== "describeCommand" && event.command !== "comment" ? STATUS_MARK.passed : undefined) : (STATUS_MARK[event.status] ?? "•");
   // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
   const nested = depthIndent(event);
   lines.push(`${indent}  ${nested}${event.comment ?? event.description ?? ""}${mark ? ` ${mark}` : ""}`);

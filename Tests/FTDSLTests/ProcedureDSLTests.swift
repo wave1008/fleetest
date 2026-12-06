@@ -93,7 +93,7 @@ final class ProcedureDSLTests: XCTestCase {
         XCTAssertTrue(descriptions.contains("procedure \"2 回押す\""))
 
         let md = try report(core)
-        XCTAssertTrue(md.contains("procedure \"2 回押す\""), md)
+        XCTAssertTrue(md.contains("- 2 回押す\n"), "procedure は名前の1行で出る(DR-275):\n\(md)")
         XCTAssertFalse(md.contains("[2 回押す] tap"), "レポートでは中の成功したステップを畳む:\n\(md)")
         XCTAssertTrue(md.contains("tap \"#counter\""), "procedure の外のステップは畳まない:\n\(md)")
     }

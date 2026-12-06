@@ -75,8 +75,7 @@ length is unknown, such as Swift inside `procedure("description") { }`, stays si
 
 ## Structuring and passing values
 
-`group("name") { }` labels a run of steps in the report without changing execution or
-failure behavior. `procedure("description") { }` runs a synchronous body (`() throws -> Void`; `await`
+`procedure("description") { }` runs a synchronous body (`() throws -> Void`; `await`
 cannot be written; DSL commands can be called inside, and the steps inside are recorded with a `[description]`
 prefix and folded in the report .md) as a single recorded step — this is how irregular handling and test-data
 setup are written directly in code instead of a fixed DSL vocabulary. Details:
@@ -110,21 +109,47 @@ action {
 
 - The `//` lines directly above the step, with no blank line in between, are used (several lines are joined into one).
   If there are none, a comment at the end of the same line is used
+- A `//` comment **covers the steps that follow it without a blank line**. The range ends at a blank line, the next comment
+  (`//` or `/* */`) or the end of the block (`}`). A line with a block, such as `ifCanSelect { }`, covers the inside of the block too (a line
+  inside with its own `//` is shown with that comment). A loop (`for` / `while` / `repeat`) is never part of a range (a comment
+  right above a loop does not cover it); the statements inside a loop are shown with their own comments on every pass. When all the covered steps pass, the comment is shown **once, at the
+  last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason. When the last line
+  of the range did not run (it was inside an `if` that was not taken, for example), the comment is shown as one line at the end
+  of the section (`action` and so on) or scene, without ✅.
+- **Current limitation**: the comment is shown at the line of the range's last statement (call). When that statement does not
+  run because it is in a branch (`android { }` run on iOS, an `ifCanSelect` whose body does not run, and so on), the comment is
+  shown at the end of the section (`action` and so on), after the later steps in it. The same happens to an outer comment when
+  every statement it covers has its own comment (no DSL command is covered by the outer comment directly). Separate statements
+  you want shown on their own with a blank line A comment at the end of a line covers only the steps on that line
+
+  ```swift
+  // "a" and "b" are shown
+  exist("a")
+  exist("b")
+
+  exist("c")
+  ```
+
+  ```text
+      "a" and "b" are shown ✅
+      exist "c" ✅
+  ```
 - Write notes that should not appear in the run log (design reasons, history) as `/* */`. A `/* */` comment is never shown and
   stops the lookup upward, so a note placed above the step's `//` line stays out of the display even without a blank line.
   Placed below the `//` line (between it and the step), it hides the `//` comment and the step is shown as the command
 - For calls chained on one line (such as `select("#result").textIs("OK")`), the second and later steps are folded into
   the previous line when they pass or are skipped, so the line appears once. A failing one is still shown. Repeating the same command
   in a one-line loop is not folded
-- The steps inside `group("name") { }` are shown as one line with the group's name (`Reset the result`). Comments
-  inside the group are not used. If a step inside fails, the group's line ends with ❌ and the failure reason follows
-  (nested groups are grouped under the outermost name). `procedure("name") { }` is also shown as the single line of its name
+- The steps inside `procedure("name") { }` are folded, and **one line with its name** (`Reset the result`) is shown at the
+  end. Comments inside it are not used. If a step inside fails, the procedure's line is shown there with ❌ and the failure
+  reason (nested procedures are grouped under the outermost name). A `//` comment that covers only procedures is not shown
+  (the procedure is shown as its name)
 - Steps inside a block are indented one level per block (the scenario report shows them as a nested list). Counted are
   the insides of Swift `if` / `for` / `while` / `switch` / `do` and the like, and blocks passed to a command such as
   `ifCanSelect("…") { }`. The blocks of `scene` and `condition` / `action` / `expectation` add no indentation. Neither
   does a `verify` block, whose own line comes after the steps inside it, nor a block that only changes how the steps inside run
   (`withScroll…` such as `withScrollDown`, `withoutScroll`, `suppressHandler`, `useHandler`, `withoutContainerInference`), since it does not
-  decide whether they run. A `group` is shown at the depth of the line that calls it
+  decide whether they run. A `procedure` is shown at the depth of the line that calls it
 
   ```swift
   action {
@@ -150,9 +175,9 @@ action {
 
 - To put a value decided at run time (a loop variable, for example) into the description, write `describeCommand("description")`.
   The next step is shown as that string (it wins over the step's `//` comment; calls chained on the same line get the
-  same description and appear as one line). With no step after it, or when the next thing is a `group` / `procedure` /
-  `verify`, the description is shown as a line of its own. A description written inside a `group` is not shown (the group
-  is shown as its name)
+  same description and appear as one line). Like `//`, it covers the steps that follow it without a blank line and is shown
+  once, at the last of them. With no step after it, or when the next thing is a `procedure` / `verify`, the description is
+  shown as a line of its own. A description written inside a `procedure` is not shown (the procedure is shown as its name)
 
   ```swift
   for name in ["Apple", "Orange"] {

@@ -7,6 +7,7 @@
 //   ① Shirates に実在する、または対称性から実在すると誤解されるスクロール別名(`*WithScroll*`・`*WithoutScroll`)。
 //      置いていない理由は docs/commands.md「スクロールの指定は `scroll:` だけ」を参照
 //   ② 他ツール(Appium / Espresso / Maestro 等)の頻出名で、fleetest に 1:1 の対応先があるもの
+//   ③ 廃止した fleetest のコマンドで、移行先があるもの(別名は置かない = 呼べず、移行先を案内するだけ)
 //
 // 対応先を変えたら message も直す(名前だけ直しても案内が古いままになる)。
 
@@ -298,3 +299,8 @@ public func setFontScale(_ scale: Double) { fatalError() }
 
 @available(*, unavailable, message: "fleetest spells this setTextSize(.small / .default / .large / .extraLarge / .accessibility)")
 public func setContentSize(_ size: String) { fatalError() }
+
+// MARK: - ③ 廃止したコマンド
+
+@available(*, unavailable, message: "group was removed. Write procedure(name) { ... } instead (the run log and report show the same single line with its name)")
+public func group(_ title: String, file: StaticString = #filePath, line: UInt = #line, _ body: () -> Void) { fatalError() }

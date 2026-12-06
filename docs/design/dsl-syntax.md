@@ -904,14 +904,14 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   生えない(`"abc".thisIs(…)` が型解決できない)。実装は `Any?` 側に1つだけ置き、
   素の値へは `FTValue` プロトコルの転送メソッドで生やす(利用者に `let v: Any? =` を書かせない)
 - **`repeatWhileCanSelect(sel, maxLoopCount:)`** はセレクタが解決できる限り本体を繰り返す(上限 maxLoopCount)。
-  各周回は `group` と同じ規約で `[名前 #n]` を前置して記録する。上限到達は失敗にしないが、
+  各周回は procedure と同じまとまり(`runGroup`)の規約で `[名前 #n]` を前置して記録する(中は畳み、名前の行は自分の行 = DR-275)。上限到達は失敗にしないが、
   **打ち切ったことは記録に出す**(`→ 10 回(上限に達したため打ち切り。まだ残っている可能性があります)`)。
   これが無いと「ちょうど 10 件だった」のか「まだ残っている」のかが後から読めない。
   dry-run は canSelect が常に true を返すため **1 周だけ**回してステップ列挙に留める
 - **`doUntilTrue(title, waitSeconds:intervalSeconds:maxLoopCount:)`**(Shirates 準拠の名前):
   ブロックが true を返すまで繰り返す。**ブロックは同期(`() throws -> Bool`)で DSL スレッドで実行する**
   = 中で DSL のコマンドを呼べる(Shirates の基本形 `{ scrollDown(); canSelect(...) }`。`repeatWhileCanSelect` と同じ形)。
-  (DSL スレッドの外で走らせると中の DSL が全部スレッド違反になる)。1周ごとに `"<title> #n"` の group として記録し、
+  (DSL スレッドの外で走らせると中の DSL が全部スレッド違反になる)。1周ごとに `"<title> #n"` のまとまり(`runGroup`)として記録し、
   最後に結果を1ステップ残す。中のコマンドの失敗はシナリオ中断に従って止まる(重ねて記録しない)。
   throw したら**リトライせず**即 NG。**1つのステップではない**ので FTSync のコマンド上限は掛からず、
   `waitSeconds` / `maxLoopCount` だけで止まる。上限は時計で測り、中の操作の前でステップの減速が待った分は

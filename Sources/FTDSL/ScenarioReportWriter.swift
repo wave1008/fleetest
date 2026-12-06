@@ -8,7 +8,7 @@ import FTCore
 
 /// レポートの言語。DSL がステップのコマンドから作る説明(StepDescription.describe。ステップ一覧の「説明」列と同じ文)のうち、
 /// 日本語の文(「〜が表示されていること」「〜をタップする」)が1つでもあれば日本語(ユーザー決定)。説明を作れない
-/// ステップ(group・procedure・未知のコマンド)は見ない。説明が1つも無ければ英語
+/// ステップ(procedure・未知のコマンド)は見ない。説明が1つも無ければ英語
 public enum ReportLanguage: Sendable, Equatable {
     case english, japanese
 
@@ -332,8 +332,9 @@ public enum ScenarioReportWriter {
         min(depth, previous + 1)
     }
 
-    /// いちばん外の procedure の締めか。締めは名前の行の続きとして記録されるが、レポートは中のステップを畳む(insideProcedure)ので、
-    /// 締めを畳まずに名前の1行として出す(group の中の procedure の締めは group の名前の続き = 畳む。外の名前の前置きが無いのがいちばん外)
+    /// いちばん外の procedure の締めか。レポートは中のステップを畳む(insideProcedure)ので、締めは畳まずに名前の1行として出す
+    /// (入れ子の procedure の締めは外のまとまり(procedure・repeatWhileCanSelect / doUntilTrue の周回)の名前の続き = 畳む。
+    /// 外の名前の前置き `[外] ` が無いのがいちばん外)
     static func isOutermostProcedureClosing(_ step: DSLStepRecord) -> Bool {
         // 外の group の名前の前置き(`[G] `)が無い = いちばん外。名前を比べない(コメントの名前は伏せ字を通っている)
         step.command == "procedure" && step.description.hasPrefix("procedure ")

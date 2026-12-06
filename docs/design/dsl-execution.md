@@ -419,7 +419,7 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
 
 ### 共通ステップとライフサイクル
 
-- **`group("名前") { }`** は記録の見え方だけを変える(実行・失敗セマンティクスは素の列と同一)。
+- **名前付きのまとまり(`FTDriveCore.runGroup`。利用者向けの `group` は DR-276 で廃止し、procedure と repeatWhileCanSelect / doUntilTrue の周回が使う)** は記録の見え方だけを変える(実行・失敗セマンティクスは素の列と同一)。
   内側のステップ説明に `[名前]`(入れ子は `[外/内]`)を前置する。前置は `FTDriveCore.recordStep` の
   1 点でだけ行い、**修正提案の description は素のまま**(ソース行との照合に使うため)
 - **`beforeEach()` / `afterEach()`**: 同じクラスに引数なし・非async・非throws で書くと `@TestClass` マクロが

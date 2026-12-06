@@ -1,6 +1,6 @@
 // 09_否定と個数と方向セレクタ.swift
 // fleetest 機能: notExist / countIs / enabledIsTrue / enabledIsFalse / checkIsON / checkIsOFF / 相対セレクタ `基準:below(...)` `基準:above(...)` /
-// 共通ステップ group / クラスの beforeEach・afterEach の検証。
+// 共通ステップ procedure / クラスの beforeEach・afterEach の検証。
 // 型を使うセレクタは OS 共通で書ける(ブリッジが役割へ正規化するため。ui-contract.md 全体規約)。
 
 import FTDSL
@@ -87,9 +87,9 @@ class 否定と個数と方向セレクタが正しく動くこと {
                     select("#txt_selector_result").textIs("result=item3")
                 }
             }
-            scene(6, "enabledIsTrue と共通ステップ group") {
+            scene(6, "enabledIsTrue と共通ステップ procedure") {
                 action {
-                    group("結果をクリアする") {
+                    procedure("結果をクリアする") {
                         select("#btn_selector_reset").enabledIsTrue()
                         tap("#btn_selector_reset")
                     }

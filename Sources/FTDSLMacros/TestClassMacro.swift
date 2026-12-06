@@ -323,9 +323,10 @@ extension TestClassMacro: ExtensionMacro {
     /// `FTDSL.FTDescribeCommands(...)` の式(@TestClass と @DescribeCommands が共有。DR-273)。表が両方空なら nil
     static func describeCommandsTable(collectingIn node: some SyntaxProtocol, anchor: some SyntaxProtocol,
                                   context: some MacroExpansionContext) -> String? {
-        let byLine = DescribeCommandCollector.collect(within: node, context: context)
+        let coverage = DescribeCommandCollector.coverage(within: node, context: context)
+        let byLine = coverage.commentByLine
         let depths = DescribeCommandCollector.depths(within: node, context: context)
-        guard !byLine.isEmpty || !depths.isEmpty,
+        guard !byLine.isEmpty || !depths.isEmpty || !coverage.rangeByLine.isEmpty,
               let file = context.location(of: anchor, at: .afterLeadingTrivia, filePathMode: .filePath)?.file
         else { return nil }
         let entries = byLine.sorted { $0.key < $1.key }
@@ -333,7 +334,13 @@ extension TestClassMacro: ExtensionMacro {
             .joined(separator: ", ")
         let depthArg = depths.isEmpty ? "" : ", depthByLine: [" + depths.sorted { $0.key < $1.key }
             .map { "\($0.key): \($0.value)" }.joined(separator: ", ") + "]"
-        return "FTDSL.FTDescribeCommands(file: \(file.trimmedDescription), byLine: [\(entries.isEmpty ? ":" : entries)]\(depthArg))"
+        func table(_ label: String, _ values: [Int: Int]) -> String {
+            values.isEmpty ? "" : ", \(label): [" + values.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: ", ") + "]"
+        }
+        let rangeArgs = table("rangeByLine", coverage.rangeByLine) + table("displayByRange", coverage.displayByRange)
+            + table("parentByRange", coverage.parentByRange)
+            + (coverage.dynamicRanges.isEmpty ? "" : ", dynamicRanges: [" + coverage.dynamicRanges.sorted().map(String.init).joined(separator: ", ") + "]")
+        return "FTDSL.FTDescribeCommands(file: \(file.trimmedDescription), byLine: [\(entries.isEmpty ? ":" : entries)]\(depthArg)\(rangeArgs))"
     }
 
     /// Swift 文字列リテラルとしてエスケープする(日本語はそのまま)

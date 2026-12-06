@@ -149,7 +149,7 @@ E2E テストツールです。
 - 同期
     - [wait, waitForDisplay, waitForClose, waitForSettle](reference/commands/wait_ja.md)
 - 記述子
-    - [group, describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice](reference/commands/descriptors_ja.md)
+    - [describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice](reference/commands/descriptors_ja.md)
 - スクリーンショット
     - [screenshot](reference/commands/screenshot_ja.md)
 - イレギュラーの処理

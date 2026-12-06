@@ -83,8 +83,6 @@ public enum DSLCommandIndex {
               "The operation part of a scene."),
         .init("expectation", "structure", "expectation { }",
               "The verification part of a scene. A block with no assertions is reported as a warning."),
-        .init("group", "structure", "group(name) { }",
-              "Prefixes the recorded steps with [name]. Execution and failure semantics are unchanged."),
         .init("describeCommand", "structure", "describeCommand(message)",
               "Shows message in the run log and report in place of the next step's display (wins over its // comment); with no step after it, shown as a line of its own."),
         .init("procedure", "structure", "procedure(description) { ... }",

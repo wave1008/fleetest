@@ -152,10 +152,8 @@ public final class FTDriveCore {
     var lastResolvedElement: FTElement?
     /// 何も掴んでいない状態で `lastElement` を読んだ警告は 1 run に 1 回だけ
     private var lastElementWarned = false
-    /// group("名前") { } の入れ子。記録時にステップ説明へ `[外/内]` を前置する
+    /// procedure 等のまとまり(`runGroup`)の入れ子。記録時にステップ説明へ `[外/内]` を前置する
     var groupStack: [String] = []
-    /// いちばん外の group に入った回数(同じ group の中のステップを実行ログで1行に畳む束の鍵。DSL スレッドが増やし、recordStep が stateLock の内側で読む)
-    var groupOccurrence = 0
     /// run メモ(キー → 書いた順の値)。親が渡した写しで始まり、書き込みは runMemoWrite / runMemoClear で親へ片道通知する
     /// (契約は FTCore/DeviceSessionHandoff.swift)。testMemo はこのプロセスの中だけ。どちらも DSL スレッド専有で lock 不要
     public var runMemo: [String: [String]] = [:]; public let runLocks = RunLockScenarioState()  // ロック(RR-8.5)。DSL スレッド専有
@@ -677,8 +675,8 @@ public final class FTDriveCore {
     /// verify() の実体。body 実行中に noteAssertion() で数えたアサーション数と、
     /// 実行中に新たに scenarioAborted が立ったか(= 既存の failure が verify を失敗させたか)を返す
     func runVerify(_ body: () -> Void) -> VerifyOutcome {
-        // 直前の describeCommand は中の最初のステップに当てず1行で出す(group と同じ。verify の行は中のステップの後に記録される)
-        flushPendingDescription()
+        // 直前の describeCommand は中の最初のステップに当てず1行で出す(procedure と同じ。verify の行は中のステップの後。範囲は閉じない)
+        flushPendingDescription(closingRanges: false)
         verifyStack.append(VerifyFrame())
         let abortedBefore = scenarioAborted
         body()
@@ -1752,10 +1750,12 @@ public final class FTDriveCore {
         stateLock.lock()
         defer { stateLock.unlock() }
         stepCounter += 1
-        _stepBeforeLastWasBackLeftApp = _lastStepWasBackLeftApp
-        _lastStepWasBackLeftApp = command == "back" && notes.contains(.backLeftApp)
-        _stepBeforeLastWasBackClosedKeyboard = _lastStepWasBackClosedKeyboard
-        _lastStepWasBackClosedKeyboard = command == "back" && notes.contains(.backClosedKeyboard)
+        if command != "comment" && command != "describeCommand" {  // 表示だけの1行(DR-273・275)は直前の操作の控えを動かさない
+            _stepBeforeLastWasBackLeftApp = _lastStepWasBackLeftApp
+            _lastStepWasBackLeftApp = command == "back" && notes.contains(.backLeftApp)
+            _stepBeforeLastWasBackClosedKeyboard = _lastStepWasBackClosedKeyboard
+            _lastStepWasBackClosedKeyboard = command == "back" && notes.contains(.backClosedKeyboard)
+        } else if executor.backFiredAtStepCount == stepCounter - 1 { executor.backFiredAtStepCount = stepCounter }  // back の直後のまま
         if let command, Self.stoppingCommands.contains(command) {
             // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
             switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command
@@ -1763,13 +1763,13 @@ public final class FTDriveCore {
         } else if case .failed = status {} else if let command, wakesStoppedApp(command: command) {
             _appStoppedByScenario = false
         }
-        // group の名前はここでだけ前置する(修正提案の description は素のまま)。procedure の締めは自分の group の中で記録する = 自分の名前は除く
+        // まとまりの名前はここでだけ前置する(修正提案の description は素のまま)。procedure の締めは自分のまとまりの中で記録する = 自分の名前は除く
         let prefixStack = command == "procedure" ? Array(groupStack.dropLast()) : groupStack
         let groupPrefix = prefixStack.isEmpty ? "" : "[\(prefixStack.joined(separator: "/"))] "
         let displayed = groupPrefix + description
         let stepFile = relativePath(file)
         let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line, command: command,
-            skippedOnItsOwn: status.eventStatus.status == "skipped" && !scenarioAborted, redact: secrets.redact)
+            status: status, measured: response != nil, redact: secrets.redact)
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
                                    description: displayed, comment: comment, continuesLine: continuesLine, depth: depth,
                                    status: status,

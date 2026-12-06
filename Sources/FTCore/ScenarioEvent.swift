@@ -45,21 +45,21 @@ public struct ScenarioEvent: Codable, Sendable {
     public var index: Int?
     /// ステップの人間可読な説明
     public var description: String?
-    /// kind == step。ステップの直前(または行末)に書いたソースコメント(group の前置は description と同じに付く)。
+    /// kind == step。ステップを覆うソースコメント(DR-275。procedure 等のまとまりの中はその名前)。
     /// 表示はこちらを description より優先する(`displayText`)。コメントの無いステップはキーごと省く(DR-75)。
     /// description はコマンドのまま = 照合・集計は description / command を見る
     public var comment: String?
     /// kind == step。**直前のステップと同じソース行の続き**(コメントのある行で、その行でまだ出ていないコマンド =
-    /// `select(...).textIs(...)` の `textIs`)。1行のループの繰り返し(同じコマンド)は立たない。**group の中の2つ目以降のステップも立つ**
-    /// (group は名前の1行にまとめる。comment は group の名前)。false はキーごと省く。
+    /// `select(...).textIs(...)` の `textIs`)と、コメントが2文以上を覆う範囲の表示の行でないステップ・まとまり(procedure 等)の中のステップ
+    /// (いちばん外の procedure の締めだけが頭 = DR-275)。1行のループの繰り返し(同じコマンド)は立たない。false はキーごと省く。
     /// 画面はコメントで出すとき、成功(passed)のこの行を前の行に畳む(`foldsIntoPreviousLine`)。記録は全部残す(DR-22)
     public var continuesLine: Bool?
     /// kind == step。ステップの行のブロックの入れ子の深さ(Swift の if / for 等の本体と、呼び出しに渡したクロージャ = ifCanSelect 等。
-    /// scene・節のクロージャで 0 に戻る。group の中はいちばん外の group を呼んだ行の深さ)。人が読む実行ログ・レポートは1段2字で字下げする
+    /// scene・節のクロージャで 0 に戻る。まとまりの中はいちばん外のまとまりを呼んだ行の深さ)。人が読む実行ログ・レポートは1段2字で字下げする
     /// (`StepLogLayout`)。数え方は FTDSLMacros の DescribeCommandCollector.depths。0 はキーごと省く
     public var depth: Int?
-    /// kind == step。**group の中のステップだけ**: いちばん外の group の名前(このとき comment も同じ名前 = 実行ログの1行)と、
-    /// ステップ自身のソースコメント(無ければ省く)。ステップごとの一覧(`fleetest api steps`)が読む。group の外では両方省く
+    /// kind == step。**まとまり(procedure 等。内部の名前は group)の中のステップだけ**: いちばん外のまとまりの名前(このとき comment も同じ名前 =
+    /// 実行ログの1行)と、ステップ自身のソースコメント(無ければ省く)。ステップごとの一覧(`fleetest api steps`)が読む。まとまりの外では両方省く
     public var group: String?
     public var ownComment: String?
     /// kind == step。**scene の中で section(condition/action/expectation)の並びが始まるステップ**(直前のステップと scene か
@@ -268,9 +268,9 @@ public enum StepLineFolding {
 public enum StepLogLayout {
     /// 成功したステップに ✅ を付ける節か(expectation だけ)。実行ログ(`lines`)と Markdown レポート(FTDSL の
     /// ScenarioReportWriter)が共有する。拡張の stepDisplayText.ts も同じ規則
-    /// `describeCommand` だけの行(直後のステップに当たらなかった説明。DR-273)は検証ではないので付けない
+    /// `describeCommand` だけの行(直後のステップに当たらなかった説明。DR-273)と範囲の区切りの1行(`comment`。DR-275)は検証ではないので付けない
     public static func marksPassedStep(section: String?, command: String?) -> Bool {
-        section == "expectation" && command != "describeCommand"
+        section == "expectation" && command != "describeCommand" && command != "comment"
     }
 
     public static func commandLines(indent: String, index: Int, section: String?, text: String,
@@ -372,12 +372,4 @@ public struct StepLineContinuation: Sendable {
         return false
     }
 
-    /// group の中のステップ(groupKey = いちばん外の group に入った1回ごとの鍵)。同じ回の2つ目以降は全部続き
-    /// (同じコマンドの繰り返しも畳む = group は中を1行にまとめる)
-    public mutating func nextInGroup(_ groupKey: String) -> Bool {
-        if groupKey == lineKey { return true }
-        lineKey = groupKey
-        commands = []
-        return false
-    }
 }

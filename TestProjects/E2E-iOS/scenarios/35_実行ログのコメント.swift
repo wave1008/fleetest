@@ -42,10 +42,10 @@ class 実行ログにステップのコメントが出ること {
                     select("#txt_selector_result").textIsNotEmpty()
                 }
             }
-            scene(4, "group は名前の1行にまとまる(中のコメントは使わない)・通らなかった分岐の中は出ない") {
+            scene(4, "procedure は名前の1行にまとまる(中のコメントは使わない)・通らなかった分岐の中は出ない") {
                 action {
-                    group("結果を戻す") {
-                        // このコメントは実行ログに出ない(group の名前で出る)
+                    procedure("結果を戻す") {
+                        // このコメントは実行ログに出ない(procedure の名前で出る)
                         tap("#btn_selector_reset")
                         select("#txt_selector_result").textIs("result=-")
                     }
@@ -97,45 +97,87 @@ class 実行ログにステップのコメントが出ること {
                     describeCommand("直後にステップが無いので、この説明だけが1行で出る(✅ は付かない)")
                 }
             }
-            scene(2, "別のファイルの @DescribeCommands の関数と extension の中の関数のコメントが出る。group の前の describeCommand は1行で出る") {
+            scene(2, "別のファイルの @DescribeCommands の関数と extension の中の関数のコメントが出る。procedure の前の describeCommand は1行で出る") {
                 action {
                     // 共通関数で結果を戻す
                     E2E実行ログの共通.結果を戻す()
-                    describeCommand("group の前の describeCommand は1行で出る")
-                    group("もう一度戻す") {
-                        // group の中のコメントは出ない
+                    describeCommand("procedure の前の describeCommand は1行で出る")
+                    procedure("もう一度戻す") {
+                        // procedure の中のコメントは出ない
                         tap("#btn_selector_reset")
                     }
                 }.expectation {
                     結果が空であることを確かめる()
                 }
             }
-            scene(3, "ブロックの中(if・for・ifCanSelect)のステップは1段ずつ字下げして出る。group は呼んだ行の深さで出る。withScrollDown の中は下げない・procedure は名前の1行") {
+            scene(3, "ブロックの中(if・for・ifCanSelect)のステップは1段ずつ字下げして出る。procedure は呼んだ行の深さで出る。withScrollDown の中は下げない。別々に出す文の間は空行で区切る") {
                 action {
                     // 「許可」ボタンがあれば
                     ifCanSelect("#btn_allow") {
                         // 「許可」ボタンをタップする(1段)
                         tap("#btn_allow")
+
                         for _ in 0..<1 {
                             // 結果を戻す(2段)
                             tap("#btn_selector_reset")
                         }
                     }
+
                     if true {
-                        group("もう一度戻す(1段)") {
+                        procedure("もう一度戻す(1段)") {
                             tap("#btn_selector_reset")
-                            describeCommand("group の中の最後の説明は外の次のステップに付かない")
+                            describeCommand("procedure の中の最後の説明は外の次のステップに付かない")
                         }
                     }
+
                     withScrollDown {
                         // 結果を戻す(withScrollDown の中は字下げしない)
                         tap("#btn_selector_reset")
                     }
+
                     procedure("手順で結果を戻す") {
                         tap("#btn_selector_reset")
                     }
                 }.expectation {
                     // 結果が空であること(字下げなし)
+                    select("#txt_selector_result").textIs("result=-")
+                }.action {
+                    // ホームへ戻る
+                    tap("#tab_home")
+                }
+            }
+        }
+    }
+
+    @Test("コメントは空行までの続くステップを覆い、最後のステップで1回だけ出る。procedure は最後に名前の1行")
+    func S0030() {
+        scenario {
+            scene(1, "// が2つの確認を覆い、2つ目のところで1行だけ出る。空行の後のステップはコマンドのまま出る") {
+                condition {
+                    // アプリを起動する
+                    launchApp()
+                    // セレクタ画面を開く
+                    tap("#nav_selector")
+                }.expectation {
+                    // 結果の欄と「許可」ボタンが表示されていること(2つの確認が1行で出る)
+                    exist("#txt_selector_result")
+                    exist("#btn_allow")
+
+                    exist("#btn_selector_reset")
+                }
+            }
+            scene(2, "procedure は中を畳み、最後に名前の1行") {
+                action {
+                    procedure("「許可」を押してから結果を戻す") {
+                        tap("#btn_allow")
+                        tap("#btn_selector_reset")
+                    }
+                    procedure("もう一度「許可」を押してから戻す") {
+                        tap("#btn_allow")
+                        tap("#btn_selector_reset")
+                    }
+                }.expectation {
+                    // 結果が空であること
                     select("#txt_selector_result").textIs("result=-")
                 }.action {
                     // ホームへ戻る

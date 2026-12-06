@@ -107,7 +107,7 @@ E2E のシナリオは全て `@TestClass` で `platform:` を持たない(=両OS
 | `06_待機とタイムアウト.swift` | 暗黙待ちと `timeout:`・appIs/screenshot/waitForDisplay/verify・秒引数の小数指定(旧 21.S0010/20.S0020 を統合)。S0020 は独立 |
 | `07_条件分岐とダイアログ.swift` | ダイアログ操作・`ifCanSelect`・`back`(Android)・`repeatWhileCanSelect`・`waitForClose`(旧 14.S0020/21.S0060 を統合) |
 | `08_ライフサイクルとプラットフォーム分岐.swift` | `restartApp` のプロセス内/永続分離・`ios {}`/`android {}`・ブリッジの Slider value 供給(旧 24 を統合)。S0010/S0030 は独立 |
-| `09_否定と個数と方向セレクタ.swift` | `notExist` / `countIs` / `enabledIsTrue/False`・`checkIsON/OFF` / 相対セレクタ `:below`・`:above` / `group` / setUp・tearDown |
+| `09_否定と個数と方向セレクタ.swift` | `notExist` / `countIs` / `enabledIsTrue/False`・`checkIsON/OFF` / 相対セレクタ `:below`・`:above` / `procedure` / setUp・tearDown |
 | `10_ID無し画面.swift` | id の無い画面を相対セレクタ(`基準:rightSwitch` 等)だけで操作・検証 |
 | `12_Enterキー.swift` | `pressEnter()` と `type` の末尾改行(統合見送り。上記参照) |
 | `14_値の読み出しと小数タイムアウト.swift` | `exist` の戻り値から画面の値を読んで後段の期待値に使う(旧 S0020 は 08 へ移設) |

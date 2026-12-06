@@ -29,7 +29,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Flutter iOS falls back to XCUITest for this command](../commands/clear_input.md#notes) — the in-app bridge cannot clear it, adding roughly one to two seconds; no change in how you write it.
 - [`settle: false` skips the settle wait](../commands/clear_input.md#notes) — the next step may see a moving screen, so use it only when the next step does not depend on final positions.
 
-### group, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
+### describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
 - [`procedure { }` for code to skip after a failure](../commands/descriptors.md#notes) — raw Swift directly in `action { }` / `expectation { }` still runs after an earlier failure; put it in `procedure { }`.
 - [`beforeAll()` instance properties are not shared](../commands/descriptors.md#notes) — it runs in the first scenario's process; pass values with `writeRunMemo` / `readRunMemo`, and if it fails the class's remaining scenarios fail unrun.
 - [`setUpDevice()` instance properties are not shared](../commands/descriptors.md#notes) — pass values with `writeRunMemo` / `readRunMemo` (`setUpDevice()` cannot write it); a failure fails the class's remaining scenarios on that device and is never retried.
@@ -310,6 +310,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 ### Comments in the run log
 - [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.
 - [`@DescribeCommands` can be attached only in some places](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — to show the comments in a shared function or in a function inside an extension, mark each function with `@DescribeCommands`. Attaching it to an extension, to two functions with the same name in the same type (or both at the top level), or to a function inside a generic type, a protocol extension or another function, is a compile error.
+- [If the last statement of a comment's range does not run, the comment appears at the end of the section](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — it is then listed after the later steps; separate statements you want shown on their own with a blank line.
 
 ## Selectors
 

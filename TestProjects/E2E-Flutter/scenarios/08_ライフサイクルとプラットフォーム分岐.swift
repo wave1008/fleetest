@@ -182,8 +182,8 @@ class ライフサイクルとプラットフォーム分岐が正しく働く�
             }
             scene(9, "同意を外すと条件付きボタンは無効に戻る") {
                 action {
-                    // group は記録に [名前] を前置するだけのまとまり(実行・失敗の扱いは素の列と同じ)
-                    group("同意を外す") {
+                    // procedure は中のステップを畳み、名前の1行で出る
+                    procedure("同意を外す") {
                         select("#cb_agree").enabledIsTrue()
                         tap("#cb_agree")
                     }

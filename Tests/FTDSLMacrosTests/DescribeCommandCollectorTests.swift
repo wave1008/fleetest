@@ -74,7 +74,8 @@ final class DescribeCommandCollectorTests: XCTestCase {
             }
         }
         """)
-        XCTAssertEqual(result.byLine, [4: "行末のコメント", 6: "前のコメント"])
+        // 行末のコメントは自分の文だけ・前のコメントは空行の無い次の文まで覆う(DR-275)
+        XCTAssertEqual(result.byLine, [4: "行末のコメント", 6: "前のコメント", 7: "前のコメント"])
     }
 
     func testBlockCommentsAreNotUsed() throws {
@@ -258,5 +259,254 @@ extension DescribeCommandCollectorTests {
             let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
             XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [5: 1], name)
         }
+    }
+
+    private func coverage(_ text: String) throws -> DescribeCommandCollector.Coverage {
+        let source = Parser.parse(source: text)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        return DescribeCommandCollector.coverage(within: cls.memberBlock, context: context)
+    }
+
+    /// コメントは空行の無い次の文まで覆い、表示の行は最後の文(DR-275)。空行で範囲が切れる
+    func testCommentCoversFollowingStatementsUntilABlankLine() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // aとbが存在すること
+                exist("a")
+                exist("b")
+
+                exist("c")
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine, [5: "aとbが存在すること", 6: "aとbが存在すること"])
+        XCTAssertEqual(result.rangeByLine, [5: 5, 6: 5])
+        XCTAssertEqual(result.displayByRange, [5: 6])
+    }
+
+    /// 次のコメントで範囲が切れる・1文だけの範囲は範囲の表に載せない(従来どおりその文に付く)
+    func testTheNextCommentEndsTheRangeAndSingleStatementRangesAreNotListed() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // aが存在すること
+                exist("a")
+                // bが存在すること
+                exist("b")
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine, [5: "aが存在すること", 7: "bが存在すること"])
+        XCTAssertEqual(result.rangeByLine, [:])
+    }
+
+    /// ブロックを持つ文はブロックの中まで覆う・中で自分のコメントを持つ文はその文の範囲が上書きする
+    func testBlocksAreCoveredAndInnerCommentsOverride() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 許可があれば押す
+                ifCanSelect("#allow") {
+                    tap("#allow")
+                    // 結果を戻す
+                    tap("#reset")
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine[6], "許可があれば押す")
+        XCTAssertEqual(result.commentByLine[8], "結果を戻す")
+        XCTAssertEqual(result.rangeByLine[5], 5)
+        XCTAssertEqual(result.rangeByLine[6], 5)
+        XCTAssertEqual(result.displayByRange[5], 6, "表示の行は範囲に直接属する最後の呼び出し(ifCanSelect の中の tap。中で自分のコメントを持つ行は除く)")
+        XCTAssertEqual(result.rangeByLine[8], 8, "範囲の中の範囲は1文でも載せる")
+        XCTAssertEqual(result.parentByRange, [8: 5], "外の範囲を持つ")
+    }
+
+    /// describeCommand の範囲: 呼び出しの行を id にし、コメントは載せない(実行時の文字列)
+    func testDescribeCommandRangeIsKeyedByItsCallLine() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                describeCommand("aとbが存在すること")
+                exist("a")
+                exist("b")
+            }
+        }
+        """)
+        XCTAssertEqual(result.rangeByLine, [5: 4, 6: 4])
+        XCTAssertEqual(result.displayByRange, [4: 6])
+        XCTAssertEqual(result.commentByLine, [:])
+    }
+
+    /// `/* */` も範囲を切る(次のコメント)
+    func testABlockCommentEndsTheRange() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // aを確かめる
+                exist("a")
+                /* b は別の理由 */
+                exist("b")
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine, [5: "aを確かめる"])
+        XCTAssertEqual(result.rangeByLine, [:])
+    }
+
+    /// scene の上のコメントは範囲を作らない(scene・節の中のステップを覆わない)
+    func testACommentAboveASceneDoesNotCoverItsSteps() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                scenario {
+                    // 保守者のメモ
+                    scene(1, "s") {
+                        action {
+                            tap("a")
+                        }
+                    }
+                }
+            }
+        }
+        """)
+        XCTAssertNil(result.commentByLine[8])
+        XCTAssertEqual(result.rangeByLine, [:])
+    }
+
+    /// 複数行にわたる1文(つないだ呼び出し)は範囲になる = 行ごとのステップを1回にまとめる
+    func testAMultiLineStatementIsARange() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 状態を確かめる
+                select("#txt")
+                    .textIs("x")
+            }
+        }
+        """)
+        XCTAssertEqual(result.rangeByLine, [5: 5, 6: 5])
+        XCTAssertEqual(result.displayByRange, [5: 5])
+    }
+
+    /// 表示の行は範囲に直接属する最後の呼び出しの行(`ios { }` のようにその行でステップを記録しない文が最後でも、中の最後の確認で出す)
+    func testTheDisplayLineIsTheLastCallInTheRange() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // a と b が表示されていること
+                ios {
+                    exist("#a")
+                    exist("#b")
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.displayByRange, [5: 7])
+    }
+
+    /// describeCommand の範囲は表で見分けられる(id の行のコメントは外の範囲のもの = 使わない)
+    func testDescribeCommandRangesAreMarkedDynamic() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 外
+                ifCanSelect("x") {
+                    describeCommand(name)
+                    tap("a")
+                    tap("b")
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.dynamicRanges, [6])
+        XCTAssertEqual(result.displayByRange[6], 8)
+    }
+
+    /// ループの文はコメントの範囲に入らない(まとめる仕掛けを作らない = 中の文は中のコメントで周ごとに出る)。ループの直前のコメントもループを覆わない
+    func testLoopsAreNotCoveredByARange() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 開く
+                tap("open")
+                for x in xs {
+                    tap(x)
+                }
+                // 全部押す
+                while more() {
+                    // 押す
+                    tap("b")
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine, [5: "開く", 12: "押す"])
+        XCTAssertEqual(result.rangeByLine, [:])
+    }
+
+    /// 複数行の verify で終わる範囲は verify の行で出す(verify は自分の行を中の後に記録する = 中の呼び出しを表示の行にしない)
+    func testAMultiLineVerifyIsTheDisplayLine() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 合計が正しいこと
+                verify("合計") {
+                    exist("#a")
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.displayByRange, [5: 5])
+    }
+
+    /// 覆った分岐のブロックの中のループの本体も覆わない(ループはまとめない)
+    func testALoopInsideACoveredBlockIsNotCovered() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 一覧を押す
+                ifCanSelect("#list") {
+                    tap("#a")
+                    for i in 0..<3 {
+                        tap("#item")
+                    }
+                }
+            }
+        }
+        """)
+        XCTAssertNil(result.rangeByLine[8], "ループの本体の行")
+        XCTAssertEqual(result.displayByRange[5], 6, "表示の行はループの外の最後の呼び出し")
+    }
+
+    /// 利用者の関数の呼び出しは表示の行にしない(関数のステップは関数のファイル・行で記録される)= 範囲の最後の DSL のコマンドで出す
+    func testAUserFunctionCallIsNotTheDisplayLine() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // ログインして開く
+                tap("x")
+                login()
+            }
+        }
+        """)
+        XCTAssertEqual(result.displayByRange, [5: 5])
     }
 }

@@ -1087,7 +1087,7 @@ public func android(_ body: () -> Void) {
 
 /// セレクタが解決できる限り本体を繰り返す(件数不定の一括操作用。上限 max 回)。
 /// DSL にループが無いので、これが無いと「ガード付き反復を上限回数ぶん並べる」形になる。
-/// **各周回のステップ説明には `[名前 #n]` が前置される**(group と同じ記録規約)。
+/// **各周回のステップ説明には `[名前 #n]` が前置される**(procedure と同じ記録規約)。
 /// 上限に達しても失敗にはしない(消化しきれなかったことは記録に残る)。
 /// 本体が要素を減らさないと上限まで空回りするので、max は想定最大件数に合わせる
 public func repeatWhileCanSelect(_ selector: String, maxLoopCount: Int = 10, waitSeconds: Double = 0,
@@ -1160,14 +1160,6 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
 }
 
 // MARK: - 共通ステップ・ライフサイクル
-
-/// 複数コマンドを名前付きのまとまりとして記録する(ログイン手順などの共通サブルーチン用)。
-/// 実行順・失敗セマンティクスは素のコマンド列と全く同じで、変わるのは記録の見え方だけ:
-/// 内側のステップの説明に `[名前]` が前置される(入れ子は `[外/内]`)。
-/// 再利用は普通の Swift 関数で行い、その中身をこれで包む。
-public func group(_ title: String, file: StaticString = #filePath, line: UInt = #line, _ body: () -> Void) {
-    FTRuntime.requireCore(command: "group").runGroup(title, file: "\(file)", line: Int(line), body)
-}
 
 /// ブロックを実行し、1ステップ(check)として message を記録する。ブロック内で1つ以上の
 /// アサーション(assert 系コマンド・thisIs 系)が実行され全て成功すれば passed。
@@ -1378,7 +1370,7 @@ enum FTCommandError: LocalizedError {
 
 /// 直後のステップの表示(実行ログ・レポート・録画のステップ一覧)を、引数の文字列そのものにする(DR-273。実行時に決まる `//` コメント)。
 /// `//` コメントより優先し、同じ行でつないだ続き(`select(...).textIs(...)`)にも付く。直後にステップが無いまま節・scene・前後処理が
-/// 終わったとき、直後が `group` / `procedure` / `verify` のとき、続けて `describeCommand` を呼んだときは、説明だけを1行で出す(✅ は付けない)。
+/// 終わったとき、直後が `procedure` / `verify` のとき、続けて `describeCommand` を呼んだときは、説明だけを1行で出す(✅ は付けない)。
 /// 記録(結果 JSON・events)は `comment` に載り、コマンドは `description` に残る
 public func describeCommand(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
     FTRuntime.requireCore(command: "describeCommand").setPendingDescription(message, file: "\(file)", line: Int(line))
@@ -1397,8 +1389,8 @@ public func procedure(_ title: String,
                       _ body: () throws -> Void) {
     let core = FTRuntime.requireCore(command: "procedure")
     let description = "procedure \"\(title)\""
-    // 締めのステップは自分の group の中で記録する = 実行ログでは名前の1行に畳まれ、失敗はその行に出る(DR-274)。
-    // 記録の description には自分の名前を前置しない(FTDriveCore.recordStep の groupPrefix)
+    // 締めのステップは自分のまとまりの中で記録する = 中のステップは畳まれ、締めが名前の1行になる(DR-275)。
+    // 失敗は中のその場で名前の行に ❌。記録の description には自分の名前を前置しない(FTDriveCore.recordStep の groupPrefix)
     if core.scenarioAborted {
         core.runGroup(title, file: "\(file)", line: Int(line)) {
             core.recordStep(description: description, status: .skipped(core.skipReason), file: "\(file)", line: Int(line),
@@ -1413,8 +1405,8 @@ public func procedure(_ title: String,
     core.procedureDepth += 1
     core.runGroup(title, file: "\(file)", line: Int(line)) {
         do { try body() } catch { thrown = error }
-        // 中で置いて使われなかった説明は締めに当てず中の1行として出す(group の出口と同じ)
-        core.flushPendingDescription()
+        // 中で置いて使われなかった説明は締めに当てず中の1行として出す(まとまりの出口と同じ)
+        core.flushPendingDescription(closingRanges: false)
         core.procedureDepth -= 1
         if core.scenarioAborted { return }
         let durationMs = DurationConversion.milliseconds(clock.now - start)

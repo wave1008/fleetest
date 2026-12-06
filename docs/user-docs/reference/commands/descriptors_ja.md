@@ -1,4 +1,4 @@
-# group, describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
+# describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
 
 [in English](descriptors.md)
 
@@ -9,9 +9,8 @@
 
 | 関数 | 説明 |
 |---|---|
-| `group("名前") { }` | 中のステップにレポート上で `[名前]` を前置します。実行・失敗の扱いは素の列と同じです。 |
 | `describeCommand("説明")` | 次のステップの実行ログ・レポートの表示を、渡した文字列に置き換えます(そのステップの `//` コメントより優先)。実行時に決まる値(ループの変数など)を説明に入れるときに使います。後にステップが無ければ、この説明だけが1行で出ます。詳しくは [テストコードの構造](../testclass/testcode_structure_ja.md)。 |
-| `procedure("説明") { ... }` | 手順に名前を付けて1つにまとめます。中でコマンドを呼べます。レポートには `procedure "説明"` の1行だけが出て、中の成功したステップは畳まれます(失敗したステップは出ます)。throw するとシナリオが失敗します。 |
+| `procedure("説明") { ... }` | 手順に名前を付けて1つにまとめます。中でコマンドを呼べます。実行ログとレポートでは中のステップを畳み、最後に名前の1行を出します(失敗したステップはその場で出ます)。throw するとシナリオが失敗します。(`group` は廃止しました。`procedure` を使います) |
 | `func beforeEach()` | テストクラスに定義すると、各 `@Test` の前に自動実行されます。 |
 | `func beforeAll()` | テストクラスに定義すると、**1回の run × 1クラスで1回だけ**、そのクラスのどのシナリオよりも前に(どのデバイスでも)自動実行されます(順序は `beforeAll()` → `setUpDevice()` → `beforeEach()` → 本体 → `afterEach()`)。そのクラスのシナリオを受け取った他のデバイスは、終わるまで待ちます。用意した値は [`writeRunMemo` / `readRunMemo`](memo_ja.md) で他のシナリオへ渡します。 |
 | `func setUpDevice()` | テストクラスに定義すると、**1回の run × 1デバイス × 1クラスで高々1回**、そのデバイスに配られたそのクラスの最初のシナリオの `beforeEach()` の前に自動実行されます(デバイスごとの準備用)。run メモは読めます([`readRunMemo`](memo_ja.md))が、書けません。 |
@@ -35,12 +34,10 @@ class ログインフロー {
     @Test("正しい認証情報でログインできる")
     func S0010() {
         scenario {
-            group("テストデータの準備") {
-                procedure("API 経由でアカウントを投入する") {
-                    let response = httpRequest("https://api.example.com/test-accounts", method: "POST",
-                                               body: #"{"email":"user@example.com"}"#)
-                    response.status.thisIs(201)
-                }
+            procedure("API 経由でアカウントを投入する") {
+                let response = httpRequest("https://api.example.com/test-accounts", method: "POST",
+                                           body: #"{"email":"user@example.com"}"#)
+                response.status.thisIs(201)
             }
             scene(1, "ログインする") {
                 action {

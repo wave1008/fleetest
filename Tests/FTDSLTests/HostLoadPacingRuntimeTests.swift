@@ -155,7 +155,7 @@ final class HostLoadPacingRuntimeTests: XCTestCase {
         procedure("p") {}
         doUntilTrue("t") { true }
         let steps = sink.steps
-        XCTAssertEqual(steps.count, 3)
+        XCTAssertEqual(steps.count, 3, "wait・procedure の締め・doUntilTrue(周回は名前の行を出さない)")
         for step in steps {
             XCTAssertNil(step.pacingMs, "それ自体が操作でないステップの前には待たない: \(step.description ?? "")")
         }

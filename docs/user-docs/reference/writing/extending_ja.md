@@ -45,7 +45,7 @@ func login(user: String, password: String) {
   部品ごとの癖は [UI 部品ごとの書き方と癖](ui_component_patterns_ja.md) にあります。
 
 レポートに並ぶのは関数の中の個々のコマンドで、関数の名前は出ません。まとまりとして見せたいときは
-`group("名前") { }` で包みます。
+`procedure("名前") { }` で包みます。
 
 ## 2. DSL に無い処理を1ステップにする
 

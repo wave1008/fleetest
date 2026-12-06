@@ -105,7 +105,8 @@ final class DatasetAndHTTPCommandTests: XCTestCase {
         let dir = project.appendingPathComponent("report")
         let url = try ScenarioReportWriter.write(record: core.finalRecord, to: dir)
         let markdown = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(markdown.contains("writeMemo \"pw\" = \"***\""), markdown)
+        // レポートは説明を Markdown として文字どおりに出す(`*` はエスケープ = 表示は ***)
+        XCTAssertTrue(markdown.contains("writeMemo \"pw\" = \"\\*\\*\\*\""), markdown)
         XCTAssertFalse(markdown.contains(password), markdown)
         XCTAssertFalse(markdown.contains("alice-login"), markdown)
     }

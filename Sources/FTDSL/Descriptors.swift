@@ -115,11 +115,24 @@ public struct FTDescribeCommands: Sendable {
     public let file: String
     public let byLine: [Int: String]
     public let depthByLine: [Int: Int]
+    /// コメントが2文以上を覆う範囲(DR-275): 行 → 範囲の id・id → 表示の行(範囲の最後の文の行)。`DescribeCommandCollector.coverage`
+    public let rangeByLine: [Int: Int]
+    public let displayByRange: [Int: Int]
+    /// 入れ子の範囲の外の範囲(id → 外の id)
+    public let parentByRange: [Int: Int]
+    /// `describeCommand` の範囲の id(コメントは実行時の文字列)
+    public let dynamicRanges: Set<Int>
 
-    public init(file: String, byLine: [Int: String], depthByLine: [Int: Int] = [:]) {
+    public init(file: String, byLine: [Int: String], depthByLine: [Int: Int] = [:],
+                rangeByLine: [Int: Int] = [:], displayByRange: [Int: Int] = [:], parentByRange: [Int: Int] = [:],
+                dynamicRanges: Set<Int> = []) {
         self.file = file
         self.byLine = byLine
         self.depthByLine = depthByLine
+        self.rangeByLine = rangeByLine
+        self.displayByRange = displayByRange
+        self.parentByRange = parentByRange
+        self.dynamicRanges = dynamicRanges
     }
 }
 

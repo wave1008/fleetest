@@ -47,7 +47,7 @@ Common uses:
   [UI component patterns and quirks](ui_component_patterns.md).
 
 The report lists the individual commands inside the function, not the function name. To show them as one unit,
-wrap them in `group("name") { }`.
+wrap them in `procedure("name") { }`.
 
 ## 2. Run code the DSL has no command for, as one step
 

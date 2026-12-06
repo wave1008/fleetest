@@ -2,7 +2,7 @@ import XCTest
 @testable import FTDSL
 import FTCore
 
-/// group(共通ステップ)と beforeEach / afterEach の記録・中断セマンティクス。
+/// procedure(共通ステップ)と beforeEach / afterEach の記録・中断セマンティクス。
 /// DSL コマンドはカレントスレッドのグローバル状態を触るため、各テストで bootstrap → tearDown する。
 final class FTRuntimeLifecycleTests: XCTestCase {
 
@@ -138,7 +138,7 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         XCTAssertFalse(executed)
     }
 
-    func testGroupPrefixesStepDescriptions() {
+    func testProcedurePrefixesStepDescriptions() {
         let core = makeCore(driver: StubDriver(), dryRun: true)
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
@@ -146,9 +146,9 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         scenario {
             scene(1, "s") {
                 action {
-                    group("ログイン") {
+                    procedure("ログイン") {
                         tap("#a")
-                        group("入力") { type("#b", "x") }
+                        procedure("入力") { type("#b", "x") }
                     }
                     tap("#c")
                 }
@@ -158,13 +158,15 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         XCTAssertEqual(descriptions, [
             "[ログイン] tap \"#a\"",
             "[ログイン/入力] type \"#b\" \"x\"",
+            "[ログイン] procedure \"入力\"",
+            "procedure \"ログイン\"",
             "tap \"#c\"",
         ])
     }
 
-    /// group は実行ログで「いちばん外の group の名前」の1行にまとめる: 中のステップは全部その名前をコメントに持ち、
-    /// 2つ目以降は行の続き。別の回の group は別の行・group の外は元のまま
-    func testGroupStepsShareTheOuterNameAndContinueTheLine() {
+    /// procedure は実行ログで「いちばん外の procedure の名前」の1行にまとめる(DR-275): 中のステップは全部その名前をコメントに持つ行の続き
+    /// (成功は畳む)・いちばん外の締めが名前の行。別の回の procedure は別の行・procedure の外は元のまま
+    func testProcedureStepsShareTheOuterNameAndContinueTheLine() {
         let core = makeCore(driver: StubDriver(), dryRun: true)
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
@@ -172,23 +174,24 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         scenario {
             scene(1, "s") {
                 action {
-                    group("ログイン") {
+                    procedure("ログイン") {
                         tap("#a")
-                        group("入力") { type("#b", "x") }
+                        procedure("入力") { type("#b", "x") }
                         tap("#a")
                     }
-                    group("ログイン") { tap("#d") }
+                    procedure("ログイン") { tap("#d") }
                     tap("#c")
                 }
             }
         }
         let recorded = steps(core)
-        XCTAssertEqual(recorded.map(\.comment), ["ログイン", "ログイン", "ログイン", "ログイン", nil])
-        XCTAssertEqual(recorded.map(\.continuesLine), [false, true, true, false, false])
+        XCTAssertEqual(recorded.map(\.comment), ["ログイン", "ログイン", "ログイン", "ログイン", "ログイン", "ログイン", "ログイン", nil])
+        XCTAssertEqual(recorded.map(\.continuesLine), [true, true, true, true, false, true, false, false], "入れ子の締めは外の続き")
+        XCTAssertEqual(recorded.map(\.command), ["tap", "type", "procedure", "tap", "procedure", "tap", "procedure", "tap"])
     }
 
-    /// group の中のステップは event に group の名前とステップ自身のコメントを載せる(api steps の一覧が読む)。group の外は載せない
-    func testGroupedStepEventCarriesGroupAndOwnComment() {
+    /// procedure の中のステップは event にまとまりの名前(group)とステップ自身のコメントを載せる(api steps の一覧が読む)。procedure の外は載せない
+    func testProcedureStepEventCarriesGroupAndOwnComment() {
         let events = LockedValue<[ScenarioEvent]>([])
         let core = FTDriveCore(driver: StubDriver(), platform: "ios", app: "com.example.app",
                                scenarioID: "T.S0010", scenarioTitle: "t",
@@ -204,32 +207,33 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         scenario {
             scene(1, "s") {
                 action {
-                    group("ログインする") { tap("#user") }
+                    procedure("ログインする") { tap("#user") }
                     // (tapLine + 1)
                     tap("#ok")
                 }
             }
         }
         let steps = events.withLock { $0 }
-        XCTAssertEqual(steps.map(\.comment), ["ログインする", "OK をタップする"])
-        XCTAssertEqual(steps.map(\.group), ["ログインする", nil])
-        XCTAssertEqual(steps.map(\.ownComment), ["ユーザー欄をタップする", nil])
+        XCTAssertEqual(steps.map(\.comment), ["ログインする", "ログインする", "OK をタップする"], "中のステップ・出口の名前の行・外")
+        XCTAssertEqual(steps.map(\.group), ["ログインする", "ログインする", nil])
+        XCTAssertEqual(steps.map(\.ownComment), ["ユーザー欄をタップする", "ユーザー欄をタップする", nil])
     }
 
-    /// group の中で section が変わったら新しい行(見出しと expectation の ✅ を落とさない)
-    func testGroupStartsANewLineWhenTheSectionChanges() {
+    /// procedure の中で section が変わっても中は畳み、締めの名前の行だけを出す(DR-275)
+    func testProcedureShowsOnlyItsClosingRowEvenWhenTheSectionChanges() {
         let core = makeCore(driver: StubDriver(), dryRun: true)
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
 
         scenario {
             scene(1, "s") {
-                group("ログインする") {
+                procedure("ログインする") {
                     action { tap("#a"); tap("#b") }.expectation { exist("#c") }
                 }
             }
         }
-        XCTAssertEqual(steps(core).map(\.continuesLine), [false, true, false])
+        XCTAssertEqual(steps(core).map(\.continuesLine), [true, true, true, false])
+        XCTAssertEqual(steps(core).last?.command, "procedure")
     }
 
     /// 失敗したら**次の scene も実行しない**(scene 単位のスキップにはしない)。

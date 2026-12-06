@@ -31,7 +31,7 @@ final class DescribeCommandsMacroTests: XCTestCase {
             final class __FTDescribeCommands_戻す: FTDSL.FTDescribeCommandsRegistration {
                 static let notGeneric = 0
                 override class var describeCommands: FTDSL.FTDescribeCommands {
-                    FTDSL.FTDescribeCommands(file: "test.swift", byLine: [4: "「リセット」をタップする"])
+                    FTDSL.FTDescribeCommands(file: "test.swift", byLine: [4: "「リセット」をタップする", 5: "「リセット」をタップする"], rangeByLine: [4: 4, 5: 4], displayByRange: [4: 5])
                 }
             }
             """,

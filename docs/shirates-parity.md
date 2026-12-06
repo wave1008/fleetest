@@ -228,14 +228,14 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 | `@Deleted` | 同名マクロ | ✅ |
 | `@Order` | 同名(Shirates は JUnit 5 の `@Order`) | 🟡 **`@RunInOrder` のクラスでだけ使え、そのクラスの全 `@Test` で必須**(重複不可・整数リテラルだけ)。`@RunInOrder` の無いクラスで使うとコンパイルエラー(並列に走るクラスで守られない順番を書けてしまうため。DR-206) |
 | `describe` / `caption` / `comment` / `target` / `output` / `codeblock` | `scene` の説明文に集約。ステップの説明はソースの `//` コメント(DR-269)と `describeCommand("説明")`(直後のステップの表示を置き換える。独立した1行にはしない・DR-273) | 🟡 |
-| `macro` | Swift の関数 + `@FTCommand` | 🟡 **コード生成は無い**(手順のまとまりは `group("名") { }` が記録側を担う)。`@FTCommand("説明")` を付けると `fleetest api dsl-commands` / `ft_dsl_commands` の索引に `[project: file:line]` 付きで載り、MCP/エージェントが実在を確認したうえで使える(独自のマクロ機構は間接参照が増えるだけなので入れない) |
+| `macro` | Swift の関数 + `@FTCommand` | 🟡 **コード生成は無い**(手順のまとまりは `procedure("名") { }` が記録側を担う)。`@FTCommand("説明")` を付けると `fleetest api dsl-commands` / `ft_dsl_commands` の索引に `[project: file:line]` 付きで載り、MCP/エージェントが実在を確認したうえで使える(独自のマクロ機構は間接参照が増えるだけなので入れない) |
 | `silent` / `info` / `warn` | — | ➖ **ログの出し分けは持たない**。レポートに残るのは**ステップ**で、任意の情報行を足せると「検証していないのに書いてある」記録が増える |
 | `manual` / `knownIssue` | — | ➖ **入れない**(生成側が赤を黙らせる逃げ道になり、「失敗はシナリオ全体を中断」の規律と衝突する) |
 | `must` / `should` / `want`、`SKIP` / `MANUAL` / `NOTIMPL` | — | ➖ 運用の話でコード生成の能力と無関係(**`@TestClass(platform:)` / `@Test(platform:)` はこれとは別物** —— 赤を黙らせる逃げ道ではなく、既にある platform 軸の粒度を細かくしたもの) |
 | `irregularHandler`(lambda 登録) | `irregularHandler(検出sel, dismiss:, maxDismissals: 10)` | 🟡 宣言形が違う |
 | — | `iosAlertHandler(alert:, button:)` | 🟢 OS のシステムアラート(権限・ATT = SpringBoard の別プロセス)を1枚ずつ予告して押す。in-app の木に載らないので `irregularHandler` では扱えない形。押せたら登録が外れ、全部外れたら監視も止まる |
 | `onScreen` ハンドラ / `onError` ハンドラ | — | ➖ **失敗時の収集はツールが持つ**(2026-08-21 判定)。`onError` 相当(スクショ・木・ログ末尾)は失敗経路が自動で残すので、利用者が書く余地は無い。`onScreen`(画面ごとの前処理)はニックネーム/画面定義の機構込みで、fleetest は画面を宣言しない |
-| — | `group("名前") { }` / `@Test(platform:)`(対象OS宣言。対象外は skipped 記録) | 🟢 |
+| — | `@Test(platform:)`(対象OS宣言。対象外は skipped 記録)。`group` は DR-276 で廃止(`procedure` に一本化) | 🟢 |
 | — | `@Draft`(実装中マーク。一括実行から除外・ID 明示で実行可) | 🟢 |
 | `beforeEach(context)` | `beforeEach()` | ✅ 同名(引数 `context` は無い)。各 `@Test` の前に走る(Shirates の `setup()` = testrun・プロファイルを読みドライバを用意する枠組み側の処理には当たらない。fleetest では実行プロファイルと親プロセスが受け持つ)。失敗したらそのシナリオだけ中断 |
 | `afterEach(context)` | `afterEach()` | ✅ 同名(引数 `context` は無い)。各 `@Test` の後に走り、**失敗後でも走る** |

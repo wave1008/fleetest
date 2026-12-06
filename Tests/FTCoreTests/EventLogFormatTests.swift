@@ -394,3 +394,11 @@ extension EventLogFormatTests {
         XCTAssertFalse(StepLineFolding.folds(continuesLine: nil, status: "passed"))
     }
 }
+
+extension EventLogFormatTests {
+    /// 範囲の区切りの1行(command "comment")は検証ではない = expectation でも ✅ を付けない(DR-275)
+    func testCommentRowHasNoCheckMark() {
+        XCTAssertFalse(StepLogLayout.marksPassedStep(section: "expectation", command: "comment"))
+        XCTAssertTrue(StepLogLayout.marksPassedStep(section: "expectation", command: "exist"))
+    }
+}

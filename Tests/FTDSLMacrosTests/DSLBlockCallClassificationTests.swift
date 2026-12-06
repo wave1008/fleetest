@@ -33,7 +33,9 @@ final class DSLBlockCallClassificationTests: XCTestCase {
                     }
                     return type.is(FunctionTypeSyntax.self)
                 }
-                if isPublic, takesBlock { names.insert(node.name.text) }
+                // `@available(*, unavailable)` の受け止め(UnavailableCommands。呼べない)はコマンドでない
+                let unavailable = node.attributes.contains { $0.trimmedDescription.contains("unavailable") }
+                if isPublic, takesBlock, !unavailable { names.insert(node.name.text) }
                 return .skipChildren
             }
         }
@@ -74,6 +76,7 @@ final class DSLBlockCallClassificationTests: XCTestCase {
         public func f(_ body: (() -> Void)? = nil) {}
         func d(_ body: () -> Void) {}
         extension T { public func e(_ body: () -> Void) {} }
+        @available(*, unavailable, message: "x") public func g(_ body: () -> Void) {}
         """)
         XCTAssertEqual(names, ["a", "b", "e", "f"])
     }

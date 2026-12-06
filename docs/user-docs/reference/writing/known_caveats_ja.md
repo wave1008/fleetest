@@ -29,7 +29,7 @@
 - [Flutter の iOS ビルドは XCUITest ブリッジへ自動で切り替わる](../commands/clear_input_ja.md#注意点) — in-app ブリッジでは欄を消せないため、この1コマンドだけ1〜2秒余分にかかります。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/clear_input_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 
-### group, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
+### describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
 - [procedure { } は失敗後に走らせたくない処理の置き場](../commands/descriptors_ja.md#注意点) — シーンのブロックに直接書いた生の Swift は、前段が失敗しても実行されます。
 - [beforeAll() で設定したプロパティは他のシナリオから見えない](../commands/descriptors_ja.md#注意点) — 値の受け渡しは `writeRunMemo` / `readRunMemo` を使い、失敗するとそのクラスの残りは実行されず失敗になります。
 - [setUpDevice() で設定したプロパティも他のシナリオから見えない](../commands/descriptors_ja.md#注意点) — 値は `writeRunMemo` / `readRunMemo` で渡し(`setUpDevice()` では書けません)、失敗すると同デバイスの同クラスの残りは失敗として記録されます。
@@ -310,6 +310,7 @@
 ### 実行ログのコメント
 - [関数の中のステップの字下げは呼んだ位置の深さを足さない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 実行ログの字下げは関数の中の入れ子だけで決まり、`for` や `ifCanSelect` の中から呼んでも関数の中のステップはその分下がりません。
 - [`@DescribeCommands` を付けられる場所は限られる](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 共通の関数・extension の中の関数のコメントを出すには関数ごとに `@DescribeCommands` を付けます。extension に付けるとコンパイルエラー、同じ型の中(またはトップレベル)の同じ名前の関数2つ、ジェネリックな型・プロトコルの extension の中の関数、関数の中のローカル関数に付けてもコンパイルエラーです。
+- [コメントの範囲の最後の文が実行されないと、コメントは節の終わりに出る](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 最後の文が分岐で走らないと、後のステップより後ろに並びます。別々に出したい文の間は空行で区切ります。
 
 ## セレクタ
 
