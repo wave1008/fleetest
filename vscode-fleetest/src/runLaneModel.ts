@@ -44,7 +44,9 @@ export type LaneAction =
   /** 並列実行(workersReady)。この構成でレーンを作り直す。 */
   | { readonly type: "lanesConfigured"; readonly lanes: readonly LaneInfo[] }
   /** レーンへの1行追加。source = その行を出したステップのソースの位置(ステップの行だけ。右クリックの「テストコードを表示」) */
-  | { readonly type: "line"; readonly laneId: string; readonly text: string; readonly source?: LaneSource }
+  | { readonly type: "line"; readonly laneId: string; readonly text: string; readonly source?: LaneSource;
+      /** その行を出した run の鍵(右クリックの「テストセッションを開く」。中身は拡張だけが解く = resolveLaneRun) */
+      readonly runKey?: string }
   /** 見出し行に出す1行の状況(worker を持たない log。供給フェーズの進行が主な出どころ)。
    * **レーン欄はデバイスを選択している間ログを置かない**(ユーザー決定)ので、選択中でも
    * 進行が見えるように見出しへ出す。run の完了(runFinished)で空に戻る。 */
@@ -65,11 +67,22 @@ export interface LaneSource {
   readonly line: number;
 }
 
+/** 行の run の今の状態(resolveLaneRun の答え) */
+export type LaneRunState = LaneRunRef | "running" | "noResult";
+
+/** 結果の置き場の run(テストセッションタブの1件 = TestProjects/<project>/results/runs/…/<runID>) */
+export interface LaneRunRef {
+  readonly project: string;
+  readonly runID: string;
+}
+
 interface LaneEntry {
   info: LaneInfo;
   lines: string[];
   /** lines と同じ長さ・同じ並び(ステップ以外の行は undefined) */
   sources: (LaneSource | undefined)[];
+  /** lines と同じ長さ・同じ並び。行を出した run の鍵(runRefs の鍵。分からない行は undefined) */
+  runKeys: (string | undefined)[];
   /** そのレーンで終わったシナリオのレポート(古い順・最大 MAX_LANE_LINES)。最後のものを「レポートを開く」が開き、
    * どれも行のリンク(openReport)で開ける = 拡張が開くのはここにあるパスだけ(webview の言うパスを鵜呑みにしない) */
   reportPaths: string[];
@@ -85,6 +98,11 @@ export interface RunLaneState {
   lanes: Map<string, LaneEntry>;
   runningWorkers: Set<string>;
   scenarioTimings: Map<string, ScenarioTiming>;
+  /** 行に付けた run の鍵 → 結果の置き場。"running" = 拡張が起こした run がまだ終わっていない(runID は終わりの runEnded で分かる)・
+   * "noResult" = 結果を残さずに終わった(キャンセル・異常終了・dry-run)。鍵はここにあるものだけ解く = webview の言う鍵を鵜呑みにしない */
+  runRefs: Map<string, LaneRunState>;
+  /** 拡張が起こした実行中の run の鍵(bus の行に付ける。beginLaneRun / endLaneRun) */
+  currentRunKey: string | undefined;
 }
 
 export function createRunLaneState(): RunLaneState {
@@ -92,7 +110,40 @@ export function createRunLaneState(): RunLaneState {
     lanes: new Map(),
     runningWorkers: new Set(),
     scenarioTimings: new Map(),
+    runRefs: new Map(),
+    currentRunKey: undefined,
   };
+}
+
+/** 拡張が起こした run の始まり(bus の runStarted。busRunId = runEventBus の採番)。以後の bus の行にこの run の鍵を付ける */
+export function beginLaneRun(state: RunLaneState, busRunId: number): void {
+  const key = `local:${busRunId}`;
+  state.runRefs.set(key, "running");
+  state.currentRunKey = key;
+}
+
+/** 拡張が起こした run の終わり(bus の runEnded)。resultRun が無い(キャンセル・異常終了・dry-run)run の行は開けないまま */
+export function endLaneRun(state: RunLaneState, busRunId: number, resultRun: LaneRunRef | undefined): void {
+  const key = `local:${busRunId}`;
+  state.runRefs.set(key, resultRun ? { project: resultRun.project, runID: resultRun.runID } : "noResult");
+  if (state.currentRunKey === key) {
+    state.currentRunKey = undefined;
+  }
+}
+
+/** 監視が流す他者・CLI の run(monitorRunLog)の鍵。project と runID がそろったときだけ(どちらか欠けたら開けない) */
+export function monitorLaneRunKey(state: RunLaneState, project: string | undefined, runID: string | undefined): string | undefined {
+  if (!project || !runID) {
+    return undefined;
+  }
+  const key = `run:${project}/${runID}`;
+  state.runRefs.set(key, { project, runID });
+  return key;
+}
+
+/** 「テストセッションを開く」が開く run。undefined = 知らない鍵 */
+export function resolveLaneRun(state: RunLaneState, runKey: string): LaneRunState | undefined {
+  return state.runRefs.get(runKey);
 }
 
 /** 現在の状態をそのまま(webview 再生成時のハイドレーション用に)スナップショットする。 */
@@ -101,6 +152,8 @@ export interface LaneHydrateSnapshot {
   readonly linesByLane: Readonly<Record<string, readonly string[]>>;
   /** linesByLane と同じ並びのソースの位置(ステップ以外の行は null) */
   readonly sourcesByLane: Readonly<Record<string, readonly (LaneSource | null)[]>>;
+  /** linesByLane と同じ並びの run の鍵(分からない行は null) */
+  readonly runKeysByLane: Readonly<Record<string, readonly (string | null)[]>>;
   /** 行のリンクを付け直すレポート(reportLinked と同じ扱い。古い順) */
   readonly reportPathsByLane: Readonly<Record<string, readonly string[]>>;
   readonly runningWorkers: readonly string[];
@@ -109,15 +162,17 @@ export interface LaneHydrateSnapshot {
 export function snapshotRunLaneState(state: RunLaneState): LaneHydrateSnapshot {
   const linesByLane: Record<string, readonly string[]> = {};
   const sourcesByLane: Record<string, readonly (LaneSource | null)[]> = {};
+  const runKeysByLane: Record<string, readonly (string | null)[]> = {};
   const reportPathsByLane: Record<string, readonly string[]> = {};
   const lanes: LaneInfo[] = [];
   for (const [id, entry] of state.lanes) {
     lanes.push(entry.info);
     linesByLane[id] = [...entry.lines];
     sourcesByLane[id] = entry.sources.map((source) => source ?? null);
+    runKeysByLane[id] = entry.runKeys.map((key) => key ?? null);
     reportPathsByLane[id] = [...entry.reportPaths];
   }
-  return { lanes, linesByLane, sourcesByLane, reportPathsByLane, runningWorkers: [...state.runningWorkers] };
+  return { lanes, linesByLane, sourcesByLane, runKeysByLane, reportPathsByLane, runningWorkers: [...state.runningWorkers] };
 }
 
 // ---- extension → webview メッセージ(monitorPanel.ts が postMessage する形)---------------
@@ -153,31 +208,37 @@ function ensureLane(state: RunLaneState, laneId: string): LaneEntry {
       ? { id: OVERALL_LANE_ID, name: overallLaneName(), platform: undefined, detail: undefined,
           machine: undefined }
       : { id: laneId, name: laneId, platform: undefined, detail: undefined, machine: undefined };
-  const entry: LaneEntry = { info, lines: [], sources: [], reportPaths: [] };
+  const entry: LaneEntry = { info, lines: [], sources: [], runKeys: [], reportPaths: [] };
   state.lanes.set(laneId, entry);
   return entry;
 }
 
-function pushLine(state: RunLaneState, laneId: string, text: string, source?: LaneSource): LaneAction[] {
+/** runKey は省略で拡張が起こした実行中の run(bus の行)。監視の行は appendLaneLines が渡し、null = 鍵なし
+ * (**undefined を渡すと既定値が効いて実行中の run の鍵になる** = 監視の行に null 以外の「無し」を渡さない) */
+function pushLine(state: RunLaneState, laneId: string, text: string, source?: LaneSource,
+                  runKeyOrNull: string | null = state.currentRunKey ?? null): LaneAction[] {
+  const runKey = runKeyOrNull ?? undefined;
   const lane = ensureLane(state, laneId);
   lane.lines.push(text);
   lane.sources.push(source);
+  lane.runKeys.push(runKey);
   if (lane.lines.length > MAX_LANE_LINES) {
     lane.lines.shift();
     lane.sources.shift();
+    lane.runKeys.shift();
   }
-  return [source === undefined ? { type: "line", laneId, text } : { type: "line", laneId, text, source }];
+  return [{ type: "line", laneId, text, ...(source === undefined ? {} : { source }), ...(runKey === undefined ? {} : { runKey }) }];
 }
 
 /** 監視が流す他者の run のログ行(monitorRunLog)を、bus 経路と同じ pushLine でレーンへ積む。
  * laneState に積むので webview 再生成時の laneHydrate でも戻る。表示文字列は置かない(行は整形済み)。 */
 export function appendLaneLines(
   state: RunLaneState, laneId: string, lines: readonly string[],
-  sources: ReadonlyMap<number, LaneSource> = new Map(),
+  sources: ReadonlyMap<number, LaneSource> = new Map(), runKey: string | undefined = undefined,
 ): LaneAction[] {
   const actions: LaneAction[] = [];
   lines.forEach((text, index) => {
-    actions.push(...pushLine(state, laneId, text, sources.get(index)));
+    actions.push(...pushLine(state, laneId, text, sources.get(index), runKey ?? null));
   });
   return actions;
 }
@@ -188,7 +249,14 @@ export function clearRunLaneLines(state: RunLaneState): LaneAction[] {
   for (const entry of state.lanes.values()) {
     entry.lines = [];
     entry.sources = [];
-    entry.reportPaths = []; // 消した行のレポートを「開く」で出さない
+    entry.runKeys = [];
+    entry.reportPaths = [];
+  }
+  // 行が消えたので鍵も捨てる(実行中の run だけ残す = 続く行がまだ付ける)
+  for (const key of [...state.runRefs.keys()]) {
+    if (key !== state.currentRunKey) {
+      state.runRefs.delete(key);
+    } // 消した行のレポートを「開く」で出さない
   }
   return [{ type: "linesCleared" }];
 }
@@ -256,7 +324,7 @@ function applyWorkers(state: RunLaneState, workers: readonly WorkerInfo[]): Lane
     };
     const existing = kept.get(worker.id);
     state.lanes.set(worker.id, {
-      info, lines: existing ? existing.lines : [], sources: existing ? existing.sources : [],
+      info, lines: existing ? existing.lines : [], sources: existing ? existing.sources : [], runKeys: existing ? existing.runKeys : [],
       reportPaths: existing ? existing.reportPaths : [],
     });
     lanes.push(info);

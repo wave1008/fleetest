@@ -93,7 +93,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
     func testReferencesBuildDeviceIDAndInferPlatformOnlyWhenUnambiguous() {
         let path = "/tmp/x/events/.inflight-A.ndjson"
         let named = RunLogTailer.references(records: [record(eventLog: path)])
-        XCTAssertEqual(named[path], RunLogTailer.Meta(device: "ios:iPhone 17-01", key: "K", runID: "r1", pid: 100, owner: "host:1"))
+        XCTAssertEqual(named[path], RunLogTailer.Meta(device: "ios:iPhone 17-01", key: "K", runID: "r1", project: "p", pid: 100, owner: "host:1"))
         let sibling = RunProgressLane(key: "K2", name: "iPhone 17-02", platform: "ios", scenario: nil,
                                       scenarioStartedAt: nil, expectedSeconds: nil)
         XCTAssertEqual(RunLogTailer.references(records: [record(eventLog: path, platform: nil, lanes: [sibling])])[path]?.device,
@@ -336,6 +336,16 @@ final class ApiMonitorRunLogTests: XCTestCase {
         XCTAssertNil(encoded["sources"], "ステップの行が無い増分は欄ごと省く")
     }
 
+    func testCarriesTheRunProjectAndIDForTheTestSession() throws {
+        let path = newLogPath()
+        try append(textLine(stream: "stderr", "x"), to: path)
+        let event = try XCTUnwrap(RunLogTailer().poll(records: [record(eventLog: path)], deviceIDsByKey: observed).first)
+        XCTAssertEqual(event.project, "p", "台帳の project")
+        XCTAssertEqual(event.runID, "r1")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(event)) as? [String: Any])
+        XCTAssertEqual(object["project"] as? String, "p")
+    }
+
     func testDoesNotOpenFilesOutsideTheEventLogShape() throws {
         let outside = root.appendingPathComponent("secret.txt").path
         try append("secret\n", to: outside)
@@ -356,7 +366,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
     }
 
     func testEventEncodesWithoutMachineForLocalAndTheKind() throws {
-        let event = ApiMonitorRunLogEvent(device: "ios:A", runID: nil, pid: 1, owner: nil, lines: ["x"])
+        let event = ApiMonitorRunLogEvent(device: "ios:A", runID: nil, project: "p", pid: 1, owner: nil, lines: ["x"])
         let object = try XCTUnwrap(JSONSerialization.jsonObject(
             with: JSONEncoder().encode(event)) as? [String: Any])
         XCTAssertEqual(object["kind"] as? String, "monitorRunLog")

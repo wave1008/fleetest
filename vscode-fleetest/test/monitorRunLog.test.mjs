@@ -5,10 +5,10 @@ import { isMonitorEvent } from "../src/monitorDeviceModel";
 import { readFileSync } from "node:fs";
 import { CLI_TEST_STARTED_LINE, reduceMonitorRunLog } from "../src/monitorRunLogModel";
 import { setLaneLocale } from "../src/i18n/strings/lane";
-import { createRunLaneState, isKnownLaneSource, latestReportPaths, snapshotRunLaneState } from "../src/runLaneModel";
+import { beginLaneRun, createRunLaneState, isKnownLaneSource, resolveLaneRun, latestReportPaths, snapshotRunLaneState } from "../src/runLaneModel";
 import { streamOwnerValue, childEnv, STREAM_OWNER_ENV } from "../src/childEnv";
 
-const ev = (over) => ({ kind: "monitorRunLog", device: "ios:Sim 1", pid: 42, lines: ["✅ 1. tap \"#a\""], ...over });
+const ev = (over) => ({ kind: "monitorRunLog", device: "ios:Sim 1", project: "P", pid: 42, lines: ["✅ 1. tap \"#a\""], ...over });
 
 test("owner 無しの行は device のレーンへ積まれる(リモートの machine 付き id も)", () => {
   const state = createRunLaneState();
@@ -60,6 +60,8 @@ test("検証関数は壊れた形を弾く・null の任意欄は正規化する
   assert.equal(isMonitorEvent(ev({ sources: [{ index: 0, file: "a.swift", line: 3 }] })), true);
   assert.equal(isMonitorEvent(ev({ sources: [{ index: 0, file: "a.swift" }] })), false);
   assert.equal(isMonitorEvent(ev({ sources: "x" })), false);
+  assert.equal(isMonitorEvent(ev({ project: 1 })), false);
+  assert.equal(isMonitorEvent(ev({ project: undefined })), false, "project は必ず来る(プロトコル 82)");
   const v = ev({ machine: null, owner: null, runID: null, reportPath: null });
   assert.equal(isMonitorEvent(v), true);
   assert.equal(v.owner, undefined);
@@ -90,4 +92,17 @@ test("sources の index の行にだけソースの位置が付き、開いて�
   assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.source ?? null),
     [{ file: "s/a.swift", line: 9 }, { file: "s/a.swift", line: 9 }, null]);
   assert.equal(isKnownLaneSource(state, { file: "s/a.swift", line: 9 }), true);
+});
+
+test("runID のある手元の run の行は「テストセッションを開く」で開ける鍵を持つ(リモート・runID の無い run は持たない)", () => {
+  const state = createRunLaneState();
+  const keyed = reduceMonitorRunLog(state, ev({ lines: ["a"], project: "P", runID: "r1" }), streamOwnerValue());
+  const key = keyed.find((a) => a.type === "line").runKey;
+  assert.deepEqual(resolveLaneRun(state, key), { project: "P", runID: "r1" });
+  // 拡張が起こした run の実行中でも、監視の行に拡張の run の鍵を付けない(既定値が効かないこと)
+  beginLaneRun(state, 3);
+  for (const over of [{}, { runID: "r1", machine: "M1Ultra" }]) {
+    const actions = reduceMonitorRunLog(state, ev({ lines: ["b"], ...over }), streamOwnerValue());
+    assert.equal(actions.find((a) => a.type === "line").runKey, undefined, JSON.stringify(over));
+  }
 });

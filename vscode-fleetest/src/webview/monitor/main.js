@@ -308,6 +308,12 @@ window.addEventListener('message', (event) => {
       // reveal = run 完了時の自動表示(monitorRecordingsController.ts の revealRun)。「デバイスモニター」タブを
       // 見ているときだけ切り替える —— 他のタブで作業中なら奪わない(録画タブの再生中の別セッションも潰さない)。
       // 先に再生ビューへ差し替えてから切り替える: 逆順だと ft-tab-activated が一覧の再取得を撃つ
+      // focus = 実行ログの右クリックの「テストセッションを開く」。どのタブからでも切り替える(順序は reveal と同じ理由)
+      if (message.focus) {
+        applyRecordingsSession(message);
+        activateTab('recordings');
+        break;
+      }
       if (message.reveal) {
         if (currentTab() === 'devices') {
           applyRecordingsSession(message);

@@ -15,7 +15,7 @@ import { setHoverTip } from './hoverTip.js';
 import { computePreviewGrid, computeSinglePreviewWidth } from './previewGridModel.js';
 import { paintMachineBadge } from './machineColors.js';
 import { isGridLiveScreenTarget, syncGridLiveControls } from './gridLiveControls.js';
-import { setLineSource, lineSourceOf, sourceForContextMenu } from './lineSource.js';
+import { setLineSource, lineSourceOf, lineRunKeyOf, sourceForContextMenu, runKeyForContextMenu } from './lineSource.js';
 import { initGridRunLog, noteRunLogLine, noteRunLogCleared, noteRunLogReport, clearGridRunLogLines, gridRunLogTargetId } from './gridLivePanel.js';
 import { linkifyReportPath, listenReportLinks } from './reportLink.js';
 
@@ -27,7 +27,7 @@ const lanes = new Map();
 initGridRunLog({
   linesOf: (id) => {
     const lane = lanes.get(id);
-    return lane ? [...lane.bodyEl.children].map((line) => ({ text: line.textContent, source: lineSourceOf(line) })) : [];
+    return lane ? [...lane.bodyEl.children].map((line) => ({ text: line.textContent, source: lineSourceOf(line), runKey: lineRunKeyOf(line) })) : [];
   },
   reportPathsOf: (id) => lanes.get(id)?.reportPaths ?? [],
 });
@@ -202,13 +202,13 @@ function removeLane(id, lane) {
   lane.previewEl.remove();
 }
 
-function appendLaneLine(laneId, text, source) {
+function appendLaneLine(laneId, text, source, runKey) {
   const lane = ensureLane(laneId, laneId === OVERALL_LANE_ID ? overallLaneName() : laneId, undefined, false);
   const wasAtBottom = lane.atBottom;
   const line = document.createElement('div');
   line.className = 'lane-line';
   line.textContent = text;
-  setLineSource(line, source);
+  setLineSource(line, source, runKey);
   lane.bodyEl.appendChild(line);
   lane.lineCount += 1;
   while (lane.lineCount > MAX_LANE_LINES) {
@@ -222,7 +222,7 @@ function appendLaneLine(laneId, text, source) {
   if (wasAtBottom) {
     lane.bodyEl.scrollTop = lane.bodyEl.scrollHeight;
   }
-  noteRunLogLine(laneId, text, source);
+  noteRunLogLine(laneId, text, source, runKey);
 
   if (laneId === OVERALL_LANE_ID) {
     syncOverallLinesClass();
@@ -450,7 +450,8 @@ function handlePaneContextMenu(event) {
     // レーンは見出しも含めた el で渡す(見出しの右クリックもそのレーン)
     const containers = gridRunLogId ? [target.closest('#grid-live-tabpanel-runlog')]
       : laneIds.map((id) => lanes.get(id)?.el).filter(Boolean);
-    openRunLogMenu(event.clientX, event.clientY, laneIds, Boolean(hasReport), sourceForContextMenu(target, containers));
+    openRunLogMenu(event.clientX, event.clientY, laneIds, Boolean(hasReport), sourceForContextMenu(target, containers),
+      runKeyForContextMenu(target, containers));
     event.stopPropagation();
     return;
   }
@@ -518,7 +519,7 @@ export function applyLaneAction(action) {
       configureLanes(action.lanes);
       break;
     case 'line':
-      appendLaneLine(action.laneId, action.text, action.source);
+      appendLaneLine(action.laneId, action.text, action.source, action.runKey);
       break;
     case 'status':
       // 見出しの状況行。デバイスを選択している間もここは見えるので、供給の進行が消えない
@@ -549,8 +550,9 @@ export function applyLaneHydrate(snapshot) {
   }
   for (const laneId of Object.keys(snapshot.linesByLane)) {
     const sources = snapshot.sourcesByLane?.[laneId] ?? [];
+    const runKeys = snapshot.runKeysByLane?.[laneId] ?? [];
     snapshot.linesByLane[laneId].forEach((text, index) => {
-      appendLaneLine(laneId, text, sources[index] ?? undefined);
+      appendLaneLine(laneId, text, sources[index] ?? undefined, runKeys[index] ?? undefined);
     });
   }
   for (const laneId of Object.keys(snapshot.reportPathsByLane)) {

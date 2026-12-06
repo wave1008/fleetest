@@ -161,7 +161,8 @@ test("「テストコードを表示」は右クリックした行のステッ�
   post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "class A" } });
   rightClick(window, document.getElementById("lanes-title"));
   assert.notEqual(show.style.display, "none", "実行ログのメニューに出る");
-  assert.equal(show.nextElementSibling?.id, "device-op-menu-open-run-log", "「レポートを開く」の上(ユーザー決定)");
+  assert.ok(show.compareDocumentPosition(document.getElementById("device-op-menu-open-run-log"))
+    & window.Node.DOCUMENT_POSITION_FOLLOWING, "「レポートを開く」より上(ユーザー決定)");
   assert.equal(show.disabled, true, "位置のある行がまだ無ければ押せない");
   click(window, show);
   assert.deepEqual(opened(), []);
@@ -226,6 +227,54 @@ test("「テストコードを表示」は2台のとき、右クリックした�
 
   rightClick(window, document.getElementById("lanes-title"));
   assert.equal(show.disabled, true, "どのレーンの中でもなく、位置のあるレーンが2つ以上なら押せない");
+});
+
+test("「テストセッションを開く」は「テストコードを表示」の下にあり、右クリックした行の run の鍵を拡張へ送る(鍵の無い行の上では押せない)", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  sendDevice(window);
+  selectFirstTile(window, document);
+  const item = document.getElementById("device-op-menu-test-session");
+  assert.equal(document.getElementById("device-op-menu-show-source").nextElementSibling, item);
+  const opened = () => sent.filter((m) => m.type === "openTestSession").map((m) => m.runKey);
+
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "old" } });
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.notEqual(item.style.display, "none");
+  assert.equal(item.disabled, true, "鍵のある行がまだ無ければ押せない");
+
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "run 1", runKey: "local:1" } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "run 2", runKey: "local:2" } });
+  const laneLine = (text) => [...document.querySelectorAll("#lanes-grid .lane-line")].find((el) => el.textContent === text);
+  rightClick(window, laneLine("run 1"));
+  click(window, item);
+  rightClick(window, document.querySelector("#lanes-grid .lane-header"));
+  click(window, item);
+  assert.deepEqual(opened(), ["local:1", "local:2"], "右クリックした行の run → 行の外(見出し)ならいちばん新しい run");
+  rightClick(window, laneLine("old"));
+  assert.equal(item.disabled, true, "鍵の無い行(別の run の行かもしれない)の上では、いちばん新しい run へ落とさない");
+
+  post(window, { type: "laneHydrate", snapshot: {
+    lanes: [{ id: "ios:Sim 1", name: "Sim 1", platform: "ios" }],
+    linesByLane: { "ios:Sim 1": ["x"] },
+    runKeysByLane: { "ios:Sim 1": ["run:P/r9"] },
+    reportPathsByLane: {},
+    runningWorkers: [],
+  } });
+  const grid = document.querySelector("#grid-live-runlog-list .lane-line");
+  rightClick(window, grid);
+  click(window, item);
+  assert.equal(opened().at(-1), "run:P/r9", "作り直し(laneHydrate)とグリッドビューの写しでも鍵が残る");
+});
+
+test("テストセッションの応答(focus)は、デバイスモニタータブからでもテストセッションタブへ切り替える", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  post(window, { type: "switchTab", tab: "dashboard" });
+  assert.equal(document.querySelector('[role="tab"][aria-selected="true"]')?.id, "tab-dashboard");
+  post(window, { type: "recordingsSession", ok: true, focus: true, project: "P", runID: "r1",
+    videos: [], errors: [], tree: null, machine: null, machines: null, devices: [] });
+  assert.equal(document.querySelector('[role="tab"][aria-selected="true"]')?.id, "tab-recordings");
 });
 
 const DEVICE_ITEMS = ["device-op-menu-item", "device-op-menu-gpu", "device-op-menu-sep",

@@ -13,6 +13,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { NdjsonParser } from "../src/ndjson";
 import {
+  beginLaneRun,
+  endLaneRun,
+  resolveLaneRun,
   clearRunLaneLines,
   createRunLaneState,
   isKnownLaneSource,
@@ -658,4 +661,32 @@ test("step の file/line はそのステップの行(節の見出し・detail �
   clearRunLaneLines(state);
   assert.equal(isKnownLaneSource(state, src), false, "クリアした後は開かない");
   assert.deepEqual(snapshotRunLaneState(state).sourcesByLane["ios:A"], []);
+});
+
+test("拡張が起こした run の行は run の鍵を持ち、終わって結果の置き場が分かったら開ける(キャンセルの run は開けない)", () => {
+  const state = createRunLaneState();
+  feed(state, [{ kind: "scenarioStarted", scenario: "S.0", title: "0", worker: "ios:A" }]);
+  beginLaneRun(state, 7);
+  const actions = feed(state, [{ kind: "scenarioStarted", scenario: "S.1", title: "1", worker: "ios:A" }]);
+  const keys = actions.filter((a) => a.type === "line").map((a) => a.runKey);
+  assert.ok(keys.length > 0 && keys.every((k) => k === keys[0] && typeof k === "string"), "run の行は同じ鍵");
+  const key = keys[0];
+  assert.equal(snapshotRunLaneState(state).runKeysByLane["ios:A"][0], null, "run の前の行は鍵なし");
+  assert.equal(resolveLaneRun(state, key), "running", "終わるまでは開けない(まだ終わっていない)");
+  endLaneRun(state, 7, { project: "P", runID: "20261206-x" });
+  assert.deepEqual(resolveLaneRun(state, key), { project: "P", runID: "20261206-x" });
+  assert.equal(resolveLaneRun(state, "local:999"), undefined, "知らない鍵は解かない");
+  const after = feed(state, [{ kind: "scenarioStarted", scenario: "S.2", title: "2", worker: "ios:A" }]);
+  assert.ok(after.filter((a) => a.type === "line").every((a) => a.runKey === undefined), "終わった後の行は鍵なし");
+  assert.ok(snapshotRunLaneState(state).runKeysByLane["ios:A"].includes(key));
+
+  beginLaneRun(state, 8);
+  feed(state, [{ kind: "scenarioStarted", scenario: "S.3", title: "3", worker: "ios:A" }]);
+  endLaneRun(state, 8, undefined);
+  assert.equal(resolveLaneRun(state, "local:8"), "noResult", "結果の置き場の無い run(キャンセル・dry-run)は開けないと言える");
+  beginLaneRun(state, 9);
+  clearRunLaneLines(state);
+  assert.deepEqual(snapshotRunLaneState(state).runKeysByLane["ios:A"], []);
+  assert.equal(resolveLaneRun(state, key), undefined, "クリアした後は鍵を捨てる");
+  assert.equal(resolveLaneRun(state, "local:9"), "running", "実行中の run の鍵は残す(続く行が付ける)");
 });

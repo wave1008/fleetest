@@ -557,6 +557,9 @@ export type MonitorToWebviewMessage =
       // revealRun。ok:true のときだけ来る)。webview は「デバイスモニター」タブ表示中だけ録画タブへ切り替えて
       // 開き、それ以外のタブでは捨てる(main.js の recordingsSession)
       readonly reveal?: boolean;
+      // true = 実行ログの右クリックの「テストセッションを開く」への応答(monitorRecordingsController.ts の focusSession。ok:true のときだけ来る)。
+      // webview は今のタブに関わらずテストセッションタブへ切り替える
+      readonly focus?: boolean;
     }
   // 「テストを実行」ボタン右の「録画を編集中」表示(monitorPanel.ts の setRecordingsFinalizing)。
   // 対向: src/webview/monitor/main.js の recordingsFinalizing
@@ -650,6 +653,8 @@ export type MonitorFromWebviewMessage =
   // 同じメニューの「テストコードを表示」。file / line は行を出したステップの位置(送り手: deviceTiles.js・lineSource.js)。
   // 拡張は自分が受け取った位置だけ開く(runLaneModel.ts isKnownLaneSource)
   | { readonly type: "openSource"; readonly file: string; readonly line: number }
+  // 同じメニューの「テストセッションを開く」。runKey は行に付いた run の鍵(runLaneModel.ts の resolveLaneRun だけが解く)
+  | { readonly type: "openTestSession"; readonly runKey: string }
   // エラーバナーの「コピー」: text をホスト側で vscode.env.clipboard へ書く(webview の
   // navigator.clipboard はフォーカス条件で失敗しうる)。対向: deviceTiles.js showBanner
   | { readonly type: "copyText"; readonly text: string }
@@ -1097,6 +1102,8 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       );
     case "openReport":
       return typeof value.path === "string" && value.path !== "";
+    case "openTestSession":
+      return typeof value.runKey === "string" && value.runKey !== "";
     case "openSource":
       return typeof value.file === "string" && value.file !== "" && typeof value.line === "number" && Number.isInteger(value.line) && value.line > 0;
     case "openRunLog":

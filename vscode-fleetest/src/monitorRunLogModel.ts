@@ -3,7 +3,7 @@
 
 import type { MonitorRunLogEvent } from "./monitorDeviceModel";
 import { tLane } from "./i18n/strings/lane";
-import { appendLaneLines, noteLaneReportPath, type LaneAction, type RunLaneState } from "./runLaneModel";
+import { appendLaneLines, monitorLaneRunKey, noteLaneReportPath, type LaneAction, type RunLaneState } from "./runLaneModel";
 
 /** CLI のシナリオ開始の見出しの1行目(FTCore の ScenarioHeaderLayout.lines と同じ文字列。CLI は英語だけ = DR-9 なので、
  * 表示の言語は拡張がここで合わせる)。一致は行全体だけ(ステップの文に同じ語があっても書き換えない) */
@@ -26,7 +26,9 @@ export function reduceMonitorRunLog(
     return [];
   }
   const sources = new Map((event.sources ?? []).map(({ index, file, line }) => [index, { file, line }] as const));
-  const actions = appendLaneLines(state, event.device, event.lines.map(localizeCliRunLogLine), sources);
+  // リモートの run(machine 付き)の結果はその機械にあり、この拡張のテストセッションタブには無いので開かない
+  const runKey = event.machine === undefined ? monitorLaneRunKey(state, event.project, event.runID) : undefined;
+  const actions = appendLaneLines(state, event.device, event.lines.map(localizeCliRunLogLine), sources, runKey);
   if (event.reportPath !== undefined) {
     actions.push(...noteLaneReportPath(state, event.device, event.reportPath));
   }

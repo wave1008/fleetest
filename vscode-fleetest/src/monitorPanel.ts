@@ -103,8 +103,11 @@ import type { RunBusMessage, RunEventBus } from "./runEventBus";
 import {
   clearRunLaneLines,
   createRunLaneState,
+  beginLaneRun,
+  endLaneRun,
   isKnownLaneSource,
   isKnownReportPath,
+  resolveLaneRun,
   latestReportPaths,
   forceEndRunLaneState,
   isAnyLaneRunning,
@@ -965,6 +968,7 @@ export class MonitorPanelController implements vscode.Disposable {
     switch (message.type) {
       case "runStarted":
         this.workerTileIds.clear();
+        beginLaneRun(this.laneState, message.runId);
         this.busRunActive = true;
         this.setTestRunActive(true);
         this.setRecordingsFinalizing(false);
@@ -988,6 +992,7 @@ export class MonitorPanelController implements vscode.Disposable {
         }
         break;
       case "runEnded":
+        endLaneRun(this.laneState, message.runId, message.resultRun);
         this.busRunActive = false;
         // runFinished未受信のまま終了(異常終了/キャンセル)した場合の後始末。正常終了時は無害(no-op)。
         for (const action of forceEndRunLaneState(this.laneState)) {
@@ -1132,6 +1137,21 @@ export class MonitorPanelController implements vscode.Disposable {
           void this.openSourceFile(message.file, message.line);
         }
         break;
+      case "openTestSession": {
+        const run = resolveLaneRun(this.laneState, message.runKey);
+        if (run === "running") {
+          void vscode.window.showInformationMessage(t("panels.runLog.testSessionNotFinished"));
+        } else if (run === "noResult") {
+          void vscode.window.showInformationMessage(t("panels.runLog.testSessionNoResult"));
+        } else if (run !== undefined) {
+          void this.recordings.focusSession(run.project, run.runID).then((found) => {
+            if (!found) {
+              void vscode.window.showWarningMessage(t("panels.runLog.testSessionNotFound", { runID: run.runID }));
+            }
+          });
+        }
+        break;
+      }
       case "cancelTests":
         // run を投げる前(デバイス起動待ち)の中断は、一括起動を止めて run へ進まない。
         // この段では走っている run がまだ無いので cancelTestRun は撃たない。

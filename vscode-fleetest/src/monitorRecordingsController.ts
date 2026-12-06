@@ -127,6 +127,17 @@ export class MonitorRecordingsController {
     await selectWorkspaceProject(this.deps.workspaceRoot, this.deps.getConfig(), project);
   }
 
+  /** 実行ログの右クリックの「テストセッションを開く」。読めたときだけ送り、webview がテストセッションタブへ切り替える(main.js)。
+   *  読めなければ何も送らない(他のタブを見ている人をエラーの画面へ連れて行かない)= false を返し、呼び手が言う */
+  async focusSession(project: string, runID: string): Promise<boolean> {
+    const session = await this.buildSession(project, runID);
+    if (session === null) {
+      return false;
+    }
+    this.deps.post({ ...session, focus: true });
+    return true;
+  }
+
   async openSession(project: string, runID: string): Promise<void> {
     const session = await this.buildSession(project, runID);
     this.deps.post(

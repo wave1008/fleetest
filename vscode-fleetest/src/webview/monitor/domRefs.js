@@ -68,3 +68,4 @@ export const deviceOpMenuDeselectAllBtn = document.getElementById('device-op-men
 export const deviceOpMenuOpenRunLogBtn = document.getElementById('device-op-menu-open-run-log');
 export const deviceOpMenuClearRunLogBtn = document.getElementById('device-op-menu-clear-run-log');
 export const deviceOpMenuShowSourceBtn = document.getElementById('device-op-menu-show-source');
+export const deviceOpMenuTestSessionBtn = document.getElementById('device-op-menu-test-session');

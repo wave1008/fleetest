@@ -36,6 +36,8 @@ struct ApiMonitorRunLogEvent: Codable, Equatable {
     var machine: String?
     var device: String
     let runID: String?
+    /// run のプロジェクト(台帳の project)。runID と合わせて結果の置き場 = 拡張の実行ログの「テストセッションを開く」が開く run
+    let project: String
     let pid: Int32
     /// run を回しているプロセスの `FT_STREAM_OWNER`(拡張から起こした run の印。CLI の run は nil)
     let owner: String?
@@ -43,14 +45,15 @@ struct ApiMonitorRunLogEvent: Codable, Equatable {
     /// この増分で最後に終わったシナリオのレポート(`scenarioFinished` の `reportPath`。リモートはその機械のパス)。
     /// 省略 = この増分にシナリオの終わりが無い(拡張の実行ログの「レポートを開く」が開く。vscode-fleetest の monitorRunLogModel.ts)
     let reportPath: String?
-    /// ステップの行のソースの位置(拡張の実行ログの「ソースコードを表示」)。省略 = この増分にステップの行が無い
+    /// ステップの行のソースの位置(拡張の実行ログの「テストコードを表示」)。省略 = この増分にステップの行が無い
     let sources: [ApiRunLogSource]?
 
-    init(machine: String? = nil, device: String, runID: String?, pid: Int32, owner: String?, lines: [String],
+    init(machine: String? = nil, device: String, runID: String?, project: String, pid: Int32, owner: String?, lines: [String],
          reportPath: String? = nil, sources: [ApiRunLogSource]? = nil) {
         self.machine = machine
         self.device = device
         self.runID = runID
+        self.project = project
         self.pid = pid
         self.owner = owner
         self.lines = lines
@@ -66,6 +69,7 @@ final class RunLogTailer {
         /// lane.key(UDID / adb serial)
         let key: String
         let runID: String?
+        let project: String
         let pid: Int32
         let owner: String?
     }
@@ -164,7 +168,7 @@ final class RunLogTailer {
             }
             guard !lines.isEmpty, let device = tail.device else { continue }
             let meta = Meta(device: device, key: tail.meta.key,
-                            runID: tail.meta.runID, pid: tail.meta.pid, owner: tail.meta.owner)
+                            runID: tail.meta.runID, project: tail.meta.project, pid: tail.meta.pid, owner: tail.meta.owner)
             if let index = grouped.firstIndex(where: { $0.meta.pid == meta.pid && $0.meta.device == meta.device }) {
                 let base = grouped[index].lines.count
                 grouped[index].lines.append(contentsOf: lines)
@@ -177,7 +181,7 @@ final class RunLogTailer {
             }
         }
         return grouped.map {
-            ApiMonitorRunLogEvent(device: $0.meta.device, runID: $0.meta.runID, pid: $0.meta.pid,
+            ApiMonitorRunLogEvent(device: $0.meta.device, runID: $0.meta.runID, project: $0.meta.project, pid: $0.meta.pid,
                                   owner: $0.meta.owner, lines: $0.lines, reportPath: $0.reportPath,
                                   sources: $0.sources.isEmpty ? nil : $0.sources)
         }
@@ -204,7 +208,7 @@ final class RunLogTailer {
             for lane in record.lanes {
                 guard let path = lane.eventLog, isEventLogPath(path) else { continue }
                 guard let platform = lane.platform ?? (platforms.count == 1 ? platforms.first : nil) else { continue }
-                refs[path] = Meta(device: "\(platform):\(lane.name)", key: lane.key, runID: record.runID,
+                refs[path] = Meta(device: "\(platform):\(lane.name)", key: lane.key, runID: record.runID, project: record.project,
                                   pid: record.pid, owner: record.owner)
             }
         }

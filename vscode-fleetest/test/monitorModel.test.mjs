@@ -428,6 +428,9 @@ test("isMonitorFromWebviewMessage: ready/devicesUp/devicesDown/restartMonitor/ru
   assert.equal(isMonitorFromWebviewMessage({ type: "openReport", path: "/r/a.md" }), true);
   assert.equal(isMonitorFromWebviewMessage({ type: "openReport", path: "" }), false);
   assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: 3 }), true);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openTestSession", runKey: "local:1" }), true);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openTestSession", runKey: "" }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openTestSession" }), false);
   assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "", line: 3 }), false);
   assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: 0 }), false);
   assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: 1.5 }), false);

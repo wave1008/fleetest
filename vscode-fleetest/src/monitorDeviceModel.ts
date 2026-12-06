@@ -336,6 +336,9 @@ export type MonitorEvent =
       readonly machine?: string;
       readonly device: string;
       readonly runID?: string;
+      // run のプロジェクト(台帳の project。必ず来る)。runID と合わせて実行ログの「テストセッションを開く」が開く run
+      // (runID が省略 = recorder の無い run = 開けない)
+      readonly project: string;
       readonly pid: number;
       readonly owner?: string;
       readonly lines: readonly string[];
@@ -695,6 +698,7 @@ export function isMonitorEvent(value: unknown): value is MonitorEvent {
         typeof value.pid === "number" &&
         (value.machine === undefined || typeof value.machine === "string") &&
         (value.runID === undefined || typeof value.runID === "string") &&
+        typeof value.project === "string" &&
         (value.owner === undefined || typeof value.owner === "string") &&
         Array.isArray(value.lines) &&
         value.lines.every((line) => typeof line === "string")

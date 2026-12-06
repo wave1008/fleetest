@@ -289,11 +289,11 @@ export function initGridRunLog(deps) {
 }
 listenReportLinks(runLogList);
 
-function appendRunLogRow(text, source) {
+function appendRunLogRow(text, source, runKey) {
   const line = document.createElement('div');
   line.className = 'lane-line';
   line.textContent = text;
-  setLineSource(line, source);
+  setLineSource(line, source, runKey);
   runLogList.appendChild(line);
 }
 
@@ -306,7 +306,7 @@ function syncRunLogEmpty() {
 function reloadRunLog() {
   runLogList.replaceChildren();
   if (target) {
-    for (const { text, source } of linesOf(target.id)) { appendRunLogRow(text, source); }
+    for (const { text, source, runKey } of linesOf(target.id)) { appendRunLogRow(text, source, runKey); }
     for (const path of reportPathsOf(target.id)) { linkifyReportPath(runLogList, path); }
   }
   runLogAtBottom = true;
@@ -315,10 +315,10 @@ function reloadRunLog() {
 }
 
 /** レーンに1行足された(laneLog.js の appendLaneLine)。上限はレーンと同じ MAX_LANE_LINES */
-export function noteRunLogLine(id, text, source) {
+export function noteRunLogLine(id, text, source, runKey) {
   if (!target || target.id !== id) { return; }
   const wasAtBottom = runLogAtBottom;
-  appendRunLogRow(text, source);
+  appendRunLogRow(text, source, runKey);
   while (runLogList.childElementCount > MAX_LANE_LINES) { runLogList.firstChild.remove(); }
   syncRunLogEmpty();
   if (wasAtBottom) { followRunLogTail(); }

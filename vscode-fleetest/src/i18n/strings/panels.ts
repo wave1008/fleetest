@@ -383,6 +383,19 @@ export const panelsStrings = {
   "panels.deviceMenu.clearRunLog": { ja: "実行ログをクリア", en: "Clear Run Log" },
   "panels.deviceMenu.openRunLog": { ja: "レポートを開く", en: "Open Report" },
   "panels.deviceMenu.showSource": { ja: "テストコードを表示", en: "Show Test Code" },
+  "panels.deviceMenu.testSession": { ja: "テストセッションを開く", en: "Open Test Session" },
+  "panels.runLog.testSessionNotFinished": {
+    ja: "この実行はまだ終わっていません。終わるとテストセッションで開けます",
+    en: "This run has not finished yet. You can open it in Test Sessions once it ends",
+  },
+  "panels.runLog.testSessionNoResult": {
+    ja: "この実行は結果を残さずに終わりました(キャンセル・異常終了・dry-run)。テストセッションはありません",
+    en: "This run ended without results (cancelled, crashed or a dry run), so it has no test session",
+  },
+  "panels.runLog.testSessionNotFound": {
+    ja: "テストセッションを開けませんでした(実行中か、結果が消えています): {runID}",
+    en: "Could not open the test session (it is still running, or its results are gone): {runID}",
+  },
   "panels.runLog.sourceOpenFailed": { ja: "テストコードを開けませんでした: {path}", en: "Could not open the test code: {path}" },
   "panels.runLog.noReport": { ja: "開けるレポートがありません(シナリオが終わるとレポートができます)", en: "No report to open yet (a report is written when a scenario finishes)" },
   "panels.runLog.reportOpenFailed": { ja: "レポートを開けませんでした: {path}", en: "Could not open the report: {path}" },
