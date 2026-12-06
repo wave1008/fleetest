@@ -239,4 +239,24 @@ extension DescribeCommandCollectorTests {
         let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
         XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [11: 1])
     }
+
+    /// 分類の表(indentingBlockCalls)は飾りでない: 下げる側の全部の名前で、ブロックの中が実際に1段下がる
+    func testEveryIndentingBlockCallAddsOneLevel() throws {
+        for name in DescribeCommandCollector.indentingBlockCalls.sorted() {
+            let source = Parser.parse(source: """
+            @TestClass
+            class A {
+                func S0010() {
+                    \(name) {
+                        exist("#a")
+                    }
+                }
+            }
+            """)
+            let context = BasicMacroExpansionContext(
+                sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+            let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+            XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [5: 1], name)
+        }
+    }
 }

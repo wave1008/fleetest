@@ -508,6 +508,7 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.markdownLiteral("- 箇条書きではない"), "\\- 箇条書きではない")
         XCTAssertEqual(ScenarioReportWriter.markdownLiteral("1. 番号ではない"), "1\\. 番号ではない")
         XCTAssertEqual(ScenarioReportWriter.markdownLiteral("  - 頭の空白"), "\\- 頭の空白")
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("ログインする\n# 見出しではない"), "ログインする # 見出しではない", "改行で項目の外へ出ない(行の途中の # は見出しにならない)")
         XCTAssertEqual(ScenarioReportWriter.markdownLiteral("tap \"#btn_save\""), "tap \"#btn_save\"")
         let step = DSLStepRecord(index: 1, section: "action", description: "tap", comment: "<b>太字</b>", status: .passed,
                                  file: "", line: 0)
@@ -523,6 +524,28 @@ final class ScenarioReportWriterTests: XCTestCase {
         let nested = DSLStepRecord(index: 3, section: "action", description: "[G] procedure \"手順\"", comment: "G", continuesLine: true,
                                    status: .passed, file: "", line: 0, command: "procedure")
         XCTAssertEqual(ScenarioReportWriter.line(for: nested, language: .english), "")
+    }
+
+    /// 名前が伏せ字になった procedure の締めも、いちばん外なら名前の1行で出す(名前でなく外の前置きの有無で決める)
+    func testRedactedOutermostProcedureClosingIsStillWritten() {
+        let closing = DSLStepRecord(index: 2, section: "action", description: "procedure \"secret-1\"", comment: "***", continuesLine: true,
+                                    status: .passed, file: "", line: 0, command: "procedure")
+        XCTAssertEqual(ScenarioReportWriter.line(for: closing, language: .english), "- \\*\\*\\*\n")
+    }
+
+    /// 複数行の失敗の理由は行ごとの子の項目(各行もエスケープ)
+    func testMultiLineFailureReasonBecomesSubItems() {
+        let failed = DSLStepRecord(index: 1, section: "action", description: "tap", status: .failed("not found\n- <cand>"), file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed, language: .english), "- tap ❌\n  - not found\n  - \\- \\<cand\\>\n")
+    }
+
+    /// 入れ子の箇条書きは直前の項目より1段深くまで(自分の行を持たない if / for が重なって段が飛んでも、コードの段に化けない)
+    func testNestedDepthIsCappedAtOneDeeperThanThePreviousItem() {
+        XCTAssertEqual(ScenarioReportWriter.nestedDepth(2, after: -1), 0, "見出しの直後は段 0")
+        XCTAssertEqual(ScenarioReportWriter.nestedDepth(3, after: 0), 1)
+        XCTAssertEqual(ScenarioReportWriter.nestedDepth(1, after: 2), 1, "浅くなるのはそのまま")
+        let step = DSLStepRecord(index: 1, section: "action", description: "tap", comment: "中", depth: 2, status: .passed, file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: step, language: .english, depth: 1), "  - 中\n")
     }
 
     /// ブロックの中(字下げした入れ子の項目)の計測ステップにも、後から最初のフレームを足せる

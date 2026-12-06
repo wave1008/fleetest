@@ -1026,7 +1026,7 @@ extension StepExecutor {
         var sheetExpandTried = false
         // 進む先の縁に付いた要素を見つけて同じ向きへ送り直したか(1 探索に 1 回。下の touchesLeadingEdge の分岐)
         var leadingEdgeNudged = false
-        var modalGateChecked = false  // `modalGateOnce`
+        var modalGateChecked = ModalGateState()  // `modalGateOnce`
         // 見切れの寄せ(下の isClippedByViewport 分岐)を撃った直後の周回か・寄せを撃っても木が変わらなかった連続回数。
         // 容器の外(キーボードの下・固定バー)にある対象は、寄せを何本撃っても可視域へ入らず maxSwipes まで空振りしていた
         var justSentClipRecovery = false

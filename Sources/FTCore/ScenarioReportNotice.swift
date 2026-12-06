@@ -18,7 +18,7 @@ public enum ScenarioReportNotice {
                 + " may not have looked at the screen. The scenario was handed back to the run; see the re-run's report."
         // 先頭の `- ` の並びの最後の行の後ろ(題名の直後から続く。並びが無ければ書式の違うファイルなので触らない)
         var end = 1
-        while end < lines.count, lines[end].hasPrefix("- ") { end += 1 }
+        while end < lines.count, ReportListItem.isTopLevelItem(lines[end]) { end += 1 }
         guard end > 1 else { return report }
         lines.insert(contentsOf: ["", notice], at: end)
         return lines.joined(separator: "\n")

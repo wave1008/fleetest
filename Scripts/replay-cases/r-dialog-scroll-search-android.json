@@ -1,5 +1,5 @@
 {
-  "id": "oi565",
+  "id": "r-dialog-scroll-search-android",
   "finding": "Android でダイアログを開いたまま scroll: 付きで裏の要素を探すと、探索の払いが窓の外から始まってダイアログを閉じ、裏のタブを押して ✅ になる",
   "platform": "android",
   "redConfirmed": true,

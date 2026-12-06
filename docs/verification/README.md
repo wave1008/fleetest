@@ -119,3 +119,7 @@ CLAUDE.md「ビルド・検証」からの詳細分。コマンドと最重要�
 - 横カルーセルの戻しが数十 px 足りず flake していた(2026-08-30・**解決** — scrollToLeftEdge)
 - interop WebView のタップが吸われる(2026-08-30・**解決** — 直前の接続確認)
 - iOS の setAppearance がアプリへ届かない(2026-11-27・**解決** — clearAppData の cfprefsd の起こし直し)
+
+### [overlay-search.md](overlay-search.md) — 検証: 前面の覆いと探索の払い(形の表)
+
+- 覆いの形 × 向き × OS の表(各欄 = 証拠・台帳の項目・未確認)

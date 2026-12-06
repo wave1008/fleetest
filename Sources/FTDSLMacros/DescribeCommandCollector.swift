@@ -61,6 +61,13 @@ enum DescribeCommandCollector {
         "verify", "withScrollDown", "withScrollUp", "withScrollLeft", "withScrollRight", "withoutScroll",
         "suppressHandler", "useHandler", "withoutContainerInference",
     ]
+    /// クロージャが深さを足す呼び出し(中が走るかを決める・自分の行を持つ。DR-274)。上の2つと合わせて、ブロックを受ける DSL の公開関数を
+    /// 全部どれか1つに分類する(`DSLBlockCallClassificationTests` が FTDSL を走査して漏れと重複を落とす = 新しいブロックのコマンドは扱いを
+    /// 決めてから足す)。`depth(of:)` は上の2つ以外を全部 +1 するので、この集合は分類の表として持つ
+    static let indentingBlockCalls: Set<String> = [
+        "ifCanSelect", "ifElse", "ios", "android", "repeatWhileCanSelect", "doUntilTrue", "group", "procedure",
+        "hold", "gesture", "withRunLock",
+    ]
 
     static func depth(of item: CodeBlockItemSyntax) -> Int {
         var depth = 0

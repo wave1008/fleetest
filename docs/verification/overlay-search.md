@@ -1,0 +1,27 @@
+# 検証: 前面の覆いと探索の払い(形の表)
+
+| 種別 | 範囲 | 読む場面 | 扱わないこと |
+|---|---|---|---|
+| 台帳 | 前面にダイアログ・シート・メニューがあるときの `scroll:` 付きの探索(`tap` / `exist` / `notExist` / `scrollTo`)が、どの形で誰に守られ、何で確かめたか | 探索の払い・モーダルの関所・覆いの断りを足す/直すとき・探索の周の重点を決めるとき | 関所の仕組みそのもの(→ docs/commands.md の探索の段落・各型の doc) |
+
+**この表を埋めずに覆いの関所を閉じない**。12/04〜12/06 に iOS の in-app の申告だけで関所(背面の容器に届くかを聞いて外す仕組み)を作り込んだ結果、Android のダイアログ
+(払いがダイアログを閉じて裏のタブを押す誤った成功 = 2026-12-06 の探索)・横向きのシート・暗幕が抜けていた。関所を足す・直すときは
+全部の行について効くか効かないかを書き、効かない欄には OI を名指す。
+
+- 欄の値は次のどれか(`vscode-fleetest/test/overlaySearchMatrix.test.mjs` が行・列の揃いと参照の実在を落とす):
+  - `replay:<id>` = `Scripts/replay-cases/` の再生ケース(MCP で撃つ = iOS は XCUITest の経路。`ft_batch` の DSL の行も通る)
+  - `e2e:<パス>` = シナリオのファイル(`_disabled/` は陽性対照 = 落ちるのが正しい形)
+  - `OI-<n>` = 台帳(open-issues.md・open-issues-deferred.md)の項目(未対処・据え置きの形)
+  - `未確認` = 誰も確かめていない形。**探索の周はこの欄を毎回突く**(手引きの常設の重点)
+- 1つの欄に複数を `・` で並べてよい。どのモードの証拠かは欄の中に括弧で書く
+
+| 覆いの形 | 向き | iOS | Android |
+|---|---|---|---|
+| アプリのダイアログ | 縦 | replay:r-oi487-modal-outside-scroll-start(CMP)・replay:r60-imax-F5(入力つき) | replay:r-dialog-scroll-search-android |
+| アプリのダイアログ | 横 | 未確認 | 未確認 |
+| 背面を操作できる半分のシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/90_半分のシートの裏の行.swift(inapp-boost)・replay:oi170-cmp-sheet-ios | replay:r-oi195-half-sheet・e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift・OI-58 |
+| 背面を操作できる半分のシート | 横 | 未確認 | OI-58 |
+| 暗幕つきのモーダルのシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/91_はみ出すシートの見切れた行.swift(inapp-boost) | 未確認 |
+| 暗幕つきのモーダルのシート | 横 | 未確認 | OI-565 |
+| メニュー・ポップアップ | 縦 | 未確認 | OI-434 |
+| メニュー・ポップアップ | 横 | 未確認 | replay:oi502 |

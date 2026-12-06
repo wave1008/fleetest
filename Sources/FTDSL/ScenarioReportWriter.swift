@@ -104,6 +104,7 @@ public enum ScenarioReportWriter {
             md += "\n"
 
             var section: String? = "(uncategorized)"
+            var previousDepth = -1  // 直前に出した項目の段(見出し・画像の後は -1 = 次の項目は段 0 まで)
             for step in scene.steps {
                 // procedure の中のステップは畳む(Shirates の procedure = describe + silent)。失敗・判定不能・
                 // フォールバック通過・自己修復と screenshot() の画像は畳まない(原因・セレクタの直し方・利用者が
@@ -117,14 +118,20 @@ public enum ScenarioReportWriter {
                 if step.section != section {
                     section = step.section
                     if let section { md += gapBeforeHeading(md) + "### \(section)\n" } else { md += "\n" }
+                    previousDepth = -1
                 }
-                md += line(for: step, language: lang)
+                let depth = nestedDepth(step.depth, after: previousDepth)
+                let text = line(for: step, language: lang, depth: depth)
+                // 失敗の行の下は理由の子の項目 = 次の項目を同じ段より深くしない(理由の続きに見せない)
+                if !text.isEmpty { previousDepth = { if case .failed = step.status { return depth - 1 }; return depth }() }
+                md += text
                 if let data = step.screenshotData {
                     let stem = step.screenshotLabel ?? "screenshot"
                     let stemNoExt = stem.hasSuffix(".png") ? String(stem.dropLast(4)) : stem
                     let imageName = "\(baseName)-scene\(scene.number)-step\(step.index)-\(slug(stemNoExt)).png"
                     screenshots.append((imageName, data))
                     md += "<a href=\"\(imageName)\"><img src=\"\(imageName)\" width=\"320\"/></a>\n\n"
+                    previousDepth = -1
                 }
             }
 
@@ -293,7 +300,7 @@ public enum ScenarioReportWriter {
     static func gapBeforeHeading(_ md: String) -> String {
         if md.isEmpty || md.hasSuffix("\n\n") { return "" }
         let last = md.dropLast().split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-        return last.drop(while: { $0 == " " }).hasPrefix("- ") || last.hasPrefix("#") ? "" : "\n"
+        return ReportListItem.isItem(last) || last.hasPrefix("#") ? "" : "\n"
     }
 
     static func sceneMark(_ scene: SceneRecordData, language: ReportLanguage) -> String? {
@@ -302,18 +309,38 @@ public enum ScenarioReportWriter {
     }
 
     /// ブロックの入れ子(DSLStepRecord.depth)は Markdown の入れ子の箇条書き(1段2字)で出す = 直前の浅い行の子になる
-    static func line(for step: DSLStepRecord, language: ReportLanguage) -> String {
+    /// `depth` = 出す段(既定は記録の段。本文を書くときは `nestedDepth` で直前の項目から詰めた段)
+    static func line(for step: DSLStepRecord, language: ReportLanguage, depth: Int? = nil) -> String {
         let text = flatLine(for: step, language: language)
-        guard step.depth > 0, !text.isEmpty else { return text }
-        let nested = String(repeating: "  ", count: step.depth)
+        let depth = depth ?? step.depth
+        guard depth > 0, !text.isEmpty else { return text }
+        let nested = String(repeating: "  ", count: depth)
         return text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.isEmpty ? "" : nested + $0 }.joined(separator: "\n")
     }
 
+    /// 失敗の理由を、行ごとに1段深い子の項目にする(各行は `markdownLiteral` を通す。1項目へ潰すと候補の一覧・対処文が読めない)
+    static func markdownSubItems(_ text: String) -> String {
+        let lines = text.split(whereSeparator: \.isNewline)
+        guard !lines.isEmpty else { return "  - \n" }
+        return lines.map { "  - \(markdownLiteral(String($0)))\n" }.joined()
+    }
+
+    /// Markdown の入れ子の箇条書きは直前の項目より1段深くまで(2段以上深い字下げは段落の続き・コードの段になる)。自分の行を持たない
+    /// ブロック(Swift の if / for)が重なると記録の段は飛ぶので、直前に出した項目の段 + 1 で詰める(見出し・画像の後は段 0 から)
+    static func nestedDepth(_ depth: Int, after previous: Int) -> Int {
+        min(depth, previous + 1)
+    }
+
+    /// いちばん外の procedure の締めか。締めは名前の行の続きとして記録されるが、レポートは中のステップを畳む(insideProcedure)ので、
+    /// 締めを畳まずに名前の1行として出す(group の中の procedure の締めは group の名前の続き = 畳む。外の名前の前置きが無いのがいちばん外)
+    static func isOutermostProcedureClosing(_ step: DSLStepRecord) -> Bool {
+        // 外の group の名前の前置き(`[G] `)が無い = いちばん外。名前を比べない(コメントの名前は伏せ字を通っている)
+        step.command == "procedure" && step.description.hasPrefix("procedure ")
+    }
+
     private static func flatLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
-        // いちばん外の procedure の締めは畳まない: レポートは中のステップを畳む(insideProcedure)ので、締めが名前の1行になる
-        // (group の中の procedure の締めは group の名前の続き = 畳む。description に外の名前の前置きが無いのがいちばん外)
-        if !(step.command == "procedure" && step.comment.map { step.description == "procedure \"\($0)\"" } == true),
+        if !isOutermostProcedureClosing(step),
            StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
         let location = step.file.isEmpty ? "" : " (\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
         // 所要時間と番号は出さない(ユーザー決定。所要は結果 JSON の timeline に残る)。応答の計測値だけ出し、その行には
@@ -334,7 +361,7 @@ public enum ScenarioReportWriter {
         case .healed(let locator):
             return "- \(text) → " + language.pick("self-healed: ", "自己修復: ") + "\(markdownLiteral(locator.summary))\(location) 🔧\(duration)\n"
         case .failed(let reason):
-            return "- \(text)\(location) ❌\(duration)\n  - \(markdownLiteral(reason))\n"
+            return "- \(text)\(location) ❌\(duration)\n" + markdownSubItems(reason)
         case .skipped(let reason):
             // 理由はステップの実行が作った文(CLI と共有の英語)のまま
             return "- \(text) " + language.pick("(skipped: \(markdownLiteral(reason)))", "(スキップ: \(markdownLiteral(reason)))") + " ⚠️\(duration)\n"
@@ -347,7 +374,9 @@ public enum ScenarioReportWriter {
     /// 項目の頭で見出し・入れ子の箇条書き・引用・番号付きの箇条書きになる記号だけを `\` で外す(`_` は語の中では強調にならず id を読みにくくするだけなので外さない)
     static func markdownLiteral(_ text: String) -> String {
         var out = ""
+        // 改行は空白に(項目の中で改行すると次の片が別の項目・見出しになり、応答時間の目印も別の片へ落ちる)
         for ch in text {
+            if ch.isNewline { out.append(" "); continue }
             if "\\`*<>[]~&".contains(ch) { out.append("\\") }
             out.append(ch)
         }

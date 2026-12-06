@@ -52,6 +52,7 @@
 | [verification/judgment.md](verification/judgment.md) | 手順 | flake・性能を判定するとき・A/B を取るとき・残件の検証を見積もるとき |
 | [verification/testing.md](verification/testing.md) | 手順 | 検知やテストを足すとき・原因を調べるとき |
 | [verification/operations.md](verification/operations.md) | 手順 | E2E・実機・録画の検証を回すとき |
+| [verification/overlay-search.md](verification/overlay-search.md) | 台帳 | 前面の覆いと探索の払いの関所を足す/直すとき・探索の周の重点を決めるとき(形 × 向き × OS の表) |
 | [performance-tuning/README.md](performance-tuning/README.md) | 索引 | 性能の節を探すとき |
 | [performance-tuning/guide.md](performance-tuning/guide.md) | 手順 | 速さに手を入れる前(不採用の施策を先に読む) |
 | [performance-tuning/breakdown-1.md](performance-tuning/breakdown-1.md) | 手順 | 特定の操作の所要に手を入れる前(時間の内訳の前半) |

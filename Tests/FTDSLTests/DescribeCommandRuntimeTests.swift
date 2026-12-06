@@ -158,6 +158,16 @@ extension DescribeCommandRuntimeTests {
         XCTAssertEqual(steps.map(\.comment), ["まとまり", "まとまり", "外のステップのコメント"])
     }
 
+    /// 説明は1行にそろえる(改行は空白)・空の説明は置かない(コマンドのまま出す)
+    func testDescribeCommandIsOneLineAndAnEmptyOneIsIgnored() {
+        let steps = run {
+            describeCommand("1行目\n2行目"); "a".thisIs("a")
+            describeCommand("  "); "b".thisIs("b")
+        }
+        XCTAssertEqual(steps.map(\.comment), ["1行目 2行目", nil])
+        XCTAssertEqual(steps.map(\.command), ["thisIs", "thisIs"])
+    }
+
     func testDescribeCommandAtTheEndOfAProcedureIsNotUsedForItsClosingStep() {
         let steps = run {
             procedure("手順") {

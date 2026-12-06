@@ -44,7 +44,10 @@ extension FTDriveCore {
     /// `describeCommand`(DR-273)。前の説明がまだ使われていなければ先に1行で出す
     func setPendingDescription(_ text: String, file: String, line: Int) {
         flushPendingDescription()
-        withState { _stepDisplay.pending = (text, file, line) }
+        // 改行は空白に(実行ログの1行・レポートの1項目を割らない)・空の説明は置かない(コマンドのまま出す = 空の行を出さない)
+        let oneLine = String(text.map { $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
+        guard !oneLine.isEmpty else { return }
+        withState { _stepDisplay.pending = (oneLine, file, line) }
     }
 
     /// 使われなかった describeCommand を、説明だけの1行(コマンド `describeCommand`。実行ログ・レポートは ✅ を付けない)として記録する。

@@ -1,5 +1,31 @@
 import Foundation
 
+/// 探索1回の関所の控え(`StepExecutor.modalGateOnce`)。`checked` = 評価を済ませた(iOS は最初の読み・Android は固めたか断った)。
+/// `dialogClearedTree` = Android で窓の行を引いて何もしないと出たときの木の指紋(前面の窓の枠と要素の id・ラベル・枠): 同じ木のうちは
+/// 引き直さない(払いのたびに adb を払わない)・木が変われば引き直す(開く途中だったダイアログ・後から出たダイアログ。窓の枠は開く途中から
+/// 同じなので枠だけでは見分けられない)
+struct ModalGateState {
+    var checked = false
+    var dialogClearedTree: Int?
+
+    static func treeSignature(_ snapshot: SnapshotResponse) -> Int {
+        var hasher = Hasher()
+        // 関所(`ScrollStartCover.ownDialogSearchGate`)が読む欄を全部入れる
+        hasher.combine(snapshot.activeWindowFrame.map { [$0.x, $0.y, $0.width, $0.height] })
+        hasher.combine([snapshot.screen.x, snapshot.screen.y, snapshot.screen.width, snapshot.screen.height])
+        hasher.combine(KeyboardWait.isShown(snapshot))
+        for element in snapshot.elements {
+            hasher.combine(element.identifier)
+            hasher.combine(element.label)
+            hasher.combine([element.frame.x, element.frame.y, element.frame.width, element.frame.height])
+            hasher.combine(element.inOverlayWindow)
+            hasher.combine(element.scrollable)
+            hasher.combine(element.scrollAxis)
+        }
+        return hasher.finalize()
+    }
+}
+
 extension StepExecutor {
     /// 探索の始めにモーダルが開いていた回(`modalAtSearchStart`)の節目の木のモーダルの申告を `modal-watch` に残す(閉じた事実の材料)。
     /// 足跡は上限(`StepTraceLimits.maxEntries`)で古いものから捨てるので、毎回の読みでは残さない = 閉じたと読んだ回と救済の直前だけ
@@ -98,20 +124,22 @@ extension StepExecutor {
     /// 聞いた容器の中の払いへ替える
     /// `searchSwipe` = この後に撃つのが探索の既定の払い(見つからない経路)か。Android の関所(`ownDialogSearchGate`)はその払いの始点を
     /// 見るので、容器の中で撃つ見切れ・縁の寄せの経路では評価しない(印も立てない = 後の見つからない経路で評価する)
-    func modalGateOnce(_ checked: inout Bool, firstRead: Bool, _ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep,
+    func modalGateOnce(_ state: inout ModalGateState, firstRead: Bool, _ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep,
                        vertical: Bool, viaXCUITest: Bool, hintJumps: Int, swipes: Int, searchSwipe: Bool = false) async throws -> ScrollSearchResult? {
-        // Android は最初の読みに限らず、固めるか断るまで払いの前に毎回見る(見切れ・縁の寄せの経路を先に通った探索・開く途中だった
-        // ダイアログ)。adb を払うのは木の幾何で始点が浮いた窓の外と言えた回だけ
+        // Android は最初の読みに限らない(見切れ・縁の寄せの経路を先に通った探索も、後の払いの前に見る)
         if isAndroid {
-            guard searchSwipe, !checked else { return nil }
+            guard searchSwipe, !state.checked else { return nil }
+            if let cleared = state.dialogClearedTree, cleared == ModalGateState.treeSignature(snapshot) { return nil }
+            var queried = false
             let before = searchStep.scrollFrameRect
             let refusal = await ownDialogSearchGate(snapshot, step: step, searchStep: &searchStep, vertical: vertical, viaXCUITest: viaXCUITest,
-                                                    hintJumps: hintJumps, swipes: swipes)
-            if refusal != nil || searchStep.scrollFrameRect != before { checked = true }
+                                                    hintJumps: hintJumps, swipes: swipes, queried: &queried)
+            if refusal != nil || searchStep.scrollFrameRect != before { state.checked = true }
+            else if queried { state.dialogClearedTree = ModalGateState.treeSignature(snapshot) }
             return refusal
         }
-        guard firstRead, !checked else { return nil }
-        checked = true
+        guard firstRead, !state.checked else { return nil }
+        state.checked = true
         return try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
                                           viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
     }
@@ -119,8 +147,9 @@ extension StepExecutor {
     /// Android の探索の入口の関所: 枠なしの払いの始点が前面のアプリ自身のダイアログの窓の外なら、払わない(払いが窓を閉じて裏の要素を押す)。
     /// 判定は `ScrollStartCover.ownDialogSearchGate`(`scroll:` 無しの断り `ownDialogHint` と同じ窓の行)。名指しの容器(利用者の `scrollFrame:`)
     /// がある探索・窓の行を引けない構成(`foregroundWindowLines` が無い)は何もしない。adb を払うのは木の幾何で窓の外と言えた回だけ
+    /// `queried` = 窓の行を引いた(adb を払った)か
     func ownDialogSearchGate(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
-                             viaXCUITest: Bool, hintJumps: Int, swipes: Int) async -> ScrollSearchResult? {
+                             viaXCUITest: Bool, hintJumps: Int, swipes: Int, queried: inout Bool) async -> ScrollSearchResult? {
         // 向きの無い探索も既定の上向きで払う(StepExecutor+ScrollSearch の `?? .up`)= 同じ払いを見る
         guard searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil,
               dialogSearchGateWindowLines != nil || foregroundWindowLines != nil else { return nil }
@@ -128,6 +157,7 @@ extension StepExecutor {
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .search, screen: snapshot.screen)
         guard ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true),
               let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID) else { return nil }
+        queried = true
         // 枠の外の触れも受けるアプリ自身のダイアログの行だけ(`scroll:` 無しの断り `ownDialogHint` が名指す窓)
         let own = Self.windowLinesLandedOn(lines, point: nil).filter { $0.hasSuffix(Self.ownDialogWindowMarker) }
         let gate = ScrollStartCover.ownDialogSearchGate(in: snapshot, ownWindows: own, at: start, vertical: vertical)
