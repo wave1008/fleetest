@@ -7,7 +7,7 @@
 
 import { sceneFinishedMarkLabel } from "./runReducer";
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
+import { depthIndent, foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
 import { dispatchWaitingLine, localDevicesWaitingLine, overallLaneName, tLane } from "./i18n/strings/lane";
 import type { RunEvent, WorkerInfo } from "./model";
 
@@ -391,7 +391,7 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
       const source = event.file && event.line !== undefined && event.line > 0 ? { file: event.file, line: event.line } : undefined;
       const actions = stepLogLines(event, "  ").flatMap((text) => pushLine(state, laneIdOf(event), text, source));
       if (event.detail) {
-        actions.push(...pushLine(state, laneIdOf(event), `     ${event.detail}`, source));
+        actions.push(...pushLine(state, laneIdOf(event), `     ${depthIndent(event)}${event.detail}`, source));
       }
       return actions;
     }

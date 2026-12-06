@@ -23,16 +23,24 @@ export const STATUS_MARK: Record<string, string> = {
   inconclusive: "❓",
 };
 
+/** ブロックの入れ子(記録の `depth`)の字下げ。1段2字(Swift の StepLogLayout.lines と同じ)。detail の行も同じだけ下げる */
+export function depthIndent(event: { readonly depth?: unknown }): string {
+  return "  ".repeat(typeof event.depth === "number" && event.depth > 0 ? Math.floor(event.depth) : 0);
+}
+
 /**
  * 実行ログのステップの行(detail の行は呼び手が足す)。見出し・✅・字下げの規則は Swift の `StepLogLayout`
  * (Sources/FTCore/ScenarioEvent.swift)と同じ(detail の置き方と未知の status の印は各経路の既存のまま):
  * 節の初め(記録の `startsSection`)に section 名だけの見出しを1行出し、ステップは見出しより1段深く番号を付けずに出し、印を行末に置く。
+ * ブロックの入れ子(記録の `depth`)は1段2字で字下げする。
  * **✅ は expectation の成功だけ**(前提・操作の成功は印を付けない。ユーザー決定)。失敗・スキップ等の印は節を問わず付ける
  */
 export function stepLogLines(
   event: {
     readonly section?: string;
+    readonly command?: string;
     readonly startsSection?: boolean;
+    readonly depth?: number;
     readonly comment?: string;
     readonly description?: string;
     readonly status: string;
@@ -44,8 +52,10 @@ export function stepLogLines(
     lines.push(`${indent}${event.section}`);
   }
   const passed = event.status === "passed" || event.status === "passedViaFallback";
-  const mark = passed ? (event.section === "expectation" ? STATUS_MARK.passed : undefined) : (STATUS_MARK[event.status] ?? "•");
+  // describeCommand だけの行(DR-273)は検証ではないので ✅ を付けない(StepLogLayout.marksPassedStep と同じ)
+  const mark = passed ? (event.section === "expectation" && event.command !== "describeCommand" ? STATUS_MARK.passed : undefined) : (STATUS_MARK[event.status] ?? "•");
   // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
-  lines.push(`${indent}  ${event.comment ?? event.description ?? ""}${mark ? ` ${mark}` : ""}`);
+  const nested = depthIndent(event);
+  lines.push(`${indent}  ${nested}${event.comment ?? event.description ?? ""}${mark ? ` ${mark}` : ""}`);
   return lines;
 }

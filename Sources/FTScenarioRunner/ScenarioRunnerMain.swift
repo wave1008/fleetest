@@ -708,7 +708,8 @@ struct RunScenario: AsyncParsableCommand {
                                     device: "\(runPlatform):\(serial ?? String(port))")
         }
         core.variantName = variant
-        core.stepComments = testClass.stepComments
+        core.describeCommands = testClass.describeCommands
+        core.sharedDescribeCommands = ScenarioDiscovery.allDescribeCommands()
         core.redactAccountValues = redactAccountValues
         core.hostLoadPacing = runHostLoadPacing
         core.actionCounter = actionCounter

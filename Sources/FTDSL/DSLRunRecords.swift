@@ -13,6 +13,8 @@ public struct DSLStepRecord: Sendable {
     public let comment: String?
     /// ScenarioEvent.continuesLine と同じ値(成功ならレポートは前の行に畳む)
     public let continuesLine: Bool
+    /// ScenarioEvent.depth と同じ値(ブロックの入れ子の深さ。レポートの字下げ)
+    public let depth: Int
     public let status: StepResult.Status
     public let file: String
     public let line: Int
@@ -27,17 +29,20 @@ public struct DSLStepRecord: Sendable {
     public let insideProcedure: Bool
     /// 応答時間計測の記録(計測モードの計測ステップだけ)。t2 は次の計測ステップで後から入る(`applyingReadyUpdate`)
     public var response: ResponseMeasurementRecord?
+    /// ステップのコマンド名(ScenarioEvent.command と同じ値)。`describeCommand` だけの行に ✅ を付けない判定(StepLogLayout.marksPassedStep)が読む
+    public let command: String?
 
-    public init(index: Int, section: String?, description: String, comment: String? = nil, continuesLine: Bool = false,
+    public init(index: Int, section: String?, description: String, comment: String? = nil, continuesLine: Bool = false, depth: Int = 0,
                 status: StepResult.Status,
                 file: String, line: Int, durationMs: Int? = nil,
                 screenshotData: Data? = nil, screenshotLabel: String? = nil, insideProcedure: Bool = false,
-                response: ResponseMeasurementRecord? = nil) {
+                response: ResponseMeasurementRecord? = nil, command: String? = nil) {
         self.index = index
         self.section = section
         self.description = description
         self.comment = comment
         self.continuesLine = continuesLine
+        self.depth = depth
         self.status = status
         self.file = file
         self.line = line
@@ -46,6 +51,7 @@ public struct DSLStepRecord: Sendable {
         self.screenshotLabel = screenshotLabel
         self.insideProcedure = insideProcedure
         self.response = response
+        self.command = command
     }
 }
 

@@ -54,6 +54,10 @@ public struct ScenarioEvent: Codable, Sendable {
     /// (group は名前の1行にまとめる。comment は group の名前)。false はキーごと省く。
     /// 画面はコメントで出すとき、成功(passed)のこの行を前の行に畳む(`foldsIntoPreviousLine`)。記録は全部残す(DR-22)
     public var continuesLine: Bool?
+    /// kind == step。ステップの行のブロックの入れ子の深さ(Swift の if / for 等の本体と、呼び出しに渡したクロージャ = ifCanSelect 等。
+    /// scene・節のクロージャで 0 に戻る。group の中はいちばん外の group を呼んだ行の深さ)。人が読む実行ログ・レポートは1段2字で字下げする
+    /// (`StepLogLayout`)。数え方は FTDSLMacros の DescribeCommandCollector.depths。0 はキーごと省く
+    public var depth: Int?
     /// kind == step。**group の中のステップだけ**: いちばん外の group の名前(このとき comment も同じ名前 = 実行ログの1行)と、
     /// ステップ自身のソースコメント(無ければ省く)。ステップごとの一覧(`fleetest api steps`)が読む。group の外では両方省く
     public var group: String?
@@ -263,8 +267,9 @@ public enum StepLineFolding {
 public enum StepLogLayout {
     /// 成功したステップに ✅ を付ける節か(expectation だけ)。実行ログ(`lines`)と Markdown レポート(FTDSL の
     /// ScenarioReportWriter)が共有する。拡張の stepDisplayText.ts も同じ規則
-    public static func marksPassedStep(section: String?) -> Bool {
-        section == "expectation"
+    /// `describeCommand` だけの行(直後のステップに当たらなかった説明。DR-273)は検証ではないので付けない
+    public static func marksPassedStep(section: String?, command: String?) -> Bool {
+        section == "expectation" && command != "describeCommand"
     }
 
     public static func commandLines(indent: String, index: Int, section: String?, text: String,
@@ -287,13 +292,15 @@ public enum StepLogLayout {
     }
 
     /// detail: passedViaFallback / healed / failed / inconclusive / skipped の文言。trailer: 文の直後に足す文字列(所要時間等)
-    public static func lines(indent: String, section: String?, startsSection: Bool,
+    /// depth: ブロックの入れ子の深さ(ScenarioEvent.depth)。1段2字でステップの行と失敗の理由の行を字下げする
+    public static func lines(indent: String, section: String?, command: String?, startsSection: Bool, depth: Int = 0,
                              text: String, status: String?, detail: String?, trailer: String = "") -> [String] {
         var lines: [String] = []
         if startsSection, let section { lines.append("\(indent)\(section)") }
+        let nested = String(repeating: "  ", count: max(0, depth))
         // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
-        let head = "\(indent)  \(text)"
-        let check = marksPassedStep(section: section) ? " ✅" : ""
+        let head = "\(indent)  \(nested)\(text)"
+        let check = marksPassedStep(section: section, command: command) ? " ✅" : ""
         switch status {
         case "passed":
             lines.append("\(head)\(trailer)\(check)")
@@ -303,7 +310,7 @@ public enum StepLogLayout {
             lines.append("\(head) → \(detail ?? "")\(trailer) 🔧")
         case "failed":
             lines.append("\(head)\(trailer) ❌")
-            lines.append("\(indent)     \(detail ?? "")")
+            lines.append("\(indent)     \(nested)\(detail ?? "")")
         case "inconclusive":
             lines.append("\(head) (inconclusive: \(detail ?? ""))\(trailer) ❓")
         default:

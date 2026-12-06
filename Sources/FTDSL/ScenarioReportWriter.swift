@@ -7,7 +7,7 @@ import Foundation
 import FTCore
 
 /// レポートの言語。DSL がステップのコマンドから作る説明(StepDescription.describe。ステップ一覧の「説明」列と同じ文)のうち、
-/// 日本語の文(「〜が表示されていること」「〜をタップする」)が1つでもあれば日本語(ユーザー決定 2026-12-06)。説明を作れない
+/// 日本語の文(「〜が表示されていること」「〜をタップする」)が1つでもあれば日本語(ユーザー決定)。説明を作れない
 /// ステップ(group・procedure・未知のコマンド)は見ない。説明が1つも無ければ英語
 public enum ReportLanguage: Sendable, Equatable {
     case english, japanese
@@ -301,7 +301,16 @@ public enum ScenarioReportWriter {
         return scene.isSkipped ? language.pick("⚠️ skipped", "⚠️ スキップ") : nil
     }
 
+    /// ブロックの入れ子(DSLStepRecord.depth)は Markdown の入れ子の箇条書き(1段2字)で出す = 直前の浅い行の子になる
     static func line(for step: DSLStepRecord, language: ReportLanguage) -> String {
+        let text = flatLine(for: step, language: language)
+        guard step.depth > 0, !text.isEmpty else { return text }
+        let nested = String(repeating: "  ", count: step.depth)
+        return text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.isEmpty ? "" : nested + $0 }.joined(separator: "\n")
+    }
+
+    private static func flatLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
         if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
         let location = step.file.isEmpty ? "" : " (\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
         // 所要時間と番号は出さない(ユーザー決定。所要は結果 JSON の timeline に残る)。応答の計測値だけ出し、その行には
@@ -312,7 +321,7 @@ public enum ScenarioReportWriter {
         let text = step.comment ?? step.description
         // 印は文の後ろ(実行ログと同じ。ユーザー決定)。応答の計測値と目印はその後 = 最初のフレームを後から足す位置を変えない。
         // 成功の ✅ は expectation だけ(実行ログと同じ規則)。失敗・スキップ等の印は節を問わず付ける
-        let pass = StepLogLayout.marksPassedStep(section: step.section) ? " ✅" : ""
+        let pass = StepLogLayout.marksPassedStep(section: step.section, command: step.command) ? " ✅" : ""
         switch step.status {
         case .passed:
             return "- \(text)\(pass)\(duration)\n"

@@ -16,5 +16,6 @@ struct FTDSLPlugin: CompilerPlugin {
         RequiresDeviceMacro.self,
         ExcludesDeviceMacro.self,
         RunHooksMacro.self,
+        DescribeCommandsMacro.self,
     ]
 }

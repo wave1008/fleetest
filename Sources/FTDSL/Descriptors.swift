@@ -74,7 +74,7 @@ public struct FTTestClassDescriptor {
     /// @RunOnSingleMachine / @RunOnSingleDevice / @RunInOrder(マクロ生成。無ければ nil)
     public let placement: ClassPlacement?
     /// ステップの直前・行末に書いたソースコメント(マクロ生成。無ければ nil)。実行ログの表示に使う
-    public let stepComments: FTStepComments?
+    public let describeCommands: FTDescribeCommands?
 
     public init(className: String, platform: String? = nil,
                 scenarios: [FTScenarioDescriptor],
@@ -82,7 +82,7 @@ public struct FTTestClassDescriptor {
                 hasBeforeAll: Bool = false,
                 afterAll: (@Sendable () -> Void)? = nil,
                 placement: ClassPlacement? = nil,
-                stepComments: FTStepComments? = nil) {
+                describeCommands: FTDescribeCommands? = nil) {
         self.className = className
         self.platform = platform
         self.scenarios = scenarios
@@ -90,7 +90,7 @@ public struct FTTestClassDescriptor {
         self.hasBeforeAll = hasBeforeAll
         self.afterAll = afterAll
         self.placement = placement
-        self.stepComments = stepComments
+        self.describeCommands = describeCommands
     }
 
     /// 子の `list --json` が親へ渡す1クラス分の行(親は `ScenarioHost.list` でこれを decode する)
@@ -109,14 +109,17 @@ public struct FTTestClassDescriptor {
 /// クラスのソースファイルの「行番号 → コメント」(@TestClass マクロがコンパイル時にクラス本体のコメントから作る)。
 /// 行番号はステップの呼び出し位置(`#line`)と同じ数え方 = 文の先頭トークンの行。
 /// `file` はマクロ展開位置の `#filePath` 相当。ステップの file とは FTDriveCore.recordStep が同じ相対化を通して比べる
-/// (クラスの外 = 別ファイルの extension・共通関数のステップは引けない = コマンドのまま表示)
-public struct FTStepComments: Sendable {
+/// (クラスの外 = 別ファイルの extension・共通関数のステップは、`@DescribeCommands` を付けたものだけ引ける。DR-273)
+/// `depthByLine`: 行番号 → ブロックの入れ子の深さ(実行ログ・レポートの字下げ。0 の行は載らない。数え方は DescribeCommandCollector.depths)
+public struct FTDescribeCommands: Sendable {
     public let file: String
     public let byLine: [Int: String]
+    public let depthByLine: [Int: Int]
 
-    public init(file: String, byLine: [Int: String]) {
+    public init(file: String, byLine: [Int: String], depthByLine: [Int: Int] = [:]) {
         self.file = file
         self.byLine = byLine
+        self.depthByLine = depthByLine
     }
 }
 
@@ -153,6 +156,14 @@ public struct FTRunHooksDescriptor {
 /// @RunHooks が生成する conformance。手書きでの適合も可能(マクロはこの糖衣)
 public protocol FTRunHooksDefinition {
     static var ftRunHooksDescriptor: FTRunHooksDescriptor { get }
+}
+
+/// objc ランタイム発見用の基底クラス。`@DescribeCommands` が付けた関数・extension ごとに1つ派生を生成する(DR-273)。
+/// `FTScenarioRegistration` とは別の基底 = シナリオの一覧には載らない
+open class FTDescribeCommandsRegistration: NSObject {
+    open class var describeCommands: FTDescribeCommands {
+        fatalError("override FTDescribeCommandsRegistration.describeCommands")
+    }
 }
 
 /// objc ランタイム発見用の基底クラス。@RunHooks が __FTRunHooksReg_<クラス名> サブクラスを生成する。
@@ -199,6 +210,13 @@ public enum ScenarioDiscovery {
         subclasses(of: FTRunHooksRegistration.self)
             .compactMap { ($0 as? FTRunHooksRegistration.Type)?.descriptor }
             .sorted { $0.className < $1.className }
+    }
+
+    /// `@DescribeCommands` の表(ファイルの順)。`@TestClass` の表とは別にランタイムが合わせて引く
+    public static func allDescribeCommands() -> [FTDescribeCommands] {
+        subclasses(of: FTDescribeCommandsRegistration.self)
+            .compactMap { ($0 as? FTDescribeCommandsRegistration.Type)?.describeCommands }
+            .sorted { $0.file < $1.file }
     }
 
     /// ID(クラス名.メソッド名)でシナリオを探す。クラス名のみでシナリオが 1 つならそれを返す

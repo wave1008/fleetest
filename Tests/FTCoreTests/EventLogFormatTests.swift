@@ -149,7 +149,7 @@ final class EventLogFormatTests: XCTestCase {
                        [##"      exist "#screen_home" ✅"##])
     }
 
-    func testRunLogFormatterShowsTheStepComment() {
+    func testRunLogFormatterShowsTheComment() {
         let step = StepResult(index: 7, description: ##"exist "#btn_add_to_cart""##, status: .passed,
                               section: "expectation", comment: "カートに追加ボタンが表示されていること")
         XCTAssertEqual(RunLogFormatter.lines(for: step),
@@ -166,7 +166,7 @@ final class EventLogFormatTests: XCTestCase {
         }
         XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.comment = comment"))
         XCTAssertTrue(try read("Sources/FTScenarioRunner/ScenarioRunnerMain.swift")
-            .contains("core.stepComments = testClass.stepComments"))
+            .contains("core.describeCommands = testClass.describeCommands"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("comment: event.comment,"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.comment = result.comment"))
         XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.continuesLine = continuesLine ? true : nil"))
@@ -298,6 +298,41 @@ final class EventLogFormatTests: XCTestCase {
         XCTAssertTrue(runtime.contains("if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("startsSection: event.startsSection,"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.startsSection = result.startsSection"))
+    }
+
+    /// ブロックの入れ子(depth)は1段2字で、ステップの行と失敗の理由の行を字下げする。3つの経路(子の出力・並列の再構築・events の整形)が同じ
+    func testDepthIndentsTheStepAndItsFailureDetail() {
+        var e = ScenarioEvent(kind: "step")
+        e.index = 3; e.section = "action"; e.comment = "中のステップ"; e.description = "tap"; e.status = "failed"; e.detail = "d"
+        e.depth = 2
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true),
+                       ["          中のステップ ❌", "             d"])
+        let result = StepResult(index: 3, description: "tap", status: .passed, section: "action", comment: "中", depth: 1)
+        XCTAssertEqual(RunLogFormatter.lines(for: result), ["      中"])
+        let raw = line(##"{"kind":"step","index":2,"section":"action","depth":1,"description":"tap","status":"passed","durationMs":5}"##)
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123         tap (5ms)"])
+    }
+
+    /// describeCommand だけの行(DR-273)は検証ではないので、expectation の中でも ✅ を付けない(普通のステップには付く)
+    func testDescribeCommandOnlyLineHasNoCheckMark() {
+        var e = ScenarioEvent(kind: "step")
+        e.index = 4; e.section = "expectation"; e.comment = "説明だけ"; e.description = "describeCommand \"説明だけ\""
+        e.status = "passed"; e.command = "describeCommand"
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["      説明だけ"])
+        e.command = "exist"
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["      説明だけ ✅"])
+    }
+
+    /// 子が depth を書き、親の StepResult と並列経路の NDJSON 再構築が写す(型の効かない継ぎ目)
+    func testCarrierSitesWriteDepth() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        }
+        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.depth = depth == 0 ? nil : depth"))
+        XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("depth: event.depth,"))
+        XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.depth = result.depth"))
     }
 
     // MARK: - シナリオ開始の見出し(ScenarioHeaderLayout)

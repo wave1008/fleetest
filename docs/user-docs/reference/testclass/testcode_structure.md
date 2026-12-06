@@ -110,16 +110,76 @@ action {
 
 - The `//` lines directly above the step, with no blank line in between, are used (several lines are joined into one).
   If there are none, a comment at the end of the same line is used
+- Write notes that should not appear in the run log (design reasons, history) as `/* */`. A `/* */` comment is never shown and
+  stops the lookup upward, so a note placed above the step's `//` line stays out of the display even without a blank line.
+  Placed below the `//` line (between it and the step), it hides the `//` comment and the step is shown as the command
 - For calls chained on one line (such as `select("#result").textIs("OK")`), the second and later steps are folded into
   the previous line when they pass, so the line appears once. A failing one is still shown. Repeating the same command
   in a one-line loop is not folded
 - The steps inside `group("name") { }` are shown as one line with the group's name (`Reset the result`). Comments
   inside the group are not used. If a step inside fails, the group's line ends with ❌ and the failure reason follows
   (nested groups are grouped under the outermost name)
-- **Current limitation**: only steps written inside the `@TestClass` class get a comment. Steps inside an extension in another file or in a shared
-  function are shown as the command
+- Steps inside a block are indented one level per block (the scenario report shows them as a nested list). Counted are
+  the insides of Swift `if` / `for` / `while` / `switch` / `do` and the like, and blocks passed to a command such as
+  `ifCanSelect("…") { }`. The blocks of `scene` and `condition` / `action` / `expectation` add no indentation. Neither
+  does a `verify` block, whose own line comes after the steps inside it. A `group` is shown at the depth of the line that calls it
+
+  ```swift
+  action {
+      // If the "Allow" button is there
+      ifCanSelect("Allow") {
+          // Tap the "Allow" button
+          tap("Allow")
+          for _ in 0..<2 {
+              // Tap the "Next" button
+              tap("Next")
+          }
+      }
+  }
+  ```
+
+  ```text
+      action
+        If the "Allow" button is there
+          Tap the "Allow" button
+            Tap the "Next" button
+            Tap the "Next" button
+  ```
+
+- To put a value decided at run time (a loop variable, for example) into the description, write `describeCommand("description")`.
+  The next step is shown as that string (it wins over the step's `//` comment; calls chained on the same line get the
+  same description and appear as one line). With no step after it, or when the next thing is a `group` / `procedure` /
+  `verify`, the description is shown as a line of its own. A description written inside a `group` is not shown (the group
+  is shown as its name)
+
+  ```swift
+  for name in ["Apple", "Orange"] {
+      describeCommand("Add \"\(name)\" to the cart")
+      tap(name)
+  }
+  ```
+
+- `//` comments are used for steps written inside the `@TestClass` class and for steps inside a function marked
+  `@DescribeCommands`. For a shared function or a function in an extension in another file, mark each function with
+  `@DescribeCommands` (its comments appear whichever test calls it). Steps inside an unmarked function are shown as the command
+
+  ```swift
+  enum SharedSteps {
+      @DescribeCommands
+      static func logIn() {
+          // Tap the "Log in" button
+          tap("Log in")
+      }
+  }
+  ```
+
+- **Current limitation**: the indentation of steps inside a function comes only from the nesting inside that function
+  (the depth of the line that calls the function is not added)
+- **Current limitation**: `@DescribeCommands` cannot be attached to an extension itself (mark each function inside it).
+  Marking two functions with the same name in the same type (or both at the top level) is a compile error (including same-named functions with different parameters).
+  It also cannot be used on a function inside a generic type (or its extension) or a protocol extension, or on a local function written inside another function (a compile error)
 - Screens (the run log, the report, the recording's step list, the dashboard and the results export) show only the
-  comment. The command is kept in the records: `failedSteps` / `timeline` in the result JSON and the run log records
+  comment (the indentation appears only in the run log and the report). The command is kept in the records: `failedSteps` / `timeline` in the result JSON and the run log records
   (`events/*.ndjson`) have both `description` (the command) and `comment`. Look there when investigating a failure.
   The MCP scenario-run response shows the command
 

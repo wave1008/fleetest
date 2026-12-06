@@ -41,7 +41,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         e.scenario = scenarioID
         e.scene = 2; e.sceneTitle = "ログイン"; e.section = "action"
         e.index = 7; e.description = "tap \"ログイン\""; e.status = "failed"; e.detail = "not found"
-        e.comment = "ログインボタンをタップする"; e.continuesLine = true; e.startsSection = true
+        e.comment = "ログインボタンをタップする"; e.continuesLine = true; e.depth = 2; e.startsSection = true
         e.durationMs = 120; e.snapshotMs = 30; e.actionMs = 40; e.waitMs = 10
         e.scheduleDelayMs = 1; e.cpuMs = 2; e.ioBlockedMs = 3; e.stallMs = 4; e.poolStallMs = 5
         e.guardMs = 6; e.ocrMs = 7; e.pacingMs = 8

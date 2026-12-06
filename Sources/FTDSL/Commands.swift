@@ -23,8 +23,9 @@ import FTCore
 // MARK: - 構造(scenario / scene / CAE)
 
 public func scenario(_ body: () -> Void) {
-    _ = FTRuntime.requireCore(command: "scenario")
+    let core = FTRuntime.requireCore(command: "scenario")
     body()
+    core.flushPendingDescription()
 }
 
 /// case は Swift 予約語のため scene と命名

@@ -1,4 +1,4 @@
-# group, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
+# group, describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
 
 [in Japanese(日本語)](descriptors_ja.md)
 
@@ -10,6 +10,7 @@ per-test setup/teardown.
 | function | description |
 |---|---|
 | `group("name") { }` | Prefixes the steps inside with `[name]` in the report. Execution and failure semantics are unchanged. |
+| `describeCommand("description")` | Replaces how the next step is shown in the run log and the report with the given string (it wins over that step's `//` comment). Use it to put values decided at run time (a loop variable, for example) into the description. With no step after it, the description is shown as a line of its own. See [Test code structure](../testclass/testcode_structure.md). |
 | `procedure("description") { ... }` | Names a group of steps as one procedure. You can call commands inside. The report shows only the `procedure "description"` line and folds the inner steps that passed (a failed step is still shown). A thrown error fails the scenario. |
 | `func beforeEach()` | Defined on the test class; runs automatically before each `@Test`. |
 | `func beforeAll()` | Defined on the test class; runs **once per run, per class**, before any scenario of that class on any device (order: `beforeAll()` → `setUpDevice()` → `beforeEach()` → body → `afterEach()`). Other devices that pick up a scenario of that class wait until it finishes. Share what it prepares with [`writeRunMemo` / `readRunMemo`](memo.md). |

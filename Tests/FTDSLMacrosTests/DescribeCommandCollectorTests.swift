@@ -1,4 +1,4 @@
-// StepCommentCollector(@TestClass のクラス本体 → 行番号 → コメント)の境界。
+// DescribeCommandCollector(@TestClass のクラス本体 → 行番号 → コメント)の境界。
 // 行番号は BasicMacroExpansionContext の location(実コンパイルと同じ数え方 = 文の先頭トークンの行)
 
 import SwiftParser
@@ -8,15 +8,15 @@ import SwiftSyntaxMacros
 import XCTest
 @testable import FTDSLMacros
 
-final class StepCommentCollectorTests: XCTestCase {
+final class DescribeCommandCollectorTests: XCTestCase {
 
     private func collect(_ text: String) throws -> (byLine: [Int: String], argument: String) {
         let source = Parser.parse(source: text)
         let context = BasicMacroExpansionContext(
             sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
         let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
-        return (StepCommentCollector.collect(in: cls, context: context),
-                TestClassMacro.stepCommentsArgument(in: cls, context: context))
+        return (DescribeCommandCollector.collect(in: cls, context: context),
+                TestClassMacro.describeCommandsArgument(in: cls, context: context))
     }
 
     func testCommentsAboveStepsInsideNestedClosuresAreKeyedByTheStepLine() throws {
@@ -90,6 +90,41 @@ final class StepCommentCollectorTests: XCTestCase {
         XCTAssertEqual(result.byLine, [:])
     }
 
+    /// 技術メモは `/* */` で書く規約(利用者向け docs・スキル)の土台: 空行なしで続けても、メモは表示に混ざらない
+    func testBlockCommentMemoAboveTheLineCommentStaysOutOfTheDisplay() throws {
+        let result = try collect("""
+        @TestClass
+        class A {
+            func S0010() {
+                /* 1行のメモ */
+                // 表示A
+                exist("#a")
+                /*
+                 複数行のメモ
+                 */
+                // 表示B
+                exist("#b")
+            }
+        }
+        """)
+        XCTAssertEqual(result.byLine, [6: "表示A", 11: "表示B"])
+    }
+
+    /// 規約の順序の制約: メモを表示用のコメントとコマンドの間に置くと、表示用のコメントは使われない(コマンドのまま出る)
+    func testBlockCommentBetweenTheLineCommentAndTheStepHidesTheLineComment() throws {
+        let result = try collect("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 表示
+                /* メモ */
+                exist("#a")
+            }
+        }
+        """)
+        XCTAssertEqual(result.byLine, [:])
+    }
+
     func testArgumentIsOmittedWithoutCommentsAndEscapesText() throws {
         XCTAssertEqual(try collect("""
         @TestClass
@@ -108,6 +143,76 @@ final class StepCommentCollectorTests: XCTestCase {
             }
         }
         """).argument
-        XCTAssertEqual(argument, #",\#n            stepComments: FTDSL.FTStepComments(file: "/tmp/A.swift", byLine: [5: "「\"引用\"」と \\ を含む"])"#)
+        XCTAssertEqual(argument, #",\#n            describeCommands: FTDSL.FTDescribeCommands(file: "/tmp/A.swift", byLine: [5: "「\"引用\"」と \\ を含む"])"#)
+    }
+}
+
+extension DescribeCommandCollectorTests {
+    /// 深さ: 制御構文の本体と呼び出しのクロージャで1段ずつ・scene / 節のクロージャと関数の本体で 0 に戻る・0 は載らない
+    func testDepthsCountControlFlowAndClosuresAndResetAtSections() throws {
+        let source = Parser.parse(source: """
+        @TestClass
+        class A {
+            func S0010() {
+                for i in 0..<2 {
+                    scene(i, "t") {
+                        action {
+                            tap("#a")
+                            ifCanSelect("#b") {
+                                tap("#b")
+                                if true {
+                                    tap("#c")
+                                }
+                            }
+                            switch 1 {
+                            case 1:
+                                tap("#d")
+                            default:
+                                break
+                            }
+                        }.expectation {
+                            exist("#e")
+                        }
+                    }
+                }
+            }
+        }
+        """)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        let depths = DescribeCommandCollector.depths(within: cls.memberBlock, context: context)
+        // 5 = scene(for の中 = 1段。節の外なので表示には出ない)・7 = tap #a(action の直下 = 0 → 載らない)
+        XCTAssertEqual(depths, [5: 1, 9: 1, 10: 1, 11: 2, 16: 1, 18: 1])
+        XCTAssertEqual(try collect("""
+        @TestClass
+        class A {
+            func S0010() {
+                if true {
+                    tap("#a")
+                }
+            }
+        }
+        """).argument, #",\#n            describeCommands: FTDSL.FTDescribeCommands(file: "/tmp/A.swift", byLine: [:], depthByLine: [5: 1])"#)
+    }
+
+    /// verify のブロックは深さを足さない(中のステップの後に verify の1行が記録される = 字下げすると前の行の子に見える)
+    func testVerifyBlockDoesNotAddDepth() throws {
+        let source = Parser.parse(source: """
+        @TestClass
+        class A {
+            func S0010() {
+                if true {
+                    verify("m") {
+                        exist("#a")
+                    }
+                }
+            }
+        }
+        """)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [5: 1, 6: 1])
     }
 }

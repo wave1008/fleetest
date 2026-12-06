@@ -136,7 +136,7 @@ public final class FTDriveCore {
     private let stateLock = NSRecursiveLock()
 
     /// record / 中断フラグを触る処理はすべてこれで包む(上記 stateLock の契約)
-    private func withState<T>(_ body: () -> T) -> T {
+    func withState<T>(_ body: () -> T) -> T {
         stateLock.lock()
         defer { stateLock.unlock() }
         return body()
@@ -310,7 +310,9 @@ public final class FTDriveCore {
 
     /// 実行中のクラスのソースコメント(@TestClass が生成。ScenarioRunnerMain が core を作った直後に渡す)。
     /// recordStep がステップの file/line で引き、step イベントの comment に載せる
-    public var stepComments: FTStepComments?
+    public var describeCommands: FTDescribeCommands?
+    /// `@DescribeCommands` の関数・extension の表(DR-273。ランナーが ScenarioDiscovery.allDescribeCommands() を渡す)。`describeCommands` の次に引く
+    public var sharedDescribeCommands: [FTDescribeCommands] = []
 
     /// --debug 時のブレークポイント/一時停止制御。nil なら通常実行(dry-run でも有効)
     public var debugControl: ScenarioDebugControl?
@@ -603,6 +605,7 @@ public final class FTDriveCore {
         } else {
             body()
         }
+        flushPendingDescription()
 
         currentSection = nil
         // 合否は**この scene**のもの(入れ子の内側で `scenes.last` を読むと外側の結果が内側になる)
@@ -635,6 +638,7 @@ public final class FTDriveCore {
         // (StepExecutor.armUnregisteredSystemAlertProbe の doc)
         executor.armUnregisteredSystemAlertProbe()
         body()
+        flushPendingDescription()
         if name == "expectation", sectionAssertionCount == 0, sectionUnexecutedBlocks == 0 {
             warnSectionWithoutAssertions()
         }
@@ -668,19 +672,13 @@ public final class FTDriveCore {
                       emitEvent: false, file: "", line: 0)
     }
 
-    /// 名前付きの共通ステップ(group)。記録上の見え方だけを変え、実行・失敗セマンティクスは素の列と同じ
-    func runGroup(_ title: String, _ body: () -> Void) {
-        if groupStack.isEmpty { withState { groupOccurrence += 1 } }
-        groupStack.append(title)
-        body()
-        groupStack.removeLast()
-    }
-
     struct VerifyOutcome { let assertionCount: Int; let failed: Bool }
 
     /// verify() の実体。body 実行中に noteAssertion() で数えたアサーション数と、
     /// 実行中に新たに scenarioAborted が立ったか(= 既存の failure が verify を失敗させたか)を返す
     func runVerify(_ body: () -> Void) -> VerifyOutcome {
+        // 直前の describeCommand は中の最初のステップに当てず1行で出す(group と同じ。verify の行は中のステップの後に記録される)
+        flushPendingDescription()
         verifyStack.append(VerifyFrame())
         let abortedBefore = scenarioAborted
         body()
@@ -754,6 +752,7 @@ public final class FTDriveCore {
             scenarioAborted = false
         }
         body()
+        flushPendingDescription()
         if allowAfterFailure {
             scenarioAborted = savedScenarioAborted || scenarioAborted
         }
@@ -1511,7 +1510,9 @@ public final class FTDriveCore {
     /// 名指す材料。`recordStep` は失敗したステップ自身も記録してから `handleFailure` を呼ぶので、読むのは1つ前(`...Previous`)
     private var _lastStepWasBackLeftApp = false
     /// 「行の続き」(ScenarioEvent.continuesLine)の判定の控え(stateLock で守る)
-    private var _lineContinuation = StepLineContinuation()
+    var _lineContinuation = StepLineContinuation()
+    /// ステップの表示(describeCommand の予約・group の深さ)の控え(FTRuntime+StepDisplay.swift。stateLock で守る)
+    var _stepDisplay = StepDisplayState()
     /// 直前に記録したステップの「scene の添字:section」(ScenarioEvent.startsSection の判定。stateLock で守る)
     private var _lastSectionKey: String?
     private var _stepBeforeLastWasBackLeftApp = false
@@ -1765,28 +1766,15 @@ public final class FTDriveCore {
         // group の名前はここでだけ前置する(修正提案の description は素のまま = ソース行との照合に使うため)
         let groupPrefix = groupStack.isEmpty ? "" : "[\(groupStack.joined(separator: "/"))] "
         let displayed = groupPrefix + description
-        // group は中のコマンドをひとまとめにする = 実行ログには「いちばん外の group の名前」の1行だけを出す(ユーザー決定)。
-        // 中のステップは全部その名前をコメントに持ち、同じ section の2つ目以降は行の続き(成功なら畳む。失敗は名前の行に ❌ と理由)。
-        // section を鍵に含める = group の中で action → expectation と変わったら見出しと ✅ を出す。中のコメントは使わない
-        // 呼び手の file は生の #filePath のことも相対化済みのこともある = 両方を relativePath に通して比べる
-        let ownComment = stepComments.flatMap { table in
-            line != 0 && relativePath(table.file) == relativePath(file) ? table.byLine[line] : nil
-        }.map { secrets.redact($0) }
-        let outerGroup = groupStack.first.map { secrets.redact($0) }
-        let comment = outerGroup ?? ownComment
-        let continuesLine: Bool
-        if outerGroup != nil {
-            continuesLine = _lineContinuation.nextInGroup("group:\(groupOccurrence):\(currentSection ?? "")")
-        } else {
-            continuesLine = _lineContinuation.next(
-                lineKey: comment == nil ? nil : "\(relativePath(file)):\(line)", command: command)
-        }
+        let stepFile = relativePath(file)
+        let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line,
+                                                                                  command: command, redact: secrets.redact)
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
-                                   description: displayed, comment: comment, continuesLine: continuesLine,
+                                   description: displayed, comment: comment, continuesLine: continuesLine, depth: depth,
                                    status: status,
                                    file: relativePath(file), line: line, durationMs: durationMs,
                                    screenshotData: screenshotData, screenshotLabel: screenshotLabel,
-                                   insideProcedure: procedureDepth > 0, response: response)
+                                   insideProcedure: procedureDepth > 0, response: response, command: command)
         appendToCurrentScene(record)
 
         // 前の計測ステップの t2 の確定は、そのステップの添字宛てに流す(結果 JSON の timeline へ当てる。ScenarioEvent の冒頭)
@@ -1811,6 +1799,7 @@ public final class FTDriveCore {
         event.group = outerGroup
         event.ownComment = outerGroup == nil ? nil : ownComment
         event.continuesLine = continuesLine ? true : nil
+        event.depth = depth == 0 ? nil : depth
         // 画面で畳まれるステップは見出しを持たせず控えも進めない(持たせると見出しごと消え、次の行にも付かない)
         if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {
             let sectionKey = "\(currentSceneIndex.map(String.init) ?? "-"):\(currentSection ?? "")"

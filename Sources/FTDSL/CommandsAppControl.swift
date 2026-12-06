@@ -1141,7 +1141,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
         if outcome.dismissed != nil { dismissedInterruption = outcome }
         guard outcome.found else { break }
         iterations += 1
-        core.runGroup("\(label) #\(iterations)", body)
+        core.runGroup("\(label) #\(iterations)", file: "\(file)", line: Int(line), body)
         // dry-run は canSelect が常に true を返すため、1 周だけ回してステップ列挙に留める
         if core.isDryRun { break }
     }
@@ -1165,8 +1165,8 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
 /// 実行順・失敗セマンティクスは素のコマンド列と全く同じで、変わるのは記録の見え方だけ:
 /// 内側のステップの説明に `[名前]` が前置される(入れ子は `[外/内]`)。
 /// 再利用は普通の Swift 関数で行い、その中身をこれで包む。
-public func group(_ title: String, _ body: () -> Void) {
-    FTRuntime.requireCore(command: "group").runGroup(title, body)
+public func group(_ title: String, file: StaticString = #filePath, line: UInt = #line, _ body: () -> Void) {
+    FTRuntime.requireCore(command: "group").runGroup(title, file: "\(file)", line: Int(line), body)
 }
 
 /// ブロックを実行し、1ステップ(check)として message を記録する。ブロック内で1つ以上の
@@ -1330,7 +1330,7 @@ public func doUntilTrue(_ title: String, waitSeconds: Double? = nil, intervalSec
             let pacedBefore = core.pacedMsTotal.value
             var held = false
             var thrown: Error?
-            core.runGroup("\(title) #\(loops + 1)") {
+            core.runGroup("\(title) #\(loops + 1)", file: "\(file)", line: Int(line)) {
                 do { held = try body() } catch { thrown = error }
             }
             loops += 1
@@ -1376,6 +1376,14 @@ enum FTCommandError: LocalizedError {
     }
 }
 
+/// 直後のステップの表示(実行ログ・レポート・録画のステップ一覧)を、引数の文字列そのものにする(DR-273。実行時に決まる `//` コメント)。
+/// `//` コメントより優先し、同じ行でつないだ続き(`select(...).textIs(...)`)にも付く。直後にステップが無いまま節・scene・前後処理が
+/// 終わったとき、直後が `group` / `procedure` / `verify` のとき、続けて `describeCommand` を呼んだときは、説明だけを1行で出す(✅ は付けない)。
+/// 記録(結果 JSON・events)は `comment` に載り、コマンドは `description` に残る
+public func describeCommand(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
+    FTRuntime.requireCore(command: "describeCommand").setPendingDescription(message, file: "\(file)", line: Int(line))
+}
+
 /// 手順に名前を付けて1つにまとめる(Shirates の procedure = describe + silent)。**ブロックの中で DSL のコマンドを呼べる**
 /// —— DSL スレッドで同期に実行する(repeatWhileCanSelect / doUntilTrue と同じ)。中のステップは `[title]` を前置して
 /// 記録し、**レポート(.md)では畳む**(成功・skip は出さず `procedure "title"` の1行だけ。失敗・判定不能・フォールバック・
@@ -1398,7 +1406,7 @@ public func procedure(_ title: String,
     let start = clock.now
     var thrown: Error?
     core.procedureDepth += 1
-    core.runGroup(title) {
+    core.runGroup(title, file: "\(file)", line: Int(line)) {
         do { try body() } catch { thrown = error }
     }
     core.procedureDepth -= 1

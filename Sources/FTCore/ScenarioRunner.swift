@@ -299,7 +299,7 @@ public enum ScenarioRunner {
                           command: event.command, failureKind: event.failureKind,
                           notes: event.notes, guarded: event.guarded,
                           response: event.response, comment: event.comment,
-                          continuesLine: event.continuesLine, startsSection: event.startsSection,
+                          continuesLine: event.continuesLine, depth: event.depth, startsSection: event.startsSection,
                           trace: event.trace)
     }
 }

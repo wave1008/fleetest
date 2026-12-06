@@ -491,6 +491,16 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.line(for: step, language: .english), "- tap\n", "所要時間(durationMs)と番号は出さない")
     }
 
+    /// ブロックの入れ子(depth)は Markdown の入れ子の箇条書き(1段2字)。失敗の理由の行も同じだけ下げる
+    func testDepthNestsTheListItem() {
+        let passed = DSLStepRecord(index: 1, section: "action", description: "tap", comment: "中", depth: 2,
+                                   status: .passed, file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: passed, language: .english), "    - 中\n")
+        let failed = DSLStepRecord(index: 2, section: "action", description: "tap", depth: 1,
+                                   status: .failed("r"), file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed, language: .english), "  - tap ❌\n    - r\n")
+    }
+
     /// 後から足す書式(ResponseReportPatch)が、書き手(responseText)が最初から出す書式と同一であること
     func testReportPatchProducesTheSameLineAsTheWriter() {
         let withBoth = measured(firstFrameMs: 54, readyMs: 72)

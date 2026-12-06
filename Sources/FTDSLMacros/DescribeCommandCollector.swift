@@ -1,4 +1,5 @@
-// @TestClass のクラス本体から「文の行番号 → コメント」を集める(実行ログをコメントで表示するため。FTStepComments)。
+// @TestClass のクラス本体(と @DescribeCommands の関数)から「文の行番号 → コメント」と「文の行番号 → 入れ子の深さ」を集める
+// (実行ログをコメントで表示し、ブロックの中を字下げするため。FTDescribeCommands)。
 // - 文の直前に空行なしで続く `//` 行(複数行は空白で連結)。無ければ同じ行の行末コメント
 // - 行番号は文の先頭トークンの行 = ステップの `#line`(呼び出し位置)と同じ数え方
 // - 行番号は context.location(of:) の整数リテラルから読む(読めない文は載せない = コマンドのまま表示)
@@ -7,13 +8,19 @@ import Foundation
 import SwiftSyntax
 import SwiftSyntaxMacros
 
-enum StepCommentCollector {
+enum DescribeCommandCollector {
 
     /// クラス本体の全ての文(関数本体・クロージャの中を含む)について、行番号 → コメント
     static func collect(in declaration: some DeclGroupSyntax,
                         context: some MacroExpansionContext) -> [Int: String] {
+        collect(within: declaration.memberBlock, context: context)
+    }
+
+    /// 任意の節の中の全ての文(`@DescribeCommands` の関数本体。DR-273)。規則は `@TestClass` と同じ
+    static func collect(within node: some SyntaxProtocol,
+                        context: some MacroExpansionContext) -> [Int: String] {
         let visitor = Visitor(viewMode: .sourceAccurate)
-        visitor.walk(declaration.memberBlock)
+        visitor.walk(node)
         var byLine: [Int: String] = [:]
         for item in visitor.items {
             guard let comment = comment(for: item),
@@ -24,6 +31,77 @@ enum StepCommentCollector {
             if byLine[line] == nil { byLine[line] = comment }
         }
         return byLine
+    }
+
+    /// 文の行番号 → 入れ子の深さ(実行ログの字下げ。0 は載せない)。数えるのは、いちばん近い節の境界までにある
+    /// Swift の制御構文の本体(if / else / for / while / repeat / do / catch / guard / defer・switch の case)と、
+    /// 呼び出しに渡したクロージャ(ifCanSelect 等の DSL のブロック・利用者の関数のブロック)。
+    /// 境界 = 関数・イニシャライザ・アクセサの本体と、`ScopeBoundaryCalls` の呼び出しのクロージャ(そこで 0 に戻る)
+    static func depths(within node: some SyntaxProtocol,
+                       context: some MacroExpansionContext) -> [Int: Int] {
+        let visitor = Visitor(viewMode: .sourceAccurate)
+        visitor.walk(node)
+        var byLine: [Int: Int] = [:]
+        for item in visitor.items {
+            let depth = depth(of: item)
+            guard depth > 0,
+                  let location = context.location(of: item, at: .afterLeadingTrivia, filePathMode: .filePath),
+                  let line = location.line.as(IntegerLiteralExprSyntax.self)
+                    .flatMap({ Int($0.literal.text) }) else { continue }
+            if byLine[line] == nil { byLine[line] = depth }
+        }
+        return byLine
+    }
+
+    /// クロージャの深さを 0 に戻す呼び出し(シナリオの骨組み。ここに入れたクロージャの中は節の見出しの直下に出る)
+    static let scopeBoundaryCalls: Set<String> = ["scenario", "scene", "condition", "action", "expectation"]
+    /// クロージャが深さを足さない呼び出し(中のステップを記録してから自分の1行を後に記録する = 字下げすると前の行の子に見える)
+    static let flatBlockCalls: Set<String> = ["verify"]
+
+    static func depth(of item: CodeBlockItemSyntax) -> Int {
+        var depth = 0
+        var node = Syntax(item).parent
+        while let current = node {
+            if current.is(FunctionDeclSyntax.self) || current.is(InitializerDeclSyntax.self)
+                || current.is(AccessorDeclSyntax.self) || current.is(DeinitializerDeclSyntax.self)
+                || current.is(MemberBlockSyntax.self) || current.is(AccessorBlockSyntax.self) {
+                break
+            }
+            if let block = current.as(CodeBlockSyntax.self) {
+                // 関数等の本体はここで終わる(次の周回で宣言に当たる)。それ以外の本体は制御構文 = 1段
+                if let parent = block.parent,
+                   !(parent.is(FunctionDeclSyntax.self) || parent.is(InitializerDeclSyntax.self)
+                     || parent.is(DeinitializerDeclSyntax.self) || parent.is(AccessorDeclSyntax.self)) {
+                    depth += 1
+                }
+            } else if current.is(SwitchCaseSyntax.self) {
+                depth += 1
+            } else if let closure = current.as(ClosureExprSyntax.self) {
+                let name = calleeName(ofClosure: closure)
+                if let name, scopeBoundaryCalls.contains(name) { break }
+                if name.map({ !flatBlockCalls.contains($0) }) ?? true { depth += 1 }
+            }
+            node = current.parent
+        }
+        return depth
+    }
+
+    /// クロージャを渡した呼び出しの名前(`scene(1) { }` → scene・`.action { }` → action)。呼び出しの引数でなければ nil
+    private static func calleeName(ofClosure closure: ClosureExprSyntax) -> String? {
+        var node = closure.parent
+        while let current = node {
+            if let call = current.as(FunctionCallExprSyntax.self) {
+                if let ref = call.calledExpression.as(DeclReferenceExprSyntax.self) { return ref.baseName.text }
+                if let member = call.calledExpression.as(MemberAccessExprSyntax.self) { return member.declName.baseName.text }
+                return nil
+            }
+            // 引数の並び・後置クロージャの並びを上る。それ以外(式の途中)に当たったら呼び出しの引数ではない
+            guard current.is(LabeledExprSyntax.self) || current.is(LabeledExprListSyntax.self)
+                    || current.is(MultipleTrailingClosureElementSyntax.self)
+                    || current.is(MultipleTrailingClosureElementListSyntax.self) else { return nil }
+            node = current.parent
+        }
+        return nil
     }
 
     private final class Visitor: SyntaxVisitor {

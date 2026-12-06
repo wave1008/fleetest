@@ -1544,6 +1544,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             step.description = result.description
             step.comment = result.comment
             step.continuesLine = result.continuesLine
+            step.depth = result.depth
             step.startsSection = result.startsSection
             switch result.status {
             case .passed:

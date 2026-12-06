@@ -34,7 +34,7 @@ final class RemoteMonitorFanoutIDTests: XCTestCase {
         let fanout = RemoteMonitorFanout(machines: ["M1Ultra"], project: "P", profile: nil,
                                          interval: 2, maxWidth: 960,
                                          log: { _ in }, relayLine: { relayed.append($0) })
-        let line = #"{"device":"ios:iPhone 17-01","kind":"monitorRunLog","lines":["a","b"],"owner":"h:1","pid":7,"runID":"r"}"#
+        let line = #"{"device":"ios:iPhone 17-01","kind":"monitorRunLog","lines":["a","b"],"owner":"h:1","pid":7,"project":"P","runID":"r"}"#
         fanout.ingest(line: line, machine: "M1Ultra")
         let out = try XCTUnwrap(relayed.values.first)
         let event = try JSONDecoder().decode(ApiMonitorRunLogEvent.self, from: Data(out.utf8))

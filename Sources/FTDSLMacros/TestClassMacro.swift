@@ -270,7 +270,7 @@ extension TestClassMacro: ExtensionMacro {
         diagnoseDevicePlacement(placement: placement, methods: methods, context: context)
         let classDevices = parseDeviceDeclaration(cls.attributes, context: context)
         let placementArg = placement.map { ",\n            placement: .\($0.rawValue)" } ?? ""
-        let stepCommentsArg = stepCommentsArgument(in: declaration, context: context)
+        let describeCommandsArg = describeCommandsArgument(in: declaration, context: context)
         let entries = methods.map { m in
             let deletedArg = (classDeleted || m.deleted) ? "\n                deleted: true," : ""
             let draftArg = (classDraft || m.draft) ? "\n                draft: true," : ""
@@ -305,24 +305,35 @@ extension TestClassMacro: ExtensionMacro {
                         platform: \(raw: platform),
                         scenarios: [
             \(raw: entries)
-                        ]\(raw: tearDownDeviceArg)\(raw: hasBeforeAll ? ",\n            hasBeforeAll: true" : "")\(raw: afterAllArg)\(raw: placementArg)\(raw: stepCommentsArg))
+                        ]\(raw: tearDownDeviceArg)\(raw: hasBeforeAll ? ",\n            hasBeforeAll: true" : "")\(raw: afterAllArg)\(raw: placementArg)\(raw: describeCommandsArg))
                 }
             }
             """)
         return [ext]
     }
 
-    /// `stepComments:` 引数(コメントが1つも無い・位置が取れないときは空文字列 = 引数ごと省く)
-    static func stepCommentsArgument(in declaration: some DeclGroupSyntax,
+    /// `describeCommands:` 引数(コメントも入れ子も無い・位置が取れないときは空文字列 = 引数ごと省く)
+    static func describeCommandsArgument(in declaration: some DeclGroupSyntax,
                                      context: some MacroExpansionContext) -> String {
-        let byLine = StepCommentCollector.collect(in: declaration, context: context)
-        guard !byLine.isEmpty,
-              let file = context.location(of: declaration, at: .afterLeadingTrivia, filePathMode: .filePath)?.file
+        guard let table = describeCommandsTable(collectingIn: declaration.memberBlock, anchor: declaration, context: context)
         else { return "" }
+        return ",\n            describeCommands: \(table)"
+    }
+
+    /// `FTDSL.FTDescribeCommands(...)` の式(@TestClass と @DescribeCommands が共有。DR-273)。表が両方空なら nil
+    static func describeCommandsTable(collectingIn node: some SyntaxProtocol, anchor: some SyntaxProtocol,
+                                  context: some MacroExpansionContext) -> String? {
+        let byLine = DescribeCommandCollector.collect(within: node, context: context)
+        let depths = DescribeCommandCollector.depths(within: node, context: context)
+        guard !byLine.isEmpty || !depths.isEmpty,
+              let file = context.location(of: anchor, at: .afterLeadingTrivia, filePathMode: .filePath)?.file
+        else { return nil }
         let entries = byLine.sorted { $0.key < $1.key }
             .map { "\($0.key): \(literalString($0.value))" }
             .joined(separator: ", ")
-        return ",\n            stepComments: FTDSL.FTStepComments(file: \(file.trimmedDescription), byLine: [\(entries)])"
+        let depthArg = depths.isEmpty ? "" : ", depthByLine: [" + depths.sorted { $0.key < $1.key }
+            .map { "\($0.key): \($0.value)" }.joined(separator: ", ") + "]"
+        return "FTDSL.FTDescribeCommands(file: \(file.trimmedDescription), byLine: [\(entries.isEmpty ? ":" : entries)]\(depthArg))"
     }
 
     /// Swift 文字列リテラルとしてエスケープする(日本語はそのまま)

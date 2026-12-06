@@ -180,6 +180,8 @@ export interface StepEvent {
   comment?: string;
   /** 直前のステップと同じソース行の続き(成功なら画面で前の行に畳む)。false は欄ごと無い。 */
   continuesLine?: boolean;
+  /** ブロックの入れ子の深さ(Swift の ScenarioEvent.depth。0 は省かれる)。実行ログは1段2字で字下げする */
+  depth?: number;
   /** scene の中で section の並びが始まるステップ(実行ログはここで [section] の見出しを出す)。false は欄ごと無い。 */
   startsSection?: boolean;
   status: StepStatus;

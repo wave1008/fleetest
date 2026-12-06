@@ -66,6 +66,13 @@ public macro Deleted(_ comment: String = "") =
 public macro FTCommand(_ summary: String) =
     #externalMacro(module: "FTDSLMacros", type: "FTCommandMacro")
 
+/// 関数に付けると、その本体のステップの直前(または行末)の `//` コメントが、`@TestClass` のクラスの中と同じ規則で
+/// 実行ログ・レポートのステップの表示になる(共通関数・別のファイルの extension の中の関数向け。どのテストから呼ばれても出る。DR-273)。
+/// 同じ型の中(またはトップレベル)の同じ名前の関数の2つに付けるとコンパイルエラーになる(登録クラスを関数の隣に関数名から作る)。extension そのものには付けられない(中の関数ごとに付ける)
+@attached(peer, names: prefixed(__FTDescribeCommands_))
+public macro DescribeCommands() =
+    #externalMacro(module: "FTDSLMacros", type: "DescribeCommandsMacro")
+
 /// 実装中(未完成)マーカー。テストクラスまたは @Test メソッドに付与する。
 /// 一括実行から除外されるが、完全一致 ID の明示指定なら実行できる(実装しながら個別に回す運用)。
 /// 出来上がったらアノテーションを外せば通常のシナリオに戻る。

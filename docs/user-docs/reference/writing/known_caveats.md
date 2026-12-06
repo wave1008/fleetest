@@ -308,7 +308,8 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A dry-run does not compare values in assertions](../running/dry_run.md#notes) — a mismatch still shows ✅. A dry-run checks the shape (selector spelling and the like); check anything that depends on values or the run memo in a run.
 
 ### Comments in the run log
-- [Steps in shared functions or extensions are not shown by their comment](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — only the `//` comment just above (or at the end of) a step written inside the `@TestClass` class is used; other steps are shown as the command.
+- [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.
+- [`@DescribeCommands` can be attached only in some places](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — to show the comments in a shared function or in a function inside an extension, mark each function with `@DescribeCommands`. Attaching it to an extension, to two functions with the same name in the same type (or both at the top level), or to a function inside a generic type, a protocol extension or another function, is a compile error.
 
 ## Selectors
 

@@ -110,8 +110,9 @@ public enum EventLogFormat {
                                               trailer: trailer)
         }
         if event.foldsIntoPreviousLine { return [] }
-        return StepLogLayout.lines(indent: "    ", section: event.section,
-                                   startsSection: event.startsSection == true, text: event.displayText ?? "",
+        return StepLogLayout.lines(indent: "    ", section: event.section, command: event.command,
+                                   startsSection: event.startsSection == true, depth: event.depth ?? 0,
+                                           text: event.displayText ?? "",
                                    status: event.status, detail: event.detail, trailer: trailer)
     }
 

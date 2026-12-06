@@ -75,4 +75,65 @@ class 実行ログにステップのコメントが出ること {
             }
         }
     }
+
+    @Test("describeCommand(実行時に決まる説明)と、@DescribeCommands を付けた別のファイルの共通関数・extension の中の関数のコメント")
+    func S0020() {
+        scenario {
+            scene(1, "describeCommand は直後のステップの表示になり、// より優先する。ループでは回ごとの説明になる") {
+                condition {
+                    // アプリを起動する
+                    launchApp()
+                    // セレクタ画面を開く
+                    tap("#nav_selector")
+                }.action {
+                    for name in ["許可", "許可"] {
+                        describeCommand("「\(name)」ボタンをタップする(describeCommand)")
+                        // このコメントは describeCommand に負けるので出ない
+                        tap("#btn_allow")
+                    }
+                }.expectation {
+                    describeCommand("結果が allow であること(describeCommand・つないだ textIs も1行に畳む)")
+                    select("#txt_selector_result").textIs("result=allow")
+                    describeCommand("直後にステップが無いので、この説明だけが1行で出る(✅ は付かない)")
+                }
+            }
+            scene(2, "別のファイルの @DescribeCommands の関数と extension の中の関数のコメントが出る。group の前の describeCommand は1行で出る") {
+                action {
+                    // 共通関数で結果を戻す
+                    E2E実行ログの共通.結果を戻す()
+                    describeCommand("group の前の describeCommand は1行で出る")
+                    group("もう一度戻す") {
+                        // group の中のコメントは出ない
+                        tap("#btn_selector_reset")
+                    }
+                }.expectation {
+                    結果が空であることを確かめる()
+                }
+            }
+            scene(3, "ブロックの中(if・for・ifCanSelect)のステップは1段ずつ字下げして出る。group は呼んだ行の深さで出る") {
+                action {
+                    // 「許可」ボタンがあれば
+                    ifCanSelect("#btn_allow") {
+                        // 「許可」ボタンをタップする(1段)
+                        tap("#btn_allow")
+                        for _ in 0..<1 {
+                            // 結果を戻す(2段)
+                            tap("#btn_selector_reset")
+                        }
+                    }
+                    if true {
+                        group("もう一度戻す(1段)") {
+                            tap("#btn_selector_reset")
+                        }
+                    }
+                }.expectation {
+                    // 結果が空であること(字下げなし)
+                    select("#txt_selector_result").textIs("result=-")
+                }.action {
+                    // ホームへ戻る
+                    tap("#tab_home")
+                }
+            }
+        }
+    }
 }

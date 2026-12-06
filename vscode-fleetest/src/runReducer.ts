@@ -9,7 +9,7 @@
 // (✅ 成功 / ❌ 失敗 / ⚠️ スキップ / ❓ inconclusive / 🔧 自己修復 / 💡 修正提案 / ▶ 開始 / ⏸ 一時停止)。
 
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
+import { depthIndent, foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
 import { isRunEvent, type RunEvent, type WorkerInfo } from "./model";
 import { dispatchWaitingLine, localDevicesWaitingLine, tLane } from "./i18n/strings/lane";
 
@@ -269,7 +269,8 @@ function stepActions(
     actions.push({
       type: "output",
       scenario: event.scenario, ...variantOf(event),
-      text: detailLine,
+      // ブロックの入れ子(depth)はステップの行と同じだけ下げる(Swift の StepLogLayout.lines と同じ)
+      text: depthIndent(event) + detailLine,
       location,
       worker: event.worker,
     });

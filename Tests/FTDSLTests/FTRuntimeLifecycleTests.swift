@@ -200,7 +200,7 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         defer { FTRuntime.tearDown() }
 
         let tapLine = #line + 5
-        core.stepComments = FTStepComments(file: #filePath, byLine: [tapLine: "ユーザー欄をタップする", tapLine + 2: "OK をタップする"])
+        core.describeCommands = FTDescribeCommands(file: #filePath, byLine: [tapLine: "ユーザー欄をタップする", tapLine + 2: "OK をタップする"])
         scenario {
             scene(1, "s") {
                 action {

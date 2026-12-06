@@ -1,4 +1,4 @@
-# group, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
+# group, describeCommand, procedure, beforeEach, afterEach, beforeAll, afterAll, setUpDevice, tearDownDevice
 
 [in English](descriptors.md)
 
@@ -10,6 +10,7 @@
 | 関数 | 説明 |
 |---|---|
 | `group("名前") { }` | 中のステップにレポート上で `[名前]` を前置します。実行・失敗の扱いは素の列と同じです。 |
+| `describeCommand("説明")` | 次のステップの実行ログ・レポートの表示を、渡した文字列に置き換えます(そのステップの `//` コメントより優先)。実行時に決まる値(ループの変数など)を説明に入れるときに使います。後にステップが無ければ、この説明だけが1行で出ます。詳しくは [テストコードの構造](../testclass/testcode_structure_ja.md)。 |
 | `procedure("説明") { ... }` | 手順に名前を付けて1つにまとめます。中でコマンドを呼べます。レポートには `procedure "説明"` の1行だけが出て、中の成功したステップは畳まれます(失敗したステップは出ます)。throw するとシナリオが失敗します。 |
 | `func beforeEach()` | テストクラスに定義すると、各 `@Test` の前に自動実行されます。 |
 | `func beforeAll()` | テストクラスに定義すると、**1回の run × 1クラスで1回だけ**、そのクラスのどのシナリオよりも前に(どのデバイスでも)自動実行されます(順序は `beforeAll()` → `setUpDevice()` → `beforeEach()` → 本体 → `afterEach()`)。そのクラスのシナリオを受け取った他のデバイスは、終わるまで待ちます。用意した値は [`writeRunMemo` / `readRunMemo`](memo_ja.md) で他のシナリオへ渡します。 |

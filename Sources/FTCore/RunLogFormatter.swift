@@ -65,8 +65,8 @@ public enum RunLogFormatter {
         // index 0・synthetic = ステップ以外の情報行(修正提案・ユーザー print 等。番号を付けると実際のステップと番号が重なる)
         if step.index == 0 || step.synthetic, case .passed = step.status { return ["  \(text)"] }
         let (status, detail) = step.status.eventStatus
-        return StepLogLayout.lines(indent: "  ", section: step.section,
-                                   startsSection: step.startsSection == true, text: text,
+        return StepLogLayout.lines(indent: "  ", section: step.section, command: step.command,
+                                   startsSection: step.startsSection == true, depth: step.depth ?? 0, text: text,
                                    status: status, detail: detail)
     }
 }

@@ -1652,8 +1652,9 @@ public enum ScenarioLogFormatter {
             if showsComments, event.foldsIntoPreviousLine { return [] }
             let index = event.index ?? 0
             if showsComments {
-                return StepLogLayout.lines(indent: "    ", section: event.section,
-                                           startsSection: event.startsSection == true, text: event.displayText ?? "",
+                return StepLogLayout.lines(indent: "    ", section: event.section, command: event.command,
+                                           startsSection: event.startsSection == true, depth: event.depth ?? 0,
+                                           text: event.displayText ?? "",
                                            status: event.status, detail: event.detail)
             }
             return StepLogLayout.commandLines(indent: "    ", index: index, section: event.section,
