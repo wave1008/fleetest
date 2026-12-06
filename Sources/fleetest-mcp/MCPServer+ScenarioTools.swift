@@ -760,11 +760,13 @@ extension MCPServer {
         let requestedProject = args["project"] as? String
         var projectCommands: [ProjectCommandEntry] = []
         var projectWarnings: [String] = []
+        var projectScanned = false
         do {
             let project = try ScenarioHost.project(named: requestedProject)
             let scan = ProjectCommandIndex.scan(project: project)
             projectCommands = scan.commands
             projectWarnings = scan.warnings
+            projectScanned = true
         } catch {
             if requestedProject != nil { throw error }
         }
@@ -772,11 +774,19 @@ extension MCPServer {
         if let name { projectCommands = projectCommands.filter { $0.name == name } }
 
         guard !commands.isEmpty || !projectCommands.isEmpty else {
+            // 分類 project で絞って0件 = そのプロジェクトに @FTCommand の関数が無い(分類の一覧に project を出すと矛盾して読める)。
+            // プロジェクトを決められなかった・宣言を無視した警告があるときは言い切らない(宣言しているのに「無い」と読ませない)
+            if category == "project", name == nil, projectScanned, projectWarnings.isEmpty {
+                return text("no project command: the project's scenarios/ declare no @FTCommand function, so only the built-in"
+                    + " commands exist (call ft_dsl_commands without category to list them)")
+            }
             var categories = Set(DSLCommandIndex.all.map(\.category))
             categories.insert(DSLCommandIndex.propertyCategory)
             if requestedProject != nil { categories.insert("project") }
+            // 無視した @FTCommand の理由はここでも添える(宣言したのに「該当なし」とだけ読ませない)
             return text("no command matched. Categories: \(categories.sorted().joined(separator: ", "))."
-                + " A name that is not in this index does not exist (it will not compile)")
+                + " A name that is not in this index does not exist (it will not compile)"
+                + (projectWarnings.isEmpty ? "" : "\n\nWarnings:\n" + projectWarnings.joined(separator: "\n")))
         }
         let detailed = name != nil || category != nil
         // 注意事項は名指しの1コマンドにだけ全行を添える(同じページの注意事項はそのページの全コマンドに付くので、一覧・カテゴリで

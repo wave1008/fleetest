@@ -113,7 +113,9 @@ action {
   (`//` or `/* */`) or the end of the block (`}`). A line with a block, such as `ifCanSelect { }`, covers the inside of the block too (a line
   inside with its own `//` is shown with that comment). A loop (`for` / `while` / `repeat`) is never part of a range (a comment
   right above a loop does not cover it); the statements inside a loop are shown with their own comments on every pass. When all the covered steps pass, the comment is shown **once, at the
-  last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason. When the last line
+  last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason. If a step in the middle is skipped for its own
+  reason (an `ifCanSelect` whose condition is not met, etc.), that step is shown there in command form and the comment is still
+  shown once at the last step of the range. When the last line
   of the range did not run (it was inside an `if` that was not taken, for example), the comment is shown as one line at the end
   of the section (`action` and so on) or scene, without ✅.
 - **Current limitation**: the comment is shown at the line of the range's last statement (call). When that statement does not
@@ -137,9 +139,9 @@ action {
 - Write notes that should not appear in the run log (design reasons, history) as `/* */`. A `/* */` comment is never shown and
   stops the lookup upward, so a note placed above the step's `//` line stays out of the display even without a blank line.
   Placed below the `//` line (between it and the step), it hides the `//` comment and the step is shown as the command
-- For calls chained on one line (such as `select("#result").textIs("OK")`), the second and later steps are folded into
+- For calls chained on one line that is shown as a comment (such as `select("#result").textIs("OK")`), the second and later steps are folded into
   the previous line when they pass or are skipped, so the line appears once. A failing one is still shown. Repeating the same command
-  in a one-line loop is not folded
+  in a one-line loop is not folded. On a line without a comment, each chained call is shown as its own command line
 - The steps inside `procedure("name") { }` are folded, and **one line with its name** (`Reset the result`) is shown at the
   end. Comments inside it are not used. If a step inside fails, the procedure's line is shown there with ❌ and the failure
   reason (nested procedures are grouped under the outermost name). A `//` comment that covers only procedures is not shown

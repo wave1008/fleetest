@@ -1141,7 +1141,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
         if outcome.dismissed != nil { dismissedInterruption = outcome }
         guard outcome.found else { break }
         iterations += 1
-        core.runGroup("\(label) #\(iterations)", file: "\(file)", line: Int(line), body)
+        core.runGroup("\(label) #\(iterations)", file: "\(file)", line: Int(line), closesInside: false, body)
         // dry-run は canSelect が常に true を返すため、1 周だけ回してステップ列挙に留める
         if core.isDryRun { break }
     }
@@ -1322,7 +1322,7 @@ public func doUntilTrue(_ title: String, waitSeconds: Double? = nil, intervalSec
             let pacedBefore = core.pacedMsTotal.value
             var held = false
             var thrown: Error?
-            core.runGroup("\(title) #\(loops + 1)", file: "\(file)", line: Int(line)) {
+            core.runGroup("\(title) #\(loops + 1)", file: "\(file)", line: Int(line), closesInside: false) {
                 do { held = try body() } catch { thrown = error }
             }
             loops += 1
@@ -1392,7 +1392,7 @@ public func procedure(_ title: String,
     // 締めのステップは自分のまとまりの中で記録する = 中のステップは畳まれ、締めが名前の1行になる(DR-275)。
     // 失敗は中のその場で名前の行に ❌。記録の description には自分の名前を前置しない(FTDriveCore.recordStep の groupPrefix)
     if core.scenarioAborted {
-        core.runGroup(title, file: "\(file)", line: Int(line)) {
+        core.runGroup(title, file: "\(file)", line: Int(line), closesInside: true) {
             core.recordStep(description: description, status: .skipped(core.skipReason), file: "\(file)", line: Int(line),
                             command: "procedure")
         }
@@ -1403,7 +1403,7 @@ public func procedure(_ title: String,
     var thrown: Error?
     var recordedFailure = false
     core.procedureDepth += 1
-    core.runGroup(title, file: "\(file)", line: Int(line)) {
+    core.runGroup(title, file: "\(file)", line: Int(line), closesInside: true) {
         do { try body() } catch { thrown = error }
         // 中で置いて使われなかった説明は締めに当てず中の1行として出す(まとまりの出口と同じ)
         core.flushPendingDescription(closingRanges: false)

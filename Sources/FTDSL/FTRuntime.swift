@@ -1580,9 +1580,11 @@ public final class FTDriveCore {
         }
         stateLock.lock()
         if _notApplicableReason == nil { _notApplicableReason = reason }
+        _stepDisplay.skipEndsScenario = true
         stateLock.unlock()
         recordStep(description: description, status: .skipped(reason),
                    file: relativePath("\(file)"), line: Int(line), command: command)
+        withState { _stepDisplay.skipEndsScenario = false }
         scenarioAborted = true
     }
 

@@ -304,6 +304,49 @@ extension StepExecutorTests {
         XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.swipe") }, "払いへ落とさないこと: \(log.entries)")
     }
 
+    /// 縦の探索で、縦の一覧の窓には縦に収まり横の棚の右端だけで見切れた対象は、縦に寄せずに見つかったにする
+    /// (縦の寄せでは直らず、行き過ぎと戻りを往復して予算を使い切った = E2EY-RN の入れ子スクロール `#card_4_02`)
+    func testVerticalSearchDoesNotChaseAClipAcrossTheSearchAxis() async throws {
+        let log = CallLog()
+        var list = framed(ref: 100, id: "list_nested", x: 16, y: 157, width: 370, height: 701)
+        list.scrollable = true
+        var shelf = framed(ref: 101, id: "shelf_4", x: 16, y: 300, width: 370, height: 120, depth: 1)
+        shelf.scrollable = true
+        // 最初は画面の外(1本目は探索の払い = 寄せではない。寄せを撃っていなくても横だけの見切れを注記するかを見る)
+        let below = framed(ref: 1, id: "card_4_02", x: 312, y: 2000, width: 140, height: 120, depth: 2)
+        let inWindow = framed(ref: 1, id: "card_4_02", x: 312, y: 300, width: 140, height: 120, depth: 2)
+        var shelfBelow = shelf
+        shelfBelow.frame = FTRect(x: 16, y: 2000, width: 370, height: 120)
+        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [
+            [list, shelfBelow, below], [list, shelfBelow, below],
+        ] + Array(repeating: [list, shelf, inWindow], count: 12))
+        let executor = StepExecutor(driver: primary, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables())
+        var phase = StepExecutor.PhaseAccumulator()
+        let result = try await executor.runScrollSearch(step: FlowStep(action: "scrollTo", locator: FlowLocator(id: "card_4_02"),
+                                                                       direction: "up", maxSwipes: 6, scrollFrame: FlowLocator(id: "list_nested")),
+                                                        phase: &phase)
+        XCTAssertTrue(result.found, "見つかったにするはず: log=\(log.entries)")
+        XCTAssertTrue(result.clipRecoveryUnresolved?.contains("sideways by 66") == true
+                      && result.clipRecoveryUnresolved?.contains("withScrollRight(scrollFrame:") == true,
+                      "横だけの見切れは、横の行を送る書き方を言う: \(result.clipRecoveryUnresolved ?? "nil")")
+        // 最初から窓の中(1本も送らない)でも、横だけの見切れは注記する(寄せを撃った回だけの注記にしない)
+        let still = FakeAppDriver(name: "still", log: CallLog(), snapshotElements: Array(repeating: [list, shelf, inWindow], count: 8))
+        var stillPhase = StepExecutor.PhaseAccumulator()
+        let stillResult = try await StepExecutor(driver: still, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables())
+            .runScrollSearch(step: FlowStep(action: "scrollTo", locator: FlowLocator(id: "card_4_02"), direction: "up", maxSwipes: 6,
+                                            scrollFrame: FlowLocator(id: "list_nested")), phase: &stillPhase)
+        XCTAssertTrue(stillResult.found && stillResult.swipes == 0, "\(stillResult.swipes)")
+        XCTAssertTrue(stillResult.clipRecoveryUnresolved?.contains("sideways by 66") == true, stillResult.clipRecoveryUnresolved ?? "nil")
+        let sends = log.entries.filter { $0.hasPrefix("primary.swipe") }.count + primary.dragCalls.count
+        XCTAssertEqual(sends, 1, "窓へ入れた1本の後は送らないこと: drags=\(primary.dragCalls) log=\(log.entries)")
+        XCTAssertTrue(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(inWindow.frame, container: list.frame, vertical: true))
+        XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(below.frame, container: list.frame, vertical: true),
+                       "縦にも見切れていれば従来どおり")
+        XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(FTRect(x: 360, y: 300, width: 140, height: 120),
+                                                                       container: list.frame, vertical: true),
+                       "直交する向きの中心が容器の外なら従来どおり(撃つと外)")
+    }
+
     /// 寄せを広げる最小量は、`dragGesture` が撃つ距離(量 × 0.9)の床を越えていること(下回ると撃たれずに払いへ落ちる)
     func testClipRecoveryMinimumJumpClearsTheDragFloor() {
         XCTAssertGreaterThan(StepExecutor.clipRecoveryMinimumJump * 0.9, StepExecutor.minimumDragDistance)

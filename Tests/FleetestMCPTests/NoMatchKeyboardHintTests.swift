@@ -11,6 +11,15 @@ final class NoMatchKeyboardHintTests: XCTestCase {
                          elements: [], truncatedCount: 0, keyboardFrame: keyboard)
     }
 
+    /// 全画面のキーボードで木が空なら、窓ごと隠れていると言う(縮みの文言にしない)
+    func testFullScreenKeyboardHidingTheTreeIsNamed() {
+        let snap = SnapshotResponse(sessionBundleID: "com.ftester.e2e", screen: FTRect(x: 0, y: 0, width: 2340, height: 1080),
+                                    elements: [], truncatedCount: 0, keyboardFrame: FTRect(x: 136, y: 77, width: 2204, height: 1003))
+        let hint = MCPServer.hiddenOrOffscreenHint(in: snap, isAndroid: true)
+        XCTAssertTrue(hint.contains("full-screen soft keyboard"), hint)
+        XCTAssertFalse(hint.contains("what sits below it leaves the tree"), hint)
+    }
+
     func testIOSWithKeyboardUpSaysCloseIt() {
         let hint = MCPServer.hiddenOrOffscreenHint(in: snapshot(keyboard: FTRect(x: 0, y: 399, width: 375, height: 268)),
                                                    isAndroid: false)

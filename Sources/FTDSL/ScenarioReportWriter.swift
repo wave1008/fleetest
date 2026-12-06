@@ -104,7 +104,7 @@ public enum ScenarioReportWriter {
             md += "\n"
 
             var section: String? = "(uncategorized)"
-            var previousDepth = -1  // 直前に出した項目の段(見出し・画像の後は -1 = 次の項目は段 0 まで)
+            var depths = ReportDepthStack()  // 出した項目の段(見出し・画像の後は空 = 次の項目は段 0)
             for step in scene.steps {
                 // procedure の中のステップは畳む(Shirates の procedure = describe + silent)。失敗・判定不能・
                 // フォールバック通過・自己修復と screenshot() の画像は畳まない(原因・セレクタの直し方・利用者が
@@ -118,12 +118,12 @@ public enum ScenarioReportWriter {
                 if step.section != section {
                     section = step.section
                     if let section { md += gapBeforeHeading(md) + "### \(section)\n" } else { md += "\n" }
-                    previousDepth = -1
+                    depths = ReportDepthStack()
                 }
-                let depth = nestedDepth(step.depth, after: previousDepth)
+                let depth = depths.shown(for: step.depth)
                 let text = line(for: step, language: lang, depth: depth)
                 // 失敗の行の下は理由の子の項目 = 次の項目を同じ段より深くしない(理由の続きに見せない)
-                if !text.isEmpty { previousDepth = { if case .failed = step.status { return depth - 1 }; return depth }() }
+                if !text.isEmpty { depths.record(step.depth, failed: { if case .failed = step.status { return true }; return false }()) }
                 md += text
                 if let data = step.screenshotData {
                     let stem = step.screenshotLabel ?? "screenshot"
@@ -131,7 +131,7 @@ public enum ScenarioReportWriter {
                     let imageName = "\(baseName)-scene\(scene.number)-step\(step.index)-\(slug(stemNoExt)).png"
                     screenshots.append((imageName, data))
                     md += "<a href=\"\(imageName)\"><img src=\"\(imageName)\" width=\"320\"/></a>\n\n"
-                    previousDepth = -1
+                    depths = ReportDepthStack()
                 }
             }
 
@@ -309,7 +309,7 @@ public enum ScenarioReportWriter {
     }
 
     /// ブロックの入れ子(DSLStepRecord.depth)は Markdown の入れ子の箇条書き(1段2字)で出す = 直前の浅い行の子になる
-    /// `depth` = 出す段(既定は記録の段。本文を書くときは `nestedDepth` で直前の項目から詰めた段)
+    /// `depth` = 出す段(既定は記録の段。本文を書くときは `ReportDepthStack` で祖先の数に詰めた段)
     static func line(for step: DSLStepRecord, language: ReportLanguage, depth: Int? = nil) -> String {
         let text = flatLine(for: step, language: language)
         let depth = depth ?? step.depth
@@ -326,11 +326,6 @@ public enum ScenarioReportWriter {
         return lines.map { "  - \(markdownLiteral(String($0)))\n" }.joined()
     }
 
-    /// Markdown の入れ子の箇条書きは直前の項目より1段深くまで(2段以上深い字下げは段落の続き・コードの段になる)。自分の行を持たない
-    /// ブロック(Swift の if / for)が重なると記録の段は飛ぶので、直前に出した項目の段 + 1 で詰める(見出し・画像の後は段 0 から)
-    static func nestedDepth(_ depth: Int, after previous: Int) -> Int {
-        min(depth, previous + 1)
-    }
 
     /// いちばん外の procedure の締めか。レポートは中のステップを畳む(insideProcedure)ので、締めは畳まずに名前の1行として出す
     /// (入れ子の procedure の締めは外のまとまり(procedure・repeatWhileCanSelect / doUntilTrue の周回)の名前の続き = 畳む。
@@ -453,5 +448,21 @@ public enum ScenarioReportWriter {
             out.append(ch)
         }
         return out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+    }
+}
+
+/// レポートの箇条書きの段。記録の段(ソースの入れ子)のうち、前に出した項目の中で今の行の祖先(記録の段が浅い)だけを数えて段にする。
+/// Markdown の入れ子は直前の項目より1段深くまで(2段以上深い字下げは段落の続き・コードの段になる)で、自分の行を持たないブロック
+/// (Swift の if / for)が重なると記録の段は飛ぶ。直前の項目の段 + 1 で詰める形は、節の先頭のループで1周目だけ段 0 に詰まり
+/// 2周目以降が1周目の子に見えた = 詰めた量を同じ段の続く行へ持ち越す必要がある
+struct ReportDepthStack {
+    private var open: [Int] = []
+    /// 今の行の段。祖先(記録の段が浅い項目)の数。読むだけ(出さない行 = 畳んだ続きで祖先を崩さない)
+    func shown(for depth: Int) -> Int { open.filter { $0 < depth }.count }
+    /// 出した項目で祖先を更新する(同じ段以上の前の項目は閉じる)。失敗の行は積まない = 下は理由の子の項目なので、
+    /// 次の項目を同じ段より深くしない
+    mutating func record(_ depth: Int, failed: Bool) {
+        while let last = open.last, last >= depth { open.removeLast() }
+        if !failed { open.append(depth) }
     }
 }

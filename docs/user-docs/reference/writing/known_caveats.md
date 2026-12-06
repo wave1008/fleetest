@@ -282,6 +282,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Typed value is read back and repaired](../commands/type.md#notes) — missing or doubled characters are fixed, a mid-string drop clears and retypes once (`type-retyped`), and a field transforming input is accepted (`type-retype-abandoned`), so check with `valueIs`.
 - [Android: field may not keep the whole text](../commands/type.md#notes) — a limited field shows "did not keep the last N character(s)" yet the result stays green; check with `textIs` / `valueIs`.
 - [Value does not move at all](../commands/type.md#notes) — OCR (macOS 27+) accepts text drawn in the field (`type-readback-unchanged`); otherwise the input is re-sent once and then the step fails. On macOS 26 the screen cannot be read, so the step fails without re-sending.
+- [A masked field may reject non-ASCII characters](../commands/type.md#notes) — `type` fails when fewer masked characters land than were typed; write password values with letters, digits and symbols.
 - [iOS xcuitest: only the first 512 units of a field's value can be read](../commands/type.md#notes) — longer text is accepted when the readable part matches and the rest is not checked; check the whole text with `textIs` on the app's display.
 - [`settle: false` skips the settle wait](../commands/type.md#notes) — the next step may see a moving screen; use it only when the next step does not depend on final positions.
 
@@ -306,6 +307,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### dry-run (fleetest run --dry-run / ft_dry_run)
 - [A dry-run does not compare values in assertions](../running/dry_run.md#notes) — a mismatch still shows ✅. A dry-run checks the shape (selector spelling and the like); check anything that depends on values or the run memo in a run.
+- [In a dry-run, ifCanSelect shows "→ ran" whatever the condition](../running/dry_run.md#notes) — it walks both blocks. Check which way a branch goes in a device run.
 
 ### Comments in the run log
 - [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.

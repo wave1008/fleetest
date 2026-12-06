@@ -449,8 +449,8 @@ extension DescribeCommandRuntimeTests {
 
 
 extension DescribeCommandRuntimeTests {
-    /// 範囲の途中のステップが自分の理由で飛んで自分の行で出たら、範囲は出したことにする = 区切りで同じコメントをもう1行出さない
-    func testASkipOfItsOwnMarksTheRangeShown() {
+    /// 範囲の途中のステップが自分の理由で飛んだら、そのスキップはコマンドの形で出し、範囲のコメントは区切りで1回だけ出す
+    func testASkipOfItsOwnIsShownInCommandFormAndTheCommentOnce() {
         let first = #line + 5
         let table = rangeTable(first, 2, comment: "許可があれば押す")
         var core: FTDriveCore?
@@ -458,7 +458,44 @@ extension DescribeCommandRuntimeTests {
             core = FTRuntime.requireCore(command: "test")
             core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: first, command: "ifCanSelect")
         }
-        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(steps.map(\.command))")
+        XCTAssertNil(steps.first { $0.command == "ifCanSelect" }?.comment)
+        XCTAssertEqual(steps.filter { $0.comment == "許可があれば押す" }.count, 1, "\(steps.map { "\($0.command ?? ""):\($0.comment ?? "")" })")
+        XCTAssertNotNil(core)
+    }
+
+    /// 表示の行が飛ばしたブロックの中(深い後ろの行 = 走らない)なら、スキップの行でコメントを出し、区切りでもう1行出さない
+    /// (区切りまで残すと、コメントが後の手順の後ろへずれて単独で並ぶ)
+    func testASkipWhoseBlockHoldsTheDisplayLineShowsTheCommentOnItsRow() {
+        let first = #line + 6
+        let table = FTDescribeCommands(file: #filePath, byLine: [first: "許可があれば押す", first + 1: "許可があれば押す"],
+                                       depthByLine: [first: 0, first + 1: 1], rangeByLine: [first: first, first + 1: first],
+                                       displayByRange: [first: first + 1])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: first, command: "ifCanSelect")
+        }
+        let rows = steps.map { "\($0.command ?? ""):\($0.comment ?? "")" }
+        XCTAssertEqual(steps.first { $0.command == "ifCanSelect" }?.comment, "許可があれば押す", "\(rows)")
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows)")
+        XCTAssertNotNil(core)
+    }
+
+    /// 範囲の途中の自分の理由のスキップの後に表示の行が走ったら、コメントは表示の行の1回だけ(スキップの行に付けない)
+    func testASkipOfItsOwnBeforeTheDisplayLineDoesNotPrintTheCommentTwice() {
+        let first = #line + 5
+        let table = rangeTable(first, 2, comment: "初回の案内が出ていれば閉じる")
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: first, command: "ifCanSelect")
+            core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: first + 1, command: "tap")
+        }
+        let rows = steps.map { "\($0.command ?? ""):\($0.comment ?? "")" }
+        XCTAssertEqual(steps.filter { $0.comment == "初回の案内が出ていれば閉じる" }.count, 1, "\(rows)")
+        XCTAssertNil(steps.first { $0.command == "ifCanSelect" }?.comment, "\(rows)")
+        XCTAssertEqual(steps.first { $0.command == "tap" }?.comment, "初回の案内が出ていれば閉じる", "\(rows)")
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows)")
         XCTAssertNotNil(core)
     }
 }
@@ -520,4 +557,66 @@ private final class NoDeviceDriver: AppDriver {
     func screenshot() async throws -> Data { Data() }
     func terminate() async throws {}
 
+}
+
+extension DescribeCommandRuntimeTests {
+    /// 範囲が procedure の呼び出しで終わる describeCommand は、その周の procedure の前に1行で出る
+    /// (範囲を開いたままにすると締めの行が範囲を通らず、全周の説明が節の終わりに並んだ)
+    func testDescribeCommandRangeEndingAtAProcedurePrintsBeforeItEachRound() {
+        let first = #line + 6
+        let table = FTDescribeCommands(file: #filePath, byLine: [:],
+                                       rangeByLine: [first: first, first + 1: first], displayByRange: [first: first + 1],
+                                       dynamicRanges: [first])
+        let steps = run(shared: [table]) {
+            for i in 1...2 {
+                describeCommand("説明\(i)")
+                procedure("手順\(i)") {
+                    "a".thisIs("a")
+                }
+            }
+        }
+        let shown = steps.filter { !$0.continuesLine }.map { "\($0.command ?? ""):\($0.comment ?? "")" }
+        XCTAssertEqual(shown, ["describeCommand:説明1", "procedure:手順1", "describeCommand:説明2", "procedure:手順2"])
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(steps.map(\.command))")
+    }
+}
+
+
+extension DescribeCommandRuntimeTests {
+    /// 範囲の途中でシナリオを打ち切るスキップ(この端末では対象外)は、範囲のコメントをそのスキップの行で出す
+    /// (表示の行も区切りも来ないので、コマンドの形にするとコメントが1度も出ない)
+    func testASkipThatEndsTheScenarioKeepsTheRangeComment() {
+        let first = #line + 5
+        let table = rangeTable(first, 2, comment: "折りたたみを確かめる")
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.skipScenarioNotApplicable(description: "unfold", command: "unfold", reason: "not foldable",
+                                            file: #filePath, line: UInt(first))
+        }
+        let rows = steps.map { "\($0.command ?? ""):\($0.comment ?? "")" }
+        XCTAssertEqual(steps.first { $0.command == "unfold" }?.comment, "折りたたみを確かめる", "\(rows)")
+        XCTAssertNotNil(core)
+    }
+
+    /// describeCommand の範囲が procedure を2つ覆う(表示の行 = 後ろの procedure)とき、説明は節の終わりでなく各周の後ろの procedure の後に出る
+    func testDescribeCommandRangeOverTwoProceduresPrintsEachRound() {
+        let first = #line + 6
+        let table = FTDescribeCommands(file: #filePath, byLine: [:],
+                                       rangeByLine: [first: first, first + 1: first, first + 4: first], displayByRange: [first: first + 4],
+                                       dynamicRanges: [first])
+        let steps = run(shared: [table]) {
+            for i in 1...2 {
+                describeCommand("説明\(i)")
+                procedure("前\(i)") {
+                    "a".thisIs("a")
+                }
+                procedure("後\(i)") {
+                    "b".thisIs("b")
+                }
+            }
+        }
+        let shown = steps.filter { !$0.continuesLine }.map { "\($0.command ?? ""):\($0.comment ?? "")" }
+        XCTAssertEqual(shown, ["procedure:前1", "procedure:後1", "comment:説明1", "procedure:前2", "procedure:後2", "comment:説明2"], "\(shown)")
+    }
 }

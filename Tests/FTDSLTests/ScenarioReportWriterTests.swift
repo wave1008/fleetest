@@ -533,6 +533,23 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.line(for: closing, language: .english), "- \\*\\*\\*\n")
     }
 
+    /// 節の先頭のループ(記録の段 1 が続く)は、各周が同じ段に並ぶ(2周目以降を1周目の子にしない)
+    func testLoopRoundsAtTheStartOfASectionShareOneDepth() {
+        var depths = ReportDepthStack()
+        var shown: [Int] = []
+        for _ in 0..<3 { shown.append(depths.shown(for: 1)); depths.record(1, failed: false) }
+        XCTAssertEqual(shown, [0, 0, 0])
+        XCTAssertEqual(depths.shown(for: 2), 1, "最後の周の中の深い行は、その周の1段下(前の周を親に数えない)")
+        // 前に段 0 の行があれば、ループの各周はその子で揃う
+        depths = ReportDepthStack(); depths.record(0, failed: false)
+        shown = []
+        for _ in 0..<3 { shown.append(depths.shown(for: 1)); depths.record(1, failed: false) }
+        XCTAssertEqual(shown, [1, 1, 1])
+        // 失敗の行の下は理由の子 = 次の深い項目を失敗の行と同じ段に置く
+        depths = ReportDepthStack(); depths.record(0, failed: true)
+        XCTAssertEqual(depths.shown(for: 1), 0)
+    }
+
     /// 複数行の失敗の理由は行ごとの子の項目(各行もエスケープ)
     func testMultiLineFailureReasonBecomesSubItems() {
         let failed = DSLStepRecord(index: 1, section: "action", description: "tap", status: .failed("not found\n- <cand>"), file: "", line: 0)
@@ -541,9 +558,12 @@ final class ScenarioReportWriterTests: XCTestCase {
 
     /// 入れ子の箇条書きは直前の項目より1段深くまで(自分の行を持たない if / for が重なって段が飛んでも、コードの段に化けない)
     func testNestedDepthIsCappedAtOneDeeperThanThePreviousItem() {
-        XCTAssertEqual(ScenarioReportWriter.nestedDepth(2, after: -1), 0, "見出しの直後は段 0")
-        XCTAssertEqual(ScenarioReportWriter.nestedDepth(3, after: 0), 1)
-        XCTAssertEqual(ScenarioReportWriter.nestedDepth(1, after: 2), 1, "浅くなるのはそのまま")
+        var depths = ReportDepthStack()
+        XCTAssertEqual(depths.shown(for: 2), 0, "見出しの直後は段 0")
+        depths.record(0, failed: false)
+        XCTAssertEqual(depths.shown(for: 3), 1)
+        depths.record(3, failed: false)
+        XCTAssertEqual(depths.shown(for: 1), 1, "浅くなるのはそのまま")
         let step = DSLStepRecord(index: 1, section: "action", description: "tap", comment: "中", depth: 2, status: .passed, file: "", line: 0)
         XCTAssertEqual(ScenarioReportWriter.line(for: step, language: .english, depth: 1), "  - 中\n")
     }

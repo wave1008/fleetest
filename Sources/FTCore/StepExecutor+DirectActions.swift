@@ -367,7 +367,8 @@ extension StepExecutor {
             let scrollingElement = DeclaredScrollEdge.scrollContainerElement(step: step, in: settled.snapshot, vertical: vertical)
             if DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
                 reachedEdge = true
-                edgeFromDeclarationOnly = true
+                // 払った後の周で申告が端になったのは「申告だけで決めた」ではない(注記の「no swipe was sent」が事実に反する)
+                edgeFromDeclarationOnly = sentSwipes == 0
                 break
             }
             if let jump, let container = Self.webViewContainer(in: settled.snapshot),

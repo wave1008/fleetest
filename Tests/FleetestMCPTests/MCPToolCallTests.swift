@@ -438,6 +438,14 @@ final class MCPToolCallTests: XCTestCase {
         XCTAssertEqual(driver.calls, [], "索引はデバイスに触らない")
     }
 
+    /// 分類 project で絞って0件なら「@FTCommand が無い」と言う(分類の一覧に project を出して「該当なし」と矛盾させない)
+    func testDslCommandsProjectCategoryWithNoFTCommandSaysSo() async throws {
+        let content = try await server.call(tool: "ft_dsl_commands", args: ["project": "E2E-CMP", "category": "project"])
+        let text = try XCTUnwrap(content.first?["text"] as? String)
+        XCTAssertTrue(text.contains("no project command"), text)
+        XCTAssertFalse(text.contains("Categories:"), text)
+    }
+
     /// `project:` に実在するプロジェクトを渡すと、そこに `@FTCommand` が1つも無くても
     /// エラーにならず組み込みだけを返す(このリポジトリの TestProjects/* はユーザー資産なので
     /// テストからは書き込まず、実在する空の状態のまま渡すだけ)。デバイスには触らない

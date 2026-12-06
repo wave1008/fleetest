@@ -93,6 +93,7 @@ field.type("alice")                // type("#login_id", "alice") と同じ
   打ち直さずに受け入れます(注記 `type-readback-unchanged`)。描かれていなければ入力が届かなかった
   ものとして追送します。**追送は1回まで**で、追送しても値が動かなければ失敗にします(再試行を
   重ねると入力が重複しうるため)。
+- **伏せ字の欄(パスワード欄)は、日本語などの ASCII でない文字を受け付けないことがあります。** 打った後の伏せ字の数が打った文字数に足りなければ、`type` は失敗します(「the masked field holds … character(s) instead of at least … (a secure field may reject characters such as non-ASCII text)」)。パスワードの値は英数字と記号で書きます。
 - **iOS の `xcuitest` モードでは、欄の値は先頭の 512 単位(UTF-16。英数字なら 512 文字・絵文字なら 256 個)までしか読めません。**
   OS が欄の値をそこで切って返すためです。それより長い文は、読めた先頭が一致すれば受け入れ、残りは確かめず追送もしません
   (注記 "the accessibility tree cuts a field's value at 512 UTF-16 units")。同じ理由で、長い欄への `valueIs` も切れた値と比べます。

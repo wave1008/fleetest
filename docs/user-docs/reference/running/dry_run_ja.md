@@ -70,6 +70,7 @@ exit code `1` になります。そのため `--scenario` を付けない `fleet
 ## 注意点
 
 - **dry-run では値の検証(`thisIs`・`textIs` 等)を比べません。** 画面の値が空でも、比べた結果が一致しなくても ✅ になります。値の検証(`thisIs` 等)が一致しなかった行には注記 `dry-run-not-compared` が付きます。`beforeRun()` も走らないので `readRunMemo` は空を返し、`thisIsNotEmpty()` のガードも効きません。dry-run が確かめるのはセレクタの綴りなどの形で、値や run メモに頼る手順は run で確かめます。
+- **dry-run では `ifCanSelect` の行が条件の成否に関わらず `→ ran` と出ます。** 画面を読まずに両方のブロックをたどるためで、条件が成り立ったという意味ではありません。分岐がどちらへ進むかはデバイス実行(`→ not met` の ⚠️ の行)で確かめます。
 
 ### Link
 - [index](../../index_ja.md)

@@ -38,6 +38,24 @@ final class ScrollActionsSkipsEdgeSwipeTests: XCTestCase {
         XCTAssertEqual(driver.swipes, 0, "入れ子で内側の申告を見ずに確認の swipe を送った")
     }
 
+    /// 申告だけで端と決めた回(1本も送っていない)にだけ「no swipe was sent」の注記を付ける
+    func testDeclarationOnlyNoteWhenNoSwipeWasSent() async throws {
+        let driver = ScrollActionsDriver(scrollActions: ["forward", "down"])
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "scrollToEdge", direction: "down", maxSwipes: 20))
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("no swipe was sent"), outcome.driverFallback ?? "nil")
+    }
+
+    /// 払った後の周で申告が端になった回は「no swipe was sent」と言わない(実際は払っている)
+    func testNoDeclarationOnlyNoteAfterSwipesWereSent() async throws {
+        let driver = ScrollActionsDriver(scrollActions: ["backward", "forward"], atTopAfterSwipes: 1)
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "scrollToEdge", direction: "down", maxSwipes: 20))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertGreaterThan(driver.swipes, 0)
+        XCTAssertFalse((outcome.driverFallback ?? "").contains("no swipe was sent"), outcome.driverFallback ?? "nil")
+    }
+
     /// iOS 相当(scrollActions を申告しない)は今までどおり: 署名の不変化だけで確定するので撃つ
     func testScrollToTopStillSwipesWhenScrollActionsUnknown() async throws {
         let driver = ScrollActionsDriver(scrollActions: nil)
@@ -51,13 +69,20 @@ final class ScrollActionsSkipsEdgeSwipeTests: XCTestCase {
 /// 常に同じ木(先頭に scrollable な容器が1つだけ)を返すフェイク。`scrollActions` だけを差し替えて
 /// 端判定の分岐を切り替える。中身が本当に動くかは関知しない(署名は最初から不変 = 送る前から端の形)
 private final class ScrollActionsDriver: AppDriver {
-    private let scrollActions: [String]?
+    private let initialScrollActions: [String]?
     private let nestedInRefreshLayout: Bool
+    /// この本数を払った後は上端の申告(forward/down)に変わる。nil = 変わらない
+    private let atTopAfterSwipes: Int?
     private(set) var swipes = 0
+    private var scrollActions: [String]? {
+        if let n = atTopAfterSwipes, swipes >= n { return ["forward", "down"] }
+        return initialScrollActions
+    }
 
-    init(scrollActions: [String]?, nestedInRefreshLayout: Bool = false) {
-        self.scrollActions = scrollActions
+    init(scrollActions: [String]?, nestedInRefreshLayout: Bool = false, atTopAfterSwipes: Int? = nil) {
+        self.initialScrollActions = scrollActions
         self.nestedInRefreshLayout = nestedInRefreshLayout
+        self.atTopAfterSwipes = atTopAfterSwipes
     }
 
     func status() async throws -> StatusResponse {

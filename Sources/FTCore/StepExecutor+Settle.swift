@@ -485,10 +485,21 @@ extension StepExecutor {
     }
 
     /// `ScrollSearchResult.clipRecoveryUnresolved` の文。はみ出し量は容器(viewport)の各縁からの最大値(単位は木と同じ)
-    static func clipRecoveryUnresolvedNote(element: ElementInfo, viewport: FTRect, sent: Int) -> String {
+    /// `acrossSearchAxisOnly` = 探索軸と直交する向きだけの見切れ(`TapTargetGeometry.isClippedOnlyAcrossSearchAxis`)。探索軸の送りでは直らないので、
+    /// 寄せた事実でなく「その行を横(縦)に送る」書き方を言う
+    static func clipRecoveryUnresolvedNote(element: ElementInfo, viewport: FTRect, sent: Int,
+                                           acrossSearchAxisOnly: Bool = false, vertical: Bool = true) -> String {
         let f = element.frame
         let over = max(viewport.y - f.y, (f.y + f.height) - (viewport.y + viewport.height),
                        viewport.x - f.x, (f.x + f.width) - (viewport.x + viewport.width))
+        if acrossSearchAxisOnly {
+            let side = vertical
+                ? ((f.x + f.width) - (viewport.x + viewport.width) > viewport.x - f.x ? "Right" : "Left")
+                : ((f.y + f.height) - (viewport.y + viewport.height) > viewport.y - f.y ? "Down" : "Up")
+            return "the element sticks out of the container \(vertical ? "sideways" : "vertically") by \(Int(saturating: over.rounded()))"
+                + " — scrolling \(vertical ? "up or down" : "left or right") cannot bring it fully in; to show all of it, scroll the"
+                + " \(vertical ? "row" : "column") it sits in (for example withScroll\(side)(scrollFrame: <that \(vertical ? "row" : "column")'s selector>) { … })"
+        }
         return "sent \(sent) drag(s) to bring the element inside its container, but it still sticks out of the container by"
             + " \(Int(saturating: over.rounded())) — it was not fully inside when the search ended"
     }

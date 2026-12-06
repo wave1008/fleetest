@@ -225,6 +225,11 @@ extension StepExecutor {
     /// —— 覆われているだけなら要素は木にあり resolve が拾うので、この文言の出番はここには来ない
     static func keyboardResizedHint(_ snapshot: SnapshotResponse?) -> String {
         guard let snapshot else { return "" }
+        // 全画面のキーボード(Android の横向きの extract view)はアプリの窓ごと木から隠す = 縮みの文言は当たらない
+        if KeyboardWait.fullScreenKeyboardHidingTree(snapshot) != nil {
+            return " (a full-screen soft keyboard (such as the landscape extract view) is up and hides the app's whole window"
+                + " from the tree, so no element can be found until it closes: close it first (hideKeyboard()) and retry.)"
+        }
         let occlusion = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
         guard occlusion.windowResizedAboveKeyboard, let kb = occlusion.frame else {
             // 縮みと言い切れないがキーボードは出ている(XCUITest の木は CMP の全画面の容器が下端まで残るので幾何の判定が立たない。

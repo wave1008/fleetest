@@ -130,6 +130,16 @@ final class KeyboardWindowResizeTests: XCTestCase {
         XCTAssertEqual(StepExecutor.keyboardResizedHint(snapshot(elements: elements, keyboardFrame: nil)), "")
     }
 
+    /// 全画面のキーボード(Android の横向きの extract view)で木が空 = 縮みではなく窓ごと隠れていると言う
+    func testFullScreenKeyboardHidingTheTreeIsNamed() {
+        var snap = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 2340, height: 1080),
+                                    elements: [], truncatedCount: 0)
+        snap.keyboardFrame = FTRect(x: 136, y: 77, width: 2204, height: 1003)
+        let hint = StepExecutor.keyboardResizedHint(snap)
+        XCTAssertTrue(hint.contains("full-screen soft keyboard"), hint)
+        XCTAssertFalse(hint.contains("shrinks its window"), hint)
+    }
+
     func testKeyboardResizedHintIsEmptyWithoutASnapshot() {
         XCTAssertEqual(StepExecutor.keyboardResizedHint(nil), "")
     }

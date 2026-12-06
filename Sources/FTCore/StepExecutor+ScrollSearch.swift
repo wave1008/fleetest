@@ -1349,7 +1349,10 @@ extension StepExecutor {
                 let flushEstimate = treeTrimsFramesToVisibleSlice
                     ? TapTargetGeometry.flushClipEstimate(of: viewport, element: element, in: snapshot.elements) : nil
                 let clipSubject = flushEstimate ?? element
-                if attempt < maxSwipes, DeclaredScrollEdge.namedContainerOnOtherAxis(step: searchStep, in: snapshot, vertical: vertical) == nil,  // 別の軸と申告した容器へ寄せを撃たない(見えている対象は見つかったまま)
+                // 探索軸と直交する向きだけの見切れ(縦の一覧の中の横の棚)は探索軸の送りでは直らない = 寄せずに見つかったにする(中心は容器の中 = 撃てる)
+                let clippedOnlyAcross = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(clipSubject.frame, container: viewport, vertical: vertical)
+                if clippedOnlyAcross { noteSearchTrace(" clipped across the search axis by \(Self.traceRectText(viewport)) (left as found)") }
+                if attempt < maxSwipes, !clippedOnlyAcross, DeclaredScrollEdge.namedContainerOnOtherAxis(step: searchStep, in: snapshot, vertical: vertical) == nil,  // 別の軸と申告した容器へ寄せを撃たない(見えている対象は見つかったまま)
                    clipRecoveryUnmoved < Self.unmovedRoundsToStopSearch,
                    Self.isClippedByViewport(clipSubject, screen: viewport) {
                     noteSearchTrace(" clipped by \(Self.traceRectText(viewport))"
@@ -1528,10 +1531,11 @@ extension StepExecutor {
                                                        element: confirmed)
                         found.contentEverMoved = contentEverMoved  // 撃つ前の断りの文が読む。見つけた読みは下の動きの比較より前に返るので直前の読みと比べる
                             || previousSnapshot.map { searchSignature($0) != searchSignature(snapshot) } == true
-                        // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)
-                        if clipRecoverySent > 0, Self.isClippedByViewport(confirmed, screen: viewport) {
+                        // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)。直交する向きだけの見切れは寄せなしでも言う
+                        let acrossOnly = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(confirmed.frame, container: viewport, vertical: vertical)
+                        if clipRecoverySent > 0 || acrossOnly, Self.isClippedByViewport(confirmed, screen: viewport) {
                             found.clipRecoveryUnresolved = Self.clipRecoveryUnresolvedNote(
-                                element: confirmed, viewport: viewport, sent: clipRecoverySent)
+                                element: confirmed, viewport: viewport, sent: clipRecoverySent, acrossSearchAxisOnly: acrossOnly, vertical: vertical)
                         }
                         return found
                     }

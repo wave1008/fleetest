@@ -39,6 +39,10 @@ extension MCPServer {
     /// (Android と、iOS の Compose Multiplatform = 窓をキーボードの上へ詰める。iOS の他の作りは覆われても木に残るので「消えうる」と言う)。
     /// MCP の ft_tap / ft_type はキーボードを閉じない(シナリオの tap / type は閉じる)ので、閉じる手を先に言う。判定は共有の `KeyboardWait.isShown`
     static func hiddenOrOffscreenHint(in snapshot: SnapshotResponse, isAndroid: Bool) -> String {
+        if KeyboardWait.fullScreenKeyboardHidingTree(snapshot) != nil {
+            return " A full-screen soft keyboard (such as the landscape extract view) is up and hides the app's whole window"
+                + " from the tree: close it with ft_hide_keyboard and look again."
+        }
         if KeyboardWait.isShown(snapshot) {
             if isAndroid {
                 return " The soft keyboard is up — on Android, what sits below it leaves the tree: close it with"
