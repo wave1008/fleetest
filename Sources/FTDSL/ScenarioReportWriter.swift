@@ -12,15 +12,17 @@ public enum ScenarioReportWriter {
     @discardableResult
     /// notApplicableReason: 子が対象外を宣言した理由(FTDriveCore.notApplicableReason)。非 nil なら
     /// Result を skipped にして理由を載せる(合否は変えない)
+    /// elapsedSeconds: シナリオの開始(scenarioStarted)から書き出しまで。nil は見出しに出さない
     public static func write(record: ScenarioRecordData, to dir: URL, notices: [String] = [],
-                             notApplicableReason: String? = nil, variant: String? = nil) throws -> URL {
+                             notApplicableReason: String? = nil, variant: String? = nil,
+                             elapsedSeconds: Double? = nil) throws -> URL {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let baseName = try reserveBaseName(scenarioSlug: slug(variant.map { "\(record.id)@\($0)" } ?? record.id), at: Date(), in: dir)
 
         // `account()` の値を Markdown と証跡 JSON(失敗時の要素一覧)から伏せる。画素(スクリーンショット)は伏せられない
         let secrets = SecretRedactor.shared
-        var md = "# Scenario run report\n\n"
+        var md = "# Scenario run report\n"
         md += "- Scenario: \(record.id)"
         if let variant { md += " [\(variant)]" }
         if !record.title.isEmpty { md += " — \(record.title)" }
@@ -35,6 +37,7 @@ public enum ScenarioReportWriter {
         } else {
             md += "- Result: \(record.passed ? "✅ passed" : "❌ failed")\n"
         }
+        if let elapsedSeconds { md += "- Elapsed: \(String(format: "%.2fs", elapsedSeconds))\n" }
         md += "- Timestamp: \(ISO8601DateFormatter().string(from: Date()))\n"
         for notice in notices {
             md += "\n> ⚠️ \(notice)\n"
@@ -44,9 +47,10 @@ public enum ScenarioReportWriter {
         var evidenceScenes: [FailureEvidence.Scene] = []
 
         for scene in record.scenes {
-            md += "\n## scene \(scene.number)"
+            md += gapBeforeHeading(md) + "## scene \(scene.number)"
             if !scene.title.isEmpty { md += ": \(scene.title)" }
-            md += " — \(sceneMark(scene))\n"
+            if let mark = sceneMark(scene) { md += " — \(mark)" }
+            md += "\n"
 
             var section: String? = "(uncategorized)"
             for step in scene.steps {
@@ -61,7 +65,7 @@ public enum ScenarioReportWriter {
                 }
                 if step.section != section {
                     section = step.section
-                    if let section { md += "\n### \(section)\n\n" } else { md += "\n" }
+                    if let section { md += gapBeforeHeading(md) + "### \(section)\n" } else { md += "\n" }
                 }
                 md += line(for: step)
                 if let data = step.screenshotData {
@@ -118,7 +122,7 @@ public enum ScenarioReportWriter {
                 screenshots.append((imageName, screenshot))
                 // 縮小表示+クリックでフルサイズ(markdown プレビューはインライン HTML を描画する。
                 // ![...]() 直埋めだと端末縦解像度のまま表示され確認しづらい)
-                md += "\n### Screenshot at failure (click for full size)\n\n"
+                md += gapBeforeHeading(md) + "### Screenshot at failure (click for full size)\n"
                 if let note = scene.failureScreenshotNote { md += "> ⚠️ \(note.text)\n\n" }
                 // 「凍結」と書くかは凍結の判定(markDeviceFrozen)と同じ FrozenFrameJudgement で決める
                 if FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: scene.evidenceBlank,
@@ -134,7 +138,7 @@ public enum ScenarioReportWriter {
         }
 
         if !record.fixSuggestions.isEmpty {
-            md += "\n## Suggested fixes\n\n"
+            md += gapBeforeHeading(md) + "## Suggested fixes\n"
             for suggestion in record.fixSuggestions {
                 md += "- \(suggestion.isStrong ? "💡" : "・") \(suggestion.message)\n"
             }
@@ -214,40 +218,47 @@ public enum ScenarioReportWriter {
         }
     }
 
-    /// scene 見出しの印。打ち切りで本体を飛ばした scene は失敗した手順を持たないので passed が true のまま ——
-    /// 手順が全部 skipped なら ✅ を付けない(実行していない scene が成功に見える)
-    static func sceneMark(_ scene: SceneRecordData) -> String {
+    /// scene 見出しの印。成功した scene には付けない(nil。ユーザー決定)。打ち切りで本体を飛ばした scene は失敗した手順を
+    /// 持たないので passed が true のまま —— 手順が全部 skipped なら skipped と言う(印が無いと実行していない scene が成功に見える)
+    /// 見出しの前の空行。直前が箇条書き・見出しなら見出しがそのまま区切るので入れない。HTML(`<a>`・`</details>`)と
+    /// 引用・段落の後は入れる(HTML の塊は空行まで続き、見出しまで飲み込む)。既に空行で終わっていれば足さない
+    static func gapBeforeHeading(_ md: String) -> String {
+        if md.isEmpty || md.hasSuffix("\n\n") { return "" }
+        let last = md.dropLast().split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        return last.hasPrefix("- ") || last.hasPrefix("  - ") || last.hasPrefix("#") ? "" : "\n"
+    }
+
+    static func sceneMark(_ scene: SceneRecordData) -> String? {
         if !scene.passed { return "❌" }
-        return scene.isSkipped ? "⚠️ skipped" : "✅"
+        return scene.isSkipped ? "⚠️ skipped" : nil
     }
 
     static func line(for step: DSLStepRecord) -> String {
         if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
-        let location = step.file.isEmpty ? "" : "(\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
-        // 時間列。durationMs 欠測(dry-run・スキップ等)時は空欄
-        let duration = durationText(step.durationMs) + responseText(step.response)
+        let location = step.file.isEmpty ? "" : " (\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
+        // 所要時間と番号は出さない(ユーザー決定。所要は結果 JSON の timeline に残る)。応答の計測値だけ出し、その行には
+        // 後から最初のフレームを足すための目印(ResponseReportPatch.anchor。プレビューでは見えない)を末尾に置く
+        let duration = responseText(step.response)
+            + (step.response == nil ? "" : " " + ResponseReportPatch.anchor(stepIndex: step.index))
         // 利用者が読む文書なのでソースコメントがあればそれだけを出す(コマンドは結果 JSON に残る。失敗の行は位置も出る)
         let text = step.comment ?? step.description
+        // 印は文の後ろ(実行ログと同じ。ユーザー決定)。応答の計測値と目印はその後 = 最初のフレームを後から足す位置を変えない。
+        // 成功の ✅ は expectation だけ(実行ログと同じ規則)。失敗・スキップ等の印は節を問わず付ける
+        let pass = StepLogLayout.marksPassedStep(section: step.section) ? " ✅" : ""
         switch step.status {
         case .passed:
-            return "- ✅ \(step.index). \(text)\(duration)\n"
+            return "- \(text)\(pass)\(duration)\n"
         case .passedViaFallback(let locator):
-            return "- ✅ \(step.index). \(text) (resolved via fallback \(locator.summary))\(duration)\n"
+            return "- \(text) (resolved via fallback \(locator.summary))\(pass)\(duration)\n"
         case .healed(let locator):
-            return "- 🔧 \(step.index). \(text) → self-healed: \(locator.summary) \(location)\(duration)\n"
+            return "- \(text) → self-healed: \(locator.summary)\(location) 🔧\(duration)\n"
         case .failed(let reason):
-            return "- ❌ \(step.index). \(text) \(location)\(duration)\n  - \(reason)\n"
+            return "- \(text)\(location) ❌\(duration)\n  - \(reason)\n"
         case .skipped(let reason):
-            return "- ⚠️ \(step.index). \(text) (skipped: \(reason))\(duration)\n"
+            return "- \(text) (skipped: \(reason)) ⚠️\(duration)\n"
         case .inconclusive(let reason):
-            return "- ❓ \(step.index). \(text) (inconclusive: \(reason))\(duration)\n"
+            return "- \(text) (inconclusive: \(reason)) ❓\(duration)\n"
         }
-    }
-
-    /// durationMs → 表示用の時間列テキスト(例: " — 0.83s"。欠測時は空文字)
-    static func durationText(_ durationMs: Int?) -> String {
-        guard let durationMs else { return "" }
-        return String(format: " — %.2fs", Double(durationMs) / 1000)
     }
 
     /// 計測ステップの値の列(例: " · first frame 54 ms · ready 72 ms")。事実だけを並べる。計測なし・判定なしの部分は出さない

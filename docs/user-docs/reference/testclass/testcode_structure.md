@@ -97,7 +97,7 @@ action {
 ```
 
 - A heading such as `condition` appears where a run of `condition` / `action` / `expectation` steps starts, and the steps follow under it without numbers.
-  ✅ is added only to `expectation` steps whose check passed (not to passing conditions or actions).
+  ✅ is added only to `expectation` steps whose check passed (not to passing conditions or actions; the same applies to the steps in the scenario report).
   A failure ends with ❌ and a skipped step with ⚠️
 
 - The `//` lines directly above the step, with no blank line in between, are used (several lines are joined into one).

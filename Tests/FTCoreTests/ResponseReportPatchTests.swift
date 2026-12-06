@@ -12,44 +12,48 @@ final class ResponseReportPatchTests: XCTestCase {
                                   firstFrameMissing: missing)
     }
 
-    func testInsertsRightAfterTheDurationBeforeReady() {
-        let md = "# T\n\n- ✅ 5. tap \"#x\" — 1.10s · ready 69 ms\n- ✅ 6. tap \"#y\" — 0.50s\n"
+    // 行は `- <文> <応答の列> <!-- step N -->`(番号・所要時間は出さない。目印は応答を計測した行にだけ付く)
+
+    func testInsertsBeforeReadyAndKeepsTheAnchor() {
+        let md = "# T\n\n- tap \"#x\" · ready 69 ms <!-- step 5 -->\n- tap \"#y\" <!-- step 6 -->\n"
         let out = ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response(firstFrame: 42))
-        XCTAssertEqual(out, "# T\n\n- ✅ 5. tap \"#x\" — 1.10s · first frame 42 ms · ready 69 ms\n- ✅ 6. tap \"#y\" — 0.50s\n")
+        XCTAssertEqual(out, "# T\n\n- tap \"#x\" · first frame 42 ms · ready 69 ms <!-- step 5 -->\n- tap \"#y\" <!-- step 6 -->\n")
     }
 
-    func testInsertsAtTheEndWhenThereIsNoReadyPart() {
-        let md = "- ✅ 5. tap \"#x\" — 1.10s\n"
+    func testInsertsBeforeTheAnchorWhenThereIsNoReadyPart() {
+        let md = "- tap \"#x\" <!-- step 5 -->\n"
         XCTAssertEqual(ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response(firstFrame: 7)),
-                       "- ✅ 5. tap \"#x\" — 1.10s · first frame 7 ms\n")
+                       "- tap \"#x\" · first frame 7 ms <!-- step 5 -->\n")
         XCTAssertEqual(ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response(missing: .noFrame)),
-                       "- ✅ 5. tap \"#x\" — 1.10s · first frame - (noFrame)\n")
+                       "- tap \"#x\" · first frame - (noFrame) <!-- step 5 -->\n")
     }
 
     func testInsertsBeforeAMissingReadyReason() {
-        let md = "- ✅ 5. tap — 1.10s · ready - (noTarget)\n"
+        let md = "- tap · ready - (noTarget) <!-- step 5 -->\n"
         XCTAssertEqual(ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response(firstFrame: 7)),
-                       "- ✅ 5. tap — 1.10s · first frame 7 ms · ready - (noTarget)\n")
+                       "- tap · first frame 7 ms · ready - (noTarget) <!-- step 5 -->\n")
     }
 
     func testStepNotFoundOrNothingToSayChangesNothing() {
-        let md = "- ✅ 5. tap — 1.10s\n"
+        let md = "- tap <!-- step 5 -->\n"
         XCTAssertNil(ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 15, response: response(firstFrame: 7)))
         XCTAssertNil(ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response()))
-        // 添字の前方一致(5 と 15)を取り違えない
-        XCTAssertNil(ResponseReportPatch.insertingFirstFrame(markdown: "- ✅ 15. tap — 1.10s\n", stepIndex: 5,
+        // 番号の後方一致(15 と 5)を取り違えない
+        XCTAssertNil(ResponseReportPatch.insertingFirstFrame(markdown: "- tap <!-- step 15 -->\n", stepIndex: 5,
                                                               response: response(firstFrame: 7)))
+        XCTAssertNil(ResponseReportPatch.insertingFirstFrame(markdown: "- ✅ 5. tap — 1.10s\n", stepIndex: 5,
+                                                              response: response(firstFrame: 7)), "目印の無い行は触らない")
     }
 
     func testAlreadyPatchedLineIsLeftAlone() {
-        let md = "- ✅ 5. tap — 1.10s · first frame 42 ms\n"
+        let md = "- tap · first frame 42 ms <!-- step 5 -->\n"
         XCTAssertNil(ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response(firstFrame: 7)))
     }
 
     func testFailedStepLineKeepsItsFollowingReasonLine() {
-        let md = "- ❌ 5. tap \"#x\" (S.swift:12) — 1.10s · ready - (noTarget)\n  - element not found: ready 3 ms\n- ✅ 6. tap\n"
+        let md = "- ❌ tap \"#x\" (S.swift:12) · ready - (noTarget) <!-- step 5 -->\n  - element not found: ready 3 ms\n- tap <!-- step 6 -->\n"
         let out = ResponseReportPatch.insertingFirstFrame(markdown: md, stepIndex: 5, response: response(firstFrame: 42))
-        XCTAssertEqual(out, "- ❌ 5. tap \"#x\" (S.swift:12) — 1.10s · first frame 42 ms · ready - (noTarget)\n  - element not found: ready 3 ms\n- ✅ 6. tap\n")
+        XCTAssertEqual(out, "- ❌ tap \"#x\" (S.swift:12) · first frame 42 ms · ready - (noTarget) <!-- step 5 -->\n  - element not found: ready 3 ms\n- tap <!-- step 6 -->\n")
     }
 
     func testPatchingAppliesOnlyStepsWhoseResponseChanged() {
@@ -63,9 +67,9 @@ final class ResponseReportPatchTests: XCTestCase {
         }
         let before = record([response(), response(firstFrame: 9), nil])
         let after = record([response(firstFrame: 30), response(firstFrame: 9), nil])
-        let md = "- ✅ 1. a — 0.10s\n- ✅ 2. b — 0.10s · first frame 9 ms\n- ✅ 3. c — 0.10s\n"
+        let md = "- a <!-- step 1 -->\n- b · first frame 9 ms <!-- step 2 -->\n- c\n"
         XCTAssertEqual(ResponseReportPatch.patching(markdown: md, before: before, after: after),
-                       "- ✅ 1. a — 0.10s · first frame 30 ms\n- ✅ 2. b — 0.10s · first frame 9 ms\n- ✅ 3. c — 0.10s\n")
+                       "- a · first frame 30 ms <!-- step 1 -->\n- b · first frame 9 ms <!-- step 2 -->\n- c\n")
         XCTAssertNil(ResponseReportPatch.patching(markdown: md, before: before, after: before))
     }
 }

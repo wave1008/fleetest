@@ -1,7 +1,8 @@
 // iOS 実機の最初のフレームを結果 JSON へ後から入れたとき(ResponseTracePatch)、Markdown レポート
 // (reports/scenario-*.md)の同じステップの行にも同じ値を足す純粋な部分。
 // 書式は FTDSL の ScenarioReportWriter.responseText の最初のフレームの部分と同一に保つ(`ScenarioReportWriterTests` が
-// 同じ書式であることを突き合わせる)。行は `- ✅ 5. tap "#x" — 1.10s · ready 69 ms`。
+// 同じ書式であることを突き合わせる)。行は `- tap "#x" · ready 69 ms <!-- step 5 -->`(印は文の直後 `- tap ❌ · …`。番号・所要時間は出さない =
+// 行は末尾の目印 `anchor` で引く。目印は応答を計測したステップの行にだけ付く)。
 
 import Foundation
 
@@ -14,11 +15,16 @@ public enum ResponseReportPatch {
         return nil
     }
 
-    /// 行の末尾の `· ready …` の部分(あれば)。最初のフレームの列はその直前 = 時間列の直後に入る
-    private static let readyTail = try! NSRegularExpression(
-        pattern: #"( · ready (?:\d+ ms|- \([A-Za-z]+\)))?$"#)
+    /// 応答を計測したステップの行の末尾の目印(ScenarioReportWriter が付ける。Markdown のプレビューでは見えない)
+    public static func anchor(stepIndex: Int) -> String {
+        "<!-- step \(stepIndex) -->"
+    }
 
-    /// ステップ `stepIndex`(レポートの `N.`)の行へ最初のフレームの列を足したレポートの本文。
+    /// 行の末尾(目印の直前)の `· ready …` の部分(あれば)。最初のフレームの列はその直前に入る
+    private static let readyTail = try! NSRegularExpression(
+        pattern: #"( · ready (?:\d+ ms|- \([A-Za-z]+\)))? <!-- step \d+ -->$"#)
+
+    /// ステップ `stepIndex`(行末の目印の番号)の行へ最初のフレームの列を足したレポートの本文。
     /// 足すものが無い・その行が無い・既に `first frame` がある、のときは nil(呼び手は書き直さない)
     public static func insertingFirstFrame(markdown: String, stepIndex: Int,
                                            response: ResponseMeasurementRecord) -> String? {
@@ -34,12 +40,9 @@ public enum ResponseReportPatch {
         return lines.joined(separator: "\n")
     }
 
-    /// `- <印> <index>. ` で始まる行か(印は ✅ 🔧 ❌ ⚠️ ❓。空白を含まない1語)
+    /// ステップ `index` の行か(末尾がその目印。` <!-- step 15 -->` を 5 と取り違えない = 目印全体で比べる)
     static func isStepLine(_ line: String, index: Int) -> Bool {
-        guard line.hasPrefix("- ") else { return false }
-        let rest = line.dropFirst(2)
-        guard let space = rest.firstIndex(of: " ") else { return false }
-        return rest[rest.index(after: space)...].hasPrefix("\(index). ")
+        line.hasPrefix("- ") && line.hasSuffix(" " + anchor(stepIndex: index))
     }
 
     /// `before` → `after` で最初のフレームが入ったステップ(同じ添字の timeline の欄が変わったもの)をレポートへ反映した本文。

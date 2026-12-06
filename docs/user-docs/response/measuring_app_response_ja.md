@@ -199,7 +199,7 @@ run の中では次のことが起きます。
 シナリオのレポート(`TestProjects/project1/reports/`)の各ステップに、値が付きます。
 
 ```
-- ✅ 3. tap "商品A" — 1.21s · first frame 213 ms · ready 283 ms
+- tap "商品A" · first frame 213 ms · ready 283 ms
 ```
 
 - `first frame` = **最初のフレームまで**(タップしてから、アプリが最初に画面を描き直すまで)

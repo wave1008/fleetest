@@ -33,6 +33,28 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("1 passed step(s) in `action` blocks"), text)
     }
 
+    func testHeadingsCarryNoBlankLinesThatMarkdownDoesNotNeed() throws {
+        var first = SceneRecordData(number: 1, title: "a")
+        first.steps = [step(1, "condition"), step(2, "expectation")]
+        var second = SceneRecordData(number: 2, title: "b")
+        second.steps = [step(3, "expectation")]
+        var record = ScenarioRecordData(id: "S.t", title: "", app: "a", platform: "ios")
+        record.scenes = [first, second]
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let text = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertTrue(text.hasPrefix("# Scenario run report\n- Scenario: S.t\n"), text)
+        XCTAssertTrue(text.contains("\n## scene 1: a\n### condition\n- s1\n### expectation\n- s2 ✅\n## scene 2: b\n"), text)
+    }
+
+    func testHeadingKeepsTheBlankLineAfterHTMLAndQuotes() {
+        // HTML の塊は空行まで続く(見出しを飲み込む)。引用の後も段落と分けて空行を残す
+        XCTAssertEqual(ScenarioReportWriter.gapBeforeHeading("x\n</details>\n"), "\n")
+        XCTAssertEqual(ScenarioReportWriter.gapBeforeHeading("x\n> ⚠️ n\n"), "\n")
+        XCTAssertEqual(ScenarioReportWriter.gapBeforeHeading("- a\n  - reason\n"), "")
+        XCTAssertEqual(ScenarioReportWriter.gapBeforeHeading("<a></a>\n\n"), "")
+    }
+
     // MARK: - ファイル名の取り合い
 
     /// **同じミリ秒に同じシナリオを書く2本目は別の名前を取る**(--broadcast の別プロセスが同じ名前へ上書きし、片方の台の
@@ -114,6 +136,19 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertFalse(content.contains("- Device:"), content)
     }
 
+    func testWriteShowsElapsedBeforeTheTimestampOnlyWhenGiven() throws {
+        let record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+                                        app: "com.example.app", platform: "ios")
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let timed = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir, elapsedSeconds: 6.854),
+                               encoding: .utf8)
+        XCTAssertTrue(timed.contains("- Elapsed: 6.85s\n- Timestamp: "), timed)
+        let untimed = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertFalse(untimed.contains("- Elapsed:"), untimed)
+    }
+
     // MARK: - scene 見出しの印
 
     /// 打ち切りで本体を飛ばした scene は ✅ にしない(実行していない scene が成功に見える)
@@ -138,7 +173,7 @@ final class ScenarioReportWriterTests: XCTestCase {
                                  encoding: .utf8)
         XCTAssertTrue(content.contains("## scene 1: 落ちる — ❌\n"), content)
         XCTAssertTrue(content.contains("## scene 2: 飛ばされる — ⚠️ skipped\n"), content)
-        XCTAssertTrue(content.contains("## scene 3: 通る — ✅\n"), content)
+        XCTAssertTrue(content.contains("## scene 3: 通る\n"), "成功した scene の見出しには印を付けない\n" + content)
     }
 
     // MARK: - screenshot() の埋め込み(該当ステップの直後)
@@ -166,9 +201,9 @@ final class ScenarioReportWriterTests: XCTestCase {
         let content = try String(contentsOf: url, encoding: .utf8)
 
         // 画像タグは screenshot ステップ(2行目)の直後・3行目より前に現れること
-        guard let stepRange = content.range(of: "2. screenshot"),
+        guard let stepRange = content.range(of: "- screenshot"),
               let imgRange = content.range(of: "<img", range: stepRange.upperBound..<content.endIndex),
-              let nextStepRange = content.range(of: "3. tap", range: stepRange.upperBound..<content.endIndex)
+              let nextStepRange = content.range(of: "- tap \"#b\"", range: stepRange.upperBound..<content.endIndex)
         else {
             return XCTFail("期待した行が見つからない: \(content)")
         }
@@ -390,7 +425,7 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.responseText(nil), "")
         let step = DSLStepRecord(index: 1, section: nil, description: "tap", status: .passed,
                                  file: "", line: 0, durationMs: 830)
-        XCTAssertEqual(ScenarioReportWriter.line(for: step), "- ✅ 1. tap — 0.83s\n")
+        XCTAssertEqual(ScenarioReportWriter.line(for: step), "- tap\n", "所要時間(durationMs)と番号は出さない")
     }
 
     /// 後から足す書式(ResponseReportPatch)が、書き手(responseText)が最初から出す書式と同一であること
@@ -417,19 +452,32 @@ final class ScenarioReportWriterTests: XCTestCase {
                                  file: "", line: 0, durationMs: 830,
                                  response: measured(firstFrameMs: 54, readyMs: 72))
         XCTAssertEqual(ScenarioReportWriter.line(for: step),
-                       "- ✅ 2. tap — 0.83s · first frame 54 ms · ready 72 ms\n")
+                       "- tap · first frame 54 ms · ready 72 ms <!-- step 2 -->\n")
     }
 
     /// レポートは利用者が読む文書 = ソースコメントがあればそれだけ(コマンドは結果 JSON に残る)。失敗の行は位置も出る
     func testLineShowsTheSourceCommentInsteadOfTheCommand() {
-        let passed = DSLStepRecord(index: 5, section: nil, description: ##"exist "#screen_home""##,
+        let passed = DSLStepRecord(index: 5, section: "expectation", description: ##"exist "#screen_home""##,
                                    comment: "ホーム画面が表示されていること", status: .passed, file: "", line: 0)
-        XCTAssertEqual(ScenarioReportWriter.line(for: passed), "- ✅ 5. ホーム画面が表示されていること\n")
+        XCTAssertEqual(ScenarioReportWriter.line(for: passed), "- ホーム画面が表示されていること ✅\n")
         let failed = DSLStepRecord(index: 7, section: nil, description: ##"exist "#btn_add_to_cart""##,
                                    comment: "カートに追加ボタンが表示されていること", status: .failed("not found"),
                                    file: "scenarios/A.swift", line: 28)
         XCTAssertEqual(ScenarioReportWriter.line(for: failed),
-                       "- ❌ 7. カートに追加ボタンが表示されていること (A.swift:28)\n  - not found\n")
+                       "- カートに追加ボタンが表示されていること (A.swift:28) ❌\n  - not found\n")
+    }
+
+    /// 成功の ✅ は expectation の行だけ(実行ログと同じ規則 = StepLogLayout.marksPassedStep)。失敗・スキップの印は節を問わず残す
+    func testPassedMarkOnlyOnExpectationSteps() {
+        func step(_ section: String?, _ status: StepResult.Status) -> String {
+            ScenarioReportWriter.line(for: DSLStepRecord(index: 1, section: section, description: "d", status: status,
+                                                         file: "", line: 0))
+        }
+        XCTAssertEqual(step("condition", .passed), "- d\n")
+        XCTAssertEqual(step("action", .passed), "- d\n")
+        XCTAssertEqual(step("expectation", .passed), "- d ✅\n", "印は行末")
+        XCTAssertEqual(step("action", .skipped("x")), "- d (skipped: x) ⚠️\n")
+        XCTAssertTrue(step("action", .failed("x")).hasPrefix("- d ❌"))
     }
 
     func testReportFoldsContinuedPassedStepsButKeepsFailures() {
@@ -438,7 +486,7 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.line(for: folded), "")
         let failed = DSLStepRecord(index: 4, section: nil, description: "textIs", comment: "c", continuesLine: true,
                                    status: .failed("boom"), file: "", line: 0)
-        XCTAssertEqual(ScenarioReportWriter.line(for: failed), "- ❌ 4. c \n  - boom\n")
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed), "- c ❌\n  - boom\n")
     }
 
     func testReadyUpdateReachesEarlierSceneStepOnly() {

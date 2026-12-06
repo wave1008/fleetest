@@ -261,6 +261,12 @@ public enum StepLineFolding {
 /// 見出しと印の規則は拡張の stepDisplayText.ts の stepLogLines と同じ(片方だけ変えない。detail の置き方は各経路の既存のまま)。
 /// `commandLines` = MCP の応答の形(行ごとに印と `[section]` を前置し、コマンドで出す。AI が行単体で突き合わせる)
 public enum StepLogLayout {
+    /// 成功したステップに ✅ を付ける節か(expectation だけ)。実行ログ(`lines`)と Markdown レポート(FTDSL の
+    /// ScenarioReportWriter)が共有する。拡張の stepDisplayText.ts も同じ規則
+    public static func marksPassedStep(section: String?) -> Bool {
+        section == "expectation"
+    }
+
     public static func commandLines(indent: String, index: Int, section: String?, text: String,
                                     status: String?, detail: String?, trailer: String = "") -> [String] {
         let head = "\(index). \(section.map { "[\($0)] " } ?? "")\(text)"
@@ -287,7 +293,7 @@ public enum StepLogLayout {
         if startsSection, let section { lines.append("\(indent)\(section)") }
         // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
         let head = "\(indent)  \(text)"
-        let check = section == "expectation" ? " ✅" : ""
+        let check = marksPassedStep(section: section) ? " ✅" : ""
         switch status {
         case "passed":
             lines.append("\(head)\(trailer)\(check)")

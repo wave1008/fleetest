@@ -200,7 +200,7 @@ Expected result:
 Each step in the scenario report (`TestProjects/project1/reports/`) gets its values.
 
 ```
-- ✅ 3. tap "Product A" — 1.21s · first frame 213 ms · ready 283 ms
+- tap "Product A" · first frame 213 ms · ready 283 ms
 ```
 
 - `first frame` = **time to first frame** (from the tap until the app first redraws the screen)

@@ -124,7 +124,7 @@ final class NestedSceneRecordingTests: XCTestCase {
         XCTAssertFalse(scene.isSkipped, "1つでも実行していれば skipped ではない")
         scene.steps = [step(.skipped("x")), step(.failed("boom"))]
         XCTAssertFalse(scene.isSkipped)
-        XCTAssertEqual(ScenarioReportWriter.sceneMark(SceneRecordData(number: 2, title: "t")), "✅")
+        XCTAssertNil(ScenarioReportWriter.sceneMark(SceneRecordData(number: 2, title: "t")), "成功した scene には印を付けない")
     }
 
     /// 従来の挙動を保つ: scene の外(scene が1つも無い)のステップは暗黙 scene 0 に載る

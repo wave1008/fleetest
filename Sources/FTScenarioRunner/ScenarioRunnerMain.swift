@@ -593,6 +593,8 @@ struct RunScenario: AsyncParsableCommand {
         started.title = scenarioTitle
         started.platform = runPlatform
         emit(started)
+        // レポートの見出しの経過時間(Elapsed)の起点
+        let scenarioClock = Date()
         // 親はこの申告があったクラスだけを、デバイスの仕事の後に片付ける(RunDeviceSession.takePendingTearDowns)
         if !deviceTeardownOnly, !afterAllOnly, testClass.tearDownDevice != nil {
             var declared = ScenarioEvent(kind: "deviceTearDown")
@@ -907,7 +909,8 @@ struct RunScenario: AsyncParsableCommand {
         }
         let reportURL = try? ScenarioReportWriter.write(
             record: record, to: URL(fileURLWithPath: reportDir), notices: reportNotices,
-            notApplicableReason: passed ? core.notApplicableReason : nil, variant: variant)
+            notApplicableReason: passed ? core.notApplicableReason : nil, variant: variant,
+            elapsedSeconds: Date().timeIntervalSince(scenarioClock))
         var finished = ScenarioEvent(kind: "scenarioFinished")
         finished.scenario = scenarioID
         finished.passed = passed
