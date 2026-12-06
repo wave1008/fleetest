@@ -108,4 +108,22 @@ final class NumberedIDPreferenceTests: XCTestCase {
                       el(5, "staticText", label: "腕時計", FTRect(x: 0, y: 0, width: 100, height: 20), depth: 2)])
         XCTAssertEqual(SelectorNaming(s).innerTextAlternative(for: card, in: s), "腕時計")
     }
+
+    /// 索引形(`#list >> .cell[n]`)でしか書けない行も、押す手は中の一意な文字で書く(DR-271)。
+    /// 自己修復の書き戻し(graded)は索引形のまま
+    func testIndexedRowIsWrittenWithTheTextInside() {
+        var elements = [el(1, "other", id: "list", FTRect(x: 0, y: 0, width: 400, height: 300), depth: 1)]
+        for (i, name) in ["りんご", "みかん", "ぶどう"].enumerated() {
+            let y = Double(i) * 100
+            elements.append(el(2 + i * 2, "cell", FTRect(x: 0, y: y, width: 400, height: 100), depth: 2))
+            elements.append(el(3 + i * 2, "staticText", label: name, FTRect(x: 10, y: y + 10, width: 100, height: 20), depth: 3))
+        }
+        let s = snap(elements)
+        let row = s.elements[3]
+        let naming = SelectorNaming(s)
+        let graded = naming.graded(for: row, in: s)
+        XCTAssertEqual(graded?.durability, .indexed, "前提: この行は索引形でしか書けない \(String(describing: graded))")
+        XCTAssertEqual(naming.gradedPreferringInnerText(for: row, in: s)?.selector, "みかん")
+        XCTAssertEqual(naming.gradedPreferringInnerText(for: row, in: s)?.durability, .stable)
+    }
 }

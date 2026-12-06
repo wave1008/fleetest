@@ -476,16 +476,19 @@ public extension SelectorNaming {
         return forms.first { Self.picksOnlyOne(best.text, with: $0, in: snapshot) }.map(Self.asWritten)
     }
 
-    /// `graded` の結果が番号入りの `#id`(か無し)のとき、中の文字へ置き換えた形(`innerTextAlternative`)。
+    /// `graded` の結果が番号入りの `#id`・位置に依る形(索引形 `#list >> .cell[3]`・相対セレクタ)・無しのとき、
+    /// 中の文字へ置き換えた形(`innerTextAlternative`)。位置に依る形は件数・並びが変わると黙って別の行を押すが、
+    /// 中の文字はデータが変わると「見つからない」で止まる(DR-271)。
     /// 置き換えが同じ操作になる呼び手(タップ系の推奨・下書き)だけが使う。自己修復の書き戻しは `graded` のまま
     public func gradedPreferringInnerText(for element: ElementInfo, in snapshot: SnapshotResponse)
         -> (selector: String, durability: Durability)? {
         let best = graded(for: element, in: snapshot)
-        let numberedID = best.map {
-            $0.durability == .stable && $0.selector.hasPrefix("#") && !$0.selector.contains(" >> ")
-                && Self.looksNumbered(String($0.selector.dropFirst()))
+        let replaceable = best.map {
+            $0.durability.isPositional
+                || ($0.durability == .stable && $0.selector.hasPrefix("#") && !$0.selector.contains(" >> ")
+                    && Self.looksNumbered(String($0.selector.dropFirst())))
         } ?? true
-        guard numberedID, let inner = innerTextAlternative(for: element, in: snapshot) else { return best }
+        guard replaceable, let inner = innerTextAlternative(for: element, in: snapshot) else { return best }
         return (inner, .stable)
     }
 
