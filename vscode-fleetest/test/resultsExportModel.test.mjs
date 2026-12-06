@@ -304,10 +304,12 @@ test("extractResultsExportScenarioSource: ソースコメントがあるステ�
     timeline: [
       timelineStep({ index: 5, description: 'exist "#screen_home"', comment: "ホーム画面が表示されていること" }),
       timelineStep({ index: 6, description: 'tap "#ok"' }),
+      // 同じ行・group の続きはコメントが前の行と同じなので、行を見分けられるようコマンドのまま
+      timelineStep({ index: 7, description: 'textIs "OK"', comment: "ホーム画面が表示されていること", continuesLine: true }),
     ],
     failedSteps: [{ index: 7, description: 'exist "#x"', comment: "Xが表示されていること", command: "exist" }],
   });
-  assert.deepEqual(source.timeline.map((s) => s.description), ["ホーム画面が表示されていること", 'tap "#ok"']);
+  assert.deepEqual(source.timeline.map((s) => s.description), ["ホーム画面が表示されていること", 'tap "#ok"', 'textIs "OK"']);
   assert.equal(source.failedSteps[0].description, "Xが表示されていること");
   assert.equal(source.failedSteps[0].command, "exist");
 });

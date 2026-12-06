@@ -558,9 +558,9 @@ test("実行ログ: 節の初め(startsSection)に [section] の見出し、印�
     { kind: "step", scenario: "S.T1", index: 7, section: "action", description: "ifCanSelect", status: "skipped" },
   ]);
   assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), [
-    "  [condition]", "    アプリを起動する",
-    "  [expectation]", "    ホーム画面が表示されていること ✅", "    題名がホーム ✅",
-    "  [action]", "    開く", "    押す ❌", "     boom", "    ifCanSelect ⚠️",
+    "  condition", "    アプリを起動する",
+    "  expectation", "    ホーム画面が表示されていること ✅", "    題名がホーム ✅",
+    "  action", "    開く", "    押す ❌", "     boom", "    ifCanSelect ⚠️",
   ]);
 });
 

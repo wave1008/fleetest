@@ -90,13 +90,13 @@ action {
 ```
 
 ```text
-    [action]
+    action
       Open the home screen
-    [expectation]
+    expectation
       The home screen is shown ✅
 ```
 
-- A heading such as `[condition]` appears where a run of `condition` / `action` / `expectation` steps starts, and the steps follow under it without numbers.
+- A heading such as `condition` appears where a run of `condition` / `action` / `expectation` steps starts, and the steps follow under it without numbers.
   ✅ is added only to `expectation` steps whose check passed (not to passing conditions or actions).
   A failure ends with ❌ and a skipped step with ⚠️
 
@@ -108,7 +108,7 @@ action {
 - The steps inside `group("name") { }` are shown as one line with the group's name (`Reset the result`). Comments
   inside the group are not used. If a step inside fails, the group's line ends with ❌ and the failure reason follows
   (nested groups are grouped under the outermost name)
-- Only steps written inside the `@TestClass` class get a comment. Steps inside an extension in another file or in a shared
+- **Current limitation**: only steps written inside the `@TestClass` class get a comment. Steps inside an extension in another file or in a shared
   function are shown as the command
 - Screens (the run log, the report, the recording's step list, the dashboard and the results export) show only the
   comment. The command is kept in the records: `failedSteps` / `timeline` in the result JSON and the run log records

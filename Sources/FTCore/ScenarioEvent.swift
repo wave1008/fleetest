@@ -54,8 +54,12 @@ public struct ScenarioEvent: Codable, Sendable {
     /// (group は名前の1行にまとめる。comment は group の名前)。false はキーごと省く。
     /// 画面はコメントで出すとき、成功(passed)のこの行を前の行に畳む(`foldsIntoPreviousLine`)。記録は全部残す(DR-22)
     public var continuesLine: Bool?
+    /// kind == step。**group の中のステップだけ**: いちばん外の group の名前(このとき comment も同じ名前 = 実行ログの1行)と、
+    /// ステップ自身のソースコメント(無ければ省く)。ステップごとの一覧(`fleetest api steps`)が読む。group の外では両方省く
+    public var group: String?
+    public var ownComment: String?
     /// kind == step。**scene の中で section(condition/action/expectation)の並びが始まるステップ**(直前のステップと scene か
-    /// section が違う)。人が読む実行ログはここで `[section]` の見出しを出す(`StepLogLayout`)。false はキーごと省く
+    /// section が違う)。人が読む実行ログはここで section 名の見出しを出す(`StepLogLayout`)。false はキーごと省く
     public var startsSection: Bool?
     /// passed / passedViaFallback / healed / failed / skipped
     public var status: String?
@@ -251,7 +255,7 @@ public enum StepLineFolding {
 }
 
 /// 実行ログのステップの行。CLI の各経路(ScenarioLogFormatter / RunLogFormatter / EventLogFormat)が共用する。
-/// `lines` = 人が読む形(コメント表示): 節の初め(startsSection)に `[section]` の見出しを1行出し、ステップは見出しより1段深く
+/// `lines` = 人が読む形(コメント表示): 節の初め(startsSection)に section 名だけの見出しを1行出し、ステップは見出しより1段深く
 /// 番号を付けずに文だけを出し、印を行末に置く。
 /// **✅ は expectation の成功だけ**(前提・操作の成功は印を付けない。ユーザー決定)。失敗・スキップ等の印は節を問わず付ける。
 /// 見出しと印の規則は拡張の stepDisplayText.ts の stepLogLines と同じ(片方だけ変えない。detail の置き方は各経路の既存のまま)。
@@ -280,7 +284,7 @@ public enum StepLogLayout {
     public static func lines(indent: String, section: String?, startsSection: Bool,
                              text: String, status: String?, detail: String?, trailer: String = "") -> [String] {
         var lines: [String] = []
-        if startsSection, let section { lines.append("\(indent)[\(section)]") }
+        if startsSection, let section { lines.append("\(indent)\(section)") }
         // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
         let head = "\(indent)  \(text)"
         let check = section == "expectation" ? " ✅" : ""
@@ -303,7 +307,8 @@ public enum StepLogLayout {
     }
 }
 
-/// 人が読む実行ログ(コメント表示)のシナリオ開始の見出し。拡張の stepDisplayText.ts の scenarioHeaderLines と同じ形(片方だけ変えない)。
+/// 人が読む実行ログ(コメント表示)のシナリオ開始の見出し。CLI の実行ログ(子の出力・モニター・results log)だけが使う
+/// (拡張から起こした実行のレーンは runLaneModel.ts の日英の文言で出す = 別の形)。
 /// `scenario` = 「クラス名.メソッド名」(最後の `.` で分ける。無ければ class の行を出さない)。platform が無ければその行を省く
 public enum ScenarioHeaderLayout {
     public static func lines(scenario: String, title: String?, platform: String?, variant: String?) -> [String] {

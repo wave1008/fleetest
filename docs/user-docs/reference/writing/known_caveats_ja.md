@@ -307,6 +307,9 @@
 ### dry-run(fleetest run --dry-run / ft_dry_run)
 - [dry-run は値の検証を比べない](../running/dry_run_ja.md#注意点) — 一致しなくても ✅ になります。dry-run が確かめるのはセレクタの綴りなどの形で、値や run メモに頼る手順は run で確かめます。
 
+### 実行ログのコメント
+- [共通の関数・extension の中のステップはコメントで出ない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 使われるのは `@TestClass` のクラスの中に書いたステップの直前(または行末)の `//` だけで、それ以外はコマンドのまま出ます。
+
 ## セレクタ
 
 ### セレクタ式

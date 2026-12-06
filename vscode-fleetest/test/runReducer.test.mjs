@@ -622,6 +622,6 @@ test("出力: 節の初めに [section] の見出し、✅ は expectation の�
     { kind: "step", scenario: "S.T1", index: 2, section: "expectation", startsSection: true, description: "exist", status: "passed" },
   ];
   const texts = feed(events).filter((a) => a.type === "output").map((a) => a.text);
-  const at = texts.indexOf("  [action]");
-  assert.deepEqual(texts.slice(at, at + 4), ["  [action]", "    tap", "  [expectation]", "    exist ✅"], texts.join("\n"));
+  const at = texts.indexOf("  action");
+  assert.deepEqual(texts.slice(at, at + 4), ["  action", "    tap", "  expectation", "    exist ✅"], texts.join("\n"));
 });

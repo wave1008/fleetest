@@ -1760,16 +1760,16 @@ public final class FTDriveCore {
         // group は中のコマンドをひとまとめにする = 実行ログには「いちばん外の group の名前」の1行だけを出す(ユーザー決定)。
         // 中のステップは全部その名前をコメントに持ち、同じ section の2つ目以降は行の続き(成功なら畳む。失敗は名前の行に ❌ と理由)。
         // section を鍵に含める = group の中で action → expectation と変わったら見出しと ✅ を出す。中のコメントは使わない
-        let comment: String?
+        // 呼び手の file は生の #filePath のことも相対化済みのこともある = 両方を relativePath に通して比べる
+        let ownComment = stepComments.flatMap { table in
+            line != 0 && relativePath(table.file) == relativePath(file) ? table.byLine[line] : nil
+        }.map { secrets.redact($0) }
+        let outerGroup = groupStack.first.map { secrets.redact($0) }
+        let comment = outerGroup ?? ownComment
         let continuesLine: Bool
-        if let outerGroup = groupStack.first {
-            comment = secrets.redact(outerGroup)
+        if outerGroup != nil {
             continuesLine = _lineContinuation.nextInGroup("group:\(groupOccurrence):\(currentSection ?? "")")
         } else {
-            // 呼び手の file は生の #filePath のことも相対化済みのこともある = 両方を relativePath に通して比べる
-            comment = stepComments.flatMap { table in
-                line != 0 && relativePath(table.file) == relativePath(file) ? table.byLine[line] : nil
-            }.map { secrets.redact($0) }
             continuesLine = _lineContinuation.next(
                 lineKey: comment == nil ? nil : "\(relativePath(file)):\(line)", command: command)
         }
@@ -1799,6 +1799,9 @@ public final class FTDriveCore {
         event.index = record.index
         event.description = displayed
         event.comment = comment
+        // group の中だけ: comment は表示用に group の名前へ置き換わるので、ステップ自身のコメントを別に運ぶ(api steps の一覧が読む)
+        event.group = outerGroup
+        event.ownComment = outerGroup == nil ? nil : ownComment
         event.continuesLine = continuesLine ? true : nil
         // 画面で畳まれるステップは見出しを持たせず控えも進めない(持たせると見出しごと消え、次の行にも付かない)
         if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {

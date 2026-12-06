@@ -270,7 +270,7 @@ struct ApiSteps: AsyncParsableCommand {
     /// コメントはソースをファイル毎に 1 回読んで行末 // を引く(読めなければ nil で続行)。
     /// file はイベントに載っているランナー相対パスをそのまま出す(変換しない。
     /// ブレークポイントキー "file:line" としてそのまま使う契約)
-    private static func stepRows(from events: [ScenarioEvent],
+    static func stepRows(from events: [ScenarioEvent],
                                  packageRoot: URL?) -> [ApiStepRow] {
         var sceneTitles: [Int: String] = [:]
         for event in events where event.kind == "sceneStarted" {
@@ -296,8 +296,10 @@ struct ApiSteps: AsyncParsableCommand {
         }
 
         return steps.map { step in
-            // 子が @TestClass の表から引いたコメント(直前の行・行末)を先に使う。表の無い経路(手書きの記述子等)は行末だけ読む
-            let comment = step.comment ?? step.file.flatMap { file in
+            // 子が @TestClass の表から引いたコメント(直前の行・行末)を先に使う。表の無い経路(手書きの記述子等)は行末だけ読む。
+            // group の中は comment が group の名前(実行ログの1行)なので、ステップ自身のコメント(ownComment)を使う
+            let own = step.group == nil ? step.comment : step.ownComment
+            let comment = own ?? step.file.flatMap { file in
                 step.line.flatMap { commentsByFile[file]?[$0] }
             }
             return ApiStepRow(
@@ -336,7 +338,7 @@ struct ApiSteps: AsyncParsableCommand {
 
 /// fleetest api steps の 1 ステップ分の出力。省略可能なフィールドは JSON 上で "null" を明示する
 /// (ApiScenarioInfo と同方針)
-private struct ApiStepRow: Encodable {
+struct ApiStepRow: Encodable {
     let index: Int
     let scene: Int?
     /// scene(n, "タイトル") のタイトル
@@ -345,7 +347,7 @@ private struct ApiStepRow: Encodable {
     let section: String?
     /// コマンドと引数(例: tap "#login_btn||ログイン")
     let command: String
-    /// ソース行末の // コメント(無ければ nil)
+    /// ステップ自身のソースコメント(直前の行・行末。group の中でも group の名前ではない。無ければ nil)
     let comment: String?
     /// コメントが無い行の補完用に生成した自然言語の説明(StepDescription。生成不能なら nil)
     let generatedComment: String?

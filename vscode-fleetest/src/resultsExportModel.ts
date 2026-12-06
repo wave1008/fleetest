@@ -83,7 +83,8 @@ function parseTimelineStep(value: unknown): ResultsExportTimelineStep | null {
     sceneTitle: typeof value.sceneTitle === "string" ? value.sceneTitle : null,
     section: typeof value.section === "string" ? value.section : null,
     index: value.index,
-    description: stepDisplayText(value, value.description),
+    // 同じ行・group の続き(continuesLine)はコメントが前の行と同じになるので、行を見分けられるようコマンドのまま出す
+    description: value.continuesLine === true ? value.description : stepDisplayText(value, value.description),
     status: value.status,
     durationMs: typeof value.durationMs === "number" ? value.durationMs : null,
     notes: Array.isArray(value.notes) ? value.notes.filter((n): n is string => typeof n === "string") : [],

@@ -259,17 +259,17 @@ final class EventLogFormatTests: XCTestCase {
                       step(3, "expectation", starts: false, "画面の題名がホームであること"),
                       step(5, "action", starts: true, "セレクタ画面を開く")]
         XCTAssertEqual(events.flatMap { ScenarioLogFormatter.lines(for: $0, showsComments: true) },
-                       ["    [condition]", "      アプリを起動する",
-                        "    [expectation]", "      ホーム画面が表示されていること ✅", "      画面の題名がホームであること ✅",
-                        "    [action]", "      セレクタ画面を開く"])
+                       ["    condition", "      アプリを起動する",
+                        "    expectation", "      ホーム画面が表示されていること ✅", "      画面の題名がホームであること ✅",
+                        "    action", "      セレクタ画面を開く"])
         let locator = FlowLocator(id: "b")
         let viaFallback = StepResult(index: 6, description: "tap", status: .passedViaFallback(locator),
                                      section: "action", startsSection: true)
         XCTAssertEqual(RunLogFormatter.lines(for: viaFallback),
-                       ["  [action]", "    tap(resolved via fallback \(locator.summary))"])
+                       ["  action", "    tap(resolved via fallback \(locator.summary))"])
         let raw = line(##"{"kind":"step","index":2,"section":"expectation","startsSection":true,"description":"exist","status":"passed","durationMs":5}"##)
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
-                       ["00:14:03.123     [expectation]", "00:14:03.123       exist (5ms) ✅"])
+                       ["00:14:03.123     expectation", "00:14:03.123       exist (5ms) ✅"])
     }
 
     /// ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし・見出しより1段深い)
@@ -336,5 +336,12 @@ final class EventLogFormatTests: XCTestCase {
         XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["S0010: ❌ failed"])
         let raw = line(##"{"kind":"scenarioFinished","scenario":"A.S1","passed":true}"##)
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123 S1: ✅ passed"])
+    }
+
+    /// MCP(ft_results)の形でも、対象外の宣言は ⏭ で出す(✅ passed にしない)
+    func testCommandFormShowsNotApplicableAsSkipped() {
+        let raw = line(##"{"kind":"scenarioFinished","scenario":"A.S1","passed":true,"notApplicableReason":"no biometrics"}"##)
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: false, timeZone: utc),
+                       ["00:14:03.123   → ⏭ skipped (not applicable)"])
     }
 }

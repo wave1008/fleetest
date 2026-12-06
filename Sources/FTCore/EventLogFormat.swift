@@ -86,7 +86,9 @@ public enum EventLogFormat {
             return ["    ⏸ Paused before \(event.index ?? 0). \(event.description ?? "")"]
         case "scenarioFinished":
             if showsComments { return ScenarioHeaderLayout.finishLines(for: event) }
-            var lines = [event.passed == true ? "  → ✅ passed"
+            // 対象外の宣言は ScenarioLogFormatter と同じく ⏭(✅ passed にすると AI が「走って通った」と読む)
+            var lines = [event.notApplicableReason != nil ? "  → ⏭ skipped (not applicable)"
+                         : event.passed == true ? "  → ✅ passed"
                          : event.resultDiscardedReason.map { "  → 🗑 result discarded: \($0)" } ?? "  → ❌ failed"]
             if let report = event.reportPath { lines.append("  → report: \(report)") }
             return lines

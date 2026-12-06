@@ -187,6 +187,35 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         XCTAssertEqual(recorded.map(\.continuesLine), [false, true, true, false, false])
     }
 
+    /// group の中のステップは event に group の名前とステップ自身のコメントを載せる(api steps の一覧が読む)。group の外は載せない
+    func testGroupedStepEventCarriesGroupAndOwnComment() {
+        let events = LockedValue<[ScenarioEvent]>([])
+        let core = FTDriveCore(driver: StubDriver(), platform: "ios", app: "com.example.app",
+                               scenarioID: "T.S0010", scenarioTitle: "t",
+                               delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: true,
+                               fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                   .appendingPathComponent("ft-heal-test.json"),
+                               emit: { e in if e.kind == "step" { events.withLock { $0.append(e) } } })
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+
+        let tapLine = #line + 5
+        core.stepComments = FTStepComments(file: #filePath, byLine: [tapLine: "ユーザー欄をタップする", tapLine + 2: "OK をタップする"])
+        scenario {
+            scene(1, "s") {
+                action {
+                    group("ログインする") { tap("#user") }
+                    // (tapLine + 1)
+                    tap("#ok")
+                }
+            }
+        }
+        let steps = events.withLock { $0 }
+        XCTAssertEqual(steps.map(\.comment), ["ログインする", "OK をタップする"])
+        XCTAssertEqual(steps.map(\.group), ["ログインする", nil])
+        XCTAssertEqual(steps.map(\.ownComment), ["ユーザー欄をタップする", nil])
+    }
+
     /// group の中で section が変わったら新しい行(見出しと expectation の ✅ を落とさない)
     func testGroupStartsANewLineWhenTheSectionChanges() {
         let core = makeCore(driver: StubDriver(), dryRun: true)

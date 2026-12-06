@@ -26,7 +26,7 @@ export const STATUS_MARK: Record<string, string> = {
 /**
  * 実行ログのステップの行(detail の行は呼び手が足す)。見出し・✅・字下げの規則は Swift の `StepLogLayout`
  * (Sources/FTCore/ScenarioEvent.swift)と同じ(detail の置き方と未知の status の印は各経路の既存のまま):
- * 節の初め(記録の `startsSection`)に `[section]` の見出しを1行出し、ステップは見出しより1段深く番号を付けずに出し、印を行末に置く。
+ * 節の初め(記録の `startsSection`)に section 名だけの見出しを1行出し、ステップは見出しより1段深く番号を付けずに出し、印を行末に置く。
  * **✅ は expectation の成功だけ**(前提・操作の成功は印を付けない。ユーザー決定)。失敗・スキップ等の印は節を問わず付ける
  */
 export function stepLogLines(
@@ -41,7 +41,7 @@ export function stepLogLines(
 ): string[] {
   const lines: string[] = [];
   if (event.startsSection === true && event.section) {
-    lines.push(`${indent}[${event.section}]`);
+    lines.push(`${indent}${event.section}`);
   }
   const passed = event.status === "passed" || event.status === "passedViaFallback";
   const mark = passed ? (event.section === "expectation" ? STATUS_MARK.passed : undefined) : (STATUS_MARK[event.status] ?? "•");
