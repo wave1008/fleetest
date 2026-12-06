@@ -63,7 +63,7 @@ gh release create 0.1.0 --verify-tag --title "fleetest 0.1.0" --notes-file /path
 ```
 
 `Scripts/release.sh` がやること: semver 検証 → **既存の最新より大きい版かの確認(小さい・同じ版は断る)** →
-作業ツリーがクリーンか確認 → タグ重複チェック → `swift build` + `Scripts/unit-tests.py`(単体テストの全体。合否は exit code) →
+作業ツリーがクリーンか確認 → タグ重複チェック → `Scripts/source-scan-tests.py`(ソース・docs を読むテストだけ。約1分。赤なら表を今のソースに合わせて通さず、ソースが共有の経路を外れていないかを見る)→ `swift build` + `Scripts/unit-tests.py`(単体テストの全体。合否は exit code) →
 注釈付きタグ作成(**注釈 = `fleetest <版>` の題名行 + 空行 + `--notes-file` の本文**。題名は release.sh が付けるので notes に書かない)→(`--push` 時のみ)push → GitHub Release の作成(題名 `fleetest <版>`・本文は `--notes-file`。`--verify-tag` で上流のタグを要求する)。
 **GitHub Release は見え方と通知(Watch の Releases only)のためだけ** —— 受け手の導入・更新・拡張の更新通知はタグ(`ls-remote --tags`)しか見ない。
 **例外は利用者向けドキュメントの公開**: GitHub Release の作成(published)で `.github/workflows/user-docs-pages.yml` が

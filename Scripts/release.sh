@@ -79,6 +79,10 @@ fi
 # リリースゲート: 配布する Swift パッケージのビルド+テスト(合否は exit code で判定)。
 # テストは Scripts/unit-tests.py(クラス単位の並列。CLAUDE.md「ビルド・検証」。ホストの共有資源に触るテストは
 # SharedResource.<key>.locked で自分を直列化する契約なので、並列でも答えは変わらない)。
+# 先にソース・docs を読むテストだけを回す(約1分)。表のずれを長いビルドと全体テストの前に、どの表かを名指しで止める。
+# 赤でも表を今のソースに合わせて通さない(表が見張っている漏れまで黙って通る。ユーザー決定)
+echo "==> Scripts/source-scan-tests.py"
+"$(dirname "$0")/source-scan-tests.py"
 echo "==> swift build"
 swift build
 echo "==> Scripts/unit-tests.py"

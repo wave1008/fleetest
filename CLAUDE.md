@@ -157,7 +157,9 @@ grep やシェル(`cat`)で見るだけのとき・新しいファイルを読�
   見えなかった)。プロセス内の控え・static を使うテストは、テストごとに捨てる(例: `CheckStateClassifierTests` の
   `invokeTest`)。完了の行が出ないテストもランナーが赤に数える
 - **テストとデバイス実行の範囲は PreToolUse フック `Scripts/test-scope-guard.py` が撃つ前に検査し、断るときは理由と代わりを返す**
-  (`.claude/settings.json` は git 管理外なので**クローンごとに登録する**)。全体テストは作業の区切りにユーザーが回す運用 ——
+  (`.claude/settings.json` は git 管理外なので**クローンごとに登録する**)。
+  **push の前にソース・docs を読むテストを回す pre-push フック**も同じくクローンごと(`git config core.hooksPath Scripts/git-hooks`。
+  `Scripts/source-scan-tests.py`・約1分)。**赤のとき表を今のソースに合わせて通さない**(本物の漏れも表に入る)。全体テストは作業の区切りにユーザーが回す運用 ——
   **全実施を頼まれたときだけ**コマンドに `FT_FULL_TEST=1` を書く
 - **合否は exit code で見る**(パイプすると grep 等の exit code に化けて失敗を握りつぶす)
 - **並列はテストプロセスを分けるので、ホストの共有資源に触るテストは自分で隔離する**

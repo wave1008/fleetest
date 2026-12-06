@@ -1,0 +1,20 @@
+#!/bin/bash
+# push の前に、ソース・docs を読むテスト(Scripts/source-scan-tests.py)を回し、赤なら push を止める。
+# 有効にするのはクローンごと: git config core.hooksPath Scripts/git-hooks(.claude/settings.json のフックと同じく追跡の外の設定)
+# タグだけの push(release.sh の最後)と削除だけの push は回さない(release.sh は最初の段で同じテストを回している)。
+# 赤のとき表を今のソースに合わせて通さない —— 表が見張っている漏れまで黙って通る(ユーザー決定)。
+# ビルドを伴うので E2E 実行中の push は避ける(CLAUDE.md「E2E 実行中に swift build / swift test を打たない」)。
+set -euo pipefail
+needs=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ "$local_sha" =~ ^0+$ ]] && continue
+  [[ "$local_ref" == refs/tags/* ]] && continue
+  needs=1
+done
+[[ "$needs" == "1" ]] || exit 0
+cd "$(git rev-parse --show-toplevel)"
+echo "==> pre-push: Scripts/source-scan-tests.py" >&2
+if ! Scripts/source-scan-tests.py >&2; then
+  echo "pre-push: ソース・docs を読むテストが赤です。表を直す前に、ソースが共有の経路を外れていないかを見てください。" >&2
+  exit 1
+fi
