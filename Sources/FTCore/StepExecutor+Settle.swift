@@ -349,7 +349,9 @@ extension StepExecutor {
             // dragGesture は量の 0.9 倍が minimumDragDistance を超えないと撃たない(`clipRecoveryMinimumJump`)ので小さい量は広げる
             let widened = (backJump < 0 ? -1.0 : 1.0) * max(abs(backJump), Self.clipRecoveryMinimumJump)
             let area = keyboardAvoidingViewport(Self.searchContentRegion(step, in: snapshot) ?? snapshot.screen,
-                                                screen: snapshot.screen, keyboard: snapshot.keyboardFrame)
+                                                screen: snapshot.screen,
+                                                keyboard: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
+                                                                                    in: snapshot.elements, screen: snapshot.screen).frame)
             if await slowDrag(jump: widened, container: area, screen: snapshot.screen, vertical: true, phase: &phase) { sentJump = widened }
         }
         if drag != nil {

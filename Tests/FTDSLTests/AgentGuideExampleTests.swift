@@ -1,6 +1,7 @@
 // エージェント向けの手引き(docs/user-docs/reference/tools/agent_guide(_ja).md)の見本コードは文字列なので、
 // DSL を改名しても型検査が効かない。同じ中身を AgentGuideExampleFixture.swift として
 // このテストターゲットに置いてコンパイルさせ、ここで英日両方のページの見本との一致を固定する。
+// 見本のコメント行はページの言語で書く(DR-269)ので、`//` で始まる行を両側から落としてコードだけを比べる。
 
 import XCTest
 
@@ -12,7 +13,11 @@ final class AgentGuideExampleTests: XCTestCase {
                                  encoding: .utf8)
         let marker = "// ---- ここから手引きの見本 ----\n"
         let range = try XCTUnwrap(fixture.range(of: marker), "区切り行が無い")
-        let compiled = String(fixture[range.upperBound...])
+        func code(_ text: some StringProtocol) -> String {
+            text.split(separator: "\n", omittingEmptySubsequences: false)
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        }
+        let compiled = code(fixture[range.upperBound...])
         let docs = here.deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("docs/user-docs/reference/tools")
         for page in ["agent_guide.md", "agent_guide_ja.md"] {
@@ -20,7 +25,7 @@ final class AgentGuideExampleTests: XCTestCase {
             let open = try XCTUnwrap(text.range(of: "```swift\n"), "\(page) に swift の見本が無い")
             let rest = text[open.upperBound...]
             let close = try XCTUnwrap(rest.range(of: "```\n"), "\(page) の見本が閉じていない")
-            XCTAssertEqual(String(rest[..<close.lowerBound]), compiled,
+            XCTAssertEqual(code(rest[..<close.lowerBound]), compiled,
                            "\(page) の見本と AgentGuideExampleFixture.swift が食い違う(両方を同じにする)")
         }
     }

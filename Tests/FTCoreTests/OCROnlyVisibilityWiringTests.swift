@@ -93,7 +93,8 @@ final class OCROnlyVisibilityWiringTests: XCTestCase {
         XCTAssertFalse(notVisibleBody.contains("return .pass("), "不可視側が素通りしている")
         XCTAssertTrue(visibleBody.contains("return .pass(.consume(visible: true"), "可視側は門を消費して緑のはず")
         XCTAssertTrue(undeterminedBody.contains("return .pass(.keep)"), "判定不能は門を残して緑のはず")
-        XCTAssertEqual(block.components(separatedBy: ".failed(").count, 2, ".failed は1か所だけ")
+        XCTAssertEqual(block.components(separatedBy: ".failed(").count, 3,
+                       ".failed は不可視側の2か所だけ(キーボードに覆われた赤と、OCR の不可視の赤)")
         // 読んでいない(nil)を「読んで何も無かった」([])へ畳まない(畳むとインク量だけで不可視と言う)
         XCTAssertTrue(block.contains("OCROnlyVisibility.judge(lines: ocrReading?.lines,"))
         XCTAssertFalse(block.contains("ocrReading?.lines ?? []"))

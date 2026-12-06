@@ -224,14 +224,15 @@ final class TranscriptCJKVariantHintTests: XCTestCase {
         }
     }
 
-    /// FM の転写を観測値にした文は「描かれている文字は」と言い切らない(実測の作話: 拡大で英文・等倍で「Klimat -」)
+    /// FM の転写を観測値にした文は「描かれている文字は」と言い切らない(実測の作話: 拡大で英文・等倍で別の語)。
+    /// もう一方の読みは文字を1つも共有しないものにする(実測の「Klimat -」は英文と t・i・m・a を共有するので添えない)
     func testFMReadingIsAttributedToTheReaderAndDisagreementIsFlagged() {
         let judged = TranscriptMatch.judge(transcript: "100% of the time, you'll be able to get a refund", expected: "プロフィール見出し")
         XCTAssertEqual(judged.state, .textMismatch)
-        let out = TranscriptMatch.fmReadingReason(judged.reason, reading: "100% of the time, you'll be able to get a refund", enlarged: true, otherReading: "Klimat -")
+        let out = TranscriptMatch.fmReadingReason(judged.reason, reading: "100% of the time, you'll be able to get a refund", enlarged: true, otherReading: "気候 -")
         XCTAssertFalse(out.contains("the text drawn there reads"), out)
         XCTAssertTrue(out.hasPrefix("the on-device model, reading the area enlarged, read \"100% of the time"), out)
-        XCTAssertTrue(out.contains("at normal size it read \"Klimat -\" instead"), out)
+        XCTAssertTrue(out.contains("at normal size it read \"気候 -\" instead"), out)
         // 文字を共有する2つの読み(覆いで短くなった等)は食い違いと言わない
         let shared = TranscriptMatch.fmReadingReason(TranscriptMatch.judge(transcript: "Settings", expected: "Profile").reason,
                                                      reading: "Settings", enlarged: false, otherReading: "Setting")

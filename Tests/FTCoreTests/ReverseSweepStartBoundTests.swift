@@ -40,6 +40,6 @@ final class ReverseSweepStartBoundTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
         XCTAssertEqual(source.components(separatedBy: "searching: direction, start: startSnapshot,").count - 1, 2)
-        XCTAssertTrue(source.contains("if attempt == 0 { startSnapshot = snapshot }"))
+        XCTAssertTrue(source.contains("if firstRead { startSnapshot = snapshot }"))
     }
 }
