@@ -121,7 +121,7 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   can operate that device in place (**Back** leaves the single-device view: it restores the selection you had before
   "Select only this device", or clears the selection if there was none). On the screen, **click taps**, **Command(⌘)+click double-taps**,
   **holding 500ms or more long-presses**, **dragging swipes** and **Option(⌥)+drag traces the exact finger
-  path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). The pane next to the enlarged screen switches with the **"Elements & Ops"** and **"Run Log"** tabs under ←.
+  path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). The pane next to the enlarged screen switches with the **"Run Log"** and **"Elements & Ops"** tabs under ← (it opens on "Run Log"; turning "Show bounding boxes" on switches to "Elements & Ops", turning it off switches back to "Run Log").
   "Elements & Ops" has the same
   **element list** (Refresh re-reads it; "Show bounding boxes", next to the device count in the header, overlays frames on the screen;
   long rows scroll sideways) and **operation log**. "Run Log" shows that device's run log (the same content as the run log view below;

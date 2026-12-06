@@ -245,8 +245,9 @@ const boxesToggleLabel = boxesToggle.closest('.grid-view-boxes-toggle');
 boxesToggleLabel.addEventListener('click', (event) => event.stopPropagation());
 
 // ---- タブ(要素一覧と操作記録 / 実行ログ。タブの見た目のボタンは操作カラムに居る) ----
-// 選んだタブはデバイスを替えても保つ(覚えない = パネルを開き直した webview では最初のタブから)
-let activeTab = 'inspect';
+// 選んだタブはデバイスを替えても保つ(覚えない = パネルを開き直した webview では既定の実行ログから。ユーザー決定)。
+// 初期値は monitorHtml.ts のタブ・タブパネルの初期の aria-selected・disabled・hidden と揃える
+let activeTab = 'runlog';
 
 function setPanelTab(tab) {
   activeTab = tab;
@@ -741,6 +742,9 @@ refreshBtn.addEventListener('click', () => { postAction({ type: 'refreshSnapshot
 
 boxesToggle.addEventListener('change', () => {
   showBoxes = boxesToggle.checked;
+  // 利用者が切り替えたときだけタブも合わせる(ON = 要素と操作 / OFF = 実行ログ。ユーザー決定)。
+  // change は利用者の操作でしか出ない(checked の代入では出ない)ので、初期化・付け直しでは動かない
+  setPanelTab(showBoxes ? 'inspect' : 'runlog');
   // ホバー中に切り替えると行ホバーの出し先(単一枠 ⇄ hot)が入れ替わる。両方畳んでから引き直す
   setHot(null, false);
   hideHover();

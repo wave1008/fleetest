@@ -513,6 +513,21 @@ test("枠のトグルは既定 OFF で、前回の ON を覚えていても OFF 
   assert.equal(window.__state?.gridLiveShowBoxes, undefined, "切り替えても状態に書かない");
 });
 
+test("枠のトグルを利用者が ON にすると「要素と操作」タブ、OFF にすると「実行ログ」タブを開く", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const toggle = document.getElementById("grid-live-show-boxes");
+  const inspect = document.getElementById("grid-live-tabpanel-inspect");
+  const runLog = document.getElementById("grid-live-tabpanel-runlog");
+  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false]);
+  toggle.checked = true;
+  toggle.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true], "ON で要素と操作");
+  toggle.checked = false;
+  toggle.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false], "OFF で実行ログ");
+});
+
 test("枠のトグルが ON のまま1台表示を開くと、木を1回取りに行き、届いたら枠を描く(OFF なら取りに行かない)", async (t) => {
   const { window, document, gridActions } = createWebview();
   t.after(() => window.close());
@@ -843,7 +858,7 @@ const laneLine = (window, laneId, text) => send(window, { type: "runEvent", acti
 const clickTab = (window, document, id) =>
   document.getElementById(id).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 
-test("タブ: パネルの上にはタブを置かず、操作カラムの「←」の下の「要素と操作」「実行ログ」がタブ。既定は要素一覧で、デバイスを替えても選んだタブを保つ", (t) => {
+test("タブ: パネルの上にはタブを置かず、操作カラムの「←」の下の「実行ログ」「要素と操作」がタブ。既定は実行ログで、デバイスを替えても選んだタブを保つ", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 2);
@@ -851,20 +866,20 @@ test("タブ: パネルの上にはタブを置かず、操作カラムの「←
   const inspect = document.getElementById("grid-live-tabpanel-inspect");
   const runLog = document.getElementById("grid-live-tabpanel-runlog");
   assert.equal(panelOf(document).querySelector('[role="tab"]'), null, "パネルの中にタブを置かない");
-  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true]);
+  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false], "既定は実行ログ");
   assert.ok(inspect.querySelector("#grid-live-elements-list") && inspect.querySelector("#grid-live-oplog-list"),
-    "要素一覧と操作記録は1枚目の中");
+    "要素一覧と操作記録は「要素と操作」のタブの中");
   assert.equal(inspect.getAttribute("aria-labelledby"), "grid-live-btn-show-elements");
   assert.equal(runLog.getAttribute("aria-labelledby"), "grid-live-btn-show-runlog");
 
-  clickTab(window, document, "grid-live-btn-show-runlog");
-  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false]);
+  clickTab(window, document, "grid-live-btn-show-elements");
+  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true]);
 
   clickTile(document, 1); // 2台
   clickTile(document, 0); // d1 だけ
-  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false], "デバイスを替えても実行ログのまま");
-  clickTab(window, document, "grid-live-btn-show-elements");
-  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true]);
+  assert.deepEqual([inspect.hidden, runLog.hidden], [false, true], "デバイスを替えても要素と操作のまま");
+  clickTab(window, document, "grid-live-btn-show-runlog");
+  assert.deepEqual([inspect.hidden, runLog.hidden], [true, false]);
 });
 
 test("実行ログのタブ: 実行ログビューのそのデバイスのレーンと同じ行を出す(開く前の行も・他のデバイスの行は出さない・消えたら消す)", (t) => {
@@ -891,7 +906,7 @@ test("実行ログのタブ: 実行ログビューのそのデバイスのレー
   assert.notEqual(document.getElementById("grid-live-runlog-empty").style.display, "none", "空の案内を出す");
 });
 
-test("「←」の下の「要素と操作」「実行ログ」タブ: 押すとそのタブを開き、表示中のタブは選択状態で非活性", (t) => {
+test("「←」の下の「実行ログ」「要素と操作」タブ: 押すとそのタブを開き、表示中のタブは選択状態で非活性", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 1);
@@ -901,19 +916,19 @@ test("「←」の下の「要素と操作」「実行ログ」タブ: 押すと
   const back = document.getElementById("grid-live-btn-back");
   const tablist = back.nextElementSibling;
   assert.equal(tablist.getAttribute("role"), "tablist", "「←」のすぐ下");
-  assert.deepEqual([...tablist.children], [elementsBtn, runLogBtn], "上から「要素と操作」「実行ログ」");
-  assert.deepEqual([elementsBtn.textContent, runLogBtn.textContent], ["要素と操作", "実行ログ"]);
+  assert.deepEqual([...tablist.children], [runLogBtn, elementsBtn], "上から「実行ログ」「要素と操作」");
+  assert.deepEqual([runLogBtn.textContent, elementsBtn.textContent], ["実行ログ", "要素と操作"]);
   assert.deepEqual([elementsBtn.getAttribute("role"), runLogBtn.getAttribute("role")], ["tab", "tab"]);
   const runLogShown = () => !document.getElementById("grid-live-tabpanel-runlog").hidden;
   const states = () => [runLogShown(), elementsBtn.disabled, runLogBtn.disabled,
     elementsBtn.getAttribute("aria-selected"), runLogBtn.getAttribute("aria-selected")];
-  assert.deepEqual(states(), [false, true, false, "true", "false"], "既定は要素と操作 = 「要素と操作」が選択・非活性");
-
-  runLogBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-  assert.deepEqual(states(), [true, false, true, "false", "true"]);
+  assert.deepEqual(states(), [true, false, true, "false", "true"], "既定は実行ログ = 「実行ログ」が選択・非活性");
 
   elementsBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   assert.deepEqual(states(), [false, true, false, "true", "false"]);
+
+  runLogBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  assert.deepEqual(states(), [true, false, true, "false", "true"]);
 });
 
 // 置き場(#grid-live-parking は hidden)・裏のタブにいる間は高さが 0 で末尾へ送れない(jsdom は寸法を持たないので、その性質を
@@ -957,8 +972,8 @@ test("操作パネルのタブは busy(デバイスの操作中)で活性・非�
   const elementsBtn = document.getElementById("grid-live-btn-show-elements");
   const runLogBtn = document.getElementById("grid-live-btn-show-runlog");
   live(window, { type: "busy", busy: true });
-  assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [true, false], "操作中も別のタブは開ける");
+  assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [false, true], "操作中も別のタブは開ける");
   assert.equal(document.getElementById("grid-live-btn-home").disabled, true, "デバイスを触るボタンは止まる(対照)");
   live(window, { type: "busy", busy: false });
-  assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [true, false], "操作が終わっても表示中のタブは非活性のまま");
+  assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [false, true], "操作が終わっても表示中のタブは非活性のまま");
 });

@@ -478,8 +478,10 @@ function renderDevicesPanel(): string {
                  (選んだタブはパネルと地続き = style.css の .grid-live-side-tab)。表示中のタブは押しても変わらないので非活性
                  (gridLivePanel.js の setPanelTab が aria-selected と disabled を書く) -->
             <div class="grid-live-side-tabs" role="tablist" aria-orientation="vertical">
-              <button id="grid-live-btn-show-elements" class="grid-live-side-tab" type="button" role="tab" aria-selected="true" aria-controls="grid-live-tabpanel-inspect" disabled>${t("panels.live.tabElements")}</button>
-              <button id="grid-live-btn-show-runlog" class="grid-live-side-tab" type="button" role="tab" aria-selected="false" aria-controls="grid-live-tabpanel-runlog">${t("panels.common.runLog")}</button>
+              <!-- 並びは 実行ログ → 要素と操作、既定は実行ログ(ユーザー決定)。初期の aria-selected・disabled・hidden は
+                   gridLivePanel.js の activeTab の初期値と揃える -->
+              <button id="grid-live-btn-show-runlog" class="grid-live-side-tab" type="button" role="tab" aria-selected="true" aria-controls="grid-live-tabpanel-runlog" disabled>${t("panels.common.runLog")}</button>
+              <button id="grid-live-btn-show-elements" class="grid-live-side-tab" type="button" role="tab" aria-selected="false" aria-controls="grid-live-tabpanel-inspect">${t("panels.live.tabElements")}</button>
             </div>
           </div>
           <div class="screenshot-actions grid-live-device-group">
@@ -506,9 +508,9 @@ function renderDevicesPanel(): string {
         </div>
         <!-- 1台表示のとき gridLivePanel.js が .lane-pair の中の操作カラムの右隣へ移す。中身は2枚(ユーザー決定):
              要素一覧と操作記録 / 実行ログ(そのデバイスの実行ログビューのレーンと同じ行。laneLog.js が写す)。
-             タブは操作カラムの「←」の下(#grid-live-btn-show-elements / -runlog)。切り替えは gridLivePanel.js の setPanelTab -->
+             タブは操作カラムの「←」の下(#grid-live-btn-show-runlog / -elements の順)。切り替えは gridLivePanel.js の setPanelTab -->
         <div id="grid-live-panel" class="grid-live-panel">
-          <div id="grid-live-tabpanel-inspect" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-elements">
+          <div id="grid-live-tabpanel-inspect" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-elements" hidden>
           <div class="grid-live-elements-section">
             <div class="elements-header">
               <span>${t("panels.live.elementsHeader")}</span>
@@ -525,7 +527,7 @@ function renderDevicesPanel(): string {
             <div id="grid-live-oplog-list" class="oplog-list"></div>
           </div>
           </div>
-          <div id="grid-live-tabpanel-runlog" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-runlog" hidden>
+          <div id="grid-live-tabpanel-runlog" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-runlog">
             <div id="grid-live-runlog-empty" class="grid-live-elements-empty">${t("panels.live.runLogEmpty")}</div>
             <div id="grid-live-runlog-list" class="lane-body grid-live-runlog-list"></div>
           </div>
