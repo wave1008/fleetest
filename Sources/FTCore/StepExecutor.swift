@@ -414,6 +414,8 @@ public final class StepExecutor {
     /// 最後に起こしたアプリ)。**対象アプリ自身のダイアログの窓は `ownDialogWindowMarker` で終わる行**(`AndroidForegroundWindows.ownDialogs`。
     /// 文言の一致は `OwnDialogWindowMarkerPinTests` が固定)。nil = 引けない(従来の文)
     public var foregroundWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
+    /// 探索の入口の関所(`ownDialogSearchGate`)だけが引く窓の行(MCP が注入する。協調プールの外で呼ぶ = `ownWindowLinesOffPool`)
+    public var dialogSearchGateWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
     /// このステップが解決に読んだ木の持ち主(`freshSnapshot` / `assertionSnapshot` が最後に読んだもの)。execute の入口で戻す
     var lastTreeOwnerThisStep: String?
 

@@ -215,4 +215,28 @@ extension DescribeCommandCollectorTests {
         let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
         XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [5: 1, 6: 1])
     }
+
+    /// 中の動かし方だけを変えるブロック(withScroll* 等)は段を足さない・中が走るかを決めるブロック(ios)は足す(DR-274)
+    func testModifierBlocksDoNotAddDepthButConditionalBlocksDo() throws {
+        let source = Parser.parse(source: """
+        @TestClass
+        class A {
+            func S0010() {
+                withScrollDown {
+                    exist("#a")
+                    suppressHandler {
+                        exist("#b")
+                    }
+                }
+                ios {
+                    exist("#c")
+                }
+            }
+        }
+        """)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [11: 1])
+    }
 }

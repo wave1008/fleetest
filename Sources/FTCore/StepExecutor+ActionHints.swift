@@ -7,7 +7,7 @@ extension StepExecutor {
 
     /// 既定の短い待ち(`waitSeconds:` 省略)のまま見つからなかったときだけ、延ばし方を添える。指定した待ちで見つからなかったなら待ちの長さが原因とは言えないので何も足さない
     /// 木にスクロール容器(`scrollable`)があるときは「画面に無ければ待っても送っても無駄」と言い切らない(横向き・狭い画面では対象が
-    /// 容器の中の画面の外に居ることがあり、`scroll:` を足すと届く)。末尾の「the element list below shows what is」は MCP が切り取る目印
+    /// 容器の中の画面の外に居ることがあり、`scroll:` を足すと届く)。末尾の「the element list below shows what is on the screen」は MCP が切り取る目印(MCPServer+Batch の droppingDefaultWaitHint と片方だけ変えない)
     static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool) -> String {
         guard step.timeout == nil else { return "" }
         let seconds = String(format: "%.1f", defaultLocatorRetrySeconds)
@@ -15,7 +15,7 @@ extension StepExecutor {
         return ". Without waitSeconds: this command looks for the element for only about \(seconds) s;"
             + " if it appears later (for example right after a screen transition), add waitSeconds: to this step"
             + " (for example waitSeconds: 5)" + notOnScreen + " —"
-            + " the element list below shows what is"
+            + " the element list below shows what is on the screen"
     }
 
     /// 最後の木まで要素が0個だったときの失敗文の節(事実だけ。待ちの案内は添えない = 既に上限まで読み直している。

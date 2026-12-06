@@ -1,0 +1,54 @@
+{
+  "id": "oi565",
+  "finding": "Android でダイアログを開いたまま scroll: 付きで裏の要素を探すと、探索の払いが窓の外から始まってダイアログを閉じ、裏のタブを押して ✅ になる",
+  "platform": "android",
+  "redConfirmed": true,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.android"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.android"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_dialog' scroll: .down"
+      }
+    ],
+    [
+      "ft_tap",
+      {
+        "selector": "#btn_show_dialog"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL の tap(scroll:)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#tab_about' scroll: .down maxSwipes: 2"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "txt_dialog_title"
+      ]
+    }
+  ],
+  "redNote": "直しの無い版(OI-565 の前の土台の fleetest-mcp)で tap(scroll:) の形が 3/3 周赤(ダイアログが閉じた)・直し入りで 3/3 周緑を確かめた(2026-12-06・emulator-5554)。exist(scroll:) の形は ft_batch では直しの無い版でも緑で見分けられないので載せていない"
+}

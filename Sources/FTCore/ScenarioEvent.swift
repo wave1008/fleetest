@@ -251,10 +251,11 @@ public extension StepResult.Status {
 }
 
 /// 同じソース行のつないだ呼び出しを画面で前の行に畳む規則(Swift の表示の全部がここを通る。拡張は stepDisplayText.ts の
-/// `foldsIntoPreviousLine` が同じ規則)。畳むのは成功だけ —— 失敗・スキップ・代替で解決等は伝える事実があるので出す
+/// `foldsIntoPreviousLine` が同じ規則)。畳むのは成功とスキップ —— 続きの印が付いたスキップは、頭の行と同じ打ち切りで走らなかった
+/// 続きだけ(自分の理由のスキップには記録の側 `FTDriveCore.stepDisplay` が続きの印を付けない)。失敗・代替で解決等は伝える事実があるので出す
 public enum StepLineFolding {
     public static func folds(continuesLine: Bool?, status: String?) -> Bool {
-        continuesLine == true && status == "passed"
+        continuesLine == true && (status == "passed" || status == "skipped")
     }
 }
 

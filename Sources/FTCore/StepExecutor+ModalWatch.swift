@@ -96,12 +96,68 @@ extension StepExecutor {
     /// (木に居て見切れた対象は触れられない側に来る前に寄せのドラッグを撃つ = E2EY-iOS のはみ出すシートでシートの上を2本撃ち、
     /// 最後は in-app がシートの裏の行を直接押して誤った緑)。外した(背面に届く)ときは寄せの側が `liftedModalFramesThisStep` を見て
     /// 聞いた容器の中の払いへ替える
+    /// `searchSwipe` = この後に撃つのが探索の既定の払い(見つからない経路)か。Android の関所(`ownDialogSearchGate`)はその払いの始点を
+    /// 見るので、容器の中で撃つ見切れ・縁の寄せの経路では評価しない(印も立てない = 後の見つからない経路で評価する)
     func modalGateOnce(_ checked: inout Bool, firstRead: Bool, _ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep,
-                       vertical: Bool, viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
+                       vertical: Bool, viaXCUITest: Bool, hintJumps: Int, swipes: Int, searchSwipe: Bool = false) async throws -> ScrollSearchResult? {
+        // Android は最初の読みに限らず、固めるか断るまで払いの前に毎回見る(見切れ・縁の寄せの経路を先に通った探索・開く途中だった
+        // ダイアログ)。adb を払うのは木の幾何で始点が浮いた窓の外と言えた回だけ
+        if isAndroid {
+            guard searchSwipe, !checked else { return nil }
+            let before = searchStep.scrollFrameRect
+            let refusal = await ownDialogSearchGate(snapshot, step: step, searchStep: &searchStep, vertical: vertical, viaXCUITest: viaXCUITest,
+                                                    hintJumps: hintJumps, swipes: swipes)
+            if refusal != nil || searchStep.scrollFrameRect != before { checked = true }
+            return refusal
+        }
         guard firstRead, !checked else { return nil }
         checked = true
         return try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
                                           viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+    }
+
+    /// Android の探索の入口の関所: 枠なしの払いの始点が前面のアプリ自身のダイアログの窓の外なら、払わない(払いが窓を閉じて裏の要素を押す)。
+    /// 判定は `ScrollStartCover.ownDialogSearchGate`(`scroll:` 無しの断り `ownDialogHint` と同じ窓の行)。名指しの容器(利用者の `scrollFrame:`)
+    /// がある探索・窓の行を引けない構成(`foregroundWindowLines` が無い)は何もしない。adb を払うのは木の幾何で窓の外と言えた回だけ
+    func ownDialogSearchGate(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
+                             viaXCUITest: Bool, hintJumps: Int, swipes: Int) async -> ScrollSearchResult? {
+        // 向きの無い探索も既定の上向きで払う(StepExecutor+ScrollSearch の `?? .up`)= 同じ払いを見る
+        guard searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil,
+              dialogSearchGateWindowLines != nil || foregroundWindowLines != nil else { return nil }
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .search, screen: snapshot.screen)
+        guard ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true),
+              let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID) else { return nil }
+        // 枠の外の触れも受けるアプリ自身のダイアログの行だけ(`scroll:` 無しの断り `ownDialogHint` が名指す窓)
+        let own = Self.windowLinesLandedOn(lines, point: nil).filter { $0.hasSuffix(Self.ownDialogWindowMarker) }
+        let gate = ScrollStartCover.ownDialogSearchGate(in: snapshot, ownWindows: own, at: start, vertical: vertical)
+        let window = StepTraceFormat.frame(snapshot.activeWindowFrame)
+        switch gate {
+        case .clear:
+            return nil
+        case .confineTo(let list):
+            trace(.floatingWindowStart, facts: ["gate": "confined", "window": window, "list": StepTraceFormat.frame(list)])
+            searchStep.scrollFrameRect = list
+            return nil
+        case .refuse(let windows):
+            trace(.floatingWindowStart, facts: ["gate": "refused", "window": window])
+            var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+            result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary)"
+                + (Self.ownDialogHint(windows: windows) ?? "")
+                + " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it;"
+                + " to scroll a list inside the dialog, name it with scrollFrame:)"
+            result.modalStopped = true
+            return result
+        }
+    }
+
+    /// 窓の行を引く注入(adb を払う同期の呼び出し)を協調スレッドプールの外で呼ぶ(MN-27)。関所専用の口を先に見る(MCP はこちらだけを
+    /// 注入する = `foregroundWindowLines` を注入すると、それを協調プールの上で同期に呼ぶ既存の注記・失敗文まで adb を払い始める)。引けない構成は nil
+    func ownWindowLinesOffPool(app: String?) async -> [String]? {
+        guard let lines = dialogSearchGateWindowLines ?? foregroundWindowLines else { return nil }
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: lines(app)) }
+        }
     }
 
     /// 関所を外したステップで、聞いた容器の中の払いの軌跡を作れなかったときの断り(枠なしの払いはブリッジ既定の点 = シートの上を撃ちうる。

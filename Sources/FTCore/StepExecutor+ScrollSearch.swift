@@ -1554,7 +1554,8 @@ extension StepExecutor {
             }
             // **モーダルの関所**(対象に触れられずモーダルが開いていて、送る先がモーダルの外なら払わずに断る。`modalGateRefusal`)
             if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
-                                                     vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
+                                                     vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes,
+                                                     searchSwipe: true) { return refusal }
             if firstRead, let stopped = declaredOtherAxisStop(step: searchStep, in: snapshot, vertical: vertical, viaXCUITest: viaXCUITest) { return stopped }  // 名指しの容器が申告で別の軸 = 何も撃たずに断る(寄せのドラッグより前)
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**
             // (見えている帯が低いと横の払いが画面の縁に乗る。`ScrollGeometry.bringIntoView`)。

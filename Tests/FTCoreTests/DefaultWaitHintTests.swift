@@ -44,7 +44,7 @@ final class DefaultWaitHintTests: XCTestCase {
         let withContainer = StepExecutor.defaultWaitHint(step, hasScrollContainer: true)
         XCTAssertFalse(withContainer.contains("neither waiting nor scrolling"), withContainer)
         XCTAssertTrue(withContainer.contains("add waitSeconds: to this step"), withContainer)
-        XCTAssertTrue(withContainer.hasSuffix("the element list below shows what is"), withContainer)
+        XCTAssertTrue(withContainer.hasSuffix("the element list below shows what is on the screen"), withContainer)
     }
 
     /// 自分で待ちを決めたステップには言わない(待ちの長さが原因とは言えない)

@@ -236,7 +236,10 @@ final class EventLogFormatTests: XCTestCase {
     func testEventLogFormatAndRunLogFormatterFoldContinuedPassedSteps() {
         let folded = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","continuesLine":true,"status":"passed"}"##)
         XCTAssertEqual(EventLogFormat.format(folded, showsComments: true, timeZone: utc), [])
-        let shown = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","continuesLine":true,"status":"skipped","detail":"r"}"##)
+        // スキップの続きも畳む(頭の行と同じ理由で走らなかっただけ)・続きでないスキップは出す
+        let skippedContinuation = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","continuesLine":true,"status":"skipped","detail":"r"}"##)
+        XCTAssertEqual(EventLogFormat.format(skippedContinuation, showsComments: true, timeZone: utc), [])
+        let shown = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","status":"skipped","detail":"r"}"##)
         XCTAssertEqual(EventLogFormat.format(shown, showsComments: true, timeZone: utc), ["00:14:03.123       c (skipped: r) ⚠️"])
         let step = StepResult(index: 4, description: "textIs", status: .passed, comment: "c", continuesLine: true)
         XCTAssertEqual(RunLogFormatter.lines(for: step), [])
@@ -378,5 +381,16 @@ final class EventLogFormatTests: XCTestCase {
         let raw = line(##"{"kind":"scenarioFinished","scenario":"A.S1","passed":true,"notApplicableReason":"no biometrics"}"##)
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: false, timeZone: utc),
                        ["00:14:03.123   → ⏭ skipped (not applicable)"])
+    }
+}
+
+extension EventLogFormatTests {
+    /// 同じ行の続きは成功とスキップを畳む(スキップは頭の行と同じ理由で走らなかっただけ)・失敗は畳まない
+    func testContinuationFoldsPassedAndSkippedButNotFailed() {
+        XCTAssertTrue(StepLineFolding.folds(continuesLine: true, status: "passed"))
+        XCTAssertTrue(StepLineFolding.folds(continuesLine: true, status: "skipped"))
+        XCTAssertFalse(StepLineFolding.folds(continuesLine: true, status: "failed"))
+        XCTAssertFalse(StepLineFolding.folds(continuesLine: false, status: "skipped"))
+        XCTAssertFalse(StepLineFolding.folds(continuesLine: nil, status: "passed"))
     }
 }

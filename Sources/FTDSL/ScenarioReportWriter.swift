@@ -293,7 +293,7 @@ public enum ScenarioReportWriter {
     static func gapBeforeHeading(_ md: String) -> String {
         if md.isEmpty || md.hasSuffix("\n\n") { return "" }
         let last = md.dropLast().split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-        return last.hasPrefix("- ") || last.hasPrefix("  - ") || last.hasPrefix("#") ? "" : "\n"
+        return last.drop(while: { $0 == " " }).hasPrefix("- ") || last.hasPrefix("#") ? "" : "\n"
     }
 
     static func sceneMark(_ scene: SceneRecordData, language: ReportLanguage) -> String? {
@@ -311,14 +311,17 @@ public enum ScenarioReportWriter {
     }
 
     private static func flatLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
-        if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
+        // いちばん外の procedure の締めは畳まない: レポートは中のステップを畳む(insideProcedure)ので、締めが名前の1行になる
+        // (group の中の procedure の締めは group の名前の続き = 畳む。description に外の名前の前置きが無いのがいちばん外)
+        if !(step.command == "procedure" && step.comment.map { step.description == "procedure \"\($0)\"" } == true),
+           StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
         let location = step.file.isEmpty ? "" : " (\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
         // 所要時間と番号は出さない(ユーザー決定。所要は結果 JSON の timeline に残る)。応答の計測値だけ出し、その行には
         // 後から最初のフレームを足すための目印(ResponseReportPatch.anchor。プレビューでは見えない)を末尾に置く
         let duration = responseText(step.response)
             + (step.response == nil ? "" : " " + ResponseReportPatch.anchor(stepIndex: step.index))
         // 利用者が読む文書なのでソースコメントがあればそれだけを出す(コマンドは結果 JSON に残る。失敗の行は位置も出る)
-        let text = step.comment ?? step.description
+        let text = markdownLiteral(step.comment ?? step.description)
         // 印は文の後ろ(実行ログと同じ。ユーザー決定)。応答の計測値と目印はその後 = 最初のフレームを後から足す位置を変えない。
         // 成功の ✅ は expectation だけ(実行ログと同じ規則)。失敗・スキップ等の印は節を問わず付ける
         let pass = StepLogLayout.marksPassedStep(section: step.section, command: step.command) ? " ✅" : ""
@@ -326,18 +329,36 @@ public enum ScenarioReportWriter {
         case .passed:
             return "- \(text)\(pass)\(duration)\n"
         case .passedViaFallback(let locator):
-            return "- \(text) " + language.pick("(resolved via fallback \(locator.summary))", "(フォールバック \(locator.summary) で解決)")
+            return "- \(text) " + language.pick("(resolved via fallback \(markdownLiteral(locator.summary)))", "(フォールバック \(markdownLiteral(locator.summary)) で解決)")
                 + "\(pass)\(duration)\n"
         case .healed(let locator):
-            return "- \(text) → " + language.pick("self-healed: ", "自己修復: ") + "\(locator.summary)\(location) 🔧\(duration)\n"
+            return "- \(text) → " + language.pick("self-healed: ", "自己修復: ") + "\(markdownLiteral(locator.summary))\(location) 🔧\(duration)\n"
         case .failed(let reason):
-            return "- \(text)\(location) ❌\(duration)\n  - \(reason)\n"
+            return "- \(text)\(location) ❌\(duration)\n  - \(markdownLiteral(reason))\n"
         case .skipped(let reason):
             // 理由はステップの実行が作った文(CLI と共有の英語)のまま
-            return "- \(text) " + language.pick("(skipped: \(reason))", "(スキップ: \(reason))") + " ⚠️\(duration)\n"
+            return "- \(text) " + language.pick("(skipped: \(markdownLiteral(reason)))", "(スキップ: \(markdownLiteral(reason)))") + " ⚠️\(duration)\n"
         case .inconclusive(let reason):
-            return "- \(text) " + language.pick("(inconclusive: \(reason))", "(判定不能: \(reason))") + " ❓\(duration)\n"
+            return "- \(text) " + language.pick("(inconclusive: \(markdownLiteral(reason)))", "(判定不能: \(markdownLiteral(reason)))") + " ❓\(duration)\n"
         }
+    }
+
+    /// 利用者が書いた文字列(コメント・describeCommand・コマンドの引数)と、それを引く失敗・スキップの理由を箇条書きの1項目の中で文字どおりに出す。行の中で書式・HTML になる記号と、
+    /// 項目の頭で見出し・入れ子の箇条書き・引用・番号付きの箇条書きになる記号だけを `\` で外す(`_` は語の中では強調にならず id を読みにくくするだけなので外さない)
+    static func markdownLiteral(_ text: String) -> String {
+        var out = ""
+        for ch in text {
+            if "\\`*<>[]~&".contains(ch) { out.append("\\") }
+            out.append(ch)
+        }
+        // 頭の空白は項目の中で入れ子・コードの段になる = 落としてから頭の記号を見る
+        out = String(out.drop(while: { $0 == " " || $0 == "\t" }))
+        if let first = out.first, "#-+>".contains(first) { return "\\" + out }
+        if let dot = out.firstIndex(where: { !$0.isASCII || !$0.isNumber }), dot != out.startIndex,
+           out[dot] == "." || out[dot] == ")" {
+            out.insert("\\", at: dot)
+        }
+        return out
     }
 
     /// 計測ステップの値の列(例: " · first frame 54 ms · ready 72 ms")。事実だけを並べる。計測なし・判定なしの部分は出さない

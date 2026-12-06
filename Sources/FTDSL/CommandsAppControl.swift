@@ -1397,29 +1397,39 @@ public func procedure(_ title: String,
                       _ body: () throws -> Void) {
     let core = FTRuntime.requireCore(command: "procedure")
     let description = "procedure \"\(title)\""
+    // 締めのステップは自分の group の中で記録する = 実行ログでは名前の1行に畳まれ、失敗はその行に出る(DR-274)。
+    // 記録の description には自分の名前を前置しない(FTDriveCore.recordStep の groupPrefix)
     if core.scenarioAborted {
-        core.recordStep(description: description, status: .skipped(core.skipReason), file: "\(file)", line: Int(line),
-                        command: "procedure")
+        core.runGroup(title, file: "\(file)", line: Int(line)) {
+            core.recordStep(description: description, status: .skipped(core.skipReason), file: "\(file)", line: Int(line),
+                            command: "procedure")
+        }
         return
     }
     let clock = ContinuousClock()
     let start = clock.now
     var thrown: Error?
+    var recordedFailure = false
     core.procedureDepth += 1
     core.runGroup(title, file: "\(file)", line: Int(line)) {
         do { try body() } catch { thrown = error }
+        // 中で置いて使われなかった説明は締めに当てず中の1行として出す(group の出口と同じ)
+        core.flushPendingDescription()
+        core.procedureDepth -= 1
+        if core.scenarioAborted { return }
+        let durationMs = DurationConversion.milliseconds(clock.now - start)
+        if let thrown {
+            core.recordStep(description: description, status: .failed(thrown.localizedDescription), file: "\(file)",
+                            line: Int(line), durationMs: durationMs, command: "procedure",
+                            failureKind: StepExecutor.failureKind(thrown: thrown))
+            recordedFailure = true
+        } else {
+            core.recordStep(description: description, status: .passed, file: "\(file)", line: Int(line),
+                            durationMs: durationMs, command: "procedure")
+        }
     }
-    core.procedureDepth -= 1
-    if core.scenarioAborted { return }
-    let durationMs = DurationConversion.milliseconds(clock.now - start)
-    if let thrown {
-        let reason = thrown.localizedDescription
-        core.recordStep(description: description, status: .failed(reason), file: "\(file)", line: Int(line),
-                        durationMs: durationMs, command: "procedure", failureKind: StepExecutor.failureKind(thrown: thrown))
-        core.handleFailure(stepDescription: description, reason: reason)
-    } else {
-        core.recordStep(description: description, status: .passed, file: "\(file)", line: Int(line),
-                        durationMs: durationMs, command: "procedure")
+    if recordedFailure, let thrown {
+        core.handleFailure(stepDescription: description, reason: thrown.localizedDescription)
     }
 }
 

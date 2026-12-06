@@ -188,7 +188,10 @@ extension StepExecutor {
     }
 
     /// `searchMovedContent` = 探索が中身を動かしたか。false(探索が一度も動かさずに見つけた)のときは「送ったが出なかった」と言わない
-    static func uncoverRemedy(cover: String, step: FlowStep?, searchMovedContent: Bool = true) -> String {
+    /// `placement` = 覆いと対象の位置(渡せる呼び手だけ)。`scroll:` を書いた手の向きの案内を決める(`CoverClearAdvice`。
+    /// 渡さない・言えない形は向きを言わない)
+    static func uncoverRemedy(cover: String, step: FlowStep?, searchMovedContent: Bool = true,
+                              placement: (target: FTRect, cover: FTRect, screen: FTRect)? = nil) -> String {
         let close = "If \(cover) is part of a sheet or panel, close or collapse it first"
         guard let step else { return close + "; otherwise scroll the list before this step until the target is clear of it" }
         if step.direction != nil {
@@ -196,7 +199,18 @@ extension StepExecutor {
                 return close + "; otherwise the search never moved the content, so the target is where it was; scroll it out from under \(cover)"
                     + " (e.g. one scroll in the step's direction) before tapping"
             }
-            return close + "; scrolling in the step's scroll: direction did not bring the target out, so scroll the other way"
+            let advice = placement.flatMap { p in
+                FTSwipeDirection(rawValue: step.direction ?? "").map {
+                    CoverClearAdvice.advice(target: p.target, cover: p.cover, screen: p.screen, finger: $0) } } ?? .unknown
+            switch advice {
+            case .sameDirection:
+                return close + "; the target is still under \(cover), and scrolling further in the step's scroll: direction moves it out past"
+                    + " the edge of \(cover) (more maxSwipes, or one more scroll before this step)"
+            case .oppositeDirection:
+                return close + "; scrolling in the step's scroll: direction did not bring the target out, so scroll the other way"
+            case .unknown:
+                return close + "; scrolling in the step's scroll: direction did not bring the target out; scroll the list until the target is clear of \(cover)"
+            }
         }
         if coveredTouchAcceptsScroll(step.action) { return close + "; otherwise add scroll: so the target is scrolled clear of it" }
         return close + "; otherwise scroll the list before this step (scrollUp() / scrollDown()) until the target is clear of it"
@@ -412,7 +426,8 @@ extension StepExecutor {
                 let name = TapTargetGeometry.describe(over)
                 return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name), which the app reports is drawn"
                     + " in front of it, so a touch would land on \(name) (nothing was touched). "
-                    + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep))
+                    + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                                         placement: (element.frame, over.frame, snapshot.screen)))
             }
             if case .overlayCovering(let over)? = kindResult.kind {
                 suspect = over
@@ -564,7 +579,8 @@ extension StepExecutor {
             return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name),"
                 + " and only \(n(visible)) of the target is left uncovered by what is in front of it"
                 + " (the minimum is \(n(floor)), in the snapshot's units), so a touch would land on \(name)"
-                + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep))
+                + " (nothing was touched). " + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                                                                   placement: (element.frame, over.frame, snapshot.screen)))
         }
     }
 
@@ -594,7 +610,8 @@ extension StepExecutor {
             let name = TapTargetGeometry.describe(over)
             return "did not \(verb) \(step.locatorSummary): its centre is covered by \(name), and the field is operated through"
                 + " its centre, so the touch would land on \(name) (nothing was \(verb == "clear" ? "cleared" : "typed")). "
-                + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep)
+                + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                                     placement: (element.frame, over.frame, snapshot.screen))
         }
     }
 

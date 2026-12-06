@@ -48,7 +48,7 @@ extension FTDriveCore {
     }
 
     /// 使われなかった describeCommand を、説明だけの1行(コマンド `describeCommand`。実行ログ・レポートは ✅ を付けない)として記録する。
-    /// 区切り(節・scene・前後処理・scenario の終わり、group / procedure の入口)で呼ぶ
+    /// 区切り(節・scene・前後処理・scenario の終わり、group / procedure の入口と出口)で呼ぶ
     func flushPendingDescription() {
         guard let pending = withState({ _stepDisplay.pending }) else { return }
         // 記録が pending を消費する(comment = 説明の文字列)
@@ -70,6 +70,8 @@ extension FTDriveCore {
         }
         groupStack.append(title)
         body()
+        // 中で置いて使われなかった説明は中の1行として出し切る(出口で残すと group の外の次のステップの表示を奪う)
+        flushPendingDescription()
         groupStack.removeLast()
     }
 
@@ -78,7 +80,9 @@ extension FTDriveCore {
     /// 中のステップは全部その名前をコメントに持ち、同じ section の2つ目以降は行の続き(成功なら畳む。失敗は名前の行に ❌ と理由)。
     /// section を鍵に含める = group の中で action → expectation と変わったら見出しと ✅ を出す。中のコメントは使わない。
     /// stepFile は relativePath を通したもの(呼び手の file は生の #filePath のことも相対化済みのこともある)
-    func stepDisplay(stepFile: String, line: Int, command: String?, redact: (String) -> String)
+    /// skippedOnItsOwn = 打ち切りでなく自分の理由で飛ばしたステップ(select が見つけられなかった・FM が使えない等)。行の続きにしない =
+    /// 畳まずに自分の行で出す(続きのスキップを畳む `StepLineFolding` は、頭の行と同じ打ち切りで走らなかった続きだけを畳む前提)
+    func stepDisplay(stepFile: String, line: Int, command: String?, skippedOnItsOwn: Bool = false, redact: (String) -> String)
         -> (outerGroup: String?, ownComment: String?, comment: String?, continuesLine: Bool, depth: Int) {
         let outerGroup = groupStack.first.map(redact)
         let (ownComment, dynamicKey) = resolveOwnComment(stepFile: stepFile, line: line, command: command,
@@ -91,7 +95,7 @@ extension FTDriveCore {
             continuesLine = _lineContinuation.next(
                 lineKey: dynamicKey ?? (comment == nil ? nil : "\(stepFile):\(line)"), command: command)
         }
-        return (outerGroup, ownComment, comment, continuesLine,
+        return (outerGroup, ownComment, comment, continuesLine && !skippedOnItsOwn,
                 stepDepth(stepFile: stepFile, line: line, insideGroup: outerGroup != nil))
     }
 

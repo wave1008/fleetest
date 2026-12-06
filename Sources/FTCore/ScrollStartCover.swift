@@ -60,9 +60,12 @@ public enum ScrollStartCover {
     /// **木の要素を囲む矩形から窓を推さない** —— 横向きで全幅の要素が木から消える画面(左寄せの文字だけ)が浮いた窓と同じ形になった(誤った注記。
     /// 固定 `Tests/Fixtures/ActiveWindowTrees`)。申告の無い木(iOS)は言わない。
     /// 窓の外のタッチで閉じるのは Android の AlertDialog の性質で、人の同じ払いでも閉じる = 断らず注記だけ
-    public static func startsOutsideFloatingWindow(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)) -> Bool {
+    /// `ignoringKeyboard` = キーボード表示中も見る(探索の関所だけ。あちらはダイアログの窓の行という別の裏付けを持つ = キーボードで縮んだ
+    /// アプリの窓を浮いた窓と読む誤りを、窓の行が止める)
+    public static func startsOutsideFloatingWindow(in snapshot: SnapshotResponse, at point: (x: Double, y: Double),
+                                                   ignoringKeyboard: Bool = false) -> Bool {
         guard let window = snapshot.activeWindowFrame, window.width > 0, window.height > 0,
-              !KeyboardWait.isShown(snapshot) else { return false }
+              ignoringKeyboard || !KeyboardWait.isShown(snapshot) else { return false }
         let screen = snapshot.screen
         // 左右の両方が画面の縁から離れ、上下の少なくとも一方も離れた窓だけ(片側が縁に付く窓 = 分割画面のアプリの窓・上下いっぱいの窓 =
         // 横向きの3ボタンナビで切り欠きとバーに左右を削られたアプリの窓は浮いた窓ではない)
@@ -74,6 +77,40 @@ public enum ScrollStartCover {
             || point.y < window.y || point.y > window.y + window.height else { return false }
         // 窓の前に出た別の窓(ダイアログから開いたドロップダウン = `inOverlayWindow`)の上の始点は窓の外と言わない
         return !snapshot.elements.contains { $0.inOverlayWindow == true && $0.frame.containsClosed(x: point.x, y: point.y) }
+    }
+
+    /// 探索の入口の判定(`StepExecutor.ownDialogSearchGate`)の結果。
+    public enum OwnDialogSearchGate: Equatable {
+        case clear
+        /// 窓の中の送れる一覧が1つだけ: 探索の払いをその枠の中へ固定する(窓の外に始点を置かない)
+        case confineTo(FTRect)
+        /// 窓の中に送れる一覧が無い・複数: 払わずに断る。値は名指す窓の行
+        case refuse(windows: [String])
+    }
+
+    /// 枠なしの探索の払いが、**前面のアプリ自身のダイアログ**(枠の外の触れも受ける窓 = `scroll:` 無しの同じ操作が名指して断る形。
+    /// `StepExecutor.ownDialogHint`)の外から始まるか。窓の枠・始点の判定は `startsOutsideFloatingWindow` と同じ(1か所)。
+    /// 窓の外のタッチで閉じる AlertDialog では、払いがダイアログを閉じて裏の要素を押す(誤った成功)。
+    /// 窓の中の送れる一覧(枠が丸ごと窓の中 = Android の木は窓をまたぐので、中心だけでは背面の全画面の一覧も数える)がちょうど1つなら
+    /// その枠へ固定し、それ以外は断る。`ownWindows` = 呼び手が絞った、枠の外の触れも受けるアプリ自身のダイアログの窓の行
+    /// (`StepExecutor.ownDialogSearchGate` が絞る。判定の型から実行機を参照しない)
+    /// `vertical` = 探索の軸。数えるのはその軸に送れる一覧だけで、数えた一覧の中に入れ子になった一覧は外側に含めて1つと数える
+    public static func ownDialogSearchGate(in snapshot: SnapshotResponse, ownWindows own: [String],
+                                           at start: (x: Double, y: Double), vertical: Bool) -> OwnDialogSearchGate {
+        guard !own.isEmpty, startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true),
+              let window = snapshot.activeWindowFrame else { return .clear }
+        let inWindow = snapshot.elements.filter {
+            $0.scrollable == true && $0.frame.width > 0 && $0.frame.height > 0
+                && window.containsClosed(x: $0.frame.x, y: $0.frame.y)
+                && window.containsClosed(x: $0.frame.x + $0.frame.width, y: $0.frame.y + $0.frame.height)
+                && ($0.scrollAxis.map { $0 == (vertical ? "vertical" : "horizontal") } ?? true)  // 軸の申告が無ければ数える
+        }.map(\.frame)
+        // 同じ枠の重複(入れ物と中の一覧が同じ大きさで2つの節に出る形)は1つに数える
+        let distinct = inWindow.reduce(into: [FTRect]()) { if !$0.contains($1) { $0.append($1) } }
+        let lists = distinct.filter { inner in
+            !distinct.contains { outer in outer != inner && outer.contains(inner) }
+        }
+        return lists.count == 1 ? .confineTo(lists[0]) : .refuse(windows: own)
     }
 
     /// 始点を含む要素のうち、**状態を変える操作(expand / collapse / dismiss)を申告する**最小の要素(Android のブリッジの `stateActions`。

@@ -143,6 +143,62 @@ extension DescribeCommandRuntimeTests {
     }
 }
 
+
+extension DescribeCommandRuntimeTests {
+    func testDescribeCommandAtTheEndOfAGroupStaysInsideTheGroup() {
+        let line = #line + 6
+        let table = FTDescribeCommands(file: #filePath, byLine: [line: "外のステップのコメント"])
+        let steps = run(shared: [table]) {
+            group("まとまり") {
+                "a".thisIs("a"); describeCommand("中で置いたまま")
+            }
+            "b".thisIs("b")
+        }
+        XCTAssertEqual(steps.map(\.command), ["thisIs", "describeCommand", "thisIs"])
+        XCTAssertEqual(steps.map(\.comment), ["まとまり", "まとまり", "外のステップのコメント"])
+    }
+
+    func testDescribeCommandAtTheEndOfAProcedureIsNotUsedForItsClosingStep() {
+        let steps = run {
+            procedure("手順") {
+                "a".thisIs("a"); describeCommand("中で置いたまま")
+            }
+        }
+        XCTAssertEqual(steps.map(\.command), ["thisIs", "describeCommand", "procedure"])
+        XCTAssertEqual(steps.last?.comment, "手順")
+    }
+
+    func testProcedureClosingStepFoldsIntoItsNameLine() {
+        let steps = run {
+            procedure("手順") {
+                "a".thisIs("a")
+            }
+        }
+        XCTAssertEqual(steps.map(\.command), ["thisIs", "procedure"])
+        XCTAssertEqual(steps.map(\.comment), ["手順", "手順"])
+        XCTAssertEqual(steps.map(\.continuesLine), [false, true])
+        XCTAssertEqual(steps.last?.description, "procedure \"手順\"")
+    }
+}
+
+
+extension DescribeCommandRuntimeTests {
+    /// 同じ行の続きでも、自分の理由で飛ばした(打ち切りでない)ステップには続きの印を付けない = 畳まずに自分の行で出る
+    func testContinuationSkippedOnItsOwnIsNotFolded() {
+        let line = #line + 7
+        let table = FTDescribeCommands(file: #filePath, byLine: [line: "結果を確かめる"])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            let file = "\(#filePath)"
+            core?.recordStep(description: "select", status: .passed, file: file, line: line, command: "select")
+            core?.recordStep(description: "textIs", status: .skipped("not found"), file: file, line: line, command: "textIs")
+        }
+        XCTAssertEqual(steps.map(\.continuesLine), [false, false])
+        XCTAssertNotNil(core)
+    }
+}
+
 /// デバイスに触れるコマンドを呼ばないテスト用(thisIs 系・describeCommand・group だけを使う)
 private final class NoDeviceDriver: AppDriver {
     func status() async throws -> StatusResponse {
@@ -165,4 +221,5 @@ private final class NoDeviceDriver: AppDriver {
     func press(ref: Int, duration: Double) async throws {}
     func screenshot() async throws -> Data { Data() }
     func terminate() async throws {}
+
 }

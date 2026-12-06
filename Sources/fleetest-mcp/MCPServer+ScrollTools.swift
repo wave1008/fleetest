@@ -271,6 +271,7 @@ extension MCPServer {
                                     defersPartialSheetRecovery: true)
         executor.notesLandscapeWithoutRotate = false
         wireAppGoneGuard(executor, driver: scrollDriver, isAndroid: isAndroid, args: args)
+        wireDialogSearchGate(executor, driver: scrollDriver, isAndroid: isAndroid, args: args)
         // **所要時間の内訳の起点**: (a) 1回目の探索 + (b) シート展開救済だけを測る
         // (driver 解決・scrollFrame 解決は上ですでに終わっている)。成功応答だけに載せる
         let timingClock = ContinuousClock()
@@ -409,6 +410,7 @@ extension MCPServer {
                                                  containerInference: executionDefaults(args).containerInference)
                 retryExecutor.notesLandscapeWithoutRotate = false
                 wireAppGoneGuard(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
+                wireDialogSearchGate(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
                 SlowCallWatchdog.mark("sheet rescue: searching again")
                 outcome = await retryExecutor.execute(step)
                 after = try await freshSnapshot(scrollDriver, args: args)

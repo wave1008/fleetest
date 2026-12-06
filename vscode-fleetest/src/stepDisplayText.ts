@@ -6,11 +6,11 @@ export function stepDisplayText(raw: Readonly<Record<string, unknown>>, descript
 }
 
 /**
- * 同じソース行の続き(つないだ呼び出し。記録の `continuesLine`)の成功を、画面で前の行に畳む(出さない)か。
- * Swift の `StepLineFolding.folds` と同じ規則。失敗・スキップ等は伝える事実があるので畳まない。
+ * 同じソース行の続き(つないだ呼び出し。記録の `continuesLine`)の成功とスキップを、画面で前の行に畳む(出さない)か。
+ * Swift の `StepLineFolding.folds` と同じ規則(続きの印が付いたスキップは打ち切りで走らなかった続きだけ = 記録の側が絞る)。
  */
 export function foldsIntoPreviousLine(raw: { readonly continuesLine?: unknown; readonly status?: unknown }): boolean {
-  return raw.continuesLine === true && raw.status === "passed";
+  return raw.continuesLine === true && (raw.status === "passed" || raw.status === "skipped");
 }
 
 /** ステップの status → 印。実行ログの行末に置く(stepLogLines)。 */

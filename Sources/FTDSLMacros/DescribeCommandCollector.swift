@@ -55,8 +55,12 @@ enum DescribeCommandCollector {
 
     /// クロージャの深さを 0 に戻す呼び出し(シナリオの骨組み。ここに入れたクロージャの中は節の見出しの直下に出る)
     static let scopeBoundaryCalls: Set<String> = ["scenario", "scene", "condition", "action", "expectation"]
-    /// クロージャが深さを足さない呼び出し(中のステップを記録してから自分の1行を後に記録する = 字下げすると前の行の子に見える)
-    static let flatBlockCalls: Set<String> = ["verify"]
+    /// クロージャが深さを足さない呼び出し(DR-274)。verify は中のステップの後に自分の1行を記録する・他は中の動かし方だけを変え自分の行も
+    /// 分岐も無い = どれも字下げすると直前の行の子に見えるだけ。中が走るかを決めるブロック(ios / ifCanSelect 等)はここに入れない
+    static let flatBlockCalls: Set<String> = [
+        "verify", "withScrollDown", "withScrollUp", "withScrollLeft", "withScrollRight", "withoutScroll",
+        "suppressHandler", "useHandler", "withoutContainerInference",
+    ]
 
     static func depth(of item: CodeBlockItemSyntax) -> Int {
         var depth = 0

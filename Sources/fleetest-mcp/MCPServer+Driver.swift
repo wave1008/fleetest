@@ -1598,6 +1598,21 @@ extension MCPServer {
         }
     }
 
+    /// 探索の入口の関所(`StepExecutor.ownDialogSearchGate`)が前面のアプリ自身のダイアログを引く口(DSL の `foregroundOverlays` と同じ問い。
+    /// 呼び手が協調プールの外で呼ぶ)。**起こした記憶が無くても付ける**(既に動いているアプリへ繋いだセッションでも DSL と同じく断る)=
+    /// serial が分からなければ注入しない(関所は何もしない)
+    func wireDialogSearchGate(_ executor: StepExecutor, driver: AppDriver, isAndroid: Bool, args: [String: Any]) {
+        let key = Self.sessionKey(args)
+        guard isAndroid, let serial = (driver as? AndroidDriver)?.serial ?? (args["serial"] as? String) ?? connectedAndroidSerials[key]
+        else { return }
+        let launched = launchedBundleIDs[key]
+        // 関所が渡す app(その時点の executor が最後に起こしたアプリ・無ければ木の持ち主)を先に使う = バッチの中で別のアプリを起こした後も追う
+        executor.dialogSearchGateWindowLines = { app in
+            guard let package = app ?? launched else { return [] }
+            return AndroidForegroundWindows.query(package: package, alsoAccepted: launched, serial: serial)
+        }
+    }
+
     /// `switchedAppNote` の `processEvidence` 引数を埋める(Android のみ・adb 2〜3往復)。
     /// **すり替わっていない通常の呼び出しでは adb を払わない**(session == launched ならここで
     /// 抜ける)。serial は明示引数か、このセッションが覚えている宛先(connectedAndroidSerials。

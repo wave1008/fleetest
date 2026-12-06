@@ -501,6 +501,44 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.line(for: failed, language: .english), "  - tap ❌\n    - r\n")
     }
 
+    /// 利用者が書いたコメントは Markdown の書式・HTML にならず文字どおりに出る。id の `_` は外さない
+    func testCommentIsWrittenLiterallyInMarkdown() {
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("<input> を *確かめる* [x]"), "\\<input\\> を \\*確かめる\\* \\[x\\]")
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("# 見出しではない"), "\\# 見出しではない")
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("- 箇条書きではない"), "\\- 箇条書きではない")
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("1. 番号ではない"), "1\\. 番号ではない")
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("  - 頭の空白"), "\\- 頭の空白")
+        XCTAssertEqual(ScenarioReportWriter.markdownLiteral("tap \"#btn_save\""), "tap \"#btn_save\"")
+        let step = DSLStepRecord(index: 1, section: "action", description: "tap", comment: "<b>太字</b>", status: .passed,
+                                 file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: step, language: .english), "- \\<b\\>太字\\</b\\>\n")
+    }
+
+    /// procedure の締めは名前の行の続きとして記録されるが、レポートは中を畳むので締めを畳まずに名前の1行で出す
+    func testPassedProcedureClosingStepIsWrittenAsItsNameLine() {
+        let closing = DSLStepRecord(index: 2, section: "action", description: "procedure \"手順\"", comment: "手順", continuesLine: true,
+                                    status: .passed, file: "", line: 0, command: "procedure")
+        XCTAssertEqual(ScenarioReportWriter.line(for: closing, language: .english), "- 手順\n")
+        // group の中の procedure の締めは group の名前の続き = 畳む(名前の行を重ねない)
+        let nested = DSLStepRecord(index: 3, section: "action", description: "[G] procedure \"手順\"", comment: "G", continuesLine: true,
+                                   status: .passed, file: "", line: 0, command: "procedure")
+        XCTAssertEqual(ScenarioReportWriter.line(for: nested, language: .english), "")
+    }
+
+    /// ブロックの中(字下げした入れ子の項目)の計測ステップにも、後から最初のフレームを足せる
+    func testReportPatchFindsAnIndentedStepLine() {
+        let response = measured(firstFrameMs: 54, readyMs: 72)
+        var readyOnly = response
+        readyOnly.firstFrameMs = nil
+        readyOnly.firstFrameMissing = nil
+        func line(_ r: ResponseMeasurementRecord) -> String {
+            ScenarioReportWriter.line(for: DSLStepRecord(index: 3, section: nil, description: "tap \"#x\"", depth: 1, status: .passed,
+                                                         file: "", line: 0, durationMs: 1100, response: r), language: .english)
+        }
+        XCTAssertEqual(ResponseReportPatch.insertingFirstFrame(markdown: "# t\n" + line(readyOnly), stepIndex: 3, response: response),
+                       "# t\n" + line(response))
+    }
+
     /// 後から足す書式(ResponseReportPatch)が、書き手(responseText)が最初から出す書式と同一であること
     func testReportPatchProducesTheSameLineAsTheWriter() {
         let withBoth = measured(firstFrameMs: 54, readyMs: 72)

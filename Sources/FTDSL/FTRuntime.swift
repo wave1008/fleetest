@@ -1763,12 +1763,13 @@ public final class FTDriveCore {
         } else if case .failed = status {} else if let command, wakesStoppedApp(command: command) {
             _appStoppedByScenario = false
         }
-        // group の名前はここでだけ前置する(修正提案の description は素のまま = ソース行との照合に使うため)
-        let groupPrefix = groupStack.isEmpty ? "" : "[\(groupStack.joined(separator: "/"))] "
+        // group の名前はここでだけ前置する(修正提案の description は素のまま)。procedure の締めは自分の group の中で記録する = 自分の名前は除く
+        let prefixStack = command == "procedure" ? Array(groupStack.dropLast()) : groupStack
+        let groupPrefix = prefixStack.isEmpty ? "" : "[\(prefixStack.joined(separator: "/"))] "
         let displayed = groupPrefix + description
         let stepFile = relativePath(file)
-        let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line,
-                                                                                  command: command, redact: secrets.redact)
+        let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line, command: command,
+            skippedOnItsOwn: status.eventStatus.status == "skipped" && !scenarioAborted, redact: secrets.redact)
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
                                    description: displayed, comment: comment, continuesLine: continuesLine, depth: depth,
                                    status: status,

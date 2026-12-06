@@ -124,3 +124,83 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
         XCTAssertTrue(ScrollStartCover.stateChangeNote(name: "x", actions: ["expand", "dismiss"]).contains("can expand / dismiss"))
     }
 }
+
+/// 探索の入口の関所の判定(`ScrollStartCover.ownDialogSearchGate`)
+final class OwnDialogSearchGateTests: XCTestCase {
+    private let screen = FTRect(x: 0, y: 0, width: 1280, height: 2856)
+    private let window = FTRect(x: 32, y: 1226, width: 1216, height: 487)
+    private let start = (x: 640.0, y: 1999.0)
+
+    private func el(_ ref: Int, _ frame: FTRect, scrollable: Bool = false) -> ElementInfo {
+        var e = ElementInfo(ref: ref, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                            enabled: true, frame: frame, depth: ref)
+        if scrollable { e.scrollable = true }
+        return e
+    }
+
+    private func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0, activeWindowFrame: window)
+    }
+
+    /// 探索の入口の関所(`StepExecutor.ownDialogSearchGate`)が判定へ渡す前に窓の行を絞るのと同じ絞り方
+    private func own(_ lines: [String]) -> [String] {
+        StepExecutor.windowLinesLandedOn(lines, point: nil).filter { $0.hasSuffix(StepExecutor.ownDialogWindowMarker) }
+    }
+
+    private func line(notTouchModal: Bool = false) -> String {
+        "Window{x AlertDialog} " + StepExecutor.ownDialogFrameText(window, notTouchModal: notTouchModal) + StepExecutor.ownDialogWindowMarker
+    }
+
+    func testDialogWithoutAListRefuses() {
+        let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391))])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .refuse(windows: [line()]))
+    }
+
+    func testDialogWithOneListConfinesTheSearchToIt() {
+        let list = FTRect(x: 80, y: 1300, width: 1120, height: 300)
+        let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391)), el(2, list, scrollable: true)])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .confineTo(list))
+    }
+
+    /// 探索の軸の一覧だけを数え、入れ子の一覧は外側と1つに数える: 横のチップの列と縦の一覧が並ぶダイアログは縦の一覧へ固定する
+    func testOnlyListsOnTheSearchAxisCountAndNestedListsCountOnce() {
+        let vertical = FTRect(x: 80, y: 1400, width: 1120, height: 250)
+        var chips = el(3, FTRect(x: 80, y: 1300, width: 1120, height: 80), scrollable: true)
+        chips.scrollAxis = "horizontal"
+        var list = el(4, vertical, scrollable: true)
+        list.scrollAxis = "vertical"
+        let nested = el(5, FTRect(x: 100, y: 1420, width: 1000, height: 100), scrollable: true)
+        let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391)), chips, list, nested])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .confineTo(vertical))
+    }
+
+    /// キーボードが出ていても(入力欄を持つダイアログ)窓の外の始点なら断る = 窓の行が浮いた窓の裏付け
+    func testKeyboardShownDialogStillRefuses() {
+        let s = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391))],
+                                 truncatedCount: 0, keyboardShown: true, activeWindowFrame: window)
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .refuse(windows: [line()]))
+    }
+
+    /// 入れ物と中の一覧が同じ枠で2つの節に出ても1つに数える
+    func testListsWithTheSameFrameCountOnce() {
+        let list = FTRect(x: 80, y: 1300, width: 1120, height: 300)
+        let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391)), el(2, list, scrollable: true), el(3, list, scrollable: true)])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .confineTo(list))
+    }
+
+    /// Android の木は窓をまたぐ: 背面の全画面の一覧(中心は窓の中)は数えない = 固定せず断る
+    func testBackgroundListBehindTheDialogIsNotCounted() {
+        let background = FTRect(x: 0, y: 200, width: 1280, height: 2400)
+        let s = snap([el(1, background, scrollable: true), el(2, FTRect(x: 80, y: 1274, width: 1120, height: 391))])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true),
+                       .refuse(windows: [line()]))
+    }
+
+    func testClearWhenNoModalOwnDialogOrStartInsideTheWindow() {
+        let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391))])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([]), at: start, vertical: true), .clear, "窓の行が無い")
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line(notTouchModal: true)]), at: start, vertical: true), .clear, "触れを受けない窓")
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: (x: 640, y: 1400), vertical: true), .clear, "始点が窓の中")
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own(["com.other (overlay)"]), at: start, vertical: true), .clear, "自分の窓でない行")
+    }
+}

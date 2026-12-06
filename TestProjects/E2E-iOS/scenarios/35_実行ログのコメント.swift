@@ -110,7 +110,7 @@ class 実行ログにステップのコメントが出ること {
                     結果が空であることを確かめる()
                 }
             }
-            scene(3, "ブロックの中(if・for・ifCanSelect)のステップは1段ずつ字下げして出る。group は呼んだ行の深さで出る") {
+            scene(3, "ブロックの中(if・for・ifCanSelect)のステップは1段ずつ字下げして出る。group は呼んだ行の深さで出る。withScrollDown の中は下げない・procedure は名前の1行") {
                 action {
                     // 「許可」ボタンがあれば
                     ifCanSelect("#btn_allow") {
@@ -124,7 +124,15 @@ class 実行ログにステップのコメントが出ること {
                     if true {
                         group("もう一度戻す(1段)") {
                             tap("#btn_selector_reset")
+                            describeCommand("group の中の最後の説明は外の次のステップに付かない")
                         }
+                    }
+                    withScrollDown {
+                        // 結果を戻す(withScrollDown の中は字下げしない)
+                        tap("#btn_selector_reset")
+                    }
+                    procedure("手順で結果を戻す") {
+                        tap("#btn_selector_reset")
                     }
                 }.expectation {
                     // 結果が空であること(字下げなし)

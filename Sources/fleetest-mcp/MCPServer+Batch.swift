@@ -738,6 +738,7 @@ extension MCPServer {
                                     containerInference: executionDefaults(args).containerInference)
         executor.notesLandscapeWithoutRotate = false
         wireAppGoneGuard(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
+        wireDialogSearchGate(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
 
         // **1手目の ref はここで初めて解決する**(driver が要る: RefGuard の再照合と
         // SelectorNaming の一意性検査)。それでも実行ループの前 —— 「全手を実行前に検証する」を
@@ -1131,7 +1132,7 @@ extension MCPServer {
     /// 失敗の行から `StepExecutor.defaultWaitHint` の対処文(「waitSeconds: を足せ」)を外す。無ければそのまま
     static func droppingDefaultWaitHint(_ line: String) -> String {
         let opening = ". Without waitSeconds: this command looks for the element"
-        let closing = "the element list below shows what is"   // defaultWaitHint の文の終わり(片方だけ変えない)
+        let closing = "the element list below shows what is on the screen"   // defaultWaitHint の文の終わり(片方だけ変えない)
         guard let start = line.range(of: opening), let end = line.range(of: closing, range: start.upperBound..<line.endIndex)
         else { return line }
         return line.replacingCharacters(in: start.lowerBound..<end.upperBound, with: "")

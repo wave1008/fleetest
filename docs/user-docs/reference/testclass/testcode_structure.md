@@ -114,15 +114,17 @@ action {
   stops the lookup upward, so a note placed above the step's `//` line stays out of the display even without a blank line.
   Placed below the `//` line (between it and the step), it hides the `//` comment and the step is shown as the command
 - For calls chained on one line (such as `select("#result").textIs("OK")`), the second and later steps are folded into
-  the previous line when they pass, so the line appears once. A failing one is still shown. Repeating the same command
+  the previous line when they pass or are skipped, so the line appears once. A failing one is still shown. Repeating the same command
   in a one-line loop is not folded
 - The steps inside `group("name") { }` are shown as one line with the group's name (`Reset the result`). Comments
   inside the group are not used. If a step inside fails, the group's line ends with ❌ and the failure reason follows
-  (nested groups are grouped under the outermost name)
+  (nested groups are grouped under the outermost name). `procedure("name") { }` is also shown as the single line of its name
 - Steps inside a block are indented one level per block (the scenario report shows them as a nested list). Counted are
   the insides of Swift `if` / `for` / `while` / `switch` / `do` and the like, and blocks passed to a command such as
   `ifCanSelect("…") { }`. The blocks of `scene` and `condition` / `action` / `expectation` add no indentation. Neither
-  does a `verify` block, whose own line comes after the steps inside it. A `group` is shown at the depth of the line that calls it
+  does a `verify` block, whose own line comes after the steps inside it, nor a block that only changes how the steps inside run
+  (`withScroll…` such as `withScrollDown`, `withoutScroll`, `suppressHandler`, `useHandler`, `withoutContainerInference`), since it does not
+  decide whether they run. A `group` is shown at the depth of the line that calls it
 
   ```swift
   action {

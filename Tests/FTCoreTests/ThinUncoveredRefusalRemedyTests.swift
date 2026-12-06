@@ -28,7 +28,7 @@ final class ThinUncoveredRefusalRemedyTests: XCTestCase {
     /// `scroll:` を書いた手には足せと言わない(探索が送っても出せなかった)。`scroll:` を受けないコマンドは先に送る手を言う
     func testRemedyFollowsWhatTheStepCanExpress() {
         let written = StepExecutor.uncoverRemedy(cover: "#bar", step: FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down"))
-        XCTAssertTrue(written.contains("scroll the other way"), written)
+        XCTAssertFalse(written.contains("scroll the other way"), "位置が分からない形は向きを言わない: \(written)")
         XCTAssertFalse(written.contains("add scroll:"), written)
         let noArgument = StepExecutor.uncoverRemedy(cover: "#bar", step: FlowStep(action: "doubleTap", locator: FlowLocator(id: "x")))
         XCTAssertTrue(noArgument.contains("this command has no scroll: argument"), noArgument)
@@ -41,5 +41,39 @@ final class HitTestRemedyStepTests: XCTestCase {
         let scrolled = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
         XCTAssertNil(StepExecutor.hitTestRemedyStep(plain))
         XCTAssertNotNil(StepExecutor.hitTestRemedyStep(scrolled))
+    }
+}
+
+/// 覆いの下の対象への「どちらへ送るか」の案内(`CoverClearAdvice`・`uncoverRemedy` の placement)
+final class CoverClearAdviceTests: XCTestCase {
+    private let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+    private let row = FTRect(x: 0, y: 500, width: 400, height: 50)
+
+    func testSheetAtBottomMeansSendFurtherUp() {
+        let sheet = FTRect(x: 0, y: 450, width: 400, height: 350)  // 下端に付く半分のシート
+        XCTAssertEqual(CoverClearAdvice.advice(target: row, cover: sheet, screen: screen, finger: .up), .sameDirection)
+        XCTAssertEqual(CoverClearAdvice.advice(target: row, cover: sheet, screen: screen, finger: .down), .oppositeDirection)
+    }
+
+    func testBarAtTopMeansSendDown() {
+        let bar = FTRect(x: 0, y: 0, width: 400, height: 100)
+        let under = FTRect(x: 0, y: 60, width: 400, height: 50)
+        XCTAssertEqual(CoverClearAdvice.advice(target: under, cover: bar, screen: screen, finger: .down), .sameDirection)
+        XCTAssertEqual(CoverClearAdvice.advice(target: under, cover: bar, screen: screen, finger: .up), .oppositeDirection)
+    }
+
+    func testRoomOnBothSidesOrNeitherIsUnknown() {
+        XCTAssertEqual(CoverClearAdvice.advice(target: row, cover: FTRect(x: 0, y: 300, width: 400, height: 300), screen: screen, finger: .up), .unknown)
+        XCTAssertEqual(CoverClearAdvice.advice(target: row, cover: screen, screen: screen, finger: .up), .unknown)
+    }
+
+    func testRemedyFollowsPlacement() {
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "up")
+        let sheet = FTRect(x: 0, y: 450, width: 400, height: 350)
+        let same = StepExecutor.uncoverRemedy(cover: "#sheet", step: step, placement: (row, sheet, screen))
+        XCTAssertTrue(same.contains("scrolling further in the step's scroll: direction moves it out"), same)
+        XCTAssertFalse(same.contains("scroll the other way"), same)
+        let down = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
+        XCTAssertTrue(StepExecutor.uncoverRemedy(cover: "#sheet", step: down, placement: (row, sheet, screen)).contains("scroll the other way"))
     }
 }

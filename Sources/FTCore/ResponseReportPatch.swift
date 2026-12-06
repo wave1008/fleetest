@@ -40,9 +40,10 @@ public enum ResponseReportPatch {
         return lines.joined(separator: "\n")
     }
 
-    /// ステップ `index` の行か(末尾がその目印。` <!-- step 15 -->` を 5 と取り違えない = 目印全体で比べる)
+    /// ステップ `index` の行か(末尾がその目印。` <!-- step 15 -->` を 5 と取り違えない = 目印全体で比べる)。
+    /// ブロックの中のステップは字下げした入れ子の項目(`ScenarioReportWriter.line(for:)`)なので、頭の空白を飛ばして見る
     static func isStepLine(_ line: String, index: Int) -> Bool {
-        line.hasPrefix("- ") && line.hasSuffix(" " + anchor(stepIndex: index))
+        line.drop(while: { $0 == " " }).hasPrefix("- ") && line.hasSuffix(" " + anchor(stepIndex: index))
     }
 
     /// `before` → `after` で最初のフレームが入ったステップ(同じ添字の timeline の欄が変わったもの)をレポートへ反映した本文。
