@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isMonitorEvent } from "../src/monitorDeviceModel";
 import { reduceMonitorRunLog } from "../src/monitorRunLogModel";
-import { createRunLaneState, snapshotRunLaneState } from "../src/runLaneModel";
+import { createRunLaneState, latestReportPaths, snapshotRunLaneState } from "../src/runLaneModel";
 import { streamOwnerValue, childEnv, STREAM_OWNER_ENV } from "../src/childEnv";
 
 const ev = (over) => ({ kind: "monitorRunLog", device: "ios:Sim 1", pid: 42, lines: ["✅ 1. tap \"#a\""], ...over });
@@ -32,6 +32,16 @@ test("laneState に積まれ laneHydrate のスナップショットで戻る", 
   assert.deepEqual(snapshotRunLaneState(state).linesByLane["ios:Sim 1"], ["a", "b"]);
 });
 
+test("reportPath はそのレーンの「レポートを開く」の対象になる(無い増分では前の値を消さない)・自分の run の分は覚えない", () => {
+  const state = createRunLaneState();
+  const actions = reduceMonitorRunLog(state, ev({ lines: ["report: /r/a.md"], reportPath: "/r/a.md" }), streamOwnerValue());
+  assert.deepEqual(actions.at(-1), { type: "reportLinked", laneId: "ios:Sim 1", path: "/r/a.md" }, "行の後にリンク");
+  reduceMonitorRunLog(state, ev({ lines: ["next"] }), streamOwnerValue());
+  assert.deepEqual(latestReportPaths(state, ["ios:Sim 1"]), ["/r/a.md"]);
+  reduceMonitorRunLog(state, ev({ device: "ios:Sim 2", owner: streamOwnerValue(), reportPath: "/r/own.md" }), streamOwnerValue());
+  assert.deepEqual(latestReportPaths(state, ["ios:Sim 2"]), []);
+});
+
 test("streamOwnerValue は childEnv が子へ渡す値と同じ", () => {
   assert.equal(childEnv()[STREAM_OWNER_ENV], streamOwnerValue());
 });
@@ -43,7 +53,10 @@ test("検証関数は壊れた形を弾く・null の任意欄は正規化する
   assert.equal(isMonitorEvent(ev({ lines: ["a", 1] })), false);
   assert.equal(isMonitorEvent(ev({ pid: "1" })), false);
   assert.equal(isMonitorEvent(ev({ device: 1 })), false);
-  const v = ev({ machine: null, owner: null, runID: null });
+  assert.equal(isMonitorEvent(ev({ reportPath: 1 })), false);
+  assert.equal(isMonitorEvent(ev({ reportPath: "/r/a.md" })), true);
+  const v = ev({ machine: null, owner: null, runID: null, reportPath: null });
   assert.equal(isMonitorEvent(v), true);
   assert.equal(v.owner, undefined);
+  assert.equal(v.reportPath, undefined);
 });

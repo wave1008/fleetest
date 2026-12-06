@@ -2,7 +2,7 @@
 // monitorRunLog(他者の run のデバイス別ログ)を実行ログのレーンへ積む純粋ロジック。vscode 非依存。
 
 import type { MonitorRunLogEvent } from "./monitorDeviceModel";
-import { appendLaneLines, type LaneAction, type RunLaneState } from "./runLaneModel";
+import { appendLaneLines, noteLaneReportPath, type LaneAction, type RunLaneState } from "./runLaneModel";
 
 /** owner が selfOwner(この拡張ホストの streamOwnerValue())と一致する行は、拡張が起こした run =
  * bus 経路で既に出ているので捨てる。owner 無し・別の値は積む。**行数では打ち切らない**
@@ -15,5 +15,9 @@ export function reduceMonitorRunLog(
   if (event.owner === selfOwner) {
     return [];
   }
-  return appendLaneLines(state, event.device, event.lines);
+  const actions = appendLaneLines(state, event.device, event.lines);
+  if (event.reportPath !== undefined) {
+    actions.push(...noteLaneReportPath(state, event.device, event.reportPath));
+  }
+  return actions;
 }

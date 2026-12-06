@@ -1,5 +1,5 @@
-// 実行ログのペイン(デバイスモニタータブ下段)の右クリック: ログの上では何も出さず(既定の Cut/Copy/Paste も)、
-// デバイスを選んだときの拡大表示だけがタイルと同じデバイス操作メニューを開く DOM テスト。
+// 実行ログのペイン(デバイスモニタータブ下段)の右クリック: ログの上では「実行ログをクリア」のメニューを出し(既定の
+// Cut/Copy/Paste は出さない)、デバイスを選んだときの拡大表示はタイルと同じデバイス操作メニューを開く DOM テスト。
 // 実 HTML+実バンドルを jsdom で動かす方式は webviewGpuRestartCarriesMachine.test.mjs と同じ。
 
 import assert from "node:assert/strict";
@@ -80,12 +80,80 @@ function rightClick(window, el) {
   return event;
 }
 
+function press(window, el, type) {
+  el.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+}
+
 function selectFirstTile(window, document) {
   document.querySelector("#grid .tile").dispatchEvent(
     new window.MouseEvent("click", { bubbles: true, cancelable: true }));
 }
 
-test("選択があるとき、ログの上の右クリックは既定メニューもデバイスのメニューも出さない", (t) => {
+const display = (document, id) => document.getElementById(id).style.display;
+const click = (window, el) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+
+test("「レポートを開く」は、行に report のパスが出てから押せ、右クリックした欄に出ているレーンを拡張へ渡す", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  sendDevice(window);
+  selectFirstTile(window, document);
+  const open = document.getElementById("device-op-menu-open-run-log");
+  const opened = () => sent.filter((m) => m.type === "openRunLog").map((m) => [...m.laneIds]);
+
+  post(window, { type: "runEvent", action: { type: "line", laneId: "__overall__", text: "overall" } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "report: /r/a.md" } });
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.equal(open.disabled, true, "行があってもパスがまだリンクになっていなければ押せない");
+  click(window, open);
+  assert.deepEqual(opened(), []);
+
+  post(window, { type: "runEvent", action: { type: "reportLinked", laneId: "ios:Sim 1", path: "/r/a.md" } });
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.equal(open.disabled, false);
+  click(window, open);
+  assert.deepEqual(opened(), [["ios:Sim 1", "__overall__"]], "実行ログビューは出ているレーン全部(画面の並び)");
+  assert.ok(!document.getElementById("device-op-menu").classList.contains("visible"));
+
+  rightClick(window, document.getElementById("grid-live-runlog-list").firstElementChild);
+  click(window, open);
+  assert.deepEqual(opened().at(-1), ["ios:Sim 1"], "グリッドビューの「実行ログ」タブはそのデバイスだけ");
+
+  post(window, { type: "runEvent", action: { type: "linesCleared" } });
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.equal(open.disabled, true, "クリアした後は押せない");
+});
+
+test("行の report のパスはリンクになり、押すと拡張へ openReport を送る(グリッドビューの写し・作り直しでも)", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  sendDevice(window);
+  selectFirstTile(window, document);
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "report: /r/a.md" } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "report: /r/b.md" } });
+  post(window, { type: "runEvent", action: { type: "reportLinked", laneId: "ios:Sim 1", path: "/r/a.md" } });
+
+  const links = () => [...document.querySelectorAll("#lanes-grid .report-link")].map((a) => a.textContent);
+  assert.deepEqual(links(), ["/r/a.md"], "そのパスを含む行だけ");
+  const line = document.querySelector("#lanes-grid .report-link").parentElement;
+  assert.equal(line.textContent, "report: /r/a.md", "行の文字は変えない");
+  click(window, document.querySelector("#lanes-grid .report-link"));
+  const grid = document.querySelector("#grid-live-runlog-list .report-link");
+  assert.equal(grid?.textContent, "/r/a.md", "グリッドビューの写しにも付く");
+  click(window, grid);
+  assert.deepEqual(sent.filter((m) => m.type === "openReport").map((m) => m.path), ["/r/a.md", "/r/a.md"]);
+
+  post(window, { type: "laneHydrate", snapshot: {
+    lanes: [{ id: "ios:Sim 1", name: "Sim 1", platform: "ios" }],
+    linesByLane: { "ios:Sim 1": ["x", "report: /r/c.md"] },
+    reportPathsByLane: { "ios:Sim 1": ["/r/c.md"] },
+    runningWorkers: [],
+  } });
+  assert.deepEqual(links(), ["/r/c.md"], "作り直し(laneHydrate)でも付け直す");
+});
+const DEVICE_ITEMS = ["device-op-menu-item", "device-op-menu-gpu", "device-op-menu-sep",
+  "device-op-menu-select-only", "device-op-menu-deselect-all"];
+
+test("選択があるとき、ログの上の右クリックは「実行ログをクリア」だけのメニューを出す", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevice(window);
@@ -93,12 +161,47 @@ test("選択があるとき、ログの上の右クリックは既定メニュ�
   post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "log line" } });
   post(window, { type: "runEvent", action: { type: "line", laneId: "__overall__", text: "overall" } });
   const menu = document.getElementById("device-op-menu");
-  const line = [...document.querySelectorAll(".lane-line")].find((l) => l.textContent === "log line");
-  const overall = [...document.querySelectorAll(".lane-line")].find((l) => l.textContent === "overall");
+  const line = [...document.querySelectorAll("#lanes-grid .lane-line")].find((l) => l.textContent === "log line");
+  const overall = [...document.querySelectorAll("#lanes-grid .lane-line")].find((l) => l.textContent === "overall");
   for (const el of [line, overall, document.getElementById("lanes-title"), document.getElementById("lanes-grid")]) {
     assert.equal(rightClick(window, el).defaultPrevented, true, "既定メニューを出さない");
-    assert.ok(!menu.classList.contains("visible"), "デバイスのメニューも出さない");
+    assert.ok(menu.classList.contains("visible"), "document の contextmenu で閉じられずに開いたまま");
+    assert.notEqual(display(document, "device-op-menu-clear-run-log"), "none");
+    assert.notEqual(display(document, "device-op-menu-open-run-log"), "none");
+    for (const id of [...DEVICE_ITEMS, "device-op-menu-select-all"]) {
+      assert.equal(display(document, id), "none", `${id} は出さない`);
+    }
+    press(window, document.getElementById("grid"), "pointerdown");
   }
+});
+
+test("「実行ログをクリア」は拡張へ頼み、返ってきた linesCleared で行だけ消す(レーンとグリッドビューの写しも)", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  sendDevice(window);
+  selectFirstTile(window, document);
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "log line" } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "__overall__", text: "overall" } });
+  const gridRunLog = document.getElementById("grid-live-runlog-list");
+  assert.equal(gridRunLog.textContent, "log line", "前提: 1台表示の「実行ログ」タブに写しがある");
+
+  rightClick(window, gridRunLog.firstElementChild);
+  const menu = document.getElementById("device-op-menu");
+  assert.ok(menu.classList.contains("visible"), "グリッドビューの「実行ログ」タブでも開く");
+  assert.notEqual(display(document, "device-op-menu-clear-run-log"), "none");
+  assert.equal(display(document, "device-op-menu-item"), "none", "デバイスの項目は出さない");
+  document.getElementById("device-op-menu-clear-run-log")
+    .dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+  assert.deepEqual(sent.filter((m) => m.type === "clearRunLog").map((m) => Object.keys(m)), [["type"]]);
+  assert.ok(!menu.classList.contains("visible"));
+  assert.equal(document.querySelectorAll("#lanes-grid .lane-line").length, 2, "画面は拡張の返事で消す(自分では消さない)");
+
+  post(window, { type: "runEvent", action: { type: "linesCleared" } });
+  assert.equal(document.querySelectorAll("#lanes-grid .lane-line").length, 0);
+  assert.equal(gridRunLog.childElementCount, 0);
+  assert.equal(document.querySelectorAll("#lanes-grid .lane").length, 2, "レーンは残す");
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "next" } });
+  assert.equal(gridRunLog.textContent, "next", "続く行は同じレーンへ積まれる");
 });
 
 test("拡大表示の右クリックは、タイルと同じ「停止」のメニューを出す", (t) => {
@@ -122,15 +225,15 @@ test("拡大表示の右クリックは、タイルと同じ「停止」のメ�
   assert.equal(op.name, "Sim 1");
   assert.equal(op.op, "down");
 
-  // 開いたメニューはログペインの右クリックで閉じる(document へ伝播させている)
+  // ログペインの右クリックは、開いていたデバイスのメニューを実行ログのメニューに置き換える
   rightClick(window, preview);
   rightClick(window, document.getElementById("lanes-title"));
-  assert.ok(!menu.classList.contains("visible"));
+  assert.ok(menu.classList.contains("visible"));
+  assert.equal(display(document, "device-op-menu-item"), "none");
+  assert.notEqual(display(document, "device-op-menu-clear-run-log"), "none");
 });
 
-const display = (document, id) => document.getElementById(id).style.display;
-
-test("選択が1台も無いとき(すべて解除)、ログの右クリックは「すべて選択」だけのメニューを出す", (t) => {
+test("選択が1台も無いとき(すべて解除)、ログの右クリックは「実行ログをクリア」と「すべて選択」を出す", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevice(window);
@@ -138,10 +241,11 @@ test("選択が1台も無いとき(すべて解除)、ログの右クリック�
   const event = rightClick(window, document.getElementById("lanes-title"));
   assert.equal(event.defaultPrevented, true, "既定メニューは出さない");
   assert.ok(menu.classList.contains("visible"), "document の contextmenu で閉じられずに開いたまま");
-  for (const id of ["device-op-menu-item", "device-op-menu-gpu", "device-op-menu-sep",
-    "device-op-menu-select-only", "device-op-menu-deselect-all"]) {
+  for (const id of DEVICE_ITEMS) {
     assert.equal(display(document, id), "none", `${id} は出さない`);
   }
+  assert.notEqual(display(document, "device-op-menu-clear-run-log"), "none");
+  assert.notEqual(display(document, "device-op-menu-open-run-log"), "none");
   const selectAll = document.getElementById("device-op-menu-select-all");
   assert.notEqual(selectAll.style.display, "none");
   assert.equal(selectAll.disabled, false);
@@ -150,19 +254,19 @@ test("選択が1台も無いとき(すべて解除)、ログの右クリック�
   assert.equal(document.querySelectorAll("#grid .tile.selected").length, 1, "押すと全台が選ばれる");
   assert.ok(!menu.classList.contains("visible"));
 
-  // 選択がある状態では出さない
+  // 選択がある状態では「すべて選択」を出さない
   rightClick(window, document.getElementById("lanes-title"));
-  assert.ok(!menu.classList.contains("visible"));
-  // タイルの右クリックでは「すべて解除」が戻る(隠したままにしない)
+  assert.equal(display(document, "device-op-menu-select-all"), "none");
+  // タイルの右クリックでは「すべて解除」「すべて選択」が戻り、「実行ログをクリア」は出さない
   rightClick(window, document.querySelector("#grid .tile"));
   assert.ok(menu.classList.contains("visible"));
   assert.notEqual(display(document, "device-op-menu-deselect-all"), "none");
+  assert.notEqual(display(document, "device-op-menu-select-all"), "none");
+  assert.equal(display(document, "device-op-menu-clear-run-log"), "none");
+  assert.equal(display(document, "device-op-menu-open-run-log"), "none");
 });
 
-// entry 無しで開くメニュー(ラインビューの空きエリア・実行ログビューの「すべて選択」)も、外を押せば閉じる
-function press(window, el, type) {
-  el.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
-}
+// entry 無しで開くメニュー(ラインビューの空きエリア・実行ログビューのメニュー)も、外を押せば閉じる
 
 test("ラインビューの空きエリアで開いたメニューは、外を押すと閉じる(項目を選ばなくてよい)", (t) => {
   const { window, document } = createWebview();
@@ -197,7 +301,7 @@ test("メニューの中を押しても閉じず、項目はそのまま実行�
   assert.ok(!menu.classList.contains("visible"));
 });
 
-test("実行ログビューの「すべて選択」メニューも、外を押すと閉じる", (t) => {
+test("実行ログビューのメニューも、外を押すと閉じる", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevice(window);

@@ -1121,6 +1121,10 @@ function renderDeviceOpMenu(): string {
     <div id="device-op-menu-sep" class="device-op-menu-sep"></div>
     <button id="device-op-menu-select-all" class="device-op-menu-item" type="button" role="menuitem"><svg class="op-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2h12v12H2V2zm1 1v10h10V3H3z"/><path d="M6.9 11.2 4 8.3l.7-.7 2.2 2.2 4.4-4.4.7.7-5.1 5.1z"/></svg><span>${t("panels.deviceMenu.selectAll")}</span></button>
     <button id="device-op-menu-deselect-all" class="device-op-menu-item" type="button" role="menuitem"><svg class="op-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2h12v12H2V2zm1 1v10h10V3H3z"/></svg><span>${t("panels.deviceMenu.deselectAll")}</span></button>
+    <!-- 下の2つは実行ログ(実行ログビュー・グリッドビューの「実行ログ」タブ)の右クリックでだけ deviceTiles.js が表示する。
+         アイコンは codicon "go-to-file" / "clear-all" -->
+    <button id="device-op-menu-open-run-log" class="device-op-menu-item" type="button" role="menuitem"><svg class="op-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.85 4.44l-3.28-3.3-.35-.14H2.5l-.5.5V7h1V2h6v3.5l.5.5H13v8H9v1h4.5l.5-.5V4.8l-.15-.36zM10 5V2l3 3h-3zM2.5 8l-.5.5v6l.5.5h5l.5-.5v-6L7.5 8h-5zM7 14H3V9h4v5z"/></svg><span>${t("panels.deviceMenu.openRunLog")}</span></button>
+    <button id="device-op-menu-clear-run-log" class="device-op-menu-item" type="button" role="menuitem"><svg class="op-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M10 12.6l.7.7 1.6-1.6 1.6 1.6.8-.7L13 11l1.7-1.6-.8-.8-1.6 1.7-1.6-1.7-.7.8 1.6 1.6-1.6 1.6zM1 4h14V3H1v1zm0 3h14V6H1v1zm8 2.5V9H1v1h8v-.5zM9 13v-1H1v1h8z"/></svg><span>${t("panels.deviceMenu.clearRunLog")}</span></button>
   </div>`;
 }
 

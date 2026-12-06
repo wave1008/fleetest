@@ -13,7 +13,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { NdjsonParser } from "../src/ndjson";
 import {
+  clearRunLaneLines,
   createRunLaneState,
+  isKnownReportPath,
+  latestReportPaths,
   forceEndRunLaneState,
   MAX_LANE_LINES,
   OVERALL_LANE_ID,
@@ -269,6 +272,63 @@ test("runStarted: cleared アクションでレーン・実行中状態・行が
   const snapshot = snapshotRunLaneState(state);
   assert.deepEqual(snapshot.lanes, []);
   assert.deepEqual(snapshot.runningWorkers, []);
+});
+
+test("clearRunLaneLines: 行の控えだけ消し、レーン・実行中状態は残す(webview の作り直しで行が戻らない)", () => {
+  const state = createRunLaneState();
+  feed(state, [
+    { kind: "workersReady", workers: [{ id: "ios:シミュ1", name: "シミュ1", platform: "ios", detail: "" }] },
+    { kind: "scenarioStarted", scenario: "S.A", title: "A", worker: "ios:シミュ1" },
+  ]);
+  assert.ok(Object.values(snapshotRunLaneState(state).linesByLane).some((lines) => lines.length > 0), "前提: 行がある");
+
+  assert.deepEqual(clearRunLaneLines(state), [{ type: "linesCleared" }]);
+  const snapshot = snapshotRunLaneState(state);
+  assert.ok(Object.values(snapshot.linesByLane).every((lines) => lines.length === 0));
+  assert.deepEqual(snapshot.lanes.map((lane) => lane.id), ["ios:シミュ1"]);
+  assert.deepEqual(snapshot.runningWorkers, ["ios:シミュ1"]);
+
+  feed(state, [{ kind: "scenarioFinished", scenario: "S.A", status: "passed", worker: "ios:シミュ1" }]);
+  assert.ok(snapshotRunLaneState(state).linesByLane["ios:シミュ1"].length > 0, "続く行は同じレーンへ積まれる");
+});
+
+test("latestReportPaths: レーンごとに最後に終わったシナリオのレポートを並び順で返し、クリアで消える", () => {
+  const state = createRunLaneState();
+  feed(state, [
+    { kind: "workersReady", workers: [
+      { id: "ios:A", name: "A", platform: "ios", detail: "" },
+      { id: "ios:B", name: "B", platform: "ios", detail: "" },
+      { id: "ios:C", name: "C", platform: "ios", detail: "" },
+    ] },
+    { kind: "scenarioStarted", scenario: "S.1", title: "1", worker: "ios:A" },
+    { kind: "scenarioFinished", scenario: "S.1", passed: true, worker: "ios:A", reportPath: "/r/a1.md" },
+    { kind: "scenarioStarted", scenario: "S.2", title: "2", worker: "ios:A" },
+    { kind: "scenarioFinished", scenario: "S.2", passed: false, worker: "ios:A", reportPath: "/r/a2.md" },
+    { kind: "scenarioStarted", scenario: "S.3", title: "3", worker: "ios:B" },
+    { kind: "scenarioFinished", scenario: "S.3", passed: true, worker: "ios:B", reportPath: "/r/b3.md" },
+    // 再送の workersReady でもレポートは残る
+    { kind: "workersReady", workers: [
+      { id: "ios:A", name: "A", platform: "ios", detail: "" },
+      { id: "ios:B", name: "B", platform: "ios", detail: "" },
+    ] },
+  ]);
+  assert.deepEqual(latestReportPaths(state, ["ios:B", "ios:C", "nope", "ios:A"]), ["/r/b3.md", "/r/a2.md"]);
+  clearRunLaneLines(state);
+  assert.deepEqual(latestReportPaths(state, ["ios:A", "ios:B"]), []);
+});
+
+test("scenarioFinished の reportPath は行の後に reportLinked を出し、開いてよいパスになり、スナップショットにも載る", () => {
+  const state = createRunLaneState();
+  const actions = feed(state, [
+    { kind: "scenarioStarted", scenario: "S.1", title: "1", worker: "ios:A" },
+    { kind: "scenarioFinished", scenario: "S.1", passed: false, worker: "ios:A", reportPath: "/r/a.md" },
+  ]);
+  const types = actions.map((a) => a.type);
+  assert.ok(types.lastIndexOf("line") < types.indexOf("reportLinked"), "リンクは行の後");
+  assert.deepEqual(actions.find((a) => a.type === "reportLinked"), { type: "reportLinked", laneId: "ios:A", path: "/r/a.md" });
+  assert.equal(isKnownReportPath(state, "/r/a.md"), true);
+  assert.equal(isKnownReportPath(state, "/etc/passwd"), false, "受け取っていないパスは開かない");
+  assert.deepEqual(snapshotRunLaneState(state).reportPathsByLane["ios:A"], ["/r/a.md"]);
 });
 
 test("runFinished: 実行中のワーカーが全て workerRunning:false になり、runFinished アクションが発生する", () => {

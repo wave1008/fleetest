@@ -12,6 +12,7 @@
 // 絵はモニター自身の配信なので、host の snapshot の image は使わず screen と elements だけ採る。
 
 import { MAX_LANE_LINES } from '../../runLaneModel';
+import { linkifyReportPath, listenReportLinks } from './reportLink.js';
 import { BOXES_SETTLE_CAP_MS, SETTLE_REFRESH_MS } from './liveConstants.js';
 import {
   clockText, createOplogView, frameToDisplayRect, hitTestRef, renderElementRows,
@@ -273,6 +274,7 @@ showRunLogBtn.addEventListener('click', () => setPanelTab('runlog'));
 // ---- 実行ログ(実行ログビューのそのデバイスのレーンと同じ行) ----
 // 行の持ち主は laneLog.js(レーンの本文)。ここは1台表示の間だけ写しを持ち、対象が変わったら linesOf で引き直す
 let linesOf = () => [];
+let reportPathsOf = () => [];
 let runLogAtBottom = true;
 runLogList.dataset.autoScrollLog = ''; // 行が足されるたびに自分で末尾へスクロールする欄の印(laneLog.js の lane-body と同じ)
 runLogList.addEventListener('scroll', () => {
@@ -282,7 +284,9 @@ runLogList.addEventListener('scroll', () => {
 /** laneLog.js がレーンの行の読み口を渡す(ここから laneLog.js を import しない = 循環 import の評価順) */
 export function initGridRunLog(deps) {
   linesOf = deps.linesOf;
+  reportPathsOf = deps.reportPathsOf;
 }
+listenReportLinks(runLogList);
 
 function appendRunLogRow(text) {
   const line = document.createElement('div');
@@ -301,6 +305,7 @@ function reloadRunLog() {
   runLogList.replaceChildren();
   if (target) {
     for (const text of linesOf(target.id)) { appendRunLogRow(text); }
+    for (const path of reportPathsOf(target.id)) { linkifyReportPath(runLogList, path); }
   }
   runLogAtBottom = true;
   syncRunLogEmpty();
@@ -321,6 +326,24 @@ export function noteRunLogLine(id, text) {
  * id のレーンが1台表示の対象のときだけ写しを消す(同じ id のレーンが作り直されても行は空から) */
 export function noteRunLogCleared(id) {
   if (!target || target.id !== id) { return; }
+  runLogList.replaceChildren();
+  runLogAtBottom = true;
+  syncRunLogEmpty();
+}
+
+/** レーンの行のレポートのパスがリンクになった(laneLog.js の reportLinked)。写しにも付ける */
+export function noteRunLogReport(id, path) {
+  if (!target || target.id !== id) { return; }
+  linkifyReportPath(runLogList, path);
+}
+
+/** 1台表示の対象のデバイス id(「実行ログ」タブの右クリックで開くレーン)。1台表示でなければ null */
+export function gridRunLogTargetId() {
+  return target ? target.id : null;
+}
+
+/** 「実行ログをクリア」(laneLog.js の linesCleared)。対象に関わらず写しを空にする */
+export function clearGridRunLogLines() {
   runLogList.replaceChildren();
   runLogAtBottom = true;
   syncRunLogEmpty();

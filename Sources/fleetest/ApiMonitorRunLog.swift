@@ -32,14 +32,19 @@ struct ApiMonitorRunLogEvent: Codable, Equatable {
     /// run を回しているプロセスの `FT_STREAM_OWNER`(拡張から起こした run の印。CLI の run は nil)
     let owner: String?
     let lines: [String]
+    /// この増分で最後に終わったシナリオのレポート(`scenarioFinished` の `reportPath`。リモートはその機械のパス)。
+    /// 省略 = この増分にシナリオの終わりが無い(拡張の実行ログの「レポートを開く」が開く。vscode-fleetest の monitorRunLogModel.ts)
+    let reportPath: String?
 
-    init(machine: String? = nil, device: String, runID: String?, pid: Int32, owner: String?, lines: [String]) {
+    init(machine: String? = nil, device: String, runID: String?, pid: Int32, owner: String?, lines: [String],
+         reportPath: String? = nil) {
         self.machine = machine
         self.device = device
         self.runID = runID
         self.pid = pid
         self.owner = owner
         self.lines = lines
+        self.reportPath = reportPath
     }
 }
 
@@ -105,7 +110,7 @@ final class RunLogTailer {
             nextOrder += 1
         }
 
-        var grouped: [(meta: Meta, lines: [String])] = []
+        var grouped: [(meta: Meta, lines: [String], reportPath: String?)] = []
         for (path, current) in tails.sorted(by: { $0.value.order < $1.value.order }) {
             var tail = current
             if tail.device == nil {
@@ -134,19 +139,22 @@ final class RunLogTailer {
             } else {
                 tails[path] = tail
             }
-            let lines = rawLines.flatMap { Self.displayLines(rawLine: String(decoding: $0, as: UTF8.self)) }
+            let parsed = rawLines.map { Self.parse(rawLine: String(decoding: $0, as: UTF8.self)) }
+            let lines = parsed.flatMap(\.lines)
+            let reportPath = parsed.last(where: { $0.reportPath != nil })?.reportPath
             guard !lines.isEmpty, let device = tail.device else { continue }
             let meta = Meta(device: device, key: tail.meta.key,
                             runID: tail.meta.runID, pid: tail.meta.pid, owner: tail.meta.owner)
             if let index = grouped.firstIndex(where: { $0.meta.pid == meta.pid && $0.meta.device == meta.device }) {
                 grouped[index].lines.append(contentsOf: lines)
+                if let reportPath { grouped[index].reportPath = reportPath }
             } else {
-                grouped.append((meta, lines))
+                grouped.append((meta, lines, reportPath))
             }
         }
         return grouped.map {
             ApiMonitorRunLogEvent(device: $0.meta.device, runID: $0.meta.runID, pid: $0.meta.pid,
-                                  owner: $0.meta.owner, lines: $0.lines)
+                                  owner: $0.meta.owner, lines: $0.lines, reportPath: $0.reportPath)
         }
     }
 
@@ -203,19 +211,25 @@ final class RunLogTailer {
     /// `ScenarioLogFormatter`(CLI の通常出力と同じ)・stderr と `text` はその文字列をそのまま1行・
     /// 読めない行は原文を1行(黙って捨てない)
     static func displayLines(rawLine: String) -> [String] {
+        parse(rawLine: rawLine).lines
+    }
+
+    /// `displayLines` と、その行がシナリオの終わり(`scenarioFinished`)ならそのレポートのパス
+    static func parse(rawLine: String) -> (lines: [String], reportPath: String?) {
         let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty else { return ([], nil) }
         guard let data = trimmed.data(using: .utf8),
               let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return [trimmed]
+            return ([trimmed], nil)
         }
-        if let text = envelope["text"] as? String { return [text] }
+        if let text = envelope["text"] as? String { return ([text], nil) }
         guard let stream = envelope["stream"] as? String, stream == "stdout" || stream == "host",
               let eventObject = envelope["event"] as? [String: Any],
               let eventData = try? JSONSerialization.data(withJSONObject: eventObject),
               let event = try? JSONDecoder().decode(ScenarioEvent.self, from: eventData)
-        else { return [trimmed] }
-        return ScenarioLogFormatter.lines(for: event, showsComments: true)
+        else { return ([trimmed], nil) }
+        let reportPath = event.kind == "scenarioFinished" ? event.reportPath : nil
+        return (ScenarioLogFormatter.lines(for: event, showsComments: true), reportPath)
     }
 
     // MARK: - I/O

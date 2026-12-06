@@ -52,11 +52,19 @@ export type LaneAction =
   /** ワーカーの実行中状態の変化(タイルの「実行中」バッジに反映)。 */
   | { readonly type: "workerRunning"; readonly workerId: string; readonly running: boolean }
   /** runFinished。見出しの状況行を空に戻す合図(完了の集計は出さない = ユーザー決定)。 */
-  | { readonly type: "runFinished" };
+  | { readonly type: "runFinished" }
+  /** 右クリックの「実行ログをクリア」。全レーンの行だけを消す(レーン・実行中状態・見出しの状況行は残す)。 */
+  | { readonly type: "linesCleared" }
+  /** そのレーンでシナリオが終わり、レポートができた。webview はこのパスを含む最後の行のパスをリンクにする
+   * (行の書式で探さない = 書式を変えてもパスの文字列はそのまま含まれる)。押すと openReport */
+  | { readonly type: "reportLinked"; readonly laneId: string; readonly path: string };
 
 interface LaneEntry {
   info: LaneInfo;
   lines: string[];
+  /** そのレーンで終わったシナリオのレポート(古い順・最大 MAX_LANE_LINES)。最後のものを「レポートを開く」が開き、
+   * どれも行のリンク(openReport)で開ける = 拡張が開くのはここにあるパスだけ(webview の言うパスを鵜呑みにしない) */
+  reportPaths: string[];
 }
 
 interface ScenarioTiming {
@@ -83,17 +91,21 @@ export function createRunLaneState(): RunLaneState {
 export interface LaneHydrateSnapshot {
   readonly lanes: readonly LaneInfo[];
   readonly linesByLane: Readonly<Record<string, readonly string[]>>;
+  /** 行のリンクを付け直すレポート(reportLinked と同じ扱い。古い順) */
+  readonly reportPathsByLane: Readonly<Record<string, readonly string[]>>;
   readonly runningWorkers: readonly string[];
 }
 
 export function snapshotRunLaneState(state: RunLaneState): LaneHydrateSnapshot {
   const linesByLane: Record<string, readonly string[]> = {};
+  const reportPathsByLane: Record<string, readonly string[]> = {};
   const lanes: LaneInfo[] = [];
   for (const [id, entry] of state.lanes) {
     lanes.push(entry.info);
     linesByLane[id] = [...entry.lines];
+    reportPathsByLane[id] = [...entry.reportPaths];
   }
-  return { lanes, linesByLane, runningWorkers: [...state.runningWorkers] };
+  return { lanes, linesByLane, reportPathsByLane, runningWorkers: [...state.runningWorkers] };
 }
 
 // ---- extension → webview メッセージ(monitorPanel.ts が postMessage する形)---------------
@@ -129,7 +141,7 @@ function ensureLane(state: RunLaneState, laneId: string): LaneEntry {
       ? { id: OVERALL_LANE_ID, name: overallLaneName(), platform: undefined, detail: undefined,
           machine: undefined }
       : { id: laneId, name: laneId, platform: undefined, detail: undefined, machine: undefined };
-  const entry: LaneEntry = { info, lines: [] };
+  const entry: LaneEntry = { info, lines: [], reportPaths: [] };
   state.lanes.set(laneId, entry);
   return entry;
 }
@@ -151,6 +163,41 @@ export function appendLaneLines(state: RunLaneState, laneId: string, lines: read
     actions.push(...pushLine(state, laneId, text));
   }
   return actions;
+}
+
+/** 右クリックの「実行ログをクリア」。行の控えも消す(残すと webview 再生成時の laneHydrate で戻る)。
+ * レーンと実行中状態は消さない —— 実行中に消しても、続く行はそのレーンへ積まれる。 */
+export function clearRunLaneLines(state: RunLaneState): LaneAction[] {
+  for (const entry of state.lanes.values()) {
+    entry.lines = [];
+    entry.reportPaths = []; // 消した行のレポートを「開く」で出さない
+  }
+  return [{ type: "linesCleared" }];
+}
+
+/** 右クリックの「レポートを開く」が開くレポート。laneIds(右クリックした欄に出ているレーンの並び)ごとに
+ * 最後に終わったシナリオのレポートを1つずつ。レポートの無いレーン・知らない id は飛ばす。
+ * 出どころは bus の scenarioFinished と、監視が流す他者・CLI の run の monitorRunLog の reportPath(noteLaneReportPath) */
+export function latestReportPaths(state: RunLaneState, laneIds: readonly string[]): string[] {
+  return laneIds.flatMap((id) => {
+    const reportPath = state.lanes.get(id)?.reportPaths.at(-1);
+    return reportPath === undefined ? [] : [reportPath];
+  });
+}
+
+/** 監視が流す他者・CLI の run(monitorRunLog)のレポート。行と同じレーンに覚える */
+export function noteLaneReportPath(state: RunLaneState, laneId: string, reportPath: string): LaneAction[] {
+  const lane = ensureLane(state, laneId);
+  lane.reportPaths.push(reportPath);
+  if (lane.reportPaths.length > MAX_LANE_LINES) {
+    lane.reportPaths.shift();
+  }
+  return [{ type: "reportLinked", laneId, path: reportPath }];
+}
+
+/** 行のリンク(openReport)で開いてよいパスか。拡張が受け取ったレポートだけ */
+export function isKnownReportPath(state: RunLaneState, reportPath: string): boolean {
+  return [...state.lanes.values()].some((entry) => entry.reportPaths.includes(reportPath));
 }
 
 /** runStarted 受信時に呼ぶ。 */
@@ -184,7 +231,7 @@ function applyWorkers(state: RunLaneState, workers: readonly WorkerInfo[]): Lane
       machine: worker.machine,
     };
     const existing = kept.get(worker.id);
-    state.lanes.set(worker.id, { info, lines: existing ? existing.lines : [] });
+    state.lanes.set(worker.id, { info, lines: existing ? existing.lines : [], reportPaths: existing ? existing.reportPaths : [] });
     lanes.push(info);
   }
   return [{ type: "lanesConfigured", lanes }];
@@ -294,6 +341,9 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
           ? tLane("lane.resultDiscarded", { reason: event.resultDiscardedReason })
           : tLane("lane.failed");
         actions.push(...pushLine(state, laneId, `${head}${reportSuffix}`));
+      }
+      if (event.reportPath) {
+        actions.push(...noteLaneReportPath(state, laneId, event.reportPath));
       }
       if (event.worker && state.runningWorkers.has(event.worker)) {
         state.runningWorkers.delete(event.worker);

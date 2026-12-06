@@ -339,6 +339,8 @@ export type MonitorEvent =
       readonly pid: number;
       readonly owner?: string;
       readonly lines: readonly string[];
+      // この増分で最後に終わったシナリオのレポート(省略 = 終わりが無い)。実行ログの「レポートを開く」が開く
+      readonly reportPath?: string;
     }
   // ブリッジ診断ログの合計が上限を超え、起動し直しの候補になったデバイス(§背景・
   // monitorBridgeLogRotation.ts が消費)。候補が変わったとき/最初の1回だけ届く(周期毎ではない)。
@@ -676,13 +678,14 @@ export function isMonitorEvent(value: unknown): value is MonitorEvent {
         value.services.every(isMonitorServicesLease)
       );
     case "monitorRunLog":
-      for (const key of ["machine", "runID", "owner"] as const) {
+      for (const key of ["machine", "runID", "owner", "reportPath"] as const) {
         if (value[key] === null) {
           value[key] = undefined;
         }
       }
       return (
         typeof value.device === "string" &&
+        (value.reportPath === undefined || typeof value.reportPath === "string") &&
         typeof value.pid === "number" &&
         (value.machine === undefined || typeof value.machine === "string") &&
         (value.runID === undefined || typeof value.runID === "string") &&

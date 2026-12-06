@@ -9,13 +9,14 @@
 
 import { MAX_LANE_LINES, OVERALL_LANE_ID, overallLaneName, workerDisplayLabel } from "../../runLaneModel";
 import { lanesGrid, previewGrid, gridViewTitle, lanesSelectionStatus, lanesRunStatus, logPane, outputPane, devicesPanel } from './domRefs.js';
-import { tiles, selectedDeviceIds, attachDeviceMirror, detachDeviceMirror, openDeviceOpMenuForDevice, openSelectAllOnlyMenu, toggleSelectOnlyDevice } from './deviceTiles.js';
+import { tiles, selectedDeviceIds, attachDeviceMirror, detachDeviceMirror, openDeviceOpMenuForDevice, openSelectAllOnlyMenu, openRunLogMenu, toggleSelectOnlyDevice } from './deviceTiles.js';
 import { t } from '../i18n.js';
 import { setHoverTip } from './hoverTip.js';
 import { computePreviewGrid, computeSinglePreviewWidth } from './previewGridModel.js';
 import { paintMachineBadge } from './machineColors.js';
 import { isGridLiveScreenTarget, syncGridLiveControls } from './gridLiveControls.js';
-import { initGridRunLog, noteRunLogLine, noteRunLogCleared } from './gridLivePanel.js';
+import { initGridRunLog, noteRunLogLine, noteRunLogCleared, noteRunLogReport, clearGridRunLogLines, gridRunLogTargetId } from './gridLivePanel.js';
+import { linkifyReportPath, listenReportLinks } from './reportLink.js';
 
 // レーン id(worker id、または OVERALL_LANE_ID) -> DOM 要素・自動スクロール状態
 const lanes = new Map();
@@ -27,7 +28,9 @@ initGridRunLog({
     const lane = lanes.get(id);
     return lane ? [...lane.bodyEl.children].map((line) => line.textContent) : [];
   },
+  reportPathsOf: (id) => lanes.get(id)?.reportPaths ?? [],
 });
+listenReportLinks(lanesGrid);
 
 // devices同期(タイルと同じ配列)のid順。レーンの列順は常にこれに合わせる。
 // lanesConfigured(workersReady)はワーカー合流順(Android先行・iOS後合流)で届くため、
@@ -179,7 +182,8 @@ function ensureLane(id, name, platform, updateLabel, machine) {
     }
   });
 
-  lane = { el, previewEl: preview, headerEl: header, bodyEl: body, atBottom: true, lineCount: 0 };
+  // reportPaths: このレーンで受けた reportLinked のパス(グリッドビューの写しを作り直すときにリンクを付け直す)
+  lane = { el, previewEl: preview, headerEl: header, bodyEl: body, atBottom: true, lineCount: 0, reportPaths: [] };
   body.addEventListener('scroll', () => {
     lane.atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
   });
@@ -428,17 +432,57 @@ if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(() => relayoutPreviewsForResize()).observe(previewGrid);
 }
 
-// 実行ログ・グリッドの両ペインでは既定メニュー(Cut/Copy/Paste)を出さない。選択が1台も無いときだけ
-// 「すべて選択」を出す。出さないときは document へ伝播させる(開いているメニューを閉じる)。
-// 出したときは止める(直後に閉じられるため)
+// 実行ログ・グリッドの両ペインでは既定メニュー(Cut/Copy/Paste)を出さない。
+// 実行ログ(実行ログビュー全体・グリッドビューの「実行ログ」タブ)は「実行ログをクリア」のメニュー。
+// グリッドビューのそれ以外は、選択が1台も無いときだけ「すべて選択」を出す。出さないときは document へ伝播させる
+// (開いているメニューを閉じる)。出したときは止める(直後に閉じられるため)
 function handlePaneContextMenu(event) {
   event.preventDefault();
+  const target = event.target instanceof Element ? event.target : null;
+  const gridRunLogId = target && target.closest('#grid-live-tabpanel-runlog') ? gridRunLogTargetId() : null;
+  if (logPane.contains(target) || gridRunLogId) {
+    const laneIds = gridRunLogId ? [gridRunLogId] : shownLaneIds();
+    // 「レポートを開く」は report のパスが行に出ている(リンクになった)ときだけ押せる
+    const hasReport = laneIds.some((id) => lanes.get(id)?.bodyEl.querySelector('.report-link'));
+    openRunLogMenu(event.clientX, event.clientY, laneIds, Boolean(hasReport));
+    event.stopPropagation();
+    return;
+  }
   if (openSelectAllOnlyMenu(event.clientX, event.clientY)) {
     event.stopPropagation();
   }
 }
 logPane.addEventListener('contextmenu', handlePaneContextMenu);
 outputPane.addEventListener('contextmenu', handlePaneContextMenu);
+
+// 行の中のレポートのパスをリンクにする(行が先に積まれている前提 = 拡張は行の後に reportLinked を出す)
+function linkLaneReport(laneId, path) {
+  const lane = lanes.get(laneId);
+  if (!lane) { return; }
+  lane.reportPaths.push(path);
+  linkifyReportPath(lane.bodyEl, path);
+  noteRunLogReport(laneId, path);
+}
+
+// 実行ログビューに出ているレーンの id(画面の並び順)
+function shownLaneIds() {
+  const idOf = new Map([...lanes].map(([id, lane]) => [lane.el, id]));
+  return [...lanesGrid.children]
+    .filter((el) => idOf.has(el) && el.style.display !== 'none')
+    .map((el) => idOf.get(el));
+}
+
+// 「実行ログをクリア」: 行だけ消す(レーン・実行中の印・見出しの状況行は残す)。グリッドビューの写しも消す
+function clearAllLaneLines() {
+  for (const lane of lanes.values()) {
+    lane.bodyEl.replaceChildren();
+    lane.lineCount = 0;
+    lane.atBottom = true;
+    lane.reportPaths = [];
+  }
+  clearGridRunLogLines();
+  syncOverallLinesClass();
+}
 
 // 実行開始(cleared)で一旦消えても、次のdevicesサイクルで復元される。
 // タイル側(deviceTiles.js applyDevices)と対で、devicesに無いレーンは削除して数を同期する。
@@ -477,6 +521,12 @@ export function applyLaneAction(action) {
     case 'workerRunning':
       setTileRunning(action.workerId, action.running);
       break;
+    case 'linesCleared':
+      clearAllLaneLines();
+      break;
+    case 'reportLinked':
+      linkLaneReport(action.laneId, action.path);
+      break;
     case 'runFinished':
       // 完了の集計は出さない(ユーザー決定)。直前の進行表示を残さないよう空に戻すだけ
       lanesRunStatus.textContent = '';
@@ -494,6 +544,11 @@ export function applyLaneHydrate(snapshot) {
   for (const laneId of Object.keys(snapshot.linesByLane)) {
     for (const text of snapshot.linesByLane[laneId]) {
       appendLaneLine(laneId, text);
+    }
+  }
+  for (const laneId of Object.keys(snapshot.reportPathsByLane)) {
+    for (const path of snapshot.reportPathsByLane[laneId]) {
+      linkLaneReport(laneId, path);
     }
   }
   for (const workerId of snapshot.runningWorkers) {

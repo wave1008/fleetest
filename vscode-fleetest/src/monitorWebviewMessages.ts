@@ -638,6 +638,15 @@ export type MonitorFromWebviewMessage =
   // 「テストを中断」: 実行中の GUI 実行を止める(受け手: monitorPanel.ts → コマンド
   // fleetest.cancelTestRun = runHandler.ts)。押せるのは testRunActive の間だけ。
   | { readonly type: "cancelTests" }
+  // 実行ログビュー・グリッドビューの「実行ログ」タブの右クリック「実行ログをクリア」(送り手: laneLog.js、
+  // 受け手: monitorPanel.ts → runLaneModel.ts clearRunLaneLines)
+  | { readonly type: "clearRunLog" }
+  // 同じメニューの「レポートを開く」。laneIds は右クリックした欄に出ているレーン(並び順)。
+  // 開くのはレーンごとに最後のシナリオのレポート(runLaneModel.ts latestReportPaths)
+  | { readonly type: "openRunLog"; readonly laneIds: readonly string[] }
+  // 実行ログの行の中のレポートのパス(reportLinked で付けたリンク)を押した。拡張は自分が受け取ったレポートだけ開く
+  // (runLaneModel.ts isKnownReportPath)
+  | { readonly type: "openReport"; readonly path: string }
   // エラーバナーの「コピー」: text をホスト側で vscode.env.clipboard へ書く(webview の
   // navigator.clipboard はフォーカス条件で失敗しうる)。対向: deviceTiles.js showBanner
   | { readonly type: "copyText"; readonly text: string }
@@ -1073,6 +1082,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
     case "restartMonitor":
     case "runTests":
     case "cancelTests":
+    case "clearRunLog":
     case "profileAdd":
     case "projectAdd":
       return true;
@@ -1082,6 +1092,10 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
         (Array.isArray(value.restartNames) &&
           value.restartNames.every((n) => typeof n === "string" && n !== ""))
       );
+    case "openReport":
+      return typeof value.path === "string" && value.path !== "";
+    case "openRunLog":
+      return Array.isArray(value.laneIds) && value.laneIds.every((id) => typeof id === "string");
     case "deviceUpCancel":
       return typeof value.name === "string" && (value.machine === undefined || typeof value.machine === "string");
     case "deviceOp":

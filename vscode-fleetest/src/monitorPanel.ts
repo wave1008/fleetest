@@ -101,7 +101,10 @@ import {
 } from "./residentProcesses";
 import type { RunBusMessage, RunEventBus } from "./runEventBus";
 import {
+  clearRunLaneLines,
   createRunLaneState,
+  isKnownReportPath,
+  latestReportPaths,
   forceEndRunLaneState,
   isAnyLaneRunning,
   reduceLaneEvent,
@@ -913,6 +916,28 @@ export class MonitorPanelController implements vscode.Disposable {
     }
   }
 
+  /** レーンごとに最後のシナリオのレポート(.md)をエディタで開く。リモートの run のレポートはその機械にあるので開けない
+   * (開けなかったパスは警告で言う) */
+  private async openRunLogDocument(laneIds: readonly string[]): Promise<void> {
+    const paths = latestReportPaths(this.laneState, laneIds);
+    if (paths.length === 0) {
+      void vscode.window.showInformationMessage(t("panels.runLog.noReport"));
+      return;
+    }
+    await this.openReportFiles(paths);
+  }
+
+  private async openReportFiles(paths: readonly string[]): Promise<void> {
+    for (const reportPath of paths) {
+      try {
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(reportPath));
+        await vscode.window.showTextDocument(document, { preview: false });
+      } catch {
+        void vscode.window.showWarningMessage(t("panels.runLog.reportOpenFailed", { path: reportPath }));
+      }
+    }
+  }
+
   private hydrateLaneUi(): void {
     const snapshot = snapshotRunLaneState(this.laneState);
     if (snapshot.lanes.length > 0 || Object.keys(snapshot.linesByLane).length > 0) {
@@ -1072,6 +1097,19 @@ export class MonitorPanelController implements vscode.Disposable {
         break;
       case "runTests":
         void this.startTestRunAfterDevicesUp();
+        break;
+      case "clearRunLog":
+        for (const action of clearRunLaneLines(this.laneState)) {
+          this.post({ type: "runEvent", action });
+        }
+        break;
+      case "openRunLog":
+        void this.openRunLogDocument(message.laneIds);
+        break;
+      case "openReport":
+        if (isKnownReportPath(this.laneState, message.path)) {
+          void this.openReportFiles([message.path]);
+        }
         break;
       case "cancelTests":
         // run を投げる前(デバイス起動待ち)の中断は、一括起動を止めて run へ進まない。

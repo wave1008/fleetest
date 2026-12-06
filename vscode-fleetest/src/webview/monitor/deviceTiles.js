@@ -8,7 +8,7 @@
 import { t, withCliTranslation } from '../i18n.js';
 import { setDevicesWaiting } from './waitingNote.js';
 import { vscode } from './vscodeApi.js';
-import { grid, banner, rebootAdvice, btnUp, btnDown, deviceOpMenu, deviceOpMenuItemBtn, deviceOpMenuItemLabel, deviceOpMenuGpuBtn, deviceOpMenuSep, deviceOpMenuSelectAllBtn, deviceOpMenuSelectOnlyBtn, deviceOpMenuDeselectAllBtn, btnSelectAll, btnRestart, btnRunTests, projectSelect, profileSelect, tilePane, tileMarquee, lineViewSelection, platformFilterBadges } from './domRefs.js';
+import { grid, banner, rebootAdvice, btnUp, btnDown, deviceOpMenu, deviceOpMenuItemBtn, deviceOpMenuItemLabel, deviceOpMenuGpuBtn, deviceOpMenuSep, deviceOpMenuSelectAllBtn, deviceOpMenuSelectOnlyBtn, deviceOpMenuDeselectAllBtn, deviceOpMenuOpenRunLogBtn, deviceOpMenuClearRunLogBtn, btnSelectAll, btnRestart, btnRunTests, projectSelect, profileSelect, tilePane, tileMarquee, lineViewSelection, platformFilterBadges } from './domRefs.js';
 import { updateLaneVisibility, syncLanesToDevices, runningWorkers, relayoutPreviewsForResize } from './laneLog.js';
 import { createH264Renderer } from './h264Decoder.js';
 import { clampMenuPosition } from './menu.js';
@@ -1021,12 +1021,16 @@ export function closeDeviceOpMenu() {
 }
 
 // entry=null はグリッドの空きエリアでの右クリック(デバイスの項目は出さず、全体の項目だけ)。
-function openDeviceOpMenu(entry, clientX, clientY, { selectAllOnly = false } = {}) {
+// runLog: 実行ログの右クリック(openRunLogMenu)。「レポートを開く」「実行ログをクリア」と、selectAllOnly のときだけ「すべて選択」
+function openDeviceOpMenu(entry, clientX, clientY, { selectAllOnly = false, runLog = false } = {}) {
   deviceOpMenuEntry = entry;
   deviceOpMenuOpen = true;
   setMenuTargetTile(entry); // どのデバイスに対するメニューかを見せる(空きエリアの右クリックは entry=null)
   renderSelectionMenuItems();
-  deviceOpMenuDeselectAllBtn.style.display = selectAllOnly ? 'none' : '';
+  deviceOpMenuOpenRunLogBtn.style.display = runLog ? '' : 'none';
+  deviceOpMenuClearRunLogBtn.style.display = runLog ? '' : 'none';
+  deviceOpMenuSelectAllBtn.style.display = runLog && !selectAllOnly ? 'none' : '';
+  deviceOpMenuDeselectAllBtn.style.display = selectAllOnly || runLog ? 'none' : '';
   deviceOpMenuSelectOnlyBtn.style.display = entry ? '' : 'none';
   if (!entry) {
     deviceOpMenuItemBtn.style.display = 'none';
@@ -1070,6 +1074,17 @@ export function openSelectAllOnlyMenu(clientX, clientY) {
   }
   openDeviceOpMenu(null, clientX, clientY, { selectAllOnly: true });
   return true;
+}
+
+// 実行ログ(実行ログビュー・グリッドビューの「実行ログ」タブ)の右クリック口(laneLog.js)。「レポートを開く」「実行ログをクリア」を出し、
+// 選択が1台も無いときは「すべて選択」も残す(それまで実行ログビューで openSelectAllOnlyMenu が出していた項目)。
+// laneIds: 右クリックした欄に出ているレーン(並び順)。hasReport: その欄の行に report のパスが出ている
+// (出ていなければ「レポートを開く」を押せなくする)
+let runLogMenuLaneIds = [];
+export function openRunLogMenu(clientX, clientY, laneIds, hasReport) {
+  runLogMenuLaneIds = laneIds;
+  deviceOpMenuOpenRunLogBtn.disabled = !hasReport;
+  openDeviceOpMenu(null, clientX, clientY, { runLog: true, selectAllOnly: !selectAllOn && selectedDeviceIds.size === 0 });
 }
 
 // 「すべて選択」「すべて解除」は今の状態で押せるかが決まる(結果が変わらないなら押させない)。
@@ -1245,6 +1260,23 @@ deviceOpMenuSelectAllBtn.addEventListener('click', (event) => {
   }
   selectAllDevices();
   dropTextSelection(); // Cmd/Ctrl+A と同じ扱い(dropTextSelection の doc 参照)
+  closeDeviceOpMenu();
+});
+
+// 消すのは表示だけ(結果 JSON・ログのファイルには触らない)。拡張側の行の控え(runLaneModel.ts clearRunLaneLines)も
+// 消す = 残すと webview の作り直し(laneHydrate)で戻る。画面は返ってくる linesCleared で消える
+deviceOpMenuOpenRunLogBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (deviceOpMenuOpenRunLogBtn.disabled) {
+    return;
+  }
+  vscode.postMessage({ type: 'openRunLog', laneIds: runLogMenuLaneIds });
+  closeDeviceOpMenu();
+});
+
+deviceOpMenuClearRunLogBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  vscode.postMessage({ type: 'clearRunLog' });
   closeDeviceOpMenu();
 });
 

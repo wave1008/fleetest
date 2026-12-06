@@ -380,6 +380,10 @@ export const panelsStrings = {
   "panels.deviceMenu.restartWithGpu": { ja: "GPUで再起動", en: "Restart with GPU" },
   // ラインビューの右クリック(タイルの上でも空きエリアでも出る。deviceTiles.js openDeviceOpMenu)
   "panels.deviceMenu.selectAll": { ja: "すべて選択", en: "Select All" },
+  "panels.deviceMenu.clearRunLog": { ja: "実行ログをクリア", en: "Clear Run Log" },
+  "panels.deviceMenu.openRunLog": { ja: "レポートを開く", en: "Open Report" },
+  "panels.runLog.noReport": { ja: "開けるレポートがありません(シナリオが終わるとレポートができます)", en: "No report to open yet (a report is written when a scenario finishes)" },
+  "panels.runLog.reportOpenFailed": { ja: "レポートを開けませんでした: {path}", en: "Could not open the report: {path}" },
   // タイルの上の右クリックでだけ出る(空きエリアでは出さない)
   "panels.deviceMenu.selectOnlyThis": { ja: "このデバイスのみ選択", en: "Select Only This Device" },
   "panels.deviceMenu.deselectAll": { ja: "すべて解除", en: "Deselect All" },

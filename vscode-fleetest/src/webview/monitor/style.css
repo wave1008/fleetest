@@ -2122,6 +2122,16 @@ body.vscode-dark .run-lamp {
   overflow-wrap: anywhere;
   line-height: 1.4;
 }
+/* 行の中のレポートのパス(reportLink.js)。押すとエディタで開く */
+.lane-line .report-link {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+  cursor: pointer;
+}
+.lane-line .report-link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
 /* Webview は native メニューを使えないため div で自作(JS: openDeviceOpMenu)。
    #run-profile-device-menu もこのクラスを共用する(要素・状態は独立)。 */
 .device-op-menu {

@@ -292,6 +292,25 @@ final class ApiMonitorRunLogTests: XCTestCase {
         XCTAssertEqual(events[0].lines.last, "warn")
     }
 
+    /// 拡張の「レポートを開く」が CLI の run でも開けるように、シナリオの終わりのレポートを構造で運ぶ(行の文字列から拾わせない)
+    func testCarriesTheReportPathOfTheLastFinishedScenarioInTheIncrement() throws {
+        let path = newLogPath()
+        try append(stdoutLine(#"{"kind":"scenarioStarted","scenario":"S","title":"T"}"#)
+                   + stdoutLine(#"{"kind":"step","index":1,"description":"tap","status":"passed"}"#), to: path)
+        let tailer = RunLogTailer()
+        let first = tailer.poll(records: [record(eventLog: path)], deviceIDsByKey: observed)
+        XCTAssertNil(first.first?.reportPath, "終わりが無い増分は載せない")
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(first[0])) as? [String: Any])
+        XCTAssertNil(encoded["reportPath"], "無いときは欄ごと省く")
+
+        try append(stdoutLine(#"{"kind":"scenarioFinished","scenario":"S","passed":true,"reportPath":"/r/a.md"}"#)
+                   + stdoutLine(#"{"kind":"scenarioStarted","scenario":"S2","title":"T2"}"#)
+                   + stdoutLine(#"{"kind":"scenarioFinished","scenario":"S2","passed":false,"reportPath":"/r/b.md"}"#)
+                   + textLine(stream: "stderr", "after"), to: path)
+        let second = tailer.poll(records: [record(eventLog: path)], deviceIDsByKey: observed)
+        XCTAssertEqual(second.first?.reportPath, "/r/b.md", "増分の中で最後に終わったシナリオ")
+    }
+
     func testDoesNotOpenFilesOutsideTheEventLogShape() throws {
         let outside = root.appendingPathComponent("secret.txt").path
         try append("secret\n", to: outside)
