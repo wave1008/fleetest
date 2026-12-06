@@ -4,6 +4,7 @@
 // 解釈できなければ旧テキスト形式(Identifier:/Exception Type: 等の行)にフォールバックする。
 
 import Foundation
+import FTCore
 
 public enum SimulatorCrashReport {
     /// header/payload どちらかが JSON として解釈できなければ nil(例外は投げない)。
@@ -241,19 +242,35 @@ public enum SimulatorCrashReport {
 
     /// シナリオの報告に添える1行(事実だけ: 何が何回・最初と最後の時刻・役割・報告1件)。無ければ nil
     public static func systemCrashNotice(_ crashes: [SystemCrash], timeZone: TimeZone = .current) -> String? {
+        guard let summary = crashSummary(crashes, timeZone: timeZone) else { return nil }
+        let counts = summary.counts.map { "\($0.file) \($0.count) time\($0.count == 1 ? "" : "s") (\($0.role))" }
+        let span = summary.last.map { "from \(summary.first) to \($0)" } ?? "at \(summary.first)"
+        return "the simulator's system processes crashed while this scenario ran: " + counts.joined(separator: ", ")
+            + ", \(span); a step reported ok in that span may have run while one of them was restarting (latest report: \(summary.latestPath))"
+    }
+
+    /// systemCrashNotice と同じ事実の日本語(レポート用。文は FTCore の ScenarioReportText)
+    public static func systemCrashNoticeJapanese(_ crashes: [SystemCrash], timeZone: TimeZone = .current) -> String? {
+        guard let summary = crashSummary(crashes, timeZone: timeZone) else { return nil }
+        return ScenarioReportText.systemProcessCrashes(
+            counts: summary.counts.map { ($0.file, $0.count) }, first: summary.first, last: summary.last,
+            latestPath: summary.latestPath)
+    }
+
+    /// 英日の注記が同じ事実を言うための集計(プロセスごとの回数・時刻の幅。last = nil は1回だけ)
+    private static func crashSummary(_ crashes: [SystemCrash], timeZone: TimeZone)
+        -> (counts: [(file: String, count: Int, role: String)], first: String, last: String?, latestPath: String)? {
         guard let first = crashes.first, let last = crashes.last else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "HH:mm:ss"
-        let counts = screenSystemProcesses.compactMap { process -> String? in
+        let counts = screenSystemProcesses.compactMap { process -> (file: String, count: Int, role: String)? in
             let n = crashes.filter { $0.name == process.file }.count
-            return n == 0 ? nil : "\(process.file) \(n) time\(n == 1 ? "" : "s") (\(process.role))"
+            return n == 0 ? nil : (process.file, n, process.role)
         }
-        let span = crashes.count == 1 ? "at \(formatter.string(from: first.time))"
-            : "from \(formatter.string(from: first.time)) to \(formatter.string(from: last.time))"
-        return "the simulator's system processes crashed while this scenario ran: " + counts.joined(separator: ", ")
-            + ", \(span); a step reported ok in that span may have run while one of them was restarting (latest report: \(last.path))"
+        return (counts, formatter.string(from: first.time),
+                crashes.count == 1 ? nil : formatter.string(from: last.time), last.path)
     }
 
     private static func readWholeText(_ url: URL) -> String? {

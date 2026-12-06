@@ -103,6 +103,7 @@ import type { RunBusMessage, RunEventBus } from "./runEventBus";
 import {
   clearRunLaneLines,
   createRunLaneState,
+  isKnownLaneSource,
   isKnownReportPath,
   latestReportPaths,
   forceEndRunLaneState,
@@ -938,6 +939,21 @@ export class MonitorPanelController implements vscode.Disposable {
     }
   }
 
+  // file は ScenarioEvent.file(シナリオの子の作業ディレクトリ = リポジトリのルートからの相対。ApiMonitorRunLog.swift)
+  private async openSourceFile(file: string, line: number): Promise<void> {
+    const fullPath = path.isAbsolute(file) ? file : path.join(this.workspaceRoot, file);
+    try {
+      const document = await vscode.workspace.openTextDocument(vscode.Uri.file(fullPath));
+      const position = new vscode.Position(Math.max(0, line - 1), 0);
+      await vscode.window.showTextDocument(document, {
+        preview: false,
+        selection: new vscode.Range(position, position),
+      });
+    } catch {
+      void vscode.window.showWarningMessage(t("panels.runLog.sourceOpenFailed", { path: fullPath }));
+    }
+  }
+
   private hydrateLaneUi(): void {
     const snapshot = snapshotRunLaneState(this.laneState);
     if (snapshot.lanes.length > 0 || Object.keys(snapshot.linesByLane).length > 0) {
@@ -1109,6 +1125,11 @@ export class MonitorPanelController implements vscode.Disposable {
       case "openReport":
         if (isKnownReportPath(this.laneState, message.path)) {
           void this.openReportFiles([message.path]);
+        }
+        break;
+      case "openSource":
+        if (isKnownLaneSource(this.laneState, { file: message.file, line: message.line })) {
+          void this.openSourceFile(message.file, message.line);
         }
         break;
       case "cancelTests":

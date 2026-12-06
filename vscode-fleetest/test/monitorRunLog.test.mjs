@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isMonitorEvent } from "../src/monitorDeviceModel";
-import { reduceMonitorRunLog } from "../src/monitorRunLogModel";
-import { createRunLaneState, latestReportPaths, snapshotRunLaneState } from "../src/runLaneModel";
+import { readFileSync } from "node:fs";
+import { CLI_TEST_STARTED_LINE, reduceMonitorRunLog } from "../src/monitorRunLogModel";
+import { setLaneLocale } from "../src/i18n/strings/lane";
+import { createRunLaneState, isKnownLaneSource, latestReportPaths, snapshotRunLaneState } from "../src/runLaneModel";
 import { streamOwnerValue, childEnv, STREAM_OWNER_ENV } from "../src/childEnv";
 
 const ev = (over) => ({ kind: "monitorRunLog", device: "ios:Sim 1", pid: 42, lines: ["✅ 1. tap \"#a\""], ...over });
@@ -55,8 +57,37 @@ test("検証関数は壊れた形を弾く・null の任意欄は正規化する
   assert.equal(isMonitorEvent(ev({ device: 1 })), false);
   assert.equal(isMonitorEvent(ev({ reportPath: 1 })), false);
   assert.equal(isMonitorEvent(ev({ reportPath: "/r/a.md" })), true);
+  assert.equal(isMonitorEvent(ev({ sources: [{ index: 0, file: "a.swift", line: 3 }] })), true);
+  assert.equal(isMonitorEvent(ev({ sources: [{ index: 0, file: "a.swift" }] })), false);
+  assert.equal(isMonitorEvent(ev({ sources: "x" })), false);
   const v = ev({ machine: null, owner: null, runID: null, reportPath: null });
   assert.equal(isMonitorEvent(v), true);
   assert.equal(v.owner, undefined);
   assert.equal(v.reportPath, undefined);
+});
+
+test("CLI のシナリオ開始の行は拡張の表示言語で出す(行全体が一致したときだけ)", (t) => {
+  t.after(() => setLaneLocale("ja"));
+  for (const [locale, expected] of [["ja", "▶ テスト開始"], ["en", "▶ running test"]]) {
+    setLaneLocale(locale);
+    const state = createRunLaneState();
+    reduceMonitorRunLog(state, ev({ lines: ["▶ running test", "  ▶ running test (comment)", "class A"] }), streamOwnerValue());
+    assert.deepEqual(snapshotRunLaneState(state).linesByLane["ios:Sim 1"],
+      [expected, "  ▶ running test (comment)", "class A"], locale);
+  }
+});
+
+test("置き換える行は CLI の ScenarioHeaderLayout の文字列と同じ", () => {
+  const swift = readFileSync(new URL("../../Sources/FTCore/ScenarioEvent.swift", import.meta.url), "utf8");
+  assert.ok(swift.includes(`var lines = ["${CLI_TEST_STARTED_LINE}"]`),
+    "ScenarioHeaderLayout.lines の1行目を変えたら monitorRunLogModel.ts の CLI_TEST_STARTED_LINE も変える");
+});
+
+test("sources の index の行にだけソースの位置が付き、開いてよい位置になる", () => {
+  const state = createRunLaneState();
+  const actions = reduceMonitorRunLog(state, ev({ lines: ["  action", "    tap", "class A"],
+    sources: [{ index: 0, file: "s/a.swift", line: 9 }, { index: 1, file: "s/a.swift", line: 9 }] }), streamOwnerValue());
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.source ?? null),
+    [{ file: "s/a.swift", line: 9 }, { file: "s/a.swift", line: 9 }, null]);
+  assert.equal(isKnownLaneSource(state, { file: "s/a.swift", line: 9 }), true);
 });

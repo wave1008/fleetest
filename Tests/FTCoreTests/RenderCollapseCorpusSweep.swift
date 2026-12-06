@@ -56,7 +56,9 @@ final class RenderCollapseCorpusSweep: XCTestCase {
 
     /// 「Element list at the moment of failure」の塊(`SnapshotRenderer.render` の書式)
     static func parseElements(_ block: String) -> (FTRect, [ElementInfo])? {
-        guard let start = block.range(of: "Element list at the moment of failure") else { return nil }
+        // レポートの言語で見出しが変わる(ScenarioReportWriter。日本語は「失敗した時点の要素一覧」)
+        guard let start = block.range(of: "Element list at the moment of failure")
+                ?? block.range(of: "失敗した時点の要素一覧") else { return nil }
         var screen: FTRect?
         var elements: [ElementInfo] = []
         let pattern = try! NSRegularExpression(

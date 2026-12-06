@@ -125,8 +125,10 @@ final class ProcedureDSLTests: XCTestCase {
         _ = reachedAfterFailure  // 生の Swift は中断後も走りうる(scene のブロックと同じ)。ここでは数えない
 
         let md = try report(core)
-        XCTAssertTrue(md.contains("[無い要素を押す] tap \"#missing\""), "失敗したステップは畳まない:\n\(md)")
-        XCTAssertFalse(md.contains("[無い要素を押す] tap \"#counter\""), "成功したステップは畳む:\n\(md)")
+        // レポートの行はソースコメント(procedure の中は procedure の名前)を出す。失敗した行だけが残り、成功した中の行は畳む
+        let procedureLines = md.components(separatedBy: "\n").filter { $0.hasPrefix("- 無い要素を押す") }
+        XCTAssertEqual(procedureLines.count, 1, "失敗したステップだけ残す:\n\(md)")
+        XCTAssertTrue(procedureLines.first?.hasSuffix("❌") == true, "失敗したステップは畳まない:\n\(md)")
     }
 
     func testTheBlockDoesNotRunAfterAnEarlierFailure() {

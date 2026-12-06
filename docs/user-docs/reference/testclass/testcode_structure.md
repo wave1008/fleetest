@@ -32,6 +32,14 @@ can alternate `action`/`expectation` as many times as the flow needs.
 `scene → condition/action/expectation → step`, so pick numbers and titles that describe what
 the scene is proving, not just "step 2".
 
+The report is written in Japanese when any step description (the sentence built from the command, such as
+`tap "Login"`; the same as the Description column of the step list) is in Japanese, and in English otherwise.
+A description is in Japanese when its label or value contains Japanese (a step with only an `#id` gives an
+English one). Failure reasons and command forms (such as `tap "#id"`) stay in English, as in the run log.
+The header of the report lists the run profile, the mode (iOS only, such as inapp-boost), the display settings
+(appearance and text size), the start and end times and the elapsed time. Reports of `beforeRun` / `afterRun`
+do not use a device, so they leave out the mode and the display settings.
+
 ## Failure semantics
 
 A failing command aborts the whole scenario: **every step after it is skipped, across all

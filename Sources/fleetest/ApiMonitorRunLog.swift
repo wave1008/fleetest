@@ -23,6 +23,14 @@ import FTCore
 /// `machine` は **var**(欠落 = 手元。monitorRuns と同じ綴り。リモートぶんは RemoteMonitorFanout が埋める)。
 /// `device` は monitorDevices の id(lane.key = udid / serial で引く。シナリオの間に引けなければ待ち、引けないまま終わった
 /// ログだけ `<platform>:<lane.name>` = RunLogTailer.poll。リモートは中継側が `<platform>:<machine>/<name>` へ直す)
+/// 実行ログの行のソースの位置(ステップの行だけ)。index はその増分の `lines` の中の位置。file はシナリオの子の作業ディレクトリ
+/// からの相対(ScenarioEvent.file そのまま。拡張がワークスペースのルートに繋ぐ = vscode-fleetest の monitorPanel.ts)
+struct ApiRunLogSource: Codable, Equatable {
+    let index: Int
+    let file: String
+    let line: Int
+}
+
 struct ApiMonitorRunLogEvent: Codable, Equatable {
     private(set) var kind = "monitorRunLog"
     var machine: String?
@@ -35,9 +43,11 @@ struct ApiMonitorRunLogEvent: Codable, Equatable {
     /// この増分で最後に終わったシナリオのレポート(`scenarioFinished` の `reportPath`。リモートはその機械のパス)。
     /// 省略 = この増分にシナリオの終わりが無い(拡張の実行ログの「レポートを開く」が開く。vscode-fleetest の monitorRunLogModel.ts)
     let reportPath: String?
+    /// ステップの行のソースの位置(拡張の実行ログの「ソースコードを表示」)。省略 = この増分にステップの行が無い
+    let sources: [ApiRunLogSource]?
 
     init(machine: String? = nil, device: String, runID: String?, pid: Int32, owner: String?, lines: [String],
-         reportPath: String? = nil) {
+         reportPath: String? = nil, sources: [ApiRunLogSource]? = nil) {
         self.machine = machine
         self.device = device
         self.runID = runID
@@ -45,6 +55,7 @@ struct ApiMonitorRunLogEvent: Codable, Equatable {
         self.owner = owner
         self.lines = lines
         self.reportPath = reportPath
+        self.sources = sources
     }
 }
 
@@ -110,7 +121,7 @@ final class RunLogTailer {
             nextOrder += 1
         }
 
-        var grouped: [(meta: Meta, lines: [String], reportPath: String?)] = []
+        var grouped: [(meta: Meta, lines: [String], reportPath: String?, sources: [ApiRunLogSource])] = []
         for (path, current) in tails.sorted(by: { $0.value.order < $1.value.order }) {
             var tail = current
             if tail.device == nil {
@@ -142,19 +153,33 @@ final class RunLogTailer {
             let parsed = rawLines.map { Self.parse(rawLine: String(decoding: $0, as: UTF8.self)) }
             let lines = parsed.flatMap(\.lines)
             let reportPath = parsed.last(where: { $0.reportPath != nil })?.reportPath
+            // ステップの位置は、そのステップが出した行(節の見出し・失敗の理由を含む)の全部に付ける(index はこの増分の lines の中)
+            var sources: [ApiRunLogSource] = []
+            var offset = 0
+            for entry in parsed {
+                if let source = entry.source {
+                    sources += entry.lines.indices.map { ApiRunLogSource(index: offset + $0, file: source.file, line: source.line) }
+                }
+                offset += entry.lines.count
+            }
             guard !lines.isEmpty, let device = tail.device else { continue }
             let meta = Meta(device: device, key: tail.meta.key,
                             runID: tail.meta.runID, pid: tail.meta.pid, owner: tail.meta.owner)
             if let index = grouped.firstIndex(where: { $0.meta.pid == meta.pid && $0.meta.device == meta.device }) {
+                let base = grouped[index].lines.count
                 grouped[index].lines.append(contentsOf: lines)
+                grouped[index].sources.append(contentsOf: sources.map {
+                    ApiRunLogSource(index: base + $0.index, file: $0.file, line: $0.line)
+                })
                 if let reportPath { grouped[index].reportPath = reportPath }
             } else {
-                grouped.append((meta, lines, reportPath))
+                grouped.append((meta, lines, reportPath, sources))
             }
         }
         return grouped.map {
             ApiMonitorRunLogEvent(device: $0.meta.device, runID: $0.meta.runID, pid: $0.meta.pid,
-                                  owner: $0.meta.owner, lines: $0.lines, reportPath: $0.reportPath)
+                                  owner: $0.meta.owner, lines: $0.lines, reportPath: $0.reportPath,
+                                  sources: $0.sources.isEmpty ? nil : $0.sources)
         }
     }
 
@@ -214,22 +239,25 @@ final class RunLogTailer {
         parse(rawLine: rawLine).lines
     }
 
-    /// `displayLines` と、その行がシナリオの終わり(`scenarioFinished`)ならそのレポートのパス
-    static func parse(rawLine: String) -> (lines: [String], reportPath: String?) {
+    /// `displayLines` と、その行がシナリオの終わり(`scenarioFinished`)ならそのレポートのパス・ステップならソースの位置
+    static func parse(rawLine: String) -> (lines: [String], reportPath: String?, source: (file: String, line: Int)?) {
         let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return ([], nil) }
+        guard !trimmed.isEmpty else { return ([], nil, nil) }
         guard let data = trimmed.data(using: .utf8),
               let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return ([trimmed], nil)
+            return ([trimmed], nil, nil)
         }
-        if let text = envelope["text"] as? String { return ([text], nil) }
+        if let text = envelope["text"] as? String { return ([text], nil, nil) }
         guard let stream = envelope["stream"] as? String, stream == "stdout" || stream == "host",
               let eventObject = envelope["event"] as? [String: Any],
               let eventData = try? JSONSerialization.data(withJSONObject: eventObject),
               let event = try? JSONDecoder().decode(ScenarioEvent.self, from: eventData)
-        else { return ([trimmed], nil) }
+        else { return ([trimmed], nil, nil) }
         let reportPath = event.kind == "scenarioFinished" ? event.reportPath : nil
-        return (ScenarioLogFormatter.lines(for: event, showsComments: true), reportPath)
+        let source = event.kind == "step" ? event.file.flatMap { file in
+            event.line.flatMap { line in file.isEmpty || line <= 0 ? nil : (file, line) }
+        } : nil
+        return (ScenarioLogFormatter.lines(for: event, showsComments: true), reportPath, source)
     }
 
     // MARK: - I/O

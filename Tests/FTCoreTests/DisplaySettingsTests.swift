@@ -263,6 +263,10 @@ final class DisplaySettingsTests: XCTestCase {
         let lock = NSLock()
         var state: DisplayObservation
         var applyFails: Set<DisplayKey> = []
+        /// true = 失敗したキー以外は設定する(Android の adb はキーごとに撃つ)
+        var appliesTheRest = false
+        /// 設定は成功と返すが、値は変わらないキー
+        var ignored: Set<DisplayKey> = []
         var readFails = false
         /// true = 遮断中(撃たずに断る)として失敗を返す
         var paused = false
@@ -284,9 +288,11 @@ final class DisplaySettingsTests: XCTestCase {
             applied.append(change)
             budgets.append(budget)
             let failed = change.keys.intersection(applyFails)
+            if !failed.isEmpty, !appliesTheRest { return DisplayApplyResult(failedKeys: failed, failure: "set broke", paused: paused) }
+            let sets = change.keys.subtracting(failed).subtracting(ignored)
+            if sets.contains(.appearance), let appearance = change.appearance { state.appearance = appearance.rawValue }
+            if sets.contains(.textSize), let textSize = change.textSize { state.textSize = textSize.rawValue }
             if !failed.isEmpty { return DisplayApplyResult(failedKeys: failed, failure: "set broke", paused: paused) }
-            if let appearance = change.appearance { state.appearance = appearance.rawValue }
-            if let textSize = change.textSize { state.textSize = textSize.rawValue }
             if let larger = change.largerAccessibilitySizes { state.largerAccessibilitySizes = larger }
             return .ok
         }
@@ -321,6 +327,27 @@ final class DisplaySettingsTests: XCTestCase {
         let second = DisplaySettingsEngine.start(expected: expected, transport: onlyText, lane: DisplaySettingsLaneState())
         XCTAssertEqual(onlyText.applied, [DisplayChange(appearance: nil, textSize: .large)])
         XCTAssertEqual(second.record?.changed, ["textSize"])
+    }
+
+    func testStartGivesTheReportTheValuesTheScenarioStartsWith() {
+        let same = DisplaySettingsEngine.start(expected: .baseline, transport: device(), lane: DisplaySettingsLaneState())
+        XCTAssertEqual(same.reportJapanese, "appearance=light, textSize=default(変更なし)")
+        XCTAssertEqual(same.reportEnglish, "appearance=light, textSize=default (unchanged)")
+        XCTAssertEqual(same.notices, ["display settings: appearance=light, textSize=default (unchanged)"], "実行ログもレポートと同じ形")
+        let changed = DisplaySettingsEngine.start(expected: DisplayExpectation(appearance: nil, textSize: .large),
+                                                  transport: device("dark", "default"), lane: DisplaySettingsLaneState())
+        XCTAssertEqual(changed.reportJapanese,
+                       "appearance=light, textSize=large(appearance を dark から変更、textSize を default から変更)")
+        XCTAssertEqual(changed.reportEnglish,
+                       "appearance=light, textSize=large (changed appearance from dark; changed textSize from default)")
+    }
+
+    func testReportLineNamesTheTargetOnlyForKeysThatCouldNotBeSet() {
+        let line = DisplaySettingsEngine.reportLine(
+            final: DisplayObservation(appearance: "dark", textSize: "default", largerAccessibilitySizes: nil),
+            original: DisplayObservation(appearance: "dark", textSize: "default", largerAccessibilitySizes: nil),
+            changed: [], failed: [.appearance], expected: .baseline, japanese: true)
+        XCTAssertEqual(line, "appearance=dark, textSize=default(⚠️ appearance を light にできなかった)")
     }
 
     func testStartRemembersLargerAccessibilitySizesAndEndRestoresIt() {
@@ -396,14 +423,48 @@ final class DisplaySettingsTests: XCTestCase {
                                               interrupted: false, transport: fake, lane: lane)
         XCTAssertEqual(fake.state.appearance, "light")
         XCTAssertEqual(fake.state.textSize, "default")
-        XCTAssertEqual(lines.count, 1)
-        XCTAssertFalse(lines.contains { $0.hasPrefix("⚠️") })
+        XCTAssertEqual(lines, ["display settings after the scenario: appearance=light, textSize=default"
+                               + " (changed appearance from dark; changed textSize from large)"], "開始時の行と同じ形")
 
         let stuck = device("dark", "default")
         stuck.applyFails = [.appearance]
         let warned = DisplaySettingsEngine.end(started: started, expected: .baseline, interrupted: false,
                                                transport: stuck, lane: lane)
         XCTAssertTrue(warned.contains { $0.hasPrefix("⚠️") && $0.contains("next scenario") })
+        XCTAssertEqual(warned.first, "display settings after the scenario: appearance=dark, textSize=default"
+                       + " (⚠️ could not set appearance to light)")
+    }
+
+    func testEndPartlyRestoredNamesOnlyTheKeyThatStayedAndShowsTheValuesAfterTheRestore() {
+        let fake = device("dark", "large")
+        fake.applyFails = [.textSize]
+        fake.appliesTheRest = true
+        let started = DisplaySettingsStart(record: nil, notices: [], failureDetail: nil, changed: [.appearance], largerAtStart: nil)
+        let lines = DisplaySettingsEngine.end(started: started, expected: .baseline, interrupted: false,
+                                              transport: fake, lane: DisplaySettingsLaneState())
+        XCTAssertEqual(fake.state.appearance, "light")
+        XCTAssertEqual(lines.first, "display settings after the scenario: appearance=light, textSize=large"
+                       + " (changed appearance from dark; ⚠️ could not set textSize to default)")
+        XCTAssertTrue(lines.count == 2 && lines[1].hasPrefix("⚠️"))
+    }
+
+    func testEndDoesNotCallAKeyRestoredWhenTheReadBackStillDiffers() {
+        let fake = device("dark", "default")
+        fake.ignored = [.appearance]
+        let started = DisplaySettingsStart(record: nil, notices: [], failureDetail: nil, changed: [.appearance], largerAtStart: nil)
+        let lines = DisplaySettingsEngine.end(started: started, expected: .baseline, interrupted: false,
+                                              transport: fake, lane: DisplaySettingsLaneState())
+        XCTAssertEqual(lines.first, "display settings after the scenario: appearance=dark, textSize=default"
+                       + " (⚠️ could not set appearance to light)")
+    }
+
+    func testStartDoesNotCallAKeyChangedWhenTheReadBackStillDiffers() {
+        let fake = device("dark", "default")
+        fake.ignored = [.appearance]
+        let started = DisplaySettingsEngine.start(expected: DisplayExpectation(appearance: .light, textSize: nil),
+                                                  transport: fake, lane: DisplaySettingsLaneState())
+        XCTAssertEqual(started.reportEnglish, "appearance=dark, textSize=default (⚠️ could not set appearance to light)")
+        XCTAssertEqual(started.reportJapanese, "appearance=dark, textSize=default(⚠️ appearance を light にできなかった)")
     }
 
     func testEndAlreadyAtBaselineIsSilentButStillReads() {

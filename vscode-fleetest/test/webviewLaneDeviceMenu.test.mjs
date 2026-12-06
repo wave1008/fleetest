@@ -150,6 +150,84 @@ test("行の report のパスはリンクになり、押すと拡張へ openRepo
   } });
   assert.deepEqual(links(), ["/r/c.md"], "作り直し(laneHydrate)でも付け直す");
 });
+test("「テストコードを表示」は右クリックした行のステップの位置を、行の外ならいちばん新しい位置を拡張へ送る(位置が無ければ押せない)", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  sendDevice(window);
+  selectFirstTile(window, document);
+  const show = document.getElementById("device-op-menu-show-source");
+  const opened = () => sent.filter((m) => m.type === "openSource").map((m) => [m.file, m.line]);
+
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "class A" } });
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.notEqual(show.style.display, "none", "実行ログのメニューに出る");
+  assert.equal(show.nextElementSibling?.id, "device-op-menu-open-run-log", "「レポートを開く」の上(ユーザー決定)");
+  assert.equal(show.disabled, true, "位置のある行がまだ無ければ押せない");
+  click(window, show);
+  assert.deepEqual(opened(), []);
+
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "    tap 1", source: { file: "s/a.swift", line: 3 } } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "    tap 2", source: { file: "s/a.swift", line: 7 } } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "result" } });
+  const laneLine = (text) => [...document.querySelectorAll("#lanes-grid .lane-line")].find((el) => el.textContent === text);
+  rightClick(window, laneLine("    tap 1"));
+  assert.equal(show.disabled, false);
+  click(window, show);
+  rightClick(window, laneLine("result"));
+  click(window, show);
+  const gridLine = [...document.querySelectorAll("#grid-live-runlog-list .lane-line")].find((el) => el.textContent === "    tap 1");
+  rightClick(window, gridLine);
+  click(window, show);
+  assert.deepEqual(opened(), [["s/a.swift", 3], ["s/a.swift", 7], ["s/a.swift", 3]],
+    "右クリックした行 → 位置の無い行ならいちばん新しい位置 → グリッドビューの写しでも行の位置");
+
+  post(window, { type: "laneHydrate", snapshot: {
+    lanes: [{ id: "ios:Sim 1", name: "Sim 1", platform: "ios" }],
+    linesByLane: { "ios:Sim 1": ["x", "    tap 9"] },
+    sourcesByLane: { "ios:Sim 1": [null, { file: "s/b.swift", line: 9 }] },
+    reportPathsByLane: {},
+    runningWorkers: [],
+  } });
+  rightClick(window, document.getElementById("lanes-title"));
+  click(window, show);
+  assert.deepEqual(opened().at(-1), ["s/b.swift", 9], "作り直し(laneHydrate)でも位置が残る");
+
+  post(window, { type: "runEvent", action: { type: "linesCleared" } });
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.equal(show.disabled, true, "クリアした後は押せない");
+});
+
+test("「テストコードを表示」は2台のとき、右クリックしたレーンの位置だけを使い、レーンの外では押せない(別のデバイスのシナリオを開かない)", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  post(window, {
+    type: "devices",
+    devices: [
+      { id: "ios:Sim 1", name: "Sim 1", platform: "ios", state: "connected", kind: "virtual", udid: "U1", recording: false },
+      { id: "ios:Sim 2", name: "Sim 2", platform: "ios", state: "connected", kind: "virtual", udid: "U2", recording: false },
+    ],
+  });
+  const selectAll = document.getElementById("chk-select-all");
+  if (!selectAll.checked) { click(window, selectAll); }
+  const show = document.getElementById("device-op-menu-show-source");
+  const opened = () => sent.filter((m) => m.type === "openSource").map((m) => [m.file, m.line]);
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "    a", source: { file: "s/a.swift", line: 3 } } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 1", text: "class A" } });
+  post(window, { type: "runEvent", action: { type: "line", laneId: "ios:Sim 2", text: "    b", source: { file: "s/b.swift", line: 8 } } });
+  const laneOf = (id) => [...document.querySelectorAll("#lanes-grid .lane")]
+    .find((el) => el.querySelector(".lane-body")?.textContent.includes(id === "ios:Sim 1" ? "class A" : "    b"));
+
+  assert.equal([...document.querySelectorAll("#lanes-grid .lane")].filter((el) => el.style.display !== "none").length, 2, "2台とも出ている");
+  rightClick(window, [...laneOf("ios:Sim 1").querySelectorAll(".lane-line")].find((el) => el.textContent === "class A"));
+  click(window, show);
+  rightClick(window, laneOf("ios:Sim 1").querySelector(".lane-header"));
+  click(window, show);
+  assert.deepEqual(opened(), [["s/a.swift", 3], ["s/a.swift", 3]], "位置の無い行・見出しでもそのレーンの位置(後に積まれた Sim 2 ではない)");
+
+  rightClick(window, document.getElementById("lanes-title"));
+  assert.equal(show.disabled, true, "どのレーンの中でもなく、位置のあるレーンが2つ以上なら押せない");
+});
+
 const DEVICE_ITEMS = ["device-op-menu-item", "device-op-menu-gpu", "device-op-menu-sep",
   "device-op-menu-select-only", "device-op-menu-deselect-all"];
 

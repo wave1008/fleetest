@@ -65,7 +65,9 @@ extension Array where Element == SceneRecordData {
 public struct FixSuggestion: Sendable {
     /// 強い提案(healed)か弱い提案(passedViaFallback)か
     public let isStrong: Bool
+    /// 英語(CLI と同じ文)と日本語(ScenarioReportText)。レポートは ReportLanguage で片方を載せる
     public let message: String
+    public let japanese: String
 }
 
 public struct SceneRecordData: Sendable {

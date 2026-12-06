@@ -311,6 +311,31 @@ final class ApiMonitorRunLogTests: XCTestCase {
         XCTAssertEqual(second.first?.reportPath, "/r/b.md", "増分の中で最後に終わったシナリオ")
     }
 
+    func testCarriesTheSourceOfEachStepLineIndexedIntoTheEventLines() throws {
+        let path = newLogPath()
+        try append(stdoutLine(#"{"kind":"scenarioStarted","scenario":"S","title":"T"}"#)
+                   + stdoutLine(#"{"kind":"step","index":1,"description":"tap","status":"passed","file":"scenarios/A.swift","line":12}"#)
+                   + stdoutLine(#"{"kind":"step","index":2,"description":"tap","status":"passed"}"#)
+                   + stdoutLine(#"{"kind":"step","index":3,"description":"exist","status":"passed","file":"scenarios/A.swift","line":14}"#),
+                   to: path)
+        let event = try XCTUnwrap(RunLogTailer().poll(records: [record(eventLog: path)], deviceIDsByKey: observed).first)
+        let sources = try XCTUnwrap(event.sources)
+        XCTAssertEqual(Set(sources.map(\.line)), [12, 14], "位置の無いステップは載せない")
+        for source in sources {
+            XCTAssertTrue(event.lines.indices.contains(source.index), "\(source) / \(event.lines)")
+        }
+        XCTAssertEqual(sources.first?.file, "scenarios/A.swift")
+        XCTAssertTrue(sources[0].index > 0, "見出しの行の後ろ(ステップの行)を指す: \(event.lines)")
+        XCTAssertEqual(sources.map(\.index), sources.map(\.index).sorted())
+        XCTAssertEqual(event.lines[sources.last!.index], event.lines.last, "最後のステップの行まで")
+
+        let quiet = newLogPath()
+        try append(textLine(stream: "stderr", "x"), to: quiet)
+        let plain = try XCTUnwrap(RunLogTailer().poll(records: [record(eventLog: quiet)], deviceIDsByKey: observed).first)
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as? [String: Any])
+        XCTAssertNil(encoded["sources"], "ステップの行が無い増分は欄ごと省く")
+    }
+
     func testDoesNotOpenFilesOutsideTheEventLogShape() throws {
         let outside = root.appendingPathComponent("secret.txt").path
         try append("secret\n", to: outside)

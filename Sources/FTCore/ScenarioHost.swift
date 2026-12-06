@@ -902,6 +902,8 @@ public enum ScenarioHost {
         if let xcuiPort = connection.xcuiPort { args += ["--xcui-port", String(xcuiPort)] }
         if let inappBundleID = connection.inappBundleID { args += ["--inapp-app", inappBundleID] }
         if let deviceName = connection.deviceName { args += ["--device-name", deviceName] }
+        // レポートの先頭に載せる(子はプロファイルを知らない)
+        if let profileName = settings.profileName { args += ["--profile-name", profileName] }
         if connection.physical { args.append("--physical") }
         // 折りたたみ機かは親が読んで渡す(子は simctl もデバイスタイプの定義も読めない)
         if let udid = connection.udid, connection.platform == "ios", !connection.physical, !dryRun,
@@ -1033,6 +1035,10 @@ public enum ScenarioHost {
                     expected: displayExpected, baselineUnreachable: deviceSession.displaySettings.baselineUnreachable))
             if let argument = appExpected.argument {
                 process.arguments = (process.arguments ?? []) + ["--display-expected", argument]
+            }
+            // レポートの先頭の「表示設定」の行(実行ログの最初の行と同じ事実)。同じく末尾へ足す
+            if let english = started.reportEnglish, let japanese = started.reportJapanese {
+                process.arguments = (process.arguments ?? []) + ["--display-report-en", english, "--display-report-ja", japanese]
             }
             if let detail = started.failureDetail {
                 finishDisplaySettings()

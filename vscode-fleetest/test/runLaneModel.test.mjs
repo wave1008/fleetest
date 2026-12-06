@@ -15,6 +15,7 @@ import { NdjsonParser } from "../src/ndjson";
 import {
   clearRunLaneLines,
   createRunLaneState,
+  isKnownLaneSource,
   isKnownReportPath,
   latestReportPaths,
   forceEndRunLaneState,
@@ -637,4 +638,24 @@ test("同じソース行の続き(continuesLine)の成功はレーンで前の�
     { kind: "step", scenario: "S.T1", index: 4, description: 'textIs "x"', comment: "c", continuesLine: true, status: "passed" },
   ]);
   assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["    c"]);
+});
+
+test("step の file/line はそのステップの行(節の見出し・detail も)に付き、開いてよい位置になり、スナップショットにも載る", () => {
+  const state = createRunLaneState();
+  const src = { file: "TestProjects/P/scenarios/a.swift", line: 12 };
+  const actions = feed(state, [
+    { kind: "step", scenario: "S.T1", index: 1, section: "action", startsSection: true, description: "tap", status: "failed",
+      detail: "boom", file: src.file, line: src.line, worker: "ios:A" },
+    { kind: "step", scenario: "S.T1", index: 2, description: "tap", status: "passed", worker: "ios:A" },
+    { kind: "step", scenario: "S.T1", index: 3, description: "tap", status: "passed", file: "x.swift", line: 0, worker: "ios:A" },
+  ]);
+  const lines = actions.filter((a) => a.type === "line");
+  assert.deepEqual(lines.map((a) => a.source ?? null), [src, src, src, null, null], "file の無い・line が 0 のステップは位置なし");
+  assert.equal(isKnownLaneSource(state, src), true);
+  assert.equal(isKnownLaneSource(state, { file: src.file, line: 13 }), false, "受け取っていない位置は開かない");
+  assert.equal(isKnownLaneSource(state, { file: "/etc/passwd", line: 1 }), false);
+  assert.deepEqual(snapshotRunLaneState(state).sourcesByLane["ios:A"], [src, src, src, null, null]);
+  clearRunLaneLines(state);
+  assert.equal(isKnownLaneSource(state, src), false, "クリアした後は開かない");
+  assert.deepEqual(snapshotRunLaneState(state).sourcesByLane["ios:A"], []);
 });

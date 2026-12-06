@@ -581,7 +581,8 @@ public final class FTDriveCore {
                       + "The report will show the same number twice and the results cannot be told apart"))
             addSuggestion(FixSuggestion(
                 isStrong: false,
-                message: "scene \(number) is duplicated (\"\(title)\"). Renumber the scenes"),
+                message: "scene \(number) is duplicated (\"\(title)\"). Renumber the scenes",
+                japanese: ScenarioReportText.duplicatedScene(number: number, title: title)),
                 emitEvent: false, file: "", line: 0)
         }
         let sceneIndex = withState { () -> Int in
@@ -649,7 +650,9 @@ public final class FTDriveCore {
         let message = "the expectation block of \(location) contains no assertions "
             + "(it checks nothing; screenLooksLike does not count). Add exist / textIs / thisIs etc."
         emit(.log("⚠️ " + message))
-        addSuggestion(FixSuggestion(isStrong: false, message: message),
+        addSuggestion(FixSuggestion(isStrong: false, message: message,
+                                    japanese: ScenarioReportText.expectationWithoutAssertions(sceneNumber: scene?.number,
+                                                                                              title: scene?.title)),
                       emitEvent: false, file: "", line: 0)
     }
 
@@ -661,7 +664,7 @@ public final class FTDriveCore {
         let message = "lastElement was read before any element was grabbed, so it is empty. "
             + "Grab one first (select / exist / tap ...), or hold it in a variable"
         emit(.log("⚠️ " + message))
-        addSuggestion(FixSuggestion(isStrong: false, message: message),
+        addSuggestion(FixSuggestion(isStrong: false, message: message, japanese: ScenarioReportText.lastElementUnavailable),
                       emitEvent: false, file: "", line: 0)
     }
 
@@ -708,7 +711,8 @@ public final class FTDriveCore {
         addSuggestion(FixSuggestion(
             isStrong: false,
             message: "verify \"\(message)\" block contains no assertions (it checks nothing). "
-                     + "Add exist / textIs / thisIs etc."),
+                     + "Add exist / textIs / thisIs etc.",
+            japanese: ScenarioReportText.verifyWithoutAssertions(message: message)),
             emitEvent: false, file: "", line: 0)
     }
 
@@ -957,7 +961,9 @@ public final class FTDriveCore {
                     message: "\(filePath):\(line) — change the selector \"\(selectorText)\" to "
                         + "\"\(newSelector)\""
                         + " (passed via locator fingerprint matching; reason: matched by locator"
-                        + " fingerprint (type+label))"),
+                        + " fingerprint (type+label))",
+                    japanese: ScenarioReportText.healedSelector(location: "\(filePath):\(line)", old: selectorText,
+                                                               new: newSelector)),
                     emitEvent: true, description: description,
                     file: filePath, line: Int(line),
                     oldSelector: selectorText, newSelector: newSelector)
@@ -966,7 +972,9 @@ public final class FTDriveCore {
                 addSuggestion(FixSuggestion(
                     isStrong: false,
                     message: "\(filePath):\(line) — \"\(selectorText)\" did not resolve as the primary and "
-                        + "passed via the fallback \(locator.summary) (consider updating the selector)"),
+                        + "passed via the fallback \(locator.summary) (consider updating the selector)",
+                    japanese: ScenarioReportText.fallbackSelector(location: "\(filePath):\(line)", old: selectorText,
+                                                                 fallback: locator.summary)),
                     emitEvent: false, file: filePath, line: Int(line))
             }
         }
@@ -1189,7 +1197,7 @@ public final class FTDriveCore {
             + "(it only operates the app, so it stays green no matter how the app breaks; screenLooksLike does not count). "
             + "Add exist / textIs / thisIs etc. to the expectation blocks"
         emit(.log("⚠️ " + message))
-        addSuggestion(FixSuggestion(isStrong: true, message: message),
+        addSuggestion(FixSuggestion(isStrong: true, message: message, japanese: ScenarioReportText.noAssertions),
                       emitEvent: false, file: "", line: 0)
     }
 

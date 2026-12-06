@@ -382,6 +382,8 @@ export const panelsStrings = {
   "panels.deviceMenu.selectAll": { ja: "すべて選択", en: "Select All" },
   "panels.deviceMenu.clearRunLog": { ja: "実行ログをクリア", en: "Clear Run Log" },
   "panels.deviceMenu.openRunLog": { ja: "レポートを開く", en: "Open Report" },
+  "panels.deviceMenu.showSource": { ja: "テストコードを表示", en: "Show Test Code" },
+  "panels.runLog.sourceOpenFailed": { ja: "テストコードを開けませんでした: {path}", en: "Could not open the test code: {path}" },
   "panels.runLog.noReport": { ja: "開けるレポートがありません(シナリオが終わるとレポートができます)", en: "No report to open yet (a report is written when a scenario finishes)" },
   "panels.runLog.reportOpenFailed": { ja: "レポートを開けませんでした: {path}", en: "Could not open the report: {path}" },
   // タイルの上の右クリックでだけ出る(空きエリアでは出さない)

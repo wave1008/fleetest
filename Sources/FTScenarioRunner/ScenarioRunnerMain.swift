@@ -133,6 +133,16 @@ struct RunScenario: AsyncParsableCommand {
             help: "Logical device name from the run profile (shown in the report header; passed in by the orchestrator)")
     var deviceName: String?
 
+    @Option(name: .customLong("profile-name"), help: "Run profile name (shown in the report header; passed in by the orchestrator)")
+    var profileName: String?
+
+    @Option(name: .customLong("display-report-en"),
+            help: "Display-settings line for the report header, in English (what the parent set before this scenario)")
+    var displayReportEnglish: String?
+
+    @Option(name: .customLong("display-report-ja"), help: "The same display-settings line in Japanese")
+    var displayReportJapanese: String?
+
     @Flag(help: "The target is a physical device (disables the simctl-based fast launch and the not-installed preflight)")
     var physical = false
 
@@ -593,8 +603,8 @@ struct RunScenario: AsyncParsableCommand {
         started.title = scenarioTitle
         started.platform = runPlatform
         emit(started)
-        // レポートの見出しの経過時間(Elapsed)の起点
-        let scenarioClock = Date()
+        // レポートの先頭の開始時刻(終了・経過時間は書き出し時に決まる)
+        let scenarioStartedAt = Date()
         // 親はこの申告があったクラスだけを、デバイスの仕事の後に片付ける(RunDeviceSession.takePendingTearDowns)
         if !deviceTeardownOnly, !afterAllOnly, testClass.tearDownDevice != nil {
             var declared = ScenarioEvent(kind: "deviceTearDown")
@@ -831,12 +841,16 @@ struct RunScenario: AsyncParsableCommand {
         // (no adb/HTTP round trip) for scenarios that never called rotateTo. Best-effort — a
         // failure here is cleanup, not a scenario assertion, so it doesn't fail the run.
         var orientationRestoreFailure: String?
+        var orientationRestoreNotice: ReportNotice?
         do {
             try await core.restoreOrientationIfNeeded()
         } catch {
-            let message = OrientationRestoreRequests.scenarioEndFailureMessage(reason: OrientationRestoreRequests.reason(for: error))
+            let reason = OrientationRestoreRequests.reason(for: error)
+            let message = OrientationRestoreRequests.scenarioEndFailureMessage(reason: reason)
             ConsoleOut.err("⚠️ \(message)")
             orientationRestoreFailure = message
+            orientationRestoreNotice = ReportNotice(english: message,
+                                                    japanese: ScenarioReportText.orientationRestoreFailed(reason: reason))
         }
         // 開閉も同じ(fold / unfold / hinge を呼んでいなければ往復なし)。戻さないと次のシナリオが開いた画面で始まる
         do {
@@ -865,15 +879,15 @@ struct RunScenario: AsyncParsableCommand {
         // 「セレクタが解決できない」としか言わない(実機 Pixel 4a で実測)。緑の run では撃たない。
         // **レポート書き出しより前に判定する** —— stderr(→ errorLogs)には出るが、書き出しが
         // 先だとレポート(.md)には載らない
-        var reportNotices: [String] = []
-        if let orientationRestoreFailure { reportNotices.append(orientationRestoreFailure) }
+        var reportNotices: [ReportNotice] = []
+        if let orientationRestoreNotice { reportNotices.append(orientationRestoreNotice) }
         if !passed, runPlatform == "android", let serial,
            AndroidPhysicalDevice.screenAwakeAndUnlocked(serial: serial) == false {
             let notice = "\(serial): the screen was off or locked when this scenario failed — steps after"
                 + " it went off could not reach the app, and a step reported ok just before it went off may not have"
                 + " reached it either (the next scenario wakes it; the tool does not keep the screen on)"
             ConsoleOut.err("⚠️ \(notice)")
-            reportNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice, japanese: ScenarioReportText.screenOffAtFailure(serial: serial)))
         }
         // **落ちたときだけ**、Android 実機が deep idle(Doze)だったかを1往復で見て名指しする
         // (screenAwakeAndUnlocked と同じ形。deep idle は画面消灯を伴わずに起きることもある —
@@ -884,7 +898,8 @@ struct RunScenario: AsyncParsableCommand {
             let notice = "\(serial): the device was in deep idle (Doze, dumpsys deviceidle get deep ="
                 + " \(idleState)) when this scenario failed"
             ConsoleOut.err("⚠️ \(notice)")
-            reportNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice,
+                                              japanese: ScenarioReportText.deepIdleAtFailure(serial: serial, state: idleState)))
         }
 
         // **緑で終わったのに、このシナリオの間にアプリのクラッシュレポートが出ていた**(クラッシュの後にステップが
@@ -896,21 +911,30 @@ struct RunScenario: AsyncParsableCommand {
             let notice = "the app crashed while this scenario was running, but no step observed it: \(hit.path)"
                 + (hit.reason.map { " (\($0))" } ?? "")
             ConsoleOut.err("⚠️ \(notice)")
-            reportNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice,
+                                              japanese: ScenarioReportText.unobservedAppCrash(path: hit.path, reason: hit.reason)))
         }
         // 緑・赤どちらでも、このシナリオの間にシミュレータの SpringBoard / InputUI が落ちていたら事実として添える
         // (起き直す間はアプリが背景・キーボードが無い = その間のステップの ✅ は欠けた画面を見ている)。
         // .ips は落ちてから遅れて書かれるので、終わりの直前の落ちは載らないことがある(待たない)
         if !deviceTeardownOnly, let watch = simulatorCrashWatch,
-           let notice = SimulatorCrashReport.systemCrashNotice(
-               SimulatorCrashReport.systemCrashes(udid: watch.udid, since: watch.since)) {
+           case let crashes = SimulatorCrashReport.systemCrashes(udid: watch.udid, since: watch.since),
+           let notice = SimulatorCrashReport.systemCrashNotice(crashes),
+           let japanese = SimulatorCrashReport.systemCrashNoticeJapanese(crashes) {
             ConsoleOut.err("⚠️ \(notice)")
-            reportNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice, japanese: japanese))
         }
         let reportURL = try? ScenarioReportWriter.write(
             record: record, to: URL(fileURLWithPath: reportDir), notices: reportNotices,
             notApplicableReason: passed ? core.notApplicableReason : nil, variant: variant,
-            elapsedSeconds: Date().timeIntervalSince(scenarioClock))
+            startedAt: scenarioStartedAt,
+            context: ReportRunContext(
+                profile: profileName,
+                // モードは iOS だけ(Android に選択肢は無い)。省略は xcuitest(--mode の既定)
+                mode: runPlatform == "ios" ? (mode ?? IOSMode.xcuitest) : nil,
+                displaySettings: displayReportEnglish.flatMap { english in
+                    displayReportJapanese.map { ReportNotice(english: english, japanese: $0) }
+                }))
         var finished = ScenarioEvent(kind: "scenarioFinished")
         finished.scenario = scenarioID
         finished.passed = passed

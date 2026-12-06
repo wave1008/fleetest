@@ -16,8 +16,8 @@ final class ScenarioReportWriterTests: XCTestCase {
         var unchecked = SceneRecordData(number: 2, title: "b")
         unchecked.steps = [step(4, "action"), step(5, "action"), step(6, "condition"), step(7, "action"),
                            step(8, "action", .failed("x"))]
-        XCTAssertNil(ScenarioReportWriter.uncheckedActionLine([checked]))
-        let line = ScenarioReportWriter.uncheckedActionLine([checked, unchecked])
+        XCTAssertNil(ScenarioReportWriter.uncheckedActionLine([checked], language: .english))
+        let line = ScenarioReportWriter.uncheckedActionLine([checked, unchecked], language: .english)
         XCTAssertTrue(line?.contains("3 passed step(s)") == true, line ?? "nil")
     }
 
@@ -110,7 +110,7 @@ final class ScenarioReportWriterTests: XCTestCase {
     // MARK: - write() のヘッダへの反映
 
     func testWriteIncludesDeviceLineWhenAvailable() throws {
-        let record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        let record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "android",
                                         deviceName: "Pixel 9(Android 15)-03",
                                         deviceIdentifier: "emulator-5560")
@@ -125,7 +125,7 @@ final class ScenarioReportWriterTests: XCTestCase {
     }
 
     func testWriteOmitsDeviceLineWhenUnavailable() throws {
-        let record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        let record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -136,33 +136,97 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertFalse(content.contains("- Device:"), content)
     }
 
-    func testWriteShowsElapsedBeforeTheTimestampOnlyWhenGiven() throws {
-        let record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
-                                        app: "com.example.app", platform: "ios")
+    func testWriteShowsStartEndAndElapsedOnlyWithAStart() throws {
+        let record = ScenarioRecordData(id: "Sample.testCase", title: "sample", app: "com.example.app", platform: "ios")
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let timed = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir, elapsedSeconds: 6.854),
-                               encoding: .utf8)
-        XCTAssertTrue(timed.contains("- Elapsed: 6.85s\n- Timestamp: "), timed)
+        let timed = try String(contentsOf: try ScenarioReportWriter.write(
+            record: record, to: dir, startedAt: Date().addingTimeInterval(-6.854)), encoding: .utf8)
+        let lines = timed.components(separatedBy: "\n")
+        let started = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("- Started: ") }, timed)
+        XCTAssertTrue(lines[started + 1].hasPrefix("- Ended: "), timed)
+        XCTAssertTrue(lines[started + 2].hasPrefix("- Elapsed: 6.8"), timed)
+        XCTAssertFalse(timed.contains("Timestamp"), timed)
         let untimed = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
-        XCTAssertFalse(untimed.contains("- Elapsed:"), untimed)
+        XCTAssertFalse(untimed.contains("- Started:") || untimed.contains("- Elapsed:"), untimed)
+        XCTAssertTrue(untimed.contains("- Ended: "), untimed)
+    }
+
+    func testWriteShowsProfileModeAndDisplaySettingsAfterTheDevice() throws {
+        let record = ScenarioRecordData(id: "S.t", title: "sample", app: "a", platform: "ios", deviceName: "iPhone-01")
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let context = ReportRunContext(profile: "ios-inapp-boost", mode: "inapp-boost",
+                                       displaySettings: ReportNotice(english: "expected x", japanese: "期待 x"))
+        let text = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir, context: context), encoding: .utf8)
+        XCTAssertTrue(text.contains("- Device: iPhone-01\n- Profile: ios-inapp-boost\n- Mode: inapp-boost\n"
+                                    + "- Display settings: expected x\n- Result: "), text)
+        let bare = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertFalse(bare.contains("- Profile:") || bare.contains("- Mode:") || bare.contains("- Display settings:"), bare)
+    }
+
+    // MARK: - 言語(書き手の言葉に合わせる)
+
+    private func described(_ descriptions: [String], comment: String? = nil) -> ScenarioRecordData {
+        var scene = SceneRecordData(number: 1, title: "開く")
+        scene.steps = descriptions.enumerated().map {
+            DSLStepRecord(index: $0.offset + 1, section: "action", description: $0.element, comment: comment,
+                          status: .passed, file: "", line: 0)
+        }
+        var record = ScenarioRecordData(id: "S.t", title: "ログイン", app: "a", platform: "ios")
+        record.scenes = [scene]
+        return record
+    }
+
+    func testLanguageIsJapaneseWhenAnyDSLDescriptionIsJapanese() {
+        // 「"ログイン"をタップする」は日本語の文・「tap "#a"」は英語の文。題名・コメントは見ない
+        let japanese = "tap \"ログイン\"", english = "tap \"#a\""
+        XCTAssertEqual(ReportLanguage.of(described(Array(repeating: english, count: 9) + [japanese])), .japanese, "1つでも日本語")
+        XCTAssertEqual(ReportLanguage.of(described(Array(repeating: english, count: 3))), .english)
+        XCTAssertEqual(ReportLanguage.of(described([english], comment: "日本語のコメント")), .english, "コメント・題名は見ない")
+        XCTAssertEqual(ReportLanguage.of(described(["[グループ] tap \"ログイン\"", english])), .english,
+                       "説明を作れないステップ(group の中)は数えない")
+        XCTAssertEqual(ReportLanguage.of(described([])), .english, "説明が無ければ英語")
+    }
+
+    func testJapaneseReportUsesJapaneseFramesAndSuggestions() throws {
+        var scene = SceneRecordData(number: 1, title: "開く")
+        scene.steps = [DSLStepRecord(index: 1, section: "action", description: "tap \"ログイン\"",
+                                     status: .skipped("condition not met"), file: "", line: 0)]
+        var record = ScenarioRecordData(id: "S.t", title: "", app: "a", platform: "ios")
+        record.scenes = [scene]
+        record.fixSuggestions = [FixSuggestion(isStrong: false, message: "english text", japanese: "日本語の提案")]
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let text = try String(contentsOf: try ScenarioReportWriter.write(
+            record: record, to: dir, startedAt: Date(),
+            context: ReportRunContext(profile: nil, mode: nil,
+                                      displaySettings: ReportNotice(english: "light (unchanged)", japanese: "light(変更なし)"))),
+                              encoding: .utf8)
+        for expected in ["# シナリオの実行レポート\n- シナリオ: S.t\n", "- 表示設定: light(変更なし)\n", "- 結果: ✅ 成功\n", "- 開始: ", "- 終了: ", "- 経過時間: ",
+                         "## scene 1: 開く — ⚠️ スキップ\n", "- tap \"ログイン\" (スキップ: condition not met) ⚠️\n",
+                         "## 修正の提案\n- ・ 日本語の提案\n", "(ソースは自動では書き換えません。"] {
+            XCTAssertTrue(text.contains(expected), "\(expected) が無い:\n\(text)")
+        }
+        XCTAssertFalse(text.contains("english text"), text)
+        XCTAssertFalse(text.contains("light (unchanged)"), text)
     }
 
     // MARK: - scene 見出しの印
 
     /// 打ち切りで本体を飛ばした scene は ✅ にしない(実行していない scene が成功に見える)
     func testSceneSkippedByAbortIsNotMarkedPassed() throws {
-        var record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
-        var failed = SceneRecordData(number: 1, title: "落ちる")
+        var failed = SceneRecordData(number: 1, title: "fails")
         failed.steps = [DSLStepRecord(index: 1, section: nil, description: "exist \"#a\"",
                                       status: .failed("element not found"), file: "", line: 0)]
-        var skipped = SceneRecordData(number: 2, title: "飛ばされる")
+        var skipped = SceneRecordData(number: 2, title: "skipped by abort")
         skipped.steps = [DSLStepRecord(index: 2, section: nil, description: "skipped the body of scene 2",
                                        status: .skipped("not run because the scenario was aborted"),
                                        file: "", line: 0)]
-        var ran = SceneRecordData(number: 3, title: "通る")
+        var ran = SceneRecordData(number: 3, title: "passes")
         ran.steps = [DSLStepRecord(index: 3, section: nil, description: "tap \"#b\"", status: .passed,
                                    file: "", line: 0)]
         record.scenes = [failed, skipped, ran]
@@ -171,15 +235,15 @@ final class ScenarioReportWriterTests: XCTestCase {
 
         let content = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir),
                                  encoding: .utf8)
-        XCTAssertTrue(content.contains("## scene 1: 落ちる — ❌\n"), content)
-        XCTAssertTrue(content.contains("## scene 2: 飛ばされる — ⚠️ skipped\n"), content)
-        XCTAssertTrue(content.contains("## scene 3: 通る\n"), "成功した scene の見出しには印を付けない\n" + content)
+        XCTAssertTrue(content.contains("## scene 1: fails — ❌\n"), content)
+        XCTAssertTrue(content.contains("## scene 2: skipped by abort — ⚠️ skipped\n"), content)
+        XCTAssertTrue(content.contains("## scene 3: passes\n"), "成功した scene の見出しには印を付けない\n" + content)
     }
 
     // MARK: - screenshot() の埋め込み(該当ステップの直後)
 
     func testWriteEmbedsStepScreenshotImmediatelyAfterItsStep() throws {
-        var record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 1, title: "s")
         let imageData = Data([0x01, 0x02, 0x03])
@@ -223,7 +287,7 @@ final class ScenarioReportWriterTests: XCTestCase {
     // MARK: - 白い証拠スクショの原因の書き分け
 
     private func reportForBlankEvidence(underSystemAlert: Bool) throws -> String {
-        var record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 1, title: "s")
         scene.steps = [DSLStepRecord(index: 1, section: nil, description: "exist \"#a\"",
@@ -261,23 +325,22 @@ final class ScenarioReportWriterTests: XCTestCase {
     // レポートにも載せる)
 
     func testWriteIncludesNoticesAsWarningBlockquotes() throws {
-        let record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
-                                        app: "com.example.app", platform: "android")
+        let record = described(["tap \"ログイン\""])
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let url = try ScenarioReportWriter.write(
             record: record, to: dir,
-            notices: ["emulator-5560: the screen was off or locked when this scenario failed"])
+            notices: [ReportNotice(english: "emulator-5560: the screen was off or locked when this scenario failed",
+                                   japanese: "emulator-5560: 画面が消えていた")])
         let content = try String(contentsOf: url, encoding: .utf8)
 
-        XCTAssertTrue(content.contains(
-            "> ⚠️ emulator-5560: the screen was off or locked when this scenario failed"), content)
+        XCTAssertTrue(content.contains("> ⚠️ emulator-5560: 画面が消えていた"), "説明が日本語なので日本語の注記: \(content)")
     }
 
     /// 既存の呼び手(notices 省略)は挙動が変わらないこと
     func testWriteWithoutNoticesOmitsTheBlockquote() throws {
-        let record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        let record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -291,7 +354,7 @@ final class ScenarioReportWriterTests: XCTestCase {
     // MARK: - inconclusive ステップの表示
 
     func testWriteMarksInconclusiveStepsWithQuestionIconAndReason() throws {
-        var record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 1, title: "s")
         scene.steps = [
@@ -355,7 +418,7 @@ final class ScenarioReportWriterTests: XCTestCase {
     }
 
     func testFailedSceneWritesEvidenceNextToTheReport() throws {
-        var record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 2, title: "ログイン")
         scene.steps = [DSLStepRecord(index: 1, section: "action", description: "tap \"#login\"",
@@ -386,7 +449,7 @@ final class ScenarioReportWriterTests: XCTestCase {
 
     /// 証跡の無い(通った)レポートには置かない
     func testPassingReportWritesNoEvidence() throws {
-        var record = ScenarioRecordData(id: "Sample.testCase", title: "サンプル",
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 1, title: "s")
         scene.steps = [DSLStepRecord(index: 1, section: nil, description: "tap \"#a\"",
@@ -425,7 +488,7 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.responseText(nil), "")
         let step = DSLStepRecord(index: 1, section: nil, description: "tap", status: .passed,
                                  file: "", line: 0, durationMs: 830)
-        XCTAssertEqual(ScenarioReportWriter.line(for: step), "- tap\n", "所要時間(durationMs)と番号は出さない")
+        XCTAssertEqual(ScenarioReportWriter.line(for: step, language: .english), "- tap\n", "所要時間(durationMs)と番号は出さない")
     }
 
     /// 後から足す書式(ResponseReportPatch)が、書き手(responseText)が最初から出す書式と同一であること
@@ -439,7 +502,7 @@ final class ScenarioReportWriterTests: XCTestCase {
             func line(_ r: ResponseMeasurementRecord) -> String {
                 ScenarioReportWriter.line(for: DSLStepRecord(
                     index: 3, section: nil, description: "tap \"#x\"", status: .passed, file: "", line: 0,
-                    durationMs: 1100, response: r))
+                    durationMs: 1100, response: r), language: .english)
             }
             XCTAssertEqual(ResponseReportPatch.insertingFirstFrame(
                 markdown: "# t\n" + line(readyOnly), stepIndex: 3, response: response),
@@ -451,7 +514,7 @@ final class ScenarioReportWriterTests: XCTestCase {
         let step = DSLStepRecord(index: 2, section: nil, description: "tap", status: .passed,
                                  file: "", line: 0, durationMs: 830,
                                  response: measured(firstFrameMs: 54, readyMs: 72))
-        XCTAssertEqual(ScenarioReportWriter.line(for: step),
+        XCTAssertEqual(ScenarioReportWriter.line(for: step, language: .english),
                        "- tap · first frame 54 ms · ready 72 ms <!-- step 2 -->\n")
     }
 
@@ -459,11 +522,11 @@ final class ScenarioReportWriterTests: XCTestCase {
     func testLineShowsTheSourceCommentInsteadOfTheCommand() {
         let passed = DSLStepRecord(index: 5, section: "expectation", description: ##"exist "#screen_home""##,
                                    comment: "ホーム画面が表示されていること", status: .passed, file: "", line: 0)
-        XCTAssertEqual(ScenarioReportWriter.line(for: passed), "- ホーム画面が表示されていること ✅\n")
+        XCTAssertEqual(ScenarioReportWriter.line(for: passed, language: .english), "- ホーム画面が表示されていること ✅\n")
         let failed = DSLStepRecord(index: 7, section: nil, description: ##"exist "#btn_add_to_cart""##,
                                    comment: "カートに追加ボタンが表示されていること", status: .failed("not found"),
                                    file: "scenarios/A.swift", line: 28)
-        XCTAssertEqual(ScenarioReportWriter.line(for: failed),
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed, language: .english),
                        "- カートに追加ボタンが表示されていること (A.swift:28) ❌\n  - not found\n")
     }
 
@@ -471,7 +534,7 @@ final class ScenarioReportWriterTests: XCTestCase {
     func testPassedMarkOnlyOnExpectationSteps() {
         func step(_ section: String?, _ status: StepResult.Status) -> String {
             ScenarioReportWriter.line(for: DSLStepRecord(index: 1, section: section, description: "d", status: status,
-                                                         file: "", line: 0))
+                                                         file: "", line: 0), language: .english)
         }
         XCTAssertEqual(step("condition", .passed), "- d\n")
         XCTAssertEqual(step("action", .passed), "- d\n")
@@ -483,10 +546,10 @@ final class ScenarioReportWriterTests: XCTestCase {
     func testReportFoldsContinuedPassedStepsButKeepsFailures() {
         let folded = DSLStepRecord(index: 4, section: nil, description: "textIs", comment: "c", continuesLine: true,
                                    status: .passed, file: "", line: 0)
-        XCTAssertEqual(ScenarioReportWriter.line(for: folded), "")
+        XCTAssertEqual(ScenarioReportWriter.line(for: folded, language: .english), "")
         let failed = DSLStepRecord(index: 4, section: nil, description: "textIs", comment: "c", continuesLine: true,
                                    status: .failed("boom"), file: "", line: 0)
-        XCTAssertEqual(ScenarioReportWriter.line(for: failed), "- c ❌\n  - boom\n")
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed, language: .english), "- c ❌\n  - boom\n")
     }
 
     func testReadyUpdateReachesEarlierSceneStepOnly() {

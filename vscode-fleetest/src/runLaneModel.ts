@@ -43,8 +43,8 @@ export type LaneAction =
   | { readonly type: "cleared" }
   /** 並列実行(workersReady)。この構成でレーンを作り直す。 */
   | { readonly type: "lanesConfigured"; readonly lanes: readonly LaneInfo[] }
-  /** レーンへの1行追加。 */
-  | { readonly type: "line"; readonly laneId: string; readonly text: string }
+  /** レーンへの1行追加。source = その行を出したステップのソースの位置(ステップの行だけ。右クリックの「テストコードを表示」) */
+  | { readonly type: "line"; readonly laneId: string; readonly text: string; readonly source?: LaneSource }
   /** 見出し行に出す1行の状況(worker を持たない log。供給フェーズの進行が主な出どころ)。
    * **レーン欄はデバイスを選択している間ログを置かない**(ユーザー決定)ので、選択中でも
    * 進行が見えるように見出しへ出す。run の完了(runFinished)で空に戻る。 */
@@ -59,9 +59,17 @@ export type LaneAction =
    * (行の書式で探さない = 書式を変えてもパスの文字列はそのまま含まれる)。押すと openReport */
   | { readonly type: "reportLinked"; readonly laneId: string; readonly path: string };
 
+/** 実行ログの行を出したステップのソースの位置。file はシナリオの子の作業ディレクトリからの相対か絶対(ScenarioEvent.file そのまま) */
+export interface LaneSource {
+  readonly file: string;
+  readonly line: number;
+}
+
 interface LaneEntry {
   info: LaneInfo;
   lines: string[];
+  /** lines と同じ長さ・同じ並び(ステップ以外の行は undefined) */
+  sources: (LaneSource | undefined)[];
   /** そのレーンで終わったシナリオのレポート(古い順・最大 MAX_LANE_LINES)。最後のものを「レポートを開く」が開き、
    * どれも行のリンク(openReport)で開ける = 拡張が開くのはここにあるパスだけ(webview の言うパスを鵜呑みにしない) */
   reportPaths: string[];
@@ -91,6 +99,8 @@ export function createRunLaneState(): RunLaneState {
 export interface LaneHydrateSnapshot {
   readonly lanes: readonly LaneInfo[];
   readonly linesByLane: Readonly<Record<string, readonly string[]>>;
+  /** linesByLane と同じ並びのソースの位置(ステップ以外の行は null) */
+  readonly sourcesByLane: Readonly<Record<string, readonly (LaneSource | null)[]>>;
   /** 行のリンクを付け直すレポート(reportLinked と同じ扱い。古い順) */
   readonly reportPathsByLane: Readonly<Record<string, readonly string[]>>;
   readonly runningWorkers: readonly string[];
@@ -98,14 +108,16 @@ export interface LaneHydrateSnapshot {
 
 export function snapshotRunLaneState(state: RunLaneState): LaneHydrateSnapshot {
   const linesByLane: Record<string, readonly string[]> = {};
+  const sourcesByLane: Record<string, readonly (LaneSource | null)[]> = {};
   const reportPathsByLane: Record<string, readonly string[]> = {};
   const lanes: LaneInfo[] = [];
   for (const [id, entry] of state.lanes) {
     lanes.push(entry.info);
     linesByLane[id] = [...entry.lines];
+    sourcesByLane[id] = entry.sources.map((source) => source ?? null);
     reportPathsByLane[id] = [...entry.reportPaths];
   }
-  return { lanes, linesByLane, reportPathsByLane, runningWorkers: [...state.runningWorkers] };
+  return { lanes, linesByLane, sourcesByLane, reportPathsByLane, runningWorkers: [...state.runningWorkers] };
 }
 
 // ---- extension → webview メッセージ(monitorPanel.ts が postMessage する形)---------------
@@ -141,27 +153,32 @@ function ensureLane(state: RunLaneState, laneId: string): LaneEntry {
       ? { id: OVERALL_LANE_ID, name: overallLaneName(), platform: undefined, detail: undefined,
           machine: undefined }
       : { id: laneId, name: laneId, platform: undefined, detail: undefined, machine: undefined };
-  const entry: LaneEntry = { info, lines: [], reportPaths: [] };
+  const entry: LaneEntry = { info, lines: [], sources: [], reportPaths: [] };
   state.lanes.set(laneId, entry);
   return entry;
 }
 
-function pushLine(state: RunLaneState, laneId: string, text: string): LaneAction[] {
+function pushLine(state: RunLaneState, laneId: string, text: string, source?: LaneSource): LaneAction[] {
   const lane = ensureLane(state, laneId);
   lane.lines.push(text);
+  lane.sources.push(source);
   if (lane.lines.length > MAX_LANE_LINES) {
     lane.lines.shift();
+    lane.sources.shift();
   }
-  return [{ type: "line", laneId, text }];
+  return [source === undefined ? { type: "line", laneId, text } : { type: "line", laneId, text, source }];
 }
 
 /** 監視が流す他者の run のログ行(monitorRunLog)を、bus 経路と同じ pushLine でレーンへ積む。
  * laneState に積むので webview 再生成時の laneHydrate でも戻る。表示文字列は置かない(行は整形済み)。 */
-export function appendLaneLines(state: RunLaneState, laneId: string, lines: readonly string[]): LaneAction[] {
+export function appendLaneLines(
+  state: RunLaneState, laneId: string, lines: readonly string[],
+  sources: ReadonlyMap<number, LaneSource> = new Map(),
+): LaneAction[] {
   const actions: LaneAction[] = [];
-  for (const text of lines) {
-    actions.push(...pushLine(state, laneId, text));
-  }
+  lines.forEach((text, index) => {
+    actions.push(...pushLine(state, laneId, text, sources.get(index)));
+  });
   return actions;
 }
 
@@ -170,6 +187,7 @@ export function appendLaneLines(state: RunLaneState, laneId: string, lines: read
 export function clearRunLaneLines(state: RunLaneState): LaneAction[] {
   for (const entry of state.lanes.values()) {
     entry.lines = [];
+    entry.sources = [];
     entry.reportPaths = []; // 消した行のレポートを「開く」で出さない
   }
   return [{ type: "linesCleared" }];
@@ -193,6 +211,12 @@ export function noteLaneReportPath(state: RunLaneState, laneId: string, reportPa
     lane.reportPaths.shift();
   }
   return [{ type: "reportLinked", laneId, path: reportPath }];
+}
+
+/** 「テストコードを表示」で開いてよい位置か。拡張が受け取ったステップの位置だけ(webview の言う位置を鵜呑みにしない) */
+export function isKnownLaneSource(state: RunLaneState, source: LaneSource): boolean {
+  return [...state.lanes.values()].some((entry) =>
+    entry.sources.some((known) => known !== undefined && known.file === source.file && known.line === source.line));
 }
 
 /** 行のリンク(openReport)で開いてよいパスか。拡張が受け取ったレポートだけ */
@@ -231,7 +255,10 @@ function applyWorkers(state: RunLaneState, workers: readonly WorkerInfo[]): Lane
       machine: worker.machine,
     };
     const existing = kept.get(worker.id);
-    state.lanes.set(worker.id, { info, lines: existing ? existing.lines : [], reportPaths: existing ? existing.reportPaths : [] });
+    state.lanes.set(worker.id, {
+      info, lines: existing ? existing.lines : [], sources: existing ? existing.sources : [],
+      reportPaths: existing ? existing.reportPaths : [],
+    });
     lanes.push(info);
   }
   return [{ type: "lanesConfigured", lanes }];
@@ -293,9 +320,10 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
       if (foldsIntoPreviousLine(event)) {
         return [];
       }
-      const actions = stepLogLines(event, "  ").flatMap((text) => pushLine(state, laneIdOf(event), text));
+      const source = event.file && event.line !== undefined && event.line > 0 ? { file: event.file, line: event.line } : undefined;
+      const actions = stepLogLines(event, "  ").flatMap((text) => pushLine(state, laneIdOf(event), text, source));
       if (event.detail) {
-        actions.push(...pushLine(state, laneIdOf(event), `     ${event.detail}`));
+        actions.push(...pushLine(state, laneIdOf(event), `     ${event.detail}`, source));
       }
       return actions;
     }

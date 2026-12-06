@@ -1,5 +1,6 @@
 // 子が書き終えたシナリオのレポート(.md)へ、親だけが知っている事実を追記する。
-// 書式の相手: FTDSL の ScenarioReportWriter(`- Timestamp:` の行の直後に `> ⚠️ ...` の注記を並べる)
+// 書式の相手: FTDSL の ScenarioReportWriter(先頭の `- ` の並び(シナリオ〜終了・経過時間)の直後に `> ⚠️ ...` の注記を並べる。
+// 言語は題名の行(ScenarioReportText.title)で見分ける)
 
 import Foundation
 
@@ -11,11 +12,15 @@ public enum ScenarioReportNotice {
     }
 
     static func withDiscardedNotice(_ report: String, reason: String) -> String {
-        let notice = "> ⚠️ This result was discarded: \(reason) was found when the scenario ended, so checks that passed"
-            + " may not have looked at the screen. The scenario was handed back to the run; see the re-run's report."
         var lines = report.components(separatedBy: "\n")
-        guard let timestamp = lines.firstIndex(where: { $0.hasPrefix("- Timestamp:") }) else { return report }
-        lines.insert(contentsOf: ["", notice], at: timestamp + 1)
+        let notice = lines.first == ScenarioReportText.title ? ScenarioReportText.discarded(reason: reason)
+            : "> ⚠️ This result was discarded: \(reason) was found when the scenario ended, so checks that passed"
+                + " may not have looked at the screen. The scenario was handed back to the run; see the re-run's report."
+        // 先頭の `- ` の並びの最後の行の後ろ(題名の直後から続く。並びが無ければ書式の違うファイルなので触らない)
+        var end = 1
+        while end < lines.count, lines[end].hasPrefix("- ") { end += 1 }
+        guard end > 1 else { return report }
+        lines.insert(contentsOf: ["", notice], at: end)
         return lines.joined(separator: "\n")
     }
 }

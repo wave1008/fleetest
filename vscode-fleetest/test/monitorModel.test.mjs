@@ -427,6 +427,11 @@ test("isMonitorFromWebviewMessage: ready/devicesUp/devicesDown/restartMonitor/ru
   assert.equal(isMonitorFromWebviewMessage({ type: "openRunLog", laneIds: [1] }), false);
   assert.equal(isMonitorFromWebviewMessage({ type: "openReport", path: "/r/a.md" }), true);
   assert.equal(isMonitorFromWebviewMessage({ type: "openReport", path: "" }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: 3 }), true);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "", line: 3 }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: 0 }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: 1.5 }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "openSource", file: "a.swift", line: "3" }), false);
 });
 
 test("isMonitorFromWebviewMessage: batchCreateDevices は names を検証する(空・99超・空文字は false)", () => {

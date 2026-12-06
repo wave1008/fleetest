@@ -25,17 +25,23 @@ extension FTDriveCore {
             + "take a fresh ft_snapshot of that screen"
             + (labelLike ? ". A selector that starts with `#` is read as an id; to match a label that starts with `#`, write it with a leading `=` (for example `=# 1`)" : "")
         emit(.log("⚠️ " + message))
-        addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
+        addSuggestion(FixSuggestion(isStrong: false, message: message,
+                                    japanese: ScenarioReportText.unknownIDs(listed: listed, labelLike: labelLike)),
+                      emitEvent: false, file: "", line: 0)
     }
 
     /// 型を書かないラベルが、撮った画面では画像にしか付いていなかった(DR-270 で画像に当たらない)ことを dry-run で警告する。
     /// シナリオ終了時に1回だけ呼ぶ(dry-run 以外では imageOnlyLabelHits が空なので no-op)
     public func warnAboutImageOnlyLabels() {
         for (label, hit) in imageOnlyLabelHits.sorted(by: { $0.key < $1.key }) {
+            let advice = LocatorResolver.imageTypeAdvice(for: hit.locator, label: label)
             let message = "\"\(label)\" (\(hit.description)): in the snapshots taken for this project only an image has this label,"
-                + " and a label without a type does not match images — " + LocatorResolver.imageTypeAdvice(for: hit.locator, label: label)
+                + " and a label without a type does not match images — " + advice
             emit(.log("⚠️ " + message))
-            addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
+            addSuggestion(FixSuggestion(isStrong: false, message: message,
+                                        japanese: ScenarioReportText.imageOnlyLabel(label: label, description: hit.description,
+                                                                                    advice: advice)),
+                          emitEvent: false, file: "", line: 0)
         }
     }
 
@@ -48,7 +54,8 @@ extension FTDriveCore {
                 isStrong: false,
                 message: "`#\(id)` never resolved during this scenario"
                     + " (\(description)). Negative assertions also pass when the id is misspelled, "
-                    + "so make sure the id really exists"),
+                    + "so make sure the id really exists",
+                japanese: ScenarioReportText.neverResolvedID(id: id, description: description)),
                 emitEvent: false, file: "", line: 0)
         }
         for (selector, description) in notCheckedOnlySelectors.sorted(by: { $0.key < $1.key })
@@ -59,7 +66,10 @@ extension FTDriveCore {
                 + "(custom-drawn SwiftUI buttons; Compose checkboxes on iOS), **any assertion passes**. "
                 + "Turn it on and verify checkIsON as well"
             emit(.log("⚠️ " + message))  // 提案だけだとレポートにしか残らず、run と ft_run_scenario の出力に出ない
-            addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
+            addSuggestion(FixSuggestion(isStrong: false, message: message,
+                                        japanese: ScenarioReportText.checkIsOFFUnobserved(selector: selector,
+                                                                                          description: description)),
+                          emitEvent: false, file: "", line: 0)
         }
         // 見本はあるのに分類器を学習・読み込みできなかった = checkIsON/OFF は黙って a11y へ倒れている(注記
         // vision-classifier-unavailable)。理由は分類器の言ったことをそのまま出す(原因を推測して書き足さない)
@@ -67,7 +77,10 @@ extension FTDriveCore {
             let message = "\(name) has sample images but could not be trained or loaded during this scenario: \(error)"
                 + (name == CheckStateClassifier.name ? " — checkIsON / checkIsOFF used accessibility only" : "")
             emit(.log("⚠️ " + message))
-            addSuggestion(FixSuggestion(isStrong: false, message: message), emitEvent: false, file: "", line: 0)
+            addSuggestion(FixSuggestion(isStrong: false, message: message,
+                                        japanese: ScenarioReportText.classifierUnavailable(
+                                            name: name, error: "\(error)", isCheckState: name == CheckStateClassifier.name)),
+                          emitEvent: false, file: "", line: 0)
         }
         // 画像分類器が自分の見本を取り違えている = 本番の画像でも取り違えうる(学習の点検。VisionClassifier.selfCheck)
         for (name, mismatches) in executor.visionClassifierMismatches.sorted(by: { $0.key < $1.key }) {
@@ -77,14 +90,16 @@ extension FTDriveCore {
                 isStrong: false,
                 message: "\(name) cannot tell its own sample images apart: \(shown)\(more)."
                     + " Add samples that separate these labels or remove the misleading ones"
-                    + " (check with `fleetest vision check`)"),
+                    + " (check with `fleetest vision check`)",
+                japanese: ScenarioReportText.classifierMismatches(name: name, shown: shown, more: max(0, mismatches.count - 5))),
                 emitEvent: false, file: "", line: 0)
         }
         for (selector, met) in branchOutcomes.sorted(by: { $0.key < $1.key }) where !met {
             addSuggestion(FixSuggestion(
                 isStrong: false,
                 message: "ifCanSelect \"\(selector)\" never matched during this scenario"
-                    + " (the selector may be stale; a non-match is not a failure, so it goes unnoticed)"),
+                    + " (the selector may be stale; a non-match is not a failure, so it goes unnoticed)",
+                japanese: ScenarioReportText.ifCanSelectNeverMatched(selector: selector)),
                 emitEvent: false, file: "", line: 0)
         }
     }

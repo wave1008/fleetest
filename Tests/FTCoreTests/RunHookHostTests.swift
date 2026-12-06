@@ -38,7 +38,7 @@ final class RunHookHostTests: XCTestCase {
         for phase in [RunHookPhase.before, .after] {
             let args = ScenarioHost.runHookArguments(
                 className: "Hooks", phase: phase, reportDir: "/r", projectRoot: "/p", tunables: "{}",
-                config: LocalConfig())
+                profileName: nil, config: LocalConfig())
             XCTAssertEqual(Array(args.prefix(4)), ["run", "--scenario", "Hooks", "--run-hook"])
             XCTAssertEqual(args[4], phase.rawValue)
             XCTAssertTrue(args.contains("--device-session-stdin"))
@@ -48,6 +48,18 @@ final class RunHookHostTests: XCTestCase {
                 XCTAssertFalse(args.contains(forbidden), forbidden)
             }
         }
+    }
+
+    func testArgumentsCarryTheProfileNameForTheReportOnlyWhenGiven() {
+        let named = ScenarioHost.runHookArguments(
+            className: "Hooks", phase: .before, reportDir: "/r", projectRoot: "/p", tunables: "{}",
+            profileName: "ios-inapp-boost", config: LocalConfig())
+        let at = named.firstIndex(of: "--profile-name")
+        XCTAssertEqual(at.map { named[$0 + 1] }, "ios-inapp-boost")
+        let unnamed = ScenarioHost.runHookArguments(
+            className: "Hooks", phase: .before, reportDir: "/r", projectRoot: "/p", tunables: "{}",
+            profileName: nil, config: LocalConfig())
+        XCTAssertFalse(unnamed.contains("--profile-name"))
     }
 
     func testHookNameMatchesTheDSLMethod() {

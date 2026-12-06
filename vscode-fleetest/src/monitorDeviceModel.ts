@@ -341,6 +341,9 @@ export type MonitorEvent =
       readonly lines: readonly string[];
       // この増分で最後に終わったシナリオのレポート(省略 = 終わりが無い)。実行ログの「レポートを開く」が開く
       readonly reportPath?: string;
+      // ステップの行のソースの位置(index は lines の中。省略 = ステップの行が無い)。実行ログの「テストコードを表示」
+      // 契約: Sources/fleetest/ApiMonitorRunLog.swift の ApiRunLogSource
+      readonly sources?: readonly { readonly index: number; readonly file: string; readonly line: number }[];
     }
   // ブリッジ診断ログの合計が上限を超え、起動し直しの候補になったデバイス(§背景・
   // monitorBridgeLogRotation.ts が消費)。候補が変わったとき/最初の1回だけ届く(周期毎ではない)。
@@ -678,7 +681,7 @@ export function isMonitorEvent(value: unknown): value is MonitorEvent {
         value.services.every(isMonitorServicesLease)
       );
     case "monitorRunLog":
-      for (const key of ["machine", "runID", "owner", "reportPath"] as const) {
+      for (const key of ["machine", "runID", "owner", "reportPath", "sources"] as const) {
         if (value[key] === null) {
           value[key] = undefined;
         }
@@ -686,6 +689,9 @@ export function isMonitorEvent(value: unknown): value is MonitorEvent {
       return (
         typeof value.device === "string" &&
         (value.reportPath === undefined || typeof value.reportPath === "string") &&
+        (value.sources === undefined || (Array.isArray(value.sources) && value.sources.every((source) =>
+          typeof source === "object" && source !== null && typeof source.index === "number"
+          && typeof source.file === "string" && typeof source.line === "number"))) &&
         typeof value.pid === "number" &&
         (value.machine === undefined || typeof value.machine === "string") &&
         (value.runID === undefined || typeof value.runID === "string") &&

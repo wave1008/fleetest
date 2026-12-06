@@ -77,13 +77,21 @@ final class LaneDisplayCheckOrchestratorPartsTests: XCTestCase {
         XCTAssertNil(discarded)
     }
 
-    func testDiscardedNoticeGoesRightAfterTheTimestampAndKeepsTheResultLine() {
-        let report = "# Scenario run report\n\n- Result: ✅ passed\n- Timestamp: t\n\n## scene 1\n"
+    func testDiscardedNoticeGoesRightAfterTheHeaderListAndKeepsTheResultLine() {
+        let report = "# Scenario run report\n- Result: ✅ passed\n- Ended: t\n- Elapsed: 1.00s\n## scene 1\n"
         let lines = ScenarioReportNotice.withDiscardedNotice(report, reason: "a blank screen")
             .components(separatedBy: "\n")
         XCTAssertTrue(lines.contains("- Result: ✅ passed"))
-        let timestamp = lines.firstIndex(of: "- Timestamp: t")!
-        XCTAssertTrue(lines[timestamp + 2].hasPrefix("> ⚠️ This result was discarded: a blank screen"), "\(lines)")
+        let last = lines.firstIndex(of: "- Elapsed: 1.00s")!
+        XCTAssertEqual(lines[last + 1], "", "\(lines)")
+        XCTAssertTrue(lines[last + 2].hasPrefix("> ⚠️ This result was discarded: a blank screen"), "\(lines)")
+        XCTAssertEqual(lines[last + 3], "## scene 1")
+    }
+
+    func testDiscardedNoticeFollowsTheReportLanguage() {
+        let report = "# シナリオの実行レポート\n- 結果: ✅ 成功\n- 終了: t\n## scene 1\n"
+        let lines = ScenarioReportNotice.withDiscardedNotice(report, reason: "a blank screen").components(separatedBy: "\n")
+        XCTAssertTrue(lines[4].hasPrefix("> ⚠️ この結果は捨てました"), "\(lines)")
     }
 
     func testDiscardedNoticeLeavesAReportWithoutTheHeaderAlone() {

@@ -278,6 +278,10 @@ public struct DisplaySettingsStart: Sendable, Equatable {
     public var changed: [DisplayKey]
     /// 開始時の最初の読み取りで読んだ iOS の「より大きな文字」(終わりに戻す)
     public var largerAtStart: Bool?
+    /// レポート(.md)の先頭の「表示設定」の行(英・日)。シナリオが始まるときの値と、変えた項目(元の値)・合わせられなかった項目(目標)。
+    /// 子へ引数で渡す(ScenarioHost)
+    public var reportEnglish: String? = nil
+    public var reportJapanese: String? = nil
 
     public var didNothing: Bool { record == nil }
 
@@ -303,7 +307,6 @@ public enum DisplaySettingsEngine {
         var failedKeys: Set<DisplayKey> = []
         var details: [String] = []
         var changed: [DisplayKey] = []
-        var parts = ["expected \(expected.summary)", "read \(describe(observation))"]
         if let failure = first.failure { details.append(failure) }
         var paused = first.paused
 
@@ -316,24 +319,27 @@ public enum DisplaySettingsEngine {
             failedKeys = applied.failedKeys
             paused = paused || applied.paused
             if let failure = applied.failure { details.append(failure) }
-            parts.append("set \(changed.map(\.rawValue).joined(separator: ", "))")
             if !done.isEmpty {
                 let back = transport.read(budget: budget)
                 paused = paused || back.paused
                 observation = back.observation
                 anyRead = anyRead || observation.appearance != nil || observation.textSize != nil
-                parts.append("read back \(describe(observation))")
                 let still = DisplaySettingsPlan.keysToSet(expected: expected, observed: observation, handling: done)
                 for key in DisplayKey.allCases where still.contains(key) {
                     details.append("\(key.rawValue): expected \(expected.value(key)), read back \(observation.value(key) ?? "nothing")")
                 }
                 if let failure = back.failure, !still.isEmpty { details.append(failure) }
                 failedKeys.formUnion(still)
+                // 読み返して合っていないキーは「変えた」に入れない(同じキーに「変えた」と「できなかった」が並ぶ)
+                changed.removeAll { still.contains($0) }
             }
         }
 
         let verdict = DisplaySettingsPlan.classifyFailures(failedKeys, expected: expected)
-        var notices: [String] = ["display settings: " + parts.joined(separator: "; ")]
+        // 実行ログの行とレポートの行は同じ形(シナリオが始まるときの値と、変えた項目・合わせられなかった項目)
+        let english = reportLine(final: observation, original: first.observation, changed: changed,
+                                 failed: failedKeys, expected: expected, japanese: false)
+        var notices: [String] = ["display settings: " + english]
         if !verdict.warn.isEmpty {
             let keys = verdict.warn.map(\.rawValue).joined(separator: ", ")
             let because = details.isEmpty ? "" : " (\(details.joined(separator: "; ")))"
@@ -353,7 +359,25 @@ public enum DisplaySettingsEngine {
             notices: notices,
             failureDetail: verdict.mustFail.isEmpty ? nil : details.joined(separator: "; "),
             changed: changed,
-            largerAtStart: first.observation.largerAccessibilitySizes)
+            largerAtStart: first.observation.largerAccessibilitySizes,
+            reportEnglish: english,
+            reportJapanese: reportLine(final: observation, original: first.observation, changed: changed,
+                                       failed: failedKeys, expected: expected, japanese: true))
+    }
+
+    /// 例 `appearance=light, textSize=default (changed appearance from dark)`。目標は合わせられなかった項目にだけ出す
+    /// (合わせられた項目は先頭の値が目標そのもの)
+    static func reportLine(final: DisplayObservation, original: DisplayObservation, changed: [DisplayKey],
+                           failed: Set<DisplayKey>, expected: DisplayExpectation, japanese: Bool) -> String {
+        let changes = changed.map { (key: $0.rawValue, from: original.value($0) ?? "?") }
+        let failures = DisplayKey.allCases.filter { failed.contains($0) }.map { (key: $0.rawValue, to: expected.value($0)) }
+        if japanese {
+            return ScenarioReportText.displayLine(current: describe(final), changes: changes, failures: failures)
+        }
+        var notes = changes.map { "changed \($0.key) from \($0.from)" }
+            + failures.map { "⚠️ could not set \($0.key) to \($0.to)" }
+        if notes.isEmpty { notes = ["unchanged"] }
+        return "\(describe(final)) (\(notes.joined(separator: "; ")))"
     }
 
     /// DR-221 の終わり: 読み、基準の状態と違うキーだけ戻して読み返す。**失敗は警告だけ**(次の開始時の読み取りが直す)。
@@ -379,17 +403,32 @@ public enum DisplaySettingsEngine {
         }
         let applied = transport.apply(change, budget: budget)
         if applied.succeeded { lane.noteSetSucceeded() }
-        var line = "display settings \(after): read \(describe(first.observation)); set \(describeChange(change))"
+        // 開始時の行と同じ形: 戻した後の値と、戻した項目(元の値)・戻せなかった項目。Android の apply はキーごとに撃つので、
+        // 一部だけ戻った回は戻ったキーを読み返して「変えた」に、戻らなかったキーだけを「できなかった」に書く(事実だけ)
+        let done = keys.subtracting(applied.failedKeys)
+        var unset = keys.intersection(applied.failedKeys)
+        var current = first.observation
         var problems: [String] = []
         if let failure = applied.failure { problems.append(failure) }
-        if applied.succeeded {
+        if !done.isEmpty || applied.succeeded {
             let back = transport.read(budget: budget)
-            line += "; read back \(describe(back.observation))"
-            for key in DisplaySettingsPlan.keysToSet(expected: target, observed: back.observation, handling: keys) {
+            current = back.observation
+            let still = DisplaySettingsPlan.keysToSet(expected: target, observed: back.observation, handling: done)
+            for key in DisplayKey.allCases where still.contains(key) {
                 problems.append("\(key.rawValue): expected \(target.value(key)), read back \(back.observation.value(key) ?? "nothing")")
             }
-            if !problems.isEmpty, let failure = back.failure { problems.append(failure) }
+            if !still.isEmpty, let failure = back.failure { problems.append(failure) }
+            unset.formUnion(still)
         }
+        var notes = DisplayKey.allCases.filter { done.contains($0) && !unset.contains($0) }
+            .map { "changed \($0.rawValue) from \(first.observation.value($0) ?? "?")" }
+        // largerAccessibilitySizes は鍵ごとの成否が返らないので、全部通った回だけ「変えた」と言う
+        if applied.succeeded, let larger = change.largerAccessibilitySizes {
+            notes.append("set largerAccessibilitySizes \(larger ? "on" : "off")")
+        }
+        notes += DisplayKey.allCases.filter { unset.contains($0) }.map { "⚠️ could not set \($0.rawValue) to \(target.value($0))" }
+        if notes.isEmpty, !applied.succeeded { notes = ["⚠️ could not set \(describeChange(change))"] }
+        let line = "display settings \(after): \(describe(current)) (\(notes.joined(separator: "; ")))"
         guard problems.isEmpty else {
             return [line, "⚠️ display settings \(after): could not return the device to the baseline (\(problems.joined(separator: "; ")));"
                 + " the next scenario reads it again"]

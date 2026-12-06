@@ -40,6 +40,10 @@ final class CLIEnglishStringsScanTests: XCTestCase {
          "versionConstantHint の読み手は BridgeContractTests の失敗文言(保守者向け)"),
         ("Sources/FTCore/ResidualSystemAlertClearing.swift",
          "iOS の日本語 UI のボタンのラベルとの照合表(入力の照合であって表示ではない)"),
+        ("Sources/FTCore/ScenarioReportText.swift",
+         "シナリオのレポート(.md)の日本語の文。レポートはステップの説明の言葉に合わせて日英を選ぶ(DR-272)"),
+        ("Sources/FTDSL/ScenarioReportWriter.swift",
+         "同上(レポートの見出し・行の枠の日本語)"),
         ("Sources/FTCore/WebViewDOMSnapshot.swift",
          "ブリッジへ渡す JS の本文(中の日本語はそのコードのコメント。表示文字列ではない)"),
     ]

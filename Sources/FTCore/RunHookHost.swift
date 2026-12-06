@@ -123,12 +123,14 @@ struct RunHookEventFold {
 extension ScenarioHost {
     /// 子の引数。ドライバ接続の引数(--port / --serial / --udid 等)は**持たない**
     static func runHookArguments(className: String, phase: RunHookPhase, reportDir: String, projectRoot: String,
-                                 tunables: String, config: LocalConfig) -> [String] {
+                                 tunables: String, profileName: String?, config: LocalConfig) -> [String] {
         ["run", "--scenario", className, "--run-hook", phase.rawValue,
          "--report-dir", reportDir, "--json",
          "--project-dir", projectRoot,
          "--run-started-at", TestLogSessionLabel.processStart,
          "--device-session-stdin", "--tunables", tunables]
+            // レポートの先頭に載せる(子はプロファイルを知らない。ScenarioHost のシナリオの子と同じ)
+            + (profileName.map { ["--profile-name", $0] } ?? [])
             + accountRedactionArguments(config)
     }
 
@@ -165,7 +167,7 @@ extension ScenarioHost {
         }
         let args = runHookArguments(className: className, phase: phase, reportDir: reportDir,
                                     projectRoot: project.rootURL.path, tunables: tunables,
-                                    config: LocalConfig.load())
+                                    profileName: settings.profileName, config: LocalConfig.load())
         var isDirectory: ObjCBool = false
         if !FileManager.default.fileExists(atPath: runner.path, isDirectory: &isDirectory) || isDirectory.boolValue
             || !FileManager.default.isExecutableFile(atPath: runner.path) {

@@ -12,6 +12,7 @@ import { formatMessage, type Locale, type MessageDict } from "../core";
 export const laneStrings = {
   "lane.overall": { ja: "全体", en: "Overall" },
   "lane.runStarted": { ja: "▶ 実行開始({total}件)", en: "▶ Run started ({total})" },
+  "lane.testStarted": { ja: "▶ テスト開始", en: "▶ running test" },
   "lane.sceneStarted": { ja: "  シーン{scene}: {title}", en: "  Scene {scene}: {title}" },
   "lane.sceneFinished": { ja: "  {mark} シーン{scene} {label}", en: "  {mark} Scene {scene} {label}" },
   "lane.pass": { ja: "成功", en: "Passed" },

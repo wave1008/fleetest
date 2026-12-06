@@ -36,6 +36,7 @@ extension RunScenario {
             : { event in
                 for line in ScenarioLogFormatter.lines(for: event, showsComments: true) { ConsoleOut.out(line) }
             }
+        let hookStartedAt = Date()
         var started = ScenarioEvent(kind: "scenarioStarted")
         started.scenario = scenarioID
         started.title = hookName
@@ -78,7 +79,10 @@ extension RunScenario {
         let record = core.finalRecord
         let passed = record.passed && !core.stoppedByUser
         let reportURL = try? ScenarioReportWriter.write(
-            record: record, to: URL(fileURLWithPath: reportDir), notices: [], notApplicableReason: nil)
+            record: record, to: URL(fileURLWithPath: reportDir), notices: [], notApplicableReason: nil,
+            startedAt: hookStartedAt,
+            // デバイスを使わないので、モードと表示設定は載せない(プロファイルは親が渡したときだけ)
+            context: ReportRunContext(profile: profileName, mode: nil, displaySettings: nil))
         var finished = ScenarioEvent(kind: "scenarioFinished")
         finished.scenario = scenarioID
         finished.passed = passed

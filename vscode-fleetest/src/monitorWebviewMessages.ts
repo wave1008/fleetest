@@ -647,6 +647,9 @@ export type MonitorFromWebviewMessage =
   // 実行ログの行の中のレポートのパス(reportLinked で付けたリンク)を押した。拡張は自分が受け取ったレポートだけ開く
   // (runLaneModel.ts isKnownReportPath)
   | { readonly type: "openReport"; readonly path: string }
+  // 同じメニューの「テストコードを表示」。file / line は行を出したステップの位置(送り手: deviceTiles.js・lineSource.js)。
+  // 拡張は自分が受け取った位置だけ開く(runLaneModel.ts isKnownLaneSource)
+  | { readonly type: "openSource"; readonly file: string; readonly line: number }
   // エラーバナーの「コピー」: text をホスト側で vscode.env.clipboard へ書く(webview の
   // navigator.clipboard はフォーカス条件で失敗しうる)。対向: deviceTiles.js showBanner
   | { readonly type: "copyText"; readonly text: string }
@@ -1094,6 +1097,8 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       );
     case "openReport":
       return typeof value.path === "string" && value.path !== "";
+    case "openSource":
+      return typeof value.file === "string" && value.file !== "" && typeof value.line === "number" && Number.isInteger(value.line) && value.line > 0;
     case "openRunLog":
       return Array.isArray(value.laneIds) && value.laneIds.every((id) => typeof id === "string");
     case "deviceUpCancel":

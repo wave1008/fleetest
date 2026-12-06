@@ -11,6 +11,7 @@
 // gridLiveAction 経由で起こる。
 // 絵はモニター自身の配信なので、host の snapshot の image は使わず screen と elements だけ採る。
 
+import { setLineSource } from './lineSource.js';
 import { MAX_LANE_LINES } from '../../runLaneModel';
 import { linkifyReportPath, listenReportLinks } from './reportLink.js';
 import { BOXES_SETTLE_CAP_MS, SETTLE_REFRESH_MS } from './liveConstants.js';
@@ -288,10 +289,11 @@ export function initGridRunLog(deps) {
 }
 listenReportLinks(runLogList);
 
-function appendRunLogRow(text) {
+function appendRunLogRow(text, source) {
   const line = document.createElement('div');
   line.className = 'lane-line';
   line.textContent = text;
+  setLineSource(line, source);
   runLogList.appendChild(line);
 }
 
@@ -304,7 +306,7 @@ function syncRunLogEmpty() {
 function reloadRunLog() {
   runLogList.replaceChildren();
   if (target) {
-    for (const text of linesOf(target.id)) { appendRunLogRow(text); }
+    for (const { text, source } of linesOf(target.id)) { appendRunLogRow(text, source); }
     for (const path of reportPathsOf(target.id)) { linkifyReportPath(runLogList, path); }
   }
   runLogAtBottom = true;
@@ -313,10 +315,10 @@ function reloadRunLog() {
 }
 
 /** レーンに1行足された(laneLog.js の appendLaneLine)。上限はレーンと同じ MAX_LANE_LINES */
-export function noteRunLogLine(id, text) {
+export function noteRunLogLine(id, text, source) {
   if (!target || target.id !== id) { return; }
   const wasAtBottom = runLogAtBottom;
-  appendRunLogRow(text);
+  appendRunLogRow(text, source);
   while (runLogList.childElementCount > MAX_LANE_LINES) { runLogList.firstChild.remove(); }
   syncRunLogEmpty();
   if (wasAtBottom) { followRunLogTail(); }
