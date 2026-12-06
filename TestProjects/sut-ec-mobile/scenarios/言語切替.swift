@@ -15,18 +15,35 @@ class 言語を切り替えられること {
     // 状態の正規化(各 @Test の前に毎回実行される)。launchApp は直前画面から再開するため、
     // 既知の開始点へ揃えてからテスト本体を走らせる
     func beforeEach() {
+        // アプリを起動する
         launchApp()
-        // 押し込み画面から再開した場合に戻す(id なので言語非依存)
-        ifCanSelect("#btn_back") { tap("#btn_back") }
+        // 戻るボタンがあればタップする(前回の続きの画面から始まった場合に戻すため)
+        ifCanSelect("#btn_back") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // アカウントタブをタップする
         tap("#tab_account")
     }
 
     // 失敗後でも必ず日本語へ戻す(afterEach は失敗後でも実行される)。ボタンは id 指定なので
     // English のままでも押せる。既に日本語なら押しても無害(トグルではなく選択)
     func afterEach() {
-        ifCanSelect("#btn_back") { tap("#btn_back") }
-        ifCanSelect("#tab_account") { tap("#tab_account") }
-        ifCanSelect("#btn_toggle_language_ja", waitSeconds: 1) { tap("#btn_toggle_language_ja") }
+        // 戻るボタンがあればタップする
+        ifCanSelect("#btn_back") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // アカウントタブがあればタップする
+        ifCanSelect("#tab_account") {
+            // アカウントタブをタップする
+            tap("#tab_account")
+        }
+        // 「日本語」ボタンがあればタップする(日本語へ戻す)
+        ifCanSelect("#btn_toggle_language_ja", waitSeconds: 1) {
+            // 「日本語」ボタンをタップする
+            tap("#btn_toggle_language_ja")
+        }
     }
 
     @Test("日本語とEnglishを切り替えられる")
@@ -34,26 +51,34 @@ class 言語を切り替えられること {
         scenario {
             scene(1, "アカウントを開き日本語に初期化") {
                 action {
-                    // 前回残留が English でも日本語へ正規化(既に日本語なら無害)
+                    // 「日本語」ボタンをタップする(前回の English が残っていても日本語にそろえる)
                     tap("#btn_toggle_language_ja")
                 }.expectation {
+                    // 「アカウント」と表示されていること
                     exist("アカウント")
+                    // 「ログイン / 登録」と表示されていること
                     exist("ログイン / 登録")
                 }
             }
             scene(2, "Englishに切り替える") {
                 action {
+                    // 「English」ボタンをタップする
                     tap("#btn_toggle_language_en")
                 }.expectation {
+                    // 「Account」と表示されていること
                     exist("Account")
-                    exist("Log in / Sign up")  // UI が英語化した
+                    // 「Log in / Sign up」と表示されていること(画面が英語になった)
+                    exist("Log in / Sign up")
                 }
             }
             scene(3, "後処理: 日本語に戻す") {
                 action {
+                    // 「日本語」ボタンをタップする
                     tap("#btn_toggle_language_ja")
                 }.expectation {
+                    // 「アカウント」と表示されていること
                     exist("アカウント")
+                    // 「ログイン / 登録」と表示されていること
                     exist("ログイン / 登録")
                 }
             }

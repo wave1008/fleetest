@@ -13,20 +13,34 @@ class 数量を指定してカートに追加できること {
     // launchApp は直前画面から再開する。各 @Test の前に毎回実行され、
     // 以降の正規化・初期化は各シナリオの scene 1 が担う
     func beforeEach() {
+        // アプリを起動する
         launchApp()
     }
 
     /// 対象商品(fashion_5)の行を削除して空にする(初期化)。各行の削除ボタンは id=btn_remove_<productId> で一意。
     /// 空カートなら空振りして無害。本スイートはこの1商品のみ扱う。
     private func emptyCart() {
-        ifCanSelect("#btn_remove_fashion_5", waitSeconds: 1) { tap("#btn_remove_fashion_5") }
+        // 商品の「削除」ボタンがあればタップする(カートが空でなければ)
+        ifCanSelect("#btn_remove_fashion_5", waitSeconds: 1) {
+            // 商品の「削除」ボタンをタップする
+            tap("#btn_remove_fashion_5")
+        }
     }
 
     // カートは実行を跨いで累積する。緑経路の後処理 scene に加えて afterEach でも空へ戻す —
     // 失敗はシナリオ全体を中断するので、後処理 scene は失敗時に実行されない
     func afterEach() {
-        ifCanSelect("#btn_back") { tap("#btn_back") }
-        ifCanSelect("#tab_cart") { tap("#tab_cart") }
+        // 戻るボタンがあればタップする
+        ifCanSelect("#btn_back") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // カートタブがあればタップする
+        ifCanSelect("#tab_cart") {
+            // カートタブをタップする
+            tap("#tab_cart")
+        }
+        // カートを空にする
         emptyCart()
     }
 
@@ -35,29 +49,42 @@ class 数量を指定してカートに追加できること {
         scenario {
             scene(1, "初期化: カートを空にする") {
                 action {
+                    // カートタブをタップする
                     tap("#tab_cart")
+                    // カートを空にする
                     emptyCart()
                 }.expectation {
+                    // 「カートは空です」と表示されていること
                     exist("カートは空です")
                 }
             }
             scene(2, "詳細で数量を3にしてカートに追加する") {
                 action {
+                    // ホームタブをタップする
                     tap("#tab_home")
-                    tap("#product_card_fashion_5", waitSeconds: 5)  // ホームおすすめは非同期ロード(Android cold で既定0.7sは空振り)
-                    tap("#btn_qty_increment")  // 1 → 2
-                    tap("#btn_qty_increment")  // 2 → 3
+                    // おすすめの「ミニマルデザイン腕時計」の商品カードをタップする(おすすめの読み込みを5秒まで待つ)
+                    tap("#product_card_fashion_5", waitSeconds: 5)
+                    // 「数量を増やす」ボタン(＋)をタップする(1から2へ)
+                    tap("#btn_qty_increment")
+                    // 「数量を増やす」ボタン(＋)をタップする(2から3へ)
+                    tap("#btn_qty_increment")
+                    // 「カートに追加」ボタンをタップする
                     tap("#btn_add_to_cart")
+                    // 右上のカートのアイコンをタップする
                     tap("#btn_open_cart")
                 }.expectation {
+                    // 「合計」が表示されていること
                     exist("合計")
-                    exist("¥54,000")  // ¥18,000 × 3(空に初期化したのでこの額=数量反映の証拠)
+                    // 「¥54,000」が表示されていること(¥18,000 × 3。カートを空にしてあるので数量が反映された証拠)
+                    exist("¥54,000")
                 }
             }
             scene(3, "後処理: カートを空に戻す") {
                 action {
-                    tap("#btn_remove_fashion_5")  // 行ごとに id=btn_remove_<productId>
+                    // 商品の「削除」ボタンをタップする
+                    tap("#btn_remove_fashion_5")
                 }.expectation {
+                    // 「カートは空です」と表示されていること
                     exist("カートは空です")
                 }
             }

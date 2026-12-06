@@ -24,15 +24,26 @@ class ログイン失敗が表示されること {
     // どちらか欠けると、ログイン残留状態で ifCanSelect が #btn_logout を見逃し、
     // ログインしたまま本体へ進んで #btn_login の解決失敗で落ちる(決定的に再現)
     func beforeEach() {
+        // アプリを起動する
         launchApp()
-        ifCanSelect("#btn_back") { tap("#btn_back") }
+        // 戻るボタンがあればタップする
+        ifCanSelect("#btn_back") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // アカウントタブをタップする
         tap("#tab_account")
+        // 「UIベンチマーク」が表示されるまで待つ(タブ切替直後は前の画面のままのため)
         waitForDisplay("#btn_benchmark")
+        // 読み込み中の表示が消えるまで待つ(セッション復元中はログイン/ログアウトどちらも出ないため)
         waitForClose("#account_loading")
-        // 4.7インチ実機ではアカウント画面の下端が下部タブバーに潜る(D-02)。末尾まで送ってから
-        // 押さないと、タップがタブ「カート」に当たりログアウトできない
+        /* 4.7インチ実機ではアカウント画面の下端が下部タブバーに潜る(D-02)。末尾まで送ってから
+           押さないと、タップがタブ「カート」に当たりログアウトできない */
+        // 「ログアウト」ボタンがあれば(ログイン済みなら)ログアウトする
         ifCanSelect("#btn_logout") {
+            // 画面の末尾までスクロールする(下部タブバーに隠れないようにするため)
             scrollToBottom()
+            // 「ログアウト」ボタンをタップする
             tap("#btn_logout")
         }
     }
@@ -42,22 +53,31 @@ class ログイン失敗が表示されること {
         scenario {
             scene(1, "ログイン画面を開く") {
                 action {
-                    tap("#btn_login", waitSeconds: 5)  // アカウントの「ログイン / 登録」。セッション判定は非同期のため待つ
+                    // アカウント画面の「ログイン / 登録」ボタンをタップする(セッション判定が非同期なので5秒まで待つ)
+                    tap("#btn_login", waitSeconds: 5)
                 }.expectation {
+                    // 「メールアドレス」欄が表示されていること
                     exist("#field_email")
+                    // 「アカウントを作成」ボタンが表示されていること
                     exist("#btn_goto_signup")
                 }
             }
             scene(2, "誤った資格情報でエラーが出る") {
                 action {
-                    // Compose 入力欄はフォーカスして input connection が張られるまで ACTION_SET_TEXT を
-                    // 受け付けず 500 になる(Android inapp)。tap で先にフォーカスしてから type する
+                    /* Compose 入力欄はフォーカスして input connection が張られるまで ACTION_SET_TEXT を
+                       受け付けず 500 になる(Android inapp)。tap で先にフォーカスしてから type する */
+                    // 「メールアドレス」欄をタップする(先にフォーカスしないと Android で入力が通らないため)
                     tap("#field_email")
+                    // 「メールアドレス」欄に誤ったメールアドレスを入力する
                     type("#field_email", "nouser@example.com")
+                    // 「パスワード」欄をタップする
                     tap("#field_password")
+                    // 「パスワード」欄に誤ったパスワードを入力する
                     type("#field_password", "wrongpass123")
-                    tap("#btn_login")  // ログイン画面の送信ボタン(同 id・画面が別なので一意)
+                    // ログイン画面の「ログイン」ボタンをタップする
+                    tap("#btn_login")
                 }.expectation {
+                    // 「ログインに失敗しました」と表示されていること
                     exist("ログインに失敗しました")
                 }
             }

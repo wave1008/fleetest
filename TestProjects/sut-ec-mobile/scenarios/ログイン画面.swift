@@ -15,17 +15,29 @@ class ログイン画面を開けること {
     // ログアウト状態が前提: 前のシナリオのセッションが残っているとアカウント画面がプロフィール
     // 表示になり #btn_login が存在しない(ログイン失敗.swift と同じ理由)
     func beforeEach() {
+        // アプリを起動する
         launchApp()
-        // 押し込み画面から再開した場合に一覧へ正規化(タブ根なら無害)
-        ifCanSelect("#btn_back") { tap("#btn_back") }
+        // 戻るボタンがあればタップする(前回の続きの画面から始まった場合に戻すため)
+        ifCanSelect("#btn_back") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // アカウントタブをタップする
         tap("#tab_account")
-        // 待ち2つの理由と実害は ログイン失敗.swift の beforeEach を参照
+
+        /* 待ち2つの理由と実害は ログイン失敗.swift の beforeEach を参照 */
+        // 「UIベンチマーク」が表示されるまで待つ
         waitForDisplay("#btn_benchmark")
+        // アカウント画面の読み込み表示が消えるまで待つ
         waitForClose("#account_loading")
-        // 4.7インチ実機ではアカウント画面の下端が下部タブバーに潜る(D-02)。末尾まで送ってから
-        // 押さないと、タップがタブ「カート」に当たりログアウトできない
+
+        /* 4.7インチ実機ではアカウント画面の下端が下部タブバーに潜る(D-02)。末尾まで送ってから
+           押さないと、タップがタブ「カート」に当たりログアウトできない */
+        // 「ログアウト」ボタンがあれば、画面の末尾までスクロールしてタップする
         ifCanSelect("#btn_logout") {
+            // 画面の末尾までスクロールする
             scrollToBottom()
+            // 「ログアウト」ボタンをタップする
             tap("#btn_logout")
         }
     }
@@ -35,12 +47,17 @@ class ログイン画面を開けること {
         scenario {
             scene(1, "アカウントからログイン画面を開く") {
                 action {
-                    tap("#btn_login", waitSeconds: 5)  // アカウントの「ログイン / 登録」。セッション判定は非同期のため待つ
+                    // アカウントの「ログイン / 登録」ボタンをタップする(セッション判定は非同期のため5秒待って探す)
+                    tap("#btn_login", waitSeconds: 5)
                 }.expectation {
-                    exist("#field_email")       // メール欄
-                    exist("#field_password")    // パスワード欄
-                    exist("#btn_login")         // ログイン画面の送信ボタン(同 id・画面が別なので一意)
-                    exist("#btn_goto_signup")   // アカウント作成へ
+                    // 「メールアドレス」欄が表示されていること
+                    exist("#field_email")
+                    // 「パスワード」欄が表示されていること
+                    exist("#field_password")
+                    // ログイン画面の「ログイン」ボタンが表示されていること
+                    exist("#btn_login")
+                    // 「アカウントを作成」ボタンが表示されていること
+                    exist("#btn_goto_signup")
                 }
             }
         }

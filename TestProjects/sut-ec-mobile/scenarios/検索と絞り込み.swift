@@ -15,8 +15,11 @@ class 検索で絞り込めること {
     // 状態の正規化(各 @Test の前に毎回実行される)。launchApp は直前画面から再開するため、
     // 既知の開始点へ揃えてからテスト本体を走らせる
     func beforeEach() {
+        // アプリを起動する
         launchApp()
-        // launchApp は直前画面から再開するため、ホーム経由で検索ランディングへ正規化する
+
+        /* launchApp は直前画面から再開するため、ホーム経由で検索ランディングへ正規化する */
+        // ホームタブをタップする
         tap("#tab_home")
     }
 
@@ -25,23 +28,29 @@ class 検索で絞り込めること {
         scenario {
             scene(1, "検索ランディングを開く") {
                 action {
+                    // 検索タブをタップする
                     tap("#tab_search")
                 }.expectation {
+                    // 「カテゴリから探す」と表示されていること
                     exist("カテゴリから探す")
                 }
             }
             scene(2, "ファッションで絞り込む") {
                 action {
-                    tap("#chip_category_fashion")  // 上部カテゴリチップ(id 指定)
+                    // 上部カテゴリチップの「ファッション」をタップする
+                    tap("#chip_category_fashion")
                 }.expectation {
-                    exist("メンズ デニムジャケット")  // ファッションの商品が出る
+                    // ファッションの商品「メンズ デニムジャケット」が表示されていること
+                    exist("メンズ デニムジャケット")
                 }
             }
             scene(3, "家電・電化製品に切り替えると結果が変わる") {
                 action {
+                    // 上部カテゴリチップの「家電・電化製品」をタップする
                     tap("#chip_category_electronics")
                 }.expectation {
-                    exist("ワイヤレスイヤホン Pro")  // 電化製品の商品に切り替わる
+                    // 電化製品の商品「ワイヤレスイヤホン Pro」に切り替わって表示されていること
+                    exist("ワイヤレスイヤホン Pro")
                 }
             }
         }

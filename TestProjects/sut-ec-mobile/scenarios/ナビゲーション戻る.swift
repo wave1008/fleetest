@@ -11,6 +11,7 @@ class 詳細から戻れること {
     // launchApp は直前画面から再開する。各 @Test の前に毎回実行され、
     // 以降の正規化・初期化は各シナリオの scene 1 が担う
     func beforeEach() {
+        // アプリを起動する
         launchApp()
     }
 
@@ -19,19 +20,28 @@ class 詳細から戻れること {
         scenario {
             scene(1, "ホームから商品詳細へ") {
                 action {
+                    // ホームタブをタップする
                     tap("#tab_home")
-                    tap("#product_card_fashion_5", waitSeconds: 5)  // ホームおすすめは非同期ロード(Android cold で既定0.7sは空振り)
+
+                    /* ホームおすすめは非同期ロード(Android cold で既定0.7sは空振り) */
+                    // おすすめの「ミニマルデザイン腕時計」の商品カードをタップする(おすすめの読み込みを5秒まで待つ)
+                    tap("#product_card_fashion_5", waitSeconds: 5)
                 }.expectation {
-                    exist("#btn_back")        // 詳細の戻るボタン
+                    // 商品詳細の戻るボタンが表示されていること
+                    exist("#btn_back")
+                    // 「カートに追加」ボタンが表示されていること
                     exist("#btn_add_to_cart")
                 }
             }
             scene(2, "戻るでホームへ復帰") {
                 action {
+                    // 戻るボタンをタップする
                     tap("#btn_back")
                 }.expectation {
+                    // 「SUT Store」と表示されていること
                     exist("SUT Store")
-                    exist("#tab_home")  // 下タブが再表示
+                    // 下のホームタブが再表示されていること
+                    exist("#tab_home")
                 }
             }
         }

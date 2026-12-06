@@ -22,17 +22,30 @@ class UIベンチマークの密度チップが正しいこと {
     // 状態の正規化(各 @Test の前に毎回実行される)。launchApp は直前画面から再開するため、
     // 既知の開始点へ揃えてからテスト本体を走らせる
     func beforeEach() {
+        // アプリを起動する
         launchApp()
-        // launchApp が benchmark/day 画面から再開する場合に備え、タブが見える状態へ正規化。
-        // Scaffold ルート testTag は AX に出ないため leaf 要素で在圏判定する。
-        ifCanSelect("#slot_00") { tap("#btn_back") }              // 日詳細に居たら戻る
-        ifCanSelect("#benchmark_cell_count") { tap("#btn_back") } // カレンダーに居たら戻る
+        /* launchApp が benchmark/day 画面から再開する場合に備え、タブが見える状態へ正規化。
+           Scaffold ルート testTag は AX に出ないため leaf 要素で在圏判定する。 */
+        // 日詳細の時間枠が表示されていれば、戻るボタンをタップする(日詳細から始まった場合)
+        ifCanSelect("#slot_00") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // セル数が表示されていれば、戻るボタンをタップする(カレンダーから始まった場合)
+        ifCanSelect("#benchmark_cell_count") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
     }
 
     // 年数は rememberSaveable で保持される。緑経路は scene 6 が 3年へ戻すが、失敗は
     // シナリオ全体を中断して scene 6 に届かないため、カレンダーに居る失敗時はここで戻す
     func afterEach() {
-        ifCanSelect("#chip_years_3", waitSeconds: 1) { tap("#chip_years_3") }
+        // 年数チップ「3」があればタップする(3年に戻す)
+        ifCanSelect("#chip_years_3", waitSeconds: 1) {
+            // 年数チップ「3」をタップする
+            tap("#chip_years_3")
+        }
     }
 
     @Test("全4プリセットでセル数(総日数)が正しい")
@@ -40,46 +53,61 @@ class UIベンチマークの密度チップが正しいこと {
         scenario {
             scene(1, "アカウント → UIベンチマーク到達") {
                 action {
+                    // アカウントタブをタップする
                     tap("#tab_account")
+                    // 「UIベンチマーク」をタップする
                     tap("#btn_benchmark")
                 }.expectation {
+                    // セル数が表示されていること
                     exist("#benchmark_cell_count")
+                    // 年数チップ「3」が表示されていること
                     exist("#chip_years_3")
                 }
             }
             scene(2, "1年 → 366セル") {
                 action {
+                    // 年数チップ「1」をタップする
                     tap("#chip_years_1")
                 }.expectation {
+                    // セル数が「セル数: 366」であること
                     select("#benchmark_cell_count").textIs("セル数: 366")
                 }
             }
             scene(3, "3年 → 1096セル") {
                 action {
+                    // 年数チップ「3」をタップする
                     tap("#chip_years_3")
                 }.expectation {
+                    // セル数が「セル数: 1096」であること
                     select("#benchmark_cell_count").textIs("セル数: 1096")
                 }
             }
             scene(4, "6年 → 2192セル") {
                 action {
+                    // 年数チップ「6」をタップする
                     tap("#chip_years_6")
                 }.expectation {
+                    // セル数が「セル数: 2192」であること
                     select("#benchmark_cell_count").textIs("セル数: 2192")
                 }
             }
             scene(5, "12年 → 4383セル(最大密度)") {
                 action {
+                    // 年数チップ「12」をタップする
                     tap("#chip_years_12")
                 }.expectation {
+                    // セル数が「セル数: 4383」であること
                     select("#benchmark_cell_count").textIs("セル数: 4383")
                 }
             }
             scene(6, "後処理: 既定の3年へ戻す") {
                 // rememberSaveable で年数が保持されるため、他シナリオへ 12年を残さない。
+
                 action {
+                    // 年数チップ「3」をタップする
                     tap("#chip_years_3")
                 }.expectation {
+                    // セル数が「セル数: 1096」であること
                     select("#benchmark_cell_count").textIs("セル数: 1096")
                 }
             }

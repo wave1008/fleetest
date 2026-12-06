@@ -22,6 +22,7 @@ class UIベンチマークを操作できること {
     // launchApp は直前画面から再開する。各 @Test の前に毎回実行され、
     // 以降の正規化・初期化は各シナリオの scene 1 が担う
     func beforeEach() {
+        // アプリを起動する
         launchApp()
     }
 
@@ -30,29 +31,39 @@ class UIベンチマークを操作できること {
         scenario {
             scene(1, "アカウント → UIベンチマーク到達・3年に初期化") {
                 action {
+                    // アカウントタブをタップする
                     tap("#tab_account")
+                    // 「UIベンチマーク」をタップする
                     tap("#btn_benchmark")
-                    // 直前の実行が別年数で残っていても 3年へ初期化する(resume 時の偽の成功の回避)。
+                    // 年数チップ「3」をタップする(直前の実行が別の年数で残っていても3年へそろえる)
                     tap("#chip_years_3")
                 }.expectation {
-                    select("#benchmark_cell_count").textIs("セル数: 1096")  // 3年ぶんの総日数
+                    // セル数が「セル数: 1096」であること(3年ぶんの総日数)
+                    select("#benchmark_cell_count").textIs("セル数: 1096")
+                    // 年数チップ「3」が表示されていること
                     exist("#chip_years_3")
                 }
             }
             scene(2, "日セルタップで日詳細へ遷移") {
                 action {
-                    // 初期ビューポート内の 1月中旬セル。どの日に着弾しても日詳細へ遷移する。
+                    /* 初期ビューポート内の 1月中旬セル。どの日に着弾しても日詳細へ遷移する。 */
+                    // 1月中旬の日付セルをタップする(10秒まで待つ)
                     tap("#day_2020_01_15", waitSeconds: 10)
                 }.expectation {
-                    exist("#slot_00", waitSeconds: 10)  // 日詳細固有の 0時スロット = 遷移成立の証跡
-                    exist("#btn_back")              // 小ツリーの詳細画面なら btn_back は確実に取れる
+                    // 日詳細の0時のスロットが表示されていること(日詳細へ遷移した証拠。10秒まで待つ)
+                    exist("#slot_00", waitSeconds: 10)
+                    // 戻るボタンが表示されていること
+                    exist("#btn_back")
                 }
             }
             scene(3, "戻るでカレンダーへ復帰") {
                 action {
+                    // 戻るボタンをタップする
                     tap("#btn_back")
                 }.expectation {
+                    // セル数が「セル数: 1096」であること
                     select("#benchmark_cell_count").textIs("セル数: 1096")
+                    // 年数チップ「3」が表示されていること
                     exist("#chip_years_3")
                 }
             }

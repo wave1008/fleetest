@@ -12,15 +12,26 @@ class サインアップ入力バリデーションが働くこと {
 
     // ログアウト状態が前提。待ち2つの理由と実害は ログイン失敗.swift の beforeEach を参照
     func beforeEach() {
+        // アプリを起動する
         launchApp()
-        ifCanSelect("#btn_back") { tap("#btn_back") }
+        // 戻るボタンがあればタップする
+        ifCanSelect("#btn_back") {
+            // 戻るボタンをタップする
+            tap("#btn_back")
+        }
+        // アカウントタブをタップする
         tap("#tab_account")
+        // 「UIベンチマーク」が表示されるまで待つ
         waitForDisplay("#btn_benchmark")
+        // アカウントの読み込み表示が消えるまで待つ
         waitForClose("#account_loading")
-        // 4.7インチ実機ではアカウント画面の下端が下部タブバーに潜る(D-02)。末尾まで送ってから
-        // 押さないと、タップがタブ「カート」に当たりログアウトできない
+        /* 4.7インチ実機ではアカウント画面の下端が下部タブバーに潜る(D-02)。末尾まで送ってから
+           押さないと、タップがタブ「カート」に当たりログアウトできない */
+        // 「ログアウト」ボタンがあれば、画面の末尾まで送ってタップする
         ifCanSelect("#btn_logout") {
+            // 画面の末尾までスクロールする
             scrollToBottom()
+            // 「ログアウト」ボタンをタップする
             tap("#btn_logout")
         }
     }
@@ -30,18 +41,25 @@ class サインアップ入力バリデーションが働くこと {
         scenario {
             scene(1, "サインアップ画面を開く") {
                 action {
-                    tap("#btn_login", waitSeconds: 5)  // セッション判定は非同期。logged-out で出るまで待つ
+                    // 「ログイン / 登録」ボタンをタップする(セッション判定は非同期なので、ログアウト状態で出るまで5秒まで待つ)
+                    tap("#btn_login", waitSeconds: 5)
+                    // 「アカウントを作成」ボタンをタップする
                     tap("#btn_goto_signup")
                 }.expectation {
+                    // 「お名前」欄が表示されていること
                     exist("#field_name")
+                    // 「登録」ボタンが表示されていること
                     exist("#btn_signup")
                 }
             }
             scene(2, "全欄空のまま登録すると弾かれる") {
                 action {
-                    tap("#btn_signup")  // 何も入力せず登録(バリデーションで失敗・アカウント未作成)
+                    // 「登録」ボタンをタップする(何も入力しない。バリデーションで失敗しアカウントは作られない)
+                    tap("#btn_signup")
                 }.expectation {
-                    exist("#field_name")  // サインアップ画面に留まる=登録されていない
+                    // 「お名前」欄が表示されていること(サインアップ画面に留まる=登録されていない)
+                    exist("#field_name")
+                    // 「登録」ボタンが表示されていること
                     exist("#btn_signup")
                 }
             }
