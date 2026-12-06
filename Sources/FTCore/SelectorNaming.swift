@@ -71,7 +71,8 @@ public struct SelectorNaming {
             if let id = e.identifier, !id.isEmpty { ids[id, default: 0] += 1 }
             let label = SnapshotRenderer.displayText(e.label ?? "")
             if !label.isEmpty {
-                labels[label, default: 0] += 1
+                // 素のラベルは画像に当たらない(DR-270)ので、素の形の一意性にも画像を数えない(数えると文字に `.staticText&&…` を勧め続ける)
+                if e.type != LocatorResolver.imageType { labels[label, default: 0] += 1 }
                 typeLabels[Self.typeLabelKey(e.type, label), default: 0] += 1
             }
         }
@@ -98,7 +99,7 @@ public struct SelectorNaming {
         var plain = 0, typed = 0
         for e in LocatorResolver.scopeDescendants(of: scope, in: snapshot.elements)
         where SnapshotRenderer.displayText(e.label ?? "") == label {
-            plain += 1
+            if e.type != LocatorResolver.imageType { plain += 1 }
             if e.type == element.type { typed += 1 }
         }
         return (plain, typed)
@@ -389,8 +390,13 @@ public struct SelectorNaming {
         }
         let label = SnapshotRenderer.displayText(element.label ?? "")
         guard !label.isEmpty, label.count <= SnapshotRenderer.labelDisplayLimit,
-              labelCounts[label] == 1, !label.contains(":"), !Self.needsEscaping(label) else { return nil }
-        return label
+              !label.contains(":"), !Self.needsEscaping(label) else { return nil }
+        // 画像は素のラベルで指せない(DR-270。同じラベルの文字が1つあると、その文字を名指すことになる)ので、
+        // 型込みで1つに決まるときだけ `<.image&&ラベル>` で囲んで基準にする(囲みは基準の範囲を区切る記法 = FTSelector)
+        if element.type == LocatorResolver.imageType {
+            return typeLabelCounts[Self.typeLabelKey(element.type, label)] == 1 ? "<.image&&\(label)>" : nil
+        }
+        return labelCounts[label] == 1 ? label : nil
     }
 }
 

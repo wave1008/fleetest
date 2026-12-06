@@ -865,6 +865,9 @@ extension MCPServer {
         if let hint = LocatorResolver.idWrittenAsLabelHint(for: locator, in: snapshot.elements) {
             parts.append(" \(hint).")
         }
+        if let hint = LocatorResolver.imageLabelHint(for: locator, in: snapshot.elements) {
+            parts.append(" \(hint.prefix(1).uppercased())\(hint.dropFirst()).")
+        }
         if let hint = partialMatchFormHint(locator, in: snapshot.elements) {
             parts.append(hint)
         }

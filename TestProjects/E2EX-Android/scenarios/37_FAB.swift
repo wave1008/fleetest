@@ -29,13 +29,13 @@ class FABと下のバーを操作できること {
             scene(3, "バーの操作(#id とラベル)") {
                 action {
                     // FAB の切り欠きのぶん幅が足りず、BottomAppBar の2項目は「その他のオプション」へ畳まれる
-                    // (畳まれた行は ListPopupWindow の無名の行 = ラベルで指す)
-                    tap("その他のオプション")
+                    // (畳まれた行は ListPopupWindow の無名の行 = ラベルで指す)。︙ は ImageView = 型 image で、型を書かないラベルは画像に当たらない(DR-270)
+                    tap(".image&&その他のオプション")
                     tap("検索")
                 }.expectation {
                     select("#txt_fab_result").textIs("fab=search")
                 }.action {
-                    tap("その他のオプション")
+                    tap(".image&&その他のオプション")
                     tap("共有")
                 }.expectation {
                     select("#txt_fab_result").textIs("fab=share")

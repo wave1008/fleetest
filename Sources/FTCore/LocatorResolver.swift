@@ -232,6 +232,31 @@ public enum LocatorResolver {
     /// 呼び手(matchDetailed)が基準を決めてから辿る。
     public static func candidates(_ locator: FlowLocator, elements: [ElementInfo],
                                   inferring: Bool = ContainerGeometry.containerInferenceEnabled) -> [ElementInfo]? {
+        candidates(locator, elements: elements, inferring: inferring, excludesImagesForLabel: true)
+    }
+
+    /// ホスト側の画像の型名(ブリッジの `Image` を小文字化したもの。iOS・Android・WebView の DOM で共通)
+    public static let imageType = "image"
+
+    /// 型を書かずにラベル(`text` 系)で指した節か = 画像を候補から外す節か(DR-270)
+    public static func labelSkipsImages(_ locator: FlowLocator) -> Bool {
+        locator.label != nil && locator.type == nil
+    }
+
+    /// ラベルで指して見つからず、**外した画像なら一致する**ときの書き方の案内(DR-270)。DSL と MCP が共有する
+    public static func imageLabelHint(for locator: FlowLocator, in elements: [ElementInfo]) -> String? {
+        // 画像を外した形で何かに当たるなら、外れた理由は画像ではない(序数・相対・スコープ)ので言わない
+        guard labelSkipsImages(locator), let label = locator.label,
+              candidates(locator, elements: elements)?.isEmpty != false else { return nil }
+        var typed = locator
+        typed.type = imageType
+        guard candidates(typed, elements: elements)?.isEmpty == false else { return nil }
+        return "only an image has this label, and a label without a type does not match images"
+            + " — to tap or check the image, write \".image&&\(label)\""
+    }
+
+    private static func candidates(_ locator: FlowLocator, elements: [ElementInfo], inferring: Bool,
+                                   excludesImagesForLabel: Bool) -> [ElementInfo]? {
         guard var pool = scopedPool(locator.scope, elements: elements) else { return [] }
         if locator.hasNoFilter, locator.scope?.isEmpty ?? true { return nil }
         // 素の文字列は**完全一致**。部分一致は `*x*` 等で明示したときだけ
@@ -258,6 +283,13 @@ public enum LocatorResolver {
             pool = byIdentifier.isEmpty ? pool.filter { mode.matches($0.placeholder, id) } : byIdentifier
         }
         narrow(locator.label, locator.labelMatch) { $0.label }
+        // **型を書かないラベル指定は画像に当てない**(DR-270。画像のラベルは読み上げ用で画面に文字として出ず、
+        // 同じ名前の文字より木で先に来ると商品画像を押していた)。画像しか持たないラベル(Android の ︙ = ImageView)も外す
+        // = `.image&&…` と書く(見つからない文言は imageLabelHint が言う)。否定フィルタの内側では外さない
+        // (`.image&&!X` の除外集合から画像が消えて除外が効かなくなる)
+        if excludesImagesForLabel, Self.labelSkipsImages(locator) {
+            pool = pool.filter { $0.type != Self.imageType }
+        }
         narrow(locator.value, locator.valueMatch) { $0.value }
         narrow(locator.placeholder, locator.placeholderMatch) { $0.placeholder }
         // `checked=false` は「オフ、または状態を持たない要素」(indeterminate は含めない)。判定は CheckStateReading
@@ -268,7 +300,8 @@ public enum LocatorResolver {
         // 除外条件(`text!=キャンセル`)は**肯定フィルタで絞ったあと**に引く。
         // 否定だけの節は上の hasNoFilter で既に nil を返しているので、ここには来ない
         for exclusion in locator.not ?? [] {
-            let excluded = Set(candidates(exclusion, elements: pool, inferring: inferring)?.map(\.ref) ?? [])
+            let excluded = Set(candidates(exclusion, elements: pool, inferring: inferring,
+                                          excludesImagesForLabel: false)?.map(\.ref) ?? [])
             if excluded.isEmpty { continue }
             pool = pool.filter { !excluded.contains($0.ref) }
         }
@@ -421,6 +454,7 @@ public enum LocatorResolver {
         }
         if let hint = partialMatchHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = idWrittenAsLabelHint(for: locator, in: elements) { hints.append(hint) }
+        if let hint = imageLabelHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = splitTextHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = clampedStackHint(for: locator, in: elements) { hints.append(hint) }
         // 候補の区切りが " / " なので、ヒント同士は別の記号で割る(読み手が機械でも人でも混ざらない)

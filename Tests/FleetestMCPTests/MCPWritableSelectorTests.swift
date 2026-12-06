@@ -268,6 +268,44 @@ final class MCPWritableSelectorTests: XCTestCase {
         XCTAssertTrue(note.contains("[2] #route_tab"), note)
     }
 
+    /// 素のラベルは画像に当たらない(DR-270)ので、画像と文字が同じラベルでも「素のラベルで1つに決まらない」とは言わない
+    /// (言うと `.staticText&&…` の回避策へ読み手を戻す)。文字が2つあれば従来どおり言う
+    func testAmbiguousNoteDoesNotCountImages() throws {
+        let shared = snapshot([element(1, type: "image", label: "腕時計", y: 10),
+                               element(2, type: "staticText", label: "腕時計", y: 60)])
+        XCTAssertEqual(MCPServer.ambiguousLabelsNote(shared), "")
+        let twoTexts = snapshot([element(1, type: "image", label: "腕時計", y: 10),
+                                 element(2, type: "staticText", label: "腕時計", y: 60),
+                                 element(3, type: "staticText", label: "腕時計", y: 110)])
+        XCTAssertTrue(MCPServer.ambiguousLabelsNote(twoTexts).contains("\"腕時計\""))
+        // 画像だけの組は残す(素のラベルは1つも選べず、`.image&&…` も2件に当たる)
+        let twoImages = snapshot([element(1, type: "image", id: "zoom_a", label: "Zoom", y: 10),
+                                  element(2, type: "image", id: "zoom_b", label: "Zoom", y: 60)])
+        let note = MCPServer.ambiguousLabelsNote(twoImages)
+        XCTAssertTrue(note.contains("#zoom_a") && note.contains("#zoom_b"), note)
+    }
+
+    /// 行の「×N」(同じ id の件数)を省くのはラベルだけで指せる行だけ。画像はラベルだけでは指せないので省かない
+    func testRenderKeepsSharedIDCountOnImageRows() throws {
+        // 画像だけのラベル(数えると1)と、同じラベルの文字が1つある画像(数えると文字の1)の両方
+        let snap = snapshot([element(1, type: "image", id: "thumb", label: "腕時計", y: 10),
+                             element(2, type: "image", id: "thumb", label: "時計", y: 60),
+                             element(3, type: "staticText", label: "時計", y: 110)])
+        let rows = SnapshotRenderer.render(snap).split(separator: "\n").filter { $0.contains("image") }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows.allSatisfy { $0.contains("×2") }, rows.joined(separator: "\n"))
+    }
+
+    /// 逆向き: 同じラベルの画像がある文字の行は、素のラベルで1つに決まるので「×N」を省く
+    func testRenderOmitsSharedIDCountOnTextSharingLabelWithImage() throws {
+        let snap = snapshot([element(1, type: "image", label: "時計", y: 10),
+                             element(2, type: "staticText", id: "name", label: "時計", y: 60),
+                             element(3, type: "staticText", id: "name", label: "別", y: 110)])
+        let row = SnapshotRenderer.render(snap).split(separator: "\n").first { $0.contains("staticText \"時計\"") }
+        XCTAssertNotNil(row)
+        XCTAssertFalse(row?.contains("×2") ?? true, String(describing: row))
+    }
+
     /// **無言のケースを作らない**: 書けない要素は明示する。
     /// **群の全員が「そもそも書けない」なら圧縮形になる**(compactGroupLine の条件1。
     /// 2026-08-12 に追加): 個別の「—」ではなく、ref を並べて理由をひと言にまとめる

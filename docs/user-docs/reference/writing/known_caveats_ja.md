@@ -310,6 +310,7 @@
 ## セレクタ
 
 ### セレクタ式
+- [型を書かないラベル指定は画像に当たらない](../selector/selector_expression_ja.md#注意点) — 画像しかそのラベルを持たないアイコンは `.image&&ラベル` と書きます。`notExist` / `countIs` も画像を数えません。
 - [部分一致のセレクタは検索・絞り込みの「0件」の案内文にも当たる](../selector/selector_expression_ja.md#注意点) — 案内文がクエリを反響するためです。`.clickable&&*…*` のように結果の行の型で絞ります(型は OS で違うのでスナップショットで確かめます)。
 - [`*` が効くのは先頭と末尾だけ](../selector/selector_expression_ja.md#注意点) — 途中の `*` は文字そのものとして比べます。途中を飛ばすなら `textMatches=` の正規表現で書きます。
 - [スコープ(>>)の祖先はツリーの上で中身を子に持っている必要がある](../selector/selector_expression_ja.md#注意点) — iOS の Compose Multiplatform で `testTag` だけの Row/Column を祖先にすると、iOS だけ何にも一致しません。一意な `#id`・ラベル・相対セレクタで書きます。

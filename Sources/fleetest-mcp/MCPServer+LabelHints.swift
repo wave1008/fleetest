@@ -221,6 +221,11 @@ extension MCPServer {
             guard !label.isEmpty else { continue }
             groups[label, default: []].append(e)
         }
+        // 素のラベルは画像に当たらない(DR-270)ので、同じラベルの画像以外がある組では画像を数えない(画像 + 文字1つは文字に一意に当たる)。
+        // 画像だけの組は残す —— 素のラベルは1つも選べず、`.image&&…` も複数に当たるので、要素ごとの書き方が要る
+        for (label, members) in groups where members.contains(where: { $0.type != LocatorResolver.imageType }) {
+            groups[label] = members.filter { $0.type != LocatorResolver.imageType }
+        }
         let ambiguous = groups
             .filter { $0.value.count >= ambiguousLabelMinimum && !isSingleChain($0.value, in: snapshot) }
             // **全員が飾りの葉なら列挙しない**(実アプリ監査): 地図 POI の

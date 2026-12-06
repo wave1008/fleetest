@@ -52,7 +52,8 @@ public enum SnapshotRenderer {
                 idCounts[id, default: 0] += 1
             }
             let label = e.label.map(FlowMatchMode.normalizeInvisibleCharacters) ?? ""
-            if !label.isEmpty { labelCounts[label, default: 0] += 1 }
+            // 素のラベルは画像に当たらない(DR-270)ので、画像は数えない
+            if !label.isEmpty, e.type != LocatorResolver.imageType { labelCounts[label, default: 0] += 1 }
         }
         // **数えるのは描く前**: 畳んだ群の中で隠した分まで足すと二重に数える
         let hidden = interactiveOnly ? hiddenByInteractiveOnlyCount(snapshot, flagging: flagging) : 0
@@ -91,7 +92,8 @@ public enum SnapshotRenderer {
             let flag = flagging[e.ref].map { " \($0)" } ?? ""
             var idCount = e.identifier.flatMap { idCounts[$0] }.flatMap { $0 >= 2 ? $0 : nil }
             let label = e.label.map(FlowMatchMode.normalizeInvisibleCharacters) ?? ""
-            if !label.isEmpty, labelCounts[label] == 1 { idCount = nil }
+            // 画像の行は数が1でも省かない(同じラベルの文字が1つあると数は1 = その文字の話)
+            if !label.isEmpty, e.type != LocatorResolver.imageType, labelCounts[label] == 1 { idCount = nil }
             lines.append(renderElement(e, idCount: idCount) + flag)
         }
         if snapshot.truncatedCount > 0 {
