@@ -215,7 +215,7 @@ final class RunLogTailer {
               let eventData = try? JSONSerialization.data(withJSONObject: eventObject),
               let event = try? JSONDecoder().decode(ScenarioEvent.self, from: eventData)
         else { return [trimmed] }
-        return ScenarioLogFormatter.lines(for: event)
+        return ScenarioLogFormatter.lines(for: event, showsComments: true)
     }
 
     // MARK: - I/O

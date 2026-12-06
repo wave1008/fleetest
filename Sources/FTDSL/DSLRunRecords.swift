@@ -9,6 +9,10 @@ public struct DSLStepRecord: Sendable {
     /// condition / action / expectation(CAE ブロック外は nil)
     public let section: String?
     public let description: String
+    /// ソースコメント(ScenarioEvent.comment と同じ値)。レポート(.md)はこちらを出し、description(コマンド)は出さない
+    public let comment: String?
+    /// ScenarioEvent.continuesLine と同じ値(成功ならレポートは前の行に畳む)
+    public let continuesLine: Bool
     public let status: StepResult.Status
     public let file: String
     public let line: Int
@@ -24,13 +28,16 @@ public struct DSLStepRecord: Sendable {
     /// 応答時間計測の記録(計測モードの計測ステップだけ)。t2 は次の計測ステップで後から入る(`applyingReadyUpdate`)
     public var response: ResponseMeasurementRecord?
 
-    public init(index: Int, section: String?, description: String, status: StepResult.Status,
+    public init(index: Int, section: String?, description: String, comment: String? = nil, continuesLine: Bool = false,
+                status: StepResult.Status,
                 file: String, line: Int, durationMs: Int? = nil,
                 screenshotData: Data? = nil, screenshotLabel: String? = nil, insideProcedure: Bool = false,
                 response: ResponseMeasurementRecord? = nil) {
         self.index = index
         self.section = section
         self.description = description
+        self.comment = comment
+        self.continuesLine = continuesLine
         self.status = status
         self.file = file
         self.line = line

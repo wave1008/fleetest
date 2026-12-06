@@ -1627,7 +1627,9 @@ public extension ScenarioEvent {
 
 /// ScenarioEvent → 人間可読な行(ランナーの通常出力と MCP 応答が共用する)
 public enum ScenarioLogFormatter {
-    public static func lines(for event: ScenarioEvent) -> [String] {
+    /// showsComments: ステップをソースコメントで出すか(人が読むログ = true / MCP の応答 = false。
+    /// シナリオを書く AI は失敗をコマンドとセレクタで突き合わせるので、コメントに置き換えない)。既定値を置かない = 呼び手ごとに決める
+    public static func lines(for event: ScenarioEvent, showsComments: Bool) -> [String] {
         switch event.kind {
         case "scenarioStarted":
             let title = (event.title?.isEmpty == false) ? " — \(event.title!)" : ""
@@ -1636,9 +1638,11 @@ public enum ScenarioLogFormatter {
             let title = (event.sceneTitle?.isEmpty == false) ? ": \(event.sceneTitle!)" : ""
             return ["  scene \(event.scene ?? 0)\(title)"]
         case "step":
+            // コメントで出すときだけ、同じ行の続き(つないだ呼び出し)の成功を前の行に畳む(記録には残る)
+            if showsComments, event.foldsIntoPreviousLine { return [] }
             let index = event.index ?? 0
             let section = event.section.map { "[\($0)] " } ?? ""
-            let description = event.description ?? ""
+            let description = (showsComments ? event.displayText : event.description) ?? ""
             switch event.status {
             case "passed":
                 return ["    ✅ \(index). \(section)\(description)"]

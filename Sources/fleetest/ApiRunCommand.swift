@@ -1541,6 +1541,8 @@ struct ApiRunCommand: AsyncParsableCommand {
             step.section = result.section
             // "[section] " 等は section フィールド側にあるため description には埋め込まない
             step.description = result.description
+            step.comment = result.comment
+            step.continuesLine = result.continuesLine
             switch result.status {
             case .passed:
                 step.status = "passed"

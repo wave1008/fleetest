@@ -170,6 +170,8 @@ export interface FailedStepRecord {
   /** "condition" / "action" / "expectation" / "setUpDevice" / "beforeEach" / "afterEach"。ブロック外は無し。 */
   readonly section?: string | null;
   readonly description: string;
+  /** ソースコメント(画面は description よりこちらを出す。無いステップは欄ごと無い)。 */
+  readonly comment?: string | null;
   /** DSL のコマンド名。description を割って作らないこと。 */
   readonly command?: string | null;
   readonly failureKind?: string | null;
@@ -719,6 +721,7 @@ function isFailedStepRecord(value: unknown): value is FailedStepRecord {
     isOptString(value.sceneTitle) &&
     isOptString(value.section) &&
     typeof value.description === "string" &&
+    isOptString(value.comment) &&
     isOptString(value.command) &&
     isOptString(value.failureKind) &&
     isOptStringArray(value.notes) &&

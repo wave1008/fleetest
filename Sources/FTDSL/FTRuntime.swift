@@ -306,6 +306,10 @@ public final class FTDriveCore {
     /// true = デバイスに触れず全コマンドを記録のみで通過させる(ステップ列挙・コード生成の検証用)
     let dryRun: Bool
 
+    /// 実行中のクラスのソースコメント(@TestClass が生成。ScenarioRunnerMain が core を作った直後に渡す)。
+    /// recordStep がステップの file/line で引き、step イベントの comment に載せる
+    public var stepComments: FTStepComments?
+
     /// --debug 時のブレークポイント/一時停止制御。nil なら通常実行(dry-run でも有効)
     public var debugControl: ScenarioDebugControl?
     /// --host-install 時のみ非 nil。installApp() はこれがあれば親(オーケストレータ)へ RPC する
@@ -1495,6 +1499,8 @@ public final class FTDriveCore {
     /// 直近に記録した2つのステップが「注記 back-left-app の back()」だったか(stateLock で守る)。失敗の ⚠️ が「直前の back() がアプリを抜けた」と
     /// 名指す材料。`recordStep` は失敗したステップ自身も記録してから `handleFailure` を呼ぶので、読むのは1つ前(`...Previous`)
     private var _lastStepWasBackLeftApp = false
+    /// 「行の続き」(ScenarioEvent.continuesLine)の判定の控え(stateLock で守る)
+    private var _lineContinuation = StepLineContinuation()
     private var _stepBeforeLastWasBackLeftApp = false
     /// 同じ形で「注記 back-closed-keyboard の back()」(キーボードを閉じただけで画面を戻していない)。後続の失敗の ⚠️ が名指す
     private var _lastStepWasBackClosedKeyboard = false
@@ -1744,11 +1750,17 @@ public final class FTDriveCore {
             _appStoppedByScenario = false
         }
         // group の名前はここでだけ前置する(修正提案の description は素のまま = ソース行との照合に使うため)
-        let displayed = groupStack.isEmpty
-            ? description
-            : "[\(groupStack.joined(separator: "/"))] \(description)"
+        let groupPrefix = groupStack.isEmpty ? "" : "[\(groupStack.joined(separator: "/"))] "
+        let displayed = groupPrefix + description
+        // 呼び手の file は生の #filePath のことも相対化済みのこともある = 両方を relativePath に通して比べる
+        let comment = stepComments.flatMap { table in
+            line != 0 && relativePath(table.file) == relativePath(file) ? table.byLine[line] : nil
+        }.map { groupPrefix + secrets.redact($0) }
+        let continuesLine = _lineContinuation.next(
+            lineKey: comment == nil ? nil : "\(relativePath(file)):\(line)", command: command)
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
-                                   description: displayed, status: status,
+                                   description: displayed, comment: comment, continuesLine: continuesLine,
+                                   status: status,
                                    file: relativePath(file), line: line, durationMs: durationMs,
                                    screenshotData: screenshotData, screenshotLabel: screenshotLabel,
                                    insideProcedure: procedureDepth > 0, response: response)
@@ -1771,6 +1783,8 @@ public final class FTDriveCore {
         event.section = currentSection
         event.index = record.index
         event.description = displayed
+        event.comment = comment
+        event.continuesLine = continuesLine ? true : nil
         let (statusText, detail) = status.eventStatus
         event.status = statusText
         event.detail = detail

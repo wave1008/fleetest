@@ -420,6 +420,27 @@ final class ScenarioReportWriterTests: XCTestCase {
                        "- ✅ 2. tap — 0.83s · first frame 54 ms · ready 72 ms\n")
     }
 
+    /// レポートは利用者が読む文書 = ソースコメントがあればそれだけ(コマンドは結果 JSON に残る)。失敗の行は位置も出る
+    func testLineShowsTheSourceCommentInsteadOfTheCommand() {
+        let passed = DSLStepRecord(index: 5, section: nil, description: ##"exist "#screen_home""##,
+                                   comment: "ホーム画面が表示されていること", status: .passed, file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: passed), "- ✅ 5. ホーム画面が表示されていること\n")
+        let failed = DSLStepRecord(index: 7, section: nil, description: ##"exist "#btn_add_to_cart""##,
+                                   comment: "カートに追加ボタンが表示されていること", status: .failed("not found"),
+                                   file: "scenarios/A.swift", line: 28)
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed),
+                       "- ❌ 7. カートに追加ボタンが表示されていること (A.swift:28)\n  - not found\n")
+    }
+
+    func testReportFoldsContinuedPassedStepsButKeepsFailures() {
+        let folded = DSLStepRecord(index: 4, section: nil, description: "textIs", comment: "c", continuesLine: true,
+                                   status: .passed, file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: folded), "")
+        let failed = DSLStepRecord(index: 4, section: nil, description: "textIs", comment: "c", continuesLine: true,
+                                   status: .failed("boom"), file: "", line: 0)
+        XCTAssertEqual(ScenarioReportWriter.line(for: failed), "- ❌ 4. c \n  - boom\n")
+    }
+
     func testReadyUpdateReachesEarlierSceneStepOnly() {
         func step(_ i: Int) -> DSLStepRecord {
             DSLStepRecord(index: i, section: nil, description: "s\(i)", status: .passed, file: "", line: 0,

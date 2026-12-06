@@ -533,3 +533,25 @@ test("sceneFinished: skipped のシーンは ⚠️ とスキップ表記(成功
   assert.match(lines[1], /⚠️/);
   assert.doesNotMatch(lines[1], /✅/);
 });
+
+test("step にソースコメントがあればレーンの行はコメントで出す(無いステップは description のまま)", () => {
+  const state = createRunLaneState();
+  const actions = feed(state, [
+    {
+      kind: "step", scenario: "S.T1", index: 5, description: 'exist "#screen_home"',
+      comment: "ホーム画面が表示されていること", status: "passed",
+    },
+    { kind: "step", scenario: "S.T1", index: 6, description: 'tap "#ok"', status: "passed" },
+  ]);
+  const texts = actions.filter((a) => a.type === "line").map((a) => a.text);
+  assert.deepEqual(texts, ["  ✅ 5. ホーム画面が表示されていること", '  ✅ 6. tap "#ok"']);
+});
+
+test("同じソース行の続き(continuesLine)の成功はレーンで前の行に畳む", () => {
+  const state = createRunLaneState();
+  const actions = feed(state, [
+    { kind: "step", scenario: "S.T1", index: 3, description: 'select "#r"', comment: "c", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 4, description: 'textIs "x"', comment: "c", continuesLine: true, status: "passed" },
+  ]);
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["  ✅ 3. c"]);
+});

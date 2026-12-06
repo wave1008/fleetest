@@ -573,3 +573,43 @@ test("sceneFinished: skipped は成功と区別して ⚠️ とスキップ表�
   assert.match(texts[1], /スキップ|Skipped/);
   assert.match(texts[2], /❌/);
 });
+
+test("step にソースコメントがあれば、出力の行と失敗メッセージはコメントで出す(無いステップは description のまま)", () => {
+  const events = [
+    { kind: "scenarioStarted", scenario: "S.T1", title: "タイトル" },
+    {
+      kind: "step", scenario: "S.T1", index: 1, description: 'exist "#screen_home"',
+      comment: "ホーム画面が表示されていること", status: "passed", file: "a.swift", line: 3,
+    },
+    { kind: "step", scenario: "S.T1", index: 2, description: 'tap "#ok"', status: "passed", file: "a.swift", line: 4 },
+    {
+      kind: "step", scenario: "S.T1", index: 3, description: 'exist "#missing"',
+      comment: "カートに追加ボタンが表示されていること", status: "failed", detail: "要素が見つかりません",
+      file: "a.swift", line: 6,
+    },
+    { kind: "scenarioFinished", scenario: "S.T1", passed: false, reportPath: "/tmp/r.md" },
+  ];
+  const actions = feed(events);
+  const texts = actions.filter((a) => a.type === "output").map((a) => a.text);
+  assert.ok(texts.includes("  ✅ 1. ホーム画面が表示されていること"), texts.join("\n"));
+  assert.ok(texts.includes('  ✅ 2. tap "#ok"'), texts.join("\n"));
+  const failed = actions.find((a) => a.type === "failed");
+  assert.equal(failed.messages[0].text, "カートに追加ボタンが表示されていること\n要素が見つかりません");
+});
+
+test("同じソース行の続き(continuesLine)の成功は前の行に畳み、失敗は出す", () => {
+  const events = [
+    { kind: "scenarioStarted", scenario: "S.T1", title: "タイトル" },
+    { kind: "step", scenario: "S.T1", index: 3, description: 'select "#r"', comment: "結果が初期値", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 4, description: 'textIs "x"', comment: "結果が初期値", continuesLine: true, status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 5, description: 'select "#r"', comment: "次", status: "passed" },
+    {
+      kind: "step", scenario: "S.T1", index: 6, description: 'textIs "y"', comment: "次", continuesLine: true,
+      status: "failed", detail: "boom",
+    },
+  ];
+  const texts = feed(events).filter((a) => a.type === "output").map((a) => a.text);
+  assert.ok(texts.includes("  ✅ 3. 結果が初期値"), texts.join("\n"));
+  assert.ok(!texts.some((t) => t.includes("4. ")), texts.join("\n"));
+  assert.ok(texts.includes("  ❌ 6. 次"), texts.join("\n"));
+});

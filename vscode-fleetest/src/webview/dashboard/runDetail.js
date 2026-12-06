@@ -181,7 +181,8 @@ function failedStepRow(step) {
   const tr = document.createElement('tr');
   tr.append(
     tdNum(String(step.index)),
-    td(step.description),
+    // 画面はソースコメントがあればそれだけを出す(コマンドは結果 JSON に残る。stepDisplayText.ts と同じ規則)
+    td(step.comment || step.description),
     td(step.section || '–'),
     td(step.command || '–'),
     td(step.failureKind || '–'),

@@ -94,9 +94,10 @@ public enum EventLogFormat {
     }
 
     private static func stepLines(_ event: ScenarioEvent) -> [String] {
+        if event.foldsIntoPreviousLine { return [] }
         let index = event.index ?? 0
         let section = event.section.map { "[\($0)] " } ?? ""
-        let description = event.description ?? ""
+        let description = event.displayText ?? ""
         let duration = event.durationMs.map { " (\($0)ms)" } ?? ""
         switch event.status {
         case "passed":

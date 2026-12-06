@@ -594,3 +594,36 @@ test("extractScenarioTreeSource: skipped 欄の無い古い記録は sceneSkippe
   });
   assert.equal(source.sceneSkipped.size, 0);
 });
+
+test("ソースコメントがあるステップは、エラー一覧とステップツリーにコメントだけを出す(無いステップはコマンドのまま)", () => {
+  const failure = extractScenarioFailureSource({
+    scenarioID: "S", startedAt: "2026-07-23T00:00:00.000Z", worker: "ios:A", passed: false,
+    failedSteps: [
+      { index: 7, description: 'exist "#btn_add_to_cart"', comment: "カートに追加ボタンが表示されていること" },
+      { index: 8, description: 'tap "#ok"' },
+    ],
+  });
+  assert.deepEqual(failure.failedSteps.map((s) => s.description),
+    ["カートに追加ボタンが表示されていること", 'tap "#ok"']);
+  const tree = extractScenarioTreeSource({
+    scenarioID: "S", worker: "ios:A", startedAt: "2026-07-23T00:00:00Z", passed: true,
+    timeline: [
+      { index: 5, description: 'exist "#screen_home"', comment: "ホーム画面が表示されていること", status: "passed" },
+      { index: 6, description: 'tap "#ok"', status: "passed" },
+    ],
+  });
+  assert.deepEqual(tree.timeline.map((s) => s.description), ["ホーム画面が表示されていること", 'tap "#ok"']);
+});
+
+test("extractScenarioTreeSource: 同じソース行の続き(continuesLine)の成功はステップ一覧から畳み、失敗は残す", () => {
+  const tree = extractScenarioTreeSource({
+    scenarioID: "S", worker: "ios:A", startedAt: "2026-07-23T00:00:00Z", passed: false,
+    timeline: [
+      { index: 3, description: 'select "#r"', comment: "c", status: "passed" },
+      { index: 4, description: 'textIs "x"', comment: "c", continuesLine: true, status: "passed" },
+      { index: 5, description: 'select "#r"', comment: "d", status: "passed" },
+      { index: 6, description: 'textIs "y"', comment: "d", continuesLine: true, status: "failed" },
+    ],
+  });
+  assert.deepEqual(tree.timeline.map((s) => s.index), [3, 5, 6]);
+});

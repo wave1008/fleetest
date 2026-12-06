@@ -522,6 +522,9 @@ public struct FailedStepRecord: Codable, Sendable {
     /// 「共有フローや端末の準備で落ちた」と「テスト内容で落ちた」を機械的に分けるための一次情報
     public var section: String?
     public var description: String
+    /// ステップの直前(または行末)に書いたソースコメント(ScenarioEvent.comment)。**description はコマンドのまま**で、
+    /// 両方を記録する(調べるときはコマンド、利用者向けの画面はこちらを出す)。コメントの無いステップは nil(キーごと省く)
+    public var comment: String?
     /// DSL のコマンド名(`tap` / `exist` …)。**description から切り出さずに運ぶ**
     /// (説明文には group の前置や注記の括弧書きが付くため。ScenarioEvent.command 参照)
     public var command: String?
@@ -542,7 +545,7 @@ public struct FailedStepRecord: Codable, Sendable {
     public var at: String?
 
     public init(index: Int, scene: Int? = nil, sceneTitle: String? = nil, section: String? = nil,
-                description: String, command: String? = nil, failureKind: String? = nil,
+                description: String, comment: String? = nil, command: String? = nil, failureKind: String? = nil,
                 notes: [String]? = nil, trace: [StepTraceEntry]? = nil,
                 detail: String? = nil, file: String? = nil,
                 line: Int? = nil, durationMs: Int? = nil, at: String? = nil) {
@@ -551,6 +554,7 @@ public struct FailedStepRecord: Codable, Sendable {
         self.sceneTitle = sceneTitle
         self.section = section
         self.description = description
+        self.comment = comment
         self.command = command
         self.failureKind = failureKind
         self.notes = notes
@@ -573,6 +577,10 @@ public struct TimelineStepRecord: Codable, Sendable {
     public var section: String?
     public var index: Int
     public var description: String
+    /// ソースコメント(ScenarioEvent.comment)。意味は FailedStepRecord.comment と同じ
+    public var comment: String?
+    /// 同じソース行の続き(ScenarioEvent.continuesLine)。録画のステップ一覧は成功なら前の行に畳む。false は省く
+    public var continuesLine: Bool?
     /// ScenarioEvent.status をそのまま(passed/passedViaFallback/healed/failed/skipped/inconclusive)
     public var status: String
     /// ISO8601+ミリ秒(ScenarioEvent.at 由来)。取得できないステップでは nil
@@ -610,7 +618,7 @@ public struct TimelineStepRecord: Codable, Sendable {
     public var response: ResponseMeasurementRecord?
 
     public init(scene: Int? = nil, sceneTitle: String? = nil, section: String? = nil,
-                index: Int, description: String,
+                index: Int, description: String, comment: String? = nil, continuesLine: Bool? = nil,
                 status: String, at: String? = nil, durationMs: Int? = nil,
                 snapshotMs: Int? = nil, actionMs: Int? = nil, waitMs: Int? = nil,
                 scheduleDelayMs: Int? = nil, cpuMs: Int? = nil, ioBlockedMs: Int? = nil,
@@ -626,6 +634,8 @@ public struct TimelineStepRecord: Codable, Sendable {
         self.section = section
         self.index = index
         self.description = description
+        self.comment = comment
+        self.continuesLine = continuesLine
         self.status = status
         self.at = at
         self.durationMs = durationMs
@@ -981,8 +991,8 @@ public struct ScenarioRecordBuilder {
         timeline.append(TimelineStepRecord(
             scene: event.scene, sceneTitle: event.sceneTitle ?? event.scene.flatMap { sceneTitles[$0] },
             section: event.section,
-            index: event.index ?? 0, description: event.description ?? "",
-            status: status, at: event.at, durationMs: event.durationMs,
+            index: event.index ?? 0, description: event.description ?? "", comment: event.comment,
+            continuesLine: event.continuesLine, status: status, at: event.at, durationMs: event.durationMs,
             snapshotMs: event.snapshotMs, actionMs: event.actionMs, waitMs: event.waitMs,
             scheduleDelayMs: event.scheduleDelayMs, cpuMs: event.cpuMs,
             ioBlockedMs: event.ioBlockedMs,
@@ -1025,7 +1035,7 @@ public struct ScenarioRecordBuilder {
             failedSteps.append(FailedStepRecord(
                 index: event.index ?? 0, scene: event.scene,
                 sceneTitle: event.sceneTitle ?? event.scene.flatMap { sceneTitles[$0] },
-                section: event.section, description: event.description ?? "",
+                section: event.section, description: event.description ?? "", comment: event.comment,
                 command: event.command, failureKind: event.failureKind,
                 notes: event.notes?.isEmpty == true ? nil : event.notes,
                 trace: event.trace?.isEmpty == true ? nil : event.trace,

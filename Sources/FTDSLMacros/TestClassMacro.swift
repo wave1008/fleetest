@@ -270,6 +270,7 @@ extension TestClassMacro: ExtensionMacro {
         diagnoseDevicePlacement(placement: placement, methods: methods, context: context)
         let classDevices = parseDeviceDeclaration(cls.attributes, context: context)
         let placementArg = placement.map { ",\n            placement: .\($0.rawValue)" } ?? ""
+        let stepCommentsArg = stepCommentsArgument(in: declaration, context: context)
         let entries = methods.map { m in
             let deletedArg = (classDeleted || m.deleted) ? "\n                deleted: true," : ""
             let draftArg = (classDraft || m.draft) ? "\n                draft: true," : ""
@@ -304,11 +305,24 @@ extension TestClassMacro: ExtensionMacro {
                         platform: \(raw: platform),
                         scenarios: [
             \(raw: entries)
-                        ]\(raw: tearDownDeviceArg)\(raw: hasBeforeAll ? ",\n            hasBeforeAll: true" : "")\(raw: afterAllArg)\(raw: placementArg))
+                        ]\(raw: tearDownDeviceArg)\(raw: hasBeforeAll ? ",\n            hasBeforeAll: true" : "")\(raw: afterAllArg)\(raw: placementArg)\(raw: stepCommentsArg))
                 }
             }
             """)
         return [ext]
+    }
+
+    /// `stepComments:` 引数(コメントが1つも無い・位置が取れないときは空文字列 = 引数ごと省く)
+    static func stepCommentsArgument(in declaration: some DeclGroupSyntax,
+                                     context: some MacroExpansionContext) -> String {
+        let byLine = StepCommentCollector.collect(in: declaration, context: context)
+        guard !byLine.isEmpty,
+              let file = context.location(of: declaration, at: .afterLeadingTrivia, filePathMode: .filePath)?.file
+        else { return "" }
+        let entries = byLine.sorted { $0.key < $1.key }
+            .map { "\($0.key): \(literalString($0.value))" }
+            .joined(separator: ", ")
+        return ",\n            stepComments: FTDSL.FTStepComments(file: \(file.trimmedDescription), byLine: [\(entries)])"
     }
 
     /// Swift 文字列リテラルとしてエスケープする(日本語はそのまま)

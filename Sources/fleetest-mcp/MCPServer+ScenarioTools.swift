@@ -158,7 +158,7 @@ extension MCPServer {
                 settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
                 reportDir: tempDir.path,
                 dryRun: true) { event in
-                    lines.append(contentsOf: ScenarioLogFormatter.lines(for: event))
+                    lines.append(contentsOf: ScenarioLogFormatter.lines(for: event, showsComments: false))
                 }
             if passed { passedCount += 1 } else { failedCount += 1 }
             outcomes.append((info.id, passed, nil, false))  // レポートは消える一時ディレクトリなので載せない
@@ -490,7 +490,7 @@ extension MCPServer {
                                        settings: exec, reportDir: reportDir,
                                        appPath: appPath, appName: appName,
                                        appBundleID: appBundleID) { event in
-                lines.append(contentsOf: ScenarioLogFormatter.lines(for: event))
+                lines.append(contentsOf: ScenarioLogFormatter.lines(for: event, showsComments: false))
                 if let suggestion = HealWriteBack.suggestion(from: event, fallbackScenarioID: info.id) {
                     healSuggestions.append(suggestion)
                 }

@@ -296,7 +296,8 @@ struct ApiSteps: AsyncParsableCommand {
         }
 
         return steps.map { step in
-            let comment = step.file.flatMap { file in
+            // 子が @TestClass の表から引いたコメント(直前の行・行末)を先に使う。表の無い経路(手書きの記述子等)は行末だけ読む
+            let comment = step.comment ?? step.file.flatMap { file in
                 step.line.flatMap { commentsByFile[file]?[$0] }
             }
             return ApiStepRow(

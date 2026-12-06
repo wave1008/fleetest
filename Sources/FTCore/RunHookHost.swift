@@ -101,7 +101,7 @@ struct RunHookEventFold {
         default:
             break
         }
-        return ScenarioLogFormatter.lines(for: event)
+        return ScenarioLogFormatter.lines(for: event, showsComments: true)
     }
 
     /// 子が終わった後の結果。`timeoutSeconds` は打ち切ったときだけ(打ち切りが先に勝つ)

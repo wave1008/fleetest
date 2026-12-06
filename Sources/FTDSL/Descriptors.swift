@@ -73,13 +73,16 @@ public struct FTTestClassDescriptor {
     public let afterAll: (@Sendable () -> Void)?
     /// @RunOnSingleMachine / @RunOnSingleDevice / @RunInOrder(マクロ生成。無ければ nil)
     public let placement: ClassPlacement?
+    /// ステップの直前・行末に書いたソースコメント(マクロ生成。無ければ nil)。実行ログの表示に使う
+    public let stepComments: FTStepComments?
 
     public init(className: String, platform: String? = nil,
                 scenarios: [FTScenarioDescriptor],
                 tearDownDevice: (@Sendable () -> Void)? = nil,
                 hasBeforeAll: Bool = false,
                 afterAll: (@Sendable () -> Void)? = nil,
-                placement: ClassPlacement? = nil) {
+                placement: ClassPlacement? = nil,
+                stepComments: FTStepComments? = nil) {
         self.className = className
         self.platform = platform
         self.scenarios = scenarios
@@ -87,6 +90,7 @@ public struct FTTestClassDescriptor {
         self.hasBeforeAll = hasBeforeAll
         self.afterAll = afterAll
         self.placement = placement
+        self.stepComments = stepComments
     }
 
     /// 子の `list --json` が親へ渡す1クラス分の行(親は `ScenarioHost.list` でこれを decode する)
@@ -99,6 +103,20 @@ public struct FTTestClassDescriptor {
                          placement: placement, order: scenario.order,
                          deviceRequirements: scenario.deviceRequirements)
         }
+    }
+}
+
+/// クラスのソースファイルの「行番号 → コメント」(@TestClass マクロがコンパイル時にクラス本体のコメントから作る)。
+/// 行番号はステップの呼び出し位置(`#line`)と同じ数え方 = 文の先頭トークンの行。
+/// `file` はマクロ展開位置の `#filePath` 相当。ステップの file とは FTDriveCore.recordStep が同じ相対化を通して比べる
+/// (クラスの外 = 別ファイルの extension・共通関数のステップは引けない = コマンドのまま表示)
+public struct FTStepComments: Sendable {
+    public let file: String
+    public let byLine: [Int: String]
+
+    public init(file: String, byLine: [Int: String]) {
+        self.file = file
+        self.byLine = byLine
     }
 }
 

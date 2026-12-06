@@ -176,6 +176,10 @@ export interface StepEvent {
   section?: RunStepSection;
   index?: number;
   description?: string;
+  /** ステップの直前(または行末)に書いたソースコメント。表示は description より優先する(無いステップは欄ごと無い)。 */
+  comment?: string;
+  /** 直前のステップと同じソース行の続き(成功なら画面で前の行に畳む)。false は欄ごと無い。 */
+  continuesLine?: boolean;
   status: StepStatus;
   /** 失敗理由・フォールバック内容・スキップ理由など(status に応じて意味が変わる)。 */
   detail?: string;

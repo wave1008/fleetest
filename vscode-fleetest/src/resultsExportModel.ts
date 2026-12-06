@@ -10,6 +10,7 @@
 // (recordingsModel.ts の buildRecordingTree/groupTreeByClass)は de-dup せず全ファイルを
 // それぞれ1行として startedAt 昇順に並べる契約なので、本レポートも同じ規則を踏襲する。
 
+import { stepDisplayText } from "./stepDisplayText";
 import { isRecord } from "./guards";
 
 function pushDistinct(list: string[], seen: Set<string>, value: string | null): void {
@@ -82,7 +83,7 @@ function parseTimelineStep(value: unknown): ResultsExportTimelineStep | null {
     sceneTitle: typeof value.sceneTitle === "string" ? value.sceneTitle : null,
     section: typeof value.section === "string" ? value.section : null,
     index: value.index,
-    description: value.description,
+    description: stepDisplayText(value, value.description),
     status: value.status,
     durationMs: typeof value.durationMs === "number" ? value.durationMs : null,
     notes: Array.isArray(value.notes) ? value.notes.filter((n): n is string => typeof n === "string") : [],
@@ -97,7 +98,7 @@ function parseFailedStep(value: unknown): ResultsExportFailedStep | null {
     index: typeof value.index === "number" ? value.index : null,
     scene: typeof value.scene === "number" ? value.scene : null,
     sceneTitle: typeof value.sceneTitle === "string" ? value.sceneTitle : null,
-    description: value.description,
+    description: stepDisplayText(value, value.description),
     command: typeof value.command === "string" ? value.command : null,
     failureKind: typeof value.failureKind === "string" ? value.failureKind : null,
     detail: typeof value.detail === "string" ? value.detail : null,

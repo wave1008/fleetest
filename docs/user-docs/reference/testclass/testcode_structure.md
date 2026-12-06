@@ -74,6 +74,34 @@ prefix and folded in the report .md) as a single recorded step — this is how i
 setup are written directly in code instead of a fixed DSL vocabulary. Details:
 [Descriptors](../commands/descriptors.md).
 
+## Step comments appear in the run log
+
+A `//` comment written on the line just above a step is shown for that step in the run log. Steps without a
+comment are shown as the command.
+
+```swift
+condition {
+    // The home screen is shown
+    exist("#screen_home")
+}
+```
+
+```text
+  ✅ 5. The home screen is shown
+```
+
+- The `//` lines directly above the step, with no blank line in between, are used (several lines are joined into one).
+  If there are none, a comment at the end of the same line is used
+- For calls chained on one line (such as `select("#result").textIs("OK")`), the second and later steps are folded into
+  the previous line when they pass, so the line appears once. A failing one is still shown. Repeating the same command
+  in a one-line loop is not folded
+- Only steps written inside the `@TestClass` class get a comment. Steps inside an extension in another file or in a shared
+  function are shown as the command
+- Screens (the run log, the report, the recording's step list, the dashboard and the results export) show only the
+  comment. The command is kept in the records: `failedSteps` / `timeline` in the result JSON and the run log records
+  (`events/*.ndjson`) have both `description` (the command) and `comment`. Look there when investigating a failure.
+  The MCP scenario-run response shows the command
+
 ## Unasserted scenarios are flagged
 
 If an `expectation { }` block contains no assertion commands, a warning is added to the

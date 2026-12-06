@@ -34,7 +34,7 @@ extension RunScenario {
         let emit: (ScenarioEvent) -> Void = json
             ? { ConsoleOut.out($0.encodedLine()) }
             : { event in
-                for line in ScenarioLogFormatter.lines(for: event) { ConsoleOut.out(line) }
+                for line in ScenarioLogFormatter.lines(for: event, showsComments: true) { ConsoleOut.out(line) }
             }
         var started = ScenarioEvent(kind: "scenarioStarted")
         started.scenario = scenarioID

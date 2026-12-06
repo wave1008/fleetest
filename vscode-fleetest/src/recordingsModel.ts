@@ -22,6 +22,7 @@
 //   scene/sceneTitle/at/durationMs は要素ごとに欠落しうる。**古い記録には timeline 自体が無い**
 //   → buildRecordingTree はその場合 scenes:[] のシナリオ単独ノードを返す(ツリーはリーフのみ)。
 
+import { foldsIntoPreviousLine, stepDisplayText } from "./stepDisplayText";
 import { isRecord } from "./guards";
 
 export interface RecordingSegment {
@@ -264,7 +265,7 @@ export function extractScenarioFailureSource(raw: unknown): ScenarioFailureSourc
       scene: typeof step.scene === "number" ? step.scene : null,
       index: typeof step.index === "number" ? step.index : null,
       sceneTitle: typeof step.sceneTitle === "string" ? step.sceneTitle : null,
-      description: step.description,
+      description: stepDisplayText(step, step.description),
       detail: typeof step.detail === "string" ? step.detail : null,
       at: typeof step.at === "string" ? step.at : null,
     }));
@@ -419,7 +420,7 @@ function parseTimelineStep(value: unknown): RawTimelineStep | null {
     scene: typeof value.scene === "number" ? value.scene : null,
     sceneTitle: typeof value.sceneTitle === "string" ? value.sceneTitle : null,
     index: value.index,
-    description: value.description,
+    description: stepDisplayText(value, value.description),
     status: value.status,
     at: typeof value.at === "string" ? value.at : null,
     durationMs: typeof value.durationMs === "number" ? value.durationMs : null,
@@ -446,8 +447,11 @@ export function extractScenarioTreeSource(raw: unknown): ScenarioTreeSource | nu
       }
     }
   }
+  // 同じソース行の続きの成功はステップ一覧で前の行に畳む(記録には残っている)
   const timeline = Array.isArray(raw.timeline)
-    ? raw.timeline.map(parseTimelineStep).filter((s): s is RawTimelineStep => s !== null)
+    ? raw.timeline
+      .filter((v) => !(isRecord(v) && foldsIntoPreviousLine(v)))
+      .map(parseTimelineStep).filter((s): s is RawTimelineStep => s !== null)
     : [];
   const title = typeof raw.title === "string" && raw.title !== "" ? raw.title : null;
   return { scenarioID: raw.scenarioID, title, startedAt: raw.startedAt, passed, scenePassed, sceneSkipped, timeline };

@@ -77,7 +77,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
         var expected = ScenarioEvent(kind: "scenarioStarted")
         expected.scenario = "05_検索"
         expected.title = "検索"
-        XCTAssertEqual(RunLogTailer.displayLines(rawLine: raw), ScenarioLogFormatter.lines(for: expected))
+        XCTAssertEqual(RunLogTailer.displayLines(rawLine: raw), ScenarioLogFormatter.lines(for: expected, showsComments: true))
         XCTAssertEqual(RunLogTailer.displayLines(rawLine: raw), ["▶ 05_検索 — 検索"])
     }
 

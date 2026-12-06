@@ -222,22 +222,25 @@ public enum ScenarioReportWriter {
     }
 
     static func line(for step: DSLStepRecord) -> String {
+        if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
         let location = step.file.isEmpty ? "" : "(\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
         // 時間列。durationMs 欠測(dry-run・スキップ等)時は空欄
         let duration = durationText(step.durationMs) + responseText(step.response)
+        // 利用者が読む文書なのでソースコメントがあればそれだけを出す(コマンドは結果 JSON に残る。失敗の行は位置も出る)
+        let text = step.comment ?? step.description
         switch step.status {
         case .passed:
-            return "- ✅ \(step.index). \(step.description)\(duration)\n"
+            return "- ✅ \(step.index). \(text)\(duration)\n"
         case .passedViaFallback(let locator):
-            return "- ✅ \(step.index). \(step.description) (resolved via fallback \(locator.summary))\(duration)\n"
+            return "- ✅ \(step.index). \(text) (resolved via fallback \(locator.summary))\(duration)\n"
         case .healed(let locator):
-            return "- 🔧 \(step.index). \(step.description) → self-healed: \(locator.summary) \(location)\(duration)\n"
+            return "- 🔧 \(step.index). \(text) → self-healed: \(locator.summary) \(location)\(duration)\n"
         case .failed(let reason):
-            return "- ❌ \(step.index). \(step.description) \(location)\(duration)\n  - \(reason)\n"
+            return "- ❌ \(step.index). \(text) \(location)\(duration)\n  - \(reason)\n"
         case .skipped(let reason):
-            return "- ⚠️ \(step.index). \(step.description) (skipped: \(reason))\(duration)\n"
+            return "- ⚠️ \(step.index). \(text) (skipped: \(reason))\(duration)\n"
         case .inconclusive(let reason):
-            return "- ❓ \(step.index). \(step.description) (inconclusive: \(reason))\(duration)\n"
+            return "- ❓ \(step.index). \(text) (inconclusive: \(reason))\(duration)\n"
         }
     }
 

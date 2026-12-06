@@ -60,8 +60,9 @@ public enum RunLogFormatter {
     }
 
     public static func lines(for step: StepResult) -> [String] {
+        if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return [] }
         // section("condition"/"action"/"expectation")を description 先頭に "[section] " として折り込む
-        let description = (step.section.map { "[\($0)] " } ?? "") + step.description
+        let description = (step.section.map { "[\($0)] " } ?? "") + (step.comment ?? step.description)
         switch step.status {
         case .passed:
             // index 0 = ステップ以外の情報行(修正提案・ユーザー print 等)

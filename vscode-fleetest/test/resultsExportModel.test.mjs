@@ -297,3 +297,17 @@ test("概要: ステップ件数は steps.* ではなく timeline の実数を�
     + overview.stepFailed + overview.stepSkipped + overview.stepInconclusive;
   assert.equal(parts, overview.stepTotal);
 });
+
+test("extractResultsExportScenarioSource: ソースコメントがあるステップはコメントだけを出す(コマンド名の列は別に残る)", () => {
+  const source = extract({
+    scenarioID: "C.M",
+    timeline: [
+      timelineStep({ index: 5, description: 'exist "#screen_home"', comment: "ホーム画面が表示されていること" }),
+      timelineStep({ index: 6, description: 'tap "#ok"' }),
+    ],
+    failedSteps: [{ index: 7, description: 'exist "#x"', comment: "Xが表示されていること", command: "exist" }],
+  });
+  assert.deepEqual(source.timeline.map((s) => s.description), ["ホーム画面が表示されていること", 'tap "#ok"']);
+  assert.equal(source.failedSteps[0].description, "Xが表示されていること");
+  assert.equal(source.failedSteps[0].command, "exist");
+});

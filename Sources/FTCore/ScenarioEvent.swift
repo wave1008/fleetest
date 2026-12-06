@@ -42,6 +42,14 @@ public struct ScenarioEvent: Codable, Sendable {
     public var index: Int?
     /// ステップの人間可読な説明
     public var description: String?
+    /// kind == step。ステップの直前(または行末)に書いたソースコメント(group の前置は description と同じに付く)。
+    /// 表示はこちらを description より優先する(`displayText`)。コメントの無いステップはキーごと省く(DR-75)。
+    /// description はコマンドのまま = 照合・集計は description / command を見る
+    public var comment: String?
+    /// kind == step。**直前のステップと同じソース行の続き**(コメントのある行で、その行でまだ出ていないコマンド =
+    /// `select(...).textIs(...)` の `textIs`)。1行のループの繰り返し(同じコマンド)は立たない。false はキーごと省く。
+    /// 画面はコメントで出すとき、成功(passed)のこの行を前の行に畳む(`foldsIntoPreviousLine`)。記録は全部残す(DR-22)
+    public var continuesLine: Bool?
     /// passed / passedViaFallback / healed / failed / skipped
     public var status: String?
     /// 失敗理由・フォールバック内容・修正提案文など
@@ -165,6 +173,14 @@ public struct ScenarioEvent: Codable, Sendable {
         self.kind = kind
     }
 
+    /// ログに出すステップの文言(ソースコメントがあればそれ、無ければ description)
+    public var displayText: String? { comment ?? description }
+
+    /// 画面で前の行に畳む(出さない)ステップ。コメントで出す画面だけが使う(コマンドで出す MCP は畳まない)
+    public var foldsIntoPreviousLine: Bool {
+        StepLineFolding.folds(continuesLine: continuesLine, status: status)
+    }
+
     /// NDJSON 1 行にエンコードする(改行を含まない)
     public func encodedLine() -> String {
         let encoder = JSONEncoder()
@@ -216,5 +232,35 @@ public extension StepResult.Status {
         case .inconclusive(let reason):
             return ("inconclusive", reason)
         }
+    }
+}
+
+/// 同じソース行のつないだ呼び出しを画面で前の行に畳む規則(Swift の表示の全部がここを通る。拡張は stepDisplayText.ts の
+/// `foldsIntoPreviousLine` が同じ規則)。畳むのは成功だけ —— 失敗・スキップ・代替で解決等は伝える事実があるので出す
+public enum StepLineFolding {
+    public static func folds(continuesLine: Bool?, status: String?) -> Bool {
+        continuesLine == true && status == "passed"
+    }
+}
+
+/// ScenarioEvent.continuesLine を決める控え(子の FTDriveCore.recordStep が1シナリオに1つ持つ)。
+/// コメントのある行で、直前のステップと同じ行・その行の今の束でまだ出ていないコマンドなら続き。
+/// 同じコマンドが再び来たら新しい束 = 1行のループの繰り返しは畳まない(つないだ呼び出しと区別する手が他に無い:
+/// 単独の `textIs` も内部で掴んだ要素のメソッドを通るので、通り道では見分けられない)
+public struct StepLineContinuation: Sendable {
+    private var lineKey: String?
+    private var commands: Set<String> = []
+
+    public init() {}
+
+    /// lineKey: コメントのあるステップの "ファイル:行"(コメントが無ければ nil = 束を切る)
+    public mutating func next(lineKey: String?, command: String?) -> Bool {
+        if let lineKey, let command, lineKey == self.lineKey, !commands.contains(command) {
+            commands.insert(command)
+            return true
+        }
+        self.lineKey = lineKey
+        commands = command.map { [$0] } ?? []
+        return false
     }
 }

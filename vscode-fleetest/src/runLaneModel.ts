@@ -7,6 +7,7 @@
 
 import { sceneFinishedMarkLabel, STATUS_MARK } from "./runReducer";
 import { scenarioUnitKey } from "./scenarioUnitKey";
+import { foldsIntoPreviousLine } from "./stepDisplayText";
 import { dispatchWaitingLine, localDevicesWaitingLine, overallLaneName, tLane } from "./i18n/strings/lane";
 import type { RunEvent, WorkerInfo } from "./model";
 
@@ -242,9 +243,12 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
     }
 
     case "step": {
+      if (foldsIntoPreviousLine(event)) {
+        return [];
+      }
       const mark = STATUS_MARK[event.status] ?? "•";
       const index = event.index != null ? `${String(event.index)}. ` : "";
-      const actions = pushLine(state, laneIdOf(event), `  ${mark} ${index}${event.description ?? ""}`);
+      const actions = pushLine(state, laneIdOf(event), `  ${mark} ${index}${event.comment ?? event.description ?? ""}`);
       if (event.detail) {
         actions.push(...pushLine(state, laneIdOf(event), `     ${event.detail}`));
       }

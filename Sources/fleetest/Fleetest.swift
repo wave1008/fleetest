@@ -1451,7 +1451,7 @@ struct RunScenarios: AsyncParsableCommand {
                 dryRun: true, appBundleID: common.appID) { event in
                 if let step = DryRunTargetWarnings.step(from: event) { steps.append(step) }
                 // 消える一時フォルダへ書いた回だけ report 行を落とす(明示したレポート先は残る = api run の reportPath と同じ)
-                let lines = ScenarioLogFormatter.lines(for: event)
+                let lines = ScenarioLogFormatter.lines(for: event, showsComments: true)
                     .filter { tempDir == nil || !$0.contains("→ report:") }
                 if quiet {
                     buffer.append(contentsOf: lines)

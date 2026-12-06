@@ -9,6 +9,7 @@
 // (✅ 成功 / ❌ 失敗 / ⚠️ スキップ / ❓ inconclusive / 🔧 自己修復 / 💡 修正提案 / ▶ 開始 / ⏸ 一時停止)。
 
 import { scenarioUnitKey } from "./scenarioUnitKey";
+import { foldsIntoPreviousLine } from "./stepDisplayText";
 import { isRunEvent, type RunEvent, type WorkerInfo } from "./model";
 import { dispatchWaitingLine, localDevicesWaitingLine, tLane } from "./i18n/strings/lane";
 
@@ -235,6 +236,10 @@ function stepActions(
   state: RunReducerState,
   event: Extract<RunEvent, { kind: "step" }>,
 ): RunAction[] {
+  // 同じソース行の続きの成功は前の行に畳む(成功は出力の行しか作らないので、ここで返しても数え漏れは無い)
+  if (foldsIntoPreviousLine(event)) {
+    return [];
+  }
   const mark = STATUS_MARK[event.status] ?? "•";
   const index = event.index != null ? `${String(event.index)}. ` : "";
   const location = toLocation(event.file, event.line);
@@ -250,7 +255,7 @@ function stepActions(
     {
       type: "output",
       scenario: event.scenario, ...variantOf(event),
-      text: `  ${mark} ${index}${event.description ?? ""}`,
+      text: `  ${mark} ${index}${event.comment ?? event.description ?? ""}`,
       location,
       worker: event.worker,
     },
@@ -285,7 +290,8 @@ function stepActions(
 
   if (event.status === "failed") {
     const progress = state.scenarios.get(unitKeyOf(event));
-    const text = event.detail ? `${event.description ?? ""}\n${event.detail}` : (event.description ?? tLane("lane.failedText"));
+    const shown = event.comment ?? event.description;
+    const text = event.detail ? `${shown ?? ""}\n${event.detail}` : (shown ?? tLane("lane.failedText"));
     const message: RunFailureMessage = { text, location };
     if (progress) {
       progress.messages.push(message);
