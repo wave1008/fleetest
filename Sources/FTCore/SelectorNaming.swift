@@ -252,9 +252,13 @@ public struct SelectorNaming {
                             in snapshot: SnapshotResponse)
         -> [(selector: String, durability: Durability)] {
         var out: [(selector: String, durability: Durability)] = []
+        // 番号入りの id(`looksNumbered`)はラベル系の stable 候補より後ろへ回す(DR-271)。ラベルが使えない要素は id が残る
+        var idCandidate: (selector: String, durability: Durability)?
         if let id = element.identifier, Self.isWritableIdentifier(id), idCounts[id] == 1 {
-            out.append(("#\(id)", .stable))
+            idCandidate = ("#\(id)", .stable)
         }
+        let idDeferred = idCandidate != nil && Self.looksNumbered(element.identifier ?? "")
+        if let idCandidate, !idDeferred { out.append(idCandidate) }
         // **切り詰め表示になるラベルは候補にしない**: 40字超は一覧に "…" 付きで出るので、
         // 読み手が写した完全一致は必ず外れる(SnapshotRenderer.truncatedLabelNote と同じ理由)。
         // **改行を空白へ畳んでから使う**: 改行入り a11y ラベル(実測: Safari の
@@ -297,6 +301,7 @@ public struct SelectorNaming {
                 out += labelForms.map { ("#\(scope) >> .\(element.type)&&\($0)", .stable) }
             }
         }
+        if let idCandidate, idDeferred { out.append(idCandidate) }
         // **長すぎるラベルは「書けない」ではなく「部分一致でなら書ける」**。
         // ここが無い版は、40字超のラベルしか手掛かりが無い要素を**一足飛びに索引形へ落として**
         // いた(索引形すら作れなければ「安定セレクタが無い」)。実際には木に印字されている
@@ -425,6 +430,69 @@ public extension SelectorNaming {
         guard picksExactly(element, with: selector, in: snapshot) else { return false }
         let parsed = FTSelector.parse(selector)
         return LocatorResolver.resolvedCandidates(parsed.primary, elements: snapshot.elements)?.count == 1
+    }
+
+    /// 画像を型付きで指す書き方(`.image&&ラベル`)。記法として読まれるラベルは `=` で逃がす(候補の `.型&&=…` と同じ規則)。
+    /// DR-270 の案内(`LocatorResolver.imageLabelHint`・dry-run の `warnAboutImageOnlyLabels`)が共有する
+    static func imageSelector(forLabel label: String) -> String {
+        asWritten(".\(LocatorResolver.imageType)&&" + (needsEscaping(label) ? "=\(label)" : label))
+    }
+
+    /// id が「データで変わる番号」を持つ形か(`_` `-` `.` で区切られた数字だけの節。`row_25` `item-3` `slot_07`)。
+    /// DR-271: ツールは番号がデータで変わるかを知れない(材料は形だけ)ので、形で一律に画面の文字を先に勧める。
+    /// 英字と数字が地続きの `v2` `btn_2fa` `h1title` は節ではないので false。**判定はここの1箇所**
+    static func looksNumbered(_ id: String) -> Bool {
+        id.range(of: "(^|[_.\\-])[0-9]+($|[_.\\-])", options: .regularExpression) != nil
+    }
+
+    /// 要素自身のラベルが使えないとき、**中の文字**で指す形(`tap("商品名")`)。文字は要素の枠の内側なので、押す所は要素の中。
+    /// 候補: 文字の型の子孫で、枠が要素の枠に収まり、ラベルが書けて画面で一意(文字を指して当人が1件だけ返る)もの。
+    /// **除くもの**: 入力欄など押せる型の文字(`BridgeSnapshotThinning.operableTypes`)と、中の別の押せる要素(ボタン等)の
+    /// 内側の文字 —— どちらも指すと要素ではなくその部品を押す。
+    /// 選ぶ順: 数字を含まない文字が先(価格・件数はデータで変わる = DR-271 が番号入りの id を避けたのと同じ理由)→
+    /// ラベルが長い順 → 木の順。要素自身が文字・該当なしは nil。
+    /// **使ってよいのは「押す」手だけ** —— 自己修復の書き戻し(同じ要素を指し続ける)・入力・値の検査には使わない
+    public func innerTextAlternative(for element: ElementInfo, in snapshot: SnapshotResponse) -> String? {
+        guard !OcclusionEligibility.isTextType(element.type) else { return nil }
+        var best: (label: String, text: ElementInfo, hasDigit: Bool)?
+        // 中の別の押せる要素の深さ(その内側の子孫は候補にしない)。木は深さ優先の順なので、深さが戻ったら抜けた
+        var insideOperableDepth: Int?
+        for child in LocatorResolver.descendants(of: element, in: snapshot.elements) {
+            if let depth = insideOperableDepth, child.depth <= depth { insideOperableDepth = nil }
+            if insideOperableDepth != nil { continue }
+            if BridgeSnapshotThinning.operableTypes.contains(child.type) {
+                insideOperableDepth = child.depth
+                continue
+            }
+            guard OcclusionEligibility.isTextType(child.type) else { continue }
+            let label = SnapshotRenderer.displayText(child.label ?? "")
+            guard !TextNormalization.isBlank(label), label.count <= SnapshotRenderer.labelDisplayLimit,
+                  labelCounts[label] == 1,
+                  element.frame.contains(child.frame) else { continue }
+            // 十進の数字だけ(全角を含む)。`isNumber` は漢数字(一・十・万)も数え、「一覧」「万年筆」まで後回しになる
+            let hasDigit = label.unicodeScalars.contains { $0.properties.numericType == .decimal }
+            if let current = best {
+                let better = current.hasDigit != hasDigit ? !hasDigit : label.count > current.label.count
+                guard better else { continue }
+            }
+            best = (label, child, hasDigit)
+        }
+        guard let best else { return nil }
+        let forms = Self.needsEscaping(best.label) ? [best.label, "=\(best.label)"] : [best.label]
+        return forms.first { Self.picksOnlyOne(best.text, with: $0, in: snapshot) }.map(Self.asWritten)
+    }
+
+    /// `graded` の結果が番号入りの `#id`(か無し)のとき、中の文字へ置き換えた形(`innerTextAlternative`)。
+    /// 置き換えが同じ操作になる呼び手(タップ系の推奨・下書き)だけが使う。自己修復の書き戻しは `graded` のまま
+    public func gradedPreferringInnerText(for element: ElementInfo, in snapshot: SnapshotResponse)
+        -> (selector: String, durability: Durability)? {
+        let best = graded(for: element, in: snapshot)
+        let numberedID = best.map {
+            $0.durability == .stable && $0.selector.hasPrefix("#") && !$0.selector.contains(" >> ")
+                && Self.looksNumbered(String($0.selector.dropFirst()))
+        } ?? true
+        guard numberedID, let inner = innerTextAlternative(for: element, in: snapshot) else { return best }
+        return (inner, .stable)
     }
 
     /// セレクタに書いてよい id か。**メモリアドレス入りの id は書かない** —— `IOSChromeViewController<0x808a60000>` の

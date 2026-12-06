@@ -84,6 +84,37 @@ final class SelectorInventoryTests: XCTestCase {
         XCTAssertEqual(SelectorInventory.ids(in: snapshot), ["ok"])
     }
 
+    /// スナップショットからラベルを画像・画像以外に分けて貯め、画像にしか付いていないものだけを返す(DR-270)。
+    /// 画像以外の側が上限に達したら画像の側も足さない(片側だけ育つと「画像にしか無い」を誤って言う)
+    func testImageOnlyLabelsFromSnapshots() {
+        func element(_ ref: Int, _ type: String, _ label: String?) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: 0, width: 1, height: 1), depth: 0)
+        }
+        let first = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 100, height: 100),
+                                     elements: [element(1, "image", "腕時計"), element(2, "image", "情報"),
+                                                element(3, "image", "  ")], truncatedCount: 0)
+        let second = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 100, height: 100),
+                                      elements: [element(1, "staticText", "腕時計")], truncatedCount: 0)
+        SelectorInventory.record(snapshot: first, platform: "ios", at: url)
+        SelectorInventory.record(snapshot: second, platform: "ios", at: url)
+        XCTAssertEqual(SelectorInventory.load(at: url)?.imageOnlyLabels(platform: "ios"), ["情報"])
+        XCTAssertNil(SelectorInventory.load(at: url)?.imageOnlyLabels(platform: "android"))
+    }
+
+    /// id だけを記録した台帳(ラベルの欄が無い)は「測っていない」= nil で、空集合(何も無い)と混ぜない
+    func testIDOnlyInventoryHasNoLabelVerdict() {
+        SelectorInventory.record(ids: ["a"], platform: "ios", at: url)
+        XCTAssertNil(SelectorInventory.load(at: url)?.imageOnlyLabels(platform: "ios"))
+    }
+
+    func testLabelCapStopsImageSideWhenOtherSideIsFull() {
+        let full = (0..<SelectorInventory.maxLabels).map { "l\($0)" }
+        SelectorInventory.record(ids: [], imageLabels: [], nonImageLabels: full, platform: "ios", at: url)
+        SelectorInventory.record(ids: [], imageLabels: ["画像だけ"], nonImageLabels: ["溢れた"], platform: "ios", at: url)
+        XCTAssertEqual(SelectorInventory.load(at: url)?.imageOnlyLabels(platform: "ios"), [])
+    }
+
     // MARK: - 照合対象の抽出
 
     /// スコープ・相対の対象・除外条件の中の id も**実在していなければならない**ので拾う。

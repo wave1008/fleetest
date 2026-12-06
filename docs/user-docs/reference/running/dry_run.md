@@ -21,14 +21,19 @@ MCP exposes the same check as `ft_dry_run`; the VSCode extension runs it via
 | Mistakes inside `ifCanSelect { }` / `.ifElse { }` | In a dry-run **both blocks are executed** regardless of the condition, so selector syntax errors and unknown `#id`s inside either one are reported |
 | An `expectation { }` block with zero assertions | Counted the same way `verify` counts assertions (`exist`/`notExist`/`textIs` and friends, `thisIs` variants, `appIs`; `select` does not count). A scenario with **zero** assertions overall gets a stronger warning |
 | `#id`s that don't exist in any screen you've captured | Checked against the project's selector inventory (`<project>/.fleetest/selector-inventory.json`), built from the trees the `ft_*` tools returned while writing the scenario (`ft_snapshot`, an action's `snapshotAfter`, `ft_scroll_to`, `ft_batch`, …) |
+| Lines that point at a label without a type when, in the screens you captured, only an image has that label | The same selector inventory keeps the labels of the captured screens, split into images and everything else. A label without a type does not match images, so the warning shows the `.image&&Label` form |
 | Commands the profile's devices cannot run (only with `--profile`) | The commands of the steps that ran are checked against the kind of every device that could take the scenario (all devices of that OS). See the table below |
 
-Notes on the last check: it only warns about screens you have actually captured — if the
+Notes on the check for `#id`s that are not in any captured screen: it only warns about screens you have actually captured — if the
 inventory has no record for a given screen (or platform), dry-run stays silent rather than
 guessing. It also stays silent while the inventory is thin: the warning only fires when at least
 two thirds of a scenario's `#id`s are already in the inventory (a single captured screen would
 otherwise flag most existing scenarios as wrong). Only exact-match `#id`s are checked — wildcard
 forms (`#row_*`) and labels are excluded, since labels normally change with copy edits.
+
+The image label check also uses only the labels of captured screens. It does not warn about a label
+it has never seen, or about a label that also appeared on something other than an image. Labels are
+recorded from screens captured with 0.29.1 or later.
 
 A dry-run is not static analysis: it actually executes the scenario and only skips the device
 calls. So nothing is caught for content inside `ios { }` / `android { }` blocks that did not

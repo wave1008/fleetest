@@ -116,7 +116,7 @@ final class MCPDraftCoverageTests: XCTestCase {
                 continue
             }
             // ft_clear_app_data / ft_terminate の後は「直近の ft_launch 以降」に入るよう all で全部出す
-            let text = draft(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+            let text = draft(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
             let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             XCTAssertTrue(lines.contains { $0.hasPrefix(entry.line) }, "\(tool) → \(entry.line) が無い:\n\(text)")
         }
@@ -126,7 +126,7 @@ final class MCPDraftCoverageTests: XCTestCase {
         driver.scriptedFoldObservations = [.state(.unfolded), .state(.folded)]
         _ = try await server.call(tool: "ft_launch", args: ["platform": "android", "bundleId": "com.example.app"])
         _ = try await server.call(tool: "ft_fold", args: ["platform": "android", "state": "fold"])
-        let text = draft(try await server.call(tool: "ft_draft_scenario", args: ["platform": "android"]))
+        let text = draft(try await server.call(tool: "ft_draft_scenario", args: ["platform": "android", "commentLanguage": "en"]))
         let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         XCTAssertTrue(lines.contains(Self.drafted["ft_fold"]!.line), text)
     }

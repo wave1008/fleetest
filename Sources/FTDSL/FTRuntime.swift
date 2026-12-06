@@ -211,6 +211,10 @@ public final class FTDriveCore {
     /// 同じく、台帳に**在った** id。**台帳がこのシナリオの範囲を実際にカバーしているか**の判定に使う
     /// (warnAboutUnknownIDs 参照)
     var seenKnownIDs: Set<String> = []
+    /// 撮った画面で画像にしか付いていなかったラベル(dry-run だけ。nil = 記録が無い → 黙る)
+    private let imageOnlyLabels: Set<String>?
+    /// dry-run 中に見つけた「型を書かず、画像にしか無いラベルを指す」セレクタのラベル → 最初に見たステップの説明
+    var imageOnlyLabelHits: [String: String] = [:]
     private var _scenarioAborted = false
     var scenarioAborted: Bool {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _scenarioAborted }
@@ -483,9 +487,9 @@ public final class FTDriveCore {
         self.fingerprintCache = LocatorFingerprintCache(
             url: fingerprintCacheURL ?? URL(fileURLWithPath: ".fleetest/locator-fingerprints.json"))
         // 台帳の照合は dry-run 専用(実行なら解決の成否が答えを出すので、二重に言う意味が無い)
-        self.knownIDs = dryRun
-            ? selectorInventoryURL.flatMap { SelectorInventory.load(at: $0) }?.ids(platform: platform)
-            : nil
+        let inventory = dryRun ? selectorInventoryURL.flatMap { SelectorInventory.load(at: $0) } : nil
+        self.knownIDs = inventory?.ids(platform: platform)
+        self.imageOnlyLabels = inventory?.imageOnlyLabels(platform: platform)
         self.tunables = tunables
         self.profileOrientation = profileOrientation
         self.displayAppExpectation = LockedValue(displayExpected)
@@ -808,6 +812,7 @@ public final class FTDriveCore {
         }
         if dryRun {
             trackUnknownIDs(step: step, description: description)
+            trackImageOnlyLabels(step: step, description: description)
             // 実機に触れず計測はほぼ 0ms だが、NDJSON 配線を検証できるよう durationMs は必ず付与する
             let clock = ContinuousClock()
             let start = clock.now
@@ -1019,6 +1024,18 @@ public final class FTDriveCore {
             } else if unknownIDs[id] == nil {
                 unknownIDs[id] = description
             }
+        }
+    }
+
+    /// dry-run 中、**型を書かない完全一致のラベルで、撮った画面では画像にしか付いていなかったもの**を覚える
+    /// (DR-270 で画像に当たらなくなった。`.image&&ラベル` への書き直し漏れ)
+    private func trackImageOnlyLabels(step: FlowStep, description: String) {
+        guard let imageOnlyLabels, !imageOnlyLabels.isEmpty else { return }
+        for locator in ([step.locator] + (step.fallbacks ?? [])).compactMap({ $0 })
+        where locator.type == nil && (locator.labelMatch ?? .exact) == .exact {
+            guard let label = locator.label.map({ SnapshotRenderer.displayText($0) }),
+                  imageOnlyLabels.contains(label), imageOnlyLabelHits[label] == nil else { continue }
+            imageOnlyLabelHits[label] = description
         }
     }
 

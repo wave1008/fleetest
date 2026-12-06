@@ -203,7 +203,8 @@ enum MultiTargetRunner {
                 if !skipBuild {
                     var seen: Set<String> = []
                     let projects = resolvedTargets.map(\.project).filter { seen.insert($0.name).inserted }
-                    try parentInterrupt.stage("the scenario build", log: { FleetRunner.log($0) }) {
+                    // まとめたビルドの失敗は捨ててよい: 下のプロジェクトごとの build が同じ失敗を投げ直す
+                    _ = try parentInterrupt.stage("the scenario build", log: { FleetRunner.log($0) }) {
                         ScenarioHost.prebuildTogether(projects: projects, log: { FleetRunner.log($0) })
                     }
                 }

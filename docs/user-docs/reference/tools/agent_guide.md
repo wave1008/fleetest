@@ -15,7 +15,10 @@ read the runbook when you need the full rules.
    For long lists use `ft_scroll_to` with a selector instead of repeating `ft_swipe`.
    Take a snapshot of every screen you pass — the dry-run checks `#id`s against them.
 3. **Draft.** `ft_draft_scenario` turns the operations since the last `ft_launch` into Swift and
-   returns it as text (it writes no file). Cut detours with `drop:` / `lastN:`.
+   returns it as text (it writes no file). Pass `commentLanguage:` (`ja` or `en`) — the language you write in, or the one used
+   in the comments of your existing scenarios. Every command line comes back with a one-line comment above it, built from the names
+   shown on screen. **Check those comments against the screen and fix any that do not match**, and resolve every `TODO` line
+   (for example an `#id` that carries a number). Cut detours with `drop:` / `lastN:`.
    **The expectation blocks come back empty on purpose** — fill them from what the snapshots showed.
    **The waits you paid while exploring (`waitFor`) are not carried over either** — a drafted `tap("#id")` looks for its
    target for only about 0.7 s, so add `waitSeconds:` or an `exist(...)` before steps on a screen that appears late.

@@ -53,7 +53,7 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         let text = body(try await server.call(
             tool: "ft_batch", args: ["steps": "tap '#login_btn' scroll: .down maxSwipes: 3"]))
         XCTAssertTrue(text.contains("All 1 step(s) passed"), text)
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"#login_btn\", scroll: .down, maxSwipes: 3)"), draft)
     }
 
@@ -78,7 +78,7 @@ final class MCPDesignReviewFixesTests: XCTestCase {
 
     func testBatchNoScrollIsTheSameAsOmitting() async throws {
         _ = try await server.call(tool: "ft_batch", args: ["steps": "tap '#login_btn' scroll: .noScroll"])
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"#login_btn\")"), draft)
     }
 
@@ -138,7 +138,7 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("hideKeyboard sent."), text)
         XCTAssertTrue(text.contains("id=login_btn"), "木が付いていない: \(text)")
         XCTAssertTrue(driver.calls.contains("hideKeyboard"), "\(driver.calls)")
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("hideKeyboard()"), draft)
     }
 
@@ -149,7 +149,7 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         let text = body(try await server.call(tool: "ft_hide_keyboard", args: [:]))
         XCTAssertTrue(text.hasPrefix("The keyboard was not shown; nothing was sent."), text)
         XCTAssertFalse(driver.calls.contains("hideKeyboard"), "\(driver.calls)")
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertFalse(draft.contains("hideKeyboard()"), draft)
     }
 
@@ -254,7 +254,7 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         driver.keyboardShownForHide = false
         let text = body(try await server.call(tool: "ft_batch", args: ["steps": "hideKeyboard"]))
         XCTAssertTrue(text.contains("the keyboard was not shown; nothing was sent"), text)
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertFalse(draft.contains("hideKeyboard()"), draft)
     }
 
@@ -278,7 +278,7 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         }
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("tap(x:") }, "背景を叩いていない: \(driver.calls)")
         XCTAssertFalse(driver.calls.contains("pressEnter"), "Enter を送った: \(driver.calls)")
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertFalse(draft.contains("hideKeyboard()"), draft)
     }
 

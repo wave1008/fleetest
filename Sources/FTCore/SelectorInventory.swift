@@ -10,7 +10,9 @@
 // - **和集合で単調に増やす**(画面ごとに撮るので、消すと他画面の id が失われる)。
 //   古い id が残っても**警告が減る方向**にしか効かないので誤検知は増えない
 // - 判定は**完全一致の id だけ**。`#row_*` のようなワイルドカードとラベルは対象外
-//   (ラベルは文言変更で普通に変わるため、警告にすると必ずオオカミ少年になる)
+//   (ラベルは文言変更で普通に変わるため、警告にすると必ずオオカミ少年になる)。
+//   例外は「型を書かない完全一致のラベルが、撮った画面で画像にしか付いていなかった」だけ(`imageOnlyLabels`。DR-270 の
+//   書き直し漏れ)—— 一度も見ていないラベルは言わないので、文言の変更では出ない
 // - **台帳が無い/そのプラットフォームの記録が無いなら黙る**(「知らない」を「間違い」と言わない)
 
 import Foundation
@@ -24,12 +26,19 @@ public struct SelectorInventory: Codable, Sendable {
         public var captures: Int
         /// 観測した id の和集合(ソート済み・重複なし)
         public var ids: [String]
+        /// 画像の要素で観測したラベル / 画像以外で観測したラベル(どちらも `SnapshotRenderer.displayText` で畳んだ形)。
+        /// 型を書かないラベルが画像に当たらなくなった(DR-270)書き直しの漏れを dry-run が言うためだけに持つ
+        /// (`imageOnlyLabels`)。**欄が無い = ラベルをまだ記録していない**ので黙る(読み替えではなく「測っていない」= DR-75)
+        public var imageLabels: [String]?
+        public var nonImageLabels: [String]?
     }
 
     /// 形式が変わったら +1(読めない版は無視して黙る = 誤検知を出さない)
     public static let currentVersion = 1
     /// 暴走防止の上限。超えたら**新しい id を足さない**(既存は消さない = 警告が増える方向へ倒れない)
     public static let maxIDs = 5000
+    /// ラベルの記録の上限(画像・画像以外それぞれ)。根拠は maxIDs と同じ暴走防止で、ラベルは id より多いので倍
+    public static let maxLabels = 10000
 
     public var version: Int
     /// "ios" / "android" → 記録
@@ -53,10 +62,23 @@ public struct SelectorInventory: Codable, Sendable {
         return inventory
     }
 
-    /// 観測した id を台帳へ足す(best-effort。失敗しても呼び出し側の結果には影響させない)
+    /// スナップショットの id とラベルを台帳へ足す(MCP の木を返す口が呼ぶ)
     @discardableResult
-    public static func record(ids: [String], platform: String, at url: URL,
+    public static func record(snapshot: SnapshotResponse, platform: String, at url: URL,
                               now: Date = Date()) -> SelectorInventory {
+        var image: [String] = [], other: [String] = []
+        for element in snapshot.elements {
+            let label = SnapshotRenderer.displayText(element.label ?? "")
+            guard !TextNormalization.isBlank(label) else { continue }
+            if element.type == LocatorResolver.imageType { image.append(label) } else { other.append(label) }
+        }
+        return record(ids: ids(in: snapshot), imageLabels: image, nonImageLabels: other, platform: platform, at: url, now: now)
+    }
+
+    /// 観測した id(とラベル)を台帳へ足す(best-effort。失敗しても呼び出し側の結果には影響させない)
+    @discardableResult
+    public static func record(ids: [String], imageLabels: [String]? = nil, nonImageLabels: [String]? = nil,
+                              platform: String, at url: URL, now: Date = Date()) -> SelectorInventory {
         var inventory = load(at: url) ?? SelectorInventory()
         var entry = inventory.platforms[platform]
             ?? PlatformEntry(updatedAt: now, captures: 0, ids: [])
@@ -66,6 +88,19 @@ public struct SelectorInventory: Codable, Sendable {
             merged.insert(id)
         }
         entry.ids = merged.sorted()
+        // ラベルも上限で止める(超えたら新しいものを足さない)。画像以外の側が欠けると「画像にしか無い」と誤って言うので、
+        // 画像以外が上限に達したら画像の側も足さない
+        if let nonImageLabels {
+            var others = Set(entry.nonImageLabels ?? []), images = Set(entry.imageLabels ?? [])
+            var full = others.count >= maxLabels
+            for label in nonImageLabels where !full {
+                others.insert(label)
+                full = others.count >= maxLabels
+            }
+            if !full { for label in imageLabels ?? [] where images.count < maxLabels { images.insert(label) } }
+            entry.nonImageLabels = others.sorted()
+            entry.imageLabels = images.sorted()
+        }
         entry.captures += 1
         entry.updatedAt = now
         inventory.platforms[platform] = entry
@@ -93,6 +128,12 @@ public struct SelectorInventory: Codable, Sendable {
 
     public func ids(platform: String) -> Set<String>? {
         platforms[platform].map { Set($0.ids) }
+    }
+
+    /// 撮った画面で**画像にしか付いていなかった**ラベル。ラベルをまだ記録していなければ nil(黙る)
+    public func imageOnlyLabels(platform: String) -> Set<String>? {
+        guard let entry = platforms[platform], let images = entry.imageLabels, let others = entry.nonImageLabels else { return nil }
+        return Set(images).subtracting(others)
     }
 
     // MARK: - 照合の対象になる id の抽出

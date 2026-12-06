@@ -111,6 +111,30 @@ final class MCPBatchFirstStepRefTests: XCTestCase {
         XCTAssertFalse(note.contains("index-based"), note)
     }
 
+    /// (a2) 番号入りの #id の要素を押す手は、ft_tap の推奨・下書きと同じく中の文字で書く(DR-271)。
+    /// linkText のタップはリンクの位置を押すので #id のまま
+    func testBuildResolvedRefStepPrefersTheTextInsideANumberedID() throws {
+        let card = element(ref: 1, type: "cell", id: "row_3", label: nil, x: 0, y: 0, w: 300, h: 100)
+        let text = element(ref: 2, type: "staticText", id: nil, label: "腕時計", x: 10, y: 10, w: 100, h: 20, depth: 2)
+        let snapshot = screen([card, text])
+        let (step, _, _) = try MCPServer.buildResolvedRefStep(
+            pendingTap(ref: 1), element: card, snapshot: snapshot, refNote: "")
+        XCTAssertEqual(step.locator?.label, "腕時計")
+        XCTAssertNil(step.locator?.id)
+        let (linkStep, _, _) = try MCPServer.buildResolvedRefStep(
+            pendingTap(ref: 1, raw: ["linkText": "詳細"]), element: card, snapshot: snapshot, refNote: "")
+        XCTAssertEqual(linkStep.locator?.id, "row_3")
+        // doubleTap も押す手なので中の文字。押さない手(select)は #id のまま
+        let doubleTap = MCPServer.PendingBatchRef(ref: 1, raw: [:], builder: MCPServer.batchStepBuilders["doubleTap"]!,
+                                                  command: "doubleTap")
+        XCTAssertEqual(try MCPServer.buildResolvedRefStep(doubleTap, element: card, snapshot: snapshot, refNote: "")
+            .step.locator?.label, "腕時計")
+        let select = MCPServer.PendingBatchRef(ref: 1, raw: [:], builder: MCPServer.batchStepBuilders["select"]!,
+                                               command: "select")
+        XCTAssertEqual(try MCPServer.buildResolvedRefStep(select, element: card, snapshot: snapshot, refNote: "")
+            .step.locator?.id, "row_3")
+    }
+
     /// (b) id もラベルも無い兄弟だけの要素は添字形(index-based)へ解決し、脆さの注意書きが付く。
     /// **深さは preorder の祖先復元(TapTargetGeometry.ancestors)が要る通りに組む**: 容器は
     /// depth 1・中身は depth 2 で容器の直後に並べる(容器の frame が中身を包含すること)
@@ -212,7 +236,7 @@ final class MCPBatchFirstStepRefTests: XCTestCase {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_batch", args: ["steps": "tap ref: 1"])
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"#login_btn\")"), draft)
         XCTAssertFalse(draft.contains("ref:"), draft)
         XCTAssertFalse(draft.contains("ref 1"), draft)

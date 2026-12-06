@@ -27,7 +27,7 @@ final class DraftUnrenderedAndMultiDeviceTests: XCTestCase {
     }
 
     private func draft(_ server: MCPServer, _ args: [String: Any] = [:]) async throws -> String {
-        try await server.call(tool: "ft_draft_scenario", args: args)
+        try await server.call(tool: "ft_draft_scenario", args: args.merging(["commentLanguage": "en"]) { given, _ in given })
             .compactMap { $0["text"] as? String }.joined(separator: "\n")
     }
 

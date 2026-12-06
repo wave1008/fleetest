@@ -556,7 +556,7 @@ extension MCPServer {
                                                        operation: "double tap", args: args)
                 + labelNote + (bandPoint?.note ?? "") + (coverPart?.note ?? "")
                 + (coverPart != nil ? suppressedTopBandWarning(ref: element.ref, args: args) : "")
-            doubleTapSelector = reproductionNote(resolvedRef: element.ref, args: args)
+            doubleTapSelector = reproductionNote(resolvedRef: element.ref, args: args, innerTextOK: true)
         } else if let x = try Self.doubleArgument(args, "x"), let y = try Self.doubleArgument(args, "y") {
             if let offscreen = Self.offscreenCoordinateError(
                 x: x, y: y, screen: await coordinateScreen(doubleTapDriver, args: args),
@@ -1033,7 +1033,7 @@ extension MCPServer {
                 + (bandPoint?.note ?? "") + pressWholeBandNote + (coverPart?.note ?? "")
                 + (coverPart != nil ? suppressedTopBandWarning(ref: pressTarget.ref, args: args) : "")
                 + pressLeftAppNote
-                + reproductionNote(resolvedRef: pressTarget.ref, args: args)
+                + reproductionNote(resolvedRef: pressTarget.ref, args: args, innerTextOK: true)
                 + changedHintOnce(args)
                 + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
         }

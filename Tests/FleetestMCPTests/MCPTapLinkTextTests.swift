@@ -34,7 +34,7 @@ final class MCPTapLinkTextTests: XCTestCase {
         XCTAssertTrue(fake.calls.contains { $0.hasPrefix("tap(x:130.0,y:120.0)") }, "\(fake.calls)")
         XCTAssertFalse(fake.calls.contains { $0.hasPrefix("tap(ref:") }, "段落の中心を押した: \(fake.calls)")
         XCTAssertTrue(text.contains("located by tree"), text)
-        let draft = try await server.call(tool: "ft_draft_scenario", args: [:])
+        let draft = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"])
             .compactMap { $0["text"] as? String }.joined(separator: "\n")
         XCTAssertTrue(draft.contains("linkText: \"利用規約\""), draft)
     }

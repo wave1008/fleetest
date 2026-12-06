@@ -152,7 +152,7 @@ final class MCPRoundTripTests: XCTestCase {
     func testPressHoldSecondsReachesTheDraft() async throws {
         _ = try await server.call(tool: "ft_snapshot", args: [:])  // ref の台帳を作る(実フローと同順)
         _ = try await server.call(tool: "ft_long_press", args: ["ref": 1, "holdSeconds": 3.0])
-        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("holdSeconds: 3"), draft)
     }
 
@@ -163,7 +163,7 @@ final class MCPRoundTripTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_long_press",
                                   args: ["ref": 1, "holdSeconds": 30.0, "maxGestureSeconds": 30.0])
-        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("holdSeconds: 30, maxGestureSeconds: 30"), draft)
     }
 
@@ -173,7 +173,7 @@ final class MCPRoundTripTests: XCTestCase {
         _ = try await server.call(
             tool: "ft_pinch",
             args: ["ref": 1, "scale": 3.0, "durationSeconds": 30.0, "maxGestureSeconds": 30.0])
-        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("durationSeconds: 30, maxGestureSeconds: 30"), draft)
     }
 
@@ -181,7 +181,7 @@ final class MCPRoundTripTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_double_tap", args: ["ref": 1])
         _ = try await server.call(tool: "ft_pinch", args: ["ref": 1, "scale": 3.0])
-        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("doubleTap(\"#login_btn\")"), draft)
         XCTAssertTrue(draft.contains("pinchOut(\"#login_btn\", scale: 3)"), draft)
     }
@@ -190,7 +190,7 @@ final class MCPRoundTripTests: XCTestCase {
     func testDragIsRecordedAsSwipePointToPoint() async throws {
         _ = try await server.call(tool: "ft_drag",
                                   args: ["fromX": 10.0, "fromY": 200.0, "dy": -100.0, "durationSeconds": 0.3])
-        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains(
             "swipePointToPoint(startX: 10, startY: 200, endX: 10, endY: 100, durationSeconds: 0.3)"), draft)
         XCTAssertTrue(draft.contains("replace with a selector"), draft)
@@ -453,7 +453,7 @@ final class MCPDraftAndBulkTests: XCTestCase {
     // MARK: - F: 下書き生成
 
     func testDraftIsEmptyUntilSomethingWasDriven() async throws {
-        let text = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(text.contains("No interactions recorded yet"), text)
     }
 
@@ -475,7 +475,7 @@ final class MCPDraftAndBulkTests: XCTestCase {
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
         _ = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "abc"])
 
-        let text = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("@TestClass"), text)
         XCTAssertFalse(text.contains("@TestClass(app:"), text)
@@ -504,7 +504,7 @@ final class MCPDraftAndBulkTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
 
-        let text = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("TODO: no stable selector"), text)
         XCTAssertTrue(text.contains("ref 1"), text)
@@ -518,11 +518,11 @@ final class MCPDraftAndBulkTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
 
-        let recent = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let recent = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(recent.contains("com.second.app"), recent)
         XCTAssertFalse(recent.contains("swipe(.up)"), recent)
 
-        let all = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let all = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(all.contains("swipe(.up)"), all)
     }
 
@@ -530,7 +530,7 @@ final class MCPDraftAndBulkTests: XCTestCase {
     func testScrollToKeepsTheSelectorTheCallerWrote() async throws {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         _ = try await server.call(tool: "ft_scroll_to", args: ["selector": "#login_btn"])
-        let text = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(text.contains("scrollTo(\"#login_btn\""), text)
     }
 }

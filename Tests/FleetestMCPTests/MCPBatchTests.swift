@@ -190,7 +190,7 @@ final class MCPBatchTests: XCTestCase {
         let launchAt = try XCTUnwrap(driver.calls.firstIndex(of: "launch(com.example.app)"), "\(driver.calls)")
         let tapAt = try XCTUnwrap(driver.calls.firstIndex { $0.hasPrefix("tap(") }, "\(driver.calls)")
         XCTAssertLessThan(launchAt, tapAt, "\(driver.calls)")
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("@TestClass"), draft)
         XCTAssertFalse(draft.contains("@TestClass(app:"), draft)
     }
@@ -470,7 +470,7 @@ final class MCPBatchTests: XCTestCase {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         _ = try await server.call(tool: "ft_batch",
                                   args: steps("tap '#login_btn'; type '#field_email' 'abc'"))
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"#login_btn\")"), draft)
         XCTAssertTrue(draft.contains("type(\"#field_email\", \"abc\")"), draft)
     }
@@ -631,7 +631,7 @@ final class MCPBatchTests: XCTestCase {
             _ = try await server.call(tool: "ft_batch", args: steps(
                 "irregularHandler '安全に目的地に到達するために' dismiss: 'OK'; tap '#login_btn'"))
         }
-        let draft = body(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         let line = "irregularHandler(\"安全に目的地に到達するために\", dismiss: \"OK\")"
         XCTAssertEqual(draft.components(separatedBy: line).count - 1, 1, draft)
     }

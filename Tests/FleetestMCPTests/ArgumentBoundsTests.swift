@@ -367,7 +367,7 @@ final class ArgumentBoundsTests: XCTestCase {
     func testDraftScenarioLastNZeroIsRejected() async {
         _ = try? await server.call(tool: "ft_launch", args: ["bundleId": "com.example"])
         do {
-            _ = try await server.call(tool: "ft_draft_scenario", args: ["lastN": 0])
+            _ = try await server.call(tool: "ft_draft_scenario", args: ["lastN": 0, "commentLanguage": "en"])
             XCTFail("lastN 0 が通った")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("lastN"), error.localizedDescription)

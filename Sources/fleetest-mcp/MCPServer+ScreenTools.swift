@@ -459,7 +459,7 @@ extension MCPServer {
                 // 載せるので、MCP だけがこれを黙って捨てて撃った実体を見せていなかった
                 + Self.driverFallbackNote(d)
                 + Self.tapHitAreaMissNote(d)
-                + reproductionNote(resolvedRef: target.ref, args: args)
+                + reproductionNote(resolvedRef: target.ref, args: args, innerTextOK: true)
                 + changedHintOnce(args) + waitForWithoutSnapshotAfterNote(args)
                 + (await snapshotAfterBody(args, outsideTheAppTree: false)))
         }

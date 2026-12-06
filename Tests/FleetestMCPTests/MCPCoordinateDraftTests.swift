@@ -32,7 +32,7 @@ final class MCPCoordinateDraftTests: XCTestCase {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         _ = try await server.call(tool: "ft_tap", args: ["x": 120.0, "y": 640.0])
 
-        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("tap(x: 120, y: 640)"), text)
         XCTAssertFalse(text.contains("TODO: no stable selector"),
@@ -47,7 +47,7 @@ final class MCPCoordinateDraftTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
 
-        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("tap(\"#login_btn\")"), text)
         XCTAssertFalse(text.contains("x:"), text)
@@ -62,7 +62,7 @@ final class MCPCoordinateDraftTests: XCTestCase {
         _ = try await server.call(tool: "ft_long_press", args: ["x": 60.0, "y": 40.0, "holdSeconds": 2.0])
         _ = try await server.call(tool: "ft_double_tap", args: ["x": 60.0, "y": 40.0])
 
-        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("tap(\"#login_btn\")"), text)
         XCTAssertTrue(text.contains("tap(\"#login_btn\", holdSeconds: 2)"), text)
@@ -74,7 +74,7 @@ final class MCPCoordinateDraftTests: XCTestCase {
         let base: [String: Any] = platform.map { ["platform": $0] } ?? [:]
         _ = try await server.call(tool: "ft_launch", args: base.merging(["bundleId": "com.example.app"]) { $1 })
         for (tool, args) in calls { _ = try await server.call(tool: tool, args: args) }
-        return bodyText(try await server.call(tool: "ft_draft_scenario", args: base))
+        return bodyText(try await server.call(tool: "ft_draft_scenario", args: base.merging(["commentLanguage": "en"]) { $1 }))
     }
 
     /// 座標の長押しは TODO に落とさず `tap(x:y:holdSeconds:)` になる(置き換えの注記つき)

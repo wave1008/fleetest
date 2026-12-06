@@ -30,6 +30,8 @@ final class CLIEnglishStringsScanTests: XCTestCase {
          "新規プロジェクトへ書き出す日本語の見本シナリオ(生成物)"),
         ("Sources/FTCore/ScenarioCodeGen.swift",
          "生成するシナリオの本文(内容由来 = 入力に追従)"),
+        ("Sources/FTCore/ScenarioCodeGenComments.swift",
+         "生成するシナリオのコメント本文(`commentLanguage: ja` の文面。CLI の表示ではない)"),
         ("Sources/FTCore/CommandIndex.swift",
          "DSL の signature に載せる日本語の使用例"),
         ("Sources/FTCore/PackageManifestEditor.swift",

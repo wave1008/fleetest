@@ -252,7 +252,7 @@ public enum LocatorResolver {
         typed.type = imageType
         guard candidates(typed, elements: elements)?.isEmpty == false else { return nil }
         return "only an image has this label, and a label without a type does not match images"
-            + " — to tap or check the image, write \".image&&\(label)\""
+            + " — to tap or check the image, write \"\(SelectorNaming.imageSelector(forLabel: label))\""
     }
 
     private static func candidates(_ locator: FlowLocator, elements: [ElementInfo], inferring: Bool,

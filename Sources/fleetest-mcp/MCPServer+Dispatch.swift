@@ -1397,7 +1397,8 @@ extension MCPServer {
     /// **書けないときも黙らない** —— 「安定セレクタが無い」と言われて初めて、読み手は
     /// 祖先を掴むなり id を足すなりの次の手を選べる。
     /// `resolvedRef` は verifiedRef が撮り直した木での ref(掴み直しで動いていることがある)
-    func reproductionNote(resolvedRef: Int, args: [String: Any]) -> String {
+    /// `innerTextOK` = 押す手(tap / doubleTap / press)だけ true。番号入りの #id は中の文字で言い換える(DR-271)
+    func reproductionNote(resolvedRef: Int, args: [String: Any], innerTextOK: Bool = false) -> String {
         guard let snapshot = lastSnapshots[Self.sessionKey(args)],
               let element = snapshot.elements.first(where: { $0.ref == resolvedRef })
         else { return "" }
@@ -1407,7 +1408,9 @@ extension MCPServer {
             if passed.count >= 2, passed.hasPrefix("\""), passed.hasSuffix("\"") { passed = String(passed.dropFirst().dropLast()) }
             if Self.SelectorNaming.picksOnlyOne(element, with: passed, in: snapshot) { return " (selector: \(passed))" }
         }
-        if let graded = Self.SelectorNaming(snapshot).graded(for: element, in: snapshot) {
+        let naming = Self.SelectorNaming(snapshot)
+        if let graded = innerTextOK ? naming.gradedPreferringInnerText(for: element, in: snapshot)
+            : naming.graded(for: element, in: snapshot) {
             // **セレクタ自体は毎回出すが、但し書きは初回だけ満額**: id の薄いアプリ
             // (地図等)ではタップのたび同じ index-based 注意が繰り返され、id を足せない他社
             // アプリ相手ではノイズになる。indexedSelectorNote(下書き用・L2677/L2771)とは

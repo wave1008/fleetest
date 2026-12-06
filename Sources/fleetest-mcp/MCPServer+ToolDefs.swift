@@ -449,9 +449,14 @@ extension MCPServer {
             + "(text only — save it under TestProjects/<project>/scenarios/ yourself). Steps taken by "
             + "selector use the selector you passed; steps taken by ref or x/y use the recommended one; ones without a stable selector become TODO comments. Expectation "
             + "blocks are left EMPTY on purpose (ft_dry_run flags them). The reply numbers the steps "
-            + "— call again with drop:/lastN: to cut detours", [
+            + "— call again with drop:/lastN: to cut detours. Every command line gets a one-line comment above it "
+            + "(what it does or checks, in the words shown on screen); check those comments against the screen, "
+            + "and resolve every TODO line", [
             "all": ["type": "boolean", "description": "Use every recorded interaction, not only "
                 + "those since the last ft_launch"],
+            "commentLanguage": ["type": "string", "enum": ["ja", "en"],
+                                "description": "Language of the per-line comments. Pass the language the user writes in "
+                                + "(or the language of the comments in the user's existing scenarios)"],
             "className": ["type": "string", "description": "Class name (default DraftedScenario)"],
             "device": ["type": "string", "description": "Draft this device's steps instead of the one you "
                 + "drove last, written as the reply names it: android:<serial> or ios:<udid>"],
@@ -462,7 +467,7 @@ extension MCPServer {
                        "description": "Step numbers that START a new scene — e.g. [9, 13] gives "
                         + "1-8, 9-12, 13-end; each gets its own empty expectation"],
             "title": ["type": "string", "description": "Text put in @Test(...)"],
-        ], scope: .none),
+        ], required: ["commentLanguage"], scope: .none),
         tool("ft_dsl_commands", "List the Swift DSL commands with signatures — call it before writing "
             + "scenarios so you do not invent commands. Also lists the project's @FTCommand helpers in "
             + "scenarios/ (marked [project: file:line]): prefer them when they fit; they run only "

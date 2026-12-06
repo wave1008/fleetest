@@ -199,6 +199,9 @@ public struct FlowStep: Codable, Sendable {
     /// 残して先へ進む)。**範囲の要素が見つからないときは常に失敗**(空振りを許す引数は置かない = ユーザー決定。docs/shirates-parity.md の `optional:` の行。
     /// これは時間切れだけに効く)。**waitForSettle 以外は未使用**
     public var throwsException: Bool?
+    /// 下書きのコメント用に、操作した要素の画面上の名前(短いラベル。`SnapshotRenderer.labelDisplayLimit` 以内)。
+    /// **コメントを作る材料だけで、実行・セレクタ解決には使わない**(ScenarioCodeGen が `comments:` のときだけ読む)
+    public var targetName: String?
 
     public init(action: String? = nil, assert: String? = nil, locator: FlowLocator? = nil,
                 fallbacks: [FlowLocator]? = nil, endLocator: FlowLocator? = nil,
@@ -222,7 +225,9 @@ public struct FlowStep: Codable, Sendable {
                 preferCheckStateClassifier: Bool? = nil,
                 gesture: [FTFinger]? = nil,
                 linkText: String? = nil,
-                quietSeconds: Double? = nil, throwsException: Bool? = nil) {
+                quietSeconds: Double? = nil, throwsException: Bool? = nil,
+                targetName: String? = nil) {
+        self.targetName = targetName
         self.linkText = linkText
         self.quietSeconds = quietSeconds
         self.throwsException = throwsException

@@ -258,7 +258,7 @@ final class MCPGestureTests: XCTestCase {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         let fingers: [[String: Any]] = [["x": 10.0, "y": 20.0]]
         _ = try await call(["fingers": fingers])
-        let draft = try await server.call(tool: "ft_draft_scenario", args: [:])
+        let draft = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"])
         let text = draft.compactMap { $0["text"] as? String }.joined(separator: "\n")
         XCTAssertTrue(text.contains("gesture"), text)
     }

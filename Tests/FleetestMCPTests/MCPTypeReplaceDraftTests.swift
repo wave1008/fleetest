@@ -41,7 +41,7 @@ final class MCPTypeReplaceDraftTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "abc", "replace": true])
 
-        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("type(\"#login_btn\", \"abc\", replace: true)"), text)
     }
@@ -53,9 +53,46 @@ final class MCPTypeReplaceDraftTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "abc"])
 
-        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: [:]))
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
         XCTAssertTrue(text.contains("type(\"#login_btn\", \"abc\")"), text)
         XCTAssertFalse(text.contains("replace:"), text)
+    }
+
+    // MARK: - 番号入りの id は中の文字へ(DR-271)
+
+    private func numberedCardSnapshot(cardLabel: String) -> SnapshotResponse {
+        func e(_ ref: Int, _ type: String, _ id: String?, _ label: String?, _ f: FTRect, _ depth: Int) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: label, value: nil, placeholder: nil,
+                        enabled: true, frame: f, depth: depth)
+        }
+        return SnapshotResponse(
+            sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 390, height: 844),
+            elements: [e(1, "button", "product_card_5", cardLabel, FTRect(x: 10, y: 20, width: 300, height: 200), 1),
+                       e(2, "staticText", nil, "メカニカルキーボード", FTRect(x: 20, y: 150, width: 200, height: 30), 2)],
+            truncatedCount: 0)
+    }
+
+    func testDraftAndTapNoteUseTheTextInsideForANumberedIDWithALongLabel() async throws {
+        driver.snapshotResponse = numberedCardSnapshot(
+            cardLabel: "メカニカルキーボード, セール, メカニカルキーボード, (560), ¥12,500, 送料無料, 明日お届け")
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let tap = bodyText(try await server.call(tool: "ft_tap", args: ["ref": 1]))
+        XCTAssertTrue(tap.contains("(selector: メカニカルキーボード)"), tap)
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
+        XCTAssertTrue(text.contains("tap(\"メカニカルキーボード\")"), text)
+        XCTAssertFalse(text.contains("product_card_5"), text)
+    }
+
+    func testDraftKeepsTheNumberedIDWhenNothingInsideIsUsable() async throws {
+        var s = numberedCardSnapshot(cardLabel: "")
+        s.elements.removeLast()
+        driver.snapshotResponse = s
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
+        XCTAssertTrue(text.contains("tap(\"#product_card_5\")"), text)
     }
 }

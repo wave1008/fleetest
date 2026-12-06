@@ -60,6 +60,14 @@ final class LabelSkipsImagesTests: XCTestCase {
         XCTAssertNil(LocatorResolver.imageLabelHint(for: FTSelector.parse("#情報").primary, in: imageOnly))
     }
 
+    /// 記法として読まれるラベルは案内でも `=` で逃がす(素の `.image&&#タグ` は id の指定になる)
+    func testHintEscapesLabelsThatReadAsSyntax() {
+        let imageOnly = [element(1, type: "image", label: "#タグ")]
+        let hint = LocatorResolver.imageLabelHint(for: FTSelector.parse("=#タグ").primary, in: imageOnly)
+        XCTAssertTrue(hint?.contains("\".image&&text=#タグ\"") == true, String(describing: hint))
+        XCTAssertEqual(pick(".image&&text=#タグ", imageOnly)?.ref, 1, "案内どおりに書いても当たらない")
+    }
+
     /// 文字が当たる(外れた理由が画像ではない = 序数・相対・スコープ)ときは画像の案内を出さない
     func testHintStaysQuietWhenTheTextIsThere() {
         let elements = [element(1, type: "image", label: "腕時計"),

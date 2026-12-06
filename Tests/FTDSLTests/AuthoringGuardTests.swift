@@ -394,6 +394,48 @@ final class AuthoringGuardTests: XCTestCase {
                       "ワイルドカードを完全一致で照合した")
     }
 
+    // MARK: - 画像にしか無いラベル(DR-270 の書き直し漏れ)
+
+    private func labelInventory(images: [String], others: [String], platform: String = "ios") -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("ft-inv-\(UUID().uuidString)/inv.json")
+        SelectorInventory.record(ids: [], imageLabels: images, nonImageLabels: others, platform: platform, at: url)
+        return url
+    }
+
+    private func runForImageLabels(_ url: URL?, dryRun: Bool = true, _ body: @escaping () -> Void) -> [String] {
+        let core = makeCore(dryRun: dryRun, inventoryURL: url)
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        scenario { scene(1, "s") { action(body) } }
+        FTRuntime.tearDown()
+        core.warnAboutImageOnlyLabels()
+        return suggestions(core)
+    }
+
+    /// 撮った画面で画像にしか付いていなかったラベルを型なしで書いたら `.image&&…` を案内する
+    func testImageOnlyLabelWithoutTypeIsReportedInDryRun() {
+        let inventory = labelInventory(images: ["その他のオプション", "腕時計"], others: ["腕時計", "ホーム"])
+        let messages = runForImageLabels(inventory) { tap("その他のオプション"); tap("腕時計"); tap("ホーム") }
+        XCTAssertEqual(messages.count, 1, "\(messages)")
+        XCTAssertTrue(messages.first?.contains("\".image&&その他のオプション\"") == true, "\(messages)")
+    }
+
+    /// `=` で逃がした完全一致のラベルも言い、案内の書き方も逃がす(素で `.image&&#タグ` と書くと id の指定として読まれる)
+    func testEscapedImageOnlyLabelIsReportedWithAnEscapedHint() {
+        let inventory = labelInventory(images: ["#タグ"], others: ["ホーム"])
+        let messages = runForImageLabels(inventory) { tap("=#タグ") }
+        XCTAssertEqual(messages.count, 1, "\(messages)")
+        XCTAssertTrue(messages.first?.contains("\".image&&text=#タグ\"") == true, "\(messages)")
+    }
+
+    /// 型を書いた形・部分一致・画像以外にも付いていたラベル・記録の無い台帳・実行では言わない
+    func testImageOnlyLabelStaysQuietOtherwise() {
+        let inventory = labelInventory(images: ["情報"], others: ["ホーム"])
+        XCTAssertTrue(runForImageLabels(inventory) { tap(".image&&情報"); tap("*情報*") }.isEmpty)
+        XCTAssertTrue(runForImageLabels(inventory, dryRun: false) { tap("情報") }.isEmpty)
+        XCTAssertTrue(runForImageLabels(makeInventory(ids: ["x"])) { tap("情報") }.isEmpty, "ラベルを記録していない台帳で言った")
+    }
+
     // MARK: - type の引数落とし
 
     func testTypeWithSelectorLikeTextFails() {

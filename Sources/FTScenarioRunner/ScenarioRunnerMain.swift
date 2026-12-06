@@ -848,6 +848,7 @@ struct RunScenario: AsyncParsableCommand {
             core.warnAboutNeverResolvedIDs()
             core.warnAboutMissingAssertions()
             core.warnAboutUnknownIDs()
+            core.warnAboutImageOnlyLabels()
         }
         // flushLocatorFingerprints() はここでは呼ばない —— 上の `defer` が関数を抜けるたび
         // (この直後の正常継続でも、どこかで throw しても)必ず1回だけ呼ぶ

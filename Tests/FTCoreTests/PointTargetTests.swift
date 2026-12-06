@@ -49,6 +49,15 @@ final class PointTargetTests: XCTestCase {
                        PointTarget.Target(selector: "#ok", durability: .stable, pressesThePoint: true))
     }
 
+    /// 押した要素が番号入りの #id なら中の文字で書く(DR-271。ft_tap の推奨・ref の下書きと同じ)
+    func testNumberedIDOfThePressedElementIsWrittenWithTheTextInside() {
+        let card = element(1, "cell", id: "row_3", 0, 100, 400, 60)
+        var text = element(2, "staticText", label: "腕時計", 10, 110, 100, 20)
+        text.depth = 2
+        XCTAssertEqual(PointTarget.writableSelector(atX: 300, y: 130, in: tree([card, text])),
+                       PointTarget.Target(selector: "腕時計", durability: .stable, pressesThePoint: true))
+    }
+
     /// 操作できない要素へは、安定したセレクタ(#id・ラベル)が書けるときだけ写す。索引形しか書けなければ座標の行
     func testAreaFallbackNeedsAStableSelector() {
         let root = element(1, "other", id: "Maps.Application", 0, 0, 400, 800)

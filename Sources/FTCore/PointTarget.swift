@@ -40,7 +40,8 @@ public enum PointTarget {
         let naming = SelectorNaming(snapshot)
         if let operable = element(atX: x, y: y, in: snapshot.elements) {
             if notDrawn.contains(operable.ref) { return nil }
-            return naming.graded(for: operable, in: snapshot)
+            // 押す手の書き方なので、番号入りの #id は中の文字で書く(DR-271。ft_tap の推奨・ref の下書きと同じ)
+            return naming.gradedPreferringInnerText(for: operable, in: snapshot)
                 .map { Target(selector: $0.selector, durability: $0.durability, pressesThePoint: true) }
         }
         guard let area = smallest(atX: x, y: y, in: snapshot.elements.filter {

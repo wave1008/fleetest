@@ -249,7 +249,7 @@ final class SelectorTargetTests: XCTestCase {
     func testDraftRecordsTheGivenSelector() async throws {
         let (server, _) = make([element(1, id: "save_btn", label: "Save", y: 0)])
         _ = try await server.call(tool: "ft_tap", args: ["selector": "Save"])
-        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"Save\""), draft)
         XCTAssertFalse(draft.contains("#save_btn"), "推奨の #id でなく渡された selector: \(draft)")
         XCTAssertFalse(draft.contains("index-based selector"), "一意に当たった書き方は位置依存と言わない: \(draft)")
@@ -259,7 +259,7 @@ final class SelectorTargetTests: XCTestCase {
     func testDraftCountsTheFallbackThatActuallyMatched() async throws {
         let (server, _) = make([element(1, id: nil, label: "OK", y: 0), element(2, id: nil, label: "OK", y: 100)])
         _ = try await server.call(tool: "ft_tap", args: ["selector": "Missing||OK"])
-        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("index-based selector"), draft)
     }
 
@@ -267,7 +267,7 @@ final class SelectorTargetTests: XCTestCase {
     func testDraftMarksAMultiMatchSelectorAsPositional() async throws {
         let (server, _) = make([element(1, id: nil, label: "OK", y: 0), element(2, id: nil, label: "OK", y: 100)])
         _ = try await server.call(tool: "ft_tap", args: ["selector": "OK"])
-        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("tap(\"OK\""), draft)
         XCTAssertTrue(draft.contains("index-based selector"), draft)
     }

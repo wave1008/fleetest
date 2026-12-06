@@ -44,7 +44,7 @@ final class MCPDraftScrollAndDurabilityNoteTests: XCTestCase {
         entry.todoNote = MCPServer.failedScrollTodo(selector: "X", swipes: 3)
         server.recordAction(entry, args: [:])
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
-        let content = try await server.call(tool: "ft_draft_scenario", args: [:])
+        let content = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"])
         let draft = try XCTUnwrap(content.first?["text"] as? String)
         XCTAssertTrue(draft.contains("did not reach the element after 3 swipe(s)"), draft)
     }

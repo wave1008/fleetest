@@ -22,6 +22,10 @@ extension MCPServer {
         // **下書きは1台分**: 1つのプロセスで2台を操作した記録は、最後に操作した台の手だけを使う
         // (混ぜると、別の台の画面にしか無いセレクタが1本のシナリオに並ぶ)。残りは header で言う
         // `device:` で台を選べる(表記は header の「left out」が名指す鍵そのもの。従えない案内にしない)
+        // 入口の enum / required 検査(`enumValueRefusal` / `requiredArgumentRefusal`)が先に断るが、直呼びでも黙って落とさない
+        guard let commentLanguage = (args["commentLanguage"] as? String).flatMap(ScenarioCommentLanguage.init(rawValue:)) else {
+            throw MCPError("commentLanguage must be one of ja, en — the language of the comments written above each line of the draft")
+        }
         let askedDevice = (args["device"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty ? nil : $0 }
         // 素の serial / udid(`ios:` `android:` を付けない綴り)は、記録の鍵に一意に当たるなら受け付ける
@@ -121,7 +125,8 @@ extension MCPServer {
                                           generatedBy: Self.draftGeneratedBy,
                                           emptyExpectation: true,
                                           notesBeforeStep: notesBeforeStep,
-                                          sceneBreaks: sceneBreaks)
+                                          sceneBreaks: sceneBreaks,
+                                          comments: commentLanguage)
         var header = "Draft for \(target.app.isEmpty ? "(unknown app)" : target.app)"
             + " from \(scope.count) recorded interaction(s)"
             + (unresolved.isEmpty ? "" : ", \(unresolved.count) of which have no stable selector")
@@ -365,6 +370,7 @@ extension MCPServer {
         // Android では「出ていない → 出るはず」と読んで、閉じた後の ref 操作でも上限(1.5 秒)まで待つ
         if action != "type" { pendingTypeKeyboardChecks[Self.sessionKey(args)] = nil }
         var selector: String?
+        var targetName: String?
         var durability: Durability = .stable
         var described = "\(action)"
         // **ref が属する世代の木で名付ける**。`lastSnapshots` は「最後に読んだ木」で、
@@ -379,7 +385,12 @@ extension MCPServer {
                ref: resolvedRef, generation: generationSnapshot(containing: resolvedRef, args: args),
                latest: lastSnapshots[Self.sessionKey(args)]),
            let element = snapshot.elements.first(where: { $0.ref == resolvedRef }) {
-            let graded = Self.SelectorNaming(snapshot).graded(for: element, in: snapshot)
+            let naming = Self.SelectorNaming(snapshot)
+            // タップ系だけ、番号入りの #id なら中の文字へ置き換える(DR-271。自己修復の書き戻しは使わない)。
+            // linkText のタップはリンク位置を押すので対象外
+            let graded = ["tap", "doubleTap", "press"].contains(action) && linkText == nil
+                ? naming.gradedPreferringInnerText(for: element, in: snapshot)
+                : naming.graded(for: element, in: snapshot)
             selector = graded?.selector
             durability = graded?.durability ?? .stable
             // 呼び手が selector で指した手は、その selector を下書きに書く(1:1 でシナリオの行になることが使う理由)。
@@ -387,6 +398,9 @@ extension MCPServer {
                 selector = given
                 durability = Self.givenSelectorDurability(given, acted: element, in: snapshot) ?? durability
             }
+            // コメント用の名前(行の前の説明に使う。ラベルが長い・無い要素は nil = セレクタそのものを使う)
+            let shown = SnapshotRenderer.displayText(element.label ?? "")
+            targetName = TextNormalization.isBlank(shown) || shown.count > SnapshotRenderer.labelDisplayLimit ? nil : shown
             described = "\(action) ref \(resolvedRef) — \(RefGuard.describe(element))"
         } else if let coordinate {
             described = "\(action) at (\(coordinate.x), \(coordinate.y))"
@@ -432,6 +446,7 @@ extension MCPServer {
         }
         var step = FlowStep(action: action)
         if let selector { step.locator = FTSelector.parse(selector).primary }
+        step.targetName = targetName
         step.text = text
         step.direction = direction
         // 実際に撃った値を残す(落とすと draft が既定値で再生成され、3秒の長押しが
@@ -468,7 +483,7 @@ extension MCPServer {
     static func recordSelectors(_ snapshot: SnapshotResponse, _ platform: String,
                                 _ args: [String: Any]) {
         guard let project = try? ScenarioHost.project(named: args["project"] as? String) else { return }
-        SelectorInventory.record(ids: SelectorInventory.ids(in: snapshot), platform: platform,
+        SelectorInventory.record(snapshot: snapshot, platform: platform,
                                  at: SelectorInventory.url(projectRoot: project.rootURL))
     }
 }

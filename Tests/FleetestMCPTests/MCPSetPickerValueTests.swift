@@ -92,7 +92,7 @@ final class MCPSetPickerValueTests: XCTestCase {
         let (server, _) = make()
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         _ = try await server.call(tool: "ft_set_picker_value", args: ["selector": "#minute", "value": "30"])
-        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true]))
+        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
         XCTAssertTrue(draft.contains("setPickerValue(\"#minute\", \"30\")"), draft)
     }
 

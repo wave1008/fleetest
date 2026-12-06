@@ -102,7 +102,7 @@ final class DraftTypeSelectorTests: XCTestCase {
         ]
         _ = try await server.call(tool: "ft_type",
                                   args: ["ref": ref, "text": "5551234567", "snapshotAfter": true])
-        let content = try await server.call(tool: "ft_draft_scenario", args: [:])
+        let content = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"])
         let draft = try XCTUnwrap(content.first?["text"] as? String)
         XCTAssertTrue(draft.contains("type(\"#ContactSearchField\""),
                       "下書きが入力の手のセレクタを失っている(記録が別世代の木で名付けた):\n\(draft)")

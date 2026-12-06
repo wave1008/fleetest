@@ -622,7 +622,12 @@ extension MCPServer {
     static func buildResolvedRefStep(_ pending: PendingBatchRef, element: ElementInfo,
                                      snapshot: SnapshotResponse, refNote: String) throws
         -> (step: FlowStep, summary: String, note: String) {
-        guard let graded = Self.SelectorNaming(snapshot).graded(for: element, in: snapshot) else {
+        // 押す手(tap・doubleTap。tap の長押しを含む)は ft_tap の推奨・下書きと同じく、番号入りの #id なら中の文字で書く
+        // (DR-271)。linkText はリンクの位置を押すので対象外
+        let naming = Self.SelectorNaming(snapshot)
+        let presses = ["tap", "doubleTap"].contains(pending.command) && pending.raw["linkText"] == nil
+        guard let graded = presses ? naming.gradedPreferringInnerText(for: element, in: snapshot)
+            : naming.graded(for: element, in: snapshot) else {
             throw MCPError("[\(pending.ref)] \(RefGuard.describe(element)) has no selector that"
                 + " picks it out uniquely on this screen, so ft_batch cannot target it (a batch"
                 + " step must be reproducible as a selector). Call ft_tap ref: \(pending.ref)"
