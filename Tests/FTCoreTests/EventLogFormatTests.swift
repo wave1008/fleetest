@@ -19,94 +19,94 @@ final class EventLogFormatTests: XCTestCase {
 
     func testTextLineOnStderrShowsStreamTag() {
         let raw = ##"{"t":"2026-09-28T00:14:03.123Z","stream":"stderr","text":"boom"}"##
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123 [stderr] boom"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123 [stderr] boom"])
     }
 
     func testTextLineOnHostStreamShowsStreamTag() {
         let raw = ##"{"t":"2026-09-28T00:14:03.123Z","stream":"host","text":"watchdog extended"}"##
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123 [host] watchdog extended"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123 [host] watchdog extended"])
     }
 
     // MARK: - 壊れた行
 
     func testMalformedJSONIsPassedThroughNotSkipped() {
-        XCTAssertEqual(EventLogFormat.format("not json at all", timeZone: utc), ["?? not json at all"])
+        XCTAssertEqual(EventLogFormat.format("not json at all", showsComments: true, timeZone: utc), ["?? not json at all"])
     }
 
     func testEmptyLineProducesNoOutput() {
-        XCTAssertEqual(EventLogFormat.format("", timeZone: utc), [])
-        XCTAssertEqual(EventLogFormat.format("   ", timeZone: utc), [])
+        XCTAssertEqual(EventLogFormat.format("", showsComments: true, timeZone: utc), [])
+        XCTAssertEqual(EventLogFormat.format("   ", showsComments: true, timeZone: utc), [])
     }
 
     func testLineWithNeitherEventNorTextIsPassedThrough() {
         let raw = ##"{"t":"2026-09-28T00:14:03.123Z","stream":"stdout"}"##
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["?? \(raw)"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["?? \(raw)"])
     }
 
     func testMissingTimestampFallsBackToPlaceholder() {
         let raw = ##"{"stream":"stdout","event":{"kind":"log","message":"hi"}}"##
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["??:??:??.??? hi"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["??:??:??.??? hi"])
     }
 
     // MARK: - step
 
     func testPassedStepShowsCheckAndDuration() {
         let raw = line(##"{"kind":"step","index":1,"section":"action","description":"tap \"#login\"","status":"passed","durationMs":820}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
-                       [##"00:14:03.123     ✅ 1. [action] tap "#login" (820ms)"##])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
+                       [##"00:14:03.123       tap "#login" (820ms)"##], "操作の成功は印を付けない")
     }
 
     func testFailedStepShowsCrossAndDetailOnSecondLine() {
         let raw = line(##"{"kind":"step","index":3,"section":"expectation","description":"exist \"#ok\"","status":"failed","detail":"not found","durationMs":50}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
-                       [##"00:14:03.123     ❌ 3. [expectation] exist "#ok" (50ms)"##,
-                        "00:14:03.123        not found"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
+                       [##"00:14:03.123       exist "#ok" (50ms) ❌"##,
+                        "00:14:03.123          not found"])
     }
 
     func testHealedStepShowsWrenchAndDetail() {
         let raw = line(##"{"kind":"step","index":2,"description":"tap \"#ok\"","status":"healed","detail":"resolved via #ok_v2"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
-                       [##"00:14:03.123     🔧 2. tap "#ok" → resolved via #ok_v2"##])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
+                       [##"00:14:03.123       tap "#ok" → resolved via #ok_v2 🔧"##])
     }
 
     func testStepWithoutDurationOmitsDurationSuffix() {
         let raw = line(##"{"kind":"step","index":1,"description":"launch app","status":"passed"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123     ✅ 1. launch app"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123       launch app"])
     }
 
     // MARK: - scenario / scene
 
     func testScenarioStartedShowsIDAndTitle() {
         let raw = line(##"{"kind":"scenarioStarted","scenario":"Login.成功する","title":"ログイン成功"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123 ▶ Login.成功する — ログイン成功"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: false, timeZone: utc), ["00:14:03.123 ▶ Login.成功する — ログイン成功"])
     }
 
     func testSceneStartedShowsNumberAndTitle() {
         let raw = line(##"{"kind":"sceneStarted","scene":2,"sceneTitle":"ホーム画面"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123   scene 2: ホーム画面"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123   scene 2: ホーム画面"])
     }
 
     func testScenarioFinishedPassedShowsReportPath() {
         let raw = line(##"{"kind":"scenarioFinished","passed":true,"reportPath":"/tmp/r.md"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: false, timeZone: utc),
                        ["00:14:03.123   → ✅ passed", "00:14:03.123   → report: /tmp/r.md"])
     }
 
     func testScenarioFinishedFailedWithoutReportPath() {
         let raw = line(##"{"kind":"scenarioFinished","passed":false}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123   → ❌ failed"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: false, timeZone: utc), ["00:14:03.123   → ❌ failed"])
     }
 
     // MARK: - log / deviceFrozen
 
     func testLogEventShowsMessageOnly() {
         let raw = line(##"{"kind":"log","message":"⚠️ scene 2 is duplicated"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123 ⚠️ scene 2 is duplicated"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123 ⚠️ scene 2 is duplicated"])
     }
 
     func testDeviceFrozenShowsScenario() {
         let raw = line(##"{"kind":"deviceFrozen","scenario":"Login.成功する"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
                        ["00:14:03.123   🥶 device frozen (Login.成功する)"])
     }
 
@@ -114,22 +114,22 @@ final class EventLogFormatTests: XCTestCase {
 
     func testUnknownKindDumpsSortedFields() {
         let raw = line(##"{"kind":"somethingNew","zeta":"z","alpha":1,"flag":true}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
                        ["00:14:03.123   [somethingNew] alpha=1 flag=true zeta=z"])
     }
 
     func testUnknownKindWithNoOtherFields() {
         let raw = line(##"{"kind":"pingOnly"}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc), ["00:14:03.123   [pingOnly]"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123   [pingOnly]"])
     }
 
     // MARK: - ソースコメント(@TestClass の表から子が引いた comment)
 
     func testStepWithSourceCommentShowsTheCommentInsteadOfTheCommand() {
         let raw = line(##"{"kind":"step","index":5,"section":"condition","description":"exist \"#screen_home\"","comment":"ホーム画面が表示されていること","status":"failed","detail":"not found","durationMs":50}"##)
-        XCTAssertEqual(EventLogFormat.format(raw, timeZone: utc),
-                       ["00:14:03.123     ❌ 5. [condition] ホーム画面が表示されていること (50ms)",
-                        "00:14:03.123        not found"])
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
+                       ["00:14:03.123       ホーム画面が表示されていること (50ms) ❌",
+                        "00:14:03.123          not found"])
     }
 
     func testScenarioLogFormatterShowsCommentsOnlyWhenAsked() {
@@ -138,21 +138,22 @@ final class EventLogFormatTests: XCTestCase {
         event.description = ##"exist "#screen_home""##
         event.comment = "ホーム画面が表示されていること"
         event.status = "passed"
+        event.section = "expectation"
         XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true),
-                       ["    ✅ 5. ホーム画面が表示されていること"])
-        // MCP の応答はコマンドのまま(AI が失敗をセレクタで突き合わせる)
+                       ["      ホーム画面が表示されていること ✅"])
+        // MCP の応答はコマンドのまま・従来の形(AI が失敗をセレクタで突き合わせる)
         XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: false),
-                       [##"    ✅ 5. exist "#screen_home""##])
+                       [##"    ✅ 5. [expectation] exist "#screen_home""##])
         event.comment = nil
         XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true),
-                       [##"    ✅ 5. exist "#screen_home""##])
+                       [##"      exist "#screen_home" ✅"##])
     }
 
     func testRunLogFormatterShowsTheStepComment() {
         let step = StepResult(index: 7, description: ##"exist "#btn_add_to_cart""##, status: .passed,
                               section: "expectation", comment: "カートに追加ボタンが表示されていること")
         XCTAssertEqual(RunLogFormatter.lines(for: step),
-                       ["  ✅ 7. [expectation] カートに追加ボタンが表示されていること"])
+                       ["    カートに追加ボタンが表示されていること ✅"])
     }
 
     /// 運搬経路の継ぎ目(型の効かない所)を押さえる: FTRuntime が event に載せ、親の StepResult と並列経路の NDJSON 再構築が写す
@@ -229,17 +230,111 @@ final class EventLogFormatTests: XCTestCase {
         event.status = "failed"
         event.detail = "expected result=-"
         XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true),
-                       ["    ❌ 4. 結果の欄が初期値であること", "       expected result=-"])
+                       ["      結果の欄が初期値であること ❌", "         expected result=-"])
     }
 
     func testEventLogFormatAndRunLogFormatterFoldContinuedPassedSteps() {
         let folded = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","continuesLine":true,"status":"passed"}"##)
-        XCTAssertEqual(EventLogFormat.format(folded, timeZone: utc), [])
+        XCTAssertEqual(EventLogFormat.format(folded, showsComments: true, timeZone: utc), [])
         let shown = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","continuesLine":true,"status":"skipped","detail":"r"}"##)
-        XCTAssertEqual(EventLogFormat.format(shown, timeZone: utc), ["00:14:03.123     ⚠️ 4. c (skipped: r)"])
+        XCTAssertEqual(EventLogFormat.format(shown, showsComments: true, timeZone: utc), ["00:14:03.123       c (skipped: r) ⚠️"])
         let step = StepResult(index: 4, description: "textIs", status: .passed, comment: "c", continuesLine: true)
         XCTAssertEqual(RunLogFormatter.lines(for: step), [])
         let failed = StepResult(index: 4, description: "textIs", status: .failed("boom"), comment: "c", continuesLine: true)
-        XCTAssertEqual(RunLogFormatter.lines(for: failed), ["  ❌ 4. c", "     boom"])
+        XCTAssertEqual(RunLogFormatter.lines(for: failed), ["    c ❌", "       boom"])
+    }
+
+    // MARK: - 節の見出しと行末の印(StepLogLayout)
+
+    /// 節の初めに [section] の見出し。✅ は expectation の成功だけ(前提・操作の成功は印なし)
+    func testSectionHeaderAndCheckOnlyForPassedExpectations() {
+        func step(_ index: Int, _ section: String, starts: Bool, _ text: String) -> ScenarioEvent {
+            var e = ScenarioEvent(kind: "step")
+            e.index = index; e.section = section; e.comment = text; e.description = "cmd"; e.status = "passed"
+            e.startsSection = starts ? true : nil
+            return e
+        }
+        let events = [step(1, "condition", starts: true, "アプリを起動する"),
+                      step(2, "expectation", starts: true, "ホーム画面が表示されていること"),
+                      step(3, "expectation", starts: false, "画面の題名がホームであること"),
+                      step(5, "action", starts: true, "セレクタ画面を開く")]
+        XCTAssertEqual(events.flatMap { ScenarioLogFormatter.lines(for: $0, showsComments: true) },
+                       ["    [condition]", "      アプリを起動する",
+                        "    [expectation]", "      ホーム画面が表示されていること ✅", "      画面の題名がホームであること ✅",
+                        "    [action]", "      セレクタ画面を開く"])
+        let locator = FlowLocator(id: "b")
+        let viaFallback = StepResult(index: 6, description: "tap", status: .passedViaFallback(locator),
+                                     section: "action", startsSection: true)
+        XCTAssertEqual(RunLogFormatter.lines(for: viaFallback),
+                       ["  [action]", "    tap(resolved via fallback \(locator.summary))"])
+        let raw = line(##"{"kind":"step","index":2,"section":"expectation","startsSection":true,"description":"exist","status":"passed","durationMs":5}"##)
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
+                       ["00:14:03.123     [expectation]", "00:14:03.123       exist (5ms) ✅"])
+    }
+
+    /// ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし・見出しより1段深い)
+    func testHostSynthesizedFailureHasNoIndex() {
+        var e = ScenarioEvent(kind: "step")
+        e.index = 0; e.description = "child exited"; e.status = "failed"; e.detail = "d"
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["      child exited ❌", "         d"])
+    }
+
+    /// 並列経路の修正提案(synthetic の合成行)は番号を付けない(付けると実際のステップと番号が重なる)
+    func testRunLogFormatterShowsSyntheticSuggestionWithoutIndex() {
+        let suggestion = StepResult(index: 5, description: "💡 Suggested fix: x", status: .passed, synthetic: true)
+        XCTAssertEqual(RunLogFormatter.lines(for: suggestion), ["  💡 Suggested fix: x"])
+    }
+
+    /// 子が startsSection を立て、親の StepResult と並列経路の NDJSON 再構築が写す(型の効かない継ぎ目)
+    func testCarrierSitesWriteStartsSection() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        }
+        let runtime = try read("Sources/FTDSL/FTRuntime.swift")
+        XCTAssertTrue(runtime.contains("event.startsSection = sectionKey != _lastSectionKey ? true : nil"))
+        // 畳まれるステップは見出しを持たない(持つと見出しごと消える)
+        XCTAssertTrue(runtime.contains("if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {"))
+        XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("startsSection: event.startsSection,"))
+        XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.startsSection = result.startsSection"))
+    }
+
+    // MARK: - シナリオ開始の見出し(ScenarioHeaderLayout)
+
+    func testScenarioStartedHeaderShowsPlatformClassAndScenario() {
+        var e = ScenarioEvent(kind: "scenarioStarted")
+        e.scenario = "実行ログにステップのコメントが出ること.S0010"; e.title = "直前の行"; e.platform = "ios"
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true),
+                       ["▶ running test", #"platform: "ios""#, "class 実行ログにステップのコメントが出ること", "scenario S0010: 直前の行"])
+        // MCP の応答は従来の1行
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: false), ["▶ 実行ログにステップのコメントが出ること.S0010 — 直前の行"])
+        // platform が言えない・クラス名の無い ID・バリアント
+        XCTAssertEqual(ScenarioHeaderLayout.lines(scenario: "S1", title: nil, platform: nil, variant: "dark"),
+                       ["▶ running test", "scenario S1 [dark]"])
+        let raw = line(##"{"kind":"scenarioStarted","scenario":"A.S1","title":"t","platform":"android"}"##)
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
+                       ["00:14:03.123 ▶ running test", ##"00:14:03.123 platform: "android""##,
+                        "00:14:03.123 class A", "00:14:03.123 scenario S1: t"])
+    }
+
+    /// 子が scenarioStarted に platform を載せる(型の効かない継ぎ目)
+    func testChildPutsPlatformOnScenarioStarted() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTScenarioRunner/ScenarioRunnerMain.swift"),
+                                encoding: .utf8)
+        XCTAssertTrue(source.contains("started.platform = runPlatform"))
+    }
+
+    func testScenarioFinishedShowsMethodOutcomeAndReport() {
+        var e = ScenarioEvent(kind: "scenarioFinished")
+        e.scenario = "A.S0010"; e.passed = true; e.reportPath = "/tmp/r.md"
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["S0010: ✅ passed", "report: /tmp/r.md"])
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: false), ["  → ✅ passed", "  → report: /tmp/r.md"])
+        e.passed = false; e.reportPath = nil
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["S0010: ❌ failed"])
+        let raw = line(##"{"kind":"scenarioFinished","scenario":"A.S1","passed":true}"##)
+        XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123 S1: ✅ passed"])
     }
 }

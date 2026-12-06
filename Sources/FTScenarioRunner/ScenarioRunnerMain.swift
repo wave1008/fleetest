@@ -591,6 +591,7 @@ struct RunScenario: AsyncParsableCommand {
         var started = ScenarioEvent(kind: "scenarioStarted")
         started.scenario = scenarioID
         started.title = scenarioTitle
+        started.platform = runPlatform
         emit(started)
         // 親はこの申告があったクラスだけを、デバイスの仕事の後に片付ける(RunDeviceSession.takePendingTearDowns)
         if !deviceTeardownOnly, !afterAllOnly, testClass.tearDownDevice != nil {

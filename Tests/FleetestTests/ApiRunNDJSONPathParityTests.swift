@@ -31,6 +31,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         "orientationRestoreFailure",  // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.orientationRestoreFailure へ畳む。step には載らない)
         "lockWaitMs",    // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.lockWaitMs へ畳む。step には載らない)
         "variant",       // 実行の単位の欄。並列の経路(プロファイル)だけが単位から付ける。順の経路(--port 直指定)はプロファイルを持たない = バリアントが無い
+        "platform",      // scenarioStarted の欄(実行ログの開始の見出し。step には載らない)
         "memoSeq",       // runMemoCommitted の欄(ロックの中の書き込みの発行元の通し番号。親が自分の帳簿へ確定として入れる。step には載らない)
     ]
 
@@ -39,7 +40,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         e.scenario = scenarioID
         e.scene = 2; e.sceneTitle = "ログイン"; e.section = "action"
         e.index = 7; e.description = "tap \"ログイン\""; e.status = "failed"; e.detail = "not found"
-        e.comment = "ログインボタンをタップする"; e.continuesLine = true
+        e.comment = "ログインボタンをタップする"; e.continuesLine = true; e.startsSection = true
         e.durationMs = 120; e.snapshotMs = 30; e.actionMs = 40; e.waitMs = 10
         e.scheduleDelayMs = 1; e.cpuMs = 2; e.ioBlockedMs = 3; e.stallMs = 4; e.poolStallMs = 5
         e.guardMs = 6; e.ocrMs = 7; e.pacingMs = 8

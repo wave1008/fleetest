@@ -20,7 +20,7 @@ public enum RunLogFormatter {
             // 復活したデバイスへ再キューされることがあり、「別のデバイス」と断定すると事実と違う
             // (元の物理デバイスのまま・ポートだけ新しいケースがある)
             return ["  🔁 Re-queued because of \(reason) (\(attempt)/\(limit))"]
-        case .flowStarted(let worker, let flowURL, let flowName, let isDirty):
+        case .flowStarted(let worker, let flowURL, let flowName, let isDirty, _):
             // バリアントの run は同じ ID が並ぶので `ID@variant` で出す(バリアントの無い run は今のまま)
             let unit = ScenarioUnitKey(id: flowName, variant: ScenarioRunItem.variant(in: flowURL))
             var lines = ["▶ \(unit) [\(worker)\(mode.map { " \($0)" } ?? "")]"]
@@ -61,22 +61,12 @@ public enum RunLogFormatter {
 
     public static func lines(for step: StepResult) -> [String] {
         if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return [] }
-        // section("condition"/"action"/"expectation")を description 先頭に "[section] " として折り込む
-        let description = (step.section.map { "[\($0)] " } ?? "") + (step.comment ?? step.description)
-        switch step.status {
-        case .passed:
-            // index 0 = ステップ以外の情報行(修正提案・ユーザー print 等)
-            if step.index == 0 { return ["  \(description)"] }
-            return ["  ✅ \(step.index). \(description)"]
-        case .passedViaFallback(let locator), .healed(let locator):
-            // 表示上は passed と同じ ✅ とし、末尾に "(detail)" を畳み込む
-            return ["  ✅ \(step.index). \(description)(\(locator.summary))"]
-        case .failed(let reason):
-            return ["  ❌ \(step.index). \(description)", "     \(reason)"]
-        case .skipped(let reason):
-            return ["  ⚠️ \(step.index). \(description) (skipped: \(reason))"]
-        case .inconclusive(let reason):
-            return ["  ❓ \(step.index). \(description) (inconclusive: \(reason))"]
-        }
+        let text = step.comment ?? step.description
+        // index 0・synthetic = ステップ以外の情報行(修正提案・ユーザー print 等。番号を付けると実際のステップと番号が重なる)
+        if step.index == 0 || step.synthetic, case .passed = step.status { return ["  \(text)"] }
+        let (status, detail) = step.status.eventStatus
+        return StepLogLayout.lines(indent: "  ", section: step.section,
+                                   startsSection: step.startsSection == true, text: text,
+                                   status: status, detail: detail)
     }
 }

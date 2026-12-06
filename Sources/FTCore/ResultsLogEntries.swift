@@ -47,7 +47,7 @@ public enum ResultsLogReport {
 
     /// `requestedRunID` は runID か "latest"。**見つからない・events/ が無い・該当が空は ResultsLogError**
     public static func build(resultsDir: URL, projectName: String, requestedRunID: String,
-                             scenario: String?, raw: Bool) throws -> [Section] {
+                             scenario: String?, raw: Bool, showsComments: Bool) throws -> [Section] {
         let (resolvedRunID, runDir) = try resolveRun(
             resultsDir: resultsDir, projectName: projectName, requestedRunID: requestedRunID)
         guard let meta = RunResultsStore.meta(runDir: runDir) else {
@@ -79,7 +79,7 @@ public enum ResultsLogReport {
                 if raw {
                     lines.append(String(rawLine))
                 } else {
-                    lines += EventLogFormat.format(String(rawLine))
+                    lines += EventLogFormat.format(String(rawLine), showsComments: showsComments)
                 }
             }
             return Section(heading: entry.heading, lines: lines, unreadablePath: nil)

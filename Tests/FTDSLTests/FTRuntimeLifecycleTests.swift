@@ -162,6 +162,47 @@ final class FTRuntimeLifecycleTests: XCTestCase {
         ])
     }
 
+    /// group は実行ログで「いちばん外の group の名前」の1行にまとめる: 中のステップは全部その名前をコメントに持ち、
+    /// 2つ目以降は行の続き。別の回の group は別の行・group の外は元のまま
+    func testGroupStepsShareTheOuterNameAndContinueTheLine() {
+        let core = makeCore(driver: StubDriver(), dryRun: true)
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+
+        scenario {
+            scene(1, "s") {
+                action {
+                    group("ログイン") {
+                        tap("#a")
+                        group("入力") { type("#b", "x") }
+                        tap("#a")
+                    }
+                    group("ログイン") { tap("#d") }
+                    tap("#c")
+                }
+            }
+        }
+        let recorded = steps(core)
+        XCTAssertEqual(recorded.map(\.comment), ["ログイン", "ログイン", "ログイン", "ログイン", nil])
+        XCTAssertEqual(recorded.map(\.continuesLine), [false, true, true, false, false])
+    }
+
+    /// group の中で section が変わったら新しい行(見出しと expectation の ✅ を落とさない)
+    func testGroupStartsANewLineWhenTheSectionChanges() {
+        let core = makeCore(driver: StubDriver(), dryRun: true)
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+
+        scenario {
+            scene(1, "s") {
+                group("ログインする") {
+                    action { tap("#a"); tap("#b") }.expectation { exist("#c") }
+                }
+            }
+        }
+        XCTAssertEqual(steps(core).map(\.continuesLine), [false, true, false])
+    }
+
     /// 失敗したら**次の scene も実行しない**(scene 単位のスキップにはしない)。
     /// 失敗後の画面状態は不定で、続けても壊れた前提の擬陽性/擬陰性を
     /// 量産するだけのため、シナリオ全体を中断する

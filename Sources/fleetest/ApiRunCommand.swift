@@ -1506,9 +1506,10 @@ struct ApiRunCommand: AsyncParsableCommand {
             return [text]
 
 
-        case .flowStarted(let worker, let flowURL, let flowName, _):
+        case .flowStarted(let worker, let flowURL, let flowName, _, let platform):
             var started = ScenarioEvent(kind: "scenarioStarted")
             started.worker = workerID.id(for: worker)
+            started.platform = platform
             started.scenario = flowName
             started.variant = itemByURL[flowURL]?.variant
             started.title = itemByURL[flowURL]?.info.title
@@ -1543,6 +1544,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             step.description = result.description
             step.comment = result.comment
             step.continuesLine = result.continuesLine
+            step.startsSection = result.startsSection
             switch result.status {
             case .passed:
                 step.status = "passed"

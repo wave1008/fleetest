@@ -154,6 +154,8 @@ public final class FTDriveCore {
     private var lastElementWarned = false
     /// group("名前") { } の入れ子。記録時にステップ説明へ `[外/内]` を前置する
     var groupStack: [String] = []
+    /// いちばん外の group に入った回数(同じ group の中のステップを実行ログで1行に畳む束の鍵。DSL スレッドが増やし、recordStep が stateLock の内側で読む)
+    var groupOccurrence = 0
     /// run メモ(キー → 書いた順の値)。親が渡した写しで始まり、書き込みは runMemoWrite / runMemoClear で親へ片道通知する
     /// (契約は FTCore/DeviceSessionHandoff.swift)。testMemo はこのプロセスの中だけ。どちらも DSL スレッド専有で lock 不要
     public var runMemo: [String: [String]] = [:]; public let runLocks = RunLockScenarioState()  // ロック(RR-8.5)。DSL スレッド専有
@@ -665,6 +667,7 @@ public final class FTDriveCore {
 
     /// 名前付きの共通ステップ(group)。記録上の見え方だけを変え、実行・失敗セマンティクスは素の列と同じ
     func runGroup(_ title: String, _ body: () -> Void) {
+        if groupStack.isEmpty { withState { groupOccurrence += 1 } }
         groupStack.append(title)
         body()
         groupStack.removeLast()
@@ -1501,6 +1504,8 @@ public final class FTDriveCore {
     private var _lastStepWasBackLeftApp = false
     /// 「行の続き」(ScenarioEvent.continuesLine)の判定の控え(stateLock で守る)
     private var _lineContinuation = StepLineContinuation()
+    /// 直前に記録したステップの「scene の添字:section」(ScenarioEvent.startsSection の判定。stateLock で守る)
+    private var _lastSectionKey: String?
     private var _stepBeforeLastWasBackLeftApp = false
     /// 同じ形で「注記 back-closed-keyboard の back()」(キーボードを閉じただけで画面を戻していない)。後続の失敗の ⚠️ が名指す
     private var _lastStepWasBackClosedKeyboard = false
@@ -1752,12 +1757,22 @@ public final class FTDriveCore {
         // group の名前はここでだけ前置する(修正提案の description は素のまま = ソース行との照合に使うため)
         let groupPrefix = groupStack.isEmpty ? "" : "[\(groupStack.joined(separator: "/"))] "
         let displayed = groupPrefix + description
-        // 呼び手の file は生の #filePath のことも相対化済みのこともある = 両方を relativePath に通して比べる
-        let comment = stepComments.flatMap { table in
-            line != 0 && relativePath(table.file) == relativePath(file) ? table.byLine[line] : nil
-        }.map { groupPrefix + secrets.redact($0) }
-        let continuesLine = _lineContinuation.next(
-            lineKey: comment == nil ? nil : "\(relativePath(file)):\(line)", command: command)
+        // group は中のコマンドをひとまとめにする = 実行ログには「いちばん外の group の名前」の1行だけを出す(ユーザー決定)。
+        // 中のステップは全部その名前をコメントに持ち、同じ section の2つ目以降は行の続き(成功なら畳む。失敗は名前の行に ❌ と理由)。
+        // section を鍵に含める = group の中で action → expectation と変わったら見出しと ✅ を出す。中のコメントは使わない
+        let comment: String?
+        let continuesLine: Bool
+        if let outerGroup = groupStack.first {
+            comment = secrets.redact(outerGroup)
+            continuesLine = _lineContinuation.nextInGroup("group:\(groupOccurrence):\(currentSection ?? "")")
+        } else {
+            // 呼び手の file は生の #filePath のことも相対化済みのこともある = 両方を relativePath に通して比べる
+            comment = stepComments.flatMap { table in
+                line != 0 && relativePath(table.file) == relativePath(file) ? table.byLine[line] : nil
+            }.map { secrets.redact($0) }
+            continuesLine = _lineContinuation.next(
+                lineKey: comment == nil ? nil : "\(relativePath(file)):\(line)", command: command)
+        }
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
                                    description: displayed, comment: comment, continuesLine: continuesLine,
                                    status: status,
@@ -1785,6 +1800,12 @@ public final class FTDriveCore {
         event.description = displayed
         event.comment = comment
         event.continuesLine = continuesLine ? true : nil
+        // 画面で畳まれるステップは見出しを持たせず控えも進めない(持たせると見出しごと消え、次の行にも付かない)
+        if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {
+            let sectionKey = "\(currentSceneIndex.map(String.init) ?? "-"):\(currentSection ?? "")"
+            event.startsSection = sectionKey != _lastSectionKey ? true : nil
+            _lastSectionKey = sectionKey
+        }
         let (statusText, detail) = status.eventStatus
         event.status = statusText
         event.detail = detail

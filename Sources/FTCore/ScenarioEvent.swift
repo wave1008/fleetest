@@ -34,6 +34,9 @@ public struct ScenarioEvent: Codable, Sendable {
     public var variant: String?
     /// シナリオのタイトル(@Test の引数)
     public var title: String?
+    /// kind == scenarioStarted。そのシナリオを走らせるプラットフォーム("ios" / "android")。実行ログの開始の見出しに出す
+    /// (`ScenarioHeaderLayout`)。言えない経路(合成の失敗等)は欄ごと省く
+    public var platform: String?
     public var scene: Int?
     public var sceneTitle: String?
     /// condition / action / expectation(CAE ブロック外は nil)
@@ -47,9 +50,13 @@ public struct ScenarioEvent: Codable, Sendable {
     /// description はコマンドのまま = 照合・集計は description / command を見る
     public var comment: String?
     /// kind == step。**直前のステップと同じソース行の続き**(コメントのある行で、その行でまだ出ていないコマンド =
-    /// `select(...).textIs(...)` の `textIs`)。1行のループの繰り返し(同じコマンド)は立たない。false はキーごと省く。
+    /// `select(...).textIs(...)` の `textIs`)。1行のループの繰り返し(同じコマンド)は立たない。**group の中の2つ目以降のステップも立つ**
+    /// (group は名前の1行にまとめる。comment は group の名前)。false はキーごと省く。
     /// 画面はコメントで出すとき、成功(passed)のこの行を前の行に畳む(`foldsIntoPreviousLine`)。記録は全部残す(DR-22)
     public var continuesLine: Bool?
+    /// kind == step。**scene の中で section(condition/action/expectation)の並びが始まるステップ**(直前のステップと scene か
+    /// section が違う)。人が読む実行ログはここで `[section]` の見出しを出す(`StepLogLayout`)。false はキーごと省く
+    public var startsSection: Bool?
     /// passed / passedViaFallback / healed / failed / skipped
     public var status: String?
     /// 失敗理由・フォールバック内容・修正提案文など
@@ -243,6 +250,88 @@ public enum StepLineFolding {
     }
 }
 
+/// 実行ログのステップの行。CLI の各経路(ScenarioLogFormatter / RunLogFormatter / EventLogFormat)が共用する。
+/// `lines` = 人が読む形(コメント表示): 節の初め(startsSection)に `[section]` の見出しを1行出し、ステップは見出しより1段深く
+/// 番号を付けずに文だけを出し、印を行末に置く。
+/// **✅ は expectation の成功だけ**(前提・操作の成功は印を付けない。ユーザー決定)。失敗・スキップ等の印は節を問わず付ける。
+/// 見出しと印の規則は拡張の stepDisplayText.ts の stepLogLines と同じ(片方だけ変えない。detail の置き方は各経路の既存のまま)。
+/// `commandLines` = MCP の応答の形(行ごとに印と `[section]` を前置し、コマンドで出す。AI が行単体で突き合わせる)
+public enum StepLogLayout {
+    public static func commandLines(indent: String, index: Int, section: String?, text: String,
+                                    status: String?, detail: String?, trailer: String = "") -> [String] {
+        let head = "\(index). \(section.map { "[\($0)] " } ?? "")\(text)"
+        switch status {
+        case "passed":
+            return ["\(indent)✅ \(head)\(trailer)"]
+        case "passedViaFallback":
+            return ["\(indent)✅ \(head)(\(detail ?? ""))\(trailer)"]
+        case "healed":
+            return ["\(indent)🔧 \(head) → \(detail ?? "")\(trailer)"]
+        case "failed":
+            return ["\(indent)❌ \(head)\(trailer)", "\(indent)   \(detail ?? "")"]
+        case "inconclusive":
+            return ["\(indent)❓ \(head) (inconclusive: \(detail ?? ""))\(trailer)"]
+        default:
+            return ["\(indent)⚠️ \(head) (skipped: \(detail ?? ""))\(trailer)"]
+        }
+    }
+
+    /// detail: passedViaFallback / healed / failed / inconclusive / skipped の文言。trailer: 文の直後に足す文字列(所要時間等)
+    public static func lines(indent: String, section: String?, startsSection: Bool,
+                             text: String, status: String?, detail: String?, trailer: String = "") -> [String] {
+        var lines: [String] = []
+        if startsSection, let section { lines.append("\(indent)[\(section)]") }
+        // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
+        let head = "\(indent)  \(text)"
+        let check = section == "expectation" ? " ✅" : ""
+        switch status {
+        case "passed":
+            lines.append("\(head)\(trailer)\(check)")
+        case "passedViaFallback":
+            lines.append("\(head)(\(detail ?? ""))\(trailer)\(check)")
+        case "healed":
+            lines.append("\(head) → \(detail ?? "")\(trailer) 🔧")
+        case "failed":
+            lines.append("\(head)\(trailer) ❌")
+            lines.append("\(indent)     \(detail ?? "")")
+        case "inconclusive":
+            lines.append("\(head) (inconclusive: \(detail ?? ""))\(trailer) ❓")
+        default:
+            lines.append("\(head) (skipped: \(detail ?? ""))\(trailer) ⚠️")
+        }
+        return lines
+    }
+}
+
+/// 人が読む実行ログ(コメント表示)のシナリオ開始の見出し。拡張の stepDisplayText.ts の scenarioHeaderLines と同じ形(片方だけ変えない)。
+/// `scenario` = 「クラス名.メソッド名」(最後の `.` で分ける。無ければ class の行を出さない)。platform が無ければその行を省く
+public enum ScenarioHeaderLayout {
+    public static func lines(scenario: String, title: String?, platform: String?, variant: String?) -> [String] {
+        var lines = ["▶ running test"]
+        if let platform { lines.append("platform: \"\(platform)\"") }
+        var method = scenario
+        if let dot = scenario.lastIndex(of: ".") {
+            lines.append("class \(scenario[..<dot])")
+            method = String(scenario[scenario.index(after: dot)...])
+        }
+        let titlePart = title.flatMap { $0.isEmpty ? nil : ": \($0)" } ?? ""
+        lines.append("scenario \(method)\(titlePart)\(variant.map { " [\($0)]" } ?? "")")
+        return lines
+    }
+
+    /// シナリオ終了の行(`S0010: ✅ passed` と `report: <path>`)。method は開始の見出しと同じ分け方
+    public static func finishLines(for event: ScenarioEvent) -> [String] {
+        let scenario = event.scenario ?? ""
+        let method = scenario.lastIndex(of: ".").map { String(scenario[scenario.index(after: $0)...]) } ?? scenario
+        let outcome = event.notApplicableReason != nil ? "⏭ skipped (not applicable)"
+            : event.passed == true ? "✅ passed"
+            : event.resultDiscardedReason.map { "🗑 result discarded: \($0)" } ?? "❌ failed"
+        var lines = ["\(method): \(outcome)"]
+        if let report = event.reportPath { lines.append("report: \(report)") }
+        return lines
+    }
+}
+
 /// ScenarioEvent.continuesLine を決める控え(子の FTDriveCore.recordStep が1シナリオに1つ持つ)。
 /// コメントのある行で、直前のステップと同じ行・その行の今の束でまだ出ていないコマンドなら続き。
 /// 同じコマンドが再び来たら新しい束 = 1行のループの繰り返しは畳まない(つないだ呼び出しと区別する手が他に無い:
@@ -261,6 +350,15 @@ public struct StepLineContinuation: Sendable {
         }
         self.lineKey = lineKey
         commands = command.map { [$0] } ?? []
+        return false
+    }
+
+    /// group の中のステップ(groupKey = いちばん外の group に入った1回ごとの鍵)。同じ回の2つ目以降は全部続き
+    /// (同じコマンドの繰り返しも畳む = group は中を1行にまとめる)
+    public mutating func nextInGroup(_ groupKey: String) -> Bool {
+        if groupKey == lineKey { return true }
+        lineKey = groupKey
+        commands = []
         return false
     }
 }

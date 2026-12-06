@@ -80,21 +80,34 @@ A `//` comment written on the line just above a step is shown for that step in t
 comment are shown as the command.
 
 ```swift
-condition {
+action {
+    // Open the home screen
+    tap("#tab_home")
+}.expectation {
     // The home screen is shown
     exist("#screen_home")
 }
 ```
 
 ```text
-  ✅ 5. The home screen is shown
+    [action]
+      Open the home screen
+    [expectation]
+      The home screen is shown ✅
 ```
+
+- A heading such as `[condition]` appears where a run of `condition` / `action` / `expectation` steps starts, and the steps follow under it without numbers.
+  ✅ is added only to `expectation` steps whose check passed (not to passing conditions or actions).
+  A failure ends with ❌ and a skipped step with ⚠️
 
 - The `//` lines directly above the step, with no blank line in between, are used (several lines are joined into one).
   If there are none, a comment at the end of the same line is used
 - For calls chained on one line (such as `select("#result").textIs("OK")`), the second and later steps are folded into
   the previous line when they pass, so the line appears once. A failing one is still shown. Repeating the same command
   in a one-line loop is not folded
+- The steps inside `group("name") { }` are shown as one line with the group's name (`Reset the result`). Comments
+  inside the group are not used. If a step inside fails, the group's line ends with ❌ and the failure reason follows
+  (nested groups are grouped under the outermost name)
 - Only steps written inside the `@TestClass` class get a comment. Steps inside an extension in another file or in a shared
   function are shown as the command
 - Screens (the run log, the report, the recording's step list, the dashboard and the results export) show only the

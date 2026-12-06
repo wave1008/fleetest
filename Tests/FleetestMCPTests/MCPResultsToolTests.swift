@@ -146,13 +146,26 @@ final class MCPResultsToolTests: XCTestCase {
             try line.write(to: events.appendingPathComponent("Cart.add.ndjson"), atomically: true, encoding: .utf8)
         }
         let sections = try ResultsLogReport.build(
-            resultsDir: resultsDir, projectName: "Shop", requestedRunID: "latest", scenario: nil, raw: false)
+            resultsDir: resultsDir, projectName: "Shop", requestedRunID: "latest", scenario: nil, raw: false,
+            showsComments: false)
         let out = try request(["query": "log"]).render(project: project)
         XCTAssertEqual(out, ResultsLogReport.text(sections))
         XCTAssertTrue(out.hasPrefix("=== Cart.add ==="), out)
         let byID = try request(["query": "log", "runId": older, "scenario": "Cart.add"]).render(project: project)
         XCTAssertTrue(byID.hasPrefix("=== Cart.add ==="), byID)
         XCTAssertNotEqual(byID, out)
+    }
+
+    /// ft_results の実行ログはコマンドで出す(ライブの MCP 応答と同じ形。AI が失敗をセレクタで突き合わせる)
+    func testLogShowsStepsAsCommandsNotComments() throws {
+        let runID = writeRun(offset: -30, passed: true)
+        let events = RunResultsStore.runDir(resultsDir: resultsDir, runID: runID).appendingPathComponent("events")
+        try FileManager.default.createDirectory(at: events, withIntermediateDirectories: true)
+        let line = ##"{"t":"2026-12-06T00:00:00.000Z","stream":"stdout","event":{"kind":"step","index":1,"section":"action","startsSection":true,"description":"tap \"#ok\"","comment":"OK を押す","status":"passed"}}"##
+        try line.write(to: events.appendingPathComponent("Cart.add.ndjson"), atomically: true, encoding: .utf8)
+        let out = try request(["query": "log"]).render(project: project)
+        XCTAssertTrue(out.contains(##"✅ 1. [action] tap "#ok""##), out)
+        XCTAssertFalse(out.contains("OK を押す"), out)
     }
 
     func testLogFailuresBecomeMCPErrorsWithTheCLIMessages() throws {

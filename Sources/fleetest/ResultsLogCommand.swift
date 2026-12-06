@@ -33,7 +33,7 @@ struct ResultsLogCommand: AsyncParsableCommand {
         do {
             sections = try ResultsLogReport.build(
                 resultsDir: resultsDir, projectName: testProject.name, requestedRunID: runID,
-                scenario: scenario, raw: raw)
+                scenario: scenario, raw: raw, showsComments: true)
         } catch let error as ResultsLogError {
             ConsoleOut.err(error.message)
             throw ExitCode(1)

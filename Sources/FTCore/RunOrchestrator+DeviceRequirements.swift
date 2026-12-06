@@ -21,7 +21,8 @@ extension RunOrchestrator {
             return 1
         case .skipped(let reason):
             // 走らせていないので担当のワーカーは無い(ログ・NDJSON の組を保つ疑似ワーカー "run")
-            continuation.yield(.flowStarted(worker: "run", flowURL: item.url, flowName: item.info.id, isDirty: false))
+            continuation.yield(.flowStarted(worker: "run", flowURL: item.url, flowName: item.info.id, isDirty: false,
+                                            platform: platform))
             continuation.yield(.flowFinished(worker: "run", flowURL: item.url, passed: true, reportURL: nil, fm: nil,
                                              notApplicableReason: reason))
             recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: platform, worker: worker,

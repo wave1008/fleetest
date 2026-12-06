@@ -3,11 +3,11 @@
 // レーン構成(workersReady → タイル単位)・レーン本文の行・ワーカー実行中状態に変換する。
 //
 // vscode/webview に依存しない(monitorPanel.ts と test/runLaneModel.test.mjs の両方から使うため)。
-// runReducer.ts とは別の状態を持つ独立モジュールだが、アイコンは STATUS_MARK を再利用して揃える。
+// runReducer.ts とは別の状態を持つ独立モジュールだが、ステップの行は stepDisplayText.ts の stepLogLines で揃える。
 
-import { sceneFinishedMarkLabel, STATUS_MARK } from "./runReducer";
+import { sceneFinishedMarkLabel } from "./runReducer";
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { foldsIntoPreviousLine } from "./stepDisplayText";
+import { foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
 import { dispatchWaitingLine, localDevicesWaitingLine, overallLaneName, tLane } from "./i18n/strings/lane";
 import type { RunEvent, WorkerInfo } from "./model";
 
@@ -246,9 +246,7 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
       if (foldsIntoPreviousLine(event)) {
         return [];
       }
-      const mark = STATUS_MARK[event.status] ?? "•";
-      const index = event.index != null ? `${String(event.index)}. ` : "";
-      const actions = pushLine(state, laneIdOf(event), `  ${mark} ${index}${event.comment ?? event.description ?? ""}`);
+      const actions = stepLogLines(event, "  ").flatMap((text) => pushLine(state, laneIdOf(event), text));
       if (event.detail) {
         actions.push(...pushLine(state, laneIdOf(event), `     ${event.detail}`));
       }

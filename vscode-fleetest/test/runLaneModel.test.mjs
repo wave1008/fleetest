@@ -544,7 +544,30 @@ test("step にソースコメントがあればレーンの行はコメントで
     { kind: "step", scenario: "S.T1", index: 6, description: 'tap "#ok"', status: "passed" },
   ]);
   const texts = actions.filter((a) => a.type === "line").map((a) => a.text);
-  assert.deepEqual(texts, ["  ✅ 5. ホーム画面が表示されていること", '  ✅ 6. tap "#ok"']);
+  assert.deepEqual(texts, ["    ホーム画面が表示されていること", '    tap "#ok"']);
+});
+
+test("実行ログ: 節の初め(startsSection)に [section] の見出し、印は行末で ✅ は expectation の成功だけ", () => {
+  const state = createRunLaneState();
+  const actions = feed(state, [
+    { kind: "step", scenario: "S.T1", index: 1, section: "condition", startsSection: true, description: "launch", comment: "アプリを起動する", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 2, section: "expectation", startsSection: true, description: "exist", comment: "ホーム画面が表示されていること", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 3, section: "expectation", description: "textIs", comment: "題名がホーム", status: "passedViaFallback" },
+    { kind: "step", scenario: "S.T1", index: 5, section: "action", startsSection: true, description: "tap", comment: "開く", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 6, section: "action", description: "tap", comment: "押す", status: "failed", detail: "boom" },
+    { kind: "step", scenario: "S.T1", index: 7, section: "action", description: "ifCanSelect", status: "skipped" },
+  ]);
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), [
+    "  [condition]", "    アプリを起動する",
+    "  [expectation]", "    ホーム画面が表示されていること ✅", "    題名がホーム ✅",
+    "  [action]", "    開く", "    押す ❌", "     boom", "    ifCanSelect ⚠️",
+  ]);
+});
+
+test("実行ログ: ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし)", () => {
+  const state = createRunLaneState();
+  const actions = feed(state, [{ kind: "step", scenario: "S.T1", index: 0, description: "child exited", status: "failed" }]);
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["    child exited ❌"]);
 });
 
 test("同じソース行の続き(continuesLine)の成功はレーンで前の行に畳む", () => {
@@ -553,5 +576,5 @@ test("同じソース行の続き(continuesLine)の成功はレーンで前の�
     { kind: "step", scenario: "S.T1", index: 3, description: 'select "#r"', comment: "c", status: "passed" },
     { kind: "step", scenario: "S.T1", index: 4, description: 'textIs "x"', comment: "c", continuesLine: true, status: "passed" },
   ]);
-  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["  ✅ 3. c"]);
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["    c"]);
 });

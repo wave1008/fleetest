@@ -279,7 +279,7 @@ struct ScenarioTimingTracker {
             sentStartAt[flowURL, default: [:]][worker] = at
         case .flowEndedAt(let worker, let flowURL, let at):
             sentEndAt[flowURL, default: [:]][worker] = at
-        case .flowStarted(let worker, let flowURL, _, _):
+        case .flowStarted(let worker, let flowURL, _, _, _):
             let now = sentStartAt[flowURL]?.removeValue(forKey: worker) ?? now
             // min/max で受ける(実運用のイベントは時系列順だが、順序に依存しない方が安全。
             // 依存すると集計が壁時計より短い分母を掴んで稼働率が 100% を超える)

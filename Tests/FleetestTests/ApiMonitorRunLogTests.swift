@@ -78,7 +78,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
         expected.scenario = "05_検索"
         expected.title = "検索"
         XCTAssertEqual(RunLogTailer.displayLines(rawLine: raw), ScenarioLogFormatter.lines(for: expected, showsComments: true))
-        XCTAssertEqual(RunLogTailer.displayLines(rawLine: raw), ["▶ 05_検索 — 検索"])
+        XCTAssertEqual(RunLogTailer.displayLines(rawLine: raw), ["▶ running test", "scenario 05_検索: 検索"])
     }
 
     func testDisplayLinesPassesStderrAndTextThroughVerbatim() {
@@ -286,9 +286,9 @@ final class ApiMonitorRunLogTests: XCTestCase {
         try append(body, to: path)
         let events = RunLogTailer().poll(records: [record(eventLog: path)], deviceIDsByKey: observed)
         XCTAssertEqual(events.count, 1, "lane ごと・周期ごとに1件")
-        XCTAssertEqual(events[0].lines.count, 1 + count + 1, "件数で打ち切らない・間引かない")
-        XCTAssertEqual(events[0].lines.first, "▶ S — T")
-        XCTAssertEqual(events[0].lines[1], "    ✅ 1. tap")
+        XCTAssertEqual(events[0].lines.count, 2 + count + 1, "件数で打ち切らない・間引かない")
+        XCTAssertEqual(Array(events[0].lines.prefix(2)), ["▶ running test", "scenario S: T"])
+        XCTAssertEqual(events[0].lines[2], "      tap")
         XCTAssertEqual(events[0].lines.last, "warn")
     }
 

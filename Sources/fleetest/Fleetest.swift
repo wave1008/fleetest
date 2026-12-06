@@ -1711,7 +1711,7 @@ struct RunScenarios: AsyncParsableCommand {
         for await event in orchestrator.events {
             let lines = RunLogFormatter.lines(for: event)
             switch event {
-            case .flowStarted(_, let url, let flowName, _):
+            case .flowStarted(_, let url, let flowName, _, _):
                 names[url] = flowName
                 buffers[url, default: []].append(contentsOf: lines)
             case .step(_, let url, _):

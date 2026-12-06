@@ -591,8 +591,9 @@ test("step にソースコメントがあれば、出力の行と失敗メッセ
   ];
   const actions = feed(events);
   const texts = actions.filter((a) => a.type === "output").map((a) => a.text);
-  assert.ok(texts.includes("  ✅ 1. ホーム画面が表示されていること"), texts.join("\n"));
-  assert.ok(texts.includes('  ✅ 2. tap "#ok"'), texts.join("\n"));
+  assert.ok(texts.includes("    ホーム画面が表示されていること"), texts.join("\n"));
+  assert.ok(texts.includes('    tap "#ok"'), texts.join("\n"));
+  assert.ok(texts.includes("    カートに追加ボタンが表示されていること ❌"), texts.join("\n"));
   const failed = actions.find((a) => a.type === "failed");
   assert.equal(failed.messages[0].text, "カートに追加ボタンが表示されていること\n要素が見つかりません");
 });
@@ -609,7 +610,18 @@ test("同じソース行の続き(continuesLine)の成功は前の行に畳み�
     },
   ];
   const texts = feed(events).filter((a) => a.type === "output").map((a) => a.text);
-  assert.ok(texts.includes("  ✅ 3. 結果が初期値"), texts.join("\n"));
-  assert.ok(!texts.some((t) => t.includes("4. ")), texts.join("\n"));
-  assert.ok(texts.includes("  ❌ 6. 次"), texts.join("\n"));
+  assert.ok(texts.includes("    結果が初期値"), texts.join("\n"));
+  assert.equal(texts.filter((t) => t.includes("結果が初期値")).length, 1, texts.join("\n"));
+  assert.ok(texts.includes("    次 ❌"), texts.join("\n"));
+});
+
+test("出力: 節の初めに [section] の見出し、✅ は expectation の成功だけ", () => {
+  const events = [
+    { kind: "scenarioStarted", scenario: "S.T1", title: "t" },
+    { kind: "step", scenario: "S.T1", index: 1, section: "action", startsSection: true, description: "tap", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 2, section: "expectation", startsSection: true, description: "exist", status: "passed" },
+  ];
+  const texts = feed(events).filter((a) => a.type === "output").map((a) => a.text);
+  const at = texts.indexOf("  [action]");
+  assert.deepEqual(texts.slice(at, at + 4), ["  [action]", "    tap", "  [expectation]", "    exist ✅"], texts.join("\n"));
 });

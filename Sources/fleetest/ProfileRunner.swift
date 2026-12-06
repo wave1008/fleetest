@@ -595,12 +595,12 @@ enum ProfileRunner {
         for await event in orchestrator.events {
             timing.record(event)
             var mode: String?
-            if case .flowStarted(let worker, _, _, _) = event {
+            if case .flowStarted(let worker, _, _, _, _) = event {
                 mode = WorkerModeSummary.mode(forLabel: worker, in: recorder?.recordedWorkerModes ?? [])
             }
             let lines = RunLogFormatter.lines(for: event, mode: mode)
             switch event {
-            case .flowStarted(_, let url, let flowName, _):
+            case .flowStarted(_, let url, let flowName, _, _):
                 names[url] = flowName
                 buffers[url, default: []].append(contentsOf: lines)
             case .step(_, let url, _), .flowRequeued(_, let url, _, _, _):

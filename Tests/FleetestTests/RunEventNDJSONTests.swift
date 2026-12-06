@@ -66,8 +66,9 @@ final class RunEventNDJSONTests: XCTestCase {
 
     func testFlowStartedCarriesTitleFromRunItem() throws {
         let event = try single(.flowStarted(worker: workerLabel, flowURL: flowURL,
-                                            flowName: scenarioID, isDirty: false))
+                                            flowName: scenarioID, isDirty: false, platform: "ios"))
         XCTAssertEqual(event["kind"] as? String, "scenarioStarted")
+        XCTAssertEqual(event["platform"] as? String, "ios", "実行ログの開始の見出しが読む")
         XCTAssertEqual(event["worker"] as? String, workerLabel)
         XCTAssertEqual(event["scenario"] as? String, scenarioID)
         XCTAssertEqual(event["title"] as? String, "ログインできる")

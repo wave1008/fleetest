@@ -72,7 +72,7 @@ public enum ScenarioRunner {
                               stillFramesDir: URL? = nil,
                               onEvent: @escaping (RunEvent) -> Void) async -> ScenarioOutcome {
         onEvent(.flowStarted(worker: worker.label, flowURL: item.url,
-                             flowName: item.info.id, isDirty: false))
+                             flowName: item.info.id, isDirty: false, platform: worker.platform))
 
         // worker id 形式は ApiRunCommand.swift の workerID 変換表・workersReadyInfo と同一規則
         let recording = recorder.map {
@@ -299,6 +299,7 @@ public enum ScenarioRunner {
                           command: event.command, failureKind: event.failureKind,
                           notes: event.notes, guarded: event.guarded,
                           response: event.response, comment: event.comment,
-                          continuesLine: event.continuesLine, trace: event.trace)
+                          continuesLine: event.continuesLine, startsSection: event.startsSection,
+                          trace: event.trace)
     }
 }

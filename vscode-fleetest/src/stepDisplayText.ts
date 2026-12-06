@@ -12,3 +12,40 @@ export function stepDisplayText(raw: Readonly<Record<string, unknown>>, descript
 export function foldsIntoPreviousLine(raw: { readonly continuesLine?: unknown; readonly status?: unknown }): boolean {
   return raw.continuesLine === true && raw.status === "passed";
 }
+
+/** ステップの status → 印。実行ログの行末に置く(stepLogLines)。 */
+export const STATUS_MARK: Record<string, string> = {
+  passed: "✅",
+  passedViaFallback: "✅",
+  healed: "🔧",
+  failed: "❌",
+  skipped: "⚠️",
+  inconclusive: "❓",
+};
+
+/**
+ * 実行ログのステップの行(detail の行は呼び手が足す)。見出し・✅・字下げの規則は Swift の `StepLogLayout`
+ * (Sources/FTCore/ScenarioEvent.swift)と同じ(detail の置き方と未知の status の印は各経路の既存のまま):
+ * 節の初め(記録の `startsSection`)に `[section]` の見出しを1行出し、ステップは見出しより1段深く番号を付けずに出し、印を行末に置く。
+ * **✅ は expectation の成功だけ**(前提・操作の成功は印を付けない。ユーザー決定)。失敗・スキップ等の印は節を問わず付ける
+ */
+export function stepLogLines(
+  event: {
+    readonly section?: string;
+    readonly startsSection?: boolean;
+    readonly comment?: string;
+    readonly description?: string;
+    readonly status: string;
+  },
+  indent: string,
+): string[] {
+  const lines: string[] = [];
+  if (event.startsSection === true && event.section) {
+    lines.push(`${indent}[${event.section}]`);
+  }
+  const passed = event.status === "passed" || event.status === "passedViaFallback";
+  const mark = passed ? (event.section === "expectation" ? STATUS_MARK.passed : undefined) : (STATUS_MARK[event.status] ?? "•");
+  // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
+  lines.push(`${indent}  ${event.comment ?? event.description ?? ""}${mark ? ` ${mark}` : ""}`);
+  return lines;
+}

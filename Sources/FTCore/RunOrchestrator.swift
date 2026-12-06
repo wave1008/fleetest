@@ -1451,7 +1451,7 @@ public final class RunOrchestrator: Sendable {
                         }
                     }
                     if case .flowFinished = event { self.stall.progress() }
-                    if case .flowStarted(let worker, let flowURL, _, _) = event {
+                    if case .flowStarted(let worker, let flowURL, _, _, _) = event {
                         continuation.yield(.flowStartedAt(worker: worker, flowURL: flowURL, at: Date()))
                     }
                     if case .flowFinished(let worker, let flowURL, _, _, _, _, let declaredNotApplicable, _) = event {

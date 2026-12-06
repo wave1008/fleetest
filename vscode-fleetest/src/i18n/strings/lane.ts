@@ -2,7 +2,7 @@
 //
 // runReducer.ts / runLaneModel.ts はこのモジュールを使う。両ファイルは webview バンドルにも
 // 含まれる(webview/monitor/laneLog.js が runLaneModel の定数を import → runLaneModel が
-// runReducer の STATUS_MARK を import)。そのため vscode を引き込む i18n/index.ts は使えない。
+// runReducer の sceneFinishedMarkLabel を import)。そのため vscode を引き込む i18n/index.ts は使えない。
 // この module は core.ts と自前 dict のみに依存し、locale は各バンドルが setLaneLocale() で注入する:
 //   - 拡張バンドル: i18n/index.ts の setLocaleFromConfig()
 //   - webview バンドル: webview/i18n.js(document.documentElement.lang)

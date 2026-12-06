@@ -69,7 +69,7 @@ struct MCPResultsRequest: Sendable, Equatable {
             do {
                 sections = try ResultsLogReport.build(
                     resultsDir: resultsDir, projectName: project.name, requestedRunID: runID ?? "latest",
-                    scenario: scenario, raw: false)
+                    scenario: scenario, raw: false, showsComments: false)
             } catch let error as ResultsLogError {
                 throw MCPError(error.message)
             }

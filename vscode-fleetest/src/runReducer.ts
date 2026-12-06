@@ -9,7 +9,7 @@
 // (✅ 成功 / ❌ 失敗 / ⚠️ スキップ / ❓ inconclusive / 🔧 自己修復 / 💡 修正提案 / ▶ 開始 / ⏸ 一時停止)。
 
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { foldsIntoPreviousLine } from "./stepDisplayText";
+import { foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
 import { isRunEvent, type RunEvent, type WorkerInfo } from "./model";
 import { dispatchWaitingLine, localDevicesWaitingLine, tLane } from "./i18n/strings/lane";
 
@@ -71,15 +71,6 @@ export function sceneFinishedMarkLabel(event: { passed: boolean; skipped?: boole
   return { mark: "✅", label: tLane("lane.pass") };
 }
 
-/** ステップの status → アイコン。runLaneModel.ts(ログレーン)も同じアイコンを使う。 */
-export const STATUS_MARK: Record<string, string> = {
-  passed: "✅",
-  passedViaFallback: "✅",
-  healed: "🔧",
-  failed: "❌",
-  skipped: "⚠️",
-  inconclusive: "❓",
-};
 
 /** value は NdjsonParser の onValue が渡す unknown。isRunEvent が false なら安全に無視する。 */
 export function reduceRunEvent(
@@ -240,8 +231,6 @@ function stepActions(
   if (foldsIntoPreviousLine(event)) {
     return [];
   }
-  const mark = STATUS_MARK[event.status] ?? "•";
-  const index = event.index != null ? `${String(event.index)}. ` : "";
   const location = toLocation(event.file, event.line);
   if (event.status === "healed") {
     const progress = state.scenarios.get(unitKeyOf(event));
@@ -251,15 +240,13 @@ function stepActions(
       state.scenarios.set(unitKeyOf(event), { startedAtMs: 0, messages: [], healedSteps: 1 });
     }
   }
-  const actions: RunAction[] = [
-    {
-      type: "output",
-      scenario: event.scenario, ...variantOf(event),
-      text: `  ${mark} ${index}${event.comment ?? event.description ?? ""}`,
-      location,
-      worker: event.worker,
-    },
-  ];
+  const actions: RunAction[] = stepLogLines(event, "  ").map((text) => ({
+    type: "output",
+    scenario: event.scenario, ...variantOf(event),
+    text,
+    location,
+    worker: event.worker,
+  }));
 
   if (event.detail) {
     let detailLine: string;

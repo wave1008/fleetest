@@ -85,6 +85,8 @@ public struct StepResult: Sendable {
     public let comment: String?
     /// ScenarioEvent.continuesLine(同じ行の続き)。並列経路の NDJSON 再構築でも運ぶ
     public let continuesLine: Bool?
+    /// ScenarioEvent.startsSection(節の初め)。並列経路の NDJSON 再構築でも運ぶ
+    public let startsSection: Bool?
 
     public init(index: Int, description: String, status: Status,
                 scene: Int? = nil, sceneTitle: String? = nil, section: String? = nil,
@@ -92,11 +94,13 @@ public struct StepResult: Sendable {
                 command: String? = nil, failureKind: String? = nil,
                 notes: [String]? = nil, guarded: Bool? = nil,
                 response: ResponseMeasurementRecord? = nil,
-                comment: String? = nil, continuesLine: Bool? = nil, trace: [StepTraceEntry]? = nil) {
+                comment: String? = nil, continuesLine: Bool? = nil, startsSection: Bool? = nil,
+                trace: [StepTraceEntry]? = nil) {
         self.response = response
         self.trace = trace
         self.comment = comment
         self.continuesLine = continuesLine
+        self.startsSection = startsSection
         self.index = index
         self.description = description
         self.status = status

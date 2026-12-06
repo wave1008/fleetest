@@ -11,8 +11,10 @@ import Foundation
 
 public enum EventLogFormat {
     /// events/*.ndjson の1行を、そのまま画面に出せる行(0行以上。failed step は detail を2行目に持つ)へ
-    /// 整形する。JSON として壊れている行は "?? <原文>" として返す(黙って捨てない)
-    public static func format(_ rawLine: String, timeZone: TimeZone = .current) -> [String] {
+    /// 整形する。JSON として壊れている行は "?? <原文>" として返す(黙って捨てない)。
+    /// showsComments: ステップを人が読む形(コメント・節の見出し)で出すか(`fleetest results log` = true / MCP の ft_results = false。
+    /// ScenarioLogFormatter と同じ使い分け)。既定値を置かない = 呼び手ごとに決める
+    public static func format(_ rawLine: String, showsComments: Bool, timeZone: TimeZone = .current) -> [String] {
         let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         guard let data = trimmed.data(using: .utf8),
@@ -28,7 +30,7 @@ public enum EventLogFormat {
         guard let eventDict = envelope["event"] as? [String: Any] else {
             return ["?? \(trimmed)"]
         }
-        return eventLines(eventDict).map { "\(time) \($0)" }
+        return eventLines(eventDict, showsComments: showsComments).map { "\(time) \($0)" }
     }
 
     // MARK: - timestamp
@@ -53,7 +55,7 @@ public enum EventLogFormat {
 
     // MARK: - event → 行
 
-    private static func eventLines(_ eventDict: [String: Any]) -> [String] {
+    private static func eventLines(_ eventDict: [String: Any], showsComments: Bool) -> [String] {
         guard let kind = eventDict["kind"] as? String else {
             return ["?? event without a kind"]
         }
@@ -65,13 +67,17 @@ public enum EventLogFormat {
         // duration は events ログだけの付加情報として付ける(通常出力には無い)
         switch kind {
         case "scenarioStarted":
+            if showsComments {
+                return ScenarioHeaderLayout.lines(scenario: event.scenario ?? "", title: event.title,
+                                                  platform: event.platform, variant: event.variant)
+            }
             let title = (event.title?.isEmpty == false) ? " — \(event.title!)" : ""
             return ["▶ \(event.scenario ?? "")\(title)"]
         case "sceneStarted":
             let title = (event.sceneTitle?.isEmpty == false) ? ": \(event.sceneTitle!)" : ""
             return ["  scene \(event.scene ?? 0)\(title)"]
         case "step":
-            return stepLines(event)
+            return stepLines(event, showsComments: showsComments)
         case "sceneFinished":
             return []
         case "fixSuggestion":
@@ -79,6 +85,7 @@ public enum EventLogFormat {
         case "paused":
             return ["    ⏸ Paused before \(event.index ?? 0). \(event.description ?? "")"]
         case "scenarioFinished":
+            if showsComments { return ScenarioHeaderLayout.finishLines(for: event) }
             var lines = [event.passed == true ? "  → ✅ passed"
                          : event.resultDiscardedReason.map { "  → 🗑 result discarded: \($0)" } ?? "  → ❌ failed"]
             if let report = event.reportPath { lines.append("  → report: \(report)") }
@@ -93,27 +100,17 @@ public enum EventLogFormat {
         }
     }
 
-    private static func stepLines(_ event: ScenarioEvent) -> [String] {
-        if event.foldsIntoPreviousLine { return [] }
-        let index = event.index ?? 0
-        let section = event.section.map { "[\($0)] " } ?? ""
-        let description = event.displayText ?? ""
-        let duration = event.durationMs.map { " (\($0)ms)" } ?? ""
-        switch event.status {
-        case "passed":
-            return ["    ✅ \(index). \(section)\(description)\(duration)"]
-        case "passedViaFallback":
-            return ["    ✅ \(index). \(section)\(description)(\(event.detail ?? ""))\(duration)"]
-        case "healed":
-            return ["    🔧 \(index). \(section)\(description) → \(event.detail ?? "")\(duration)"]
-        case "failed":
-            return ["    ❌ \(index). \(section)\(description)\(duration)",
-                    "       \(event.detail ?? "")"]
-        case "inconclusive":
-            return ["    ❓ \(index). \(section)\(description) (inconclusive: \(event.detail ?? ""))\(duration)"]
-        default:
-            return ["    ⚠️ \(index). \(section)\(description) (skipped: \(event.detail ?? ""))\(duration)"]
+    private static func stepLines(_ event: ScenarioEvent, showsComments: Bool) -> [String] {
+        let trailer = event.durationMs.map { " (\($0)ms)" } ?? ""
+        guard showsComments else {
+            return StepLogLayout.commandLines(indent: "    ", index: event.index ?? 0, section: event.section,
+                                              text: event.description ?? "", status: event.status, detail: event.detail,
+                                              trailer: trailer)
         }
+        if event.foldsIntoPreviousLine { return [] }
+        return StepLogLayout.lines(indent: "    ", section: event.section,
+                                   startsSection: event.startsSection == true, text: event.displayText ?? "",
+                                   status: event.status, detail: event.detail, trailer: trailer)
     }
 
     /// 未知 kind の受け皿。kind 名 + 残りの欄を `key=value` で素朴に並べる(推測で整形しない)

@@ -225,7 +225,8 @@ public enum RunEvent: Sendable {
     /// シナリオの結果を取り消して別デバイスへ振り直した(Test Explorer は該当項目を「待機中」へ戻す。
     /// NDJSON では "scenarioRequeued"。契約: vscode-fleetest/src/model.ts ScenarioRequeuedEvent)
     case flowRequeued(worker: String, flowURL: URL, reason: String, attempt: Int, limit: Int)
-    case flowStarted(worker: String, flowURL: URL, flowName: String, isDirty: Bool)
+    /// platform: そのシナリオを走らせるプラットフォーム(NDJSON の scenarioStarted.platform。言えない経路は nil)
+    case flowStarted(worker: String, flowURL: URL, flowName: String, isDirty: Bool, platform: String? = nil)
     /// scene 開始(ScenarioEvent kind "sceneStarted" 相当)
     case sceneStarted(worker: String, flowURL: URL, scene: Int, sceneTitle: String)
     case step(worker: String, flowURL: URL, result: StepResult)

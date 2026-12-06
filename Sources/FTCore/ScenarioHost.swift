@@ -1632,6 +1632,10 @@ public enum ScenarioLogFormatter {
     public static func lines(for event: ScenarioEvent, showsComments: Bool) -> [String] {
         switch event.kind {
         case "scenarioStarted":
+            if showsComments {
+                return ScenarioHeaderLayout.lines(scenario: event.scenario ?? "", title: event.title,
+                                                  platform: event.platform, variant: event.variant)
+            }
             let title = (event.title?.isEmpty == false) ? " — \(event.title!)" : ""
             return ["▶ \(event.scenario ?? "")\(title)"]
         case "sceneStarted":
@@ -1641,23 +1645,13 @@ public enum ScenarioLogFormatter {
             // コメントで出すときだけ、同じ行の続き(つないだ呼び出し)の成功を前の行に畳む(記録には残る)
             if showsComments, event.foldsIntoPreviousLine { return [] }
             let index = event.index ?? 0
-            let section = event.section.map { "[\($0)] " } ?? ""
-            let description = (showsComments ? event.displayText : event.description) ?? ""
-            switch event.status {
-            case "passed":
-                return ["    ✅ \(index). \(section)\(description)"]
-            case "passedViaFallback":
-                return ["    ✅ \(index). \(section)\(description)(\(event.detail ?? ""))"]
-            case "healed":
-                return ["    🔧 \(index). \(section)\(description) → \(event.detail ?? "")"]
-            case "failed":
-                return ["    ❌ \(index). \(section)\(description)",
-                        "       \(event.detail ?? "")"]
-            case "inconclusive":
-                return ["    ❓ \(index). \(section)\(description) (inconclusive: \(event.detail ?? ""))"]
-            default:
-                return ["    ⚠️ \(index). \(section)\(description) (skipped: \(event.detail ?? ""))"]
+            if showsComments {
+                return StepLogLayout.lines(indent: "    ", section: event.section,
+                                           startsSection: event.startsSection == true, text: event.displayText ?? "",
+                                           status: event.status, detail: event.detail)
             }
+            return StepLogLayout.commandLines(indent: "    ", index: index, section: event.section,
+                                              text: event.description ?? "", status: event.status, detail: event.detail)
         case "sceneFinished":
             return []
         case "fixSuggestion":
@@ -1665,6 +1659,7 @@ public enum ScenarioLogFormatter {
         case "paused":
             return ["    ⏸ Paused before \(event.index ?? 0). \(event.description ?? "")"]
         case "scenarioFinished":
+            if showsComments { return ScenarioHeaderLayout.finishLines(for: event) }
             var lines = [event.notApplicableReason != nil ? "  → ⏭ skipped (not applicable)"
                          : event.passed == true ? "  → ✅ passed"
                          : event.resultDiscardedReason.map { "  → 🗑 result discarded: \($0)" } ?? "  → ❌ failed"]

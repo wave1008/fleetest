@@ -249,7 +249,7 @@ final class ResultsLogReportTests: XCTestCase {
     private func build(_ runID: String = "latest", scenario: String? = nil, raw: Bool = false) throws
         -> [ResultsLogReport.Section] {
         try ResultsLogReport.build(resultsDir: resultsDir, projectName: "Shop", requestedRunID: runID,
-                                   scenario: scenario, raw: raw)
+                                   scenario: scenario, raw: raw, showsComments: true)
     }
 
     func testRawKeepsLinesAndTextJoinsSectionsWithABlankLine() throws {
