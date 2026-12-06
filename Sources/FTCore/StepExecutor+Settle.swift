@@ -478,6 +478,21 @@ extension StepExecutor {
     }
 
 
+    /// 続く操作が同じ対象かを見る鍵(id、無ければラベル。どちらも無ければ空 = 照合しない)
+    static func clipFactKey(_ element: ElementInfo) -> String {
+        if let id = element.identifier, !id.isEmpty { return "#" + id }
+        return element.label ?? ""
+    }
+
+    /// `ScrollSearchResult.clipRecoveryUnresolved` の文。はみ出し量は容器(viewport)の各縁からの最大値(単位は木と同じ)
+    static func clipRecoveryUnresolvedNote(element: ElementInfo, viewport: FTRect, sent: Int) -> String {
+        let f = element.frame
+        let over = max(viewport.y - f.y, (f.y + f.height) - (viewport.y + viewport.height),
+                       viewport.x - f.x, (f.x + f.width) - (viewport.x + viewport.width))
+        return "sent \(sent) drag(s) to bring the element inside its container, but it still sticks out of the container by"
+            + " \(Int(saturating: over.rounded())) — it was not fully inside when the search ended"
+    }
+
     /// 判定の本体は `TapTargetGeometry.isClippedByViewport`(MCP と共有)
     static func isClippedByViewport(_ element: ElementInfo, screen: FTRect) -> Bool {
         TapTargetGeometry.isClippedByViewport(element, screen: screen)

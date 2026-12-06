@@ -92,6 +92,18 @@ extension StepExecutor {
         return result
     }
 
+    /// 関所を最初の読みで1回だけ評価する。呼ぶのは見切れの寄せ・進む先の縁の寄せの前と、触れられない対象の始点のうち最初に来た所
+    /// (木に居て見切れた対象は触れられない側に来る前に寄せのドラッグを撃つ = E2EY-iOS のはみ出すシートでシートの上を2本撃ち、
+    /// 最後は in-app がシートの裏の行を直接押して誤った緑)。外した(背面に届く)ときは寄せの側が `liftedModalFramesThisStep` を見て
+    /// 聞いた容器の中の払いへ替える
+    func modalGateOnce(_ checked: inout Bool, firstRead: Bool, _ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep,
+                       vertical: Bool, viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
+        guard firstRead, !checked else { return nil }
+        checked = true
+        return try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
+                                          viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+    }
+
     /// 関所を外したステップで、聞いた容器の中の払いの軌跡を作れなかったときの断り(枠なしの払いはブリッジ既定の点 = シートの上を撃ちうる。
     /// 見切れ・縁の薄い片の寄せもドラッグでなくこの払いで撃つ)。外していなければ nil
     func liftedNoPathRefusal(step: FlowStep, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {

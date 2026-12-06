@@ -139,21 +139,6 @@ extension StepExecutor {
         var startedOnScrim: String? = nil
     }
 
-    /// 続く操作が同じ対象かを見る鍵(id、無ければラベル。どちらも無ければ空 = 照合しない)
-    static func clipFactKey(_ element: ElementInfo) -> String {
-        if let id = element.identifier, !id.isEmpty { return "#" + id }
-        return element.label ?? ""
-    }
-
-    /// `ScrollSearchResult.clipRecoveryUnresolved` の文。はみ出し量は容器(viewport)の各縁からの最大値(単位は木と同じ)
-    static func clipRecoveryUnresolvedNote(element: ElementInfo, viewport: FTRect, sent: Int) -> String {
-        let f = element.frame
-        let over = max(viewport.y - f.y, (f.y + f.height) - (viewport.y + viewport.height),
-                       viewport.x - f.x, (f.x + f.width) - (viewport.x + viewport.width))
-        return "sent \(sent) drag(s) to bring the element inside its container, but it still sticks out of the container by"
-            + " \(Int(saturating: over.rounded())) — it was not fully inside when the search ended"
-    }
-
     /// **半開きシートを広げるドラッグ**(探索が半開きシートの中で1度も動かずに止まったときに1回だけ撃つ)。
     /// 探索の送りは短く遅い(容器基準・速度 50pt/s)ので、一覧の上の払いを先にシートの伸縮へ使う作り
     /// (Compose の ModalBottomSheet・SwiftUI の detents)では、しきい値に届かず元の高さへ戻って「動かない」になる
@@ -1041,6 +1026,7 @@ extension StepExecutor {
         var sheetExpandTried = false
         // 進む先の縁に付いた要素を見つけて同じ向きへ送り直したか(1 探索に 1 回。下の touchesLeadingEdge の分岐)
         var leadingEdgeNudged = false
+        var modalGateChecked = false  // `modalGateOnce`
         // 見切れの寄せ(下の isClippedByViewport 分岐)を撃った直後の周回か・寄せを撃っても木が変わらなかった連続回数。
         // 容器の外(キーボードの下・固定バー)にある対象は、寄せを何本撃っても可視域へ入らず maxSwipes まで空振りしていた
         var justSentClipRecovery = false
@@ -1368,6 +1354,9 @@ extension StepExecutor {
                    Self.isClippedByViewport(clipSubject, screen: viewport) {
                     noteSearchTrace(" clipped by \(Self.traceRectText(viewport))"
                         + (flushEstimate != nil ? " (flush-clipped, estimated full frame \(Self.traceRectText(clipSubject.frame)))" : ""))
+                    // 寄せる前にも関所を通す(木に居て見切れた対象は触れられない側の関所を通らず、モーダルの上で寄せを撃っていた。`modalGateOnce`)
+                    if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
+                                                             vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
                     // **寄せる前にも fail-fast を通す**(未検出側と同じ判定)。ここを飛ばすと
                     // 解決できない明示 scrollFrame のまま viewport が画面全体へ落ち、寄せの1本が
                     // 文書化した「1本も振らない」を素通りして全画面スワイプになる
@@ -1454,6 +1443,9 @@ extension StepExecutor {
                    ScrollGeometry.touchesLeadingEdge(element.frame, viewport: viewport, finger: direction),
                    (alongVertical ? element.frame.height : element.frame.width)
                        < Self.leadingEdgeNudgeMinVisiblePt * driver.pointScale {
+                    // 寄せる前にも関所を通す(木に居て見切れた対象は触れられない側の関所を通らず、モーダルの上で寄せを撃っていた。`modalGateOnce`)
+                    if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
+                                                             vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
                     leadingEdgeNudged = true
                     let extent = alongVertical ? viewport.height : viewport.width
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
@@ -1561,8 +1553,8 @@ extension StepExecutor {
                 return result
             }
             // **モーダルの関所**(対象に触れられずモーダルが開いていて、送る先がモーダルの外なら払わずに断る。`modalGateRefusal`)
-            if firstRead, let refusal = try await modalGateRefusal(snapshot, step: step, searchStep: &searchStep, vertical: vertical,
-                                                                      viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
+            if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
+                                                     vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
             if firstRead, let stopped = declaredOtherAxisStop(step: searchStep, in: snapshot, vertical: vertical, viaXCUITest: viaXCUITest) { return stopped }  // 名指しの容器が申告で別の軸 = 何も撃たずに断る(寄せのドラッグより前)
             // **横の探索で枠がほとんど窓の外なら、先に外側の縦の容器を送って枠を窓へ入れる**
             // (見えている帯が低いと横の払いが画面の縁に乗る。`ScrollGeometry.bringIntoView`)。

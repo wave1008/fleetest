@@ -219,6 +219,34 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         XCTAssertFalse(swiped.swipeDirections.isEmpty && swiped.dragCalls.isEmpty, "枠の中の始点は払う(陽性対照)")
     }
 
+    /// 配線: 対象が木に居て、見切れている(寄せのドラッグ)か進む先の縁に薄く見えている(縁の寄せ)ときも、
+    /// 寄せる前に関所を通す。モーダルが開いていて送る先がモーダルの外なら1本も撃たずに断る。全画面のモーダルなら寄せる(陽性対照)
+    func testRecoveryDragsOnAFoundTargetPassTheModalGate() async {
+        func run(_ row: FTRect, modal: FTRect) async -> (StepOutcome, FakeAppDriver) {
+            let target = ElementInfo(ref: 1, type: "button", identifier: "row_ov_00", label: "はみ出し 00", value: nil, placeholder: nil,
+                                     enabled: true, frame: row, depth: 1)
+            var list = ElementInfo(ref: 2, type: "scrollView", identifier: "list", label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 0, width: 400, height: 800), depth: 0)
+            list.scrollable = true
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[list, target]])
+            driver.modalScope = ModalScopeCover(droppedCount: 3, frames: [modal])
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_ov_00"),
+                                                          direction: "down", maxSwipes: 2, occlusionGuard: false))
+            return (outcome, driver)
+        }
+        let sheet = FTRect(x: 0, y: 60, width: 400, height: 740)
+        for (name, row) in [("見切れ", FTRect(x: 0, y: -30, width: 400, height: 60)), ("縁の薄い片", FTRect(x: 0, y: 0, width: 400, height: 20))] {
+            let (refused, gated) = await run(row, modal: sheet)
+            guard case .failed(let message) = refused.status else { XCTFail("\(name): \(refused.status)"); continue }
+            XCTAssertTrue(message.description.contains("scroll search not started"), "\(name): \(message.description)")
+            XCTAssertTrue(gated.swipeDirections.isEmpty && gated.dragCalls.isEmpty, "\(name): 寄せた \(gated.swipeDirections) \(gated.dragCalls)")
+
+            let (_, nudged) = await run(row, modal: FTRect(x: 0, y: 0, width: 400, height: 800))
+            XCTAssertFalse(nudged.swipeDirections.isEmpty && nudged.dragCalls.isEmpty, "\(name): 全画面のモーダルなら寄せる(陽性対照)")
+        }
+    }
+
     /// 関所が断る前に、背面の容器のモーダルの外の点で届く先を聞く。実測の A9(畳んだシート 28,790.9 346x55・背面の一覧 0,163 402x711)は
     /// 背面の一覧に届く → 外して払う。届かない(アラート・CMP のダイアログ = lands [])・分からない(unresolved)・xcuitest モード(主が in-app でない)・
     /// 自前描画・フレームワーク不明・モーダルの中の要素にも届く(区別できない答え)・キーボード表示中は断るまま。外した探索は聞いた容器へ固定する

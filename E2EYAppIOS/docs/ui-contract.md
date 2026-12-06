@@ -33,6 +33,7 @@ tag 定数は `Sources/Tags.swift`(ホームの `nav_*`・`#txt_screen_title`・
 | A11 折りたたみヘッダとタブ | 縦 `ScrollView` 1つ + `LazyVStack(pinnedViews: [.sectionHeaders])`(タブ列が貼り付く)+ 横の paging `ScrollView`(`scrollTargetBehavior(.paging)` + `scrollPosition(id:)`) |
 | A12 高さの揃わないグリッド | 列ごとの `LazyVStack` を2本並べ、短い列へ詰める(同じなら左) |
 | A13 半分覆われた行 | 非スクロールの `VStack`(行 6 つ)の上に `ZStack(alignment: .topLeading)` + `offset` で `Button` を重ねる(行の子にしない) |
+| A14 はみ出すシート(この SUT だけ) | `.sheet` + `.presentationDetents([.large])` の中に `GeometryReader`。中身の高さを `geo.size.height + geo.frame(in: .global).minY + 30` にして `.frame(alignment: .bottom)` で下へ寄せる |
 
 ## 契約からの逸脱
 

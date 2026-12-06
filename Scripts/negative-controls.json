@@ -219,6 +219,15 @@
       }
     },
     {
+      "project": "E2EY-iOS", "file": "91_はみ出すシートの見切れた行.swift", "profile": "ios-inapp-boost", "os": "ios",
+      "class": "はみ出すシートの見切れた行",
+      "guards": "木に居て見切れた対象(見切れの寄せ)・進む先の縁に薄く見える対象(縁の寄せ)も、寄せのドラッグの前にモーダルの関所を通す(modalGateOnce)。関所が無いとシートの上で寄せを2本撃ち、in-app がシートの裏の行を直接押して誤った緑。縁の寄せの側は単体テスト(SheetEvidenceAndScrollGateTests の testRecoveryDragsOnAFoundTargetPassTheModalGate)が持つ",
+      "watches": ["Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ModalWatch.swift", "Sources/FTCore/ScrollSearchVerdict.swift", "E2EYAppIOS/Sources/Screens/OverflowSheetScreen.swift"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "tap", "detailContains": ["scroll search not started", "nothing was swiped", "clipped by"] }
+      }
+    },
+    {
       "project": "E2EY-Flutter", "file": "90_中身の無い葉をスコープにする.swift", "profile": "ios-xcuitest", "os": "ios",
       "class": "中身の無い葉をスコープにする",
       "guards": "XCUITest ランナーが Flutter のセマンティクスの容器を本当のクラス名で見分けて keptDepth を送る。葉をスコープにした >> は空(赤)・本物の容器の >> は緑",

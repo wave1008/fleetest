@@ -19,6 +19,7 @@ enum Tags {
     static let navTabHeader = "nav_tab_header"
     static let navStaggered = "nav_staggered"
     static let navPartial = "nav_partial"
+    static let navOverflowSheet = "nav_overflow_sheet"
 
     static func two(_ n: Int) -> String { String(format: "%02d", n) }
 }
