@@ -85,9 +85,9 @@ def run_child(cmd, log_path, group=False):
 
 
 class Unit:
-    def __init__(self, kind, name, est, can, local_only, crash=False, **fields):
+    def __init__(self, kind, name, est, can, crash=False, **fields):
         self.kind, self.name, self.est, self.can = kind, name, est, can   # can = 取れるレーンの機械名の集合
-        self.local_only, self.crash = local_only, crash
+        self.crash = crash
         self.requeued, self.excluded = False, set()
         self.batch, self.key, self.arg = False, None, ""   # batch = まとめてよい / key = split の scenarios のキー / arg = --scenario の値
         self.run_dir = ""
@@ -190,12 +190,14 @@ def group_of(u, cand):
 
 
 def pick_group(pool, machine):
-    """レーンが次に取る単位の組。手元は手元だけの単位を先に、そのうえで見込み所要(組の和)の長いもの(名前は同点の安定化)"""
+    """レーンが次に取る単位の組。このレーンでしか取れない単位(heal・台がこの機械にしか無い対照)を先に、そのうえで
+    見込み所要(組の和)の長いもの(名前は同点の安定化)。先に回さないと、他のレーンでも取れる長い単位を取った後に
+    自分だけの単位が残り、このレーンだけが長引く"""
     cand = [u for u in pool if machine in u.can and machine not in u.excluded]
     if not cand:
         return None
     return min((group_of(u, cand) for u in cand),
-               key=lambda g: (not (machine == "local" and g[0].local_only), -sum(v.est for v in g), g[0].name))
+               key=lambda g: (not all(v.can - v.excluded <= {machine} for v in g), -sum(v.est for v in g), g[0].name))
 
 
 class Scheduler:
@@ -444,16 +446,16 @@ def build_units(opts, table, selected):
         est = estimate(project, profile, cls)
         keys = list(spec["scenarios"]) if spec.get("split") else [None]
         for key in keys:
-            u = Unit("control", f"{idx:02d}" + (f".{key}" if key else ""), max(1, est // len(keys)), set(), False, crash=crash,
+            u = Unit("control", f"{idx:02d}" + (f".{key}" if key else ""), max(1, est // len(keys)), set(), crash=crash,
                      idx=idx, project=project, file=file, profile=profile, os=os_, cls=cls, photos=photos)
             u.key, u.arg = key, cls + (f".{key}" if key else "")
             # まとめてよい = 表で batch: false でなく、後始末(resetPhotos)も長い待ち(slow)も split も無い
             u.batch = spec.get("batch", True) and photos == "-" and not spec.get("slow") and key is None
             units.append(u)
     if opts.with_heal and not opts.no_ios:
-        units.append(Unit("heal", "heal", HEAL_EST, {"local"}, True))
+        units.append(Unit("heal", "heal", HEAL_EST, {"local"}))
     if opts.with_fm and not opts.no_ios:
-        units.append(Unit("fm", "fm", FM_EST, set(), False, project=FM_PROJECT, profile=FM_PROFILE, os=FM_OS))
+        units.append(Unit("fm", "fm", FM_EST, set(), project=FM_PROJECT, profile=FM_PROFILE, os=FM_OS))
     return units
 
 
