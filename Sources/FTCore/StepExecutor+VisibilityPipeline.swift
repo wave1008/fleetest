@@ -167,9 +167,13 @@ extension StepExecutor {
                 continue
             case .pass(let gate):
                 applyFirstFrameGate(gate, evidence)
+                visibilityFailureThisStep = nil
                 return finishVisibility(nil, evidence)
             case .fail(let status, let gate):
                 applyFirstFrameGate(gate, evidence)
+                // レポートに添える切り抜きの控え(絵を撮る前の段の赤 = 絵が無いときは置かない。切り抜くのは落ちたときだけ)
+                visibilityFailureThisStep = evidence.screenshot.isEmpty ? nil
+                    : VisibilityFailureCrop(screenshot: evidence.screenshot, frame: evidence.element.frame, screen: evidence.screen)
                 return finishVisibility(status, evidence)
             }
         }

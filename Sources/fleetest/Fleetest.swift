@@ -942,7 +942,8 @@ struct RunScenarios: AsyncParsableCommand {
                                          runGroup: common.runGroup,
                                          lastResultsDir: LastResultsStore.stateDir(project: testProject,
                                                                                    profile: common.profile),
-                                         declaredVariants: variantPlan.declaredNames)
+                                         declaredVariants: variantPlan.declaredNames,
+                                         reportDirOverride: reportDir.map { URL(fileURLWithPath: $0) })
         PhaseLog.mark("recorder-begin")
         // **interruptState はロック取得の直後(build より前)に登録済み**(このコメントより上、
         // dispatchLock の直前)。ここでは作った recorder を繋ぐだけ(`attachRecorder`。既に
@@ -999,6 +1000,7 @@ struct RunScenarios: AsyncParsableCommand {
                     try? writeJUnitIfRequested(project: testProject, recorder: recorder,
                                                abortedBeforeStart: (items, error.localizedDescription))
                 }
+                if let summary = recorder.summaryURL { ConsoleOut.out("→ run summary: \(summary.path)") }
                 throw error
             }
             let failedCount = runSummary.failed
@@ -1083,6 +1085,7 @@ struct RunScenarios: AsyncParsableCommand {
             }
             // デバイスそのものが遅いことの観測(SlowWorkerDetector)。自動では何もしない・除外もしない
             for finding in slowWorkers { ConsoleOut.out(finding.consoleWarning) }
+            if let summary = recorder.summaryURL { ConsoleOut.out("→ run summary: \(summary.path)") }
             // 親の取りやめ(beforeRun の失敗)で1本も流さなかった子は赤として終わる(失敗の数には数えない)
             if failedCount > 0 || hookCancelReason != nil { throw ExitCode(1) }
             return
@@ -1152,6 +1155,7 @@ struct RunScenarios: AsyncParsableCommand {
                             abortReason: error.localizedDescription)
             try? writeJUnitIfRequested(project: testProject, recorder: recorder,
                                        abortedBeforeStart: (items, error.localizedDescription))
+            if let summary = recorder.summaryURL { ConsoleOut.out("→ run summary: \(summary.path)") }
             throw error
         }
         // --profile 無しの経路(runSequential/runParallel)は `--set` の上書きを当てた既定
@@ -1183,6 +1187,7 @@ struct RunScenarios: AsyncParsableCommand {
         HealSourceWriteBack.run(records: records, project: testProject) { ConsoleOut.out($0) }
         // デバイスそのものが遅いことの観測(SlowWorkerDetector)。自動では何もしない・除外もしない
         for finding in slowWorkers { ConsoleOut.out(finding.consoleWarning) }
+        if let summary = recorder.summaryURL { ConsoleOut.out("→ run summary: \(summary.path)") }
         if failedCount > 0 {
             throw ExitCode(1)
         }

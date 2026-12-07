@@ -284,7 +284,13 @@ enum MCPRunJobs {
     static func failedScenarios(records: [ScenarioRunRecord], packageRoot: URL) -> [MCPFailedScenario] {
         records.filter { !$0.passed && $0.skipKind != .notApplicable }.map { record in
             let step = record.failedSteps?.first
-            let reason = step.map { $0.detail ?? $0.description } ?? record.errorLogs?.last
+            // 注記(DR-283)は説明に重ねないので、理由の1行目(事実の行)の後ろに括弧で添える(後ろの行は対処 = 末尾に付けると対処の一部に読める)
+            let reason = step.map { step -> String in
+                let text = step.detail ?? step.description
+                guard let note = step.note else { return text }
+                let lines = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                return "\(lines[0])(\(note))" + (lines.count > 1 ? "\n\(lines[1])" : "")
+            } ?? record.errorLogs?.last
             let report = record.reportPath.map { path in
                 path.hasPrefix("/") ? path : packageRoot.appendingPathComponent(path).path
             }

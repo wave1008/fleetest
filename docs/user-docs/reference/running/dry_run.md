@@ -72,7 +72,7 @@ gate to run before every device run across a whole project.
 ## Notes
 
 - **A dry-run does not compare values in assertions (`thisIs`, `textIs`, and so on).** Even when the value on screen is empty and the comparison does not match, the step shows ✅. A value assertion (`thisIs` and so on) that does not match gets the note `dry-run-not-compared`. `beforeRun()` does not run either, so `readRunMemo` returns an empty string and a `thisIsNotEmpty()` guard does not work. A dry-run checks the shape (selector spelling and the like); check anything that depends on values or the run memo in a run.
-- **In a dry-run, an `ifCanSelect` line shows `→ ran` whatever the condition.** The dry-run walks both blocks without reading the screen, so `ran` does not mean the condition held. Check which way a branch goes in a device run (the ⚠️ line with `→ not met`).
+- **In a dry-run, an `ifCanSelect` line shows `→ true` whatever the condition.** The dry-run walks both blocks without reading the screen, so `true` does not mean the condition held. Check which way a branch goes in a device run (the line with `→ false`).
 
 ### Link
 - [index](../../index.md)

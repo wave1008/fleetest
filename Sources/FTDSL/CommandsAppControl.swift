@@ -961,13 +961,15 @@ private func ifCanSelectImpl(_ selector: FTSelector, waitSeconds: Double,
     let found = outcome.found
     // 不成立は **skipped** で記録する(passed にすると「セレクタが腐って毎回飛んでいる」状態が
     // 緑のまま見えなくなる)。run 終了時のサマリにも不成立を残す
-    let description = "ifCanSelect \"\(selector.text)\" → \(found ? "ran" : "not met")"
-        + interruptSuffix(outcome) + stoppedSuffix(outcome)
+    // 成否は `→ true` / `→ false`(コメントがあれば `<コメント> → true|false` に置き換わる。DR-284)
+    // 割り込みを閉じた・止めたアプリだったことは注記(説明に重ねない = DR-283。行の下の ⚠️ の子の行で出る)
+    let description = "ifCanSelect \"\(selector.text)\" → \(found)"
     core.recordStep(description: description,
-                    status: found ? .passed : .skipped("condition not met"),
+                    status: found ? .passed : .skipped(StepLogLayout.unmetBranchReason),
                     file: "\(file)", line: Int(line),
                     notes: outcome.dismissed == nil ? [] : [.interruptionDismissed],
-                    command: "ifCanSelect")
+                    command: "ifCanSelect", shownNote: canSelectNote([interruptNote(outcome), stoppedNote(outcome)]),
+                    branchTaken: found)
     // シナリオが止めたアプリの不成立は「セレクタが古い」根拠にならない(修正の提案の集計に数えない)
     if found || !outcome.stoppedByScenario { core.noteBranchOutcome(selector: selector.text, met: found) }
     if found { body() } else { core.noteUnexecutedBlock() }
@@ -1035,15 +1037,21 @@ private func validationError(_ selector: FTSelector) -> String? {
 /// (StepExecutor.noteWithInterrupt。読み手が同じものだと分かるように揃える)。
 /// **不成立でも必ず出す** —— 「覆いを閉じたうえで無かった」と「覆われたまま無いことにした」は
 /// 読み手にとって別物で、後者を黙って返すのは不具合
-private func interruptSuffix(_ outcome: FTDriveCore.CanSelectOutcome) -> String {
-    guard let dismissed = outcome.dismissed else { return "" }
+private func interruptNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
+    guard let dismissed = outcome.dismissed else { return nil }
     let times = dismissed.count > 1 ? " ×\(dismissed.count)" : ""
-    return "(dismissed the interruption \(dismissed.key)\(times))"
+    return "dismissed the interruption \(dismissed.key)\(times)"
 }
 
 /// 読めなかった不成立が「止めたアプリだから」のとき、その事実を記録に残す(「本当に無い」と区別できる)
-private func stoppedSuffix(_ outcome: FTDriveCore.CanSelectOutcome) -> String {
-    outcome.stoppedByScenario ? "(the app was stopped by terminateApp)" : ""
+private func stoppedNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
+    outcome.stoppedByScenario ? "the app was stopped by terminateApp" : nil
+}
+
+/// 注記の断片を1つの注記(`shownNote`)にまとめる。無ければ nil
+func canSelectNote(_ parts: [String?]) -> String? {
+    let shown = parts.compactMap { $0 }
+    return shown.isEmpty ? nil : shown.joined(separator: "; ")
 }
 
 public struct FTBranch {
@@ -1152,12 +1160,12 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
     let reachedMax = iterations >= maxLoopCount && maxLoopCount > 0 && !core.isDryRun
     // 0 周 = 本体を一度も実行していない(ios/android の不一致と同じ扱い。runSection 参照)
     if iterations == 0 { core.noteUnexecutedBlock() }
-    let suffix = reachedMax ? " (stopped at the limit; more may remain)" : ""
-    core.recordStep(description: "repeatWhileCanSelect \"\(selector.text)\" → \(iterations) time(s)\(suffix)"
-                        + interruptSuffix(dismissedInterruption),
+    // 上限の注記は note だけに置く(説明に重ねない = DR-283)
+    core.recordStep(description: "repeatWhileCanSelect \"\(selector.text)\" → \(iterations) time(s)",
                     status: .passed, file: "\(file)", line: Int(line),
                     notes: dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed],
-                    command: "repeatWhileCanSelect", shownNote: reachedMax ? "stopped at the limit; more may remain" : nil)
+                    command: "repeatWhileCanSelect",
+                    shownNote: canSelectNote([interruptNote(dismissedInterruption), reachedMax ? "stopped at the limit; more may remain" : nil]))
 }
 
 // MARK: - 共通ステップ・ライフサイクル

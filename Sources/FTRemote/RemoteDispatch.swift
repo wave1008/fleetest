@@ -638,6 +638,14 @@ extension RemoteArtifactCollection {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.contains("/scenarios/") && $0.hasSuffix(".json") }
     }
+
+    /// 同じ出力から、転送された run.json(`<run>/run.json`)の相対パス。記録が1本も無い run(供給の失敗・始まる前の中断)の
+    /// 要約のパス(`summaryPath`)も向け直すため(scenario JSON から run.json を引くだけでは拾えない)
+    public static func transferredRunJSONPaths(rsyncOutput: String) -> [String] {
+        rsyncOutput.split(separator: "\n", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0 == "run.json" || $0.hasSuffix("/run.json") }
+    }
 }
 
 /// `remoteControl.workspace` の実効ルートがプロジェクトルート配下かどうかで転送経路を分ける
@@ -1547,7 +1555,7 @@ public enum RemoteReportLink {
 }
 
 extension RemoteReportLink {
-    /// 回収したレポート本文(.md / .failure.json)の「crop: <リモート絶対パス>」等を回収先の絶対パスへ直す。
+    /// 回収したレポート本文(.md / .failure.json)に残るリモートの絶対パスを回収先の絶対パスへ直す。
     /// 隔離先(`<リモートの workDir>/.fleetest/dispatch/<stamp>/reports/`)は回収後に消えるので、残すと実体の無い
     /// パスを指す。**この stamp のものだけ**(他の run の記録に触らない)。`localReportsDir` は `TestProject.reportsDir`。
     public static func rewriteCollectedReportText(_ text: String, stamp: String, localReportsDir: String) -> String {

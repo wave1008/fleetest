@@ -878,7 +878,7 @@ runID = `<yyyyMMdd-HHmmss(UTC)>Z-<乱数8hex>`(マシン名は埋めない。埋
   `failureKind`(`StepFailureKind`)・`notes` を載せ、run.json に `workerAnomalies` を載せる。
   **「環境要因の失敗」の分類は置かない** —— アプリが重いのかマシンが混んでいるのかツールには
   区別できず、推測を混ぜると誤った緑・誤った赤を作る(受け手の方針。仕分けは読み手が行う)。
-  `command` は**説明文から切り出さない**(group の前置・注記の括弧書きが付くので、書式を
+  `command` は**説明文から切り出さない**(group の前置が付くので、書式を
   変えた瞬間に静かに壊れる)。渡し忘れはコンパイルも実行も通るので
   `CommandNamePlumbingTests` がソース走査で落とす
 

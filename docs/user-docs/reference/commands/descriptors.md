@@ -9,7 +9,7 @@ per-test setup/teardown.
 
 | function | description |
 |---|---|
-| `describeCommand("description")` | Replaces how the next step is shown in the run log and the report with the given string (it wins over that step's `//` comment). Use it to put values decided at run time (a loop variable, for example) into the description. With no step after it, the description is shown as a line of its own. See [Test code structure](../testclass/testcode_structure.md). |
+| `describeCommand("description")` | Replaces how the next step is shown in the run log and the report with the given string (it wins over that step's `//` comment). Use it to put values decided at run time (a loop variable, for example) into the description. With no step after it, the description is shown as a line of its own. It is not used outside a `condition` / `action` / `expectation` block (nothing is shown). See [Test code structure](../testclass/testcode_structure.md). |
 | `procedure("description") { ... }` | Names a group of steps as one procedure. You can call commands inside. The run log and the report fold the inner steps and show one line with its name at the end (a failed step is shown where it fails). A thrown error fails the scenario. (`group` was removed: write `procedure` instead.) |
 | `func beforeEach()` | Defined on the test class; runs automatically before each `@Test`. |
 | `func beforeAll()` | Defined on the test class; runs **once per run, per class**, before any scenario of that class on any device (order: `beforeAll()` → `setUpDevice()` → `beforeEach()` → body → `afterEach()`). Other devices that pick up a scenario of that class wait until it finishes. Share what it prepares with [`writeRunMemo` / `readRunMemo`](memo.md). |

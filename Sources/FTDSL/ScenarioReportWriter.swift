@@ -106,26 +106,15 @@ public enum ScenarioReportWriter {
             md += "\n"
 
             var section: String? = "(uncategorized)"
-            var depths = ReportDepthStack()  // 出した項目の段(見出し・画像の後は空 = 次の項目は段 0)
+            // 出す行・畳む行・段は記録の時に決まっている(DR-281)= ここで詰め直したり畳み直したりしない(実行ログと食い違う)。
+            // 畳んだ行の screenshot() の画像は出す(利用者が明示的に撮った絵)
             for step in scene.steps {
-                // procedure の中のステップは畳む(Shirates の procedure = describe + silent)。失敗・判定不能・
-                // フォールバック通過・自己修復と screenshot() の画像は畳まない(原因・セレクタの直し方・利用者が
-                // 明示的に撮った絵を見えなくしない)
-                if step.insideProcedure, step.screenshotData == nil {
-                    switch step.status {
-                    case .failed, .inconclusive, .passedViaFallback, .healed: break
-                    default: continue
-                    }
-                }
+                let text = line(for: step, language: lang)
+                if text.isEmpty && step.screenshotData == nil { continue }
                 if step.section != section {
                     section = step.section
                     if let section { md += gapBeforeHeading(md) + "### \(section)\n" } else { md += "\n" }
-                    depths = ReportDepthStack()
                 }
-                let depth = depths.shown(for: step.depth)
-                let text = line(for: step, language: lang, depth: depth)
-                // 失敗の行の下は理由の子の項目 = 次の項目を同じ段より深くしない(理由の続きに見せない)
-                if !text.isEmpty { depths.record(step.depth, failed: { if case .failed = step.status { return true }; return false }()) }
                 md += text
                 if let data = step.screenshotData {
                     let stem = step.screenshotLabel ?? "screenshot"
@@ -133,7 +122,6 @@ public enum ScenarioReportWriter {
                     let imageName = "\(baseName)-scene\(scene.number)-step\(step.index)-\(slug(stemNoExt)).png"
                     screenshots.append((imageName, data))
                     md += "<a href=\"\(imageName)\"><img src=\"\(imageName)\" width=\"320\"/></a>\n\n"
-                    depths = ReportDepthStack()
                 }
             }
 
@@ -310,11 +298,10 @@ public enum ScenarioReportWriter {
         return scene.isSkipped ? language.pick("⚠️ skipped", "⚠️ スキップ") : nil
     }
 
-    /// ブロックの入れ子(DSLStepRecord.depth)は Markdown の入れ子の箇条書き(1段2字)で出す = 直前の浅い行の子になる
-    /// `depth` = 出す段(既定は記録の段。本文を書くときは `ReportDepthStack` で祖先の数に詰めた段)
-    static func line(for step: DSLStepRecord, language: ReportLanguage, depth: Int? = nil) -> String {
+    /// 表示の段(DSLStepRecord.depth。記録の時に詰めてある = DR-281)を Markdown の入れ子の箇条書き(1段2字)で出す = 直前の浅い行の子になる
+    static func line(for step: DSLStepRecord, language: ReportLanguage) -> String {
         let text = flatLine(for: step, language: language)
-        let depth = depth ?? step.depth
+        let depth = step.depth
         guard depth > 0, !text.isEmpty else { return text }
         let nested = String(repeating: "  ", count: depth)
         return text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -328,18 +315,16 @@ public enum ScenarioReportWriter {
         return lines.map { "  - \(markdownLiteral(String($0)))\n" }.joined()
     }
 
-
-    /// いちばん外の procedure の締めか。レポートは中のステップを畳む(insideProcedure)ので、締めは畳まずに名前の1行として出す
-    /// (入れ子の procedure の締めは外のまとまり(procedure・repeatWhileCanSelect / doUntilTrue の周回)の名前の続き = 畳む。
-    /// 外の名前の前置き `[外] ` が無いのがいちばん外)
-    static func isOutermostProcedureClosing(_ step: DSLStepRecord) -> Bool {
-        // 外の group の名前の前置き(`[G] `)が無い = いちばん外。名前を比べない(コメントの名前は伏せ字を通っている)
-        step.command == "procedure" && step.description.hasPrefix("procedure ")
+    /// 注記(成功のステップの警告。DR-283)は行(失敗なら理由も)の下の子の項目。畳まれる行は注記を持たない(記録の側が畳まない)
+    private static func flatLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
+        let text = statusLine(for: step, language: language)
+        guard let note = step.note, !text.isEmpty else { return text }
+        return text + "  - ⚠️ \(markdownLiteral(note))\n"
     }
 
-    private static func flatLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
-        if !isOutermostProcedureClosing(step),
-           StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return "" }
+    private static func statusLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
+        if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status)
+            || StepLogLayout.hiddenOutsideSections(section: step.section, status: step.status.eventStatus.status, note: step.note) { return "" }
         let location = step.file.isEmpty ? "" : " (\(URL(fileURLWithPath: step.file).lastPathComponent):\(step.line))"
         // 所要時間と番号は出さない(ユーザー決定。所要は結果 JSON の timeline に残る)。応答の計測値だけ出し、その行には
         // 後から最初のフレームを足すための目印(ResponseReportPatch.anchor。プレビューでは見えない)を末尾に置く
@@ -360,6 +345,9 @@ public enum ScenarioReportWriter {
             return "- \(text) → " + language.pick("self-healed: ", "自己修復: ") + "\(markdownLiteral(locator.summary))\(location) 🔧\(duration)\n"
         case .failed(let reason):
             return "- \(text)\(location) ❌\(duration)\n" + markdownSubItems(reason)
+        case .skipped(let reason) where StepLogLayout.isUnmetBranch(command: step.command, section: step.section, status: "skipped", detail: reason,
+                                                                    text: step.comment ?? step.description):
+            return "- \(text)\(duration)\n"  // 不成立の ifCanSelect は行が結果を言う(`→ false`)= 印も理由も付けない(実行ログと同じ)
         case .skipped(let reason):
             // 理由はステップの実行が作った文(CLI と共有の英語)のまま
             return "- \(text) " + language.pick("(skipped: \(markdownLiteral(reason)))", "(スキップ: \(markdownLiteral(reason)))") + " ⚠️\(duration)\n"
@@ -368,25 +356,8 @@ public enum ScenarioReportWriter {
         }
     }
 
-    /// 利用者が書いた文字列(コメント・describeCommand・コマンドの引数)と、それを引く失敗・スキップの理由を箇条書きの1項目の中で文字どおりに出す。行の中で書式・HTML になる記号と、
-    /// 項目の頭で見出し・入れ子の箇条書き・引用・番号付きの箇条書きになる記号だけを `\` で外す(`_` は語の中では強調にならず id を読みにくくするだけなので外さない)
-    static func markdownLiteral(_ text: String) -> String {
-        var out = ""
-        // 改行は空白に(項目の中で改行すると次の片が別の項目・見出しになり、応答時間の目印も別の片へ落ちる)
-        for ch in text {
-            if ch.isNewline { out.append(" "); continue }
-            if "\\`*<>[]~&".contains(ch) { out.append("\\") }
-            out.append(ch)
-        }
-        // 頭の空白は項目の中で入れ子・コードの段になる = 落としてから頭の記号を見る
-        out = String(out.drop(while: { $0 == " " || $0 == "\t" }))
-        if let first = out.first, "#-+>".contains(first) { return "\\" + out }
-        if let dot = out.firstIndex(where: { !$0.isASCII || !$0.isNumber }), dot != out.startIndex,
-           out[dot] == "." || out[dot] == ")" {
-            out.insert("\\", at: dot)
-        }
-        return out
-    }
+    /// 利用者が書いた文字列(コメント・describeCommand・コマンドの引数)と、それを引く失敗・スキップの理由(規則は FTCore.MarkdownText)
+    static func markdownLiteral(_ text: String) -> String { MarkdownText.literal(text) }
 
     /// 計測ステップの値の列(例: " · first frame 54 ms · ready 72 ms")。事実だけを並べる。計測なし・判定なしの部分は出さない
     static func responseText(_ response: ResponseMeasurementRecord?) -> String {
@@ -450,21 +421,5 @@ public enum ScenarioReportWriter {
             out.append(ch)
         }
         return out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
-    }
-}
-
-/// レポートの箇条書きの段。記録の段(ソースの入れ子)のうち、前に出した項目の中で今の行の祖先(記録の段が浅い)だけを数えて段にする。
-/// Markdown の入れ子は直前の項目より1段深くまで(2段以上深い字下げは段落の続き・コードの段になる)で、自分の行を持たないブロック
-/// (Swift の if / for)が重なると記録の段は飛ぶ。直前の項目の段 + 1 で詰める形は、節の先頭のループで1周目だけ段 0 に詰まり
-/// 2周目以降が1周目の子に見えた = 詰めた量を同じ段の続く行へ持ち越す必要がある
-struct ReportDepthStack {
-    private var open: [Int] = []
-    /// 今の行の段。祖先(記録の段が浅い項目)の数。読むだけ(出さない行 = 畳んだ続きで祖先を崩さない)
-    func shown(for depth: Int) -> Int { open.filter { $0 < depth }.count }
-    /// 出した項目で祖先を更新する(同じ段以上の前の項目は閉じる)。失敗の行は積まない = 下は理由の子の項目なので、
-    /// 次の項目を同じ段より深くしない
-    mutating func record(_ depth: Int, failed: Bool) {
-        while let last = open.last, last >= depth { open.removeLast() }
-        if !failed { open.append(depth) }
     }
 }

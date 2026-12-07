@@ -650,7 +650,8 @@ struct ApiRunCommand: AsyncParsableCommand {
                                 runGroup: common.runGroup,
                                 lastResultsDir: LastResultsStore.stateDir(project: testProject,
                                                                           profile: common.profile),
-                                declaredVariants: variantPlan.declaredNames)
+                                declaredVariants: variantPlan.declaredNames,
+                                reportDirOverride: reportDir.map { URL(fileURLWithPath: $0) })
             : nil
         if let recorder { interruptState.attachRecorder(recorder) }
         // 計測 run の識別は finish を待たず run.json に書く(殺された run にも残す。ProfileRunner.run と同じ)
@@ -1545,6 +1546,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             step.comment = result.comment
             step.continuesLine = result.continuesLine
             step.depth = result.depth
+            step.note = result.note
             step.startsSection = result.startsSection
             switch result.status {
             case .passed:

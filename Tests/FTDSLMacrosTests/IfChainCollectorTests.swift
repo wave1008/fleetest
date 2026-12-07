@@ -1,0 +1,308 @@
+// if 文の表(DR-284): if / else if / else の本体の行・条件のソース・直前のコメント・本体に DSL のコマンドがあるか、
+// if 文と ifCanSelect が範囲を作らないこと(直前のコメントは見出しの行のもの = 中のステップを覆わない)。
+// 表に載るのは condition / action / expectation の中の if だけ = 各テストは関数の本体を同じ行の `action {` で包む(行番号を変えない)
+
+import SwiftParser
+import SwiftSyntax
+import SwiftSyntaxMacroExpansion
+import SwiftSyntaxMacros
+import XCTest
+@testable import FTDSLMacros
+
+final class IfChainCollectorTests: XCTestCase {
+
+    private func parse(_ text: String) throws -> (cls: ClassDeclSyntax, context: BasicMacroExpansionContext) {
+        let source = Parser.parse(source: text)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        return (try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self)), context)
+    }
+
+    private func coverage(_ text: String) throws -> DescribeCommandCollector.Coverage {
+        let (cls, context) = try parse(text)
+        return DescribeCommandCollector.coverage(within: cls.memberBlock, context: context)
+    }
+
+    func testIfElseIfElseChainCarriesBranchLinesConditionsAndTheCommentAbove() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                tap("#a")
+                // ログイン画面なら
+                if exist("#login") {
+                    tap("#user")
+                } else if flag {
+                    tap("#b")
+                } else {
+                    tap("#c")
+                }
+                tap("#z")
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains, [
+            .init(line: 6, end: 12, scopeStart: 3, scopeEnd: 14, comment: "ログイン画面なら", hasFinalElse: true, branches: [
+                .init(condition: "exist(\"#login\")", start: 7, end: 7, hasCommands: true, surelyRecords: true, containsLoop: false),
+                .init(condition: "flag", start: 9, end: 9, hasCommands: true, surelyRecords: true, containsLoop: false),
+                .init(condition: "", start: 11, end: 11, hasCommands: true, surelyRecords: true, containsLoop: false),
+            ]),
+        ])
+    }
+
+    /// 本体に DSL のコマンドを1つも含まない if は載せない(枝が走ってもステップが記録されない = 真でも偽に見える)。
+    /// 値を返すだけ・ブロックの動かし方だけを変える名前は数えない
+    func testAnIfWithoutRecordingCommandsIsNotListed() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                if flag {
+                    count += 1
+                }
+                if flag {
+                    let id = account("a")
+                    withScrollDown { }
+                    ios { }
+                }
+                if flag {
+                    helper()
+                } else {
+                    tap("#a")
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.line), [12])
+        XCTAssertEqual(result.ifChains.first?.branches.map(\.hasCommands), [false, true])
+    }
+
+    func testNestedIfsAndIfsInLoopsAreListedWithTheirEnclosingBody() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                for i in 0..<3 {
+                    tap("#a")
+                    if flag {
+                        if inner {
+                            tap("#b")
+                        }
+                    }
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.line), [6, 7])
+        XCTAssertEqual(result.ifChains.map(\.scopeStart), [4, 6], "ループの本体・外の if の本体の波括弧の行")
+        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [11, 10], "同じ本体の閉じ括弧の行")
+        XCTAssertEqual(result.ifChains.map(\.end), [10, 9])
+    }
+
+    /// 節のクロージャも囲む本体(偽の検出が節をまたがない = 次の節の最初のステップの直前に前の節の if の見出しを出さない)
+    func testTheSectionClosureIsTheEnclosingBody() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                scenario {
+                    scene(1, "t") {
+                        action {
+                            if flag { tap("#a") }
+                        }
+                    }
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.scopeStart), [6])
+        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [8])
+    }
+
+    /// condition / action / expectation の外の if は載せない(ユーザー決定。scene の本体・関数の本体・フック・節の中で宣言した関数)
+    func testIfsOutsideConditionActionExpectationAreNotListed() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                if flag { tap("#a") }
+                scenario {
+                    scene(1, "t") {
+                        if flag { tap("#b") }
+                        condition { if flag { tap("#c") } }
+                        action {
+                            func helper() { if flag { tap("#d") } }
+                            if flag { tap("#e") }
+                        }
+                        expectation { withScrollDown { if flag { tap("#f") } } }
+                    }
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.line), [8, 11, 13])
+    }
+
+    /// 枝が走れば必ず記録されるか: 直下の文のコマンドは必ず・入れ子の if / ループ / クロージャの中・飛び出しの後ろは必ずではない。ループの有無。入れ子の if(`if c`)も自分の表を持つ
+    func testSurelyRecordsCountsOnlyCommandsTheBranchAlwaysReaches() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                if a { tap("#a") }
+                if b { if c { tap("#b") } }
+                if d { for v in list { tap(v) } }
+                if e { withScrollDown { tap("#e") } }
+                if f { guard g else { return }; tap("#f") }
+                if h { let x = 1; select("#h").textIs("x") }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map { $0.branches[0].surelyRecords }, [true, false, true, false, false, false, true])
+        XCTAssertEqual(result.ifChains.map { $0.branches[0].hasCommands }, [true, true, true, true, true, true, true])
+        XCTAssertEqual(result.ifChains.map { $0.branches[0].containsLoop }, [false, false, false, true, false, false, false])
+    }
+
+    /// 枝の中の if は、後ろにコマンドがあっても必ずではない(if の中の return で抜けうる)
+    func testAnInnerIfBeforeTheCommandMakesTheBranchNotSure() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                if k { if c { return }; tap("#k") }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.first?.branches[0].surelyRecords, false)
+    }
+
+    /// つないだ節(`}.expectation { }` / `}.action { }`)の中の if も載る(直前のコメントは見出しのもの)
+    func testIfsInChainedSectionsAreListed() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                scenario {
+                    scene(1, "t") {
+                        condition {
+                            tap("#a")
+                        }.expectation {
+                            // 許可があれば
+                            if flag { tap("#b") }
+                        }.action {
+                            if flag { tap("#c") }
+                        }
+                    }
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.line), [10, 12])
+        XCTAssertEqual(result.ifChains.first?.comment, "許可があれば")
+    }
+
+    func testConditionIsOneLineAndCutAtTheNamedLimit() throws {
+        let long = String(repeating: "x", count: DescribeCommandCollector.branchConditionMaxCharacters + 10)
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                if a &&
+                    b {
+                    tap("#a")
+                }
+                if \(long) {
+                    tap("#b")
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.first?.branches.first?.condition, "a && b")
+        let cut = try XCTUnwrap(result.ifChains.last?.branches.first?.condition)
+        XCTAssertEqual(cut.count, DescribeCommandCollector.branchConditionMaxCharacters)
+        XCTAssertTrue(cut.hasSuffix("…"))
+    }
+
+    /// if 文は範囲を作らない: 直前のコメントは中のステップを覆わず、外の範囲も if の手前で切れる(ループと同じ扱い)
+    func testAnIfDoesNotMakeARangeAndEndsTheOuterOne() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                // 開く
+                tap("#a")
+                tap("#b")
+                // 条件の説明
+                if flag {
+                    tap("#c")
+                    tap("#d")
+                }
+                tap("#e")
+            } }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine, [5: "開く", 6: "開く"])
+        XCTAssertEqual(result.rangeByLine, [5: 5, 6: 5])
+        XCTAssertEqual(result.ifChains.first?.comment, "条件の説明")
+    }
+
+    /// ifCanSelect も範囲を作らない: コメントは自分の行のもの・中は覆わず・外の範囲のコメントも外す
+    func testIfCanSelectTakesItsCommentOnItsOwnLineAndDoesNotCoverItsBody() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                // 許可があれば押す
+                ifCanSelect("#allow") {
+                    tap("#allow")
+                }.ifElse {
+                    tap("#skip")
+                }
+                tap("#z")
+            } }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine, [5: "許可があれば押す"])
+        XCTAssertEqual(result.rangeByLine, [:])
+        XCTAssertEqual(result.ifChains, [], "ifCanSelect は Swift の if 文の表に載せない(自分の行で成否を記録する)")
+    }
+
+    func testIfCanSelectInsideACoveredBlockIsNotCoveredByTheOuterComment() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                // 全部やる
+                withScrollDown {
+                    tap("#a")
+                    ifCanSelect("#allow") {
+                        tap("#allow")
+                    }
+                    tap("#b")
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine[6], "全部やる")
+        XCTAssertNil(result.commentByLine[7], "ifCanSelect の行は外のコメントでなく自分のコメント(無ければコマンドの形)")
+        XCTAssertNil(result.commentByLine[8], "ifCanSelect の中")
+        XCTAssertEqual(result.commentByLine[10], "全部やる")
+    }
+
+    func testTheTableIsPassedToTheRuntimeAsAnArgument() throws {
+        let (cls, context) = try parse("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                // 説明 "あ"
+                if flag {
+                    tap("#a")
+                }
+            } }
+        }
+        """)
+        let argument = TestClassMacro.describeCommandsArgument(in: cls, context: context)
+        XCTAssertTrue(argument.contains(#"ifChains: [FTDSL.FTIfChain(line: 5, end: 7, scopeStart: 3, scopeEnd: 8, comment: "説明 \"あ\"", hasFinalElse: false, branches: [FTDSL.FTIfBranch(condition: "flag", start: 6, end: 6, hasCommands: true, surelyRecords: true, containsLoop: false)])]"#), argument)
+        XCTAssertTrue(argument.contains("functionSpans: [3: 8]"), "偽の if の検出が同じ関数かを引く")
+    }
+}

@@ -12,10 +12,10 @@ extension StepExecutor {
         guard step.timeout == nil else { return "" }
         let seconds = String(format: "%.1f", defaultLocatorRetrySeconds)
         let notOnScreen = hasScrollContainer ? "" : "; if it is not on this screen at all, neither waiting nor scrolling helps"
-        return ". Without waitSeconds: this command looks for the element for only about \(seconds) s;"
+        return FailureTextLayout.remedyLine("Without waitSeconds: this command looks for the element for only about \(seconds) s;"
             + " if it appears later (for example right after a screen transition), add waitSeconds: to this step"
             + " (for example waitSeconds: 5)" + notOnScreen + " —"
-            + " the element list below shows what is on the screen"
+            + " the element list below shows what is on the screen")
     }
 
     /// 最後の木まで要素が0個だったときの失敗文の節(事実だけ。待ちの案内は添えない = 既に上限まで読み直している。
@@ -35,8 +35,8 @@ extension StepExecutor {
     /// 前面と答えた・答えなかった・プロセスが居ない(落ちた = 別の経路が扱う)ときは nil(従来の文)
     static func leftForegroundHint(isAndroid: Bool, mayHaveLeft: Bool, foreground: Probe<Bool>, processGone: Bool) -> String? {
         guard isAndroid, mayHaveLeft, !processGone, case .value(false) = foreground else { return nil }
-        return ". The app under test is not in the foreground (a person could not tap it either), so waiting or scrolling will not"
-            + " find it. Bring the app back first (tapAppIcon() or launchApp())"
+        return " — the app under test is not in the foreground (a person could not tap it either)"
+            + FailureTextLayout.remedyLine("Waiting or scrolling will not find it. Bring the app back first (tapAppIcon() or launchApp())")
     }
 
     /// select の撮り直しで、撮り直した要素が最初に掴んだ要素と同じ状態か(押せるか・ラベル・値・チェック)。違えば画面が先へ進んだ
@@ -93,8 +93,8 @@ extension StepExecutor {
     static func ownDialogHint(windows: [String]) -> String? {
         let own = windows.filter { $0.hasSuffix(ownDialogWindowMarker) }
         guard !own.isEmpty else { return nil }
-        return " — the app's own dialog window is in front of the screen (\(own.joined(separator: ", "))); if the target is behind it,"
-            + " close the dialog first — waiting will not bring back what is behind it"
+        return " — the app's own dialog window is in front of the screen (\(own.joined(separator: ", ")))"
+            + FailureTextLayout.remedyLine("If the target is behind it, close the dialog first — waiting will not bring back what is behind it")
     }
 
     func ownDialogHint() -> String? {
@@ -110,8 +110,9 @@ extension StepExecutor {
               let sheet = SystemUIGate.springBoardSheet(in: tree, statusBandBottom: top) else { return nil }
         return " — \(SystemUIGate.sheetPhrase(sheet)) is in front of the app: it is not a system alert and not in the app's"
             + " element list, and touches land on it. iOS shows sheets like this after some permission prompts are answered with"
-            + " their continue button (contacts); answer such a prompt with its deny button (iosAlertHandler) or close the sheet"
-            + " on the device before this step"
+            + " their continue button (contacts)"
+            + FailureTextLayout.remedyLine("Answer such a prompt with its deny button (iosAlertHandler) or close the sheet"
+                + " on the device before this step")
     }
 
     func leftForegroundHint() async -> String? {

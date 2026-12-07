@@ -1666,16 +1666,17 @@ public enum ScenarioLogFormatter {
             return ["  scene \(event.scene ?? 0)\(title)"]
         case "step":
             // コメントで出すときだけ、同じ行の続き(つないだ呼び出し)の成功を前の行に畳む(記録には残る)
-            if showsComments, event.foldsIntoPreviousLine { return [] }
+            if showsComments, event.hiddenInLog { return [] }
             let index = event.index ?? 0
             if showsComments {
                 return StepLogLayout.lines(indent: "    ", section: event.section, command: event.command,
                                            startsSection: event.startsSection == true, depth: event.depth ?? 0,
-                                           text: event.displayText ?? "",
+                                           text: event.displayText ?? "", note: event.note,
                                            status: event.status, detail: event.detail)
             }
             return StepLogLayout.commandLines(indent: "    ", index: index, section: event.section,
-                                              text: event.description ?? "", status: event.status, detail: event.detail)
+                                              text: event.description ?? "", note: event.note,
+                                              status: event.status, detail: event.detail)
         case "sceneFinished":
             return []
         case "fixSuggestion":

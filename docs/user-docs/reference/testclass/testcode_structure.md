@@ -85,7 +85,9 @@ setup are written directly in code instead of a fixed DSL vocabulary. Details:
 ## Step comments appear in the run log
 
 A `//` comment written on the line just above a step is shown for that step in the run log. Steps without a
-comment are shown as the command.
+comment are shown as the command. The run log and the report show only the steps inside a `condition` / `action` / `expectation` block.
+A step anywhere else (directly in a `scene`, or in a hook such as `beforeEach`) is shown, in command form, only when it fails or carries a note
+(passed and skipped steps are not shown; the result data keeps them all). Comments (`//` and `describeCommand`) and branch headings are also used only inside those blocks.
 
 ```swift
 action {
@@ -111,18 +113,18 @@ action {
 - The `//` lines directly above the step, with no blank line in between, are used (several lines are joined into one).
   If there are none, a comment at the end of the same line is used
 - A `//` comment **covers the steps that follow it without a blank line**. The range ends at a blank line, the next comment
-  (`//` or `/* */`) or the end of the block (`}`). A line with a block, such as `ifCanSelect { }`, covers the inside of the block too (a line
-  inside with its own `//` is shown with that comment). A loop (`for` / `while` / `repeat`) is never part of a range (a comment
+  (`//` or `/* */`) or the end of the block (`}`). A line with a block, such as `withScrollDown { }`, covers the inside of the block too (a line
+  inside with its own `//` is shown with that comment). An `if` statement and `ifCanSelect` never make a range (the comment right above them becomes the branch heading line, below). A loop (`for` / `while` / `repeat`) is never part of a range (a comment
   right above a loop does not cover it and is not used); the statements inside a loop are shown with their own comments on every pass (a comment written
   inside `repeatWhileCanSelect` / `doUntilTrue` is also shown on every pass, at the last step of its range). A `//` on a line that contains no DSL command (a line that only calls your own helper
   function, such as `helper()`) is not used either (comments for the steps inside a function are shown by putting `@DescribeCommands` on the function). A `//` inside a loop that covers only a `procedure` is not shown either (the `procedure` name line is shown instead).
   When all the covered steps pass, the comment is shown **once, at the
   last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason (when failures are recorded one after another in one range, the
   comment gets ❌ only once; when a check inside `verify` fails, the failure carries the comment and the `verify` name line follows). If a step in the middle is skipped for its own
-  reason (an `ifCanSelect` whose condition is not met, etc.), that step is shown there in command form and the comment is still
+  reason (a `select` that finds nothing, etc.), that step is shown there in command form and the comment is still
   shown once at the last step of the range. When the last step of the range is itself skipped for its own reason, it is shown in command form too, and the comment is shown
   as one line (without ✅) at the end of the section or before the next range, so the steps that passed earlier are not hidden. A step that passed with a note (a warning,
-  such as `back()` not going back) is not folded: in the middle of a range it is shown in command form, and at the last step the note follows the comment in parentheses.
+  such as `back()` not going back) is not folded: in the middle of a range it is shown in command form, and at the last step the note is shown on a child line (`⚠️ note`) under the comment.
   When the last line of the range did not run (it was inside an `if` that was not taken, for example), the comment is shown as one line
   before the steps of the next range (or, if there is none, at the end of the section (`action` and so on) or scene), without ✅.
 - **Current limitation**: the comment is shown at the line of the range's last statement (call). When that statement does not
@@ -153,9 +155,26 @@ action {
   end. Comments inside it are not used. If a step inside fails, the procedure's line is shown there with ❌ and the failure
   reason (nested procedures are grouped under the outermost name). A `//` comment that covers only procedures is not shown
   (the procedure is shown as its name)
+- **Write a comment above every `if` / `ifCanSelect`.** A branch shows its outcome on a **heading line** (no ✅; it is not counted as a step).
+  With a comment it reads `<comment> → true` / `<comment> → false`; without one it shows the condition. The steps inside are shown one level below the heading, with their own comment or in command form
+  - `ifCanSelect("…") { }.ifElse { }`: `<comment> → true` when the condition holds, `<comment> → false` when it does not (no ⚠️ mark or skip reason on this line; the result data still records it as skipped). Without a comment: `ifCanSelect "<selector>" → true` / `→ false`
+  - Swift `if` / `else if` / `else`: one line just before the first step of the branch that ran. The first `if` branch shows `<comment> → true` (`if <condition> → true` without a comment).
+    An `else if` / `else` branch lists the conditions evaluated up to it, for example `if flag → false / else if other → true`, or
+    `if flag → false / else if other → false / else` when the `else` ran. With a comment, only the first `if` part becomes the comment (`login screen → false / else if other → true`).
+    The condition source is squeezed onto one line and cut when long.
+    When an `if` without `else` was false, the `→ false` heading is shown just before the first step after the `if` in the same block (also when the `if` is the first statement of a block or section)
+  - Headings appear only for branches written inside a `condition` / `action` / `expectation` block. Elsewhere (directly in a `scene`, for example) an `if` or `ifCanSelect`,
+    including the steps inside it, does not appear in the run log (except when a step fails)
+  - Nested branches (an `ifCanSelect` inside an `if`, an `if` inside that, and so on) show their headings one level deeper per level. When an outer branch was false or not met, so the inner one was never evaluated, the inner `if` shows no heading
+  - **Current limitation**: the branch that ran is decided by which branch body recorded a step. When an `if` without `else` is false, no heading appears if the `if` is the last statement of its block, with no later step in the same block.
+    An `if` whose body holds no DSL command, and an `if` inside a `procedure`, show no heading.
+    An `if` whose branch commands sit only inside an inner `if` or a loop shows no `→ false` heading (the branch can run without recording anything).
+    A one-line `if` whose condition records a step (such as `if readMemo("x") == "y" { … }`) looks `→ true` even when false. Read the value into a variable on the line before
 - Steps inside a block are indented one level per block (the scenario report shows them as a nested list). Counted are
-  the insides of Swift `if` / `for` / `while` / `switch` / `do` and the like, and blocks passed to a command such as
-  `ifCanSelect("…") { }`. The blocks of `scene` and `condition` / `action` / `expectation` add no indentation. Neither
+  the insides of Swift `if` / `switch` / `do` and the like, and blocks passed to a command such as
+  `ifCanSelect("…") { }`. The blocks of `scene` and `condition` / `action` / `expectation` add no indentation. Loops
+  (`for` / `while` / `repeat`) add none either: they have no line of their own, so their steps would look like children of
+  the unrelated line before the loop. Neither
   does a `verify` block, whose own line comes after the steps inside it, nor a block that only changes how the steps inside run
   (`withScroll…` such as `withScrollDown`, `withoutScroll`, `suppressHandler`, `useHandler`, `withoutContainerInference`), since it does not
   decide whether they run. A `procedure` is shown at the depth of the line that calls it

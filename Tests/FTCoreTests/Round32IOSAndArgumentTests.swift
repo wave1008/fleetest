@@ -29,7 +29,7 @@ final class Round32IOSAndArgumentTests: XCTestCase {
                                             droppedCount: 1, frames: [FTRect(x: 8, y: 415, width: 386, height: 450)]))
         let hint = try XCTUnwrap(StepExecutor.modalScopeHint(snapshot))
         XCTAssertTrue(hint.contains("(8,415 386x450)") && hint.contains("left 1 element group(s) out of the tree"), hint)
-        XCTAssertTrue(hint.contains("if the target is behind it"), hint)
+        XCTAssertTrue(hint.contains("If the target is behind it"), hint)
         XCTAssertFalse(hint.contains("probably behind"), "存在しない id にも言う断定をしない: \(hint)")
     }
 

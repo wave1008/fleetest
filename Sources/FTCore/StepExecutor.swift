@@ -85,8 +85,9 @@ public struct StepResult: Sendable {
     public let comment: String?
     /// ScenarioEvent.continuesLine(同じ行の続き)。並列経路の NDJSON 再構築でも運ぶ
     public let continuesLine: Bool?
-    /// ScenarioEvent.depth(ブロックの入れ子の深さ)。並列経路の NDJSON 再構築でも運ぶ
+    /// ScenarioEvent.depth(ブロックの入れ子の深さ)・note(ステップの注記)。並列経路の NDJSON 再構築でも運ぶ
     public let depth: Int?
+    public let note: String?
     /// ScenarioEvent.startsSection(節の初め)。並列経路の NDJSON 再構築でも運ぶ
     public let startsSection: Bool?
 
@@ -96,13 +97,14 @@ public struct StepResult: Sendable {
                 command: String? = nil, failureKind: String? = nil,
                 notes: [String]? = nil, guarded: Bool? = nil,
                 response: ResponseMeasurementRecord? = nil,
-                comment: String? = nil, continuesLine: Bool? = nil, depth: Int? = nil, startsSection: Bool? = nil,
+                comment: String? = nil, continuesLine: Bool? = nil, depth: Int? = nil, note: String? = nil, startsSection: Bool? = nil,
                 trace: [StepTraceEntry]? = nil) {
         self.response = response
         self.trace = trace
         self.comment = comment
         self.continuesLine = continuesLine
         self.depth = depth
+        self.note = note
         self.startsSection = startsSection
         self.index = index
         self.description = description
@@ -218,9 +220,9 @@ public struct StepOutcome: Sendable {
     /// 呼び手がレポートのステップ行に添える。切り出しではなく全体を持つ = 「判定した画面が
     /// 失敗時の画面と同じか」を後から見比べられる(切り出しは要素一覧の枠から再現できる)
     public let evidenceImage: Data?
-    /// true = `evidenceImage` はこのステップの判定の絵ではなく、直前の通った単数の findImage / existImage が照合した絵
-    /// (呼び手がファイル名の印を分ける)
-    public let evidenceFromPrecedingImageMatch: Bool
+    /// `evidenceImage` の出どころ(呼び手がファイル名の印を分ける)。絵が無ければ nil
+    /// (`EvidenceImageSource`: 自分の判定の絵・直前の通った照合の絵・可視性検証の切り抜き)
+    public let evidenceSource: EvidenceImageSource?
     /// findImage / findImages / existImage が見つけた要素(距離の小さい順)。それ以外のステップと失敗時は nil
     public let imageMatches: [FindImage.Match]?
     /// 操作の対象を解決したとき、セレクタが2件以上に一致した数(1件目を撃った。序数・相対の指定は数えない)。
@@ -246,7 +248,7 @@ public struct StepOutcome: Sendable {
                scrollSwipes: Int? = nil, slowDrags: Int? = nil, failureKind: StepFailureKind? = nil,
                thrownDriverError: DriverError? = nil,
                evidenceImage: Data? = nil,
-               evidenceFromPrecedingImageMatch: Bool = false,
+               evidenceSource: EvidenceImageSource? = nil,
                imageMatches: [FindImage.Match]? = nil,
                ambiguousMatchCount: Int? = nil,
                response: ResponseMeasurementRecord? = nil,
@@ -262,7 +264,7 @@ public struct StepOutcome: Sendable {
         self.failureKind = failureKind
         self.thrownDriverError = thrownDriverError
         self.evidenceImage = evidenceImage
-        self.evidenceFromPrecedingImageMatch = evidenceFromPrecedingImageMatch
+        self.evidenceSource = evidenceSource
         self.guardEntered = guardEntered
         self.observedChecked = observedChecked
         self.resolvedElement = resolvedElement
@@ -903,7 +905,7 @@ public final class StepExecutor {
         traceThisStep = StepTraceBuffer()
         _ = SlowDriverCalls.drain()  // 前のステップ・ステップの外(フックの間)の分を捨てる
         failureKindWithheldThisStep = false
-        classifierScreenshotThisStep = nil
+        classifierScreenshotThisStep = nil; visibilityFailureThisStep = nil
         precedingImageMatchScreenshot = imageMatchScreenshotForNextStep
         imageMatchScreenshotForNextStep = nil
         classifierFailureThisStep = nil
@@ -998,7 +1000,7 @@ public final class StepExecutor {
                                    scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
                                    failureKind: failureKind(for: outcome.status),
                                    evidenceImage: failureEvidenceImage(status),
-                                   evidenceFromPrecedingImageMatch: evidenceIsPrecedingImageMatch(status),
+                                   evidenceSource: failureEvidenceSource(status),
                                    imageMatches: Self.isSuccess(outcome.status) ? imageMatchesThisStep : nil,
                                    ambiguousMatchCount: ambiguousMatchCountThisStep,
                                    response: response,
@@ -1047,7 +1049,7 @@ public final class StepExecutor {
                                    scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
                                    failureKind: failureKind(for: status),
                                    evidenceImage: failureEvidenceImage(status),
-                                   evidenceFromPrecedingImageMatch: evidenceIsPrecedingImageMatch(status))
+                                   evidenceSource: failureEvidenceSource(status))
             }
             return StepOutcome(status: .skipped("step has neither an action nor an assertion"))
         } catch let thrown {
@@ -1418,19 +1420,13 @@ public final class StepExecutor {
     /// このステップで画像の判定(分類器・画像の照合)が最後に使ったスクリーンショット(`StepOutcome.evidenceImage` の元)
     var classifierScreenshotThisStep: Data?
     /// 通った単数の findImage / existImage が照合した絵。**次の1ステップだけ**持ち越し(入口で preceding へ移す)、
-    /// そのステップが自分の証跡無しに落ちたら添える(`StepOutcome.evidenceFromPrecedingImageMatch`)。
+    /// そのステップが自分の証跡無しに落ちたら添える(`StepOutcome.evidenceSource`)。
     /// 照合が別の行を採った赤は続く検証(`existImage(…).idIs(…)`)で出るので、照合の絵はそこで要る(OI-198)
     var imageMatchScreenshotForNextStep: Data?
     var precedingImageMatchScreenshot: Data?
 
-    /// 落ちたステップに添える絵: 自分の判定の絵 > 直前のステップの照合の絵(入口で移した `precedingImageMatchScreenshot`)。通ったステップは持たない
-    func failureEvidenceImage(_ status: StepResult.Status) -> Data? {
-        Self.isSuccess(status) ? nil : (classifierScreenshotThisStep ?? precedingImageMatchScreenshot)
-    }
-
-    func evidenceIsPrecedingImageMatch(_ status: StepResult.Status) -> Bool {
-        !Self.isSuccess(status) && classifierScreenshotThisStep == nil && precedingImageMatchScreenshot != nil
-    }
+    /// このステップの可視性検証が最後に赤とした絵と要素の枠(`VisibilityFailureCrop`。切り抜くのは落ちたときだけ)
+    var visibilityFailureThisStep: VisibilityFailureCrop?
     /// このステップで分類器の答えを使わなかった理由(`VisionClassifier.ClassifyError`。直近の1件)
     var classifierFailureThisStep: String?
     /// findImage / findImages が見つけた要素(`StepOutcome.imageMatches` の元)

@@ -26,6 +26,28 @@ struct StepDisplayState {
     /// 区切りの1行(`closeCommentRanges` が記録する command "comment")の説明と、字下げを取る行(範囲の最初の文)
     var rowComment: String?
     var rowDepthLine: Int?
+    /// 表示の段(`DisplayDepthStack`)と、それを始め直す区切りの鍵(scene・節。画像の後も始め直す)
+    var depthStack = DisplayDepthStack()
+    var depthKey: String?
+    /// if 文の見出しの行の判定の控え(DR-284。`FTRuntime+BranchHeading.swift`)
+    var branch = BranchHeadingState()
+}
+
+/// 表示の段(実行ログ・レポート・拡張が字下げに使う ScenarioEvent.depth / DSLStepRecord.depth)を記録の時に1回だけ決める(DR-281)。
+/// ソースの段(DR-274)のうち、前に出した行の中で今の行の祖先(ソースの段が浅い)だけを数える。
+/// Markdown の入れ子は直前の項目より1段深くまで(2段以上深い字下げは段落の続き・コードの段になる)で、自分の行を持たないブロック
+/// (Swift の if 等)が重なるとソースの段は飛ぶ。直前の行の段 + 1 で詰める形は、節の先頭で繰り返す段(ループの中の if 等)で1周目だけ
+/// 段 0 に詰まり2周目以降が1周目の子に見えた = 詰めた量を同じ段の続く行へ持ち越す必要がある
+struct DisplayDepthStack {
+    private var open: [Int] = []
+    /// 今の行の段。読むだけ(出さない行 = 畳んだ続きで祖先を崩さない)
+    func shown(for depth: Int) -> Int { open.filter { $0 < depth }.count }
+    /// 出した行で祖先を更新する(同じ段以上の前の行は閉じる)。失敗の行は積まない = 下は理由の子の項目なので、
+    /// 次の行を同じ段より深くしない
+    mutating func record(_ depth: Int, failed: Bool) {
+        while let last = open.last, last >= depth { open.removeLast() }
+        if !failed { open.append(depth) }
+    }
 }
 
 /// コメントが覆う範囲の、実行中の控え。開いたら区切り(節・scene・前後処理・scenario の終わり)まで閉じない
@@ -42,6 +64,20 @@ struct OpenCommentRange {
 }
 
 extension FTDriveCore {
+    /// 表示の段を1回だけ決める(DR-281。stepDisplay から stateLock の中で呼ぶ)。実行ログ・レポート・拡張は字下げするだけ = 描き手ごとに詰め直さない
+    func displayDepth(sourceDepth: Int, continuesLine: Bool, status: StepResult.Status, note: String?, hasImage: Bool) -> Int {
+        let key = "\(currentSceneIndex.map(String.init) ?? "-"):\(currentSection ?? "")"
+        if key != _stepDisplay.depthKey { _stepDisplay.depthStack = DisplayDepthStack(); _stepDisplay.depthKey = key }
+        let shown = _stepDisplay.depthStack.shown(for: sourceDepth)
+        if !StepLineFolding.folds(continuesLine: continuesLine, status: status.eventStatus.status),
+           !StepLogLayout.hiddenOutsideSections(section: currentSection, status: status.eventStatus.status, note: note) {
+            _stepDisplay.depthStack.record(sourceDepth, failed: { if case .failed = status { return true }; return false }())
+        }
+        // 画像(レポートでは項目の外の HTML)の後は箇条書きが切れる = 次の行は段 0 から
+        if hasImage { _stepDisplay.depthStack = DisplayDepthStack() }
+        return shown
+    }
+
     /// ステップの位置のソースコメント(@TestClass の表 → @DescribeCommands の表の順。stateLock の中で呼ぶ)
     func sourceComment(relativeFile: String, line: Int) -> String? {
         guard line != 0 else { return nil }
@@ -155,7 +191,7 @@ extension FTDriveCore {
     }
 
     /// 2つの行が同じ関数の中か(関数の表が無いファイルは同じとみなす)。表のどれにも入らない行(別の登録の関数・表の外)は別の関数。stateLock の中で呼ぶ
-    private func sameFunction(relativeFile: String, line a: Int, other b: Int) -> Bool {
+    func sameFunction(relativeFile: String, line a: Int, other b: Int) -> Bool {
         var spans: [Int: Int] = [:]
         for table in [describeCommands].compactMap({ $0 }) + sharedDescribeCommands where relativePath(table.file) == relativeFile {
             spans.merge(table.functionSpans) { first, _ in first }
@@ -179,9 +215,14 @@ extension FTDriveCore {
         return 0
     }
 
-    /// `describeCommand`(DR-273)。前の説明がまだ使われていなければ先に1行で出す
+    /// ステップの表示にソースコメント・`describeCommand` の説明・分岐の見出しを使う節か(condition / action / expectation の中だけ。ユーザー決定。
+    /// 集合は `StepLogLayout.displaySections`)。外(scene の直下・前後処理)のステップはコマンドの形で出す
+    var commentsShownInCurrentSection: Bool { StepLogLayout.displaySections.contains(currentSection ?? "") }
+
+    /// `describeCommand`(DR-273)。前の説明がまだ使われていなければ先に1行で出す。condition / action / expectation の外では置かない(何も出さない)
     func setPendingDescription(_ text: String, file: String, line: Int) {
         flushPendingDescription(closingRanges: false)
+        guard commentsShownInCurrentSection else { return }
         // 改行は空白に(実行ログの1行・レポートの1項目を割らない)・空の説明は置かない(コマンドのまま出す = 空の行を出さない)
         let oneLine = String(text.map { $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
         guard !oneLine.isEmpty else { return }
@@ -223,6 +264,8 @@ extension FTDriveCore {
     var insideProcedureGroup: Bool { withState { _stepDisplay.groupIsProcedure.contains(true) } }
 
     func runGroup(_ title: String, file: String, line: Int, closesInside: Bool, _ body: () -> Void) {
+        // 中のステップは見出しの判定を通らない(まとまりの中の if は見出しを出さない)ので、入口の行で外の if の見出しを先に出す
+        recordBranchHeadings(file: file, line: line, command: closesInside ? "procedure" : nil)
         // 直前の describeCommand は procedure 等の名前の行にも中の最初のステップにも当てず、1行で出す(DR-273)。ただし呼んだ行がその説明自身の
         // 範囲(DR-275)の中なら、その範囲をその説明で開く(範囲の後の文が説明で出る。1行に出し切ると後の文がコマンドのまま出る)
         openPendingDescriptionRange(file: file, line: line, closesInside: closesInside)
@@ -255,23 +298,44 @@ extension FTDriveCore {
     /// skippedOnItsOwn = 打ち切りでなく自分の理由で飛ばしたステップ(select が見つけられなかった・FM が使えない等)。行の続きにしない =
     /// 畳まずに自分の行で出す(続きのスキップを畳む `StepLineFolding` は、頭の行と同じ打ち切りで走らなかった続きだけを畳む前提)
     /// measured = 応答時間を測ったステップ(畳まない = レポートの計測値と後から足す目印を残す)
-    /// note = 説明の括弧に載せた注記(警告の類。成功でも畳まない = コメントの行に括弧書きで添える。範囲の途中ならコマンドの形で出す)
+    /// note = 注記(警告の類。成功でも畳まない。描き手が行の下に子の行で出す = DR-283。範囲の途中ならコマンドの形で出す)
+    /// depth = 表示の段(ソースの段を `displayDepth` で詰めた値。DR-281)。hasImage = このステップが画像を持つ(次の行の段を始め直す)
+    /// branchTaken = ifCanSelect の成否(DR-284)。自分のコメントで出す行は `<コメント> → true|false` にする(まとまりの中は名前の行・
+    /// condition / action / expectation の外 = 付けない)
     func stepDisplay(stepFile: String, line: Int, command: String?, status: StepResult.Status, measured: Bool = false, note: String? = nil,
-                     redact: (String) -> String)
+                     hasImage: Bool = false, branchTaken: Bool? = nil, redact: (String) -> String)
+        -> (outerGroup: String?, ownComment: String?, comment: String?, continuesLine: Bool, depth: Int) {
+        var shown = sourceStepDisplay(stepFile: stepFile, line: line, command: command, status: status, measured: measured, note: note,
+                                      redact: redact)
+        if let branchTaken, shown.outerGroup == nil, commentsShownInCurrentSection, let text = shown.comment {
+            shown.comment = "\(text) → \(branchTaken)"
+            if shown.ownComment == text { shown.ownComment = shown.comment }
+        }
+        return (shown.outerGroup, shown.ownComment, shown.comment, shown.continuesLine,
+                displayDepth(sourceDepth: shown.depth, continuesLine: shown.continuesLine, status: status, note: note, hasImage: hasImage))
+    }
+
+    /// depth = ソースの段(DR-274)
+    private func sourceStepDisplay(stepFile: String, line: Int, command: String?, status: StepResult.Status, measured: Bool, note: String?,
+                                   redact: (String) -> String)
         -> (outerGroup: String?, ownComment: String?, comment: String?, continuesLine: Bool, depth: Int) {
         let outerGroup = groupStack.first.map(redact)
         let skippedOnItsOwn = status.eventStatus.status == "skipped" && !scenarioAborted
         let failed = !["passed", "skipped"].contains(status.eventStatus.status)  // 畳まない結果(失敗・代替で解決・自己修復・判定不能)
         let aborts: Bool = { if case .failed = status { return true }; return false }()
         let noted = note != nil && status.eventStatus.status == "passed"
-        let notedSuffix = noted ? "(\(note ?? ""))" : ""
-        if command == "comment" {
-            // 区切りの1行(`closeCommentRanges`)= 範囲のコメントをそのまま出す
+        if command == "comment" || command == "branch" {
+            // 区切りの1行(`closeCommentRanges`)・if 文の見出しの行(`recordBranchHeadings`)= 控えたコメントをそのまま出す
             let text = _stepDisplay.rowComment.map(redact)
             let depthLine = _stepDisplay.rowDepthLine ?? line
             _stepDisplay.rowComment = nil
             _stepDisplay.rowDepthLine = nil
             return (nil, text, text, false, sourceDepth(relativeFile: stepFile, line: depthLine))
+        }
+        if outerGroup == nil, !commentsShownInCurrentSection {
+            // condition / action / expectation の外はコメントを使わずコマンドの形で出す(ユーザー決定。DR-284 の追記)
+            _ = _lineContinuation.next(lineKey: nil, command: command)
+            return (nil, nil, nil, false, stepDepth(stepFile: stepFile, line: line, insideGroup: false))
         }
         // 周回(procedure を含まないまとまり)の本体の中で、自分の範囲を持つステップは範囲の表示を通す
         let inLoopBody = outerGroup != nil && !_stepDisplay.groupIsProcedure.contains(true) && startsInsideGroupBody(stepFile: stepFile, line: line)
@@ -286,7 +350,7 @@ extension FTDriveCore {
                 // 範囲の途中の自分の理由のスキップ・注記つきのステップ = コマンドの形で出す(コメントは表示の行・区切りで1回だけ)
                 return (outerGroup, nil, nil, false, stepDepth(stepFile: stepFile, line: line, insideGroup: false))
             }
-            return (outerGroup, rangedComment, rangedComment + notedSuffix,
+            return (outerGroup, rangedComment, rangedComment,
                     ranged.continuesLine && !skippedOnItsOwn && !measured && !noted,
                     sourceDepth(relativeFile: stepFile, line: ranged.idLine))
         }
@@ -308,8 +372,8 @@ extension FTDriveCore {
                 chainTail: chainTail(relativeFile: stepFile, line: line))
         }
         if noted, let text = comment {
-            // まとまりの中の注記つきは、範囲の途中と同じくコマンドの形で出す(注記は説明の括弧にある)。名前を注記つきで先に出すと、締めの名前の行と2回出る
-            comment = outerGroup != nil && !(groupStack.count == 1 && command == "procedure") ? nil : text + notedSuffix
+            // まとまりの中の注記つきは、範囲の途中と同じくコマンドの形で出す(注記は note 欄)。名前を注記つきで先に出すと、締めの名前の行と2回出る
+            comment = outerGroup != nil && !(groupStack.count == 1 && command == "procedure") ? nil : text
         }
         let folded = continuesLine && !skippedOnItsOwn && !noted && !measured  // 計測したステップは畳まない(範囲の経路と同じ)
         // 頭が畳まれずに出た(失敗・注記つき・代替で解決 等)= つないだ呼び出しの後ろは続き(同じコメントを2行にしない・打ち切りのスキップも畳む)
@@ -327,7 +391,7 @@ extension FTDriveCore {
 
     /// まとまり(procedure 等)の中の失敗で、それを呼んだ行の範囲を失敗にする(範囲を開いていなければ開く)。stateLock の中で呼ぶ
     private func failRangesAtGroupCall(redact: (String) -> String) {
-        guard let call = _stepDisplay.groupCall else { return }
+        guard commentsShownInCurrentSection, let call = _stepDisplay.groupCall else { return }  // 節の外は範囲を開かない(コメントを使わない)
         let chain = sourceRanges(relativeFile: call.file, line: call.line)
         guard let innermost = chain.first else { return }
         openRanges(chain, stepFile: call.file, redact: redact)
@@ -371,7 +435,7 @@ extension FTDriveCore {
     /// `ownSkip` = 自分の理由のスキップ(失敗でない)。コメントは付けず(nil)、範囲は出したことにしない = 表示の行・区切りで1回だけ出す
     /// (範囲のコメントに付けると表示の行でもう1行出て、どちらがどのステップか読めない。表示の行そのもののスキップも同じ = 通った先の文の確認を
     /// 「走らなかった」ことにしない)。例外: 表示の行がそのスキップより深い後ろの行(飛ばしたブロックの中 = 走らない)なら、このスキップの行で出す
-    /// `noted` = 注記つきで成功したステップ。表示の行でなければコマンドの形で出す(注記は説明の括弧にある)
+    /// `noted` = 注記つきで成功したステップ。表示の行でなければコマンドの形で出す(注記は note 欄)
     func rangedDisplay(stepFile: String, line: Int, command: String?, shown: Bool, aborts: Bool, ownSkip: Bool = false, noted: Bool = false,
                        redact: (String) -> String) -> (comment: String?, continuesLine: Bool, idLine: Int)? {
         let chain = sourceRanges(relativeFile: stepFile, line: line)

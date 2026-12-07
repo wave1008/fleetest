@@ -54,10 +54,14 @@ public struct ScenarioEvent: Codable, Sendable {
     /// (いちばん外の procedure の締めだけが頭 = DR-275)。1行のループの繰り返し(同じコマンド)は立たない。false はキーごと省く。
     /// 画面はコメントで出すとき、成功(passed)のこの行を前の行に畳む(`foldsIntoPreviousLine`)。記録は全部残す(DR-22)
     public var continuesLine: Bool?
-    /// kind == step。ステップの行のブロックの入れ子の深さ(Swift の if / for 等の本体と、呼び出しに渡したクロージャ = ifCanSelect 等。
+    /// kind == step。ステップの行のブロックの入れ子の深さ(Swift の if 等の本体(ループは除く)と、呼び出しに渡したクロージャ = ifCanSelect 等。
     /// scene・節のクロージャで 0 に戻る。まとまりの中はいちばん外のまとまりを呼んだ行の深さ)。人が読む実行ログ・レポートは1段2字で字下げする
-    /// (`StepLogLayout`)。数え方は FTDSLMacros の DescribeCommandCollector.depths。0 はキーごと省く
+    /// (`StepLogLayout`)。ソースの段(FTDSLMacros の DescribeCommandCollector.depths)を、前に出した行のうち祖先の数へ記録の時に詰めた値
+    /// = 表示の段(DR-281。描き手は詰め直さない)。0 はキーごと省く
     public var depth: Int?
+    /// kind == step。ステップの注記(`fell back to XCUITest` 等。成功のステップが主で、失敗のステップにも付きうる。伏せ字を通した値)。description・comment には連結しない(DR-283)。
+    /// 人が読む形は行の下に子の行、MCP の形は説明の後に `(note)`(`StepLogLayout`)。無ければキーごと省く
+    public var note: String?
     /// kind == step。**まとまり(procedure 等。内部の名前は group)の中のステップだけ**: いちばん外のまとまりの名前(このとき comment も同じ名前 =
     /// 実行ログの1行)と、ステップ自身のソースコメント(無ければ省く)。ステップごとの一覧(`fleetest api steps`)が読む。まとまりの外では両方省く
     public var group: String?
@@ -196,6 +200,12 @@ public struct ScenarioEvent: Codable, Sendable {
         StepLineFolding.folds(continuesLine: continuesLine, status: status)
     }
 
+    /// 人が読む形(コメントで出す画面)で出さないステップ = 前の行に畳む・condition / action / expectation の外の成功とスキップ
+    /// (`StepLogLayout.hiddenOutsideSections`)
+    public var hiddenInLog: Bool {
+        foldsIntoPreviousLine || StepLogLayout.hiddenOutsideSections(section: section, status: status, note: note)
+    }
+
     /// NDJSON 1 行にエンコードする(改行を含まない)
     public func encodedLine() -> String {
         let encoder = JSONEncoder()
@@ -264,18 +274,43 @@ public enum StepLineFolding {
 /// 番号を付けずに文だけを出し、印を行末に置く。
 /// **✅ は expectation の成功だけ**(前提・操作の成功は印を付けない。ユーザー決定)。失敗・スキップ等の印は節を問わず付ける。
 /// 見出しと印の規則は拡張の stepDisplayText.ts の stepLogLines と同じ(片方だけ変えない。detail の置き方は各経路の既存のまま)。
-/// `commandLines` = MCP の応答の形(行ごとに印と `[section]` を前置し、コマンドで出す。AI が行単体で突き合わせる)
+/// `commandLines` = MCP の応答の形(行ごとに印と `[section]` を前置し、コマンドで出す。AI が行単体で突き合わせる。
+/// 注記(note)は説明の後に `(note)` で1行に付ける。`lines` は行の下の子の行 = DR-283)
 public enum StepLogLayout {
-    /// 成功したステップに ✅ を付ける節か(expectation だけ)。実行ログ(`lines`)と Markdown レポート(FTDSL の
-    /// ScenarioReportWriter)が共有する。拡張の stepDisplayText.ts も同じ規則
-    /// `describeCommand` だけの行(直後のステップに当たらなかった説明。DR-273)と範囲の区切りの1行(`comment`。DR-275)は検証ではないので付けない
-    public static func marksPassedStep(section: String?, command: String?) -> Bool {
-        section == "expectation" && command != "describeCommand" && command != "comment"
+    /// 不成立の `ifCanSelect` の記録の理由(skipped の detail)。記録は skipped のまま(結果 JSON・集計でセレクタが毎回飛ぶのを見えるようにする)
+    public static let unmetBranchReason = "condition not met"
+
+    /// 人が読む形(実行ログ・レポート・拡張)にステップを出す節 = コメント・分岐の見出しを使う節(DR-284。ユーザー決定)。
+    /// マクロの `DescribeCommandCollector.branchHeadingSections`(IfChainCollector.swift)・拡張の stepDisplayText.ts の `DISPLAY_SECTIONS` と同じ集合(片方だけ変えない)
+    public static let displaySections: Set<String> = ["condition", "action", "expectation"]
+
+    /// 人が読む形で出さないステップか = condition / action / expectation の外(scene の直下・前後処理)の成功とスキップ(ユーザー決定。DR-284)。
+    /// 失敗・判定不能・代替で解決・自己修復・注記つきは出す(黙って消すと気づけない)。記録(結果 JSON・NDJSON)には全部残す。
+    /// 拡張の stepDisplayText.ts の `hiddenInLog` と同じ規則(片方だけ変えない)。MCP の形(`commandLines`)は全部出す
+    public static func hiddenOutsideSections(section: String?, status: String?, note: String?) -> Bool {
+        !displaySections.contains(section ?? "") && (status == "passed" || status == "skipped") && (note ?? "").isEmpty
     }
 
-    public static func commandLines(indent: String, index: Int, section: String?, text: String,
+    /// 人が読む形(実行ログ・レポート・拡張)で、印と `(skipped: …)` を付けずに出すスキップか = condition / action / expectation の中の
+    /// 不成立の `ifCanSelect` で、行(text = 出す文言)が `→ false` で結果を言っているもの(DR-284。ユーザー決定)。
+    /// procedure の中(行は procedure の名前 = 結果を言わない)・節の外・打ち切りで飛んだ ifCanSelect は ⚠️ のまま。
+    /// 拡張の stepDisplayText.ts の `isUnmetBranch` と同じ規則(片方だけ変えない)。MCP の形(`commandLines`)は事実をそのまま出す
+    public static func isUnmetBranch(command: String?, section: String?, status: String?, detail: String?, text: String) -> Bool {
+        command == "ifCanSelect" && displaySections.contains(section ?? "") && status == "skipped" && detail == unmetBranchReason
+            && text.hasSuffix(" → false")
+    }
+
+    /// 成功したステップに ✅ を付ける節か(expectation だけ)。実行ログ(`lines`)と Markdown レポート(FTDSL の
+    /// ScenarioReportWriter)が共有する。拡張の stepDisplayText.ts も同じ規則
+    /// `describeCommand` だけの行(直後のステップに当たらなかった説明。DR-273)・範囲の区切りの1行(`comment`。DR-275)・
+    /// if 文の見出しの行(`branch`。DR-284)は検証ではないので付けない
+    public static func marksPassedStep(section: String?, command: String?) -> Bool {
+        section == "expectation" && command != "describeCommand" && command != "comment" && command != "branch"
+    }
+
+    public static func commandLines(indent: String, index: Int, section: String?, text: String, note: String?,
                                     status: String?, detail: String?, trailer: String = "") -> [String] {
-        let head = "\(index). \(section.map { "[\($0)] " } ?? "")\(text)"
+        let head = "\(index). \(section.map { "[\($0)] " } ?? "")\(text)\(note.map { "(\($0))" } ?? "")"
         switch status {
         case "passed":
             return ["\(indent)✅ \(head)\(trailer)"]
@@ -284,7 +319,7 @@ public enum StepLogLayout {
         case "healed":
             return ["\(indent)🔧 \(head) → \(detail ?? "")\(trailer)"]
         case "failed":
-            return ["\(indent)❌ \(head)\(trailer)", "\(indent)   \(detail ?? "")"]
+            return ["\(indent)❌ \(head)\(trailer)"] + detailLines(detail, prefix: "\(indent)   ")
         case "inconclusive":
             return ["\(indent)❓ \(head) (inconclusive: \(detail ?? ""))\(trailer)"]
         default:
@@ -292,10 +327,15 @@ public enum StepLogLayout {
         }
     }
 
+    /// 失敗の理由の行。対処は改行して次の行から書く(DR-283)ので、どの行も同じ字下げにする(2行目以降が行頭へ戻らない)
+    static func detailLines(_ detail: String?, prefix: String) -> [String] {
+        (detail ?? "").split(separator: "\n", omittingEmptySubsequences: false).map { "\(prefix)\($0)" }
+    }
+
     /// detail: passedViaFallback / healed / failed / inconclusive / skipped の文言。trailer: 文の直後に足す文字列(所要時間等)
     /// depth: ブロックの入れ子の深さ(ScenarioEvent.depth)。1段2字でステップの行と失敗の理由の行を字下げする
     public static func lines(indent: String, section: String?, command: String?, startsSection: Bool, depth: Int = 0,
-                             text: String, status: String?, detail: String?, trailer: String = "") -> [String] {
+                             text: String, note: String?, status: String?, detail: String?, trailer: String = "") -> [String] {
         var lines: [String] = []
         if startsSection, let section { lines.append("\(indent)\(section)") }
         let nested = String(repeating: "  ", count: max(0, depth))
@@ -311,12 +351,15 @@ public enum StepLogLayout {
             lines.append("\(head) → \(detail ?? "")\(trailer) 🔧")
         case "failed":
             lines.append("\(head)\(trailer) ❌")
-            lines.append("\(indent)     \(nested)\(detail ?? "")")
+            lines += detailLines(detail, prefix: "\(indent)     \(nested)")
         case "inconclusive":
             lines.append("\(head) (inconclusive: \(detail ?? ""))\(trailer) ❓")
         default:
-            lines.append("\(head) (skipped: \(detail ?? ""))\(trailer) ⚠️")
+            lines.append(isUnmetBranch(command: command, section: section, status: status, detail: detail, text: text)
+                         ? "\(head)\(trailer)" : "\(head) (skipped: \(detail ?? ""))\(trailer) ⚠️")
         }
+        // 注記は行(失敗なら理由も)の下に1段深く(DR-283)
+        if let note { lines.append("\(indent)    \(nested)⚠️ \(note)") }
         return lines
     }
 }

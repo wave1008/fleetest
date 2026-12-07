@@ -44,6 +44,8 @@ enum DescribeCommandCollector {
         /// 1行に収まる文で DSL のコマンドを2つ以上つないだ呼び出し(`select(…).textIs(…)`)の行 → 最後に走るコマンドの名前。実行ログはその行を
         /// 最後のコマンドで1行に出す(頭の `select` の ✅ を先に出すと、後ろの失敗の ❌ と2行になる)
         var chainTailByLine: [Int: String] = [:]
+        /// Swift の if 文(else if / else の連なり)ごとの表。実行時が見出しの行を記録する(DR-284)。本体に DSL のコマンドを含む連なりだけ
+        var ifChains: [IfChain] = []
     }
 
     static func coverage(within node: some SyntaxProtocol, context: some MacroExpansionContext) -> Coverage {
@@ -75,7 +77,10 @@ enum DescribeCommandCollector {
                 let loopBodies = Set(items.flatMap { item -> [Int] in
                     let loops = LoopVisitor(viewMode: .sourceAccurate)
                     loops.walk(item)
-                    return loops.bodies.flatMap { body -> [Int] in
+                    let branches = BranchStatementVisitor(viewMode: .sourceAccurate)
+                    branches.walk(item)
+                    // if 文・ifCanSelect の文も本体(最初の行の次から)を覆わない(DR-284)
+                    return (loops.bodies.map { Syntax($0) } + branches.items.map { Syntax($0) }).flatMap { body -> [Int] in
                         guard let start = line(body, .afterLeadingTrivia), let end = line(body, .beforeTrailingTrivia), end > start else { return [] }
                         return Array((start + 1)...end)
                     }
@@ -113,6 +118,16 @@ enum DescribeCommandCollector {
                 // (中の並びは別に処理する)。ループはまとめる仕掛けを作らない = 中の文は周ごとにそのまま出る(ユーザー決定。DR-275)
                 if containsScopeBoundaryCall(item) || isLoopStatement(item) {
                     close()
+                    continue
+                }
+                // if 文と ifCanSelect も範囲を作らない(ループと同じ。DR-284)。直前のコメントは見出しの行のもの = ifCanSelect は自分の行に付け(外の範囲の
+                // コメントを外す)、if 文は `ifChains` が運ぶ。中の文は自分のコメントかコマンドの形で出る
+                if isBranchStatement(item), let at = line(item, .afterLeadingTrivia) {
+                    close()
+                    if isIfCanSelectStatement(item) {
+                        result.commentByLine[at] = comment(for: item)
+                        result.rangeByLine[at] = nil
+                    }
                     continue
                 }
                 if isDescribeCommandCall(item), let at = line(item, .afterLeadingTrivia) {
@@ -156,12 +171,13 @@ enum DescribeCommandCollector {
             lastCall[id] = (covered, grouping)
         }
         for (id, display) in lastCall { result.displayByRange[id] = display.line }
+        result.ifChains = ifChains(within: node) { line($0, $1) }
         return result
     }
 
     /// 文そのものが呼び出し(つないだ呼び出しを含む)の文と、それがまとまり(`groupingCalls`)か。まとまりの中は見ない = まとまりは呼び出しの行で
     /// 名前の1行になる(表示の行がその中に入ると、まとまりの中は範囲の表示を通らず、コメントが区切りまで出ない)
-    private final class StatementCallVisitor: SyntaxVisitor {
+    final class StatementCallVisitor: SyntaxVisitor {
         var calls: [(CodeBlockItemSyntax, Bool)] = []
 
         static func chainNames(_ call: FunctionCallExprSyntax) -> [String] {
@@ -295,7 +311,7 @@ enum DescribeCommandCollector {
     }
 
     /// 文の行番号 → 入れ子の深さ(実行ログの字下げ。0 は載せない)。数えるのは、いちばん近い節の境界までにある
-    /// Swift の制御構文の本体(if / else / for / while / repeat / do / catch / guard / defer・switch の case)と、
+    /// Swift の制御構文の本体(if / else / do / catch / guard / defer・switch の case。ループ = for / while / repeat は足さない)と、
     /// 呼び出しに渡したクロージャ(ifCanSelect 等の DSL のブロック・利用者の関数のブロック)。
     /// 境界 = 関数・イニシャライザ・アクセサの本体と、`ScopeBoundaryCalls` の呼び出しのクロージャ(そこで 0 に戻る)
     static func depths(within node: some SyntaxProtocol,
@@ -340,10 +356,12 @@ enum DescribeCommandCollector {
                 break
             }
             if let block = current.as(CodeBlockSyntax.self) {
-                // 関数等の本体はここで終わる(次の周回で宣言に当たる)。それ以外の本体は制御構文 = 1段
+                // 関数等の本体はここで終わる(次の周回で宣言に当たる)。ループ(for / while / repeat)の本体は段を足さない
+                // (自分の行が無く、直前の無関係な行の子に見えるだけ = DR-274)。それ以外の本体は制御構文 = 1段
                 if let parent = block.parent,
                    !(parent.is(FunctionDeclSyntax.self) || parent.is(InitializerDeclSyntax.self)
-                     || parent.is(DeinitializerDeclSyntax.self) || parent.is(AccessorDeclSyntax.self)) {
+                     || parent.is(DeinitializerDeclSyntax.self) || parent.is(AccessorDeclSyntax.self)
+                     || parent.is(ForStmtSyntax.self) || parent.is(WhileStmtSyntax.self) || parent.is(RepeatStmtSyntax.self)) {
                     depth += 1
                 }
             } else if current.is(SwitchCaseSyntax.self) {
@@ -359,7 +377,7 @@ enum DescribeCommandCollector {
     }
 
     /// クロージャを渡した呼び出しの名前(`scene(1) { }` → scene・`.action { }` → action)。呼び出しの引数でなければ nil
-    private static func calleeName(ofClosure closure: ClosureExprSyntax) -> String? {
+    static func calleeName(ofClosure closure: ClosureExprSyntax) -> String? {
         var node = closure.parent
         while let current = node {
             if let call = current.as(FunctionCallExprSyntax.self) {

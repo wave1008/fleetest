@@ -832,9 +832,9 @@ extension StepExecutor {
             // 複数一致・払う軸と違う軸などの scrollFrame の申告は、失敗文にも載せる(成功の注記と同じ事実。直す手がかりがここにしか無い)
             let why = pendingScrollFrameNote.map { " (\($0))" } ?? ""
             if Self.searchStoppedWithoutLooking(result) {
-                return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result) + why))
+                return StepOutcome(status: failedWithoutKind(FailureTextLayout.addingToFact(why, to: scrollSearchFailureMessage(step, result))))
             }
-            return StepOutcome(status: failed(.notFound, scrollSearchFailureMessage(step, result) + why))
+            return StepOutcome(status: failed(.notFound, FailureTextLayout.addingToFact(why, to: scrollSearchFailureMessage(step, result))))
         }
         resolvedElementThisStep = result.element
         if let fallback = result.fallback {

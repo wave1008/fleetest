@@ -328,6 +328,11 @@ final class MCPRunJobsTests: XCTestCase {
         XCTAssertEqual(failures.map(\.id), ["B.bad", "D.none"], "対象外の合成レコードは失敗に数えない")
         XCTAssertEqual(failures[0].reportPath, "/work/TestProjects/Shop/reports/b.html")
         XCTAssertEqual(failures[0].reason, "element not found")
+        // 注記(DR-283)は理由の1行目(事実)の後ろに付く = 2行目以降の対処の末尾には付けない
+        let noted = MCPRunJobs.failedScenarios(records: [record("E.noted", passed: false, steps: [
+            FailedStepRecord(index: 1, description: "tap #x", note: "fell back to XCUITest", detail: "not found\nraise waitSeconds")])],
+            packageRoot: URL(fileURLWithPath: "/work"))
+        XCTAssertEqual(noted.first?.reason, "not found(fell back to XCUITest) raise waitSeconds", "改行は truncated が空白にたたむ")
 
         let text = MCPRunJobs.statusText(MCPRunStatusInput(
             pid: 100, state: .exited(1), elapsedSeconds: 75, project: "Shop", profile: "smoke",

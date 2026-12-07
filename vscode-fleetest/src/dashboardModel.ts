@@ -176,6 +176,8 @@ export interface FailedStepRecord {
   readonly command?: string | null;
   readonly failureKind?: string | null;
   readonly notes?: readonly string[] | null;
+  /** 注記(記録の `note`。DR-283)。無ければ欄ごと無い */
+  readonly note?: string | null;
   /** 失敗理由(英語・人間可読)。 */
   readonly detail?: string | null;
   readonly file?: string | null;

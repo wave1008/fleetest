@@ -112,7 +112,7 @@ final class ScrollSearchStopTests: XCTestCase {
         }
         XCTAssertTrue(reason.contains("nothing moved at all"),
                       "1度も動かなかったことが理由文に出ていない: \(reason)")
-        XCTAssertTrue(reason.contains("raising maxSwipes will not help"),
+        XCTAssertTrue(reason.contains("Raising maxSwipes will not help"),
                       "上限を上げても無駄だと言っていない: \(reason)")
         XCTAssertFalse(reason.contains("after 8 scroll(s)"),
                        "実際には振っていない回数を名乗っている: \(reason)")
@@ -146,7 +146,7 @@ final class ScrollSearchStopTests: XCTestCase {
                                                          contentEverMoved: true)
         let message = StepExecutor.scrollNotFoundMessage(step, reachedEnd, defaultMaxSwipes: 8)
         XCTAssertTrue(message.contains("reached its end"), message)
-        XCTAssertTrue(message.contains("raising maxSwipes will not help"), message)
+        XCTAssertTrue(message.contains("Raising maxSwipes will not help"), message)
         XCTAssertFalse(message.contains("nothing moved at all"),
                        "動いた末の停止を「1度も動かなかった」と言っている: \(message)")
     }

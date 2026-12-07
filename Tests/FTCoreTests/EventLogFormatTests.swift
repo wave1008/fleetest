@@ -70,7 +70,7 @@ final class EventLogFormatTests: XCTestCase {
     }
 
     func testStepWithoutDurationOmitsDurationSuffix() {
-        let raw = line(##"{"kind":"step","index":1,"description":"launch app","status":"passed"}"##)
+        let raw = line(##"{"kind":"step","index":1,"section":"action","description":"launch app","status":"passed"}"##)
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123       launch app"])
     }
 
@@ -250,7 +250,7 @@ final class EventLogFormatTests: XCTestCase {
         // スキップの続きも畳む(頭の行と同じ理由で走らなかっただけ)・続きでないスキップは出す
         let skippedContinuation = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","continuesLine":true,"status":"skipped","detail":"r"}"##)
         XCTAssertEqual(EventLogFormat.format(skippedContinuation, showsComments: true, timeZone: utc), [])
-        let shown = line(##"{"kind":"step","index":4,"description":"textIs \"x\"","comment":"c","status":"skipped","detail":"r"}"##)
+        let shown = line(##"{"kind":"step","index":4,"section":"action","description":"textIs \"x\"","comment":"c","status":"skipped","detail":"r"}"##)
         XCTAssertEqual(EventLogFormat.format(shown, showsComments: true, timeZone: utc), ["00:14:03.123       c (skipped: r) ⚠️"])
         let step = StepResult(index: 4, description: "textIs", status: .passed, comment: "c", continuesLine: true)
         XCTAssertEqual(RunLogFormatter.lines(for: step), [])
@@ -309,7 +309,9 @@ final class EventLogFormatTests: XCTestCase {
         let runtime = try read("Sources/FTDSL/FTRuntime.swift")
         XCTAssertTrue(runtime.contains("event.startsSection = sectionKey != _lastSectionKey ? true : nil"))
         // 畳まれるステップは見出しを持たない(持つと見出しごと消える)
-        XCTAssertTrue(runtime.contains("if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {"))
+        XCTAssertTrue(runtime.contains("if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status),"))
+        // condition / action / expectation の外で出さないステップも見出しを持たない
+        XCTAssertTrue(runtime.contains("!StepLogLayout.hiddenOutsideSections(section: currentSection, status: status.eventStatus.status, note: note) {"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("startsSection: event.startsSection,"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.startsSection = result.startsSection"))
     }

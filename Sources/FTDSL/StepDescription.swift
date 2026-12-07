@@ -324,13 +324,7 @@ public enum StepDescription {
     /// テスト対象が日本語 UI のときだけ日本語の枠を使い、#id やラテン文字だけのステップに
     /// 日本語の枠を付けない(「内容由来の文は入力の言語に追従」)
     static func isJapanese(_ values: String...) -> Bool {
-        values.contains { value in
-            value.unicodeScalars.contains { scalar in
-                (0x3040...0x30FF).contains(scalar.value)        // ひらがな・カタカナ
-                    || (0x4E00...0x9FFF).contains(scalar.value) // CJK 漢字
-                    || (0xFF66...0xFF9D).contains(scalar.value) // 半角カナ
-            }
-        }
+        values.contains(where: JapaneseText.isPresent(in:))
     }
 
     /// セレクタ式の目的語(テスト対象): 最初のラベル節のラベル、無ければセレクタ文字列そのまま

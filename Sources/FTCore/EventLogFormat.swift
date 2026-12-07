@@ -106,13 +106,13 @@ public enum EventLogFormat {
         let trailer = event.durationMs.map { " (\($0)ms)" } ?? ""
         guard showsComments else {
             return StepLogLayout.commandLines(indent: "    ", index: event.index ?? 0, section: event.section,
-                                              text: event.description ?? "", status: event.status, detail: event.detail,
-                                              trailer: trailer)
+                                              text: event.description ?? "", note: event.note,
+                                              status: event.status, detail: event.detail, trailer: trailer)
         }
-        if event.foldsIntoPreviousLine { return [] }
+        if event.hiddenInLog { return [] }
         return StepLogLayout.lines(indent: "    ", section: event.section, command: event.command,
                                    startsSection: event.startsSection == true, depth: event.depth ?? 0,
-                                           text: event.displayText ?? "",
+                                   text: event.displayText ?? "", note: event.note,
                                    status: event.status, detail: event.detail, trailer: trailer)
     }
 

@@ -48,6 +48,10 @@ public final class RunRecorder: @unchecked Sendable {
     /// 動画録画(record:true)が recordings/index.json を書く場所。RunOrchestrator への
     /// VideoRecordingConfig 注入に呼び出し側(ApiRunCommand/ProfileRunner)が使う
     public let runDir: URL
+    /// 要約 Markdown の既定の置き場(プロジェクトの reports)と、記録の相対 `reportPath` を解く基準(`TestProjects/<proj>` の2つ上)
+    private let summaryFallbackDir: URL
+    private let packageRoot: URL
+    private var writtenSummaryURL: URL?
 
     private let lock = NSLock()
     /// 参加したデバイスの実効モード(recordWorkerMode。lock で守る)
@@ -79,7 +83,10 @@ public final class RunRecorder: @unchecked Sendable {
     private init(runID: String, projectName: String, profile: String?, machine: String,
                 trigger: String, startedAt: String, runDir: URL,
                 hostMetrics: HostMetricsRecorder?, issuer: String?, toolchain: String?,
-                runGroup: String?, lastResultsDir: URL?, declaredVariants: [String]) {
+                runGroup: String?, lastResultsDir: URL?, declaredVariants: [String],
+                summaryFallbackDir: URL, packageRoot: URL) {
+        self.summaryFallbackDir = summaryFallbackDir
+        self.packageRoot = packageRoot
         self.declaredVariants = declaredVariants
         self.runID = runID
         self.projectName = projectName
@@ -102,7 +109,8 @@ public final class RunRecorder: @unchecked Sendable {
                              captureHostMetrics: Bool = true,
                              runGroup: String? = nil,
                              lastResultsDir: URL? = nil,
-                             declaredVariants: [String] = []) -> RunRecorder {
+                             declaredVariants: [String] = [],
+                             reportDirOverride: URL? = nil) -> RunRecorder {
         let machine = resolveMachine()
         let runID = makeRunID()
         let resultsDir = RunResultsStore.resultsDir(projectRoot: project.rootURL)
@@ -123,7 +131,12 @@ public final class RunRecorder: @unchecked Sendable {
             runID: runID, projectName: project.name, profile: profile, machine: machine,
             trigger: trigger, startedAt: startedAt, runDir: runDir, hostMetrics: hostMetrics,
             issuer: issuer, toolchain: toolchain, runGroup: runGroup,
-            lastResultsDir: lastResultsDir, declaredVariants: declaredVariants)
+            lastResultsDir: lastResultsDir, declaredVariants: declaredVariants,
+            // 記録が1本も無い run(供給の失敗・始まる前の中断)の要約の置き場。`--report-dir` を勝たせる
+            // (リモートの子は隔離先を `--report-dir` で受ける = 外すと回収されない場所へ書く)
+            summaryFallbackDir: reportDirOverride ?? project.reportsDir,
+            // 記録の相対の reportPath と同じ基準(`ScenarioHost.packageRoot()`)で解く。無ければプロジェクトの2つ上
+            packageRoot: ScenarioHost.packageRoot() ?? project.rootURL.deletingLastPathComponent().deletingLastPathComponent())
 
         let meta = RunMetaRecord(
             runID: runID, project: project.name, profile: profile, host: machine,
@@ -155,6 +168,13 @@ public final class RunRecorder: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return workerModes
+    }
+
+    /// finish が書いた要約 Markdown(書けなかった・まだ書いていなければ nil)。コンソールの案内用
+    public var summaryURL: URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        return writtenSummaryURL
     }
 
     public func recordResponseMeasurement(_ info: ResponseMeasurementRunInfo?) {
@@ -359,9 +379,10 @@ public final class RunRecorder: @unchecked Sendable {
         // デバイスそのものが遅いことの観測(SlowWorkerDetector.swift の doc 参照)。write(_:) で
         // 既に scenarios/*.json へ書き終えた記録を読み直す(discardLast で取り消した分は
         // 既にファイルが消えているので二重に数えない)。**除外・自動修復はしない**
-        let slowFindings = SlowWorkerDetector.detect(records: RunResultsStore.records(runDir: runDir))
+        let records = RunResultsStore.records(runDir: runDir)
+        let slowFindings = SlowWorkerDetector.detect(records: records)
         let slowWorkerSummaries = slowFindings.map(\.summary)
-        let meta = RunMetaRecord(
+        var meta = RunMetaRecord(
             runID: runID, project: projectName, profile: profile, host: machine,
             toolchain: toolchain,
             trigger: trigger, startedAt: startedAt,
@@ -398,8 +419,45 @@ public final class RunRecorder: @unchecked Sendable {
             responseMeasurement: responseMeasurement ?? remembered,
             workerModes: modes.isEmpty ? nil : modes,
             variants: declaredVariants.isEmpty ? nil : declaredVariants)
+        // 要約を先に書き、書けたときだけ summaryPath を載せて run.json を1回で書く(欄がある = ファイルがある)
+        if let summary = writeSummary(meta: meta, records: records) {
+            lock.lock()
+            writtenSummaryURL = summary
+            lock.unlock()
+            meta.summaryPath = Self.relativize(summary.path, packageRoot: packageRoot)
+        }
         RunResultsStore.writeMeta(meta, runDir: runDir)
         return slowFindings
+    }
+
+    /// run の要約 Markdown を書く(`RunSummaryReport`)。best-effort: 書けなくても run の成否は変えない(nil)。
+    /// 伏せ字はシナリオのレポートと同じく `SecretRedactor` を通す
+    private func writeSummary(meta: RunMetaRecord, records: [ScenarioRunRecord]) -> URL? {
+        let dir = RunSummaryReport.reportDirectory(records: records, packageRoot: packageRoot,
+                                                   fallback: summaryFallbackDir)
+        let supersededDir = runDir.appendingPathComponent("superseded")
+        let superseded: [ScenarioRunRecord] = (RunResultsStore.jsonFiles(in: supersededDir) ?? []).compactMap {
+            guard let data = try? Data(contentsOf: $0) else { return nil }
+            return try? JSONDecoder().decode(ScenarioRunRecord.self, from: data)
+        }
+        let markdown = SecretRedactor.shared.redact(RunSummaryReport.render(
+            meta: meta, records: records, superseded: superseded, reportDir: dir,
+            language: RunSummaryReport.language(records: records + superseded), packageRoot: packageRoot))
+        let url = dir.appendingPathComponent(RunSummaryReport.fileName(runID: runID, startedAt: startedAt))
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try markdown.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            ConsoleOut.err("[RunRecorder] could not write the run summary: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private static func relativize(_ path: String, packageRoot: URL) -> String {
+        let root = packageRoot.standardizedFileURL.path
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
     }
 
     /// 台帳(FMLiveness)の観測が古い/無い経路だけ、開いたサーキットブレーカの事実で dead を補う。

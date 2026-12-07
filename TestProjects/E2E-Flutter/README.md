@@ -100,8 +100,8 @@ flip 時に **FM が実際に見た crop** と読み取り結果が自動で残�
 
 - 失敗メッセージ末尾の `observed="..."` — **空なら仮説1**(画像が渡っていない)、
   **期待どおりの文字列なら純粋な判定誤り**(読めたのに covered と答えた = Apple 報告の最有力材料)
-- 失敗メッセージ末尾の `[crop: <path>]` — FM が見た画像そのもの
-  (`~/Library/Logs/fleetest/occlusion/`。`FT_OCCLUSION_DUMP_DIR` で変更可・`off` で無効)。
+- 足跡(trace)の `cropDump` のパス — FM が見た画像そのもの(失敗メッセージには入らない。利用者向けの同じ範囲の切り抜きは
+  レポートの横の `…-visibility-check-crop.png`)(`~/Library/Logs/fleetest/occlusion/`。`FT_OCCLUSION_DUMP_DIR` で変更可・`off` で無効)。
   **白紙なら仮説1か2**、レンダリング済みなら判定誤り
 - 再判定・Apple 提出用の最小再現: `Scripts/occlusion-repro.swift`(fleetest 非依存)
 

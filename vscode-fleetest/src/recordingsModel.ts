@@ -22,7 +22,7 @@
 //   scene/sceneTitle/at/durationMs は要素ごとに欠落しうる。**古い記録には timeline 自体が無い**
 //   → buildRecordingTree はその場合 scenes:[] のシナリオ単独ノードを返す(ツリーはリーフのみ)。
 
-import { foldsIntoPreviousLine, stepDisplayText } from "./stepDisplayText";
+import { foldsIntoPreviousLine, stepDisplayText, withStepNote } from "./stepDisplayText";
 import { isRecord } from "./guards";
 
 export interface RecordingSegment {
@@ -265,7 +265,7 @@ export function extractScenarioFailureSource(raw: unknown): ScenarioFailureSourc
       scene: typeof step.scene === "number" ? step.scene : null,
       index: typeof step.index === "number" ? step.index : null,
       sceneTitle: typeof step.sceneTitle === "string" ? step.sceneTitle : null,
-      description: stepDisplayText(step, step.description),
+      description: withStepNote(step, stepDisplayText(step, step.description)),
       detail: typeof step.detail === "string" ? step.detail : null,
       at: typeof step.at === "string" ? step.at : null,
     }));
@@ -420,7 +420,7 @@ function parseTimelineStep(value: unknown): RawTimelineStep | null {
     scene: typeof value.scene === "number" ? value.scene : null,
     sceneTitle: typeof value.sceneTitle === "string" ? value.sceneTitle : null,
     index: value.index,
-    description: stepDisplayText(value, value.description),
+    description: withStepNote(value, stepDisplayText(value, value.description)),
     status: value.status,
     at: typeof value.at === "string" ? value.at : null,
     durationMs: typeof value.durationMs === "number" ? value.durationMs : null,

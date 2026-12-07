@@ -739,8 +739,9 @@ extension StepExecutor {
                 + " still closing reads this way, so nothing on the screen could be checked"
         }
         return " — a modal view or popup layer\(frames.isEmpty ? "" : " at \(frames)") is open and left \(scope.droppedCount) element group(s) out of"
-            + " the tree\(samples); if the target is behind it, close the modal (dismiss the dialog) first — waiting will not bring back"
-            + " what is behind it" + (step.map { modalIdlessElementsClause($0, snapshot) + modalLabellessElementsClause($0, snapshot) } ?? "")
+            + " the tree\(samples)"
+            + FailureTextLayout.remedyLine("If the target is behind it, close the modal (dismiss the dialog) first — waiting will not bring back"
+                + " what is behind it") + (step.map { modalIdlessElementsClause($0, snapshot) + modalLabellessElementsClause($0, snapshot) } ?? "")
     }
 
     /// id で指して見つからず、モーダルの中(木に残った要素)に id の無い操作できる要素があるときだけ言う添え書き。無ければ空

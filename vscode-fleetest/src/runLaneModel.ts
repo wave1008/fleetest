@@ -7,7 +7,7 @@
 
 import { sceneFinishedMarkLabel } from "./runReducer";
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { depthIndent, foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
+import { depthIndent, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine } from "./stepDisplayText";
 import { dispatchWaitingLine, localDevicesWaitingLine, overallLaneName, tLane } from "./i18n/strings/lane";
 import type { RunEvent, WorkerInfo } from "./model";
 
@@ -385,13 +385,20 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
     }
 
     case "step": {
-      if (foldsIntoPreviousLine(event)) {
+      if (hiddenInLog(event)) {
         return [];
       }
       const source = event.file && event.line !== undefined && event.line > 0 ? { file: event.file, line: event.line } : undefined;
       const actions = stepLogLines(event, "  ").flatMap((text) => pushLine(state, laneIdOf(event), text, source));
-      if (event.detail) {
-        actions.push(...pushLine(state, laneIdOf(event), `     ${depthIndent(event)}${event.detail}`, source));
+      if (event.detail && !isUnmetBranch(event)) {  // 不成立の ifCanSelect は理由の行を出さない(stepDisplayText.ts の isUnmetBranch)
+        // 対処は改行して次の行から(DR-283)= 1行ずつ同じ字下げで足す(Swift の StepLogLayout.detailLines と同じ)
+        for (const line of event.detail.split("\n")) {
+          actions.push(...pushLine(state, laneIdOf(event), `     ${depthIndent(event)}${line}`, source));
+        }
+      }
+      const noteLine = stepNoteLine(event, "  ");
+      if (noteLine) {
+        actions.push(...pushLine(state, laneIdOf(event), noteLine, source));
       }
       return actions;
     }

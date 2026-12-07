@@ -44,6 +44,8 @@ final class CLIEnglishStringsScanTests: XCTestCase {
          "シナリオのレポート(.md)の日本語の文。レポートはステップの説明の言葉に合わせて日英を選ぶ(DR-272)"),
         ("Sources/FTDSL/ScenarioReportWriter.swift",
          "同上(レポートの見出し・行の枠の日本語)"),
+        ("Sources/FTCore/RunSummaryReport.swift",
+         "run の要約(.md)の日本語の文。シナリオのレポートと同じ規則で日英を選ぶ(DR-282)"),
         ("Sources/FTCore/WebViewDOMSnapshot.swift",
          "ブリッジへ渡す JS の本文(中の日本語はそのコードのコメント。表示文字列ではない)"),
     ]

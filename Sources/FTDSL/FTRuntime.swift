@@ -120,7 +120,7 @@ public final class FTDriveCore {
     /// `scenes.last` で決めると入れ子の内側を出た後のステップが内側へ落ちる。stateLock の内側で触る
     private var sceneIndexStack: [Int] = []
     /// stateLock の内側から呼ぶ(record と同じ規律)
-    private var currentSceneIndex: Int? {
+    var currentSceneIndex: Int? {
         sceneIndexStack.last ?? (record.scenes.isEmpty ? nil : record.scenes.count - 1)
     }
     private var currentScene: SceneRecordData? { currentSceneIndex.map { record.scenes[$0] } }
@@ -915,14 +915,8 @@ public final class FTDriveCore {
         let recordedAt = outcome?.at ?? hostFinishedAt
         // driverFallback はロケータの .passedViaFallback とは別物(セレクタは正しくドライバが
         // 変わっただけ、または無言 no-op になり得る経路の注記)。修正提案は出さず、説明文に
-        // 括弧書きで付けるだけ。値は表示済み文言(StepExecutor.StepOutcome.driverFallback 参照)。
-        let recordedDescription: String
-        if let driverFallback = outcome?.driverFallback {
-            recordedDescription = "\(description)(\(driverFallback))"
-        } else {
-            recordedDescription = description
-        }
-        recordStep(description: recordedDescription, status: status, file: filePath, line: Int(line),
+        // note 欄(shownNote)で運ぶだけ(説明・コメントには連結しない = DR-283)。値は表示済み文言(StepExecutor.StepOutcome.driverFallback 参照)。
+        recordStep(description: description, status: status, file: filePath, line: Int(line),
                    durationMs: recordedDurationMs,
                    snapshotMs: outcome?.timing?.snapshotMs,
                    actionMs: outcome?.timing?.actionMs,
@@ -938,10 +932,11 @@ public final class FTDriveCore {
                    readyUpdateForPreviousStep: outcome?.readyUpdateForPreviousStep,
                    opensReadyObservation: outcome?.opensReadyObservation ?? false,
                    shownNote: outcome?.driverFallback,
-                   // 画像の判定(分類器・existImage)・リンク文字の OCR で落ちたときだけ入る(StepOutcome.evidenceImage)。ラベルはファイル名に入って 24 文字で切られる(docs/design/ の該当節)
+                   // 画像の判定(分類器・existImage)・リンク文字の OCR・可視性検証で落ちたときだけ入る(StepOutcome.evidenceImage)。ラベルはファイル名に入って 24 文字で切られる(docs/design/ の該当節)
                    screenshotData: outcome?.evidenceImage,
                    screenshotLabel: outcome?.evidenceImage == nil ? nil
-                       : outcome?.evidenceFromPrecedingImageMatch == true ? "preceding-image-match"
+                       : outcome?.evidenceSource == .precedingImageMatch ? "preceding-image-match"
+                       : outcome?.evidenceSource == .visibilityCheck ? "visibility-check-crop"
                        : step.action == "existImage" ? "judged-by-findImage"
                        : step.linkText != nil ? "read-by-link-text-ocr" : "image-judged-by-classifier")
         captureStillFrameIfRecording(changedScreen: step.action != nil, status: status)
@@ -1361,11 +1356,10 @@ public final class FTDriveCore {
             }
         }
         let timing = launchTiming?()
-        // note は perform() の driverFallback と同じ見せ方(括弧書き)。StepNote.notes へも積むのは
+        // note は perform() の driverFallback と同じく note 欄で運ぶ。StepNote.notes へも積むのは
         // perform() の heldValue と同じ理由(run 横断で率を見たい注記は notes: 経由にする)
         let resolvedNote = note?()
-        let recordedDescription = resolvedNote.map { "\(description)(\($0.text))" } ?? description
-        recordStep(description: recordedDescription, status: status, file: "\(file)", line: Int(line),
+        recordStep(description: description, status: status, file: "\(file)", line: Int(line),
                    durationMs: elapsedMs, actionMs: timing?.actionMs, waitMs: timing?.waitMs,
                    pacingMs: pacingMs, at: ISO8601Millis.string(from: Date()),
                    notes: resolvedNote.map { [$0] } ?? [],
@@ -1742,9 +1736,10 @@ public final class FTDriveCore {
                     response: ResponseMeasurementRecord? = nil,
                     readyUpdateForPreviousStep: ResponseReadyUpdate? = nil,
                     opensReadyObservation: Bool = false,
-                    shownNote: String? = nil,
+                    shownNote: String? = nil, branchTaken: Bool? = nil,
                     screenshotData: Data? = nil, screenshotLabel: String? = nil) {
-        if command != "comment" && command != "describeCommand", line != 0, !insideProcedureGroup { closeRangesFinished(before: file, line: line) }  // このステップより前に終わった範囲(表示の行が走らなかったもの)の説明を前に出す。ロックの外で呼ぶ(中で recordStep を使う)
+        if !Self.isDisplayOnly(command), line != 0, !insideProcedureGroup { closeRangesFinished(before: file, line: line) }  // このステップより前に終わった範囲(表示の行が走らなかったもの)の説明を前に出す。ロックの外で呼ぶ(中で recordStep を使う)
+        if !Self.isDisplayOnly(command) { recordBranchHeadings(file: file, line: line, command: command) }  // if 文の見出し(DR-284)。同じくロックの外
         // `account()` が返した値を、レコード(レポート)と NDJSON の両方へ入る前の1箇所で伏せる(説明・失敗の detail に引数の値が入る = `type(account(...))`)。全コマンドがここを通る
         let secrets = SecretRedactor.shared
         let description = secrets.redact(description)
@@ -1752,7 +1747,7 @@ public final class FTDriveCore {
         stateLock.lock()
         defer { stateLock.unlock() }
         stepCounter += 1
-        if command != "comment" && command != "describeCommand" {  // 表示だけの1行(DR-273・275)は直前の操作の控えを動かさない
+        if !Self.isDisplayOnly(command) {  // 表示だけの1行(DR-273・275・284)は直前の操作の控えを動かさない
             _stepBeforeLastWasBackLeftApp = _lastStepWasBackLeftApp
             _lastStepWasBackLeftApp = command == "back" && notes.contains(.backLeftApp)
             _stepBeforeLastWasBackClosedKeyboard = _lastStepWasBackClosedKeyboard
@@ -1770,14 +1765,15 @@ public final class FTDriveCore {
         let groupPrefix = prefixStack.isEmpty ? "" : "[\(prefixStack.joined(separator: "/"))] "
         let displayed = groupPrefix + description
         let stepFile = relativePath(file)
+        let note = shownNote.map(secrets.redact)
         let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line, command: command,
-            status: status, measured: response != nil, note: shownNote.map(secrets.redact), redact: secrets.redact)
+            status: status, measured: response != nil, note: note, hasImage: screenshotData != nil, branchTaken: branchTaken, redact: secrets.redact)
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
-                                   description: displayed, comment: comment, continuesLine: continuesLine, depth: depth,
+                                   description: displayed, comment: comment, continuesLine: continuesLine, depth: depth, note: note,
                                    status: status,
                                    file: relativePath(file), line: line, durationMs: durationMs,
                                    screenshotData: screenshotData, screenshotLabel: screenshotLabel,
-                                   insideProcedure: procedureDepth > 0, response: response, command: command)
+                                   response: response, command: command)
         appendToCurrentScene(record)
 
         // 前の計測ステップの t2 の確定は、そのステップの添字宛てに流す(結果 JSON の timeline へ当てる。ScenarioEvent の冒頭)
@@ -1803,8 +1799,10 @@ public final class FTDriveCore {
         event.ownComment = outerGroup == nil ? nil : ownComment
         event.continuesLine = continuesLine ? true : nil
         event.depth = depth == 0 ? nil : depth
+        event.note = note
         // 画面で畳まれるステップは見出しを持たせず控えも進めない(持たせると見出しごと消え、次の行にも付かない)
-        if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status) {
+        if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status),
+           !StepLogLayout.hiddenOutsideSections(section: currentSection, status: status.eventStatus.status, note: note) {
             let sectionKey = "\(currentSceneIndex.map(String.init) ?? "-"):\(currentSection ?? "")"
             event.startsSection = sectionKey != _lastSectionKey ? true : nil
             _lastSectionKey = sectionKey

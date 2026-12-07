@@ -8,7 +8,8 @@ import FTCore
 
 final class DescribeCommandRuntimeTests: XCTestCase {
 
-    fileprivate func run(shared: [FTDescribeCommands] = [], _ body: @escaping () -> Void) -> [DSLStepRecord] {
+    /// inAction = false: scene の本体(condition / action / expectation の外)で body を呼ぶ
+    fileprivate func run(shared: [FTDescribeCommands] = [], inAction: Bool = true, _ body: @escaping () -> Void) -> [DSLStepRecord] {
         let core = FTDriveCore(driver: NoDeviceDriver(), platform: "ios", app: "com.example.app",
                                scenarioID: "T.S0010", scenarioTitle: "t",
                                delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: false,
@@ -18,8 +19,21 @@ final class DescribeCommandRuntimeTests: XCTestCase {
         core.sharedDescribeCommands = shared
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
-        scenario { scene(1, "s") { action { body() } } }
+        scenario { scene(1, "s") { if inAction { action { body() } } else { body() } } }
         return core.finalRecord.scenes.flatMap(\.steps)
+    }
+
+    /// condition / action / expectation の外は `//` のコメントも describeCommand の説明も使わず、コマンドの形で出す(ユーザー決定)
+    func testOutsideTheSectionsStepsAreShownAsCommands() {
+        let line = #line + 3
+        let table = FTDescribeCommands(file: #filePath, byLine: [line: "// のコメント"])
+        let steps = run(shared: [table], inAction: false) {
+            "a".thisIs("a")
+            describeCommand("実行時の説明"); "b".thisIs("b")
+            describeCommand("後にステップが無い")
+        }
+        XCTAssertEqual(steps.map(\.comment), [nil, nil])
+        XCTAssertEqual(steps.map(\.command), ["thisIs", "thisIs"], "説明だけの行も出さない")
     }
 
     func testDescribeCommandBecomesTheNextStepsDisplayAndWinsOverTheSharedTable() {
@@ -102,9 +116,10 @@ extension DescribeCommandRuntimeTests {
 
 extension DescribeCommandRuntimeTests {
     /// 同じファイルにクラスの表と @DescribeCommands の表がある: クラスの表に無い行の深さは共有の表から引く
+    /// (記録の段は表示の段 = 前に出した祖先の数で詰める(DR-281)ので、表の 1・2 が見えるように浅い行を前に置く)
     func testDepthFallsBackToTheSharedTableForTheSameFile() {
-        let line = #line + 11
-        let classTable = FTDescribeCommands(file: #filePath, byLine: [1: "x"], depthByLine: [2: 1])
+        let line = #line + 13
+        let classTable = FTDescribeCommands(file: #filePath, byLine: [1: "x"], depthByLine: [2: 1, line - 1: 1])
         let shared = FTDescribeCommands(file: #filePath, byLine: [:], depthByLine: [line: 2])
         let core = FTDriveCore(driver: NoDeviceDriver(), platform: "ios", app: "com.example.app",
                                scenarioID: "T.S0010", scenarioTitle: "t", delegate: nil, healingEnabled: false,
@@ -114,8 +129,50 @@ extension DescribeCommandRuntimeTests {
         core.sharedDescribeCommands = [shared]
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
-        scenario { scene(1, "s") { action { "a".thisIs("a") } } }
-        XCTAssertEqual(core.finalRecord.scenes.flatMap(\.steps).map(\.depth), [2])
+        scenario { scene(1, "s") { action { "z".thisIs("z")
+            "b".thisIs("b")
+            "a".thisIs("a") } } }
+        XCTAssertEqual(core.finalRecord.scenes.flatMap(\.steps).map(\.depth), [0, 1, 2], "最後の行の 2 は共有の表から")
+    }
+
+    /// 表示の段は記録の時に1回だけ詰める(DR-281): 節の先頭のループの各周は同じ段に並び、2段以上飛ぶ段は直前の祖先 + 1 まで。
+    /// 記録(レポート)とイベント(実行ログ・拡張)が同じ値を持つ = 描き手ごとに詰め直さない
+    func testDisplayDepthIsDecidedOnceForTheRecordAndTheEvent() {
+        let loopLine = #line + 14
+        let table = FTDescribeCommands(file: #filePath, byLine: [:],
+                                       depthByLine: [loopLine: 1, loopLine + 2: 0, loopLine + 3: 3])
+        let events = LockedValue<[ScenarioEvent]>([])
+        let core = FTDriveCore(driver: NoDeviceDriver(), platform: "ios", app: "com.example.app",
+                               scenarioID: "T.S0010", scenarioTitle: "t", delegate: nil, healingEnabled: false,
+                               tunables: RunTunables(), dryRun: false, fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                   .appendingPathComponent("ft-depth-\(UUID().uuidString).json"),
+                               emit: { event in if event.kind == "step" { events.withLock { $0.append(event) } } })
+        core.sharedDescribeCommands = [table]
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+        scenario { scene(1, "s") { action {
+            for name in ["x", "y", "z"] {
+                name.thisIs(name)
+            }
+            "a".thisIs("a")
+            "b".thisIs("b")
+        } } }
+        let recorded = core.finalRecord.scenes.flatMap(\.steps).map(\.depth)
+        XCTAssertEqual(recorded, [0, 0, 0, 0, 1], "ループの各周は段 0 に並び、段 3 は直前の段 0 の子(1)")
+        XCTAssertEqual(events.value.map { $0.depth ?? 0 }, recorded)
+    }
+
+    /// 節の外の出さないステップ(成功)は表示の段の祖先にしない = 後ろの失敗は見えない親の子に下がらない
+    func testHiddenStepsOutsideTheSectionsAreNotDepthAncestors() {
+        let base = #line
+        let table = FTDescribeCommands(file: #filePath, byLine: [:], depthByLine: [base + 6: 1, base + 7: 2])
+        var core: FTDriveCore?
+        let steps = run(shared: [table], inAction: false) {
+            core = FTRuntime.requireCore(command: "test")
+            "a".thisIs("a")
+            core?.recordStep(description: "tap", status: .failed("x"), file: "\(#filePath)", line: base + 7, command: "tap")
+        }
+        XCTAssertEqual(steps.map(\.depth), [0, 0], "\(rows(steps))")
     }
 
     /// verify の前の予約は中の最初のステップに当てず1行で出す(procedure と同じ)
@@ -539,22 +596,24 @@ extension DescribeCommandRuntimeTests {
         steps.map { "\($0.command ?? ""):\($0.comment ?? "-"):\($0.continuesLine ? "c" : "h")" }
     }
 
-    /// 注記つきで成功したステップは畳まない: 範囲の途中はコマンドの形(注記は説明の括弧にある)・表示の行はコメントに括弧書きで添える
+    /// 注記つきで成功したステップは畳まない: 範囲の途中はコマンドの形(注記は note 欄)・表示の行はコメントの行にする(注記は連結しない = DR-283)
     func testANotedStepInsideARangeIsNotFolded() {
         let first = #line + 5
         let table = rangeTable(first, 2, comment: "戻って確かめる")
         var core: FTDriveCore?
         let steps = run(shared: [table]) {
             core = FTRuntime.requireCore(command: "test")
-            core?.recordStep(description: "back(the screen did not go back)", status: .passed, file: "\(#filePath)", line: first,
+            core?.recordStep(description: "back", status: .passed, file: "\(#filePath)", line: first,
                              command: "back", shownNote: "the screen did not go back")
-            core?.recordStep(description: "tap(settled late)", status: .passed, file: "\(#filePath)", line: first + 1,
+            core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: first + 1,
                              command: "tap", shownNote: "settled late")
         }
         XCTAssertNil(steps.first?.comment, "途中の注記つきはコマンドの形: \(rows(steps))")
         XCTAssertEqual(steps.first?.continuesLine, false)
-        XCTAssertEqual(steps.last?.comment, "戻って確かめる(settled late)", "\(rows(steps))")
+        XCTAssertEqual(steps.last?.comment, "戻って確かめる", "注記はコメントに連結しない: \(rows(steps))")
         XCTAssertEqual(steps.last?.continuesLine, false)
+        XCTAssertEqual(steps.map(\.note), ["the screen did not go back", "settled late"])
+        XCTAssertEqual(steps.map(\.description), ["back", "tap"], "注記は説明に連結しない")
         XCTAssertNotNil(core)
     }
 
@@ -578,7 +637,7 @@ extension DescribeCommandRuntimeTests {
         let steps = run {
             procedure("ホームへ戻す") {
                 let core = FTRuntime.requireCore(command: "test")
-                core.recordStep(description: "back(the screen did not go back)", status: .passed, file: "\(#filePath)", line: #line,
+                core.recordStep(description: "back", status: .passed, file: "\(#filePath)", line: #line,
                                 command: "back", shownNote: "the screen did not go back")
             }
         }
@@ -601,6 +660,21 @@ extension DescribeCommandRuntimeTests {
         XCTAssertEqual(steps.filter { $0.comment == "合計を確かめる" }.count, 1, "\(rows(steps))")
         XCTAssertNil(steps.last?.comment)
         XCTAssertNotNil(core)
+    }
+
+    /// 節の外で procedure の中が失敗しても、呼んだ行の範囲を開かない(節の外はコメントを使わない)
+    func testAFailureInsideAProcedureOutsideTheSectionsOpensNoRange() {
+        let first = #line + 6
+        let table = FTDescribeCommands(file: #filePath, byLine: [first: "手順をやり直す", first + 3: "手順をやり直す"],
+                                       rangeByLine: [first: first, first + 3: first], displayByRange: [first: first + 3])
+        var core: FTDriveCore?
+        let steps = run(shared: [table], inAction: false) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("p", file: "\(#filePath)", line: first, closesInside: true) {
+                core?.recordStep(description: "tap", status: .failed("not found"), file: "\(#filePath)", line: 1, command: "tap")
+            }
+        }
+        XCTAssertFalse(steps.contains { $0.comment == "手順をやり直す" }, "\(rows(steps))")
     }
 
     /// 範囲の中の procedure が失敗したら、範囲は出したことにする = 後の表示の行のスキップで範囲のコメントを「走らなかった」と出し直さない
@@ -900,7 +974,7 @@ extension DescribeCommandRuntimeTests {
 }
 
 /// デバイスに触れるコマンドを呼ばないテスト用(thisIs 系・describeCommand・procedure だけを使う)
-private final class NoDeviceDriver: AppDriver {
+final class NoDeviceDriver: AppDriver {
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "stub", osVersion: "-", sessionBundleID: nil)
     }

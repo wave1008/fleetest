@@ -182,7 +182,8 @@ function failedStepRow(step) {
   tr.append(
     tdNum(String(step.index)),
     // 画面はソースコメントがあればそれだけを出す(コマンドは結果 JSON に残る。stepDisplayText.ts と同じ規則)
-    td(step.comment || step.description),
+    // 注記(記録の `note`。DR-283)は括弧で後ろに付ける(stepDisplayText.ts の withStepNote と同じ形)
+    td((step.comment || step.description) + (step.note ? `(${step.note})` : '')),
     td(step.section || '–'),
     td(step.command || '–'),
     td(step.failureKind || '–'),

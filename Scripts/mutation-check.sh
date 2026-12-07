@@ -41,7 +41,7 @@
 # 変異を当てたファイルは同期の後に ssh の stdin で向こうへ書く(アンカーの1回出現の確認は手元の本線のファイルで行う)。
 # 加えるのは **変異の数が手元の枠(MUT_JOBS)を超えるときだけ**。次の機械はその回は外し、理由を1行出す: 届かない /
 # `swift --version` の1行目が手元と違う(結果が割れうる)/ `~/.fleetest/dispatch.lock` がある(その機で run 中)・取れない
-# (使う間はこのプロセスが握る = `fleetest remote lock`。DR-280)/
+# (使う間はこのプロセスが握る = `fleetest remote lock`。DR-280。手元も握り、取れなければ止める)/
 # 作業場に `.build` が無い(初回のコールドビルドは数分かかり、少ない変異ではかえって遅い。`--warm-remotes` で先に温める)。
 # swift の実行は `ssh -tt`(手元が切れたら向こうへ HUP が届く)+ `zsh -lc`(ログインシェルの PATH)。結果の表に作業場(local / 機械名)を出す。
 #
@@ -385,6 +385,16 @@ if os.environ.get("MUT_ALLOW_DURING_RUN") != "1":
                  " if you know the two will not compete for the same devices.")
 
 jobs = int(os.environ.get("MUT_JOBS", "4"))
+
+# **手元の dispatch.lock も握る**(DR-280。手元の作業場は必ず使うので、取れなければ外すのでなく止める)。
+# 上のデバイス実行の確認は始める時点だけ = 途中から始まった run と CPU を取り合うのを止めるのはこのロック。
+# 親が手元を握っている(`FT_DISPATCH_LOCK_HELD=local`。regress.py の段1)ときは取りも外しもしない
+if os.environ.get("FT_DISPATCH_LOCK_HELD") != "local":
+    r = sh([os.path.join(repo, ".build", "debug", "fleetest"), "remote", "lock", "local", "--holder-pid", str(os.getpid())])
+    if r.returncode != 0:
+        last = (r.stdout + r.stderr).strip().splitlines()[-1:] or [f"exit {r.returncode}"]
+        sys.exit(f"this Mac's dispatch lock was not taken ({last[0]}). Wait for the run on this Mac to finish.")
+    held_locks.append("local")
 
 # worktree プールを確保(既存なら使い回す。--detach なのでブランチは汚さない)
 pool = []

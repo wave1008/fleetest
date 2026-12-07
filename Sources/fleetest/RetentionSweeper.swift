@@ -216,12 +216,19 @@ enum RetentionSweeper {
         return String(format: "%04d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    /// `scenario-<yyyyMMdd>-<HHmmss>-<SSS>-…`(ScenarioReportWriter の baseName)の日付部。
-    /// この形でなければ nil = 対象外
+    /// `scenario-<yyyyMMdd>-<HHmmss>-<SSS>-…`(ScenarioReportWriter の baseName)と、run の要約
+    /// `run-<yyyyMMdd>-<HHmmss>-<8桁の16進>.md`(`FTCore.RunSummaryReport.fileName`)の日付部。
+    /// どちらの形でもなければ nil = 対象外(`run-` は `.md` だけ。他の拡張子は要約ではない)
     static func reportDay(of fileName: String) -> String? {
-        guard fileName.range(of: "^scenario-[0-9]{8}-[0-9]{6}-[0-9]{3}-",
-                             options: .regularExpression) != nil else { return nil }
-        let start = fileName.index(fileName.startIndex, offsetBy: "scenario-".count)
+        let prefix: String
+        if fileName.range(of: "^scenario-[0-9]{8}-[0-9]{6}-[0-9]{3}-", options: .regularExpression) != nil {
+            prefix = "scenario-"
+        } else if fileName.range(of: "^run-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.md$", options: .regularExpression) != nil {
+            prefix = "run-"
+        } else {
+            return nil
+        }
+        let start = fileName.index(fileName.startIndex, offsetBy: prefix.count)
         return String(fileName[start..<fileName.index(start, offsetBy: 8)])
     }
 

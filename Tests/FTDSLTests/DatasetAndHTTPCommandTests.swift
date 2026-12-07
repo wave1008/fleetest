@@ -74,6 +74,7 @@ final class DatasetAndHTTPCommandTests: XCTestCase {
         core.redactAccountValues = true
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
+        core.currentSection = "action"  // condition / action / expectation の外の成功はレポートに出ない
 
         let password = account("[account1].password")
         XCTAssertEqual(password, "p@ss\"word")
@@ -131,6 +132,7 @@ final class DatasetAndHTTPCommandTests: XCTestCase {
         let core = makeCore()
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
+        core.currentSection = "action"  // condition / action / expectation の外の成功はレポートに出ない
         writeMemo("raw", "zz-raw-secret")      // 登録の前 = 生のままレコードへ入る
         SecretRedactor.shared.register("zz-raw-secret")
         var record = core.finalRecord

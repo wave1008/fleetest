@@ -280,7 +280,7 @@ final class ApiMonitorRunLogTests: XCTestCase {
         var body = stdoutLine(#"{"kind":"scenarioStarted","scenario":"S","title":"T"}"#)
         let count = 5_000
         for index in 1...count {
-            body += stdoutLine(#"{"kind":"step","index":\#(index),"description":"tap","status":"passed"}"#)
+            body += stdoutLine(#"{"kind":"step","index":\#(index),"section":"action","description":"tap","status":"passed"}"#)
         }
         body += textLine(stream: "stderr", "warn")
         try append(body, to: path)
@@ -314,9 +314,9 @@ final class ApiMonitorRunLogTests: XCTestCase {
     func testCarriesTheSourceOfEachStepLineIndexedIntoTheEventLines() throws {
         let path = newLogPath()
         try append(stdoutLine(#"{"kind":"scenarioStarted","scenario":"S","title":"T"}"#)
-                   + stdoutLine(#"{"kind":"step","index":1,"description":"tap","status":"passed","file":"scenarios/A.swift","line":12}"#)
-                   + stdoutLine(#"{"kind":"step","index":2,"description":"tap","status":"passed"}"#)
-                   + stdoutLine(#"{"kind":"step","index":3,"description":"exist","status":"passed","file":"scenarios/A.swift","line":14}"#),
+                   + stdoutLine(#"{"kind":"step","section":"action","index":1,"description":"tap","status":"passed","file":"scenarios/A.swift","line":12}"#)
+                   + stdoutLine(#"{"kind":"step","section":"action","index":2,"description":"tap","status":"passed"}"#)
+                   + stdoutLine(#"{"kind":"step","section":"action","index":3,"description":"exist","status":"passed","file":"scenarios/A.swift","line":14}"#),
                    to: path)
         let event = try XCTUnwrap(RunLogTailer().poll(records: [record(eventLog: path)], deviceIDsByKey: observed).first)
         let sources = try XCTUnwrap(event.sources)

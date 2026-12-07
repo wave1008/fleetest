@@ -62,11 +62,12 @@ public enum RunLogFormatter {
     public static func lines(for step: StepResult) -> [String] {
         if StepLineFolding.folds(continuesLine: step.continuesLine, status: step.status.eventStatus.status) { return [] }
         let text = step.comment ?? step.description
-        // index 0・synthetic = ステップ以外の情報行(修正提案・ユーザー print 等。番号を付けると実際のステップと番号が重なる)
+        // index 0・synthetic = ステップ以外の情報行(修正提案・ユーザー print 等。番号を付けると実際のステップと番号が重なる)。節を持たないが出す
         if step.index == 0 || step.synthetic, case .passed = step.status { return ["  \(text)"] }
+        if StepLogLayout.hiddenOutsideSections(section: step.section, status: step.status.eventStatus.status, note: step.note) { return [] }
         let (status, detail) = step.status.eventStatus
         return StepLogLayout.lines(indent: "  ", section: step.section, command: step.command,
-                                   startsSection: step.startsSection == true, depth: step.depth ?? 0, text: text,
+                                   startsSection: step.startsSection == true, depth: step.depth ?? 0, text: text, note: step.note,
                                    status: status, detail: detail)
     }
 }

@@ -154,6 +154,15 @@ final class RetentionCommandTests: XCTestCase {
         XCTAssertNil(RetentionSweeper.reportDay(of: "my-scenario-20260723-024446-308-x.md"))
     }
 
+    /// run の要約(`run-<yyyyMMdd>-<HHmmss>-<8桁>.md`)も同じ日単位で束ねる。形が違うものは対象外のまま
+    func testRunSummaryFileNameIsBoundToItsDay() {
+        XCTAssertEqual(RetentionSweeper.reportDay(of: "run-20260723-024446-0a1b2c3d.md"), "20260723")
+        XCTAssertNil(RetentionSweeper.reportDay(of: "run-20260723-024446-0a1b2c3d.png"))
+        XCTAssertNil(RetentionSweeper.reportDay(of: "run-20260723-024446-0a1b2c3.md"))
+        XCTAssertNil(RetentionSweeper.reportDay(of: "run-20260723-024446-ZZZZZZZZ.md"))
+        XCTAssertNil(RetentionSweeper.reportDay(of: "my-run-20260723-024446-0a1b2c3d.md"))
+    }
+
     /// `configured` は明示した欄だけ値・未設定は null で、**全キーを必ず出す**(拡張は null を
     /// 空欄 + プレースホルダにする)。`policy` 側は未設定も既定で埋めた実効値のまま
     func testConfiguredCarriesOnlyExplicitValuesAndNullsTheRest() throws {

@@ -326,7 +326,7 @@ extension TestClassMacro: ExtensionMacro {
         let coverage = DescribeCommandCollector.coverage(within: node, context: context)
         let byLine = coverage.commentByLine
         let depths = DescribeCommandCollector.depths(within: node, context: context)
-        guard !byLine.isEmpty || !depths.isEmpty || !coverage.rangeByLine.isEmpty,
+        guard !byLine.isEmpty || !depths.isEmpty || !coverage.rangeByLine.isEmpty || !coverage.ifChains.isEmpty,
               let file = context.location(of: anchor, at: .afterLeadingTrivia, filePathMode: .filePath)?.file
         else { return nil }
         let entries = byLine.sorted { $0.key < $1.key }
@@ -339,11 +339,22 @@ extension TestClassMacro: ExtensionMacro {
         }
         let rangeArgs = table("rangeByLine", coverage.rangeByLine) + table("displayByRange", coverage.displayByRange)
             + table("parentByRange", coverage.parentByRange) + table("endByRange", coverage.endByRange)
-            + (coverage.rangeByLine.isEmpty ? "" : table("functionSpans", coverage.functionSpans))
+            + (coverage.rangeByLine.isEmpty && coverage.ifChains.isEmpty ? "" : table("functionSpans", coverage.functionSpans))
             + (coverage.dynamicRanges.isEmpty ? "" : ", dynamicRanges: [" + coverage.dynamicRanges.sorted().map(String.init).joined(separator: ", ") + "]")
             + (coverage.chainTailByLine.isEmpty ? "" : ", chainTailByLine: [" + coverage.chainTailByLine.sorted { $0.key < $1.key }
                 .map { "\($0.key): \(literalString($0.value))" }.joined(separator: ", ") + "]")
+            + (coverage.ifChains.isEmpty ? "" : ", ifChains: [" + coverage.ifChains.map(ifChainLiteral).joined(separator: ", ") + "]")
         return "FTDSL.FTDescribeCommands(file: \(file.trimmedDescription), byLine: [\(entries.isEmpty ? ":" : entries)]\(depthArg)\(rangeArgs))"
+    }
+
+    /// `FTDSL.FTIfChain(...)` の式(if 文の見出しの表。DR-284)
+    static func ifChainLiteral(_ chain: DescribeCommandCollector.IfChain) -> String {
+        let branches = chain.branches.map {
+            "FTDSL.FTIfBranch(condition: \(literalString($0.condition)), start: \($0.start), end: \($0.end), hasCommands: \($0.hasCommands), surelyRecords: \($0.surelyRecords), containsLoop: \($0.containsLoop))"
+        }.joined(separator: ", ")
+        let comment = chain.comment.map { ", comment: \(literalString($0))" } ?? ""
+        return "FTDSL.FTIfChain(line: \(chain.line), end: \(chain.end), scopeStart: \(chain.scopeStart), scopeEnd: \(chain.scopeEnd)\(comment), "
+            + "hasFinalElse: \(chain.hasFinalElse), branches: [\(branches)])"
     }
 
     /// Swift 文字列リテラルとしてエスケープする(日本語はそのまま)

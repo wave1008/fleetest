@@ -1,6 +1,6 @@
 // StepExecutor+ScrollSearchAbsence.swift
 // 探索の失敗文の「同じ軸に容器が複数」の案内・notExist(scroll:) の「確かめていない」文・軸に合う候補の列挙
-// (StepExecutor+ScrollSearch.swift から分けた = 行数の上限)
+// (StepExecutor+ScrollSearch.swift から分けた = 行数の上限)。`scrollSearchFailureMessage` もここ
 
 import Foundation
 
@@ -48,7 +48,7 @@ extension StepExecutor {
         let lead = " — the search did not cover the content, so the element may still be there; nothing here shows it is absent"
         switch kind {
         case .screenResized, .otherScrollAreas:
-            message += lead
+            message = FailureTextLayout.addingToFact(lead, to: message)
         }
         return message
     }
@@ -106,6 +106,11 @@ extension StepExecutor {
     /// 同じ軸に動かせる容器が複数あるときの案内。先頭の候補を決め打ちせず、送った容器と候補を並べる。
     /// 「端まで送った容器自身」の前提は容器が複数の画面では外れる = 送ったのは対象の居ない容器かもしれない。1つ以下なら nil(従来の案内)
     static func multiAreaHint(_ result: ScrollSearchResult?, takesScrollFrame: Bool, withScrollBlock: String) -> String? {
+        multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock).map { $0.fact + $0.remedy }
+    }
+
+    /// 事実(1行目へ)と対処(次の行)に分けた形。失敗文はこちらを使う(DR-283)
+    static func multiAreaHintParts(_ result: ScrollSearchResult?, takesScrollFrame: Bool, withScrollBlock: String) -> (fact: String, remedy: String)? {
         let areas = result?.sameAxisAreas ?? 0
         // 前面のモーダルが申告された木では言わない: 数えた容器はモーダルの中の枠で、対象は裏に居る(名指して送っても届かない。閉じる案内が呼び手の文にある)
         guard areas > 1, result?.coverHint == nil else { return nil }
@@ -115,9 +120,9 @@ extension StepExecutor {
         let named = names.isEmpty ? " (none of them has an id or label to name)" : " (declared: \(names)\(candidates.count > 4 ? ", …" : ""))"
         // 1度も動かなかった探索は「1つだけ動いた」と言わない(同じ文の「nothing moved at all」と矛盾する)
         let moved = result?.contentEverMoved == true ? "the swipes moved only one of them" : "no swipe moved any of them"
-        return " \(areas) scroll areas on screen move this way and \(moved).\(swept)"
-            + " The element may be in another one — name the area that holds it with "
-            + (takesScrollFrame ? "scrollFrame:" : "\(withScrollBlock)(scrollFrame: …) { }") + named + "."
+        return (" \(areas) scroll areas on screen move this way and \(moved).\(swept)",
+                FailureTextLayout.remedyLine("The element may be in another one — name the area that holds it with "
+                    + (takesScrollFrame ? "scrollFrame:" : "\(withScrollBlock)(scrollFrame: …) { }") + named + "."))
     }
 
     /// 縦の探索が「見つからない」で終わったとき、対象は縦の一覧に居ず横の棚の画面外かもしれないことを添える(探索しない失敗文の
@@ -126,6 +131,38 @@ extension StepExecutor {
         guard headline == ScrollSearchVerdict.notFoundHeadline, !targetStayedCovered, let result, !result.horizontalShelves.isEmpty,
               result.searchedVertically, result.coverHint == nil, result.startedOnScrim == nil,
               result.appLeftForeground == nil, !result.scrollFrameOtherAxis else { return "" }
-        return " " + shelfHintSentence(result.horizontalShelves) + "."
+        return FailureTextLayout.remedyLine(shelfHintSentence(result.horizontalShelves) + ".")
     }
+
+    /// 探索の失敗文。覆いの下に潜ったまま見つかった対象があれば、その事実を足す(画面に無いとは読ませない)。
+    /// 末尾に回ごとの事実(`scrollSearchTrace`)を添える(探索が見つけられなかった理由を測る口。多いときは `boundedTrace` で round 0 と後ろだけ)
+    /// `headlineOverride` = 呼び手が文頭を決めるとき(notExist の「確かめていない」)。覆い・画面外の形の文頭より優先する
+    func scrollSearchFailureMessage(_ step: FlowStep, _ result: ScrollSearchResult, headlineOverride: String? = nil) -> String {
+        // **最後の周で木に居て中心が画面の外だった対象は「見つからない」と言わない**(E2EY-RN の横向き・大きい文字の A13: `#row_q_04` は
+        // 0,389 874x56 で画面 402 の下端に 13pt だけかかり、送れない画面なのに「element not found」と言った)。覆いの下の形は下の文が言う
+        let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
+        // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている)
+        let headline = headlineOverride ?? (scrollSearchBuriedCover != nil ? "element stayed covered"
+            : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : "element not brought onto the screen")
+        var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
+                                              headline: headline, targetStayedCovered: scrollSearchBuriedCover != nil)
+        // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
+        if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }
+        var coverRemedy = ""
+        if let cover = scrollSearchBuriedCover {
+            base = FailureTextLayout.addingToFact(" (the target was in the tree but under \(cover), which scrolling in this direction did not clear —"
+                + " nothing was touched)", to: base)
+            coverRemedy = FailureTextLayout.remedyLine("Close or collapse the cover, or scroll so that the target comes out from under it")
+        } else if let offscreen {
+            base = FailureTextLayout.addingToFact(" (the target was in the tree at \(Self.traceRectText(offscreen.frame)) with its centre outside the screen"
+                + " \(Self.traceRectText(offscreen.screen)) — nothing was touched)", to: base)
+        }
+        if !scrollSearchTrace.isEmpty {
+            base = FailureTextLayout.addingToFact(" [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]", to: base)
+        }
+        return base + coverRemedy
+    }
+
+    static let clipRecoveryVanishedClause = " (the target was in the tree with its centre on screen right before the drag that brings a"
+        + " clipped target fully onto the screen, and was missing from the tree read right after it)"
 }

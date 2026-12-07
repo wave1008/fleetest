@@ -319,7 +319,7 @@ struct RemoteRunDispatcher {
             collectJUnit(remotePath: remoteJUnitPath, localPath: localJUnitPath, layout: layout,
                         stamp: stamp, project: project.name, localRoot: Self.packageRoot(of: project).path)
         }
-        let transferredScenarioPaths = collectArtifacts(project: project, layout: layout, stamp: stamp)
+        let (transferredScenarioPaths, transferredRunJSONPaths) = collectArtifacts(project: project, layout: layout, stamp: stamp)
         // 今回の回収で転送された scenario JSON だけを読む。**読んだ結果は1回だけ作り**、
         // saveHostFacts/relinkCollectedReports/writeLastResults の3箇所へ共有する
         // (同じ全件走査(過去2か月分)を毎ディスパッチ2回行うと重い)
@@ -328,7 +328,7 @@ struct RemoteRunDispatcher {
         // relink より先に撃つ(relink が reportPath を書き換えると stamp がファイルから消え、
         // stamp 走査で machine を採れなくなる。実ディスパッチで machine 欠落を確認)
         saveHostFacts(project: project, overheadSeconds: overheadSeconds, session: session, texts: texts)
-        relinkCollectedReports(project: project, stamp: stamp, texts: texts)
+        relinkCollectedReports(project: project, stamp: stamp, texts: texts, runJSONPaths: transferredRunJSONPaths)
         // リモートで走った分の `--failed` 記録を手元へ書く。リモート側の
         // ScenarioHost.run() は手元の LastResultsStore を書けないので、回収した scenario JSON
         // (scenarioID/passed/profile)から直接書く
@@ -1275,7 +1275,7 @@ struct RemoteRunDispatcher {
         return output.split(whereSeparator: \.isNewline).map(String.init)
     }
 
-    /// 回収した reports/ 直下の .md / .failure.json に残るリモートの隔離先パス(可視性検証の `[crop: …]` 等)を
+    /// 回収した reports/ 直下の .md / .failure.json に残るリモートの隔離先パス(リモートの絶対パスで書かれた参照)を
     /// 回収先へ直す。stamp を含むファイルだけ書き換える。失敗は黙って飛ばす(run の成否は変えない)。
     /// **読むのは今回転送されたファイルだけ**(`transferred`。reports/ 全体を読み直すと手元に溜まった 1 万件超を回収のたびに読む)
     private func relinkCollectedReportTexts(project: TestProject, stamp: String, transferred: [String]) {
@@ -1295,8 +1295,10 @@ struct RemoteRunDispatcher {
     /// **戻り値 = この回収で実際に転送された scenario JSON の相対パス**(rsync
     /// `--out-format=%n` の出力から拾う。一部だけ転送できた回もその分は返す。何も転送されなかったときは空配列 ——
     /// `collectedScenarioTexts` はこの一覧しか読まないので、そのときは何も読めない)
+    /// 転送された run.json の相対パスも併せて返す(記録の無い run の要約のパスを向け直すため)
     @discardableResult
-    private func collectArtifacts(project: TestProject, layout: RemoteLayout, stamp: String) -> [String] {
+    private func collectArtifacts(project: TestProject, layout: RemoteLayout, stamp: String)
+        -> (scenarioJSONs: [String], runJSONs: [String]) {
         let localResults = project.rootURL.appendingPathComponent("results")
         try? FileManager.default.createDirectory(at: localResults, withIntermediateDirectories: true)
         let localProjectsDir = project.rootURL.deletingLastPathComponent().path
@@ -1310,11 +1312,11 @@ struct RemoteRunDispatcher {
         } catch {
             log("warning: could not list the run directories on \(host.sshTarget) (\(describe(error)))"
                 + " — recordings and run logs are left there (`fleetest remote clean` removes them later)")
-            return []
+            return ([], [])
         }
         guard !runDirs.isEmpty else {
             log("note: the remote produced no recordings or run logs")
-            return []
+            return ([], [])
         }
         let listFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("fleetest-collect-\(stamp)-\(UUID().uuidString).txt")
@@ -1323,7 +1325,7 @@ struct RemoteRunDispatcher {
             try (runDirs.joined(separator: "\n") + "\n").write(to: listFile, atomically: true, encoding: .utf8)
         } catch {
             log("warning: could not write the list of run directories to collect (\(describe(error)))")
-            return []
+            return ([], [])
         }
         let args = ["rsync"] + RemoteArtifactCollection.resultsRsyncArgs(
             project: project.name, layout: layout, sshTarget: host.sshTarget,
@@ -1336,7 +1338,8 @@ struct RemoteRunDispatcher {
         // 全員が読める)。回収に失敗したまま消すと唯一の証拠を失うので、失敗時は残す
         if collected { deleteRemoteRecordings(project: project, layout: layout, runDirs: runDirs) }
         // 一部だけ転送できた回も、転送できた分は読む(collectRsyncCapturingOutput が出力を返す)
-        return RemoteArtifactCollection.transferredScenarioJSONPaths(rsyncOutput: output)
+        return (RemoteArtifactCollection.transferredScenarioJSONPaths(rsyncOutput: output),
+                RemoteArtifactCollection.transferredRunJSONPaths(rsyncOutput: output))
     }
 
     /// 回収した results の `reportPath` を、回収先(ローカルの `TestProjects/<project>/reports/`)へ
@@ -1345,7 +1348,7 @@ struct RemoteRunDispatcher {
     /// `RemoteReportLink`)。`texts` は `collectedScenarioTexts` の結果を呼び出し側と共有したもの
     /// (同じ走査を2回行わない)。失敗は warn のみ(run の成否は変えない)
     private func relinkCollectedReports(project: TestProject, stamp: String,
-                                        texts: [(url: URL, text: String)]) {
+                                        texts: [(url: URL, text: String)], runJSONPaths: [String]) {
         let reportsFromRepoRoot = "\(RemoteLayout.projectsDirName)/\(project.name)/reports"
         var relinked = 0
         for (url, text) in texts {
@@ -1355,6 +1358,20 @@ struct RemoteRunDispatcher {
                     projectReportsPathFromRepoRoot: reportsFromRepoRoot) else { continue }
             let rewrittenText = text.replacingOccurrences(of: recorded, with: rewritten)
             if (try? rewrittenText.write(to: url, atomically: true, encoding: .utf8)) != nil { relinked += 1 }
+        }
+        // run の要約(run.json の `summaryPath`。DR-282)も隔離先を指すので同じ規則で向け直す。run.json は scenarios/ の1つ上
+        // 転送された run.json も足す(記録が1本も無い run の要約は scenario JSON から引けない)
+        let localResults = project.rootURL.appendingPathComponent("results")
+        let runJSONs = Set(texts.map { $0.url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("run.json") }
+                           + runJSONPaths.map { localResults.appendingPathComponent($0) })
+        for url in runJSONs {
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  let recorded = Self.recordedField(in: text, key: "summaryPath"),
+                  let rewritten = RemoteReportLink.rewrittenReportPath(
+                    recorded: recorded, stamp: stamp,
+                    projectReportsPathFromRepoRoot: reportsFromRepoRoot) else { continue }
+            if (try? text.replacingOccurrences(of: recorded, with: rewritten)
+                .write(to: url, atomically: true, encoding: .utf8)) != nil { relinked += 1 }
         }
         if relinked > 0 { log("==> relinked \(relinked) report path(s) to the collected copies") }
     }

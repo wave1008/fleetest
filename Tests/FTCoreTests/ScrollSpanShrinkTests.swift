@@ -224,7 +224,7 @@ final class ScrollSpanShrinkTests: XCTestCase {
                                                                   keyboardFrame: keyboard)
         let message = StepExecutor.scrollNotFoundMessage(step, stuckUnderKeyboard, defaultMaxSwipes: 8)
         XCTAssertTrue(message.contains("the soft keyboard covers (0,509 390x335)"), message)
-        XCTAssertTrue(message.contains("pass scrollFrame or close the keyboard"), message)
+        XCTAssertTrue(message.contains("Pass scrollFrame or close the keyboard"), message)
 
         let reachedEnd = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
                                                           viaXCUITest: false, hintJumps: 0,

@@ -110,7 +110,7 @@ class 実行ログにステップのコメントが出ること {
                     結果が空であることを確かめる()
                 }
             }
-            scene(3, "ブロックの中(if・for・ifCanSelect)のステップは1段ずつ字下げして出る。procedure は呼んだ行の深さで出る。withScrollDown の中は下げない。別々に出す文の間は空行で区切る") {
+            scene(3, "ブロックの中(if・ifCanSelect)のステップは1段ずつ字下げして出る。ループ(for)の中は下げない。procedure は呼んだ行の深さで出る。withScrollDown の中は下げない。別々に出す文の間は空行で区切る") {
                 action {
                     // 「許可」ボタンがあれば
                     ifCanSelect("#btn_allow") {
@@ -118,7 +118,7 @@ class 実行ログにステップのコメントが出ること {
                         tap("#btn_allow")
 
                         for _ in 0..<1 {
-                            // 結果を戻す(2段)
+                            // 結果を戻す(for の中は下げない = 1段のまま)
                             tap("#btn_selector_reset")
                         }
                     }
@@ -179,6 +179,207 @@ class 実行ログにステップのコメントが出ること {
                 }.expectation {
                     // 結果が空であること
                     select("#txt_selector_result").textIs("result=-")
+                }.action {
+                    // ホームへ戻る
+                    tap("#tab_home")
+                }
+            }
+        }
+    }
+
+    @Test("分岐の見出しの行: Swift の if / else if / else(真・偽・else の無い偽)と ifCanSelect.ifElse(成立・不成立)")
+    func S0040() {
+        scenario {
+            scene(1, "準備") {
+                condition {
+                    // アプリを起動する
+                    launchApp()
+                    // セレクタ画面を開く
+                    tap("#nav_selector")
+                }.expectation {
+                    exist("#txt_selector_result")
+                }
+            }
+            scene(2, "直前のコメントがある if が真: 「「許可」があれば → true」の見出しの下に、中のステップが1段下がって出る") {
+                action {
+                    let present = true
+                    // 「許可」があれば
+                    if present {
+                        // 「許可」をタップする
+                        tap("#btn_allow")
+                    }
+                }.expectation {
+                    // 結果が allow になること
+                    select("#txt_selector_result").textIs("result=allow")
+                }
+            }
+            scene(3, "コメントの無い if / else: 偽なので else が走り、見出しは「if present → false / else」。条件のソースで出る") {
+                action {
+                    let present = false
+                    if present {
+                        tap("#btn_allow")
+                    } else {
+                        tap("#btn_selector_reset")
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=-")
+                }
+            }
+            scene(4, "else if の枝が走る: 見出しは「if first → false / else if second → true」。つないだ expectation の中の if にも見出しが出る") {
+                action {
+                    let first = false
+                    let second = true
+                    if first {
+                        tap("#btn_selector_reset")
+                    } else if second {
+                        tap("#btn_allow")
+                    } else {
+                        tap("#btn_selector_reset")
+                    }
+                }.expectation {
+                    // 結果を確かめるなら
+                    if Bool("true") == true {
+                        select("#txt_selector_result").textIs("result=allow")
+                    }
+                }
+            }
+            scene(5, "else の無い if が偽: 中のステップが無いので、後ろのステップの直前に「if present → false」の見出しだけが出る") {
+                action {
+                    let present = false
+                    tap("#btn_selector_reset")
+                    if present {
+                        tap("#btn_allow")
+                    }
+                    tap("#btn_selector_reset")
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=-")
+                }
+            }
+            scene(6, "ifCanSelect が成立: コメントがあれば「許可があれば押す → true」の1行で、中のステップは1段下") {
+                action {
+                    // 許可があれば押す
+                    ifCanSelect("#btn_allow") {
+                        tap("#btn_allow")
+                    }.ifElse {
+                        tap("#btn_selector_reset")
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=allow")
+                }
+            }
+            scene(7, "ifCanSelect が不成立: コメントが無ければ「ifCanSelect \"#btn_none\" → false」の1行(⚠️ と理由は付かない)で、ifElse の中が1段下") {
+                action {
+                    ifCanSelect("#btn_none", waitSeconds: 1) {
+                        tap("#btn_none")
+                    }.ifElse {
+                        tap("#btn_selector_reset")
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=-")
+                }
+            }
+            scene(8, "ifCanSelect が不成立でコメントがある: 「無いボタンがあれば押す → false」の1行(⚠️ と理由は付かない)で、ifElse の中が1段下") {
+                action {
+                    // 無いボタンがあれば押す
+                    ifCanSelect("#btn_none", waitSeconds: 1) {
+                        tap("#btn_none")
+                    }.ifElse {
+                        tap("#btn_allow")
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=allow")
+                }
+            }
+            scene(9, "入れ子: 外の if の見出しの下に ifCanSelect の見出しが1段、その中のステップと内側の if の見出しが2段で出る") {
+                action {
+                    let outer = true
+                    let inner = false
+                    // 結果を戻す
+                    tap("#btn_selector_reset")
+                    // 外の条件
+                    if outer {
+                        // 許可があれば押す
+                        ifCanSelect("#btn_allow") {
+                            tap("#btn_allow")
+                            if inner {
+                                tap("#btn_selector_reset")
+                            }
+                            // 内側の if の後のステップ
+                            tap("#btn_selector_reset")
+                        }
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=-")
+                }
+            }
+            scene(10, "入れ子: Swift の else の中の ifCanSelect が不成立で、その ifElse の中の Swift の if / else が走る。見出しが1段ずつ下がる") {
+                action {
+                    let flag = false
+                    // 結果を戻す
+                    tap("#btn_selector_reset")
+                    // フラグで分ける
+                    if flag {
+                        tap("#btn_selector_reset")
+                    } else {
+                        // 無いボタンがあれば押す
+                        ifCanSelect("#btn_none", waitSeconds: 1) {
+                            tap("#btn_none")
+                        }.ifElse {
+                            // 二つ目のフラグで分ける
+                            if !flag {
+                                // 許可をタップする
+                                tap("#btn_allow")
+                            } else {
+                                tap("#btn_selector_reset")
+                            }
+                        }
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=allow")
+                }
+            }
+            scene(11, "節・ifElse の最初の文の else の無い if が偽: 前のステップが無くても、後ろのステップの直前に「→ false」の見出しが出る") {
+                action {
+                    // 節の最初の if
+                    if Bool("false") == true {
+                        tap("#btn_allow")
+                    }
+                    // 結果を戻す
+                    tap("#btn_selector_reset")
+                    // 無いボタンがあれば押す
+                    ifCanSelect("#btn_none", waitSeconds: 1) {
+                        tap("#btn_none")
+                    }.ifElse {
+                        // ifElse の最初の if
+                        if Bool("false") == true {
+                            tap("#btn_selector_reset")
+                        }
+                        // 許可をタップする
+                        tap("#btn_allow")
+                    }
+                }.expectation {
+                    select("#txt_selector_result").textIs("result=allow")
+                }.action {
+                    // ホームへ戻る
+                    tap("#tab_home")
+                }
+            }
+            scene(12, "condition / action / expectation の外の if・ifCanSelect: 中のステップも含めて実行ログ・レポートに出ない") {
+                action {
+                    // セレクタ画面を開く
+                    tap("#nav_selector")
+                }
+                // 節の外の if
+                if Bool("true") == true {
+                    // 結果を戻す
+                    tap("#btn_selector_reset")
+                }
+                // 節の外で無いボタンがあれば押す
+                ifCanSelect("#btn_none", waitSeconds: 1) {
+                    tap("#btn_none")
+                }
+                expectation {
+                    exist("#txt_selector_result")
                 }.action {
                     // ホームへ戻る
                     tap("#tab_home")

@@ -15,6 +15,19 @@ selector when self-healing ran. On iOS (inapp-boost and xcuitest modes) the fail
 captures the whole screen, so an OS alert such as a permission request shows up in it even though
 it is not in the app's element list.
 
+## Run summary
+
+`TestProjects/<project>/reports/run-<yyyyMMdd>-<HHmmss>-<8 hex digits>.md` — one summary per run,
+written next to the scenario reports (in the report folder when all of a run's reports share
+one). It starts with the run's details (machine, profile, start and end in local time, counts) and
+warnings, then a table of the failed scenarios (scenario, device, phase, command, first line of the
+failure, link to the report; scenarios that never started because no device was available or the run was
+interrupted are listed here too), the not-applicable scenarios, records cancelled by a
+re-run, and the passed scenarios folded in a `<details>` list. Start here to read only what failed
+in a run. Its path is the `summaryPath` field of `run.json`, and `fleetest run` prints it as
+`→ run summary: <path>`. It is written in Japanese when any scenario's step descriptions or comments
+contain Japanese, and in English otherwise (the same rule as the scenario reports).
+
 ## Result JSON
 
 `results/runs/<YYYY-MM>/<runID>/` holds the machine-readable record: `run.json` for the

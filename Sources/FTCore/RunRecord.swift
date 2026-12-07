@@ -184,6 +184,7 @@ public struct RunMetaRecord: Codable, Sendable {
         case performanceMode, fmDead, fmDeadReason
         case guarded, guardSkipped, guardStaleFrame, effectiveSettings, setOverrides
         case interrupted, abortReason, slowWorkers, servicesWarnings, responseMeasurement, workerModes, variants
+        case summaryPath
     }
 
     public init(from decoder: Decoder) throws {
@@ -225,6 +226,7 @@ public struct RunMetaRecord: Codable, Sendable {
         responseMeasurement = try c.decodeIfPresent(ResponseMeasurementRunInfo.self, forKey: .responseMeasurement)
         workerModes = try c.decodeIfPresent([WorkerModeRecord].self, forKey: .workerModes)
         variants = try c.decodeIfPresent([String].self, forKey: .variants)
+        summaryPath = try c.decodeIfPresent(String.self, forKey: .summaryPath)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -266,6 +268,7 @@ public struct RunMetaRecord: Codable, Sendable {
         try c.encodeIfPresent(responseMeasurement, forKey: .responseMeasurement)
         try c.encodeIfPresent(workerModes, forKey: .workerModes)
         try c.encodeIfPresent(variants, forKey: .variants)
+        try c.encodeIfPresent(summaryPath, forKey: .summaryPath)
     }
 
     public var schemaVersion: Int
@@ -382,6 +385,9 @@ public struct RunMetaRecord: Codable, Sendable {
     public var workerModes: [WorkerModeRecord]?
     /// プロファイルが宣言したバリアントの名前(宣言の順)。`variants` の無い run は欄ごと省く(DR-75。`--failed` の ID の集約の母集団)
     public var variants: [String]?
+    /// run の要約 Markdown(`RunSummaryReport`)のパス。`reportPath` と同じ形(パッケージルート相対。外なら絶対)。
+    /// 書かなかった(書けなかった・古い記録)run は欄ごと省く。書いた後で run.json を書くので、欄がある = ファイルを書き終えた
+    public var summaryPath: String?
 
     public init(schemaVersion: Int = RunRecordSchema.current, runID: String, project: String,
                 profile: String?, host: String, toolchain: String? = nil, trigger: String, startedAt: String,
@@ -402,8 +408,10 @@ public struct RunMetaRecord: Codable, Sendable {
                 servicesWarnings: [String]? = nil,
                 responseMeasurement: ResponseMeasurementRunInfo? = nil,
                 workerModes: [WorkerModeRecord]? = nil,
-                variants: [String]? = nil) {
+                variants: [String]? = nil,
+                summaryPath: String? = nil) {
         self.variants = variants
+        self.summaryPath = summaryPath
         self.schemaVersion = schemaVersion
         self.runID = runID
         self.project = project
@@ -523,8 +531,7 @@ public struct FailedStepRecord: Codable, Sendable {
     public var section: String?
     public var description: String
     /// 利用者向けの画面に出す表示用のコメント(ScenarioEvent.comment)。ステップの直前(または行末)に書いたソースコメント・describeCommand・
-    /// procedure の名前(まとまりの中)・範囲が覆うコメント。**注記つきで成功したステップが範囲の最後・procedure の締めのときは、末尾に注記の括弧書き
-    /// 「(注記)」が付く**(description にも同じ注記が括弧で入る = 二重)。
+    /// procedure の名前(まとまりの中)・範囲が覆うコメント。注記は連結しない(`note`。DR-283)。
     /// **description はコマンドのまま**で、両方を記録する(調べるときはコマンド、利用者向けの画面はこちらを出す)。コメントの無いステップは nil(キーごと省く)
     public var comment: String?
     /// DSL のコマンド名(`tap` / `exist` …)。**description から切り出さずに運ぶ**
@@ -536,6 +543,8 @@ public struct FailedStepRecord: Codable, Sendable {
     /// このステップに付いた注記(`StepNote` の rawValue)。割り込みを閉じた・整定を打ち切った等、
     /// 失敗の読み解きに要る事実。注記が無ければ nil
     public var notes: [String]?
+    /// ステップの表示の注記(ScenarioEvent.note。例 `fell back to XCUITest`。DR-283)。description・comment には連結しない。無ければ省く
+    public var note: String?
     /// 判定の分かれ目の足跡(ScenarioEvent.trace)。無ければ nil = 測っていない
     public var trace: [StepTraceEntry]?
     public var detail: String?
@@ -548,9 +557,10 @@ public struct FailedStepRecord: Codable, Sendable {
 
     public init(index: Int, scene: Int? = nil, sceneTitle: String? = nil, section: String? = nil,
                 description: String, comment: String? = nil, command: String? = nil, failureKind: String? = nil,
-                notes: [String]? = nil, trace: [StepTraceEntry]? = nil,
+                notes: [String]? = nil, note: String? = nil, trace: [StepTraceEntry]? = nil,
                 detail: String? = nil, file: String? = nil,
                 line: Int? = nil, durationMs: Int? = nil, at: String? = nil) {
+        self.note = note
         self.index = index
         self.scene = scene
         self.sceneTitle = sceneTitle
@@ -583,6 +593,8 @@ public struct TimelineStepRecord: Codable, Sendable {
     public var comment: String?
     /// 同じソース行の続き(ScenarioEvent.continuesLine)。録画のステップ一覧は成功なら前の行に畳む。false は省く
     public var continuesLine: Bool?
+    /// ステップの表示の注記(ScenarioEvent.note。DR-283)。description・comment には連結しない。無ければ省く
+    public var note: String?
     /// ScenarioEvent.status をそのまま(passed/passedViaFallback/healed/failed/skipped/inconclusive)
     public var status: String
     /// ISO8601+ミリ秒(ScenarioEvent.at 由来)。取得できないステップでは nil
@@ -620,7 +632,7 @@ public struct TimelineStepRecord: Codable, Sendable {
     public var response: ResponseMeasurementRecord?
 
     public init(scene: Int? = nil, sceneTitle: String? = nil, section: String? = nil,
-                index: Int, description: String, comment: String? = nil, continuesLine: Bool? = nil,
+                index: Int, description: String, comment: String? = nil, continuesLine: Bool? = nil, note: String? = nil,
                 status: String, at: String? = nil, durationMs: Int? = nil,
                 snapshotMs: Int? = nil, actionMs: Int? = nil, waitMs: Int? = nil,
                 scheduleDelayMs: Int? = nil, cpuMs: Int? = nil, ioBlockedMs: Int? = nil,
@@ -638,6 +650,7 @@ public struct TimelineStepRecord: Codable, Sendable {
         self.description = description
         self.comment = comment
         self.continuesLine = continuesLine
+        self.note = note
         self.status = status
         self.at = at
         self.durationMs = durationMs
@@ -994,7 +1007,7 @@ public struct ScenarioRecordBuilder {
             scene: event.scene, sceneTitle: event.sceneTitle ?? event.scene.flatMap { sceneTitles[$0] },
             section: event.section,
             index: event.index ?? 0, description: event.description ?? "", comment: event.comment,
-            continuesLine: event.continuesLine, status: status, at: event.at, durationMs: event.durationMs,
+            continuesLine: event.continuesLine, note: event.note, status: status, at: event.at, durationMs: event.durationMs,
             snapshotMs: event.snapshotMs, actionMs: event.actionMs, waitMs: event.waitMs,
             scheduleDelayMs: event.scheduleDelayMs, cpuMs: event.cpuMs,
             ioBlockedMs: event.ioBlockedMs,
@@ -1039,7 +1052,7 @@ public struct ScenarioRecordBuilder {
                 sceneTitle: event.sceneTitle ?? event.scene.flatMap { sceneTitles[$0] },
                 section: event.section, description: event.description ?? "", comment: event.comment,
                 command: event.command, failureKind: event.failureKind,
-                notes: event.notes?.isEmpty == true ? nil : event.notes,
+                notes: event.notes?.isEmpty == true ? nil : event.notes, note: event.note,
                 trace: event.trace?.isEmpty == true ? nil : event.trace,
                 detail: event.detail, file: event.file, line: event.line,
                 durationMs: event.durationMs, at: event.at))

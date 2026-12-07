@@ -1131,7 +1131,7 @@ extension MCPServer {
 
     /// 失敗の行から `StepExecutor.defaultWaitHint` の対処文(「waitSeconds: を足せ」)を外す。無ければそのまま
     static func droppingDefaultWaitHint(_ line: String) -> String {
-        let opening = ". Without waitSeconds: this command looks for the element"
+        let opening = "\nWithout waitSeconds: this command looks for the element"
         let closing = "the element list below shows what is on the screen"   // defaultWaitHint の文の終わり(片方だけ変えない)
         guard let start = line.range(of: opening), let end = line.range(of: closing, range: start.upperBound..<line.endIndex)
         else { return line }

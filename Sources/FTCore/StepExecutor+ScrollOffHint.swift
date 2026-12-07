@@ -13,12 +13,12 @@ extension StepExecutor {
     private static func verticalScrollOffHint(_ step: FlowStep, in snapshot: SnapshotResponse) -> String {
         guard let container = TapTargetGeometry.primaryScrollContainer(in: snapshot.elements, screen: snapshot.screen),
               Self.contentOverflows(container, in: snapshot.elements) else { return "" }
-        let why = ". If it is off the screen or was hidden by scrolling (for example a bar that hides while the list scrolls),"
+        let why = "If it is off the screen or was hidden by scrolling (for example a bar that hides while the list scrolls),"
         if coveredTouchAcceptsScroll(step.action) {
-            return why + " add scroll: to this step (for example scroll: .down, or .up if it is above) so the list is scrolled until it appears"
+            return FailureTextLayout.remedyLine(why + " add scroll: to this step (for example scroll: .down, or .up if it is above) so the list is scrolled until it appears")
         }
         guard let action = step.action, interactsByTouch(action) else { return "" }
-        return why + " scroll the list before this step (scrollUp() or scrollDown()) until it appears — this command has no scroll: argument"
+        return FailureTextLayout.remedyLine(why + " scroll the list before this step (scrollUp() or scrollDown()) until it appears — this command has no scroll: argument")
     }
 
     /// 中身が左右の縁をまたぐ横の容器(縦の一覧の中の横の棚)があるときの案内。**対象がどの棚にあるかは言わない**
@@ -27,7 +27,7 @@ extension StepExecutor {
         guard coveredTouchAcceptsScroll(step.action) || (step.action.map(interactsByTouch) ?? false) else { return "" }
         let shelves = Self.horizontalOverflowingShelves(in: snapshot)
         guard !shelves.isEmpty else { return "" }
-        return ". " + shelfHintSentence(shelves)
+        return FailureTextLayout.remedyLine(shelfHintSentence(shelves))
     }
 
     /// 横の棚の案内の文(先頭の区切りなし)。縦の探索の失敗文(`scrollNotFoundMessage`)も同じ文を添える

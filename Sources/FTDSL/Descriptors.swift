@@ -128,11 +128,13 @@ public struct FTDescribeCommands: Sendable {
     public let functionSpans: [Int: Int]
     /// 1行でつないだ DSL のコマンドの行 → 最後に走るコマンドの名前(実行ログはその行を最後のコマンドで1行に出す。`DescribeCommandCollector.Coverage`)
     public let chainTailByLine: [Int: String]
+    /// Swift の if 文(else if / else の連なり)ごとの表(DR-284)。実行ログ・レポートの見出しの行を記録する材料。`DescribeCommandCollector.IfChain`
+    public let ifChains: [FTIfChain]
 
     public init(file: String, byLine: [Int: String], depthByLine: [Int: Int] = [:],
                 rangeByLine: [Int: Int] = [:], displayByRange: [Int: Int] = [:], parentByRange: [Int: Int] = [:],
                 endByRange: [Int: Int] = [:], functionSpans: [Int: Int] = [:], dynamicRanges: Set<Int> = [],
-                chainTailByLine: [Int: String] = [:]) {
+                chainTailByLine: [Int: String] = [:], ifChains: [FTIfChain] = []) {
         self.file = file
         self.byLine = byLine
         self.depthByLine = depthByLine
@@ -143,6 +145,47 @@ public struct FTDescribeCommands: Sendable {
         self.endByRange = endByRange
         self.functionSpans = functionSpans
         self.chainTailByLine = chainTailByLine
+        self.ifChains = ifChains
+    }
+}
+
+/// if 文の1つの枝(`else` は condition が空)。行はソースの行番号(ステップの `#line` と同じ数え方)
+public struct FTIfBranch: Sendable, Equatable {
+    public let condition: String
+    /// 本体の最初の文の行〜最後の文の最後の行
+    public let start: Int
+    public let end: Int
+    /// 本体に、ステップを記録する DSL のコマンドがある
+    public let hasCommands: Bool
+    /// 枝が走れば必ずステップが記録される(偽だった else の無い if の検出は全部の枝でこれが立つときだけ。マクロの `IfBranch.surelyRecords`)
+    public let surelyRecords: Bool
+    /// 本体にループがある(同じ枝の中で行が戻っても入り直しと見なさない)
+    public let containsLoop: Bool
+
+    public init(condition: String, start: Int, end: Int, hasCommands: Bool, surelyRecords: Bool? = nil, containsLoop: Bool = false) {
+        self.condition = condition; self.start = start; self.end = end; self.hasCommands = hasCommands
+        self.surelyRecords = surelyRecords ?? hasCommands; self.containsLoop = containsLoop
+    }
+}
+
+/// Swift の if 文(else if / else の連なり全体)。実行時は、どの枝の本体の行のステップが記録されたかで走った枝を決める
+public struct FTIfChain: Sendable, Equatable {
+    /// 最初の `if` の行(見出しの行の字下げ・出入りの控えの鍵)
+    public let line: Int
+    /// if 文全体の最後の行
+    public let end: Int
+    /// 囲む本体(節のクロージャを含む)の開き / 閉じの波括弧の行。偽だった if(中のステップが記録されない)は、この本体の中で if より後ろの
+    /// ステップが記録されたことで検出する(ブロックの途中へは飛び込めない = 後ろが走ったなら if を通った)
+    public let scopeStart: Int
+    public let scopeEnd: Int
+    /// if の直前のコメント(無ければ条件のソースで出す)
+    public let comment: String?
+    public let hasFinalElse: Bool
+    public let branches: [FTIfBranch]
+
+    public init(line: Int, end: Int, scopeStart: Int, scopeEnd: Int, comment: String? = nil, hasFinalElse: Bool, branches: [FTIfBranch]) {
+        self.line = line; self.end = end; self.scopeStart = scopeStart; self.scopeEnd = scopeEnd; self.comment = comment
+        self.hasFinalElse = hasFinalElse; self.branches = branches
     }
 }
 

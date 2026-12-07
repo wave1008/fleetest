@@ -160,6 +160,9 @@ extension StepExecutor {
                            phase: inout PhaseAccumulator) async throws -> ElementInfo? {
         guard let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
               let matches = LocatorResolver.candidates(locator, elements: snapshot.elements) else { return nil }
+        // 失敗の絵は呼び手の失敗文の要素(最初の一致)の切り抜き = 残りの一致の検証で上書きしない。見える代わりが見つかれば呼び手が通す
+        let cropBefore = visibilityFailureThisStep
+        defer { visibilityFailureThisStep = cropBefore }
         for other in matches where other.ref != element.ref {
             guard let text = expectedText(other) else { continue }
             let flip = try await occlusionFlip(
@@ -351,7 +354,7 @@ extension StepExecutor {
     }
 
     static let flutterDialogClause = " — the app is showing a dialog (its semantics report a dialog role) and the screen tree does not include what is"
-        + " behind it; if the target is behind it, close the dialog first — waiting will not bring back what is behind it"
+        + " behind it" + FailureTextLayout.remedyLine("If the target is behind it, close the dialog first — waiting will not bring back what is behind it")
 
     /// ロケータのスコープの最内の容器が木に在り、`modalScope` の枠の中にあるか。モーダルの外は木から外されているので、
     /// 木に残った容器はモーダルの中(か、その枠と同じ大きさの祖先)= 裏の対象は容器の中に入りえない。型名・ラベルでは決めない
@@ -683,7 +686,7 @@ extension StepExecutor {
                 } else if guardFrameStaleThisEval, Date() < deadline {
                     // 絵が木に追いついていない = まだ整定していない。判定を見送らずに待って撮り直す
                     // (締め切りまで古いままなら、ループの後で素通りする)
-                    lastOcclusion = nil
+                    lastOcclusion = nil; visibilityFailureThisStep = nil
                     staleUntilDeadline = (d.element, d.usedFallback)
                 } else {
                     resolvedElementThisStep = d.element
@@ -692,7 +695,7 @@ extension StepExecutor {
                     return .passed
                 }
             } else {
-                lastOcclusion = nil   // #5: 直近は未発見 → 過去の occlusion 失敗を無効化(消失時に stale を返さない)
+                lastOcclusion = nil; visibilityFailureThisStep = nil   // #5: 直近は未発見 → 過去の occlusion 失敗を無効化(消失時に stale を返さない)
                 primaryMisses += 1
                 // fallback(SystemUIDriver)の snapshot は SpringBoard の木1枚ぶん(約185ms)。
                 // inapp-boost モードはさらに springboard の再 session が乗る(xcuitest モードは
@@ -780,12 +783,13 @@ extension StepExecutor {
         let leftHint = reason ?? ""
         let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: reason == nil)
         return failed(.notFound, "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)"
-                       + leftHint
-                       + coverHint
                        + Self.truncationHint(lastSnapshot)
                        + Self.keyboardResizedHint(lastSnapshot)
                        + tapDiagnosisHint(lastSnapshot?.elements)
-                       + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true))
+                       + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
+                       // 対処の行を持つ案内は最後(DR-283)
+                       + leftHint
+                       + coverHint)
     }
 
     private func executeAssertTextComparison(
@@ -923,7 +927,7 @@ extension StepExecutor {
                         staleUntilDeadline = nil
                     } else if guardFrameStaleThisEval, Date() < deadline {
                         // 絵が木に追いついていない = まだ整定していない(exists と同契約)
-                        lastOcclusion = nil
+                        lastOcclusion = nil; visibilityFailureThisStep = nil
                         staleUntilDeadline = (element, fallback)
                     } else {
                         resolvedElementThisStep = element
@@ -932,10 +936,10 @@ extension StepExecutor {
                         return .passed
                     }
                 } else {
-                    lastOcclusion = nil   // 直近の観測はテキスト不一致 → 過去の occlusion 失敗は無効化
+                    lastOcclusion = nil; visibilityFailureThisStep = nil   // 直近の観測はテキスト不一致 → 過去の occlusion 失敗は無効化
                 }
             } else {
-                lastOcclusion = nil   // #5: 要素未発見 → 過去の occlusion 失敗を無効化(消失時に stale を返さない)
+                lastOcclusion = nil; visibilityFailureThisStep = nil   // #5: 要素未発見 → 過去の occlusion 失敗を無効化(消失時に stale を返さない)
             }
             if Date() >= deadline {   // 初回照会後にここで離脱(timeout==0 も含む)
                 // 失敗と決める前の延長の判定は `GuardDeadlineExtension.decide`(①撮り直し ②起動直後の門 ③ガード評価の所要。
@@ -1017,15 +1021,15 @@ extension StepExecutor {
                                                   assert: assert)
                       + Self.fieldValueHint(assert: assert, element: lastElement)
                       + coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen)
-                      + tapDiagnosisHint(lastSnapshot?.elements)
-                      + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true))
+                      + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
+                      + tapDiagnosisHint(lastSnapshot?.elements))
             : failed(.notFound, "element not found: \(step.locatorSummary)"
-                      + leftHint
-                      + coverHint
                       + Self.truncationHint(lastSnapshot)
                       + Self.keyboardResizedHint(lastSnapshot)
                       + tapDiagnosisHint(lastSnapshot?.elements)
-                      + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true))
+                      + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
+                      + leftHint
+                      + coverHint)
     }
 
     /// text 系の検証が、ラベルを持たず値だけを持つ入力欄に当たったときの事実(Android の入力欄は
@@ -1352,10 +1356,10 @@ extension StepExecutor {
         guard found else {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
             return failed(.notFound, "element not found: \(step.locatorSummary)"
-                           + coverHint
                            + Self.truncationHint(lastSnapshot)
                            + Self.keyboardResizedHint(lastSnapshot)
-                           + tapDiagnosisHint(lastSeenElements))
+                           + tapDiagnosisHint(lastSeenElements)
+                           + coverHint)
         }
         let subject = assert.hasPrefix("value") ? "value" : "text"
         if missingOnLastRead {
@@ -1455,9 +1459,10 @@ extension StepExecutor {
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
         return found
             ? .failed("the element is \(wantEnabled ? "disabled" : "enabled"): \(step.locatorSummary)")
-            : failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
+            : failed(.notFound, "element not found: \(step.locatorSummary)"
                       + Self.truncationHint(lastSnapshot)
-                      + Self.keyboardResizedHint(lastSnapshot))
+                      + Self.keyboardResizedHint(lastSnapshot)
+                      + coverHint)
     }
 
     /// キーボード開閉はアニメーションを伴うため単発チェックはフレークする → notExists と同じ
@@ -1633,9 +1638,10 @@ extension StepExecutor {
                                              classification: lastClassification, classifierError: classifierError,
                                              isAndroid: isAndroid)
                       + tapDiagnosisHint(lastSnapshot?.elements))
-            : failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
+            : failed(.notFound, "element not found: \(step.locatorSummary)"
                       + Self.truncationHint(lastSnapshot)
-                      + Self.keyboardResizedHint(lastSnapshot))
+                      + Self.keyboardResizedHint(lastSnapshot)
+                      + coverHint)
     }
 
     /// imageIs(Shirates Vision の DefaultClassifier): 掴んだ要素の枠で切った画像の1位のラベル
@@ -1686,8 +1692,8 @@ extension StepExecutor {
         }
         guard found else {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
-            return failed(.notFound, "element not found: \(step.locatorSummary)" + coverHint
-                          + Self.truncationHint(lastSnapshot))
+            return failed(.notFound, "element not found: \(step.locatorSummary)"
+                          + Self.truncationHint(lastSnapshot) + coverHint)
         }
         guard let lastClassification else {
             if let classifierFailureThisStep {

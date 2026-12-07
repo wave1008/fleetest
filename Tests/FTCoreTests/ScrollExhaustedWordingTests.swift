@@ -13,7 +13,7 @@ final class ScrollExhaustedWordingTests: XCTestCase {
         var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
         r.exhaustedWhileMoving = true
         let m = StepExecutor.scrollNotFoundMessage(step(), r, defaultMaxSwipes: 8)
-        XCTAssertTrue(m.contains("raise maxSwipes (now 8)"), m)
+        XCTAssertTrue(m.contains("Raise maxSwipes (now 8)"), m)
         XCTAssertFalse(m.contains("will not help"), m)
     }
 

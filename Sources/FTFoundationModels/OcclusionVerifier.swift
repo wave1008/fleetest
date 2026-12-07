@@ -157,9 +157,13 @@ public struct OcclusionVerifier {
             }
         }
         // 赤の回だけ、失敗文の observed がどの段の転写かを残す(FM の転写の作話か OCR の読みかを事後に分ける)
+        // 反転(不可視判定)したときだけ、**FM が実際に見た crop** を保存する(保守者が Scripts/occlusion-repro.swift で再判定する控え)。
+        // レポートの失敗時スクショは poll が尽きた後の別撮りで、FM の入力ではない = 「FM の誤判定」か「渡した crop が別物」かを事後に切り分ける。
+        // パスは足跡(trace)にだけ残す = 失敗文に入れない(利用者向けの切り抜きはレポートの横に置く = StepExecutor の VisibilityFailureCrop。DR-283)
         if !verdict.visible {
             var facts = ["source": observedSource, "fmTranscript": first]
             if let enlargedTranscript { facts["fmEnlargedTranscript"] = enlargedTranscript }
+            if let dumpedPath = Self.dump(crop: crop, expectedText: expectedText) { facts["cropDump"] = dumpedPath }
             StepTraceSink.record(.visibilityTranscript, facts)
         }
         var reason = verdict.reason
@@ -167,13 +171,6 @@ public struct OcclusionVerifier {
             let enlarged = observedSource == "fm-enlarged"
             reason = TranscriptMatch.fmReadingReason(reason, reading: observed, enlarged: enlarged,
                                                      otherReading: enlarged ? first : enlargedTranscript)
-        }
-        // 反転(不可視判定)したときだけ、**FM が実際に見た crop** を保存する。
-        // レポートの失敗時スクショは poll が尽きた後の別撮りで、FM の入力ではない。
-        // これを残さないと「FM の誤判定」なのか「渡した crop が別物だった」のかを
-        // 事後に切り分けられない(切り分け不能に陥って追加)。
-        if !verdict.visible, let dumpedPath = Self.dump(crop: crop, expectedText: expectedText) {
-            reason += " [crop: \(dumpedPath)]"
         }
         return Result(visible: verdict.visible, state: verdict.state.rawValue,
                       observedText: String(observed.prefix(120)), reason: reason)

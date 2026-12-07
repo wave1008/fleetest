@@ -109,7 +109,7 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         XCTAssertFalse(ran)
         let step = steps.first { ($0.description ?? "").hasPrefix("ifCanSelect") }
         XCTAssertEqual(step?.status, "skipped", "止めたアプリの読み失敗は不成立(失敗でも crashed でもない)")
-        XCTAssertTrue(step?.description?.contains("stopped by terminateApp") == true, step?.description ?? "")
+        XCTAssertTrue(step?.note?.contains("stopped by terminateApp") == true, "注記に残す(説明に重ねない = DR-283): \(step?.note ?? "")")
     }
 
     /// 止めたから不成立の回は、レポートの修正の提案(「一度も当たらなかった」)の集計に数えない。ただの不成立は数える

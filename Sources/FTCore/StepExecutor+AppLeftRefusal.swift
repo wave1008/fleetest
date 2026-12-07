@@ -90,7 +90,8 @@ extension StepExecutor {
                     }
                     if state == "background" {
                         return "The app under test is not in the foreground, so this step did not read or touch it"
-                            + " — a person could not either. Bring the app back first (\(await bringBackAdvice()))"
+                            + " — a person could not either"
+                            + FailureTextLayout.remedyLine("Bring the app back first (\(await bringBackAdvice()))")
                     }
                     // 上限まで inactive のとき、理由が「別のアプリが開く途中」とは限らない: 前面のシステムアラートでも in-app は inactive のまま
                     // (URL は届いて遷移済みでも)。アラートが答えなら名指す。アラートが無いときだけ従来の文
@@ -98,12 +99,13 @@ extension StepExecutor {
                         backgroundedRefusalKind = .systemUICovered
                         return "The app under test is still inactive after openURL, and a system alert is in front of it"
                             + " (\(SystemUIGate.describeUnregistered(probe) ?? "title unreadable")) — that, not another app opening"
-                            + " over it, is what keeps it inactive — so this step did not read or touch it (a person could not either)."
-                            + " Close the alert first: press one of its buttons in the scenario, or register"
-                            + " iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it"
+                            + " over it, is what keeps it inactive — so this step did not read or touch it (a person could not either)"
+                            + FailureTextLayout.remedyLine("Close the alert first: press one of its buttons in the scenario, or register"
+                                + " iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it")
                     }
                     return "The app under test is still inactive after openURL — another app is opening over it — so this step"
-                        + " did not read or touch it. Bring the app back first (\(await bringBackAdvice()))"
+                        + " did not read or touch it"
+                        + FailureTextLayout.remedyLine("Bring the app back first (\(await bringBackAdvice()))")
                 }
                 appMayHaveLeft = false
                 openedURLMayStillBeLeaving = false
@@ -117,7 +119,8 @@ extension StepExecutor {
                 // クラッシュの記録)へ渡す。答えられない(実機)ときは事実(前面に無い)だけを言って断る
                 if let alive = appAliveProbe, await alive(bundleID) == false { return nil }
                 return "The app under test is not in the foreground, so this step did not read or touch it"
-                    + " — a person could not either. Bring the app back first (\(await bringBackAdvice()))"
+                    + " — a person could not either"
+                    + FailureTextLayout.remedyLine("Bring the app back first (\(await bringBackAdvice()))")
             case .notAnswerable, .failed:
                 // 断らないが印は残す(次のステップで聞き直す)。外すと次からは読みの上限(45 秒)まで待つ従来の経路になる
                 return nil

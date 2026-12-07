@@ -39,6 +39,9 @@ extension StepExecutor {
         let pixelsBefore = pixelsShowedTextThisStep
         pixelsShowedTextThisStep = false
         defer { pixelsShowedTextThisStep = pixelsShowedTextThisStep || pixelsBefore }
+        // 照会の可視性の赤はステップの結論ではない(呼び手は「無い」等で落とす)= 失敗の絵に照会の切り抜きを添えない(DR-283 の C)
+        let cropBefore = visibilityFailureThisStep
+        defer { visibilityFailureThisStep = cropBefore }
         let flip = try await occlusionFlip(
             element: element, expectedText: textToVerify,
             elements: tree.elements, screen: tree.screen,

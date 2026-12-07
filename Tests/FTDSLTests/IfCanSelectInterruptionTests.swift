@@ -13,6 +13,13 @@ import XCTest
 import FTCore
 
 final class IfCanSelectInterruptionTests: XCTestCase {
+    /// 割り込みと停止の両方があれば注記は両方を「; 」でつなぐ・無ければ注記なし
+    func testCanSelectNoteJoinsEveryPart() {
+        XCTAssertEqual(canSelectNote(["dismissed the interruption A", nil, "the app was stopped by terminateApp"]),
+                       "dismissed the interruption A; the app was stopped by terminateApp")
+        XCTAssertNil(canSelectNote([nil, nil]))
+    }
+
 
     private static func element(_ type: String, id: String? = nil, label: String?,
                                 ref: Int) -> ElementInfo {
@@ -119,8 +126,8 @@ final class IfCanSelectInterruptionTests: XCTestCase {
         }
         XCTAssertEqual(step.notes, [StepNote.interruptionDismissed.rawValue],
                        "機械可読な注記(run 横断で数える側)")
-        XCTAssertTrue((step.description ?? "").contains("dismissed the interruption"),
-                      "説明文にも残すこと: \(step.description ?? "")")
+        XCTAssertTrue((step.note ?? "").contains("dismissed the interruption"),
+                      "注記に残すこと(説明に重ねない = DR-283): \(step.note ?? "")")
         XCTAssertEqual(step.status, "skipped", "不成立の記録の仕方は変えない")
     }
 

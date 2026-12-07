@@ -156,13 +156,13 @@ public enum JUnitReportWriter {
         // レポートパス(調査の入口。CI の artifact に reports/ を上げる想定)
         let first = record.failedSteps?.first
         var message = first.map { step in
-            step.description + (step.detail.map { " — \($0)" } ?? "")
+            step.description + (step.note.map { "(\($0))" } ?? "") + (step.detail.map { " — \($0)" } ?? "")
         } ?? "failed"
         if record.timedOut == true { message = "timed out — " + message }
 
         var body: [String] = []
         for step in record.failedSteps ?? [] {
-            var line = "step \(step.index): \(step.description)"
+            var line = "step \(step.index): \(step.description)" + (step.note.map { "(\($0))" } ?? "")
             if let detail = step.detail { line += "\n  \(detail)" }
             if let file = step.file, let lineNo = step.line { line += "\n  at \(file):\(lineNo)" }
             body.append(line)

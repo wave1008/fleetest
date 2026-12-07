@@ -9,7 +9,7 @@
 // (✅ 成功 / ❌ 失敗 / ⚠️ スキップ / ❓ inconclusive / 🔧 自己修復 / 💡 修正提案 / ▶ 開始 / ⏸ 一時停止)。
 
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { depthIndent, foldsIntoPreviousLine, stepLogLines } from "./stepDisplayText";
+import { depthIndent, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine, withStepNote } from "./stepDisplayText";
 import { isRunEvent, type RunEvent, type WorkerInfo } from "./model";
 import { dispatchWaitingLine, localDevicesWaitingLine, tLane } from "./i18n/strings/lane";
 
@@ -227,8 +227,8 @@ function stepActions(
   state: RunReducerState,
   event: Extract<RunEvent, { kind: "step" }>,
 ): RunAction[] {
-  // 同じソース行の続きの成功は前の行に畳む(成功は出力の行しか作らないので、ここで返しても数え漏れは無い)
-  if (foldsIntoPreviousLine(event)) {
+  // 同じソース行の続きの成功・節の外の成功とスキップは出さない(hiddenInLog。成功とスキップは出力の行しか作らないので、ここで返しても数え漏れは無い)
+  if (hiddenInLog(event)) {
     return [];
   }
   const location = toLocation(event.file, event.line);
@@ -248,7 +248,8 @@ function stepActions(
     worker: event.worker,
   }));
 
-  if (event.detail) {
+  // 不成立の ifCanSelect は行が `→ false` で結果を言う = 理由の行を出さない(Swift の StepLogLayout.lines と同じ。DR-284)
+  if (event.detail && !isUnmetBranch(event)) {
     let detailLine: string;
     switch (event.status) {
       case "passedViaFallback":
@@ -264,7 +265,8 @@ function stepActions(
         detailLine = tLane("lane.detailInconclusive", { detail: event.detail });
         break;
       default:
-        detailLine = `     ${event.detail}`;
+        // 対処は改行して次の行から(DR-283)= どの行も同じ字下げにする(Swift の StepLogLayout.detailLines と同じ)
+        detailLine = `     ${event.detail.split("\n").join(`\n${depthIndent(event)}     `)}`;
     }
     actions.push({
       type: "output",
@@ -276,9 +278,15 @@ function stepActions(
     });
   }
 
+  const noteLine = stepNoteLine(event, "  ");
+  if (noteLine) {
+    actions.push({ type: "output", scenario: event.scenario, ...variantOf(event), text: noteLine, location, worker: event.worker });
+  }
+
   if (event.status === "failed") {
     const progress = state.scenarios.get(unitKeyOf(event));
-    const shown = event.comment ?? event.description;
+    const base = event.comment ?? event.description;
+    const shown = base === undefined ? undefined : withStepNote(event, base);
     const text = event.detail ? `${shown ?? ""}\n${event.detail}` : (shown ?? tLane("lane.failedText"));
     const message: RunFailureMessage = { text, location };
     if (progress) {

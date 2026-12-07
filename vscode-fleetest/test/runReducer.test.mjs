@@ -33,6 +33,16 @@ function feed(events, { nowMs = () => 1000 } = {}) {
   return actions;
 }
 
+test("失敗の理由の対処の行(改行の後ろ)も1行目と同じ字下げで出る(DR-283)", () => {
+  const actions = feed([
+    { kind: "scenarioStarted", scenario: "S.T1", title: "t" },
+    { kind: "step", scenario: "S.T1", index: 1, section: "action", depth: 1, description: "tap", status: "failed", detail: "fact\nremedy" },
+  ]);
+  const detail = actions.find((a) => a.type === "output" && a.text.includes("fact"));
+  assert.ok(detail, "理由の行が出る");
+  assert.equal(detail.text, "       fact\n       remedy");
+});
+
 test("全 passed: started → passed → end のアクション列になる", () => {
   const events = [
     { kind: "runStarted", total: 1 },
@@ -143,6 +153,7 @@ test("skipped ステップを含んでいてもシナリオ自体は passed に�
     {
       kind: "step",
       scenario: "S.T1",
+      section: "action",
       index: 1,
       description: 'tap "#opt" (optional)',
       status: "skipped",
@@ -578,12 +589,12 @@ test("step にソースコメントがあれば、出力の行と失敗メッセ
   const events = [
     { kind: "scenarioStarted", scenario: "S.T1", title: "タイトル" },
     {
-      kind: "step", scenario: "S.T1", index: 1, description: 'exist "#screen_home"',
+      kind: "step", scenario: "S.T1", index: 1, section: "action", description: 'exist "#screen_home"',
       comment: "ホーム画面が表示されていること", status: "passed", file: "a.swift", line: 3,
     },
-    { kind: "step", scenario: "S.T1", index: 2, description: 'tap "#ok"', status: "passed", file: "a.swift", line: 4 },
+    { kind: "step", scenario: "S.T1", index: 2, section: "action", description: 'tap "#ok"', status: "passed", file: "a.swift", line: 4 },
     {
-      kind: "step", scenario: "S.T1", index: 3, description: 'exist "#missing"',
+      kind: "step", scenario: "S.T1", index: 3, section: "action", description: 'exist "#missing"',
       comment: "カートに追加ボタンが表示されていること", status: "failed", detail: "要素が見つかりません",
       file: "a.swift", line: 6,
     },
@@ -601,11 +612,11 @@ test("step にソースコメントがあれば、出力の行と失敗メッセ
 test("同じソース行の続き(continuesLine)の成功は前の行に畳み、失敗は出す", () => {
   const events = [
     { kind: "scenarioStarted", scenario: "S.T1", title: "タイトル" },
-    { kind: "step", scenario: "S.T1", index: 3, description: 'select "#r"', comment: "結果が初期値", status: "passed" },
-    { kind: "step", scenario: "S.T1", index: 4, description: 'textIs "x"', comment: "結果が初期値", continuesLine: true, status: "passed" },
-    { kind: "step", scenario: "S.T1", index: 5, description: 'select "#r"', comment: "次", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 3, section: "action", description: 'select "#r"', comment: "結果が初期値", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 4, section: "action", description: 'textIs "x"', comment: "結果が初期値", continuesLine: true, status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 5, section: "action", description: 'select "#r"', comment: "次", status: "passed" },
     {
-      kind: "step", scenario: "S.T1", index: 6, description: 'textIs "y"', comment: "次", continuesLine: true,
+      kind: "step", scenario: "S.T1", index: 6, section: "action", description: 'textIs "y"', comment: "次", continuesLine: true,
       status: "failed", detail: "boom",
     },
   ];

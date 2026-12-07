@@ -182,6 +182,8 @@ export interface StepEvent {
   continuesLine?: boolean;
   /** ブロックの入れ子の深さ(Swift の ScenarioEvent.depth。0 は省かれる)。実行ログは1段2字で字下げする */
   depth?: number;
+  /** ステップの注記(Swift の ScenarioEvent.note。description・comment には連結されない)。実行ログは行の下の子の行で出す。無ければ欄ごと無い。 */
+  note?: string;
   /** scene の中で section の並びが始まるステップ(実行ログはここで [section] の見出しを出す)。false は欄ごと無い。 */
   startsSection?: boolean;
   status: StepStatus;

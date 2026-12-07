@@ -519,6 +519,24 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
     }
 
     /// V24: FM の赤(covered)。起動直後の門が立っていて一様な絵 → firstFrameBlankObserved true・門を消費 / 可視でも門を消費(blank は false)
+    /// 可視性検証で落ちたステップは、判定した要素の範囲の切り抜き(`OcclusionCrop.rect`)をレポートに添える絵として返す。
+    /// 見えて通ったステップは返さない(DR-283 の証跡を1箇所に)
+    func testVisibilityRedAttachesTheCropAsEvidence() async throws {
+        let frame = FTRect(x: 0, y: 380, width: 200, height: 40)
+        let red = rig([[Self.element(frame: frame)]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        let failed = await red.executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "msg"), timeout: 0, occlusionGuard: true))
+        guard case .failed = failed.status else { return XCTFail("\(failed.status)") }
+        XCTAssertEqual(failed.evidenceSource, .visibilityCheck)
+        let png = try XCTUnwrap(failed.evidenceImage)
+        let image = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        let full = try XCTUnwrap(CGImageSourceCreateWithData(blank as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        XCTAssertLessThan(image.width * image.height, full.width * full.height, "画面全体ではなく要素の範囲の切り抜き")
+        let green = rig([[Self.element(frame: frame)]], shots: [blank], delegate: FakeVisibilityDelegate(visible: true))
+        let passed = await green.executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "msg"), timeout: 0, occlusionGuard: true))
+        XCTAssertNil(passed.evidenceImage)
+        XCTAssertNil(passed.evidenceSource)
+    }
+
     func testV24FMRedAndFirstFrameGate() async {
         let d1 = FakeVisibilityDelegate(visible: false)
         let r1 = rig([[Self.element()]], shots: [blank], delegate: d1, armGate: true)

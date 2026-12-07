@@ -57,7 +57,7 @@ extension StepExecutor {
         if last.unchanged || !earlier.isEmpty {
             noteCodesThisStep.insert(.unchangedTapBeforeFailure)
         }
-        return last.text + coveredTouchHint() + earlierTapsHint(earlier)
+        return last.text + earlierTapsHint(earlier) + coveredTouchHint()
     }
 
     /// 前のタップのうち、**失敗側の木がまだそのタップの時点の木と同じもの**だけ残す。違えば、その後に画面が変わった
@@ -201,21 +201,23 @@ extension StepExecutor {
         guard let cover = last.coverSuspect else {
             if let axHit = last.axHitSuspect, !last.coverSuspectSuppressed {
                 return " (when the preceding \(last.description) was fired, the accessibility hit test at the target's centre answered"
-                    + " \(axHit), so the touch may have landed on it instead — if that is why this step failed, fix the scenario so the"
-                    + " target is not covered at that step)"
+                    + " \(axHit), so the touch may have landed on it instead)"
+                    + FailureTextLayout.remedyLine("If that is why this step failed, fix the scenario so the target is not covered at that step")
             }
             guard last.coverSuspectSuppressed else { return "" }
             // 名指しを抑えた組(DR-230)は相手の名前を言わずに疑いだけ言う
             noteCodesThisStep.insert(.occluderNamingSuppressed)
             return " (when the preceding \(last.description) was fired, another element may have overlapped the target's"
                 + " centre on this device (this app's accessibility tree does not tell which one is drawn in front), so the"
-                + " touch may have landed on it instead — if that is why this step failed, check with a screenshot and fix the"
-                + " scenario so the target is not covered at that step)"
+                + " touch may have landed on it instead)"
+                + FailureTextLayout.remedyLine("If that is why this step failed, check with a screenshot and fix the"
+                    + " scenario so the target is not covered at that step")
         }
         noteCodesThisStep.insert(.coveredTouchBeforeFailure)
         return " (when the preceding \(last.description) was fired, \(cover) overlapped the target's centre on this device,"
-            + " so the touch may have landed on \(cover) instead — if that is why this step failed, fix the scenario so the"
-            + " target is not covered at that step. \(Self.uncoverRemedy(cover: cover, step: nil)))"
+            + " so the touch may have landed on \(cover) instead)"
+            + FailureTextLayout.remedyLine("If that is why this step failed, fix the scenario so the"
+                + " target is not covered at that step. \(Self.uncoverRemedy(cover: cover, step: nil))")
     }
 
     /// 次のタップの時点で画面が変わっていなかった、それより前のタップ(`unchangedEarlierTaps`)。

@@ -212,7 +212,7 @@ extension StepExecutor {
                 // アプリが落ちた・前面を離れた・モーダルで止めたのは「見つからない」ではない(失敗の記録に notFound を付けない = 言えない)。
                 // モーダルで止めた回だけは下の XCUITest の木の照会へ進む(モーダルの中の部品が in-app の木に降りない形。照会は自分でモーダルの枠と消失を門にする)
                 if Self.searchStoppedWithoutLooking(result), !result.modalStopped {
-                    return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result) + why))
+                    return StepOutcome(status: failedWithoutKind(FailureTextLayout.addingToFact(why, to: scrollSearchFailureMessage(step, result))))
                 }
                 // inapp-boost: in-app の木が降りない部品は XCUITest の木にだけ居る。失敗にする直前に1回だけ照会する(DR-254)
                 var xcuitestFact = ""
@@ -223,7 +223,7 @@ extension StepExecutor {
                     case .notApplicable: break
                     }
                 }
-                let message = scrollSearchFailureMessage(step, result) + why + xcuitestFact
+                let message = FailureTextLayout.addingToFact(why + xcuitestFact, to: scrollSearchFailureMessage(step, result))
                 return StepOutcome(status: result.modalStopped ? failedWithoutKind(message) : failed(.notFound, message))
             }
             searchSwiped = true
@@ -845,14 +845,15 @@ extension StepExecutor {
                 return StepOutcome(status: failed(
                     .notFound,
                     "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? "")
-                        + (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
-                            ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
-                                                     hasScrollContainer: Self.hasScrollContainer(hintSnapshot)))
-                                + Self.scrollOffHint(step, in: hintSnapshot))
                         + Self.truncationHint(hintSnapshot)
                         + keyboardClause
                         + Self.webViewPathHint(hintSnapshot, precedingTapWasWeb: tapTargetBeforeThisStep?.web == true)
-                        + unresolvedActionTapHint(hintSnapshot.elements)))
+                        + unresolvedActionTapHint(hintSnapshot.elements)
+                        // 対処の行を持つ案内は最後(DR-283: 事実を対処の行の後ろへ足さない)
+                        + (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
+                            ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
+                                                     hasScrollContainer: Self.hasScrollContainer(hintSnapshot)))
+                                + Self.scrollOffHint(step, in: hintSnapshot))))
             }
         }
         resolvedElementThisStep = element

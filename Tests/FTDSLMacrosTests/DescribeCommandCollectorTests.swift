@@ -183,14 +183,14 @@ extension DescribeCommandCollectorTests {
             sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
         let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
         let depths = DescribeCommandCollector.depths(within: cls.memberBlock, context: context)
-        // 5 = scene(for の中 = 1段。節の外なので表示には出ない)・7 = tap #a(action の直下 = 0 → 載らない)
-        XCTAssertEqual(depths, [5: 1, 9: 1, 10: 1, 11: 2, 16: 1, 18: 1])
+        // 5 = scene(for の中 = ループは段を足さない = 0 → 載らない)・7 = tap #a(action の直下 = 0 → 載らない)
+        XCTAssertEqual(depths, [9: 1, 10: 1, 11: 2, 16: 1, 18: 1])
         XCTAssertEqual(try collect("""
         @TestClass
         class A {
             func S0010() {
                 if true {
-                    tap("#a")
+                    count += 1
                 }
             }
         }
@@ -312,7 +312,7 @@ extension DescribeCommandCollectorTests {
         class A {
             func S0010() {
                 // 許可があれば押す
-                ifCanSelect("#allow") {
+                withScrollDown {
                     tap("#allow")
                     // 結果を戻す
                     tap("#reset")
@@ -436,6 +436,41 @@ extension DescribeCommandCollectorTests {
         XCTAssertEqual(result.displayByRange[6], 8)
     }
 
+    /// ループ(for / while / repeat)の本体は段を足さない(自分の行が無く、直前の無関係な行の子に見えるだけ = DR-274)。
+    /// 中の分岐は段を足し、ループを囲むブロックの段はそのまま
+    func testLoopBodiesDoNotAddDepth() throws {
+        let source = Parser.parse(source: """
+        @TestClass
+        class A {
+            func S0010() {
+                for x in xs {
+                    tap(x)
+                }
+                while more() {
+                    tap("w")
+                }
+                repeat {
+                    tap("r")
+                } while more()
+                ifCanSelect("#list") {
+                    for i in 0..<3 {
+                        tap("#item")
+                        if i == 1 {
+                            tap("#one")
+                        }
+                    }
+                }
+            }
+        }
+        """)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        let depths = DescribeCommandCollector.depths(within: cls.memberBlock, context: context)
+        // 5・8・11 = ループの中(0 → 載らない)・14 = ifCanSelect の中の for・15 = その for の中(ifCanSelect の1段だけ)・16 = その中の if・17 = if の中
+        XCTAssertEqual(depths, [14: 1, 15: 1, 16: 1, 17: 2])
+    }
+
     /// ループの文はコメントの範囲に入らない(まとめる仕掛けを作らない = 中の文は中のコメントで周ごとに出る)。ループの直前のコメントもループを覆わない
     func testLoopsAreNotCoveredByARange() throws {
         let result = try coverage("""
@@ -483,7 +518,7 @@ extension DescribeCommandCollectorTests {
             func S0010() {
                 // 開く
                 tap("#a")
-                ifCanSelect("#b") {
+                withScrollDown {
                     tap("#c")
                 }
             }
@@ -494,7 +529,7 @@ extension DescribeCommandCollectorTests {
             }
         }
         """)
-        XCTAssertEqual(result.endByRange, [5: 8, 12: 13], "表示の行(ifCanSelect の行 6)でなくブロックの閉じ括弧の行")
+        XCTAssertEqual(result.endByRange, [5: 8, 12: 13], "表示の行(withScrollDown の行 6)でなくブロックの閉じ括弧の行")
         XCTAssertEqual(result.functionSpans, [3: 9, 10: 14])
     }
 
@@ -522,7 +557,7 @@ extension DescribeCommandCollectorTests {
         class A {
             func S0010() {
                 // 一覧を押す
-                ifCanSelect("#list") {
+                withScrollDown {
                     tap("#a")
                     for i in 0..<3 {
                         tap("#item")

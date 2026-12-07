@@ -13,8 +13,10 @@ public struct DSLStepRecord: Sendable {
     public let comment: String?
     /// ScenarioEvent.continuesLine と同じ値(成功ならレポートは前の行に畳む)
     public let continuesLine: Bool
-    /// ScenarioEvent.depth と同じ値(ブロックの入れ子の深さ。レポートの字下げ)
+    /// ScenarioEvent.depth と同じ値(表示の段。記録の時に決めた値 = DR-281。レポートはそのまま字下げする)
     public let depth: Int
+    /// ScenarioEvent.note と同じ値(ステップの注記。レポートは行の下に子の項目で出す = DR-283)
+    public let note: String?
     public let status: StepResult.Status
     public let file: String
     public let line: Int
@@ -24,18 +26,15 @@ public struct DSLStepRecord: Sendable {
     /// 他コマンドは常に nil(failureScreenshot とは別経路)
     public let screenshotData: Data?
     public let screenshotLabel: String?
-    /// `procedure { }` の中で記録したステップ。レポート(.md)は成功・skip を畳む(Shirates の procedure = describe + silent)。
-    /// 結果 JSON・イベントには全部残す(事実は省かない)
-    public let insideProcedure: Bool
     /// 応答時間計測の記録(計測モードの計測ステップだけ)。t2 は次の計測ステップで後から入る(`applyingReadyUpdate`)
     public var response: ResponseMeasurementRecord?
     /// ステップのコマンド名(ScenarioEvent.command と同じ値)。`describeCommand` だけの行に ✅ を付けない判定(StepLogLayout.marksPassedStep)が読む
     public let command: String?
 
-    public init(index: Int, section: String?, description: String, comment: String? = nil, continuesLine: Bool = false, depth: Int = 0,
+    public init(index: Int, section: String?, description: String, comment: String? = nil, continuesLine: Bool = false, depth: Int = 0, note: String? = nil,
                 status: StepResult.Status,
                 file: String, line: Int, durationMs: Int? = nil,
-                screenshotData: Data? = nil, screenshotLabel: String? = nil, insideProcedure: Bool = false,
+                screenshotData: Data? = nil, screenshotLabel: String? = nil,
                 response: ResponseMeasurementRecord? = nil, command: String? = nil) {
         self.index = index
         self.section = section
@@ -43,13 +42,13 @@ public struct DSLStepRecord: Sendable {
         self.comment = comment
         self.continuesLine = continuesLine
         self.depth = depth
+        self.note = note
         self.status = status
         self.file = file
         self.line = line
         self.durationMs = durationMs
         self.screenshotData = screenshotData
         self.screenshotLabel = screenshotLabel
-        self.insideProcedure = insideProcedure
         self.response = response
         self.command = command
     }

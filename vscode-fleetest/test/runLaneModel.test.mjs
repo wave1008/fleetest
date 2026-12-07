@@ -602,10 +602,10 @@ test("step にソースコメントがあればレーンの行はコメントで
   const state = createRunLaneState();
   const actions = feed(state, [
     {
-      kind: "step", scenario: "S.T1", index: 5, description: 'exist "#screen_home"',
+      kind: "step", scenario: "S.T1", index: 5, section: "action", description: 'exist "#screen_home"',
       comment: "ホーム画面が表示されていること", status: "passed",
     },
-    { kind: "step", scenario: "S.T1", index: 6, description: 'tap "#ok"', status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 6, section: "action", description: 'tap "#ok"', status: "passed" },
   ]);
   const texts = actions.filter((a) => a.type === "line").map((a) => a.text);
   assert.deepEqual(texts, ["    ホーム画面が表示されていること", '    tap "#ok"']);
@@ -628,6 +628,16 @@ test("実行ログ: 節の初め(startsSection)に [section] の見出し、印�
   ]);
 });
 
+test("実行ログ: 失敗の理由の対処の行(改行の後ろ)も同じ字下げの別の行で出る(DR-283)", () => {
+  const state = createRunLaneState();
+  const actions = feed(state, [
+    { kind: "step", scenario: "S.T1", index: 1, section: "action", startsSection: true, depth: 1, description: "tap", status: "failed", detail: "fact\nremedy" },
+  ]);
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), [
+    "  action", "      tap ❌", "       fact", "       remedy",
+  ]);
+});
+
 test("実行ログ: ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし)", () => {
   const state = createRunLaneState();
   const actions = feed(state, [{ kind: "step", scenario: "S.T1", index: 0, description: "child exited", status: "failed" }]);
@@ -637,8 +647,8 @@ test("実行ログ: ホストが合成した失敗(index 0)も他のステップ
 test("同じソース行の続き(continuesLine)の成功はレーンで前の行に畳む", () => {
   const state = createRunLaneState();
   const actions = feed(state, [
-    { kind: "step", scenario: "S.T1", index: 3, description: 'select "#r"', comment: "c", status: "passed" },
-    { kind: "step", scenario: "S.T1", index: 4, description: 'textIs "x"', comment: "c", continuesLine: true, status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 3, section: "action", description: 'select "#r"', comment: "c", status: "passed" },
+    { kind: "step", scenario: "S.T1", index: 4, section: "action", description: 'textIs "x"', comment: "c", continuesLine: true, status: "passed" },
   ]);
   assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["    c"]);
 });
@@ -649,8 +659,8 @@ test("step の file/line はそのステップの行(節の見出し・detail �
   const actions = feed(state, [
     { kind: "step", scenario: "S.T1", index: 1, section: "action", startsSection: true, description: "tap", status: "failed",
       detail: "boom", file: src.file, line: src.line, worker: "ios:A" },
-    { kind: "step", scenario: "S.T1", index: 2, description: "tap", status: "passed", worker: "ios:A" },
-    { kind: "step", scenario: "S.T1", index: 3, description: "tap", status: "passed", file: "x.swift", line: 0, worker: "ios:A" },
+    { kind: "step", scenario: "S.T1", index: 2, section: "action", description: "tap", status: "passed", worker: "ios:A" },
+    { kind: "step", scenario: "S.T1", index: 3, section: "action", description: "tap", status: "passed", file: "x.swift", line: 0, worker: "ios:A" },
   ]);
   const lines = actions.filter((a) => a.type === "line");
   assert.deepEqual(lines.map((a) => a.source ?? null), [src, src, src, null, null], "file の無い・line が 0 のステップは位置なし");

@@ -255,11 +255,11 @@ final class FindImageTests: XCTestCase {
         let failed = await executor.execute(wrongID)
         guard case .failed = failed.status else { return XCTFail("前提: id の検証が落ちる \(failed.status)") }
         XCTAssertEqual(failed.evidenceImage, FindImageTests.screenPNG(), "直前の照合の絵を添える")
-        XCTAssertTrue(failed.evidenceFromPrecedingImageMatch)
+        XCTAssertEqual(failed.evidenceSource, .precedingImageMatch)
 
         let twoStepsLater = await executor.execute(wrongID)
         XCTAssertNil(twoStepsLater.evidenceImage, "持ち越すのは次の1ステップだけ")
-        XCTAssertFalse(twoStepsLater.evidenceFromPrecedingImageMatch)
+        XCTAssertNotEqual(twoStepsLater.evidenceSource, .precedingImageMatch)
 
         _ = await find()
         let passed = await executor.execute(rightID)

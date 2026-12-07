@@ -307,12 +307,13 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### dry-run (fleetest run --dry-run / ft_dry_run)
 - [A dry-run does not compare values in assertions](../running/dry_run.md#notes) — a mismatch still shows ✅. A dry-run checks the shape (selector spelling and the like); check anything that depends on values or the run memo in a run.
-- [In a dry-run, ifCanSelect shows "→ ran" whatever the condition](../running/dry_run.md#notes) — it walks both blocks. Check which way a branch goes in a device run.
+- [In a dry-run, ifCanSelect shows "→ true" whatever the condition](../running/dry_run.md#notes) — it walks both blocks. Check which way a branch goes in a device run.
 
 ### Comments in the run log
 - [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.
 - [`@DescribeCommands` can be attached only in some places](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — to show the comments in a shared function or in a function inside an extension, mark each function with `@DescribeCommands`. Attaching it to an extension, to two functions with the same name in the same type (or both at the top level), or to a function inside a generic type, a protocol extension or another function, is a compile error.
 - [If the last statement of a comment's range does not run, the comment appears before the next range (or at the end of the section)](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — its position then differs from the order of execution; separate statements you want shown on their own with a blank line. A comment right above a loop, and a comment on a line that contains no DSL command (a line that only calls your own helper function), are not used. A comment inside a loop that covers only a `procedure` is not shown either.
+- [The heading of an `if` without `else` that was false is missing in some positions](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the branch that ran is decided by which body recorded a step, so the `→ false` heading needs a later step in the same block (an `if` that is the last statement of its block shows none); an `if` whose body has no DSL command, and an `if` inside a `procedure`, show no heading; an `if` whose branch commands sit only inside an inner `if` or a loop shows no `→ false`; a one-line `if` whose condition records a step looks `→ true` even when false, so read the condition into a variable on the line before. Write a comment above every `if` / `ifCanSelect`.
 
 ## Selectors
 

@@ -401,6 +401,19 @@ final class RemoteDispatchTests: XCTestCase {
                        ["runs/r1/scenarios/A.s1.json"], output)
     }
 
+    /// 記録が1本も無い run の要約も向け直せるよう、転送された run.json を拾う(scenario JSON・他のファイルは拾わない)
+    func testTransferredRunJSONPathsPicksOnlyRunJSON() {
+        let output = """
+        runs/r1/run.json
+        runs/r1/scenarios/A.s1.json
+         runs/r2/run.json
+        runs/r2/run.json.tmp
+        runs/r2/scenarios/run.json.bak
+        """
+        XCTAssertEqual(RemoteArtifactCollection.transferredRunJSONPaths(rsyncOutput: output),
+                       ["runs/r1/run.json", "runs/r2/run.json"])
+    }
+
     /// --delete が無いこと(ローカルの results を巻き添えで消さない)と、両パスとも末尾スラッシュを
     /// 保つこと(rsync のディレクトリ中身コピー契約)を確認。**位置ではなく末尾2要素で見る** ——
     /// オプションを足したときに添字がずれてこの検証が別の物を見るのを避ける

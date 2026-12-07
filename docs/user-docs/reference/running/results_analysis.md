@@ -21,6 +21,8 @@ results/runs/<YYYY-MM>/<runID>/
   host-metrics.ndjson          ... host load (cpu/gpu/mem) during the run
 ```
 
+Each run also writes a Markdown summary (failures first, links to each scenario report) into the report folder; its path is `summaryPath` in `run.json` (see [Test result files](../testclass/test_result_files.md)).
+
 `results/` is append-only and outside git (it is in `.gitignore`). `runID` is `<UTC time>Z-<8 hex digits>`, so paths from different machines do not collide: copy another machine's results in by hand, month folder by month folder. They do not merge through git. The results of a run dispatched with `run --runner` are collected automatically.
 
 ## `fleetest results` commands
@@ -102,7 +104,7 @@ The tool records only observable facts — it does not guess whether a failure w
 | What was happening at that step | `failedSteps[].notes` (e.g. `interruption-dismissed`) |
 | Whether the scenario never even reached a step | `failedSteps` is empty — check `errorLogs` / `skipKind` |
 | Whether devices dropped out during the run | `run.json`'s `workerAnomalies` |
-| Which iOS mode ran | Per scenario: `mode` (`inapp-boost` / `xcuitest`). Per device: `run.json`'s `workerModes` — the mode asked for (`requested`), the one actually used (`effective`), and the reason when they differ (`reason`; e.g. the in-app bridge could not be injected into the app on a physical device, so it ran in xcuitest mode). Steps that inapp-boost mode sent to the XCUITest bridge end with `(fell back to XCUITest)` in their description (`timeline[].description` and the execution log; `steps.passedViaFallback` is something else — the steps resolved by a fallback selector) |
+| Which iOS mode ran | Per scenario: `mode` (`inapp-boost` / `xcuitest`). Per device: `run.json`'s `workerModes` — the mode asked for (`requested`), the one actually used (`effective`), and the reason when they differ (`reason`; e.g. the in-app bridge could not be injected into the app on a physical device, so it ran in xcuitest mode). Steps that inapp-boost mode sent to the XCUITest bridge carry `fell back to XCUITest` in their `note` field (`timeline[].note`; the execution log shows it as a `⚠️ fell back to XCUITest` line under the step; `steps.passedViaFallback` is something else — the steps resolved by a fallback selector) |
 | Whether one device was slow | `run.json`'s `slowWorkers` (that device's median screen read was at least 10× the other devices' and over 1 second — or, intermittently, at least 5 of its screen reads (20% or more) took over 2 seconds while the other devices rarely did. **A warning only — the device is not excluded**; never set for a single-device run) |
 
 `failureKind` values: `selector-syntax` (caught before touching a device), `argument-rejected` (an argument such as a negative number of seconds was refused before anything was sent; the device was never touched), `not-found` (locator
