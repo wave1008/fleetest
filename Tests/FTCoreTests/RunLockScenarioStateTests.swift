@@ -161,7 +161,9 @@ final class RunLockScenarioStateTests: XCTestCase {
     func testWaitSecondsLongerThanTheAbsoluteCapDoesNotExtendTheCap() throws {
         let server = try makeServer()
         let holder = try RunLockClient.connect(path: server.socketPath, scenario: "H", machine: "m", device: "d")
-        _ = try holder.request(keys: ["db"]).get()
+        // request は送るだけ: 渡しを確かめないと、負荷の下で待ち手の要求が先に処理されて待ち手が取る
+        let heldID = try holder.request(keys: ["db"]).get()
+        XCTAssertEqual(holder.wait(id: heldID, timeout: .seconds(5)), .granted)
         let waiter = state(.socket(server.socketPath), cap: 1)
         let started = Date()
         let message = failure(waiter.enter(keys: ["db"], waitSeconds: 600))
@@ -173,7 +175,7 @@ final class RunLockScenarioStateTests: XCTestCase {
         let server = try makeServer()
         let holder = try RunLockClient.connect(path: server.socketPath, scenario: "H", machine: "m", device: "d")
         let heldID = try holder.request(keys: ["db"]).get()
-        _ = holder.wait(id: heldID, timeout: .seconds(5))
+        XCTAssertEqual(holder.wait(id: heldID, timeout: .seconds(5)), .granted)
         let changes = LockedValue<[DeadlineExclusion.Change]>([])
         DeadlineExclusion.observer = { change in changes.withLock { $0.append(change) } }
         let waiter = state(.socket(server.socketPath), cap: 7)
@@ -288,7 +290,7 @@ final class RunLockScenarioStateTests: XCTestCase {
         let server = try makeServer()
         let holder = try RunLockClient.connect(path: server.socketPath, scenario: "H", machine: "m", device: "d")
         let heldID = try holder.request(keys: ["b"]).get()
-        _ = holder.wait(id: heldID, timeout: .seconds(5))
+        XCTAssertEqual(holder.wait(id: heldID, timeout: .seconds(5)), .granted)
         let waiter = state(.socket(server.socketPath))
         XCTAssertFalse(failure(waiter.enter(keys: ["b", "a"], waitSeconds: 0.2)).isEmpty)
         let third = state(.socket(server.socketPath))

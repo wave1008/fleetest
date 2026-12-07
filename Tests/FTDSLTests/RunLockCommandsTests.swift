@@ -211,7 +211,7 @@ final class RunLockCommandsTests: XCTestCase {
         let server = try startServer()
         let holder = try RunLockClient.connect(path: server.socketPath, scenario: "H", machine: "m", device: "d")
         let id = try holder.request(keys: ["db"]).get()
-        _ = holder.wait(id: id, timeout: .seconds(5))
+        XCTAssertEqual(holder.wait(id: id, timeout: .seconds(5)), .granted)
         let core = makeCore(sink: Sink(), access: .socket(server.socketPath))
         Thread { usleep(300_000); holder.release(id: id) }.start()
         withRunLock("db") {}
