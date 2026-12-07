@@ -4,6 +4,17 @@ import Foundation
 /// 守りが tap と ft_type にしか無く、doubleTap・長押し・ドラッグ・ft_batch の ref なし入力が素通りしていた。
 /// 文言は呼び手ごとに持つ(MCP は ref を言い、DSL はセレクタを言う)。
 public enum PreFireGuard {
+    /// frame の中心を撃つ操作か(`StepExecutor.offscreenCentreRefusal` が断る範囲)。探索が横にだけ見切れた対象を寄せずに見つかったにするか
+    /// (`StepExecutor.searchLeavesAcrossClip`)も同じ範囲で決める = 見つけた後に中心が画面の外だと断る操作には例外を効かせない
+    static func touchesFrameCentre(action: String, step: FlowStep, isAndroid: Bool) -> Bool {
+        switch action {
+        case "doubleTap", "swipeElementToElement": return true
+        case "tap": return (step.duration ?? FlowStep.defaultTapHoldSeconds) > 0
+        case "pinchOut", "pinchIn": return isAndroid
+        default: return false
+        }
+    }
+
 
     /// キーボードで押し出された・覆われた対象が、キーを押さずに撃てない形
     public enum KeyboardCover {

@@ -762,7 +762,8 @@ struct RunScenario: AsyncParsableCommand {
                 }
                 return ["process not running"] + evidence.crashSummary
             }
-            core.appProcessEvidenceRequiresLaunch = afterAllOnly
+            // 起動していないシナリオ(起動前の失敗・afterAll の子)の居ないは当然 = 訊かない(iOS Simulator と同じ門)
+            core.appProcessEvidenceRequiresLaunch = true
             core.appProcessRunning = { package in
                 AndroidAppProcessEvidenceQuery.query(package: package, serial: serial)?.running
             }

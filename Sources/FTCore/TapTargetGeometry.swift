@@ -1488,7 +1488,7 @@ public enum TapTargetGeometry {
         focusShiftTypes.contains(element.type)
     }
 
-    private static func centreInside(_ frame: FTRect, _ container: FTRect) -> Bool {
+    static func centreInside(_ frame: FTRect, _ container: FTRect) -> Bool {
         container.x <= frame.centerX && frame.centerX <= container.x + container.width
             && container.y <= frame.centerY && frame.centerY <= container.y + container.height
     }

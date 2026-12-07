@@ -21,10 +21,59 @@ enum ScrollSearchVerdict {
         return ScrollStartCover.coveringScrim(in: snapshot, at: start).map(TapTargetGeometry.describe)
     }
 
-    /// 始点が幕の上だった探索が「動かなくなった」ときの括弧書き。中身が止まったのは端のせいではなく、払いが幕に落ちて
-    /// シート・ダイアログを閉じたせいかもしれない(閉じた後の木は変わらない)ので、端とは言わない
-    static func scrimStartStopped(name: String) -> String {
-        " (the swipe started on \(name), a full-screen touchable, so it may have dismissed a sheet or dialog —"
+    /// Android の探索の始めに前面にあった覆い。iOS の `modalAtSearchStart`(ブリッジのモーダルの申告)の代わり —— Android は申告しないので
+    /// ①前面の浮いた窓(ダイアログ・メニュー。`ScrollStartCover.floatingWindow`)②枠なしの払いの始点の下の全面の押せる幕(シートの暗幕。
+    /// `ScrollStartCover.coveringScrim`)を控える。どちらも払いが閉じうる(窓の中身の外の触れ・幕の触れで閉じる)。閉じたまま探索を続けると
+    /// 裏で見つけた要素を押して緑になった(横向きの AlertDialog・BottomSheetDialog。どちらも `androidCoverGone` で止める)
+    static func androidCoverAtSearchStart(isAndroid: Bool, path: FTSwipePath?, hasScrollFrame: Bool, in snapshot: SnapshotResponse,
+                                          finger: FTSwipeDirection, intent: FTSwipeIntent) -> AndroidSearchCover? {
+        guard isAndroid else { return nil }
+        if let window = ScrollStartCover.floatingWindow(in: snapshot) { return .floatingWindow(window) }
+        guard path == nil, !hasScrollFrame else { return nil }
+        let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
+        return ScrollStartCover.coveringScrim(in: snapshot, at: start).map {
+            .scrim(frame: $0.frame, identifier: $0.identifier, name: TapTargetGeometry.describe($0))
+        }
+    }
+
+    /// 控えた覆いが今の木(`now`)で閉じたと言えるか。浮いた窓: 前面の窓の申告が浮いた窓でなくなり、**幅も広がり**(閉じると裏のアプリの窓 =
+    /// 左右の余白が無くなる。同じ窓が中身の読み込みで上下に伸びただけの形は幅が変わらない)、もとの窓の外の要素が木に戻った。
+    /// 幕: 同じ要素(id があれば id で照合)の全面の押せる要素が木から消えた(裏の画面にも別の全面の押せる要素がある形を取りこぼさない)。
+    /// 空の木・申告が無い木では言わない。幕はキーボード表示中も言わない(暗幕がキーボードの上までに縮み、全面でなくなる。窓は幅で見るので効かせない)
+    static func androidCoverGone(_ cover: AndroidSearchCover, now: SnapshotResponse) -> Bool {
+        guard !now.elements.isEmpty else { return false }
+        switch cover {
+        case .floatingWindow(let window):
+            guard let declared = now.activeWindowFrame, ScrollStartCover.floatingWindow(in: now) == nil,
+                  declared.width > window.width + ScrollStartCover.fullScreenTolerance else { return false }
+            return now.elements.contains { e in e.frame.width > 0 && e.frame.height > 0 && !TapTargetGeometry.contains(window, e.frame) }
+        case .scrim(_, let identifier, _):
+            guard !KeyboardWait.isShown(now) else { return false }  // 幕はキーボードの上までに縮む = 全面と言えない。窓の判定は幅で見るので効かせない
+            return !scrimPresent(identifier: identifier, in: now)
+        }
+    }
+
+    /// 控えた幕(id があれば同じ id・無ければどれでもよい)の全面の押せる要素が木に居るか。「閉じた」(`androidCoverGone`)と
+    /// 「閉じていない」(`ScrollSearchResult.scrimStillOnScreen`)が同じ照合で決める(別々に持つと id のある幕が消えて別の全面の要素が残った木で割れる)。
+    /// id が無ければ `ScrollStartCover.hasFullScreenTouchable` と同じ
+    static func scrimPresent(identifier: String?, in snapshot: SnapshotResponse) -> Bool {
+        snapshot.elements.contains {
+            $0.clickable == true && $0.scrollable != true && $0.frame.width > 0 && $0.frame.height > 0
+                && ScrollStartCover.coversScreen($0.frame, screen: snapshot.screen) && (identifier == nil || $0.identifier == identifier)
+        }
+    }
+
+    /// 始点が幕の上だった探索が「動かなくなった」ときの括弧書き。中身が止まったのは端のせいではない: 払いが幕に落ちてシート・ダイアログを
+    /// 閉じたせいかもしれない(閉じた後の木は変わらない)。**止めた時点の木にも幕が居るなら(`stillOnScreen`)閉じていない**
+    /// (閉じていれば探索の途中で `androidCoverGone` が止める) = 払いは幕に落ちて裏の一覧へ届かなかったので、「閉じたかも・開き直せ」とは言わない
+    static func scrimStartStopped(name: String, stillOnScreen: Bool = false) -> String {
+        if stillOnScreen {
+            return " (the swipe started on \(name), a full-screen touchable that is still on the screen after the search, so the swipes landed on it"
+                + " and the content stopped moving because of that, not because the list ended, and raising maxSwipes will not help;"
+                + " nothing was dismissed — if the target is behind it, close the sheet or dialog first; if it is inside,"
+                + " name the list inside it with scrollFrame:)"
+        }
+        return " (the swipe started on \(name), a full-screen touchable, so it may have dismissed a sheet or dialog —"
             + " the content stopped moving after that, which may be the sheet closing rather than the list ending, and raising maxSwipes will not help;"
             + " if one was dismissed, reopen it and name the list inside it with scrollFrame:)"
     }
@@ -135,9 +184,11 @@ enum ScrollSearchVerdict {
     /// 探索を断る・止める文の文頭。notExist は「見つからない」が期待どおりの語なので、不在を確かめられなかった形の文頭にする。
     /// 呼び手(探索の本体の断り)が step から決める
     static func refusalHeadline(for step: FlowStep) -> String {
-        step.assert == "notExists" ? absenceUnverifiedHeadline : "element not found"
+        step.assert == "notExists" ? absenceUnverifiedHeadline : notFoundHeadline
     }
     static let absenceUnverifiedHeadline = "absence not verified"
+    /// 探索の失敗文の既定の文頭。文頭で分岐する呼び手(`StepExecutor.shelfSearchHint`)と既定値がこの1つを読む(文言を直すと分岐が黙って外れる)
+    static let notFoundHeadline = "element not found"
 
     /// 画面と交わる部分だけにした矩形(画面と全く交わらない矩形は落とす = 見えない容器は送れる容器に数えない)
     static func clippedToScreen(_ rects: [FTRect], screen: FTRect) -> [FTRect] {
@@ -270,5 +321,25 @@ enum ScrollSearchVerdict {
     /// 寄せの前に中心が画面の外だった対象は、寄せで画面外へ出ても「消えた」と言わない
     static func clipRecoveryTargetVanished(before: ElementInfo, screenBefore: FTRect, foundAfter: Bool) -> Bool {
         !foundAfter && TapTargetGeometry.isPointOnScreen(x: before.frame.centerX, y: before.frame.centerY, screen: screenBefore)
+    }
+}
+
+/// Android の探索の始めの覆い(`ScrollSearchVerdict.androidCoverAtSearchStart`)
+enum AndroidSearchCover: Equatable {
+    case floatingWindow(FTRect)
+    case scrim(frame: FTRect, identifier: String?, name: String)
+
+    var describe: String {
+        switch self {
+        case .floatingWindow(let w): return "a window smaller than the screen (a dialog or menu) at \(StepExecutor.traceRectText(w))"
+        case .scrim(_, _, let name): return "a full-screen touchable \(name) (a sheet's or dialog's dimmed background)"
+        }
+    }
+
+    var traceText: String {
+        switch self {
+        case .floatingWindow(let w): return "window " + StepTraceFormat.frame(w)
+        case .scrim(let f, _, _): return "scrim " + StepTraceFormat.frame(f)
+        }
     }
 }

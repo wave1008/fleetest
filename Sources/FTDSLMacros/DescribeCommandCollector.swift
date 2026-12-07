@@ -37,6 +37,13 @@ enum DescribeCommandCollector {
         var parentByRange: [Int: Int] = [:]
         /// `describeCommand` の範囲の id(コメントは実行時の文字列 = id の行のコメントを使わない)
         var dynamicRanges: Set<Int> = []
+        /// id → 範囲が終わる行(最後の文の最後の行 = ブロックの閉じ括弧まで。表示の行とは別)。実行時が「範囲が終わった」と言える行の下限
+        var endByRange: [Int: Int] = [:]
+        /// 関数・イニシャライザの本体の行の範囲(開始行 → 終了行)。同じ関数の中のステップだけが先の範囲を閉じられる(呼んだ別の関数の中では閉じない)
+        var functionSpans: [Int: Int] = [:]
+        /// 1行に収まる文で DSL のコマンドを2つ以上つないだ呼び出し(`select(…).textIs(…)`)の行 → 最後に走るコマンドの名前。実行ログはその行を
+        /// 最後のコマンドで1行に出す(頭の `select` の ✅ を先に出すと、後ろの失敗の ❌ と2行になる)
+        var chainTailByLine: [Int: String] = [:]
     }
 
     static func coverage(within node: some SyntaxProtocol, context: some MacroExpansionContext) -> Coverage {
@@ -51,6 +58,13 @@ enum DescribeCommandCollector {
             return start...end
         }
         var result = Coverage()
+        let functions = FunctionVisitor(viewMode: .sourceAccurate)
+        functions.walk(node)
+        // @DescribeCommands は関数の本体だけを渡す = 本体の波括弧を関数の範囲として載せる
+        let spans = (node.is(CodeBlockSyntax.self) ? [Syntax(node)] : []) + functions.spans
+        for decl in spans {
+            if let start = line(decl, .afterLeadingTrivia), let end = line(decl, .beforeTrailingTrivia), end >= start { result.functionSpans[start] = end }
+        }
         // 外の並びを先に(訪問は前順)= 中の範囲が上書きする
         for list in visitor.lists {
             var setInThisList: Set<Int> = []
@@ -82,6 +96,7 @@ enum DescribeCommandCollector {
                     result.rangeByLine[covering] = listed ? rangeID : nil
                 }
                 if listed {
+                    result.endByRange[rangeID] = last.upperBound
                     result.displayByRange[rangeID] = last.lowerBound  // 仮(全部の並びを処理した後に、範囲に直接属する最後の呼び出しの行へ直す)
                     if let parent { result.parentByRange[rangeID] = parent }
                     if comment == nil { result.dynamicRanges.insert(rangeID) }
@@ -129,6 +144,11 @@ enum DescribeCommandCollector {
         callVisitor.walk(node)
         var callLines: [Int: Bool] = [:]  // 行 → まとまりの呼び出しか
         for (item, grouping) in callVisitor.calls { if let at = line(item, .afterLeadingTrivia) { callLines[at] = (callLines[at] ?? true) && grouping } }
+        for (item, _) in callVisitor.calls {
+            guard let call = item.item.as(FunctionCallExprSyntax.self), let span = lines(of: item), span.lowerBound == span.upperBound else { continue }
+            let commands = StatementCallVisitor.chainNames(call).filter(DescribeCommandCollector.commandNames.contains)  // 外 → 内 = 最後に走るものが先頭
+            if commands.count >= 2, let tail = commands.first { result.chainTailByLine[span.lowerBound] = tail }
+        }
         var lastCall: [Int: (line: Int, grouping: Bool)] = [:]
         for (covered, id) in result.rangeByLine {
             guard let grouping = callLines[covered] else { continue }
@@ -166,6 +186,19 @@ enum DescribeCommandCollector {
             calls.append((node, grouping))
             // まとまりと verify は自分の行を中の後に記録する = 中の呼び出しを表示の行にしない(verify の行で出す)
             return grouping || name == "verify" ? .skipChildren : .visitChildren
+        }
+    }
+
+    /// 関数・イニシャライザの宣言(本体を持つもの)
+    private final class FunctionVisitor: SyntaxVisitor {
+        var spans: [Syntax] = []
+        override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+            if node.body != nil { spans.append(Syntax(node)) }
+            return .visitChildren
+        }
+        override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+            if node.body != nil { spans.append(Syntax(node)) }
+            return .visitChildren
         }
     }
 

@@ -968,7 +968,8 @@ private func ifCanSelectImpl(_ selector: FTSelector, waitSeconds: Double,
                     file: "\(file)", line: Int(line),
                     notes: outcome.dismissed == nil ? [] : [.interruptionDismissed],
                     command: "ifCanSelect")
-    core.noteBranchOutcome(selector: selector.text, met: found)
+    // シナリオが止めたアプリの不成立は「セレクタが古い」根拠にならない(修正の提案の集計に数えない)
+    if found || !outcome.stoppedByScenario { core.noteBranchOutcome(selector: selector.text, met: found) }
     if found { body() } else { core.noteUnexecutedBlock() }
     return FTBranch(taken: found, enumeratesBothBranches: core.isDryRun)
 }
@@ -1156,7 +1157,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
                         + interruptSuffix(dismissedInterruption),
                     status: .passed, file: "\(file)", line: Int(line),
                     notes: dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed],
-                    command: "repeatWhileCanSelect")
+                    command: "repeatWhileCanSelect", shownNote: reachedMax ? "stopped at the limit; more may remain" : nil)
 }
 
 // MARK: - 共通ステップ・ライフサイクル

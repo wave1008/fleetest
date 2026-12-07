@@ -64,19 +64,41 @@ public enum ScrollStartCover {
     /// アプリの窓を浮いた窓と読む誤りを、窓の行が止める)
     public static func startsOutsideFloatingWindow(in snapshot: SnapshotResponse, at point: (x: Double, y: Double),
                                                    ignoringKeyboard: Bool = false) -> Bool {
-        guard let window = snapshot.activeWindowFrame, window.width > 0, window.height > 0,
-              ignoringKeyboard || !KeyboardWait.isShown(snapshot) else { return false }
+        guard ignoringKeyboard || !KeyboardWait.isShown(snapshot), let window = floatingWindow(in: snapshot) else { return false }
+        // 始点は窓の中身(窓の中に丸ごと収まる要素を囲む矩形)で見る。窓の申告は影の余白を含むことがあり(横向きの AlertDialog: 窓の下端 925・
+        // 中身の下端 877)、既定の始点がその帯に落ちると「窓の中」と読んで関所が外れ、払いがダイアログを閉じて裏を押した。浮いた窓かどうかは申告だけで決める
+        let body = windowContent(window, in: snapshot)
+        guard point.x < body.x || point.x > body.x + body.width
+            || point.y < body.y || point.y > body.y + body.height else { return false }
+        // 窓の前に出た別の窓(ダイアログから開いたドロップダウン = `inOverlayWindow`)の上の始点は窓の外と言わない
+        return !snapshot.elements.contains { $0.inOverlayWindow == true && $0.frame.containsClosed(x: point.x, y: point.y) }
+    }
+
+    /// 申告された前面の窓が浮いた窓(ダイアログ・メニュー)なら、その枠。左右の両方が画面の縁から離れ、上下の少なくとも一方も離れた窓だけ
+    /// (片側が縁に付く窓 = 分割画面のアプリの窓・上下いっぱいの窓 = 横向きの3ボタンナビで切り欠きとバーに左右を削られたアプリの窓は浮いた窓ではない)
+    public static func floatingWindow(in snapshot: SnapshotResponse) -> FTRect? {
+        guard let window = snapshot.activeWindowFrame, window.width > 0, window.height > 0 else { return nil }
         let screen = snapshot.screen
-        // 左右の両方が画面の縁から離れ、上下の少なくとも一方も離れた窓だけ(片側が縁に付く窓 = 分割画面のアプリの窓・上下いっぱいの窓 =
-        // 横向きの3ボタンナビで切り欠きとバーに左右を削られたアプリの窓は浮いた窓ではない)
         guard window.x > screen.x + fullScreenTolerance
                 && window.x + window.width < screen.x + screen.width - fullScreenTolerance,
               window.y > screen.y + fullScreenTolerance
-                || window.y + window.height < screen.y + screen.height - fullScreenTolerance else { return false }
-        guard point.x < window.x || point.x > window.x + window.width
-            || point.y < window.y || point.y > window.y + window.height else { return false }
-        // 窓の前に出た別の窓(ダイアログから開いたドロップダウン = `inOverlayWindow`)の上の始点は窓の外と言わない
-        return !snapshot.elements.contains { $0.inOverlayWindow == true && $0.frame.containsClosed(x: point.x, y: point.y) }
+                || window.y + window.height < screen.y + screen.height - fullScreenTolerance else { return nil }
+        return window
+    }
+
+    /// 窓の中に丸ごと収まる要素を囲む矩形(窓で切る)。収まる要素が無ければ窓そのもの
+    static func windowContent(_ window: FTRect, in snapshot: SnapshotResponse) -> FTRect {
+        let inside = snapshot.elements.filter {
+            $0.frame.width > 0 && $0.frame.height > 0 && $0.inOverlayWindow != true
+                && window.containsClosed(x: $0.frame.x, y: $0.frame.y)
+                && window.containsClosed(x: $0.frame.x + $0.frame.width, y: $0.frame.y + $0.frame.height)
+        }.map(\.frame)
+        guard let first = inside.first else { return window }
+        let union = inside.dropFirst().reduce(first) { a, b in
+            let x = min(a.x, b.x), y = min(a.y, b.y)
+            return FTRect(x: x, y: y, width: max(a.x + a.width, b.x + b.width) - x, height: max(a.y + a.height, b.y + b.height) - y)
+        }
+        return ScrollGeometry.intersection(union, window) ?? window
     }
 
     /// 探索の入口の判定(`StepExecutor.ownDialogSearchGate`)の結果。

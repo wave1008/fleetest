@@ -74,6 +74,8 @@ final class FakeAppDriver: AppDriver {
     /// テスト専用: snapshot() を返す前にこの分だけ待つ(SlowSnapshotBudget の配線を実際の
     /// StepExecutor ループで検証するため。nil = 待たない)
     var snapshotDelay: Duration?
+    /// snapshotElements と同じ添字(`advancesOnSends` なら送った回数)で SnapshotResponse.activeWindowFrame(Android の前面の窓の申告)を差し替える。nil = 常に nil
+    var activeWindowFrames: [FTRect?]?
     /// snapshotElements と同じ「呼び出し回数ぶんの列(尽きたら最後を繰り返す)」規約で SnapshotResponse.sessionBundleID を差し替える。nil = 常に nil
     var sessionBundleIDs: [String?]?
 
@@ -147,6 +149,7 @@ final class FakeAppDriver: AppDriver {
         snapshotCallCount += 1
         log.entries.append("\(name).snapshot")
         let elements: [ElementInfo]
+        let sequenceIndex = advancesOnSends ? swipeDirections.count + dragCalls.count : snapshotCallCount - 1
         if let later = elementsAfter, Date() >= later.at {
             elements = later.elements
         } else if snapshotElements.isEmpty {
@@ -175,6 +178,7 @@ final class FakeAppDriver: AppDriver {
                                 elements: elements, truncatedCount: 0, keyboardShown: keyboardShown,
                                 keyboardFrame: effectiveKeyboardFrame,
                                 overlayWindowFrames: overlayWindowFrames)
+        if let windows = activeWindowFrames, !windows.isEmpty { response.activeWindowFrame = windows[min(sequenceIndex, windows.count - 1)] }
         response.modalScope = modalScopeSequence.flatMap { $0.isEmpty ? nil : .some($0[min(snapshotCallCount - 1, $0.count - 1)]) } ?? modalScope
         return response
     }

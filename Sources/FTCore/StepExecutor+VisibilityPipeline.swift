@@ -238,7 +238,8 @@ extension StepExecutor {
 
     /// V2 Tier-0: 画面外は見えていない。**スクショも FM も要らない**ので最初に置く。
     /// 足切り(型・ラベル)より前 —— アイコンや無ラベル要素は FM 照合の対象外でも、画面外なのは同じ。
-    /// (`TapTargetGeometry.offscreenScrollGateCentre` = スクロール探索の「見つかった」ゲートと同じ述語。
+    /// (`TapTargetGeometry.offscreenScrollGateCentre`。探索の「見つかった」ゲート `isOffscreenForSearch` の横の見切れの例外は検証の探索には効かせない
+    /// (`searchLeavesAcrossClip`)ので、検証の探索とこの段は中心が画面の外かで揃う。
     /// iOS の木は画面外の要素も frame ごと残すので、これが無いと通り過ぎた要素への exist が通る。
     /// FM 側は crop が画像の外に落ちると nil = 素通りなので、**FM が生きていてもこの形は FM では塞がらない**)
     private func stageOffscreen(_ e: inout VisibilityEvidence) -> VisibilityStageOutcome {

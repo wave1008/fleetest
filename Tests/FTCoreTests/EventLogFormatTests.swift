@@ -215,6 +215,17 @@ final class EventLogFormatTests: XCTestCase {
         XCTAssertFalse(c.next(lineKey: "A.swift:13", command: "textIs"))
     }
 
+    /// 1行でつないだコマンドの最後(chainTail)が束の頭: 前のコマンドは畳み、最後のコマンドで頭。ループの次の周も同じ
+    func testChainTailBecomesTheHeadOfTheLine() {
+        var c = StepLineContinuation()
+        XCTAssertTrue(c.next(lineKey: "A.swift:20", command: "select", chainTail: "textIs"))
+        XCTAssertFalse(c.next(lineKey: "A.swift:20", command: "textIs", chainTail: "textIs"))
+        XCTAssertTrue(c.next(lineKey: "A.swift:20", command: "select", chainTail: "textIs"), "次の周の頭の select も畳む")
+        XCTAssertFalse(c.next(lineKey: "A.swift:20", command: "textIs", chainTail: "textIs"))
+        // コメントの無い行(lineKey nil)は畳まない
+        XCTAssertFalse(c.next(lineKey: nil, command: "select", chainTail: "textIs"))
+    }
+
     func testContinuedPassedStepIsFoldedOnlyWhenShowingComments() {
         var event = ScenarioEvent(kind: "step")
         event.index = 4

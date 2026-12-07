@@ -534,6 +534,371 @@ extension DescribeCommandRuntimeTests {
     }
 }
 
+extension DescribeCommandRuntimeTests {
+    private func rows(_ steps: [DSLStepRecord]) -> [String] {
+        steps.map { "\($0.command ?? ""):\($0.comment ?? "-"):\($0.continuesLine ? "c" : "h")" }
+    }
+
+    /// 注記つきで成功したステップは畳まない: 範囲の途中はコマンドの形(注記は説明の括弧にある)・表示の行はコメントに括弧書きで添える
+    func testANotedStepInsideARangeIsNotFolded() {
+        let first = #line + 5
+        let table = rangeTable(first, 2, comment: "戻って確かめる")
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "back(the screen did not go back)", status: .passed, file: "\(#filePath)", line: first,
+                             command: "back", shownNote: "the screen did not go back")
+            core?.recordStep(description: "tap(settled late)", status: .passed, file: "\(#filePath)", line: first + 1,
+                             command: "tap", shownNote: "settled late")
+        }
+        XCTAssertNil(steps.first?.comment, "途中の注記つきはコマンドの形: \(rows(steps))")
+        XCTAssertEqual(steps.first?.continuesLine, false)
+        XCTAssertEqual(steps.last?.comment, "戻って確かめる(settled late)", "\(rows(steps))")
+        XCTAssertEqual(steps.last?.continuesLine, false)
+        XCTAssertNotNil(core)
+    }
+
+    /// 注記の無いステップは今までどおり畳む(注記つきだけが例外)
+    func testAStepWithoutANoteIsStillFolded() {
+        let first = #line + 5
+        let table = rangeTable(first, 2, comment: "押して確かめる")
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: first, command: "tap")
+            core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: first + 1, command: "tap")
+        }
+        XCTAssertEqual(steps.map(\.continuesLine), [true, false])
+        XCTAssertEqual(steps.last?.comment, "押して確かめる")
+        XCTAssertNotNil(core)
+    }
+
+    /// procedure の中の注記つきのステップは畳まず、コマンドの形で出す(注記は説明の括弧にある)。名前は締めの行に1回だけ
+    func testANotedStepInsideAProcedureIsShownInCommandFormAndTheNameOnce() {
+        let steps = run {
+            procedure("ホームへ戻す") {
+                let core = FTRuntime.requireCore(command: "test")
+                core.recordStep(description: "back(the screen did not go back)", status: .passed, file: "\(#filePath)", line: #line,
+                                command: "back", shownNote: "the screen did not go back")
+            }
+        }
+        XCTAssertNil(steps.first?.comment, "\(rows(steps))")
+        XCTAssertEqual(steps.first?.continuesLine, false)
+        XCTAssertEqual(steps.filter { $0.comment?.hasPrefix("ホームへ戻す") == true }.count, 1, "\(rows(steps))")
+        XCTAssertEqual(steps.last?.comment, "ホームへ戻す")
+    }
+
+    /// 範囲の中の失敗が2つ(verify の中の検証 → verify の締め)でも、範囲のコメントの ❌ は1回。2つ目は verify の名前の行(コマンドの形)
+    func testASecondFailureInARangeDoesNotRepeatTheComment() {
+        let first = #line + 5
+        let table = rangeTable(first, 2, comment: "合計を確かめる")
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "textIs", status: .failed("text does not equal"), file: "\(#filePath)", line: first, command: "textIs")
+            core?.recordStep(description: "verify \"合計\"", status: .failed("合計"), file: "\(#filePath)", line: first + 1, command: "verify")
+        }
+        XCTAssertEqual(steps.filter { $0.comment == "合計を確かめる" }.count, 1, "\(rows(steps))")
+        XCTAssertNil(steps.last?.comment)
+        XCTAssertNotNil(core)
+    }
+
+    /// 範囲の中の procedure が失敗したら、範囲は出したことにする = 後の表示の行のスキップで範囲のコメントを「走らなかった」と出し直さない
+    func testAFailureInsideAProcedureOfARangeIsNotReprintedAsSkipped() {
+        let first = #line + 6
+        let table = FTDescribeCommands(file: #filePath, byLine: [first: "手順をやり直す", first + 3: "手順をやり直す"],
+                                       rangeByLine: [first: first, first + 3: first], displayByRange: [first: first + 3])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("p", file: "\(#filePath)", line: first, closesInside: true) {
+                core?.recordStep(description: "tap", status: .failed("not found"), file: "\(#filePath)", line: 1, command: "tap")
+            }
+            core?.scenarioAborted = true
+            core?.recordStep(description: "tap", status: .skipped("aborted"), file: "\(#filePath)", line: first + 3, command: "tap")
+        }
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows(steps))")
+        let reprinted = steps.filter { $0.comment == "手順をやり直す" && !$0.continuesLine }
+        XCTAssertTrue(reprinted.isEmpty, "範囲のコメントを skipped の頭の行で出さない: \(rows(steps))")
+    }
+
+    /// 表示の行が走らないまま次の範囲が始まったら、前の範囲の説明だけの1行を次の範囲のステップより前に出す
+    func testARangeWhoseDisplayLineDidNotRunClosesWhenTheNextRangeStarts() {
+        let first = #line + 8
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [first: "A", first + 1: "A", first + 3: "B", first + 4: "B"],
+            rangeByLine: [first: first, first + 1: first, first + 3: first + 3, first + 4: first + 3],
+            displayByRange: [first: first + 1, first + 3: first + 4])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "tap a", status: .passed, file: "\(#filePath)", line: first, command: "tap")
+            core?.recordStep(description: "tap b1", status: .passed, file: "\(#filePath)", line: first + 3, command: "tap")
+            core?.recordStep(description: "tap b2", status: .passed, file: "\(#filePath)", line: first + 4, command: "tap")
+        }
+        XCTAssertEqual(steps.map(\.command), ["tap", "comment", "tap", "tap"], "\(rows(steps))")
+        XCTAssertEqual(steps[1].comment, "A")
+        XCTAssertEqual(steps.filter { $0.comment == "A" && $0.command == "comment" }.count, 1)
+        XCTAssertNotNil(core)
+    }
+
+    /// 範囲の最後の文(表示の行)が自分の理由でスキップしたら、コマンドの形で出し、範囲のコメントは区切りで1回だけ出す
+    /// (コメントを skipped の1行にして、先に通ったステップを消さない)
+    func testASkipOfTheDisplayLineItselfIsShownInCommandFormAndTheCommentOnce() {
+        let first = #line + 5
+        let table = rangeTable(first, 2, comment: "押して在れば閉じる")
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: first, command: "tap")
+            core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: first + 1, command: "ifCanSelect")
+        }
+        XCTAssertNil(steps.first { $0.command == "ifCanSelect" }?.comment, "\(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.comment == "押して在れば閉じる" }.count, 2, "先の文の続きと区切りの1行: \(rows(steps))")
+        XCTAssertEqual(steps.last?.command, "comment")
+        XCTAssertNotNil(core)
+    }
+
+    /// 周回の本体の中の `//` の範囲は、周ごとに範囲の最後で出す(周の名前に畳まない)
+    func testARangeInsideALoopBodyIsShownEachRoundAtItsLastStatement() {
+        let call = #line + 4
+        let table = FTDescribeCommands(file: #filePath, byLine: [call + 1: "開く", call + 2: "開く"],
+                                       rangeByLine: [call + 1: call + 1, call + 2: call + 1], displayByRange: [call + 1: call + 2])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            for round in 1...2 {
+                core?.runGroup("repeat \"#x\" #\(round)", file: "\(#filePath)", line: call, closesInside: false) {
+                    core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: call + 1, command: "tap")
+                    core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: call + 2, command: "tap")
+                }
+            }
+        }
+        XCTAssertEqual(steps.map(\.comment), ["開く", "開く", "開く", "開く"], "\(rows(steps))")
+        XCTAssertEqual(steps.map(\.continuesLine), [true, false, true, false])
+    }
+
+    /// 周回の中の自分の理由のスキップは、周の名前に畳まずコマンドの形で出す。成功は今までどおり周の名前に畳む
+    func testASkipOfItsOwnInsideALoopBodyIsShownInCommandForm() {
+        var core: FTDriveCore?
+        let steps = run {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("repeat \"#x\" #1", file: "\(#filePath)", line: #line, closesInside: false) {
+                core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: 1, command: "tap")
+                core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: 2, command: "ifCanSelect")
+            }
+        }
+        XCTAssertEqual(steps.first?.comment, "repeat \"#x\" #1")
+        XCTAssertEqual(steps.first?.continuesLine, true)
+        XCTAssertNil(steps.last?.comment, "\(rows(steps))")
+        XCTAssertEqual(steps.last?.continuesLine, false)
+        XCTAssertNotNil(core)
+    }
+}
+
+private func step(_ core: FTDriveCore?, _ line: Int, _ status: StepResult.Status = .passed, command: String = "tap", file: String = #filePath) {
+    core?.recordStep(description: command, status: status, file: file, line: line, command: command)
+}
+
+extension DescribeCommandRuntimeTests {
+    /// 範囲の途中で同じファイルの下の方のヘルパー関数を呼んでも、ヘルパーの中のステップでは外の範囲を閉じない(説明だけの行を出して表示の行で開き直し、2回出ない)
+    func testAHelperFunctionCalledInTheMiddleOfARangeDoesNotCloseIt() {
+        let b = 1000
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [b: "ログインする", b + 1: "ログインする", b + 2: "ログインする", b + 31: "IDを入れて送る", b + 32: "IDを入れて送る"],
+            rangeByLine: [b: b, b + 1: b, b + 2: b, b + 31: b + 31, b + 32: b + 31],
+            displayByRange: [b: b + 2, b + 31: b + 32], endByRange: [b: b + 2, b + 31: b + 32],
+            functionSpans: [b - 1: b + 20, b + 30: b + 40])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            step(core, b + 1, command: "login")
+            step(core, b + 31)
+            step(core, b + 32)
+            step(core, b + 2, command: "exist")
+        }
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.comment == "ログインする" && !$0.continuesLine }.count, 1, "外の範囲は表示の行で1回: \(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.comment == "IDを入れて送る" && !$0.continuesLine }.count, 1, "\(rows(steps))")
+    }
+
+    /// 陽性対照: 同じ関数の中で範囲の終わりより後ろの別の範囲が始まったら、前の範囲は説明だけの1行で閉じる(閉じる条件が全部効かなくなっていないこと)
+    func testARangeIsClosedByANextRangeOfTheSameFunction() {
+        let b = 1100
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [b: "A", b + 1: "A", b + 3: "B", b + 4: "B"],
+            rangeByLine: [b: b, b + 1: b, b + 3: b + 3, b + 4: b + 3],
+            displayByRange: [b: b + 1, b + 3: b + 4], endByRange: [b: b + 1, b + 3: b + 4], functionSpans: [b - 1: b + 10])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            step(core, b + 3)
+            step(core, b + 4)
+        }
+        XCTAssertEqual(steps.map(\.command), ["tap", "comment", "tap", "tap"], "\(rows(steps))")
+    }
+
+    /// verify の本体の for の中の `//` の範囲(ループの本体は外の範囲に入らない)のステップでは、外の範囲を閉じない
+    func testARangeInsideAForLoopInAVerifyBodyDoesNotCloseTheOuterRange() {
+        let b = 1200
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [b: "確かめる", b + 1: "確かめる", b + 2: "確かめる", b + 6: "確かめる", b + 3: "中", b + 4: "中"],
+            rangeByLine: [b: b, b + 1: b, b + 2: b, b + 6: b, b + 3: b + 3, b + 4: b + 3],
+            displayByRange: [b: b + 1, b + 3: b + 4], endByRange: [b: b + 6, b + 3: b + 4], functionSpans: [b - 1: b + 10])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            step(core, b + 3)
+            step(core, b + 4)
+            step(core, b + 1, command: "verify")
+        }
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.comment == "確かめる" && !$0.continuesLine }.count, 1, "\(rows(steps))")
+    }
+
+    /// 範囲に属さないステップでは閉じない(区切りで1回だけ出る)
+    func testAStepOutsideAnyRangeDoesNotCloseAnOpenRange() {
+        let first = #line + 5
+        let table = FTDescribeCommands(file: #filePath, byLine: [first: "A", first + 1: "A"],
+                                       rangeByLine: [first: first, first + 1: first], displayByRange: [first: first + 1])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, first)
+            step(core, first + 50)
+            step(core, first + 51)
+        }
+        XCTAssertEqual(steps.map(\.command), ["tap", "tap", "tap", "comment"], "\(rows(steps))")
+    }
+
+    /// 別のファイルのステップでは閉じない
+    func testAStepOfAnotherFileDoesNotCloseAnOpenRangeEvenWithItsOwnRange() {
+        let first = #line + 8
+        let other = "/nonexistent/Other.swift"
+        let table = FTDescribeCommands(file: #filePath, byLine: [first: "A", first + 1: "A"],
+                                       rangeByLine: [first: first, first + 1: first], displayByRange: [first: first + 1])
+        let otherTable = FTDescribeCommands(file: other, byLine: [first + 40: "O", first + 41: "O"],
+                                            rangeByLine: [first + 40: first + 40, first + 41: first + 40], displayByRange: [first + 40: first + 41])
+        var core: FTDriveCore?
+        let steps = run(shared: [table, otherTable]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, first)
+            step(core, first + 40, file: other)
+            step(core, first + 41, file: other)
+        }
+        XCTAssertEqual(steps.map(\.command), ["tap", "tap", "tap", "comment"], "\(rows(steps))")
+        XCTAssertEqual(steps.last?.comment, "A")
+    }
+
+    /// 表示の行が `android { }` の中(今の OS で走らない)なら、範囲の説明は区切りで1回だけ出る
+    func testARangeWhoseDisplayLineIsInsideAnOtherPlatformBlockIsShownAtTheBoundary() {
+        let first = #line + 4
+        let table = FTDescribeCommands(file: #filePath, byLine: [first: "A", first + 1: "A", first + 2: "A"],
+                                       rangeByLine: [first: first, first + 1: first, first + 2: first], displayByRange: [first: first + 2])
+        let steps = run(shared: [table]) {
+            "a".thisIs("a")
+            android {
+                "b".thisIs("b")
+            }
+        }
+        XCTAssertEqual(steps.map(\.command), ["thisIs", "comment"], "\(rows(steps))")
+        XCTAssertEqual(steps.last?.comment, "A")
+    }
+
+    /// ループの本体の中の失敗は、ループを呼んだ行の範囲も失敗にする(その後のループの行が範囲のコメントを成功で出さない)
+    func testAFailureInsideALoopBodyFailsTheRangeOfTheLoopCall() {
+        let call = 1300
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [call - 1: "繰り返す", call: "繰り返す", call + 10: "中", call + 11: "中"],
+            rangeByLine: [call - 1: call - 1, call: call - 1, call + 10: call + 10, call + 11: call + 10],
+            displayByRange: [call - 1: call, call + 10: call + 11], endByRange: [call - 1: call + 12, call + 10: call + 11],
+            functionSpans: [call - 5: call + 20])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("repeat #1", file: #filePath, line: call, closesInside: false) {
+                step(core, call + 10)
+                step(core, call + 11, .failed("not found"))
+            }
+            step(core, call, command: "repeatWhileCanSelect")
+        }
+        let shownAsPassed = steps.contains { record in
+            if case .passed = record.status { return record.comment == "繰り返す" && !record.continuesLine }
+            return false
+        }
+        XCTAssertFalse(shownAsPassed, "ループの行が範囲のコメントを成功で出さない: \(rows(steps))")
+    }
+
+    /// 自分の理由のスキップで表示の行が走らなかった周は、その周の出口で説明だけの1行を出す(次の周に持ち越して、ループの後ろで1回だけ出さない)
+    func testARangeOfALoopRoundWhoseDisplayLineSkippedIsShownAtTheEndOfThatRound() {
+        let call = 1400
+        let table = FTDescribeCommands(
+            file: #filePath, byLine: [call + 1: "開く", call + 2: "開く"],
+            rangeByLine: [call + 1: call + 1, call + 2: call + 1], displayByRange: [call + 1: call + 2],
+            endByRange: [call + 1: call + 2], functionSpans: [call - 5: call + 20])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            for round in 1...2 {
+                core?.runGroup("repeat #\(round)", file: #filePath, line: call, closesInside: false) {
+                    step(core, call + 1)
+                    step(core, call + 2, .skipped("condition not met"), command: "ifCanSelect")
+                }
+            }
+        }
+        XCTAssertEqual(steps.map(\.command), ["tap", "ifCanSelect", "comment", "tap", "ifCanSelect", "comment"], "\(rows(steps))")
+    }
+
+    /// ループの中のループ: 内側の周ごとに範囲の最後で出る(外側の周の出口で閉じる範囲と混ざらない)
+    func testARangeInsideANestedLoopIsShownEachInnerRound() {
+        let call = 1500
+        let table = FTDescribeCommands(
+            file: #filePath, byLine: [call + 11: "開く", call + 12: "開く"],
+            rangeByLine: [call + 11: call + 11, call + 12: call + 11], displayByRange: [call + 11: call + 12],
+            endByRange: [call + 11: call + 12], functionSpans: [call - 5: call + 20])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            for outer in 1...2 {
+                core?.runGroup("outer #\(outer)", file: #filePath, line: call, closesInside: false) {
+                    for inner in 1...2 {
+                        core?.runGroup("inner #\(inner)", file: #filePath, line: call + 5, closesInside: false) {
+                            step(core, call + 11)
+                            step(core, call + 12)
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(steps.filter { $0.comment == "開く" && !$0.continuesLine }.count, 4, "\(rows(steps))")
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows(steps))")
+    }
+
+    /// ループの中の procedure は、中のステップを畳み、範囲の説明を別に出さない(procedure だけを覆う `//` は出ない = 現時点の制約)
+    func testAProcedureInsideALoopBodyFoldsItsSteps() {
+        let call = 1600
+        var core: FTDriveCore?
+        let steps = run {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("repeat #1", file: #filePath, line: call, closesInside: false) {
+                core?.runGroup("手順", file: #filePath, line: call + 1, closesInside: true) {
+                    step(core, call + 2)
+                }
+            }
+        }
+        XCTAssertEqual(steps.map(\.continuesLine), [true], "\(rows(steps))")
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows(steps))")
+    }
+}
+
 /// デバイスに触れるコマンドを呼ばないテスト用(thisIs 系・describeCommand・procedure だけを使う)
 private final class NoDeviceDriver: AppDriver {
     func status() async throws -> StatusResponse {
@@ -618,5 +983,205 @@ extension DescribeCommandRuntimeTests {
         }
         let shown = steps.filter { !$0.continuesLine }.map { "\($0.command ?? ""):\($0.comment ?? "")" }
         XCTAssertEqual(shown, ["procedure:前1", "procedure:後1", "comment:説明1", "procedure:前2", "procedure:後2", "comment:説明2"], "\(shown)")
+    }
+}
+
+extension DescribeCommandRuntimeTests {
+    /// ループを持つヘルパーが呼び手より上に定義されていても、その周の出口で呼び手の開いている範囲を閉じない(閉じるのはループと同じ関数の範囲だけ)
+    func testALoopInAHelperAboveTheCallerDoesNotCloseTheCallersRange() {
+        let b = 1600
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [b + 50: "呼び手", b + 51: "呼び手", b + 52: "呼び手"],
+            rangeByLine: [b + 50: b + 50, b + 51: b + 50, b + 52: b + 50],
+            displayByRange: [b + 50: b + 52], endByRange: [b + 50: b + 52],
+            functionSpans: [b: b + 20, b + 40: b + 60])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b + 50)
+            core?.runGroup("repeat #1", file: #filePath, line: b + 5, closesInside: false) {
+                step(core, b + 10)
+            }
+            step(core, b + 51)
+            step(core, b + 52)
+        }
+        XCTAssertFalse(steps.contains { $0.command == "comment" }, "\(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.comment == "呼び手" && !$0.continuesLine }.count, 1, "\(rows(steps))")
+    }
+
+    /// 前の範囲(表示の行が走らなかった)を procedure の呼び出しで閉じるとき、説明だけの行は procedure の外の行になる(中に入るとレポートが畳んで消す)
+    func testAProcedureCallClosesAnEarlierRangeOutsideItself() {
+        let b = 1700
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [b: "A", b + 1: "A", b + 3: "B", b + 4: "B"],
+            rangeByLine: [b: b, b + 1: b, b + 3: b + 3, b + 4: b + 3],
+            displayByRange: [b: b + 1, b + 3: b + 4], endByRange: [b: b + 1, b + 3: b + 4],
+            functionSpans: [b - 1: b + 10, b + 29: b + 40])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            core?.runGroup("p", file: #filePath, line: b + 3, closesInside: true) {
+                step(core, b + 30)
+            }
+            step(core, b + 4)
+        }
+        let comment = steps.firstIndex { $0.command == "comment" }
+        XCTAssertEqual(comment, 1, "procedure の中の行より前に出る: \(rows(steps))")
+        XCTAssertEqual(comment.map { steps[$0].comment }, "A")
+        XCTAssertEqual(comment.map { steps[$0].continuesLine }, false, "\(rows(steps))")
+    }
+
+    /// 周回の中でも、表示の行が走らなかった範囲は次の範囲が始まった所で閉じる(周の出口まで遅らせて次の範囲の後ろへずらさない)
+    func testARangeInsideALoopBodyClosesWhenTheNextRangeStarts() {
+        let call = 1800
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [call + 1: "A", call + 2: "A", call + 4: "B", call + 5: "B"],
+            rangeByLine: [call + 1: call + 1, call + 2: call + 1, call + 4: call + 4, call + 5: call + 4],
+            displayByRange: [call + 1: call + 2, call + 4: call + 5], endByRange: [call + 1: call + 2, call + 4: call + 5],
+            functionSpans: [call - 5: call + 20])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("repeat #1", file: #filePath, line: call, closesInside: false) {
+                step(core, call + 1)
+                step(core, call + 4)
+                step(core, call + 5)
+            }
+        }
+        XCTAssertEqual(steps.map(\.command), ["tap", "comment", "tap", "tap"], "\(rows(steps))")
+        XCTAssertEqual(steps[1].comment, "A")
+    }
+
+    /// procedure の本体(同じ関数のクロージャ)の中のステップが自分の範囲を持っていても、そこでは前の範囲を閉じない
+    /// (閉じた行が procedure の中の行になるとレポートが畳んで消す)。閉じるのは procedure の外
+    func testAStepInsideAProcedureBodyDoesNotCloseAnEarlierRange() {
+        let b = 1900
+        let table = FTDescribeCommands(
+            file: #filePath,
+            byLine: [b + 1: "A", b + 2: "A", b + 5: "B", b + 6: "B", b + 8: "C"],
+            rangeByLine: [b + 1: b + 1, b + 2: b + 1, b + 5: b + 5, b + 6: b + 5, b + 8: b + 8],
+            displayByRange: [b + 1: b + 2, b + 5: b + 6, b + 8: b + 8], endByRange: [b + 1: b + 2, b + 5: b + 6, b + 8: b + 8],
+            functionSpans: [b: b + 20])
+        var core: FTDriveCore?
+        let steps = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b + 1)
+            core?.runGroup("p", file: #filePath, line: b + 4, closesInside: true) {
+                step(core, b + 5)
+                step(core, b + 6)
+            }
+            step(core, b + 8)
+        }
+        let comment = steps.firstIndex { $0.command == "comment" && $0.comment == "A" }
+        XCTAssertNotNil(comment, "\(rows(steps))")
+        XCTAssertEqual(comment.map { steps[$0].continuesLine }, false, "procedure の外の行: \(rows(steps))")
+        XCTAssertGreaterThan(comment ?? 0, 2, "procedure の中のステップより後: \(rows(steps))")
+    }
+
+    /// 1行でつないだ呼び出しの後ろが失敗したら、同じコメントは ❌ の1行だけ(頭の ✅ を先に出さない)。成功なら ✅ の1行
+    func testAChainedCallOnACommentedLineIsShownOnceAtItsLastCommand() {
+        let b = 2000
+        let table = FTDescribeCommands(file: #filePath, byLine: [b: "結果を確かめる"], chainTailByLine: [b: "textIs"])
+        var core: FTDriveCore?
+        let failed = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b, command: "select")
+            step(core, b, .failed("text does not equal"), command: "textIs")
+        }
+        XCTAssertEqual(failed.filter { $0.comment == "結果を確かめる" && !($0.continuesLine && Self.isPassed($0)) }.count, 1, "\(rows(failed))")
+        XCTAssertEqual(failed.first?.continuesLine, true, "頭の select は畳む: \(rows(failed))")
+        let passed = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b, command: "select")
+            step(core, b, command: "textIs")
+        }
+        XCTAssertEqual(passed.map(\.continuesLine), [true, false], "\(rows(passed))")
+    }
+
+    /// 範囲の表示の行がつないだ呼び出しでも同じ: 後ろの失敗は ❌ の1行だけ。頭の select だけで止まっても、説明は区切りで出る(消えない)
+    func testAChainedCallOnARangeDisplayLineIsShownOnceAtItsLastCommand() {
+        let b = 2100
+        let table = FTDescribeCommands(file: #filePath, byLine: [b: "A", b + 1: "A"], rangeByLine: [b: b, b + 1: b],
+                                       displayByRange: [b: b + 1], chainTailByLine: [b + 1: "textIs"])
+        var core: FTDriveCore?
+        let failed = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            step(core, b + 1, command: "select")
+            step(core, b + 1, .failed("text does not equal"), command: "textIs")
+        }
+        XCTAssertEqual(failed.filter { $0.comment == "A" && !($0.continuesLine && Self.isPassed($0)) }.count, 1, "\(rows(failed))")
+        let headOnly = run(shared: [table]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            step(core, b + 1, command: "select")
+        }
+        XCTAssertEqual(headOnly.filter { $0.command == "comment" && $0.comment == "A" }.count, 1, "区切りで説明が出る: \(rows(headOnly))")
+    }
+
+    /// 頭が自分の行で出たら(失敗で打ち切り・注記つき)、後ろのコマンドは続き = 同じコメントは1行だけ(範囲の外と、範囲の表示の行)
+    func testAChainWhoseHeadIsShownOnItsOwnDoesNotShowTheCommentAgain() {
+        let b = 2200
+        let single = FTDescribeCommands(file: #filePath, byLine: [b: "結果を確かめる"], chainTailByLine: [b: "textIs"])
+        let ranged = FTDescribeCommands(file: #filePath, byLine: [b: "A", b + 1: "A"], rangeByLine: [b: b, b + 1: b],
+                                        displayByRange: [b: b + 1], chainTailByLine: [b + 1: "textIs"])
+        func shownRows(_ steps: [DSLStepRecord], _ comment: String) -> Int {
+            steps.filter { $0.comment?.hasPrefix(comment) == true && !($0.continuesLine && ($0.status.isPassedOrSkipped)) }.count
+        }
+        var core: FTDriveCore?
+        for (table, line, comment) in [(single, b, "結果を確かめる"), (ranged, b + 1, "A")] {
+            let aborted = run(shared: [table]) {
+                core = FTRuntime.requireCore(command: "test")
+                if line != b { step(core, b) }
+                step(core, line, .failed("not found"), command: "exist")
+                core?.scenarioAborted = true
+                step(core, line, .skipped("aborted"), command: "textIs")
+            }
+            XCTAssertEqual(shownRows(aborted, comment), 1, "打ち切り: \(rows(aborted))")
+            let noted = run(shared: [table]) {
+                core = FTRuntime.requireCore(command: "test")
+                if line != b { step(core, b) }
+                core?.recordStep(description: "findImage", status: .passed, file: "\(#filePath)", line: line, command: "findImage", shownNote: "distance 0.05")
+                step(core, line, command: "tap")
+            }
+            XCTAssertEqual(shownRows(noted, comment), 1, "注記つきの頭: \(rows(noted))")
+        }
+    }
+
+    /// 表示の行の頭が代替で解決して出たら、後ろの成功は続き(同じコメントを2行にしない)。範囲の外で計測した頭は畳まない(計測値の行を残す)
+    func testAChainWhoseHeadIsShownByFallbackOrMeasurementKeepsOneCommentAndTheMeasuredRow() {
+        let b = 2300
+        let ranged = FTDescribeCommands(file: #filePath, byLine: [b: "A", b + 1: "A"], rangeByLine: [b: b, b + 1: b],
+                                        displayByRange: [b: b + 1], chainTailByLine: [b + 1: "textIs"])
+        var core: FTDriveCore?
+        let fallback = run(shared: [ranged]) {
+            core = FTRuntime.requireCore(command: "test")
+            step(core, b)
+            step(core, b + 1, .passedViaFallback(FlowLocator(id: "new")), command: "select")
+            step(core, b + 1, command: "textIs")
+        }
+        XCTAssertEqual(fallback.filter { $0.comment == "A" && !($0.continuesLine && Self.isPassed($0)) }.count, 1, "\(rows(fallback))")
+        let single = FTDescribeCommands(file: #filePath, byLine: [b + 10: "ログインする"], chainTailByLine: [b + 10: "textIs"])
+        let measured = run(shared: [single]) {
+            core = FTRuntime.requireCore(command: "test")
+            core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: b + 10, command: "tap",
+                             response: ResponseMeasurementRecord(busyBeforeAction: false, quietWaitMs: 5, firstFrameMs: 40,
+                                                                 firstFrameMissing: nil, downTimeMs: 10))
+            step(core, b + 10, command: "textIs")
+        }
+        XCTAssertEqual(measured.first?.continuesLine, false, "計測した頭は畳まない: \(rows(measured))")
+        XCTAssertEqual(measured.filter { $0.comment == "ログインする" && !($0.continuesLine && Self.isPassed($0)) }.count, 1, "\(rows(measured))")
+    }
+
+    private static func isPassed(_ record: DSLStepRecord) -> Bool { if case .passed = record.status { return true }; return false }
+}
+
+private extension StepResult.Status {
+    var isPassedOrSkipped: Bool {
+        switch self { case .passed, .skipped: return true; default: return false }
     }
 }

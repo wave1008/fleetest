@@ -180,11 +180,13 @@ final class ScenarioReportWriterTests: XCTestCase {
     }
 
     func testLanguageIsJapaneseWhenAnyDSLDescriptionIsJapanese() {
-        // 「"ログイン"をタップする」は日本語の文・「tap "#a"」は英語の文。題名・コメントは見ない
+        // 「"ログイン"をタップする」は日本語の文・「tap "#a"」は英語の文。表示のコメントは数える・題名は見ない
         let japanese = "tap \"ログイン\"", english = "tap \"#a\""
         XCTAssertEqual(ReportLanguage.of(described(Array(repeating: english, count: 9) + [japanese])), .japanese, "1つでも日本語")
         XCTAssertEqual(ReportLanguage.of(described(Array(repeating: english, count: 3))), .english)
-        XCTAssertEqual(ReportLanguage.of(described([english], comment: "日本語のコメント")), .english, "コメント・題名は見ない")
+        XCTAssertEqual(ReportLanguage.of(described([english], comment: "日本語のコメント")), .japanese,
+                       "表示に使うコメントが日本語なら日本語(読み手が見る行で決める)")
+        XCTAssertEqual(ReportLanguage.of(described([english], comment: "open the menu")), .english, "英語のコメントは英語のまま")
         XCTAssertEqual(ReportLanguage.of(described(["[グループ] tap \"ログイン\"", english])), .english,
                        "説明を作れないステップ(group の中)は数えない")
         XCTAssertEqual(ReportLanguage.of(described([])), .english, "説明が無ければ英語")

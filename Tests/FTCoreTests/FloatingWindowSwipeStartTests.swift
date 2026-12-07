@@ -39,6 +39,24 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
         XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: snap(dialog + [dropdown], window: window), at: start))
     }
 
+    /// 横向きの AlertDialog の実測(E2E-Android・emulator-5558): 窓の申告 578,438 1856x487(下端 925)は影の余白を含み、中身(木の根)は
+    /// 626,486 1760x391(下端 877)。指が上の既定の始点 y=896 は窓の中・中身の外 = 窓の外と言う(言わないと払いがダイアログを閉じて裏を押した)
+    func testShadowBandOfALandscapeDialogIsOutside() {
+        let landscape = FTRect(x: 0, y: 0, width: 2856, height: 1280)
+        let window = FTRect(x: 578, y: 438, width: 1856, height: 487)
+        let tree = SnapshotResponse(sessionBundleID: nil, screen: landscape,
+                                    elements: [el(1, FTRect(x: 626, y: 486, width: 1760, height: 391)),
+                                               el(2, FTRect(x: 2100, y: 780, width: 200, height: 80))],
+                                    truncatedCount: 0, activeWindowFrame: window)
+        let start = ScrollStartCover.androidDefaultSwipeStart(finger: .up, intent: .search, screen: landscape)
+        XCTAssertEqual(start.y, 896)
+        XCTAssertTrue(ScrollStartCover.startsOutsideFloatingWindow(in: tree, at: start))
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: tree, at: (x: 1428, y: 700)), "中身の上")
+        // 窓の中に丸ごと収まる要素が無ければ窓そのもので見る(従来どおり)
+        let bare = SnapshotResponse(sessionBundleID: nil, screen: landscape, elements: [], truncatedCount: 0, activeWindowFrame: window)
+        XCTAssertFalse(ScrollStartCover.startsOutsideFloatingWindow(in: bare, at: start))
+    }
+
     /// 全幅の窓は、木の要素が狭く固まっていても言わない(E2EY-CMP の折りたたみヘッダの横向き。要素は左の 168〜1050px だけ)
     func testLandscapeTreeNarrowerThanItsFullScreenWindow() throws {
         let s = try fixture("android-cmp-collapsing-header-landscape")

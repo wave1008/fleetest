@@ -149,6 +149,39 @@ final class KeyboardCloseChangedScreenTests: XCTestCase {
                                                                    after: snap([unfocused])), ["other "])
     }
 
+    /// 焦点で id だけ入れ替わる欄の見出し(同じ型・同じ文字・同じ欄の枠の内側)は消えたと数えない。
+    /// 文字が違う・別の型・欄の外・欄が引けない回は従来どおり数える
+    func testCaptionRenamedInsideTheSameFieldIsNotCounted() {
+        func field(focused: Bool, y: Double) -> ElementInfo {
+            ElementInfo(ref: 20, type: "textField", identifier: "field_a", label: nil, value: "12", placeholder: nil,
+                        enabled: true, frame: FTRect(x: 16, y: y, width: 370, height: 56), depth: 2, focused: focused)
+        }
+        func caption(ref: Int, id: String, label: String, type: String = "staticText", y: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: label, value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 20, y: y, width: 60, height: 16), depth: 3)
+        }
+        let before = snap([field(focused: true, y: 280), caption(ref: 21, id: "a-label-active", label: "数量", y: 284)])
+        // 欄の位置が動いても(閉じた後の欄で引く)同じ欄の枠の内側なら見出しの入れ替え
+        let renamed = snap([field(focused: false, y: 300), caption(ref: 21, id: "a-label-inactive", label: "数量", y: 310)])
+        XCTAssertTrue(StepExecutor.elementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: renamed).isEmpty)
+        // 文字が違う = 別の画面
+        let otherText = snap([field(focused: false, y: 300), caption(ref: 21, id: "a-label-inactive", label: "確認", y: 310)])
+        XCTAssertEqual(StepExecutor.elementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: otherText),
+                       ["#a-label-active"])
+        // 型が違う
+        let otherType = snap([field(focused: false, y: 300), caption(ref: 21, id: "a-label-inactive", label: "数量", type: "button", y: 310)])
+        XCTAssertEqual(StepExecutor.elementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: otherType),
+                       ["#a-label-active"])
+        // 同じ文字でも欄の外へ出た
+        let outside = snap([field(focused: false, y: 300), caption(ref: 21, id: "a-label-inactive", label: "数量", y: 100)])
+        XCTAssertEqual(StepExecutor.elementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: outside),
+                       ["#a-label-active"])
+        // 欄そのものが居ない
+        let noField = snap([caption(ref: 21, id: "a-label-inactive", label: "数量", y: 284)])
+        XCTAssertEqual(StepExecutor.elementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: noField),
+                       ["#a-label-active", "#field_a"])
+    }
+
     /// 閉じ方の申告: 画面を叩いた閉じ方だけ touchedScreen = true(文言の「That tap」はこれで決める)
     func testOnlyTapClosesClaimToHaveTouchedTheScreen() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

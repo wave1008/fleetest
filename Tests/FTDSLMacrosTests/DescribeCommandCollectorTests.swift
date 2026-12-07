@@ -475,6 +475,46 @@ extension DescribeCommandCollectorTests {
         XCTAssertEqual(result.displayByRange, [5: 5])
     }
 
+    /// 範囲が終わる行(ブロックの閉じ括弧まで)と関数の行の範囲を載せる(実行時が、同じ関数の中で範囲の終わりより後ろのステップだけで範囲を閉じる)
+    func testRangeEndAndFunctionSpansAreRecorded() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 開く
+                tap("#a")
+                ifCanSelect("#b") {
+                    tap("#c")
+                }
+            }
+            func helper() {
+                // 送る
+                tap("#x")
+                tap("#y")
+            }
+        }
+        """)
+        XCTAssertEqual(result.endByRange, [5: 8, 12: 13], "表示の行(ifCanSelect の行 6)でなくブロックの閉じ括弧の行")
+        XCTAssertEqual(result.functionSpans, [3: 9, 10: 14])
+    }
+
+    /// @DescribeCommands は関数の本体だけを渡す = 本体を関数の範囲として載せる
+    func testAFunctionBodyIsRecordedAsTheFunctionSpan() throws {
+        let text = """
+        func f() {
+            // a
+            tap("#a")
+            tap("#b")
+        }
+        """
+        let source = Parser.parse(source: text)
+        let context = BasicMacroExpansionContext(sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let fn = try XCTUnwrap(source.statements.first?.item.as(FunctionDeclSyntax.self))
+        let result = DescribeCommandCollector.coverage(within: try XCTUnwrap(fn.body), context: context)
+        XCTAssertEqual(result.functionSpans, [1: 5])
+        XCTAssertEqual(result.endByRange, [3: 4])
+    }
+
     /// 覆った分岐のブロックの中のループの本体も覆わない(ループはまとめない)
     func testALoopInsideACoveredBlockIsNotCovered() throws {
         let result = try coverage("""
@@ -508,5 +548,24 @@ extension DescribeCommandCollectorTests {
         }
         """)
         XCTAssertEqual(result.displayByRange, [5: 5])
+    }
+
+    /// 1行でつないだ DSL のコマンド(2つ以上)の行 → 最後に走るコマンド。1つだけ・DSL でない名前・複数行にまたがる鎖は載せない
+    func testChainTailIsCollectedForSingleLineChainsOfCommands() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 結果を確かめる
+                select("#a").textIs("x")
+                exist("#b").textIs("y")
+                tap("#c")
+                ifCanSelect("#d") { tap("#d") }.ifElse { tap("#e") }
+                select("#f")
+                    .textIs("z")
+            }
+        }
+        """)
+        XCTAssertEqual(result.chainTailByLine, [5: "textIs", 6: "textIs"])
     }
 }

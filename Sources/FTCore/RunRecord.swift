@@ -522,8 +522,10 @@ public struct FailedStepRecord: Codable, Sendable {
     /// 「共有フローや端末の準備で落ちた」と「テスト内容で落ちた」を機械的に分けるための一次情報
     public var section: String?
     public var description: String
-    /// ステップの直前(または行末)に書いたソースコメント(ScenarioEvent.comment)。**description はコマンドのまま**で、
-    /// 両方を記録する(調べるときはコマンド、利用者向けの画面はこちらを出す)。コメントの無いステップは nil(キーごと省く)
+    /// 利用者向けの画面に出す表示用のコメント(ScenarioEvent.comment)。ステップの直前(または行末)に書いたソースコメント・describeCommand・
+    /// procedure の名前(まとまりの中)・範囲が覆うコメント。**注記つきで成功したステップが範囲の最後・procedure の締めのときは、末尾に注記の括弧書き
+    /// 「(注記)」が付く**(description にも同じ注記が括弧で入る = 二重)。
+    /// **description はコマンドのまま**で、両方を記録する(調べるときはコマンド、利用者向けの画面はこちらを出す)。コメントの無いステップは nil(キーごと省く)
     public var comment: String?
     /// DSL のコマンド名(`tap` / `exist` …)。**description から切り出さずに運ぶ**
     /// (説明文には group の前置や注記の括弧書きが付くため。ScenarioEvent.command 参照)

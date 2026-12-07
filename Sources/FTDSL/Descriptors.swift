@@ -122,10 +122,17 @@ public struct FTDescribeCommands: Sendable {
     public let parentByRange: [Int: Int]
     /// `describeCommand` の範囲の id(コメントは実行時の文字列)
     public let dynamicRanges: Set<Int>
+    /// id → 範囲が終わる行(ブロックの閉じ括弧まで)・関数の本体の行の範囲(開始 → 終了)。実行時が「この範囲はもう終わった」と言えるのは、範囲と同じ関数の中で
+    /// 終わりの行より後ろのステップだけ(呼んだ別の関数の中・表示の行のブロックの中では閉じない)。無ければ表示の行・同じ関数として扱う
+    public let endByRange: [Int: Int]
+    public let functionSpans: [Int: Int]
+    /// 1行でつないだ DSL のコマンドの行 → 最後に走るコマンドの名前(実行ログはその行を最後のコマンドで1行に出す。`DescribeCommandCollector.Coverage`)
+    public let chainTailByLine: [Int: String]
 
     public init(file: String, byLine: [Int: String], depthByLine: [Int: Int] = [:],
                 rangeByLine: [Int: Int] = [:], displayByRange: [Int: Int] = [:], parentByRange: [Int: Int] = [:],
-                dynamicRanges: Set<Int> = []) {
+                endByRange: [Int: Int] = [:], functionSpans: [Int: Int] = [:], dynamicRanges: Set<Int> = [],
+                chainTailByLine: [Int: String] = [:]) {
         self.file = file
         self.byLine = byLine
         self.depthByLine = depthByLine
@@ -133,6 +140,9 @@ public struct FTDescribeCommands: Sendable {
         self.displayByRange = displayByRange
         self.parentByRange = parentByRange
         self.dynamicRanges = dynamicRanges
+        self.endByRange = endByRange
+        self.functionSpans = functionSpans
+        self.chainTailByLine = chainTailByLine
     }
 }
 

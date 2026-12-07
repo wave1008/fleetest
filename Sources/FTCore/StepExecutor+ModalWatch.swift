@@ -45,6 +45,18 @@ extension StepExecutor {
     /// **送りの帰属は文に書かない**(閉じたのが送りのせいか、自分で閉じたのかを分ける材料が無い)
     func modalClosedBySearchResult(_ snapshot: SnapshotResponse, step: FlowStep, base: String?, viaXCUITest: Bool, hintJumps: Int,
                                    swipes: Int) -> ScrollSearchResult? {
+        if swipes > 0, let cover = androidCoverAtSearchStart,
+           base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
+           ScrollSearchVerdict.androidCoverGone(cover, now: snapshot) {
+            trace(.modalWatch, facts: ["at": "search-read", "androidCover": cover.traceText])
+            var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+            result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — \(cover.describe) was in front when the search"
+                + " began, and after \(swipes) scroll(s) it was gone, so the search stopped instead of acting on what is now on the screen"
+                + " (the swipe can close it: a touch outside a dialog's content or on a sheet's dimmed background dismisses it)."
+                + " If the target is behind it, close it first; if it is inside, name the scroll area inside it with scrollFrame:"
+            result.modalStopped = true
+            return result
+        }
         guard swipes > 0, let start = modalAtSearchStart,
               base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
               ScrollSearchVerdict.modalGone(start: start, now: snapshot) else { return nil }
@@ -69,6 +81,16 @@ extension StepExecutor {
               KeyboardWait.fullScreenKeyboardHidingTree(snapshot) == nil else { return }
         var composeSeen = false
         _ = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: false, composeSeen: &composeSeen, phase: &phase, resolve: { _ in nil })
+    }
+
+    /// 探索の最初の払いの前に、Android の前面の覆い(`ScrollSearchVerdict.androidCoverAtSearchStart`)を控え、始点の幕の名指しを返す
+    /// (`ScrollSearchVerdict.scrimStartName`。失敗文の材料)
+    func recordAndroidSearchStartCover(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection,
+                                       intent: FTSwipeIntent) -> String? {
+        let named = step.scrollFrame != nil || step.scrollFrameRect != nil
+        androidCoverAtSearchStart = ScrollSearchVerdict.androidCoverAtSearchStart(isAndroid: isAndroid, path: path, hasScrollFrame: named,
+                                                                                in: snapshot, finger: finger, intent: intent)
+        return ScrollSearchVerdict.scrimStartName(isAndroid: isAndroid, path: path, hasScrollFrame: named, in: snapshot, finger: finger, intent: intent)
     }
 
     /// 探索の始めのモーダルの関所。**対象に触れられずモーダルが開いていて、送る先(名指した容器 → 申告された容器)がモーダルの枠の外・申告された容器が無いなら

@@ -339,12 +339,86 @@ extension StepExecutorTests {
         XCTAssertTrue(stillResult.clipRecoveryUnresolved?.contains("sideways by 66") == true, stillResult.clipRecoveryUnresolved ?? "nil")
         let sends = log.entries.filter { $0.hasPrefix("primary.swipe") }.count + primary.dragCalls.count
         XCTAssertEqual(sends, 1, "窓へ入れた1本の後は送らないこと: drags=\(primary.dragCalls) log=\(log.entries)")
+        // 中心が容器の中の形は、検証(exist)・中心を撃つ長押しの探索でも寄せずに見つかったにする(可視性の確認も長押しも通る)
+        for (name, step) in [("exist", FlowStep(assert: "exists", locator: FlowLocator(id: "card_4_02"), direction: "up", maxSwipes: 6,
+                                                scrollFrame: FlowLocator(id: "list_nested"))),
+                             ("longPress", FlowStep(action: "tap", locator: FlowLocator(id: "card_4_02"), direction: "up", maxSwipes: 6,
+                                                    duration: 1, scrollFrame: FlowLocator(id: "list_nested")))] {
+            let verify = FakeAppDriver(name: "verify", log: CallLog(), snapshotElements: Array(repeating: [list, shelf, inWindow], count: 12))
+            var verifyPhase = StepExecutor.PhaseAccumulator()
+            let found = try await StepExecutor(driver: verify, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables())
+                .runScrollSearch(step: step, phase: &verifyPhase)
+            XCTAssertTrue(found.found && verify.dragCalls.count + verify.log.entries.filter { $0.hasPrefix("verify.swipe") }.count == 0,
+                          "\(name): 中心が容器の中なら寄せない drags=\(verify.dragCalls) log=\(verify.log.entries)")
+        }
         XCTAssertTrue(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(inWindow.frame, container: list.frame, vertical: true))
         XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(below.frame, container: list.frame, vertical: true),
                        "縦にも見切れていれば従来どおり")
         XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(FTRect(x: 360, y: 300, width: 140, height: 120),
                                                                        container: list.frame, vertical: true),
                        "直交する向きの中心が容器の外なら従来どおり(撃つと外)")
+    }
+
+    /// 中心が直交する向きの外に落ちても、見えている幅が床以上なら縦に寄せず見つかったにする(素の tap は見えている部分を押す)。
+    /// 床に届かない幅・探索軸にも見切れている形は従来どおり
+    func testVerticalSearchLeavesATargetWhoseCentreIsOutsideAcrossTheSearchAxis() async throws {
+        let list = FTRect(x: 16, y: 157, width: 370, height: 701)
+        let floor = TapTargetGeometry.minimumVisibleTapExtent
+        let sticking = FTRect(x: 360, y: 300, width: 140, height: 120)  // 中心 430 > 386・見えている幅 26
+        XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(sticking, container: list, vertical: true))
+        XCTAssertTrue(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(sticking, container: list, vertical: true, visibleFloor: floor))
+        XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(FTRect(x: 382, y: 300, width: 140, height: 120), container: list,
+                                                                       vertical: true, visibleFloor: floor), "見えている幅 4 は床未満")
+        XCTAssertFalse(TapTargetGeometry.isClippedOnlyAcrossSearchAxis(FTRect(x: 360, y: 2000, width: 140, height: 120), container: list,
+                                                                       vertical: true, visibleFloor: floor), "探索軸でも外なら従来どおり")
+
+        let log = CallLog()
+        var listElement = framed(ref: 100, id: "list_nested", x: list.x, y: list.y, width: list.width, height: list.height)
+        listElement.scrollable = true
+        var shelf = framed(ref: 101, id: "shelf_1", x: 16, y: 300, width: 370, height: 120, depth: 1)
+        shelf.scrollable = true
+        let card = framed(ref: 1, id: "card_1_03", x: sticking.x, y: sticking.y, width: sticking.width, height: sticking.height, depth: 2)
+        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: Array(repeating: [listElement, shelf, card], count: 12))
+        let executor = StepExecutor(driver: primary, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables())
+        var phase = StepExecutor.PhaseAccumulator()
+        let result = try await executor.runScrollSearch(step: FlowStep(action: "scrollTo", locator: FlowLocator(id: "card_1_03"),
+                                                                       direction: "up", maxSwipes: 6, scrollFrame: FlowLocator(id: "list_nested")),
+                                                        phase: &phase)
+        XCTAssertTrue(result.found && result.swipes == 0, "縦に寄せず見つかったにする: swipes=\(result.swipes) log=\(log.entries)")
+        XCTAssertTrue(primary.dragCalls.isEmpty, "寄せのドラッグを撃たないこと: \(primary.dragCalls)")
+        // 中心が棚の外でも画面の中(画面外の関所は掛からない)の形: scrollTo は寄せずに見つかったにし、検証(exist)は従来どおり寄せる
+        let edge = framed(ref: 1, id: "card_1_02", x: 330, y: 300, width: 120, height: 120, depth: 2)  // 中心 390 > 386・< 400
+        for (name, step, nudges) in [("scrollTo", FlowStep(action: "scrollTo", locator: FlowLocator(id: "card_1_02"), direction: "up", maxSwipes: 6,
+                                                           scrollFrame: FlowLocator(id: "list_nested")), false),
+                                     ("exist", FlowStep(assert: "exists", locator: FlowLocator(id: "card_1_02"), direction: "up", maxSwipes: 6,
+                                                        scrollFrame: FlowLocator(id: "list_nested")), true)] {
+            let edgeDriver = FakeAppDriver(name: "edge", log: CallLog(), snapshotElements: Array(repeating: [listElement, shelf, edge], count: 12))
+            var edgePhase = StepExecutor.PhaseAccumulator()
+            _ = try await StepExecutor(driver: edgeDriver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables())
+                .runScrollSearch(step: step, phase: &edgePhase)
+            let sent = edgeDriver.dragCalls.count + edgeDriver.log.entries.filter { $0.hasPrefix("edge.swipe") }.count
+            XCTAssertEqual(sent > 0, nudges, "\(name): sent=\(sent)")
+        }
+        // 中心が外の形は、検証(exist)・中心を撃つ長押しの探索には効かせない = 従来どおり寄せる(後の可視性の確認・撃つ前の断りと割れない)
+        for (name, step) in [("exist", FlowStep(assert: "exists", locator: FlowLocator(id: "card_1_03"), direction: "up", maxSwipes: 6,
+                                                scrollFrame: FlowLocator(id: "list_nested"))),
+                             ("longPress", FlowStep(action: "tap", locator: FlowLocator(id: "card_1_03"), direction: "up", maxSwipes: 6,
+                                                    duration: 1, scrollFrame: FlowLocator(id: "list_nested")))] {
+            let verify = FakeAppDriver(name: "verify", log: CallLog(), snapshotElements: Array(repeating: [listElement, shelf, card], count: 12))
+            var verifyPhase = StepExecutor.PhaseAccumulator()
+            _ = try await StepExecutor(driver: verify, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables())
+                .runScrollSearch(step: step, phase: &verifyPhase)
+            XCTAssertGreaterThan(verify.dragCalls.count + verify.log.entries.filter { $0.hasPrefix("verify.swipe") }.count, 0,
+                                 "\(name) の探索は中心が外なら従来どおり寄せる")
+        }
+        // 画面外の例外は tap と同じ物差し: 容器の外で画面にだけ入った対象(tap は中心 = 画面の外を撃つ)は外のまま・横の探索は従来どおり
+        let outsideList = framed(ref: 2, id: "card_x", x: 390, y: 300, width: 140, height: 120, depth: 2)
+        let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+        XCTAssertTrue(TapTargetGeometry.isOffscreenForSearch(outsideList, in: [listElement, outsideList], screen: screen, vertical: true, leavesAcrossClip: true, inferring: true, scale: 1))
+        XCTAssertFalse(TapTargetGeometry.isOffscreenForSearch(card, in: [listElement, shelf, card], screen: screen, vertical: true, leavesAcrossClip: true, inferring: true, scale: 1))
+        XCTAssertTrue(TapTargetGeometry.isOffscreenForSearch(card, in: [listElement, shelf, card], screen: screen, vertical: false, leavesAcrossClip: true, inferring: true, scale: 1))
+        XCTAssertTrue(TapTargetGeometry.isOffscreenForSearch(card, in: [listElement, shelf, card], screen: screen, vertical: true, leavesAcrossClip: false, inferring: true, scale: 1),
+                      "検証・中心を撃つ操作の探索には例外を効かせない")
     }
 
     /// 寄せを広げる最小量は、`dragGesture` が撃つ距離(量 × 0.9)の床を越えていること(下回ると撃たれずに払いへ落ちる)

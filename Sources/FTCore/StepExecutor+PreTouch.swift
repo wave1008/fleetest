@@ -698,19 +698,20 @@ extension StepExecutor {
 
     /// **frame の中心を撃つ指の操作で、中心が画面の外なら撃たずに断る文**(長押し・doubleTap・要素から要素へのドラッグの始点と終点・
     /// Android のピンチ)。ウィンドウ外のタッチは黙って落ちるので撃っても何も起きず ok になる。
-    /// 判定は `TapTargetGeometry.offscreenScrollGateCentre`(MCP・スクロール探索の「見つかった」ゲートと共有。画面より大きい軸は免除)。
+    /// 判定は `TapTargetGeometry.offscreenScrollGateCentre`(画面より大きい軸は免除)。探索の「見つかった」ゲート(`isOffscreenForSearch`)はこの操作では
+    /// 横の見切れの例外を効かせない(`searchLeavesAcrossClip`)ので、探索が見つけた対象をここで断ることはない形に揃う。
     /// **tap の押すだけの形は対象外**(`visibleTapRect` で見えている部分へ寄せる経路があり、助言に止めている)。
     /// iOS のピンチは XCUITest が identifier の要素へ撃つので対象外(中心の外を撃つとは限らない)。文言は呼び手ごと
+    /// 探索が、探索軸と直交する向きだけで見切れた対象を寄せずに見つかったにしてよいか(DR-278)。検証(`assert` あり)は可視性の確認
+    /// (`stageOffscreen` = 中心が画面の外なら見えない)と割れるので効かせない。中心を撃つ操作も断られるので効かせない。
+    /// 効くのは見えている部分を押す tap と、撃たない scrollTo 等
+    func searchLeavesAcrossClip(_ step: FlowStep) -> Bool {
+        step.assert == nil && !PreFireGuard.touchesFrameCentre(action: step.action ?? "", step: step, isAndroid: isAndroid)
+    }
+
     static func offscreenCentreRefusal(action: String, step: FlowStep, element: ElementInfo,
                                        screen: FTRect, isAndroid: Bool, role: String? = nil) -> String? {
-        let fires: Bool
-        switch action {
-        case "doubleTap", "swipeElementToElement": fires = true
-        case "tap": fires = (step.duration ?? FlowStep.defaultTapHoldSeconds) > 0
-        case "pinchOut", "pinchIn": fires = isAndroid
-        default: fires = false
-        }
-        guard fires, let c = TapTargetGeometry.offscreenScrollGateCentre(for: element, screen: screen) else { return nil }
+        guard PreFireGuard.touchesFrameCentre(action: action, step: step, isAndroid: isAndroid), let c = TapTargetGeometry.offscreenScrollGateCentre(for: element, screen: screen) else { return nil }
         return "cannot \(action): the \(role ?? "target")'s centre (\(Int(saturating: c.x)), \(Int(saturating: c.y))) is outside the visible screen"
             + " (\(Int(saturating: screen.width))x\(Int(saturating: screen.height))), so the touch would land nowhere and nothing was sent."
             + " Bring it into view first (scroll: / scrollTo)"

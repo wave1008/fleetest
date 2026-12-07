@@ -27,8 +27,13 @@ extension StepExecutor {
         guard coveredTouchAcceptsScroll(step.action) || (step.action.map(interactsByTouch) ?? false) else { return "" }
         let shelves = Self.horizontalOverflowingShelves(in: snapshot)
         guard !shelves.isEmpty else { return "" }
+        return ". " + shelfHintSentence(shelves)
+    }
+
+    /// 横の棚の案内の文(先頭の区切りなし)。縦の探索の失敗文(`scrollNotFoundMessage`)も同じ文を添える
+    static func shelfHintSentence(_ shelves: [String]) -> String {
         let named = shelves.prefix(horizontalShelfHintLimit).map { ScenarioCodeGen.literal($0) }.joined(separator: ", ")
-        return ". It may also be in a shelf that scrolls sideways (its content runs past the left or right edge: \(named)) —"
+        return "It may also be in a shelf that scrolls sideways (its content runs past the left or right edge: \(named)) —"
             + " wrap the step in withScrollRight(scrollFrame: <that shelf>) { } (or withScrollLeft) to search it sideways"
     }
 
@@ -39,16 +44,17 @@ extension StepExecutor {
     /// 向きは `directionMatchedScrollFrameCandidate` と同じ順(申告した軸 → 子の並び → 縦横比)
     static func horizontalOverflowingShelves(in snapshot: SnapshotResponse) -> [String] {
         var seen = Set<String>()
-        return ScrollFrameCandidates.candidates(in: snapshot).compactMap { candidate in
+        var found: [(ref: Int, selector: String, container: ElementInfo)] = []
+        for candidate in ScrollFrameCandidates.candidates(in: snapshot) {
             guard let selector = candidate.selector,
-                  let container = snapshot.elements.first(where: { $0.ref == candidate.ref }) else { return nil }
+                  let container = snapshot.elements.first(where: { $0.ref == candidate.ref }) else { continue }
             let actions = container.scrollActions
             let horizontal: Bool
             if ScrollActionsAxis.declares(actions, vertical: false) { horizontal = true }
             else if ScrollActionsAxis.declaresOnlyOtherAxis(actions, vertical: false) { horizontal = false }
             else if let flow = ContainerGeometry.childrenFlow(of: container, in: snapshot.elements) { horizontal = flow == .alongX }
             else { horizontal = container.frame.width > container.frame.height }
-            guard horizontal, container.frame.width > 0 else { return nil }
+            guard horizontal, container.frame.width > 0 else { continue }
             let left = container.frame.x, right = container.frame.x + container.frame.width
             let crosses = LocatorResolver.descendants(of: container, in: snapshot.elements).contains { e in
                 guard e.frame.width > 0, e.frame.height > 0 else { return false }
@@ -60,8 +66,14 @@ extension StepExecutor {
             let extentRoom = container.scrollExtent.map {
                 $0.offsetX > 1 || $0.offsetX + $0.visibleWidth < $0.contentWidth - 1
             } ?? false
-            return (crosses || extentRoom) && seen.insert(selector).inserted ? selector : nil
+            if (crosses || extentRoom) && seen.insert(selector).inserted { found.append((container.ref, selector, container)) }
         }
+        // 中に別の横の棚が居る容器は外す: 縁をまたぐのは内側の棚のカードで、外側は縦の一覧(横向きで幅 > 高さになり縦横比の
+        // 推定で横と読まれる)かもしれない = 棚として挙げるのは内側だけ
+        let refs = Set(found.map(\.ref))
+        return found.filter { entry in
+            !LocatorResolver.descendants(of: entry.container, in: snapshot.elements).contains { refs.contains($0.ref) }
+        }.map(\.selector)
     }
 
     /// 容器(`container`)の上下どちらかの縁を 1pt 越えてまたぐ要素があるか(縦の一覧の送れる中身の印。容器の外に並ぶ見出しのバー等は

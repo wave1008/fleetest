@@ -312,7 +312,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 ### Comments in the run log
 - [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.
 - [`@DescribeCommands` can be attached only in some places](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — to show the comments in a shared function or in a function inside an extension, mark each function with `@DescribeCommands`. Attaching it to an extension, to two functions with the same name in the same type (or both at the top level), or to a function inside a generic type, a protocol extension or another function, is a compile error.
-- [If the last statement of a comment's range does not run, the comment appears at the end of the section](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — it is then listed after the later steps; separate statements you want shown on their own with a blank line.
+- [If the last statement of a comment's range does not run, the comment appears before the next range (or at the end of the section)](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — its position then differs from the order of execution; separate statements you want shown on their own with a blank line. A comment right above a loop, and a comment on a line that contains no DSL command (a line that only calls your own helper function), are not used. A comment inside a loop that covers only a `procedure` is not shown either.
 
 ## Selectors
 

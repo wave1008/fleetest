@@ -79,6 +79,10 @@ extension StepExecutor {
     /// 名指しの探索は載せない
     func recordSameAxisAreas(_ result: inout ScrollSearchResult, step: FlowStep, snapshot: SnapshotResponse,
                              vertical: Bool, swept: FTRect?) {
+        // 探索の始めに控えた幕と同じ照合(`androidCoverGone` と割れない)。控えが無ければ id なしの照合 = 全面の押せる要素の有無
+        let scrimID: String? = if case .scrim(_, let identifier, _)? = androidCoverAtSearchStart { identifier } else { nil }
+        result.scrimStillOnScreen = ScrollSearchVerdict.scrimPresent(identifier: scrimID, in: snapshot)
+        if vertical { result.horizontalShelves = Self.horizontalOverflowingShelves(in: snapshot) }
         guard step.scrollFrame == nil, step.scrollFrameRect == nil else { return }
         // 候補(`ScrollFrameCandidates`)に居る容器だけ数える = キーボードの部品を数えない除外を二重に持たない
         let keys = Set(ScrollFrameCandidates.candidates(in: snapshot).map { ScrollFrameCandidates.frameKey($0.visible) })
@@ -103,13 +107,25 @@ extension StepExecutor {
     /// 「端まで送った容器自身」の前提は容器が複数の画面では外れる = 送ったのは対象の居ない容器かもしれない。1つ以下なら nil(従来の案内)
     static func multiAreaHint(_ result: ScrollSearchResult?, takesScrollFrame: Bool, withScrollBlock: String) -> String? {
         let areas = result?.sameAxisAreas ?? 0
-        guard areas > 1 else { return nil }
+        // 前面のモーダルが申告された木では言わない: 数えた容器はモーダルの中の枠で、対象は裏に居る(名指して送っても届かない。閉じる案内が呼び手の文にある)
+        guard areas > 1, result?.coverHint == nil else { return nil }
         let swept = result?.sweptArea.map { " The search swiped the one at \(traceRectText($0))." } ?? ""
         let candidates = result?.sameAxisCandidates ?? []
         let names = candidates.prefix(4).map { ScenarioCodeGen.literal($0) }.joined(separator: ", ")
         let named = names.isEmpty ? " (none of them has an id or label to name)" : " (declared: \(names)\(candidates.count > 4 ? ", …" : ""))"
-        return " \(areas) scroll areas on screen move this way and the swipes moved only one of them.\(swept)"
+        // 1度も動かなかった探索は「1つだけ動いた」と言わない(同じ文の「nothing moved at all」と矛盾する)
+        let moved = result?.contentEverMoved == true ? "the swipes moved only one of them" : "no swipe moved any of them"
+        return " \(areas) scroll areas on screen move this way and \(moved).\(swept)"
             + " The element may be in another one — name the area that holds it with "
             + (takesScrollFrame ? "scrollFrame:" : "\(withScrollBlock)(scrollFrame: …) { }") + named + "."
+    }
+
+    /// 縦の探索が「見つからない」で終わったとき、対象は縦の一覧に居ず横の棚の画面外かもしれないことを添える(探索しない失敗文の
+    /// `horizontalShelfHint` と同じ文)。覆い・前面を離れた・別の軸の容器を渡した回・対象が木に居た回(headline が別)は言わない
+    static func shelfSearchHint(_ result: ScrollSearchResult?, headline: String, targetStayedCovered: Bool) -> String {
+        guard headline == ScrollSearchVerdict.notFoundHeadline, !targetStayedCovered, let result, !result.horizontalShelves.isEmpty,
+              result.searchedVertically, result.coverHint == nil, result.startedOnScrim == nil,
+              result.appLeftForeground == nil, !result.scrollFrameOtherAxis else { return "" }
+        return " " + shelfHintSentence(result.horizontalShelves) + "."
     }
 }

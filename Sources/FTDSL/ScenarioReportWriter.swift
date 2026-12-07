@@ -1,6 +1,6 @@
 // シナリオ実行結果の Markdown レポート(成否問わず常に出力)。
 // 階層: シナリオ → scene → CAE セクション → ステップ。
-// 言語はステップの説明の言葉で決める(ReportLanguage.of。CLI の英語だけの規則 DR-9 の例外 = DR-272)。日本語の文は
+// 言語はステップの説明と表示のコメントの言葉で決める(ReportLanguage.of。CLI の英語だけの規則 DR-9 の例外 = DR-272)。日本語の文は
 // この型と FTCore の ScenarioReportText に置き、writer の外で作る文(提案・注記)は英日の両方を受け取る
 
 import Foundation
@@ -13,9 +13,11 @@ public enum ReportLanguage: Sendable, Equatable {
     case english, japanese
 
     public static func of(_ record: ScenarioRecordData) -> ReportLanguage {
-        // 英語の文はラベル・値に日本語を含まないときだけ作られる(StepDescription)ので、日本語を含む = 日本語の文
+        // 英語の文はラベル・値に日本語を含まないときだけ作られる(StepDescription)ので、日本語を含む = 日本語の文。
+        // 表示に使うコメント(`//`・describeCommand・procedure の名前 = step.comment)も数える(読み手が見る行で決める。DR-272)
         let japanese = record.scenes.flatMap(\.steps).contains { step in
-            StepDescription.describe(command: step.description).map { StepDescription.isJapanese($0) } ?? false
+            (StepDescription.describe(command: step.description).map { StepDescription.isJapanese($0) } ?? false)
+                || (step.comment.map { StepDescription.isJapanese($0) } ?? false)
         }
         return japanese ? .japanese : .english
     }

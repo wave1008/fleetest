@@ -816,8 +816,9 @@ extension StepExecutor {
                         && e.frame.y >= f.frame.y - 1 && e.frame.y + e.frame.height <= f.frame.y + f.frame.height + 1
                 }
         }.map(\.ref))
+        let renamedRefs = Self.captionsRenamedInFocusedField(focused: focusedElements, before: before, after: after)
         var undecorated = before
-        undecorated.elements = before.elements.filter { !decorationRefs.contains($0.ref) }
+        undecorated.elements = before.elements.filter { !decorationRefs.contains($0.ref) && !renamedRefs.contains($0.ref) }
         let bands = before.elements.filter { e in
             abs(e.frame.y + e.frame.height - keyboard.y) <= 1 && e.frame.width >= before.screen.width / 2
                 && e.frame.height < keyboard.y / 2
@@ -832,6 +833,29 @@ extension StepExecutor {
         return contentAbove(keyboard, in: undecorated).subtracting(attached).subtracting(contents(of: after))
             .sorted()
             .map { $0.replacingOccurrences(of: "|", with: " ") }
+    }
+
+    /// 焦点の欄の枠の内側にあった文字付きの要素のうち、閉じた後の同じ欄の枠の内側に**同じ型・同じ文字で id だけ違う**要素が居るもの
+    /// (焦点で id が入れ替わる欄の見出し。画面が変わったのではなく欄の状態が変わっただけ)。
+    /// 閉じた後の欄は**同じ id・同じ型の要素**で引く(位置は変わりうる)。引けなければ空 = 従来どおり数える(消えたと言う側へ倒す)。
+    /// 文字が違う・別の型・欄の外へ出た要素は対象外(欄の中に描かれたダイアログの見出しが別の画面に置き換わった形は数え続ける)
+    private static func captionsRenamedInFocusedField(focused: [ElementInfo], before: SnapshotResponse, after: SnapshotResponse) -> Set<Int> {
+        func inside(_ e: FTRect, _ f: FTRect) -> Bool {
+            e.x >= f.x - 1 && e.x + e.width <= f.x + f.width + 1 && e.y >= f.y - 1 && e.y + e.height <= f.y + f.height + 1
+        }
+        var refs = Set<Int>()
+        for field in focused {
+            guard let id = field.identifier, !id.isEmpty,
+                  let afterField = after.elements.first(where: { $0.identifier == id && $0.type == field.type }) else { continue }
+            for e in before.elements where e.focused != true && !(e.label ?? "").isEmpty && inside(e.frame, field.frame) {
+                let successor = after.elements.contains { a in
+                    a.type == e.type && a.label == e.label && a.identifier != e.identifier && a.focused != true
+                        && inside(a.frame, afterField.frame)
+                }
+                if successor { refs.insert(e.ref) }
+            }
+        }
+        return refs
     }
 
     enum KeyboardReach {

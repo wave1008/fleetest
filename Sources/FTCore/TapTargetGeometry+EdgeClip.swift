@@ -14,8 +14,11 @@ extension TapTargetGeometry {
 
     /// 探索軸では容器に収まり、**探索軸と直交する向きだけ**で見切れていて、その向きの中心は容器の中か(縦の一覧の中の横の棚の右端で
     /// はみ出したカード)。探索軸の送りではこの見切れは直らない(寄せの向きが決まらず探索の向きへ落ち、行き過ぎと戻りを往復した =
-    /// E2EY-RN の入れ子スクロール `#card_4_02`)。中心が直交する向きの外なら false(撃つと容器の外 = 従来どおり見切れとして扱う)
-    public static func isClippedOnlyAcrossSearchAxis(_ frame: FTRect, container: FTRect, vertical: Bool) -> Bool {
+    /// E2EY-RN の入れ子スクロール `#card_4_02`)。中心が直交する向きの外なら false(撃つと容器の外 = 従来どおり見切れとして扱う)。
+    /// **`visibleFloor` を渡すと、中心が外でも直交する向きの見えている幅が床以上なら true**(中心が外の対象は `visibleTapRect` が見えている部分を撃つ =
+    /// 素の tap と同じ判定。探索軸の送りで寄せても直交する向きの見切れは直らず、窓に収まった対象を追い出して赤になった)。
+    /// 床は呼び手が木の単位へ換算して渡す(`minimumVisibleTapExtent × pointScale`)。nil = 中心が外なら false
+    public static func isClippedOnlyAcrossSearchAxis(_ frame: FTRect, container: FTRect, vertical: Bool, visibleFloor: Double? = nil) -> Bool {
         let t = clipTolerance
         // 直交する向きで容器より大きい要素は見切れと数えない(`isClippedByViewport` と同じ)
         guard frame.width > 0, frame.height > 0,
@@ -27,7 +30,10 @@ extension TapTargetGeometry {
         let centre = vertical ? frame.centerX : frame.centerY
         let lo = vertical ? container.x : container.y
         let hi = lo + (vertical ? container.width : container.height)
-        guard centre >= lo, centre <= hi else { return false }
+        if centre < lo || centre > hi {
+            guard let visibleFloor, let visible = ScrollGeometry.intersection(frame, container),
+                  (vertical ? visible.width : visible.height) >= visibleFloor else { return false }
+        }
         return vertical
             ? frame.x < container.x - t || frame.x + frame.width > container.x + container.width + t
             : frame.y < container.y - t || frame.y + frame.height > container.y + container.height + t
@@ -40,5 +46,28 @@ extension TapTargetGeometry {
         let hi = lo + (vertical ? container.height : container.width)
         guard centre >= lo, centre <= hi else { return false }
         return clippedEdgeRecoveryDirection(for: frame, container: container, vertical: vertical) != nil
+    }
+
+    /// スクロール探索の「見つかった」ゲートの画面外判定(`offscreenScrollGateCentre`)に、**縦の探索で横にだけ画面からはみ出し、
+    /// tap が見えている部分を押せる対象を外と言わない**例外を重ねる。押せるかは tap と同じ物差し(`visibleTapRect` = 包む容器との重なりが床以上)
+    /// と、画面との重なりが床以上の両方で見る(画面だけで測ると、容器の外で画面に入っただけの対象を見つかったにし、tap は中心 = 画面の外を撃つ)。
+    /// 探索軸の送りではこのはみ出しは直らない(縦の一覧の中の横の棚の端のカードを縦に追い出して赤になった)。横の探索は従来どおり
+    /// (上下のはみ出しはタブバー・ホームインジケータの帯に重なる)。探索本体・整定後の撮り直し・逆走査・MCP の ft_scroll_to が共有する。
+    /// `leavesAcrossClip` = 例外を効かせる探索か。**検証(exist 等 = `FlowStep.assert` あり)の探索には効かせない** —— 検証の後の可視性の確認
+    /// (`stageOffscreen` = 素の `offscreenScrollGateCentre`)は中心が画面の外なら見えないと言うので、探索だけ見つかったにすると割れる
+    public static func isOffscreenForSearch(_ element: ElementInfo, in elements: [ElementInfo], screen: FTRect, vertical: Bool,
+                                            leavesAcrossClip: Bool, inferring: Bool, scale: Double) -> Bool {
+        guard offscreenScrollGateCentre(for: element, screen: screen) != nil else { return false }
+        guard leavesAcrossClip, vertical, isClippedOnlyAcrossSearchAxis(element.frame, container: screen, vertical: true, visibleFloor: minimumVisibleTapExtent * scale),
+              visibleTapRect(for: element, in: elements, inferring: inferring, scale: scale) != nil else { return true }
+        return false
+    }
+
+    /// 直交する向きだけで見切れた対象を、探索軸の寄せなしで「見つかった」にしてよいか = tap がその対象に当たるか。
+    /// 包む容器の中に中心がある(ref = frame の中心が描かれている)か、見えている部分が床以上(`visibleTapRect`)。
+    /// 包む容器が無い・容器と重ならない・内側の容器の中で細い帯しか見えない対象は寄せる側(中心を撃つと容器の外の余白に当たる)
+    public static func tapReachesAcrossClippedTarget(_ element: ElementInfo, in elements: [ElementInfo], inferring: Bool, scale: Double) -> Bool {
+        guard let container = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferring) else { return false }
+        return centreInside(element.frame, container) || visibleTapRect(for: element, in: elements, inferring: inferring, scale: scale) != nil
     }
 }

@@ -428,8 +428,7 @@ public final class FTDriveCore {
                 foldableModel: Bool? = nil,
                 // 描画の状態の公表先(`.fleetest/`。ツール本体側 = モニターが読む場所)。nil = 公表しない
                 screenStateDirectory: URL? = nil,
-                // StepExecutor の空打ちゲート(shouldEmptyDrag)へ渡す答え。呼び出し側
-                // (ScenarioRunnerMain)が AppUIFrameworkQuery で解決する。nil = 不明(撃たない側)
+                // StepExecutor の空打ちゲート(shouldEmptyDrag)へ渡す答え。呼び出し側(ScenarioRunnerMain)が AppUIFrameworkQuery で解決する。nil = 不明(撃たない側)
                 uiFramework: AppUIFramework? = nil,
                 emit: @escaping (ScenarioEvent) -> Void) {
         self.driver = driver
@@ -938,8 +937,8 @@ public final class FTDriveCore {
                    response: outcome?.response,
                    readyUpdateForPreviousStep: outcome?.readyUpdateForPreviousStep,
                    opensReadyObservation: outcome?.opensReadyObservation ?? false,
-                   // 画像の判定(分類器・existImage)・リンク文字の OCR で落ちたときだけ入る(StepOutcome.evidenceImage)。
-                   // ラベルはファイル名に入って 24 文字で切られる(docs/design/ の該当節)
+                   shownNote: outcome?.driverFallback,
+                   // 画像の判定(分類器・existImage)・リンク文字の OCR で落ちたときだけ入る(StepOutcome.evidenceImage)。ラベルはファイル名に入って 24 文字で切られる(docs/design/ の該当節)
                    screenshotData: outcome?.evidenceImage,
                    screenshotLabel: outcome?.evidenceImage == nil ? nil
                        : outcome?.evidenceFromPrecedingImageMatch == true ? "preceding-image-match"
@@ -1370,7 +1369,7 @@ public final class FTDriveCore {
                    durationMs: elapsedMs, actionMs: timing?.actionMs, waitMs: timing?.waitMs,
                    pacingMs: pacingMs, at: ISO8601Millis.string(from: Date()),
                    notes: resolvedNote.map { [$0] } ?? [],
-                   command: command, failureKind: failureKind)
+                   command: command, failureKind: failureKind, shownNote: resolvedNote?.text)
         captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)
 
         if case .failed(let reason) = status {
@@ -1743,9 +1742,10 @@ public final class FTDriveCore {
                     response: ResponseMeasurementRecord? = nil,
                     readyUpdateForPreviousStep: ResponseReadyUpdate? = nil,
                     opensReadyObservation: Bool = false,
+                    shownNote: String? = nil,
                     screenshotData: Data? = nil, screenshotLabel: String? = nil) {
-        // `account()` が返した値を、レコード(レポート)と NDJSON の両方へ入る前の1箇所で伏せる。
-        // 説明・失敗の detail に引数の値が入る(`type(account(...))`)ため。全コマンドがここを通る
+        if command != "comment" && command != "describeCommand", line != 0, !insideProcedureGroup { closeRangesFinished(before: file, line: line) }  // このステップより前に終わった範囲(表示の行が走らなかったもの)の説明を前に出す。ロックの外で呼ぶ(中で recordStep を使う)
+        // `account()` が返した値を、レコード(レポート)と NDJSON の両方へ入る前の1箇所で伏せる(説明・失敗の detail に引数の値が入る = `type(account(...))`)。全コマンドがここを通る
         let secrets = SecretRedactor.shared
         let description = secrets.redact(description)
         let status = status.mappingReasons(secrets.redact)
@@ -1771,7 +1771,7 @@ public final class FTDriveCore {
         let displayed = groupPrefix + description
         let stepFile = relativePath(file)
         let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line, command: command,
-            status: status, measured: response != nil, redact: secrets.redact)
+            status: status, measured: response != nil, note: shownNote.map(secrets.redact), redact: secrets.redact)
         let record = DSLStepRecord(index: stepCounter, section: currentSection,
                                    description: displayed, comment: comment, continuesLine: continuesLine, depth: depth,
                                    status: status,

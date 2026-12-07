@@ -1,0 +1,208 @@
+{
+  "id": "r-landscape-dialog-and-sheet-android",
+  "finding": "Android で前面の覆い(横向きの AlertDialog・縦横の BottomSheetDialog)を開いたまま scroll: 付きで裏の要素を探すと、探索の払いが覆いを閉じ、裏を押して ✅ になる(横向きのダイアログは窓の申告が影の余白を含み、既定の始点が窓の中と読まれて関所が外れた)",
+  "platform": "android",
+  "redConfirmed": true,
+  "redNote": "直しの無い版(HEAD 7069b8bbf の fleetest-mcp)で4形とも 2/2 周赤(ダイアログが閉じた・シートが開き直った = 裏のボタンを押した・止めた文が無い)・直し入りで 3/3 周緑を確かめた(2026-12-07・emulator-5556)。払いは覆いを閉じうる(直しは閉じた後に裏を押さずに止めるだけ)ので、シートの形は「裏のシートを開くボタンを押してシートが開き直った」を赤として見る。replay は向きを戻さない(reset が縦へ戻す)",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.android"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ],
+    [
+      "ft_terminate",
+      {
+        "bundleId": "com.ftester.e2e.android"
+      }
+    ],
+    [
+      "ft_terminate",
+      {
+        "bundleId": "com.ftester.e2ex.android"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "横向きの AlertDialog の裏の tap(scroll: .down)",
+      "steps": [
+        [
+          "ft_rotate",
+          {
+            "orientation": "landscape"
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2e.android"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_dialog' scroll: .down"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#btn_show_dialog"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#tab_about' scroll: .down maxSwipes: 2"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "txt_dialog_title"
+      ]
+    },
+    {
+      "name": "縦のボトムシートの裏の「シートを開く」への tap(scroll: .up)",
+      "steps": [
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.android"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#nav_sheet"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#btn_open_sheet"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_open_sheet' scroll: .up maxSwipes: 2"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "reject": [
+        "txt_sheet_title"
+      ]
+    },
+    {
+      "name": "縦のボトムシートの裏の見出しへの tap(scroll: .up)= 失敗文で止めたと言う(見出しを押しても表示は変わらない)",
+      "steps": [
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.android"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#nav_sheet"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#btn_open_sheet"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#txt_screen_title' scroll: .up maxSwipes: 2"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyExpect": [
+        "it was gone, so the search stopped"
+      ],
+      "replyOnly": true
+    },
+    {
+      "name": "横向きのボトムシートの裏の「シートを開く」への tap(scroll: .down)",
+      "steps": [
+        [
+          "ft_rotate",
+          {
+            "orientation": "landscape"
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.android"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#nav_sheet"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#btn_open_sheet"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_open_sheet' scroll: .down maxSwipes: 2"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "reject": [
+        "txt_sheet_title"
+      ]
+    }
+  ]
+}

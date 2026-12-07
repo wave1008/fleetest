@@ -112,6 +112,23 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         XCTAssertTrue(step?.description?.contains("stopped by terminateApp") == true, step?.description ?? "")
     }
 
+    /// 止めたから不成立の回は、レポートの修正の提案(「一度も当たらなかった」)の集計に数えない。ただの不成立は数える
+    func testNotMetBecauseTheAppWasStoppedIsNotCountedForTheNeverMatchedSuggestion() {
+        var core: FTDriveCore?
+        _ = run(FlakyDriver(failures: -1)) {
+            core = FTRuntime.requireCore(command: "test")
+            terminateApp()
+            ifCanSelect("#stopped", waitSeconds: 0) {}
+        }
+        XCTAssertNil(core?.branchOutcomes["#stopped"], "止めた回は記録しない: \(String(describing: core?.branchOutcomes))")
+        var plain: FTDriveCore?
+        _ = run(FlakyDriver(failures: 0)) {
+            plain = FTRuntime.requireCore(command: "test")
+            ifCanSelect("#absent", waitSeconds: 0) {}
+        }
+        XCTAssertEqual(plain?.branchOutcomes["#absent"], false, "読めたうえでの不成立は従来どおり数える")
+    }
+
     func testRepeatWhileCanSelectAfterTerminateAppRunsZeroTimes() {
         let steps = run(FlakyDriver(failures: -1)) {
             terminateApp()

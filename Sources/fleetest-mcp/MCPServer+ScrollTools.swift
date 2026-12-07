@@ -612,7 +612,8 @@ extension MCPServer {
         let matchedInTree = Self.matchedElements(selectorText, in: after)
         if !matchedInTree.isEmpty,
            matchedInTree.allSatisfy({
-               TapTargetGeometry.offscreenScrollGateAdvisory(for: $0, screen: after.screen) != nil
+               TapTargetGeometry.isOffscreenForSearch($0, in: after.elements, screen: after.screen, vertical: direction == .up || direction == .down,
+                                                      leavesAcrossClip: true, inferring: containerInferenceEnabled(args), scale: scrollDriver.pointScale)  // ft_scroll_to は検証でない(DSL の scrollTo と同じ)
            }) {
             throw MCPError("scrollTo \"\(selectorText)\" is in the tree but its centre is still off"
                 + " screen (⚠️offscreen) — the search ran out of swipes without actually reaching it"

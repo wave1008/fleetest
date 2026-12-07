@@ -33,7 +33,8 @@ can alternate `action`/`expectation` as many times as the flow needs.
 the scene is proving, not just "step 2".
 
 The report is written in Japanese when any step description (the sentence built from the command, such as
-`tap "Login"`; the same as the Description column of the step list) is in Japanese, and in English otherwise.
+`tap "Login"`; the same as the Description column of the step list) or any comment shown on a line (`//`, `describeCommand`, a
+`procedure` name) is in Japanese, and in English otherwise.
 A description is in Japanese when its label or value contains Japanese (a step with only an `#id` gives an
 English one). Failure reasons and command forms (such as `tap "#id"`) stay in English, as in the run log.
 The header of the report lists the run profile, the mode (iOS only, such as inapp-boost), the display settings
@@ -112,15 +113,21 @@ action {
 - A `//` comment **covers the steps that follow it without a blank line**. The range ends at a blank line, the next comment
   (`//` or `/* */`) or the end of the block (`}`). A line with a block, such as `ifCanSelect { }`, covers the inside of the block too (a line
   inside with its own `//` is shown with that comment). A loop (`for` / `while` / `repeat`) is never part of a range (a comment
-  right above a loop does not cover it); the statements inside a loop are shown with their own comments on every pass. When all the covered steps pass, the comment is shown **once, at the
-  last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason. If a step in the middle is skipped for its own
+  right above a loop does not cover it and is not used); the statements inside a loop are shown with their own comments on every pass (a comment written
+  inside `repeatWhileCanSelect` / `doUntilTrue` is also shown on every pass, at the last step of its range). A `//` on a line that contains no DSL command (a line that only calls your own helper
+  function, such as `helper()`) is not used either (comments for the steps inside a function are shown by putting `@DescribeCommands` on the function). A `//` inside a loop that covers only a `procedure` is not shown either (the `procedure` name line is shown instead).
+  When all the covered steps pass, the comment is shown **once, at the
+  last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason (when failures are recorded one after another in one range, the
+  comment gets ❌ only once; when a check inside `verify` fails, the failure carries the comment and the `verify` name line follows). If a step in the middle is skipped for its own
   reason (an `ifCanSelect` whose condition is not met, etc.), that step is shown there in command form and the comment is still
-  shown once at the last step of the range. When the last line
-  of the range did not run (it was inside an `if` that was not taken, for example), the comment is shown as one line at the end
-  of the section (`action` and so on) or scene, without ✅.
+  shown once at the last step of the range. When the last step of the range is itself skipped for its own reason, it is shown in command form too, and the comment is shown
+  as one line (without ✅) at the end of the section or before the next range, so the steps that passed earlier are not hidden. A step that passed with a note (a warning,
+  such as `back()` not going back) is not folded: in the middle of a range it is shown in command form, and at the last step the note follows the comment in parentheses.
+  When the last line of the range did not run (it was inside an `if` that was not taken, for example), the comment is shown as one line
+  before the steps of the next range (or, if there is none, at the end of the section (`action` and so on) or scene), without ✅.
 - **Current limitation**: the comment is shown at the line of the range's last statement (call). When that statement does not
   run because it is in a branch (`android { }` run on iOS, an `ifCanSelect` whose body does not run, and so on), the comment is
-  shown at the end of the section (`action` and so on), after the later steps in it. The same happens to an outer comment when
+  shown before the steps of the next range (or at the end of the section (`action` and so on) when there is none). The same happens to an outer comment when
   every statement it covers has its own comment (no DSL command is covered by the outer comment directly). Separate statements
   you want shown on their own with a blank line A comment at the end of a line covers only the steps on that line
 

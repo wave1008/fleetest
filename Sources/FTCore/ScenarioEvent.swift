@@ -355,21 +355,31 @@ public enum ScenarioHeaderLayout {
 /// コメントのある行で、直前のステップと同じ行・その行の今の束でまだ出ていないコマンドなら続き。
 /// 同じコマンドが再び来たら新しい束 = 1行のループの繰り返しは畳まない(つないだ呼び出しと区別する手が他に無い:
 /// 単独の `textIs` も内部で掴んだ要素のメソッドを通るので、通り道では見分けられない)
+/// `chainTail`(1行でつないだ DSL のコマンドの最後の名前。マクロの表 `chainTailByLine`)があれば、束の頭はそのコマンドの行 = 前のコマンドは
+/// 続きとして畳む(頭の `select` を ✅ で先に出すと、後ろの `textIs` の失敗の ❌ と同じコメントが2行になる)。途中で失敗すれば失敗の行が1行で出る
 public struct StepLineContinuation: Sendable {
     private var lineKey: String?
     private var commands: Set<String> = []
+    private var awaitingTail: String?
 
     public init() {}
 
     /// lineKey: コメントのあるステップの "ファイル:行"(コメントが無ければ nil = 束を切る)
-    public mutating func next(lineKey: String?, command: String?) -> Bool {
+    public mutating func next(lineKey: String?, command: String?, chainTail: String? = nil) -> Bool {
         if let lineKey, let command, lineKey == self.lineKey, !commands.contains(command) {
             commands.insert(command)
+            if awaitingTail == command { awaitingTail = nil; return false }
             return true
         }
         self.lineKey = lineKey
         commands = command.map { [$0] } ?? []
+        if lineKey != nil, let chainTail, let command, command != chainTail { awaitingTail = chainTail; return true }
+        awaitingTail = nil
         return false
     }
+
+    /// 束の頭が畳まれずに自分の行で出た(失敗・注記つき・代替で解決など)= 最後のコマンドを頭にしない(同じコメントを2行にしない)。
+    /// 後ろのコマンドは続き(打ち切りのスキップも畳む)
+    public mutating func headShown() { awaitingTail = nil }
 
 }

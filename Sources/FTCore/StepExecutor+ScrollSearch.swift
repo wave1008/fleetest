@@ -136,7 +136,8 @@ extension StepExecutor {
         /// 探索の向きが縦か(`ScrollSearchVerdict.sheetCollapsed` の入力。シートは縦の概念)
         var searchedVertically = true
         /// 払いの始点が全面の押せる幕の上だった(`ScrollSearchVerdict.scrimStartName`)ときのその名指し。失敗文が「端に着いた」と言わない
-        var startedOnScrim: String? = nil
+        var startedOnScrim: String? = nil, scrimStillOnScreen = false  // 後者 = 止めた時点の木にも全面の押せる要素が居る(閉じていない)
+        var horizontalShelves: [String] = []  // 縦の探索の終わりの木に居る横の棚(`horizontalOverflowingShelves`)。失敗文が横へ送る形を添える
     }
 
     /// **半開きシートを広げるドラッグ**(探索が半開きシートの中で1度も動かずに止まったときに1回だけ撃つ)。
@@ -262,7 +263,7 @@ extension StepExecutor {
     /// `headline`: 文の頭。対象が木に居て画面へ出せなかった回は呼び手が「見つからない」以外を渡す(`scrollSearchFailureMessage`)
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
-                                      defaultMaxSwipes: Int, headline: String = "element not found",
+                                      defaultMaxSwipes: Int, headline: String = ScrollSearchVerdict.notFoundHeadline,
                                       targetStayedCovered: Bool = false) -> String {
         if let gone = result?.appGone { return gone }
         if let refusal = result?.immediateRefusal { return refusal }
@@ -296,7 +297,7 @@ extension StepExecutor {
                 + " screen did not show where the list ends; \(bringBackAdvice(front: front)))"
         } else if result?.stoppedUnmoving == true {
             if let scrim = result?.startedOnScrim {
-                stopped = ScrollSearchVerdict.scrimStartStopped(name: scrim)
+                stopped = ScrollSearchVerdict.scrimStartStopped(name: scrim, stillOnScreen: result?.scrimStillOnScreen == true)
             } else if result?.contentEverMoved == true {
                 stopped = " (the scroll area reached its end — the content stopped moving,"
                     + " so raising maxSwipes will not help)"
@@ -419,6 +420,7 @@ extension StepExecutor {
             + sheetHint + keyboardHint + scrollFrameHint
             // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)
             + (targetStayedCovered ? "" : (result?.coverHint ?? loadingWaitHint(step, result)))
+            + shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
     }
 
     /// 検証の「見つからない」に添える理由(覆いかスコープのどちらか1つ)。**スコープの容器に中身が無いならそれだけを言い、
@@ -835,7 +837,7 @@ extension StepExecutor {
         let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
         // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている)
         let headline = headlineOverride ?? (scrollSearchBuriedCover != nil ? "element stayed covered"
-            : offscreen == nil ? "element not found" : "element not brought onto the screen")
+            : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : "element not brought onto the screen")
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
                                               headline: headline, targetStayedCovered: scrollSearchBuriedCover != nil)
         if scrollSearchClipRecoveryVanished { base += Self.clipRecoveryVanishedClause }
@@ -1067,7 +1069,7 @@ extension StepExecutor {
         var budgetCredit = 0.0
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
-        scrollSearchBuriedCover = nil; modalAtSearchStart = nil
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
         scrollSearchTrace = []
@@ -1350,7 +1352,9 @@ extension StepExecutor {
                     ? TapTargetGeometry.flushClipEstimate(of: viewport, element: element, in: snapshot.elements) : nil
                 let clipSubject = flushEstimate ?? element
                 // 探索軸と直交する向きだけの見切れ(縦の一覧の中の横の棚)は探索軸の送りでは直らない = 寄せずに見つかったにする(中心は容器の中 = 撃てる)
-                let clippedOnlyAcross = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(clipSubject.frame, container: viewport, vertical: vertical)
+                // 中心が直交する向きの外の形(`visibleFloor`)は検証・中心を撃つ操作の探索に効かせない(`searchLeavesAcrossClip`)。中心が容器の中なら全ステップで見つかった
+                let clippedOnlyAcross = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(clipSubject.frame, container: viewport, vertical: vertical, visibleFloor: searchLeavesAcrossClip(step) ? TapTargetGeometry.minimumVisibleTapExtent * driver.pointScale : nil)
+                    && TapTargetGeometry.tapReachesAcrossClippedTarget(element, in: snapshot.elements, inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
                 if clippedOnlyAcross { noteSearchTrace(" clipped across the search axis by \(Self.traceRectText(viewport)) (left as found)") }
                 if attempt < maxSwipes, !clippedOnlyAcross, DeclaredScrollEdge.namedContainerOnOtherAxis(step: searchStep, in: snapshot, vertical: vertical) == nil,  // 別の軸と申告した容器へ寄せを撃たない(見えている対象は見つかったまま)
                    clipRecoveryUnmoved < Self.unmovedRoundsToStopSearch,
@@ -1498,7 +1502,7 @@ extension StepExecutor {
                 // 失敗へ落ちた回は下のキーボードを閉じて探し直す段が拾う
                 let underKeyboard = TapTargetGeometry.keyboardCoveredAdvisory(element, keyboardFrame: effectiveKeyboard) != nil
                 if underKeyboard { noteSearchTrace(" under the soft keyboard") }
-                let offscreen = TapTargetGeometry.offscreenScrollGateAdvisory(for: element, screen: snapshot.screen) != nil
+                let offscreen = TapTargetGeometry.isOffscreenForSearch(element, in: snapshot.elements, screen: snapshot.screen, vertical: direction == .up || direction == .down, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
                 scrollSearchOffscreen = offscreen ? (element.frame, snapshot.screen) : nil
                 if attempt > 0, swipes > 0, !interruptionClosedThisRead, let previousSnapshot,
                    let closed = swipeClosedCoverResult(step: step, element: element, before: previousSnapshot, after: snapshot,
@@ -1517,7 +1521,7 @@ extension StepExecutor {
                     if settleCapped {
                         let after = try await freshSnapshot(.afterOwnMove)
                         confirmed = LocatorResolver.resolve(step: step, in: after, strictForAssert: true).map(\.0).flatMap { again in
-                            TapTargetGeometry.offscreenScrollGateAdvisory(for: again, screen: after.screen) == nil
+                            !TapTargetGeometry.isOffscreenForSearch(again, in: after.elements, screen: after.screen, vertical: direction == .up || direction == .down, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
                                 && searchTouchBlock(again, step: step, in: after) == nil ? again : nil
                         }
                         if confirmed != nil { snapshot = after } else { noteSearchTrace(" the settle wait was cut off and the re-read did not show it touchable") }
@@ -1532,7 +1536,8 @@ extension StepExecutor {
                         found.contentEverMoved = contentEverMoved  // 撃つ前の断りの文が読む。見つけた読みは下の動きの比較より前に返るので直前の読みと比べる
                             || previousSnapshot.map { searchSignature($0) != searchSignature(snapshot) } == true
                         // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)。直交する向きだけの見切れは寄せなしでも言う
-                        let acrossOnly = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(confirmed.frame, container: viewport, vertical: vertical)
+                        let acrossOnly = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(confirmed.frame, container: viewport, vertical: vertical, visibleFloor: TapTargetGeometry.minimumVisibleTapExtent * driver.pointScale)
+                            && TapTargetGeometry.tapReachesAcrossClippedTarget(confirmed, in: snapshot.elements, inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
                         if clipRecoverySent > 0 || acrossOnly, Self.isClippedByViewport(confirmed, screen: viewport) {
                             found.clipRecoveryUnresolved = Self.clipRecoveryUnresolvedNote(
                                 element: confirmed, viewport: viewport, sent: clipRecoverySent, acrossSearchAxisOnly: acrossOnly, vertical: vertical)
@@ -1913,9 +1918,7 @@ extension StepExecutor {
                     let startPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                         ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
                     noteScrimStart(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
-                    scrimStartName = ScrollSearchVerdict.scrimStartName(
-                        isAndroid: isAndroid, path: startPath, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil,
-                        in: snapshot, finger: direction, intent: intent)
+                    scrimStartName = recordAndroidSearchStartCover(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
                 }
                 let searchPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                     ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
