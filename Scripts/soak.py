@@ -6,24 +6,33 @@
 # 周ごとに <out>/summary.md を書き直す(対象ごとの回数・赤の署名ごとの件数・台帳の watch)。ツールは赤の原因を言わない —— 事実だけ貯める。
 #
 # 使い方:
-#   Scripts/soak.py --dry-run                                  # 全対象の撃つコマンドだけ出す(デバイスを使わない)
+#   Scripts/soak.py --dry-run                                  # 機械ごとに撃つコマンドだけ出す(デバイスを使わない)
 #   Scripts/soak.py --check                                    # 対象表の project / profile / シナリオの実在だけ確かめる
-#   Scripts/soak.py --targets OI-315,OI-325 --rounds 20        # 手元の Mac で 20 周
-#   Scripts/soak.py --runner M1Max --hours 8                   # ランナー機へディスパッチして 8 時間(開始前に align.sh <機> を1回)
+#   Scripts/soak.py --targets OI-315,OI-325 --rounds 20        # 全機械(既定 = all)で 20 周ずつ
+#   Scripts/soak.py --runner local --hours 8                   # 手元の Mac だけ
+#   Scripts/soak.py --runner M1Max,M4Max --hours 8             # 名指しの機械だけ(local も並べられる)
+# --runner = local / 登録簿(fleetest remote machines)の機械名 / all(= 手元 + enabled なホスト)のカンマ区切り。既定は all。
+# 機械ごとに1本の周回のループを並行に回す(1台で同時に走る run は1本 = dispatch.lock なので、機械の中は順)。
+#   --rounds / --hours は機械ごとに効く。ledger.ndjson の追記と summary.md の書き直しはロックで直列・行の `runner` が機械。
+#   各機械のループは対象の表を自分の番号ぶんずらして始める(同時に同じ対象を撃たない)。
+#   同じ (project, profile, クラス) の対象は同時に1機械だけ回す(下の KEY_LOCKS)。
 # 長時間は成果物で待つ(CLAUDE.md「長時間ジョブ」。プロセスの生死で待たない):
 #   out=~/github/wave1008/_work/soak-$(date +%Y%m%d-%H%M%S); mkdir -p $out
-#   nohup bash -c "Scripts/soak.py --runner M1Max --hours 8 --out $out > $out/log 2>&1; echo exit=\$? > $out/log.done" &
+#   nohup bash -c "Scripts/soak.py --hours 8 --out $out > $out/log 2>&1; echo exit=\$? > $out/log.done" &
 #   起動を報告する前に $out/log の実在を確かめる。終わると $out/done(reason と終了コード)が書かれる。
 # 前提: SUT のアプリは各 SUT の scripts/build-ios.sh / build-android.sh で手元と対象の機械の両方にビルド済み・
-#   リモートはアライン済み(このスクリプトも開始前に1回撃つ。失敗したら止める = 手元だけで続けない)。
-# 中断: SIGINT / SIGTERM は走っている fleetest run へ SIGINT を1回だけ伝え、周を終えずに summary を書いて終わる(130)。
+#   リモートは開始前に各リモートへ align.sh を1回撃ち、そのあと食い違いを `fleetest remote status` で確かめる
+#   (失敗・食い違いが1つでもあれば全体を始めない = 手元だけで続けない)。--dry-run は align せず、食い違いの確認だけする(ssh を使う)。
+# 中断: SIGINT / SIGTERM は走っている全機械の fleetest run へ SIGINT を1回だけ伝え、周を終えずに summary を書いて終わる(130)。
 #   子は別のプロセスグループで起こす。`nohup … &` は bash が SIGINT を無視に設定して Python へ継がせるので自前で受ける(regress.py と同じ)。
 # 終了コード: 0 = 回し切った(赤があっても 0。赤は ledger と summary の中身)/ 1 = 準備の失敗 / 2 = 引数 / 130 = 中断。
-import argparse, glob, json, os, re, shlex, signal, subprocess, sys, time
+import argparse, glob, json, os, re, shlex, signal, subprocess, sys, threading, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+import remote_fleet  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGETS_FILE = os.path.join(ROOT, "Scripts", "soak-targets.json")
-FLEETEST = os.environ.get("FLEETEST") or os.path.join(ROOT, ".build", "debug", "fleetest")
+FLEETEST = remote_fleet.FLEETEST
 # 秒。1回の fleetest run の上限。尽きたら SIGINT → KILL_GRACE 秒後に SIGKILL して「timeout」として台帳へ書く
 # (根拠: 1シナリオの run は供給込みで通常 1〜5 分。ディスパッチの待機列 --wait-lock の上限は別に持つ)
 RUN_TIMEOUT = 2700
@@ -35,14 +44,23 @@ WAIT_LOCK = 1800
 DETAIL_LIMIT = 400   # 文字。失敗ステップの detail を台帳へ写す上限(全文は結果 JSON にある)
 
 _interrupted = False
-_child = None
+_children = {}   # 機械 -> 走っている fleetest run(Popen)
+_children_lock = threading.Lock()
+_ledger_lock = threading.Lock()   # ledger.ndjson の追記・Stats の更新・summary.md の書き直し
+_key_locks = {}   # (project, profile, クラス) -> Lock。同じ対象を2機械が同時に回さない
+_key_locks_guard = threading.Lock()
 
 
 def _on_signal(signum, _frame):
     global _interrupted
+    already = _interrupted
     _interrupted = True
-    if _child is not None and _child.poll() is None:
-        _child.send_signal(signal.SIGINT)
+    if already:
+        return   # 子へ送るのは1回だけ(二重の SIGINT は後始末を飛ばす)
+    with _children_lock:
+        for child in _children.values():
+            if child.poll() is None:
+                child.send_signal(signal.SIGINT)
 
 
 def load_targets(selected):
@@ -88,12 +106,12 @@ def check_target(oid, target):
     return problems
 
 
-def run_args(target, opts):
+def run_args(target, opts, machine):
     args = [FLEETEST, "run", "--project", target["project"], "--profile", target["profile"]]
     for sid in scenarios_of(target):
         args += ["--scenario", sid]
-    if opts.runner != "local":
-        args += ["--runner", opts.runner]
+    # 手元も --runner local を明示する(省くとプロファイルの全機械へ配り、他の機械のループとロックを取り合う)
+    args += ["--runner", machine]
     if opts.broadcast or target.get("broadcast"):
         args.append("--broadcast")
     if opts.skip_build:
@@ -104,25 +122,29 @@ def run_args(target, opts):
     return args + ["--set", "record=false", "--wait-lock", str(opts.wait_lock)]
 
 
-def run_child(cmd, log_path, timeout):
+def run_child(cmd, log_path, timeout, machine):
     """fleetest run を別のプロセスグループで起こして終わりまで待つ。(終了コード, timeout したか)"""
-    global _child
     with open(log_path, "w") as log:
-        _child = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                  process_group=0)
+        with _children_lock:
+            child = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     process_group=0)
+            _children[machine] = child
+            if _interrupted:   # 起こす直前に中断が来た = ハンドラは見ていない子。ここで1回だけ送る
+                child.send_signal(signal.SIGINT)
         try:
             try:
-                return _child.wait(timeout=timeout), False
+                return child.wait(timeout=timeout), False
             except subprocess.TimeoutExpired:
-                _child.send_signal(signal.SIGINT)
+                child.send_signal(signal.SIGINT)
                 try:
-                    _child.wait(timeout=KILL_GRACE)
+                    child.wait(timeout=KILL_GRACE)
                 except subprocess.TimeoutExpired:
-                    _child.kill()
-                    _child.wait()
-                return _child.returncode, True
+                    child.kill()
+                    child.wait()
+                return child.returncode, True
         finally:
-            _child = None
+            with _children_lock:
+                _children.pop(machine, None)
 
 
 def first_lines_tail(path, n=12):
@@ -175,7 +197,10 @@ def run_meta_paths(target):
 
 
 def gather(target, before):
-    """起こす前(before = run_meta_paths の控え)に無かった run の、この対象のシナリオ記録(run.json が profile 一致のものだけ)"""
+    """起こす前(before = run_meta_paths の控え)に無かった run の、この対象のシナリオ記録(run.json が profile 一致のものだけ)。
+    run.json から自分の機械の run と言える欄は無い(`host` は実行機のホスト名で登録簿の機械名・ssh の宛先から引けず、`issuer` は
+    自己申告・`runGroup` は単機の run に無い)ので、取り違えは `key_lock` で防ぐ = 同じ (project, profile, クラス) の run は
+    同時に1機械だけ。別のセッションの run は拾う(docs/verification/operations.md)"""
     found = []
     wanted = scenarios_of(target)
     for meta_path in sorted(run_meta_paths(target) - before):
@@ -216,19 +241,54 @@ def append_ledger(out, rows):
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def play_target(oid, target, round_no, opts, out, stats):
-    """1対象を1回回して台帳へ書く"""
+def key_lock_names(target):
+    cls = {sid.partition(".")[0] for sid in scenarios_of(target)}
+    return sorted((target["project"], target["profile"], c) for c in cls)
+
+
+class key_lock:
+    """対象が触る (project, profile, クラス) を順序づけて(昇順 = 循環待ちを作らない)すべて取る。中断で取れなければ False を返す"""
+    def __init__(self, target):
+        self.keys = key_lock_names(target)
+        self.held = []
+        self.ok = False
+
+    def __enter__(self):
+        for key in self.keys:
+            with _key_locks_guard:
+                lock = _key_locks.setdefault(key, threading.Lock())
+            while not lock.acquire(timeout=1):
+                if _interrupted:
+                    return self
+            self.held.append(lock)
+        self.ok = True
+        return self
+
+    def __exit__(self, *_):
+        for lock in reversed(self.held):
+            lock.release()
+
+
+def play_target(oid, target, round_no, opts, out, stats, machine):
+    """1対象を1機械で1回回して台帳へ書く。同じ対象を回している機械が居れば終わるまで待つ"""
+    with key_lock(target) as held:
+        if not held.ok:
+            return False
+        return play_locked(oid, target, round_no, opts, out, stats, machine)
+
+
+def play_locked(oid, target, round_no, opts, out, stats, machine):
     started = time.time()
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(started))
     before = run_meta_paths(target)
-    log = os.path.join(out, "logs", f"r{round_no:04d}-{oid}.log")
-    cmd = run_args(target, opts)
-    print(f"[{stamp}] 周 {round_no} {oid} {target['project']}:{target['profile']} {' '.join(scenarios_of(target))}", flush=True)
-    code, timed_out = run_child(cmd, log, opts.run_timeout)
-    base = {"time": stamp, "round": round_no, "target": oid, "runner": opts.runner, "exit": code,
+    log = os.path.join(out, "logs", f"r{round_no:04d}-{oid}@{machine}.log")
+    cmd = run_args(target, opts, machine)
+    print(f"[{stamp}] {machine} 周 {round_no} {oid} {target['project']}:{target['profile']} {' '.join(scenarios_of(target))}", flush=True)
+    code, timed_out = run_child(cmd, log, opts.run_timeout, machine)
+    base = {"time": stamp, "round": round_no, "target": oid, "runner": machine, "exit": code,
             "log": os.path.relpath(log, out)}
     if _interrupted:
-        print(f"   ⛔ 中断(exit {code})。この回は数えません", flush=True)
+        print(f"   ⛔ {machine} 中断(exit {code})。この回は数えません", flush=True)
         return False
     records = gather(target, before)
     rows = []
@@ -251,12 +311,13 @@ def play_target(oid, target, round_no, opts, out, stats):
         # 結果の記録が1つも出ない = ステップに到達していない(断られた・ビルドの失敗・timeout)。ログの末尾が材料
         rows.append({**base, "passed": None, "signature": f"no-record / exit {code}" + (" / timeout" if timed_out else ""),
                      "logTail": first_lines_tail(log)})
-    append_ledger(out, rows)
-    for row in rows:
-        stats.note(oid, row)
-        mark = "✅" if row["passed"] else ("❌" if row["passed"] is False else "⚠️")
-        print(f"   {mark} {row.get('scenarioID') or '(記録なし)'} {row.get('worker') or ''} "
-              f"{'' if row['passed'] else row['signature']}", flush=True)
+    with _ledger_lock:
+        append_ledger(out, rows)
+        for row in rows:
+            stats.note(oid, row)
+            mark = "✅" if row["passed"] else ("❌" if row["passed"] is False else "⚠️")
+            print(f"   {mark} {machine} {row.get('scenarioID') or '(記録なし)'} {row.get('worker') or ''} "
+                  f"{'' if row['passed'] else row['signature']}", flush=True)
     return True
 
 
@@ -285,10 +346,12 @@ class Stats:
         sig["step"] = steps[0].get("description") if steps else None
 
 
-def write_summary(out, opts, stats, started, rounds_done, state):
+def write_summary(out, stats, started, rounds_done, state):
+    """rounds_done / state = 機械 -> 完了した周 / 状態。書き直しは _ledger_lock の中で(複数の機械のループが呼ぶ)"""
+    per_machine = " / ".join(f"{m} {rounds_done[m]} 周({state[m]})" for m in rounds_done)
     lines = [f"# soak の経過", "",
              f"- 開始: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(started))} / 経過 {(time.time() - started) / 60:.0f} 分 / "
-             f"完了した周 {rounds_done} / 実行機 {opts.runner} / 状態 {state}",
+             f"実行機と完了した周(機械ごと): {per_machine}",
              f"- 台帳: ledger.ndjson(1行 = 1シナリオ記録。赤は失敗ステップ・証跡のパス付き)/ 各回のログ: logs/", ""]
     for oid, target in stats.targets.items():
         s = stats.by[oid]
@@ -310,33 +373,104 @@ def write_summary(out, opts, stats, started, rounds_done, state):
     os.replace(tmp, os.path.join(out, "summary.md"))
 
 
-def prepare_remote(opts):
-    """リモートで回すなら開始前に align.sh を1回。失敗したら止める(手元だけで続けない)"""
-    if opts.runner == "local":
+def resolve_machines(spec):
+    """--runner の指定 → [(machine, ssh の宛先 or None)]。all = 手元 + 登録簿の enabled なホスト。重複は除く"""
+    names = [n for n in spec.split(",") if n]
+    if not names:
+        sys.exit("❌ --runner が空です(local / 機械名 / all のカンマ区切り)")
+    if names == ["local"]:
+        return [("local", None)]   # 登録簿を読まない(手元だけなら従来どおり何にも依存しない)
+    try:
+        enabled = remote_fleet.machines()
+        everything = {m: h for m, h, _ in remote_fleet.registry()}
+    except (remote_fleet.RegistryError, ValueError) as error:
+        sys.exit(f"❌ {error}")
+    found = []
+    for name in names:
+        if name == "all":
+            found += enabled
+        elif name in everything:
+            found.append((name, everything[name]))
+        else:
+            sys.exit(f"❌ 登録簿に無い機械: {name}(有る機械: local, {', '.join(m for m in everything if m != 'local')})")
+    unique = list(dict.fromkeys(found))
+    if not unique:
+        sys.exit("❌ 回せる機械がありません(登録簿の enabled を確かめる)")
+    return unique
+
+
+def prepare_remotes(fleet, dry_run):
+    """リモートが手元と揃っていることを開始前に確かめる。揃っていなければ False(手元だけで続けない)。
+    dry_run でなければ先に各リモートへ align.sh を1回(並行)"""
+    remotes = [(m, h) for m, h in fleet if h is not None]
+    if not remotes:
         return True
-    print(f"==> Scripts/align.sh {opts.runner}", flush=True)
-    code = subprocess.run([os.path.join(ROOT, "Scripts", "align.sh"), opts.runner], cwd=ROOT,
-                          stdin=subprocess.DEVNULL).returncode
-    if code != 0:
-        print(f"❌ align.sh {opts.runner} が失敗しました(exit {code})。揃っていない機械で回さず、手元だけで続けることもしません")
-        return False
-    return True
+    if not dry_run:
+        codes = {}
+
+        def align(machine):
+            print(f"==> Scripts/align.sh {machine}", flush=True)
+            codes[machine] = subprocess.run([os.path.join(ROOT, "Scripts", "align.sh"), machine], cwd=ROOT,
+                                            stdin=subprocess.DEVNULL).returncode
+        threads = [threading.Thread(target=align, args=(m,)) for m, _ in remotes]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        failed = {m: c for m, c in codes.items() if c != 0}
+        if failed:
+            for m, c in failed.items():
+                print(f"❌ align.sh {m} が失敗しました(exit {c})。揃っていない機械で回さず、手元だけで続けることもしません")
+            return False
+    report = remote_fleet.misalignment_report(fleet)
+    for line in report:
+        print(line)
+    if report:
+        print("❌ リモートが手元と揃っていません。全体を始めません(手元だけで続けない)。"
+              f"Scripts/align.sh {' '.join(m for m, _ in remotes)} の後に起こし直してください")
+    return not report
+
+
+def machine_loop(index, machine, targets, opts, out, stats, started, rounds_done, state):
+    """1機械の周回のループ。対象は機械の番号ぶんずらして始める(全機械が同じ対象から始めて key_lock で並ぶのを避ける)"""
+    order = list(targets.items())
+    shift = index % len(order)
+    order = order[shift:] + order[:shift]
+    try:
+        while not _interrupted:
+            if opts.rounds is not None and rounds_done[machine] >= opts.rounds:
+                break
+            if opts.hours is not None and time.time() - started >= opts.hours * 3600:
+                break
+            for oid, target in order:
+                if _interrupted or not play_target(oid, target, rounds_done[machine] + 1, opts, out, stats, machine):
+                    break
+                with _ledger_lock:
+                    write_summary(out, stats, started, rounds_done, state)
+            if _interrupted:
+                break
+            rounds_done[machine] += 1
+        state[machine] = "interrupted" if _interrupted else "finished"
+    except BaseException as error:   # 1機械のループの想定外の死を他の機械へ伝えない・黙らせない
+        state[machine] = f"crashed: {error!r}"
+        print(f"❌ {machine} のループが落ちました: {error!r}", flush=True)
 
 
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description="低頻度の台帳項目の再現シナリオを回し続けて、赤の出た回の材料を貯める")
     ap.add_argument("--targets", default="", help="OI の ID をカンマ区切り(例 OI-315,OI-325)。省略で soak-targets.json の全部")
-    ap.add_argument("--hours", type=float, help="この時間を過ぎたら次の周を始めない(走っている周は終える)")
-    ap.add_argument("--rounds", type=int, help="周の数")
-    ap.add_argument("--runner", default="local", help="実行機 = fleetest remote machines の名前、または local(この Mac。既定)")
+    ap.add_argument("--hours", type=float, help="この時間を過ぎたら次の周を始めない(走っている周は終える。機械ごと)")
+    ap.add_argument("--rounds", type=int, help="周の数(機械ごと)")
+    ap.add_argument("--runner", default="all",
+                    help="実行機のカンマ区切り = local(この Mac)/ fleetest remote machines の名前 / all(手元 + enabled なホスト。既定)")
     ap.add_argument("--out", default="", help="成果物の置き場(既定 ~/github/wave1008/_work/soak-<時刻>/)")
     ap.add_argument("--broadcast", action="store_true", help="全対象を各デバイスで1回ずつ回す(表の broadcast: true の対象はこれ無しでも)")
     ap.add_argument("--skip-build", action="store_true", help="fleetest run に --skip-build を渡す(周の間にツールの Sources を変えないとき)")
     ap.add_argument("--wait-lock", type=int, default=WAIT_LOCK, help=f"dispatch.lock の待ち上限の秒(既定 {WAIT_LOCK})")
     ap.add_argument("--run-timeout", type=int, default=RUN_TIMEOUT, help=f"1回の fleetest run の上限の秒(既定 {RUN_TIMEOUT})")
     ap.add_argument("--check", action="store_true", help="対象表の project / profile / シナリオの実在だけ確かめて終わる")
-    ap.add_argument("--dry-run", action="store_true", help="撃つコマンドだけ出す(デバイスを使わない)")
+    ap.add_argument("--dry-run", action="store_true", help="機械ごとに撃つコマンドだけ出す(デバイスを使わない。リモートの align の確認だけ ssh を使う)")
     opts = ap.parse_args()
 
     targets = load_targets([t for t in opts.targets.split(",") if t])
@@ -351,12 +485,16 @@ def main():
         for p in problems:
             print(f"❌ {p}")
         return 1
+    fleet = resolve_machines(opts.runner)
     if opts.dry_run:
-        if opts.runner != "local":
-            print(f"+ Scripts/align.sh {opts.runner}   # 開始前に1回")
-        for oid, t in targets.items():
-            print(f"{oid}: " + " ".join(shlex.quote(a) for a in run_args(t, opts)))
-        print(f"# 1周 = 上の {len(targets)} コマンドを順に1回ずつ。--rounds / --hours で周数を決める。成果物: ledger.ndjson・summary.md・done")
+        if not prepare_remotes(fleet, dry_run=True):
+            return 1
+        for machine, _ in fleet:
+            print(f"== {machine}")
+            for oid, t in targets.items():
+                print(f"{oid}: " + " ".join(shlex.quote(a) for a in run_args(t, opts, machine)))
+        print(f"# 1周 = 機械ごとに上の {len(targets)} コマンドを順に1回ずつ(機械どうしは並行・開始する対象は機械ごとにずらす・"
+              f"同じ (project, profile, クラス) は同時に1機械だけ)。--rounds / --hours は機械ごとに効く。成果物: ledger.ndjson・summary.md・done")
         return 1 if problems else 0
     if opts.rounds is None and opts.hours is None:
         ap.error("--rounds か --hours のどちらかが要ります")
@@ -371,31 +509,37 @@ def main():
     signal.signal(signal.SIGTERM, _on_signal)
     started = time.time()
     stats = Stats(targets)
-    rounds_done, state, code = 0, "running", 0
+    rounds_done = {m: 0 for m, _ in fleet}
+    state = {m: "running" for m, _ in fleet}
+    code = 0
     try:
-        print(f"==> 成果物: {out} / 対象: {', '.join(targets)} / 実行機: {opts.runner}", flush=True)
-        if not prepare_remote(opts):
-            state, code = "align-failed", 1
+        print(f"==> 成果物: {out} / 対象: {', '.join(targets)} / 実行機: {', '.join(m for m, _ in fleet)}", flush=True)
+        if not prepare_remotes(fleet, dry_run=False):
+            state = {m: "align-failed" for m in state}
+            code = 1
         else:
-            write_summary(out, opts, stats, started, rounds_done, state)
-            while not _interrupted:
-                if opts.rounds is not None and rounds_done >= opts.rounds:
-                    break
-                if opts.hours is not None and time.time() - started >= opts.hours * 3600:
-                    break
-                for oid, target in targets.items():
-                    if _interrupted or not play_target(oid, target, rounds_done + 1, opts, out, stats):
-                        break
-                    write_summary(out, opts, stats, started, rounds_done, state)
-                if _interrupted:
-                    break
-                rounds_done += 1
-            state, code = ("interrupted", 130) if _interrupted else ("finished", 0)
+            with _ledger_lock:
+                write_summary(out, stats, started, rounds_done, state)
+            threads = [threading.Thread(target=machine_loop, daemon=True,
+                                        args=(i, m, targets, opts, out, stats, started, rounds_done, state))
+                       for i, (m, _) in enumerate(fleet)]
+            for t in threads:
+                t.start()
+            while any(t.is_alive() for t in threads):
+                for t in threads:
+                    t.join(0.5)
+            if _interrupted:
+                code = 130
+            elif any(v.startswith("crashed") for v in state.values()):
+                code = 1
     finally:
-        write_summary(out, opts, stats, started, rounds_done, state)
+        with _ledger_lock:
+            write_summary(out, stats, started, rounds_done, state)
+        label = "interrupted" if code == 130 else ("finished" if code == 0 else "failed")
         with open(os.path.join(out, "done"), "w") as f:
-            f.write(f"{state} exit={code} rounds={rounds_done}\n")
-        print(f"==> {state}(周 {rounds_done})。summary: {os.path.join(out, 'summary.md')}", flush=True)
+            f.write(f"{label} exit={code} rounds={sum(rounds_done.values())} " +
+                    " ".join(f"{m}={rounds_done[m]}({state[m]})" for m in rounds_done) + "\n")
+        print(f"==> {label}(周 {sum(rounds_done.values())})。summary: {os.path.join(out, 'summary.md')}", flush=True)
     return code
 
 

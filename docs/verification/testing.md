@@ -266,6 +266,17 @@ E2E も、その経路が要る失敗(古い a11y を読む誤った赤)が出�
 - `watches` の pattern が改名・削除で当たらなくなると推奨が黙って止まりうるので、`negativeControls.test.mjs` が
   全 pattern の実在を固定する
 
+- **実行は機械ごとに1レーンで並列**(`Scripts/negative_controls_dispatch.py`。1マシンで同時に走る run は1本 = dispatch.lock なので、
+  並列の単位は機械)。レーン = 手元 + `fleetest remote machines list` の enabled のホスト。リモートへは**手元から**
+  `fleetest run --runner <機> --device <台>` で配る(ランナーのクローンの中で run / devices up を直接撃たない)。各レーンは空くたびに、
+  取れる未着手の単位のうち見込み所要(手元の直近の run.json の所要・無ければ 60 秒)の長いものを取る。台はその対照のプロファイルの
+  devices のうち enabled・実機でなく、machine がレーンの機械に一致する最初の台。**手元だけの単位**は `resetPhotos` の対照・heal-verify・fm-verify。
+  結果の run は「起こす前に無かった run.json のうち profile 一致・クラス一致」で特定する(並行の別の単位を拾わない)。run ディレクトリが
+  できなかった単位(断り・届かない)は別のレーンへ1回だけ戻し、できた単位は赤でも撃ち直さない。リモートが1台でもアラインの食い違い
+  (`regress.py` の `misaligned()` と同じ条件)なら走らせずに止める(`Scripts/align.sh <機>`)。**`--local-only` で手元だけ**(リモートを見ない)。
+  クラッシュの対照を取りうるリモートのレーンは、動いている間だけ ssh 越しに保持者を立ててクラッシュダイアログを止める。`--dry-run` はレーン・台・取りうる単位だけ出す。
+  heal-verify・fm-verify は **`verification_watch.py stale` に出ているときだけ同じ回の手元のレーンに入る**(`--with-heal` / `--with-fm` で必ず入れ、`--no-heal` / `--no-fm` で外す)。
+  **別々に2本起こさない**(どちらも手元のシミュレータと dispatch.lock を使う)。両スクリプトは自分の run を profile とクラスで拾う(`Scripts/pick_run.py`。並行にリモートから戻る別の run を拾わない)
 - 期待値は `Scripts/negative-controls.json`。**落ちた場所(`command`)・経路(`failureKind`)・文言の断片・
   注記・`appCrash.evidence` まで**見る(赤なら何でも ✅ にしない)。期待値は**実測から書く** ——
   シナリオ先頭のコメントの写しで書くと、腐ったコメントを正典に昇格させる
@@ -279,8 +290,8 @@ E2E も、その経路が要る失敗(古い a11y を読む誤った赤)が出�
   消えたのは別の要因で、止めた後・動いている間のどちらのリセットでも消えないことを撮って確かめた
 - 表と `_disabled/` の同期・判定の各分岐は `vscode-fleetest/test/negativeControls.test.mjs` が固定する。
   `_disabled/` に陽性対照を足したら表に載せる(載らなければこのテストが落ちる)
-- 指紋照合は `heal-verify.sh`、FM の画像判定は `fm-verify.sh` が別に持つ(陽性対照のスイートからは呼ばない。
-  どちらも上と同じく推奨だけで、回すのは指示があるとき)。**`heal-verify.sh` も腐っていた**:
+- 指紋照合は `heal-verify.sh`、FM の画像判定は `fm-verify.sh` が別に持つ(単独では既定で回さない。
+  `e2e-negative.sh` が見ているソースの変化に応じて同じ回の手元のレーンへ入れる。上の項)。**`heal-verify.sh` も腐っていた**:
   台の既定をプロファイルの先頭から無条件に取っていたため、先頭の台を無効にした `ios-heal.json` では7段とも
   「matched no device」で1本も走らなかった(有効・この Mac・実機でない最初の台へ直した)
 
@@ -418,6 +429,9 @@ fleetest run --runner M1Ultra --align --profile <P> --scenario <S>            # 
 - 足したケースは**対応する直しを外した版でも回して赤を確かめる**(`Scripts/replay.py --mcp <直しを外した fleetest-mcp>`。
   直しがブリッジの中なら古いブリッジで)。低率の形は緑の周回では判定できない。報告は率と 95% 上限で書く(0/10 の上限は約 26%)
 - **赤を確かめられないケースは `redConfirmed` を付けず `redNote` に条件を書く**(緑の行に警告が出る)。高負荷でだけ出る形は、静かなマシンの緑を根拠にしない
+- **宛先は複数取れる**: `--udid [<機械名>:]<udid>` / `--serial [<機械名>:]<serial>` を繰り返す(機械名は登録簿の名前。手元は省く)。宛先ごとに MCP を1本起こし
+  (リモートは ssh 越しに向こうのクローンの `fleetest-mcp` を stdio で。`Scripts/align.sh <機>` で揃えてあることが前提で、食い違いなら始めない)、
+  空いた宛先が自分の OS に合う未着手のケースを取る。表と `--record` は全宛先ぶんで、各行に宛先が付く。`--mcp` は手元の宛先だけ(直しを外した版はリモートでは使えない)
 - 確認は修正の担当と別の担当が、**そのコミットで**ケースを回す。USB・PIN・実機だけの故障はケースにせず、確認の手順を所見に書く
 - 再生が捕まえるのは知っている形だけ。**探索は検出の主力として別に続ける**(同じ検証で、固定の課題と再生を足しても 69 件中 46 件は検出できない)
 

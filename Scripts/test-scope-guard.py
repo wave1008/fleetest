@@ -454,7 +454,7 @@ def check(command, env=None, full_ok=None, depth=0, cwd=None):
                                    or os.path.basename(words[mi]).startswith("python")):
             mi += 1
         if mi < len(words) and os.path.basename(words[mi]) == "mutation-check.sh" and mi + 1 < len(words) \
-                and words[mi + 1] != "--purge":
+                and words[mi + 1] not in ("--purge", "--warm-remotes"):
             reasons.extend(mutation_problems(words[mi + 1], classes_here(), root_here()))
     if depth < MAX_DEPTH:
         for body in heredoc_scripts(command):

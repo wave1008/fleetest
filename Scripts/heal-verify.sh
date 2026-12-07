@@ -16,9 +16,11 @@
 # 指紋の控え(<project>/.fleetest/locator-fingerprints.json)は退避して空から回し、最後に戻す
 # (過去の控えに結果を左右させない・この検証の控えを残さない)。
 # schema はデバイスごとのアプリデータなので、全段を --device で1台に固定する(省略時はプロファイルの先頭)。
-# fm-verify.sh と同時に回さない(どちらも _disabled のシナリオを出し入れする)。
-# **既定では回さない**(e2e.sh も e2e-negative.sh も呼ばない)。見ているソース(negative-controls.json の
-# watches."heal-verify")が前回 ✅ のときから変わったら e2e.sh の終わりで推奨する。回すのは指示があるときだけ。
+# 出し入れするのは 94/95_指紋照合(E2E-CMP)だけで、陽性対照・fm-verify.sh のファイルと別。e2e-negative.sh は同じ回の中で
+# 手元のレーンの1単位として起こす(別々に2本起こすのは避ける。どちらも手元のシミュレータと dispatch.lock を使う)。
+# 並行に戻る別の run(E2E-CMP の陽性対照)は step() が profile とクラスで見分けて拾わない。
+# 単独では既定で回さない。見ているソース(negative-controls.json の watches."heal-verify")が前回 ✅ のときから変わったら
+# e2e-negative.sh が既定で同じ回に入れる(--no-heal で外す・--with-heal で必ず入れる)。e2e.sh の終わりでも推奨する。
 #
 # 使い方: Scripts/heal-verify.sh [--project <名前>] [--profile <名前>] [--device <デバイスの名前>]
 set -uo pipefail
@@ -92,13 +94,15 @@ cp "$WITNESS_FILE" "$WITNESS_ORIG"
 
 list_runs() { find "$RUNS_DIR" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | sort; }
 STEPS=""
-# 1段回して「その間に増えた run ディレクトリ」を控える(直近 N 本で数えると並行した run を拾う)
+# 1段回して「その間に増えた run ディレクトリ」のうち自分の profile・撃ったクラスのものを控える(最後の1本や直近 N 本だと並行に戻る別の run を拾う)
 step() {
   local label="$1"; shift
   local before; before="$(list_runs)"
+  local scen="" a prev=""
+  for a in "$@"; do [ "$prev" = --scenario ] && scen="$a"; prev="$a"; done
   echo "--- $label ---"
   run_step "$@" >&2 || true
-  STEPS+="$label $(comm -13 <(printf '%s\n' "$before") <(list_runs) | tail -1)"$'\n'
+  STEPS+="$label $(printf '%s\n' "$before" | python3 "$ROOT/Scripts/pick_run.py" "$RUNS_DIR" "$PROFILE" "$scen")"$'\n'
   # 書き戻しの観測(v1 の tap が v2 に置き換わったか)→ 元へ戻す(以降の周の前提を保つ)
   if cmp -s "$WITNESS_FILE" "$WITNESS_ORIG"; then
     WRITEBACK+="$label unchanged"$'\n'

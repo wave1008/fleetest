@@ -10,10 +10,11 @@
 # そこで FM 専用シナリオ(_disabled/)を一時的に有効化し、FM を全部 ON にした
 # ios-fm プロファイルで回して、結果 JSON の fm.byKind に screenLooksLike が出ることを確かめる
 # (occlusion は疑いが立ったときだけなので警告に留める)。
-# **既定では回さない**(e2e.sh も e2e-negative.sh も呼ばない)。見ているソース(negative-controls.json の
-# watches."fm-verify")が前回 ✅ のときから変わったら e2e.sh の終わりで推奨する。回すのは指示があるときだけ。
+# 単独では既定で回さない。見ているソース(negative-controls.json の watches."fm-verify")が前回 ✅ のときから変わったら
+# e2e-negative.sh が既定で同じ回に入れる(手元のレーンの1単位・--no-fm で外す・--with-fm で必ず入れる)。e2e.sh の終わりでも推奨する。
+# 出し入れするのは 92_screenLooksLike(E2E-CMP)だけで、陽性対照・heal-verify.sh のファイルと別。
 #
-# 使い方: Scripts/fm-verify.sh [--project <名前>] [--profile <名前>]
+# 使い方: Scripts/fm-verify.sh [--project <名前>] [--profile <名前>] [--runner <機>]   (--runner は fleetest run へ素通し。省略 = 渡さない)
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -24,11 +25,13 @@ export FT_OCR_COMPILE_WAIT=off
 FLEETEST="$ROOT/.build/debug/fleetest"
 PROJECT="E2E-CMP"
 PROFILE="ios-fm"
+RUNNER_ARGS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --project) PROJECT="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
+    --runner) RUNNER_ARGS=(--runner "$2"); shift 2 ;;
     *) echo "不明な引数: $1" >&2; exit 2 ;;
   esac
 done
@@ -59,13 +62,16 @@ list_runs() { find "$RUNS_DIR" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | sor
 # 「直近 N 本」で数えると並行した run を拾うので、実行前後の差で特定する
 run_capturing() {
   local before; before="$(list_runs)"
+  local scens=() a prev=""
+  for a in "$@"; do [ "$prev" = --scenario ] && scens+=("$a"); prev="$a"; done
   "$@" >&2 || true
-  comm -13 <(printf '%s\n' "$before") <(list_runs) | tail -1
+  # 並行に戻る別の run を拾わない: profile とクラスで見分ける(Scripts/pick_run.py)
+  printf '%s\n' "$before" | python3 "$ROOT/Scripts/pick_run.py" "$RUNS_DIR" "$PROFILE" "${scens[@]}"
 }
 
 echo "═══ $PROJECT / $PROFILE(FM 経路の検証)═══"
 # occlusion は「疑い」が立ったときだけ発火するので、実測で最も呼ばれる2本を含める
-RUN=$(run_capturing "$FLEETEST" run --project "$PROJECT" --profile "$PROFILE" \
+RUN=$(run_capturing "$FLEETEST" run --project "$PROJECT" --profile "$PROFILE" ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"} \
   --scenario 画面全体をFMで検証できること \
   --scenario スクロールで折り返し下の要素に到達できること \
   --scenario ジェスチャが正しく検出されること)

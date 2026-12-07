@@ -86,9 +86,11 @@ paths:
   iOS の SUT が4つ同居するため共有スキームでは配送先が端末ごとに揺れる。
   `Tests/FleetestTests/DeepLinkSchemeSyncTests.swift` が契約表との一致と SUT 間の重複を検出する
 - **陽性対照(落ちるのが正常なシナリオ)は `_disabled/` に置き、`Scripts/negative-controls.json` に載せる**
-  (`Scripts/e2e-negative.sh` が回す)。**既定では回さず、ユーザーの指示があるときだけ回す**(`e2e.sh` は呼ばない。
-  `--negative` で明示)。対照ごとの監視対象(表の `watches`)が前回 ✅ から変わったら `e2e.sh` の終わりに推奨が出るので、
-  それを報告して指示を待つ(指紋照合 `heal-verify.sh`・FM 経路 `fm-verify.sh` も同じ)。対照を足したら `watches` も書く。
+  (`Scripts/e2e-negative.sh` が回す)。**`e2e.sh` は呼ばない**(`--negative` で明示)。回すのはユーザーの指示があるときで、
+  実行は**機械ごとに1レーンの並列**(`negative_controls_dispatch.py`。既定でリモートも使う・`--local-only` で手元だけ・開始前にアラインを確かめる)。
+  対照ごとの監視対象(表の `watches`)が前回 ✅ から変わったら `e2e.sh` の終わりに推奨が出るので、それを報告して指示を待つ。
+  指紋照合 `heal-verify.sh`・FM 経路 `fm-verify.sh` も推奨だけ(単独でも回せる)で、**stale のときは e2e-negative.sh が同じ回の手元のレーンに入れる**
+  (`--with-heal` / `--with-fm` / `--no-heal` / `--no-fm`)。対照を足したら `watches` も書く。
   期待値は**実測から**書き、
   落ちた `command`・`failureKind`・文言の断片・注記・`appCrash` まで固定する(赤なら何でも ✅ にしない)。
   iOS の権限アラートはボタンで答えるまで消えない(アプリを止めても権限をリセットしても残る)ので、アラートを出す対照には

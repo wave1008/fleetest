@@ -224,13 +224,19 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
   `broadcast`(台帳の再現が全デバイス同時の形)/ `watch`(赤のときに見る事実)。台帳の項目を直して消したら表からも消す。
   再現のシナリオが台帳に書かれていない項目(MCP だけで出た・物理端末・単体テスト・環境側)は載せない。
   `Scripts/soak.py --check` が project・profile・クラス・メソッドの実在を確かめる)
-- **回し方**: 1周 = 各対象を `fleetest run --project … --profile … --scenario …`(`--wait-lock` 付き)で1回。`--rounds N` か `--hours N`。
-  `--runner <機>` ならディスパッチ(開始前に `Scripts/align.sh <機>` を1回・失敗したら止める)。撃つコマンドだけ見るなら `--dry-run`。
+- **回し方**: 1周 = 各対象を `fleetest run --project … --profile … --scenario …`(`--wait-lock` 付き)で1回。`--rounds N` か `--hours N`(**機械ごとに効く**)。
+  **既定は全機械**(`--runner all` = 手元 + 登録簿の enabled なホスト。`local` / 機械名 / `M1Max,M4Max` のカンマ区切りで絞れる)。**機械ごとに1本の周回のループ**を
+  並行に回す(1台で同時に走る run は1本 = dispatch.lock なので機械の中は順)。各ループは対象の表を機械の番号ぶんずらして始める。
+  リモートは開始前に `Scripts/align.sh <機>` を1回(並行)撃ち、そのあと `fleetest remote status` で食い違いを確かめる。**1つでも失敗・食い違いなら全体を始めない**(手元だけで続けない)。
+  撃つコマンドを機械ごとに見るなら `--dry-run`(align はせず、食い違いの確認だけ ssh を使う。手元だけなら `--runner local`)。
+  **run の取り違えを防ぐ**: run.json に「自分の機械の run」と言える欄は無い(`host` は実行機のホスト名で登録簿の機械名・ssh の宛先から引けない・
+  `issuer` は自己申告・`runGroup` は単機の run に無い)ので、**同じ (project, profile, クラス) の対象は同時に1機械だけ**回す(`key_lock`。
+  違う対象は機械をまたいで同時に回る。同じ対象を回したい機械は終わるまで待つ)。中断は全機械の子へ SIGINT を1回だけ送る。
   **長時間は成果物で待つ**(CLAUDE.md「長時間ジョブ」): `nohup bash -c "Scripts/soak.py … --out $out > $out/log 2>&1; echo exit=\$? > $out/log.done" &`、
   起動を報告する前に `$out/log` の実在を確かめ、終わりは `$out/done` で見る。前提は SUT のビルド済み(各 SUT の `scripts/build-ios.sh` / `build-android.sh` を手元と回す機械の両方で。ワークスペースを宣言したプロジェクトはリモートで回すときも手元の成果物の在りかを確かめて断る)と
   リモートのアライン済み。**走らせている間は本線でビルドしない**(CLAUDE.md「デバイス実行」)。
 - **成果物(`--out`、既定 `~/github/wave1008/_work/soak-<時刻>/`)**: `ledger.ndjson`(1行 = 1シナリオ記録。緑は対象と時刻・worker・runID だけ。
-  赤は失敗ステップの index・section・description・command・failureKind・notes・trace(欄があれば)・detail の先頭と、証跡のパス =
+  行の `runner` が回した機械。赤は失敗ステップの index・section・description・command・failureKind・notes・trace(欄があれば)・detail の先頭と、証跡のパス =
   `scenarios/*.json`・`events/*.ndjson`・レポートの `.md`・`.failure.json`・scene の `.png`)/ `summary.md`(対象ごとの回数・赤の回数・
   **赤の署名 = 最初の失敗ステップの `#index 段 / command / failureKind / notes` ごとの件数**・台帳の watch。周ごとに書き直す)/
   `logs/`(各回の `fleetest run` の出力)/ `done`。結果 JSON が1つも出なかった run(断られた・ビルド失敗・timeout)は赤に混ぜず

@@ -14,7 +14,8 @@
 #
 # 使い方:
 #   Scripts/mutation-check.sh <mutations.json>
-#   Scripts/mutation-check.sh --purge      # 全 worktree の無視物(.build 以外)を消すだけ
+#   Scripts/mutation-check.sh --purge      # 全 worktree と、リモートの作業場の無視物(.build 以外)を消すだけ
+#   Scripts/mutation-check.sh --warm-remotes  # リモートの作業場を作って同期し `swift build --build-tests` を1回撃つ(変異はしない)
 #
 #   mutations.json: [
 #     {"label": "paren-reject off",          # 表示名
@@ -35,26 +36,56 @@
 # `swift test` は --filter に関係なく全ターゲットを作るので、追いつきのビルドの大半が TestProjects の
 # シナリオ十数本に消えていた(2026-11-03 の4件の回: 各 worktree 約 261 秒)。シナリオの型チェックは本線の役目
 #
-# 環境変数: MUT_JOBS(同時実行数。既定 4 = 用意した worktree の本数。swift build 1 本で全コアを使うので増やしても総所要はほぼ変わらない・2026-09-15 実測)/ MUT_WORKTREE_ROOT(worktree の置き場。
+# **リモートのランナー機(M1Ultra 等)も作業場に加えて変異を分担させる**。作業場は各機の `~/fleetest-runner/mutwt/wt<N>`
+# (ランナーのクローンの中には書かない = アラインの照合が食い違う。git は要らず、手元から rsync で中身を送るだけ)。
+# 変異を当てたファイルは同期の後に ssh の stdin で向こうへ書く(アンカーの1回出現の確認は手元の本線のファイルで行う)。
+# 加えるのは **変異の数が手元の枠(MUT_JOBS)を超えるときだけ**。次の機械はその回は外し、理由を1行出す: 届かない /
+# `swift --version` の1行目が手元と違う(結果が割れうる)/ `~/.fleetest/dispatch.lock` がある(その機で run 中)/
+# 作業場に `.build` が無い(初回のコールドビルドは数分かかり、少ない変異ではかえって遅い。`--warm-remotes` で先に温める)。
+# swift の実行は `ssh -tt`(手元が切れたら向こうへ HUP が届く)+ `zsh -lc`(ログインシェルの PATH)。結果の表に作業場(local / 機械名)を出す。
+#
+# 環境変数: MUT_REMOTES(既定 = 登録簿 `fleetest remote machines list --json` の enabled な全ホスト / `none` で無効 /
+# 機械名のカンマ区切りで指定)/ MUT_REMOTE_JOBS(機械ごとの作業場の数。既定 1 = swift build 1 本で全コアを使う)/ MUT_JOBS(同時実行数。既定 4 = 用意した worktree の本数。swift build 1 本で全コアを使うので増やしても総所要はほぼ変わらない・2026-09-15 実測)/ MUT_WORKTREE_ROOT(worktree の置き場。
 # 既定はリポジトリの隣の <repo名>-mutwt)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 exec python3 - "$@" <<'PYEOF'
-import fcntl, glob, json, os, re, shutil, subprocess, sys
+import fcntl, glob, json, os, re, shlex, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from queue import Queue
 
 if len(sys.argv) != 2:
-    sys.exit("usage: mutation-check.sh <mutations.json> | --purge")
+    sys.exit("usage: mutation-check.sh <mutations.json> | --purge | --warm-remotes")
 purge_only = sys.argv[1] == "--purge"
+warm_only = sys.argv[1] == "--warm-remotes"
 
 repo = os.getcwd()
 name = os.path.basename(repo)
 root = os.environ.get("MUT_WORKTREE_ROOT", os.path.join(os.path.dirname(repo), f"{name}-mutwt"))
 
+# リモートの作業場の置き場($HOME からの相対)。ランナーのクローン(~/fleetest-runner/fleetest)の外
+REMOTE_BASE = "fleetest-runner/mutwt"
+SSH_PROBE_TIMEOUT = 90  # 秒。届くかの確認 + swift --version(ログインシェルの起動込み)に十分な値。尽きたら「届かない」として外す
+
 def sh(args, **kw):
     return subprocess.run(args, capture_output=True, text=True, **kw)
+
+def ssh_cmd(host, script, tty=False, connect_timeout=None):
+    """`zsh -lc` = ログインシェルの PATH(Scripts/regress.py の command と同じ)。script にグロブを書かない"""
+    opts = ["-o", "BatchMode=yes"]
+    if connect_timeout:
+        opts += ["-o", f"ConnectTimeout={connect_timeout}"]
+    return ["ssh"] + (["-tt"] if tty else []) + opts + [host, f"zsh -lc {shlex.quote(script)}"]
+
+def swift_version_of(text):
+    m = re.search(r"Apple Swift version [^\n]*", text or "")
+    return m.group(0).strip() if m else (text or "").strip()
+
+class Workspace:
+    """作業場。host が None = 手元の git worktree(path は絶対パス)/ あれば host の $HOME からの相対パス"""
+    def __init__(self, label, path, host=None):
+        self.label, self.path, self.host = label, path, host
 
 def ignored_paths(tree):
     """tree で git が無視している未追跡物(`--directory` = 無視されたディレクトリは中を辿らず1行)"""
@@ -78,6 +109,106 @@ def purge_ignored(wt):
             os.remove(path)
     return freed
 
+_main_ignored = None
+def main_ignored():
+    global _main_ignored
+    if _main_ignored is None:
+        _main_ignored = ignored_paths(repo)
+    return _main_ignored
+
+def remote_purge(host, path):
+    """リモートの作業場の無視物を消す(`.build` は残す)。消す対象は手元の本線の無視物の一覧(固定のパス。ssh にグロブを渡さない)+
+    除外した名前(results / reports / node_modules / .fleetest)の find。作業場が無ければ作る。エラー文 or None"""
+    rels = []
+    for rel in main_ignored():
+        rel = rel.rstrip("/")
+        if rel == ".build" or rel.startswith("/") or ".." in rel.split("/") or "\n" in rel:
+            continue
+        rels.append(rel)
+    script = (f"mkdir -p ~/{path} && cd ~/{path} && "
+              "while IFS= read -r p; do [ -n \"$p\" ] && rm -rf -- \"$p\"; done; "
+              "find . -path ./.build -prune -o \\( -name results -o -name reports -o -name node_modules -o -name .fleetest \\)"
+              " -prune -exec rm -rf {} +")
+    r = subprocess.run(ssh_cmd(host, script), input="\n".join(rels) + "\n", capture_output=True, text=True)
+    return None if r.returncode == 0 else f"remote purge failed on {host}: {(r.stderr or r.stdout).strip()[:200]}"
+
+# ---- リモートの登録簿・作業場の選別 ----
+def registry():
+    """登録簿の enabled なホスト → [(機械名, ssh の宛先)]。読めなければ理由を1行出して空"""
+    fleetest = os.path.join(repo, ".build", "debug", "fleetest")
+    if not os.path.exists(fleetest):
+        print("note: remotes skipped (.build/debug/fleetest is missing, so the machine registry cannot be read)", file=sys.stderr)
+        return []
+    r = sh([fleetest, "remote", "machines", "list", "--json"])
+    try:
+        if r.returncode != 0:
+            raise ValueError(r.stderr.strip()[:200])
+        return [(h["machine"], h["host"]) for h in json.loads(r.stdout).get("hosts", []) if h.get("enabled")]
+    except (ValueError, KeyError, AttributeError) as e:
+        print(f"note: remotes skipped (cannot read the machine registry: {e})", file=sys.stderr)
+        return []
+
+def selected_remotes():
+    """MUT_REMOTES で選んだ [(機械名, 宛先)]。`none` なら空"""
+    want = os.environ.get("MUT_REMOTES", "").strip()
+    if want.lower() == "none":
+        return []
+    found = registry()
+    if not want:
+        return found
+    names = [n.strip() for n in want.split(",") if n.strip()]
+    for n in names:
+        if not any(n in (m, h) for m, h in found):
+            print(f"note: MUT_REMOTES names {n}, which is not an enabled machine in the registry", file=sys.stderr)
+    return [(m, h) for m, h in found if m in names or h in names]
+
+remote_jobs = max(1, int(os.environ.get("MUT_REMOTE_JOBS", "1")))
+
+def probe_remote(host):
+    """(swift --version の1行目 or None, dispatch.lock があるか, 温かい作業場の番号の集合) / 届かなければ (None, None, None)"""
+    script = ("printf 'VER:%s\\n' \"$(swift --version 2>&1 | head -1)\"; "
+              "if test -e ~/.fleetest/dispatch.lock; then echo LOCK; else echo NOLOCK; fi; "
+              f"for n in {' '.join(str(n) for n in range(remote_jobs))}; do test -d ~/{REMOTE_BASE}/wt$n/.build && echo WARM$n; done; true")
+    try:
+        r = subprocess.run(ssh_cmd(host, script, connect_timeout=15), capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=SSH_PROBE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, None, None
+    if r.returncode != 0:
+        return None, None, None
+    lines = r.stdout.splitlines()
+    version = next((l[4:].strip() for l in lines if l.startswith("VER:")), None)
+    return version, any(l.strip() == "LOCK" for l in lines), {int(m.group(1)) for l in lines if (m := re.fullmatch(r"WARM(\d+)\s*", l))}
+
+def remote_workspaces(need_warm, cap=None):
+    """加えるリモートの作業場。使えない機械は理由を1行出して外す(need_warm = `.build` の無い作業場は外す)"""
+    machines = selected_remotes()
+    if not machines:
+        return []
+    # 比べるのは「Apple Swift version …」の部分だけ(swift-driver の行は stderr に出るので、2>&1 の向こうと stdout だけの手元で1行目が割れる)
+    local_version = swift_version_of(sh(["swift", "--version"]).stdout + sh(["swift", "--version"]).stderr)
+    with ThreadPoolExecutor(max_workers=len(machines)) as ex:
+        probes = list(ex.map(lambda m: probe_remote(m[1]), machines))
+    per_machine = []
+    for (machine, host), (version, locked, warm) in zip(machines, probes):
+        if version is None and locked is None:
+            print(f"note: {machine} skipped (unreachable over ssh)", file=sys.stderr)
+        elif swift_version_of(version) != local_version:
+            print(f"note: {machine} skipped (swift differs: '{version}' vs local '{local_version}')", file=sys.stderr)
+        elif locked:
+            print(f"note: {machine} skipped (a run is in progress: ~/.fleetest/dispatch.lock exists)", file=sys.stderr)
+        else:
+            ns = sorted(warm) if need_warm else list(range(remote_jobs))
+            if not ns:
+                print(f"note: {machine} skipped (workspace not warm: no .build in ~/{REMOTE_BASE}/wt0 — "
+                      "run Scripts/mutation-check.sh --warm-remotes first)", file=sys.stderr)
+            else:
+                per_machine.append([Workspace(machine, f"{REMOTE_BASE}/wt{n}", host) for n in ns])
+    slots = []
+    for i in range(max((len(l) for l in per_machine), default=0)):  # 機械を交互に(1台に偏らせない)
+        slots += [l[i] for l in per_machine if i < len(l)]
+    return slots if cap is None else slots[:max(cap, 0)]
+
 # **同じ worktree を2本で触らない**(変異の同期・--purge の削除が、走っている swift test の足元を消す)
 os.makedirs(root, exist_ok=True)
 lock_file = open(os.path.join(root, ".mutation-check.lock"), "w")
@@ -95,65 +226,27 @@ if purge_only:
         total += freed
         print(f"{wt}: freed {freed / 1048576:.1f} GB")
     print(f"total freed {total / 1048576:.1f} GB (.build kept)")
+    for machine, host in selected_remotes():
+        listing = subprocess.run(ssh_cmd(host, f"find ~/{REMOTE_BASE} -maxdepth 1 -name 'wt*'", connect_timeout=15),
+                                 capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if listing.returncode != 0:
+            print(f"{machine}: skipped (unreachable over ssh)")
+            continue
+        for line in sorted(l.strip() for l in listing.stdout.splitlines() if re.search(r"/wt\d+$", l.strip())):
+            err = remote_purge(host, f"{REMOTE_BASE}/{os.path.basename(line)}")
+            print(f"{machine} {os.path.basename(line)}: {err or 'purged (.build kept)'}")
     sys.exit(0)
 
-mutations = json.load(open(sys.argv[1]))
-if not isinstance(mutations, list) or not mutations:
-    sys.exit("mutations.json must be a non-empty array")
-
-# **デバイス実行の最中は走らせない**(2026-08-20)。変異自体は worktree(専用の .build)で
-# 隔離されているが、同じ機械の CPU とシミュレータ/エミュレータを取り合うと、走っている
-# run の所要が伸びて計測が濁る。**本線の swift test/build は論外**(実行中のバイナリが
-# 差し替わって run のプロセスが SIGKILL される。CLAUDE.md の実害)。
-# 承知のうえで重ねるときだけ MUT_ALLOW_DURING_RUN=1。
-def device_run_in_progress():
-    # 自分のコマンドラインにこの文字列は載らないので自己一致しない(pgrep の罠は CLAUDE.md)
-    for pattern in ("Scripts/e2e.sh", "fleetest run ", "fleetest api run"):
-        if subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0:
-            return pattern
-    return None
-
-if os.environ.get("MUT_ALLOW_DURING_RUN") != "1":
-    busy = device_run_in_progress()
-    if busy:
-        sys.exit(f"device run in progress ({busy}). Wait for it, or set MUT_ALLOW_DURING_RUN=1"
-                 " if you know the two will not compete for the same devices.")
-
-jobs = int(os.environ.get("MUT_JOBS", "4"))
 log_dir = os.path.join(repo, ".fleetest", "mutation", datetime.now().strftime("%Y%m%d-%H%M%S"))
 os.makedirs(log_dir, exist_ok=True)
 
 # 本線の無視物は運ばない(先頭 `/` = 転送の根に固定。rsync のワイルドカード文字は逃がす)。
 # -F(dir-merge)は使わない: openrsync では --delete から受け側を守らない(MN-3.4)。
-# 除外した物は受け側でも --delete の対象外なので、残骸は purge_ignored が消す
+# 除外した物は受け側でも --delete の対象外なので、残骸は purge_ignored / remote_purge が消す
 exclude_file = os.path.join(log_dir, "rsync-exclude.txt")
 with open(exclude_file, "w") as f:
-    for rel in ignored_paths(repo):
+    for rel in main_ignored():
         f.write("/" + re.sub(r"([*?\[\\])", r"\\\1", rel) + "\n")
-
-# worktree プールを確保(既存なら使い回す。--detach なのでブランチは汚さない)
-pool = []
-for i in range(min(jobs, len(mutations))):
-    wt = os.path.join(root, f"wt{i}")
-    if not os.path.exists(os.path.join(wt, "Package.swift")):
-        r = sh(["git", "worktree", "add", "--detach", wt, "HEAD"])
-        if r.returncode != 0:
-            sys.exit(f"git worktree add failed: {r.stderr.strip()}")
-    pool.append(wt)
-
-# worktree は「空いたものを借りて返す」(index の丸め当てだと、変異数がプール数を
-# 超えたとき実行中の worktree に次の変異が重なる)
-free_worktrees = Queue()
-green_baselines = set()
-for wt in pool:
-    free_worktrees.put(wt)
-
-def run_one(index, mutation):
-    wt = free_worktrees.get()
-    try:
-        return run_in(wt, index, mutation)
-    finally:
-        free_worktrees.put(wt)
 
 SCENARIO_BLOCK = re.compile(
     r"^[ \t]*// === fleetest projects begin.*?^[ \t]*// === fleetest projects end ===[^\n]*\n",
@@ -172,8 +265,120 @@ def manifest_without_scenarios():
 manifest = manifest_without_scenarios()
 safe = lambda s: re.sub(r"[^A-Za-z0-9._-]", "_", s)
 
+def sync(ws):
+    """本線の作業ツリーの現状(未コミット含む)を作業場へ同期。.build は消さない(温かいキャッシュが並列化の前提)。
+    --delete は「本線で消したファイルの残留」を防ぐ。前の変異のテストが残した無視物は先に消す。
+    Package.swift は rsync で運ばず別に書く(毎回上書きすると mtime が動き、マニフェストを読み直す)。エラー文 or None"""
+    rsync = ["rsync", "-a", "--delete",
+             "--exclude=.git", "--exclude=.build", "--exclude=.fleetest",
+             "--exclude=node_modules", "--exclude=results", "--exclude=reports",
+             "--exclude=/Package.swift", f"--exclude-from={exclude_file}"]
+    if ws.host is None:
+        purge_ignored(ws.path)
+        r = sh(rsync + [f"{repo}/", f"{ws.path}/"])
+        if r.returncode != 0:
+            return f"rsync failed: {r.stderr.strip()[:200]}"
+        wt_manifest = os.path.join(ws.path, "Package.swift")
+        if not os.path.exists(wt_manifest) or open(wt_manifest).read() != manifest:
+            open(wt_manifest, "w").write(manifest)
+        return None
+    err = remote_purge(ws.host, ws.path)
+    if err:
+        return err
+    r = sh(rsync + ["-e", "ssh -o BatchMode=yes", f"{repo}/", f"{ws.host}:{ws.path}/"])
+    if r.returncode != 0:
+        return f"rsync to {ws.label} failed: {r.stderr.strip()[:200]}"
+    current = sh(ssh_cmd(ws.host, f"cat ~/{ws.path}/Package.swift 2>/dev/null"), stdin=subprocess.DEVNULL)
+    if current.returncode != 0 or current.stdout != manifest:
+        w = subprocess.run(ssh_cmd(ws.host, f"cat > ~/{ws.path}/Package.swift"),
+                           input=manifest.encode("utf-8"), capture_output=True)
+        if w.returncode != 0:
+            return f"writing Package.swift on {ws.label} failed: {w.stderr.decode(errors='replace').strip()[:200]}"
+    return None
+
+def exec_in(ws, args, out):
+    """作業場の中で args を撃ち、出力を out へ。終了コードを返す"""
+    if ws.host is None:
+        return subprocess.run(args, cwd=ws.path, stdout=out, stderr=subprocess.STDOUT, text=True).returncode
+    script = f"cd ~/{ws.path} && " + " ".join(shlex.quote(a) for a in args)
+    # -tt を付けない: 端末だと swift の出力が CRLF と進捗の書き換えになり、失敗の行・件数の正規表現が割れる。
+    # 代わりに手元が切れても向こうの swift は走り切る(作業場を壊さない・次の同期で上書きされる)
+    return subprocess.run(ssh_cmd(ws.host, script, tty=False), stdin=subprocess.DEVNULL,
+                          stdout=out, stderr=subprocess.STDOUT, text=True).returncode
+
+SSH_FAILED = 255  # ssh 自身の失敗(届かない・切れた)。テストの結果ではない
+
+if warm_only:
+    slots = remote_workspaces(need_warm=False)
+    if not slots:
+        sys.exit("no remote workspace to warm")
+    def warm(ws):
+        err = sync(ws)
+        if err:
+            return f"{ws.label} {os.path.basename(ws.path)}: ERROR {err}"
+        log = os.path.join(log_dir, f"warm-{safe(ws.label)}-{os.path.basename(ws.path)}.log")
+        with open(log, "w") as out:
+            code = exec_in(ws, ["swift", "build", "--build-tests"], out)
+        return f"{ws.label} {os.path.basename(ws.path)}: {'warm' if code == 0 else f'ERROR build failed (exit {code})'} — {log}"
+    with ThreadPoolExecutor(max_workers=len(slots)) as ex:
+        lines = list(ex.map(warm, slots))
+    print("\n".join(lines))
+    sys.exit(1 if any(": ERROR" in l for l in lines) else 0)
+
+mutations = json.load(open(sys.argv[1]))
+if not isinstance(mutations, list) or not mutations:
+    sys.exit("mutations.json must be a non-empty array")
+
+# **デバイス実行の最中は走らせない**(2026-08-20)。変異自体は worktree(専用の .build)で
+# 隔離されているが、同じ機械の CPU とシミュレータ/エミュレータを取り合うと、走っている
+# run の所要が伸びて計測が濁る。**本線の swift test/build は論外**(実行中のバイナリが
+# 差し替わって run のプロセスが SIGKILL される。CLAUDE.md の実害)。
+# 承知のうえで重ねるときだけ MUT_ALLOW_DURING_RUN=1。(リモートの run は probe_remote が dispatch.lock で見る)
+def device_run_in_progress():
+    # 自分のコマンドラインにこの文字列は載らないので自己一致しない(pgrep の罠は CLAUDE.md)
+    for pattern in ("Scripts/e2e.sh", "fleetest run ", "fleetest api run"):
+        if subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0:
+            return pattern
+    return None
+
+if os.environ.get("MUT_ALLOW_DURING_RUN") != "1":
+    busy = device_run_in_progress()
+    if busy:
+        sys.exit(f"device run in progress ({busy}). Wait for it, or set MUT_ALLOW_DURING_RUN=1"
+                 " if you know the two will not compete for the same devices.")
+
+jobs = int(os.environ.get("MUT_JOBS", "4"))
+
+# worktree プールを確保(既存なら使い回す。--detach なのでブランチは汚さない)
+pool = []
+for i in range(min(jobs, len(mutations))):
+    wt = os.path.join(root, f"wt{i}")
+    if not os.path.exists(os.path.join(wt, "Package.swift")):
+        r = sh(["git", "worktree", "add", "--detach", wt, "HEAD"])
+        if r.returncode != 0:
+            sys.exit(f"git worktree add failed: {r.stderr.strip()}")
+    pool.append(Workspace("local", wt))
+
+# リモートは手元の枠で足りない分だけ(変異の数が手元の枠以下なら使わない)
+remote_pool = remote_workspaces(need_warm=True, cap=len(mutations) - jobs) if len(mutations) > jobs else []
+pool += remote_pool
+
+# 作業場は「空いたものを借りて返す」(手元・リモートを区別しない。index の丸め当てだと、変異数がプール数を
+# 超えたとき実行中の作業場に次の変異が重なる)
+free_workspaces = Queue()
+green_baselines = set()
+for ws in pool:
+    free_workspaces.put(ws)
+
+def run_one(index, mutation):
+    ws = free_workspaces.get()
+    try:
+        return run_in(ws, index, mutation)
+    finally:
+        free_workspaces.put(ws)
+
 def source_state():
-    """本線の作業ツリーの状態の指紋(HEAD・追跡ファイルの差分・未追跡のファイルとその更新時刻)。worktree へ運ぶ物と同じ範囲"""
+    """本線の作業ツリーの状態の指紋(HEAD・追跡ファイルの差分・未追跡のファイルとその更新時刻)。作業場へ運ぶ物と同じ範囲"""
     import hashlib
     h = hashlib.sha1()
     for args in (["git", "rev-parse", "HEAD"], ["git", "diff", "HEAD", "--binary"]):
@@ -231,36 +436,31 @@ def executed_count(body):
     counts += [int(n) for n in re.findall(r"^\[\d+/(\d+)\] Testing ", body, re.MULTILINE)]
     return max(counts or [0])
 
-def run_tests(wt, log, filt, products):
+def run_tests(ws, log, filt, products):
     """(終了コード, 出力, ビルドが失敗したか)"""
     with open(log, "w") as out:
         if products is None:
-            r = subprocess.run(["swift", "test", "--parallel", "--filter", filt],
-                               cwd=wt, stdout=out, stderr=subprocess.STDOUT, text=True)
-            code, build_failed = r.returncode, None
+            code, build_failed = exec_in(ws, ["swift", "test", "--parallel", "--filter", filt], out), None
         else:
             build_failed = False
             for product in products:
                 out.write(f"==> swift build --product {product}\n")
                 out.flush()
-                b = subprocess.run(["swift", "build", "--product", product],
-                                   cwd=wt, stdout=out, stderr=subprocess.STDOUT, text=True)
-                if b.returncode != 0:
+                b = exec_in(ws, ["swift", "build", "--product", product], out)
+                if b != 0:
                     build_failed = True
-                    code = b.returncode
+                    code = b
                     break
             if not build_failed:
                 out.write(f"==> swift test --skip-build --filter {filt}\n")
                 out.flush()
-                code = subprocess.run(["swift", "test", "--skip-build", "--parallel", "--filter", filt],
-                                      cwd=wt, stdout=out, stderr=subprocess.STDOUT, text=True).returncode
+                code = exec_in(ws, ["swift", "test", "--skip-build", "--parallel", "--filter", filt], out)
                 # `--skip-build` はパッケージの全テストのバンドルがある前提で走る。新しい worktree では他のバンドルが無く
                 # 「xctest doesn't exist」で落ちる(変異の前から赤 = 判定できない)ので、その回だけ全体ビルドの swift test へ戻す
                 if code != 0 and re.search(r"\.xctest\b.*(doesn't exist|does not exist)", open(log, errors="replace").read()):
                     out.write(f"==> swift test --filter {filt} (a test bundle was missing — building them all)\n")
                     out.flush()
-                    code = subprocess.run(["swift", "test", "--parallel", "--filter", filt],
-                                          cwd=wt, stdout=out, stderr=subprocess.STDOUT, text=True).returncode
+                    code = exec_in(ws, ["swift", "test", "--parallel", "--filter", filt], out)
                     build_failed = None  # 全体ビルドの失敗は下で出力から判定する(テストの失敗と数えない)
     body = open(log, errors="replace").read()
     if build_failed is None:
@@ -269,66 +469,70 @@ def run_tests(wt, log, filt, products):
         build_failed = code != 0 and "Build complete!" not in tail
     return code, body, build_failed
 
-def run_in(wt, index, mutation):
+def run_in(ws, index, mutation):
     label = mutation.get("label", f"mutation {index + 1}")
-    # 作業ツリーの現状(未コミット含む)を worktree へ同期。.build は消さない(温かい
-    # キャッシュが並列化の前提)。--delete は「本線で消したファイルの残留」を防ぐ。
-    # 前の変異のテストが残した無視物は先に消す。
-    # Package.swift は運ばず下で書く(毎回上書きすると mtime が動き、マニフェストを読み直す)
-    purge_ignored(wt)
-    r = sh(["rsync", "-a", "--delete",
-            "--exclude=.git", "--exclude=.build", "--exclude=.fleetest",
-            "--exclude=node_modules", "--exclude=results", "--exclude=reports",
-            "--exclude=/Package.swift",
-            f"--exclude-from={exclude_file}",
-            f"{repo}/", f"{wt}/"])
-    if r.returncode != 0:
-        return (label, "ERROR", f"rsync failed: {r.stderr.strip()[:200]}", None)
-    wt_manifest = os.path.join(wt, "Package.swift")
-    if not os.path.exists(wt_manifest) or open(wt_manifest).read() != manifest:
-        open(wt_manifest, "w").write(manifest)
-    # 無変異の確認は (worktree, filter, 本線の状態) ごとに1回だけ。**本線の状態を鍵に含める** —— 回している間に
-    # 本線を直すと worktree の中身が変わり、古い緑の確認のまま「検出した」と数える。赤は覚えない
+    where = ws.label
+    err = sync(ws)
+    if err:
+        return (label, "ERROR", err, None, where)
+    # 無変異の確認は (作業場, filter, 本線の状態) ごとに1回だけ。**本線の状態を鍵に含める** —— 回している間に
+    # 本線を直すと作業場の中身が変わり、古い緑の確認のまま「検出した」と数える。赤は覚えない
     products = build_products_for(mutation)
-    baseline_key = (wt, mutation["filter"], source_state())
+    baseline_key = (ws.label, ws.path, mutation["filter"], source_state())
     if baseline_key not in green_baselines:
         base_log = os.path.join(log_dir, f"{index + 1}-{safe(label)}.baseline.log")
-        code, body, _ = run_tests(wt, base_log, mutation["filter"], products)
+        code, body, _ = run_tests(ws, base_log, mutation["filter"], products)
+        if code == SSH_FAILED and ws.host:
+            return (label, "ERROR", "ssh failed (not a test result) — see log", base_log, where)
         if code != 0:
-            return (label, "ERROR", "baseline red (the filter fails without the mutation) — see log", base_log)
+            return (label, "ERROR", "baseline red (the filter fails without the mutation) — see log", base_log, where)
         if executed_count(body) == 0:
-            return (label, "ERROR", "no test matched the filter — see log", base_log)
+            return (label, "ERROR", "no test matched the filter — see log", base_log, where)
         green_baselines.add(baseline_key)
-    path = os.path.join(wt, mutation["file"])
+    # アンカーの確認は手元のファイルで行う(リモートの作業場の中身は同期した本線と同じ)
+    path = os.path.join(ws.path if ws.host is None else repo, mutation["file"])
     try:
         src = open(path).read()
     except OSError as e:
-        return (label, "ERROR", str(e), None)
+        return (label, "ERROR", str(e), None, where)
     if src.count(mutation["old"]) != 1:
         return (label, "ERROR",
-                f"anchor found {src.count(mutation['old'])} times (must be exactly 1)", None)
-    open(path, "w").write(src.replace(mutation["old"], mutation["new"], 1))
+                f"anchor found {src.count(mutation['old'])} times (must be exactly 1)", None, where)
+    mutated = src.replace(mutation["old"], mutation["new"], 1)
+    if ws.host is None:
+        open(path, "w").write(mutated)
+    else:
+        rel = os.path.normpath(mutation["file"])
+        if os.path.isabs(rel) or rel.startswith(".."):
+            return (label, "ERROR", f"mutation file must be repo-relative: {mutation['file']}", None, where)
+        w = subprocess.run(ssh_cmd(ws.host, f"cd ~/{ws.path} && cat > {shlex.quote(rel)}"),
+                           input=mutated.encode("utf-8"), capture_output=True)
+        if w.returncode != 0:
+            return (label, "ERROR", f"writing the mutated file on {where} failed: {w.stderr.decode(errors='replace').strip()[:200]}", None, where)
     log = os.path.join(log_dir, f"{index + 1}-{safe(label)}.log")
-    code, body, build_failed = run_tests(wt, log, mutation["filter"], products)
+    code, body, build_failed = run_tests(ws, log, mutation["filter"], products)
+    if code == SSH_FAILED and ws.host:
+        return (label, "ERROR", "ssh failed (not a test result) — see log", log, where)
     failed = sorted(set(re.findall(r"\[\w+\.\w+ (test\w+)\]' failed", body)))
     # ビルドの失敗は run_tests が見分ける("error:" だけで見ると、検査が落ちた後にテストがクラッシュして
     # failed の行が出なかった回 = 検出した変異を「コンパイルできない」と誤って数える)
     if build_failed:
-        return (label, "ERROR", "build failed (mutation does not compile) — see log", log)
+        return (label, "ERROR", "build failed (mutation does not compile) — see log", log, where)
     if code == 0 and executed_count(body) == 0:
-        return (label, "ERROR", "no test matched the filter — see log", log)
+        return (label, "ERROR", "no test matched the filter — see log", log, where)
     if code != 0 and not failed:
-        return (label, "OK", "test process crashed after a failure — see log", log)
+        return (label, "OK", "test process crashed after a failure — see log", log, where)
     return (label, "OK" if code != 0 else "SURVIVED",
-            ", ".join(failed) if failed else "-", log)
+            ", ".join(failed) if failed else "-", log, where)
 
 with ThreadPoolExecutor(max_workers=len(pool)) as executor:
     results = list(executor.map(lambda t: run_one(*t), enumerate(mutations)))
 
 width = max(len(r[0]) for r in results)
+show_where = bool(remote_pool)
 bad = 0
-for label, verdict, detail, log in results:
-    print(f"{label.ljust(width)}  {verdict:9}  {detail}")
+for label, verdict, detail, log, where in results:
+    print(f"{label.ljust(width)}  {verdict:9}  {(where + '  ') if show_where else ''}{detail}")
     if verdict != "OK":
         bad += 1
         if log:

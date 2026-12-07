@@ -10,7 +10,7 @@
 |---|---|
 | `id` | 所見の ID(例 `la-F6`) |
 | `finding` | 所見の一行 |
-| `platform` | `ios` / `android`(`--udid` / `--serial` で選ばれる) |
+| `platform` | `ios` / `android`(`--udid` / `--serial` の宛先のうち、この OS の宛先が取る) |
 | `setup` | 最初に1回撃つ `[ツール, 引数]` の列 |
 | `reset` | 周の前に毎回撃つ列 |
 | `resetSeconds` | reset の後の間(秒。既定 0.3) |
