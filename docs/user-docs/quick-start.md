@@ -297,6 +297,34 @@ Expected result:
 If you run into a problem, ask your AI assistant. Common symptoms and how to narrow them down are
 collected in [Troubleshooting](in_action/troubleshooting.md).
 
+### Example: the report shows a warning
+
+In the report above, the tap in scene 2 has the following warning. Ask your AI assistant as shown below.
+
+### Prompt for the AI
+
+```text
+What does this message mean? ⚠️ activate did not fire -> synthetic touch (if the element does not respond, consider adding a testTag or iosMode: "xcuitest")
+```
+
+Example answer:
+
+> This message means: "the tap that operates the element directly did not work, so fleetest switched to touching the element's position on the screen and pressed it that way." This time the product details opened and all the checks after it passed, so the test result is fine.
+>
+> In the default iOS mode (inapp-boost), a tap is tried in this order:
+>
+> 1. **activate (calling the element's default action)**: calls the element's "when pressed" action directly, without coordinates. It is fast and reliable, but does not work on some components.
+> 2. **synthetic touch**: when 1 does not work, sends a touch to the element's position. This is close to a person pressing it with a finger.
+>
+> "activate did not fire" says that 1 did not work, and "-> synthetic touch" says that it switched to 2. The fleetest docs (framework-differences.md) say that whether activate works depends on the component, and that when it does not, fleetest switches to a synthetic touch and leaves this note.
+>
+> The part in parentheses is what to do "if the element does not respond even to the synthetic touch". It did respond this time, so you do not need to do anything.
+>
+> - **Add a testTag**: if the app gives the element an id, it can often be pressed reliably. testTag is how Compose sets an id, and SUT Store is built with Compose Multiplatform.
+> - **iosMode: "xcuitest"**: runs that device in XCUITest mode, which operates it with real touches. It is slower.
+>
+> activate may not have worked this time because the scenario points at the product by its name, so the tap may have hit the text of the product name rather than the card's button. Text elements sometimes have no "when pressed" action. This is a guess and has not been checked.
+
 <br>
 
 Next: [Basics of using fleetest](tutorial/basic_usage.md)
