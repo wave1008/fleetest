@@ -14,7 +14,7 @@
 # e2e-negative.sh が既定で同じ回に入れる(手元のレーンの1単位・--no-fm で外す・--with-fm で必ず入れる)。e2e.sh の終わりでも推奨する。
 # 出し入れするのは 92_screenLooksLike(E2E-CMP)だけで、陽性対照・heal-verify.sh のファイルと別。
 #
-# 使い方: Scripts/fm-verify.sh [--project <名前>] [--profile <名前>] [--runner <機>]   (--runner は fleetest run へ素通し。省略 = 渡さない)
+# 使い方: Scripts/fm-verify.sh [--project <名前>] [--profile <名前>] [--runner <機>] [--wait-lock <秒>]   (どちらも fleetest run へ素通し。省略 = 渡さない)
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -31,7 +31,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --project) PROJECT="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
-    --runner) RUNNER_ARGS=(--runner "$2"); shift 2 ;;
+    --runner) RUNNER_ARGS+=(--runner "$2"); shift 2 ;;
+    --wait-lock) RUNNER_ARGS+=(--wait-lock "$2"); shift 2 ;;
     *) echo "不明な引数: $1" >&2; exit 2 ;;
   esac
 done

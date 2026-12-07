@@ -270,7 +270,10 @@ E2E も、その経路が要る失敗(古い a11y を読む誤った赤)が出�
   並列の単位は機械)。レーン = 手元 + `fleetest remote machines list` の enabled のホスト。リモートへは**手元から**
   `fleetest run --runner <機> --device <台>` で配る(ランナーのクローンの中で run / devices up を直接撃たない)。各レーンは空くたびに、
   取れる未着手の単位のうち見込み所要(手元の直近の run.json の所要・無ければ 60 秒)の長いものを取る。台はその対照のプロファイルの
-  devices のうち enabled・実機でなく、machine がレーンの機械に一致する最初の台。**手元だけの単位**は `resetPhotos` の対照・heal-verify・fm-verify。
+  devices のうち enabled・実機でなく、machine がレーンの機械に一致する最初の台。**手元だけの単位**は heal-verify。fm-verify は ios-fm のプロファイルに enabled の台がある機械(local・M1Ultra・M1Max)のレーンが `--runner <機>` で起こす(M4Max は FM が使えず台を有効にしない)。
+  `resetPhotos` の対照の後始末は、そのレーンの機械で補助シナリオを `--runner <機> --device <台>` で配り、udid の引きと `simctl privacy reset` を `ssh … zsh -lc` で向こうに撃つ。
+  **同じ (project, profile) の対照は1回の `fleetest run --scenario <クラス>...` にまとめる**(見込みは和)。まとめない = 表の `batch: false`(run 全体・他のシナリオに効く: アプリが前面を離れる・クラッシュ・シナリオ全体と出力の途切れの打ち切り。判断がつかないものも false)・`resetPhotos`・`slow`・`split`。
+  表の `split: true` の対照は scenarios のキーごとに1単位(`--scenario <クラス>.<キー>`)で別のレーンへ配る。PLAN の1行は複数の run ディレクトリ(タブ区切り)を持てて、判定は自分のクラスのシナリオだけ読む。1つでも無ければ「結果が無い」。
   結果の run は「起こす前に無かった run.json のうち profile 一致・クラス一致」で特定する(並行の別の単位を拾わない)。run ディレクトリが
   できなかった単位(断り・届かない)は別のレーンへ1回だけ戻し、できた単位は赤でも撃ち直さない。リモートが1台でもアラインの食い違い
   (`regress.py` の `misaligned()` と同じ条件)なら走らせずに止める(`Scripts/align.sh <機>`)。**`--local-only` で手元だけ**(リモートを見ない)。

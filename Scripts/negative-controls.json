@@ -3,6 +3,7 @@
     "陽性対照(_disabled/ にあり、緑の run では1度も通らない経路を強制的に通すシナリオ)の期待値。Scripts/e2e-negative.sh が回し、Scripts/negative_controls_judge.py が判定する。",
     "期待値は 2026-10-02 の実測から書いた(シナリオ先頭のコメントの写しではない)。文言は版で変わるので、壊れにくい断片だけを detailContains に置く。",
     "**写真の権限アラートは OS が持ち、ボタンで答えるまで消えない**(2026-10-02 実測: simctl terminate・privacy reset・privacy revoke・clearAppData・launchApp のどれでも残り、次の対照の最初のタップに持ち越された = 96未登録 が狙いの形で落ちない)。resetPhotos を持つ対照の前後で e2e-negative.sh が photosAlertCleanup の補助シナリオで「許可しない」を押して閉じ、simctl privacy reset で権限を未決定へ戻す。順序も アラート無しの前提 → アラートを出す → アプリを落とす に保つ。",
+    "**batch: false** = 同じ機械へ配る他の対照と1回の fleetest run にまとめない(まとめるのは batch が false でなく・resetPhotos も slow も無い対照だけ)。理由 = run 全体・他のシナリオに効く: アプリが前面を離れる(92)・アプリを落とす(91。クラッシュの証拠とダイアログ)・シナリオ全体の打ち切り(90)・出力の途切れの打ち切り(90。slow)。判断がつかない対照も false。**split: true** = 表の scenarios のキーごとに別の単位にして別のレーンで同時に回す(`--scenario <クラス>.<キー>`。1つでも結果が無ければその対照は「結果が無い」)。",
     "_disabled/*.swift は全部ここに載せる(controls か delegated)。漏れは vscode-fleetest/test/negativeControls.test.mjs が落とす。"
   ],
   "watches": {
@@ -72,7 +73,7 @@
     },
     {
       "project": "E2E-iOS", "file": "92_アプリが前面を離れた後.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "アプリが前面を離れた後",
+      "class": "アプリが前面を離れた後", "batch": false,
       "guards": "inapp-boost で home() の直後(ランナーの /home は外れたかを確かめずに返る)・スイッチャーから home()(Simulator ではアプリへ戻る)・openURL で別のアプリを開いた直後(simctl は前に出る前に返る)と appSwitcher() の後(アプリは inactive のまま)の読み・操作を届けずに断る。スイッチャーから tapAppIcon で戻った後は断らない",
       "watches": ["Sources/FTBridgeClient/AppAttachDriver.swift", "Sources/FTCore/ForegroundState.swift", "InAppBridge/Sources/InAppBridge.swift"],
       "scenarios": {
@@ -97,7 +98,7 @@
     },
     {
       "project": "E2E-iOS", "file": "91_クラッシュ検知.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
@@ -107,7 +108,7 @@
     },
     {
       "project": "E2E-iOS", "file": "91_クラッシュ検知.swift", "profile": "ios-xcuitest", "os": "ios",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを .ips 付きで記録する(xcuitest モード = 切断の注記を持たないので失敗時のプロセス証拠が拾う。落ちたことを返すステップは時機で変わるので command は見ない。既定の e2e.sh の陽性対照の段で XCUITest のプロファイルを1本回す分だけ所要が延びる)",
       "watches": ["Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTCore/AppCrashRecord.swift", "Sources/FTCore/SandboxBroker.swift"],
       "scenarios": {
@@ -116,7 +117,7 @@
     },
     {
       "project": "E2E-CMP", "file": "91_クラッシュ検知.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
@@ -126,7 +127,7 @@
     },
     {
       "project": "E2E-Flutter", "file": "91_クラッシュ検知.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード・SIGSEGV)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
@@ -136,7 +137,7 @@
     },
     {
       "project": "E2E-RN", "file": "91_クラッシュ検知.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
@@ -146,7 +147,7 @@
     },
     {
       "project": "E2E-CMP", "file": "91_クラッシュ検知.swift", "profile": "android", "os": "android",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを crash バッファの FATAL EXCEPTION から記録する",
       "watches": ["Sources/FTAndroid/AndroidAppProcessEvidence.swift", "Sources/FTAndroid/AndroidLogcat.swift", "Sources/FTCore/AppCrashRecord.swift", "Sources/FTCore/AdbPolicy.swift"],
       "scenarios": {
@@ -155,7 +156,7 @@
     },
     {
       "project": "E2E-Android", "file": "91_クラッシュ検知.swift", "profile": "android", "os": "android",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを crash バッファの FATAL EXCEPTION から記録する",
       "watches": ["Sources/FTAndroid/AndroidAppProcessEvidence.swift", "Sources/FTAndroid/AndroidLogcat.swift", "Sources/FTCore/AppCrashRecord.swift", "Sources/FTCore/AdbPolicy.swift"],
       "scenarios": {
@@ -164,7 +165,7 @@
     },
     {
       "project": "E2E-RN", "file": "91_クラッシュ検知.swift", "profile": "android", "os": "android",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "アプリのクラッシュを crash バッファの FATAL EXCEPTION から記録する",
       "watches": ["Sources/FTAndroid/AndroidAppProcessEvidence.swift", "Sources/FTAndroid/AndroidLogcat.swift", "Sources/FTCore/AppCrashRecord.swift", "Sources/FTCore/AdbPolicy.swift"],
       "scenarios": {
@@ -173,7 +174,7 @@
     },
     {
       "project": "E2E-Flutter", "file": "91_クラッシュ検知.swift", "profile": "android", "os": "android",
-      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること",
+      "class": "クラッシュ検知でブリッジ切断とレポートが記録されること", "batch": false,
       "guards": "ネイティブのクラッシュ(dart:ffi の SIGSEGV)を crash バッファの Fatal signal から記録する",
       "watches": ["Sources/FTAndroid/AndroidAppProcessEvidence.swift", "Sources/FTAndroid/AndroidLogcat.swift", "Sources/FTCore/AppCrashRecord.swift", "Sources/FTCore/AdbPolicy.swift"],
       "scenarios": {
@@ -182,7 +183,7 @@
     },
     {
       "project": "E2E-iOS", "file": "90_シナリオ全体の打ち切り.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "シナリオ全体の打ち切り",
+      "class": "シナリオ全体の打ち切り", "batch": false,
       "guards": "@Test(scenarioTimeout:) がプロファイルより優先し、進み続けるシナリオも全体の上限で打ち切る(値の出所と最後の出力からの秒を行に残す)",
       "watches": ["Sources/FTCore/ScenarioHost.swift", "Sources/FTCore/ScenarioTimeoutResolution.swift", "Sources/FTCore/ScenarioIdleWatch.swift", "Sources/FTDSLMacros/TestClassMacro.swift"],
       "scenarios": {
@@ -192,7 +193,7 @@
     },
     {
       "project": "E2E-iOS", "file": "90_出力の途切れの打ち切り.swift", "profile": "ios-inapp-boost", "os": "ios",
-      "class": "出力の途切れの打ち切り", "slow": true,
+      "class": "出力の途切れの打ち切り", "slow": true, "split": true, "batch": false,
       "guards": "出力が 2 × commandTimeout を超えて途切れた子を打ち切り、長さを申告した待ち(ifCanSelect の waitSeconds)は打ち切らない。約 8 分かかるので e2e-negative.sh --with-slow のときだけ",
       "watches": ["Sources/FTCore/ScenarioHost.swift", "Sources/FTCore/ScenarioIdleWatch.swift", "Sources/FTCore/IdleAllowance.swift", "Sources/FTDSL/CommandsAppControl.swift"],
       "scenarios": {

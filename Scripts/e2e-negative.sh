@@ -12,7 +12,9 @@
 #
 # 実行は Scripts/negative_controls_dispatch.py(機械ごとに1レーン。手元 + `fleetest remote machines list` の enabled のホストへ
 # `fleetest run --runner <機> --device <台>` で配り、各レーンは取れる未着手の単位のうち見込み所要の長いものを取る)。
-# 手元だけの単位 = 表の resetPhotos を持つ対照・heal-verify.sh・fm-verify.sh。このスクリプトは選択・_disabled/ の出し入れ・手元の
+# 手元だけの単位 = heal-verify.sh。fm-verify.sh は ios-fm に enabled の台がある機械のレーンが `--runner <機>` で起こす。同じ機械へ配る対照のうち
+# 表の batch が false でなく resetPhotos・slow・split も無いものは1回の run にまとめ、split の対照は scenarios のキーごとに別のレーンへ配る。
+# このスクリプトは選択・_disabled/ の出し入れ・手元の
 # クラッシュダイアログ・判定・記録を持つ。リモートが1台でもアラインの食い違いがあれば走らせずに止める(Scripts/align.sh <機>)。
 # 単位ごとの全出力は .fleetest/negative/<日時>/ のログへ、画面は単位の開始・終了の1行ずつ。
 # **回している間は作業ツリー(Scripts も)を変えない** —— 道具の中身の要約が変わり、リモートが以後の配りを断る(配れなかったレーンは閉じる)。
@@ -30,8 +32,8 @@
 # 変わった・未記録)ときだけ同じ回の手元のレーンに入る。--with-heal / --with-fm で必ず入れ、--no-heal / --no-fm で外す(iOS を回さない回は入らない)。
 #
 # 台は対照のプロファイルの devices のうち enabled・kind != physical で、machine がそのレーンの機械に一致する最初の台。
-# 写真の権限アラートは台に残るので、resetPhotos の対照は前後に補助シナリオで閉じる(手元の台。順序の理由は表の _comment)。
-# heal-verify.sh / fm-verify.sh を別に2本起こさない(どれも _disabled/ のシナリオを出し入れし、手元のシミュレータと dispatch.lock を使う)。
+# 写真の権限アラートは台に残るので、resetPhotos の対照は前後に補助シナリオ(そのレーンの機械・同じ台)と ssh 越しの simctl privacy reset で閉じる(順序の理由は表の _comment)。
+# heal-verify.sh / fm-verify.sh を別に2本起こさない(どれも _disabled/ のシナリオを出し入れし、dispatch.lock を使う)。
 # E2E 実行中にこのスクリプトを回さない(シナリオのビルドが走る)。
 set -uo pipefail
 

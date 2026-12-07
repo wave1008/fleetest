@@ -4,7 +4,9 @@
 # 何を確かめていないかを一覧で出す)。純粋関数 judge_scenario は vscode-fleetest/test/negativeControls.test.mjs が叩く。
 #
 # 使い方: negative_controls_judge.py <table.json> <plan.tsv> [<summary.json>]
-#   plan.tsv の1行 = "<controls の添字>\t<run ディレクトリ>"(空なら実行されていない)
+#   plan.tsv の1行 = "<controls の添字>\t<run ディレクトリ>[\t<run ディレクトリ>...]"(空なら実行されていない)。
+#   まとめて回した run は複数の対照が同じディレクトリを持つので、各対照は自分のクラスのシナリオだけを読む。
+#   split の対照は1つの添字に複数のディレクトリ(シナリオごとの run)が並ぶ
 import glob
 import json
 import os
@@ -97,11 +99,18 @@ def judge_scenario(spec, result):
     return ("fail", problems) if problems else ("ok", [])
 
 
-def load_results(run_dir):
+def class_matches(scenario_id, cls):
+    return scenario_id == cls or scenario_id.startswith(cls + ".") or scenario_id.startswith(cls + "@")
+
+
+def load_results(run_dirs, cls):
+    """run_dirs(複数可)の scenarios/*.json のうち自分のクラスのものだけ"""
     out = {}
-    for f in glob.glob(os.path.join(run_dir, "scenarios", "*.json")) if run_dir else []:
-        d = json.load(open(f))
-        out[d.get("scenarioID", "")] = d
+    for run_dir in run_dirs:
+        for f in glob.glob(os.path.join(glob.escape(run_dir), "scenarios", "*.json")):
+            d = json.load(open(f))
+            if class_matches(d.get("scenarioID", ""), cls):
+                out[d.get("scenarioID", "")] = d
     return out
 
 
@@ -119,7 +128,7 @@ def main():
             continue
         idx, _, run = line.rstrip("\n").partition("\t")
         c = controls[int(idx)]
-        results = load_results(run.strip())
+        results = load_results([r for r in run.strip().split("\t") if r], c["class"])
         print(f"\n{c['project']} / {c['profile']} / {c['file']}")
         all_ok = True
         for sid, spec in c["scenarios"].items():

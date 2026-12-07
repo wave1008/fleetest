@@ -179,6 +179,39 @@ public enum BuildFingerprint {
         try? fingerprint.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    /// 指紋を残した時点の実行ファイルの素性(実体の mtime ms + サイズ)。指紋はソース側しか見ないので、
+    /// 指紋を書かない `swift build` / `swift test` が別のシナリオ集合で製品を作り直すと、集合が戻った瞬間に
+    /// 古い実行ファイルを「新しい」と読む(_disabled/ の出し入れ = mtime を保つ移動で、無いシナリオを送った)。
+    /// 読めなければ nil = 呼び手は新しいと言わない
+    public static func binaryIdentity(of binary: URL) -> String? {
+        guard let values = try? binary.resolvingSymlinksInPath()
+            .resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let mtime = values.contentModificationDate, let size = values.fileSize else { return nil }
+        return "\(Int64(mtime.timeIntervalSince1970 * 1000))\t\(size)"
+    }
+
+    public static func storedBinaryIdentity(productName: String, repoRoot: URL) -> String? {
+        guard let text = try? String(contentsOf: binaryIdentityURL(productName: productName, repoRoot: repoRoot),
+                                     encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// 署名の固定(`codesign -f`)は実体を書き換えるので、固定の**後**に呼ぶ。書けなければ消す(古い素性を残さない)
+    public static func storeBinaryIdentity(of binary: URL, productName: String, repoRoot: URL) {
+        let url = binaryIdentityURL(productName: productName, repoRoot: repoRoot)
+        guard let identity = binaryIdentity(of: binary),
+              (try? identity.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+    }
+
+    private static func binaryIdentityURL(productName: String, repoRoot: URL) -> URL {
+        repoRoot.appendingPathComponent(".fleetest")
+            .appendingPathComponent("build-fingerprint-\(productName).binary.txt")
+    }
+
     private static func fingerprintURL(productName: String, repoRoot: URL) -> URL {
         repoRoot.appendingPathComponent(".fleetest")
             .appendingPathComponent("build-fingerprint-\(productName).txt")

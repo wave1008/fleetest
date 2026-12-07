@@ -263,6 +263,7 @@ public enum ScenarioHost {
             log?("→ No changes — skipping the scenario build")
             // swift test も同じ product を作り直す(ID が UUID 入りに戻る)ので、省いた経路でも揃える
             pinSigningIdentifier(binary: runner, productName: project.productName, log: log)
+            BuildFingerprint.storeBinaryIdentity(of: runner, productName: project.productName, repoRoot: root)
             return
         }
 
@@ -281,6 +282,7 @@ public enum ScenarioHost {
         }
         if let runner = try? runnerURL(project: project) {
             pinSigningIdentifier(binary: runner, productName: project.productName, log: log)
+            BuildFingerprint.storeBinaryIdentity(of: runner, productName: project.productName, repoRoot: root)
         }
     }
 
@@ -310,6 +312,10 @@ public enum ScenarioHost {
                     if let fingerprint = entry.fingerprint {
                         BuildFingerprint.store(fingerprint, productName: entry.project.productName, repoRoot: root)
                     }
+                    // 署名の固定は続く `build` の省く経路が行い、そこで素性を書き直す
+                    if let runner = try? runnerURL(project: entry.project) {
+                        BuildFingerprint.storeBinaryIdentity(of: runner, productName: entry.project.productName, repoRoot: root)
+                    }
                 }
             } else {
                 log?("→ The combined build failed; building each project on its own")
@@ -333,8 +339,16 @@ public enum ScenarioHost {
         if prebuiltRunner(for: project) != nil { return false }
         guard let fingerprint,
               fingerprint == BuildFingerprint.stored(productName: project.productName, repoRoot: root),
-              (try? runnerURL(project: project)) != nil else { return true }
+              let runner = try? runnerURL(project: project),
+              binaryMatchesStoredIdentity(runner, project: project, root: root) else { return true }
         return false
+    }
+
+    /// 指紋を残した後に別の集合で作り直された実行ファイルを新しいと読まない(`BuildFingerprint.binaryIdentity`)
+    static func binaryMatchesStoredIdentity(_ runner: URL, project: TestProject, root: URL) -> Bool {
+        guard let stored = BuildFingerprint.storedBinaryIdentity(productName: project.productName, repoRoot: root)
+        else { return false }
+        return BuildFingerprint.binaryIdentity(of: runner) == stored
     }
 
     /// シナリオ実行バイナリのコード署名の Identifier を製品名に揃える。
@@ -398,8 +412,11 @@ public enum ScenarioHost {
         guard let root = packageRoot() else { return nil }
         guard let fingerprint = BuildFingerprint.snapshot(
             repoRoot: root, scenariosDir: project.scenariosDir) else { return nil }
-        guard fingerprint.digest != BuildFingerprint.stored(
-            productName: project.productName, repoRoot: root) else { return nil }
+        if fingerprint.digest == BuildFingerprint.stored(productName: project.productName, repoRoot: root) {
+            guard let runner = try? runnerURL(project: project),
+                  !binaryMatchesStoredIdentity(runner, project: project, root: root) else { return nil }
+            return SkipBuildStaleness(firstChanged: runner.lastPathComponent)
+        }
         let changed = BuildFingerprint.storedLines(productName: project.productName, repoRoot: root)
             .flatMap { BuildFingerprint.changedEntry(stored: $0, current: fingerprint.lines) }
         return SkipBuildStaleness(firstChanged: changed)

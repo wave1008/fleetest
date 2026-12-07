@@ -95,6 +95,7 @@ final class ScenarioHostSkipBuildStaleTests: XCTestCase {
             let fingerprint = try XCTUnwrap(BuildFingerprint.compute(
                 repoRoot: repoRoot, scenariosDir: project.scenariosDir))
             BuildFingerprint.store(fingerprint, productName: project.productName, repoRoot: repoRoot)
+            BuildFingerprint.storeBinaryIdentity(of: binary, productName: project.productName, repoRoot: repoRoot)
 
             var messages: [String] = []
             var willBuildCalls = 0
@@ -102,6 +103,50 @@ final class ScenarioHostSkipBuildStaleTests: XCTestCase {
                                    willBuild: { willBuildCalls += 1 })
             XCTAssertEqual(willBuildCalls, 0)
             XCTAssertEqual(messages, ["→ No changes — skipping the scenario build"])
+        }
+    }
+
+    private func makeBinary(_ repoRoot: URL, _ project: TestProject, body: String) throws -> URL {
+        let binDir = repoRoot.appendingPathComponent(".build/debug")
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let binary = binDir.appendingPathComponent(project.productName)
+        try body.write(to: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        return binary
+    }
+
+    /// 指紋を書かない swift build / swift test が別のシナリオ集合で製品を作り直した後、集合が指紋の時点へ戻っても
+    /// 新しいと読まない(_disabled/ の出し入れで、無いシナリオを含まない古い実行ファイルをランナーへ送った再現形)
+    func testBinaryRebuiltOutsideFleetestIsNotFreshEvenWhenSourcesMatch() throws {
+        let (repoRoot, project, cleanup) = try makeRepo()
+        defer { cleanup() }
+        try withEnv("FT_PACKAGE_ROOT", repoRoot.path) {
+            let binary = try makeBinary(repoRoot, project, body: "#!/bin/sh\n")
+            let fingerprint = try XCTUnwrap(BuildFingerprint.compute(
+                repoRoot: repoRoot, scenariosDir: project.scenariosDir))
+            BuildFingerprint.store(fingerprint, productName: project.productName, repoRoot: repoRoot)
+            BuildFingerprint.storeBinaryIdentity(of: binary, productName: project.productName, repoRoot: repoRoot)
+            XCTAssertFalse(ScenarioHost.buildNeeded(project: project))
+            XCTAssertNotNil(ScenarioHost.freshBuiltBinary(project: project))
+            XCTAssertNil(ScenarioHost.skipBuildStaleness(project: project))
+
+            _ = try makeBinary(repoRoot, project, body: "#!/bin/sh\n# rebuilt by swift test\n")
+            XCTAssertTrue(ScenarioHost.buildNeeded(project: project))
+            XCTAssertNil(ScenarioHost.freshBuiltBinary(project: project), "作り直された実行ファイルをランナーへ送らない")
+            XCTAssertEqual(ScenarioHost.skipBuildStaleness(project: project)?.firstChanged, project.productName)
+        }
+    }
+
+    /// 素性の控えが無い(この口より前のビルド)なら新しいと言わない = 1回ビルドし直して控えを作る
+    func testMissingBinaryIdentityNeedsBuild() throws {
+        let (repoRoot, project, cleanup) = try makeRepo()
+        defer { cleanup() }
+        try withEnv("FT_PACKAGE_ROOT", repoRoot.path) {
+            _ = try makeBinary(repoRoot, project, body: "#!/bin/sh\n")
+            let fingerprint = try XCTUnwrap(BuildFingerprint.compute(
+                repoRoot: repoRoot, scenariosDir: project.scenariosDir))
+            BuildFingerprint.store(fingerprint, productName: project.productName, repoRoot: repoRoot)
+            XCTAssertTrue(ScenarioHost.buildNeeded(project: project))
         }
     }
 }
