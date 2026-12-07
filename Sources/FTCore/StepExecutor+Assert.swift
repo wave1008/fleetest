@@ -182,12 +182,12 @@ extension StepExecutor {
     /// "state=idle"・両方の比較が一致、なのに赤)。最後の観測を主に、途中で見えた値は事実として添える
     func vanishedAfterSeenFailure(_ step: FlowStep, subject: String, lastActual: String?,
                                   lastSnapshot: SnapshotResponse?) -> StepResult.Status {
-        failed(.notFound, "element not found on the last read: \(step.locatorSummary)"
-            + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)),"
-            + " and then left it)"
-            + Self.truncationHint(lastSnapshot)
-            + Self.keyboardResizedHint(lastSnapshot)
-            + tapDiagnosisHint(lastSnapshot?.elements))
+        failed(.notFound, FailureTextLayout.composed(
+            "element not found on the last read: \(step.locatorSummary)"
+                + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)),"
+                + " and then left it)",
+            Self.truncationAndKeyboardHint(lastSnapshot),
+            tapDiagnosisHint(lastSnapshot?.elements)))
     }
 
     /// スナップショットが上限で打ち切られていたときの注記。**要素数の上限に当たると
@@ -218,9 +218,9 @@ extension StepExecutor {
         let bulkClause = bulk > 0 ? " (plus \(bulk) bulk-exempt elements outside the budget)" : ""
         return " (the snapshot was truncated at \(budgeted) elements\(bulkClause);"
             + " \(snapshot.truncatedCount) more were omitted\(ceiling) — they are gone from the"
-            + " tree, not just off screen, so scrolling will not bring them back.\(webView)"
-            + " Narrow the screen before this step (close a sheet, collapse a long list) so fewer"
-            + " elements compete for the limit)"
+            + " tree, not just off screen, so scrolling will not bring them back.\(webView))"
+            + FailureTextLayout.remedyLine("Narrow the screen before this step (close a sheet, collapse a long list) so fewer"
+                + " elements compete for the limit")
     }
 
     /// キーボードで窓が縮んで要素が木から消えている疑い(判定は
@@ -231,7 +231,8 @@ extension StepExecutor {
         // 全画面のキーボード(Android の横向きの extract view)はアプリの窓ごと木から隠す = 縮みの文言は当たらない
         if KeyboardWait.fullScreenKeyboardHidingTree(snapshot) != nil {
             return " (a full-screen soft keyboard (such as the landscape extract view) is up and hides the app's whole window"
-                + " from the tree, so no element can be found until it closes: close it first (hideKeyboard()) and retry.)"
+                + " from the tree, so no element can be found until it closes)"
+                + FailureTextLayout.remedyLine("Close it first (hideKeyboard()) and retry")
         }
         let occlusion = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
         guard occlusion.windowResizedAboveKeyboard, let kb = occlusion.frame else {
@@ -239,14 +240,19 @@ extension StepExecutor {
             // in-app の木では立つ)。MCP の一致なしの断り(`hiddenOrOffscreenHint`)と同じ判定 `KeyboardWait.isShown` で「消えうる」と言う
             guard KeyboardWait.isShown(snapshot) else { return "" }
             return " (the soft keyboard is up. If this app shrinks its window above it (Compose Multiplatform does), what sat"
-                + " below it drops out of the tree: close it first (hideKeyboard()) and retry. If the element is still missing"
-                + " with the keyboard closed, it is not on this screen.)"
+                + " below it drops out of the tree)"
+                + FailureTextLayout.remedyLine("Close it first (hideKeyboard()) and retry. If the element is still missing"
+                    + " with the keyboard closed, it is not on this screen")
         }
         return " (the soft keyboard is up at (\(Int(saturating: kb.x)),\(Int(saturating: kb.y))"
             + " \(Int(saturating: kb.width))x\(Int(saturating: kb.height))) and the window has shrunk to fit above it,"
-            + " so elements that sat below the keyboard are gone from the tree, not just covered."
-            + " Close it first (hideKeyboard()) or scroll inside"
-            + " the container, then retry.)"
+            + " so elements that sat below the keyboard are gone from the tree, not just covered)"
+            + FailureTextLayout.remedyLine("Close it first (hideKeyboard()) or scroll inside the container, then retry")
+    }
+
+    /// 切り詰めとキーボードの縮みの案内を続けて添えるときの連結(どちらも対処の行を持つので、後の事実を前の対処の行へ載せない)
+    static func truncationAndKeyboardHint(_ snapshot: SnapshotResponse?) -> String {
+        FailureTextLayout.appending(keyboardResizedHint(snapshot), to: truncationHint(snapshot))
     }
 
     /// **切り詰められた木で「不在」を結論にしない**ための撮り直し。
@@ -782,14 +788,13 @@ extension StepExecutor {
         if reason == nil, !scopeIsTheReason { reason = await springBoardSheetHint(lastSnapshot) }
         let leftHint = reason ?? ""
         let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: reason == nil)
-        return failed(.notFound, "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)"
-                       + Self.truncationHint(lastSnapshot)
-                       + Self.keyboardResizedHint(lastSnapshot)
-                       + tapDiagnosisHint(lastSnapshot?.elements)
-                       + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
-                       // 対処の行を持つ案内は最後(DR-283)
-                       + leftHint
-                       + coverHint)
+        return failed(.notFound, FailureTextLayout.composed(
+            "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)",
+            Self.truncationAndKeyboardHint(lastSnapshot),
+            tapDiagnosisHint(lastSnapshot?.elements),
+            Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
+            leftHint,
+            coverHint))
     }
 
     private func executeAssertTextComparison(
@@ -1023,13 +1028,13 @@ extension StepExecutor {
                       + coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen)
                       + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
                       + tapDiagnosisHint(lastSnapshot?.elements))
-            : failed(.notFound, "element not found: \(step.locatorSummary)"
-                      + Self.truncationHint(lastSnapshot)
-                      + Self.keyboardResizedHint(lastSnapshot)
-                      + tapDiagnosisHint(lastSnapshot?.elements)
-                      + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
-                      + leftHint
-                      + coverHint)
+            : failed(.notFound, FailureTextLayout.composed(
+                "element not found: \(step.locatorSummary)",
+                Self.truncationAndKeyboardHint(lastSnapshot),
+                tapDiagnosisHint(lastSnapshot?.elements),
+                Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
+                leftHint,
+                coverHint))
     }
 
     /// text 系の検証が、ラベルを持たず値だけを持つ入力欄に当たったときの事実(Android の入力欄は
@@ -1355,11 +1360,11 @@ extension StepExecutor {
         }
         guard found else {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
-            return failed(.notFound, "element not found: \(step.locatorSummary)"
-                           + Self.truncationHint(lastSnapshot)
-                           + Self.keyboardResizedHint(lastSnapshot)
-                           + tapDiagnosisHint(lastSeenElements)
-                           + coverHint)
+            return failed(.notFound, FailureTextLayout.composed(
+                "element not found: \(step.locatorSummary)",
+                Self.truncationAndKeyboardHint(lastSnapshot),
+                tapDiagnosisHint(lastSeenElements),
+                coverHint))
         }
         let subject = assert.hasPrefix("value") ? "value" : "text"
         if missingOnLastRead {
@@ -1459,10 +1464,10 @@ extension StepExecutor {
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
         return found
             ? .failed("the element is \(wantEnabled ? "disabled" : "enabled"): \(step.locatorSummary)")
-            : failed(.notFound, "element not found: \(step.locatorSummary)"
-                      + Self.truncationHint(lastSnapshot)
-                      + Self.keyboardResizedHint(lastSnapshot)
-                      + coverHint)
+            : failed(.notFound, FailureTextLayout.composed(
+                "element not found: \(step.locatorSummary)",
+                Self.truncationAndKeyboardHint(lastSnapshot),
+                coverHint))
     }
 
     /// キーボード開閉はアニメーションを伴うため単発チェックはフレークする → notExists と同じ
@@ -1638,10 +1643,10 @@ extension StepExecutor {
                                              classification: lastClassification, classifierError: classifierError,
                                              isAndroid: isAndroid)
                       + tapDiagnosisHint(lastSnapshot?.elements))
-            : failed(.notFound, "element not found: \(step.locatorSummary)"
-                      + Self.truncationHint(lastSnapshot)
-                      + Self.keyboardResizedHint(lastSnapshot)
-                      + coverHint)
+            : failed(.notFound, FailureTextLayout.composed(
+                "element not found: \(step.locatorSummary)",
+                Self.truncationAndKeyboardHint(lastSnapshot),
+                coverHint))
     }
 
     /// imageIs(Shirates Vision の DefaultClassifier): 掴んだ要素の枠で切った画像の1位のラベル
@@ -1692,8 +1697,8 @@ extension StepExecutor {
         }
         guard found else {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
-            return failed(.notFound, "element not found: \(step.locatorSummary)"
-                          + Self.truncationHint(lastSnapshot) + coverHint)
+            return failed(.notFound, FailureTextLayout.composed(
+                "element not found: \(step.locatorSummary)", Self.truncationHint(lastSnapshot), coverHint))
         }
         guard let lastClassification else {
             if let classifierFailureThisStep {

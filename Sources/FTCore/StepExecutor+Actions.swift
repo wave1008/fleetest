@@ -774,9 +774,9 @@ extension StepExecutor {
             return StepOutcome(status: failed(.notFound,
                 "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(lost.element)), which was reported"
                 + " outside its scroll container, so the list was scrolled to bring it back — but after scrolling it is no longer"
-                + " on the screen (nothing was touched). Scroll it into view first (for example with scroll:) or point at an"
-                + " element that is inside the list"
-                + (ghostTrace.isEmpty ? "" : " [rescue: " + ghostTrace.joined(separator: "; ") + "]")))
+                + " on the screen (nothing was touched)."
+                + (ghostTrace.isEmpty ? "" : " [rescue: " + ghostTrace.joined(separator: "; ") + "]")
+                + FailureTextLayout.remedyLine("Scroll it into view first (for example with scroll:) or point at an element that is inside the list")))
         } else {
             let retry = try await resolveAfterClosingKeyboard(action, step: step, in: snapshot, phase: &phase)
             if case .reached(let reachedElement, let usedFallback, let reachedSnapshot, let reachedNote) = retry {
@@ -844,16 +844,16 @@ extension StepExecutor {
                 if reasonHint == nil, scopeHint.isEmpty { reasonHint = await flutterDialogHint(hintSnapshot, step: step) }
                 return StepOutcome(status: failed(
                     .notFound,
-                    "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? "")
-                        + Self.truncationHint(hintSnapshot)
-                        + keyboardClause
-                        + Self.webViewPathHint(hintSnapshot, precedingTapWasWeb: tapTargetBeforeThisStep?.web == true)
-                        + unresolvedActionTapHint(hintSnapshot.elements)
-                        // 対処の行を持つ案内は最後(DR-283: 事実を対処の行の後ろへ足さない)
-                        + (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
+                    FailureTextLayout.composed(
+                        "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? ""),
+                        Self.truncationHint(hintSnapshot),
+                        keyboardClause,
+                        Self.webViewPathHint(hintSnapshot, precedingTapWasWeb: tapTargetBeforeThisStep?.web == true),
+                        unresolvedActionTapHint(hintSnapshot.elements),
+                        (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
                             ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
                                                      hasScrollContainer: Self.hasScrollContainer(hintSnapshot)))
-                                + Self.scrollOffHint(step, in: hintSnapshot))))
+                                + Self.scrollOffHint(step, in: hintSnapshot)))))
             }
         }
         resolvedElementThisStep = element
@@ -1932,11 +1932,10 @@ extension StepExecutor {
             guard let (endElement, _) = endResolved else {
                 let hint = LocatorResolver.candidateHint(for: endStep, in: snapshot)
                 return StepOutcome(status: .failed(
-                    "cannot resolve the end locator: \(endStep.locatorSummary)"
-                        + (hint.map { ". \($0)" } ?? "")
-                        + Self.scopeReasonHint(endStep, snapshot.elements, isAndroid: isAndroid)
-                        + Self.truncationHint(snapshot)
-                        + Self.keyboardResizedHint(snapshot)))
+                    FailureTextLayout.composed(
+                        "cannot resolve the end locator: \(endStep.locatorSummary)" + (hint.map { ". \($0)" } ?? ""),
+                        Self.scopeReasonHint(endStep, snapshot.elements, isAndroid: isAndroid),
+                        Self.truncationAndKeyboardHint(snapshot))))
             }
             if let refusal = Self.offscreenCentreRefusal(action: action, step: step, element: endElement,
                                                          screen: snapshot.screen, isAndroid: isAndroid, role: "end target") {

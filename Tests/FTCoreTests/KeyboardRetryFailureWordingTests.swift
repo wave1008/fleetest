@@ -46,7 +46,7 @@ final class KeyboardRetryFailureWordingTests: XCTestCase {
         let (message, _) = await run(closes: false, seedBefore: true)
         XCTAssertTrue(message.contains("closing it without side effects failed"), message)
         // 閉じる部品(Done)が無い画面では従えないので、対処は条件付き
-        XCTAssertTrue(message.contains("if the screen has a control that closes it"), message)
+        XCTAssertTrue(message.contains("\nIf the screen has a control that closes it"), message)
         XCTAssertFalse(message.contains("close the keyboard from the app"), message)
         XCTAssertTrue(message.contains("did not close it"), message)
         // 上か下かを決めつけず、キーボードが出たままでは確かめていない「待て」を言わない(上端の戻るボタンが上へ押し出された形 = 58周目 duo)

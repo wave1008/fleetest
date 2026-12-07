@@ -141,15 +141,14 @@ public enum SystemUIGate {
                                           currentAppDisplayName: String? = nil) -> String {
         let what = described.map { "a system alert (\($0))" } ?? "a system alert"
         var message = "\(what) is in front of the app and no iosAlertHandler is registered for it"
-            + " — the in-app bridge still reaches the app behind it, but a person could not."
-            + " Register iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that"
-            + " triggers it, or dismiss it in the scenario"
+            + " — the in-app bridge still reaches the app behind it, but a person could not"
         if mayBeLeftover(title: title, currentAppDisplayName: currentAppDisplayName) {
             message += ". Its title does not name the current app, so it may be left over from"
                 + " a previous scenario or run — it will not go away just because the requesting"
                 + " app is terminated, and stays until something answers it"
         }
-        return message
+        return message + FailureTextLayout.remedyLine(
+            "Register iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it, or dismiss it in the scenario")
     }
 
     /// 登録が一致して押したが、押す手が失敗した事実(`StepExecutor.dismissSystemAlert` が控える)
@@ -158,6 +157,9 @@ public enum SystemUIGate {
         public let reason: String
         public init(label: String, reason: String) { self.label = label; self.reason = reason }
     }
+
+    /// 横向きの SpringBoard のアラートのボタンは押せない(`StepExecutor.landscapeAlertRemedy` が対処)
+    public static let landscapeAlertFact = "The device is in landscape, where a system alert's buttons cannot be pressed"
 
     /// 待ち切れなかったときの失敗の言い分。
     ///
@@ -178,7 +180,9 @@ public enum SystemUIGate {
         if let pressFailure {
             message += " A registered iosAlertHandler entry (\(declaredButtons.joined(separator: " / "))) matched the button"
                 + " \"\(pressFailure.label)\" on it, but pressing it failed (\(pressFailure.reason)), so the alert stayed."
-            if let landscapeRemedy { message += " " + landscapeRemedy + "." }
+            if let landscapeRemedy {
+                message += " " + landscapeAlertFact + "." + FailureTextLayout.remedyLine(landscapeRemedy)
+            }
             return message
         }
         message += " None of the registered iosAlertHandler entries"
@@ -186,12 +190,11 @@ public enum SystemUIGate {
         let actual = actualButtons.filter { !$0.isEmpty }
         if actual.isEmpty {
             message += " This alert reported no button labels, so there is nothing to match"
-                + " — dismiss it in the scenario instead."
+                + FailureTextLayout.remedyLine("Dismiss it in the scenario instead.")
         } else {
             message += " Buttons on this alert: "
-                + actual.map { "\"\($0)\"" }.joined(separator: " / ")
-                + ". Register the one you want pressed with iosAlertHandler(...),"
-                + " or dismiss it in the scenario."
+                + actual.map { "\"\($0)\"" }.joined(separator: " / ") + "."
+                + FailureTextLayout.remedyLine("Register the one you want pressed with iosAlertHandler(...), or dismiss it in the scenario.")
         }
         return message
     }

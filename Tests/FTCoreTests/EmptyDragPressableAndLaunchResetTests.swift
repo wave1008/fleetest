@@ -34,7 +34,7 @@ final class EmptyDragPressableAndLaunchResetTests: XCTestCase {
     func testRemedyDoesNotClaimASendWhenContentNeverMoved() {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
         let notSent = StepExecutor.uncoverRemedy(cover: "#bar", step: step, searchMovedContent: false)
-        XCTAssertTrue(notSent.contains("the search never moved the content, so the target is where it was; scroll it out from under #bar"), notSent)
+        XCTAssertTrue(notSent.contains("The search never moved the content, so the target is where it was."), notSent)
         XCTAssertFalse(notSent.contains("did not bring the target out"), notSent)
         let sent = StepExecutor.uncoverRemedy(cover: "#bar", step: step, searchMovedContent: true)
         XCTAssertTrue(sent.contains("did not bring the target out"), sent)

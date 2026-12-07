@@ -37,8 +37,8 @@ extension StepExecutor {
         switch await ForegroundState.coveringProbe(fallback) {
         case .value(.appSwitcher?):
             return "the app switcher is in front (opened by appSwitcher()), so this step was not run: steps read and"
-                + " touch the app under test, which a person cannot use from the switcher. Bring the app back first"
-                + " (tapAppIcon() or launchApp())"
+                + " touch the app under test, which a person cannot use from the switcher"
+                + FailureTextLayout.remedyLine("Bring the app back first (tapAppIcon() or launchApp())")
         case .value(_):
             appSwitcherMayCover = false
             return nil

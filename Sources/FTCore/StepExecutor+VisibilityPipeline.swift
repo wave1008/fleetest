@@ -252,13 +252,13 @@ extension StepExecutor {
         if isAndroid, !e.expectedText.isEmpty,
            let thin = OcclusionEligibility.unreadableSliver(e.element, scale: driver.pointScale) {
             return .fail(.failed("text visibility check failed (on screen): present in the tree but only \(Int(saturating: thin.visible))"
-                                 + " of its width or height is visible (under \(Int(saturating: thin.floor)), too small to read any text);"
-                                 + " scroll it fully into view before this step"), .keep)
+                                 + " of its width or height is visible (under \(Int(saturating: thin.floor)), too small to read any text)"
+                                 + FailureTextLayout.remedyLine("Scroll it fully into view before this step")), .keep)
         }
         guard let c = TapTargetGeometry.offscreenScrollGateCentre(for: e.element, screen: e.screen) else { return .next }
         return .fail(.failed("text visibility check failed (offscreen): present in the tree but its centre"
                              + " (\(Int(saturating: c.x)), \(Int(saturating: c.y))) is outside the screen, so it is not visible"
-                             + " (scroll it into view before this step)"), .keep)
+                             + FailureTextLayout.remedyLine("Scroll it into view before this step")), .keep)
     }
 
     /// V3 塗り順が本物の木で、tap なら撃つ前に断る覆いの下にある要素(合否は変えない = StepNote.coveredByFrontElement)。

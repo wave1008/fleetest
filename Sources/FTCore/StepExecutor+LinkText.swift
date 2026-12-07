@@ -192,8 +192,10 @@ extension StepExecutor {
     /// linkText は tap 本線の reachPastKeyboard を通らないのでここで断る。木で決めた点・OCR で決めた点の両方に掛ける
     static func linkTextPointCoverRefusal(x: Double, y: Double, snapshot: SnapshotResponse) -> String? {
         switch PointCover.at(x: x, y: y, in: snapshot) {
-        case .keyboard: return "the link lies under the software keyboard — close it first (hideKeyboard()), then tap again"
-        case .overlayWindow: return "the link lies under an overlay window drawn above the app — dismiss it first"
+        case .keyboard: return "the link lies under the software keyboard"
+            + FailureTextLayout.remedyLine("Close it first (hideKeyboard()), then tap again")
+        case .overlayWindow: return "the link lies under an overlay window drawn above the app"
+            + FailureTextLayout.remedyLine("Dismiss it first")
         case nil: return nil
         }
     }

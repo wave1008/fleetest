@@ -86,7 +86,7 @@ final class RunHookHostTests: XCTestCase {
     func testStepsAndLogsAreForwardedToTheLog() {
         var fold = RunHookEventFold()
         XCTAssertEqual(fold.consume(event("log") { $0.message = "hello" }), ["hello"])
-        XCTAssertFalse(fold.consume(event("step") { $0.index = 1; $0.status = "passed"; $0.description = "wait 1s" }).isEmpty)
+        XCTAssertFalse(fold.consume(event("step") { $0.index = 1; $0.section = "action"; $0.status = "passed"; $0.description = "wait 1s" }).isEmpty)
     }
 
     func testFirstFailedStepBecomesTheFailureReason() {

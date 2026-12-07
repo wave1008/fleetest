@@ -153,9 +153,9 @@ final class SuppressHandlerTests: XCTestCase {
 
         let failed = steps.filter { $0.status == "failed" }
         guard let step = failed.first else { return XCTFail("失敗ステップが無い") }
-        XCTAssertTrue((step.detail ?? "").contains("suppressed")
-                          || (step.description ?? "").contains("suppressed"),
-                      "抑止中だったことが読めない: \(step.description ?? "") / \(step.detail ?? "")")
+        // 注記は note 欄で運ぶ(DR-283)
+        XCTAssertTrue((step.note ?? "").contains("suppressed"),
+                      "抑止中だったことが読めない: \(step.description ?? "") / \(step.detail ?? "") / \(step.note ?? "")")
     }
 
     /// **ステップを跨いで引きずらない**。抑止区間で割り込みを見たことが、

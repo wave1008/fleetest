@@ -46,6 +46,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         e.scheduleDelayMs = 1; e.cpuMs = 2; e.ioBlockedMs = 3; e.stallMs = 4; e.poolStallMs = 5
         e.guardMs = 6; e.ocrMs = 7; e.pacingMs = 8
         e.notes = ["system-alert-present"]
+        e.note = "fell back to XCUITest"
         e.at = "2026-10-02T10:00:00.000Z"
         e.command = "tap"
         e.failureKind = StepFailureKind.driverUnreachable.rawValue

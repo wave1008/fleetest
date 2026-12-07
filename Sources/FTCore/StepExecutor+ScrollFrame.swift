@@ -196,7 +196,41 @@ extension StepExecutor {
         guard case .failed(let message) = status, let element = resolvedElementThisStep,
               let fact = clipRecoveryFactThisStep ?? clipRecoveryFactFromPreviousStep,
               !fact.key.isEmpty, fact.key == Self.clipFactKey(element) else { return status }
-        return .failed(message + " (note: " + fact.note + ")")
+        return .failed(FailureTextLayout.addingToFact(" (note: " + fact.note + ")", to: message))
+    }
+
+    /// 型つきの scrollFrame が解けないとき、**同じ id の要素が別の型で木にある**なら、その型と書き方を言う
+    /// (型の呼び名は in-app の木と XCUITest の木で違う: 片方の `other` が他方では `scrollView`)。型を無視して採りはしない
+    /// (型で絞った書き手の意図を黙って外さない)。id か型が無い指定・同じ id が木に無いときは nil
+    static func scrollFrameTypeAdvice(_ step: FlowStep, in snapshot: SnapshotResponse) -> String? {
+        guard let locator = step.scrollFrame, let type = locator.type, locator.id != nil, locator.index == nil,
+              locator.relative?.isEmpty ?? true else { return nil }
+        var untyped = locator
+        untyped.type = nil
+        let others = (LocatorResolver.candidates(untyped, elements: snapshot.elements) ?? [])
+            .filter { $0.type != type && !$0.type.isEmpty }
+        guard let other = others.first(where: { $0.scrollable == true }) ?? others.first,
+              let id = other.identifier, !id.isEmpty else { return nil }
+        return "The tree has #\(id) as `\(other.type)`, not `\(type)` (a type name can differ between the in-app and XCUITest"
+            + " trees) — write scrollFrame: \"#\(id)\" or \".\(other.type)#\(id)\"."
+    }
+
+    /// 明示 scrollFrame が解決できないときの fail-fast 文言。呼び手ごとに動詞(action)を渡す
+    /// (scrollTo/exist/notExist 系="search"・scroll/scrollToEdge="swipe"・flick="flick")。
+    /// **`swipes > 0`(容器が解決していたのに送信中に消えた)なら文言を差し替える** ——
+    /// スワイプ送信後にも「送られなかった」と言うのは嘘になるため
+    /// `typeAdvice` = `scrollFrameTypeAdvice`(型つきの指定が、同じ id の別の型の要素に当たらなかったときの書き方の案内)
+    static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int, typeAdvice: String? = nil) -> String {
+        let sel = step.scrollFrame?.summary ?? "?"
+        guard swipes > 0 else {
+            let verb = action == "search" ? "the search was not run" : "the \(action) was not sent"
+            return "scrollFrame \"\(sel)\" matched nothing on this screen, so \(verb) —"
+                + " a whole-screen swipe could tap something under the finger."
+                + FailureTextLayout.remedyLine("Fix the scrollFrame selector, or remove it to search the whole screen.")
+                + (typeAdvice.map { FailureTextLayout.remedyLine($0) } ?? "")
+        }
+        return "scrollFrame \"\(sel)\" disappeared from the tree after \(swipes) swipe(s),"
+            + " so the search stopped."
     }
 
     /// 名指しの容器(`scrollFrame:`)がブリッジの申告で払う軸と別の軸にしか動かないなら、撃たずに断る文(`ContainerGeometry.declaresOnlyOtherAxis`)。
@@ -539,8 +573,9 @@ extension StepExecutor {
     /// 申告の上端で止めた探索の失敗文の括弧
     static func declaredTopStopped(step: FlowStep, finger: FTSwipeDirection) -> String {
         " (no swipe was sent: the scroll area reports it is already at its top;"
-            + " the opposite direction was not searched — if the element is on that side, search with"
-            + " \(step.action == "scrollTo" ? "direction" : "scroll"): .\(finger.rawValue))"
+            + " the opposite direction was not searched)"
+            + FailureTextLayout.remedyLine("If the element is on that side, search with"
+                + " \(step.action == "scrollTo" ? "direction" : "scroll"): .\(finger.rawValue)")
     }
 
     /// 自己補正の倍率をマージンへ写す。span = 1 - start - end を scale 倍し、両端へ等分に戻す

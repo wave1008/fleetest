@@ -9,17 +9,19 @@ extension AndroidDriver {
     /// 何も打たれていないと読んで type を撃ち直し、本文を二重に入れる。pressEnter 単体の文言(「tap the field」)は
     /// 本文が届いた後の状況には合わないので、ここで前置きする
     static func enterAfterTypedBody(_ error: DriverError) -> DriverError {
-        let note = "The text was already typed into the field; only the trailing Enter failed (do not type the text again)."
+        let note = "The text was already typed into the field; only the trailing Enter failed."
+        // 対処は文の末尾の行(本文の側に対処の行があっても、その後ろへ置く)
+        let remedy = FailureTextLayout.remedyLine("Do not type the text again")
         switch error {
         case .badResponse(let status, let body):
-            return .badResponse(status: status, body: "\(note) \(body)")
+            return .badResponse(status: status, body: "\(note) \(body)" + remedy)
         case .bridgeUnreachable(let context, let detail):
-            return .bridgeUnreachable(context: context, detail: "\(note) \(detail)")
+            return .bridgeUnreachable(context: context, detail: "\(note) \(detail)" + remedy)
         case .notDelivered(let context, let detail):
             // Enter は未送でも本文は届いている
-            return .deliveryUnknown(context: context, detail: "\(note) The Enter key was not sent. \(detail)")
+            return .deliveryUnknown(context: context, detail: "\(note) The Enter key was not sent. \(detail)" + remedy)
         case .deliveryUnknown(let context, let detail):
-            return .deliveryUnknown(context: context, detail: "\(note) \(detail)")
+            return .deliveryUnknown(context: context, detail: "\(note) \(detail)" + remedy)
         case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected, .displayNotApplied,
              .returnKeyInsertsLine:
             return error
@@ -51,50 +53,53 @@ extension AndroidDriver {
         // (Pixel 3a の E2E-Android の #field_multiline: tap の直後に焦点の View が 0 件・閉じても焦点は戻らず、セレクタ無しの打ち直しは
         // また赤・閉じた後のセレクタの type は通った)。キーボードを出したままのセレクタの type は欄が木に無いので断られる
         if keyboardShown {
-            return DriverError.badResponse(status: status, body: body
-                + " — the soft keyboard is showing: the window shrank to make room for it, and the field you tapped may have been"
+            return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
+                " — the soft keyboard is showing: the window shrank to make room for it, and the field you tapped may have been"
                 + " squeezed out of the accessibility tree or lost input focus altogether (a person can still type on the keyboard,"
-                + " but nothing here can say which field receives it). Close the keyboard (hideKeyboard), then type by selector:"
-                + " type(<selector>, \"…\") focuses the field again")
+                + " but nothing here can say which field receives it).", to: body)
+                + FailureTextLayout.remedyLine("Close the keyboard (hideKeyboard), then type by selector:"
+                    + " type(<selector>, \"…\") focuses the field again"))
         }
         // 最後の tap の後に type が通っている = 叩いた容器の話ではなく、焦点を持っていた欄が画面の外へ送られて木から消えた
         // (Flutter は画面外の欄を木から外し、焦点も消える)
         if fieldTypedSinceLastTap {
-            return DriverError.badResponse(status: status, body: body
-                + " — the field that had input focus was typed into earlier and has since left the accessibility tree (scrolled out of"
-                + " the list or pushed off the screen), so no field has focus now. Write type(<selector>, \"…\") to focus and type"
-                + " into a field by selector (scroll to it first if it is off the screen)")
+            return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
+                " — the field that had input focus was typed into earlier and has since left the accessibility tree (scrolled out of"
+                + " the list or pushed off the screen), so no field has focus now.", to: body)
+                + FailureTextLayout.remedyLine("Write type(<selector>, \"…\") to focus and type"
+                    + " into a field by selector (scroll to it first if it is off the screen)"))
         }
         // 前に tap があったかは分からない(何も叩いていない画面でも来る = 41周目 amax F1)ので、どちらの場合にも合う形で言う
-        return DriverError.badResponse(status: status, body: body
-            + " — no field has input focus: either no field was tapped, or the tap landed on something that does not take"
+        return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
+            " — no field has input focus: either no field was tapped, or the tap landed on something that does not take"
             + " input focus (on Android an input is often a container (TextInputLayout) wrapping the editable field"
-            + " (TextInputEditText), and the id usually sits on the container)."
-            + " Write type(<selector>, \"…\") instead: it resolves the editable field and"
-            + " focuses it (e.g. type(\".textField[1]\", \"…\"))")
+            + " (TextInputEditText), and the id usually sits on the container).", to: body)
+            + FailureTextLayout.remedyLine("Write type(<selector>, \"…\") instead: it resolves the editable field and"
+                + " focuses it (e.g. type(\".textField[1]\", \"…\"))"))
     }
 
     /// 覆い(シェード・クイック設定・ロック画面)が入力フォーカスを持つとき、ref 無しの clearInput を断る文
     static func coveredFieldError() -> DriverError {
         .badResponse(status: 422, body: "nothing was cleared: com.android.systemui (the notification shade, quick settings or the lock"
             + " screen) is in front and holds the input focus, so the app's field is not the one that would be cleared."
-            + " Close it first (DSL: back() / MCP: ft_navigate back, or unlock the device), then retry.")
+            + FailureTextLayout.remedyLine("Close it first (DSL: back() / MCP: ft_navigate back, or unlock the device), then retry."))
     }
 
     /// 欄ではなく前面が原因のフォーカス不在(type / clearInput 共通)。前面からは言えないとき nil
     static func noFocusFrontAdvice(after error: DriverError, front: String?, lastTreePackage: String?) -> DriverError? {
         guard case .badResponse(let status, let body) = error else { return nil }
         if front == "com.android.systemui" {
-            return DriverError.badResponse(status: status, body: body
-                + " — com.android.systemui (the notification shade, quick settings, the lock screen or an assistant) is"
-                + " in front and holds the input focus, so the field is not the problem. Close it first"
-                + " (DSL: back() / MCP: ft_navigate back, or unlock the device), then retry.")
+            return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
+                " — com.android.systemui (the notification shade, quick settings, the lock screen or an assistant) is"
+                + " in front and holds the input focus, so the field is not the problem.", to: body)
+                + FailureTextLayout.remedyLine("Close it first (DSL: back() / MCP: ft_navigate back, or unlock the device), then retry."))
         }
         // 直近の木のアプリが前面から消えている(落ちた・離れた)と、欄の話ではない
         if let front, let lastTreePackage, front != lastTreePackage {
-            return DriverError.badResponse(status: status, body: body
-                + " — \(front) is in front, not \(lastTreePackage) (the app of the last tree): that app may have crashed or"
-                + " been left, so there is no field to type into. Bring the app back first (DSL: tapAppIcon() or launchApp() / MCP: ft_launch).")
+            return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
+                " — \(front) is in front, not \(lastTreePackage) (the app of the last tree): that app may have crashed or"
+                + " been left, so there is no field to type into.", to: body)
+                + FailureTextLayout.remedyLine("Bring the app back first (DSL: tapAppIcon() or launchApp() / MCP: ft_launch)."))
         }
         return nil
     }

@@ -467,7 +467,7 @@ extension StepExecutor {
             return StepOutcome(status: failed(.notFound,
                 "\(step.action ?? "scrollToEdge") stopped after \(sentSwipes) swipe(s): the app was not in the foreground"
                 + " (\(front) was in front)\(before), so the swipes did not reach its list and the end of the list is not known"
-                + " — \(Self.bringBackAdvice(front: front))"))
+                + FailureTextLayout.remedyLineCapitalizing(Self.bringBackAdvice(front: front))))
         }
         // 上限で抜けたら**端に着いたとは限らない**。黙って成功にすると
         // 「scrollToBottom したのに末尾が無い」の原因が読めなくなる

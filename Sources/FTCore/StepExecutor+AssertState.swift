@@ -218,8 +218,8 @@ extension StepExecutor {
             : step.locatorSummary
         // **切り詰めは不一致の側にも効く**(間引かれた分だけ actual が少ない)。天井まで上げても
         // 残っているときは判定不能だが、既に不一致なので誤った成功にはならない = 注記で足りる
-        return .failed("count mismatch: expected \(expectedCount), actual \(actual) (\(detail))"
-                       + nestingHint + Self.truncationHint(lastSnapshot))
+        return .failed(FailureTextLayout.composed(
+            "count mismatch: expected \(expectedCount), actual \(actual) (\(detail))", nestingHint, Self.truncationHint(lastSnapshot)))
     }
 
     func executeAssertScreenMatches(

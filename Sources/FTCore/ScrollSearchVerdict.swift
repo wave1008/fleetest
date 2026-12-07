@@ -70,12 +70,13 @@ enum ScrollSearchVerdict {
         if stillOnScreen {
             return " (the swipe started on \(name), a full-screen touchable that is still on the screen after the search, so the swipes landed on it"
                 + " and the content stopped moving because of that, not because the list ended, and raising maxSwipes will not help;"
-                + " nothing was dismissed — if the target is behind it, close the sheet or dialog first; if it is inside,"
-                + " name the list inside it with scrollFrame:)"
+                + " nothing was dismissed)"
+                + FailureTextLayout.remedyLine("If the target is behind it, close the sheet or dialog first; if it is inside,"
+                    + " name the list inside it with scrollFrame:")
         }
         return " (the swipe started on \(name), a full-screen touchable, so it may have dismissed a sheet or dialog —"
-            + " the content stopped moving after that, which may be the sheet closing rather than the list ending, and raising maxSwipes will not help;"
-            + " if one was dismissed, reopen it and name the list inside it with scrollFrame:)"
+            + " the content stopped moving after that, which may be the sheet closing rather than the list ending, and raising maxSwipes will not help)"
+            + FailureTextLayout.remedyLine("If one was dismissed, reopen it and name the list inside it with scrollFrame:")
     }
 
     /// 点(`start`。XCUITest の木の救済が押す点)が、ブリッジが申告したモーダルの枠のどれの中にもないとき true

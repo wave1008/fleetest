@@ -406,7 +406,8 @@ extension StepExecutor {
         " (the soft keyboard is up and the target is not in the tree; closing it without side effects failed:"
             + " \(tried). While the keyboard is up the screen may be shifted or shrunk to make room for it, so an element"
             + " can leave the tree whether it sat above or below the keyboard; waiting does not bring it back while the"
-            + " keyboard stays up — if the screen has a control that closes it (a Done button, for example), use that first)"
+            + " keyboard stays up)"
+            + FailureTextLayout.remedyLine("If the screen has a control that closes it (a Done button, for example), use that first")
     }
 
     /// 対象が、キーボードの出る前に読んだ木に居たか。木が無い・居なかったときは false = キーボードの帰属を言わない

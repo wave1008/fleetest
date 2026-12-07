@@ -786,8 +786,8 @@ extension StepExecutor {
         " (the soft keyboard was up and the target was not on the screen; \(note). "
             + (touchedScreen ? "That tap was not side-effect free: " : "Closing the keyboard was not side-effect free: ")
             + "\(gone.joined(separator: ", ")) disappeared from the screen after it, so the target was not touched — "
-            + "the screen the step was written for may have been closed or replaced; close the keyboard from the app first "
-            + "and check the screen)"
+            + "the screen the step was written for may have been closed or replaced)"
+            + FailureTextLayout.remedyLine("Close the keyboard from the app first and check the screen")
     }
 
     /// 閉じる前にキーボードの上にあって、後の木に無い要素の名前(最大3件・並びは名前順。空 = 変化なし)。

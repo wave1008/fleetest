@@ -31,7 +31,7 @@ extension StepExecutor {
         landscapeCheckedOnFailure = true
         guard (try? await driver.status())?.orientation == .landscape else { return status }
         noteCodesThisStep.insert(.landscapeWithoutRotate)
-        return .failed(message + " (note: \(StepNote.landscapeWithoutRotate.text))")
+        return .failed(FailureTextLayout.addingToFact(" (note: \(StepNote.landscapeWithoutRotate.text))", to: message))
     }
 
     /// 失敗ステータスに「前面のシステムアラート」を添える(登録が無いときだけ・1往復)。
@@ -43,12 +43,12 @@ extension StepExecutor {
             // 照会が落ちていたら「アラートは無かった」とは言えない —— 確かめられなかったことを添える
             // (登録がある回は waitOutSystemUI / 検証の門で落ちたぶんが残っている)
             guard let reason = systemAlertProbeFailure else { return status }
-            return .failed(message + " — " + Self.systemAlertProbeFailedAdvice(reason))
+            return .failed(FailureTextLayout.appending(" — " + Self.systemAlertProbeFailedAdvice(reason), to: message))
         }
         let advice = SystemUIGate.unregisteredAdvice(SystemUIGate.describeUnregistered(probe),
                                                       title: probe.title,
                                                       currentAppDisplayName: expectedAppDisplayName)
-        return .failed(message + " — " + advice)
+        return .failed(FailureTextLayout.appending(" — " + advice, to: message))
     }
     /// SpringBoard への1問(`GET /systemalert`)の**唯一の口**。**失敗は「アラート無し」ではない** ——
     /// nil を返して呼び手を「覆われていない」側へ倒すが、注記 `.systemAlertProbeFailed` と理由を残す
@@ -70,7 +70,7 @@ extension StepExecutor {
 
     static func systemAlertProbeFailedAdvice(_ reason: String) -> String {
         "the check for a system alert in front of the app failed (\(reason)), so an alert could"
-            + " not be ruled out as the cause; check the bridge (token / LAN) before reading this"
-            + " as a scenario failure"
+            + " not be ruled out as the cause"
+            + FailureTextLayout.remedyLine("Check the bridge (token / LAN) before reading this as a scenario failure")
     }
 }

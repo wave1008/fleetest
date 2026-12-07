@@ -11,9 +11,9 @@ extension StepExecutor {
     static func stackedLeftoverRefusal(_ step: FlowStep, target: ElementInfo, trace: [String]) -> String {
         "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(target)), which is still reported"
             + " outside its scroll container with clamped coordinates (stacked on the same spot as other elements), so a touch there"
-            + " would land on whatever is drawn at that point (nothing was touched). Scroll the list until it is drawn first"
-            + " (for example scrollTo or scrollToBottom()) and then touch it"
+            + " would land on whatever is drawn at that point (nothing was touched)."
             + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
+            + FailureTextLayout.remedyLine("Scroll the list until it is drawn first (for example scrollTo or scrollToBottom()) and then touch it")
     }
 
     /// 2つの木の内容が同じか(`contentSignature`)
@@ -216,8 +216,8 @@ extension StepExecutor {
         noteCodesThisStep.insert(.coveredTouchBeforeFailure)
         return " (when the preceding \(last.description) was fired, \(cover) overlapped the target's centre on this device,"
             + " so the touch may have landed on \(cover) instead)"
-            + FailureTextLayout.remedyLine("If that is why this step failed, fix the scenario so the"
-                + " target is not covered at that step. \(Self.uncoverRemedy(cover: cover, step: nil))")
+            + FailureTextLayout.remedyLine("If that is why this step failed, fix the scenario so the target is not covered at that step")
+            + Self.uncoverRemedy(cover: cover, step: nil)
     }
 
     /// 次のタップの時点で画面が変わっていなかった、それより前のタップ(`unchangedEarlierTaps`)。

@@ -83,7 +83,8 @@ final class ScrollSearchTravelTraceTests: XCTestCase {
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         let count = try XCTUnwrap(message.range(of: #"after (\d+) scroll"#, options: .regularExpression)
             .map { Int(message[$0].split(separator: " ")[1])! })
-        let trace = try XCTUnwrap(message.components(separatedBy: "[search: ").last?.dropLast())
+        // 記録は1行目の `[search: …]`(後ろに対処の行が続く = DR-283)
+        let trace = try XCTUnwrap(message.components(separatedBy: "[search: ").last?.prefix(while: { $0 != "]" }))
         let entries = trace.components(separatedBy: "; ")
         XCTAssertGreaterThan(count, 1, message)
         XCTAssertEqual(entries.count - 1, count, message)

@@ -71,7 +71,7 @@ final class CoverClearAdviceTests: XCTestCase {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "up")
         let sheet = FTRect(x: 0, y: 450, width: 400, height: 350)
         let same = StepExecutor.uncoverRemedy(cover: "#sheet", step: step, placement: (row, sheet, screen))
-        XCTAssertTrue(same.contains("scrolling further in the step's scroll: direction moves it out"), same)
+        XCTAssertTrue(same.contains("scroll further in the step's scroll: direction, which moves it out"), same)
         XCTAssertFalse(same.contains("scroll the other way"), same)
         let down = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
         XCTAssertTrue(StepExecutor.uncoverRemedy(cover: "#sheet", step: down, placement: (row, sheet, screen)).contains("scroll the other way"))

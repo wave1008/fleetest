@@ -11,8 +11,7 @@ extension StepExecutor {
 
     /// 横向きの SpringBoard のアラートのボタンは押せない(MN-66.6)。縦へ戻すと押せる。DSL の `tap` の 422 と、登録の押しが失敗した文が
     /// 同じ対処を言う(MCP のブリッジの断り `refuseLandscapeSpringBoardTap` も「縦へ戻してから」と言う)
-    static let landscapeAlertRemedy = "The device is in landscape, where a system alert's buttons cannot be pressed:"
-        + " rotateTo(.portrait) first, then press the button (and rotate back if the scenario needs landscape)"
+    static let landscapeAlertRemedy = "Call rotateTo(.portrait) first, then press the button (and rotate back if the scenario needs landscape)"
 
     /// 投げられたエラーの失敗文。素のドライバ文は `error.localizedDescription`
     func driverFailureText(for error: Error) async -> String {
@@ -29,7 +28,7 @@ extension StepExecutor {
         }
         if case DriverError.systemAlertBlocked? = error as? DriverError,
            (try? await driver.status())?.orientation == .landscape {
-            return "execution error: " + plain + ". " + Self.landscapeAlertRemedy
+            return "execution error: " + plain + ". " + SystemUIGate.landscapeAlertFact + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
         }
         return "execution error: " + plain
     }

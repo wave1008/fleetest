@@ -273,8 +273,10 @@ extension StepExecutor {
             let base = Self.scrollFrameFailFastMessage(step, action: "search", swipes: result?.swipes ?? 0,
                                                        typeAdvice: result?.scrollFrameTypeAdvice)
             guard let front = result?.appLeftForeground else { return base }
-            return base + " The app was not in the foreground at that point (\(front) was in front: the screen went off,"
-                + " a shade or another app came up), so the container did not vanish from the app — \(bringBackAdvice(front: front))."
+            return FailureTextLayout.appending(
+                " The app was not in the foreground at that point (\(front) was in front: the screen went off,"
+                    + " a shade or another app came up), so the container did not vanish from the app."
+                    + FailureTextLayout.remedyLineCapitalizing(bringBackAdvice(front: front)), to: base)
         }
         let direction = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
         let vertical = direction == .up || direction == .down
@@ -293,6 +295,8 @@ extension StepExecutor {
         let stopped: String
         // 対処(DR-283): 事実の節の後ろ、失敗文の2行目以降に置く
         var stoppedRemedy = ""
+        // 事実の節の後ろへ足す、事実と分けた対処の行(`remedyLine` 済み)
+        var extraRemedyLines = ""
         if let front = result?.appLeftForeground {
             // 端とも「何も動かなかった」とも言わない: 前面が別のアプリになった間の払いは、木が変わらないだけで端の証拠にならない
             stopped = " (the app was not in the foreground when the search stopped — \(front) was in front — so the"
@@ -300,12 +304,17 @@ extension StepExecutor {
             stoppedRemedy = bringBackAdvice(front: front).prefix(1).uppercased() + bringBackAdvice(front: front).dropFirst() + "."
         } else if result?.stoppedUnmoving == true {
             if let scrim = result?.startedOnScrim {
-                stopped = ScrollSearchVerdict.scrimStartStopped(name: scrim, stillOnScreen: result?.scrimStillOnScreen == true)
+                let split = FailureTextLayout.splitRemedy(
+                    ScrollSearchVerdict.scrimStartStopped(name: scrim, stillOnScreen: result?.scrimStillOnScreen == true))
+                stopped = split.fact
+                extraRemedyLines += split.remedyLines
             } else if result?.contentEverMoved == true {
                 stopped = " (the scroll area reached its end — the content stopped moving)"
                 stoppedRemedy = "Raising maxSwipes will not help."
             } else if result?.stoppedAtDeclaredTop == true {
-                stopped = Self.declaredTopStopped(step: step, finger: direction)
+                let split = FailureTextLayout.splitRemedy(Self.declaredTopStopped(step: step, finger: direction))
+                stopped = split.fact
+                extraRemedyLines += split.remedyLines
             } else {
                 // 何も動かなかったとき、スワイプが領域に届いていないのか、既にその向きの端なのかは
                 // ツールには区別できない(どちらも木が変わらない)。帰属を断定せず両方を事実として言う
@@ -408,15 +417,21 @@ extension StepExecutor {
             ? " (then a reverse sweep of \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way"
               + " (not counted in the \(swipes) above) also \(targetStayedCovered ? "did not bring it out from under the cover" : "found nothing")"
               + " back to where the search started, so the screen is"
-              + " left at the swept-back position; what lies before that starting position was not searched — if the element is"
-              + " on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue))"
+              + " left at the swept-back position; what lies before that starting position was not searched)"
             : ""
+        if result?.reverseSweepRan == true, result?.reverseSweepMovedNothing != true, result?.reverseSweepReachedStart != false {
+            extraRemedyLines += FailureTextLayout.remedyLine(
+                "If the element is on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue)")
+        }
         // 入れ子で外側の一覧が動いた失敗(動かなかった形は上の stopped が言う)。払いが届いたのは scrollFrame ではない
         let otherAxisNote = result?.scrollFrameOtherAxis == true && result?.stoppedUnmoving != true
             ? " (the scrollFrame container scrolls \(vertical ? "horizontally" : "vertically"), not \(vertical ? "vertically" : "horizontally"):"
-              + " the swipes moved the enclosing scroll area, not the scrollFrame — search along its own axis with"
-              + " \(step.action == "scrollTo" ? "direction" : "scroll"): \(vertical ? ".left / .right" : ".up / .down"))"
+              + " the swipes moved the enclosing scroll area, not the scrollFrame)"
             : ""
+        if result?.scrollFrameOtherAxis == true, result?.stoppedUnmoving != true {
+            extraRemedyLines += FailureTextLayout.remedyLine(
+                "Search along its own axis with \(step.action == "scrollTo" ? "direction" : "scroll"): \(vertical ? ".left / .right" : ".up / .down")")
+        }
         let ownerNote = result?.ownerChangedDuringSearch.map { " (\(ownerChangeFact($0)))" } ?? ""
         let startedNote = result?.startedOnOtherApp.map { " (\(startedOnOtherAppFact($0)))" } ?? ""
         // 上限を超えた本数を言う回は、なぜ超えたかを添える(数えるのは撃った本数で、maxSwipes が数えるのは中身を動かした払い)
@@ -430,6 +445,7 @@ extension StepExecutor {
             // 覆いの案内は事実 + 対処の行なので、他の対処の行より先に置く(その事実が1行目に載る)
             + (targetStayedCovered ? "" : (result?.coverHint ?? ""))
             + (stoppedRemedy.isEmpty ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
+            + extraRemedyLines
             + sheetHint + keyboardRemedy + (multiAreaHint?.remedy ?? "") + scrollFrameHint
             + (targetStayedCovered || result?.coverHint != nil ? "" : loadingWaitHint(step, result))
             + shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
@@ -602,7 +618,7 @@ extension StepExecutor {
     func leftForegroundSuffix(_ sessionBundleID: String?) async -> String {
         guard let front = await frontAppIfSessionAppLeft(sessionBundleID) else { return "" }
         return " (the app was not in the foreground when this failed — \(front) was in front, so the target was not"
-            + " covered by the app's own UI: \(Self.bringBackAdvice(front: front)))"
+            + " covered by the app's own UI)" + FailureTextLayout.remedyLineCapitalizing(Self.bringBackAdvice(front: front))
     }
 
     /// `notExist(scroll:)` の裏返し: スクロール探索中に見つかってしまったら不在検証は失敗
@@ -619,40 +635,6 @@ extension StepExecutor {
     static func scrollFrameUnresolved(_ step: FlowStep, in snapshot: SnapshotResponse) -> Bool {
         guard Self.coordinateScrollEnabled, let locator = step.scrollFrame else { return false }
         return ScrollFrameResolution.resolve(locator, in: snapshot) == nil
-    }
-
-    /// 型つきの scrollFrame が解けないとき、**同じ id の要素が別の型で木にある**なら、その型と書き方を言う
-    /// (型の呼び名は in-app の木と XCUITest の木で違う: 片方の `other` が他方では `scrollView`)。型を無視して採りはしない
-    /// (型で絞った書き手の意図を黙って外さない)。id か型が無い指定・同じ id が木に無いときは nil
-    static func scrollFrameTypeAdvice(_ step: FlowStep, in snapshot: SnapshotResponse) -> String? {
-        guard let locator = step.scrollFrame, let type = locator.type, locator.id != nil, locator.index == nil,
-              locator.relative?.isEmpty ?? true else { return nil }
-        var untyped = locator
-        untyped.type = nil
-        let others = (LocatorResolver.candidates(untyped, elements: snapshot.elements) ?? [])
-            .filter { $0.type != type && !$0.type.isEmpty }
-        guard let other = others.first(where: { $0.scrollable == true }) ?? others.first,
-              let id = other.identifier, !id.isEmpty else { return nil }
-        return "The tree has #\(id) as `\(other.type)`, not `\(type)` (a type name can differ between the in-app and XCUITest"
-            + " trees) — write scrollFrame: \"#\(id)\" or \".\(other.type)#\(id)\"."
-    }
-
-    /// 明示 scrollFrame が解決できないときの fail-fast 文言。呼び手ごとに動詞(action)を渡す
-    /// (scrollTo/exist/notExist 系="search"・scroll/scrollToEdge="swipe"・flick="flick")。
-    /// **`swipes > 0`(容器が解決していたのに送信中に消えた)なら文言を差し替える** ——
-    /// スワイプ送信後にも「送られなかった」と言うのは嘘になるため
-    /// `typeAdvice` = `scrollFrameTypeAdvice`(型つきの指定が、同じ id の別の型の要素に当たらなかったときの書き方の案内)
-    static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int, typeAdvice: String? = nil) -> String {
-        let sel = step.scrollFrame?.summary ?? "?"
-        guard swipes > 0 else {
-            let verb = action == "search" ? "the search was not run" : "the \(action) was not sent"
-            return "scrollFrame \"\(sel)\" matched nothing on this screen, so \(verb) —"
-                + " a whole-screen swipe could tap something under the finger."
-                + " Fix the scrollFrame selector, or remove it to search the whole screen."
-                + (typeAdvice.map { " " + $0 } ?? "")
-        }
-        return "scrollFrame \"\(sel)\" disappeared from the tree after \(swipes) swipe(s),"
-            + " so the search stopped."
     }
 
     /// スクロールヒント(WebView の画面外ノード・実座標付き)から「あと何 px 先か」を出す。
