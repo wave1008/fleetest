@@ -234,7 +234,7 @@ enum ServicesReaper {
                 return lease
             }
             let cli = RuntimeCLI(runtime: LocatedRuntime(kind: kind, executable: executable, endpoint: lease.endpoint))
-            if kind == .apple, !cli.run(["system", "status"]).succeeded {
+            if kind == .apple, !ServicesRuntimeLocator.appleAPIAnswers(executable: executable) {
                 log("⚠️ services: the container system service is not running, so the resources of pid \(lease.pid) cannot be removed; kept")
                 return lease
             }

@@ -308,7 +308,7 @@ enum ServicesRuntimeLocator {
     /// 落ちたらそこで上げる(`BridgeContractTests` と同じ運用)。
     static let minimumAppleContainerVersion = "1.1.0"
 
-    /// `docker info` / `container system status` の上限(秒)。健全なデーモンは1秒未満で返る。
+    /// `docker info` / `container ls` の上限(秒)。健全なデーモンは1秒未満で返る。
     /// 尽きたとき = そのランタイムは「使えない」(理由に「timed out」と出す)。
     static let probeTimeoutSeconds: Double = 20
 
@@ -461,22 +461,101 @@ enum ServicesRuntimeLocator {
         guard let minimum = parseVersion(minimumAppleContainerVersion), isVersion(parsed, atLeast: minimum) else {
             throw ServicesError(phase: .check, detail: "container CLI \(parsed.map(String.init).joined(separator: ".")) is older than the supported \(minimumAppleContainerVersion); update Apple Container")
         }
-        if run([exe, "system", "status"], timeout: probeTimeoutSeconds).succeeded {
+        let firstProbe = appleAPIProbe(executable: exe)
+        if firstProbe.succeeded {
+            noteStatusDisagreement(executable: exe, log: log)
             return LocatedRuntime(kind: .apple, executable: exe, endpoint: "apple")
         }
         guard allowStart else {
-            throw ServicesError(phase: .check, detail: "the container system service is not running")
+            throw ServicesError(phase: .check, detail: "the container system service is not running"
+                + " (\(outputFact("container ls", firstProbe)))"
+                + (appleDomainNote(appleAPIServerRegistration()).map { "; \($0)" } ?? ""))
         }
         // カーネルが導入済みなら起動する。未導入だと `--disable-kernel-install` は対話に入らず失敗する
         log("→ services: starting the container system service")
         let start = run([exe, "system", "start", "--disable-kernel-install", "--timeout", String(Int(appleStartTimeoutSeconds))],
                         timeout: appleStartShellTimeoutSeconds)
-        guard start.succeeded, run([exe, "system", "status"], timeout: probeTimeoutSeconds).succeeded else {
+        let probe = start.succeeded ? appleAPIProbe(executable: exe) : nil
+        guard let probe, probe.succeeded else {
+            // start が 0 でも API が答えないことがある(launchd の登録先の食い違い等)ので、問い合わせの答えも事実として載せる
+            let probeFact = probe.map { "; after starting, \(outputFact("container ls", $0))" } ?? ""
+            let domainNote = appleDomainNote(appleAPIServerRegistration()).map { "; \($0)" } ?? ""
             throw ServicesError(phase: .check, detail: "the container system service is not running and could not be started"
-                + " (exit \(start.status): \(start.tail(lines: 3))); if the Linux kernel is not installed yet,"
+                + " (\(outputFact("container system start", start, lines: 3)))\(probeFact)\(domainNote); if the Linux kernel is not installed yet,"
                 + " run `container system start --enable-kernel-install` once")
         }
+        noteStatusDisagreement(executable: exe, log: log)
         return LocatedRuntime(kind: .apple, executable: exe, endpoint: "apple")
+    }
+
+    /// Apple の常駐サービスが使えるか = **API が答えるか**(`services` が実際に撃つ一覧の問い合わせ)。
+    /// `container system status` の終了コードで判定しない: start が apiserver を launchd の user ドメインへ登録すると、
+    /// status / stop は gui ドメインだけを見て「unregistered」(exit 1)と答えるが API は答える(container 1.7.1 の受け手の報告)。
+    /// 常駐サービスが居ないときこの一覧は exit 1(XPC の接続エラー)で、自分で起こさない(1.1.0 で実測)
+    static func appleAPIAnswers(executable: String) -> Bool { appleAPIProbe(executable: executable).succeeded }
+
+    private static func appleAPIProbe(executable: String) -> RuntimeCLIResult {
+        run([executable] + AppleContainerCommands.listByPrefix(prefix: ""), timeout: probeTimeoutSeconds)
+    }
+
+    /// 1行の detail に載せる CLI の出力。`container ls` の失敗は「Error: ...(原因)」+「Ensure ... `container system start`」の
+    /// 2行(1.1.0 で実測)なので末尾2行を取る(1行だと原因が落ちる)。空なら括弧ごと省く
+    static func outputFact(_ command: String, _ result: RuntimeCLIResult, lines: Int = 2) -> String {
+        let text = result.tail(lines: lines).replacingOccurrences(of: "\n", with: " ")
+        return "`\(command)` exit \(result.status)" + (text.isEmpty ? "" : ": \(text)")
+    }
+
+    /// API は答えるのに status が「動いていない」と言うときだけ、事実を1行出す(使う判断は変えない)。
+    /// 食い違いが続く限り services の各コマンドで毎回出る(事実なので抑えない)
+    private static func noteStatusDisagreement(executable: String, log: (String) -> Void) {
+        let status = run([executable, "system", "status"], timeout: probeTimeoutSeconds)
+        guard !status.succeeded else { return }
+        log("⚠️ services: \(outputFact("container system status", status, lines: 1)) says the service is not running,"
+            + " but the container API answers, so it is used"
+            + (appleDomainNote(appleAPIServerRegistration()).map { "; \($0)" } ?? ""))
+    }
+
+    static let appleAPIServerLabel = "com.apple.container.apiserver"
+
+    /// `launchctl print` の上限(秒)。手元の launchd への問い合わせで実測はミリ秒。尽きたら「分からない」(案内を出さない)
+    static let launchctlTimeoutSeconds: Double = 5
+
+    /// apiserver の launchd の登録。各欄は `launchctl print` の終了コードから(0 = 登録あり / 113 = そのドメインに無い /
+    /// 112 = ドメイン自体が無い。macOS 27 で実測)。
+    struct AppleAPIServerRegistration: Equatable {
+        let inUserDomain: Bool
+        let inGUIDomain: Bool
+        /// gui/<uid> が無い = GUI のログインセッションが無い(ssh だけのランナー機等)。そこへは bootstrap できない
+        let guiDomainExists: Bool
+    }
+
+    /// 上の3値以外の終了コード・時間切れが1つでもあれば nil(言えないときは言わない)
+    static func appleAPIServerRegistration(uid: uid_t = getuid()) -> AppleAPIServerRegistration? {
+        func code(_ domain: String) -> Int32? {
+            let result = run(["/bin/launchctl", "print", "\(domain)/\(uid)/\(appleAPIServerLabel)"], timeout: launchctlTimeoutSeconds)
+            return result.timedOut ? nil : result.status
+        }
+        guard let user = code("user"), let gui = code("gui") else { return nil }
+        return appleAPIServerRegistration(userStatus: user, guiStatus: gui)
+    }
+
+    static func appleAPIServerRegistration(userStatus: Int32, guiStatus: Int32) -> AppleAPIServerRegistration? {
+        guard [0, 113].contains(userStatus), [0, 112, 113].contains(guiStatus) else { return nil }
+        return AppleAPIServerRegistration(inUserDomain: userStatus == 0, inGUIDomain: guiStatus == 0, guiDomainExists: guiStatus != 112)
+    }
+
+    /// **user ドメインだけに登録されているときだけ**言う(`container system status` / `stop` は gui ドメインしか見ないので、
+    /// stop でも外れない)。移し替えの手順(受け手が通した bootout → gui へ bootstrap → start)は **gui ドメインがあるときだけ**添える
+    static func appleDomainNote(_ registration: AppleAPIServerRegistration?, uid: uid_t = getuid()) -> String? {
+        guard let registration, registration.inUserDomain, !registration.inGUIDomain else { return nil }
+        let fact = "the container apiserver is registered in the launchd user domain (user/\(uid)) instead of gui/\(uid),"
+            + " where `container system status` and `container system stop` do not look"
+        guard registration.guiDomainExists else {
+            return fact + " (there is no gui/\(uid) domain: no GUI login session on this Mac)"
+        }
+        return fact + ". To move it: `launchctl bootout` the com.apple.container.* services in user/\(uid),"
+            + " `launchctl bootstrap gui/\(uid) ~/Library/Application\\ Support/com.apple.container/apiserver/apiserver.plist`,"
+            + " then `container system start`"
     }
 
     /// 出力の最初の `X.Y.Z`。
