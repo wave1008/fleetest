@@ -54,16 +54,20 @@ final class ScenarioBinarySigningIdentifierTests: XCTestCase {
 
         let skipped = try XCTUnwrap(body.range(of: "skipping the scenario build"))
         let skipReturn = try XCTUnwrap(body.range(of: "return", range: skipped.upperBound..<body.endIndex))
-        XCTAssertNotNil(body.range(of: "pinSigningIdentifier(binary:", range: skipped.upperBound..<skipReturn.lowerBound),
-                        "ビルドを省いた出口で揃えていない")
+        let skipPin = try XCTUnwrap(body.range(of: "pinSigningIdentifier(binary:", range: skipped.upperBound..<skipReturn.lowerBound),
+                                    "ビルドを省いた出口で揃えていない")
+        // 揃える(codesign -f = 実体の書き換え)より後に素性を控える。先に控えると次の run が毎回古いと読む
+        XCTAssertNotNil(body.range(of: "BuildFingerprint.storeBinaryIdentity(of: runner,", range: skipPin.upperBound..<skipReturn.lowerBound),
+                        "ビルドを省いた出口で、揃えた後の実行ファイルの素性を控えていない")
 
         // 条件を足して実質呼ばない形(`if false, …`)も落とすため、ブロックごと決まった形で探す
         let built = try XCTUnwrap(body.range(of: "\"swift\", \"build\", \"--product\""))
         let pinAfterBuild = "        if let runner = try? runnerURL(project: project) {\n"
             + "            pinSigningIdentifier(binary: runner, productName: project.productName, log: log)\n"
+            + "            BuildFingerprint.storeBinaryIdentity(of: runner, productName: project.productName, repoRoot: root)\n"
             + "        }"
         XCTAssertNotNil(body.range(of: pinAfterBuild, range: built.upperBound..<body.endIndex),
-                        "ビルドした後に揃えていない")
+                        "ビルドした後に揃えていない(または、揃えた後の実行ファイルの素性を控えていない)")
     }
 
     // MARK: - 補助(production の解析を使わずに読む)
