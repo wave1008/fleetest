@@ -1341,11 +1341,12 @@ test("サーバー: 持ち主のいない控えは警告色で出し、説明は
   ] });
   const tip = shownServices(document)[0].getAttribute("data-hover-tip");
   assert.match(tip, /自動で片付けられませんでした\(the container system service is not running\)/);
-  assert.match(tip, /\/Users\/me\/fleetest で fleetest services down --project shop --profile ios-1/);
+  assert.match(tip, /原因を取り除いてからこのウィンドウを再読み込みすると、もう一度片付けます/);
+  assert.doesNotMatch(tip, /services down/, "打つフォルダから見えるプロジェクトが違うと services down は何もしない");
   post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [
     servicesLease({ project: "shop", holder: "run", pid: 11, orphan: true, reapFailure: { root: "/r" } }),
   ] });
-  assert.match(shownServices(document)[0].getAttribute("data-hover-tip"), /自動で片付けられませんでした。このマシンの \/r で/,
+  assert.match(shownServices(document)[0].getAttribute("data-hover-tip"), /自動で片付けられませんでした。原因を取り除いて/,
     "理由が無いときは理由の括弧を出さない");
   post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [
     servicesLease({ holder: "run", pid: 10, phase: "tearingDown" }),

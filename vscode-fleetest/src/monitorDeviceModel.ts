@@ -275,7 +275,7 @@ export interface MonitorServicesLease {
 
 /** 契約: Sources/fleetest/ApiMonitorEvents.swift の ApiMonitorServicesReapFailure */
 export interface MonitorServicesReapFailure {
-  /** 控えのあるクローン(`services down` を打つフォルダ) */
+  /** 控えのあるクローン(表示しない。案内に使わない理由は Swift 側の欄の doc) */
   readonly root: string;
   /** 回収の最初の警告(CLI の英語)。言えないときは無い */
   readonly reason?: string;

@@ -219,9 +219,10 @@ struct ApiMonitorServicesLease: Codable, Equatable {
     var reapFailure: ApiMonitorServicesReapFailure? = nil
 }
 
-/// 自動の回収で消せなかった事実(DR-279)。拡張はこのときだけ手での片付け方を出す
+/// 自動の回収で消せなかった事実(DR-279)。拡張はこのときだけ理由と片付け方(原因を除いてウィンドウを再読み込み)を出す
 struct ApiMonitorServicesReapFailure: Codable, Equatable, Sendable {
-    /// 控えのあるクローンの絶対パス。`services down` はここで打たないと控えを見つけない(`ServicesCommand.resolveTarget` = `RepoRoot.find()`)
+    /// 控えのあるクローンの絶対パス(事実として載せるだけで拡張は表示しない = `services down` はここで打っても、見えるプロジェクトが
+    /// 控えを作ったものと違うと何もしないので案内に使わない)
     let root: String
     /// 回収が出した最初の警告(CLI の英語)。言えないときは欄ごと省く(DR-1)
     let reason: String?

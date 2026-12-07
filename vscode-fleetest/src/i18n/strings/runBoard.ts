@@ -99,12 +99,13 @@ export const runBoardStrings = {
     en: "{project} / {profile}: the finished run (pid {pid}) is stopping the servers",
   },
   // 持ち主なしのうち、監視の自動の回収が消せなかったものだけ(DR-279)。reason が無いときは ReasonUnknown
+  // コマンド(services down)を案内しない理由は DR-279
   "runBoard.servicesReapFailedTip": {
-    ja: "{project} / {profile}: 起動したプロセス(pid {pid})は終了しています。自動で片付けられませんでした({reason})。このマシンの {root} で fleetest services down --project {project} --profile {profile} を実行すると片付けます(データのボリュームは残ります)",
-    en: "{project} / {profile}: the process that started them (pid {pid}) has exited. They could not be removed automatically ({reason}). Run fleetest services down --project {project} --profile {profile} in {root} on this machine to remove them (data volumes are kept)",
+    ja: "{project} / {profile}: 起動したプロセス(pid {pid})は終了しています。自動で片付けられませんでした({reason})。原因を取り除いてからこのウィンドウを再読み込みすると、もう一度片付けます(データのボリュームは残ります)",
+    en: "{project} / {profile}: the process that started them (pid {pid}) has exited. They could not be removed automatically ({reason}). Fix the cause and reload this window to try again (data volumes are kept)",
   },
   "runBoard.servicesReapFailedTipReasonUnknown": {
-    ja: "{project} / {profile}: 起動したプロセス(pid {pid})は終了しています。自動で片付けられませんでした。このマシンの {root} で fleetest services down --project {project} --profile {profile} を実行すると片付けます(データのボリュームは残ります)",
-    en: "{project} / {profile}: the process that started them (pid {pid}) has exited. They could not be removed automatically. Run fleetest services down --project {project} --profile {profile} in {root} on this machine to remove them (data volumes are kept)",
+    ja: "{project} / {profile}: 起動したプロセス(pid {pid})は終了しています。自動で片付けられませんでした。原因を取り除いてからこのウィンドウを再読み込みすると、もう一度片付けます(データのボリュームは残ります)",
+    en: "{project} / {profile}: the process that started them (pid {pid}) has exited. They could not be removed automatically. Fix the cause and reload this window to try again (data volumes are kept)",
   },
 } satisfies MessageDict;

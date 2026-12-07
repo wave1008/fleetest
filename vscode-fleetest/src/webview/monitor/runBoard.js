@@ -934,8 +934,8 @@ function renderServices(row, machine, first) {
       const failure = note.reapFailure;
       if (!failure) { return null; }
       return failure.reason
-        ? t('runBoard.servicesReapFailedTip', { ...params, root: failure.root, reason: failure.reason })
-        : t('runBoard.servicesReapFailedTipReasonUnknown', { ...params, root: failure.root });
+        ? t('runBoard.servicesReapFailedTip', { ...params, reason: failure.reason })
+        : t('runBoard.servicesReapFailedTipReasonUnknown', params);
     }
     return t(note.holder === 'run' ? 'runBoard.servicesRunStoppingTip' : 'runBoard.servicesOwnerTip', params);
   };
