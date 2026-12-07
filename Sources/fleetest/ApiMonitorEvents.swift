@@ -214,19 +214,36 @@ struct ApiMonitorServicesLease: Codable, Equatable {
     let phase: String
     /// 持ち主の pid が生きていない(pid と開始時刻の照合 = `ServicesLeaseFile.isOrphan`)
     let orphan: Bool
+    /// 監視の自動の回収(`MonitorServicesOrphanReaper`。DR-279)が消せなかったときだけ。**無い = 消せなかったと言っていない**
+    /// (試す前・試している最中・消えたもの)= DR-75 の「欄が無いこと自体が意味を持つ」省略可の欄
+    var reapFailure: ApiMonitorServicesReapFailure? = nil
+}
+
+/// 自動の回収で消せなかった事実(DR-279)。拡張はこのときだけ手での片付け方を出す
+struct ApiMonitorServicesReapFailure: Codable, Equatable, Sendable {
+    /// 控えのあるクローンの絶対パス。`services down` はここで打たないと控えを見つけない(`ServicesCommand.resolveTarget` = `RepoRoot.find()`)
+    let root: String
+    /// 回収が出した最初の警告(CLI の英語)。言えないときは欄ごと省く(DR-1)
+    let reason: String?
 }
 
 /// 機械共通の索引(`ServicesLeaseIndex`)から控えを読む。読めない控え・版の違う控えは出さない(`services status` が言う)。
 /// 周期の中で呼ぶ = 索引の列挙と小さな JSON の読みだけ(待たない)
 enum MonitorServicesReader {
-    static func read(home: String,
+    /// `reapFailures` = `MonitorServicesOrphanReaper.failures()`(鍵は `MonitorServicesOrphanReaper.key`)
+    static func read(home: String, reapFailures: [String: ApiMonitorServicesReapFailure],
                      isAlive: (Int32, String) -> Bool = ServicesProcessIdentity.isAlive) -> [ApiMonitorServicesLease] {
         ServicesLeaseIndex.leaseURLs(home: home)
-            .compactMap { ServicesLeaseStore.entry(at: $0)?.lease }
-            .map { lease in
-                ApiMonitorServicesLease(
+            .compactMap { url -> (ServicesLeaseEntry, ServicesLease)? in
+                guard let entry = ServicesLeaseStore.entry(at: url), let lease = entry.lease else { return nil }
+                return (entry, lease)
+            }
+            .map { entry, lease in
+                let orphan = ServicesLeaseFile.isOrphan(lease, isAlive: isAlive)
+                return ApiMonitorServicesLease(
                     project: lease.project, profile: lease.profile, holder: lease.kind.rawValue, pid: lease.pid,
-                    phase: lease.phase.rawValue, orphan: ServicesLeaseFile.isOrphan(lease, isAlive: isAlive))
+                    phase: lease.phase.rawValue, orphan: orphan,
+                    reapFailure: orphan ? reapFailures[MonitorServicesOrphanReaper.key(entry: entry, lease: lease)] : nil)
             }
             // 並びを固定する(索引の列挙順に依らない = 変化の無い周期で emit しない)
             .sorted { ($0.project, $0.profile, $0.pid) < ($1.project, $1.profile, $1.pid) }

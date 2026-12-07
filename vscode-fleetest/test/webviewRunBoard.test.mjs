@@ -1324,7 +1324,7 @@ test("サーバー: 空きのマシンに常駐(services up)を出し、ツー�
   assert.ok(!shown[0].classList.contains("run-board-services-orphan"));
 });
 
-test("サーバー: 持ち主のいない控えは警告色で片付け方を言う。run が持つ生きた控えは出さない", (t) => {
+test("サーバー: 持ち主のいない控えは警告色で出し、説明は自動で消せなかったときだけ出す。run が持つ生きた控えは出さない", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [
@@ -1334,7 +1334,19 @@ test("サーバー: 持ち主のいない控えは警告色で片付け方を言
   const [el] = shownServices(document);
   assert.equal(el.textContent, "サーバー(持ち主なし) shop", "run が持つ生きた控え(sut-ec-mobile)は出さない");
   assert.ok(el.classList.contains("run-board-services-orphan"));
-  assert.match(el.getAttribute("data-hover-tip"), /fleetest services reset --project shop --profile ios-1/);
+  assert.ok(!el.getAttribute("data-hover-tip"), "持ち主なしは監視が自動で片付けるので説明を出さない(DR-279)");
+  post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [
+    servicesLease({ project: "shop", holder: "run", pid: 11, orphan: true,
+      reapFailure: { root: "/Users/me/fleetest", reason: "the container system service is not running" } }),
+  ] });
+  const tip = shownServices(document)[0].getAttribute("data-hover-tip");
+  assert.match(tip, /自動で片付けられませんでした\(the container system service is not running\)/);
+  assert.match(tip, /\/Users\/me\/fleetest で fleetest services down --project shop --profile ios-1/);
+  post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [
+    servicesLease({ project: "shop", holder: "run", pid: 11, orphan: true, reapFailure: { root: "/r" } }),
+  ] });
+  assert.match(shownServices(document)[0].getAttribute("data-hover-tip"), /自動で片付けられませんでした。このマシンの \/r で/,
+    "理由が無いときは理由の括弧を出さない");
   post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [
     servicesLease({ holder: "run", pid: 10, phase: "tearingDown" }),
   ] });

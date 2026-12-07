@@ -1323,17 +1323,22 @@ RR-17(サービスの宣言)のサーバーを run ボードの2か所で出す:
   サーバーの停止より先に消えるので、出さないとサーバーを止めている間マシンが「空き」に見える)。ほかに出すのは `services up` の常駐
   (段階で「サーバー稼働中」「サーバーを起動中」「サーバーを停止中」)と、持ち主の pid が生きていない控え(「サーバー(持ち主なし)」)。
   語の後にプロジェクト名、複数は区切り(`runBoard.servicesProjectSeparator`。日本語は「・」)でつなぐ。マシンの**最初の行**(空きの行か、その機械の最初の run の行)の右の列に置く。
-  ツールチップで止め方(`fleetest services down`)・片付け方(`fleetest services reset`)をプロジェクトとプロファイル付きで言う
+  ツールチップで止め方(`fleetest services down`)をプロジェクトとプロファイル付きで言う。持ち主なしには、自動の回収(下)が消せなかったとき(`reapFailure`)だけ理由と片付け方(打つクローンのパス付きの `services down`)を出す
+- **持ち主なしは監視が背景で片付ける**(DR-279。`MonitorServicesOrphanReaper`): 周期は起こすだけ(待たない)で、回収は
+  `ServicesReaper.reap(entries:)` = 次の run・`services down` と同じ(控えの置き場の接頭辞の排他の中で読み直し、持ち主が死んでいると
+  確かめてから消す・コンテナとネットワークだけ消す)。**同じ控え(パス + 持ち主の開始時刻)は監視の生存中に1回だけ試す**
+  (消せなかった控えは `monitorRuns.services[].reapFailure` = 控えのあるクローンのパスと最初の警告を付けて出し続ける。省略可の欄 = 無いのは「消せなかったと言っていない」。DR-75)。一時停止(`monitor pause`)の間は起こさない。
+  各機械の監視が自分の機械の索引を見るので、ランナー機の分もその機械の監視(fan-out の子)が片付ける。出力は stderr の行だけ
 - **控えは機械共通の索引から引く**: 控えは `<リポジトリ>/.fleetest/hooks/<pid>~<接頭辞>.json` で、ランナー機では発行者ごとの
   work(`<base>/users/<issuer>/work/`。RR-18.6)の下にあるので、ランナー機のクローンで動く監視からは見えない(DS-18.1 の台帳と
   同じ理由)。索引 `~/.fleetest/services-leases/<控えのファイル名>` の中身は控えの絶対パス1行。**書くのは控えを書く1箇所
   (`ServicesLeaseStore.write`)・消すのは控えを消す1箇所(`ServicesLeaseStore.remove`)**(`ServicesLeaseIndexTests` が
   控えの削除の直書きを走査で落とす)。先の無い索引は**書き手が新しい索引を作るときに掃く**(読み手は掃かない = DS-18.1 の③)
 - **欄は事実だけ**: `project` / `profile` / `holder`(`run` / `owner`)/ `pid` / `phase`(`starting` / `running` / `tearingDown`)/
-  `orphan`(pid と開始時刻の照合 = `ServicesLeaseFile.isOrphan`)。読めない控え・版の違う控えは出さない(`fleetest services status` が言う)
+  `orphan`(pid と開始時刻の照合 = `ServicesLeaseFile.isOrphan`) / `reapFailure`(省略可。上の自動の回収)。読めない控え・版の違う控えは出さない(`fleetest services status` が言う)
 - **周期の中で待たない**: 読むのは索引の列挙と小さな JSON だけ。**ランタイム(docker / container)には照会しない** ——
   コンテナが実際に生きているかは出さない(控えが言えることだけを言う)
-- **やらないもの**: 停止・reset のボタン、サービスごとの行・公開ポート・大きさ(`services status` の担当)、サーバーの出力を
+- **やらないもの**: 停止・reset のボタン(持ち主なしは上の自動の回収)、サービスごとの行・公開ポート・大きさ(`services status` の担当)、サーバーの出力を
   実行ログビューへ流すこと(DS-18.9 の経路はシナリオのイベントログ専用)
 - ProtocolVersion 62(`monitorRuns.services`。必須の欄)
 

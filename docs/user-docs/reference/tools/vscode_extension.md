@@ -81,7 +81,7 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   Expanding a row lists that machine's devices; clicking a row selects them in the Line View.
   Servers you keep up with `fleetest services up` show on their machine's row as "Servers up: <project>"
   (hover for how to stop them). Servers whose starting process has exited without cleaning up show as
-  "Servers without owner: <project>" (hover for how to remove them). For the few seconds a finished run
+  "Servers without owner: <project>". The monitor on that machine removes these automatically (data volumes are kept). If it cannot, hover for the reason and how to remove them. For the few seconds a finished run
   takes to stop its servers, the row says "Servers stopping: <project>".
 - While a multi-target run (`fleetest run --target …`) is preparing a machine's next run — collecting the results, waiting for the runner's turn (another run is using it), checking the runner, transferring the project, sending the scenarios, starting the run — that machine's row says what it is doing (for example "Collecting the results (E2E-RN / android)") instead of "Free".
 - When a script or CI pipeline that starts several runs in turn declares its plan, a **job** (the list of runs about to be started) appears on the run board.

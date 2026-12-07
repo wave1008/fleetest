@@ -43,7 +43,7 @@ final class ServicesLeaseIndexTests: XCTestCase {
     func testLeasesInDifferentWorkFoldersAreReadThroughOneIndex() throws {
         try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), work: "alice")
         try place(lease(pid: 202, prefix: "fleetest-bbbbbbbbbbbb", project: "shop", kind: .run, phase: .starting), work: "bob")
-        let read = MonitorServicesReader.read(home: home) { pid, _ in pid == 101 }
+        let read = MonitorServicesReader.read(home: home, reapFailures: [:]) { pid, _ in pid == 101 }
         XCTAssertEqual(read, [
             ApiMonitorServicesLease(project: "ec-mobile", profile: "ios-1", holder: "owner", pid: 101,
                                     phase: "running", orphan: false),
@@ -52,11 +52,29 @@ final class ServicesLeaseIndexTests: XCTestCase {
         ])
     }
 
+    /// 自動の回収が消せなかった事実は、鍵(控えのパス + 開始時刻)が合う持ち主なしにだけ付く
+    func testReapFailureIsAttachedOnlyToTheOrphanWithThatKey() throws {
+        let dead = try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), work: "alice")
+        let live = try place(lease(pid: 202, prefix: "fleetest-bbbbbbbbbbbb", project: "shop"), work: "bob")
+        let failure = ApiMonitorServicesReapFailure(root: "/repo", reason: "boom")
+        let keyOf = { (url: URL) -> String in
+            let entry = try XCTUnwrap(ServicesLeaseStore.entry(at: url))
+            return MonitorServicesOrphanReaper.key(entry: entry, lease: try XCTUnwrap(entry.lease))
+        }
+        let read = MonitorServicesReader.read(home: home, reapFailures: [try keyOf(dead): failure, try keyOf(live): failure]) { pid, _ in
+            pid == 202
+        }
+        XCTAssertEqual(read.map(\.reapFailure), [failure, nil], "生きている持ち主の控えには付けない")
+        let staleKey = try keyOf(dead).replacingOccurrences(of: "2026-10-29", with: "2026-10-30")
+        XCTAssertEqual(MonitorServicesReader.read(home: home, reapFailures: [staleKey: failure]) { _, _ in false }
+            .map(\.reapFailure), [nil, nil], "開始時刻の違う(別の持ち主の)控えには付けない")
+    }
+
     func testRewritingTheLeaseKeepsOnePointerAndRemovingItUnregisters() throws {
         let url = try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile", phase: .starting), work: "alice")
         try ServicesLeaseStore.write(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), to: url, home: home)
         XCTAssertEqual(pointerNames(), ["101~fleetest-aaaaaaaaaaaa.json"])
-        XCTAssertEqual(MonitorServicesReader.read(home: home) { _, _ in true }.map(\.phase), ["running"])
+        XCTAssertEqual(MonitorServicesReader.read(home: home, reapFailures: [:]) { _, _ in true }.map(\.phase), ["running"])
         ServicesLeaseStore.remove(at: url, home: home)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(pointerNames(), [], "控えを消したら索引も外れる")
@@ -65,7 +83,7 @@ final class ServicesLeaseIndexTests: XCTestCase {
     func testDanglingPointerIsSkippedByTheReaderAndSweptByTheNextWriter() throws {
         let gone = try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), work: "alice")
         try FileManager.default.removeItem(at: gone)  // 索引を外さずに消えた控え(手で消した等)
-        XCTAssertEqual(MonitorServicesReader.read(home: home) { _, _ in true }, [], "先の無い索引は出さない")
+        XCTAssertEqual(MonitorServicesReader.read(home: home, reapFailures: [:]) { _, _ in true }, [], "先の無い索引は出さない")
         XCTAssertEqual(pointerNames(), ["101~fleetest-aaaaaaaaaaaa.json"], "読み手は掃かない")
         try place(lease(pid: 303, prefix: "fleetest-cccccccccccc", project: "shop"), work: "carol")
         XCTAssertEqual(pointerNames(), ["303~fleetest-cccccccccccc.json"], "新しい索引を作る書き手が掃く")
@@ -85,7 +103,7 @@ final class ServicesLeaseIndexTests: XCTestCase {
     func testUnreadableLeaseIsNotShown() throws {
         let url = try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), work: "alice")
         try "{".write(to: url, atomically: true, encoding: .utf8)
-        XCTAssertEqual(MonitorServicesReader.read(home: home) { _, _ in true }, [])
+        XCTAssertEqual(MonitorServicesReader.read(home: home, reapFailures: [:]) { _, _ in true }, [])
     }
 
     /// 控えを直接 removeItem すると索引に先の無い行が残る(読み手は出さないが、`services status` と画面が食い違う時間ができる)

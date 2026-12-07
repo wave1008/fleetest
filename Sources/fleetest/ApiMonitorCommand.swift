@@ -235,6 +235,11 @@ struct ApiMonitorCommand: AsyncParsableCommand {
         // 次に何かが変わるまで「実行中」のまま見え続ける)
         var lastOrphanedJobPids: Set<Int32> = []
         let servicesHome = NSHomeDirectory()
+        // 持ち主なしのサーバーを背景で1回ずつ片付ける(MonitorServicesOrphanReaper の doc。出力は stderr の行だけ)
+        let servicesOrphanReaper = MonitorServicesOrphanReaper(
+            home: servicesHome,
+            isPaused: { leaseStateDir.map { MonitorHold.load(stateDir: $0)?.isActive() ?? false } ?? true },
+            log: { MonitorOutput.shared.writeStderr("[monitor] \($0)") })
         // 台帳が指すシナリオのイベントログを tail して monitorRunLog を出す(ApiMonitorRunLog.swift)
         let runLogTailer = RunLogTailer()
         // 直近の周期で観測したデバイスの udid / serial → その key を名乗った id(実行ログの宛先を引く。nil = まだ観測していない = RunLogTailer.poll)
@@ -257,7 +262,14 @@ struct ApiMonitorCommand: AsyncParsableCommand {
             let currentRunRecords = RunProgressLedger.readAll(directory: runProgressDir,
                                                               startTime: ProcessLiveness.startTime)
                 .sorted { $0.pid < $1.pid }
-            let currentServices = MonitorServicesReader.read(home: servicesHome)
+            let currentServices = MonitorServicesReader.read(home: servicesHome,
+                                                             reapFailures: servicesOrphanReaper.failures())
+            // 一時停止(monitor pause = 性能の計測中)はランタイムを動かさない。下の hold の判定は手元スコープだけ・前の周期の値なので
+            // 使わず、この機械の保持ファイルをここで読む(fan-out の子 = ランナー機でもその機械の一時停止を守る・起動直後の1周も)。
+            // .fleetest が引けない(一時停止を確かめられない)ときは片付けない
+            if let dir = leaseStateDir, !(MonitorHold.load(stateDir: dir)?.isActive() ?? false) {
+                servicesOrphanReaper.schedule(leases: currentServices)
+            }
             let currentJobRecords = JobProgressLedger.readAll(directory: jobProgressDir)
                 .sorted { ($0.startedAt, $0.jobID) < ($1.startedAt, $1.jobID) }
             let orphanedJobPids = Self.orphanedJobPids(records: currentJobRecords)

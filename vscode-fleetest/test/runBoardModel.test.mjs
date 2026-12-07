@@ -542,3 +542,19 @@ test("isMonitorEvent: jobs は必須・jobID は省略可。型崩れは拒否�
   brokenRunJob.runs[0].jobID = 5;
   assert.equal(isMonitorEvent(brokenRunJob), false);
 });
+
+test("monitorRuns の services: 自動の回収が消せなかった事実(reapFailure)を受け取り、形の違うものは捨てる(DR-279)", () => {
+  const base = { project: "p", profile: "r", holder: "owner", pid: 1, phase: "running", orphan: true };
+  const event = (services) => ({ kind: "monitorRuns", observed: true, runs: [], jobs: [], services });
+  assert.ok(isMonitorEvent(event([base])), "無い = 消せなかったと言っていない");
+  assert.ok(isMonitorEvent(event([{ ...base, reapFailure: { root: "/r", reason: "x" } }])));
+  assert.ok(isMonitorEvent(event([{ ...base, reapFailure: { root: "/r" } }])), "理由は省略できる(DR-1)");
+  assert.ok(!isMonitorEvent(event([{ ...base, reapFailure: { reason: "x" } }])), "root の無いものは捨てる");
+  assert.ok(!isMonitorEvent(event([{ ...base, reapFailure: { root: "/r", reason: 1 } }])));
+  const state = applyMonitorRunsEvent(new Map(), {
+    machine: "M1Max", observed: true, runs: [], jobs: [],
+    services: [{ ...base, reapFailure: { root: "/r" } }, { ...base, orphan: false, pid: 2, reapFailure: { root: "/x" } }],
+  });
+  assert.deepEqual(machineServicesNotes(state, "M1Max").map((n) => [n.kind, n.reapFailure?.root]),
+    [["running", undefined], ["orphan", "/r"]], "持ち主なしの注記にだけ載せる");
+});

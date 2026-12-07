@@ -1,5 +1,5 @@
 // サービスの控え(`.fleetest/hooks/<pid>~<接頭辞>.json`)の読み取りと、控えの ID による資源の削除
-// (RR-17「片付けの保証」)。通常終了(ServicesSession.down)・孤児の回収(hooks reap / 次の run)・
+// (RR-17「片付けの保証」)。通常終了(ServicesSession.down)・孤児の回収(hooks reap / 次の run / 監視 = MonitorServicesOrphanReaper)・
 // `services reset` が同じ削除を使う。**回収は控えの計画で動き、現在の compose.yaml から作り直さない**。
 
 import FTCore
@@ -29,6 +29,11 @@ struct ServicesLeaseEntry {
     var lease: ServicesLease? {
         if case .readable(let lease) = state { return lease }
         return nil
+    }
+
+    /// 控えの置き場の `.fleetest`(控えは `<stateDir>/hooks/<file>` = `ServicesLeaseFile.directory`)。`ServicesLock` はここで取る
+    var stateDir: URL {
+        url.deletingLastPathComponent().deletingLastPathComponent()
     }
 }
 
@@ -249,9 +254,21 @@ enum ServicesReaper {
         isAlive: (Int32, String) -> Bool = ServicesProcessIdentity.isAlive,
         remover: Remover? = nil, afterLock: (URL) -> Void = { _ in }, log: @escaping (String) -> Void
     ) -> ServicesReapResult {
+        reap(entries: ServicesLeaseStore.entries(stateDir: stateDir), home: home, isAlive: isAlive,
+             remover: remover, afterLock: afterLock, log: log)
+    }
+
+    /// 控えの一覧を渡す形(監視が機械共通の索引から引いた控え = `MonitorServicesOrphanReaper`)。排他はその控えの置き場の
+    /// `ServicesLock`(`ServicesLeaseEntry.stateDir`)で取る = `reap(stateDir:)` と同じ排他
+    @discardableResult
+    static func reap(
+        entries: [ServicesLeaseEntry], home: String = NSHomeDirectory(),
+        isAlive: (Int32, String) -> Bool = ServicesProcessIdentity.isAlive,
+        remover: Remover? = nil, afterLock: (URL) -> Void = { _ in }, log: @escaping (String) -> Void
+    ) -> ServicesReapResult {
         let remove = remover ?? defaultRemover(log: log)
         var result = ServicesReapResult()
-        for entry in ServicesLeaseStore.entries(stateDir: stateDir) {
+        for entry in entries {
             switch entry.state {
             case .unreadable(let reason):
                 log("⚠️ services: unreadable lease \(entry.url.lastPathComponent) (\(reason)); not removed."
@@ -260,7 +277,7 @@ enum ServicesReaper {
             case .readable(let first):
                 guard ServicesLeaseFile.isOrphan(first, isAlive: isAlive) else { continue }
                 do {
-                    try ServicesLock.withLock(prefix: entry.prefix, stateDir: stateDir) {
+                    try ServicesLock.withLock(prefix: entry.prefix, stateDir: entry.stateDir) {
                         afterLock(entry.url)
                         guard let fresh = ServicesLeaseStore.entry(at: entry.url), let lease = fresh.lease,
                               ServicesLeaseFile.isOrphan(lease, isAlive: isAlive) else { return }

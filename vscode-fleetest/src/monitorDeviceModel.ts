@@ -269,6 +269,16 @@ export interface MonitorServicesLease {
   readonly phase: string;
   /** 持ち主の pid が生きていない */
   readonly orphan: boolean;
+  /** 監視の自動の回収が消せなかったときだけ(DR-279)。無い = 消せなかったと言っていない */
+  readonly reapFailure?: MonitorServicesReapFailure;
+}
+
+/** 契約: Sources/fleetest/ApiMonitorEvents.swift の ApiMonitorServicesReapFailure */
+export interface MonitorServicesReapFailure {
+  /** 控えのあるクローン(`services down` を打つフォルダ) */
+  readonly root: string;
+  /** 回収の最初の警告(CLI の英語)。言えないときは無い */
+  readonly reason?: string;
 }
 
 /** `fleetest api monitor` の NDJSON 1行分のイベント(kind で判別)。 */
@@ -511,7 +521,11 @@ function isMonitorServicesLease(value: unknown): value is MonitorServicesLease {
     typeof value.holder === "string" &&
     typeof value.pid === "number" &&
     typeof value.phase === "string" &&
-    typeof value.orphan === "boolean"
+    typeof value.orphan === "boolean" &&
+    (value.reapFailure === undefined || (
+      isRecord(value.reapFailure) &&
+      typeof value.reapFailure.root === "string" &&
+      (value.reapFailure.reason === undefined || typeof value.reapFailure.reason === "string")))
   );
 }
 

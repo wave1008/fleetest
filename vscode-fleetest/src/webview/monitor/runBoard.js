@@ -927,11 +927,19 @@ function renderServices(row, machine, first) {
   if (row.servicesEl.textContent !== text) { row.servicesEl.textContent = text; }
   row.servicesEl.classList.toggle('run-board-services-orphan', byKind.has('orphan'));
   row.servicesEl.style.display = '';
-  const tipKey = (note) => note.kind === 'orphan' ? 'runBoard.servicesOrphanTip'
-    : note.holder === 'run' ? 'runBoard.servicesRunStoppingTip' : 'runBoard.servicesOwnerTip';
-  const tip = notes.map((note) => t(tipKey(note), {
-    project: note.project, profile: note.profile, pid: String(note.pid),
-  })).join('\n');
+  // 持ち主なしは監視が自動で片付ける(DR-279)ので、説明は自動で消せなかったもの(reapFailure)にだけ出す
+  const tipOf = (note) => {
+    const params = { project: note.project, profile: note.profile, pid: String(note.pid) };
+    if (note.kind === 'orphan') {
+      const failure = note.reapFailure;
+      if (!failure) { return null; }
+      return failure.reason
+        ? t('runBoard.servicesReapFailedTip', { ...params, root: failure.root, reason: failure.reason })
+        : t('runBoard.servicesReapFailedTipReasonUnknown', { ...params, root: failure.root });
+    }
+    return t(note.holder === 'run' ? 'runBoard.servicesRunStoppingTip' : 'runBoard.servicesOwnerTip', params);
+  };
+  const tip = notes.map(tipOf).filter((line) => line !== null).join('\n');
   setHoverTip(row.servicesEl, tip);
 }
 

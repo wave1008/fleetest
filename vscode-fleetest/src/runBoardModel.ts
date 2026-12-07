@@ -138,6 +138,8 @@ export interface RunBoardServicesLease {
   readonly pid: number;
   readonly phase: string;
   readonly orphan: boolean;
+  /** 監視の自動の回収が消せなかったときだけ(DR-279) */
+  readonly reapFailure?: { readonly root: string; readonly reason?: string };
 }
 
 /** applyMonitorRunsEvent への入力(monitorRuns イベント1件。webview 側は postMessage の
@@ -186,6 +188,8 @@ export interface MachineServicesNote {
   readonly project: string;
   readonly profile: string;
   readonly pid: number;
+  /** orphan のうち、監視の自動の回収が消せなかったものだけ(ツールチップで手での片付け方を出す) */
+  readonly reapFailure?: { readonly root: string; readonly reason?: string };
 }
 
 /** その機械で run 以外が持つサーバー(`services up` の常駐)と、持ち主が生きていないサーバー(DS-18.10)。
@@ -212,7 +216,10 @@ export function machineServicesNotes(
       kind = lease.phase === "starting" ? "starting" : "running";
     }
     if (kind !== undefined) {
-      notes.push({ kind, holder: lease.holder, project: lease.project, profile: lease.profile, pid: lease.pid });
+      notes.push({
+        kind, holder: lease.holder, project: lease.project, profile: lease.profile, pid: lease.pid,
+        ...(kind === "orphan" && lease.reapFailure ? { reapFailure: lease.reapFailure } : {}),
+      });
     }
   }
   return notes

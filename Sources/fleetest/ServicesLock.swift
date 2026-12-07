@@ -5,6 +5,7 @@
 // 守るのはサービスの作成・片付けの区間だけ(秒単位)。run 全体の排他は dispatch.lock が持つ。
 
 import FTCore
+import FTServices
 import Foundation
 
 /// pid + 開始時刻の記録と生存判定(控えとロックで共有)。pid の再利用で別のプロセスを「生きている」と見ない。
@@ -41,6 +42,19 @@ enum ServicesLock {
     static let acquireTimeoutSeconds: Double = 30
     static let pollSeconds: Double = 0.2
 
+    /// その接頭辞に持ち主なしの控えがあるときの待ちの上限(秒)= 既定 + その片付けの上限の最大(`ServicesTeardown.teardownBudgetSeconds`)。
+    /// 持ち主なしは監視が見つけ次第、排他の中で片付ける(DR-279)ので、直後の run・`down` は片付け1回ぶん待つことがある ——
+    /// 既定の 30 秒だけだと宣言の猶予が長いサービスで取り損ねる。控えは排他の外で読む(読み違えても待ちの長さが変わるだけ)。
+    /// `withLock` の既定の待ちはこれ(入口ごとに渡さない = 渡し忘れた入口だけ 30 秒で落ちる)
+    static func acquireTimeoutSeconds(stateDir: URL, prefix: String,
+                                      isAlive: (Int32, String) -> Bool = ServicesProcessIdentity.isAlive) -> Double {
+        let budgets = ServicesLeaseStore.entries(stateDir: stateDir, prefix: prefix)
+            .compactMap(\.lease)
+            .filter { ServicesLeaseFile.isOrphan($0, isAlive: isAlive) }
+            .map(ServicesTeardown.teardownBudgetSeconds(lease:))
+        return acquireTimeoutSeconds + (budgets.max() ?? 0)
+    }
+
     static func lockFile(prefix: String, stateDir: URL) -> URL {
         stateDir.appendingPathComponent("services.lock").appendingPathComponent(prefix + ".lock")
     }
@@ -49,13 +63,15 @@ enum ServicesLock {
         prefix: String, stateDir: URL,
         pid: Int32 = ProcessInfo.processInfo.processIdentifier,
         pidStartedAt: String? = nil,
-        timeoutSeconds: Double = ServicesLock.acquireTimeoutSeconds,
+        timeoutSeconds: Double? = nil,
         pollSeconds: Double = ServicesLock.pollSeconds,
         body: () throws -> T
     ) throws -> T {
         let file = lockFile(prefix: prefix, stateDir: stateDir)
         let owner = Owner(pid: pid, pidStartedAt: pidStartedAt ?? ServicesProcessIdentity.startedAtText(pid: pid))
-        let fd = try acquire(file: file, owner: owner, timeoutSeconds: timeoutSeconds, pollSeconds: pollSeconds)
+        // 既定(nil)は持ち主なしの片付け1回ぶんを足した待ち = どの入口も監視の片付けの後ろで取り損ねない(DR-279)
+        let wait = timeoutSeconds ?? acquireTimeoutSeconds(stateDir: stateDir, prefix: prefix)
+        let fd = try acquire(file: file, owner: owner, timeoutSeconds: wait, pollSeconds: pollSeconds)
         defer { release(fd: fd) }
         return try body()
     }

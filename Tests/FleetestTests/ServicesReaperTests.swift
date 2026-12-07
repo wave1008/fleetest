@@ -64,6 +64,75 @@ final class ServicesReaperTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: privateDir))
     }
 
+    /// 持ち主なしがあるときの排他の待ち = 既定 + 片付けの上限(宣言の猶予が無ければ既定の猶予 + 余裕)。生きている持ち主の控えは足さない
+    func testLockWaitGrowsByTheTeardownBudgetOfAnOrphanOnly() throws {
+        XCTAssertEqual(ServicesLock.acquireTimeoutSeconds(stateDir: stateDir, prefix: prefix, isAlive: isAlive), 30)
+        try place(lease(pid: livePid))
+        XCTAssertEqual(ServicesLock.acquireTimeoutSeconds(stateDir: stateDir, prefix: prefix, isAlive: isAlive), 30)
+        var long = lease(pid: deadPid)
+        long.stopGraceSeconds = ["\(prefix)-db": 50]
+        try place(long)
+        XCTAssertEqual(ServicesLock.acquireTimeoutSeconds(stateDir: stateDir, prefix: prefix, isAlive: isAlive), 30 + 50 + 30)
+        XCTAssertEqual(ServicesLock.acquireTimeoutSeconds(stateDir: stateDir, prefix: "fleetest-other", isAlive: isAlive), 30,
+                       "other prefixes are not counted")
+    }
+
+    /// 監視の本番の1回: 消せなかった持ち主なしにだけ、控えのあるクローンと最初の警告を付ける。試し済みの控えは撃たない
+    func testMonitorReapRecordsRootAndReasonOnlyForWhatItCouldNotRemove() throws {
+        let deadURL = try place(lease(pid: deadPid))
+        try place(lease(pid: livePid))
+        let removed = LockedBox<[Int32]>([])
+        let outcome = MonitorServicesOrphanReaper.reapOrphans(
+            home: home, attempted: [], isAlive: isAlive,
+            remover: { lease in removed.mutate { $0.append(lease.pid) }; return lease }, log: { _ in })
+        XCTAssertEqual(removed.value, [deadPid])
+        let entry = try XCTUnwrap(ServicesLeaseStore.entry(at: deadURL))
+        let key = MonitorServicesOrphanReaper.key(entry: entry, lease: try XCTUnwrap(entry.lease))
+        XCTAssertEqual(outcome.tried, [key])
+        XCTAssertEqual(outcome.failures[key]?.root, root.standardizedFileURL.path, "the clone that holds .fleetest")
+        XCTAssertEqual(outcome.failures[key]?.reason,
+                       "some resources of pid \(deadPid) could not be removed; the lease is kept for the next attempt")
+        let again = MonitorServicesOrphanReaper.reapOrphans(
+            home: home, attempted: outcome.tried, isAlive: isAlive,
+            remover: { lease in removed.mutate { $0.append(lease.pid) }; return nil }, log: { _ in })
+        XCTAssertEqual(again, .init(), "an attempted lease is not tried again")
+        XCTAssertEqual(removed.value, [deadPid])
+        let removedNow = MonitorServicesOrphanReaper.reapOrphans(
+            home: home, attempted: [], isAlive: isAlive, remover: { _ in nil }, log: { _ in })
+        XCTAssertEqual(removedNow.tried, [key])
+        XCTAssertTrue(removedNow.failures.isEmpty, "a lease that was removed is not a failure")
+    }
+
+    /// 一時停止されたら残りの控えへ進まず、試していない扱い(tried に入れない)にする
+    func testMonitorReapStopsBeforeTheNextLeaseWhenPaused() throws {
+        try place(lease(pid: deadPid))
+        let removed = LockedBox<Int>(0)
+        let outcome = MonitorServicesOrphanReaper.reapOrphans(
+            home: home, attempted: [], isPaused: { true }, isAlive: isAlive,
+            remover: { _ in removed.mutate { $0 += 1 }; return nil }, log: { _ in })
+        XCTAssertEqual(outcome, .init())
+        XCTAssertEqual(removed.value, 0)
+    }
+
+    /// 監視の形(機械共通の索引から引いた控え)も、控えの置き場の `ServicesLock` を取ってから読み直して消す
+    func testEntriesFromTheIndexAreReapedUnderTheirOwnWorkspaceLock() throws {
+        let url = try place(lease(pid: deadPid))
+        try place(lease(pid: livePid))
+        let entries = ServicesLeaseIndex.leaseURLs(home: home).compactMap { ServicesLeaseStore.entry(at: $0) }
+        XCTAssertEqual(entries.count, 2)
+        var lockHeldInside = false
+        let removed = LockedBox<[Int32]>([])
+        let result = ServicesReaper.reap(entries: entries, home: home, isAlive: isAlive,
+                                         remover: { lease in removed.mutate { $0.append(lease.pid) }; return nil },
+                                         afterLock: { _ in
+                                             lockHeldInside = ServicesLock.currentHolder(prefix: prefix, stateDir: stateDir) != nil
+                                         }, log: { _ in })
+        XCTAssertTrue(lockHeldInside, "the lock is taken in the lease's own .fleetest")
+        XCTAssertEqual(removed.value, [deadPid], "only the dead owner's lease is reaped")
+        XCTAssertEqual(result.reaped, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     /// 排他の中で控えを読み直す: 一覧を取った後・排他を取った後に他者が消した控えには reapOne を呼ばない(書き戻さない)
     func testLeaseRemovedBeforeTheLockedRereadIsNotReaped() throws {
         let url = try place(lease(pid: deadPid))
