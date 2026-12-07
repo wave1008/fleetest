@@ -265,18 +265,18 @@ Expected result:
 
 ## 9. Read the results
 
-Every run writes a Markdown report per scenario to `TestProjects/<project>/reports/`.
+Click the report link in the run log to open the report.
 
 <img src="images/quick_start/en/report.png" width="640" alt="A scenario report">
 
 When a run fails, the server's log is kept at `TestProjects/<project>/results/runs/<year-month>/<runID>/services/server.log`.
 
-Let's summarize the reports and analyze the test results.
+Let's summarize the report.
 
 ### Prompt for the AI
 
 ```text
-Summarize the latest run of project1. If anything failed, use the report to find out why. Do not fix the scenario yet.
+Summarize the latest run of project1.
 ```
 
 <details>
@@ -290,7 +290,7 @@ can open the report from there.
 
 Expected result:
 
-- A summary of the failures comes back.
+- A summary of the run comes back.
 
 ## 10. Troubleshooting
 

@@ -223,7 +223,7 @@ project1で、SUT Storeアプリの「商品詳細を開くテスト」をiOSで
 
 - `scenarios/` にシナリオが1本できます。
 
-<img src="images/quick_start/ja/create_scenario.png" width="600" alt="AIアシスタントがシナリオを作成しているところ">
+<img src="images/quick_start/ja/create_scenario.png" width="600" alt="作成されたシナリオ(商品詳細を開く.swift)">
 
 ## 8. デバイスで実行する
 
@@ -256,7 +256,7 @@ VSCode からは **Test Explorer** でシナリオを選び、**実行**をク�
 
 ※Android で作ったシナリオなら「android-run プロファイルで実行して」と指示します。
 
-<img src="images/quick_start/ja/run_in_progress.png" width="640" alt="デバイスモニターで実行している最中">
+<img src="images/quick_start/ja/run_in_progress.png" width="640" alt="実行が終わったところ(デバイスモニターの実行ログとAIアシスタントの報告)">
 
 期待する結果:
 
@@ -264,19 +264,18 @@ VSCode からは **Test Explorer** でシナリオを選び、**実行**をク�
 
 ## 9. 結果を見る
 
-実行のたびに `TestProjects/<プロジェクト>/reports/` にシナリオごとの Markdown
-レポートが出ます。
+実行ログの report のハイパーリンクをクリックするとレポートが開きます。
 
 <img src="images/quick_start/ja/report.png" width="640" alt="シナリオのレポート">
 
 失敗したときは、サーバーのログが `TestProjects/<プロジェクト>/results/runs/<年-月>/<runID>/services/server.log` に残ります。
 
-レポートを要約し、テスト結果を分析してみましょう。
+レポートを要約してみましょう。
 
 ### AIへの指示文
 
 ```text
-project1の直近の実行結果を要約し、失敗があればレポートから原因を調べて。シナリオはまだ直さないで。
+project1の直近の実行結果を要約して。
 ```
 
 <details>
@@ -290,7 +289,9 @@ project1の直近の実行結果を要約し、失敗があればレポートか
 
 期待する結果:
 
-- 失敗の要約が返ります。
+- 実行結果の要約が返ります。
+
+<img src="images/quick_start/ja/run_summary.png" width="600" alt="AIアシスタントが返した実行結果の要約">
 
 ## 10. トラブルシュート
 
