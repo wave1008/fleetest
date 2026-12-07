@@ -876,13 +876,23 @@ PYLANG
 # 対の記述: 両スキルの拡張の手作業手順(fleetest-setup / fleetest-update)・preflight.sh・docs/user-docs/overview/environments
 NODE_MAJOR=26
 NODE_FORMULA="node@${NODE_MAJOR}"
+# Homebrew の実体。PATH に無くても既定の置き場にあれば使う(公式インストーラの最後の「PATH に足す」手順を
+# 飛ばした受け手が多い)。preflight.sh の find_brew と同じ本文(片方だけ変えない)
+find_brew() {
+  if command -v brew >/dev/null 2>&1; then command -v brew; return 0; fi
+  local candidate
+  for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [ -x "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 1
+}
 node_bin_dir=""
-if [ "$DO_EXTENSION" = "1" ] && command -v brew >/dev/null 2>&1; then
-  node_bin_dir="$(brew --prefix "$NODE_FORMULA" 2>/dev/null)/bin"
+if [ "$DO_EXTENSION" = "1" ] && brew_bin="$(find_brew)"; then
+  node_bin_dir="$("$brew_bin" --prefix "$NODE_FORMULA" 2>/dev/null)/bin"
   if ! "$node_bin_dir/node" -v 2>/dev/null | grep -q "^v${NODE_MAJOR}\."; then
     echo "==> brew install $NODE_FORMULA"
-    brew install "$NODE_FORMULA" >>"$RAW_SINK" 2>&1 || true
-    node_bin_dir="$(brew --prefix "$NODE_FORMULA" 2>/dev/null)/bin"
+    "$brew_bin" install "$NODE_FORMULA" >>"$RAW_SINK" 2>&1 || true
+    node_bin_dir="$("$brew_bin" --prefix "$NODE_FORMULA" 2>/dev/null)/bin"
     if "$node_bin_dir/node" -v 2>/dev/null | grep -q "^v${NODE_MAJOR}\."; then
       record "node" ok "installed $NODE_FORMULA via brew ($("$node_bin_dir/node" -v))"
     else

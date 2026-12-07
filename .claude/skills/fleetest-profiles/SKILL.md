@@ -46,6 +46,22 @@ description: fleetest のアプリプロファイル・実行プロファイル�
 
 まず **iOS か Android か** をユーザーに確認する(選択ダイアログ)。以降 `<plat>` = `ios` または `android`。
 
+**Android なら、先に Android SDK の有無を確かめる**(Emulator でも実機でも要る。セットアップで「iOS だけ使う」を
+選ばれた・後から SDK を消した場合に、ここで初めて足りないと分かる)。`fleetest api device-catalog` の `android.errorCode` で分ける:
+
+- `sdk-missing` → Android SDK が無い。**エージェントは入れられない**(GUI のインストーラと初回ウィザード)ので、
+  選択ダイアログで 🧑 に次の手順を渡す(選択肢は「入れた(確かめる)」と「中止する」):
+  1. <https://developer.android.com/studio?hl=ja> から Android Studio を入れる
+  2. Android Studio を一度起動し、セットアップウィザードを「Standard」で最後まで進める(SDK が `~/Library/Android/sdk` に入る。
+     Emulator を作るのに要る Java も Android Studio に含まれる)
+  3. SDK を別の場所に入れた場合だけ、その場所を `ANDROID_HOME` に設定して VSCode を開き直す
+
+  「入れた」→ device-catalog を取り直す。まだ `sdk-missing` なら、その事実を見せて同じダイアログをもう一度出す。
+  「中止する」→ 入れたら同じ依頼で続きから作れると伝えて終える
+- `avdmanager-missing` → SDK はあるが cmdline-tools が無い。ステップ4の末尾の手順(導入の可否を聞いて
+  `fleetest api install-cmdline-tools`)をここで行う
+- それ以外 → 次へ
+
 ### 2. 🧑 アプリ情報を確認
 
 次の2つを聞く(自由入力):
@@ -148,7 +164,7 @@ fleetest api create-device --no-register \
 
 `--model` / `--os` の値は `fleetest api device-catalog` の
 `ios.deviceTypes[i].identifier` / `ios.runtimes[i].identifier`(Android は `android.models[i].id` /
-`android.systemImages[i].package`)。**このカタログ取得は新規作成のときだけ**行う。
+`android.systemImages[i].package`)。**このカタログ取得は新規作成のときだけ**行う(ステップ1の Android SDK の確認で取ったものがあれば、それを使う)。
 `--name` は「機種(OS)-NN」の形(例 `iPhone 17 Pro(iOS 27.0)-01` / `Pixel 10(Android 16, API 36, APIs)-01`。括弧は半角で機種名との間に空白を入れない・連番は2桁)を勧める。
 
 Android のシステムイメージは同じ OS バージョンでも Play Store 版(`...;google_apis_playstore;...`)と

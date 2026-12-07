@@ -79,12 +79,47 @@ bash <SCRIPTS>/preflight.sh
 出力は `key=value` 行 + 判定。**終了コードで分岐する**:
 
 - **0 = ready** → 未導入。導入へ進む(この導入は何も質問しない)。`tool_root_exists=` / `cli_built=` で既存クローンの有無も分かる。
+  **ただし `homebrew=no` / `android_sdk=no` なら、導入の前に下の「人が入れるものの案内」で案内する**(どちらも
+  無くても導入は進む。Homebrew が無いと VSCode 拡張が入らない・Android SDK が無いと Android をテストできない)。
 - **2 = installed** → 導入済み。**セットアップを続けない**(下の再実行ガードと同じ扱い)。用途別に案内する。
-- **1 = blocked** → 導入不可。**出力の理由行をそのまま 🧑 に見せて対処を依頼する**(理由ごとに対処が違い、
-  `xcode_error=` と `xcode_select_path=` から切り分け済みの具体的なコマンドが出る。
+- **1 = blocked** → このままでは導入できない。**下の「人が入れるものの案内」で 🧑 に入れてもらい、確かめ直す**
+  (理由行には `xcode_error=` と `xcode_select_path=` から切り分け済みの具体的な対処が出る。
   license 未同意なら `sudo xcodebuild -license accept`、CommandLineTools が選択されているなら
   `sudo xcode-select -s /Applications/Xcode.app`)。**自分で原因を推測して別のコマンドを案内しない**。
-  sudo や Xcode 導入は代行できない。
+  sudo・パスワード入力・App Store・GUI のインストーラは代行できない。
+
+#### 人が入れるものの案内(blocked の理由行・`homebrew=no`・`android_sdk=no` のとき)
+
+エージェントが入れられないものは、**🧑 に手順を渡して入れてもらい、preflight を打ち直して確かめる**。
+「対処してください」で終わらせない(利用者は何をどこから入れるか分からず、フローがそこで止まる)。
+
+1. 理由行を下の表で手順に直し、**選択ダイアログで1項目ずつ**出す(本文 = 何のために要るか・手順・所要の目安。
+   選択肢は「入れた(確かめる)」と「中止する」。**Homebrew** は「入れずに続ける(VSCode 拡張は入らない)」、
+   **Android SDK** は「iOS だけ使う(Android はあとで入れる)」も足す —— Android を使うかはここまで聞いていないので、
+   Android SDK のダイアログは「Android アプリもテストしますか」の問いを兼ねる)。
+   **表の順(上から)に1つずつ**出す —— 上の項目が下の項目の前提になっている(Xcode が git・license・初回セットアップの前提)
+2. 「入れた」→ **preflight を打ち直す**。消えた項目は次へ。**同じ理由行が残っていれば、残っている事実をそのまま見せて**
+   もう一度同じダイアログを出す(打ち直しで新しい理由行が出たら、それも同じ扱い —— Xcode を入れた直後に license が
+   出るのは正常な順序)
+3. 「中止する」→ ここで終える。残っている項目と「入れたら同じ依頼でセットアップを再開できる」ことを伝える
+4. 「入れずに続ける」(Homebrew)→ そのまま導入へ進み、ステップ9の報告に「VSCode 拡張は未導入。Homebrew を入れてから
+   『VSCode 拡張を入れて』と頼めば入る」と残す(頼まれたら同じ `install.sh --no-doctor` を打ち直す。済んだ手順は skip される)
+5. 「iOS だけ使う」(Android SDK)→ そのまま導入へ進む。報告には残さなくてよい(Android を選んだ時点で `/fleetest-profiles` が
+   同じ案内をする)
+
+| 理由行 | 🧑 に渡す手順 |
+|---|---|
+| `macOS 26 or newer is required` | システム設定 → 一般 → ソフトウェアアップデートで macOS 26 以降へ。この Mac が対応していなければ導入できない(そう伝えて終える) |
+| `Xcode itself is missing` / `git is missing` / `swift is missing` | App Store で Xcode を入れる(<https://apps.apple.com/jp/app/xcode/id497799835>。数十 GB・回線次第で1時間以上)。**入れたら Xcode を一度起動し**、最初の画面でライセンスに同意して追加コンポーネントを入れる(これで license と初回セットアップも済む)。git と swift は Xcode に含まれる。**clone のときに macOS のダイアログで Command Line Tools だけを入れた Mac では、Xcode を入れた後の確かめ直しで次の `xcode-select points at CommandLineTools` が出る**(正常な順序。その行の手順へ進む) |
+| `Xcode 27.2 or later is required` | App Store の「アップデート」で Xcode を更新し、一度起動する |
+| `the Xcode license has not been accepted` | ターミナルで `sudo xcodebuild -license accept`(Mac のログインパスワードを聞かれる)。または Xcode を一度起動して同意する |
+| `xcode-select points at CommandLineTools` | ターミナルで理由行のコマンド(`sudo xcode-select -s …`)をそのまま実行 |
+| `Xcode first-launch setup is incomplete` | Xcode を一度起動して追加コンポーネントを入れる。またはターミナルで `xcodebuild -runFirstLaunch` |
+| `homebrew=no`(Homebrew) | <https://brew.sh/ja/> のコマンドをターミナルに貼って実行する(パスワードを聞かれる)。**最後に表示される「Next steps」のコマンドは実行しなくてもよい**(fleetest は既定の置き場の Homebrew を見つける) |
+| `android_sdk=no`(Android SDK) | Android アプリもテストするときだけ。<https://developer.android.com/studio?hl=ja> から Android Studio を入れ、一度起動してセットアップウィザードを「Standard」で最後まで進める(SDK が `~/Library/Android/sdk` に入る。Emulator を作るのに要る Java も Android Studio に含まれる)。SDK を別の場所に入れたときだけ、その場所を `ANDROID_HOME` に設定して VSCode を開き直す |
+
+**ターミナルでの操作はエージェントのシェルで打たない**(sudo やインストーラはパスワード入力を待って止まる)。
+利用者に「ターミナル.app を開いて貼る」形で渡す。
 
 以下は同じ判定を手で行う場合の内訳(スクリプトが使えないとき)。
 
@@ -109,8 +144,8 @@ bash <SCRIPTS>/preflight.sh
 別の clone 先の指定があっても init をやり直さない(`Package.swift` の依存とズレるスプリットブレイン防止)。
 clone 構成(両方ある)の再実行は従来どおり冪等スキップで続行してよい。
 
-**環境は機械判定する（人間に「入っているか」を聞かない）**。失敗した項目だけ 🧑 停止して対処を依頼する
-（導入・license 同意はエージェントでは代行不可）:
+**環境は機械判定する（人間に「入っているか」を聞かない）**。失敗した項目だけ 🧑 停止して、上の
+「人が入れるものの案内」で入れてもらう（導入・license 同意はエージェントでは代行不可）:
 
 - macOS 26+: `sw_vers -productVersion`（macOS 26 では FM の視覚検証 = occlusion-guard / screenLooksLike
   だけが使えない。画像入力が macOS 27+ のため。中断せず続行し、完了報告にその旨を残す）
@@ -482,6 +517,8 @@ Claude Code 以外のエージェントは、このコピーを使わずクロ�
   使えないだけ（テキストの可視性検証は OCR だけで続く）。**問題なしとして扱い**、原因はステップ2.5 と同じく ❌ の行の形で分けて書く
   （`unavailable (…)` = Apple Intelligence 要有効化 / `a live call failed` = 有効だが実呼び出しが失敗。再起動で直ることがある。
   後者を「Apple Intelligence が無効」と言わない）
+- ステップ0で Homebrew を「入れずに続ける」を選ばれたときは、VSCode 拡張が未導入であることと、Homebrew を入れてから
+  「VSCode 拡張を入れて」と頼めば入ることを書く(下の VSCode の案内は、拡張が入るまで飛ばす)
 - Simulator の ⚠️（No booted simulators）は起動していないだけで正常
 - `On-device OCR` の ⚠️ `not checked — this doctor runs inside a sandbox` と、FM の2行の ⚠️ `not checked — this process runs inside a sandbox` は、エージェントのシェルのサンドボックスの中で
   doctor を実行したため判定できなかっただけ（中では正常な Mac でも OCR が何も読めないことがある。テスト実行・拡張・MCP は外で動く）。

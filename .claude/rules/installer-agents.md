@@ -33,10 +33,14 @@ paths:
 - 受け手の状態判定: `Scripts/preflight.sh`(読み取りのみ。既定モードは引数なしでカレントを見て
   ready=0 / installed=2 / blocked=1。SKILL.md ステップ0・0.5 と 1:1)。
   **`--runner [--base <dir>]` はリモートランナー機としての判定**(ready=0 / needs-manual=2 /
-  blocked=1。`fleetest remote setup` が scp して実行する)。**既定モードの出力は1バイトも変えない**
+  blocked=1。`fleetest remote setup` が scp して実行する)。**`--runner` 側の変更で既定モードの出力を1バイトも変えない**
   (共通判定は関数に括り出して両モードから呼ぶ)。**判定を足すときは blocked/needs-manual の
   仕分けを間違えない** —— install.sh が自動導入するもの(node 等)を needs-manual にすると、
   `remote setup` が install.sh に到達できず「入れれば直るのに入れる工程まで進めない」で詰まる
+- **人が入れる前提(Xcode・Homebrew・Android SDK)は理由行を見せて止めず、手順を渡して入れてもらい preflight を打ち直す**(DR-285)。
+  Homebrew と Android SDK は blocked にしない(ready の「人が入れるもの」= `needs_you`)。Android SDK の探す順は
+  `AndroidSDKLocator.findSDKRoot` と preflight.sh で同じ(片方だけ変えない)。**Homebrew の実体は `find_brew` で引く**(PATH に無くても既定の置き場。
+  preflight.sh と install.sh に同一本文で複製 —— 片方だけ変えない)
 - 受け手の一括導入: `Scripts/install.sh`(clone〜検証ゲートを冪等に実行)。
   - **受け手の配布口は最新リリースタグ**(`X.Y.Z` の semver 最大。docs/releasing.md)。**外部構成のクローンは
     最新リリースタグに detached で置き、`.git/config` の `fleetest.channel=release` で記録する**

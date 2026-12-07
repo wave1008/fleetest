@@ -134,8 +134,19 @@ check_core_toolchain() {
     blocked_reasons+=("Xcode first-launch setup is incomplete → a human must run \`xcodebuild -runFirstLaunch\`")
   fi
 
-  command -v git  >/dev/null 2>&1 && kv git yes  || { kv git no;  blocked_reasons+=("git is missing"); }
+  command -v git  >/dev/null 2>&1 && kv git yes  || { kv git no;  blocked_reasons+=("git is missing → install Xcode (git comes with it)"); }
   command -v swift >/dev/null 2>&1 && kv swift yes || { kv swift no; blocked_reasons+=("swift is missing (install Xcode)"); }
+}
+
+# Homebrew の実体。PATH に無くても既定の置き場にあれば使う(公式インストーラの最後の「PATH に足す」手順を
+# 飛ばした受け手が多く、入れ直しを頼むと二度手間になる)。install.sh の find_brew と同じ本文(片方だけ変えない)
+find_brew() {
+  if command -v brew >/dev/null 2>&1; then command -v brew; return 0; fi
+  local candidate
+  for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [ -x "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 1
 }
 
 check_adb() {
@@ -211,7 +222,7 @@ PMSET_OUT
   kv auto_login "$auto_login"
 
   check_core_toolchain
-  command -v brew >/dev/null 2>&1 && kv homebrew yes || kv homebrew no
+  find_brew >/dev/null && kv homebrew yes || kv homebrew no
   check_adb
   check_container_runtime
 
@@ -294,7 +305,7 @@ PMSET_OUT
 fi
 
 # ===================================================================================
-# 既定モード: インストール前の状態判定(この節の出力は1バイトも変えない契約)
+# 既定モード: インストール前の状態判定(--runner 側の変更でこの節の出力を1バイトも変えない契約)
 # ===================================================================================
 # --work-dir は `cd` して実行したときと同じ答えを出す(絶対化は install.sh の abspath と同じ
 # `cd && pwd`。無いディレクトリは判定できないので blocked と同じ exit 1 で落とす)
@@ -387,12 +398,37 @@ check_core_toolchain
 # 以下は install.sh が自動導入・スキップできるので blocked にはしない
 # 拡張のビルドに使う固定版の Node.js(install.sh の NODE_MAJOR と同じ値。片方だけ変えない)
 PREFLIGHT_NODE_FORMULA="node@26"
-if command -v brew >/dev/null 2>&1 && "$(brew --prefix "$PREFLIGHT_NODE_FORMULA" 2>/dev/null)/bin/node" -v 2>/dev/null | grep -q '^v26\.'; then
-  kv node yes
+# 人が入れるもの(無くても導入は進む = blocked にしない)。スキルが選択ダイアログで導入を案内する(SKILL.md ステップ0)
+needs_you=()
+if brew_bin="$(find_brew)"; then
+  kv homebrew yes
+  if "$("$brew_bin" --prefix "$PREFLIGHT_NODE_FORMULA" 2>/dev/null)/bin/node" -v 2>/dev/null | grep -q '^v26\.'; then
+    kv node yes
+  else
+    kv node no; missing+=("$PREFLIGHT_NODE_FORMULA (install.sh installs it via brew)")
+  fi
 else
-  kv node no; missing+=("$PREFLIGHT_NODE_FORMULA (install.sh installs it via brew)")
+  kv homebrew no
+  kv node no
+  needs_you+=("Homebrew → needed to build the VSCode extension (the CLI and MCP work without it); install it from https://brew.sh")
 fi
 check_adb
+# Android SDK の置き場。探す順は Sources/FTAndroid/AndroidSDKLocator.swift の findSDKRoot と同じ(片方だけ変えない)。
+# Android を使うかはセットアップでは分からないので、無ければ人が入れるものとして出すだけ(スキルが要否を聞く)
+android_sdk=""
+for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk"; do
+  [ -n "$candidate" ] && [ -d "$candidate" ] && { android_sdk="$candidate"; break; }
+done
+if [ -z "$android_sdk" ] && adb_bin="$(command -v adb 2>/dev/null)"; then
+  candidate="$(dirname "$(dirname "$adb_bin")")"
+  [ -d "$candidate" ] && android_sdk="$candidate"
+fi
+if [ -n "$android_sdk" ]; then
+  kv android_sdk "$android_sdk"
+else
+  kv android_sdk no
+  needs_you+=("Android SDK → needed only to test Android apps; install Android Studio from https://developer.android.com/studio")
+fi
 check_container_runtime
 command -v claude >/dev/null 2>&1 && kv claude_cli yes || kv claude_cli no
 # ---- 判定 ---------------------------------------------------------------------
@@ -411,6 +447,10 @@ case "$verdict" in
     say "✅ Not installed. It can be installed here ($layout)."
     say "   Agent: /fleetest-setup / manual: Scripts/install.sh --name <ProjectName>"
     [ "${#missing[@]}" -gt 0 ] && printf '   Missing (installed automatically): %s\n' "${missing[*]}"
+    if [ "${#needs_you[@]}" -gt 0 ]; then
+      say "   Missing (a human must install; setup can continue without it):"
+      for item in "${needs_you[@]}"; do say "   ・$item"; done
+    fi
     exit 0 ;;
   installed)
     say "ℹ️ Already installed (external-package layout). Do not run setup again."

@@ -7,7 +7,8 @@ import FTCore
 
 public enum AndroidSDKLocator {
 
-    /// $ANDROID_HOME → $ANDROID_SDK_ROOT → 既定パス → adb からの相対推定の順。全て失敗で nil
+    /// $ANDROID_HOME → $ANDROID_SDK_ROOT → 既定パス → adb からの相対推定の順。全て失敗で nil。
+    /// 同じ順を Scripts/preflight.sh の `android_sdk=` が複製している(片方だけ変えない)
     public static func findSDKRoot() -> URL? {
         let fm = FileManager.default
 
