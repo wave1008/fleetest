@@ -121,8 +121,9 @@ final class DispatchTicketPlumbingTests: XCTestCase {
 
     /// **チケットを採る場所は1箇所だけ**。`DispatchTicket.now` / `RemoteDispatchQueue.resolveTicket`
     /// を呼んでよいのは、発行の1箇所(DispatchTicketIssuer)と、実際に待機列へ並ぶ側
-    /// (RemoteRunDispatcher・LocalDispatchLock・align / setup の RemoteAlign)だけ —— それ以外が増えると、そこだけ別の時刻で並ぶ。
-    /// align は機械をまたぐ run の一部ではないので、自分の時刻のチケットで1回だけ並ぶ(RR-18.9「待たない取得も列を通す」)
+    /// (RemoteRunDispatcher・LocalDispatchLock・align / setup の RemoteAlign・`remote lock` の RemoteLockCommand)だけ —— それ以外が
+    /// 増えると、そこだけ別の時刻で並ぶ。align と `remote lock`(DR-280)は機械をまたぐ run の一部ではないので、自分の時刻のチケットで
+    /// 1回だけ並ぶ(RR-18.9「待たない取得も列を通す」)
     func testOnlyTwoPlacesResolveATicket() throws {
         let dir = Self.repoRoot.appendingPathComponent("Sources/fleetest")
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
@@ -135,8 +136,8 @@ final class DispatchTicketPlumbingTests: XCTestCase {
             }
         }
         XCTAssertEqual(resolvers, ["DispatchTicketIssuer.swift", "LocalDispatchLock.swift", "RemoteAlign.swift",
-                                   "RemoteRunDispatcher.swift"],
-                       "チケットを採る場所が増減した(発行の1箇所 + 待機列に並ぶ3箇所 = リモート/手元/align)")
+                                   "RemoteLockCommand.swift", "RemoteRunDispatcher.swift"],
+                       "チケットを採る場所が増減した(発行の1箇所 + 待機列に並ぶ4箇所 = リモート/手元/align/remote lock)")
     }
 
     /// 親は **`withTaskGroup` の外で1回だけ** チケットを採る。子ごとの closure の中で採ると、
