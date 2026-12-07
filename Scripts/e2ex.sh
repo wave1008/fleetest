@@ -88,8 +88,8 @@ done
 . "$ROOT/Scripts/crash-dialog.sh"
 # shellcheck source=job.sh
 . "$ROOT/Scripts/job.sh"
-trap 'crash_dialog_restore; job_end' EXIT
-trap 'crash_dialog_restore; job_end; exit 130' INT TERM HUP
+trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; crash_dialog_restore; job_end' EXIT
+trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; crash_dialog_restore; job_end; exit 130' INT TERM HUP
 crash_dialog_suppress
 # 配信を張ったままなら警告だけ出す(止めない。--on なら向こうの機械の配信ヘルパーを見る)
 [ "$BUILD_ONLY" = 1 ] || python3 "$ROOT/Scripts/streaming_check.py"
@@ -136,6 +136,7 @@ MARK_BLOCKED=0
 RESULTS=""
 run_profile() {  # $1 = プロジェクト名, $2 = プロファイル名
   if [ "$BUILD_ONLY" = 1 ]; then return 0; fi
+  sut_build_unlock  # run は自分で dispatch.lock を取る(sut-rebuild.sh)
   echo ""
   echo "═══ $1 / $2 ═══"
   if [ "$2" = "$IOS_PROFILE" ]; then NO_IOS_RUN=0; fi
@@ -167,12 +168,12 @@ run_sut() {
   # 監視ソースの一覧は空白を含まない固定の語なので、未クォートの展開で語に分ける
   if [ "$RUN_IOS" = 1 ] && [ -n "$ios_art" ] && needs_rebuild "$app/$ios_art" $ios_src; then
     echo "==> $1(iOS Simulator)を再ビルドします"
-    "$app/scripts/build-ios.sh"
+    sut_build_lock && "$app/scripts/build-ios.sh"
     record_sdk "$app/$ios_art"
   fi
   if [ "$RUN_ANDROID" = 1 ] && [ -n "$android_art" ] && needs_rebuild "$app/$android_art" $android_src; then
     echo "==> $1(Android)を再ビルドします"
-    "$app/scripts/build-android.sh"
+    sut_build_lock && "$app/scripts/build-android.sh"
     record_sdk "$app/$android_art"
   fi
   if [ "$RUN_IOS" = 1 ] && [ -n "$ios_art" ]; then

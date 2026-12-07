@@ -56,8 +56,8 @@ done
 
 # shellcheck source=crash-dialog.sh
 . "$ROOT/Scripts/crash-dialog.sh"
-trap 'crash_dialog_restore' EXIT
-trap 'crash_dialog_restore; exit 130' INT TERM HUP
+trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; crash_dialog_restore' EXIT
+trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; crash_dialog_restore; exit 130' INT TERM HUP
 crash_dialog_suppress
 
 # needs_rebuild / record_sdk(SUT を作り直すかの判定。ソースの mtime と外部 SDK の版)
@@ -66,6 +66,7 @@ crash_dialog_suppress
 FAILED=0
 SUMMARY=""
 run_devices() {  # $1 = プロジェクト名, $2 = プロファイル名
+  sut_build_unlock  # run は自分で dispatch.lock を取る(sut-rebuild.sh)
   echo ""
   echo "═══ $1 / $2(実機・--broadcast)═══"
   local runner_flag=""
@@ -88,7 +89,7 @@ for sut in $SUTS; do
       [ "$RUN_IOS" = 1 ] || continue
       APP="$ROOT/E2EAppIOS"
       if needs_rebuild "$APP/dist/ios-device/FTE2EIOS.app" "$APP/Sources" "$APP/FTE2EIOS.xcodeproj/project.xcproj"; then
-        echo "→ SUT ios-native(実機用)をビルドし直します..."; "$APP/scripts/build-ios-device.sh"
+        echo "→ SUT ios-native(実機用)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-ios-device.sh"
         record_sdk "$APP/dist/ios-device/FTE2EIOS.app"
       fi
       run_devices E2E-iOS ios-device
@@ -97,7 +98,7 @@ for sut in $SUTS; do
       [ "$RUN_ANDROID" = 1 ] || continue
       APP="$ROOT/E2EAppAndroid"
       if needs_rebuild "$APP/dist/android/ft-e2e-android-debug.apk" "$APP/app/src" "$APP/app/build.gradle.kts" "$APP/gradle/libs.versions.toml" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
-        echo "→ SUT android-native をビルドし直します..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT android-native をビルドし直します..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-android-debug.apk"
       fi
       run_devices E2E-Android android-device
@@ -106,14 +107,14 @@ for sut in $SUTS; do
       APP="$ROOT/E2EAppCMP"
       if [ "$RUN_IOS" = 1 ]; then
         if needs_rebuild "$APP/dist/ios-device/FTE2E.app" "$APP/composeApp/src" "$APP/iosApp/iosApp" "$APP/gradle/libs.versions.toml" "$APP/composeApp/build.gradle.kts" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
-          echo "→ SUT cmp(iOS 実機用)をビルドし直します..."; "$APP/scripts/build-ios-device.sh"
+          echo "→ SUT cmp(iOS 実機用)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-ios-device.sh"
           record_sdk "$APP/dist/ios-device/FTE2E.app"
         fi
         run_devices E2E-CMP ios-device
       fi
       [ "$RUN_ANDROID" = 1 ] || continue
       if needs_rebuild "$APP/dist/android/ft-e2e-debug.apk" "$APP/composeApp/src" "$APP/gradle/libs.versions.toml" "$APP/composeApp/build.gradle.kts" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
-        echo "→ SUT cmp(Android)をビルドし直します..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT cmp(Android)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-debug.apk"
       fi
       run_devices E2E-CMP android-device
@@ -122,14 +123,14 @@ for sut in $SUTS; do
       APP="$ROOT/E2EAppFlutter"
       if [ "$RUN_IOS" = 1 ]; then
         if needs_rebuild "$APP/dist/ios-device/FTE2EFlutter.app" "$APP/lib" "$APP/ios/Runner" "$APP/pubspec.yaml" "$APP/pubspec.lock"; then
-          echo "→ SUT flutter(iOS 実機用)をビルドし直します..."; "$APP/scripts/build-ios-device.sh"
+          echo "→ SUT flutter(iOS 実機用)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-ios-device.sh"
           record_sdk "$APP/dist/ios-device/FTE2EFlutter.app"
         fi
         run_devices E2E-Flutter ios-device
       fi
       [ "$RUN_ANDROID" = 1 ] || continue
       if needs_rebuild "$APP/dist/android/ft-e2e-flutter-debug.apk" "$APP/lib" "$APP/android/app" "$APP/pubspec.yaml" "$APP/pubspec.lock" "$APP/android/settings.gradle.kts" "$APP/android/build.gradle.kts" "$APP/android/gradle/wrapper/gradle-wrapper.properties"; then
-        echo "→ SUT flutter(Android)をビルドし直します..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT flutter(Android)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-flutter-debug.apk"
       fi
       run_devices E2E-Flutter android-device
@@ -138,7 +139,7 @@ for sut in $SUTS; do
       APP="$ROOT/E2EAppRN"
       if [ "$RUN_IOS" = 1 ]; then
         if needs_rebuild "$APP/dist/ios-device/FTE2ERN.app" "$APP/src" "$APP/App.tsx" "$APP/index.js" "$APP/ios/FTE2ERN" "$APP/package.json" "$APP/package-lock.json" "$APP/ios/Podfile.lock"; then
-          echo "→ SUT rn(iOS 実機用)をビルドし直します..."; "$APP/scripts/build-ios-device.sh"
+          echo "→ SUT rn(iOS 実機用)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-ios-device.sh"
           record_sdk "$APP/dist/ios-device/FTE2ERN.app"
         fi
         run_devices E2E-RN ios-device
@@ -146,7 +147,7 @@ for sut in $SUTS; do
       [ "$RUN_ANDROID" = 1 ] || continue
       # 監視対象に android/app を丸ごと入れない(ビルド出力が混ざり毎回ビルドし直しになる。e2e.sh と同じ)
       if needs_rebuild "$APP/dist/android/ft-e2e-rn-release.apk" "$APP/src" "$APP/App.tsx" "$APP/index.js" "$APP/android/app/src" "$APP/package.json" "$APP/package-lock.json" "$APP/android/app/build.gradle" "$APP/android/build.gradle" "$APP/android/settings.gradle" "$APP/android/gradle/wrapper/gradle-wrapper.properties"; then
-        echo "→ SUT rn(Android)をビルドし直します..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT rn(Android)をビルドし直します..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-rn-release.apk"
       fi
       run_devices E2E-RN android-device

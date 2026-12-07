@@ -40,7 +40,8 @@
 # (ランナーのクローンの中には書かない = アラインの照合が食い違う。git は要らず、手元から rsync で中身を送るだけ)。
 # 変異を当てたファイルは同期の後に ssh の stdin で向こうへ書く(アンカーの1回出現の確認は手元の本線のファイルで行う)。
 # 加えるのは **変異の数が手元の枠(MUT_JOBS)を超えるときだけ**。次の機械はその回は外し、理由を1行出す: 届かない /
-# `swift --version` の1行目が手元と違う(結果が割れうる)/ `~/.fleetest/dispatch.lock` がある(その機で run 中)/
+# `swift --version` の1行目が手元と違う(結果が割れうる)/ `~/.fleetest/dispatch.lock` がある(その機で run 中)・取れない
+# (使う間はこのプロセスが握る = `fleetest remote lock`。DR-280)/
 # 作業場に `.build` が無い(初回のコールドビルドは数分かかり、少ない変異ではかえって遅い。`--warm-remotes` で先に温める)。
 # swift の実行は `ssh -tt`(手元が切れたら向こうへ HUP が届く)+ `zsh -lc`(ログインシェルの PATH)。結果の表に作業場(local / 機械名)を出す。
 #
@@ -50,7 +51,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 exec python3 - "$@" <<'PYEOF'
-import fcntl, glob, json, os, re, shlex, shutil, subprocess, sys
+import atexit, fcntl, glob, json, os, re, shlex, shutil, signal, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from queue import Queue
@@ -207,7 +208,43 @@ def remote_workspaces(need_warm, cap=None):
     slots = []
     for i in range(max((len(l) for l in per_machine), default=0)):  # 機械を交互に(1台に偏らせない)
         slots += [l[i] for l in per_machine if i < len(l)]
-    return slots if cap is None else slots[:max(cap, 0)]
+    return lock_machines(slots if cap is None else slots[:max(cap, 0)])
+
+# **使う機械の dispatch.lock をこのプロセスが握る**(DR-280。1マシンで重い処理は1本 = DR-97)。始める時点で空いていても、
+# 握らないと途中から配られた run が swift build / test と CPU を取り合う。取得は `fleetest remote lock`(待機列を1回だけ通し、
+# 取れなければ待たずに断る = その機械は外す)。解放は終了時(atexit。SIGTERM / SIGHUP も終了へ変える)。kill -9 で残ったロックは
+# 持ち主の pid が死んでいるので、次の自分の run・`fleetest remote unlock` が回収する
+held_locks = []
+
+def lock_machines(slots):
+    machines = sorted({ws.label for ws in slots})
+    if not machines:
+        return slots
+    fleetest = os.path.join(repo, ".build", "debug", "fleetest")
+    def take(machine):
+        r = sh([fleetest, "remote", "lock", machine, "--holder-pid", str(os.getpid())])
+        return machine, r.returncode == 0, (r.stdout + r.stderr).strip().splitlines()[-1:] or [f"exit {r.returncode}"]
+    with ThreadPoolExecutor(max_workers=len(machines)) as ex:
+        results = list(ex.map(take, machines))
+    taken = set()
+    for machine, ok, last in results:
+        if ok:
+            taken.add(machine)
+            held_locks.append(machine)
+        else:
+            print(f"note: {machine} skipped (its dispatch lock was not taken: {last[0]})", file=sys.stderr)
+    return [ws for ws in slots if ws.label in taken]
+
+def release_locks():
+    fleetest = os.path.join(repo, ".build", "debug", "fleetest")
+    for machine in held_locks:
+        r = sh([fleetest, "remote", "lock", machine, "--holder-pid", str(os.getpid()), "--release"])
+        if r.returncode != 0 or not r.stdout.strip().startswith("released"):
+            print(f"note: {machine}: the dispatch lock was not released ({(r.stdout + r.stderr).strip()[:200]})", file=sys.stderr)
+
+atexit.register(release_locks)
+for _sig in (signal.SIGTERM, signal.SIGHUP):
+    signal.signal(_sig, lambda signum, frame: sys.exit(128 + signum))
 
 # **同じ worktree を2本で触らない**(変異の同期・--purge の削除が、走っている swift test の足元を消す)
 os.makedirs(root, exist_ok=True)

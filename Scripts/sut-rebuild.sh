@@ -85,3 +85,18 @@ record_sdk() {
   stamp="$(sut_sdk_stamp "$1")"
   [ -z "$stamp" ] || printf '%s\n' "$stamp" > "$1.sdk"
 }
+
+# SUT のビルドは重い処理なので、この機械の dispatch.lock を握って撃つ(DR-280。1マシンで重い処理は1本 = DR-97)。
+#   sut_build_lock     # ビルドの直前に呼ぶ(作り直しが要らない回は取らない)。取れなければ待たずに止める(run も同じく断られる)
+#   sut_build_unlock   # run の直前(run は自分で取る)と終了時に呼ぶ。握っていなければ何もしない
+# 持ち主はスクリプトのプロセス($$。サブシェルでも同じ)。同じ持ち主の取り直しは CLI が「すでに握っている」で通す。
+# 親が握っている印(FT_DISPATCH_LOCK_HELD=local = regress.py の段1)があれば CLI が何もしない。呼び手は FLEETEST を先に定義しておく
+sut_build_lock() {
+  if ! "$FLEETEST" remote lock local --holder-pid $$; then
+    echo "❌ この機械の dispatch.lock を取れないので SUT をビルドしません(他の run が終わってからやり直してください)" >&2
+    exit 1
+  fi
+}
+sut_build_unlock() {
+  "$FLEETEST" remote lock local --holder-pid $$ --release >/dev/null 2>&1 || true
+}

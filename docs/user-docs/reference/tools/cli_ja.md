@@ -163,6 +163,7 @@ MCP の `ft_*` ツール([MCP サーバー](./mcp_server_ja.md))と同じ操作�
 | `remote exec <マシン> -- <引数>` | ランナー機で `fleetest <引数>` を実行し、出力と終了コードを中継する | `--remote-dir`(`--` の前に書く) | 同上 |
 | `remote clean` | ランナー機の残ったブリッジ・Simulator を止め、`--keep-days` より古い結果・レポート等を消す | `--runner`・`--keep-days`・`--dry-run`(消す対象を並べるだけ)・`--ignore-lock`(実行中の run を止める) | 同上 |
 | `remote unlock` | 死んだ dispatch が残したロックを解く(生きている run のロックは `--force` なしでは解かない) | `--runner`・`--force` | 同上 |
+| `remote lock` | run の外で重い処理(ビルド・テスト)を実行するスクリプトが、そのマシンの dispatch.lock を待たずに取る(`--release` で外す) | `<runner>` か `local`・`--holder-pid`・`--release` | 同上 |
 | `remote teardown` | ランナー機のベースディレクトリを削除する(破壊的) | `--remote-dir` | 同上 |
 
 `run` の `--runner`(1 台のランナー機へ送る)・`--fleet`(フリート定義で複数のマシンへ送る)・`--split`・`--broadcast`・

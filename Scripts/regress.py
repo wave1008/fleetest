@@ -410,6 +410,20 @@ def run_logged(cmd, log_path, env):
         return subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env).returncode
 
 
+def lock_args(machine, host):
+    return [FLEETEST, "remote", "lock", "local" if host is None else machine, "--holder-pid", str(os.getpid())]
+
+
+def machine_lock(machine, host):
+    """段1の間その機械の dispatch.lock をこのプロセスで握る(1マシンで重い処理は1本 = DR-97・DR-280)。取れなければ理由(待たない =
+    他の run・ビルドが使っている機械で回帰を重ねない)。None = 取れた"""
+    out = subprocess.run(lock_args(machine, host), cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if out.returncode == 0:
+        return None
+    text = (out.stdout.strip() or out.stderr.strip()).splitlines()
+    return f"dispatch.lock を取れません({text[-1] if text else f'exit {out.returncode}'})"
+
+
 def prebuild_all(fleet, suites, suts, run_dir, env):
     """全マシンで SUT の鮮度確認とビルド(マシン間もマシンの中のスイートも並列)。失敗したマシンの名前を返す。
     スイートの SUT は別のフォルダで成果物もその中。機械で共有するもの(クラッシュダイアログ = 保持者を数える・Flutter の SDK・
@@ -418,8 +432,9 @@ def prebuild_all(fleet, suites, suts, run_dir, env):
 
     def prebuild_suite(machine, host, suite, codes):
         script = SUITES[suite][0]
-        # 成果物は iOS のモードに依らない(同じ .app)ので、モードは渡さない
-        args = [f"Scripts/{script}", "--build-only"] + [f"--{s}" for s in suts] + (["--local"] if suite == "e2e" else [])
+        # 成果物は iOS のモードに依らない(同じ .app)ので、モードは渡さない。
+        # FT_DISPATCH_LOCK_HELD=local = その機械のロックはこの親が握っている印(スクリプトの sut_build_lock は取りも外しもしない。DR-280)
+        args = ["env", "FT_DISPATCH_LOCK_HELD=local", f"Scripts/{script}", "--build-only"] + [f"--{s}" for s in suts] + (["--local"] if suite == "e2e" else [])
         try:
             codes[suite] = run_logged(command(host, args), os.path.join(run_dir, f"build-{suite}@{machine}.log"), env)
         except OSError as e:
@@ -428,6 +443,20 @@ def prebuild_all(fleet, suites, suts, run_dir, env):
             codes[suite] = 1
 
     def prebuild(machine, host):
+        lock = machine_lock(machine, host)
+        if lock is not None:
+            failed[machine] = lock
+            return
+        try:
+            prebuild_machine(machine, host)
+        finally:
+            # 外し損ねると段2の自分の run がその機械で断られる(持ち主 = この生きているプロセス = 回収されない)ので黙らない
+            out = subprocess.run(lock_args(machine, host) + ["--release"], cwd=ROOT, capture_output=True, text=True,
+                                 stdin=subprocess.DEVNULL)
+            if out.returncode != 0 or not out.stdout.strip().startswith("released"):
+                print(f"   ⚠️ {machine}: 段1の dispatch.lock を外せませんでした({(out.stdout + out.stderr).strip()[-200:]})")
+
+    def prebuild_machine(machine, host):
         codes = {}
         workers = [threading.Thread(target=prebuild_suite, args=(machine, host, s, codes)) for s in suites]
         for t in workers:

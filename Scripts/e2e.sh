@@ -153,8 +153,8 @@ resume_monitor() {
 . "$ROOT/Scripts/crash-dialog.sh"
 # shellcheck source=job.sh
 . "$ROOT/Scripts/job.sh"
-trap 'resume_monitor; crash_dialog_restore; job_end' EXIT
-trap 'resume_monitor; crash_dialog_restore; job_end; exit 130' INT TERM HUP
+trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; resume_monitor; crash_dialog_restore; job_end' EXIT
+trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; resume_monitor; crash_dialog_restore; job_end; exit 130' INT TERM HUP
 crash_dialog_suppress
 if [ "$PERFORMANCE" = 1 ]; then
   "$FLEETEST" monitor pause --for 60
@@ -289,6 +289,7 @@ if [ "$ALIGN" = 1 ]; then align_runners; fi
 
 run_profile() {  # $1 = プロジェクト名, $2 = プロファイル名
   if [ "$BUILD_ONLY" = 1 ]; then return 0; fi
+  sut_build_unlock  # run は自分で dispatch.lock を取る(sut-rebuild.sh)
   echo ""
   echo "═══ $1 / $2 ═══"
   RAN_PROFILES="$RAN_PROFILES$1 $2
@@ -371,6 +372,7 @@ run_profile() {  # $1 = プロジェクト名, $2 = プロファイル名
 run_inapp_witness() {  # $1 = プロジェクト名, $2 = シナリオ ID
   if [ "$BUILD_ONLY" = 1 ]; then return 0; fi
   [ "$IOS_PROFILE" = "ios-inapp-boost" ] || return 0
+  sut_build_unlock  # run は自分で dispatch.lock を取る(sut-rebuild.sh)
   echo ""
   echo "═══ $1 / ios-inapp-boost(in-app の証人: $2)═══"
   local runner_flag=""
@@ -404,7 +406,7 @@ for sut in $SUTS; do
     cmp)
       APP="$ROOT/E2EAppCMP"
       if [ "$RUN_IOS" = 1 ] && needs_rebuild "$APP/dist/ios-simulator/FTE2E.app" "$APP/composeApp/src" "$APP/iosApp" "$APP/gradle/libs.versions.toml" "$APP/composeApp/build.gradle.kts" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
-        echo "→ SUT cmp(iOS)を再ビルドします..."; "$APP/scripts/build-ios.sh"
+        echo "→ SUT cmp(iOS)を再ビルドします..."; sut_build_lock && "$APP/scripts/build-ios.sh"
         record_sdk "$APP/dist/ios-simulator/FTE2E.app"
       fi
       # 実機用も揃える(ios-native と同じ扱い: 実機用を一度も作っていない機械では作らない = 署名の Team ID が要る。
@@ -412,14 +414,14 @@ for sut in $SUTS; do
       if [ "$RUN_IOS" = 1 ] && [ -e "$APP/dist/ios-device/FTE2E.app" ] \
           && needs_rebuild "$APP/dist/ios-device/FTE2E.app" "$APP/composeApp/src" "$APP/iosApp/iosApp" "$APP/gradle/libs.versions.toml" "$APP/composeApp/build.gradle.kts" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
         echo "→ SUT cmp(iOS 実機用)を再ビルドします..."
-        if "$APP/scripts/build-ios-device.sh"; then
+        if sut_build_lock && "$APP/scripts/build-ios-device.sh"; then
           record_sdk "$APP/dist/ios-device/FTE2E.app"
         else
           echo "⚠️ 実機用の再ビルドに失敗しました(E2EAppCMP/scripts/build-ios-device.sh)。実機では古いアプリのまま走ります"
         fi
       fi
       if [ "$RUN_ANDROID" = 1 ] && needs_rebuild "$APP/dist/android/ft-e2e-debug.apk" "$APP/composeApp/src" "$APP/gradle/libs.versions.toml" "$APP/composeApp/build.gradle.kts" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
-        echo "→ SUT cmp(Android)を再ビルドします..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT cmp(Android)を再ビルドします..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-debug.apk"
       fi
       [ "$RUN_IOS" = 1 ] && run_profile E2E-CMP "$IOS_PROFILE"
@@ -430,7 +432,7 @@ for sut in $SUTS; do
       [ "$RUN_IOS" = 1 ] || continue
       APP="$ROOT/E2EAppIOS"
       if needs_rebuild "$APP/dist/ios-simulator/FTE2EIOS.app" "$APP/Sources" "$APP/FTE2EIOS.xcodeproj/project.xcproj"; then
-        echo "→ SUT ios-native を再ビルドします..."; "$APP/scripts/build-ios.sh"
+        echo "→ SUT ios-native を再ビルドします..."; sut_build_lock && "$APP/scripts/build-ios.sh"
         record_sdk "$APP/dist/ios-simulator/FTE2EIOS.app"
       fi
       # **実機用の成果物も揃える**(実機プロファイル ios-iphonese3 / ios-iphone13 が使う。このスイートは
@@ -439,7 +441,7 @@ for sut in $SUTS; do
       # 機械では作らない(署名の Team ID が要る)。失敗は警告だけでスイートの合否は変えない
       if [ -e "$APP/dist/ios-device/FTE2EIOS.app" ] && needs_rebuild "$APP/dist/ios-device/FTE2EIOS.app" "$APP/Sources" "$APP/FTE2EIOS.xcodeproj/project.xcproj"; then
         echo "→ SUT ios-native(実機用)を再ビルドします..."
-        if "$APP/scripts/build-ios-device.sh"; then
+        if sut_build_lock && "$APP/scripts/build-ios-device.sh"; then
           record_sdk "$APP/dist/ios-device/FTE2EIOS.app"
         else
           echo "⚠️ 実機用の再ビルドに失敗しました(E2EAppIOS/scripts/build-ios-device.sh)。実機プロファイルは古いアプリのまま走ります"
@@ -451,7 +453,7 @@ for sut in $SUTS; do
       [ "$RUN_ANDROID" = 1 ] || continue
       APP="$ROOT/E2EAppAndroid"
       if needs_rebuild "$APP/dist/android/ft-e2e-android-debug.apk" "$APP/app/src" "$APP/app/build.gradle.kts" "$APP/gradle/libs.versions.toml" "$APP/gradle/wrapper/gradle-wrapper.properties" "$APP/settings.gradle.kts" "$APP/build.gradle.kts"; then
-        echo "→ SUT android-native を再ビルドします..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT android-native を再ビルドします..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-android-debug.apk"
       fi
       run_profile E2E-Android android
@@ -459,11 +461,11 @@ for sut in $SUTS; do
     flutter)
       APP="$ROOT/E2EAppFlutter"
       if [ "$RUN_IOS" = 1 ] && needs_rebuild "$APP/dist/ios-simulator/FTE2EFlutter.app" "$APP/lib" "$APP/ios/Runner" "$APP/pubspec.yaml" "$APP/pubspec.lock"; then
-        echo "→ SUT flutter(iOS)を再ビルドします..."; "$APP/scripts/build-ios.sh"
+        echo "→ SUT flutter(iOS)を再ビルドします..."; sut_build_lock && "$APP/scripts/build-ios.sh"
         record_sdk "$APP/dist/ios-simulator/FTE2EFlutter.app"
       fi
       if [ "$RUN_ANDROID" = 1 ] && needs_rebuild "$APP/dist/android/ft-e2e-flutter-debug.apk" "$APP/lib" "$APP/android/app" "$APP/pubspec.yaml" "$APP/pubspec.lock" "$APP/android/settings.gradle.kts" "$APP/android/build.gradle.kts" "$APP/android/gradle/wrapper/gradle-wrapper.properties"; then
-        echo "→ SUT flutter(Android)を再ビルドします..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT flutter(Android)を再ビルドします..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-flutter-debug.apk"
       fi
       [ "$RUN_IOS" = 1 ] && run_profile E2E-Flutter "$IOS_PROFILE"
@@ -473,11 +475,11 @@ for sut in $SUTS; do
       APP="$ROOT/E2EAppRN"
       # 監視対象に android/app や ios/ を丸ごと入れない(ビルド出力・Pods が混ざり毎回再ビルドになる)
       if [ "$RUN_IOS" = 1 ] && needs_rebuild "$APP/dist/ios-simulator/FTE2ERN.app" "$APP/src" "$APP/App.tsx" "$APP/index.js" "$APP/ios/FTE2ERN" "$APP/package.json" "$APP/package-lock.json" "$APP/ios/Podfile.lock"; then
-        echo "→ SUT rn(iOS)を再ビルドします..."; "$APP/scripts/build-ios.sh"
+        echo "→ SUT rn(iOS)を再ビルドします..."; sut_build_lock && "$APP/scripts/build-ios.sh"
         record_sdk "$APP/dist/ios-simulator/FTE2ERN.app"
       fi
       if [ "$RUN_ANDROID" = 1 ] && needs_rebuild "$APP/dist/android/ft-e2e-rn-release.apk" "$APP/src" "$APP/App.tsx" "$APP/index.js" "$APP/android/app/src" "$APP/package.json" "$APP/package-lock.json" "$APP/android/app/build.gradle" "$APP/android/build.gradle" "$APP/android/settings.gradle" "$APP/android/gradle/wrapper/gradle-wrapper.properties"; then
-        echo "→ SUT rn(Android)を再ビルドします..."; "$APP/scripts/build-android.sh"
+        echo "→ SUT rn(Android)を再ビルドします..."; sut_build_lock && "$APP/scripts/build-android.sh"
         record_sdk "$APP/dist/android/ft-e2e-rn-release.apk"
       fi
       [ "$RUN_IOS" = 1 ] && run_profile E2E-RN "$IOS_PROFILE"

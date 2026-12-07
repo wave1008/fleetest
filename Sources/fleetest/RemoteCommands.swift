@@ -23,7 +23,7 @@ struct RemoteCommand: AsyncParsableCommand {
         commandName: "remote",
         abstract: "Fleet operations for --runner dispatch: provision, diagnose, clean up and query remote runners "
             + "(docs/user-docs/fleet/remote_runners.md)",
-        subcommands: [Status.self, Clean.self, Unlock.self, Setup.self, Teardown.self, Align.self, Exec.self, Machines.self])
+        subcommands: [Status.self, Clean.self, Unlock.self, Lock.self, Setup.self, Teardown.self, Align.self, Exec.self, Machines.self])
 
     // MARK: - status
 
