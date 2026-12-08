@@ -143,4 +143,56 @@ final class StepActionCoverageTests: XCTestCase {
         XCTAssertNil(StepExecutor.keyboardScrollContainer(in: onlyHidden, vertical: true),
                      "キーボードの下に丸ごと隠れた容器は採らない(払う始点が置けない)")
     }
+
+    /// 横向きで secure の欄に焦点があるときの自動入力バー(`SystemInputAssistantView` の中の scrollable `CenterPageView`)を、
+    /// 枠なしの探索の容器にしない(E2E-RN の iOS・874x402 の実測の枠。キーボードが画面の半分を超えて viewport が画面全体に戻り、
+    /// 中心 (437,201) がバーに入って高さ 44 の容器を払い・量っていた = キーボードを閉じる手順の条件が外れた)
+    func testKeyboardAutofillBarIsNotTheScrollContainer() {
+        let screenRect = FTRect(x: 0, y: 0, width: 874, height: 402)
+        func el(_ ref: Int, _ id: String?, _ frame: FTRect, type: String, depth: Int, scrollable: Bool? = nil) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: frame, depth: depth, scrollable: scrollable)
+        }
+        let elements = [
+            el(1, "btn_input_submit", FTRect(x: 78, y: 297, width: 62, height: 48), type: "button", depth: 1),
+            el(2, "inputView", FTRect(x: 75, y: 178, width: 724, height: 224), type: "other", depth: 1),
+            el(3, "SystemInputAssistantView", FTRect(x: 75, y: 178, width: 724, height: 44), type: "other", depth: 2),
+            el(4, "CenterPageView", FTRect(x: 75, y: 178, width: 724, height: 44), type: "scrollView", depth: 3, scrollable: true),
+            el(5, nil, FTRect(x: 105, y: 178, width: 664, height: 44), type: "button", depth: 4),
+        ]
+        let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: elements,
+                                        truncatedCount: 0, keyboardShown: true,
+                                        keyboardFrame: FTRect(x: 75, y: 222, width: 724, height: 180))
+        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: snapshot, vertical: true))
+        XCTAssertNil(ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: true))
+        XCTAssertNil(DeclaredScrollEdge.scrollContainerElement(step: FlowStep(action: "tap", locator: FlowLocator(id: "btn_input_submit")),
+                                                               in: snapshot, vertical: true))
+    }
+
+    /// 横向きでキーボードが中心線をまたぐ(viewport が画面全体に戻る)とき、キーボードの下に丸ごと隠れた scrollable(焦点の外の複数行の欄)を
+    /// 「見えている」と数えて容器にしない(E2E-RN の iOS・in-app の木の実測の枠。採ると、キーボードが容器の下部を覆わない形に読んで
+    /// 閉じてやり直す手順が外れ、探索は2本払って赤になった)。キーボードの上に一部が見えている容器は従来どおり採る
+    func testKeyboardScrollContainerIgnoresAScrollableHiddenUnderAKeyboardCrossingTheCentre() {
+        let screenRect = FTRect(x: 0, y: 0, width: 874, height: 402)
+        let keyboard = FTRect(x: 0, y: 178, width: 874, height: 224)
+        let multiline = ElementInfo(ref: 20, type: "textView", identifier: "field_multiline", label: nil, value: nil,
+                                    placeholder: nil, enabled: true,
+                                    frame: FTRect(x: 79, y: 379, width: 716, height: 64), depth: 3, scrollable: true)
+        let hiddenOnly = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [multiline],
+                                          truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
+        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: hiddenOnly, vertical: true))
+        let list = ElementInfo(ref: 1, type: "scrollView", identifier: "list", label: nil, value: nil,
+                               placeholder: nil, enabled: true,
+                               frame: FTRect(x: 0, y: 120, width: 874, height: 282), depth: 2, scrollable: true)
+        let withList = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [list, multiline],
+                                        truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
+        XCTAssertEqual(StepExecutor.keyboardScrollContainer(in: withList, vertical: true)?.identifier, "list")
+        // 中心 (437,201) を含んでも、丸ごとキーボードの下なら採らない(中心の規則にも見えている面積の条件が要る)
+        let centredHidden = ElementInfo(ref: 2, type: "scrollView", identifier: "under", label: nil, value: nil,
+                                        placeholder: nil, enabled: true,
+                                        frame: FTRect(x: 100, y: 180, width: 600, height: 220), depth: 2, scrollable: true)
+        let centredOnly = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [centredHidden],
+                                           truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
+        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: centredOnly, vertical: true))
+    }
 }

@@ -1,0 +1,44 @@
+{
+  "id": "oi646",
+  "finding": "RN の iOS の横向きで、パスワード欄(secure)に焦点があるとき、キーボードの下の送信への tap(…, scroll: .down)の探索が、キーボードの自動入力バー(CenterPageView・高さ 44)を容器にして払い・量る(XCUITest の木。in-app の木の側 = 隠れた複数行の欄を容器にする形は DSL の inapp-boost で確かめる)",
+  "platform": "ios",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.rn"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2e.rn",
+        "steps": "rotateTo .portrait; tap '#nav_input' waitSeconds: 10; rotateTo .landscape; type '#field_single' 'b1'; hideKeyboard; type '#field_password' 'p1'"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "パスワード欄に焦点・探索つきの tap(XCUITest の木)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_input_submit' scroll: .down"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyOnly": true,
+      "replyReject": [
+        "of 44"
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しの無い版(06dc726c1 で起こした MCP)で 1/1 赤(応答の探索の記録に「moved ? of 44」= 自動入力バーで量った)を確かめた(2026-12-08・手元の Simulator 0F558D22)。MCP は XCUITest だけで RN の resign が使えず、このキーボードは外を押しても閉じないので、手は直した後も失敗する(allowErrors)"
+}

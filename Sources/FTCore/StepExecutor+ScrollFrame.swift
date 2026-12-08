@@ -502,27 +502,33 @@ extension StepExecutor {
 
     /// キーボード表示中の枠なし払いの容器。画面全体を容器にすると始点が一覧の外(固定ヘッダ・反転チャットの上の帯)に落ちて
     /// 何も動かない(払いの始点は枠の比で決まる)ので、**キーボードの上に残った領域の中心を含む最大の scrollable**を採る
-    /// (最大 = 入れ子なら外側。ブリッジ既定の全画面払いが外側を動かしていたのと同じ側)。払う軸と違う軸だけを申告する容器は外す。
+    /// (最大 = 入れ子なら外側。ブリッジ既定の全画面払いが外側を動かしていたのと同じ側)。払う軸と違う軸だけを申告する容器と、
+    /// キーボードの外に見えている部分の無い容器(キーボードの部品・その下に丸ごと隠れた欄)は外す。
     /// 無ければ nil = 画面全体のまま
     static func keyboardScrollContainer(in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
-        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
-                                                 in: snapshot.elements, screen: snapshot.screen).frame
-        let viewport = ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: keyboard)
+        let occlusion = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
+                                                  in: snapshot.elements, screen: snapshot.screen)
+        let viewport = ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: occlusion.frame)
         let cx = viewport.centerX, cy = viewport.centerY
         let onAxis = snapshot.elements.filter { element in
             element.scrollable == true
                 && !ScrollActionsAxis.declaresOnlyOtherAxis(element.scrollActions, vertical: vertical)
         }
-        if let centred = onAxis.filter({ $0.frame.containsClosed(x: cx, y: cy) })
+        // 見えている面積 = 画面の中でキーボードの実効矩形(部品を含む)に重ならない部分。viewport と交わらせない: キーボードが中心線を
+        // またぐ(横向き)と viewport は画面全体に戻り、中心がキーボードの部品(自動入力バー)に入る・キーボードの下に丸ごと隠れた欄を
+        // 見えていると数える = 容器の下部を覆わない形に読んで、探索がキーボードを閉じてやり直す手順を外す
+        func visibleArea(_ element: ElementInfo) -> Double {
+            guard let onScreen = ScrollGeometry.intersection(element.frame, snapshot.screen) else { return 0 }
+            let hidden = occlusion.frame.flatMap { ScrollGeometry.intersection(onScreen, $0) }.map { $0.width * $0.height } ?? 0
+            return onScreen.width * onScreen.height - hidden
+        }
+        if let centred = onAxis.filter({ $0.frame.containsClosed(x: cx, y: cy) && visibleArea($0) > 0 })
             .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) {
             return centred
         }
         // 中心を含む容器が無い(一覧が画面の下寄せで、上半分が固定の帯)ときは、キーボードの上に見えている面積が最大の容器。
         // 画面全体へ落とすと、探索が容器の上へはみ出した行を「見えている」と読んで1本も払わずに止まり、払っても始点が一覧の外で動かない
         // (E2E-iOS のキーボードの覆い画面: 一覧 (0,380 402x460)・キーボード上端 573 = 中心 286 を含まない)
-        func visibleArea(_ element: ElementInfo) -> Double {
-            ScrollGeometry.intersection(element.frame, viewport).map { $0.width * $0.height } ?? 0
-        }
         return onAxis.filter { visibleArea($0) > 0 }.max { visibleArea($0) < visibleArea($1) }
     }
 

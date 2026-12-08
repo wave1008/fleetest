@@ -42,9 +42,10 @@ public enum DeclaredScrollEdge {
         // 最小のもの**を採る(「ちょうど1つのときだけ」だと入れ子で常に nil になり、引っ張って更新の一覧で
         // 端の確認の送りが更新を撃っていた)。`edgeContentRegion` と同じ規則
         let screen = snapshot.screen
+        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: screen)
         return snapshot.elements
             .filter { element in
-                element.scrollable == true
+                element.scrollable == true && !keyboard.isKeyboardChrome(element)  // 横向きのキーボードは画面の中心を覆う = 自動入力バーを容器にしない
                     && element.frame.containsClosed(x: screen.centerX, y: screen.centerY)
                     && !(vertical.map { ScrollActionsAxis.declaresOnlyOtherAxis(element.scrollActions, vertical: $0)
                         || element.scrollAxis == ($0 ? "horizontal" : "vertical") } ?? false)  // Android の申告(`scrollAxis`)も見る = 汎用の forward だけの横の RecyclerView

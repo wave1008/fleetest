@@ -19,7 +19,9 @@ public enum ContainerGeometry {
         let axis: Set<String> = vertical ? ["up", "down"] : ["left", "right"]
         let other: Set<String> = vertical ? ["left", "right"] : ["up", "down"]
         var found: [ElementInfo] = []
-        for element in snapshot.elements where element.scrollable == true
+        // キーボードの部品(自動入力バー・予測変換バー)はアプリの容器に数えない(`ScrollFrameCandidates` と同じ除外)
+        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
+        for element in snapshot.elements where element.scrollable == true && !keyboard.isKeyboardChrome(element)
             && element.frame.width > 0 && element.frame.height > 0 {
             if let actions = element.scrollActions {
                 let set = Set(actions)

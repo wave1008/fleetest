@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 36 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-618・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-640・OI-641・OI-643・OI-646・OI-648・OI-649・OI-660・OI-661・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 37 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-618・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-640・OI-641・OI-643・OI-648・OI-649・OI-660・OI-661・OI-663・OI-665・OI-666 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -519,18 +519,31 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 観測済み(trace) — 対象が木に無いので容器が決まらず(`container: none`)、既定の払い(画面の真ん中)を撃った。横では真ん中が一覧の外に落ちる。なぜ申告のある `other scroll` を選ばなかったか(同じ一覧の中の textView の scroll 申告と競合した等)は材料不足
 - 直し方: 原因を測る — 「画面に1つだけの領域の中を払い直す」救済(OI-435 の形)と MCP の `ft_scroll_to` の容器の決め方を、この木で突き合わせる。直すなら申告のある縦の一覧の中を払い、少なくとも「一覧の外を払った」ことを言い、maxSwipes・.up の案内を出さない
 
-### OI-646 RN の iOS で、パスワード欄(secure)に焦点があるとき、キーボードの下の送信への `tap(…, scroll: .down)` はキーボードを閉じずに赤(素の tap・単一行の欄に焦点の形は閉じて押せる)・失敗文は複数行の欄を scrollFrame に勧める
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
+### OI-666 横向きでキーボードが画面の中心線をまたぐと `ScrollGeometry.viewport` が画面全体に戻り、「キーボードの上に見えている範囲」として使う呼び手がキーボードの下を見えていると数える(未再現の同型)
+- 状態: 推測
+- 確認: 06dc726c1 + 未コミットの直し(2026-12-08)
 - 属性: 要測定
-- 運用: 回避可 — 素の `tap("#btn_input_submit")` は押せる(2/2)
-- 優先度: 中 — 誤った赤・従えない対処文
-- 費用: 重 — 見込み・不確か: 探索の経路で secure の焦点のときだけ閉じる手順が走らない理由が未観測
+- 運用: 要注意 — 再現していない。起きれば、払いの始点・終点がキーボードの上に乗る(キーが打たれる)か、キーボードの下の行を「見えている」で止める形
+- 優先度: 中 — 失敗の形が沈黙(誤った成功・意図しない打鍵)になりうる
+- 費用: 軽 — 見込み: 横向きの背の高いキーボード(RN の secure の欄・E2E の入力画面)で下の呼び手を1本ずつ通す手順を作り、通った点がキーボードの上かを測る
 
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 ilocal2 F4
-- 観測: -05・E2E-RN の iOS・テキスト入力画面・横向き(874x402・キーボード (0,178 874x224))・3/3: `type("#field_single", "bN")` → `type("#field_password", "pN")`(注記「closed the keyboard by resigning the focused React Native text input」)→ `keyboardIsShown()` ✅ → `tap("#btn_input_submit", scroll: .down)` ❌ `element not found after 2 scroll(s) (nothing moved at all …): id=btn_input_submit: the soft keyboard covers (0,178 874x224) [search: round 0: (78,297 62x48) under the soft keyboard; …] — the app's XCUITest tree has #btn_input_submit at (109, 321), but XCTest does not report it hittable there, so it was not pressed` + `Pass scrollFrame or close the keyboard.` / `… consider wrapping the step in withScrollDown(scrollFrame: "#field_multiline") { }`。対照: 素の tap は「closed the keyboard by resigning the focused React Native text input (no Enter sent) — the target was under it」で押せる(2/2)。焦点が単一行の欄のときの `tap(…, scroll: .down)` は「nothing moved while the soft keyboard covered the scroll area, so the search closed the keyboard by resigning …」で押せる(2/2)。#field_multiline は複数行の入力欄で、対象はその中に無い
-- 原因の観測: 材料不足 — 素の tap と探索で閉じる経路が別(注記の文言が違う)ことは観測済み。探索の経路で secure の欄の焦点のときだけ閉じる手順が走らない理由は見ていない
-- 直し方: 原因を測る — 探索の「キーボードを閉じて探し直す」の発火条件を、secure の欄と単一行の欄の焦点で突き合わせる。失敗文は入力欄を scrollFrame の候補に挙げない
+出典: RN の iOS の横向き・secure の欄の焦点で探索がキーボードを閉じなかった件の直し(`keyboardScrollContainer` の見えている面積をキーボードの実効矩形との重なりを引いて量る)の同型の掃討(2026-12-08)
+- 観測: 掃討で挙がった呼び手 —— `StepExecutor.visibleDragArea`(slowDrag の枠)・探索の「キーボードの下は見えていない」の差し引き(`StepExecutor+ScrollSearch.swift` の `unclipped`)・横の寄せ(`bringIntoView` の screen)・`TreeCoverage` の3箇所・`StepExecutor+ScrollFrame.swift` の払いの枠。`viewport` の画面全体への戻りは全画面の IME を想定した意図した縮退で、横向きの iPhone(画面高 402pt にキーボード 224pt)も同じ分岐に入る
+- 原因の観測: 材料不足 — 幾何の上では入ることをコードで読んだだけで、どの呼び手もデバイスで誤った形を観測していない(元の探索の失敗は `keyboardScrollContainer` の経路で、直した)
+- 直し方: 原因を測る — 呼び手ごとに横向きのデバイスで通し、誤りが出た呼び手だけ「画面 − キーボードの実効矩形」で量る形へ寄せる(`viewport` 自体の縮退は変えない = 全画面の IME の払いが縮む)
+
+### OI-665 Flutter の iOS(inapp-boost)で、値の入った複数行の欄がキーボードの下に半分隠れているときの `clearInput` を in-app ブリッジが消し切れず、XCUITest が代わりに消す(結果は正しい)
+- 状態: 再現済み
+- 確認: 06dc726c1(2026-12-08)
+- 属性: 要測定
+- 運用: 合否に響かない — XCUITest が焦点の欄を消して緑(前の欄は無傷)。注記に「fell back to XCUITest」が付くだけ
+- 優先度: 低 — 合否・前の欄に響かない。往復が1本増える
+- 費用: 軽 — 見込み: in-app の 409 / 消え残りのどちらで回ったかと、焦点の着地の判定(`FocusLanding.landed`)の入力を測る
+
+出典: 06dc726c1(Flutter の iOS の複数行の欄の焦点をブリッジに任せる直し)のデバイス確認(2026-12-08・手元の iPhone 18 Pro(iOS 27.2)-03・E2E-Flutter のテキスト入力画面・縦)
+- 観測(1/1): `type("#field_multiline", "e2")` → `type("#field_single", "m")` → `clearInput("#field_multiline")`(欄の下半分がキーボードの下)→ ✅・echo `multiline=`・`single=m`。注記は「the tree marks no field as focused, so the bridge taps the target's visible part … / fell back to XCUITest」。空の欄への type・値の入った欄への追記(同じ画面・同じ経路)は回らずに in-app で通った
+- 原因の観測: 材料不足 — in-app が 409(焦点の着地を確かめられなかった)を返したのか、200 の後に消え残りを読んで回したのかは結果 JSON に残っていない。前者なら、値の入った Flutter の欄は木の枠が実際の箱より下にずれ受け口(1x1)が枠の外に来る形(`FocusLanding.priorTapLanded` の doc の実測)が候補
+- 直し方: 原因を測る — 回った理由(409 か消え残りか)を注記か trace に残し、409 ならその時の受け口と欄の枠を診断から読む
 
 ### OI-648 実機 Pixel 3a の横向き(CMP)で、type の直後の `clearInput("#field_single")` が約3割で「the Android bridge refused to clear … (HTTP 409)」の赤になるが、欄は実際には空になっている
 - 状態: 再現済み
