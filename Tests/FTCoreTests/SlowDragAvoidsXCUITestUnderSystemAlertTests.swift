@@ -80,7 +80,7 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         XCTAssertEqual(xcuitest.drags, 0)
     }
 
-    // MARK: 押せる要素の脇の断り(OI-631)
+    // MARK: 押せる要素の脇の断り(再生ケース oi631)
 
     private func button(_ ref: Int, x: Double, y: Double, h: Double) -> ElementInfo {
         ElementInfo(ref: ref, type: "button", identifier: "b\(ref)", label: "b\(ref)", value: nil, placeholder: nil,
@@ -160,7 +160,7 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         XCTAssertLessThan(chain.lowerBound, read.lowerBound)
     }
 
-    /// 断るのは中身が動いていない探索だけ: 動いた探索(高さの揃わないグリッド等)で脇を理由に止めると、動いている探索が赤になった(OI-631 の観測は動かない形)
+    /// 断るのは中身が動いていない探索だけ: 動いた探索(高さの揃わないグリッド等)で脇を理由に止めると、動いている探索が赤になった(再生ケース oi631 の観測は動かない形)
     func testRefusalIsOnlyForSearchesWhoseContentNeverMoved() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
@@ -168,7 +168,7 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         XCTAssertFalse(source.contains("refusingStartBesidePressables: true"), "固定の true で断らない")
     }
 
-    /// 前の縁の寄せの slowDrag にも押せる要素の避けと断りを渡し、断ったら撃たない(OI-631)
+    /// 前の縁の寄せの slowDrag にも押せる要素の避けと断りを渡し、断ったら撃たない(再生ケース oi631)
     func testLeadingEdgeNudgeAvoidsAndRefusesBesidePressables() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)

@@ -110,7 +110,7 @@ extension StepExecutor {
                 chosen = again
             }
         }
-        // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。OI-631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは中身が動いていない探索だけ(呼び手が `!contentEverMoved` を渡す): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
+        // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。再生ケース oi631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは中身が動いていない探索だけ(呼び手が `!contentEverMoved` を渡す): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
         if refusingStartBesidePressables, chosen.besidePressable {
             slowDragRefusedBesidePressables = true
             return false

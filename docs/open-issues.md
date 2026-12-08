@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 37 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-618・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-640・OI-641・OI-643・OI-648・OI-649・OI-660・OI-661・OI-663・OI-665・OI-666 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 36 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-618・OI-622・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-649・OI-660・OI-661・OI-663・OI-665・OI-666 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -44,24 +44,6 @@
 (いまは無い)
 
 ## 要測定
-
-### OI-631 実機 SE3(xcuitest)の横向き・キーボード表示中に `tap(…, scroll: .down)` を撃つと、「容器の中へ寄せる」払い(clip-recovery-drag)が対象や隣のボタンを押す(入力クリアが最大3回押される・送信を押さずに隣のクリアを押して ✅)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 要注意 — 別のボタン・同じボタンの多重の押下(送信・購入なら取り返しがつかない形)。送信の形は後続の検証で赤になる。scroll: を付けない素の tap は寄せずに押す(対照 1/1)
-- 優先度: 高 — 黙って別のボタンを押して ✅・多重の実行
-- 費用: 軽 — 見込み: 残りは SE3 の実機で再生ケースを回すことと、タップのログの読み
-- 直した(2026-12-08): ①中身が動いていない探索では、寄せの払いの始点を押せる要素の上・16pt 以内に置かず、置けなければ寄せも探索の払いも撃たずに止める(`dragStartOffPressables`・`refusedDragStop`。中身が動いた探索で断ると、全面が押せるタイルのグリッドの E2E が赤になった = E2EY-iOS / RN の xcuitest)②寄せの払いの直後の読みで、id の出入りも枠の移動も無いのにラベル・値だけ変わったら、変わった id を言って止める(寄せを重ねず、対象も押さない。`ScrollSearchVerdict.clipRecoveryChangedWithoutMoving`・`clipRecoveryChangedScreenStop`)
-- 残り: ①②は単体テストだけで、SE3 の実機で赤 → 緑を確かめていない(再生ケース `oi631`。手元の Simulator は iPhone 18 Pro だけで同じ配置が無く、12/08 は SE3 がつながっていなかった)③ステップのタップがブリッジのログに出ないまま ✅ を返した理由は読んでいない(①②の後はこの形に届かないが、MCP の応答は「the screen did not change after this tap」と言っていた = 撃ったつもりでいる)
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r1 phys F3・F4
-- 観測: iPhone SE3(実機・iOS 26.6.2)・xcuitest モード(既定の inapp-boost は Wi-Fi だけの実機で断られるため未確認 = DR-287)・E2E-iOS(SwiftUI)のテキスト入力画面・横向き(667x375)・キーボード (0,215 667x160)。`#btn_input_submit` (16,156 313x62)・`#btn_input_clear` (337,156 313x62) の下端 218 がキーボードの上端 215 に掛かる
-  - F3(MCP 5/5・DSL 1/1): `type "#field_single" "cd"` → `tap "#btn_input_clear" scroll: .down` → 「ok (sent 3 drag(s) to bring the element inside its container, but it still sticks out of the container by 4 …) (warning: the screen did not change after this tap — it may have been swallowed …)」→ field_single は empty。DSL の trace: `[clip-recovery-drag] drag 334,181>334,127` → `read r1 … ids -0 +0 text=1`(1本目の寄せの直後に文字が変わった)→ 寄せをさらに2本 → `reason=found contentEverMoved=false`。ブリッジのログでは3本とも「Press (333.5, 182.8) for 0.1 seconds, then drag to (333.5, 128.8) …」、その後に `#btn_input_clear` への Tap の行が無い。対照: 同じ始点・終点の `ft_drag` 1本で "cd" → empty(2/2)
-  - F4(MCP 4/4・DSL 1/1): `type "#field_single" "g1"` → `tap "#btn_input_submit" scroll: .down` → 「ok (sent 3 drag(s) … still sticks out … by 4)」だけ → field_single は empty・`#txt_input_submitted` は `submitted=`(送信されていない)。DSL は `tap` ✅ の後 `textIs("submitted=hk")` が `actual "submitted="`。RN の iOS も「sent 2 drag(s) … by 10」+「warning: … swallowed」で送信されず ok(MCP 1/1)。CMP・Flutter の iOS は「nothing moved」で赤(押さない)
-- 原因の観測: 観測済み(ブリッジのログの払いの座標・単発の ft_drag の対照) — 寄せの払いの始点 (333.5, 182.8) は送信(x 16〜329)と入力クリア(x 337〜650)の間の 8pt の隙間(画面の中央 x)で、中身は動かないので SwiftUI のボタンが払いを押しとして受ける。払いの始点を決めるコードは読んでいない。ステップ自身のタップがログに出ないまま ✅ を返す理由はコードを読んでいない(推測しない)。「飲まれた」の警告は、払いでクリアが済んだ後に撃ったタップの前後を比べた筋書き(推測)
-- 直し方: SE3 をつないで `Scripts/replay.py --udid <SE3> --case oi631` を直しの無い版(HEAD の前の版)と直した版で回し、赤 → 緑を確かめて `redConfirmed` を立てる。③はブリッジのログのタップの行の出し方(ref / 座標)を読んでから決める
-- 検証の所要(2026-12-08): ②の直しと単体テスト 約 30 分(デバイスは SE3 が無く回していない)
 
 ### OI-483 xcuitest モードで、Simulator のキーボードが日本語のかなのとき、`type` が欄に何も入れないまま注記付きの ✅ になる
 - 状態: 再現済み
@@ -569,7 +551,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 phys F3・r3 imax F2
 - 観測: iPhone SE3(実機・iOS 26.6.2)・xcuitest モード・E2E-iOS(SwiftUI)のコントロールタブ・横向き(667x375・一覧 (0,52 667x260))・DSL 4/4(+ ft_batch 1/1): `rotateTo(.landscape)` → `tap("#sw_notify")` → `tap("#radio_c")`(⚠️「re-resolved 2 time(s) with 1 extra swipe(s) — the element was first reported outside its scroll container [rescue: (86,318 44x44) … slow-dragged (jump 183) … -> (86,163 44x44)]」)→ `select("#txt_sw_notify").textIs("notify=on")` ❌「element not found: id=txt_sw_notify」(2行目なし)。失敗時の木の先頭は `同意する (16,-9)`・`#cb_agree (88,-21)` で、`#sw_notify` / `#txt_sw_notify` は一覧の上へ送り出されて木に無い。`#radio_c` は容器の下端 (314) から 48pt はみ出しただけ
 - 原因の観測: 観測済み(実行ログの rescue の注記と失敗時の木)— 寄せは 155pt 送った。寄せの量の決め方・失敗文に前のステップの払いを添えない理由はコードを読んでいない
-- 直し方: 原因を測る — 寄せの量(jump)の決め方を読み、対象を窓に入れるのに要る量に留められるかを見る。失敗文には前のステップでツールが容器を送ったこと(と scroll: .up)を添える。OI-631 と同じ寄せの払いの系統
+- 直し方: 原因を測る — 寄せの量(jump)の決め方を読み、対象を窓に入れるのに要る量に留められるかを見る。失敗文には前のステップでツールが容器を送ったこと(と scroll: .up)を添える
 - 追記(2026-12-08・探索 r3 imax F2): Simulator・inapp-boost・キーボードなしの既定の経路でも同じ型(M1Max の iPhone 18 Pro(iOS 27.2)-01・E2E-iOS のセレクタ画面・横向き(874x402)・6/6)。`launchApp(url: "fte2eios://screen/selector")` → `rotateTo(.landscape)` → `tap("#btn_item_3")` ✅ ⚠️「re-resolved 2 time(s) with 1 extra swipe(s) — … [rescue: (78,322 56x38) in (0,94 874x226): slow-dragged (jump 157) within (0,94 874x226) -> (78,191 56x38)]」→ `select("#txt_selector_result")` は「skipped: element not found; select returned an empty element」・`textIs` は「element not found: id=txt_selector_result」だけで ❌。対象のはみ出しは 322+38-320 = 40pt なのに 131pt 送り、寄せの前に (78,110) に居た `#txt_selector_result` が木から落ちた。tap の後に縦へ戻して `select(…, scroll: .up)` は 2/2 で ✅(押す自体は効いている)。対照: `tap("#btn_item_3", scroll: .down)`・`scrollTo` → `tap` は寄せの注記なしで押せて、続く失敗文は「the element's centre is outside the scroll container … bring it into view with scrollTo」と案内する(要素が木に残る)。非同期の画面の `tap("#btn_async_reset")` は jump 195・はみ出し 90pt に 106pt の移動(送りすぎはわずか)。横向きのこの画面は結果表示と項目3が容器に同時に収まらない(SUT の配置)ので赤そのものは正しい。jump が 157 になる理由は材料不足
 - 直し(2026-12-08・未コミット): 原因はコード — 寄せの量 `StepExecutor.recoveryJump` は「容器の 40% 位置へ着地させる量」で、縁の外へ 2pt 出ただけの対象にも遠い残像と同じ量(157)を送っていた。縁のすぐ外(隙間が対象の高さ未満)で容器に収まる対象は、縁をまたぐ形と同じ最小量(`straddleJump`)にした(`TapTargetGeometry.nearEdgeJump`)。**残り**: 次の検証の失敗文に前のステップの寄せ(と scroll: .up)を添える口は無い(寄せの足跡はステップの中だけ)。SUT の配置で結果表示と項目3が同時に収まらない画面の赤は正しい
 

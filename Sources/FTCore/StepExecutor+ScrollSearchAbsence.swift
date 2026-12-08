@@ -230,7 +230,7 @@ extension StepExecutor {
             + " — no scroll was sent (a swipe there can pull down a shade or move another app's screen). Bring \(started.launched) back with launch, then search again"
     }
 
-    /// 寄せのドラッグを押せる要素の脇で断った探索の止め(OI-631。払いも始点を確かめないので撃たない)。1行目が事実・次の行が対処(DR-283)
+    /// 寄せのドラッグを押せる要素の脇で断った探索の止め(再生ケース oi631。払いも始点を確かめないので撃たない)。1行目が事実・次の行が対処(DR-283)
     func refusedDragStop(step: FlowStep, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult {
         var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
         stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — it is only partly inside its scrolling container,"
@@ -239,7 +239,7 @@ extension StepExecutor {
         return stopped
     }
 
-    /// 寄せの払いの直後の読みで中身が動かず文字だけ変わっていたら探索の止め(OI-631。払いが押しとして届いたかもしれない = 寄せを重ねず、対象も押さない)。変わっていなければ nil
+    /// 寄せの払いの直後の読みで中身が動かず文字だけ変わっていたら探索の止め(再生ケース oi631。払いが押しとして届いたかもしれない = 寄せを重ねず、対象も押さない)。変わっていなければ nil
     func clipRecoveryChangedScreenStop(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse,
                                        viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
         let changed = ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(previous: before.elements, now: after.elements)

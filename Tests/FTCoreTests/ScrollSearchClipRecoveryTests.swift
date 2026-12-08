@@ -130,7 +130,7 @@ final class ScrollSearchClipRecoveryTests: XCTestCase {
                     placeholder: nil, enabled: true, frame: FTRect(x: 16, y: y, width: 370, height: 40), depth: 2)
     }
 
-    /// 寄せの後に中身が動かず文字だけ変わった(払いが押しとして届いた形。OI-631)= 寄せを重ねず、対象も押さずに止める
+    /// 寄せの後に中身が動かず文字だけ変わった(払いが押しとして届いた形。再生ケース oi631)= 寄せを重ねず、対象も押さずに止める
     func testStopsWhenTheClipRecoveryChangedTextWithoutMovingAnything() async throws {
         let before = [list(), field(value: "cd"), row(ref: 2, id: "target", y: 780)]
         let after = [list(), field(value: ""), row(ref: 2, id: "target", y: 780)]

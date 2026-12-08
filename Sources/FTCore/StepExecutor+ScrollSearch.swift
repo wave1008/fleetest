@@ -1347,7 +1347,7 @@ extension StepExecutor {
                         justSentClipRecovery = true
                         continue
                     }
-                    // **押せる要素の脇で断った回は払いへ落とさない**(払いの始点は確かめない = 隣のボタンの押下。OI-631)。見つかったにできなければ下で止める
+                    // **押せる要素の脇で断った回は払いへ落とさない**(払いの始点は確かめない = 隣のボタンの押下。再生ケース oi631)。見つかったにできなければ下で止める
                     if slowDragRefusedBesidePressables {
                         noteSearchTrace(" clip recovery not sent (the drag start would be beside a pressable element)")
                         dragRefusedBesidePressables = true
@@ -1403,7 +1403,7 @@ extension StepExecutor {
                                              avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !contentEverMoved, phase: &phase) {
                         leftInertia = true; nudged = true
                     } else if slowDragRefusedBesidePressables {
-                        // 押せる要素の脇で断った回は撃たない(OI-631)。見つかったにできなければ下で止める
+                        // 押せる要素の脇で断った回は撃たない(再生ケース oi631)。見つかったにできなければ下で止める
                         noteSearchTrace(" leading-edge nudge not sent (the drag start would be beside a pressable element)")
                         dragRefusedBesidePressables = true
                     }

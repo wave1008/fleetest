@@ -1381,7 +1381,7 @@ public final class StepExecutor {
     /// このステップで撃った slowDrag の本数(execute が StepOutcome.slowDrags に載せる)。slowDrag が書く
     var slowDragsThisStep: Int?
     /// 直近の `slowDrag` が、始点が押せる要素の脇(`refusingStartBesidePressables`)で断って false を返したか。slowDrag の呼び出しごとに書き直す。
-    /// 呼び手が「撃てなかった」のうち、別の経路(始点を確かめない払い)へ落としてはいけない断りを見分ける(OI-631)
+    /// 呼び手が「撃てなかった」のうち、別の経路(始点を確かめない払い)へ落としてはいけない断りを見分ける(再生ケース oi631)
     var slowDragRefusedBesidePressables = false
     /// このステップで、スワイプ/座標ドラッグ(`swipeWithFallback` / `dragWithFallback`)が正常に返った = 端末に届いた。
     /// 後続の読み取りが投げた失敗の配達の帰属に使う(`DriverError.afterDeliveredGesture`)。**立つのはこの2入口だけ**

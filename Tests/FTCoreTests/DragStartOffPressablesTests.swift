@@ -40,7 +40,7 @@ final class DragStartOffPressablesTests: XCTestCase {
             fromY: 289.6, x: 437, distance: 54, fingerUp: true, area: tall, elements: [whole]), 289.6)
     }
 
-    // MARK: - OI-631: ボタンどうしの隙間(実機 SE3 横向き・キーボード表示中の送信 / 入力クリア)
+    // MARK: - 再生ケース oi631: ボタンどうしの隙間(実機 SE3 横向き・キーボード表示中の送信 / 入力クリア)
 
     private func button(_ ref: Int, x: Double, y: Double, w: Double = 313, h: Double) -> ElementInfo {
         ElementInfo(ref: ref, type: "button", identifier: "b\(ref)", label: "b\(ref)", value: nil, placeholder: nil,

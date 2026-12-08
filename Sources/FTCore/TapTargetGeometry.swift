@@ -988,7 +988,7 @@ public enum TapTargetGeometry {
     /// **隙間が無ければ元の y**(行が隙間なく並ぶ一覧では今までどおり撃つ。寄せを止めると Compose の bringIntoView で隣の行が反応する)。
     /// 容器ほどの大きさの押せる要素(一覧全体が1つの clickable)は避ける対象にしない(避けると置き場が無くなる)
     /// `reach` = 要素の左右にこの幅を足した範囲も「乗っている」とみなす(横に並んだボタンの隙間の始点は、どちらのボタンの押下にもなる。
-    /// OI-631)。0 = 枠の中だけ
+    /// 再生ケース oi631)。0 = 枠の中だけ
     public static func dragStartOffPressables(fromY: Double, x: Double, distance: Double, fingerUp: Bool,
                                               area: FTRect, elements: [ElementInfo], reach: Double = 0) -> Double {
         let pressables = pressableFrames(x: x, area: area, elements: elements, reach: reach)
