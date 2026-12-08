@@ -25,6 +25,7 @@ final class InAppLauncherBuildTests: XCTestCase {
         try write("Sources/FTCore/TypeReadback.swift")
         try write("Sources/FTCore/UIFrameworkMarkers.swift")
         try write("Sources/FTCore/AXFrameRescale.swift")
+        try write("Sources/FTCore/BackGestureFacts.swift")
     }
 
     override func tearDownWithError() throws {

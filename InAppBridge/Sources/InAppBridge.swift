@@ -174,6 +174,7 @@ final class FTInAppBridge {
             case ("POST", "/terminate"):
                 return .error("/terminate is not supported in-app (the host controls the process)", status: 501)
             case ("POST", "/appstate"): return try handleAppState(req.body)
+            case ("GET", "/backgesture"): return try handleBackGesture()
             default:
                 return .error("not found: \(req.method) \(req.path)", status: 404)
             }
@@ -190,7 +191,7 @@ final class FTInAppBridge {
     /// ホストが前面かを聞いて画面全体の絵で撮る = StepExecutor+JudgmentCapture の appInForeground)、/rotate(端末の向き)、/tapprobe(呼び手が誤りを nil =「答えられない」に畳むので、断ると理由が消える)
     static let refusedWhileInBackground: Set<String> = [
         "/snapshot", "/tap", "/type", "/clear", "/pressEnter", "/hidekeyboard", "/swipe", "/doubletap", "/pinch",
-        "/drag", "/press", "/sliderStep",
+        "/drag", "/press", "/sliderStep", "/backgesture",
     ]
 
     /// 背面に回ったか。didEnterBackground で立て willEnterForeground で落とす(通知は構成子から張る = アプリの UI より先)。
@@ -278,6 +279,55 @@ final class FTInAppBridge {
             let active = UIApplication.shared.applicationState == .active
             return .json(AppStateResponse(foreground: isSelf && active))
         }
+    }
+
+    /// 戻る身振りの事実(BackGestureFactsResponse の doc。判定はホストの FTCore.BackGestureVerdict)。見える窓だけを見る
+    /// (タブの裏のスタックはビューが窓から外れている = 数えない)
+    private func handleBackGesture() throws -> InAppHTTPServer.Response {
+        let facts: BackGestureFactsResponse = try mainSync {
+            guard let window = self.keyWindow() else { throw InAppError(409, "no key window") }
+            let windows = Self.visibleWindows(keyWindow: window)
+            var navs: [UINavigationController] = []
+            var flutter = false
+            let flutterClass: AnyClass? = NSClassFromString("FlutterViewController")
+            func walk(_ vc: UIViewController) {
+                if let flutterClass, vc.isKind(of: flutterClass) { flutter = true }
+                if let nav = vc as? UINavigationController, Self.isShown(nav.viewIfLoaded) { navs.append(nav) }
+                vc.children.forEach(walk)
+                if let presented = vc.presentedViewController, presented.presentingViewController === vc { walk(presented) }
+            }
+            windows.compactMap(\.rootViewController).forEach(walk)
+            var edges: [BackGestureFactsResponse.EdgeRecognizer] = []
+            func scan(_ view: UIView) {
+                guard !view.isHidden else { return }
+                for case let g as UIScreenEdgePanGestureRecognizer in view.gestureRecognizers ?? [] where g.edges.contains(.left) {
+                    let owner = navs.firstIndex { nav in
+                        guard let pop = nav.interactivePopGestureRecognizer else { return false }
+                        if pop === g { return true }
+                        guard let a = pop.delegate, let b = g.delegate else { return false }
+                        return a === b
+                    }
+                    edges.append(.init(enabled: g.isEnabled, stack: owner))
+                }
+                view.subviews.forEach(scan)
+            }
+            windows.forEach(scan)
+            return BackGestureFactsResponse(
+                stacks: navs.map { .init(depth: $0.viewControllers.count, popEnabled: $0.interactivePopGestureRecognizer?.isEnabled ?? false) },
+                leftEdgeRecognizers: edges, flutterSurface: flutter)
+        }
+        return .json(facts)
+    }
+
+    /// 窓に載り、自分も祖先も隠れていない
+    private static func isShown(_ view: UIView?) -> Bool {
+        guard let view, view.window != nil else { return false }
+        var v: UIView? = view
+        while let current = v {
+            if current.isHidden || current.alpha < 0.01 { return false }
+            v = current.superview
+        }
+        return true
     }
 
     private func handleSnapshot(_ req: InAppHTTPServer.Request) throws -> InAppHTTPServer.Response {

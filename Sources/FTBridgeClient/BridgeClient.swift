@@ -236,6 +236,11 @@ public final class BridgeClient: AppDriver, Sendable {
         try await get("/status", timeout: timeout)
     }
 
+    /// in-app ブリッジの戻る身振りの事実(GET /backgesture。XCUITest ブリッジは 404)
+    public func backGestureFacts(timeout: TimeInterval) async throws -> BackGestureFactsResponse {
+        try await get("/backgesture", timeout: timeout)
+    }
+
     /// アプリを残してデータだけ消す。**シミュレータ専用**(実機は同等の手段が devicectl に無い)。
     /// `simctl get_app_container … data` が指すコンテナの**中身**を消す(コンテナ自体は残す —
     /// ディレクトリごと消すと次回起動でアプリが作り直せず落ちる)。
@@ -1300,6 +1305,11 @@ public final class BridgeClient: AppDriver, Sendable {
         if let button = Self.navigationBackButton(in: tree) {
             try await tap(x: button.frame.x + button.frame.width / 2,
                           y: button.frame.y + button.frame.height / 2)
+            appendActionNote(tree.note)
+            return
+        }
+        // in-app の申告で「戻る身振りが無い」と言えた画面では撃たない(BackGestureGate。最初の画面のドラッグが行を押した = DR-294)
+        if let gate = BackGestureGate.current, await gate.skipsDrag() {
             appendActionNote(tree.note)
             return
         }

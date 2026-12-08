@@ -501,5 +501,6 @@ public final class HybridFallbackDriver: AppDriver {
     public func semanticsOrder() async -> SemanticsOrderResponse? { await active.semanticsOrder() }
     // in-app の状態は primary(in-app)だけが答える(XCUITest 側は nil)
     public func inAppApplicationState() async -> String? { await primary.inAppApplicationState() }
+    public func inAppBackGesture() async -> BackGestureFactsResponse? { await primary.inAppBackGesture() }
     public func inAppDisplayReport() async -> InAppDisplayReport? { await primary.inAppDisplayReport() }
 }

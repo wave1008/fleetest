@@ -74,4 +74,20 @@ class ホームから各画面へ行って戻れること {
             }
         }
     }
+
+    // 戻る身振りの無い最初の画面の back() は撃たない(左端のドラッグが真ん中の行を押して別の画面へ進んでいた。注記 back-no-gesture。DR-294)
+    @Test("最初の画面の back は行を押さず、ホームに留まる")
+    func S0030() {
+        scenario {
+            scene(1, "ホームで back") {
+                condition {
+                    launchApp()
+                }.action {
+                    back()
+                }.expectation {
+                    select("#txt_screen_title").textIs("E2EY ホーム")
+                }
+            }
+        }
+    }
 }

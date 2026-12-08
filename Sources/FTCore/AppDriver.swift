@@ -243,6 +243,9 @@ public protocol AppDriver {
     /// 答えられない(in-app でない・旧ブリッジ・通信断)は nil。**プロトコル要件として宣言すること・包むドライバは素通しすること**
     /// (inAppApplicationState と同じ理由)
     func inAppDisplayReport() async -> InAppDisplayReport?
+    /// in-app ブリッジが申告する戻る身振りの事実(GET /backgesture。判定は `BackGestureVerdict`)。答えられない(in-app でない・
+    /// 旧ブリッジ・通信断)は nil。**プロトコル要件として宣言すること・包むドライバは素通しすること**(inAppApplicationState と同じ理由)
+    func inAppBackGesture() async -> BackGestureFactsResponse?
     /// 2点間ドラッグ(座標は snapshot の screen と同じ座標系)。pressSeconds=押下静止時間、
     /// durationSeconds=移動時間(実機ジェスチャの速度・長押しに反映される)。
     func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
@@ -788,6 +791,7 @@ public extension AppDriver {
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? { nil }
     func semanticsOrder() async -> SemanticsOrderResponse? { nil }
     func inAppApplicationState() async -> String? { nil }
+    func inAppBackGesture() async -> BackGestureFactsResponse? { nil }
     func inAppDisplayReport() async -> InAppDisplayReport? { nil }
     /// 既定は「答えられない」。答えられるのは XCUITest ブリッジを話す BridgeClient だけ
     func hitTest(ref: Int) async throws -> HitTestAnswer { .unavailable }

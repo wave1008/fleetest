@@ -42,6 +42,7 @@ public enum BridgeSourceSet: String, CaseIterable, Sendable {
                 "Sources/FTCore/TypeReadback.swift",
                 "Sources/FTCore/UIFrameworkMarkers.swift",
                 "Sources/FTCore/AXFrameRescale.swift",
+                "Sources/FTCore/BackGestureFacts.swift",
             ]
         case .xcuitest:
             // Runner/FleetestRunner.xcodeproj/project.xcproj は含めない: UITests の設定はブリッジ挙動に効くが、同ファイルは

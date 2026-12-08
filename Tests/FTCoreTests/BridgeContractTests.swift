@@ -49,7 +49,7 @@ final class BridgeContractTests: XCTestCase {
     //   /touchlands … in-app だけ(本物のタッチの当たり判定。XCUITest の isHittable の false を確かめる材料。
     //                 ランナーは 404 = 呼び手は「答えられない」と読んで断るまま)
     static let inAppRoutes: Set<String> = [
-        "GET /screenshot", "GET /snapshot", "GET /status",
+        "GET /backgesture", "GET /screenshot", "GET /snapshot", "GET /status",
         "POST /appstate", "POST /clear", "POST /doubletap", "POST /drag", "POST /hidekeyboard", "POST /tapprobe", "POST /touchlands", "POST /pinch",
         "POST /press", "POST /pressEnter", "POST /rotate", "POST /session", "POST /sliderStep", "POST /swipe",
         "POST /tap", "POST /terminate", "POST /type",
@@ -139,7 +139,7 @@ final class BridgeContractTests: XCTestCase {
         .inApp: [
 "InAppBridge/Sources/Bridging.h": "08799e6d190f958eed7c6bb4406f1cbbfea1bed1d252ce4572636273c65a5aad",
             "InAppBridge/Sources/DisplayHeartbeat.swift": "845b796af6d9a176780a96c852f9a2ccace5923d672ca947404adf2ba156b0de",
-            "InAppBridge/Sources/InAppBridge.swift": "0097bc8ab0371ec0678f0be579303aeadf9342e4761f1479bc8568525d058e6e",
+            "InAppBridge/Sources/InAppBridge.swift": "9180360e5b54fa50875648a98c6fe127d8b6735f79b39b989ad87ee8548143ae",
             "InAppBridge/Sources/InAppHTTPServer.swift": "d48cbe3699bc3fcf1de6558e033ea8812816207efc3aaf3f9210d4aee58e174c",
             "InAppBridge/Sources/InAppInput.h": "fd3950f9e2457fb6d01f87635137d4c975ae06c1d6c6bcb2d1b6d65266ba782b",
             "InAppBridge/Sources/InAppInput.m": "e534357df4d5f1d0aa0f7dcb2adf181ee3f66c75d5b35d3fb5291db96c8f4bb1",
@@ -149,9 +149,10 @@ final class BridgeContractTests: XCTestCase {
             "InAppBridge/Sources/InAppTouchLands.swift": "e6af2d8d1e7316658c123f8ede820899e9264280656027e997fe534c30631dec",
             "InAppBridge/Sources/InAppWebViewDOM.swift": "f7cddfb392708d0bbb6bae2a423e0281b653f1a4991e95d90faf62f7ae0ebfad",
             "InAppBridge/Sources/boot.m": "b23fc93fbc99ce2579c9fd8ae75a6f9bbfd0ec6122bec60eb6cd00775dd635ef",
-            "InAppBridge/build.sh": "8840d78ef646796b4ed1e8da9d288c1f8ad0545ed5b47a01f40d5a05dcc7cca1",
+            "InAppBridge/build.sh": "358e6e5a7d87e7011f583208ad4aeec9e4a0dc4865cb5392399934d75a3b2ccb",
             "Sources/FTCore/AXFrameRescale.swift": "eef63f86079f246da9f30f7543f4efb7e912eb70f6a01c721dde6789a1ebe7e7",
-            "Sources/FTCore/BridgeDTO.swift": "b74daab97ed5116a46fbfed3ba9f7c81f03c7ab521c3c70095d54779d2cdb88b",
+            "Sources/FTCore/BackGestureFacts.swift": "6b4445ac140055da69ab0139b470d8c5a211088574353ca1f7843139214b5c3f",
+            "Sources/FTCore/BridgeDTO.swift": "0ef8242588a262013798b260998455eadee0c89de475fb45a3551e0c2f46b87a",
             "Sources/FTCore/BridgeSnapshotThinning.swift": "e8cc24dfc6a39d1621d47776aa43c661f3e3ea965f0c014fda35d62d13495304",
             "Sources/FTCore/TypeReadback.swift": "42a09f40d3f6280bc31b44a0859103308a75255893011fa6e2afedaa95783af1",
             "Sources/FTCore/UIFrameworkMarkers.swift": "38b917870776acbec08f9dfb732586dd61d746de98b1a1ec99cb32f4c3e6ca7b",
@@ -177,7 +178,7 @@ final class BridgeContractTests: XCTestCase {
             "Runner/FleetestRunnerUITests/ResponseMeasurement.swift": "6254e04c6f0a85d4504e45657f847f6d1a761fe2f635819b482457c34dd095b1",
             "Runner/FleetestRunnerUITests/VirtualHID.swift": "8ee358d73f27c9aabefbd6f98e41091dfde837ee8f15e5066997df1d97df802e",
             "Sources/FTCore/AXFrameRescale.swift": "eef63f86079f246da9f30f7543f4efb7e912eb70f6a01c721dde6789a1ebe7e7",
-            "Sources/FTCore/BridgeDTO.swift": "b74daab97ed5116a46fbfed3ba9f7c81f03c7ab521c3c70095d54779d2cdb88b",
+            "Sources/FTCore/BridgeDTO.swift": "0ef8242588a262013798b260998455eadee0c89de475fb45a3551e0c2f46b87a",
             "Sources/FTCore/BridgeSnapshotThinning.swift": "e8cc24dfc6a39d1621d47776aa43c661f3e3ea965f0c014fda35d62d13495304",
             "Sources/FTCore/IOSRendererMarkers.swift": "5eea4c1b28ba36e723cc5faa377636c1b3198ee8141f2f24230ee90d59fdefdc",
             "Sources/FTCore/ResponseMeasurementWire.swift": "19f9ba212d1ce05ad3431dd350895329f0fc62a8bdbf6210c362583d22175dcd",

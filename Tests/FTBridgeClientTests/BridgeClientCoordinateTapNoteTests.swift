@@ -73,4 +73,38 @@ final class BridgeClientCoordinateTapNoteTests: XCTestCase {
         XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 1)
         XCTAssertFalse(client.lastBackCrossedTappables)
     }
+
+    /// 戻る身振りが無いと判定された back() は左端のドラッグを撃たず、箱に「撃たなかった」を書く(DR-294)
+    func testBackUnderANoGestureGateDoesNotDrag() async throws {
+        let stub = try RecordingStubServer(body: try snapshotBody(elements: []))
+        defer { stub.stop() }
+        let client = BridgeClient(port: stub.port, interactionTimeout: 5, sessionTimeout: 5)
+        let gate = BackGestureGate { .absent }
+        try await BackGestureGate.$current.withValue(gate) { try await client.back() }
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 0, "\(stub.paths)")
+        XCTAssertTrue(gate.skippedDrag)
+        XCTAssertFalse(client.lastBackCrossedTappables)
+    }
+
+    /// 戻るボタンがあれば照会せずに押す(門は左端のドラッグだけに効く)・unknown / present ではドラッグを撃つ(陰性対照)
+    func testBackGateLeavesTheBackButtonAndTheUnknownCaseAlone() async throws {
+        let button = ElementInfo(ref: 1, type: "button", identifier: "BackButton", label: "Back", value: nil, placeholder: nil,
+                                 enabled: true, frame: FTRect(x: 16, y: 62, width: 44, height: 44), depth: 1)
+        let stub = try RecordingStubServer(body: try snapshotBody(elements: [button]))
+        defer { stub.stop() }
+        let client = BridgeClient(port: stub.port, interactionTimeout: 5, sessionTimeout: 5)
+        let probed = LockedValue(0)
+        let gate = BackGestureGate { probed.withLock { $0 += 1 }; return .absent }
+        try await BackGestureGate.$current.withValue(gate) { try await client.back() }
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /tap" }.count, 1, "\(stub.paths)")
+        XCTAssertFalse(gate.skippedDrag)
+        XCTAssertEqual(probed.withLock { $0 }, 0, "戻るボタンがあれば照会しない")
+        stub.setBody(try snapshotBody(elements: []))
+        for verdict in [BackGestureVerdict.unknown, .present] {
+            let open = BackGestureGate { verdict }
+            try await BackGestureGate.$current.withValue(open) { try await client.back() }
+            XCTAssertFalse(open.skippedDrag)
+        }
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 2, "\(stub.paths)")
+    }
 }

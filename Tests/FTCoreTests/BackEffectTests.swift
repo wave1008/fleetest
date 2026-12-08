@@ -289,4 +289,17 @@ final class BackEffectTests: XCTestCase {
         XCTAssertFalse(StepNote.backCrossedTappables.text.contains("\n"), "注記は1行(実行ログの注記の行は2行目を字下げしない)")
         XCTAssertTrue(StepNote.backCrossedTappables.text.contains("may have pressed one"))
     }
+
+    /// 配線: DSL の back() が in-app の身振りの申告を判定して門に載せ、撃たなかった回は back-no-gesture を付けて他の注記を見ない(DR-294)
+    func testDSLBackWiresTheNoGestureGate() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/CommandsAppControl.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("UncheckedTransfer(observer)"), "in-app を映す driver に聞く(systemDriver は XCUITest)")
+        XCTAssertTrue(source.contains("BackGestureVerdict.judge(await gestureSource.value.inAppBackGesture())"))
+        XCTAssertTrue(source.contains("BackGestureGate.$current.withValue(gate) { try await driver.back() }"))
+        XCTAssertTrue(source.contains("observedNote = .backNoGesture"))
+        XCTAssertEqual(StepNote.backNoGesture.rawValue, "back-no-gesture")
+        XCTAssertFalse(StepNote.backNoGesture.text.contains("\n"))
+    }
 }

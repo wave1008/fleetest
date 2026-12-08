@@ -137,7 +137,7 @@
 - [back(settle:) の確実さは画面による](../commands/navigation_ja.md#注意点) — iOS の自前描画のナビバーの画面は戻れないことがあります(アプリ内の戻るボタンを `tap()`)。Android はキーボードが開いていると1回目の `back()` がそれを閉じるだけで消費されます。
 - [Android の back() は戻れる画面が無いとアプリを抜ける](../commands/navigation_ja.md#注意点) — ブラウザの新しいタブでは、タブを閉じずに前のアプリへ移ります。タブはタブの一覧の閉じるボタンで閉じます。
 - [back() の前後で画面が変わらなくても失敗しない](../commands/navigation_ja.md#注意点) — 注記が付くだけです。アプリ自身の戻るボタンを `tap` するか、`back()` をもう一度呼びます。
-- [back() の注記(back-stayed-on-screen など)](../commands/navigation_ja.md#注意点) — 失敗にはならないので、注記が出たらどの画面に着いたかを自分で確かめます(メニューを閉じただけ = `back-closed-layer`・避けられる高さが無く、ボタン等を横切ってスワイプした = `back-crossed-tappables` も同じ)。
+- [back() の注記(back-stayed-on-screen など)](../commands/navigation_ja.md#注意点) — 失敗にはならないので、注記が出たらどの画面に着いたかを自分で確かめます(メニューを閉じただけ = `back-closed-layer`・避けられる高さが無く、ボタン等を横切ってスワイプした = `back-crossed-tappables`・戻る身振りの無い画面なのでスワイプしなかった = `back-no-gesture` も同じ)。
 - [tapAppIcon の探索順](../commands/navigation_ja.md#注意点) — 現在の画面、Android はドロワー、iOS はページ送りと App ライブラリの順に探します。
 - [iOS の tapAppIcon はホームの手前のシステムアラートの名前を挙げて失敗する](../commands/navigation_ja.md#注意点) — アラートが出ている間はアイコンがツリーに無いので、先にアラートを処理します。
 - [tapAppIcon はホーム画面のツリーが表示中の画面と一致しないと実行しない](../commands/navigation_ja.md#注意点) — 内蔵画面が2枚の Simulator でツリーの画面の大きさが違うと失敗します。
@@ -346,7 +346,7 @@
 - [共有サーバーを初期化する beforeRun() は、同時に使う別の run を壊すことがある](../testclass/creating_testclass_ja.md#注意点) — MCP は `ft_run_scenario` の呼び出しごとに走ります。他の run が動いていても壊れない形で書きます。
 - [@RunOnSingleMachine はマシン間で負荷を分けられなくなる](../testclass/creating_testclass_ja.md#注意点) — beforeAll() やデータを1つにまとめたいときと、beforeAll() から run メモ経由で値を渡すクラスにだけ使います。
 - [@RequiresDevice / @ExcludesDevice はアプリを起動せずにデバイスの性質を読む](../testclass/creating_testclass_ja.md#注意点) — 接続していない iOS の物理端末は最後に見えた OS を返し、折りたためる Android の物理端末は `.foldable` ではなく、`avdmanager` が失敗すると Emulator の機種名は読めません。実行プロファイルの外のデバイスと `.tag(...)` はまだ使えません。
-- [`.minOS(android:)` / `.minOS(ios:)` は自分の OS の台だけを制約する](../testclass/creating_testclass_ja.md#注意点) — `.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るなら `.os("Android*")` / `.os("iOS*")` を併せて書きます。
+- [`.minOS(android:)` / `.minOS(ios:)` は自分の OS の台だけを制約する](../testclass/creating_testclass_ja.md#注意点) — `.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るなら `.os("Android *")` / `.os("iOS *")` を併せて書きます。
 - [@RunOnSingleDevice はそのクラスの並列が無くなり、順番も決まらない](../testclass/creating_testclass_ja.md#注意点) — 防げるのはそのクラスの中の同時実行だけです。
 - [ロックの中でロックを呼ぶとエラーになる](../commands/run_lock_ja.md#注意点) — 入れ子はキーが同じでも別でもエラーです。要るキーは全部1回の呼び出しで渡します(ロックを取るヘルパー関数をロックの中から呼ぶのも入れ子です)。
 - [同時に走らせる必要が無いテストはロックより @RunInOrder を検討する](../commands/run_lock_ja.md#注意点) — `@RunInOrder` のクラスはテストを1台のデバイスで順に流すので、ロックが要りません。

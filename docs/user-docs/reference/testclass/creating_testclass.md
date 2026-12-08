@@ -257,7 +257,7 @@ class Checkout {
   `.homeButton` (a device where `appSwitcher()` is unavailable, i.e. an iPhone with a home button; an Android device or an iPad never matches),
   `.minOS(ios: "18")` / `.minOS(android: "15")`, `.model("iPhone 1*")`, `.os("iOS 27*")`. `.model` / `.os` take the same `*` and `||` patterns as selectors,
   and `.os` must name the OS (`"iOS 27*"`, not `"27*"`).
-- `.minOS(ios:)` and `.minOS(android:)` are separate conditions, each limiting only its own OS: a `.minOS(android: "13")` alone does not exclude iOS devices, and `.minOS(ios: "27")` alone does not exclude Android devices. This lets you list both OS minimums in one `@RequiresDevice`. To restrict to one OS, add `.os` (e.g. `.os("Android*")` / `.os("iOS*")`).
+- `.minOS(ios:)` and `.minOS(android:)` are separate conditions, each limiting only its own OS: a `.minOS(android: "13")` alone does not exclude iOS devices, and `.minOS(ios: "27")` alone does not exclude Android devices. This lets you list both OS minimums in one `@RequiresDevice`. To restrict to one OS, add `.os` (e.g. `.os("Android *")` / `.os("iOS *")`).
 - Write the conditions as literals. A variable, a bad pattern, a `.os` without an OS name, conditions that contradict each other, or an empty list is a compile error.
   A test-level declaration in a `@RunInOrder` / `@RunOnSingleDevice` / `@RunOnSingleMachine` class is also a compile error (declare it on the class).
 - fleetest reads each device's properties before handing out work. When fewer devices are prepared than the profile lists, one fitting device is kept for each set of conditions.
@@ -290,7 +290,7 @@ Both can be attached to the class or to an individual `@Test` method.
 - `beforeRun()` cannot use the device or the servers of compose.yaml, and the allowed domains and dataset overrides are those of the machine it ran on; per-machine preparation goes in `run-setup.sh` / `beforeAll()`.
 - `afterRun()` also runs after failed tests; it is skipped only in an interrupted run or after an abnormal end, and it is not counted in the results; do not make it a precondition of a pass. A `--fleet` run with `@RunHooks` is refused.
 - A `beforeRun()` that resets a shared server can break another run using the same server at the same time (MCP runs `beforeRun()` on every `ft_run_scenario` call); make it safe to run while other runs are in progress.
-- `.minOS(ios:)` / `.minOS(android:)` constrain only their own OS: a lone `.minOS(android: "13")` still runs on iOS devices. To restrict to one OS, add `.os("Android*")` / `.os("iOS*")`.
+- `.minOS(ios:)` / `.minOS(android:)` constrain only their own OS: a lone `.minOS(android: "13")` still runs on iOS devices. To restrict to one OS, add `.os("Android *")` / `.os("iOS *")`.
 
 ### Link
 - [index](../../index.md)

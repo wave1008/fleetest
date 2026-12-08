@@ -370,8 +370,22 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
             await executor.settleBeforeBackObservation()
         }
         let before = await observe()
+        // iOS は in-app ブリッジに戻る身振りの事実を聞き、「無い」と言えたら左端のドラッグを撃たせない(BackGestureVerdict。
+        // 答えられない = XCUITest だけ・旧ブリッジ・Flutter は unknown = 撃つ。照会はドライバが撃つ相手の木を読んだ後 = BackGestureGate。DR-294)
+        let gestureSource = UncheckedTransfer(observer)
+        let isAndroid = core.platform == "android"
+        let gate = BackGestureGate {
+            isAndroid ? .unknown : BackGestureVerdict.judge(await gestureSource.value.inAppBackGesture())
+        }
         // performCustom は FlowStep を通らないので、ドライバへ届く TaskLocal はここで入れる(`settle:` は tap を参照)
-        try await SettleOverride.$skip.withValue(!settle) { try await driver.back() }
+        try await SettleOverride.$skip.withValue(!settle) {
+            try await BackGestureGate.$current.withValue(gate) { try await driver.back() }
+        }
+        // 戻る身振りが無いので撃たなかった(戻るボタンがあれば BridgeClient.back は押す = 旗は立たない)。読みの注記より優先する
+        if gate.skippedDrag {
+            observedNote = .backNoGesture
+            return
+        }
         // 左端のドラッグの道筋に空きが無く、押せる要素を横切る高さで撃った(BridgeClient.back)。他の注記の判定の前に決める
         let crossed = driver.lastBackCrossedTappables
         if crossed { observedNote = .backCrossedTappables }

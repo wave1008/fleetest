@@ -40,6 +40,7 @@ SWIFT_SOURCES=(
   "$ROOT/Sources/FTCore/TypeReadback.swift"
   "$ROOT/Sources/FTCore/UIFrameworkMarkers.swift"
   "$ROOT/Sources/FTCore/AXFrameRescale.swift"
+  "$ROOT/Sources/FTCore/BackGestureFacts.swift"
   Sources/InAppHTTPServer.swift
   Sources/InAppWebViewDOM.swift
   Sources/InAppSnapshot.swift

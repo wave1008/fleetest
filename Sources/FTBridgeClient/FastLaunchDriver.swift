@@ -256,6 +256,7 @@ public final class FastLaunchDriver: AppDriver {
     }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await base.semanticsOrder() }
     public func inAppApplicationState() async -> String? { await base.inAppApplicationState() }
+    public func inAppBackGesture() async -> BackGestureFactsResponse? { await base.inAppBackGesture() }
     public func inAppDisplayReport() async -> InAppDisplayReport? { await base.inAppDisplayReport() }
     public var lastLaunchTiming: LaunchTiming? { lastLaunchTimingValue }
 }

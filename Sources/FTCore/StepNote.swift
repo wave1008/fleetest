@@ -118,6 +118,10 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// (`BackEdgeDragLane`。撃たない案は、全幅の行が並ぶ戻れる画面の back() が全部効かなくなったので取り下げた = DR-292)。
     /// 戻る身振りの無い最初の画面では押せる要素を押しうる。戻れたかは次の検証が決める。合否は変えない
     case backCrossedTappables = "back-crossed-tappables"
+    /// iOS の back() が戻るボタンの無い画面で、in-app ブリッジの申告から「戻る身振りが無い」と言えた(`BackGestureVerdict.absent`)ので
+    /// 左端のドラッグを撃たなかった(最初の画面のドラッグが行を押して別の画面へ進んでいた = DR-294)。合否は変えない
+    /// (人が最初の画面で戻る身振りをしても何も起きないのと同じ。戻れたかは次の検証が決める)
+    case backNoGesture = "back-no-gesture"
     /// Android の back() の後、木の持ち主(前面のパッケージ)が対象アプリでなくなった = アプリの最初の画面で押してランチャー等へ抜けた。
     /// 木は変わる(= back-ineffective にならない)ので黙って ✅ になり、続く読みが別の窓の木で赤になっていた(`BackEffect.leftTheApp`)
     case backLeftApp = "back-left-app"
@@ -747,6 +751,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .screenshotOmitsSecureKeyboard:
             return "the failure screenshot does not show the soft keyboard or the password text: the focused field is a secure"
                 + " input, and the OS leaves both out of screenshots while it has focus (the element tree still reports the keyboard as shown)"
+        case .backNoGesture:
+            return "back did not swipe: this screen has no back button and the app reports no back gesture here (its first screen),"
+                + " so nothing was touched and the screen stays as it was — if the scenario meant to leave this screen, tap() its own control"
         case .backCrossedTappables:
             // 注記は1行(実行ログの注記の行は2行目を字下げしない)
             return "back swiped from the left edge across tappable elements (no height avoided them all), so it may have pressed one"

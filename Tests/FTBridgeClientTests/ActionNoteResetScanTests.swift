@@ -53,7 +53,7 @@ final class ActionNoteResetScanTests: XCTestCase {
 
     /// BridgeClient の読むだけ・ホスト側だけ(画面を触らない)の throw する public 関数
     private static let bridgeClientReadOnly: Set<String> = [
-        "status", "clearAppData", "resetPrivacyOnSimulator", "simulatorTarget", "clearAppDataOnSimulator", "install", "uninstall",
+        "status", "backGestureFacts", "clearAppData", "resetPrivacyOnSimulator", "simulatorTarget", "clearAppDataOnSimulator", "install", "uninstall",
         "openURL", "deliverURL", "addMedia", "isAppForeground", "fetchSystemAlert", "systemUISnapshot",
         "attach", "launchReportingStoppedForeground", "snapshot", "waitForSettle", "hitTest", "scrollAction", "pickerStep",
         "sliderStep", "sliderSet", "setDeviceOrientation", "setHingeAngle", "restoreOrientationIfNeeded", "screenshot", "settle",
@@ -85,7 +85,7 @@ final class ActionNoteResetScanTests: XCTestCase {
         "hitTestWithPoint", "observationSnapshot", "raiseElementLimitOnNextSnapshot", "backGestureEdgeWidths", "status",
         "screenshot", "acknowledgeOpenURLConsentIfPresent", "isAppForeground", "foregroundAppID", "systemAlert",
         "systemUITree", "systemUICovering", "captureKeyboardStateOnNextSnapshot", "tapProbe", "touchLands",
-        "semanticsOrder", "inAppApplicationState", "inAppDisplayReport", "waitForSettle",
+        "semanticsOrder", "inAppApplicationState", "inAppDisplayReport", "inAppBackGesture", "waitForSettle",
     ]
 
     func testHybridOperationsSetWhoseNoteIsRead() throws {

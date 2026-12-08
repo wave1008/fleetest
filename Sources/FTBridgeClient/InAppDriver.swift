@@ -168,6 +168,9 @@ public final class InAppDriver: AppDriver {
     static let leaveProbeTimeout: TimeInterval = 0.5
     /// 表示条件の申告を読む /status の上限[秒]。尽きたら nil = 判定しない(黙って通る側なので leaveProbeTimeout より長く取る)
     static let displayReportTimeout: TimeInterval = 2
+    /// 戻る身振りの事実を読む /backgesture の上限[秒]。メインスレッドでビューを1周するだけ(ms 単位)。尽きたら nil = unknown =
+    /// 今までどおり撃つ側(黙って通る側)なので、back() の1歩に足す待ちとして短く取る
+    static let backGestureProbeTimeout: TimeInterval = 1
 
     /// 別のアプリが開きうる URL なら true = 外れるのを待つ。自分のスキームなら false(自アプリのディープリンクで毎回上限を払わない)。
     /// **アプリのスキームが分からない(nil)ときは待つ**: 実機は Info.plist を読む口が無く(deliverURL が simctl の宛先を返さない)、
@@ -380,6 +383,9 @@ public final class InAppDriver: AppDriver {
     }
     public func inAppApplicationState() async -> String? {
         try? await client.status(timeout: Self.leaveProbeTimeout).applicationState
+    }
+    public func inAppBackGesture() async -> BackGestureFactsResponse? {
+        try? await client.backGestureFacts(timeout: Self.backGestureProbeTimeout)
     }
     public func inAppDisplayReport() async -> InAppDisplayReport? {
         guard let status = try? await client.status(timeout: Self.displayReportTimeout) else { return nil }

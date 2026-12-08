@@ -176,6 +176,7 @@ public final class ActionCountingDriver: AppDriver {
     }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await timedProbe("semanticsOrder") { await base.semanticsOrder() } }
     public func inAppApplicationState() async -> String? { await base.inAppApplicationState() }
+    public func inAppBackGesture() async -> BackGestureFactsResponse? { await base.inAppBackGesture() }
     public func inAppDisplayReport() async -> InAppDisplayReport? { await base.inAppDisplayReport() }
     public func waitForSettle(_ request: WaitForSettleRequest, timeoutSeconds: Double) async throws -> WaitForSettleResponse {
         try await timed("waitForSettle") { try await base.waitForSettle(request, timeoutSeconds: timeoutSeconds) }
