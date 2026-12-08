@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stepLogLines, stepNoteLine, withStepNote, depthIndent, foldsIntoPreviousLine, isUnmetBranch, hiddenInLog } from "../src/stepDisplayText";
+import { stepLogLines, stepNoteLine, detailLead, withStepNote, depthIndent, foldsIntoPreviousLine, isUnmetBranch, hiddenInLog } from "../src/stepDisplayText";
 
 // Swift の StepLogLayout.lines と同じ規則(Sources/FTCore/ScenarioEvent.swift)
 
@@ -24,13 +24,13 @@ test("同じ行の続きは成功とスキップを畳み、失敗は畳まな�
 });
 
 test("注記(note)は行の下の1段深い子の行で、depth と indent を引き継ぐ(DR-283)", () => {
-  assert.equal(stepNoteLine({ note: "fell back to XCUITest" }, "  "), "      ⚠️ fell back to XCUITest");
-  assert.equal(stepNoteLine({ note: "n", depth: 1 }, "  "), "        ⚠️ n");
+  assert.equal(stepNoteLine({ section: "action", note: "fell back to XCUITest" }, "  "), "      ⚠️ fell back to XCUITest");
+  assert.equal(stepNoteLine({ section: "action", note: "n", depth: 1 }, "  "), "        ⚠️ n");
   assert.equal(stepNoteLine({}, "  "), undefined);
   assert.equal(stepNoteLine({ note: "" }, "  "), undefined);
   // 子の行はステップの行より深い
   const [head] = stepLogLines({ section: "action", comment: "押す", status: "passed", depth: 1 }, "  ");
-  assert.ok(stepNoteLine({ note: "n", depth: 1 }, "  ").length - "⚠️ n".length > head.length - "押す".length);
+  assert.ok(stepNoteLine({ section: "action", note: "n", depth: 1 }, "  ").length - "⚠️ n".length > head.length - "押す".length);
 });
 
 test("1行で出す画面(録画・エクスポート)は注記を括弧で後ろに付ける(DR-283)", () => {
@@ -63,4 +63,12 @@ test("condition / action / expectation の外は成功とスキップを出さ�
   }
   assert.equal(hiddenInLog({ section: "action", status: "passed" }), false);
   assert.equal(hiddenInLog({ section: "action", status: "passed", continuesLine: true }), true, "畳む行は節の中でも出さない");
+});
+
+test("節の外(section 無し)の行・注記・理由は見出しと同じ段に置く(Swift の StepLogLayout.lines の base と同じ。DR-296)", () => {
+  assert.deepEqual(stepLogLines({ section: "condition", startsSection: true, comment: "前提", status: "failed" }, "  "), ["  condition", "    前提 ❌"]);
+  assert.deepEqual(stepLogLines({ comment: "外", status: "failed" }, "  "), ["  外 ❌"]);
+  assert.equal(stepNoteLine({ note: "n" }, "  "), "    ⚠️ n");
+  assert.equal(detailLead({ section: "action" }), "     ");
+  assert.equal(detailLead({}), "   ");
 });

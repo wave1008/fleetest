@@ -25,6 +25,21 @@ final class FullScreenKeyboardEmptyTreeTests: XCTestCase {
         XCTAssertNil(KeyboardWait.fullScreenKeyboardHidingTree(withElement), "要素がある木")
     }
 
+    /// 木が空でなくても、残る要素がキーボードの上の中身の無い帯だけなら全画面のキーボード(端末によって statusBarBackground の1要素が残る)
+    func testInertStripAboveTheKeyboardStillCountsAsHidden() {
+        var tree = Self.emptyTree(keyboardHeight: 1000)
+        let kb = tree.keyboardFrame!
+        tree.elements = [ElementInfo(ref: 1, type: "other", identifier: "bar", label: nil, value: nil, placeholder: nil,
+                                     enabled: true, frame: FTRect(x: 0, y: 0, width: kb.width, height: kb.y), depth: 1)]
+        XCTAssertNotNil(KeyboardWait.fullScreenKeyboardHidingTree(tree))
+        var labelled = tree
+        labelled.elements[0].label = "Title"
+        XCTAssertNil(KeyboardWait.fullScreenKeyboardHidingTree(labelled), "ラベルのある要素 = 窓が縮んだだけ")
+        var below = tree
+        below.elements[0].frame = FTRect(x: 0, y: 0, width: kb.width, height: kb.y + 50)
+        XCTAssertNil(KeyboardWait.fullScreenKeyboardHidingTree(below), "キーボードに食い込む要素")
+    }
+
     /// 既定の待ち(30 秒)を払わずにキーボードを閉じる段へ進む(実測: 横向きの抽出ビューの下で毎回 5〜7 秒余計に待っていた)
     func testActionDoesNotRereadAnEmptyTreeUnderAFullScreenKeyboard() async {
         let driver = KeyboardDriver(snapshot: Self.emptyTree(keyboardHeight: 1200))

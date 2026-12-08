@@ -36,4 +36,51 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         XCTAssertTrue(message.contains("close the modal"), message)
         XCTAssertTrue(message.contains("also found nothing"), message)
     }
+
+    private func unmoving() -> StepExecutor.ScrollSearchResult {
+        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3,
+                                                stoppedUnmoving: true, contentEverMoved: false)
+        r.directionMatchedScrollFrameCandidate = "#list_rows"
+        return r
+    }
+
+    /// 覆い(キーボードを含む)の下のままだった回は、向き・払う上限・容器の案内を重ねない(従っても出せない)。覆いでない回は従来どおり
+    func testCoveredStopDropsTheDirectionAndContainerAdvice() {
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "field"), direction: "up")
+        let covered = StepExecutor.scrollNotFoundMessage(step, unmoving(), defaultMaxSwipes: 8,
+                                                         headline: "element stayed covered", targetStayedCovered: true)
+        XCTAssertFalse(covered.contains("opposite direction"), covered)
+        XCTAssertFalse(covered.contains("maxSwipes"), covered)
+        XCTAssertFalse(covered.contains("#list_rows"), covered)
+        let open = StepExecutor.scrollNotFoundMessage(step, unmoving(), defaultMaxSwipes: 8)
+        XCTAssertTrue(open.contains("opposite direction"), open)
+        XCTAssertTrue(open.contains("#list_rows"), open)
+        // キーボードが出たまま動かなかった回: キーボードの事実は1行目に残し、「scrollFrame を渡すか閉じよ」の対処は覆いの下では重ねない
+        var withKeyboard = unmoving()
+        withKeyboard.keyboardFrame = FTRect(x: 0, y: 500, width: 402, height: 374)
+        let coveredKB = StepExecutor.scrollNotFoundMessage(step, withKeyboard, defaultMaxSwipes: 8,
+                                                           headline: "element stayed covered", targetStayedCovered: true)
+        XCTAssertTrue(coveredKB.contains("the soft keyboard covers"), coveredKB)
+        XCTAssertFalse(coveredKB.contains("Pass scrollFrame or close the keyboard"), coveredKB)
+        let openKB = StepExecutor.scrollNotFoundMessage(step, withKeyboard, defaultMaxSwipes: 8)
+        XCTAssertTrue(openKB.contains("Pass scrollFrame or close the keyboard"), openKB)
+    }
+
+    /// 同じ注記を何度足しても1回だけ(払わずに読み直す周で「under the soft keyboard」が10回並んだ)
+    func testTraceNoteIsAppendedOnce() {
+        var line = "round 3: (16,632 370x56)"
+        for _ in 0..<3 { line = StepExecutor.appendingTraceNote(" under the soft keyboard", to: line) }
+        XCTAssertEqual(line, "round 3: (16,632 370x56) under the soft keyboard")
+    }
+
+    /// 失敗文が括弧書きで載せた注記は、driverFallback の並びから外す(失敗文と並べて出す呼び手で2回出た)
+    func testNoteCarriedByTheFailureTextIsDroppedFromTheNoteList() {
+        let note = "the swipe started on #nav, which reports it can dismiss"
+        let text = "element not found (\(note))"
+        XCTAssertNil(StepExecutor.droppingNote(note, carriedBy: text, from: note))
+        XCTAssertEqual(StepExecutor.droppingNote(note, carriedBy: text, from: "fell back to XCUITest / " + note), "fell back to XCUITest")
+        XCTAssertEqual(StepExecutor.droppingNote(note, carriedBy: text, from: note + " / other"), "other")
+        XCTAssertEqual(StepExecutor.droppingNote(note, carriedBy: "element not found", from: note), note, "失敗文に無ければ残す")
+        XCTAssertEqual(StepExecutor.droppingNote(note, carriedBy: nil, from: note), note, "成功のステップは残す")
+    }
 }

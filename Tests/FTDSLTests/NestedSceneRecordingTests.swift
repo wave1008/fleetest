@@ -140,9 +140,8 @@ final class NestedSceneRecordingTests: XCTestCase {
         XCTAssertEqual(scenes[0].steps.count, 1)
     }
 
-    /// 従来の挙動を保つ: scene を出た後(入れ子でない)のステップは直近の scene に載る
-    /// (tearDown の記録がこの形。FTRuntimeLifecycleTests.testTearDownRunsAfterSceneFailure)
-    func testSceneを出た後のステップは直近のsceneに載る() {
+    /// scene を出た後(入れ子でない)のステップは閉じた scene に載せず、後ろの scene 0 に載る(DR-296。afterEach の記録もこの形)
+    func testSceneを出た後のステップは後ろのscene0に載る() {
         let core = makeCore()
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
@@ -153,7 +152,7 @@ final class NestedSceneRecordingTests: XCTestCase {
         }
 
         let scenes = core.finalRecord.scenes
-        XCTAssertEqual(scenes.map(\.number), [1])
-        XCTAssertEqual(scenes[0].steps.map(\.description), ["tap \"#a\"", "tap \"#after\""])
+        XCTAssertEqual(scenes.map(\.number), [1, 0])
+        XCTAssertEqual(scenes.map { $0.steps.map(\.description) }, [["tap \"#a\""], ["tap \"#after\""]])
     }
 }

@@ -16,7 +16,7 @@ extension DescribeCommandCollector {
     /// 呼んでもステップを記録しない DSL の名前(値を返すだけ・状態を変えるだけ・ブロックの動かし方だけを変える)。
     /// 枝の本体にこれしか無い if は、枝が走ってもステップが記録されない = 見出しを出せない(偽に見える)ので表に載せない
     static let nonRecordingCommandNames: Set<String> = flatBlockCalls.subtracting(["verify"])
-        .union(["ios", "android", "account", "currentVariant", "data", "dataFile", "lastElement", "describeCommand",
+        .union(["account", "currentVariant", "data", "dataFile", "lastElement", "describeCommand",
                 "disableHandler", "enableHandler"])
 
     /// 枝の本体にあればステップを記録する DSL の名前

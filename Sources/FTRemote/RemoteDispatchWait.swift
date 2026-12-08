@@ -89,13 +89,20 @@ public struct DispatchWaitStatus: Equatable, Sendable {
     /// 自分の前へ並んでいる人が居るだけなら、走っているとは限らない(その人もまだ待っている)
     public var refusalMessage: String {
         guard holder == nil, aheadCount > 0 else {
-            return RemoteDispatchLock.heldMessage(holder, scope: scope) + refusalSuffix
+            return RemoteDispatchLock.heldMessage(holder, scope: scope) + refusalSuffix + waitLockRemedy
         }
         var line = "\(aheadCount) earlier request(s) are queued ahead of yours for the dispatch lock"
             + " on \(target) — wait for them to finish"
         if limitSeconds == nil { line += ", or pass --wait-lock <seconds> to wait your turn" }
         if elapsedSeconds > 0 { line += " (waited \(elapsedSeconds)s)" }
         return line
+    }
+
+    /// 待たずに断られた(`--wait-lock` 無し)リモートへ、待つ口を対処の行で案内する(DR-283)。握り手の種類(run / `remote lock`)は
+    /// ロックの控えに無いので言い分けない。手元(`.thisMachine`)の heldMessage は既に案内している・待った末の断りには言わない
+    var waitLockRemedy: String {
+        guard scope == .remoteHost, limitSeconds == nil else { return "" }
+        return FailureTextLayout.remedyLine("Pass --wait-lock <seconds> to queue for the lock instead of failing at once")
     }
 
     /// `RemoteDispatchLock.heldMessage` の後ろへ足す1句(**heldMessage 自体は変えない** ——

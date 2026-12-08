@@ -107,6 +107,12 @@ public struct SceneRecordData: Sendable {
     /// `notes` ではなくここに載せる(レポートの絵の直前に1行出す)
     public var failureScreenshotNote: StepNote?
 
+    /// 失敗の証跡(スクリーンショット・要素一覧・手前の窓・プロセス)を1つでも持つか。レポートは証跡のある scene の見出しを省かない
+    var hasFailureEvidence: Bool {
+        failureScreenshot != nil || failureElements != nil || !failureForegroundWindows.isEmpty || !failureAppProcess.isEmpty
+            || failureUnderSystemAlert
+    }
+
     public var passed: Bool {
         steps.allSatisfy {
             if case .failed = $0.status { return false }

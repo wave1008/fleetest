@@ -38,13 +38,21 @@ public enum KeyboardWait {
             && element.frame.centerX <= keyboard.x + keyboard.width
     }
 
-    /// **全画面のキーボード(横向きの抽出ビュー等)が木を隠している**ときのキーボードの枠。要素0個の木で、出ているキーボードが
-    /// 画面の高さの過半(「大半」の定義。定数ではない)を占めるとき。その間アプリの窓は窓一覧に出ず木は本当に空 = 読み直しても
-    /// 要素は戻らない(閉じるまで)。MCP の `emptyTreeNote` と DSL の要素0個の読み直し・不在の文が共有する。矩形が無ければ nil
+    /// **全画面のキーボード(横向きの抽出ビュー等)が木を隠している**ときのキーボードの枠。出ているキーボードが画面の高さの過半
+    /// (「大半」の定義。定数ではない)を占め、木が**空**か、**残る要素が全部キーボードの上の帯にあって中身を持たない**とき
+    /// (操作できず・スクロールせず・ラベルも値も無い = 窓の外枠・システムの帯。端末によって1要素残る)。その間アプリの窓は窓一覧に出ず、
+    /// 読み直しても要素は戻らない(閉じるまで)。残る要素に中身があれば窓が縮んだだけとして扱う。
+    /// MCP の `emptyTreeNote`(空の木だけ)と DSL の要素0個の読み直し・不在の文が共有する。矩形が無ければ nil
     public static func fullScreenKeyboardHidingTree(_ snapshot: SnapshotResponse) -> FTRect? {
-        guard snapshot.elements.isEmpty, isShown(snapshot), let keyboard = snapshot.keyboardFrame,
+        guard isShown(snapshot), let keyboard = snapshot.keyboardFrame,
               snapshot.screen.height > 0, keyboard.height * 2 > snapshot.screen.height else { return nil }
-        return keyboard
+        let onlyInertFrameAbove = snapshot.elements.allSatisfy { element in
+            element.frame.y + element.frame.height <= keyboard.y
+                && !BridgeSnapshotThinning.operableTypes.contains(element.type)
+                && element.scrollable != true
+                && (element.label ?? "").isEmpty && (element.value ?? "").isEmpty
+        }
+        return onlyInertFrameAbove ? keyboard : nil
     }
 
     /// `isShown` の3値版。nil = 分からない(矩形も `keyboardShown` も無い)。**nil を非表示と読まない**

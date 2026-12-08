@@ -953,6 +953,8 @@ extension StepExecutor {
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
                              + faint
                              + " observed=\"\(v.observedText)\""
+                             + (v.state == TranscriptMatch.State.textMismatch.rawValue
+                                ? Self.ocrReadingFact(e.ocrReading?.lines) : "")
                              + e.emptyTranscriptOnInk
                              + Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,
                                                       keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
@@ -961,6 +963,14 @@ extension StepExecutor {
     }
 
     // MARK: - 補助
+
+    /// textMismatch の赤に、同じ crop を OCR が読んでいたならその読みを並べる事実(判定は変えない)。FM の転写は切り抜きに無い文を
+    /// 作ることがあり(実測: 「100% natural, …」)、OCR の読みと並べると読み手が作話と見分けられる。nil = OCR は読んでいない = 何も言わない
+    static func ocrReadingFact(_ lines: [String]?) -> String {
+        guard let lines else { return "" }
+        let joined = lines.joined(separator: " / ")
+        return joined.isEmpty ? "; OCR found no text there" : "; OCR read \"\(joined.prefix(ocrFactMaxCharacters))\" there"
+    }
 
     /// 空の転写を確かめた OCR が「読めた」以外を返したときの事実(判定は変えない)。無いと、同じ絵を後から読むと
     /// 読めるのに赤だった回(負荷テストの E2E-CMP の `wv_result=-`)で、OCR の誤読か Vision の不調かを読み分けられない

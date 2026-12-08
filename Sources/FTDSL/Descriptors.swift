@@ -128,13 +128,15 @@ public struct FTDescribeCommands: Sendable {
     public let functionSpans: [Int: Int]
     /// 1行でつないだ DSL のコマンドの行 → 最後に走るコマンドの名前(実行ログはその行を最後のコマンドで1行に出す。`DescribeCommandCollector.Coverage`)
     public let chainTailByLine: [Int: String]
+    /// 鎖に同じコマンド名が2回以上入る行(`tap("#a").tap()`)→ 鎖のコマンド数。`chainTailByLine` の行だけ
+    public let chainLengthByLine: [Int: Int]
     /// Swift の if 文(else if / else の連なり)ごとの表(DR-284)。実行ログ・レポートの見出しの行を記録する材料。`DescribeCommandCollector.IfChain`
     public let ifChains: [FTIfChain]
 
     public init(file: String, byLine: [Int: String], depthByLine: [Int: Int] = [:],
                 rangeByLine: [Int: Int] = [:], displayByRange: [Int: Int] = [:], parentByRange: [Int: Int] = [:],
                 endByRange: [Int: Int] = [:], functionSpans: [Int: Int] = [:], dynamicRanges: Set<Int> = [],
-                chainTailByLine: [Int: String] = [:], ifChains: [FTIfChain] = []) {
+                chainTailByLine: [Int: String] = [:], chainLengthByLine: [Int: Int] = [:], ifChains: [FTIfChain] = []) {
         self.file = file
         self.byLine = byLine
         self.depthByLine = depthByLine
@@ -145,6 +147,7 @@ public struct FTDescribeCommands: Sendable {
         self.endByRange = endByRange
         self.functionSpans = functionSpans
         self.chainTailByLine = chainTailByLine
+        self.chainLengthByLine = chainLengthByLine
         self.ifChains = ifChains
     }
 }

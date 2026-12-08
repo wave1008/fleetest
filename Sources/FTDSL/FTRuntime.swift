@@ -116,13 +116,15 @@ public final class FTDriveCore {
 
     var record: ScenarioRecordData
     /// **いま記録している scene** の `record.scenes` 上の添字(runScene が入口で push・出口で pop)。
-    /// 空 = scene の外(末尾の scene、無ければ暗黙 scene 0 へ書く)。
+    /// 空 = scene の外(`outsideSceneIndex` の暗黙 scene 0 へ書く)。
     /// `scenes.last` で決めると入れ子の内側を出た後のステップが内側へ落ちる。stateLock の内側で触る
     private var sceneIndexStack: [Int] = []
-    /// stateLock の内側から呼ぶ(record と同じ規律)
-    var currentSceneIndex: Int? {
-        sceneIndexStack.last ?? (record.scenes.isEmpty ? nil : record.scenes.count - 1)
-    }
+    /// scene の外のステップの受け皿(暗黙 scene 0)の添字。最初に書くときに末尾へ作り、scene が始まるたびに捨てる =
+    /// scene が閉じた後のステップはその scene でなく後ろの新しい scene 0 に属す(閉じた scene の合否・証跡に混ぜない。
+    /// 混ぜると md はその scene を ❌、結果 JSON の `scenes[].passed` は true と食い違った = DR-296)
+    private var outsideSceneIndex: Int?
+    /// stateLock の内側から呼ぶ(record と同じ規律)。scene の外で受け皿がまだ無ければ nil
+    var currentSceneIndex: Int? { sceneIndexStack.last ?? outsideSceneIndex }
     private var currentScene: SceneRecordData? { currentSceneIndex.map { record.scenes[$0] } }
 
     /// **`record`(シナリオ結果)と `scenarioAborted` / `deviceFrozen` の全アクセスを直列化する**。
@@ -589,6 +591,7 @@ public final class FTDriveCore {
         let sceneIndex = withState { () -> Int in
             record.scenes.append(SceneRecordData(number: number, title: title))
             sceneIndexStack.append(record.scenes.count - 1)
+            outsideSceneIndex = nil
             return record.scenes.count - 1
         }
 
@@ -1889,11 +1892,15 @@ public final class FTDriveCore {
     }
 
     private func appendToCurrentScene(_ step: DSLStepRecord) {
-        if record.scenes.isEmpty {
-            // scene { } の外でコマンドが呼ばれた場合の受け皿(暗黙 scene 0)
-            record.scenes.append(SceneRecordData(number: 0, title: ""))
-        }
-        record.scenes[currentSceneIndex ?? record.scenes.count - 1].steps.append(step)
+        record.scenes[sceneIndexForWriting()].steps.append(step)
+    }
+
+    /// 書き込む scene の添字。scene の外で受け皿(暗黙 scene 0)がまだ無ければ末尾に作る。stateLock の内側から呼ぶ
+    func sceneIndexForWriting() -> Int {
+        if let index = currentSceneIndex { return index }
+        record.scenes.append(SceneRecordData(number: 0, title: ""))
+        outsideSceneIndex = record.scenes.count - 1
+        return record.scenes.count - 1
     }
 
     /// executor のコールバック(FTSync の detached Task 上)からも呼ばれるので状態は withState 経由

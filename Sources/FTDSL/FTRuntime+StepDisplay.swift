@@ -45,8 +45,12 @@ struct DisplayDepthStack {
     /// 出した行で祖先を更新する(同じ段以上の前の行は閉じる)。失敗の行は積まない = 下は理由の子の項目なので、
     /// 次の行を同じ段より深くしない
     mutating func record(_ depth: Int, failed: Bool) {
-        while let last = open.last, last >= depth { open.removeLast() }
+        close(from: depth)
         if !failed { open.append(depth) }
+    }
+    /// 出さない行(節の外の成功・スキップ)も、同じ段以上の前の行の終わりを言う = 後ろの行を隠れた行の前の行の子に見せない(DR-296)
+    mutating func close(from depth: Int) {
+        while let last = open.last, last >= depth { open.removeLast() }
     }
 }
 
@@ -68,10 +72,15 @@ extension FTDriveCore {
     func displayDepth(sourceDepth: Int, continuesLine: Bool, status: StepResult.Status, note: String?, hasImage: Bool) -> Int {
         let key = "\(currentSceneIndex.map(String.init) ?? "-"):\(currentSection ?? "")"
         if key != _stepDisplay.depthKey { _stepDisplay.depthStack = DisplayDepthStack(); _stepDisplay.depthKey = key }
+        // 打ち切りの後に飛ばされたステップは、分岐を評価していない = 前の行の子に並べず段 0 で出す(積まない)
+        if scenarioAborted, status.eventStatus.status == "skipped", note == nil { return 0 }
         let shown = _stepDisplay.depthStack.shown(for: sourceDepth)
-        if !StepLineFolding.folds(continuesLine: continuesLine, status: status.eventStatus.status),
-           !StepLogLayout.hiddenOutsideSections(section: currentSection, status: status.eventStatus.status, note: note) {
-            _stepDisplay.depthStack.record(sourceDepth, failed: { if case .failed = status { return true }; return false }())
+        if !StepLineFolding.folds(continuesLine: continuesLine, status: status.eventStatus.status) {
+            if StepLogLayout.hiddenOutsideSections(section: currentSection, status: status.eventStatus.status, note: note) {
+                _stepDisplay.depthStack.close(from: sourceDepth)
+            } else {
+                _stepDisplay.depthStack.record(sourceDepth, failed: { if case .failed = status { return true }; return false }())
+            }
         }
         // 画像(レポートでは項目の外の HTML)の後は箇条書きが切れる = 次の行は段 0 から
         if hasImage { _stepDisplay.depthStack = DisplayDepthStack() }
@@ -186,6 +195,14 @@ extension FTDriveCore {
     private func chainTail(relativeFile: String, line: Int) -> String? {
         for table in [describeCommands].compactMap({ $0 }) + sharedDescribeCommands where relativePath(table.file) == relativeFile {
             if let tail = table.chainTailByLine[line] { return tail }
+        }
+        return nil
+    }
+
+    /// 鎖に同じコマンド名が2回以上入る行の、鎖のコマンド数(表の `chainLengthByLine`)。stateLock の中で呼ぶ
+    private func chainLength(relativeFile: String, line: Int) -> Int? {
+        for table in [describeCommands].compactMap({ $0 }) + sharedDescribeCommands where relativePath(table.file) == relativeFile {
+            if let length = table.chainLengthByLine[line] { return length }
         }
         return nil
     }
@@ -377,7 +394,8 @@ extension FTDriveCore {
         } else {
             continuesLine = _lineContinuation.next(
                 lineKey: dynamicKey ?? (comment == nil ? nil : "\(stepFile):\(line)"), command: command,
-                chainTail: chainTail(relativeFile: stepFile, line: line))
+                chainTail: chainTail(relativeFile: stepFile, line: line),
+                chainLength: chainLength(relativeFile: stepFile, line: line))
         }
         if noted, let text = comment {
             // まとまりの中の注記つきは、範囲の途中と同じくコマンドの形で出す(注記は note 欄)。名前を注記つきで先に出すと、締めの名前の行と2回出る
@@ -471,14 +489,16 @@ extension FTDriveCore {
             if aborts { _stepDisplay.openRanges[index].failed = true }
             if line == innermost.display {  // 表示の行の頭が出た = つないだ呼び出しの後ろは続き(同じコメントを2行にしない)
                 _ = _lineContinuation.next(lineKey: "\(stepFile):\(line)#range", command: command,
-                                           chainTail: chainTail(relativeFile: stepFile, line: line))
+                                           chainTail: chainTail(relativeFile: stepFile, line: line),
+                chainLength: chainLength(relativeFile: stepFile, line: line))
                 _lineContinuation.headShown()
             }
             return (open.comment, true, innermost.id)
         }
         if line == innermost.display, !open.failed {
             let continues = _lineContinuation.next(lineKey: "\(stepFile):\(line)#range", command: command,
-                                                   chainTail: chainTail(relativeFile: stepFile, line: line))
+                                                   chainTail: chainTail(relativeFile: stepFile, line: line),
+                chainLength: chainLength(relativeFile: stepFile, line: line))
             // 出したと記録するのは行が出たときだけ(つないだ呼び出しの前のコマンドは畳む = 最後のコマンドが行を記録しなくても区切りで説明が出る)。
             // 注記つきは畳まずに出る(呼び手が続きの印を外す)= 頭が出たので後ろは続き
             if !continues || noted { _stepDisplay.openRanges[index].displayed = true; _lineContinuation.headShown() }

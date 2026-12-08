@@ -198,6 +198,8 @@ enum ScrollSearchVerdict {
     static let absenceUnverifiedHeadline = "absence not verified"
     /// 探索の失敗文の既定の文頭。文頭で分岐する呼び手(`StepExecutor.shelfSearchHint`)と既定値がこの1つを読む(文言を直すと分岐が黙って外れる)
     static let notFoundHeadline = "element not found"
+    /// 対象が木に居て中心が画面の外のまま探索が終わった回の文頭
+    static let offscreenHeadline = "element not brought onto the screen"
 
     /// 画面と交わる部分だけにした矩形(画面と全く交わらない矩形は落とす = 見えない容器は送れる容器に数えない)
     static func clippedToScreen(_ rects: [FTRect], screen: FTRect) -> [FTRect] {

@@ -109,7 +109,18 @@ final class DispatchWaitStatusTests: XCTestCase {
         let message = status(position: 3).refusalMessage
         XCTAssertTrue(message.hasPrefix("another dispatch is already running on this remote host"),
                       message)
-        XCTAssertTrue(message.hasSuffix(" (2 ahead in the queue)"), message)
+        XCTAssertTrue(message.contains(" (2 ahead in the queue)"), message)
+    }
+
+    /// OI-633②: 待たずに断られたリモートは `--wait-lock` を対処の行で案内する(1行目は事実のまま)。待った末の断りには言わない
+    func testRefusalWithoutWaitLockPointsAtWaitLockOnASeparateLine() {
+        let message = status(position: 1, total: 1, limitSeconds: nil).refusalMessage
+        let lines = message.split(separator: "\n", omittingEmptySubsequences: false)
+        XCTAssertEqual(lines.count, 2, message)
+        XCTAssertFalse(lines[0].contains("--wait-lock"), message)
+        XCTAssertTrue(lines[1].contains("--wait-lock <seconds>"), message)
+        XCTAssertFalse(status(position: 1, total: 1, elapsedSeconds: 90, limitSeconds: 90).refusalMessage
+            .contains("\n"))
     }
 
     /// **保持者が読めず、自分の前に並んでいる人が居るだけなら「走っている」と言わない**

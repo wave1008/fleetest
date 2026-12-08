@@ -9,7 +9,7 @@
 // (✅ 成功 / ❌ 失敗 / ⚠️ スキップ / ❓ inconclusive / 🔧 自己修復 / 💡 修正提案 / ▶ 開始 / ⏸ 一時停止)。
 
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { depthIndent, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine, withStepNote } from "./stepDisplayText";
+import { depthIndent, detailLead, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine, withStepNote } from "./stepDisplayText";
 import { isRunEvent, type RunEvent, type WorkerInfo } from "./model";
 import { dispatchWaitingLine, localDevicesWaitingLine, tLane } from "./i18n/strings/lane";
 
@@ -266,7 +266,7 @@ function stepActions(
         break;
       default:
         // 対処は改行して次の行から(DR-283)= どの行も同じ字下げにする(Swift の StepLogLayout.detailLines と同じ)
-        detailLine = `     ${event.detail.split("\n").join(`\n${depthIndent(event)}     `)}`;
+        detailLine = `${detailLead(event)}${event.detail.split("\n").join(`\n${depthIndent(event)}${detailLead(event)}`)}`;
     }
     actions.push({
       type: "output",

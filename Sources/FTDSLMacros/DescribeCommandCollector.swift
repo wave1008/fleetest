@@ -44,6 +44,8 @@ enum DescribeCommandCollector {
         /// 1行に収まる文で DSL のコマンドを2つ以上つないだ呼び出し(`select(…).textIs(…)`)の行 → 最後に走るコマンドの名前。実行ログはその行を
         /// 最後のコマンドで1行に出す(頭の `select` の ✅ を先に出すと、後ろの失敗の ❌ と2行になる)
         var chainTailByLine: [Int: String] = [:]
+        /// `chainTailByLine` の行のうち同じコマンド名が鎖に2回以上入る行(`tap("#a").tap()`)→ 鎖のコマンド数。実行時は名前でなく位置で鎖の続きを数える
+        var chainLengthByLine: [Int: Int] = [:]
         /// Swift の if 文(else if / else の連なり)ごとの表。実行時が見出しの行を記録する(DR-284)。本体に DSL のコマンドを含む連なりだけ
         var ifChains: [IfChain] = []
     }
@@ -162,7 +164,10 @@ enum DescribeCommandCollector {
         for (item, _) in callVisitor.calls {
             guard let call = item.item.as(FunctionCallExprSyntax.self), let span = lines(of: item), span.lowerBound == span.upperBound else { continue }
             let commands = StatementCallVisitor.chainNames(call).filter(DescribeCommandCollector.commandNames.contains)  // 外 → 内 = 最後に走るものが先頭
-            if commands.count >= 2, let tail = commands.first { result.chainTailByLine[span.lowerBound] = tail }
+            if commands.count >= 2, let tail = commands.first {
+                result.chainTailByLine[span.lowerBound] = tail
+                if Set(commands).count < commands.count { result.chainLengthByLine[span.lowerBound] = commands.count }
+            }
         }
         var lastCall: [Int: (line: Int, grouping: Bool)] = [:]
         for (covered, id) in result.rangeByLine {
@@ -252,7 +257,7 @@ enum DescribeCommandCollector {
     ]
 
     /// 自分の行でステップを記録しないブロックの呼び出し(表示の行の候補にしない)
-    static let stepLessBlockCalls: Set<String> = flatBlockCalls.subtracting(["verify"]).union(["ios", "android"])
+    static let stepLessBlockCalls: Set<String> = flatBlockCalls.subtracting(["verify"])
 
     /// 中のステップを名前の行にまとめる呼び出し(`FTDriveCore.runGroup` を使う)
     static let groupingCalls: Set<String> = ["procedure", "repeatWhileCanSelect", "doUntilTrue"]
@@ -332,17 +337,18 @@ enum DescribeCommandCollector {
 
     /// クロージャの深さを 0 に戻す呼び出し(シナリオの骨組み。ここに入れたクロージャの中は節の見出しの直下に出る)
     static let scopeBoundaryCalls: Set<String> = ["scenario", "scene", "condition", "action", "expectation"]
-    /// クロージャが深さを足さない呼び出し(DR-274)。verify は中のステップの後に自分の1行を記録する・他は中の動かし方だけを変え自分の行も
-    /// 分岐も無い = どれも字下げすると直前の行の子に見えるだけ。中が走るかを決めるブロック(ios / ifCanSelect 等)はここに入れない
+    /// クロージャが深さを足さない呼び出し(DR-274)。verify は中のステップの後に自分の1行を記録する・他は自分の行を持たない
+    /// = どれも字下げすると直前の行の子に見えるだけ。ios / android は中が走るかを決めるが、自分の行も見出しも無いのでここ(DR-296)。
+    /// 中が走るかを決め自分の行を持つブロック(ifCanSelect 等)はここに入れない
     static let flatBlockCalls: Set<String> = [
         "verify", "withScrollDown", "withScrollUp", "withScrollLeft", "withScrollRight", "withoutScroll",
-        "suppressHandler", "useHandler", "withoutContainerInference",
+        "suppressHandler", "useHandler", "withoutContainerInference", "ios", "android",
     ]
     /// クロージャが深さを足す呼び出し(中が走るかを決める・自分の行を持つ。DR-274)。上の2つと合わせて、ブロックを受ける DSL の公開関数を
     /// 全部どれか1つに分類する(`DSLBlockCallClassificationTests` が FTDSL を走査して漏れと重複を落とす = 新しいブロックのコマンドは扱いを
     /// 決めてから足す)。`depth(of:)` は上の2つ以外を全部 +1 するので、この集合は分類の表として持つ
     static let indentingBlockCalls: Set<String> = [
-        "ifCanSelect", "ifElse", "ios", "android", "repeatWhileCanSelect", "doUntilTrue", "procedure",
+        "ifCanSelect", "ifElse", "repeatWhileCanSelect", "doUntilTrue", "procedure",
         "hold", "gesture", "withRunLock",
     ]
 

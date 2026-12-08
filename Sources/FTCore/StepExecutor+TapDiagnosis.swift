@@ -213,7 +213,8 @@ extension StepExecutor {
         let result = Self.coveringHintResult(element: element, elements: elements, screen: screen,
                                              naming: occluderNaming(for: elements))
         if result.namingSuppressed { noteCodesThisStep.insert(.occluderNamingSuppressed) }
-        return result.hint
+        // 疑いであって事実ではない(木の順だけで手前と読んだ背景の板も名指しうる)ので、失敗文の1行目に載せず次の行へ置く(DR-283)
+        return result.hint.isEmpty ? "" : FailureTextLayout.remedyLine(result.hint.trimmingCharacters(in: .whitespaces))
     }
 
     /// 直前の触る操作が覆いの重なった疑いのまま撃たれていたら、それを名指して直し方を言う(失敗のときだけ呼ばれる)。

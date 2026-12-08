@@ -80,7 +80,7 @@ extension FTDriveCore {
         }
         if let (screenshot, evidenceBlank, elementsText, secureKeyboard) = context {
             withState {
-                guard let index = currentSceneIndex else { return }
+                let index = sceneIndexForWriting()
                 record.scenes[index].failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)
                 record.scenes[index].evidenceBlank = evidenceBlank
                 record.scenes[index].failureUnderSystemAlert = systemAlertPresent
@@ -112,15 +112,9 @@ extension FTDriveCore {
         let processEvidence = stoppedByScenario || (appProcessEvidenceRequiresLaunch && !appLaunchedInThisProcess)
             ? [] : appProcessEvidence?(appUnderTestLife == .launched) ?? []
         if !processEvidence.isEmpty {
-            let recordedProcess = withState { () -> Bool in
-                guard let index = currentSceneIndex else { return false }
-                record.scenes[index].failureAppProcess = processEvidence
-                return true
-            }
-            if recordedProcess {
-                emit(.log("⚠️ The app process is not running — it may have crashed: "
-                          + processEvidence.joined(separator: " / ")))
-            }
+            withState { record.scenes[sceneIndexForWriting()].failureAppProcess = processEvidence }
+            emit(.log("⚠️ The app process is not running — it may have crashed: "
+                      + processEvidence.joined(separator: " / ")))
         }
         // アプリが別プロセスの window に覆われていたなら、それが第一の容疑
         // (要素一覧・スクショだけでは「なぜ操作が効かなかったのか」に辿り着けない)
@@ -133,17 +127,15 @@ extension FTDriveCore {
             Self.nothingToSwallow(kind: $0, nothingFiredThisStep: nothingFiredThisStep, precedingTap: executor.hasPrecedingTapInteraction)
         } ?? false
         let mayBeSwallowed = !(stoppedByScenario || !processEvidence.isEmpty || precedingStepWasBackLeftApp || nothingToSwallow)
-        let recorded = withState { () -> Bool in
-            guard let index = currentSceneIndex else { return false }
+        withState {
+            let index = sceneIndexForWriting()
             record.scenes[index].failureForegroundWindows = overlays
             record.scenes[index].failureForegroundMaySwallow = mayBeSwallowed
-            return true
         }
-        if recorded {  // 直前がアプリを抜けた back() なら事実だけ添える(最初の画面とは限らないので理由は言わない)
-            emit(.log("⚠️ Another window is in front of the app: \(overlays.joined(separator: ", "))"
-                      + (mayBeSwallowed ? " (interactions may have been swallowed by it)" : "")
-                      + (precedingStepWasBackLeftApp ? " — the preceding back() left the app" : "")))
-        }
+        // 直前がアプリを抜けた back() なら事実だけ添える(最初の画面とは限らないので理由は言わない)
+        emit(.log("⚠️ Another window is in front of the app: \(overlays.joined(separator: ", "))"
+                  + (mayBeSwallowed ? " (interactions may have been swallowed by it)" : "")
+                  + (precedingStepWasBackLeftApp ? " — the preceding back() left the app" : "")))
     }
 
     /// 構文・引数の断りは撃つ前に断る = 常に撃っていない。`.notFound` は呼び手が撃っていないと確かめたときだけ

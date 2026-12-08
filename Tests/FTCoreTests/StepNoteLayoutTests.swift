@@ -36,7 +36,7 @@ final class StepNoteLayoutTests: XCTestCase {
         XCTAssertEqual(StepLogLayout.lines(indent: "", section: nil, command: "ifCanSelect", startsSection: false, depth: 0,
                                            text: "あれば押す → false", note: nil, status: "skipped",
                                            detail: StepLogLayout.unmetBranchReason),
-                       ["  あれば押す → false (skipped: condition not met) ⚠️"], "節の外は印と理由を残す")
+                       ["あれば押す → false (skipped: condition not met) ⚠️"], "節の外は印と理由を残す")
         XCTAssertEqual(StepLogLayout.lines(indent: "", section: "action", command: "ifCanSelect", startsSection: false, depth: 0,
                                            text: "x", note: nil, status: "skipped", detail: "scenario aborted"),
                        ["  x (skipped: scenario aborted) ⚠️"])
@@ -51,13 +51,23 @@ final class StepNoteLayoutTests: XCTestCase {
         for section in [nil, "beforeAll"] as [String?] {
             XCTAssertEqual(StepLogLayout.lines(indent: "", section: section, command: "ifCanSelect", startsSection: false, depth: 0,
                                                text: "あれば押す", note: nil, status: "skipped", detail: StepLogLayout.unmetBranchReason),
-                           ["  あれば押す (skipped: condition not met) ⚠️"], "\(section ?? "nil")")
+                           [(section == nil ? "" : "  ") + "あれば押す (skipped: condition not met) ⚠️"], "\(section ?? "nil")")
         }
+    }
+
+    /// 節の外(section nil = 見出しの無い行)は節の見出しと同じ段に出す。1段深いと直前の節の行に見える(DR-296)
+    func testRowsOutsideSectionsSitAtTheHeadingLevel() {
+        XCTAssertEqual(StepLogLayout.lines(indent: "  ", section: nil, command: "tap", startsSection: false, depth: 0,
+                                           text: "tap \"#a\"", note: "n", status: "failed", detail: "boom"),
+                       ["  tap \"#a\" ❌", "     boom", "    ⚠️ n"])
+        XCTAssertEqual(StepLogLayout.lines(indent: "  ", section: "action", command: "tap", startsSection: true, depth: 0,
+                                           text: "tap \"#a\"", note: nil, status: "failed", detail: "boom"),
+                       ["  action", "    tap \"#a\" ❌", "       boom"])
     }
 
     func testNoNoteAddsNoLine() {
         XCTAssertEqual(StepLogLayout.lines(indent: "", section: nil, command: nil, startsSection: false, depth: 0,
-                                           text: "t", note: nil, status: "passed", detail: nil), ["  t"])
+                                           text: "t", note: nil, status: "passed", detail: nil), ["t"])
     }
 
     func testCommandFormKeepsTheParenthesisOnOneLine() {

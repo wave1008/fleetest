@@ -67,8 +67,21 @@ export function depthIndent(event: { readonly depth?: unknown }): string {
  * 注記(記録の `note`。DR-283)の子の行。ステップの行(失敗なら detail の行)の下に呼び手が足す = Swift の `StepLogLayout.lines` と同じ位置・字下げ(行より1段深い)。
  * 注記が無ければ undefined
  */
-export function stepNoteLine(event: { readonly depth?: unknown; readonly note?: unknown }, indent: string): string | undefined {
-  return typeof event.note === "string" && event.note.length > 0 ? `${indent}    ${depthIndent(event)}⚠️ ${event.note}` : undefined;
+export function stepNoteLine(event: { readonly depth?: unknown; readonly note?: unknown; readonly section?: unknown }, indent: string): string | undefined {
+  return typeof event.note === "string" && event.note.length > 0 ? `${sectionBase(event, indent)}  ${depthIndent(event)}⚠️ ${event.note}` : undefined;
+}
+
+/**
+ * ステップの行の基準の字下げ。節の中は見出しより1段深く、節の外(section 無し)は見出しと同じ段
+ * (1段深いと直前の節の見出しの下に並んでその節の行に見える。Swift の `StepLogLayout.lines` の `base` と同じ。DR-296)
+ */
+function sectionBase(event: { readonly section?: unknown }, indent: string): string {
+  return typeof event.section === "string" && event.section.length > 0 ? `${indent}  ` : indent;
+}
+
+/** 失敗の理由など detail の行の先頭(depth の字下げの後ろに置く)。節の外は2字浅い(`sectionBase` と同じ) */
+export function detailLead(event: { readonly section?: unknown }): string {
+  return typeof event.section === "string" && event.section.length > 0 ? "     " : "   ";
 }
 
 /**
@@ -99,8 +112,8 @@ export function stepLogLines(
   // describeCommand だけの行(DR-273)と範囲の区切りの1行(command "comment"・DR-275)・if 文の見出しの行(command "branch"・DR-284)は検証ではないので ✅ を付けない(StepLogLayout.marksPassedStep と同じ)
   const mark = passed ? (event.section === "expectation" && event.command !== "describeCommand" && event.command !== "comment" && event.command !== "branch" ? STATUS_MARK.passed : undefined)
     : isUnmetBranch(event) ? undefined : (STATUS_MARK[event.status] ?? "•");
-  // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
+  // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)。節の外は見出しと同じ段(sectionBase)
   const nested = depthIndent(event);
-  lines.push(`${indent}  ${nested}${event.comment ?? event.description ?? ""}${mark ? ` ${mark}` : ""}`);
+  lines.push(`${sectionBase(event, indent)}${nested}${event.comment ?? event.description ?? ""}${mark ? ` ${mark}` : ""}`);
   return lines;
 }

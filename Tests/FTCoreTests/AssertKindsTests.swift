@@ -491,6 +491,10 @@ final class AssertKindsTests: XCTestCase {
         let reason = failureReason(outcome.status)
         XCTAssertEqual(reason?.contains("#promo_modal"), true, reason ?? "")
         XCTAssertEqual(reason?.contains("is covered by"), true, reason ?? "")
+        // OI-633①: 疑いは1行目(事実)に載せず次の行へ(DR-283)
+        let lines = (reason ?? "").split(separator: "\n", omittingEmptySubsequences: false)
+        XCTAssertFalse(lines.first?.contains("is covered by") ?? true, reason ?? "")
+        XCTAssertTrue(lines.dropFirst().contains { $0.contains("is covered by #promo_modal") }, reason ?? "")
     }
 
     /// 覆いが無ければ従来どおりのメッセージ(余計な文言を足さない)

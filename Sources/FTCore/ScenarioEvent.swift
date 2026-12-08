@@ -341,8 +341,10 @@ public enum StepLogLayout {
         var lines: [String] = []
         if startsSection, let section { lines.append("\(indent)\(section)") }
         let nested = String(repeating: "  ", count: max(0, depth))
-        // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)
-        let head = "\(indent)  \(nested)\(text)"
+        // 番号は出さない・ステップは見出しより1段深く(決定: ユーザー)。節の外(section nil = 見出しの無い行)は見出しと同じ段に戻す
+        // (1段深いと直前の節の見出しの下に並んで、その節の行に見える。DR-296)
+        let base = section == nil ? indent : "\(indent)  "
+        let head = "\(base)\(nested)\(text)"
         let check = marksPassedStep(section: section, command: command) ? " ✅" : ""
         switch status {
         case "passed":
@@ -353,7 +355,7 @@ public enum StepLogLayout {
             lines.append("\(head) → \(detail ?? "")\(trailer) 🔧")
         case "failed":
             lines.append("\(head)\(trailer) ❌")
-            lines += detailLines(detail, prefix: "\(indent)     \(nested)")
+            lines += detailLines(detail, prefix: "\(base)   \(nested)")
         case "inconclusive":
             lines.append("\(head) (inconclusive: \(detail ?? ""))\(trailer) ❓")
         default:
@@ -361,7 +363,7 @@ public enum StepLogLayout {
                          ? "\(head)\(trailer)" : "\(head) (skipped: \(detail ?? ""))\(trailer) ⚠️")
         }
         // 注記は行(失敗なら理由も)の下に1段深く(DR-283)
-        if let note { lines.append("\(indent)    \(nested)⚠️ \(note)") }
+        if let note { lines.append("\(base)  \(nested)⚠️ \(note)") }
         return lines
     }
 }
@@ -406,19 +408,29 @@ public struct StepLineContinuation: Sendable {
     private var lineKey: String?
     private var commands: Set<String> = []
     private var awaitingTail: String?
+    private var chainSeen = 0
+    private var chainLength: Int?
 
     public init() {}
 
     /// lineKey: コメントのあるステップの "ファイル:行"(コメントが無ければ nil = 束を切る)
-    public mutating func next(lineKey: String?, command: String?, chainTail: String? = nil) -> Bool {
-        if let lineKey, let command, lineKey == self.lineKey, !commands.contains(command) {
-            commands.insert(command)
-            if awaitingTail == command { awaitingTail = nil; return false }
-            return true
+    /// chainLength: 鎖に同じコマンド名が2回以上入る行(`tap("#a").tap()`)の鎖のコマンド数。名前では続きと次の周を見分けられないので位置で数える
+    /// (鎖の数だけ来るまでは同じ名前も続き・数え終えたら次の周 = 新しい束)
+    public mutating func next(lineKey: String?, command: String?, chainTail: String? = nil, chainLength: Int? = nil) -> Bool {
+        if let lineKey, let command, lineKey == self.lineKey {
+            let inRepeatedChain = self.chainLength.map { chainSeen < $0 } ?? false
+            if !commands.contains(command) || inRepeatedChain {
+                commands.insert(command)
+                chainSeen += 1
+                if awaitingTail == command, !inRepeatedChain || chainSeen == self.chainLength { awaitingTail = nil; return false }
+                return true
+            }
         }
         self.lineKey = lineKey
         commands = command.map { [$0] } ?? []
-        if lineKey != nil, let chainTail, let command, command != chainTail { awaitingTail = chainTail; return true }
+        chainSeen = 1
+        self.chainLength = lineKey == nil ? nil : chainLength
+        if lineKey != nil, let chainTail, let command, command != chainTail || chainLength != nil { awaitingTail = chainTail; return true }
         awaitingTail = nil
         return false
     }

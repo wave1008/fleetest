@@ -114,6 +114,23 @@ final class StraddleNudgeTests: XCTestCase {
                  containerInference: containerInference)
     }
 
+    /// **縁の外へ 2pt 出ただけの対象は、縁の内側へ入る最小量だけ寄せる**(OI-649: 容器 94..320・対象 322..360 に 157 を送り、
+    /// 直前まで居た要素が上へ外れた)。遠い残像は従来の 40% 位置
+    func testRecoveryJumpForANearGhostIsTheMinimumNotTheFortyPercentTarget() throws {
+        let container = FTRect(x: 0, y: 94, width: 874, height: 226)
+        func element(y: Double) -> ElementInfo {
+            ElementInfo(ref: 1, type: "button", identifier: "t", label: "t", value: nil,
+                        placeholder: nil, enabled: true, frame: FTRect(x: 78, y: y, width: 56, height: 38), depth: 2)
+        }
+        // 隙間 2 < 高さ 38: はみ出し 40 + 余白 12 = 52 は下限 60 に床上げ(40% 位置への 157 ではない)
+        XCTAssertEqual(StepExecutor.recoveryJump(for: element(y: 322), container: container), 60)
+        // 上側の隙間 2: 逆向き(負)
+        XCTAssertEqual(StepExecutor.recoveryJump(for: element(y: 94 - 38 - 2), container: container), -60)
+        // 隙間が高さ以上の遠い残像は従来の 40% 位置(中心 600+19 - (94 + 226*0.4))
+        let far = StepExecutor.recoveryJump(for: element(y: 600), container: container)
+        XCTAssertEqual(try XCTUnwrap(far), 619 - (94 + 226 * 0.4), accuracy: 0.01)
+    }
+
     /// **またいでいるなら寄せてから撃つ**
     func testStraddlingElementIsNudgedInsideBeforeTapping() async throws {
         let driver = StraddlingDriver(straddling: true)

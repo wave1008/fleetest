@@ -108,4 +108,21 @@ final class ScrollBundleB3Tests: XCTestCase {
             XCTAssertTrue(note.contains("scroll: .\(named))"), note)
         }
     }
+
+    /// 棚の窓の外へ丸ごと出た対象(見出しは「画面へ出せなかった」)も、棚が分かっていれば棚を名指す。縦の一覧の scrollFrame は勧めない。
+    /// 棚が分からない画面の外の見出しは従来どおり言わない
+    func testOffscreenHeadlineNamesTheHoldingShelfAndDropsTheVerticalListAdvice() {
+        var r = result()
+        r.horizontalShelves = ["#carousel_tags"]
+        r.searchedVertically = true
+        r.stoppedUnmoving = true
+        r.directionMatchedScrollFrameCandidate = "#list_rows"
+        XCTAssertEqual(StepExecutor.shelfSearchHint(r, headline: ScrollSearchVerdict.offscreenHeadline, targetStayedCovered: false), "")
+        r.targetShelf = "#carousel_tags"
+        let hint = StepExecutor.shelfSearchHint(r, headline: ScrollSearchVerdict.offscreenHeadline, targetStayedCovered: false)
+        XCTAssertTrue(hint.contains("withScrollRight(scrollFrame: \"#carousel_tags\")"), hint)
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "tag_04"), direction: "up")
+        let message = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8, headline: ScrollSearchVerdict.offscreenHeadline)
+        XCTAssertFalse(message.contains("#list_rows"), message)
+    }
 }

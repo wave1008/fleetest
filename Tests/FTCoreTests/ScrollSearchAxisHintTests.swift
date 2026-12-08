@@ -86,4 +86,16 @@ final class ScrollSearchAxisHintTests: XCTestCase {
                                                scrollable: true, actions: ["up", "down"])], truncatedCount: 0)
         XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(in: s, vertical: true), "#list_chat")
     }
+
+    /// 探索が払った唯一の容器と同じ枠は scrollFrame の候補にしない(従っても同じ中を払うだけ)。別の枠なら従来どおり
+    func testSweptContainerIsNotRecommendedAsScrollFrame() {
+        let s = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                 elements: [el(1, id: "list_loading", x: 0, y: 268, w: 402, h: 572, scrollable: true, actions: ["up", "down"])],
+                                 truncatedCount: 0)
+        XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(in: s, vertical: true), "#list_loading")
+        XCTAssertNil(StepExecutor.directionMatchedScrollFrameCandidate(
+            in: s, vertical: true, excludingSwept: FTRect(x: 0, y: 268, width: 402, height: 572)))
+        XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(
+            in: s, vertical: true, excludingSwept: FTRect(x: 0, y: 0, width: 402, height: 100)), "#list_loading")
+    }
 }

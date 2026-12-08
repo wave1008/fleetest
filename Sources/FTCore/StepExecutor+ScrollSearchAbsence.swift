@@ -10,15 +10,45 @@ extension StepExecutor {
     /// directionMatchedScrollFrameCandidate` の doc)。**向きは容器自身の縦横比から推定する**——
     /// scrollable 申告に方向情報は無いため。横スワイプで探しているのに縦長の全画面リストを
     /// 勧めても意味が無い(逆も同じ)。名指しできない(id もラベルも無い)候補は除く
+    /// `swept` = 探索がすでに払い直した枠(唯一の容器の中の払い)。その容器は勧めない(従っても同じ中を払うだけ)
     static func directionMatchedScrollFrameCandidate(in snapshot: SnapshotResponse,
-                                                     vertical: Bool) -> String? {
-        directionMatchedScrollFrameCandidates(in: snapshot, vertical: vertical).first
+                                                     vertical: Bool, excludingSwept swept: FTRect? = nil) -> String? {
+        directionMatchedScrollFrameCandidates(in: snapshot, vertical: vertical, excludingSwept: swept).first
     }
+
+    /// 探索の経過の注記を末尾の1行へ足す。同じ回の中で同じ注記を何度も足す経路(払わずに読み直す周)があるので、すでに載っていれば足さない
+    static func appendingTraceNote(_ text: String, to last: String) -> String {
+        last.contains(text) ? last : last + text
+    }
+
+    /// 失敗文が `note` を括弧書きで載せているとき、同じ注記を `joined`(" / " で繋いだ注記の並び)から外す。
+    /// 失敗文と driverFallback を並べて出す呼び手(MCP・実行ログ)で同じ注記が2回出る
+    static func droppingNote(_ note: String?, carriedBy failureText: String?, from joined: String?) -> String? {
+        guard let note, !note.isEmpty, let failureText, failureText.contains(note), let joined else { return joined }
+        if joined == note { return nil }
+        if joined.hasSuffix(" / " + note) { return String(joined.dropLast(note.count + 3)) }
+        if joined.hasPrefix(note + " / ") { return String(joined.dropFirst(note.count + 3)) }
+        return joined
+    }
+
+    static func failureText(of status: StepResult.Status) -> String? {
+        if case .failed(let message) = status { return message }
+        return nil
+    }
+
+    /// 覆い(キーボードを含む)の下のまま見つかった対象は、向き・払う上限・待ちでは出せない = その向きの案内を重ねない
+    static func coveredStopDropsDirectionAdvice(covered: Bool, _ result: ScrollSearchResult?) -> Bool {
+        covered && result?.stoppedUnmoving == true && result?.appLeftForeground == nil
+    }
+
+    /// 覆い・キーボードの下に居たまま探索が終わった(失敗文の見出しは「見つからない」でなく「覆われたまま」)
+    var scrollSearchTargetStayedCovered: Bool { scrollSearchBuriedCover != nil || scrollSearchUnderKeyboard }
 
     /// `directionMatchedScrollFrameCandidate` が採る条件に合う**全部**(木の順)。同じ軸の容器が複数ある画面の案内が、先頭を決め打ちせず並べるために使う
     static func directionMatchedScrollFrameCandidates(in snapshot: SnapshotResponse,
-                                                      vertical: Bool) -> [String] {
-        let candidates = ScrollFrameCandidates.candidates(in: snapshot)
+                                                      vertical: Bool, excludingSwept swept: FTRect? = nil) -> [String] {
+        let sweptKey = swept.flatMap { ScrollGeometry.intersection($0, snapshot.screen) }.map(ScrollFrameCandidates.frameKey)
+        let candidates = ScrollFrameCandidates.candidates(in: snapshot).filter { sweptKey == nil || ScrollFrameCandidates.frameKey($0.visible) != sweptKey }
         let matched = candidates.filter { candidate in
             guard candidate.selector != nil else { return false }
             // **申告した軸が縦横比に勝つ**: 横向きの低い縦の一覧(2282x411)は縦横比では横の容器に見え、勧められずに終わっていた
@@ -129,7 +159,10 @@ extension StepExecutor {
     /// 縦の探索が「見つからない」で終わったとき、対象は縦の一覧に居ず横の棚の画面外かもしれないことを添える(探索しない失敗文の
     /// `horizontalShelfHint` と同じ文)。覆い・前面を離れた・別の軸の容器を渡した回・対象が木に居た回(headline が別)は言わない
     static func shelfSearchHint(_ result: ScrollSearchResult?, headline: String, targetStayedCovered: Bool) -> String {
-        guard headline == ScrollSearchVerdict.notFoundHeadline, !targetStayedCovered, let result, !result.horizontalShelves.isEmpty,
+        // 画面の外の見出しは、対象の居る棚が分かっているときだけ(棚の窓の外へ丸ごと出た対象。縦の一覧の案内では届かない)
+        guard headline == ScrollSearchVerdict.notFoundHeadline
+                || (headline == ScrollSearchVerdict.offscreenHeadline && result?.targetShelf != nil),
+              !targetStayedCovered, let result, !result.horizontalShelves.isEmpty,
               result.searchedVertically, result.coverHint == nil, result.startedOnScrim == nil,
               result.appLeftForeground == nil, !result.scrollFrameOtherAxis else { return "" }
         if let shelf = result.targetShelf { return FailureTextLayout.remedyLine(holdingShelfSentence(shelf) + ".") }
@@ -144,10 +177,11 @@ extension StepExecutor {
         // 0,389 874x56 で画面 402 の下端に 13pt だけかかり、送れない画面なのに「element not found」と言った)。覆いの下の形は下の文が言う
         let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
         // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている)
-        let headline = headlineOverride ?? (scrollSearchBuriedCover != nil ? "element stayed covered"
-            : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : "element not brought onto the screen")
+        let underKeyboard = scrollSearchBuriedCover == nil && scrollSearchUnderKeyboard
+        let headline = headlineOverride ?? (scrollSearchTargetStayedCovered ? "element stayed covered"
+            : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : ScrollSearchVerdict.offscreenHeadline)
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
-                                              headline: headline, targetStayedCovered: scrollSearchBuriedCover != nil)
+                                              headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered)
         // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
         if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }
         var coverRemedy = ""
@@ -161,6 +195,10 @@ extension StepExecutor {
             } else {
                 coverRemedy = FailureTextLayout.remedyLine("Close or collapse the cover, or scroll so that the target comes out from under it")
             }
+        } else if underKeyboard {
+            base = FailureTextLayout.addingToFact(" (the target was in the tree but under the soft keyboard, which scrolling in this direction did not clear"
+                + " — nothing was touched)", to: base)
+            coverRemedy = FailureTextLayout.remedyLine("Close the keyboard with hideKeyboard(), then search again")
         } else if let offscreen {
             base = FailureTextLayout.addingToFact(" (the target was in the tree at \(Self.traceRectText(offscreen.frame)) with its centre outside the screen"
                 + " \(Self.traceRectText(offscreen.screen)) — nothing was touched)", to: base)

@@ -275,6 +275,61 @@ final class ScenarioReportWriterTests: XCTestCase {
 
     // MARK: - scene 見出しの印
 
+    /// scene の外のステップの受け皿(scene 0)は、出す行が全部隠れていたら見出しも出さない(DR-296)。中身のある scene 0 は出す
+    func testEmptySceneZeroHasNoHeading() throws {
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample", app: "com.example.app", platform: "ios")
+        var hidden = SceneRecordData(number: 0, title: "")
+        hidden.steps = [DSLStepRecord(index: 1, section: nil, description: "launchApp", status: .passed, file: "", line: 0)]
+        var ran = SceneRecordData(number: 1, title: "passes")
+        ran.steps = [DSLStepRecord(index: 2, section: "action", description: "tap", status: .passed, file: "", line: 0)]
+        record.scenes = [hidden, ran]
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var content = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertFalse(content.contains("## scene 0"), content)
+        XCTAssertTrue(content.contains("## scene 1: passes\n"), content)
+        hidden.steps = [DSLStepRecord(index: 1, section: nil, description: "exist", status: .failed("nope"), file: "", line: 0)]
+        record.scenes = [hidden, ran]
+        content = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertTrue(content.contains("## scene 0 — ❌\n"), content)
+    }
+
+    /// 節の外の行は見出しを付けて出す(空行だけだと直前の `### action` の続きに読める = DR-296)。言語はレポートの言語に従う
+    func testRowsOutsideSectionsGetTheirOwnHeading() throws {
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample", app: "com.example.app", platform: "ios")
+        var scene = SceneRecordData(number: 1, title: "s")
+        scene.steps = [DSLStepRecord(index: 1, section: "action", description: "tap", status: .passed, file: "", line: 0),
+                       DSLStepRecord(index: 2, section: nil, description: "exist", status: .failed("nope"), file: "", line: 0)]
+        record.scenes = [scene]
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var content = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertTrue(content.contains("### action\n"), content)
+        XCTAssertTrue(content.contains("### (outside sections)\n"), content)
+        scene.steps[0] = DSLStepRecord(index: 1, section: "action", description: "tap", comment: "ボタンを押す", status: .passed,
+                                       file: "", line: 0)
+        record.scenes = [scene]
+        content = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        XCTAssertTrue(content.contains("### (節の外)\n"), content)
+    }
+
+    /// 同じ番号の scene が2つある(scene の前と後ろの scene 0)と、失敗時の画像は別々の名前で残す(同じ名前だと前の証跡を上書きする)
+    func testFailureScreenshotsOfScenesWithTheSameNumberDoNotCollide() throws {
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample", app: "com.example.app", platform: "ios")
+        var before = SceneRecordData(number: 0, title: "")
+        before.steps = [DSLStepRecord(index: 1, section: nil, description: "exist", status: .failed("nope"), file: "", line: 0)]
+        before.failureScreenshot = Data([1])
+        var after = before
+        after.failureScreenshot = Data([2])
+        record.scenes = [before, after]
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let content = try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        let names = content.components(separatedBy: "<img src=\"").dropFirst().map { $0.prefix { $0 != "\"" } }
+        XCTAssertEqual(names.count, 2, content)
+        XCTAssertEqual(Set(names).count, 2, "\(names)")
+    }
+
     /// 打ち切りで本体を飛ばした scene は ✅ にしない(実行していない scene が成功に見える)
     func testSceneSkippedByAbortIsNotMarkedPassed() throws {
         var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",

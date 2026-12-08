@@ -641,7 +641,7 @@ test("実行ログ: 失敗の理由の対処の行(改行の後ろ)も同じ字�
 test("実行ログ: ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし)", () => {
   const state = createRunLaneState();
   const actions = feed(state, [{ kind: "step", scenario: "S.T1", index: 0, description: "child exited", status: "failed" }]);
-  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["    child exited ❌"]);
+  assert.deepEqual(actions.filter((a) => a.type === "line").map((a) => a.text), ["  child exited ❌"]);
 });
 
 test("同じソース行の続き(continuesLine)の成功はレーンで前の行に畳む", () => {

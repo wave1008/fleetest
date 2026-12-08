@@ -217,8 +217,8 @@ extension DescribeCommandCollectorTests {
         XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [5: 1, 6: 1])
     }
 
-    /// 中の動かし方だけを変えるブロック(withScroll* 等)は段を足さない・中が走るかを決めるブロック(ios)は足す(DR-274)
-    func testModifierBlocksDoNotAddDepthButConditionalBlocksDo() throws {
+    /// 自分の行を持たないブロック(withScroll* 等・ios / android)は段を足さない・自分の行を持つブロック(ifCanSelect)は足す(DR-274・DR-296)
+    func testBlocksWithoutTheirOwnRowDoNotAddDepthButIfCanSelectDoes() throws {
         let source = Parser.parse(source: """
         @TestClass
         class A {
@@ -229,8 +229,14 @@ extension DescribeCommandCollectorTests {
                         exist("#b")
                     }
                 }
-                ios {
+                ifCanSelect("#x") {
                     exist("#c")
+                }
+                ios {
+                    exist("#d")
+                }
+                android {
+                    exist("#e")
                 }
             }
         }
@@ -602,5 +608,22 @@ extension DescribeCommandCollectorTests {
         }
         """)
         XCTAssertEqual(result.chainTailByLine, [5: "textIs", 6: "textIs"])
+        XCTAssertTrue(result.chainLengthByLine.isEmpty)
+    }
+
+    /// 同じコマンド名が鎖に2回以上入る行だけ鎖のコマンド数を載せる
+    func testChainLengthRecordedOnlyForRepeatedNames() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 2回押す
+                tap("#a").tap()
+                tap("#a").tap().tap()
+                select("#a").tap()
+            }
+        }
+        """)
+        XCTAssertEqual(result.chainLengthByLine, [5: 2, 6: 3])
     }
 }

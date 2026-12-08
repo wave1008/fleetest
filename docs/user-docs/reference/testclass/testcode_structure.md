@@ -177,7 +177,8 @@ action {
   the unrelated line before the loop. Neither
   does a `verify` block, whose own line comes after the steps inside it, nor a block that only changes how the steps inside run
   (`withScroll…` such as `withScrollDown`, `withoutScroll`, `suppressHandler`, `useHandler`, `withoutContainerInference`), since it does not
-  decide whether they run. A `procedure` is shown at the depth of the line that calls it
+  decide whether they run. `ios { }` / `android { }` add none either: they decide whether the steps inside run, but have no line of
+  their own, so their steps would look like children of the unrelated line before them. A `procedure` is shown at the depth of the line that calls it
 
   ```swift
   action {
@@ -230,6 +231,8 @@ action {
 
 - **Current limitation**: the indentation of steps inside a function comes only from the nesting inside that function
   (the depth of the line that calls the function is not added)
+- **Current limitation**: the inside of a `switch` `case` is indented one level, but neither the `switch` nor the `case` has a line of its own,
+  so the steps inside look like children of the line before them. To read which branch ran, rewrite it as an `if` or put a comment first inside the `case`
 - **Current limitation**: `@DescribeCommands` cannot be attached to an extension itself (mark each function inside it).
   Marking two functions with the same name in the same type (or both at the top level) is a compile error (including same-named functions with different parameters).
   It also cannot be used on a function inside a generic type (or its extension) or a protocol extension, or on a local function written inside another function (a compile error)

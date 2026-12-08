@@ -208,6 +208,13 @@ extension StepExecutorTests {
         XCTAssertEqual(StepExecutor.emptyTranscriptOCRFact(.read(readable: true, reading: misread)), "")
     }
 
+    /// textMismatch の赤に OCR の読みを事実として並べる(OCR が読んでいない回は何も足さない)
+    func testOCRReadingFactIsAppendedOnlyWhenOCRRead() {
+        XCTAssertEqual(StepExecutor.ocrReadingFact(nil), "")
+        XCTAssertEqual(StepExecutor.ocrReadingFact([]), "; OCR found no text there")
+        XCTAssertEqual(StepExecutor.ocrReadingFact(["a", "b"]), "; OCR read \"a / b\" there")
+    }
+
     /// 読み直すのは「何も返さなかった」ときだけ(誤読は読めている Vision の答えなので読み直さない・予算切れも同じ)
     func testConfirmationSawNothingOnlyForEmptyOrNoReading() {
         XCTAssertTrue(StepExecutor.confirmationSawNothing(.read(readable: false, reading: RegionText.Reading(lines: [], elapsedMs: 1))))

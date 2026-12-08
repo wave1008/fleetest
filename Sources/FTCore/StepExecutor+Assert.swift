@@ -240,7 +240,7 @@ extension StepExecutor {
             // in-app の木では立つ)。MCP の一致なしの断り(`hiddenOrOffscreenHint`)と同じ判定 `KeyboardWait.isShown` で「消えうる」と言う
             guard KeyboardWait.isShown(snapshot) else { return "" }
             return " (the soft keyboard is up. If this app shrinks its window above it (Compose Multiplatform does), what sat"
-                + " below it drops out of the tree)"
+                + " below it drops out of the tree; a screen the keyboard pushes up can also lose rows off its top edge)"
                 + FailureTextLayout.remedyLine("Close it first (hideKeyboard()) and retry. If the element is still missing"
                     + " with the keyboard closed, it is not on this screen")
         }
@@ -1025,15 +1025,16 @@ extension StepExecutor {
         let leftHint = found ? "" : (await leftForegroundHint() ?? "")
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: leftHint.isEmpty)
         return found
-            ? .failed("\(subject) \(relation): expected \"\(expected)\", actual \(Self.quotedActual(lastActual))"
+            ? .failed(FailureTextLayout.composed(
+                      "\(subject) \(relation): expected \"\(expected)\", actual \(Self.quotedActual(lastActual))"
                       // **どちらの規則なら一致したか**を必ず添える(ユーザー指示)。
                       // 「見えない差で落ちたのか、本当に違う文字列なのか」で次の一手が変わる
                       + LocatorResolver.normalizationVerdict(actual: lastActual, expected: expected,
                                                   assert: assert)
-                      + Self.fieldValueHint(assert: assert, element: lastElement)
-                      + coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen)
-                      + Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true)
-                      + tapDiagnosisHint(lastSnapshot?.elements))
+                      + Self.fieldValueHint(assert: assert, element: lastElement),
+                      coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen),
+                      Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
+                      tapDiagnosisHint(lastSnapshot?.elements)))
             : failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",
                 Self.truncationAndKeyboardHint(lastSnapshot),
@@ -1377,19 +1378,21 @@ extension StepExecutor {
             return vanishedAfterSeenFailure(step, subject: subject, lastActual: lastActual,
                                             lastSnapshot: lastSnapshot)
         }
-        let hint = coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen)
-            + tapDiagnosisHint(lastSeenElements)
+        let coverHint = coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen)
+        let diagnosis = tapDiagnosisHint(lastSeenElements)
         switch assert {
         case "textIsEmpty", "valueIsEmpty":
-            return .failed("\(subject) is not empty: actual \(Self.quotedActual(lastActual))" + hint)
+            return .failed(FailureTextLayout.composed("\(subject) is not empty: actual \(Self.quotedActual(lastActual))",
+                                                      coverHint, diagnosis))
         case "textIsNotEmpty", "valueIsNotEmpty":
-            return .failed("\(subject) is empty: \(step.locatorSummary)" + hint)
+            return .failed(FailureTextLayout.composed("\(subject) is empty: \(step.locatorSummary)", coverHint, diagnosis))
         default:
             // 否定の種類ごとに何が成立してしまったのかを書く(「条件不成立」だけだと
             // 期待値のどの関係で引っかかったのか読めない)
             let expected = step.expected ?? ""
             let relation = Self.negativeAssertViolationRelation(assert, expected: expected)
-            return .failed("\(subject) \(relation): actual \(Self.quotedActual(lastActual))" + hint)
+            return .failed(FailureTextLayout.composed("\(subject) \(relation): actual \(Self.quotedActual(lastActual))",
+                                                      coverHint, diagnosis))
         }
     }
 

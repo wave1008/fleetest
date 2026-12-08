@@ -996,7 +996,7 @@ public final class StepExecutor {
                                                       guardMs: phase.guardMs, ocrMs: phase.ocrMs),
                                    driverFallback: noteWithInterrupt(
                                        Self.joinNotes(outcome.driverFallback, systemAlertAdvisoryThisStep, readerNotesText()),
-                                       failed: !Self.isSuccess(status)),
+                                       failed: !Self.isSuccess(status), failureText: Self.failureText(of: status)),
                                    notes: collectedNotes(),
                                    trace: finishedTrace(),
                                    // アクションは**解決した時点**で立てる(操作の成否より前)ため、
@@ -1625,7 +1625,7 @@ public final class StepExecutor {
     /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダル(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)。どれも探索の入口で捨てる
     var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: ModalScopeCover?, androidCoverAtSearchStart: AndroidSearchCover?
     /// 直近のスクロール探索で、覆いの正体が外側の一覧による見切れ(`TapTargetGeometry.clippedByOuterScroller`)だったか / 対象を窓の外に持つ横の棚のセレクタ(探索中の木で見た。失敗時の木には居ないことがある)。探索の入口で捨てる
-    var scrollSearchBuriedByOuterList = false, scrollSearchTargetShelf: String?
+    var scrollSearchBuriedByOuterList = false, scrollSearchTargetShelf: String?, scrollSearchUnderKeyboard = false, scrollSearchOnlyAreaSwept: FTRect?
     /// 直近のスクロール探索の回ごとの事実(対象が木に居たか・枠・見つかったにしなかった理由)。探索の失敗文の末尾に出す(測る口)。探索の入口で捨てる
     var scrollSearchTrace: [String] = []
     /// 直近のスクロール探索で、見切れの寄せの直後に対象が木から居なくなった(`clipRecoveryTargetVanished`)。探索の入口で捨てる
@@ -1745,6 +1745,7 @@ public final class StepExecutor {
     /// `#row_30` は容器 230..692 の**上** y=116〜174 に戻っていた。
     /// WebView のヒント跳躍と同じく**距離を測ってその分だけ**動かす
     static func recoveryJump(for element: ElementInfo, container: FTRect) -> Double? {
+        if let near = TapTargetGeometry.nearEdgeJump(for: element, container: container) { return near }  // 縁のすぐ外は最小量(OI-649)
         // 着地目標は容器の 40% 位置(offscreenJump と同じ規約 = 端に寄せず中央寄りへ置く)
         let delta = element.frame.centerY - (container.y + container.height * 0.4)
         return abs(delta) > 1 ? delta : nil
@@ -1858,8 +1859,8 @@ public final class StepExecutor {
 
     /// ステップ横断の注記(内蔵スクロール探索・割り込み)を既存の driverFallback へ合流させる。
     /// `failed` のときは**読み手が原因に辿り着けるように**割り込みの意味を書き足す
-    private func noteWithInterrupt(_ base: String?, failed: Bool = false) -> String? {
-        var parts = [base, scrollSearchNote, swipeBridgeNoteThisStep].compactMap { $0 }
+    private func noteWithInterrupt(_ base: String?, failed: Bool = false, failureText: String? = nil) -> String? {
+        var parts = [base, Self.droppingNote(pendingScrollFrameNote, carriedBy: failureText, from: scrollSearchNote), swipeBridgeNoteThisStep].compactMap { $0 }
         if let interruptNote {
             let times = interruptDismissalTotal > 1 ? " ×\(interruptDismissalTotal)" : ""
             parts.append("dismissed the interruption \(interruptNote)\(times)")

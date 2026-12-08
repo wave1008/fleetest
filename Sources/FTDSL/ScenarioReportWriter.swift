@@ -99,7 +99,15 @@ public enum ScenarioReportWriter {
         var screenshots: [(name: String, data: Data)] = []
         var evidenceScenes: [FailureEvidence.Scene] = []
 
+        var shownSceneNumbers: [Int: Int] = [:]
         for scene in record.scenes {
+            // scene の外のステップの受け皿(scene 0)で、出す行も印も失敗の証跡も無いものは見出しだけが残る = 出さない(DR-296)
+            if scene.number == 0, sceneMark(scene, language: lang) == nil, !scene.hasFailureEvidence,
+               !scene.steps.contains(where: { $0.screenshotData != nil || !line(for: $0, language: lang).isEmpty }) { continue }
+            // 同じ番号の scene が2つ目以降なら画像名に通し番号を足す(scene の前と後ろの scene 0・番号の重複 = 同じ名前だと前の証跡を上書きする)
+            let occurrence = shownSceneNumbers[scene.number, default: 0]
+            shownSceneNumbers[scene.number] = occurrence + 1
+            let sceneStem = occurrence == 0 ? "scene\(scene.number)" : "scene\(scene.number)-\(occurrence + 1)"
             md += gapBeforeHeading(md) + "## scene \(scene.number)"
             if !scene.title.isEmpty { md += ": \(scene.title)" }
             if let mark = sceneMark(scene, language: lang) { md += " — \(mark)" }
@@ -113,7 +121,8 @@ public enum ScenarioReportWriter {
                 if text.isEmpty && step.screenshotData == nil { continue }
                 if step.section != section {
                     section = step.section
-                    if let section { md += gapBeforeHeading(md) + "### \(section)\n" } else { md += "\n" }
+                    // 節の外の行にも見出しを出す(空行だけだと直前の節の続きに読める = DR-296)
+                    md += gapBeforeHeading(md) + "### \(section ?? lang.pick("(outside sections)", "(節の外)"))\n"
                 }
                 md += text
                 if let data = step.screenshotData {
@@ -163,7 +172,7 @@ public enum ScenarioReportWriter {
                 md += elements
                 md += "\n```\n</details>\n"
             }
-            let failureImageName = scene.failureScreenshot.map { _ in "\(baseName)-scene\(scene.number).png" }
+            let failureImageName = scene.failureScreenshot.map { _ in "\(baseName)-\(sceneStem).png" }
             if scene.failureElements != nil || failureImageName != nil
                 || !scene.failureForegroundWindows.isEmpty || !scene.failureAppProcess.isEmpty {
                 // 白フレームは凍結でもアラート中でも証跡として無効 = 判定を挟まず evidenceBlank をそのまま渡す

@@ -64,7 +64,7 @@ final class EventLogFormatTests: XCTestCase {
     }
 
     func testHealedStepShowsWrenchAndDetail() {
-        let raw = line(##"{"kind":"step","index":2,"description":"tap \"#ok\"","status":"healed","detail":"resolved via #ok_v2"}"##)
+        let raw = line(##"{"kind":"step","index":2,"section":"action","description":"tap \"#ok\"","status":"healed","detail":"resolved via #ok_v2"}"##)
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
                        [##"00:14:03.123       tap "#ok" → resolved via #ok_v2 🔧"##])
     }
@@ -226,17 +226,37 @@ final class EventLogFormatTests: XCTestCase {
         XCTAssertFalse(c.next(lineKey: nil, command: "select", chainTail: "textIs"))
     }
 
+    /// 同じコマンド名が鎖に入る行(`tap("#a").tap()`): 鎖のコマンド数だけは同じ名前も続き・最後が頭・数え終えたら次の周
+    func testRepeatedNameInChainFoldsByPosition() {
+        var c = StepLineContinuation()
+        XCTAssertTrue(c.next(lineKey: "A.swift:30", command: "tap", chainTail: "tap", chainLength: 3))
+        XCTAssertTrue(c.next(lineKey: "A.swift:30", command: "tap", chainTail: "tap", chainLength: 3))
+        XCTAssertFalse(c.next(lineKey: "A.swift:30", command: "tap", chainTail: "tap", chainLength: 3))
+        // 次の周(ループ)は新しい束
+        XCTAssertTrue(c.next(lineKey: "A.swift:30", command: "tap", chainTail: "tap", chainLength: 3))
+        XCTAssertTrue(c.next(lineKey: "A.swift:30", command: "tap", chainTail: "tap", chainLength: 3))
+        XCTAssertFalse(c.next(lineKey: "A.swift:30", command: "tap", chainTail: "tap", chainLength: 3))
+        // 頭が失敗して自分の行で出た: 残りは全部続き
+        XCTAssertTrue(c.next(lineKey: "A.swift:31", command: "tap", chainTail: "tap", chainLength: 2))
+        c.headShown()
+        XCTAssertTrue(c.next(lineKey: "A.swift:31", command: "tap", chainTail: "tap", chainLength: 2))
+        // 同じ名前が入らない鎖(chainLength なし)は従来どおり
+        XCTAssertTrue(c.next(lineKey: "A.swift:32", command: "select", chainTail: "textIs"))
+        XCTAssertFalse(c.next(lineKey: "A.swift:32", command: "textIs", chainTail: "textIs"))
+    }
+
     func testContinuedPassedStepIsFoldedOnlyWhenShowingComments() {
         var event = ScenarioEvent(kind: "step")
         event.index = 4
         event.description = ##"textIs "result=-""##
         event.comment = "結果の欄が初期値であること"
+        event.section = "expectation"
         event.continuesLine = true
         event.status = "passed"
         XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true), [])
         // MCP(コマンドで出す)は畳まない
         XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: false),
-                       [##"    ✅ 4. textIs "result=-""##])
+                       [##"    ✅ 4. [expectation] textIs "result=-""##])
         // 失敗は畳まない
         event.status = "failed"
         event.detail = "expected result=-"
@@ -255,7 +275,7 @@ final class EventLogFormatTests: XCTestCase {
         let step = StepResult(index: 4, description: "textIs", status: .passed, comment: "c", continuesLine: true)
         XCTAssertEqual(RunLogFormatter.lines(for: step), [])
         let failed = StepResult(index: 4, description: "textIs", status: .failed("boom"), comment: "c", continuesLine: true)
-        XCTAssertEqual(RunLogFormatter.lines(for: failed), ["    c ❌", "       boom"])
+        XCTAssertEqual(RunLogFormatter.lines(for: failed), ["  c ❌", "     boom"])
     }
 
     // MARK: - 節の見出しと行末の印(StepLogLayout)
@@ -286,11 +306,11 @@ final class EventLogFormatTests: XCTestCase {
                        ["00:14:03.123     expectation", "00:14:03.123       exist (5ms) ✅"])
     }
 
-    /// ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし・見出しより1段深い)
+    /// ホストが合成した失敗(index 0)も他のステップと同じ形(番号なし)。節を持たない = 見出しと同じ段(DR-296)
     func testHostSynthesizedFailureHasNoIndex() {
         var e = ScenarioEvent(kind: "step")
         e.index = 0; e.description = "child exited"; e.status = "failed"; e.detail = "d"
-        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["      child exited ❌", "         d"])
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: e, showsComments: true), ["    child exited ❌", "       d"])
     }
 
     /// 並列経路の修正提案(synthetic の合成行)は番号を付けない(付けると実際のステップと番号が重なる)

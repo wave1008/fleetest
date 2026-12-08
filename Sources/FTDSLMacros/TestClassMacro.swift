@@ -343,6 +343,7 @@ extension TestClassMacro: ExtensionMacro {
             + (coverage.dynamicRanges.isEmpty ? "" : ", dynamicRanges: [" + coverage.dynamicRanges.sorted().map(String.init).joined(separator: ", ") + "]")
             + (coverage.chainTailByLine.isEmpty ? "" : ", chainTailByLine: [" + coverage.chainTailByLine.sorted { $0.key < $1.key }
                 .map { "\($0.key): \(literalString($0.value))" }.joined(separator: ", ") + "]")
+            + table("chainLengthByLine", coverage.chainLengthByLine)
             + (coverage.ifChains.isEmpty ? "" : ", ifChains: [" + coverage.ifChains.map(ifChainLiteral).joined(separator: ", ") + "]")
         return "FTDSL.FTDescribeCommands(file: \(file.trimmedDescription), byLine: [\(entries.isEmpty ? ":" : entries)]\(depthArg)\(rangeArgs))"
     }

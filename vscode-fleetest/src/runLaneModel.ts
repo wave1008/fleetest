@@ -7,7 +7,7 @@
 
 import { sceneFinishedMarkLabel } from "./runReducer";
 import { scenarioUnitKey } from "./scenarioUnitKey";
-import { depthIndent, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine } from "./stepDisplayText";
+import { depthIndent, detailLead, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine } from "./stepDisplayText";
 import { dispatchWaitingLine, localDevicesWaitingLine, overallLaneName, tLane } from "./i18n/strings/lane";
 import type { RunEvent, WorkerInfo } from "./model";
 
@@ -393,7 +393,7 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
       if (event.detail && !isUnmetBranch(event)) {  // 不成立の ifCanSelect は理由の行を出さない(stepDisplayText.ts の isUnmetBranch)
         // 対処は改行して次の行から(DR-283)= 1行ずつ同じ字下げで足す(Swift の StepLogLayout.detailLines と同じ)
         for (const line of event.detail.split("\n")) {
-          actions.push(...pushLine(state, laneIdOf(event), `     ${depthIndent(event)}${line}`, source));
+          actions.push(...pushLine(state, laneIdOf(event), `${detailLead(event)}${depthIndent(event)}${line}`, source));
         }
       }
       const noteLine = stepNoteLine(event, "  ");

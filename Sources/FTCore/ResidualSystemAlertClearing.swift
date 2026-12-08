@@ -185,7 +185,7 @@ public enum ResidualSystemAlertClearing {
     }
 
     static func frameText(_ rect: FTRect) -> String {
-        "(\(Int(rect.x.rounded())),\(Int(rect.y.rounded())) \(Int(rect.width.rounded()))x\(Int(rect.height.rounded())))"
+        "(\(Int(saturating: rect.x.rounded())),\(Int(saturating: rect.y.rounded())) \(Int(saturating: rect.width.rounded()))x\(Int(saturating: rect.height.rounded())))"
     }
 
     public static func failedMessage(label: String, alert: String, reason: String) -> String {

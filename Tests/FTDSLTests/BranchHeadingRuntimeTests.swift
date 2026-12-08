@@ -272,6 +272,29 @@ final class BranchHeadingRuntimeTests: XCTestCase {
         XCTAssertFalse(steps.contains { $0.command == "branch" }, "\(rows(steps))")
     }
 
+    /// 打ち切りの後に飛ばされたステップは分岐を評価していない = 前の行の子に並べず段 0
+    func testSkippedStepsAfterAbortAreNotNestedUnderThePreviousRow() {
+        let b = base
+        let steps = run([table([chain()], depthByLine: [b - 2: 0, b + 1: 1, b + 6: 1])]) { core in
+            step(core, b - 2)
+            core.scenarioAborted = true
+            step(core, b + 1, .skipped("aborted"))
+            step(core, b + 6, .skipped("aborted"))
+        }
+        XCTAssertEqual(steps.map(\.depth), [0, 0, 0], "\(rows(steps))")
+    }
+
+    /// 節の外の隠れた行(成功・スキップ)も同じ段以上の前の行を閉じる: ifCanSelect の中の失敗を無関係な直前の行の子にしない(DR-296)
+    func testHiddenRowsOutsideSectionsCloseThePreviousSiblingRows() {
+        let b = base + 200
+        let steps = run([table([], depthByLine: [b: 0, b + 1: 0, b + 2: 1])], inAction: false) { core in
+            step(core, b, .healed(FlowLocator(id: "x")))   // 節の外でも出る行(段 0 に積まれる)
+            step(core, b + 1, command: "ifCanSelect")      // 節の外の成功 = 隠れる(同じ段の前の行を閉じる)
+            step(core, b + 2, .failed("boom"))             // ifCanSelect の中の失敗
+        }
+        XCTAssertEqual(steps.map(\.depth), [0, 0, 0], "\(rows(steps))")
+    }
+
     /// 見出しの手順の控えと区切り: scene・節が変われば控えを捨てる(同じ枝でも節の最初の入り方はもう一度出す)
     func testASectionChangeStartsOver() {
         let b = base

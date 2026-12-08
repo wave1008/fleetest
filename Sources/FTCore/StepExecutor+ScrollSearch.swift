@@ -191,7 +191,7 @@ extension StepExecutor {
         // 見つかった回には出ない: 逆走査で見つかっても `stoppedUnmoving` / `containerIsPartialHeight` は立ったまま返る
         if ScrollSearchVerdict.sheetCollapsed(stoppedUnmoving: result.stoppedUnmoving,
                                               containerIsPartialHeight: result.containerIsPartialHeight, found: result.found,
-                                              vertical: result.searchedVertically, targetStayedCovered: scrollSearchBuriedCover != nil) {
+                                              vertical: result.searchedVertically, targetStayedCovered: scrollSearchTargetStayedCovered) {
             noteCodesThisStep.insert(.sheetCollapsed)
         }
         // **見つかった回には出さない**: 打ち切りが害になるのは「不在」と読まれる回だけで、
@@ -376,7 +376,7 @@ extension StepExecutor {
         // 包んでも同じ端に着く。動かなかった(届いていないのか既に端なのか区別できない)ときだけ勧める
         let sweptToItsEnd = result?.stoppedUnmoving == true && result?.contentEverMoved == true
         let multiAreaHint = result?.stoppedAtDeclaredTop == true ? nil : Self.multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
-        let scrollFrameHint = (multiAreaHint != nil || sweptToItsEnd ? nil : result?.directionMatchedScrollFrameCandidate).map {
+        let scrollFrameHint = (multiAreaHint != nil || sweptToItsEnd || targetStayedCovered || result?.targetShelf != nil ? nil : result?.directionMatchedScrollFrameCandidate).map {
             FailureTextLayout.remedyLine(takesScrollFrame
                 ? "A scroll area matching this direction is declared on screen (scrollFrame: \(ScenarioCodeGen.literal($0)))"
                     + " — consider passing scrollFrame: to search inside it instead of the whole screen."
@@ -411,7 +411,7 @@ extension StepExecutor {
               + " back to where the search started, so the screen is"
               + " left at the swept-back position; what lies before that starting position was not searched)"
             : ""
-        if result?.reverseSweepRan == true, result?.reverseSweepMovedNothing != true, result?.reverseSweepReachedStart != false {
+        if result?.reverseSweepRan == true, result?.reverseSweepMovedNothing != true, result?.reverseSweepReachedStart != false, !targetStayedCovered {
             extraRemedyLines += FailureTextLayout.remedyLine(
                 "If the element is on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue)")
         }
@@ -436,9 +436,9 @@ extension StepExecutor {
             // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)。
             // 覆いの案内は事実 + 対処の行なので、他の対処の行より先に置く(その事実が1行目に載る)
             + (targetStayedCovered ? "" : (result?.coverHint ?? ""))
-            + (stoppedRemedy.isEmpty ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
+            + (stoppedRemedy.isEmpty || Self.coveredStopDropsDirectionAdvice(covered: targetStayedCovered, result) ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
             + extraRemedyLines
-            + sheetHint + keyboardRemedy + (multiAreaHint?.remedy ?? "") + scrollFrameHint
+            + sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint
             + (targetStayedCovered || result?.coverHint != nil ? "" : loadingWaitHint(step, result))
             + shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
     }
@@ -864,7 +864,7 @@ extension StepExecutor {
 
     func noteSearchTrace(_ text: String) {
         guard let last = scrollSearchTrace.last else { return }
-        scrollSearchTrace[scrollSearchTrace.count - 1] = last + text
+        scrollSearchTrace[scrollSearchTrace.count - 1] = Self.appendingTraceNote(text, to: last)
     }
 
     /// 探索の見切れの枠。容器推定(`ContainerGeometry.clippingContainer`)が選んだ枠を使うが、対象が**申告したスクロール容器の上に浮く物**
@@ -1040,7 +1040,7 @@ extension StepExecutor {
         var budgetCredit = 0.0
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
-        scrollSearchBuriedByOuterList = false; scrollSearchTargetShelf = nil
+        scrollSearchBuriedByOuterList = false; scrollSearchTargetShelf = nil; scrollSearchUnderKeyboard = false; scrollSearchOnlyAreaSwept = nil
         scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
@@ -1262,7 +1262,7 @@ extension StepExecutor {
                 scrollSearchTrace.append(entry + travelTrace)
             }
             swipesAtLastTraceEntry = swipes
-            if traced == nil { scrollSearchOffscreen = nil }
+            if traced == nil { scrollSearchOffscreen = nil; scrollSearchUnderKeyboard = false }
             // 見切れの寄せの直後の読み: 寄せの前の木に居て中心が画面内だった対象が居なくなっていたら事実を控える(失敗文が言う)
             if let sentAt = clipRecoveryTargetBeforeSend, let earlier = clipRecoveryScreenBeforeSend {
                 scrollSearchClipRecoveryVanished = ScrollSearchVerdict.clipRecoveryTargetVanished(
@@ -1496,7 +1496,7 @@ extension StepExecutor {
                 // `keyboardCoveredAdvisory`)。容器の外に固定された要素(タブ・フッター)は寄せても動かず、見切れの注記つきで ✅ になっていた。
                 // 失敗へ落ちた回は下のキーボードを閉じて探し直す段が拾う
                 let underKeyboard = TapTargetGeometry.keyboardCoveredAdvisory(element, keyboardFrame: effectiveKeyboard) != nil
-                if underKeyboard { noteSearchTrace(" under the soft keyboard") }
+                scrollSearchUnderKeyboard = underKeyboard; if underKeyboard { noteSearchTrace(" under the soft keyboard") }
                 let offscreen = TapTargetGeometry.isOffscreenForSearch(element, in: snapshot.elements, screen: snapshot.screen, vertical: direction == .up || direction == .down, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
                 scrollSearchOffscreen = offscreen ? (element.frame, snapshot.screen) : nil
                 if attempt > 0, swipes > 0, !interruptionClosedThisRead, let previousSnapshot,
@@ -1776,7 +1776,7 @@ extension StepExecutor {
                                 if viaX { viaXCUITest = true }
                                 if !swipeLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                                 swipes += 1
-                                scrollTraceLastSend = "container-redirect-swipe"
+                                scrollTraceLastSend = "container-redirect-swipe"; scrollSearchOnlyAreaSwept = only.frame
                                 let after = try await settledSignature(phase: &phase).snapshot
                                 let regionSignature: (SnapshotResponse) -> String = {
                                     Self.contentSignature(Self.elementsInside(Self.searchContentRegion(redirected, in: $0), $0.elements))
@@ -1834,7 +1834,7 @@ extension StepExecutor {
                         if step.scrollFrame == nil, step.scrollFrameRect == nil {
                             result.directionMatchedScrollFrameCandidate =
                                 Self.directionMatchedScrollFrameCandidate(in: confirmed.snapshot,
-                                                                          vertical: vertical)
+                                                                          vertical: vertical, excludingSwept: scrollSearchOnlyAreaSwept)
                         }
                         // **順方向で1度も動かなかったら逆走査しない**: 逆走査は飛び越しの救済で、動いていなければ
                         // 何も通り過ぎていない。撃つと指定と逆の向きを探す別の機能になり、`scrollTo(direction: .up)` が
@@ -1993,7 +1993,7 @@ extension StepExecutor {
         if step.scrollFrame == nil, step.scrollFrameRect == nil, let latest = previousSnapshot {
             exhausted.directionMatchedScrollFrameCandidate =
                 Self.directionMatchedScrollFrameCandidate(in: latest,
-                                                          vertical: direction == .up || direction == .down)
+                                                          vertical: direction == .up || direction == .down, excludingSwept: scrollSearchOnlyAreaSwept)
         }
         return exhausted
     }
