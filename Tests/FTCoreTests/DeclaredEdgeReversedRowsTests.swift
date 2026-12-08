@@ -91,7 +91,9 @@ final class DeclaredEdgeReversedRowsTests: XCTestCase {
         let result = await StepExecutor(driver: top, isAndroid: true, tunables: RunTunables()).execute(search)
         XCTAssertEqual(top.swipes, 0, "上端で払った(引っ張って更新が走る)")
         guard case .failed(let reason) = result.status else { return XCTFail("\(result.status)") }
-        XCTAssertTrue(reason.contains("no swipe was sent: the scroll area reports it is already at its top"), reason)
+        XCTAssertTrue(reason.contains("no swipe was sent: the scroll area reports it is at its top"), reason)
+        XCTAssertFalse(reason.contains("already at its top"), "縮んだヘッダの上を「既に上端」と断定した: \(reason)")
+        XCTAssertTrue(reason.contains("reopen the header with scrollUp()"), reason)
         XCTAssertFalse(reason.contains("nothing moved"), "払っていないのに「何も動かなかった」と言った: \(reason)")
         // 上限1本でも払わずに止めた回として言う(上限を使い切った回に化けない)
         var once = search; once.maxSwipes = 1

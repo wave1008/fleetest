@@ -17,7 +17,7 @@
 
 | 覆いの形 | 向き | iOS | Android |
 |---|---|---|---|
-| アプリのダイアログ | 縦 | replay:r-oi487-modal-outside-scroll-start(CMP)・replay:r60-imax-F5(入力つき)・OI-583(xcuitest モードの実機) | replay:r-dialog-scroll-search-android・replay:oi613(時刻ピッカーの文字盤の上の始点。CMP・Flutter) |
+| アプリのダイアログ | 縦 | replay:r-oi487-modal-outside-scroll-start(CMP)・replay:r60-imax-F5(入力つき)・OI-583(xcuitest モードの実機) | replay:r-dialog-scroll-search-android・replay:oi613(時刻ピッカーの文字盤の上の始点。CMP・Flutter)・OI-609(RN の画面いっぱいの窓は関所の外 = 払う。失敗文が窓を名指すだけ) |
 | アプリのダイアログ | 横 | OI-200(Flutter) | replay:r-landscape-dialog-and-sheet-android |
 | 背面を操作できる半分のシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/90_半分のシートの裏の行.swift(inapp-boost)・replay:oi170-cmp-sheet-ios | replay:r-oi195-half-sheet・e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift・OI-58 |
 | 背面を操作できる半分のシート | 横 | 未確認 | OI-58 |

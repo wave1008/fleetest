@@ -258,10 +258,12 @@ extension StepExecutor {
 
     /// `defaultMaxSwipes`: step に上限が無いときの既定(呼び手の `tunables.defaultMaxSwipes`)
     /// `headline`: 文の頭。対象が木に居て画面へ出せなかった回は呼び手が「見つからない」以外を渡す(`scrollSearchFailureMessage`)
+    /// `ownDialog`: 前面の自前のダイアログ窓の名指し(`ownDialogHint()`。Android だけ)。**使う分岐でだけ評価する**(Android は窓の問い合わせ =
+    /// adb の往復。select(scroll:) の skipped のような失敗でない経路でも文を組むので、先に評価すると毎回払う)
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
                                       defaultMaxSwipes: Int, headline: String = ScrollSearchVerdict.notFoundHeadline,
-                                      targetStayedCovered: Bool = false) -> String {
+                                      targetStayedCovered: Bool = false, ownDialog: @autoclosure () -> String? = nil) -> String {
         if let gone = result?.appGone { return gone }
         if let refusal = result?.immediateRefusal { return refusal }
         // **fail-fast は別の文**: 実際にはスワイプを1本も送っていないので、通常の
@@ -289,7 +291,7 @@ extension StepExecutor {
         }
         // 「stopped early」と言わない(末尾に着いただけの回を欠陥と読ませ、maxSwipes を上げた再試行を誘う。上げても変わらないので明言する)。
         // 2形を分ける: `contentEverMoved` で「動いた末の停止」か「1度も動かなかった」か(後者は逆走査しない = 反対側は探していないと言う)
-        let stopped: String
+        var stopped: String
         // 対処(DR-283): 事実の節の後ろ、失敗文の2行目以降に置く
         var stoppedRemedy = ""
         // 事実の節の後ろへ足す、事実と分けた対処の行(`remedyLine` 済み)
@@ -338,6 +340,12 @@ extension StepExecutor {
                     + " scrolling area or it was already at its end in this direction; the tool cannot tell which)"
                 if result?.coverHint == nil {
                     stoppedRemedy = "Raising maxSwipes will not help; " + tail + "."
+                    // 上下いっぱいの自前のダイアログ窓(RN の Modal)は浮いた窓の関所(`ScrollStartCover.floatingWindow`)に掛からず、払いは窓の中へ撃たれる。
+                    // 窓の申告があれば事実と閉じ方を先に言う(対象が窓の中の一覧に居る場合もあるので、他の案内は消さない。OI-609)
+                    if let dialog = ownDialog() {
+                        stopped += FailureTextLayout.splitRemedy(dialog).fact
+                        stoppedRemedy = "If the target is behind it, close the dialog first — swipes do not reach what is behind it.\n" + stoppedRemedy
+                    }
                 }
             }
         } else if result?.screenResized == true {

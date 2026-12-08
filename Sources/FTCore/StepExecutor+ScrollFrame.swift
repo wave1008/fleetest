@@ -576,12 +576,14 @@ extension StepExecutor {
         return declaredTopStop(step: step, snapshot: first, viaXCUITest: viaXCUITest)
     }
 
-    /// 申告の上端で止めた探索の失敗文の括弧
+    /// 申告の上端で止めた探索の失敗文の括弧。**「既に上端」と断定しない** = 一覧と一緒に縮む自前のヘッダ(nestedScroll)は申告にも木にも出ず、
+    /// 一覧が上端でも払えばヘッダが開いて対象が出る(E2EY-CMP の折りたたみヘッダでタブを替えた後。実機 Pixel 4a で `scrollUp()` の後に通った)
     static func declaredTopStopped(step: FlowStep, finger: FTSwipeDirection) -> String {
-        " (no swipe was sent: the scroll area reports it is already at its top;"
+        " (no swipe was sent: the scroll area reports it is at its top — a header that collapses as the list scrolls is not part of that report;"
             + " the opposite direction was not searched)"
             + FailureTextLayout.remedyLine("If the element is on that side, search with"
                 + " \(step.action == "scrollTo" ? "direction" : "scroll"): .\(finger.rawValue)")
+            + FailureTextLayout.remedyLine("If it is in a header that collapsed as the list scrolled, reopen the header with scrollUp() before this step")
     }
 
     /// 自己補正の倍率をマージンへ写す。span = 1 - start - end を scale 倍し、両端へ等分に戻す

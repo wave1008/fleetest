@@ -83,7 +83,8 @@ extension StepExecutor {
         return message
     }
 
-    static let declaredTopAbsenceFact = "absence was taken from the scroll declaration alone: no swipe was sent because the scroll area reports it is already at its top"
+    static let declaredTopAbsenceFact = "absence was taken from the scroll declaration alone: no swipe was sent because the scroll area reports it is at its top"
+        + " (a header that collapses as the list scrolls is not part of that report — if the element is in one, scrollUp() first to reopen it)"
 
     /// notExist(scroll:) が緑で終わるが「払った範囲だけで確かめた」と言う注記(`ScrollSearchVerdict.absenceCaveats`)。事実だけを言う
     static func absenceCaveatNote(_ caveats: [ScrollSearchVerdict.AbsenceCaveat]) -> String? {
@@ -181,7 +182,8 @@ extension StepExecutor {
         let headline = headlineOverride ?? (scrollSearchTargetStayedCovered ? "element stayed covered"
             : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : ScrollSearchVerdict.offscreenHeadline)
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
-                                              headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered)
+                                              headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered,
+                                              ownDialog: ownDialogHint())
         // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
         if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }
         var coverRemedy = ""
