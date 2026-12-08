@@ -63,4 +63,20 @@ final class ResidualSystemAlertClearingWiringTests: XCTestCase {
         XCTAssertTrue(followBody.contains("client.systemUISnapshot()"))
         XCTAssertTrue(followBody.contains("ResidualSystemAlertClearing.softwareUpdateFollowUpRemind(in: tree.elements)"))
     }
+    /// 押しても残ったら3段目(SpringBoard の起こし直し)へ渡す。押し直さない・アップデートの「あとで」は渡さない
+    /// (続けて別の選択が出るのが正常)。緑の run では通らない
+    func testStillThereAfterPressFallsBackToRespring() throws {
+        let text = try source("Sources/FTAndroid/ProfileWorkerFactory.swift")
+        let start = try XCTUnwrap(text.range(of: "static func clearResidualSystemAlertOnly("))
+        let rest = text[start.upperBound...]
+        let body = String(rest[..<(rest.range(of: "\n    static func ")?.lowerBound ?? rest.endIndex)])
+        let still = try XCTUnwrap(body.range(of: "case .stillThere(let reason):"))
+        let after = String(body[still.upperBound...].prefix(900))
+        XCTAssertTrue(after.contains("respringAndRebuild("), after)
+        XCTAssertTrue(after.contains("purpose: .systemAlertAfterPress(alert, reason: reason)"), after)
+        XCTAssertTrue(after.contains("!worker.connection.physical"), "実機は起こし直せない: \(after)")
+        XCTAssertFalse(after.contains("pressResidualAlertButton("), "押し直さない")
+        let later = try XCTUnwrap(body.range(of: "if ResidualSystemAlertClearing.softwareUpdateLaterButtons.contains(button) {"))
+        XCTAssertLessThan(later.lowerBound, still.lowerBound)
+    }
 }

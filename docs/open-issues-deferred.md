@@ -8,6 +8,26 @@
 
 ## 据え置き
 
+### OI-604 横向きの SwiftUI で、末尾まで送った一覧への `scrollToTop()` が ✅ だが一覧は先頭へ戻っていない(注記は「already at that edge」の可能性を言う)
+- 状態: 再現済み
+- 確認: 7069b8bbf(2026-12-07)
+- 属性: 据え置き・木に材料なし
+- 運用: 要注意 — 注記つきの ✅。後の検証(`exist("#row_01")`)で赤になる。横向きでは SUT の配置で一覧が潰れる(下記)
+- 優先度: 中 — 注記つきの誤った成功(横向きの潰れた一覧に限る)
+- 費用: 重 — 測った結果: 材料は in-app のプロセスにだけある(下の「材料の測定」)。直すにはブリッジの申告の欄・版上げ・端送りの判定・全 SUT のデバイス実行が要り、半日程度の見込み
+
+出典: 探索的テスト(2026-12-07・版 7069b8bbf・`_work/explore-20261207/`)の ilocal F8(-03・E2E-SwiftUI・スクロール画面 `#list_rows`・DSL・再現 2 回中 2 回)
+- 観測: `tap("#nav_scroll")` → 縦で `scrollToTop()`(動かない = 先頭なので正しい)→ `scrollToBottom()` ✅ → `scrollToBottom()`(動かない = 末尾なので正しい)→ `rotateTo(.landscape)` → `scrollToTop()` ✅ + 注記 `the visible content did not move during 1 swipe(s) — the list was either already at that edge, or the swipes did not reach a scrolling list (pass scrollFrame: to aim at the list)` → `rotateTo(.portrait)` → `exist("#row_01")` ❌。失敗時の木(縦に戻した後): `#txt_scroll_top` = `top=row_33`・`#list_rows` の中は row_32〜row_40(末尾のまま)
+- 原因の観測: 観測済み: 2 回目の run(横向きの `scrollToTop` の後に `exist("#row_01", scroll: .up)`)の失敗時の木は 874x402 に `#list_rows` が無く、row_33〜row_37 が見出し・カルーセル(`#carousel_tags` 78,218 718x56)・タブ(y 320)と重なる位置で木に居る = 横向きでは一覧が高さ 0 近くに潰れる(SUT の横向きの配置)。人も横向きでは一覧を送れない。探索は `nothing moved at all … the tool cannot tell which` と正直に失敗し、カルーセルを `scrollFrame` に案内する = 同じ事実(一覧が先頭でない: `top=row_33`)に対し `scrollToTop` と探索の判定が割れる。7069b8bbf の直しは「no swipe was sent」の文言だけで、今回は 1 本送っている
+- 直し方: 選択肢 ①一覧が先頭でない事実があるのに ✅ にしない(払いが一覧に届かなかったなら失敗にする・一覧を推定して送る)②注記だけ直す(直前の `scrollToBottom` で端に着けた事実と「already at that edge」の可能性を並べない)
+- 原因の再観測(2026-12-07・コード): ✅ の注記は `StepExecutor+DirectActions.swift` の端送りの終わり(`reachedEdge, sentSwipes > 0, !contentEverMoved`)が出す。端と確定した根拠は「署名の不変が `unchangedRoundsForEdge` 回続いた」だけで、木に一覧が居なければ(横向きで潰れた一覧は `#list_rows` ごと木に無い)払いが一覧に届かなかった事実と、既に先頭だった事実を見分ける材料が無い。見分けに使える物は ①端の申告(`DeclaredScrollEdge`・`scrollExtent`)= 一覧が木に居ないので無い ②別のステップ(前の `scrollToBottom`)の記憶 = 回転・遷移をまたぐと前提が崩れ、ステップ間の状態を判定に持ち込む形になる ③SUT の文字(`top=row_33`)= 特定アプリの形。どれも判定の根拠にできない。「木に容器が居ないときは失敗にする」へ倒すと、容器を申告しない構成(iOS の in-app の多くの一覧・既に先頭の一覧への `scrollToTop`)の正しい ✅ が赤になる(反例を同じ材料で見分けられない = MN-108)ので入れない
+- 直し方の見直し: 選択肢 ①は材料が無く見送り(上)。材料の候補: ブリッジが「潰れた・高さ 0 の一覧」を申告する・端送りの前後で撮る絵の変化。注記は既に両方の可能性を並べており、この回の誤りは注記でなく ✅ の側
+- 検証の所要(2026-12-07): コードの読み(判定の根拠の洗い出し)のみ 約 20 分・デバイス実行なし(材料が無いと判断して直さず)
+- 材料の測定(2026-12-08・手元 -01・inapp-boost の SUT を MCP で同じ形にした後、`xcrun lldb --batch` でアプリへ attach して読む): 横向きで潰れた `#list_rows` の実体は **UITableView の frame (0 0; 718 0)(高さ 0・clipsToBounds)・contentOffset y=1844.7・contentSize 718x2240** = in-app のプロセスには「先頭でない・高さ 0 の一覧」という材料がある。木に居ないのは in-app のスナップショットが見えている広さ 0 の要素を落とすため(`InAppBridge/Sources/InAppSnapshot.swift` の `guard visible.width > 0, visible.height > 0`)。XCUITest の木にも居ない(MCP の ft_rotate の木)。残る決め: ①ブリッジが高さ 0 のスクロール容器を(端の申告 `scrollExtent` つきで)載せるか ②載せたときの scrollToTop / 探索の扱い(「一覧が高さ 0 に潰れて送れない」で赤にするか)。①は木の形が全 SUT で変わる(ブリッジの版上げ・全 SUT の E2E)。xcuitest モードには同じ材料が無い
+- 検証の所要(2026-12-08): 再現(MCP 3回)と lldb での読み 約 15 分
+
+**据え置きの理由(2026-12-08・DR-295)**: 直しても赤にできるのは inapp-boost モードの UIKit / SwiftUI の一覧だけで(xcuitest モードには材料が無い・Compose / Flutter の一覧は UIScrollView でない)、観測は自前の SUT の横向きの配置で一覧が高さ 0 に潰れた形だけ(同じ画面の絵で一覧が描かれないことは OI-427 で確認済み)。✅ には「端に着いていたか、払いが一覧に届かなかったか」の注記が付き、一覧の中身を確かめる後の検証で赤になる。費用(ブリッジの欄の新設と全 SUT のデバイス実行)に見合わない。実アプリで一覧が高さ 0 に潰れる形を観測したら見直す
+
 ### OI-564 iOS の供給で1台の用意が終わらないと、用意の済んだ他の台も iOS のレーンに加わらない(固まった Simulator では起動の期限 120 秒まで全台が待つ)
 - 状態: 再現済み
 - 確認: 986cb4e20(2026-12-06)

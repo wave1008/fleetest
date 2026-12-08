@@ -468,8 +468,23 @@ public enum ProfileWorkerFactory {
             let pressed = await pressResidualAlertButton(
                 client: client, label: worker.label, alert: alert, button: button,
                 deniesPermission: deniesPermission)
-            guard ResidualSystemAlertClearing.softwareUpdateLaterButtons.contains(button) else { return pressed }
-            return await deferSoftwareUpdateFollowUp(client: client, label: worker.label, alert: alert, later: button)
+            // アップデートの「あとで」は押すと続けて別の選択が出る(残って見えるのが正常)ので、起こし直しへ渡さない
+            if ResidualSystemAlertClearing.softwareUpdateLaterButtons.contains(button) {
+                return await deferSoftwareUpdateFollowUp(client: client, label: worker.label, alert: alert, later: button)
+            }
+            switch pressed {
+            case .closed(let line), .failed(let line):
+                return line
+            case .stillThere(let reason):
+                // 押しても残った = 3段目へ(押し直さない)。実機・作り直せない経路は理由つきの警告だけ
+                guard !worker.connection.physical, let device, let (resolved, repoRoot) = profile,
+                      let udid = worker.connection.udid else {
+                    return ResidualSystemAlertClearing.failedMessage(label: worker.label, alert: alert, reason: reason)
+                }
+                return await respringAndRebuild(
+                    worker: worker, client: client, purpose: .systemAlertAfterPress(alert, reason: reason), udid: udid,
+                    device: (device.name, device.spec), resolved: resolved, repoRoot: repoRoot)
+            }
         case .clear:
             guard let device, let (resolved, repoRoot) = profile, let udid = worker.connection.udid else {
                 return nil
@@ -514,43 +529,65 @@ public enum ProfileWorkerFactory {
         try await client.systemUITap(ref: ref)
     }
 
+    enum ResidualPressOutcome {
+        /// 押して閉じた(1行)
+        case closed(String)
+        /// 押せなかった(ボタンが無い・押す要求の失敗)。1行
+        case failed(String)
+        /// 押した後も `present:true` が続いた。失敗文の reason(押す前後の枠つき)
+        case stillThere(reason: String)
+    }
+
     /// 残ったアラートのボタンを押す。木は **SpringBoard の木**(`/systemui/snapshot` = セッションを触らない)から取り、
     /// その ref は同じ名前空間の `systemUITap` で押す(`snapshot()` はセッション中のアプリの木で、アラートが写らない。
     /// 実測: 「ボタンが木に無い」で失敗した)。押した後に**答えが取れて** `present:false` になったときだけ成功
     static func pressResidualAlertButton(client: BridgeClient, label: String, alert: String, button: String,
-                                         deniesPermission: Bool) async -> String {
+                                         deniesPermission: Bool) async -> ResidualPressOutcome {
         guard let snapshot = try? await client.systemUISnapshot(),
               let ref = ResidualSystemAlertClearing.buttonRef(label: button, in: snapshot.elements) else {
-            return ResidualSystemAlertClearing.failedMessage(
-                label: label, alert: alert, reason: "the button \u{201C}\(button)\u{201D} was not found in the tree")
+            return .failed(ResidualSystemAlertClearing.failedMessage(
+                label: label, alert: alert, reason: "the button \u{201C}\(button)\u{201D} was not found in the tree"))
         }
+        let framesBefore = ResidualSystemAlertClearing.alertAndButtonFrames(label: button, in: snapshot.elements)
         do {
             try await pressSystemUIButton(client: client, ref: ref)
         } catch {
-            return ResidualSystemAlertClearing.failedMessage(
-                label: label, alert: alert, reason: "pressing \u{201C}\(button)\u{201D} failed: \(error.localizedDescription)")
+            return .failed(ResidualSystemAlertClearing.failedMessage(
+                label: label, alert: alert, reason: "pressing \u{201C}\(button)\u{201D} failed: \(error.localizedDescription)"))
         }
         // 待つのは閉じたと観測できるまで。上限は問い合わせ 6 回 × 0.5 秒 = 約 3 秒(実測: 押した直後の
         // 1回目の問い合わせで3回とも消えていた・押す往復を含めて約 0.8 秒。尽きたら「残っている」と言う)
         for _ in 0..<6 {
             if let after = await probeSystemAlert(client), !after.present {
-                return ResidualSystemAlertClearing.pressedMessage(
-                    label: label, alert: alert, button: button, deniesPermission: deniesPermission)
+                return .closed(ResidualSystemAlertClearing.pressedMessage(
+                    label: label, alert: alert, button: button, deniesPermission: deniesPermission))
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
-        return ResidualSystemAlertClearing.failedMessage(
-            label: label, alert: alert, reason: "it is still there after pressing \u{201C}\(button)\u{201D}")
+        let framesAfter = (try? await client.systemUISnapshot()).flatMap {
+            ResidualSystemAlertClearing.alertAndButtonFrames(label: button, in: $0.elements)
+        }
+        return .stillThere(reason: ResidualSystemAlertClearing.stillThereAfterPressReason(
+            button: button, before: framesBefore, after: framesAfter))
     }
 
     /// SpringBoard を起こし直す理由。文言だけが違う(手順は同じ)
     enum RespringPurpose {
         case systemAlert(String)
+        /// ボタンを押しても残ったアラート。`reason` = 押しても残った記録(失敗文にも残す)
+        case systemAlertAfterPress(String, reason: String)
         case displayNotApplied
+
+        var isSystemAlert: Bool {
+            if case .displayNotApplied = self { return false }
+            return true
+        }
 
         func failed(label: String, reason: String) -> String {
             switch self {
             case .systemAlert(let alert): return ResidualSystemAlertClearing.failedMessage(label: label, alert: alert, reason: reason)
+            case .systemAlertAfterPress(let alert, let pressed):
+                return ResidualSystemAlertClearing.failedMessage(label: label, alert: alert, reason: "\(pressed); then \(reason)")
             case .displayNotApplied: return DisplayRecoveryRequests.failedMessage(label: label, reason: reason)
             }
         }
@@ -558,6 +595,9 @@ public enum ProfileWorkerFactory {
         func done(label: String, seconds: Double) -> String {
             switch self {
             case .systemAlert(let alert): return ResidualSystemAlertClearing.clearedMessage(label: label, alert: alert, seconds: seconds)
+            case .systemAlertAfterPress(let alert, let pressed):
+                return ResidualSystemAlertClearing.clearedAfterPressMessage(
+                    label: label, alert: alert, reason: pressed, seconds: seconds)
             case .displayNotApplied: return DisplayRecoveryRequests.restartedMessage(label: label, seconds: seconds)
             }
         }
@@ -604,7 +644,7 @@ public enum ProfileWorkerFactory {
                 label: worker.label,
                 reason: "the XCUITest bridge does not answer after restarting SpringBoard (\(lastProvisionLine))")
         }
-        if case .systemAlert = purpose, after.present {
+        if purpose.isSystemAlert, after.present {
             return purpose.failed(
                 label: worker.label,
                 reason: "it is still there after restarting SpringBoard (\(ResidualSystemAlertClearing.describe(after)))")

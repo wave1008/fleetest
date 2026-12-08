@@ -30,12 +30,12 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 44 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-660・OI-661・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 43 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-660・OI-661・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
 | 環境側 | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 11 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-506・OI-564 |
-| 据え置き | 直さないと決めたもの。症状が出たら見直す | 61 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-184・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-238・OI-253・OI-255・OI-256・OI-279・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-386・OI-411・OI-425・OI-427・OI-435・OI-441・OI-445・OI-448・OI-450・OI-466・OI-474・OI-480・OI-481・OI-482・OI-484・OI-504・OI-526・OI-564 |
+| 据え置き | 直さないと決めたもの。症状が出たら見直す | 62 | OI-58・OI-140・OI-155・OI-161・OI-168・OI-170・OI-172・OI-181・OI-182・OI-184・OI-186・OI-192・OI-193・OI-194・OI-195・OI-197・OI-200・OI-201・OI-202・OI-204・OI-205・OI-206・OI-207・OI-208・OI-209・OI-210・OI-211・OI-216・OI-219・OI-224・OI-225・OI-235・OI-238・OI-253・OI-255・OI-256・OI-279・OI-282・OI-291・OI-298・OI-315・OI-370・OI-379・OI-386・OI-411・OI-425・OI-427・OI-435・OI-441・OI-445・OI-448・OI-450・OI-466・OI-474・OI-480・OI-481・OI-482・OI-484・OI-504・OI-526・OI-564・OI-604 |
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
@@ -658,21 +658,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 直し方: 原因を測る — 寄せの量(jump)の決め方を読み、対象を窓に入れるのに要る量に留められるかを見る。失敗文には前のステップでツールが容器を送ったこと(と scroll: .up)を添える。OI-631 と同じ寄せの払いの系統
 - 追記(2026-12-08・探索 r3 imax F2): Simulator・inapp-boost・キーボードなしの既定の経路でも同じ型(M1Max の iPhone 18 Pro(iOS 27.2)-01・E2E-iOS のセレクタ画面・横向き(874x402)・6/6)。`launchApp(url: "fte2eios://screen/selector")` → `rotateTo(.landscape)` → `tap("#btn_item_3")` ✅ ⚠️「re-resolved 2 time(s) with 1 extra swipe(s) — … [rescue: (78,322 56x38) in (0,94 874x226): slow-dragged (jump 157) within (0,94 874x226) -> (78,191 56x38)]」→ `select("#txt_selector_result")` は「skipped: element not found; select returned an empty element」・`textIs` は「element not found: id=txt_selector_result」だけで ❌。対象のはみ出しは 322+38-320 = 40pt なのに 131pt 送り、寄せの前に (78,110) に居た `#txt_selector_result` が木から落ちた。tap の後に縦へ戻して `select(…, scroll: .up)` は 2/2 で ✅(押す自体は効いている)。対照: `tap("#btn_item_3", scroll: .down)`・`scrollTo` → `tap` は寄せの注記なしで押せて、続く失敗文は「the element's centre is outside the scroll container … bring it into view with scrollTo」と案内する(要素が木に残る)。非同期の画面の `tap("#btn_async_reset")` は jump 195・はみ出し 90pt に 106pt の移動(送りすぎはわずか)。横向きのこの画面は結果表示と項目3が容器に同時に収まらない(SUT の配置)ので赤そのものは正しい。jump が 157 になる理由は材料不足
 
-### OI-655 横向きで権限アラートを残して終わったシナリオの次で、開始前の掃除が「許可しない」を押しても閉じられず(縦へ戻った後もボタンが下で切れて残る)、起こし直しへ進まないまま次のシナリオが赤になる・以後の tap はアラートの裏へ届いて警告つきの ✅ が続く
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 回避可 — 横向きで権限アラートを出すシナリオは、シナリオの中で `rotateTo(.portrait)` → ボタンを押して閉じてから終える(対照で緑)
-- 優先度: 中 — 前のシナリオの残りで無関係の次のシナリオが赤になり、run の終わりまで残る形がある
-- 費用: 重 — 見込み・不確か: 閉じられる回と閉じられない回の分かれ目を特定していない
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r3 ilocal F4・r3 im4 F2
-- 観測:
-  - r3 ilocal F4(手元 iPhone 18 Pro(iOS 27.2)-01〜-03・inapp-boost・E2E-iOS の診断画面・6回中2回): S0010 が横向きで写真の権限アラートを出したまま赤で終わる(登録「フルアクセスを許可」を押そうとして 422 = 正しい赤)→ 次の S0020(縦・`iosAlertHandler(alert: "*写真*", button: "許可しない")`)の開始前に「⚠️ … a system alert was left on screen before this scenario (…) and could not be dismissed: it is still there after pressing “許可しない”」→ clearAppData・launchApp の後も残り、`tap("#nav_diagnostics")` ❌「… None of the registered iosAlertHandler entries (*写真*→許可しない) matched a button on it. … Register the one you want pressed …」。赤の直後の Simulator の絵はアラートが「フルアクセスを許可」の下で切れて「許可しない」が描かれていない。ランナーの `/status` は orientation=portrait、`/systemui/snapshot` は alert (41,96 320x342) に対し「許可しない」(57,429 288x48) が枠の下へはみ出す。MCP の `ft_tap alertButton: "許可しない"` は「Pressed」と返したが残り、`alertButton: "フルアクセスを許可"` で消えた。同じ前段を並べた別の run では 3台とも掃除が効いた(0/3)
-  - r3 im4 F2(M4Max の iPhone 18 Pro(iOS 27.2)-01・inapp-boost・2 run で掃除の失敗 3/3・後の 2 run では 0/2): S0010 が横向きで `exist("許可しない", waitSeconds: 15)` ✅ のままアラートを残して緑で終わる → 次の S0020・その次の S0030 とも「could not be dismissed: it is still there after pressing “許可しない”」→ `tap("#nav_diagnostics")`・`tap("#btn_freeze_3s")` は「a system alert … is in front of the app … the in-app bridge still reaches the app behind it, but a person could not」の警告つきで ✅ → `notExist("許可しない")` ❌。S0030 の失敗時の絵は縦のアラートで、横で組まれた配置の「許可しない」が下端で半分切れている。run の後の MCP `ft_tap alertButton: "許可しない"` は1回で閉じた。対照: 縦のまま残した同じアラートは次の前に「pressed “許可しない” to dismiss it」で閉じる(1/1)・シナリオの中で `rotateTo(.portrait)` → `tap("許可しない")` は緑(1/1)・run を分けると閉じる(1/1)
-- 原因の観測: 一部観測済み(コード)+ 材料不足 — 掃除の順は `Sources/FTAndroid/ProfileWorkerFactory.swift:312-319` の `clearResidualSystemAlert` がアラートの片付けを先に、向きの戻しを後に撃つ(横のまま押す)。押した後は :519-544 の `pressResidualAlertButton` が 0.5 秒 × 6 回 `present:false` を待ち、尽きたら「still there」を返すだけで起こし直し(`RespringPurpose.systemAlert`)へ渡さない(executor.md・MN-72 の「無ければ SpringBoard の起こし直し」と食い違う)。次のシナリオの赤の文言は 12/08 に直した `matchedButtonOutsideFrame` の手前の枝(縦の木でも「許可しない」が枠の外)。閉じられる回と閉じられない回の分かれ目(実行の順・前の run が残したアラートとの重なり・押した座標と MCP の alertButton の押し方の差)は材料不足
-- 直し方: 原因を測る — 掃除が押した座標・押した後のアラートの枠とボタンの枠を記録し、閉じられた回と比べる。直すなら ①押しても残ったら起こし直し(`RespringPurpose.systemAlert`)へ渡す ②次のシナリオの失敗文は「前のシナリオの残りのアラートを消せなかった」を名指す(今は「登録せよ」と従えない対処)。向きの戻しと片付けの順(DR-248)は、残ったアラートが前面だとブリッジが回転を断る前提を確かめてから変える
-
 ### OI-660 テキストの可視性検証の失敗文が、FM が切り抜きに無い文字を作った読み(「100% natural, 100% safe, 100% effective」)を「端末のモデルが拡大して読んだ文字」として observed= に載せる
 - 状態: 再現済み
 - 確認: efe36d5e7(2026-12-08)
@@ -717,22 +702,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 (いまは無い)
 
 ## 木に材料なし
-
-### OI-604 横向きの SwiftUI で、末尾まで送った一覧への `scrollToTop()` が ✅ だが一覧は先頭へ戻っていない(注記は「already at that edge」の可能性を言う)
-- 状態: 再現済み
-- 確認: 7069b8bbf(2026-12-07)
-- 属性: 木に材料なし
-- 運用: 要注意 — 注記つきの ✅。後の検証(`exist("#row_01")`)で赤になる。横向きでは SUT の配置で一覧が潰れる(下記)
-- 優先度: 中 — 注記つきの誤った成功(横向きの潰れた一覧に限る)
-- 費用: 重 — 見込み・不確か: scrollToTop の判定(端の注記つき成功が仕様)と探索の判定(どちらか分からないで赤)のどちらへ揃えるかの決めが要る
-
-出典: 探索的テスト(2026-12-07・版 7069b8bbf・`_work/explore-20261207/`)の ilocal F8(-03・E2E-SwiftUI・スクロール画面 `#list_rows`・DSL・再現 2 回中 2 回)
-- 観測: `tap("#nav_scroll")` → 縦で `scrollToTop()`(動かない = 先頭なので正しい)→ `scrollToBottom()` ✅ → `scrollToBottom()`(動かない = 末尾なので正しい)→ `rotateTo(.landscape)` → `scrollToTop()` ✅ + 注記 `the visible content did not move during 1 swipe(s) — the list was either already at that edge, or the swipes did not reach a scrolling list (pass scrollFrame: to aim at the list)` → `rotateTo(.portrait)` → `exist("#row_01")` ❌。失敗時の木(縦に戻した後): `#txt_scroll_top` = `top=row_33`・`#list_rows` の中は row_32〜row_40(末尾のまま)
-- 原因の観測: 観測済み: 2 回目の run(横向きの `scrollToTop` の後に `exist("#row_01", scroll: .up)`)の失敗時の木は 874x402 に `#list_rows` が無く、row_33〜row_37 が見出し・カルーセル(`#carousel_tags` 78,218 718x56)・タブ(y 320)と重なる位置で木に居る = 横向きでは一覧が高さ 0 近くに潰れる(SUT の横向きの配置)。人も横向きでは一覧を送れない。探索は `nothing moved at all … the tool cannot tell which` と正直に失敗し、カルーセルを `scrollFrame` に案内する = 同じ事実(一覧が先頭でない: `top=row_33`)に対し `scrollToTop` と探索の判定が割れる。7069b8bbf の直しは「no swipe was sent」の文言だけで、今回は 1 本送っている
-- 直し方: 選択肢 ①一覧が先頭でない事実があるのに ✅ にしない(払いが一覧に届かなかったなら失敗にする・一覧を推定して送る)②注記だけ直す(直前の `scrollToBottom` で端に着けた事実と「already at that edge」の可能性を並べない)
-- 原因の再観測(2026-12-07・コード): ✅ の注記は `StepExecutor+DirectActions.swift` の端送りの終わり(`reachedEdge, sentSwipes > 0, !contentEverMoved`)が出す。端と確定した根拠は「署名の不変が `unchangedRoundsForEdge` 回続いた」だけで、木に一覧が居なければ(横向きで潰れた一覧は `#list_rows` ごと木に無い)払いが一覧に届かなかった事実と、既に先頭だった事実を見分ける材料が無い。見分けに使える物は ①端の申告(`DeclaredScrollEdge`・`scrollExtent`)= 一覧が木に居ないので無い ②別のステップ(前の `scrollToBottom`)の記憶 = 回転・遷移をまたぐと前提が崩れ、ステップ間の状態を判定に持ち込む形になる ③SUT の文字(`top=row_33`)= 特定アプリの形。どれも判定の根拠にできない。「木に容器が居ないときは失敗にする」へ倒すと、容器を申告しない構成(iOS の in-app の多くの一覧・既に先頭の一覧への `scrollToTop`)の正しい ✅ が赤になる(反例を同じ材料で見分けられない = MN-108)ので入れない
-- 直し方の見直し: 選択肢 ①は材料が無く見送り(上)。材料の候補: ブリッジが「潰れた・高さ 0 の一覧」を申告する・端送りの前後で撮る絵の変化。注記は既に両方の可能性を並べており、この回の誤りは注記でなく ✅ の側
-- 検証の所要(2026-12-07): コードの読み(判定の根拠の洗い出し)のみ 約 20 分・デバイス実行なし(材料が無いと判断して直さず)
 
 ### OI-570 Flutter の iOS(inapp-boost)で、シートを開いたまま横向きにしてから選択肢を押すと、画面には出ている結果の文字が `textIs` の可視性検証で「見えない」と赤になる
 - 状態: 再現済み

@@ -164,4 +164,36 @@ final class ResidualSystemAlertClearingTests: XCTestCase {
         XCTAssertTrue(line.contains("without pressing any button"), line)
         XCTAssertTrue(line.contains("19.0s"), line)
     }
+    /// 押しても残った回の記録: アラートの子孫の同名ボタンの枠と、そのアラートの枠(押しても閉じない回の材料)
+    func testStillThereReasonCarriesTheFramesBeforeAndAfterThePress() {
+        func element(_ ref: Int, _ type: String, _ label: String?, _ frame: FTRect, depth: Int) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil,
+                        enabled: true, frame: frame, depth: depth)
+        }
+        let tree = [
+            element(1, "button", "許可しない", FTRect(x: 0, y: 0, width: 5, height: 5), depth: 1),
+            element(2, "alert", "T", FTRect(x: 41, y: 96, width: 320, height: 342), depth: 1),
+            element(3, "button", "フルアクセスを許可", FTRect(x: 57, y: 381, width: 288, height: 48), depth: 2),
+            element(4, "button", "許可しない", FTRect(x: 57, y: 429.4, width: 288, height: 48), depth: 2),
+        ]
+        let frames = ResidualSystemAlertClearing.alertAndButtonFrames(label: "許可しない", in: tree)
+        XCTAssertEqual(frames?.alert, FTRect(x: 41, y: 96, width: 320, height: 342))
+        XCTAssertEqual(frames?.button, FTRect(x: 57, y: 429.4, width: 288, height: 48))
+        XCTAssertNil(ResidualSystemAlertClearing.alertAndButtonFrames(label: "閉じる", in: tree))
+        let both = ResidualSystemAlertClearing.stillThereAfterPressReason(button: "許可しない", before: frames, after: frames)
+        XCTAssertEqual(both, "it is still there after pressing \u{201C}許可しない\u{201D} (before: alert (41,96 320x342),"
+            + " \u{201C}許可しない\u{201D} (57,429 288x48); after: alert (41,96 320x342), \u{201C}許可しない\u{201D} (57,429 288x48))")
+        let none = ResidualSystemAlertClearing.stillThereAfterPressReason(button: "許可しない", before: nil, after: nil)
+        XCTAssertEqual(none, "it is still there after pressing \u{201C}許可しない\u{201D}")
+    }
+
+    /// 押しても残って起こし直した1行は、押した事実(と残った記録)を消さない
+    func testClearedAfterPressMessageKeepsThePressRecord() {
+        let line = ResidualSystemAlertClearing.clearedAfterPressMessage(
+            label: "L", alert: "A", reason: "it is still there after pressing \u{201C}許可しない\u{201D}", seconds: 19.04)
+        XCTAssertTrue(line.contains("still there after pressing \u{201C}許可しない\u{201D}"), line)
+        XCTAssertTrue(line.contains("restarted SpringBoard"), line)
+        XCTAssertFalse(line.contains("without pressing any button"), line)
+        XCTAssertTrue(line.contains("19.0s"), line)
+    }
 }

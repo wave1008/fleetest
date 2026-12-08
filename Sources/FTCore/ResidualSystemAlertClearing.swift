@@ -2,7 +2,8 @@
 //   1. 副作用の無いボタン(`harmlessButtons`・ボタン1つだけの「OK」)があれば押す(1秒未満・実機でも効く)
 //   2. 権限のダイアログの拒否側(`permissionDenyButtons`)を押す。**そのアプリの権限が「拒否」になる**ので、
 //      シナリオのログに残す(`clearAppData()` から始まるシナリオなら未決定へ戻るので影響しない)
-//   3. どれも無ければ Simulator の SpringBoard を起こし直す(ボタンを押さない。約 20 秒)
+//   3. どれも無ければ Simulator の SpringBoard を起こし直す(ボタンを押さない。約 20 秒)。1・2 で押しても残ったときも
+//      起こし直す(横向きで出たまま縦へ戻ったアラートは、ボタンの枠がアラートの枠の下へはみ出して押しても閉じない実測。押し直しはしない)
 // **是認側(「許可」「Allow」等)はどの段でも押さない**。ラベルは完全一致で照合する(「キャンセル」が
 // 「キャンセルして削除」に当たらない)。判定と文言だけ(純粋)。実際の問い合わせ・押下・起こし直し・
 // ブリッジの作り直しは FTAndroid の `ProfileWorkerFactory.clearResidualSystemAlert`。
@@ -151,6 +152,40 @@ public enum ResidualSystemAlertClearing {
             }
         }
         return nil
+    }
+
+    /// アラートとそのボタンの枠(`buttonRef` と同じ絞り込み)。押しても残った回の記録に使う(横向きで出たまま縦へ戻った
+    /// アラートは、押すボタンがアラートの枠の下端の外にはみ出していた)
+    public static func alertAndButtonFrames(label: String, in elements: [ElementInfo]) -> (alert: FTRect, button: FTRect)? {
+        for (index, element) in elements.enumerated() where element.type == "alert" {
+            for candidate in elements[(index + 1)...] {
+                guard candidate.depth > element.depth else { break }
+                if candidate.type == "button", candidate.label == label { return (element.frame, candidate.frame) }
+            }
+        }
+        return nil
+    }
+
+    /// 押しても残ったときの理由。枠は押す前(`before`)と押した後(`after`)の SpringBoard の木から(取れなければ省く)
+    public static func stillThereAfterPressReason(button: String, before: (alert: FTRect, button: FTRect)?,
+                                                  after: (alert: FTRect, button: FTRect)?) -> String {
+        func frames(_ pair: (alert: FTRect, button: FTRect)) -> String {
+            "alert \(frameText(pair.alert)), \u{201C}\(button)\u{201D} \(frameText(pair.button))"
+        }
+        var reason = "it is still there after pressing \u{201C}\(button)\u{201D}"
+        let parts = [before.map { "before: " + frames($0) }, after.map { "after: " + frames($0) }].compactMap { $0 }
+        if !parts.isEmpty { reason += " (" + parts.joined(separator: "; ") + ")" }
+        return reason
+    }
+
+    /// 押しても残ったので SpringBoard を起こし直して消せた1行(押した事実と、押しても残った記録を消さない)
+    public static func clearedAfterPressMessage(label: String, alert: String, reason: String, seconds: Double) -> String {
+        "🧹 \(label): a system alert was left on screen before this scenario (\(alert)) — \(reason), so restarted"
+            + " SpringBoard to dismiss it and rebuilt the bridge (\(String(format: "%.1f", seconds))s)"
+    }
+
+    static func frameText(_ rect: FTRect) -> String {
+        "(\(Int(rect.x.rounded())),\(Int(rect.y.rounded())) \(Int(rect.width.rounded()))x\(Int(rect.height.rounded())))"
     }
 
     public static func failedMessage(label: String, alert: String, reason: String) -> String {
