@@ -44,6 +44,11 @@ extension StepExecutor {
         /// 上限の本数を使い切るまで中身が動いていた(= 端に着いていない)。`stoppedUnmoving` が偽の失敗文で
         /// 「上限を上げれば届くかもしれない」と言うための印(上げても無駄と言う枝と取り違えない)
         var exhaustedWhileMoving: Bool = false
+        /// 本数を使い切る間際に、キーボードが縦の一覧の下端を押さえていて閉じられなかった(一覧の高さ・試したこと)。
+        /// 「still moving」の失敗文に添える(押さえられた一覧では maxSwipes を上げても払いは短いまま)
+        var keyboardHeldAreaNotClosed: (extent: Double, tried: String)?
+        /// 探索の途中でキーボードを閉じて本数を数え直した(払った本数が maxSwipes を超える理由)
+        var keyboardClosedAndRecounted = false
         /// 前の読みと共通なのが動かない要素だけ(か共通の要素なし)で中身が入れ替わった回があった = 読み飛ばしがありうる(吸着するページャの1ページ送りも同じ形)
         var contentSkipped: Bool = false
         /// 枠なしの探索の終わりの、払う軸に動かせる容器の数(`sameAxisAreaCount`。名指しの探索は 0)・送った容器の枠・軸に合う候補のセレクタ
@@ -342,12 +347,20 @@ extension StepExecutor {
         } else if result?.exhaustedWhileMoving == true, result?.scrollFrameOtherAxis != true {
             // 天井では「上げろ」と言わない(MCP の入口が断る)
             // 上限より多く払ったときは理由を言う(「maxSwipes 8 なのに 16 回」を不具合と読ませない)
-            let shortSwipes = swipes > limit
-                ? " swipes that moved the content less than the scroll area's length count only for the part they moved, so"
+            let shortSwipes = swipes <= limit ? ""
+                : result?.keyboardClosedAndRecounted == true
+                ? " the soft keyboard was closed during the search and the swipe count restarted, so \(swipes) were sent for maxSwipes \(limit);"
+                : " swipes that moved the content less than the scroll area's length count only for the part they moved, so"
                     + " \(swipes) were sent for maxSwipes \(limit);"
-                : ""
-            stopped = " (the content was still moving when the last swipe was used, so the end was not reached" + (shortSwipes.isEmpty ? "" : " —" + shortSwipes.dropLast()) + ")"
-            stoppedRemedy = Double(limit) >= ArgumentBounds.swipeCountCeiling
+            // 押さえられた一覧では本数を上げても1本ごとの送りは短いまま = 上げろとは言わず、閉じられなかった事実と閉じ方を言う
+            let held = result?.keyboardHeldAreaNotClosed.map {
+                "; the soft keyboard held the scroll area to a height of \(Int(saturating: $0.extent.rounded())) and could not be closed"
+                    + " without side effects (\($0.tried))"
+            } ?? ""
+            stopped = " (the content was still moving when the last swipe was used, so the end was not reached" + (shortSwipes.isEmpty ? "" : " —" + shortSwipes.dropLast()) + held + ")"
+            stoppedRemedy = !held.isEmpty
+                ? "Close the keyboard before this step (hideKeyboard(); it sends Enter when tapping outside does not close it, which fires the field's action), then search again."
+                : Double(limit) >= ArgumentBounds.swipeCountCeiling
                 ? "\(limit) swipes is the ceiling: scroll part of the way first, or search from nearer the target."
                 : "Raise maxSwipes (now \(limit)) to search further."
         } else {
@@ -631,37 +644,6 @@ extension StepExecutor {
         return ScrollFrameResolution.resolve(locator, in: snapshot) == nil
     }
 
-    /// スクロールヒント(WebView の画面外ノード・実座標付き)から「あと何 px 先か」を出す。
-    ///
-    /// **なぜ**: スクロール探索の支配項はスワイプ1回のジェスチャ時間(Android 実測 1.05s / 974px。
-    /// スナップショットは 25ms)。距離が分かれば、固定幅スワイプ N 回を少数の長距離ドラッグに
-    /// 置き換えられる(1500px を 0.44s)。ヒントは Android の WebView だけが供給する
-    /// (Chromium が全ドキュメントをツリーに載せる。ネイティブのリストは画面外を載せないため、
-    /// **ヒントが無いことは不在の根拠にならない** = 通常の探索ループの代替であって不在の即断には使わない)。
-    ///
-    /// 戻り値: 正 = 指を上へ(内容を下へ読み進める)動かす px。ヒント不一致・方向不一致・
-    /// 水平方向・既に画面内なら nil(呼び手は通常のスワイプに落ちる)。
-    /// 呼び手はスナップショットごとに再計算する(ドラッグの実移動はフリングで揺れるが、
-    /// 毎回測り直す自己補正で収束する。較正は持たない)
-    static func offscreenJump(step: FlowStep, snapshot: SnapshotResponse,
-                              finger: FTSwipeDirection) -> Double? {
-        guard finger == .up || finger == .down,
-              let hints = snapshot.offscreen, !hints.isEmpty else { return nil }
-        let pseudo = SnapshotResponse(sessionBundleID: nil, screen: snapshot.screen,
-                                      elements: hints, truncatedCount: 0)
-        guard let (hint, _) = LocatorResolver.resolve(step: step, in: pseudo, strictForAssert: true) else {
-            return nil
-        }
-        let screen = snapshot.screen
-        // 着地目標: 要素の上端を画面の 40% 位置へ(中央より上 = 下端の固定要素・タブに重ねない)
-        let jump = hint.frame.y - (screen.y + screen.height * 0.4)
-        // 方向が合っているときだけ(逆向きのヒントで往復しない。ドラッグ過走の戻しは
-        // ここではなく通常ループの資格 = 見えたら resolve が拾う、に任せる)
-        if finger == .up, jump > screen.height * 0.3 { return jump }
-        if finger == .down, jump < -screen.height * 0.3 { return jump }
-        return nil
-    }
-
     /// scrollToEdge が端を確定してよいのは、見えている中身が最後に変わってからこの時間が経った後だけ
     /// (「不変」の判定とドライバの端申告の両方に掛ける)。根拠は RN の FlatList(in-app)の実測: 端へ飛んでから
     /// 窓の外に続きを描き足すまで 0.4〜0.7 秒(0.4 秒後の送りは余地が無く、0.7 秒後の送りは先へ進んだ)。
@@ -707,48 +689,12 @@ extension StepExecutor {
         return 1
     }
 
-    /// スクロールヒントの端(その方向にまだ続く実座標の限界)までの距離。scrollToEdge 用。
-    /// 正 = 指を上へ。ヒントがその方向に無ければ nil(署名ループへ)
-    static func offscreenEdgeJump(snapshot: SnapshotResponse,
-                                  finger: FTSwipeDirection) -> Double? {
-        guard finger == .up || finger == .down,
-              let hints = snapshot.offscreen, !hints.isEmpty else { return nil }
-        let screen = snapshot.screen
-        // 閾値は小さくてよい(100px): 端スクロールは行き過ぎても端で止まる(クランプされる)ので
-        // 過走が無害。scrollTo(offscreenJump)の 30% 閾値とは安全条件が違う
-        switch finger {
-        case .up:
-            // 下端: いちばん下のヒント下端が画面下端に来るまでの残り
-            guard let maxBottom = hints.map({ $0.frame.y + $0.frame.height }).max() else { return nil }
-            let jump = maxBottom - (screen.y + screen.height)
-            return jump > 100 ? jump : nil
-        case .down:
-            // 上端: いちばん上のヒント上端(負)が画面上端に来るまでの残り
-            guard let minTop = hints.map({ $0.frame.y }).min() else { return nil }
-            let jump = minTop - screen.y
-            return jump < -100 ? jump : nil
-        default:
-            return nil
-        }
-    }
-
     /// シートを広げるドラッグの後に一覧が伸びたか。**前後とも画面と重なる部分で比べる**(`before` は画面と交わった枠)。
     /// 広げた後だけ素の枠で比べると、画面の下へはみ出した一覧(E2EY-RN の半分のシートの `#list_queue` 568..1176)は
     /// 広がらなくても 306 → 608 に「伸びた」と読み、失敗文が事実と違う「the sheet was expanded」を言った
     static func sheetExpandGrew(before: FTRect, after: FTRect?, screen: FTRect) -> Bool {
         guard let after, let visible = ScrollGeometry.intersection(after, screen) else { return false }
         return visible.height > before.height + 1
-    }
-
-    /// スナップショット中の webView コンテナ(ヒントのドラッグ領域)。無ければ nil
-    static func webViewContainer(in snapshot: SnapshotResponse) -> FTRect? {
-        snapshot.elements.first(where: { $0.type == "webView" })?.frame
-    }
-
-    /// キーボードが容器の下部を覆っているか(上端が容器の中にあり、横も重なる)。キーボードが容器の上に出る・離れている画面は false
-    static func keyboardCoversContainerBottom(_ keyboard: FTRect, container: FTRect) -> Bool {
-        keyboard.y > container.y && keyboard.y < container.y + container.height - 1
-            && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
     }
 
     /// 明示 scrollFrame の容器が、探索の軸(`vertical`)と**違う軸にしか動かない**か。申告した向きがあればそれが全て、
@@ -1025,8 +971,12 @@ extension StepExecutor {
         // 枠なしの払いが動かず、唯一の scrollable の中で払い直して動いたら、以降の探索はその容器を枠にして続ける
         var searchStep = step
         var containerRedirectTried = false
-        // キーボードが容器の下部を覆ったまま動かなかった探索で、閉じてやり直すのは1回だけ
+        // キーボードが容器の下部を覆ったまま動かなかった探索・下端を押さえたまま本数を使い切りかけた探索で、閉じてやり直すのは1回だけ
         var keyboardRetryTried = false
+        // 下端を押さえられた一覧の高さと、閉じられなかったときに試したこと(失敗文が「maxSwipes を上げろ」だけで終わらないため)
+        var keyboardHeldAreaNotClosed: (extent: Double, tried: String)?
+        var searchStepBeforeAreaFrames: FlowStep?  // 払い直し・飛び越しで枠を立てる前の searchStep(キーボードを閉じたら戻す)
+        var keyboardClosedAndRecounted = false  // 閉じて本数を数え直した(失敗文が払った本数の多さの理由を取り違えないため)
         let searchSignature: (SnapshotResponse) -> String = { snapshot in
             Self.contentSignature(Self.elementsInside(Self.searchContentRegion(searchStep, in: snapshot), snapshot.elements))
         }
@@ -1234,6 +1184,7 @@ extension StepExecutor {
                 if skippedThisRead, vertical, step.scrollFrame == nil, step.scrollFrameRect == nil, searchStep.scrollFrameRect == nil,
                    unframedVisibleBandAboveOtherScrollable(step: searchStep, intent: .search, in: snapshot) == nil,
                    let declared = DeclaredScrollEdge.scrollContainerElement(step: searchStep, in: snapshot, vertical: true) {
+                    if searchStepBeforeAreaFrames == nil { searchStepBeforeAreaFrames = searchStep }
                     searchStep.scrollFrameRect = declared.frame
                     noteSearchTrace(" a swipe skipped past rows (no row in common with the previous read), so the following swipes"
                         + " use the size of the scroll area \(TapTargetGeometry.describe(declared))")
@@ -1595,6 +1546,23 @@ extension StepExecutor {
                     contentEverMoved = true
                     previousSnapshot = snapshot
                 }
+                // キーボードが縦の一覧の下端を押さえたまま最後の払いでもまだ動いていたら、1回だけ閉じて本数を数え直す(`closeKeyboardHoldingMovingList`)
+                if lastSwipeMovedBeyondJitter, vertical, !keyboardRetryTried, startedOnOther == nil {
+                    switch try await closeKeyboardHoldingMovingList(step: step, snapshot: snapshot, keyboard: effectiveKeyboard,
+                                                                    swept: scrolledContainer, viaXCUITest: viaXCUITest, hintJumps: hintJumps,
+                                                                    swipes: swipes, phase: &phase) {
+                    case .notApplicable: break
+                    case .stopped(let stopped): return stopped
+                    case .notClosed(let extent, let tried): keyboardRetryTried = true; keyboardHeldAreaNotClosed = (extent, tried)
+                    case .startedOver(let after):
+                        // 途中で立てた枠(払い直しの容器・DR-263 の飛び越し)は縮んだ一覧の矩形 = 閉じた後は立てる前へ戻す
+                        // (`step` へ戻さない: Android の自分のダイアログの関所が固定した枠 = `ownDialogSearchGate` は1度しか決めない)
+                        keyboardRetryTried = true; keyboardClosedAndRecounted = true
+                        if let base = searchStepBeforeAreaFrames { searchStep = base; searchStepBeforeAreaFrames = nil }
+                        previousSnapshot = after; unmovedRounds = 0; attempt = 0; budgetCredit = 0
+                        continue
+                    }
+                }
             }
             if attempt < maxSwipes {
                 // **明示 scrollFrame が解決できないなら、ここで打ち切る(1本も振らない)**。
@@ -1782,6 +1750,7 @@ extension StepExecutor {
                                     Self.contentSignature(Self.elementsInside(Self.searchContentRegion(redirected, in: $0), $0.elements))
                                 }
                                 if regionSignature(after) != regionSignature(confirmed.snapshot) {
+                                    if searchStepBeforeAreaFrames == nil { searchStepBeforeAreaFrames = searchStep }
                                     searchStep = redirected
                                     noteCodesThisStep.insert(.scrollRedirectedToContainer)
                                     if pendingScrollFrameNote == nil {
@@ -1990,6 +1959,9 @@ extension StepExecutor {
         exhausted.startedOnOtherApp = startedOnOther.flatMap { owner in launchedBundleID.map { (owner, $0) } }
         // 最後の払いで動いたときだけ(途中で動いて末尾で止まった探索に「端に着いていない」と言わない)
         exhausted.exhaustedWhileMoving = movedByEvidence && lastSwipeMovedBeyondJitter
+        exhausted.contentEverMoved = contentEverMoved  // 記録(`scrollSearchEnd` の contentEverMoved)が「moved N」と食い違わないように
+        exhausted.keyboardHeldAreaNotClosed = keyboardHeldAreaNotClosed
+        exhausted.keyboardClosedAndRecounted = keyboardClosedAndRecounted
         if step.scrollFrame == nil, step.scrollFrameRect == nil, let latest = previousSnapshot {
             exhausted.directionMatchedScrollFrameCandidate =
                 Self.directionMatchedScrollFrameCandidate(in: latest,

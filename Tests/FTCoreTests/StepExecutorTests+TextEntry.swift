@@ -1322,17 +1322,24 @@ extension StepExecutorTests {
         ref: 1, type: "textView", identifier: "field_multiline", label: nil, value: nil, placeholder: nil, enabled: true,
         frame: FTRect(x: 16, y: 420, width: 370, height: 300), depth: 1)
 
-    private func visiblePartFixture(focusLands: Bool) -> (FakeAppDriver, CallLog) {
+    /// 前の欄(焦点を持つ単一行の欄)。`otherFocused` = 見えている部分を押した後もこの欄が焦点を申告する(= 動かなかったと木が言う)
+    private static let singleAboveKeyboard = ElementInfo(
+        ref: 2, type: "textField", identifier: "field_single", label: nil, value: nil, placeholder: nil, enabled: true,
+        frame: FTRect(x: 16, y: 300, width: 370, height: 48), depth: 1)
+
+    private func visiblePartFixture(focusLands: Bool, otherFocused: Bool = false) -> (FakeAppDriver, CallLog) {
         let log = CallLog()
         let field = Self.multilineHalfUnderKeyboard
         var focused = field
         focused.focused = true
-        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field]])
+        var single = Self.singleAboveKeyboard
+        single.focused = otherFocused
+        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field, single]])
         primary.keyboardFrame = FTRect(x: 0, y: 538, width: 402, height: 336)
         primary.tapProbeAnswer = TapProbeResponse(background: true, receiver: "UIView", reason: nil)
         primary.afterCoordinateTap = {
             // 1回目 = キーボードを閉じる試み(閉じない)。欄の見えている部分を押した2回目で焦点が立つ
-            if focusLands, primary.coordinateTaps.count >= 2 { primary.snapshotElements = [[focused]] }
+            if focusLands, primary.coordinateTaps.count >= 2 { primary.snapshotElements = [[focused, Self.singleAboveKeyboard]] }
         }
         return (primary, log)
     }
@@ -1358,7 +1365,7 @@ extension StepExecutorTests {
     /// 焦点が立ったと確かめられなければ打たず・消さずに断る(打鍵は前の欄へ流れ込む)。焦点のタップは撃ち直さない
     func testTypeAndClearInputRefuseWhenTheVisiblePartTapDidNotMoveFocus() async throws {
         for action in ["type", "clearInput"] {
-            let (primary, log) = visiblePartFixture(focusLands: false)
+            let (primary, log) = visiblePartFixture(focusLands: false, otherFocused: true)
             let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2),
                                         uiFramework: .compose)
             let outcome = await executor.execute(FlowStep(action: action, locator: FlowLocator(id: "field_multiline"),
@@ -1371,6 +1378,64 @@ extension StepExecutorTests {
             XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.type(") || $0.hasPrefix("primary.clearInput(") },
                            "\(action): 撃った: \(log.entries)")
         }
+    }
+
+    /// **焦点の印を1つも出さない木**(Flutter の iOS の in-app)では「動かなかった」と言い切らない。
+    /// 欄を叩き直して受け口を確かめるドライバ(in-app = `retapsFocusedFieldWithoutPriorTap`)なら、ホストは見えている部分を押さずに
+    /// ref で撃ってブリッジに帯を叩かせる(先に押すとブリッジの「受け口が動いたか」の材料が消える)。それ以外は押した後に
+    /// 撃たずに「確かめられなかった」と断る
+    func testVisiblePartOnATreeWithoutFocusMarksLeavesTheTapToTheRetappingBridge() async throws {
+        for action in ["type", "clearInput"] {
+            for retaps in [true, false] {
+                let (primary, log) = visiblePartFixture(focusLands: false)
+                primary.retapsFocusedFieldWithoutPriorTap = retaps
+                let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2),
+                                            uiFramework: .flutter)
+                let outcome = await executor.execute(FlowStep(action: action, locator: FlowLocator(id: "field_multiline"),
+                                                              text: action == "type" ? "c1" : nil))
+                if retaps {
+                    guard case .passed = outcome.status else { XCTFail("\(action): \(outcome.status) \(log.entries)"); continue }
+                    XCTAssertEqual(primary.coordinateTaps.count, 1, "\(action): 閉じる試みの他にホストが押した: \(primary.coordinateTaps)")
+                    XCTAssertTrue(log.entries.contains("primary.\(action)(ref:1)"), "\(action): 欄の ref で撃っていない: \(log.entries)")
+                    XCTAssertTrue(outcome.driverFallback?.contains("the bridge taps the target's visible part") == true,
+                                  "\(action): \(outcome.driverFallback ?? "nil")")
+                } else {
+                    guard case .failed(let message) = outcome.status else {
+                        XCTFail("\(action): 確かめる材料が無いのに撃った \(outcome.status)"); continue
+                    }
+                    XCTAssertEqual(primary.coordinateTaps.count, 2, "\(action): 焦点のタップを撃ち直した")
+                    XCTAssertTrue(message.contains("could not be confirmed"), message)
+                    XCTAssertFalse(message.contains("did not move to it"), message)
+                    XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.type(") || $0.hasPrefix("primary.clearInput(") },
+                                   "\(action): 撃った: \(log.entries)")
+                }
+            }
+        }
+    }
+
+    /// 任せた先のブリッジが焦点を確かめられず 409 で断ったら、XCUITest へ回さず(欄の中心はキーボードの下)何も打たずに赤
+    func testVisiblePartLeftToTheBridgeThatRefusesIsNotRoutedToXCUITest() async throws {
+        let (primary, log) = visiblePartFixture(focusLands: false)
+        primary.retapsFocusedFieldWithoutPriorTap = true
+        primary.typeError = DriverError.badResponse(status: 409, body: "keyboard focus is not on the tapped element")
+        let typeDriver = FakeAppDriver(name: "typedriver", log: log, snapshotElements: [[Self.multilineHalfUnderKeyboard, Self.singleAboveKeyboard]])
+        let executor = StepExecutor(driver: primary, typeDriver: typeDriver, preferTypeDriver: false, isAndroid: false,
+                                    tunables: RunTunables(defaultTimeout: 0.2), uiFramework: .flutter)
+        let outcome = await executor.execute(FlowStep(action: "type", locator: FlowLocator(id: "field_multiline"), text: "c1"))
+        guard case .failed = outcome.status else { return XCTFail("\(outcome.status) \(log.entries)") }
+        XCTAssertFalse(log.entries.contains { $0.hasPrefix("typedriver.type(") }, "XCUITest へ回した: \(log.entries)")
+    }
+
+    /// 叩き直すドライバでも、別の欄が焦点を申告している木では動かなかったと読んで撃たない(ブリッジ任せにしない)
+    func testVisiblePartTapRefusesWhenAnotherFieldStillHoldsFocusEvenWhenTheDriverRetaps() async throws {
+        let (primary, log) = visiblePartFixture(focusLands: false, otherFocused: true)
+        primary.retapsFocusedFieldWithoutPriorTap = true
+        let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2),
+                                    uiFramework: .flutter)
+        let outcome = await executor.execute(FlowStep(action: "type", locator: FlowLocator(id: "field_multiline"), text: "c1"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status) \(log.entries)") }
+        XCTAssertTrue(message.contains("keyboard focus did not move to it"), message)
+        XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.type(") }, log.entries.description)
     }
 
     /// Android の窓がキーボードの上へ縮んで対象が木に無いときは、見つからないと言う前に閉じて探し直す

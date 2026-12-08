@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 38 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-618・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-660・OI-661・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 36 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-618・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-640・OI-641・OI-643・OI-646・OI-648・OI-649・OI-660・OI-661・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -519,19 +519,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 観測済み(trace) — 対象が木に無いので容器が決まらず(`container: none`)、既定の払い(画面の真ん中)を撃った。横では真ん中が一覧の外に落ちる。なぜ申告のある `other scroll` を選ばなかったか(同じ一覧の中の textView の scroll 申告と競合した等)は材料不足
 - 直し方: 原因を測る — 「画面に1つだけの領域の中を払い直す」救済(OI-435 の形)と MCP の `ft_scroll_to` の容器の決め方を、この木で突き合わせる。直すなら申告のある縦の一覧の中を払い、少なくとも「一覧の外を払った」ことを言い、maxSwipes・.up の案内を出さない
 
-### OI-644 Flutter の iOS(inapp-boost)の横向きでキーボードが出たまま、キーボードで 22pt に縮んだ一覧の下の欄へ `type(…, scroll: .down)` すると、13pt の払いを 8 本撃って「the content was still moving … Raise maxSwipes」で赤(キーボードを閉じない・contentEverMoved=false)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 回避可 — キーボードが無い横向き・縦では出ない(各 0/2)。先に `hideKeyboard()` すれば避けられると読める(所見では試していない)
-- 優先度: 中 — 誤った赤・従えない寄りの対処文
-- 費用: 軽 — 見込み: キーボードを閉じる救済の発火条件と「still moving」の判定の入力を読む
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 iultra F6
-- 観測: M1Ultra -02・E2EX-Flutter の入力の種類・横向き・数字の欄へ打った直後(2/2): `type("#field_bottom", …, scroll: .down)` → `element not found after 8 scroll(s) (the content was still moving when the last swipe was used, so the end was not reached): id=field_bottom [search: … round 4: not in the tree (moved 12 of 22, content went up); round 5: … (moved 0 of 22) …]` / `Raise maxSwipes (now 8) to search further.`。trace: 容器 `0,209 874x22`・払いは毎回 `swipe-up 437,228>437,215`(13pt)・`contentEverMoved: false`・`reason: max-swipes`
-- 原因の観測: 観測済み(trace)— 容器が 22pt と決まり、その高さの中だけで払う。キーボードを閉じる救済(RN では「nothing moved while the soft keyboard covered the scroll area … closed the keyboard」)が「何も動かない」ときだけで、少しずつ動いた Flutter の形では発火しない筋書きは推測。「still moving」と `contentEverMoved=false` の食い違いは材料不足
-- 直し方: 原因を測る — 救済の発火条件と「still moving」の入力を読む。直すなら容器がキーボードで潰れているときは閉じて探し直すか、「キーボードが一覧を 22pt に潰している」と言う
-
 ### OI-646 RN の iOS で、パスワード欄(secure)に焦点があるとき、キーボードの下の送信への `tap(…, scroll: .down)` はキーボードを閉じずに赤(素の tap・単一行の欄に焦点の形は閉じて押せる)・失敗文は複数行の欄を scrollFrame に勧める
 - 状態: 再現済み
 - 確認: efe36d5e7(2026-12-08)
@@ -544,19 +531,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 観測: -05・E2E-RN の iOS・テキスト入力画面・横向き(874x402・キーボード (0,178 874x224))・3/3: `type("#field_single", "bN")` → `type("#field_password", "pN")`(注記「closed the keyboard by resigning the focused React Native text input」)→ `keyboardIsShown()` ✅ → `tap("#btn_input_submit", scroll: .down)` ❌ `element not found after 2 scroll(s) (nothing moved at all …): id=btn_input_submit: the soft keyboard covers (0,178 874x224) [search: round 0: (78,297 62x48) under the soft keyboard; …] — the app's XCUITest tree has #btn_input_submit at (109, 321), but XCTest does not report it hittable there, so it was not pressed` + `Pass scrollFrame or close the keyboard.` / `… consider wrapping the step in withScrollDown(scrollFrame: "#field_multiline") { }`。対照: 素の tap は「closed the keyboard by resigning the focused React Native text input (no Enter sent) — the target was under it」で押せる(2/2)。焦点が単一行の欄のときの `tap(…, scroll: .down)` は「nothing moved while the soft keyboard covered the scroll area, so the search closed the keyboard by resigning …」で押せる(2/2)。#field_multiline は複数行の入力欄で、対象はその中に無い
 - 原因の観測: 材料不足 — 素の tap と探索で閉じる経路が別(注記の文言が違う)ことは観測済み。探索の経路で secure の欄の焦点のときだけ閉じる手順が走らない理由は見ていない
 - 直し方: 原因を測る — 探索の「キーボードを閉じて探し直す」の発火条件を、secure の欄と単一行の欄の焦点で突き合わせる。失敗文は入力欄を scrollFrame の候補に挙げない
-
-### OI-647 Flutter の iOS で、下半分がキーボードの下の複数行の欄への `type` / `clearInput` が、見えている上の部分を押して焦点を移したのに「keyboard focus did not move to it」と言って何も打たずに赤
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 回避可 — 先に `tap("#field_multiline")` してから `type("d1")` は ✅(1/1)
-- 優先度: 中 — 誤った赤(type 4/4)・事実と違う失敗文
-- 費用: 軽 — 見込み: 焦点の確かめが Flutter の iOS の木で効かない筋書きを、確かめの実装の行で確かめる
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 ilocal2 F5
-- 観測: -04・E2E-Flutter の iOS・テキスト入力画面・縦(キーボード (0,538 402x336)・`#field_multiline (16,494 370x88)` = 上 44pt が見えている)・4/4: `type("#field_single", "m")` → `type("#field_multiline", "c1")` → ❌ `the target's centre is under the soft keyboard and the keyboard could not be closed without side effects (…) — tapped its visible part above the keyboard, but keyboard focus did not move to it, so typing would go to another field (nothing was typed). The tap was not repeated`。失敗時のスクリーンショットではカーソルが複数行の欄に立ち、キーボードも出たまま。MCP で見えている上の部分を `ft_tap` → `ft_type "zz"` は「into #field_multiline, which now reads "zz"」。`clearInput("#field_multiline")` も同じ文言で ❌(1/1)。`tap("#field_multiline")` → `type("d1")` は ✅ で、その type の注記が `typed into #field_multiline (the tree showed no focused field, so it went to the field touched last)`。対照: E2E-RN の iOS の同じ手順は 3/3 打てた
-- 原因の観測: 観測済み(注記)+ 推測 — tap の後の type 自身が「the tree showed no focused field」と注記 = Flutter の iOS の木は焦点の欄を出さない。type / clearInput の「焦点が立ったと確かめる」がその木で焦点を探すので、押下が効いても必ず「did not move」になる筋書き。確かめの実装の行は見ていない
-- 直し方: 原因を測る — 焦点の確かめの実装を読み、Flutter の iOS の木で焦点が出ないときの扱いを確かめる。直すなら焦点を確かめる材料が無いときは「focus did not move」と言い切らない(type の「最後に触れた欄へ打つ」と揃えるかは、打った値を読み返せることを条件にする)
 
 ### OI-648 実機 Pixel 3a の横向き(CMP)で、type の直後の `clearInput("#field_single")` が約3割で「the Android bridge refused to clear … (HTTP 409)」の赤になるが、欄は実際には空になっている
 - 状態: 再現済み

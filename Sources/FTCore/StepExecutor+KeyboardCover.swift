@@ -416,6 +416,71 @@ extension StepExecutor {
         return LocatorResolver.resolve(step: step, in: before) != nil
     }
 
+    /// キーボードが容器の下部を覆っているか(上端が容器の中にあり、横も重なる)。キーボードが容器の上に出る・離れている画面は false
+    static func keyboardCoversContainerBottom(_ keyboard: FTRect, container: FTRect) -> Bool {
+        keyboard.y > container.y && keyboard.y < container.y + container.height - 1
+            && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
+    }
+
+    /// キーボードが縦の一覧の下端を押さえているか: キーボードの上端が容器の中か下端ちょうど(1 = 枠の端数の丸めの許し。単位は木と同じ)に
+    /// あり、横も重なる。窓がキーボードの上へ縮んだ一覧(下端 = キーボードの上端)と、縮まずに下部を覆われた一覧の両方を含む
+    static func keyboardBoundsContainerBottom(_ keyboard: FTRect, container: FTRect) -> Bool {
+        keyboard.y > container.y && keyboard.y <= container.y + container.height + 1
+            && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
+    }
+
+    /// `closeKeyboardHoldingMovingList` の結果
+    enum HeldListKeyboardClose {
+        case notApplicable
+        /// 閉じた。探索は閉じた後の木から本数を数え直す
+        case startedOver(SnapshotResponse)
+        /// 閉じた後にキーボードの上の要素が消えた = 探索を止める(`keyboardCloseStoppedSearch`)
+        case stopped(ScrollSearchResult)
+        /// 閉じられなかった(一覧の高さ・試したこと)= 失敗文が「maxSwipes を上げろ」の代わりに言う
+        case notClosed(extent: Double, tried: String)
+    }
+
+    /// **キーボードが縦の一覧の下端を押さえて1本の送りを短くしたまま、本数を使い切る間際でもまだ動いていたら、副作用の無い手段で閉じる**
+    /// (Flutter の iOS の横向きで一覧がキーボードの上の 22pt に縮み、払いは毎回 13pt しか送れず本数を使い切った)。
+    /// 人はキーボードを閉じて一覧を広げてから探す。呼び手(探索の最後の読み)は「1度も動かなかった」ときの救済と同じ
+    /// `keyboardRetryTried` で1つの探索に1回だけ呼び、閉じたら本数を数え直す(縮んだ一覧の払いは本数の目安にならない)。
+    /// 失敗経路(本数を使い切る間際)でだけ撃つ。**名指しの無い探索だけ**(名指しの枠は最初の読みで決めた矩形のまま = 閉じた後に合わない)。
+    /// 容器は探索が動きを観測した容器(`swept`)→ キーボードの上の scrollable の順で、画面全体へは落とさない(押さえられた一覧の根拠にならない)。
+    /// **閉じて一覧が伸びる高さが、今見えている一覧の高さより大きいときだけ**(= 閉じれば1本の送りが2倍を超える見込み)。
+    /// 縦向きでキーボードの上に十分な高さが残る一覧(チャット・検索結果)は、閉じても届く距離がそれほど伸びないので閉じない
+    /// (本数切れは従来どおり maxSwipes の案内)
+    func closeKeyboardHoldingMovingList(step: FlowStep, snapshot: SnapshotResponse, keyboard: FTRect?,
+                                        swept: FTRect?, viaXCUITest: Bool, hintJumps: Int, swipes: Int,
+                                        phase: inout PhaseAccumulator) async throws -> HeldListKeyboardClose {
+        guard step.scrollFrame == nil, step.scrollFrameRect == nil, liftedModalFramesThisStep == nil,
+              KeyboardWait.isShown(snapshot), let keyboard,
+              let held = swept ?? Self.keyboardScrollContainer(in: snapshot, vertical: true)?.frame,
+              Self.keyboardBoundsContainerBottom(keyboard, container: held) else { return .notApplicable }
+        let visibleHeight = min(held.y + held.height, keyboard.y) - held.y  // キーボードより上に見えている高さ(言うのはこれ)
+        // 閉じて伸びる高さ: 窓が縮んだ一覧(下端 = キーボードの上端)はキーボードの見えている高さ全部、
+        // キーボードの下へ伸びている一覧は容器の下端まで(閉じても容器の外へは伸びない)
+        let screenBottom = snapshot.screen.y + snapshot.screen.height
+        let gained = held.y + held.height > keyboard.y + 1
+            ? min(held.y + held.height, screenBottom) - keyboard.y
+            : min(keyboard.y + keyboard.height, screenBottom) - keyboard.y
+        guard gained > visibleHeight else { return .notApplicable }
+        switch try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
+        case .notShown: return .notApplicable
+        case .notClosed(let tried): return .notClosed(extent: visibleHeight, tried: tried)
+        case .closed(let closedNote, let after, _):
+            if let stopped = keyboardCloseStoppedSearch(step: step, closedNote: closedNote, before: snapshot, keyboard: keyboard,
+                                                        after: after, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) {
+                return .stopped(stopped)
+            }
+            if pendingScrollFrameNote == nil {
+                pendingScrollFrameNote = "the soft keyboard held the scroll area to a height of \(Int(saturating: visibleHeight.rounded())),"
+                    + " so the search \(closedNote) and restarted the swipe count from where the list was"
+            }
+            scrollSearchTrace.append("keyboard held the scroll area \(Self.traceRectText(held)): closed it and restarted the swipe count")
+            return .startedOver(after)
+        }
+    }
+
     /// **探索の「キーボードを閉じるタップ」の後にキーボードの上の要素が消えていたら、画面が変わったので探索を止める結果**(無ければ nil)。
     /// 閉じるタップが入力つきダイアログの幕を叩いて閉じると、続けた探索は裏の対象を押して ✅ になった(iOS の Flutter 7/7)。
     /// 判定は tap / type の閉じる経路と同じ1か所(`allElementsGoneAfterKeyboardClose`)。名前では決めない。Android は窓の縮みで要素が動くので見ない。

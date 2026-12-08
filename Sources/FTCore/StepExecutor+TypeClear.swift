@@ -665,6 +665,30 @@ extension StepExecutor {
         if case .driver(let other) = snapshotSource { tapper = other } else { tapper = driver }
         let clock = ContinuousClock()
         var start = clock.now
+        // **焦点の印を1つも出さない木(Flutter の iOS の in-app)で、欄を叩き直すドライバ(in-app)なら、ホストは押さずにブリッジへ任せる**:
+        // 木からは押した後に焦点が移ったかを言えない。in-app は ref の type / clear の前に欄のキーボードより上の帯を叩き
+        // (`FocusLanding.focusTapPoint`)、叩く前の受け口と比べて欄へ移ったと確かめられなければ撃たずに 409 で断る(`requireFocusMoved`)。
+        // 409 の後の XCUITest への回しも中心がキーボードの下なら撃たない(`focusTapCentreUnderKeyboard`)= 前の欄へは打たない。
+        // ホストが先に押すと、叩き直しの前に焦点がもう移っていて受け口が動かず、ブリッジの確かめの材料(`movedSinceTap`)が消える
+        if retapsFocusedField, KeyboardWait.isShown(snapshot), !snapshot.elements.contains(where: { $0.focused == true }) {
+            let current: SnapshotResponse
+            switch snapshotSource {
+            case .primary: current = try await freshSnapshot(.afterOwnMove)   // 閉じる試みの読みで ref の表が作り直されている
+            case .driver(let other): current = try await other.snapshot(bypassingCache: true)
+            }
+            phase.snapshotMs += Self.ms(clock.now - start)
+            guard let (found, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                                originalElements: snapshot.elements, in: current) else {
+                return .refused("\(head), and the target is not on the screen afterwards: \(step.locatorSummary) (\(nothing))")
+            }
+            let keyboard = KeyboardOcclusion.resolve(reported: current.keyboardFrame, in: current.elements, screen: current.screen).frame
+            guard KeyboardWait.isShown(current), !current.elements.contains(where: { $0.focused == true }),
+                  inAppLeavesFocusedFieldReachable(found, keyboard: keyboard, elements: current.elements) else {
+                return .refused("\(head) — no part of the target the bridge can tap is above the keyboard (\(nothing))")
+            }
+            return .focusedVisiblePart(element: found, snapshot: current, note: head + " — the tree marks no field as focused, so the bridge"
+                + " taps the target's visible part above the keyboard and confirms focus moved to it before acting")
+        }
         try await tapper.tap(x: visible.centerX, y: visible.centerY)
         phase.actionMs += Self.ms(clock.now - start)
         start = clock.now
@@ -678,7 +702,12 @@ extension StepExecutor {
                                                             originalElements: snapshot.elements, in: after) else {
             return .refused("\(head) — tapped its visible part above the keyboard, but the target is not on the screen afterwards: \(step.locatorSummary) (\(nothing))")
         }
+        // 焦点の印を1つも出さない木では、押した後に移ったとも移らなかったとも言えない(叩き直すドライバは上で押す前にブリッジへ任せている)。
+        // 木の印だけが材料なので断る(「移らなかった」とは言い切らない)。別の要素が焦点を申告していれば移っていない
         guard found.focused == true, KeyboardWait.isShown(after) else {
+            if KeyboardWait.isShown(after), !after.elements.contains(where: { $0.focused == true }) {
+                return .refused("\(head) — tapped its visible part above the keyboard, but the tree marks no field as focused, so it could not be confirmed that keyboard focus moved to it (\(nothing)). The tap was not repeated")
+            }
             return .refused("\(head) — tapped its visible part above the keyboard, but keyboard focus did not move to it, so typing would go to another field (\(nothing)). The tap was not repeated")
         }
         let keyboard = KeyboardOcclusion.resolve(reported: after.keyboardFrame, in: after.elements, screen: after.screen).frame
