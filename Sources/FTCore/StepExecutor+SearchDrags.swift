@@ -83,7 +83,7 @@ extension StepExecutor {
     /// (Emulator で観測)。指を離す直前の速度が閾値を下回るよう、
     /// **距離ぶんの時間を必ず取る**(reverseSweepDragSpeed px/s)
     /// `avoidingInputsIn` = 渡したら、始点が入力欄に乗るときにずらす(`dragStartAvoidingTextInputs`。縦だけ)
-    /// `screen` = 木の画面の枠。**始点は Android の下端のジェスチャ帯を切り落とした枠の中で選び(`areasAboveBottomGestureBand`)、枠が帯より上に無ければ撃たずに false**
+    /// `screen` = 木の画面の枠。**始点は下端の帯(Android のジェスチャ帯・iOS のホームインジケータの帯)を切り落とした枠の中で選び(`areasAboveBottomGestureBand`)、枠が帯より上に無ければ撃たずに false**
     /// (`clearingBottomGestureBand`。帯の中のドラッグはアプリを背面へ回す: 横向きの Flutter で縁の寄せが y=1205/1280 から
     /// 始まりランチャーが前面に出た)。必須にしてある = 新しい呼び手が帯を素通りしない
     func slowDrag(jump: Double, container rawContainer: FTRect, screen: FTRect, vertical: Bool = true,

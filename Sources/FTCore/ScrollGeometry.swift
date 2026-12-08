@@ -176,6 +176,18 @@ public enum ScrollGeometry {
         return (reach, jump)
     }
 
+    /// `areas` を下端の帯の上端 `limit`(y。帯は [limit, 下端))で切る。帯に掛からない枠はそのまま。帯より上に出ていない枠が
+    /// 1つでもあれば nil(帯の中しか払えない = 撃たない)。座標ドラッグの始点を選ぶ枠の切り落とし(`StepExecutor.areasAboveBottomGestureBand`)
+    public static func areas(_ areas: [FTRect], above limit: Double) -> [FTRect]? {
+        var out: [FTRect] = []
+        for area in areas {
+            guard area.y + area.height > limit else { out.append(area); continue }
+            guard limit - area.y >= 1 else { return nil }
+            out.append(FTRect(x: area.x, y: area.y, width: area.width, height: limit - area.y))
+        }
+        return out
+    }
+
     /// 座標ドラッグの始点が下端のジェスチャ帯(ホーム・アプリ切替)の中なら、帯の上端の 1px 上へ寄せる。
     /// 帯の外ならそのまま。**帯の幅が 0(iOS・3ボタン)なら何もしない**。
     /// 返す `moved` は注記用。終点は帯の中でも OS に取られない(認識は押下位置で決まる)ので寄せない

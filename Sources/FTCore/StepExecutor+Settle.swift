@@ -977,18 +977,16 @@ extension StepExecutor {
     /// 避ける処理もその中で効かせるため。選んだ後に帯の外へ動かすと、枠の外や押せる要素の上へ出うる)。`areas` を同じ線で切り、
     /// どれかが帯より上に出ていなければ nil。**帯を問い合わせるのは `startY`(元の枠で選んだ始点)が帯の高さの上限より下のときだけ**
     /// (`clearingBottomGestureBand` と同じ篩い。横向きは帯を控えないので、枠の下端で篩うと全画面の一覧のドラッグのたびに dumpsys を撃つ)
+    /// **iOS は問い合わせずに、画面の下端から `bottomUncoveredBand` を常に切る**(ホームインジケータの帯。startY で篩わない =
+    /// 始点は切った後に押せる要素・入力欄を避けて下へ動きうる。E2EY-CMP の全画面の一覧で寄せの始点が y=866/874 に置かれ、
+    /// 直前に使ったアプリへ切り替わった。iOS にはこの後の `clearingBottomGestureBand` の砦が無い)
     func areasAboveBottomGestureBand(_ areas: [FTRect], startY: Double, screen: FTRect) async -> [FTRect]? {
-        guard isAndroid,
-              BottomGestureBandTap.mayLieInBand(y: startY, screen: screen, pointScale: driver.pointScale),
-              let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return areas }
-        let limit = screen.y + screen.height - band.bottom
-        var out: [FTRect] = []
-        for area in areas {
-            guard area.y + area.height > limit else { out.append(area); continue }
-            guard limit - area.y >= 1 else { return nil }
-            out.append(FTRect(x: area.x, y: area.y, width: area.width, height: limit - area.y))
+        guard isAndroid else {
+            return ScrollGeometry.areas(areas, above: screen.y + screen.height - Self.bottomUncoveredBand)
         }
-        return out
+        guard BottomGestureBandTap.mayLieInBand(y: startY, screen: screen, pointScale: driver.pointScale),
+              let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return areas }
+        return ScrollGeometry.areas(areas, above: screen.y + screen.height - band.bottom)
     }
 
 
