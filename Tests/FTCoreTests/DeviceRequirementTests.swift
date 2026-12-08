@@ -29,13 +29,18 @@ final class DeviceRequirementTests: XCTestCase {
         XCTAssertNil(DeviceVersion.parseLeading("12.4x5"))
     }
 
-    func testOtherOSConditionsDoNotBindThisDevice() {
+    func testOtherOSMinOSDoesNotBindThisDevice() {
         XCTAssertEqual(DeviceRequirementMatch.fit(req(.minOS(platform: "android", version: "99")), ios()), .fits)
-        XCTAssertEqual(DeviceRequirementMatch.fit(req(.os("Android 1*")), ios()), .fits)
         XCTAssertEqual(DeviceRequirementMatch.fit(exc(.os("Android*")), ios()), .fits)
         XCTAssertEqual(DeviceRequirementMatch.fit(exc(.minOS(platform: "ios", version: "1")), android()), .fits)
-        // 他OSの条件は osVersion が nil でも読めない扱いにしない
-        XCTAssertEqual(DeviceRequirementMatch.fit(req(.os("Android*")), ios(os: nil)), .fits)
+    }
+
+    /// `.os` は OS を絞る条件(DR-247): パターンに無い OS の台は合わない。osVersion が nil でも platform で決まる(読めない扱いにしない)
+    func testOSPatternExcludesDevicesOfTheOtherOS() {
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.os("iOS *")), android()), .unfit(reasons: [".os(\"iOS *\") is required"]))
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.os("Android 1*")), ios()), .unfit(reasons: [".os(\"Android 1*\") is required"]))
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.os("Android*")), ios(os: nil)), .unfit(reasons: [".os(\"Android*\") is required"]))
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.os("iOS *")), ios()), .fits)
     }
 
     func testUnreadableBeatsFitsAndUnfit() {

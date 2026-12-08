@@ -10,7 +10,8 @@ public enum DeviceCondition: Codable, Equatable, Hashable, Sendable {
     case minOS(platform: String, version: String)
     /// `ValuePattern`(`||` と `*`)。台の機種名に当てる
     case model(String)
-    /// `ValuePattern`。正規化した OS 文字列(`"iOS x.y[.z]"` / `"Android x"`)に当てる。全分岐が OS 名で始まること
+    /// `ValuePattern`。正規化した OS 文字列(`"iOS x.y[.z]"` / `"Android x"`)に当てる。全分岐が OS 名で始まること。
+    /// パターンに無い OS の台には合わない(`.minOS` と違い、他の OS の台も縛る)
     case os(String)
 
     /// DSL の書き方どおりの表記(失敗文・診断用。`.minOS(ios: "18")` 等)。FTDSLMacros の `DeviceConditionSpec.described` と同じ綴り
@@ -237,7 +238,9 @@ public enum DeviceRequirementMatch {
             guard let m = t.model else { return .unreadable("model") }
             return ValuePattern.patternMatches(p, value: m) ? .matches : .doesNotMatch
         case .os(let p):
-            guard DeviceCondition.osPlatforms(p).contains(t.platform) else { return .notBinding }
+            // パターンの OS に無い台は合わない(`.os("iOS *")` で Android の台を外す = DR-247 の「片方の OS に絞るなら .os を書く」)。
+            // `.minOS` と違い縛らない扱いにしない(`.os` は OS を絞るための条件)。osVersion が読めなくても platform で決まる
+            guard DeviceCondition.osPlatforms(p).contains(t.platform) else { return .doesNotMatch }
             guard let os = t.osVersion else { return .unreadable("osVersion") }
             return ValuePattern.patternMatches(p, value: os) ? .matches : .doesNotMatch
         case .minOS(let platform, let version):
