@@ -204,7 +204,19 @@ extension StepExecutor {
             TapTargetGeometry.occlusionAdvisoryResult(for: element, in: snapshot.elements, screen: snapshot.screen, naming: $0)
         }, suppressed: \.namingSuppressed)
         if result.namingSuppressed { noteCodesThisStep.insert(.occluderNamingSuppressed) }
+        if result.text != nil, await centreCoverPassesTouch(element, in: snapshot) { return nil }
         return result.text
+    }
+
+    /// 中心を覆うと名指す層(`overlayCovering`)に、in-app の当たり判定でタッチが届かず対象に届くと言えるか = 「当たったかも」と言わない。
+    /// 塗り順で手前でもタッチを下へ通す層がある(RN の react-navigation のドロワーの層。横向きの in-app の木にだけ載り z が対象より大きい)。
+    /// 答えの無いドライバ(xcuitest・Android = nil)・覆いにも届く・引けない ref は false = 従来どおり言う。撃つ前の木の ref で聞く(撃つ前に呼ぶ)
+    func centreCoverPassesTouch(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> Bool {
+        guard case .overlayCovering(let over)? = TapTargetGeometry.advisoryKindResult(
+            for: element, in: snapshot.elements, screen: snapshot.screen, naming: occluderNaming(for: snapshot.elements)).kind else { return false }
+        return TapTargetGeometry.touchClearsCovers(
+            await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY, refs: [element.ref, over.ref]),
+            target: element.ref, covers: [over.ref])
     }
 
     /// `coveringHint` を実行機の OS・アプリの答えで呼び、名指しを抑えたら注記を残す。失敗の木 = ブリッジの直近の木とは限らないので
@@ -309,7 +321,7 @@ extension StepExecutor {
     /// (sut-ec-mobile: 保存の tap が空振り → 戻る → 次の tap が「解決できない」で、空振りした保存を名指しできなかった)
     func unresolvedActionTapHint(_ elements: [ElementInfo]) -> String {
         var taps = stillUnchangedEarlierTaps(tapEvidenceAtEntry.earlier, at: elements)
-        if let pending = tapEvidenceAtEntry.pending, Self.sameContent(pending.before, elements) {
+        if let pending = tapEvidenceAtEntry.pending, !pending.treeChangedAfterFire, Self.sameContent(pending.before, elements) {
             taps.append(pending.description)
         }
         guard !taps.isEmpty else { return "" }
@@ -331,7 +343,8 @@ extension StepExecutor {
     /// この注記がいちばん役に立つ所(SwallowedInteractionTests.testFailureReportsHowFarTheTargetMovedAfterTheTap)。文言は事実だけ(OI-184 ②)
     private func lastTapHint(_ elements: [ElementInfo]?) -> (text: String, unchanged: Bool) {
         guard let last = lastInteraction, let elements, !elements.isEmpty else { return ("", false) }
-        if Self.contentSignature(elements) == Self.contentSignature(last.before) {
+        // 撃った後に別の署名の木を観測していた(通った検証・探索の払い・時間で元へ戻る画面)なら「全く変えなかった」は事実と違う
+        if !last.treeChangedAfterFire, Self.contentSignature(elements) == Self.contentSignature(last.before) {
             var text = " (the preceding \(last.description) did not change the screen at all"
                 + "; the interaction may have been swallowed\(outOfAppCaveat)"
             if let taken = last.pointTakenBy {

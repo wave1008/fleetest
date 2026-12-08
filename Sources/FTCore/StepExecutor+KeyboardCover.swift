@@ -300,6 +300,7 @@ extension StepExecutor {
                                                             extra: ["dragArea": StepTraceFormat.frame(dragArea)]))
                 return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
             }
+            recordContainerNudge(step: step, container: container, finger: jump > 0 ? .up : .down, jump: jump, treeBefore: currentSnapshot.elements)
             let start = clock.now
             let after: SnapshotResponse
             switch snapshotSource {

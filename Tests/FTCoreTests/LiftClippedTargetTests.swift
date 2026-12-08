@@ -115,6 +115,22 @@ final class LiftClippedTargetTests: XCTestCase {
                              "見出しの下端(499)より下を撃つはず")
     }
 
+    /// 覆いの下から持ち上げた寄せを、次のステップの失敗文の材料に残す(上の見出しの下から出す = 指は下へ。寄せの前の木は最初の1回のもの)
+    func testLiftIsRecordedAsAContainerNudge() async throws {
+        let driver = DragCountedDriver(screen: screen, statesByDragCount: [
+            scene(rowFrame: clippedByTop),
+            scene(rowFrame: heightGrownStillCovered),
+            scene(rowFrame: liftedClear),
+        ])
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(), uiFramework: .androidView)
+
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_s_B1")))
+
+        let nudge = try XCTUnwrap(executor.nudgeThisStep, "持ち上げたのに記録していない")
+        XCTAssertEqual(nudge.finger, .down)
+        XCTAssertEqual(nudge.treeBefore.first { $0.identifier == "row_s_B1" }?.frame, clippedByTop, "寄せの前の木が最初の1回のものでない")
+    }
+
     /// 判定の足跡(StepTrace): 送るたびに「何を覆いと見たか・撮り直した木で再判定した結果」が残る
     func testLiftLeavesAKeyboardCoverLiftTraceForEachPass() async throws {
         let driver = DragCountedDriver(screen: screen, statesByDragCount: [

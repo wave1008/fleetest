@@ -11,6 +11,8 @@ final class StepStateResetTests: XCTestCase {
         "tapTargetBeforeThisStep": ("StepExecutor+Actions.swift", "操作の入口(executeAction)で毎回代入し、操作の中でだけ読む"),
         "tapStepTargetBeforeThisStep": ("StepExecutor+Actions.swift", "操作の入口(executeAction)で毎回代入し、操作の中でだけ読む"),
         "typedFieldBeforeThisStep": ("StepExecutor+Actions.swift", "操作の入口(executeAction)で毎回代入し、type の焦点の確かめでだけ読む"),
+        "nudgeThisStep": ("StepExecutor+ContainerNudge.swift", "入口(executeStep)から呼ぶ rollContainerNudge で前のステップへ繰り越して nil に戻す"),
+        "nudgeInForceThisStep": ("StepExecutor+ContainerNudge.swift", "入口(executeStep)から呼ぶ rollContainerNudge で毎回代入する"),
     ]
 
     private static var coreDir: URL {
@@ -32,6 +34,10 @@ final class StepStateResetTests: XCTestCase {
             sources[file.lastPathComponent] = text
             for match in declaration.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 if let range = Range(match.range(at: 1), in: text) { fields.insert(String(text[range])) }
+                // 1行に並べた宣言(`var a: T?, bThisStep: T?`)の2つ目以降も数える
+                guard let whole = Range(match.range, in: text) else { continue }
+                let line = text[whole.lowerBound..<(text[whole.lowerBound...].firstIndex(of: "\n") ?? text.endIndex)]
+                for extra in line.matches(of: /, ([A-Za-z]+ThisStep)\s*:/) { fields.insert(String(extra.output.1)) }
             }
         }
         XCTAssertGreaterThanOrEqual(fields.count, 20, "走査が …ThisStep の欄に届いていない")

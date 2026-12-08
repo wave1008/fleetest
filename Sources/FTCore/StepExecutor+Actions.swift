@@ -386,6 +386,7 @@ extension StepExecutor {
                 ghostTrace.append("\(traceRect(element.frame)) in \(traceRect(container)): slow-dragged (jump \(traceNumber(jump)))"
                     + " within \(traceRect(dragArea))")
                 ghostSwipes += 1
+                recordContainerNudge(step: step, container: container, finger: jump > 0 ? .up : .down, jump: jump, treeBefore: snapshot.elements)
                 // 送りの直後は容器が次の1タッチを吸う(実測で空打ちを足して 8/48 → 0/48。`testRecoverySwipeIsFollowedByTheEmptyDrag`)。
                 // 遅いドラッグでも吸わないかは測っていないので、空打ちの根拠を残す
                 ghostLeftInertia = true
@@ -407,6 +408,7 @@ extension StepExecutor {
             if !swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { ghostLeftInertia = true }
             ghostTrace.append("\(traceRect(element.frame)) in \(container.map(traceRect) ?? "no container"): swiped \(recovery.direction ?? "?")")
             ghostSwipes += 1
+            if let container { recordContainerNudge(step: step, container: container, finger: FTSwipeDirection(rawValue: recovery.direction ?? "") ?? finger, jump: nil, treeBefore: snapshot.elements) }
             _ = try await settledSignature(phase: &phase)
         }
         // 救済の送りを撃った後は、送りの元にした要素と同じ要素を引き直す(セレクタのまま引き直すと、序数・ワイルドカードは
@@ -899,7 +901,7 @@ extension StepExecutor {
            let (container, jump) = TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements),
            let dragArea = Self.visibleDragArea(container, in: snapshot),
            await slowDrag(jump: jump, container: dragArea, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
-            _ = try await settledSignature(phase: &phase)
+            recordContainerNudge(step: step, container: container, finger: jump > 0 ? .up : .down, jump: jump, treeBefore: snapshot.elements); _ = try await settledSignature(phase: &phase)
             let refreshed = try await freshSnapshot(.afterOwnMove)
             // **寄せの後に引けなければ撃たない**: 寄せの払いが押下になって画面が変わることがある(RN の iOS の横向き: 行の上で始めた
             // XCUITest のドラッグがその行を押して遷移した)。寄せる前の ref は前の木の番号で、撃つと今の木の別の要素
@@ -1323,7 +1325,9 @@ extension StepExecutor {
                     TapTargetGeometry.occlusionAdvisoryResult(for: element, in: snapshot.elements, screen: snapshot.screen,
                                                               naming: $0)
                 }, suppressed: \.namingSuppressed)
-                let centreAdvisory = centreResult.text
+                // タッチを下へ通す層の名指しは出さない(`centreCoverPassesTouch`。撃つ前の木の ref で聞く)
+                let centrePassesTouch = centreResult.text == nil ? false : await centreCoverPassesTouch(element, in: snapshot)
+                let centreAdvisory = centrePassesTouch ? nil : centreResult.text
                 // 抑止の事実は、注記を実際に出す所(下の2か所)でだけ残す
                 func adviseCentre() {
                     adviseTarget(centreAdvisory)
@@ -1396,6 +1400,7 @@ extension StepExecutor {
                 }
             }
             phase.actionMs += Self.ms(clock.now - start)
+            lastInteraction?.fired = true   // 撃った後の読みが木の変化を観測する起点(LastInteraction.treeChangedAfterFire)
             // ドライバが「無言 no-op になり得る経路を通った」と申告した注記(例: InAppBridge の activate 不発→合成タッチ)。失敗ではないので載せて可視化するだけ。
             // **代入ではなく合流**: 上書きすると直前に積んだ注記(無効な要素・中身外し)が、activate 不発のような**まさに飲まれた場面**で消える
             driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)

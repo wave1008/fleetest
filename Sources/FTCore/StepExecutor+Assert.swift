@@ -85,7 +85,9 @@ extension StepExecutor {
         let afterOwnMove = assertionReadAfterOwnMove && driver.supportsCacheBypass
         assertionReadAfterOwnMove = false
         if afterOwnMove { markRepollBypassed() }
-        return try await driver.snapshot(bypassingCache: afterOwnMove)
+        let snapshot = try await driver.snapshot(bypassingCache: afterOwnMove)
+        observeTreeAfterLastInteraction(snapshot.elements)
+        return snapshot
     }
 
     func assertionSnapshot(_ retry: inout AssertFreshRetry) async throws -> SnapshotResponse {
@@ -100,6 +102,7 @@ extension StepExecutor {
         let snapshot = try await driver.snapshot(bypassingCache: bypass)
         retry.observe(snapshot.elements)
         lastTreeOwnerThisStep = snapshot.sessionBundleID
+        observeTreeAfterLastInteraction(snapshot.elements)
         return snapshot
     }
 

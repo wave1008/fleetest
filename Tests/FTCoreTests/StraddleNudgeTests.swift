@@ -114,7 +114,7 @@ final class StraddleNudgeTests: XCTestCase {
                  containerInference: containerInference)
     }
 
-    /// **縁の外へ 2pt 出ただけの対象は、縁の内側へ入る最小量だけ寄せる**(OI-649: 容器 94..320・対象 322..360 に 157 を送り、
+    /// **縁の外へ 2pt 出ただけの対象は、縁の内側へ入る最小量だけ寄せる**(容器 94..320・対象 322..360 に 157 を送り、
     /// 直前まで居た要素が上へ外れた)。遠い残像は従来の 40% 位置
     func testRecoveryJumpForANearGhostIsTheMinimumNotTheFortyPercentTarget() throws {
         let container = FTRect(x: 0, y: 94, width: 874, height: 226)
@@ -139,6 +139,21 @@ final class StraddleNudgeTests: XCTestCase {
 
         XCTAssertGreaterThan(driver.drags, 0,
                              "縁にまたがった要素をそのまま撃っている(寄せが発火していない)")
+    }
+
+    /// **寄せた事実を次のステップの失敗文の材料に残す**(容器と指の向き)。上の縁をまたぐ対象(rowY = 容器の上端 - 30)は指を下へ送って
+    /// 中へ入れる = 次の「見つからない」は下へ送り出された側を `scroll: .down` で探せと言う。記録は撃つ経路の遅いドラッグの直後に積む
+    func testNudgeIsRecordedWithTheContainerAndTheFingerDirection() async throws {
+        let driver = StraddlingDriver(straddling: true)
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+
+        _ = await executor.execute(tapStep())
+
+        XCTAssertGreaterThan(driver.drags, 0, "前提: 寄せが撃たれている")
+        let nudge = try XCTUnwrap(executor.nudgeThisStep, "寄せたのに記録していない")
+        XCTAssertEqual(nudge.finger, .down)
+        XCTAssertNotNil(nudge.jump)
+        XCTAssertTrue(nudge.treeBefore.contains { $0.identifier == "target" }, "寄せの前の木を残していない")
     }
 
     /// **寄せのドラッグを押せる行の上から始めない**(押下になって遷移する。RN の iOS の横向き)。行の隙間へずらす
@@ -203,6 +218,17 @@ final class StraddleNudgeTests: XCTestCase {
         let moving = StraddlingDriver(straddling: true, ghost: true)
         let moved = await StepExecutor(driver: moving, isAndroid: true, tunables: RunTunables()).execute(tapStep())
         XCTAssertFalse(moved.driverFallback?.contains("did not move") ?? false, moved.driverFallback ?? "-")
+    }
+
+    /// 残像(容器の上の外)の救済の遅いドラッグも寄せとして残す(内容を下へ = 指は下。量はドラッグの jump)
+    func testGhostReliefDragIsRecordedAsAContainerNudge() async throws {
+        let driver = StraddlingDriver(straddling: true, ghost: true)
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(tapStep())
+        XCTAssertGreaterThan(driver.drags, 0, "前提: 救済のドラッグが撃たれている: \(outcome.driverFallback ?? "-")")
+        let nudge = try XCTUnwrap(executor.nudgeThisStep, "救済で送ったのに記録していない")
+        XCTAssertEqual(nudge.finger, .down)
+        XCTAssertNotNil(nudge.jump)
     }
 
     /// **何も動かなかった送り(容器が吸った・効かなかった)では止めない** —— 対象がスクロールの中身でない証拠にならない

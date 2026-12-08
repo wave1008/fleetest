@@ -888,7 +888,7 @@ public final class StepExecutor {
         hideKeyboardFoundNoKeyboard = false
         // 探索の注記は段ごと(消さないと、探索しなかった後続の段にも前の段の注記が付き続けた)
         scrollSearchNote = nil
-        clipRecoveryFactFromPreviousStep = clipRecoveryFactThisStep; clipRecoveryFactThisStep = nil
+        clipRecoveryFactFromPreviousStep = clipRecoveryFactThisStep; clipRecoveryFactThisStep = nil; rollContainerNudge(for: step)
         swipeBridgeNoteThisStep = nil
         suppressedInterruptionSeenThisStep = false
         observedCheckedThisStep = nil
@@ -985,8 +985,8 @@ public final class StepExecutor {
                 }
                 if Self.isSuccess(outcome.status) { await noteCoverOpenedBySwipe(action: action) }
                 // 失敗したなら、登録の無いシステムアラートが前面に無いかを1回だけ聞いて文言に添える
-                let status = await noteLandscapeWithoutRotate(
-                    onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase)))
+                let status = annotatedWithPrecedingNudge(await noteLandscapeWithoutRotate(
+                    onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase))), step: step)
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 return StepOutcome(status: status, healedStep: outcome.healedStep,
                                    healedByFingerprint: outcome.healedByFingerprint,
@@ -1037,7 +1037,7 @@ public final class StepExecutor {
                     }
                 }
                 status = await annotatedWithSystemAlert(status, phase: &phase)
-                status = await noteLandscapeWithoutRotate(onFailure: status)
+                status = await noteLandscapeWithoutRotate(onFailure: annotatedWithPrecedingNudge(status, step: step))
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 noteAssertionForRenderCollapse(assert, step: step, status: status)
                 if renderCollapseEveryAssertion, Self.isSuccess(status) {
@@ -1178,7 +1178,7 @@ public final class StepExecutor {
         let bypass = bypassesCache(freshness)
         if bypass, case .repoll = freshness { markRepollBypassed() }
         let snapshot = try await driver.snapshot(bypassingCache: bypass)
-        lastTreeOwnerThisStep = snapshot.sessionBundleID
+        lastTreeOwnerThisStep = snapshot.sessionBundleID; observeTreeAfterLastInteraction(snapshot.elements)
         if !KeyboardWait.isShown(snapshot) { lastKeyboardFreeSnapshot = snapshot }
         return snapshot
     }
@@ -1548,11 +1548,15 @@ public final class StepExecutor {
         /// 撃つ前の AX 当たり判定(`TouchLandsResponse.axHit`)が対象の系列の外の要素を答えたときの名指し。警告だけ(`coveredTouchHint`)
         var axHitSuspect: String?
         var pointTakenSuppressed = false
+        /// `fired` 後の読みが `before` と署名の違う木を1度でも見た = 「全く変えなかった」と言わない。撃つ前の読みでは立てない
+        var fired = false, treeChangedAfterFire = false
     }
 
     /// 直前の操作(tap / 長押し)の記録。**読むのは失敗文言の組み立てだけ**。
     /// StepExecutor+Assert.swift の各失敗経路から読むため internal
     var lastInteraction: LastInteraction?
+    /// 容器の寄せの記録(`StepExecutor+ContainerNudge`): このステップ / 前のステップまで(入口で繰り越す)/ 入口で有効だった分
+    var nudgeThisStep: ContainerNudge?, nudgeFromPrecedingStep: ContainerNudge?, nudgeInForceThisStep: ContainerNudge?
 
     /// 画面を移す DSL コマンド(back・home・launchApp 等。executor の execute を通らない)の前に呼ぶ。直前の tap の前の木は
     /// 移った後の木と比べても tap の話にならない(back で tap の前の画面へ戻ると「tap は画面を変えなかった」と誤って言う)。
@@ -1745,7 +1749,7 @@ public final class StepExecutor {
     /// `#row_30` は容器 230..692 の**上** y=116〜174 に戻っていた。
     /// WebView のヒント跳躍と同じく**距離を測ってその分だけ**動かす
     static func recoveryJump(for element: ElementInfo, container: FTRect) -> Double? {
-        if let near = TapTargetGeometry.nearEdgeJump(for: element, container: container) { return near }  // 縁のすぐ外は最小量(OI-649)
+        if let near = TapTargetGeometry.nearEdgeJump(for: element, container: container) { return near }  // 縁のすぐ外は最小量
         // 着地目標は容器の 40% 位置(offscreenJump と同じ規約 = 端に寄せず中央寄りへ置く)
         let delta = element.frame.centerY - (container.y + container.height * 0.4)
         return abs(delta) > 1 ? delta : nil
@@ -1804,7 +1808,7 @@ public final class StepExecutor {
         // 持ち越しが既に空なので比べない
         if let earlier = tapAwaitingNextTree {
             tapAwaitingNextTree = nil
-            if Self.contentSignature(earlier.before) == Self.contentSignature(snapshot.elements) {
+            if !earlier.treeChangedAfterFire, Self.contentSignature(earlier.before) == Self.contentSignature(snapshot.elements) {
                 unchangedEarlierTaps.append(UnchangedTap(description: earlier.description,
                                                          signature: Self.contentSignature(earlier.before)))
                 unchangedEarlierTaps = Array(unchangedEarlierTaps.suffix(Self.unchangedEarlierTapsLimit))
