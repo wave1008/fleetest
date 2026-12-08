@@ -22,6 +22,8 @@ final class WebViewDOMVisibilityTests: XCTestCase {
     private func scan(body spec: String,
                       viewport: (width: Double, height: Double) = (402, 650),
                       offset: (left: Double, top: Double) = (0, 0),
+                      scrollY: Double = 0,
+                      reportedOffsetTop: Double? = nil,
                       file: StaticString = #filePath, line: UInt = #line) throws -> WebViewDOM.Payload {
         let context = try XCTUnwrap(JSContext(), file: file, line: line)
         var failure: String?
@@ -35,6 +37,10 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         window.visualViewport.height = \(viewport.height);
         window.visualViewport.offsetLeft = \(offset.left);
         window.visualViewport.offsetTop = \(offset.top);
+        window.visualViewport.pageLeft = window.scrollX + \(offset.left);
+        window.scrollY = \(scrollY);
+        window.visualViewport.pageTop = window.scrollY + \(offset.top);
+        \(reportedOffsetTop.map { "window.visualViewport.offsetTop = \($0);" } ?? "")
         """)
         let value = context.evaluateScript(WebViewDOM.javaScript)
         if let failure { XCTFail("JS 例外: \(failure)", file: file, line: line) }
@@ -46,6 +52,25 @@ final class WebViewDOMVisibilityTests: XCTestCase {
 
     private func node(_ payload: WebViewDOM.Payload, id: String) -> WebViewDOM.Node? {
         payload.nodes?.first { $0.identifier == id }
+    }
+
+    // MARK: - 可視ビューポートの原点
+
+    /// iOS の WebKit はキーボード表示中に `visualViewport.offsetTop` を `pageTop − scrollY` と食い違えて返す
+    /// (実測 iOS 27.2: scrollY=11・pageTop=10.66・offsetTop=10.66)。offsetTop を引くと枠が 11pt 上へずれ、
+    /// 見える範囲の下端も 11pt 下へずれる。原点は page − scroll から導く
+    func testViewportOriginIgnoresWebKitOffsetTopWhileTheKeyboardIsUp() throws {
+        let payload = try scan(body: """
+        { tag: "body", rect: { left: 0, top: -11, width: 402, height: 2960 }, children: [
+          { tag: "button", id: "transform", text: "変形", rect: { left: 76, top: 324.7, width: 97.5, height: 44 } },
+          { tag: "button", id: "below", text: "下", rect: { left: 16, top: 330, width: 50, height: 44 } } ] }
+        """, viewport: (402, 328), offset: (0, -0.34), scrollY: 11, reportedOffsetTop: 10.66)
+        let viewport = try XCTUnwrap(payload.viewport)
+        XCTAssertEqual(viewport.offsetTop, -0.34, accuracy: 0.001)
+        let transform = try XCTUnwrap(node(payload, id: "transform"))
+        let local = WebViewDOM.localRect(transform, viewport: viewport)
+        XCTAssertEqual(local.y, 325.04, accuracy: 0.01, "getBoundingClientRect は scroll 後の座標 = 送りの量を2回引かない")
+        XCTAssertNil(node(payload, id: "below"), "可視ビューポートの下端(327.66)より下から始まる要素は見えていない")
     }
 
     // MARK: - テキスト塊の id
@@ -330,8 +355,8 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       // 当たってしまい、寄せを外す変異をテストが素通しする(2026-08-25 に実際に素通しした)
       elementFromPoint: function (x, y) {
         var vv = window.visualViewport;
-        if (x < vv.offsetLeft || y < vv.offsetTop
-            || x > vv.offsetLeft + vv.width || y > vv.offsetTop + vv.height) return null;
+        var ol = vv.pageLeft - window.scrollX, ot = vv.pageTop - window.scrollY;
+        if (x < ol || y < ot || x > ol + vv.width || y > ot + vv.height) return null;
         var all = [document.body].concat(document.body.descendants());
         var hit = null;
         for (var i = 0; i < all.length; i++) {
@@ -346,6 +371,8 @@ final class WebViewDOMVisibilityTests: XCTestCase {
 
     var window = {
       visualViewport: { offsetLeft: 0, offsetTop: 0, scale: 1, width: 402, height: 650, pageLeft: 0, pageTop: 0 },
+      scrollX: 0,
+      scrollY: 0,
       getComputedStyle: function (el) { return el._style; }
     };
     """#

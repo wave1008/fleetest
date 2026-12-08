@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 47 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-639・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 46 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -549,21 +549,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - ilocal2 F1(-04・E2E-Flutter の iOS・WebView・縦で入力 → 横向き・9回中1回): `tap("送信")` が同じ文で ❌。消えたと数えた要素は `#Toolbar, #wv_result, #wv_row_01`。失敗時の木は同じ WebView 画面で `button "送信" id=wv_submit (78,305 49x44)`・スクリーンショットにも「送信」が見える。`#wv_result`・`#wv_row_01` は WebView の中身で、キーボードが閉じて WebView のスクロールが戻ったため WebView の表示域の下へ出ただけ(WebView は (62,80 750x260))
 - 原因の観測: 止めた判定は観測済み(コード) — `Sources/FTCore/StepExecutor+KeyboardCover.swift:420-436` の `keyboardCloseStoppedSearch` は `allElementsGoneAfterKeyboardClose`(StepExecutor+TypeClear.swift:809〜)が空でなければ止める。素の tap も同じ一覧を「副作用」と呼ぶ(TypeClear.swift:787 付近)。入力補助バーの除外は `KeyboardAccessoryDone.toolbars`(KeyboardAccessoryDone.swift:30〜34。型 toolbar・id `Toolbar`・下端がキーボードの上端から高さ×2 以内)だけで、この回は #Toolbar 自身が除外されずに gone に入った。Done を押す側(`KeyboardAccessoryDone.target`)と同じ判定を使う設計なのに外れた理由(除外の側に渡る木 = 呼び手 StepExecutor+ScrollSearch.swift:1725 の `confirmed.snapshot` か、キー面の枠が違う)は材料不足。WebView の中身がスクロールの戻りで表示域の外へ出た形(ilocal2)を除かないのは、判定が「閉じる前にキーボードの上に居た要素が閉じた後の木に無い」だけで数えることから観測。round 0 で「送信」が木に無かった理由は材料不足
 - 直し方: 原因を測る — 止めた回の除外の側の木・キーボードの枠・toolbar の枠を trace に残し、Done を探した側と食い違う所を見る。直すならキーボードと一緒に消える入力補助バーと、WebView・スクロール容器の中身が表示域の外へ出ただけの形を「消えた」に数えない(閉じた後の木で対象が見えていれば押す)
-
-### OI-639 WebView で type した直後(キーボードが出た状態から)の tap が、注記なし(または「Done で閉じた」・`acted-via-xcuitest-tree` の注記だけ)の ✅ なのに押されていない(Flutter の iOS・RN の iOS)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 要注意 — 押した後に結果を確かめれば赤になる
-- 優先度: 中 — 誤った緑(後続の検証で赤)
-- 費用: 重 — 見込み・不確か: 撃った点・手段・撃った時点のキーボードの有無が記録に無い
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 imax F3・ilocal2 F3
-- 観測:
-  - imax F3(M1Max -01・E2E-Flutter の iOS の WebView・縦・5/5): `type("#wv_input||#WebView 入力", "S0010", replace: true)` ✅ → `tap("変形ボタン", scroll: .down)` ✅(注記なし・1.0 秒 / または ⚠️ `closed the keyboard by tapping the Done button of its toolbar at (361, 504) …` だけ)→ `textIs("wv_result=transform")` が `actual "wv_result=-"`(3/3)。その時点の木は `button "変形ボタン" id=wv_transform (76,467 97x44)`・`wv_result=-`。対照: type を挟まない同じ tap は ✅ 2/2。SwiftUI の同じ形では `activate did not fire -> synthetic touch … the screen looked the same` の注記が付く
-  - ilocal2 F3(-04・E2E-Flutter の iOS の WebView・縦で入力 → 横向き・9回中2回): `tap("送信")` が notes `["acted-via-xcuitest-tree", "settled-after-keyboard"]` / `["acted-via-xcuitest-tree"]` で ✅ → `textIs("wv_result=wN")` が `actual "wv_result=-"`。失敗時のスクリーンショットではキーボードと入力補助バーが出たままで「送信」は下半分がバーの下。同じ回の木(in-app の DOM の木)に「送信」は無く、`wv_result (78,140 718x28)` は絵では画面に出ていない位置 = 木と絵が合っていない。9回中: 効いた6・効いていない2・止まった1(OI-638)。RN の iOS(-05・3回中1回): `tap("送信")` が同じ notes で ✅ → 次の検証は「the soft keyboard is up」で赤(送信が効いたかは未確認)
-- 原因の観測: 材料不足 — 撃った点・撃った手段(XCUITest の木で送信の枠がどこにあったか)・撃った時点でキーボードが出ていたかは記録に無い。tap の durationMs 1012・actions 1 の事実と、絵で送信の下半分がバーの下にあることだけ
-- 直し方: 原因を測る — WebView の要素を XCUITest の木へ回して撃つ経路で、撃った座標・その時点の XCUITest の木の枠・キーボードの枠を trace に残す。直すなら撃った点が入力補助バーに当たる形は撃たない(閉じてから押す)か、押した後に画面が変わらなかったことを注記する
 
 ### OI-640 RN の iOS の WebView で入力した後に横へ回すと、素の `tap("送信")` が対象の居ない下へだけ 9 本払って赤になり、失敗文自身が「XCUITest の木では 送信 が (103, -2) = 画面のすぐ上」と言うのに対処は「maxSwipes を上げよ」
 - 状態: 再現済み

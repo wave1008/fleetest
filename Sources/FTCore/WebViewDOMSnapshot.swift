@@ -29,9 +29,12 @@ public enum WebViewDOM {
       function emit(o) { return JSON.stringify(o); }
       try {
         var vv = window.visualViewport;
+        // offset は getBoundingClientRect の原点(scrollX/Y)から見た可視ビューポートの左上 = 仕様の定義 page − scroll から導く。
+        // vv.offsetTop を使わない: iOS の WebKit はキーボード表示中・ピンチ中に scroll と食い違う値を返す
+        // (実測 iOS 27.2: scrollY=11・pageTop=10.66 なのに offsetTop=10.66 → 枠が 11pt 上へずれ、撃った点が入力補助バーに入った)。Chrome は同値
         var viewport = {
-          offsetLeft: vv ? vv.offsetLeft : 0,
-          offsetTop: vv ? vv.offsetTop : 0,
+          offsetLeft: vv ? vv.pageLeft - window.scrollX : 0,
+          offsetTop: vv ? vv.pageTop - window.scrollY : 0,
           scale: vv ? vv.scale : 1,
           width: vv ? vv.width : window.innerWidth,
           height: vv ? vv.height : window.innerHeight,

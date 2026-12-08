@@ -1898,7 +1898,11 @@ public struct KeyboardOcclusion: Sendable {
            let inputView = elements.first(where: { $0.identifier == "inputView" && isPlausibleKeyboard($0.frame, screen: screen) }) {
             reported = inputView.frame
         }
-        let seeds = chromeElements(intersecting: reported, in: elements).filter { chrome in
+        // **OS の入力補助バー(WebView の欄の Previous / Next / Done)も覆いに入れる**: XCUITest の申告はバーを含まず、バーは申告に接しない
+        // (予測変換の帯・すき間を挟む)ので交わりでは拾えない。外すと、バーの下に描かれた Web の要素を「覆われていない」と読み、撃った点が
+        // バーに吸われて ✅ のまま押されていなかった(inapp-boost の XCUITest の木の照会で撃つ経路・E2E-RN の WebView。in-app ブリッジは版 341 から含めて申告する)
+        let accessoryBars = KeyboardAccessoryDone.toolbars(in: elements, keyboard: reported)
+        let seeds = (chromeElements(intersecting: reported, in: elements) + accessoryBars).filter { chrome in
             guard let screen else { return true }
             return isPlausibleKeyboard(chrome.frame, screen: screen)
         }
@@ -1916,7 +1920,7 @@ public struct KeyboardOcclusion: Sendable {
         // chrome(SystemInputAssistantView が申告の直上に隣接する形)は seeds に入らないが、
         // 実効矩形には完全に収まる。ここで拾い直さないと、その部分木(地球儀キー等)が
         // 除外から漏れる
-        let chrome = chromeElements(intersecting: expanded, in: elements)
+        let chrome = chromeElements(intersecting: expanded, in: elements) + accessoryBars
         var excluded: Set<Int> = []
         for c in chrome {
             excluded.insert(c.ref)

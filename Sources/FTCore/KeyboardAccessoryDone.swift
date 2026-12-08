@@ -27,9 +27,13 @@ public enum KeyboardAccessoryDone {
     /// キー面のすぐ上の OS のバー(上の規則)。キーボードと一緒に消えるのが正当なので、閉じた後に「消えた要素」と数えない側も
     /// この1か所を使う(`StepExecutor.allElementsGoneAfterKeyboardClose`。キー面に接した帯だけを見ると、予測変換の帯を挟んで
     /// 浮いた Safari の Web の入力欄のバーが漏れ、閉じた後に対象を撃たず赤になった)
+    /// **キー面より低い帯に限る** —— メッセージ等は画面全体の `toolbar` id=Toolbar(0,0 402x874)を持ち、下端の差だけで見ると
+    /// これを拾う(Done の代わりに最後のボタンを押す・`KeyboardOcclusion` の実効矩形が画面全体になる。固定コーパスの `ios-messages_keyboard`)。
+    /// 下端の差は絶対値のまま: `keyboard` は申告の枠のことも、このバーを含めた実効矩形(`KeyboardOcclusion.resolve`。上端 = バーの上端)のこともある
     public static func toolbars(in elements: [ElementInfo], keyboard: FTRect) -> [ElementInfo] {
         elements.filter { toolbar in
-            guard toolbar.type == "toolbar", toolbar.identifier == toolbarIdentifier, toolbar.frame.height > 0 else { return false }
+            guard toolbar.type == "toolbar", toolbar.identifier == toolbarIdentifier, toolbar.frame.height > 0,
+                  toolbar.frame.height < keyboard.height else { return false }
             return abs(toolbar.frame.y + toolbar.frame.height - keyboard.y) <= toolbar.frame.height * 2
         }
     }

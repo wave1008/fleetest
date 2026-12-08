@@ -398,16 +398,24 @@ final class FTInAppBridge {
     /// 通知の枠から、キーボードに載って表示されている inputAccessoryView(チャットの入力バー等)の分を除き、キーの部分だけにする。
     /// UIKit のキーボードの枠は付属のバーを含むが、バーの中の要素は人も合成タッチも押せる —— 含めたまま判定すると、
     /// 入力バーの送信ボタンを「キーボードの下」として撃たなかった(実測 2026-10-21 iOS 27.0・E2EY の反転チャット:
-    /// 通知の上端 486・バー 486〜539・送信ボタン 497〜527)。バーが枠の上端に接していなければ通知の枠のまま
+    /// 通知の上端 486・バー 486〜539・送信ボタン 497〜527)。バーが枠の上端に接していなければ通知の枠のまま。
+    /// **WebKit が付ける OS の入力補助バー(Previous / Next / Done)は外さない** —— 押せるのは Done だけで、バーの下に描かれた
+    /// Web の要素はバーに吸われる。外すとバーの下の対象を「覆われていない」と読み、撃った点がバーに吸われて ✅ のまま押されていなかった
+    /// (実測 2026-12-08 iOS 27.2・E2E-Flutter の WebView: 通知 470〜874・`WKFormAccessoryView` 470〜538)。見分けはクラスの属するバンドル
     private static func excludingInputAccessory(_ observed: CGRect) -> CGRect {
         guard let window = keyboardAccessoryWindow() else { return observed }
         var top = observed.minY
-        for accessory in inputAccessoryRoots(keyWindow: window) {
+        for accessory in inputAccessoryRoots(keyWindow: window) where !isWebKitFormAccessory(accessory) {
             let frame = accessory.convert(accessory.bounds, to: nil)
             if abs(frame.minY - top) <= 1, frame.maxY > top, frame.maxY < observed.maxY { top = frame.maxY }
         }
         return top == observed.minY ? observed
             : CGRect(x: observed.minX, y: top, width: observed.width, height: observed.maxY - top)
+    }
+
+    /// WebKit.framework のクラス = OS が WKWebView の入力欄に付ける入力補助バー(アプリが付けたバーはアプリのバンドルのクラス)
+    private static func isWebKitFormAccessory(_ view: UIView) -> Bool {
+        Bundle(for: type(of: view)).bundleIdentifier == "com.apple.WebKit"
     }
 
     /// アプリのキーウィンドウ(無ければ最初の窓)。keyWindow() と同じ選び方の static 版

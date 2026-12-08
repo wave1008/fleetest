@@ -96,6 +96,10 @@ dylib に無駄なコードが入り `BridgeContractTests` の指紋が鳴る。
 
 プロトコル層(JS・座標写し・差し込み)は共通で、**開け方だけが違う**。
 
+**可視ビューポートの原点は `pageLeft/Top − scrollX/Y` から導き、`visualViewport.offsetLeft/Top` を読まない**。iOS の WebKit は
+キーボード表示中とピンチ中に、`getBoundingClientRect` の原点(`scrollX/Y`)と食い違う offset を返す(実測 iOS 27.2: キーボード表示中に
+scrollY=11・pageTop=10.66・offsetTop=10.66 で枠が 11pt 上へずれた。ピンチ中は scrollY=pageTop=199・offsetTop=188.3)。Chrome は仕様どおりで同値。
+
 | 相手 | 口 | 備考 |
 |---|---|---|
 | iOS 自作アプリの WKWebView | in-app ブリッジから直に JS | `InAppWebViewDOM` |

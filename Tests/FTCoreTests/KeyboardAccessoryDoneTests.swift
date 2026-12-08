@@ -51,6 +51,33 @@ final class KeyboardAccessoryDoneTests: XCTestCase {
         XCTAssertNil(KeyboardAccessoryDone.target(in: far, keyboard: keyboard))
     }
 
+    /// 画面全体の Toolbar(メッセージ = 固定コーパスの `ios-messages_keyboard`。0,0 402x874)は入力補助バーではない。
+    /// 下端の差だけで見るとキー面の 2 本分以内に入り、最後のボタンを Done として押す・キーボードの覆いが画面全体になる
+    func testAFullScreenToolbarIsNotTheAccessoryBar() {
+        let keys = FTRect(x: 0, y: 583, width: 402, height: 233)
+        let screenWide = [element(30, "toolbar", id: "Toolbar", label: "Toolbar", depth: 2, 0, 0, 402, 874),
+                          element(31, "button", label: "Send", depth: 3, 350, 540, 40, 38)]
+        XCTAssertTrue(KeyboardAccessoryDone.toolbars(in: screenWide, keyboard: keys).isEmpty)
+        XCTAssertNil(KeyboardAccessoryDone.target(in: screenWide, keyboard: keys))
+    }
+
+    /// 実測(2026-12-08 iOS 27.2・E2E-RN / Flutter の WebView・日本語かなのキーボード): XCUITest の申告は 538 から(バーを含まない)、
+    /// バーは 480〜528、変形ボタンは 466〜511(中心 488.5 = バーの中)。バーを覆いに入れないと「覆われていない」と読み、
+    /// 撃った点がバーに吸われて ✅ のまま押されていなかった。バーの部品(Done)は覆う側なので「覆われている」と言わない
+    func testKeyboardOcclusionIncludesTheAccessoryBarAboveTheKeys() throws {
+        let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+        let target = element(40, "button", label: "変形ボタン", depth: 3, 76, 466, 98, 45)
+        let above = element(41, "button", label: "WebView アリアラベル", depth: 3, 16, 405, 34, 45)
+        let elements = [target, above] + osToolbar() + [element(50, "other", id: "inputView", depth: 4, 0, 538, 402, 336)]
+        let occlusion = KeyboardOcclusion.resolve(reported: keyboard, in: elements, screen: screen)
+        XCTAssertEqual(try XCTUnwrap(occlusion.frame).y, 480)
+        XCTAssertTrue(occlusion.covers(target))
+        XCTAssertFalse(occlusion.covers(above))
+        XCTAssertFalse(occlusion.covers(osToolbar()[3]), "Done は覆う側")
+        // 実効矩形(上端 = バーの上端)を渡しても Done を見つける(hideKeyboard は実効矩形で探す)
+        XCTAssertEqual(KeyboardAccessoryDone.target(in: elements, keyboard: try XCTUnwrap(occlusion.frame))?.ref, 25)
+    }
+
     func testNoToolbarMeansNoTarget() {
         XCTAssertNil(KeyboardAccessoryDone.target(in: [element(1, "button", label: "Done", depth: 1, 0, 0, 40, 40)],
                                                   keyboard: keyboard))

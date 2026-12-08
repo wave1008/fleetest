@@ -57,14 +57,25 @@ class WebViewの中身を操作できること {
                     exist("placeholder=WebView 入力||WebView 入力")
                 }
             }
-            scene(4, "aria-label だけのボタンもラベルで指せる") {
+            scene(4, "入力の直後(キーボードが出たまま)に入力欄より下のボタンを押せる") {
+                action {
+                    // iOS: キーボードの上の入力補助バー(Previous / Next / Done)の下に描かれたボタンは、容器を送ってから押す。
+                    // バーがキーボードの枠に入っていない・キーボード表示中の DOM の枠がずれていると、バーを押して ✅ のまま
+                    // 押されていなかった(縦の日本語かなのキーボードで再現。英字のキーボードではボタンがバーの上に出て通る)
+                    type("#wv_input||#WebView 入力", "kb", replace: true)
+                    tap("変形ボタン")
+                }.expectation {
+                    select("wv_result=*").textIs("wv_result=transform")
+                }
+            }
+            scene(5, "aria-label だけのボタンもラベルで指せる") {
                 action {
                     tap("WebView アリアラベル")
                 }.expectation {
                     select("wv_result=*").textIs("wv_result=aria")
                 }
             }
-            scene(5, "CSS transform された要素も正しい座標でタップできる") {
+            scene(6, "CSS transform された要素も正しい座標でタップできる") {
                 action {
                     // rect が transform 込みで来ないと 60px ずれて外れる(契約の座標検証材料)
                     tap("変形ボタン")
@@ -72,14 +83,14 @@ class WebViewの中身を操作できること {
                     select("wv_result=*").textIs("wv_result=transform")
                 }
             }
-            scene(6, "Web コンテンツ内をスクロール探索できる") {
+            scene(7, "Web コンテンツ内をスクロール探索できる") {
                 action {
                     scrollTo("WebView 画面外テキスト", maxSwipes: 15)
                 }.expectation {
                     exist("WebView 画面外テキスト")
                 }
             }
-            scene(7, "position:fixed の要素はスクロール後も正しい座標でタップできる") {
+            scene(8, "position:fixed の要素はスクロール後も正しい座標でタップできる") {
                 action {
                     // fixed は viewport 相対のまま。rect をスクロール量でずらす実装だとここで外れる
                     tap("固定ボタン")
@@ -90,7 +101,7 @@ class WebViewの中身を操作できること {
                     select("wv_result=*").textIs("wv_result=fixed")
                 }
             }
-            scene(8, "WebView から離れるとネイティブ側の操作に戻れる") {
+            scene(9, "WebView から離れるとネイティブ側の操作に戻れる") {
                 action {
                     tap("#btn_back")
                 }.expectation {
