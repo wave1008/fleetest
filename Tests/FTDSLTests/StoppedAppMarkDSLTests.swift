@@ -95,6 +95,42 @@ final class StoppedAppMarkDSLTests: XCTestCase {
         XCTAssertFalse(all.contains("swallowed"), all)
     }
 
+    /// 解決できずに撃っていない手(notFound)の赤に「操作が吸われたかも」を付けない(窓の事実は言う)
+    func testWindowsInFrontAfterAnUnresolvedStepAreNotSaidToSwallow() {
+        let events = LockedValue<[ScenarioEvent]>([])
+        let core = androidCore(FakeDriver(), events: events)
+        core.foregroundOverlays = { _ in ["com.android.systemui/NotificationShade"] }
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+        launchApp()
+        tap("#nav_missing", waitSeconds: 0)
+        let all = logs(events).joined(separator: "\n")
+        XCTAssertTrue(all.contains("Another window is in front of the app"), all)
+        XCTAssertFalse(all.contains("swallowed"), all)
+        // notFound は撃っていないと確かめたときだけ撃っていない側(探索の払いを撃った後の notFound は吸われうる)
+        XCTAssertTrue(FTDriveCore.nothingToSwallow(kind: .notFound, nothingFiredThisStep: true, precedingTap: false))
+        XCTAssertFalse(FTDriveCore.nothingToSwallow(kind: .notFound, nothingFiredThisStep: false, precedingTap: false))
+        XCTAssertTrue(FTDriveCore.nothingToSwallow(kind: .selectorSyntax, nothingFiredThisStep: false, precedingTap: false))
+        XCTAssertFalse(FTDriveCore.nothingToSwallow(kind: .driverError, nothingFiredThisStep: true, precedingTap: false))
+        // その前の tap が残っていれば、このステップが撃っていなくても(構文の断りも)吸われた可能性は言う
+        XCTAssertFalse(FTDriveCore.nothingToSwallow(kind: .notFound, nothingFiredThisStep: true, precedingTap: true))
+        XCTAssertFalse(FTDriveCore.nothingToSwallow(kind: .selectorSyntax, nothingFiredThisStep: false, precedingTap: true))
+    }
+
+    /// ifCanSelect の構文誤りの赤(撃っていない)にも「操作が吸われたかも」を付けない(handleFailure へ failureKind を渡す)
+    func testWindowsInFrontAfterAnIfCanSelectSyntaxErrorAreNotSaidToSwallow() {
+        let events = LockedValue<[ScenarioEvent]>([])
+        let core = androidCore(FakeDriver(), events: events)
+        core.foregroundOverlays = { _ in ["com.android.systemui/NotificationShade"] }
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+        launchApp()
+        ifCanSelect("#a:rigth(x)") { }
+        let all = logs(events).joined(separator: "\n")
+        XCTAssertTrue(all.contains("Another window is in front of the app"), all)
+        XCTAssertFalse(all.contains("swallowed"), all)
+    }
+
     /// 起動に失敗したシナリオ(未インストール等)の赤に、前面の窓を言わない(アプリは一度も前面に出ていない)
     func testWindowsInFrontAreNotSaidWhenTheLaunchNeverSucceeded() {
         struct LaunchFailed: Error {}
@@ -128,7 +164,7 @@ final class StoppedAppMarkDSLTests: XCTestCase {
         exist("#gone", waitSeconds: 0)
 
         let lines = logs(events)
-        XCTAssertTrue(lines.contains { $0.contains("this scenario stopped it with terminateApp()") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("stopped by this scenario's terminateApp()") }, "\(lines)")
         XCTAssertFalse(lines.contains { $0.contains("may have crashed") }, "\(lines)")
     }
 

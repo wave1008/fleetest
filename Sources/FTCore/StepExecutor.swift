@@ -228,6 +228,10 @@ public struct StepOutcome: Sendable {
     /// 操作の対象を解決したとき、セレクタが2件以上に一致した数(1件目を撃った。序数・相対の指定は数えない)。
     /// 結果 JSON には載せない(MCP の ft_batch が行に添えるだけ)
     public let ambiguousMatchCount: Int?
+    /// true = 撃った要素が一致の先頭ではない(先頭が覆われていて別の候補へ替えた。`AmbiguousMatch.pressedIsFirstMatch`)。`ambiguousMatchCount` があるときだけ意味を持つ
+    public let ambiguousMatchReplaced: Bool
+    /// true = 掴めず空要素を返した select の skipped(`selectNotFound` を立てるのは Actions の select の3箇所だけ)。呼び手は skip の文言でなくこれで判定する
+    public let selectNotFound: Bool
     /// 応答時間計測(計測モードで、画面を動かす操作のステップだけ。それ以外は nil)
     public let response: ResponseMeasurementRecord?
     /// このステップの対象で判定した**前の計測ステップ**の t2。前の計測ステップが無い・判定できなかった(注入しなかった等)ときは nil
@@ -250,7 +254,8 @@ public struct StepOutcome: Sendable {
                evidenceImage: Data? = nil,
                evidenceSource: EvidenceImageSource? = nil,
                imageMatches: [FindImage.Match]? = nil,
-               ambiguousMatchCount: Int? = nil,
+               ambiguousMatchCount: Int? = nil, ambiguousMatchReplaced: Bool = false,
+               selectNotFound: Bool = false,
                response: ResponseMeasurementRecord? = nil,
                readyUpdateForPreviousStep: ResponseReadyUpdate? = nil,
                opensReadyObservation: Bool = false,
@@ -261,6 +266,8 @@ public struct StepOutcome: Sendable {
         self.opensReadyObservation = opensReadyObservation
         self.imageMatches = imageMatches
         self.ambiguousMatchCount = ambiguousMatchCount
+        self.ambiguousMatchReplaced = ambiguousMatchReplaced
+        self.selectNotFound = selectNotFound
         self.failureKind = failureKind
         self.thrownDriverError = thrownDriverError
         self.evidenceImage = evidenceImage
@@ -911,6 +918,7 @@ public final class StepExecutor {
         classifierFailureThisStep = nil
         imageMatchesThisStep = nil
         ambiguousMatchCountThisStep = nil
+        ambiguousMatchReplacedThisStep = false
         elementLimitCeilingLatchedThisStep = false
         systemAlertAdvisoryThisStep = nil
         systemAlertProbeFailure = nil
@@ -1003,6 +1011,8 @@ public final class StepExecutor {
                                    evidenceSource: failureEvidenceSource(status),
                                    imageMatches: Self.isSuccess(outcome.status) ? imageMatchesThisStep : nil,
                                    ambiguousMatchCount: ambiguousMatchCountThisStep,
+                                   ambiguousMatchReplaced: ambiguousMatchReplacedThisStep,
+                                   selectNotFound: outcome.selectNotFound,
                                    response: response,
                                    readyUpdateForPreviousStep: readyUpdate,
                                    opensReadyObservation: opensReadyObservation)
@@ -1055,7 +1065,7 @@ public final class StepExecutor {
         } catch let thrown {
             let error = await attributingBackgroundedApp(thrown)
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
-            return StepOutcome(status: .failed(await driverFailureText(for: error)),
+            return StepOutcome(status: .failed(await driverFailureText(for: error, step: step)),
                                timing: StepTiming(durationMs: Self.ms(clock.now - start),
                                                   snapshotMs: phase.snapshotMs,
                                                   actionMs: phase.actionMs, waitMs: phase.waitMs,
@@ -1370,6 +1380,9 @@ public final class StepExecutor {
     var scrollSwipesThisStep: Int?
     /// このステップで撃った slowDrag の本数(execute が StepOutcome.slowDrags に載せる)。slowDrag が書く
     var slowDragsThisStep: Int?
+    /// 直近の `slowDrag` が、始点が押せる要素の脇(`refusingStartBesidePressables`)で断って false を返したか。slowDrag の呼び出しごとに書き直す。
+    /// 呼び手が「撃てなかった」のうち、別の経路(始点を確かめない払い)へ落としてはいけない断りを見分ける(OI-631)
+    var slowDragRefusedBesidePressables = false
     /// このステップで、スワイプ/座標ドラッグ(`swipeWithFallback` / `dragWithFallback`)が正常に返った = 端末に届いた。
     /// 後続の読み取りが投げた失敗の配達の帰属に使う(`DriverError.afterDeliveredGesture`)。**立つのはこの2入口だけ**
     /// (タップ・入力は含めない = false は「届いていない」を意味しない)
@@ -1433,6 +1446,8 @@ public final class StepExecutor {
     var imageMatchesThisStep: [FindImage.Match]?
     /// `StepOutcome.ambiguousMatchCount` の元(操作の対象を解決した時点で立てる)
     var ambiguousMatchCountThisStep: Int?
+    /// `StepOutcome.ambiguousMatchReplaced` の元(`recordInteraction` が撃つ要素を決めた後に立てる)
+    var ambiguousMatchReplacedThisStep = false
 
     /// 天井の撮り直しで対象を拾ったステップの**後続読み**も天井にする per-step ラッチ。
     /// 立てるのは StepExecutor+Actions.swift の撮り直し呼び出し箇所だけ(Assert のループは
@@ -1490,9 +1505,9 @@ public final class StepExecutor {
     /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptHandler.maxDismissals`)
     private(set) var interruptDismissals: [String: Int] = [:]
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
-    private var interruptDismissalTotal = 0
+    var interruptDismissalTotal = 0
     /// 直前に閉じた割り込みの detect(閉じた直後にまた一致したかを見る)
-    private var lastDismissedInterrupt: String?
+    var lastDismissedInterrupt: String?
     /// 閉じたのに消えない相手を諦めたか(注記に残す)
     private var interruptStuck = false
     /// 検出は当たったのに dismiss が解決できず閉じられなかった宣言の detect(失敗したときだけ注記に出す)
@@ -1528,6 +1543,8 @@ public final class StepExecutor {
         /// 名指しを抑えた(`OccluderNaming`)疑い・手前の要素があったか。**案内を出す場面になったときだけ**注記
         /// `occluderNamingSuppressed` にする(記録の時点で付けると、何も出さない緑の手にも付く)
         var coverSuspectSuppressed = false
+        /// 複数一致で押せない型を先頭に撃っていたときの事実(`AmbiguousMatch.unpressableFact`)。後続の検証が赤で、画面が変わらなかったときだけ失敗文に出す
+        var ambiguousUnpressableFact: String?
         /// 撃つ前の AX 当たり判定(`TouchLandsResponse.axHit`)が対象の系列の外の要素を答えたときの名指し。警告だけ(`coveredTouchHint`)
         var axHitSuspect: String?
         var pointTakenSuppressed = false
@@ -1544,6 +1561,11 @@ public final class StepExecutor {
         lastInteraction = nil
         tapAwaitingNextTree = nil
     }
+    /// 直前(画面を移すコマンドの後)に撃った tap 系の記録が残っているか。失敗したステップが何も撃っていなくても、その前の tap が前面の窓に
+    /// 吸われた可能性は残る(`FTDriveCore.handleFailure`)。**`lastInteraction` だけでは足りない**: tap のステップは入口で前の tap を
+    /// `tapAwaitingNextTree` へ移して `lastInteraction` を捨てるので、解決できず落ちた tap では前者にだけ残る。
+    /// 画面を動かす別の操作の入口は両方捨てる(その操作が撃っていれば、失敗の側の「撃った」で扱う)
+    public var hasPrecedingTapInteraction: Bool { lastInteraction != nil || tapAwaitingNextTree != nil }
     /// **tap が続いたとき、前のタップの記録を次のタップの解決まで持ち越す**入れ物(`executeAction` の入口で
     /// 移し、`recordInteraction` で次のタップの解決に使った木と比べて確定させる)。
     /// 直前 1 件だけだと、`tap(効かなかった) → tap(画面を変えないのが正常)→ 検証` で後者を名指しし、
@@ -1602,6 +1624,8 @@ public final class StepExecutor {
     var tapStepTargetBeforeThisStep: ElementInfo?
     /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダル(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)。どれも探索の入口で捨てる
     var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: ModalScopeCover?, androidCoverAtSearchStart: AndroidSearchCover?
+    /// 直近のスクロール探索で、覆いの正体が外側の一覧による見切れ(`TapTargetGeometry.clippedByOuterScroller`)だったか / 対象を窓の外に持つ横の棚のセレクタ(探索中の木で見た。失敗時の木には居ないことがある)。探索の入口で捨てる
+    var scrollSearchBuriedByOuterList = false, scrollSearchTargetShelf: String?
     /// 直近のスクロール探索の回ごとの事実(対象が木に居たか・枠・見つかったにしなかった理由)。探索の失敗文の末尾に出す(測る口)。探索の入口で捨てる
     var scrollSearchTrace: [String] = []
     /// 直近のスクロール探索で、見切れの寄せの直後に対象が木から居なくなった(`clipRecoveryTargetVanished`)。探索の入口で捨てる
@@ -1813,6 +1837,12 @@ public final class StepExecutor {
             pointTakenBy: taker,
             target: element)
         lastInteraction?.pointTakenSuppressed = takerSuppressed
+        if ambiguousMatchCountThisStep != nil, let locator = step.locator {
+            ambiguousMatchReplacedThisStep = !AmbiguousMatch.pressedIsFirstMatch(locator, pressed: element, in: snapshot.elements)
+        }
+        lastInteraction?.ambiguousUnpressableFact = ambiguousMatchCountThisStep.flatMap {
+            AmbiguousMatch.unpressableFact(count: $0, pressed: element, replaced: ambiguousMatchReplacedThisStep)
+        }
     }
 
     /// 撃つ前の重なりの疑いを、この手の操作の記録(`lastInteraction`)に控える。記録が別の要素のもの(この手が記録を
@@ -1935,42 +1965,13 @@ public final class StepExecutor {
 
     /// 割り込みの数え直し(1ステップ = 1スコープ)。`execute` と、`perform` を通らない
     /// 条件判定の入口(`beginInterruptionScope`)が共有する
-    private func resetInterruptScope() {
+    func resetInterruptScope() {
         interruptNote = nil
         interruptDismissals = [:]
         interruptDismissalTotal = 0
         lastDismissedInterrupt = nil
         interruptStuck = false
         interruptDismissUnresolved = nil
-    }
-
-    /// `perform` を通らない条件判定(`ifCanSelect` / `repeatWhileCanSelect`)が
-    /// **判定1回を1ステップとして**扱うための起点。呼ばないと直前のステップの回数を引き継ぎ、
-    /// 上限に達していると1回も閉じられない
-    public func beginInterruptionScope() { resetInterruptScope() }
-
-    /// 閉じた割り込みと、閉じた**後**の画面。閉じていなければ nil
-    public struct InterruptDismissal: Sendable {
-        /// 検出セレクタの要約(ステップの注記に出す文言と同じもの)
-        public let key: String
-        /// このスコープで閉じた回数(注記の ×N)
-        public let count: Int
-        /// 整定を待って撮り直した木
-        public let snapshot: SnapshotResponse
-    }
-
-    /// 宣言された割り込みが写っていれば閉じて、整定後の木を返す(`dismissInterruption` と同じ実装)。
-    /// **条件判定から使う** —— 覆いを閉じずに不成立を確定すると、分岐が黙って飛ぶ
-    /// (受け手報告。失敗ではなく**誤った経路**として現れるので気付けない)。
-    /// 宣言が無ければ何もしない = コストゼロ
-    public func dismissDeclaredInterruption(in snapshot: SnapshotResponse) async -> InterruptDismissal? {
-        guard !interruptHandlers.isEmpty else { return nil }
-        var current = snapshot
-        var phase = PhaseAccumulator()
-        let before = interruptDismissalTotal
-        try? await dismissInterruption(in: &current, phase: &phase)
-        guard interruptDismissalTotal > before, let key = lastDismissedInterrupt else { return nil }
-        return InterruptDismissal(key: key, count: interruptDismissalTotal, snapshot: current)
     }
 
     /// scrollFrame の空振り申告(ステップの注記へ載せる)。**「1ステップ1回」は nil 判定だけで

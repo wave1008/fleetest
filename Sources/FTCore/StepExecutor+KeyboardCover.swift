@@ -430,7 +430,8 @@ extension StepExecutor {
         stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — nothing moved while the soft keyboard covered the scroll area,"
             + " so the search \(closedNote); \(gone.count) element(s) that were above the keyboard"
             + " (\(gone.prefix(3).joined(separator: ", "))) are gone after that, so the screen the step was written for may have"
-            + " been closed or replaced and the target was not touched. Close the keyboard from the app first and check the screen"
+            + " been closed or replaced and the target was not touched"
+            + FailureTextLayout.remedyLine("Close the keyboard from the app first and check the screen")
         stopped.keyboardCloseChangedScreen = true
         return stopped
     }

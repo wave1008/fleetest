@@ -14,15 +14,17 @@ public struct InAppLauncher: Sendable {
     /// 実機で注入する dylib の署名に使う証明書を割り出すアプリバンドル(appPathPhysical ?? appPath)。
     /// 署名可否は呼び手(供給)が `InAppCodeSign.inspect` で先に確かめてから渡す。シミュレータでは nil
     public let appBundle: String?
-    /// USB(iproxy)で張るか。実機のみ参照(シミュレータはループバック共有)
-    public let wired: Bool
+    /// USB(iproxy)で張るか。実機のみ参照(シミュレータはループバック共有)。
+    /// **nil = 不明(供給の経路ではない)**: シナリオ実行プロセスの起こし直しは接続の種類を知らない。Wi-Fi の断り(`== false`)は
+    /// 供給(`sim.wired` を渡す)だけで効かせる = 不明の起こし直しが USB の実機に「Wi-Fi only」と言って本当の理由を消さない
+    public let wired: Bool?
     /// inapp-boost モードの実機で、相方(xcuitest)のトンネルのポート。in-app の establish がこれを消さないように残す
     public let keepPeerPort: UInt16?
 
     var stateDir: URL { repoRoot.appendingPathComponent(".fleetest") }
 
     public init(repoRoot: URL, udid: String, port: UInt16,
-                physical: Bool = false, appBundle: String? = nil, wired: Bool = false,
+                physical: Bool = false, appBundle: String? = nil, wired: Bool? = nil,
                 keepPeerPort: UInt16? = nil) {
         self.repoRoot = repoRoot
         self.udid = udid
@@ -185,6 +187,9 @@ public struct InAppLauncher: Sendable {
         // clearAppData は実機ではアプリの再インストール = データコンテナごと消えるので、置きっぱなしの
         // パスを使い回すと注入なしで起動して落ちる。コピーはサンドボックスでも許す(codesign は供給だけ)
         let signed = Self.signedDylibPath(repoRoot: repoRoot, port: port)
+        // Wi-Fi だけの実機は供給(`wired` を渡す経路)なら、署名済み dylib と endpoint の再利用より前に断る(古い記録が残っていると素通りした)。
+        // 供給の署名と端末への書き込み(`copyDylibToContainer`)より前でもある(断る回に端末へ書かない)。in-app は宣言を書かないので待っても来ない
+        if wired == false { throw IOSDeviceTransportError.inAppNeedsUSB(port: port) }
         if FileManager.default.fileExists(atPath: signed.path),
            let endpoint = BridgeEndpoint.recorded(port: port, repoRoot: repoRoot), let token = endpoint.token {
             let clock = ContinuousClock()
@@ -202,6 +207,10 @@ public struct InAppLauncher: Sendable {
                                : "the bridge endpoint with its token (.fleetest/bridge-\(port).endpoint)"].compactMap { $0 }
             throw InAppLauncherError.launchFailed("no app bundle to sign the in-app dylib against"
                 + (missing.isEmpty ? "" : " — relaunch records not found: " + missing.joined(separator: ", ")))
+        }
+        // 初回の供給は接続の種類を渡される(渡されていなければ張れない = 上の断りは供給の経路だけで効く)
+        guard let wired else {
+            throw InAppLauncherError.launchFailed("the first-time supply needs to know whether the device is connected by USB or Wi-Fi")
         }
         let info = InAppCodeSign.inspect(appBundle: appBundle,
                                          sourceDigest: try? BridgeSourceSet.inApp.digest(repoRoot: repoRoot))

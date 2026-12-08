@@ -389,4 +389,68 @@ final class BranchHeadingRuntimeTests: XCTestCase {
         let step = core.finalRecord.scenes.flatMap(\.steps).first
         XCTAssertEqual(step?.description, "ifCanSelect \"#a\" → true")
     }
+
+    // MARK: 同じ通過の続き(同じ行の鎖の2つ目・後ろのループの周・真の枝に入った if)
+
+    private func falseIf(laterLoops: [ClosedRange<Int>] = []) -> FTIfChain {
+        FTIfChain(line: base, end: base + 2, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false,
+                  branches: [FTIfBranch(condition: "x", start: base + 1, end: base + 1, hasCommands: true)], laterLoops: laterLoops)
+    }
+
+    /// 偽の if の後の同じ行の鎖(`exist(..).textIs(..)`)は見出しを1回だけ
+    func testSecondCommandOnTheSameLineDoesNotRepeatTheFalseHeading() {
+        let b = base
+        let steps = run([table([falseIf()])]) { core in
+            step(core, b + 5, command: "exist")
+            step(core, b + 5, command: "textIs")
+        }
+        XCTAssertEqual(rows(steps), ["branch:if x → false:0", "exist:-:0", "textIs:-:0"])
+    }
+
+    /// 偽の if の後ろのループは周が戻っても見出しを出し直さない
+    func testALoopAfterAFalseIfDoesNotRepeatTheHeading() {
+        let b = base
+        let steps = run([table([falseIf(laterLoops: [(b + 5)...(b + 6)])])]) { core in
+            for _ in 0..<3 { step(core, b + 5); step(core, b + 6) }
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 1)
+    }
+
+    /// 真の枝に入った if の後ろのループも、2周目から「→ false」を出さない
+    func testALoopAfterATrueIfDoesNotAddFalseHeadings() {
+        let b = base
+        let steps = run([table([falseIf(laterLoops: [(b + 5)...(b + 5)])])]) { core in
+            step(core, b + 1)
+            for _ in 0..<3 { step(core, b + 5) }
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.map { $0.comment }, ["if x → true"])
+    }
+
+    /// 前に言い終えた行が別の後ろのループにあるとき、先のループの行へ戻ったら次の通過(偽の見出しを出し直す)
+    func testReturningToAnEarlierLaterLoopFromAnotherLoopIsANewPass() {
+        let b = base
+        let steps = run([table([falseIf(laterLoops: [(b + 5)...(b + 5), (b + 8)...(b + 8)])])]) { core in
+            for _ in 0..<2 { step(core, b + 5); step(core, b + 8) }
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2)
+    }
+
+    /// if が複数回通りうる本体の中(`laterLoops` が空)で、1周目の後ろのループの行から2周目の同じ行へ戻っても、2周目の偽の見出しを出す
+    /// (行番号だけでは後ろのループの次の周と外側の次の周を区別できない = 重複しても事実を消さない側)
+    func testSecondOuterPassHeadsAgainWhenLaterLoopsAreEmpty() {
+        let b = base
+        let steps = run([table([falseIf()])]) { core in
+            for _ in 0..<2 { step(core, b + 5); step(core, b + 5, command: "tap") }
+        }
+        XCTAssertGreaterThanOrEqual(steps.filter { $0.command == "branch" }.count, 2)
+    }
+
+    /// if を囲むループの周(後ろのループではない)は、偽なら周ごとに見出しを出す(従来どおり)
+    func testAnEnclosingLoopStillHeadsEachFalsePass() {
+        let b = base
+        let steps = run([table([falseIf()])]) { core in
+            for _ in 0..<2 { step(core, b + 5) }
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2)
+    }
 }

@@ -98,4 +98,14 @@ final class AppProcessGoneTests: XCTestCase {
         let outcome = await same.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_back")))
         XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "持ち主が起こしたアプリなら照会しない: \(outcome.status)")
     }
+
+    /// DR-283: 断り文の1行目は事実だけ・対処(起こし直し)は次の行
+    func testRefusalMessagesPutTheRelaunchOnTheNextLine() {
+        for text in [AppProcessGone.message(launched: "com.a", owner: "com.b"),
+                     AppProcessGone.messageAfterSearch(launched: "com.a", owner: "com.b", sentSwipes: 2)] {
+            let split = FailureTextLayout.splitRemedy(text)
+            XCTAssertFalse(split.fact.contains("Relaunch"), split.fact)
+            XCTAssertEqual(split.remedyLines, "\nRelaunch com.a before the next step", text)
+        }
+    }
 }

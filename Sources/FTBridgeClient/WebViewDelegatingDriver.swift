@@ -541,6 +541,7 @@ public final class WebViewDelegatingDriver: AppDriver {
         let notes = [delegationNote, operationNote, (noteSource ?? screenDriver).lastActionNote].compactMap { $0 }
         return notes.isEmpty ? nil : notes.joined(separator: " / ")
     }
+    public var lastBackCrossedTappables: Bool { (noteSource ?? screenDriver).lastBackCrossedTappables }
     public var reachedEdgeOnLastSwipe: Bool? { screenDriver.reachedEdgeOnLastSwipe }
     /// DOM 経路の tap は screenDriver を通らない = そちらの値は前回の tap のまま残っているので返さない
     public var lastTapHitAreaMiss: TapHitAreaMiss? { lastTapWentToScreen ? screenDriver.lastTapHitAreaMiss : nil }

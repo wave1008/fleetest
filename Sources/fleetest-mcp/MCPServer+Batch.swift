@@ -950,12 +950,17 @@ extension MCPServer {
             // **曖昧なセレクタは1件目を撃ったと言う**(警告なしだと、別の同名の要素を撃っても ok にしか見えない)
             // 同名なので名前だけでは区別できない —— どれを撃ったかは位置で言う(実測: 「先頭」がどれか読めなかった)
             if let count = outcome.ambiguousMatchCount {
-                let used = outcome.resolvedElement.map { element in
-                    " (\(RefGuard.describe(element)) at \(Int(saturating: element.frame.x)),\(Int(saturating: element.frame.y))"
-                        + " \(Int(saturating: element.frame.width))x\(Int(saturating: element.frame.height)))"
-                } ?? ""
-                okLine += " (warning: the selector matched \(count) elements — the first one was used\(used);"
-                    + " narrow it with #id, a type, or [n])"
+                if outcome.ambiguousMatchReplaced {
+                    // 先頭が覆われて別の候補を撃った回: 何を撃ったかは driverFallback の文が言う(ここは件数と対処だけ)
+                    okLine += " (warning: the selector matched \(count) elements; narrow it with #id, a type, or [n])"
+                } else {
+                    let used = outcome.resolvedElement.map { element in
+                        " (\(RefGuard.describe(element)) at \(Int(saturating: element.frame.x)),\(Int(saturating: element.frame.y))"
+                            + " \(Int(saturating: element.frame.width))x\(Int(saturating: element.frame.height)))"
+                    } ?? ""
+                    okLine += " (warning: the selector matched \(count) elements — the first one was used\(used);"
+                        + " narrow it with #id, a type, or [n])"
+                }
             }
             if sentNothing { okLine += " (the keyboard was not shown; nothing was sent)" }
             // ft_double_tap と同じ但し書き(Compose は XCUITest ブリッジでダブルタップを受けない)。届かない確定した形は結論も passed にしない

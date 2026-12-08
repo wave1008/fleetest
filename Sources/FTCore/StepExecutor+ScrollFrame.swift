@@ -241,9 +241,9 @@ extension StepExecutor {
         let argument = step.action == "scrollTo" ? "direction" : "scroll"
         let along = vertical ? "horizontally" : "vertically", across = vertical ? "vertical" : "horizontal"
         return "the scrollFrame \(TapTargetGeometry.describe(container)) reports it scrolls only \(along),"
-            + " and a \(across) swipe inside it can press one of its items — "
-            + (step.locator == nil ? "swipe it \(along)" : "search along its own axis with \(argument): \(vertical ? ".left / .right" : ".up / .down")")
-            + ", or name the area that scrolls \(vertical ? "vertically" : "horizontally") with scrollFrame:"
+            + " and a \(across) swipe inside it can press one of its items"
+            + FailureTextLayout.remedyLine((step.locator == nil ? "Swipe it \(along)" : "Search along its own axis with \(argument): \(vertical ? ".left / .right" : ".up / .down")")
+                + ", or name the area that scrolls \(vertical ? "vertically" : "horizontally") with scrollFrame:")
     }
 
     /// 探索の断り(`declaredOtherAxisRefusal`)。最初の読みで何も撃つ前に呼ぶ。対象を探していない = `searchStoppedWithoutLooking`

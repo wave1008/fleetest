@@ -166,6 +166,7 @@ public final class ActionCountingDriver: AppDriver {
     }
     public func captureKeyboardStateOnNextSnapshot() { base.captureKeyboardStateOnNextSnapshot() }
     public func raiseElementLimitOnNextSnapshot(_ max: Int?) { base.raiseElementLimitOnNextSnapshot(max) }
+    public var lastBackCrossedTappables: Bool { base.lastBackCrossedTappables }
     public var reachedEdgeOnLastSwipe: Bool? { base.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { base.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { base.lastTapDelivery }

@@ -179,11 +179,47 @@ final class ChildlessScopeHintTests: XCTestCase {
             XCTAssertFalse(text.contains("btn_qty_decrement"), text)
         }
         let groupScope = scoped(FlowLocator(id: "btn_remove_fashion_5"), "cart_item_fashion_5")
-        let ios = message(await executor(flattened).execute(FlowStep(action: "tap", locator: groupScope)).status)
+        let groupStep = FlowStep(action: "tap", locator: groupScope)
+        let ios = StepExecutor.childlessScopeHint(groupStep, flattened, isAndroid: false, framework: .compose)
         XCTAssertTrue(ios.contains("Compose Multiplatform"), ios)
         XCTAssertFalse(ios.contains("btn_qty_decrement"), ios)
+        // CMP の事情はアプリが Compose と分かっているときだけ(RN の iOS のスコープの失敗に CMP を挙げていた)。それ以外は事実だけ
+        for other: AppUIFramework? in [.reactNative, .swiftUI, .flutter, nil] {
+            let text = StepExecutor.childlessScopeHint(groupStep, flattened, isAndroid: false, framework: other)
+            XCTAssertTrue(text.contains("has nothing under it"), text)
+            XCTAssertFalse(text.contains("Compose Multiplatform"), text)
+        }
         let android = message(await executor(flattened, isAndroid: true).execute(FlowStep(action: "tap", locator: groupScope)).status)
         XCTAssertTrue(android.contains("has nothing under it"), android)
         XCTAssertFalse(android.contains("Compose Multiplatform"), android)
+    }
+
+    /// scopeReasonHint / searchScopeHint の呼び手は executor の uiFramework を渡す(渡し忘れ = iOS で無条件に CMP の文を避ける側へ倒れるのでなく、
+    /// 常に「Compose と分からない」扱いで CMP の文が出ない)
+    func testScopeHintCallersPassTheExecutorsFramework() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        var calls = 0
+        for file in ["Actions", "Assert", "ScrollSearch"] {
+            let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+\(file).swift"), encoding: .utf8)
+            for line in text.split(separator: "\n") where (line.contains("Self.scopeReasonHint(") || line.contains("Self.searchScopeHint("))
+                && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                calls += 1
+                XCTAssertTrue(line.contains("framework: uiFramework"), "\(file): \(line)")
+            }
+        }
+        XCTAssertEqual(calls, 5)
+    }
+
+    /// 始点が幕の上だった探索の失敗文は、始点の注記(`pendingScrollFrameNote`)を括弧書きでもう1回足さない
+    /// (`scrimStartStopped` が同じ事実を言う。`ScrollSearchVerdict.scrimStartStopped` の1行目は事実だけ・対処は次の行)
+    func testScrimStartNoteIsNotAppendedAgainToTheFailureText() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        XCTAssertTrue(text.contains(#"let why = result.startedOnScrim != nil ? "" : (pendingScrollFrameNote.map"#))
+        for stillOnScreen in [false, true] {
+            let split = FailureTextLayout.splitRemedy(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen))
+            XCTAssertFalse(split.fact.contains("scrollFrame:"), "対処は次の行: \(split.fact)")
+            XCTAssertFalse(split.remedyLines.isEmpty)
+        }
     }
 }

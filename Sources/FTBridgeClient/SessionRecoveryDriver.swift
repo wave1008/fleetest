@@ -227,6 +227,7 @@ public final class SessionRecoveryDriver: AppDriver {
         let notes = [base.lastActionNote, outageNote].compactMap { $0 }
         return notes.isEmpty ? nil : notes.joined(separator: " / ")
     }
+    public var lastBackCrossedTappables: Bool { base.lastBackCrossedTappables }
     public var reachedEdgeOnLastSwipe: Bool? { base.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { base.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { base.lastTapDelivery }

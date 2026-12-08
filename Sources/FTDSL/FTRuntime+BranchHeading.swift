@@ -22,6 +22,8 @@ struct BranchHeadingState {
     /// 後ろのステップがこれより後ろなら同じ通過の続き(もう言わない)・前か同じ行に戻ったら次の通過(ループ・同じ関数の2回目の呼び出し)。
     /// if より前のステップ(同じ本体の中)が来たら捨てる
     var passed: [String: Int] = [:]
+    /// `passed` の行で記録したコマンド(同じ行の鎖の2つ目 = 別のコマンド → 同じ通過の続き・同じコマンドが再び来たら次の通過)
+    var passedCommands: [String: Set<String>] = [:]
 }
 
 extension FTDriveCore {
@@ -65,19 +67,33 @@ extension FTDriveCore {
                 if let command { commands.insert(command) }
                 _stepDisplay.branch.entries[entryKey(chain)] = .init(branch: active, lastLine: line, commandsAtLastLine: commands)
                 _stepDisplay.branch.passed[entryKey(chain)] = chain.end  // この通過は枝で言った(後ろのステップで偽と言わない)
+                _stepDisplay.branch.passedCommands[entryKey(chain)] = nil
                 continue
             }
             // この連なりの外のステップ = 枝から出た(次に入るときは見出しをもう一度出す)
             _stepDisplay.branch.entries[entryKey(chain)] = nil
             guard chain.scopeStart < line, line <= chain.scopeEnd else { continue }  // 囲む本体の外 = この if を通ったかは言えない
-            if line <= chain.line { _stepDisplay.branch.passed[entryKey(chain)] = nil; continue }  // if より前 = 次の通過の始まり
+            if line <= chain.line {
+                _stepDisplay.branch.passed[entryKey(chain)] = nil
+                _stepDisplay.branch.passedCommands[entryKey(chain)] = nil
+                continue
+            }  // if より前 = 次の通過の始まり
             guard line > chain.end else { continue }  // if 文の中で枝の本体でない行(`} else {` 等)= 根拠にしない
             // if より後ろのステップ。同じ通過の続き(前に言い終えた行より後ろ)なら何もしない
-            if let said = _stepDisplay.branch.passed[entryKey(chain)], line > said {
-                _stepDisplay.branch.passed[entryKey(chain)] = line
-                continue
+            // 続きに数えるのは: 前に言い終えた行より後ろ / if より後ろのループの本体の中(周で行が戻る)/ 同じ行の鎖の2つ目(別のコマンド)。
+            // 同じ行に同じコマンドが再び来る(ループ以外・if を囲むループの周)は次の通過
+            if let said = _stepDisplay.branch.passed[entryKey(chain)] {
+                // 続きと見るのは、前に言い終えた行も同じループの中のとき(別のループの周から来た行は次の通過)
+                let inLaterLoop = chain.laterLoops.contains { $0.contains(line) && $0.contains(said) }
+                let chainedOnSameLine = line == said && command.map { !(_stepDisplay.branch.passedCommands[entryKey(chain)] ?? []).contains($0) } == true
+                if line > said || inLaterLoop || chainedOnSameLine {
+                    if line > said { _stepDisplay.branch.passed[entryKey(chain)] = line; _stepDisplay.branch.passedCommands[entryKey(chain)] = nil }
+                    if line >= said, let command { _stepDisplay.branch.passedCommands[entryKey(chain), default: []].insert(command) }
+                    continue
+                }
             }
             _stepDisplay.branch.passed[entryKey(chain)] = line
+            _stepDisplay.branch.passedCommands[entryKey(chain)] = command.map { [$0] } ?? []
             // 偽だった else の無い if: 同じ本体の中で if より後ろのステップが、中が1つも記録されずに来た(ブロックの途中へは飛び込めない = if を通った)。
             // 入れ子の if は囲む枝の中のステップでしかここへ来ない(囲む if は行の昇順で先に見る = その枝に入った控えが先に立つ)
             guard !chain.hasFinalElse, chain.branches.allSatisfy(\.surelyRecords) else { continue }

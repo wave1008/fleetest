@@ -284,6 +284,8 @@ public enum SliderTarget {
         public let ordinal: Int?
         public let label: String?
         public let value: String?
+        /// 候補自身の id(RN の Android は範囲スライダーのつまみが兄弟で、それぞれに id がある)
+        public var identifier: String? { element.identifier }
     }
 
     public static func candidates(of sliders: [ElementInfo], areDescendants: Bool) -> [Candidate] {
@@ -305,12 +307,15 @@ public enum SliderTarget {
     /// **木の親子に頼らず、中心が枠の中にあるスライダーも数える**(iOS の in-app の Flutter は入れ物と中のスライダーを親子で並べず、
     /// 親子だけで探すと入れ物のまま XCUITest へ回って断られた = 実測)
     public static func resolve(_ element: ElementInfo, in elements: [ElementInfo]) -> Resolution {
-        guard element.type != "slider" else { return .target(element) }
+        // 外側が slider 型でも、値も範囲も無く(木から動かし先を決められない)中にスライダーが2つ以上あれば範囲スライダーの枠 =
+        // 曖昧さの断りにする(Android の View の RangeSlider = `slider id=…`(値なし)の下につまみが2つ)。値か範囲を持つものはそのまま
+        if element.type == "slider", currentValue(element) != nil || element.range != nil { return .target(element) }
         // 子孫は `>>` の解決と同じ集合(`scopeDescendants`)で数える = 提案する `#id >> .slider[n]` の n が同じ並びを指す
         var inner = LocatorResolver.scopeDescendants(of: element, in: elements).filter { $0.type == "slider" }
         var descendants = true
         if inner.isEmpty { inner = sliders(inside: element.frame, in: elements).filter { $0.ref != element.ref }; descendants = false }
         if inner.count > 1 { return .ambiguous(count: inner.count, sliders: inner, areDescendants: descendants) }
+        if element.type == "slider" { return .target(element) }
         return .target(inner.first ?? element)
     }
 
@@ -399,23 +404,50 @@ public enum SliderTapPosition {
     /// 帯のタップの直後の値(`reported`)が、画面が落ち着いた後の木 `settled` でも保たれているか。保たれていれば nil・
     /// そうでなければ失敗の文。タップの間に中身がスクロールするとタップがスライダーの操作にならず、直後の読み返しだけが
     /// 一瞬 `wanted` を示して後で戻る(RN の ScrollView 内で実測)。`tappedFrame` = タップ前の枠(動いたかの比較元)
+    /// `operation` = 値を置いた操作の呼び名(帯のタップは "tap"・`/sliderSet` の直接の置きは "set")
     public static func heldFailure(reported: SliderValueOutcome, tappedFrame: FTRect, area: FTRect, identifier: String?,
-                                   wanted: Double, settled: [ElementInfo]) -> String? {
+                                   wanted: Double, settled: [ElementInfo], operation: String = "tap") -> String? {
         let slider = findSlider(identifier: identifier, area: area, in: settled)
         let now = slider.flatMap { SliderTarget.currentValue($0) }
         if let now, SliderValueMatch.matches(current: now, wanted: wanted) { return nil }
-        var text = "the slider read \"\(reported.value)\" right after the tap, but "
+        var text = "the slider read \"\(reported.value)\" right after the \(operation), but "
             + (now.map { "reads \"\($0)\"" } ?? "its value can no longer be read") + " once the screen settled"
         if let slider {
             let f = slider.frame
             if abs(f.x - tappedFrame.x) > 1 || abs(f.y - tappedFrame.y) > 1 {
                 text += "; its frame moved from (\(Int(saturating: tappedFrame.x)),\(Int(saturating: tappedFrame.y))) to (\(Int(saturating: f.x)),\(Int(saturating: f.y))),"
-                    + " so the content scrolled during the tap and the tap did not set the slider"
+                    + " so the content scrolled during the \(operation) and the \(operation) did not set the slider"
             }
         } else {
             text += "; the slider is not in the tree"
         }
         return text
+    }
+
+    /// `/sliderSet`(ACTION_SET_PROGRESS)で置いた直後の読みが、落ち着いた後も保たれているか(帯のタップの `heldFailure` と同じ判定を共有)。
+    /// アプリが丸めた値・交差を拒んだ値を書き戻すと直後の読みだけ一致して後で変わる(RN の Android の範囲スライダー)。
+    /// 待ちは `settleGraceSeconds` だけ待って1回撮り直す(MCP の settle-lite と同じ長さ。アプリが書き戻すまでの時間は未計測 =
+    /// それより遅い書き戻しは見逃す = 後続の valueIs が赤にする側)
+    public static let settleGraceSeconds: Double = 0.4
+
+    public static func rereadHeldFailure(driver: AppDriver, reported: SliderValueOutcome, frame: FTRect, area: FTRect,
+                                         identifier: String?, wanted: Double) async throws -> String? {
+        try await Task.sleep(nanoseconds: UInt64(settleGraceSeconds * 1_000_000_000))
+        let tree = driver.supportsCacheBypass ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
+        // id が無いときは入れ物の枠(範囲スライダーでは複数のつまみを含む)でなく、置いたスライダー自身の枠で探す。
+        // それでも1つに決まらなければ確かめられない = 断らない(「木に無い」と誤って赤にしない)
+        // id がある側も同じ: 落ち着いた後の木でそのスライダーを1つに決められなければ確かめられない = 断らない
+        let searchArea = identifier == nil ? frame : area
+        guard let first = findSlider(identifier: identifier, area: searchArea, in: tree.elements) else { return nil }
+        guard let failure = heldFailure(reported: reported, tappedFrame: frame, area: searchArea, identifier: identifier, wanted: wanted,
+                                        settled: tree.elements, operation: "set") else { return nil }
+        // 置いた値から離れていても、もう1回の読みでさらに動いていれば(再生位置のように動き続けるスライダー)離れた理由が分からない = 断らない。
+        // 2回目の読みは離れていた回だけ(保たれた大多数に往復を足さない)。同じ値に落ち着いていた回だけ「保たれなかった」と言う
+        try await Task.sleep(nanoseconds: UInt64(settleGraceSeconds * 1_000_000_000))
+        let again = driver.supportsCacheBypass ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
+        guard let second = findSlider(identifier: identifier, area: searchArea, in: again.elements),
+              SliderTarget.currentValue(second) == SliderTarget.currentValue(first) else { return nil }
+        return failure
     }
 
     static func findSlider(identifier: String?, area: FTRect, in elements: [ElementInfo]) -> ElementInfo? {

@@ -114,7 +114,7 @@ public final class FTDriveCore {
     public let defaultTimeout: Double
     public let tunables: RunTunables
 
-    private(set) var record: ScenarioRecordData
+    var record: ScenarioRecordData
     /// **いま記録している scene** の `record.scenes` 上の添字(runScene が入口で push・出口で pop)。
     /// 空 = scene の外(末尾の scene、無ければ暗黙 scene 0 へ書く)。
     /// `scenes.last` で決めると入れ子の内側を出た後のステップが内側へ落ちる。stateLock の内側で触る
@@ -234,6 +234,8 @@ public final class FTDriveCore {
     /// ifCanSelect のセレクタ → 一度でも成立したか。**一度も成立しなかったものだけ**警告する
     /// (交互に出るダイアログのように「出ないこともある」のが正しい用途があるため)
     var branchOutcomes: [String: Bool] = [:]
+    /// `scenario { }` を呼んだ位置(@Test の関数の中)。打ち切りの回のレポートの言語の材料の範囲 = この位置を含む関数(`scenarioSourceHasJapanese`)
+    var scenarioCallSite: (file: String, line: Int)?
     /// `checkIsOFF` で通ったセレクタ → 最初に見た説明。**チェック状態を一度も観測できなかったもの**は
     /// 「状態を持たない要素を指していて、何を書いても通っていた」疑いがある
     /// (報告が無いとオフと未対応が区別できない。自作の SwiftUI ボタン・Compose iOS の Checkbox のオフ等。
@@ -382,7 +384,7 @@ public final class FTDriveCore {
         didSet { executor.appAliveProbe = appAliveProbe }
     }
     /// このプロセスで launchApp / restartApp を撃ったか(DSL スレッドからのみ触る。clearAppData / installApp は起動しないので数えない)
-    private var appLaunchedInThisProcess = false
+    private(set) var appLaunchedInThisProcess = false
     /// stop コマンドで中断した場合 true。expectation 未到達なので成功扱いにしない
     public private(set) var stoppedByUser = false
     /// スクショ時に画面凍結を検知して中断した場合 true。別デバイス再実行対象
@@ -599,6 +601,9 @@ public final class FTDriveCore {
         if scenarioAborted {
             recordStep(description: "skipped the body of scene \(number)",
                        status: .skipped("not run because the scenario was aborted"), file: "", line: 0)
+            // 飛ばした scene の本体は記録されない = レポートの言語の判定に使えるよう、シナリオの関数のソースの日本語の有無を控える
+            let japanese = scenarioSourceHasJapanese()
+            withState { record.scenes[sceneIndex].skippedBodyHasJapanese = japanese }
         } else {
             body()
         }
@@ -813,7 +818,8 @@ public final class FTDriveCore {
             // 読み手が機械的に言い切れるよう素性を付ける
             recordStep(description: description, status: status, file: filePath, line: Int(line),
                        command: command, failureKind: selectorError != nil ? .selectorSyntax : commandErrorKind)
-            handleFailure(stepDescription: description, reason: reason)
+            handleFailure(stepDescription: description, reason: reason,
+                          failureKind: selectorError != nil ? .selectorSyntax : commandErrorKind)
             noteAssertionUnlessSkipped(status)
             return PerformResult(status: status, element: nil)
         }
@@ -898,7 +904,24 @@ public final class FTDriveCore {
         // `at` は**失敗確定時刻**(docs/results-json.md。録画の再生位置に使う)なので打ち切りが
         // 決まった瞬間を採る —— 開始時刻を入れると再生位置がコマンド上限のぶん(120秒)ずれる
         let hostFinishedAt = ISO8601Millis.string(from: timeoutReport.decidedAt ?? Date())
-        let status = outcome?.status ?? .failed(FTSync.timedOutMessage(timeoutReport))
+        // 掴めず空要素を返した select は、木が空なら notExist と同じく「判定できない」で断り(赤)、層の裏なら同じ注記を残す
+        // (ifCanSelect と同じ判定 = StepExecutor.branchAbsenceReading)。読み直しの1枚は select の待ちの後に1回だけ
+        var selectAbsence: StepExecutor.BranchAbsenceReading?
+        // シナリオが止めたアプリへの select は空の木の判定(DR-286)をしない = 従来の空の要素のまま(止めた後の空の木は「判定できない」ではない)
+        if step.action == "select", !dryRun, !appStoppedByScenario, let outcome, case .skipped = outcome.status,
+           outcome.selectNotFound {
+            selectAbsence = FTSync.run({ await executor.branchAbsenceReadingAfterSelect(step: step) }) ?? nil
+        }
+        // 素のセレクタが2つ以上に一致して先頭を撃った tap は、数と撃った型を記録に残す(MCP の ft_tap の注記と同じ事実。`AmbiguousMatch`)
+        let status: StepResult.Status = selectAbsence?.undecidable.map { .failed($0) }
+            ?? outcome?.status ?? .failed(FTSync.timedOutMessage(timeoutReport))
+        // 撃った回(成功)だけ。どの一致も覆われていて撃たずに断った tap に「先頭を使った」と言わない
+        var ambiguousTapNote: String?
+        if ["tap", "doubleTap"].contains(step.action ?? ""), AmbiguousMatch.notesApply(to: status),
+           let count = outcome?.ambiguousMatchCount {
+            ambiguousTapNote = AmbiguousMatch.shownNote(count: count, pressed: outcome?.resolvedElement,
+                                                        replaced: outcome?.ambiguousMatchReplaced == true)
+        }
         // select は木から要素を掴むだけの検証としても使われる。画素で文字を確かめていなければ義務に数える
         if outcome != nil, step.action == "select" {
             executor.noteTreeReadCheck("select", step: step, status: status, afterExecution: true)
@@ -926,12 +949,12 @@ public final class FTDriveCore {
                    stallMs: stallMs, poolStallMs: poolStallMs,
                    guardMs: outcome?.timing?.guardMs, ocrMs: outcome?.timing?.ocrMs,
                    pacingMs: pacingMs, at: recordedAt,
-                   notes: outcome?.notes ?? [], guarded: outcome?.guardEntered ?? false, trace: outcome?.trace ?? [],
+                   notes: (outcome?.notes ?? []) + (selectAbsence?.behindModal.map { [$0] } ?? []), guarded: outcome?.guardEntered ?? false, trace: outcome?.trace ?? [],
                    command: command, failureKind: failureKind,
                    response: outcome?.response,
                    readyUpdateForPreviousStep: outcome?.readyUpdateForPreviousStep,
                    opensReadyObservation: outcome?.opensReadyObservation ?? false,
-                   shownNote: outcome?.driverFallback,
+                   shownNote: canSelectNote([outcome?.driverFallback, selectAbsence?.behindModal?.text, ambiguousTapNote]),
                    // 画像の判定(分類器・existImage)・リンク文字の OCR・可視性検証で落ちたときだけ入る(StepOutcome.evidenceImage)。ラベルはファイル名に入って 24 文字で切られる(docs/design/ の該当節)
                    screenshotData: outcome?.evidenceImage,
                    screenshotLabel: outcome?.evidenceImage == nil ? nil
@@ -954,7 +977,8 @@ public final class FTDriveCore {
                         + " (passed via locator fingerprint matching; reason: matched by locator"
                         + " fingerprint (type+label))",
                     japanese: ScenarioReportText.healedSelector(location: "\(filePath):\(line)", old: selectorText,
-                                                               new: newSelector)),
+                                                               new: newSelector),
+                    dependsOnHealing: true),
                     emitEvent: true, description: description,
                     file: filePath, line: Int(line),
                     oldSelector: selectorText, newSelector: newSelector)
@@ -992,7 +1016,9 @@ public final class FTDriveCore {
 
         if case .failed(let reason) = status {
             handleFailure(stepDescription: description, reason: reason,
-                          systemAlertPresent: outcome?.notes.contains(.systemAlertPresent) == true)
+                          systemAlertPresent: outcome?.notes.contains(.systemAlertPresent) == true,
+                          failureKind: failureKind,
+                          nothingFiredThisStep: outcome.map { ($0.scrollSwipes ?? 0) == 0 && ($0.slowDrags ?? 0) == 0 } ?? false)
         }
         noteAssertionUnlessSkipped(status)
         return PerformResult(status: status, element: outcome?.resolvedElement,
@@ -1305,8 +1331,9 @@ public final class FTDriveCore {
         // 画面を移すコマンドの後は、その前の tap の記録を失敗の注記に使わない(back() で tap の前の画面へ戻ると木が
         // tap の前と同じになり「直前の tap は画面を変えなかった」と事実と逆を言った)。wait / procedure は消さない
         if let command, Self.screenMovingCommands.contains(command) { executor.forgetLastInteraction() }
-        // home / アプリの切り替え・終了の後は、意図して別の面に居るかもしれない(scrollToEdge の「始める前に前面を離れていた」の基準を捨てる)
-        if let command, ["home", "appSwitcher", "tapAppIcon", "terminateApp", "removeApp"].contains(command) {
+        // home / アプリの切り替え・終了の後は、意図して別の面に居るかもしれない(scrollToEdge の「始める前に前面を離れていた」の基準を捨てる)。
+        // clearAppData もアプリを止める = terminateApp と同じ扱い(残すと止めたアプリの notExist が「動いていない」の門で赤になり、terminateApp の後だけ注記つきの緑 = 合否が割れた)
+        if let command, ["home", "appSwitcher", "tapAppIcon", "terminateApp", "removeApp", "clearAppData"].contains(command) {
             executor.launchedBundleID = nil
         }
         // アプリを離れる・止める・URL で遷移する操作でキーボードは消える: 直前の type の出現待ちの印を持ち越さない
@@ -1367,7 +1394,7 @@ public final class FTDriveCore {
         captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)
 
         if case .failed(let reason) = status {
-            handleFailure(stepDescription: description, reason: reason)
+            handleFailure(stepDescription: description, reason: reason, failureKind: failureKind)
         }
         return status
     }
@@ -1604,10 +1631,13 @@ public final class FTDriveCore {
         // 直近の主ドライバの読みが失敗していればその事実。読めれば nil に戻る
         // (途中の一過性の失敗は、後の読みが成功すれば不成立の根拠に影響しない)
         var unread: SnapshotReadFailure?
+        // 最後に読めた主ドライバの木(要素が無かったとき、notExist と同じ材料で「判定できない」か「層の裏」かを言う)
+        var lastPrimary: SnapshotResponse?
         func readPrimary() -> SnapshotResponse? {
             switch FTSync.runThrowing({ try await executor.conditionSnapshot() }) {  // 画面を動かした直後の1読みは迂回
             case .success(let snapshot):
                 unread = nil
+                lastPrimary = snapshot
                 return snapshot
             case .failure(let raw):
                 // 背面で止まったアプリへの不達は、その事実を付けてから仕分ける(StepExecutor.attributingBackgroundedApp)
@@ -1630,7 +1660,18 @@ public final class FTDriveCore {
                 || unread.kind == .appStoppedBySession {
                 return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true)
             }
-            return CanSelectOutcome(found: found, dismissed: dismissed, unread: found ? nil : unread)
+            if found || unread != nil { return CanSelectOutcome(found: found, dismissed: dismissed, unread: found ? nil : unread) }
+            // 「無い」と言う前に、notExist と同じ材料で見る(木が空なら判定できない = 赤・層の裏なら不成立のまま注記)
+            // シナリオが止めたアプリは空の木の判定(DR-286)をしない = 従来の不成立のまま
+            if !appStoppedByScenario, let last = lastPrimary,
+               let reading = FTSync.run({ await executor.branchAbsenceReading(snapshot: last, step: step) }) {
+                if let undecidable = reading.undecidable {
+                    return CanSelectOutcome(found: false, dismissed: dismissed,
+                                            unread: SnapshotReadFailure(reason: undecidable, kind: nil, isDecision: true))
+                }
+                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, behindModal: reading.behindModal)
+            }
+            return CanSelectOutcome(found: found, dismissed: dismissed, unread: nil)
         }
         let deadline = Date().addingTimeInterval(waitSeconds)
         let foundWhilePolling: Bool = IdleAllowance.during(seconds: waitSeconds) {
@@ -1647,6 +1688,7 @@ public final class FTDriveCore {
                 if let snapshot,
                    let closed = FTSync.run({ await executor.dismissDeclaredInterruption(in: snapshot) }) ?? nil {
                     dismissed = (closed.key, closed.count)
+                    lastPrimary = closed.snapshot  // 「無い」の読み(branchAbsenceReading)は閉じた直後の木で判定する(閉じる前の木は覆いが残っている)
                     if LocatorResolver.resolve(step: step, in: closed.snapshot,
                                             strictForAssert: true) != nil {
                         return true
@@ -1661,6 +1703,15 @@ public final class FTDriveCore {
             return false
         }
         if foundWhilePolling { return result(true) }
+        // 木が空のまま「無い」と言わない(起動直後の木は空で来ることがある)。notExist と同じ上限(defaultTimeout)まで読み直す
+        if !appStoppedByScenario, let last = lastPrimary, StepExecutor.isEmptyTreeAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)
+            let emptyDeadline = Date().addingTimeInterval(executor.emptyTreeRereadSeconds)
+            while Date() < emptyDeadline, let snapshot = readPrimary(), StepExecutor.isEmptyTreeAwaitingRead(snapshot) {
+                Thread.sleep(forTimeInterval: min(max(0, emptyDeadline.timeIntervalSinceNow), 0.25))
+            }
+            if let snapshot = lastPrimary, unread == nil,
+               LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil { return result(true) }
+        }
         // **「無い」を確定する側で fallbackDriver を1回だけ照会する**。
         // inapp-boost モードでは SpringBoard のダイアログ(位置情報・通知の許可)が primary の snapshot に
         // 映らないので、ここを通さないと `ifCanSelect("許可")` が**原理的に成立しない** ——
@@ -1846,7 +1897,7 @@ public final class FTDriveCore {
     }
 
     /// executor のコールバック(FTSync の detached Task 上)からも呼ばれるので状態は withState 経由
-    private func markDeviceFrozen() {
+    func markDeviceFrozen() {
         let first = withState { () -> Bool in
             guard !deviceFrozen else { return false }
             deviceFrozen = true
@@ -1857,137 +1908,6 @@ public final class FTDriveCore {
         var event = ScenarioEvent(kind: "deviceFrozen")
         event.scenario = scenarioID
         emit(event)
-    }
-
-    /// perform を通らないコマンド(ifCanSelect の構文エラー)からも呼ぶため internal。
-    /// `systemAlertPresent`: このステップの失敗が、前面のシステムアラート
-    /// (`StepNote.systemAlertPresent`。呼び手が既に得ている `outcome.notes` から渡す)を伴うか。
-    /// **文言の一致では判定しない** —— アラートで非アクティブになったアプリの in-app スクショは
-    /// 一様な白になり、白フレーム検査が「画面凍結」と誤判定していた。事実が分かっている間は
-    /// 白フレームを凍結の根拠にしない
-    func handleFailure(stepDescription: String, reason: String, systemAlertPresent: Bool = false) {
-        // 失敗したら**シナリオ全体を中断**する(Shirates と同じ。scene を跨いで続行しない。
-        // afterEach だけは runLifecycle(allowAfterFailure:) がこのフラグを一時解除して実行する)
-        scenarioAborted = true
-
-        // 失敗時のスクリーンショット+要素一覧。Android は画面凍結(白フレーム)で
-        // 証跡が無効になり得るため、blank を検知したら最大3回撮り直して回復を待つ
-        // (回復しなければ evidenceBlank で無効マークする)。
-        let driver = self.driver
-        // 白フレーム=画面凍結の推定を行うか。**仮想デバイスなら OS を問わず行う**。
-        // **実機だけ外す**理由は「画面が消灯しているだけ」を凍結と誤断するため。
-        //
-        // **Android 限定にしない**(実測): iOS シミュレータでも
-        // まったく同じ病理が起きる —— 画面は真っ黒なのに **a11y ツリーは健全なホーム画面を返し、
-        // タップだけが1つも届かない**。E2E-CMP/ios-xcuitest の `-06` で `tap("#nav_scroll")` が
-        // 9/9 で飲まれ、MCP から手で叩いても再現した(2回連続タップも不発 =「容器が最初の1タッチを
-        // 吸う」型ではない)。**ファイルサイズでは検出できない**(黒一色でも 42KB あった)ので、
-        // 画素をサンプルする BlankFrameDetector が唯一の判定手段。
-        // これを外していたため、環境起因の全滅が「テストの失敗」として無警告で記録されていた
-        let inferFrozenFromBlankFrame = !physical
-        // 証跡の絵は**画面全体**を撮れる XCUITest(inapp-boost モードの fallbackDriver = XCUIScreen)を先に使う。
-        // in-app の /screenshot はアプリ自身の window を描き直すだけなので、SpringBoard のアラート
-        // (権限の要求等)が出ていても写らない = 「出なかった」のか「出ていたのに見つけられなかった」の
-        // かを証跡から判別できない。撮れなければ主ドライバへ落ちる。fallbackDriver が無い
-        // (Android・XCUITest ブリッジが無いとき)なら主ドライバのまま。xcuitest モードの fallbackDriver は主と
-        // 同じランナーなので同じ絵になる
-        let wholeScreen = executor.fallbackDriver
-        let takeScreenshot: () async -> Data? = {
-            if let wholeScreen, let shot = try? await wholeScreen.screenshot() { return shot }
-            return try? await driver.screenshot()
-        }
-        // 背面で停止したアプリの木は読まない(StepExecutor.appStillInBackground。読むと 45 秒返らない)。絵は XCUITest が撮る
-        let executor = self.executor
-        let appInBackground = FTSync.run { await executor.appStillInBackground() } ?? false
-        let context = FTSync.run { () async -> (Data?, Bool, String?, Bool) in
-            let snapshot = appInBackground ? nil : try? await driver.snapshot()
-            // **アラートが前面にある失敗では、背面のアプリの要素一覧を載せない**(MCP と同じ規律 = `AlertTreeScope`):
-            // 押せなかった画面の一覧を読むと「対象はあったのに撃てなかった」と原因を取り違える。システムアラートは
-            // 一覧ごと伏せ(原因は失敗文言とスクショが言う)、アプリ内のアラートはその部分木だけを残す
-            let elementsText: String? = systemAlertPresent ? nil : snapshot.map { snapshot in
-                AlertTreeScope.frontInAppAlert(in: snapshot)
-                    .map { SnapshotRenderer.render(AlertTreeScope.alertOnly($0, in: snapshot)) }
-                    ?? SnapshotRenderer.render(snapshot)
-            }
-            var screenshot = await takeScreenshot()
-            var evidenceBlank = false
-            if inferFrozenFromBlankFrame, let shot = screenshot,
-               BlankFrameDetector.isUniformBlank(pngData: shot) {
-                evidenceBlank = true
-                for _ in 0..<3 {
-                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    guard let retry = await takeScreenshot() else { continue }
-                    screenshot = retry
-                    if !BlankFrameDetector.isUniformBlank(pngData: retry) {
-                        evidenceBlank = false
-                        break
-                    }
-                }
-            }
-            return (screenshot, evidenceBlank, elementsText,
-                    snapshot.map(FailureScreenshotFacts.omitsSecureKeyboard) ?? false)
-        }
-        if let (screenshot, evidenceBlank, elementsText, secureKeyboard) = context {
-            withState {
-                guard let index = currentSceneIndex else { return }
-                record.scenes[index].failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)
-                record.scenes[index].evidenceBlank = evidenceBlank
-                record.scenes[index].failureUnderSystemAlert = systemAlertPresent
-                record.scenes[index].failureElements = elementsText
-                record.scenes[index].failureScreenshotNote = secureKeyboard ? .screenshotOmitsSecureKeyboard : nil
-            }
-            if secureKeyboard { emit(.log("⚠️ " + StepNote.screenshotOmitsSecureKeyboard.text)) }
-            // 判定は FrozenFrameJudgement(純関数)。システムアラートに覆われている間の白は
-            // 凍結の証拠にしない
-            if FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: evidenceBlank,
-                                                     systemAlertPresent: systemAlertPresent) {
-                markDeviceFrozen()
-            }
-        }
-        // **process が無いことは window の覆いより優先度が高い容疑**なので先に確かめる
-        // (プロセスが落ちていれば別プロセスの window どうこうは無意味な情報になる)
-        // **このシナリオが止めたアプリなら、居ないのは当然**: 「クラッシュしたかも」と言わず、止めた事実を言う
-        // (ここで問うと .ips の待ちを払ううえ、前の回の報告をこのシナリオのクラッシュとして記録しうる)
-        let stoppedByScenario = appStoppedByScenario
-        if stoppedByScenario {
-            emit(.log("The app process is not running: this scenario stopped it with \(appStoppedCommand ?? "terminateApp")()"
-                      + " and no later step started it again"))
-        }
-        // 直前の back() がキーボードを閉じただけなら、「戻る操作の結果」を待つ検証の赤の原因はそこにある(back() の行の注記は
-        // 失敗文だけを読む人に届かない。`precedingStepWasBackLeftApp` と同じ形)
-        if precedingStepWasBackClosedKeyboard {
-            emit(.log("⚠️ The preceding back() only closed the soft keyboard: \(BackEffect.keyboardClosedNote)"))
-        }
-        let processEvidence = stoppedByScenario || (appProcessEvidenceRequiresLaunch && !appLaunchedInThisProcess)
-            ? [] : appProcessEvidence?(appUnderTestLife == .launched) ?? []
-        if !processEvidence.isEmpty {
-            let recordedProcess = withState { () -> Bool in
-                guard let index = currentSceneIndex else { return false }
-                record.scenes[index].failureAppProcess = processEvidence
-                return true
-            }
-            if recordedProcess {
-                emit(.log("⚠️ The app process is not running — it may have crashed: "
-                          + processEvidence.joined(separator: " / ")))
-            }
-        }
-        // アプリが別プロセスの window に覆われていたなら、それが第一の容疑
-        // (要素一覧・スクショだけでは「なぜ操作が効かなかったのか」に辿り着けない)
-        let overlays = StepExecutor.windowLinesLandedOn(appLaunchedInThisProcess && appUnderTestLife == .notLaunched ? [] : foregroundOverlays?(executor.lastLaunchedAppBundleID) ?? [], point: executor.lastOperationPoint)  // 起動が一度も成功していない(未インストール等)= 前面に出ていないので覆われたと言わない。試みた印 appLaunchedInThisProcess だけでは決まらない
-        guard !overlays.isEmpty else { return }
-        // 「吸われた」と言わない(ログと md が共有): 止めた・プロセスが居ない(窓はアプリが居なくなって出ただけ)・直前が抜けた back()
-        let mayBeSwallowed = !(stoppedByScenario || !processEvidence.isEmpty || precedingStepWasBackLeftApp)
-        let recorded = withState { () -> Bool in
-            guard let index = currentSceneIndex else { return false }
-            record.scenes[index].failureForegroundWindows = overlays
-            record.scenes[index].failureForegroundMaySwallow = mayBeSwallowed
-            return true
-        }
-        if recorded {  // 直前がアプリを抜けた back() なら事実だけ添える(最初の画面とは限らないので理由は言わない)
-            emit(.log("⚠️ Another window is in front of the app: \(overlays.joined(separator: ", "))"
-                      + (mayBeSwallowed ? " (interactions may have been swallowed by it)" : "")
-                      + (precedingStepWasBackLeftApp ? " — the preceding back() left the app" : "")))
-        }
     }
 
     func relativePath(_ path: String) -> String {

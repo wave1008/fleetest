@@ -16,6 +16,28 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine("Scroll the list until it is drawn first (for example scrollTo or scrollToBottom()) and then touch it")
     }
 
+    /// 救済の後も、容器の窓の外へ探索の軸と直交する向きに外れたままの対象に撃たない断り(横の棚の窓の外のカード。
+    /// 窓の外は画面に掛かっていても描かれない = 見えている幅 0)
+    static func acrossAxisLeftoverRefusal(_ step: FlowStep, target: ElementInfo, container: FTRect, trace: [String]) -> String {
+        "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(target)), which sits outside the visible window of its"
+            + " scroll container \(traceRectText(container)) (across the search direction), so none of it is drawn on the screen (nothing was touched)."
+            + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
+            + FailureTextLayout.remedyLine("Scroll the container that holds it sideways (or up/down) until it is drawn, for example"
+                + " withScrollRight(scrollFrame: <that container>) { } (or withScrollLeft), and then touch it")
+    }
+
+    /// `acrossAxisLeftoverRefusal` を言う場面か(救済の後も対象が容器の窓の外へ軸と直交する向きに外れ、枠が窓と交わらない = 見えている幅 0)。
+    /// 中心だけ外で枠が窓に掛かっているカードは見えているので nil(断らない)
+    static func acrossAxisLeftoverRefusalIfOutside(_ step: FlowStep, target: ElementInfo?, in snapshot: SnapshotResponse,
+                                                   trace: [String]) -> String? {
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        guard let target,
+              let container = ContainerGeometry.clippingContainer(of: target, in: snapshot.elements, inferring: step.containerInference ?? true),
+              isOutsideAcrossSwipeAxis(target, container: container, searching: finger),
+              hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger) else { return nil }
+        return acrossAxisLeftoverRefusal(step, target: target, container: container, trace: trace)
+    }
+
     /// 2つの木の内容が同じか(`contentSignature`)
     public static func sameContent(_ a: [ElementInfo], _ b: [ElementInfo]) -> Bool {
         contentSignature(a) == contentSignature(b)
@@ -242,16 +264,16 @@ extension StepExecutor {
     /// 送りの探索の失敗に添えるスコープの理由。`scopeReasonHint` に加えて、**容器も対象も木に無い**ときも言う(探索はもう送って待った後 =
     /// 容器が無ければ何も探せなかったのは事実。言わないとシートを広げろ・閉じろの案内へ落ちた = 59周目 iultra F2)。
     /// 送りの無い操作・検証では言わない(容器が読み込み中なら待てば出る = 待ちの案内を消さない)
-    static func searchScopeHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool) -> String {
-        let reason = scopeReasonHint(step, elements, isAndroid: isAndroid)
+    static func searchScopeHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool, framework: AppUIFramework? = nil) -> String {
+        let reason = scopeReasonHint(step, elements, isAndroid: isAndroid, framework: framework)
         guard reason.isEmpty, let locator = step.locator, let elements, !(locator.scope ?? []).isEmpty,
               LocatorResolver.scopedPool(locator.scope, elements: elements) == nil else { return reason }
         return " (the scope's container is not in the tree after the search either, so there was nothing to search inside —"
             + " check the container's selector, or make sure the container is on this screen)"
     }
 
-    static func scopeReasonHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool) -> String {
-        let childless = childlessScopeHint(step, elements, isAndroid: isAndroid)
+    static func scopeReasonHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool, framework: AppUIFramework? = nil) -> String {
+        let childless = childlessScopeHint(step, elements, isAndroid: isAndroid, framework: framework)
         if !childless.isEmpty { return childless }
         guard let locator = step.locator, let elements,
               let target = LocatorResolver.targetOutsideScope(locator, in: elements) else { return "" }
@@ -264,13 +286,13 @@ extension StepExecutor {
             + " — drop the scope, or name the container that holds the target)"
     }
 
-    static func childlessScopeHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool) -> String {
+    static func childlessScopeHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool, framework: AppUIFramework? = nil) -> String {
         guard let locator = step.locator, let elements,
               let container = LocatorResolver.childlessScopeContainer(of: locator, in: elements) else { return "" }
         let reason: String
         if !LocatorResolver.childlessContainerIsGroup(container) {
             reason = " — it is \(EnglishArticle.indefinite(container.type)), which holds no other elements"
-        } else if !isAndroid {
+        } else if LocatorResolver.childlessScopeMayBeComposeFlattening(isAndroid: isAndroid, framework: framework) {
             reason = " — on iOS, Compose Multiplatform lists the contents of a Row/Column that only has a testTag beside it rather than under it"
         } else {
             reason = ""
@@ -319,6 +341,10 @@ extension StepExecutor {
                 text += " — its point was inside \(label), which is in front of the target"
             } else if last.pointTakenSuppressed {
                 noteCodesThisStep.insert(.occluderNamingSuppressed)
+            }
+            // 複数一致で押せない型(文字)を撃っていたなら、画面が変わらなかった理由はそれが本命(名指しで避けられる)
+            if let ambiguous = last.ambiguousUnpressableFact {
+                return (text + " — \(ambiguous))" + FailureTextLayout.remedyLine(AmbiguousMatch.nameRemedy), true)
             }
             return (text + ")", true)
         }

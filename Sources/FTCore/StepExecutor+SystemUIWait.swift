@@ -98,8 +98,12 @@ extension StepExecutor {
                                    via fallback: AppDriver) async -> String? {
         guard let (button, index) = systemAlertWatchlist.buttonToTap(in: snapshot.elements),
               let label = button.label else {
-            // 一致しない回は前のアラートの「押せなかった」を引きずらない
-            lastAlertPressFailure = nil
+            // 一致しない回は前のアラートの「押せなかった」を引きずらない。ただし題名もラベルも一致して枠だけがアラートの外へ
+            // はみ出す形(横向き)は「一致しない」でなく、押さなかった事実として控える(押しに行かない = 横向きは押せない)
+            lastAlertPressFailure = systemAlertWatchlist.matchedButtonOutsideFrame(in: snapshot.elements)
+                .flatMap { hit in hit.label.map {
+                    SystemUIGate.PressFailure(label: $0, reason: "the button's frame lies outside the alert's frame, so it was not tapped")
+                } }
             return nil
         }
         do { try await fallback.tap(ref: button.ref) } catch {

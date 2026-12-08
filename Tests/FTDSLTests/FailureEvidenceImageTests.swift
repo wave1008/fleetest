@@ -54,7 +54,7 @@ final class FailureEvidenceImageTests: XCTestCase {
     func testFailureScreenshotIsRecordedDisplayOriented() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let src = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime.swift"), encoding: .utf8)
+        let src = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime+FailureEvidence.swift"), encoding: .utf8)
         XCTAssertTrue(src.contains("failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)"))
         XCTAssertFalse(src.contains("failureScreenshot = screenshot"), "回さずに記録している経路がある")
     }

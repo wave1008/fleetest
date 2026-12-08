@@ -99,6 +99,55 @@ final class IfChainCollectorTests: XCTestCase {
         XCTAssertEqual(result.ifChains.map(\.end), [10, 9])
     }
 
+    /// if より後ろのループの文全体の範囲を持つ(@Test の本体 = 1回しか通らない)
+    func testLaterLoopsAreListedWhenTheIfIsInATestBody() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            @Test("t") func S0010() { action {
+                if flag { tap("#a") }
+                for i in 0..<3 {
+                    tap("#b")
+                }
+                while readMemo("k") != "done" {
+                    tap("#c")
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.laterLoops), [[5...7, 8...10]], "while の条件の行も範囲に入る")
+    }
+
+    /// if が囲むループの中・@Test でない関数(複数回呼ばれうる)の中なら、後ろのループの範囲を持たない
+    func testLaterLoopsAreEmptyWhenTheIfCanBePassedAgain() throws {
+        let inLoop = try coverage("""
+        @TestClass
+        class A {
+            @Test("t") func S0010() { action {
+                for j in 0..<2 {
+                    if flag { tap("#a") }
+                    for i in 0..<3 {
+                        tap("#b")
+                    }
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(inLoop.ifChains.map(\.laterLoops), [[]])
+        let inHelper = try coverage("""
+        @TestClass
+        class A {
+            func helper() { action {
+                if flag { tap("#a") }
+                for i in 0..<3 {
+                    tap("#b")
+                }
+            } }
+        }
+        """)
+        XCTAssertEqual(inHelper.ifChains.map(\.laterLoops), [[]])
+    }
+
     /// 節のクロージャも囲む本体(偽の検出が節をまたがない = 次の節の最初のステップの直前に前の節の if の見出しを出さない)
     func testTheSectionClosureIsTheEnclosingBody() throws {
         let result = try coverage("""

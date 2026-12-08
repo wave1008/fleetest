@@ -52,8 +52,8 @@ extension StepExecutor {
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — \(cover.describe) was in front when the search"
                 + " began, and after \(swipes) scroll(s) it was gone, so the search stopped instead of acting on what is now on the screen"
-                + " (the swipe can close it: a touch outside a dialog's content or on a sheet's dimmed background dismisses it)."
-                + " If the target is behind it, close it first; if it is inside, name the scroll area inside it with scrollFrame:"
+                + " (the swipe can close it: a touch outside a dialog's content or on a sheet's dimmed background dismisses it)"
+                + FailureTextLayout.remedyLine("If the target is behind it, close it first; if it is inside, name the scroll area inside it with scrollFrame:")
             result.modalStopped = true
             return result
         }
@@ -65,8 +65,8 @@ extension StepExecutor {
         var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
         result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a modal at \(frames) was open when the search began, and after"
             + " \(swipes) scroll(s) it was no longer reported and elements outside its frame were back in the tree, so the search stopped"
-            + " instead of acting on what is now on the screen. If the target is behind the modal, close it first; if it is inside, name"
-            + " the scroll area inside the modal with scrollFrame:"
+            + " instead of acting on what is now on the screen"
+            + FailureTextLayout.remedyLine("If the target is behind the modal, close it first; if it is inside, name the scroll area inside the modal with scrollFrame:")
         result.modalStopped = true
         return result
     }
@@ -196,8 +196,8 @@ extension StepExecutor {
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary)"
                 + (Self.ownDialogHint(windows: windows) ?? "")
-                + " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it;"
-                + " to scroll a list inside the dialog, name it with scrollFrame:)"
+                + " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it)"
+                + FailureTextLayout.remedyLine("To scroll a list inside the dialog, name it with scrollFrame:")
             result.modalStopped = true
             return result
         }
@@ -284,8 +284,8 @@ extension StepExecutor {
         var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
         stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — after scroll \(swipes) nothing on the screen had moved,"
             + " but \(gone.count) element(s) that covered the target (\(gone.prefix(3).map { "#\($0)" }.joined(separator: ", "))) were gone —"
-            + " the swipe most likely closed a dialog or sheet instead of scrolling (or it went away on its own), so the target was not touched."
-            + " Close it from the app first, or wait for it to go away; if the target is inside it, name the scroll area inside it with scrollFrame:"
+            + " the swipe most likely closed a dialog or sheet instead of scrolling (or it went away on its own), so the target was not touched"
+            + FailureTextLayout.remedyLine("Close it from the app first, or wait for it to go away; if the target is inside it, name the scroll area inside it with scrollFrame:")
         stopped.swipeClosedCover = true
         return stopped
     }

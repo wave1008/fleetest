@@ -151,6 +151,29 @@ final class SwallowedInteractionTests: XCTestCase {
         XCTAssertTrue(message.contains("tap "), "どの操作かを書くこと: \(message)")
     }
 
+    /// 複数一致で押せない型(文字)を先頭に撃っていたなら、続く検証の「画面が変わらなかった」の行がその事実を言い、
+    /// 対処(名指し)は次の行に分ける。押せる型を撃っていたら言わない
+    func testFailureNamesAnAmbiguousUnpressableFirstMatch() async throws {
+        func message(firstType: String) async -> String {
+            let unchanged = [text(1, "txt_shared", "共通ラベル", y: 100, type: firstType),
+                             text(2, "btn_shared", "共通ラベル", y: 200, type: "button"),
+                             text(3, "txt_result", "result=-", y: 300)]
+            let executor = StepExecutor(driver: ScriptedDriver(frames: [unchanged]), isAndroid: false, tunables: RunTunables())
+            _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(label: "共通ラベル")))
+            let outcome = await executor.execute(
+                FlowStep(assert: "textEquals", locator: FlowLocator(id: "txt_result"), expected: "result=x", timeout: 0, occlusionGuard: false))
+            guard case .failed(let message) = outcome.status else { return "not failed: \(outcome.status)" }
+            return message
+        }
+        let failure = await message(firstType: "staticText")
+        let lines = failure.components(separatedBy: "\n")
+        XCTAssertTrue(lines[0].contains("matched 2 separate elements and the first, a staticText, was pressed"), failure)
+        XCTAssertFalse(lines[0].contains("#id"), "対処は次の行: \(failure)")
+        XCTAssertTrue(lines.dropFirst().contains(AmbiguousMatch.nameRemedy), failure)
+        let pressable = await message(firstType: "button")
+        XCTAssertFalse(pressable.contains("matched 2 separate elements"), pressable)
+    }
+
     /// iOS の木はアプリのプロセスだけなので、SpringBoard のアラート(権限の要求等)を出したタップも
     /// 無変化に見える。iOS では「飲まれた」と言い切らずその可能性を添え、Android(権限ダイアログが
     /// 木に載る)では添えない(M1mini の E2E-iOS 16 S0010 で誤誘導した)

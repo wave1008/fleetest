@@ -243,6 +243,36 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertFalse(text.contains("light (unchanged)"), text)
     }
 
+    /// 締めの「自己修復への依存がなくなります」は自己修復由来の提案があるときだけ
+    func testHealingClosingSentenceOnlyWithAHealedSuggestion() throws {
+        func report(_ suggestions: [FixSuggestion]) throws -> String {
+            var record = ScenarioRecordData(id: "S.t", title: "", app: "a", platform: "ios")
+            record.scenes = [SceneRecordData(number: 1, title: "a")]
+            record.fixSuggestions = suggestions
+            let dir = try makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            return try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
+        }
+        let plain = try report([FixSuggestion(isStrong: false, message: "m", japanese: "j")])
+        XCTAssertFalse(plain.contains("self-healing"), plain)
+        XCTAssertTrue(plain.contains("(Sources are not rewritten automatically.)"), plain)
+        let healed = try report([FixSuggestion(isStrong: true, message: "m", japanese: "j", dependsOnHealing: true)])
+        XCTAssertTrue(healed.contains("removes the dependency on self-healing"), healed)
+    }
+
+    /// 飛ばした scene の本体に日本語があるシナリオは、手前で落ちても日本語のレポート
+    func testSkippedSceneBodyWithJapaneseSourceMakesTheReportJapanese() {
+        var record = ScenarioRecordData(id: "S.t", title: "", app: "a", platform: "ios")
+        var failed = SceneRecordData(number: 1, title: "")
+        failed.steps = [DSLStepRecord(index: 1, section: "action", description: "tap \"#a\"", status: .failed("x"), file: "", line: 0)]
+        var skipped = SceneRecordData(number: 2, title: "")
+        skipped.skippedBodyHasJapanese = true
+        record.scenes = [failed, skipped]
+        XCTAssertEqual(ReportLanguage.of(record), .japanese)
+        record.scenes[1].skippedBodyHasJapanese = false
+        XCTAssertEqual(ReportLanguage.of(record), .english)
+    }
+
     // MARK: - scene 見出しの印
 
     /// 打ち切りで本体を飛ばした scene は ✅ にしない(実行していない scene が成功に見える)
@@ -718,5 +748,70 @@ extension ScenarioReportWriterTests {
         XCTAssertEqual(ScenarioReportWriter.line(for: failed, language: .english), "- tap ❌\n  - boom\n  - ⚠️ n\\*\n")
         let folded = DSLStepRecord(index: 3, section: "action", description: "x", continuesLine: true, note: "n", status: .passed, file: "", line: 0)
         XCTAssertEqual(ScenarioReportWriter.line(for: folded, language: .english), "")
+    }
+}
+
+/// 打ち切りの回(飛ばした scene の本体)の言語は、最後まで回った回(`ReportLanguage.of` = ステップのコメントとラベル)と同じ材料で決める
+final class SkippedBodyLanguageMaterialTests: XCTestCase {
+    private func languageAfterAbort(source: String) throws -> ReportLanguage {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ft-skipped-lang-\(UUID().uuidString).swift")
+        try source.write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let core = FTDriveCore(driver: NoDeviceDriver(), platform: "ios", app: "com.example.app",
+                               scenarioID: "T.S0010", scenarioTitle: "t",
+                               delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: false,
+                               fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                   .appendingPathComponent("ft-skipped-lang-\(UUID().uuidString).json"),
+                               emit: { _ in })
+        core.sharedDescribeCommands = [FTDescribeCommands(file: url.path, byLine: [:], functionSpans: [1: 6])]
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+        scenario {
+            scene(1, "first") {
+                action {
+                    core.recordStep(description: "tap", status: .passed, file: url.path, line: 4, command: "tap")
+                    core.scenarioCallSite = (url.path, 2)  // scenario { } はこのテストのファイルから呼ぶ = 材料の範囲を一時ファイルのシナリオの関数へ向ける
+                    core.scenarioAborted = true
+                }
+            }
+            scene(2, "second") { }
+        }
+        return ReportLanguage.of(core.finalRecord)
+    }
+
+    /// scene の題だけが日本語のシナリオは英語(最後まで回った回も英語)
+    func testASceneTitleAloneDoesNotMakeAnAbortedRunJapanese() throws {
+        let source = "func s() {\n    scene(1, \"日本語の題\") {\n        action {\n            tap(\"OK\")\n        }\n    }\n}\n"
+        XCTAssertEqual(try languageAfterAbort(source: source), .english)
+    }
+
+    /// 範囲は `scenario { }` を呼んだ関数(@Test の関数)。最後のステップが別の関数(手順・beforeEach)にあっても、シナリオの本体のラベルを見る
+    func testTheMaterialIsTheScenarioFunctionNotTheFunctionOfTheLastStep() throws {
+        let source = "func helper() {\n    tap(\"OK\")\n}\nfunc s() {\n    scenario {\n        tap(\"設定\")\n    }\n}\n"
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ft-skipped-lang-\(UUID().uuidString).swift")
+        try source.write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let core = FTDriveCore(driver: NoDeviceDriver(), platform: "ios", app: "com.example.app",
+                               scenarioID: "T.S0010", scenarioTitle: "t",
+                               delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: false,
+                               fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                   .appendingPathComponent("ft-skipped-lang-\(UUID().uuidString).json"),
+                               emit: { _ in })
+        core.sharedDescribeCommands = [FTDescribeCommands(file: url.path, byLine: [:], functionSpans: [1: 3, 4: 8])]
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+        scenario { scene(1, "first") { action {
+            core.recordStep(description: "tap", status: .passed, file: url.path, line: 2, command: "tap")  // 最後のステップは手順の中
+        } } }
+        core.scenarioCallSite = nil
+        XCTAssertFalse(core.scenarioSourceHasJapanese(), "呼んだ位置が無ければ最後のステップの関数(手順)を見る")
+        core.scenarioCallSite = (url.path, 5)
+        XCTAssertTrue(core.scenarioSourceHasJapanese(), "シナリオの関数のラベルを見る")
+    }
+
+    /// 陽性対照: DSL 呼び出しの文字列引数(ラベル)が日本語なら日本語
+    func testAJapaneseLabelInTheSkippedBodyMakesItJapanese() throws {
+        let source = "func s() {\n    scene(1, \"title\") {\n        action {\n            tap(\"設定\")\n        }\n    }\n}\n"
+        XCTAssertEqual(try languageAfterAbort(source: source), .japanese)
     }
 }

@@ -24,6 +24,20 @@ final class HorizontalShelfHintTests: XCTestCase {
         ], truncatedCount: 0)
     }
 
+    /// scroll: を持たない setSliderValue / setPickerValue の見つからない失敗は、対処の行で scrollTo() と withScrollDown { } を言う
+    func testSliderAndPickerOutsideABlockPointAtScrollTo() {
+        var snap = tree(overflow: false)
+        snap.elements.append(el(9, "button", FTRect(x: 16, y: 750, width: 150, height: 200), id: "row_below", depth: 1))  // 縦の一覧の下の縁をまたぐ行 = 送れる中身がある
+        for action in ["setSliderValue", "setPickerValue"] {
+            let hint = StepExecutor.scrollOffHint(FlowStep(action: action), in: snap)
+            let lines = hint.components(separatedBy: "\n")
+            XCTAssertEqual(lines[0], "", hint)
+            XCTAssertGreaterThanOrEqual(lines.count, 2, "\(action): 対処の行が無い: \(hint)")
+            guard lines.count >= 2 else { continue }
+            XCTAssertTrue(lines[1].contains("this command has no scroll: argument — bring it on screen first with scrollTo() (or wrap it in withScrollDown { })"), hint)
+        }
+    }
+
     func testShelfWhoseContentRunsPastTheEdgeIsNamed() {
         let hint = StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: tree(overflow: true))
         XCTAssertTrue(hint.contains("withScrollRight(scrollFrame: <that shelf>)"), hint)

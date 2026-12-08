@@ -303,7 +303,7 @@ A physical device connected to a runner machine works with the same steps. **Do 
 | Adding photos and videos (`addMedia`) | Not possible. Run on a Simulator, or put the file on the device by hand | Works |
 | Clearing app data (`clearAppData`) | Done by reinstalling the app. Granted permissions are cleared too. Needs `appPathPhysical` | Works |
 | Recording | A flip-book of screens taken around each operation (about 50 ms per capture) | Records normally |
-| Mode | inapp-boost mode works when the app is development-signed (built and installed from Xcode). fleetest signs the injected bridge with the app's own certificate. An app that cannot use them (TestFlight / App Store builds) runs in xcuitest mode, and the `⚠️ … ran in xcuitest mode instead of inapp-boost mode — <reason>` line at the end of the run says so | — |
+| Mode | inapp-boost mode needs the device connected over USB (a device on Wi-Fi only is refused before the run starts: `needs a USB connection`; connect a cable or use a profile in xcuitest mode). It works when the app is development-signed (built and installed from Xcode). fleetest signs the injected bridge with the app's own certificate. An app that cannot use them (TestFlight / App Store builds) runs in xcuitest mode, and the `⚠️ … ran in xcuitest mode instead of inapp-boost mode — <reason>` line at the end of the run says so | — |
 | Device settings | Set Auto-Lock to Never | Set the screen lock to None. Settings fleetest changes stay |
 | System alerts with no button to press | Can remain (it cannot restart SpringBoard as on a Simulator) | — |
 | Reading elements inside Safari | Turn on Settings → Safari → Advanced → Web Inspector on the device | — |
@@ -325,6 +325,7 @@ A physical device connected to a runner machine works with the same steps. **Do 
 | `The executable contains an invalid signature` | A Simulator build is being installed. Put a device build in `appPathPhysical` |
 | `is not visible to adb` | Check the Android USB connection and the USB debugging approval. `adb devices` must show `device` |
 | `could not unlock the lock screen` | Set the Android screen lock to None |
+| `the in-app bridge (inapp-boost, port <port>) on a physical device needs a USB connection` | The device is connected over Wi-Fi only. Connect it with a USB cable, or use a run profile in xcuitest mode |
 | `Connection to the driver was refused` (iPhone) | A drop midway, which happens more often over Wi-Fi (LAN). Install `brew install libimobiledevice` to use USB, and stop the bridge with `fleetest bridge down --port <port>`, then run again (the run restarts it) |
 
 ### Link

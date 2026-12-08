@@ -320,7 +320,13 @@ extension FTDriveCore {
                                    redact: (String) -> String)
         -> (outerGroup: String?, ownComment: String?, comment: String?, continuesLine: Bool, depth: Int) {
         let outerGroup = groupStack.first.map(redact)
-        let skippedOnItsOwn = status.eventStatus.status == "skipped" && !scenarioAborted
+        // まとまり(周・procedure)の中の不成立の ifCanSelect は分岐の結果であって自分の理由のスキップではない = 畳む
+        let unmetBranchStatus: Bool = {
+            if command == "ifCanSelect", case .skipped(let reason) = status { return reason == StepLogLayout.unmetBranchReason }
+            return false
+        }()
+        let unmetBranchInGroup = outerGroup != nil && note == nil && unmetBranchStatus
+        let skippedOnItsOwn = status.eventStatus.status == "skipped" && !scenarioAborted && !unmetBranchInGroup
         let failed = !["passed", "skipped"].contains(status.eventStatus.status)  // 畳まない結果(失敗・代替で解決・自己修復・判定不能)
         let aborts: Bool = { if case .failed = status { return true }; return false }()
         let noted = note != nil && status.eventStatus.status == "passed"
@@ -365,7 +371,9 @@ extension FTDriveCore {
             // 失敗は中のステップの行に出る = 外の範囲はその場で出したことにする(後の表示の行のスキップで「走らなかった」と出し直さない)
             if aborts { failRangesAtGroupCall(redact: redact) }
             // 周回の中の自分の理由のスキップは、周の名前に畳まずコマンドの形で出す(周全体が飛んだように読める)
-            if skippedOnItsOwn, _stepDisplay.groupIsProcedure.contains(true) == false { comment = nil }
+            // procedure の中の注記つきの不成立の ifCanSelect(`unmetBranchInGroup` に入らない = 自分の理由のスキップ)も同じ: 名前を付けて
+            // 先に出すと、締めの名前の行と2回出る
+            if skippedOnItsOwn, _stepDisplay.groupIsProcedure.contains(true) == false || (unmetBranchStatus && note != nil) { comment = nil }
         } else {
             continuesLine = _lineContinuation.next(
                 lineKey: dynamicKey ?? (comment == nil ? nil : "\(stepFile):\(line)"), command: command,

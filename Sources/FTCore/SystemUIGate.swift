@@ -114,6 +114,12 @@ public enum SystemUIGate {
         return describeUnregistered(probe).map { "a system alert (\($0))" } ?? "a system alert"
     }
 
+    /// 要素が前面のアラートのボタンか(照会が申告したボタンのラベルと一致する button)
+    public static func isButtonOnAlert(_ element: ElementInfo, probe: SystemAlertProbeResponse?) -> Bool {
+        guard isCovered(probe), element.type == "button", let label = element.label, !label.isEmpty else { return false }
+        return probe?.buttons.contains(label) == true
+    }
+
     /// tapAppIcon が「アイコンが見つからない」と言う代わりに言う文。アラートが出ている間、SpringBoard の木には
     /// アラートの中の要素しか載らずアイコンが1つも無い(実測 iOS 27.2・権限アラート)
     public static func appIconBlockedMessage(iconName: String, alertPhrase: String) -> String {
@@ -137,11 +143,16 @@ public enum SystemUIGate {
     /// 登録が無いのに前面に出ていたときの助言(操作を止めない側の文言。失敗文言にも足す)。
     /// `title`/`currentAppDisplayName` は 「前の run の残りかも」判断材料(`mayBeLeftover`)——
     /// 両方揃わなければ何も足さない
+    /// `inAppBridge`: 主ドライバが in-app ブリッジ(inapp-boost モード)か。xcuitest モードの主ドライバは OS のイベント経路を通るので
+    /// 「in-app ブリッジが背面に届く」は事実でなく、言わない(渡し忘れをコンパイルで止める = 既定値なし)
     public static func unregisteredAdvice(_ described: String?, title: String? = nil,
-                                          currentAppDisplayName: String? = nil) -> String {
+                                          currentAppDisplayName: String? = nil,
+                                          inAppBridge: Bool) -> String {
         let what = described.map { "a system alert (\($0))" } ?? "a system alert"
         var message = "\(what) is in front of the app and no iosAlertHandler is registered for it"
-            + " — the in-app bridge still reaches the app behind it, but a person could not"
+        if inAppBridge {
+            message += " — the in-app bridge still reaches the app behind it, but a person could not"
+        }
         if mayBeLeftover(title: title, currentAppDisplayName: currentAppDisplayName) {
             message += ". Its title does not name the current app, so it may be left over from"
                 + " a previous scenario or run — it will not go away just because the requesting"

@@ -513,6 +513,7 @@ public final class AppAttachDriver: AppDriver {
     public func systemUITree() async -> Probe<SnapshotResponse> { await client.systemUITree() }
     public func systemUICovering() async -> Probe<SystemUICoveringResponse> { await client.systemUICovering() }
     public var lastActionNote: String? { client.lastActionNote }
+    public var lastBackCrossedTappables: Bool { client.lastBackCrossedTappables }
     public var reachedEdgeOnLastSwipe: Bool? { client.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { client.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { client.lastTapDelivery }

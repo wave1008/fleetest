@@ -147,6 +147,7 @@ final class ResidualSystemAlertClearingTests: XCTestCase {
                                                                deniesPermission: true)
         XCTAssertTrue(denied.contains("now denied"), denied)
         XCTAssertTrue(denied.contains("clearAppData()"), denied)
+        XCTAssertTrue(denied.contains("only if the scenario's app raised it"), "持ち主が分からないので、シナリオのアプリの権限だと断定しない: \(denied)")
         let harmless = ResidualSystemAlertClearing.pressedMessage(label: "L", alert: "A", button: "キャンセル",
                                                                  deniesPermission: false)
         XCTAssertFalse(harmless.contains("denied"), harmless)

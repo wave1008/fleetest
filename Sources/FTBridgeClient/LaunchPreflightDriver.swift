@@ -71,6 +71,7 @@ public final class LaunchPreflightDriver: AppDriver {
     public func systemUITree() async -> Probe<SnapshotResponse> { await base.systemUITree() }
     public func systemUICovering() async -> Probe<SystemUICoveringResponse> { await base.systemUICovering() }
     public var lastActionNote: String? { base.lastActionNote }
+    public var lastBackCrossedTappables: Bool { base.lastBackCrossedTappables }
     public var reachedEdgeOnLastSwipe: Bool? { base.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { base.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { base.lastTapDelivery }

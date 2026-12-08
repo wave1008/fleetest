@@ -2,7 +2,7 @@
 // MCP の ft_tap の座標で押したステップに、前のステップの事実が付いた)。本物の HTTP の偽サーバーで「ref → 座標」の順に撃つ
 
 import XCTest
-import FTCore
+@testable import FTCore
 @testable import FTBridgeClient
 
 final class BridgeClientCoordinateTapNoteTests: XCTestCase {
@@ -43,5 +43,34 @@ final class BridgeClientCoordinateTapNoteTests: XCTestCase {
         try await client.back()
         XCTAssertEqual(stub.paths.filter { $0.hasPrefix("POST /drag") }.count, 1, "\(stub.paths)")
         XCTAssertEqual(client.lastActionNote, "tree note")
+    }
+    private func snapshotBody(elements: [ElementInfo]) throws -> String {
+        let json = String(decoding: try JSONEncoder().encode(elements), as: UTF8.self)
+        return #"{"ok":true,"screen":{"x":0,"y":0,"width":400,"height":800},"elements":"# + json + #","truncatedCount":0,"safeAreaTop":{"measured":false}}"#
+    }
+
+    /// 道筋に空きが無い back() は真ん中(y=400)で撃ち、旗を立てる。次の操作の始まりで旗が消える
+    func testBackWithNoFreeLaneFiresInTheMiddleAndRaisesTheFlag() async throws {
+        let wall = ElementInfo(ref: 1, type: "button", identifier: nil, label: "row", value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 0, y: 150, width: 400, height: 500), depth: 1)
+        let stub = try RecordingStubServer(body: try snapshotBody(elements: [wall]))
+        defer { stub.stop() }
+        let client = BridgeClient(port: stub.port, interactionTimeout: 5, sessionTimeout: 5)
+        try await client.back()
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 1, "\(stub.paths)")
+        XCTAssertTrue(client.lastBackCrossedTappables)
+        XCTAssertTrue(try XCTUnwrap(stub.body(for: "POST /drag")).contains("\"fromY\":400"), stub.body(for: "POST /drag") ?? "")
+        try await client.hideKeyboard()
+        XCTAssertFalse(client.lastBackCrossedTappables, "beginAction で消える")
+    }
+
+    /// 空きがあれば旗は立たない(陰性対照)
+    func testBackWithAFreeLaneDoesNotRaiseTheFlag() async throws {
+        let stub = try RecordingStubServer(body: try snapshotBody(elements: []))
+        defer { stub.stop() }
+        let client = BridgeClient(port: stub.port, interactionTimeout: 5, sessionTimeout: 5)
+        try await client.back()
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 1)
+        XCTAssertFalse(client.lastBackCrossedTappables)
     }
 }

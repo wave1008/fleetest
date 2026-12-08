@@ -47,14 +47,49 @@ final class ClearFocusRefusalWordingTests: XCTestCase {
         XCTAssertEqual(body, "something else")
     }
 
+    /// type が「欄がキーボードの下に数 pt しか出ていない」形で受けるランナーの 422 は、ref を渡す案内でなく DSL で従える対処を次の行に言う
+    func testFocusDidNotMoveRefusalDropsTheRefAdviceAndSplitsTheRemedy() {
+        let body = "keyboard focus did not move when the target was tapped — it is still on the field that had it before,"
+            + " so type would act on that field instead. The ref is probably not a text input: pass the ref of the input element itself"
+        let error = StepExecutor.clearFocusRefusalInDSLTerms(DriverError.badResponse(status: 422, body: body),
+                                                            step: step, element: element("textField"))
+        guard case DriverError.badResponse(422, let reworded) = error else { return XCTFail("\(error)") }
+        XCTAssertFalse(reworded.contains("pass the ref"), reworded)
+        XCTAssertFalse(reworded.contains("probably not a text input"), reworded)
+        let split = FailureTextLayout.splitRemedy(reworded)
+        XCTAssertTrue(split.fact.contains("txt_echo_single") && split.fact.contains("keyboard focus did not move"), split.fact)
+        XCTAssertFalse(split.fact.contains("hideKeyboard"), "対処は1行目に混ぜない: \(split.fact)")
+        XCTAssertTrue(split.remedyLines.contains("hideKeyboard()"), reworded)
+    }
+
     /// ランナーの文言の先頭と同期(片方だけ変えると黙って直さなくなる)
     func testPrefixMatchesTheRunner() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"),
                                 encoding: .utf8)
         XCTAssertTrue(source.contains("\"" + StepExecutor.runnerFocusRefusalPrefix + " within\""), "ランナーの 422 の文言が変わった")
+        XCTAssertTrue(source.contains("BridgeError(422, \"" + StepExecutor.runnerFocusDidNotMovePrefix), "ランナーの焦点が動かない 422 の文言が変わった")
         XCTAssertTrue(source.contains("BridgeError(422, \"" + StepExecutor.runnerNoFocusPrefix), "ランナーの焦点無しの 422 の文言が変わった")
         // 消え残りの 422(StepExecutor+ClearResidual の recoveredEmptyRefusal が先頭で見分ける)
         XCTAssertTrue(source.contains("BridgeError(422, \"" + StepExecutor.runnerEmptyRefusalPrefix + "\""), "ランナーの消え残りの 422 の文言が変わった")
+    }
+
+    /// staticText の対象: 1行目は事実だけ(二重の句点が無い)・対処は次の1行だけ(DR-283)
+    func testStaticTextTargetKeepsTheFactLineFreeOfTheRemedy() {
+        let didNotMove = "keyboard focus did not move when the target was tapped — it is still on the field that had it before,"
+            + " so type would act on that field instead. The ref is probably not a text input: pass the ref of the input element itself"
+        let noFocus = "nothing has keyboard focus, so there is no field to clear. If you passed a ref, it is probably not the input"
+            + " element itself — tapping a container does not move focus. Tap the field and try again"
+        for runner in [runnerBody, didNotMove, noFocus] {
+            let error = StepExecutor.clearFocusRefusalInDSLTerms(DriverError.badResponse(status: 422, body: runner),
+                                                                step: step, element: element("staticText"))
+            guard case DriverError.badResponse(422, let reworded) = error else { return XCTFail("\(error)") }
+            XCTAssertFalse(reworded.contains(".."), reworded)
+            let split = FailureTextLayout.splitRemedy(reworded)
+            XCTAssertTrue(split.fact.contains("staticText"), split.fact)
+            XCTAssertFalse(split.fact.lowercased().contains("point the selector"), "対処は1行目に混ぜない: \(split.fact)")
+            XCTAssertEqual(reworded.components(separatedBy: "\n").count, 2, reworded)
+            XCTAssertEqual(reworded.lowercased().components(separatedBy: "point the selector").count - 1, 1, reworded)
+        }
     }
 }

@@ -17,7 +17,7 @@
       "project": "E2E-iOS", "file": "95_可視性の幾何.swift", "profile": "ios-fpc", "os": "ios",
       "class": "可視性の幾何",
       "guards": "requireVisible の幾何の段(木に居るが中心が画面外なら不可視)。FM は使わない",
-      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "exist", "failureKind": "assertion",
                    "detailContains": ["text visibility check failed (offscreen)"] },

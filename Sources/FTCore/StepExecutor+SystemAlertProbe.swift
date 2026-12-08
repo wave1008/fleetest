@@ -47,7 +47,8 @@ extension StepExecutor {
         }
         let advice = SystemUIGate.unregisteredAdvice(SystemUIGate.describeUnregistered(probe),
                                                       title: probe.title,
-                                                      currentAppDisplayName: expectedAppDisplayName)
+                                                      currentAppDisplayName: expectedAppDisplayName,
+                                                      inAppBridge: primaryCaptureOmitsSystemUI)
         return .failed(FailureTextLayout.appending(" — " + advice, to: message))
     }
     /// SpringBoard への1問(`GET /systemalert`)の**唯一の口**。**失敗は「アラート無し」ではない** ——
@@ -72,5 +73,22 @@ extension StepExecutor {
         "the check for a system alert in front of the app failed (\(reason)), so an alert could"
             + " not be ruled out as the cause"
             + FailureTextLayout.remedyLine("Check the bridge (token / LAN) before reading this as a scenario failure")
+    }
+
+    /// 登録の無いアラートが前面にあれば助言を立てる(`systemAlertAdvisoryThisStep`)。
+    /// ステップ自身がアラートの中の要素(ボタン)を操作するなら、登録が無いのは正しい(シナリオが押して閉じる)ので注記しない
+    /// (判定は waitOutSystemUI の① = SpringBoard の木でロケータが解決できるか)
+    func adviseUnregisteredSystemAlert(step: FlowStep, phase: inout PhaseAccumulator) async {
+        guard let probe = await unregisteredSystemAlert(phase: &phase) else { return }
+        if let fb = fallbackDriver, step.locator != nil,
+           let alertTree = try? await fb.snapshot(),
+           LocatorResolver.resolveDetailed(step: step, in: alertTree) != nil {
+            noteCodesThisStep.remove(.systemAlertPresent)
+        } else {
+            systemAlertAdvisoryThisStep = SystemUIGate.unregisteredAdvice(
+                SystemUIGate.describeUnregistered(probe), title: probe.title,
+                currentAppDisplayName: expectedAppDisplayName,
+                inAppBridge: primaryCaptureOmitsSystemUI)
+        }
     }
 }

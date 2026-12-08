@@ -507,4 +507,112 @@ final class SliderValueTests: XCTestCase {
         XCTAssertTrue(StepExecutor.ambiguousSliderNaming(containerIdentifier: nil, candidates: candidates)
             .contains("none can be named by a selector"))
     }
+
+    // MARK: - 範囲スライダーの断り
+
+    /// ①View の RangeSlider: 外側が slider 型でも値・範囲が無く中につまみが2つなら曖昧さの断りにする
+    func testValuelessOuterSliderHoldingTwoThumbsIsAmbiguous() {
+        let outer = el(1, "slider", id: "range_slider", depth: 1)
+        let low = el(2, "slider", label: "Range start, 20", value: "20", x: 60, width: 24, depth: 2)
+        let high = el(3, "slider", label: "Range end, 80", value: "80", x: 300, width: 24, depth: 2)
+        guard case .ambiguous(let count, _, _) = SliderTarget.resolve(outer, in: [outer, low, high]) else {
+            return XCTFail("外側が slider 型だと子を数えずに対象にしていた")
+        }
+        XCTAssertEqual(count, 2)
+    }
+
+    /// 反例: 値か範囲を持つ slider は、中に別の slider が重なって見えても対象のまま
+    func testOuterSliderWithAValueOrRangeIsTheTarget() {
+        let withValue = el(1, "slider", id: "s", value: "50")
+        let other = el(2, "slider", value: "20", x: 60, width: 24)
+        let third = el(3, "slider", value: "80", x: 300, width: 24)
+        guard case .target(let a) = SliderTarget.resolve(withValue, in: [withValue, other, third]) else { return XCTFail() }
+        XCTAssertEqual(a.ref, 1)
+        var withRange = el(4, "slider", id: "r")
+        withRange.range = "0-100"
+        guard case .target(let b) = SliderTarget.resolve(withRange, in: [withRange, other, third]) else { return XCTFail() }
+        XCTAssertEqual(b.ref, 4)
+        let lone = el(5, "slider", id: "lone")
+        guard case .target(let c) = SliderTarget.resolve(lone, in: [lone]) else { return XCTFail() }
+        XCTAssertEqual(c.ref, 5)
+    }
+
+    /// ②RN の Android: つまみは入れ物の兄弟でラベルが無い。候補自身の id で名指す
+    func testSiblingThumbsWithOwnIdsAreNamedById() {
+        let container = el(1, "other", id: "range_slider", depth: 1)
+        let low = el(2, "slider", id: "range_slider_min", value: "20", x: 60, width: 24, depth: 1)
+        let high = el(3, "slider", id: "range_slider_max", value: "80", x: 300, width: 24, depth: 1)
+        guard case .ambiguous(_, let sliders, let areDescendants) = SliderTarget.resolve(container, in: [container, low, high]) else {
+            return XCTFail("断らなかった")
+        }
+        let candidates = SliderTarget.candidates(of: sliders, areDescendants: areDescendants)
+        XCTAssertEqual(StepExecutor.ambiguousSliderNaming(containerIdentifier: "range_slider", candidates: candidates),
+                       ": #range_slider_min (now 20), #range_slider_max (now 80)")
+    }
+
+    // MARK: - `/sliderSet` の置いた値が保たれたかの読み直し
+
+    func testRereadHeldFailureFlagsAValueTheAppWroteBack() async throws {
+        let log = CallLog()
+        let frame = FTRect(x: 16, y: 473, width: 370, height: 44)
+        let driver = FakeAppDriver(name: "d", log: log, snapshotElements: [heldTree("29")])
+        let text = try await SliderTapPosition.rereadHeldFailure(
+            driver: driver, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: frame, identifier: "s", wanted: 30)
+        let failure = try XCTUnwrap(text)
+        XCTAssertTrue(failure.contains("right after the set") && failure.contains("\"29\""), failure)
+        XCTAssertTrue(driver.coordinateTaps.isEmpty, "読み直すだけで撃たない")
+    }
+
+    func testRereadHeldFailureIsNilWhenHeldOrWhenTheSliderCannotBeIdentified() async throws {
+        let log = CallLog()
+        let frame = FTRect(x: 16, y: 473, width: 370, height: 44)
+        let held = FakeAppDriver(name: "d", log: log, snapshotElements: [heldTree("30")])
+        let ok = try await SliderTapPosition.rereadHeldFailure(
+            driver: held, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: frame, identifier: "s", wanted: 30)
+        XCTAssertNil(ok)
+        // id が無く、置いたスライダー自身の枠でも1つに決まらない(つまみが重なる)なら確かめられない = 断らない
+        let twin = [el(2, "slider", value: "20", x: 60, width: 24), el(3, "slider", value: "80", x: 60, width: 24)]
+        let ambiguous = FakeAppDriver(name: "d", log: log, snapshotElements: [twin])
+        let none = try await SliderTapPosition.rereadHeldFailure(
+            driver: ambiguous, reported: SliderValueOutcome(value: "30", steps: 1), frame: twin[0].frame, area: frame,
+            identifier: nil, wanted: 30)
+        XCTAssertNil(none)
+    }
+
+    /// id がある側でも、落ち着いた後の木にそのスライダーが無い(1つに決められない)なら断らない
+    func testRereadHeldFailureIsNilWhenTheIdentifiedSliderIsGoneFromTheTree() async throws {
+        let log = CallLog()
+        let frame = FTRect(x: 16, y: 473, width: 370, height: 44)
+        let gone = FakeAppDriver(name: "d", log: log, snapshotElements: [[el(9, "button", id: "other")]])
+        let text = try await SliderTapPosition.rereadHeldFailure(
+            driver: gone, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: frame, identifier: "s", wanted: 30)
+        XCTAssertNil(text)
+    }
+
+    /// id がある側は入れ物の枠でなく渡された area で探す: id の要素が木に無くても、area の中に slider が1つならそれを読む(frame の外でも)
+    func testRereadHeldFailureWithAnIdentifierSearchesTheWiderAreaNotTheFrame() async throws {
+        let log = CallLog()
+        let frame = FTRect(x: 16, y: 473, width: 370, height: 44)
+        let area = FTRect(x: 0, y: 0, width: 400, height: 800)
+        let outside = el(7, "slider", value: "29", x: 0, width: 400)  // 中心 y=124 = frame の外・area の中
+        let driver = FakeAppDriver(name: "d", log: log, snapshotElements: [[outside], [outside]])
+        let text = try await SliderTapPosition.rereadHeldFailure(
+            driver: driver, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: area, identifier: "s", wanted: 30)
+        let failure = try XCTUnwrap(text)
+        XCTAssertTrue(failure.contains("\"29\""), failure)
+    }
+
+    /// 値が動き続けるスライダー(2回の読みが違う)は離れた理由が分からないので「保たれなかった」と言わない。落ち着いて同じ値なら言う
+    func testRereadHeldFailureIsNilWhenTheValueKeepsMoving() async throws {
+        let log = CallLog()
+        let frame = FTRect(x: 16, y: 473, width: 370, height: 44)
+        let moving = FakeAppDriver(name: "d", log: log, snapshotElements: [heldTree("41"), heldTree("42")])
+        let text = try await SliderTapPosition.rereadHeldFailure(
+            driver: moving, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: frame, identifier: "s", wanted: 30)
+        XCTAssertNil(text)
+        let settled = FakeAppDriver(name: "d", log: log, snapshotElements: [heldTree("29"), heldTree("29")])
+        let held = try await SliderTapPosition.rereadHeldFailure(
+            driver: settled, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: frame, identifier: "s", wanted: 30)
+        XCTAssertNotNil(held)
+    }
 }

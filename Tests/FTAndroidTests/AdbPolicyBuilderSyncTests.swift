@@ -28,6 +28,7 @@ final class AdbPolicyBuilderSyncTests: XCTestCase {
     func testBuildersProduceShapesThePolicyAllows() throws {
         assertAllowed(try AndroidDriver.amStartArgs(url: "fte2e://screen/detail?x=1&y=2", package: nil))
         assertAllowed(try AndroidDriver.amStartArgs(url: "https://example.com/a b", package: "com.ftester.e2e"))
+        assertAllowed(try AndroidDriver.resolveURLArgs(url: "fte2e://screen/detail?x=1&y=2", package: "com.ftester.e2e"))
         assertAllowed(try XCTUnwrap(AndroidWebViewDOM.probeCommand(packageID: "com.ftester.e2e")))
         assertAllowed(try XCTUnwrap(WebViewDOMFallback.probeCommand(packageID: "com.ftester.e2e")))
         assertAllowed(["shell", AndroidPhysicalDevice.screenCheckCommand])

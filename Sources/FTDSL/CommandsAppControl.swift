@@ -252,8 +252,8 @@ public func removeApp(_ appID: String? = nil,
 /// (起動の手が無い)のとき、無いのは消したからで、入れ直す手順を言う。他のアプリのアイコン・removeApp 以外で止めたときは空
 func appIconRemovedByScenarioNote(iconName: String, appDisplayName: String?, stoppedCommand: String?) -> String {
     guard stoppedCommand == "removeApp", iconName == appDisplayName else { return "" }
-    return ". This scenario removed the app with removeApp(), so its icon is gone. "
-        + StoppedAppAdvice.startAgain(afterStopping: stoppedCommand)
+    return ". This scenario removed the app with removeApp(), so its icon is gone"
+        + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: stoppedCommand))
 }
 
 /// appIs のポーリング(PollBackoff の再利用はコピペ禁止の契約。
@@ -372,6 +372,9 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         let before = await observe()
         // performCustom は FlowStep を通らないので、ドライバへ届く TaskLocal はここで入れる(`settle:` は tap を参照)
         try await SettleOverride.$skip.withValue(!settle) { try await driver.back() }
+        // 左端のドラッグの道筋に空きが無く、押せる要素を横切る高さで撃った(BridgeClient.back)。他の注記の判定の前に決める
+        let crossed = driver.lastBackCrossedTappables
+        if crossed { observedNote = .backCrossedTappables }
         // このステップの記録で stepCounter が +1 される。次のステップの本体が見る値で控える
         executor.backFiredAtStepCount = core.stepCounter + 1
         // back はアプリを抜けうる(Android の最初の画面 = ランチャーへ出る。24周目 amax F2)。**門の後に立てる**: hook で先に立てると
@@ -387,7 +390,9 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
            BackEffect.startedOutsideTheApp(beforeOwner: before.sessionBundleID, expected: expectedOwners) {
             return
         }
-        if core.platform == "android",
+        if crossed {
+            observedNote = .backCrossedTappables
+        } else if core.platform == "android",
            BackEffect.leftTheApp(afterOwner: after.sessionBundleID,
                                  expected: expectedOwners) {
             observedNote = .backLeftApp
@@ -397,6 +402,8 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
             observedNote = .backIneffective
         } else if core.platform != "android", BackEffect.stayedOnSameScreen(before: before, after: after) {
             observedNote = .backStayedOnScreen
+        } else if core.platform != "android", BackEffect.closedLayerOnly(before: before, after: after) {
+            observedNote = .backClosedLayer
         }
     }
 }
@@ -903,7 +910,7 @@ private func rejectsOutOfRangeSeconds(_ core: FTDriveCore, _ values: KeyValuePai
     }
     core.recordStep(description: description, status: .failed(reason), file: "\(file)", line: Int(line),
                     command: command, failureKind: .argumentRejected)
-    core.handleFailure(stepDescription: description, reason: reason)
+    core.handleFailure(stepDescription: description, reason: reason, failureKind: .argumentRejected)
     return true
 }
 
@@ -924,10 +931,11 @@ private func recordUnread(_ core: FTDriveCore, _ outcome: FTDriveCore.CanSelectO
                           selector: FTSelector, file: StaticString, line: UInt) -> Bool {
     guard let unread = outcome.unread else { return false }
     let description = "\(command) \"\(selector.text)\""
-    let reason = "could not read the screen to evaluate the condition: \(unread.reason)"
+    // 空の木などの「判定できない」は画面を読めたうえでの判断 = 読めなかったとは言わない
+    let reason = unread.isDecision ? unread.reason : "could not read the screen to evaluate the condition: \(unread.reason)"
     core.recordStep(description: description, status: .failed(reason),
                     file: "\(file)", line: Int(line), command: command, failureKind: unread.kind)
-    core.handleFailure(stepDescription: description, reason: reason)
+    core.handleFailure(stepDescription: description, reason: reason, failureKind: unread.kind)
     return true
 }
 
@@ -950,7 +958,7 @@ private func ifCanSelectImpl(_ selector: FTSelector, waitSeconds: Double,
         let reason = "invalid selector syntax: \(error)"
         core.recordStep(description: "ifCanSelect \"\(selector.text)\"", status: .failed(reason),
                         file: "\(file)", line: Int(line), command: "ifCanSelect", failureKind: .selectorSyntax)
-        core.handleFailure(stepDescription: "ifCanSelect \"\(selector.text)\"", reason: reason)
+        core.handleFailure(stepDescription: "ifCanSelect \"\(selector.text)\"", reason: reason, failureKind: .selectorSyntax)
         return FTBranch(taken: false)
     }
     let outcome = core.canSelect(selector, waitSeconds: waitSeconds)
@@ -967,11 +975,12 @@ private func ifCanSelectImpl(_ selector: FTSelector, waitSeconds: Double,
     core.recordStep(description: description,
                     status: found ? .passed : .skipped(StepLogLayout.unmetBranchReason),
                     file: "\(file)", line: Int(line),
-                    notes: outcome.dismissed == nil ? [] : [.interruptionDismissed],
-                    command: "ifCanSelect", shownNote: canSelectNote([interruptNote(outcome), stoppedNote(outcome)]),
+                    notes: (outcome.dismissed == nil ? [] : [.interruptionDismissed]) + (outcome.behindModal.map { [$0] } ?? []),
+                    command: "ifCanSelect",
+                    shownNote: canSelectNote([interruptNote(outcome), stoppedNote(outcome), outcome.behindModal?.text]),
                     branchTaken: found)
-    // シナリオが止めたアプリの不成立は「セレクタが古い」根拠にならない(修正の提案の集計に数えない)
-    if found || !outcome.stoppedByScenario { core.noteBranchOutcome(selector: selector.text, met: found) }
+    // シナリオが止めたアプリ・層の裏で読んだ不成立は「セレクタが古い」根拠にならない(修正の提案の集計に数えない)
+    if outcome.countsForStaleSelectorTally { core.noteBranchOutcome(selector: selector.text, met: found) }
     if found { body() } else { core.noteUnexecutedBlock() }
     return FTBranch(taken: found, enumeratesBothBranches: core.isDryRun)
 }
@@ -1135,12 +1144,14 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
                         status: .failed(reason), file: "\(file)", line: Int(line),
                         command: "repeatWhileCanSelect", failureKind: .selectorSyntax)
         core.handleFailure(stepDescription: "repeatWhileCanSelect \"\(selector.text)\"",
-                           reason: reason)
+                           reason: reason, failureKind: .selectorSyntax)
         return
     }
     let label = title ?? "repeat \"\(selector.text)\""
     var iterations = 0
     var dismissedInterruption: FTDriveCore.CanSelectOutcome = .init(found: false, dismissed: nil)
+    // 周回を終わらせた「見つからない」の読みがモーダルの陰だったか(ifCanSelect と同じ `absence-behind-modal`。最後の読みだけ = 周ごとには増やさない)
+    var behindModal: StepNote?
     while iterations < maxLoopCount {
         let outcome = core.canSelect(selector, waitSeconds: waitSeconds)
         if recordUnread(core, outcome, command: "repeatWhileCanSelect", selector: selector, file: file, line: line) {
@@ -1148,6 +1159,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
         }
         // 閉じた事実は**最後に閉じた周回のもの**を残す(周回ごとに記録を増やさない)
         if outcome.dismissed != nil { dismissedInterruption = outcome }
+        behindModal = outcome.behindModal
         guard outcome.found else { break }
         iterations += 1
         core.runGroup("\(label) #\(iterations)", file: "\(file)", line: Int(line), closesInside: false, body)
@@ -1163,9 +1175,10 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
     // 上限の注記は note だけに置く(説明に重ねない = DR-283)
     core.recordStep(description: "repeatWhileCanSelect \"\(selector.text)\" → \(iterations) time(s)",
                     status: .passed, file: "\(file)", line: Int(line),
-                    notes: dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed],
+                    notes: (dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed]) + (behindModal.map { [$0] } ?? []),
                     command: "repeatWhileCanSelect",
-                    shownNote: canSelectNote([interruptNote(dismissedInterruption), reachedMax ? "stopped at the limit; more may remain" : nil]))
+                    shownNote: canSelectNote([interruptNote(dismissedInterruption), reachedMax ? "stopped at the limit; more may remain" : nil,
+                                              behindModal?.text]))
 }
 
 // MARK: - 共通ステップ・ライフサイクル
@@ -1359,7 +1372,7 @@ public func doUntilTrue(_ title: String, waitSeconds: Double? = nil, intervalSec
     if let failure {
         core.recordStep(description: description, status: .failed(failure.reason), file: "\(file)", line: Int(line),
                         durationMs: durationMs, command: "doUntilTrue", failureKind: failure.kind)
-        core.handleFailure(stepDescription: description, reason: failure.reason)
+        core.handleFailure(stepDescription: description, reason: failure.reason, failureKind: failure.kind)
     } else {
         core.recordStep(description: "\(description) → \(loops) attempt(s)", status: .passed, file: "\(file)",
                         line: Int(line), durationMs: durationMs, command: "doUntilTrue")
@@ -1430,7 +1443,8 @@ public func procedure(_ title: String,
         }
     }
     if recordedFailure, let thrown {
-        core.handleFailure(stepDescription: description, reason: thrown.localizedDescription)
+        core.handleFailure(stepDescription: description, reason: thrown.localizedDescription,
+                           failureKind: StepExecutor.failureKind(thrown: thrown))
     }
 }
 
@@ -1445,8 +1459,8 @@ func notRunningAppBackRefusal(core: FTDriveCore) async -> StoppedAppRefusal? {
           await core.appKnownGoneAfterScenarioStopped() else { return nil }
     return StoppedAppRefusal(
         message: "back: the app under test (\(core.appBundleID)) is not running — this scenario stopped it — so nothing was"
-            + " sent. back() would start it, and a person cannot go back into an app that is not running. "
-            + StoppedAppAdvice.startAgain(afterStopping: core.executor.appUnderTestStoppedCommand))
+            + " sent. back() would start it, and a person cannot go back into an app that is not running"
+            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: core.executor.appUnderTestStoppedCommand)))
 }
 
 extension FTDriveCore {
@@ -1473,8 +1487,8 @@ extension FTDriveCore {
             return nil
         }
         return "The app under test (\(appBundleID)) is not running — this scenario stopped it — so this step was not sent:"
-            + " it would start the app without the in-app bridge, and every later step would fail. "
-            + StoppedAppAdvice.startAgain(afterStopping: executor.appUnderTestStoppedCommand)
+            + " it would start the app without the in-app bridge, and every later step would fail"
+            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: executor.appUnderTestStoppedCommand))
     }
 }
 

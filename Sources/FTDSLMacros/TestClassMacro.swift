@@ -353,8 +353,9 @@ extension TestClassMacro: ExtensionMacro {
             "FTDSL.FTIfBranch(condition: \(literalString($0.condition)), start: \($0.start), end: \($0.end), hasCommands: \($0.hasCommands), surelyRecords: \($0.surelyRecords), containsLoop: \($0.containsLoop))"
         }.joined(separator: ", ")
         let comment = chain.comment.map { ", comment: \(literalString($0))" } ?? ""
+        let loops = chain.laterLoops.isEmpty ? "" : ", laterLoops: [" + chain.laterLoops.map { "\($0.lowerBound)...\($0.upperBound)" }.joined(separator: ", ") + "]"
         return "FTDSL.FTIfChain(line: \(chain.line), end: \(chain.end), scopeStart: \(chain.scopeStart), scopeEnd: \(chain.scopeEnd)\(comment), "
-            + "hasFinalElse: \(chain.hasFinalElse), branches: [\(branches)])"
+            + "hasFinalElse: \(chain.hasFinalElse), branches: [\(branches)]\(loops))"
     }
 
     /// Swift 文字列リテラルとしてエスケープする(日本語はそのまま)

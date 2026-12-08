@@ -16,7 +16,7 @@ final class DSLSecondsViolationTests: XCTestCase {
         var steps: [ScenarioEvent] { lock.lock(); defer { lock.unlock() }; return items.filter { $0.kind == "step" } }
     }
 
-    /// 開いた状態を答え、送られた角度と撮影を数えるだけ(木は空 = ifCanSelect は見つからない)。
+    /// 開いた状態を答え、送られた角度と撮影を数えるだけ(木は1要素だけ = ifCanSelect は見つからない。空の木は「判定できない」の赤になる = DR-286)。
     /// 撮影の回数で「断った」を見ない —— 失敗の記録(handleFailure)が証跡に木を1回撮る
     private final class CountingDriver: AppDriver {
         private let sentCount = LockedValue(0)
@@ -34,7 +34,10 @@ final class DSLSecondsViolationTests: XCTestCase {
         func snapshot() async throws -> SnapshotResponse {
             snapshotCount.withLock { $0 += 1 }
             return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
-                                    elements: [], truncatedCount: 0)
+                                    elements: [ElementInfo(ref: 1, type: "staticText", identifier: "title", label: "Title", value: nil,
+                                                           placeholder: nil, enabled: true,
+                                                           frame: FTRect(x: 0, y: 0, width: 100, height: 40), depth: 0)],
+                                    truncatedCount: 0)
         }
         func tap(ref: Int) async throws {}
         func tap(x: Double, y: Double) async throws {}

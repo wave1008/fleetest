@@ -20,6 +20,18 @@ final class ScrollFrameDeclaredAxisTests: XCTestCase {
                                 elements: elements, truncatedCount: 0)
     }
 
+    /// DR-283: 1行目は事実(軸の申告)だけ・対処(軸に沿って探す・別の領域を名指す)は次の行
+    func testRefusalStatesTheFactFirstAndTheRemedyOnTheNextLine() throws {
+        let horizontal = tree(axis: "horizontal")
+        let step = FlowStep(action: "scroll", direction: "up", scrollFrame: FlowLocator(id: "carousel_tags"))
+        let text = try XCTUnwrap(StepExecutor.declaredOtherAxisRefusal(step: step, in: horizontal, vertical: true))
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 2, text)
+        XCTAssertTrue(lines[0].contains("reports it scrolls only horizontally"), text)
+        XCTAssertFalse(lines[0].contains("scrollFrame:"), "対処は次の行: \(text)")
+        XCTAssertTrue(lines[1].contains("name the area that scrolls vertically with scrollFrame:"), text)
+    }
+
     func testJudgment() {
         let horizontal = tree(axis: "horizontal")
         XCTAssertTrue(ContainerGeometry.declaresOnlyOtherAxis(horizontal.elements[0], in: horizontal.elements, vertical: true))
@@ -132,7 +144,7 @@ final class ScrollFrameDeclaredAxisTests: XCTestCase {
         XCTAssertEqual(driver.swipes, 0)
         guard case .failed(let reason) = result.status else { return XCTFail("\(result.status)") }
         XCTAssertTrue(reason.hasPrefix("swipe not sent: the scrollFrame"), reason)
-        XCTAssertTrue(reason.contains("swipe it horizontally"), reason)
+        XCTAssertTrue(reason.contains("\nSwipe it horizontally"), reason)
     }
 
     /// 断りは対象を探していない: select は空要素の skipped(緑)にせず失敗にする

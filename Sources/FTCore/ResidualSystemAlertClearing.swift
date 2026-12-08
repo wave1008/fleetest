@@ -137,7 +137,8 @@ public enum ResidualSystemAlertClearing {
         let base = "🧹 \(label): a system alert was left on screen before this scenario (\(alert)) — pressed"
             + " \u{201C}\(button)\u{201D} to dismiss it"
         return deniesPermission
-            ? base + "; the app's permission for it is now denied (clearAppData() resets it to undecided)"
+            ? base + "; the permission of the app that raised it is now denied"
+                + " (clearAppData() resets it to undecided only if the scenario's app raised it; otherwise clearAppData(\"<that app's ID>\"))"
             : base
     }
 

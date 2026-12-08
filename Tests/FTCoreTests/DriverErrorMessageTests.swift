@@ -151,4 +151,17 @@ final class DriverErrorMessageTests: XCTestCase {
         XCTAssertEqual(refused.errorDescription,
                        DriverErrorMessage.connectionRefused(context: iosXCUITestPhysical, detail: "refused"))
     }
+
+    /// DR-283: アプリの運命の文は1行目が事実だけ・対処は次の行(起動し直せ・ブリッジを上げ直しても効かない 等)
+    func testAppFateMessagesPutTheRemedyOnTheNextLine() throws {
+        for fate in [AppFate.crashed, .stoppedBySession, .inBackground] {
+            let text = try XCTUnwrap(DriverErrorMessage.appFateMessage(fate, detail: "detail-fact"))
+            let split = FailureTextLayout.splitRemedy(text)
+            XCTAssertFalse(split.remedyLines.isEmpty, "\(fate): \(text)")
+            XCTAssertFalse(split.fact.lowercased().contains("launch the app again") || split.fact.contains("Launch it again")
+                           || split.fact.contains("Bring the app back"), "\(fate): 対処が1行目に混ざった: \(split.fact)")
+        }
+        let crashed = try XCTUnwrap(DriverErrorMessage.appFateMessage(.crashed, detail: "detail-fact"))
+        XCTAssertTrue(FailureTextLayout.splitRemedy(crashed).fact.contains("detail-fact"), "detail は事実の側: \(crashed)")
+    }
 }

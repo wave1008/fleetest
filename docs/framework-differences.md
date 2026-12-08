@@ -161,6 +161,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 
 | フレームワーク | 違い | 区分 | ツールの動き |
 |---|---|---|---|
+| 全部(Android の `openURL` / `launchApp(url:)`) | iOS は URL のスキームを持つアプリへ届く。Android は am start に対象アプリの package を付けるので、別のアプリのスキームの URL は届かず am の出力で赤だった | A | 撃つ前に `cmd package resolve-activity` で対象アプリがその URL を受けられるかを照会し(終了コードを見る)、受けられないときは package なしで配る。照会が失敗したら従来どおり package 付き。失敗文は1行目が事実 |
 | 全部(iOS in-app) | 要素の既定動作(`accessibilityActivate`)が効く要素と効かない要素がある。RN の Pressable は tap の 96% が効かない | C | 効かなければ合成タッチに落ちる(注記 `activate did not fire -> synthetic touch`) |
 | Compose(iOS in-app) | 画面遷移の直後、要素は木にあるのに activate がまだ効かない瞬間がある | A | **自前描画のアプリだけ**、整定を待って要素を取り直し activate を撃ち直す(`retriesUnfiredActivate`)。他のフレームワークでは撃ち直しても効いた実績が無いので、合成タッチの前に整定を待つだけ(v110) |
 | React Native(iOS in-app) | コールドラウンチ直後にレイアウトが確定し、保存時の座標が1要素ずれる | A | 合成タッチの直前に要素を1回取り直して、今の座標で撃つ |

@@ -296,7 +296,7 @@
 
 ### OI-225 実機の iOS(inapp-boost)で、合成タッチに、表示が変わったのに「the screen looked the same when it settled」と注記する(WebView の DOM 要素・UIKit の入力欄・SwiftUI の行)
 - 状態: 再現済み
-- 確認: 4563640be(2026-11-13)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き
 - 運用: 合否に響かない(注記だけ・判定は緑で正しい)
 - 優先度: 低 — 注記は「整定した時点で同じに見えた」でぼかしてあり、事実と食い違わない
@@ -308,16 +308,23 @@
 - 測る口(2026-11-25・iOS ブリッジ 312): 注記を出した回に、比べた前後の指紋と1フレーム後に撮り直した指紋を同じ注記へ足した(`pixel prints before=… after=… one-frame-later=… (differs from before | same as before)`)。1フレーム後に違えば「整定より後に描画が入った」と分かる。実機では未通過
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): r1-iultra(Simulator・CMP の iOS・M1Ultra -03・E2EY-CMP の引き伸ばせるシートで `tap("#txt_mini_title")` が「the screen looked the same when it settled … pixel prints before=f6995b4a763fbc1a after=… one-frame-later=… (same as before)」の注記付きで緑・直後の読みで sheet=half = シートは開いた。`setTextSize(.accessibility)`・横向きの後に縦へ戻した直後・1/1)。OI-225 は実機の記録で、Simulator の CMP で1フレーム後も同じ指紋の例が出た(指紋の口は同じ)。
 - 2026-12-04(実機の分の原因・iOS ブリッジ 333): 実機の指紋は画面が変わっても run の中ずっと同じ値だった —— 同じ撮り方で撮り直した絵は色数 206〜386 と毎回違うのに、指紋(`InAppRenderCatchUp.pixelPrint` の `hasher.combine(data)`)が変わらない(SE3・E2E-RN の2本で合成タッチ 30/30 に「looked the same」)。`Data` のハッシュが実機では中身を畳まない(macOS では全体を畳むことを確かめた。実機の仕組みは推測)。バイト列を明示して畳む直しの後は 0/30。実機で「表示が変わったのに同じに見えた」の分はこれで説明がつく。Simulator の CMP の例(上の追記)は別の形で、据え置きのまま
+- 追記(2026-12-08・探索 r3 im4): アラートを開くタッチの形: E2EX-RN の iOS(M4Max -02・Simulator・inapp-boost)で `tap("#btn_alert")`(`Alert.alert` = UIAlertController)に「the screen looked the same when it settled … pixel prints before=X after=X one-frame-later=X (same as before)」が 2/4 で付くが、直後の `tap("キャンセル")` が通り `alert=cancel` = アラートは開いていた。「アラートのボタンの合成タッチには付かない」の対照は、アラートを開くタッチ(アラートは別の窓)には当たらない
 
 ### OI-224 失敗文の添え書きが、後の操作が効いた後でも、前の「画面が変わらなかったタップ」(選択中のタブの押し直し等)を「飲まれたかも」と名指す
 - 状態: 再現済み
-- 確認: 35040589d(2026-11-15・55周目 im4 で E2E-iOS 4/4 再発)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き
 - 運用: 合否に響かない(添え書きだけ・「may have been swallowed」とぼかしている)
 - 優先度: 低 — 帰属が的外れになることがある
 
 出典: `_work/explore-20261113c/findings-im4.md`(54周目 im4 F1)。launchApp の直後(既にホーム)に `tap("#tab_home")` → ダイアログを開いて OK → `back()`(自前の戻るの画面なので効かない・注記は事実どおり)→ `exist("#nav_dialog")` の赤に「earlier, the screen was also unchanged between tap id=tab_home and the tap after it — that interaction may have been swallowed」(RN・SwiftUI・CMP の iOS で 6/6)。原因は観測済み: `StepExecutor.earlierTapsHint` は「直前のタップが画面を変えないのが正常な操作でも、その前のタップが効いていなかった事実は消さない」設計で、後の操作で画面が変わっても外さない。**据え置きの理由**: 名指す事実(そのタップの後に画面が変わらなかった)は正しく、文はぼかしてある。後の操作が効いたことで外すと、空振りした保存の後に戻って赤になった形(sut-ec-mobile)で名指せなくなる。効かなかった `back()` は別の注記が既に言っている
 - 追記(探索 2026-12-04): 別の形(探索 2026-12-04・次の一手の候補: 同じ項目で扱い、据え置きを再評価する): ①r1-aultra F2(3/3: E2E-Android・E2E-CMP): `tap("#field_single")` ✅(全画面キーボード・または下半分のキーボードで木が6要素へ変わる = tap は効いて画面は変わっている)→ `tap("#btn_input_clear")` ❌ の失敗文が「(earlier, the screen was unchanged between tap id=field_single and the step after it — that interaction may have been swallowed)」・注記 `unchanged-tap-before-failure`。画面の変化の比べ方が、要素0個の木を「変化なし」側に数えている筋書き(推測・コードは未読)。E2E-RN の同じ手順では出ず(失敗文は覆いの断り)。②r2-amax F3(1/1): E2EY-RN の Android「文中リンク」で `tap("#row_with_link")` ✅(注記「button "こちら" sits inside the target and covers its centre, so this may have triggered button "こちら" instead」= 実際に「こちら」が押された)→ `textIs("#txt_links_result", "link=row")` ❌ の失敗文が「the preceding tap id=row_with_link did not change the screen at all; the interaction may have been swallowed」(注記 unchanged-tap-before-failure)。tap 自身の注記と後続の失敗の添え書きが別々の判定から出て突き合わされていない(推測)。どちらも「その tap 自体が効いた(または注記が事実を言った)」のに「飲まれたかも」と名指す形で、OI-224 の「後の操作が効いた後でも前の tap を名指す」とは入口が違う。r3 の材料: ①(r3-amax)の再現で、`#row_with_link` (48,1059 1184x168)・`button "こちら" (635,1092 225x102)`・行の中心 (640,1143) は「こちら」の枠の中。2つ前の `linkText` の tap も同じ y(1143)の「こちら」を押して link=inner にしている = 結果の文字が変わらないのは「同じリンクを2回押した」ことと矛盾しない。既定の文字では こちら が (424,765) で行の中心から外れ、`tap("#row_with_link")` は link=row で緑(1/1)= 中心が覆われる形だけで出る。2つの文が別々の判定から出て突き合わされていない点はコードを読んでいない
+- 追記(2026-12-08・探索 r1 iultra F2・r1 alocal F2): 再発 — 失敗と関係のない別の scene の「画面が変わらなかった tap」を失敗文の1行目の末尾で「飲まれたかも」と名指す
+  - iultra F2(M1Ultra -02・E2E-RN 1/1、-03・E2E-Flutter 1/1 = 2/2): scene 2 で空の欄の送信を2回(2回目は変わらないのが正常)→ scene 3・4 で画面が4回変わった後、期待の誤りの `textIs("submitted=-")` の失敗文に `(earlier, the screen was also unchanged between tap id=btn_input_submit and the tap after it — that interaction may have been swallowed, …)`
+  - alocal F2(手元 -01・E2E-Android・1/1): scene 5 の `repeatWhileCanSelect` の本体の最後の `tap("#btn_maybe_dialog")`(偶数回目 = 開かないのが契約)が、scene 6 の `tap("#btn_no_such_alocal")` の `cannot resolve the locator` の1行目に `(earlier, the screen was unchanged between tap id=btn_maybe_dialog and the step after it — …)` と付く
+  - 材料(コードで観測): `unchangedEarlierTaps` は tap 以外の画面を変える操作でしか空にならず(`Sources/FTCore/StepExecutor+Actions.swift:54-72`。検証は消さない・tap は残す)、scene の境でも捨てない。失敗時の絞りは「今の木の署名 == そのタップの時点の木の署名」だけ(`StepExecutor+TapDiagnosis.swift:65` `stillUnchangedEarlierTaps`)なので、A→B→A と同じ画面へ戻ると何 scene 前のタップでも残る(コードの doc 自身は「その後に画面が変わったなら挙げない」と言う)。1行目に連結する形(`earlierTapsHint` = TapDiagnosis.swift:224-232)は DR-283 の対象
+  - 見直しの材料: 「間で画面が変わったか」を署名の一致でなく、そのタップの後に別の署名を観測したかで判定すれば、この形は挙がらなくなる(軽い見込み)
+- 追記(2026-12-08・探索 r3 ilocal2): 無関係な前の tap を添える別の文: E2EY-Flutter の iOS(手元 -05・inapp-boost)の選択モードで、長押しで選択モードに入った後の `select("#sel_row_04").checkIsON()` の正しい ❌ の失敗文に「(the element that tap id=sel_row_03 hit has moved (0,48) since that tap — … for example the keyboard opened and pushed the content up …)」が付く(2/2)。動いたのは仕様どおり出たアクションバーのぶんで、検証の対象は別の行。SwiftUI(-04)の同じ手順には付かない
 
 ### OI-219 Google マップ Android の経路一覧のコーパスで、採取時の検知(overlay 3・misses 1・sliver 2・clippedByContainer 1)を1件ずつ確かめていない
 - 状態: 推測
@@ -536,7 +543,7 @@
 
 ### OI-200 Flutter(iOS・Android)のダイアログの注記の欠け・MCP の文言ほか
 - 状態: 再現済み
-- 確認: コミット未記録(2026-11-08)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き・木に材料なし
 - 運用: ①要注意 — Flutter のダイアログの間の `notExist` は、裏が木から消えても注記の無い緑。裏の要素を確かめるなら先に閉じる(CMP の iOS は v319 で `absence-behind-modal` が付く)
 - 優先度: 中 — ①注記の無い誤った緑(先に閉じれば避けられるが知識が要る)。他は文言か MCP だけ
@@ -554,6 +561,7 @@
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): (直した旧②)r1-aultra・r2-amax の WebView の無い画面(E2EX-RN のダイアログ画面・E2EY-RN の編集画面・E2EX の詳細・スナックバー・アニメ・E2EY の編集画面・検索バー)の `notExist` / `countIs` に `tree-underreported` が毎回付く(View・Flutter・RN)。①r2-im4: E2EX-Flutter の iOS で確認アラートを開いたままの `notExist("#btn_fullscreen", scroll: .down)` が 6/6・`scroll:` 無しが 1/1 で注記なしの ✅(Flutter の iOS のダイアログの間の notExist が注記なし)。RN・SwiftUI の `notExist(scroll:)` は画面によって割れる = 「見た」と言えない notExist(scroll:) の直し(12/4)。再発(探索 2026-12-04 の r3-ilocal2): E2EY-Flutter の iOS で確認ダイアログを開いたままの `notExist("#btn_open_panel", scroll: .down)` が 5.6 秒・注記 `tree-underreported`・「(fell back to XCUITest)」で ✅(1/1)。原因は OI-445 の材料(Flutter の in-app の `/snapshot` が `modalScope` を申告しない = ブリッジの答えで観測済み)
 - 更新(2026-12-04・3dba13dbf): Android の debug / profile の Flutter のダイアログは、`cannot resolve the locator` と検証の `element not found` も VM サービスのダンプのダイアログ申告で名指すようになった(`flutterDialogPresented` を否定の検証の注記と共有)。払わずに断る門は変えていない(枠が取れず、送る先がダイアログの外かを言う材料が無い)。①の残り: iOS の Flutter(in-app が `modalScope` を申告しない)と Android の release(ダンプが取れない)。訂正(2026-12-04 の精査(コードの読み)): Android の release にも手掛かりがある — Flutter の ModalBarrier は release でも全面の葉に dismiss の操作を出す(`isDismissable` を木へ載せるのはブリッジの版上げ・Sources に参照は 0 件)
 - 再発(2026-12-07・探索 ilocal2 F5): Flutter の iOS(inapp-boost・横/縦)でダイアログを開いたまま裏に見えている物への `notExist(…, scroll: .down)` が 8/8 で注記なしの ✅(木はダイアログの要素と全面の `Dismiss` だけ)。対照の RN は払わずに断る。新しい項目に切り出すなら ① から(運用は要注意)
+- 追記(2026-12-08・探索 r3 iultra): ①の残り(Flutter の iOS のダイアログの裏)の再発: E2E-Flutter(M1Ultra -01・inapp-boost・縦/横 各2 = 4/4)で `tap("#btn_show_dialog")` の後の裏の `tap("#tab_controls")` / `tap("#sw_auto_dialog")` が「cannot resolve the locator … if it is not on this screen at all, neither waiting nor scrolling helps」とだけ言い、ダイアログを名指さない(対照の RN は 4/4 で「a modal view or popup layer … is open … close the modal first」)
 
 ### OI-168 settle: false の flick の直後のワイルドカードの tap が寄せの後に見失う
 - 状態: 再現済み
@@ -566,7 +574,7 @@
 
 ### OI-181 iPhone SE3 でタブバーの下に潜った要素を、容器を送らずに断る
 - 状態: 再現済み
-- 確認: コミット未記録(2026-11-06)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き
 - 運用: ①回避可 — 文言の案内どおり、自分でスクロールして外してから押す(SE3 だけ)
 - 優先度: 低 — 案内どおりの回避
@@ -577,10 +585,12 @@
 - 別の形(2026-11-27・探索 phys F1・SE3 の実機・xcuitest モード・3/3): `setTextSize(.extraLarge)` で行が下がり、中心だけがタブバーにかかった `#nav_lifecycle` を `tap(…, scroll: .down)` が送らずに押して ✅(説明文に「the target's centre is covered by staticText "コントロール", so this may have hit …」・notes 無し)。実際にタブ「コントロール」が押され、次のステップで赤。断る形(対象が全部タブの下)と違い一部が外に出ているので押す。送らずに押した理由(`/hittable` が真だった等)は材料不足 = 据え置きのまま(覆いの警告は文言だけで判定を変えない = 新しい検知は警告から)
 - 別の形(2026-11-27・探索3周目 iultra F1・iPhone 18 Pro(iOS 27.2)の Simulator・**xcuitest モード**・横向きの E2E-Flutter のテキスト入力・DSL 2/2): `tap("#btn_input_submit")` の中心がタブ「ホーム」の枠の中にあり、タブが押されてホームへ飛んだのに ✅(覆いの警告も notes も無い = SE3 の形と違い文言も出ない)。inapp-boost では「#tab_home が覆っていて人には押せない・in-app ブリッジで直接押した」の注記付きで緑。xcuitest で警告が出ない理由は材料不足 = 据え置き(既定のモードでは出ない)
 - 再発(探索 2026-11-29(`_work/explore-20261129/findings-r<周>-<担当>.md`・版 5913887e4)・r1-phys F3): 上の 11/27 の別の形と同じ。iPhone SE3 の実機・xcuitest モード・E2E-CMP の 36_表示条件を切り替える S0010 の step 13(`setTextSize(.extraLarge)` + launchApp の後)の `tap("#nav_lifecycle", scroll: .down)` が「covered by staticText コントロール, so this may have hit … instead」付きの ✅ → step 14 の `tap("#btn_open_display")` が見つからず赤(1/1。通常の文字サイズの step 2 の同じ tap は素直に緑)
+- 追記(2026-12-08・探索 r2 iultra F2): 同型・上のバーの形 — M1Ultra -01・E2EX-iOS(SwiftUI)の入力の種類・inapp-boost(Simulator)・3/3: 横向きで type number / multiline / `type("#field_bottom", "xyz")`(一覧が下へ送られる)→ `rotateTo(.portrait)` → `select("#txt_number_echo", scroll: .up).textIs("number=42")` → `select ✅` / `⚠️ not visible: returned an empty element` / `textIs … ❌ text visibility check failed (on screen): … [notRendered] … FM transcribed nothing`。失敗時の木 `[1] other scroll (0,0 402x874)`・`staticText "number=42" id=txt_number_echo (16,47 89x20)`・`navigationBar id=入力の種類 (0,62 402x54)`。絵では number=42 はステータスバーとナビゲーションバーのぼかしの下。払いの記録は無い。MCP の `ft_scroll_to "#txt_number_echo" direction: up` も「was already on screen (no scroll needed)」= 探索の入口が「画面に居る」と判断して払わない点は MCP と DSL で同じ。追試の別の手順は ✅(1回中0回)
+  - 材料: 材料不足(木の上では要素は画面の内側 y=47・容器は全画面と申告。探索が「画面に居る」と判断した筋書きは推測)。元の項目(SE3 のタブバーの下)と違い、Simulator・上のナビゲーションバーの形で、`select` が ✅ を返し検証が赤になる
 
 ### OI-186 iOS の `back()` が自前の「戻る」を押さず、戻らないまま緑になる
 - 状態: 再現済み
-- 確認: コミット未記録(2026-11-06)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き
 - 運用: 要注意 — 戻るボタンがナビゲーションバーの `BackButton` でない iOS の画面の `back()` は、戻らなくても緑(注記 `back-stayed-on-screen` が付く形と、付かない形がある)。自前の戻るがあれば `tap` で押し、`back()` の後は戻った画面を確かめる
 - 優先度: 中 — 戻らずに ✅(後続で赤)
@@ -592,6 +602,7 @@ iOS の `back()` は画面に押せる自前の「戻る」(`#btn_back`)があ�
 - 再発(探索 2026-11-29(`_work/explore-20261129/findings-r<周>-<担当>.md`・版 5913887e4)): ①r1-ilocal F2: E2E-iOS のスクロール画面(`#row_20` を押した後)で `back()` が ✅ + 「the tree is identical … back appears to have had no effect」・次の `tap("#nav_dialog")` が赤(手元 Sim -06・1/1)②r2-iultra F2: E2E-iOS(SwiftUI)のスクロール画面・セレクタ画面、E2E-RN(iOS)のスクロール画面、E2E-Flutter(iOS)のセレクタ画面で同じ形(M1Ultra・各 1/1。RN の注記は「swiped from the left edge … if it did not go back …」)③r1-imax の本筋の記録: E2E-iOS のライフサイクル画面で「no effect」の注記付きの ✅
   - 注記の付かない形(r2-ilocal F1・r3-ilocal M2): E2EX-CMP(iOS・inapp-boost)の日付ダイアログで `back()` がダイアログを閉じず、注記なしの ✅(手元 Sim -06・8/8。直後の `exist` が「modal view or popup layer … is open」で赤)。原因(観測・MCP で back の前後の木を採った): 左端の払いがカレンダーのページャへ届いて木が変わる(前後の月の端の日の断片 8 要素が出る・前月/翌月のボタンの disabled が外れる)ので、`BackEffect.hadNoEffect`(`BackEffect.swift:46-`・指紋の完全一致)は「効いた」と数え、`stayedOnSameScreen` は識別子が3個未満の画面では黙る(minimumIdentifiers=3。この画面は `btn_date_cancel` / `btn_date_ok` の2つ)。SwiftUI の日付・CMP の入力つきダイアログは木が揺れないか識別子が足りるので注記が付く。直しの案(推測): ダイアログが前後とも開いたままのとき、同じ画面の判定を識別子の数でなく「前の木の操作可能な要素が後の木に全部残る」で補う
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): r1-ilocal(E2E-CMP の iOS・inapp-boost のテキスト入力画面で `back()` が戻らず ✅ + 「the tree is identical … back appears to have had no effect」・次の `exist("#nav_input")` が赤・-02 1/1)・r1-iultra(E2E-RN の iOS・M1Ultra -02・テキスト入力画面の自前の `#btn_back` で注記 back-ineffective 付きの ✅・戻らず後続の `exist("#txt_home_marker")` が 5 秒で赤・4/4)。
+- 追記(2026-12-08・探索 r2 im4 F1・r2 imax・r3 imax F3): 「別の形(2026-11-27)」(ホームの back() が真ん中の行を押して進み注記なしの ✅)が 13/13 で再発し、メニューを開いたままの back() がメニューを閉じるだけの注記なしの ✅(8/8)も見つかった。誤った成功なので別項目で直した(DR-292。この項目の本体 = 自前の「戻る」を押さない、の据え置きは変えない)
 
 ### OI-155 ft_batch の途中で別アプリが前面へ来た後の tap を ok と言い、前面を離れたことを言わずアプリの古い木を返す
 - 状態: 再現済み
@@ -745,7 +756,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 
 ### OI-526 横向きの Android の Flutter の複数行の欄で、`pressEnter()` はキーイベントへ回って通るのに、直後のセレクタなしの `type("e")` が「no-input-focus」で赤になる(欄の入力接続は生きたまま)
 - 状態: 再現済み
-- 確認: 9f01c69ec(2026-12-04)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き・木に材料なし
 - 運用: 回避可 — セレクタを付けて `type("#field_multiline", …)` する・`hideKeyboard()` してから打つ
 - 優先度: 低 — 誤った赤だが回避可(`pressEnter` と `type` の判断が割れる)
@@ -762,6 +773,8 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 判断が要る点: 木に欄が無いまま文字を送る手段はキーイベント(`input text`)だけで、届いた文字を木から読み返せない(読み返しで確かめる type の規律が効かない)。選択肢: ①今のまま断る(文言で「hideKeyboard の後にセレクタで type」を案内済み)②接続が生きていればキーイベントで送り、読み返せない事実を注記して緑にする ③送った後にキーボードを閉じて欄が木に戻ったら読み返す(閉じると欄の状態が変わりうる)
 - 決定(2026-12-04・DR-264): 今のまま断る(キーイベントで送った文字は木から読み返せない)。失敗文は「hideKeyboard の後にセレクタで type」と回避を言う
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — 扱いは DR-264 で決まっている(木に焦点の欄が無い type はキーイベントで送らない)
+- 追記(2026-12-08・探索 r2 phys F2): 同型 — セレクタなしの `clearInput()` も同じ形で断る。Pixel 3a(実機・Android 12)・E2E-CMP・横向き(キーボード (0,344 2220x736)・欄は木から外れる)で `type '#field_single' 'cN'` → `clearInput` → 「the Android bridge refused to clear the focused field (HTTP 409)」(DSL 1/1 + ft_batch 3/3)・欄は消えない(`single=c1` → `c1c2` → `c1c2c3`)。MCP の本文は「no-input-focus: nothing has input focus … the IME window is in front」。同じ状態の `pressEnter` はキーイベントで届く(ime=1→2→3)。Pixel 4a の CMP の横向き(全画面キーボード)も 3/3 で同じ 409。対照: 4a の縦の CMP 2/2・4a の横の View 3/3 は消える
+  - 材料: 推測(セレクタなしの消去は木の焦点の欄 `focusedEditable` を要し、押し潰されて木から外れると no-input-focus で断ると読める。消去側のコードは読んでいない)。DR-264(木に焦点の欄が無い type はキーイベントで送らない)と同じ扱いなら断るのは決まりどおりで、残るのは失敗文に対処の行が無い点(`inputFocusMissMessage` = OI-648 の文言の直しと同じ箇所)
 
 ### OI-425 OCR の無い macOS 26 の機械で、CMP の文中のリンクへの `tap(linkText:)` が両モードで「cannot find the link text」で赤(SwiftUI の inapp-boost は直した)
 - 状態: 再現済み
@@ -920,7 +933,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 
 ### OI-238 Flutter の iOS で、back() の縁の払いが戻らないのに、注記付きの ✅ を返す(どの画面でも。inapp-boost 42/42・xcuitest 12/12)
 - 状態: 再現済み
-- 確認: コミット未記録(2026-11-16)
+- 確認: efe36d5e7(2026-12-08)
 - 属性: 据え置き・木に材料なし
 - 運用: 回避可 — `tap("#btn_back")` で戻る(既存の 01_ナビゲーション の書き方)
 - 優先度: 低 — 注記が「効かなかったかもしれない」と言い、後続の検証で赤になる
@@ -938,6 +951,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): SUT の記録(`ft-touch-trace`)に戻る操作の可否(Flutter の ModalRoute.popGestureEnabled)と遷移の作りを足して測れば、戻らない理由が分かる。戻ったかの確かめは木だけでなく画面の絵の差で見る案(M1Ultra での測定が要る)
 - 再発(探索 2026-12-03(`_work/explore-20261203/findings-r<周>-<担当>.md`・版 fc21726d9)・r1-ilocal2): E2EX-Flutter の iOS(inapp-boost)の Exposed メニューの画面から `back()` → 注記「back appears to have had no effect」付きの ✅ → 次の `tap("#nav_sheet")` が解決できずに赤(1/1)
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — 11/16・11/25 に測り、始点・速度を変えた縁の払いはどれも Flutter の iOS で戻らず、戻るボタンを木で見分ける材料(特性・型)も無いと分かった
+- 追記(2026-12-08・探索 r3 iultra): 再発: E2EX-Flutter の iOS(M1Ultra・inapp-boost)の詳細を積んだ画面で `back()` が戻らず「the tree is identical … no effect」の注記付きの ✅(2/2)・次の textIs が赤。E2E-Flutter のセレクタ画面でも 1/1
 
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)
 - 状態: 再現済み

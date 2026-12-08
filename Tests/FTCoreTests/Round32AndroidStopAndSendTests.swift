@@ -110,7 +110,9 @@ final class Round32AndroidStopAndSendTests: XCTestCase {
         let terminated = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: true, stoppedCommand: "terminateApp", multiLineNotInTree: false)
         XCTAssertTrue(terminated.contains("launchApp()"), terminated)
         XCTAssertTrue(StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: false, stoppedCommand: nil, multiLineNotInTree: false)
-            .contains("tap the field before pressing Enter again"))
+            .contains("\nTap the field before pressing Enter again."))
+        // DR-283: 1行目は事実だけ(対処は次の行)
+        for advice in [stopped, terminated] { XCTAssertEqual(advice.split(separator: "\n").count, 2, advice); XCTAssertFalse(advice.split(separator: "\n")[0].contains("installApp()") || advice.split(separator: "\n")[0].contains("launchApp()"), advice) }
         XCTAssertEqual(StepExecutor.pressEnterRefusalAdvice(isAndroid: false, stopped: false, stoppedCommand: nil, multiLineNotInTree: false), "")
     }
 
@@ -152,6 +154,7 @@ final class Round32AndroidStopAndSendTests: XCTestCase {
     func testDSLAdviceNamesTheSqueezedMultiLineField() {
         let advice = StepExecutor.pressEnterRefusalAdvice(isAndroid: true, stopped: false, stoppedCommand: nil, multiLineNotInTree: true)
         XCTAssertTrue(advice.contains("makes a new line on Enter"), advice)
+        XCTAssertTrue(advice.contains("\nClose the keyboard (hideKeyboard())"), "対処は次の行: \(advice)")
         XCTAssertFalse(advice.contains("no field has input focus"), advice)
         XCTAssertFalse(DriverError.isMultiLineNotInTreeRefusal(DriverError.badResponse(
             status: 409, body: "pressEnter did nothing: no field has input focus")))

@@ -73,12 +73,16 @@ public struct FixSuggestion: Sendable {
     /// 英語(CLI と同じ文)と日本語(ScenarioReportText)。レポートは ReportLanguage で片方を載せる
     public let message: String
     public let japanese: String
+    /// 自己修復(指紋照合)で通った箇所の提案か。レポートの締めの「自己修復への依存がなくなります」はこれがあるときだけ言う
+    public var dependsOnHealing = false
 }
 
 public struct SceneRecordData: Sendable {
     public let number: Int
     public let title: String
     public var steps: [DSLStepRecord] = []
+    /// 打ち切りで本体を飛ばした scene で、シナリオの関数のソースに日本語があったか(飛ばした本体はステップを記録しない = `ReportLanguage.of` の材料)
+    public var skippedBodyHasJapanese = false
     public var failureScreenshot: Data?
     /// 失敗時証跡スクショが白フレームでエビデンス無効。ScenarioReportWriter が警告表示する。
     public var evidenceBlank: Bool = false

@@ -36,7 +36,7 @@ export function hiddenInLog(raw: { readonly continuesLine?: unknown; readonly se
 
 /**
  * 印を付けずに出すスキップか = condition / action / expectation の中の不成立の ifCanSelect で、行(コメントか説明)が `→ false` で
- * 結果を言っているもの(DR-284。procedure の中 = 行は名前・節の外は印を残す)。
+ * 結果を言っているもの(DR-284。まとまりの中の不成立は名前の行へ畳まれここに来ない・注記つきはまとまりの中でもコマンドの形で出てここに来ない・節の外は印を残す)。
  * Swift の `StepLogLayout.isUnmetBranch`(Sources/FTCore/ScenarioEvent.swift)と同じ規則・同じ理由の文字列(片方だけ変えない)
  */
 export function isUnmetBranch(event: {

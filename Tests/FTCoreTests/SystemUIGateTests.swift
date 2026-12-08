@@ -305,7 +305,7 @@ final class SystemUIGateTests: XCTestCase {
         let withHint = SystemUIGate.unregisteredAdvice(
             "\"Allow “FT E2E Flutter” to access your photo library?\"",
             title: "Allow “FT E2E Flutter” to access your photo library?",
-            currentAppDisplayName: "FT E2E iOS")
+            currentAppDisplayName: "FT E2E iOS", inAppBridge: true)
         XCTAssertTrue(withHint.contains("left over"), withHint)
         XCTAssertTrue(withHint.contains("does not go away") || withHint.contains("will not go away"),
                       withHint)
@@ -313,10 +313,37 @@ final class SystemUIGateTests: XCTestCase {
         let sameApp = SystemUIGate.unregisteredAdvice(
             "\"Allow “FT E2E iOS” to access your photo library?\"",
             title: "Allow “FT E2E iOS” to access your photo library?",
-            currentAppDisplayName: "FT E2E iOS")
+            currentAppDisplayName: "FT E2E iOS", inAppBridge: true)
         XCTAssertFalse(sameApp.contains("left over"), sameApp)
 
-        let noAppName = SystemUIGate.unregisteredAdvice("何かのアラート")
+        let noAppName = SystemUIGate.unregisteredAdvice("何かのアラート", inAppBridge: true)
         XCTAssertFalse(noAppName.contains("left over"), noAppName)
+    }
+
+    /// xcuitest モードでは「in-app bridge が背面に届く」と言わない
+    func testUnregisteredAdviceMentionsTheInAppBridgeOnlyForInApp() {
+        XCTAssertTrue(SystemUIGate.unregisteredAdvice("a", inAppBridge: true).contains("in-app bridge"))
+        XCTAssertFalse(SystemUIGate.unregisteredAdvice("a", inAppBridge: false).contains("in-app bridge"))
+    }
+
+    /// 横向きでボタンの枠がアラートの枠からはみ出しても、題名・ラベルが一致した登録を拾う(押す候補には入れない)
+    func testMatchedButtonOutsideFrameIsFoundButNotPressed() {
+        func el(_ type: String, _ label: String, _ f: FTRect, ref: Int) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil,
+                        placeholder: nil, enabled: true, frame: f, depth: 0)
+        }
+        let tree = [el("alert", "“A”が写真へのアクセスを求めています", FTRect(x: 28, y: 277, width: 366, height: 320), ref: 1),
+                    el("button", "許可しない", FTRect(x: -1.7, y: 293, width: 48, height: 288), ref: 2),
+                    el("button", "写真を選択", FTRect(x: 110.3, y: 293, width: 48, height: 288), ref: 3)]
+        let rules = [SystemAlertRule(alert: "*写真*", button: "許可しない")]
+        XCTAssertNil(SystemAlertDismissal.ruleToApply(in: tree, rules: rules), "はみ出すボタンは押す候補に入れない")
+        XCTAssertEqual(SystemAlertDismissal.matchedButtonOutsideFrame(in: tree, rules: rules)?.ref, 2)
+        // 反例: ラベルが一致しなければ拾わない・アラートが2枚なら拾わない・題名が違えば拾わない
+        XCTAssertNil(SystemAlertDismissal.matchedButtonOutsideFrame(
+            in: tree, rules: [SystemAlertRule(alert: "*写真*", button: "許可")]))
+        XCTAssertNil(SystemAlertDismissal.matchedButtonOutsideFrame(
+            in: tree, rules: [SystemAlertRule(alert: "*位置情報*", button: "許可しない")]))
+        let two = tree + [el("alert", "別のアラート", FTRect(x: 28, y: 277, width: 366, height: 320), ref: 4)]
+        XCTAssertNil(SystemAlertDismissal.matchedButtonOutsideFrame(in: two, rules: rules))
     }
 }

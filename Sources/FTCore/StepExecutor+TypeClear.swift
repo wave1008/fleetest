@@ -495,22 +495,37 @@ extension StepExecutor {
     /// 文言の先頭は Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift の BridgeError(422, …) と同期
     static func clearFocusRefusalInDSLTerms(_ error: Error, step: FlowStep, element: ElementInfo) -> Error {
         guard case DriverError.badResponse(422, let body) = error else { return error }
-        let staticNote = element.type == "staticText"
-            ? ". The target is a staticText (display-only text), which usually cannot take input: point the selector at the input field itself"
-            : ""
+        // 1行目は事実だけ(staticText だという事実を含める)・対処は remedyLine の1か所(DR-283)
+        let isStatic = element.type == "staticText"
+        let staticFact = isStatic ? " (the target is a staticText, display-only text)" : ""
+        let pointAtField = "Point the selector at the input field itself"
         if body.hasPrefix(Self.runnerFocusRefusalPrefix) {
             let rest = body.dropFirst(Self.runnerFocusRefusalPrefix.count)
-            return DriverError.badResponse(status: 422, body: "tapping \(step.locatorSummary) did not move keyboard focus to it" + rest + staticNote)
+            return DriverError.badResponse(status: 422, body: "tapping \(step.locatorSummary) did not move keyboard focus to it" + rest + staticFact
+                + (isStatic ? FailureTextLayout.remedyLine(pointAtField) : ""))
         }
         // 「nothing has keyboard focus, so …. If you passed a ref, …」: 後半は ref を渡した呼び手向けで DSL では従えない(43周目 im4 F3)。
         // 最初の文の事実だけ残し、何を叩いたかをロケータで言う
         if body.hasPrefix(Self.runnerNoFocusPrefix) {
             let fact = body.prefix(while: { $0 != "." })
-            return DriverError.badResponse(status: 422, body: "\(fact) after tapping \(step.locatorSummary)"
-                + (staticNote.isEmpty ? " — point the selector at the input field itself" : staticNote))
+            return DriverError.badResponse(status: 422, body: "\(fact) after tapping \(step.locatorSummary)" + staticFact
+                + FailureTextLayout.remedyLine(pointAtField))
+        }
+        // 「keyboard focus did not move when the target was tapped — … The ref is probably not a text input: pass the ref …」
+        // ランナーの 422 の本文の後半は ref を渡した呼び手向けで DSL では従えない。欄がキーボードの下に数 pt しか出ていない形でも出る
+        // (押した中心がキーボードの上端で、焦点が動かない)ので、ref の案内でなく従える対処(入力欄そのものを指す・キーボードを閉じる)を言う
+        if body.hasPrefix(Self.runnerFocusDidNotMovePrefix) {
+            var fact = body.components(separatedBy: " The ref is probably").first ?? body
+            while fact.hasSuffix(".") { fact.removeLast() }
+            return DriverError.badResponse(status: 422, body: "after tapping \(step.locatorSummary), " + fact + staticFact
+                + FailureTextLayout.remedyLine(isStatic ? pointAtField
+                    : "If the target is a text field, it may be mostly under the soft keyboard (only a sliver shows above it):"
+                    + " close the keyboard first (hideKeyboard()) or scroll the field into view. Otherwise point the selector at the input field itself"))
         }
         return error
     }
+    /// Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift の `requireFocusMoved` の 422 の先頭と同期
+    static let runnerFocusDidNotMovePrefix = "keyboard focus did not move when the target was tapped"
     static let runnerFocusRefusalPrefix = "tapping the ref did not move keyboard focus to it"
     /// Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift の type / clear の 422 の先頭と同期
     static let runnerNoFocusPrefix = "nothing has keyboard focus, so there is"
@@ -613,10 +628,10 @@ extension StepExecutor {
                                                   phase: &phase)
             }
             return .refused("the target's centre (\(Int(saturating: element.frame.centerX)), \(Int(saturating: element.frame.centerY))) is under"
-                + " the soft keyboard and the keyboard could not be closed without side effects (\(tried)) — \(nothing)."
-                + " The return key may close it, but it also fires the field's action (submit, search or moving to the"
-                + " next field), so it is not pressed automatically: call pressEnter() before this step if that is"
-                + " intended")
+                + " the soft keyboard and the keyboard could not be closed without side effects (\(tried)) — \(nothing)"
+                + FailureTextLayout.remedyLine("The return key may close it, but it also fires the field's action (submit, search or moving to the"
+                    + " next field), so it is not pressed automatically: call pressEnter() before this step if that is"
+                    + " intended"))
         case .notShown: note = "the keyboard had closed by itself before reaching the target"
         case .closed(let closedNote, _, _): note = closedNote + " — the target was under it"
         }

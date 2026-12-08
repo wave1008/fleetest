@@ -106,11 +106,7 @@ extension StepExecutor {
         if systemAlertProbePending,
            Self.interactsByTouch(action) || action == "type" || action == "swipe" {
             systemAlertProbePending = false
-            if let probe = await unregisteredSystemAlert(phase: &phase) {
-                systemAlertAdvisoryThisStep = SystemUIGate.unregisteredAdvice(
-                    SystemUIGate.describeUnregistered(probe), title: probe.title,
-                    currentAppDisplayName: expectedAppDisplayName)
-            }
+            await adviseUnregisteredSystemAlert(step: step, phase: &phase)
         }
         // ロケータ不要のアクション
         if Self.isFindImageAction(action) {
@@ -201,14 +197,15 @@ extension StepExecutor {
                 }
                 // scrollFrame の注記は scrollSearchNote が driverFallback で運ぶので、ここには足さない
                 if action == "select" {
-                    return StepOutcome(status: .skipped("select returned an empty element: " + scrollSearchFailureMessage(step, result)))
+                    return StepOutcome(status: .skipped("select returned an empty element: " + scrollSearchFailureMessage(step, result)), selectNotFound: true)
                 }
                 // **scrollFrame の申告は失敗文へ畳んで返す**: 探索が空振りした理由がそこにある
                 // のに、`StepOutcome(status:)` だけの return は driverFallback を運ばないので
                 // `scrollSearchNote` が捨てられていた(MCP の失敗文にも一度も出ていなかった)。
                 // 実測: 同名 `#recycler_view` が4つある画面で先頭の横チップ行を
                 // 掴んだまま「element not found」としか言わず、曖昧だったことが伝わらなかった
-                let why = pendingScrollFrameNote.map { " (\($0))" } ?? ""
+                // 始点が幕の上だった探索は、始点の注記(pendingScrollFrameNote = noteScrimStart)と同じ事実を失敗文の括弧書き(scrimStartStopped)が言う = 括弧書きで3回目を足さない
+                let why = result.startedOnScrim != nil ? "" : (pendingScrollFrameNote.map { " (\($0))" } ?? "")
                 // アプリが落ちた・前面を離れた・モーダルで止めたのは「見つからない」ではない(失敗の記録に notFound を付けない = 言えない)。
                 // モーダルで止めた回だけは下の XCUITest の木の照会へ進む(モーダルの中の部品が in-app の木に降りない形。照会は自分でモーダルの枠と消失を門にする)
                 if Self.searchStoppedWithoutLooking(result), !result.modalStopped {
@@ -240,7 +237,7 @@ extension StepExecutor {
             snapshot = try await freshSnapshot(freshness)
         } catch where action == "select" && Self.failureKind(thrown: error) == .appStoppedBySession {
             // 止めたアプリの select は空要素(Android と同じ)。次の検証が app-stopped-by-session で赤になる
-            return StepOutcome(status: .skipped(Self.selectNotFoundReason))
+            return StepOutcome(status: .skipped(Self.selectNotFoundReason), selectNotFound: true)
         }
         phase.snapshotMs += Self.ms(clock.now - start)
         // アプリのプロセスが居ないのに別アプリの木で解決しようとしているなら、撃たずに断る(AppProcessGone)
@@ -290,24 +287,13 @@ extension StepExecutor {
             snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
             resolved = LocatorResolver.resolve(step: step, in: snapshot)
         }
-        // **探索の直後は容器の外に並ぶ ghost 行を掴むことがある**(Compose iOS は容器の外にも
-        // 子を報告する。docs/verification/judgment.md「Compose の探索直後タップ」)。掴んだままタップすると
-        // 容器の外を撃って**黙って飲まれる**(値が変わらないので、後段の検証だけが落ちて原因が遠い)。
-        // 探索ループの中では同じ判定で「もう1回送る」をしているが、**ループを抜けた後の再解決には
-        // 効いていなかった**のが残存フレークの正体。
-        // 判定は `isOutsideContainer`(容器と**交差しない** = 完全に外)。
-        //
-        // **またぎ(縁をまたぐ要素)まで対象に広げてはいけない**(試して撤回)。
-        // 「掴み直し+送り直し」の対象を `isClippedByViewport`(= 完全に外もまたぎも拾う)へ
-        // 統一したところ、S0110 の失敗が **2/10 → 5/10 に悪化**した。失敗はいずれも救済が発火し、
-        // tap が 4.0s → 7.2〜8.2s に伸びたうえで**「対象があの後 9〜14pt 動いた」**で落ちている
-        // = 縁で救済スワイプを撃つと、わずかに動いた先の座標でタップすることになり自傷する。
-        // **またぎは探索ループ側の見切れ判定に任せる**(あちらは掴む前に送るので座標が古くならない)
-        // **このステップが探索したかは条件にしない**(外した): ghost は
-        // 「直前の探索」ではなく**アプリがスクロールしていること**の帰結で、木にはその後も
-        // 残り続ける。`scrollTo` と `tap` を別ステップで書く(利用者の自然な書き方)と
-        // searchSwiped が false になり、**防御がまるごと素通り**していた —— 実測では
-        // `tap` が容器の外を撃って画面が何も変わらず、後段の検証だけが落ちていた
+        // **探索の直後は容器の外に並ぶ ghost 行を掴むことがある**(Compose iOS は容器の外にも子を報告する。
+        // docs/verification/judgment.md「Compose の探索直後タップ」)。掴んだままタップすると容器の外を撃って**黙って飲まれる**
+        // (値が変わらず、後段の検証だけが落ちて原因が遠い)。判定は `isOutsideContainer`(容器と交差しない = 完全に外)。
+        // **またぎ(縁をまたぐ要素)まで対象に広げてはいけない**(試して撤回: S0110 が 2/10 → 5/10 に悪化。縁で救済スワイプを撃つと
+        // わずかに動いた先の座標でタップする)。またぎは探索ループ側の見切れ判定に任せる(あちらは掴む前に送る)。
+        // **このステップが探索したかは条件にしない**: ghost は「直前の探索」でなく**アプリがスクロールしていること**の帰結で木に残り続ける。
+        // `scrollTo` と `tap` を別ステップで書くと searchSwiped が false になり、防御がまるごと素通りしていた
         func grabbedGhost(_ candidate: (ElementInfo, FlowLocator?)?) -> Bool {
             guard let element = candidate?.0, step.containerInference ?? true
             else { return false }
@@ -381,6 +367,11 @@ extension StepExecutor {
             let container = ContainerGeometry.clippingContainer(
                 of: element, in: snapshot.elements,
                 inferring: step.containerInference ?? true)
+            // **探索の軸と直交する向きにだけ容器の外へ外れた対象(横の棚の窓の外のカード)は送らない**: 縦の払いは外側の一覧を動かして
+            // 対象を木から追い出すだけ。撃つかの判断は下の `acrossAxisRefusal`
+            if let container, Self.isOutsideAcrossSwipeAxis(element, container: container, searching: finger) {
+                return ghostTrace.append("\(traceRect(element.frame)) in \(traceRect(container)): not sent (outside the container across the swipe axis)")
+            }
             // **距離を測ってその分だけ動かす**(recoveryJump 参照)。全画面スワイプだと
             // 100pt のずれに対して1ページ動いてしまい、**行き過ぎて往復する**。
             // 容器が分かるときだけ使える手なので、駄目なら全画面スワイプへ落ちる
@@ -632,6 +623,11 @@ extension StepExecutor {
                 + (ghostDidNotMove ? " and did not move when the container was swiped, so no more swipes were sent" : "")
                 + (grabsOnly ? "" : "; the interaction may be swallowed")
                 + (ghostTrace.isEmpty ? "" : " [rescue: " + ghostTrace.joined(separator: "; ") + "]")
+            // 救済の後も容器の窓の外(軸と直交する向き)に居て、枠が窓と交わらない(見えている幅 0)対象は人に押せない = 撃たない(画面との交わりだけでは
+            // 棚の切り取りが見えず「描かれている」と数えていた)。中心だけ外で枠が窓に掛かっているカードは見えているので断らない
+            if !grabsOnly, let refusal = Self.acrossAxisLeftoverRefusalIfOutside(step, target: resolved?.0, in: snapshot, trace: ghostTrace) {
+                return StepOutcome(status: failed(.notFound, refusal))
+            }
             if !grabsOnly, let target = resolved?.0, OcclusionGeometry.stackedRefs(snapshot.elements).contains(target.ref) {
                 return StepOutcome(status: failed(.notFound, Self.stackedLeftoverRefusal(step, target: target, trace: ghostTrace)))
             }
@@ -729,7 +725,7 @@ extension StepExecutor {
             // **select だけは掴めなくても失敗させない**(空要素を返して呼び出し側に .isEmpty で
             // 分岐させる契約)。自己修復の対象にもしない — 掴めないことが答えになり得るコマンドで
             // 別要素へ誤リダイレクトすると、空のはずが値を持って返る
-            return StepOutcome(status: .skipped(Self.selectNotFoundReason))
+            return StepOutcome(status: .skipped(Self.selectNotFoundReason), selectNotFound: true)
         } else if let fingerprint,
                   let found = fingerprint.resolve(in: snapshot.elements.filter {
                       !ContainerGeometry.hasClampedCoordinates($0, in: snapshot.elements,
@@ -829,7 +825,7 @@ extension StepExecutor {
                 // 別のアプリの木なので、容器の判定より先に言う。
                 // モーダルの中にも送れる一覧があれば、対象はモーダルの「裏」でなく「中」の送りの先かもしれない = 送りの案内も添える
                 // (待ちの案内は添えない。E2EX-iOS のボトムシートの行で「閉じろ」だけを言っていた = 56周目 iultra F1)
-                let scopeHint = closeChangedScreen ? "" : Self.scopeReasonHint(step, hintSnapshot.elements, isAndroid: isAndroid)
+                let scopeHint = closeChangedScreen ? "" : Self.scopeReasonHint(step, hintSnapshot.elements, isAndroid: isAndroid, framework: uiFramework)
                 // スコープの容器が無いと分かっているときは、閉じた後の節が「対象が画面に無い」と言わない(対象は木に居る = 自己矛盾)
                 if let closedNote = closedNoteForClause, !scopeHint.isEmpty {
                     keyboardClause = " (the soft keyboard was up: \(closedNote))"
@@ -1934,7 +1930,7 @@ extension StepExecutor {
                 return StepOutcome(status: .failed(
                     FailureTextLayout.composed(
                         "cannot resolve the end locator: \(endStep.locatorSummary)" + (hint.map { ". \($0)" } ?? ""),
-                        Self.scopeReasonHint(endStep, snapshot.elements, isAndroid: isAndroid),
+                        Self.scopeReasonHint(endStep, snapshot.elements, isAndroid: isAndroid, framework: uiFramework),
                         Self.truncationAndKeyboardHint(snapshot))))
             }
             if let refusal = Self.offscreenCentreRefusal(action: action, step: step, element: endElement,

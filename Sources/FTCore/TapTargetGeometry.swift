@@ -987,13 +987,11 @@ public enum TapTargetGeometry {
     /// 寄せのドラッグが隣の行を押して遷移した)。ずらす先は `area` の中で終点も収まる範囲、元の始点に最も近い隙間。
     /// **隙間が無ければ元の y**(行が隙間なく並ぶ一覧では今までどおり撃つ。寄せを止めると Compose の bringIntoView で隣の行が反応する)。
     /// 容器ほどの大きさの押せる要素(一覧全体が1つの clickable)は避ける対象にしない(避けると置き場が無くなる)
+    /// `reach` = 要素の左右にこの幅を足した範囲も「乗っている」とみなす(横に並んだボタンの隙間の始点は、どちらのボタンの押下にもなる。
+    /// OI-631)。0 = 枠の中だけ
     public static func dragStartOffPressables(fromY: Double, x: Double, distance: Double, fingerUp: Bool,
-                                              area: FTRect, elements: [ElementInfo]) -> Double {
-        let pressables = elements.filter {
-            (interactiveTypes.contains($0.type) || TypeReadback.isTextInput($0))
-                && $0.frame.height < area.height * pressableAvoidanceMaxHeightRatio
-                && x >= $0.frame.x && x <= $0.frame.x + $0.frame.width
-        }.map(\.frame)
+                                              area: FTRect, elements: [ElementInfo], reach: Double = 0) -> Double {
+        let pressables = pressableFrames(x: x, area: area, elements: elements, reach: reach)
         func onPressable(_ y: Double) -> Bool { pressables.contains { y >= $0.y && y <= $0.y + $0.height } }
         guard onPressable(fromY) else { return fromY }
         let low = fingerUp ? area.y + distance : area.y + dragStartEdgeClearance
@@ -1003,6 +1001,26 @@ public enum TapTargetGeometry {
             .filter { $0 >= low && $0 <= high && !onPressable($0) }
         return candidates.min { abs($0 - fromY) < abs($1 - fromY) } ?? fromY
     }
+    /// 始点 (x, y) が押せる要素の**枠の外・左右 `reach` 以内**(ボタンどうしの隙間)に乗っているか。避けた後もそうなら、置き場が無いまま
+    /// 隣のボタンの押下にしうる(呼び手は撃たずに別の経路へ回す)。**枠の中は含めない** —— 隙間なく並ぶ一覧の行の上は従来どおり撃つ
+    /// (`dragStartOffPressables` の doc。寄せを止めると Compose の bringIntoView で隣の行が反応する)
+    public static func dragStartIsBesidePressable(y: Double, x: Double, area: FTRect, elements: [ElementInfo], reach: Double) -> Bool {
+        let near = pressableFrames(x: x, area: area, elements: elements, reach: reach).filter { y >= $0.y && y <= $0.y + $0.height }
+        return !near.isEmpty && !near.contains { x >= $0.x && x <= $0.x + $0.width }
+    }
+
+    private static func pressableFrames(x: Double, area: FTRect, elements: [ElementInfo], reach: Double) -> [FTRect] {
+        elements.filter {
+            (interactiveTypes.contains($0.type) || TypeReadback.isTextInput($0))
+                && $0.frame.height < area.height * pressableAvoidanceMaxHeightRatio
+                && x >= $0.frame.x - reach && x <= $0.frame.x + $0.frame.width + reach
+        }.map(\.frame)
+    }
+
+    /// 始点の左右に足す幅(pt。Android は px に換算して渡す)。根拠: 観測した隙間 8pt(実機 SE3 横向きの送信と入力クリアの間)を
+    /// 両側の押下の判定の遊びごと覆う値。尽きたとき(置き場が無い)は呼び手が撃たずに別の経路へ回す
+    public static let dragStartPressableReachPt = 16.0
+
     /// 避ける押せる要素の高さの上限(容器の高さに対する比)。これ以上は一覧そのもの(行ではない)とみなす
     static let pressableAvoidanceMaxHeightRatio = 0.5
 

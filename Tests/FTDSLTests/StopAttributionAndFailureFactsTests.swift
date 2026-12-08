@@ -83,7 +83,7 @@ final class StopAttributionAndFailureFactsTests: XCTestCase {
                 launchApp(); stop(); exist("#gone", waitSeconds: 0)
             }
             let lines = logs(events)
-            XCTAssertTrue(lines.contains { $0.contains("this scenario stopped it with \(name)()") }, "\(name): \(lines)")
+            XCTAssertTrue(lines.contains { $0.contains("stopped by this scenario's \(name)()") }, "\(name): \(lines)")
             XCTAssertFalse(lines.contains { $0.contains("may have crashed") }, "\(name): \(lines)")
         }
     }
@@ -97,7 +97,7 @@ final class StopAttributionAndFailureFactsTests: XCTestCase {
             launchApp(); clearAppData()
         }
         let lines = logs(events)
-        XCTAssertTrue(lines.contains { $0.contains("this scenario stopped it with clearAppData()") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("stopped by this scenario's clearAppData()") }, "\(lines)")
         XCTAssertFalse(lines.contains { $0.contains("may have crashed") }, "\(lines)")
     }
 

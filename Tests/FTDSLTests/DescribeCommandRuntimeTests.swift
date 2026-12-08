@@ -424,13 +424,13 @@ extension DescribeCommandRuntimeTests {
         XCTAssertNotNil(core)
     }
 
-    /// procedure の中で自分の理由で飛ばしたステップは畳まない(⚠️ を出す)
+    /// procedure の中で自分の理由で飛ばしたステップは畳まない(⚠️ を出す)。不成立の ifCanSelect は分岐の結果なので畳む = 別のコマンドの形で確かめる
     func testASkipOfItsOwnInsideAProcedureIsShown() {
         var core: FTDriveCore?
         let steps = run {
             procedure("x") {
                 core = FTRuntime.requireCore(command: "test")
-                core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: #line, command: "ifCanSelect")
+                core?.recordStep(description: "select", status: .skipped("not visible"), file: "\(#filePath)", line: #line, command: "select")
             }
         }
         XCTAssertEqual(steps.first?.continuesLine, false)
@@ -594,6 +594,38 @@ extension DescribeCommandRuntimeTests {
 extension DescribeCommandRuntimeTests {
     private func rows(_ steps: [DSLStepRecord]) -> [String] {
         steps.map { "\($0.command ?? ""):\($0.comment ?? "-"):\($0.continuesLine ? "c" : "h")" }
+    }
+
+    /// procedure の中の注記つきの不成立の ifCanSelect は、procedure の名前を付けずコマンドの形で出す(締めの名前の行と2回出ない)
+    func testANotedUnmetIfCanSelectInsideAProcedureIsShownInCommandForm() {
+        var core: FTDriveCore?
+        let steps = run {
+            core = FTRuntime.requireCore(command: "test")
+            procedure("p") {
+                core?.recordStep(description: "ifCanSelect", status: .skipped(StepLogLayout.unmetBranchReason), file: "\(#filePath)", line: 0,
+                                 command: "ifCanSelect", shownNote: "the element is behind a modal")
+            }
+        }
+        let rows = steps.map { "\($0.command ?? ""):\($0.comment ?? "")" }
+        XCTAssertNil(steps.first { $0.command == "ifCanSelect" }?.comment, "\(rows)")
+        XCTAssertEqual(steps.filter { $0.comment == "p" }.count, 1, "名前の行は締めの1回だけ: \(rows)")
+        XCTAssertNotNil(core)
+    }
+
+    /// procedure の中の注記なしの不成立の ifCanSelect は分岐の結果 = 畳む(行の続き・コメントは締めの名前の行の1回だけ)
+    func testAnUnnotedUnmetIfCanSelectInsideAProcedureIsFolded() {
+        var core: FTDriveCore?
+        let steps = run {
+            core = FTRuntime.requireCore(command: "test")
+            procedure("p") {
+                core?.recordStep(description: "ifCanSelect", status: .skipped(StepLogLayout.unmetBranchReason), file: "\(#filePath)", line: 0,
+                                 command: "ifCanSelect")
+            }
+        }
+        let branch = steps.first { $0.command == "ifCanSelect" }
+        XCTAssertEqual(branch?.continuesLine, true, "\(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.comment == "p" && !$0.continuesLine }.count, 1, "名前の行は締めの1回だけ: \(rows(steps))")
+        XCTAssertNotNil(core)
     }
 
     /// 注記つきで成功したステップは畳まない: 範囲の途中はコマンドの形(注記は note 欄)・表示の行はコメントの行にする(注記は連結しない = DR-283)
@@ -760,13 +792,30 @@ extension DescribeCommandRuntimeTests {
             core = FTRuntime.requireCore(command: "test")
             core?.runGroup("repeat \"#x\" #1", file: "\(#filePath)", line: #line, closesInside: false) {
                 core?.recordStep(description: "tap", status: .passed, file: "\(#filePath)", line: 1, command: "tap")
-                core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: 2, command: "ifCanSelect")
+                core?.recordStep(description: "select", status: .skipped("not visible"), file: "\(#filePath)", line: 2, command: "select")
             }
         }
         XCTAssertEqual(steps.first?.comment, "repeat \"#x\" #1")
         XCTAssertEqual(steps.first?.continuesLine, true)
         XCTAssertNil(steps.last?.comment, "\(rows(steps))")
         XCTAssertEqual(steps.last?.continuesLine, false)
+        XCTAssertNotNil(core)
+    }
+}
+
+extension DescribeCommandRuntimeTests {
+    /// まとまりの中の不成立の ifCanSelect でも、注記つきなら畳まずに自分の行(コマンドの形)で出す
+    func testANotedUnmetIfCanSelectInsideAGroupIsNotFolded() {
+        var core: FTDriveCore?
+        let steps = run {
+            core = FTRuntime.requireCore(command: "test")
+            core?.runGroup("repeat \"#x\" #1", file: "\(#filePath)", line: #line, closesInside: false) {
+                core?.recordStep(description: "ifCanSelect", status: .skipped("condition not met"), file: "\(#filePath)", line: 2,
+                                 command: "ifCanSelect", shownNote: "the element is behind a modal")
+            }
+        }
+        XCTAssertEqual(steps.last?.continuesLine, false, "\(rows(steps))")
+        XCTAssertNil(steps.last?.comment, "\(rows(steps))")
         XCTAssertNotNil(core)
     }
 }
@@ -924,11 +973,11 @@ extension DescribeCommandRuntimeTests {
             for round in 1...2 {
                 core?.runGroup("repeat #\(round)", file: #filePath, line: call, closesInside: false) {
                     step(core, call + 1)
-                    step(core, call + 2, .skipped("condition not met"), command: "ifCanSelect")
+                    step(core, call + 2, .skipped("not visible"), command: "select")
                 }
             }
         }
-        XCTAssertEqual(steps.map(\.command), ["tap", "ifCanSelect", "comment", "tap", "ifCanSelect", "comment"], "\(rows(steps))")
+        XCTAssertEqual(steps.map(\.command), ["tap", "select", "comment", "tap", "select", "comment"], "\(rows(steps))")
     }
 
     /// ループの中のループ: 内側の周ごとに範囲の最後で出る(外側の周の出口で閉じる範囲と混ざらない)

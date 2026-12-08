@@ -111,7 +111,7 @@ final class BackAndOpenURLNoteTests: XCTestCase {
         let logs = events.filter { $0.kind == "log" }.compactMap(\.message)
         XCTAssertTrue(logs.contains { $0.contains("Another window is in front") }, "\(logs)")
         XCTAssertFalse(logs.contains { $0.contains("the preceding back() left the app") }, "\(logs)")
-        // back の後に tap を送っている = その tap が前面の窓に吸われた可能性は言う
+        // back の後に tap を送っている = その tap が前面の窓に吸われた可能性は言う(失敗した exist 自身は撃っていなくても)
         XCTAssertTrue(logs.contains { $0.contains("may have been swallowed") }, "\(logs)")
     }
 }

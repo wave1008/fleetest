@@ -328,15 +328,19 @@ extension StepExecutor {
     /// Android の Flutter のダイアログは同じ窓の中のノードで申告も窓も無い(OI-200)ので、仮想の要素の木だけ、アプリの VM サービスの
     /// ダンプがダイアログの役割を申告しているかを聞く(DR-235。答えが無ければ今のまま)
     func noteAbsenceBehindModal(_ snapshot: SnapshotResponse, step: FlowStep? = nil) async {
-        if let step, Self.scopeContainerIsInModal(step, snapshot) { return }
-        if Self.hasModalScope(snapshot) || (snapshot.coveredByFrontWindow?.droppedCount ?? 0) > 0 || ownDialogHint() != nil {
-            noteCodesThisStep.insert(.absenceBehindModal)
-        } else if await flutterDialogPresented(snapshot, step: step) {
-            noteCodesThisStep.insert(.absenceBehindFlutterDialog)
-        } else {
-            return
-        }
+        guard let note = await absenceBehindModalNote(snapshot, step: step) else { return }
+        noteCodesThisStep.insert(note)
         noteCodesThisStep.remove(.treeUnderreported)
+    }
+
+    /// 上の判定そのもの(notExist・ifCanSelect・select が共有する)。層の裏なら立てる注記、そうでなければ nil。副作用なし
+    func absenceBehindModalNote(_ snapshot: SnapshotResponse, step: FlowStep? = nil) async -> StepNote? {
+        if let step, Self.scopeContainerIsInModal(step, snapshot) { return nil }
+        if Self.hasModalScope(snapshot) || (snapshot.coveredByFrontWindow?.droppedCount ?? 0) > 0 || ownDialogHint() != nil {
+            return .absenceBehindModal
+        }
+        if await flutterDialogPresented(snapshot, step: step) { return .absenceBehindFlutterDialog }
+        return nil
     }
 
     /// Android の Flutter(仮想の要素の木)で、アプリの VM サービスのダンプがダイアログの役割(`role: dialog` / `alertDialog`。メニュー・シートは含まない)を
@@ -403,7 +407,8 @@ extension StepExecutor {
             return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
                 + " and the soft keyboard covers most of the screen (\(Int(saturating: keyboard.width))x\(Int(saturating: keyboard.height))"
                 + " of \(Int(saturating: last.screen.width))x\(Int(saturating: last.screen.height))): a full-screen keyboard (such as the"
-                + " landscape extract view) hides the app from the tree. Close the keyboard first (hideKeyboard()), then check again."
+                + " landscape extract view) hides the app from the tree."
+                + FailureTextLayout.remedyLine("Close the keyboard first (hideKeyboard()), then check again.")
         }
         return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
             + " so an absent element cannot be told apart from a tree that was not built yet."
@@ -782,7 +787,7 @@ extension StepExecutor {
         // 前面を離れたかもしれない印があり前面の照会が「前面に無い」と答えたときだけ、その事実と戻し方を添える(操作側と同じ `leftForegroundHint`)
         // アプリ自身のダイアログの窓が手前なら名指す(操作側と同じ `ownDialogHint`。窓は木に載らず、裏の要素は待っても出ない)
         // スコープが原因なら自分のダイアログは名指さない(閉じても直らない。理由は notFoundCoverOrScopeHint が言う = 58周目 amax F3)
-        let scopeIsTheReason = !Self.scopeReasonHint(step, lastSnapshot?.elements, isAndroid: isAndroid).isEmpty
+        let scopeIsTheReason = !Self.scopeReasonHint(step, lastSnapshot?.elements, isAndroid: isAndroid, framework: uiFramework).isEmpty
         var reason = await leftForegroundHint() ?? (scopeIsTheReason ? nil : ownDialogHint())
         // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
         if reason == nil, !scopeIsTheReason { reason = await springBoardSheetHint(lastSnapshot) }

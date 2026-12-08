@@ -9,6 +9,7 @@ final class DriverFailureTextTests: XCTestCase {
         var error: Error?
         var orientation: FTOrientation?
         var emptyTree = true
+        var alertButton: String?
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "-", osVersion: "-", sessionBundleID: nil, orientation: orientation)
         }
@@ -16,8 +17,19 @@ final class DriverFailureTextTests: XCTestCase {
         func uninstall(bundleID: String) async throws {}
         func launch(bundleID: String) async throws {}
         func isAppForeground(bundleID: String) async throws -> Bool { true }
+        func systemAlert() async -> Probe<SystemAlertProbeResponse> {
+            guard let alertButton else { return .notAnswerable }
+            return .value(SystemAlertProbeResponse(present: true, title: "写真", buttons: [alertButton]))
+        }
         func snapshot() async throws -> SnapshotResponse {
-            SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: 402),
+            if let alertButton {
+                return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: 402),
+                                        elements: [ElementInfo(ref: 1, type: "button", identifier: nil, label: alertButton, value: nil,
+                                                               placeholder: nil, enabled: true,
+                                                               frame: FTRect(x: 1, y: 1, width: 100, height: 40), depth: 0)],
+                                        truncatedCount: 0)
+            }
+            return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: 402),
                              elements: emptyTree ? [] : [ElementInfo(ref: 1, type: "textField", identifier: "f", label: "Hour", value: nil,
                                                                      placeholder: nil, enabled: true,
                                                                      frame: FTRect(x: 1, y: 1, width: 100, height: 40), depth: 0)],
@@ -56,6 +68,19 @@ final class DriverFailureTextTests: XCTestCase {
         XCTAssertEqual(text, "execution error: " + error.localizedDescription)
     }
 
+    /// pressEnter の 422 は「The driver returned an error (422):」の包みを外して本文(事実 → 次の行に対処)をそのまま出す。他のコマンドは従来どおり
+    func testPressEnterRefusalDropsTheDriverWrapper() async {
+        let driver = ThrowingDriver()
+        let error = DriverError.argumentRejected(detail: "did not press Enter: no Return key; nothing was sent.\nClose the keyboard with the app's own control (a toolbar Done button).")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let text = await executor.driverFailureText(for: error, step: FlowStep(action: "pressEnter"))
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertEqual(lines[0], "execution error: did not press Enter: no Return key; nothing was sent.", text)
+        XCTAssertTrue(lines[1].hasPrefix("Close the keyboard"), text)
+        let other = await executor.driverFailureText(for: error, step: FlowStep(action: "tap"))
+        XCTAssertTrue(other.contains("The driver returned an error (422)"), other)
+    }
+
     func testSystemAlertBlockedInLandscapeAddsTheRotateRemedy() async {
         let driver = ThrowingDriver()
         let error = DriverError.systemAlertBlocked(detail: "a system alert is in front of the app")
@@ -66,6 +91,23 @@ final class DriverFailureTextTests: XCTestCase {
         driver.orientation = .portrait
         let portrait = await executor.driverFailureText(for: error)
         XCTAssertFalse(portrait.contains("rotateTo"), "縦向きには言わない: \(portrait)")
+    }
+
+    /// 横向きで、対象がアラートのボタンなら「先に閉じよ」を言わず事実 → 対処にする。対照: 対象がアラートのボタンでなければ従来の文
+    func testLandscapeTapOnTheAlertsOwnButtonStatesTheFactFirst() async {
+        let driver = ThrowingDriver()
+        driver.orientation = .landscape
+        driver.alertButton = "許可しない"
+        let error = DriverError.systemAlertBlocked(detail: "a system alert is in front of the app. Close it first by tapping one of its buttons")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let own = await executor.driverFailureText(
+            for: error, step: FlowStep(action: "tap", locator: FlowLocator(label: "許可しない")))
+        XCTAssertFalse(own.contains("Close it first"), own)
+        XCTAssertTrue(own.components(separatedBy: "\n")[0].contains("cannot be pressed"), own)
+        XCTAssertTrue(own.components(separatedBy: "\n").dropFirst().joined().contains("rotateTo(.portrait)"), own)
+        let other = await executor.driverFailureText(
+            for: error, step: FlowStep(action: "tap", locator: FlowLocator(label: "別のボタン")))
+        XCTAssertTrue(other.contains("Close it first"), other)
     }
 
     /// ランナーの文との一致(整形が静かに効かなくなるのを防ぐ。ランナーの文を直したらここも直す)

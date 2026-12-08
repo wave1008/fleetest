@@ -141,9 +141,9 @@ final class FailureTextLayoutTests: XCTestCase {
     }
 
     func testSystemAlertAdviceAndFailureMessagePutTheRemedyOnLaterLines() {
-        assertRemedyOnLaterLine(SystemUIGate.unregisteredAdvice("a", title: "Allow “B” to x?", currentAppDisplayName: "A"),
+        assertRemedyOnLaterLine(SystemUIGate.unregisteredAdvice("a", title: "Allow “B” to x?", currentAppDisplayName: "A", inAppBridge: true),
                                 remedy: "Register iosAlertHandler")
-        let advice = SystemUIGate.unregisteredAdvice("a", title: "Allow “B” to x?", currentAppDisplayName: "A")
+        let advice = SystemUIGate.unregisteredAdvice("a", title: "Allow “B” to x?", currentAppDisplayName: "A", inAppBridge: true)
         XCTAssertTrue(advice.components(separatedBy: "\n")[0].contains("left over"), advice)
         assertRemedyOnLaterLine(
             SystemUIGate.failureMessage(covering: "c", actualButtons: ["OK"], declaredButtons: ["Allow"], pressFailure: nil,

@@ -114,7 +114,8 @@ final class JudgmentCaptureTests: XCTestCase {
         "FTCore/StepExecutor+RenderCollapse.swift": "描画崩壊の判定。キーボードは木の枠でアプリの領域から除く(キーボードの絵は要らない)",
         "FTCore/StepExecutor+TypeClear.swift": "打った文字が欄に描かれたかの OCR。欄の矩形だけを読むのでキーボードの絵は要らない(写らずに欄が見えれば「描かれた」側 = 追送しない側へ倒れる)",
         "FTCore/StepExecutor+ClearResidual.swift": "消した後の残りの OCR。キーボードが欄に重なるときは先に断る(ClearResidualDrawn.unreadableReason)",
-        "FTDSL/FTRuntime.swift": "失敗の証跡・動画用の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
+        "FTDSL/FTRuntime.swift": "動画用の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
+        "FTDSL/FTRuntime+FailureEvidence.swift": "失敗の証跡の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
     ]
 
     func testJudgmentFilesDoNotCaptureWithThePrimaryDirectly() throws {

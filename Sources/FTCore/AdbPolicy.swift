@@ -245,6 +245,11 @@ public enum AdbPolicy {
                                             "android.intent.category.LAUNCHER"] {
             return pkg(c[7])
         }
+        // URL を対象アプリが受けられるかの照会(`AndroidDriver.resolveURLArgs` と同期)
+        if c.count == 10, Array(c[0..<8]) == ["shell", "cmd", "package", "resolve-activity", "--brief", "-a",
+                                             "android.intent.action.VIEW", "-d"] {
+            return quotedURL(c[8]) && pkg(c[9])
+        }
         // shell am start -W -a android.intent.action.VIEW -d '<url>' [<pkg>]
         if c.count == 8 || c.count == 9,
            Array(c[0..<7]) == ["shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d"] {

@@ -157,6 +157,23 @@ final class SelectorTargetTests: XCTestCase {
         }
     }
 
+    /// iOS の CMP の平坦化の文は、アプリが Compose と分かっているときだけ(DSL と同じ `LocatorResolver.childlessScopeMayBeComposeFlattening`)
+    func testChildlessGroupSaysComposeOnlyWhenTheAppIsKnownCompose() {
+        let row = ElementInfo(ref: 1, type: "other", identifier: "cart_item_1", label: nil, value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 0, width: 370, height: 94), depth: 10)
+        let snapshot = SnapshotResponse(sessionBundleID: "app", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                        elements: [row], truncatedCount: 0)
+        var locator = FlowLocator(id: "btn_remove_1")
+        locator.scope = [FlowLocator(id: "cart_item_1")]
+        for (framework, android, expectCompose) in [(AppUIFramework.compose, false, true), (.swiftUI, false, false),
+                                                    (nil, false, false), (.compose, true, false)] as [(AppUIFramework?, Bool, Bool)] {
+            let hint = MCPServer.childlessScopeHint(locator, in: snapshot, isAndroid: android, framework: framework)
+            XCTAssertEqual(hint.contains("Compose Multiplatform"), expectCompose, "\(String(describing: framework)) \(android): \(hint)")
+            XCTAssertTrue(hint.contains("has nothing under it"), hint)
+            XCTAssertEqual(LocatorResolver.childlessScopeMayBeComposeFlattening(isAndroid: android, framework: framework), expectCompose)
+        }
+    }
+
     /// スコープの外に対象そのものが居るなら、似た名前(隣の行)を勧めず「居る」と言う(57周目 alocal F1 の MCP 側)
     func testScopedMissNamesTheTargetOutsideTheScopeInsteadOfSimilarLabels() {
         let text = ElementInfo(ref: 1, type: "staticText", identifier: "txt_selected", label: nil, value: nil, placeholder: nil,

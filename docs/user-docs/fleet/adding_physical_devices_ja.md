@@ -291,7 +291,7 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
 | 写真・動画を入れる(`addMedia`) | できません。Simulator で実行するか、端末へ手で入れます | できます |
 | アプリのデータを消す(`clearAppData`) | アプリを入れ直して消します。許可した権限も消えます。`appPathPhysical` が要ります | できます |
 | 録画 | 操作の前後に撮った画面のコマ送りになります(撮影1回に約 50ms) | ふつうに録画します |
-| モード | アプリが開発署名(Xcode からビルドして入れたもの)なら inapp-boost モードを使えます。注入するブリッジは fleetest がアプリと同じ証明書で署名します。TestFlight・App Store 版のように使えないアプリは xcuitest モードで走り、run の終わりの `⚠️ … ran in xcuitest mode instead of inapp-boost mode — <理由>` の行で分かります | — |
+| モード | inapp-boost モードは USB でつないだ実機だけで使えます(Wi-Fi だけの実機は run の開始前に `needs a USB connection` で失敗にします。USB でつなぐか、xcuitest モードのプロファイルを使います)。そのうえで、アプリが開発署名(Xcode からビルドして入れたもの)なら inapp-boost モードを使えます。注入するブリッジは fleetest がアプリと同じ証明書で署名します。TestFlight・App Store 版のように使えないアプリは xcuitest モードで走り、run の終わりの `⚠️ … ran in xcuitest mode instead of inapp-boost mode — <理由>` の行で分かります | — |
 | 端末の設定 | 自動ロックを「なし」にします | 画面ロックを「なし」に。fleetest が変えた設定は残ります |
 | 押すボタンの無いシステムアラート | 残ることがあります(Simulator のように起動し直せません) | — |
 | Safari の中の要素を読む | 端末で 設定 → Safari → 詳細 → Web インスペクタ を ON にします | — |
@@ -313,6 +313,7 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
 | `The executable contains an invalid signature` | Simulator 向けのビルドを入れようとしています。`appPathPhysical` に実機向けのビルドを書きます |
 | `is not visible to adb` | Android の USB の接続と、USB デバッグの許可を確かめます。`adb devices` で `device` になっている必要があります |
 | `could not unlock the lock screen` | Android の画面ロックを「なし」にします |
+| `the in-app bridge (inapp-boost, port <ポート>) on a physical device needs a USB connection` | 実機が Wi-Fi だけでつながっています。USB ケーブルでつなぐか、xcuitest モードの実行プロファイルを使います |
 | `Connection to the driver was refused`(iPhone) | Wi-Fi(LAN)経由のときに起きやすい、途中での切断です。`brew install libimobiledevice` を入れて USB 経由にし、`fleetest bridge down --port <ポート>` で止めてから、もう一度実行します(実行が起動し直します) |
 
 ### Link

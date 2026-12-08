@@ -459,6 +459,30 @@ extension StepExecutor {
     /// 超えないと撃たない = 56 未満の寄せは撃たれずに払いへ落ちる。60 はそれを越える最小の切りのよい値
     static let clipRecoveryMinimumJump = 60.0
 
+    /// 要素が容器の外へ、**探索の軸と直交する向きにだけ**外れているか(横の棚の窓の外のカードを縦の払いで戻そうとする形)。
+    /// 容器の軸の送りでしか動かせないので、直交する払い(縦の一覧を上へ送る)は救済にならず外側の一覧を動かすだけ。
+    /// 中心が軸の向きでは容器の内、直交する向きで外のときだけ true(軸の向きにも外なら従来どおり戻す)
+    static func isOutsideAcrossSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
+        let f = element.frame
+        let outsideX = f.centerX < container.x || f.centerX > container.x + container.width
+        let outsideY = f.centerY < container.y || f.centerY > container.y + container.height
+        switch finger {
+        case .up, .down: return outsideX && !outsideY
+        case .left, .right: return outsideY && !outsideX
+        }
+    }
+
+    /// 要素の枠と容器の窓の交わりの、探索の軸と直交する向きの幅が 0 以下か(縦の探索なら横方向。窓の外で何も描かれない = 見えている幅 0)。
+    /// 中心が窓の外でも枠の一部が窓に掛かっていれば見えている = 断らない(`acrossAxisLeftoverRefusal` の引き金は
+    /// `isOutsideAcrossSwipeAxis` かつこれ。送らない判断の `isOutsideAcrossSwipeAxis` 単独とは別)
+    static func hasNoVisibleWidthAcrossSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
+        let f = element.frame
+        switch finger {
+        case .up, .down: return min(f.x + f.width, container.x + container.width) - max(f.x, container.x) <= 0
+        case .left, .right: return min(f.y + f.height, container.y + container.height) - max(f.y, container.y) <= 0
+        }
+    }
+
     static func recoveryDirection(for element: ElementInfo, container: FTRect,
                                   searching finger: FTSwipeDirection) -> FTSwipeDirection {
         let frame = element.frame

@@ -317,3 +317,11 @@
 - DR-283 失敗文は1行目を事実だけにし、対処は改行して次の行に書く。成功のステップの注記は説明に連結しない
 - DR-284 分岐(Swift の if 文・ifCanSelect)は見出しの行で結果を出し、直前のコメントは見出しのコメントにする
 - DR-285 人が入れる前提(Xcode・Homebrew・Android SDK)は、手順を渡して入れてもらい、確かめ直してから続ける
+- DR-286 木が空・Android の全画面のキーボードでは ifCanSelect / select も「判定できない」と断る。層の裏では false のまま注記を残す
+- DR-287 Wi-Fi だけでつながった実機では inapp-boost の in-app ブリッジを起こさず、USB が要ると言って断る
+- DR-288 withScroll* のブロックは setSliderValue / setPickerValue も探す。ブロックの外では scrollTo で出す案内を出す
+- DR-289 clearAppData の後も terminateApp の後と同じく、起動せずに撃った notExist は注記つきの緑にする
+- DR-290 Android の openURL は、対象アプリが受けられない URL をパッケージなしで配る
+- DR-291 waitSeconds: を書かない tap(…, scroll:) も、探索が端で動かないときは exist と同じ既定の予算で中身が増えるのを待つ
+- DR-292 戻るボタンの無い画面で行に掛からない高さが無いとき、back() は左端のドラッグを撃たずに注記して緑にする
+- DR-293 横にだけ見切れた対象への exist は、文字の大半が隠れていればテキストの可視性検証で赤のままにする

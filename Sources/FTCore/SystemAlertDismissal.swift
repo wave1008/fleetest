@@ -74,6 +74,11 @@ public struct SystemAlertWatchlist: Sendable {
             .map { ($0.button, $0.ruleIndex) }
     }
 
+    /// `SystemAlertDismissal.matchedButtonOutsideFrame` の台帳版
+    public func matchedButtonOutsideFrame(in elements: [ElementInfo]) -> ElementInfo? {
+        SystemAlertDismissal.matchedButtonOutsideFrame(in: elements, rules: watches)
+    }
+
     /// 押せたことを記録し、**その登録を台帳から外す**(発火して不要になった)。
     /// 同じアラートがもう1枚来る前提は残らない —— 待つなら書き手がもう1回登録する
     public mutating func notePressed(_ index: Int) {
@@ -101,6 +106,23 @@ public enum SystemAlertDismissal {
                 let scoped = elements.filter { alert.frame.contains($0.frame) }
                 if let hit = buttonToTap(in: scoped, pattern: rule.button) { return (hit, index) }
             }
+        }
+        return nil
+    }
+
+    /// 題名もボタンのラベルも登録に一致するのに、**ボタンの枠がアラートの枠からはみ出して**候補(`ruleToApply`)から落ちた形の
+    /// ボタン(横向きの SpringBoard は縦の座標のまま回ったボタンの枠を返す。実測 iOS 27.2)。押す手には渡さない(横向きは押せない)。
+    /// 失敗文が「登録のどれも一致しない」と誤らないための事実の取り出し口。**アラートが1枚のときだけ**(重なっていると
+    /// 別のアラートのボタンを拾いうる)・枠が交わるものだけ(無関係な位置の同名ボタンを拾わない)
+    public static func matchedButtonOutsideFrame(in elements: [ElementInfo], rules: [SystemAlertRule]) -> ElementInfo? {
+        let alerts = elements.filter { $0.type == "alert" && !($0.label ?? "").isEmpty }
+        guard alerts.count == 1, let alert = alerts.first else { return nil }
+        func intersects(_ a: FTRect, _ b: FTRect) -> Bool {
+            a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+        }
+        for rule in rules where ValuePattern.patternMatches(rule.alert, value: alert.label) {
+            let outside = elements.filter { !alert.frame.contains($0.frame) && intersects(alert.frame, $0.frame) }
+            if let hit = buttonToTap(in: outside, pattern: rule.button) { return hit }
         }
         return nil
     }

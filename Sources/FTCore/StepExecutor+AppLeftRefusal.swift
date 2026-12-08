@@ -188,8 +188,8 @@ extension StepExecutor {
                     : "this step typed nothing (without a selector the text would go into whatever has input focus in front)")
                 : "this step sent nothing (a scroll would only move whatever is in front)")
             : "this step did not look for its element (scrolling or waiting would only move whatever is in front)"
-        return "The app under test (\(bundleID)) is not running — this scenario stopped it — so \(what). "
-            + StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand)
+        return "The app under test (\(bundleID)) is not running — this scenario stopped it — so \(what)"
+            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand))
     }
 
     /// セレクタ無しの打鍵・消去(焦点のある欄へ効く = 止めたアプリの後は前面の別の物に効く)

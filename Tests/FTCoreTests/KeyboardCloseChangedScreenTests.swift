@@ -92,6 +92,19 @@ final class KeyboardCloseChangedScreenTests: XCTestCase {
         XCTAssertEqual(gone, ["#sheet", "#sheet_field"])
     }
 
+    /// DR-283: 探索を止めた断りの1行目は事実(消えた要素・撃っていない)だけ・対処は次の行
+    func testSearchStopRefusalSplitsTheRemedyOntoTheNextLine() throws {
+        let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog(), snapshotElements: []), isAndroid: false, tunables: RunTunables())
+        let before = snap([el("field_prompt", y: 300), el("btn_save", y: 400)])
+        let stopped = try XCTUnwrap(executor.keyboardCloseStoppedSearch(
+            step: FlowStep(action: "tap", locator: FlowLocator(id: "x")), closedNote: "tapped above the keyboard", before: before,
+            keyboard: keyboard, after: snap([]), viaXCUITest: false, hintJumps: 0, swipes: 0))
+        let lines = (stopped.immediateRefusal ?? "").components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 2, "\(lines)")
+        XCTAssertTrue(lines[0].hasSuffix("the target was not touched"), lines[0])
+        XCTAssertEqual(lines[1], "Close the keyboard from the app first and check the screen")
+    }
+
     func testClauseStatesTheFactsAndThatTheTargetWasNotTouched() {
         let clause = StepExecutor.keyboardCloseChangedScreenClause(note: "closed the keyboard by tapping (25, 529) above the keyboard",
                                                                    gone: ["#field_prompt", "#btn_save"], touchedScreen: true)

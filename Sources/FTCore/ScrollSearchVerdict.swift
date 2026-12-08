@@ -55,11 +55,11 @@ enum ScrollSearchVerdict {
 
     /// 控えた幕(id があれば同じ id・無ければどれでもよい)の全面の押せる要素が木に居るか。「閉じた」(`androidCoverGone`)と
     /// 「閉じていない」(`ScrollSearchResult.scrimStillOnScreen`)が同じ照合で決める(別々に持つと id のある幕が消えて別の全面の要素が残った木で割れる)。
-    /// id が無ければ `ScrollStartCover.hasFullScreenTouchable` と同じ
+    /// id が無ければ `ScrollStartCover.hasFullScreenTouchable` の形(ただし `coveringScrim` が控えた帯抜きの幕も数える緩めの全面。シートの材料には使わない)
     static func scrimPresent(identifier: String?, in snapshot: SnapshotResponse) -> Bool {
         snapshot.elements.contains {
             $0.clickable == true && $0.scrollable != true && $0.frame.width > 0 && $0.frame.height > 0
-                && ScrollStartCover.coversScreen($0.frame, screen: snapshot.screen) && (identifier == nil || $0.identifier == identifier)
+                && ScrollStartCover.coversScreenIgnoringSystemBars($0.frame, screen: snapshot.screen) && (identifier == nil || $0.identifier == identifier)
         }
     }
 

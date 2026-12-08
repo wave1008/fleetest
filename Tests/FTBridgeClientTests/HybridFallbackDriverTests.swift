@@ -72,6 +72,9 @@ private final class RecordingDriver: AppDriver, @unchecked Sendable {
     /// このドライバ自身の注記(lastActionNote の読み先の確かめ用)
     var actionNote: String?
     var lastActionNote: String? { actionNote }
+    /// 直前の back() が押せる要素を横切る高さで撃ったか(`lastBackCrossedTappables` の読み先の確かめ用)
+    var backCrossed = false
+    var lastBackCrossedTappables: Bool { backCrossed }
     func swipe(_ direction: FTSwipeDirection) async throws { try record("swipe") }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
                path: FTSwipePath?) async throws {
@@ -522,6 +525,25 @@ final class HybridFallbackDriverTests: XCTestCase {
         fallback.edge = false
         try await driver.swipe(.up, intent: .edge, path: nil)
         XCTAssertEqual(driver.reachedEdgeOnLastSwipe, false)
+    }
+
+    /// 押せる要素を横切って撃った事実は構造化した値で包みを通る(注記の先頭一致は「fell back to XCUITest / …」が前に付いて外れた)
+    func testLastBackCrossedTappablesPassesThroughTheWrapperWithAFallbackNote() async throws {
+        primary.errors["back"] = Self.notCapable
+        fallback.backCrossed = true
+        fallback.actionNote = "back swiped from the left edge across tappable elements"
+
+        try await driver.back()
+
+        XCTAssertTrue(driver.lastBackCrossedTappables)
+        XCTAssertFalse(driver.lastActionNote?.hasPrefix("back swiped from the left edge") == true,
+                       "経路の注記が前に連なる形でも値は読める(文字列の先頭一致に戻さない)")
+    }
+
+    func testLastBackCrossedTappablesIsFalseWhenTheReceivingDriverSentIt() async throws {
+        fallback.backCrossed = true   // 受けていない側の値は読まない
+        try await driver.back()
+        XCTAssertFalse(driver.lastBackCrossedTappables)
     }
 
     /// primary が送れたときは従来どおり primary の申告

@@ -83,6 +83,7 @@ extension StepExecutor {
         let scrimID: String? = if case .scrim(_, let identifier, _)? = androidCoverAtSearchStart { identifier } else { nil }
         result.scrimStillOnScreen = ScrollSearchVerdict.scrimPresent(identifier: scrimID, in: snapshot)
         if vertical { result.horizontalShelves = Self.horizontalOverflowingShelves(in: snapshot) }
+        if vertical { result.targetShelf = scrollSearchTargetShelf }
         guard step.scrollFrame == nil, step.scrollFrameRect == nil else { return }
         // 候補(`ScrollFrameCandidates`)に居る容器だけ数える = キーボードの部品を数えない除外を二重に持たない
         let keys = Set(ScrollFrameCandidates.candidates(in: snapshot).map { ScrollFrameCandidates.frameKey($0.visible) })
@@ -131,6 +132,7 @@ extension StepExecutor {
         guard headline == ScrollSearchVerdict.notFoundHeadline, !targetStayedCovered, let result, !result.horizontalShelves.isEmpty,
               result.searchedVertically, result.coverHint == nil, result.startedOnScrim == nil,
               result.appLeftForeground == nil, !result.scrollFrameOtherAxis else { return "" }
+        if let shelf = result.targetShelf { return FailureTextLayout.remedyLine(holdingShelfSentence(shelf) + ".") }
         return FailureTextLayout.remedyLine(shelfHintSentence(result.horizontalShelves) + ".")
     }
 
@@ -152,7 +154,13 @@ extension StepExecutor {
         if let cover = scrollSearchBuriedCover {
             base = FailureTextLayout.addingToFact(" (the target was in the tree but under \(cover), which scrolling in this direction did not clear —"
                 + " nothing was touched)", to: base)
-            coverRemedy = FailureTextLayout.remedyLine("Close or collapse the cover, or scroll so that the target comes out from under it")
+            if scrollSearchBuriedByOuterList {
+                // 外側の一覧による見切れ = 閉じる覆いは無い。横の棚の窓の外なので横へ送る(棚が分かればそれを名指す)
+                coverRemedy = FailureTextLayout.remedyLine(scrollSearchTargetShelf.map(Self.holdingShelfSentence)
+                    ?? "Scroll the container that clips it (for example a shelf that scrolls sideways: withScrollRight(scrollFrame: <that shelf>) { }) until the target is drawn")
+            } else {
+                coverRemedy = FailureTextLayout.remedyLine("Close or collapse the cover, or scroll so that the target comes out from under it")
+            }
         } else if let offscreen {
             base = FailureTextLayout.addingToFact(" (the target was in the tree at \(Self.traceRectText(offscreen.frame)) with its centre outside the screen"
                 + " \(Self.traceRectText(offscreen.screen)) — nothing was touched)", to: base)
@@ -165,4 +173,31 @@ extension StepExecutor {
 
     static let clipRecoveryVanishedClause = " (the target was in the tree with its centre on screen right before the drag that brings a"
         + " clipped target fully onto the screen, and was missing from the tree read right after it)"
+
+    /// `ScrollSearchResult.ownerChangedDuringSearch` を失敗文・注記へ添える事実の文
+    static func ownerChangeFact(_ changed: (bundleID: String, round: Int)) -> String {
+        "during the search the screen's owner changed to \(changed.bundleID) (round \(changed.round)); the app may have lost the foreground"
+            + " and come back, so a stop in an unchanged screen is not proof of the end of the list"
+    }
+
+    /// `ScrollSearchResult.startedOnOtherApp` を失敗文・注記へ添える事実の文
+    static func startedOnOtherAppFact(_ started: (owner: String, launched: String)) -> String {
+        "the search started with the screen owned by \(started.owner), not the app launched (\(started.launched))"
+            + "; no reverse sweep was sent"
+    }
+
+    /// 始点の木が別のアプリのもので、送りを撃たずに断った探索の文(DSL の失敗文と MCP の応答が共有する。`appGone` に載る)
+    static func startedOnOtherAppRefusal(_ started: (owner: String, launched: String)) -> String {
+        "the screen before the search belongs to \(started.owner), not the app launched (\(started.launched)), which is not in the foreground"
+            + " — no scroll was sent (a swipe there can pull down a shade or move another app's screen). Bring \(started.launched) back with launch, then search again"
+    }
+
+    /// 寄せのドラッグを押せる要素の脇で断った探索の止め(OI-631。払いも始点を確かめないので撃たない)。1行目が事実・次の行が対処(DR-283)
+    func refusedDragStop(step: FlowStep, viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult {
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — it is only partly inside its scrolling container,"
+            + " and a drag to bring it in would start beside a pressable element, so no drag or swipe was sent (stopped after \(swipes) scroll(s))"
+            + FailureTextLayout.remedyLine("Bring it fully on screen another way first (for example close the soft keyboard with hideKeyboard(), or rotate to portrait), then retry.")
+        return stopped
+    }
 }

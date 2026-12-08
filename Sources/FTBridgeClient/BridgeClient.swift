@@ -24,6 +24,7 @@ public final class BridgeClient: AppDriver, Sendable {
         var atEdgeOnLastSwipe: Bool?
         var lastTapHitAreaMiss: TapHitAreaMiss?
         var lastTapDelivery: TapDelivery?
+        var lastBackCrossedTappables = false
         var originalOrientation: FTOrientation?
         /// 直近の rotate の応答の `unconfirmed`(`consumeRotationUnconfirmed` が読んで捨てる)
         var rotationUnconfirmed: String?
@@ -1178,6 +1179,7 @@ public final class BridgeClient: AppDriver, Sendable {
         lastActionNote = nil
         lastTapHitAreaMiss = nil
         lastTapDelivery = nil
+        lastBackCrossedTappables = false
     }
 
     /// 操作の前に読んだ木の注記(取りこぼしの申告 = snapshot の `note`)を、その操作の注記に足す。操作の `beginAction` が消した分を戻す
@@ -1216,6 +1218,12 @@ public final class BridgeClient: AppDriver, Sendable {
     public private(set) var lastTapHitAreaMiss: TapHitAreaMiss? {
         get { mutable.withLock { $0.lastTapHitAreaMiss } }
         set { mutable.withLock { $0.lastTapHitAreaMiss = newValue } }
+    }
+
+    /// 直前の back() が道筋に空きが無く、押せる要素を横切る高さで撃ったか(`AppDriver.lastBackCrossedTappables`)。beginAction でクリア
+    public private(set) var lastBackCrossedTappables: Bool {
+        get { mutable.withLock { $0.lastBackCrossedTappables } }
+        set { mutable.withLock { $0.lastBackCrossedTappables = newValue } }
     }
 
     /// tap(ref:) が受け取った OKResponse.tapDelivery(AppDriver.lastTapDelivery)。tap(ref:) の冒頭でクリア
@@ -1297,10 +1305,14 @@ public final class BridgeClient: AppDriver, Sendable {
         }
         let screen = tree.screen
         let fromX = screen.x + 1, toX = screen.x + screen.width * 0.65
-        // 道筋が押せる要素を横切らない高さ(BackEdgeDragLane。真ん中固定ではボタンが押された = 26周目 iultra F1/F2)
-        let y = BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)
+        // 道筋が押せる要素を横切らない高さ(BackEdgeDragLane。真ん中固定ではボタンが押された = 26周目 iultra F1/F2)。
+        // 空きが無ければ真ん中で撃ち、横切ったことを注記する(撃たないと、全幅の行が並ぶ戻れる画面の back() が全部効かなくなった =
+        // E2EY-CMP の反転チャット 2/2。戻る身振りの無い最初の画面では行を押しうる = 注記で言う。DR-292)
+        let lane = BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)
+        let y = lane ?? (screen.y + screen.height * 0.5)
         try await drag(fromX: fromX, fromY: y, toX: toX, toY: y,
                        pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.25)
+        if lane == nil { lastBackCrossedTappables = true }
         appendActionNote(tree.note)
     }
 

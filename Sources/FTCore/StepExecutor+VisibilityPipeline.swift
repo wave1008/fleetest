@@ -1044,11 +1044,20 @@ extension StepExecutor {
 
     /// 可視性検証の赤に添える「スクロール容器に切られている」の事実(判定は `TapTargetGeometry.centreOutsideScrollContainer`)
     static func scrollContainerClipFact(element: ElementInfo, elements: [ElementInfo]) -> String {
-        guard let scroller = TapTargetGeometry.centreOutsideScrollContainer(element, in: elements) else { return "" }
-        let f = scroller.frame
-        let frame = "(\(Int(saturating: f.x.rounded())),\(Int(saturating: f.y.rounded())) \(Int(saturating: f.width.rounded()))x\(Int(saturating: f.height.rounded())))"
-        return " — the element's centre is outside the scroll container it belongs to (\(TapTargetGeometry.describe(scroller))"
-            + " \(frame)), so the container cuts it off: bring it into view with scrollTo (or tap(…, scroll:)) before checking it"
+        func rect(_ f: FTRect) -> String {
+            "(\(Int(saturating: f.x.rounded())),\(Int(saturating: f.y.rounded())) \(Int(saturating: f.width.rounded()))x\(Int(saturating: f.height.rounded())))"
+        }
+        let remedy = FailureTextLayout.remedyLine("Bring it into view with scrollTo (or tap(…, scroll:)) before checking it")
+        if let scroller = TapTargetGeometry.centreOutsideScrollContainer(element, in: elements) {
+            return " — the element's centre is outside the scroll container it belongs to (\(TapTargetGeometry.describe(scroller))"
+                + " \(rect(scroller.frame))), so the container cuts it off" + remedy
+        }
+        // Android の木は容器の外へはみ出す枠を見える範囲へ切って返す = 中心が内に残る。縁に接した枠は切られたかもしれない
+        if let scroller = TapTargetGeometry.scrollContainerCuttingAtEdge(element, in: elements) {
+            return " — the element sits against the edge of the scroll container it belongs to (\(TapTargetGeometry.describe(scroller))"
+                + " \(rect(scroller.frame))), so the container may cut part of it off" + remedy
+        }
+        return ""
     }
 
     /// 要素の中心がソフトキーボードの枠の中にあるときの赤の文言(無ければ nil)。判定の絵はキーボードが写る全画面なので、

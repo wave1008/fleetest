@@ -82,7 +82,7 @@ enum ProfileSupplyLanes {
             workers, awake: PhysicalScreenProbes.awake, repair: PhysicalScreenProbes.cycleScreen, log: log)
         if workers.isEmpty && beforeBlankCheck > 0 {
             throw ProfileWorkerFactory.InstallError(
-                message: "no usable devices (the pre-run check excluded every Android device — the reason for each is in the lines above)")
+                message: "no usable devices (the pre-run check excluded every Android device — the reason for each is in the run log, on the ❌ lines printed during device supply)")
         }
         workers = try await ProfileWorkerFactory.installIfNeeded(
             apps: resolved.apps, workers: workers,

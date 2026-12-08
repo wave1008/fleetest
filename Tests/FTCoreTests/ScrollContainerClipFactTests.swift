@@ -39,4 +39,29 @@ final class ScrollContainerClipFactTests: XCTestCase {
     func testElementOutsideButNotInTheContainerSaysNothing() throws {
         XCTAssertNil(TapTargetGeometry.centreOutsideScrollContainer(try element(24), in: try elements()))
     }
+
+    /// Android の木は容器の外へはみ出す要素の枠を見える範囲へ切って返す = 中心が容器の内に残り、下端に接した枠になる(OI-651 ④)
+    private func clippedAtBottomElements() throws -> [ElementInfo] {
+        let json = """
+        {"screen":{"x":0,"y":0,"width":402,"height":874},"truncatedCount":0,"safeAreaTop":{"measured":true,"top":62},"elements":[
+         {"ref":3,"type":"other","enabled":true,"depth":8,"keptDepth":0,"scrollable":true,"frame":{"x":0,"y":188,"width":402,"height":538}},
+         {"ref":9,"type":"staticText","identifier":"txt_cut","label":"x","enabled":true,"depth":10,"keptDepth":1,"frame":{"x":16,"y":694,"width":370,"height":32}}
+        ]}
+        """
+        return try JSONDecoder().decode(SnapshotResponse.self, from: Data(json.utf8)).elements
+    }
+
+    func testFrameClippedToTheContainersBottomEdgeNamesTheContainerAndPutsTheRemedyOnItsOwnLine() throws {
+        let elements = try clippedAtBottomElements()
+        let element = try XCTUnwrap(elements.first { $0.ref == 9 })
+        XCTAssertNil(TapTargetGeometry.centreOutsideScrollContainer(element, in: elements))
+        let fact = StepExecutor.scrollContainerClipFact(element: element, elements: elements)
+        XCTAssertTrue(fact.contains("may cut part of it off"), fact)
+        XCTAssertTrue(fact.contains("\nBring it into view"), fact)
+    }
+
+    func testBottomCutFactPutsTheRemedyOnItsOwnLine() throws {
+        let fact = StepExecutor.scrollContainerClipFact(element: try element(22), elements: try elements())
+        XCTAssertTrue(fact.contains("\nBring it into view"), fact)
+    }
 }

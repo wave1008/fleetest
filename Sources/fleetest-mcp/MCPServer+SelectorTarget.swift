@@ -14,14 +14,14 @@ extension MCPServer {
     /// 一致なしは何も撃たずに断る。**複数一致は DSL の tap と同じ要素(ツリー順で `[n]` 番目・既定は先頭)を採る**
     /// `inferring`: 容器推定(`containerInferenceEnabled(args)` = プロファイルの値。ステップに載せないと解決が環境変数だけを見る)
     static func resolveSelectorTarget(_ text: String, in snapshot: SnapshotResponse, isAndroid: Bool,
-                                      inferring: Bool) throws -> (element: ElementInfo, note: String) {
+                                      inferring: Bool, framework: AppUIFramework? = nil) throws -> (element: ElementInfo, note: String) {
         let parsed = try parseSelectorArgument(text, argument: "selector")
         var step = selectorStep(parsed)
         step.containerInference = inferring
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else {
             throw MCPError("no element matches \(text) on the current screen — nothing was sent."
                 + notationHint(text, in: snapshot) + similarLabelsHint(text, in: snapshot)
-                + childlessScopeHint(parsed.primary, in: snapshot, isAndroid: isAndroid)
+                + childlessScopeHint(parsed.primary, in: snapshot, isAndroid: isAndroid, framework: framework)
                 + hiddenOrOffscreenHint(in: snapshot, isAndroid: isAndroid)
                 + " Take an ft_snapshot to read the current labels/ids.")
         }
@@ -70,7 +70,8 @@ extension MCPServer {
         while true {
             do {
                 target = try Self.resolveSelectorTarget(selector, in: snapshot, isAndroid: isAndroid,
-                                                        inferring: containerInferenceEnabled(args))
+                                                        inferring: containerInferenceEnabled(args),
+                                                        framework: knownUIFramework(args: args))
                 break
             } catch let miss as MCPError {
                 let parses = (try? Self.parseSelectorArgument(selector, argument: "selector")) != nil
@@ -97,13 +98,14 @@ extension MCPServer {
     }
 
     /// スコープの容器は見つかったが木の上で中身を持たない(判定は `LocatorResolver.childlessScopeContainer` を DSL と共有・文言はここ)
-    static func childlessScopeHint(_ locator: FlowLocator, in snapshot: SnapshotResponse, isAndroid: Bool) -> String {
+    static func childlessScopeHint(_ locator: FlowLocator, in snapshot: SnapshotResponse, isAndroid: Bool,
+                                   framework: AppUIFramework? = nil) -> String {
         guard let container = LocatorResolver.childlessScopeContainer(of: locator, in: snapshot.elements) else { return "" }
         // 理由は DSL と同じ選び方(葉の型なら中身を持たない型・iOS の入れ物の型だけ CMP の平坦化)
         let reason: String
         if !LocatorResolver.childlessContainerIsGroup(container) {
             reason = " (it is \(EnglishArticle.indefinite(container.type)), which holds no other elements)"
-        } else if !isAndroid {
+        } else if LocatorResolver.childlessScopeMayBeComposeFlattening(isAndroid: isAndroid, framework: framework) {
             reason = " (on iOS, Compose Multiplatform lists the contents of a Row/Column that only has a testTag beside it)"
         } else {
             reason = ""
@@ -141,10 +143,7 @@ extension MCPServer {
     /// ロケータに当たる**別々の**要素の数(撃った要素を含む)。撃った要素と入れ子(包む・包まれる)の一致は同じ部品
     /// (ボタンとその中の文字が同じラベルを持つ形)なので数えない。複数一致の注記と下書きの耐久性が共有する
     static func separateMatchCount(_ locator: FlowLocator, acted: ElementInfo, in snapshot: SnapshotResponse) -> Int {
-        let frame = acted.frame
-        let others = (LocatorResolver.candidates(locator, elements: snapshot.elements) ?? [])
-            .filter { !TapTargetGeometry.contains(frame, $0.frame) && !TapTargetGeometry.contains($0.frame, frame) }
-        return others.count + 1
+        AmbiguousMatch.separateCount(locator, acted: acted, in: snapshot.elements)
     }
 
     static func selectorStep(_ parsed: FTSelector) -> FlowStep {

@@ -29,11 +29,19 @@ extension FTDriveCore {
         var unread: SnapshotReadFailure? = nil
         /// 読めなかったが、**このシナリオが `terminateApp()` で止めたアプリ**なので「無い」として扱った(`unread` は nil)
         var stoppedByScenario = false
+        /// 層(シート・メニュー・ダイアログ)の裏で読んだ不成立に付ける、notExist と同じ注記(`absence-behind-modal` 等)。合否は変えない
+        var behindModal: StepNote? = nil
+
+        /// 「毎回不成立 = セレクタが古い」の集計(`noteBranchOutcome`)に数えてよい結果か。成立は数える。不成立のうち、シナリオが止めたアプリ・
+        /// 層の裏で読んだもの(層を閉じれば出るかもしれない)は、セレクタが古い根拠にならない
+        var countsForStaleSelectorTally: Bool { found || (!stoppedByScenario && behindModal == nil) }
     }
 
     /// canSelect の最後の読みが失敗した理由。kind は**エラーの型**から採る(文言で仕分けない)
     struct SnapshotReadFailure {
         let reason: String
         let kind: StepFailureKind?
+        /// true = 画面は読めていて、読んだ木(空など)から「判定できない」と決めた(読み失敗ではない)。理由に「読めなかった」を前置しない
+        var isDecision = false
     }
 }

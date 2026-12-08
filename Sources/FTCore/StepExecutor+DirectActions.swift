@@ -59,10 +59,11 @@ extension StepExecutor {
         } catch DriverError.badResponse(status: 422, body: let body) where isAndroid && appUnderTestStopped {
             // 前面のアプリが回転を拒んだ。前面に居るのは止めたアプリではない(ランチャー等)ことを添える
             // (止めたまま回すこと自体は正しい = 断らない。失敗したときだけ言う)
-            return StepOutcome(status: failed(.appStoppedBySession, body + ". The app under test ("
-                + (appUnderTestBundleID ?? "the app") + ") is not running — this scenario stopped it — so the app in front"
-                + " is another one. " + StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand)
-                + " before rotating if the rotation is meant for it"))
+            return StepOutcome(status: failed(.appStoppedBySession, FailureTextLayout.composed(body,
+                ". The app under test (" + (appUnderTestBundleID ?? "the app") + ") is not running — this scenario stopped it — so the app in front"
+                + " is another one"
+                + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand)
+                    + " before rotating if the rotation is meant for it"))))
         }
         // **アプリの窓で確かめられなかった回し**(アプリが止まっている・前面にいない): 端末は回したが、アプリの UI が従ったかは
         // ドライバも言えない。木を読みに行かない(背面・停止中のアプリの読みは待ちの上限まで返らない)ので、向きの確認と整定の待ちは
@@ -1028,15 +1029,16 @@ extension StepExecutor {
         if multiLineNotInTree {
             return " — the focused field makes a new line on Enter, but the keyboard squeezed it out of the accessibility tree,"
                 + " and a key event Enter sent to such a field can move focus elsewhere instead of adding the line, so it was not sent."
-                + " Close the keyboard (hideKeyboard()), bring the field on screen, tap it, then press Enter again"
+                + FailureTextLayout.remedyLine("Close the keyboard (hideKeyboard()), bring the field on screen, tap it, then press Enter again.")
         }
         if stopped {
             return " — the app under test was stopped by this scenario (\(stoppedCommand ?? "terminateApp")()), so no field has input focus."
-                + " \(StoppedAppAdvice.startAgain(afterStopping: stoppedCommand)) before pressing Enter"
+                + FailureTextLayout.remedyLine("\(StoppedAppAdvice.startAgain(afterStopping: stoppedCommand)) before pressing Enter.")
         }
         return isAndroid
             ? " — no field has input focus, or the focused field's input connection is closed (Flutter"
-                + " closes it after an Enter), so nothing would receive it; tap the field before pressing Enter again"
+                + " closes it after an Enter), so nothing would receive it"
+                + FailureTextLayout.remedyLine("Tap the field before pressing Enter again.")
             : ""
     }
 
@@ -1143,13 +1145,16 @@ extension StepExecutor {
             // 種別は付けない(背景のタップは撃った = 「デバイスに触れていない」の argument-rejected にしない。DR-1)
             return StepOutcome(status: .failed(
                 "the keyboard is still shown: \(tried); Enter was not sent: the focused Flutter text field's return key is the default"
-                + " (↵), which inserts a new line in a multi-line field instead of closing the keyboard. Close it with the app's own"
-                + " control (a button that ends the editing), or tap an element that takes the focus away"))
+                + " (↵), which inserts a new line in a multi-line field instead of closing the keyboard"
+                + FailureTextLayout.remedyLine("Close it with the app's own control (a button that ends the editing),"
+                    + " or tap an element that takes the focus away")))
         } catch DriverError.argumentRejected(let detail) {
             // ブリッジが Return の無いキーボード(数字パッド等)の欄への Enter を撃たずに断った = 人もこのキーボードでは Enter で閉じられない。
             // Enter へ進まず、背景では閉じなかった事実と断りの理由を言う(`DriverError.argumentRejected` は撃ち直さない種別)
+            // 断りの理由が対処の行(改行の後ろ)を持つときは、事実を1行目・対処を次の行へ分ける
+            let split = FailureTextLayout.splitRemedy(detail)
             return StepOutcome(status: .failed(  // 種別なし(背景のタップは撃った)
-                "the keyboard is still shown: \(tried); Enter was not sent: \(detail)"))
+                "the keyboard is still shown: \(tried); Enter was not sent: \(split.fact)" + split.remedyLines))
         }
         guard StepExecutor.isSuccess(enter.status) else {
             return StepOutcome(status: .failed("the keyboard was not closed: \(tried), and"

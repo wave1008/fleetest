@@ -9,6 +9,11 @@ import FTCore
 final class IfCanSelectUnreadScreenTests: XCTestCase {
 
     /// `failuresBeforeReads` 回の snapshot が接続拒否で失敗し、以後は `elements` を返す(負数 = 永久に失敗)
+    /// 読めたうえで対象が無い画面(空の木は「判定できない」の赤になる = DR-286 なので、別の要素を1つ置く)
+    private static let otherElement = ElementInfo(ref: 1, type: "staticText", identifier: "title", label: "Title", value: nil,
+                                                  placeholder: nil, enabled: true,
+                                                  frame: FTRect(x: 0, y: 0, width: 100, height: 40), depth: 0)
+
     private final class FlakyDriver: AppDriver, @unchecked Sendable {
         var failuresLeft: Int
         let elements: [ElementInfo]
@@ -42,19 +47,19 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         func terminate() async throws {}
     }
 
-    private func makeCore(_ driver: AppDriver, emit: @escaping (ScenarioEvent) -> Void) -> FTDriveCore {
+    private func makeCore(_ driver: AppDriver, tunables: RunTunables = RunTunables(), emit: @escaping (ScenarioEvent) -> Void) -> FTDriveCore {
         FTDriveCore(driver: driver, platform: "ios", app: "com.example.app",
                     scenarioID: "T.S0010", scenarioTitle: "t",
-                    delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: false,
+                    delegate: nil, healingEnabled: false, tunables: tunables, dryRun: false,
                     fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
                         .appendingPathComponent("ft-ifcanselect-unread-test.json"),
                     fallbackDriver: nil,
                     emit: emit)
     }
 
-    private func run(_ driver: AppDriver, _ body: @escaping () -> Void) -> [ScenarioEvent] {
+    private func run(_ driver: AppDriver, tunables: RunTunables = RunTunables(), _ body: @escaping () -> Void) -> [ScenarioEvent] {
         var steps: [ScenarioEvent] = []
-        FTRuntime.bootstrap(core: makeCore(driver) { if $0.kind == "step" { steps.append($0) } },
+        FTRuntime.bootstrap(core: makeCore(driver, tunables: tunables) { if $0.kind == "step" { steps.append($0) } },
                             dslThread: Thread.current)
         defer { FTRuntime.tearDown() }
         scenario { scene(1, "s") { action { body() } } }
@@ -72,8 +77,19 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         XCTAssertEqual(step.failureKind, StepFailureKind.driverUnreachable.rawValue)
     }
 
+    /// 画面は読めていて空だっただけの赤(判定できない)に、「画面を読めなかった」の前置きを付けない
+    func testAnEmptyTreeVerdictIsNotSaidToBeAReadFailure() {
+        let steps = run(FlakyDriver(failures: 0, elements: []), tunables: RunTunables(defaultTimeout: 0.3)) {
+            ifCanSelect("#email", waitSeconds: 0) {}
+        }
+        let step = steps.first { ($0.description ?? "").hasPrefix("ifCanSelect") }
+        XCTAssertEqual(step?.status, "failed", "\(step?.description ?? "")")
+        XCTAssertFalse(step?.detail?.contains("could not read the screen") == true, step?.detail ?? "")
+        XCTAssertTrue(step?.detail?.contains("cannot decide") == true, step?.detail ?? "")
+    }
+
     func testIfCanSelectStillNotMetWhenTheScreenWasReadAndTheTargetIsAbsent() {
-        let steps = run(FlakyDriver(failures: 0)) { ifCanSelect("#email", waitSeconds: 0) {} }
+        let steps = run(FlakyDriver(failures: 0, elements: [Self.otherElement])) { ifCanSelect("#email", waitSeconds: 0) {} }
         let step = steps.first { ($0.description ?? "").hasPrefix("ifCanSelect") }
         XCTAssertEqual(step?.status, "skipped", "読めたうえで無いなら従来どおり不成立")
     }
@@ -122,11 +138,32 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         }
         XCTAssertNil(core?.branchOutcomes["#stopped"], "止めた回は記録しない: \(String(describing: core?.branchOutcomes))")
         var plain: FTDriveCore?
-        _ = run(FlakyDriver(failures: 0)) {
+        _ = run(FlakyDriver(failures: 0, elements: [Self.otherElement])) {
             plain = FTRuntime.requireCore(command: "test")
             ifCanSelect("#absent", waitSeconds: 0) {}
         }
         XCTAssertEqual(plain?.branchOutcomes["#absent"], false, "読めたうえでの不成立は従来どおり数える")
+    }
+
+    /// 層の裏で読んだ不成立(`behindModal`)も、止めたアプリと同じく「毎回不成立 = セレクタが古い」の集計に数えない。成立・ただの不成立は数える
+    func testNotMetBehindAModalIsNotCountedForTheNeverMatchedSuggestion() {
+        typealias Outcome = FTDriveCore.CanSelectOutcome
+        XCTAssertTrue(Outcome(found: true, dismissed: nil, behindModal: .absenceBehindModal).countsForStaleSelectorTally)
+        XCTAssertTrue(Outcome(found: false, dismissed: nil).countsForStaleSelectorTally)
+        XCTAssertFalse(Outcome(found: false, dismissed: nil, behindModal: .absenceBehindModal).countsForStaleSelectorTally)
+        XCTAssertFalse(Outcome(found: false, dismissed: nil, stoppedByScenario: true).countsForStaleSelectorTally)
+    }
+
+    /// 止めたアプリの空の木は「判定できない」の赤にしない(DR-286 の対象外 = 従来の不成立)
+    func testIfCanSelectAfterTerminateAppOnAnEmptyTreeIsNotMetNotFailed() {
+        var ran = false
+        let steps = run(FlakyDriver(failures: 0, elements: [])) {
+            terminateApp()
+            ifCanSelect("#email", waitSeconds: 0) { ran = true }
+        }
+        XCTAssertFalse(ran)
+        let step = steps.first { ($0.description ?? "").hasPrefix("ifCanSelect") }
+        XCTAssertEqual(step?.status, "skipped", "\(step?.description ?? "") \(step?.detail ?? "")")
     }
 
     func testRepeatWhileCanSelectAfterTerminateAppRunsZeroTimes() {

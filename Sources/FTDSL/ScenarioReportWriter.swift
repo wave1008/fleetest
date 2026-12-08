@@ -19,7 +19,7 @@ public enum ReportLanguage: Sendable, Equatable {
             (StepDescription.describe(command: step.description).map { StepDescription.isJapanese($0) } ?? false)
                 || (step.comment.map { StepDescription.isJapanese($0) } ?? false)
         }
-        return japanese ? .japanese : .english
+        return japanese || record.scenes.contains(where: \.skippedBodyHasJapanese) ? .japanese : .english
     }
 
     func pick(_ english: String, _ japanese: String) -> String { self == .japanese ? japanese : english }
@@ -203,8 +203,12 @@ public enum ScenarioReportWriter {
             for suggestion in record.fixSuggestions {
                 md += "- \(suggestion.isStrong ? "💡" : "・") \(lang.pick(suggestion.message, suggestion.japanese))\n"
             }
-            md += lang.pick("\n(Sources are not rewritten automatically. Applying the above removes the dependency on self-healing.)\n",
-                            "\n(ソースは自動では書き換えません。上の修正を当てると自己修復への依存がなくなります。)\n")
+            if record.fixSuggestions.contains(where: \.dependsOnHealing) {
+                md += lang.pick("\n(Sources are not rewritten automatically. Applying the above removes the dependency on self-healing.)\n",
+                                "\n(ソースは自動では書き換えません。上の修正を当てると自己修復への依存がなくなります。)\n")
+            } else {
+                md += lang.pick("\n(Sources are not rewritten automatically.)\n", "\n(ソースは自動では書き換えません。)\n")
+            }
         }
 
         if let line = uncheckedActionLine(record.scenes, language: lang) { md += "\n\(line)\n" }
@@ -421,5 +425,42 @@ public enum ScenarioReportWriter {
             out.append(ch)
         }
         return out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+    }
+}
+
+extension FTDriveCore {
+    /// 記録に載ったステップの位置が属する関数(シナリオ)のソースに、ステップの文の材料の日本語があるか。分からなければ false(英語側 = 従来どおり)。
+    /// 飛ばした scene の本体のステップの文は作れないので、書き方(ソース)で見る(`SceneRecordData.skippedBodyHasJapanese`)。
+    /// **見る材料は `ReportLanguage.of`(最後まで回った回)と同じ** = ステップのコメント(表の `byLine`)と DSL 呼び出しの文字列引数(ラベル)だけ。
+    /// scene の題・`@Test` の属性・宣言(let / var)・コメント行の文字列は見ない(日本語の題だけのシナリオで、回り切った回と打ち切りの回の言語が割れる)
+    func scenarioSourceHasJapanese() -> Bool {
+        // 範囲は `scenario { }` を呼んだ関数(@Test の関数)に固定する。最後のステップの関数だと、beforeEach・別ファイルの手順で落ちた回に
+        // シナリオの本体を見ない。呼んだ位置が無いとき(`scenario` を通らない形)だけ最後のステップの関数
+        let anchor: (file: String, line: Int)? = withState {
+            scenarioCallSite ?? record.scenes.flatMap(\.steps).last { $0.line != 0 && !$0.file.isEmpty }.map { (file: $0.file, line: $0.line) }
+        }
+        guard let anchor else { return false }
+        let stepFile = relativePath(anchor.file)
+        for table in [describeCommands].compactMap({ $0 }) + sharedDescribeCommands where relativePath(table.file) == stepFile {
+            let spans = table.functionSpans.filter { $0.key <= anchor.line && anchor.line <= $0.value }
+            guard let span = spans.max(by: { $0.key < $1.key }),
+                  let source = try? String(contentsOfFile: table.file, encoding: .utf8) else { continue }
+            let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+            guard span.key >= 1, span.value <= lines.count else { continue }
+            if table.byLine.contains(where: { span.key <= $0.key && $0.key <= span.value && JapaneseText.isPresent(in: $0.value) }) { return true }
+            return lines[(span.key - 1)..<span.value].contains { Self.dslStringLiteralsHaveJapanese(in: String($0)) }
+        }
+        return false
+    }
+
+    /// 1行の DSL 呼び出しの文字列引数に日本語があるか。scene の題・属性・宣言・コメントの行は材料にしない
+    static func dslStringLiteralsHaveJapanese(in line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let nonMaterial = ["//", "scene(", "@", "let ", "var ", "func ", "print("]
+        guard !nonMaterial.contains(where: trimmed.hasPrefix), JapaneseText.isPresent(in: trimmed),
+              let literal = try? NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*""#) else { return false }
+        let ns = trimmed as NSString
+        return literal.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
+            .contains { JapaneseText.isPresent(in: ns.substring(with: $0.range)) }
     }
 }

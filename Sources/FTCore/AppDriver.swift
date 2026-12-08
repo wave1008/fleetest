@@ -219,6 +219,9 @@ public protocol AppDriver {
     /// 直前の `tap(ref:)` を in-app がどう押したか(`TapDelivery`。`activate` なら座標を撃っていない)。既定 nil = 言えない(in-app 以外)。
     /// 「次の tap(ref:) でクリアする」規約と、**包むドライバは素通しすること**・**プロトコル要件として宣言すること**は lastTapHitAreaMiss と同じ
     var lastTapDelivery: TapDelivery? { get }
+    /// 直前の `back()` が、左端のドラッグの道筋に空きが無く、押せる要素を横切る高さ(真ん中)で撃ったか(BridgeClient が立てる。DSL の back() が `.backCrossedTappables` へ写す)。
+    /// 注記の文字列で伝えない(包むドライバが前に別の注記を連ねるので先頭一致が外れる)。**包むドライバは素通しすること**、プロトコル要件として宣言すること
+    var lastBackCrossedTappables: Bool { get }
     /// その点が木に載らないもの(キーボード・ステータスバー・別のウィンドウ)の上でないか(in-app ブリッジの POST /tapprobe。
     /// iOS の hideKeyboard が叩く前に聞く)。nil = 答えられない(XCUITest・Android・通信の失敗)。**包むドライバは素通しすること**、
     /// **プロトコル要件として宣言すること**(lastTapHitAreaMiss と同じ理由)
@@ -549,22 +552,22 @@ public enum DriverErrorMessage {
     static func appFateMessage(_ fate: AppFate, detail: String) -> String? {
         switch fate {
         case .crashed:
-            return "The app under test crashed, and the in-app bridge went down with it — restarting the bridge"
-                + " will not help; launch the app again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)."
-                + (detail.isEmpty ? "" : " \(detail)")
+            return "The app under test crashed, and the in-app bridge went down with it" + (detail.isEmpty ? "" : " — \(detail)")
+                + FailureTextLayout.remedyLine("Restarting the bridge will not help; launch the app again"
+                    + " (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>).")
         case .stoppedBySession:
             // 止めたコマンド(terminateApp / clearAppData / removeApp / MCP・CLI の terminate)はドライバ層では分からない。名指さない
             // (DSL の失敗には FTRuntime が「stopped it with <command>()」の行を足す)
             // removeApp の後もここへ来る(1行目で launchApp だけを勧めると、入っていないアプリには従えない = 33周目 im4)
-            return "The app under test is not running: this session stopped it and has not"
-                + " launched it since. Launch it again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>);"
-                + " if it was uninstalled (removeApp), install it first (installApp)."
+            return "The app under test is not running: this session stopped it and has not launched it since"
+                + FailureTextLayout.remedyLine("Launch it again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>);"
+                    + " if it was uninstalled (removeApp), install it first (installApp).")
         case .aliveButNotAnswering:
             return nil
         case .inBackground:
             return "The app under test is in the background, so iOS suspended it and the in-app bridge inside it"
-                + " does not answer — the bridge itself is fine. A person could not do this step either: bring the app back"
-                + " first (DSL: tapAppIcon() or launchApp())." + (detail.isEmpty ? "" : " \(detail)")
+                + " does not answer — the bridge itself is fine. A person could not do this step either" + (detail.isEmpty ? "" : " — \(detail)")
+                + FailureTextLayout.remedyLine("Bring the app back first (DSL: tapAppIcon() or launchApp()).")
         }
     }
 
@@ -779,6 +782,7 @@ public extension AppDriver {
     /// 素通しすること**(捨てると端送りが毎回ホストの署名判定まで回る)
     var reachedEdgeOnLastSwipe: Bool? { nil }
     var lastTapHitAreaMiss: TapHitAreaMiss? { nil }
+    var lastBackCrossedTappables: Bool { false }
     var lastTapDelivery: TapDelivery? { nil }
     func tapProbe(x: Double, y: Double) async -> TapProbeResponse? { nil }
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? { nil }

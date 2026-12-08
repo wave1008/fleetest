@@ -293,7 +293,9 @@ public enum StepLogLayout {
 
     /// 人が読む形(実行ログ・レポート・拡張)で、印と `(skipped: …)` を付けずに出すスキップか = condition / action / expectation の中の
     /// 不成立の `ifCanSelect` で、行(text = 出す文言)が `→ false` で結果を言っているもの(DR-284。ユーザー決定)。
-    /// procedure の中(行は procedure の名前 = 結果を言わない)・節の外・打ち切りで飛んだ ifCanSelect は ⚠️ のまま。
+    /// まとまり(procedure・周回)の中の不成立の ifCanSelect は、`FTRuntime.stepDisplay` が自分の理由のスキップに数えず(`unmetBranchInGroup`)名前の行へ畳むので、この判定には来ない。
+    /// 注記つきのものは畳まずコマンドの形(`→ false` を言わない)で出る = これも来ない(procedure の中も周の中と同じ出方)。
+    /// 節の外・打ち切りで飛んだ ifCanSelect は ⚠️ のまま。
     /// 拡張の stepDisplayText.ts の `isUnmetBranch` と同じ規則(片方だけ変えない)。MCP の形(`commandLines`)は事実をそのまま出す
     public static func isUnmetBranch(command: String?, section: String?, status: String?, detail: String?, text: String) -> Bool {
         command == "ifCanSelect" && displaySections.contains(section ?? "") && status == "skipped" && detail == unmetBranchReason

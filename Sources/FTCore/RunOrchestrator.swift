@@ -360,7 +360,7 @@ public final class RunOrchestrator: Sendable {
         let names = platforms.sorted().map { $0 == "ios" ? "iOS" : $0 == "android" ? "Android" : $0 }
             .joined(separator: "/")
         return "no \(names) device joined the run (every \(names) device dropped out during supply"
-            + " — the reason for each is in the lines above)"
+            + " — the reason for each is in the run log, on the ❌ lines printed during device supply)"
     }
 
     /// 持ち越しは前の run からだけ(同じ run で復帰したレーンは `runWorker` が台帳を消して 0 から数え直す)

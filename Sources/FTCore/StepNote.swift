@@ -114,12 +114,19 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// いる(= back-ineffective にならない)ので、スワイプが画面の中身(スワイプを受ける領域・地図)に届いた形を黙って ✅ にしていた
     /// (28周目 iultra F1: ジェスチャ画面で `swipe=right` を残して 30/30・im4 の Flutter 9/9)。合否は変えず事実を言う(`BackEffect.stayedOnSameScreen`)
     case backStayedOnScreen = "back-stayed-on-screen"
+    /// iOS の back() が戻るボタンの無い画面で、左端のドラッグの道筋が押せる要素の枠のどれにも掛からない高さが無く、真ん中で撃った
+    /// (`BackEdgeDragLane`。撃たない案は、全幅の行が並ぶ戻れる画面の back() が全部効かなくなったので取り下げた = DR-292)。
+    /// 戻る身振りの無い最初の画面では押せる要素を押しうる。戻れたかは次の検証が決める。合否は変えない
+    case backCrossedTappables = "back-crossed-tappables"
     /// Android の back() の後、木の持ち主(前面のパッケージ)が対象アプリでなくなった = アプリの最初の画面で押してランチャー等へ抜けた。
     /// 木は変わる(= back-ineffective にならない)ので黙って ✅ になり、続く読みが別の窓の木で赤になっていた(`BackEffect.leftTheApp`)
     case backLeftApp = "back-left-app"
     /// Android の back() の前にソフトキーボードが出ていて、後に閉じ、木は同じ = back はキーボードを閉じただけで画面は戻っていない
     /// (`BackEffect.closedKeyboardOnly`)。合否は変えない
     case backClosedKeyboard = "back-closed-keyboard"
+    /// iOS の back() の前の木にあった要素(前面のメニュー・ポップアップ)だけが後の木から消え、残りの識別子は同じ = back は層を閉じただけで
+    /// 画面は戻っていない疑い(`BackEffect.closedLayerOnly`。Android の `back-closed-keyboard` に相当)。言い切らない。合否は変えない
+    case backClosedLayer = "back-closed-layer"
     /// 失敗時の絵(スクリーンショット)に、キーボードとパスワードの中身が写っていない。失敗時の木でキーボードが出ていて焦点が secureTextField のとき、
     /// OS は secure 入力の間それらを撮影から除く(木は出ていると答える)。事実だけ・判定は変えない。**ステップの `notes` ではなく
     /// 失敗の記録(レポートの絵の直前・ログ)に載る** —— 絵は失敗したステップの記録の後に撮るため(`FailureScreenshotFacts`)
@@ -615,6 +622,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 注記なしの ✅ だと run メモのキーの綴り誤りや `thisIsNotEmpty()` のガードまで「確かめた」に見える
     case dryRunNotCompared = "dry-run-not-compared"
 
+
     /// `.openURLSessionNotRestored` を示す `AppDriver.lastActionNote` の先頭。BridgeClient が組み、DSL の openURL が判別する(1箇所で共有)
     public static let openURLSessionNotRestoredPrefix = "the session could not be pointed back at "
 
@@ -739,6 +747,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .screenshotOmitsSecureKeyboard:
             return "the failure screenshot does not show the soft keyboard or the password text: the focused field is a secure"
                 + " input, and the OS leaves both out of screenshots while it has focus (the element tree still reports the keyboard as shown)"
+        case .backCrossedTappables:
+            // 注記は1行(実行ログの注記の行は2行目を字下げしない)
+            return "back swiped from the left edge across tappable elements (no height avoided them all), so it may have pressed one"
+                + " — if this screen has no back gesture, check which screen the step ended on; if it has its own back or close control, tap() it"
+        case .backClosedLayer: return BackEffect.layerClosedNote
         case .backStayedOnScreen:
             // 言い切らない: 識別子の組が同じでも、同じ種類の画面を積んだ遷移(詳細 → 詳細)では戻っている。「戻っていない・自前の
             // 戻るを押せ」と言うと、従った書き手が二重に戻った(29周目 iultra F1: E2EX-CMP の詳細 id=3 → id=2 で 6/6)

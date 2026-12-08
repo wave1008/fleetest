@@ -26,6 +26,8 @@ public enum IOSDeviceTransportError: Error, LocalizedError {
     /// ランナーが起動前に死んだ(署名未信頼など)。180 秒待たずに理由ごと返す
     case runnerFailed(port: UInt16, reason: String, logPath: String)
     case iproxyMissing
+    /// inapp-boost の in-app ブリッジは LAN のアドレスを宣言する所を持たない(宣言を書くのは XCUITest ランナーだけ)
+    case inAppNeedsUSB(port: UInt16)
     case iproxyFailed(String)
 
     public var errorDescription: String? {
@@ -41,6 +43,9 @@ public enum IOSDeviceTransportError: Error, LocalizedError {
         case .runnerFailed(let port, let reason, let logPath):
             return "the runner of the physical-device iOS bridge (port \(port)) did not start: \(reason)"
                 + "\n(log: \(logPath))"
+        case .inAppNeedsUSB(let port):
+            return "the in-app bridge (inapp-boost, port \(port)) on a physical device needs a USB connection; this device is connected over Wi-Fi only."
+                + "\nConnect the device with a USB cable, or use a profile in xcuitest mode."
         case .iproxyMissing:
             return "iproxy not found (required for the USB tunnel). "
                 + "Install it with `brew install libimobiledevice`, "
@@ -161,7 +166,8 @@ public enum IOSDeviceTransport {
                                         log: @escaping (String) -> Void = { _ in },
                                         approvalPending: @escaping (Bool) -> Void = { _ in }) async throws -> String {
         let logURL = repoRoot.appendingPathComponent(".fleetest/bridge-\(port).log")
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        let startedAt = Date()
+        let deadline = startedAt.addingTimeInterval(timeoutSeconds)
         var blocker: String?
         let approval = AutomationApprovalTracker(notify: approvalPending, log: log)
         defer { approval.finish() }
@@ -172,6 +178,12 @@ public enum IOSDeviceTransport {
             // (孤児ランナーが残る形。iPhone 13 で実測)。投げれば provision 側の
             // catch が launcher.stop() で今回のランナーを止める
             try Task.checkCancellation()
+            // 同じポートの前の持ち主のログ(更新が呼び出しより前)は読まない
+            let mtime = (try? FileManager.default.attributesOfItem(atPath: logURL.path)[.modificationDate]) as? Date
+            guard logIsFromThisLaunch(modifiedAt: mtime, waitStartedAt: startedAt) else {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                continue
+            }
             if let host = announcedHost(inLogAt: logURL, port: port) { return host }
             let text = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
             // ランナーが死んでいたら待つだけ無駄。理由(端末側の証明書未信頼など)ごと即返す
@@ -193,6 +205,16 @@ public enum IOSDeviceTransport {
         }
         throw IOSDeviceTransportError.addressNotAnnounced(
             port: port, logPath: logURL.path, blocker: blocker)
+    }
+
+    /// 起動のログは待ちの開始の直前に作り直される(旧ログは `.prev.log` へ回る)ので、更新が待ちの開始より
+    /// これ以上前のログは前の持ち主のもの。根拠: 起動から待ちの開始まではホストの数秒
+    static let logFreshnessMarginSeconds: TimeInterval = 30
+
+    /// ログが今回の起動のものか。更新時刻が取れない(まだ無い)ときは読む対象が無いので false
+    static func logIsFromThisLaunch(modifiedAt: Date?, waitStartedAt: Date) -> Bool {
+        guard let modifiedAt else { return false }
+        return modifiedAt >= waitStartedAt.addingTimeInterval(-logFreshnessMarginSeconds)
     }
 
     /// 承認が通っていないランナーが UI 操作のたびにログへ出す XCTest の文言(runnerFailureReason が拾う)

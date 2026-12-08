@@ -89,18 +89,27 @@ extension StepExecutor {
     func slowDrag(jump: Double, container rawContainer: FTRect, screen: FTRect, vertical: Bool = true,
                   avoidingInputsIn elements: [ElementInfo]? = nil,
                   avoidingPressablesIn pressableTree: [ElementInfo]? = nil,
+                  refusingStartBesidePressables: Bool = false,
                   phase: inout PhaseAccumulator) async -> Bool {
+        slowDragRefusedBesidePressables = false
         // 帯を先に切り落としてから始点を選ぶ(下の clearingBottomGestureBand は残る見落としの最後の砦)
         guard let raw = Self.dragGesture(jump: jump, container: rawContainer, viewport: rawContainer, vertical: vertical),
               let container = await areasAboveBottomGestureBand([rawContainer], startY: raw.fromY, screen: screen)?.first,
               var g = Self.dragGesture(jump: jump, container: container,
                                        viewport: container, vertical: vertical) else { return false }
         if vertical, let pressableTree {
+            let reach = TapTargetGeometry.dragStartPressableReachPt * driver.pointScale
             let distance = abs(g.toY - g.fromY)
             let fromY = TapTargetGeometry.dragStartOffPressables(
                 fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
-                area: container, elements: pressableTree)
+                area: container, elements: pressableTree, reach: reach)
             g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
+            // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。OI-631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは中身が動いていない探索だけ(呼び手が `!contentEverMoved` を渡す): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
+            if refusingStartBesidePressables,
+               TapTargetGeometry.dragStartIsBesidePressable(y: fromY, x: g.fromX, area: container, elements: pressableTree, reach: reach) {
+                slowDragRefusedBesidePressables = true
+                return false
+            }
         }
         if vertical, let elements {
             let distance = abs(g.toY - g.fromY)

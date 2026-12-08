@@ -201,4 +201,92 @@ final class BackEffectTests: XCTestCase {
         XCTAssertTrue(source.contains("observedNote = .backClosedKeyboard"))
         XCTAssertEqual(StepNote.backClosedKeyboard.rawValue, "back-closed-keyboard")
     }
+
+    // MARK: closedLayerOnly
+
+    private func layerTree(_ list: [(String, String)]) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                         elements: list.map { type, id in
+                             ElementInfo(ref: 1, type: type, identifier: id, label: id, value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 0, y: 0, width: 50, height: 20), depth: 1)
+                         }, truncatedCount: 0)
+    }
+
+    func testClosedLayerOnlyWhenOnlyTheMenuItemsVanished() {
+        let screen: [(String, String)] = [("staticText", "txt_screen_title"), ("button", "btn_open_menu"),
+                                          ("staticText", "txt_menu_result"), ("button", "BackButton")]
+        let before = layerTree(screen + [("button", "menu_item_share"), ("button", "menu_item_copy")])
+        XCTAssertTrue(BackEffect.closedLayerOnly(before: before, after: layerTree(screen)))
+        // 反例: 木が同じ・新しい要素が出た(別の画面へ進んだ)・消えたのが押せない要素だけ・識別子が少ない画面
+        XCTAssertFalse(BackEffect.closedLayerOnly(before: before, after: before))
+        XCTAssertFalse(BackEffect.closedLayerOnly(before: before, after: layerTree(screen + [("staticText", "other_screen_title")])))
+        XCTAssertFalse(BackEffect.closedLayerOnly(
+            before: layerTree(screen + [("staticText", "hint")]), after: layerTree(screen)))
+        XCTAssertFalse(BackEffect.closedLayerOnly(
+            before: layerTree([("button", "a"), ("button", "b"), ("button", "layer_item")]),
+            after: layerTree([("button", "a"), ("button", "b")])))
+    }
+
+    private func framedTree(_ list: [(String, String, FTRect)]) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                         elements: list.map { type, id, frame in
+                             ElementInfo(ref: 1, type: type, identifier: id, label: id, value: nil, placeholder: nil,
+                                         enabled: true, frame: frame, depth: 1)
+                         }, truncatedCount: 0)
+    }
+
+    /// 反例: タブバーのあるアプリで詳細 → 一覧へ本当に戻った(後の識別子が前の真部分集合)。消えた押せる要素は全幅の行・画面の大半に散らばる
+    func testClosedLayerOnlyIsFalseForATabBarAppGoingBackFromDetailToList() {
+        let tabs: [(String, String, FTRect)] = [
+            ("button", "tab_home", FTRect(x: 0, y: 740, width: 130, height: 60)),
+            ("button", "tab_search", FTRect(x: 135, y: 740, width: 130, height: 60)),
+            ("button", "tab_more", FTRect(x: 270, y: 740, width: 130, height: 60)),
+        ]
+        let detail = framedTree(tabs + [("button", "btn_buy", FTRect(x: 0, y: 600, width: 400, height: 60)),
+                                        ("button", "btn_fav", FTRect(x: 20, y: 100, width: 80, height: 40))])
+        XCTAssertFalse(BackEffect.closedLayerOnly(before: detail, after: framedTree(tabs)), "全幅の行を含む消え方は層ではない")
+        // 全幅でなくても、消えた塊が画面の半分を超えて散らばるなら画面ごとの入れ替え
+        let scattered = framedTree(tabs + [("button", "d1", FTRect(x: 10, y: 50, width: 100, height: 40)),
+                                           ("button", "d2", FTRect(x: 290, y: 650, width: 100, height: 40))])
+        XCTAssertFalse(BackEffect.closedLayerOnly(before: scattered, after: framedTree(tabs)))
+        // 陽性側: 画面の一部の塊(メニュー)は従来どおり
+        let menu = framedTree(tabs + [("button", "menu_a", FTRect(x: 200, y: 300, width: 150, height: 40)),
+                                      ("button", "menu_b", FTRect(x: 200, y: 340, width: 150, height: 40))])
+        XCTAssertTrue(BackEffect.closedLayerOnly(before: menu, after: framedTree(tabs)))
+    }
+
+    /// 反例: 消えたのが全幅の行1つだけ(外接矩形は画面の半分未満)でも層ではない = 面積でなく全幅の検査で落とす
+    func testClosedLayerOnlyIsFalseWhenOnlyOneSmallFullWidthRowVanished() {
+        let tabs: [(String, String, FTRect)] = [
+            ("button", "tab_home", FTRect(x: 0, y: 740, width: 130, height: 60)),
+            ("button", "tab_search", FTRect(x: 135, y: 740, width: 130, height: 60)),
+            ("button", "tab_more", FTRect(x: 270, y: 740, width: 130, height: 60)),
+        ]
+        let before = framedTree(tabs + [("button", "row_full", FTRect(x: 0, y: 300, width: 400, height: 40))])
+        XCTAssertFalse(BackEffect.closedLayerOnly(before: before, after: framedTree(tabs)))
+    }
+
+    /// 注記は言い切らない(「かもしれない」)・1行(実行ログの注記の行は2行目を字下げしない)
+    func testLayerClosedNoteDoesNotAssertAndStaysOnOneLine() {
+        XCTAssertFalse(BackEffect.layerClosedNote.contains("\n"))
+        XCTAssertTrue(BackEffect.layerClosedNote.contains("may have closed"))
+        XCTAssertFalse(BackEffect.layerClosedNote.contains("did not go back"))
+        XCTAssertTrue(BackEffect.layerClosedNote.contains("before calling back() again"))
+    }
+
+    /// 配線: DSL の back() が iOS で closedLayerOnly と backCrossedTappables を注記へつなぐ
+    func testDSLBackWiresLayerAndCrossedTappablesNotes() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/CommandsAppControl.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("BackEffect.closedLayerOnly(before: before, after: after)"))
+        XCTAssertTrue(source.contains("observedNote = .backClosedLayer"))
+        XCTAssertTrue(source.contains("observedNote = .backCrossedTappables"))
+        XCTAssertTrue(source.contains("driver.lastBackCrossedTappables"))
+        XCTAssertFalse(source.contains("hasPrefix(StepNote.back"), "back の注記を文字列の先頭一致で読まない")
+        XCTAssertEqual(StepNote.backClosedLayer.rawValue, "back-closed-layer")
+        XCTAssertEqual(StepNote.backCrossedTappables.rawValue, "back-crossed-tappables")
+        XCTAssertFalse(StepNote.backCrossedTappables.text.contains("\n"), "注記は1行(実行ログの注記の行は2行目を字下げしない)")
+        XCTAssertTrue(StepNote.backCrossedTappables.text.contains("may have pressed one"))
+    }
 }

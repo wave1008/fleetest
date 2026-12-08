@@ -1342,7 +1342,7 @@ final class FTInAppBridge {
         (typed ? "typed the text but did not fire the Return key: " : "did not press Enter: ")
             + "the focused field's keyboard (number, phone or decimal pad) has no Return key, so a person could not press Enter here"
             + (typed ? " — the text is already in the field." : "; nothing was sent.")
-            + " Close the keyboard with the app's own control (a toolbar Done button, or tapping outside the field)"
+            + "\nClose the keyboard with the app's own control (a toolbar Done button)."
     }
 
     private func handlePressEnter() throws -> InAppHTTPServer.Response {

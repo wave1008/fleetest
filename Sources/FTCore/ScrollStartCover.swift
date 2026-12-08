@@ -8,10 +8,36 @@ public enum ScrollStartCover {
     /// 全面とみなす余白(画面の各辺からの差。単位は木と同じ)。丸め・システムバーの端数を吸うだけ
     static let fullScreenTolerance: Double = 2
 
+    /// システムバー(ステータスバー・ナビゲーションバー・切り欠き)の帯として全面から外してよい、各辺の欠けの上限(その軸の長さに対する比)。
+    /// 実機の View の暗幕は帯を除いた枠で来る(Pixel 3a 縦 (0,77 1080x2099)/画面 1080x2220 = 上 3.5%・下 2%、4a 横 (136,77 2204x937)/2340x1080 =
+    /// 左 5.8%・上 7.1%・下 6.1%)。上限の 8% は、アプリバーの下から始まる本文(上の欠け 10% 超)を全面と読まない側の余白
+    static let systemBarInsetRatio: Double = 0.08
+    /// 帯を除いた枠が画面に占める面積の下限(画面の一部だけの暗幕 = ボトムシートの上半分だけ等を拾わない。実機の帯抜きの最小は 4a 横の 82%)
+    static let systemBarMinAreaRatio: Double = 0.8
+
+    /// 厳密な全面(各辺 `fullScreenTolerance` 以内)。**シートの材料(`hasFullScreenTouchable` → `SheetGeometry.hasSheetEvidence` = DR-258 の
+    /// シートを広げる自動の操作の引き金)と、塗り順の全面の層(ClosingLayerWait)はこちら**。緩めた方を使わない(帯を除いた枠まで引き金にしない)
     static func coversScreen(_ f: FTRect, screen: FTRect) -> Bool {
-        f.x <= screen.x + fullScreenTolerance && f.y <= screen.y + fullScreenTolerance
-            && f.x + f.width >= screen.x + screen.width - fullScreenTolerance
-            && f.y + f.height >= screen.y + screen.height - fullScreenTolerance
+        guard screen.width > 0, screen.height > 0 else { return false }
+        return f.x - screen.x <= fullScreenTolerance && f.y - screen.y <= fullScreenTolerance
+            && screen.x + screen.width - (f.x + f.width) <= fullScreenTolerance
+            && screen.y + screen.height - (f.y + f.height) <= fullScreenTolerance
+    }
+
+    /// 全面か、システムバーの帯を除いた全面(幾何だけ。名前・型を見ない)。**四辺とも欠けが上限以内で、面積が下限以上**のときだけ。
+    /// **使うのは `coveringScrim` と `scrimPresent`(DR-277 の覆いの控え)だけ**
+    static func coversScreenIgnoringSystemBars(_ f: FTRect, screen: FTRect) -> Bool {
+        let left = f.x - screen.x, top = f.y - screen.y
+        let right = screen.x + screen.width - (f.x + f.width), bottom = screen.y + screen.height - (f.y + f.height)
+        guard screen.width > 0, screen.height > 0 else { return false }
+        if left <= fullScreenTolerance && top <= fullScreenTolerance && right <= fullScreenTolerance && bottom <= fullScreenTolerance {
+            return true
+        }
+        return left <= screen.width * systemBarInsetRatio && right <= screen.width * systemBarInsetRatio
+            && top <= screen.height * systemBarInsetRatio && bottom <= screen.height * systemBarInsetRatio
+            && f.width * f.height >= screen.width * screen.height * systemBarMinAreaRatio
+            && left >= -fullScreenTolerance && top >= -fullScreenTolerance
+            && right >= -fullScreenTolerance && bottom >= -fullScreenTolerance
     }
 
     /// 木に、全面を覆う押せる要素(`clickable` を申告し scrollable でなく、枠が画面を収める)があるか。シートの暗幕(scrim)の材料
@@ -29,7 +55,7 @@ public enum ScrollStartCover {
     public static func coveringScrim(in snapshot: SnapshotResponse, at point: (x: Double, y: Double)? = nil) -> ElementInfo? {
         let screen = snapshot.screen
         let x = point?.x ?? screen.centerX, y = point?.y ?? screen.centerY
-        func coversScreen(_ f: FTRect) -> Bool { Self.coversScreen(f, screen: screen) }
+        func coversScreen(_ f: FTRect) -> Bool { Self.coversScreenIgnoringSystemBars(f, screen: screen) }
         let atCentre = snapshot.elements.filter {
             $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.containsClosed(x: x, y: y)
         }

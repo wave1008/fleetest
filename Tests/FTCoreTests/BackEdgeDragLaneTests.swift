@@ -12,7 +12,7 @@ final class BackEdgeDragLaneTests: XCTestCase {
 
     func testAvoidsAButtonOnTheMiddleLane() {
         let submit = el("button", 20, 380, 200, 44)   // 真ん中(400)を横切る
-        let y = BackEdgeDragLane.y(elements: [submit], screen: screen, fromX: 1, toX: 260)
+        let y = BackEdgeDragLane.y(elements: [submit], screen: screen, fromX: 1, toX: 260)!
         XCTAssertNotEqual(y, 400)
         XCTAssertFalse(y >= 380 - BackEdgeDragLane.fingerSlop && y <= 424 + BackEdgeDragLane.fingerSlop, "\(y) はボタンの帯の中")
     }
@@ -23,9 +23,10 @@ final class BackEdgeDragLaneTests: XCTestCase {
         XCTAssertEqual(BackEdgeDragLane.y(elements: [label, farRight], screen: screen, fromX: 1, toX: 260), 400)
     }
 
-    func testFallsBackToTheMiddleWhenEveryLaneIsTaken() {
+    /// 空きが無ければ nil = 呼び手は真ん中で撃って注記する(撃たないと全幅の行が並ぶ戻れる画面の back() が全部効かない。DR-292)
+    func testReturnsNilWhenEveryLaneIsTaken() {
         let wall = el("button", 0, 150, 400, 500)   // 試す高さ(0.25〜0.75 = 200〜600)を全部覆う
-        XCTAssertEqual(BackEdgeDragLane.y(elements: [wall], screen: screen, fromX: 1, toX: 260), 400)
+        XCTAssertNil(BackEdgeDragLane.y(elements: [wall], screen: screen, fromX: 1, toX: 260))
     }
 
     /// 配線: back() のエッジスワイプがこの高さを使う(ソース走査。ブリッジ無しでは drag を通せない)
@@ -33,6 +34,8 @@ final class BackEdgeDragLaneTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)"))
+        XCTAssertTrue(source.contains("if lane == nil { lastBackCrossedTappables = true }"), "空きが無いときは真ん中で撃って旗を立てる")
+        XCTAssertTrue(source.contains("let y = lane ?? (screen.y + screen.height * 0.5)"))
         XCTAssertFalse(source.contains("fromY: screen.y + screen.height * 0.5,"), "真ん中固定のエッジスワイプが残っている")
     }
 }

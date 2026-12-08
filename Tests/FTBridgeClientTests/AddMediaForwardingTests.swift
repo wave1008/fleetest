@@ -23,7 +23,11 @@ final class AddMediaForwardingTests: XCTestCase {
                 guard let source = try? String(contentsOf: file, encoding: .utf8),
                       source.contains("func snapshot() async throws -> SnapshotResponse") else { continue }
                 checked += 1
-                if !source.contains("func addMedia(path: String) async throws") { missing.append(file.lastPathComponent) }
+                // 同じ型を分けた `<名前>+*.swift`(例 AndroidDriver+Media.swift)も同じ型の実装として読む
+                let stem = file.deletingPathExtension().lastPathComponent
+                let siblings = files.filter { $0.lastPathComponent.hasPrefix(stem + "+") && $0.pathExtension == "swift" }
+                let typeSource = ([source] + siblings.compactMap { try? String(contentsOf: $0, encoding: .utf8) }).joined(separator: "\n")
+                if !typeSource.contains("func addMedia(path: String) async throws") { missing.append(file.lastPathComponent) }
             }
         }
         XCTAssertGreaterThan(checked, 3, "走査対象が見つからない = パスかシグネチャの書式が変わった")

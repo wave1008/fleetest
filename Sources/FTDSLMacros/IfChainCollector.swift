@@ -50,6 +50,9 @@ extension DescribeCommandCollector {
         var comment: String?
         var hasFinalElse: Bool
         var branches: [IfBranch]
+        /// if 文より後ろにあるループ(for / while / repeat・forEach)の本体の行の範囲(同じ本体の中。if を囲むループは含めない)。
+        /// 後ろのループの周で行が戻っても「次の通過」ではない。if が複数回通りうる本体の中(`isInsideRepeatableBody`)なら空
+        var laterLoops: [ClosedRange<Int>] = []
     }
 
     /// 文が Swift の if 文か(else if / else を含む連なり全体で1つの文)
@@ -131,6 +134,44 @@ extension DescribeCommandCollector {
         }
     }
 
+    /// ループ(for / while / repeat・forEach のクロージャ)の本体の行の範囲(`IfChain.laterLoops` の材料)
+    private final class LoopRangeVisitor: SyntaxVisitor {
+        var ranges: [ClosedRange<Int>] = []
+        let lineOf: (Syntax, PositionInSyntaxNode) -> Int?
+        init(lineOf: @escaping (Syntax, PositionInSyntaxNode) -> Int?) { self.lineOf = lineOf; super.init(viewMode: .sourceAccurate) }
+        private func add(_ node: Syntax) {
+            if let start = lineOf(node, .afterLeadingTrivia), let end = lineOf(node, .beforeTrailingTrivia), end >= start { ranges.append(start...end) }
+        }
+        // 範囲は文全体(while / repeat の条件の行のステップも周ごとに戻る)
+        override func visit(_ node: ForStmtSyntax) -> SyntaxVisitorContinueKind { add(Syntax(node)); return .visitChildren }
+        override func visit(_ node: WhileStmtSyntax) -> SyntaxVisitorContinueKind { add(Syntax(node)); return .visitChildren }
+        override func visit(_ node: RepeatStmtSyntax) -> SyntaxVisitorContinueKind { add(Syntax(node)); return .visitChildren }
+        override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+            if node.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "forEach", let closure = node.trailingClosure {
+                add(Syntax(closure))
+            }
+            return .visitChildren
+        }
+    }
+
+    /// 文が、複数回通りうる本体の中にあるか: 囲む for / while / repeat・forEach のクロージャ、または `@Test` でない関数(手順の関数は複数回呼ばれうる)。
+    /// 行番号だけでは「後ろのループの次の周」と「外側の次の周 / 関数の2回目の呼び出し」を区別できないので、このとき `laterLoops` は空にする
+    /// (後ろのループの周ごとに `→ false` が重複して出うるが、事実が消えるより重複の側に倒す)
+    static func isInsideRepeatableBody(_ item: CodeBlockItemSyntax) -> Bool {
+        var node = Syntax(item).parent
+        while let current = node {
+            if current.is(ForStmtSyntax.self) || current.is(WhileStmtSyntax.self) || current.is(RepeatStmtSyntax.self) { return true }
+            if let closure = current.as(ClosureExprSyntax.self), calleeName(ofClosure: closure) == "forEach" { return true }
+            if let function = current.as(FunctionDeclSyntax.self) {
+                return !function.attributes.contains {
+                    $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Test"
+                }
+            }
+            node = current.parent
+        }
+        return false
+    }
+
     /// 1行に詰めた条件のソース(空白の連なりは1つの空白・長ければ切る)
     static func conditionText(_ source: String) -> String {
         let oneLine = source.split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -184,6 +225,11 @@ extension DescribeCommandCollector {
             return IfBranch(condition: condition, start: start, end: end, hasCommands: calls.found,
                             surelyRecords: surelyRecords(block), containsLoop: loops.found)
         }
+        let loopRanges = withoutActuallyEscaping(lineOf) { escapable -> [ClosedRange<Int>] in
+            let loopVisitor = LoopRangeVisitor(lineOf: escapable)
+            loopVisitor.walk(node)
+            return loopVisitor.ranges
+        }
         var chains: [IfChain] = []
         for item in visitor.items {
             guard !containsScopeBoundaryCall(item), isInsideBranchHeadingSection(item), let head = ifExpr(of: item),
@@ -210,7 +256,8 @@ extension DescribeCommandCollector {
             guard let scope = scope(of: item, lineOf: lineOf) else { continue }
             let leading = item.firstToken(viewMode: .sourceAccurate)?.leadingTrivia ?? []
             chains.append(IfChain(line: line, end: end, scopeStart: scope.start, scopeEnd: scope.end,
-                                  comment: precedingComment(leading), hasFinalElse: hasFinalElse, branches: branches))
+                                  comment: precedingComment(leading), hasFinalElse: hasFinalElse, branches: branches,
+                                  laterLoops: isInsideRepeatableBody(item) ? [] : loopRanges.filter { $0.lowerBound > end && $0.upperBound <= scope.end }))
         }
         return chains.sorted { $0.line < $1.line }
     }

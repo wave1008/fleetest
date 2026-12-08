@@ -34,7 +34,7 @@ public final class InAppDriver: AppDriver {
     private let context: DriverErrorContext
 
     public init(repoRoot: URL, udid: String, port: UInt16, ownBundleID: String? = nil,
-                physical: Bool = false, appBundle: String? = nil, wired: Bool = false) {
+                physical: Bool = false, appBundle: String? = nil, wired: Bool? = nil) {
         self.ownBundleID = ownBundleID
         self.context = DriverErrorContext(bridge: .iosInApp, physicalDevice: physical)
         let simulatorUDID = udid == "booted" ? nil : udid
@@ -370,6 +370,7 @@ public final class InAppDriver: AppDriver {
     public func screenshot() async throws -> Data { try await withCrashContext { try await client.screenshot() } }
     public var lastActionNote: String? { client.lastActionNote }
     /// 端の申告は素通し(捨てると端送りが毎回ホストの署名判定まで回る)
+    public var lastBackCrossedTappables: Bool { client.lastBackCrossedTappables }
     public var reachedEdgeOnLastSwipe: Bool? { client.reachedEdgeOnLastSwipe }
     public var lastTapHitAreaMiss: TapHitAreaMiss? { client.lastTapHitAreaMiss }
     public var lastTapDelivery: TapDelivery? { client.lastTapDelivery }

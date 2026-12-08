@@ -304,7 +304,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     /// 失敗の証跡は背面のとき木を読まない(配線のソース走査。FTRuntime.handleFailure は本物のデバイス無しでは通せない)
     func testFailureEvidenceSkipsTheTreeWhileTheAppIsInBackground() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime+FailureEvidence.swift"), encoding: .utf8)
         guard let start = source.range(of: "func handleFailure(stepDescription:"),
               let end = source.range(of: "if let (screenshot, evidenceBlank, elementsText, secureKeyboard) = context", range: start.upperBound..<source.endIndex)
         else { return XCTFail("走査の範囲が見つからない") }

@@ -22,8 +22,9 @@ import FTCore
 
 // MARK: - 構造(scenario / scene / CAE)
 
-public func scenario(_ body: () -> Void) {
+public func scenario(file: StaticString = #filePath, line: UInt = #line, _ body: () -> Void) {
     let core = FTRuntime.requireCore(command: "scenario")
+    core.withState { core.scenarioCallSite = ("\(file)", Int(line)) }
     body()
     core.flushPendingDescription()
 }
@@ -722,8 +723,13 @@ public func setPickerValue(_ selector: Sel, _ value: String, waitSeconds: Double
 
 private func setPickerValueImpl(_ selector: FTSelector, _ value: String, waitSeconds: Double?,
                                 file: StaticString, line: UInt) -> FTElement {
+    let core = FTRuntime.requireCore(command: "setPickerValue")
+    // `scroll:` 引数は持たない。`withScroll* { }` の中だけ文脈の向きで探索する(ブロックの外では探索しない)
+    let scroll = core.effectiveScroll(nil)
     let step = FlowStep(action: "setPickerValue", locator: selector.primary,
-                        fallbacks: selector.stepFallbacks, text: value, timeout: waitSeconds)
+                        fallbacks: selector.stepFallbacks, text: value, direction: scroll?.swipe.rawValue, timeout: waitSeconds,
+                        maxSwipes: scroll == nil ? nil : core.tunables.defaultMaxSwipes,
+                        scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
     let result = perform("setPickerValue", selector, step: step,
                          description: "setPickerValue \"\(selector.text)\" \"\(value)\"", file: file, line: line)
     return FTElement(selector: selector, matched: result.element)
@@ -747,8 +753,13 @@ public func setSliderValue(_ selector: Sel, _ value: Double, waitSeconds: Double
 private func setSliderValueImpl(_ selector: FTSelector, _ value: Double, waitSeconds: Double?,
                                 file: StaticString, line: UInt) -> FTElement {
     let text = SliderValueLoop.format(value)
+    let core = FTRuntime.requireCore(command: "setSliderValue")
+    // `scroll:` 引数は持たない。`withScroll* { }` の中だけ文脈の向きで探索する(ブロックの外では探索しない)
+    let scroll = core.effectiveScroll(nil)
     let step = FlowStep(action: "setSliderValue", locator: selector.primary,
-                        fallbacks: selector.stepFallbacks, text: text, timeout: waitSeconds)
+                        fallbacks: selector.stepFallbacks, text: text, direction: scroll?.swipe.rawValue, timeout: waitSeconds,
+                        maxSwipes: scroll == nil ? nil : core.tunables.defaultMaxSwipes,
+                        scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
     let result = perform("setSliderValue", selector, step: step,
                          description: "setSliderValue \"\(selector.text)\" \(text)", file: file, line: line)
     return FTElement(selector: selector, matched: result.element)

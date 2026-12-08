@@ -16,6 +16,7 @@
 - [ifCanSelect は既定で即時1回の判定](../commands/branch_ja.md#注意点) — 遅れて出る要素を待つなら `waitSeconds:` を渡さないと「無い」と判定されます。
 - [ifCanSelect は出るかどうか決まっていない画面の無害化に使う](../commands/branch_ja.md#注意点) — 出るかどうか決まっていないダイアログやバナーの分岐は、専用の引数が無いので常に `ifCanSelect` で書きます。
 - [ifCanSelect はスクロールして探さない](../commands/branch_ja.md#注意点) — `withScroll*` の中でも今の画面だけを照合し、画面外の要素は不成立(ブロック不実行)になります。
+- [ifCanSelect / select は画面のツリーが空のとき失敗にし、手前の層は注記する](../commands/branch_ja.md#注意点) — `notExist` と同じく、ツリーが空(Android の全画面のキーボード)なら「判定できない」で失敗します。シート・メニュー・ダイアログの裏では分岐は「無い」のままで、注記 `absence-behind-modal` が付きます。
 - [条件判定も宣言済みの割り込みを先に閉じる](../commands/branch_ja.md#注意点) — 覆われた要素は閉じてから判定されます。閉じないと黙って「無い」と読まれ、誤った分岐になるためです。
 - [値や画面状態の分岐は2種類だけ](../commands/branch_ja.md#注意点) — 読んだ値には素の Swift `if`、画面に出ているかには `ifCanSelect` を使います。
 - [ios { } / android { } は OS 固有の小さな差だけに使う](../commands/branch_ja.md#注意点) — 両 OS 共有のシナリオで片方だけに当てはまる確認をするときに使います。
@@ -77,6 +78,7 @@
 - [`setPickerValue` が回すのはホイール1本だけ](../commands/gestures_ja.md#注意点) — ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールやホイールでない要素は、何も送る前に拒否します。
 - [スライダーは `swipeBy` では動かないことがある](../commands/gestures_ja.md#注意点) — `swipeBy` は要素の中心を挟んでスワイプするので、つまみが中心に無いと動きません。値は `setSliderValue` で合わせます。
 - [`setSliderValue` はスライダーの帯をタップすることがある](../commands/gestures_ja.md#注意点) — アクセシビリティの操作で動かせないスライダーは、帯の上のタップで値を合わせます(途中の値を通ります)。
+- [`setSliderValue` / `setPickerValue` は `scroll:` を持たない](../commands/gestures_ja.md#注意点) — 画面の外の部品は先に `scrollTo()` で出すか、`withScrollDown { }` で包みます。
 - [スナップショットに値が出ないスライダーは setSliderValue で合わせられない](../commands/gestures_ja.md#注意点) — iOS の xcuitest モードの Flutter のスライダーがこれにあたります。既定の inapp-boost モードでは合わせられます。
 - [React Native の `@react-native-community/slider` は iOS ではどちらのモードでも setSliderValue で合わせられない](../commands/gestures_ja.md#注意点) — スナップショットに値の無い `other` として出ます。値は画面の表示で確かめます。
 - [setSliderValue の値は割合の小数でなくスナップショットに出る数](../commands/gestures_ja.md#注意点) — `75%` と出るスライダーには `75` を渡します。
@@ -123,6 +125,7 @@
 - [iOS の inapp-boost で他のアプリを launchApp / restartApp すると失敗する](../commands/launch_app_ja.md#注意点) — in-app ブリッジは別のアプリを駆動できません。そのアプリの手順は別のシナリオに分けます。
 - [fleetest 自身のブリッジは launchApp / restartApp の対象にできない](../commands/launch_app_ja.md#注意点) — ブリッジの ID を渡すと何も送らずに失敗します。
 - [既定アプリは実行プロファイルの app → アプリプロファイル → platform の順で決まる](../commands/launch_app_ja.md#注意点) — `@TestClass` に `app:` は書けないので、同じシナリオを別プロファイルで回すとアプリが変わります。複数のアプリを扱うなら bundle ID を渡すか、アプリごとの実行プロファイルを使います。
+- [Android の openURL は、対象アプリが URL を受けられないとき package なしで配る](../commands/launch_app_ja.md#注意点) — 別のアプリのスキームはそのアプリへ届く(iOS と同じ)。次のステップでは対象アプリが前面に居ないと分かる。
 - [openURL はプロセスを再起動しない](../commands/launch_app_ja.md#注意点) — 起動済みのアプリへディープリンクを届ける用途です。`launchApp(url:)` は先に再起動します。
 - [ブラウザでは openURL で開いたページが履歴に積まれないことがある](../commands/launch_app_ja.md#注意点) — 戻る・進むの検証はリンクかアドレスバーで移ります。
 - [初回の openURL で iOS Simulator の確認アラートが出ることがある](../commands/launch_app_ja.md#注意点) — 自動了承されます。向け直せなかった場合は注記 `open-url-session…` が付き、続く操作が届かないことがあります。
@@ -134,7 +137,7 @@
 - [back(settle:) の確実さは画面による](../commands/navigation_ja.md#注意点) — iOS の自前描画のナビバーの画面は戻れないことがあります(アプリ内の戻るボタンを `tap()`)。Android はキーボードが開いていると1回目の `back()` がそれを閉じるだけで消費されます。
 - [Android の back() は戻れる画面が無いとアプリを抜ける](../commands/navigation_ja.md#注意点) — ブラウザの新しいタブでは、タブを閉じずに前のアプリへ移ります。タブはタブの一覧の閉じるボタンで閉じます。
 - [back() の前後で画面が変わらなくても失敗しない](../commands/navigation_ja.md#注意点) — 注記が付くだけです。アプリ自身の戻るボタンを `tap` するか、`back()` をもう一度呼びます。
-- [back() の注記(back-stayed-on-screen など)](../commands/navigation_ja.md#注意点) — 失敗にはならないので、注記が出たらどの画面に着いたかを自分で確かめます。
+- [back() の注記(back-stayed-on-screen など)](../commands/navigation_ja.md#注意点) — 失敗にはならないので、注記が出たらどの画面に着いたかを自分で確かめます(メニューを閉じただけ = `back-closed-layer`・避けられる高さが無く、ボタン等を横切ってスワイプした = `back-crossed-tappables` も同じ)。
 - [tapAppIcon の探索順](../commands/navigation_ja.md#注意点) — 現在の画面、Android はドロワー、iOS はページ送りと App ライブラリの順に探します。
 - [iOS の tapAppIcon はホームの手前のシステムアラートの名前を挙げて失敗する](../commands/navigation_ja.md#注意点) — アラートが出ている間はアイコンがツリーに無いので、先にアラートを処理します。
 - [tapAppIcon はホーム画面のツリーが表示中の画面と一致しないと実行しない](../commands/navigation_ja.md#注意点) — 内蔵画面が2枚の Simulator でツリーの画面の大きさが違うと失敗します。

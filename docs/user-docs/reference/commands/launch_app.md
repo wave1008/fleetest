@@ -50,6 +50,7 @@ terminateApp()
   A project that tests several apps keeps each app's scenarios under a run profile for that app, or
   passes the bundle ID explicitly — `launchApp("<id>")` (also `restartApp("<id>")`,
   `clearAppData("<id>")`) — in the steps that switch to another app.
+- **On Android, `openURL` / `launchApp(url:)` deliver to the target app when it can handle the URL, and otherwise to whichever app can** — before sending, the tool asks the OS whether the target app has an activity for the URL; if not, the URL is sent without a package (as on iOS), so another app's scheme works. If the URL goes to another app, the next step finds the target app not in the foreground. To open another app, `launchApp("<app ID>")` is also available.
 - **`openURL` does not restart the process** — that is the difference from `launchApp(url:)`,
   which restarts first and then delivers. Use `openURL` to test deep links arriving while the
   app is already open.

@@ -25,8 +25,8 @@ public enum AppProcessGone {
     /// 断り文(事実だけ。操作は撃つ前に断る = 何も送っていない。検証は元々何も送らない)
     public static func message(launched: String, owner: String) -> String {
         "the app process (\(launched)) is not running, and the screen read for this step belongs to \(owner)"
-            + " — nothing was sent. The selector can match another app's screen, so the result would not be about \(launched)."
-            + " Relaunch \(launched) before the next step"
+            + " — nothing was sent. The selector can match another app's screen, so the result would not be about \(launched)"
+            + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
 
     /// 探索の途中で落ちた回の断り文(それまでに送りを撃っている = `message` の「何も送っていない」は言わない)。
@@ -34,6 +34,7 @@ public enum AppProcessGone {
     public static func messageAfterSearch(launched: String, owner: String, sentSwipes: Int) -> String {
         "the app process (\(launched)) is not running, and the screen read during the search now belongs to \(owner)"
             + " — the search stopped after \(sentSwipes) swipe(s). The selector can match another app's screen, so the result"
-            + " would not be about \(launched). Relaunch \(launched) before the next step"
+            + " would not be about \(launched)"
+            + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
 }

@@ -42,6 +42,10 @@ expectation {
   [`irregularHandler`](./irregular_handler.md) covers the target element, `ifCanSelect` closes
   it first and then judges — otherwise a covered element would silently read as "not found" and
   the scenario would take the wrong branch instead of failing loudly.
+- **An empty screen tree is refused, and a layer in front is noted.** When the tree has no elements
+  (a full-screen keyboard on Android hides the whole window), `ifCanSelect` and `select` fail with
+  "cannot decide" like `notExist` instead of reading "not found". Behind a sheet, menu or dialog the
+  branch stays "not found" and the step carries the note `absence-behind-modal`.
 - There are two forms of branching on values or on what is on screen: plain Swift `if` (for values you already read)
   and `ifCanSelect` (for "is this on screen").
 - `ios { }` / `android { }` are for scenarios shared between both platforms where a small piece

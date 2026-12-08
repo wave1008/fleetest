@@ -17,6 +17,10 @@ extension StepExecutor {
         if coveredTouchAcceptsScroll(step.action) {
             return FailureTextLayout.remedyLine(why + " add scroll: to this step (for example scroll: .down, or .up if it is above) so the list is scrolled until it appears")
         }
+        // setSliderValue / setPickerValue は scroll: を持たない(待ちの範囲 = `interactsByTouch` = DR-44 は広げない。案内だけ足す)
+        if let action = step.action, action == "setSliderValue" || action == "setPickerValue" {
+            return FailureTextLayout.remedyLine(why + " this command has no scroll: argument — bring it on screen first with scrollTo() (or wrap it in withScrollDown { })")
+        }
         guard let action = step.action, interactsByTouch(action) else { return "" }
         return FailureTextLayout.remedyLine(why + " scroll the list before this step (scrollUp() or scrollDown()) until it appears — this command has no scroll: argument")
     }
@@ -35,6 +39,21 @@ extension StepExecutor {
         let named = shelves.prefix(horizontalShelfHintLimit).map { ScenarioCodeGen.literal($0) }.joined(separator: ", ")
         return "It may also be in a shelf that scrolls sideways (its content runs past the left or right edge: \(named)) —"
             + " wrap the step in withScrollRight(scrollFrame: <that shelf>) { } (or withScrollLeft) to search it sideways"
+    }
+
+    /// 要素を子孫に持つ最も内側の申告スクロール容器が横の棚(`horizontalOverflowingShelves` に居る)なら、そのセレクタ。
+    /// 縦の探索が対象の居る棚を名指すために使う(棚の一覧から当てずっぽうに挙げない)
+    static func holdingHorizontalShelf(of element: ElementInfo, in snapshot: SnapshotResponse) -> String? {
+        guard let shelf = TapTargetGeometry.ancestors(of: element, in: snapshot.elements).first(where: { $0.scrollable == true }),
+              let selector = ScrollFrameCandidates.candidates(in: snapshot).first(where: { $0.ref == shelf.ref })?.selector,
+              horizontalOverflowingShelves(in: snapshot).contains(selector) else { return nil }
+        return selector
+    }
+
+    /// 対象の居る棚が分かっているときの案内(挙げる棚は1つだけ)
+    static func holdingShelfSentence(_ shelf: String) -> String {
+        "The target sits in the shelf \(ScenarioCodeGen.literal(shelf)) beyond its visible window — wrap the step in"
+            + " withScrollRight(scrollFrame: \(ScenarioCodeGen.literal(shelf))) { } (or withScrollLeft) to bring it in sideways"
     }
 
     /// 案内に挙げる棚の上限(画面に横の棚が並ぶ画面でも文が長くならない件数。尽きたら先頭から挙げる)

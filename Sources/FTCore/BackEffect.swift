@@ -105,6 +105,40 @@ public enum BackEffect {
         return true
     }
 
+    /// **back が前面の層(メニュー・ポップアップの候補)を閉じただけで、画面は戻っていないか**(iOS)。前の木の識別子のうち、後の木に残らなかったものが
+    /// あり(層の分)、後の木の識別子は全部前の木にあった(新しい画面へ進んでいない)・後が `minimumIdentifiers` 個以上(同じ画面と言える)、
+    /// 消えた要素に押せる型(`BridgeSnapshotThinning.operableTypes`。メニューの項目)がある。戻るボタンの有無は問わない
+    /// (メニューが前面だとタッチが戻るボタンへ届かず層だけが閉じる)。ただし前の木に層があったとは**型からは言えない**ので言い切らない
+    /// (親の画面へ戻っても、親の識別子が子の識別子の部分集合なら同じ形になる)
+    public static func closedLayerOnly(before: SnapshotResponse, after: SnapshotResponse) -> Bool {
+        func ids(_ s: SnapshotResponse) -> Set<String> { Set(s.elements.compactMap { $0.identifier }.filter { !$0.isEmpty }) }
+        let beforeIDs = ids(before), afterIDs = ids(after)
+        guard afterIDs.count >= minimumIdentifiers, afterIDs.isStrictSubset(of: beforeIDs) else { return false }
+        let gone = before.elements.filter { e in
+            guard let id = e.identifier, !id.isEmpty else { return false }
+            return !afterIDs.contains(id) && BridgeSnapshotThinning.operableTypes.contains(e.type)
+        }
+        guard !gone.isEmpty else { return false }
+        return looksLikeALayer(gone, screen: before.screen)
+    }
+
+    /// 消えた要素が層(メニュー・ポップアップ)の形か。層は画面の一部の塊で、全幅の行は持たない。**画面ごと入れ替わる遷移**
+    /// (タブバーのあるアプリで詳細 → 一覧へ戻る = 後の識別子が前の真部分集合)は、消えた要素が全幅の行を含むか画面の半分を超えて散らばる。
+    /// 幅・面積が読めない(画面が空)ときは言えないので false
+    static let layerMaxAreaFraction = 0.5   // 消えた要素の外接矩形が画面の半分以下 = 一部の塊(根拠: 層は画面の半分を超えない形が通常。超えるなら全画面の入れ替わり)
+    static let layerFullWidthFraction = 0.9 // 画面幅のこの割合以上の要素は全幅(行・バー)で、層の項目ではない
+    static func looksLikeALayer(_ gone: [ElementInfo], screen: FTRect) -> Bool {
+        guard screen.width > 0, screen.height > 0 else { return false }
+        if gone.contains(where: { $0.frame.width >= screen.width * layerFullWidthFraction }) { return false }
+        let minX = gone.map { $0.frame.x }.min()!, minY = gone.map { $0.frame.y }.min()!
+        let maxX = gone.map { $0.frame.x + $0.frame.width }.max()!, maxY = gone.map { $0.frame.y + $0.frame.height }.max()!
+        return (maxX - minX) * (maxY - minY) <= screen.width * screen.height * layerMaxAreaFraction
+    }
+
+    /// `closedLayerOnly` の注記の文
+    public static let layerClosedNote = "back may have closed a layer in front of the screen (a menu or popup); the screen itself may not have gone back"
+        + " — check the screen before calling back() again"  // 注記は1行(実行ログの注記の行は2行目を字下げしない)
+
     /// 同じ画面と言うのに要る識別子の数(1〜2 個では、別の画面でも同じ組になりうる)
     static let minimumIdentifiers = 3
 

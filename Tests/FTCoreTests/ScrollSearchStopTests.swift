@@ -454,6 +454,9 @@ final class ScrollSearchStopTests: XCTestCase {
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8).contains("add waitSeconds:"))
         let exhausted = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
         XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, exhausted, defaultMaxSwipes: 8).contains("waitSeconds"))
+        // 触る操作は既定の予算(DR-291)を使い切った後なので「長い」を添える
+        var tap = step; tap.action = "tap"
+        XCTAssertTrue(StepExecutor.scrollNotFoundMessage(tap, stopped, defaultMaxSwipes: 8).contains("add a longer waitSeconds:"))
         step.timeout = 5
         XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8).contains("add waitSeconds:"))
     }

@@ -76,7 +76,8 @@ final class ScrollSearchTravelTraceTests: XCTestCase {
     /// 失敗文の本数と round 0(払う前の読み)より後の記録の数が一致する
     func testEverySwipeTheMessageCountsHasATraceEntry() async throws {
         let still = Array(repeating: screens(sameIDs: true)[0], count: 30)
-        let step = FlowStep(action: "tap", locator: FlowLocator(id: "missing"), direction: "up")
+        // scrollTo は端で待たない(tap は既定の予算で待ち、払わない読み = 記録だけの行が増える。DR-291)
+        let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up")
         let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: still)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(),
                                          uiFramework: .swiftUI).execute(step)

@@ -14,7 +14,8 @@ extension StepExecutor {
     static let landscapeAlertRemedy = "Call rotateTo(.portrait) first, then press the button (and rotate back if the scenario needs landscape)"
 
     /// 投げられたエラーの失敗文。素のドライバ文は `error.localizedDescription`
-    func driverFailureText(for error: Error) async -> String {
+    /// `step`: 失敗したステップ(横向きのアラートの断りで、対象がそのアラートのボタンかを見分けるのに使う)
+    func driverFailureText(for error: Error, step: FlowStep? = nil) async -> String {
         let plain = error.localizedDescription
         if case DriverError.badResponse(422, let body)? = error as? DriverError, body.hasPrefix(Self.runnerFieldWentAwayPrefix) {
             // ランナーの文は MCP 向け(「fresh snapshot を撮れ」「web view が読み直した」)で DSL では従えず、事実とも限らない。
@@ -28,9 +29,28 @@ extension StepExecutor {
         }
         if case DriverError.systemAlertBlocked? = error as? DriverError,
            (try? await driver.status())?.orientation == .landscape {
+            // 対象がそのアラートのボタンなら、ブリッジの文(「先にボタンを押して閉じよ」= 今撃った手)を言わず事実と対処だけ言う
+            if let step, let alert = await alertWhoseButtonTheStepTargets(step) {
+                return "execution error: the tap on a button of \(alert) was not delivered. " + SystemUIGate.landscapeAlertFact
+                    + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
+            }
             return "execution error: " + plain + ". " + SystemUIGate.landscapeAlertFact + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
         }
+        // pressEnter の 422 の本文(「did not press Enter: …」)は既に事実の文。「The driver returned an error (422):」の包みを1行目に残さない
+        if case DriverError.argumentRejected(let detail)? = error as? DriverError, step?.action == "pressEnter" {
+            return "execution error: " + detail
+        }
         return "execution error: " + plain
+    }
+
+    /// ステップの対象が前面のシステムアラートの中のボタンなら、そのアラートの名指し(「a system alert (…)」)。照会・木が取れなければ nil
+    func alertWhoseButtonTheStepTargets(_ step: FlowStep) async -> String? {
+        let fb = fallbackDriver ?? driver
+        guard case .value(let probe) = await fb.systemAlert(), SystemUIGate.isCovered(probe),
+              let tree = try? await fb.snapshot(),
+              let hit = LocatorResolver.resolveDetailed(step: step, in: tree),
+              SystemUIGate.isButtonOnAlert(hit.element, probe: probe) else { return nil }
+        return SystemUIGate.frontAlertPhrase(probe)
     }
 
     /// システムアラートの門が期限で落ちるときの失敗文(操作の門と検証の門の共有)。押す手が失敗した事実があれば「一致しない」と言わず、

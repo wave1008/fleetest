@@ -16,6 +16,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`ifCanSelect` decides immediately](../commands/branch.md#notes) — it checks once; pass `waitSeconds:` to poll before deciding "not found".
 - [Use `ifCanSelect` for maybe-present UI](../commands/branch.md#notes) — there is no other "may or may not appear" argument; express dialogs and banners that may not show with it.
 - [`ifCanSelect` never scrolls](../commands/branch.md#notes) — even inside `withScroll*` it matches only the current screen, so an off-screen element means the block does not run.
+- [`ifCanSelect` / `select` refuse an empty screen tree and note a layer in front](../commands/branch.md#notes) — like `notExist`, an empty tree (a full-screen keyboard on Android) fails with "cannot decide"; behind a sheet, menu or dialog the branch stays "not found" with the note `absence-behind-modal`.
 - [Declared interruptions are closed before the answer](../commands/branch.md#notes) — a covered element would otherwise read as "not found" and take the wrong branch; declare `irregularHandler` for such modals.
 - [Two forms of branching](../commands/branch.md#notes) — use plain Swift `if` for values already read and `ifCanSelect` for "is this on screen".
 - [`ios { }` / `android { }` are for small OS differences](../commands/branch.md#notes) — use them inside shared scenarios for behavior that applies to only one OS.
@@ -77,6 +78,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`setPickerValue` turns exactly one wheel](../commands/gestures.md#notes) — name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
 - [A slider may not move with `swipeBy`](../commands/gestures.md#notes) — `swipeBy` swipes across the element's centre, so the slider does not move unless the thumb is at the centre. Set the value with `setSliderValue`.
 - [`setSliderValue` may tap the slider's track](../commands/gestures.md#notes) — a slider that accessibility actions cannot move is set by tapping along its track (it passes through other values on the way).
+- [`setSliderValue` / `setPickerValue` take no `scroll:`](../commands/gestures.md#notes) — bring an off-screen control on screen with `scrollTo()` first, or wrap the step in `withScrollDown { }`.
 - [`setSliderValue` cannot set a slider whose value is not in the snapshot](../commands/gestures.md#notes) — Flutter sliders in iOS xcuitest mode are like this. The default inapp-boost mode sets them.
 - [React Native's `@react-native-community/slider` cannot be set with `setSliderValue` on iOS in either mode](../commands/gestures.md#notes) — it appears in the snapshot as an `other` with no value. Check the value through text on the screen.
 - [`setSliderValue` takes the number the snapshot shows, not a fraction](../commands/gestures.md#notes) — for a slider that reads `75%`, pass `75`.
@@ -123,6 +125,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [iOS inapp-boost: other apps fail mid-scenario](../commands/launch_app.md#notes) — the in-app bridge cannot drive another app; put steps on other apps (such as Settings) in a separate scenario under a profile naming that app.
 - [fleetest's own bridge cannot be the target](../commands/launch_app.md#notes) — passing the bridge's ID to `launchApp` / `restartApp` fails without sending anything.
 - [Default app resolution](../commands/launch_app.md#notes) — an omitted `appID` resolves from the run profile, app profile, then platform app; `@TestClass` has no `app:`, so running the same scenario under another profile changes the app; with several apps, pass the bundle ID or use a per-app profile.
+- [Android `openURL` sends without a package when the target app cannot handle the URL](../commands/launch_app.md#notes) — another app's scheme reaches that app (as on iOS); the next step then finds the target app not in the foreground.
 - [`openURL` does not restart the process](../commands/launch_app.md#notes) — use it for deep links to an open app, and `launchApp(url:)` to restart then deliver.
 - [In a browser, `openURL` may not add the page to the history](../commands/launch_app.md#notes) — to check back and forward, move with a link or the address bar.
 - [First `openURL` on a Simulator](../commands/launch_app.md#notes) — a one-time "Open in …?" alert is dismissed automatically; if the session could not be re-pointed at the app, the step passes with `open-url-session-not-restored`.
@@ -134,7 +137,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`back(settle:)` depends on the screen](../commands/navigation.md#notes) — custom navigation may need an edge swipe, and Android's first `back` closes an open keyboard; tap the app's own back button where it cannot go back.
 - [Android `back()` leaves the app when there is nothing to go back to](../commands/navigation.md#notes) — on a browser's new tab it moves to the previous app instead of closing the tab; close tabs with the tab list's close button.
 - [Unchanged screen after `back()` only adds a note](../commands/navigation.md#notes) — the step does not fail when the app ignores system back; tap its own back button or call `back()` again.
-- [`back-stayed-on-screen` and similar notes](../commands/navigation.md#notes) — a `back()` that stayed on the same screen (iOS) or left the app for the launcher (Android `back-left-app`) stays green with a note; check where you landed.
+- [`back-stayed-on-screen` and similar notes](../commands/navigation.md#notes) — a `back()` that stayed on the same screen (iOS) or left the app for the launcher (Android `back-left-app`), only closed a menu or popup (`back-closed-layer`), or swiped across a button because no swipe height avoided them all (`back-crossed-tappables`) stays green with a note; check where you landed.
 - [`tapAppIcon` search order](../commands/navigation.md#notes) — current screen, then the drawer or home pages, and the App Library on iOS; it fails with "App icon not found" if never found.
 - [iOS: a system alert hides the icons](../commands/navigation.md#notes) — `tapAppIcon` fails naming the alert; answer it in the scenario or register `iosAlertHandler`.
 - [Two-display Simulator tree mismatch](../commands/navigation.md#notes) — `tapAppIcon` never taps when the home-screen tree does not match the shown display, and fails with a message saying so.

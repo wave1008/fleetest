@@ -92,10 +92,13 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
     func testOpenURLChecksTheDeviceAnswersFirst() throws {
         let text = try Self.source("AndroidDriver.swift")
         let start = try XCTUnwrap(text.range(of: "public func openURL(_ url: String, bundleID: String?) async throws {"))
-        let body = text[start.upperBound...].prefix(300)
+        // 門の後に受け口の照会(`targetCanReceive` = 期限つきの adbAnswering)が入るので、`am start` までは遠い
+        let body = text[start.upperBound...].prefix(700)
         let gate = try XCTUnwrap(body.range(of: "try requireDeviceAnswers()"), "openURL に門が無い")
+        let probe = try XCTUnwrap(body.range(of: "targetCanReceive("), "照会が門の前に出ていないか確かめる")
         let fire = try XCTUnwrap(body.range(of: "adb(try Self.amStartArgs"))
-        XCTAssertLessThan(gate.lowerBound, fire.lowerBound)
+        XCTAssertLessThan(gate.lowerBound, probe.lowerBound)
+        XCTAssertLessThan(probe.lowerBound, fire.lowerBound)
     }
 
     /// WebView DOM / CDP の adb の閉包は期限つきの `adbForDOM` を通す(素の `self.adb($0)` は期限が無い)

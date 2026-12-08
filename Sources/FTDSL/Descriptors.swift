@@ -182,8 +182,12 @@ public struct FTIfChain: Sendable, Equatable {
     public let comment: String?
     public let hasFinalElse: Bool
     public let branches: [FTIfBranch]
+    /// if 文より後ろ・同じ本体の中のループの本体の行の範囲(後ろのループの周で行が戻っても次の通過と見なさない。if を囲むループは含めない)
+    public let laterLoops: [ClosedRange<Int>]
 
-    public init(line: Int, end: Int, scopeStart: Int, scopeEnd: Int, comment: String? = nil, hasFinalElse: Bool, branches: [FTIfBranch]) {
+    public init(line: Int, end: Int, scopeStart: Int, scopeEnd: Int, comment: String? = nil, hasFinalElse: Bool, branches: [FTIfBranch],
+                laterLoops: [ClosedRange<Int>] = []) {
+        self.laterLoops = laterLoops
         self.line = line; self.end = end; self.scopeStart = scopeStart; self.scopeEnd = scopeEnd; self.comment = comment
         self.hasFinalElse = hasFinalElse; self.branches = branches
     }

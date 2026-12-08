@@ -515,7 +515,7 @@ enum InAppSnapshot {
             identifier: (id?.isEmpty ?? true) ? nil : id,
             label: (label?.isEmpty ?? true) ? nil : label,
             value: valueString(node),
-            placeholder: (node as? UITextField)?.placeholder,
+            placeholder: placeholderString(node),
             enabled: enabled,
             frame: FTRect(x: frame.origin.x, y: frame.origin.y,
                           width: frame.width, height: frame.height),
@@ -605,10 +605,28 @@ enum InAppSnapshot {
     // 空の UITextField は accessibilityValue が placeholder を返すため value に漏れる。
     // 実テキストが空なら value なし(placeholder は placeholder フィールドで返す)。
     // 非空の SecureTextField は accessibilityValue がマスク(•••)を返すので実テキストは晒さない。
+    // 縦に伸びる SwiftUI の TextField(axis: .vertical)は UITextView で、空のときの accessibilityValue が同じく placeholder
+    // (UITextView に placeholder の公開プロパティは無い)。実テキストが空の UITextView も value なしにして、placeholder の欄へ回す。
     private static func valueString(_ node: NSObject) -> String? {
-        if let tf = node as? UITextField, (tf.text ?? "").isEmpty { return nil }
+        if isEmptyTextInput(node) { return nil }
         let value = node.accessibilityValue
         return (value?.isEmpty ?? true) ? nil : value
+    }
+
+    /// 実テキストが空の UITextField / UITextView(accessibilityValue が placeholder を返す対象)
+    static func isEmptyTextInput(_ node: NSObject) -> Bool {
+        if let tf = node as? UITextField { return (tf.text ?? "").isEmpty }
+        if let tv = node as? UITextView { return (tv.text ?? "").isEmpty }
+        return false
+    }
+
+    private static func placeholderString(_ node: NSObject) -> String? {
+        if let tf = node as? UITextField { return tf.placeholder }
+        if node is UITextView, isEmptyTextInput(node) {
+            let value = node.accessibilityValue
+            return (value?.isEmpty ?? true) ? nil : value
+        }
+        return nil
     }
 
     /// Flutter の画面で枠の補正に使う状態(`rescaleBelow` が木を降りながら作る)

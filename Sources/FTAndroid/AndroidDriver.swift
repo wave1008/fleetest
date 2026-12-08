@@ -344,91 +344,30 @@ public final class AndroidDriver: AppDriver {
         persistState()
     }
 
-    /// URL(ディープリンク)を配送する。`am start -W` は遷移完了を待つ。package は bundleID が
-    /// 非 nil のときだけ付ける(付けないとチューザ/ブラウザへ流れず対象アプリへ直行する)。
+    /// URL(ディープリンク)を配送する。`am start -W` は遷移完了を待つ。bundleID が非 nil のときは**先に照会**
+    /// (`cmd package resolve-activity`。操作ではない)し、対象アプリがその URL を受けられるときだけ package を付ける
+    /// (付けるとチューザ/ブラウザへ流れず対象アプリへ直行する)。受けられない(照会が成功し、対象アプリの口が無い)ときは
+    /// package なしで配る = 別のアプリのスキームの URL が iOS と同じく届く。照会が失敗したら package を付けたまま撃つ(従来どおり)。
+    /// **am の出力の文言で撃ち直しを決めない**(届いたか分からない操作を重ねない。DR-136)。
     /// 画面遷移を伴うため直前の ref は無効(launch と同じ理由: 次の snapshot 前に古い ref で
     /// タップされると誤爆する)
     public func openURL(_ url: String, bundleID: String?) async throws {
         try requireDeviceAnswers()  // 凍結した端末で `am start -W` が返らず MCP 全体を握るのを入口で断る
-        let result = try adb(try Self.amStartArgs(url: url, package: bundleID))
+        var package = bundleID
+        var sentWithoutPackage = false
+        if let bundleID, try !targetCanReceive(url: url, bundleID: bundleID) {
+            package = nil
+            sentWithoutPackage = true
+        }
+        let result = try adb(try Self.amStartArgs(url: url, package: package))
         guard result.status == 0, !Self.amStartIndicatesFailure(output: result.output) else {
             throw DriverError.badResponse(status: Int(result.status),
-                body: "failed to open the URL via am start: \(result.tail)")
+                body: Self.openURLFailureText(tail: result.tail, bundleID: sentWithoutPackage ? bundleID : nil))
         }
         refCenters = [:]
         domBridgeRefs = [:]
-        if let bundleID { currentPackage = bundleID; lastTreeForegroundPackage = nil; departedTreePackage = nil }
+        if let package { currentPackage = package; lastTreeForegroundPackage = nil; departedTreePackage = nil }
         persistState()
-    }
-
-    /// `addMedia` が登録を待つ上限(秒)。**API 35 の Emulator では push の時点で既に登録されている**(実測。rm すると登録も消える)ので
-    /// 通常は初回の確認で抜ける。待つのは API 29 以前の端末が broadcast で単一ファイルを走査する間だけで、10 秒はその走査に
-    /// 十分な長さの見込み(該当する端末では未計測)。尽きたら登録が確認できなかったと事実だけ言って失敗にする
-    static let mediaRegistrationWaitSeconds = 10.0
-    static let mediaRegistrationPollSeconds = 0.5
-
-    /// 写真ライブラリへ入れる: 画像は `/sdcard/Pictures/<名前>`・動画は `/sdcard/Movies/<名前>` へ push し、再スキャンを1回送って、
-    /// MediaStore の `_display_name` にその名前が現れるまで待つ。名前は端末の sh へ渡るので安全な文字だけ(引用で逃げない)
-    public func addMedia(path: String) async throws {
-        let basename = (path as NSString).lastPathComponent
-        guard let kind = PhotoLibraryMedia.kind(ofFileName: basename) else {
-            throw DriverError.badResponse(status: 400, body: "addMedia: unsupported file type: \(basename)")
-        }
-        guard PhotoLibraryMedia.isShellSafeBasename(basename) else {
-            throw DriverError.badResponse(status: 400,
-                body: "addMedia: the file name may only contain letters, digits, '.', '-' and '_' (it is passed to the device shell): \(basename)")
-        }
-        try requireDeviceAnswers()
-        let push = try adb(PhotoLibraryMedia.androidPushArguments(local: path, kind: kind, basename: basename))
-        guard push.status == 0 else {
-            throw DriverError.badResponse(status: Int(push.status), body: "adb push failed: \(push.tail)")
-        }
-        // 再スキャンの失敗は見ない(API 35 では不要で、登録の有無は下の問い合わせが決める)
-        _ = try? adbAnswering(PhotoLibraryMedia.androidScanArguments(kind: kind, basename: basename))
-        let deadline = Date().addingTimeInterval(Self.mediaRegistrationWaitSeconds)
-        while true {
-            let query = try adbAnswering(PhotoLibraryMedia.androidQueryArguments(kind: kind))
-            if let output = query.outputIfSucceeded,
-               PhotoLibraryMedia.queryOutputContains(output, basename: basename) { return }
-            guard Date() < deadline else { break }
-            try await Task.sleep(nanoseconds: UInt64(Self.mediaRegistrationPollSeconds * 1_000_000_000))
-        }
-        throw DriverError.badResponse(status: 0,
-            body: "addMedia: \(basename) was pushed but its registration in the media library could not be confirmed"
-                + " within \(Int(Self.mediaRegistrationWaitSeconds)) seconds")
-    }
-
-    /// URL をデバイス側シェルへ渡すためにシングルクォートで包む。`adb shell` はクライアント側の
-    /// 複数引数を空白結合してからデバイス側シェルへ渡す(execve 直結ではない)ため、`&`/`?` 等の
-    /// シェル特殊文字を筒抜けにしないためにこちらで引用する。URL 自体にシングルクォートを含む場合は
-    /// 安全に引用できないため throw する(黙って壊れた URL を送らない)
-    static func quoteURLForDeviceShell(_ url: String) throws -> String {
-        guard !url.contains("'") else {
-            throw DriverError.badResponse(status: 400,
-                body: "cannot deliver a URL containing a single quote via adb shell"
-                    + " (it would break the quoting): \(url)")
-        }
-        return "'\(url)'"
-    }
-
-    /// `adb shell am start -W -a android.intent.action.VIEW -d '<url>' [<package>]` の引数列
-    static func amStartArgs(url: String, package: String?) throws -> [String] {
-        var args = ["shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
-                    "-d", try quoteURLForDeviceShell(url)]
-        if let package {
-            try AndroidPackageName.require(package)
-            args.append(package)
-        }
-        return args
-    }
-
-    /// am start は失敗しても exit 0 で stdout に "Error:" を出すことがある(intent 解決失敗等)ので
-    /// 出力も見る。**判定材料は "Error:" だけ** —— `Warning: Activity not started, intent has been
-    /// delivered to currently running top-most instance.` は**成功**(既に前面にある同じ Activity の
-    /// onNewIntent へ配送済み = ディープリンクの warm 配送そのもの)で、singleTop の SUT では
-    /// これが通常の応答になる。ここを失敗にすると Flutter/RN の配送が全滅する(実測)
-    static func amStartIndicatesFailure(output: String) -> Bool {
-        output.contains("Error:")
     }
 
     @discardableResult
@@ -1496,7 +1435,9 @@ public final class AndroidDriver: AppDriver {
         }
         let set = try await withBridge { try await $0.sliderSet(ref: ref, value: value, area: area) }
         if set.supported, set.performed, let read = set.value, SliderValueMatch.matches(current: read, wanted: value) {
-            return SliderValueOutcome(value: read, steps: 1)
+            let direct = SliderValueOutcome(value: read, steps: 1)
+            try await requireSliderHeld(direct, frame: frame, area: area, identifier: identifier, wanted: value)
+            return direct
         }
         // 置けたが合わなかった(範囲の外・刻みに丸められた)回は、その値から送りで合わせ直す
         let start = set.supported && set.performed ? set.value : currentValue
@@ -1505,6 +1446,7 @@ public final class AndroidDriver: AppDriver {
                 try await self.withBridge { try await $0.sliderStep(ref: ref, direction: direction, area: area) }
             }
             if set.supported { outcome.steps += 1 }
+            try await requireSliderHeld(outcome, frame: frame, area: area, identifier: identifier, wanted: value)
             return outcome
         } catch let failure as SliderValueLoop.Failure {
             // 値を置く操作も送る操作も持たない(タッチだけで値を決める自前の View = 実測)= このブリッジでは動かせない。
@@ -1513,6 +1455,15 @@ public final class AndroidDriver: AppDriver {
                 throw DriverError.badResponse(status: 501, body: failure.description)
             }
             throw DriverError.badResponse(status: 422, body: failure.description)
+        }
+    }
+
+    /// 置いた直後の値が落ち着いた後も保たれているか(帯のタップの経路と同じ `SliderTapPosition.heldFailure`)。保たれていなければ 422
+    private func requireSliderHeld(_ outcome: SliderValueOutcome, frame: FTRect, area: FTRect, identifier: String?,
+                                   wanted: Double) async throws {
+        if let failure = try await SliderTapPosition.rereadHeldFailure(driver: self, reported: outcome, frame: frame, area: area,
+                                                                       identifier: identifier, wanted: wanted) {
+            throw DriverError.badResponse(status: 422, body: failure)
         }
     }
 
@@ -1710,14 +1661,38 @@ public final class AndroidDriver: AppDriver {
         await AndroidPhysicalDevice.wakeIfAsleep(serial: serial)
     }
 
+    /// 戻した後に読み直し、OS に書き戻されていたら書き直す(回転の途中に書いた auto-rotate=1 を system_server が 0 へ戻すことがある。
+    /// 回復の操作は効いたかを直後に測る)。尽きたら戻せなかった事実を投げる(呼び手はシナリオの終端の警告にする)
     public func restoreOrientationIfNeeded() async throws {
         guard let original = originalRotationSettings else { return }
         originalRotationSettings = nil
-        _ = try adbAnswering(["shell", "settings", "put", "system", "user_rotation",
-                              String(original.userRotation)])
-        _ = try adbAnswering(["shell", "settings", "put", "system", "accelerometer_rotation",
-                              String(original.accelerometerRotation)])
+        try await Self.writeVerifyingRotation(
+            AndroidRotationSettings(userRotation: original.userRotation, accelerometerRotation: original.accelerometerRotation),
+            write: { try self.writeRotationSettings($0) }, read: { try? self.readRotationSettings() },
+            sleep: { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) })
     }
+
+    /// 書く → 待つ → 読み直す、を最大 `rotationRestoreVerifyRetries + 1` 回。読みが `want` と一致すれば終わる
+    static func writeVerifyingRotation(_ want: AndroidRotationSettings, write: (AndroidRotationSettings) throws -> Void,
+                                       read: () -> AndroidRotationSettings?, sleep: (Double) async throws -> Void) async throws {
+        for attempt in 0...rotationRestoreVerifyRetries {
+            try write(want)
+            try await sleep(rotationRestoreSettleSeconds)
+            let now = read()
+            if now == want { return }
+            if attempt == rotationRestoreVerifyRetries {
+                let reads = now.map { "user_rotation=\($0.userRotation), accelerometer_rotation=\($0.accelerometerRotation)" } ?? "unreadable"
+                throw DriverError.badResponse(status: 0,
+                    body: "the rotation settings could not be restored after \(attempt + 1) writes: wanted"
+                        + " user_rotation=\(want.userRotation), accelerometer_rotation=\(want.accelerometerRotation); the device reads \(reads)")
+            }
+        }
+    }
+
+    /// 書いてから読み直すまでの待ち(秒)と書き直しの上限。OS の書き戻しは書いた直後〜数秒の間に起きる(実測 3 秒後の読みで 8/20 が 0/0)ので
+    /// 読み直しは 3 秒後。2 回の書き直しは、回転が落ち着いた後の書き込みは戻されなかった(2 秒待ってから書いた 16/16)観測に基づく見込み
+    static let rotationRestoreSettleSeconds = 3.0
+    static let rotationRestoreVerifyRetries = 2
 
     /// `restoreAutoRotateIfItWasOn` の判定(純粋。`originalRotationSettings` から決める)
     public enum AutoRotateRestore: Equatable {

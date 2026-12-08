@@ -488,6 +488,8 @@ public final class HybridFallbackDriver: AppDriver {
     /// 読むのは**直前の swipe を受けたドライバ**(fallback/foreignApp が送ったのに primary を
     /// 読むと、古い申告か nil を返す)
     public var reachedEdgeOnLastSwipe: Bool? { (lastSwipeDriver ?? primary).reachedEdgeOnLastSwipe }
+    /// back を実際に受けたドライバの答え(`noteSource`。withFallback が beginAction で立てる)
+    public var lastBackCrossedTappables: Bool { noteSource?.lastBackCrossedTappables ?? false }
     public var lastLaunchTiming: LaunchTiming? { primary.lastLaunchTiming }
     /// tap(ref:) と同じ `active` を読む(foreignApp 委譲中の XCUITest は常に nil)
     public var lastTapHitAreaMiss: TapHitAreaMiss? { active.lastTapHitAreaMiss }

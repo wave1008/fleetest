@@ -225,6 +225,12 @@ public enum LocatorResolver {
         container.type == "other"
     }
 
+    /// iOS で、入れ物の中身が「下でなく横に並ぶ」説明(Compose Multiplatform の平坦化)を言ってよいか。**アプリが Compose と分かっているときだけ**
+    /// (RN・SwiftUI・Flutter の入れ物の兄弟並びに CMP の事情を言わない。分からなければ「中身が無い」の事実だけ言う)。DSL と MCP の失敗文が共有する
+    public static func childlessScopeMayBeComposeFlattening(isAndroid: Bool, framework: AppUIFramework?) -> Bool {
+        !isAndroid && framework == .compose
+    }
+
     /// ロケータの属性フィルタに一致する全要素(スナップショットのツリー順)。
     /// **フィルタは全て AND**。一致ゼロなら空、絞り込み条件が1つも無ければ nil
     /// (スコープだけは条件として認める。`#list >> [2]` を書けるようにするため)。
