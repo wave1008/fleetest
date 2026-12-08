@@ -57,9 +57,18 @@ private final class SqueezedListDriver: AppDriver {
     /// 容器がキーボードの下へ伸びている量(0 = 窓が縮んで下端がキーボードの上端)
     private let underKeyboard: Double
     private var keyboardTop: Double { 209 + listHeight }
-    init(closes: Bool, targetAfterCloseAt: Double? = 0, listHeight: Double = 22, underKeyboard: Double = 0) {
+    /// 画面の高さ(440 = 一覧 209..231 が画面の中心を含む = 飛び越し(DR-263)で枠が立つ)
+    private let screenHeight: Double
+    /// この本数目の払いだけ 60 送る(共通の行が残らない = 飛び越し)。nil = 毎回 7
+    private let jumpAtSwipe: Int?
+    /// 閉じた後の払いの座標(nil = ブリッジの既定)
+    private(set) var pathsAfterClose: [FTSwipePath?] = []
+    /// iOS: キーボードの上の空きを叩いた点(叩くと閉じる)
+    private(set) var tapPoints: [(x: Double, y: Double)] = []
+    init(closes: Bool, targetAfterCloseAt: Double? = 0, listHeight: Double = 22, underKeyboard: Double = 0,
+         screenHeight: Double = 1000, jumpAtSwipe: Int? = nil) {
         self.closes = closes; self.targetAfterCloseAt = targetAfterCloseAt; self.listHeight = listHeight
-        self.underKeyboard = underKeyboard
+        self.underKeyboard = underKeyboard; self.screenHeight = screenHeight; self.jumpAtSwipe = jumpAtSwipe
     }
 
     func status() async throws -> StatusResponse {
@@ -73,10 +82,18 @@ private final class SqueezedListDriver: AppDriver {
     func screenshot() async throws -> Data { Data() }
     func type(ref: Int?, text: String) async throws {}
     func tap(ref: Int) async throws {}
-    func tap(x: Double, y: Double) async throws {}
+    func tap(x: Double, y: Double) async throws {
+        tapPoints.append((x, y))
+        if closes, !closed, y < keyboardTop { closed = true; closedAtOffset = offset }
+    }
+    func tapProbe(x: Double, y: Double) async -> TapProbeResponse? { TapProbeResponse(background: true, receiver: nil, reason: nil) }
     func press(ref: Int, duration: Double) async throws {}
-    func swipe(_ direction: FTSwipeDirection) async throws { offset += 7; swipeCount += 1 }
-    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { offset += 7; swipeCount += 1 }
+    func swipe(_ direction: FTSwipeDirection) async throws { try await swipe(direction, intent: .search, path: nil) }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
+        swipeCount += 1
+        offset += swipeCount == jumpAtSwipe ? 60 : 7
+        if closed { pathsAfterClose.append(path) }
+    }
     func hideKeyboard() async throws { hideCount += 1; if closes { closed = true; closedAtOffset = offset } }
     private var closedAtOffset = 0.0
     func snapshot() async throws -> SnapshotResponse {
@@ -91,12 +108,12 @@ private final class SqueezedListDriver: AppDriver {
             }
         }
         if closed, let at = targetAfterCloseAt, offset - closedAtOffset >= at {
-            elements.append(el(1000, "clickable", id: "field_bottom", 0, 600, 874, 56))
+            elements.append(el(1000, "clickable", id: "field_bottom", 0, min(600, screenHeight - 100), 874, 56))
         }
-        return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: 1000),
+        return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: screenHeight),
                                 elements: elements, truncatedCount: 0,
                                 keyboardShown: !closed,
-                                keyboardFrame: closed ? nil : FTRect(x: 0, y: keyboardTop, width: 874, height: 1000 - keyboardTop))
+                                keyboardFrame: closed ? nil : FTRect(x: 0, y: keyboardTop, width: 874, height: screenHeight - keyboardTop))
     }
 }
 
@@ -176,6 +193,28 @@ final class ScrollSearchAxisInferenceAndKeyboardTests: XCTestCase {
         XCTAssertEqual(driver.hideCount, 1)
         guard case .passed = result.status else { return XCTFail("\(result.status)") }
         XCTAssertTrue(result.driverFallback?.contains("held the scroll area") == true, result.driverFallback ?? "nil")
+    }
+
+    /// iOS はキーボードの上の空きを叩いて閉じる(戻るキーは無い)。閉じた後は Android と同じく数え直して見つける
+    func testKeyboardHoldingAMovingListIsClosedByTappingAboveItOnIOS() async {
+        let driver = SqueezedListDriver(closes: true, targetAfterCloseAt: 21)
+        let result = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(squeezedStep())
+        XCTAssertEqual(driver.hideCount, 0)
+        XCTAssertEqual(driver.tapPoints.count, 1)
+        XCTAssertTrue(driver.tapPoints.allSatisfy { $0.y < 231 }, "\(driver.tapPoints)")
+        guard case .passed = result.status else { return XCTFail("\(result.status)") }
+        XCTAssertTrue(result.driverFallback?.contains("held the scroll area") == true, result.driverFallback ?? "nil")
+    }
+
+    /// 閉じる前に飛び越し(DR-263)で縮んだ一覧の枠が立っていても、閉じた後は立てる前(枠なし = ブリッジの既定の払い)へ戻す。
+    /// 戻さないと、伸びた一覧を閉じる前の高さ 22 の帯の中だけで払い続ける
+    func testAreaFrameRaisedBeforeClosingTheKeyboardIsDroppedAfterTheRestart() async {
+        let driver = SqueezedListDriver(closes: true, targetAfterCloseAt: 21, screenHeight: 440, jumpAtSwipe: 1)
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(squeezedStep())
+        XCTAssertEqual(driver.hideCount, 1)
+        guard case .passed = result.status else { return XCTFail("\(result.status)") }
+        XCTAssertFalse(driver.pathsAfterClose.isEmpty)
+        XCTAssertTrue(driver.pathsAfterClose.allSatisfy { $0 == nil }, "\(driver.pathsAfterClose)")
     }
 
     /// 閉じて数え直しても見つからなければ、払った本数の多さは「閉じて数え直した」と言う(短い払いの重みのせいにしない)
