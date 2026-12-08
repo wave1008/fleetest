@@ -641,7 +641,7 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertEqual(ScenarioReportWriter.line(for: nested, language: .english), "")
     }
 
-    /// procedure の前の説明だけの行(describeCommand。記録の時は procedure の中)も、記録が出す行ならレポートに出る(OI-596 F7)
+    /// procedure の前の説明だけの行(describeCommand。記録の時は procedure の中)も、記録が出す行ならレポートに出る
     func testDescriptionRowBeforeProcedureIsWritten() throws {
         var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample", app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 1, title: "s")

@@ -442,6 +442,31 @@ extension DescribeCommandCollectorTests {
         XCTAssertEqual(result.displayByRange[6], 8)
     }
 
+    /// `// コメント` の直後の `ifCanSelect { }.ifElse { }` は範囲を作らず、コメントは ifCanSelect の行だけに付く(else の中の tap に付けない)。
+    /// 後ろの repeatWhileCanSelect も範囲に入らない = 不成立でも「コメント → false」が1回だけ出る
+    func testCommentAboveIfCanSelectWithIfElseMakesNoRangeAndIsNotOnTheElseBody() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 範囲Q
+                ifCanSelect("#a") {
+                    tap("#a")
+                }.ifElse {
+                    tap("#b")
+                }
+                repeatWhileCanSelect("#c", maxLoopCount: 1) {
+                    tap("#c")
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine[5], "範囲Q")
+        XCTAssertNil(result.commentByLine[8], "else の中の tap にコメントを付けない")
+        XCTAssertTrue(result.rangeByLine.isEmpty, "範囲を作らない: \(result.rangeByLine)")
+        XCTAssertNil(result.commentByLine[10])
+    }
+
     /// ループ(for / while / repeat)の本体は段を足さない(自分の行が無く、直前の無関係な行の子に見えるだけ = DR-274)。
     /// 中の分岐は段を足し、ループを囲むブロックの段はそのまま
     func testLoopBodiesDoNotAddDepth() throws {
