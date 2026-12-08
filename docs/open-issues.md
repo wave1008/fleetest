@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 46 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 45 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-660・OI-661・OI-662・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -672,20 +672,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - r3 im4 F2(M4Max の iPhone 18 Pro(iOS 27.2)-01・inapp-boost・2 run で掃除の失敗 3/3・後の 2 run では 0/2): S0010 が横向きで `exist("許可しない", waitSeconds: 15)` ✅ のままアラートを残して緑で終わる → 次の S0020・その次の S0030 とも「could not be dismissed: it is still there after pressing “許可しない”」→ `tap("#nav_diagnostics")`・`tap("#btn_freeze_3s")` は「a system alert … is in front of the app … the in-app bridge still reaches the app behind it, but a person could not」の警告つきで ✅ → `notExist("許可しない")` ❌。S0030 の失敗時の絵は縦のアラートで、横で組まれた配置の「許可しない」が下端で半分切れている。run の後の MCP `ft_tap alertButton: "許可しない"` は1回で閉じた。対照: 縦のまま残した同じアラートは次の前に「pressed “許可しない” to dismiss it」で閉じる(1/1)・シナリオの中で `rotateTo(.portrait)` → `tap("許可しない")` は緑(1/1)・run を分けると閉じる(1/1)
 - 原因の観測: 一部観測済み(コード)+ 材料不足 — 掃除の順は `Sources/FTAndroid/ProfileWorkerFactory.swift:312-319` の `clearResidualSystemAlert` がアラートの片付けを先に、向きの戻しを後に撃つ(横のまま押す)。押した後は :519-544 の `pressResidualAlertButton` が 0.5 秒 × 6 回 `present:false` を待ち、尽きたら「still there」を返すだけで起こし直し(`RespringPurpose.systemAlert`)へ渡さない(executor.md・MN-72 の「無ければ SpringBoard の起こし直し」と食い違う)。次のシナリオの赤の文言は 12/08 に直した `matchedButtonOutsideFrame` の手前の枝(縦の木でも「許可しない」が枠の外)。閉じられる回と閉じられない回の分かれ目(実行の順・前の run が残したアラートとの重なり・押した座標と MCP の alertButton の押し方の差)は材料不足
 - 直し方: 原因を測る — 掃除が押した座標・押した後のアラートの枠とボタンの枠を記録し、閉じられた回と比べる。直すなら ①押しても残ったら起こし直し(`RespringPurpose.systemAlert`)へ渡す ②次のシナリオの失敗文は「前のシナリオの残りのアラートを消せなかった」を名指す(今は「登録せよ」と従えない対処)。向きの戻しと片付けの順(DR-248)は、残ったアラートが前面だとブリッジが回転を断る前提を確かめてから変える
-
-### OI-658 CMP の iOS(inapp-boost)で、起動直後のホームから行を押して画面を進めた直後の読みが遷移の途中の1枚(見出しは次の画面・中身はまだホームの行)を読み、前の画面の要素への `exist` / `ifCanSelect` が ✅ / → true になる(約2割)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 要注意 — 「前の画面の要素が無い」を確かめる手前の分岐・検証が、遷移した後なのに前の画面を見て通る。次の画面の要素を待つ検証を挟めば避けられる
-- 優先度: 高 — 黙って合否・分岐を誤る(起動直後の最初の遷移で 8/36)
-- 費用: 重 — 見込み・不確か: tap が何を待って返ったか(整定の判定)と、CMP の遷移のアニメーションがそれに掛かったかが記録に無い
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r3 im4 F1
-- 観測: M4Max の iPhone 18 Pro(iOS 27.2)-01・-02・inapp-boost・E2EX-CMP。`launchApp()` → `tap("#nav_drawer")` ✅ → `exist("#nav_menu")`(ホームの行。赤が正しい)が ✅(1/4・tap 411ms・exist 191ms・注記なし)。`launchApp()` → `tap("#nav_drawer")` → `ifCanSelect("#nav_menu", waitSeconds: 0) { screenshot() }` → `exist("#btn_open_drawer")` ✅ で、→ true が 2/8・0/8・5/16(--broadcast の2台で -01 2/8・-02 3/8)。→ true の回の screenshot は上のバーが既に「← ドロワー」なのに本文はホームの行。`tap("#nav_pager")` → `ifCanSelect("#nav_sheet", waitSeconds: 0)` も 1/12、起動直後に横向きにしてからも 1/12。同じシナリオの2つ目以降の遷移(back の後)では 0/48。対照: E2E-CMP の起動直後の `tap("#nav_selector")` → `ifCanSelect("#nav_input", waitSeconds: 0)` は 0/12・E2EX-RN は 0/16。run.json の `workerAnomalies` は空
-- 材料: → true の回の tap は durationMs 359〜424・waitMs 100〜103 で → false の回(363〜604・103〜214)と重なる。注記 `settled-after-launch` が付いた 4 回は全部 → false、→ true の回には付いていない(4/11 対 0/5。決め手にならない)
-- 原因の観測: 材料不足 — 症状(screenshot と → true)は観測。tap の後の整定がどの判定で終わったか・起動直後だけ出る理由は見ていない。木に材料があるか(見出しと中身が別の画面の木を見分けられるか)も未確認
-- 直し方: 原因を測る — → true の回の tap の整定の判定(何を比べて静止と言ったか)と、読んだ木の見出し・中身を trace に残して → false の回と比べる。直すなら遷移の途中の木を読んだと言える材料を先に確かめる(MN-108。→ true の回に古い絵の判定 `stale-screenshot` が立ったかも見る)
 
 ### OI-660 テキストの可視性検証の失敗文が、FM が切り抜きに無い文字を作った読み(「100% natural, 100% safe, 100% effective」)を「端末のモデルが拡大して読んだ文字」として observed= に載せる
 - 状態: 再現済み

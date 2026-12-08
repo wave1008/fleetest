@@ -78,6 +78,36 @@ enum InAppSettle {
         poll()
     }
 
+    /// **a11y の木の指紋が `treeQuietMs` 変わらなくなるまで待つ**(上限 `treeQuietCapMs`)。メインで呼び、done もメインで1回。
+    /// CA の整定(`waitOnMain`)の後に、`settlesA11yTreeAfterAction` のフレームワークだけで使う。Compose の画面の差し替えは
+    /// CA のアニメを伴わず、①見出しだけ次の画面・本文は前の画面 → ②本文が空 → ③次の画面、と数フレームに分かれて進む。
+    /// 重いフレーム(初回の画面の合成)がメインを塞ぐと `waitOnMain` の静けさの計時に数えられて①で返り、直後の読みが
+    /// 前の画面の要素を「在る」と答えた(2026-12-08 の探索)。**遷移のアニメの完了は待たない** —— クロスフェードの間、木は動かない
+    static func waitForTreeQuiet(capture: @escaping () -> Int, done: @escaping (_ quiet: Bool) -> Void) {
+        let start = CACurrentMediaTime()
+        var last = capture()
+        var lastChange = start
+        func poll() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + treeQuietPollSeconds) {
+                let now = CACurrentMediaTime()
+                let current = capture()
+                if current != last { last = current; lastChange = now }
+                if (now - lastChange) * 1000 >= Double(treeQuietMs) { done(true); return }
+                if (now - start) * 1000 >= Double(treeQuietCapMs) { done(false); return }
+                poll()
+            }
+        }
+        poll()
+    }
+
+    /// 木が静まったとみなす無変化の長さ(ms)。根拠: 2026-12-08 の実測(M4Max・CMP の初回の遷移 16 回)で中間の段にとどまる最長が 78ms
+    static let treeQuietMs = 100
+    /// 待ちの上限(ms)。根拠: 同じ実測で最終の木に着いたのは tap が返ってから最大 161ms(約3倍)。尽きたら「settle capped」の注記で先へ進む
+    /// (値が動き続ける木 = ループするアニメが値を書き換える画面は毎回ここまで待つ)
+    static let treeQuietCapMs = 500
+    /// 木を読む間隔(2フレーム)。毎フレーム読むと読み(1回数 ms〜20ms・メイン)がアプリのフレームを遅らせる
+    static let treeQuietPollSeconds: Double = 2.0 / 60
+
     /// 直前の評価時点の contentOffset(スクロールの動きを差分で見るため)
     private static var lastOffsets: [ObjectIdentifier: CGPoint] = [:]
 

@@ -337,6 +337,11 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   同種の問題は「cap 打ち切りが常態化しても黙っている」ため見つけにくい —— 疑ったら
   `InAppSettle` に一時 NSLog を入れて `xcrun simctl spawn <udid> log stream` で層と
   キーを1回採るのが早い(手順は docs/verification/)
+- **自前描画(Compose / Flutter)の in-app の操作は、CA の整定に続けて a11y の木の静定を待つ**(`InAppSettle.waitForTreeQuiet`。
+  木の指紋が 100ms 変わらない・上限 500ms・打ち切りは `settle capped`)。Compose の画面の差し替えは CA のアニメを伴わず
+  数フレームに分かれて進み、初回の画面の合成のような重いフレームがメインを塞ぐと、その時間が CA の整定の「静けさ」に数えられて
+  差し替えの途中で返る(2026-12-08 の探索: 見出しは次の画面・本文は前の画面の木を読み、前の画面の要素の `exist` が通った)。
+  **遷移のアニメの完了は待たない**(クロスフェードの間、木は動かない = 待つのは木が落ち着くまで)
 - **inapp の type は Compose Multiplatform でも通る**。Compose は「フォーカスアンカーの OverlayInputView(入力セレクタ非応答)」と
   「実際のキーボード受け口 IntermediateTextInputUIView(UIKeyInput 準拠・isFirstResponder)」が
   **別ウィンドウの別ビュー**のため、first responder を1つ捕まえるだけでは前者を拾って 409 になる。

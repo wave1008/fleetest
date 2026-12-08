@@ -34,6 +34,11 @@ public enum AppUIFramework: String, Codable, Sendable, CaseIterable {
     /// 自前描画で分ける(Flutter は効いた実測が無いが、個別の値で分けると語彙を足した日に黙って外れる)
     public var retriesUnfiredActivate: Bool { isSelfRendered }
 
+    /// in-app の操作の後、CA の整定に加えて a11y の木が静まるまで待つか(`InAppSettle.waitForTreeQuiet`)。
+    /// 自前描画の画面の差し替えは CA のアニメを伴わず数フレームに分かれて進み、CA の整定だけでは途中で返る(CMP で実測)。
+    /// Flutter は測っていないが、個別の値で分けると語彙を足した日に黙って外れるので自前描画で分ける
+    public var settlesA11yTreeAfterAction: Bool { isSelfRendered }
+
     /// in-app の ref タップで activate が不発のとき、合成タッチを撃たず 501 を返すか(ホストが XCUITest へ回す)。
     /// **SwiftUI の a11y ノード(UIView でない)だけ**: 合成タッチで Button / onTapGesture が発火しない。
     /// SwiftUI のアプリの中でも **UIView の要素**(`.alert` の実体の UIAlertController のボタン・

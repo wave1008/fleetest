@@ -92,4 +92,24 @@ class 修正した不具合が再発しないこと {
             }
         }
     }
+
+    // 起動直後の最初の遷移は初回の合成が重く、CA の整定だけで返ると差し替えの途中(見出しは次の画面・本文はホームの行)を読んだ。
+    // 直す前の赤は M4Max で約2割(4/16)・M2Ultra では 0/8 = 確率的な砦。待つ読み(既定の notExist)では消えるまで待って通るので待たずに1回だけ読む
+    @Test("iOS inapp-boost: 起動直後の遷移の直後の読みが前の画面の行を拾わない(修正済み)")
+    func S0060() {
+        scenario {
+            scene(1, "ホームから進んだ直後に読む") {
+                condition {
+                    launchApp()
+                }.action {
+                    tap("#nav_drawer")
+                }.expectation {
+                    ios {
+                        notExist("#nav_menu", waitSeconds: 0)
+                    }
+                    exist("#btn_open_drawer")
+                }
+            }
+        }
+    }
 }

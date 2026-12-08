@@ -749,15 +749,13 @@ final class FTInAppBridge {
         // メインに入る前に読む(初回は裏の計算を錠で待つので、メインを塞がない)
         let retriesUnfiredActivate = AppUIFramework(rawValue: uiFramework)?.retriesUnfiredActivate ?? true
         let selfRendered = AppUIFramework(rawValue: uiFramework)?.isSelfRendered ?? false
+        let treeQuiet = AppUIFramework(rawValue: uiFramework)?.settlesA11yTreeAfterAction ?? false
         // 不明は false(活性化の点の判定を黙る側)
         let activationPointMarksHitArea = AppUIFramework(rawValue: uiFramework)?.activationPointMarksHitArea ?? false
 
         func finish(_ window: UIWindow) {
             if skipSettle { sem.signal(); return }
-            InAppSettle.waitOnMain { converged in
-                if !converged, self.requestGeneration == myGeneration { self.lastSettleCapped = true }
-                sem.signal()
-            }
+            self.settleAfterAction(treeQuiet: treeQuiet, generation: myGeneration) { sem.signal() }
         }
         func synthFallback(_ window: UIWindow) {
             // FTSynthTap は成否を返さない。整定後に絵が1画素も変わらなかったことだけを事実として注記に足す
@@ -791,8 +789,7 @@ final class FTInAppBridge {
                 return
             }
             if skipSettle { sem.signal(); return }
-            InAppSettle.waitOnMain { converged in
-                if !converged, self.requestGeneration == myGeneration { self.lastSettleCapped = true }
+            self.settleAfterAction(treeQuiet: treeQuiet, generation: myGeneration) {
                 let after = InAppRenderCatchUp.pixelPrint(window)
                 if self.requestGeneration == myGeneration, after == before {
                     note = (note ?? "") + "; the screen looked the same when it settled after the synthetic touch (a handler that responds later, such as a React Native onPress, may still act)"
@@ -2076,6 +2073,30 @@ final class FTInAppBridge {
             : nil
     }
 
+    /// メインで呼ぶ。操作の後の整定の1本道: CA の整定(`InAppSettle.waitOnMain`)→ treeQuiet なら a11y の木の静定
+    /// (`InAppSettle.waitForTreeQuiet`。`AppUIFramework.settlesA11yTreeAfterAction`)。どちらの打ち切りも `lastSettleCapped`
+    /// (この世代のときだけ = 504 の後に遅れて走った整定が別の応答を汚さない)
+    private func settleAfterAction(capMs: Int = 2500, treeQuiet: Bool, generation: Int, done: @escaping () -> Void) {
+        InAppSettle.waitOnMain(capMs: capMs) { converged in
+            if !converged, self.requestGeneration == generation { self.lastSettleCapped = true }
+            guard treeQuiet else { done(); return }
+            InAppSettle.waitForTreeQuiet(capture: { self.liveTreePrint() }) { quiet in
+                if !quiet, self.requestGeneration == generation { self.lastSettleCapped = true }
+                done()
+            }
+        }
+    }
+
+    /// メインで呼ぶ。今の木の指紋(`/snapshot` と同じ読み。**ref の対応表は書き換えない** = awaitRenderCatchUp の自前読みと同じ)。
+    /// 塗り順は指紋に入らないので求めない
+    private func liveTreePrint() -> Int {
+        guard let key = keyWindow() else { return 0 }
+        FTEnsureFlutterSemantics()
+        return InAppRenderCatchUp.treePrint(InAppSnapshot.capture(windows: Self.visibleWindows(keyWindow: key),
+                                                                  extraRoots: Self.inputAccessoryRoots(keyWindow: key),
+                                                                  max: BridgeAPI.resolvedSnapshotElementLimit(nil)).elements)
+    }
+
     /// 直前の操作の後に木が変わった(直近の `/snapshot` で観測)のに、画素がまだ操作前のままなら、
     /// 変わるまで待つ(上限 `InAppRenderCatchUp.capSeconds`)。**メインを握ったまま待たない** ——
     /// 描画はメインで進むので、握ると追いつかない。判定の理由は `InAppRenderCatchUp`
@@ -2148,6 +2169,7 @@ final class FTInAppBridge {
         let myGeneration = requestGeneration
         // メインに入る前に読む(tapByRef と同じ理由)
         let selfRendered = AppUIFramework(rawValue: uiFramework)?.isSelfRendered ?? false
+        let treeQuiet = AppUIFramework(rawValue: uiFramework)?.settlesA11yTreeAfterAction ?? false
         DispatchQueue.main.async {
             guard let key = self.keyWindow() else {
                 thrown = InAppError(409, "no key window")
@@ -2167,10 +2189,7 @@ final class FTInAppBridge {
                 return
             }
             guard moved, !self.skipSettle else { sem.signal(); return }
-            InAppSettle.waitOnMain(capMs: capMs) { converged in
-                if !converged, self.requestGeneration == myGeneration { self.lastSettleCapped = true }
-                sem.signal()
-            }
+            self.settleAfterAction(capMs: capMs, treeQuiet: treeQuiet, generation: myGeneration) { sem.signal() }
         }
         // 見積り(block の保持時間 + 整定 cap + 余裕)とホスト上限からの天井の**大きいほう**。
         // 整定の cap は runloop observer とタイマーで測るので main が混んでいると遅れて効く
