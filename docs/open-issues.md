@@ -29,8 +29,8 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-631・OI-651 |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 48 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-612・OI-613・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-633・OI-638・OI-639・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 49 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-612・OI-613・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-639・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -41,45 +41,27 @@
 
 ## 着手可
 
+(いまは無い)
+
+## 要測定
+
 ### OI-631 実機 SE3(xcuitest)の横向き・キーボード表示中に `tap(…, scroll: .down)` を撃つと、「容器の中へ寄せる」払い(clip-recovery-drag)が対象や隣のボタンを押す(入力クリアが最大3回押される・送信を押さずに隣のクリアを押して ✅)
 - 状態: 再現済み
 - 確認: efe36d5e7(2026-12-08)
-- 属性: 着手可
+- 属性: 要測定
 - 運用: 要注意 — 別のボタン・同じボタンの多重の押下(送信・購入なら取り返しがつかない形)。送信の形は後続の検証で赤になる。scroll: を付けない素の tap は寄せずに押す(対照 1/1)
 - 優先度: 高 — 黙って別のボタンを押して ✅・多重の実行
-- 費用: 軽 — 見込み: 寄せの後の読みで画面が変わったら止める分岐を足す
-- 一部を直した(2026-12-08): 中身が動いていない探索では、寄せの払いの始点を押せる要素の上・16pt 以内に置かず、置けなければ寄せも探索の払いも撃たずに止める(`dragStartOffPressables`・`refusedDragStop`。中身が動いた探索で断ると、全面が押せるタイルのグリッドの E2E が赤になった = E2EY-iOS / RN の xcuitest)。残りは寄せの後に画面が変わっていたら言って止めることと、ステップのタップが撃たれないまま ✅ を返す経路の読み
+- 費用: 軽 — 見込み: 残りは SE3 の実機で再生ケースを回すことと、タップのログの読み
+- 直した(2026-12-08): ①中身が動いていない探索では、寄せの払いの始点を押せる要素の上・16pt 以内に置かず、置けなければ寄せも探索の払いも撃たずに止める(`dragStartOffPressables`・`refusedDragStop`。中身が動いた探索で断ると、全面が押せるタイルのグリッドの E2E が赤になった = E2EY-iOS / RN の xcuitest)②寄せの払いの直後の読みで、id の出入りも枠の移動も無いのにラベル・値だけ変わったら、変わった id を言って止める(寄せを重ねず、対象も押さない。`ScrollSearchVerdict.clipRecoveryChangedWithoutMoving`・`clipRecoveryChangedScreenStop`)
+- 残り: ①②は単体テストだけで、SE3 の実機で赤 → 緑を確かめていない(再生ケース `oi631`。手元の Simulator は iPhone 18 Pro だけで同じ配置が無く、12/08 は SE3 がつながっていなかった)③ステップのタップがブリッジのログに出ないまま ✅ を返した理由は読んでいない(①②の後はこの形に届かないが、MCP の応答は「the screen did not change after this tap」と言っていた = 撃ったつもりでいる)
 
 出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r1 phys F3・F4
 - 観測: iPhone SE3(実機・iOS 26.6.2)・xcuitest モード(既定の inapp-boost は Wi-Fi だけの実機で断られるため未確認 = DR-287)・E2E-iOS(SwiftUI)のテキスト入力画面・横向き(667x375)・キーボード (0,215 667x160)。`#btn_input_submit` (16,156 313x62)・`#btn_input_clear` (337,156 313x62) の下端 218 がキーボードの上端 215 に掛かる
   - F3(MCP 5/5・DSL 1/1): `type "#field_single" "cd"` → `tap "#btn_input_clear" scroll: .down` → 「ok (sent 3 drag(s) to bring the element inside its container, but it still sticks out of the container by 4 …) (warning: the screen did not change after this tap — it may have been swallowed …)」→ field_single は empty。DSL の trace: `[clip-recovery-drag] drag 334,181>334,127` → `read r1 … ids -0 +0 text=1`(1本目の寄せの直後に文字が変わった)→ 寄せをさらに2本 → `reason=found contentEverMoved=false`。ブリッジのログでは3本とも「Press (333.5, 182.8) for 0.1 seconds, then drag to (333.5, 128.8) …」、その後に `#btn_input_clear` への Tap の行が無い。対照: 同じ始点・終点の `ft_drag` 1本で "cd" → empty(2/2)
   - F4(MCP 4/4・DSL 1/1): `type "#field_single" "g1"` → `tap "#btn_input_submit" scroll: .down` → 「ok (sent 3 drag(s) … still sticks out … by 4)」だけ → field_single は empty・`#txt_input_submitted` は `submitted=`(送信されていない)。DSL は `tap` ✅ の後 `textIs("submitted=hk")` が `actual "submitted="`。RN の iOS も「sent 2 drag(s) … by 10」+「warning: … swallowed」で送信されず ok(MCP 1/1)。CMP・Flutter の iOS は「nothing moved」で赤(押さない)
 - 原因の観測: 観測済み(ブリッジのログの払いの座標・単発の ft_drag の対照) — 寄せの払いの始点 (333.5, 182.8) は送信(x 16〜329)と入力クリア(x 337〜650)の間の 8pt の隙間(画面の中央 x)で、中身は動かないので SwiftUI のボタンが払いを押しとして受ける。払いの始点を決めるコードは読んでいない。ステップ自身のタップがログに出ないまま ✅ を返す理由はコードを読んでいない(推測しない)。「飲まれた」の警告は、払いでクリアが済んだ後に撃ったタップの前後を比べた筋書き(推測)
-- 直し方: 寄せの後の読みで画面が変わっていたら、変わったことを言って止める(撃たない = 届いたか分からない操作を重ねない)。ステップのタップが撃たれていない経路は直す前に読む。replay に SE3 の横向きの形を足す(実機の形なので Simulator で同じ配置を作れるかを先に確かめる)
-
-### OI-651 隠れたもの・見えない所に居るものへの案内の文言: 隠れる FAB を払い戻しで見つけた ✅ に「行き過ぎ・scrollFrame: で刻め」と言う・RN の FAB の失敗文から scroll: の案内が止まり位置しだいで消える・折り返しの下の遅延表示への waitForDisplay が「not found」だけ・下端で切れた文字の可視性の赤に寄せの対処が付かない(Android)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 着手可
-- 運用: 合否に響かない — 文言だけ(合否は正しい)
-- 優先度: 低 — 文言(事実と違う帰属・従えない対処・対処の欠け)
-- 費用: 軽 — 見込み: ②③は判定の条件(切られた行の数え方・容器の下へ動けるか)を文言の分岐に足す
-- 一部を直した(2026-12-08): ①(前向きの読みに一度も居なかった対象は「行き過ぎ」と言わない)と④(容器の縁で切られた枠も容器に切られたと数え、対処を2行目に置く)。残りは②③
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r3 alocal F2・F3・r3 amax F2・F4
-- 観測:
-  - ①r3 alocal F2(手元 Pixel 10 Pro(Android 17)-01〜-03・E2EY-CMP の「スクロールで隠れるバー」・縦・4/4): `scrollDown()`(バーと FAB が隠れる)→ `tap("#fab_hiding", scroll: .down)` ✅ ⚠️ `found by sweeping back after overshooting it (specify scrollFrame: to step within the container instead)` → `textIs("hide=fab")` ✅。trace は前向きの払い 9 本で一覧の末尾まで送った後(対象は一度も木に居ない)、`[reverse-sweep-drag] drag 640,882>640,1889` 1本の直後の読みで `top=bar_top_hiding@546 ids -4 +12` = 上へ払い戻したから隠れていたバーと FAB が戻った。tap 1回に 12.4 秒。対照: 素の `tap("#fab_hiding")` の失敗文は「… hidden by scrolling (for example a bar that hides while the list scrolls), add scroll: …」と隠れるバーの形を知っている
-  - ②r3 amax F4(M1Max の Pixel 10 Pro(Android 17)・E2EY の「スクロールで隠れるバー」・縦): `tap("#row_h_40", scroll: .down)` の後の素の `tap("#fab_hiding")` ❌。Flutter(2/2)は `If it is off the screen or was hidden by scrolling …, add scroll: …` を言う。RN は `add waitSeconds:` だけ(5回中4回)。RN で送りの止まり位置を変えた3本では、端の行が兄弟の高さの半分以上残る形で scroll: の行が消え、半分未満の形(`row_h_23` 5 / `row_h_39` 7)だけで出た
-  - ③r3 alocal F3(手元 -01〜-03・E2E-CMP の非同期表示画面・横向き・4/4。同じ手の View は ✅): `tap("#btn_delay_8")` → `waitForDisplay("#txt_delayed", waitSeconds: 12)` ❌ `element not found: id=txt_delayed (timeout 12s)`(続く行なし)。失敗時の要素一覧は `scrollView scroll (204,444 2604x572)` の中に `state=done` まで = 遅延表示は出た後で、容器の下端の下(折り返しの下)に居る
-  - ④r3 amax F2(M1Max -01・-03・E2E-Flutter のライフサイクル画面・横向き・3/3): openURL で着地した後の `select("#txt_last_deeplink").textIs("deeplink=…")` → select は「⚠️ not visible: returned an empty element」の ✅、textIs は「present in the tree but not visually visible」の ❌ で、どちらも寄せの対処を言わない。失敗時の木は容器 `(966,396 1080x668)` の下端 1064 に対し `txt_last_deeplink (1014,1032 984x32)`(文字の高さ 60 のうち 32 だけ容器の内)
-- 原因の観測:
-  - ①観測済み(trace) — `scroll-search-end` は `reason: found`・`lastSend: reverse-sweep-drag`。注記は「払い戻しで見つかった」を一律に「行き過ぎ」と言う。行き過ぎかどうかは前向きの読みに一度でも対象が居たかで分かる(trace にある)
-  - ②観測済み(コードと木) — 案内の前提 `StepExecutor.contentOverflows`(Sources/FTCore/StepExecutor+ScrollOffHint.swift:83-102)は、縁をまたぐ要素が無いとき「縁に接し、高さが同じ幅の兄弟の中央値の半分に満たない行」を切られた行とみなす。RN の端の行は半分以上残るので当たらない。「送る前に居た id が送った後に木から消えた」形は見ていない
-  - ③材料不足(案内が出ない仕組みはコードを読んでいない)。対象が出ていて容器の下に居ることまでは失敗時の要素一覧と `state=done` で観測
-  - ④観測済み(コードと木) — FM の赤の文 `stageFMRed`(StepExecutor+VisibilityPipeline.swift:953-959)は容器に切られた形の対処 `scrollContainerClipFact`(同:1046-1052)を添えるが、条件 `TapTargetGeometry.centreOutsideScrollContainer` は中心が容器の外かで決める。Android の木は容器の外へはみ出す要素の枠を見える範囲へ切って返す(ScrollOffHint.swift:80-81 のコメント)ので、中心 y=1048 が容器の内になり対処が付かない。対処が1行目の末尾に「 — 」でつながる形も DR-283 の取りこぼし
-- 直し方: ①前向きの読みに一度も居なかった対象を払い戻しで見つけたときは「行き過ぎ」と言わず、隠れるバーの形(上へ送ると現れる = `scroll: .up`)を言う ②「送る前に居た id が送った後に木から消えた」も切られた中身として数え、フレームワークで案内が割れないようにする ③画面に下へ動ける容器があるときは waitForDisplay / exist の「見つからない」にも「折り返しの下かもしれない・`exist(…, scroll: .down)` / scrollTo」の行を出す(③は直す前に出ない仕組みを読む。12/08 に直した setSliderValue の「scroll: を持たないコマンドが waitSeconds: だけ案内する」と同じ型 = DR-288)④容器の縁に接して切られた枠も「容器に切られた」と数えて寄せの対処を出し、対処は2行目に置く(DR-283)
-
-## 要測定
+- 直し方: SE3 をつないで `Scripts/replay.py --udid <SE3> --case oi631` を直しの無い版(HEAD の前の版)と直した版で回し、赤 → 緑を確かめて `redConfirmed` を立てる。③はブリッジのログのタップの行の出し方(ref / 座標)を読んでから決める
+- 検証の所要(2026-12-08): ②の直しと単体テスト 約 30 分(デバイスは SE3 が無く回していない)
 
 ### OI-483 xcuitest モードで、Simulator のキーボードが日本語のかなのとき、`type` が欄に何も入れないまま注記付きの ✅ になる
 - 状態: 再現済み

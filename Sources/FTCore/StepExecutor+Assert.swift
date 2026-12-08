@@ -799,7 +799,8 @@ extension StepExecutor {
             tapDiagnosisHint(lastSnapshot?.elements),
             Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
             leftHint,
-            coverHint))
+            coverHint,
+            leftHint.isEmpty && coverHint.isEmpty ? Self.existenceScrollOffHint(step, in: lastSnapshot) : ""))
     }
 
     private func executeAssertTextComparison(

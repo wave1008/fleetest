@@ -1,0 +1,35 @@
+{
+  "id": "oi631",
+  "finding": "SE3(xcuitest)の横向き・キーボード表示中に tap(…, scroll: .down) の寄せの払いが、ボタンの間の隙間から払って入力クリアを押す(送信を押さずに隣のクリアを押して ok)",
+  "platform": "ios",
+  "redNote": "iPhone SE(第3世代)の横向き(667x375)・xcuitest モードの配置が要る(ボタンの下端がキーボードの上端に掛かる形)。直しの無い版で赤を確かめていない。SE3 の実機がつながった日に --udid に SE3 を渡して回す",
+  "setup": [
+    ["ft_launch", { "bundleId": "com.ftester.e2e.ios" }],
+    ["ft_batch", { "steps": "tap '#nav_input' scroll: .down" }],
+    ["ft_rotate", { "orientation": "landscape" }]
+  ],
+  "reset": [
+    ["ft_hide_keyboard", {}]
+  ],
+  "resetSeconds": 0.8,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "F3 ft_batch: 打ってから入力クリアを scroll: .down で押す",
+      "steps": [
+        ["ft_batch", { "steps": "type '#field_single' 'cd'; tap '#btn_input_clear' scroll: .down" }]
+      ],
+      "allowErrors": true,
+      "replyReject": ["sent 3 drag(s)", "sent 2 drag(s)"]
+    },
+    {
+      "name": "F4 ft_batch: 打ってから送信を scroll: .down で押す",
+      "steps": [
+        ["ft_batch", { "steps": "type '#field_single' 'g1'; tap '#btn_input_submit' scroll: .down" }]
+      ],
+      "allowErrors": true,
+      "replyOnly": true,
+      "replyReject": ["All 2 step(s) passed"]
+    }
+  ]
+}

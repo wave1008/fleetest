@@ -1,0 +1,27 @@
+{
+  "id": "oi651",
+  "finding": "RN(Android)の隠れるバーの画面で、送った後に素の tap が隠れた FAB を見つけられないとき、失敗文が scroll: の案内を言わず waitSeconds: だけ言う(端の行が兄弟の半分以上残る形)",
+  "platform": "android",
+  "setup": [
+    ["ft_launch", { "bundleId": "com.ftester.e2ey.rn" }]
+  ],
+  "reset": [
+    ["ft_launch", { "bundleId": "com.ftester.e2ey.rn" }]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "送ってから素の tap で隠れた FAB",
+      "steps": [
+        ["ft_batch", { "steps": "tap '#nav_hide_bars' waitSeconds: 5; tap '#row_h_40' scroll: .down" }],
+        ["ft_batch", { "steps": "tap '#fab_hiding'" }]
+      ],
+      "allowErrors": true,
+      "replyOnly": true,
+      "replyExpect": ["add scroll: to this step"]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しの無い版(変更前に起こした MCP)で 1/1 赤(waitSeconds: の案内だけ)を確かめた(2026-12-08・emulator-5554)"
+}

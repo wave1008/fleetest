@@ -318,6 +318,29 @@ enum ScrollSearchVerdict {
         return gone.values.sorted { ($0.frame.y, $0.frame.x) < ($1.frame.y, $1.frame.x) }.compactMap(\.identifier)
     }
 
+    /// 見切れの寄せの直後の読みで、全要素の型・id・枠が木の順に同じ(何も動いていない)のにラベル・値・checked だけ変わった要素の名前(id、無ければ型)。無ければ空。
+    /// 中身が動かない払いは押しとして届きうる(OI-631: ボタンの間の隙間から払った寄せで入力クリアが押された)ので、呼び手は寄せを重ねずに止める。
+    /// id ごとでなく位置ごとに比べる: id の無い行・同じ id の行(Android の resource-id)が動いて、固定の見出しの文字だけ変わった形を「動かない」と読まない。
+    /// **前の読みの文字が別の位置に現れたら流れた**とみなす: ちょうど1ページ・1行ぶん送ったページャ・同じ高さの行は枠が同じ位置へ戻り、文字だけ隣へずれる
+    static func clipRecoveryChangedWithoutMoving(previous: [ElementInfo], now: [ElementInfo]) -> [String] {
+        guard previous.count == now.count else { return [] }
+        func text(_ e: ElementInfo) -> String? {
+            let t = (e.label ?? "") + "\u{1F}" + (e.value ?? "")
+            return t == "\u{1F}" ? nil : t
+        }
+        var changed: [Int] = []
+        for (index, (was, isNow)) in zip(previous, now).enumerated() {
+            guard was.type == isNow.type, was.identifier == isNow.identifier, was.frame == isNow.frame else { return [] }
+            if was.label != isNow.label || was.value != isNow.value || was.checked != isNow.checked { changed.append(index) }
+        }
+        let shifted = changed.contains { i in
+            guard let t = text(now[i]) else { return false }
+            return changed.contains { j in j != i && text(previous[j]) == t }
+        }
+        if shifted { return [] }
+        return changed.map { now[$0].identifier.flatMap { $0.isEmpty ? nil : "#" + $0 } ?? now[$0].type }
+    }
+
     /// 見切れの寄せの直前の木に居て中心が画面内だった対象が、寄せの直後の木に居ないか(事実の照合だけ。原因は言わない)。
     /// 寄せの前に中心が画面の外だった対象は、寄せで画面外へ出ても「消えた」と言わない
     static func clipRecoveryTargetVanished(before: ElementInfo, screenBefore: FTRect, foundAfter: Bool) -> Bool {

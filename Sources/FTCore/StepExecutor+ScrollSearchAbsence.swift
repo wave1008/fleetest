@@ -200,4 +200,20 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine("Bring it fully on screen another way first (for example close the soft keyboard with hideKeyboard(), or rotate to portrait), then retry.")
         return stopped
     }
+
+    /// 寄せの払いの直後の読みで中身が動かず文字だけ変わっていたら探索の止め(OI-631。払いが押しとして届いたかもしれない = 寄せを重ねず、対象も押さない)。変わっていなければ nil
+    func clipRecoveryChangedScreenStop(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse,
+                                       viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
+        let changed = ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(previous: before.elements, now: after.elements)
+        guard !changed.isEmpty else { return nil }
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — it was only partly inside its scrolling container;"
+            + " the drag sent to bring it in moved nothing, but the text of \(changed.prefix(3).joined(separator: ", "))"
+            + (changed.count > 3 ? " and \(changed.count - 3) more" : "")
+            + " changed right after it, so the drag may have pressed something. Stopped without sending more and without touching the target"
+            + " (\(swipes) scroll(s) sent)"
+            + FailureTextLayout.remedyLine("Check the screen, then bring the target fully on screen another way (for example close the soft keyboard with hideKeyboard(), or rotate to portrait) before retrying.")
+        stopped.clipRecoveryChangedScreen = true
+        return stopped
+    }
 }

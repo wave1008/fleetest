@@ -40,7 +40,7 @@ final class ScrollContainerClipFactTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.centreOutsideScrollContainer(try element(24), in: try elements()))
     }
 
-    /// Android の木は容器の外へはみ出す要素の枠を見える範囲へ切って返す = 中心が容器の内に残り、下端に接した枠になる(OI-651 ④)
+    /// Android の木は容器の外へはみ出す要素の枠を見える範囲へ切って返す = 中心が容器の内に残り、下端に接した枠になる
     private func clippedAtBottomElements() throws -> [ElementInfo] {
         let json = """
         {"screen":{"x":0,"y":0,"width":402,"height":874},"truncatedCount":0,"safeAreaTop":{"measured":true,"top":62},"elements":[

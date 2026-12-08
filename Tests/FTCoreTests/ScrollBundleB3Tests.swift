@@ -84,7 +84,7 @@ final class ScrollBundleB3Tests: XCTestCase {
         XCTAssertTrue(StepExecutor.shelfSearchHint(r, headline: ScrollSearchVerdict.notFoundHeadline, targetStayedCovered: false).contains("#shelf_8"))
     }
 
-    /// OI-651 ①: 前向きの読みに居なかった対象を払い戻しで見つけたときは「行き過ぎ」と言わない
+    /// 前向きの読みに居なかった対象を払い戻しで見つけたときは「行き過ぎ」と言わない
     func testReverseSweepNoteDoesNotClaimOvershootWhenNeverSeenForward() {
         var r = result()
         r.found = true

@@ -132,7 +132,7 @@ extension StepExecutor {
         var keyboardCloseChangedScreen = false
         /// `swipeClosedCover` = 払いの後に対象の手前の物が消えて対象が現れた(`ScrollSearchVerdict.coverClosedBySwipe`)= 押さずに止めた /
         /// `stoppedBehindSheet` = 関所を外した探索が払い以外の手を要して止めた(`liftedNoPathRefusal`)。扱いはどちらも `keyboardCloseChangedScreen` と同じ
-        var swipeClosedCover = false, stoppedBehindSheet = false, refusedOtherAxis = false  // refusedOtherAxis = `declaredOtherAxisStop`(何も撃たずに断った)
+        var swipeClosedCover = false, stoppedBehindSheet = false, refusedOtherAxis = false, clipRecoveryChangedScreen = false  // refusedOtherAxis = `declaredOtherAxisStop`(何も撃たずに断った)・clipRecoveryChangedScreen = `clipRecoveryChangedScreenStop`(扱いは同じ)
         /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
         var clipRecoveryUnresolved: String? = nil
         /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
@@ -1171,8 +1171,8 @@ extension StepExecutor {
                 scrollTraceContainer = scrolledContainer
             }
             if justSentClipRecovery, let previousSnapshot {
-                clipRecoveryUnmoved = Self.contentSignature(previousSnapshot.elements)
-                    == Self.contentSignature(snapshot.elements) ? clipRecoveryUnmoved + 1 : 0
+                if !interruptionClosedThisRead, let stopped = clipRecoveryChangedScreenStop(step: step, before: previousSnapshot, after: snapshot, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }  // 割り込みを閉じた読みは閉じた押しの変化かもしれない
+                clipRecoveryUnmoved = Self.contentSignature(previousSnapshot.elements) == Self.contentSignature(snapshot.elements) ? clipRecoveryUnmoved + 1 : 0
             }
             justSentClipRecovery = false
             // **1回の移動量が容器を超えると要素を飛び越す**(スクロール探索は行き過ぎた要素を

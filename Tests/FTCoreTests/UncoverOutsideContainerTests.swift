@@ -372,6 +372,65 @@ final class UncoverOutsideContainerTests: XCTestCase {
         XCTAssertEqual(StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: fullRowAtEdge), "")
     }
 
+    /// 待つだけの存在確認の「見つからない」に、送れる一覧があるときだけ探索の案内を足す。scroll: を書いた回・収まった一覧には足さない
+    func testExistenceNotFoundSuggestsSearchingWhenAListCanBeScrolled() async {
+        let withList = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [
+            el(1, "other", FTRect(x: 0, y: 174, width: 402, height: 700), scrollable: true),
+            el(2, "button", FTRect(x: 0, y: 850, width: 402, height: 48))], truncatedCount: 0)
+        let fitting = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [
+            el(1, "other", FTRect(x: 0, y: 174, width: 402, height: 700), scrollable: true),
+            el(2, "button", FTRect(x: 0, y: 200, width: 402, height: 48))], truncatedCount: 0)
+        let exist = FlowStep(assert: "exists", locator: FlowLocator(id: "txt_delayed"))
+        XCTAssertTrue(StepExecutor.existenceScrollOffHint(exist, in: withList).contains("exist(…, scroll: .down)"))
+        XCTAssertEqual(StepExecutor.existenceScrollOffHint(exist, in: fitting), "")
+        XCTAssertEqual(StepExecutor.existenceScrollOffHint(exist, in: nil), "")
+        var scrolled = exist; scrolled.direction = "down"
+        XCTAssertEqual(StepExecutor.existenceScrollOffHint(scrolled, in: withList), "")
+        // 実行の失敗文にも載る
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [withList.elements])
+        var step = exist; step.timeout = 0.3
+        let outcome = await StepExecutor(driver: driver, occlusionGuardEnabled: false, isAndroid: false, tunables: RunTunables()).execute(step)
+        guard case .failed(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(reason.contains("waiting does not scroll"), reason)
+    }
+
+    /// 横向きの低い一覧(E2E-CMP の非同期表示の実測: 画面 2856x1280・容器 2604x572・申告 [forward, down])は主たる容器に選ばれないが、
+    /// 縦の申告があれば案内する。申告が無い・横だけなら案内しない
+    func testExistenceHintUsesALowLandscapeListThatDeclaresVerticalScrolling() {
+        let landscape = FTRect(x: 0, y: 0, width: 2856, height: 1280)
+        func tree(_ actions: [String]?) -> SnapshotResponse {
+            var container = el(4, "ScrollView", FTRect(x: 204, y: 444, width: 2604, height: 572), scrollable: true)
+            container.scrollActions = actions
+            return SnapshotResponse(sessionBundleID: nil, screen: landscape, elements: [container,
+                el(5, "StaticText", id: "txt_delay_state", FTRect(x: 204, y: 444, width: 309, height: 72)),
+                el(6, "Button", id: "btn_delay_1", FTRect(x: 204, y: 540, width: 381, height: 144)),
+                el(8, "Button", id: "btn_delay_3", FTRect(x: 204, y: 708, width: 381, height: 144)),
+                el(10, "Button", id: "btn_delay_8", FTRect(x: 204, y: 876, width: 381, height: 144))], truncatedCount: 0)
+        }
+        let exist = FlowStep(assert: "exists", locator: FlowLocator(id: "txt_delayed"))
+        XCTAssertTrue(StepExecutor.existenceScrollOffHint(exist, in: tree(["forward", "down"])).contains("waiting does not scroll"))
+        XCTAssertEqual(StepExecutor.existenceScrollOffHint(exist, in: tree(nil)), "")
+        XCTAssertEqual(StepExecutor.existenceScrollOffHint(exist, in: tree(["forward", "right"])), "")
+    }
+
+    /// 端の行が兄弟の半分以上残る形(E2EY-RN の隠れるバー: 82px / 144px)でも、容器が動かせる向きを申告していれば案内する。
+    /// 申告が空(収まった一覧 = E2EY-RN のホーム)・横だけの申告なら枠の判定のまま
+    func testScrollOffHintFollowsTheDeclaredScrollActionsOnAndroid() {
+        let androidScreen = FTRect(x: 0, y: 0, width: 1280, height: 2856)
+        let rows = [el(10, "button", FTRect(x: 24, y: 492, width: 1232, height: 82))]
+            + (0..<5).map { i in el(11 + i, "button", FTRect(x: 24, y: 586 + 156 * Double(i), width: 1232, height: 144)) }
+        func tree(_ actions: [String]?) -> SnapshotResponse {
+            var container = el(1, "ScrollView", FTRect(x: 0, y: 492, width: 1280, height: 2364), scrollable: true)
+            container.scrollActions = actions
+            return SnapshotResponse(sessionBundleID: nil, screen: androidScreen, elements: [container] + rows, truncatedCount: 0)
+        }
+        XCTAssertTrue(StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: tree(["backward", "forward", "up", "down"])).contains("add scroll: to this step"))
+        XCTAssertEqual(StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: tree([])), "")
+        XCTAssertEqual(StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: tree(nil)), "")
+        XCTAssertEqual(StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: tree(["left", "right"])), "")
+        XCTAssertEqual(StepExecutor.scrollOffHint(FlowStep(action: "tap"), in: tree(["forward"])), "", "軸の無い申告だけでは縦と言わない")
+    }
+
     /// 見つからない tap(向き無し・送れる一覧あり)には scroll: の案内も足す。scroll: を持たない触る操作には先に送る手。向きを書いた回・一覧の無い画面・触らない操作では足さない
     func testNotFoundTapSuggestsScrollWhenAListCanBeScrolled() {
         // 送れる中身がある一覧 = 下端の行が容器の縁をまたぐ

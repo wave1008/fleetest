@@ -125,6 +125,59 @@ final class ScrollSearchClipRecoveryTests: XCTestCase {
         XCTAssertFalse(reason.contains(StepExecutor.clipRecoveryVanishedClause), reason)
     }
 
+    private func field(value: String, y: Double = 120) -> ElementInfo {
+        ElementInfo(ref: 3, type: "textField", identifier: "field", label: nil, value: value,
+                    placeholder: nil, enabled: true, frame: FTRect(x: 16, y: y, width: 370, height: 40), depth: 2)
+    }
+
+    /// 寄せの後に中身が動かず文字だけ変わった(払いが押しとして届いた形。OI-631)= 寄せを重ねず、対象も押さずに止める
+    func testStopsWhenTheClipRecoveryChangedTextWithoutMovingAnything() async throws {
+        let before = [list(), field(value: "cd"), row(ref: 2, id: "target", y: 780)]
+        let after = [list(), field(value: ""), row(ref: 2, id: "target", y: 780)]
+        let driver = ScriptedSwipeDriver(scripted: [before, before, after])
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "target"), direction: "up", maxSwipes: 8)
+        step.scrollFrame = FlowLocator(id: "list")
+        let outcome = await StepExecutor(driver: driver, releasesScrollTouch: true,
+                                         isAndroid: false, tunables: RunTunables()).execute(step)
+        guard case .failed(let reason) = outcome.status else { return XCTFail("止めて赤のはず: \(outcome.status)") }
+        XCTAssertTrue(reason.contains("the drag may have pressed something"), reason)
+        XCTAssertTrue(reason.contains("field"), reason)
+        XCTAssertEqual(driver.swipeCount, 1, "寄せを重ねないこと")
+    }
+
+    func testChangedWithoutMovingNeedsNoMoveAndNoIdChurn() {
+        let base = [list(), field(value: "cd"), row(ref: 2, id: "target", y: 780)]
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(
+            previous: base, now: [list(), field(value: ""), row(ref: 2, id: "target", y: 780)]), ["#field"])
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(previous: base, now: base), [])
+        // 動いた(寄せが効いた)ときは文字が変わっても言わない
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(
+            previous: base, now: [list(), field(value: "", y: 60), row(ref: 2, id: "target", y: 720)]), [])
+        // id の無い行が動いて固定の見出しの文字だけ変わった(スクロールは効いている)ときは言わない
+        func unnamed(_ y: Double) -> ElementInfo { ElementInfo(ref: 5, type: "cell", identifier: nil, label: "r", value: nil, placeholder: nil,
+                                                               enabled: true, frame: FTRect(x: 16, y: y, width: 370, height: 56), depth: 2) }
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(
+            previous: [list(), field(value: "1 / 20"), unnamed(500)], now: [list(), field(value: "2 / 20"), unnamed(440)]), [])
+        // 同じ id の行(Android の resource-id)の2つ目が動いたときも言わない
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(
+            previous: [list(), field(value: "a"), row(ref: 2, id: "r", y: 300), row(ref: 3, id: "r", y: 400)],
+            now: [list(), field(value: "b"), row(ref: 2, id: "r", y: 300), row(ref: 3, id: "r", y: 340)]), [])
+        // ちょうど1行ぶん送った同じ高さの行(枠は同じ位置・文字が隣へずれた)は流れた = 言わない
+        func cell(_ ref: Int, _ y: Double, _ label: String) -> ElementInfo {
+            ElementInfo(ref: ref, type: "cell", identifier: nil, label: label, value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 16, y: y, width: 370, height: 60), depth: 2) }
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(
+            previous: [list(), cell(5, 400, "A"), cell(6, 460, "B"), cell(7, 520, "C")],
+            now: [list(), cell(5, 400, "B"), cell(6, 460, "C"), cell(7, 520, "D")]), [])
+        // スイッチが切り替わった(押しが届いた)のも変化に数える
+        var off = field(value: "x"); off.checked = false
+        var on = off; on.checked = true
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(previous: [list(), off], now: [list(), on]), ["#field"])
+        // id が出入りした(流れた)ときも言わない
+        XCTAssertEqual(ScrollSearchVerdict.clipRecoveryChangedWithoutMoving(
+            previous: base, now: [list(), field(value: ""), row(ref: 2, id: "target", y: 780), row(ref: 4, id: "next", y: 840)]), [])
+    }
+
     func testVanishedJudgmentNeedsTheCentreOnScreenBeforeAndTheTargetGoneAfter() {
         let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
         let onScreen = row(ref: 2, id: "t", y: 780)
