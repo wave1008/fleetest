@@ -71,6 +71,34 @@ final class KeyboardCloseChangedScreenTests: XCTestCase {
                                                                    after: snap([])).isEmpty)
     }
 
+    /// in-app の木の WebKit の入力補助バーは型 `other`(`toolbar` ではない)で来るので `KeyboardAccessoryDone.toolbars` に掛からない。
+    /// 数えずに済むのは in-app ブリッジがバーを申告の枠に含めるから(InAppBridge.swift の `excludingInputAccessory` が WebKit のバーを外さない)。
+    /// 枠は実測: 申告 (0,154 874x248)・バー (0,164 874x44)(E2E-CMP の WebView・横向き)
+    func testInAppWebKitAccessoryBarInsideTheReportedKeyboardIsNotCounted() throws {
+        let screen = FTRect(x: 0, y: 0, width: 874, height: 402)
+        let reported = FTRect(x: 0, y: 154, width: 874, height: 248)
+        func button(_ ref: Int, _ label: String, x: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "button", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: 168, width: 38, height: 36), depth: 3)
+        }
+        let title = ElementInfo(ref: 1, type: "staticText", identifier: "txt_screen_title", label: "WebView", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 152, y: 46, width: 643, height: 24), depth: 2)
+        let bar = ElementInfo(ref: 2, type: "other", identifier: "Toolbar", label: nil, value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 164, width: 874, height: 44), depth: 2)
+        let elements = [title, bar, button(3, "Previous", x: 82), button(4, "Next", x: 136), button(5, "Done", x: 754)]
+        let before = SnapshotResponse(sessionBundleID: "com.example.app", screen: screen, elements: elements, truncatedCount: 0,
+                                      keyboardFrame: reported)
+        let keyboard = try XCTUnwrap(KeyboardOcclusion.resolve(reported: reported, in: elements, screen: screen).frame)
+        func gone(after: [ElementInfo]) -> [String] {
+            StepExecutor.allElementsGoneAfterKeyboardClose(
+                keyboard: keyboard, before: before,
+                after: SnapshotResponse(sessionBundleID: "com.example.app", screen: screen, elements: after, truncatedCount: 0))
+        }
+        XCTAssertEqual(gone(after: [title]), [])
+        // 対照: キーボードの上に居た要素が本当に消えたら数える(バーと中のボタンは数えないまま)
+        XCTAssertEqual(gone(after: []), ["#txt_screen_title"])
+    }
+
     /// キーボードを避けて上端まで縮んだ全幅の容器は帯ではない = 中の消えた要素を数える(帯として除くと検出が効かない)
     func testShrunkContainerEndingAtTheKeyboardIsNotABand() {
         let container = ElementInfo(ref: 5, type: "scrollView", identifier: "content", label: nil, value: nil, placeholder: nil,

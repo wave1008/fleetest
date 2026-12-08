@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 43 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-660・OI-661・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 42 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-660・OI-661・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -535,21 +535,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: ①観測済み(コード)+ 材料不足 — `StepExecutor+Assert.swift:120-151` の `coveringHintResult` が `OcclusionSuspicion.covering` の幾何で選んだ要素を名指す(コメントに「過検出寄りなので判定は変えず、文言を足すだけ」)。この画面で板が選ばれた理由(木の順・面積)は材料不足。②材料不足(文言の出どころは読んでいない)。③材料不足(なぜ木から外れたか・文言の分岐は読んでいない)
 - 直し方: 原因を測る — ①板が候補に選ばれた入力を取り、押せたばかりの対象・背景の板を覆いと名指さない(括弧は1行目から外す = DR-283)②握り手の種類(remote lock / dispatch)を見分けて言い、待つなら `--wait-lock <秒>` を案内する ③文言の分岐を読み、上へ押し出された形では上下を言わない
 
-### OI-638 WebView の画面で type の直後にキーボードに隠れた要素を探す・押すと、Done でキーボードを閉じた後「キーボードの上の要素が消えた = 画面が閉じたか置き換わった」と言って止まり赤(失敗の時点の木には対象が画面の中に居る)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 回避可 — type の後に `hideKeyboard()` を挟むと `tap("送信", scroll: .down)` は ✅(1/1)
-- 優先度: 高 — 普通の書き方で誤った赤(CMP・SwiftUI の WebView で 10/10)・事実と違う帰属
-- 費用: 軽 — 見込み: 除外の側(`KeyboardAccessoryDone.toolbars`)に渡る木と枠を、止めた回で取って食い違いを見る
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 imax F1・ilocal2 F1
-- 観測:
-  - imax F1(M1Max -01・-02・E2E-CMP・E2E-iOS の WebView 画面・縦横・計 10/10): `type("#wv_input||#WebView 入力", "LL", replace: true)` ✅ → `tap("送信", scroll: .down)` ❌ `element not found: text=送信 — nothing moved while the soft keyboard covered the scroll area, so the search closed the keyboard by tapping the Done button of its toolbar at (773, 182) (…); 4 element(s) that were above the keyboard (#Toolbar, button Done, button Next) are gone after that, so the screen the step was written for may have been closed or replaced and the target was not touched. Close the keyboard from the app first …`。失敗の時点の要素一覧に `button "送信" id=wv_submit (78,138 49x44)` が画面の中。`exist("送信", scroll: .down)`(1/1)・素の `tap("送信")`(`That tap was not side-effect free: #Toolbar, button Done, button Next disappeared …`)・縦の `tap("変形ボタン", scroll: .down)`・上向きも同じ。キーボードの上に見えていた要素は ✅(閉じる手を経ない)。MCP の木(-02): 打った直後は `webView (62,98 750x8)`・`toolbar "Toolbar" id=Toolbar (0,164 874x44)`・`button "Done"`・`other id=inputView (75,218 724x184)`
-  - ilocal2 F1(-04・E2E-Flutter の iOS・WebView・縦で入力 → 横向き・9回中1回): `tap("送信")` が同じ文で ❌。消えたと数えた要素は `#Toolbar, #wv_result, #wv_row_01`。失敗時の木は同じ WebView 画面で `button "送信" id=wv_submit (78,305 49x44)`・スクリーンショットにも「送信」が見える。`#wv_result`・`#wv_row_01` は WebView の中身で、キーボードが閉じて WebView のスクロールが戻ったため WebView の表示域の下へ出ただけ(WebView は (62,80 750x260))
-- 原因の観測: 止めた判定は観測済み(コード) — `Sources/FTCore/StepExecutor+KeyboardCover.swift:420-436` の `keyboardCloseStoppedSearch` は `allElementsGoneAfterKeyboardClose`(StepExecutor+TypeClear.swift:809〜)が空でなければ止める。素の tap も同じ一覧を「副作用」と呼ぶ(TypeClear.swift:787 付近)。入力補助バーの除外は `KeyboardAccessoryDone.toolbars`(KeyboardAccessoryDone.swift:30〜34。型 toolbar・id `Toolbar`・下端がキーボードの上端から高さ×2 以内)だけで、この回は #Toolbar 自身が除外されずに gone に入った。Done を押す側(`KeyboardAccessoryDone.target`)と同じ判定を使う設計なのに外れた理由(除外の側に渡る木 = 呼び手 StepExecutor+ScrollSearch.swift:1725 の `confirmed.snapshot` か、キー面の枠が違う)は材料不足。WebView の中身がスクロールの戻りで表示域の外へ出た形(ilocal2)を除かないのは、判定が「閉じる前にキーボードの上に居た要素が閉じた後の木に無い」だけで数えることから観測。round 0 で「送信」が木に無かった理由は材料不足
-- 直し方: 原因を測る — 止めた回の除外の側の木・キーボードの枠・toolbar の枠を trace に残し、Done を探した側と食い違う所を見る。直すならキーボードと一緒に消える入力補助バーと、WebView・スクロール容器の中身が表示域の外へ出ただけの形を「消えた」に数えない(閉じた後の木で対象が見えていれば押す)
-
 ### OI-640 RN の iOS の WebView で入力した後に横へ回すと、素の `tap("送信")` が対象の居ない下へだけ 9 本払って赤になり、失敗文自身が「XCUITest の木では 送信 が (103, -2) = 画面のすぐ上」と言うのに対処は「maxSwipes を上げよ」
 - 状態: 再現済み
 - 確認: efe36d5e7(2026-12-08)
@@ -559,7 +544,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 費用: 重 — 見込み・不確か: round 0 に「送信」が無かった理由・下向きに探した理由・キーボードを閉じなかった理由が未観測
 
 出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 ilocal2 F2
-- 観測: -05・E2E-RN の iOS・WebView 画面・縦で入力 → 横向き(キーボード表示のまま)・4回中1回: `type("#wv_input||#WebView 入力", "w1")` → `rotateTo(.landscape)` → `tap("送信")` → ❌ `element not found after 9 scroll(s) (…) (then a reverse sweep of 9 slow drag(s) …) : text=送信 [search: round 0: not in the tree; …; round 4: … moved 131 of 402, content went up; …] — the app's XCUITest tree has button "送信" at (103, -2), but its centre is outside the screen, so it was not pressed` + `Raise maxSwipes (now 8) to search further.` / `If the element is on that side, search with scroll: .up`。失敗時のスクリーンショットでは送信は見出しの帯の下へ切れている(キーボードと入力補助バーが下半分)。Flutter の同じ手順(OI-638)はキーボードを Done で閉じに行ったが、RN では 9 本の払いの間キーボードを閉じなかった。反復(3回)はこの形にならず
+- 観測: -05・E2E-RN の iOS・WebView 画面・縦で入力 → 横向き(キーボード表示のまま)・4回中1回: `type("#wv_input||#WebView 入力", "w1")` → `rotateTo(.landscape)` → `tap("送信")` → ❌ `element not found after 9 scroll(s) (…) (then a reverse sweep of 9 slow drag(s) …) : text=送信 [search: round 0: not in the tree; …; round 4: … moved 131 of 402, content went up; …] — the app's XCUITest tree has button "送信" at (103, -2), but its centre is outside the screen, so it was not pressed` + `Raise maxSwipes (now 8) to search further.` / `If the element is on that side, search with scroll: .up`。失敗時のスクリーンショットでは送信は見出しの帯の下へ切れている(キーボードと入力補助バーが下半分)。Flutter の同じ手順はキーボードを Done で閉じに行ったが、RN では 9 本の払いの間キーボードを閉じなかった。反復(3回)はこの形にならず
 - 原因の観測: 材料不足 — 対処の並びは失敗文そのもの(観測済み)。round 0 で in-app の木に「送信」が無かった理由・下向きに探した理由・キーボードを閉じなかった理由は見ていない
 - 直し方: 原因を測る — 出た回の探索の各周の木と払いの向きを trace で取る。直すなら失敗文が「対象は画面のすぐ上」と分かっているときは maxSwipes を上げよと言わない
 
