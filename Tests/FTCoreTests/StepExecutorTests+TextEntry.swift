@@ -1011,7 +1011,7 @@ extension StepExecutorTests {
         guard case .passed = outcome.status else {
             XCTFail("409 からの typeDriver 切替による passed を期待したが \(outcome.status) だった"); return
         }
-        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest")
+        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest / in-app clear refused (HTTP 409): no focused input")
         // 末尾の typedriver.snapshot は事後検証(フォールバック経路にも例外を作らない契約)
         XCTAssertEqual(log.entries, [
             "primary.snapshot",
@@ -1042,7 +1042,7 @@ extension StepExecutorTests {
         guard case .passed = outcome.status else {
             XCTFail("422 からの typeDriver 切替による passed を期待したが \(outcome.status) だった"); return
         }
-        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest")
+        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest / in-app clear refused (HTTP 422): フォーカスされた入力欄がありません")
         XCTAssertTrue(log.entries.contains("typedriver.clearInput(ref:2)"),
                       "422 でも typeDriver へ回すこと: \(log.entries)")
     }
@@ -1114,7 +1114,7 @@ extension StepExecutorTests {
             XCTFail("409 からの typeDriver 切替による passed を期待したが \(outcome.status) だった"); return
         }
         XCTAssertEqual(outcome.driverFallback,
-                       "fell back to XCUITest / " + StepNote.clearInputUnverified.text,
+                       "fell back to XCUITest / in-app clear refused (HTTP 409): no focused input / " + StepNote.clearInputUnverified.text,
                        "焦点のある欄が木に無いので、切替後も読み返せなかったと言う")
         XCTAssertEqual(log.entries,
                        ["primary.snapshot", "primary.clearInput(throws)", "typedriver.clearInput(ref:nil)"])
@@ -1144,7 +1144,7 @@ extension StepExecutorTests {
         guard case .passed = outcome.status else {
             XCTFail("残存値検出→フォールバック成功による passed を期待したが \(outcome.status) だった"); return
         }
-        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest")
+        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest / in-app clear returned success but left 8 characters")
         XCTAssertTrue(log.entries.contains("primary.clearInput(ref:7)"))
         XCTAssertTrue(log.entries.contains("typedriver.clearInput(ref:2)"),
                       "残存値が消えるまで typeDriver へフォールバックすべき: \(log.entries)")
@@ -1212,7 +1212,7 @@ extension StepExecutorTests {
             XCTFail("残存値検出→typeDriver フォールバックによる passed を期待したが \(outcome.status) だった");
             return
         }
-        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest")
+        XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest / in-app clear returned success but left 8 characters")
         XCTAssertFalse(outcome.notes.contains(.clearInputUnverified), "読み返せたのに検証不能と言った")
         XCTAssertTrue(log.entries.contains("typedriver.clearInput(ref:nil)"),
                       "残存値が消えるまで typeDriver へフォールバックすべき: \(log.entries)")

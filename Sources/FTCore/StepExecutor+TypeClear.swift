@@ -968,23 +968,24 @@ extension StepExecutor {
                 }
                 throw error
             }
+            let fellBack = Self.joinNotes("fell back to XCUITest", Self.inAppClearRefusedNote(error, appIsFlutter: uiFramework == .flutter))!
             do {
                 try await td.clearInput(ref: nil)
             } catch {
-                let refusal = await recoveredEmptyRefusal(error, td, locate: focusedMatch, fallback: "fell back to XCUITest",
+                let refusal = await recoveredEmptyRefusal(error, td, locate: focusedMatch, fallback: fellBack,
                                                           handsOverSnapshot: false)
                 if let recovered = refusal.cleared { return recovered }
                 throw refusal.error
             }
             phase.actionMs += Self.ms(clock.now - start)
             // 焦点のある欄が木に無ければ読み返す材料が無い。黙って緑にせず注記で言う
-            guard let focusedBefore else { return .cleared(driverFallback: unverifiedClearNote("fell back to XCUITest"), actingDriverSnapshot: nil) }
+            guard let focusedBefore else { return .cleared(driverFallback: unverifiedClearNote(fellBack), actingDriverSnapshot: nil) }
             if let residual = try await residualClearValue(td, focusedBefore: focusedBefore,
                                                            phase: &phase) {
-                return await residualClearOutcome(td, residual: residual, locate: focusedMatch, fallback: "fell back to XCUITest",
+                return await residualClearOutcome(td, residual: residual, locate: focusedMatch, fallback: fellBack,
                                                   handsOverSnapshot: false)
             }
-            return .cleared(driverFallback: "fell back to XCUITest", actingDriverSnapshot: nil)
+            return .cleared(driverFallback: fellBack, actingDriverSnapshot: nil)
         }
         phase.actionMs += Self.ms(clock.now - start)
 
@@ -996,10 +997,11 @@ extension StepExecutor {
                                                   handsOverSnapshot: false)
             }
             let retryStart = clock.now
+            let fellBack = Self.joinNotes("fell back to XCUITest", Self.inAppClearLeftNote(residual))!
             do {
                 try await td.clearInput(ref: nil)
             } catch {
-                let refusal = await recoveredEmptyRefusal(error, td, locate: focusedMatch, fallback: "fell back to XCUITest",
+                let refusal = await recoveredEmptyRefusal(error, td, locate: focusedMatch, fallback: fellBack,
                                                           handsOverSnapshot: false)
                 if let recovered = refusal.cleared { return recovered }
                 throw refusal.error
@@ -1007,10 +1009,10 @@ extension StepExecutor {
             phase.actionMs += Self.ms(clock.now - retryStart)
             if let residual2 = try await residualClearValue(td, focusedBefore: focusedBefore,
                                                             phase: &phase) {
-                return await residualClearOutcome(td, residual: residual2, locate: focusedMatch, fallback: "fell back to XCUITest",
+                return await residualClearOutcome(td, residual: residual2, locate: focusedMatch, fallback: fellBack,
                                                   handsOverSnapshot: false)
             }
-            return .cleared(driverFallback: "fell back to XCUITest", actingDriverSnapshot: nil)
+            return .cleared(driverFallback: fellBack, actingDriverSnapshot: nil)
         }
         return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
     }
@@ -1088,14 +1090,15 @@ extension StepExecutor {
                     return await residualClearOutcome(actingDriver, residual: residual, locate: stepLocate, fallback: nil,
                                                       handsOverSnapshot: true)
                 }
+                let fellBack = Self.joinNotes("fell back to XCUITest", Self.inAppClearLeftNote(residual))!
                 if let residual2 = try await residualClearValue(td, step: step,
                                                                before: before,
                                                                phase: &phase).residual {
-                    return await residualClearOutcome(td, residual: residual2, locate: stepLocate, fallback: "fell back to XCUITest",
+                    return await residualClearOutcome(td, residual: residual2, locate: stepLocate, fallback: fellBack,
                                                       handsOverSnapshot: false)
                 }
                 // 最後に撮ったのは typeDriver(同じブリッジなら actingDriver の表も作り直されている)
-                return .cleared(driverFallback: "fell back to XCUITest", actingDriverSnapshot: nil)
+                return .cleared(driverFallback: fellBack, actingDriverSnapshot: nil)
             }
             // 焦点が別の欄に残ったままだと、消す操作が焦点の欄まで空にする(対象は消えているので上の検証は通る)
             if let after = actingSnapshot,
@@ -1125,11 +1128,12 @@ extension StepExecutor {
                 return .failed(Self.nonTextInputFallbackRefusal(element, in: elements, action: "clearInput"))
             }
             // XCUITest の撃ち直しの「could not empty the field」も消え残りの確かめを通す(ref 無し版の performClearInputFocused と同じ)
+            let fellBack = Self.joinNotes("fell back to XCUITest", Self.inAppClearRefusedNote(error, appIsFlutter: uiFramework == .flutter))!
             let viaTypeDriver: Bool
             do {
                 viaTypeDriver = try await clearViaTypeDriver(td, step: step, keyboardWitness: keyboardWitness, phase: &phase)
             } catch {
-                let refusal = await recoveredEmptyRefusal(error, td, locate: stepLocate, fallback: "fell back to XCUITest",
+                let refusal = await recoveredEmptyRefusal(error, td, locate: stepLocate, fallback: fellBack,
                                                           handsOverSnapshot: false)
                 if let recovered = refusal.cleared { return recovered }
                 throw refusal.error
@@ -1144,11 +1148,35 @@ extension StepExecutor {
             // 規則が無いと将来の変更で無検証の穴が復活する)
             if let residual = try await residualClearValue(td, step: step,
                                                           before: before, phase: &phase).residual {
-                return await residualClearOutcome(td, residual: residual, locate: stepLocate, fallback: "fell back to XCUITest",
+                return await residualClearOutcome(td, residual: residual, locate: stepLocate, fallback: fellBack,
                                                   handsOverSnapshot: false)
             }
-            return .cleared(driverFallback: "fell back to XCUITest", actingDriverSnapshot: nil)
+            return .cleared(driverFallback: fellBack, actingDriverSnapshot: nil)
         }
+    }
+
+    /// XCUITest へ回した理由(注記に足す一次情報)。ブリッジの 409 の本文は断った理由と診断(受け口・枠)を含む。本文の長さの上限は注記を読める長さに収める
+    static let inAppClearRefusalBodyLimit = 400
+
+    /// `appIsFlutter`: in-app ブリッジは Flutter アプリの欄を設計で消さず 409 を返す(本文は「焦点のある欄が無い」= 事実と違う。
+    /// InAppInput.m の FTClearTextInFirstResponder・docs/design/dsl-syntax.md「Flutter の縮退」)。そのときは本文を載せず設計の事実を言う
+    static func inAppClearRefusedNote(_ error: Error, appIsFlutter: Bool) -> String {
+        if appIsFlutter { return "the in-app bridge does not clear fields in Flutter apps" }
+        guard case DriverError.badResponse(let status, let body) = error else {
+            return "in-app clear refused: \(error)"
+        }
+        // 本文は「断りの文 — 対処の案内. Diagnostics: <診断>」(InAppBridge.swift の 409)。案内は長く固定なので、断りの最初の文と診断だけを残す
+        // (全文を上限で切ると診断が落ちた = Flutter の iOS の実測)
+        let parts = body.components(separatedBy: " Diagnostics: ")
+        let reason = parts[0].components(separatedBy: " — ").first ?? parts[0]
+        let kept = parts.count > 1 ? reason + " Diagnostics: " + parts.dropFirst().joined(separator: " Diagnostics: ") : body
+        let text = kept.count > inAppClearRefusalBodyLimit ? String(kept.prefix(inAppClearRefusalBodyLimit)) + "…" : kept
+        return text.isEmpty ? "in-app clear refused (HTTP \(status))" : "in-app clear refused (HTTP \(status)): \(text)"
+    }
+
+    /// 欄の値そのものは載せない(利用者の入力。文字数だけ)
+    static func inAppClearLeftNote(_ residual: String) -> String {
+        "in-app clear returned success but left \(residual.count) characters"
     }
 
     /// clearInput 事後検証の**最後の1周だけ**キャッシュを捨てるか。
