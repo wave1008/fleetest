@@ -2,7 +2,7 @@
   "name": "vscode-fleetest",
   "displayName": "fleetest",
   "description": "%fleetest.extension.description%",
-  "version": "0.1.704",
+  "version": "0.1.708",
   "private": true,
   "publisher": "wave1008",
   "license": "MIT",

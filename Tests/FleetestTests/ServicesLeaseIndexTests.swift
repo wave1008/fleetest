@@ -70,6 +70,25 @@ final class ServicesLeaseIndexTests: XCTestCase {
             .map(\.reapFailure), [nil, nil], "開始時刻の違う(別の持ち主の)控えには付けない")
     }
 
+    /// `services down --owner-pid`: 索引から所有者の控えを引き、置き場(stateDir)と接頭辞をそこから決める
+    /// (打つフォルダに依らない)。run の控え・知らない pid は引かない
+    func testOwnerPidFindsTheOwnersLeaseInAnyWorkFolder() throws {
+        try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), work: "alice")
+        try place(lease(pid: 202, prefix: "fleetest-bbbbbbbbbbbb", project: "shop", kind: .run), work: "bob")
+        let found = try XCTUnwrap(ServicesCommand.Down.ownerLease(pid: 101, home: home))
+        XCTAssertEqual(found.prefix, "fleetest-aaaaaaaaaaaa")
+        XCTAssertEqual(found.stateDir.standardizedFileURL.path,
+                       root.appendingPathComponent("alice/.fleetest").standardizedFileURL.path)
+        XCTAssertNil(ServicesCommand.Down.ownerLease(pid: 202, home: home), "run の控えはその run が止める")
+        XCTAssertNil(ServicesCommand.Down.ownerLease(pid: 303, home: home))
+    }
+
+    func testOwnerPidCannotBeCombinedWithProjectOrProfile() {
+        XCTAssertThrowsError(try ServicesCommand.Down.parse(["--owner-pid", "101", "--project", "p"]))
+        XCTAssertThrowsError(try ServicesCommand.Down.parse(["--owner-pid", "101", "--profile", "r"]))
+        XCTAssertNoThrow(try ServicesCommand.Down.parse(["--owner-pid", "101"]))
+    }
+
     func testRewritingTheLeaseKeepsOnePointerAndRemovingItUnregisters() throws {
         let url = try place(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile", phase: .starting), work: "alice")
         try ServicesLeaseStore.write(lease(pid: 101, prefix: "fleetest-aaaaaaaaaaaa", project: "ec-mobile"), to: url, home: home)

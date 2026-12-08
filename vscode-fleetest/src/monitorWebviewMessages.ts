@@ -658,6 +658,10 @@ export type MonitorFromWebviewMessage =
   // エラーバナーの「コピー」: text をホスト側で vscode.env.clipboard へ書く(webview の
   // navigator.clipboard はフォーカス条件で失敗しうる)。対向: deviceTiles.js showBanner
   | { readonly type: "copyText"; readonly text: string }
+  // run ボードのサーバーの右クリック「サーバーを止める」。pid = `services up` の所有者(止める鍵)・project / profile は表示だけ
+  // (空でも捨てない = 鍵ではないので、表示のために止める依頼を落とさない)・
+  // machine 省略 = 手元。受け手: servicesDown.ts runServicesDown
+  | { readonly type: "servicesDown"; readonly project: string; readonly profile: string; readonly pid: number; readonly machine?: string }
   // udid/serial/registered: 未登録(どの実行プロファイルにも記載の無い)デバイスの直指定用。registered:false の
   // ときだけ deviceTiles.js が iOS udid / Android serial のどちらかを載せる(--name で引けないため)。
   // 対向: monitorDeviceOps.ts executeDeviceOpJob(stop-device --udid/--serial の直指定モード)。
@@ -1126,6 +1130,10 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       );
     case "copyText":
       return typeof value.text === "string" && value.text !== "";
+    case "servicesDown":
+      return typeof value.project === "string" && typeof value.profile === "string" &&
+        typeof value.pid === "number" && Number.isInteger(value.pid) && value.pid > 0 &&
+        (value.machine === undefined || (typeof value.machine === "string" && value.machine !== ""));
     case "deviceRestartGpu":
       return isGpuRestartTarget(value);
     case "selectProfile":

@@ -414,6 +414,19 @@ test("isMonitorFromWebviewMessage: copyText は空でない text だけ通す", 
   assert.equal(isMonitorFromWebviewMessage({ type: "copyText" }), false);
 });
 
+test("isMonitorFromWebviewMessage: servicesDown は正の整数の pid と文字列の project・profile で通す(project・profile は表示だけなので空でも通す)", () => {
+  const ok = { type: "servicesDown", project: "project1", profile: "android-run", pid: 37044 };
+  assert.equal(isMonitorFromWebviewMessage(ok), true);
+  assert.equal(isMonitorFromWebviewMessage({ ...ok, machine: "M1Max" }), true);
+  assert.equal(isMonitorFromWebviewMessage({ ...ok, machine: "" }), false);
+  assert.equal(isMonitorFromWebviewMessage({ ...ok, profile: "" }), true);
+  assert.equal(isMonitorFromWebviewMessage({ ...ok, project: undefined }), false);
+  assert.equal(isMonitorFromWebviewMessage({ ...ok, pid: 0 }), false);
+  assert.equal(isMonitorFromWebviewMessage({ ...ok, pid: "37044" }), false);
+  const { pid: _pid, ...noPid } = ok;
+  assert.equal(isMonitorFromWebviewMessage(noPid), false);
+});
+
 test("isMonitorFromWebviewMessage: ready/devicesUp/devicesDown/restartMonitor/runTests/cancelTests を true と判定する", () => {
   assert.equal(isMonitorFromWebviewMessage({ type: "ready" }), true);
   assert.equal(isMonitorFromWebviewMessage({ type: "devicesUp" }), true);

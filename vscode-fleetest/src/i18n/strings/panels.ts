@@ -83,6 +83,13 @@ export const panelsStrings = {
     en: "On: stream device screens live (also while tests run; tests may fail under heavy load). Off: stop streaming and capturing every device's screen to reduce machine load (tiles keep the last frame, dimmed; status keeps updating)",
   },
   "panels.toolbar.recordingsFinalizing": { ja: "録画を編集中...", en: "Editing recordings..." },
+  // run ボードのサーバーの右クリック「サーバーを止める」の結果(servicesDown.ts)。detail は CLI の出力の最後の行
+  // (「止めた」と断定しない = 所有者が既に終わっていれば CLI は残りを片付けるだけで 0 で終わる。その数も最後の行が言う)
+  "panels.servicesDown.done": { ja: "fleetest: {scope}: {detail}", en: "fleetest: {scope}: {detail}" },
+  "panels.servicesDown.failed": {
+    ja: "fleetest: サーバーを止められませんでした({scope}): {detail}",
+    en: "fleetest: could not stop the servers ({scope}): {detail}",
+  },
   "panels.banner.copied": { ja: "エラーメッセージをコピーしました", en: "Copied the error message" },
   // デバイスモニタータブのチャート行の「マシン有効」off の印(hostCharts.js の hmApplyDisabled が可視性を切り替える)
   "panels.hostMetrics.machineDisabled": { ja: "⊘無効", en: "⊘Off" },

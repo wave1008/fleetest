@@ -91,9 +91,11 @@ export const runBoardStrings = {
   "runBoard.servicesStopping": { ja: "サーバーを停止中 {projects}", en: "Servers stopping: {projects}" },
   "runBoard.servicesOrphan": { ja: "サーバー(持ち主なし) {projects}", en: "Servers without owner: {projects}" },
   "runBoard.servicesOwnerTip": {
-    ja: "{project} / {profile}: fleetest services up で常駐しています(pid {pid})。止めるには fleetest services down --project {project} --profile {profile}",
-    en: "{project} / {profile}: kept up by fleetest services up (pid {pid}). Stop with fleetest services down --project {project} --profile {profile}",
+    ja: "{project} / {profile}: fleetest services up で常駐しています(pid {pid})",
+    en: "{project} / {profile}: kept up by fleetest services up (pid {pid})",
   },
+  // 常駐(servicesOwnerTip のもの)だけに出す右クリックメニュー。実行するのは servicesDown.ts
+  "runBoard.servicesStopMenu": { ja: "サーバーを止める({project} / {profile})", en: "Stop servers ({project} / {profile})" },
   "runBoard.servicesRunStoppingTip": {
     ja: "{project} / {profile}: 終わった run(pid {pid})がサーバーを止めています",
     en: "{project} / {profile}: the finished run (pid {pid}) is stopping the servers",

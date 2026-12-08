@@ -319,8 +319,39 @@ struct ServicesCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Run profile (optional when every run profile uses the same workspace)")
         var profile: String?
 
+        @Option(name: .customLong("owner-pid"),
+                help: "Stop the services whose `services up` owner has this pid, from any folder (the machine-wide lease index finds its workspace)")
+        var ownerPid: Int32?
+
+        func validate() throws {
+            if ownerPid != nil && (project != nil || profile != nil) {
+                throw ValidationError("--owner-pid cannot be combined with --project / --profile")
+            }
+        }
+
+        /// 止める作業フォルダ(控えの置き場と接頭辞)。`--owner-pid` は機械共通の索引から引く = 打つフォルダに依らない
+        /// (拡張の run ボードは別のクローンや他の発行者の work で上がった常駐も見せるので、プロジェクトの名前では引けない)
+        private func resolveScope() throws -> (prefix: String, stateDir: URL) {
+            guard let ownerPid else {
+                let target = try ServicesCommand.resolveTarget(project: project, profile: profile)
+                return (target.prefix, target.stateDir)
+            }
+            guard let owned = Self.ownerLease(pid: ownerPid, home: NSHomeDirectory()) else {
+                throw ServicesRefused("no `services up` owner with pid \(ownerPid) on this machine")
+            }
+            return (owned.prefix, owned.stateDir)
+        }
+
+        /// 索引から、その pid の `services up` 所有者の控えを引く(run の控え・読めない控えは引かない)。
+        /// 持ち主の生死はここで見ない —— 死んでいれば下の本体が孤児として回収する(pid の再利用は開始時刻の照合で弾く)
+        static func ownerLease(pid: Int32, home: String) -> ServicesLeaseEntry? {
+            ServicesLeaseIndex.leaseURLs(home: home)
+                .compactMap { ServicesLeaseStore.entry(at: $0) }
+                .first { $0.pid == pid && $0.lease?.kind == .owner }
+        }
+
         func run() async throws {
-            let target = try ServicesCommand.resolveTarget(project: project, profile: profile)
+            let target = try resolveScope()
             struct Owner { let pid: Int32; let startedAt: String; let budget: Double }
             var owners: [Owner] = []
             var reaped = 0

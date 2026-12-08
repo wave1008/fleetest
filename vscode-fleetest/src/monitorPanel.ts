@@ -35,6 +35,7 @@ import * as path from "node:path";
 import type { Readable } from "node:stream";
 import * as vscode from "vscode";
 import { repairDisplay, repairWifi } from "./adbWifiRepair";
+import { runServicesDown } from "./servicesDown";
 import { childEnv, streamOwnerValue } from "./childEnv";
 import { reduceMonitorRunLog } from "./monitorRunLogModel";
 import { decideWorkerTileIds, rewriteRunEventLaneIds, type WorkerTileDecisions } from "./runLaneDeviceMapping";
@@ -1166,6 +1167,9 @@ export class MonitorPanelController implements vscode.Disposable {
         void vscode.env.clipboard.writeText(message.text).then(() => {
           vscode.window.setStatusBarMessage(t("panels.banner.copied"), 3000);
         });
+        break;
+      case "servicesDown":
+        void runServicesDown(this.getConfig().binaryPath, this.workspaceRoot, message, this.outputChannel);
         break;
       case "setRetention":
         void this.applyRetentionPatch(message.patch);

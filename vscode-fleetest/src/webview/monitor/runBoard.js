@@ -18,6 +18,7 @@ import {
 import { compareMachineOrder } from '../../monitorDeviceModel';
 import { scenarioUnitLabel } from '../../scenarioUnitKey';
 import { setHoverTip } from './hoverTip.js';
+import { clampMenuPosition } from './menu.js';
 import {
   deviceIdForLane, selectOnlyDevices, devicesOnMachine, setRunningDevices,
   isPlatformVisible, onPlatformFilterChanged, setJobActive,
@@ -632,6 +633,14 @@ function ensureRow(key) {
   const servicesEl = document.createElement('span');
   servicesEl.className = 'run-board-services';
   servicesEl.style.display = 'none';
+  servicesEl.addEventListener('contextmenu', (event) => {
+    const targets = servicesStopTargets.get(servicesEl) ?? [];
+    if (targets.length === 0) { return; }
+    // document の contextmenu リスナ(開いているメニューを閉じる)が開いた直後に閉じないよう止める
+    event.preventDefault();
+    event.stopPropagation();
+    openServicesMenu(targets, event.clientX, event.clientY);
+  });
   const elapsedEl = document.createElement('span');
   elapsedEl.className = 'run-board-elapsed';
   // 経過の右は動画の切り出しの進みだけ(残り時間の見積もりは出さない = 動的な割り振りで当たらない。DR-238)
@@ -915,6 +924,7 @@ function renderServices(row, machine, first) {
   if (notes.length === 0) {
     row.servicesEl.style.display = 'none';
     setHoverTip(row.servicesEl, '');
+    servicesStopTargets.delete(row.servicesEl);
     return;
   }
   const byKind = new Map();
@@ -939,9 +949,70 @@ function renderServices(row, machine, first) {
     }
     return t(note.holder === 'run' ? 'runBoard.servicesRunStoppingTip' : 'runBoard.servicesOwnerTip', params);
   };
-  const tip = notes.map(tipOf).filter((line) => line !== null).join('\n');
-  setHoverTip(row.servicesEl, tip);
+  // 止められるのは servicesOwnerTip に出る常駐だけ(run が持つものはその run が止める・持ち主なしは DR-279)。
+  // リモートの機械は拡張が `remote exec <machine> --` で向こうへ回す(servicesDown.ts)
+  const targets = uniqueStopTargets(notes.filter((note) => note.kind !== 'orphan' && note.holder !== 'run'), machineKey(machine));
+  servicesStopTargets.set(row.servicesEl, targets);
+  setHoverTip(row.servicesEl, notes.map(tipOf).filter((line) => line !== null).join('\n'));
 }
+
+// servicesEl → 右クリックで止められる { project, profile, pid, machine? } の一覧(renderServices が書く。machine 省略 = 手元)
+const servicesStopTargets = new WeakMap();
+
+function uniqueStopTargets(notes, machine) {
+  const seen = new Set();
+  const targets = [];
+  for (const note of notes) {
+    if (seen.has(note.pid)) { continue; }
+    seen.add(note.pid);
+    targets.push({ project: note.project, profile: note.profile, pid: note.pid, ...(machine ? { machine } : {}) });
+  }
+  return targets;
+}
+
+// サーバーの右クリックメニュー(#run-board-services-menu。見た目は .device-op-menu を共用)。
+// 項目は開くたびに作り直す(開いている間は周期の描き直しで触らない)
+const servicesMenu = document.getElementById('run-board-services-menu');
+let servicesMenuOpen = false;
+
+function closeServicesMenu() {
+  if (!servicesMenuOpen) { return; }
+  servicesMenuOpen = false;
+  servicesMenu.classList.remove('visible');
+}
+
+function openServicesMenu(targets, clientX, clientY) {
+  servicesMenu.textContent = '';
+  for (const target of targets) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'device-op-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = t('runBoard.servicesStopMenu', target);
+    item.addEventListener('click', (event) => {
+      event.stopPropagation();
+      vscode.postMessage({ type: 'servicesDown', ...target });
+      closeServicesMenu();
+    });
+    servicesMenu.append(item);
+  }
+  servicesMenuOpen = true;
+  servicesMenu.classList.add('visible');
+  clampMenuPosition(servicesMenu, clientX, clientY);
+}
+
+document.addEventListener('click', (event) => {
+  if (servicesMenuOpen && !servicesMenu.contains(event.target)) { closeServicesMenu(); }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { closeServicesMenu(); }
+});
+document.addEventListener('scroll', (event) => {
+  if (event.target instanceof Element && event.target.closest('[data-auto-scroll-log]')) { return; }
+  closeServicesMenu();
+}, true);
+window.addEventListener('resize', () => closeServicesMenu());
+document.addEventListener('contextmenu', () => closeServicesMenu());
 
 // ---- ジョブ(run の上の1階層。ProtocolVersion 76)----------------------------------------------
 // run ボードの見出しの行(タコメーターの右)に、ジョブごとの数(run進捗 N/M・❌n・実行中・待機中)と経過だけを出す。

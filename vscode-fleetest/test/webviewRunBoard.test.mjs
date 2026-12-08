@@ -1320,8 +1320,33 @@ test("サーバー: 空きのマシンに常駐(services up)を出し、ツー�
   assert.equal(badgeOf(shown[0].closest(".run-board-row")), "local");
   assert.equal(shown[0].textContent, "サーバー稼働中 sut-ec-mobile");
   assert.match(shown[0].getAttribute("data-hover-tip"),
-    /fleetest services down --project sut-ec-mobile --profile ios-1/);
+    /^sut-ec-mobile \/ ios-1: fleetest services up で常駐しています\(pid 51200\)$/);
   assert.ok(!shown[0].classList.contains("run-board-services-orphan"));
+});
+
+test("サーバー: 常駐は右クリックのメニューから止められる(リモートの機械の行は machine を付けて送る)", (t) => {
+  const { window, document, sent } = createWebview();
+  t.after(() => window.close());
+  post(window, { type: "hostMetricsMachines", machines: ["M1Max"] });
+  post(window, { type: "monitorRuns", jobs: [], observed: true, runs: [], services: [servicesLease({})] });
+  post(window, { type: "monitorRuns", jobs: [], machine: "M1Max", observed: true, runs: [], services: [servicesLease({ project: "remote-p", pid: 61200 })] });
+  const menu = document.getElementById("run-board-services-menu");
+  const rightClick = (el) => el.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+  const [local, remote] = shownServices(document);
+  rightClick(local);
+  assert.ok(menu.classList.contains("visible"), "手元の常駐で開く");
+  const items = [...menu.querySelectorAll(".device-op-menu-item")];
+  assert.deepEqual(items.map((el) => el.textContent), ["サーバーを止める(sut-ec-mobile / ios-1)"]);
+  click(window, items[0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.filter((m) => m.type === "servicesDown"))),
+    [{ type: "servicesDown", project: "sut-ec-mobile", profile: "ios-1", pid: 51200 }]);
+  assert.ok(!menu.classList.contains("visible"), "押したら閉じる");
+  rightClick(remote);
+  const remoteItems = [...menu.querySelectorAll(".device-op-menu-item")];
+  assert.deepEqual(remoteItems.map((el) => el.textContent), ["サーバーを止める(remote-p / ios-1)"]);
+  click(window, remoteItems[0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.filter((m) => m.type === "servicesDown").at(-1))),
+    { type: "servicesDown", project: "remote-p", profile: "ios-1", pid: 61200, machine: "M1Max" });
 });
 
 test("サーバー: 持ち主のいない控えは警告色で出し、説明は自動で消せなかったときだけ出す。run が持つ生きた控えは出さない", (t) => {

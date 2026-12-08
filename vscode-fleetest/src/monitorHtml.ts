@@ -56,6 +56,8 @@ export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): s
   ${renderDeviceOpMenu()}
 
   ${renderRunProfileDeviceMenu()}
+  <!-- run ボードのサーバーの右クリックメニュー。項目は runBoard.js の openServicesMenu が作る -->
+  <div id="run-board-services-menu" class="device-op-menu" role="menu"></div>
 
   ${renderDevicePickDeleteMenu()}
 
