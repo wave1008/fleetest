@@ -94,30 +94,28 @@ extension StepExecutor {
         slowDragRefusedBesidePressables = false
         // 帯を先に切り落としてから始点を選ぶ(下の clearingBottomGestureBand は残る見落としの最後の砦)
         guard let raw = Self.dragGesture(jump: jump, container: rawContainer, viewport: rawContainer, vertical: vertical),
-              let container = await areasAboveBottomGestureBand([rawContainer], startY: raw.fromY, screen: screen)?.first,
-              var g = Self.dragGesture(jump: jump, container: container,
-                                       viewport: container, vertical: vertical) else { return false }
-        if vertical, let pressableTree {
-            let reach = TapTargetGeometry.dragStartPressableReachPt * driver.pointScale
-            let distance = abs(g.toY - g.fromY)
-            let fromY = TapTargetGeometry.dragStartOffPressables(
-                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
-                area: container, elements: pressableTree, reach: reach)
-            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
-            // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。OI-631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは中身が動いていない探索だけ(呼び手が `!contentEverMoved` を渡す): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
-            if refusingStartBesidePressables,
-               TapTargetGeometry.dragStartIsBesidePressable(y: fromY, x: g.fromX, area: container, elements: pressableTree, reach: reach) {
-                slowDragRefusedBesidePressables = true
-                return false
+              var container = await areasAboveBottomGestureBand([rawContainer], startY: raw.fromY, screen: screen)?.first,
+              var chosen = slowDragStart(jump: jump, container: container, vertical: vertical,
+                                         inputs: elements, pressables: pressableTree) else { return false }
+        // **避けた後の始点で篩い直す**(Android): 押せる要素・入力欄を避ける処理は始点を枠の下端の近くまで下げうるが、上の切り落としは
+        // 避ける前の始点で篩っている。下げた先が帯の中だと最後の砦が帯の上端へ戻し、戻した先が押せる要素の上になりうる(押下に化ける)。
+        // 篩い直すのは避ける処理が始点を動かしたときだけ・既に切った枠(`container != rawContainer`)は問い合わせ直さない
+        // (問い合わせるのはさらに始点が帯の高さの上限より下のときだけ = `areasAboveBottomGestureBand` の篩い)
+        if isAndroid, container == rawContainer, chosen.startY != raw.fromY {
+            guard let clipped = await areasAboveBottomGestureBand([container], startY: chosen.startY, screen: screen)?.first else { return false }
+            if clipped != container {
+                container = clipped
+                guard let again = slowDragStart(jump: jump, container: container, vertical: vertical,
+                                                inputs: elements, pressables: pressableTree) else { return false }
+                chosen = again
             }
         }
-        if vertical, let elements {
-            let distance = abs(g.toY - g.fromY)
-            guard let fromY = TapTargetGeometry.dragStartAvoidingTextInputs(
-                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
-                area: container, elements: elements) else { return false }
-            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
+        // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。OI-631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは中身が動いていない探索だけ(呼び手が `!contentEverMoved` を渡す): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
+        if refusingStartBesidePressables, chosen.besidePressable {
+            slowDragRefusedBesidePressables = true
+            return false
         }
+        guard let g = chosen.afterInputs else { return false }
         let clock = ContinuousClock()
         let start = clock.now
         defer { phase.actionMs += Self.ms(clock.now - start) }
@@ -137,5 +135,34 @@ extension StepExecutor {
         } catch {
             return false
         }
+    }
+
+    /// `slowDrag` の始点を `container` の中で選ぶ: 押せる要素を避け(`dragStartOffPressables`)、続けて入力欄を避ける(`dragStartAvoidingTextInputs`)。
+    /// 避けるのは縦だけ。`startY` = 最終の始点(入力欄を避けられなければ押せる要素を避けた始点。帯の篩い直しの材料)。
+    /// `besidePressable` = 押せる要素を避けた後も隙間の脇(断りの材料)。`afterInputs` = 撃つ軌跡(入力欄を避けられなければ nil)。
+    /// 枠からドラッグを作れなければ nil
+    private func slowDragStart(jump: Double, container: FTRect, vertical: Bool, inputs elements: [ElementInfo]?,
+                               pressables pressableTree: [ElementInfo]?)
+        -> (startY: Double, besidePressable: Bool,
+            afterInputs: (fromX: Double, fromY: Double, toX: Double, toY: Double)?)? {
+        guard var g = Self.dragGesture(jump: jump, container: container, viewport: container, vertical: vertical) else { return nil }
+        var beside = false
+        if vertical, let pressableTree {
+            let reach = TapTargetGeometry.dragStartPressableReachPt * driver.pointScale
+            let distance = abs(g.toY - g.fromY)
+            let fromY = TapTargetGeometry.dragStartOffPressables(
+                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
+                area: container, elements: pressableTree, reach: reach)
+            g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
+            beside = TapTargetGeometry.dragStartIsBesidePressable(y: fromY, x: g.fromX, area: container, elements: pressableTree, reach: reach)
+        }
+        var final: (fromX: Double, fromY: Double, toX: Double, toY: Double)? = g
+        if vertical, let elements {
+            let distance = abs(g.toY - g.fromY)
+            final = TapTargetGeometry.dragStartAvoidingTextInputs(
+                fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
+                area: container, elements: elements).map { y in (g.fromX, y, g.toX, g.toY < g.fromY ? y - distance : y + distance) }
+        }
+        return ((final ?? g).fromY, beside, final)
     }
 }
