@@ -25,15 +25,18 @@ enum ScrollSearchVerdict {
     /// ①前面の浮いた窓(ダイアログ・メニュー。`ScrollStartCover.floatingWindow`)②枠なしの払いの始点の下の全面の押せる幕(シートの暗幕。
     /// `ScrollStartCover.coveringScrim`)を控える。どちらも払いが閉じうる(窓の中身の外の触れ・幕の触れで閉じる)。閉じたまま探索を続けると
     /// 裏で見つけた要素を押して緑になった(横向きの AlertDialog・BottomSheetDialog。どちらも `androidCoverGone` で止める)
+    /// ③始点の下の覆い(`ScrollStartCover.coverUnderSearchStart` = 他の要素と重なる全面の押せる幕・`dismiss` を申告する要素)も控える。
+    /// 始点が木の空白でアプリ自身のダイアログの窓が前面にある形は窓の行を引くので呼び手が足す(`ScrollStartCover.dismissibleBehindVoidStart`)
     static func androidCoverAtSearchStart(isAndroid: Bool, path: FTSwipePath?, hasScrollFrame: Bool, in snapshot: SnapshotResponse,
                                           finger: FTSwipeDirection, intent: FTSwipeIntent) -> AndroidSearchCover? {
         guard isAndroid else { return nil }
         if let window = ScrollStartCover.floatingWindow(in: snapshot) { return .floatingWindow(window) }
         guard path == nil, !hasScrollFrame else { return nil }
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
-        return ScrollStartCover.coveringScrim(in: snapshot, at: start).map {
-            .scrim(frame: $0.frame, identifier: $0.identifier, name: TapTargetGeometry.describe($0))
+        if let scrim = ScrollStartCover.coveringScrim(in: snapshot, at: start) {
+            return .scrim(frame: scrim.frame, identifier: scrim.identifier, name: TapTargetGeometry.describe(scrim))
         }
+        return ScrollStartCover.coverUnderSearchStart(in: snapshot, at: start)
     }
 
     /// 控えた覆いが今の木(`now`)で閉じたと言えるか。浮いた窓: 前面の窓の申告が浮いた窓でなくなり、**幅も広がり**(閉じると裏のアプリの窓 =
@@ -50,6 +53,11 @@ enum ScrollSearchVerdict {
         case .scrim(_, let identifier, _):
             guard !KeyboardWait.isShown(now) else { return false }  // 幕はキーボードの上までに縮む = 全面と言えない。窓の判定は幅で見るので効かせない
             return !scrimPresent(identifier: identifier, in: now)
+        case .dismissible(_, let identifier, let label, let type, _):
+            // 同じ要素(id があれば id・無ければラベルと型)で `dismiss` を申告する要素が木から消えた。枠は見ない(シートが広がる・畳まれると動く)
+            return !now.elements.contains { e in
+                ScrollStartCover.declaresDismiss(e) && (identifier.map { e.identifier == $0 } ?? (e.label == label && e.type == type))
+            }
         }
     }
 
@@ -352,11 +360,15 @@ enum ScrollSearchVerdict {
 enum AndroidSearchCover: Equatable {
     case floatingWindow(FTRect)
     case scrim(frame: FTRect, identifier: String?, name: String)
+    /// `dismiss` を申告する要素(シートの暗幕・取っ手。`ScrollStartCover.coverUnderSearchStart` / `dismissibleBehindVoidStart`)。
+    /// label・type は id の無い要素の照合に使う(`androidCoverGone`)
+    case dismissible(frame: FTRect, identifier: String?, label: String?, type: String, name: String)
 
     var describe: String {
         switch self {
         case .floatingWindow(let w): return "a window smaller than the screen (a dialog or menu) at \(StepExecutor.traceRectText(w))"
         case .scrim(_, _, let name): return "a full-screen touchable \(name) (a sheet's or dialog's dimmed background)"
+        case .dismissible(_, _, _, _, let name): return "a part of a sheet or dialog that reports it can be dismissed (\(name))"
         }
     }
 
@@ -364,6 +376,11 @@ enum AndroidSearchCover: Equatable {
         switch self {
         case .floatingWindow(let w): return "window " + StepTraceFormat.frame(w)
         case .scrim(let f, _, _): return "scrim " + StepTraceFormat.frame(f)
+        case .dismissible(let f, _, _, _, _): return "dismissible " + StepTraceFormat.frame(f)
         }
+    }
+
+    init(dismissible e: ElementInfo) {
+        self = .dismissible(frame: e.frame, identifier: e.identifier, label: e.label, type: e.type, name: TapTargetGeometry.describe(e))
     }
 }

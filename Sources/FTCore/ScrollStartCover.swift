@@ -67,6 +67,36 @@ public enum ScrollStartCover {
         return atCentre.last { $0.clickable == true && coversScreen($0.frame) }
     }
 
+    /// 要素が `dismiss` を申告するか(Android の ACTION_DISMISS。ブリッジの `stateActions`)
+    static func declaresDismiss(_ e: ElementInfo) -> Bool { e.stateActions?.contains("dismiss") == true }
+
+    /// 探索の始めの覆いの控え(DR-277 の `ScrollSearchVerdict.androidCoverAtSearchStart`)だけが使う、始点の下の覆い。`coveringScrim`(注記・失敗文の
+    /// 「始点は幕の上」)より緩い: 控えは払いの後にそれが消えたときだけ探索を止めるので、緩めても緑の探索の挙動は変わらない。
+    /// ①始点を含む全面の押せる要素(始点に画面より小さい要素が重なってもよい。RN のメニューの暗幕「Close menu」(0,0 1280x2856) の始点
+    /// (640,857) に裏の文字 (48,801 1184x57) の下端 1px が重なり、`coveringScrim` が外した)②始点を含む `dismiss` を申告する要素
+    /// (Flutter の横向きのシートの暗幕 Scrim (0,0 2856x384) は全面でない)。始点に送れる要素が居れば nil(払いはその一覧が引き取る)・キーボード表示中も nil
+    static func coverUnderSearchStart(in snapshot: SnapshotResponse, at start: (x: Double, y: Double)) -> AndroidSearchCover? {
+        guard !KeyboardWait.isShown(snapshot) else { return nil }
+        let at = snapshot.elements.filter { $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.containsClosed(x: start.x, y: start.y) }
+        guard !at.contains(where: { $0.scrollable == true }) else { return nil }
+        if let full = at.last(where: { $0.clickable == true && coversScreenIgnoringSystemBars($0.frame, screen: snapshot.screen) }) {
+            return .scrim(frame: full.frame, identifier: full.identifier, name: TapTargetGeometry.describe(full))
+        }
+        return at.last(where: declaresDismiss).map { AndroidSearchCover(dismissible: $0) }
+    }
+
+    /// 始点が木のどの要素にも入らない(空白)のに、`dismiss` を申告する要素が木にあるとき、その要素。CMP の ModalBottomSheet の形: シートは
+    /// アプリ自身の全面のダイアログの窓で、木は窓の中身だけ(上半分は要素なし)・暗幕の節は (0,1488 1280x1368) と下半分の枠で来る・取っ手が
+    /// `expand / dismiss` を申告する。始点 (640,857) の払いが暗幕に落ちてシートを閉じた。**スナックバーも `dismiss` を申告する**
+    /// (CMP の `削除しました` (0,2640 1280x216)) ので、呼び手はアプリ自身のダイアログの窓が前面にあると窓の行で確かめてから控える
+    /// (`StepExecutor.recordAndroidSearchStartCover`)。キーボード表示中は nil
+    static func dismissibleBehindVoidStart(in snapshot: SnapshotResponse, at start: (x: Double, y: Double)) -> ElementInfo? {
+        guard !KeyboardWait.isShown(snapshot),
+              !snapshot.elements.contains(where: { $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.containsClosed(x: start.x, y: start.y) })
+        else { return nil }
+        return snapshot.elements.first { declaresDismiss($0) && $0.frame.width > 0 && $0.frame.height > 0 }
+    }
+
     /// Android ブリッジが path なしの `/swipe` を撃つ始点(距離を送らない = ブリッジ既定。縦 0.7→0.3・横 0.8→0.2。
     /// 同期相手: `AndroidRunner/…/BridgeRouter.java` の swipe の from/to)。端送り(`.edge`)は画面中央から撃つ(`AndroidDriver.edgeStroke`)。
     /// 画面中央で判定すると、シートの中の一覧へ届く探索の払い(始点 0.7)まで暗幕の上と読んだ
@@ -137,28 +167,48 @@ public enum ScrollStartCover {
     }
 
     /// 枠なしの探索の払いが、**前面のアプリ自身のダイアログ**(枠の外の触れも受ける窓 = `scroll:` 無しの同じ操作が名指して断る形。
-    /// `StepExecutor.ownDialogHint`)の外から始まるか。窓の枠・始点の判定は `startsOutsideFloatingWindow` と同じ(1か所)。
-    /// 窓の外のタッチで閉じる AlertDialog では、払いがダイアログを閉じて裏の要素を押す(誤った成功)。
+    /// `StepExecutor.ownDialogHint`)の送れる一覧の外から始まるか(`searchStartLeavesFloatingWindowLists` = 窓の外か、窓の中の部品の上)。
+    /// 窓の外のタッチで閉じる AlertDialog では、払いがダイアログを閉じて裏の要素を押す(誤った成功)。窓の中の部品の上の払いは
+    /// 一覧を送らず部品を動かす(時刻ピッカーの文字盤が時刻を変えた)。
     /// 窓の中の送れる一覧(枠が丸ごと窓の中 = Android の木は窓をまたぐので、中心だけでは背面の全画面の一覧も数える)がちょうど1つなら
     /// その枠へ固定し、それ以外は断る。`ownWindows` = 呼び手が絞った、枠の外の触れも受けるアプリ自身のダイアログの窓の行
     /// (`StepExecutor.ownDialogSearchGate` が絞る。判定の型から実行機を参照しない)
     /// `vertical` = 探索の軸。数えるのはその軸に送れる一覧だけで、数えた一覧の中に入れ子になった一覧は外側に含めて1つと数える
     public static func ownDialogSearchGate(in snapshot: SnapshotResponse, ownWindows own: [String],
                                            at start: (x: Double, y: Double), vertical: Bool) -> OwnDialogSearchGate {
-        guard !own.isEmpty, startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true),
+        guard !own.isEmpty, searchStartLeavesFloatingWindowLists(in: snapshot, at: start, vertical: vertical),
               let window = snapshot.activeWindowFrame else { return .clear }
-        let inWindow = snapshot.elements.filter {
-            $0.scrollable == true && $0.frame.width > 0 && $0.frame.height > 0
-                && window.containsClosed(x: $0.frame.x, y: $0.frame.y)
-                && window.containsClosed(x: $0.frame.x + $0.frame.width, y: $0.frame.y + $0.frame.height)
-                && ($0.scrollAxis.map { $0 == (vertical ? "vertical" : "horizontal") } ?? true)  // 軸の申告が無ければ数える
-        }.map(\.frame)
+        let inWindow = listsInWindow(window, in: snapshot, vertical: vertical)
         // 同じ枠の重複(入れ物と中の一覧が同じ大きさで2つの節に出る形)は1つに数える
         let distinct = inWindow.reduce(into: [FTRect]()) { if !$0.contains($1) { $0.append($1) } }
         let lists = distinct.filter { inner in
             !distinct.contains { outer in outer != inner && outer.contains(inner) }
         }
         return lists.count == 1 ? .confineTo(lists[0]) : .refuse(windows: own)
+    }
+
+    /// 探索の払いの始点が、前面の浮いた窓の**送れる一覧の外**か = 窓の外(`startsOutsideFloatingWindow`。キーボード表示中も見る)か、
+    /// 窓の中身の上だが窓の中の探索の軸の一覧のどれにも入らないか。後者は払いが一覧でなく窓の中の部品を動かす: 時刻ピッカーの縦の文字盤
+    /// (CMP・Flutter の Android。始点 (640,1999) が「6 時間」の部品 (568,1928 144x96) の上で、払い2本で時刻を 09:30 → 00:00 に変えた)。
+    /// 窓の中の判定はキーボード表示中は掛けない(実際の払いは `keyboardSafePath` が別の帯へ移す = この始点を通らない)
+    static func searchStartLeavesFloatingWindowLists(in snapshot: SnapshotResponse, at start: (x: Double, y: Double), vertical: Bool) -> Bool {
+        if startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true) { return true }
+        guard !KeyboardWait.isShown(snapshot), let window = floatingWindow(in: snapshot),
+              window.containsClosed(x: start.x, y: start.y),
+              // 窓の前に出た別の窓(ダイアログから開いたドロップダウン)の上の始点は見ない(`startsOutsideFloatingWindow` と同じ)
+              !snapshot.elements.contains(where: { $0.inOverlayWindow == true && $0.frame.containsClosed(x: start.x, y: start.y) })
+        else { return false }
+        return !listsInWindow(window, in: snapshot, vertical: vertical).contains { $0.containsClosed(x: start.x, y: start.y) }
+    }
+
+    /// 窓の中の、探索の軸に送れる一覧の枠(枠が丸ごと窓の中 = Android の木は窓をまたぐので、中心だけでは背面の全画面の一覧も数える)
+    static func listsInWindow(_ window: FTRect, in snapshot: SnapshotResponse, vertical: Bool) -> [FTRect] {
+        snapshot.elements.filter {
+            $0.scrollable == true && $0.frame.width > 0 && $0.frame.height > 0
+                && window.containsClosed(x: $0.frame.x, y: $0.frame.y)
+                && window.containsClosed(x: $0.frame.x + $0.frame.width, y: $0.frame.y + $0.frame.height)
+                && ($0.scrollAxis.map { $0 == (vertical ? "vertical" : "horizontal") } ?? true)  // 軸の申告が無ければ数える
+        }.map(\.frame)
     }
 
     /// 始点を含む要素のうち、**状態を変える操作(expand / collapse / dismiss)を申告する**最小の要素(Android のブリッジの `stateActions`。

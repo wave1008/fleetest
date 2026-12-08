@@ -1,0 +1,38 @@
+{
+  "id": "oi613",
+  "finding": "CMP・Flutter の Android の時刻ピッカー(縦)を開いたまま裏を scroll: で探すと、探索の払いが時計の文字盤を回して選択中の時刻を 00:00 に変える",
+  "platform": "android",
+  "setup": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "reset": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "CMP の時刻ピッカーを開いたまま裏のボタンを scroll: .down で探す",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_time' scroll: .down waitSeconds: 5; tap '#btn_open_time'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#btn_open_time' scroll: .down maxSwipes: 2" }]
+      ],
+      "allowErrors": true,
+      "expect": ["\"09\"", "\"30\""],
+      "reject": ["\"00\""]
+    },
+    {
+      "name": "Flutter の時刻ピッカーを開いたまま裏のボタンを scroll: .down で探す",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex.flutter", "steps": "tap '#nav_time' scroll: .down waitSeconds: 5; tap '#btn_open_time'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#btn_open_time' scroll: .down maxSwipes: 2" }]
+      ],
+      "allowErrors": true,
+      "reject": ["\"00\""]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しの無い版(変更前に起こした MCP)で CMP の形 1/1 赤(文字盤が 00 : 00 に変わった)を確かめた(2026-12-08・emulator-5554)。Flutter の形は探索の周の観測(aultra F5 2/2)"
+}

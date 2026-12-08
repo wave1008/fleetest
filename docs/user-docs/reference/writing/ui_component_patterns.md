@@ -532,7 +532,7 @@ select("#txt_dialogs_result").textIs("alert=ok")
 ```
 
 **Current limitation**: On Android, an unframed swipe (`scrollDown()` and so on) while a dialog is open starts outside the dialog's window, and a touch outside the window can close the dialog (the same swipe by a person can close it too). The step gets the note "the swipe started outside the window in front". To scroll inside the dialog, name its list with `scrollFrame:`.
-A search with `scroll:` (`tap` / `exist` / `notExist` / `scrollTo` and so on) never swipes from outside the window while the app's own dialog is in front: if the dialog holds exactly one list it searches inside it, otherwise it fails the step with "no scroll was sent". To look for something behind the dialog, close the dialog first.
+A search with `scroll:` (`tap` / `exist` / `notExist` / `scrollTo` and so on) never swipes from outside the window, or from a part of the window that is not a list (such as a time picker's clock face), while the app's own dialog is in front: if the dialog holds exactly one list it searches inside it, otherwise it fails the step with "no scroll was sent". To look for something behind the dialog, close the dialog first.
 
 | Framework | Component / difference |
 |---|---|

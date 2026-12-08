@@ -1,0 +1,48 @@
+{
+  "id": "oi612",
+  "finding": "Android で縦の CMP の ModalBottomSheet・RN のメニュー・横の Flutter のシートを開いたまま裏を scroll: .up で探すと、探索の始めに覆いを控えず、払いが覆いを閉じた後に裏を押して ✅",
+  "platform": "android",
+  "setup": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "reset": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "CMP の縦の ModalBottomSheet(始点が木の空白・取っ手が dismiss を申告)",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_sheet' waitSeconds: 5; tap '#btn_open_sheet'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#btn_open_sheet' scroll: .up maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "reject": ["シートの見出し"]
+    },
+    {
+      "name": "RN のメニュー(全面の暗幕の始点に裏の文字の縁が重なる)",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex.rn", "steps": "tap '#nav_menu' waitSeconds: 5; tap '#btn_open_menu'" }],
+        ["ft_batch", { "steps": "tap '#field_fruit' scroll: .up maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "reject": ["りんご"]
+    },
+    {
+      "name": "Flutter の横向きのシート(全面でない暗幕 Scrim が dismiss を申告)",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex.flutter", "steps": "tap '#nav_sheet' waitSeconds: 5" }],
+        ["ft_rotate", { "orientation": "landscape" }],
+        ["ft_batch", { "steps": "tap '#btn_open_sheet'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#btn_open_sheet' scroll: .up maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "reject": ["シートの見出し"]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しの無い版(変更前に起こした MCP)で3形とも 1/1 赤(裏のボタン・欄を押してシートを開き直す・果物の一覧が開く)を確かめた(2026-12-08・emulator-5554)"
+}

@@ -84,12 +84,25 @@ extension StepExecutor {
     }
 
     /// 探索の最初の払いの前に、Android の前面の覆い(`ScrollSearchVerdict.androidCoverAtSearchStart`)を控え、始点の幕の名指しを返す
-    /// (`ScrollSearchVerdict.scrimStartName`。失敗文の材料)
+    /// (`ScrollSearchVerdict.scrimStartName`。失敗文の材料)。始点が木の空白で `dismiss` を申告する要素があるときだけ窓の行を引き、
+    /// アプリ自身のダイアログの窓が前面ならその要素を控える(`ScrollStartCover.dismissibleBehindVoidStart`。窓の行を引けない構成は控えない)。
+    /// 枠なしの払いでは始点と控えを `modal-watch`(at=search-start)に残す(控えが立たなかった回の材料)
     func recordAndroidSearchStartCover(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection,
-                                       intent: FTSwipeIntent) -> String? {
+                                       intent: FTSwipeIntent) async -> String? {
         let named = step.scrollFrame != nil || step.scrollFrameRect != nil
-        androidCoverAtSearchStart = ScrollSearchVerdict.androidCoverAtSearchStart(isAndroid: isAndroid, path: path, hasScrollFrame: named,
-                                                                                in: snapshot, finger: finger, intent: intent)
+        var cover = ScrollSearchVerdict.androidCoverAtSearchStart(isAndroid: isAndroid, path: path, hasScrollFrame: named,
+                                                                  in: snapshot, finger: finger, intent: intent)
+        if isAndroid, path == nil, !named {
+            let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
+            if cover == nil, let dismissible = ScrollStartCover.dismissibleBehindVoidStart(in: snapshot, at: start),
+               let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID),
+               Self.windowLinesLandedOn(lines, point: start).contains(where: { $0.hasSuffix(Self.ownDialogWindowMarker) }) {
+                cover = AndroidSearchCover(dismissible: dismissible)
+            }
+            trace(.modalWatch, facts: ["at": "search-start", "start": "\(StepTraceFormat.number(start.x)),\(StepTraceFormat.number(start.y))",
+                                       "androidCover": cover?.traceText ?? "none"])
+        }
+        androidCoverAtSearchStart = cover
         return ScrollSearchVerdict.scrimStartName(isAndroid: isAndroid, path: path, hasScrollFrame: named, in: snapshot, finger: finger, intent: intent)
     }
 
@@ -166,9 +179,10 @@ extension StepExecutor {
                                           viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
     }
 
-    /// Android の探索の入口の関所: 枠なしの払いの始点が前面のアプリ自身のダイアログの窓の外なら、払わない(払いが窓を閉じて裏の要素を押す)。
+    /// Android の探索の入口の関所: 枠なしの払いの始点が前面のアプリ自身のダイアログの送れる一覧の外(窓の外・窓の中の部品の上)なら、払わない
+    /// (窓の外の払いは窓を閉じて裏の要素を押す・窓の中の部品の上の払いは部品の値を変える)。
     /// 判定は `ScrollStartCover.ownDialogSearchGate`(`scroll:` 無しの断り `ownDialogHint` と同じ窓の行)。名指しの容器(利用者の `scrollFrame:`)
-    /// がある探索・窓の行を引けない構成(`foregroundWindowLines` が無い)は何もしない。adb を払うのは木の幾何で窓の外と言えた回だけ
+    /// がある探索・窓の行を引けない構成(`foregroundWindowLines` が無い)は何もしない。adb を払うのは木の幾何で一覧の外と言えた回だけ
     /// `queried` = 窓の行を引いた(adb を払った)か
     func ownDialogSearchGate(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
                              viaXCUITest: Bool, hintJumps: Int, swipes: Int, queried: inout Bool) async -> ScrollSearchResult? {
@@ -177,26 +191,30 @@ extension StepExecutor {
               dialogSearchGateWindowLines != nil || foregroundWindowLines != nil else { return nil }
         let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .search, screen: snapshot.screen)
-        guard ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true),
+        guard ScrollStartCover.searchStartLeavesFloatingWindowLists(in: snapshot, at: start, vertical: vertical),
               let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID) else { return nil }
         queried = true
         // 枠の外の触れも受けるアプリ自身のダイアログの行だけ(`scroll:` 無しの断り `ownDialogHint` が名指す窓)
         let own = Self.windowLinesLandedOn(lines, point: nil).filter { $0.hasSuffix(Self.ownDialogWindowMarker) }
         let gate = ScrollStartCover.ownDialogSearchGate(in: snapshot, ownWindows: own, at: start, vertical: vertical)
         let window = StepTraceFormat.frame(snapshot.activeWindowFrame)
+        let startText = "\(StepTraceFormat.number(start.x)),\(StepTraceFormat.number(start.y))"
         switch gate {
         case .clear:
             return nil
         case .confineTo(let list):
-            trace(.floatingWindowStart, facts: ["gate": "confined", "window": window, "list": StepTraceFormat.frame(list)])
+            trace(.floatingWindowStart, facts: ["gate": "confined", "window": window, "start": startText, "list": StepTraceFormat.frame(list)])
             searchStep.scrollFrameRect = list
             return nil
         case .refuse(let windows):
-            trace(.floatingWindowStart, facts: ["gate": "refused", "window": window])
+            trace(.floatingWindowStart, facts: ["gate": "refused", "window": window, "start": startText])
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary)"
                 + (Self.ownDialogHint(windows: windows) ?? "")
-                + " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it)"
+                + (ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true)
+                    ? " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it)"
+                    : " (no scroll was sent: the swipe would start inside the dialog window but not on a list in it, so it would move the dialog's"
+                        + " own controls, such as a clock face or a picker, instead of scrolling)")
                 + FailureTextLayout.remedyLine("To scroll a list inside the dialog, name it with scrollFrame:")
             result.modalStopped = true
             return result

@@ -1916,7 +1916,7 @@ extension StepExecutor {
                     let startPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                         ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
                     noteScrimStart(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
-                    scrimStartName = recordAndroidSearchStartCover(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
+                    scrimStartName = await recordAndroidSearchStartCover(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
                 }
                 let searchPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                     ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)

@@ -127,6 +127,108 @@ final class AndroidSearchCoverWatchTests: XCTestCase {
         XCTAssertTrue(result.scrimStillOnScreen)
     }
 
+    private func dismissible(_ ref: Int, _ id: String?, _ frame: FTRect, label: String? = nil, clickable: Bool = true) -> ElementInfo {
+        var e = ElementInfo(ref: ref, type: "Clickable", identifier: id, label: label, value: nil, placeholder: nil,
+                            enabled: true, frame: frame, depth: ref)
+        e.clickable = clickable
+        e.stateActions = ["expand", "dismiss"]
+        return e
+    }
+
+    /// RN のメニューの形: 全面の暗幕の上の始点に裏の文字の縁が重なる(`coveringScrim` は外す)→ 払いで閉じたら止める。
+    /// 既定の始点: `direction` は指の向き(DSL の `scroll: .up` = 指は下)で、指が下の払いは画面の 0.3 = (200,240) から始まる
+    func testFullScreenScrimOverlappedAtTheStartIsStillRecorded() async {
+        let scrimNoID = el(1, "", screen, clickable: true)
+        var noID = scrimNoID; noID.identifier = nil
+        let edge = el(20, "txt_result", FTRect(x: 16, y: 200, width: 370, height: 41))  // 下端 241 が始点の 240 にかかる
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [edge, noID, el(21, "menu_item", FTRect(x: 16, y: 100, width: 150, height: 48), clickable: true)],
+            behind])
+        let outcome = await run(driver, target: "btn_behind")
+        assertStoppedWithoutTouching(outcome, driver)
+    }
+
+    /// Flutter の横向きのシートの形: 全面でない暗幕が `dismiss` を申告し、始点はその上 → 払いで閉じたら止める
+    func testDismissibleScrimUnderTheStartIsRecorded() async {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [dismissible(1, nil, FTRect(x: 0, y: 0, width: 400, height: 560), label: "Scrim"), el(4, "sheet_row", FTRect(x: 0, y: 600, width: 400, height: 50))],
+            behind])
+        let outcome = await run(driver, target: "btn_behind")
+        assertStoppedWithoutTouching(outcome, driver)
+    }
+
+    /// CMP の ModalBottomSheet の形: 始点が木の空白・取っ手が `dismiss` を申告・アプリ自身のダイアログの窓が前面 → 閉じたら止める
+    func testVoidStartWithOwnDialogWindowRecordsTheDismissible() async {
+        let sheet = [dismissible(2, nil, FTRect(x: 180, y: 600, width: 40, height: 40)), el(4, "sheet_row", FTRect(x: 0, y: 650, width: 400, height: 50))]
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [sheet, behind])
+        driver.advancesOnSends = true
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+        executor.foregroundWindowLines = { _ in ["Window{x com.app/Main} " + StepExecutor.ownDialogWindowMarker] }
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "down", maxSwipes: 3,
+                                                      occlusionGuard: false))
+        assertStoppedWithoutTouching(outcome, driver)
+    }
+
+    /// 反例: スナックバーの形 = 始点は空白で `dismiss` を申告する要素があるが、アプリ自身のダイアログの窓が無い → 控えない(時間で消えても探索を続ける)
+    func testVoidStartWithoutOwnDialogWindowIsNotRecorded() async {
+        let snackbar = dismissible(2, nil, FTRect(x: 0, y: 740, width: 400, height: 60), clickable: false)
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [el(10, "title", FTRect(x: 0, y: 50, width: 400, height: 40)), snackbar], behind])
+        driver.advancesOnSends = true
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+        executor.foregroundWindowLines = { _ in [] }
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "down", maxSwipes: 3,
+                                                      occlusionGuard: false))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+    }
+
+    /// 反例: `dismiss` を申告する暗幕が残ったまま(シートが開いたまま)送った先で見つけたら押す
+    func testDismissibleThatStaysKeepsTheSearchGoing() async {
+        let scrim = dismissible(1, nil, FTRect(x: 0, y: 0, width: 400, height: 560), label: "Scrim")
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [scrim, el(4, "sheet_row", FTRect(x: 0, y: 600, width: 400, height: 50))],
+            [scrim, el(8, "sheet_row_9", FTRect(x: 0, y: 600, width: 400, height: 50), clickable: true)]])
+        let outcome = await run(driver, target: "sheet_row_9")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+    }
+
+    func testDismissibleGoneMatchesTheSameElement() {
+        func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0, activeWindowFrame: screen)
+        }
+        let handle = dismissible(2, nil, FTRect(x: 180, y: 600, width: 40, height: 40))
+        let cover = AndroidSearchCover(dismissible: handle)
+        XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(cover, now: snap(behind)))
+        XCTAssertFalse(ScrollSearchVerdict.androidCoverGone(cover, now: snap([dismissible(9, nil, FTRect(x: 180, y: 100, width: 40, height: 40))])),
+                       "広がったシートの取っ手(枠は動く)= 閉じていない")
+        XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(cover, now: snap(behind + [dismissible(9, nil, FTRect(x: 0, y: 740, width: 400, height: 60), label: "Snack")])),
+                      "別の dismiss の要素(ラベルが違う)が残っても閉じた")
+        XCTAssertFalse(ScrollSearchVerdict.androidCoverGone(cover, now: snap([])), "空の木では言わない")
+        let withID = AndroidSearchCover(dismissible: dismissible(2, "sheet_handle", FTRect(x: 180, y: 600, width: 40, height: 40)))
+        XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(withID, now: snap(behind + [dismissible(9, "other", FTRect(x: 180, y: 600, width: 40, height: 40))])))
+    }
+
+    /// 始点の下の覆い(控えだけが使う緩い判定)の幾何: 送れる要素が始点に居れば控えない・キーボード表示中も控えない
+    func testCoverUnderSearchStartGeometry() {
+        let start = (x: 200.0, y: 560.0)
+        func snap(_ elements: [ElementInfo], keyboard: Bool = false) -> SnapshotResponse {
+            var s = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0, activeWindowFrame: screen)
+            if keyboard { s.keyboardShown = true; s.keyboardFrame = FTRect(x: 0, y: 600, width: 400, height: 200) }
+            return s
+        }
+        let full = el(1, "scrim", screen, clickable: true)
+        let text = el(2, "t", FTRect(x: 0, y: 540, width: 400, height: 40))
+        XCTAssertEqual(ScrollStartCover.coverUnderSearchStart(in: snap([text, full]), at: start),
+                       .scrim(frame: screen, identifier: "scrim", name: TapTargetGeometry.describe(full)))
+        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([el(3, "list", screen, scrollable: true), full]), at: start), "一覧の上")
+        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([text, full], keyboard: true), at: start))
+        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([text]), at: start), "覆いが無い")
+        XCTAssertNil(ScrollStartCover.dismissibleBehindVoidStart(in: snap([text, dismissible(4, nil, FTRect(x: 0, y: 700, width: 40, height: 40))]), at: start),
+                     "始点が空白でない")
+        XCTAssertNotNil(ScrollStartCover.dismissibleBehindVoidStart(in: snap([dismissible(4, nil, FTRect(x: 0, y: 700, width: 40, height: 40))]), at: start))
+        XCTAssertNil(ScrollStartCover.dismissibleBehindVoidStart(in: snap([el(5, "x", FTRect(x: 0, y: 700, width: 40, height: 40))]), at: start), "dismiss が無い")
+    }
+
     func testCoverIsRecordedOnlyOnAndroid() {
         let tree = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: dialog, truncatedCount: 0, activeWindowFrame: dialogWindow)
         XCTAssertEqual(ScrollSearchVerdict.androidCoverAtSearchStart(isAndroid: true, path: nil, hasScrollFrame: false, in: tree,

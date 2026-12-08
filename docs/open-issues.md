@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 49 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-612・OI-613・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-639・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 47 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-580・OI-582・OI-583・OI-584・OI-591・OI-592・OI-596・OI-597・OI-600・OI-602・OI-603・OI-609・OI-610・OI-615・OI-617・OI-618・OI-620・OI-622・OI-624・OI-626・OI-628・OI-631・OI-633・OI-638・OI-639・OI-640・OI-641・OI-643・OI-644・OI-646・OI-647・OI-648・OI-649・OI-655・OI-658・OI-660・OI-661・OI-662・OI-663 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663 |
@@ -240,7 +240,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 直し方: 原因を測る(払いごとの始点と前後の木を trace に残して取る)。Android の覆いの見張り(払いの後に覆いが閉じたら止める = `ScrollSearchVerdict.androidCoverAtSearchStart`)は浮いた窓と全面の暗幕だけを控えるので、暗幕が全面でないこの形には効かない
 - 追記(2026-12-08・探索 r1 amax F2): 再発 + 新しい材料 — M1Max の Pixel 10 Pro(Android 17)-02・E2EX-CMP のボトムシート・縦・シートを開いたまま `tap("#btn_open_sheet", scroll: .down, maxSwipes: 3)` が 38 秒かけて failed(1/1)。trace(run fef1d26e の Amax8_X覆い.S0020): 払い3回はシートの中の一覧を送り(r1〜r3 とも top=txt_sheet_title)、続く `[reverse-sweep-drag] drag 640,1980>640,2412` ×10 のうち9回目の後の読みが `read back9 top=none ids -10 +4`(シートが閉じた)、その後さらに10回目を裏の画面へ撃って `back10 ids -0 +0`、終わりは `reason=max-swipes reverseSweepDrags=10`。失敗文は「… found nothing back to where the search started, so the screen is left at the swept-back position …」+「Raise maxSwipes (now 3) …」「… search with scroll: .up」で閉じたことを言わない
   - 材料: 「どの払いが閉じたかは未観測」に対して、**閉じたのは本番の払いでなく戻しの払い(reverse-sweep-drag)の9回目**(trace の back9)。閉じた後も10回目を撃った。DR-277 の止めが戻しの払いの読みに掛かっていない仕組みの側はコードを読んでいないので推測
-  - 関係: 同じ画面の `scroll: .up` で裏を押して ✅ になる形は OI-612
+  - 関係: 同じ画面の `scroll: .up` で裏を押して ✅ になる形は 12/08 に直した(再生ケース oi612)(探索の始めに取っ手の `dismiss` の申告とアプリ自身のダイアログの窓で覆いを控える)。`.down` の始点はシートの中の一覧の上なので控えない = この項目は残る
 
 ### OI-583 実機 iPhone SE3(xcuitest モード)の CMP で、ダイアログを開いたまま `tap(scroll: .down)` が探索の払いでダイアログを閉じ、裏のタブを押して注記なしの ✅
 - 状態: 再現済み
@@ -381,7 +381,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 材料不足 — 出力の観測のみ。払いが 2 回 / 周ごとに注記を足している筋書きは推測(aultra: 2026-12-05 のブリッジ 163 の `stateActions` の注記の近辺。直しとの関係は不明)
 - 直し方: 原因を測る — 注記を足している箇所(`stateActions` の注記・`exist` の経路の `under the soft keyboard`)を読み、注記は 1 回だけにする。覆いで断ったときは逆向きの案内を出さない
 - 追記(2026-12-08・探索 r1 aultra F1・r1 alocal F5・r1 amax・r2 imax F2・r2 ilocal F2): 同型 — 前面のダイアログ・キーボードの裏の対象に、従えない向き・容器の案内を出す形
-  - r1 aultra F1(M1Ultra -01・-02・E2EX-Android の日付ピッカー・時刻ピッカー・全画面ダイアログ・縦の BottomSheetDialog、E2EX-CMP の日付ピッカー、E2EX-Flutter のシート・各 1/1 = 計 3 形 3/3 + 追加): 開いたままの `tap(…, scroll: .down)` / `exist(…)` が、払いをダイアログ・シートの中へ撃った末に `element not found after 2 scroll(s) (nothing moved at all …)` / `Raising maxSwipes will not help; the opposite direction was not searched — … search with scroll: .up.`(シートの形は `Raise maxSwipes (now 2)` / `… withScrollDown(scrollFrame: "#recycler_sheet_rows")`)。⚠️ の行に `Another window is in front of the app: … (the app's own dialog window)` は出るが失敗文に前面の窓の事実が無い(Flutter は窓の行も無い)。trace は `[swipe] swipe-up bridge-default main` × 2・`contentEverMoved=false`・gate の行なし。AlertDialog・PopupMenu・長押しメニューは `floating-window-start gate=refused` で「no scroll was sent」。原因は推測(始点がダイアログの中身の上にあるので関所 `ScrollStartCover.startsOutsideFloatingWindow` / `ownDialogSearchGate` が通した筋書き)。同じ根で時刻ピッカーの値を変える形は OI-613
+  - r1 aultra F1(M1Ultra -01・-02・E2EX-Android の日付ピッカー・時刻ピッカー・全画面ダイアログ・縦の BottomSheetDialog、E2EX-CMP の日付ピッカー、E2EX-Flutter のシート・各 1/1 = 計 3 形 3/3 + 追加): 開いたままの `tap(…, scroll: .down)` / `exist(…)` が、払いをダイアログ・シートの中へ撃った末に `element not found after 2 scroll(s) (nothing moved at all …)` / `Raising maxSwipes will not help; the opposite direction was not searched — … search with scroll: .up.`(シートの形は `Raise maxSwipes (now 2)` / `… withScrollDown(scrollFrame: "#recycler_sheet_rows")`)。⚠️ の行に `Another window is in front of the app: … (the app's own dialog window)` は出るが失敗文に前面の窓の事実が無い(Flutter は窓の行も無い)。trace は `[swipe] swipe-up bridge-default main` × 2・`contentEverMoved=false`・gate の行なし。AlertDialog・PopupMenu・長押しメニューは `floating-window-start gate=refused` で「no scroll was sent」。原因は推測(始点がダイアログの中身の上にあるので関所 `ScrollStartCover.startsOutsideFloatingWindow` / `ownDialogSearchGate` が通した筋書き)。同じ根で時刻ピッカーの値を変える形は 12/08 に直した(再生ケース oi613)(関所 `ownDialogSearchGate` が窓の中でも一覧の上でない始点を断る = 浮いた窓の時刻・日付ピッカーはこの形も「no scroll was sent」で断るようになった)
   - r1 alocal F5(手元 -01・E2E-RN のダイアログ画面・縦横 2/2): `tap("#btn_show_dialog")` → `tap("#btn_maybe_dialog", scroll: .down)` ❌ `… (nothing moved at all …)` / `Raising maxSwipes will not help; the opposite direction was not searched — … search with scroll: .up.`。ダイアログは ⚠️ 行 `Another window is in front of the app: … [frame 0,0 1280x2856] (the app's own dialog window)` だけ。対照の E2EX-Android の PopupWindow は `If the target is behind it, close the dialog first`。原因は材料不足(窓の申告が全画面のとき関所が断らずに払いに進んだところまで観測)
   - r1 amax(対象外の記録): RN / Flutter のダイアログを開いたまま `tap(scroll:)` が「nothing moved … search with scroll: .up/.down」と逆向きを案内
   - r2 imax F2(M1Max -02・E2EX-CMP の入力の種類・横向き・4/4): `type("#field_number", "12")` の後の `type("#field_password", "pw", scroll: .down)` ❌ 1行目 `element not found after 3 scroll(s) (the scroll area reached its end …): id=field_password [search: … round 1: (78,320 718x62) … under the soft keyboard; round 2: … under the soft keyboard …]` / `Raising maxSwipes will not help.` / `If the element is on that side, search with scroll: .up` / `… add waitSeconds: …` = 探索は対象を見つけて「キーボードの下」と記録しているのに見出しは not found・対処は向きと読み込み。検索バーの `tap("#suggestion_apricot", scroll: .down)`(1/1)も見出しは not found・対処に .up が混ざる。原因は材料不足(組み立ての箇所は未読)
@@ -401,38 +401,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 観測: DSL 1/1: `exist("#tab_home", waitSeconds: 2)` → 「element not found: id=tab_home (timeout 2s) (the soft keyboard is up at (0,77 2220x1003) and the window has shrunk to fit above it, so elements that sat below the keyboard are gone from the tree, not just covered. Close it first (hideKeyboard()) or scroll inside the container, then retry.)」。MCP 4/4(`ft_tap`「The soft keyboard is up — on Android, what sits below it leaves the tree」・`ft_snapshot`「the window has shrunk to fit above it …」)。対照: Pixel 4a(Android 13)の同じ画面・同じ手では DSL の `exist` / `select` / `notExist` と MCP がどれも「a full-screen soft keyboard (such as the landscape extract view) … hides the app's whole window … close it first (hideKeyboard())」と言う。3a の RN(`mInFullscreenMode=true`)は木が 0 要素で `ft_snapshot` が「a full-screen keyboard … hides the app's window」と正しく言う(1/1)= ステータスバーの背景の節が残る View の形だけで外れる
 - 原因の観測: 観測済み(木): 3a の全画面のキーボードの下の木は空ではなく `other id=statusBarBackground (0,0 2220x77)` の 1 要素が残る(`ft_snapshot`)。キーボードの枠は (0,77 2220x1003) = ステータスバーの下を全部覆う。4a は木が 0 要素(「the element list is empty」)。全画面の判定が「木が空」を条件にしているかはコードを読んでいない = 推測(7069b8bbf のコメント「全画面のキーボードで木が空なら、窓ごと隠れていると言う」)。7069b8bbf の全画面のキーボードの直しの取りこぼし
 - 直し方: 原因を測る — 全画面の判定の条件(木が空か)を読み、ステータスバーの背景のような窓の外枠の要素だけが残る木も同じ扱いにする。直しは固定コーパスの全数で前後の発火を見る
-
-### OI-612 Android(Emulator)で、縦の CMP の ModalBottomSheet・RN のメニュー・横の Flutter のシートを開いたまま裏を `scroll: .up` で探すと、探索の始めに覆いを控えず、払いが覆いを閉じた後に裏を押す・在ると言って ✅(DR-277 の止めが効かない)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 要注意 — 裏のボタンが押されて別の画面・別の覆いが開く(後続の検証で赤になった回がある)。先に覆いを閉じれば避けられる
-- 優先度: 高 — 普通の書き方で黙って裏を押す(誤った緑)。同じ画面の `scroll: .down` は止まる・横は止まる、と形で割れる
-- 費用: 重 — 見込み・不確か: なぜ控えなかったか(払いの始点・始点の下の要素)が記録に無い
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r1 amax F1・F3・F5・F8
-- 観測: いずれも M1Max の Pixel 10 Pro(Android 17)-01〜-03
-  - F1(E2EX-CMP のボトムシート・縦・4/4): シートを開いて `exist("#txt_sheet_title")` ✅ → `tap("#btn_open_sheet", scroll: .up, maxSwipes: 3)` が passed・注記なし。trace(run fef1d26e の Amax8_X覆い.S0010)`read r0 top=txt_sheet_title@1620` → `[swipe] swipe-down bridge-default main 980ms` → `read r1 top=btn_back@180 ids -10 +4` → `reason=found swipes=1`。次の `select("#txt_sheet_result")` が「Another window is in front of the app … (the app's own dialog window)」= 押した裏のボタンがシートを開き直した。同じ形の「ダイアログ」画面のアクションシート(1/1)も `tap("#btn_alert", scroll: .up)` が passed・裏のアラートが開いた
-  - F3(E2EX-Flutter の showModalBottomSheet・横・4/4): `tap("#btn_open_sheet", scroll: .up, maxSwipes: 3)` が passed。trace `read r1 top=btn_back@156 ids -8 +4` → found。実行ログは「⚠️ the swipe started on clickable "Scrim", which reports it can dismiss …」の警告だけ。撮った木の Scrim は `(0,0 2856x384)`(全面でない)
-  - F5(E2EX-CMP のシート・縦・検証の側・各 1/1・run 2fabd9c3): ①`exist("#btn_open_sheet", scroll: .up, maxSwipes: 3)` が passed・note なし(r1 で ids -10 +4 の後 found)、直後の `exist("#txt_sheet_title")` は not found ②`notExist("#row_sheet_29", scroll: .up, maxSwipes: 2)` が passed。r1 でシートが閉じた後に 2 本目を裏へ撃ち、注記は「absence was verified only over the part that was swiped … raise maxSwipes …」でシートが閉じたことを言わない
-  - F8(E2EX-RN のメニュー「Close menu」・縦横・5/5): `tap("#field_fruit", scroll: .up, maxSwipes: 3)` が passed・注記なし。trace `read r1 … ids -8 +0 text=1` → found。次の `textIs("#txt_menu_result", "menu=none")` が `actual "menu=dismissed"`
-  - 対照: 同じ run の CMP の横(S0030)・RN の `scroll: .down`(run fce1e088 S0040)は「a full-screen touchable … was in front when the search began, and after 1 scroll(s) it was gone, so the search stopped」で止まる。止まった回の trace には stage `modal-watch`(`androidCover: scrim 0,0 2856x1280 at=search-read`)がある
-  - 同型(r1 phys F1 の一部): Pixel 3a の CMP 縦は暗幕が `(0,1343 1080x877)` の下半分だけで控えず裏を押す(12/08 に直した。全面と数える条件を緩めた `ScrollStartCover.coversScreen`)
-- 原因の観測: 観測済み(控えが無かったこと)+ 推測(なぜ) — 4 形とも trace に stage `modal-watch` が無い = 探索の始めに覆いを控えていない。`ScrollSearchVerdict.androidCoverAtSearchStart`(Sources/FTCore/ScrollSearchVerdict.swift:28)は浮いた窓か「払いの始点の下の全面の押せる幕」しか控えない(r1 phys F1 でコードを観測)。F3 は Scrim が全面でない(木で観測)。F1・F8 は「半分開きのシートの縁が画面中央にあり、始点が暗幕でなくシートの中身の上だった」筋書き(推測)= 払いの始点の座標と始点の下の要素は記録に無い。OI-582(同じ CMP のシートの `.down` で赤・暗幕が全面でない (0,1488 1280x1368))と根は同じと見られる
-- 直し方: 原因を測る — 払いごとの始点と始点の下の要素を trace に残し、4 形で控えが立たない条件を分ける。直すなら「探索の始めの木の前面の覆い(全面でない暗幕・シートの中身)」を控えに入れる形を、固定コーパスの全数で前後の発火を見てから決める。検証(exist / notExist)の側も止める対象にする
-
-### OI-613 CMP・Flutter の Android の時刻ピッカー(縦)を開いたまま裏を `scroll:` で探すと、探索の払いが時計の文字盤を回して選択中の時刻を 00:00 に変え、`notExist` は注記つきの ✅(値を変えたことを言わない)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定
-- 運用: 要注意 — 後で OK を押すと別の時刻が確定する。ピッカーを開いたまま `scroll:` を撃たない書き方で避けられる
-- 優先度: 高 — 探索がアプリの状態を黙って変え、そのステップは緑
-- 費用: 重 — 見込み・不確か: 払う前の関所が断らなかった理由が未観測(払いの座標も取っていない)
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r1 aultra F5
-- 観測: M1Ultra の Pixel 10 Pro(Android 17)・E2EX-CMP の「時刻ピッカー」(CMP 3/3 = -01〜-03 各1回): `launchApp()` → `tap("#nav_time", scroll: .down)` → `tap("#btn_open_time")` → `notExist("#btn_open_time", scroll: .down, maxSwipes: 2)` ✅(注記 `absence-behind-modal` と「払った範囲だけで確かめた」)→ `tap("#btn_time_ok")` → `textIs("time=09:30")` が `actual "time=00:00"`。対照(notExist を挟まない R000)は 09:30 で ✅(3/3)。trace は `[swipe] swipe-up bridge-default main` × 2・`contentEverMoved=false`。同じ画面の `tap("#btn_open_time", scroll: .down)`(Q020・1/1)の失敗時のスクリーンショットはダイアログが `00 : 00`・分の文字盤へ切り替わった状態。Flutter(showTimePicker・2/2)も同じ。RN(ネイティブの TimePickerDialog)・Flutter と CMP の横向き・View の MaterialTimePicker・CMP / Flutter の日付ピッカーは値が変わらない
-- 原因の観測: 症状(値が 00:00 に変わった)と払いの事実(trace の swipe 2 本・⚠️ の窓 `[frame 184,547 912x1846]`)、払いの後のスクリーンショットは観測済み。払いの座標は取っていない。断らなかった理由(払う前の関所 `ownDialogSearchGate` / `ScrollStartCover` が中身の上の始点を「ダイアログの中を払う」として通した)は推測(OI-609 への追記の aultra F1 と同じ筋書き)
-- 直し方: 原因を測る — 払いの始点と、関所(`ownDialogSearchGate`)が通した判断の入力を trace に残す。直すなら、前面のアプリ自身のダイアログの中に送れる一覧が無いときは払わずに断る(AlertDialog・PopupMenu の「no scroll was sent」と同じ)
 
 ### OI-615 節の外(scene の本体の直下)で失敗したステップが、実行ログでは直前の節(前の scene の expectation・condition・action)の見出しの下に同じ字下げで並び、その節の失敗に見える。レポートには中身の無い「## scene 0」が出て、記録が合格の scene を ❌ と出す形もある
 - 状態: 再現済み

@@ -214,11 +214,33 @@ final class OwnDialogSearchGateTests: XCTestCase {
                        .refuse(windows: [line()]))
     }
 
+    /// 時刻ピッカーの形: 始点が窓の中の文字盤の部品の上で、窓の中に一覧が無い → 払わずに断る(払いが文字盤を回して時刻を変えた)。
+    /// 窓・部品の枠は E2EX-CMP の縦の時刻ピッカーの実測(窓 184,547 912x1846・「6 時間」568,1928 144x96・始点 640,1999)
+    func testStartOnAControlInsideTheDialogRefuses() {
+        let picker = FTRect(x: 184, y: 547, width: 912, height: 1846)
+        func pickerSnap(_ elements: [ElementInfo], keyboard: Bool = false) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0, keyboardShown: keyboard, activeWindowFrame: picker)
+        }
+        let controls = [el(1, FTRect(x: 256, y: 619, width: 360, height: 106)), el(2, FTRect(x: 568, y: 1928, width: 144, height: 96)),
+                        el(3, FTRect(x: 822, y: 2177, width: 202, height: 144))]
+        let s = pickerSnap(controls)
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .refuse(windows: [line()]))
+        // 窓の中に一覧が1つあれば、始点が一覧の外の部品の上でもその一覧へ固定する
+        let list = FTRect(x: 256, y: 760, width: 768, height: 800)
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: pickerSnap(controls + [el(4, list, scrollable: true)]), ownWindows: own([line()]),
+                                                            at: start, vertical: true), .confineTo(list))
+        // キーボード表示中は窓の中の判定を掛けない(実際の払いは別の帯へ移る)
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: pickerSnap(controls, keyboard: true), ownWindows: own([line()]), at: start, vertical: true), .clear)
+    }
+
     func testClearWhenNoModalOwnDialogOrStartInsideTheWindow() {
         let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391))])
         XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([]), at: start, vertical: true), .clear, "窓の行が無い")
         XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line(notTouchModal: true)]), at: start, vertical: true), .clear, "触れを受けない窓")
-        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: (x: 640, y: 1400), vertical: true), .clear, "始点が窓の中")
+        let list = FTRect(x: 80, y: 1300, width: 1120, height: 300)
+        let withList = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391)), el(2, list, scrollable: true)])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: withList, ownWindows: own([line()]), at: (x: 640, y: 1400), vertical: true), .clear,
+                       "始点が窓の中の一覧の上")
         XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own(["com.other (overlay)"]), at: start, vertical: true), .clear, "自分の窓でない行")
     }
 }
