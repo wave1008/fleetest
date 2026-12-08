@@ -115,6 +115,15 @@ final class DSLErrorRecordingTests: XCTestCase {
                        "中断による飛ばしを「セレクタが古い」と提案しない")
     }
 
+    /// 本体の中で中断した repeatWhileCanSelect は、失敗の後に passed の締めの行(「→ N time(s)」)を出さない(doUntilTrue と同じ)
+    func testRepeatWhileCanSelectAbortedInsideItsBodyEmitsNoClosingRecord() {
+        let (sink, _, core) = run(dryRun: true) { core in
+            repeatWhileCanSelect("#dialog", maxLoopCount: 3) { core.scenarioAborted = true }
+        }
+        XCTAssertTrue(core.scenarioAborted)
+        XCTAssertNil(sink.steps.first { $0.command == "repeatWhileCanSelect" }, "締めの行が出ている: \(sink.steps.map { $0.description ?? "" })")
+    }
+
     // MARK: - thisIs(nil)
 
     func testThisIsNilDoesNotMatchStringNil() {

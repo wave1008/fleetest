@@ -1177,6 +1177,8 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
         guard outcome.found else { break }
         iterations += 1
         core.runGroup("\(label) #\(iterations)", file: "\(file)", line: Int(line), closesInside: false, body)
+        // 本体の失敗で中断したら締めの行を出さない(失敗の後に passed の「→ N time(s)」が並ぶ。doUntilTrue と同じ)
+        if core.scenarioAborted { return }
         // dry-run は canSelect が常に true を返すため、1 周だけ回してステップ列挙に留める
         if core.isDryRun { break }
     }
