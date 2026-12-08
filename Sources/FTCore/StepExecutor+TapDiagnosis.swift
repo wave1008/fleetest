@@ -215,8 +215,20 @@ extension StepExecutor {
         guard case .overlayCovering(let over)? = TapTargetGeometry.advisoryKindResult(
             for: element, in: snapshot.elements, screen: snapshot.screen, naming: occluderNaming(for: snapshot.elements)).kind else { return false }
         return TapTargetGeometry.touchClearsCovers(
-            await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY, refs: [element.ref, over.ref]),
+            await touchLandsReusingThisStep(x: element.frame.centerX, y: element.frame.centerY, refs: [element.ref, over.ref], in: snapshot.elements, reuse: true),
             target: element.ref, covers: [over.ref])
+    }
+
+    /// `/touchlands` を聞いて控える。`reuse` のときだけ、同じステップで同じ点・同じ ref の集合・その ref の枠で聞いた答えを返す
+    /// (撃つ前の確かめ `coveredTouchPlan` と、その直後の名指しの抑止 `centreCoverPassesTouch` が同じ往復を2回撃っていた)。
+    /// 撃つ前の確かめは `reuse: false` = 待ちの再試行のたびに聞き直す(覆いは枠を変えずにタッチの通し方を変えうる)。
+    /// ref の集合は一致だけ使う(上位集合の答えは他の ref の unresolved で「分からない」に畳まれうる)
+    func touchLandsReusingThisStep(x: Double, y: Double, refs: [Int], in elements: [ElementInfo], reuse: Bool) async -> TouchLandsResponse? {
+        let key = TouchLandsAsked.key(x: x, y: y, refs: refs, in: elements)
+        if reuse, let asked = touchLandsAskedThisStep, asked.key == key { return asked.answer }
+        let answer = await driver.touchLands(x: x, y: y, refs: refs)
+        touchLandsAskedThisStep = TouchLandsAsked(key: key, answer: answer)
+        return answer
     }
 
     /// `coveringHint` を実行機の OS・アプリの答えで呼び、名指しを抑えたら注記を残す。失敗の木 = ブリッジの直近の木とは限らないので
@@ -386,5 +398,20 @@ extension StepExecutor {
         }
         guard let label = target.label, !label.isEmpty else { return nil }
         return elements.first { $0.type == target.type && $0.label == label }
+    }
+}
+
+/// ステップの中で聞いた `/touchlands` の控え(`StepExecutor.touchLandsReusingThisStep`)。
+/// 鍵に ref の枠を含める = 間に木を撮り直して番号が別の要素を指すようになったら一致しない
+struct TouchLandsAsked {
+    struct Key: Equatable {
+        let x: Double, y: Double, refs: [Int], frames: [FTRect?]
+    }
+    let key: Key
+    let answer: TouchLandsResponse?
+
+    static func key(x: Double, y: Double, refs: [Int], in elements: [ElementInfo]) -> Key {
+        let sorted = Array(Set(refs)).sorted()
+        return Key(x: x, y: y, refs: sorted, frames: sorted.map { ref in elements.first { $0.ref == ref }?.frame })
     }
 }

@@ -733,8 +733,8 @@ public final class StepExecutor {
         return AppUIFrameworkQuery.hostsOwnTouches(element, app: uiFramework, renderer: renderer) == true
     }
 
-    /// このステップで `emptyDragRenderer` が聞いた答え(対象の素性 → 聞いた ref と答え)。execute の入口で空に戻す
-    var rendererAsksThisStep: [String: (ref: Int, answer: String?)] = [:]
+    /// このステップで `emptyDragRenderer` が聞いた答え(対象の素性 → 聞いた ref と答え)と、撃つ前に聞いた `/touchlands`(`TouchLandsAsked`)。execute の入口で空に戻す
+    var rendererAsksThisStep: [String: (ref: Int, answer: String?)] = [:], touchLandsAskedThisStep: TouchLandsAsked?
 
     /// 空打ちの判断の前に、**アプリが不明の iOS で主のドライバが XCUITest のときだけ**要素の描画の出どころを聞く
     /// (`AppDriver.elementRenderer`。要素の公開クラスは UIKit の自前の要素 = 地図のピン・キーボードのキーを自前描画と取り違える)。
@@ -905,7 +905,7 @@ public final class StepExecutor {
         noteCodesThisStep = []
         scrollFrameViaXCUITestTreeThisStep = nil
         liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
-        rendererAsksThisStep = [:]
+        rendererAsksThisStep = [:]; touchLandsAskedThisStep = nil
         absenceReadWhileStoppedThisStep = nil
         firstFrameBlankObserved = false
         failureKindThisStep = nil

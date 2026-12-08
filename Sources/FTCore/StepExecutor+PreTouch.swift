@@ -457,8 +457,8 @@ extension StepExecutor {
                     // (中心は覆いに届くのが当然 = 点で届く先は `hitPointPartPlan` が確かめる)
                     if let plan = await hitPointPartPlan(element, in: snapshot, step: step, known: detail) { return plan }
                     // true も誤ることがある(SwiftUI の半分のシートの裏の行)。対象に届かず覆いに届くと言い切れたときだけ断る(自前描画・xcuitest モードは素通り)
-                    let lands = await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
-                                                        refs: [element.ref] + covers.map(\.ref))
+                    let lands = await touchLandsReusingThisStep(x: element.frame.centerX, y: element.frame.centerY,
+                                                                refs: [element.ref] + covers.map(\.ref), in: snapshot.elements, reuse: false)
                     askedLands = true; priorLands = lands
                     if let landed = TapTargetGeometry.touchLandsOnCoverInstead(lands, target: element.ref, covers: covers) {
                         let name = TapTargetGeometry.describe(landed)
@@ -468,8 +468,8 @@ extension StepExecutor {
                     }
                 }
                 if hit == .hittable(false) {
-                    let lands = await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
-                                                        refs: [element.ref] + covers.map(\.ref))
+                    let lands = await touchLandsReusingThisStep(x: element.frame.centerX, y: element.frame.centerY,
+                                                                refs: [element.ref] + covers.map(\.ref), in: snapshot.elements, reuse: false)
                     askedLands = true; priorLands = lands
                     guard TapTargetGeometry.touchClearsCovers(lands, target: element.ref, covers: covers.map(\.ref)) else {
                         let name = TapTargetGeometry.describe(cover)

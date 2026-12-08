@@ -19,7 +19,7 @@ final class InAppRefusedWhileInBackgroundTests: XCTestCase {
             .filter { !$0.isEmpty })
         let expected: Set<String> = [
             "/snapshot", "/tap", "/type", "/clear", "/pressEnter", "/hidekeyboard", "/swipe", "/doubletap", "/pinch",
-            "/drag", "/press", "/sliderStep",
+            "/drag", "/press", "/sliderStep", "/backgesture",
         ]
         XCTAssertEqual(listed, expected)
     }
