@@ -176,3 +176,26 @@ test('先に用意するコマンド: 手元の api start-all-devices を組ご�
   assert.equal(new Set(jobs.map((j) => j.join(':'))).size, jobs.length)
   assert.ok(jobs.length >= 1)
 })
+
+test('段1の dispatch.lock を外し直しても外せない機械は段1の失敗に数える(段2へ回すとその機械の run が全部断られる = OI-728)', () => {
+  // ロック・ビルドの外部の実体だけ差し替え、prebuild_all の判断を通す。release の返り値の列を順に返す
+  const run = (releases, buildCode = 0) => py(`(lambda calls: (
+      setattr(m, "print", lambda *a, **k: None),
+      setattr(m, "machine_lock", lambda machine, host: None),
+      setattr(m, "run_logged", lambda cmd, log, env: ${buildCode}),
+      setattr(m, "release_machine_lock", lambda machine, host: calls.append(machine) or json.loads(${JSON.stringify(JSON.stringify(releases))})[len(calls) - 1]),
+      [m.prebuild_all([("M1Max", "h2")], ["e2e"], [], "/tmp", {}), len(calls)])[-1])([])`)
+  const [stuck, stuckCalls] = run(['ssh timed out', 'ssh timed out'])
+  assert.match(stuck.M1Max ?? '', /dispatch\.lock を外せません\(ssh timed out\)/)
+  assert.match(stuck.M1Max, /fleetest remote unlock --runner M1Max/)
+  assert.equal(stuckCalls, 2)
+  const [retried, retriedCalls] = run(['ssh timed out', null])
+  assert.deepEqual(retried, {})
+  assert.equal(retriedCalls, 2)
+  const [clean, cleanCalls] = run([null])
+  assert.deepEqual(clean, {})
+  assert.equal(cleanCalls, 1)
+  // ビルドの失敗の理由を消さずに足す(どちらも直さないと回し直せない)
+  const [both] = run(['ssh timed out', 'ssh timed out'], 1)
+  assert.match(both.M1Max ?? '', /SUT のビルドに失敗しました.*dispatch\.lock を外せません/)
+})

@@ -424,6 +424,19 @@ def machine_lock(machine, host):
     return f"dispatch.lock を取れません({text[-1] if text else f'exit {out.returncode}'})"
 
 
+def release_machine_lock(machine, host):
+    """段1で握った dispatch.lock を外す。None = 外れた / それ以外 = 外せなかった理由(出力の末尾)"""
+    try:
+        out = subprocess.run(lock_args(machine, host) + ["--release"], cwd=ROOT, capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL)
+    except OSError as e:
+        # 投げるとスレッドだけ死に、その機械が失敗に数えられない(prebuild_suite と同じ)
+        return f"fleetest remote lock を起こせません: {e}"
+    if out.returncode == 0 and out.stdout.strip().startswith("released"):
+        return None
+    return (out.stdout + out.stderr).strip()[-200:] or f"exit {out.returncode}"
+
+
 def prebuild_all(fleet, suites, suts, run_dir, env):
     """全マシンで SUT の鮮度確認とビルド(マシン間もマシンの中のスイートも並列)。失敗したマシンの名前を返す。
     スイートの SUT は別のフォルダで成果物もその中。機械で共有するもの(クラッシュダイアログ = 保持者を数える・Flutter の SDK・
@@ -450,11 +463,14 @@ def prebuild_all(fleet, suites, suts, run_dir, env):
         try:
             prebuild_machine(machine, host)
         finally:
-            # 外し損ねると段2の自分の run がその機械で断られる(持ち主 = この生きているプロセス = 回収されない)ので黙らない
-            out = subprocess.run(lock_args(machine, host) + ["--release"], cwd=ROOT, capture_output=True, text=True,
-                                 stdin=subprocess.DEVNULL)
-            if out.returncode != 0 or not out.stdout.strip().startswith("released"):
-                print(f"   ⚠️ {machine}: 段1の dispatch.lock を外せませんでした({(out.stdout + out.stderr).strip()[-200:]})")
+            # 外し損ねると段2の自分の run がその機械で全部断られる(持ち主 = この生きているプロセス = 回収されない)ので、
+            # 1回だけ外し直し、それでも外れなければ段1の失敗に数えて段2へ進まない(OI-728。再起動直後の機械で ssh が切れた)
+            # 1回目が外したのに答えを失った形は2回目が「not held」で外せない側に倒れる(止まるだけ。unlock は空振りで済む)
+            why = release_machine_lock(machine, host) and release_machine_lock(machine, host)
+            if why:
+                note = (f"段1の dispatch.lock を外せません({why})。外れたのを確かめてから回し直してください"
+                        f"(`fleetest remote unlock --runner {'local' if host is None else machine}`)")
+                failed[machine] = f"{failed[machine]}。{note}" if machine in failed else note
 
     def prebuild_machine(machine, host):
         codes = {}
@@ -597,7 +613,7 @@ def run_stages_after_prebuild(opts, fleet, targets, suts, suites, witness, run_d
             # 欠けたマシンを外して回す口は fleetest run に無い(設定タブでマシンを無効にすれば外れる)
             for machine, why in failed.items():
                 print(f"   ❌ {machine}: {why}")
-            print("❌ SUT をそろえられないマシンがあるので回しません(直すか、設定タブでそのマシンを無効にしてください)")
+            print("❌ 段1で落ちたマシンがあるので回しません(直すか、設定タブでそのマシンを無効にしてください)")
             record_machine_states(fleet, run_dir, "end")
             return 1
 

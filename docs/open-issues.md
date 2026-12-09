@@ -29,7 +29,7 @@
 
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
-| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 1 | OI-728 |
+| 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 58 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726・OI-727 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
@@ -40,23 +40,6 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-
-### OI-728 `Scripts/regress.py` が段1の dispatch.lock を外し損ねた機械をそのまま段2へ回し、その機械の受け持ちが全部「another dispatch is already running」で赤になる
-- 状態: 再現済み
-- 確認: 2026-12-09 の作業ツリー(DR-299 の未コミット分)・観測は1回
-- 属性: 着手可
-- 運用: 回避可 — 機械の再起動の直後に回帰を始めない(開始の行 `start <機械>: 起動 0.1h` で分かる)。起きたら `fleetest remote unlock --runner <機械>` で外して回し直す
-- 優先度: 低 — 赤になる側(誤った緑ではない)・回帰のスクリプトだけ
-- 費用: 軽 — 見込み: 外し損ねを `prebuild` の失敗(`failed[machine]`)として数え、段1で落ちた機械と同じ扱いにする
-
-出典: 2026-12-09 17:50 の回帰(`.fleetest/regress/20261209-175035`)
-- 観測: 回帰の開始の約5分前に全機が再起動していた。M1Max は開始時の負荷が 260 で、段1の終わりの `fleetest remote lock M1Max --holder-pid <pid> --release` が
-  ssh の「Connection timed out during banner exchange」で失敗し、`⚠️ M1Max: 段1の dispatch.lock を外せませんでした` の1行だけ出して段2へ進んだ。
-  段2では M1Max へ回した全対象が `Error: remote setup failed: another dispatch is already running on this remote host (started by … pid <regress.py の pid>)` で断られ、
-  24 対象中 23 が赤(どの対象も `M1Max(0)`)。M1Max だけにいるデバイスが要るシナリオは「not run: the devices that had not tried it dropped out」になった
-- 原因の観測: `Scripts/regress.py` の `prebuild` の `finally` は外し損ねを警告するだけで `failed` に入れない(コメントに「外し損ねると段2の自分の run がその機械で断られる」とある)。
-  ロックの持ち主は生きている regress.py なので段2の run が回収もしない
-- 直し方: 外し損ねたら一度だけ外し直し、それでも外れなければ `failed[machine]` に理由を入れて段1で落ちた機械と同じ扱い(段2でその機械を使わない・最後の報告で名指す)にする
 
 ## 要測定
 
