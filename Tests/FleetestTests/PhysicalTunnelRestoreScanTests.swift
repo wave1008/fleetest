@@ -70,14 +70,20 @@ final class PhysicalTunnelRestoreScanTests: XCTestCase {
     }
 
     /// OCR の生死は CLI の doctor と MCP の ft_doctor の両方が実呼び出しで確かめる(片方だけだと、
-    /// 同じ機械で一方は「使える」とだけ言う)。判定は OCRReaderCheck の1箇所(中で RegionText.readerIsAlive を実際に呼ぶ)
+    /// 同じ機械で一方は「使える」とだけ言う)。判定は OCRReaderCheck の1箇所(中で RegionText.readerFailure を実際に呼ぶ)。
+    /// 撃つ前に host-metrics の確かめと同じロックを待って取る(外すと別のクローンの host-metrics と重なって ❌)
     func testBothDoctorsProbeOCR() throws {
         for path in ["Sources/fleetest/DoctorCommand.swift", "Sources/fleetest-mcp/MCPServer+SessionTools.swift"] {
-            XCTAssertNotNil(try source(path).range(of: "OCRReaderCheck.run()"),
-                            "\(path) does not probe OCR through OCRReaderCheck.run()")
+            XCTAssertNotNil(try source(path).range(of: "OCRReaderCheck.run("),
+                            "\(path) does not probe OCR through OCRReaderCheck.run(")
         }
-        XCTAssertNotNil(try source("Sources/FTCore/OCRReaderCheck.swift").range(of: "RegionText.readerIsAlive()"),
-                        "OCRReaderCheck does not probe OCR with RegionText.readerIsAlive()")
+        let check = try source("Sources/FTCore/OCRReaderCheck.swift")
+        XCTAssertNotNil(check.range(of: "RegionText.readerFailure()"),
+                        "OCRReaderCheck does not probe OCR with RegionText.readerFailure()")
+        let lock = try XCTUnwrap(check.range(of: "VisionLiveness.awaitProbeLock(.ocr"),
+                                 "OCRReaderCheck probes OCR without taking the host-metrics probe lock")
+        let read = try XCTUnwrap(check.range(of: "RegionText.readerFailure()"))
+        XCTAssertLessThan(lock.lowerBound, read.lowerBound, "OCRReaderCheck reads before it takes the probe lock")
     }
 
     /// MCP の udid の宛先解決も、「居ない」と言う前に張り直しを試す(実機・何も待ち受けていないときだけ)。

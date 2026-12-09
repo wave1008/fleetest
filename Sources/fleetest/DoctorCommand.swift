@@ -184,7 +184,9 @@ struct Doctor: AsyncParsableCommand {
         if !vision.available, !visionUnsupported, !vision.notCheckedInSandbox { problems += 1 }
         // **OCR も実呼び出しで確かめる**(FM と独立に死ぬ。死んでいると OCR を使う判定が誤った理由で落ちる)。
         // 判定は OCRReaderCheck の1箇所(ft_doctor と共有)。`--fm-only` には含めない(FM の門)
-        let ocr = await OCRReaderCheck.run()
+        let ocr = await OCRReaderCheck.run(onWait: {
+            ConsoleOut.out("   Waiting for another fleetest process's OCR check to finish (up to \(Int(OCRReaderCheck.lockWaitSeconds))s)...")
+        })
         switch ocr {
         case .unsupported:
             // macOS が対応していないだけ(故障ではない)。FM vision の非対応と同じく警告どまりで problems に数えない
@@ -196,10 +198,15 @@ struct Doctor: AsyncParsableCommand {
             // 正常な Mac でも中では読めない = 故障の証拠にならないので problems に数えない・再起動を案内しない
             ConsoleOut.out("⚠️ On-device OCR (Vision text recognition): not checked — this doctor runs inside a sandbox"
                 + " (such as an AI assistant's shell sandbox), where OCR can read nothing even on a working Mac")
-        case .dead:
+        case .undeterminedContended:
+            // ほかの fleetest の確かめと重なった回の「読めない」は故障の証拠にならない = 数えない・再起動を案内しない
+            ConsoleOut.out("⚠️ On-device OCR (Vision text recognition): not checked — another fleetest process on this Mac"
+                + " (such as the device monitor of another clone) kept checking OCR for \(Int(OCRReaderCheck.lockWaitSeconds))s,"
+                + " and two checks at once can read nothing. Run fleetest doctor again later.")
+        case .dead(let reason):
             problems += 1
             ConsoleOut.out("❌ On-device OCR (Vision text recognition): read nothing from the built-in test image"
-                + " (an image with known text)")
+                + " (an image with known text)" + (reason.map { " — \($0)" } ?? ""))
             ConsoleOut.out("   While it stays so, link-text taps fail, typed text cannot be read back from the screen, and the OCR stage of"
                 + " the text visibility check cannot read text. Rebooting this Mac has cleared this state before.")
         }

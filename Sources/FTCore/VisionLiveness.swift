@@ -195,7 +195,10 @@ public enum VisionLiveness {
     /// 持っていれば nil。書く場所が無い(テスト・書き手でない)なら -1 = ロック無しで撃つ
     static func probeLock(_ subject: Subject) -> Int32? {
         guard let url = writeURL else { return -1 }
-        let dir = url.deletingLastPathComponent()
+        return tryProbeLock(subject, in: url.deletingLastPathComponent())
+    }
+
+    private static func tryProbeLock(_ subject: Subject, in dir: URL) -> Int32? {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let fd = open(dir.appendingPathComponent("vision-probe-\(subject.rawValue).lock").path, O_CREAT | O_NOFOLLOW | O_RDWR, 0o644)
         guard fd >= 0 else { return -1 }
@@ -205,6 +208,30 @@ public enum VisionLiveness {
             return busy ? nil : -1  // 持ち主がいる回だけ撃たない(ロックの失敗で確かめを止めない)
         }
         return fd
+    }
+
+    public enum ProbeLockWait: Equatable, Sendable {
+        /// 取れた(fd は close で外れる。-1 = ロックを作れなかった = 取らずに撃つ)
+        case acquired(fd: Int32, waited: Bool)
+        /// 期限まで、ほかのプロセスが確かめを持ち続けた
+        case busy
+    }
+
+    /// 書き手でないプロセス(doctor・ft_doctor)が確かめを撃つ前に、host-metrics の確かめと同じロックを**待って**取る。
+    /// 実行ファイルの違う2本の OCR が重なると片方が何も読めない(認識器のコンパイル結果のキャッシュは実行ファイルの名前と署名ごとで、
+    /// 別のクローンの host-metrics と doctor が互いに作り直す)。置き場は読み手の台帳と同じディレクトリ(書き手かどうかに依らない)。
+    /// `pollSeconds` は数を競わない(相手の確かめは数十 ms〜コンパイル込みで約 2 分)
+    public static func awaitProbeLock(_ subject: Subject, timeoutSeconds: Double,
+                                      pollSeconds: Double = 0.5) async -> ProbeLockWait {
+        let dir = fileURL.deletingLastPathComponent()
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        var waited = false
+        while true {
+            if let fd = tryProbeLock(subject, in: dir) { return .acquired(fd: fd, waited: waited) }
+            if Date() >= deadline { return .busy }
+            waited = true
+            try? await Task.sleep(for: .seconds(pollSeconds))
+        }
     }
 
     static func isWithinCompileGrace(firstAttemptAt: Double?, now: Double) -> Bool {
@@ -329,7 +356,7 @@ public enum VisionLivenessProbe {
     private static func run(_ subject: VisionLiveness.Subject) async -> String? {
         switch subject {
         case .ocr:
-            return await RegionText.readerIsAlive() ? nil : "OCR did not read the built-in check image"
+            return await RegionText.readerFailure().map { "OCR did not read the built-in check image: \($0)" }
         case .featurePrint:
             return await featurePrintFailure()
         }

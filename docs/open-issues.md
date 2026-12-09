@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 61 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-668・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-684・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-724・OI-725 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 61 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-684・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-724・OI-725・OI-726 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 22 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663・OI-679・OI-697 |
@@ -42,6 +42,18 @@
 ## 着手可
 
 ## 要測定
+
+### OI-726 シナリオ実行中の `RegionText.readerIsAlive` が、別の実行ファイルの OCR の確かめ(host-metrics・doctor)と重なって「OCR が働いていない」と誤った理由を言うかが未確認
+- 状態: 推測
+- 確認: bd3f9a00b(2026-12-09)
+- 属性: 要測定
+- 運用: 合否に響かない(見込み) — `readerIsAlive` を呼ぶのは OCR が何も読めなかった回だけで、そのときの赤の理由(リンク文字の tap・打鍵の読み返し・消え残りの確認)が「OCR が死んでいる」に化けうる。打鍵の読み返しは「分からない」に倒れて追送しない側
+- 優先度: 低 — 理由の文言だけ(未観測)
+- 費用: 軽 — 見込み: 同じ Mac で host-metrics の確かめが走る間に、OCR が空を読む形のシナリオを回して `ocrDeadFact` 等が出るかを数える。出るならシナリオ側も `VisionLiveness.awaitProbeLock(.ocr` を取ってから確かめる
+
+出典: doctor の OCR 確認が別のクローンの host-metrics と重なって ❌ になる件を直したときの残り(2026-12-09)
+- 観測: doctor 側は、署名 ID の違う写しから撃つと 4/4 で ❌、確かめのロックを待って取る版で 3/3 で ✅(この Mac・host-metrics が動いている状態)。シナリオ実行バイナリは別の名前で認識器をコンパイルし、ロックを取らない
+- 原因の観測: 推測(シナリオ側で重なった回を観測していない)
 
 ### OI-724 プロファイルなしの `--serial` の run で、実行ログの見出しが端末を言わない(`▶ <シナリオ> [android]`)
 - 状態: 再現済み
@@ -547,20 +559,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 観測: M4Max・E2EX-CMP・ios-inapp-boost・`15_検索バー.swift` の S0030(`type("ap")` の置き換え)・S0040(`clearInput("#field_search")`)が各 1/1 で赤。S0030 は「clearInput reported success but the value remained: "検索候補は次のとおりです"」、S0040 は「The driver returned an error (422): could not empty the field (12 character(s) still there after 4 round(s))」。残った値の 12 文字は「検索候補は次のとおりです」の文字数と同じ。同じ作業ツリーの手元(M2Ultra)の同じプロファイルでは S0010〜S0040 が 2 回とも緑
 - 原因の観測: 材料不足 — 欄の value に候補の見出しの文が載る仕組みは読んでいない。同じ回に in-app ブリッジの空の UITextView の value の読み(placeholder を value に入れない)を変えている(ブリッジ v340)ので、まずその変更の前後で M4Max で比べる
 - 直し方: 原因を測る — M4Max で S0030 / S0040 を反復し、赤の回の木で `#field_search` の value と型(UITextView か)を採る。HEAD(v339)の対照も同じ機械で
-
-### OI-668 同じ Mac の別のクローンで `host-metrics --vision-probe` が動いていると、`fleetest doctor` の OCR 確認が ❌ になり「再起動で戻った」と案内する
-- 状態: 再現済み
-- 確認: 0.30.2(2026-12-09・報告者の Mac で 4/4)
-- 属性: 要測定
-- 運用: 回避可 — 別のクローンの host-metrics を止めてから doctor を撃つ。案内どおり再起動しても直らない。doctor は終了コード 1 になり、セットアップの報告が「要対処」になる
-- 優先度: 低 — doctor の判定と文言(クローンが複数ある Mac だけ)。ただし同じ取り合いがシナリオ実行中の `RegionText.readerIsAlive` でも起きるなら「OCR が死んでいる」の誤った理由になる(未確認)
-- 費用: 軽 — 見込み: 陽性対照(相手の host-metrics を止めると doctor が ✅ になるか)を1回取ってから、doctor / ft_doctor の確認で `vision-probe-ocr.lock` を取る
-
-出典: 利用者の報告(2026-12-09・macOS 27.2.1・Xcode 27.2・install.sh 直後の外部パッケージ構成)
-- 観測: doctor の実行ごとに1回だけ、システムログに 「[com.apple.TextRecognition:General] E5RT Error: e5rt_execution_stream_operation_create_precompiled_compute_operation_with_options call failed (Code: 13)」(直近3時間の TextRecognition のエラーはこの4回だけ)。同じ埋め込みの絵・同じ設定の単体プログラムは毎回読めた("fleetest" という名前でビルドしても)。`~/.fleetest/vision-liveness.json` の ocr は "alive"(常駐側の記録)。`FT_OCR_COMPUTE=default` でも ❌。doctor の実行直後に、`~/Library/Caches/fleetest/com.apple.e5rt.e5bundlecache/` に host-metrics の PID 付きの `.tmp.<PID>_….bundle` ができる
-- 原因の推定(報告者): OCR モデルのコンパイル結果のキャッシュはプロセス名ごと(`~/Library/Caches/fleetest/`)で、2つのクローンの `.build/debug/fleetest` は名前が同じで ad-hoc 署名の Identifier が違う → 互いにキャッシュを無効にし合い、両方のコンパイル(約 60 秒)が重なると doctor 側が Code 13 で何も読めない。`VisionLiveness.refreshIfStale` のコメントにある「実行ファイルの違う2本が同時に OCR を撃つと片方が空を返す」と同じ形。host-metrics 側は `probeLock`(`vision-probe-ocr.lock`)で直列化しているが、`OCRReaderCheck.run()`(DoctorCommand.swift・MCPServer+SessionTools.swift)はこのロックを取らない(コードで確認)
-- 原因の観測: 一部 — Code 13 のログと作り直しの .tmp は報告者が観測。キャッシュを Identifier の違いで無効にしているかは未観測
-- 直し方: ①doctor / ft_doctor の OCR 確認で `vision-probe-ocr.lock` を取る(取れないときは確認が終わるのを待って撃つか、新しい台帳の結果を使う)②`readerIsAlive` が `try?` で捨てている Vision のエラーを doctor の出力に添える(❌ の理由を文言の一致で分けない = OCRReaderCheck.swift の冒頭と同じ規律)③ほかのプロセスが確かめ中と分かっているときは「再起動」を案内しない ④(任意)クローンごとにキャッシュが分かれる形(実行ファイル名・署名の Identifier)。シナリオ実行バイナリ側の `readerIsAlive` が同じ取り合いに入るかは別に測る
 
 ### OI-669 横向きの CMP(Android)でドロワーを開いたまま裏を `tap(…, scroll: .up/.down)` で探すと、払いが暗幕でドロワーを閉じ、現れた裏のボタンを押して注記なしの ✅(覆いの控えが付かない = `androidCover: none`)
 - 状態: 再現済み

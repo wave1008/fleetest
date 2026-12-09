@@ -907,11 +907,23 @@ public enum RegionText {
     /// 描かれた絵にも空を返し続ける状態がある(FM の死と同時に起きた。プロセスを替えても続き、他の Mac では読めた)。
     /// その状態で「読めない = 描かれていない / 届いていない」と結論すると、リンク文字の tap は理由を誤り、打鍵の読み返しは
     /// 届いた入力を追送する(二重入力)。絵はフォントを描かずに持つ(シナリオ実行バイナリは Seatbelt の中で動く)
-    public static func readerIsAlive() async -> Bool {
+    public static func readerIsAlive() async -> Bool { await readerFailure() == nil }
+
+    /// `readerIsAlive` の理由つき。nil = 読めた。失敗は1文(Vision のエラーをそのまま添える。**文言で分岐しない** = 表示だけ)
+    public static func readerFailure() async -> String? {
         guard let source = CGImageSourceCreateWithData(livenessProbePNG as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let lines = try? await recognize(image, languages: ["en-US"]) else { return false }
-        return readable(expected: livenessProbeText, lines: lines)
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return "could not decode the built-in test image"
+        }
+        let lines: [String]
+        do {
+            lines = try await recognize(image, languages: ["en-US"])
+        } catch {
+            return "Vision returned an error: \(error)"
+        }
+        if readable(expected: livenessProbeText, lines: lines) { return nil }
+        return lines.isEmpty ? "Vision returned no text"
+            : "Vision read \(lines.map { "\"\($0)\"" }.joined(separator: ", ")) instead of \"\(livenessProbeText)\""
     }
 
     /// `livenessProbePNG` に描いてある文字(Helvetica-Bold 30pt・260x56・白地に黒)

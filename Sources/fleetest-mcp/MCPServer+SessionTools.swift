@@ -873,9 +873,12 @@ extension MCPServer {
         case .undeterminedInSandbox:
             ocrLine = "⚠️ On-device OCR (Vision text recognition) not checked — this MCP server runs inside a sandbox, where OCR"
                 + " can read nothing even on a working Mac (run fleetest doctor outside the sandbox to check it)"
-        case .dead:
+        case .undeterminedContended:
+            ocrLine = "⚠️ On-device OCR (Vision text recognition) not checked — another fleetest process on this Mac kept"
+                + " checking OCR for \(Int(OCRReaderCheck.lockWaitSeconds))s, and two checks at once can read nothing (check again later)"
+        case .dead(let reason):
             ocrLine = "❌ On-device OCR (Vision text recognition) read nothing from the built-in test image (an image"
-                + " with known text) — while it stays so, link-text taps fail, typed text cannot be read back from the"
+                + " with known text)" + (reason.map { " (\($0))" } ?? "") + " — while it stays so, link-text taps fail, typed text cannot be read back from the"
                 + " screen, and the OCR stage of the text visibility check cannot read text (rebooting this"
                 + " Mac has cleared this state before)"
         }
