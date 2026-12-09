@@ -147,7 +147,7 @@ occlusion-guard の FM 判定を、
 | V15 | OCR のコンパイル待ち | OCR の段あり・未 ready・詰まりなし | 次へ | `ocrCompileWaited` / `ocrCompileCapped`(待ちは締め切りから差し引く) | — |
 | V16 | OCR の近道 | `shouldTakeShortcut` | 丸ごと読めて mode on なら緑、他は次へ | `pixelsShowedTextThisStep` / `ocrBudgetExhausted` / 見送りは `ocrShortcutBusy`・`ocrShortcutNotReady` | **残す** |
 | V17 | 行 | V4 が真 | 読めた文字に期待が無ければ赤、他は緑 | (V4 の注記) | 残す |
-| V18 | FM が使えない | FM の段なし・画像入力なし・無回答の注入 | `OCROnlyVisibility`: 可視 → 緑 / 不可視 → 赤 / 判定不能 → 緑 | 可視は `pixelsShowedTextThisStep`・部分の注記、不可視の notRendered は `lastNotRenderedFrame`、OCR も非対応なら `visualTextCheckUnsupported` | 可視・不可視で消費、判定不能は残す |
+| V18 | FM が使えない | FM の段なし・画像入力なし・無回答の注入 | `OCROnlyVisibility`: 可視 → 緑 / 不可視 → 赤 / 判定不能 → 緑 | 可視は `pixelsShowedTextThisStep`・部分の注記、不可視の notRendered は `lastNotRenderedFrame`、OCR も非対応なら `visualTextCheckUnsupported`、判定不能でキーボードが中心を覆えば `under-soft-keyboard-not-checked` | 可視・不可視で消費、判定不能は残す |
 | V19 | 判定の控え | 同じ絵・枠・期待(`VisibilityVerdictMemo`) | 次へ(FM を呼ばない) | — | — |
 | V20 | FM 無回答 | FM が nil を返した | V18 と同じ(控えない) | `visibilityGuardSkipped` を加える | V18 と同じ |
 | V21 | 空の転写の確かめ | FM 不可視・転写が空・領域に構造 | OCR の確認か訊き直しで読めたら緑、他は次へ | `ocrReadWhatFMMissed` / `fmEmptyTranscriptOnInk`・`fmReaskedEmptyTranscript`(控えを読めた答えへ・同じ絵に1回 = `reaskedEmptyTranscripts`)/ 失敗文の事実 | 読めたら消費 |

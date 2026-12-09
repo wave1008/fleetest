@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 59 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726・OI-727・OI-730 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 58 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726・OI-727・OI-730 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 23 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663・OI-679・OI-697・OI-730 |
@@ -261,19 +261,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 観測: DSL 2/2(`Phys7_ios.S0020`: `tap("#btn_show_dialog")` → `exist("#txt_dialog_title")` ✅ → `tap("#tab_about", scroll: .down, maxSwipes: 3)` ✅(events: actions=3・notes なし)→ `exist("#txt_about_marker")` ✅ = 情報の画面へ移った。`exist("#tab_about", scroll: .down, maxSwipes: 3)` も 1/1 ✅)。MCP 9/9(`ft_snapshot` で `確認`/`キャンセル`/`OK` だけの木を確かめてから `ft_batch tap "#tab_about" scroll: .down` → ok 約 2.9 秒・直後の木は情報の画面。`.up` の `tap "#btn_back"` も ok・ホームへ戻った。ダイアログを開いたまま裏のスイッチ `#sw_auto_dialog` を押すと `auto=off` ↔ `auto=on` が毎回切り替わった)。同じ端末の SwiftUI・RN・Flutter の同じ手は「nothing moved at all」で赤・ダイアログは残る(CMP だけが誤った成功)。横向きは `exist(scroll: .down)` が「nothing moved」で赤・ダイアログ残る(MCP 1/1・DSL 1/1)。続く `exist("#txt_dialog_title")` の失敗文は前の tap を「全く変えなかった」と帰属する誤り(撃った後の観測で直した = 2026-12-09。この形での再確認は未)
 - 原因の観測: 観測済み(対照): 同じ SE3・同じシナリオを `--set iosMode=inapp-boost` で回すと(run の Modes: inapp-boost)`tap("#tab_about")` が「scroll search not started: nothing inside the open modal is reported as a scroll area … (nothing was swiped) — a modal view or popup layer at (71,295 232x96) is open」で払わずに赤。関所(replay r-oi487-modal-outside-scroll-start が守る直し)は in-app ブリッジのモーダルの申告を材料にするので、in-app の無い xcuitest モードの実機では立たない。xcuitest の木はダイアログの要素だけ(`確認`/`キャンセル`/`OK`)で、裏の対象は木に無い
 - 直し方: 原因を測る — xcuitest の木だけで言える材料(ダイアログだけの木で、探す対象が木に無いこと・前面の窓の申告)を、既存の SUT 全数で誤検知 0 まで確かめる。材料が無ければ、払った後に前面がダイアログから別の画面へ変わったことの注記(Android の `ScrollSearchVerdict.androidCoverGone` と同じ考え方)。docs/verification/overlay-search.md の「アプリのダイアログ × 縦 × iOS」に xcuitest モード・実機の行を足す
-
-### OI-584 キーボードの下で `select` が空の要素を返した直後の `textIs` が ✅(`visibility-guard-skipped`・SwiftUI の iOS・横向き)
-- 状態: 再現済み
-- 確認: 7069b8bbf(2026-12-09)
-- 属性: 要測定
-- 運用: 要注意 — キーボードを閉じてから確かめる(`hideKeyboard()`)
-- 優先度: 高 — 見えていない要素の文字の検証が実行ログの注記なしで緑
-- 費用: 重 — 見込み・不確か: select の空の要素の後に textIs が要素を読めた経路が材料不足
-
-出典: 探索 r1 iultra F1(2026-12-09)
-- 観測: 同じ行の `select` が「キーボードの下に覆われたまま・空の要素を返した」と言った直後の `textIs` が ✅(exist でなく select + textIs・横向き・SwiftUI)。M1Ultra iPhone 18 Pro(iOS 27.2)-01・E2E-iOS(SwiftUI)のテキスト入力・横向き・1/1(run 20261208-190846Z-5c14bc48 の Iultra9_A.S0010): `clearAppData` → `rotateTo(.landscape)` → `type #field_single` → `type #field_password` → `tap #btn_input_submit` → `type #field_password "x"` → `hideKeyboard()`(Enter で閉じた注記)→ `type("#field_multiline", "m1", scroll: .down)`(キーボードが再び出る)→ `select("#txt_echo_multiline", scroll: .up).textIs("multiline=m1")`。select は `skipped: select returned an empty element: element stayed covered after 3 scroll(s) … id=txt_echo_multiline: the soft keyboard covers (0,222 874x180) (the target was in the tree but under the soft keyboard …) [search: round 0: (78,231 95x20) clipped by (0,0 874x222); … under the soft keyboard]` ⚠️ → 直後の `textIs "#txt_echo_multiline" == "multiline=m1"` が ✅(結果 JSON: status=passed・notes `["visibility-guard-skipped"]`・durationMs 152・ocrMs 0。実行ログの行に注記なし)。対照(3/3・M1Ultra -02・E2EX-iOS の入力の種類・縦): 姓の欄に焦点・キーボードの下の `#txt_bottom_echo` への `select(…).textIs("bottom=")` は正しく赤(「its centre is covered by the soft keyboard … hideKeyboard() and check again」)= 縦の直の select では幾何の段が止めるが、横向き・select の探索が空を返した後の形では素通りする。原因の観測: select の探索は (78,231 95x20) がキーボードの枠 (0,222 874x180) の中と記録し、textIs は `visibility-guard-skipped` で可視性の段を飛ばして通った(結果 JSON の両ステップ)。なぜ select の空の要素の後に textIs が要素を読めたかの経路は材料不足。直し方への追記: 同じ select がキーボードの下で見えないと判定した要素の検証は赤(少なくとも select の判定と同じ「キーボードの下」を言う)。`visibility-guard-skipped` が付いたステップは実行ログの行にも注記を出す
-- 片付いた形: キーボードの下のボタン・タブへの `exist` が注記なしで ✅ だった形(im4 F7)は、型の足切り(V9)で絵を撮る前に緑になっていたとデバイスの足跡で観測し(E2E-iOS の縦: `#tab_about` (268,548 134x62)・キーボード (0,546 402x328))、絵を撮る前の緑の出口でキーボードが中心を覆えば注記 `under-soft-keyboard-not-checked` を付けた(合否は変えない = 新しい検知は警告から)。入力を含むクラスを E2E・E2EX の iOS(inapp-boost)と Android で回して 199 シナリオ・3776 ステップで既存の発火 0
-- 検証の所要(2026-12-10): 一時の足跡で緑の出口を測る(iOS 1 回・約 5 分)+ 注記を足してデバイスで陽性対照(約 5 分)+ 既存の入力のクラスへ当てて誤検知 0 の確認(約 25 分)。計 約 1.5 時間
 
 ### OI-597 縦の探索(`scroll: .down`)が、縦の一覧の中の横の棚(カルーセル)を縦の容器に数える(RN: `notExist(scroll: .down)` が赤・SwiftUI/CMP: 送った容器が棚に決まり逆走査が戻りきらない)
 - 状態: 再現済み
@@ -786,8 +773,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 対照(ilocal2): 同じ run の画面外 `#slider_volume` への valueIs は「offscreen … not visible」で正しく止まり、容器の下端で切れる `#txt_radio` の textIs も「container cuts it off」で止まる。checkIsON / OFF だけが、覆われた枠を見えるものとして分類器へ渡している
 - 期待: ①a11y の木で状態を一切持たない型は分類器の答えだけで ✅ にしない(少なくとも「状態を持たない要素を画像だけで判定した」を注記・警告で言う)。known_caveats / user-docs の state_assertion と挙動を揃える ②タブバー等に覆われて見えない・容器の外と言って止める(textIs・valueIs と同じ)
 - 原因の観測: ①観測済み(コード)— `Sources/FTCore/StepExecutor+Assert.swift:1601` `if let classifier, prefersClassifier || state == .unknown { … state = result.state … }`: a11y が `.unknown` のときは prefer に関わらず分類器の答えがそのまま判定になる。分類器は見本のラベルのどれかを必ず答える(user-docs の state_assertion にも明記)ので、文字だけの切り出しにも ON を返しうる。どの画像が ON に寄るか(文字の形・幅)は材料不足。②一部 — 分類器へ渡った絵が覆いを含む枠であることは失敗文・要素一覧の枠の重なり・失敗時の絵で観測。checkIsON / OFF が可視性の照合を通らない経路かどうかはコード未読
-- 直し方: 原因を測る — ①反例(a11y が状態を申告しない実アプリの自作チェックボックス)と状態を持たない文字を、同じ材料(型・申告・枠の形)で見分けられるかを既存の SUT で確かめる。見分けられなければ判定にせず、注記・警告(run 終了時)で言う。known_caveats の記述(218 行)を実際の挙動に直す ②可視性の照合(OI-584 と同じ段)を checkIsON / OFF の前に通す
-- 関係: OI-584(覆いの下を見えるとして読む型)の近い形
+- 直し方: 原因を測る — ①反例(a11y が状態を申告しない実アプリの自作チェックボックス)と状態を持たない文字を、同じ材料(型・申告・枠の形)で見分けられるかを既存の SUT で確かめる。見分けられなければ判定にせず、注記・警告(run 終了時)で言う。known_caveats の記述(218 行)を実際の挙動に直す ②可視性の照合(textIs / valueIs と同じ段)を checkIsON / OFF の前に通す
 
 ### OI-695 前のシナリオが `home()` / `terminateApp()` で終えた後・アプリをクラッシュさせて終えた後、`launchApp()` を書かない次のシナリオの最初の操作が約 57 秒待った後「Cannot reach the driver … Check: fleetest bridge up」で赤になり、run は「ブリッジに届かない」として再キューする(同じシナリオの中なら即座に「前面に居ない・launchApp() せよ」と正しく言う)
 - 状態: 再現済み

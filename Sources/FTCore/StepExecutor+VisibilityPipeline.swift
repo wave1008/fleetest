@@ -1237,6 +1237,10 @@ extension StepExecutor {
                          .consume(visible: false, sd: ink))
         case .undetermined:
             if countsAsSkipped { noteCodesThisStep.insert(.visibilityGuardSkipped) }
+            // 文字を読めずに通す出口。キーボードが中心を覆っていれば、絵を撮る前の緑と同じく言う(合否は変えない)
+            if KeyboardOcclusion.resolve(reported: guardKeyboardFrame, in: elements, screen: screen).coversCentre(of: element) {
+                noteCodesThisStep.insert(.underSoftKeyboardNotChecked)
+            }
             return .pass(.keep)
         }
     }

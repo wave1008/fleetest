@@ -176,7 +176,7 @@
 - [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native の inapp-boost は Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
 - [現時点の制約: inapp-boost の Flutter はリターンキーが既定(↵)の1行の欄にも Enter を送らない](../commands/press_enter_hide_keyboard_ja.md#注意点) — `TextInputAction.newline` の欄です(Enter なら閉じられます。`unspecified`・`none` の欄は Enter でも閉じません)。欄が複数行かを読めないためです。アプリの閉じるボタンなどで閉じます。
 - [キーボードの下にある対象は先にキーボードを閉じてから操作される](../commands/press_enter_hide_keyboard_ja.md#注意点) — `tap` / `type` / `clearInput` は先に副作用のない手段で閉じます。閉じられないと、上端が見えていれば見えている部分を押し(`type` / `clearInput` は焦点が立ったと確かめてから打つ・消す)、見えていなければ触らず失敗します。リターンキーが要るなら先に `pressEnter()` を呼びます。探索の MCP `ft_tap` / `ft_type` も同じく Enter を送らずに閉じてから操作します。
-- [検証はキーボードを閉じない](../commands/press_enter_hide_keyboard_ja.md#注意点) — 閉じるのは `tap` / `type` / `clearInput` と、スクロールして探すときだけです。入力の後にキーボードより下の要素を検証するなら、先に `hideKeyboard()` を呼びます(探索の MCP の操作は手順によって閉じるので、作成中は再現しないことがあります)。キーボードの下のボタンやタブへの検証は注記 `under-soft-keyboard-not-checked` 付きで通ります。
+- [検証はキーボードを閉じない](../commands/press_enter_hide_keyboard_ja.md#注意点) — 閉じるのは `tap` / `type` / `clearInput` と、スクロールして探すときだけです。入力の後にキーボードより下の要素を検証するなら、先に `hideKeyboard()` を呼びます(探索の MCP の操作は手順によって閉じるので、作成中は再現しないことがあります)。キーボードの下のボタンやタブへの検証と、そこの文字を読めなかった文字の検証は、注記 `under-soft-keyboard-not-checked` 付きで通ります。
 - [キーボードが出ているかの検証は別のコマンド](../commands/press_enter_hide_keyboard_ja.md#注意点) — `keyboardIsShown` / `keyboardIsNotShown` を使います。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/press_enter_hide_keyboard_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 

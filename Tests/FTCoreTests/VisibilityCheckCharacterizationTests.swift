@@ -503,6 +503,14 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         check("V20", await r.step(), "passed | notes=[visibility-guard-skipped] | fm=1 | gate=false | blank=false | pixels=false")
     }
 
+    /// V20 キーボード: FM 無回答で OCR も読めず判定不能のまま通す出口でも、キーボードが中心を覆えば注記する(合否は変えない)
+    func testV20FMNoVerdictUnderKeyboardIsNoted() async {
+        let covered = rig([[Self.element()]], shots: [blank], delegate: NoVerdictVisibilityDelegate())
+        covered.driver.keyboardFrame = FTRect(x: 0, y: 0, width: 400, height: 300)
+        check("V20 under keyboard", await covered.step(),
+              "passed | notes=[under-soft-keyboard-not-checked,visibility-guard-skipped] | fm=1 | gate=false | blank=false | pixels=false")
+    }
+
     /// V21: 空の転写かつ領域にインク → 赤 + fm-empty-transcript-on-ink / 訊き直しで読めた(fm-reasked-empty-transcript)
     func testV21EmptyTranscriptOnInk() async {
         let d1 = FakeVisibilityDelegate(visible: false)
