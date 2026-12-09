@@ -243,4 +243,20 @@ final class TranscriptCJKVariantHintTests: XCTestCase {
         XCTAssertEqual(TranscriptMatch.fmReadingReason("only the tail \"x\" of the expected text is drawn", reading: "x", enlarged: false, otherReading: "y"),
                        "only the tail \"x\" of the expected text is drawn")
     }
+
+    /// 置換文字だけの読み(覆われた文字)は引用して「そう読んだ」と言わず、読めなかったと言う
+    func testUnreadableFMReadingIsNotQuoted() {
+        let reading = "\u{FFFD}\u{FFFD}\u{FFFD}"
+        let judged = TranscriptMatch.judge(transcript: reading, expected: "fruit=none")
+        XCTAssertEqual(judged.state, .textMismatch)
+        let out = TranscriptMatch.fmReadingReason(judged.reason, reading: reading, enlarged: false, otherReading: "人 3")
+        XCTAssertFalse(out.contains("\u{FFFD}"), out)
+        XCTAssertTrue(out.hasPrefix("the on-device model could not read any character there"), out)
+        let enlarged = TranscriptMatch.fmReadingReason(judged.reason, reading: reading, enlarged: true, otherReading: nil)
+        XCTAssertTrue(enlarged.hasPrefix("the on-device model, reading the area enlarged, could not read"), enlarged)
+        // 読める字が混ざる読みは今のまま引用する
+        let mixed = TranscriptMatch.fmReadingReason(TranscriptMatch.judge(transcript: "\u{FFFD}人 3", expected: "fruit=none").reason,
+                                                    reading: "\u{FFFD}人 3", enlarged: false, otherReading: nil)
+        XCTAssertTrue(mixed.hasPrefix("the on-device model read \""), mixed)
+    }
 }

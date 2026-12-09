@@ -965,7 +965,7 @@ extension StepExecutor {
                 " — the text in the element's area is drawn with a contrast of only \(String(format: "%.2f", $0)):1 against its background"
                     + " (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text"
             } ?? "" : ""
-        let unreadable = Self.isUnreadableObservation(v.observedText)
+        let unreadable = TranscriptMatch.isUnreadableReading(v.observedText)
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
                              + faint
                              + coverFact
@@ -981,11 +981,6 @@ extension StepExecutor {
 
     // MARK: - 補助
 
-    /// 読みが U+FFFD と空白だけ(読めなかった)。文字として載せない
-    static func isUnreadableObservation(_ text: String) -> Bool {
-        !text.isEmpty && text.unicodeScalars.allSatisfy { $0 == "\u{FFFD}" || CharacterSet.whitespacesAndNewlines.contains($0) }
-            && text.unicodeScalars.contains("\u{FFFD}")
-    }
 
     /// textMismatch の赤に、同じ crop を OCR が読んでいたならその読みを並べる事実(判定は変えない)。FM の転写は切り抜きに無い文を
     /// 作ることがあり(実測: 「100% natural, …」)、OCR の読みと並べると読み手が作話と見分けられる。nil = OCR は読んでいない = 何も言わない

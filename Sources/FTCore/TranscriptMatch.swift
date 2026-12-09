@@ -292,8 +292,13 @@ public enum TranscriptMatch {
     /// 「100% of the time, you'll be able to get a refund」・等倍で「Klimat -」と読んだ)ので、読み手の答えとして言う(判定は変えない)。
     /// `reading` = 文に引いた転写(引用符を含みうるので文から切り出さない)・`otherReading` = もう一方の倍率の転写。
     /// 両方が空でなく、文字(字・数字)を1つも共有しないなら、どちらも描かれた文字でないかもしれないと添える
+    /// 読みが置換文字(U+FFFD)と空白だけ = 読めなかった。置換文字を引用して「そう読んだ」と言わない
     public static func fmReadingReason(_ reason: String, reading: String, enlarged: Bool, otherReading: String?) -> String {
         guard reason.hasPrefix(drawnTextPhrase) else { return reason }
+        if isUnreadableReading(reading) {
+            return (enlarged ? "the on-device model, reading the area enlarged," : "the on-device model")
+                + " could not read any character there, so the expected text was not found"
+        }
         let reader = enlarged ? "the on-device model, reading the area enlarged, read" : "the on-device model read"
         var out = reader + reason.dropFirst(drawnTextPhrase.count)
         if let other = otherReading, readingsShareNoCharacter(reading, other) {
@@ -301,6 +306,12 @@ public enum TranscriptMatch {
                 + " character, so neither may be what is drawn there — look at the crop)"
         }
         return out
+    }
+
+    /// 読みが U+FFFD と空白だけ(読めなかった)。文字として載せない(失敗文の observed= と理由の文が共有する)
+    public static func isUnreadableReading(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy { $0 == "\u{FFFD}" || CharacterSet.whitespacesAndNewlines.contains($0) }
+            && text.unicodeScalars.contains("\u{FFFD}")
     }
 
     static func readingsShareNoCharacter(_ a: String, _ b: String) -> Bool {

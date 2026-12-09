@@ -1570,7 +1570,9 @@ struct RunScenarios: AsyncParsableCommand {
             _ = try await driver.status()
             // 結果 JSON の worker は "<platform>:<logicalName ?? label>"。Android の直指定は serial で記録する
             // (無いと "android:android" と同じ語が2回並び、どの端末か後から分からない)。serial が無いときは欄の中身を言わない(label のまま)
-            let worker = RunWorker(label: platform, platform: platform,
+            // label は実行ログの見出し `▶ <シナリオ> [<label>]` に出る。Android は端末を言うため serial を含める(iOS は今のまま)
+            let worker = RunWorker(label: platform == "android" ? Self.directAndroidLabel(serial: serial) : platform,
+                                   platform: platform,
                                    driver: driver, connection: connection,
                                    logicalName: platform == "android" ? serial : nil, deviceKind: nil)
             // 台の条件(@RequiresDevice / @ExcludesDevice)。RunOrchestrator を通らないのでここで照合する
@@ -1649,6 +1651,11 @@ struct RunScenarios: AsyncParsableCommand {
         return (failedCount, skippedCount, interruptState.isStopped)
     }
 
+    /// プロファイルなしの Android の実行ワーカーの label(見出しに出る)。serial が無ければ端末を言えないので "android" のまま(DR-1)
+    static func directAndroidLabel(serial: String?) -> String {
+        serial.map { "android:\($0)" } ?? "android"
+    }
+
     // MARK: - 並列実行(iOS はポート毎のワーカー、Android は専用ワーカー)
 
     private func runParallel(_ rawItems: [ScenarioRunItem], project: TestProject,
@@ -1683,7 +1690,7 @@ struct RunScenarios: AsyncParsableCommand {
         }
         if !androidItems.isEmpty {
             if let driver = try? AndroidDriver(serial: serial) {
-                workers.append(RunWorker(label: "android", platform: "android", driver: driver,
+                workers.append(RunWorker(label: Self.directAndroidLabel(serial: serial), platform: "android", driver: driver,
                                          connection: DriverConnection(platform: "android",
                                                                       serial: serial),
                                          logicalName: serial, deviceKind: nil))

@@ -553,10 +553,10 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
     }
 
     func testUnreadableObservationIsOnlyReplacementCharsAndWhitespace() {
-        XCTAssertTrue(StepExecutor.isUnreadableObservation("\u{FFFD}\u{FFFD} \n"))
-        XCTAssertFalse(StepExecutor.isUnreadableObservation(""))
-        XCTAssertFalse(StepExecutor.isUnreadableObservation("\u{FFFD}人 3"))
-        XCTAssertFalse(StepExecutor.isUnreadableObservation("  "))
+        XCTAssertTrue(TranscriptMatch.isUnreadableReading("\u{FFFD}\u{FFFD} \n"))
+        XCTAssertFalse(TranscriptMatch.isUnreadableReading(""))
+        XCTAssertFalse(TranscriptMatch.isUnreadableReading("\u{FFFD}人 3"))
+        XCTAssertFalse(TranscriptMatch.isUnreadableReading("  "))
     }
 
     func testV24FMRedAndFirstFrameGate() async {

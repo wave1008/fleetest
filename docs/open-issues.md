@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 61 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-684・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-724・OI-725・OI-726 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 59 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-725・OI-726 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 22 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663・OI-679・OI-697 |
@@ -54,19 +54,6 @@
 出典: doctor の OCR 確認が別のクローンの host-metrics と重なって ❌ になる件を直したときの残り(2026-12-09)
 - 観測: doctor 側は、署名 ID の違う写しから撃つと 4/4 で ❌、確かめのロックを待って取る版で 3/3 で ✅(この Mac・host-metrics が動いている状態)。シナリオ実行バイナリは別の名前で認識器をコンパイルし、ロックを取らない
 - 原因の観測: 推測(シナリオ側で重なった回を観測していない)
-
-### OI-724 プロファイルなしの `--serial` の run で、実行ログの見出しが端末を言わない(`▶ <シナリオ> [android]`)
-- 状態: 再現済み
-- 確認: 5e430bba7(2026-12-09)
-- 属性: 要測定
-- 運用: 回避可 — 端末は結果 JSON の `worker`(`android:<serial>`)で分かる。実行ログだけを見ると、つないだ端末が複数あるときどの端末で回したか分からない
-- 優先度: 低 — 記録の欠け(合否に響かない)
-- 費用: 軽 — 見込み: 見出しを組む箇所へ serial を渡す。言えないなら今の形のまま(欄を作らない = DR-1)
-
-出典: 探索的テスト(2026-12-09)の r1 phys F3(5e430bba7 で直した件の残り)
-- 直した側: アプリが決まらないことを開始前に断る・結果 JSON と run の要約の `worker` を `android:<serial>` にする
-- 残り: 実行ログの見出しは `▶ Phys9_ドロワー.S0010 [android]` のまま(プロファイルで回した run は `Pixel 4a(android:14141JEC204922)`)
-- 原因の観測: 推測(見出しを組む箇所へ serial が届いていないと見ている。経路は未読)
 
 ### OI-725 Android の無限スクロールで、2回目の `scrollToBottom()` が読み込みの切れ目で止まる形が残るかが未確認
 - 状態: 推測
@@ -745,23 +732,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 材料不足 — 払いがシートを伸ばし(moved 978)、戻しの払いが畳んだ筋書きは前後の木の差からの推測。(0,1116 1280x1668) がどこで作られた枠かはコード未読
 - 直し方: 原因を測る — 払いの始点がシートの上に落ちる形(OI-58)かを trace で確かめ、容器の推定の枠の出どころを読む。scrollFrame に行を勧める件は候補の作り方(declared の一覧)も直す
 - 関係: OI-161 の追記(E2EY-Android(View)・E2EY-RN の A9 で半分のシートを開いたまま背面に scrollTo が赤)の CMP の形(今回 View・RN は緑)/ OI-58 / OI-582
-
-### OI-684 覆われた文字への `exist` の赤の1行目が「文字が薄い(コントラスト 1.15:1)・端末のモデルの読みは薄い文字の読み違い」と言い、`observed=` に置換文字を載せる(覆っているメニューは2行目の ⚠️ でしか言わない)
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定
-- 運用: 合否に響かない — 文言だけ(赤は正しい)
-- 優先度: 低 — 文言(事実と違う帰属)
-- 費用: 軽 — 見込み: 1行目の組み立てでコントラストの枝が覆いの枝より先に取る順を読む
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 alocal F2
-- 観測: emulator-5554・E2EX-RN の「メニュー」画面・縦・`#btn_open_menu` で開いたまま(load1 13.0)。2/2(run 87b058a5 の Alocal9_覆いの裏.S0030 = `scroll: .up` 付き・emulator-5554 と、run 7225237e の Alocal9_覆い2.S0010 = 探索なしの素の exist・emulator-5556。2 回とも同じ文): `exist("#txt_fruit_result", scroll: .up, maxSwipes: 3)` → `text visibility check failed (on screen): present in the tree but not visually visible [textMismatch] the on-device model read "���", not the expected text — the text in the element's area is drawn with a contrast of only 1.15:1 against its background (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text observed="���"; OCR found no text there` / `⚠️ the element is in the tree but an element drawn in front of it covers it …`。結果 JSON は `notes: ["covered-by-front-element"]`・`fmTranscript "���"`・`fmEnlargedTranscript "人 3"`。失敗時のスクリーンショットは、「fruit=none」(48,801 1184x57)の左側の文字の位置にメニューの面 `#menu-surface (48,528 384x480)` が描かれていて文字は見えない(メニューに隠れている。薄い文字ではない)
-- 対照: 同じ画面・同じ状態の `tap("#txt_fruit_result")` は「did not touch … its centre is covered by button "Close menu" … (nothing was touched)」と覆いを1行目で名指す(MCP 3/3)= 検証の側だけ帰属がコントラストへ行く
-- 期待: 1行目の帰属は「前面の要素(#menu-surface / メニュー)に覆われている」。コントラストが低いのはメニューの面の無地を測ったからで、「人には薄くて読めない」は事実と違う。`observed=` に U+FFFD の並びを載せない(読めなかったと言う)
-- 原因の観測: 観測済み(症状と帰属の食い違い)— 木・スクリーンショット・結果 JSON の notes。文の組み立て(コントラストの枝が覆いの枝より先に1行目を取る)はコード未読 = 推測
-- 直し方: 原因を測る — 組み立ての順を読み、`covered-by-front-element` が立っているときはコントラストの帰属を言わない。置換文字を `observed=` に載せない(OI-660 の直しと同じ置き場)
-- 関係: OI-660(FM の作った読みを `observed=` に載せる件)に近いが、帰属の取り違えが本体
-- 一部を直した(2026-12-09・5e430bba7 の後): 覆いの注記(`coveredByFrontElement` 等)が立っている回は、1行目でコントラストのせいにせず「前面の要素が覆っている」と言う。置換文字だけの読みは `observed=` に載せず「読めなかった」と言う。残り: 理由の文(`TranscriptMatch.fmReadingReason` が組む「the on-device model read "…"」)には置換文字がそのまま残る。覆っている要素の名前は、塗り順が本物の木のときしか言えない
 
 ### OI-689 Flutter(iOS・inapp-boost)で、Return キーの無い数字パッドの欄への `pressEnter()` が注記なしの ✅、`hideKeyboard()` も Enter を送って ✅(SwiftUI・RN・CMP は「no Return key」で断る)
 - 状態: 再現済み
