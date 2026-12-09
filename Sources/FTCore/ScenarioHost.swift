@@ -995,6 +995,7 @@ public enum ScenarioHost {
         } catch {
             return abortBeforeLaunch("sandbox: " + error.localizedDescription)
         }
+        builder?.hostNotices = hostNotices
         for line in hostNotices {
             let notice = ScenarioEvent.log(line)
             eventLog?.appendHost(notice)

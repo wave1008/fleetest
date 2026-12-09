@@ -50,6 +50,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
     /// `KeyboardOcclusion.resolve(reported:` を呼ぶファイル。**ft_double_tap(MCPServer+GesturesTools)も同じ被覆にする契約なので
     /// 同列**。新しい呼び出し元はここへ足す(足さないと落ちる)。RefGuard.keyboardWarning は渡された値を転送するだけなので対象外
     private static let resolveSites: [String: String] = [
+        "FTBridgeClient/BridgeClient.swift": "back() の左端ドラッグの高さがキーボードの枠を避ける(BackEdgeDragLane.y)",
         "FTCore/ContainerGeometry.swift": "scrollContainers(キーボードの部品のスクロール容器を除く)",
         "FTCore/CoordinateGuards.swift": "座標ガード",
         "FTCore/DeclaredScrollEdge.swift": "scrollContainerElement の枠なしの分岐(キーボードの部品を除く)",

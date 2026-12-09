@@ -151,6 +151,23 @@ final class SwallowedInteractionTests: XCTestCase {
         XCTAssertTrue(message.contains("tap "), "どの操作かを書くこと: \(message)")
     }
 
+    /// その tap が容器の寄せを撃っていたなら基準は寄せの後の木 = 「無変化」は寄せのせいで、飲まれたとは言わない
+    func testNoSwallowedHintWhenThatTapNudgedAContainer() async throws {
+        let unchanged = [text(1, "row_30", "行 30", y: 300, type: "clickable"),
+                         text(2, "txt_row_selected", "selected=-")]
+        let driver = ScriptedDriver(frames: [unchanged])
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let tap = FlowStep(action: "tap", locator: FlowLocator(id: "row_30"))
+        guard case .passed = await executor.execute(tap).status else { XCTFail("tap は成功のはず"); return }
+        executor.recordContainerNudge(step: tap, container: FTRect(x: 0, y: 0, width: 100, height: 100),
+                                      finger: .up, jump: 60, treeBefore: unchanged)
+        let outcome = await executor.execute(
+            FlowStep(assert: "textEquals", locator: FlowLocator(id: "txt_row_selected"),
+                     expected: "selected=row_30", timeout: 0, occlusionGuard: false))
+        guard case .failed(let message) = outcome.status else { XCTFail("失敗するはず: \(outcome.status)"); return }
+        XCTAssertFalse(message.contains("did not change the screen at all"), message)
+    }
+
     /// 複数一致で押せない型(文字)を先頭に撃っていたなら、続く検証の「画面が変わらなかった」の行がその事実を言い、
     /// 対処(名指し)は次の行に分ける。押せる型を撃っていたら言わない
     func testFailureNamesAnAmbiguousUnpressableFirstMatch() async throws {

@@ -134,6 +134,15 @@ extension StepExecutor {
             let eTop = e.frame.y, eBottom = e.frame.y + e.frame.height
             return (eTop < top - 1 && eBottom > top + 1) || (eTop < bottom - 1 && eBottom > bottom + 1)
         }) { return true }
+        // **容器の子孫なのに縁より丸ごと外に並ぶ行**(iOS の SE3 縦のホーム: 行が下端より下に置かれて木に残る。またがない・切られていない
+        // ので上の形では「収まっている」と読まれ、scroll: の案内が落ちた)。子孫に限る = 容器の外に並ぶバー・フッタは数えない。
+        // 収まっている容器の子孫は全部縁の内側なので当たらない(反例は ScrollOffHintOverflowTests)
+        if LocatorResolver.descendants(of: container, in: elements).contains(where: { e in
+            guard e.frame.width > 0, e.frame.height > 0,
+                  e.frame.x < container.frame.x + container.frame.width, e.frame.x + e.frame.width > container.frame.x
+            else { return false }
+            return e.frame.y >= bottom - 1 || e.frame.y + e.frame.height <= top + 1
+        }) { return true }
         return overlapping.contains { e in
             let eTop = e.frame.y, eBottom = e.frame.y + e.frame.height
             guard abs(eBottom - bottom) <= 1 || abs(eTop - top) <= 1,

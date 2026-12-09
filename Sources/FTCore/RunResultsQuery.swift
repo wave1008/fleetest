@@ -45,13 +45,19 @@ public enum RunResultsQuery {
         isInterruptedBeforeStart(record) || record.interrupted == true
     }
 
+    /// `@RunInOrder` の前のテストの失敗で実行しなかった後続の合成レコード(`ScenarioSkipKind.earlierTestFailed`)。
+    /// 成功率とシナリオの履歴(insights・flaky)から外す —— 走っていないので、連続失敗の critical に挙げない
+    public static func isNotRunAfterEarlierFailure(_ record: ScenarioRunRecord) -> Bool {
+        record.skipKind == .earlierTestFailed
+    }
+
     /// 成功率(シナリオ別・デバイス別)の標本に入れない記録: 対象外の宣言と、中断で**始まらなかった**記録。
     /// どちらもシナリオの成否を確かめていない = 成功にも失敗にも数えない(始まらなかった分を失敗に数えると、止めただけの
     /// run が成功率を下げる。クイックスタートの通し検証で、緑のシナリオが 66.7% と出た)。
     /// **中断の後に書かれた失敗(`interrupted: true`)は外さない** —— 印は書いた時点の中断の状態だけで付くので、
     /// 中断の前に確定していた本当の失敗(アサーションの失敗)も混ざる。外すと本当の失敗を隠す。run の失敗数(exit code)は別
     public static func isOutsideSuccessRate(_ record: ScenarioRunRecord) -> Bool {
-        isDeclaredNotApplicable(record) || isInterruptedBeforeStart(record)
+        isDeclaredNotApplicable(record) || isInterruptedBeforeStart(record) || isNotRunAfterEarlierFailure(record)
     }
 
     // ISO8601DateFormatter は Apple が thread-safe と明記(生成後に設定を変えないこと)
@@ -175,7 +181,7 @@ public enum RunResultsQuery {
         _ records: [ScenarioRunRecord], minRuns: Int, recentRuns: Int
     ) -> [FlakyRow] {
         let window = max(1, recentRuns)
-        let grouped = Dictionary(grouping: records.filter { !isInterruptedRecord($0) && !isDeclaredNotApplicable($0) }) {
+        let grouped = Dictionary(grouping: records.filter { !isInterruptedRecord($0) && !isDeclaredNotApplicable($0) && !isNotRunAfterEarlierFailure($0) }) {
             ScenarioPlatformKey(scenarioID: $0.scenarioID, variant: $0.variant, platform: $0.platform)
         }
         let rows = grouped.compactMap { key, allRecords -> FlakyRow? in
@@ -587,7 +593,7 @@ public enum RunResultsQuery {
         // 削除・_disabled 化されたシナリオの「末尾の失敗」は永久に critical を出し続け、
         // severity 順の先頭を占めて本物を押し下げる(実測: 12 行中 5 行がこれだった)
         let (records, retiredIDs) = partitionRetired(
-            records.filter { !isInterruptedRecord($0) && !isDeclaredNotApplicable($0) },
+            records.filter { !isInterruptedRecord($0) && !isDeclaredNotApplicable($0) && !isNotRunAfterEarlierFailure($0) },
             definedClasses: definedClasses)
         // **束ねる鍵は (scenarioID, platform)**(ScenarioPlatformKey の doc)。scenarioID だけで
         // 束ねると、同じ scenarioID を複数 platform で回すプロジェクト(E2E-CMP 等)の前後半比較・

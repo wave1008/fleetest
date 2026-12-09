@@ -1210,7 +1210,9 @@ public final class FTDriveCore {
     /// dry-run でも成立する静的な判定なので、生成直後の検証ループで拾える。
     /// シナリオ終了時に1回だけ呼ぶ(warnAboutNeverResolvedIDs と同じ位置)
     public func warnAboutMissingAssertions() {
-        guard scenarioAssertionCount == 0, scenarioUnexecutedBlocks == 0,
+        // 前段(beforeAll / setUpDevice / beforeEach)の失敗で中断したシナリオは本体が走っていない(ブロックも登録されない)。
+        // 「検証が1本も無い」は事実でなく、検証を足せという提案も既にある検証を書かせるだけ
+        guard scenarioAssertionCount == 0, scenarioUnexecutedBlocks == 0, !scenarioAborted,
               notApplicableReason == nil,
               withState({ !record.scenes.isEmpty }) else { return }
         let message = "this scenario contains no assertions at all "
@@ -1667,7 +1669,7 @@ public final class FTDriveCore {
             // 「無い」と言う前に、notExist と同じ材料で見る(木が空なら判定できない = 赤・層の裏なら不成立のまま注記)
             // シナリオが止めたアプリは空の木の判定(DR-286)をしない = 従来の不成立のまま
             if !appStoppedByScenario, let last = lastPrimary,
-               let reading = FTSync.run({ await executor.branchAbsenceReading(snapshot: last, step: step) }) {
+               let reading = FTSync.run({ await executor.branchAbsenceReading(snapshot: last, step: step, subject: StepExecutor.branchConditionAbsenceSubject) }) {
                 if let undecidable = reading.undecidable {
                     return CanSelectOutcome(found: false, dismissed: dismissed,
                                             unread: SnapshotReadFailure(reason: undecidable, kind: nil, isDecision: true))

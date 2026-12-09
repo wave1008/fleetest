@@ -149,10 +149,11 @@ extension StepExecutor {
         var beside = false
         if vertical, let pressableTree {
             let reach = TapTargetGeometry.dragStartPressableReachPt * driver.pointScale
+            let slop = TapTargetGeometry.dragStartPressableSlopPt * driver.pointScale
             let distance = abs(g.toY - g.fromY)
             let fromY = TapTargetGeometry.dragStartOffPressables(
                 fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
-                area: container, elements: pressableTree, reach: reach)
+                area: container, elements: pressableTree, reach: reach, slop: slop)
             g = (g.fromX, fromY, g.toX, g.toY < g.fromY ? fromY - distance : fromY + distance)
             beside = TapTargetGeometry.dragStartIsBesidePressable(y: fromY, x: g.fromX, area: container, elements: pressableTree, reach: reach)
         }

@@ -118,6 +118,33 @@ extension StepExecutor {
         return label
     }
 
+    /// **有効待ちで要素が差し替わった後、撃つ前にシステムアラートをもう一度確かめる**(入口の門は待つ前の1回だけ = 待ちの間に出た
+    /// 権限アラートの裏へ撃って ✅ になった)。登録があれば門が閉じる(閉じたら木を撮り直して引き直す = executor.md の ref の規律)・
+    /// 閉じられなければ門が撃たずに落とす。撃つ前なので届いたか分からない操作の撃ち直しではない。nil = 撃ってよい
+    func recheckSystemUIAfterEnabledWait(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
+                                         phase: inout PhaseAccumulator) async throws -> StepOutcome? {
+        resolvedElementThisStep = element
+        let closedEarlier = noteCodesThisStep.contains(.waitedForSystemUI)
+        noteCodesThisStep.remove(.waitedForSystemUI)
+        if let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
+            if closedEarlier { noteCodesThisStep.insert(.waitedForSystemUI) }
+            return StepOutcome(status: blocked)
+        }
+        guard noteCodesThisStep.contains(.waitedForSystemUI) else {
+            if closedEarlier { noteCodesThisStep.insert(.waitedForSystemUI) }
+            return nil
+        }
+        let start = ContinuousClock.now
+        snapshot = try await freshSnapshot(.afterOwnMove)
+        phase.snapshotMs += Self.ms(ContinuousClock.now - start)
+        guard let (again, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
+            return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while waiting for it to become enabled; it was closed, and the element was no longer on the screen, so it was not tapped"))
+        }
+        element = again
+        resolvedElementThisStep = element
+        return nil
+    }
+
     /// tap の撃つ前の有効待ち。有効になれば要素と木をその読みへ差し替えて注記の文を返す。待ち切れなければ撃つ直前の読みへ
     /// 差し替え(element と snapshot は必ず対 = ref の名前空間を混ぜない)、待った時間を返す
     func awaitEnabledBeforeTap(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,

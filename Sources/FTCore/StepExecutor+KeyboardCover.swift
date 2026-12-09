@@ -8,7 +8,8 @@ extension StepExecutor {
     /// 起動し直し・アプリを離れる操作でキーボードは消える: 前の type / 欄 tap の「出るのを待つ」印を持ち越すと、次の操作が上限まで
     /// 待って事実と違う keyboard-not-shown-after-type を立てる(`noteAppLaunched` と、FTRuntime の home / appSwitcher / tapAppIcon /
     /// openURL / terminateApp / removeApp が呼ぶ。消費は `consumePendingTypeKeyboardCheck`)。
-    /// **呼ばない**: back()(自分で消費する = `awaitKeyboardBeforeBack`)・rotateTo / setAppearance(キーボードは出たまま = 印は有効)
+    /// **呼ばない**: back()(自分で消費する = `awaitKeyboardBeforeBack`)・setAppearance(キーボードは出たまま = 印は有効)。rotateTo は Android で回した後の木がキーボード無しなら
+    /// `dropKeyboardMarksIfRotationRemovedKeyboard` が捨てる(iOS はキーボードが残る = 印は有効)
     public func clearTypeKeyboardMarks() {
         pendingTypeKeyboardCheck = false
         keyboardWaitFollowsFieldTap = false

@@ -73,8 +73,10 @@ FM を呼ぶのは実行プロファイルの `fmTextVisibilityCheck` / `screenL
 (端末常駐ブリッジ `AndroidRunner` が初回操作時に自動でインストール・起動します)。
 
 ```bash
-fleetest run --platform android
+fleetest run --platform android --app-id <パッケージ名>
 ```
+
+`--profile` を付けないときは `--app-id` でアプリを指定します(どちらも無い実行は開始前にエラーになり、実行しません)。
 
 ## デバイス・ブリッジの管理
 

@@ -35,6 +35,15 @@ final class TypeReadbackTargetTests: XCTestCase {
         XCTAssertFalse(TypeReadback.leftTheTree(node("textField", id: nil), in: []), "id が無ければ居なくなったと言えない")
     }
 
+    /// 注記は入力欄に従えない対処(textIs)・一覧へ切り替わった断定を言わず、事実と valueIs の確かめ方を言う
+    func testTargetLeftTreeNoteStatesTheFactAndAFollowableNextStep() {
+        let note = TypeReadback.targetLeftTreeNote
+        XCTAssertFalse(note.contains("textIs"), note)
+        XCTAssertFalse(note.contains("read-only"), note)
+        XCTAssertTrue(note.contains("valueIs"), note)
+        XCTAssertEqual(StepNote.typeTargetLeftTree.text, note)
+    }
+
     /// **witness**: ヒントが value に載る欄。撃った文字だけが残っていたら目標を採り直す
     func testFallsBackToTypedTextWhenThePriorValueWasHintText() {
         XCTAssertEqual(

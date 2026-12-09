@@ -98,6 +98,17 @@ final class LaneDisplayCheckOrchestratorPartsTests: XCTestCase {
         XCTAssertEqual(ScenarioReportNotice.withDiscardedNotice("no header", reason: "x"), "no header")
     }
 
+    /// 親が開始前にしたこと(残ったアラートを閉じた等)はレポートの冒頭の並びの直後へ入る。書式の違うファイルは触らない
+    func testHostNoticesGoRightAfterTheHeaderList() {
+        let report = "# Scenario run report\n- Result: ✅ passed\n- Elapsed: 1.00s\n## scene 1\n"
+        let lines = ScenarioReportNotice.withHostNotices(report, notices: ["🧹 pressed “許可しない”"]).components(separatedBy: "\n")
+        let last = lines.firstIndex(of: "- Elapsed: 1.00s")!
+        XCTAssertEqual(lines[last + 1], "")
+        XCTAssertEqual(lines[last + 2], "> 🧹 pressed “許可しない”")
+        XCTAssertEqual(lines[last + 3], "## scene 1")
+        XCTAssertEqual(ScenarioReportNotice.withHostNotices("no header", notices: ["x"]), "no header")
+    }
+
     func testFailedFinishLeavesANotApplicableDeclarationAlone() {
         let skipped = RunEvent.flowFinished(worker: "w", flowURL: url, passed: true, reportURL: nil, fm: nil,
                                             appCrash: nil, notApplicableReason: "android only")

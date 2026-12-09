@@ -1035,6 +1035,7 @@ extension StepExecutor {
                       + LocatorResolver.normalizationVerdict(actual: lastActual, expected: expected,
                                                   assert: assert)
                       + Self.fieldValueHint(assert: assert, element: lastElement),
+                      Self.maskedValueHint(assert: assert, element: lastElement),
                       coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen),
                       Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
                       tapDiagnosisHint(lastSnapshot?.elements)))
@@ -1045,6 +1046,15 @@ extension StepExecutor {
                 Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
                 leftHint,
                 coverHint))
+    }
+
+    /// value 系の検証が secure の欄(型 `secureTextField` で決める。値の文字が伏せ字かでは決めない)に当たったときの事実と対処。
+    /// OS は secure の欄の値を伏せ字でしか返さない = 入力した文字列とは比べられない。該当しなければ空
+    static func maskedValueHint(assert: String, element: ElementInfo?) -> String {
+        guard assert.hasPrefix("value"), let element, TypeReadback.isMaskedInput(element) else { return "" }
+        return " (this is a secure field: its value can only be read masked, so it cannot be compared with the typed text)"
+            + FailureTextLayout.remedyLine("Check the length with the masked value (for example valueIs(\"••••\")),"
+                                           + " or check what the app shows for it (an echo label)")
     }
 
     /// text 系の検証が、ラベルを持たず値だけを持つ入力欄に当たったときの事実(Android の入力欄は

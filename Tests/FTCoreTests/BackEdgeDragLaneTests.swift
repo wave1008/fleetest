@@ -29,11 +29,22 @@ final class BackEdgeDragLaneTests: XCTestCase {
         XCTAssertNil(BackEdgeDragLane.y(elements: [wall], screen: screen, fromX: 1, toX: 260))
     }
 
+    /// 開いているキーボードの枠の中の高さは選ばない(横向きで 0.55 がキーボードの中だった)
+    func testAvoidsTheKeyboardFrame() {
+        let keyboard = FTRect(x: 0, y: 380, width: 400, height: 420)   // 0.5(400)・0.55(440)が枠の中 = 0.45(360)を選ぶ
+        XCTAssertEqual(BackEdgeDragLane.y(elements: [], screen: screen, fromX: 1, toX: 260, keyboard: keyboard), 360)
+        XCTAssertEqual(BackEdgeDragLane.y(elements: [], screen: screen, fromX: 1, toX: 260, keyboard: nil), 400)
+        let wall = FTRect(x: 0, y: 100, width: 400, height: 700)   // 全部覆うキーボード = 空き無し
+        XCTAssertNil(BackEdgeDragLane.y(elements: [], screen: screen, fromX: 1, toX: 260, keyboard: wall))
+    }
+
     /// 配線: back() のエッジスワイプがこの高さを使う(ソース走査。ブリッジ無しでは drag を通せない)
     func testBackUsesTheLane() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift"), encoding: .utf8)
-        XCTAssertTrue(source.contains("BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)"))
+        XCTAssertTrue(source.contains("BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX, keyboard: keyboard)"))
+        XCTAssertTrue(source.contains("?? BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)\n"),
+                      "キーボードが全ての高さを塞ぐときは要素だけを避ける高さへ戻す")
         XCTAssertTrue(source.contains("if lane == nil { lastBackCrossedTappables = true }"), "空きが無いときは真ん中で撃って旗を立てる")
         XCTAssertTrue(source.contains("let y = lane ?? (screen.y + screen.height * 0.5)"))
         XCTAssertFalse(source.contains("fromY: screen.y + screen.height * 0.5,"), "真ん中固定のエッジスワイプが残っている")

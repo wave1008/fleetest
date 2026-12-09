@@ -30,6 +30,7 @@ final class RunRecorderLastResultsTests: XCTestCase {
     func testSkipKindRuleCountsAccidentsButNotNotApplicable() {
         XCTAssertTrue(ScenarioSkipKind.noWorker.countsAsFailedLastTime)
         XCTAssertTrue(ScenarioSkipKind.interrupted.countsAsFailedLastTime)
+        XCTAssertTrue(ScenarioSkipKind.earlierTestFailed.countsAsFailedLastTime)
         XCTAssertFalse(ScenarioSkipKind.notApplicable.countsAsFailedLastTime)
     }
 

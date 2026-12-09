@@ -743,6 +743,15 @@ final class RunResultsQueryTests: XCTestCase {
         XCTAssertTrue(rows.contains { $0.kind == "newFailure" }, "\(rows)")
     }
 
+    /// @RunInOrder の前のテストの失敗で実行しなかった後続は、走っていないので履歴(insights・flaky)と成功率に入れない
+    func testNotRunAfterEarlierFailureIsOutsideHistoryAndSuccessRate() {
+        let rows = RunResultsQuery.insights(records: passesThenSkip(.earlierTestFailed), runs: [])
+        XCTAssertFalse(rows.contains { $0.kind == "newFailure" || $0.kind == "consecutiveFailures" }, "\(rows)")
+        let record = passesThenSkip(.earlierTestFailed).last!
+        XCTAssertTrue(RunResultsQuery.isNotRunAfterEarlierFailure(record))
+        XCTAssertTrue(RunResultsQuery.isOutsideSuccessRate(record))
+    }
+
     func testFlakyIgnoresScenariosThatAnInterruptionKeptFromStarting() {
         var records = passesThenSkip(.interrupted)
         records.append(makeRecord(scenarioID: "Foo.a", passed: true,

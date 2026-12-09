@@ -241,15 +241,20 @@ public struct ScenarioEvent: Codable, Sendable {
 }
 
 public extension StepResult.Status {
+    /// サブプロセス境界を渡った locator は raw に前置き込みの文(event.detail)を持つ(`FlowLocator.raw`)ので、二重に付けない
+    private static func prefixedOnce(_ prefix: String, _ summary: String) -> String {
+        summary.hasPrefix(prefix) ? summary : prefix + summary
+    }
+
     /// ScenarioEvent.status 用の文字列表現と詳細
     var eventStatus: (status: String, detail: String?) {
         switch self {
         case .passed:
             return ("passed", nil)
         case .passedViaFallback(let locator):
-            return ("passedViaFallback", "resolved via fallback \(locator.summary)")
+            return ("passedViaFallback", Self.prefixedOnce("resolved via fallback ", locator.summary))
         case .healed(let locator):
-            return ("healed", "self-healed: \(locator.summary)")
+            return ("healed", Self.prefixedOnce("self-healed: ", locator.summary))
         case .failed(let reason):
             return ("failed", reason)
         case .skipped(let reason):

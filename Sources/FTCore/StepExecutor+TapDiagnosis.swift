@@ -356,7 +356,10 @@ extension StepExecutor {
     private func lastTapHint(_ elements: [ElementInfo]?) -> (text: String, unchanged: Bool) {
         guard let last = lastInteraction, let elements, !elements.isEmpty else { return ("", false) }
         // 撃った後に別の署名の木を観測していた(通った検証・探索の払い・時間で元へ戻る画面)なら「全く変えなかった」は事実と違う
-        if !last.treeChangedAfterFire, Self.contentSignature(elements) == Self.contentSignature(last.before) {
+        // その tap が容器の寄せを撃っていたなら、基準(`before`)は寄せの後の木 = 押した結果が寄せで木の外へ出た形も「無変化」に見える。
+        // 寄せのほうは失敗文の別の行(annotatedWithPrecedingNudge)が事実として言うので、ここで「飲まれたかも」と名指さない
+        let nudgedByThatTap = [nudgeInForceThisStep, nudgeThisStep].contains { $0?.description == last.description }
+        if !last.treeChangedAfterFire, !nudgedByThatTap, Self.contentSignature(elements) == Self.contentSignature(last.before) {
             var text = " (the preceding \(last.description) did not change the screen at all"
                 + "; the interaction may have been swallowed\(outOfAppCaveat)"
             if let taken = last.pointTakenBy {

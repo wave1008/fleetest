@@ -700,6 +700,10 @@ public enum ScenarioSkipKind: String, Codable, Sendable {
     /// 履歴(insights の連続失敗・新規失敗・flaky)と成功率(`RunResultsQuery.isOutsideSuccessRate`)には入れない
     /// —— 利用者が止めただけで、シナリオの性質ではない(入れると中断のたびに「回帰の疑い」が並ぶ)
     case interrupted
+    /// `@RunInOrder` のクラスで前のテストが失敗したので、**後続のテストを実行しなかった**(1度も走っていない)。run の失敗数には数える
+    /// (exit code・JUnit の `<failure>`・`--failed` の再実行対象)が、成功率と `results insights` の連続失敗・flaky の履歴には入れない
+    /// —— 失敗の原因は落ちた前のテストの記録にあり、後続の「失敗」はテスト自身の性質ではない(`RunResultsQuery.isNotRunAfterEarlierFailure`)
+    case earlierTestFailed
 
     /// `fleetest run --failed` の「直近失敗」に数えるか(**唯一の定義**。`RunRecorder.recordSkipped` と
     /// `RemoteRunDispatcher.writeLastResults` が使う)。始まらなかった事故(noWorker / interrupted)は
@@ -709,7 +713,7 @@ public enum ScenarioSkipKind: String, Codable, Sendable {
     public var countsAsFailedLastTime: Bool {
         switch self {
         case .notApplicable: return false
-        case .noWorker, .interrupted: return true
+        case .noWorker, .interrupted, .earlierTestFailed: return true
         }
     }
 }
@@ -719,7 +723,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         case schemaVersion, runID, scenarioID, title, platform, worker, host, profile
         case passed, timedOut, startedAt, durationMs, scenes, steps, reportPath, failedSteps
         case fixSuggestions, errorLogs, fm, timeline, skipKind, skipReason, interrupted, appCrash, mode
-        case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure
+        case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure, hostNotices
     }
 
     public init(from decoder: Decoder) throws {
@@ -754,6 +758,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         lockWaitMs = try c.decodeIfPresent(Int.self, forKey: .lockWaitMs)
         displaySettings = try c.decodeIfPresent(DisplaySettingsRecord.self, forKey: .displaySettings)
         orientationRestoreFailure = try c.decodeIfPresent(String.self, forKey: .orientationRestoreFailure)
+        hostNotices = try c.decodeIfPresent([String].self, forKey: .hostNotices)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -788,6 +793,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         try c.encodeIfPresent(lockWaitMs, forKey: .lockWaitMs)
         try c.encodeIfPresent(displaySettings, forKey: .displaySettings)
         try c.encodeIfPresent(orientationRestoreFailure, forKey: .orientationRestoreFailure)
+        try c.encodeIfPresent(hostNotices, forKey: .hostNotices)
     }
 
     public var schemaVersion: Int
@@ -862,6 +868,9 @@ public struct ScenarioRunRecord: Codable, Sendable {
     /// シナリオの終端で向きを元へ戻せなかったときの失敗の文言(事実だけ。合否は変えない)。**戻せなかったときだけ書く**
     /// (欄が無い = 戻せた・回していない・測っていない。古い記録も同じ = DR-75)。次のシナリオの前にホストが戻す(`OrientationRestoreRequests`)
     public var orientationRestoreFailure: String?
+    /// 親がそのシナリオの開始前にしたことの1行ずつ(前のシナリオが残したシステムアラートを閉じた = アプリの権限を拒否に変えた 等。事実の文だけ)。
+    /// **あったときだけ書く**(欄が無い = 何もしなかった・古い記録・合成レコード = DR-75)。同じ行は実行ログ(events/)とレポート(.md)にも残る
+    public var hostNotices: [String]?
 
     /// 所要の見積りに使う値 = `durationMs` からロックの待ちを引いたもの(欄が無ければ引かない。最小 1。0 にすると「短いシナリオ」と誤認される)
     public var estimateDurationMs: Int { max(1, durationMs - (lockWaitMs ?? 0)) }
@@ -883,8 +892,10 @@ public struct ScenarioRunRecord: Codable, Sendable {
                 humanOperations: [HumanOperationRecord]? = nil,
                 lockWaitMs: Int? = nil,
                 displaySettings: DisplaySettingsRecord? = nil,
-                orientationRestoreFailure: String? = nil) {
+                orientationRestoreFailure: String? = nil,
+                hostNotices: [String]? = nil) {
         self.orientationRestoreFailure = orientationRestoreFailure
+        self.hostNotices = hostNotices
         self.lockWaitMs = lockWaitMs
         self.displaySettings = displaySettings
         self.mode = mode
@@ -937,6 +948,8 @@ public struct ScenarioRecordBuilder {
     private var notApplicableReason: String?
     private var lockWaitMs: Int?
     private var orientationRestoreFailure: String?
+    /// 親が開始前にしたこと(`ScenarioHost.run` が子を起こす前に直接入れる。空なら欄ごと省く)
+    public var hostNotices: [String] = []
     /// 開始時の表示条件の処理の結果。`ScenarioHost.run` が子を起こす前に直接入れる(子のイベントではない)
     public var displaySettings: DisplaySettingsRecord?
     /// 全ステップのタイムライン(成否によらず到着順で蓄積。build() で timeline へ)
@@ -1107,7 +1120,8 @@ public struct ScenarioRecordBuilder {
             humanOperations: humanOperations.isEmpty ? nil : humanOperations,
             lockWaitMs: lockWaitMs,
             displaySettings: displaySettings,
-            orientationRestoreFailure: orientationRestoreFailure)
+            orientationRestoreFailure: orientationRestoreFailure,
+            hostNotices: hostNotices.isEmpty ? nil : hostNotices)
     }
 
     private static func relativize(_ path: String?, packageRoot: URL?) -> String? {

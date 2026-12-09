@@ -232,6 +232,22 @@ final class AuthoringGuardTests: XCTestCase {
                       "検証が1本も無いシナリオが素通りした")
     }
 
+    /// 本体の前に落ちて中断したシナリオ(beforeAll 等の失敗の形)は「検証が1本も無い」と言わない
+    func testAbortedBeforeTheBodyIsNotReportedAsHavingNoAssertions() {
+        let core = makeCore(dryRun: false)
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        scenario {
+            tap("#missing", waitSeconds: 0)   // 本体より前で失敗して中断する
+            scene(1, "走らない本体") {
+                action { tap("#field") }
+            }
+        }
+        FTRuntime.tearDown()
+        core.warnAboutMissingAssertions()
+        XCTAssertFalse(suggestions(core).contains { $0.contains("no assertions at all") },
+                       "前段の失敗で本体が走らなかったシナリオに「検証が無い」と言った")
+    }
+
     func testScenarioWithAnAssertionIsNotReported() {
         let core = makeCore()
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)

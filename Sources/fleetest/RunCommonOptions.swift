@@ -264,6 +264,22 @@ extension RunCommonOptions {
         }
     }
 
+    /// **プロファイル無しの run は `--app-id` が要る**(アプリの供給元は実行プロファイルか `--app-id` だけ = `ScenarioAppResolution`)。
+    /// 無いまま始めると、鍵を待った後にシナリオごとの子が「No app could be resolved」で落ちる。引数だけで確定するので鍵の前に1回だけ断る。
+    /// dry-run は構文検査だけなので通す(ステップ説明は代替表記になる)が、本番では断られる旨を1行言う。`--fleet` は各エントリが自分の
+    /// プロファイルを持つので対象外。run と api run の両 validate() が呼ぶ(`hasFleet`: api run は false)
+    func rejectProfilelessRunWithoutApp(hasFleet: Bool, dryRun: Bool) throws {
+        guard profile == nil, !hasFleet,
+              (appID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty else { return }
+        if dryRun {
+            ConsoleOut.err("note: without --profile or --app-id this dry-run checks syntax only (the app is shown as"
+                + " \(ScenarioAppResolution.dryRunPlaceholder)); a real run would be refused")
+            return
+        }
+        throw ValidationError("No app could be resolved: a run without --profile needs --app-id <bundleID>"
+            + " (or use --profile <name>, whose app profile supplies the app)")
+    }
+
     /// `--performance` は --profile が要る。`hasFleet`: `--fleet` を持つのは run だけ(各エントリが
     /// 自分の --profile を持つので run は --fleet でもよい)。api run は false を渡す。
     /// 文言は `acceptsFleet` で決まる(run: "--profile or --fleet" / api run: "--profile")

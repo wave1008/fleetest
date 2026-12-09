@@ -1318,7 +1318,10 @@ public final class BridgeClient: AppDriver, Sendable {
         // 道筋が押せる要素を横切らない高さ(BackEdgeDragLane。真ん中固定ではボタンが押された = 26周目 iultra F1/F2)。
         // 空きが無ければ真ん中で撃ち、横切ったことを注記する(撃たないと、全幅の行が並ぶ戻れる画面の back() が全部効かなくなった =
         // E2EY-CMP の反転チャット 2/2。戻る身振りの無い最初の画面では行を押しうる = 注記で言う。DR-292)
-        let lane = BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)
+        let keyboard = KeyboardOcclusion.resolve(reported: tree.keyboardFrame, in: tree.elements, screen: screen).frame
+        // キーボードが全ての高さを塞ぐときは、押せる要素を避けるだけの高さへ戻す(横切った注記は要素を横切ったときだけ = 原因を取り違えない)
+        let lane = BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX, keyboard: keyboard)
+            ?? BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)
         let y = lane ?? (screen.y + screen.height * 0.5)
         try await drag(fromX: fromX, fromY: y, toX: toX, toY: y,
                        pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.25)

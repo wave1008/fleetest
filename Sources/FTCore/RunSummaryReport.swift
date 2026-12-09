@@ -253,6 +253,7 @@ public enum RunSummaryReport {
         switch record.skipKind {
         case .noWorker: facts.append(language.pick("no device", "デバイスなし"))
         case .interrupted: facts.append(language.pick("interrupted before start", "中断で未開始"))
+        case .earlierTestFailed: facts.append(language.pick("not run (earlier test failed)", "前のテストの失敗で未実行"))
         case .notApplicable, nil: break
         }
         if let reason = record.skipReason { facts.append(truncate(firstLine(reason))) }

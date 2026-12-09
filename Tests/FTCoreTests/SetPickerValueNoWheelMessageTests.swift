@@ -14,6 +14,16 @@ final class SetPickerValueNoWheelMessageTests: XCTestCase {
         XCTAssertTrue(message.contains("no pickerWheel at all") && message.contains("swipe or drag"), message)
     }
 
+    func testASliderPointsAtSetSliderValueNotAtTurningAWheel() {
+        let slider = ElementInfo(ref: 2, type: "slider", identifier: "slider_volume", label: nil, value: nil, placeholder: nil,
+                                 enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 20), depth: 1)
+        for hasWheel in [false, true] {
+            let message = StepExecutor.setPickerValueNotAWheelMessage(element: slider, treeHasPickerWheel: hasWheel)
+            XCTAssertTrue(message.contains("resolved to a slider") && message.contains("setSliderValue"), message)
+            XCTAssertFalse(message.contains("swipe or drag") || message.contains("Name the wheel"), message)
+        }
+    }
+
     func testAWheelInTheTreeStillPointsAtTheWheel() {
         let message = StepExecutor.setPickerValueNotAWheelMessage(element: element, treeHasPickerWheel: true)
         XCTAssertTrue(message.contains("Name the wheel itself"), message)

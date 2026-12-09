@@ -995,7 +995,8 @@ public final class StepExecutor {
                                                       actionMs: phase.actionMs, waitMs: phase.waitMs,
                                                       guardMs: phase.guardMs, ocrMs: phase.ocrMs),
                                    driverFallback: noteWithInterrupt(
-                                       Self.joinNotes(outcome.driverFallback, systemAlertAdvisoryThisStep, readerNotesText()),
+                                       Self.joinNotes(outcome.driverFallback, Self.droppingNote(systemAlertAdvisoryThisStep,
+                                                      carriedBy: Self.failureText(of: status), from: systemAlertAdvisoryThisStep), readerNotesText()),
                                        failed: !Self.isSuccess(status), failureText: Self.failureText(of: status)),
                                    notes: collectedNotes(),
                                    trace: finishedTrace(),
@@ -1064,6 +1065,7 @@ public final class StepExecutor {
             return StepOutcome(status: .skipped("step has neither an action nor an assertion"))
         } catch let thrown {
             let error = await attributingBackgroundedApp(thrown)
+            if let absent = absenceOnStoppedAppOutcome(step: step, error: error, durationMs: Self.ms(clock.now - start), phase: phase) { return absent }
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
             return StepOutcome(status: .failed(await driverFailureText(for: error, step: step)),
                                timing: StepTiming(durationMs: Self.ms(clock.now - start),
@@ -1219,7 +1221,7 @@ public final class StepExecutor {
                                                 .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
                                                 .coveredByFrontElementFromSemantics, .typeFocusNotReported,
                                                 .countInScrollingList]
-    private func readerNotesText() -> String? {
+    func readerNotesText() -> String? {
         Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
             if note == .absenceCheckedOnAnotherApp, let stopped = absenceReadWhileStoppedThisStep, let app = appUnderTestBundleID {
                 return Self.absenceReadWhileStoppedText(appUnderTest: app, owner: stopped.owner, command: stopped.command)
@@ -1230,12 +1232,8 @@ public final class StepExecutor {
 
     /// このステップの「無い」の検証が、止めたままの対象アプリでなく別のアプリの木を読んだ(`absenceCheckedOnAnotherApp` の事実を
     /// 持ち主付きで言い直す。コードは同じ)。合否は変えない = 止めたアプリの要素が無いのは事実(OI-182)
-    var absenceReadWhileStoppedThisStep: (owner: String, command: String?)?
-    static func absenceReadWhileStoppedText(appUnderTest: String, owner: String, command: String?) -> String {
-        "the app under test (\(appUnderTest)) was stopped by this scenario (\(command ?? "terminateApp")()) and has not been started"
-            + " since, so this absence check read the screen of \(owner) — it says nothing about the app under test."
-            + " \(StoppedAppAdvice.startAgain(afterStopping: command)) if it was the one meant"
-    }
+    /// owner nil = iOS の止めたアプリ(読める木が無い。文言は `StepExecutor+AppLeftRefusal.swift` の `absenceReadWhileStoppedText`)
+    var absenceReadWhileStoppedThisStep: (owner: String?, command: String?)?
 
     /// ステップの足跡を閉じる(遅いドライバ呼び出しの記録 `SlowDriverCalls` を最後の段として載せる)
     func finishedTrace() -> [StepTraceEntry] {
@@ -1263,7 +1261,7 @@ public final class StepExecutor {
         traceThisStep.append(stage, facts: facts)
     }
 
-    private func collectedNotes() -> [StepNote] {
+    func collectedNotes() -> [StepNote] {
         noteCodesThisStep.sorted { $0.rawValue < $1.rawValue }
     }
 

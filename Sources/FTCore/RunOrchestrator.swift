@@ -1206,13 +1206,15 @@ public final class RunOrchestrator: Sendable {
 
     /// 実行しなかった赤をドレインと同じ形で記録する。**サーキットブレーカには数えない**(1本の失敗で健全なデバイスを離脱させない)。
     /// 戻り値 = 失敗に数える本数
+    /// `kind` は理由の種類(既定 `.noWorker` = 担当の台が居ない事故。@RunInOrder の後続は `.earlierTestFailed`)
     private func recordNotRun(_ items: [ScenarioRunItem], worker: RunWorker,
+                              kind: ScenarioSkipKind = .noWorker,
                               reason: (ScenarioRunItem) -> String) -> Int {
         for item in items {
             let text = reason(item)
             continuation.yield(.flowSkipped(flowURL: item.url, reason: text))
             recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: worker.platform,
-                                    worker: ScenarioRunner.recordingWorker(worker), reason: text)
+                                    worker: ScenarioRunner.recordingWorker(worker), reason: text, kind: kind)
         }
         return items.count
     }
@@ -1220,7 +1222,7 @@ public final class RunOrchestrator: Sendable {
     /// 失敗が確定した @RunInOrder のテストの後、同じクラスの残りを実行しない(振り直す分では呼ばない)。戻り値 = 失敗に数える本数
     private func abandonInOrder(after item: ScenarioRunItem, worker: RunWorker, queue: ScenarioQueue) async -> Int {
         let rest = await queue.abandonInOrderClass(after: item, lane: ScenarioQueue.lane(of: worker))
-        return recordNotRun(rest, worker: worker) { _ in ClassPlacementRules.notRunReason(failedID: item.unitKey.description) }
+        return recordNotRun(rest, worker: worker, kind: .earlierTestFailed) { _ in ClassPlacementRules.notRunReason(failedID: item.unitKey.description) }
     }
 
     /// 失敗が確定した1本ぶん(1)+@RunInOrder で実行しなかった残り
@@ -1375,7 +1377,7 @@ public final class RunOrchestrator: Sendable {
             }
             // @RunInOrder のクラスが同じレーンで先に失敗していたら実行せずに赤(配り手から受け取る経路)
             if let reason = await queue.inOrderSkipReason(for: item, lane: ScenarioQueue.lane(of: worker)) {
-                failed += recordNotRun([item], worker: worker) { _ in reason }
+                failed += recordNotRun([item], worker: worker, kind: .earlierTestFailed) { _ in reason }
                 continue
             }
             let positionNotice = await queue.positionNotice(for: item)

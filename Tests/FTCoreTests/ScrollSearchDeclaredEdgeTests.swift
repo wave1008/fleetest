@@ -73,7 +73,56 @@ private final class LoadingTailDriver: AppDriver {
     }
 }
 
+/// 末尾で 0.8 秒後に行を足す一覧(無限スクロール): 1本払った直後の 0.9 秒は「もう送れない」と申告する(足す前)が、その後は
+/// 送れると申告して行が増える。2本目の後は本当の端
+private final class InfiniteTailDriver: AppDriver {
+    private(set) var swipes = 0
+    private var lastSwipe = Date()
+    func status() async throws -> StatusResponse {
+        StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
+    }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func terminate() async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func type(ref: Int?, text: String) async throws {}
+    func tap(ref: Int) async throws {}
+    func tap(x: Double, y: Double) async throws {}
+    func press(ref: Int, duration: Double) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws { swipes += 1; lastSwipe = Date() }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
+        swipes += 1; lastSwipe = Date()
+    }
+    func snapshot() async throws -> SnapshotResponse {
+        let loaded = swipes == 1 && Date().timeIntervalSince(lastSwipe) >= 0.9
+        let actions = swipes == 0 || loaded ? ["backward", "forward", "up", "down"] : ["backward", "up"]
+        let y = 600.0 + Double(swipes) * 10 + (loaded ? 5 : 0)
+        return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1280, height: 2800),
+                         elements: [
+                            ElementInfo(ref: 3, type: "other", identifier: "list", label: nil, value: nil,
+                                        placeholder: nil, enabled: true,
+                                        frame: FTRect(x: 0, y: 516, width: 1280, height: 2268), depth: 1,
+                                        scrollable: true, scrollActions: actions),
+                            ElementInfo(ref: 4, type: "clickable", identifier: "row_\(swipes)\(loaded ? "b" : "")", label: "行",
+                                        value: nil, placeholder: nil, enabled: true,
+                                        frame: FTRect(x: 20, y: y, width: 300, height: 56), depth: 2)],
+                         truncatedCount: 0)
+    }
+}
+
 final class ScrollSearchDeclaredEdgeTests: XCTestCase {
+    /// scrollToEdge: 申告で確定する近道も、最後に動いてから猶予を待つ(足す前の「端」で止まって ✅ にしない)。
+    /// 本物の端(2本目の後)では猶予1回で止まる
+    func testDeclaredEdgeShortcutWaitsTheGraceAfterTheLastMove() async throws {
+        let driver = InfiniteTailDriver()
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 6))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.swipes, 2, "足された行へ送らず、足す前の申告で端と確定した(swipes=\(driver.swipes))")
+    }
+
     /// 払った後の「もう送れない」は信じない(読み込み待ちの一覧が 20→40 件で打ち切られた = E2EX-Flutter の Android)。
     /// 申告で端と確定するのは、まだ払っていない周だけ
     func testDeclarationAfterASwipeDoesNotEndASearchThatKeepsMoving() async throws {

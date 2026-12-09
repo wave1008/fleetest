@@ -52,8 +52,17 @@ public enum BackEffect {
     /// **同じ画面かは枠を見ずに要素(型・id・ラベル)が全部残っているかで決める** —— View の画面はキーボードが閉じると窓が広がり、
     /// 枠が変わり隠れていた行も木に現れる(容器 1280x1332 → 1280x2268 = 43周目 amax が木で観測)。別の画面へ戻れば前の画面の要素は消える
     public static func closedKeyboardOnly(before: SnapshotResponse, after: SnapshotResponse) -> Bool {
-        KeyboardWait.isShown(before) && KeyboardWait.shownState(after) == false
-            && sameScreenIgnoringLayout(before: before.elements, after: after.elements)
+        guard KeyboardWait.isShown(before), KeyboardWait.shownState(after) == false else { return false }
+        if sameScreenIgnoringLayout(before: before.elements, after: after.elements) { return true }
+        // 全画面の入力ビュー(横向き)は前の木が空で比べる要素が無い = 言えなかった。Android の back はキーボードが出ている間は
+        // まずキーボードだけを閉じるので、前が「全画面キーボードが木を隠していた」(`fullScreenKeyboardHidingTree` = 空か中身の無い帯だけ)と
+        // 読め、後に中身のある要素が戻ったなら、キーボードだけが閉じた
+        return KeyboardWait.fullScreenKeyboardHidingTree(before) != nil && after.elements.contains(where: hasName)
+    }
+
+    private static func hasName(_ e: ElementInfo) -> Bool {
+        SnapshotRenderer.isSubstantive(e, flagging: [:])
+            && !(TextNormalization.isBlank(e.identifier ?? "") && TextNormalization.isBlank(e.label ?? ""))
     }
 
     /// 前の木の要素(型・id・ラベル)が後の木に全部残っているか。前が空なら言えない(false)
@@ -64,18 +73,16 @@ public enum BackEffect {
         let key: (ElementInfo) -> String = { "\($0.type)|\($0.identifier ?? "")|\($0.label ?? "")" }
         // 名乗る物(id かラベル)の無い要素も比べない: 窓が広がると中身が収まり、スクロール容器が木から落ちる
         // (E2EX-Android の入力の種類: id もラベルも無い scrollView が閉じた後の木に無い = MCP で観測 11/9・49周目 amax F1)
-        let substantive: (ElementInfo) -> Bool = {
-            SnapshotRenderer.isSubstantive($0, flagging: [:])
-                && !(TextNormalization.isBlank($0.identifier ?? "") && TextNormalization.isBlank($0.label ?? ""))
-        }
+        let substantive = hasName
         let beforeKeys = Set(before.filter(substantive).map(key))
         guard !beforeKeys.isEmpty else { return false }
         return beforeKeys.isSubset(of: Set(after.map(key)))
     }
 
     /// `closedKeyboardOnly` の注記の文(DSL 向け。もう一度戻すなら back() をもう一度)
-    public static let keyboardClosedNote = "back closed the soft keyboard; the screen did not go back"
-        + " (to go back as well, call back() again)"
+    public static let keyboardClosedFact = "the screen did not go back"
+    public static let keyboardClosedAdvice = "(to go back as well, call back() again)"
+    public static let keyboardClosedNote = "back closed the soft keyboard; \(keyboardClosedFact) \(keyboardClosedAdvice)"
 
     /// **戻るボタンの無い画面で(= 左端のスワイプに落ちて)、前後で同じ画面に留まったか**。木が変わっても(スワイプが中身に届いた)
     /// 識別子の組が同じなら同じ画面。識別子が少ない画面(3 未満)は言えないので false(黙る)。戻るボタンがあれば押すので対象外

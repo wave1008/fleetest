@@ -376,6 +376,33 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertEqual(refused.failureKind, .appInBackground, "どちらも前面に無いのに通した")
     }
 
+    /// 有効待ち(awaitEnabledBeforeTap)の後・撃つ前に、システムアラートの門(waitOutSystemUI)をもう一度通す。
+    /// 偽ドライバでは inapp-boost の「待ちの間に湧いた権限アラート」を再現できないのでソース走査
+    func testSystemUIGateRunsAgainAfterEnabledWait() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        guard let wait = source.range(of: "try await awaitEnabledBeforeTap("),
+              let again = source.range(of: "try await recheckSystemUIAfterEnabledWait(", range: wait.upperBound..<source.endIndex),
+              let entrance = source.range(of: "let entrance = Self.entrancePlan(", range: wait.upperBound..<source.endIndex)
+        else { return XCTFail("有効待ち・再確認・撃つ前の入口のどれかが無い") }
+        XCTAssertLessThan(again.lowerBound, entrance.lowerBound, "再確認は撃つ前の入口より前")
+        let helperFile = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+SystemUIWait.swift"), encoding: .utf8)
+        guard let helper = helperFile.range(of: "func recheckSystemUIAfterEnabledWait("),
+              let gate = helperFile.range(of: "try await waitOutSystemUI(step: step, phase: &phase)", range: helper.upperBound..<helperFile.endIndex)
+        else { return XCTFail("再確認の関数が門(waitOutSystemUI)を通らない") }
+        XCTAssertLessThan(helper.lowerBound, gate.lowerBound)
+    }
+
+    /// 登録(iosAlertHandler)があるとき、openURL 後の inactive の断りは登録の門へ渡し「登録せよ」と言わない
+    func testInactiveRefusalDefersToRegisteredAlertGate() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+AppLeftRefusal.swift"), encoding: .utf8)
+        guard let watch = source.range(of: "systemAlertWatchlist.isWatching,\n                       case .value(let probe) = await fallback.systemAlert()"),
+              let refuse = source.range(of: "register\"")
+        else { return XCTFail("登録の分岐か断りの文が無い") }
+        XCTAssertLessThan(watch.lowerBound, refuse.lowerBound)
+    }
+
     /// `back()` は撃つ前に門を通り、撃った後に印を立てる(iOS の inapp-boost の back が背面のアプリを前面へ引き戻して ✅ だった
     /// = 25周目 im4 F2・iultra F1)。ソース走査(performCustom の本体はデバイス無しでは通せない)
     func testBackIsGatedBeforeAndMarksAfter() throws {
@@ -388,6 +415,24 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         else { return XCTFail("門・撃つ・印のどれかが無い") }
         XCTAssertLessThan(gate.lowerBound, fire.lowerBound, "門が撃った後")
         XCTAssertLessThan(fire.lowerBound, mark.lowerBound, "印を撃つ前に立てた(門が先に落とす)")
+    }
+
+    /// DR-297: iOS で止めたアプリの読みが app-stopped-by-session で落ちても、否定の検証だけは「無い」で通す。肯定の検証・操作は通さない
+    func testAbsenceHoldsOnStoppedAppOnlyForNegatives() {
+        let kind = StepFailureKind.appStoppedBySession
+        XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
+        var zero = FlowStep(assert: "count", locator: FlowLocator(id: "a")); zero.expectedCount = 0
+        XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: zero, thrownKind: kind, stopped: true))
+        var one = FlowStep(assert: "count", locator: FlowLocator(id: "a")); one.expectedCount = 1
+        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: one, thrownKind: kind, stopped: true))
+        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "exists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
+        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(action: "tap", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
+        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: .notFound, stopped: true),
+                       "止めたことが原因の読みの失敗だけ")
+        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: false),
+                       "実行器が止めた記録を持たない(起動し直した後等)ときはドライバの判定だけで緑にしない")
+        XCTAssertTrue(StepExecutor.absenceReadWhileStoppedText(appUnderTest: "com.x", owner: nil, command: "terminateApp")
+            .contains("shows no screen and the absence holds"))
     }
 
     /// 「無い」で通る側の判定(Android の門の対象): notExist・countIs 0・条件の判定の門のステップ。countIs 1 や tap は対象外

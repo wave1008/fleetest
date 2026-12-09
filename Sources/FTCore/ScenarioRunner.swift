@@ -174,6 +174,7 @@ public enum ScenarioRunner {
             }
         }
 
+        if let reportURL { ScenarioReportNotice.addHostNotices(hostNotices, to: reportURL) }
         let outcome = Self.outcome(passed: passed, frozen: frozen,
                                    environmentFault: environmentFault,
                                    driverUnreachable: driverUnreachableFailure,

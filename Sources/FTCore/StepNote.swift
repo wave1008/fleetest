@@ -746,13 +746,13 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " prefer #id or a label, or count inside a container (#list >> .button[n])"
         case .backClosedKeyboard: return BackEffect.keyboardClosedNote
         case .backLeftApp:
-            return "after back the foreground is no longer the app under test (it was probably on its first screen, so back left the app)"
+            return "after back the foreground is no longer the app under test (back left the app — it may have been on the app's first screen)"
                 + " — steps that read or touch the app do not reach it until it is in front again; bring it back with launchApp() or tapAppIcon() if the scenario continues"
         case .screenshotOmitsSecureKeyboard:
             return "the failure screenshot does not show the soft keyboard or the password text: the focused field is a secure"
                 + " input, and the OS leaves both out of screenshots while it has focus (the element tree still reports the keyboard as shown)"
         case .backNoGesture:
-            return "back did not swipe: this screen has no back button and the app reports no back gesture here (its first screen),"
+            return "back did not swipe: the app reports no back gesture on this screen,"
                 + " so nothing was touched and the screen stays as it was — if the scenario meant to leave this screen, tap() its own control"
         case .backCrossedTappables:
             // 注記は1行(実行ログの注記の行は2行目を字下げしない)

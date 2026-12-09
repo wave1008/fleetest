@@ -32,4 +32,16 @@ final class FieldValueHintTests: XCTestCase {
         XCTAssertEqual(StepExecutor.fieldValueHint(assert: "textIs",
                                                    element: field(type: "secureTextField", value: "••••")), "")
     }
+
+    /// secure の欄は型で決める(値の文字が伏せ字かでは決めない)。value 系だけ・secure の欄だけ
+    func testSecureFieldValueAssertSaysItIsOnlyReadableMasked() {
+        let hint = StepExecutor.maskedValueHint(assert: "valueEquals", element: field(type: "secureTextField", value: "••••"))
+        XCTAssertTrue(hint.contains("secure field") && hint.contains("masked"), hint)
+        XCTAssertTrue(hint.contains("\n"), "対処は次の行: \(hint)")
+        XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: field(type: "secureTextField", value: "pw12")).isEmpty, false,
+                       "値が伏せ字でなくても型が secure なら言う")
+        XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: field(value: "••••")), "", "伏せ字の文字だけでは決めない")
+        XCTAssertEqual(StepExecutor.maskedValueHint(assert: "textIs", element: field(type: "secureTextField")), "")
+        XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: nil), "")
+    }
 }

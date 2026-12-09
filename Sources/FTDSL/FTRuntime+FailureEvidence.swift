@@ -107,7 +107,7 @@ extension FTDriveCore {
         // 直前の back() がキーボードを閉じただけなら、「戻る操作の結果」を待つ検証の赤の原因はそこにある(back() の行の注記は
         // 失敗文だけを読む人に届かない。`precedingStepWasBackLeftApp` と同じ形)
         if precedingStepWasBackClosedKeyboard {
-            emit(.log("⚠️ The preceding back() only closed the soft keyboard: \(BackEffect.keyboardClosedNote)"))
+            emit(.log("⚠️ The preceding back() only closed the soft keyboard and \(BackEffect.keyboardClosedFact) \(BackEffect.keyboardClosedAdvice)"))
         }
         let processEvidence = stoppedByScenario || (appProcessEvidenceRequiresLaunch && !appLaunchedInThisProcess)
             ? [] : appProcessEvidence?(appUnderTestLife == .launched) ?? []

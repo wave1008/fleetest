@@ -320,6 +320,8 @@ struct ApiRunCommand: AsyncParsableCommand {
             try resolveProfileDevicesBeforeLock(
                 testProject: testProject, profile: $0, profileOverrides: profileOverrides)
         }
+        // プロファイル無しはアプリの指定(--app-id)が要る。鍵の前に1回だけ断る
+        try common.rejectProfilelessRunWithoutApp(hasFleet: false, dryRun: dryRun)
 
         // **中断(SIGINT/SIGTERM/SIGHUP)の登録は、この Mac のロックを取るより前**(1プロセス1組。
         // .claude/rules/process-lifecycle.md「割り込みの登録(`InterruptRelay.observing`)は手元の dispatch.lock を取る直前」)。recorder はまだ無い
@@ -1001,7 +1003,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             let scenarioPlatform = info.platform ?? effectivePlatform
             if !dryRun, debugOptions == nil, let reason = placementGate.skipReason(for: info, variant: nil) {
                 recorder?.recordSkipped(unit: info.unitKey(variant: nil), title: info.title, platform: scenarioPlatform,
-                                        worker: nil, reason: reason)
+                                        worker: nil, reason: reason, kind: .earlierTestFailed)
                 logStderr("❌ \(info.id): \(reason)")
                 failedCount += 1
                 continue
@@ -1010,9 +1012,10 @@ struct ApiRunCommand: AsyncParsableCommand {
                 ? DriverConnection(platform: "android", serial: serial)
                 // 宛先・実機判定は記録から引く(PortDirectIOSTarget。`fleetest run` と同じ判定)
                 : PortDirectIOSTarget(port: effectivePort).connection(simulatorUDID: iosUdid)
-            // --platform/--port/--serial 直指定経路にはデバイス論理名が無いため worker は nil
+            // 直指定の Android(serial あり)の worker は `fleetest run` と同じ "android:<serial>"。iOS と serial 無しは nil(run は "ios:ios" 等 = 揃っていない)
+            let directWorker = (!dryRun && scenarioPlatform == "android") ? serial.map { "android:\($0)" } : nil
             let recording = recorder.map {
-                ScenarioRecording(recorder: $0, title: info.title,
+                ScenarioRecording(recorder: $0, worker: directWorker, title: info.title,
                                   humanOperationsStateDir: HumanOperationStateDir.current)
             }
 

@@ -13,8 +13,10 @@ public enum BackEdgeDragLane {
     /// 指の当たりの余白(pt)。枠の上下にこれだけ離れていない高さは「横切る」とみなす
     static let fingerSlop: Double = 8
 
-    /// nil = 道筋が押せる要素の枠を横切らない高さが無い
-    public static func y(elements: [ElementInfo], screen: FTRect, fromX: Double, toX: Double) -> Double? {
+    /// nil = 道筋が押せる要素の枠・出ているキーボードの枠を横切らない高さが無い。
+    /// `keyboard` = 出ているキーボードの実効矩形(`KeyboardOcclusion.resolve(...).frame`。画面の外の申告は nil)。キーボードの上で撃つと
+    /// 効かない(横向きの編集画面で 0.55 の高さがキーボードの中)
+    public static func y(elements: [ElementInfo], screen: FTRect, fromX: Double, toX: Double, keyboard: FTRect? = nil) -> Double? {
         let operable = elements.filter { KeyboardDismissPoint.unsafeTypes.contains($0.type) }
         for fraction in fractions {
             let y = screen.y + screen.height * fraction
@@ -25,7 +27,11 @@ public enum BackEdgeDragLane {
                 let horizontal = f.x < toX && f.x + f.width > fromX
                 return vertical && horizontal
             }
-            if !crosses { return y }
+            let underKeyboard = keyboard.map { k in
+                k.width > 0 && k.height > 0 && y >= k.y - fingerSlop && y <= k.y + k.height + fingerSlop
+                    && k.x < toX && k.x + k.width > fromX
+            } ?? false
+            if !crosses && !underKeyboard { return y }
         }
         return nil
     }

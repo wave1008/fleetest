@@ -192,6 +192,27 @@ final class BackEffectTests: XCTestCase {
         XCTAssertFalse(BackEffect.closedKeyboardOnly(before: hidden, after: snapKeyboard(treeA, shown: false)))
     }
 
+    /// 全画面の入力ビュー(横向き)は前の木が空 = 比べる要素が無くても、全画面キーボードが木を隠していて後に中身が戻れば言う
+    func testClosedKeyboardOnlyWithFullScreenKeyboardHidingTheTree() {
+        let big = FTRect(x: 0, y: 300, width: 2340, height: 780)
+        let screen = FTRect(x: 0, y: 0, width: 2340, height: 1080)
+        func snap(_ e: [ElementInfo], shown: Bool, frame: FTRect? = nil) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: e, truncatedCount: 0, keyboardShown: shown, keyboardFrame: frame)
+        }
+        let open = snap([], shown: true, frame: big)
+        XCTAssertTrue(BackEffect.closedKeyboardOnly(before: open, after: snap(treeA, shown: false)))
+        XCTAssertFalse(BackEffect.closedKeyboardOnly(before: open, after: snap([], shown: false)), "後も空")
+        XCTAssertFalse(BackEffect.closedKeyboardOnly(before: open, after: snap(treeA, shown: true, frame: big)), "閉じていない")
+        // 前が空でもキーボードが画面の過半でなければ(窓が縮んだだけ・木が読めなかった)言わない
+        let small = snap([], shown: true, frame: FTRect(x: 0, y: 900, width: 2340, height: 180))
+        XCTAssertFalse(BackEffect.closedKeyboardOnly(before: small, after: snap(treeA, shown: false)))
+    }
+
+    /// 失敗の前置きは本文と重ねない
+    func testKeyboardClosedNoteIsComposedOfFactAndAdvice() {
+        XCTAssertEqual(BackEffect.keyboardClosedNote, "back closed the soft keyboard; \(BackEffect.keyboardClosedFact) \(BackEffect.keyboardClosedAdvice)")
+    }
+
     /// DSL の back() が Android でだけ closedKeyboardOnly を注記へつなぐ(ソース走査 = 配線の固定)
     func testDSLBackWiresClosedKeyboardNoteForAndroid() throws {
         let root = URL(fileURLWithPath: #filePath)

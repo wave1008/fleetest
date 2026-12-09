@@ -93,6 +93,7 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
             exist("#gone", waitSeconds: 0)
         }.events.filter { $0.kind == "log" }.compactMap(\.message)
         XCTAssertTrue(named.contains { $0.contains("The preceding back() only closed the soft keyboard") }, "\(named)")
+        XCTAssertFalse(named.contains { $0.contains("closed the soft keyboard: back closed") }, "前置きと本文が重なっている: \(named)")
 
         let between = run(platform: "android", keyboardUp: true) { _ in
             back()
@@ -109,5 +110,26 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
             exist("#gone", waitSeconds: 0)
         }.events.filter { $0.kind == "log" }.compactMap(\.message)
         XCTAssertFalse(logs.contains { $0.contains("only closed the soft keyboard") }, "\(logs)")
+    }
+
+    /// Android の回転で Activity が作り直されキーボードが消えた(回した後の木がキーボード無し)なら印を捨てる。
+    /// 対照: キーボードが残っている・iOS・木が読めないときは捨てない
+    func testRotationDropsTheMarkOnlyWhenAndroidTreeHasNoKeyboard() {
+        let screen = FTRect(x: 0, y: 0, width: 800, height: 400)
+        func snap(keyboard: Bool) -> SnapshotResponse {
+            var s = SnapshotResponse(sessionBundleID: "com.example.app", screen: screen, elements: [], truncatedCount: 0)
+            s.keyboardFrame = keyboard ? FTRect(x: 0, y: 200, width: 800, height: 200) : nil
+            return s
+        }
+        func armedAfter(android: Bool, _ snapshot: SnapshotResponse?) -> Bool {
+            run { core in
+                core.executor.pendingTypeKeyboardCheck = true
+                core.executor.dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: android, after: snapshot)
+            }.core.executor.pendingTypeKeyboardCheck
+        }
+        XCTAssertFalse(armedAfter(android: true, snap(keyboard: false)), "キーボードが消えたのに印が残った")
+        XCTAssertTrue(armedAfter(android: true, snap(keyboard: true)), "キーボードが残るのに印を捨てた")
+        XCTAssertTrue(armedAfter(android: false, snap(keyboard: false)), "iOS の印を捨てた")
+        XCTAssertTrue(armedAfter(android: true, nil), "木が読めないのに印を捨てた")
     }
 }

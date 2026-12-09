@@ -84,6 +84,13 @@ extension StepExecutor {
                 // (人も開く途中の画面には触れない)。active に戻った・答えない(in-app でない)なら従来どおり撃つ
                 if openedURLMayStillBeLeaving, let state = await driver.inAppApplicationState(),
                    state == "inactive" || state == "background" {
+                    // 登録(iosAlertHandler)があり、アラートが覆っているのが inactive の理由なら、ここでは断らない: 続く登録の門
+                    // (操作 = `waitOutSystemUI`・検証 = `executeAssert` の後段)が登録のボタンで閉じる(一致しなければ門が言う)。
+                    // 待ちの上限まで聞き直さない = アラートが居る限り inactive は変わらない
+                    if state == "inactive", systemAlertWatchlist.isWatching,
+                       case .value(let probe) = await fallback.systemAlert(), SystemUIGate.isCovered(probe) {
+                        return nil
+                    }
                     if Date() < deadline {
                         try? await Task.sleep(for: .milliseconds(500))
                         continue
@@ -215,9 +222,45 @@ extension StepExecutor {
     /// ステップ = 動作も検証も持たない)・`select`(掴めなければ空の要素を返し、`.isEmpty` / `doUntilTrue` の条件に使われる =
     /// 25周目 amax F1: `home()` の後の `select(…).isEmpty.thisIsTrue()` が緑)。前面に別の画面があると黙って通る側
     static func passesOnAbsence(_ step: FlowStep) -> Bool {
-        if step.assert == "notExists" || step.action == "select" { return true }
-        if step.assert == "count", step.expectedCount == 0 { return true }
+        if assertsAbsence(step) || step.action == "select" { return true }
         return step.action == nil && step.assert == nil
+    }
+
+    /// 否定の検証(notExist・countIs 0)。止めたアプリへの扱い(Android の門・iOS の `absenceHoldsOnStoppedApp`)が共有する
+    static func assertsAbsence(_ step: FlowStep) -> Bool {
+        step.assert == "notExists" || (step.assert == "count" && step.expectedCount == 0)
+    }
+
+    /// **iOS で、このシナリオが止めたアプリへの否定の検証を、読みの失敗(`app-stopped-by-session`)のまま赤にせず「無い」で通すか**
+    /// (DR-297)。in-app ブリッジはアプリと一緒に居なくなり読みが投げるが、止めたのはシナリオ自身なのでアプリの要素が無いのは事実。
+    /// Android は `stoppedAppRefusal` が否定の検証を断らず前面の木で通す(同じ注記)。肯定の検証・操作は通さない
+    /// `stopped` = 実行器自身の記録で止めたまま(起動の手がまだ無い)。ドライバの判定(照会が答えない = 止めた扱い)だけで緑にしない
+    static func absenceHoldsOnStoppedApp(step: FlowStep, thrownKind: StepFailureKind?, stopped: Bool) -> Bool {
+        stopped && thrownKind == .appStoppedBySession && step.action == nil && assertsAbsence(step)
+    }
+
+    /// iOS: 読みが app-stopped-by-session で落ちた否定の検証を、注記つきの ✅ で返す(`absenceHoldsOnStoppedApp`)。nil = 通常の失敗へ
+    func absenceOnStoppedAppOutcome(step: FlowStep, error: Error, durationMs: Int, phase: PhaseAccumulator) -> StepOutcome? {
+        guard Self.absenceHoldsOnStoppedApp(step: step, thrownKind: Self.failureKind(thrown: error),
+                                                stopped: appUnderTestStopped), appUnderTestBundleID != nil else { return nil }
+        noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
+        absenceReadWhileStoppedThisStep = (nil, appUnderTestStoppedCommand)
+        return StepOutcome(status: .passed,
+                           timing: StepTiming(durationMs: durationMs, snapshotMs: phase.snapshotMs,
+                                              actionMs: phase.actionMs, waitMs: phase.waitMs,
+                                              guardMs: phase.guardMs, ocrMs: phase.ocrMs),
+                           driverFallback: readerNotesText(), notes: collectedNotes(), trace: finishedTrace())
+    }
+
+    /// 止めたアプリへの「無い」の注記。owner あり = Android で前面の別のアプリの木を読んだ(対象については何も言えない)/
+    /// owner nil = iOS で止めたアプリには読める画面が無い(止めたのはシナリオ自身なので「無い」は事実。DR-297)
+    static func absenceReadWhileStoppedText(appUnderTest: String, owner: String?, command: String?) -> String {
+        let stopped = "the app under test (\(appUnderTest)) was stopped by this scenario (\(command ?? "terminateApp")()) and has not been started since"
+        let advice = "\(StoppedAppAdvice.startAgain(afterStopping: command)) if it was the one meant"
+        guard let owner else {
+            return stopped + ", so it shows no screen and the absence holds without reading one. " + advice + " to be checked on screen"
+        }
+        return stopped + ", so this absence check read the screen of \(owner) — it says nothing about the app under test. " + advice
     }
 
     /// **Android の「無い」で通った検証が、実行プロファイルのアプリでない前面の木を読んだか**(OI-182 ①)。門は「対象か最後に起こした

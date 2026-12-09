@@ -266,11 +266,12 @@ public enum TypeReadback {
     }
 
     /// `leftTheTree` のときの注記(ランナーの応答と StepNote が共有)
-    public static let targetLeftTreeNote = "the target left the screen after typing, so whether the text went in was not"
-        + " read back — a read-only field that opens a list does not take typed text; check the result with textIs"
+    public static let targetLeftTreeNote = "the target is no longer in the screen tree after typing (it may have moved out of view,"
+        + " e.g. pushed up by the keyboard), so whether the text went in was not read back\n"
+        + "to check, bring the field back into view (hideKeyboard / rotate back) and read it with valueIs / valueContains"
 
     /// 打った後に、id を持つ対象が木から居なくなったか(読み返せなかった理由の事実)。
-    /// 読み取り専用の欄のタップで候補の一覧へ切り替わった形と、打ち終えて自動送信された形は区別できないので、呼び手は赤にせず言うだけ
+    /// 押し上げで欄が木の外へ出た形・一覧へ切り替わった形・自動送信された形は区別できないので、呼び手は赤にせず事実(居なくなった)だけ言う
     public static func leftTheTree(_ target: ElementInfo, in elements: [ElementInfo]) -> Bool {
         guard let identifier = target.identifier, !identifier.isEmpty else { return false }
         return !elements.contains { $0.identifier == identifier }

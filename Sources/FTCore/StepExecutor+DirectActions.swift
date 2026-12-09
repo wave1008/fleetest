@@ -92,8 +92,19 @@ extension StepExecutor {
         // (実測: 回転直後の `#tab_home` が (-6,45) 動いた後の位置に当たらず、
         // 別の要素を押していた)。スクロール後の静止をホスト側が担うのと同じ規律で、
         // 木が2回続けて同じ署名になるまで待つ
-        if !skippingSettle(step) { _ = try? await settledSignature(phase: &phase) }
+        var settledSnapshot: SnapshotResponse?
+        if !skippingSettle(step) { settledSnapshot = try? await settledSignature(phase: &phase).snapshot }
+        dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: isAndroid, after: settledSnapshot)
         return StepOutcome(status: .passed)
+    }
+
+    /// Android の回転は Activity を作り直してキーボードを消しうる: 回した後の木が「キーボード無し」と申告するなら、前の type の
+    /// 「出るのを待つ」印は事実と違う(待って keyboard-not-shown-after-type を立てる)ので捨てる。木が読めない・キーボードが
+    /// 残っているなら印は有効のまま(`clearTypeKeyboardMarks` の doc: キーボードが残る回転では印を消さない)。iOS は触らない
+    func dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: Bool, after snapshot: SnapshotResponse?) {
+        guard isAndroid, pendingTypeKeyboardCheck, let snapshot,
+              !Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return }
+        clearTypeKeyboardMarks()
     }
 
     /// 木の screen が要求の向きになるまで待つ。上限と刻みは `RotationSettle`(ブリッジの待ちと同じ予算を使い、新しい数字を置かない)。
@@ -367,6 +378,9 @@ extension StepExecutor {
             // 今までどおり撃って確かめる
             let scrollingElement = DeclaredScrollEdge.scrollContainerElement(step: step, in: settled.snapshot, vertical: vertical)
             if DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
+                // 申告で確定する近道も、最後に動いてから `edgeClaimGraceAfterMove` 経つまでは端と言わない(末尾で足す無限スクロールは
+                // 足す前の「余地が無い」を申告する = 束の切れ目で止まって ✅ にした)。待ったら読み直す
+                if try await waitedForGrace() { retryAfterGrace = true; continue }
                 reachedEdge = true
                 // 払った後の周で申告が端になったのは「申告だけで決めた」ではない(注記の「no swipe was sent」が事実に反する)
                 edgeFromDeclarationOnly = sentSwipes == 0

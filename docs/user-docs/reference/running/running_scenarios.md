@@ -74,8 +74,10 @@ Emulator device `name` in the run profile. No separate setup step is required â€
 bridge (`AndroidRunner`) installs and starts itself on first use.
 
 ```bash
-fleetest run --platform android
+fleetest run --platform android --app-id <package name>
 ```
+
+Without `--profile`, the app has to be given with `--app-id`; a run with neither is refused before it starts.
 
 ## Device and bridge management
 

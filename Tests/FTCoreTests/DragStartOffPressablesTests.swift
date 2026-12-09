@@ -80,4 +80,45 @@ final class DragStartOffPressablesTests: XCTestCase {
         let row = [button(1, x: 16, y: 114, w: 100, h: 97)]
         XCTAssertFalse(TapTargetGeometry.dragStartIsBesidePressable(y: 182.8, x: 300, area: aboveKeyboard, elements: row, reach: reach))
     }
+
+    // MARK: - 枠の外 4pt/6pt の始点でも押下がボタンに拾われた(横向きの E2E-iOS の「入力クリア」)
+
+    private let slop = TapTargetGeometry.dragStartPressableSlopPt
+    private var inputScreen: [ElementInfo] {
+        [button(1, x: 441, y: 240, w: 355, h: 61),
+         ElementInfo(ref: 2, type: "textView", identifier: "field_multiline", label: nil, value: nil, placeholder: nil,
+                     enabled: true, frame: FTRect(x: 78, y: 339, width: 718, height: 80), depth: 2)]
+    }
+    private let inputArea = FTRect(x: 62, y: -78, width: 750, height: 460)
+
+    func testStartJustOutsideAButtonFrameMovesClearOfTheSlopBand() {
+        let y = TapTargetGeometry.dragStartOffPressables(
+            fromY: 307, x: 437, distance: 54, fingerUp: true, area: inputArea, elements: inputScreen, reach: reach, slop: slop)
+        XCTAssertGreaterThanOrEqual(y, 301 + slop, "ボタンの下端 301 から slop 以内の始点のまま")
+        XCTAssertNotEqual(y, 307)
+    }
+
+    /// 反例: slop なし(従来)は枠の外の 307 をそのまま撃つ = 観測した押下
+    func testWithoutSlopTheOldStartStays() {
+        XCTAssertEqual(TapTargetGeometry.dragStartOffPressables(
+            fromY: 307, x: 437, distance: 54, fingerUp: true, area: inputArea, elements: inputScreen, reach: reach), 307)
+    }
+
+    /// 帯の外に置き場が無ければ元の y のまま(従来どおり撃つ。帯は断る判定に使わない)
+    func testNoRoomOutsideTheBandKeepsTheStart() {
+        let tight = FTRect(x: 62, y: 230, width: 750, height: 130)
+        let y = TapTargetGeometry.dragStartOffPressables(
+            fromY: 307, x: 437, distance: 100, fingerUp: true, area: tight, elements: inputScreen, reach: reach, slop: slop)
+        XCTAssertEqual(y, 307)
+        XCTAssertFalse(TapTargetGeometry.dragStartIsBesidePressable(y: 307, x: 437, area: tight, elements: inputScreen, reach: reach))
+    }
+
+    /// 隙間 8pt の並び(RN のホーム)は slop を渡しても従来どおり隙間へ置き、その始点を「脇」にしない(寄せを止めない)。
+    /// 帯を「脇」に含めた版は、E2E-iOS のホームと RN のグリッドで見切れた行の寄せを全部断った
+    func testNarrowGapsStillUseTheOldGapWithSlop() {
+        let y = TapTargetGeometry.dragStartOffPressables(
+            fromY: 289.6, x: 437, distance: 54, fingerUp: true, area: area, elements: rnHome, reach: reach, slop: slop)
+        XCTAssertEqual(y, 301, accuracy: 0.001)
+        XCTAssertFalse(TapTargetGeometry.dragStartIsBesidePressable(y: y, x: 437, area: area, elements: rnHome, reach: reach))
+    }
 }

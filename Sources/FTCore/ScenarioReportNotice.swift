@@ -11,6 +11,22 @@ public enum ScenarioReportNotice {
         try? withDiscardedNotice(text, reason: reason).write(to: report, atomically: true, encoding: .utf8)
     }
 
+    /// 親がシナリオの開始前にしたこと(残ったシステムアラートを閉じた等)を、子が書いたレポートの冒頭の並びの直後へ追記する。
+    /// 読めない・書式の違うファイルなら何もしない。文は親が組んだ英語の1行(`🧹 …`)
+    static func addHostNotices(_ notices: [String], to report: URL) {
+        guard !notices.isEmpty, let text = try? String(contentsOf: report, encoding: .utf8) else { return }
+        try? withHostNotices(text, notices: notices).write(to: report, atomically: true, encoding: .utf8)
+    }
+
+    static func withHostNotices(_ report: String, notices: [String]) -> String {
+        var lines = report.components(separatedBy: "\n")
+        var end = 1
+        while end < lines.count, ReportListItem.isTopLevelItem(lines[end]) { end += 1 }
+        guard end > 1 else { return report }
+        lines.insert(contentsOf: [""] + notices.map { "> " + $0 }, at: end)
+        return lines.joined(separator: "\n")
+    }
+
     static func withDiscardedNotice(_ report: String, reason: String) -> String {
         var lines = report.components(separatedBy: "\n")
         let notice = lines.first == ScenarioReportText.title ? ScenarioReportText.discarded(reason: reason)

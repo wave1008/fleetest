@@ -8,6 +8,10 @@ extension StepExecutor {
     static func setPickerValueNotAWheelMessage(element: ElementInfo, treeHasPickerWheel: Bool) -> String {
         let head = "setPickerValue needs a pickerWheel (an iOS picker wheel or an Android NumberPicker), but the selector"
             + " resolved to a \(element.type)\(element.label.map { " \"\($0)\"" } ?? "")."
+        // 掴んだ物がスライダーなら、ホイールの話(払って回せ)は従えない = setSliderValue を案内する(型は要素の型そのもの)
+        if element.type == "slider" {
+            return head + FailureTextLayout.remedyLine("Use setSliderValue for a slider")
+        }
         if treeHasPickerWheel {
             return head + " Name the wheel itself (for example .pickerWheel with an index, or its #id), not the picker around it"
         }

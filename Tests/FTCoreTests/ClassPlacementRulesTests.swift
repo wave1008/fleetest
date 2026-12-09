@@ -251,4 +251,18 @@ final class ClassPlacementRulesTests: XCTestCase {
         XCTAssertNil(ScenarioUnitKey.parse("S0010@"))
         XCTAssertNil(ScenarioUnitKey.parse("@dark"))
     }
+
+    /// @RunInOrder の後続を「実行しなかった」記録は `.earlierTestFailed`(ワーカー不在の事故と区別する)。
+    /// 経路は RunOrchestrator の private 関数なのでソース走査
+    func testInOrderNotRunRecordsUseTheirOwnSkipKind() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "kind: .earlierTestFailed) {").count - 1, 2,
+                       "abandonInOrder と inOrderSkipReason の2経路だけが前のテストの失敗で実行しなかった種類を渡す")
+        // プロファイル無しの逐次(run / api run)の @RunInOrder の門も同じ種類で記録する
+        for file in ["Sources/fleetest/Fleetest.swift", "Sources/fleetest/ApiRunCommand.swift"] {
+            let cli = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertTrue(cli.contains("worker: nil, reason: reason, kind: .earlierTestFailed)"), file)
+        }
+    }
 }

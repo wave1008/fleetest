@@ -616,6 +616,8 @@ struct RunScenarios: AsyncParsableCommand {
         try common.rejectIfRunnerClone(project: { try ScenarioHost.project(named: common.project) }, runner: runner, dryRun: dryRun)
         var earlyResolution: RunCommonOptions.PreLockProfileResolution?
         if !dryRun { earlyResolution = try validateProfileDevicesBeforeLock() }
+        // プロファイル無しはアプリの指定(--app-id)が要る。鍵の前に1回だけ断る
+        try common.rejectProfilelessRunWithoutApp(hasFleet: fleet != nil, dryRun: dryRun)
         let earlyResolved = earlyResolution?.resolvedAll
         // project の解決とシナリオ名指しの検査もロックの前(`api run` と同じ順。待った後で打ち間違いを知らせない)
         let testProject = try ScenarioHost.project(named: common.project)
@@ -1550,7 +1552,7 @@ struct RunScenarios: AsyncParsableCommand {
             let platform = item.info.platform ?? resolvedPlatform
             if let reason = placementGate.skipReason(for: item.info, variant: item.variant) {
                 recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: platform,
-                                        worker: nil, reason: reason)
+                                        worker: nil, reason: reason, kind: .earlierTestFailed)
                 ConsoleOut.out("❌ \(item.info.id): \(reason)")
                 failedCount += 1
                 continue
@@ -1566,8 +1568,11 @@ struct RunScenarios: AsyncParsableCommand {
                 connection = target.connection(simulatorUDID: iosUdid)
             }
             _ = try await driver.status()
+            // 結果 JSON の worker は "<platform>:<logicalName ?? label>"。Android の直指定は serial で記録する
+            // (無いと "android:android" と同じ語が2回並び、どの端末か後から分からない)。serial が無いときは欄の中身を言わない(label のまま)
             let worker = RunWorker(label: platform, platform: platform,
-                                   driver: driver, connection: connection, deviceKind: nil)
+                                   driver: driver, connection: connection,
+                                   logicalName: platform == "android" ? serial : nil, deviceKind: nil)
             let deviceSession = deviceSessions[platform] ?? RunDeviceSession(shared: sharedSession)
             deviceSessions[platform] = deviceSession
             sessionConnections[platform] = connection
@@ -1666,7 +1671,7 @@ struct RunScenarios: AsyncParsableCommand {
                 workers.append(RunWorker(label: "android", platform: "android", driver: driver,
                                          connection: DriverConnection(platform: "android",
                                                                       serial: serial),
-                                         deviceKind: nil))
+                                         logicalName: serial, deviceKind: nil))
             } else {
                 ConsoleOut.out("❌ Cannot initialise the Android driver (adb not found)")
                 // ワーカー不在の android シナリオは orchestrator が flowSkipped(失敗扱い)にする

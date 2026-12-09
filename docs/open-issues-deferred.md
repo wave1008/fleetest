@@ -6,7 +6,25 @@
 
 [open-issues.md](open-issues.md) から分けた節。書式・属性の表・項目の足し方/消し方は open-issues.md の冒頭に従う(属性の表はあちらで、このファイルの項目も数える)。
 
+## 目次
+
+- 据え置き
+
 ## 据え置き
+
+### OI-687 scene の外(scene 0)の分岐の中で落ちると、分岐の見出し(`ifCanSelect … → true` / `<コメント> → true`)が実行ログ・レポートから消え、枝の中の失敗した tap が無条件のステップのように最上段に出る
+- 状態: 再現済み
+- 確認: 4d5d05670(2026-12-09)
+- 属性: 据え置き
+- 運用: 合否に響かない — 表示だけ(どの条件で走った tap かが読めない)
+- 優先度: 低 — 表示
+- 費用: 重 — 測った結果(2026-12-09): A(`StepLogLayout.hiddenOutsideSections` が子の失敗を見ない)は実行ログが行を順に流すため見出しを後から出すには先読みか差し戻しが要り、拡張の `stepDisplayText.ts` の `hiddenInLog` と3経路(実行ログ・レポート・拡張)を同時に変える。B(`IfChainCollector` が scene の外の if を表に載せない)はマクロの変更で DR-296 の整理が要る
+
+出典: 探索的テスト(2026-12-09)の r1 ilocal F2。手元 iPhone 18 Pro -01/-03・E2E-iOS のホーム・A 2/2・B 2/2
+- A: `scene(1){…}` の後の `ifCanSelect(…) { tap(<無い要素>) }` → 実行ログ・レポートは枝の中の `tap … ❌` だけで、`ifCanSelect … → true` の見出しが出ない(scene の中の同じ形は見出しの下に字下げで出る)
+- B: scene の後の `// コメント` + `if flag { tap(<無い要素>) }` → `tap … ❌` だけ。events に分岐の行もコメントも無い
+- 原因の観測: 観測済み(コード)— A は `ScenarioEvent.swift` の `hiddenOutsideSections`、B は `IfChainCollector.swift` が condition / action / expectation の中の if だけを表に載せる
+- 見直す条件: scene の外に分岐を書く利用者の実例が出たとき
 
 ### OI-604 横向きの SwiftUI で、末尾まで送った一覧への `scrollToTop()` が ✅ だが一覧は先頭へ戻っていない(注記は「already at that edge」の可能性を言う)
 - 状態: 再現済み
@@ -345,6 +363,7 @@
   - 材料(コードで観測): `unchangedEarlierTaps` は tap 以外の画面を変える操作でしか空にならず(`Sources/FTCore/StepExecutor+Actions.swift:54-72`。検証は消さない・tap は残す)、scene の境でも捨てない。失敗時の絞りは「今の木の署名 == そのタップの時点の木の署名」だけ(`StepExecutor+TapDiagnosis.swift:65` `stillUnchangedEarlierTaps`)なので、A→B→A と同じ画面へ戻ると何 scene 前のタップでも残る(コードの doc 自身は「その後に画面が変わったなら挙げない」と言う)。1行目に連結する形(`earlierTapsHint` = TapDiagnosis.swift:224-232)は DR-283 の対象
   - 見直しの材料: 「間で画面が変わったか」を署名の一致でなく、そのタップの後に別の署名を観測したかで判定すれば、この形は挙がらなくなる(軽い見込み)
 - 追記(2026-12-08・探索 r3 ilocal2): 無関係な前の tap を添える別の文: E2EY-Flutter の iOS(手元 -05・inapp-boost)の選択モードで、長押しで選択モードに入った後の `select("#sel_row_04").checkIsON()` の正しい ❌ の失敗文に「(the element that tap id=sel_row_03 hit has moved (0,48) since that tap — … for example the keyboard opened and pushed the content up …)」が付く(2/2)。動いたのは仕様どおり出たアクションバーのぶんで、検証の対象は別の行。SwiftUI(-04)の同じ手順には付かない
+- 再発(2026-12-09・探索 r3 ilocal): 「the preceding tap … did not change the screen at all」が `repeatWhileCanSelect` で同じタブを2回押した後の `textIs` の期待違いに付く(既知の形)。別の入口(寄せで結果の表示が木の外へ出た)は直した(寄せを撃った tap の無変化は寄せの後の木と比べる)
 
 ### OI-219 Google マップ Android の経路一覧のコーパスで、採取時の検知(overlay 3・misses 1・sliver 2・clippedByContainer 1)を1件ずつ確かめていない
 - 状態: 推測
@@ -497,6 +516,7 @@
 出典: `_work/explore-20261107e/findings-*.md`(34周目・11/7)。④端に着いて何も動かなかった探索(反転チャットの最下端から下へ・RN と SwiftUI)の見つからない失敗が「withScrollDown(scrollFrame: "#list_chat") { } で包め」と勧めるが、従っても同じく赤(im4 F1・RN 3/3・SwiftUI 2/2。`StepExecutor+ScrollSearch.swift` の scrollFrameHint は全画面の払いが候補の容器の中から撃たれたかを見ていない = 出し分けるには払いの始点と候補の容器の枠が要る)
 - 据え置きの理由(11/8): 全画面の払いの始点はブリッジが決めてホストは知らない。端に着いて何も動かなかった回は、払いが容器の中に落ちても外に落ちても同じく動かないので、木の材料では案内を出し分けられない(案内のためにブリッジの応答を変えるのは見合わない)
 - 追記(探索 2026-12-04): 近縁(探索 2026-12-04): r2-aultra の E2E-CMP 横向き + 大きな文字で、失敗文が既に払っている `#list_rows` を scrollFrame に勧める(OI-161 ①の追記と同じ 1/1)。
+- 再発(2026-12-09・探索 r2 imax・新しい材料): 横向きの低い一覧・グリッドを maxSwipes まで払った `tap(…, scroll: .down)` の失敗文が、払っていた容器そのもの(`#list_rows` / `#grid_main`)を「withScrollDown(scrollFrame: …) { } で包んで全画面ではなくその中を探せ」と勧める。E2E-CMP / E2E-Flutter / E2E-RN / E2EX-Flutter で 4/4(M1Max -02・run 6・11・13・15)。結果 JSON の trace `scroll-search-end.container` = 名指した容器の枠(CMP `78,186 718x48` = `#list_rows` 等)。12/08 の直し `excludingSwept`(`StepExecutor+ScrollSearch.swift:1812`)が除くのは `scrollSearchOnlyAreaSwept`(画面に容器が 1 つのとき)だけで、カルーセルと同居して容器推定で選んだ容器を払った形は除かれない(コードを読んだ推測)
 
 ### OI-194 RN の iOS の数字キーへの doubleTap が1回しか届かない
 - 状態: 再現済み
@@ -574,6 +594,7 @@
 - 探索 2026-11-25(`_work/explore-20261125/findings-r2-amax.md` F2): ①と同じ形が Android の Flutter にもある。ダイアログが前面のとき、裏の要素への `notExist` が注記なしの ✅(DSL 5/5)、`tap` / `exist` の失敗文もダイアログを名指さない(CMP・RN の Android は「the app's own dialog window」と名指し、`absence-behind-modal` も付く)。原因(観測済み): Flutter のダイアログを開いた状態の生 `/snapshot` は要素4つ(全面の "Dismiss" を含む)で、modalScope も覆いの申告も無く、`dumpsys window` の窓も MainActivity の1枚だけ = 別窓の判定(`ForegroundWindows.swift:54`)に乗らない
 - 棚卸し(2026-11-25 夜): 新しい材料なし
 - 材料の測定と直し(2026-11-26・手元 Sim・in-app の一時的な診断の口で全ノードのクラス・modal・当たり判定を記録): **CMP** のダイアログ(E2EY-CMP の戻るの横取り)とドロップダウンメニュー(E2EX-CMP)は、本体と別の UIKit の層(`UIKitComposeSceneLayerView` を直接の子に持つ入れ物)に描かれ、開いている間は本体の `AccessibilityRoot` の子が0個(層の無い画面・インラインのパネルでは子がある)。modal の旗はどの要素も false。→ in-app ブリッジ(v319)が「層があり本体の根が空」のときに `modalScope` を申告するようにした。E2EY-CMP で背面への `notExist` に `absence-behind-modal`・背面への tap の失敗文が「a modal view or popup layer … close the modal first」になることを確認。手元の E2EY 4 SUT の4画面・E2EX-CMP のメニュー・E2E-CMP のダイアログ(50 本)は緑・新しい誤った注記なし。**Flutter**(iOS)は同じ FlutterView の中のノードで層も旗も無い(全面の「Dismiss」だけ = 名前からの推測になるので取らない)→ ①の残りは Flutter の iOS と Android(FD-2.1 の表)
+- 再発(2026-12-09): r1 amax — E2EX-Flutter の Android・縦でメニューを開いたまま `notExist("#btn_open_menu", scroll: .down)` ✅(trace は `androidCover: scrim` を控えながら払い 2 本・`content-unmoving`・注記なし。DSL 1/1)。OI-609 追記の amax F3 ④(シートの `notExist(scroll: .up)` が「申告だけで上端」で ✅)も同じ型
 - 検証の所要(11/26): 診断の口を足して3画面を測る 約25分 + 実装(エージェント)と直し・テスト 約30分 + デバイスでの確かめ(一時シナリオ2回・絞った実行 50 本 約9分) 約20分
 - 処理(2026-11-26 夜・DR-235): **Android の debug / profile のビルド**では、アプリの VM サービスのダンプ(Android ブリッジ v154 の `POST /semanticsorder`)がダイアログの役割を申告する(破棄の確認ダイアログの間のダンプは幕・`role: alertDialog`・中身だけで、裏のノードは無い)。否定の検証がその間に通ったら注記 `absence-behind-flutter-dialog`(合否は変えない)。一時シナリオで、ダイアログの裏の `#field_title` への `notExist` にだけ付き、ダイアログの前・閉じた後の `notExist` には付かないことを確かめた。Flutter の Android の3スイート 135 本で発火 0。①の残りは Flutter の iOS と Android の release のビルド・失敗文がダイアログを名指さない部分
 - 検証の所要(11/26 夜): ダンプでの材料の確かめ 約5分 + 実装・テスト・変異 約20分 + デバイス(一時シナリオ1本・3スイート 135 本)約15分
@@ -723,6 +744,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 再発(2026-11-30 午後・6周目の alocal): E2EY-Android の横向きの A10 で枠なしの `scrollUp()` が「nothing moved」の注記つきのまま動かず、続く `tap("#btn_bottom_a")` が赤(1/1。12周目の所見 ⑧ の形)
 - 再発(探索 2026-12-03(`_work/explore-20261203/findings-r<周>-<担当>.md`・版 fc21726d9)・r1-amax F2・r2-amax F7・r2-aultra): 横向きの E2EY-Android の5画面(nested・select・tab_header・staggered・hide_bars)で枠なしの `scrollUp()` が「nothing moved」の注記つき ✅ のまま動かない(MCP 10/10・DSL 2/2。縦向きは動く)。同じ形を E2EY-Flutter(5/5)・E2EY-RN(1/1)の横向き、E2E の4 SUT の横向きの `scrollDown()` でも観測(12周目の所見 ⑧ と同じ始点 = ブリッジの既定の比率)
 - 追記(探索 2026-12-04): (関連・文言)枠なしの探索が別の棚・背面の一覧を送る形の失敗文は 「容器が複数のときの案内」(12/4 に直した) へ。
+- 再発(2026-12-09): r1 phys(13周目 amax F2 の実機での再発)— Pixel 4a(Android 13)の E2EY-Android A9 で `sheet=half` のまま `tap("#row_main_25", scroll: .down)` が「the scroll area reached its end」で赤・「the swipe started on #player_sheet」・対処文は `scroll: .up` を勧める(対象は下)。DSL 1/1・同じ形を Pixel 3a の MCP `ft_scroll_to` でも 1/1。始点は sheet の上(実機でも同じ)。畳んだ状態(`sheet=collapsed`)の `tap("#row_main_30"/"#row_main_39", scroll: .down)`・`tap("#row_main_01", scroll: .up)` は 1/1 緑で echo も一致(寄せの遅いドラッグ `clip-recovery-drag 540,1849>540,1791` は行の上・ジェスチャ帯(y≥2274)にもミニプレーヤー(2098〜2274)にも掛からない)
 
 ### OI-386 iPhone SE3(実機)で、キーボードで窓が縮んだ画面の複数行の欄への焦点タップが1つ上の欄に当たる(E2E-CMP S0060・決定的・両モード)
 - 状態: 再現済み

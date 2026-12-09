@@ -985,7 +985,7 @@ extension StepExecutor {
             if let ms = waited.lostMs {  // 最後の読みで引けなかった = 待つ前の ref は古い木のもの。撃たない
                 return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — it was disabled, and after waiting \(ms)ms for it to become enabled it was no longer on the screen, so it was not tapped"))
             }
-            if waited.replaced { resolvedElementThisStep = element }
+            if waited.replaced, let stop = try await recheckSystemUIAfterEnabledWait(step: step, element: &element, snapshot: &snapshot, phase: &phase) { return stop }
         }
 
         // **要素を指で触る操作(長押し・doubleTap・要素から要素へのドラッグ・holdStart)の撃つ前の入口**。

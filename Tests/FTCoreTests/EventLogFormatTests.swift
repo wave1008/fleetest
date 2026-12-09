@@ -301,6 +301,11 @@ final class EventLogFormatTests: XCTestCase {
                                      section: "action", startsSection: true)
         XCTAssertEqual(RunLogFormatter.lines(for: viaFallback),
                        ["  action", "    tap(resolved via fallback \(locator.summary))"])
+        // サブプロセス境界を渡った locator は raw に前置き込みの文を持つ = 前置きを2回言わない
+        let crossed = StepResult(index: 7, description: "tap", status: .passedViaFallback(FlowLocator(raw: "resolved via fallback text=20")),
+                                 section: "action", startsSection: true)
+        XCTAssertEqual(RunLogFormatter.lines(for: crossed),
+                       ["  action", "    tap(resolved via fallback text=20)"])
         let raw = line(##"{"kind":"step","index":2,"section":"expectation","startsSection":true,"description":"exist","status":"passed","durationMs":5}"##)
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc),
                        ["00:14:03.123     expectation", "00:14:03.123       exist (5ms) ✅"])
