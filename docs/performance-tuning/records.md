@@ -483,3 +483,38 @@ Android Emulator(API 37)・Pixel 4a(API 33・USB)。**静かな機械で1台ず�
 
 **落とし穴**: 回帰の開始の数分前に全機が再起動していた回(回帰6)は、M1Max の負荷が 260 で ssh がつながらず、段1の dispatch.lock を外せないまま段2へ進み、
 M1Max の受け持ちが全部「another dispatch is already running」で断られて 23/24 が赤になった。機械の再起動の直後は回帰を始めない(`start <機械>: 起動 0.1h` の行で分かる)。
+
+## PT-19 Android Emulator のアプリを止めて1台のメモリを減らす試し(不採用・DR-300。2026-12-09 実測)
+
+**材料**: 手元(M2 Ultra・192 GB)で、-01 と同じ config.ini の使い捨て AVD(Pixel 10 Pro・android-37.1 google_apis_ps16k)を作って測った。
+メモリは qemu のプロセスの `footprint`、ゲストの中は `/proc/meminfo`。ほかのセッションの Emulator(8台)には触っていない。
+
+**割り当ては減らせない**: config の `hw.ramSize=2048` でも、起動時に Emulator が `Increasing RAM size to 4096MB` と言ってゲストを 4 GB にする
+(ゲストの MemTotal 4,062,416 kB)。`-memory 2048` を付けても同じ。このイメージでは 4 GB が下限。回帰で使い続けた台は 3958〜4192 MB で、ほぼ割り当てに張り付いている。
+
+**待機中**(起動して6分後):
+
+| | footprint | `boot_completed` まで |
+|---|---|---|
+| 作った直後の初回起動 | 3715 MB | 16 秒 |
+| 2回目以降・全部有効(2回) | 2806 MB / 2743 MB | 9 秒 |
+| 2回目以降・26個を止めた | 2045 MB | 9 秒 |
+
+**負荷をかけた比較**(2台を同時に起動し、Android の E2E の8クラスを `fleetest run --broadcast` で20分に3周。1分ごとの footprint):
+
+| 止めたもの | 1分 | 10分 | 20分 | 合否 |
+|---|---|---|---|---|
+| 26個(下の表の全部) | 3282 / 2473 MB | 3516 / 2741 MB | 3589 / 2702 MB(−25%) | 3周とも全部緑 |
+| ほかのアプリから呼ばれない14個だけ | 3237 / 3086 MB | 3581 / 3454 MB | 3586 / 3489 MB(−3%) | 止めた側は全部緑(全部有効の側に WebView の文字の見え方の赤が1件) |
+
+(値は 全部有効 / 止めた の順)
+
+- 26個で減る約 0.85 GB のほぼ全部は、ほかのアプリが公開 API やインテントで呼ぶ先から来る: Google 検索(`googlequicksearchbox`。音声入力・アシスト)・
+  Android System Intelligence(`as`・`as.oss`。テキストの選択候補 = TextClassifier)・フォト・読み上げ(`tts`)・ファイル選択(`documentsui`)・写真選択(`photopicker`)・
+  カレンダーのプロバイダ(`providers.calendar`)・電話・SMS・地図・メールの呼び出し先。
+- 呼ばれない14個(ウェルビーイング・復元・パートナー設定・Android Auto・設定の検索候補・SDK の初期設定・緊急速報・IMS の資格確認・壁紙・YouTube・YouTube Music・
+  ドキュメント・Gmail・カレンダーのアプリ。Google TV と Meet は入っていなかった)では約 0.1 GB しか減らない。
+- 2台とも20分では割り当ての 4 GB に届かず、伸び方はほぼ同じ(全部有効 +307 MB・26個を止めた +229 MB)。
+
+**落とし穴**: `pm disable-user` は止めたその場で効く(プロセスが終わる。起動し直しは要らない)が、状態の書き込みが遅れるので、
+止めてすぐ `emu kill` や `adb reboot` をすると元に戻る(30 秒待って `sync` してからなら残った)。
