@@ -115,6 +115,10 @@ extension StepExecutor {
         result.scrimStillOnScreen = ScrollSearchVerdict.scrimPresent(identifier: scrimID, in: snapshot)
         if vertical { result.horizontalShelves = Self.horizontalOverflowingShelves(in: snapshot) }
         if vertical { result.targetShelf = scrollSearchTargetShelf }
+        else if let list = Self.overflowingVerticalList(in: snapshot) {
+            result.verticalListOverflows = true
+            result.verticalListSelector = list.selector
+        }
         guard step.scrollFrame == nil, step.scrollFrameRect == nil else { return }
         // 候補(`ScrollFrameCandidates`)に居る容器だけ数える = キーボードの部品を数えない除外を二重に持たない
         let keys = Set(ScrollFrameCandidates.candidates(in: snapshot).map { ScrollFrameCandidates.frameKey($0.visible) })
@@ -170,6 +174,17 @@ extension StepExecutor {
         return FailureTextLayout.remedyLine(shelfHintSentence(result.horizontalShelves) + ".")
     }
 
+    /// 横の探索が何も動かさず「見つからない」で終わったとき、対象は画面の縦の一覧の行かもしれないことを添える(`shelfSearchHint` の逆の軸)。
+    /// 条件は `shelfSearchHint` と同じ(覆い・前面を離れた・別の軸の容器を渡した回・対象が木に居た回は言わない)に、横の中身が1度も動かなかった回に限る
+    static func verticalListSearchHint(_ step: FlowStep, _ result: ScrollSearchResult?, headline: String, targetStayedCovered: Bool) -> String {
+        guard headline == ScrollSearchVerdict.notFoundHeadline, !targetStayedCovered, let result, result.verticalListOverflows,
+              !result.searchedVertically, result.stoppedUnmoving, !result.contentEverMoved, result.coverHint == nil,
+              result.startedOnScrim == nil, result.appLeftForeground == nil, !result.scrollFrameOtherAxis else { return "" }
+        let list = result.verticalListSelector.map { "the vertical list (\(ScenarioCodeGen.literal($0)))" } ?? "a vertical list on screen that scrolls past its edge"
+        let argument = step.action == "scrollTo" ? "direction" : "scroll"
+        return FailureTextLayout.remedyLine("If it is a row of \(list), search with \(argument): .down (or .up).")
+    }
+
     /// 探索の失敗文。覆いの下に潜ったまま見つかった対象があれば、その事実を足す(画面に無いとは読ませない)。
     /// 末尾に回ごとの事実(`scrollSearchTrace`)を添える(探索が見つけられなかった理由を測る口。多いときは `boundedTrace` で round 0 と後ろだけ)
     /// `headlineOverride` = 呼び手が文頭を決めるとき(notExist の「確かめていない」)。覆い・画面外の形の文頭より優先する
@@ -187,7 +202,9 @@ extension StepExecutor {
         // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
         if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }
         var coverRemedy = ""
-        if let cover = scrollSearchBuriedCover {
+        // 覆いの顛末を言う即時の断り(モーダルの関所・払いで閉じた覆い・シートの後ろ)が本文の回は、「覆いが晴れなかった」と
+        // 矛盾する括弧書きと対処を重ねない。覆いを言わない断り(ドラッグの断り・キーボード等)には括弧書きの事実を残す
+        if let cover = scrollSearchBuriedCover, !(result.modalStopped || result.swipeClosedCover || result.stoppedBehindSheet) {
             base = FailureTextLayout.addingToFact(" (the target was in the tree but under \(cover), which scrolling in this direction did not clear —"
                 + " nothing was touched)", to: base)
             if scrollSearchBuriedByOuterList {

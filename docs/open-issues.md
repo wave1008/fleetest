@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 64 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-668・OI-669・OI-670・OI-671・OI-672・OI-673・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-684・OI-689・OI-691・OI-692・OI-693・OI-694・OI-695・OI-696・OI-697・OI-698・OI-700・OI-701・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-713・OI-716・OI-719・OI-720・OI-723 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 62 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-668・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-684・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-724・OI-725・OI-726 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 22 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663・OI-679・OI-697 |
@@ -42,6 +42,45 @@
 ## 着手可
 
 ## 要測定
+
+### OI-724 プロファイルなしの `--serial` の run で、実行ログの見出しが端末を言わない(`▶ <シナリオ> [android]`)
+- 状態: 再現済み
+- 確認: 5e430bba7(2026-12-09)
+- 属性: 要測定
+- 運用: 回避可 — 端末は結果 JSON の `worker`(`android:<serial>`)で分かる。実行ログだけを見ると、つないだ端末が複数あるときどの端末で回したか分からない
+- 優先度: 低 — 記録の欠け(合否に響かない)
+- 費用: 軽 — 見込み: 見出しを組む箇所へ serial を渡す。言えないなら今の形のまま(欄を作らない = DR-1)
+
+出典: 探索的テスト(2026-12-09)の r1 phys F3(5e430bba7 で直した件の残り)
+- 直した側: アプリが決まらないことを開始前に断る・結果 JSON と run の要約の `worker` を `android:<serial>` にする
+- 残り: 実行ログの見出しは `▶ Phys9_ドロワー.S0010 [android]` のまま(プロファイルで回した run は `Pixel 4a(android:14141JEC204922)`)
+- 原因の観測: 推測(見出しを組む箇所へ serial が届いていないと見ている。経路は未読)
+
+### OI-725 Android の無限スクロールで、2回目の `scrollToBottom()` が読み込みの切れ目で止まる形が残るかが未確認
+- 状態: 推測
+- 確認: 5e430bba7(2026-12-09)
+- 属性: 要測定
+- 運用: 要注意 — 末尾の行や読み込みの件数を確かめるシナリオなら赤で気づける
+- 優先度: 中 — 残っていれば誤った緑(注記なし)
+- 費用: 軽 — 見込み: View と Flutter の無限スクロールの画面で `scrollToBottom()` を続けて2回撃ち、末尾まで届くかを測る
+
+出典: 探索的テスト(2026-12-09)の r3 alocal F2(5e430bba7 で直した件の残り)
+- 直した側: 木の申告だけで端と確定する近道にも、最後に動いてから 1.0 秒の猶予を通す(`testDeclaredEdgeShortcutWaitsTheGraceAfterTheLastMove`)
+- 残り: 1回目の後、次の束の読み込み(0.8 秒)が猶予の間に終わらない時機だと、2回目も同じ切れ目で端と確定しうる。デバイスで通していない
+- 原因の観測: 推測(直した後のデバイス実行は無い)
+
+### OI-726 システムアラートの裏へ届く tap(有効待ちの後)と、横向きでキーボードの上を払う `back()` の直しを、デバイスで確かめていない
+- 状態: 推測
+- 確認: 5e430bba7(2026-12-09)
+- 属性: 要測定
+- 運用: 要注意 — 直しが効いていなければ、tap はアラートの裏のボタンを押して緑・`back()` は横向きでキーボードの上を払って赤のまま
+- 優先度: 中 — tap の側は効いていなければ誤った緑
+- 費用: 軽 — 見込み: inapp-boost で次の2つを1回ずつ通し、失敗文・注記の文言まで読む。①`iosAlertHandler` を登録したまま、有効待ちの tap の間に権限アラートを出す ②横向きでキーボードを出したまま `back()`
+
+出典: 探索的テスト(2026-12-09)の r3 im4 F2・F4 と ilocal2 F1(5e430bba7 で直した件の残り)
+- 直した側: ①有効待ちの後、撃つ直前に覆いをもう一度確かめる ②`BackEdgeDragLane.y` がキーボードの枠を避け、避ける高さが無いときは要素だけで決める
+- 残り: どちらも緑の回帰では通らない経路で、偽ドライバの単体テストしか通していない(inapp-boost の問い合わせは単体テストで効きを確かめられない)
+- 原因の観測: 推測(デバイスで効いたことを確かめていない)
 
 ### OI-723 縦の探索・寄せのドラッグで、始点がボタンの枠の外 12pt 以内の帯から避けられないとき、そのまま撃って押下がボタンに拾われうる
 - 状態: 再現済み
@@ -325,6 +364,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 再発(2026-12-09): r1 alocal — ドロワーを開いたまま `tap("#txt_drawer_result", scroll: .down)`(E2EX-CMP・E2EX-Flutter の Android・縦・MCP 各 1/1)が 2 本払って「nothing moved … Raising maxSwipes will not help; … search with scroll: .up」+「longer waitSeconds:」で赤、ドロワーを名指さない。E2EX-Flutter の縦のシート(Scrim が上半分だけ)で `tap("#btn_open_sheet", scroll: .up)` も「no swipe was sent: the scroll area reports it is at its top … search with scroll: .down / reopen the header with scrollUp()」でシートを言わない(MCP 1/1)
 - 再発(2026-12-09): r1 alocal — 12/08 r1 aultra F1 の「浮いた窓の時刻・日付ピッカーは no scroll was sent で断るようになった」の取りこぼし: 日付ピッカーを開いたまま `tap("#btn_open_date", scroll: .up, maxSwipes: 3)` が、E2EX-Android(View)の**横向き**・E2EX-CMP の縦横・E2EX-Flutter の横で、ダイアログの中へ 2〜3 本払って「nothing moved … / the swipe started on clickable "Dismiss" …」で赤(MCP 各 1/1・emulator-5556)。View の縦と RN の縦横は「the app's own dialog window is in front … no scroll was sent」で払わずに断る = View は向きで割れる。払いの前後のスクリーンショットで選択日・月は変わらず(View・Flutter の横で確認)= 値を変える害は観測していない
 - 検証の所要(2026-12-09): 約 40 分(関所のコードの読み・直し・単体テスト・user-docs)
+- 一部を直した(2026-12-09・5e430bba7 の後): 探索の途中でモーダルが消えて断った回(`modalStopped`)に、「この向きでは覆いが晴れなかった」の括弧書きと対処を足さない(RN のメニューの形)。残り: CMP の DatePickerDialog の形・Flutter のシートで端の申告の止めが先に効く形・iOS のモーダルの裏でモーダル内の `scrollFrame:` を勧める形・Flutter のダイアログで窓の行が無い形は、反例と見分ける材料が無く据え置き
 
 ### OI-618 `doUntilTrue` / `repeatWhileCanSelect` の本体の中の if の見出し・コメント・tap が出ない(for / while の中では周ごとに出る)・周のコメントがループの締めの行より前に直前の別のステップの子として並び、締めの行が消える形もある
 - 状態: 再現済み
@@ -404,6 +444,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 直し(2026-12-08・未コミット): ①覆いの名指しの括弧を1行目から次の行へ移した(`coveringHintNoted` を `FailureTextLayout.remedyLine` で返し、呼び手を `composed` に)。背景の板を名指さない判定は入れていない(木の順で手前と読む理由をデバイスの木で見ていない = fm-occlusion.md)②`--wait-lock` 無しのリモートの断りに「Pass --wait-lock <seconds> …」を2行目で案内する。握り手の種類(dispatch / `remote lock`)はロックの控えに欄が無く言い分けていない(欄を足すと控えの形式と版の変更 = DR-5)③「上へ押し出されて画面の上の外へ出る」形も括弧で言う(DSL・MCP)。上下を幾何で言い分けてはいない(元の位置が木に無い)。**残り**: ①の背景の板の名指しと②の握り手の種類
 - 再発(2026-12-09・探索 r2 im4): 背景の板を覆いと名指す括弧(`(the target is covered by #pad_swipe / #pad_map)`)が、E2E-iOS・E2E-CMP のマップ画面の検証の赤に毎回付く(約 15 回)
 - 追記(2026-12-09・探索 r2 imax): hideKeyboard の失敗文で「Enter was not sent: did not press Enter: …」と did not が二重に続く(E2EX-iOS / E2EX-CMP の数字欄・各 1/1)
+- 一部を直した(2026-12-09・5e430bba7 の後): `hideKeyboard` の失敗文で「Enter was not sent: did not press Enter: …」と否定が2回並ぶ形を直した。remote lock の失敗文は1行目を事実だけにし、対処を2行目へ分けた(手元のロックの文も同じ形にした)。残り: 背景の板を覆いと名指す括弧・上へ押し出された対象を「キーボードの下」と言う形・ロックの握り手の種類(控えの形式を変える必要がある)
 
 ### OI-640 RN の iOS の WebView で入力した後に横へ回すと、素の `tap("送信")` が対象の居ない下へだけ 9 本払って赤になり、失敗文自身が「XCUITest の木では 送信 が (103, -2) = 画面のすぐ上」と言うのに対処は「maxSwipes を上げよ」
 - 状態: 再現済み
@@ -604,23 +645,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - 原因の観測: 観測済み(症状と帰属まで: 結果 JSON の type の notes・失敗時の木)。打鍵がなぜ上の欄へ行ったか(焦点が single に残ったのか・CMP の窓が縮んで複数行の欄が木から外れたのか)は材料不足
   - 関係: 契約 `E2EAppCMP/docs/ui-contract.md:561` の「潜ったまま打つと打鍵が上の欄へ流れ込む」と同じ現象が、キーボードの覆い画面でなく通常のテキスト入力画面の横向きで、緑のまま起きる。OI-672 の「欄の外の画面の変化」の判定(`TypeReadback.screenChangedOutsideField`)が別の欄の変化を消費と読む点は共通(直しは「別の欄が変わった」を先に見分ける)
 
-### OI-673 `@RequiresDevice(.os("iOS *"))` を付けた @Test が、プロファイルなしの `--serial` の run(と dry-run)で外れず、Android の実機で実行されて ✅ と数えられる
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定
-- 運用: 要注意 — プロファイルで回せば外れる(`--profile android-device --device "Pixel 4a"` は「not applicable」)。`--serial` 単独の run は宣言が効かない
-- 優先度: 中 — 誤った緑(外れるはずの組が走って緑に数えられ、中身次第で Android の端末の状態を変える)
-- 費用: 軽 — 見込み: `--serial` の経路が宣言を読むかを読むところから(9139acdd0 の直しの、プロファイルを使わない経路)
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 phys F4
-- 観測: Pixel 4a(14141JEC204922・Android 13)・E2EY-Android。一時シナリオ Phys9_要件(S0010 に `@RequiresDevice(.os("iOS *"))`・S0020 は宣言なし。中身は `launchApp()` → `exist("#txt_screen_title")`)。本番 1/1・dry-run 1/1: `fleetest run --project E2EY-Android --serial 14141JEC204922 --app-id com.ftester.e2ey.android --scenario Phys9_要件 --wait-lock 300 --set record=false` → `▶ Phys9_要件.S0010 [android]` … `launch com.ftester.e2ey.android` → `→ ✅ passed`・`✅ All 2 scenario(s) passed`(reports/run-20261209-044613-c2d4c7fc.md)。宣言で外した旨・not applicable の数は無し。`--dry-run` も `platform: "android"` の下で `S0010: ✅ passed`
-- 対照(1/1): 同じ中身を E2E-Android に置き `--profile android-device --device "Pixel 4a"` で回すと `▶ Phys9_要件.S0010 [run] → ⏭ skipped (not applicable): no matching device for required: .os("iOS *") — Pixel 4a: unfit`(run-20261209-044654-92b06106)= 宣言は効く。dry-run はプロファイルの run でも `S0010: ✅ passed`
-- 期待: プロファイルの run と同じく Android の台では S0010 を外して「not applicable」で数える(配る前に端末の性質を読む = user-docs creating_testclass の注意点)。外せない経路なら実行前に断る
-- 原因の観測: 材料不足(実行ログと要約の事実だけ。`--serial` の経路が宣言を読むかのコードは未読)
-- 直し方: 原因を測る — `--serial` の分配が台の性質(`.os`)を作る箇所を読み、プロファイルなしでも `@RequiresDevice` / `@ExcludesDevice` の照合へ渡す。dry-run の分配も同じ経路で外す
-- 関係: 9139acdd0(「@RequiresDevice(.os("iOS *")) が Android の台を外さない」の直し)の、プロファイルを使わない経路の取りこぼしの疑い
-- 追記(2026-12-09・探索 r3 ilocal): プロファイルがあっても dry-run は `@RequiresDevice` を外さない — 実行プロファイルが iPhone だけの run の dry-run で `@RequiresDevice(.model("Pixel*"))` の @Test が「✅ passed」、本番は「not applicable」(新しい材料はプロファイルがあっても dry-run は外さないことだけ。`--serial` の dry-run の別の形)
-
 ### OI-676 iOS の `back()` が、2画面目でメニュー・アクションシートを閉じただけで画面は戻っていないのに、注記なしの ✅(アクションシートは cancel の動作まで走る)
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
@@ -752,6 +776,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 観測済み(症状と帰属の食い違い)— 木・スクリーンショット・結果 JSON の notes。文の組み立て(コントラストの枝が覆いの枝より先に1行目を取る)はコード未読 = 推測
 - 直し方: 原因を測る — 組み立ての順を読み、`covered-by-front-element` が立っているときはコントラストの帰属を言わない。置換文字を `observed=` に載せない(OI-660 の直しと同じ置き場)
 - 関係: OI-660(FM の作った読みを `observed=` に載せる件)に近いが、帰属の取り違えが本体
+- 一部を直した(2026-12-09・5e430bba7 の後): 覆いの注記(`coveredByFrontElement` 等)が立っている回は、1行目でコントラストのせいにせず「前面の要素が覆っている」と言う。置換文字だけの読みは `observed=` に載せず「読めなかった」と言う。残り: 理由の文(`TranscriptMatch.fmReadingReason` が組む「the on-device model read "…"」)には置換文字がそのまま残る。覆っている要素の名前は、塗り順が本物の木のときしか言えない
 
 ### OI-689 Flutter(iOS・inapp-boost)で、Return キーの無い数字パッドの欄への `pressEnter()` が注記なしの ✅、`hideKeyboard()` も Enter を送って ✅(SwiftUI・RN・CMP は「no Return key」で断る)
 - 状態: 再現済み
@@ -823,21 +848,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 直し方: 原因を測る — ①反例(a11y が状態を申告しない実アプリの自作チェックボックス)と状態を持たない文字を、同じ材料(型・申告・枠の形)で見分けられるかを既存の SUT で確かめる。見分けられなければ判定にせず、注記・警告(run 終了時)で言う。known_caveats の記述(218 行)を実際の挙動に直す ②可視性の照合(OI-584 と同じ段)を checkIsON / OFF の前に通す
 - 関係: OI-584(覆いの下を見えるとして読む型)の近い形
 
-### OI-694 `setSliderValue` が合わせた値を確かめた成功の注記「slider now reads "100"」が、実行ログ・レポートで ⚠️ 付きの警告として出る
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定
-- 運用: 合否に響かない — 文言・表示だけ。⚠️ が成功のたびに出ると本当の注意が埋もれる
-- 優先度: 低 — 表示
-- 費用: 軽 — 見込み: 注記を ⚠️ で描く箇所が成功の確認文を区別できるかを読む(注記コードを持たない timeline の `note` を一律に ⚠️ で描いている筋書き)
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r2 alocal F2
-- 観測: emulator-5554・E2E-Android「コントロール」タブ(縦・横)。3/3: run 8e649120 Alocal9b_幅.S0010 `setSliderValue("#slider_volume", 100)`(横)→ 実行ログ `⚠️ slider now reads "100"`・レポート `- ⚠️ slider now reads "100"`。run e9c54892 Alocal9b_値.S0020 `setSliderValue("#slider_volume", 25)`(縦)→ `⚠️ slider now reads "25"`。木の `slider id=slider_volume value="25"`・`volume=25` は一致(✅ の成功)。結果 JSON は timeline の `note: "slider now reads \"25\""` で注記コードは無い。MCP の `ft_batch` は同じ文を `(picker now reads "2")` のように括弧の補足で出す
-- 期待: 成功の確認は ⚠️ を付けない(⚠️ は「typed into … the field touched last」のような注意だけに使う)
-- 原因の観測: 推測 — 実行ログ・レポートが step の note を一律に ⚠️ で描いている筋書き(どの層が付けるかのコードは読んでいない)
-- 直し方: 原因を測る — 注記を描く層を読み、注意の注記(コード付き)と成功の確認文を分ける。`setPickerValue` の同型(`picker now reads`)も同時に確かめる
-- 追記(2026-12-09・探索 r3 aultra): `setPickerValue` の形 — `⚠️ picker now reads "3"` が成功のステップの下に ⚠️ 付きで出る(E2EX-Android の NumberPicker・3台とも・run 20261208-205100Z-0c4d867d)
-
 ### OI-695 前のシナリオが `home()` / `terminateApp()` で終えた後・アプリをクラッシュさせて終えた後、`launchApp()` を書かない次のシナリオの最初の操作が約 57 秒待った後「Cannot reach the driver … Check: fleetest bridge up」で赤になり、run は「ブリッジに届かない」として再キューする(同じシナリオの中なら即座に「前面に居ない・launchApp() せよ」と正しく言う)
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
@@ -887,20 +897,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 材料不足 — 読みの時刻の記録が結果 JSON・events に無い。検証の再判定の間隔は `PollBackoff`(100ms から倍々・上限 1000ms。`Sources/FTCore/PollBackoff.swift`)なので、1 回の読みの所要が足されると 1 秒しか載らない値を飛び越す筋書きはありうる(推測)
 - 直し方: 原因を測る — 再判定の各読みの時刻と値を trace に残し、飛び越しなのか、値が木に載らない周なのかを分ける。soak に載せるなら手順のシナリオが分かるので `Scripts/soak.py` で回す
 
-### OI-698 run の終わりの「🔁 Results discarded and requeued (N)」の見出しが、再キューしなかった「retry limit reached … the failed result stands」の行まで数えて N に入れる(再キュー 1 回で (2)・2 回で (4))
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定
-- 運用: 合否に響かない — コンソールの要約の数だけ
-- 優先度: 低 — 表示(数が事実と違う)
-- 費用: 軽 — 見込み: 見出しを組む箇所の数え方を requeued だけにする(workerAnomalies の kind が requeued / retryLimit に分かれている)
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r2 iultra F4
-- 観測: 2/2(OI-695 の2つの run)。run 20261208-202648Z-ba2d5e44 は再キュー 2 回で `🔁 Results discarded and requeued (4):` の下に requeued 2 行 + `retry limit reached (1), the failed result stands` 2 行。run 20261209-053003 は再キュー 1 回で `(2)`。run の要約(run-*.md)は「Device event requeued」「Device event retryLimit」と分けて書いている
-- 期待: 見出しの数は捨てて再キューした回だけ(retryLimit の行は「結果を残した」なので別の見出しか数の外)
-- 原因の観測: 観測済み(コンソールの出力と run.json の workerAnomalies の kind の突き合わせまで)。見出しを組むコードは未読
-- 直し方: 見出しを組む箇所を読み、数を requeued の行数にする(retryLimit の行は別の見出し)
-
 ### OI-700 iOS(inapp-boost)で `rotateTo` の直後のピンチ・ドラッグ(`pinchOut` / `pinchIn` / `swipeBy`)が、注記なしの ✅ なのにアプリへ届かない(0.5〜1 秒待つと届く)
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
@@ -918,21 +914,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 一部 — `rotateTo(.landscape)` の直後に `screenshot()` を撃った回(Im49b_R・-01)の絵が回転のアニメーションの途中(画面全体が約 15° 傾き、縦と横の配置が重なる。`_work/explore-20261209/im4/r2/after-rotate.png`)で、inapp-boost の rotateTo は木が横になり署名が 2 回揃った時点で返っている(コード: `StepExecutor+DirectActions.swift` の `executeDirectRotateTo`(verifyOrientation → settledSignature)は木だけを見る)。ジェスチャがアニメーション中に捨てられる仕組み自体は推測
 - 直し方: 原因を測る — 回転の整定が絵(アニメーション)の終わりを見る材料(窓の変換・レイアウトの変化)を in-app ブリッジが申告できるかを測る。待つ定数を足すなら根拠・単位・尽きたときの発話を書く(DR-4)
 - 関係: `executeDirectRotateTo` のコメントの「回転直後のタップのずれ」の整定とは別の形(木が動かない画面では整定が効かない)
-
-### OI-701 縦の一覧の行を横向きの探索(`scroll: .left`)で探して見つからないと、対処文は「逆の `.right` で探せ」「横の棚 `#carousel_tags` の中を `withScrollLeft` で探せ」だけを言い、画面の縦の一覧を縦に探す案内が無い
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定
-- 運用: 合否に響かない — 文言だけ(赤は正しい)。従っても届かない対処文
-- 優先度: 低 — 文言
-- 費用: 軽 — 見込み: 横の探索の失敗文に、画面に縦の一覧があるとき縦の向きを候補に足す(逆の形 = 横の棚のタグを `.down` で探した赤は「横の棚かもしれない」と言っている)。分岐の有無は未読
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r2 im4 F2
-- 観測: M4Max -02・E2E-iOS(SwiftUI)のスクロール画面(縦の `#list_rows` + 下の横の棚 `#carousel_tags`)・縦向き。1/1(Im49b_P.S0010): `tap("#nav_scroll")` → `tap("#row_30", scroll: .left, maxSwipes: 3)` ❌「element not found after 2 scroll(s) (nothing moved at all …) … round 1: not in the tree (moved 0 of 402) …」/「Raising maxSwipes will not help; the opposite direction was not searched — if the element is on that side, search with scroll: .right.」/「A scroll area matching this direction is declared on screen (scrollFrame: "#carousel_tags") — consider wrapping the step in withScrollLeft(scrollFrame: "#carousel_tags") { } …」。失敗時の木には `#list_rows`(縦の容器・row_01〜 が子)がある。どちらの案内に従っても row_30 には届かない
-- 対照(同じ run): `tap("#tag_14", scroll: .down, maxSwipes: 3)`(S0020)は「It may also be in a shelf that scrolls sideways (… "#carousel_tags") — wrap the step in withScrollRight(scrollFrame: <that shelf>) …」と軸の違う候補を言う。scrollFrame で軸の合わない容器を名指した形(S0030 = 横の棚を `.down`・S0040 = 縦の一覧を `.right`)は「the scrollFrame container scrolls horizontally, not vertically, so search along its own axis with scroll: .left / .right」と正しく言う
-- 期待: 横の探索が何も動かさず、画面に縦の一覧があるときは、逆の形と同じく「縦の一覧にあるなら `scroll: .down` / `.up`」を候補に言う
-- 原因の観測: 材料不足(失敗文の各行は出力そのもの。横の探索で縦の容器を候補に挙げる分岐が無いのか、条件で外れたのかはコード未読)
-- 直し方: 原因を測る — 逆の形(縦の探索で横の棚を候補に挙げる)の分岐を読み、対称にできるかを見る
 
 ### OI-702 CMP・Flutter(Android)の横向きの WebView で、下へ送った後の `exist(…, scroll: .up)` / `type(…, scroll: .up)` が、払いを WebView の上端より上(ツールバーの帯 y=384・WebView の上端は 396)から撃って 1px も動かせず「nothing moved at all … the tool cannot tell which」で赤(人は上へ戻せる)
 - 状態: 再現済み
@@ -1035,20 +1016,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 期待: 「対象は容器に切られて描かれていない(描かれる高さ 0)= 撃たなかった」と DSL の言葉で言う。参照が古いわけではない(撃ち直しても同じ)ので stale-ref に数えない。DSL の失敗文に snapshot・reference [n] を出さない
 - 原因の観測: 観測済み — `InAppBridge/Sources/InAppBridge.swift:822-832` は「点が対象を切り取る祖先の外」を「ホストの木が古い(開く途中のメニュー)」と見なして `reason: staleRefReason` の 422 で断り、`Sources/FTCore/AppDriver.swift:677-679` の `.staleRef` が「The driver refused to act on a stale reference … Take a new snapshot and resolve the target again.」を前置きする。この画面では切り取りの枠が横向きの配置で恒久的に高さ 0 なので木は古くなく、撃ち直し(stale-ref-retried)でも同じ断りになる
 - 関係: DR-136(`stale-ref` = 撃つ前に断ったと確定できる理由。ここの帰属は変えても撃ち直しの規律は動かさない)。OI-604 系の visibleFrame の申告の「丸ごと切られた(大きさ 0)」の形
-
-### OI-713 broadcast の1回の run の台ごとの記録を、`results insights` が「run」として数え「failed the last 3 run(s) in a row」と言う(1回の run で3台に配っただけ)。`results summary` の runs 列も 3
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定
-- 運用: 合否に響かない — 集計の言い方だけ
-- 優先度: 低 — 文言(集計の数え方)
-- 費用: 軽 — 見込み: 連続失敗の長さを run 単位で数える(台ごとの記録を run の ID で束ねる)。コードは読み切っていない
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r3 ilocal F2
-- 観測: 手元 M2Ultra の iPhone 18 Pro 3台・broadcast・2 run で確認。run 20261208-212132Z-9dfdc181(1回)で `Ilocal9c_Ord.S0020`(本当に3台で落ちた)も「failed the last 3 run(s) in a row」。run 20261208-205428Z-35321e2e(broadcast 1回)の `Ilocal9c_Alert.S0010` 等も `results summary` の runs=3。`fleetest results list` ではこの run は1行。通常の run(1台)を足した後の `results insights` は O02・O03 とも「failed the last 4 run(s) in a row」= run は2回(broadcast 1回 + 通常 1回)なのに 4 と数える
-- 期待: broadcast の台ごとの記録は「run」ではなく「回(台)」と言うか、run 単位で数える(「3台で失敗(1 run)」)。1回の run で連続失敗の critical を立てるかは判断が要る
-- 原因の観測: 推測(insights の consecutiveFailures は scenarioID ごとの記録の末尾の fail の連続長 = `RunResultsQuery.swift:983` 付近の doc「末尾の fail 連続長」。broadcast の `~2`・`~3` の記録を別の run と区別していない筋書き。コードは読み切っていない)
-- 関係: @RunInOrder の後続を実行しなかった記録(`earlierTestFailed`)は履歴と成功率から外した(同じ集計の別の形)
 
 ### OI-716 Flutter(iOS)で半分のシートを開いたまま、背面の一覧の下の行への `tap("#row_main_30", scroll: .down)` が、行が木に入った時点(シートの裏)で探索を止め、「Scrolling in the step's scroll: direction did not bring the target out」と事実と違う理由で撃たずに赤(一覧はまだ 7 行ぶん送れる。RN の同じ画面は ✅)
 - 状態: 再現済み

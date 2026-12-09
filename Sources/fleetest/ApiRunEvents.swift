@@ -203,6 +203,9 @@ struct RunOutcome {
     var degradedWorkers: [String] = []
     /// 結果取り消し+振り直しの監査記録(並列経路のみ)。
     var freezeRetries: [String] = []
+    /// freezeRetries のうち再キューした分 / 上限到達で失敗を残した分(コンソールの見出し用。run.json は freezeRetries だけ)
+    var requeuedRetries: [String] = []
+    var retryLimitReached: [String] = []
     /// run 前の blank 判定で修復/除外されたワーカー label(RunMetaRecord へ記録)。
     var blankRepairs: [String] = []
     var blankExclusions: [String] = []

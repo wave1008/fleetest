@@ -77,6 +77,16 @@ extension StepExecutor {
             + " withScrollRight(scrollFrame: \(ScenarioCodeGen.literal(shelf))) { } (or withScrollLeft) to bring it in sideways"
     }
 
+    /// 中身が縁をはみ出す縦の一覧(`hintScrollContainer` + `contentOverflows` = 既存の判定)と、書けるセレクタ(無ければ nil)
+    static func overflowingVerticalList(in snapshot: SnapshotResponse) -> (selector: String?, ref: Int)? {
+        // 左右だけを申告する容器(横のページャ)は縦の一覧と呼ばない(向きを見ずに選ぶ `hintScrollContainer` の補い)
+        guard let container = hintScrollContainer(in: snapshot),
+              !ScrollActionsAxis.declaresOnlyOtherAxis(container.scrollActions, vertical: true),
+              contentOverflows(container, in: snapshot.elements) else { return nil }
+        let selector = ScrollFrameCandidates.candidates(in: snapshot).first { $0.ref == container.ref }?.selector
+        return (selector, container.ref)
+    }
+
     /// 案内に挙げる棚の上限(画面に横の棚が並ぶ画面でも文が長くならない件数。尽きたら先頭から挙げる)
     static let horizontalShelfHintLimit = 3
 

@@ -101,17 +101,15 @@ public enum RemoteDispatchLock {
         switch scope {
         case .remoteHost:
             return "another dispatch is already running on this remote host (\(holderDescription(info)))"
-                + " — wait for it to finish, run `fleetest remote unlock --runner <machine>` if it is your own"
-                + " dispatch that died, or pass --force-lock if it is stuck"
-                + " (RR-5)"
+                + FailureTextLayout.remedyLine("Wait for it to finish, run `fleetest remote unlock --runner <machine>` if it is your own"
+                    + " dispatch that died, or pass --force-lock if it is stuck (RR-5)")
         case .thisMachine:
             // `remote unlock` は案内しない —— 手元のロックは同じ機械の pid なので、死んでいれば
             // 次の run が自分で回収する(decideLocalSweep)。残っているなら生きている run のもの
             return "another fleetest run is already running on this Mac (\(holderDescription(info)))"
                 + " — this machine runs one run at a time (two runs fight over the same"
-                + " CoreSimulatorService and the same loopback ports). Wait for it to finish,"
-                + " or pass --wait-lock <seconds> to queue for it"
-                + " (RR-5)"
+                + " CoreSimulatorService and the same loopback ports)"
+                + FailureTextLayout.remedyLine("Wait for it to finish, or pass --wait-lock <seconds> to queue for it (RR-5)")
         }
     }
 

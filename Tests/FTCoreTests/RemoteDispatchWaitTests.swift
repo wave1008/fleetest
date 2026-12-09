@@ -116,11 +116,12 @@ final class DispatchWaitStatusTests: XCTestCase {
     func testRefusalWithoutWaitLockPointsAtWaitLockOnASeparateLine() {
         let message = status(position: 1, total: 1, limitSeconds: nil).refusalMessage
         let lines = message.split(separator: "\n", omittingEmptySubsequences: false)
-        XCTAssertEqual(lines.count, 2, message)
-        XCTAssertFalse(lines[0].contains("--wait-lock"), message)
-        XCTAssertTrue(lines[1].contains("--wait-lock <seconds>"), message)
-        XCTAssertFalse(status(position: 1, total: 1, elapsedSeconds: 90, limitSeconds: 90).refusalMessage
-            .contains("\n"))
+        XCTAssertEqual(lines.count, 3, message)
+        XCTAssertFalse(lines[0].contains("--wait-lock") || lines[0].contains("--force-lock"), message)
+        XCTAssertTrue(lines[2].contains("--wait-lock <seconds>"), message)
+        let waited = status(position: 1, total: 1, elapsedSeconds: 90, limitSeconds: 90).refusalMessage
+        XCTAssertEqual(waited.split(separator: "\n").count, 2, waited)
+        XCTAssertFalse(waited.contains("--wait-lock"), waited)
     }
 
     /// **保持者が読めず、自分の前に並んでいる人が居るだけなら「走っている」と言わない**

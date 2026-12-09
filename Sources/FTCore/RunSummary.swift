@@ -14,7 +14,12 @@ public struct RunSummary: Sendable {
     public let degradedWorkers: [String]
     /// 結果取り消し+振り直しの監査記録(成功した振り直しは合否記録に痕跡を残さないため、
     /// ここに「どのシナリオを・どのワーカーから・何回目か」を残す)。
+    /// run.json の `freezeRetries` へそのまま入る(再キューと上限到達を時系列で混ぜた全件。契約は変えない)
     public let freezeRetries: [String]
+    /// `freezeRetries` のうち、結果を捨てて実際に再キューした分(コンソールの見出しの数)。構造で分けて持つ(文言で振り分けない)
+    public let requeuedRetries: [String]
+    /// `freezeRetries` のうち、上限に達して再キューせず失敗の結果を残した分
+    public let retryLimitReached: [String]
     /// run 前の blank 判定で sleep/wake 修復により除外を免れたワーカー label(orchestrator は
     /// 関与しない=呼び出し側がワーカー構築時の triage を summary に載せ替える)。
     public let blankRepairs: [String]
@@ -67,6 +72,7 @@ public struct RunSummary: Sendable {
 
     public init(total: Int, failed: Int, skipped: Int = 0, degradedWorkers: [String] = [],
                 freezeRetries: [String] = [],
+                requeuedRetries: [String] = [], retryLimitReached: [String] = [],
                 blankRepairs: [String] = [], blankExclusions: [String] = [],
                 measurementInvalid: Bool = false, measurementInvalidReasons: [String] = [],
                 fmUnavailableScenarios: Int = 0,
@@ -84,6 +90,8 @@ public struct RunSummary: Sendable {
         self.skipped = skipped
         self.degradedWorkers = degradedWorkers
         self.freezeRetries = freezeRetries
+        self.requeuedRetries = requeuedRetries
+        self.retryLimitReached = retryLimitReached
         self.blankRepairs = blankRepairs
         self.blankExclusions = blankExclusions
         self.measurementInvalid = measurementInvalid

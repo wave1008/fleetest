@@ -537,6 +537,28 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         XCTAssertNil(passed.evidenceSource)
     }
 
+    /// 前面の要素に覆われた文字の赤は、薄さの帰属を言わず覆いを言い、読めなかった読み(U+FFFD だけ)を `observed=` に載せない
+    func testFMRedOnCoveredTextSaysCoverNotFaintnessAndNoReplacementChars() async {
+        let target = Self.element(ref: 2, frame: FTRect(x: 0, y: 300, width: 100, height: 40), depth: 1, z: 1)
+        let cover = Self.element(id: "menu", label: "メニュー", type: "clickable", ref: 1,
+                                 frame: FTRect(x: 0, y: 280, width: 400, height: 200), depth: 1, z: 2)
+        let delegate = ScriptedVerdictDelegate([.init(visible: false, state: "textMismatch", observed: "\u{FFFD}\u{FFFD}\u{FFFD}")])
+        let r = rig([[cover, target]], shots: [blank], delegate: delegate)
+        let outcome = await r.executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "msg"), timeout: 0, occlusionGuard: true))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("an element drawn in front of it"), message)
+        XCTAssertFalse(message.contains("too faint"), message)
+        XCTAssertFalse(message.contains("\u{FFFD}"), message)
+        XCTAssertTrue(message.contains("could not be read"), message)
+    }
+
+    func testUnreadableObservationIsOnlyReplacementCharsAndWhitespace() {
+        XCTAssertTrue(StepExecutor.isUnreadableObservation("\u{FFFD}\u{FFFD} \n"))
+        XCTAssertFalse(StepExecutor.isUnreadableObservation(""))
+        XCTAssertFalse(StepExecutor.isUnreadableObservation("\u{FFFD}人 3"))
+        XCTAssertFalse(StepExecutor.isUnreadableObservation("  "))
+    }
+
     func testV24FMRedAndFirstFrameGate() async {
         let d1 = FakeVisibilityDelegate(visible: false)
         let r1 = rig([[Self.element()]], shots: [blank], delegate: d1, armGate: true)

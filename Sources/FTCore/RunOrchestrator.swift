@@ -33,6 +33,16 @@ private actor NoteCollector {
     func snapshot() -> [String] { entries }
 }
 
+/// 振り直しの監査記録。`all` は run.json の freezeRetries(時系列で混ぜた全件)、requeued / limit は同じ記録を種類で分けた写し
+private actor RetryCollector {
+    private var all: [String] = []
+    private var requeued: [String] = []
+    private var limit: [String] = []
+    func addRequeued(_ entry: String) { all.append(entry); requeued.append(entry) }
+    func addLimitReached(_ entry: String) { all.append(entry); limit.append(entry) }
+    func snapshot() -> (all: [String], requeued: [String], limit: [String]) { (all, requeued, limit) }
+}
+
 private actor AnomalyCollector {
     private var entries: [WorkerAnomalyRecord] = []
     func add(_ entry: WorkerAnomalyRecord) { entries.append(entry) }
@@ -272,7 +282,7 @@ public final class RunOrchestrator: Sendable {
     /// 劣化・離脱したワーカーの収集(summary/レポートの degradedWorkers に載せる)。
     private let degraded = NoteCollector()
     /// 振り直し(結果取り消し+requeue)の監査記録(summary/レポートの freezeRetries に載せる)。
-    private let retries = NoteCollector()
+    private let retries = RetryCollector()
     /// 上2つと**同じ事象**の構造化版(run.json の workerAnomalies)。prose と別に持つのではなく
     /// 同じ場所で同時に足す —— 片方だけ足すと「表示には出るが機械可読には無い」に戻る
     private let anomalies = AnomalyCollector()
@@ -948,9 +958,12 @@ public final class RunOrchestrator: Sendable {
             continuation.yield(.workerLog(worker: "run", message: notice))
         }
 
+        let retrySnapshot = await retries.snapshot()
         let summary = RunSummary(total: isPulled ? handedOut.value : total, failed: failed, skipped: await runSkipped.snapshot() + deviceGapSkipped.value,
                                  degradedWorkers: await degraded.snapshot(),
-                                 freezeRetries: await retries.snapshot(),
+                                 freezeRetries: retrySnapshot.all,
+                                 requeuedRetries: retrySnapshot.requeued,
+                                 retryLimitReached: retrySnapshot.limit,
                                  fmUnavailableScenarios: await fmUnavailable.snapshot(),
                                  workerAnomalies: await anomalies.snapshot(),
                                  interrupted: interrupted,
@@ -1002,7 +1015,7 @@ public final class RunOrchestrator: Sendable {
         switch followUp.verdict {
         case .handOn:
             let note = NotApplicableHandoff.discardedReason(declared: followUp.declared, device: worker.label, handedOn: true)
-            await retries.add("\(item.info.id): \(note)")
+            await retries.addRequeued("\(item.info.id): \(note)")
             continuation.yield(.workerLog(worker: worker.label, message: "\(item.info.id): \(note)"))
             if followUp.viaParent {
                 handedOut.withLock { $0 -= 1 }
@@ -1033,7 +1046,7 @@ public final class RunOrchestrator: Sendable {
             item, queue: queue, recorder: recorder,
             worker: ScenarioRunner.recordingWorker(worker), discardRecord: discardRecord,
             avoiding: avoidingThisLane ? worker.logicalName : nil) {
-            await retries.add("\(item.info.id): \(reason) (requeued from \(worker.label), \(attempt)/\(MAX_FREEZE_RETRIES))")
+            await retries.addRequeued("\(item.info.id): \(reason) (requeued from \(worker.label), \(attempt)/\(MAX_FREEZE_RETRIES))")
             await anomalies.add(WorkerAnomalyRecord(
                 kind: "requeued", worker: Self.workerID(worker), label: worker.label,
                 scenarioID: item.info.id,
@@ -1044,7 +1057,7 @@ public final class RunOrchestrator: Sendable {
             return true
         }
         let message = "\(reason); retry limit reached (\(MAX_FREEZE_RETRIES)), the failed result stands"
-        await retries.add("\(item.info.id): \(message) (\(worker.label))")
+        await retries.addLimitReached("\(item.info.id): \(message) (\(worker.label))")
         await anomalies.add(WorkerAnomalyRecord(
             kind: "retryLimit", worker: Self.workerID(worker), label: worker.label,
             scenarioID: item.info.id, reason: message, cause: cause))

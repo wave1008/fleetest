@@ -241,6 +241,9 @@ public enum DeviceRequirementMatch {
             // パターンの OS に無い台は合わない(`.os("iOS *")` で Android の台を外す = DR-247 の「片方の OS に絞るなら .os を書く」)。
             // `.minOS` と違い縛らない扱いにしない(`.os` は OS を絞るための条件)。osVersion が読めなくても platform で決まる
             guard DeviceCondition.osPlatforms(p).contains(t.platform) else { return .doesNotMatch }
+            // 版を縛らない分岐(`iOS *`)は platform だけで合う(版が読めない直指定の台で毎回 unreadable にしない)
+            if let prefix = DeviceCondition.osPrefixes.first(where: { $0.platform == t.platform })?.prefix,
+               ValuePattern.alternatives(p).contains(prefix + "*") { return .matches }
             guard let os = t.osVersion else { return .unreadable("osVersion") }
             return ValuePattern.patternMatches(p, value: os) ? .matches : .doesNotMatch
         case .minOS(let platform, let version):

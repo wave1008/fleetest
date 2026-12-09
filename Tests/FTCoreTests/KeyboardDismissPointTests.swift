@@ -239,6 +239,26 @@ final class KeyboardDismissPointTests: XCTestCase {
         XCTAssertNil(outcome.failureKind)
     }
 
+    /// ブリッジの断りの本文が「did not press Enter: 」で始まっても、「Enter was not sent: 」の後ろで否定を二重にしない
+    func testIOSHideKeyboardDoesNotDoubleTheNegationWhenTheRefusalBodyStartsWithDidNotPressEnter() async throws {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [form()])
+        driver.keyboardFrame = keyboard
+        driver.tapProbeAnswer = background
+        driver.pressEnterError = DriverError.argumentRejected(detail: "did not press Enter: the focused field's keyboard has no Return key")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("Enter was not sent: the focused field's keyboard has no Return key"), message)
+        XCTAssertFalse(message.contains("did not press Enter"), message)
+    }
+
+    /// 外す書き出しは in-app ブリッジの断りの本文と同じ文字列(ブリッジ側だけ変わると黙って否定の二重に戻る)
+    func testPressEnterRefusalPrefixMatchesTheInAppBridgeBody() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let bridge = try String(contentsOf: root.appendingPathComponent("InAppBridge/Sources/InAppBridge.swift"), encoding: .utf8)
+        XCTAssertTrue(bridge.contains("\"\(StepExecutor.pressEnterRefusalPrefix)\""), "InAppBridge の pressEnter の断りの書き出しが変わった")
+    }
+
     /// in-app ブリッジが「焦点の Flutter の欄のリターンキーは改行」と断ったら、hideKeyboard は XCUITest の Enter へ回さずに止める
     /// (回すと改行が入って値が変わり、閉じない = OI-245)。種別は付けない(背景のタップは撃った)
     func testIOSHideKeyboardDoesNotSendEnterWhenTheFocusedFieldsReturnKeyInsertsALine() async throws {

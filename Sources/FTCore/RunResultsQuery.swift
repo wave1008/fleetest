@@ -100,6 +100,27 @@ public enum RunResultsQuery {
         Array(runs.sorted { $0.runID > $1.runID }.prefix(max(0, limit)))
     }
 
+    /// 1 回の run(同じ runID)の記録の束。broadcast は 1 run で台ごとに記録が付くので、
+    /// 「run 数」「連続失敗」は記録数でなくこの束で数える。runID が空の記録は束ねず 1 件 = 1 run
+    struct RunBundle {
+        let records: [ScenarioRunRecord]
+        /// 1 台でも落ちたら落ちた run
+        var passed: Bool { records.allSatisfy(\.passed) }
+        var startedAt: Date { records.map { date(from: $0.startedAt) }.min() ?? .distantPast }
+    }
+
+    /// 時系列(束の最初の記録の開始時刻)で並べた run の束
+    static func bundlesByRun(_ records: [ScenarioRunRecord]) -> [RunBundle] {
+        var order: [String] = []
+        var byKey: [String: [ScenarioRunRecord]] = [:]
+        for (index, record) in records.enumerated() {
+            let key = record.runID.isEmpty ? "#\(index)" : record.runID
+            if byKey[key] == nil { order.append(key) }
+            byKey[key, default: []].append(record)
+        }
+        return order.map { RunBundle(records: byKey[$0]!) }.sorted { $0.startedAt < $1.startedAt }
+    }
+
     // MARK: - summary
 
     public struct ScenarioSummaryRow: Codable, Sendable, Equatable {
@@ -132,16 +153,17 @@ public enum RunResultsQuery {
             ScenarioPlatformKey(scenarioID: $0.scenarioID, variant: $0.variant, platform: $0.platform)
         }
         let rows = grouped.map { key, allRecords -> ScenarioSummaryRow in
-            let group = Array(
-                allRecords.sorted { date(from: $0.startedAt) < date(from: $1.startedAt) }.suffix(window))
-            let passedCount = group.filter(\.passed).count
-            let successRate = group.isEmpty ? 0 : Double(passedCount) / Double(group.count) * 100
+            let bundles = Array(bundlesByRun(allRecords).suffix(window))
+            let group = bundles.flatMap(\.records)
+            let passedCount = bundles.filter(\.passed).count
+            let successRate = bundles.isEmpty ? 0 : Double(passedCount) / Double(bundles.count) * 100
             let durations = group.filter { !isSkippedSynthetic($0) }.map(\.durationMs)
-            let latest = group.max { date(from: $0.startedAt) < date(from: $1.startedAt) }
+            // lastRunAt と lastPassed は同じ run(並びの最後の束)から取る(記録の最新で取ると別の run を指しうる)
+            let latest = bundles.last?.records.max { date(from: $0.startedAt) < date(from: $1.startedAt) }
             return ScenarioSummaryRow(
-                scenarioID: key.scenarioID, platform: key.platform, runs: group.count, successRate: successRate,
+                scenarioID: key.scenarioID, platform: key.platform, runs: bundles.count, successRate: successRate,
                 avgDurationMs: average(durations), medianDurationMs: median(durations),
-                lastRunAt: latest?.startedAt, lastPassed: latest?.passed, variant: key.variant)
+                lastRunAt: latest?.startedAt, lastPassed: bundles.last?.passed, variant: key.variant)
         }
         return rows.sorted {
             if $0.successRate != $1.successRate { return $0.successRate < $1.successRate }
@@ -185,10 +207,8 @@ public enum RunResultsQuery {
             ScenarioPlatformKey(scenarioID: $0.scenarioID, variant: $0.variant, platform: $0.platform)
         }
         let rows = grouped.compactMap { key, allRecords -> FlakyRow? in
-            let group = Array(
-                allRecords.sorted { date(from: $0.startedAt) < date(from: $1.startedAt) }.suffix(window))
-            guard group.count >= minRuns else { return nil }
-            let chronological = group
+            let chronological = Array(bundlesByRun(allRecords).suffix(window))
+            guard chronological.count >= minRuns else { return nil }
             let passedValues = Set(chronological.map(\.passed))
             guard passedValues.count > 1 else { return nil }  // pass/fail 混在なしは対象外
 
@@ -990,18 +1010,21 @@ public enum RunResultsQuery {
     private static func failureStreakInsights(
         scenarioID: String, platform: String, chronological: [ScenarioRunRecord]
     ) -> [InsightRow] {
-        let streak = trailingStreak(chronological.map(\.passed))
+        let bundles = bundlesByRun(chronological)
+        let streak = trailingStreak(bundles.map(\.passed))
         guard !streak.passed else { return [] }
 
         if streak.length >= consecutiveFailureThreshold {
+            let deviceRecords = bundles.suffix(streak.length).reduce(0) { $0 + $1.records.count }
+            let deviceNote = deviceRecords == streak.length ? "" : " (\(deviceRecords) device records)"
             return [InsightRow(
                 kind: "consecutiveFailures", severity: "critical", scenarioID: scenarioID,
                 platform: platform, worker: nil, host: nil,
-                message: "\(scenarioLabel(scenarioID, platform)): failed the last \(streak.length) run(s) in a row",
+                message: "\(scenarioLabel(scenarioID, platform)): failed the last \(streak.length) run(s) in a row\(deviceNote)",
                 count: streak.length, deltaPct: nil)]
         }
         guard streak.length == 1 else { return [] }
-        let priorStreak = trailingStreak(chronological.dropLast().map(\.passed))
+        let priorStreak = trailingStreak(bundles.dropLast().map(\.passed))
         guard priorStreak.passed, priorStreak.length >= newFailurePriorPassThreshold else { return [] }
         return [InsightRow(
             kind: "newFailure", severity: "critical", scenarioID: scenarioID, platform: platform, worker: nil, host: nil,
@@ -1073,9 +1096,9 @@ public enum RunResultsQuery {
     private static func healRelianceInsights(scenarioID: String, platform: String,
                                              group: [ScenarioRunRecord]) -> [InsightRow] {
         var runsPerSelector: [String: Int] = [:]
-        for record in group {
-            // 同じ run に同じセレクタが複数回出ても 1 と数える(run 数が知りたい)
-            let selectors = Set((record.fixSuggestions ?? []).compactMap(\.oldSelector))
+        for bundle in bundlesByRun(group) {
+            // 同じ run に同じセレクタが複数回(複数台)出ても 1 と数える(run 数が知りたい)
+            let selectors = Set(bundle.records.flatMap { ($0.fixSuggestions ?? []).compactMap(\.oldSelector) })
             for selector in selectors { runsPerSelector[selector, default: 0] += 1 }
         }
         return runsPerSelector
@@ -1124,14 +1147,17 @@ public enum RunResultsQuery {
     /// timeline が無い記録も同じ扱い。
     private static func unsettledStepsInsight(scenarioID: String, platform: String,
                                               group: [ScenarioRunRecord]) -> InsightRow? {
-        guard group.count >= unsettledMinRuns else { return nil }
-        let affected = group.filter { record in
-            record.timeline?.contains { $0.notes?.contains(StepNote.settleCapped.rawValue) == true } == true
+        let bundles = bundlesByRun(group)
+        guard bundles.count >= unsettledMinRuns else { return nil }
+        let affected = bundles.filter { bundle in
+            bundle.records.contains { record in
+                record.timeline?.contains { $0.notes?.contains(StepNote.settleCapped.rawValue) == true } == true
+            }
         }
         guard !affected.isEmpty else { return nil }
-        let ratio = Double(affected.count) / Double(group.count)
+        let ratio = Double(affected.count) / Double(bundles.count)
         guard ratio >= unsettledRunRatio else { return nil }
-        let steps = affected.reduce(0) { total, record in
+        let steps = affected.flatMap(\.records).reduce(0) { total, record in
             total + (record.timeline?.filter {
                 $0.notes?.contains(StepNote.settleCapped.rawValue) == true
             }.count ?? 0)
@@ -1140,7 +1166,7 @@ public enum RunResultsQuery {
             kind: "unsettledSteps", severity: "warn", scenarioID: scenarioID, platform: platform, worker: nil, host: nil,
             message: "\(scenarioLabel(scenarioID, platform)): the screen was still moving when"
                 + " \(steps) step(s) went ahead"
-                + " (in \(affected.count)/\(group.count) runs; a leading indicator of flakiness)",
+                + " (in \(affected.count)/\(bundles.count) runs; a leading indicator of flakiness)",
             count: steps, deltaPct: nil)
     }
 

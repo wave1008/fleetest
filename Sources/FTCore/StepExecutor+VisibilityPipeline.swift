@@ -106,6 +106,8 @@ struct VisibilityEvidence {
     var verdict: VisibilityVerdictMemo.Verdict = (visible: true, state: "", reason: "", observedText: "")
     var verdictObtained = false
     var emptyTranscriptOnInk = ""
+    /// V3 がこの読みで覆いを見た(注記はステップ単位で前の読みの覆いも残るので、1行目の帰属はこちらで決める)
+    var coveredThisRead = false
 
     init(element: ElementInfo, expectedText: String, elements: [ElementInfo], screen: FTRect,
          keyboardShown: Bool, looseMatch: Bool, expectedIsUserText: Bool, perStepGuard: Bool?, app: String?) {
@@ -268,15 +270,16 @@ extension StepExecutor {
             if case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
                 for: e.element, in: e.elements, screen: e.screen, inferring: true, scale: driver.pointScale, zIsPaintOrder: true) {
                 noteCodesThisStep.insert(.coveredByFrontElement)
+                e.coveredThisRead = true
                 trace(.coveredByFront, ["cover": TapTargetGeometry.describe(over), "coverFrame": Self.traceRectText(over.frame),
                                         "target": Self.traceRectText(e.element.frame)])
             }
             return .next
         }
-        if await coveredInPaintRanks(e) { noteCodesThisStep.insert(.coveredByFrontElementFromSemantics) }
+        if await coveredInPaintRanks(e) { noteCodesThisStep.insert(.coveredByFrontElementFromSemantics); e.coveredThisRead = true }
         let clock = ContinuousClock()
         let start = clock.now
-        if await coverReadOnScreen(e, phase: &phase) != nil { noteCodesThisStep.insert(.coveredByFrontElementReadOnScreen) }
+        if await coverReadOnScreen(e, phase: &phase) != nil { noteCodesThisStep.insert(.coveredByFrontElementReadOnScreen); e.coveredThisRead = true }
         phase.ocrMs += Self.ms(clock.now - start)
         return .next
     }
@@ -944,15 +947,29 @@ extension StepExecutor {
                                                  keyboardFrame: guardKeyboardFrame, state: v.state) {
             return .fail(.failed(covered), .consume(visible: false, sd: e.sd))
         }
+        // 前面の要素に覆われていると分かっている回は、薄さではなく覆いを言う(覆いの面の無地を測った値は対象の字の薄さではない)
+        let coveredByFront = e.coveredThisRead
+        var coverFact = ""
+        if coveredByFront {
+            var named = ""
+            if paintOrderIsReal(e.elements),
+               case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
+                for: e.element, in: e.elements, screen: e.screen, inferring: true, scale: driver.pointScale, zIsPaintOrder: true) {
+                named = " (" + TapTargetGeometry.describe(over) + ")"
+            }
+            coverFact = " — an element drawn in front of it\(named) covers the text, so it is not visible"
+        }
         // 読み違いの赤のうち字が薄い回は、その事実を言う(簡体字の添え書きだけだと期待値の字体を直す方へ誘う)
-        let faint = v.state == TranscriptMatch.State.textMismatch.rawValue
+        let faint = v.state == TranscriptMatch.State.textMismatch.rawValue && !coveredByFront
             ? RegionInk.lowTextContrast(pngData: e.screenshot, frame: e.element.frame, screen: e.screen).map {
                 " — the text in the element's area is drawn with a contrast of only \(String(format: "%.2f", $0)):1 against its background"
                     + " (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text"
             } ?? "" : ""
+        let unreadable = Self.isUnreadableObservation(v.observedText)
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
                              + faint
-                             + " observed=\"\(v.observedText)\""
+                             + coverFact
+                             + (unreadable ? " (the text could not be read)" : " observed=\"\(v.observedText)\"")
                              + (v.state == TranscriptMatch.State.textMismatch.rawValue
                                 ? Self.ocrReadingFact(e.ocrReading?.lines) : "")
                              + e.emptyTranscriptOnInk
@@ -963,6 +980,12 @@ extension StepExecutor {
     }
 
     // MARK: - 補助
+
+    /// 読みが U+FFFD と空白だけ(読めなかった)。文字として載せない
+    static func isUnreadableObservation(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy { $0 == "\u{FFFD}" || CharacterSet.whitespacesAndNewlines.contains($0) }
+            && text.unicodeScalars.contains("\u{FFFD}")
+    }
 
     /// textMismatch の赤に、同じ crop を OCR が読んでいたならその読みを並べる事実(判定は変えない)。FM の転写は切り抜きに無い文を
     /// 作ることがあり(実測: 「100% natural, …」)、OCR の読みと並べると読み手が作話と見分けられる。nil = OCR は読んでいない = 何も言わない

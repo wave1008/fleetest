@@ -84,12 +84,12 @@ public struct DispatchWaitStatus: Equatable, Sendable {
         return refusalMessage
     }
 
-    /// 取れずに諦めたときの1行(呼び手はこれをそのまま throw する)。
+    /// 取れずに諦めたときの文(1行目 = 事実・2行目以降 = 対処。呼び手はこれをそのまま throw する)。
     /// **「誰かの run が走っている」と言ってよいのは保持者を読めたときだけ** —— 読めずに
     /// 自分の前へ並んでいる人が居るだけなら、走っているとは限らない(その人もまだ待っている)
     public var refusalMessage: String {
         guard holder == nil, aheadCount > 0 else {
-            return RemoteDispatchLock.heldMessage(holder, scope: scope) + refusalSuffix + waitLockRemedy
+            return FailureTextLayout.composed(RemoteDispatchLock.heldMessage(holder, scope: scope), refusalSuffix, waitLockRemedy)
         }
         var line = "\(aheadCount) earlier request(s) are queued ahead of yours for the dispatch lock"
             + " on \(target) — wait for them to finish"
@@ -105,8 +105,8 @@ public struct DispatchWaitStatus: Equatable, Sendable {
         return FailureTextLayout.remedyLine("Pass --wait-lock <seconds> to queue for the lock instead of failing at once")
     }
 
-    /// `RemoteDispatchLock.heldMessage` の後ろへ足す1句(**heldMessage 自体は変えない** ——
-    /// 待機列は判定を足しただけで、ロックの文言はそのまま)。
+    /// `RemoteDispatchLock.heldMessage` の事実の行(1行目)の後ろへ足す1句(heldMessage の判定は変えない ——
+    /// 待機列は判定を足しただけ)。
     /// 足すものが無ければ空文字のまま
     public var refusalSuffix: String {
         var parts: [String] = []

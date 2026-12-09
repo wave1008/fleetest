@@ -1846,7 +1846,7 @@ extension StepExecutor {
             } catch DriverError.badResponse(let status, let body) where status == 422 {
                 return StepOutcome(status: .failed("setPickerValue \"\(wanted)\" failed: \(body)"))
             }
-            if let picked {
+            if let picked, !PickerValueMatch.matches(current: picked.value, wanted: wanted) {  // 一致の確認文は ⚠️ の注記に載せない
                 driverFallback = Self.joinNotes(driverFallback, "picker now reads \"\(picked.value)\"")
             }
             if !skippingSettle(step), try await settledSignature(phase: &phase).settled == false {
@@ -1893,7 +1893,7 @@ extension StepExecutor {
                         + " (no bridge could adjust it through accessibility, so setting it by tapping along its track was tried)" + (SliderTarget.isValueLessSemanticsNode(target) ? Self.valueLessSemanticsSliderNote : "")))
                 }
             }
-            if let moved {
+            if let moved, !SliderValueMatch.matches(current: moved.value, wanted: wanted) {
                 driverFallback = Self.joinNotes(driverFallback, "slider now reads \"\(moved.value)\"")
             }
             if !skippingSettle(step), try await settledSignature(phase: &phase).settled == false {

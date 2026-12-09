@@ -148,6 +148,9 @@ extension StepExecutor {
         var startedOnScrim: String? = nil, scrimStillOnScreen = false  // 後者 = 止めた時点の木にも全面の押せる要素が居る(閉じていない)
         var targetShelf: String?  // 探索中の木で対象を窓の外に持っていた横の棚(`scrollSearchTargetShelf`)。あれば失敗文はその棚だけを名指す
         var horizontalShelves: [String] = []  // 縦の探索の終わりの木に居る横の棚(`horizontalOverflowingShelves`)。失敗文が横へ送る形を添える
+        /// 横の探索の終わりの木に、中身が縁をはみ出す縦の一覧があるか(`overflowingVerticalList`)と、書けるセレクタ。失敗文が縦へ送る形を添える
+        var verticalListOverflows = false
+        var verticalListSelector: String?
     }
 
     /// **半開きシートを広げるドラッグ**(探索が半開きシートの中で1度も動かずに止まったときに1回だけ撃つ)。
@@ -462,6 +465,7 @@ extension StepExecutor {
             + sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint
             + (targetStayedCovered || result?.coverHint != nil ? "" : loadingWaitHint(step, result))
             + shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
+            + verticalListSearchHint(step, result, headline: headline, targetStayedCovered: targetStayedCovered)
     }
 
     /// 検証の「見つからない」に添える理由(覆いかスコープのどちらか1つ)。**スコープの容器に中身が無いならそれだけを言い、

@@ -38,9 +38,18 @@ extension StepExecutor {
         }
         // pressEnter の 422 の本文(「did not press Enter: …」)は既に事実の文。「The driver returned an error (422):」の包みを1行目に残さない
         if case DriverError.argumentRejected(let detail)? = error as? DriverError, step?.action == "pressEnter" {
+            // 本文の書き出し(Self.pressEnterRefusalPrefix)は残す: pressEnter では1行目の主文そのもの
             return "execution error: " + detail
         }
         return "execution error: " + plain
+    }
+
+    /// ブリッジが pressEnter を断る 422 の本文の書き出し。hideKeyboard が「Enter was not sent: 」で包むときは外す(同じ否定が二重に続く)
+    /// 同期相手: InAppBridge/Sources/InAppBridge.swift の pressEnter の断り(dylib は単体でコンパイルされ共有できない。`KeyboardDismissPointTests` が突き合わせる)
+    static let pressEnterRefusalPrefix = "did not press Enter: "
+
+    static func withoutPressEnterRefusalPrefix(_ detail: String) -> String {
+        detail.hasPrefix(pressEnterRefusalPrefix) ? String(detail.dropFirst(pressEnterRefusalPrefix.count)) : detail
     }
 
     /// ステップの対象が前面のシステムアラートの中のボタンなら、そのアラートの名指し(「a system alert (…)」)。照会・木が取れなければ nil

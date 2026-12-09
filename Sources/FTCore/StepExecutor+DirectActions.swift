@@ -1168,7 +1168,8 @@ extension StepExecutor {
             // 断りの理由が対処の行(改行の後ろ)を持つときは、事実を1行目・対処を次の行へ分ける
             let split = FailureTextLayout.splitRemedy(detail)
             return StepOutcome(status: .failed(  // 種別なし(背景のタップは撃った)
-                "the keyboard is still shown: \(tried); Enter was not sent: \(split.fact)" + split.remedyLines))
+                "the keyboard is still shown: \(tried); Enter was not sent: \(Self.withoutPressEnterRefusalPrefix(split.fact))"
+                + split.remedyLines))
         }
         guard StepExecutor.isSuccess(enter.status) else {
             return StepOutcome(status: .failed("the keyboard was not closed: \(tried), and"

@@ -23,7 +23,8 @@ extension StepExecutorTests {
         XCTAssertEqual(primary.lastPickerSet?.value, "19")
         XCTAssertEqual(primary.lastPickerSet?.currentValue, "14時")
         XCTAssertEqual(primary.lastPickerSet?.frame, FTRect(x: 20, y: 100, width: 100, height: 40))
-        XCTAssertTrue(outcome.driverFallback?.contains("now reads \"19\"") == true, outcome.driverFallback ?? "nil")
+        // 頼んだ値と一致した確認文は警告(driverFallback)に載せない
+        XCTAssertFalse(outcome.driverFallback?.contains("now reads") == true, outcome.driverFallback ?? "nil")
     }
 
     func testSetPickerValueRefusesANonPickerWheelWithoutSending() async throws {

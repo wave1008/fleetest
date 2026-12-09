@@ -782,6 +782,69 @@ final class RunResultsQueryTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.kind == "newFailure" }, "consecutiveFailures を優先し newFailure は出さない")
     }
 
+    /// broadcast の 1 run(3 台が失敗)は連続失敗 1 回。台の記録数を run 数と言わない
+    func testInsightsBroadcastRunCountsAsOneRunInStreak() {
+        // newFailure は直前に 3 run 連続の成功を要る(newFailurePriorPassThreshold)
+        var records = (1...3).map {
+            makeRecord(scenarioID: "Foo.a", passed: true, startedAt: "2026-01-0\($0)T00:00:00Z",
+                       durationMs: 100, runID: "p\($0)")
+        }
+        for i in 0..<3 {
+            records.append(makeRecord(scenarioID: "Foo.a", passed: false, startedAt: "2026-01-05T00:00:0\(i)Z",
+                                      durationMs: 100, worker: "ios:d\(i)", runID: "r2"))
+        }
+        let rows = RunResultsQuery.insights(records: records, runs: [])
+        XCTAssertFalse(rows.contains { $0.kind == "consecutiveFailures" })
+        XCTAssertTrue(rows.contains { $0.kind == "newFailure" })
+    }
+
+    /// 3 run 連続失敗(うち 1 run は 3 台)は run を数え、台の記録数を括弧で添える
+    func testInsightsConsecutiveFailuresCountRunsNotDeviceRecords() {
+        var records: [ScenarioRunRecord] = []
+        for (r, devices) in [(1, 1), (2, 3), (3, 1)] {
+            for d in 0..<devices {
+                records.append(makeRecord(scenarioID: "Foo.a", passed: false,
+                                          startedAt: "2026-01-0\(r)T00:00:0\(d)Z", durationMs: 100,
+                                          worker: "ios:d\(d)", runID: "r\(r)"))
+            }
+        }
+        let rows = RunResultsQuery.insights(records: records, runs: [])
+        let row = rows.first { $0.kind == "consecutiveFailures" }
+        XCTAssertEqual(row?.count, 3)
+        XCTAssertTrue(row?.message.contains("failed the last 3 run(s) in a row (5 device records)") == true,
+                      row?.message ?? "nil")
+    }
+
+    /// 1 台でも落ちた run は落ちた run(混在 = 失敗)
+    func testInsightsMixedBroadcastRunCountsAsFailed() {
+        var records: [ScenarioRunRecord] = []
+        for r in 1...3 {
+            for d in 0..<3 {
+                records.append(makeRecord(scenarioID: "Foo.a", passed: d != 0,
+                                          startedAt: "2026-01-0\(r)T00:00:0\(d)Z", durationMs: 100,
+                                          worker: "ios:d\(d)", runID: "r\(r)"))
+            }
+        }
+        let rows = RunResultsQuery.insights(records: records, runs: [])
+        XCTAssertEqual(rows.first { $0.kind == "consecutiveFailures" }?.count, 3)
+    }
+
+    /// summary の runs と成功率は run 単位(台の記録数でない)
+    func testScenarioSummaryCountsRunsNotDeviceRecords() {
+        var records = [makeRecord(scenarioID: "Foo.a", passed: true, startedAt: "2026-01-01T00:00:00Z",
+                                  durationMs: 100, runID: "r1")]
+        for d in 0..<3 {
+            records.append(makeRecord(scenarioID: "Foo.a", passed: d != 0, startedAt: "2026-01-02T00:00:0\(d)Z",
+                                      durationMs: 100, worker: "ios:d\(d)", runID: "r2"))
+        }
+        let row = RunResultsQuery.scenarioSummary(records, recentRuns: .max).first
+        XCTAssertEqual(row?.runs, 2)
+        XCTAssertEqual(row?.successRate, 50)
+        XCTAssertEqual(row?.lastPassed, false)
+        let windowed = RunResultsQuery.scenarioSummary(records, recentRuns: 1).first
+        XCTAssertEqual(windowed?.runs, 1)
+    }
+
     func testInsightsNoConsecutiveFailuresBelowThreshold() {
         let records = (0..<2).map { i in
             makeRecord(

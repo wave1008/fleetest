@@ -62,6 +62,56 @@ final class SearchFailureTextHintsTests: XCTestCase {
         XCTAssertFalse(message(r).contains("shelf that scrolls sideways"), "横の探索には言わない")
     }
 
+    // MARK: 縦の一覧の案内(横の探索)
+
+    private func horizontalMiss(list: Bool = true) -> StepExecutor.ScrollSearchResult {
+        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2,
+                                                stoppedUnmoving: true, contentEverMoved: false)
+        r.searchedVertically = false
+        r.verticalListOverflows = list
+        r.verticalListSelector = list ? "#list_rows" : nil
+        return r
+    }
+
+    private let rowStep = FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), direction: "left")
+
+    func testHorizontalSearchFailureNamesTheOverflowingVerticalList() {
+        let text = StepExecutor.scrollNotFoundMessage(rowStep, horizontalMiss(), defaultMaxSwipes: 8)
+        XCTAssertTrue(text.contains("row of the vertical list (\"#list_rows\"), search with scroll: .down (or .up)"), text)
+    }
+
+    func testVerticalListHintIsSilentWhenTheListFitsOrOtherFactsApply() {
+        func text(_ r: StepExecutor.ScrollSearchResult) -> String { StepExecutor.scrollNotFoundMessage(rowStep, r, defaultMaxSwipes: 8) }
+        XCTAssertFalse(text(horizontalMiss(list: false)).contains("vertical list"), "収まる一覧には言わない")
+        var vertical = horizontalMiss()
+        vertical.searchedVertically = true
+        XCTAssertFalse(text(vertical).contains("vertical list"), "縦の探索には言わない")
+        var covered = horizontalMiss()
+        covered.coverHint = " — a modal is open"
+        XCTAssertFalse(text(covered).contains("vertical list"), "覆いの案内がある回は言わない")
+        var moved = horizontalMiss()
+        moved.contentEverMoved = true
+        XCTAssertFalse(text(moved).contains("vertical list"), "横へ動いた回は言わない")
+    }
+
+    /// 横の探索の終わりの読みで、縁をはみ出す縦の一覧を結果へ載せる。縦の探索では載せない
+    func testHorizontalSearchEndRecordsTheOverflowingVerticalList() {
+        var list = el(1, FTRect(x: 0, y: 100, width: 400, height: 600), id: "list_rows", scrollable: true, depth: 0)
+        list.scrollActions = ["down"]
+        let tree = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                    elements: [list, el(2, FTRect(x: 0, y: 100, width: 400, height: 50), id: "row_01", depth: 1)],
+                                    truncatedCount: 0)
+        let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog(), snapshotElements: []), releasesScrollTouch: true,
+                                    isAndroid: false, tunables: RunTunables())
+        var horizontal = result()
+        executor.recordSameAxisAreas(&horizontal, step: rowStep, snapshot: tree, vertical: false, swept: nil)
+        XCTAssertTrue(horizontal.verticalListOverflows)
+        XCTAssertEqual(horizontal.verticalListSelector, "#list_rows")
+        var vertical = result()
+        executor.recordSameAxisAreas(&vertical, step: rowStep, snapshot: tree, vertical: true, swept: nil)
+        XCTAssertFalse(vertical.verticalListOverflows)
+    }
+
     private func el(_ ref: Int, _ f: FTRect, id: String, scrollable: Bool = false, depth: Int) -> ElementInfo {
         var e = ElementInfo(ref: ref, type: "other", identifier: id, label: nil, value: nil, placeholder: nil,
                             enabled: true, frame: f, depth: depth)

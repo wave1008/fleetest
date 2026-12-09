@@ -649,10 +649,8 @@ enum ProfileRunner {
         await responseTrace?.finish(runDir: recorder?.runDir) { ConsoleOut.out($0) }
         if finalSummary.failed > 0 { servicesSession?.saveLogs(to: servicesLogDir) { ConsoleOut.out($0) } }
         for line in DegradedWorkerSummary.lines(finalSummary.degradedWorkers) { ConsoleOut.out(line) }
-        if !finalSummary.freezeRetries.isEmpty {
-            ConsoleOut.out("🔁 Results discarded and requeued (\(finalSummary.freezeRetries.count)):")
-            for entry in finalSummary.freezeRetries { ConsoleOut.out("   - \(entry)") }
-        }
+        for line in RetrySummaryLines.lines(requeued: finalSummary.requeuedRetries,
+                                            retryLimitReached: finalSummary.retryLimitReached) { ConsoleOut.out(line) }
         // performanceMode: レーン数が run 中に変わっていたら所要時間は計測に使えない
         // (MeasurementValidity の宣言参照。既定モードは判定しない=印を付けない)
         // 実行前 triage は両レーンぶん(遅延参加の iOS も run の終わりには箱に入っている)
@@ -670,6 +668,8 @@ enum ProfileRunner {
                                        skipped: finalSummary.skipped,
                                        degradedWorkers: finalSummary.degradedWorkers,
                                  freezeRetries: finalSummary.freezeRetries,
+                                 requeuedRetries: finalSummary.requeuedRetries,
+                                 retryLimitReached: finalSummary.retryLimitReached,
                                  blankRepairs: preRunTriage.repaired,
                                  blankExclusions: preRunTriage.excluded,
                                  measurementInvalid: validity.invalid,

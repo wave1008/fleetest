@@ -1573,6 +1573,21 @@ struct RunScenarios: AsyncParsableCommand {
             let worker = RunWorker(label: platform, platform: platform,
                                    driver: driver, connection: connection,
                                    logicalName: platform == "android" ? serial : nil, deviceKind: nil)
+            // 台の条件(@RequiresDevice / @ExcludesDevice)。RunOrchestrator を通らないのでここで照合する
+            switch DirectRunDeviceGate.verdict(item.info.deviceRequirements, connection: connection,
+                                               label: ScenarioRunner.recordingWorker(worker)) {
+            case .run:
+                break
+            case .notApplicable(let reason):
+                recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: platform,
+                                        worker: ScenarioRunner.recordingWorker(worker), reason: reason, kind: .notApplicable)
+                ConsoleOut.out("⏭ \(item.info.id): \(reason)")
+                placementGate.record(item.info, variant: item.variant, passed: true)
+                skippedCount += 1
+                continue
+            case .unchecked(let reason):
+                ConsoleOut.out("⚠️ \(item.info.id): the device requirement could not be checked on this device (\(reason)); running it on the device given on the command line")
+            }
             let deviceSession = deviceSessions[platform] ?? RunDeviceSession(shared: sharedSession)
             deviceSessions[platform] = deviceSession
             sessionConnections[platform] = connection
@@ -1741,10 +1756,8 @@ struct RunScenarios: AsyncParsableCommand {
         }
         let result = await summary
         for line in DegradedWorkerSummary.lines(result.degradedWorkers) { ConsoleOut.out(line) }
-        if !result.freezeRetries.isEmpty {
-            ConsoleOut.out("🔁 Results discarded and requeued (\(result.freezeRetries.count)):")
-            for entry in result.freezeRetries { ConsoleOut.out("   - \(entry)") }
-        }
+        for line in RetrySummaryLines.lines(requeued: result.requeuedRetries,
+                                            retryLimitReached: result.retryLimitReached) { ConsoleOut.out(line) }
         return (result.failed, result.skipped, result.interrupted, result)
     }
 }

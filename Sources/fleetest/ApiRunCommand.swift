@@ -821,10 +821,8 @@ struct ApiRunCommand: AsyncParsableCommand {
         for line in DegradedWorkerSummary.lines(outcome.degradedWorkers) { logStderr(line) }
         // デバイスそのものが遅いことの観測(SlowWorkerDetector)。自動では何もしない・除外もしない
         for finding in slowWorkers { logStderr(finding.consoleWarning) }
-        if !outcome.freezeRetries.isEmpty {
-            logStderr("🔁 Results discarded and requeued (\(outcome.freezeRetries.count)):")
-            for entry in outcome.freezeRetries { logStderr("   - \(entry)") }
-        }
+        for line in RetrySummaryLines.lines(requeued: outcome.requeuedRetries,
+                                            retryLimitReached: outcome.retryLimitReached) { logStderr(line) }
         if validity.invalid {
             logStderr("⏱️❌ Measurement invalid: this run's timing cannot be used for performance"
                 + " comparisons (\(validity.reasons.joined(separator: "; ")))")
@@ -1017,6 +1015,38 @@ struct ApiRunCommand: AsyncParsableCommand {
             let recording = recorder.map {
                 ScenarioRecording(recorder: $0, worker: directWorker, title: info.title,
                                   humanOperationsStateDir: HumanOperationStateDir.current)
+            }
+
+            // 台の条件(@RequiresDevice / @ExcludesDevice)。RunOrchestrator を通らないのでここで照合する。dry-run は外さない(全件を構文検査する)
+            let gate: DirectRunDeviceGate.Verdict = dryRun ? .run
+                : DirectRunDeviceGate.verdict(info.deviceRequirements, connection: connection,
+                                              label: directWorker ?? scenarioPlatform)
+            switch gate {
+            case .run:
+                break
+            case .unchecked(let reason):
+                var note = ScenarioEvent(kind: "log")
+                note.scenario = info.id
+                note.message = "⚠️ the device requirement could not be checked on this device (\(reason)); running it on the device given on the command line"
+                writeLine(note.encodedLine())
+            case .notApplicable(let reason):
+                var started = ScenarioEvent(kind: "scenarioStarted")
+                started.scenario = info.id
+                started.title = info.title
+                started.platform = scenarioPlatform
+                // 理由は notApplicableReason だけで運ぶ(拡張が自分で行を出す。log でも出すと2回並ぶ = RunOrchestrator と同じ形)
+                var finished = ScenarioEvent(kind: "scenarioFinished")
+                finished.scenario = info.id
+                finished.title = info.title
+                finished.passed = true
+                finished.notApplicableReason = reason
+                writeLine(started.encodedLine())
+                writeLine(finished.encodedLine())
+                recorder?.recordSkipped(unit: info.unitKey(variant: nil), title: info.title, platform: scenarioPlatform,
+                                        worker: directWorker, reason: reason, kind: .notApplicable)
+                placementGate.record(info, variant: nil, passed: true)
+                skippedCount += 1
+                continue
             }
 
             let scenarioStart = Date()
@@ -1420,6 +1450,8 @@ struct ApiRunCommand: AsyncParsableCommand {
                           scenarioTotalSeconds: timing.scenarioTotalSeconds,
                           degradedWorkers: result.degradedWorkers,
                           freezeRetries: result.freezeRetries,
+                          requeuedRetries: result.requeuedRetries,
+                          retryLimitReached: result.retryLimitReached,
                           workerAnomalies: result.workerAnomalies,
                           interrupted: result.interrupted,
                           abortReason: result.abortReason,

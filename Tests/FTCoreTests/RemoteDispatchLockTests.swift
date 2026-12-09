@@ -121,16 +121,15 @@ final class RemoteDispatchLockTests: XCTestCase {
         XCTAssertTrue(message.contains("2025-08-12T13:20:00Z"), message)
     }
 
-    /// 文言は1バイトも変えない
-    func testHeldMessageIsByteIdenticalToPriorText() {
+    /// 1行目は事実だけ・対処は2行目
+    func testHeldMessagePutsTheFactOnLineOneAndTheRemedyOnLineTwo() {
         let info = RemoteDispatchLockInfo(issuerHost: "wave1008-mbp", pid: 4242, acquiredAt: "2025-08-12T13:20:00Z", issuer: "ci")
         let message = RemoteDispatchLock.heldMessage(info)
         XCTAssertEqual(message,
             "another dispatch is already running on this remote host"
             + " (started by ci (from wave1008-mbp, pid 4242) at 2025-08-12T13:20:00Z)"
-            + " — wait for it to finish, run `fleetest remote unlock --runner <machine>` if it is your own"
-            + " dispatch that died, or pass --force-lock if it is stuck"
-            + " (RR-5)")
+            + "\nWait for it to finish, run `fleetest remote unlock --runner <machine>` if it is your own"
+            + " dispatch that died, or pass --force-lock if it is stuck (RR-5)")
     }
 
     /// **手元のロックは別の文言**(逃げ道が違う)。`remote unlock --runner` は案内しない ——
