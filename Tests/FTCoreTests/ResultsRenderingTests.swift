@@ -100,7 +100,7 @@ final class ResultsRenderingTests: XCTestCase {
     func testSummaryRendersRatesAndLastResult() {
         let rows = RunResultsQuery.scenarioSummary(
             [record("Cart.add", passed: true, durationMs: 100, startedAt: "2026-09-27T00:00:00Z"),
-             record("Cart.add", passed: false, durationMs: 300)], recentRuns: .max)
+             record("Cart.add", passed: false, durationMs: 300, runID: "r2")], recentRuns: .max)
         let out = lines(ResultsRendering.summary(rows))
         XCTAssertEqual(cells(out[0]),
                        ["scenario", "platform", "runs", "pass rate", "avg ms", "median ms", "last run", "last result"])
@@ -111,11 +111,11 @@ final class ResultsRenderingTests: XCTestCase {
     /// 中断で始まらなかった記録は成功率の標本に入れない(シナリオ別もデバイス別も)。中断の後に書かれた失敗
     /// (`interrupted: true`)は、中断の前に確定した本当の失敗が混ざりうるので失敗のまま数える。noWorker も失敗のまま
     func testInterruptedRecordsStayOutOfSuccessRates() {
-        var notStarted = record("Login.s1", passed: false, durationMs: 0, startedAt: "2026-09-28T00:00:00Z")
+        var notStarted = record("Login.s1", passed: false, durationMs: 0, runID: "r2", startedAt: "2026-09-28T00:00:00Z")
         notStarted.skipKind = .interrupted
-        var killed = record("Login.s1", passed: false, durationMs: 50, startedAt: "2026-09-29T00:00:00Z")
+        var killed = record("Login.s1", passed: false, durationMs: 50, runID: "r3", startedAt: "2026-09-29T00:00:00Z")
         killed.interrupted = true
-        var noWorker = record("Login.s2", passed: false, durationMs: 0, startedAt: "2026-09-28T00:00:00Z")
+        var noWorker = record("Login.s2", passed: false, durationMs: 0, runID: "r2", startedAt: "2026-09-28T00:00:00Z")
         noWorker.skipKind = .noWorker
         let records = [record("Login.s1", passed: true, durationMs: 100, startedAt: "2026-09-27T00:00:00Z"),
                        notStarted, killed,
@@ -146,7 +146,7 @@ final class ResultsRenderingTests: XCTestCase {
 
     func testFlakyRendersRecentResultsAndNamesTheOptionInTheEmptyMessage() {
         let records = [true, false, true, false].enumerated().map { index, passed in
-            record("Cart.add", passed: passed, durationMs: 10,
+            record("Cart.add", passed: passed, durationMs: 10, runID: "r\(index)",
                    startedAt: "2026-09-2\(index)T00:00:00Z")
         }
         let rows = RunResultsQuery.flakyScenarios(records, minRuns: 2, recentRuns: .max)

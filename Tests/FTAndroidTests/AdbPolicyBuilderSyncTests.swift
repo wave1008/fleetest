@@ -119,7 +119,7 @@ final class SimctlDevicectlPolicySourceSyncTests: XCTestCase {
         "erase": ["DeviceWiper.swift", "SimulatorEraseForRecovery.swift"],
         "io": ["HostRecordingProbe.swift", "IOSSimulatorVideoRecorder.swift", "SimulatorActiveDisplay.swift"],
         "shutdown": ["DevicesCommand.swift", "DisplayFreezeWatch.swift", "ProfileWorkerFactory.swift",
-                     "SimulatorBoot.swift", "SimulatorShutdownRetry.swift"],
+                     "SimulatorBoot.swift", "SimulatorServiceSettings.swift", "SimulatorShutdownRetry.swift"],
         "ui": ["SimulatorAppearanceArbiter.swift"],
     ]
 
@@ -132,6 +132,7 @@ final class SimctlDevicectlPolicySourceSyncTests: XCTestCase {
         "list devices": ["ScreenRenderingRecoverer.swift"],
         "list devices booted": ["DoctorCommand.swift"],
         "spawn launchctl kickstart -k system/com.apple.SpringBoard": ["SimulatorSpringBoard.swift"],
+        "spawn launchctl print-disabled system": ["SimulatorServiceSettings.swift"],
         "spawn launchctl kickstart -k system/com.apple.backboardd": ["SimulatorDisplayServer.swift"],
         "spawn defaults read -g AppleLanguages": ["SimulatorEraseForRecovery.swift"],
         "spawn defaults read -g AppleLocale": ["SimulatorEraseForRecovery.swift"],

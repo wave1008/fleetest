@@ -97,8 +97,9 @@ final class StepNoteTests: XCTestCase {
     // MARK: - 集計(insights)
 
     func testUnsettledStepsWarnsWhenItRecursAcrossRuns() {
+        // 別々の run(insights は run 単位で数える = 同じ runID は1回に束ねられる)
         let records = [
-            runRecord(cappedSteps: 2), runRecord(cappedSteps: 1), runRecord(cappedSteps: 0),
+            runRecord(cappedSteps: 2, runID: "r1"), runRecord(cappedSteps: 1, runID: "r2"), runRecord(cappedSteps: 0, runID: "r3"),
         ]
 
         let rows = RunResultsQuery.insights(records: records, runs: [])
@@ -111,11 +112,11 @@ final class StepNoteTests: XCTestCase {
 
     /// 単発は出さないこと(1/3 = 33% でも run 数が閾値未満なら黙る側)
     func testUnsettledStepsStaysSilentBelowTheThreshold() {
-        let rare = [runRecord(cappedSteps: 1)] + (0..<9).map { _ in runRecord(cappedSteps: 0) }
+        let rare = [runRecord(cappedSteps: 1, runID: "r0")] + (1..<10).map { runRecord(cappedSteps: 0, runID: "r\($0)") }
         XCTAssertNil(RunResultsQuery.insights(records: rare, runs: [])
             .first { $0.kind == "unsettledSteps" })
 
-        let tooFewRuns = [runRecord(cappedSteps: 1), runRecord(cappedSteps: 1)]
+        let tooFewRuns = [runRecord(cappedSteps: 1, runID: "r1"), runRecord(cappedSteps: 1, runID: "r2")]
         XCTAssertNil(RunResultsQuery.insights(records: tooFewRuns, runs: [])
             .first { $0.kind == "unsettledSteps" }, "run 数が足りないうちは判定しない")
     }
@@ -143,12 +144,12 @@ final class StepNoteTests: XCTestCase {
         return event
     }
 
-    private func runRecord(cappedSteps: Int) -> ScenarioRunRecord {
+    private func runRecord(cappedSteps: Int, runID: String = "r") -> ScenarioRunRecord {
         let timeline = (0..<3).map { index in
             TimelineStepRecord(index: index, description: "step", status: "passed",
                                notes: index < cappedSteps ? [StepNote.settleCapped.rawValue] : nil)
         }
-        return ScenarioRunRecord(runID: "r", scenarioID: "Foo.a", title: nil, platform: "ios",
+        return ScenarioRunRecord(runID: runID, scenarioID: "Foo.a", title: nil, platform: "ios",
                                  worker: nil, host: "m", passed: true, timedOut: nil,
                                  startedAt: "2026-01-01T00:00:00Z", durationMs: 1, scenes: [],
                                  steps: StepCountsRecord(total: 3, passed: 3), timeline: timeline)

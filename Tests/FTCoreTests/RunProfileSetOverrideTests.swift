@@ -285,6 +285,7 @@ final class RunProfileDocumentApplyingOverridesTests: XCTestCase {
         case "playProtectBypass": return doc.playProtectBypass.map(RunProfileSetValue.bool)
         case "updateWebView": return doc.updateWebView.map(RunProfileSetValue.bool)
         case "wipeDataOnBloat": return doc.wipeDataOnBloat.map(RunProfileSetValue.bool)
+        case "slimSimulator": return doc.slimSimulator.map(RunProfileSetValue.bool)
         case "recoverCpuFallbackToGpu": return doc.recoverCpuFallbackToGpu.map(RunProfileSetValue.bool)
         case "record": return doc.record.map(RunProfileSetValue.bool)
         case "recordFailuresOnly": return doc.recordFailuresOnly.map(RunProfileSetValue.bool)
@@ -314,7 +315,7 @@ final class RunProfileDocumentApplyingOverridesTests: XCTestCase {
         "iosMode": "xcuitest", "iosPreActionPing": "false",
         "containerInference": "false", "enableAnimations": "true", "responseMeasurement": "true",
         "homeOnStart": "false",
-        "playProtectBypass": "false", "updateWebView": "false", "wipeDataOnBloat": "false",
+        "playProtectBypass": "false", "updateWebView": "false", "wipeDataOnBloat": "false", "slimSimulator": "false",
         "recoverCpuFallbackToGpu": "true", "record": "true", "recordFailuresOnly": "true",
         "recordFullResolution": "true",
         "reportDir": "/tmp/out", "defaultTimeout": "12.5", "scenarioTimeout": "45",
