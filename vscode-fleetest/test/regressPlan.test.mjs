@@ -177,7 +177,7 @@ test('先に用意するコマンド: 手元の api start-all-devices を組ご�
   assert.ok(jobs.length >= 1)
 })
 
-test('段1の dispatch.lock を外し直しても外せない機械は段1の失敗に数える(段2へ回すとその機械の run が全部断られる = OI-728)', () => {
+test('段1の dispatch.lock を外し直しても外せない機械は段1の失敗に数える(段2へ回すとその機械の run が全部断られる)', () => {
   // ロック・ビルドの外部の実体だけ差し替え、prebuild_all の判断を通す。release の返り値の列を順に返す
   const run = (releases, buildCode = 0) => py(`(lambda calls: (
       setattr(m, "print", lambda *a, **k: None),

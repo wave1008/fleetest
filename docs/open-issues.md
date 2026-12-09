@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 58 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726・OI-727 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 59 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726・OI-727・OI-729 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 22 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663・OI-679・OI-697 |
@@ -1006,6 +1006,19 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 推測(docs/commands.md:108 の pressEnter は in-app ブリッジが keyboardType を読んで断る。type の経路が keyboardType を見ているかはコードを読んでいない)
 - 直し方: ①type の経路で keyboardType が読めるかを測る ②パッドに無い文字を断る/注記にするかを決め(DR-3: 反例の `.asciiCapable` の日本語は docs が許す)、全 SUT の欄の全数で誤検知を見る
 - 関係: OI-689(数字パッドの pressEnter が Flutter だけ断らない)の type 側。ブリッジ版 330・334 の直し(pressEnter を断った)の取りこぼし
+
+### OI-729 TCP でつないだ Android(`host:port` の serial)を、serial の形だけで実機と数える
+- 状態: 推測
+- 確認: 91e9c9958(2026-12-10)
+- 属性: 要測定
+- 運用: 要注意 — Emulator・Genymotion を `adb connect` でつないだ台だけ。`@RequiresDevice(.physical)` / `.virtual` の照合が逆に効き、Emulator で `.physical` のシナリオが走る・`.virtual` のシナリオが対象外の緑で飛ぶ。USB の実機と `emulator-*` は影響しない
+- 優先度: 中 — 誤った緑(対象外の飛ばし)だが、今の運用(E2E・回帰)は TCP の台を使わない
+- 費用: 重 — 見込み: 呼び手5か所の扱いを揃える(実機かどうかを `getprop ro.kernel.qemu` 等で読むか、`host:port` は確かめられない側へ倒すか)
+
+出典: 0.32.0 のコードレビュー(2026-12-10)
+- 原因の観測: 推測(コードから)。`DevicePicker.isPhysicalAndroidSerial` は `emulator-` で始まらない serial を全部実機と言う。呼び手は `DirectRunDeviceGate.traits`(直指定の台の条件)・`AndroidBridge.swift:47`・`MCPServer+Driver.swift:50`・`ScenarioRunnerMain.swift:897`・`ProfileSetupCommand.swift:187`。TCP の台では、デバイスでの観測はまだ無い
+- 直し方: ①TCP でつないだ Emulator で、5か所それぞれの判定と文言を観測する ②実機かどうかの材料を serial の形でなく端末の申告(`ro.kernel.qemu` など)から取るか、取れなければ「確かめられない」へ倒すかを決め、5か所を揃える
+- 関係: 指摘の当初の形(`--serial` 無しの Android で serial が nil のまま照合へ届く)は誤りだった。`fleetest run` / `api run` は照合の前に `DirectAndroidSerial.resolve` で serial を必ず決める
 
 ## 要判断
 

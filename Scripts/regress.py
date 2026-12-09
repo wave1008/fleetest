@@ -464,7 +464,7 @@ def prebuild_all(fleet, suites, suts, run_dir, env):
             prebuild_machine(machine, host)
         finally:
             # 外し損ねると段2の自分の run がその機械で全部断られる(持ち主 = この生きているプロセス = 回収されない)ので、
-            # 1回だけ外し直し、それでも外れなければ段1の失敗に数えて段2へ進まない(OI-728。再起動直後の機械で ssh が切れた)
+            # 1回だけ外し直し、それでも外れなければ段1の失敗に数えて段2へ進まない(再起動直後の機械で ssh が切れた)
             # 1回目が外したのに答えを失った形は2回目が「not held」で外せない側に倒れる(止まるだけ。unlock は空振りで済む)
             why = release_machine_lock(machine, host) and release_machine_lock(machine, host)
             if why:
