@@ -249,7 +249,11 @@ extension StepExecutor {
                            timing: StepTiming(durationMs: durationMs, snapshotMs: phase.snapshotMs,
                                               actionMs: phase.actionMs, waitMs: phase.waitMs,
                                               guardMs: phase.guardMs, ocrMs: phase.ocrMs),
-                           driverFallback: readerNotesText(), notes: collectedNotes(), trace: finishedTrace())
+                           driverFallback: readerNotesText(), notes: collectedNotes(), trace: finishedTrace(),
+                           // 注記を載せる枝は分母も載せる。読みが投げた後の枝なので、欄は perform の catch の失敗の枝と同じ
+                           // (observedChecked は載せない = 観測が終わっていない)
+                           guardEntered: guardEnteredThisStep,
+                           scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep)
     }
 
     /// 止めたアプリへの「無い」の注記。owner あり = Android で前面の別のアプリの木を読んだ(対象については何も言えない)/
