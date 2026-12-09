@@ -143,6 +143,9 @@ final class SharedResourceOwnershipParityTests: XCTestCase {
         // supplySlownessAction(リースがあれば .reuseWithoutRestarting)と wipeBlock(.foreignLease)の両方を通った後にしか来ない
         // (RunnerAccessibilityHealthTests / RunnerRecoveryLadderWiringTests)
         "SimulatorEraseForRecovery.erase",
+        // ②Simulator を軽くする設定を効かせる起こし直しの実体(関数分割の内側)。呼び手は BridgeProvisioner.applySimulatorServices
+        // だけで、今回の供給が起動した台に限り、hasForeignLease(MCP・別の run の印)を見てから起こし直しを許す(印があれば書くだけ)
+        "SimulatorServiceSettings.live",
         // ①この run 自身が今使っている凍結ワーカーの自己回復(BlankWorkerTriage.recover)。
         // 他プロセスのデバイスは触らない
         "ProfileWorkerFactory.recoverFrozenIOSWorkers",

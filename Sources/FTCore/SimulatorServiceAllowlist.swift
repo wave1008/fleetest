@@ -7,7 +7,7 @@ import Foundation
 /// chronod(WidgetKit)・homed・healthd(HealthKit)・locationd・usernotificationsd・storekitd・maild・
 /// contactsd・assetsd・adprivacyd。
 /// **Watch 連携(`NanoLaunchDaemons` / `NanoLaunchDaemonsAltAccount` のフォルダ)も載せない**: `nanoregistrylaunchd` が起動のたびに
-/// `launch_enable_directory` でフォルダごと有効へ戻す(2026-12-09 に陽性対照で観測。止めても run の途中で6本が戻った)。表を足す変更はテスト(`SimulatorServiceAllowlistTests`)のリテラルも更新する
+/// `launch_enable_directory` でフォルダごと有効へ戻す(陽性対照で観測。止めても run の途中で6本が戻った)。表を足す変更はテスト(`SimulatorServiceAllowlistTests`)のリテラルも更新する
 public enum SimulatorServiceAllowlist {
     public static let ordered: [String] = [
         "com.apple.newsd",  // News

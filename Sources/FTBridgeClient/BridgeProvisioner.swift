@@ -61,9 +61,9 @@ public struct BridgeProvisioner: Sendable {
                 userAction: (@Sendable (String, DeviceUserAction?) -> Void)? = nil,
                 supplyStage: SupplyStageReporter? = nil,
                 mayEraseSimulatorForRecovery: Bool = false,
+                simulatorServices: Set<String>? = nil,
                 isStopped: @escaping @Sendable () -> Bool = { false },
-                portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)? = nil,
-                simulatorServices: Set<String>? = nil) {
+                portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)? = nil) {
         self.simulatorServices = simulatorServices
         self.mayEraseSimulatorForRecovery = mayEraseSimulatorForRecovery
         self.isStopped = isStopped
@@ -81,7 +81,10 @@ public struct BridgeProvisioner: Sendable {
                                 log: @escaping @Sendable (String) -> Void) {
         guard let desired = simulatorServices, !sim.physical,
               serviceSettingsHandled.withLock({ $0.insert(sim.udid).inserted }) else { return }
-        SimulatorServiceSettings.apply(udid: sim.udid, name: name, wasBooted: sim.booted || !mayReboot,
+        // 起こし直しの前に他のプロセス(MCP・別の run)の印を見る(供給を通る他の起動し直しと同じ門。印があれば書くだけ)
+        let foreign = mayReboot && !sim.booted
+            && RunnerAccessibilityHealth.hasForeignLease(udid: sim.udid, stateDir: fleetestStateDir)
+        SimulatorServiceSettings.apply(udid: sim.udid, name: name, wasBooted: sim.booted || !mayReboot || foreign,
                                        desired: desired, log: log)
     }
 

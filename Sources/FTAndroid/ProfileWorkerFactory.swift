@@ -40,8 +40,8 @@ public enum ProfileWorkerFactory {
         guard !resolved.iosDevices.isEmpty else { return [] }
         let provisioner = BridgeProvisioner(repoRoot: repoRoot, supplyStage: supplyStage,
                                             mayEraseSimulatorForRecovery: mayEraseSimulatorForRecovery,
-                                            isStopped: isStopped,
-                                            simulatorServices: resolved.simulatorServices)
+                                            simulatorServices: resolved.simulatorServices,
+                                            isStopped: isStopped)
         let iosApp = resolved.apps["ios"]
         let provisioned = try await provisioner.provision(
             devices: resolved.iosDevices.map { ($0.name, $0.spec) },

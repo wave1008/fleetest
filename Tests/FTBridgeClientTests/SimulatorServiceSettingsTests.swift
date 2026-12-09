@@ -132,4 +132,15 @@ final class SimulatorServiceSettingsTests: XCTestCase {
     func testSpawnWidthIsPinned() {
         XCTAssertEqual(SimulatorServiceSettings.spawnWidth, 4)
     }
+
+    /// 起こし直しの前に他のプロセス(MCP・別の run)の印を見る(供給を通る他の起動し直しと同じ門。緑の run では通らないのでソースで固定)
+    func testRebootIsGatedByForeignLease() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift"),
+                                encoding: .utf8)
+        let body = try XCTUnwrap(source.components(separatedBy: "func applySimulatorServices(").dropFirst().first)
+            .components(separatedBy: "\n    }\n").first ?? ""
+        XCTAssertTrue(body.contains("RunnerAccessibilityHealth.hasForeignLease(udid: sim.udid"), "印を見ていない")
+        XCTAssertTrue(body.contains("wasBooted: sim.booted || !mayReboot || foreign"), "印があっても起こし直す")
+    }
 }
