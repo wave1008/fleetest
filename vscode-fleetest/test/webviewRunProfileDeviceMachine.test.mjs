@@ -99,6 +99,7 @@ const RUN_PROFILE_DATA = {
     preferCheckStateClassifier: true,
     iosMode: "inapp-boost",
     iosPreActionPing: true,
+    slimSimulator: true,
     homeOnStart: true,
     playProtectBypass: true,
     enableAnimations: false,

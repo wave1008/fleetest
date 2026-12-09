@@ -40,6 +40,7 @@ const runProfilePreferCheckStateClassifier = document.getElementById('run-profil
 const runProfileContainerInference = document.getElementById('run-profile-container-inference');
 const runProfileIosMode = document.getElementById('run-profile-ios-mode');
 const runProfileIosPreActionPing = document.getElementById('run-profile-ios-pre-action-ping');
+const runProfileSlimSimulator = document.getElementById('run-profile-slim-simulator');
 const runProfileInappOptions = document.getElementById('run-profile-inapp-options');
 const runProfileHomeOnStart = document.getElementById('run-profile-home-on-start');
 const runProfilePlayProtectBypass = document.getElementById('run-profile-play-protect-bypass');
@@ -257,6 +258,7 @@ function renderRunProfileEditor(fields) {
   setIosModeSelect(fields.iosMode);
   updateInappOptionsVisibility();
   runProfileIosPreActionPing.checked = fields.iosPreActionPing;
+  runProfileSlimSimulator.checked = fields.slimSimulator;
   runProfileHomeOnStart.checked = fields.homeOnStart;
   runProfilePlayProtectBypass.checked = fields.playProtectBypass;
   runProfileEnableAnimations.checked = fields.enableAnimations;
@@ -401,6 +403,7 @@ function runProfileValuesEqual(fields) {
     runProfilePreferCheckStateClassifier.checked === fields.preferCheckStateClassifier &&
     runProfileIosMode.value === fields.iosMode &&
     runProfileIosPreActionPing.checked === fields.iosPreActionPing &&
+    runProfileSlimSimulator.checked === fields.slimSimulator &&
     runProfileHomeOnStart.checked === fields.homeOnStart &&
     runProfilePlayProtectBypass.checked === fields.playProtectBypass &&
     runProfileEnableAnimations.checked === fields.enableAnimations &&
@@ -496,6 +499,7 @@ function collectRunProfileFields() {
     preferCheckStateClassifier: runProfilePreferCheckStateClassifier.checked,
     iosMode: runProfileIosMode.value,
     iosPreActionPing: runProfileIosPreActionPing.checked,
+    slimSimulator: runProfileSlimSimulator.checked,
     homeOnStart: runProfileHomeOnStart.checked,
     playProtectBypass: runProfilePlayProtectBypass.checked,
     enableAnimations: runProfileEnableAnimations.checked,

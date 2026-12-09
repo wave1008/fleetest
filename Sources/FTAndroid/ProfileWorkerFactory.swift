@@ -40,7 +40,8 @@ public enum ProfileWorkerFactory {
         guard !resolved.iosDevices.isEmpty else { return [] }
         let provisioner = BridgeProvisioner(repoRoot: repoRoot, supplyStage: supplyStage,
                                             mayEraseSimulatorForRecovery: mayEraseSimulatorForRecovery,
-                                            isStopped: isStopped)
+                                            isStopped: isStopped,
+                                            simulatorServices: resolved.simulatorServices)
         let iosApp = resolved.apps["ios"]
         let provisioned = try await provisioner.provision(
             devices: resolved.iosDevices.map { ($0.name, $0.spec) },
@@ -1377,7 +1378,8 @@ public enum ProfileWorkerFactory {
                                    repoRoot: URL, log: @escaping (String) -> Void) async -> RunWorker? {
         if let device = resolved.iosDevices.first(where: { $0.name == name }) {
             // 復帰の呼び手(reviveWorker)はこの後で installIfNeeded を通す
-            let provisioner = BridgeProvisioner(repoRoot: repoRoot, mayEraseSimulatorForRecovery: true)
+            let provisioner = BridgeProvisioner(repoRoot: repoRoot, mayEraseSimulatorForRecovery: true,
+                                                simulatorServices: resolved.simulatorServices)
             let iosApp = resolved.apps["ios"]
             // provision に 60s の期限を切る: ウェッジしたブリッジは接続を受けたまま応答せず、
             // BridgeClient の既定 120s/リクエストに任せると復帰ポーリング1回が数分止まる

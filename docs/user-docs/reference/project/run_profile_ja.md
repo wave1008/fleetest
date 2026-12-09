@@ -38,6 +38,7 @@
 | `recoverCpuFallbackToGpu` | bool | `false` | 実行開始時、CPU 描画(swiftshader)へフォールバック済みの Android Emulator を GPU モードで起動し直す |
 | `locale` | string | `"ja_JP"` | Android Emulator のブート時に適用するロケール。iOS には影響しない |
 | `iosPreActionPing` | bool | `true` | interop WebView 画面(Compose/Flutter 等の埋め込み WebView)でタップ・入力の直前にランナーへ1回問い合わせてから実行する。attach したままの XCUITest セッションは放置後の座標イベントを成功応答のまま届け損なうことがある。コストは該当画面のイベント1回につき約 +0.4 秒(読み取りと他の画面には掛からない)。inapp-boost モードのときだけ効く |
+| `slimSimulator` | bool | `true` | iOS Simulator の中で動くバックグラウンドのサービス(News・Siri の推論・写真の解析・壁紙ギャラリーなど、ツールが決めた固定の23個。利用者は選べない)を止めて、Simulator 1台あたりのメモリを約 27% 減らす(M2 Ultra・iOS 27.2 の実測で 8.37 GB が 6.11 GB)。起動にかかる時間は変わらない。`false` にすると、前の run が止めたサービスを元へ戻す。Android と iOS の実機には効かない |
 | `containerInference` | bool | `true` | スクロールコンテナを幾何から推測する補正(端の見切れ・座標補正等)を有効にする。FM とは無関係 |
 | `enableAnimations` | bool | `false` | 実行のためにアプリのアニメーションを無効化せず残す |
 | `responseMeasurement` | bool | `false` | **Android か iOS の実機 1 台**を対象にしたレスポンス計測モード。使う有効なデバイス(`--device` で絞った後)が 1 台で、`kind: physical` でなければ run を拒否する。アプリのアニメーションを残し(`enableAnimations` を強制的に有効)、iOS は xcuitest モードで走らせ、`fmTextVisibilityCheck`・`ocrTextVisibilityCheck`・`screenLooksLike`・`record`・ホスト負荷による減速を止め、run が終わるまでデバイスモニターを止める。`enableAnimations: false` や、`iosMode`(またはデバイスの `mode`)を `inapp-boost`、FM・OCR・`record` のキーを `true` にした併用はエラー。`--broadcast`・`--fleet`・`--split` とは併用できない。[レスポンス計測](../running/response_measurement_ja.md)参照 |
@@ -85,6 +86,7 @@
 - フックと run メモはバリアントをまたいで共有する。`beforeAll` / `afterAll` はクラスごとに run で1回(`beforeAll` は最初に走る単位の表示条件で、`afterAll` は基準の状態で)、`setUpDevice` は端末 × クラスで1回、run メモは run 全体で1つ。バリアントごとに値を分けたいときは、メモのキーに `currentVariant` を含める。
 - 配置を固定する属性(`@RunInOrder` など)のクラスは、全バリアントを同じデバイス(同じマシン)で回し、バリアントごとに続けて回る(v1: t1, t2, t3 → v2: t1, t2, t3)。`@RunInOrder` の途中の失敗で止まるのは同じバリアントの残りだけ。
 - iOS で、コントロールセンターから「このアプリのみ」に設定した文字サイズはツールからは見えない。各シナリオの結果の `displaySettings` に、期待した値・読んだ値・開始前に設定したキー(シナリオの途中の `setAppearance` / `setTextSize` は含まない)が残る。
+- `slimSimulator` が効くのは Simulator の次の起動からになる。この run が起動した Simulator は、設定を変えた直後に1回だけ起動し直す。すでに起動していた Simulator は、ほかで使っているかもしれないので起動し直さず、次に起動したときから効く。ツールが触るのは決めてある23個のサービスだけで、Simulator の中のほかのものには触れない。
 
 ## FM の使われ方
 
@@ -100,7 +102,7 @@ ON**、プロファイルを使わない素の `fleetest run` は既定 OFF で�
 `--set fmTextVisibilityCheck=false`・`--set reportDir=/tmp/out`・`--set defaultTimeout=8`。
 値は上表に示したキーの型と一致させる。複数回指定できる)。`--profile` の有無を問わず効きます —— 例外は実行
 プロファイルの devices 一覧・供給工程が要るキー(`iosMode`・`updateWebView`・
-`wipeDataOnBloat`・`recoverCpuFallbackToGpu`・`app`・`locale`・
+`wipeDataOnBloat`・`recoverCpuFallbackToGpu`・`app`・`slimSimulator`・`locale`・
 `wipeDataThresholdGB`・`responseMeasurement`・`responseRepeat`)で、これらは `--profile` が必須です。`devices`/`remoteControl`/`variants` は
 配列・オブジェクトなので `<キー>=<値>` の形では指定できません(この3つはプロファイル JSON を
 直接編集してください)。`record` は `--profile` か、`--port` を2回以上指定するかのどちらかが要ります(単一接続には録画セッションを付けるところが無いため)。`reportDir` は `--report-dir` と同時指定できません(同じ欄の二重指定になるため)。実行プロファイルのキー `app` はアプリ**プロファイル名**を指し、`fleetest run` の `--app-id` フラグとは別物です。`--set` に未知のキー・型の合わない値を渡すとエラーになります(プロファイル JSON の中の

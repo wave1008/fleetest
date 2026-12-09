@@ -160,6 +160,10 @@ export const panelsStrings = {
     ja: "WebView画面は直前の接続確認(ランナーへの問い合わせ)を行い安定性を向上させる",
     en: "On WebView screens, ping the runner right before each action to improve stability",
   },
+  "panels.runProfile.slimSimulatorLabel": {
+    ja: "Simulator を軽くする(テストに関係ないプロセスを抑制する)",
+    en: "Lighten the Simulator (suppress processes unrelated to testing)",
+  },
   "panels.runProfile.androidSectionTitle": { ja: "Android", en: "Android" },
   "panels.runProfile.updateWebViewLabel": {
     ja: "テスト開始時に WebViewをアップデートする",

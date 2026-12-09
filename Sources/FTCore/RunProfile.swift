@@ -365,6 +365,10 @@ public struct RemoteControlSection: Codable, Sendable, Equatable {
 public struct RunProfileDocument: Codable, Sendable, Equatable {
     /// apps/<app>.json への参照
     public var app: String?
+    /// iOS Simulator の常駐サービスを無効化して軽くするか(**既定 true**。許可表 = `SimulatorServiceAllowlist`)。
+    /// false なら許可表のサービスを有効へ戻す(触らないのではない)。
+    /// 同期相手: vscode-fleetest/schemas/run-profile.schema.json と src/monitorProfileForms.ts の RunProfileFormFields
+    public var slimSimulator: Bool?
     /// デバイスの実体(iOS/Android 混在可 = 両OS同時実行)。enabled=false のデバイスは走らせない
     public var devices: [RunDeviceEntry]?
     /// ロケータ自己修復(指紋照合)を許可するか(既定 true)。FM は使わない
@@ -488,7 +492,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
     /// ワークスペース(ファイル同期)宣言。省略可(既定 = リポジトリルート基準)
     public var remoteControl: RemoteControlSection?
 
-    public init(app: String? = nil, devices: [RunDeviceEntry]? = nil,
+    public init(app: String? = nil, slimSimulator: Bool? = nil, devices: [RunDeviceEntry]? = nil,
                 heal: Bool? = nil, fmTextVisibilityCheck: Bool? = nil, screenLooksLike: Bool? = nil,
                 ocrTextVisibilityCheck: Bool? = nil,
                 preferCheckStateClassifier: Bool? = nil,
@@ -506,6 +510,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
                 recordFailuresOnly: Bool? = nil, recordBitrateKbps: Int? = nil,
                 recordFullResolution: Bool? = nil, remoteControl: RemoteControlSection? = nil) {
         self.app = app
+        self.slimSimulator = slimSimulator
         self.devices = devices
         self.heal = heal
         self.fmTextVisibilityCheck = fmTextVisibilityCheck
@@ -541,7 +546,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
 
 
     static let knownKeys: Set<String> = [
-        "app", "devices", "heal", "fmTextVisibilityCheck", "screenLooksLike", "ocrTextVisibilityCheck",
+        "app", "slimSimulator", "devices", "heal", "fmTextVisibilityCheck", "screenLooksLike", "ocrTextVisibilityCheck",
         "preferCheckStateClassifier",
         "reportDir", "defaultTimeout", "scenarioTimeout",
         "iosMode", "wipeDataOnBloat", "updateWebView", "wipeDataThresholdGB",
@@ -581,7 +586,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "recoverCpuFallbackToGpu": .bool, "record": .bool, "recordFailuresOnly": .bool,
         "recordFullResolution": .bool,
         "reportDir": .string, "defaultTimeout": .double, "scenarioTimeout": .int,
-        "recordBitrateKbps": .int, "responseRepeat": .int, "app": .string, "locale": .string, "iosMode": .string,
+        "recordBitrateKbps": .int, "responseRepeat": .int, "app": .string, "slimSimulator": .bool, "locale": .string, "iosMode": .string,
         "orientation": .string, "wipeDataThresholdGB": .double, "appearance": .string, "textSize": .string,
     ]
 
@@ -631,6 +636,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
             case ("recordBitrateKbps", .int(let v)): copy.recordBitrateKbps = v
             case ("responseRepeat", .int(let v)): copy.responseRepeat = v
             case ("app", .string(let v)): copy.app = v
+            case ("slimSimulator", .bool(let v)): copy.slimSimulator = v
             case ("locale", .string(let v)): copy.locale = v
             case ("iosMode", .string(let v)): copy.iosMode = v
             case ("wipeDataThresholdGB", .double(let v)): copy.wipeDataThresholdGB = v
@@ -790,6 +796,8 @@ extension RunProfileDocument {
     public static let profileOnlyKeys: Set<String> = [
         "iosMode", "updateWebView", "wipeDataOnBloat", "recoverCpuFallbackToGpu",
         "app", "locale", "wipeDataThresholdGB",
+        // Simulator の供給工程(ブリッジ供給の直後)でしか効かない
+        "slimSimulator",
         // 実機 1 台の検査が devices 一覧に依存する(ProfileResolver.resolve)
         "responseMeasurement", "responseRepeat",
     ]

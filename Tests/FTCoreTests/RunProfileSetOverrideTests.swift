@@ -235,7 +235,7 @@ final class RunProfileSetOverrideKeysTests: XCTestCase {
         XCTAssertTrue(RunProfileDocument.profileOnlyKeys.isSubset(of: RunProfileDocument.overridableKeys))
         XCTAssertEqual(RunProfileDocument.profileOnlyKeys, [
             "iosMode", "updateWebView", "wipeDataOnBloat", "recoverCpuFallbackToGpu",
-            "app", "locale", "wipeDataThresholdGB", "responseMeasurement", "responseRepeat",
+            "app", "slimSimulator", "locale", "wipeDataThresholdGB", "responseMeasurement", "responseRepeat",
         ])
     }
 

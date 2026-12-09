@@ -364,6 +364,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Hooks and the run memo are shared across variants](../project/run_profile.md#notes) — `beforeAll` / `afterAll` run once per class per run and the run memo is one for the whole run; put `currentVariant` in the key to keep values apart per variant.
 - [Classes with placement attributes stay on one device across all variants and run variant by variant](../project/run_profile.md#notes) — a failure in the middle of `@RunInOrder` stops only the rest of the same variant.
 - [iOS "this app only" text size is invisible](../project/run_profile.md#notes) — a size set from Control Center for one app is not read by the tool; `displaySettings` in each result shows what was expected, read and changed.
+- [`slimSimulator` takes effect at the Simulator's next boot](../project/run_profile.md#notes) — a Simulator that was already running is not restarted; one the run boots itself is rebooted once. Only the tool's fixed list of 23 services is stopped, and `false` puts them back.
 
 ## UI component quirks (current limitations)
 

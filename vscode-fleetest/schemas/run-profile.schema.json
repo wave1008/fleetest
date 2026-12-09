@@ -218,6 +218,11 @@
       "description": "Compose・Flutter などが埋め込んだ WebView の画面で、tap / type の直前にランナーへ1回問い合わせる(既定 true)。しばらく何もしていない XCUITest のセッションは、座標のイベントを届けられないのに成功を返すことがある。その画面だけ1回あたり約 0.4 秒かかる。inapp-boost モードでだけ効く。",
       "default": true
     },
+    "slimSimulator": {
+      "type": "boolean",
+      "description": "iOS Simulator のバックグラウンドのサービス(News・Siri の推論・写真の解析・壁紙ギャラリーなど、ツールが決めた固定の一覧)を無効にしてメモリを減らす(既定 true。Simulator 1台あたり約 27% 減)。すでに起動していた Simulator には次の起動から効く。false にすると無効にしたサービスを元へ戻す。Android・実機には効かない。",
+      "default": true
+    },
     "responseMeasurement": {
       "type": "boolean",
       "description": "レスポンス計測モード(実験的。既定 false)。Android 実機 1 台だけが対象で、有効なデバイスが 1 台・kind=physical・Android でなければエラー。アニメーションを残し(enableAnimations を true に固定)、fmTextVisibilityCheck・ocrTextVisibilityCheck・screenLooksLike・record・ホスト負荷による減速を止める(これらを true に明示するとエラー)。run の間はモニターを止める。--broadcast・--fleet・--split とは併用できない。",

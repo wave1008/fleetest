@@ -181,6 +181,10 @@ public struct ResolvedProfile: Sendable {
     public var textSize: FTTextSize? = nil
     /// 解決済みのバリアント(宣言順。空 = バリアントの無い run)。各値は「指定あり」(RunVariantResolution)。既定値付きの `var`(memberwise init を直に呼ぶ既存テストのため)
     public var variants: [ResolvedVariant] = []
+    /// iOS Simulator で無効にする launchd サービス(許可表 `SimulatorServiceAllowlist` の部分集合)。**許可表の範囲での望ましい状態**:
+    /// 含むラベルは無効へ・含まない許可表のラベルは有効へ戻す・許可表の外は触らない。nil = Simulator に一切触らない
+    /// (run プロファイルの解決は常に非 nil を返す。nil は MCP・ライブ操作など解決を通らない経路用)。既定値付きの `var`
+    public var simulatorServices: Set<String>? = nil
 
     public var iosDevices: [ResolvedDevice] { devices.filter { $0.platform == "ios" } }
     /// platform を宣言していないシナリオをどちらの OS で走らせるか(iOS のデバイスがあれば ios)。**唯一の規則** ——

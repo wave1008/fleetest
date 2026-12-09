@@ -1266,6 +1266,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
         typeof value.fields.preferCheckStateClassifier === "boolean" &&
         typeof value.fields.iosMode === "string" && value.fields.iosMode.length > 0 &&
         typeof value.fields.iosPreActionPing === "boolean" &&
+        typeof value.fields.slimSimulator === "boolean" &&
         typeof value.fields.homeOnStart === "boolean" &&
         typeof value.fields.enableAnimations === "boolean" &&
         typeof value.fields.responseMeasurement === "boolean" &&

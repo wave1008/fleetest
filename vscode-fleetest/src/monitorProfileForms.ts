@@ -164,6 +164,9 @@ export interface RunProfileFormFields {
   readonly preferCheckStateClassifier: boolean;
   /** iOS のモード。省略 = "inapp-boost"(XCUITest ブリッジ + in-app ブリッジ)。"xcuitest" = XCUITest ブリッジだけ */
   readonly iosMode: string;
+  /// **既定 true**。iOS Simulator の常駐サービスを許可表の範囲で無効にして軽くする(Swift 側は RunProfileDocument.slimSimulator)。
+  /// false は「触らない」でなく、無効にしたサービスを元へ戻す
+  readonly slimSimulator: boolean;
   /// **既定 true**。domInterop の委譲イベント直前にランナーへ1回問い合わせてから撃つ
   /// (attach セッションの静かなイベント欠落の防御。Swift 側は iosPreActionPing → FT_PRE_ACTION_PING)
   readonly iosPreActionPing: boolean;
@@ -228,6 +231,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
   // inapp-boost / xcuitest 以外の文字列もそのまま持つ(黙って "inapp-boost" へ書き換えない。CLI が値を名指しで断る)
   const iosMode = typeof source.iosMode === "string" && source.iosMode.length > 0 ? source.iosMode : "inapp-boost";
   const iosPreActionPing = typeof source.iosPreActionPing === "boolean" ? source.iosPreActionPing : true;
+  const slimSimulator = typeof source.slimSimulator === "boolean" ? source.slimSimulator : true;
   const homeOnStart = typeof source.homeOnStart === "boolean" ? source.homeOnStart : true;
   const playProtectBypass = typeof source.playProtectBypass === "boolean" ? source.playProtectBypass : true;
   const enableAnimations = typeof source.enableAnimations === "boolean" ? source.enableAnimations : false;
@@ -299,6 +303,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
     preferCheckStateClassifier,
     iosMode,
     iosPreActionPing,
+    slimSimulator,
     homeOnStart,
     playProtectBypass,
     enableAnimations,
@@ -374,6 +379,7 @@ export function updateRunProfileInObject(
   // 既定 true 側なので containerInference と同じく常に書く(false を落とすと既定へ戻ってしまう)
   result.homeOnStart = fields.homeOnStart;
   result.iosPreActionPing = fields.iosPreActionPing;  // 同上(既定 true 側)
+  result.slimSimulator = fields.slimSimulator;  // 同上(false を落とすと既定の ON へ戻る)
   result.playProtectBypass = fields.playProtectBypass;  // 同上(既定 true 側)
   result.record = fields.record;  // 同上(既定 true 側。CLI の `doc.record ?? true` と一致)
   for (const key of [

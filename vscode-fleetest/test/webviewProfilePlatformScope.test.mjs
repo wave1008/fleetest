@@ -122,6 +122,7 @@ function runProfileData(app, devices) {
       preferCheckStateClassifier: true,
       iosMode: "inapp-boost",
       iosPreActionPing: true,
+      slimSimulator: true,
       homeOnStart: true,
       playProtectBypass: true,
       enableAnimations: false,

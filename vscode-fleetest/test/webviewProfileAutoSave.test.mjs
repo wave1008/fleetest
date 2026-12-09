@@ -91,6 +91,7 @@ const RUN_FIELDS = {
   preferCheckStateClassifier: true,
   iosMode: "inapp-boost",
   iosPreActionPing: true,
+  slimSimulator: true,
   homeOnStart: true,
   playProtectBypass: true,
   enableAnimations: false,

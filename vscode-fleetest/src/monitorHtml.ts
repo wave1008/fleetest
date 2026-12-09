@@ -648,6 +648,10 @@ function renderRunProfileSection(): string {
                 <option value="xcuitest">${t("panels.runProfile.iosModeXcuitest")}</option>
               </select>
             </div>
+            <div class="modal-row profile-checkbox-row">
+              <input type="checkbox" id="run-profile-slim-simulator">
+              <label for="run-profile-slim-simulator">${t("panels.runProfile.slimSimulatorLabel")}</label>
+            </div>
             <div id="run-profile-inapp-options" style="display: none;">
               <div class="modal-row profile-checkbox-row">
                 <input type="checkbox" id="run-profile-ios-pre-action-ping">

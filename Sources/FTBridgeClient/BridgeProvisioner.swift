@@ -47,6 +47,10 @@ public struct BridgeProvisioner: Sendable {
     /// この供給の中で初期化したシミュレータの udid。同じ端末の in-app ブリッジ(inapp-boost モード)は計画の時点で「アプリは最新」と読んでいるので、
     /// 初期化の後はインストールし直す
     private let erasedSimulators = LockedValue<Set<String>>([])
+    /// 無効にする Simulator のサービス(`ResolvedProfile.simulatorServices`。nil = 触らない)。run の供給だけが渡す
+    let simulatorServices: Set<String>?
+    /// この供給の中でサービスの設定を済ませた udid(inapp-boost モードの2つのブリッジで二重に読まない)
+    private let serviceSettingsHandled = LockedValue<Set<String>>([])
 
     /// run-lease / MCP の印 / RunnerSlownessStore が共有する棚
     var fleetestStateDir: URL { repoRoot.appendingPathComponent(".fleetest") }
@@ -58,7 +62,9 @@ public struct BridgeProvisioner: Sendable {
                 supplyStage: SupplyStageReporter? = nil,
                 mayEraseSimulatorForRecovery: Bool = false,
                 isStopped: @escaping @Sendable () -> Bool = { false },
-                portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)? = nil) {
+                portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)? = nil,
+                simulatorServices: Set<String>? = nil) {
+        self.simulatorServices = simulatorServices
         self.mayEraseSimulatorForRecovery = mayEraseSimulatorForRecovery
         self.isStopped = isStopped
         self.repoRoot = repoRoot
@@ -66,6 +72,17 @@ public struct BridgeProvisioner: Sendable {
         self.userAction = userAction
         self.supplyStage = supplyStage
         self.portHeldByAnotherDevice = portHeldByAnotherDevice
+    }
+
+    /// 起動直後のシミュレータへサービスの設定を当てる(1台につきこの供給で1回。`SimulatorServiceSettings`)。
+    /// `sim.booted` は計画の時点の値 = 今回の供給が起動した台かの判定に使う。呼び手は起動の直後(2経路)と再利用(.reuse。裏で)
+    /// `mayReboot` = false はブリッジを使い回す台(使用中なので計画時の値によらず起こし直さない)
+    func applySimulatorServices(sim: SimDeviceInfo, name: String, mayReboot: Bool = true,
+                                log: @escaping @Sendable (String) -> Void) {
+        guard let desired = simulatorServices, !sim.physical,
+              serviceSettingsHandled.withLock({ $0.insert(sim.udid).inserted }) else { return }
+        SimulatorServiceSettings.apply(udid: sim.udid, name: name, wasBooted: sim.booted || !mayReboot,
+                                       desired: desired, log: log)
     }
 
     /// 止まった run のために撃たない計画か(起動・引き取り = ランナーを起こす・待つ。再利用・断りは撃たないので通す)
@@ -1247,6 +1264,11 @@ public struct BridgeProvisioner: Sendable {
             }
             await claimed()
             log("✅ \(name): reusing the running \(bridge) bridge (port \(port), \(sim.name))")
+            // 起動済みの台は起こし直さない(次の起動から効く)ので、供給を待たせず裏で書く。別ワークスペースの台(.reuseForeign)には書かない
+            let provisioner = self
+            Task.detached(priority: .utility) {
+                provisioner.applySimulatorServices(sim: sim, name: name, mayReboot: false, log: log)
+            }
             return port
         case .reuseForeign(let port, let owner):
             await claimed()
@@ -1494,6 +1516,7 @@ public struct BridgeProvisioner: Sendable {
                         supplyStage?(name, "ios", .booting)
                     }
                     if !sim.physical { try launcher.ensureBooted(log: log) }  // simctl launch はブート済み前提(実機にブートは無い)
+                    self.applySimulatorServices(sim: sim, name: name, log: log)
                     if isStopped() { throw LauncherError.abandoned }
                     if preinstallAppPath != nil, needsInstall { supplyStage?(name, "ios", .installing) }
                     try self.ensureAppInstalled(deviceName: name, sim: sim, bundleID: bundleID,
@@ -1556,6 +1579,7 @@ public struct BridgeProvisioner: Sendable {
                     }
                     try await Task.detached(priority: .userInitiated) {
                         try SimulatorBoot.ensureBooted(udid: sim.udid, log: log)
+                        self.applySimulatorServices(sim: sim, name: name, log: log)
                         // ランナーを起こす前だけ(SpringBoard の起こし直しはランナーも落とす)。外観を届けない SpringBoard は
                         // 起動の時点で決まり、そのまま使い続けると外観を変えるシナリオが毎回 display-not-applied で払う。
                         // 同じ台の in-app ブリッジを使い回しうるなら起こし直さない(注入したアプリも落ちる = 記録だけ残し run の中の回復に任せる)

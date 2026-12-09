@@ -38,6 +38,7 @@ for how `--profile` selects one.
 | `recoverCpuFallbackToGpu` | bool | `false` | At run start, restart any Android Emulator that has fallen back to CPU rendering (swiftshader) in GPU mode instead |
 | `locale` | string | `"ja_JP"` | Locale applied to an Android Emulator on boot. No effect on iOS |
 | `iosPreActionPing` | bool | `true` | On interop WebView screens (WebViews embedded by Compose/Flutter etc.), query the runner once right before each tap/type. An attached XCUITest session that has sat idle can report success while failing to deliver the coordinate event. Costs ~0.4s per event on those screens only (reads and other screens are unaffected). Only takes effect in inapp-boost mode |
+| `slimSimulator` | bool | `true` | Stop a fixed list of background services inside each iOS Simulator (News, Siri inference, photo analysis, the wallpaper gallery and similar; 23 services chosen by the tool, not configurable) to cut memory per Simulator by about 27% (measured on an M2 Ultra, iOS 27.2: 8.37 GB to 6.11 GB). Boot time is unchanged. `false` puts those services back if an earlier run stopped them. No effect on Android or physical iOS devices |
 | `containerInference` | bool | `true` | Enable geometry-based corrections that infer scroll containers (edge clamping, off-screen tap correction, etc.). Unrelated to FM |
 | `enableAnimations` | bool | `false` | Keep the app's animations instead of disabling them for the run |
 | `responseMeasurement` | bool | `false` | Response measurement mode for **one Android or iOS physical device**. The run must use exactly one enabled device (after narrowing with `--device`), and it must be `kind: physical`, otherwise the run is refused. The run keeps the app's animations (`enableAnimations` is forced on), runs iOS in xcuitest mode, turns off `fmTextVisibilityCheck`, `ocrTextVisibilityCheck`, `screenLooksLike`, `record` and host-load pacing, and holds the Device Monitor until the run ends. Setting `enableAnimations: false`, `iosMode` (or a device's `mode`) to `inapp-boost`, or any of the FM/OCR/`record` keys to `true`, together with it is an error. Cannot be combined with `--broadcast`, `--fleet` or `--split`. See [Response measurement](../running/response_measurement.md) |
@@ -85,6 +86,7 @@ for how `--profile` selects one.
 - Hooks and the run memo are shared across variants: `beforeAll` / `afterAll` run once per class per run (`beforeAll` under the display condition of the first unit that runs, `afterAll` in the base state), `setUpDevice` runs once per device and class, and the run memo is one memo for the whole run. To keep values apart per variant, put `currentVariant` in the memo key.
 - A class with a placement attribute (`@RunInOrder`, `@RunOnSingleDevice`, `@RunOnSingleMachine`) stays on one device (machine) across all variants and runs variant by variant (v1: t1, t2, t3, then v2: t1, t2, t3). A failure in the middle of `@RunInOrder` stops only the rest of the same variant.
 - On iOS, a text size set from Control Center for "this app only" is not visible to the tool. The result of each scenario records what was expected, what was read and the keys set before the scenario started (not a `setAppearance` / `setTextSize` in the middle of the scenario) in `displaySettings`.
+- `slimSimulator` takes effect at the next boot of a Simulator: one that this run boots is rebooted once right after the change is made, but a Simulator that was already running is not restarted (someone else may be using it), so the change shows up the next time it boots. The tool only ever touches its own fixed list of 23 services; anything else in the Simulator is left as it is.
 
 ## FM usage
 
@@ -100,7 +102,7 @@ run without editing the profile file — e.g. `--set heal=false`, `--set fmTextV
 `--set reportDir=/tmp/out`, `--set defaultTimeout=8` (the value must match the
 key's type shown above; repeatable). It works with or without `--profile` — except the keys that need a run
 profile's device list or supply pipeline (`iosMode`, `updateWebView`, `wipeDataOnBloat`,
-`recoverCpuFallbackToGpu`, `app`, `locale`, `wipeDataThresholdGB`, `responseMeasurement`, `responseRepeat`), which require
+`recoverCpuFallbackToGpu`, `app`, `slimSimulator`, `locale`, `wipeDataThresholdGB`, `responseMeasurement`, `responseRepeat`), which require
 `--profile`. `devices`, `remoteControl` and `variants` are lists or objects and cannot be expressed as
 `<key>=<value>`; edit the profile JSON for those. `record` needs either `--profile` or `--port` given more than once (a single connection has no recording session to attach to). `reportDir` cannot be combined with `--report-dir` (same field, two ways to set it). The run profile key `app` names an app **profile**, unrelated to `fleetest run`'s `--app-id` flag. An unknown key or a value of the wrong type passed to `--set` is an error
 (an unknown key inside the profile JSON only prints a warning and is ignored).

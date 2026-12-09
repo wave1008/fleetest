@@ -39,7 +39,7 @@ struct ApiRunCommand: AsyncParsableCommand {
     /// RunProfileSetOverride)。値の型はキーの宣言型に従う(Bool/Int/Double/String。パース失敗は
     /// 型を名指しでエラーにする)。**プロファイルの devices 一覧・供給工程に依存するキー**
     /// (RunProfileDocument.profileOnlyKeys: iosMode/updateWebView/wipeDataOnBloat/
-    /// recoverCpuFallbackToGpu/app/machine/locale/wipeDataThresholdGB)は `--profile` が無いと
+    /// recoverCpuFallbackToGpu/app/slimSimulator/machine/locale/wipeDataThresholdGB)は `--profile` が無いと
     /// エラーにする(黙って無視しない。run() のプロファイル無し分岐)。`record` は devices に
     /// 依存しないのでここでは通すが、この経路(runDirect。RunOrchestrator の録画セッションを
     /// 持たない)では別途エラーにする(run() 参照)。**`--report-dir`/`--default-timeout`/
@@ -50,7 +50,7 @@ struct ApiRunCommand: AsyncParsableCommand {
                 + "(repeatable): <key>=<value>, where <key> is exactly the run profile JSON key and "
                 + "<value> matches that key's type (e.g. --set heal=true --set reportDir=/tmp/out "
                 + "--set defaultTimeout=8). Keys that need a run profile's device list/supply pipeline "
-                + "(iosMode, updateWebView, wipeDataOnBloat, recoverCpuFallbackToGpu, app, "
+                + "(iosMode, updateWebView, wipeDataOnBloat, recoverCpuFallbackToGpu, app, slimSimulator, "
                 + "machine, locale, wipeDataThresholdGB, responseMeasurement) need --profile. The run profile keys "
                 + "\"app\"/\"machine\" (an app/machine *profile* name) are unrelated to this command's "
                 + "own --app-id/--runner flags (a bundle ID / package name and a dispatch target). "

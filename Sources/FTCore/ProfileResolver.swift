@@ -481,8 +481,9 @@ public enum ProfileResolver {
         // (DeviceIndependentRunSettings.resolve)。ここでしか決まらないデバイス依存の欄
         // (iosMode 等。RunProfileDocument.profileOnlyKeys)だけ runDoc から直接読む
         let settings = DeviceIndependentRunSettings.resolve(runDoc)
+        let simulatorServices = (runDoc.slimSimulator ?? true) ? SimulatorServiceAllowlist.defaultDisabled : []
 
-        return ResolvedProfile(
+        var resolvedProfile = ResolvedProfile(
             project: project,
             runName: runName,
             appName: appProfile.resolvedAppName ?? appRef,
@@ -519,6 +520,8 @@ public enum ProfileResolver {
             orientation: settings.orientation,
             appearance: settings.appearance, textSize: settings.textSize,
             variants: variants)
+        resolvedProfile.simulatorServices = simulatorServices
+        return resolvedProfile
     }
 
     /// 実機デバイスの整合検査。enabled のデバイスにのみ適用する

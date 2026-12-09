@@ -73,6 +73,8 @@ paths:
   自分で終わるもの(`SimulatorDiagnosticsCapture` の `simctl spawn … log show` = 上限 90 秒・`launchctl list` = `Shell.run` の時間上限)。
   **名指しの例外(状態を変える子)**: `SimulatorAppearanceArbiter` の `simctl ui <udid> appearance <反対>` → 1 秒後に元へ戻す対。
   子はどちらも1秒未満で自分で終わり、戻す前に親が止まっても各シナリオの開始が表示条件を合わせ直す(残るのは次のシナリオまで)。
+  **`SimulatorServiceSettings` の `simctl spawn … launchctl disable|enable`**(DR-299): 1本が約1秒で自分で終わり、途中で親が止まって
+  一部だけ書かれても望ましい状態の一部で害が無く(効くのは次の起動から)、次の供給が残りを書き直す。
   親が先に終わっても上限までに消え、残っても害が無い。**状態を変える子・ssh・fleetest 自身は例外にしない**。
   例外を足すときはここに名指しで足す(コードのコメントだけで済ませない)
 - **終了猶予の方針は1つ**(Codex 指摘 2026-09-06): **自前の後始末を持つ fleetest のプロセス**

@@ -364,6 +364,7 @@
 - [フックと run メモはバリアントをまたいで共有する](../project/run_profile_ja.md#注意点) — `beforeAll` / `afterAll` はクラスごとに run で1回、run メモは run 全体で1つ。バリアントごとに分けたい値は `currentVariant` をキーに含める。
 - [配置を固定する属性のクラスは全バリアントを同じデバイス(同じマシン)で回し、バリアントごとに続けて回る](../project/run_profile_ja.md#注意点) — `@RunInOrder` の途中の失敗で止まるのは同じバリアントの残りだけ。
 - [iOS の「このアプリのみ」の文字サイズは見えない](../project/run_profile_ja.md#注意点) — コントロールセンターでアプリ単位に設定した大きさはツールから読めない。各結果の `displaySettings` に期待・読んだ値・設定したキーが残る。
+- [`slimSimulator` は Simulator の次の起動から効く](../project/run_profile_ja.md#注意点) — すでに起動していた Simulator は起動し直さない。run が自分で起動した Simulator は1回だけ起動し直す。止めるのはツールが決めた23個のサービスだけで、`false` で元へ戻す。
 
 ## UI 部品ごとの癖(現時点の制約)
 
