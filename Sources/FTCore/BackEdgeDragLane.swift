@@ -10,6 +10,10 @@ public enum BackEdgeDragLane {
     /// 試す高さ(画面の高さに対する比)。interactive pop は高さに依らず成立するので、真ん中から外へ 5% ずつ。
     /// 上下 25% は外す(ナビゲーションバー・タブバー・ホームインジケータの帯 = 別の身振りに取られる)
     static let fractions: [Double] = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75]
+    /// キーボードが出ていて上の高さが全部塞がったときだけ試す上の帯。横向きの編集画面(874x402)では 25〜50% が欄とボタン・
+    /// 55% から下がキーボードで塞がり、要素だけで決め直すとキーボードの中(0.55)を選んで効かなかった。横向きの iPhone は
+    /// ステータスバーが無く、ナビゲーションバーのボタンは押せる要素として同じく避ける
+    static let keyboardBlockedFractions: [Double] = [0.2, 0.15]
     /// 指の当たりの余白(pt)。枠の上下にこれだけ離れていない高さは「横切る」とみなす
     static let fingerSlop: Double = 8
 
@@ -18,7 +22,7 @@ public enum BackEdgeDragLane {
     /// 効かない(横向きの編集画面で 0.55 の高さがキーボードの中)
     public static func y(elements: [ElementInfo], screen: FTRect, fromX: Double, toX: Double, keyboard: FTRect? = nil) -> Double? {
         let operable = elements.filter { KeyboardDismissPoint.unsafeTypes.contains($0.type) }
-        for fraction in fractions {
+        for fraction in fractions + (keyboard == nil ? [] : keyboardBlockedFractions) {
             let y = screen.y + screen.height * fraction
             let crosses = operable.contains { element in
                 let f = element.frame

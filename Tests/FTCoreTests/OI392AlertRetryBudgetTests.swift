@@ -26,7 +26,8 @@ final class OI392AlertRetryBudgetTests: XCTestCase {
         let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[disabledTarget()]])
         primary.tapErrors = [blocked]
         let fallback = FakeAppDriver(name: "fallback", log: log, snapshotElements: [alertTree()])
-        fallback.systemAlertFrames = [SystemAlertProbeResponse(present: false),
+        // 入口の門・有効待ちの後の確かめ(recheckSystemUIAfterToolWait)では無し → 撃って断られた後に出ている
+        fallback.systemAlertFrames = [SystemAlertProbeResponse(present: false), SystemAlertProbeResponse(present: false),
                                       SystemAlertProbeResponse(present: true, title: "写真ライブラリへのアクセス",
                                                                buttons: ["許可しない"]),
                                       SystemAlertProbeResponse(present: false)]

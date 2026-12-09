@@ -118,12 +118,17 @@ extension StepExecutor {
         return label
     }
 
-    /// **有効待ちで要素が差し替わった後、撃つ前にシステムアラートをもう一度確かめる**(入口の門は待つ前の1回だけ = 待ちの間に出た
-    /// 権限アラートの裏へ撃って ✅ になった)。登録があれば門が閉じる(閉じたら木を撮り直して引き直す = executor.md の ref の規律)・
-    /// 閉じられなければ門が撃たずに落とす。撃つ前なので届いたか分からない操作の撃ち直しではない。nil = 撃ってよい
-    func recheckSystemUIAfterEnabledWait(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
-                                         phase: inout PhaseAccumulator) async throws -> StepOutcome? {
+    /// **ツールが時間を使って待った後(有効待ち・ロケータの再試行)、撃つ前にシステムアラートをもう一度確かめる**(入口の門は待つ前の1回
+    /// だけ = 待ちの間に出た権限アラートの裏へ撃って ✅ になった)。登録があれば門が閉じる(閉じたら木を撮り直して
+    /// 引き直す = executor.md の ref の規律)・閉じられなければ門が撃たずに落とす。**登録が無くても1回だけ聞き、前面なら撃たずに落とす**
+    /// (DR-298。普通のステップには足さない = ツールが待った後だけ。閉じない・ステップがアラートの中の要素を名指すなら通す)。
+    /// 撃つ前なので届いたか分からない操作の撃ち直しではない。nil = 撃ってよい
+    func recheckSystemUIAfterToolWait(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
+                                      phase: inout PhaseAccumulator) async throws -> StepOutcome? {
         resolvedElementThisStep = element
+        if !systemAlertWatchlist.isWatching {
+            return await refuseUnregisteredAlertAfterToolWait(step: step, phase: &phase)
+        }
         let closedEarlier = noteCodesThisStep.contains(.waitedForSystemUI)
         noteCodesThisStep.remove(.waitedForSystemUI)
         if let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
@@ -138,11 +143,28 @@ extension StepExecutor {
         snapshot = try await freshSnapshot(.afterOwnMove)
         phase.snapshotMs += Self.ms(ContinuousClock.now - start)
         guard let (again, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
-            return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while waiting for it to become enabled; it was closed, and the element was no longer on the screen, so it was not tapped"))
+            return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while waiting for it; it was closed, and the element was no longer on the screen, so it was not tapped"))
         }
         element = again
         resolvedElementThisStep = element
         return nil
+    }
+
+    /// 登録が無いときの待ちの後の1問。前面なら撃たずに `systemUICovered`。文言は事実だけ —— 題名・ボタン・iosAlertHandler の対処は
+    /// 失敗時の `annotatedWithSystemAlert` が同じ照会の形で添える(ここで足すと二重に出る)
+    func refuseUnregisteredAlertAfterToolWait(step: FlowStep, phase: inout PhaseAccumulator) async -> StepOutcome? {
+        guard await unregisteredSystemAlert(phase: &phase) != nil else { return nil }
+        // ステップ自身がアラートの中の要素を名指している = シナリオが押して閉じる(adviseUnregisteredSystemAlert と同じ判定)
+        if let fb = fallbackDriver, step.locator != nil, let alertTree = try? await fb.snapshot(),
+           LocatorResolver.resolveDetailed(step: step, in: alertTree) != nil {
+            noteCodesThisStep.remove(.systemAlertPresent)
+            return nil
+        }
+        return StepOutcome(status: failed(.systemUICovered, Self.alertAfterToolWaitFact(step.locatorSummary)))
+    }
+
+    static func alertAfterToolWaitFact(_ target: String) -> String {
+        "a system alert came up in front of the app while waiting for \(target), so the step was not performed"
     }
 
     /// tap の撃つ前の有効待ち。有効になれば要素と木をその読みへ差し替えて注記の文を返す。待ち切れなければ撃つ直前の読みへ

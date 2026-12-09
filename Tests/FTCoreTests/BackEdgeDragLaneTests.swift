@@ -38,6 +38,23 @@ final class BackEdgeDragLaneTests: XCTestCase {
         XCTAssertNil(BackEdgeDragLane.y(elements: [], screen: screen, fromX: 1, toX: 260, keyboard: wall))
     }
 
+    /// 横向きの編集画面(実機の木の形): 25〜50% を欄とボタン・55% から下をキーボードが塞ぐ = 上の帯(20%)を選ぶ。
+    /// キーボードが無ければ上の帯は試さない(全部塞がれたら nil = 呼び手は真ん中で撃って注記する)
+    func testKeyboardBlockingEveryLaneFallsToTheUpperBand() {
+        let land = FTRect(x: 0, y: 0, width: 874, height: 402)
+        let field = ElementInfo(ref: 1, type: "textField", identifier: "field_title", label: nil, value: "abc", placeholder: nil,
+                                enabled: true, frame: FTRect(x: 78, y: 106, width: 718, height: 34), depth: 3)
+        let panel = ElementInfo(ref: 2, type: "button", identifier: "btn_open_panel", label: "パネルを開く", value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 78, y: 152, width: 119, height: 58), depth: 3)
+        let back = ElementInfo(ref: 3, type: "button", identifier: "btn_back", label: "戻る", value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 50, y: 28, width: 20, height: 36), depth: 3)
+        let keyboard = FTRect(x: 75, y: 218, width: 724, height: 184)
+        let y = BackEdgeDragLane.y(elements: [field, panel, back], screen: land, fromX: 1, toX: 250, keyboard: keyboard)
+        XCTAssertEqual(y ?? -1, 402 * 0.2, accuracy: 0.001)
+        let noKeyboard = BackEdgeDragLane.y(elements: [field, panel, back], screen: land, fromX: 1, toX: 250, keyboard: nil)
+        XCTAssertEqual(noKeyboard ?? -1, 402 * 0.55, accuracy: 0.001, "キーボードが無いときは上の帯を選ばない")
+    }
+
     /// 配線: back() のエッジスワイプがこの高さを使う(ソース走査。ブリッジ無しでは drag を通せない)
     func testBackUsesTheLane() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

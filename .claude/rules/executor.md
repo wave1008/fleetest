@@ -105,7 +105,7 @@ paths:
 - **システムアラートの判定は2段**: 登録がある間は `SystemUIGate` が毎ステップ止める / 登録が
   無いときは **launch 直後の最初の触る操作と失敗時だけ1回聞いて** `system-alert-present` の注記と
   題名を残す(止めない・閉じない)。画像判定の撮り分けもこの答えを使い、まだ聞いていなければフェーズの最初の画像判定で
-  1回だけ聞く(ユーザー決定)。常時監視へ広げない。
+  1回だけ聞く(ユーザー決定)。加えて**ツールが対象を待った後(有効待ち・ロケータの再試行)の指で触る操作だけ**は撃つ直前に1回聞き、前面なら撃たずに赤(DR-298)。常時監視へ広げない。
   **画像判定の絵(可視性検証・findImage 系・分類器・screenLooksLike)は `StepExecutor.judgmentScreenshot` /
   `judgmentCapture` だけで撮る**(主ドライバの `screenshot()` を直に呼ばない = `JudgmentCaptureTests` の走査。
   撮り分けは `FTCore.JudgmentCapture`: inapp-boost モードでキーボード表示中かフェーズの照会でアラートが前面のときか、前面を離れたかもしれない印(`appMayHaveLeft`)があって前面に無いと答えたときだけ XCUITest)。

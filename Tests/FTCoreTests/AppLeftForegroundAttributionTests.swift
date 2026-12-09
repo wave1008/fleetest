@@ -376,18 +376,18 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertEqual(refused.failureKind, .appInBackground, "どちらも前面に無いのに通した")
     }
 
-    /// 有効待ち(awaitEnabledBeforeTap)の後・撃つ前に、システムアラートの門(waitOutSystemUI)をもう一度通す。
+    /// ツールの待ち(有効待ち awaitEnabledBeforeTap・ロケータの再試行)の後・撃つ前に、システムアラートの門(waitOutSystemUI)をもう一度通す。
     /// 偽ドライバでは inapp-boost の「待ちの間に湧いた権限アラート」を再現できないのでソース走査
     func testSystemUIGateRunsAgainAfterEnabledWait() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
         guard let wait = source.range(of: "try await awaitEnabledBeforeTap("),
-              let again = source.range(of: "try await recheckSystemUIAfterEnabledWait(", range: wait.upperBound..<source.endIndex),
+              let again = source.range(of: "try await recheckSystemUIAfterToolWait(", range: wait.upperBound..<source.endIndex),
               let entrance = source.range(of: "let entrance = Self.entrancePlan(", range: wait.upperBound..<source.endIndex)
         else { return XCTFail("有効待ち・再確認・撃つ前の入口のどれかが無い") }
         XCTAssertLessThan(again.lowerBound, entrance.lowerBound, "再確認は撃つ前の入口より前")
         let helperFile = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+SystemUIWait.swift"), encoding: .utf8)
-        guard let helper = helperFile.range(of: "func recheckSystemUIAfterEnabledWait("),
+        guard let helper = helperFile.range(of: "func recheckSystemUIAfterToolWait("),
               let gate = helperFile.range(of: "try await waitOutSystemUI(step: step, phase: &phase)", range: helper.upperBound..<helperFile.endIndex)
         else { return XCTFail("再確認の関数が門(waitOutSystemUI)を通らない") }
         XCTAssertLessThan(helper.lowerBound, gate.lowerBound)

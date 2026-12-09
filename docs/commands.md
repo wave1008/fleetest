@@ -1379,6 +1379,9 @@ iosAlertHandler(alert: "*トラッキング*||*track your activity*",
 「— a system alert ("…", buttons: "…" / "…") is in front of the app and no iosAlertHandler is
 registered for it …」)。**その題名とボタンをそのまま `iosAlertHandler(alert:button:)` に書けば
 次の run から自動で押せる**。閉じるのはシナリオの責務のまま(自動では押さない)。
+③**指で触る操作がツールの待ちを通った後**(無効な対象が有効になるのを待った・対象が出るまで探し直した)は撃つ直前に1回聞き、
+前面なら**撃たずに失敗**(`system-ui-covered`。「a system alert came up in front of the app while waiting for …, so the step was not performed」+ 上の題名と
+ボタンの案内)にする(DR-298。待ちの間に出たアラートの裏へ届いて ✅ になるのを防ぐ)。待たなかったステップでは聞かない。
 **ステップ自身がそのアラートの中のボタンを操作する(`tap("許可しない")` 等。SpringBoard の木でロケータが解決できる)ときは、この注記を付けない**
 (登録が無いのは正しい)。**文の「in-app bridge が背面に届く」は inapp-boost モードだけ**(xcuitest モードは言わない)。
 **横向きでアラートのボタンの枠がアラートの枠からはみ出す形でも、題名とラベルが一致した登録は拾い**(押しには行かない = 横向きは押せない)、

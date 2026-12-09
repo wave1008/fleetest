@@ -325,8 +325,7 @@ extension StepExecutor {
         let initialTargetFrame = resolved?.0.frame
         var ghostRetries = 0
         var ghostSwipes = 0
-        // 救済の送りごとの事実(送る前の対象と容器の枠・送り方・送った後に引き直した枠)。救済を通ったステップの注記と
-        // 見失ったときの失敗文の末尾にだけ出す = 救済を通らない緑の run の文言は変わらない(行き過ぎの原因を測る口)
+        // 救済の送りごとの事実(送る前の対象と容器の枠・送り方・引き直した枠)。救済を通ったステップの注記と見失った失敗文の末尾にだけ出す
         var ghostTrace: [String] = []
         // 非有限の値で Int() が落ちないように(枠はブリッジの申告のまま)
         func traceNumber(_ v: Double) -> String { v.isFinite ? String(Int(v.rounded())) : "?" }
@@ -421,6 +420,7 @@ extension StepExecutor {
         }
         // この待ちで読んだ木に Compose の要素があったか(ラッチ。ここから先の再読みごとに足す)
         var composeSeenInWait = ElementRenderer.containsCompose(snapshot.elements)
+        var toolWaitedForTarget = false  // 下の再試行で眠ったか = 撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機
         if resolved == nil || grabbedGhost(resolved) {
             if let timeout = step.timeout {
                 // timeout == 0: リトライなし(初回スナップショットのみ。ifCanSelect/select の空振り短縮用)
@@ -431,6 +431,7 @@ extension StepExecutor {
                     // **「対象だけ動かない」でも待ちは打ち切らない**(送りをやめるだけ)。明示した待ちは書き手が「この間に
                     // 落ち着く」と言っている = スピナー等で立った印で残りを捨てると、落ち着く前の残像を叩く
                     while resolved == nil || grabbedGhost(resolved), clock.now < retryDeadline {
+                        toolWaitedForTarget = true
                         start = clock.now
                         try await Task.sleep(for: backoff.nextDelay())
                         phase.waitMs += Self.ms(clock.now - start)
@@ -465,6 +466,7 @@ extension StepExecutor {
             } else {
                 var backoff = PollBackoff()
                 for attempt in 0..<Self.defaultLocatorRetryAttempts {
+                    toolWaitedForTarget = true
                     start = clock.now
                     try await Task.sleep(for: backoff.nextDelay())
                     phase.waitMs += Self.ms(clock.now - start)
@@ -965,13 +967,8 @@ extension StepExecutor {
                 closedNote + " — the target was collapsed, covered by a bar raised above the keyboard, or inside a scroll view that only dismisses the keyboard on the first tap, while it was up")
         }
 
-        // **無効な対象は操作可能になるまで待ってから撃つ**(ユーザー決定)。
-        // 画面が出た直後は、要素は木に居るのに**まだ触れない**ことがある(受け手の実アプリ:
-        // ログインフォームが読み込み中は入力欄が無効で、id を持たない透明な clickable が
-        // 覆っていた)。撃つと空振りしたことは**後段のアサーションが落ちて初めて分かる**
-        // = 原因から遠いので、待ってから撃つ。
-        // **待ち切れなくても撃つ** —— 無効な要素をわざと叩いて「反応しない」ことを確かめる
-        // 書き方は正当なので、失敗にはしない(注記は出る)
+        // **無効な対象は操作可能になるまで待ってから撃つ**(ユーザー決定。出た直後の画面は要素が木に居てもまだ触れない = 受け手の
+        // ログインフォーム。空振りは後段のアサーションまで分からない)。**待ち切れなくても撃つ**(無効な要素をわざと叩く書き方は正当。注記は出る)
         var enabledWaitNote: String?
         // 待ち切れずに撃つ回の待った時間(説明は「効かない」と断言しない = `disabledAfterWaitAdvisory`)
         var enabledWaitTimedOutMs: Int?
@@ -985,8 +982,11 @@ extension StepExecutor {
             if let ms = waited.lostMs {  // 最後の読みで引けなかった = 待つ前の ref は古い木のもの。撃たない
                 return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — it was disabled, and after waiting \(ms)ms for it to become enabled it was no longer on the screen, so it was not tapped"))
             }
-            if waited.replaced, let stop = try await recheckSystemUIAfterEnabledWait(step: step, element: &element, snapshot: &snapshot, phase: &phase) { return stop }
+            toolWaitedForTarget = toolWaitedForTarget || waited.replaced
         }
+        // 待ちの間に出たシステムアラートの裏へ撃たない(recheckSystemUIAfterToolWait の doc)
+        if toolWaitedForTarget, Self.interactsByTouch(action), !switchedToFallbackDriver,
+           let stop = try await recheckSystemUIAfterToolWait(step: step, element: &element, snapshot: &snapshot, phase: &phase) { return stop }
 
         // **要素を指で触る操作(長押し・doubleTap・要素から要素へのドラッグ・holdStart)の撃つ前の入口**。
         // 押すだけの tap は下の自前の経路で同じ部品を通る(判定の置き場は PreFireGuard / reachBeforeTouch)
