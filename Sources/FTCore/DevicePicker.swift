@@ -203,9 +203,12 @@ public enum DevicePicker {
         }
     }
 
-    /// Android の serial が実機か。エミュレータは `emulator-5554` 形式で採番される
+    /// Android の serial の形だけで実機か言えるか。`emulator-5554` = Emulator(false)・`host:port` = TCP の adb で、
+    /// 実機の Wi-Fi 接続も `adb connect` した Emulator も同じ形(nil = 形からは言えない)・それ以外 = USB の実機(true)。
+    /// 呼び手は端末の申告まで読む `AndroidPhysicalness.resolve(serial:)`(FTAndroid)を通す
     /// (`kind: "physical"` を誤って付けると実機向けの準備処理が走り、run が壊れる)
-    public static func isPhysicalAndroidSerial(_ serial: String) -> Bool {
-        !serial.hasPrefix("emulator-")
+    public static func androidPhysicalnessFromSerialShape(_ serial: String) -> Bool? {
+        if serial.hasPrefix("emulator-") { return false }
+        return serial.contains(":") ? nil : true
     }
 }

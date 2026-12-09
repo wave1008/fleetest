@@ -47,11 +47,9 @@ extension MCPServer {
             Self.logStderr(line)
             if line.hasPrefix("⚠️") { pendingWarnings[key, default: []].append(line) }
         }
-        guard DevicePicker.isPhysicalAndroidSerial(serial) else {
-            await AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)
-            return
-        }
-        guard !preparedPhysicalAndroid.contains(key) else {
+        // 準備済みの台は実機かどうかを聞き直さない(読めない TCP の台で毎回 adb を待たない)。
+        // Emulator と確定した台だけ準備を飛ばす(読めない台は実機として準備する)
+        guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {
             await AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)
             return
         }

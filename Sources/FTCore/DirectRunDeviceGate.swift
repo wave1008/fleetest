@@ -17,19 +17,22 @@ public enum DirectRunDeviceGate {
     }
 
     /// 接続から分かる性質だけ(platform・physical)。他は読めなかった = nil。
-    /// Android の接続は physical を持たない(`DriverConnection.physical` は iOS の記録だけ)ので serial の形から導く
-    public static func traits(for connection: DriverConnection) -> DeviceTraits {
-        var physical = connection.physical
-        if connection.platform == "android", let serial = connection.serial {
-            physical = DevicePicker.isPhysicalAndroidSerial(serial)
-        }
+    /// Android の接続は physical を持たない(`DriverConnection.physical` は iOS の記録だけ)ので、呼び手が
+    /// `AndroidPhysicalness.resolve(serial:)`(FTAndroid。serial の形 + TCP なら端末の申告)で決めた値を `androidPhysical` で渡す
+    public static func traits(for connection: DriverConnection, androidPhysical: Bool?) -> DeviceTraits {
+        let physical = connection.platform == "android" ? (androidPhysical ?? false) : connection.physical
         return DeviceTraits(platform: connection.platform, physical: physical)
     }
 
     /// 実機かどうかを接続から言えるか。iOS の `--port` は実機の記録(`bridge-<port>.device`)が無いと
-    /// physical=false になるが、Simulator の UDID も引けていなければ「Simulator だ」と確定していない
-    public static func physicalIsKnown(_ connection: DriverConnection) -> Bool {
-        !(connection.platform == "ios" && !connection.physical && (connection.udid ?? "").isEmpty)
+    /// physical=false になるが、Simulator の UDID も引けていなければ「Simulator だ」と確定していない。
+    /// Android は `androidPhysical` が読めたときだけ(TCP の adb で申告が読めなければ確定していない)
+    public static func physicalIsKnown(_ connection: DriverConnection, androidPhysical: Bool?) -> Bool {
+        switch connection.platform {
+        case "ios": return connection.physical || !(connection.udid ?? "").isEmpty
+        case "android": return androidPhysical != nil
+        default: return true
+        }
     }
 
     /// 宣言なし・空は常に `.run`(性質を見ない)。`label` は結論の文言に出る台の名前
@@ -61,8 +64,11 @@ public enum DirectRunDeviceGate {
         return .unchecked(reason: "\(label): unreadable (\(unreadable.joined(separator: ", "))) for the declared device conditions")
     }
 
-    public static func verdict(_ requirements: DeviceRequirementSet?, connection: DriverConnection, label: String) -> Verdict {
-        verdict(requirements, traits: traits(for: connection), label: label, physicalKnown: physicalIsKnown(connection))
+    /// `androidPhysical` = Android の接続で実機か(`AndroidPhysicalness.resolve`。読めない・iOS は nil)。既定値を置かない = 渡し忘れをコンパイルで止める
+    public static func verdict(_ requirements: DeviceRequirementSet?, connection: DriverConnection, androidPhysical: Bool?,
+                               label: String) -> Verdict {
+        verdict(requirements, traits: traits(for: connection, androidPhysical: androidPhysical), label: label,
+                physicalKnown: physicalIsKnown(connection, androidPhysical: androidPhysical))
     }
 
     private static func isUnfit(_ single: DeviceRequirementSet, _ traits: DeviceTraits) -> Bool {

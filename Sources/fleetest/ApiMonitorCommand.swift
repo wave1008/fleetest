@@ -371,7 +371,8 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                 emitLine(ApiMonitorBridgeLogRotationEvent(candidate: bridgeLogRotationCandidate))
             }
 
-            // connected な Android エミュレータのみ対象(実機は Wi-Fi オフが意図的でありうるため除外)
+            // connected な Android エミュレータのみ対象(実機は Wi-Fi オフが意図的でありうるため除外)。
+            // 形で決める = 周期の中で adb に問わない(MN-55)。TCP の Emulator は対象外
             let candidateSerials = Set(states.compactMap { state -> String? in
                 guard state.state == "connected", let serial = state.androidSerial,
                       serial.hasPrefix("emulator-") else { return nil }

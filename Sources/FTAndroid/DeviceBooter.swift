@@ -337,6 +337,7 @@ public enum DeviceBooter {
         guard !keys.isEmpty || !mcpHolders.isEmpty else { return nil }
         let names = simulatorNames()
         // 実機の一覧(devicectl / adb)は、シミュレータ名でもエミュレータの serial でもない鍵があるときだけ引く
+        // (表示名を引くための節約。TCP の鍵は一覧を引く側に倒れるだけ)
         let needsPhysicalNames = (keys + Array(mcpHolders.keys))
             .contains { names[$0] == nil && !$0.hasPrefix("emulator-") }
         let iosNames = needsPhysicalNames ? physicalIOSDeviceNames() : [:]

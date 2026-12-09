@@ -1020,6 +1020,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             // 台の条件(@RequiresDevice / @ExcludesDevice)。RunOrchestrator を通らないのでここで照合する。dry-run は外さない(全件を構文検査する)
             let gate: DirectRunDeviceGate.Verdict = dryRun ? .run
                 : DirectRunDeviceGate.verdict(info.deviceRequirements, connection: connection,
+                                              androidPhysical: DirectAndroidPhysical.of(connection, requirements: info.deviceRequirements),
                                               label: directWorker ?? scenarioPlatform)
             switch gate {
             case .run:

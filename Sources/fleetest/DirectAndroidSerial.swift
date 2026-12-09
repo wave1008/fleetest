@@ -17,3 +17,12 @@ enum DirectAndroidSerial {
         }
     }
 }
+
+/// 直指定の台の条件(`DirectRunDeviceGate`)へ渡す Android の実機かどうか(`fleetest run` の逐次と `api run` の runDirect が共有)。
+/// 宣言の無いシナリオでは読まない(TCP の adb なら端末へ1往復するので)。iOS は nil
+enum DirectAndroidPhysical {
+    static func of(_ connection: DriverConnection, requirements: DeviceRequirementSet?) -> Bool? {
+        guard connection.platform == "android", let requirements, !requirements.isEmpty, let serial = connection.serial else { return nil }
+        return AndroidPhysicalness.resolve(serial: serial)
+    }
+}

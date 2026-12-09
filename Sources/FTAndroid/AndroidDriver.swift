@@ -409,7 +409,8 @@ public final class AndroidDriver: AppDriver {
             debuggable = AndroidSignatureMismatch.installedDebuggable(probeOutput: probed.output, status: probed.status)
         }
         // 入れ直しの前提が package を要るので、名前が判らなければ事実が揃わない
-        let isEmulator: Bool? = package == nil ? nil : serial.map { $0.hasPrefix("emulator-") }
+        // 入れ直してよいのは Emulator と確定したときだけ(読めない TCP の台は nil = 断る側)
+        let isEmulator: Bool? = package == nil ? nil : serial.flatMap(AndroidPhysicalness.resolve).map { !$0 }
         let decision = AndroidSignatureMismatch.action(isEmulator: isEmulator, installedDebuggable: debuggable)
         guard let package, case .reinstall(let reason) = decision else {
             var unknown = true
@@ -1633,6 +1634,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func setHingeAngle(degrees: Double) async throws {
+        // `adb emu` はローカルのコンソール(`emulator-<port>`)にしか届かないので形で決める(TCP の Emulator も折れない)
         guard serial?.hasPrefix("emulator-") == true else {
             throw DriverError.badResponse(status: 501, body: "folding a physical Android device is not supported"
                 + " (fold it by hand); it works on a foldable Android Emulator")

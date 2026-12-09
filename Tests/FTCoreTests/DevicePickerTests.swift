@@ -222,7 +222,10 @@ final class DevicePickerTests: XCTestCase {
 
     /// エミュレータを実機扱いすると実機向けの準備処理が走って run が壊れる
     func testEmulatorSerialIsNotPhysical() {
-        XCTAssertFalse(DevicePicker.isPhysicalAndroidSerial("emulator-5554"))
-        XCTAssertTrue(DevicePicker.isPhysicalAndroidSerial("14141JEC204922"))
+        XCTAssertEqual(DevicePicker.androidPhysicalnessFromSerialShape("emulator-5554"), false)
+        XCTAssertEqual(DevicePicker.androidPhysicalnessFromSerialShape("14141JEC204922"), true)
+        // TCP の adb は実機の Wi-Fi 接続も `adb connect` した Emulator も同じ形 = 形からは言えない
+        XCTAssertNil(DevicePicker.androidPhysicalnessFromSerialShape("127.0.0.1:5555"))
+        XCTAssertNil(DevicePicker.androidPhysicalnessFromSerialShape("192.168.20.31:37011"))
     }
 }

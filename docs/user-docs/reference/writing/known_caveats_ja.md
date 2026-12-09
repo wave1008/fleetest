@@ -348,7 +348,7 @@
 - [共有サーバーを初期化する beforeRun() は、同時に使う別の run を壊すことがある](../testclass/creating_testclass_ja.md#注意点) — MCP は `ft_run_scenario` の呼び出しごとに走ります。他の run が動いていても壊れない形で書きます。
 - [@RunOnSingleMachine はマシン間で負荷を分けられなくなる](../testclass/creating_testclass_ja.md#注意点) — beforeAll() やデータを1つにまとめたいときと、beforeAll() から run メモ経由で値を渡すクラスにだけ使います。
 - [@RequiresDevice / @ExcludesDevice はアプリを起動せずにデバイスの性質を読む](../testclass/creating_testclass_ja.md#注意点) — 接続していない iOS の物理端末は最後に見えた OS を返し、折りたためる Android の物理端末は `.foldable` ではなく、`avdmanager` が失敗すると Emulator の機種名は読めません。実行プロファイルの外のデバイスと `.tag(...)` はまだ使えません。
-- [`--serial` / `--port` の指定では @RequiresDevice は OS と物理端末・仮想デバイスの別だけを確かめる](../testclass/creating_testclass_ja.md#注意点) — 接続から読めない条件(機種名・OS の版)は確かめずに実行し、⚠️ の1行で知らせます。dry-run は何も飛ばしません。
+- [`--serial` / `--port` の指定では @RequiresDevice は OS と物理端末・仮想デバイスの別だけを確かめる](../testclass/creating_testclass_ja.md#注意点) — 接続から読めない条件(機種名・OS の版)は確かめずに実行し、⚠️ の1行で知らせます。ネットワーク越しの端末(`host:port`)は `ro.kernel.qemu` を問い合わせて見分け、これを申告しない仮想デバイスは物理端末として扱います。dry-run は何も飛ばしません。
 - [`.minOS(android:)` / `.minOS(ios:)` は自分の OS の台だけを制約する](../testclass/creating_testclass_ja.md#注意点) — `.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るなら `.os("Android *")` / `.os("iOS *")` を併せて書きます。
 - [@RunOnSingleDevice はそのクラスの並列が無くなり、順番も決まらない](../testclass/creating_testclass_ja.md#注意点) — 防げるのはそのクラスの中の同時実行だけです。
 - [ロックの中でロックを呼ぶとエラーになる](../commands/run_lock_ja.md#注意点) — 入れ子はキーが同じでも別でもエラーです。要るキーは全部1回の呼び出しで渡します(ロックを取るヘルパー関数をロックの中から呼ぶのも入れ子です)。

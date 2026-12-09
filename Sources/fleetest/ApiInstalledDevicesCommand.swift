@@ -90,11 +90,12 @@ struct ApiInstalledDevicesCommand: AsyncParsableCommand {
                                           physicalDevices: androidPhysicalDevices())
     }
 
-    /// 接続中の Android 実機(adb devices の state=device のうち emulator- 前置でないもの)。
+    /// 接続中の Android 実機(adb devices の state=device のうち `AndroidPhysicalness` が Emulator と言わないもの。
+    /// TCP で読めない台は実機に並べる)。
     /// 表示名は ro.product.model(取れなければ serial)
     private static func androidPhysicalDevices() -> [ApiPhysicalAndroidDevice] {
         let serials = ((try? AndroidDeviceCatalog.connectedSerials()) ?? [])
-            .filter { !$0.hasPrefix("emulator-") }
+            .filter { AndroidPhysicalness.resolve(serial: $0) != false }
         guard !serials.isEmpty, let adb = try? AndroidDriver.findADB() else { return [] }
         func getprop(_ serial: String, _ key: String) -> String {
             // 失敗の出力(「error: device offline」等)を機種名として出さない

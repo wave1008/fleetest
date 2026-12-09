@@ -19,6 +19,15 @@ final class DirectRunDeviceGateWiringTests: XCTestCase {
         XCTAssertTrue(text.contains("dryRun ? .run\n                : DirectRunDeviceGate.verdict("))
     }
 
+    /// 両経路とも Android の実機かどうかは `DirectAndroidPhysical.of`(→ `AndroidPhysicalness.resolve`)で決めて渡す。
+    /// 破ると: TCP でつないだ Emulator を serial の形で実機と数え、`.physical` / `.virtual` が逆に効く
+    func testBothPathsPassTheResolvedPhysicalness() throws {
+        for file in ["Fleetest.swift", "ApiRunCommand.swift"] {
+            XCTAssertTrue(try source(file).contains("androidPhysical: DirectAndroidPhysical.of(connection, requirements: "), file)
+        }
+        XCTAssertTrue(try source("DirectAndroidSerial.swift").contains("return AndroidPhysicalness.resolve(serial: serial)"))
+    }
+
     func testRetryHeadingsComeFromTheSharedRenderer() throws {
         for file in ["Fleetest.swift", "ApiRunCommand.swift", "ProfileRunner.swift"] {
             let text = try source(file)

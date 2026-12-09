@@ -88,7 +88,7 @@ final class AndroidPhysicalWakeTests: XCTestCase {
             return XCTFail("Android の分岐が見つからない = 走査を見直す")
         }
         let between = String(code[branch.upperBound..<driver.lowerBound])
-        XCTAssertFalse(between.contains("isPhysicalAndroidSerial"),
+        XCTAssertFalse(between.contains("AndroidPhysicalness"),
                        "実機に絞っている(エミュレータのロック画面を起こさない。2026-10-01 実測)")
         XCTAssertTrue(between.contains("AndroidPhysicalDevice.wakeIfAsleep(serial: serial"),
                       "シナリオごとに画面を確かめていない")
@@ -110,7 +110,7 @@ final class AndroidPhysicalWakeTests: XCTestCase {
     func testAFailedScenarioNamesDeepIdle() throws {
         let code = try source("Sources/FTScenarioRunner/ScenarioRunnerMain.swift")
         guard let gate = code.range(of: "if !passed, runPlatform == \"android\", let serial,"
-                                         + " DevicePicker.isPhysicalAndroidSerial(serial),"
+                                         + " AndroidPhysicalness.resolve(serial: serial) != false,"
                                          + "\n           let idleState = AndroidPhysicalDevice.deepIdleState(serial: serial),") else {
             return XCTFail("失敗時の deep idle 確認が無い")
         }

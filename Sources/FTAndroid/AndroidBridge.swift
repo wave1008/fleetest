@@ -41,10 +41,12 @@ extension AndroidDriver {
 
     var bridgeKey: String { serial ?? "default" }
 
-    /// 実機かどうか(nil serial は「不明」ではなく「実機ではない」扱い ——
+    /// 実機かどうか(失敗文の文脈だけ。失敗のたびに端末へ聞かない = `AndroidPhysicalness.known`。
+    /// 読めていない TCP の台は実機の文脈(Wi-Fi の実機に Emulator の案内を出さない)。
+    /// nil serial は「不明」ではなく「実機ではない」扱い ——
     /// noticePersistentSettingsOnPhysicalDevice と同じ規則)
     private var isPhysicalAndroidDevice: Bool {
-        serial.map(DevicePicker.isPhysicalAndroidSerial) ?? false
+        serial.map { AndroidPhysicalness.known(serial: $0) ?? true } ?? false
     }
 
     /// この接続が Android であることを表す context。**DriverError.bridgeUnreachable/
@@ -413,9 +415,9 @@ extension AndroidDriver {
     /// エミュレータと違い、run 後も戻らない)。テスト安定に必要なので実行はするが、
     /// 黙って変えないようコールド起動時に 1 回だけ知らせる。
     /// **設定を増やしたらこの文面にも足すこと**(黙って変えない、が規律の本体)。
-    /// 実機判定は serial の emulator- 前置(ApiMonitorCommand のヘルス除外と同じ規則)
+    /// 実機判定は `AndroidPhysicalness`(読めない台は知らせる側 = 黙って永続の設定を変えない)
     private func noticePersistentSettingsOnPhysicalDevice() {
-        guard let serial, !serial.hasPrefix("emulator-") else { return }
+        guard let serial, AndroidPhysicalness.resolve(serial: serial) != false else { return }
         let animations = AnimationPolicy.animationsEnabled()
             ? "animations on (restored to the OS default)" : "animations off"
         ConsoleOut.err("ℹ️ \(serial): applying these device settings — \(animations) / "

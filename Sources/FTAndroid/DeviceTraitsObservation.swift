@@ -113,10 +113,19 @@ public enum DeviceTraitsObservation {
 
     // MARK: - udid / serial 指定の台
 
-    /// serial で指した Android の台。`emulator-*` は起動中の AVD 名から config.ini を読み、それ以外は実機(adb getprop)。
-    /// AVD 名が引けなければ種別だけ確定(他は読めなかった)
-    public static func serialTraits(serial: String) -> DeviceTraits {
-        guard serial.hasPrefix("emulator-") else { return AndroidDeviceTraits.physicalTraits(serial: serial) }
+    /// serial で指した Android の台。`emulator-*` は起動中の AVD 名から config.ini を読み、実機は adb getprop。
+    /// AVD 名が引けなければ種別だけ確定(他は読めなかった)。実機かどうかは `AndroidPhysicalness`。TCP の `adb connect` した
+    /// Emulator は AVD 名を引けないので、OS の版・機種を getprop で読み種別だけ Emulator にする。
+    /// 実機かどうかが読めなければ nil(実機と決めない = `.virtual` の宣言を対象外の緑にしない。読めない台は adb が答えておらず、DSL の門が
+    /// `.unchecked` で走らせてもその後の接続で赤になる)
+    public static func serialTraits(serial: String) -> DeviceTraits? {
+        guard let physical = AndroidPhysicalness.resolve(serial: serial) else { return nil }
+        if physical { return AndroidDeviceTraits.physicalTraits(serial: serial) }
+        guard serial.hasPrefix("emulator-") else {
+            // 折りたたみ・ホームボタンは AVD の定義からしか読めないので読めなかった(nil)にする(実機の既定 false を写さない)
+            let read = AndroidDeviceTraits.physicalTraits(serial: serial)
+            return DeviceTraits(platform: "android", physical: false, osVersion: read.osVersion, model: read.model)
+        }
         let avd = (try? AndroidDeviceCatalog.runningAVDs())?[serial]
         return AndroidDeviceTraits.emulatorTraits(avd: avd, deviceDefinitions: avd == nil ? nil : avdDeviceDefinitions())
     }

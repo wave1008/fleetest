@@ -98,7 +98,7 @@ enum ScenarioDeviceSelection {
     /// udid / serial で直に指した1台
     static func directCandidate(_ connection: DriverConnection) -> Candidate {
         let name = connection.udid ?? connection.serial ?? "device"
-        let traits: DeviceTraits
+        let traits: DeviceTraits?
         if connection.platform == "ios" {
             traits = DeviceTraitsObservation.portTraits(
                 udid: connection.udid, physical: connection.physical,
@@ -108,7 +108,9 @@ enum ScenarioDeviceSelection {
             traits = connection.serial.map(DeviceTraitsObservation.serialTraits(serial:))
                 ?? DeviceTraits(platform: "android", physical: false)
         }
-        return Candidate(name: name, traits: TraitsInjection.apply(traits, key: name, environment: ProcessInfo.processInfo.environment))
+        return Candidate(name: name, traits: traits.map {
+            TraitsInjection.apply($0, key: name, environment: ProcessInfo.processInfo.environment)
+        })
     }
 
     /// 別の台なら走らせられるテストの行(未実行。対象外の行と見分ける)

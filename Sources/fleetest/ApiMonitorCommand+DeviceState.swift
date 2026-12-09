@@ -54,9 +54,11 @@ extension ApiMonitorCommand {
         // (加えないと合成デバイスがブリッジAPK自動インストールを一切試みず永久に booted のまま)
         // 未登録のエミュレータ + **接続中の実機**(実機も合成対象。unregisteredStates の doc)。
         // **1回の scanBootCompleted に畳む** —— 別に呼ぶと同じ adb 往復を毎サイクル二重に払う
+        // 実機かどうかは `AndroidPhysicalness.known`(周期の中で端末へ聞かない = 待たない)。モニターは別のプロセスで控えが空なので、
+        // TCP の `host:port` は実機として並べる(`adb connect` した Emulator も実機の列に出る。表示だけ)
         let unregisteredAndroidSerials: Set<String> = includeUnregistered
             ? Set(runningAVDs.filter { !registeredCanonicalAVDIDs.contains($0.value) }.keys)
-                .union(includeUnregisteredPhysical ? connectedSerials.filter { !$0.hasPrefix("emulator-") } : [])
+                .union(includeUnregisteredPhysical ? connectedSerials.filter { AndroidPhysicalness.known(serial: $0) != false } : [])
             : []
         async let bootCompletedTask = scanBootCompleted(
             serials: androidCandidateSerials.union(unregisteredAndroidSerials))
@@ -79,7 +81,7 @@ extension ApiMonitorCommand {
         // 同じ判定(BridgeLauncher.portsMatching + /status が返ったポート)で決める
         // includeUnregisteredPhysical == false(モニターの「実機を隠す」)では実機の列挙ごと飛ばす
         let physicalSerialsForInventory: Set<String> = includeUnregisteredPhysical
-            ? connectedSerials.filter { !$0.hasPrefix("emulator-") } : []
+            ? connectedSerials.filter { AndroidPhysicalness.known(serial: $0) != false } : []
         let inventory: PhysicalInventory? = includeUnregisteredPhysical
             ? physicalInventory(serials: physicalSerialsForInventory) : nil
         let physicalIOS = inventory?.ios ?? []

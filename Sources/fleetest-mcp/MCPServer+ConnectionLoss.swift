@@ -319,15 +319,18 @@ extension MCPServer {
         if let serial = connectedAndroidSerials[key] {
             if lastExplicitAndroidSerial == serial { lastExplicitAndroidSerial = nil }
             seenExplicitAndroidSerials.remove(serial)
+            // 実機かどうかの控えも捨てる(TCP の `host:port` は戻ったとき別の台でありうる。長く動く MCP で古い答えを使わない)
+            AndroidPhysicalness.forget(serial: serial)
         }
         forgetDeviceState(key)
     }
 
     /// 切断で捨てる起動の記録のうち、**同じ serial が戻ったら残してよいもの**。物理端末の serial は端末固有なので同じ端末が戻っただけ。
     /// **Emulator(`emulator-<port>`)は残さない**: serial は port の番号で、落ちた後に別の AVD が同じ port で上がる
-    /// (古い記録で別の AVD のアプリへ撃つ型 = `forgetDeviceState` の doc)。記録が無ければ nil
+    /// (古い記録で別の AVD のアプリへ撃つ型 = `forgetDeviceState` の doc)。**TCP の `host:port` も残さない**(同じアドレスが別の台に
+    /// 付きうる・`adb connect` した Emulator もこの形)= 形で USB の実機と言えるものだけ。記録が無ければ nil
     static func launchRecordSurvivingDisconnect(serial: String, bundleID: String?) -> (serial: String, bundleID: String)? {
-        guard let bundleID, !serial.hasPrefix("emulator-") else { return nil }
+        guard let bundleID, DevicePicker.androidPhysicalnessFromSerialShape(serial) == true else { return nil }
         return (serial, bundleID)
     }
 

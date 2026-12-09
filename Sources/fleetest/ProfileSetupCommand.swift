@@ -184,8 +184,16 @@ struct ProfileSetupCommand: AsyncParsableCommand {
                physicalDevices: { (try? IOSPhysicalDeviceCatalog.devices()) ?? [] }) {
             Self.stampPhysical(physical, keepName: explicitName != nil, into: &device)
         }
-        if platform == "android", let serial, DevicePicker.isPhysicalAndroidSerial(serial) {
-            device["kind"] = "physical"
+        if platform == "android", let serial {
+            switch AndroidPhysicalness.resolve(serial: serial) {
+            case true?: device["kind"] = "physical"
+            case false?: break
+            case nil:
+                // 読めない TCP の台は付けない側(Emulator に `kind: physical` を付けると実機向けの準備が走って run が壊れる。
+                // 付けないだけなら利用者が足せる = 警告で言う)
+                ConsoleOut.err("⚠️ could not tell whether \(serial) is a physical device (it is connected over the network and"
+                    + " getprop ro.kernel.qemu did not answer), so it is not marked as physical. Add kind: physical to the device profile if it is")
+            }
         }
         // iOS シミュレータは name をシミュレータ自身の名前に揃え、機種名(model)を控える。
         // udid 指定ならそのデバイス、名前指定なら名前(+ os)で引く。見つからなければ下の登録済み検索へ落ちる

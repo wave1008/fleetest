@@ -50,7 +50,7 @@ final class MCPPhysicalAndroidWakeTests: XCTestCase {
     /// MCPProfilePlatformTests / MCPRotateSettleTests と同じ規律): `driver(_:)` が
     /// `resolveDriver` の直後に `prepareAndroidDeviceIfNeeded` を呼び、後者が
     /// 差し替えドライバ(`makeDriver == nil`)・物理判定(`DevicePicker.
-    /// isPhysicalAndroidSerial`)・一度きり(`preparedPhysicalAndroid`)の3つを守っていること
+    /// AndroidPhysicalness.resolve`)・一度きり(`preparedPhysicalAndroid`)の3つを守っていること
     func testWakeGateIsWiredIntoTheSingleDriverEntryPoint() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -61,10 +61,13 @@ final class MCPPhysicalAndroidWakeTests: XCTestCase {
                       "driver(_:) が起こす処理を呼んでいない")
         XCTAssertTrue(code.contains("guard resolved is AndroidDriver, makeDriver == nil else { return }"),
                       "Android 限定・テスト無効化の門")
-        XCTAssertTrue(code.contains("DevicePicker.isPhysicalAndroidSerial(serial)"),
+        XCTAssertTrue(code.contains("guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {"),
                       "物理端末だけに絞る判定")
         XCTAssertTrue(code.contains("preparedPhysicalAndroid.insert(key)"), "初回の記録")
-        XCTAssertGreaterThanOrEqual(code.components(separatedBy: "AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)").count - 1, 2,
+        // Emulator(毎回)と実機の2回目以降は、上の1つのガードの else で同じ確認を撃つ
+        guard let gate = code.range(of: "guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {")
+        else { return XCTFail("ガードが無い") }
+        XCTAssertTrue(code[gate.upperBound...].prefix(200).contains("AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)"),
                       "エミュレータ(毎回)と実機の2回目以降の両方で確かめていない。2回目以降に消灯を確かめていない(セッションの途中で消えた画面を起こさない)")
         XCTAssertTrue(code.contains("AndroidPhysicalDevice.prepareForRun(serial: serial, log: log)"),
                       "run 経路と同じ関数を呼んでいること")

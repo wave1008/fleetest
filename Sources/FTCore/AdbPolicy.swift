@@ -140,6 +140,8 @@ public enum AdbPolicy {
         ["shell", "dumpsys", "activity", "service", "com.android.systemui/.SystemUIService"],
         ["shell", "dumpsys", "activity", "activities"], ["shell", "dumpsys", "power"],
         ["shell", "dumpsys", "deviceidle", "get", "deep"], ["shell", "date", "+%z"],
+        // TCP の adb の台が Emulator か(`AndroidPhysicalness.qemuPropertyCommand`)
+        ["shell", "getprop", "ro.kernel.qemu"],
         ["shell", "dumpsys", "package", "com.example.ftbridge"],
         // 前のブリッジが残した押下の確かめと取り消し(`AndroidBridge.inputStateCommand` / `cancelInjectedTouchCommand`)
         ["shell", "dumpsys", "input"], ["shell", "input", "motionevent", "CANCEL", "1", "1"],

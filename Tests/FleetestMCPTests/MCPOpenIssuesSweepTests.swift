@@ -248,7 +248,10 @@ final class MCPOpenIssuesSweepTests: XCTestCase {
 
     func testMCPNeverRetriesTheUnlockWaitAfterGivingUp() throws {
         let driver = try source("Sources/fleetest-mcp/MCPServer+Driver.swift")
-        XCTAssertEqual(driver.components(separatedBy: "log: log, retriesAfterGivingUp: false").count - 1, 2)
+        // 起こす呼び出しは全部、待ち切れた後に待ち直さない
+        let wakes = driver.components(separatedBy: "AndroidPhysicalDevice.wakeIfAsleep(").count - 1
+        XCTAssertGreaterThan(wakes, 0)
+        XCTAssertEqual(driver.components(separatedBy: "log: log, retriesAfterGivingUp: false").count - 1, wakes)
         XCTAssertTrue(driver.contains("pendingWarnings[key, default: []].append(line)"),
                       "解除できなかった旨を応答の警告へ載せる")
         let device = try source("Sources/FTAndroid/AndroidPhysicalDevice.swift")

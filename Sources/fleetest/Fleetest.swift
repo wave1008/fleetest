@@ -1577,6 +1577,7 @@ struct RunScenarios: AsyncParsableCommand {
                                    logicalName: platform == "android" ? serial : nil, deviceKind: nil)
             // 台の条件(@RequiresDevice / @ExcludesDevice)。RunOrchestrator を通らないのでここで照合する
             switch DirectRunDeviceGate.verdict(item.info.deviceRequirements, connection: connection,
+                                               androidPhysical: DirectAndroidPhysical.of(connection, requirements: item.info.deviceRequirements),
                                                label: ScenarioRunner.recordingWorker(worker)) {
             case .run:
                 break

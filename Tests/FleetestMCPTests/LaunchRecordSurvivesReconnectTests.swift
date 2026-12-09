@@ -42,6 +42,12 @@ final class LaunchRecordSurvivesReconnectTests: XCTestCase {
         XCTAssertNil(server.launchRecordAcrossAndroidDisconnect, "emulator-<port> は別の AVD に再利用されうる")
     }
 
+    /// TCP の `host:port` は同じアドレスが別の台に付きうる(`adb connect` した Emulator もこの形)= 残さない
+    func testNetworkSerialsAreNeverKept() async {
+        let server = await vanish(serial: "127.0.0.1:5555")
+        XCTAssertNil(server.launchRecordAcrossAndroidDisconnect, "host:port は別の台に再利用されうる")
+    }
+
     func testNoRecordMeansNothingToKeep() {
         XCTAssertNil(MCPServer.launchRecordSurvivingDisconnect(serial: "14141JEC204922", bundleID: nil))
     }
