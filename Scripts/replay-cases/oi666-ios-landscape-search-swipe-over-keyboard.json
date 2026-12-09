@@ -1,0 +1,43 @@
+{
+  "id": "oi666",
+  "finding": "横向きの iPhone(画面高 402pt)でパスワード欄に焦点があるとき、キーボード(0,178 874x224)が画面の中心線をまたぎ、探索の払いの軌跡がキーボードの上に乗ってキーを打つ(E2EX-RN の xcuitest モードで払い 8 本がパスワード欄に 8 文字入れた)。答え合わせはパスワードの長さの表示。探索そのものは一覧が丸ごとキーボードの下なので直した後も失敗する(OI-667 の形 = allowErrors)",
+  "platform": "ios",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.rn"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ex.rn",
+        "steps": "rotateTo .portrait; tap '#nav_inputs' scroll: .down; rotateTo .landscape; type '#field_password' 'pw' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 2,
+  "forms": [
+    {
+      "name": "パスワード欄に焦点・下の欄を探す(XCUITest の払い)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#field_bottom' direction: .down"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "password_len=2"
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しの無い版(keyboardSafePath / keyboardAvoidingViewport を Android だけに戻した fleetest-mcp)で 2/2 赤 —— 終わった木の表示が password_len=10・欄の値 \"••••••••••\"(払いが 8 文字打った)を確かめた。直した版は 2/2 緑で password_len=2 のまま(2026-12-09・手元の Simulator 0F558D22)"
+}

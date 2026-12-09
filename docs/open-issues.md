@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 58 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-666・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 58 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-584・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-640・OI-641・OI-643・OI-648・OI-660・OI-663・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-697・OI-700・OI-702・OI-703・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-726・OI-727 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 22 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-640・OI-648・OI-663・OI-679・OI-697 |
@@ -54,6 +54,20 @@
 出典: doctor の OCR 確認が別のクローンの host-metrics と重なって ❌ になる件を直したときの残り(2026-12-09)
 - 観測: doctor 側は、署名 ID の違う写しから撃つと 4/4 で ❌、確かめのロックを待って取る版で 3/3 で ✅(この Mac・host-metrics が動いている状態)。シナリオ実行バイナリは別の名前で認識器をコンパイルし、ロックを取らない
 - 原因の観測: 推測(シナリオ側で重なった回を観測していない)
+
+### OI-727 Flutter(iOS・xcuitest モード)の横向きで、パスワード欄への `type("#field_password", "pw")` が注記なしの ✅ なのに欄は空(`password_len=0`)
+- 状態: 再現済み
+- 確認: 1f8761f9f + 作業ツリー(2026-12-09)
+- 属性: 要測定
+- 運用: 要注意 — type の直後に値・表示を確かめれば赤になる(今回の 2/2 はそれで拾えた)。確かめが無いシナリオは空のまま進む
+- 優先度: 中 — 誤った緑(type の段)
+- 費用: 重 — 見込み・不確か: 文字がどこへ行ったか(キーボードの下の欄へ届かなかったのか、読み返しが伏せ字の欄で一致と読んだのか)が材料不足
+
+出典: 横向きでキーボードが中心線をまたぐときの探索の払いの測定(2026-12-09)
+- 観測: 手元 iPhone 18 Pro(iOS 27.2)-01・-02・E2EX-Flutter の入力の種類・xcuitest モード・2/2: `launchApp()` → `tap("#nav_inputs", scroll: .down)` → `rotateTo(.landscape)` → `type("#field_password", "pw", scroll: .down)` ✅(注記なし・所要 4.7 秒のうち `main.type` 4.2 秒)→ `select("#txt_password_echo").textIs("password_len=2")` ❌ `actual "password_len=0"`。失敗時の木はパスワード用のキーボード(Passwords の帯・0,178 874x224 相当)が出たまま・`#field_password` は木に無い(キーボードの下)・`focus=none`・他の欄の表示(`number=`・`bottom=`)も空 = 別の欄へ入った形は見えない
+- 対照: 同じ手順の inapp-boost(E2EX-Flutter)と E2EX-RN の xcuitest・inapp-boost は `password_len=2` ✅(各 2/2)
+- 原因の観測: 材料不足 — 打鍵が欄へ届かなかったのか、読み返し(xcuitest は `verifiesTypedText` = ランナーが読み返す)が伏せ字の欄で成功と読んだのかを分ける材料が無い
+- 直し方: 原因を測る — ランナーの打鍵の前後の欄の値(伏せ字の文字数)と焦点を記録し、読み返しが何を見て成功としたかを確かめる
 
 ### OI-723 縦の探索・寄せのドラッグで、始点がボタンの枠の外 12pt 以内の帯から避けられないとき、そのまま撃って押下がボタンに拾われうる
 - 状態: 再現済み
@@ -463,22 +477,6 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 原因の観測: 観測済み(trace) — 対象が木に無いので容器が決まらず(`container: none`)、既定の払い(画面の真ん中)を撃った。横では真ん中が一覧の外に落ちる。なぜ申告のある `other scroll` を選ばなかったか(同じ一覧の中の textView の scroll 申告と競合した等)は材料不足
 - 直し方: 原因を測る — 「画面に1つだけの領域の中を払い直す」救済(OI-435 の形)と MCP の `ft_scroll_to` の容器の決め方を、この木で突き合わせる。直すなら申告のある縦の一覧の中を払い、少なくとも「一覧の外を払った」ことを言い、maxSwipes・.up の案内を出さない
 
-### OI-666 横向きでキーボードが画面の中心線をまたぐと `ScrollGeometry.viewport` が画面全体に戻り、「キーボードの上に見えている範囲」として使う呼び手がキーボードの下を見えていると数える(未再現の同型)
-- 状態: 推測
-- 確認: 06dc726c1 + 未コミットの直し(2026-12-08)
-- 属性: 要測定
-- 運用: 要注意 — 再現していない。起きれば、払いの始点・終点がキーボードの上に乗る(キーが打たれる)か、キーボードの下の行を「見えている」で止める形
-- 優先度: 中 — 失敗の形が沈黙(誤った成功・意図しない打鍵)になりうる
-- 費用: 軽 — 見込み: 横向きの背の高いキーボード(RN の secure の欄・E2E の入力画面)で下の呼び手を1本ずつ通す手順を作り、通った点がキーボードの上かを測る
-
-出典: RN の iOS の横向き・secure の欄の焦点で探索がキーボードを閉じなかった件の直し(`keyboardScrollContainer` の見えている面積をキーボードの実効矩形との重なりを引いて量る)の同型の掃討(2026-12-08)
-- 観測: 掃討で挙がった呼び手 —— `StepExecutor.visibleDragArea`(slowDrag の枠)・探索の「キーボードの下は見えていない」の差し引き(`StepExecutor+ScrollSearch.swift` の `unclipped`)・横の寄せ(`bringIntoView` の screen)・`TreeCoverage` の3箇所・`StepExecutor+ScrollFrame.swift` の払いの枠。`viewport` の画面全体への戻りは全画面の IME を想定した意図した縮退で、横向きの iPhone(画面高 402pt にキーボード 224pt)も同じ分岐に入る
-- 原因の観測: 材料不足 — 幾何の上では入ることをコードで読んだだけで、どの呼び手もデバイスで誤った形を観測していない(元の探索の失敗は `keyboardScrollContainer` の経路で、直した)
-- 直し方: 原因を測る — 呼び手ごとに横向きのデバイスで通し、誤りが出た呼び手だけ「画面 − キーボードの実効矩形」で量る形へ寄せる(`viewport` 自体の縮退は変えない = 全画面の IME の払いが縮む)
-- 追記(2026-12-09・コード読み): 横向きの iPhone(画面高 402pt・中心線 201pt)では、普通のキーボード(約 224pt・上端 178pt)でも中心線をまたぐ = `viewport` の画面全体への戻りは「背の高いキーボード」に限らず、横向きでキーボードが出ている間ずっと起きる。これまでの横向き・キーボード表示中の探索の周で、払いがキーを打った観測は無い(= 呼び手が誤る形はまだ1つも見ていない)。測る手順は未作成
-
-- 測定(2026-12-09・手元の iPhone 18 Pro(iOS 27.2)-02・-03・E2EX-RN の入力の種類・横向き・xcuitest 2/2・inapp-boost 2/2): `type("#field_first", "ab")` → `rotateTo(.landscape)` → `type("#field_bottom", "xyz", scroll: .down)` / `exist("#field_bottom", scroll: .down)`。払いは結果 JSON の `scroll-search-gestures` で xcuitest が 437,185>437,55・inapp-boost が 437,180>437,146 / 437,210>437,178 = どれもキーボードの上端(218)より上で、`#field_first` は "ab" のまま(キーは打たれていない)。ただしこのキーボード (0,218 874x184) は中心線 201 をまたがない = `viewport` の画面全体への戻りの分岐に入っていない(この項目の形は通っていない)。探索の赤は別の件(OI-667)
-- 検証の所要(2026-12-09): 約 40 分(手順の作成・デバイス実行 4 回・結果 JSON の読み)
 ### OI-667 横向きの iPhone で一覧が丸ごとキーボードの下に入ると、下の欄への探索がキーボードを閉じずに「nothing moved」で赤になる(inapp-boost・xcuitest とも)
 - 状態: 再現済み
 - 確認: 2f1218131 + 作業ツリー(2026-12-09)
@@ -487,12 +485,13 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 優先度: 中 — 横向きの入力画面で下の欄へ進む普通の手順が赤になる
 - 費用: 軽 — 見込み: 対象が木に居て見切れの寄せの経路で終わる回に、キーボードを閉じてやり直す救済が届かない理由を読む
 
-出典: OI-666 の測定(2026-12-09)
+出典: 横向きでキーボードが中心線をまたぐときの探索の払いの測定(2026-12-09)
 - 観測: 手元の iPhone 18 Pro(iOS 27.2)-02・-03・E2EX-RN の入力の種類・横向き・inapp-boost 2/2・xcuitest 2/2: `type("#field_first", "ab")` → `rotateTo(.landscape)` → `type("#field_bottom", "xyz", scroll: .down)` ❌「element not brought onto the screen after 3 scroll(s) (nothing moved at all …): id=field_bottom: the soft keyboard covers (0,218 874x184) (the target was in the tree at (16,388 842x56) with its centre outside the screen …) [search: round 0: … clipped by (16,228 842x68); …]」/「Raising maxSwipes will not help; the opposite direction was not searched … scroll: .up」/「Pass scrollFrame or close the keyboard.」。`exist(…, scroll: .down)` も同じ(inapp-boost では途中から「not in the tree」)。失敗時の木のスクロールの容器は (16,228 842x67) の1つだけで、丸ごとキーボードの下。キーボードの上 (0..218) は固定の文字だけ。払いは3本ともキーボードの上の固定の文字の上(`[clip-recovery-swipe]` × 2 → `[swipe]`)で、`scroll-search-end` は `reason=content-unmoving`・`container=none`。キーボードを閉じる操作は1度も記録に無い
 - 原因の観測: 一部 — 「1度も動かなかったらキーボードを閉じてやり直す」救済(`StepExecutor+ScrollSearch.swift` の `keyboardCoversContainerBottom` の分岐)は、キーボードの上端が容器の中にあるときだけ(丸ごと覆う形は `ScrollSearchAxisInferenceAndKeyboardTests.testKeyboardCoverGeometry` が false で固定・理由の記録なし)。ただし条件を「丸ごと覆う形も含む」に広げた版をデバイスで回しても救済は呼ばれなかった(inapp-boost 2/2)= 対象が木に居る回は見切れの寄せの経路で終わり、救済の分岐まで来ていない。どの分岐で終わったかは未読(広げた版は取り下げた)
 - 直し方: 原因を測る — 見切れの寄せ(`clip-recovery-swipe`)から終端までの分岐を読み、一覧が丸ごとキーボードの下の形でキーボードを閉じてやり直す段へ入れる。失敗文の逆向き(`scroll: .up`)の案内も外す(OI-609 と同じ形)
 - 再発(2026-12-09): r1 iultra — E2EX-Flutter の iOS・M1Ultra -03・inapp-boost・2/2: 横向きでパスワード欄に焦点 → `type("#field_multiline" / "#field_first", …, scroll: .down)` が「nothing moved at all … the soft keyboard covers (0,178 874x224)」で赤(対象は木に居ない・キーボードを閉じない)。E2E-iOS(SwiftUI)の `type("#field_multiline", "m1", scroll: .down)` でも 1/1(「Close the keyboard with hideKeyboard(), then search again」)。r1 ilocal2 は E2E-Flutter の iOS では画面がスクロールしないため判定できず
 - 検証の所要(2026-12-09): 約 30 分(条件を広げた版の単体テスト・デバイス実行・取り下げ)
+- 追記(2026-12-09・横向きの iOS で払いをキーボードの上の帯へ移す直しの後): 同じ手順(パスワード欄の焦点・横向き)で E2EX-RN の xcuitest・inapp-boost、E2EX-Flutter の inapp-boost とも、探索の払いはキーボードの上の帯 (0,48 874x130) に収まるようになった(キーは打たない)が、`exist("#field_bottom", scroll: .down)` は「nothing moved」で赤のまま(各 1/1)= この項目の形は残る
 
 ### OI-648 実機 Pixel 3a の横向き(CMP)で、type の直後の `clearInput("#field_single")` が約3割で「the Android bridge refused to clear … (HTTP 409)」の赤になるが、欄は実際には空になっている
 - 状態: 再現済み

@@ -382,7 +382,8 @@ extension StepExecutor {
     /// `ScrollGeometry.viewport` と違い、帯が画面の中心線をまたいでも画面全体にしない
     /// 画面の上端に付く帯から外す上の余白(dp)。Android の木の screen はステータスバーを含み、上端の近くから指を下ろすと
     /// 通知シェードを引き出した(Pixel 4a の横向き・帯 344px で始点 y≈51px)。ステータスバーは 24dp・切り欠きのある機種で
-    /// 最大 48dp 前後なので 48dp を外す。残りが軌跡の下限に足りなければ呼び手はキーボードを閉じる側へ倒れる
+    /// 最大 48dp 前後なので 48dp を外す。残りが軌跡の下限に足りなければ呼び手はキーボードを閉じる側へ倒れる。
+    /// iOS(pointScale 1 = 48pt)も上端から指を下ろすと通知センターを引き出すので外す(横向きの帯 0〜178pt から 48pt 外しても 130pt 残る)
     static let keyboardBandTopReserveDp: Double = 48
 
     static func keyboardFreeBand(screen: FTRect, keyboard: FTRect, topReserve: Double = 0) -> FTRect? {
@@ -398,29 +399,32 @@ extension StepExecutor {
         return nil
     }
 
-    /// `ScrollGeometry.viewport(_:excludingKeyboard:)` の結果がなおキーボードに重なるとき(Android・帯が中心線をまたいだ)だけ、
-    /// 帯の中へ収める。収められなければ(帯が無い・重なりが尽きる)そのまま返す。iOS は常にそのまま
+    /// `ScrollGeometry.viewport(_:excludingKeyboard:)` の結果がなおキーボードに重なるとき(帯が中心線をまたいだ = 横向き)だけ、
+    /// 帯の中へ収める。収められなければ(帯が無い・重なりが尽きる)そのまま返す。iOS も同じ(横向きの iPhone はキーボードが常に中心線をまたぐ)
     func keyboardAvoidingViewport(_ viewport: FTRect, screen: FTRect, keyboard: FTRect?) -> FTRect {
         let clipped = ScrollGeometry.viewport(viewport, excludingKeyboard: keyboard)
-        guard isAndroid, let keyboard,
+        guard let keyboard,
               let overlap = ScrollGeometry.intersection(clipped, keyboard), overlap.width > 0, overlap.height > 0,
               let band = Self.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale), band.height > 0,
               let inside = ScrollGeometry.intersection(clipped, band), inside.height > 0 else { return clipped }
         return inside
     }
 
-    /// path の無い払いへ、キーボードの帯を除いた範囲の中の軌跡を与える(Android だけ。iOS の枠なしの払いは
-    /// ブリッジ既定の経路があり、キーボード表示中の容器は `scrollContainer` が与える)。
-    /// 作れなければ `closeKeyboardWithoutSideEffects`(戻るキー)で閉じて path なしのまま返す(閉じた後の全画面の払いはキーボードを通らない)。
+    /// path の無い払いへ、キーボードの帯を除いた範囲の中の軌跡を与える(iOS のブリッジ既定の払いも画面中央から撃つので、横向きでは
+    /// キーボードの上に乗る)。iOS にも掛ける: 横向きの iPhone(画面高 402pt)はキーボード(上端 178〜218pt)が中心線をまたぎ、
+    /// 探索の払いがキーを打った(E2EX-RN の xcuitest モードで払い 8 本がパスワード欄に 8 文字入れた)。
+    /// 作れなければ `closeKeyboardWithoutSideEffects` で閉じて path なしのまま返す(閉じた後の全画面の払いはキーボードを通らない)。
     /// 閉じられなければ従来どおり(path なし)で返し、探索の trace に事実を残す。
     /// **path があるときは、軌跡の始点か終点がキーボードの矩形の中に入るときだけ**帯の中の軌跡へ作り直す(横向きでキーボードが
     /// 画面の中心線をまたぐと `ScrollGeometry.viewport` が画面全体を返し、`scrollPath` がキーボードの上を通る軌跡を作る)。外れていれば何もしない
     func keyboardSafePath(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse,
                           step: FlowStep, phase: inout PhaseAccumulator) async throws -> FTSwipePath? {
-        guard isAndroid, KeyboardWait.isShown(snapshot) else { return path }
+        guard KeyboardWait.isShown(snapshot) else { return path }
         let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
                                                  screen: snapshot.screen).frame
         guard let keyboard else { return path }
+        // iOS のブリッジ既定の払い(path なし)は画面中央から撃つ = 中央がキーボードの外なら乗らないので変えない(縦向きの払いを既定のまま残す)
+        if path == nil, !isAndroid, !keyboard.containsClosed(x: snapshot.screen.centerX, y: snapshot.screen.centerY) { return nil }
         if let path,
            !keyboard.containsClosed(x: path.fromX, y: path.fromY),
            !keyboard.containsClosed(x: path.toX, y: path.toY) { return path }
@@ -430,7 +434,9 @@ extension StepExecutor {
         let band = Self.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
         let scrollDirection = FTScrollDirection.allCases.first { $0.swipe == direction } ?? .down
         let vertical = scrollDirection == .up || scrollDirection == .down
-        let slop = ScrollGeometry.androidTouchSlopDp * driver.pointScale
+        // タッチの遊びは Android の値(dp)。iOS には持ち込まない(遊びの補正をせず、軌跡の下限は pt の `minUsableDistance`)
+        let slop = isAndroid ? ScrollGeometry.androidTouchSlopDp * driver.pointScale : 0
+        let minimumDistance = isAndroid ? Self.keyboardBandMinSlops * slop : ScrollGeometry.minUsableDistance
         let container = band.flatMap { band in
             Self.keyboardScrollContainer(in: snapshot, vertical: vertical)
                 .flatMap { ScrollGeometry.intersection($0.frame, band) } ?? band
@@ -439,7 +445,7 @@ extension StepExecutor {
            var made = ScrollGeometry.path(container: container, viewport: band, direction: scrollDirection,
                                           startMarginRatio: Self.keyboardBandSwipeMarginRatio,
                                           endMarginRatio: Self.keyboardBandSwipeMarginRatio),
-           made.distance >= Self.keyboardBandMinSlops * slop {
+           made.distance >= minimumDistance {
             made = ScrollGeometry.compensatingTouchSlop(made, slop: slop, viewport: band)
             made.region = path?.region
             scrollSearchTrace.append("keyboard on screen: swipe kept inside \(Self.traceRectText(band))")

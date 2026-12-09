@@ -1,4 +1,4 @@
-// Android の横向きでキーボードが画面の中心線をまたぐと、path のある払いも帯の中へ作り直す(滑らせ入力で欄に単語が入った・2026-11-29 の探索)
+// 横向きでキーボードが画面の中心線をまたぐと、path のある払いも帯の中へ作り直す(Android: 滑らせ入力で欄に単語が入った・2026-11-29 / iOS: 払いがキーを打った・2026-12-09)
 
 import XCTest
 @testable import FTCore
@@ -51,21 +51,52 @@ final class KeyboardSafePathLandscapeTests: XCTestCase {
         XCTAssertEqual(made, above)
     }
 
-    func testIOSKeepsThePath() async throws {
+    /// iOS の横向き(画面 874x402pt・パスワード欄のキーボード 0,178 874x224 = 中心線 201 をまたぐ)でも、キーボードに入る軌跡を帯の中へ
+    /// 作り直す(E2EX-RN の xcuitest モードで 437,249>437,235 の払い 8 本がパスワード欄に 8 文字入れた)
+    func testIOSLandscapePathInsideTheKeyboardIsRebuiltAboveIt() async throws {
+        let screen = FTRect(x: 0, y: 0, width: 874, height: 402)
+        let keyboard = FTRect(x: 0, y: 178, width: 874, height: 224)
+        let snap = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0,
+                                    keyboardShown: true, keyboardFrame: keyboard)
+        XCTAssertEqual(ScrollGeometry.viewport(screen, excludingKeyboard: keyboard), screen)
         var phase = StepExecutor.PhaseAccumulator()
+        let observed = FTSwipePath(fromX: 437, fromY: 249, toX: 437, toY: 235)
         let made = try await executor(android: false).keyboardSafePath(
-            acrossKeyboard, direction: .up, in: snapshot(), step: FlowStep(), phase: &phase)
-        XCTAssertEqual(made, acrossKeyboard)
+            observed, direction: .up, in: snap, step: FlowStep(), phase: &phase)
+        let path = try XCTUnwrap(made)
+        for y in [path.fromY, path.toY] {
+            XCTAssertLessThan(y, keyboard.y)
+            XCTAssertGreaterThanOrEqual(y, 48, "上端から指を下ろさない(通知センター)")
+        }
+        XCTAssertGreaterThanOrEqual(path.distance, ScrollGeometry.minUsableDistance)
+        // ブリッジ既定(path なし)の払いも帯の中の軌跡を与える
+        let fromDefault = try await executor(android: false).keyboardSafePath(
+            nil, direction: .up, in: snap, step: FlowStep(), phase: &phase)
+        XCTAssertLessThan(try XCTUnwrap(fromDefault).fromY, keyboard.y)
+        // 縦向き(キーボードが中心線の下)の軌跡はもとから帯の中 = そのまま
+        let portrait = FTRect(x: 0, y: 0, width: 402, height: 874)
+        let portraitKeyboard = FTRect(x: 0, y: 538, width: 402, height: 336)
+        let portraitSnap = SnapshotResponse(sessionBundleID: nil, screen: portrait, elements: [], truncatedCount: 0,
+                                            keyboardShown: true, keyboardFrame: portraitKeyboard)
+        let above = FTSwipePath(fromX: 201, fromY: 450, toX: 201, toY: 150)
+        let kept = try await executor(android: false).keyboardSafePath(
+            above, direction: .up, in: portraitSnap, step: FlowStep(), phase: &phase)
+        XCTAssertEqual(kept, above)
+        // 縦向きのブリッジ既定(path なし)は画面中央がキーボードの外 = 既定のまま(置き換えない)
+        let keptDefault = try await executor(android: false).keyboardSafePath(
+            nil, direction: .up, in: portraitSnap, step: FlowStep(), phase: &phase)
+        XCTAssertNil(keptDefault)
     }
 
     /// 見切れの寄せの slowDrag の容器: 帯が中心線をまたぐ形では ScrollGeometry.viewport が画面全体を返すので、帯の中へ収める
-    func testClipRecoveryViewportStaysAboveTheKeyboardOnAndroid() {
+    func testClipRecoveryViewportStaysAboveTheKeyboard() {
         XCTAssertEqual(ScrollGeometry.viewport(screen, excludingKeyboard: keyboard), screen)
         let area = executor(android: true).keyboardAvoidingViewport(screen, screen: screen, keyboard: keyboard)
         // 上端のステータスバーの分(48dp。この偽ドライバは 1pt = 1)を外す = 上端から指を下ろして通知シェードを引き出さない
         XCTAssertEqual(area.y, 48)
         XCTAssertEqual(area.height, keyboard.y - 48)
-        XCTAssertEqual(executor(android: false).keyboardAvoidingViewport(screen, screen: screen, keyboard: keyboard), screen)
+        // iOS も同じく帯の中へ収める(横向きの iPhone はキーボードが中心線をまたぐ)
+        XCTAssertEqual(executor(android: false).keyboardAvoidingViewport(screen, screen: screen, keyboard: keyboard), area)
     }
 
     func testViewportAlreadyClippedIsUnchanged() {
