@@ -1220,7 +1220,7 @@ public final class StepExecutor {
                                                 .absenceBehindFlutterDialog,
                                                 .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
                                                 .coveredByFrontElementFromSemantics, .typeFocusNotReported,
-                                                .countInScrollingList]
+                                                .countInScrollingList, .underSoftKeyboardNotChecked]
     func readerNotesText() -> String? {
         Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
             if note == .absenceCheckedOnAnotherApp, let stopped = absenceReadWhileStoppedThisStep, let app = appUnderTestBundleID {

@@ -1020,7 +1020,7 @@ extension StepExecutor {
             if try await occlusionFlip(
                 element: element, expectedText: element.label ?? step.locator?.label ?? "",
                 elements: snapshot.elements, screen: snapshot.screen,
-                keyboardShown: KeyboardWait.isShown(snapshot),
+                keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
                 looseMatch: false, perStepGuard: step.occlusionGuard,
                 expectedIsUserText: step.locator?.label != nil, app: snapshot.sessionBundleID, phase: &phase) != nil {
                 // **「見えない」と出た回だけ、木と絵を1回撮り直してから決める**(遷移の途中の1枚で決めていた = 速く返った tap の
@@ -1037,7 +1037,7 @@ extension StepExecutor {
                    try await occlusionFlip(
                        element: again, expectedText: again.label ?? step.locator?.label ?? "",
                        elements: retaken.elements, screen: retaken.screen,
-                       keyboardShown: KeyboardWait.isShown(retaken),
+                       keyboardShown: KeyboardWait.isShown(retaken), keyboard: retaken.keyboardFrame,
                        looseMatch: false, perStepGuard: step.occlusionGuard,
                        expectedIsUserText: step.locator?.label != nil, app: retaken.sessionBundleID, phase: &phase) == nil {
                     element = again

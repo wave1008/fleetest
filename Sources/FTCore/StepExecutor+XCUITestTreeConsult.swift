@@ -5,6 +5,7 @@ extension StepExecutor {
     /// 見えていると確かめられなかったときに立つ注記(XCUITest の木で見つかっても採らない)
     static let unverifiedVisibilityNotes: Set<StepNote> = [
         .visualTextCheckUnsupported, .visibilityGuardSkipped, .blankScreenshot, .webViewCaptureBlank,
+        .underSoftKeyboardNotChecked,
     ]
 
     /// 見つかって、テキストの可視性検証を通り、読めたときだけ要素を返す。in-app の木からアプリの中の材料で読めない描き方
@@ -69,6 +70,8 @@ extension StepExecutor {
             pixelsShowedTextThisStep = true
         }
         guard flip == nil, pixelsShowedTextThisStep, noteCodesThisStep.subtracting(notesBefore).isDisjoint(with: Self.unverifiedVisibilityNotes) else {
+            // 「通った」と言う注記なので、採らなかった(ステップは赤へ進む)照会の評価が立てた分は残さない
+            if !notesBefore.contains(.underSoftKeyboardNotChecked) { noteCodesThisStep.remove(.underSoftKeyboardNotChecked) }
             noteCodesThisStep.insert(.xcuitestTreeUnverified)
             return nil
         }

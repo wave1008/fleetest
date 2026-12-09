@@ -151,8 +151,9 @@ extension StepExecutor {
     /// OCR の段(ocrTextVisibilityCheck)と FM の段(fmTextVisibilityCheck = fmVisibilityCheckEnabled)は独立。
     /// 呼び出し側(exists/textEquals)は不可視を即失敗にせず timeout まで可視化を待つ(poll-until-visible)。
     /// keyboardShown: 判定に使った木の `KeyboardWait.isShown`(絵を XCUITest で撮るかの材料。`JudgmentCapture`)
+    /// keyboard: 同じ木の `keyboardFrame`(既定値を置かない = 渡し忘れると V12 のキーボードの扱いと注記 `under-soft-keyboard-not-checked` が黙って効かない)
     func occlusionFlip(element: ElementInfo, expectedText: String, elements: [ElementInfo],
-                              screen: FTRect, keyboardShown: Bool, keyboard: FTRect? = nil,
+                              screen: FTRect, keyboardShown: Bool, keyboard: FTRect?,
                               looseMatch: Bool, perStepGuard: Bool?,
                               expectedIsUserText: Bool = false, app: String?,
                               phase: inout PhaseAccumulator) async throws -> StepResult.Status? {
@@ -168,6 +169,7 @@ extension StepExecutor {
             case .next:
                 continue
             case .pass(let gate):
+                noteUncheckedUnderKeyboard(stage: stage, evidence)
                 applyFirstFrameGate(gate, evidence)
                 visibilityFailureThisStep = nil
                 return finishVisibility(nil, evidence)
@@ -181,6 +183,17 @@ extension StepExecutor {
         }
         // V24 が必ず返すので来ない。来たら黙って緑にしない
         return .failed("text visibility check failed (on screen): the visibility pipeline ended without a verdict")
+    }
+
+    /// 絵を撮る段(V10)より前の段で緑になった要素の中心をキーボードが覆っていたら注記する(合否は変えない = 新しい検知は警告から)。
+    /// V10 以降は絵で確かめている(V10 の古い絵の救済は `e.screenshot` を積む前に OCR で読んで緑にするので、絵の有無では分けない)。
+    /// V1(照合が無効)は利用者が切った段なので言わない
+    private func noteUncheckedUnderKeyboard(stage: VisibilityStage, _ evidence: VisibilityEvidence) {
+        let order = VisibilityStage.allCases
+        guard stage != .entry, let at = order.firstIndex(of: stage), let shot = order.firstIndex(of: .staleFresh), at < shot,
+              KeyboardOcclusion.resolve(reported: guardKeyboardFrame, in: evidence.elements, screen: evidence.screen)
+                .coversCentre(of: evidence.element) else { return }
+        noteCodesThisStep.insert(.underSoftKeyboardNotChecked)
     }
 
     /// 起動直後の門の消費は**ここだけ**(段は出口で値を返す)

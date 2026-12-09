@@ -293,6 +293,10 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 通った根拠は木にいること・幾何・領域のインク量だけで、文字が読めたことは確かめていない
     case visualTextCheckUnsupported = "visual-text-check-unsupported"
 
+    /// 可視性照合が絵を見ずに通した(型の足切り・段なし・退化枠)要素の中心を、ソフトキーボードの枠が覆っていた
+    /// (`KeyboardOcclusion.coversCentre`)。合否は変えない(警告)。キーボードの下のボタンへの `exist` が注記なしで緑だった(OI-584)
+    case underSoftKeyboardNotChecked = "under-soft-keyboard-not-checked"
+
     /// XCUITest の `isHittable` は「その位置では当たらない」と答えたが、in-app の当たり判定で本物のタッチが対象に届き、
     /// 覆いの候補のどれにも届かないと確かめたので撃った(`TapTargetGeometry.touchClearsCovers`)
     case touchReachesTargetDespiteHitTest = "touch-reaches-target-despite-hit-test"
@@ -845,6 +849,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .visualTextCheckUnsupported:
             return "no stage of the text visibility check could read the drawn text (\(OCRSupport.requirement), and the FM stage is off or unavailable),"
                 + " so this passed without confirming the text is drawn (only geometry and a blank region fail)"
+        case .underSoftKeyboardNotChecked:
+            return "the soft keyboard covers this element's centre and the text visibility check passed it without looking at the screen,"
+                + " so this passed on tree presence alone — hideKeyboard() and check again"
         case .visibilityGuardSkipped:
             return "the FM visibility check gave no verdict, so this passed on tree presence and"
                 + " on-screen geometry alone"

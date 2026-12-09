@@ -234,6 +234,38 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         check("V9", await r.step(), "passed | notes=[] | fm=0 | gate=false | blank=false | pixels=false")
     }
 
+    /// V9 キーボード: 絵を見ずに通した要素の中心をキーボードが覆っていたら注記する(合否は変えない)。覆わない枠・絵で確かめた緑には付けない
+    func testV9UncheckedUnderKeyboardIsNoted() async {
+        let button = Self.element(type: "button", frame: FTRect(x: 100, y: 600, width: 200, height: 40))
+        let covering = rig([[button]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        covering.driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        check("V9 under keyboard", await covering.step(),
+              "passed | notes=[under-soft-keyboard-not-checked] | fm=0 | gate=false | blank=false | pixels=false")
+
+        let apart = rig([[button]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        apart.driver.keyboardFrame = FTRect(x: 0, y: 700, width: 400, height: 100)
+        check("V9 keyboard apart", await apart.step(),
+              "passed | notes=[] | fm=0 | gate=false | blank=false | pixels=false")
+
+        // 照合を切ったステップ(V1)は利用者が切った段なので言わない
+        let off = rig([[button]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        off.driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        check("V1 guard off under keyboard", await off.step(guardOn: false),
+              "passed | notes=[] | fm=0 | gate=false | blank=false | pixels=false")
+
+        // select も同じ木のキーボードの枠を渡す(渡し忘れると注記が黙って出ない)
+        let grabbed = rig([[button]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        grabbed.driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        let selected = await grabbed.executor.execute(FlowStep(action: "select", locator: FlowLocator(id: "msg"), occlusionGuard: true))
+        XCTAssertTrue(selected.notes.contains(.underSoftKeyboardNotChecked), "\(selected.status) \(selected.notes)")
+
+        let text = Self.element(frame: FTRect(x: 100, y: 600, width: 200, height: 40))
+        let checked = rig([[text]], shots: [inked], delegate: FakeVisibilityDelegate(visible: true))
+        checked.driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        check("V20 under keyboard read", await checked.step(),
+              "passed | notes=[] | fm=1 | gate=false | blank=false | pixels=true")
+    }
+
     /// V5: 文字の型でない要素(ボタン)は、同じ label の文字の子が1つならその子で確かめる(FM が1回呼ばれる)。
     /// 子が無いボタンは足切りで素通り(FM 0 回)
     func testV5SameLabelTextChildSubstitution() async {
@@ -258,6 +290,18 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         check("V10 step1", await r.step(), "passed | notes=[] | fm=1 | gate=false | blank=false | pixels=true")
         r.executor.invalidateScreenshotCache()
         check("V10 step2", await r.step(), "passed | notes=[stale-screenshot] | fm=1 | gate=false | blank=false | pixels=false")
+    }
+
+    /// V10 キーボード: 絵を撮った段の緑(古い絵の出口は `e.screenshot` を積む前に返る)にはキーボードの注記を付けない
+    func testV10StaleFrameUnderKeyboardIsNotNotedAsUnchecked() async {
+        let delegate = FakeVisibilityDelegate(visible: true)
+        let first = Self.element(ref: 1)
+        let second = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 100, width: 50, height: 20))]
+        let r = rig([[first], second], shots: [blank], delegate: delegate, ink: 0)
+        _ = await r.step()
+        r.executor.invalidateScreenshotCache()
+        r.driver.keyboardFrame = FTRect(x: 0, y: 0, width: 400, height: 300)
+        check("V10 under keyboard", await r.step(), "passed | notes=[stale-screenshot] | fm=1 | gate=false | blank=false | pixels=false")
     }
 
     /// V11: 既知の古い絵(V10 の後、木は変えず同じ絵のまま3ステップ目)→ 素通り + stale-screenshot
