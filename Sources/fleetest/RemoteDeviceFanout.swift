@@ -49,8 +49,9 @@ enum RemoteDeviceFanout {
     /// 各機械へ `api <subcommand>` を投げ、stdout の NDJSON を1行ずつ `relay` へ渡す
     /// (machine は `machineStamped` が入れる)。**1台の失敗で他を止めない**(その機械のぶんが
     /// 立ち上がらないだけ。呼び出し側は手元の処理を続ける)。失敗は理由を1行 relay して次へ進む
+    /// machineArgs はその機械にだけ足す引数(`--restart-machine` の中継。台の名前は機械をまたいで重なるので一律に渡さない)
     static func dispatch(subcommand: String, machines: [String], project: String?, profile: String?,
-                         extraArgs: [String] = [],
+                         extraArgs: [String] = [], machineArgs: [String: [String]] = [:],
                          relay: @escaping @Sendable (String) -> Void) async {
         guard !machines.isEmpty else { return }
         await withTaskGroup(of: Void.self) { group in
@@ -64,12 +65,8 @@ enum RemoteDeviceFanout {
                         relay(logLine("❌ \(failure)"))
                         return
                     }
-                    var args = ["remote", "exec", machine, "--", "api", subcommand]
-                    if let project { args += ["--project", project] }
-                    if let profile { args += ["--profile", profile] }
-                    // エイリアスは渡さない(転送時に畳んである。FTCore.RunnerProfileView)
-                    args += ["--device-machine", DeviceMachineGrouping.localDisplayName]
-                    args += extraArgs
+                    let args = childArgs(subcommand: subcommand, machine: machine, project: project,
+                                         profile: profile, extraArgs: extraArgs + (machineArgs[machine] ?? []))
                     await runChild(args: args, machine: machine,
                                    formatSpawnFailure: { logLine("❌ \(machine): \($0)") },
                                    relay: { line in
@@ -80,6 +77,17 @@ enum RemoteDeviceFanout {
                 }
             }
         }
+    }
+
+    /// dispatch の子の argv(純関数)。**`--device-machine local` が入れ子の分散を止める**。
+    /// エイリアスは渡さない(転送時に畳んである。FTCore.RunnerProfileView)
+    static func childArgs(subcommand: String, machine: String, project: String?, profile: String?,
+                          extraArgs: [String]) -> [String] {
+        var args = ["remote", "exec", machine, "--", "api", subcommand]
+        if let project { args += ["--project", project] }
+        if let profile { args += ["--profile", profile] }
+        args += ["--device-machine", DeviceMachineGrouping.localDisplayName]
+        return args + extraArgs
     }
 
     /// `fleetest devices down`(実行プロファイル無し = 全ブリッジ停止 + シミュレータ/エミュレータの

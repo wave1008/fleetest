@@ -266,9 +266,10 @@ enum DeviceRosterLoad {
     /// **他の機械のデバイスを呼び出し側がどう扱うか**。既定値を置かない —— 分散する経路で
     /// 「その機械で起動してください」と案内すると、直後にツール自身が起動するので嘘になる
     /// (実害: 一括起動のログで、案内の 2 秒後に fan-out が同じデバイスを起動していた)
-    enum ForeignDevices {
-        /// 呼び出し側が RemoteDeviceFanout でその機械へ回す(api start-all-devices / stop-all-devices)
-        case dispatchedByCaller
+    enum ForeignDevices: Equatable {
+        /// 呼び出し側が RemoteDeviceFanout でその機械へ回す(api start-all-devices / stop-all-devices)。
+        /// only = 回す機械を絞るとき(`--restart-machine`。nil = 全部)。絞った外の機械は「回す」と言わない(DR-307)
+        case dispatchedByCaller(only: Set<String>? = nil)
         /// 誰も扱わない = 本当に落とす(手元専用の経路)
         case notHandled
     }
@@ -329,9 +330,14 @@ enum DeviceRosterLoad {
         for (machine, devices) in DeviceMachineGrouping.groups(others, machine: { $0.machine }) {
             let names = devices.map(\.name).joined(separator: ", ")
             let machineLabel = DeviceMachineGrouping.display(machine)
-            if foreign == .dispatchedByCaller, machine != nil {
+            if case .dispatchedByCaller(let only) = foreign, let machine {
                 // 呼び出し側がこの後その機械へ回す。手動の案内を出すと嘘になる
-                warn("→ Dispatching \(devices.count) device(s) to \(machineLabel): \(names)")
+                if only.map({ $0.contains(machine) }) ?? true {
+                    warn("→ Dispatching \(devices.count) device(s) to \(machineLabel): \(names)")
+                } else {
+                    warn("→ Leaving \(devices.count) device(s) on \(machineLabel) alone"
+                        + " (not named by --restart-machine): \(names)")
+                }
                 continue
             }
             warn("→ Skipping \(devices.count) device(s) on \(machineLabel): \(names)"

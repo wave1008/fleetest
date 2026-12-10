@@ -41,13 +41,26 @@ final class DeviceRosterLoadTests: XCTestCase {
             "M1Max": #"{"devices":[{"platform":"ios","machine":"M1Max","name":"R"}]}"#,
         ])
         var lines: [String] = []
-        _ = try load(project, registry: ["M1Max"], foreign: .dispatchedByCaller) { lines.append($0) }
+        _ = try load(project, registry: ["M1Max"], foreign: .dispatchedByCaller()) { lines.append($0) }
 
         let about = lines.filter { $0.contains("M1Max") }
         XCTAssertFalse(about.contains { $0.contains("start them there") },
                        "分散するのに手動起動を案内している: \(about)")
         XCTAssertTrue(about.contains { $0.contains("Dispatching") },
                       "その機械へ回すことは言う(黙って減らさない): \(about)")
+    }
+
+    /// `--restart-machine` で回す機械を絞ったときは、絞った外の機械を「回す」と言わない(DR-307。黙って減らさず、触らないと言う)
+    func testRestartOnlyCallersSayTheyLeaveUnnamedMachinesAlone() throws {
+        let project = try projectWithRuns([
+            "M1Max": #"{"devices":[{"platform":"ios","machine":"M1Max","name":"R"},{"platform":"ios","machine":"M4Max","name":"S"}]}"#,
+        ])
+        var lines: [String] = []
+        _ = try load(project, registry: ["M1Max", "M4Max"], foreign: .dispatchedByCaller(only: ["M4Max"])) { lines.append($0) }
+
+        XCTAssertTrue(lines.contains { $0.contains("Dispatching") && $0.contains("M4Max") }, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("Dispatching") && $0.contains("M1Max") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("Leaving") && $0.contains("M1Max") }, "\(lines)")
     }
 
     /// **`foreign` の申告と実際の分散が一致していること**(型では止まらない)。

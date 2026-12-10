@@ -275,6 +275,10 @@ struct ApiStartAllDevicesCommand: AsyncParsableCommand {
             help: "Logical names of devices to restart with down->up even if already running, to bring CPU-rendering devices back onto the GPU. Repeatable; processed two at a time in the same queue as booting stopped devices")
     var restart: [String] = []
 
+    @Option(name: .customLong("restart-machine"), parsing: .upToNextOption,
+            help: "Machines (\"local\" or a registered machine name) whose running devices in this run profile are restarted with down->up (physical and stopped devices excluded). With this option the command only restarts: it starts no stopped device and relays nothing to other machines. Devices in use by a run or an MCP session are left alone. Repeatable. Used by Scripts/regress.py's periodic restart")
+    var restartMachine: [String] = []
+
     @Option(name: .customLong("device-machine"), help: ArgumentHelp(
         "Operate on the devices that belong to this machine (registered host name)."
         + " Default: the devices with no host (this machine). Used when a parent dispatches"
@@ -283,10 +287,14 @@ struct ApiStartAllDevicesCommand: AsyncParsableCommand {
 
     func run() async throws {
         setvbuf(stdout, nil, _IOLBF, 0)
+        // --restart / --cpu-render は拡張の watchdog の名簿(手元専用)。起動し直しだけの呼び出しと混ぜると意味が決まらない
+        if !restartMachine.isEmpty && !(restart.isEmpty && cpuRender.isEmpty) {
+            throw ValidationError("--restart-machine cannot be combined with --restart or --cpu-render")
+        }
         do {
             let machineProfile = try DeviceRosterLoad.load(
                 project: project, profile: profile, deviceMachine: deviceMachine,
-                foreign: .dispatchedByCaller, touchesDevices: true,  // RemoteDeviceFanout がこの後その機械へ回す
+                foreign: .dispatchedByCaller(only: restartMachine.isEmpty ? nil : Set(restartMachine)), touchesDevices: true,  // RemoteDeviceFanout がこの後その機械へ回す
                 warn: { Self.logStderr($0) })
             let repoRoot = noBridge ? nil : try RepoRoot.find()
             // **リモートのぶんはその機械へ投げる**(手元の起動と同時に走る。RemoteDeviceFanout)。
@@ -296,16 +304,43 @@ struct ApiStartAllDevicesCommand: AsyncParsableCommand {
             // **意図を変えるフラグは中継しないと黙って無視される**(FTRemote.RemoteDispatch.build と
             // 同じ規律)—— --no-bridge を渡さないと、向こうだけブリッジを供給する。
             // --restart / --cpu-render は手元の watchdog が持つ名簿なので中継しない
+            let restartPlan = restartMachine.isEmpty
+                ? nil : StartAllRestartPlan.decide(requested: restartMachine, remoteMachines: machines)
+            for machine in restartPlan?.unknown ?? [] {
+                ApiDeviceEventEmitter.emit(ApiDeviceLogEvent(
+                    message: "⚠️ --restart-machine \(machine): this run profile has no devices on that machine"
+                        + " — nothing was restarted there"))
+            }
             async let fanout: Void = RemoteDeviceFanout.dispatch(
-                subcommand: "start-all-devices", machines: machines, project: project, profile: profile,
+                subcommand: "start-all-devices", machines: restartPlan?.remote ?? machines,
+                project: project, profile: profile,
                 extraArgs: noBridge ? ["--no-bridge"] : [],
+                machineArgs: restartPlan.map(StartAllRestartPlan.machineArgs) ?? [:],
                 relay: { ApiDeviceEventEmitter.emitRaw($0) })
+
+            // 起動し直しだけの呼び出しは、手元が指定されたときだけ実機以外の動いている台を down→up する(他は触らない)
+            var roster = machineProfile
+            if let restartPlan {
+                roster = DeviceRoster()
+                if restartPlan.local {
+                    let kept = StartAllRestartPlan.restartRoster(machineProfile) {
+                        DeviceBooter.runningDescription(spec: $0, platform: $1) != nil
+                    }
+                    roster = kept.roster
+                    for name in kept.notRunning {
+                        ApiDeviceEventEmitter.emit(ApiDeviceLogEvent(
+                            message: "✔ \(name): not running — the restart leaves it stopped"))
+                    }
+                }
+            }
+            let restartNames = restartPlan == nil
+                ? Set(restart) : Set(((roster.ios?.devices ?? []) + (roster.android?.devices ?? [])).map(\.name))
 
             // deviceStopping/deviceStarting/deviceFinished は bootAll のワーカータスクから並行に
             // 呼ばれるため、emit(ApiDeviceEventEmitter 経由)でロックして直列化する
             let outcomes = await DeviceBooter.bootAll(
-                machine: machineProfile, repoRoot: repoRoot,
-                restartNames: Set(restart),
+                machine: roster, repoRoot: repoRoot,
+                restartNames: restartNames,
                 cpuRenderNames: Set(cpuRender),
                 log: { message in ApiDeviceEventEmitter.emit(ApiDeviceLogEvent(message: message)) },
                 deviceStopping: { name, platform in
@@ -543,7 +578,7 @@ struct ApiStopAllDevicesCommand: AsyncParsableCommand {
         do {
             let machineProfile = try DeviceRosterLoad.load(
                 project: project, profile: profile, deviceMachine: deviceMachine,
-                foreign: .dispatchedByCaller, touchesDevices: true,  // RemoteDeviceFanout がこの後その機械へ回す
+                foreign: .dispatchedByCaller(), touchesDevices: true,  // RemoteDeviceFanout がこの後その機械へ回す
                 warn: { Self.logStderr($0) })
             // リモートのぶんはその機械へ投げる(起動と同じ分散。RemoteDeviceFanout)
             let machines = RemoteDeviceFanout.remoteMachines(

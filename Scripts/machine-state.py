@@ -79,6 +79,54 @@ def booted_devices():
     return found
 
 
+def booted_device_details():
+    """起動中の各 Simulator(launchd_sim)と Emulator(qemu)の起動時刻。Scripts/regress.py の定期の起動し直し(DR-307)が
+    「起動してから何回の回帰を通ったか」を数える材料。Simulator は配下のプロセス数、Emulator は qemu の RSS も載せる
+    (どちらも ps だけで取れる = 1台約10秒の footprint は撃たない)。ps が読めなければ欄ごと省く"""
+    # LC_ALL=C: lstart はロケールで書式が変わる(日本語は "木 12/10 15:18:06 2026" の4語)。ssh は LANG/LC_* を送る(SendEnv)
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,rss=,lstart=,command="], capture_output=True, text=True,
+                         env={**os.environ, "LC_ALL": "C"})
+    if out.returncode != 0:
+        return None
+    rows, children = {}, {}
+    for line in out.stdout.splitlines():
+        parts = line.split(None, 8)   # lstart は "Thu Dec 10 02:37:01 2026" の5語
+        if len(parts) < 9:
+            continue
+        try:
+            pid, ppid, rss = int(parts[0]), int(parts[1]), int(parts[2])
+            started = time.mktime(time.strptime(" ".join(parts[3:8]), "%a %b %d %H:%M:%S %Y"))
+        except ValueError:
+            continue
+        rows[pid] = (rss, started, parts[8])
+        children.setdefault(ppid, []).append(pid)
+    names = {}
+    sims = subprocess.run(["xcrun", "simctl", "list", "devices", "booted", "-j"], capture_output=True, text=True, timeout=20)
+    if sims.returncode == 0:
+        try:
+            names = {d["udid"]: d["name"] for devices in json.loads(sims.stdout).get("devices", {}).values() for d in devices}
+        except (ValueError, KeyError):
+            pass
+    found = []
+    for pid, (rss, started, command) in rows.items():
+        sim = re.search(r"launchd_sim .*CoreSimulator/Devices/([0-9A-F-]{36})/", command)
+        if sim:
+            count, stack = 0, [pid]
+            while stack:
+                p = stack.pop()
+                count += 1
+                stack += children.get(p, [])
+            entry = {"platform": "ios", "udid": sim.group(1), "bootedAt": round(started), "processCount": count}
+            if sim.group(1) in names:
+                entry["name"] = names[sim.group(1)]
+            found.append(entry)
+            continue
+        emu = re.search(r"qemu-system-\S*\s.*-avd (\S+)", command)
+        if emu:
+            found.append({"platform": "android", "avd": emu.group(1), "bootedAt": round(started), "rssBytes": rss * 1024})
+    return sorted(found, key=lambda d: (d["platform"], d.get("name") or d.get("avd") or ""))
+
+
 def memory_state():
     """メモリの状態(記録だけ。これを合図に止める・待たせる判定は置かない = DR-242)。memorystatus_vm_pressure_level は
     1=通常・2=警告・4=危険、memorystatus_level は利用可能な割合(%)。どれも root 不要"""
@@ -118,6 +166,12 @@ def main():
     if encoder:
         state["videoEncoder"] = encoder
     state.update(memory_state())
+    try:
+        devices = booted_device_details()
+    except (OSError, subprocess.TimeoutExpired):
+        devices = None
+    if devices is not None:
+        state["devices"] = devices
     print(json.dumps(state, ensure_ascii=False))
 
 

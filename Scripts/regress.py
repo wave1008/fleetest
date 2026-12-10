@@ -24,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "Scripts"))
 import mark_exclusions  # noqa: E402  印の条件から外す赤(e2ex.sh と共有)
 import regress_placement_checks  # noqa: E402  クラスの寄せ方・run メモのマシン間の共有の検査
+import regress_device_restart  # noqa: E402  回帰の終わりの定期の起動し直し(DR-307)
 FLEETEST = os.path.join(ROOT, ".build", "debug", "fleetest")
 REMOTE_CLONE = "~/fleetest-runner/fleetest"
 SSH_UNREACHABLE = 255
@@ -580,7 +581,17 @@ def main():
     ap.add_argument("--no-warmup", action="store_true",
                     help="段1と並行に iOS のデバイスとブリッジを先に用意しない(効き目を比べるとき)")
     ap.add_argument("--dry-run", action="store_true", help="対象の一覧と撃つコマンドだけ出す(デバイスを使わない)")
+    ap.add_argument("--no-restart", action="store_true",
+                    help="回帰の終わりに、長く動いた Simulator / Emulator を裏で起動し直さない(既定は起動し直す。DR-307)")
+    ap.add_argument("--restart-every", type=int, default=None, metavar="N",
+                    help=f"起動してから N 回の回帰を通った台を起動し直す(既定: iOS {regress_device_restart.EVERY['ios']}・"
+                         f"Android {regress_device_restart.EVERY['android']})")
+    ap.add_argument("--restart-devices", action="store_true", help="回数に関わらず、この回帰の終わりに台を起動し直す")
     opts = ap.parse_args()
+    if opts.restart_every is not None and opts.restart_every < 1:
+        sys.exit("❌ --restart-every は 1 以上")
+    if opts.no_restart and (opts.restart_devices or opts.restart_every is not None):
+        sys.exit("❌ --no-restart は --restart-devices / --restart-every と併用できません")
     suites = [s for s in opts.suites.split(",") if s]
     unknown = [s for s in suites if s not in SUITES]
     if unknown:
@@ -602,6 +613,8 @@ def main():
         print(" ".join(shlex.quote(a) for a in run_args(targets, opts.record)))
         if witness:
             print(f"+ in-app の証人: {WITNESS[0]} / {WITNESS[1]}")
+        if not opts.no_restart:
+            print("+ 終わりに: 起動してから決めた回数の回帰を通った台を裏で起動し直す(api start-all-devices --restart-machine)")
         return 0
 
     fleet = machines()
@@ -616,6 +629,9 @@ def main():
               + ("。届かない・ツールチェーンの合わないマシンは直すか、設定タブでそのマシンを無効にしてください"
                  if len(by_align) < len(stale) else ""))
         return 1
+    # 前の回帰が裏で起動し直している台を、段1の先回りの用意や段2と取り合わない(続けて回したときだけ待つ)
+    regress_device_restart.wait_previous(ROOT)
+    regress_device_restart.report_previous_failure(ROOT)
     run_dir = os.path.join(ROOT, ".fleetest", "regress", time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(run_dir, exist_ok=True)
     env = {**os.environ, "FT_FULL_TEST": "1"}
@@ -624,10 +640,41 @@ def main():
         env["FT_JOB_ID"] = job_id
         env.pop("FT_JOB_MARKED", None)
     try:
-        return run_stages(opts, fleet, targets, suts, suites, witness, run_dir, env)
+        code = run_stages(opts, fleet, targets, suts, suites, witness, run_dir, env)
     finally:
         if job_id:
             subprocess.run([FLEETEST, "job", "end", "--id", job_id], capture_output=True, stdin=subprocess.DEVNULL)
+    # 段2まで進み中断しなかった回だけ数え、起動し直す(段1で止まった回・中断した回は台を使い切っていない)。
+    # 数える印は --no-restart でも残す(止めている間の回帰も台の使用に数える)
+    if not _interrupted and os.path.exists(os.path.join(run_dir, "stage2.timed.log")):
+        regress_device_restart.mark_completed(
+            run_dir, {"ios" if profile.startswith("ios") else "android" for _, _, profile in targets})
+        if not opts.no_restart:
+            schedule_device_restart(opts, fleet, targets, run_dir)
+    return code
+
+
+def schedule_device_restart(opts, fleet, targets, run_dir):
+    """起動してから決めた回数の回帰を通った台を、裏で起動し直す(regress.py は待たない。DR-307)"""
+    jobs = {}
+    for _, project, profile in targets:
+        platform = "ios" if profile.startswith("ios") else "android"
+        jobs.setdefault(platform, []).append(
+            (project, profile, regress_device_restart.profile_devices(ROOT, project, profile, platform)))
+    every = dict(regress_device_restart.EVERY)
+    if opts.restart_every is not None:
+        every = {p: opts.restart_every for p in every}
+    plan, lines = regress_device_restart.decide(
+        [m for m, _ in fleet], jobs, regress_device_restart.end_states(run_dir),
+        regress_device_restart.finished_runs(os.path.join(ROOT, ".fleetest", "regress")), every, opts.restart_devices)
+    print("\n==> デバイスの定期の起動し直し(--no-restart で止める)")
+    for line in lines:
+        print(f"   {line}")
+    cmds = regress_device_restart.commands(FLEETEST, plan)
+    if not cmds:
+        return
+    log = regress_device_restart.start_background(ROOT, run_dir, cmds)
+    print(f"   → 裏で始めました。回帰はこのまま終わります(ログ: {os.path.relpath(log, ROOT)}。次の回帰は終わるまで待ちます)")
 
 
 def begin_job(targets, witness):

@@ -808,7 +808,7 @@ public enum DeviceBooter {
     }
 
     /// 起動中ならその説明("iPhone 17 Pro" / "emulator-5554")、未起動なら nil
-    static func runningDescription(spec: DeviceSpec, platform: String) -> String? {
+    public static func runningDescription(spec: DeviceSpec, platform: String) -> String? {
         if spec.isPhysical {
             // 実機は「接続されていれば起動中」。未接続なら nil で「未起動」扱いになるが、
             // bootOne は実機を起動しないので誤ってエミュレータ起動に流れることはない
