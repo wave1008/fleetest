@@ -83,6 +83,10 @@ export interface RunBoardJobRun {
   readonly profile: string;
   readonly state: string;
   readonly machines: readonly string[];
+  /** その run の予定のシナリオ本数(複数マシン分担なら全体)。無い = 未確定(ProtocolVersion 85)。 */
+  readonly scenarios?: number;
+  /** 終端の行だけ。終えた本数。無い = 不明(ProtocolVersion 85)。 */
+  readonly scenariosDone?: number;
 }
 
 /** 機械の次の run の準備中(MonitorJobPreparing と同じ形)。machine の "local" は手元(LOCAL_MACHINE_KEY)を指す。 */
@@ -371,7 +375,7 @@ export function jobRunKind(state: string): JobRunKind {
 export interface JobCounts {
   /** 全行(M)。 */
   readonly total: number;
-  /** run進捗の N = passed + failed + canceled + skipped。 */
+  /** 「run N/M」の N = passed + failed + canceled + skipped。 */
   readonly finished: number;
   readonly failed: number;
   readonly running: number;
@@ -398,6 +402,87 @@ export function jobCounts(job: RunBoardJob): JobCounts {
     }
   }
   return { total: job.runs.length, finished, failed, running, pending };
+}
+
+export interface JobScenarioCounts {
+  readonly done: number;
+  readonly total: number;
+  /** 本数が未確定(scenarios 無し)の pending / running 行の数。n・m には足さない。 */
+  readonly unresolved: number;
+  /** 行の番号(文字列)→ その行でこれまでに見えた生の done の最大。呼び手が控えて次の `seen` に渡す。 */
+  readonly seen: ReadonlyMap<string, number>;
+}
+
+/** ジョブの「scenario n/m」。
+ * - running 行の done = 控えの run(jobID・project・profile が一致する全機械の記録)の done の合計。同じ project/profile の
+ *   running 行が複数あれば最初の行にだけ寄せる。
+ * - **生の done は行ごとにこれまでの最大を使う**(`seen`)。子の記録は子が終わると消えるが、行を終端にして scenariosDone を
+ *   書くのは親が全部の子を待った後(片付けの後)なので、その間に生の合計が下がる。鍵は行の番号(同じ鍵の行 = regress.py の
+ *   証人が後で走っても前の行の値と混ぜない。行は宣言順で、足されるのは末尾だけ)。
+ * - 終端の行は scenariosDone。不明なら見えた最大で埋める(分母は scenarios があればそれ・無ければ見えた最大)。
+ *   canceled / skipped は分母も終えた本数だけ(もう回らない分を残さない)。
+ * - 行ごとに done はその行の本数で抑える(runFinished の skipped は対象外を含むが runStarted の total は含まない経路がある)。 */
+export function jobScenarioCounts(
+  job: { readonly jobID: string; readonly runs: readonly RunBoardJobRun[] },
+  state: ReadonlyMap<string, MachineRunsEntry>,
+  seen: ReadonlyMap<string, number> = new Map(),
+): JobScenarioCounts {
+  let done = 0;
+  let total = 0;
+  let unresolved = 0;
+  const nextSeen = new Map<string, number>();
+  const liveTaken = new Set<string>();
+  const liveDone = (row: RunBoardJobRun): number => {
+    let sum = 0;
+    for (const entry of state.values()) {
+      if (!entry.observed) {
+        continue;
+      }
+      for (const run of entry.runs) {
+        if (run.jobID === job.jobID && run.project === row.project && (run.profile ?? "") === row.profile) {
+          sum += run.done;
+        }
+      }
+    }
+    return sum;
+  };
+  job.runs.forEach((row, index) => {
+    const key = String(index);
+    const before = seen.get(key) ?? 0;
+    const kind = jobRunKind(row.state);
+    if (kind === "pending") {
+      if (row.scenarios === undefined) {
+        unresolved += 1;
+      } else {
+        total += row.scenarios;
+      }
+      return;
+    }
+    if (kind === "running") {
+      const scope = `${row.project}\u0000${row.profile}`;
+      let best = before;
+      if (!liveTaken.has(scope)) {
+        liveTaken.add(scope);
+        best = Math.max(before, liveDone(row));
+      }
+      nextSeen.set(key, best);
+      if (row.scenarios === undefined) {
+        unresolved += 1;
+        return;
+      }
+      total += row.scenarios;
+      done += Math.min(best, row.scenarios);
+      return;
+    }
+    if (before > 0) {
+      nextSeen.set(key, before);
+    }
+    const rowDone = row.scenariosDone ?? before;
+    const rowTotal = kind === "passed" || kind === "failed" ? (row.scenarios ?? rowDone) : rowDone;
+    done += Math.min(rowDone, rowTotal);
+    total += rowTotal;
+  });
+  return { done: Math.min(done, total), total, unresolved, seen: nextSeen };
 }
 
 /** ジョブは (machine, jobID) で識別する。見出しの行に置く要素の鍵に使う。 */
@@ -536,3 +621,9 @@ export function liveElapsedSeconds(baseSeconds: number, receivedAtMs: number, no
   return baseSeconds + Math.max(0, (nowMs - receivedAtMs) / 1000);
 }
 
+/** ジョブ全体の進み(%)= scenario の n/m。本数が未確定の run が残る(`+`)か分母が 0 なら null(仮の分母で出すと後で下がる)。
+ * 切り捨て = 全部終わるまで 100 にしない */
+export function jobScenarioPercent(counts: { done: number; total: number; unresolved: number }): number | null {
+  if (counts.unresolved > 0 || counts.total <= 0) return null;
+  return Math.floor((Math.min(counts.done, counts.total) * 100) / counts.total);
+}

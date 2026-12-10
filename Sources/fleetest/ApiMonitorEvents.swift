@@ -166,6 +166,9 @@ struct ApiMonitorJobRun: Codable, Equatable {
     let state: String
     /// 担当マシン名(手元は "local")。中継する RemoteMonitorFanout がその機械名へ書き換える
     var machines: [String]
+    /// 台帳の `JobRunEntry.scenarios` / `scenariosDone` をそのまま運ぶ(ProtocolVersion 85。nil = 未確定・不明でキーを出さない)
+    var scenarios: Int?
+    var scenariosDone: Int?
 }
 
 /// monitorRuns イベント: フリート横断の run 進捗(DS-18.2)。**手元でも出す**

@@ -33,6 +33,8 @@ import {
   jobCounts,
   jobsMayBeRunning,
   jobRunKind,
+  jobScenarioCounts,
+  jobScenarioPercent,
   jobKey,
   machinesWithoutRuns,
   liveElapsedSeconds,
@@ -1015,7 +1017,7 @@ window.addEventListener('resize', () => closeServicesMenu());
 document.addEventListener('contextmenu', () => closeServicesMenu());
 
 // ---- ジョブ(run の上の1階層。ProtocolVersion 76)----------------------------------------------
-// run ボードの見出しの行(タコメーターの右)に、ジョブごとの数(run進捗 N/M・❌n・実行中・待機中)と経過だけを出す。
+// run ボードの見出しの行(タコメーターの右)に、ジョブごとの数(scenario n/m・run N/M・全体の %・❌n・実行中・待機中)と経過だけを出す。
 // 各 run の中身は数のホバーで一覧する。run の行はマシンの行の中のまま。ジョブ単位の残り時間は出さない(見積もりの材料が無い。DR-4)。
 // ジョブの鍵(jobKey)→ 見出しの行に置いた要素
 const jobRows = new Map();
@@ -1041,7 +1043,7 @@ function ensureJobRow(key) {
   const elapsedEl = document.createElement('span');
   elapsedEl.className = 'run-board-job-elapsed';
   headEl.append(titleEl, leadEl, elapsedEl);
-  const row = { key, headEl, titleEl, leadEl, elapsedEl, sig: '', job: null };
+  const row = { key, headEl, titleEl, leadEl, elapsedEl, sig: '', job: null, slotWidths: new Map() };
   jobRows.set(key, row);
   return row;
 }
@@ -1057,25 +1059,63 @@ function jobCountSpan(className, text) {
   return el;
 }
 
-function updateJobRow(row, job, showTitle) {
+/** 見出しの数の欄の幅を、そのジョブで出た最大の幅より縮めない(数の桁・「+」の有無が変わっても右の欄が動かない)。
+ * probes = まだ出ていないが出うる文言(先に幅を取っておく)。幅は描画済みのときだけ測れる(隠れたペインでは 0 = 何もしない) */
+function holdSlotWidth(row, slot, el, probes = []) {
+  let width = el.getBoundingClientRect().width;
+  for (const text of probes) {
+    const probe = jobCountSpan(el.className, text);
+    probe.style.position = 'absolute';
+    probe.style.visibility = 'hidden';
+    row.leadEl.append(probe);
+    width = Math.max(width, probe.getBoundingClientRect().width);
+    probe.remove();
+  }
+  const held = Math.max(width, row.slotWidths.get(slot) ?? 0);
+  if (held > 0) {
+    row.slotWidths.set(slot, held);
+    el.style.minWidth = `${Math.ceil(held)}px`;
+  }
+}
+
+function updateJobRow(row, job, showTitle, scenarios) {
   row.job = job;
   // **要素は中身が変わったときだけ作り直す**(周期描画でマウスを載せた数のツールチップが点滅しない)。
   // 鍵 = 表示に効く欄の全部(経過は秒読みで別に書く)
-  const sig = JSON.stringify([job.title, job.runs, showTitle]);
+  const sig = JSON.stringify([job.title, job.runs, showTitle, scenarios.done, scenarios.total, scenarios.unresolved]);
   if (row.sig !== sig) {
     row.sig = sig;
     row.titleEl.textContent = showTitle ? `${job.title}:` : '';
     row.titleEl.style.display = showTitle ? '' : 'none';
     const counts = jobCounts(job);
     row.leadEl.textContent = '';
+    // scenario n/m(run N/M の左)。本数が未確定の run があれば分母は「+」付き。分母 0 で未確定だけなら「—+」
+    const unresolved = scenarios.unresolved;
+    const scenarioKey = scenarios.total === 0 && unresolved > 0 ? 'runBoard.jobScenariosNoTotal'
+      : unresolved > 0 ? 'runBoard.jobScenariosUnresolved' : 'runBoard.jobScenarios';
+    const scenariosEl = jobCountSpan('run-board-job-count run-board-job-count-scenarios', t(scenarioKey, {
+      done: String(scenarios.done), total: String(scenarios.total),
+    }));
+    setHoverTip(scenariosEl, unresolved > 0
+      ? t('runBoard.jobScenariosUnresolvedTip', { count: String(unresolved) })
+      : t('runBoard.jobScenariosTip'));
+    row.leadEl.append(scenariosEl);
     const doneEl = jobCountSpan('run-board-job-count run-board-job-count-done', t('runBoard.jobDone', {
       done: String(counts.finished), total: String(counts.total),
     }));
-    // 「run進捗 N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
+    // 「run N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
     setHoverTip(doneEl, jobRunsTip(job, null, 'runBoard.jobAllTip', 'state', counts.finished));
     row.leadEl.append(doneEl);
+    // 全体の % は scenario n/m から(run N/M の右。ユーザー決定)。本数が未確定の間は「—%」
+    const percent = jobScenarioPercent(scenarios);
+    const percentEl = jobCountSpan('run-board-job-count run-board-job-count-percent', percent === null
+      ? t('runBoard.jobPercentUnknown') : t('runBoard.jobPercent', { percent: String(percent) }));
+    setHoverTip(percentEl, t(percent !== null ? 'runBoard.jobPercentTip'
+      : unresolved > 0 ? 'runBoard.jobPercentUnknownTip' : 'runBoard.jobPercentNoScenariosTip'));
+    row.leadEl.append(percentEl);
+    let failedEl = null;
     if (counts.failed > 0) {
-      const failedEl = jobCountSpan('run-board-counts-failed', `❌${counts.failed}`);
+      failedEl = jobCountSpan('run-board-counts-failed', `❌${counts.failed}`);
       setHoverTip(failedEl, t('runBoard.jobFailedTip'));
       row.leadEl.append(failedEl);
     }
@@ -1085,6 +1125,18 @@ function updateJobRow(row, job, showTitle) {
     const pendingEl = jobCountSpan('run-board-job-count run-board-job-count-pending', t('runBoard.jobPending', { count: String(counts.pending) }));
     setHoverTip(pendingEl, jobRunsTip(job, ['pending'], 'runBoard.jobPendingTip', 'none'));
     row.leadEl.append(runningEl, pendingEl);
+    // 分子は分母と同じ桁まで・分母の「+」は消えうるので、その形の幅も先に取っておく
+    const total = String(scenarios.total);
+    holdSlotWidth(row, 'scenarios', scenariosEl, [
+      t('runBoard.jobScenariosUnresolved', { done: total, total }),
+      t('runBoard.jobScenarios', { done: total, total }),
+    ]);
+    holdSlotWidth(row, 'done', doneEl, [t('runBoard.jobDone', { done: String(counts.total), total: String(counts.total) })]);
+    holdSlotWidth(row, 'percent', percentEl, [t('runBoard.jobPercent', { percent: '100' })]);
+    // ❌n は出るまで欄が無い(出た1回は右がずれる)。出た後は桁が増えても縮めない
+    if (failedEl) holdSlotWidth(row, 'failed', failedEl, [`❌${counts.total}`]);
+    holdSlotWidth(row, 'running', runningEl);
+    holdSlotWidth(row, 'pending', pendingEl);
   }
   renderJobTime(row);
 }
@@ -1184,8 +1236,11 @@ function render() {
     const key = jobKey(job);
     seenJobs.add(key);
     const jobRow = ensureJobRow(key);
-    updateJobRow(jobRow, job, jobs.length > 1);
+    const scenarios = jobScenarioCounts(job, runsByMachine, jobRow.scenarioSeen);
+    jobRow.scenarioSeen = scenarios.seen;
+    // 先に文書へ入れる(holdSlotWidth は文書の外では幅 0 しか測れない = 最初の描画で幅を取れない)。既にある要素なら移動だけ
     runBoardHeaderJobs.appendChild(jobRow.headEl);
+    updateJobRow(jobRow, job, jobs.length > 1, scenarios);
   }
   for (const [key, jobRow] of jobRows) {
     if (!seenJobs.has(key)) {

@@ -78,6 +78,7 @@ enum ApiRunMachineFanout {
             announceBeforePrelock: {
                 // total は対象外を除いた本数(単機の ApiRunCommand と同じ: スキップは runStarted に数えない)
                 writeLine(encode(ApiRunStartedEvent(total: totalScenarios.value)))
+                JobMembership.noteScenarioTotal(totalScenarios.value)
             },
             build: { parentInterrupt -> (built: (Active, DynamicPlan?), plan: MachineFanoutFrontHalf.Plan)? in
                 // 割り当てを決めるにはシナリオ一覧が要る(DeviceMachineRunner.run と同じ理由。ここで1回だけ
@@ -170,6 +171,8 @@ enum ApiRunMachineFanout {
                 // throw 済みなので、ここへは来ない
                 guard !active.isEmpty else {
                     writeLine(encode(ApiRunStartedEvent(total: 0)))
+                    JobMembership.noteScenarioTotal(0)
+                    JobMembership.noteScenariosDone(0)
                     writeLine(encode(ApiRunFinishedEvent(
                         passed: 0, failed: 0, skipped: 0,
                         testSeconds: nil, scenarioTotalSeconds: nil,
@@ -362,6 +365,7 @@ enum ApiRunMachineFanout {
         }
         // finished の前(単機の api run と同じ。拡張は finished で通知を出す)
         healCollection.finish(project: project) { logStderr($0) }
+        JobMembership.noteScenariosDone(totalPassed + totalFailed + totalSkipped)
         writeLine(encode(ApiRunFinishedEvent(
             passed: totalPassed, failed: totalFailed, skipped: totalSkipped,
             testSeconds: testSeconds, scenarioTotalSeconds: nil,

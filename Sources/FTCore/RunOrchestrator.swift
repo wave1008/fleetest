@@ -728,6 +728,8 @@ public final class RunOrchestrator: Sendable {
         }
 
         continuation.yield(.runStarted(total: total, workerLabels: workers.map(\.label)))
+        // ジョブの行へ全体の本数(claim したプロセスだけが書く。pulled の total は「配られた本数」で全体ではないので書かない)
+        if !isPulled { JobMembership.noteScenarioTotal(total) }
 
         // run-lease/recording-lease ハートビート: mtime を stalenessSeconds(15s)以内に保つため
         // 5s 毎に再書き込み。録画は videoRecording?.start(_:) が成功した時だけ recordingLeases に
@@ -969,6 +971,7 @@ public final class RunOrchestrator: Sendable {
                                  interrupted: interrupted,
                                  abortReason: abortReason,
                                  startCancelled: startCancelReason)
+        if !isPulled { JobMembership.noteScenariosDone(summary.passed + summary.failed + summary.skipped) }
         continuation.yield(.runFinished(passed: summary.passed, failed: summary.failed,
                                         skipped: summary.skipped))
         continuation.finish()

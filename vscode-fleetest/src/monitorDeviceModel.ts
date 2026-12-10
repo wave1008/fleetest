@@ -179,6 +179,10 @@ export interface MonitorJobRun {
   readonly profile: string;
   readonly state: string;
   readonly machines: readonly string[];
+  /** その run の予定のシナリオ本数。無い = 未確定(ProtocolVersion 85)。 */
+  readonly scenarios?: number;
+  /** 終端の行だけ。終えた本数。無い = 不明(ProtocolVersion 85)。 */
+  readonly scenariosDone?: number;
 }
 
 /** 機械の次の run の準備中の段階(ProtocolVersion 79。FTCore の ApiMonitorJobPreparing と対)。
@@ -544,7 +548,18 @@ function isMonitorBridgeLogRotationCandidate(value: unknown): value is MonitorBr
 }
 
 function isMonitorJobRun(value: unknown): value is MonitorJobRun {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.scenarios === null) {
+    value.scenarios = undefined;
+  }
+  if (value.scenariosDone === null) {
+    value.scenariosDone = undefined;
+  }
   return (
+    (value.scenarios === undefined || typeof value.scenarios === "number") &&
+    (value.scenariosDone === undefined || typeof value.scenariosDone === "number") &&
     isRecord(value) &&
     typeof value.project === "string" &&
     typeof value.profile === "string" &&

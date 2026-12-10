@@ -35,6 +35,19 @@ final class JobProgressLedgerTests: XCTestCase {
         XCTAssertEqual(runs[0].machines, [])
     }
 
+    /// 複数対象の親は子を起こすたびに同じ pid で running にする。同じ鍵で後に宣言された行(regress.py の証人)を2台目の子で奪わない
+    func testRunningPrefersRowAlreadyRunningUnderSamePidOverPending() {
+        var runs = [pending("A", "p"), pending("A", "p")]
+        JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .running, machine: "local", pid: 100)
+        JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .running, machine: "M1", pid: 100)
+        XCTAssertEqual(runs.map(\.state), [.running, .pending])
+        XCTAssertEqual(runs[0].machines, ["local", "M1"])
+        // 別の pid(別の run)は従来どおり pending の行を取る
+        JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .running, machine: "M2", pid: 200)
+        XCTAssertEqual(runs.map(\.state), [.running, .running])
+        XCTAssertEqual(runs[1].pid, 200)
+    }
+
     func testRunningFallsBackToRunningRowAndDedupesMachines() {
         var runs = [JobRunEntry(project: "A", profile: "p", state: .running, machines: ["local"])]
         JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .running, machine: "M1")
@@ -50,6 +63,44 @@ final class JobProgressLedgerTests: XCTestCase {
         JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .failed)
         XCTAssertEqual(runs.map(\.state), [.passed, .pending, .failed, .pending])
         XCTAssertNil(runs[2].pid)
+    }
+
+    func testNoteScenariosPrefersPidMatchedRunningRowThenFirstNonTerminal() {
+        var runs = [JobRunEntry(project: "A", profile: "p", state: .passed),
+                    JobRunEntry(project: "A", profile: "p", state: .running, pid: 1),
+                    JobRunEntry(project: "A", profile: "p", state: .running, pid: 2),
+                    JobRunEntry(project: "B", profile: "p", state: .running, pid: 2)]
+        JobRunMarking.noteScenarios(runs: &runs, project: "A", profile: "p", total: 9, pid: 2)
+        XCTAssertEqual(runs.map(\.scenarios), [nil, nil, 9, nil])
+        JobRunMarking.noteScenarios(runs: &runs, project: "A", profile: "p", total: 4, pid: nil)
+        XCTAssertEqual(runs.map(\.scenarios), [nil, 4, 9, nil], "pid が無ければ終端でない最初の行")
+        JobRunMarking.noteScenarios(runs: &runs, project: "Z", profile: "p", total: 1, pid: nil)
+        XCTAssertEqual(runs.count, 4, "該当が無ければ行を足さない")
+    }
+
+    func testTerminalMarkWritesScenariosDoneOnlyWhenTerminal() {
+        var runs = [JobRunEntry(project: "A", profile: "p", state: .running, pid: 1)]
+        JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .running, scenariosDone: 3)
+        XCTAssertNil(runs[0].scenariosDone)
+        JobRunMarking.mark(runs: &runs, project: "A", profile: "p", state: .passed, scenariosDone: 3)
+        XCTAssertEqual(runs[0].scenariosDone, 3)
+    }
+
+    func testNoteScenariosDoneAfterTerminalWritesLastTerminalRow() {
+        var runs = [JobRunEntry(project: "A", profile: "p", state: .passed),
+                    JobRunEntry(project: "A", profile: "p", state: .failed),
+                    JobRunEntry(project: "A", profile: "p", state: .pending)]
+        JobRunMarking.noteScenariosDone(runs: &runs, project: "A", profile: "p", done: 6)
+        XCTAssertEqual(runs.map(\.scenariosDone), [nil, 6, nil])
+    }
+
+    func testScenarioCountsAreOmittedFromJSONWhenNil() throws {
+        let data = try JSONEncoder().encode(JobRunEntry(project: "A", profile: "p", state: .pending))
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("scenarios"))
+        let withCounts = try JSONEncoder().encode(JobRunEntry(project: "A", profile: "p", state: .passed,
+                                                              scenarios: 4, scenariosDone: 4))
+        XCTAssertTrue(String(decoding: withCounts, as: UTF8.self).contains("\"scenariosDone\":4"))
     }
 
     func testUnknownRunIsAppendedAtTheEnd() {

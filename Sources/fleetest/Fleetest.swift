@@ -1128,6 +1128,8 @@ struct RunScenarios: AsyncParsableCommand {
         let interrupted: Bool
         // 並列経路だけが持つ離脱・振り直しの記録(逐次経路は離脱しない = nil)
         let parallelSummary: RunSummary?
+        // プロファイル無しの経路のジョブの行(runParallel は RunOrchestrator も書くが同じ値)。逐次経路は orchestrator を通らない
+        JobMembership.noteScenarioTotal(items.count)
         do {
             // Android の宛先は供給の前に1回決める(serial 省略で複数台なら断る = 生の adb エラーにしない)
             let androidSerial = items.contains(where: { ($0.info.platform ?? resolvedPlatform) == "android" })
@@ -1140,6 +1142,8 @@ struct RunScenarios: AsyncParsableCommand {
                                                       homeOnStart: noProfileSettings.homeOnStart,
                                                       recorder: recorder, interruptState: interruptState)
                 parallelSummary = nil
+                // 中断したら何本終えたかが分からない(逐次経路は終えた本数を返さない)ので書かない = 行は「不明」
+                if !interrupted { JobMembership.noteScenariosDone(items.count) }
             } else {
                 (failedCount, skippedCount, interrupted, parallelSummary) = await runParallel(items, project: testProject,
                                                 iosPorts: iosPorts, androidSerial: androidSerial,

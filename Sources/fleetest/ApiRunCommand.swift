@@ -901,6 +901,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             localRepoRoot: prepared.localRoot,
             mode: .apiRun, hostLabel: dispatch.rawTarget, toolRev: common.toolRev)
         dispatcher.waitLock = waitLock
+        dispatcher.runLineObserver = RunLineCounts.observer
         let exitCode = try await dispatcher.dispatchApi(
             project: prepared.project, profile: profile, scenarios: scenarios,
             deviceNames: prepared.devices, deviceMachine: prepared.deviceMachine,

@@ -56,6 +56,16 @@ struct MultiTargetJobTracker: Sendable {
         JobProgressLedger.mark(jobID: jobID, project: project, profile: profile, state: state, directory: directory)
     }
 
+    /// 対象のシナリオの全体の本数(全マシン合計)。行はまだ pending / running のうちに書く
+    func noteTotal(project: String, profile: String, total: Int) {
+        JobProgressLedger.noteScenarios(jobID: jobID, project: project, profile: profile, total: total, directory: directory)
+    }
+
+    /// 終端にした対象の終えた本数(記録から数えた値)。終端にした後に足す
+    func noteDone(project: String, profile: String, done: Int) {
+        JobProgressLedger.noteScenariosDone(jobID: jobID, project: project, profile: profile, done: done, directory: directory)
+    }
+
     /// 出口の安全網。自分のジョブなら消す(終端でない行も一緒に消える)。外側のジョブを借りているときは、
     /// running にしたまま閉じていない自分の対象の行だけを canceled にする(他の行 = 外側の予定には触らない)
     func closeOut() {

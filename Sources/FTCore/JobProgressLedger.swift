@@ -25,13 +25,21 @@ public struct JobRunEntry: Codable, Equatable, Sendable {
     public var machines: [String]
     /// 単発の run が自分を running にしたときの pid(読み手が死を見て canceled と読むため)。それ以外は nil
     public var pid: Int32?
+    /// その run が回す予定のシナリオ単位の本数(複数マシンへ分ける run は全マシン合計)。run が一覧を確定するまで nil
+    /// (欠けていること自体が「未確定」の意味を持つ省略可の欄 = DR-75)。拡張の `JobRunEntry` と同名
+    public var scenarios: Int?
+    /// 終端にしたときの、終えたシナリオの本数(passed + failed + skipped)。分からなければ nil
+    public var scenariosDone: Int?
 
-    public init(project: String, profile: String, state: JobRunState, machines: [String] = [], pid: Int32? = nil) {
+    public init(project: String, profile: String, state: JobRunState, machines: [String] = [], pid: Int32? = nil,
+                scenarios: Int? = nil, scenariosDone: Int? = nil) {
         self.project = project
         self.profile = profile
         self.state = state
         self.machines = machines
         self.pid = pid
+        self.scenarios = scenarios
+        self.scenariosDone = scenariosDone
     }
 }
 
@@ -77,32 +85,60 @@ public struct JobProgressRecord: Codable, Equatable, Sendable {
 
 /// 行の印付けの規則(純粋関数)
 public enum JobRunMarking {
-    /// 同じ project:profile の行を更新する。running にするときは pending の行を優先(無ければ走っている行 = 別マシンが加わる)、
+    /// 同じ project:profile の行を更新する。running にするときは同じ pid の running の行 → pending の行 → 走っている行(別マシンが加わる)の順、
     /// それ以外は終端でない最初の行。該当が無ければ末尾に足す(宣言していない run も事実として載せる)。
     /// machines は重複なく追加。pid は終端で外す
     public static func mark(
         runs: inout [JobRunEntry], project: String, profile: String, state: JobRunState,
-        machine: String? = nil, pid: Int32? = nil
+        machine: String? = nil, pid: Int32? = nil, scenarios: Int? = nil, scenariosDone: Int? = nil
     ) {
         let same = runs.indices.filter { runs[$0].project == project && runs[$0].profile == profile }
         let index: Int?
         if state == .running {
-            index = same.first { runs[$0].state == .pending } ?? same.first { runs[$0].state == .running }
+            // 同じ pid がもう running にした行を先に(複数対象の親は子を起こすたびに同じ pid で呼ぶ。pending を先にすると、
+            // regress.py が同じ鍵で後に宣言した証人の行を2台目の子で奪う)
+            index = same.first { pid != nil && runs[$0].state == .running && runs[$0].pid == pid }
+                ?? same.first { runs[$0].state == .pending } ?? same.first { runs[$0].state == .running }
         } else {
             index = same.first { !runs[$0].state.isTerminal }
         }
         guard let index else {
             runs.append(JobRunEntry(project: project, profile: profile, state: state,
-                                    machines: machine.map { [$0] } ?? [], pid: state.isTerminal ? nil : pid))
+                                    machines: machine.map { [$0] } ?? [], pid: state.isTerminal ? nil : pid,
+                                    scenarios: scenarios, scenariosDone: state.isTerminal ? scenariosDone : nil))
             return
         }
         runs[index].state = state
+        if let scenarios { runs[index].scenarios = scenarios }
+        if state.isTerminal, let scenariosDone { runs[index].scenariosDone = scenariosDone }
         if let machine, !runs[index].machines.contains(machine) { runs[index].machines.append(machine) }
         if state.isTerminal {
             runs[index].pid = nil
         } else if let pid {
             runs[index].pid = pid
         }
+    }
+}
+
+extension JobRunMarking {
+    /// `scenarios` だけを書く。pid の一致する running の行 → 終端でない最初の行の順。該当が無ければ何もしない
+    public static func noteScenarios(runs: inout [JobRunEntry], project: String, profile: String, total: Int, pid: Int32?) {
+        let same = runs.indices.filter { runs[$0].project == project && runs[$0].profile == profile }
+        let index = same.first { runs[$0].state == .running && pid != nil && runs[$0].pid == pid }
+            ?? same.first { !runs[$0].state.isTerminal }
+        guard let index else { return }
+        runs[index].scenarios = total
+    }
+}
+
+extension JobRunMarking {
+    /// 終端にした行の `scenariosDone` を後から書く(複数対象の親が、行を終端にした後に記録から数えた本数を足す)。
+    /// 同じ project/profile の終端の行のうち最後のもの。該当が無ければ何もしない
+    public static func noteScenariosDone(runs: inout [JobRunEntry], project: String, profile: String, done: Int) {
+        guard let index = runs.indices.last(where: {
+            runs[$0].project == project && runs[$0].profile == profile && runs[$0].state.isTerminal
+        }) else { return }
+        runs[index].scenariosDone = done
     }
 }
 
@@ -167,16 +203,36 @@ public enum JobProgressLedger {
     /// 行の印付け(`JobRunMarking.mark`)を flock の下で1回行う
     public static func mark(
         jobID: String, project: String, profile: String, state: JobRunState,
-        machine: String? = nil, pid: Int32? = nil, directory: URL = directory()
+        machine: String? = nil, pid: Int32? = nil, scenarios: Int? = nil, scenariosDone: Int? = nil,
+        directory: URL = directory()
     ) {
         update(jobID: jobID, directory: directory) { record in
             JobRunMarking.mark(runs: &record.runs, project: project, profile: profile, state: state,
-                               machine: machine, pid: pid)
+                               machine: machine, pid: pid, scenarios: scenarios, scenariosDone: scenariosDone)
             // 終端になる対象の準備中の段階は残さない(ディスパッチの子が途中で死ぬと自分では消せない)。
             // 次の対象が同じ機械へ置いた段階は project/profile が違うので消さない
             if state.isTerminal {
                 record.preparing = record.preparing.filter { !($0.value.project == project && $0.value.profile == profile) }
             }
+        }
+    }
+
+    /// 走っている行のシナリオの本数だけを書く(state は変えない)。行の選び方は running の `mark` と同じ
+    /// (pid を渡せばその pid の running の行を優先。無ければ終端でない最初の行。該当が無ければ何もしない)
+    public static func noteScenarios(
+        jobID: String, project: String, profile: String, total: Int, pid: Int32? = nil, directory: URL = directory()
+    ) {
+        update(jobID: jobID, directory: directory) { record in
+            JobRunMarking.noteScenarios(runs: &record.runs, project: project, profile: profile, total: total, pid: pid)
+        }
+    }
+
+    /// 終端にした行の終えた本数を後から書く(`JobRunMarking.noteScenariosDone`)
+    public static func noteScenariosDone(
+        jobID: String, project: String, profile: String, done: Int, directory: URL = directory()
+    ) {
+        update(jobID: jobID, directory: directory) { record in
+            JobRunMarking.noteScenariosDone(runs: &record.runs, project: project, profile: profile, done: done)
         }
     }
 

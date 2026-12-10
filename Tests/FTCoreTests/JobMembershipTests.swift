@@ -119,4 +119,42 @@ final class JobMembershipTests: XCTestCase {
         JobMembership.finish(exitCode: 0)
         XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.count, 0)
     }
+
+    /// 本数の記帳: claim の行(pid 一致の running)だけに書く。同じ project/profile の他の行・claim していないときは触らない
+    func testNoteScenarioTotalWritesOnlyTheClaimedRow() {
+        let dir = tempDir()
+        let id = JobProgressLedger.begin(
+            title: "t", ownerPid: ProcessInfo.processInfo.processIdentifier,
+            runs: [JobRunEntry(project: "A", profile: "p", state: .running, pid: 7),
+                   JobRunEntry(project: "A", profile: "p", state: .pending)], issuer: nil, directory: dir).jobID
+        JobMembership.noteScenarioTotal(5, pid: 4242)   // claim していない = 何もしない
+        XCTAssertEqual(read(dir).map(\.scenarios), [nil, nil])
+        JobMembership.claim(project: "A", profile: "p", jobID: id, alreadyMarked: false, pid: 4242,
+                            directory: dir, setMarked: {})
+        // claim は pending の行を running にする(pid 7 の行は別の run のもの)
+        JobMembership.noteScenarioTotal(5, pid: 4242)
+        XCTAssertEqual(read(dir).map(\.scenarios), [nil, 5])
+        JobMembership.finish(exitCode: 0)
+    }
+
+    func testFinishWritesScenariosDoneWithTerminalStateAndForgetsIt() {
+        let dir = tempDir()
+        let id = makeJob(dir)
+        JobMembership.claim(project: "A", profile: "p", jobID: id, alreadyMarked: false, pid: 4242,
+                            directory: dir, setMarked: {})
+        JobMembership.noteScenarioTotal(3, pid: 4242)
+        JobMembership.noteScenariosDone(2)
+        JobMembership.finish(exitCode: 1)
+        let row = read(dir)[0]
+        XCTAssertEqual(row.state, .failed)
+        XCTAssertEqual(row.scenarios, 3)
+        XCTAssertEqual(row.scenariosDone, 2)
+        // 次の claim へ持ち越さない
+        let dir2 = tempDir()
+        let id2 = makeJob(dir2)
+        JobMembership.claim(project: "A", profile: "p", jobID: id2, alreadyMarked: false, pid: 4243,
+                            directory: dir2, setMarked: {})
+        JobMembership.finish(exitCode: 0)
+        XCTAssertNil(read(dir2)[0].scenariosDone)
+    }
 }

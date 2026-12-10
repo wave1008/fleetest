@@ -78,6 +78,9 @@ struct RemoteRunDispatcher {
     /// `--wait-lock <秒>`: 取得できない間、解放をポーリングして待つ(forceLock と併用不可 ——
     /// FTRemote.RemoteDispatchFlagPolicy.waitLockConflictsWithForceLock が入口で弾く)
     var waitLock: Int? = nil
+    /// 向こうの NDJSON の各行(書き換え前)を見る口。`api run --runner`(単発のリモート)が runStarted / runFinished の本数を
+    /// ジョブの行へ写すためだけに使う。機械分担の子の経路には付けない(子の本数は全体ではない)
+    var runLineObserver: (@Sendable (String) -> Void)? = nil
     /// `--runner` の生値(登録簿名 or 生 ssh 宛先)。RemoteHostFactsStore の鍵として使う
     /// (FleetSplit の機械別見積りの供給源。RR-13)。nil のまま渡された
     /// 構築箇所(facts を書く必要のない経路)では facts の保存をスキップする
@@ -1800,7 +1803,9 @@ struct RemoteRunDispatcher {
         let mode = self.mode
         // 向こうの run の開始行(`RemoteRelay.isRunStartLine`)を最初に中継した時点で onRunStarted(準備中の表示を外す)
         let runStarted = LockedValue(false)
+        let lineObserver = mode == .apiRun ? runLineObserver : nil
         @Sendable func relayLine(_ line: String) {
+            lineObserver?(line)
             if RemoteRelay.isRunStartLine(line),
                runStarted.withLock({ started -> Bool in defer { started = true }; return !started }) { onRunStarted() }
             // 親子の配りの行(WorkQueueProtocol)は書き換えず、そのまま stdout へ(api run の機械可読行でもある)

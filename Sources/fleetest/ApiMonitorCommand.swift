@@ -826,7 +826,8 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                         let orphaned = run.state == .running && run.pid.map { !isAlive($0) } == true
                         return ApiMonitorJobRun(project: run.project, profile: run.profile,
                                                 state: (orphaned ? JobRunState.canceled : run.state).rawValue,
-                                                machines: run.machines)
+                                                machines: run.machines,
+                                                scenarios: run.scenarios, scenariosDone: run.scenariosDone)
                     },
                     preparing: record.preparing.sorted { $0.key < $1.key }.map {
                         ApiMonitorJobPreparing(machine: $0.key, stage: $0.value.stage.rawValue,

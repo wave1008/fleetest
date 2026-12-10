@@ -1439,7 +1439,7 @@ const jobFixture = () => ({
   ],
 });
 
-test("ジョブ: 数(run進捗・失敗・実行中・待機中)と経過だけを見出しの行のタコメーターの右に出し、マシンの行の並びには何も出さない", (t) => {
+test("ジョブ: 数(scenario・run・%・失敗・実行中・待機中)と経過だけを見出しの行のタコメーターの右に出し、マシンの行の並びには何も出さない", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   post(window, monitorRunsMessage({ jobs: [jobFixture()] }));
@@ -1451,7 +1451,7 @@ test("ジョブ: 数(run進捗・失敗・実行中・待機中)と経過だけ�
     "タコメーターの右");
   assert.equal(head.querySelector(".run-board-job-title").textContent, "", "ジョブが1つなら題名は出さない");
   const lead = head.querySelector(".run-board-job-lead").textContent;
-  assert.match(lead, /run進捗 4\/8/);
+  assert.match(lead, /run 4\/8/);
   assert.match(lead, /❌1/);
   assert.match(lead, /実行中 1/);
   assert.match(lead, /待機中 3/, "pending + 未知の state");
@@ -1473,11 +1473,11 @@ test("ジョブ: 「待機 N」にマウスを載せると、待機中の run �
   const done = jobFixture();
   done.runs = done.runs.map((run) => ({ ...run, state: "passed" }));
   post(window, monitorRunsMessage({ jobs: [done] }));
-  assert.match(jobHeadsOf(document)[0].querySelector(".run-board-job-lead").textContent, /run進捗 8\/8/, "見出しの数は残る");
+  assert.match(jobHeadsOf(document)[0].querySelector(".run-board-job-lead").textContent, /run 8\/8/, "見出しの数は残る");
   assert.equal(jobHeadsOf(document)[0].querySelector(".run-board-job-count-pending").getAttribute("data-hover-tip"), null);
 });
 
-test("ジョブ: 「run進捗」は終わっていない run も含めた全件を状態つき(実行中はマシン名も)で、「実行中」は走っている run をマシン名つきで、マウスを載せると出す", (t) => {
+test("ジョブ: 「run」は終わっていない run も含めた全件を状態つき(実行中はマシン名も)で、「実行中」は走っている run をマシン名つきで、マウスを載せると出す", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   post(window, monitorRunsMessage({ jobs: [jobFixture()] }));
@@ -1490,7 +1490,7 @@ test("ジョブ: 「run進捗」は終わっていない run も含めた全件�
   assert.equal(jobEl.querySelector(".run-board-job-count-running").getAttribute("data-hover-tip"),
     ["実行中の run(1 本)", "1. E2E-Flutter / android(M1Ultra)"].join("\n"));
 
-  // 全部待機でも「run進捗」は全件を出す(済 0)。実行中が無ければそちらのツールチップは外す
+  // 全部待機でも「run」は全件を出す(済 0)。実行中が無ければそちらのツールチップは外す
   const fresh = jobFixture();
   fresh.runs = fresh.runs.map((run) => ({ ...run, state: "pending", machines: [] }));
   post(window, monitorRunsMessage({ jobs: [fresh] }));
@@ -1500,7 +1500,7 @@ test("ジョブ: 「run進捗」は終わっていない run も含めた全件�
   assert.equal(after.querySelector(".run-board-job-count-running").getAttribute("data-hover-tip"), null);
 });
 
-test("ジョブ: 「run進捗」の一覧は実行中と待機が交互に宣言されていても、実行中を先に・待機を後に並べ、番号は並べた順に振る", (t) => {
+test("ジョブ: 「run」の一覧は実行中と待機が交互に宣言されていても、実行中を先に・待機を後に並べ、番号は並べた順に振る", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   const job = { ...jobFixture(), runs: [
@@ -1610,4 +1610,102 @@ test("run 行の ❄️/○/🫥 の件数バッジは、数が変わらない�
   assert.match(runRows(document)[0].querySelector(".run-board-counts").textContent, /8\/12/, "数が変われば描き直す");
   post(window, monitorRunsMessage({ runs: [{ ...monitorRunsMessage().runs[0], blankDevices: 0 }] }));
   assert.equal(runRows(document)[0].querySelector(".run-board-counts-state"), null, "0 になれば消える");
+});
+
+test("ジョブ: 「scenario n/m」を「run」の左に出し、本数が未確定の run が残る間は「+」とその本数のホバーを付ける", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const withCounts = {
+    jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 60, preparing: [],
+    runs: [
+      { project: "A", profile: "ios", state: "passed", machines: [], scenarios: 4, scenariosDone: 4 },
+      { project: "ec-mobile", profile: "ios-smoke", state: "running", machines: [], scenarios: 12 },
+      { project: "B", profile: "ios", state: "pending", machines: [] },
+    ],
+  };
+  const live = monitorRunsMessage({ jobs: [withCounts] });
+  live.runs = live.runs.map((run) => ({ ...run, jobID: "j1" }));
+  post(window, live);
+  const [jobEl] = jobHeadsOf(document);
+  const counts = [...jobEl.querySelectorAll(".run-board-job-count")];
+  assert.ok(counts[0].classList.contains("run-board-job-count-scenarios"), "run より左");
+  assert.ok(counts[1].classList.contains("run-board-job-count-done"));
+  assert.equal(counts[0].textContent, "scenario 11/16+", "済 4 + 実行中の生の 7 / 4 + 12。待機の1本は未確定");
+  assert.equal(counts[0].getAttribute("data-hover-tip"), "本数が未確定の run が 1 本あります(始まると分母に加わります)");
+  const percentOf = (el) => el.querySelector(".run-board-job-count-percent");
+  assert.ok(counts[2].classList.contains("run-board-job-count-percent"), "% は run の右");
+  assert.equal(percentOf(jobEl).textContent, "—%", "本数が未確定の間は出さない(仮の分母で出すと後で下がる)");
+
+  // 全部の本数が確定すると「+」が消える
+  withCounts.runs[2] = { ...withCounts.runs[2], scenarios: 5 };
+  post(window, { ...live, jobs: [withCounts] });
+  const [after] = jobHeadsOf(document);
+  assert.equal(after.querySelector(".run-board-job-count-scenarios").textContent, "scenario 11/21");
+  assert.equal(percentOf(after).textContent, "52%", "11/21 = 52.4% の切り捨て");
+});
+
+test("ジョブ: 見出しの数の欄は、数の桁や「+」が変わっても幅を縮めない(右の欄が動かない)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  // jsdom は幅を測らない(常に 0)ので、文字数 × 7px を返す測りに差し替える。ブラウザと同じく文書の外の要素は 0
+  window.Element.prototype.getBoundingClientRect = function () {
+    const width = this.isConnected ? (this.textContent || "").length * 7 : 0;
+    return { width, height: 10, top: 0, left: 0, right: width, bottom: 10, x: 0, y: 0 };
+  };
+  const job = {
+    jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 60, preparing: [],
+    runs: [
+      { project: "A", profile: "ios", state: "running", machines: [], scenarios: 23 },
+      { project: "A", profile: "android", state: "pending", machines: [] },
+    ],
+  };
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  const minWidth = () => parseInt(jobHeadsOf(document)[0].querySelector(".run-board-job-count-scenarios").style.minWidth, 10);
+  const first = minWidth();
+  assert.equal(first, "scenario 23/23+".length * 7, "最初から「分子が分母の桁・+ 付き」の幅を取る(表示は 0/23+)");
+  // 本数が揃って「+」が消えても縮めない
+  job.runs[1] = { ...job.runs[1], state: "running", scenarios: 23 };
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  assert.equal(jobHeadsOf(document)[0].querySelector(".run-board-job-count-scenarios").textContent, "scenario 0/46");
+  assert.equal(minWidth(), first, "「+」が消えても幅はそのまま");
+  // run の欄も分子が分母の桁まで取る
+  const doneWidth = parseInt(jobHeadsOf(document)[0].querySelector(".run-board-job-count-done").style.minWidth, 10);
+  assert.equal(doneWidth, "run 2/2".length * 7);
+  // % の欄は最初から 100% の幅を取る
+  const percentWidth = parseInt(jobHeadsOf(document)[0].querySelector(".run-board-job-count-percent").style.minWidth, 10);
+  assert.equal(percentWidth, "100%".length * 7);
+});
+
+test("ジョブ: 先取りの無い欄(実行中)も、数の桁が減ったときに出た最大の幅を保つ", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  window.Element.prototype.getBoundingClientRect = function () {
+    const width = this.isConnected ? (this.textContent || "").length * 7 : 0;
+    return { width, height: 10, top: 0, left: 0, right: width, bottom: 10, x: 0, y: 0 };
+  };
+  const runs = Array.from({ length: 10 }, (_, i) => ({ project: "A", profile: `p${i}`, state: "running", machines: [], scenarios: 1 }));
+  const job = { jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 60, preparing: [], runs };
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  const runningEl = () => jobHeadsOf(document)[0].querySelector(".run-board-job-count-running");
+  assert.equal(runningEl().textContent, "実行中 10");
+  const doneEl = () => jobHeadsOf(document)[0].querySelector(".run-board-job-count-done");
+  assert.equal(doneEl().textContent, "run 0/10");
+  assert.equal(parseInt(doneEl().style.minWidth, 10), "run 10/10".length * 7, "run の欄は最初から分子が分母の桁の幅");
+  job.runs = runs.map((run, i) => (i === 0 ? { ...run, state: "passed", scenariosDone: 1 } : run));
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  assert.equal(runningEl().textContent, "実行中 9");
+  assert.equal(parseInt(runningEl().style.minWidth, 10), "実行中 10".length * 7, "10 のときの幅を保つ");
+});
+
+test("ジョブ: 予定のシナリオが 0 本(未確定の run も無い)の % は「—%」で、ホバーは未確定の説明にしない", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const job = {
+    jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 60, preparing: [],
+    runs: [{ project: "A", profile: "ios", state: "canceled", machines: [], scenarios: 4, scenariosDone: 0 }],
+  };
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  const percentEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-percent");
+  assert.equal(percentEl.textContent, "—%");
+  assert.equal(percentEl.getAttribute("data-hover-tip"), "予定のシナリオがありません");
 });

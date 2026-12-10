@@ -953,6 +953,8 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
 .run-board-job-lead {
   /* 数どうしのあいだ(run 行の .run-board-lead と同じ 8px) */
   display: inline-flex;
+  /* 数字の幅を揃える(数が変わっても欄の幅が動かない。桁と「+」の増減は runBoard.js の holdSlotWidth) */
+  font-variant-numeric: tabular-nums;
   align-items: center;
   gap: 8px;
 }

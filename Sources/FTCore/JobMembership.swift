@@ -52,12 +52,26 @@ public enum JobMembership {
         JobProgressLedger.mark(jobID: jobID, project: project, profile: profile, state: .running,
                                pid: pid, directory: directory)
         setMarked()
+        scenariosDone.withLock { $0 = nil }
         interrupted.withLock { $0 = false }   // 印はこの claim の run のもの(受け持つ前の印を持ち越さない)
         current.withLock { $0 = claim }
         return claim
     }
 
     private static let interrupted = LockedValue(false)
+    private static let scenariosDone = LockedValue<Int?>(nil)
+
+    /// run がシナリオの全体の本数を確定した時点で呼ぶ(複数マシン分担は全マシン合計)。claim していなければ何もしない
+    public static func noteScenarioTotal(_ total: Int, pid: Int32 = ProcessInfo.processInfo.processIdentifier) {
+        guard let claim = current.withLock({ $0 }) else { return }
+        JobProgressLedger.noteScenarios(jobID: claim.jobID, project: claim.project, profile: claim.profile,
+                                        total: total, pid: pid, directory: claim.directory)
+    }
+
+    /// 終えた本数(passed + failed + skipped)を控える。`finish` が終端の state と一緒に書く
+    public static func noteScenariosDone(_ done: Int) {
+        scenariosDone.withLock { $0 = done }
+    }
 
     /// run が中断で終わったことを記録する(`RunRecorder.finish` の interrupted)。中断した run の終了コードは
     /// 失敗の有無で 0 / 1 になるので、終了コードだけでは成功・失敗に化ける
@@ -70,8 +84,9 @@ public enum JobMembership {
     public static func finish(exitCode: Int32) {
         guard let claim = current.withLock({ c -> Claim? in defer { c = nil }; return c }) else { return }
         let wasInterrupted = interrupted.withLock { value -> Bool in defer { value = false }; return value }
+        let done = scenariosDone.withLock { value -> Int? in defer { value = nil }; return value }
         JobProgressLedger.mark(jobID: claim.jobID, project: claim.project, profile: claim.profile,
                                state: wasInterrupted ? .canceled : state(forExitCode: exitCode),
-                               directory: claim.directory)
+                               scenariosDone: done, directory: claim.directory)
     }
 }

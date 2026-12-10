@@ -83,7 +83,7 @@ exit $rc
 ```
 
 - `job begin` prints only the job ID, on one line. Put it in the `FT_JOB_ID` environment variable and **export it**
-  (otherwise `run` does not see it, and the run board's "Run progress" and "waiting" counts never change). A job only affects what the run
+  (otherwise `run` does not see it, and the run board's "run" and "waiting" counts never change). A job only affects what the run
   board shows; written as in the example (`&& export`, `|| true` in the trap), a failing `begin` or `end` never changes your test result,
   even under `set -e` (which a Jenkins `sh` step uses by default)
 - `trap 'exit 130' INT TERM` makes Ctrl-C, or an aborted CI job, end the whole script after stopping the current run
@@ -91,7 +91,7 @@ exit $rc
   Jenkins interprets `$$` and `$(…)` itself
 - Each `run` takes the planned run whose project and profile names both match a `--run` exactly, and moves it from waiting to running,
   then to passed (exit code 0) or failed (anything else). A run stopped by Ctrl-C, an aborted CI job or a kill becomes canceled.
-  A run without `--profile`, or with a combination you did not declare, is added to the plan (the M in "Run progress N/M" grows) and the
+  A run without `--profile`, or with a combination you did not declare, is added to the plan (the M in "run N/M" grows) and the
   declared one stays waiting. `--dry-run` does not move anything. Runs sent to another machine with `--runner`, and runs with several
   `--target`s, move the plan the same way
 - Pass to `--owner-pid` the PID of a process that stays alive until the job's last run has finished (normally the script's `$$`).

@@ -1034,7 +1034,10 @@ CLI 実行・他人の run・ランナー機で直に打たれた run は `inRun
 - **実績が1件も無い run は `etaSeconds` を省く**(欄ごと省く = 表示は「—」)。推測値を出さない。
   **一部のシナリオにだけ実績が無いときは、実績のある中央値の中央値で埋める**(FleetRunner の
   `unknownDurationMs` と同じ考え方 = 既にある手口を流用し、新しい定数を持ち込まない)
-- **分母(`total`)は run 開始時に確定した本数**で、再キューでも失敗でも動かさない
+- **分母(`total`)は run 開始時に確定した本数**で、再キューでも失敗でも動かさない。**例外は複数マシンへ動的に割り振る run の子**
+  (`ScenarioDispatch.pulled`): 親から1本受け取るたびに +1・対象外で返すと −1(`RunProgressState.growTotal` / `handedBack`)。
+  各マシンの最終の受け持ちは終わるまで決まらないので、マシンの行の `done/total` は「受け取った本数」のまま出し、
+  実行全体の本数はジョブの見出しの「scenario n/m」(DS-18.11)で見せる
 - **eta も記帳時点の値**(経過と同じ)。**拡張は残り時間を表示しない**(DR-238。割り振りが動的になり、見積もりが当たらない)。
   run の行は経過だけを進捗バーの左に出す(ユーザー決定。動画の切り出し中だけ、その進みを本数の右に添える)
 
@@ -1356,12 +1359,13 @@ RR-17(サービスの宣言)のサーバーを run ボードの2か所で出す:
 ```
 ~/.fleetest/jobs/<jobID>.json        ← 機械グローバル(runs/ の隣・同じ規律)
 { "jobID": "…", "title": "E2E", "issuer": "…", "ownerPid": 41200, "startedAt": "…",
-  "runs": [ { "project": "E2E-CMP", "profile": "android", "state": "running", "machines": [], "pid": 41233 } ] }
+  "runs": [ { "project": "E2E-CMP", "profile": "android", "state": "running", "machines": [], "pid": 41233,
+              "scenarios": 48 } ] }      // scenarios / scenariosDone は省略可(下の「シナリオの本数」)
 ```
 
 - **state**: `pending` / `running` / `passed` / `failed` / `canceled` / `skipped` の6語だけ。失敗に分類を付けない(DR-1)
-- **行の照合**(`JobRunMarking.mark`。純粋関数): 鍵は project:profile の完全一致。running にするときは pending の行を優先(無ければ running の行 =
-  別マシンが加わる)、終端にするときは終端でない最初の行。**該当行が無ければ末尾に足す**(宣言していない run も事実として載せる)
+- **行の照合**(`JobRunMarking.mark`。純粋関数): 鍵は project:profile の完全一致。running にするときは**同じ pid がもう running にした行**(複数対象の親は
+  子を起こすたびに同じ pid で呼ぶ = 同じ鍵で後に宣言された証人の行を2台目の子で取らない)→ pending の行 → running の行(別マシンが加わる)の順、終端にするときは終端でない最初の行。**該当行が無ければ末尾に足す**(宣言していない run も事実として載せる)
 - **生存判定は `ownerPid` + `startedAt`**(`RunProgressLedger` と同じ。mtime を見ない)。持ち主が死んだジョブは読み手が無視し、
   次にジョブを作る者(`job begin`・自前のジョブを作る複数対象の run = どちらも `JobProgressLedger.begin`)が掃く。
   **read-modify-write は `<jobID>.lock` の flock で直列化**(同じジョブの run が並行しうる)。ID はパスの部品なので英数字と `-` だけ通す
@@ -1407,12 +1411,32 @@ RR-17(サービスの宣言)のサーバーを run ボードの2か所で出す:
   中継(`RemoteMonitorFanout`)は `machines` の `"local"` をその機械名へ書き換える(子は自分を local と名乗る)。
   `runs[].jobID` も運ぶ(`RunProgressRecord.jobID`)が、いまの UI は読まない
 - **UI**: 見出しの行のタコメーターの右(境目に余白)に、ジョブごとの数と経過**だけ**を出す(ユーザー決定 2026-11-18。各 run の中身は数のホバーに任せ、
-  見出しの行の外に行を足さない)。数 = 「run進捗 N/M」(終端の4状態の合計)・❌n(failed だけ・0 なら出さない)・実行中・**待機中**(実行中の前だけ間を広げる)。
-  ジョブが2つ以上のときだけ数の前に題名を添える。**「run進捗」のホバーは `jobCounts` の total と同じ全件**(状態で絞らない = 分母の M と行数が
+  見出しの行の外に行を足さない)。数 = 「scenario n/m」(下の **シナリオ進捗**)・「run N/M」(終端の4状態の合計)・全体の %・❌n(failed だけ・0 なら出さない)・実行中・**待機中**(実行中の前だけ間を広げる)。
+  ジョブが2つ以上のときだけ数の前に題名を添える。**「run」のホバーは `jobCounts` の total と同じ全件**(状態で絞らない = 分母の M と行数が
   食い違わない。状態つき・実行中はマシン名も。並びは済 → 実行中 → 待機で同じ段は宣言順・番号は並べた順)、「実行中」「待機中」のホバーは該当の run(実行中はマシン名つき)。どのホバーも `JOB_TIP_MAX_RUN_LINES` 行を
   超えたら成功・スキップ・中止の run を前から省いて先頭に本数を出し(失敗と未了は残す = 未了は並びの後ろにあるので後ろで切ると消える)、それでも超える分は
   末尾を「…ほか N 本」に畳む。未知の state は待機として数える(`jobRunKind`)。
   **run の行はマシンの行に残す**(ジョブの下へ移さない = マシン単位の構成 DS-18.5 を崩さない)。**ジョブ単位の残り時間は出さない**(見積もりの材料が無い。DR-4)
+- **シナリオの本数**(ProtocolVersion 85): 行に `scenarios`(その run の予定のシナリオ単位の本数。**複数マシンへ分ける run は全マシン合計** =
+  親の計画の本数で、子の受け取った本数ではない)と `scenariosDone`(終端にしたときの終えた本数 = passed+failed+skipped)を持つ。どちらも**省略 = 未確定・不明**
+  (欄が無いこと自体が意味を持つ = DR-75)。書くのは行を受け持つプロセスだけ(`JobMembership.noteScenarioTotal` / `noteScenariosDone` →
+  `finish`・`MultiTargetJobTracker`)。待機中の run の本数は、その run がシナリオ一覧を確定するまで分からない(一覧はビルドした物から読む =
+  `job begin` の時点では作れない)。前回の実績で埋めない。**broadcast の複数マシン分担は書かない**(明示 platform のシナリオは合う platform の
+  レーンにだけ配られ、親はデバイスごとの platform を持たない =「本数 × 台数」は多すぎる)。`fleetest run --runner` / `--fleet` も書かない
+  (中継が人向けの文言だけ = 文言から数を読まない)
+- **シナリオ進捗**(決定: ユーザー 2026-12-10。表記は 2026-12-11 に `scenario` / `run` へ): 見出しの行の「run N/M」の左に「scenario n/m」(`runBoardModel.jobScenarioCounts`)。
+  m = 本数の分かっている行の合計(passed / failed は `scenarios`、canceled / skipped は `scenariosDone` = もう回らない分を分母に残さない)。
+  n = 終端の行の `scenariosDone` + 実行中の行の生きている run 記録(jobID・project・profile が一致する全マシンの `done`。同じ project:profile は1回だけ)。
+  **生の done は行ごとにこれまで見えた最大を使う**(拡張が行の番号を鍵に持つ)—— 子の記録は子が終わると消えるが、行を終端にするのは親が全部の子を
+  待って片付けた後なので、その間に合計が下がる。終端で `scenariosDone` が無い行もこの最大で埋める(分母は `scenarios` があればそれ)。
+  行ごとの n はその行の本数で抑える(`runFinished` の skipped は対象外を含むが `runStarted` の total は含まない経路がある)。
+  **本数が未確定の待機・実行中の行が残る間は `n/m+`**(ホバーに未確定の run の本数)。全行が確定すると `+` が消え、以後 m は動かない。
+  回帰でも本数を先に数えない(段2の一覧の解決で全対象が一度に確定する。DR-309)。
+  **見出しの数の欄は、そのジョブで出た最大の幅より縮めない**(決定: ユーザー 2026-12-11。`runBoard.js` の `holdSlotWidth`。
+  scenario は「分子が分母の桁・`+` 付き」、run は「分子が分母の桁」、% は「100%」の幅を最初から取る = 数と `+` が変わっても右の欄が動かない。❌n は出た後だけ縮めない = 出た1回は右がずれる。
+  測るのは行を文書へ入れた後 = 文書の外では幅 0)
+- **全体の %**(決定: ユーザー 2026-12-11): 「run N/M」の右に scenario n/m の切り捨ての % (`runBoardModel.jobScenarioPercent`。全部終わるまで 100 にしない)。
+  本数が未確定の run が残る間(`+`)と分母 0 は「—%」(仮の分母で出すと、run が始まるたびに % が下がる)
 - **ジョブが続いている間の見出しの行**(ユーザー決定 2026-11-18): **タコメーターを隠さない**(run 0 本でも。run と run のあいだに隠すと右の数が左右に動く。
   判定は表示の一覧 = `listJobs` が空でないか)、**「全て終了」を押させない**(DR-198。run と run のあいだはデバイスの lease が無く、CLI の使用中の門
   `deviceInUseRefusal` も素通りして次の run のデバイスを止める)。「全て終了」の判定は **`jobsMayBeRunning`** = 観測できている機械のジョブに加え、

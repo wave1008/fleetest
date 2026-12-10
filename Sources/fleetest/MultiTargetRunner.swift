@@ -350,6 +350,8 @@ enum MultiTargetRunner {
                     FleetRunner.log("==> no target has a scenario to run; nothing to run")
                     return nil
                 }
+                // ジョブの行へ対象ごとの全体の本数(配る一覧の本数。子の total は受け取った本数で全体ではない)
+                for unit in units { job?.noteTotal(project: unit.project.name, profile: unit.profile, total: unit.resolved.count) }
 
                 var leaseChecks: [MachineFanoutFrontHalf.LeaseCheck] = []
                 for unit in units {
@@ -597,6 +599,11 @@ enum MultiTargetRunner {
             // 渡したのに結果が無い分(子が受け取る前の中断など)。中断なら 130・それ以外は 1
             if missing > 0 {
                 if interrupted { interruptedWithWorkLeft = true } else { neverHandedFailure = true }
+            }
+            // ジョブの行の「終えた本数」= 配った本数 − 記録が1件も無い本数(子の passed/failed は親に届かないので記録から数える)
+            if assigned.contains(where: { !$0.2.isEmpty }) {
+                job?.noteDone(project: unit.project.name, profile: unit.profile,
+                              done: max(0, assigned.reduce(0) { $0 + $1.2.count } - missing))
             }
         }
         if let junit, let junitTempDir {

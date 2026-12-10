@@ -268,6 +268,13 @@ enum DeviceMachineRunner {
             }) else { return 0 }
         defer { held.close() }
         let (active, dynamicPlan) = built
+        // ジョブの行へ全体の本数(子の total は「受け取った本数」で全体ではないので親の計画から)。
+        // 動的は配る一覧の本数・静的は機械ごとの割り当ての合計。**broadcast は書かない** —— 明示 platform のシナリオは
+        // その platform のレーンにだけ配られ(BroadcastPlan.make)、親はデバイスごとの platform を持たないので
+        // 「本数 × 台数」は多すぎる。行は未確定のまま(拡張は「+」で出す)
+        if !broadcast {
+            JobMembership.noteScenarioTotal(dynamicPlan?.scenarios.count ?? active.reduce(0) { $0 + $1.2.count })
+        }
         let runGroup = held.runGroup
         let ticket = held.ticket
         let prelock = held.prelock
@@ -419,6 +426,9 @@ enum DeviceMachineRunner {
             if missing > 0 {
                 if interruptedWhileChildrenRan { interruptedWithWorkLeft = true } else { neverHandedFailure = true }
             }
+            // ジョブの行の「終えた本数」= 配った本数 − 記録が1件も無い本数(子の passed/failed は親に届かないので記録から数える。
+            // 中断で記録された分は終えた側に入る)。broadcast は同じ ID を台数ぶん回すので書かない(nil = 不明)
+            JobMembership.noteScenariosDone(max(0, assignedActive.reduce(0) { $0 + $1.2.count } - missing))
         }
         // ディスパッチした(= --junit を渡した)ぶんだけ結合する。0本で見送ったホストを混ぜると
         // 「出力が無い」合成失敗になり、走らせてもいないものが赤くなる(FleetRunner と同じ規律)

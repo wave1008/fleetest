@@ -17,6 +17,8 @@ import {
   machineServicesNotes,
   jobRunKind,
   jobCounts,
+  jobScenarioCounts,
+  jobScenarioPercent,
   listJobs,
   jobsMayBeRunning,
 } from "../src/runBoardModel";
@@ -472,7 +474,7 @@ test("準備中の段階: 観測できなくなった機械のジョブの段階
 const jr = (state, extra) => ({ project: "P", profile: "ios", state, machines: [], ...extra });
 const job = (overrides) => ({ jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 760, runs: [], preparing: [], ...overrides });
 
-test("ジョブの数え上げ: run進捗の N = passed+failed+canceled+skipped・待機中 = pending・未知の state は待機中に数える(落とさない)", () => {
+test("ジョブの数え上げ: run N/M の N = passed+failed+canceled+skipped・待機中 = pending・未知の state は待機中に数える(落とさない)", () => {
   const counts = jobCounts(job({ runs: [
     jr("passed"), jr("failed"), jr("canceled"), jr("skipped"), jr("running"), jr("pending"), jr("future-state"),
   ] }));
@@ -557,4 +559,94 @@ test("monitorRuns の services: 自動の回収が消せなかった事実(reapF
   });
   assert.deepEqual(machineServicesNotes(state, "M1Max").map((n) => [n.kind, n.reapFailure?.root]),
     [["running", undefined], ["orphan", "/r"]], "持ち主なしの注記にだけ載せる");
+});
+
+// ---- シナリオ進捗(ProtocolVersion 85)-----------------------------------------------------
+
+const liveRun = (overrides) => run({ jobID: "j1", project: "P", profile: "ios", done: 3, ...overrides });
+const seed = (...perMachine) => {
+  let state = new Map();
+  for (const [machine, runs] of perMachine) {
+    state = applyMonitorRunsEvent(state, { machine, observed: true, runs });
+  }
+  return state;
+};
+
+const nmu = ({ done, total, unresolved }) => ({ done, total, unresolved });
+
+test("シナリオ進捗: 本数が未確定の pending / running は unresolved に数え、n・m に足さない", () => {
+  const counts = jobScenarioCounts(job({ runs: [jr("pending"), jr("running"), jr("pending", { scenarios: 5 })] }), seed(["M1", [liveRun()]]));
+  assert.deepEqual(nmu(counts), { done: 0, total: 5, unresolved: 2 });
+});
+
+test("シナリオ進捗: 同じ project/profile の running 行が複数でも生の done は1回だけ足す", () => {
+  const rows = [jr("running", { scenarios: 10 }), jr("running", { scenarios: 10 })];
+  const counts = jobScenarioCounts(job({ runs: rows }), seed(["M1", [liveRun({ done: 4 })]]));
+  assert.deepEqual(nmu(counts), { done: 4, total: 20, unresolved: 0 });
+});
+
+test("シナリオ進捗: 終端の扱い(passed/failed は分母に scenarios・canceled/skipped は scenariosDone だけ)", () => {
+  const counts = jobScenarioCounts(job({ runs: [
+    jr("passed", { scenarios: 6, scenariosDone: 6 }),
+    jr("failed", { scenarios: 4, scenariosDone: 3 }),
+    jr("canceled", { scenarios: 9, scenariosDone: 2 }),
+    jr("skipped", { scenarios: 9 }),
+    jr("failed"),
+  ] }), new Map());
+  assert.deepEqual(nmu(counts), { done: 11, total: 12, unresolved: 0 });
+});
+
+test("シナリオ進捗: 複数機械の記録を合算し、jobID の違う run・観測できていない機械は数えない・done は行の本数を超えない", () => {
+  let state = seed(["M1", [liveRun({ done: 2 }), liveRun({ jobID: "other", done: 50 })]], ["M2", [liveRun({ done: 3 })]]);
+  state = applyMonitorRunsEvent(state, { machine: "M3", observed: true, runs: [liveRun({ done: 100 })] });
+  state = applyMonitorRunsEvent(state, { machine: "M3", observed: false, runs: [] });
+  const j = job({ runs: [jr("running", { scenarios: 10 })] });
+  assert.deepEqual(nmu(jobScenarioCounts(j, state)), { done: 5, total: 10, unresolved: 0 });
+  const over = seed(["M1", [liveRun({ done: 30 })]]);
+  assert.equal(jobScenarioCounts(j, over).done, 10);
+});
+
+test("シナリオ進捗: 行ごとの done はその行の本数で抑え、実行中の行の余りが他の行の不足を埋めない", () => {
+  const mixed = jobScenarioCounts(job({ runs: [
+    jr("running", { scenarios: 2 }),
+    jr("failed", { scenarios: 10, scenariosDone: 3 }),
+    jr("failed", { scenarios: 5, scenariosDone: 7 }),
+  ] }), seed(["M1", [liveRun({ done: 8 })]]));
+  assert.deepEqual(nmu(mixed), { done: 10, total: 17, unresolved: 0 });
+});
+
+test("シナリオ進捗: 子の記録が先に消えても n は下がらず、終えた本数が不明なまま終端になった行も見えた最大で埋めて m を動かさない", () => {
+  const j = (state, extra = {}) => job({ runs: [jr(state, { scenarios: 50, ...extra })] });
+  // 2機械で 30 + 10 → M1 の子が終わって記録が消える → 行を終端にしたが終えた本数は書かれなかった(broadcast 等)
+  const first = jobScenarioCounts(j("running"), seed(["M1", [liveRun({ done: 30 })]], ["M2", [liveRun({ done: 10 })]]));
+  assert.deepEqual(nmu(first), { done: 40, total: 50, unresolved: 0 });
+  const childGone = jobScenarioCounts(j("running"), seed(["M2", [liveRun({ done: 12 })]]), first.seen);
+  assert.deepEqual(nmu(childGone), { done: 40, total: 50, unresolved: 0 }, "12 < 40 なので見えた最大のまま");
+  const ended = jobScenarioCounts(j("failed"), new Map(), childGone.seen);
+  assert.deepEqual(nmu(ended), { done: 40, total: 50, unresolved: 0 }, "分母は scenarios のまま");
+  const nextFrame = jobScenarioCounts(j("failed"), new Map(), ended.seen);
+  assert.deepEqual(nmu(nextFrame), { done: 40, total: 50, unresolved: 0 }, "終端の後の描画でも見えた最大を引き継ぐ");
+  // 書かれていれば書かれた値が勝つ
+  assert.equal(jobScenarioCounts(j("passed", { scenariosDone: 50 }), new Map(), childGone.seen).done, 50);
+  // 本数の無い broadcast の行: 実行中は「+」、終わったら見えた最大で n・m とも埋める
+  const bc = job({ runs: [jr("running")] });
+  const running = jobScenarioCounts(bc, seed(["M1", [liveRun({ done: 7 })]]));
+  assert.deepEqual(nmu(running), { done: 0, total: 0, unresolved: 1 });
+  assert.deepEqual(nmu(jobScenarioCounts(job({ runs: [jr("passed")] }), new Map(), running.seen)), { done: 7, total: 7, unresolved: 0 });
+});
+
+test("シナリオ進捗: 見えた最大は行の番号で持つ(同じ鍵の後の行 = 証人が走っても前の行の値と混ぜない)", () => {
+  const rows = (a, b) => job({ runs: [jr(a, { scenarios: 20 }), jr(b, { scenarios: 3 })] });
+  const r1 = jobScenarioCounts(rows("running", "pending"), seed(["M1", [liveRun({ done: 15 })]]));
+  const r2 = jobScenarioCounts(rows("passed", "running"), seed(["M1", [liveRun({ done: 1 })]]), r1.seen);
+  assert.deepEqual(nmu(r2), { done: 16, total: 23, unresolved: 0 }, "前の行は見えた 15(終えた本数が不明)・証人は自分の 1");
+});
+
+test("全体の %: scenario n/m の切り捨て。本数が未確定・分母 0 は null・n が m を超えても 100 で止める", () => {
+  assert.equal(jobScenarioPercent({ done: 11, total: 21, unresolved: 0 }), 52);
+  assert.equal(jobScenarioPercent({ done: 45, total: 46, unresolved: 0 }), 97, "終わるまで 100 にしない");
+  assert.equal(jobScenarioPercent({ done: 46, total: 46, unresolved: 0 }), 100);
+  assert.equal(jobScenarioPercent({ done: 50, total: 46, unresolved: 0 }), 100);
+  assert.equal(jobScenarioPercent({ done: 3, total: 23, unresolved: 1 }), null);
+  assert.equal(jobScenarioPercent({ done: 0, total: 0, unresolved: 0 }), null);
 });

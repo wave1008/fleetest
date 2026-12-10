@@ -44,6 +44,16 @@ final class ApiMonitorJobsTests: XCTestCase {
         XCTAssertTrue(source.contains("|| orphanedJobPids != lastOrphanedJobPids"))
     }
 
+    /// 台帳の本数の2欄をそのまま運ぶ(nil は nil のまま = 未確定・不明)
+    func testScenarioCountsAreCarriedFromTheLedger() {
+        let runs = [JobRunEntry(project: "A", profile: "p", state: .passed, scenarios: 8, scenariosDone: 7),
+                    JobRunEntry(project: "B", profile: "p", state: .pending)]
+        let out = ApiMonitorCommand.monitorJobs(records: [record("j", runs: runs)], now: now, myIssuer: "me",
+                                                isAlive: { _ in true })
+        XCTAssertEqual(out[0].runs.map(\.scenarios), [8, nil])
+        XCTAssertEqual(out[0].runs.map(\.scenariosDone), [7, nil])
+    }
+
     func testOrderingAndMine() {
         let a = record("b", startedAt: "2026-11-18T10:00:00Z", runs: [])
         let b = record("a", startedAt: "2026-11-18T10:00:00Z", issuer: nil, runs: [])
@@ -112,6 +122,42 @@ final class ApiMonitorJobsTests: XCTestCase {
         XCTAssertTrue(guardText.contains("JobMembership.claim("))
         XCTAssertGreaterThanOrEqual(guardText.components(separatedBy: "JobMembership.finish(exitCode:").count - 1, 2,
                                     "正常終了と例外の両方の出口で finish する")
+    }
+
+    /// シナリオの本数をジョブの行へ書く呼び場所(抜けるとその経路の行は「未確定」のまま = 緑のまま映らない)。
+    /// 全体の本数と終えた本数の両方を、経路ごとに固定する
+    func testScenarioCountsAreWrittenOnEveryClaimingPath() throws {
+        let both: [(path: String, why: String)] = [
+            ("Sources/fleetest/ApiRunMachineFanout.swift", "api run の機械分担"),
+            ("Sources/fleetest/DeviceMachineRunner.swift", "run の機械分担(done は記録から)"),
+            ("Sources/FTCore/RunOrchestrator.swift", "run / api run の単機・並列"),
+        ]
+        for (path, why) in both {
+            let text = try Self.code(path)
+            XCTAssertTrue(text.contains("JobMembership.noteScenarioTotal("), "\(why): 全体の本数を書いていない(\(path))")
+            XCTAssertTrue(text.contains("JobMembership.noteScenariosDone("), "\(why): 終えた本数を書いていない(\(path))")
+        }
+        // api run の単機の書き手は RunOrchestrator だけ(ApiRunCommand の runFinished の skipped は対象外を足すが runStarted の total は含めない =
+        // 両方が書くと終えた本数が全体を超える)
+        let apiRun = try Self.code("Sources/fleetest/ApiRunCommand.swift")
+        XCTAssertFalse(apiRun.contains("JobMembership.noteScenarioTotal(") || apiRun.contains("JobMembership.noteScenariosDone("))
+        let fleetest = try Self.code("Sources/fleetest/Fleetest.swift")
+        XCTAssertTrue(fleetest.contains("JobMembership.noteScenarioTotal(items.count)"), "プロファイル無しの run")
+        XCTAssertTrue(fleetest.contains("JobMembership.noteScenariosDone(items.count)"), "プロファイル無しの逐次経路")
+        let observer = try Self.code("Sources/fleetest/ApiRunCommand.swift")
+        XCTAssertTrue(observer.contains("dispatcher.runLineObserver = RunLineCounts.observer"), "api run --runner")
+        let multi = try Self.code("Sources/fleetest/MultiTargetRunner.swift")
+        XCTAssertTrue(multi.contains("job?.noteTotal(") && multi.contains("job?.noteDone("), "複数対象")
+        // 子の total は全体ではない: 機械分担の子の経路(ApiRunMachineFanout の中継)に観測口を付けない
+        XCTAssertFalse(try Self.code("Sources/fleetest/ApiRunMachineFanout.swift").contains("runLineObserver"))
+    }
+
+    func testRunLineCountsParsesOnlyRunStartedAndFinished() {
+        XCTAssertEqual(RunLineCounts.parse(#"{"kind":"runStarted","total":12}"#), .total(12))
+        XCTAssertEqual(RunLineCounts.parse(#"{"kind":"runFinished","passed":5,"failed":1,"skipped":2}"#), .done(8))
+        XCTAssertNil(RunLineCounts.parse(#"{"kind":"runFinished","passed":5,"failed":1}"#), "欠けた欄は推測で埋めない")
+        XCTAssertNil(RunLineCounts.parse(#"{"kind":"workersReady","total":3}"#))
+        XCTAssertNil(RunLineCounts.parse("🚀 Starting"))
     }
 
     func testMultiTargetRunnerOwnsRowsAndDoesNotClaim() throws {
