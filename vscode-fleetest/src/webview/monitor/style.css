@@ -962,6 +962,10 @@ body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
 .run-board-job-lead > .run-board-job-count-running {
   margin-left: 8px;
 }
+/* 「run」の前も離す(ユーザー決定)。gap の 8px に足して 16px = scenario と run・% のまとまりを分ける */
+.run-board-job-lead > .run-board-job-count-done {
+  margin-left: 8px;
+}
 .run-board-job-elapsed {
   color: var(--vscode-descriptionForeground);
   font-variant-numeric: tabular-nums;

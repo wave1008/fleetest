@@ -34,7 +34,7 @@ import {
   jobsMayBeRunning,
   jobRunKind,
   jobScenarioCounts,
-  jobScenarioPercent,
+  jobRunPercent,
   jobKey,
   machinesWithoutRuns,
   liveElapsedSeconds,
@@ -1106,12 +1106,11 @@ function updateJobRow(row, job, showTitle, scenarios) {
     // 「run N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
     setHoverTip(doneEl, jobRunsTip(job, null, 'runBoard.jobAllTip', 'state', counts.finished));
     row.leadEl.append(doneEl);
-    // 全体の % は scenario n/m から(run N/M の右。ユーザー決定)。本数が未確定の間は「—%」
-    const percent = jobScenarioPercent(scenarios);
+    // 全体の % は run N/M から(run N/M の右。ユーザー決定)。run が無ければ「—%」
+    const percent = jobRunPercent(counts);
     const percentEl = jobCountSpan('run-board-job-count run-board-job-count-percent', percent === null
-      ? t('runBoard.jobPercentUnknown') : t('runBoard.jobPercent', { percent: String(percent) }));
-    setHoverTip(percentEl, t(percent !== null ? 'runBoard.jobPercentTip'
-      : unresolved > 0 ? 'runBoard.jobPercentUnknownTip' : 'runBoard.jobPercentNoScenariosTip'));
+      ? t('runBoard.jobPercentNone') : t('runBoard.jobPercent', { percent: String(percent) }));
+    setHoverTip(percentEl, t(percent !== null ? 'runBoard.jobPercentTip' : 'runBoard.jobPercentNoRunsTip'));
     row.leadEl.append(percentEl);
     let failedEl = null;
     if (counts.failed > 0) {

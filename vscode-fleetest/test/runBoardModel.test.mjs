@@ -18,7 +18,7 @@ import {
   jobRunKind,
   jobCounts,
   jobScenarioCounts,
-  jobScenarioPercent,
+  jobRunPercent,
   listJobs,
   jobsMayBeRunning,
 } from "../src/runBoardModel";
@@ -642,11 +642,12 @@ test("シナリオ進捗: 見えた最大は行の番号で持つ(同じ鍵の�
   assert.deepEqual(nmu(r2), { done: 16, total: 23, unresolved: 0 }, "前の行は見えた 15(終えた本数が不明)・証人は自分の 1");
 });
 
-test("全体の %: scenario n/m の切り捨て。本数が未確定・分母 0 は null・n が m を超えても 100 で止める", () => {
-  assert.equal(jobScenarioPercent({ done: 11, total: 21, unresolved: 0 }), 52);
-  assert.equal(jobScenarioPercent({ done: 45, total: 46, unresolved: 0 }), 97, "終わるまで 100 にしない");
-  assert.equal(jobScenarioPercent({ done: 46, total: 46, unresolved: 0 }), 100);
-  assert.equal(jobScenarioPercent({ done: 50, total: 46, unresolved: 0 }), 100);
-  assert.equal(jobScenarioPercent({ done: 3, total: 23, unresolved: 1 }), null);
-  assert.equal(jobScenarioPercent({ done: 0, total: 0, unresolved: 0 }), null);
+test("全体の %: run N/M の切り捨て(全部の run が終わるまで 100 にしない)。run が無ければ null・N が M を超えても 100 で止める", () => {
+  assert.equal(jobRunPercent({ finished: 1, total: 2 }), 50);
+  assert.equal(jobRunPercent({ finished: 2, total: 3 }), 66);
+  assert.equal(jobRunPercent({ finished: 23, total: 24 }), 95, "終わるまで 100 にしない");
+  assert.equal(jobRunPercent({ finished: 24, total: 24 }), 100);
+  assert.equal(jobRunPercent({ finished: 5, total: 4 }), 100);
+  assert.equal(jobRunPercent({ finished: 0, total: 8 }), 0);
+  assert.equal(jobRunPercent({ finished: 0, total: 0 }), null);
 });

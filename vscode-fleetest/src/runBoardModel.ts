@@ -621,9 +621,9 @@ export function liveElapsedSeconds(baseSeconds: number, receivedAtMs: number, no
   return baseSeconds + Math.max(0, (nowMs - receivedAtMs) / 1000);
 }
 
-/** ジョブ全体の進み(%)= scenario の n/m。本数が未確定の run が残る(`+`)か分母が 0 なら null(仮の分母で出すと後で下がる)。
- * 切り捨て = 全部終わるまで 100 にしない */
-export function jobScenarioPercent(counts: { done: number; total: number; unresolved: number }): number | null {
-  if (counts.unresolved > 0 || counts.total <= 0) return null;
-  return Math.floor((Math.min(counts.done, counts.total) * 100) / counts.total);
+/** ジョブ全体の進み(%)=「run N/M」の N/M(ユーザー決定。シナリオの本数ではない = 本数が未確定の run があっても出せる)。
+ * 切り捨て = 全部の run が終わるまで 100 にしない。run が無ければ null */
+export function jobRunPercent(counts: { readonly finished: number; readonly total: number }): number | null {
+  if (counts.total <= 0) return null;
+  return Math.floor((Math.min(counts.finished, counts.total) * 100) / counts.total);
 }

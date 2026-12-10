@@ -31,13 +31,9 @@ export const runBoardStrings = {
   // ジョブ(run の上の1階層。ProtocolVersion 76)。見出しの行の数・経過と、数のホバーの一覧
   "runBoard.jobDone": { ja: "run {done}/{total}", en: "run {done}/{total}" },
   "runBoard.jobPercent": { ja: "{percent}%", en: "{percent}%" },
-  "runBoard.jobPercentUnknown": { ja: "—%", en: "—%" },
-  "runBoard.jobPercentTip": { ja: "ジョブ全体の進み(終えたシナリオの本数/予定の本数)", en: "Progress of the whole job (scenarios done / planned)" },
-  "runBoard.jobPercentNoScenariosTip": { ja: "予定のシナリオがありません", en: "No scenarios are planned" },
-  "runBoard.jobPercentUnknownTip": {
-    ja: "本数が未確定の run があるので、全体の進みはまだ出せません",
-    en: "Some runs have no scenario count yet, so the overall progress is not known",
-  },
+  "runBoard.jobPercentNone": { ja: "—%", en: "—%" },
+  "runBoard.jobPercentTip": { ja: "ジョブ全体の進み(終えた run の本数/予定の run の本数)", en: "Progress of the whole job (runs done / planned)" },
+  "runBoard.jobPercentNoRunsTip": { ja: "予定の run がありません", en: "No runs are planned" },
   "runBoard.jobScenarios": { ja: "scenario {done}/{total}", en: "scenario {done}/{total}" },
   "runBoard.jobScenariosUnresolved": { ja: "scenario {done}/{total}+", en: "scenario {done}/{total}+" },
   "runBoard.jobScenariosNoTotal": { ja: "scenario —+", en: "scenario —+" },

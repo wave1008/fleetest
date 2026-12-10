@@ -1634,14 +1634,15 @@ test("ジョブ: 「scenario n/m」を「run」の左に出し、本数が未確
   assert.equal(counts[0].getAttribute("data-hover-tip"), "本数が未確定の run が 1 本あります(始まると分母に加わります)");
   const percentOf = (el) => el.querySelector(".run-board-job-count-percent");
   assert.ok(counts[2].classList.contains("run-board-job-count-percent"), "% は run の右");
-  assert.equal(percentOf(jobEl).textContent, "—%", "本数が未確定の間は出さない(仮の分母で出すと後で下がる)");
+  assert.equal(percentOf(jobEl).textContent, "33%", "% は run N/M(1/3)から。scenario の本数が未確定でも出す");
+  assert.equal(percentOf(jobEl).getAttribute("data-hover-tip"), "ジョブ全体の進み(終えた run の本数/予定の run の本数)");
 
   // 全部の本数が確定すると「+」が消える
   withCounts.runs[2] = { ...withCounts.runs[2], scenarios: 5 };
   post(window, { ...live, jobs: [withCounts] });
   const [after] = jobHeadsOf(document);
   assert.equal(after.querySelector(".run-board-job-count-scenarios").textContent, "scenario 11/21");
-  assert.equal(percentOf(after).textContent, "52%", "11/21 = 52.4% の切り捨て");
+  assert.equal(percentOf(after).textContent, "33%", "scenario の本数が変わっても run N/M のまま");
 });
 
 test("ジョブ: 見出しの数の欄は、数の桁や「+」が変わっても幅を縮めない(右の欄が動かない)", (t) => {
@@ -1697,7 +1698,7 @@ test("ジョブ: 先取りの無い欄(実行中)も、数の桁が減ったと�
   assert.equal(parseInt(runningEl().style.minWidth, 10), "実行中 10".length * 7, "10 のときの幅を保つ");
 });
 
-test("ジョブ: 予定のシナリオが 0 本(未確定の run も無い)の % は「—%」で、ホバーは未確定の説明にしない", (t) => {
+test("ジョブ: 全部の run が終われば 100%(scenario の本数が 0 でも run N/M で出す)", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   const job = {
@@ -1706,6 +1707,15 @@ test("ジョブ: 予定のシナリオが 0 本(未確定の run も無い)の %
   };
   post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
   const percentEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-percent");
+  assert.equal(percentEl.textContent, "100%");
+});
+
+test("ジョブ: run が 0 本なら % は「—%」で、ホバーは予定の run が無いと言う", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const job = { jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 5, preparing: [], runs: [] };
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  const percentEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-percent");
   assert.equal(percentEl.textContent, "—%");
-  assert.equal(percentEl.getAttribute("data-hover-tip"), "予定のシナリオがありません");
+  assert.equal(percentEl.getAttribute("data-hover-tip"), "予定の run がありません");
 });
