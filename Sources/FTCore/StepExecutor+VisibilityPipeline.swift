@@ -999,7 +999,7 @@ extension StepExecutor {
                              + coverFact
                              + (unreadable ? " (the text could not be read)" : " observed=\"\(v.observedText)\"")
                              + (v.state == TranscriptMatch.State.textMismatch.rawValue
-                                ? Self.ocrReadingFact(e.ocrReading?.lines) : "")
+                                ? Self.ocrReadingFact(e.ocrReading?.lines, fmReading: v.observedText) : "")
                              + e.emptyTranscriptOnInk
                              + Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,
                                                       keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
@@ -1012,10 +1012,19 @@ extension StepExecutor {
 
     /// textMismatch の赤に、同じ crop を OCR が読んでいたならその読みを並べる事実(判定は変えない)。FM の転写は切り抜きに無い文を
     /// 作ることがあり(実測: 「100% natural, …」)、OCR の読みと並べると読み手が作話と見分けられる。nil = OCR は読んでいない = 何も言わない
-    static func ocrReadingFact(_ lines: [String]?) -> String {
+    /// OCR が1行以上読み、その読みと FM の転写が文字(字・数字)を1つも共有しないときは、どちらかが描かれた文字でないと添える
+    /// (同じ切り抜きを読んだ2者が全く違う文字を答えた = 少なくとも一方は誤り。**どちらかは言わない**)。OCR が空の回は添えない
+    /// (FM だけが薄い字を読めた回と、FM が切り抜きに無い文を作った回を同じ材料で見分けられない)
+    static func ocrReadingFact(_ lines: [String]?, fmReading: String) -> String {
         guard let lines else { return "" }
         let joined = lines.joined(separator: " / ")
-        return joined.isEmpty ? "; OCR found no text there" : "; OCR read \"\(joined.prefix(ocrFactMaxCharacters))\" there"
+        guard !joined.isEmpty else { return "; OCR found no text there" }
+        var out = "; OCR read \"\(joined.prefix(ocrFactMaxCharacters))\" there"
+        if TranscriptMatch.readingsShareNoCharacter(fmReading, joined) {
+            // 「look at the crop」は FM の2つの読みが食い違ったときの文(`TranscriptMatch` の理由)と重なりうるので繰り返さない
+            out += " (it shares no character with the on-device model's reading, so the observed text may not be what is drawn there)"
+        }
+        return out
     }
 
     /// 空の転写を確かめた OCR が「読めた」以外を返したときの事実(判定は変えない)。無いと、同じ絵を後から読むと

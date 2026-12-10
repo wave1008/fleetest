@@ -103,13 +103,15 @@ final class SystemAlertUndeliveredRunnerWiringTests: XCTestCase {
 
     func testOnlyTheTapRouteCarriesTheNotDeliveredReason() throws {
         let guardSource = try runnerSource("InterruptionGuard.swift")
-        XCTAssertTrue(guardSource.contains(#"path == "/tap" ? BridgeAPI.systemAlertBlockedReason : nil"#))
+        XCTAssertTrue(guardSource.contains(#"path == "/tap" && !ownAppAlert ? BridgeAPI.systemAlertBlockedReason : nil"#))
         let router = try runnerSource("BridgeRouter.swift")
         // 監視(InterruptionGuard)が遮りを控えた 422 は3箇所。全部が要求の経路で理由を決める
-        let monitored = router.components(separatedBy: "InterruptionGuard.message(blocked, ownAppAlert: blockedByOwnAppAlert()), status: 422").count - 1
+        let monitored = router.components(separatedBy: "InterruptionGuard.message(blocked, ownAppAlert: own), status: 422").count - 1
         XCTAssertEqual(monitored, 3)
-        XCTAssertEqual(router.components(separatedBy: "InterruptionGuard.notDeliveredReason(path: request.path)").count - 1, 4,
-                       "監視の3箇所 + 撃つ前の門の断りの写し替え")
+        // 監視の3箇所は自アプリのアラートかを渡す(付けると待ち時間いっぱい撃ち直す)。撃つ前の門(SpringBoard の読み)は false
+        XCTAssertEqual(router.components(separatedBy: "InterruptionGuard.notDeliveredReason(path: request.path, ownAppAlert: own)").count - 1, 3)
+        XCTAssertEqual(router.components(separatedBy: "InterruptionGuard.notDeliveredReason(path: request.path, ownAppAlert: false)").count - 1, 1,
+                       "撃つ前の門の断りの写し替え")
         let pinch = try runnerSource("CoordinatePinch.swift")
         XCTAssertTrue(pinch.contains("reason: BridgeAPI.systemAlertBlockedReason"), "撃つ前の門が理由を付けていない")
     }

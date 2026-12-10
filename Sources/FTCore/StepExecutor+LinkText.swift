@@ -91,8 +91,9 @@ extension StepExecutor {
             // **渡した絵が全部一色だったときも同じく待つ**(撮った絵が白い = 描画か撮影が追いついていない。撮り直しの 1 秒で
             // 足りなかった高負荷の Emulator で、OCR が 1 文字も読めずに落ちた)。読み手の故障の確かめは絵が描かれていた回だけ
             let allShotsBlank = blankShots >= LinkTextLocator.ocrShotAttempts
+            // 待つのは読み手が死んでいる回だけ(取り合い = ほかの確かめがロックを持つ間は、待っても読み手の回復を見ていない)
             let readerFailed = ocrAttempts > 0 && blankShots < LinkTextLocator.ocrShotAttempts
-                ? !(await RegionText.readerIsAlive()) : false
+                ? await RegionText.readerCheckWithoutOverlap() == .dead : false
             if point == nil, ocrLines.isEmpty, allShotsBlank || readerFailed, commandTimeoutMs != nil {
                 waitedForBlankShots = allShotsBlank
                 let waitStart = clock.now
@@ -101,7 +102,7 @@ extension StepExecutor {
                                                    commandTimeoutMs: commandTimeoutMs) {
                     roundStart = clock.now
                     try? await Task.sleep(for: LinkTextLocator.ocrReshotInterval)
-                    let readerUp = allShotsBlank ? true : await RegionText.readerIsAlive()
+                    let readerUp = allShotsBlank ? true : await RegionText.readerCheckWithoutOverlap() != .dead
                     guard readerUp else { roundMs = Self.ms(clock.now - roundStart); continue }
                     blankShots = 0
                     if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, phase: &phase,
@@ -116,9 +117,9 @@ extension StepExecutor {
             }
         }
         // 何も読めなかったのが読み手の故障か(描かれた絵が1枚でもあったときだけ確かめる。RegionText.readerIsAlive)
-        let readerDead = point == nil && ocrLines.isEmpty && ocrAttempts > 0
+        let readerUnusable = point == nil && ocrLines.isEmpty && ocrAttempts > 0
             && blankShots < LinkTextLocator.ocrShotAttempts
-            ? !(await RegionText.readerIsAlive()) : false
+            ? await Self.ocrReaderUnusableFact() : nil
         let waitedFact = readerWait.map {
             "waited \(FTSeconds.format((Double(Self.ms($0)) / 100).rounded() / 10))s for "
                 + (waitedForBlankShots ? "a non-blank screenshot" : "the OCR reader to recover")
@@ -130,7 +131,7 @@ extension StepExecutor {
                 : "OCR read: " + ocrLines.map { "\"\($0)\"" }.joined(separator: ", "))
                 + (blankShots > 0 ? "; the app area of \(blankShots) of the screenshots given to OCR was a single colour"
                     + " (nothing drawn yet, or the capture failed)" : "")
-                + (readerDead ? "; \(Self.ocrDeadFact), so this does not show that the link text is missing" : "")
+                + (readerUnusable.map { "; \($0), so this does not show that the link text is missing" } ?? "")
                 + (waitedFact.map { "; \($0)" } ?? "")
             return StepOutcome(status: failed(.notFound,
                 "cannot find the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)):"

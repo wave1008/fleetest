@@ -188,24 +188,27 @@ final class BridgeRouter {
             // **アラートに遮られて XCTest が諦めた操作を 200 にしない**(issue は record で握りつぶされる)。
             // 422 = 「セッションはあるが今は無理」(409 は requireApp だけ = ホストが activate を撃つ)
             if let blocked = InterruptionGuard.shared.take() {
-                response = .error(InterruptionGuard.message(blocked, ownAppAlert: blockedByOwnAppAlert()), status: 422,
-                                  reason: InterruptionGuard.notDeliveredReason(path: request.path))
+                let own = blockedByOwnAppAlert()
+                response = .error(InterruptionGuard.message(blocked, ownAppAlert: own), status: 422,
+                                  reason: InterruptionGuard.notDeliveredReason(path: request.path, ownAppAlert: own))
             }
             return response
         } catch let error as BridgeError {
             // 遮られて諦めた結果の二次的な失敗(要素が見つからない等)より、遮った事実を先に言う
             if let blocked = InterruptionGuard.shared.take() {
-                return .error(InterruptionGuard.message(blocked, ownAppAlert: blockedByOwnAppAlert()), status: 422,
-                              reason: InterruptionGuard.notDeliveredReason(path: request.path))
+                let own = blockedByOwnAppAlert()
+                return .error(InterruptionGuard.message(blocked, ownAppAlert: own), status: 422,
+                              reason: InterruptionGuard.notDeliveredReason(path: request.path, ownAppAlert: own))
             }
             // 撃つ前の門(CoordinatePinch)の断りも、確定と言えるのは `/tap` だけ(2本指・連続の合成は途中の1本目が届いている)
             let reason = error.reason == BridgeAPI.systemAlertBlockedReason
-                ? InterruptionGuard.notDeliveredReason(path: request.path) : error.reason
+                ? InterruptionGuard.notDeliveredReason(path: request.path, ownAppAlert: false) : error.reason
             return .error(error.message, status: error.status, reason: reason)
         } catch {
             if let blocked = InterruptionGuard.shared.take() {
-                return .error(InterruptionGuard.message(blocked, ownAppAlert: blockedByOwnAppAlert()), status: 422,
-                              reason: InterruptionGuard.notDeliveredReason(path: request.path))
+                let own = blockedByOwnAppAlert()
+                return .error(InterruptionGuard.message(blocked, ownAppAlert: own), status: 422,
+                              reason: InterruptionGuard.notDeliveredReason(path: request.path, ownAppAlert: own))
             }
             return .error(Self.describingLostConnection(error, appState: app?.state, bundleID: sessionBundleID), status: 500)
         }
@@ -1541,8 +1544,8 @@ final class BridgeRouter {
         throw BridgeError(422, "orientation did not settle to \(req.orientation.rawValue) within "
             + "\(RotationSettle.deadlineSeconds)s (the app stayed "
             + "\(appOrientation()?.rawValue ?? "unknown"): either the app does not declare that orientation in"
-            + " UISupportedInterfaceOrientations, or something drawn over it (such as the app switcher) kept it from"
-            + " rotating. The device orientation was set to \(req.orientation.rawValue) and stays so until it is rotated back)")
+            + " UISupportedInterfaceOrientations, a screen the app presented on top (such as a modal) does not allow that orientation (close it first), or"
+            + " something drawn over it (such as the app switcher) kept it from rotating. The device orientation was set to \(req.orientation.rawValue) and stays so until it is rotated back)")
     }
 
     /// pickerWheel を `adjust(toPickerWheelValue:)` で合わせる(契約は BridgeDTO.PickerValueRequest)。

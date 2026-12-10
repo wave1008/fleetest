@@ -909,6 +909,29 @@ public enum RegionText {
     /// 届いた入力を追送する(二重入力)。絵はフォントを描かずに持つ(シナリオ実行バイナリは Seatbelt の中で動く)
     public static func readerIsAlive() async -> Bool { await readerFailure() == nil }
 
+    /// `readerCheckWithoutOverlap` の答え。`contended` = ほかのプロセスが確かめている最中で撃たなかった(働いているとも
+    /// いないとも言えない。呼び手は「判定できない」へ倒す = 読めなかった絵を「描かれていない」と読まない・撃ち直さない)
+    public enum ReaderCheck: Equatable, Sendable { case alive, dead, contended }
+
+    /// **シナリオ・executor 側の呼び手はこちらを使う**。host-metrics・doctor の OCR の確かめと同じロック(`VisionLiveness.probeLock(.ocr)`)を
+    /// **待たずに**取ってから確かめる。実行ファイルの違う2本の OCR が重なると片方が何も読めない(認識器のキャッシュは実行ファイルの
+    /// 名前と署名ごと。doctor で 4/4 観測 = `OCRReaderCheck`)ので、ほかが確かめている最中は撃たずに `contended`(doctor の
+    /// `undeterminedContended` と同じ扱い)。待たない = 相手の確かめはコンパイル込みで最大約 2 分かかり、ステップの締切に数えない
+    /// 待ちを作る(`VisionLivenessProbe.deadlineSeconds`)。
+    /// `readerFailure` / `readerIsAlive` は取らない(`OCRReaderCheck` が自分で取る。同じプロセスで2本目の fd を開くと自分に塞がれる)
+    public static func readerCheckWithoutOverlap() async -> ReaderCheck {
+        guard readRecognizeOverrideForTesting == nil else { return await readerIsAlive() ? .alive : .dead }
+        return await underProbeLock { await readerIsAlive() }
+    }
+
+    /// `readerCheckWithoutOverlap` の本体(テストは `check` を差し替えて、塞がっている回に撃たないことを確かめる)
+    static func underProbeLock(_ check: () async -> Bool) async -> ReaderCheck {
+        let held = await VisionLiveness.awaitProbeLock(.ocr, timeoutSeconds: 0)
+        guard case .acquired(let fd, _) = held else { return .contended }
+        defer { if fd >= 0 { close(fd) } }
+        return await check() ? .alive : .dead
+    }
+
     /// `readerIsAlive` の理由つき。nil = 読めた。失敗は1文(Vision のエラーをそのまま添える。**文言で分岐しない** = 表示だけ)
     public static func readerFailure() async -> String? {
         guard let source = CGImageSourceCreateWithData(livenessProbePNG as CFData, nil),

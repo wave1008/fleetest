@@ -210,9 +210,19 @@ extension StepExecutorTests {
 
     /// textMismatch の赤に OCR の読みを事実として並べる(OCR が読んでいない回は何も足さない)
     func testOCRReadingFactIsAppendedOnlyWhenOCRRead() {
-        XCTAssertEqual(StepExecutor.ocrReadingFact(nil), "")
-        XCTAssertEqual(StepExecutor.ocrReadingFact([]), "; OCR found no text there")
-        XCTAssertEqual(StepExecutor.ocrReadingFact(["a", "b"]), "; OCR read \"a / b\" there")
+        XCTAssertEqual(StepExecutor.ocrReadingFact(nil, fmReading: "x"), "")
+        XCTAssertEqual(StepExecutor.ocrReadingFact([], fmReading: "100% natural"), "; OCR found no text there")
+        XCTAssertEqual(StepExecutor.ocrReadingFact(["a", "b"], fmReading: "a"), "; OCR read \"a / b\" there")
+    }
+
+    /// OCR が読んだ文字と FM の転写が1文字も共有しないときだけ、観測値が描かれた文字でないかもしれないと添える(OI-660)
+    func testOCRReadingFactFlagsAnFMReadingThatSharesNoCharacterWithOCR() {
+        let fact = StepExecutor.ocrReadingFact(["Home", "Search"], fmReading: "100% 2468")
+        XCTAssertTrue(fact.hasPrefix("; OCR read \"Home / Search\" there"), fact)
+        XCTAssertTrue(fact.contains("shares no character"), fact)
+        XCTAssertFalse(StepExecutor.ocrReadingFact(["Home"], fmReading: "Hom").contains("shares no character"))
+        XCTAssertFalse(StepExecutor.ocrReadingFact([], fmReading: "100% natural").contains("shares no character"),
+                       "OCR が空の回は FM が正しく読めた回と見分けられない")
     }
 
     /// 読み直すのは「何も返さなかった」ときだけ(誤読は読めている Vision の答えなので読み直さない・予算切れも同じ)

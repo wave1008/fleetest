@@ -87,6 +87,38 @@ final class ScrollSearchAxisHintTests: XCTestCase {
         XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(in: s, vertical: true), "#list_chat")
     }
 
+    /// 入力欄(複数行の textView)は scrollFrame の候補にしない。他に容器があればそちらを勧める
+    func testTextInputIsNotRecommendedAsScrollFrame() {
+        var field = el(1, id: "field_multiline", x: 79, y: 379, w: 716, h: 64, scrollable: true, actions: ["up", "down"])
+        field = ElementInfo(ref: 1, type: "textView", identifier: "field_multiline", label: nil, value: nil, placeholder: nil,
+                            enabled: true, frame: field.frame, depth: 3, scrollable: true, scrollActions: ["up", "down"])
+        let alone = snap([field])
+        XCTAssertNil(StepExecutor.directionMatchedScrollFrameCandidate(in: alone, vertical: true))
+        let both = snap([field, el(2, id: "list_main", x: 0, y: 0, w: 400, h: 800, scrollable: true, actions: ["up", "down"])])
+        XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(in: both, vertical: true), "#list_main")
+        // 縦横比で決まらない横向きの低い一覧(唯一の容器の枝)も、同じ軸の複数行の欄に数え負けない
+        let low = snap([field, el(2, id: "list_low", x: 0, y: 0, w: 2282, h: 411, scrollable: true)])
+        XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(in: low, vertical: true), "#list_low")
+    }
+
+    /// 「specified」は書き手が locator で渡した scrollFrame のときだけ(rect だけ = ツールが借りた枠かもしれない)
+    func testNothingToMoveNoteSaysSpecifiedOnlyForWrittenScrollFrame() {
+        let s = snap([el(1, id: "offscreen_rows", x: 0, y: 900, w: 400, h: 100, scrollable: true)])
+        func note(_ step: FlowStep) -> String {
+            let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
+                                        releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
+            _ = executor.scrollPath(step: step, intent: .search, in: s)
+            return executor.pendingScrollFrameNote ?? ""
+        }
+        var rectOnly = FlowStep(action: "scrollTo", direction: "up")
+        rectOnly.scrollFrameRect = FTRect(x: 0, y: 900, width: 400, height: 100)
+        XCTAssertTrue(note(rectOnly).contains("leaves nothing to move"), note(rectOnly))
+        XCTAssertFalse(note(rectOnly).contains("specified"), note(rectOnly))
+        var written = rectOnly
+        written.scrollFrame = FlowLocator(id: "offscreen_rows")
+        XCTAssertTrue(note(written).hasPrefix("the specified scrollFrame resolved"), note(written))
+    }
+
     /// 探索が払った唯一の容器と同じ枠は scrollFrame の候補にしない(従っても同じ中を払うだけ)。別の枠なら従来どおり
     func testSweptContainerIsNotRecommendedAsScrollFrame() {
         let s = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),

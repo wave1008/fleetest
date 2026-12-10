@@ -47,6 +47,19 @@ final class DefaultWaitHintTests: XCTestCase {
         XCTAssertTrue(withContainer.hasSuffix("the element list below shows what is on the screen"), withContainer)
     }
 
+    /// webView は scrollable の印を持たないが中身は送れる= 容器に数える。webView も容器も無い木では数えない
+    func testWebViewCountsAsScrollContainer() {
+        func tree(_ type: String, scrollable: Bool?) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 800, height: 400),
+                             elements: [ElementInfo(ref: 1, type: type, identifier: "x", label: nil, value: nil, placeholder: nil,
+                                                    enabled: true, frame: FTRect(x: 0, y: 0, width: 800, height: 300), depth: 1,
+                                                    scrollable: scrollable)], truncatedCount: 0)
+        }
+        XCTAssertTrue(StepExecutor.hasScrollContainer(tree("webView", scrollable: nil)))
+        XCTAssertTrue(StepExecutor.hasScrollContainer(tree("scrollView", scrollable: true)))
+        XCTAssertFalse(StepExecutor.hasScrollContainer(tree("button", scrollable: nil)))
+    }
+
     /// 自分で待ちを決めたステップには言わない(待ちの長さが原因とは言えない)
     func testTapWithExplicitWaitSecondsSaysNothingAboutWaiting() async {
         let outcome = await emptyScreenExecutor().execute(

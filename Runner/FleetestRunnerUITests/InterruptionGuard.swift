@@ -52,8 +52,11 @@ final class InterruptionGuard {
     /// 422 に添える `reason`。**届いていないと確定できる要求だけ** `BridgeAPI.systemAlertBlockedReason`(ホストが閉じてから
     /// 撃ち直してよい印)。`/tap` は単発の1発で、遮られれば撃つ前の門(CoordinatePinch)か XCTest が合成せずに諦める
     /// (実測・このファイルの冒頭)。入力・ダブルタップ・ドラッグ等は途中まで届いた可能性が残るので nil(撃ち直させない)
-    static func notDeliveredReason(path: String) -> String? {
-        path == "/tap" ? BridgeAPI.systemAlertBlockedReason : nil
+    /// **自アプリのアラート(`ownAppAlert`)には付けない**: ホストの撃ち直しは SpringBoard のアラートしか閉じる・見分けられず
+    /// (`waitOutSystemUI`)、自アプリのアラートは残るので、付けると待ち時間いっぱい撃ち直して注記 `system-alert-retried` が事実と違う。
+    /// 渡し忘れをコンパイルで止めるため既定値を置かない
+    static func notDeliveredReason(path: String, ownAppAlert: Bool) -> String? {
+        path == "/tap" && !ownAppAlert ? BridgeAPI.systemAlertBlockedReason : nil
     }
 
     /// 422 の本文。**押していない・撃ち直していない**ことと、閉じる手段を言う。

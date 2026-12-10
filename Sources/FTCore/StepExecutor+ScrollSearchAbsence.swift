@@ -51,6 +51,10 @@ extension StepExecutor {
         let candidates = ScrollFrameCandidates.candidates(in: snapshot).filter { sweptKey == nil || ScrollFrameCandidates.frameKey($0.visible) != sweptKey }
         let matched = candidates.filter { candidate in
             guard candidate.selector != nil else { return false }
+            // 入力欄(UITextView は UIScrollView)は別の要素の入れ物ではない = 勧めない(複数行の欄を withScroll*(scrollFrame:) に勧めても探す対象が中に無い)。
+            // 探している対象が入力欄そのものの回も同じ(対象自身を勧めない)
+            if let type = snapshot.elements.first(where: { $0.ref == candidate.ref })?.type,
+               SnapshotRenderer.textInputTypes.contains(type) { return false }
             // **申告した軸が縦横比に勝つ**: 横向きの低い縦の一覧(2282x411)は縦横比では横の容器に見え、勧められずに終わっていた
             let actions = snapshot.elements.first { $0.ref == candidate.ref }?.scrollActions
             if ScrollActionsAxis.declares(actions, vertical: vertical) { return true }
@@ -65,7 +69,10 @@ extension StepExecutor {
         }.compactMap(\.selector)
         if !matched.isEmpty { return matched }
         // 縦横比でも並びでも決まらない容器しか残らないとき(横向きの低い縦の一覧が1つだけ)は、探索の軸で動かせる唯一の容器を勧める
-        guard let only = ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: vertical) else { return [] }
+        // 入力欄は数える前に外す(一覧 + 複数行の欄の画面で「唯一」が欄に数え負けない)
+        let containers = ContainerGeometry.scrollContainers(in: snapshot, vertical: vertical)
+            .filter { !SnapshotRenderer.textInputTypes.contains($0.type) }
+        guard containers.count == 1, let only = containers.first else { return [] }
         let onlyKey = ScrollGeometry.intersection(only.frame, snapshot.screen).map(ScrollFrameCandidates.frameKey)
         return candidates.first { $0.ref == only.ref || ScrollFrameCandidates.frameKey($0.visible) == onlyKey }?.selector.map { [$0] } ?? []
     }

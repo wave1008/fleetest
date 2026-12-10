@@ -25,8 +25,10 @@ extension StepExecutor {
         return " — the screen tree had 0 elements at every read until the timeout, so nothing on the screen could be checked"
     }
 
+    /// webView は scrollable の印を持たない(Android の CMP・Flutter・iOS の DOM 経路)が、ページの中身は `scroll:` で送れて、
+    /// 画面の下に外れた要素へ届く。木からは「ページが送れるか」を言えないので、webView があれば「送っても無駄」と言い切らない
     static func hasScrollContainer(_ snapshot: SnapshotResponse) -> Bool {
-        snapshot.elements.contains { $0.scrollable == true }
+        snapshot.elements.contains { $0.scrollable == true || $0.type == "webView" }
     }
 
     /// **Android で前面を離れたかもしれない後(`home()`・`back()`・別アプリ向けの `openURL` 等)に見つからなかった失敗文**。

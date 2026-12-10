@@ -100,8 +100,8 @@ extension StepExecutor {
         case .value(let lines?): readLines = lines
         }
         let treeTexts = ClearResidualDrawn.treeTexts(field: field, in: snap.elements)
-        if readLines.isEmpty, !(await RegionText.readerIsAlive()) {
-            return undetermined(Self.ocrDeadFact, left, snap)
+        if readLines.isEmpty, let unusable = await Self.ocrReaderUnusableFact() {
+            return undetermined(unusable, left, snap)
         }
         let lines = ClearResidualDrawn.remainingLines(ocrLines: readLines, treeTexts: treeTexts)
         return ClearResidualAnswer(residual: left, notDrawn: lines.isEmpty, why: nil, snapshot: snap, drawnLines: lines)

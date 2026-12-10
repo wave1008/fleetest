@@ -363,8 +363,9 @@ extension StepExecutor {
         // 理由を残す(1ステップにつき1回 = pendingScrollFrameNote の空きで判定)
         if path == nil, step.scrollFrame != nil || step.scrollFrameRect != nil,
            pendingScrollFrameNote == nil {
-            pendingScrollFrameNote = "the specified scrollFrame resolved but leaves nothing to move,"
-                + " so the whole screen was swiped"
+            // 「specified」は書き手が locator で渡したときだけ。rect はツールが内部で借りる枠(モーダル・見切れ・キーボードの帯等)でも埋まる
+            pendingScrollFrameNote = (step.scrollFrame != nil ? "the specified scrollFrame" : "the scroll frame in use")
+                + " resolved but leaves nothing to move, so the whole screen was swiped"
         }
         if let path { lastScrollPathScreen = (path, screen) }
         return path

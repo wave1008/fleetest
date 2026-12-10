@@ -99,6 +99,15 @@ public enum SliderValueLoop {
         }
     }
 
+    /// 直接置く操作(ACTION_SET_PROGRESS)が値を動かしたのに、続く送りが断られて失敗するとき、失敗文へ足す事実。
+    /// 動かした事実だけを言う(止めたのがアプリか何かは測っていない = 言わない)。動いていなければ nil
+    public static func movedBySetNote(before: String?, after: String?) -> String? {
+        // 数で比べる("50" と "50.0" は同じ値 = 動いていない)。数の読めない値は動いたと言わない
+        guard let before, let after, let b = SliderValueMatch.number(before), let a = SliderValueMatch.number(after), a != b
+        else { return nil }
+        return " (the value read '\(before)' before the direct set and '\(after)' after it, so the slider had already moved before this)"
+    }
+
     public static func format(_ value: Double) -> String {
         value == value.rounded() && abs(value) < 1e15 ? String(Int(value)) : String(value)
     }

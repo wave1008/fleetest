@@ -46,4 +46,54 @@ final class VisionProbeLockTests: XCTestCase {
         XCTAssertNil(VisionLiveness.probeLock(.ocr), "待って取ったロックを host-metrics が素通りした")
         close(fd)
     }
+
+    /// シナリオ側の「OCR が働いているか」の確かめは、host-metrics 等が確かめている最中(ロックが塞がっている)は撃たずに `contended` を返し、
+    /// 待たない(重なると誤って「働いていない」と言う・待つとステップの締切に数えない待ちになる)。空いていれば撃ってその答えを返し、ロックを外す
+    func testExecutorReaderCheckSkipsWhileAnotherProcessProbes() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vision-probe-lock-\(UUID().uuidString)")
+        setenv(VisionLiveness.directoryOverrideKey, dir.path, 1)
+        defer {
+            unsetenv(VisionLiveness.directoryOverrideKey)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let holder = try XCTUnwrap(VisionLiveness.probeLock(.ocr))
+        XCTAssertGreaterThanOrEqual(holder, 0)
+        let calls = LockedValue(0)
+        let start = ContinuousClock.now
+        let busy = await RegionText.underProbeLock { calls.withLock { $0 += 1 }; return false }
+        XCTAssertEqual(busy, .contended, "ほかが確かめている最中の答えを「働いている/いない」にした")
+        XCTAssertEqual(calls.withLock { $0 }, 0, "ほかが確かめている最中に重ねて撃った")
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(1), "塞がったロックを待った")
+        close(holder)
+        let free = await RegionText.underProbeLock { calls.withLock { $0 += 1 }; return false }
+        XCTAssertEqual(free, .dead, "空いているときの答えを返していない")
+        XCTAssertEqual(calls.withLock { $0 }, 1)
+        let after = try XCTUnwrap(VisionLiveness.probeLock(.ocr), "確かめの後でロックを外していない")
+        close(after)
+    }
+
+    /// 取り合いの回の読み手の事実は「死」でも nil(働いている = 読めなかった絵を描かれていないと読み、type が撃ち直す)でもなく取り合いの事実
+    func testContendedReaderCheckIsUnusableNotDeadNorAlive() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vision-probe-lock-\(UUID().uuidString)")
+        setenv(VisionLiveness.directoryOverrideKey, dir.path, 1)
+        defer {
+            unsetenv(VisionLiveness.directoryOverrideKey)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let holder = try XCTUnwrap(VisionLiveness.probeLock(.ocr))
+        defer { close(holder) }
+        let fact = await StepExecutor.ocrReaderUnusableFact()
+        XCTAssertEqual(fact, StepExecutor.ocrContendedFact)
+    }
+
+    /// executor の3箇所は重なり避けの版を使う(素の `readerIsAlive` に戻すと host-metrics と重なって誤った理由を言う)
+    func testExecutorCallersUseTheOverlapAvoidingReaderCheck() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["StepExecutor+LinkText", "StepExecutor+TypeClear", "StepExecutor+ClearResidual"] {
+            let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/\(file).swift"), encoding: .utf8)
+            XCTAssertFalse(text.contains("RegionText.readerIsAlive()"), "\(file) calls readerIsAlive() without the probe lock")
+            XCTAssertTrue(text.contains("Self.ocrReaderUnusableFact()") || text.contains("RegionText.readerCheckWithoutOverlap()"),
+                          "\(file) lost the overlap-avoiding reader check")
+        }
+    }
 }

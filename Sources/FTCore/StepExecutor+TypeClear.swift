@@ -333,11 +333,11 @@ extension StepExecutor {
         case .read(true, _): return (true, waited, nil)
         case .read(false, let read): reading = read
         case .unreadable:
-            if !(await RegionText.readerIsAlive()) { return (nil, waited, Self.ocrDeadFact) }
+            if let unusable = await Self.ocrReaderUnusableFact() { return (nil, waited, unusable) }
             return (false, waited, "the field's area could not be read (OCR returned no reading)")
         case .budgetExhausted: return (false, waited, "reading the field's area ran out of time")
         }
-        if reading.lines.isEmpty, !(await RegionText.readerIsAlive()) { return (nil, waited, Self.ocrDeadFact) }
+        if reading.lines.isEmpty, let unusable = await Self.ocrReaderUnusableFact() { return (nil, waited, unusable) }
         let notFound = "OCR read \(reading.lines.count) line(s) in the field's area, none of them the typed text"
         // 英語モデルの同形異字(`ap` → `аpар`)は畳んでから見直す(OCRHomoglyphs)
         guard text.allSatisfy(\.isASCII) else { return (false, waited, notFound) }
@@ -349,6 +349,18 @@ extension StepExecutor {
     /// (同じ時刻に別のプロセスの OCR が読めていた例がある。一時的な失敗のこともある)
     static let ocrDeadFact = "OCR read nothing from a built-in image with known text either, just now"
         + " (the reader itself failed at that moment)"
+    static let ocrContendedFact = "another OCR check was holding this Mac's OCR check lock at that moment (two OCR runs that overlap"
+        + " can leave one reading nothing), so the reader could not be checked"
+
+    /// OCR が何も読めなかった回の読み手の事実。nil = 読み手は働いている(読めなかったのは絵の側)。
+    /// 死・取り合いのどちらも呼び手は「判定できない」へ倒す(描かれていないと読まない・撃ち直さない)
+    static func ocrReaderUnusableFact() async -> String? {
+        switch await RegionText.readerCheckWithoutOverlap() {
+        case .alive: return nil
+        case .dead: return ocrDeadFact
+        case .contended: return ocrContendedFact
+        }
+    }
 
     /// テスト用(本番では nil)。OCR を撃たずに「描かれていたか」を差し替える
     nonisolated(unsafe) static var typedTextOnScreenOverrideForTesting:

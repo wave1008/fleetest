@@ -75,6 +75,27 @@ final class SliderValueTests: XCTestCase {
         }
     }
 
+    /// 直接置く操作が値を動かした後の送りの断りは、動かした事実を失敗文に載せる
+    func testMovedBySetNoteSaysOnlyWhatMoved() {
+        XCTAssertEqual(SliderValueLoop.movedBySetNote(before: "80", after: "20"),
+                       " (the value read '80' before the direct set and '20' after it, so the slider had already moved before this)")
+        XCTAssertNil(SliderValueLoop.movedBySetNote(before: "20", after: "20"))
+        XCTAssertNil(SliderValueLoop.movedBySetNote(before: "50", after: "50.0"))
+        XCTAssertNil(SliderValueLoop.movedBySetNote(before: "75%", after: "75"))
+        XCTAssertNil(SliderValueLoop.movedBySetNote(before: nil, after: "20"))
+        XCTAssertNil(SliderValueLoop.movedBySetNote(before: "80", after: nil))
+    }
+
+    /// Android の 422 の経路がこの注記を通る(通さないと値を動かした事実が失敗文から落ちる)
+    func testAndroidDriverAppendsMovedBySetNote() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<3 { url.deleteLastPathComponent() }
+        let source = try String(contentsOf: url.appendingPathComponent("Sources/FTAndroid/AndroidDriver.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("SliderValueLoop.movedBySetNote(before: currentValue, after: set.value)"))
+        XCTAssertTrue(source.contains("throw DriverError.badResponse(status: 422, body: failure.description + moved)"),
+                      "the 422 body no longer carries the moved-by-set note")
+    }
+
     /// 端で動かなくなったら止まる(範囲の外)
     func testSteppingStopsAtTheEnd() async throws {
         do {

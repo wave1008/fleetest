@@ -1457,7 +1457,9 @@ public final class AndroidDriver: AppDriver {
             if case .notPerformed = failure, !set.supported {
                 throw DriverError.badResponse(status: 501, body: failure.description)
             }
-            throw DriverError.badResponse(status: 422, body: failure.description)
+            let moved = set.supported && set.performed
+                ? SliderValueLoop.movedBySetNote(before: currentValue, after: set.value) ?? "" : ""
+            throw DriverError.badResponse(status: 422, body: failure.description + moved)
         }
     }
 
