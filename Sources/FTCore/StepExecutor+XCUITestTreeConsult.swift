@@ -62,7 +62,9 @@ extension StepExecutor {
         if flip == nil, !pixelsShowedTextThisStep, occlusionOCRMode == .on,
            noteCodesThisStep.subtracting(notesBefore).isDisjoint(with: Self.unverifiedVisibilityNotes),
            let ocrText,
-           let shot = try? await xcuitest.screenshot(),
+           let raw = try? await xcuitest.screenshot(),
+           // 横向きの XCUITest の絵は画素が縦のまま向きだけを持つ = 回さないと木の画面と縦横が合わず読めない(judgmentCapture と同じ)
+           case let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw,
            case .read(let readable, _) = await RegionText.resolveWithinBudget(
                expected: ocrText,
                pngData: shot,

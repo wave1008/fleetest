@@ -2,7 +2,10 @@
 // inapp-boost モードの in-app ブリッジの絵にはキーボードもシステムアラートも写らないので、覆いがあると分かっているときだけ
 // 画面全体の絵(fallbackDriver = XCUITest)で撮る。
 
+import CoreGraphics
 @testable import FTCore
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 
 final class JudgmentCaptureTests: XCTestCase {
@@ -100,6 +103,58 @@ final class JudgmentCaptureTests: XCTestCase {
         XCTAssertFalse(third.freshlyCaptured, "同じ撮り分けなら今までどおり使い回す")
     }
 
+    /// XCUITest の横向きの絵(画素は縦・向き 6 の申告)は、表示の向きへ回してから判定へ渡す(回さないと横長の画面と
+    /// 縦横が合わず、可視性検証が毎回判定せずに通った)。可視性検証の入口(guardScreenshot)から通す
+    func testOrientedWholeScreenShotIsRotatedBeforeJudgment() async throws {
+        let oriented = try Self.orientedPNG(width: 40, height: 80, orientation: 6)
+        let log = CallLog()
+        let primary = FakeAppDriver(name: "inapp", log: log, screenshots: [pngPrimary])
+        let whole = FakeAppDriver(name: "xcuitest", log: log, screenshots: [oriented])
+        let executor = StepExecutor(driver: primary, fallbackDriver: whole, primaryCaptureOmitsSystemUI: true,
+                                    isAndroid: false, tunables: RunTunables())
+        var phase = StepExecutor.PhaseAccumulator()
+        let shot = try await executor.guardScreenshot(keyboardShown: true, phase: &phase)
+        let size = try Self.pixelSize(shot.data)
+        XCTAssertEqual(size.width, 80)
+        XCTAssertEqual(size.height, 40)
+    }
+
+    /// xcuitest モード(主ドライバが XCUITest)の絵も同じく回す
+    func testOrientedPrimaryShotIsRotatedBeforeJudgment() async throws {
+        let oriented = try Self.orientedPNG(width: 40, height: 80, orientation: 6)
+        let primary = FakeAppDriver(name: "xcuitest", log: CallLog(), screenshots: [oriented])
+        let executor = StepExecutor(driver: primary, fallbackDriver: nil, primaryCaptureOmitsSystemUI: false,
+                                    isAndroid: false, tunables: RunTunables())
+        var phase = StepExecutor.PhaseAccumulator()
+        let shot = try await executor.judgmentScreenshot(keyboardShown: true, phase: &phase)
+        let size = try Self.pixelSize(shot)
+        XCTAssertEqual(size.width, 80)
+        XCTAssertEqual(size.height, 40)
+    }
+
+    private static func orientedPNG(width: Int, height: Int, orientation: Int) throws -> Data {
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height / 2))
+        let image = try XCTUnwrap(ctx.makeImage())
+        let out = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(out as CFMutableData, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let readBack = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(
+            try XCTUnwrap(CGImageSourceCreateWithData(out as CFData, nil)), 0, nil) as? [CFString: Any])
+        try XCTSkipUnless((readBack[kCGImagePropertyOrientation] as? Int) == orientation, "この環境の ImageIO は PNG に向きを書かない")
+        return out as Data
+    }
+
+    private static func pixelSize(_ png: Data) throws -> (width: Int, height: Int) {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        return (image.width, image.height)
+    }
+
     private static var repoRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -117,6 +172,38 @@ final class JudgmentCaptureTests: XCTestCase {
         "FTDSL/FTRuntime.swift": "動画用の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
         "FTDSL/FTRuntime+FailureEvidence.swift": "失敗の証跡の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
     ]
+
+    /// XCUITest の絵を撮る FTCore の所(変数名で拾う = `xcuitest` / `fb` / `treeDriver`。名前の綴りでしか見分けられないので、
+    /// XCUITest の絵を別の名前で撮る所を足したらこの正規表現にも足す)は、続く3行の中(コメントを除く)で向きの申告どおりに回す
+    /// (`displayOrientedPNG`)。横向きの XCUITest の絵は画素が縦のまま来て、回さずに木の枠で切ると読めない。
+    /// 回さない所は理由付きで `unrotatedXCUITestCaptures` に置く
+    private static let unrotatedXCUITestCaptures: [String: String] = [
+        "StepExecutor+ClearResidual.swift": "消した後の残りの OCR。向きが合わなければ理由を言って判定しない(ClearResidualDrawn.orientationReason)。回すなら横向きの clearInput をデバイスで確かめてから",
+    ]
+
+    func testNamedXCUITestCapturesInFTCoreAreRotatedToTheDeclaredOrientation() throws {
+        let pattern = try NSRegularExpression(pattern: #"\b(xcuitest|fb|treeDriver)\.screenshot\(\)"#)
+        func code(_ line: String) -> String { line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line }
+        var rotated: [String] = []
+        var exempted: Set<String> = []
+        let root = Self.repoRoot.appendingPathComponent("Sources/FTCore")
+        let walker = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        for case let url as URL in walker where url.pathExtension == "swift" {
+            let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() {
+                let text = code(line)
+                guard pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else { continue }
+                let file = url.lastPathComponent
+                if Self.unrotatedXCUITestCaptures[file] != nil { exempted.insert(file); continue }
+                let site = "\(file):\(index + 1)"
+                rotated.append(site)
+                let window = lines[index...min(index + 3, lines.count - 1)].map(code).joined(separator: "\n")
+                XCTAssertTrue(window.contains("displayOrientedPNG("), "\(site) が XCUITest の絵を向きの申告どおりに回していない")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(rotated.count, 2, "走査が撮る所に届いていない: \(rotated)")
+        XCTAssertEqual(exempted, Set(Self.unrotatedXCUITestCaptures.keys), "例外の表に、もう撮っていないファイルが残っている")
+    }
 
     func testJudgmentFilesDoNotCaptureWithThePrimaryDirectly() throws {
         let judgmentFiles = ["Sources/FTCore/StepExecutor+AssertState.swift", "Sources/FTCore/StepExecutor+FindImage.swift",

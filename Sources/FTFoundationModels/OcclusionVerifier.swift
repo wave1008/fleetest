@@ -79,22 +79,31 @@ public struct OcclusionVerifier {
 
     public func verifyCropped(expectedText: String, frame: FTRect, screen: FTRect,
                               screenshotPNG: Data) async -> Result? {
-        guard let full = Self.cgImage(fromPNG: screenshotPNG) else { return nil }
+        // 答えずに返す出口は全部 `visibility-no-verdict` に理由と寸法を残す(呼び手の注記は visibility-guard-skipped の1つに畳まれる = 測る口)
+        func noVerdict(_ reason: String, image: CGImage? = nil) -> Result? {
+            var facts = ["reason": reason, "frame": StepTraceFormat.frame(frame), "screen": StepTraceFormat.frame(screen)]
+            if let image { facts["image"] = "\(image.width)x\(image.height)" }
+            StepTraceSink.record(.visibilityNoVerdict, facts)
+            return nil
+        }
+        guard let full = Self.cgImage(fromPNG: screenshotPNG) else { return noVerdict("png-unreadable") }
+        guard OcclusionCrop.orientationMatches(imageWidth: full.width, imageHeight: full.height, screen: screen)
+        else { return noVerdict("orientation-mismatch", image: full) }
         guard let clamped = OcclusionCrop.rect(frame: frame, screen: screen,
                                                imageWidth: full.width, imageHeight: full.height,
                                                cropPadding: cropPadding),
-              let crop = full.cropping(to: clamped) else { return nil }
+              let crop = full.cropping(to: clamped) else { return noVerdict("crop-empty", image: full) }
         // Attachment(画像入力)は macOS 27+。26 では判定不能(nil)= ガードは素通り。
         // 通常は StepExecutor.occlusionFlip が FMVisionSupport で手前で止めるので、ここは保険
-        guard #available(macOS 27, *) else { return nil }
+        guard #available(macOS 27, *) else { return noVerdict("os-unsupported", image: full) }
         // FM はホスト全体で共有する資源。並列に投げても速くならず modelmanagerd の
         // モデル積み降ろしだけが増えるので、呼び出し側で待ち行列を作る(FMCallSlots 参照)。
         // 等倍と拡大の 2 回は**同じ FMCallAdmission の取得の中**で回す(間に他ワーカーを割り込ませない)
-        guard await FMCallAdmission.enter(path: .vision) else { return nil }
+        guard await FMCallAdmission.enter(path: .vision) else { return noVerdict("fm-not-admitted", image: full) }
         defer { FMCallAdmission.leave() }
 
         guard let first = await Self.transcribe(crop)
-        else { return nil }
+        else { return noVerdict("no-transcript", image: full) }
         var verdict = TranscriptMatch.judge(transcript: first, expected: expectedText)
         var observed = first
         /// 観測値(observedText)の出どころ(足跡 `visibility-transcript`)

@@ -44,13 +44,17 @@ extension StepExecutor {
     }
 
     /// 画面全体の絵が撮れなければ主ドライバへ落ちる(`FTDriveCore.performScreenshot` と同じ順)。
-    /// 戻り値の wholeScreen は実際に撮れた側
+    /// 戻り値の wholeScreen は実際に撮れた側。
+    /// **画素は PNG が申告した向きへ回してから返す**(XCUITest の横向きの絵は画素が縦のまま向きだけを持ち、木の横長の画面と
+    /// 縦横が合わないので可視性検証が毎回判定せずに通った。申告の無い in-app の絵はそのまま)
     func judgmentCapture(wholeScreen: Bool) async throws -> (data: Data, wholeScreen: Bool) {
-        if wholeScreen, let fb = fallbackDriver, let shot = try? await fb.screenshot() {
+        if wholeScreen, let fb = fallbackDriver, let raw = try? await fb.screenshot() {
+            let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
             lastJudgmentCapture = (shot, true)
             return (shot, true)
         }
-        let shot = try await driver.screenshot()
+        let raw = try await driver.screenshot()
+        let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
         lastJudgmentCapture = (shot, !primaryCaptureOmitsSystemUI)
         return (shot, false)
     }
