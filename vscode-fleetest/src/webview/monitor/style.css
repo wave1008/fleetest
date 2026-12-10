@@ -2761,6 +2761,11 @@ input[type="search"]::placeholder {
   min-width: 12em;
   max-width: 24em;
 }
+/* iOS のモード: 選択肢は短い2つだけなので行いっぱいに伸ばさず中身の幅にする */
+.modal-row > select#run-profile-ios-mode {
+  flex: 0 0 auto;
+  width: auto;
+}
 /* 上の .modal-row > input の flex:1 1 auto を打ち消し左寄せ(margin-right:auto で
    残り幅を右側の余白にする)。寸法・配色はグローバルの input[type="checkbox"] に任せる。 */
 .modal-row > input[type="checkbox"] {
