@@ -170,8 +170,8 @@ export const panelsStrings = {
     en: "Update WebView when the test session starts",
   },
   "panels.runProfile.wipeOnBloatLabel": {
-    ja: "イメージ肥大時に自動で Wipe Data する(Android)",
-    en: "Automatically wipe data when the image bloats (Android)",
+    ja: "イメージ肥大時に自動で Wipe Data する(Emulator)",
+    en: "Automatically wipe data when the image bloats (Emulator)",
   },
   "panels.runProfile.wipeThresholdLabel": { ja: "Wipe Data しきい値(GB)", en: "Wipe data threshold (GB)" },
   "panels.runProfile.recoverCpuFallbackLabel": {
