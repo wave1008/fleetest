@@ -115,7 +115,7 @@ DSL のコマンド([installApp](../commands/install_app_ja.md)・[launchApp](..
 ## 関連
 
 - [サンドボックスの既定(書ける場所・読めない場所・通信先)](../running/sandbox_access_ja.md) —— 書ける場所・読めない場所・通信先・設定ファイル
-- [サンドボックスを確かめて、必要な穴をあける](../../security/sandbox_ja.md)
+- [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md)
 
 ### Link
 - [index](../../index_ja.md)

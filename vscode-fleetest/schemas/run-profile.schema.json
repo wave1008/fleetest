@@ -161,7 +161,7 @@
     "appearance": {
       "type": "string",
       "enum": ["light", "dark"],
-      "description": "各シナリオの開始時に端末へ設定する外観。終わりにライトへ戻す。省略 = ライト(指定が無い端末も各シナリオはライトで始まる)。iOS は Simulator も実機も Xcode の devicectl で設定する(確かめた版は iOS 26.6.2 の実機と iOS 27.2 の Simulator)。"
+      "description": "各シナリオの開始時に端末へ設定する外観。終わりにライトへ戻す。省略 = ライト(指定が無い端末も各シナリオはライトで始まる)。iOS は Simulator も実機も Xcode の devicectl で設定する(確認した版は iOS 26.6.2 の実機と iOS 27.2 の Simulator)。"
     },
     "textSize": {
       "type": "string",

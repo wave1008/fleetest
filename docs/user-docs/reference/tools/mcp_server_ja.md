@@ -54,7 +54,7 @@ cwd(あなたのパッケージ)とは別物です。
 | ツール | 内容 |
 |---|---|
 | `ft_status` | 接続確認 — 宛先デバイスと、session のアプリが今も前面かを返す。Android で `serial` を省略して複数台つながっているときは、失敗せず全台を一覧で返す |
-| `ft_doctor` | FM(Foundation Models)・Vision・OCR の可用性。**`fmAndVision: true` を渡したときだけ確かめる**(MCP は既定でこれらを使わないので、渡さなければ触らない)。FM が使えないときは無効になる機能(`screenLooksLike`・テキストの可視性検証)を返す。自己修復は FM を使わないため影響を受けない |
+| `ft_doctor` | FM(Foundation Models)・Vision・OCR の可用性。**`fmAndVision: true` を渡したときだけ確認する**(MCP は既定でこれらを使わないので、渡さなければ触らない)。FM が使えないときは無効になる機能(`screenLooksLike`・テキストの可視性検証)を返す。自己修復は FM を使わないため影響を受けない |
 | `ft_launch` / `ft_terminate` | アプリの起動・終了 |
 | `ft_install` | パッケージファイルからアプリをインストール(iOS: `.app` / Android: `.apk` または分割バンドルの `.apks`) |
 | `ft_snapshot` | 画面要素一覧のスナップショット(圧縮された set-of-mark 形式)。`waitFor` でセレクタが出るまで待つ。対象アプリが前面に居なければ先頭で警告する。スクロールコンテナの外に取り残された要素(ghost)は `⚠️scroll-leftover` で名前を挙げる(その座標には別のものが描かれていることがある)。スクロールコンテナの行には `scroll` が付く(`scrollFrame:` に指定できる領域)が、印が無い = スクロールしない、ではない(Compose / Flutter の in-app は自前描画で申告できない)。同じ id の大群(地図の POI など、非操作の葉が20件以上)は1行に畳まれる(`expandBulk: true` で展開。畳まれた要素も selector でも ref でも指定できる)。上限で要素が落ちたときは先頭で件数を言う(落ちた要素は `waitFor` でも `ft_scroll_to` でも見つからず、スクロールでは戻らない。`maxElements` で上限を上げて撮り直す)。`interactiveOnly: true` でレイアウト専用の行を隠せる(ref・frame は変わらず、隠れた行も selector でも ref でも指定できる)。同じラベルや id が複数に当たるときは、代わりに書けるセレクタを一致ごとに示す(順番でしか指定できない項目には、同じ行の文字を起点にした相対形を示す)。`ft_*` が返したツリー(これ・操作の `snapshotAfter`・`ft_scroll_to`・`ft_batch` 等)の `#id` は `<プロジェクト>/.fleetest/selector-inventory.json` に貯まり、`ft_dry_run` の綴り誤りの照合に使われる |
@@ -67,7 +67,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_hide_keyboard` | ソフトキーボードを閉じる(Android は戻る操作。iOS はキーボードの上の空いた所をタップし、閉じなければ失敗にする。Return は送らない) |
 | `ft_open_url` | アプリを再起動せずディープリンクを配送する(`ft_launch` は逆に必ず再起動する)。配送は非同期なので、`snapshotAfter: true` は画面が変わるのを待ってから読む(目的地固有の物を待つなら `waitFor`、待たずに読むなら `waitForChange: false`) |
 | `ft_clear_input` | 入力欄を空にする。欄は `selector` か `ref` で指せる(既定はフォーカス中のもの)(`ft_type` は追記なので、置き換えるならまず消す) |
-| `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確かめられない宛先(`udid` を渡す)では拒否される |
+| `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確認できない宛先(`udid` を渡す)では拒否される |
 | `ft_dsl_commands` | DSL コマンドの索引(名前と署名)。書く前に存在確認できる |
 | `ft_double_tap` / `ft_pinch` / `ft_drag` | ダブルタップ(`selector`・`ref`・x/y で指せる)・ピンチ・任意方向のドラッグ。MCP の iOS は常に XCUITest なので、Compose の iOS アプリのダブルタップは MCP からは届きません(シナリオを inapp-boost モードで回せば成立します)。拡大が目的なら `ft_pinch` を使う([ジェスチャ](../commands/gestures_ja.md))。`ft_drag` は `fromRef`(要素の中心から)と `dx`/`dy`(移動量)でも書ける(半開きのボトムシートはグラバーを引き上げて広げる)。`ft_pinch` は `ref` でも `x`/`y` でも対象を指せる(地図は要素としてツリーに無い。対象を省くと指が画面全体に開き、手前のシートが取得されることがある) |
 | `ft_set_picker_value` / `ft_set_slider_value` | ピッカーのホイール1つ(iOS の `pickerWheel`・Android の `NumberPicker`)またはスライダーを、ドラッグや入力の代わりに1回の呼び出しで値に合わせる —— DSL の `setPickerValue` / `setSliderValue`([gestures](../commands/gestures_ja.md))。対象は `selector` か `ref` で指す。ピッカーはピッカー本体でなく内側のホイール1つを指し、`pickerWheel` 以外は送らずに失敗にする。`value` はホイールに出ている文字(数字だけなら先頭の数字に合わせる)、スライダーは `ft_snapshot` の value に出ている数(% は無視)。合わせられなかったとき(刻みで飛ばす・範囲外)は、止まった値を添えて失敗する |
@@ -80,7 +80,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_results` | 結果の履歴。`fleetest results <query>` と同じ文面(JSON は無い)。`query` は必須で `list` / `summary` / `flaky` / `trend`(`scenario` 必須) / `devices` / `slow` / `insights` / `log`(1 run のシナリオごとの実行ログ。`runId`・既定 `latest`)。任意: `since`(既定 `90d`・`log` では使わない)・`scenario`・`limit`(`list` / `slow`)・`minRuns`(`flaky`)。ファイルを読むだけなので、シェルのサンドボックスの中のエージェント(Codex の既定など)からも使える |
 | `ft_dry_run` | デバイス不要の検証(セレクタの構文誤りは失敗 = isError。アサーション無しの expectation・実在しない `#id` は ⚠️ 行の警告で、失敗にはしない)。platform 宣言の無いシナリオは `platform:`(既定 ios)で `ios { } / android { }` の分岐と `#id` 台帳を選ぶ |
 | `ft_list_projects` | テストプロジェクトと実行プロファイルの一覧 |
-| `ft_draft_scenario` | 探索した操作列を Swift シナリオの下書きにして返す(ファイルには書かない)。`selector` で実行した手は渡したセレクタで、ref や x/y で実行した手は MCP が推奨したセレクタで書かれる。解決できなかった手は TODO コメントとして残る。expectation は空の骨格で出る(アサーションは `ft_dry_run` が作者に埋めさせる)。`commentLanguage: "ja" | "en"` は必須で、各コマンド行の前に、画面に出ている名前をもとにした1行のコメント(何をするか・何を確かめるか)が付くので、画面と合っているか確かめる。番号入りの `#id` の行には、画面の文字で指すことを勧める `TODO` 行が1行付く。応答は使った手を番号付きで並べるので、`drop: [n, …]` や `lastN: k` で回り道を落としてから採用する(範囲は直近の `ft_launch` 以降、`all: true` で全体)。`scenes: [9, 13]` で scene を切り、`className:` / `title:` で `@TestClass` 名と `@Test` の題を指定する |
+| `ft_draft_scenario` | 探索した操作列を Swift シナリオの下書きにして返す(ファイルには書かない)。`selector` で実行した手は渡したセレクタで、ref や x/y で実行した手は MCP が推奨したセレクタで書かれる。解決できなかった手は TODO コメントとして残る。expectation は空の骨格で出る(アサーションは `ft_dry_run` が作者に埋めさせる)。`commentLanguage: "ja" | "en"` は必須で、各コマンド行の前に、画面に出ている名前をもとにした1行のコメント(何をするか・何を確認するか)が付くので、画面と合っているか確認する。番号入りの `#id` の行には、画面の文字で指すことを勧める `TODO` 行が1行付く。応答は使った手を番号付きで並べるので、`drop: [n, …]` や `lastN: k` で回り道を落としてから採用する(範囲は直近の `ft_launch` 以降、`all: true` で全体)。`scenes: [9, 13]` で scene を切り、`className:` / `title:` で `@TestClass` 名と `@Test` の題を指定する |
 | `ft_list_devices` / `ft_list_apps` / `ft_logs` | デバイス・アプリ・ログの棚卸し。`ft_list_devices` の `profile:` はその実行プロファイルが参照するデバイスだけに絞る。別のマシンに居るデバイスは名前だけ挙げて一覧には出さない。`ft_list_apps` の既定は user アプリだけで、地図やブラウザのようなプリインストール(system)は出ない —— `filter:`(id と表示名の部分一致)を渡すと system も探し、`includeSystem: true` なら全部を `[system]` 付きで並べる。表示名が出るのは iOS だけ。ブリッジの無い iOS 機は「no bridge」と書かれ、MCP からは操作できない |
 | `ft_release_device` | 操作し終えたデバイスを手放す。MCP セッションが操作したデバイスは、セッションが終わるか `--force` を付けるまで `fleetest bridge down` などはそのデバイスを止めずに拒否する。これはその保持の印と、セッションが持つそのデバイスの記憶(スナップショット・ref・起動したアプリ・既定の宛先)を捨てる —— 以後、宛先を付けない呼び出しは、このセッションがまだ覚えている別のデバイスへ向かい、残っていなければ拒否される(宛先を一度も指していないセッションは今まで通り起動中のブリッジへ向かう)。ブリッジ・アプリ・デバイスは止めず、ブリッジが無くなった後でも使える。外すのはこのセッション自身の印だけで、別のセッションが持っていれば応答でそう伝える。そのデバイスへ届く次の呼び出しは、また印を取る。宛先は他のツールと同じ(`udid` / `serial` / `port` / `profile`) |
 
@@ -111,7 +111,7 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 
 ## シナリオに写すときの違い
 
-`ft_*` で確かめた操作をシナリオ(DSL)に写すときは、次の違いに合わせて書き換えます。
+`ft_*` で確認した操作をシナリオ(DSL)に写すときは、次の違いに合わせて書き換えます。
 
 | MCP | DSL | 写し方 |
 |---|---|---|
@@ -168,7 +168,7 @@ MCP サーバーはエージェントのシェルのサンドボックスの**�
   | このセッション自身の保持と記憶だけを変える(`readOnlyHint: false`・`destructiveHint: false`) | `ft_release_device` |
   | 取り返しがつかない(`destructiveHint: true`) | `ft_clear_app_data`・`ft_install`・`ft_stop_run` |
   | プロジェクトのコードを実行する(`destructiveHint: true`・`openWorldHint: true`) | `ft_list_scenarios`・`ft_dry_run`・`ft_run_scenario`・`ft_start_run`・`ft_services` |
-- **他人から受け取ったシナリオは、中身を確かめてから実行してください。** サンドボックスはホストを守りますが、
+- **他人から受け取ったシナリオは、中身を確認してから実行してください。** サンドボックスはホストを守りますが、
   [注意事項と制限事項](../../security/limitations_ja.md)に挙げたものと、テスト対象のアプリやアカウントへの操作(削除・購入など)は止めません。
 - **`ft_start_run` の `runner` は、登録済みのマシン名と `local` だけを受け付けます。** `user@host` のような
   生の宛先は拒否します(シナリオとプロファイルを、利用者が登録していないマシンへ送らないため)。

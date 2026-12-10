@@ -3,7 +3,7 @@
 [in English](sandbox_access.md)
 
 サンドボックスの中のシナリオが、どのフォルダを読み書きでき、どこへ通信できるかをまとめます。
-仕組みは[サンドボックスを確かめて、必要な穴をあける](../../security/sandbox_ja.md)を見てください。
+仕組みは[サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md)を見てください。
 
 <img src="../../images/security/ja/folders.png" width="720" alt="書ける場所(レポートの出力先・シナリオ専用の一時フォルダ・fleetest が使う場所)、読めるだけの場所(シナリオのソース・fleetest 本体・その他のホーム・/tmp)、読めない場所(~/.ssh などの認証情報・~/.config・キーチェーンやブラウザ)を色で分けた図">
 

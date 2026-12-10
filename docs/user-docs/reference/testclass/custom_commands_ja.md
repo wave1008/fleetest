@@ -65,7 +65,7 @@ func login(user: String, password: String) {
 
 ```swift
 extension FTElement {
-    @FTCommand("この要素をタップし、次の要素が現れることを確かめる")
+    @FTCommand("この要素をタップし、次の要素が現れることを確認する")
     @discardableResult
     func tapAndConfirm(_ next: String) -> FTElement {
         tap()

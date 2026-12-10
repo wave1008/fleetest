@@ -68,7 +68,7 @@ fleetest は代わりに行いません。
 2. **ファイアウォールの「外部からの接続をすべてブロック」が OFF であることを確認する**
    (システム設定 → ネットワーク → ファイアウォール → オプション)。このオプションが ON の間は SSH も
    塞がれます。ファイアウォール自体は ON のままでかまいません(OFF なら何もしなくてよい)。
-   状態は次のコマンドで確かめられます:
+   状態は次のコマンドで確認できます:
    ```bash
    /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate   # "Firewall is disabled" ならファイアウォール自体が OFF(これで完了)
    /usr/libexec/ApplicationFirewall/socketfilterfw --getblockall      # "… set to disabled" なら OK
@@ -101,8 +101,8 @@ fleetest は代わりに行いません。
      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
      ```
      終わると「Next steps」の下に `brew` を使えるようにするコマンドが表示されます。表示どおりに
-     実行し、`brew --version` が動くことを確かめてください。
-   - **Homebrew がすでに入っている場合**: `brew --version` が動くことを確かめます。しばらく更新して
+     実行し、`brew --version` が動くことを確認してください。
+   - **Homebrew がすでに入っている場合**: `brew --version` が動くことを確認します。しばらく更新して
      いない Mac では、Homebrew が新しい macOS に対応しておらず、まったく動かないことがあります。
      その場合は次のコマンドで更新します(`brew update` 自体が動かないので、git で更新します)。
      ```bash
@@ -244,12 +244,12 @@ fleetest remote setup <マシン名> --project <プロジェクト>
 
 コマンドは次の段階を順に進みます。
 
-1. 手元のプロジェクトを解決し、ランナー機へ接続できること・誰かがログインしていることを確かめます。
-2. ランナー機の前提条件を確かめます。人の手が要る項目が残っていれば、一覧にして止まります。
+1. 手元のプロジェクトを解決し、ランナー機へ接続できること・誰かがログインしていることを確認します。
+2. ランナー機の前提条件を確認します。人の手が要る項目が残っていれば、一覧にして止まります。
 3. ランナー機の `~/fleetest-runner/` の下に、fleetest とテストプロジェクトを用意します。
 4. ランナー機の fleetest を、手元の Mac と同じ版に揃えます。
 5. `--profile <実行プロファイル>`(任意で `--scenario <シナリオID>`)を付けたときだけ、最後に実際にテストを
-   1本ランナー機で実行して確かめます。付けないと、この段階は「未実施」の警告になります。
+   1本ランナー機で実行して確認します。付けないと、この段階は「未実施」の警告になります。
    `--skip-verify` でも省略できます。
 
 終了コードで結果が分かります。
@@ -257,7 +257,7 @@ fleetest remote setup <マシン名> --project <プロジェクト>
 | 終了コード | 意味 | 次にやること |
 |---|---|---|
 | `0` | 完了(最後のテスト実行による確認まで通った) | ステップ4へ進む |
-| `2` | 必須の確認は通ったが、まだ済んでいない項目がある。人の手が要る項目が残っているとき、または最後のテスト実行による確認を省略したとき(`--profile` なし・`--skip-verify`) | 出力に並んだ項目を直し、同じコマンドをもう一度実行する。確認の省略だけなら、ステップ4〜6で実際に実行して確かめれば足りる |
+| `2` | 必須の確認は通ったが、まだ済んでいない項目がある。人の手が要る項目が残っているとき、または最後のテスト実行による確認を省略したとき(`--profile` なし・`--skip-verify`) | 出力に並んだ項目を直し、同じコマンドをもう一度実行する。確認の省略だけなら、ステップ4〜6で実際に実行して確認すれば足りる |
 | `1` | 失敗 | メッセージを読んで直す(下の「うまくいかないとき」を見てください) |
 
 </details>
@@ -475,7 +475,7 @@ fleetest remote exec M1Max -- devices up --profile <実行プロファイル>
 | `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | ランナー機に、手元の Mac の製品版に一致する Xcode が複数ある | 使わせたい方を固定します: `fleetest remote machines add <マシン名> --host <宛先> --developer-dir <.app へのパス>`(作業ベースディレクトリを変えている場合は `--dir <パス>` も付けます) |
 | `could not tell which installed Xcode to dispatch with: none of the …` | ランナー機に手元と一致する Xcode が1つも無い(メッセージが見つかった Xcode を全部並べます) | その製品版の Xcode をランナー機へ追加で入れます(他の版は消さなくて構いません)。固定しても直りません |
 | `no runner workspace at …` | ランナー機にあなたの作業場所がまだ無い | `fleetest remote setup M1Max` を1回実行します |
-| `no running emulator for AVD …` | Android の Emulator が起動していない(run の開始前の自動起動でも起動できなかった) | ステップ6の `devices up` で起動を試し、出力を確かめます |
+| `no running emulator for AVD …` | Android の Emulator が起動していない(run の開始前の自動起動でも起動できなかった) | ステップ6の `devices up` で起動を試し、出力を確認します |
 | `app package not found at …` | 手元の `appPath` にアプリが無い | 手元でアプリをビルドするか、`appPath` を直します |
 | タイルが「状態不明」のまま | ランナー機の fleetest の版が古い、または SSH で接続できない | ステップ3をもう一度実行し、ツールバーの「モニター再起動」を押します |
 

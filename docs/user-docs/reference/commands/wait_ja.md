@@ -90,7 +90,7 @@ waitForSettle(_ selector: String? = nil, quietSeconds: Double? = nil,
 - **失敗文言は事実だけを述べます。** 画像の段は `the screen kept changing for N s (last change at x, y, w×h)`、
   ツリーの段は `the screen was still but the accessibility tree kept changing for N s (changing: …)` です。要素を探すのに
   上限の大半を使い、残りが `quietSeconds` より短かったときは、`only N s of waitSeconds was left after finding the element, …`
-  (止まったと確かめる時間が残っていなかった)と出ます。止まらない物が
+  (止まったと確認する時間が残っていなかった)と出ます。止まらない物が
   原因で失敗するなら、それを含まない `selector` を渡すか、`quietSeconds` / `waitSeconds` を調整してください。
 - **判定はブリッジの中で完結し、画像はホストへ出ません。**
   - iOS は、既定の inapp-boost モードでもピクセルの撮影は常に XCUITest ランナーで行います。in-app ブリッジが見えるのは

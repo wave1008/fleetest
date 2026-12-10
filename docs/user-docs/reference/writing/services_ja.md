@@ -131,7 +131,7 @@ volumes:
 
 ## UDP
 
-`ports` に `/udp` を書くと、起動の後に fleetest が UDP の経路を一度確かめます(エコー、1 秒 × 3 回)。届かなければ
+`ports` に `/udp` を書くと、起動の後に fleetest が UDP の経路を一度確認します(エコー、1 秒 × 3 回)。届かなければ
 **run はシナリオを 1 本も実行せずに止まり**、理由を言います(UDP が届かないアプリは、アプリの不具合の顔で落ちるだけに
 なるためです)。Rancher Desktop のポート転送方式が SSH のときは UDP が通らず、メッセージにその設定名と切り替え方を
 添えます。run を止めない警告(張れなかった `adb reverse`)は、その run の `run.json` に `servicesWarnings` として
@@ -185,7 +185,7 @@ fleetest-services port api 8080            # 公開先の host:port を印字(UD
 
 **本番の run(`fleetest run` / `ft_start_run`)は、`up` で起動したサービスを引き取ります。** 警告を出して止め、自分で
 起動し直して自分で止めます(結果を再現できる形にするためです)。止めた後は、run の前と同じ指定で `services up` を
-起動し直します(サーバーが使える状態に戻るのを run は待ちません。`fleetest services status` で確かめてください)。
+起動し直します(サーバーが使える状態に戻るのを run は待ちません。`fleetest services status` で確認してください)。
 中断した run の後は起動し直さないので、`fleetest services up` を打ち直してください。run が握っている間の `services down` は拒否されます。
 
 MCP では `ft_services` が同じことをします。`action` は `up` / `down` / `status`、`profile` はすべての実行プロファイルが同じワークスペースなら省略でき、

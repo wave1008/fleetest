@@ -37,7 +37,7 @@ macOS 26 ではシステム設定で Apple Intelligence をオンにします。
 | React Native | iOS, Android | 0.87.1 |
 | View/XML・Jetpack Compose | Android | (OS・AndroidX に付属) |
 
-この版で動作を確認しています。古い版は確かめていません。
+この版で動作を確認しています。古い版は確認していません。
 
 <br>
 

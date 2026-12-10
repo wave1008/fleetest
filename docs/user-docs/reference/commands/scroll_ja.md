@@ -57,7 +57,7 @@ withScrollDown {
 
 `scrollFrame:` の枠の一部を、一覧の外の手前の層(ボトムシート・ミニプレーヤー等)が上端か下端から覆っているときは、覆われていない部分でスワイプします(手前の層の上から始めると、層のほうが指を受けて一覧が動かないためです)。手前かどうかが画面のツリーから分かる iOS の inapp-boost モードの UIKit・React Native と、Android の View・React Native(Compose・Flutter 以外)だけで効きます。
 
-iOS の inapp-boost モードで `scrollFrame:` に一致する要素が見つからないときは、失敗にする前に XCUITest のツリーを1回確かめ、そこで見つかって押せる位置にあるコンテナなら、その枠の中で送ります(注記 `scroll-frame-resolved-via-xcuitest-tree`)。MCP で見た要素の型がモードで違う(`TabView(.page)` は MCP では `collectionView`、inapp-boost モードでは `other`)ときに、型で絞った `scrollFrame:` が本番だけ一致しないのを避けるためです。
+iOS の inapp-boost モードで `scrollFrame:` に一致する要素が見つからないときは、失敗にする前に XCUITest のツリーを1回確認し、そこで見つかって押せる位置にあるコンテナなら、その枠の中で送ります(注記 `scroll-frame-resolved-via-xcuitest-tree`)。MCP で見た要素の型がモードで違う(`TabView(.page)` は MCP では `collectionView`、inapp-boost モードでは `other`)ときに、型で絞った `scrollFrame:` が本番だけ一致しないのを避けるためです。
 
 `scrollFrame:`(および `startMarginRatio:` / `endMarginRatio:`)は `scroll*` / `scrollToBottom`
 等 / `scrollTo` の引数で、`withScroll*` は `scrollFrame:` のみ取ります。実際にスクロールさせたい

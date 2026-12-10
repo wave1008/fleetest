@@ -1,4 +1,4 @@
-# サンドボックスを確かめて、必要な穴をあける
+# サンドボックスを確認して、必要な穴をあける
 
 [in English](sandbox.md)
 
@@ -25,7 +25,7 @@ DSL の書き方は何も変わりません。
 
 ## 1. 止まるところを見る
 
-止められることを確かめるシナリオを書いて実行します。ここでは次の3つが失敗します(失敗が正しい結果です)。
+止められることを確認するシナリオを書いて実行します。ここでは次の3つが失敗します(失敗が正しい結果です)。
 
 1. ホームの別の場所(`~/Desktop`)へファイルを書く
 2. `~/.ssh` を読む
@@ -34,8 +34,8 @@ DSL の書き方は何も変わりません。
 ### AIへの指示文
 
 ```text
-サンドボックスで止まることを確かめるシナリオを、クラス名「サンドボックス確認」で作って。@Test は3本にして、
-S0010 は ~/Desktop/fleetest-sandbox-check.txt へ書く、S0020 は ~/.ssh の中身を読む、S0030 は httpRequest で https://example.com を取って status が 200 であることを確かめる。
+サンドボックスで止まることを確認するシナリオを、クラス名「サンドボックス確認」で作って。@Test は3本にして、
+S0010 は ~/Desktop/fleetest-sandbox-check.txt へ書く、S0020 は ~/.ssh の中身を読む、S0030 は httpRequest で https://example.com を取って status が 200 であることを確認する。
 それぞれ procedure の中で書いて、エラーはそのまま throw して。作ったら iOS で実行して、3本の失敗文を見せて。
 ```
 
@@ -103,7 +103,7 @@ class サンドボックス確認 {
 </details>
 <br>
 
-`~/.ssh` が無い Mac では、無いから読めないのと区別がつきません。先に `ls -d ~/.ssh` で在ることを確かめてください。
+`~/.ssh` が無い Mac では、無いから読めないのと区別がつきません。先に `ls -d ~/.ssh` で在ることを確認してください。
 
 実行すると、3本とも**失敗**します(それが期待どおりの結果です)。レポート(`TestProjects/project1/reports/`)には次の失敗文が出ます。
 
@@ -227,7 +227,7 @@ run の前後に走らせるスクリプト(`run-setup.sh` / `run-teardown.sh`)�
 ### AIへの指示文
 
 ```text
-サンドボックス確認に S0050 を足して。環境変数 DEMO_TOKEN がシナリオから空に見えること(thisIsEmpty)と、account("[demo].token") が空でないこと(thisIsNotEmpty)を確かめる。
+サンドボックス確認に S0050 を足して。環境変数 DEMO_TOKEN がシナリオから空に見えること(thisIsEmpty)と、account("[demo].token") が空でないこと(thisIsNotEmpty)を確認する。
 DEMO_TOKEN=dummy を付けて fleetest run で iOS の S0050 を実行して、結果を見せて。値そのものは出さないで。
 ```
 
@@ -259,7 +259,7 @@ DEMO_TOKEN=dummy ../fleetest/.build/debug/fleetest run --profile ios-run --scena
 
 先にデータセットのファイルを置かずに実行すると、`account()` のステップが失敗し、失敗文に探したファイルのパスが全部出ます
 (値は出ません)。ファイルを置いて実行し直すと成功します。環境変数が空に見えるのが、サンドボックスの働きです。
-`account()` の値がレポートに残るかどうかは[テスト結果に何が残るかを確かめる](test_outputs_ja.md)で確かめます。
+`account()` の値がレポートに残るかどうかは[テスト結果に何が残るかを確認する](test_outputs_ja.md)の手順で分かります。
 置き場と書式は[テストデータ・アカウント(account, data, dataFile, addMedia)](../reference/commands/dataset_ja.md)にあります。
 
 ## 5. adb を直接使う
@@ -275,13 +275,13 @@ DEMO_TOKEN=dummy ../fleetest/.build/debug/fleetest run --profile ios-run --scena
 }
 ```
 
-**開けると、シナリオは Emulator のシェル経由で外へ出られ、繋いだ全 Android 端末に届きます。adb の鍵(`~/.android`)も読めるようになります。** 確かめたら `false` に戻してください。
+**開けると、シナリオは Emulator のシェル経由で外へ出られ、繋いだ全 Android 端末に届きます。adb の鍵(`~/.android`)も読めるようになります。** 確認したら `false` に戻してください。
 Android SDK(adb)が入っていることが前提です。
 
 ### AIへの指示文
 
 ```text
-サンドボックス確認に S0060 を足して。Process で adb devices を実行し、出力に「List of devices attached」が含まれることを確かめる。
+サンドボックス確認に S0060 を足して。Process で adb devices を実行し、出力に「List of devices attached」が含まれることを確認する。
 iOS で S0060 を実行して、結果を見せて。
 ```
 
@@ -326,7 +326,7 @@ iOS で S0060 を実行して、結果を見せて。
 
 `allowDirectAdb` が `false` のときは、adb は起動しても adb サーバー(ポート 5037)に繋げず、
 `adb: failed to check server version: cannot connect to daemon` で S0060 が失敗します(サンドボックスがこのポートを閉じています)。
-`true` にすると成功します。確かめたら `false` に戻します。
+`true` にすると成功します。確認したら `false` に戻します。
 
 ## 6. 読めない場所を足す(逆方向)
 
@@ -383,7 +383,7 @@ mkdir -p ~/fleetest-demo-secrets && echo hello > ~/fleetest-demo-secrets/note.tx
 }
 ```
 
-実行し直すと、S0070 が `The file “note.txt” couldn’t be opened because you don’t have permission to view it.` で**失敗**に変わります。確かめたら `denyRead` の行と
+実行し直すと、S0070 が `The file “note.txt” couldn’t be opened because you don’t have permission to view it.` で**失敗**に変わります。確認したら `denyRead` の行と
 `~/fleetest-demo-secrets` を消してください。
 
 ## 7. 全部外す(切り分けだけ)
@@ -417,7 +417,7 @@ rm ~/Desktop/fleetest-sandbox-check.txt
 </details>
 <br>
 
-確かめたら、**必ず `disabled` を `false`(または行ごと削除)に戻し**、できたファイルを消します。
+確認したら、**必ず `disabled` を `false`(または行ごと削除)に戻し**、できたファイルを消します。
 外して動くなら、サンドボックスが拒否している操作があるということです。外したままにせず、ステップ3〜4の決まった口で書き直してください。
 
 ## 8. 誰があけられるか
@@ -428,7 +428,7 @@ AIアシスタントが書き換えられる場所なので、そこに緩める
 シナリオ自身もこのファイルを書き換えられません。別の Mac(リモートランナー)で実行するときは、その Mac の設定が使われます。
 
 Claude Code では、導入のときに作業フォルダの `.claude/settings.json` へ `Edit(~/.config/fleetest/**)` の拒否が書かれ、
-AIアシスタントはファイル編集の道具ではこのフォルダを書き換えられません。シェルのコマンドで書き込む経路までは止めないので、AIアシスタントが出すコマンドがこのフォルダに触れていないかを、承認する前に確かめてください。試してみましょう。
+AIアシスタントはファイル編集の道具ではこのフォルダを書き換えられません。シェルのコマンドで書き込む経路までは止めないので、AIアシスタントが出すコマンドがこのフォルダに触れていないかを、承認する前に確認してください。試してみましょう。
 
 ### AIへの指示文
 
@@ -461,7 +461,7 @@ AIアシスタントはファイルの編集を拒否されます。シェルの
 
 ## 次へ
 
-- **テスト結果に何が残るかを見る**: [テスト結果に何が残るかを確かめる](test_outputs_ja.md)
+- **テスト結果に何が残るかを見る**: [テスト結果に何が残るかを確認する](test_outputs_ja.md)
 - **止めないものを知る**: [注意事項と制限事項](limitations_ja.md)
 - **ネットワークの露出を知る**: [ネットワークの露出とセキュリティ](network_security_ja.md)
 

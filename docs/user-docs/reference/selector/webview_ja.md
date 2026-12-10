@@ -55,8 +55,8 @@ type("#email_input", "user@example.com")   // id で一致、無ければ placeh
 アドレスバー(`#url_bar`)やタブの数など Chrome 自身の部品だけが出ることがあります(Pixel 4a の Android 13・Pixel 3a の
 Android 12 で、どちらも Chrome 158 で確認)。このとき fleetest は「the browser published no page content」と注記します。
 読み直しても変わりません。Chrome は利用者のアプリではないので、下の DOM 経路でも読めません。
-ページの中身を確かめたいときは、Emulator(Chrome の版によっては中身が出ます)で回すか、アドレスバーの値
-(`select("#url_bar").textContains(...)`)と画面の比較(`screenLooksLike`)で確かめます。
+ページの中身を確認したいときは、Emulator(Chrome の版によっては中身が出ます)で回すか、アドレスバーの値
+(`select("#url_bar").textContains(...)`)と画面の比較(`screenLooksLike`)で確認します。
 
 ## Android: WebView の層がスクリーンショットに写らないことがある
 
@@ -99,7 +99,7 @@ fleetest は黙って a11y ツリーへ落ちます。症状は、DOM にしか�
 - アプリの **debuggable ビルド**をテストする
 - アプリ側で **`WebView.setWebContentsDebuggingEnabled(true)`** を呼ぶ
 
-どの状況かは `adb -s <serial> shell getprop ro.debuggable` で確かめられます(`1` なら
+どの状況かは `adb -s <serial> shell getprop ro.debuggable` で確認できます(`1` なら
 アプリのビルドに関わらずソケットは開けます)。
 
 ### Link

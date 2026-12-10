@@ -5,7 +5,7 @@
 作ったシナリオとプロファイルを git で共有し、2人目が自分の Mac で回すまでの手順です。
 [クイックスタート](../quick-start_ja.md)を終えた作業フォルダがあることが前提です。
 
-## 1. git に入れるもの・入れないものを確かめる
+## 1. git に入れるもの・入れないものを確認する
 
 作業フォルダ(`Package.swift` があるフォルダ)の `.gitignore` を開きます。
 
@@ -50,7 +50,7 @@ TestProjects/*/workspace/apps/
 | | `.vscode/settings.json`・`.claude/settings.json`(クローンの絶対パスを含む。入れるなら2人目が自分のパスへ書き直す) |
 
 - `results/` は `.gitignore` が外します。結果 JSON を共有したいときは、同じ `results/runs/<月>/<runID>/` の下に
-  **画面の文字が写る録画**も入ることを知ったうえで、入れるものを選んでください([テスト結果に何が残るかを確かめる](../security/test_outputs_ja.md))。
+  **画面の文字が写る録画**も入ることを知ったうえで、入れるものを選んでください([テスト結果に何が残るかを確認する](../security/test_outputs_ja.md))。
 - シークレットやパスワードは、リポジトリに入れません。後述のステップ 5 を見てください。
 
 ## 2. commit して push する
@@ -70,7 +70,7 @@ Package.swift の .package(path:) が絶対パスなら ../fleetest に直して
 
 ```bash
 git add Package.swift .gitignore TestProjects/*/scenarios TestProjects/*/profiles TestProjects/*/workspace/scripts TestProjects/*/dataset TestProjects/*/vision TestProjects/*/docs TestProjects/*/workspace/data   # 無いパスは git add がエラーにするので、ある分だけ足す
-git status --short           # reports/ と results/ が入っていないことを確かめる
+git status --short           # reports/ と results/ が入っていないことを確認する
 git commit -m "Add fleetest test project"
 git push
 ```
@@ -78,7 +78,7 @@ git push
 </details>
 <br>
 
-内容を確かめたら、push を指示します。
+内容を確認したら、push を指示します。
 
 ## 3. 2人目が clone してセットアップする
 
@@ -110,7 +110,7 @@ https://github.com/wave1008/fleetest をこのフォルダの隣に clone して
 <br>
 
 セットアップが終わったら、`Package.swift` の `.package(path:)` が自分のクローン(隣に clone したなら `../fleetest`)を
-指しているか確かめます。
+指しているか確認します。
 
 期待する結果:
 
@@ -151,7 +151,7 @@ Android は、その AVD を起動しようとして 3 回失敗してから(数
 ```
 
 `--auto-device` は、この Mac に合う Simulator / Emulator を選び、無ければ作ります。
-アプリプロファイルの `appPath` はビルド済みのアプリの場所なので、2人目の Mac でも同じパスで見つかるかを確かめます
+アプリプロファイルの `appPath` はビルド済みのアプリの場所なので、2人目の Mac でも同じパスで見つかるかを確認します
 (見つからないときは、2人目がアプリをビルドしてパスを合わせます)。
 
 </details>
@@ -223,7 +223,7 @@ Android は、その AVD を起動しようとして 3 回失敗してから(数
 
 ## 7. AI が書いたシナリオをレビューする
 
-共有するシナリオは、AI が書いたものも人が目で確かめます。見る観点は
+共有するシナリオは、AI が書いたものも人が目で確認します。見る観点は
 [壊れにくいシナリオの書き方](../reference/writing/writing_robust_scenarios_ja.md)の見出しです。本文はそちらにあります。
 一覧を作るところまでは AI に頼めます。
 
@@ -246,7 +246,7 @@ fleetest のシナリオを、壊れにくいシナリオの書き方の観点�
 ## 次へ
 
 - [CI で回す](ci_ja.md)
-- [テスト結果に何が残るかを確かめる](../security/test_outputs_ja.md)
+- [テスト結果に何が残るかを確認する](../security/test_outputs_ja.md)
 
 ### Link
 - [index](../index_ja.md)

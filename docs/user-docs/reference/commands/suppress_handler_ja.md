@@ -33,7 +33,7 @@ suppressHandler {
 ```swift
 condition {
     disableHandler()
-    exist("#promo_modal")       // 出たことだけ確かめておく
+    exist("#promo_modal")       // 出たことだけ確認しておく
 }.action {
     tap("#btn_promo_detail")    // 別のブロックでも止まったまま
 }.expectation {
@@ -47,7 +47,7 @@ condition {
 - **`suppressHandler { }` はブロック形**なので、途中で失敗しても抜けるときに自動クローズが
   戻ります。モーダルとのやり取りが1つのブロックに収まるときはこちらを使ってください。
 - **`condition` / `action` / `expectation` を跨げるのは `disableHandler()` / `enableHandler()`
-  だけ**です —— `condition {}` でモーダルの存在を確かめ、`action {}` で操作したいときはこちらを
+  だけ**です —— `condition {}` でモーダルの存在を確認し、`action {}` で操作したいときはこちらを
   使います。
 - **`useHandler { }` は入れ子のブロックだけ自動クローズを戻します**。外側の抑止(`suppressHandler`
   または `disableHandler()`)は終わらず、入れ子のブロックを抜けると再び抑止に戻ります。

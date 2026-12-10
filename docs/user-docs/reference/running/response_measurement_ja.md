@@ -106,8 +106,8 @@ fleetest results response [--project <name>] [--since <期間>] [--json]
 | `busyBeforeAction` | 操作の前から描画が続いていた(10 秒待っても止まらなかった)。この回の「最初のフレーム」は前の描画の続きなので測らない |
 | `noInjectedInput` | そのステップは入力イベントを注入しない操作だった(アクセシビリティの操作で代行した・Mac 側の adb で実行した等) |
 | `noFrame` | 注入のあと、次の操作まで(最後の操作は観測の上限 10 秒まで)アプリのフレームが出なかった |
-| `frameHistoryIncomplete` | フレームの履歴が足りず、注入の直後のフレームを確かめられなかった |
-| `noSessionApp` | 対象のアプリを確かめられなかった |
+| `frameHistoryIncomplete` | フレームの履歴が足りず、注入の直後のフレームを確認できなかった |
+| `noSessionApp` | 対象のアプリを確認できなかった |
 | `bridgeError` | 端末側との通信に失敗した |
 
 **操作可能まで**(`readyMissing`)

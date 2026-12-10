@@ -3,20 +3,20 @@
 [in English](ui_component_patterns.md)
 
 Compose Multiplatform・Flutter・React Native・Android(Views/XML)・iOS(SwiftUI)の定番部品を、
-シナリオでどう指し・どう操作し・どう確かめるかのまとめです。**エージェント(AIアシスタント)が
+シナリオでどう指し・どう操作し・どう確認するかのまとめです。**エージェント(AIアシスタント)が
 シナリオを書くときの知識として使う**ことを想定しています —— 対象アプリの画面に同じ部品があれば、
 該当する節を読んでから書いてください。
 
-- 確かめた環境: Compose Multiplatform 1.12.1(Material3 1.4 相当)・Flutter 3.47.7・React Native 0.87.1
+- 確認した環境: Compose Multiplatform 1.12.1(Material3 1.4 相当)・Flutter 3.47.7・React Native 0.87.1
   (New Architecture / Fabric)・Android Views + Material Components・SwiftUI。
   iOS 27 Simulator(inapp-boost モード / xcuitest モード)・Android 15 Emulator
 - 各節の挙動は fleetest 同梱の検証アプリ群(`E2EXAppCMP/` / `E2EXAppFlutter/` / `E2EXAppRN/` /
   `E2EXAppAndroid/` / `E2EXAppIOS/`)と、そのシナリオ(`TestProjects/E2EX-{CMP,Flutter,RN,Android,iOS}/scenarios/`)
   で再現できます(同じ部品の書き方の実例として読めます)。5つのアプリは同じ画面構成・同じ `#id`・
   同じラベル・同じ echo 文字列を、各フレームワークの定番部品で実装したものです
-- **例に出てくる `#id`(`#btn_alert`・`#pager_main` など)と、結果を確かめる表示(`drawerOpen=false` のような
+- **例に出てくる `#id`(`#btn_alert`・`#pager_main` など)と、結果を確認する表示(`drawerOpen=false` のような
   echo 文字列)は、この検証アプリのものです**。自分のアプリでは、対応する要素の `#id`・ラベルと、アプリが実際に
-  出す表示に置き換えてください。自分のアプリが結果を画面に出さない部品は、画面の変化(要素の有無・テキスト)で確かめます
+  出す表示に置き換えてください。自分のアプリが結果を画面に出さない部品は、画面の変化(要素の有無・テキスト)で確認します
 - 各節の表は **CMP / Flutter / RN / Android View / SwiftUI(iOS)** の順に差分を並べます。
   「共通」は表の直前に書いた挙動がそのまま成り立つという意味です
 - **iOS ネイティブ(SwiftUI)には、標準のモーダルドロワーとツールチップの定番部品が無い**ため、
@@ -102,7 +102,7 @@ iOS の xcuitest モードで読むとき等)、`scrollFrame:` で指せず、�
 |---|---|
 | CMP | `#btn_back`(アイコンだけの `IconButton`)。ラベル(contentDescription)でも押せる |
 | Flutter | `#btn_back` と同じ。**iOS はエッジスワイプで戻らないことがある**(下の「画面遷移」参照。この場合はアプリの戻るボタンを使う) |
-| RN | **`#btn_back` は無い**。`native-stack` の戻るボタンはネイティブ描画で `testID` を通せない。`back()`(システムの戻る)で操作する(iOS ではネイティブの戻るボタンに OS が `#BackButton` を付けることがあるので、スナップショットで確かめる) |
+| RN | **`#btn_back` は無い**。`native-stack` の戻るボタンはネイティブ描画で `testID` を通せない。`back()`(システムの戻る)で操作する(iOS ではネイティブの戻るボタンに OS が `#BackButton` を付けることがあるので、スナップショットで確認する) |
 | Android View | **`#btn_back` は無い**。`MaterialToolbar` の navigationIcon は内部の無名 `ImageButton` なので、ラベル(contentDescription「戻る」相当)で指す |
 | SwiftUI(iOS) | **`#BackButton`** という固定 id で指せる。ラベルは前画面のタイトルと同じ文字列(画面が狭いと OS が汎用のラベルに丸めることがある) |
 
@@ -116,7 +116,7 @@ android { tap("戻る") }       // Android View: ラベルで指す(id なし)
 - 次のページへ: `flickRightToLeft(scrollFrame: "#pager_main")`(1回で1ページ)
 - 画面外のページの要素へ: `withScrollRight(scrollFrame: "#pager_main") { tap("#…") }`
 - 端まで戻す: `scrollToLeftEdge(scrollFrame: "#pager_main")`(`scrollToRightEdge` も同じ)
-- 今のページは、アプリが出しているページ番号の表示で確かめる
+- 今のページは、アプリが出しているページ番号の表示で確認する
 
 | フレームワーク | 部品・差分 |
 |---|---|
@@ -171,7 +171,7 @@ tap("#queue_row_21", scroll: .down)
 tap("#btn_open_menu")
 android { back() }
 ios { tap(x: 200, y: 600) }   // メニューに重ならない空いた場所
-notExist("#menu_item_copy")   // 閉じたことを確かめる
+notExist("#menu_item_copy")   // 閉じたことを確認する
 ```
 
 | フレームワーク | 部品・差分 |
@@ -191,12 +191,12 @@ notExist("#menu_item_copy")   // 閉じたことを確かめる
 | CMP | `ExposedDropdownMenuBox` | **`.value`**。`.text` は iOS では欄のラベル(例: `果物`)、Android では `nil` |
 | Flutter | `DropdownMenu` | id は外側のコンテナに付き、**選んだ値は内側のノードにだけ出る(iOS)**。**Android のツリーには値が出ない** |
 | RN | `Pressable` + 読み取り専用 `TextInput` | 外側の `View` に `accessibilityValue` で出す実装(アプリ側の作り。フィールド自体の値は iOS で消えることがある) |
-| Android View | `MaterialAutoCompleteTextView` | **値がラベルに出た**(例: `clickable "バナナ" id=field_fruit`。評価1回の観測)。出ない場合に備え、アプリ自身の echo 表示でも確かめる |
+| Android View | `MaterialAutoCompleteTextView` | **値がラベルに出た**(例: `clickable "バナナ" id=field_fruit`。評価1回の観測)。出ない場合に備え、アプリ自身の echo 表示でも確認する |
 | SwiftUI(iOS) | `Picker(.pickerStyle: .menu)` | **選択結果はラベル自体に出る**(例: `果物, バナナ`)。`.value` は無い |
 
 ```swift
 select("#field_fruit").valueContains("バナナ")   // ○ CMP(両OS)
-// Flutter(Android)はツリーに値が出ないので、アプリの echo で確かめる(Android View も echo で確かめておくと確実)
+// Flutter(Android)はツリーに値が出ないので、アプリの echo で確認する(Android View も echo で確認しておくと確実)
 select("#txt_fruit_result").textIs("fruit=banana")
 ```
 
@@ -216,7 +216,7 @@ tap("OK")
 
 - 実際のラベルはこの例と違うことがあります。RN の iOS と SwiftUI(英語ロケール)の日付セルは `Tuesday, January 20`(曜日付き・年なし)で、
   上の2つの候補のどちらにも一致しません。`*January 20*` と書くと見出し `January 2026` にも当たります。**スナップショットで実ラベルを採って**指し、
-  日付そのものはアプリの echo(`date=2026-01-20` 等)で確かめます
+  日付そのものはアプリの echo(`date=2026-01-20` 等)で確認します
 
 | フレームワーク | 部品・差分 |
 |---|---|
@@ -247,7 +247,7 @@ tap("OK")
 
 - 更新させる: 一覧の上の行から下の行へ指を動かす
   (`swipeElementToElement("#row_01", "#row_06", durationSeconds: 0.6)`)
-- 更新の完了はアプリの表示(回数・時刻など)で確かめる
+- 更新の完了はアプリの表示(回数・時刻など)で確認する
 - 速い指の動き(探索の `ft_drag` を 0.3 秒ほどで送る・`flick`)では、更新が始まらないまま終わることがあります(何も言われない。
   Android の実機で、約 900px を 0.3 秒で引いて始まらず、1 秒かけて引くと始まった)。探索でも上の `swipeElementToElement` か、
   `durationSeconds` を 1 秒ほどにしたドラッグで試す
@@ -271,9 +271,9 @@ tap("OK")
   }
   ```
 - **iOS の xcuitest モード**(`iosMode: "xcuitest"`)では、XCUITest がコンテナの「まだ送れるか」を教えないので、
-  端に着いたことを短くゆっくりしたドラッグで確かめます(引っ張りにならない)。ただし**行に `#id` が無い一覧**や、
-  **1回の送りで端に着く短い一覧のうち、行が一覧の枠の縁に揃わないもの**ではこの確かめに切り替えられず、一覧の上端で `scrollToTop()` を
-  使うと**更新が1回余分に走ることがあります**(確かめの送りが「引っ張る」になる)。既定の iOS モードでは起きない
+  端に着いたことを短くゆっくりしたドラッグで確認します(引っ張りにならない)。ただし**行に `#id` が無い一覧**や、
+  **1回の送りで端に着く短い一覧のうち、行が一覧の枠の縁に揃わないもの**ではこの確認に切り替えられず、一覧の上端で `scrollToTop()` を
+  使うと**更新が1回余分に走ることがあります**(確認の送りが「引っ張る」になる)。既定の iOS モードでは起きない
 - **Flutter の iOS でも、`scrollToTop()` で上端へ戻すと更新が走ることがあります**(調査中)
 - 回避策はどちらも共通: 更新の回数を検証するシナリオでは、`scrollToTop()` の**後に回数を読まない**
   (回数の検証はそれより前に済ませる)
@@ -290,7 +290,7 @@ tap("OK")
 - アプリ側では中身に `#id` を付けられません。メッセージもアクションも**ラベルで指します**
   (`exist("Deleted")` / `tap("Undo")`)。Android の Material `Snackbar` は、ライブラリ内部の id
   `#snackbar_text` / `#snackbar_action` がツリーに出ることがあります(出るかはフレームワーク・版しだい。
-  スナップショットで確かめ、安定して指せるのはラベルです)
+  スナップショットで確認し、安定して指せるのはラベルです)
 - 自然に消えるのを待つ: `waitForClose("Saved", waitSeconds: 10)`
   (短い表示は約4秒・長い表示は約10秒)
 
@@ -320,7 +320,7 @@ tap("OK")
 
 - 行の上で横にスワイプする: `swipeBy("#swipe_row_3", dxRatio: -0.5, dyRatio: 0, durationSeconds: 0.3)`。
   比率の上限は片側 0.9。**速い・幅の広いスワイプは、行を消すまで走ることがあります**(画面の幅で変わる。下の「途中までのスワイプ」は逆に、止めたいときにゆっくり動かす)
-- 無効な向きへスワイプしても何も起きないこと(行が残ること)も確かめられる
+- 無効な向きへスワイプしても何も起きないこと(行が残ること)も確認できる
 
 | フレームワーク | 部品・差分 |
 |---|---|
@@ -328,7 +328,7 @@ tap("OK")
 | Flutter | `Dismissible(direction: .endToStart)`。スワイプすると直接消える |
 | RN | `react-native-gesture-handler` の `Swipeable`。スワイプすると直接消える |
 | Android View | `ItemTouchHelper`(LEFT のみ)。スワイプすると直接消える。ツールがスワイプする経路を OS の「戻る」の帯(画面の左右の端)に入らないよう内側へ寄せる |
-| SwiftUI(iOS) | `.swipeActions(edge: .trailing, allowsFullSwipe: true)`。**スワイプしただけでは消えず、右端に現れる「削除」ボタンを押す必要がある**(iOS の定番の見せ方)。**iOS 26 以降は、leading 側に何も登録していない行を右へスワイプすると画面が戻ることがある**(コンテンツの上の右スワイプも OS の「戻る」になる。実測で 12 回に 1 回)。「無効な向きは何も起きない」を確かめるなら、アプリ側がその画面でこのジェスチャを切っている必要がある |
+| SwiftUI(iOS) | `.swipeActions(edge: .trailing, allowsFullSwipe: true)`。**スワイプしただけでは消えず、右端に現れる「削除」ボタンを押す必要がある**(iOS の定番の見せ方)。**iOS 26 以降は、leading 側に何も登録していない行を右へスワイプすると画面が戻ることがある**(コンテンツの上の右スワイプも OS の「戻る」になる。実測で 12 回に 1 回)。「無効な向きは何も起きない」を確認するなら、アプリ側がその画面でこのジェスチャを切っている必要がある |
 
 ```swift
 // SwiftUI(iOS)だけ、スワイプした後にボタンを押す
@@ -360,7 +360,7 @@ ios { tap("<削除ボタンのラベル。スナップショットから採る>"
 | フレームワーク | 部品・差分 |
 |---|---|
 | CMP | `AnimatedVisibility`(非表示で composition から外れる = ツリーから消える)/ `AnimatedContent` |
-| Flutter | `AnimatedOpacity`(**iOS では非表示でも要素はツリーに残ったまま透明度だけ動く**。**Android(実機・Emulator)ではツリーから消えた**。OS で結果が違うので要素の有無では判定できず、**表示状態は echo(`visible=true/false`)で確かめる**)/ `AnimatedSwitcher` |
+| Flutter | `AnimatedOpacity`(**iOS では非表示でも要素はツリーに残ったまま透明度だけ動く**。**Android(実機・Emulator)ではツリーから消えた**。OS で結果が違うので要素の有無では判定できず、**表示状態は echo(`visible=true/false`)で確認する**)/ `AnimatedSwitcher` |
 | RN | `react-native-reanimated` の `FadeIn`/`FadeOut`。**カウンタ切り替えは `key` によるコンポーネントの再マウント方式**なので、切り替え中は新旧2つの要素が一瞬同時にツリーへ乗ることがある(CMP の `AnimatedContent` と同じ特性) |
 | Android View | `Fade`(`TransitionManager`)/ `TextSwitcher`。共通 |
 | SwiftUI(iOS) | `withAnimation` + `.transition(.opacity)` / `.contentTransition(.numericText())`。共通 |
@@ -381,7 +381,7 @@ ios { tap("<削除ボタンのラベル。スナップショットから採る>"
 | CMP | `TooltipBox` + `PlainTooltip`。iOS は離した後もしばらく出ている。**Android は押している間だけ出る**ので `hold { }` の中で検証する(文字もツリーで読める) |
 | Flutter | `Tooltip(triggerMode: longPress)`。吹き出し本文に id を付けられないためラベルで指す。**表示中かどうかの状態は近似値**(表示イベントから固定の表示秒数だけ待って hidden とみなす実装で、非表示アニメーション完了の直接観測ではない) |
 | RN | `react-native-paper` の `Tooltip`。**`accessible` な祖先がアンカー(`IconButton`)を1要素へ畳むため、アンカー自身に付けた識別子は iOS でツリーから消える**(Android は畳まない)。アプリ側はより外側の `View` にアンカーの識別子を持たせて回避している。**吹き出しは押している間だけ表示され、指を離すと消える**ので、`hold("#anchor", holdSeconds: 3) { … }` のブロックの中で検証する(`tap(holdSeconds:)` は離してから検証するので確認できない) |
-| Android View | `TooltipCompat` 標準ポップアップは別プロセス描画で内容を読めない。自前の `PopupWindow`(フォーカスを取らない別ウィンドウ)も**文字はツリーに現れない**。出ていることは、`hold { }` の中でアプリが出す状態の表示で確かめる |
+| Android View | `TooltipCompat` 標準ポップアップは別プロセス描画で内容を読めない。自前の `PopupWindow`(フォーカスを取らない別ウィンドウ)も**文字はツリーに現れない**。出ていることは、`hold { }` の中でアプリが出す状態の表示で確認する |
 | SwiftUI(iOS) | **無い**(iOS の長押しはコンテキストメニューに倒れる慣用のため、検証アプリはこの画面自体を持たない) |
 
 `tap(holdSeconds:)` は指を離してから次の行へ進むので、押している間だけ出る部品は次の行では
@@ -390,9 +390,9 @@ ios { tap("<削除ボタンのラベル。スナップショットから採る>"
 ## チップと分割ボタン
 
 - FilterChip / SegmentedButton の選択状態は `checkIsON()` / `checkIsOFF()` で読める。**ただし SegmentedButton の既定の選択は読めないことがある**
-  (Android View の `MaterialButtonToggleGroup` で既定で選ばれている `#seg_day` が `switch "日" value="0"` で `checkIsON` が赤。タップの後だけ `value="1" checked`)。初期選択はアプリの echo で確かめる
+  (Android View の `MaterialButtonToggleGroup` で既定で選ばれている `#seg_day` が `switch "日" value="0"` で `checkIsON` が赤。タップの後だけ `value="1" checked`)。初期選択はアプリの echo で確認する
 - RangeSlider(範囲スライダー)のつまみには `#id` を付けられません。値はアプリが出している
-  表示で確かめる
+  表示で確認する
   つまみを1つ動かすには、Flutter は `setSliderValue("#range_slider >> .slider[1]", 30)`(つまみは入れ物の子で、1から数える)、Compose Multiplatform はつまみをラベルで指定できる(失敗メッセージに名前が出る)が、iOS では1段の送りで値を飛び越す(20 から 80)ことがあり、合わせられないことがある
 
 | フレームワーク | 部品・差分 |
@@ -416,7 +416,7 @@ Android View のように開いた欄に id があるならそれを `type("#id"
 
 | フレームワーク | 部品・差分 |
 |---|---|
-| CMP | Material3 `SearchBar`。**iOS の入力欄は入力文字の代わりに説明文を値として出す**(`select(...).valueIs(…)` では入力を確かめられないので、候補や確定後の結果で確かめる。ツールは画面の OCR で入力を確かめるので `type` 自体は重複せず通る) |
+| CMP | Material3 `SearchBar`。**iOS の入力欄は入力文字の代わりに説明文を値として出す**(`select(...).valueIs(…)` では入力を確認できないので、候補や確定後の結果で確認する。ツールは画面の OCR で入力を確認するので `type` 自体は重複せず通る) |
 | Flutter | `SearchAnchor.bar`。**バーを押すと `#id` の無い別の入力欄が開く**。開いた欄は型セレクタ(`type(".textField", "...")`)で指す必要がある(fleetest はフォーカスが別の欄へ移った状態での二重入力を防ぐため、ロケータ無しの `type` を拒否する) |
 | RN | `react-native-paper` の `Searchbar`。共通(1つの入力欄がそのまま検索欄) |
 | Android View | `com.google.android.material.search.SearchBar` + `SearchView`。**`#field_search` は畳まれている間のバーを指す**(展開後の実入力欄は別 id `#field_search_input` だが通常は使わなくてよい —— `tap("#field_search")` が展開後の実入力欄へフォーカスを移すので、続くロケータ無しの `type(...)` がそのまま拾う) |
@@ -469,7 +469,7 @@ Android View のように開いた欄に id があるならそれを `type("#id"
 ## 時刻ピッカー
 
 - 確定 / キャンセルを押す。付けられなければラベルで指す
-- **ホイール型(iOS・Android の `NumberPicker`)は `setPickerValue` で合わせます。** Android の時計の文字盤型は、部品ごとに次の書き方で合わせます(14:45 にする例。どれも Android の実機と Emulator で確かめた書き方です)
+- **ホイール型(iOS・Android の `NumberPicker`)は `setPickerValue` で合わせます。** Android の時計の文字盤型は、部品ごとに次の書き方で合わせます(14:45 にする例。どれも Android の実機と Emulator で確認した書き方です)
 
 ```swift
 // Android View の MaterialTimePicker・React Native(Android のネイティブの TimePickerDialog): 文字盤の数字を押す
@@ -550,7 +550,7 @@ Flutter `onLongPressStart` + `showMenu` / RN `Pressable(onLongPress)` +
 
 - 長押ししてから指を離さずに動かす(タップ+移動では書けない・`gesture` でしか書けない)
 - **着地位置はフレームワークで前後します**(何行ぶん動かすと1行進むかの判定が部品ごとに違う)。
-  厳密な着地行を assert せず、「動いたこと」を確かめる
+  厳密な着地行を assert せず、「動いたこと」を確認する
 
 ```swift
 // 座標は #reorder_row_1 の枠に対する比率。y=2.5 = 2行ぶん下(行の高さが揃っている前提)
@@ -621,23 +621,23 @@ select("#txt_focus_echo").textIs("focus=second")
   フォーカスを取らないポップアップ(オートコンプリートの候補一覧など)はツリーに現れない画面がある。
   **`Spinner`/`ExposedDropdownMenuBox` のようにフォーカスを持つポップアップの候補は表示
   される**。**ツールチップ・一部のオートコンプリート候補は依然として非表示**。
-  回避策: 候補を直接検証できないときは、アプリ自身の echo で確定後の値を確かめる
+  回避策: 候補を直接検証できないときは、アプリ自身の echo で確定後の値を確認する
 - **Android の Flutter のオートコンプリートは、候補の位置が画面の表示とずれます**。候補はツリーに現れますが、
   その位置が実際に描かれた位置より上(数百 px)を指し、時間がたっても直りません。候補を `tap` すると
   その位置にある別のもの(多くは入力欄)に当たり、**候補は選ばれないまま成功します**。
-  候補を押した後は、選んだ値を必ず確かめます(押した手が緑でも選べたとは限りません)。
+  候補を押した後は、選んだ値を必ず確認します(押した手が緑でも選べたとは限りません)。
 
   ```swift
   type("#field_auto", "Ja")
   tap("#auto_opt_japan", waitSeconds: 5)
-  select("#txt_auto_echo").textIs("auto=Japan")   // 選べたことはここで確かめる
+  select("#txt_auto_echo").textIs("auto=Japan")   // 選べたことはここで確認する
   ```
 - **Android は一部の入力欄で `ACTION_SET_TEXT` を拒否します**(Material の `SearchView`・
   一部の Flutter の入力欄で確認)。回避策は無く、`type` は既定の打鍵で入力する(拒否されるのは
   a11y 経由の一括書き込みだけで、通常の `type` の打鍵は通る)
 - **React Native の iOS(inapp-boost モード)で、欄の直下に出る候補を押せないことがあります**(調査中)。
   `pressEnter()` の後もキーボードが残り、その下の候補がキーボードに隠れたままになる。回避策: 候補が
-  キーボードに隠れない位置に出る画面構成にするか、確定後の値をアプリ自身の echo で確かめる
+  キーボードに隠れない位置に出る画面構成にするか、確定後の値をアプリ自身の echo で確認する
 
 ## FAB(フローティングアクションボタン)
 
@@ -692,7 +692,7 @@ tap("#btn_start_progress")
 select("#txt_progress", waitSeconds: 5).textIs("progress=done")
 ```
 
-速い進捗の途中の状態(`progress=running` 等)は、タップの約 1 秒後にはもう消えていることがあり、タイミング次第です。途中の状態は確かめず、最終の状態だけを待ちます。
+速い進捗の途中の状態(`progress=running` 等)は、タップの約 1 秒後にはもう消えていることがあり、タイミング次第です。途中の状態は確認せず、最終の状態だけを待ちます。
 
 | フレームワーク | 部品・差分 |
 |---|---|
@@ -742,7 +742,7 @@ tap("#row_i_57")
 
 - `pinchOut(sel, scale: 2.0)` / `pinchIn(sel, scale: 0.5)` で拡大・縮小
 - **実際に到達する倍率は部品の感度で変わります**(Android の `ScaleGestureDetector` は
-  `scale: 2.0` の指示で実測 1.2 だった)。厳密な倍率ではなく「拡大したこと」を範囲で確かめる
+  `scale: 2.0` の指示で実測 1.2 だった)。厳密な倍率ではなく「拡大したこと」を範囲で確認する
 
 ```swift
 pinchOut("#zoom_target", scale: 2.0)
@@ -761,9 +761,9 @@ gesture-handler の `Gesture.Pinch()` / Android View `PinchZoomImageView`(`Scale
   SwiftUI(`AttributedString` のリンク)は**多くの場合**ツリーに現れないので、画面の絵を OCR で読んで位置を決める
   (結果の注記に `located by tree` / `located by ocr`)。フレームワーク・版によっては、これらのリンクやダイアログのボタン・
   メニューの候補に id やリンク型の要素がツリーに出ることがある(Flutter のダイアログの `#btn_dialog_ok`・SwiftUI の `link`
-  など)。**断定せず、スナップショットで実物を確かめて書く**
+  など)。**断定せず、スナップショットで実物を確認して書く**
 - `tap("利用規約")` は段落全体に当たるだけで、リンクの位置は押せない。段落の中央を押して「何も起きない」を
-  確かめる書き方は、画面幅で中央に来る文字が変わるので書かない
+  確認する書き方は、画面幅で中央に来る文字が変わるので書かない
 - 2行に折り返したリンクは OCR で見つからないことがある
 
 ```swift
@@ -779,7 +779,7 @@ select("#txt_links_result").textIs("link=terms")
 ## 読み込み中の骨組み(スケルトン)
 
 - 読み込み中も本物と同じ `#id`・ラベルの行を出す作りでは、`exist` は骨組みの時点で通る。**だから `exist` を読み込み完了の判定に使わない**
-  (`enabledIsTrue()` か、読み込み済みの件数の echo(`loaded=30` 等)で確かめる)
+  (`enabledIsTrue()` か、読み込み済みの件数の echo(`loaded=30` 等)で確認する)
 - 一瞬で終わる途中の状態(`state=loading` 等)の検証は、端末の速さで緑になったり赤になったりします。検証に `(from the grabbed value)` が付いたのは、
   取得した時点の値で緑になったという意味です(その後の画面は見ていません)。詳しくは [テキストの検証](../commands/text_assertion_ja.md#注意点)
 - `tap` は対象が押せるようになるまで待ってから実行するので、読み込み直した直後に `tap` してよい
@@ -810,8 +810,8 @@ tap("#fab_hiding", scroll: .up)
   速く離すと部品の fling が次の段(削除まで)へ送る。**速い・幅の広いスワイプは途中で止まらず削除まで走りうる**(画面の幅で変わる。
   `durationSeconds: 0.12` の Android Emulator と、MCP の `ft_swipe`(`dx: -700`・0.1 秒)の iPad で行が消えた。iPhone では途中で止まった)。
   上の「スワイプで削除」の `durationSeconds: 0.3` は削除させたい書き方で、止めたい用途には使わない
-- **`swipeBy` などのスワイプ系のステップは、動いた結果を確かめずに緑になる**。行が残ったか・消えたかは、件数の echo
-  (`rows=5` のような表示)で確かめる
+- **`swipeBy` などのスワイプ系のステップは、動いた結果を確認せずに緑になる**。行が残ったか・消えたかは、件数の echo
+  (`rows=5` のような表示)で確認する
 - `swipeBy` の比率は片側 0.9 で頭打ち。シートを引き上げるように対象より遠くへスワイプするときは
   `swipeElementToElement("#mini_player", "#txt_sheet_state")`
 
@@ -819,7 +819,7 @@ tap("#fab_hiding", scroll: .up)
 
 各フレームワークにしか無い定番部品を1画面にまとめた節です。中身は検証アプリごとに違うので、
 対象アプリが同種の部品を使っているときだけ読んでください。共通の書き方は「`#id` かラベルで
-指す・結果は echo で確かめる」で、他の節と変わりません。
+指す・結果は echo で確認する」で、他の節と変わりません。
 
 | フレームワーク | 収録した部品 |
 |---|---|
@@ -829,7 +829,7 @@ tap("#fab_hiding", scroll: .up)
 | Android View | `Spinner` / `NumberPicker` / `MotionLayout`(ボタン駆動の片道遷移) |
 | SwiftUI(iOS) | `UICollectionView`(compositional layout)/ `.popover` / `.confirmationDialog`。**`.popover` は iPhone では adaptive presentation によりシート状に表示されることがある**(iOS 標準の既定挙動) |
 
-**現時点の制約**: **Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられません。** ホイールが `pickerWheel` としてツリーに出ないため拒否します(失敗文は「ツリーに `pickerWheel` が無い」と言います)。ホイールを `swipe` / `drag` で回し、選ばれた値はアプリの echo で確かめてください。
+**現時点の制約**: **Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられません。** ホイールが `pickerWheel` としてツリーに出ないため拒否します(失敗文は「ツリーに `pickerWheel` が無い」と言います)。ホイールを `swipe` / `drag` で回し、選ばれた値はアプリの echo で確認してください。
 
 ### Link
 - [index](../../index_ja.md)

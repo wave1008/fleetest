@@ -15,7 +15,7 @@ fleetest 固有の用語を五十音順に並べました。英字で始まる�
 - **コンテナ** — 要素を囲むスクロール領域(リスト・スクロールビューなど)です。fleetest は画面のツリーからコンテナを推測し、見切れの判定やタップする座標の補正に使います(コンテナの推測)。補正が裏目に出る画面では `containerInference: false` などで切れます。 詳しくは [スクロール](../reference/commands/scroll_ja.md)。
 - **サービス(compose.yaml)** — テスト対象のアプリが依存する DB・API・スタブサーバーなどです。`scripts/compose.yaml` に宣言すると、fleetest が run ごとに起動して終わったら止めます。探索用には `fleetest services up` で手で上げます。 詳しくは [アプリが依存するサービス(compose.yaml)](../reference/writing/services_ja.md)。
 - **作業フォルダ** — `TestProjects/` があるフォルダです。fleetest を使うあなたのフォルダで、fleetest のクローンは既定ではその隣に置きます。 詳しくは [クイックスタート](../quick-start_ja.md)。
-- **サンドボックス(Seatbelt)** — シナリオを常に入れて実行する macOS のサンドボックス(Seatbelt)です。秘密の読み取り・任意の書き込み・許可していない宛先への通信などを OS が拒否します。デバイス操作と外部への通信は、枠の外の fleetest 本体が代行・中継します。 詳しくは [サンドボックスを確かめて、必要な穴をあける](../security/sandbox_ja.md)。
+- **サンドボックス(Seatbelt)** — シナリオを常に入れて実行する macOS のサンドボックス(Seatbelt)です。秘密の読み取り・任意の書き込み・許可していない宛先への通信などを OS が拒否します。デバイス操作と外部への通信は、枠の外の fleetest 本体が代行・中継します。 詳しくは [サンドボックスを確認して、必要な穴をあける](../security/sandbox_ja.md)。
 - **シーン(CAE)** — シナリオの中の場面の単位 `scene(n, "題")` です。中を `condition`(前提)・`action`(操作)・`expectation`(検証)の3層で書きます(CAE)。番号と題はレポートの見出しになります。 詳しくは [テストコードの構造](../reference/testclass/testcode_structure_ja.md)。
 - **JUnit** — `fleetest run --junit <パス>` で追加出力する JUnit XML 形式のレポートです。JUnit XML を読める CI システムでテスト結果を扱うために使います。 詳しくは [CI で回す](../in_action/ci_ja.md)。
 - **自己修復** — セレクタが解決できなくなったとき、直前に解決できた要素の型とラベルの「ロケータのフィンガープリント」が今の画面でちょうど1件だけ一致すれば、その要素を使う仕組みです。FM は使いません。直ったセレクタは実行の終わりにシナリオのソースへ自動で書き戻されます(git で差分を確認してコミットします)。 詳しくは [自己修復](../reference/running/self_healing_ja.md)。
@@ -27,7 +27,7 @@ fleetest 固有の用語を五十音順に並べました。英字で始まる�
 - **整定(settle)** — 操作のあとに画面の遷移が落ち着くのを待つことです。ドライバの中で自動で行うので、固定の `wait()` を置く必要はありません。明示して待つ `waitForSettle` もあります。 詳しくは [wait, waitForDisplay, waitForClose, waitForSettle](../reference/commands/wait_ja.md)。
 - **セレクタ** — 画面の要素を文字列1本で指す記法です。`#login_btn`(accessibility id)・`ログイン`(ラベル)・`.button[2]`(型と順番)を、`&&`(かつ)・`||`(または)・`>>`(スコープ)で組み合わせます。 詳しくは [セレクタ式](../reference/selector/selector_expression_ja.md)。
 - **相対セレクタ** — 基準の要素からの位置関係で候補を指すセレクタです(例: `通知:rightSwitch`)。対象自身に id や確実なラベルが無い画面で使います。基準を先に書きます。 詳しくは [相対セレクタとスコープ](../reference/selector/relative_selector_ja.md)。
-- **テキストの可視性検証** — ツリーで一致した要素について、その文字が画面に実際に描かれているかをスクリーンショットで確かめ、見えていなければ失敗にする検証です。OCR と FM を組み合わせて判定します。 詳しくは [テキストの可視性検証の判定](../reference/testclass/text_visibility_check_ja.md)。
+- **テキストの可視性検証** — ツリーで一致した要素について、その文字が画面に実際に描かれているかをスクリーンショットで確認し、見えていなければ失敗にする検証です。OCR と FM を組み合わせて判定します。 詳しくは [テキストの可視性検証の判定](../reference/testclass/text_visibility_check_ja.md)。
 - **テストクラス** — `@TestClass` を付けた、1つ以上の `@Test` メソッドを持つクラスです。シナリオのファイルは、テストクラスを書いたものです。 詳しくは [テストクラスの作成](../reference/testclass/creating_testclass_ja.md)。
 - **テストプロジェクト** — 1つのアプリに対するシナリオ・プロファイル・レポートをまとめる器です。`TestProjects/<name>/` に置きます。 詳しくは [テストプロジェクトの作成](../reference/project/creating_project_ja.md)。
 - **テストベース** — シナリオの根拠にする仕様・テスト観点・元ネタを Markdown で置いたものです。`TestProjects/<プロジェクト>/docs/testbases/` に置き、`fleetest draft-from-testbase` でシナリオの下書き(`@Draft` 付き)にできます。 詳しくは [テストベースとシナリオの下書き](../reference/running/testbases_ja.md)。

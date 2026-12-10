@@ -15,7 +15,7 @@
 
 ## 1. 実機をつなぐ
 
-Android の端末で USB デバッグを ON にし、USB で Mac につないで、`adb devices` に `device` と出ることを確かめます。
+Android の端末で USB デバッグを ON にし、USB で Mac につないで、`adb devices` に `device` と出ることを確認します。
 画面ロックは「なし」にします。手順の詳細は[実機を追加する](../fleet/adding_physical_devices_ja.md)の「Android」。
 
 ```
@@ -28,7 +28,7 @@ R5CT1234ABC    device
 ### AIへの指示文
 
 ```text
-USB でつないだ Android の実機が adb に device として見えているか確かめて、識別子(serial)を教えて。
+USB でつないだ Android の実機が adb に device として見えているか確認して、識別子(serial)を教えて。
 ```
 
 期待する結果:

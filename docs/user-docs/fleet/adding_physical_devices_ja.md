@@ -48,7 +48,7 @@ AIアシスタントは代わりに行いません。
      "bundleIDPrefix": "io.github.yourname"
    }
    ```
-   - `developmentTeam` は Apple Developer の Team ID(10 文字)です。署名証明書の OU の値で、次のコマンドで確かめられます。
+   - `developmentTeam` は Apple Developer の Team ID(10 文字)です。署名証明書の OU の値で、次のコマンドで確認できます。
      `security find-identity` の括弧の中の値は証明書の ID で、Team ID ではありません。
      ```bash
      security find-certificate -c "Apple Development: <あなたの名前>" -p | openssl x509 -noout -subject
@@ -109,7 +109,7 @@ Mac の LAN のアドレスを焼き込んだビルドを使います。
 
 ### 1. Mac を準備する
 
-Android SDK(adb)があれば、追加の準備は要りません。`adb devices` が動くことを確かめます。
+Android SDK(adb)があれば、追加の準備は要りません。`adb devices` が動くことを確認します。
 
 期待する結果:
 
@@ -121,7 +121,7 @@ Android SDK(adb)があれば、追加の準備は要りません。`adb devices`
    設定 → システム → 開発者向けオプション → USB デバッグ を ON にします(項目の場所は機種によって違います)。
 2. **USB で Mac につなぎ、「USB デバッグを許可しますか?」で「このパソコンからの USB デバッグを常に許可する」に
    チェックを入れて「許可」します。**
-3. **`adb devices` で、端末が `device` と表示されることを確かめます**(`unauthorized` なら 2 の許可がまだです)。
+3. **`adb devices` で、端末が `device` と表示されることを確認します**(`unauthorized` なら 2 の許可がまだです)。
    ```
    List of devices attached
    R5CT1234ABC    device
@@ -237,7 +237,7 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
    証明書を作り直したときは、もう一度必要です。
 2. **UI オートメーションを許可する**: ブリッジの起動中に、Touch ID / パスコードの確認が出ます。認証してください。
    出ないまま `Timed out while enabling automation mode` で止まるときは、設定 → デベロッパ → UI オートメーション が
-   ON になっているかを確かめ、端末を再起動してからもう一度起動します。
+   ON になっているかを確認し、端末を再起動してからもう一度起動します。
 3. **ローカルネットワークの許可**: 「ローカルネットワーク上のデバイスを見つけることを許可しますか?」が出たら「許可」します。
 
 - **端末をチームに登録した直後の1回は、署名に失敗することがあります**。もう一度起動すれば通ります。
@@ -258,7 +258,7 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
    ~/fleetest-runner/fleetest/.build/debug/fleetest run --profile <実行プロファイル> --scenario <シナリオID>
    ```
    `issuerId` は、手元の `~/.config/fleetest/config.json` に書いた名前です。書いていなければ、手元の
-   `<ユーザー名>@<ホスト名>` になります。ランナー機で `ls ~/fleetest-runner/users/` を実行しても確かめられます。
+   `<ユーザー名>@<ホスト名>` になります。ランナー機で `ls ~/fleetest-runner/users/` を実行しても確認できます。
 3. **署名の鍵を、SSH からでも使えるキーチェーンに置きます。** SSH の接続はキーチェーンがロックされた状態で始まり、
    画面で解錠しても引き継がれません。fleetest はビルドの前にキーチェーンを空のパスワードで解錠しようとするので、
    署名の鍵をパスワードの無い専用のキーチェーンへ移し、検索リストに載せます(ランナー機で実行します)。
@@ -306,12 +306,12 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
 | `the keychain holding the signing key is locked` | ランナー機で、SSH から署名の鍵を使えません(「ランナー機に実機をつなぐとき」の3) |
 | `Developer Mode is off on the device` | デベロッパモードを ON にします(iOS のステップ2) |
 | `Developer App Certificate is not trusted` | 設定 → 一般 → VPN とデバイス管理 で証明書を信頼します |
-| `Timed out while enabling automation mode` | 端末のロックを解除し、出てくる確認で認証してからもう一度起動します。出ないときは 設定 → デベロッパ → UI オートメーション を確かめ、端末を再起動します |
+| `Timed out while enabling automation mode` | 端末のロックを解除し、出てくる確認で認証してからもう一度起動します。出ないときは 設定 → デベロッパ → UI オートメーション を確認し、端末を再起動します |
 | `the iPhone is locked` | 端末のロックを解除し、自動ロックを「なし」にします |
-| `no physical iOS device with that UDID` | USB の接続・「このコンピュータを信頼」・デベロッパモードを確かめます。`udid` に Identifier 列の値を書いていないかも確かめます |
+| `no physical iOS device with that UDID` | USB の接続・「このコンピュータを信頼」・デベロッパモードを確認します。`udid` に Identifier 列の値を書いていないかも確認します |
 | `Failed to read socket ID from device` | 端末の中でアプリの起動が詰まっています。端末を手で再起動してください |
 | `The executable contains an invalid signature` | Simulator 向けのビルドを入れようとしています。`appPathPhysical` に実機向けのビルドを書きます |
-| `is not visible to adb` | Android の USB の接続と、USB デバッグの許可を確かめます。`adb devices` で `device` になっている必要があります |
+| `is not visible to adb` | Android の USB の接続と、USB デバッグの許可を確認します。`adb devices` で `device` になっている必要があります |
 | `could not unlock the lock screen` | Android の画面ロックを「なし」にします |
 | `the in-app bridge (inapp-boost, port <ポート>) on a physical device needs a USB connection` | 実機が Wi-Fi だけでつながっています。USB ケーブルでつなぐか、xcuitest モードの実行プロファイルを使います |
 | `Connection to the driver was refused`(iPhone) | Wi-Fi(LAN)経由のときに起きやすい、途中での切断です。`brew install libimobiledevice` を入れて USB 経由にし、`fleetest bridge down --port <ポート>` で止めてから、もう一度実行します(実行が起動し直します) |

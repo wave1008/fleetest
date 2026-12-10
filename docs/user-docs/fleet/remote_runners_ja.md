@@ -213,7 +213,7 @@ fleetest run --runner M1Max --profile <実行プロファイル> --scenario <シ
 
 ランナー機の結果・レポート・録画は、手元と違って誰も見ていないので、気付かないうちに溜まります。
 ときどき `fleetest remote clean --runner <マシン名>` を実行してください。空き容量は `fleetest remote status --runner <マシン名>`(`--runner` は必須)で
-確かめられます。`remote clean` は 7 日より古い結果・レポート・録画を消します(`--keep-days <日>` で変えられます。
+確認できます。`remote clean` は 7 日より古い結果・レポート・録画を消します(`--keep-days <日>` で変えられます。
 成果物は実行のたびに手元へ回収済みです)。テストが走っているときは、`remote clean` は止まります(`--ignore-lock` で押し切れますが、その run を殺します)。
 
 手元の fleetest を更新したら、ランナー機も同じ版に揃えます([Mac を追加する](adding_mac_ja.md)の「fleetest を更新したとき」)。

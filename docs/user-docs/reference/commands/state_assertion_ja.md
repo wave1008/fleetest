@@ -33,11 +33,11 @@ select("#toggle_notifications").checkIsON()
   吸収します(selected trait・スイッチの値 `"1"`/`"0"`・React Native の `"checkbox, checked"` 等)。
 - **状態を一切報告しない要素もあります**(例: SwiftUI の `Button` で自作したチェックボックス)。
   その要素に `checkIsON` を書くと「状態を報告していない」という理由で失敗します。
-  画面に状態を表す文字があれば `textIs` で確かめるか、アプリ側で状態を公開してください
+  画面に状態を表す文字があれば `textIs` で確認するか、アプリ側で状態を公開してください
   (SwiftUI なら `.accessibilityRepresentation { Toggle(...) }`)。
-  一方 `checkIsOFF` は、状態を報告しない要素でも通ります(run 終了時に警告が出ます)。オフであることを確かめたいなら、状態を表す文字を `textIs` で見るか、CheckStateClassifier の学習用画像を置いてください。
+  一方 `checkIsOFF` は、状態を報告しない要素でも通ります(run 終了時に警告が出ます)。オフであることを確認したいなら、状態を表す文字を `textIs` で見るか、CheckStateClassifier の学習用画像を置いてください。
 - **オンのときだけ報告する実装**(iOS の Compose のチェックボックス等)では、同じシナリオで
-  一度オンを確かめた要素に限り、報告が無いことをオフと判定します。一度もオンを見ていない要素の
+  一度オンを確認した要素に限り、報告が無いことをオフと判定します。一度もオンを見ていない要素の
   `checkIsOFF` は状態が分からないまま通り、run 終了時に警告が出ます。
 - 「一部だけ選択」(indeterminate)の要素は、`checkIsON` でも `checkIsOFF` でも失敗します。
 - `select` の後の `enabledIsTrue` / `enabledIsFalse` は、**選んだ時点の状態**で判定します(満たしていなければ
@@ -77,7 +77,7 @@ select("#toggle_notifications").checkIsON()
 - スクリーンショットのアプリの部分(ステータスバーと下端の帯を除く)が一色のとき(真っ黒・真っ白。撮れていない・何も描かれていない)も、画像では判定せず
   アクセシビリティだけで判定します(注記 `check-state-classifier-failed`)。待っている間は撮り直します。
 - 画像で判定したチェックが失敗すると、分類器が判定に使ったスクリーンショットを、レポートの失敗した
-  ステップのすぐ下に添えます(何を見て判定したかを確かめられます)。
+  ステップのすぐ下に添えます(何を見て判定したかを確認できます)。
 - 分類器のフォルダに置いた `MLImageClassifier.swift` の先頭のコメントの `options=`(学習の設定)と `imageFilter=binary`(学習用画像を二値化した画像も学習に加える)も読みます。
 - 同じ仕組みで、要素の画像のラベルを検証する [imageIs](image_assertion_ja.md) もあります。
 - 学習用画像の切り出しと点検は `fleetest vision capture --classifier CheckStateClassifier --label "[ON]" --selector "#…"`

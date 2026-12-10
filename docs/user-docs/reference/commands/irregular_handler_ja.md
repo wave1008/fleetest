@@ -62,7 +62,7 @@ the interruption appeared during this step — an interaction sent just before i
 may have been swallowed by it (nothing was re-sent: repeating it could double-fire)
 ```
 
-ここからの復帰はシナリオ側の仕事です —— 意図した状態になっているか確かめ(`ifCanSelect` 等)、
+ここからの復帰はシナリオ側の仕事です —— 意図した状態になっているか確認し(`ifCanSelect` 等)、
 なっていなければタップし直しますが、**もう一度実行しても安全な操作にだけ**行ってください。
 画面遷移のタップは安全ですが、確定・送信・支払いの操作は安全かどうかを書き手だけが判断
 できるため、そのままでは行いません。

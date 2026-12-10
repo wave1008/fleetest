@@ -15,7 +15,7 @@
   知らないキーと、ファイル全体が JSON として読めないときです(足したはずの制限が黙って消えた状態で走らせないためです)。
   たとえば `"sandbox": { "allowedDomain": [...] }`(`s` の書き忘れ)は、エラーになって気づけます。
 - **最上位のキー(`redactAccountValues` 等)の綴り間違いは黙って無視されます**。書いたら
-  [テスト結果に何が残るかを確かめる](../../security/test_outputs_ja.md)の手順で `***` を確かめてください。
+  [テスト結果に何が残るかを確認する](../../security/test_outputs_ja.md)の手順で、`***` になっているかを見てください。
 - **設定は次のシナリオの起動から効きます**。起動し直しは要りません。
 
 ## 例
@@ -46,8 +46,8 @@
 |---|---|---|---|---|
 | `sandbox.allowedDomains` | 文字列の配列 | なし(外部へは一切出られない) | シナリオから通してよい外部の宛先(`api.example.com:443`・`*.example.org`) | [サンドボックスの既定](../running/sandbox_access_ja.md)・[シナリオから外部へ通信する](../writing/network_access_ja.md) |
 | `sandbox.denyRead` | 文字列の配列 | なし | 内蔵の「読めない場所」の一覧に**足す**読ませない場所(置き換えない。`~` を使えます) | [サンドボックスの既定](../running/sandbox_access_ja.md) |
-| `sandbox.allowDirectAdb` | 真偽値 | `false` | `true` でシナリオが adb と bundletool を自分で使えます。そのぶん Emulator の中のシェル経由で外部へ出られ、繋がった全 Android 端末に届きます | [サンドボックスを確かめて、必要な穴をあける](../../security/sandbox_ja.md) |
-| `sandbox.disabled` | 真偽値 | `false` | `true` でこの Mac ではサンドボックスを外します | [サンドボックスを確かめて、必要な穴をあける](../../security/sandbox_ja.md) |
+| `sandbox.allowDirectAdb` | 真偽値 | `false` | `true` でシナリオが adb と bundletool を自分で使えます。そのぶん Emulator の中のシェル経由で外部へ出られ、繋がった全 Android 端末に届きます | [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md) |
+| `sandbox.disabled` | 真偽値 | `false` | `true` でこの Mac ではサンドボックスを外します | [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md) |
 | `hooks.writablePaths` | 文字列の配列 | なし(`<workspace>/data/` だけ) | `run-setup.sh` / `run-teardown.sh` が書ける追加の場所(絶対パスか `~/` 始まり) | [run の前後で処理を走らせる](../writing/extending_ja.md#run-の前後で処理を走らせる) |
 | `services.runtime` | `"docker"` か `"apple"` | 未設定 | compose.yaml のサービスに使うコンテナのランタイム。未設定のときは使えるものを探し、ちょうど1つだけ使えるならそれを使います。両方使えるときは黙って選ばずエラーにするので、その Mac で指定してください | [アプリが依存するサービス](../writing/services_ja.md) |
 | `services.buildSources` | 文字列の配列 | なし | `build:` の context として `scripts/` の下に加えて許す場所(絶対パス。`~` は展開しません。読み取り専用でマウントしてビルドします) | [アプリが依存するサービス](../writing/services_ja.md) |

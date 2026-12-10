@@ -19,7 +19,7 @@ E2E テストツールです。
 
 - [fleetest の使い方の基本](tutorial/basic_usage_ja.md)
 - [デバイスを用意する](tutorial/preparing_devices_ja.md)
-- [サーバーを確かめる](tutorial/preparing_app_server_ja.md)
+- [サーバーを確認する](tutorial/preparing_app_server_ja.md)
 - [テストを作る](tutorial/creating_tests_ja.md)
 - [テストを実行する](tutorial/running_tests_ja.md)
 - [結果を読み、失敗を調べる](tutorial/investigating_failures_ja.md)
@@ -36,8 +36,8 @@ E2E テストツールです。
 
 ## セキュリティ
 
-- [サンドボックスを確かめて、必要な穴をあける](security/sandbox_ja.md)
-- [テスト結果に何が残るかを確かめる](security/test_outputs_ja.md)
+- [サンドボックスを確認して、必要な穴をあける](security/sandbox_ja.md)
+- [テスト結果に何が残るかを確認する](security/test_outputs_ja.md)
 - [ネットワークの露出とセキュリティ](security/network_security_ja.md)
 - [注意事項と制限事項](security/limitations_ja.md)
 

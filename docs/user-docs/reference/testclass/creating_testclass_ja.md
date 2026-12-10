@@ -129,9 +129,9 @@ class RunWide {
   複数のマシンにまたがる run でも1回です。どのマシンで走ったかを示す1行が run のログに出ます。`beforeRun()` は、どのマシンでもシナリオが始まる前に終わります。
   **デバッグ実行・プロファイルなしの run・dry-run では走りません**(dry-run は `beforeAll()` は走らせ、`beforeRun()` / `afterRun()` は走らせません)。 `fleetest run --profile ...`・`fleetest api run --profile ...`・MCP `ft_run_scenario` の毎回の呼び出しでは走ります。
   それぞれ別のプロセスで走るので、**`beforeRun()` から `afterRun()` へクラスの `var` で値は渡せません**。run メモを使います。
-  `beforeRun()` が走らないとき、そのキーを `readRunMemo` で読むと `""` が返ります(失敗にはなりません)。読んだ直後に `readRunMemo("token").thisIsNotEmpty()` のように確かめてください。**dry-run は `beforeRun()` を走らせないので、このガードも dry-run では効かず(✅ になる)、値の検証も比べられません。run メモに頼る手順は run で確かめます。**
+  `beforeRun()` が走らないとき、そのキーを `readRunMemo` で読むと `""` が返ります(失敗にはなりません)。読んだ直後に `readRunMemo("token").thisIsNotEmpty()` のように確認してください。**dry-run は `beforeRun()` を走らせないので、このガードも dry-run では効かず(✅ になる)、値の検証も比べられません。run メモに頼る手順は run で確認します。**
 - **使えるもの**: run メモ(`writeRunMemo` / `readRunMemo`。`beforeRun()` で書いた値は全テストが最初の行から読めます)・`httpRequest`・`data()` / `account()`・`wait`・値の検証(`thisIs` など)。
-  `httpRequest` は、宛先が走ったマシンの `allowedDomains` に入っていないと拒否されます(→ [サンドボックス](../../security/sandbox_ja.md)。例のように `response.status` を確かめます)。
+  `httpRequest` は、宛先が走ったマシンの `allowedDomains` に入っていないと拒否されます(→ [サンドボックス](../../security/sandbox_ja.md)。例のように `response.status` を確認します)。
   **デバイスを操作するコマンドは失敗になります**(エラーにコマンド名が出ます)。**compose.yaml のサーバーには届きません**(マシンごとにあるため)。
   宛先の許可(`allowedDomains`)とデータセットのマシンごとの上書きは**走ったマシンの設定**で、テストを走らせるマシンのものとは違うことがあります。
 - **`beforeRun()` が失敗すると run は止まります**: シナリオは1本も流れず、終了コード 1 で終わり、理由が run の結果に残ります(失敗したテストとしては記録しません)。`--target` で複数のプロジェクトを回すときは、失敗したプロジェクトのシナリオだけが止まり、他のプロジェクトは続きます(終了コードは 1。JUnit には失敗したプロジェクトごとに `beforeRun` の失敗のテストケースが付きます)。
@@ -216,7 +216,7 @@ class 注文フロー {
 - `@RunOnSingleDevice` / `@RunInOrder` のクラスで、テストの OS の宣言(`@TestClass(platform:)` / `@Test(platform:)`)がそろっていない
   (全部が未宣言か、全部が同じ OS でなければなりません。コンパイルエラー)。`@Test(platform: nil)` は書かないのと同じ扱いです。
 - `@RunInOrder` のクラスを、クラス全体か先頭から連続した範囲以外の形で選んだ(`--scenario` で途中の1本だけを流す、拡張のツリーからの途中の1本のデバッグ実行、など。run の開始時に拒否されます)。
-  途中のテストを確かめるときは、クラスごと流します(MCP の `ft_run_scenario` ではクラス名だけを id に渡します。クラスのテストは `@Order` の順に走り、テストが `launchApp()` / `clearAppData()` をしない限りアプリの状態は次のテストへ持ち越されます)。書きかけの後ろのテストには `@Draft` を付けておきます。
+  途中のテストを確認するときは、クラスごと流します(MCP の `ft_run_scenario` ではクラス名だけを id に渡します。クラスのテストは `@Order` の順に走り、テストが `launchApp()` / `clearAppData()` をしない限りアプリの状態は次のテストへ持ち越されます)。書きかけの後ろのテストには `@Draft` を付けておきます。
 - [レスポンス計測](../running/response_measurement_ja.md)の run に `@RunInOrder` のクラスがある(run の開始時に拒否されます)。
 - 両方の OS のテストを持つ `@RunOnSingleMachine` のクラスで、両方の OS のデバイスを持つマシンが無い(run の開始時に拒否されます。
   `@TestClass(platform:)` でクラスを OS ごとに分けるか、1台のマシンに両方の OS のデバイスをそろえます)。
@@ -277,7 +277,7 @@ class Checkout {
 - `@RunOnSingleMachine` はマシン間で負荷を分けられなくなります。`beforeAll()` やデータを1つにまとめたいときだけ使い、寄せる先はコードに書けません(最初の1本を受け取ったマシンに寄ります)。
 - `@RunOnSingleDevice` はそのクラスの並列が無くなり、順番も決まっていません。防げるのはそのクラスの中の同時実行だけで、同じアカウントを別のクラスも使えばぶつかります。
 - `@RequiresDevice` / `@ExcludesDevice` はアプリを起動せずに各デバイスの性質を読みます。接続していない iOS の物理端末は最後に見えたときの OS を返し、折りたためる Android の物理端末は `.foldable` に数えません(開閉の操作は Simulator / Emulator だけ)。Android Emulator の機種名は `avdmanager` の機種定義から読むので、`avdmanager` が失敗すると読めません。実行プロファイルの外のデバイスを探す機能と `.tag(...)` の条件はまだありません。
-- 実行プロファイルを使わず `--serial` / `--port` でデバイスを指定したときに確かめるのは、OS と物理端末・仮想デバイスの別だけです。宣言に合わないシナリオは対象外として飛ばします。接続から読めない条件(機種名・OS の版など)は確かめずに実行し、そのことを ⚠️ の1行で知らせます。ネットワーク越しにつないだ端末(Wi-Fi の adb などの `host:port`)は、Emulator かどうかを端末に問い合わせて(`ro.kernel.qemu`)見分けます。これを申告しない仮想デバイスは物理端末として扱い、答えない端末は確かめずに実行します。dry-run は飛ばさずに全部のシナリオを検査します。
+- 実行プロファイルを使わず `--serial` / `--port` でデバイスを指定したときに確認するのは、OS と物理端末・仮想デバイスの別だけです。宣言に合わないシナリオは対象外として飛ばします。接続から読めない条件(機種名・OS の版など)は確認せずに実行し、そのことを ⚠️ の1行で知らせます。ネットワーク越しにつないだ端末(Wi-Fi の adb などの `host:port`)は、Emulator かどうかを端末に問い合わせて(`ro.kernel.qemu`)見分けます。これを申告しない仮想デバイスは物理端末として扱い、答えない端末は確認せずに実行します。dry-run は飛ばさずに全部のシナリオを検査します。
 - `@RunInOrder` は並列化を妨げ、失敗すると残りは実行されず、再テストもクラスの最初からになります。まず1つの `@Test` にまとめられないかを考え、`@Order` は全テストに必須(整数・重複不可)で、選べるのはクラス全体か先頭から連続した範囲だけです。後のテストが `launchApp()` / `clearAppData()` をしなければ、アプリの画面の状態はテストの間で持ち越されます。
 - `beforeRun()` / `afterRun()` はデバッグ実行・プロファイルなしの run・dry-run では走らず、クラスの `var` では値を渡し合えません(別のプロセス)。run メモを使います。
 - `beforeRun()` はデバイスも compose.yaml のサーバーも使えず、宛先の許可とデータセットの上書きは走ったマシンのものです。マシンごとの準備は `run-setup.sh` / `beforeAll()` に置きます。

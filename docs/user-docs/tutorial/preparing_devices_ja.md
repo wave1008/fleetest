@@ -34,7 +34,7 @@ CLI では次のとおりです。`--count` は、実行プロファイルの該
 
 <br>
 
-次へ: [サーバーを確かめる](preparing_app_server_ja.md)
+次へ: [サーバーを確認する](preparing_app_server_ja.md)
 
 ### Link
 - [index](../index_ja.md)

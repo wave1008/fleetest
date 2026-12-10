@@ -121,7 +121,7 @@ fleetest draft-from-testbase --project SampleApp --testbase docs/testbases/login
 
 1. 下書きを開き、`scene` ごとに実画面でセレクタを採ります。AIアシスタントに頼むなら、`ft_snapshot` で今の画面を読ませて
    `#TODO` を置き換えさせます([エージェント向けの手引き](../tools/agent_guide_ja.md))。
-2. `--dry-run` でセレクタの構文などを確かめ([dry-run](./dry_run_ja.md))、デバイスで実行します。
+2. `--dry-run` でセレクタの構文などを確認し([dry-run](./dry_run_ja.md))、デバイスで実行します。
    `@Draft` が付いている間は、完全一致の ID で個別に回します。
 3. 通ったら、クラスの `@Draft(...)` の行を消します。以後は一括実行の対象になります。
 
