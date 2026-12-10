@@ -839,6 +839,7 @@ extension StepExecutor {
                     ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step))
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
+                    ?? (isAndroid ? nil : Self.inAppAlertHint(hintSnapshot))
                 // SpringBoard の読み・申告の無い Android の Flutter のダイアログは他の案内が無いときだけ聞く(失敗の文に載る案内は1つ)
                 if reasonHint == nil { reasonHint = await springBoardSheetHint(hintSnapshot) }
                 if reasonHint == nil, scopeHint.isEmpty { reasonHint = await flutterDialogHint(hintSnapshot, step: step) }

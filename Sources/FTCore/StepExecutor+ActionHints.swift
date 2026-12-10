@@ -99,6 +99,19 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine("If the target is behind it, close the dialog first — waiting will not bring back what is behind it")
     }
 
+    /// **iOS でアプリ自身のアラートが木に描かれているとき、見つからない失敗で待ちを勧めず、そのアラートを名指す**
+    /// (XCUITest の木はアラートの部分木だけになり、裏の要素は解決できない = 待っても出ない。xcuitest モードは in-app の
+    /// `modalScope` の申告が無く、`waitSeconds:` を勧めていた)。前面のアラートの判定は MCP の断りと同じ `AlertTreeScope.frontInAppAlert`。
+    /// Android は窓の申告(`ownDialogHint`)で言う。アラートが無ければ nil
+    static func inAppAlertHint(_ snapshot: SnapshotResponse) -> String? {
+        guard let alert = AlertTreeScope.frontInAppAlert(in: snapshot) else { return nil }
+        let buttons = AlertTreeScope.buttonLabels(of: alert, in: snapshot)
+        return " — \(TapTargetGeometry.describe(alert)) (the app's own alert) is in front of the screen"
+            + (buttons.isEmpty ? "" : " (buttons: " + buttons.map { "\"\($0)\"" }.joined(separator: " / ") + ")")
+            + FailureTextLayout.remedyLine("If the target is behind it, close the alert first (tap one of its buttons)"
+                + " — waiting will not bring back what is behind it")
+    }
+
     func ownDialogHint() -> String? {
         guard isAndroid, let lines = foregroundWindowLines else { return nil }
         return Self.ownDialogHint(windows: lines(lastLaunchedAppBundleID))
