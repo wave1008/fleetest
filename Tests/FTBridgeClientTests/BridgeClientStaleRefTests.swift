@@ -22,6 +22,19 @@ final class BridgeClientStaleRefTests: XCTestCase {
         }
     }
 
+    /// 押す前の当たり判定で何も押さずに断った in-app の 501 は、本文でなく reason で realTouchElsewhere に写る
+    func testRealTouchElsewhereReasonMapsToItsCase() throws {
+        let body = try JSONEncoder().encode(ErrorResponse(error: "lands on another view",
+                                                          reason: BridgeAPI.realTouchElsewhereReason))
+        XCTAssertThrowsError(try BridgeClient.check(response: response(501), data: body)) { error in
+            guard case DriverError.realTouchElsewhere(let detail)? = error as? DriverError else {
+                return XCTFail("realTouchElsewhere になっていない: \(error)")
+            }
+            XCTAssertEqual(detail, "lands on another view")
+            XCTAssertFalse(DriverError.isBridgeIncapable(error), "501 でも不能の回し先(tapViaTypeDriver)へ流さない")
+        }
+    }
+
     /// 要求の値だけで撃つ前に断った 422(in-app の画面の外の座標)は argument-rejected = レーンの連続失敗に数えない
     func testInvalidArgumentReasonMapsToArgumentRejected() throws {
         let body = try JSONEncoder().encode(ErrorResponse(error: "the point (800, 300) is outside the screen",

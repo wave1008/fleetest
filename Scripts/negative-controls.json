@@ -29,7 +29,8 @@
       "project": "E2E-iOS", "file": "97_入力欄でないrefへのtype.swift", "profile": "ios-inapp-boost", "os": "ios",
       "class": "入力欄でないrefへのtype",
       "guards": "欄に焦点を残したまま入力欄でない要素へ type しても、前の欄へ打たずに撃つ前に断る(nonTextInputPreflightRefusal)。409 で XCUITest へ撃ち直さない門(nonTextInputFallbackRefusal)はボタン型の容器でしか届かず、この画面には無いので単体テスト(StepExecutorTests の buttonWrappingOneField を使う3本)が持つ",
-      "watches": ["Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/StepExecutor+TypeClear.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/NonTextInputTarget.swift", "Sources/FTCore/TypeReadback.swift", "Sources/FTBridgeClient/HybridFallbackDriver.swift", "Sources/FTBridgeClient/HybridDriverComposition.swift", "InAppBridge/Sources/InAppBridge.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/StepExecutor+TypeClear.swift",
+                                                                                                                "Sources/FTCore/StepExecutor+RealTouchHandOff.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/NonTextInputTarget.swift", "Sources/FTCore/TypeReadback.swift", "Sources/FTBridgeClient/HybridFallbackDriver.swift", "Sources/FTBridgeClient/HybridDriverComposition.swift", "InAppBridge/Sources/InAppBridge.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "type", "detailContains": ["not a text field — refusing before anything is typed"] }
       }

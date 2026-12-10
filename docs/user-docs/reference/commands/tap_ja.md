@@ -88,9 +88,15 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
 - **iOS の in-app ブリッジ:「本物のタッチは別の物に当たる」の注記。** in-app ブリッジは要素を直接操作する
   (アクセシビリティの既定動作か、要素の窓へ直接送るタッチ)ので、本物の指では押せない要素にも届くことが
   あります(例: キーボードの上の入力バーの下に潜ったボタン)。要素の枠の中心で本物のタッチが別の view に
-  当たるときは、ステップは緑のまま `in-app operated the element directly, but a real touch at the centre of its
-  frame lands on another view (<view> at (x, y))` の注記が付きます(機械可読は `inapp-tap-outside-hit-area`)。
-  再試行も失敗もしません。枠の中心を押す XCUITest ブリッジでは、同じタップが赤になることがあります。
+  当たるときは、in-app ブリッジでは押さず、XCUITest ブリッジから要素の今の枠の中心へ本物のタッチを送ります。
+  結果は人がそこを押したときと同じになり、指の届かない行は押されないので、続く検証が失敗することがあります。
+  中心が切り取られた範囲の外にあるとき(シートの上端より上へはみ出した行など)は何も押しません。描かれる範囲まで
+  送ってから押し直し、送れなければ「切り取られている」と言って失敗します。
+  ステップには `in-app's hit test found that a real touch at the centre of its frame lands on another view, so the tap
+  was sent as a real touch through XCUITest …` の注記が付きます(機械可読は `real-touch-after-inapp-hit-miss`)。
+  その本物のタッチが失敗したときは送り直しません。XCUITest ブリッジが無い構成では、in-app ブリッジが要素を押し、
+  `in-app operated the element directly, but a real touch at the centre of its frame lands on another view
+  (<view> at (x, y))` の注記が付きます(機械可読は `inapp-tap-outside-hit-area`)。
   判定できないとき(全部を1枚の view に描く Flutter など)は何も言いません。文字の部分しか押せない SwiftUI の
   `.plain` のボタンには、代わりに別の注記 `in-app activated the element at its activation point, which is not the
   centre of its frame that a coordinate tap presses (activation point (x, y), centre (x, y))` が付きます(機械可読は

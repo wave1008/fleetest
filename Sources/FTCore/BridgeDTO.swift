@@ -24,12 +24,9 @@ public enum BridgeAPI {
 
     /// `GET /snapshot?max=<n>` で引き上げられる上限の天井。
     ///
-    /// **既定を上げるのではなく、呼び手が1回だけ上げる**(ブラウザ監査): web ページは
-    /// 広告リンクだけで tier0 が枠を埋め、間引きは tier1(ラベル付きの本文)から捨てるので、
-    /// **画面に写っている表の行が丸ごと消える**。実測(tenki.jp の2週間天気)では 299 候補中
-    /// 179 件が脱落し、その **全部が labelled** —— 落ちた行を `ft_scroll_to` が探し続けて
-    /// 2回で 101 秒を捨てた。間引きの優先度を変える案は採らない(同じ規則がネイティブの
-    /// リスト行にも当たる。BridgeSnapshotThinning の却下履歴と同型)。
+    /// **既定を上げるのではなく、呼び手が1回だけ上げる**(ブラウザ監査): web ページは広告リンクだけで tier0 が枠を埋め、
+    /// 間引きは tier1(ラベル付きの本文)から捨てるので**画面に写っている表の行が丸ごと消える**(実測 299 候補中 179 件が脱落・全部 labelled、
+    /// 落ちた行を `ft_scroll_to` が2回で 101 秒探した)。間引きの優先度を変える案は採らない(同じ規則がネイティブのリスト行にも当たる)。
     /// 天井の根拠: 出力は要素あたり約1行なので、これ以上は読み手側が読み切れない
     public static let maxSnapshotElementsCeiling = 400
 
@@ -50,7 +47,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 345
+    public static let bridgeProtocolVersion = 351
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -64,6 +61,10 @@ public enum BridgeAPI {
     /// 同期相手: Runner/.../InterruptionGuard.swift・BridgeRouter.swift(`handle`)・CoordinatePinch.swift・
     /// `DriverError.systemAlertBlocked`(BridgeClient.check が写す)
     public static let systemAlertBlockedReason = "system-alert-blocked"
+
+    /// `ErrorResponse.reason` の値: in-app の ref タップが押す前の当たり判定(`.receivedBy`)で**何も押さずに**断った(`TapRequest.handOffWhenHitElsewhere`
+    /// のときだけ)= ホストは同じ点へ XCUITest の本物のタッチを送ってよい。同期相手: InAppBridge.swift(`tapByRef`)・`DriverError.realTouchElsewhere`
+    public static let realTouchElsewhereReason = "real-touch-elsewhere"
 
     /// `ErrorResponse.reason` の値: **要求の値だけで撃つ前に断った**(今は in-app の座標の tap が画面の外)。デバイスの状態に
     /// よらず同じ要求は同じ断りになるので、ホストは撃ち直さず、レーンの連続失敗にも数えない(`DriverError.argumentRejected` →
@@ -1122,13 +1123,16 @@ public struct TapRequest: Codable {
     /// 同じ枠に居なければ `hitAreaMiss = .movedBeforeFire` を返す。**断らずにそのまま撃つ**(挙動は変えない)。
     /// in-app と Android は見ない。送るのは BridgeClient の `staleTapProbeKey` が有効なときだけ
     public var probeStaleRef: Bool?
+    /// in-app だけが見る。true なら `.receivedBy` のとき押さずに `realTouchElsewhereReason` で断る(`RealTouchHandOffScope`。省略 = 押して注記だけ)
+    public var handOffWhenHitElsewhere: Bool?
     public init(ref: Int? = nil, x: Double? = nil, y: Double? = nil, expect: RefExpectation? = nil,
-                probeStaleRef: Bool? = nil) {
+                probeStaleRef: Bool? = nil, handOffWhenHitElsewhere: Bool? = nil) {
         self.ref = ref
         self.x = x
         self.y = y
         self.expect = expect
         self.probeStaleRef = probeStaleRef
+        self.handOffWhenHitElsewhere = handOffWhenHitElsewhere
     }
 }
 
@@ -1798,8 +1802,8 @@ public enum TapDelivery: String, Codable, Sendable {
 /// 要素ともその祖先・子孫とも無関係だった**という事実。判定はブリッジの1箇所(InAppBridge の
 /// `hitAreaMiss(node:at:)`)で、撃つ点1つにつき UIView の hitTest を1回だけ行う。**判定できない(要素が
 /// UIView に辿れない・点がどの窓にも入らない)ときと、届くときは nil**(判定不能を「外れ」に畳まない)。
-/// 撃つこと・撃ち直し・赤にすることには使わない(注記だけ = ホストは `StepNote.inAppTapOutsideHitArea` と
-/// MCP の ft_tap の文言へ写す)。
+/// 撃ち直し・赤にすることには使わない(撃った後は注記 `StepNote.inAppTapOutsideHitArea` と ft_tap の文言だけ)。**例外**: 要求の
+/// `TapRequest.handOffWhenHitElsewhere` のときだけ `.receivedBy` を押す前に断る(`BridgeAPI.realTouchElsewhereReason`)
 /// **もう1つの事実(v160〜)**: UIView でない AX 要素を activate で撃ったとき、**枠の中心が押せる範囲の外だと
 /// 活性化の点から言い切れた**(`.activationPoint`。判定は `activationPointMiss` = 純粋関数)。SwiftUI の
 /// `.contentShape` 抜け(文字の部分しか押せない)は hitTest にも AX の当たり判定にも出ず、割れたのはこの点だけ
@@ -1863,7 +1867,7 @@ public struct AppStateResponse: Codable {
 
 public struct ErrorResponse: Codable {
     public var error: String
-    /// 機械可読な断りの理由(文言ではなくこれで分岐する)。`BridgeAPI.staleRefReason` / `BridgeAPI.systemAlertBlockedReason`。
+    /// 機械可読な断りの理由(文言ではなくこれで分岐する)。`BridgeAPI.staleRefReason` / `BridgeAPI.systemAlertBlockedReason` / `BridgeAPI.realTouchElsewhereReason`。
     /// 無いエラーは省略(nil)= 従来どおり status と本文だけ
     public var reason: String?
     public init(error: String, reason: String? = nil) {

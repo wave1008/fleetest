@@ -414,7 +414,7 @@ extension DriverError {
         switch self {
         case .bridgeUnreachable, .deliveryUnknown: return true
         case .bridgeConnectionRefused, .badResponse, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected,
-             .returnKeyInsertsLine, .notDelivered, .displayNotApplied:
+             .returnKeyInsertsLine, .notDelivered, .displayNotApplied, .realTouchElsewhere:
             return false
         }
     }
@@ -437,7 +437,7 @@ extension DriverError {
                 detail: "An earlier gesture of this step had already been delivered; this failure came from a later"
                     + " read of the screen, not from that gesture. \(localizedDescription)")
         case .bridgeUnreachable, .deliveryUnknown, .badResponse, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected,
-             .returnKeyInsertsLine, .displayNotApplied:
+             .returnKeyInsertsLine, .displayNotApplied, .realTouchElsewhere:
             return self
         }
     }
@@ -458,7 +458,8 @@ extension DriverError: StepFailureKindProviding {
             case .crashed?, .aliveButNotAnswering?, nil: return .driverUnreachable
             }
         case .bridgeIdentityMismatch, .notDelivered: return .driverUnreachable
-        case .badResponse, .deliveryUnknown: return .driverError
+        // realTouchElsewhere は StepExecutor が XCUITest の本物のタッチへ回すので通常は失敗に出ない。出たときは badResponse(501) と同じ扱い
+        case .badResponse, .deliveryUnknown, .realTouchElsewhere: return .driverError
         case .staleRef: return .staleRef
         case .systemAlertBlocked: return .systemUICovered
         case .argumentRejected, .returnKeyInsertsLine: return .argumentRejected
@@ -643,6 +644,10 @@ public enum DriverError: Error, LocalizedError {
     /// (`ErrorResponse.reason == BridgeAPI.systemAlertBlockedReason`。今は XCUITest ランナーの `/tap` だけ)。
     /// 登録(iosAlertHandler)があれば閉じてから撃ち直してよい。detail はブリッジの文言(題名・ボタンを含む)
     case systemAlertBlocked(detail: String)
+    /// in-app ブリッジが、押す前の当たり判定で「中心で本物のタッチを受けるのは要素と無関係な view」と見て**何も押さずに**断った
+    /// (`ErrorResponse.reason == BridgeAPI.realTouchElsewhereReason`・`TapRequest.handOffWhenHitElsewhere` を頼まれたときだけ)。
+    /// 届いていないと確定しているので、StepExecutor が同じ点へ XCUITest の本物のタッチを送ってよい。detail はブリッジの文言(表示だけ)
+    case realTouchElsewhere(detail: String)
     /// ブリッジが**要求の値(と焦点の欄の状態)だけで撃つ前に**断った(`ErrorResponse.reason == BridgeAPI.invalidArgumentReason`。今は in-app の
     /// 画面の外の座標)。同じ要求は同じ断りになるので撃ち直さない。レーンの連続失敗に数えない。detail はブリッジの文言
     case argumentRejected(detail: String)
@@ -681,6 +686,8 @@ public enum DriverError: Error, LocalizedError {
             return "The driver returned an error (422): \(detail)"
         case .argumentRejected(let detail):
             return "The driver returned an error (422): \(detail)"
+        case .realTouchElsewhere(let detail):
+            return "The driver returned an error (501): \(detail)"
         case .returnKeyInsertsLine(let detail):
             return "The driver returned an error (409): \(detail)"
         case .notDelivered(_, let detail):

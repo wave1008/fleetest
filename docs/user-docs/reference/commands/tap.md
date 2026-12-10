@@ -98,10 +98,16 @@ tap(x: 120, y: 640)                    // only when no selector is available
 - **iOS in-app bridge: "a real touch would land elsewhere" note.** The in-app bridge operates the element
   directly (its accessibility action, or a touch sent straight to the element's window), so it can reach an
   element that a real finger cannot — for example a button hidden under a keyboard accessory bar. When a real
-  touch at the centre of the element's frame would land on another view, the step stays green and gets the
-  note `in-app operated the element directly, but a real touch at the centre of its frame lands on another view
-  (<view> at (x, y))` (machine-readable: `inapp-tap-outside-hit-area`). The tap is not retried and the step is
-  not failed. The same tap can fail on the XCUITest bridge, which presses the centre of the frame. Nothing is
+  touch at the centre of the element's frame would land on another view, the in-app bridge does not press it and
+  the tap is sent as a real touch through the XCUITest bridge instead, at the centre of the element's current frame.
+  The result is what a person's tap there does: a row that a finger cannot reach is not pressed, so a later check
+  can fail. If the centre turns out to be cut off by a view that clips it (for example a row pushed above the top of
+  a sheet), nothing is touched: the tool scrolls it into the drawn area and taps again, or the step fails saying the
+  target is cut off. The step gets the note `in-app's hit test found that a real touch at the centre of its frame lands on
+  another view, so the tap was sent as a real touch through XCUITest …` (machine-readable:
+  `real-touch-after-inapp-hit-miss`). If that real touch fails, it is not retried. Without the XCUITest bridge the
+  in-app bridge presses the element and the step gets the note `in-app operated the element directly, but a real
+  touch at the centre of its frame lands on another view (<view> at (x, y))` (machine-readable: `inapp-tap-outside-hit-area`). Nothing is
   said when it cannot be determined (for example Flutter, which draws everything in one view). A SwiftUI
   `.plain` button that is tappable only on its text gets a separate note instead: `in-app activated the element at
   its activation point, which is not the centre of its frame that a coordinate tap presses (activation point (x, y),

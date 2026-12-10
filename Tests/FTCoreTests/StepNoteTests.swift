@@ -58,6 +58,7 @@ final class StepNoteTests: XCTestCase {
         XCTAssertEqual(StepNote.staleRefRetried.rawValue, "stale-ref-retried")
         XCTAssertEqual(StepNote.staleRefAtTap.rawValue, "stale-ref-at-tap")
         XCTAssertEqual(StepNote.inAppTapOutsideHitArea.rawValue, "inapp-tap-outside-hit-area")
+        XCTAssertEqual(StepNote.realTouchAfterInAppHitMiss.rawValue, "real-touch-after-inapp-hit-miss")
         XCTAssertEqual(StepNote.inAppActivationPointOffCentre.rawValue, "inapp-activation-point-off-centre")
         XCTAssertEqual(StepNote.screenBlank.rawValue, "screen-blank")
         XCTAssertEqual(StepNote.screenTextless.rawValue, "screen-textless")

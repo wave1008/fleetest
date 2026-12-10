@@ -195,11 +195,17 @@ in-app ブリッジの `tap` は要素を**直接**撃つ(`accessibilityActivate
 合成タッチ)。どちらも手前の窓・重なった view を素通りするので、**本物の指では押せない要素にも届く** ——
 アプリの押せる範囲の不具合が in-app では緑、XCUITest(枠の中心を座標で押す)では赤になる。
 
-撃った点(枠の中心)で本物のタッチを受ける view が、要素ともその祖先・子孫とも無関係なら、
-ステップは**緑のまま**注記が付く: `in-app operated the element directly, but a real touch at the centre of its
-frame lands on another view (ChatInputBar at (354, 845))`(機械可読は `inapp-tap-outside-hit-area`)。
+撃つ点(枠の中心)で本物のタッチを受ける view が、要素ともその祖先・子孫とも無関係なら、**`tap` は in-app で押さずに
+XCUITest の本物のタッチへ回す**(DR-306): in-app は activate を撃たずに整定 → 取り直し → 合成タッチの前の確かめへ回し、
+点が切り取る祖先の外なら既存の 422(送ってから押し直す)、まだ別の view が受けるなら理由 `real-touch-elsewhere` で断る
+(外れが消えていれば撃たずに 422 で最初から)。ホストは XCUITest の木で同じ要素と照合した(一意の id か、同じ枠・ラベル)枠の中心を座標で押す。結果は人がそこを押したときと同じ(押せない行は押されず、透明な入力欄が
+重なる OTP の箱は入力欄に焦点が移る)。注記 `in-app's hit test found that a real touch at the centre of its frame lands on another
+view, so the tap was sent as a real touch through XCUITest …`(機械可読は `real-touch-after-inapp-hit-miss`)。
 
-- **判定を変えない**: 撃つのをやめない・撃ち直さない・赤にしない・XCUITest へ回さない(警告から入れた検知)
+- **回すのは inapp-boost モードの `tap` だけ**(XCUITest ブリッジが居るとき)。XCUITest の送信が失敗したら撃ち直さない(DR-136)
+- XCUITest ブリッジが居ない構成・`tap` 以外の ref タップは従来どおり in-app が押して、緑のまま注記
+  `in-app operated the element directly, but a real touch at the centre of its frame lands on another view (ChatInputBar at (354, 845))`
+  (機械可読は `inapp-tap-outside-hit-area`)
 - **判定できないときは何も言わない**: 要素が UIView に辿れない・点がどの窓にも入らない。Flutter は全部が
   1枚の FlutterView なので常に「届く」になり、この経路では判定できない
 - iOS の in-app の ref タップだけ。Android と XCUITest は本物のタッチなので対象外

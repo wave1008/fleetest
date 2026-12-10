@@ -258,7 +258,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Appearance wait is short](../commands/tap.md#notes) — only about 0.7 s without `waitSeconds:`, so pass `waitSeconds: 5` or `waitForDisplay` for elements that appear late; `type` behaves the same.
 - [`tap` then `type` works](../commands/tap.md#notes) — on Android a container may not take focus, and `type` recovers by locating the single input inside; see `type`.
 - [Android bottom gesture band](../commands/tap.md#notes) — an element whose centre is in the gesture band is touched above it (note), so the OS cannot send the app to the background; an element wholly in the band is touched at its centre with a warning note (the touch can be taken by the system gesture; check the result).
-- [iOS in-app "real touch would land elsewhere" note](../commands/tap.md#notes) — the step stays green with `inapp-tap-outside-hit-area`, but the same tap can fail on the XCUITest bridge; check that the element is truly reachable.
+- [iOS in-app "real touch would land elsewhere"](../commands/tap.md#notes) — the tap is sent as a real touch through the XCUITest bridge (`real-touch-after-inapp-hit-miss`), so an element a finger cannot reach is not pressed; check the result after the tap.
 - [Coordinate taps are a last resort](../commands/tap.md#notes) — prefer a selector in scenarios you keep, because coordinates hit whatever is there after the layout moves.
 - [A SwiftUI link may look like an element in MCP but not in scenarios](../commands/tap.md#notes) — write `tap(element, linkText:)`.
 - [Pass only the link's own text to linkText:](../commands/tap.md#notes) — with surrounding words the tap lands on the centre of the whole string and may miss the link on some devices.

@@ -584,6 +584,12 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// **率が上がったら in-app では緑・XCUITest では赤になる操作が増えている**(MN-76.1)
     case inAppTapOutsideHitArea = "inapp-tap-outside-hit-area"
 
+    /// in-app が押す前の当たり判定で「枠の中心の本物のタッチは別の view に当たる」と見て**何も押さずに**断り(`DriverError.realTouchElsewhere`)、
+    /// 同じ点(枠の中心)へ XCUITest ブリッジの本物のタッチで押した。結果は人がそこを押したのと同じ = 赤にしない・押せたことの証明でもない。
+    /// 対象は `.receivedBy` だけ(`.activationPoint` は `inAppTapOutsideHitArea` 系の注記のまま)。**率が上がったら、in-app が直接押すと緑になる
+    /// 操作のうち本物の指では別の物に当たる形が多い**
+    case realTouchAfterInAppHitMiss = "real-touch-after-inapp-hit-miss"
+
     /// in-app が UIView でない AX 要素(SwiftUI 等)を activate で撃ったが、その活性化の点が枠の中心
     /// (座標タップ・XCUITest が押す点)と違った(ブリッジの事実 `TapHitAreaMiss.Kind.activationPoint` を写すだけ)。
     /// 典型は文字の部分しか押せない SwiftUI の `.plain` の Button(`.contentShape` 抜け)だが、**原因は推測しない**。
@@ -954,6 +960,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .inAppTapOutsideHitArea:
             return "in-app operated the element directly, but a real touch at the centre of its frame"
                 + " lands on another view"
+        case .realTouchAfterInAppHitMiss:
+            return "in-app's hit test found that a real touch at the centre of its frame lands on another view,"
+                + " so the tap was sent as a real touch through XCUITest — the result is what a person's tap there does"
         case .inAppActivationPointOffCentre:
             return "in-app activated the element at its activation point, which is not the centre of its"
                 + " frame that a coordinate tap presses"

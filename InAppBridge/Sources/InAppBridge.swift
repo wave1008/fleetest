@@ -802,6 +802,21 @@ final class FTInAppBridge {
         let treeQuiet = AppUIFramework(rawValue: uiFramework)?.settlesA11yTreeAfterAction ?? false
         // 不明は false(活性化の点の判定を黙る側)
         let activationPointMarksHitArea = AppUIFramework(rawValue: uiFramework)?.activationPointMarksHitArea ?? false
+        // true なら、押す前の当たり判定が .receivedBy のとき何も押さずに断る(ホストが XCUITest の本物のタッチへ回す)
+        let handOff = req.handOffWhenHitElsewhere == true
+        // 最初の試みで当たり判定が別の view を名指したら、activate を撃たずに整定 → 取り直し → 合成タッチの前の確かめへ回す印。
+        // **開いた直後の判定で断らない**: 開いた直後のメニューは切り取る祖先がまだ無く(drawnClip = nil)、整定後に「切り取られた点 = 422」
+        // と分かる(ホストが送ってから押し直す)。直後に断ると送る流れを奪い、中心の本物のタッチが台の外でメニューを閉じた
+        // (E2EX-iOS 長押しメニュー S0020 で 8/8。HEAD の記録で first: clip=nil → 整定後の synth: clip あり・点は外 → 422 → 撃ち直しで押せた)。
+        // 整定後に外れが消えていたら合成タッチは撃たず 422(stale-ref)= ホストが木を撮り直して最初から(最初の試みでは activate の前、
+        // retry では false を返した = 届いていない activate の後に回す)
+        var deferredHandOff = false
+        func realTouchElsewhere(_ miss: TapHitAreaMiss?) -> InAppError? {
+            guard handOff, let miss, case .receivedBy(let receiver) = miss.kind else { return nil }
+            return InAppError(501, "in-app did not press it because a real touch at the centre (\(Int(miss.x)), \(Int(miss.y)))"
+                + " lands on another view (\(receiver)); the host sends a real touch through XCUITest instead",
+                reason: BridgeAPI.realTouchElsewhereReason)
+        }
 
         func finish(_ window: UIWindow) {
             if skipSettle { sem.signal(); return }
@@ -830,6 +845,20 @@ final class FTInAppBridge {
                     throw InAppError(422, "reference [\(ref)] is cut off at the point to touch \(Self.describe(CGRect(origin: p, size: .zero)))"
                         + " by a view that clips it (drawn area \(Self.describe(clip))); nothing was sent — take a new snapshot"
                         + " and bring the target into the drawn area first", reason: BridgeAPI.staleRefReason)
+                }
+                if let refusal = realTouchElsewhere(hitAreaMiss) {
+                    note = nil
+                    delivery = nil
+                    hitAreaMiss = nil
+                    throw refusal
+                }
+                if deferredHandOff {
+                    note = nil
+                    delivery = nil
+                    hitAreaMiss = nil
+                    throw InAppError(422, "reference [\(ref)] settled after the snapshot and a real touch at its centre"
+                        + " \(Self.describe(CGRect(origin: p, size: .zero))) now reaches it; nothing was sent — take a new snapshot and tap again",
+                        reason: BridgeAPI.staleRefReason)
                 }
                 before = InAppRenderCatchUp.pixelPrint(window)
                 FTSynthTap(window, p)
@@ -892,6 +921,13 @@ final class FTInAppBridge {
                 let miss = Self.hitAreaMiss(node: fresh.node,
                                             at: CGPoint(x: fresh.frame.midX, y: fresh.frame.midY))
                     ?? (activationPointMarksHitArea ? Self.activationPointMiss(node: fresh.node) : nil)
+                // 最初の試みと同じく、その場で断らずに合成タッチの前の確かめへ回す(切り取られた点は 422 = 送ってから押し直す側。
+                // 取り直した枠は adoptFreshFrame 済み)
+                if realTouchElsewhere(miss) != nil {
+                    deferredHandOff = true
+                    synthFallback(window)
+                    return
+                }
                 if fresh.node.accessibilityActivate() {
                     hitAreaMiss = miss
                     delivery = .activate
@@ -938,6 +974,11 @@ final class FTInAppBridge {
             if Self.opensMenuAsPrimaryAction(node) {
                 thrown = InAppError(501, Self.primaryActionMenuMessage)
                 sem.signal()
+                return
+            }
+            if realTouchElsewhere(miss) != nil {
+                deferredHandOff = true
+                synthAtCurrentFrame(stale: node, window: window)
                 return
             }
             if node.accessibilityActivate() {

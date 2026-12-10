@@ -1352,7 +1352,10 @@ extension StepExecutor {
                         driverFallback = Self.joinNotes(driverFallback, try await tapDeclaredVisiblePart(part, snapshot: snapshot, driver: actingDriver))
                         lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil
                     } else {
-                        try await RefExpectationScope.firing(element) { try await actingDriver.tap(ref: element.ref) }
+                        // XCUITest へ回せる(typeDriver がある)ときだけ、in-app に「別の view に当たるなら押さずに断れ」と頼む
+                        try await RefExpectationScope.firing(element) {
+                            try await RealTouchHandOffScope.firing(when: typeDriver != nil) { try await actingDriver.tap(ref: element.ref) }
+                        }
                         let pressedByActivate = actingDriver.lastTapDelivery == .activate
                         if !(centreCoverOnly && pressedByActivate) { adviseCentre() }
                         if let drawnCover {
@@ -1385,18 +1388,12 @@ extension StepExecutor {
                         if pressedByActivate { lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil }
                     }
                 } catch {
-                    // in-app が「activate 不発・合成タッチは効かない」(SwiftUI)で 501 を返したら、今の木の枠の中心を XCUITest の座標タップで押す(ref は別名前空間)。
-                    // 撃ち直しではない: 501 は in-app が何も撃たずに返した場合だけ。申告の可視域を押した失敗は中心へ押し直さない
+                    // in-app が何も撃たずに断ったら XCUITest へ回す(tapAfterInAppRefusal。ref は別名前空間なので枠の中心か引き直し)。
+                    // 申告の可視域を押した失敗は中心へ押し直さない
                     guard declaredPart == nil else { throw error }
                     adviseCentre()
-                    guard DriverError.isBridgeIncapable(error),
-                          let td = typeDriver else { throw error }
-                    // 長押しと同じく XCUITest の木で引き直して ref で押す(木を撮る段でランナーのセッションが今のアプリへ向く。座標を直に撃つと、
-                    // 直前のプロファイルのアプリに向いたままのランナーが「対象アプリが動いていない」(503)で断った = E2E-iOS で実測)。引き直せなければ座標
-                    if try await !tapViaTypeDriver(td, step: step, phase: &phase) {
-                        try await td.tap(x: element.frame.centerX, y: element.frame.centerY)
-                    }
-                    driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest")
+                    if let stop = try await tapAfterInAppRefusal(error, element: element, step: step, snapshot: snapshot,
+                                                                 driverFallback: &driverFallback, phase: &phase) { return stop }
                 }
             }
             phase.actionMs += Self.ms(clock.now - start)

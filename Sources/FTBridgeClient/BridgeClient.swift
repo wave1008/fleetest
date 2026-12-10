@@ -1203,7 +1203,8 @@ public final class BridgeClient: AppDriver, Sendable {
         try refuseIfStepExpectationContradicts(ref)
         let probe = Self.staleTapProbeEnabled(ProcessInfo.processInfo.environment) ? true : nil
         let res: OKResponse = try await post("/tap", body: TapRequest(ref: ref, expect: refExpectations[ref],
-                                                                      probeStaleRef: probe),
+                                                                      probeStaleRef: probe,
+                                                                      handOffWhenHitElsewhere: RealTouchHandOffScope.enabled ? true : nil),
                                              timeout: interactionTimeout)
         lastActionNote = res.note
         lastTapHitAreaMiss = res.hitAreaMiss
@@ -1985,6 +1986,7 @@ public final class BridgeClient: AppDriver, Sendable {
                 // 断りの理由は構造化された欄で見る(本文の文言一致で分岐しない)
                 if err.reason == BridgeAPI.staleRefReason { throw DriverError.staleRef(detail: err.error) }
                 if err.reason == BridgeAPI.systemAlertBlockedReason { throw DriverError.systemAlertBlocked(detail: err.error) }
+                if err.reason == BridgeAPI.realTouchElsewhereReason { throw DriverError.realTouchElsewhere(detail: err.error) }
                 if err.reason == BridgeAPI.invalidArgumentReason { throw DriverError.argumentRejected(detail: err.error) }
                 if err.reason == BridgeAPI.returnKeyInsertsLineReason { throw DriverError.returnKeyInsertsLine(detail: err.error) }
                 message = err.error

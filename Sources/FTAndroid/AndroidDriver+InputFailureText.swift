@@ -23,7 +23,7 @@ extension AndroidDriver {
         case .deliveryUnknown(let context, let detail):
             return .deliveryUnknown(context: context, detail: "\(note) \(detail)" + remedy)
         case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected, .displayNotApplied,
-             .returnKeyInsertsLine:
+             .returnKeyInsertsLine, .realTouchElsewhere:
             return error
         }
     }
