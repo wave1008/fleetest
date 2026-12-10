@@ -346,8 +346,9 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
   **先に `Scripts/align.sh`**(未コミットのまま直送する)。**道具の中身が手元と食い違うリモート(アラインの後に足した未追跡のファイルも含む)が
   1台でもあれば、段 1 の前に名指しして回さない**(`fleetest remote status --json` の `revisionCompatible`。放っておくと段 2 で各リモートが
   整合チェックで断り、全対象を手元1台が背負う = 11/17 に手元だけで 117 分・負荷の白紙で赤 20 本)
-  開始と終了で全マシンの状態(起動経過時間・load・FM・Vision・AVE の台帳)を `.fleetest/regress/<時刻>/machine-state.ndjson` へ残す
-  (`Scripts/machine-state.py`。読むだけ・判定は置かない)。**赤の帰属を見る前にここを見る** —— 同じコミットで再起動だけで赤 19 → 全緑になった回がある
+  開始と終了で全マシンの状態(起動経過時間・load・FM・Vision・AVE の台帳・メモリ(圧縮・スワップ・空き・圧のレベル・起動中の Simulator / Emulator の数))を `.fleetest/regress/<時刻>/machine-state.ndjson` へ残す
+  (`Scripts/machine-state.py`。読むだけ・判定は置かない)。回帰の間のメモリの1分ごとの推移は、終わりに各マシンの `~/.fleetest/fm-host-memory.ndjson`(24 時間のリング)から
+  `host-memory.ndjson` へ写す(`Scripts/host-memory-window.py`。FM の常駐プロセスが居なかった間は点が無い)。**赤の帰属を見る前にここを見る** —— 同じコミットで再起動だけで赤 19 → 全緑になった回がある
 - **回帰に参加するマシンに入れておくもの**(`regress.py` の段 1 は SUT を各マシンでビルドするので、1台でも欠けると回帰全体が止まる。
   ランナー機そのものの前提は docs/remote-runner-setup.md。2026-11-02 に M4Max を足したとき、下の順に1つずつ止まった)。
   **版はここに書かない —— 入れるその時点の M2Ultra(回帰の発行側)の版を調べて、それを採用する**(書いた版はすぐ古くなり、

@@ -26,6 +26,79 @@ def verdict(entry, now):
     return {"state": entry["state"], "source": entry.get("source"), "ageSeconds": round(now - entry["checkedAt"])}
 
 
+def sysctl_text(name):
+    out = subprocess.run(["sysctl", "-n", name], capture_output=True, text=True)
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def sysctl_int(name):
+    text = sysctl_text(name)
+    try:
+        return int(text) if text is not None else None
+    except ValueError:
+        return None
+
+
+def vm_bytes():
+    """vm_stat の空きと圧縮器(圧縮後)のバイト数。ページの大きさは vm_stat の1行目が言う値(Apple Silicon は 16384)"""
+    out = subprocess.run(["vm_stat"], capture_output=True, text=True)
+    if out.returncode != 0:
+        return {}
+    page = re.search(r"page size of (\d+) bytes", out.stdout)
+    if not page:
+        return {}
+    found = {}
+    for key, label in (("freeBytes", "Pages free"), ("compressedBytes", "Pages occupied by compressor")):
+        match = re.search(rf"^{label}:\s+(\d+)\.", out.stdout, re.M)
+        if match:
+            found[key] = int(match.group(1)) * int(page.group(1))
+    return found
+
+
+def swap_used_bytes():
+    """vm.swapusage の used(形は "total = 11264.00M  used = 10474.50M  free = ..."。単位は M = MiB)"""
+    text = sysctl_text("vm.swapusage")
+    match = re.search(r"used = ([\d.]+)M", text or "")
+    return round(float(match.group(1)) * 1024 * 1024) if match else None
+
+
+def booted_devices():
+    """起動中の Simulator(simctl の Booted)と Emulator(qemu のプロセス)の数。読めない側は欄ごと省く"""
+    found = {}
+    sims = subprocess.run(["xcrun", "simctl", "list", "devices", "booted", "-j"], capture_output=True, text=True, timeout=20)
+    if sims.returncode == 0:
+        try:
+            found["bootedSimulators"] = sum(
+                1 for devices in json.loads(sims.stdout).get("devices", {}).values() for d in devices if d.get("state") == "Booted")
+        except ValueError:
+            pass
+    # pgrep は一致なしで 1 を返す(= 0 台)。2 以上は読めなかった
+    qemu = subprocess.run(["pgrep", "-f", "qemu-system-"], capture_output=True, text=True)
+    if qemu.returncode in (0, 1):
+        found["runningEmulators"] = len(qemu.stdout.split())
+    return found
+
+
+def memory_state():
+    """メモリの状態(記録だけ。これを合図に止める・待たせる判定は置かない = DR-242)。memorystatus_vm_pressure_level は
+    1=通常・2=警告・4=危険、memorystatus_level は利用可能な割合(%)。どれも root 不要"""
+    found = {}
+    for key, name in (("physicalMemoryBytes", "hw.memsize"), ("memoryPressureLevel", "kern.memorystatus_vm_pressure_level"),
+                      ("memoryAvailablePercent", "kern.memorystatus_level")):
+        value = sysctl_int(name)
+        if value is not None:
+            found[key] = value
+    found.update(vm_bytes())
+    swap = swap_used_bytes()
+    if swap is not None:
+        found["swapUsedBytes"] = swap
+    try:
+        found.update(booted_devices())
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return found
+
+
 def main():
     now = time.time()
     state = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": socket.gethostname(), "cpuCount": os.cpu_count()}
@@ -44,6 +117,7 @@ def main():
     encoder = verdict(ledger("video-encoder-liveness.json"), now)
     if encoder:
         state["videoEncoder"] = encoder
+    state.update(memory_state())
     print(json.dumps(state, ensure_ascii=False))
 
 

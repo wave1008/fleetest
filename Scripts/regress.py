@@ -227,11 +227,70 @@ def record_machine_states(fleet, run_dir, stage):
     for row in rows:
         facts = row.get("unread") or " ".join(
             [f"起動 {row['uptimeSeconds'] / 3600:.1f}h" if "uptimeSeconds" in row else "", f"load {row.get('load1', '?')}"]
+            + [f"{label} {row[k] / 2**30:.1f}GiB" for k, label in (("compressedBytes", "圧縮"), ("swapUsedBytes", "スワップ"), ("freeBytes", "空き"))
+               if isinstance(row.get(k), int)]
             + [f"{k}={row[k]['state']}" for k in ("fmText", "fmVision", "videoEncoder") if k in row])
         print(f"   {stage} {row['machine']}: {facts}")
     if stage == "start":
         for line in fm_dead_warnings(rows):
             print(line)
+    else:
+        record_host_memory(fleet, run_dir)
+
+
+def record_host_memory(fleet, run_dir):
+    """回帰の間のメモリの1分ごとの推移(各マシンの ~/.fleetest/fm-host-memory.ndjson。24 時間のリングなので消える前に写す)を
+    host-memory.ndjson へ写し(上書き)、マシンごとの最大・最小を出す。記録だけで判定しない(DR-242)。始まりは run_dir の名前の時刻(開始の直前)"""
+    since = time.mktime(time.strptime(os.path.basename(run_dir), "%Y%m%d-%H%M%S"))
+
+    def read(machine, host):
+        cmd = command(host, ["python3", "Scripts/host-memory-window.py", str(int(since))])
+        try:
+            out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace",
+                                 timeout=MACHINE_STATE_TIMEOUT, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return [{"machine": machine, "unread": f"no answer within {MACHINE_STATE_TIMEOUT}s"}]
+        except OSError as error:
+            return [{"machine": machine, "unread": str(error)}]
+        if out.returncode != 0:
+            return [{"machine": machine, "unread": f"exit {out.returncode}: {(out.stdout + out.stderr).strip()[-200:]}"}]
+        rows = []
+        for line in out.stdout.splitlines():   # ssh -tt は行末に \r を付け、向こうの stderr も混ぜる
+            try:
+                row = json.loads(line.strip()) if line.strip().startswith("{") else None
+            except ValueError:
+                row = None
+            if isinstance(row, dict):
+                rows.append({"machine": machine, **row})
+        return rows
+
+    found = [None] * len(fleet)
+
+    def fill(i):
+        found[i] = read(*fleet[i])
+
+    threads = [threading.Thread(target=fill, args=(i,)) for i in range(len(fleet))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    # 上書き: 陽性対照の中断で "end" が2度来る(interrupted_exit)。後の読みは開始からの全点で前の読みを含む
+    with open(os.path.join(run_dir, "host-memory.ndjson"), "w") as f:
+        for rows in found:
+            for row in rows:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    for (machine, _), rows in zip(fleet, found):
+        print(f"   memory {machine}: {host_memory_summary(rows)}")
+
+
+def host_memory_summary(rows):
+    if rows and "unread" in rows[0]:
+        return rows[0]["unread"]
+    if not rows:
+        return "記録なし(FM の常駐プロセスが居なかった)"
+    gib = lambda key, pick: (f"{pick(v) / 2**30:.1f}GiB" if (v := [r[key] for r in rows if isinstance(r.get(key), int)]) else "?")
+    return (f"{len(rows)} 点 圧縮 最大 {gib('compressedBytes', max)} / スワップ 最大 {gib('swapUsedBytes', max)}"
+            f" / 空き 最小 {gib('freeBytes', min)}")
 
 
 def fm_dead_warnings(rows):
