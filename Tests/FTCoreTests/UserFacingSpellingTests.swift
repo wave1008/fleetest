@@ -56,6 +56,14 @@ final class UserFacingSpellingTests: XCTestCase {
         ("配布口", "配布元"), ("後始末", "後処理"),
         ("(?<![判中診遮横決])断わ?[らりるれろっ]", "失敗にする / 受け付けない / 実行しない"), ("名指(?!定)", "名前を挙げる / 指定する"),
         ("(?<!API[ 　]?を)叩[いかきくけこ]", "タップする"),
+        ("確かめ", "確認する"), ("焦点", "フォーカス"), ("絵(?!文字)", "画像 / スクリーンショット"), ("縮退", "切り替わる"),
+        ("(?<!言)葉", "要素"), ("(?<![存現所不])在[るりら]", "ある"), ("割れ", "分かれる / 変わる"),
+        ("素通り", "スキップ / 検証されずに通る"), ("黙[っらりるれ]", "警告なしに / 知らせずに"), ("撮り足", "追加で撮る"),
+        // 折りたたみ端末を畳む(畳み・畳む・畳んで)は残す。まとめる意味の形(畳まれる・畳める・畳み込み)だけ
+        ("畳(?:[まめ]|み込)", "まとめる / 折りたたむ"),
+        // 打ち切り・打ち消し・頭打ち・打鍵は別の意味。testbases の「打ち込・」は雛形を作る照合語(ScenarioDraftCodeGen)の引用
+        ("打(?:つ|っ[たて]|た[なずせれ]|ち(?:直|ま|込(?!・)))", "入力する"),
+        ("(?<![重主必概需])要[るりら]", "必要"),
     ]
     private static let insiderTermRules: [Rule] = insiderTerms.flatMap { term in [
         Rule(pattern: term.pattern, replacement: term.replacement, applies: { isUserDocJa($0) || isNlsJa($0) }, jaStringsOnly: false),
@@ -126,6 +134,20 @@ final class UserFacingSpellingTests: XCTestCase {
                                  ("外部の API を叩く", false), ("外部のAPIを叩く", false), ("外部の API　を叩く", false)] {
             let found = knock.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
             XCTAssertEqual(found, banned, sample)
+        }
+        for (prefix, samples) in [
+            ("畳", [("1行に畳まれる", true), ("1コマンドに畳める", true), ("この畳み込みは", true),
+                   ("折りたたみ端末の畳み・開き", false), ("手で畳んでください", false), ("端末を畳む/開く", false)]),
+            ("打", [("文字を打つ", true), ("打った後に", true), ("打たずに失敗", true), ("打ち直します", true), ("全文を打ちます", true),
+                   ("探索を打ち切ります", false), ("打ち消し", false), ("0.9 で頭打ち。", false), ("打鍵の読み返し", false), ("入力・記入・打ち込・type", false)]),
+            ("絵", [("画面の絵が古い", true), ("絵文字", false)]),
+            ("(?<![存", [("在ることを保証", true), ("存在する", false), ("現在、", false)]),
+            ("(?<![重", [("人の手が要る", true), ("要りません", true), ("必要です", false), ("重要らしい", false)]),
+        ] as [(String, [(String, Bool)])] {
+            let regex = try NSRegularExpression(pattern: try XCTUnwrap(Self.insiderTerms.first { $0.pattern.hasPrefix(prefix) }).pattern)
+            for (sample, banned) in samples {
+                XCTAssertEqual(regex.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil, banned, sample)
+            }
         }
         let name = try NSRegularExpression(pattern: try XCTUnwrap(Self.insiderTerms.first { $0.pattern.hasPrefix("名指") }).pattern)
         for (sample, banned) in [("名指しします", true), ("理由を名指す", true), ("クラス名指定の一括実行", false)] {

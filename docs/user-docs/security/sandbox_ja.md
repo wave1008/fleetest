@@ -103,12 +103,12 @@ class サンドボックス確認 {
 </details>
 <br>
 
-`~/.ssh` が無い Mac では、無いから読めないのと区別がつきません。先に `ls -d ~/.ssh` で在ることを確認してください。
+`~/.ssh` が無い Mac では、無いから読めないのと区別がつきません。先に `ls -d ~/.ssh` で存在することを確認してください。
 
 実行すると、3本とも**失敗**します(それが期待どおりの結果です)。レポート(`TestProjects/project1/reports/`)には次の失敗文が出ます。
 
 - S0010: `You don’t have permission to save the file “fleetest-sandbox-check.txt” in the folder “Desktop”.`(書けません)
-- S0020: `The folder “.ssh” doesn’t exist.`(読めない場所は**無いものとして見えます**。Mac には在るのに、枠の中からは見えません)
+- S0020: `The folder “.ssh” doesn’t exist.`(読めない場所は**無いものとして見えます**。Mac にはあるのに、枠の中からは見えません)
 - S0030: `A server with the specified hostname could not be found. (NSURLErrorDomain -1003)`(`allowedDomains` が無いと、外へ出る経路(プロキシ)が
   用意されず、名前解決もできません。`allowedDomains` に別のホストだけを書いてあるときは、プロキシが拒否して `kCFErrorDomainCFNetwork error 310`
   で失敗し、失敗文に「接続はサンドボックスのプロキシを通る・`allowedDomains` に無いホストは拒否される」の案内が付きます)
@@ -265,7 +265,7 @@ DEMO_TOKEN=dummy ../fleetest/.build/debug/fleetest run --profile ios-run --scena
 ## 5. adb を直接使う
 
 シナリオから `adb` を直接呼ぶと、既定では拒否されます(デバイスの操作は DSL のコマンドが本体経由で行うので、通常は困りません)。
-どうしても要るときだけ、マシン設定の `sandbox.allowDirectAdb` を `true` にします。
+どうしても必要なときだけ、マシン設定の `sandbox.allowDirectAdb` を `true` にします。
 
 ```json
 {

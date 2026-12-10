@@ -13,7 +13,7 @@
 | `pinchOut(sel?, scale: 2.0, durationSeconds: 0.5, maxGestureSeconds:, settle:, waitSeconds:)` | 2本指を開きます = 拡大。`scale` は 1 より大きい値のみ指定できます。`durationSeconds` の上限は既定 10 秒で、`maxGestureSeconds:` を渡すとこの1回だけ最大 60 秒まで上げられます。 |
 | `pinchIn(sel?, scale: 0.5, durationSeconds: 0.5, maxGestureSeconds:, settle:, waitSeconds:)` | 2本指を閉じます = 縮小。`scale` は 0 より大きく 1 未満の値のみ指定できます。上限は `pinchOut` と同じです。 |
 | `gesture(sel?, maxGestureSeconds:settle:waitSeconds:) { FTFinger(x:y:).move(x:y:durationSeconds:).hold(seconds:) }` | 指1本以上の経路を、離さない1本のタッチ列として再生します —— パターンロック・長押しからのドラッグ・2本指回転など、`pinchOut`/`pinchIn`/`doubleTap`/`swipeBy` で表せない動き用です。 |
-| `setPickerValue(sel, value, waitSeconds:)` | ピッカーのホイール1本 —— iOS の `pickerWheel`(日付・時刻ピッカー、`UIPickerView`)か Android の `NumberPicker`(`pickerWheel` としてツリーに現れます)—— を値で合わせます。ホイールのドラッグや入力欄への打鍵は要りません。取得した要素を返します。下の「`setPickerValue`」の節を参照してください。 |
+| `setPickerValue(sel, value, waitSeconds:)` | ピッカーのホイール1本 —— iOS の `pickerWheel`(日付・時刻ピッカー、`UIPickerView`)か Android の `NumberPicker`(`pickerWheel` としてツリーに現れます)—— を値で合わせます。ホイールのドラッグや入力欄への打鍵は必要ありません。取得した要素を返します。下の「`setPickerValue`」の節を参照してください。 |
 | `setSliderValue(sel, 数, waitSeconds:)` | スライダーを値で1回で合わせます。値はスナップショットの value に出る数です(`%` は無視して数で比べます) |
 | `hold(sel, holdSeconds: 3, maxGestureSeconds:, settle:, waitSeconds:, scroll:, maxSwipes:) { … }` | 指を下げたままブロックを実行します(押している間だけ出る部品の確認用)。`holdSeconds` の既定は 3 秒です。下の「`hold`」の節を参照してください。 |
 
@@ -130,7 +130,7 @@ hold("#btn_tooltip_anchor", holdSeconds: 3) {
   | `gesture` | ✅ | ✅ | ✅ | ✅ |
 
   - **「inapp-boost のみ」**: 既定の inapp-boost モード(Simulator)でだけ動きます。**`iosMode: "xcuitest"` の
-    プロファイル(または開発署名でないアプリの実機 = XCUITest に縮退)では、Compose のアプリは
+    プロファイル(または開発署名でないアプリの実機 = XCUITest に切り替わる)では、Compose のアプリは
     ダブルタップを認識しません**(XCUITest は Compose が数えるダブルタップを送れないため)。
   - **「△」**: 届きますが、アプリがタップを JavaScript(PanResponder と時計など)で判定している
     画面では、間欠的に取りこぼすことがあります。
@@ -163,7 +163,7 @@ hold("#btn_tooltip_anchor", holdSeconds: 3) {
 - **React Native の `@react-native-community/slider` は、iOS ではどちらのモードでも合わせられません。** 部品が外側の箱を値の無いアクセシビリティの要素にして中のスライダーを隠すので(VoiceOver でも調整できません)、スナップショットには testID の付いた値の無い `other` として出ます(何も操作せずに失敗します)。値は画面に出した表示(テキスト)で確認し、動かす場面は手順から外してください。
 - **値は割合の小数ではなく、スナップショットに出る数で渡します。** 値が `75%` と出るスライダーには `0.75` ではなく `75` を渡します(小数を渡して刻みの間で止まったときは、失敗文がこれを案内します)。
 - **範囲スライダー(つまみ2本)は入れ物を指すと、動かさずに失敗にします。** つまみを1つ指定します(Flutter は `#range_slider >> .slider[1]`、Compose Multiplatform はつまみのラベル。失敗メッセージに書き方が出ます)。iOS の Compose Multiplatform のつまみは1段で値を飛び越し(20 から 80)、合わせられないことがあります(そのときアプリの値は飛んだ先のまま残ります)。刻みの無い範囲スライダーは、`gesture` でつまみをドラッグしておおよその値へ動かし、表示を `textMatches=` の正規表現で確認します。
-- **離す速さで結果が変わる部品は、モードで結果が割れます。** 途中までスワイプすると操作ボタンが出て、大きくスワイプすると削除まで走る行(Compose・Flutter の自前のスワイプ行など)は、iOS の inapp-boost モードでは離す速さまで届くので大きめの比率で削除まで走り、xcuitest モード(MCP の確認も同じ)では同じ比率でもボタンが出て止まることがあります(Compose の行で `swipeBy(dxRatio: -0.5)` から割れた)。本番と同じモードで確認し、ボタンを出すだけなら小さめの比率(`-0.3` 前後)にします。
+- **離す速さで結果が変わる部品は、モードで結果が分かれます。** 途中までスワイプすると操作ボタンが出て、大きくスワイプすると削除まで走る行(Compose・Flutter の自前のスワイプ行など)は、iOS の inapp-boost モードでは離す速さまで届くので大きめの比率で削除まで走り、xcuitest モード(MCP の確認も同じ)では同じ比率でもボタンが出て止まることがあります(Compose の行で `swipeBy(dxRatio: -0.5)` から分かれた)。本番と同じモードで確認し、ボタンを出すだけなら小さめの比率(`-0.3` 前後)にします。
 - **`settle: false`** を渡すと、このコマンドの操作後の「画面が落ち着くまでの待ち」を省きます(次のステップは動いている最中の画面を見ることがあります)。詳細は [tap](./tap_ja.md) 参照。
 
 ### Link

@@ -131,7 +131,7 @@ export const webviewMonitorBStrings = {
     en: "FM {rate}/s (last {seconds}s: {calls} calls / {failures} failed / {totalSec}s total)",
   },
   "wvMonitor2.hostCharts.fmDeadLine": {
-    ja: "⚠︎ FM 全滅: 直近{seconds}秒で{failures}回すべて失敗(screenLooksLike は無効・テキストの可視性検証は OCR だけで判定。OCR 段が off なら素通り)",
+    ja: "⚠︎ FM 全滅: 直近{seconds}秒で{failures}回すべて失敗(screenLooksLike は無効・テキストの可視性検証は OCR だけで判定。OCR 段が off なら検証せずに通す)",
     en: "⚠︎ FM dead: all {failures} calls failed in the last {seconds}s (screenLooksLike is disabled; text visibility check judges from OCR alone, or passes through when its OCR stage is off)",
   },
   // 台帳(FMLiveness)由来の死。窓の全滅(fmDeadLine)と違い**呼び出し0件でも出る** ——
@@ -145,7 +145,7 @@ export const webviewMonitorBStrings = {
   "wvMonitor2.banner.translationLabel": { ja: "【日本語訳】", en: "[Japanese translation]" },
   // Vision の死活のバッジ(OCR / 特徴量)。dead のときだけ出る(alive/不明は何も出さない)
   "wvMonitor2.hostCharts.visionOcrDeadLine": {
-    ja: "この Mac の Vision の文字認識(OCR)が働いていません。内蔵の文字の絵を読ませても読めませんでした。文字の読み取りに頼る確認(テキストの可視性検証・リンク文字の tap など)は当てになりません",
+    ja: "この Mac の Vision の文字認識(OCR)が働いていません。内蔵の文字の画像を読ませても読めませんでした。文字の読み取りに頼る確認(テキストの可視性検証・リンク文字の tap など)は当てになりません",
     en: "This Mac's Vision text recognition (OCR) is not working: it could not read a built-in image of known text. Checks that rely on reading text (text visibility checks, tapping link text, etc.) cannot be trusted right now.",
   },
   "wvMonitor2.hostCharts.visionFeaturePrintDeadLine": {
@@ -160,7 +160,7 @@ export const webviewMonitorBStrings = {
   "wvMonitor2.hostCharts.fmAgeSeconds": { ja: "{seconds}秒前", en: "{seconds}s ago" },
   "wvMonitor2.hostCharts.fmAgeMinutes": { ja: "{minutes}分前", en: "{minutes} min ago" },
   "wvMonitor2.hostCharts.fmWarnLine": {
-    ja: "⚠ FM 失敗 {failures}回 / 成功 {successes}回(直近{seconds}秒。失敗したステップのガードは素通り)",
+    ja: "⚠ FM 失敗 {failures}回 / 成功 {successes}回(直近{seconds}秒。失敗したステップのガードは検証せずに通過)",
     en: "⚠ FM failures {failures} / successes {successes} (last {seconds}s; guards on failed steps passed through)",
   },
   "wvMonitor2.hostCharts.memTitle": {

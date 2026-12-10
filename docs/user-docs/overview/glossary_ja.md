@@ -40,7 +40,7 @@ fleetest 固有の用語を五十音順に並べました。英字で始まる�
 - **保持容量** — 録画・レポート・ログなどがカテゴリごとに溜まる量の上限です。使用量が上限の 90% に達したカテゴリを、古いものから 90% まで削除します。結果の JSON は削除されません。上限はこの Mac の設定で、`fleetest clean` でも掃除できます。 詳しくは [長く使うためのメンテナンス](../in_action/maintenance_ja.md)。
 - **マシン設定** — この Mac の `~/.config/fleetest/config.json` に書く設定です。サンドボックスの許可・サービスのランタイム・保持容量のように、その Mac を使う人が決めるものを置きます。プロジェクトや実行プロファイルからは緩められません。 詳しくは [マシン設定(config.json)](../reference/project/machine_settings_ja.md)。
 - **マシン名** — ランナー機に手元で付ける名前(例: `M1Max`)です。プロファイルにはホスト名や IP アドレスではなくこの名前を書きます。手元の Mac は `local` です。`fleetest remote machines add` で登録します。 詳しくは [Mac を追加する](../fleet/adding_mac_ja.md)。
-- **モード** — iOS で画面を読み操作する構成です。`inapp-boost`(既定。XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成。in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する)と `xcuitest`(汎用の XCUITest ブリッジだけ)があります。iOS の実機も、アプリが**開発署名**(デバッグ可能)なら inapp-boost モードを使えます(そうでなければ自動で xcuitest モードに縮退します)。Android に選択肢はありません。 詳しくは [実行プロファイルの設定項目](../reference/project/run_profile_ja.md)。
+- **モード** — iOS で画面を読み操作する構成です。`inapp-boost`(既定。XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成。in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する)と `xcuitest`(汎用の XCUITest ブリッジだけ)があります。iOS の実機も、アプリが**開発署名**(デバッグ可能)なら inapp-boost モードを使えます(そうでなければ自動で xcuitest モードに切り替わります)。Android に選択肢はありません。 詳しくは [実行プロファイルの設定項目](../reference/project/run_profile_ja.md)。
 - **ライブ操作** — デバイスモニターで1台だけ選択したときのグリッドビューで、デバイスの画面をマウスで直接操作します(クリックでタップ・ドラッグでスワイプ)。 詳しくは [VSCode で見る](../tutorial/watching_in_vscode_ja.md)。
 - **run** — `fleetest run` などで行う、シナリオをまとめて実行する1回の実行です。runID が付き、結果が `results/` に記録されます。 詳しくは [シナリオの実行](../reference/running/running_scenarios_ja.md)。
 - **ランナー機** — テストを実行させる別の Mac です。手元の Mac から SSH でログインできれば、同じ LAN になくても構いません。ログインしたままにしておきます。 詳しくは [フリートの考え方](../fleet/concepts_ja.md)。

@@ -961,7 +961,7 @@ test("解放の行は畳んでいたときだけ「再開します」と言う",
   feedLine(procs[0], { kind: "monitorLock", machine: "mac2", observed: true, held: false, mine: false });
 
   assert.deepEqual(lines.filter((line) => line.includes("run が終わりました")), [
-    "[monitor] mac2 の run が終わりました(ライブ配信は畳んでいません)",
+    "[monitor] mac2 の run が終わりました(ライブ配信は停止していませんでした)",
     "[monitor] mac2 の run が終わりました — ライブ配信を再開します",
   ]);
 });

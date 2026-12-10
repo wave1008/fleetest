@@ -12,11 +12,11 @@
   (サンドボックスを外す `sandbox.disabled` などがここにあるためです)。ただし、作業フォルダが fleetest のクローンの内側にある構成では、
   この拒否は書かれません。中身を読んで説明してもらうことは AI に頼めますが、書き換えは自分で行ってください。
 - **知らないキーや壊れた JSON があると、シナリオを起動せずにエラーで止まります**。止まるのは `sandbox`・`hooks`・`services` の欄の中の
-  知らないキーと、ファイル全体が JSON として読めないときです(足したはずの制限が黙って消えた状態で走らせないためです)。
+  知らないキーと、ファイル全体が JSON として読めないときです(足したはずの制限が気づかないうちに消えた状態で走らせないためです)。
   たとえば `"sandbox": { "allowedDomain": [...] }`(`s` の書き忘れ)は、エラーになって気づけます。
-- **最上位のキー(`redactAccountValues` 等)の綴り間違いは黙って無視されます**。書いたら
+- **最上位のキー(`redactAccountValues` 等)の綴り間違いは警告なしに無視されます**。書いたら
   [テスト結果に何が残るかを確認する](../../security/test_outputs_ja.md)の手順で、`***` になっているかを見てください。
-- **設定は次のシナリオの起動から効きます**。起動し直しは要りません。
+- **設定は次のシナリオの起動から効きます**。起動し直しは必要ありません。
 
 ## 例
 
@@ -49,7 +49,7 @@
 | `sandbox.allowDirectAdb` | 真偽値 | `false` | `true` でシナリオが adb と bundletool を自分で使えます。そのぶん Emulator の中のシェル経由で外部へ出られ、繋がった全 Android 端末に届きます | [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md) |
 | `sandbox.disabled` | 真偽値 | `false` | `true` でこの Mac ではサンドボックスを外します | [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md) |
 | `hooks.writablePaths` | 文字列の配列 | なし(`<workspace>/data/` だけ) | `run-setup.sh` / `run-teardown.sh` が書ける追加の場所(絶対パスか `~/` 始まり) | [run の前後で処理を走らせる](../writing/extending_ja.md#run-の前後で処理を走らせる) |
-| `services.runtime` | `"docker"` か `"apple"` | 未設定 | compose.yaml のサービスに使うコンテナのランタイム。未設定のときは使えるものを探し、ちょうど1つだけ使えるならそれを使います。両方使えるときは黙って選ばずエラーにするので、その Mac で指定してください | [アプリが依存するサービス](../writing/services_ja.md) |
+| `services.runtime` | `"docker"` か `"apple"` | 未設定 | compose.yaml のサービスに使うコンテナのランタイム。未設定のときは使えるものを探し、ちょうど1つだけ使えるならそれを使います。両方使えるときは勝手に選ばずエラーにするので、その Mac で指定してください | [アプリが依存するサービス](../writing/services_ja.md) |
 | `services.buildSources` | 文字列の配列 | なし | `build:` の context として `scripts/` の下に加えて許す場所(絶対パス。`~` は展開しません。読み取り専用でマウントしてビルドします) | [アプリが依存するサービス](../writing/services_ja.md) |
 | `services.publishForPhysicalDevices` | 文字列(IPv4) | なし | 実機を含む run でサービスの公開ポートを全インターフェースに束縛することへの同意。この Mac の LAN の IPv4 アドレスを書き、実機がそのアドレスで届きます | [アプリが依存するサービス](../writing/services_ja.md)・[アプリの反応の速さを測る](../../response/measuring_app_response_ja.md) |
 | `redactAccountValues` | 真偽値 | `false`(伏せない) | `true` で `account()` の値をレポート・実行ログ・結果 JSON で `***` に伏せます | [テストデータ・アカウント](../commands/dataset_ja.md) |

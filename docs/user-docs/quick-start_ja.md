@@ -23,7 +23,7 @@ fleetest をインストールし、サンプルアプリを対象に、テス�
   - シナリオの編集・実行と、AIアシスタントとのやり取りに使います。
 - **Android SDK(adb・Command-line Tools)**(Android をテストする場合)
   - <https://developer.android.com/studio/install?hl=ja>
-  - Android Studio をインストールすると、adb を含む Android SDK と、Emulator を作るのに要る Java が入ります。Command-line Tools が入っていなければ、後の手順で AIアシスタントがインストールしてよいか確認します(Android Studio の SDK Manager の「SDK Tools」タブで先に追加しておくこともできます)。
+  - Android Studio をインストールすると、adb を含む Android SDK と、Emulator を作るのに必要な Java が入ります。Command-line Tools が入っていなければ、後の手順で AIアシスタントがインストールしてよいか確認します(Android Studio の SDK Manager の「SDK Tools」タブで先に追加しておくこともできます)。
 - **AIアシスタント(Claude Code など)**
   - MCP に対応した AIアシスタントをインストールしてください。Claude Code や Codex の場合は VSCode 拡張からインストールできます。
 

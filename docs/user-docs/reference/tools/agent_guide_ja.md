@@ -3,7 +3,7 @@
 [in English](agent_guide.md)
 
 このページは、`ft_*`(MCP ツール)で fleetest のシナリオを書く **AI コーディングエージェント**向けです。
-手順書(クローンの `.claude/skills/fleetest-scenario/SKILL.md`)の短縮版で、規則の全体が要るときは
+手順書(クローンの `.claude/skills/fleetest-scenario/SKILL.md`)の短縮版で、規則の全体が必要なときは
 手順書を読んでください。
 
 ## 流れ
@@ -130,7 +130,7 @@ class SignInExample {
 利用者に「実行して」と指示されたら `ft_start_run` を使う。`fleetest run --profile` と同じ実行を裏で始めて
 すぐ返るので、`ft_run_status` で進み具合と結果を見る(止めるのは `ft_stop_run`)。結果を待つときは `waitSeconds: 50` を渡し、終わるまで同じ呼び出しを繰り返す。
 `ft_start_run` は利用者の設定で承認を求めることがある。拒否されたら、シェルの `fleetest run` などで回り道をせず、
-実行に承認が要ることを利用者に伝える(承認の設定は利用者が選んだ安全の線引き)。MCP サーバーの中で動くので、
+実行に承認が必要なことを利用者に伝える(承認の設定は利用者が選んだ安全の線引き)。MCP サーバーの中で動くので、
 シェルのサンドボックスの中のエージェントからも使える。
 アプリが依存するサービス(compose.yaml)を探索やライブ操作のために起動するなら `ft_services`(`action: up`)。`ft_start_run` が引き取って起動し直すので、終わっても `down` しなくてよい。
 
@@ -164,13 +164,13 @@ class SignInExample {
 
 `@RunOnSingleMachine` / `@RunOnSingleDevice` / `@RunInOrder`(+ `@Order`)を付ける前に、**テストを独立させられないかを先に考える**
 (テストデータは自分専用のアカウント・一意な名前で、テスト自身の範囲で用意する。[テストデータの置き方](../writing/test_data_placement_ja.md))。
-順番が要る流れは、まず1つの `@Test` にまとめる。属性は必要な場合だけ付ける
+順番が必要な流れは、まず1つの `@Test` にまとめる。属性は必要な場合だけ付ける
 ([クラスのテストを1か所で・順番に流す](../testclass/creating_testclass_ja.md#クラスのテストを1か所で順番に流すrunonsinglemachine--runonsingledevice--runinorder))。
 
 ## 注意事項の一覧
 
 シナリオを書く前に、必ず [注意事項の一覧](../writing/known_caveats_ja.md) を読む。コマンドと UI 部品の注意事項
-(黙って誤る操作を含む)が1行ずつ並んでいる。使うコマンド・画面の部品に当てはまる行があれば、リンク先の節を読み、
+(気づかないうちに誤る操作を含む)が1行ずつ並んでいる。使うコマンド・画面の部品に当てはまる行があれば、リンク先の節を読み、
 そこに書いた書き方で書く。
 
 ## UI 部品ごとの書き方
@@ -178,7 +178,7 @@ class SignInExample {
 画面に Material3 の定番部品(ページャ・ボトムシート・ドロップダウンメニュー・日付ピッカー・
 ドロワー・引っ張って更新・スナックバー・検索バー・オートコンプリート 等)があるなら、書く前に
 [UI 部品ごとの書き方と癖](../writing/ui_component_patterns_ja.md) の該当節を読む。
-モーダルの間は背後がツリーから消える・入力欄の値は `.value` に出る・横のコンテナは `scrollFrame:` が要る、
+モーダルの間は背後がツリーから消える・入力欄の値は `.value` に出る・横のコンテナは `scrollFrame:` が必要、
 といった部品固有の書き方と、ツールの現時点の制約の回避策がある。
 
 ## 関連

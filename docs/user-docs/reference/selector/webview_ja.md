@@ -79,7 +79,7 @@ Android では、fleetest はアプリの WebView の中身を Chromium の devt
 
 **Play Store イメージ(`google_apis_playstore`)は `user` ビルド(`ro.debuggable=0`)です。**
 そこでアプリの release ビルドを回すと3つのどれも成り立たず、ソケットは開かないまま
-fleetest は黙って a11y ツリーへ落ちます。症状は、DOM にしか無い属性 —— とくに
+fleetest は警告なしに a11y ツリーへ落ちます。症状は、DOM にしか無い属性 —— とくに
 `placeholder` —— が一致しなくなることで、同じシナリオが Google APIs イメージでは緑に
 なります。他はどこも異常に見えません: APK も WebView の版も同一で、違うのは AVD の
 システムイメージだけです。

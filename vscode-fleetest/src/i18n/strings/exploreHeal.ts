@@ -155,7 +155,7 @@ export const exploreHealStrings = {
     ja: "失敗数 / FM の呼び出し数。再試行で成功した呼び出しは失敗に数えない。",
     en: "Failures / FM calls. A call that succeeded on retry is not counted as a failure.",
   },
-  "exploreHeal.dashboard.colMhGuard": { ja: "判定の素通り", en: "Guard skipped" },
+  "exploreHeal.dashboard.colMhGuard": { ja: "判定のスキップ", en: "Guard skipped" },
   "exploreHeal.dashboard.colMhGuardTitle": {
     ja: "テキストの可視性検証で FM が呼び出されたがエラー等で回答できず、OCR または a11y の結果で判定が確定したステップの数 / 検証したステップの数。多いときは FM の不調を疑ってください。記録が無い間は「–」",
     en: "Steps where the text visibility check called FM but FM could not answer (an error or similar), so the result was settled by OCR or by the accessibility tree / steps checked. Many of these suggest FM is not working well. Shows – when nothing is recorded",

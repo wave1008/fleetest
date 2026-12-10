@@ -209,7 +209,7 @@ export const webviewDashboardStrings = {
     ja: "FM が呼び出されたがエラー等で回答できず、OCR または a11y の結果で判定が確定したステップの数 / 検証したステップの数",
     en: "Steps where FM was called but could not answer (an error or similar), so the result was settled by OCR or by the accessibility tree / steps checked",
   },
-  "wvDashboard.machineHealth.guardStaleFrame": { ja: "画面の絵が古いままで確認できなかった: {count}", en: "Could not confirm because the screenshot was stale: {count}" },
+  "wvDashboard.machineHealth.guardStaleFrame": { ja: "画面の画像が古いままで確認できなかった: {count}", en: "Could not confirm because the screenshot was stale: {count}" },
   "wvDashboard.machineHealth.gateTotalTitle": { ja: "合計: {seconds} 秒", en: "Total: {seconds} s" },
   "wvDashboard.machineHealth.pacedTitle": {
     ja: "ホスト CPU 負荷による操作前の減速。合計 {seconds} 秒",

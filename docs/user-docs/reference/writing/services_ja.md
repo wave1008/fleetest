@@ -24,7 +24,7 @@ Docker(Rancher Desktop・Docker Desktop など。unix ソケット経由)か、A
 ```
 
 `runtime` は `"docker"` か `"apple"` です。未設定なら Docker → Apple Container の順に探し、**使えるものがちょうど1つ**ならそれを
-使います。両方が使える(Docker が動いていて、Apple Container のシステムサービスも起動している)ときは黙って選ばず、
+使います。両方が使える(Docker が動いていて、Apple Container のシステムサービスも起動している)ときは勝手に選ばず、
 `runtime` で指定するよう求めて止まります。Apple のシステムサービスを自動で起動するのは、Docker が使えないときだけです。
 
 ## 例
@@ -77,7 +77,7 @@ volumes:
   fleetest のプロキシ経由で出ます(コンテナには `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` が入ります)。
   書き方は[シナリオから外部へ通信する](network_access_ja.md)にあります。
 - **公開ポート(`ports`)は `127.0.0.1` だけに束縛します**(実機は下の節)。
-- **イメージは、手元に無いときだけ取得します。** 取得はランタイムが直接行うので、初回は外へのネットワークが要ります。自分で `container build` / `docker build` したイメージも、同じ名前を `image:` に書けばそのまま使います(取得しません)。流れは[アプリが依存するサーバーを用意する](../../own_app/preparing_server_ja.md)にあります。
+- **イメージは、手元に無いときだけ取得します。** 取得はランタイムが直接行うので、初回は外へのネットワークが必要です。自分で `container build` / `docker build` したイメージも、同じ名前を `image:` に書けばそのまま使います(取得しません)。流れは[アプリが依存するサーバーを用意する](../../own_app/preparing_server_ja.md)にあります。
 - **`build:`** の context は `scripts/` の下か、この Mac の設定 `"services": {"buildSources": ["<dir>", …]}` に書いた
   場所に置きます(読み取り専用でマウントしてビルドします)。ビルドの入力が変わっていなければ再ビルドしません。
   **Apple Container のビルドは、既定で 2 CPU・メモリ 2 GB のビルダー VM の中で動きます。** Gradle や Maven のビルドは
@@ -139,7 +139,7 @@ volumes:
 
 ## レジストリに届かないマシンでのイメージ
 
-イメージは無いときにランタイムが取得するので、初回の run はレジストリへの通信が要ります。先に用意しておく・届かない
+イメージは無いときにランタイムが取得するので、初回の run はレジストリへの通信が必要です。先に用意しておく・届かない
 マシンで使うには次を使います。
 
 | コマンド | 内容 |
@@ -177,7 +177,7 @@ fleetest-services port api 8080            # 公開先の host:port を印字(UD
 | `fleetest services up [--project <p>] [--profile <pf>] [--physical] [--serial <adb serial>…]` | 起動して**上がるまで待ち**、公開ポートを印字して返ります。サービスはその後も動き続けます(常駐の所有者プロセスが持ちます。ログは `.fleetest/services/<prefix>.log`) |
 | `fleetest services down [--project <p>] [--profile <pf>]` | 止めます |
 | `fleetest services status [--project <p>] [--profile <pf>]` | 控え・ロック・ランタイム上の資源を見ます。名前付きボリュームと、fleetest がビルドしたイメージ(このワークスペースの `build:` と中継のイメージ)は大きさつきで出ます。自動では消さないので、大きくなっていたら `reset` で消します |
-| `fleetest services reset [--project <p>] [--profile <pf>] [--force]` | このワークスペースのコンテナ・ネットワーク・**ボリューム**・控えを全部消します。`up` が握っている間は `--force` が要ります(先にその `up` を止めてから消します)。run が握っている間は `--force` でも消しません(run の終了を待ってください) |
+| `fleetest services reset [--project <p>] [--profile <pf>] [--force]` | このワークスペースのコンテナ・ネットワーク・**ボリューム**・控えを全部消します。`up` が握っている間は `--force` が必要です(先にその `up` を止めてから消します)。run が握っている間は `--force` でも消しません(run の終了を待ってください) |
 
 `--profile` はサービスの置き場(ワークスペース)を探すためだけに使います。`up` / `down` / `status` / `reset` は、すべての実行プロファイルが同じワークスペースを使うなら `--profile` を省略できます(どれを指定しても同じサービスです)。ワークスペースが分かれていると `--profile is required` で止まります。`--project` を省くと `project1` が選ばれます。
 
@@ -186,7 +186,7 @@ fleetest-services port api 8080            # 公開先の host:port を印字(UD
 **本番の run(`fleetest run` / `ft_start_run`)は、`up` で起動したサービスを引き取ります。** 警告を出して止め、自分で
 起動し直して自分で止めます(結果を再現できる形にするためです)。止めた後は、run の前と同じ指定で `services up` を
 起動し直します(サーバーが使える状態に戻るのを run は待ちません。`fleetest services status` で確認してください)。
-中断した run の後は起動し直さないので、`fleetest services up` を打ち直してください。run が握っている間の `services down` は拒否されます。
+中断した run の後は起動し直さないので、`fleetest services up` を入力し直してください。run が握っている間の `services down` は拒否されます。
 
 MCP では `ft_services` が同じことをします。`action` は `up` / `down` / `status`、`profile` はすべての実行プロファイルが同じワークスペースなら省略でき、
 `project`・`physical`・`androidSerials`(文字列の配列)は任意です。`ft_start_run` と同じく承認を求めます

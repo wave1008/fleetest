@@ -12,7 +12,7 @@
 | Xcode | Xcode 27.2以降(<https://apps.apple.com/jp/app/xcode/id497799835>) |
 | Homebrew | Homebrew(<https://brew.sh/ja/>) |
 | VSCode | VSCode(<https://code.visualstudio.com/docs/setup/mac>) |
-| Android SDK | Android SDK(adb・Command-line Tools)(Android をテストする場合)(<https://developer.android.com/studio/install?hl=ja>)。Emulator を作るには Java が要ります(Android Studio 同梱の Java か JDK) |
+| Android SDK | Android SDK(adb・Command-line Tools)(Android をテストする場合)(<https://developer.android.com/studio/install?hl=ja>)。Emulator を作るには Java が必要です(Android Studio 同梱の Java か JDK) |
 | 実機(使う場合) | iOS 18 以降、Android 8.0(API 26)以降。iOS は Apple Developer Program のチームが必要 |
 | AIアシスタント | MCP に対応したもの。動作確認済みは Claude Code・Codex |
 

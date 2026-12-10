@@ -3,7 +3,7 @@
 [in English](preparing_server.md)
 
 自分のアプリ(例: テストプロジェクト myshop)が使うサーバー・DB・スタブを、コンテナにして fleetest に宣言します。
-既存のサーバーへそのまま接続するだけなら要りません。宣言の読み方と起動の流れは、サンプルアプリでの[チュートリアル](../tutorial/preparing_app_server_ja.md)にあります。
+既存のサーバーへそのまま接続するだけなら必要ありません。宣言の読み方と起動の流れは、サンプルアプリでの[チュートリアル](../tutorial/preparing_app_server_ja.md)にあります。
 
 ## 1. サーバーを宣言して確認する
 
@@ -29,9 +29,9 @@ fleetest services up --project myshop で起動して、/health が ok を返す
 iOS Simulator 向けは 127.0.0.1、Android Emulator 向けは 10.0.2.2 を向けます(上の指示文に含めてあります)。
 実機は OS で分かれます。
 
-- iOS の実機: この Mac の LAN アドレスを焼き込んだビルドにします(マシン設定 `services.publishForPhysicalDevices` も要ります。
+- iOS の実機: この Mac の LAN アドレスを焼き込んだビルドにします(マシン設定 `services.publishForPhysicalDevices` も必要です。
   [アプリの反応の速さを測る](../response/measuring_app_response_ja.md)のステップ 2〜3 に実例)。
-- Android の実機: マシン設定 `services.publishForPhysicalDevices` が要ります(実機を含む run は、これが無いと始まりません)。`adb reverse` が張られるので、接続先は 127.0.0.1(iOS Simulator 向けと同じアドレス)を焼き込んだ Android のビルドで届きます。Emulator 向けの 10.0.2.2 のビルドでは届きません(LAN アドレスでも可)。
+- Android の実機: マシン設定 `services.publishForPhysicalDevices` が必要です(実機を含む run は、これが無いと始まりません)。`adb reverse` が張られるので、接続先は 127.0.0.1(iOS Simulator 向けと同じアドレス)を焼き込んだ Android のビルドで届きます。Emulator 向けの 10.0.2.2 のビルドでは届きません(LAN アドレスでも可)。
 
 ## 3. 自分で書く必要があるもの
 

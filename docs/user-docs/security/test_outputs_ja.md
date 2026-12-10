@@ -105,7 +105,7 @@ grep -rl 'パスワードの値' TestProjects/project1/reports/ TestProjects/pro
 (Claude Code では、導入時にこのフォルダの編集を拒否する設定が入ります)。設定キーの一覧は
 [マシン設定(config.json)](../reference/project/machine_settings_ja.md)にあります。
 
-最後に、新しい run に対して `grep` を打ちます。
+最後に、新しい run に対して `grep` を実行します。
 
 ```bash
 grep -rn '\*\*\*' TestProjects/project1/reports/ | tail -3

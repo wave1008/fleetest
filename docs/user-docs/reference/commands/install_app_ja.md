@@ -8,7 +8,7 @@
 
 | 関数 | 説明 |
 |---|---|
-| `installApp(appPackageFile?)` | アプリをインストールします(iOS: `.app` / Android: `.apk` または `.apks`。`.apks` は Mac に bundletool が要ります)。`appPackageFile` 省略時はアプリプロファイルの `<platform>.appPath`(実行プロファイルの `app` が指すアプリプロファイル)が使われます(明示引数はプロファイルより優先されます)。 |
+| `installApp(appPackageFile?)` | アプリをインストールします(iOS: `.app` / Android: `.apk` または `.apks`。`.apks` は Mac に bundletool が必要です)。`appPackageFile` 省略時はアプリプロファイルの `<platform>.appPath`(実行プロファイルの `app` が指すアプリプロファイル)が使われます(明示引数はプロファイルより優先されます)。 |
 | `removeApp(appID?)` | アプリをアンインストールします。`appID` 省略時の解決は `launchApp()` の `appID` と同じです。 |
 | `clearAppData(appID?)` | アプリは残したままデータと権限だけ消します。オンボーディングや権限ダイアログが再び出るようになります。`appID` 省略時の解決は `launchApp()` の `appID` と同じです。 |
 

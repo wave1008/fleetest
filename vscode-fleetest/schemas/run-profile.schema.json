@@ -49,7 +49,7 @@
           "kind": {
             "type": "string",
             "enum": ["virtual", "physical"],
-            "description": "デバイスの実体種別(省略時 virtual)。virtual = iOS シミュレータ / Android エミュレータ。physical = 実機(iOS は udid、Android は serial が必須。iOS 実機の inapp-boost モードは開発署名のときだけ。使えなければ xcuitest モードへ縮退)。"
+            "description": "デバイスの実体種別(省略時 virtual)。virtual = iOS シミュレータ / Android エミュレータ。physical = 実機(iOS は udid、Android は serial が必須。iOS 実機の inapp-boost モードは開発署名のときだけ。使えなければ xcuitest モードに切り替わる)。"
           },
           "osVersion": {
             "type": "string",
@@ -68,7 +68,7 @@
           "mode": {
             "type": "string",
             "enum": ["inapp-boost", "xcuitest"],
-            "description": "iOS: このデバイスのモード。inapp-boost = XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成(in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する) / xcuitest = XCUITest ブリッジだけ。inapp-boost は開発署名の実機でも使える(使えなければ xcuitest モードへ縮退)。省略時は実行プロファイルの iosMode。"
+            "description": "iOS: このデバイスのモード。inapp-boost = XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成(in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する) / xcuitest = XCUITest ブリッジだけ。inapp-boost は開発署名の実機でも使える(使えなければ xcuitest モードに切り替わる)。省略時は実行プロファイルの iosMode。"
           },
           "avd": {
             "type": "string",
@@ -200,7 +200,7 @@
     },
     "enableAnimations": {
       "type": "boolean",
-      "description": "テスト対象アプリのアニメーションを残す(既定 false = 実行開始時にデバイス側のアニメーションを無効化する)。true にすると整定待ちが伸び、Android ではスクリーンショットが遷移途中の絵を掴むことがある。設定は run 開始時に毎回デバイスへ同期される(Android 実機はグローバル設定が永続的に書き換わる)。",
+      "description": "テスト対象アプリのアニメーションを残す(既定 false = 実行開始時にデバイス側のアニメーションを無効化する)。true にすると整定待ちが伸び、Android ではスクリーンショットが遷移途中の画面を撮ることがある。設定は run 開始時に毎回デバイスへ同期される(Android 実機はグローバル設定が永続的に書き換わる)。",
       "default": false
     },
     "preferCheckStateClassifier": {

@@ -101,11 +101,11 @@ ON**、プロファイルを使わない素の `fleetest run` は既定 OFF で�
 実行だけこの表のほぼどのキーも上書きできます(例: `--set heal=false`・
 `--set fmTextVisibilityCheck=false`・`--set reportDir=/tmp/out`・`--set defaultTimeout=8`。
 値は上表に示したキーの型と一致させる。複数回指定できる)。`--profile` の有無を問わず効きます —— 例外は実行
-プロファイルの devices 一覧・供給工程が要るキー(`iosMode`・`updateWebView`・
+プロファイルの devices 一覧・供給工程が必要なキー(`iosMode`・`updateWebView`・
 `wipeDataOnBloat`・`recoverCpuFallbackToGpu`・`app`・`slimSimulator`・`locale`・
 `wipeDataThresholdGB`・`responseMeasurement`・`responseRepeat`)で、これらは `--profile` が必須です。`devices`/`remoteControl`/`variants` は
 配列・オブジェクトなので `<キー>=<値>` の形では指定できません(この3つはプロファイル JSON を
-直接編集してください)。`record` は `--profile` か、`--port` を2回以上指定するかのどちらかが要ります(単一接続には録画セッションを付けるところが無いため)。`reportDir` は `--report-dir` と同時指定できません(同じ欄の二重指定になるため)。実行プロファイルのキー `app` はアプリ**プロファイル名**を指し、`fleetest run` の `--app-id` フラグとは別物です。`--set` に未知のキー・型の合わない値を渡すとエラーになります(プロファイル JSON の中の
+直接編集してください)。`record` は `--profile` か、`--port` を2回以上指定するかのどちらかが必要です(単一接続には録画セッションを付けるところが無いため)。`reportDir` は `--report-dir` と同時指定できません(同じ欄の二重指定になるため)。実行プロファイルのキー `app` はアプリ**プロファイル名**を指し、`fleetest run` の `--app-id` フラグとは別物です。`--set` に未知のキー・型の合わない値を渡すとエラーになります(プロファイル JSON の中の
 未知のキーは警告を出して無視されます)。
 
 ## iOS のモード
@@ -113,8 +113,8 @@ ON**、プロファイルを使わない素の `fleetest run` は既定 OFF で�
 既定の実効モードは `inapp-boost`(XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成。in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する)です。`iosMode: "xcuitest"`
 にすると XCUITest ブリッジのみの実行に切り替わります。iOS の実機も、アプリが**開発署名(get-task-allow)**
 なら inapp-boost モードを使えます(注入するブリッジはアプリと同じチームの証明書でツールが署名します)。
-開発署名でないアプリ(TestFlight / App Store)は自動で xcuitest モードに縮退します。ランナー機へディスパッチするときは、
-ディスパッチする側の Mac がアプリの証明書でブリッジに署名して一緒に送るので、ランナー機に署名の鍵は要りません。
+開発署名でないアプリ(TestFlight / App Store)は自動で xcuitest モードに切り替わります。ランナー機へディスパッチするときは、
+ディスパッチする側の Mac がアプリの証明書でブリッジに署名して一緒に送るので、ランナー機に署名の鍵は必要ありません。
 
 通常は既定の inapp-boost のままにしてください。xcuitest モードでは次が変わります: キーボードの「非表示」を確定できない([キーボード](../commands/keyboard_assertion_ja.md))・WebView の HTML の id を `#id` で使えない([WebView](../selector/webview_ja.md))・iOS の Compose アプリでダブルタップが効かない([ジェスチャ](../commands/gestures_ja.md))。
 

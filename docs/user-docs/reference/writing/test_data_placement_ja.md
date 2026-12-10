@@ -49,9 +49,9 @@ let itemName = "order-" + UUID().uuidString.prefix(8)
 
 `--broadcast` と、`--split` の無い `--fleet` では、同じテストが複数のデバイスで同時に走るので、テストごとのアカウントでもぶつかります。
 
-## 順番や1つのまとまりが要るとき
+## 順番や1つのまとまりが必要なとき
 
-それでも順番が要る流れは、まず1つの `@Test` にまとめます。それができないときだけ、
+それでも順番が必要な流れは、まず1つの `@Test` にまとめます。それができないときだけ、
 クラスに [`@RunInOrder`](../testclass/creating_testclass_ja.md#クラスのテストを1か所で順番に流すrunonsinglemachine--runonsingledevice--runinorder)(順番に流す)・`@RunOnSingleDevice`(同時に走らせない)・`@RunOnSingleMachine`(1台のマシンにまとめる)を付けます。
 
 ## 注意点

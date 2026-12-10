@@ -86,7 +86,7 @@ export const deviceOpsStrings = {
   },
   // 畳んでいなかった run が終わったとき。**止めていないものを「再開します」と言わない**
   "deviceOps.log.machineLockFreeStreamKept": {
-    ja: "[monitor] {machine} の run が終わりました(ライブ配信は畳んでいません)",
+    ja: "[monitor] {machine} の run が終わりました(ライブ配信は停止していませんでした)",
     en: "[monitor] The run on {machine} finished (live streams were never folded)",
   },
   "deviceOps.occupiedDetail": {

@@ -15,7 +15,7 @@ Mac のデバイスとしてフリートに加わります。手元の Mac に�
 | 5. 動かしてみる | 初回は端末で許可を3つ | — |
 
 AIアシスタントへ指示するときは、つないだ端末を機種名で伝えてください(例:「USB でつないだ iPhone 15 を、fleetest の
-実行プロファイル ios-physical に登録して」)。人の手が要るステップ(端末の設定・Xcode へのサインイン)は、
+実行プロファイル ios-physical に登録して」)。人の手が必要なステップ(端末の設定・Xcode へのサインイン)は、
 AIアシスタントは代わりに行いません。
 
 ## 始める前に
@@ -40,7 +40,7 @@ AIアシスタントは代わりに行いません。
    入れないと、USB でつないでいても Wi-Fi(LAN)経由で通信します。LAN 経由は1往復が約 10 倍遅く、
    途中で接続が切れることもあります。また、ブリッジが同じ LAN に開きます([ネットワークの露出とセキュリティ](../security/network_security_ja.md))。
 2. **Xcode に Apple ID でサインインする**: Xcode → Settings → Accounts。テスト用のブリッジを実機に入れるために、
-   開発用の署名が要ります。
+   開発用の署名が必要です。
 3. **Team ID と bundle ID の接頭辞を設定する**: `~/.config/fleetest/config.json` に書きます。
    ```json
    {
@@ -79,7 +79,7 @@ AIアシスタントは代わりに行いません。
 
 ### 3. 実機用のアプリを用意する
 
-実機には、**実機向けに署名したビルド**(`.ipa` または `.app`)が要ります。Simulator 向けのビルドは入りません
+実機には、**実機向けに署名したビルド**(`.ipa` または `.app`)が必要です。Simulator 向けのビルドは入りません
 (`The executable contains an invalid signature` で失敗します)。
 
 アプリプロファイルの `appPathPhysical` に、実機用のビルドのパスを書きます(VSCode 拡張では「実機用パッケージパス」)。
@@ -109,7 +109,7 @@ Mac の LAN のアドレスを焼き込んだビルドを使います。
 
 ### 1. Mac を準備する
 
-Android SDK(adb)があれば、追加の準備は要りません。`adb devices` が動くことを確認します。
+Android SDK(adb)があれば、追加の準備は必要ありません。`adb devices` が動くことを確認します。
 
 期待する結果:
 
@@ -250,7 +250,7 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
 
 1. **Xcode へのサインインは、ランナー機の画面で行います。** SSH からはできません。
    `developmentTeam` と `bundleIDPrefix` も、ランナー機の `~/.config/fleetest/config.json` に書きます。
-2. **端末をチームに登録するために、ランナー機の画面から1回実行します。** 登録には Apple との通信が要り、SSH からはできません。
+2. **端末をチームに登録するために、ランナー機の画面から1回実行します。** 登録には Apple との通信が必要で、SSH からはできません。
    画面共有でランナー機のターミナルを開き、その実機を使うテストを1回実行してください(1回目は署名に失敗することがあります。
    もう一度実行すれば通ります)。端末を別のものに替えたときも、もう一度必要です。
    ```bash
@@ -282,14 +282,14 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
 - 実機を使うランナー機にも `brew install libimobiledevice` を入れてください。
 - サービス(compose.yaml)を使うアプリなら、ランナー機のマシン設定にも `services.publishForPhysicalDevices`(ランナー機の LAN アドレス)を書きます(run はランナー機のマシン設定を読みます)。
 - inapp-boost モードでアプリへ注入する in-app ブリッジは、テストを送り出す側の Mac がアプリの証明書で署名して一緒に送ります。
-  ランナー機のキーチェーンにアプリの署名の鍵が無くても inapp-boost モードで動きます(上の3は XCUITest ブリッジのビルドに要ります)。
+  ランナー機のキーチェーンにアプリの署名の鍵が無くても inapp-boost モードで動きます(上の3は XCUITest ブリッジのビルドに必要です)。
 
 ## 実機で違うこと
 
 | 機能 | iOS 実機 | Android 実機 |
 |---|---|---|
 | 写真・動画を入れる(`addMedia`) | できません。Simulator で実行するか、端末へ手で入れます | できます |
-| アプリのデータを消す(`clearAppData`) | アプリを入れ直して消します。許可した権限も消えます。`appPathPhysical` が要ります | できます |
+| アプリのデータを消す(`clearAppData`) | アプリを入れ直して消します。許可した権限も消えます。`appPathPhysical` が必要です | できます |
 | 録画 | 操作の前後に撮った画面のコマ送りになります(撮影1回に約 50ms) | ふつうに録画します |
 | モード | inapp-boost モードは USB でつないだ実機だけで使えます(Wi-Fi だけの実機は run の開始前に `needs a USB connection` で失敗にします。USB でつなぐか、xcuitest モードのプロファイルを使います)。そのうえで、アプリが開発署名(Xcode からビルドして入れたもの)なら inapp-boost モードを使えます。注入するブリッジは fleetest がアプリと同じ証明書で署名します。TestFlight・App Store 版のように使えないアプリは xcuitest モードで走り、run の終わりの `⚠️ … ran in xcuitest mode instead of inapp-boost mode — <理由>` の行で分かります | — |
 | 端末の設定 | 自動ロックを「なし」にします | 画面ロックを「なし」に。fleetest が変えた設定は残ります |

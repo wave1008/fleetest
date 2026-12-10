@@ -41,10 +41,10 @@
   どれとも一致しないときに同じ警告が出ます(`.apks`・`.aab` や `aapt` が無いときは何も出ません)。
 - `appPath` の相対パスは既定でリポジトリルート基準です(`~` 展開・絶対パスも可)。Android は
   `.apk` のほか `.apks`(App Bundle 由来のスプリット束)も書けます(インストールには
-  `bundletool` が要ります)。iOS の `appPath` は `.app`(Simulator はそれしか入りません)、
+  `bundletool` が必要です)。iOS の `appPath` は `.app`(Simulator はそれしか入りません)、
   `appPathPhysical` は `.app` でも `.ipa` でも書けます。
 - ツールはそのパッケージからアプリの UI フレームワーク(Compose Multiplatform / Flutter / それ以外)も
-  読み、スクロールの直後のタップの前に肩代わりのジェスチャが要るかを決めます。答えは bundle ID ごとに
+  読み、スクロールの直後のタップの前に肩代わりのジェスチャが必要かを決めます。答えは bundle ID ごとに
   覚えます。パッケージも覚えた答えも無いとき(物理端末に別の方法で入れたアプリ)は、アクセシビリティツリーの
   要素ごとに決めます(Compose / Flutter が出す自前描画の要素には送り、ビューを持つ要素には送りません)。
   実行時に1回そう言います。一度 `appPath` / `appPathPhysical` にパッケージを指せば、以後は覚えた答えで動きます。

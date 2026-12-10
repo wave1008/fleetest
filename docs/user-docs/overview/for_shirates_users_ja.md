@@ -46,14 +46,14 @@ fleetest の Swift DSL は Shirates(Classic)の慣習に準拠しています。
 | Shirates | fleetest | 備考 |
 |---|---|---|
 | `dontExist` | `notExist(sel, waitSeconds:scroll:maxSwipes:)` | `exist` の否定として読みやすい |
-| `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…", replace: true)` で「クリアしてから入力」を1コマンドに畳める(Shirates は2コマンドに分かれる) |
+| `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…", replace: true)` で「クリアしてから入力」を1コマンドにまとめられる(Shirates は2コマンドに分かれる) |
 | `pressBack` | `back()` | 両 OS で使える(iOS はナビゲーションバーの戻るボタンが無ければエッジスワイプに落ちる) |
 | `pressHome` | `home()` | 両 OS で使える |
 | `irregularHandler { }`(ラムダ登録) | `irregularHandler(sel, dismiss:, maxDismissals:)` | ラムダではなくセレクタで宣言する形。出るかどうか決まっていないアプリ内モーダルを出るたびに自動で閉じる |
 | `goPreviousApp` | `appSwitcher()` | アプリスイッチャーを開くだけで、直前のアプリへの切り替えまでは行わない |
 | `displayedIs` | `requireVisible:` 引数 + 実行プロファイルの `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` | 可視性の確認は独立したアサーションではなく、各コマンドの引数として指定する |
 | `doUntilTrue` | `doUntilTrue` | ブロックの throw は即失敗(Shirates の既定はリトライ)。`retryOnError` 等の引数は無い |
-| `select` | `select` | 見つからなくても失敗しない(空要素)。在ることを保証するなら `exist` |
+| `select` | `select` | 見つからなくても失敗しない(空要素)。あることを保証するなら `exist` |
 
 ## 持たないもの — 代わりにこう書く
 
@@ -65,7 +65,7 @@ fleetest の Swift DSL は Shirates(Classic)の慣習に準拠しています。
 | `tapWithoutScroll` / `existWithoutScroll` / `selectWithoutScroll` / `existImageWithoutScroll` | 各コマンドに `scroll: .noScroll` を渡す(`exist(sel, scroll: .noScroll)`)。ブロックごと打ち消すなら `withoutScroll { }` |
 | `tapWithScrollDown` / `existWithScrollUp` / `selectWithScrollLeft` / `findImageWithScrollDown` など(`*WithScroll*`) | 各コマンドに `scroll:` を渡す(`tap(sel, scroll: .down)` / `existImage(label, scroll: .down)`)。スクロールの指定は `scroll:` 引数だけです |
 | `macro` | 素の Swift 関数。`@FTCommand("説明")` を付けると DSL コマンド索引(`ft_dsl_commands`)に載り、エージェントが見つけて再利用できる —— [独自コマンド](../reference/testclass/custom_commands_ja.md) |
-| `manual` / `knownIssue` | 無い —— 失敗したコマンドは必ずシナリオを中断する。失敗を「想定内」として黙らせる逃げ道は無い |
+| `manual` / `knownIssue` | 無い —— 失敗したコマンドは必ずシナリオを中断する。失敗を「想定内」として握りつぶす逃げ道は無い |
 | `must` / `should` / `want`、`SKIP` / `MANUAL` / `NOTIMPL` | 無い —— OS 限定のテストは `@TestClass(platform:)` / `@Test(platform:)` を使う |
 | データセットの `app` / `dataPattern` | 無い —— Swift のリテラル・定数をシナリオに直接書く |
 | データセットの `account` / `data` | 同名・同引数で実装済み —— [テストデータ・アカウント](../reference/commands/dataset_ja.md) |

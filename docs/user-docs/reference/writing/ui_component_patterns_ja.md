@@ -47,7 +47,7 @@ select("#txt_drawer_state").textIs("drawerOpen=false")
 ```
 
 **現時点の制約**: React Native は `accessible` な祖先(`accessible={true}` な `View`/`Pressable`)の
-下を丸ごと1要素へ畳む。この畳み込みは Android では起きず iOS だけで起きるため、`Tooltip` や
+下を丸ごと1要素へまとめる。このまとめ方は Android では起きず iOS だけで起きるため、`Tooltip` や
 `BottomSheetModal` のようにライブラリが既定で `accessible` を立てる部品では**中身の要素が iOS でだけ
 ツリーから消える**(下の「ツールチップ」「ボトムシート」の節を参照)。回避策はアプリ側で
 `accessible={false}` を渡すことなので、シナリオ側では直せない(対象アプリの実装依存)。
@@ -145,7 +145,7 @@ swipeElementToElement("#sheet_title", "#row_04", durationSeconds: 0.3)
 |---|---|
 | CMP | `ModalBottomSheet`(既定は半分まで展開)。iOS はスクリムの「閉じる」ボタンでも閉じられる(iOS のツリーにローカライズされたラベルのボタンが出る。ラベルはロケールで変わるのでスナップショットから採る) |
 | Flutter | `showModalBottomSheet(isScrollControlled: true)` + 固定高さ(70%)。**高さの半分を越えてスワイプしないと閉じない**(閉じる距離はアプリの設定による。スワイプする距離が足りないと戻る) |
-| RN | `@gorhom/bottom-sheet` の `BottomSheetModal`。**iOS では既定で中身が `accessible=true` の1要素へ畳まれる**(見出し・選択肢・行が消える。アプリ側で `accessible={false}` を渡して回避。Android は畳まれない) |
+| RN | `@gorhom/bottom-sheet` の `BottomSheetModal`。**iOS では既定で中身が `accessible=true` の1要素へまとめられる**(見出し・選択肢・行が消える。アプリ側で `accessible={false}` を渡して回避。Android はまとめられない) |
 | Android View | `BottomSheetDialogFragment`。共通 |
 | SwiftUI(iOS) | `.sheet` + `.presentationDetents([.medium, .large])`。dismiss 判定はアプリが自前管理 |
 
@@ -380,7 +380,7 @@ ios { tap("<削除ボタンのラベル。スナップショットから採る>"
 |---|---|
 | CMP | `TooltipBox` + `PlainTooltip`。iOS は離した後もしばらく出ている。**Android は押している間だけ出る**ので `hold { }` の中で検証する(文字もツリーで読める) |
 | Flutter | `Tooltip(triggerMode: longPress)`。吹き出し本文に id を付けられないためラベルで指す。**表示中かどうかの状態は近似値**(表示イベントから固定の表示秒数だけ待って hidden とみなす実装で、非表示アニメーション完了の直接観測ではない) |
-| RN | `react-native-paper` の `Tooltip`。**`accessible` な祖先がアンカー(`IconButton`)を1要素へ畳むため、アンカー自身に付けた識別子は iOS でツリーから消える**(Android は畳まない)。アプリ側はより外側の `View` にアンカーの識別子を持たせて回避している。**吹き出しは押している間だけ表示され、指を離すと消える**ので、`hold("#anchor", holdSeconds: 3) { … }` のブロックの中で検証する(`tap(holdSeconds:)` は離してから検証するので確認できない) |
+| RN | `react-native-paper` の `Tooltip`。**`accessible` な祖先がアンカー(`IconButton`)を1要素へまとめるため、アンカー自身に付けた識別子は iOS でツリーから消える**(Android はまとめない)。アプリ側はより外側の `View` にアンカーの識別子を持たせて回避している。**吹き出しは押している間だけ表示され、指を離すと消える**ので、`hold("#anchor", holdSeconds: 3) { … }` のブロックの中で検証する(`tap(holdSeconds:)` は離してから検証するので確認できない) |
 | Android View | `TooltipCompat` 標準ポップアップは別プロセス描画で内容を読めない。自前の `PopupWindow`(フォーカスを取らない別ウィンドウ)も**文字はツリーに現れない**。出ていることは、`hold { }` の中でアプリが出す状態の表示で確認する |
 | SwiftUI(iOS) | **無い**(iOS の長押しはコンテキストメニューに倒れる慣用のため、検証アプリはこの画面自体を持たない) |
 
@@ -409,7 +409,7 @@ ios { tap("<削除ボタンのラベル。スナップショットから採る>"
 
 ```swift
 tap("#field_search")           // バーを開く
-type(".textField", "...")      // 開いた入力欄を型で指して打つ(Flutter は必須)
+type(".textField", "...")      // 開いた入力欄を型で指して入力する(Flutter は必須)
 ```
 
 Android View のように開いた欄に id があるならそれを `type("#id", …)` で指す。セレクタ無しの `type("...")` は Flutter で拒否される。
@@ -419,7 +419,7 @@ Android View のように開いた欄に id があるならそれを `type("#id"
 | CMP | Material3 `SearchBar`。**iOS の入力欄は入力文字の代わりに説明文を値として出す**(`select(...).valueIs(…)` では入力を確認できないので、候補や確定後の結果で確認する。ツールは画面の OCR で入力を確認するので `type` 自体は重複せず通る) |
 | Flutter | `SearchAnchor.bar`。**バーを押すと `#id` の無い別の入力欄が開く**。開いた欄は型セレクタ(`type(".textField", "...")`)で指す必要がある(fleetest はフォーカスが別の欄へ移った状態での二重入力を防ぐため、ロケータ無しの `type` を拒否する) |
 | RN | `react-native-paper` の `Searchbar`。共通(1つの入力欄がそのまま検索欄) |
-| Android View | `com.google.android.material.search.SearchBar` + `SearchView`。**`#field_search` は畳まれている間のバーを指す**(展開後の実入力欄は別 id `#field_search_input` だが通常は使わなくてよい —— `tap("#field_search")` が展開後の実入力欄へフォーカスを移すので、続くロケータ無しの `type(...)` がそのまま拾う) |
+| Android View | `com.google.android.material.search.SearchBar` + `SearchView`。**`#field_search` は折りたたまれている間のバーを指す**(展開後の実入力欄は別 id `#field_search_input` だが通常は使わなくてよい —— `tap("#field_search")` が展開後の実入力欄へフォーカスを移すので、続くロケータ無しの `type(...)` がそのまま拾う) |
 | SwiftUI(iOS) | `.searchable`。**`#field_search` は存在しない**(`.searchable` が出す検索欄に識別子を渡す公開 API が無いため)。プレースホルダ文字列で指す |
 
 ## 画面遷移(ナビゲーション)
@@ -475,10 +475,10 @@ Android View のように開いた欄に id があるならそれを `type("#id"
 // Android View の MaterialTimePicker・React Native(Android のネイティブの TimePickerDialog): 文字盤の数字を押す
 tap("14")
 tap("#material_minute_tv")   // React Native は tap("#minutes")
-tap("45")                    // 分の文字盤は 5 分刻み。それ以外の分は数字入力のモードで打つ
+tap("45")                    // 分の文字盤は 5 分刻み。それ以外の分は数字入力のモードで入力する
 tap("OK")
 
-// Flutter の showTimePicker: 文字盤はツリーに出ないので、数字入力のモードに切り替えて打つ
+// Flutter の showTimePicker: 文字盤はツリーに出ないので、数字入力のモードに切り替えて入力する
 tap("Switch to text input mode")
 type(".textField[1]", "14", replace: true)
 type(".textField[2]", "45", replace: true)
@@ -602,11 +602,11 @@ select("#txt_focus_echo").textIs("focus=second")
 | SwiftUI(iOS) | `TextField`(`.numberPad` / `.vertical` axis)/ `SecureField` + `@FocusState`。**オートコンプリートの候補は iOS だけで検証**(Android は候補ウィンドウが a11y のツリーに現れないため。下記) |
 
 - **Flutter では `#field_*` の id が入力欄を包むコンテナ(型 `other`)に付きます**(Android で確認)。`type` は
-  `type("#field_number >> .textField", "123")` のように中の入力欄を指します。コンテナを指すと、焦点が中の欄に立つことに頼る形になり、
+  `type("#field_number >> .textField", "123")` のように中の入力欄を指します。コンテナを指すと、フォーカスが中の欄に当たることに頼る形になり、
   ツールが警告します(入れた値が意図とずれることがあります)。
 - **Flutter のパスワード欄(`#field_password`)は `>> .textField` で解けません**(`cannot resolve the locator: id=field_password >> textField`)。
   `>> .input`(通常の欄もパスワード欄も指す型)で通りました。
-- **オートコンプリートの候補は、打った後に遅れて出ます**(非同期)。候補を押すときは出るまで待ちます。
+- **オートコンプリートの候補は、入力した後に遅れて出ます**(非同期)。候補を押すときは出るまで待ちます。
   待たないと、遅いマシンでだけ「候補が見つからない」で落ちます。
 
   ```swift
@@ -654,16 +654,16 @@ select("#txt_fab_result").textIs("fab=add")
 | CMP | 画面ローカル `Scaffold` の `floatingActionButton` + `bottomBar`(`BottomAppBar`)。共通 |
 | Flutter | `Scaffold.floatingActionButton`(`FloatingActionButton` + `.extended`)+ `BottomAppBar`。共通 |
 | RN | `react-native-paper` の `FAB` + `AnimatedFAB` + `Appbar`。共通 |
-| Android View | `CoordinatorLayout` + `BottomAppBar` + `FloatingActionButton`。**FAB の切り欠き(カドル)の分だけ幅が足りず、BottomAppBar の項目が「その他のオプション」へ畳まれることがあります**(下記) |
+| Android View | `CoordinatorLayout` + `BottomAppBar` + `FloatingActionButton`。**FAB の切り欠き(カドル)の分だけ幅が足りず、BottomAppBar の項目が「その他のオプション」へまとめられることがあります**(下記) |
 | SwiftUI(iOS) | iOS に FAB の定番が無いため overlay の `Button` + `.toolbar(placement: .bottomBar)` で自作。共通 |
 
 **現時点の制約**: Android(View)の `BottomAppBar` は、FAB のカドル分の余白を差し引いた残り幅が
-足りないと項目を「その他のオプション」の1アイコンへ畳みます。畳まれた行は `ListPopupWindow` の
+足りないと項目を「その他のオプション」の1アイコンへまとめます。まとめられた行は `ListPopupWindow` の
 無名行なので id を持てません。オーバーフローのラベルは端末の言語で変わり(英語の端末は `More options`)、`tap("その他のオプション")` だけでは英語の端末で
 `no element matches` になります。両方を `||` で並べます。回避策:
 
 ```swift
-tap("More options||その他のオプション")   // 畳まれていたら先にオーバーフローを開く(ラベルは端末の言語で変わる)
+tap("More options||その他のオプション")   // まとめられていたら先にオーバーフローを開く(ラベルは端末の言語で変わる)
 tap("検索")
 ```
 
@@ -674,7 +674,7 @@ tap("検索")
 | フレームワーク | 部品・差分 |
 |---|---|
 | CMP | `AnimatedVisibility` の開閉。共通 |
-| Flutter | `ExpansionTile`。**`title` 単体にだけ id を付ける**(`ExpansionTile` 全体に付けると開いた子までまとめて1ノードに畳まれる Compose の Slider と同種の罠。子は個別に id が付いているので操作には影響しない) |
+| Flutter | `ExpansionTile`。**`title` 単体にだけ id を付ける**(`ExpansionTile` 全体に付けると開いた子ごと1ノードにまとめられる Compose の Slider と同種の罠。子は個別に id が付いているので操作には影響しない) |
 | RN | `react-native-paper` の `List.Accordion` + `List.Item`。共通 |
 | Android View | `ExpandableListView`。共通 |
 | SwiftUI(iOS) | `DisclosureGroup`(List 内)。既定で閉じる |
@@ -758,7 +758,7 @@ gesture-handler の `Gesture.Pinch()` / Android View `PinchZoomImageView`(`Scale
 
 - 押すのは `tap(要素, linkText: "文字列")`。要素の中でその文字列が描かれている位置を押す
 - Flutter・RN はリンクが子ノードとしてツリーに現れるので、ツリーで位置を決める。Compose・Android View(`ClickableSpan`)・
-  SwiftUI(`AttributedString` のリンク)は**多くの場合**ツリーに現れないので、画面の絵を OCR で読んで位置を決める
+  SwiftUI(`AttributedString` のリンク)は**多くの場合**ツリーに現れないので、画面の画像を OCR で読んで位置を決める
   (結果の注記に `located by tree` / `located by ocr`)。フレームワーク・版によっては、これらのリンクやダイアログのボタン・
   メニューの候補に id やリンク型の要素がツリーに出ることがある(Flutter のダイアログの `#btn_dialog_ok`・SwiftUI の `link`
   など)。**断定せず、スナップショットで実物を確認して書く**

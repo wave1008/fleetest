@@ -17,8 +17,8 @@ Jenkins を例にしていますが、手順 1〜3 は他の CI でも同じで�
   - **EC2 Mac は、GUI でログインしておいてください**(画面共有経由)。
 - Xcode(Android を回すなら Android SDK も)がランナーに導入済みであること。
 - **`scripts/compose.yaml` を持つプロジェクトを回すなら**([サービス宣言](../reference/writing/services_ja.md)):
-  CI 機に Apple Container か Docker が要ります。自分でビルドしたイメージは CI 機でビルドするか `fleetest services load <tar>` で載せてください
-  (取得は起きません)。レジストリのイメージは初回に取得するので外へのネットワークが要ります。
+  CI 機に Apple Container か Docker が必要です。自分でビルドしたイメージは CI 機でビルドするか `fleetest services load <tar>` で載せてください
+  (取得は起きません)。レジストリのイメージは初回に取得するので外へのネットワークが必要です。
   Docker の API を TCP(2375 / 2376)で公開していると run が始まりません。
 - **Apple Intelligence は不要です。** 無くても決定的実行と自己修復は動きます(違いは末尾の「知っておくこと」)。
 

@@ -338,11 +338,11 @@ test("1Hz の更新では行を作り直さず「今」の列だけを同じセ�
   assert.match(loadCellEl.textContent, /55%/);
 });
 
-test("集計期間の列は発生順(実行 → 減速 → OCR → Vision → FM 枠待ち → FM 失敗 → 判定の素通り → FM 停止)", (t) => {
+test("集計期間の列は発生順(実行 → 減速 → OCR → Vision → FM 枠待ち → FM 失敗 → 判定のスキップ → FM 停止)", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   const heads = [...document.querySelectorAll("#table-machine-health thead tr:nth-child(2) th")].map((th) => th.textContent);
-  assert.deepEqual(heads.slice(5), ["実行", "減速", "OCR 注記", "Vision 注記", "FM 枠待ち", "FM 失敗", "判定の素通り", "FM 停止"]);
+  assert.deepEqual(heads.slice(5), ["実行", "減速", "OCR 注記", "Vision 注記", "FM 枠待ち", "FM 失敗", "判定のスキップ", "FM 停止"]);
 });
 
 test("他のタブからダッシュボードへ切り替えたら取り直す(起動時・ダッシュボードのままの切り替えでは送らない)", (t) => {
