@@ -1283,7 +1283,9 @@ condition {
 取り返しがつかない)。**例外は届いていないと確定している操作だけ** —— XCUITest ランナーがシステムアラートに
 遮られた `/tap` を撃つ前に断った/XCTest が合成せずに諦めた回は、ブリッジが理由 `system-alert-blocked` を付けて返すので、
 `iosAlertHandler` の登録があれば閉じてから撃ち直す(注記 `system-alert-retried`。`stale-ref` の引き直しと同じ入口。
-陽性対照は `TestProjects/E2E-iOS/scenarios/_disabled/93_届けずに断られたタップの撃ち直し.swift` = 緑 + その注記が正解)。
+ツールが対象を待った後の tap は撃つ前の確かめが先にアラートを閉じるので、待つ間に出たアラートでは撃ち直しにならない。撃ち直しが起きるのは、
+撃つ前のどの確認でも閉じられなかったアラートに `/tap` が断られたとき(最後の確認の後に出た・確認がアラートを読めなかった等)。毎回起こせないのでデバイスの陽性対照は置かず、`SystemAlertUndeliveredRetryTests`(撃ち直しの判断)・`SystemAlertUndeliveredRunnerWiringTests`(ランナーが `/tap` だけに理由を付けること)・
+`RunnerInterruptionGuardScanTests`(ランナーが遮られた操作を 422 で返すこと)で守る = DR-305)。
 代わりに、割り込みを閉じたステップが落ちたときだけ注記が出る:
 
 ```

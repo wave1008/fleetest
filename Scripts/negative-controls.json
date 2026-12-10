@@ -87,13 +87,13 @@
       }
     },
     {
-      "project": "E2E-iOS", "file": "93_届けずに断られたタップの撃ち直し.swift", "profile": "ios-xcuitest", "os": "ios",
-      "class": "届けずに断られたタップの撃ち直し",
+      "project": "E2E-iOS", "file": "93_待つ間に出た登録済みのアラート.swift", "profile": "ios-xcuitest", "os": "ios",
+      "class": "待つ間に出た登録済みのアラート",
       "resetPhotos": "com.ftester.e2e.ios",
-      "guards": "ステップ開始の確認の後・撃つ直前に出た登録済みの権限アラートに遮られたタップ(ブリッジが届けずに断った = system-alert-blocked)は、閉じてから撃ち直す",
-      "watches": ["Sources/FTCore/StepExecutor+StaleRef.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Runner/FleetestRunnerUITests/CoordinatePinch.swift", "Sources/FTBridgeClient/BridgeClient.swift"],
+      "guards": "ツールが対象を待った後(有効待ち)の tap は撃つ直前にアラートを聞き、待つ間に出た登録済みの権限アラートを閉じて要素を引き直してから撃つ(DR-298)。撃って断られ撃ち直した回(system-alert-retried)は赤。届けずに断られたタップの撃ち直しはこの形では通らない(DR-305)",
+      "watches": ["Sources/FTCore/StepExecutor+SystemUIWait.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+SystemAlertProbe.swift", "Sources/FTCore/SystemUIGate.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Runner/FleetestRunnerUITests/BridgeRouter.swift", "E2EAppIOS/Sources/Screens/DiagnosticsScreen.swift"],
       "scenarios": {
-        "S0010": { "expect": "green", "notesContains": ["system-alert-retried"] }
+        "S0010": { "expect": "green", "notesContains": ["waited-for-enabled", "waited-for-system-ui"], "notesAbsent": ["system-alert-retried"] }
       }
     },
     {
