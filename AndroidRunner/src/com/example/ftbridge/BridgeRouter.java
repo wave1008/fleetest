@@ -751,7 +751,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         AccessibilityNodeInfo root = ua().getRootInActiveWindow();
         AccessibilityNodeInfo slider = null;
         // **枠の中にスライダーがちょうど1つならそれ**(撮った時点の ref の中心には、動いたつまみがもう居ないことがある)。
-        // 0 か 2 以上なら ref の中心で探す(範囲スライダーの取り違えはホストが撃つ前に断っている)
+        // 0 か 2 以上なら ref の中心で探す(外側の入れ物を名指した範囲スライダーはホストが撃つ前に断っている)
         if (root != null && area != null) {
             Rect bounds = new Rect((int) Math.round(area.optDouble("x")), (int) Math.round(area.optDouble("y")),
                     (int) Math.round(area.optDouble("x") + area.optDouble("width")),
@@ -760,7 +760,18 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             collectSlidersIn(root, bounds, inside);
             if (inside.size() == 1) slider = inside.get(0);
         }
-        if (slider == null && root != null) slider = smallestSliderAt(root, center[0], center[1]);
+        if (slider == null && root != null) {
+            // 重なった範囲スライダーのつまみは木で同じ枠になり、どちらの ref の中心にも両方が入る。後の方を黙って選ぶと
+            // 名指したつまみと別のつまみを動かして緑になるので、枠まで同じ2つ以上は撃たずに断る
+            java.util.List<AccessibilityNodeInfo> atPoint = new java.util.ArrayList<>();
+            collectSlidersAt(root, (int) Math.round(center[0]), (int) Math.round(center[1]), atPoint);
+            if (atPoint.size() >= 2 && sameBounds(atPoint)) {
+                throw new BridgeException(422, "reference [" + ref + "]'s position holds " + atPoint.size()
+                        + " sliders with the same frame (overlapping thumbs of a range slider), so which one to move"
+                        + " cannot be decided; nothing was sent");
+            }
+            slider = smallestSliderAt(root, center[0], center[1]);
+        }
         // 取り直せていない(false)ノードは中身が古いままなので撃たない(.claude/rules/android.md)。
         // **何も撃っていないので stale-ref**(ホストが木を撮り直して引き直す。Pixel 3a・Android 12 で、直後の問い合わせでは見つかる
         // スライダーをこの瞬間だけ見つけられなかった = 実測)
@@ -780,6 +791,28 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
         if (area.contains(bounds.centerX(), bounds.centerY())) out.add(node);
+    }
+
+    /** 点を含むスライダーを集める(入れ子は内側だけ。collectSlidersIn と同じ) */
+    private static void collectSlidersAt(AccessibilityNodeInfo node, int x, int y, java.util.List<AccessibilityNodeInfo> out) {
+        if (node == null) return;
+        int before = out.size();
+        for (int i = 0; i < node.getChildCount(); i++) collectSlidersAt(node.getChild(i), x, y, out);
+        if (out.size() > before || !isSliderLike(node)) return;
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (bounds.contains(x, y)) out.add(node);
+    }
+
+    private static boolean sameBounds(java.util.List<AccessibilityNodeInfo> nodes) {
+        Rect first = new Rect();
+        nodes.get(0).getBoundsInScreen(first);
+        for (int i = 1; i < nodes.size(); i++) {
+            Rect other = new Rect();
+            nodes.get(i).getBoundsInScreen(other);
+            if (!first.equals(other)) return false;
+        }
+        return true;
     }
 
     private static boolean isSliderLike(AccessibilityNodeInfo node) {

@@ -93,12 +93,32 @@ func applyProfileOrientation(_ core: FTDriveCore, file: StaticString, line: UInt
 public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "openURL")
     let driver = core.driver
+    // package なしで配った回(Android。対象アプリに口が無い)の前面のアプリ。配送の後に1回読む(DR-303)
+    let landing = LockedValue<(sentWithoutPackage: Bool, front: String?)>((false, nil))
     core.performCustom(description: "openURL \"\(url)\"", command: "openURL", file: file, line: line,
                        note: {
-                           driver.lastActionNote?.hasPrefix(StepNote.openURLSessionNotRestoredPrefix) == true
-                               ? .openURLSessionNotRestored : nil
+                           if driver.lastActionNote?.hasPrefix(StepNote.openURLSessionNotRestoredPrefix) == true {
+                               return .openURLSessionNotRestored
+                           }
+                           return landing.withLock { $0.sentWithoutPackage } ? .openURLSentWithoutPackage : nil
+                       },
+                       noteText: {
+                           let state = landing.withLock { $0 }
+                           guard state.sentWithoutPackage else { return nil }
+                           return StepExecutor.openURLSentWithoutPackageText(appUnderTest: core.appBundleID, front: state.front)
                        }) {
+        landing.withLock { $0 = (false, nil) }
         try await driver.openURL(url, bundleID: core.appBundleID)
+        // 対象アプリに口が無く package なしで配った事実(`AndroidDriver.openURL` が載せる)と、そのとき前面に居るアプリを記録する。
+        // 前面が対象アプリに戻るまでの肯定の読み・操作に注記が付く(`StepExecutor.noteOpenedURLLanding`)。合否は変えない
+        // Android だけ読む(iOS の lastActionNote は note クロージャが読む `open-url-session-not-restored` の控えで、先に読むと消える)
+        if core.platform == "android", driver.lastActionNote == StepNote.openURLSentWithoutPackageMarker {
+            let front = (try? await driver.snapshot())?.sessionBundleID
+            landing.withLock { $0 = (true, front) }
+            core.executor.noteOpenedURLSentWithoutPackage(front != core.appBundleID)
+        } else {
+            core.executor.noteOpenedURLSentWithoutPackage(false)
+        }
         // 配送(simctl openurl)はアプリと話さずに成功する = 配送の途中・直後にアプリが落ちても緑のまま返り、次の操作で初めて赤になった。
         // 起こしたアプリが居ないことはプロセスの照会で言える(別のアプリを開く URL でも、対象アプリは背面で生きている)
         if core.appUnderTestLife == .launched, let evidence = core.appProcessEvidence?(true), !evidence.isEmpty {
@@ -204,7 +224,8 @@ public func installApp(_ appPackageFile: String? = nil,
     let core = FTRuntime.requireCore(command: "installApp")
     let driver = core.driver
     let description = appPackageFile.map { "installApp \"\($0)\"" } ?? "installApp"
-    core.performCustom(description: description, command: "installApp", file: file, line: line) {
+    core.performCustom(description: description, command: "installApp",
+                         installedPackagePath: appPackageFile ?? core.appPathOverride, file: file, line: line) {
         if let installControl = core.installControl {
             // 110s: FTSync.commandTimeout(120s。performCustom を包む外枠)より内側に収め、
             // ここで先に installApp 固有の理由を返す(外枠だと汎用の "operation timed out" になる)
@@ -786,7 +807,7 @@ public func tapAppIcon(_ appIconName: String? = nil,
                 + (sawUnnamedRow ? " (the list had rows without a name; the visible category folders "
                     + "were opened too)" : "")
                 + appIconRemovedByScenarioNote(iconName: appIconName, appDisplayName: core.appDisplayName,
-                                               stoppedCommand: core.executor.appUnderTestStoppedCommand))
+                                               stoppedCommand: core.executor.appUnderTestAdviceCommand))
         }
 
         try await driver.home()
@@ -863,7 +884,7 @@ public func tapAppIcon(_ appIconName: String? = nil,
                 try await failIfSystemAlertInFront()
                 throw FTCommandError.message("App icon not found.(\(appIconName))" + untappableNote()
                     + appIconRemovedByScenarioNote(iconName: appIconName, appDisplayName: core.appDisplayName,
-                                                   stoppedCommand: core.executor.appUnderTestStoppedCommand))
+                                                   stoppedCommand: core.executor.appUnderTestAdviceCommand))
             }
         }
     }
@@ -1075,6 +1096,11 @@ private func stoppedNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
 func canSelectNote(_ parts: [String?]) -> String? {
     let shown = parts.compactMap { $0 }
     return shown.isEmpty ? nil : shown.joined(separator: "; ")
+}
+
+/// 素のステップの注記の連結。**複数一致の注記が先頭**(本命の事実と #id で名指す対処が先に読める。ドライバの汎用の対処文は後 = )
+func stepShownNote(ambiguousMatch: String?, driverFallback: String?, behindModal: String?) -> String? {
+    canSelectNote([ambiguousMatch, driverFallback, behindModal])
 }
 
 public struct FTBranch {
@@ -1476,7 +1502,7 @@ func notRunningAppBackRefusal(core: FTDriveCore) async -> StoppedAppRefusal? {
     return StoppedAppRefusal(
         message: "back: the app under test (\(core.appBundleID)) is not running — this scenario stopped it — so nothing was"
             + " sent. back() would start it, and a person cannot go back into an app that is not running"
-            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: core.executor.appUnderTestStoppedCommand)))
+            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: core.executor.appUnderTestAdviceCommand)))
 }
 
 extension FTDriveCore {
@@ -1504,7 +1530,7 @@ extension FTDriveCore {
         }
         return "The app under test (\(appBundleID)) is not running — this scenario stopped it — so this step was not sent:"
             + " it would start the app without the in-app bridge, and every later step would fail"
-            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: executor.appUnderTestStoppedCommand))
+            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: executor.appUnderTestAdviceCommand))
     }
 }
 

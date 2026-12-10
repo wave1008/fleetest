@@ -324,9 +324,8 @@ struct RemoteRunDispatcher {
         // saveHostFacts/relinkCollectedReports/writeLastResults の3箇所へ共有する
         // (同じ全件走査(過去2か月分)を毎ディスパッチ2回行うと重い)
         let texts = collectedScenarioTexts(
-            project: project, stamp: stamp, transferredScenarioPaths: transferredScenarioPaths)
-        // relink より先に撃つ(relink が reportPath を書き換えると stamp がファイルから消え、
-        // stamp 走査で machine を採れなくなる。実ディスパッチで machine 欠落を確認)
+            project: project, transferredScenarioPaths: transferredScenarioPaths)
+        // relink より先に撃つ(relink が reportPath を書き換える前の記録から machine を採る)
         saveHostFacts(project: project, overheadSeconds: overheadSeconds, session: session, texts: texts)
         relinkCollectedReports(project: project, stamp: stamp, texts: texts, runJSONPaths: transferredRunJSONPaths)
         // リモートで走った分の `--failed` 記録を手元へ書く。リモート側の
@@ -1376,26 +1375,26 @@ struct RemoteRunDispatcher {
         if relinked > 0 { log("==> relinked \(relinked) report path(s) to the collected copies") }
     }
 
-    /// **この stamp を含む・今回の回収で転送された** scenario JSON だけを読む。
+    /// **今回の回収で転送された** scenario JSON だけを読む。
     /// 「当月+前月の runs ディレクトリを全件 String で読み `contains(stamp)`」という走査を
     /// `saveHostFacts`/`relinkCollectedReports` がそれぞれ独立に行うと、
     /// 手元の E2E-CMP 規模(46,945 ファイル)で1回23.6秒 × 2回 = ディスパッチごとに約50秒
     /// 手元レーンを遊ばせる。`transferredScenarioPaths` は `collectArtifacts` が
     /// rsync `--out-format=%n` から拾った一覧(このディスパッチで新規に転送されたファイルだけ)
-    /// なので、件数は「今回走った本数」程度で済む。`stamp` を含むかの確認は残す(このディスパッチの
-    /// stamp は一意なので理屈上は不要だが、判定を一箇所(この関数)に保つ)。
+    /// なので、件数は「今回走った本数」程度で済む。**中身が stamp を含むかは見ない**(転送の対象はこのディスパッチの印より
+    /// 新しい run のフォルダだけ = 一覧で足りる。stamp はレポートのパスにしか現れないので、reportPath の無い記録
+    /// = 打ち切り・異常終了・beforeAll の失敗で走らせなかった分・earlierTestFailed を落とし、`--failed` が拾わなかった)。
     /// 呼び出し側は結果を1回だけ作り、saveHostFacts/relinkCollectedReports/writeLastResults へ渡す
     // internal(not private): RemoteDispatcherScenarioTextsTests exercises this directly with a
     // fake results/ tree to prove the "only the transferred paths" scoping
     func collectedScenarioTexts(
-        project: TestProject, stamp: String, transferredScenarioPaths: [String]
+        project: TestProject, transferredScenarioPaths: [String]
     ) -> [(url: URL, text: String)] {
         let localResults = project.rootURL.appendingPathComponent("results")
         var results: [(URL, String)] = []
         for relative in transferredScenarioPaths {
             let url = localResults.appendingPathComponent(relative)
-            guard let text = try? String(contentsOf: url, encoding: .utf8),
-                  text.contains(stamp) else { continue }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             results.append((url, text))
         }
         return results

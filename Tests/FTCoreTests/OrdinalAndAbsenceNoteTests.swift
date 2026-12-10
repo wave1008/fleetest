@@ -38,6 +38,11 @@ final class OrdinalAndAbsenceNoteTests: XCTestCase {
         var countZero = FlowStep(assert: "count", locator: FlowLocator(id: "x"))
         countZero.expectedCount = 0
         XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: countZero, owner: other, appUnderTest: app))
+        // 条件の判定のステップ(action も assert も無い)・select・keyboardIsNotShown も「無い」で通る側として注記を付ける
+        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
+        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(action: "select", locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
+        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(assert: "keyboardNotShown"), owner: other, appUnderTest: app))
+        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(action: "tap", locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
     }
 
     func testAndroidNotExistOnAnotherAppsTreePassesWithTheNote() async {

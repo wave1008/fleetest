@@ -8,15 +8,20 @@ import Foundation
 
 enum RunPlacementPreflight {
 
-    /// 選び方の確定後(フォルダ・--failed の後)に呼ぶ。dry-run では呼ばない(--debug では呼ぶ)。
+    /// 選び方の検査だけ。dry-run もこれだけは通す(本番が必ず断る選び方を緑と言わない)。違反は ValidationError
+    static func checkSelection(selected: [ScenarioInfo], all: [ScenarioInfo]) throws {
+        if let message = ClassPlacementRules.selectionError(selected: selected, all: all) {
+            throw ValidationError(message)
+        }
+    }
+
+    /// 選び方の確定後(フォルダ・--failed の後)に呼ぶ。dry-run では呼ばず `checkSelection` だけを呼ぶ(--debug では呼ぶ)。
     /// 違反は ValidationError。broadcast は断らず1行だけ出す(log)
     static func check(
         selected: [ScenarioInfo], all: [ScenarioInfo], measuresResponse: Bool, broadcast: Bool,
         log: (String) -> Void
     ) throws {
-        if let message = ClassPlacementRules.selectionError(selected: selected, all: all) {
-            throw ValidationError(message)
-        }
+        try checkSelection(selected: selected, all: all)
         if measuresResponse, let message = ClassPlacementRules.measurementError(selected) {
             throw ValidationError(message)
         }

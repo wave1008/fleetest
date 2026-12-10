@@ -4,6 +4,13 @@
 import Foundation
 
 extension StepExecutor {
+    /// 投げられたエラーの素性。**エラーの型が名乗るものだけを見る**
+    /// (`StepFailureKindProviding`。localizedDescription の文言一致で仕分けると、
+    /// 文言を直した瞬間に静かに分類が消える)。名乗らない型は nil = 推測しない
+    public static func failureKind(thrown error: Error) -> StepFailureKind? {
+        (error as? StepFailureKindProviding)?.stepFailureKind
+    }
+
     /// XCUITest ランナーが type(replace:) / clearInput の消去の途中で欄が木から消えたときに返す 422 の本文の先頭
     /// (`Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift` の `requirePresent`。`DriverFailureTextTests` が両者の一致を固定する)。
     /// **整形だけに使う**: failureKind は決めない(DR-1。仕分けは `DriverError` の case)
@@ -11,7 +18,10 @@ extension StepExecutor {
 
     /// 横向きの SpringBoard のアラートのボタンは押せない(MN-66.6)。縦へ戻すと押せる。DSL の `tap` の 422 と、登録の押しが失敗した文が
     /// 同じ対処を言う(MCP のブリッジの断り `refuseLandscapeSpringBoardTap` も「縦へ戻してから」と言う)
-    static let landscapeAlertRemedy = "Call rotateTo(.portrait) first, then press the button (and rotate back if the scenario needs landscape)"
+    static let landscapeAlertRemedy = "Call rotateTo(.portrait) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, so they still cannot be pressed: register iosAlertHandler before the step that raises the alert, or raise it in portrait"
+
+    /// 縦向きなのに、ステップが名指したアラートのボタンを押せなかったときの対処(横向きで出たアラートは縦へ戻してもボタンが枠の外に残ることがある)
+    static let keptButtonsAlertRemedy = "If the alert was raised in landscape, its buttons can stay outside its frame after rotating back: register iosAlertHandler before the step that raises the alert, or raise it in portrait"
 
     /// 投げられたエラーの失敗文。素のドライバ文は `error.localizedDescription`
     /// `step`: 失敗したステップ(横向きのアラートの断りで、対象がそのアラートのボタンかを見分けるのに使う)
@@ -27,14 +37,19 @@ extension StepExecutor {
             }
             return text
         }
-        if case DriverError.systemAlertBlocked? = error as? DriverError,
-           (try? await driver.status())?.orientation == .landscape {
-            // 対象がそのアラートのボタンなら、ブリッジの文(「先にボタンを押して閉じよ」= 今撃った手)を言わず事実と対処だけ言う
+        if case DriverError.systemAlertBlocked? = error as? DriverError {
+            let landscape = (try? await driver.status())?.orientation == .landscape
+            // 対象がそのアラートのボタンなら、ブリッジの文(「先にボタンを押して閉じよ」= 今撃った手)を言わず事実と対処だけ言う。
+            // 縦向きでも言う: 横向きで出たアラートは縦へ戻してもボタンが枠の外へはみ出して押せないことがある
             if let step, let alert = await alertWhoseButtonTheStepTargets(step) {
-                return "execution error: the tap on a button of \(alert) was not delivered. " + SystemUIGate.landscapeAlertFact
-                    + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
+                let fact = "execution error: the tap on a button of \(alert) was not delivered"
+                return landscape
+                    ? fact + ". " + SystemUIGate.landscapeAlertFact + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
+                    : fact + FailureTextLayout.remedyLine(Self.keptButtonsAlertRemedy)
             }
-            return "execution error: " + plain + ". " + SystemUIGate.landscapeAlertFact + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
+            if landscape {
+                return "execution error: " + plain + ". " + SystemUIGate.landscapeAlertFact + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
+            }
         }
         // pressEnter の 422 の本文(「did not press Enter: …」)は既に事実の文。「The driver returned an error (422):」の包みを1行目に残さない
         if case DriverError.argumentRejected(let detail)? = error as? DriverError, step?.action == "pressEnter" {

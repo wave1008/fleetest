@@ -33,6 +33,7 @@ terminateApp()
   layout, a different language changes labels and display formats (a stopwatch shows `00:00.00` on one and `00` on another), events or
   alarms already on the device change the order of lists, and an app opened for the first time on a device starts with its first-run screens (welcome, sign-in prompts). Run the scenario on devices with the same OS version and language as the one you
   wrote it on, do not depend on existing data (target the data you created, by its unique name), and close first-run screens with `ifCanSelect`.
+- **After `terminateApp()`, conditions and absence checks give the stopped answer.** `ifCanSelect` / `repeatWhileCanSelect` / `select` are "not found" and carry the note `the app was stopped by terminateApp`, `notExist` / `countIs(…, 0)` / `keyboardIsNotShown` pass with the note `absence-checked-on-another-app`, and on Android this also holds after `home()` / `back()` / `appSwitcher()` and for `notExist(…, scroll:)` (nothing is scrolled on the launcher). The stopped-app "not found" is not counted in the report's "ifCanSelect never matched" suggestion.
 - **`launchApp` does not erase the app's data** (saved content, login state, and so on). Only the
   process and the screen state are lost. To erase data, use `clearAppData()`.
 - **On iOS in the default mode (inapp-boost), `launchApp` / `restartApp` of an app other than the scenario's own app
@@ -50,7 +51,7 @@ terminateApp()
   A project that tests several apps keeps each app's scenarios under a run profile for that app, or
   passes the bundle ID explicitly — `launchApp("<id>")` (also `restartApp("<id>")`,
   `clearAppData("<id>")`) — in the steps that switch to another app.
-- **On Android, `openURL` / `launchApp(url:)` deliver to the target app when it can handle the URL, and otherwise to whichever app can** — before sending, the tool asks the OS whether the target app has an activity for the URL; if not, the URL is sent without a package (as on iOS), so another app's scheme works. If the URL goes to another app, the next step finds the target app not in the foreground. To open another app, `launchApp("<app ID>")` is also available.
+- **On Android, `openURL` / `launchApp(url:)` deliver to the target app when it can handle the URL, and otherwise to whichever app can** — before sending, the tool asks the OS whether the target app has an activity for the URL; if not, the URL is sent without a package (as on iOS), so another app's scheme works. If the URL goes to another app, the result does not change (some scenarios mean to open another app), but the `openURL` step gets the note `open-url-sent-without-package` (naming the app in front when it can be read), and until the target app is back in front, an `exist` / `tap` / `waitForDisplay` that passes on that app's screen gets the note `opened-url-landed-on-another-app`. Check something only the target app shows (its package name, a version label) to make sure. To open another app, `launchApp("<app ID>")` is also available.
 - **`openURL` does not restart the process** — that is the difference from `launchApp(url:)`,
   which restarts first and then delivers. Use `openURL` to test deep links arriving while the
   app is already open.

@@ -351,6 +351,16 @@ public enum SliderTarget {
         }
     }
 
+    /// iOS で、撃つ前に「スライダーでない」と言えるか(純粋)。`target` = `resolve` の結果。**スライダーでないと肯定的に言える型だけ**
+    /// (スイッチ・文字入力)で断る。型が slider でないことは根拠にしない —— CMP・RN の iOS のスライダーは `other` で出て
+    /// 帯の上のタップで合わせる(E2E の5 SUT。docs/framework-differences.md)。書き損じたセレクタのスイッチへ帯のタップを撃つと、
+    /// "0"/"1" が数として読めて成功に見える
+    public static let iosNonSliderTypes: Set<String> = ["switch", "toggle", "textField", "secureTextField", "searchField", "textView"]
+
+    public static func iosHasNoSlider(target: ElementInfo) -> Bool {
+        iosNonSliderTypes.contains(target.type)
+    }
+
     /// 木の範囲(`"0-100"`・負の端は `"-10-10"`)の両端。読めなければ nil
     public static func range(of target: ElementInfo) -> (lower: Double, upper: Double)? {
         guard let text = target.range,

@@ -143,7 +143,7 @@ extension StepExecutor {
         snapshot = try await freshSnapshot(.afterOwnMove)
         phase.snapshotMs += Self.ms(ContinuousClock.now - start)
         guard let (again, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
-            return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while waiting for it; it was closed, and the element was no longer on the screen, so it was not tapped"))
+            return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while the tool was waiting for or scrolling to it; it was closed, and the element was no longer on the screen, so it was not tapped"))
         }
         element = again
         resolvedElementThisStep = element
@@ -164,7 +164,7 @@ extension StepExecutor {
     }
 
     static func alertAfterToolWaitFact(_ target: String) -> String {
-        "a system alert came up in front of the app while waiting for \(target), so the step was not performed"
+        "a system alert came up in front of the app while the tool was waiting for or scrolling to \(target), so the step was not performed"
     }
 
     /// tap の撃つ前の有効待ち。有効になれば要素と木をその読みへ差し替えて注記の文を返す。待ち切れなければ撃つ直前の読みへ

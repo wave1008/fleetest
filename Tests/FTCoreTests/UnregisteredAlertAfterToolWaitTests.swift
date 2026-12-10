@@ -32,7 +32,7 @@ final class UnregisteredAlertAfterToolWaitTests: XCTestCase {
         XCTAssertEqual(outcome.failureKind, .systemUICovered, "\(outcome.status)")
         XCTAssertEqual(taps(log), [], "アラートの裏へ撃った: \(log.entries)")
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
-        XCTAssertTrue(message.contains("came up in front of the app while waiting for"), message)
+        XCTAssertTrue(message.contains("came up in front of the app while the tool was waiting for or scrolling to"), message)
         XCTAssertTrue(message.contains("iosAlertHandler"), "失敗時の助言(題名と登録の案内)が添わない: \(message)")
     }
 

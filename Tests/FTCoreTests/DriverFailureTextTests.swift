@@ -110,6 +110,23 @@ final class DriverFailureTextTests: XCTestCase {
         XCTAssertTrue(other.contains("Close it first"), other)
     }
 
+    /// 縦向きでも、対象がアラートのボタンなら「先に閉じよ」を言わない。縦向きに rotateTo を促さず、はみ出しの対処を言う
+    func testPortraitTapOnTheAlertsOwnButtonDoesNotSayCloseItFirst() async {
+        let driver = ThrowingDriver()
+        driver.orientation = .portrait
+        driver.alertButton = "許可しない"
+        let error = DriverError.systemAlertBlocked(detail: "a system alert is in front of the app. Close it first by tapping one of its buttons")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let own = await executor.driverFailureText(
+            for: error, step: FlowStep(action: "tap", locator: FlowLocator(label: "許可しない")))
+        XCTAssertFalse(own.contains("Close it first"), own)
+        XCTAssertFalse(own.contains("rotateTo(.portrait)"), own)
+        XCTAssertTrue(own.components(separatedBy: "\n").dropFirst().joined().contains("iosAlertHandler"), own)
+        let other = await executor.driverFailureText(
+            for: error, step: FlowStep(action: "tap", locator: FlowLocator(label: "別のボタン")))
+        XCTAssertTrue(other.contains("Close it first"), other)
+    }
+
     /// ランナーの文との一致(整形が静かに効かなくなるのを防ぐ。ランナーの文を直したらここも直す)
     func testRunnerStillSaysTheSentenceTheRewriteMatches() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

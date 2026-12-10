@@ -98,6 +98,7 @@ public enum JUnitReportWriter {
     /// skipped にすると、CI の中断で failures=0 の緑に見える。`<skipped>` は意図された未実行(`notApplicable`)と旧形式だけ
     static func isSkipped(_ record: ScenarioRunRecord) -> Bool {
         record.skipKind != .noWorker && record.skipKind != .interrupted && record.skipKind != .earlierTestFailed
+            && record.skipKind != .earlierSetupFailed
             && !record.passed && record.steps.failed == 0
             && record.steps.total > 0 && record.steps.skipped == record.steps.total
     }

@@ -31,5 +31,7 @@ keyboardIsNotShown()
   not give an answer that confirms the keyboard is hidden, so `keyboardIsNotShown` can fail there with
   "cannot determine the keyboard state"; use inapp-boost mode (or Android) when the scenario must confirm it.
 
+- **`keyboardIsNotShown` is an absence check, like `notExist`.** After the scenario stopped the app under test (`terminateApp()`, `removeApp()`, `clearAppData()`) it passes with the note `absence-checked-on-another-app` (a stopped app has no keyboard), on iOS and Android. After `home()` / `back()` / `appSwitcher()` left the app, it is refused until the app is back in front (`The app under test is not in the foreground …`), on both OS, because the keyboard of another screen says nothing about the app under test.
+
 ### Link
 - [index](../../index.md)

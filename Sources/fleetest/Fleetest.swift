@@ -767,7 +767,7 @@ struct RunScenarios: AsyncParsableCommand {
             }
             writeProgress(phase: "preparing")
         } else {
-            // 食い違っていても止めない(警告のみ。)
+            // 食い違っていても止めない(警告のみ)
             ScenarioHost.warnIfSkipBuildStale(project: testProject) { ConsoleOut.out($0) }
         }
         // **ビルドの後にも中断を見る**(ビルドの子は `BuildAbort` で止まる。止まる前に終わった回の中断を拾う)
@@ -817,9 +817,9 @@ struct RunScenarios: AsyncParsableCommand {
                 }
             }
             // バリアントのあるプロファイルは単位の記録(`<profile>/variants/<variant>/<ID>`)から読む。`--variant` で絞る前の宣言全体を母集団にする
-            let failedSet = ClassPlacementRules.expandingFailed(
-                LastResultsStore.failedIDs(project: testProject, profile: common.profile,
-                                           declaredVariants: variantPlan.declaredNames), all: all)
+            let recordedFailed = LastResultsStore.failedIDs(project: testProject, profile: common.profile,
+                                                            declaredVariants: variantPlan.declaredNames)
+            let failedSet = ClassPlacementRules.expandingFailed(recordedFailed, all: all)
             variantPlan = variantPlan.restrictingToFailed(failedSet)
             selected = variantPlan.infos(selected)
             guard !selected.isEmpty else {
@@ -832,7 +832,8 @@ struct RunScenarios: AsyncParsableCommand {
                     staleCount: failedSet.filter { !projectIDs.contains($0.id) }.count))
                 return
             }
-            ConsoleOut.out("→ Re-running the \(selected.count) scenario(s) that failed last time")
+            ConsoleOut.out(ClassPlacementRules.rerunMessage(
+                selectedIDs: selected.map(\.id), recordedFailed: recordedFailed))
         }
         guard !selected.isEmpty else {
             // (存在しない --folder は filterByFolders が既に断る = ここへ来るのは実在するが合致が0本の場合)
@@ -847,8 +848,10 @@ struct RunScenarios: AsyncParsableCommand {
             // 1本も走らない run を成功で終えない(CI で誤った緑になる。api run と同じ文言・DR-213)
             throw ValidationError("nothing to run (every scenario is marked @Deleted or @Draft)")
         }
-        // クラスの寄せ方(RR-8.3)の選び方の検査。dry-run はデバイスを使わないので掛けない(api run と同じ関数)
-        if !dryRun {
+        // クラスの寄せ方(RR-8.3)の選び方の検査。dry-run は選び方の検査(selectionError)だけ掛ける(api run と同じ関数)
+        if dryRun {
+            try RunPlacementPreflight.checkSelection(selected: selected, all: all)
+        } else {
             try RunPlacementPreflight.check(
                 selected: selected, all: all,
                 measuresResponse: common.profile.map {
@@ -1397,6 +1400,8 @@ struct RunScenarios: AsyncParsableCommand {
     /// (LaunchPreflightDriver のコメント)がそのまま開く。Xcode はランタイムごとに同名の
     /// シミュレータを作るので、同名2台は受け手環境で普通に起きる(実例あり)
     private static func resolveUdid(port: UInt16) async -> String? {
+        // 実機の記録(`bridge-<port>.device`)がある接続は Simulator ではない。udid は記録から取れるので、Simulator の名前引きもその警告も出さない
+        guard !PortDirectIOSTarget(port: port).physical else { return nil }
         guard let status = try? await PortDirectIOSTarget(port: port).makeDriver(timeoutSeconds: 5).status()
         else { return nil }
         // ブリッジが自分の Simulator の udid を申告していればそれを採る(同名の曖昧さが無い)
@@ -1570,14 +1575,15 @@ struct RunScenarios: AsyncParsableCommand {
             _ = try await driver.status()
             // 結果 JSON の worker は "<platform>:<logicalName ?? label>"。Android の直指定は serial で記録する
             // (無いと "android:android" と同じ語が2回並び、どの端末か後から分からない)。serial が無いときは欄の中身を言わない(label のまま)
-            // label は実行ログの見出し `▶ <シナリオ> [<label>]` に出る。Android は端末を言うため serial を含める(iOS は今のまま)
-            let worker = RunWorker(label: platform == "android" ? Self.directAndroidLabel(serial: serial) : platform,
+            // label は実行ログの見出し `▶ <シナリオ> [<label>]` に出る。Android は serial・iOS は port で端末を言う(worker は "ios:<port>")
+            let worker = RunWorker(label: platform == "android" ? Self.directAndroidLabel(serial: serial) : Self.directIOSLabel(port: port),
                                    platform: platform,
                                    driver: driver, connection: connection,
-                                   logicalName: platform == "android" ? serial : nil, deviceKind: nil)
+                                   logicalName: platform == "android" ? serial : String(port), deviceKind: nil)
             // 台の条件(@RequiresDevice / @ExcludesDevice)。RunOrchestrator を通らないのでここで照合する
             switch DirectRunDeviceGate.verdict(item.info.deviceRequirements, connection: connection,
                                                androidPhysical: DirectAndroidPhysical.of(connection, requirements: item.info.deviceRequirements),
+                                               observed: DirectObservedTraits.of(connection, requirements: item.info.deviceRequirements),
                                                label: ScenarioRunner.recordingWorker(worker)) {
             case .run:
                 break
@@ -1655,6 +1661,11 @@ struct RunScenarios: AsyncParsableCommand {
     /// プロファイルなしの Android の実行ワーカーの label(見出しに出る)。serial が無ければ端末を言えないので "android" のまま(DR-1)
     static func directAndroidLabel(serial: String?) -> String {
         serial.map { "android:\($0)" } ?? "android"
+    }
+
+    /// プロファイルなしの iOS(`--port`)の実行ワーカーの label(見出しに出る)。Android の serial と同じく端末を指す値 = ポート
+    static func directIOSLabel(port: UInt16) -> String {
+        "ios:\(port)"
     }
 
     // MARK: - 並列実行(iOS はポート毎のワーカー、Android は専用ワーカー)

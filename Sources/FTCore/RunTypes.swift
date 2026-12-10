@@ -257,8 +257,10 @@ public enum RunEvent: Sendable {
     /// worker は同じ flowURL を複数のワーカーが同時に走らせる broadcast で組を分けるため
     case flowStartedAt(worker: String, flowURL: URL, at: Date)
     case flowEndedAt(worker: String, flowURL: URL, at: Date)
-    /// 担当ワーカー不在などで実行できなかった(失敗として数える)
-    case flowSkipped(flowURL: URL, reason: String)
+    /// 担当ワーカー不在などで実行できなかった(失敗として数える)。`worker` = その台のラベル。
+    /// 台に配ったあとで実行しなかった回(@RunInOrder の後続)だけ持ち、担当ワーカーが居なくて配れなかった回は nil
+    /// (NDJSON の `worker` も欄ごと省く。同期相手: vscode-fleetest/src の実行ログ)
+    case flowSkipped(worker: String?, flowURL: URL, reason: String)
     /// もうどのワーカーもシナリオを実行しておらず、残りは録画のクリップ切り出しと後始末だけになった
     /// (録画を1本でも開始できた run で1回だけ。判定は TestingSlots)。NDJSON では "recordingFinalizing"。
     /// 拡張はここから録画タブへ移るまで「録画を編集中」を出す(vscode-fleetest/src/model.ts)

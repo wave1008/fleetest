@@ -320,6 +320,16 @@ final class SliderValueTests: XCTestCase {
         XCTAssertFalse(SliderTarget.androidHasNoSlider(element: container, target: container, in: [container, ranged]))
     }
 
+    /// iOS はスイッチ・文字入力だけ断る。slider 型でない要素(CMP・RN の iOS のスライダーは other)は通す
+    func testIOSRefusesSwitchAndTextInputButNotOtherTypedSliders() {
+        for type in ["switch", "toggle", "textField", "secureTextField", "searchField", "textView"] {
+            XCTAssertTrue(SliderTarget.iosHasNoSlider(target: el(1, type, id: "x", value: "0")), type)
+        }
+        for type in ["slider", "other", "button", "adjustable"] {
+            XCTAssertFalse(SliderTarget.iosHasNoSlider(target: el(1, type, id: "x", value: "50")), type)
+        }
+    }
+
     func testOutOfRangeIsRefusedFromTheTreesRange() {
         var slider = el(1, "slider", value: "50")
         slider.range = "0-100"

@@ -19,6 +19,10 @@ final class RunPlacementParityTests: XCTestCase {
             XCTAssertTrue(try source(file).contains("RunPlacementPreflight.check("), "\(file) が入口の検査を呼んでいない")
         }
         XCTAssertTrue(try source("DeviceMachineRunner.swift").contains("RunPlacementPreflight.check("))
+        // dry-run も選び方の検査だけは通す
+        for file in ["Fleetest.swift", "ApiRunCommand.swift"] {
+            XCTAssertTrue(try source(file).contains("RunPlacementPreflight.checkSelection("), "\(file) の dry-run が選び方を検査しない")
+        }
         for file in ["DeviceMachineRunner.swift", "ApiRunMachineFanout.swift"] {
             XCTAssertTrue(try source(file).contains("placementPreflight("), "\(file)")
         }
@@ -83,5 +87,12 @@ final class RunPlacementParityTests: XCTestCase {
         XCTAssertNoThrow(try RunPlacementPreflight.check(
             selected: [a, b], all: [a, b], measuresResponse: false, broadcast: true, log: { lines.append($0) }))
         XCTAssertEqual(lines.count, 1)
+    }
+
+    func testSelectionCheckAloneRefusesAMiddleTestButNotMeasurement() {
+        let a = ScenarioInfo(id: "C.a", title: "a", placement: .inOrder, order: 1)
+        let b = ScenarioInfo(id: "C.b", title: "b", placement: .inOrder, order: 2)
+        XCTAssertThrowsError(try RunPlacementPreflight.checkSelection(selected: [b], all: [a, b]))
+        XCTAssertNoThrow(try RunPlacementPreflight.checkSelection(selected: [a, b], all: [a, b]))
     }
 }

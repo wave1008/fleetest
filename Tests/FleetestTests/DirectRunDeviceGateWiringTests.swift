@@ -28,6 +28,21 @@ final class DirectRunDeviceGateWiringTests: XCTestCase {
         XCTAssertTrue(try source("DirectAndroidSerial.swift").contains("return AndroidPhysicalness.resolve(serial: serial)"))
     }
 
+    /// 観測した性質もプロファイルの経路の関数(`DeviceTraitsObservation`)から両経路が渡す
+    func testBothPathsPassObservedTraits() throws {
+        for file in ["Fleetest.swift", "ApiRunCommand.swift"] {
+            XCTAssertTrue(try source(file).contains("observed: DirectObservedTraits.of(connection, requirements: "), file)
+        }
+        let text = try source("DirectAndroidSerial.swift")
+        XCTAssertTrue(text.contains("DeviceTraitsObservation.serialTraits(serial:"))
+        XCTAssertTrue(text.contains("DeviceTraitsObservation.portTraits("))
+    }
+
+    /// 実機の接続では Simulator の名前引きと警告を出さない
+    func testResolveUdidSkipsPhysicalConnections() throws {
+        XCTAssertTrue(try source("Fleetest.swift").contains("guard !PortDirectIOSTarget(port: port).physical else { return nil }"))
+    }
+
     func testRetryHeadingsComeFromTheSharedRenderer() throws {
         for file in ["Fleetest.swift", "ApiRunCommand.swift", "ProfileRunner.swift"] {
             let text = try source(file)

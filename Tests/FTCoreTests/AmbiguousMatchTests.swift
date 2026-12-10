@@ -14,6 +14,19 @@ final class AmbiguousMatchTests: XCTestCase {
         XCTAssertFalse(note.contains("not pressable"), "押せる型には言わない: \(note)")
     }
 
+    /// Android の clickable 申告つきの staticText(Compose の押せるカード)は押せる。iOS は clickable を送らない(nil)ので型で決める
+    func testClickableStaticTextIsPressable() {
+        var card = el(1, "staticText", y: 0)
+        card.clickable = true
+        let note = AmbiguousMatch.shownNote(count: 3, pressed: card, replaced: false)
+        XCTAssertFalse(note.contains("not pressable"), note)
+        XCTAssertNil(AmbiguousMatch.unpressableFact(count: 3, pressed: card, replaced: false))
+        card.clickable = false
+        XCTAssertNotNil(AmbiguousMatch.unpressableFact(count: 3, pressed: card, replaced: false))
+        card.clickable = nil
+        XCTAssertNotNil(AmbiguousMatch.unpressableFact(count: 3, pressed: card, replaced: false))
+    }
+
     func testNoteWarnsWhenThePressedOneIsNotPressable() {
         let note = AmbiguousMatch.shownNote(count: 2, pressed: el(1, "staticText", y: 0), replaced: false)
         XCTAssertTrue(note.contains("a staticText is not pressable") && note.contains(".button&&<label>"), note)

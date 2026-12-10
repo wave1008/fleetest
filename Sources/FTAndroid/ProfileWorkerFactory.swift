@@ -368,11 +368,11 @@ public enum ProfileWorkerFactory {
     static func restoreOrientation(label: String, udid: String, requests: OrientationRestoreRequests,
                                    rotate: () async throws -> Void,
                                    deviceRotate: (() async throws -> Void)? = nil) async -> String? {
-        guard requests.take(udid: udid) else { return nil }
+        guard let cause = requests.takeCause(udid: udid) else { return nil }
         do {
             try await rotate()
             requests.restoreSucceeded(udid: udid)
-            return OrientationRestoreRequests.restoredMessage(label: label)
+            return OrientationRestoreRequests.restoredMessage(label: label, cause: cause)
         } catch {
             // アプリが前面に無い台(home / terminate の後)は rotate が届かない・断られる。デバイスの向きだけを1回戻す
             var secondReason: String?
@@ -380,11 +380,11 @@ public enum ProfileWorkerFactory {
                 do {
                     try await deviceRotate()
                     requests.restoreSucceeded(udid: udid)
-                    return OrientationRestoreRequests.restoredDeviceOrientationMessage(label: label, atRunEnd: false)
+                    return OrientationRestoreRequests.restoredDeviceOrientationMessage(label: label, atRunEnd: false, cause: cause)
                 } catch { secondReason = OrientationRestoreRequests.reason(for: error) }
             }
-            let retrying = requests.restoreFailed(udid: udid)
-            let message = OrientationRestoreRequests.failedMessage(label: label, reason: OrientationRestoreRequests.reason(for: error), retrying: retrying)
+            let retrying = requests.restoreFailed(udid: udid, cause: cause)
+            let message = OrientationRestoreRequests.failedMessage(label: label, reason: OrientationRestoreRequests.reason(for: error), retrying: retrying, cause: cause)
             return secondReason.map { OrientationRestoreRequests.withDeviceRotateFailure(message, reason: $0) } ?? message
         }
     }
@@ -410,22 +410,22 @@ public enum ProfileWorkerFactory {
     static func restoreOrientationAtRunEnd(label: String, udid: String, requests: OrientationRestoreRequests,
                                            rotate: () async throws -> Void,
                                            deviceRotate: (() async throws -> Void)? = nil) async -> String? {
-        guard requests.take(udid: udid) else { return nil }
+        guard let cause = requests.takeCause(udid: udid) else { return nil }
         do {
             try await rotate()
             requests.restoreSucceeded(udid: udid)
-            return OrientationRestoreRequests.restoredAtRunEndMessage(label: label)
+            return OrientationRestoreRequests.restoredAtRunEndMessage(label: label, cause: cause)
         } catch {
             var secondReason: String?
             if let deviceRotate {
                 do {
                     try await deviceRotate()
                     requests.restoreSucceeded(udid: udid)
-                    return OrientationRestoreRequests.restoredDeviceOrientationMessage(label: label, atRunEnd: true)
+                    return OrientationRestoreRequests.restoredDeviceOrientationMessage(label: label, atRunEnd: true, cause: cause)
                 } catch { secondReason = OrientationRestoreRequests.reason(for: error) }
             }
             requests.endOfRunFailed(udid: udid)
-            let message = OrientationRestoreRequests.failedAtRunEndMessage(label: label, reason: OrientationRestoreRequests.reason(for: error))
+            let message = OrientationRestoreRequests.failedAtRunEndMessage(label: label, reason: OrientationRestoreRequests.reason(for: error), cause: cause)
             return secondReason.map { OrientationRestoreRequests.withDeviceRotateFailure(message, reason: $0) } ?? message
         }
     }
@@ -553,8 +553,8 @@ public enum ProfileWorkerFactory {
         do {
             try await pressSystemUIButton(client: client, ref: ref)
         } catch {
-            return .failed(ResidualSystemAlertClearing.failedMessage(
-                label: label, alert: alert, reason: "pressing \u{201C}\(button)\u{201D} failed: \(error.localizedDescription)"))
+            // 押せなかった(横向きの SpringBoard の 422 を含む)も押しても残ったと同じ扱い = 起こし直しへ渡す(縦へ戻して押し直さない。MN-72)
+            return .stillThere(reason: "pressing \u{201C}\(button)\u{201D} failed: \(error.localizedDescription)")
         }
         // 待つのは閉じたと観測できるまで。上限は問い合わせ 6 回 × 0.5 秒 = 約 3 秒(実測: 押した直後の
         // 1回目の問い合わせで3回とも消えていた・押す往復を含めて約 0.8 秒。尽きたら「残っている」と言う)

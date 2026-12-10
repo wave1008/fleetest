@@ -103,6 +103,12 @@ public enum ReinstallPackageCheck: Equatable, Sendable {
         }
     }
 
+    /// パッケージ(.app / .ipa / .apk)の bundle ID / package 名。読めなければ nil(同期。.ipa / .apk は unzip を撃つ)
+    public static func packageIdentifier(path: String) -> String? {
+        if (path as NSString).pathExtension.lowercased() == "apk" { return AndroidPackageInspector.packageName(apkPath: path) }
+        return AppPackageReader.open(path: path)?.infoPlist?["CFBundleIdentifier"] as? String
+    }
+
     /// パスのパッケージが Simulator 用ビルドか(読めなければ false)。協調スレッドプールの外で読む
     public static func isSimulatorBuildOffPool(path: String) async -> Bool {
         await BlockingWork.offPool(name: "fleetest-package-inspect") {

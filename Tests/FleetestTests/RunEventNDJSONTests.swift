@@ -246,7 +246,7 @@ final class RunEventNDJSONTests: XCTestCase {
     func testFlowSkippedSynthesizesFullFailureSequence() throws {
         // 担当ワーカー不在のシナリオ。runFinished の failed に計上させるため、開始〜失敗〜終了の
         // 3行を合成する(1行でも欠けると Test Explorer の項目が実行中のまま残る)
-        let out = lines(.flowSkipped(flowURL: flowURL, reason: "ワーカーが全滅しました"))
+        let out = lines(.flowSkipped(worker: nil, flowURL: flowURL, reason: "ワーカーが全滅しました"))
         XCTAssertEqual(out.count, 3)
 
         let events = try out.map {
@@ -261,5 +261,15 @@ final class RunEventNDJSONTests: XCTestCase {
         for event in events {
             XCTAssertNil(event["worker"], "flowSkipped に worker を付けない: \(event)")
         }
+    }
+
+    /// 台に配ったあとの未実行(@RunInOrder の後続)は台を名指す。3行とも同じ worker
+    func testFlowSkippedAfterDispatchCarriesTheWorker() throws {
+        let out = lines(.flowSkipped(worker: workerLabel, flowURL: flowURL, reason: "not run: the earlier test failed"))
+        let events = try out.map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+        }
+        XCTAssertEqual(events.count, 3)
+        for event in events { XCTAssertEqual(event["worker"] as? String, workerLabel, "\(event)") }
     }
 }

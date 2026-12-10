@@ -28,7 +28,7 @@ final class LateJoinAbortTests: XCTestCase {
     private static func skipReasons(_ orchestrator: RunOrchestrator) async -> [String] {
         var reasons: [String] = []
         for await event in orchestrator.events {
-            if case .flowSkipped(_, let reason) = event { reasons.append(reason) }
+            if case .flowSkipped(_, _, let reason) = event { reasons.append(reason) }
         }
         return reasons
     }

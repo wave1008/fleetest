@@ -79,4 +79,14 @@ final class ResidualSystemAlertClearingWiringTests: XCTestCase {
         let later = try XCTUnwrap(body.range(of: "if ResidualSystemAlertClearing.softwareUpdateLaterButtons.contains(button) {"))
         XCTAssertLessThan(later.lowerBound, still.lowerBound)
     }
+
+    /// 押す要求自体が失敗した(横向きの 422 を含む)ときも、押しても残ったときと同じく起こし直しへ渡す
+    func testFailedPressRequestIsTreatedLikeStillThere() throws {
+        let text = try source("Sources/FTAndroid/ProfileWorkerFactory.swift")
+        let press = try XCTUnwrap(text.range(of: "static func pressResidualAlertButton("))
+        let body = String(text[press.lowerBound...].prefix(2500))
+        let thrown = try XCTUnwrap(body.range(of: "} catch {"))
+        let after = String(body[thrown.upperBound...].prefix(400))
+        XCTAssertTrue(after.contains("return .stillThere(reason: \"pressing"), after)
+    }
 }

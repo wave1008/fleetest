@@ -12,8 +12,6 @@ extension StepExecutor {
     /// user-docs の tap / select_and_assert(約 0.7 秒と書いている)も直す
     /// MCP の `selector`(`withSelectorTarget`)も同じ回数・同じ間隔で探し直す(シナリオの行と同じ探し方)
     public static let defaultLocatorRetryAttempts = 3
-    /// 寄せの前後で枠の高さが縮んだと数えない差(pt / Android は px)。木の丸め。これを超えて縮めば「切られた」
-    static let nudgeHeightShrinkTolerance = 2.0
 
     /// 既定の探し直しの待ちの合計[秒](撮影の時間は含まない)。失敗文に出す数字の唯一の出どころ
     static var defaultLocatorRetrySeconds: Double {
@@ -183,6 +181,8 @@ extension StepExecutor {
         // (探索が最後に見た木は新しいのに、ここで古い木を掴むと**見つけたはずの要素が消えて**
         // `cannot resolve the locator` になる。CMP/Android で実測した失敗そのもの)
         var searchSwiped = false
+        // 探索の払い(DR-298)・下の再試行で眠ったか = ツールが時間を使った = 撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機
+        var toolWaitedForTarget = false
         if step.direction != nil, step.locator != nil {
             let result = try await runScrollSearch(step: step, phase: &phase)
             scrollSearchNote = recordedScrollSearchNote(result, scrollFrameNote: pendingScrollFrameNote)
@@ -224,6 +224,7 @@ extension StepExecutor {
                 return StepOutcome(status: result.modalStopped ? failedWithoutKind(message) : failed(.notFound, message))
             }
             searchSwiped = true
+            toolWaitedForTarget = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0
         }
 
         // ロケータ解決の再試行(ファイル冒頭のセマンティクス参照: 最大3回、計700ms)
@@ -420,7 +421,6 @@ extension StepExecutor {
         }
         // この待ちで読んだ木に Compose の要素があったか(ラッチ。ここから先の再読みごとに足す)
         var composeSeenInWait = ElementRenderer.containsCompose(snapshot.elements)
-        var toolWaitedForTarget = false  // 下の再試行で眠ったか = 撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機
         if resolved == nil || grabbedGhost(resolved) {
             if let timeout = step.timeout {
                 // timeout == 0: リトライなし(初回スナップショットのみ。ifCanSelect/select の空振り短縮用)

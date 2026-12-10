@@ -45,6 +45,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`notExist` ignores visibility](../commands/existence_assertion.md#notes) — an element merely covered by a modal but still in the tree counts as present, and the check fails after the wait.
 - [Absence passes behind a dialog (`absence-behind-modal`)](../commands/existence_assertion.md#notes) — a dialog in front can remove elements from the tree, so `notExist` passes (with this note) though the element is behind it; close the dialog first.
 - [Absence read on another app (`absence-checked-on-another-app`)](../commands/existence_assertion.md#notes) — on Android, `notExist` passes with this note while another app is in front and says nothing about your app; bring your app back first.
+- [Absence after the scenario stopped the app (`absence-on-stopped-app`)](../commands/existence_assertion.md#notes) — on iOS, `notExist` passes without reading a screen because the scenario itself stopped the app; the element really is absent from it. Start the app first to check its screen.
 - [`countIs` inside a scrolling list (`count-in-scrolling-list`)](../commands/existence_assertion.md#notes) — the number of rows on the screen depends on its size and orientation, so the count can differ on another device; count what does not depend on the screen.
 - [Truncated text on the visibility check](../commands/existence_assertion.md#notes) — ellipsis (`text-ellipsized`) or more than half drawn (`text-partially-hidden`) passes with a note, half or less fails; use `requireVisible: false` if hiding is intended.
 - [`exist` with several matching elements](../commands/existence_assertion.md#notes) — passes if the text of any match is visible (the remaining matches are checked when the first is not); `[n]` and relative selectors check only that one.
@@ -78,6 +79,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`setPickerValue` turns exactly one wheel](../commands/gestures.md#notes) — name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
 - [A slider may not move with `swipeBy`](../commands/gestures.md#notes) — `swipeBy` swipes across the element's centre, so the slider does not move unless the thumb is at the centre. Set the value with `setSliderValue`.
 - [`setSliderValue` may tap the slider's track](../commands/gestures.md#notes) — a slider that accessibility actions cannot move is set by tapping along its track (it passes through other values on the way).
+- [`setSliderValue` refuses a switch or a text field, and overlapping range-slider thumbs on Android](../commands/gestures.md#notes) — nothing is sent; move overlapping thumbs apart first.
 - [`setSliderValue` / `setPickerValue` take no `scroll:`](../commands/gestures.md#notes) — bring an off-screen control on screen with `scrollTo()` first, or wrap the step in `withScrollDown { }`.
 - [`setSliderValue` cannot set a slider whose value is not in the snapshot](../commands/gestures.md#notes) — Flutter sliders in iOS xcuitest mode are like this. The default inapp-boost mode sets them.
 - [React Native's `@react-native-community/slider` cannot be set with `setSliderValue` on iOS in either mode](../commands/gestures.md#notes) — it appears in the snapshot as an `other` with no value. Check the value through text on the screen.
@@ -118,6 +120,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### Keyboard assertion (keyboardIsShown, keyboardIsNotShown)
 - [Unknown keyboard state is never "hidden"](../commands/keyboard_assertion.md#notes) — `keyboardIsNotShown` can fail with "cannot determine the keyboard state" in iOS xcuitest mode; use inapp-boost or Android when you must confirm hiding.
+- [`keyboardIsNotShown` is an absence check, like `notExist`](../commands/keyboard_assertion.md#notes) — after the scenario stopped the app it passes with the note `absence-checked-on-another-app`; after `home()` / `back()` / `appSwitcher()` it is refused until the app is back in front.
 
 ### launchApp, restartApp, terminateApp, openURL
 - [`launchApp` always terminates first](../commands/launch_app.md#notes) — it never just foregrounds the app, so every call starts at the entry screen. Apps that restore their previous screen (OS stock apps such as Contacts and Notes) are the exception: put steps right after it that return to the list.
@@ -126,7 +129,8 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [iOS inapp-boost: other apps fail mid-scenario](../commands/launch_app.md#notes) — the in-app bridge cannot drive another app; put steps on other apps (such as Settings) in a separate scenario under a profile naming that app.
 - [fleetest's own bridge cannot be the target](../commands/launch_app.md#notes) — passing the bridge's ID to `launchApp` / `restartApp` fails without sending anything.
 - [Default app resolution](../commands/launch_app.md#notes) — an omitted `appID` resolves from the run profile, app profile, then platform app; `@TestClass` has no `app:`, so running the same scenario under another profile changes the app; with several apps, pass the bundle ID or use a per-app profile.
-- [Android `openURL` sends without a package when the target app cannot handle the URL](../commands/launch_app.md#notes) — another app's scheme reaches that app (as on iOS); the next step then finds the target app not in the foreground.
+- [After `terminateApp()`, conditions and absence checks give the stopped answer](../commands/launch_app.md#notes) — `ifCanSelect` / `select` are "not found" (note `the app was stopped by terminateApp`), `notExist` / `countIs(…, 0)` / `keyboardIsNotShown` pass with `absence-checked-on-another-app`.
+- [Android `openURL` sends without a package when the target app cannot handle the URL](../commands/launch_app.md#notes) — another app's scheme reaches that app (as on iOS); the `openURL` step gets `open-url-sent-without-package`, and a passing `exist` / `tap` on that app's screen before the target app is back gets `opened-url-landed-on-another-app`.
 - [`openURL` does not restart the process](../commands/launch_app.md#notes) — use it for deep links to an open app, and `launchApp(url:)` to restart then deliver.
 - [In a browser, `openURL` may not add the page to the history](../commands/launch_app.md#notes) — to check back and forward, move with a link or the address bar.
 - [First `openURL` on a Simulator](../commands/launch_app.md#notes) — a one-time "Open in …?" alert is dismissed automatically; if the session could not be re-pointed at the app, the step passes with `open-url-session-not-restored`.
@@ -294,6 +298,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Use `value*` for text fields](../commands/value_assertion.md#notes) — an empty field is `valueIsEmpty` everywhere, while `text` returns the placeholder in Compose iOS, Flutter iOS and React Native, so do not assert `textIsEmpty` on fields.
 - [Negative and empty forms ignore visibility](../commands/value_assertion.md#notes) — none of these commands take `scroll:`, the same rules as text assertions.
 - [Chained checks use the grabbed value first](../commands/value_assertion.md#notes) — the device is polled only if that value does not yet satisfy the assertion.
+- [Negative `value*` / `text*` checks on a secure field fail](../commands/value_assertion.md#notes) — the field only reads masked, so a negation cannot be compared; check the masked length or the app's echo.
 
 ### Anything assertion (verify)
 - [A block with zero assertions is `inconclusive`](../commands/verify.md#notes) — it is neither passed nor failed and does not abort the scenario, so make sure the block really asserts something.

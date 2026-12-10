@@ -54,6 +54,8 @@ public enum RunSummaryReport {
     /// DSL の `StepDescription.describe` は FTCore から呼べないので、記録に残る素の説明(コマンド)・コメントで見る
     public static func language(records: [ScenarioRunRecord]) -> Language {
         for record in records {
+            // ツールが合成した記録の説明は英語の定型文にクラス名を差し込んだだけ = 利用者の言語の材料ではない
+            if record.skipKind?.isToolComposed == true { continue }
             // 題名は数えない(シナリオのレポートの `ReportLanguage.of` と同じ材料 = ステップの説明とコメントだけ。DR-272)
             var texts: [String] = []
             for step in record.timeline ?? [] {
@@ -254,6 +256,7 @@ public enum RunSummaryReport {
         case .noWorker: facts.append(language.pick("no device", "デバイスなし"))
         case .interrupted: facts.append(language.pick("interrupted before start", "中断で未開始"))
         case .earlierTestFailed: facts.append(language.pick("not run (earlier test failed)", "前のテストの失敗で未実行"))
+        case .earlierSetupFailed: facts.append(language.pick("not run (earlier setup failed)", "前段の失敗で未実行"))
         case .notApplicable, nil: break
         }
         if let reason = record.skipReason { facts.append(truncate(firstLine(reason))) }

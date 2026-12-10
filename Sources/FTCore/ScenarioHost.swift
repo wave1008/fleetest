@@ -784,7 +784,7 @@ public enum ScenarioHost {
         // ここで合成する3イベントは子の stdout 由来ではない(まだ子すら起きていない)ので
         // eventLog へは stream:"host" で書く(appendStdout との二重書きにはならない)
         // `detail` = 失敗のステップの詳細(表示条件の失敗のようにコマンドの終了コード・出力を載せるとき)
-        func abortBeforeLaunch(_ reason: String, detail: String? = nil) -> Bool {
+        func abortBeforeLaunch(_ reason: String, detail: String? = nil, skipKind: ScenarioSkipKind? = nil) -> Bool {
             let logEvent = ScenarioEvent.log("❌ \(reason)" + (detail.map { ": \($0)" } ?? ""))
             eventLog?.appendHost(logEvent)
             emit(logEvent)
@@ -811,7 +811,7 @@ public enum ScenarioHost {
                 let fileName = recording.recorder.record(builder.build(
                     passed: false, timedOut: false, startedAt: startedAt,
                     durationMs: DurationConversion.milliseconds(clock.now - clockStart), packageRoot: packageRoot(),
-                    humanOperations: humanOperations()))
+                    humanOperations: humanOperations(), skipKind: skipKind))
                 eventLog?.finish(fileBase: fileName)
             }
             return false
@@ -859,12 +859,12 @@ public enum ScenarioHost {
             handoff = value
         case .setUpDeviceFailed:
             return abortBeforeLaunch("setUpDevice of \(className) failed earlier on this device in this run,"
-                                     + " so this scenario was not run")
+                                     + " so this scenario was not run", skipKind: .earlierSetupFailed)
         case .setUpDeviceNotApplicable(let reason):
             return notApplicableBeforeLaunch(reason)
         case .beforeAllFailed:
             return abortBeforeLaunch("beforeAll of \(className) failed earlier in this run,"
-                                     + " so this scenario was not run")
+                                     + " so this scenario was not run", skipKind: .earlierSetupFailed)
         }
         let runner: URL
         do {
@@ -1251,6 +1251,11 @@ public enum ScenarioHost {
         // 子が scenarioFinished を出さずに終わった Android の台は、子が回転の設定を戻していない
         if passed == nil, connection.platform == "android", let serial = connection.serial {
             AndroidRotationRestoreRequests.shared.request(serial: serial)
+        }
+        // iOS も同じ形: scenarioFinished を出さずに終わった子(打ち切り・異常終了・中断)は向きを戻していないかもしれない。
+        // 回したか分からないので戻す側に倒す(縦へ戻すのは何度撃っても同じ結果)
+        if passed == nil, connection.platform == "ios", let udid = connection.udid {
+            OrientationRestoreRequests.shared.request(udid: udid, cause: .endedWithoutReporting)
         }
         // 子を**見届けた後**に知らせる(早く知らせると、まだ走っているシナリオの持ち分を外してしまう = 誤った緑)。
         // サーバーは接続が閉じたときに持ち分を外す(`RunLockServer.scenarioEnded`)

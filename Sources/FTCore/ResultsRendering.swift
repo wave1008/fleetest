@@ -109,7 +109,13 @@ public enum ResultsRendering {
                 let length = max(1, Int((Double(record.durationMs) / Double(maxDuration)) * 20))
                 bar = String(repeating: "█", count: length)
             }
-            return [formatLocal(record.startedAt), record.runID, record.platform, record.passed ? "✅" : "❌",
+            // 走らせずに合成した記録(未実行)は走って落ちた記録と同じ ❌ にしない。noWorker・notApplicable は従来どおり
+            let mark: String
+            switch record.skipKind {
+            case .interrupted?, .earlierTestFailed?, .earlierSetupFailed?: mark = "⏭ not run"
+            case .noWorker?, .notApplicable?, nil: mark = record.passed ? "✅" : "❌"
+            }
+            return [formatLocal(record.startedAt), record.runID, record.platform, mark,
                     String(record.durationMs), record.worker ?? "-", record.host, bar]
         }
         return SimpleTable.render(headers: headers, rows: tableRows)

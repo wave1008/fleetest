@@ -61,4 +61,18 @@ final class UnreadableSliverTests: XCTestCase {
                                "and-maps_transit_results.json: switch 3 種類の移動手段 13x144",
                                "and-maps_transit_results.json: button 3 種類の移動手段 13x144"], fired.joined(separator: "\n"))
     }
+
+    /// 送れる容器が重ならない細い要素に「送れ」と言わない。重なる scrollable の申告があれば従来の対処
+    func testRemedyOnlyTellsToScrollWhenAScrollerOverlaps() {
+        let sliver = el("button", 2604, 11)
+        var scroller = ElementInfo(ref: 2, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 0, width: 2604, height: 500), depth: 0)
+        XCTAssertFalse(StepExecutor.unreadableSliverRemedy(for: sliver, in: [sliver, scroller]).contains("Scroll it"))
+        scroller.scrollable = true
+        XCTAssertEqual(StepExecutor.unreadableSliverRemedy(for: sliver, in: [sliver, scroller]),
+                       "Scroll it fully into view before this step")
+        scroller.frame = FTRect(x: 0, y: 900, width: 2604, height: 500)
+        XCTAssertFalse(StepExecutor.unreadableSliverRemedy(for: sliver, in: [sliver, scroller]).contains("Scroll it"),
+                       "重ならない容器は切っていない")
+    }
 }

@@ -439,6 +439,7 @@ public final class StepExecutor {
 
     public func noteAppLaunched(bundleID: String? = nil) {
         if let bundleID { launchedBundleID = bundleID }
+        urlSentWithoutPackage = false
         semanticsOrderUnavailableApp = nil
         semanticsOrderCache = nil
         paintRanksCache = nil
@@ -907,6 +908,7 @@ public final class StepExecutor {
         liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
         rendererAsksThisStep = [:]; touchLandsAskedThisStep = nil
         absenceReadWhileStoppedThisStep = nil
+        landedOnForeignAppThisStep = nil
         firstFrameBlankObserved = false
         failureKindThisStep = nil
         traceThisStep = StepTraceBuffer()
@@ -984,6 +986,16 @@ public final class StepExecutor {
                     }
                 }
                 if Self.isSuccess(outcome.status) { await noteCoverOpenedBySwipe(action: action) }
+                // 止めたまま(Android)の `select` は前面の別アプリの木で空を返す = 「無い」で通る側。注記は検証と同じ
+                // **何も見つけなかった select だけ**(`outcome.selectNotFound`。実際の欄を読んで確かめたものには付けない)
+                if action == "select", outcome.selectNotFound, appUnderTestStopped,
+                   Self.absenceReadAnotherApp(isAndroid: isAndroid, step: step, owner: lastTreeOwnerThisStep,
+                                              appUnderTest: appUnderTestBundleID) {
+                    noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
+                    if let owner = lastTreeOwnerThisStep { absenceReadWhileStoppedThisStep = (owner, appUnderTestStoppedCommand) }
+                }
+                // package なしで配った openURL の後、前面の別のアプリの画面で通った操作(DR-303)
+                if Self.isSuccess(outcome.status) { noteOpenedURLLanding(step: step) }
                 // 失敗したなら、登録の無いシステムアラートが前面に無いかを1回だけ聞いて文言に添える
                 let status = annotatedWithPrecedingNudge(await noteLandscapeWithoutRotate(
                     onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase))), step: step)
@@ -1000,6 +1012,9 @@ public final class StepExecutor {
                                        failed: !Self.isSuccess(status), failureText: Self.failureText(of: status)),
                                    notes: collectedNotes(),
                                    trace: finishedTrace(),
+                                   // `select` は可視性検証に入る(skipped の注記を立てる)ので、入った事実も載せる。載せないと
+                                   // guardSkipped が guarded を超える
+                                   guardEntered: guardEnteredThisStep,
                                    // アクションは**解決した時点**で立てる(操作の成否より前)ため、
                                    // 失敗した操作の要素を持ち帰らないようここで落とす
                                    resolvedElement: Self.isSuccess(outcome.status)
@@ -1037,6 +1052,7 @@ public final class StepExecutor {
                         absenceReadWhileStoppedThisStep = (owner, appUnderTestStoppedCommand)
                     }
                 }
+                if Self.isSuccess(status) { noteOpenedURLLanding(step: step) }
                 status = await annotatedWithSystemAlert(status, phase: &phase)
                 status = await noteLandscapeWithoutRotate(onFailure: annotatedWithPrecedingNudge(status, step: step))
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
@@ -1204,36 +1220,17 @@ public final class StepExecutor {
     var appUnderTestStopped: Bool { appUnderTestLife.isStopped }
     /// 止めたコマンド名(止めたままのときだけ)。再び動かす手順の案内が `removeApp` だけ違う(`StoppedAppAdvice`)
     public var appUnderTestStoppedCommand: String? { appUnderTestLife.stoppedCommand }
-
-    /// 投げられたエラーの素性。**エラーの型が名乗るものだけを見る**
-    /// (`StepFailureKindProviding`。localizedDescription の文言一致で仕分けると、
-    /// 文言を直した瞬間に静かに分類が消える)。名乗らない型は nil = 推測しない
-    public static func failureKind(thrown error: Error) -> StepFailureKind? {
-        (error as? StepFailureKindProviding)?.stepFailureKind
-    }
-
-    /// コードだけでなく文言もステップの説明(括弧書き)に出す注記。書き手が読んで書き方を変えるためのもので、結果 JSON のコードだけでは
-    /// レポート・コンソールに出ない(`note(_:into:)` を通らない経路で立てる注記)
-    /// **書き手への警告として足した注記(合否を変えない)はここに載せる** —— 載せ忘れると結果 JSON のコードにしか出ず、レポートでは
-    /// 注記の無い ✅ に見える(40周目 iultra F1・im4 F1: absence-behind-modal / covered-by-front-element)
-    static let readerFacingNotes: [StepNote] = [.ordinalWithoutScope, .absenceCheckedOnAnotherApp, .absenceBehindModal,
-                                                .absenceBehindFlutterDialog,
-                                                .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
-                                                .coveredByFrontElementFromSemantics, .typeFocusNotReported,
-                                                .countInScrollingList, .underSoftKeyboardNotChecked]
-    func readerNotesText() -> String? {
-        Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
-            if note == .absenceCheckedOnAnotherApp, let stopped = absenceReadWhileStoppedThisStep, let app = appUnderTestBundleID {
-                return Self.absenceReadWhileStoppedText(appUnderTest: app, owner: stopped.owner, command: stopped.command)
-            }
-            return note.text
-        }.joined(separator: " / "))
-    }
+    /// 止めたアプリを再び動かす案内(`StoppedAppAdvice.startAgain`)に渡す名。removeApp の後に installApp が通ったなら入れ直しを勧めない
+    public var appUnderTestAdviceCommand: String? { appUnderTestLife.adviceCommand }
 
     /// このステップの「無い」の検証が、止めたままの対象アプリでなく別のアプリの木を読んだ(`absenceCheckedOnAnotherApp` の事実を
     /// 持ち主付きで言い直す。コードは同じ)。合否は変えない = 止めたアプリの要素が無いのは事実(OI-182)
     /// owner nil = iOS の止めたアプリ(読める木が無い。文言は `StepExecutor+AppLeftRefusal.swift` の `absenceReadWhileStoppedText`)
     var absenceReadWhileStoppedThisStep: (owner: String?, command: String?)?
+    /// このステップが前面の別のアプリの画面で通った(`openedURLLandedOnAnotherApp`)ときの、その前面のアプリ
+    var landedOnForeignAppThisStep: String?
+    /// openURL が package なしで配られ、前面が対象アプリに戻るのをまだ見ていない(Android。`noteOpenedURLLanding` が読む。DR-303)
+    var urlSentWithoutPackage = false
 
     /// ステップの足跡を閉じる(遅いドライバ呼び出しの記録 `SlowDriverCalls` を最後の段として載せる)
     func finishedTrace() -> [StepTraceEntry] {

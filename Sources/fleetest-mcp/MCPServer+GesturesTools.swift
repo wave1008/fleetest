@@ -630,6 +630,9 @@ extension MCPServer {
                 + " Pass the ref of one slider: \(named)")
         }
         // DSL と同じ: Android は木でスライダーか・範囲の外かを撃つ前に言える(SliderTarget)
+        if !(sliderDriver is AndroidDriver), SliderTarget.iosHasNoSlider(target: target) {
+            throw MCPError("[\(ref)] is a \(target.type), not a slider, so nothing was sent")
+        }
         if sliderDriver is AndroidDriver {
             if SliderTarget.androidHasNoSlider(element: element, target: target, in: elements) {
                 throw MCPError("[\(ref)] is not a slider in the tree — neither it nor anything at its position has the slider type or a"

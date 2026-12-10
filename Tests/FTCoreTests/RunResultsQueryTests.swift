@@ -752,6 +752,22 @@ final class RunResultsQueryTests: XCTestCase {
         XCTAssertTrue(RunResultsQuery.isOutsideSuccessRate(record))
     }
 
+    /// 前段(beforeAll / setUpDevice)の失敗で本体を走らせなかった合成記録も同じ扱い
+    func testNotRunAfterEarlierSetupFailureIsOutsideHistoryAndSuccessRate() {
+        let records = passesThenSkip(.earlierSetupFailed)
+        let rows = RunResultsQuery.insights(records: records, runs: [])
+        XCTAssertFalse(rows.contains { $0.kind == "newFailure" || $0.kind == "consecutiveFailures" }, "\(rows)")
+        XCTAssertTrue(RunResultsQuery.isOutsideSuccessRate(records.last!))
+        XCTAssertTrue(ScenarioSkipKind.earlierSetupFailed.countsAsFailedLastTime)
+    }
+
+    /// beforeAll / setUpDevice の失敗で本体を走らせない2経路は、合成記録に `.earlierSetupFailed` を立てる(ソース走査)
+    func testSetupFailureSkipsRecordTheirOwnSkipKind() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/ScenarioHost.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "skipKind: .earlierSetupFailed)").count - 1, 2)
+    }
+
     func testFlakyIgnoresScenariosThatAnInterruptionKeptFromStarting() {
         var records = passesThenSkip(.interrupted)
         records.append(makeRecord(scenarioID: "Foo.a", passed: true,

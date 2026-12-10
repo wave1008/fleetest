@@ -624,7 +624,7 @@ public final class RunOrchestrator: Sendable {
             for (platform, list) in grouped where !workerPlatforms.contains(platform) {
                 for item in list {
                     let reason = "no worker available (platform: \(platform))"
-                    continuation.yield(.flowSkipped(flowURL: item.url, reason: reason))
+                    continuation.yield(.flowSkipped(worker: nil, flowURL: item.url, reason: reason))
                     recorder?.recordSkipped(unit: item.unitKey, title: item.info.title,
                                             platform: platform, worker: nil, reason: reason)
                 }
@@ -672,7 +672,7 @@ public final class RunOrchestrator: Sendable {
             for item in plan.unassigned {
                 let platform = item.info.platform ?? defaultPlatform
                 let reason = "no device available (platform: \(platform))"
-                continuation.yield(.flowSkipped(flowURL: item.url, reason: reason))
+                continuation.yield(.flowSkipped(worker: nil, flowURL: item.url, reason: reason))
                 recorder?.recordSkipped(unit: item.unitKey, title: item.info.title,
                                         platform: platform, worker: nil, reason: reason)
                 failed += 1
@@ -940,7 +940,7 @@ public final class RunOrchestrator: Sendable {
                 let reason = (abortReason == nil && !interrupted)
                     ? await queue.declaredReason(for: item).map(NotApplicableHandoff.notRunReason(declared:)) ?? drain.reason
                     : drain.reason
-                continuation.yield(.flowSkipped(flowURL: item.url, reason: reason))
+                continuation.yield(.flowSkipped(worker: nil, flowURL: item.url, reason: reason))
                 recorder?.recordSkipped(unit: item.unitKey, title: item.info.title,
                                         platform: drain.platform, worker: drain.worker,
                                         reason: reason,
@@ -1225,7 +1225,7 @@ public final class RunOrchestrator: Sendable {
                               reason: (ScenarioRunItem) -> String) -> Int {
         for item in items {
             let text = reason(item)
-            continuation.yield(.flowSkipped(flowURL: item.url, reason: text))
+            continuation.yield(.flowSkipped(worker: worker.label, flowURL: item.url, reason: text))
             recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: worker.platform,
                                     worker: ScenarioRunner.recordingWorker(worker), reason: text, kind: kind)
         }

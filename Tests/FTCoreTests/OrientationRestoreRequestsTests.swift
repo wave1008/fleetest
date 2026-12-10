@@ -26,6 +26,22 @@ final class OrientationRestoreRequestsTests: XCTestCase {
         XCTAssertTrue(requests.restoreFailed(udid: "A"), "成功で連続の数を捨てる")
     }
 
+    /// 報告なしに終わった台の文は「復元に失敗した」と言わない(測っていない事実)。要求を戻しても理由を保つ
+    func testEndedWithoutReportingMessageDoesNotClaimRestoreFailure() {
+        let requests = OrientationRestoreRequests()
+        requests.request(udid: "A", cause: .endedWithoutReporting)
+        XCTAssertEqual(requests.takeCause(udid: "A"), .endedWithoutReporting)
+        XCTAssertTrue(requests.restoreFailed(udid: "A", cause: .endedWithoutReporting))
+        XCTAssertEqual(requests.takeCause(udid: "A"), .endedWithoutReporting, "戻した要求も理由を保つ")
+        for message in [OrientationRestoreRequests.restoredMessage(label: "L", cause: .endedWithoutReporting),
+                        OrientationRestoreRequests.failedMessage(label: "L", reason: "r", retrying: true, cause: .endedWithoutReporting),
+                        OrientationRestoreRequests.restoredDeviceOrientationMessage(label: "L", atRunEnd: false, cause: .endedWithoutReporting)] {
+            XCTAssertTrue(message.contains("ended without reporting"), message)
+            XCTAssertFalse(message.contains("could not restore"), message)
+        }
+        XCTAssertTrue(OrientationRestoreRequests.restoredMessage(label: "L").contains("could not restore"), "既存の経路の文は変えない")
+    }
+
     func testFailureFactReachesTheRecordAndPassFlagIsUntouched() throws {
         var builder = ScenarioRecordBuilder(scenarioID: "S", variant: nil, platform: "ios", title: nil, worker: nil, mode: nil)
         var finished = ScenarioEvent(kind: "scenarioFinished")
@@ -49,5 +65,13 @@ final class OrientationRestoreRequestsTests: XCTestCase {
 
     func testNoteRawValue() {
         XCTAssertEqual(StepNote.coverOpenedBySwipe.rawValue, "cover-opened-by-swipe")
+    }
+
+    /// scenarioFinished を出さずに終わった子(打ち切り・異常終了・中断)の iOS の台にも戻す要求を入れる。ホストのループは子プロセスが要るのでソース走査
+    func testHostRequestsOrientationRestoreWhenChildEndsWithoutFinishing() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/ScenarioHost.swift"), encoding: .utf8)
+        let needle = "if passed == nil, connection.platform == \"ios\", let udid = connection.udid {\n            OrientationRestoreRequests.shared.request(udid: udid, cause: .endedWithoutReporting)"
+        XCTAssertTrue(source.contains(needle), "子が scenarioFinished を出さずに終わった iOS の台へ戻す要求を入れる行が無い")
     }
 }

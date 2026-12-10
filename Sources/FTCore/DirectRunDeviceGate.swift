@@ -19,9 +19,18 @@ public enum DirectRunDeviceGate {
     /// 接続から分かる性質だけ(platform・physical)。他は読めなかった = nil。
     /// Android の接続は physical を持たない(`DriverConnection.physical` は iOS の記録だけ)ので、呼び手が
     /// `AndroidPhysicalness.resolve(serial:)`(FTAndroid。serial の形 + TCP なら端末の申告)で決めた値を `androidPhysical` で渡す
-    public static func traits(for connection: DriverConnection, androidPhysical: Bool?) -> DeviceTraits {
+    /// `observed` = 呼び手がプロファイルの経路と同じ観測関数で読んだ台の性質(foldable・homeButton・OS・機種)。nil = 読めなかった。
+    /// platform・physical が接続から言える値と食い違う観測は採らない(別の台の観測を混ぜない)
+    public static func traits(for connection: DriverConnection, androidPhysical: Bool?, observed: DeviceTraits?) -> DeviceTraits {
         let physical = connection.platform == "android" ? (androidPhysical ?? false) : connection.physical
-        return DeviceTraits(platform: connection.platform, physical: physical)
+        var result = DeviceTraits(platform: connection.platform, physical: physical)
+        if let observed, observed.platform == result.platform, observed.physical == result.physical {
+            result.foldable = observed.foldable
+            result.homeButton = observed.homeButton
+            result.osVersion = observed.osVersion
+            result.model = observed.model
+        }
+        return result
     }
 
     /// 実機かどうかを接続から言えるか。iOS の `--port` は実機の記録(`bridge-<port>.device`)が無いと
@@ -66,8 +75,8 @@ public enum DirectRunDeviceGate {
 
     /// `androidPhysical` = Android の接続で実機か(`AndroidPhysicalness.resolve`。読めない・iOS は nil)。既定値を置かない = 渡し忘れをコンパイルで止める
     public static func verdict(_ requirements: DeviceRequirementSet?, connection: DriverConnection, androidPhysical: Bool?,
-                               label: String) -> Verdict {
-        verdict(requirements, traits: traits(for: connection, androidPhysical: androidPhysical), label: label,
+                               observed: DeviceTraits?, label: String) -> Verdict {
+        verdict(requirements, traits: traits(for: connection, androidPhysical: androidPhysical, observed: observed), label: label,
                 physicalKnown: physicalIsKnown(connection, androidPhysical: androidPhysical))
     }
 

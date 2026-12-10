@@ -100,7 +100,7 @@ final class RunOrchestratorDeviceRequirementTests: XCTestCase {
         let reason = try XCTUnwrap(record.failedSteps?.first?.description)
         XCTAssertTrue(reason.contains("blind: unreadable (foldable)"), reason)
         let events = await nextEvents(f.orchestrator, 1)
-        guard case .flowSkipped(_, let skipReason)? = events.first else { return XCTFail("flowSkipped expected") }
+        guard case .flowSkipped(_, _, let skipReason)? = events.first else { return XCTFail("flowSkipped expected") }
         XCTAssertEqual(skipReason, reason)
     }
 

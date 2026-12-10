@@ -246,4 +246,16 @@ final class StoppedAppMarkDSLTests: XCTestCase {
         XCTAssertTrue(text.contains("this session stopped it"), text)
         XCTAssertFalse(text.contains("terminateApp"), text)
     }
+
+    /// 別のアプリを launchApp しても対象アプリは止まったまま(印を落とさない)。`AppUnderTestLifeRecord` の数え方と同じ
+    func testLaunchingAnotherAppDoesNotClearTheStoppedMark() {
+        let events = LockedValue<[ScenarioEvent]>([])
+        let core = androidCore(FakeDriver(), events: events)
+        XCTAssertFalse(core.wakesStoppedApp(command: "launchApp", launchedBundleID: "com.android.settings"))
+        XCTAssertFalse(core.wakesStoppedApp(command: "restartApp", launchedBundleID: "com.android.settings"))
+        XCTAssertFalse(core.wakesStoppedApp(command: "launchApp", launchedBundleID: nil))
+        XCTAssertTrue(core.wakesStoppedApp(command: "launchApp", launchedBundleID: Self.bundle))
+        XCTAssertTrue(core.wakesStoppedApp(command: "restartApp", launchedBundleID: Self.bundle))
+        XCTAssertTrue(core.wakesStoppedApp(command: "tapAppIcon"), "アイコンを押して起こしうる操作は今のまま")
+    }
 }

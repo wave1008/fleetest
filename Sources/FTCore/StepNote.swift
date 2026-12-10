@@ -142,6 +142,18 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// Android の「無い」で通った検証(notExist・countIs 0)が読んだ木の持ち主が、実行プロファイルのアプリでなかった
     /// (別のアプリを `launchApp` した後)。合否は変えない = 別のアプリを意図して検証するシナリオがある(`StepExecutor.absenceReadAnotherApp`)
     case absenceCheckedOnAnotherApp = "absence-checked-on-another-app"
+    /// iOS で、このシナリオが止めたアプリへの否定の検証(notExist・countIs 0)を、読まずに「無い」で通した(DR-297)。止めたのはシナリオ自身なので
+    /// 「無い」は事実で、別のアプリの画面を読んだ Android の `absence-checked-on-another-app`(対象については何も言っていない)とは意味が逆
+    /// なので別のコードにする(コードで集計する利用者が取り違えない)。合否は変えない
+    case absenceOnStoppedApp = "absence-on-stopped-app"
+    /// Android の openURL を、対象アプリが URL を受けられず package なしで配った(DR-303)。どのアプリが開いたかは OS が決める。
+    /// 前面のアプリが読めたときは文言に名を載せる(`StepExecutor.openURLSentWithoutPackageText`)。合否は変えない
+    case openURLSentWithoutPackage = "open-url-sent-without-package"
+    /// Android の `AndroidDriver.openURL` が package なしで配った回に `lastActionNote` へ載せる印(DSL の openURL が読む。同期相手: `CommandsAppControl.openURL`)
+    public static let openURLSentWithoutPackageMarker = "url-sent-without-package"
+    /// 上の配送の後、前面が対象アプリに戻る前に、肯定の読み・操作が前面の別のアプリの画面で通った(DR-303)。対象アプリについては
+    /// 何も言っていない。合否は変えない(別のアプリを意図して検証するシナリオがある = OI-182)
+    case openedURLLandedOnAnotherApp = "opened-url-landed-on-another-app"
     /// iOS で容器のスコープを持たない序数(`.button[5]`)で解決した。in-app の木と XCUITest の木は並びが違い、モード(と MCP)で
     /// 別の要素を指しうる(`FlowLocator.hasUnscopedOrdinal`)
     case ordinalWithoutScope = "ordinal-without-scope"
@@ -741,6 +753,15 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .absenceCheckedOnAnotherApp:
             return "this absence check read a screen whose foreground app is not the app under test — it says nothing about the"
                 + " app under test; bring that app back first if it was the one meant"
+        case .absenceOnStoppedApp:
+            return "the app under test was stopped by this scenario and has not been started since, so it shows no screen and the"
+                + " absence holds without reading one"
+        case .openURLSentWithoutPackage:
+            return "the app under test has no activity for this URL, so it was sent without a package and the system chose which app"
+                + " opened it — it may not be the app under test"
+        case .openedURLLandedOnAnotherApp:
+            return "the app in front is not the app under test (the URL was sent without a package to another app), so this step read or"
+                + " touched that app's screen — it says nothing about the app under test"
         case .coverOpenedBySwipe:
             return "after this swipe the screen shows a system cover (notification centre, control centre or app switcher) over the app,"
                 + " so the swipe probably started at the screen edge and pulled it out — later steps and the end-of-scenario"

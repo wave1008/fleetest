@@ -86,6 +86,18 @@ final class RunSummaryReportTests: XCTestCase {
         XCTAssertTrue(render([record("S1", passed: true)], language: .japanese).contains("(レポートなし)"))
     }
 
+    /// ツールが合成した記録(クラス名を差し込んだ英語の定型文)は言語の材料にしない。見分けは skipKind
+    func testToolComposedRecordsDoNotSwitchTheLanguage() {
+        for kind in [ScenarioSkipKind.noWorker, .interrupted, .earlierTestFailed, .earlierSetupFailed] {
+            let composed = record("S1", passed: false,
+                                  failed: [FailedStepRecord(index: 0, description: "beforeAll of 前処理A failed earlier in this run")],
+                                  skipKind: kind)
+            XCTAssertEqual(RunSummaryReport.language(records: [composed]), .english, "\(kind)")
+        }
+        let notComposed = record("S2", passed: false, failed: [FailedStepRecord(index: 0, description: "前処理A")])
+        XCTAssertEqual(RunSummaryReport.language(records: [notComposed]), .japanese)
+    }
+
     func testLanguageFollowsJapaneseInAnyMaterial() {
         XCTAssertEqual(RunSummaryReport.language(records: [record("S1", passed: true, title: "login")]), .english)
         // 題名は数えない(シナリオのレポートの ReportLanguage.of と同じ材料)

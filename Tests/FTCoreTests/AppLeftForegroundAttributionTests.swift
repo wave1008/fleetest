@@ -197,6 +197,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         var appInFront: Bool? = false
         private(set) var asks = 0
         var alert: Probe<SystemAlertProbeResponse> = .notAnswerable
+        var elements: [ElementInfo] = []
         func systemAlert() async -> Probe<SystemAlertProbeResponse> { alert }
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
@@ -221,7 +222,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
                   pressSeconds: Double, durationSeconds: Double) async throws {}
         func snapshot() async throws -> SnapshotResponse {
             SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
-                             elements: [], truncatedCount: 0)
+                             elements: elements, truncatedCount: 0)
         }
     }
 
@@ -393,6 +394,15 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertLessThan(helper.lowerBound, gate.lowerBound)
     }
 
+    /// `scroll:` の探索が払いを撃った後の指の操作も、撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機に数える(DR-298)
+    func testScrollSearchGesturesTriggerTheAlertRecheck() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("toolWaitedForTarget = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0"), "探索の払いを契機に立てる行が無い")
+        // 契機は探索の前に1回だけ宣言する(後ろで宣言し直すと探索の払いが消える)
+        XCTAssertEqual(source.components(separatedBy: "var toolWaitedForTarget").count - 1, 1, "契機の宣言が1つでない")
+    }
+
     /// 登録(iosAlertHandler)があるとき、openURL 後の inactive の断りは登録の門へ渡し「登録せよ」と言わない
     func testInactiveRefusalDefersToRegisteredAlertGate() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -425,6 +435,8 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: zero, thrownKind: kind, stopped: true))
         var one = FlowStep(assert: "count", locator: FlowLocator(id: "a")); one.expectedCount = 1
         XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: one, thrownKind: kind, stopped: true))
+        XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "keyboardNotShown"), thrownKind: kind, stopped: true), "DR-301")
+        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "keyboardShown"), thrownKind: kind, stopped: true))
         XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "exists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
         XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(action: "tap", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
         XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: .notFound, stopped: true),
@@ -442,11 +454,48 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertTrue(StepExecutor.passesOnAbsence(zero))
         var one = FlowStep(assert: "count", locator: FlowLocator(id: "a")); one.expectedCount = 1
         XCTAssertFalse(StepExecutor.passesOnAbsence(one))
+        XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(assert: "keyboardNotShown")), "keyboardIsNotShown は否定の検証(DR-301)")
+        XCTAssertFalse(StepExecutor.passesOnAbsence(FlowStep(assert: "keyboardShown")))
         XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(locator: FlowLocator(id: "a"))), "canSelect の門のステップ")
         XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(action: "select", locator: FlowLocator(id: "a"))),
                       "select は .isEmpty で「無い」側に使われる(25周目 amax F1)")
         XCTAssertFalse(StepExecutor.passesOnAbsence(FlowStep(action: "tap", locator: FlowLocator(id: "a"))))
         XCTAssertFalse(StepExecutor.passesOnAbsence(FlowStep(assert: "exists", locator: FlowLocator(id: "a"))))
+    }
+
+    /// Android で止めたまま home 等で前面を離れても、前面の門は断らない(stoppedAppRefusal 側が扱う)。止めていなければ断る(対照)
+    func testAndroidStoppedAppIsNotRefusedAsBackgrounded() async {
+        let stopped = StepExecutor(driver: CountingForeground(), fallbackDriver: nil, isAndroid: true, tunables: RunTunables())
+        stopped.noteAppLaunched(bundleID: "com.example.app")
+        stopped.appUnderTestBundleID = "com.example.app"
+        stopped.appUnderTestLife.noteStopped(by: "terminateApp")
+        stopped.noteAppMayHaveLeft(true)
+        for step in [FlowStep(assert: "notExists", locator: FlowLocator(id: "x"), timeout: 0.1), FlowStep(assert: "keyboardNotShown", timeout: 0.1)] {
+            let refusal = await stopped.appLeftRefusal(step: step)
+            XCTAssertNil(refusal?.message, "止めたまま home した後の否定の検証を背面と断った")
+        }
+        let notStopped = StepExecutor(driver: CountingForeground(), fallbackDriver: nil, isAndroid: true, tunables: RunTunables())
+        notStopped.noteAppLaunched(bundleID: "com.example.app")
+        notStopped.noteAppMayHaveLeft(true)
+        let refused = await notStopped.appLeftRefusal(step: FlowStep(assert: "keyboardNotShown", timeout: 0.1))
+        XCTAssertEqual(refused?.kind, .appInBackground, "keyboardIsNotShown は否定の検証として前面の門で断る")
+    }
+
+    /// openURL の後アラートが前面で inactive のとき、ステップの対象がそのアラートのボタンなら断らない。アプリの要素なら従来どおり断る
+    func testAlertButtonTargetIsNotRefusedWhileInactiveBehindTheAlert() async {
+        let (executor, inApp, xcuitest) = make()
+        executor.noteAppMayHaveLeft(true)
+        executor.noteOpenedURL()
+        xcuitest.appInFront = true
+        xcuitest.alert = .value(SystemAlertProbeResponse(present: true, title: "写真へのアクセス", buttons: ["許可しない"]))
+        xcuitest.elements = [ElementInfo(ref: 1, type: "button", identifier: nil, label: "許可しない", value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 16, y: 40, width: 100, height: 56), depth: 0)]
+        inApp.appState = "inactive"
+        let button = await executor.appLeftRefusal(step: FlowStep(action: "tap", locator: FlowLocator(label: "許可しない"), timeout: 0.6))
+        XCTAssertNil(button, "アラート自身のボタンへの操作を断った")
+        let appElement = await executor.appLeftRefusal(step: FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 0.6))
+        XCTAssertEqual(appElement?.kind, .systemUICovered)
+        XCTAssertTrue(appElement?.message.contains("tap(\"<button>\")") == true, appElement?.message ?? "")
     }
 
     /// 前面と答えたら印を落とし、以後は聞かない

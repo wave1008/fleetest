@@ -95,6 +95,18 @@ public enum ClassPlacementRules {
         return result
     }
 
+    /// `--failed` の再実行の1行。`recordedFailed` = 広げる前の前回の失敗(単位の鍵)、`selected` = 広げて絞った後の本数。
+    /// 広げた分(@RunInOrder のクラスの先頭から振り直すために足した分)があれば、前回の失敗の数と分けて言う
+    public static func rerunMessage(selectedIDs: [String], recordedFailed: Set<ScenarioUnitKey>) -> String {
+        // 選択はシナリオ単位(バリアントに依らない): どれかのバリアントが記録で落ちていれば、そのシナリオは記録どおりの再実行
+        let failedCount = selectedIDs.filter { id in recordedFailed.contains { $0.id == id } }.count
+        guard failedCount < selectedIDs.count else {
+            return "→ Re-running the \(selectedIDs.count) scenario(s) that failed last time"
+        }
+        return "→ Re-running \(selectedIDs.count) scenario(s): \(failedCount) failed or did not run last time,"
+            + " the rest added because a @RunInOrder class starts again from its first test"
+    }
+
     /// レスポンス計測の run に @RunInOrder のクラスがあれば断る文言
     public static func measurementError(_ selected: [ScenarioInfo]) -> String? {
         let names = Set(selected.filter { $0.placement == .inOrder }.map { className(of: $0.id) }).sorted()

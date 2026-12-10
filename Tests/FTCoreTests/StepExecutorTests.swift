@@ -935,6 +935,17 @@ final class StepExecutorTests: XCTestCase {
         XCTAssertFalse(outcome.guardEntered, "tap は occlusionFlip を通らないはず")
     }
 
+    /// `select` は可視性検証に入る(skipped の注記も立つ)ので、入った事実(分母)も載せる
+    func testGuardEnteredTrueForSelectSteps() async throws {
+        let log = CallLog()
+        let primary = FakeAppDriver(name: "primary", log: log,
+                                    snapshotElements: [[textElement(id: "msg", label: "こんにちは")]])
+        let executor = StepExecutor(driver: primary, delegate: FakeVisibilityDelegate(visible: true),
+                                    isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(FlowStep(action: "select", locator: FlowLocator(id: "msg"), occlusionGuard: true))
+        XCTAssertTrue(outcome.guardEntered, "select は occlusionFlip に入ったのに分母に載っていない")
+    }
+
     // MARK: - 可視性照合の幾何 Tier-0 と、FM が答えないときの注記
 
     /// 幾何 Tier-0 の witness: 中心が画面(400x800)の外にある要素。横軸は収まる(幅234)

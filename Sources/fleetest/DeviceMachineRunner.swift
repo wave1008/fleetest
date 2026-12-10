@@ -160,9 +160,9 @@ enum DeviceMachineRunner {
                 if failed {
                     // Fleetest.swift の単機経路と同じ判定・同じ文言(LastResultsStore.failedIDs は
                     // (project, profile) 単位。この分割経路もここでしか failed を見ないので1回だけ絞る)
-                    let failedSet = ClassPlacementRules.expandingFailed(
-                        LastResultsStore.failedIDs(project: project, profile: profileName,
-                                                   declaredVariants: plan.declaredNames), all: all)
+                    let recordedFailed = LastResultsStore.failedIDs(
+                        project: project, profile: profileName, declaredVariants: plan.declaredNames)
+                    let failedSet = ClassPlacementRules.expandingFailed(recordedFailed, all: all)
                     plan = plan.restrictingToFailed(failedSet)
                     selected = plan.infos(selected)
                     guard !selected.isEmpty else {
@@ -171,7 +171,8 @@ enum DeviceMachineRunner {
                             failedCount: failedSet.count))
                         return nil
                     }
-                    FleetRunner.log("→ Re-running the \(selected.count) scenario(s) that failed last time")
+                    FleetRunner.log(ClassPlacementRules.rerunMessage(
+                        selectedIDs: selected.map(\.id), recordedFailed: recordedFailed))
                 }
 
                 listedScenarioTimeouts.value = selected.map(\.scenarioTimeout)

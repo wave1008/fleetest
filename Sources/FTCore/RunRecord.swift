@@ -704,6 +704,20 @@ public enum ScenarioSkipKind: String, Codable, Sendable {
     /// (exit code・JUnit の `<failure>`・`--failed` の再実行対象)が、成功率と `results insights` の連続失敗・flaky の履歴には入れない
     /// —— 失敗の原因は落ちた前のテストの記録にあり、後続の「失敗」はテスト自身の性質ではない(`RunResultsQuery.isNotRunAfterEarlierFailure`)
     case earlierTestFailed
+    /// 同じクラスの前段(`beforeAll` / `setUpDevice`)が失敗したので、**本体を実行しなかった**(子を起こしていない合成記録)。
+    /// 扱いは `earlierTestFailed` と同じ: run の失敗数には数える(exit code・JUnit の `<failure>`・`--failed`)が、
+    /// 成功率・insights・flaky の履歴には入れない(`RunResultsQuery.isNotRunAfterEarlierFailure`)
+    case earlierSetupFailed
+
+    /// ツールが子を走らせずに合成した記録か。**説明文はツールが書いた英語**なので、レポートの言語判定
+    /// (`RunSummaryReport.language`)の材料にしない。`notApplicable` は子が宣言した理由(利用者の文言)を持ちうるので含めない。
+    /// **新しい case を足したらここで決める**(default を置かない)
+    public var isToolComposed: Bool {
+        switch self {
+        case .notApplicable: return false
+        case .noWorker, .interrupted, .earlierTestFailed, .earlierSetupFailed: return true
+        }
+    }
 
     /// `fleetest run --failed` の「直近失敗」に数えるか(**唯一の定義**。`RunRecorder.recordSkipped` と
     /// `RemoteRunDispatcher.writeLastResults` が使う)。始まらなかった事故(noWorker / interrupted)は
@@ -713,7 +727,7 @@ public enum ScenarioSkipKind: String, Codable, Sendable {
     public var countsAsFailedLastTime: Bool {
         switch self {
         case .notApplicable: return false
-        case .noWorker, .interrupted, .earlierTestFailed: return true
+        case .noWorker, .interrupted, .earlierTestFailed, .earlierSetupFailed: return true
         }
     }
 }
@@ -1084,8 +1098,10 @@ public struct ScenarioRecordBuilder {
     }
 
     /// `humanOperations` = 窓 [startedAt, 確定] の人の操作(`ScenarioHost` が `HumanOperationLedger` から引く)。空なら欄ごと省く
+    /// `skipKind` = 子を走らせずに親が合成した記録の種類(対象外の宣言は子の `notApplicableReason` が優先)
     public func build(passed: Bool, timedOut: Bool, startedAt: Date, durationMs: Int,
-                      packageRoot: URL?, humanOperations: [HumanOperationRecord] = []) -> ScenarioRunRecord {
+                      packageRoot: URL?, humanOperations: [HumanOperationRecord] = [],
+                      skipKind: ScenarioSkipKind? = nil) -> ScenarioRunRecord {
         let formatter = ISO8601DateFormatter()
         // [occlusion-guard] ガードに1度でも入ったシナリオでは、素通りの2欄を0でも必ず書く
         // (欄が無い=ガードに入っていない、0=入ったが素通りは起きなかった。run 合計と同じ規律で、
@@ -1111,7 +1127,7 @@ public struct ScenarioRecordBuilder {
             fm: fm,
             // timeline も成否によらず残す(録画再生 UI は成功シナリオでもステップツリーを出す)
             timeline: timeline.isEmpty ? nil : timeline,
-            skipKind: notApplicableReason == nil ? nil : .notApplicable,
+            skipKind: notApplicableReason == nil ? skipKind : .notApplicable,
             skipReason: notApplicableReason,
             // アプリのクラッシュも成否によらず残す(検出は失敗経路でしか起きないが、fm/timeline と
             // 同じ規律で条件分岐を増やさない)

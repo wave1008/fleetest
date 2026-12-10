@@ -574,7 +574,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             }
             writeProgress(phase: "preparing")
         } else {
-            // 食い違っていても止めない(警告のみ。)
+            // 食い違っていても止めない(警告のみ)
             ScenarioHost.warnIfSkipBuildStale(project: testProject) { logStderr($0) }
         }
         // **ビルドの後にも中断を見る**(ビルドの子は `BuildAbort` で止まる。止まる前に終わった回の中断を拾う)
@@ -633,8 +633,10 @@ struct ApiRunCommand: AsyncParsableCommand {
         let androidWorkersTask = startedAndroidTask
         let iosWorkersTask = startedIOSTask
         // クラスの寄せ方(RR-8.3)の選び方の検査(`fleetest run` と同じ関数)。dry-run は掛けない
-        // (--debug は掛ける = 拡張の木からのデバッグ実行も途中の1本を断る。RR-8.3)
-        if !dryRun {
+        // (--debug は掛ける = 拡張の木からのデバッグ実行も途中の1本を断る。RR-8.3)。dry-run は選び方の検査だけ掛ける
+        if dryRun {
+            try RunPlacementPreflight.checkSelection(selected: selected, all: all)
+        } else {
             try RunPlacementPreflight.check(
                 selected: selected, all: all, measuresResponse: resolvedProfile?.responseMeasurement ?? false,
                 broadcast: false, log: { logStderr($0) })
@@ -1010,8 +1012,9 @@ struct ApiRunCommand: AsyncParsableCommand {
                 ? DriverConnection(platform: "android", serial: serial)
                 // 宛先・実機判定は記録から引く(PortDirectIOSTarget。`fleetest run` と同じ判定)
                 : PortDirectIOSTarget(port: effectivePort).connection(simulatorUDID: iosUdid)
-            // 直指定の Android(serial あり)の worker は `fleetest run` と同じ "android:<serial>"。iOS と serial 無しは nil(run は "ios:ios" 等 = 揃っていない)
-            let directWorker = (!dryRun && scenarioPlatform == "android") ? serial.map { "android:\($0)" } : nil
+            // 直指定の worker は `fleetest run` と同じ名前(Android = "android:<serial>"・iOS = "ios:<port>" = `RunScenarios.directIOSLabel`)。serial 無しの Android は nil
+            let directWorker: String? = dryRun ? nil
+                : (scenarioPlatform == "android" ? serial.map { "android:\($0)" } : RunScenarios.directIOSLabel(port: effectivePort))
             let recording = recorder.map {
                 ScenarioRecording(recorder: $0, worker: directWorker, title: info.title,
                                   humanOperationsStateDir: HumanOperationStateDir.current)
@@ -1021,6 +1024,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             let gate: DirectRunDeviceGate.Verdict = dryRun ? .run
                 : DirectRunDeviceGate.verdict(info.deviceRequirements, connection: connection,
                                               androidPhysical: DirectAndroidPhysical.of(connection, requirements: info.deviceRequirements),
+                                              observed: DirectObservedTraits.of(connection, requirements: info.deviceRequirements),
                                               label: directWorker ?? scenarioPlatform)
             switch gate {
             case .run:
@@ -1654,24 +1658,28 @@ struct ApiRunCommand: AsyncParsableCommand {
             finished.resultDiscardedReason = resultDiscardedReason
             return [finished.encodedLine()]
 
-        case .flowSkipped(let flowURL, let reason):
+        case .flowSkipped(let worker, let flowURL, let reason):
             // 担当ワーカーが無い/全滅したシナリオ。emitMissingWorkerFailure と同形のイベント列を
-            // 合成する(worker フィールドは付けない)
+            // 合成する(worker フィールドは台に配ったあとの未実行のときだけ付ける)
+            let workerField = worker.map { workerID.id(for: $0) }
             let info = itemByURL[flowURL]?.info
             let variant = itemByURL[flowURL]?.variant
             var started = ScenarioEvent(kind: "scenarioStarted")
+            started.worker = workerField
             started.scenario = info?.id
             started.variant = variant
             started.title = info?.title
 
             var step = ScenarioEvent(kind: "step")
+            step.worker = workerField
             step.scenario = info?.id
             step.variant = variant
-            step.description = "worker not found"
+            step.description = Self.flowSkippedStepDescription(hasWorker: worker != nil, reason: reason)
             step.status = "failed"
             step.detail = reason
 
             var finished = ScenarioEvent(kind: "scenarioFinished")
+            finished.worker = workerField
             finished.scenario = info?.id
             finished.variant = variant
             finished.passed = false
@@ -1682,6 +1690,11 @@ struct ApiRunCommand: AsyncParsableCommand {
             // 同期相手: vscode-fleetest/src/model.ts の RecordingFinalizingEvent
             return [ScenarioEvent(kind: "recordingFinalizing").encodedLine()]
         }
+    }
+
+    /// flowSkipped の合成ステップの説明。worker がある回は台に配った後の未実行(@RunInOrder の後続など)で、worker が無いのとは別の事実
+    static func flowSkippedStepDescription(hasWorker: Bool, reason: String) -> String {
+        hasWorker ? "not run: \(reason)" : "worker not found"
     }
 
     /// 担当ワーカーが無いシナリオを scenarioFinished passed=false 相当のイベント列として

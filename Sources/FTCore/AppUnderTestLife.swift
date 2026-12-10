@@ -12,19 +12,35 @@ public enum AppUnderTestLife: Sendable, Equatable { case notLaunched, launched, 
 
 public final class AppUnderTestLifeRecord: Sendable {
     // 止めたコマンド名は `.stoppedByScenario` のときだけ意味を持つ(再び動かす手順の案内が removeApp だけ違う = StoppedAppAdvice)
-    private let state = LockedValue<(life: AppUnderTestLife, stoppedCommand: String?)>((.notLaunched, nil))
+    // reinstalled = removeApp の後に installApp が通った(入っているが起動していない)。事実の `stoppedCommand` は removeApp のまま
+    private let state = LockedValue<(life: AppUnderTestLife, stoppedCommand: String?, reinstalled: Bool)>((.notLaunched, nil, false))
     public init() {}
 
     public var life: AppUnderTestLife { state.withLock { $0.life } }
     /// 止めたままなら止めたコマンド名(`terminateApp` / `removeApp` / `clearAppData`)。それ以外は nil
     public var stoppedCommand: String? { state.withLock { $0.life == .stoppedByScenario ? $0.stoppedCommand : nil } }
     public var isStopped: Bool { life == .stoppedByScenario }
+    /// 「再び動かす手順の案内」(`StoppedAppAdvice.startAgain`)に渡すコマンド名。removeApp の後に入れ直し済みなら、消した事実とは別に
+    /// 入れ直しを勧めない側(nil = `launchApp()` だけ)へ倒す。**案内にだけ使う**(「止めたのは何か」の文言は `stoppedCommand`)
+    public var adviceCommand: String? {
+        state.withLock { $0.life == .stoppedByScenario && !$0.reinstalled ? $0.stoppedCommand : nil }
+    }
 
-    public func noteStopped(by command: String) { state.withLock { $0 = (.stoppedByScenario, command) } }
+    public func noteStopped(by command: String) { state.withLock { $0 = (.stoppedByScenario, command, false) } }
     /// 起動の手(launchApp / restartApp / tapAppIcon)が対象アプリを起こした
-    public func noteLaunched() { state.withLock { $0 = (.launched, nil) } }
+    public func noteLaunched() { state.withLock { $0 = (.launched, nil, false) } }
+    /// installApp が通った。removeApp で止めたままのときだけ入れ直し済みにする(対象アプリの起動ではない = 止めたまま)
+    public func noteReinstalled() {
+        state.withLock { if $0.life == .stoppedByScenario, $0.stoppedCommand == "removeApp" { $0.reinstalled = true } }
+    }
+    /// 入れたパッケージの ID が対象アプリと分かるときだけ入れ直し済みにする。**別のアプリ・ID を引けないときは何もしない**
+    /// (別のアプリを入れても対象は消えたまま)
+    public func noteReinstalled(installedPackageID: String?, targetBundleID: String) {
+        guard let installedPackageID, installedPackageID == targetBundleID else { return }
+        noteReinstalled()
+    }
     /// 止めた後に照会が「居る」と答えた(DSL の知らない起動)。止めたままのときだけ起動済みへ戻す
     public func noteFoundRunning() {
-        state.withLock { if $0.life == .stoppedByScenario { $0 = (.launched, nil) } }
+        state.withLock { if $0.life == .stoppedByScenario { $0 = (.launched, nil, false) } }
     }
 }

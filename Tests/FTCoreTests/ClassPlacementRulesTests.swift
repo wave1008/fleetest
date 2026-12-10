@@ -265,4 +265,13 @@ final class ClassPlacementRulesTests: XCTestCase {
             XCTAssertTrue(cli.contains("worker: nil, reason: reason, kind: .earlierTestFailed)"), file)
         }
     }
+
+    func testRerunMessageSeparatesWidenedFromRecordedFailures() {
+        XCTAssertEqual(
+            ClassPlacementRules.rerunMessage(selectedIDs: ["C.a", "C.b"], recordedFailed: [ScenarioUnitKey(id: "C.a", variant: nil), ScenarioUnitKey(id: "C.b", variant: "dark"), ScenarioUnitKey(id: "X.z", variant: nil)]),
+            "→ Re-running the 2 scenario(s) that failed last time")
+        let widened = ClassPlacementRules.rerunMessage(
+            selectedIDs: ["C.a", "C.b", "C.c", "C.d"], recordedFailed: [ScenarioUnitKey(id: "C.b", variant: nil), ScenarioUnitKey(id: "C.c", variant: nil)])
+        XCTAssertTrue(widened.hasPrefix("→ Re-running 4 scenario(s): 2 failed or did not run last time,"), widened)
+    }
 }

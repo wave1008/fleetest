@@ -44,4 +44,24 @@ final class FieldValueHintTests: XCTestCase {
         XCTAssertEqual(StepExecutor.maskedValueHint(assert: "textIs", element: field(type: "secureTextField")), "")
         XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: nil), "")
     }
+
+    /// DR-302: secure の欄への否定の value* / text* は比べられないと断る。期待が伏せ字の文字だけ・空判定・secure でない欄は通常の判定
+    func testNegativeAssertOnSecureFieldIsRefusedUnlessExpectationIsMaskOnly() {
+        let secure = field(type: "secureTextField", value: "•••")
+        for assert in ["valueNotEquals", "valueContainsNot", "valueStartsWithNot", "valueEndsWithNot", "valueMatchesNot",
+                       "textNotEquals", "textContainsNot", "textStartsWithNot", "textEndsWithNot", "textMatchesNot"] {
+            let refusal = StepExecutor.maskedNegativeRefusal(assert: assert, expected: "pw1", actual: "•••", element: secure)
+            XCTAssertNotNil(refusal, assert)
+            XCTAssertTrue(refusal?.contains("secure field") == true && refusal?.contains("\n") == true, "\(refusal ?? "")")
+            XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: assert, expected: "•••", actual: "•••", element: secure), "伏せ字だけの期待は長さの確かめ: \(assert)")
+            XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: assert, expected: "pw1", actual: "•••", element: field(value: "•••")), "secure でない欄")
+        }
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueNotEquals", expected: "", actual: "•••", element: secure), "空の期待 = 空でないことの確かめ")
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "textNotEquals", expected: "pw1", actual: "Password", element: secure), "読んだ値が伏せ字の形でない")
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueNotEquals", expected: "pw1", actual: nil, element: secure))
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueIsEmpty", expected: nil, actual: "•••", element: secure))
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueIsNotEmpty", expected: nil, actual: "•••", element: secure))
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueEquals", expected: "pw1", actual: "•••", element: secure), "肯定は別の経路")
+        XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueNotEquals", expected: "pw1", actual: "•••", element: nil))
+    }
 }

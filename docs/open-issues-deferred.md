@@ -12,6 +12,25 @@
 
 ## 据え置き
 
+### OI-758 Android で `hideKeyboard()` でキーボードを閉じた後(`keyboardIsNotShown()` ✅)の `pressEnter()` が欄の IME アクションを発火し、セレクタなしの `type("zz")` が欄へ文字を足す。どちらも注記なしの ✅(人はキーボードが無いので、欄を叩き直してから打つ)
+- 状態: 再現済み
+- 確認: e09150b34(2026-12-10)
+- 属性: 据え置き
+- 運用: 合否に響かない — アプリの状態は事実どおりに変わる(人も欄を叩けば同じ結果を作れる)。人の手順と違う状態で通ったことが記録に残らないだけ
+- 優先度: 低 — 注記の欠落
+- 費用: 軽 — 見込み: (a) なら pressEnter と焦点の欄への type の入口でキーボードの表示を読み(`KeyboardWait.isShown`)、出ていなければ注記を足す1箇所
+- 決定(2026-12-10・おすすめで決める委任): (c) 今のまま(DR-304)
+
+出典: 探索的テスト(2026-12-10・版 e09150b34・`_work/explore-20261210/`)の r2 amax F1
+- 観測: M1Max Pixel 10 Pro(Android 17)-01/-02・E2E の CMP・Flutter・RN の「テキスト入力」・縦。`launchApp` → `tap("#nav_input")` → `type("#field_single", "ab")` → `hideKeyboard()` → `keyboardIsNotShown()` ✅ → `pressEnter()` ✅(notes なし)→ `textIs("ime=0")` ❌ actual "ime=1"。同じ前置き → `type("zz")` ✅ → `textIs("single=ab")` ❌ actual "single=abzz"。3フレームワーク × 各1回 + RN の追試 = pressEnter 4/4・type も同数(結果 JSON の例: E2E-Flutter run 20261209-193502Z-62cc3ec0 の Amax2_CF.S0010)
+- 原因の観測: 推測 — docs/commands.md の pressEnter の焦点待ちは「焦点の欄かキーボードが木に出るまで」= 焦点が残っていれば撃つ設計で、キーボードの表示を門に入れていない筋(コードは未読)
+- 選択肢:
+  - (a) 撃つ(合否は今のまま)が、キーボードが出ていない欄へ打った・Enter を送った事実を注記に残す
+  - (b) 撃つ前に焦点の欄を叩き直してキーボードを出す(人の手順に揃える)
+  - (c) 今のまま(human-reachability-policy = 人ができる操作なのでツールが最善を尽くす、の範囲として据え置き)
+  - おすすめ: (a)。合否は人が作れる結果と同じで正しい。(b) は欄を叩く操作を足すので、叩くと中身が変わる欄(候補が出る・選択が変わる)で副作用を作る
+- 関係: なし
+
 ### OI-687 scene の外(scene 0)の分岐の中で落ちると、分岐の見出し(`ifCanSelect … → true` / `<コメント> → true`)が実行ログ・レポートから消え、枝の中の失敗した tap が無条件のステップのように最上段に出る
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
@@ -364,6 +383,9 @@
   - 見直しの材料: 「間で画面が変わったか」を署名の一致でなく、そのタップの後に別の署名を観測したかで判定すれば、この形は挙がらなくなる(軽い見込み)
 - 追記(2026-12-08・探索 r3 ilocal2): 無関係な前の tap を添える別の文: E2EY-Flutter の iOS(手元 -05・inapp-boost)の選択モードで、長押しで選択モードに入った後の `select("#sel_row_04").checkIsON()` の正しい ❌ の失敗文に「(the element that tap id=sel_row_03 hit has moved (0,48) since that tap — … for example the keyboard opened and pushed the content up …)」が付く(2/2)。動いたのは仕様どおり出たアクションバーのぶんで、検証の対象は別の行。SwiftUI(-04)の同じ手順には付かない
 - 再発(2026-12-09・探索 r3 ilocal): 「the preceding tap … did not change the screen at all」が `repeatWhileCanSelect` で同じタブを2回押した後の `textIs` の期待違いに付く(既知の形)。別の入口(寄せで結果の表示が木の外へ出た)は直した(寄せを撃った tap の無変化は寄せの後の木と比べる)
+- 再発(2026-12-10・探索 r1 alocal F4): 別の入口 = 押した結果の表示が初めから木の外(折り返しの下)。手元 Pixel 10 Pro(Android 17)-01・E2E-Android(View)のコントロール・横向き・1/1(run 20261210-040317 の Alocal1_H.S0010): `clearAppData()` → `launchApp()` → `tap("#tab_controls")` → `rotateTo(.landscape)` → `tap("#btn_enables_late", scroll: .down)` ✅ → `select("#txt_late_result").textIs("late=tapped")` ❌「element not found: id=txt_late_result (the preceding tap id=btn_enables_late did not change the screen at all; the interaction may have been swallowed)」。失敗時の木で `#btn_enables_late`(204,912 355x144)は容器(156,307 2700x757)の下端・`#txt_late_result` はその下で木の外。検証だけ `select("#txt_late_result", scroll: .down)` にすると 3/3 で `late=tapped` ✅(run 20261210-040640 の Alocal1_I・-01〜-03)= tap は押せている。原因の観測: 推測(無変化の判定が tap の前後の木の比較で、変化が木の外で起きた形を区別できない筋。この回の tap が押せていたかは、縦へ戻すと Activity が作り直される SUT の性質で確かめられず、3/3 の対照からの推測)。12/09 r3 で草稿 置換文字の読みの直し へ入れた「寄せで結果の表示が木の外へ出た」入口とは別
+- 再発(2026-12-10・探索 r2 ilocal2 F2・phys F1): WebView の形 — 横向きの WebView で `tap(".link&&WebView リンク")` の結果 `wv_result=link` が WebView の枠の下(折り返しの下・木の外)に出ると、続く `select("wv_result=*"[, scroll: .up]).textIs(…)` の赤が「the preceding tap … did not change the screen at all; the interaction may have been swallowed — its point was inside "WebView リンク", which is in front of the target」と、効いていた tap を名指し、木に居ない対象の「手前」と言う。iOS の E2E-RN(inapp-boost・DOM 経路)手元 -04・1/1(run-20261210-042436-2c8acbc3 の Ilocal22_RN戻り.S0030。`select("wv_result=*", scroll: .down)` にすると ✅ = tap は効いていた)。Android の実機 Pixel 4a・3a(E2E-Android・横)各1回 = 2/2(report scenario-20261210-042704-642-Phys2_Ctl_C3.md ほか。MCP の ft_scroll_to で `wv_result=link` を確認)。原因の観測: 材料不足(「in front of the target」を何と比べたかは未読)。r1 の追記(押した結果の表示が初めから木の外)と同じ型の WebView の形
+- 追記(2026-12-10・探索 r3 phys F1): 無関係な理由を添える別の入口 = 動かしたのはツール自身の探索の払い — 実機 iPhone SE3(inapp-boost)・E2E-iOS(SwiftUI)のセレクタ画面・横向き。`rotateTo(.landscape)` → `openURL(…selector…)` → `tap("共通ラベル", scroll: .down)`(複数一致・先頭の staticText を押した注記)→ `select("#txt_selector_result", scroll: .up)`(足跡 `[clip-recovery-drag] … moved=7/max69`)→ `textIs("result=shared")` ❌ の失敗文が「the element that tap text=共通ラベル hit has moved (0,69) since that tap — the layout shifted after that tap (for example the keyboard opened and pushed the content up)」と言い、本命の「押したのは押せない文字だった(複数一致)」を落とす(2/2・run 20261209-202005Z-e5b83503 の Phys3_J.J2・203116Z-fc627925 の Phys3_L.L2)。Android の実機 Pixel 4a・3a の同じ手順は、払いで押した文字が木の外へ出て何も付かない(4/4)。縦で送らない対照は両 OS とも正しい複数一致の診断(2/2・1/1)。原因の観測: 観測済み(コード)— `lastTapHint`(`Sources/FTCore/StepExecutor+TapDiagnosis.swift:362〜389`)は複数一致の押せない型の事実(`ambiguousUnpressableFact`)を「木の署名が tap の前と同じ」枝(:362〜378)でだけ添え、払いで署名が変わると「moved」枝(:379〜389)へ落ちて移動の理由を問わずキーボードの例を言う。直しの候補: tap と失敗の間にツール自身の探索の払いがあった回は「レイアウトが動いた(キーボード等)」と言わず、複数一致の押せない型の事実は署名の一致によらず残す(軽い見込み)
 
 ### OI-219 Google マップ Android の経路一覧のコーパスで、採取時の検知(overlay 3・misses 1・sliver 2・clippedByContainer 1)を1件ずつ確かめていない
 - 状態: 推測
@@ -595,6 +617,7 @@
 - 棚卸し(2026-11-25 夜): 新しい材料なし
 - 材料の測定と直し(2026-11-26・手元 Sim・in-app の一時的な診断の口で全ノードのクラス・modal・当たり判定を記録): **CMP** のダイアログ(E2EY-CMP の戻るの横取り)とドロップダウンメニュー(E2EX-CMP)は、本体と別の UIKit の層(`UIKitComposeSceneLayerView` を直接の子に持つ入れ物)に描かれ、開いている間は本体の `AccessibilityRoot` の子が0個(層の無い画面・インラインのパネルでは子がある)。modal の旗はどの要素も false。→ in-app ブリッジ(v319)が「層があり本体の根が空」のときに `modalScope` を申告するようにした。E2EY-CMP で背面への `notExist` に `absence-behind-modal`・背面への tap の失敗文が「a modal view or popup layer … close the modal first」になることを確認。手元の E2EY 4 SUT の4画面・E2EX-CMP のメニュー・E2E-CMP のダイアログ(50 本)は緑・新しい誤った注記なし。**Flutter**(iOS)は同じ FlutterView の中のノードで層も旗も無い(全面の「Dismiss」だけ = 名前からの推測になるので取らない)→ ①の残りは Flutter の iOS と Android(FD-2.1 の表)
 - 再発(2026-12-09): r1 amax — E2EX-Flutter の Android・縦でメニューを開いたまま `notExist("#btn_open_menu", scroll: .down)` ✅(trace は `androidCover: scrim` を控えながら払い 2 本・`content-unmoving`・注記なし。DSL 1/1)。OI-609 追記の amax F3 ④(シートの `notExist(scroll: .up)` が「申告だけで上端」で ✅)も同じ型
+- 再発(2026-12-10・探索 r3 ilocal2): ①の形 — E2E-Flutter(iOS・手元 -04・inapp-boost)でダイアログを開いたまま裏への `notExist("#btn_show_dialog")` / `notExist("ダイアログを開く")` / `notExist("#txt_dialog_result")` / `waitForClose("#txt_dialog_result")` / `countIs("#btn_show_dialog", 0)` が注記なしの ✅(各 1/1・run-20261210-052257-a73012d6)、裏への `tap("#btn_maybe_dialog", waitSeconds: 2)` は「cannot resolve the locator」だけでダイアログに触れない。同じ手順の RN は全部注記つき / 「close the modal」(run-20261210-052109-33e5146f)
 - 検証の所要(11/26): 診断の口を足して3画面を測る 約25分 + 実装(エージェント)と直し・テスト 約30分 + デバイスでの確かめ(一時シナリオ2回・絞った実行 50 本 約9分) 約20分
 - 処理(2026-11-26 夜・DR-235): **Android の debug / profile のビルド**では、アプリの VM サービスのダンプ(Android ブリッジ v154 の `POST /semanticsorder`)がダイアログの役割を申告する(破棄の確認ダイアログの間のダンプは幕・`role: alertDialog`・中身だけで、裏のノードは無い)。否定の検証がその間に通ったら注記 `absence-behind-flutter-dialog`(合否は変えない)。一時シナリオで、ダイアログの裏の `#field_title` への `notExist` にだけ付き、ダイアログの前・閉じた後の `notExist` には付かないことを確かめた。Flutter の Android の3スイート 135 本で発火 0。①の残りは Flutter の iOS と Android の release のビルド・失敗文がダイアログを名指さない部分
 - 検証の所要(11/26 夜): ダンプでの材料の確かめ 約5分 + 実装・テスト・変異 約20分 + デバイス(一時シナリオ1本・3スイート 135 本)約15分
@@ -644,6 +667,7 @@ iOS の `back()` は画面に押せる自前の「戻る」(`#btn_back`)があ�
   - 注記の付かない形(r2-ilocal F1・r3-ilocal M2): E2EX-CMP(iOS・inapp-boost)の日付ダイアログで `back()` がダイアログを閉じず、注記なしの ✅(手元 Sim -06・8/8。直後の `exist` が「modal view or popup layer … is open」で赤)。原因(観測・MCP で back の前後の木を採った): 左端の払いがカレンダーのページャへ届いて木が変わる(前後の月の端の日の断片 8 要素が出る・前月/翌月のボタンの disabled が外れる)ので、`BackEffect.hadNoEffect`(`BackEffect.swift:46-`・指紋の完全一致)は「効いた」と数え、`stayedOnSameScreen` は識別子が3個未満の画面では黙る(minimumIdentifiers=3。この画面は `btn_date_cancel` / `btn_date_ok` の2つ)。SwiftUI の日付・CMP の入力つきダイアログは木が揺れないか識別子が足りるので注記が付く。直しの案(推測): ダイアログが前後とも開いたままのとき、同じ画面の判定を識別子の数でなく「前の木の操作可能な要素が後の木に全部残る」で補う
 - 追記(探索 2026-12-04): 再発(探索 2026-12-04): r1-ilocal(E2E-CMP の iOS・inapp-boost のテキスト入力画面で `back()` が戻らず ✅ + 「the tree is identical … back appears to have had no effect」・次の `exist("#nav_input")` が赤・-02 1/1)・r1-iultra(E2E-RN の iOS・M1Ultra -02・テキスト入力画面の自前の `#btn_back` で注記 back-ineffective 付きの ✅・戻らず後続の `exist("#txt_home_marker")` が 5 秒で赤・4/4)。
 - 追記(2026-12-08・探索 r2 im4 F1・r2 imax・r3 imax F3): 「別の形(2026-11-27)」(ホームの back() が真ん中の行を押して進み注記なしの ✅)が 13/13 で再発し、メニューを開いたままの back() がメニューを閉じるだけの注記なしの ✅(8/8)も見つかった。誤った成功なので別項目で直した(DR-292。この項目の本体 = 自前の「戻る」を押さない、の据え置きは変えない)
+- 再発(2026-12-10・探索 r2 im4): E2E の SwiftUI・Flutter・RN(iOS・inapp-boost)の入力画面・ディープリンクで積んだライフサイクル画面の `back()` が戻らず `back-ineffective` の注記つきの ✅(3 SUT × 数回・M4Max)。OI-238 の形を含む
 
 ### OI-155 ft_batch の途中で別アプリが前面へ来た後の tap を ok と言い、前面を離れたことを言わずアプリの古い木を返す
 - 状態: 再現済み
@@ -664,6 +688,7 @@ iOS の `back()` は画面に押せる自前の「戻る」(`#btn_back`)があ�
 
 出典: `_work/explore-20261106h/findings-*.md`(24周目・11/6)。①Android で `launchApp("com.android.settings")` のように別のアプリを起こした後の `notExist`・`countIs 0` が緑(amax F3・4/4)。原因(report-mand): `launchApp(<別>)` は `appMayHaveLeft` を落とす(`FTRuntime` の `noteAppMayHaveLeft(false)`)ので門が照会せず、照会しても候補は起こしたアプリ(`lastLaunchedAppBundleID`)と対象のアプリ(`StepExecutor+AppLeftRefusal.swift` の `backgroundedAppRefusal`)で前面の起こしたアプリが通る = 起こしたアプリを対象と読む設計の帰結
 - 据え置きの理由(ユーザー決定 11/6): 別のアプリを意図して検証するシナリオがあり、書き手の意図はツールに分からないので門は変えない。注記 `absence-checked-on-another-app`(`StepExecutor.absenceReadAnotherApp`)で知らせる
+- 関係(2026-12-10・探索 r3 amax F1): openURL が対象アプリの口が無く別のアプリへ届いた後の肯定の読み・操作が注記なしの緑になる形は、届いた先が別のアプリだと注記する直しを入れた(DR-303)
 
 ### OI-172 in-app の当たり判定が「中心に撃つと別の物に当たる」と名指ししても、合成タッチで撃って ✅ を返す
 - 状態: 再現済み
@@ -679,6 +704,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 再発(2026-11-30・手元 -06・E2EY-RN の iOS(inapp-boost)の A10 隠れるバー・1/1): 最初の画面で中心が下のバー `#bar_bottom_hiding`(押せない `other`)の中の `#row_h_11` を送らずに `tap` すると、注記「the target's centre is covered by #bar_bottom_hiding … a real touch at the centre of its frame lands on another view (RCTViewComponentView at (201, 822))」付きの ✅ で `hide=none` のまま。E2EY-iOS(SwiftUI)の同じ手順は押せて緑
 - 追記(探索 2026-12-04): (関連・探索 2026-12-04): r1-iultra の E2E-Flutter の iOS(-01・`setTextSize(.accessibility)`・横向き)で `tap("#field_single", scroll: .up)` が送らずに撃ち、注記「the target's centre is covered by #tab_controls, so this may have hit #tab_controls instead」付きの ✅。実際にはタブ「コントロール」へ移り(失敗時の木の `txt_screen_title`=コントロール)、次の `type("#field_single")` が not found で赤(1/1)。`scroll:` を付けていても、タブバーの下に潜った欄を送って出さずに押す点は OI-181 の逆の形。
 - 再発(2026-12-07・探索 iultra): E2EX-RN の iOS でメニューを開いたまま `tap("#field_fruit")`・`tap("#txt_fruit_result", scroll: .down)`(縦・横向き)が注記「real touch … lands on another view (RCTViewComponentView)」付きの ✅ で、実際はメニューが閉じる(`menu=dismissed`)。3/3。
+- 再発(2026-12-10・探索 r2 imax F1): SwiftUI の `.swipeActions` の横向きの形 — 払ってボタンを出したままの行の本体への `tap` が「in-app operated the element directly, but a real touch … lands on another view (_UICollectionViewListSwipeActionsView …)」の注記つきの ✅ で `action=rowN:open`(人は `action=none`)。M1Max・2/2。縦の形(注記なし)は新しい項目 OI-764 に入れた
 
 ### OI-170 塗り順の無い iOS の木で、覆われた・描かれていない要素を in-app が押す
 - 状態: 再現済み
@@ -994,6 +1020,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 再発(探索 2026-12-03(`_work/explore-20261203/findings-r<周>-<担当>.md`・版 fc21726d9)・r1-ilocal2): E2EX-Flutter の iOS(inapp-boost)の Exposed メニューの画面から `back()` → 注記「back appears to have had no effect」付きの ✅ → 次の `tap("#nav_sheet")` が解決できずに赤(1/1)
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — 11/16・11/25 に測り、始点・速度を変えた縁の払いはどれも Flutter の iOS で戻らず、戻るボタンを木で見分ける材料(特性・型)も無いと分かった
 - 追記(2026-12-08・探索 r3 iultra): 再発: E2EX-Flutter の iOS(M1Ultra・inapp-boost)の詳細を積んだ画面で `back()` が戻らず「the tree is identical … no effect」の注記付きの ✅(2/2)・次の textIs が赤。E2E-Flutter のセレクタ画面でも 1/1
+- 再発(2026-12-10・探索 r3 ilocal2): E2E-Flutter(iOS)のセレクタ画面からの `back()` が「the tree is identical … back appears to have had no effect」の ⚠️ つきで進み、次の `exist("#nav_selector")` が赤(1/1)
 
 ### OI-445 E2EX-Flutter でシートを開いたまま背面のボタンを tap すると、失敗文がモーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内する(SwiftUI・CMP・RN は「先に閉じよ」と言う)
 - 状態: 再現済み
@@ -1012,3 +1039,5 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — iOS の Flutter で材料になるのは全面の "Scrim" の名前だけで(DR-3 で採らない)、in-app ブリッジが iOS の Flutter でモーダルを申告する材料が要る。その材料が得られたら見直す(VM サービスで答える DR-235 の iOS 化は見送り = e679593e3)
 - 再発(2026-12-07・探索 ilocal2 F5・iultra・im4): Flutter の iOS でダイアログ・メニューを開いたままの `tap`/`exist(scroll: .down)` の赤の失敗文が「nothing moved at all」でダイアログを名指さない(縦・横 3/3)
 - 追記(2026-12-07): Android の Flutter で探索(`scroll:`)の失敗文が暗幕の払いで「閉じたかも」と言う分は直した(止めた時点の木に暗幕が居れば「閉じていない・先に閉じよ」と言う)。探索の「見つからない」の文へ `flutterDialogHint`(VM サービスのダンプのダイアログ申告)を添える案は未着手: `scrollSearchFailureMessage` は同期でダンプへ聞けず、呼び手(`StepExecutor+Actions` ほか 8 か所)を async にして聞くか、探索の終わりに結果へ載せる口が要る
+- 再発(2026-12-10・探索 r3 im4): E2EX-Flutter(iOS・M4Max)でシート・アラートを開いたまま裏のボタンを tap した赤が、モーダルに触れず「waitSeconds: を足せ・scroll: を足せ」と案内(2/2)
+

@@ -1,7 +1,7 @@
 import Foundation
 
 // setSliderValue の撃つ前の段(StepExecutor+Actions.swift の case "setSliderValue" から分けた)。
-// 入れ物の中のスライダーへ寄せる・複数なら撃たずに断る・Android は木でスライダーか・範囲の外かを撃つ前に言う(判定は MCP と共有 = SliderTarget)
+// 入れ物の中のスライダーへ寄せる・複数なら撃たずに断る・Android は木でスライダーか(iOS はスイッチ・文字入力だけ)・範囲の外かを撃つ前に言う(判定は MCP と共有 = SliderTarget)
 extension StepExecutor {
     struct SliderRefusal: Error {
         let outcome: StepOutcome
@@ -18,6 +18,11 @@ extension StepExecutor {
                     + " so which one to move is ambiguous and nothing was sent. Name one slider"
                     + Self.ambiguousSliderNaming(containerIdentifier: element.identifier,
                                                  candidates: SliderTarget.candidates(of: sliders, areDescendants: areDescendants))))))
+        }
+        if !isAndroid, SliderTarget.iosHasNoSlider(target: target) {
+            return .failure(SliderRefusal(outcome: StepOutcome(status: .failed(
+                "setSliderValue: \(element.identifier.map { "#\($0)" } ?? element.type) is a \(target.type), not a slider,"
+                    + " so nothing was sent"))))
         }
         if isAndroid {
             if SliderTarget.androidHasNoSlider(element: element, target: target, in: snapshot.elements) {

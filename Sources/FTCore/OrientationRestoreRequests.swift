@@ -7,7 +7,10 @@ import Foundation
 /// 「元」は縦向きで始めた台が大半で、横向きで始めた台は run の開始時の警告が先に言う)
 public final class OrientationRestoreRequests: Sendable {
     public static let shared = OrientationRestoreRequests()
-    private let udids = LockedValue<Set<String>>([])
+    /// 要求の理由。文が測っていない事実を言わないために持つ: 子が scenarioFinished を出さずに終わった台は、
+    /// 向きの復元が失敗したと分かっているのではなく、戻したか分からないので戻す側に倒しているだけ
+    public enum Cause: Sendable { case restoreFailed, endedWithoutReporting }
+    private let udids = LockedValue<[String: Cause]>([:])
     private let failures = LockedValue<[String: Int]>([:])
     public init() {}
 
@@ -20,18 +23,19 @@ public final class OrientationRestoreRequests: Sendable {
     public func restoreSucceeded(udid: String) { failures.withLock { _ = $0.removeValue(forKey: udid) } }
 
     /// 戻せなかった: 数え、上限に達していなければ要求を戻す(次のシナリオの前にまた試す)。戻り値 = また試すか
-    public func restoreFailed(udid: String) -> Bool {
+    public func restoreFailed(udid: String, cause: Cause = .restoreFailed) -> Bool {
         let count = failures.withLock { (map: inout [String: Int]) -> Int in
             let next = (map[udid] ?? 0) + 1
             map[udid] = next
             return next
         }
         guard count < Self.maxConsecutiveRestoreFailures else { return false }
-        request(udid: udid)
+        request(udid: udid, cause: cause)
         return true
     }
-    public func request(udid: String) { udids.withLock { _ = $0.insert(udid) } }
-    public func take(udid: String) -> Bool { udids.withLock { $0.remove(udid) != nil } }
+    public func request(udid: String, cause: Cause = .restoreFailed) { udids.withLock { $0[udid] = cause } }
+    public func take(udid: String) -> Bool { takeCause(udid: udid) != nil }
+    public func takeCause(udid: String) -> Cause? { udids.withLock { $0.removeValue(forKey: udid) } }
 
     /// run の終わりの最後の1回が失敗したとき: 次のシナリオは無いので要求を戻さず、数も捨てる
     public func endOfRunFailed(udid: String) { failures.withLock { _ = $0.removeValue(forKey: udid) } }
@@ -54,12 +58,23 @@ public final class OrientationRestoreRequests: Sendable {
             + " back before the next scenario or at the end of the run, so any advice above to launch or bring back the app does not apply"
     }
 
-    public static func restoredMessage(label: String) -> String {
-        "🧹 \(label): the previous scenario could not restore the device's orientation — rotated it back to portrait before this scenario"
+    /// 文の主語。`.endedWithoutReporting` は測った事実(報告なしに終わった)だけを言う
+    static func subject(_ cause: Cause, previous: Bool) -> String {
+        switch cause {
+        case .restoreFailed:
+            return (previous ? "the previous scenario" : "a scenario") + " could not restore the device's orientation"
+        case .endedWithoutReporting:
+            return (previous ? "the previous scenario" : "a scenario")
+                + " ended without reporting (timeout / crash / interruption), so its orientation is not known"
+        }
     }
 
-    public static func failedMessage(label: String, reason: String, retrying: Bool) -> String {
-        "⚠️ \(label): the previous scenario could not restore the device's orientation, and rotating it back to portrait"
+    public static func restoredMessage(label: String, cause: Cause = .restoreFailed) -> String {
+        "🧹 \(label): \(subject(cause, previous: true)) — rotated it back to portrait before this scenario"
+    }
+
+    public static func failedMessage(label: String, reason: String, retrying: Bool, cause: Cause = .restoreFailed) -> String {
+        "⚠️ \(label): \(subject(cause, previous: true)), and rotating it back to portrait"
             + " before this scenario failed: \(reason)"
             + (retrying ? " (will try again before the next scenario on this device, or when the run ends)"
                 : " (failed \(maxConsecutiveRestoreFailures) times in a row — not trying again until a scenario ends without restoring it)")
@@ -67,18 +82,18 @@ public final class OrientationRestoreRequests: Sendable {
 }
 
 extension OrientationRestoreRequests {
-    public static func restoredAtRunEndMessage(label: String) -> String {
-        "🧹 \(label): a scenario could not restore the device's orientation — rotated it back to portrait at the end of the run"
+    public static func restoredAtRunEndMessage(label: String, cause: Cause = .restoreFailed) -> String {
+        "🧹 \(label): \(subject(cause, previous: false)) — rotated it back to portrait at the end of the run"
     }
 
-    public static func failedAtRunEndMessage(label: String, reason: String) -> String {
-        "⚠️ \(label): a scenario could not restore the device's orientation, and rotating it back to portrait at the end of"
+    public static func failedAtRunEndMessage(label: String, reason: String, cause: Cause = .restoreFailed) -> String {
+        "⚠️ \(label): \(subject(cause, previous: false)), and rotating it back to portrait at the end of"
             + " the run failed: \(reason) (the device may still be in landscape orientation)"
     }
 
     /// アプリへの `rotate` が失敗したので、XCUITest ブリッジでデバイスの向きだけを戻せた(失敗の理由は言わない = 前面に無い・届かないを分けて測っていない)
-    public static func restoredDeviceOrientationMessage(label: String, atRunEnd: Bool) -> String {
-        "🧹 \(label): a scenario could not restore the device's orientation, and rotating the app back failed, so only the"
+    public static func restoredDeviceOrientationMessage(label: String, atRunEnd: Bool, cause: Cause = .restoreFailed) -> String {
+        "🧹 \(label): \(subject(cause, previous: !atRunEnd)), and rotating the app back failed, so only the"
             + " device's orientation was rotated back to portrait" + (atRunEnd ? " at the end of the run" : " before this scenario")
     }
 

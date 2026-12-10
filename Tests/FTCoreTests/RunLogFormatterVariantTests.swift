@@ -25,4 +25,13 @@ final class RunLogFormatterVariantTests: XCTestCase {
         XCTAssertEqual(ScenarioRunItem.variant(in: url), "big-text")
         XCTAssertNil(ScenarioRunItem.variant(in: ScenarioRunItem.url(for: "C.S0010", lane: "x", variant: nil)))
     }
+
+    /// 台に配ったあとの未実行は台を名指す。担当ワーカーが居ない回は従来どおり台なし
+    func testFlowSkippedNamesTheDeviceOnlyWhenOneWasAssigned() {
+        let item = ScenarioRunItem(info: ScenarioInfo(id: "C.S0030", title: "t"), variant: nil)
+        XCTAssertEqual(RunLogFormatter.lines(for: .flowSkipped(worker: "Pixel-02", flowURL: item.url, reason: "r")).first,
+                       "⚠️ Cannot run C.S0030 [Pixel-02]: r")
+        XCTAssertEqual(RunLogFormatter.lines(for: .flowSkipped(worker: nil, flowURL: item.url, reason: "r")).first,
+                       "⚠️ Cannot run C.S0030: r")
+    }
 }

@@ -15,7 +15,7 @@ extension RunOrchestrator {
                                                                 absent: await queue.absentLanes(), perDevice: perDevice) else { return nil }
         switch conclusion {
         case .failed(let reason):
-            continuation.yield(.flowSkipped(flowURL: item.url, reason: reason))
+            continuation.yield(.flowSkipped(worker: nil, flowURL: item.url, reason: reason))
             recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: platform, worker: worker,
                                     reason: reason, kind: .noWorker)
             return 1

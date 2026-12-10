@@ -174,6 +174,18 @@ final class ResultsRenderingTests: XCTestCase {
         XCTAssertEqual(ResultsRendering.trend([], scenario: "X.y"), "No run history for: X.y")
     }
 
+    /// 走らせずに合成した記録は走って落ちた記録の ❌ と並べない。noWorker は従来どおり ❌
+    func testTrendMarksNotRunRecordsApartFromFailures() {
+        var rows = [record("Cart.add", passed: false, durationMs: 0), record("Cart.add", passed: false, durationMs: 0),
+                    record("Cart.add", passed: false, durationMs: 0), record("Cart.add", passed: false, durationMs: 0)]
+        rows[0].skipKind = .earlierTestFailed
+        rows[1].skipKind = .earlierSetupFailed
+        rows[2].skipKind = .interrupted
+        rows[3].skipKind = .noWorker
+        let marks = lines(ResultsRendering.trend(rows, scenario: "Cart.add")).dropFirst(2).map { cells($0)[3] }
+        XCTAssertEqual(marks, ["⏭ not run", "⏭ not run", "⏭ not run", "❌"])
+    }
+
     // MARK: - devices
 
     func testDevicesRendersBothSectionsAndTheEmptyMessage() {

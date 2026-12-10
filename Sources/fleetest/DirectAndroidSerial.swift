@@ -6,6 +6,7 @@
 
 import ArgumentParser
 import FTAndroid
+import FTBridgeClient
 import FTCore
 
 enum DirectAndroidSerial {
@@ -24,5 +25,20 @@ enum DirectAndroidPhysical {
     static func of(_ connection: DriverConnection, requirements: DeviceRequirementSet?) -> Bool? {
         guard connection.platform == "android", let requirements, !requirements.isEmpty, let serial = connection.serial else { return nil }
         return AndroidPhysicalness.resolve(serial: serial)
+    }
+}
+
+/// 直指定の台の観測した性質(foldable・homeButton・OS・機種)。`DirectRunDeviceGate` が接続から言えない性質を埋める。
+/// **プロファイルの経路と同じ関数**(`DeviceTraitsObservation.serialTraits` = `AndroidDeviceTraits` / `portTraits` = `IOSPhysicalDeviceTraits`)を呼ぶ。
+/// 宣言の無いシナリオでは読まない(adb・devicectl へ往復するので)。Simulator の `--port` は読まない = 読めない性質は unreadable のまま
+enum DirectObservedTraits {
+    static func of(_ connection: DriverConnection, requirements: DeviceRequirementSet?) -> DeviceTraits? {
+        guard let requirements, !requirements.isEmpty else { return nil }
+        if connection.platform == "android" {
+            return connection.serial.flatMap { DeviceTraitsObservation.serialTraits(serial: $0) }
+        }
+        guard connection.platform == "ios", connection.physical, let udid = connection.udid else { return nil }
+        return DeviceTraitsObservation.portTraits(udid: udid, physical: true, simctlJSON: nil,
+                                                  physicalDevices: try? IOSPhysicalDeviceCatalog.devices())
     }
 }

@@ -255,6 +255,21 @@ extension StepExecutor {
         return .next
     }
 
+    /// 細い要素(`unreadableSliver`)の赤の対処。**送れと言えるのは、要素の枠に重なる送れる容器(scrollable の申告)があるときだけ**。
+    /// 無ければ窓の端(ジェスチャの帯等)で切れていて、送っても動かない
+    static func unreadableSliverRemedy(for element: ElementInfo, in elements: [ElementInfo]) -> String {
+        let f = element.frame
+        let clippedByScroller = elements.contains {
+            $0.scrollable == true && $0.ref != element.ref
+                && $0.frame.x < f.x + f.width && f.x < $0.frame.x + $0.frame.width
+                && $0.frame.y < f.y + f.height && f.y < $0.frame.y + $0.frame.height
+        }
+        return clippedByScroller
+            ? "Scroll it fully into view before this step"
+            : "No scrollable container holds it, so scrolling cannot bring it in: it is cut off at the edge of the window."
+                + " Change the orientation or the screen so it is fully visible (a person cannot read it either)"
+    }
+
     /// V2 Tier-0: 画面外は見えていない。**スクショも FM も要らない**ので最初に置く。
     /// 足切り(型・ラベル)より前 —— アイコンや無ラベル要素は FM 照合の対象外でも、画面外なのは同じ。
     /// (`TapTargetGeometry.offscreenScrollGateCentre`。探索の「見つかった」ゲート `isOffscreenForSearch` の横の見切れの例外は検証の探索には効かせない
@@ -268,7 +283,7 @@ extension StepExecutor {
            let thin = OcclusionEligibility.unreadableSliver(e.element, scale: driver.pointScale) {
             return .fail(.failed("text visibility check failed (on screen): present in the tree but only \(Int(saturating: thin.visible))"
                                  + " of its width or height is visible (under \(Int(saturating: thin.floor)), too small to read any text)"
-                                 + FailureTextLayout.remedyLine("Scroll it fully into view before this step")), .keep)
+                                 + FailureTextLayout.remedyLine(Self.unreadableSliverRemedy(for: e.element, in: e.elements))), .keep)
         }
         guard let c = TapTargetGeometry.offscreenScrollGateCentre(for: e.element, screen: e.screen) else { return .next }
         return .fail(.failed("text visibility check failed (offscreen): present in the tree but its centre"

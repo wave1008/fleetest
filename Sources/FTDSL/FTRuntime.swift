@@ -957,7 +957,8 @@ public final class FTDriveCore {
                    response: outcome?.response,
                    readyUpdateForPreviousStep: outcome?.readyUpdateForPreviousStep,
                    opensReadyObservation: outcome?.opensReadyObservation ?? false,
-                   shownNote: canSelectNote([outcome?.driverFallback, selectAbsence?.behindModal?.text, ambiguousTapNote]),
+                   shownNote: stepShownNote(ambiguousMatch: ambiguousTapNote, driverFallback: outcome?.driverFallback,
+                                            behindModal: selectAbsence?.behindModal?.text),
                    // 画像の判定(分類器・existImage)・リンク文字の OCR・可視性検証で落ちたときだけ入る(StepOutcome.evidenceImage)。ラベルはファイル名に入って 24 文字で切られる(docs/design/ の該当節)
                    screenshotData: outcome?.evidenceImage,
                    screenshotLabel: outcome?.evidenceImage == nil ? nil
@@ -1292,11 +1293,13 @@ public final class FTDriveCore {
     /// 入れ物で、中の操作が各自で待つ。true だと入れ物の前と中の最初の操作の前で二重に待つ)
     @discardableResult
     func performCustom(description: String, command: String? = nil, launchedBundleID: String? = nil,
+                       installedPackagePath: String? = nil,
                        file: StaticString, line: UInt,
                        launchTiming: (() -> LaunchTiming?)? = nil,
                        isAssertion: Bool = false,
                        paced: Bool = true,
                        note: (() -> StepNote?)? = nil,
+                       noteText: (() -> String?)? = nil,
                        _ body: @escaping () async throws -> Void) -> StepResult.Status {
         let filePath = relativePath("\(file)")
         if isAssertion { noteAssertion() }
@@ -1340,6 +1343,8 @@ public final class FTDriveCore {
         // clearAppData もアプリを止める = terminateApp と同じ扱い(残すと止めたアプリの notExist が「動いていない」の門で赤になり、terminateApp の後だけ注記つきの緑 = 合否が割れた)
         if let command, ["home", "appSwitcher", "tapAppIcon", "terminateApp", "removeApp", "clearAppData"].contains(command) {
             executor.launchedBundleID = nil
+            // 自分で選んだ移動の後の前面を、前の openURL の配送のせいにしない(openURL の注記の印を落とす)
+            executor.noteOpenedURLSentWithoutPackage(false)
         }
         // アプリを離れる・止める・URL で遷移する操作でキーボードは消える: 直前の type の出現待ちの印を持ち越さない
         if let command, Self.keyboardDismissingCommands.contains(command) { executor.clearTypeKeyboardMarks() }
@@ -1385,6 +1390,13 @@ public final class FTDriveCore {
                 executor.appUnderTestLife.noteStopped(by: command)
             } else if ["launchApp", "restartApp"].contains(command), launchedBundleID == appBundleID {
                 executor.appUnderTestLife.noteLaunched()
+            } else if command == "installApp" {
+                // removeApp の後の入れ直し: 案内が「入れ直せ」を繰り返さない(起動はしていないので止めたまま)
+                // 入れたのが対象アプリと分かるときだけ(別のアプリ・パスから ID を引けないときは入れ直し済みにしない)
+                let installedID = installedPackagePath.flatMap {
+                    ReinstallPackageCheck.packageIdentifier(path: InstallPackagePath.expanded($0))
+                }
+                executor.appUnderTestLife.noteReinstalled(installedPackageID: installedID, targetBundleID: appBundleID)
             }
         }
         let timing = launchTiming?()
@@ -1392,10 +1404,11 @@ public final class FTDriveCore {
         // perform() の heldValue と同じ理由(run 横断で率を見たい注記は notes: 経由にする)
         let resolvedNote = note?()
         recordStep(description: description, status: status, file: "\(file)", line: Int(line),
+                   launchedBundleID: launchedBundleID,
                    durationMs: elapsedMs, actionMs: timing?.actionMs, waitMs: timing?.waitMs,
                    pacingMs: pacingMs, at: ISO8601Millis.string(from: Date()),
                    notes: resolvedNote.map { [$0] } ?? [],
-                   command: command, failureKind: failureKind, shownNote: resolvedNote?.text)
+                   command: command, failureKind: failureKind, shownNote: noteText?() ?? resolvedNote?.text)
         captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)
 
         if case .failed(let reason) = status {
@@ -1574,8 +1587,11 @@ public final class FTDriveCore {
     /// tap / doubleTap はランチャー・ホームのアイコンを押して起こしうる。iOS の back は撃てればアプリを起こす
     private static let wakingCommands: Set<String> =
         ["launchApp", "restartApp", "tapAppIcon", "openURL", "tap", "doubleTap"]
-    func wakesStoppedApp(command: String) -> Bool {
-        Self.wakingCommands.contains(command) || (command == "back" && platform == "ios")
+    /// `launchApp` / `restartApp` は対象アプリを起こしたときだけ(`launchedBundleID == appBundleID`)。別のアプリを起こしても
+    /// 対象アプリは止まったまま = `AppUnderTestLifeRecord`(同 :1387)と同じ数え方(印だけが落ちると失敗の証跡が「may have crashed」と言った)
+    func wakesStoppedApp(command: String, launchedBundleID: String? = nil) -> Bool {
+        if command == "launchApp" || command == "restartApp" { return launchedBundleID == appBundleID }
+        return Self.wakingCommands.contains(command) || (command == "back" && platform == "ios")
     }
     /// 対象アプリを止める3コマンド。`AppUnderTestLifeRecord` と `_appStoppedByScenario` の両方がこの1つの集合で「このシナリオが止めた」を数える
     /// (片方だけが terminateApp しか数えず、clearAppData / removeApp の後の失敗に「クラッシュしたかも」が並んでいた)
@@ -1658,6 +1674,11 @@ public final class FTDriveCore {
             }
         }
         func result(_ found: Bool) -> CanSelectOutcome {
+            // Android でシナリオが止めたままなら、前面(ランチャー等)の木で読めた「無い」も止めた事実で説明する: 注記を付け、
+            // 「セレクタが古い」の集計に数えない(`stoppedByScenario`)。読めた木が対象アプリのものなら探している要素が在れば found で来る
+            if !found, unread == nil, platform == "android", appStoppedByScenario {
+                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true)
+            }
             // 意図して止めたアプリの読み失敗(接続拒否・「動いていない」)は、不成立の根拠にしてよい「無い」。
             // 型で絞る(driverUnreachable / driverError。timeout など別の失敗は止めた事実では説明できないので従来どおり)
             if !found, let unread, appStoppedByScenario,
@@ -1782,6 +1803,7 @@ public final class FTDriveCore {
     /// command: DSL のコマンド名(`tap` / `exist` …)。**説明文から切り出さない**ために運ぶ。
     /// failureKind: 失敗の素性(`StepFailureKind`)。failed 以外では常に nil
     func recordStep(description: String, status: StepResult.Status, file: String, line: Int,
+                    launchedBundleID: String? = nil,
                     durationMs: Int? = nil, snapshotMs: Int? = nil,
                     actionMs: Int? = nil, waitMs: Int? = nil,
                     scheduleDelayMs: Int? = nil, cpuMs: Int? = nil, ioBlockedMs: Int? = nil,
@@ -1813,7 +1835,7 @@ public final class FTDriveCore {
             // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
             switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command
             case .passedViaFallback, .healed, .skipped, .inconclusive: break }
-        } else if case .failed = status {} else if let command, wakesStoppedApp(command: command) {
+        } else if case .failed = status {} else if let command, wakesStoppedApp(command: command, launchedBundleID: launchedBundleID) {
             _appStoppedByScenario = false
         }
         // まとまりの名前はここでだけ前置する(修正提案の description は素のまま)。procedure の締めは自分のまとまりの中で記録する = 自分の名前は除く

@@ -45,10 +45,11 @@ public enum RunResultsQuery {
         isInterruptedBeforeStart(record) || record.interrupted == true
     }
 
-    /// `@RunInOrder` の前のテストの失敗で実行しなかった後続の合成レコード(`ScenarioSkipKind.earlierTestFailed`)。
+    /// `@RunInOrder` の前のテストの失敗、または前段(beforeAll / setUpDevice)の失敗で実行しなかった合成レコード
+    /// (`ScenarioSkipKind.earlierTestFailed` / `.earlierSetupFailed`)。
     /// 成功率とシナリオの履歴(insights・flaky)から外す —— 走っていないので、連続失敗の critical に挙げない
     public static func isNotRunAfterEarlierFailure(_ record: ScenarioRunRecord) -> Bool {
-        record.skipKind == .earlierTestFailed
+        record.skipKind == .earlierTestFailed || record.skipKind == .earlierSetupFailed
     }
 
     /// 成功率(シナリオ別・デバイス別)の標本に入れない記録: 対象外の宣言と、中断で**始まらなかった**記録。

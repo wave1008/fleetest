@@ -19,11 +19,17 @@ public enum AmbiguousMatch {
         return TapTargetGeometry.lineage(of: pressed, in: elements).contains(first.ref)
     }
 
+    /// 押せる要素か = 押す部品の型か、ブリッジが押せると申告した(Android の `clickable`。Compose の押せるカード・行は staticText に写る)。
+    /// iOS は clickable を送らないので nil は「押せない」と読まず、型だけで決める(`TapTargetGeometry.isOperableCover` と同じ「型か clickable」の考え方)
+    static func isPressable(_ element: ElementInfo) -> Bool {
+        TapTargetGeometry.interactiveTypes.contains(element.type) || element.clickable == true
+    }
+
     /// 複数一致で撃った先頭が押す部品の型でないときの事実(続く検証の失敗文の「直前の tap が画面を変えなかった」の行が使う)。押せる型なら nil。
     /// 対処は `nameRemedy` を次の行へ
     /// `replaced` = 先頭でなく別の候補を撃った回(`pressedIsFirstMatch` が false)。撃った要素が押せる候補なので言わない
     public static func unpressableFact(count: Int, pressed: ElementInfo?, replaced: Bool) -> String? {
-        guard !replaced, let pressed, !TapTargetGeometry.interactiveTypes.contains(pressed.type) else { return nil }
+        guard !replaced, let pressed, !isPressable(pressed) else { return nil }
         return "the selector matched \(count) separate elements and the first, a \(pressed.type), was pressed — it is not pressable, so the press may have done nothing"
     }
 
@@ -48,7 +54,7 @@ public enum AmbiguousMatch {
         }
         let what = pressed.map { ", a \($0.type)," } ?? ""
         var text = "the selector matched \(count) separate elements; the first\(what) was used"
-        if let pressed, !TapTargetGeometry.interactiveTypes.contains(pressed.type) {
+        if let pressed, !isPressable(pressed) {
             text += " — a \(pressed.type) is not pressable, so the press may have done nothing; a pressable one may be among the other matches"
         }
         return text + "; name the one you mean with #id or a typed selector such as .button&&<label>"

@@ -216,7 +216,7 @@ export interface ScenarioRunRecord {
   readonly failedSteps?: readonly FailedStepRecord[] | null;
   /** ❌/⚠️/⏱ で始まるログの末尾5件。失敗時のみ。 */
   readonly errorLogs?: readonly string[] | null;
-  /** "notApplicable"(対象プラットフォーム外)/ "noWorker"(ワーカー不在等の事故)/ "earlierTestFailed"(@RunInOrder の前のテストの失敗で実行しなかった)/ "interrupted"(run の中断で始まらなかった)。 */
+  /** "notApplicable"(対象プラットフォーム外)/ "noWorker"(ワーカー不在等の事故)/ "earlierTestFailed"(@RunInOrder の前のテストの失敗で実行しなかった)/ "earlierSetupFailed"(同じクラスの beforeAll / setUpDevice の失敗で実行しなかった)/ "interrupted"(run の中断で始まらなかった)。 */
   readonly skipKind?: string | null;
   readonly fixSuggestions?: readonly FixSuggestionRecord[] | null;
   /** 実行中に人が介入して撃った操作(CLI が結果 JSON に残す)。欄が無い記録もある。

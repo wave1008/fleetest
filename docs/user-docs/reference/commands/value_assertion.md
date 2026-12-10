@@ -48,6 +48,9 @@ select("#email").valueContains("@example.com")
   `scroll:` — same rules as text assertions.
 - A chained check first evaluates against the value already grabbed, and only polls the device if
   that value doesn't yet satisfy the assertion — see [Text Assertion](./text_assertion.md).
+- A negative `value*` / `text*` check on a secure field (a password field) fails as "cannot be compared": the OS only returns the masked
+  value, so a negation would always pass without reading what was typed. Check the length with the masked value
+  (`valueIs("••••")`) or check what the app shows for it (an echo label).
 
 ### Link
 - [index](../../index.md)

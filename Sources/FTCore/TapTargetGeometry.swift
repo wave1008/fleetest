@@ -1092,7 +1092,7 @@ public enum TapTargetGeometry {
     }
 
     /// 文字の幅しか申告しない貼り付く見出しの帯(容器の幅 × 文字の上下に同じ余白)。名前を持つ文字が**容器の上端から
-    /// 文字の高さ以内**に居るときだけ。**対象との縦の重なりは見ない**(帯の中に中心があるかは呼び手 `pinnedBandCovering` が決める =
+    /// 文字の高さ以内**で、かつ**容器の中**(上端が容器の下端より上)に居るときだけ。**対象との縦の重なりは見ない**(帯の中に中心があるかは呼び手 `pinnedBandCovering` が決める =
     /// 見出しの下に数 pt だけ残った行は文字と縦に重ならないが、帯には覆われている)。
     /// **対象自身のラベルの文字は除く** —— XCUITest の木は行のラベルを行の子でなく兄弟として出すことがあり、上端の行が自分の
     /// ラベルを見出しと読むと、覆われていない行を送ってしまう
@@ -1109,6 +1109,9 @@ public enum TapTargetGeometry {
         guard !name.isEmpty, name != target.label,
               text.frame.width < container.width * pinnedBandMinimumWidthRatio,
               text.frame.height > 0, gap >= 0, gap <= text.frame.height,
+              // 文字は容器の中に居る(上端が容器の下端より上)。横に送るタブの列のように容器が文字より背が低いと、真下の別の文字が
+              // gap だけで通り、列に貼り付いた見出しと読まれて事実と違う覆いを名指した
+              gap < container.height,
               // 見出しの帯は容器の幅いっぱいで、対象の上に重なる = 文字は対象の横の範囲に居る。横に離れた文字(同じ行の右の
               // カウンタ等)は見出しでなく、帯と読むと覆われていない対象の手前で隠れたドラッグを撃つ
               text.frame.x < target.frame.x + target.frame.width,

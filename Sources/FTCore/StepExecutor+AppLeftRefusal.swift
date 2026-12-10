@@ -72,6 +72,10 @@ extension StepExecutor {
         // 読まない)なので、肯定の読み・操作は前面の画面に対して事実どおりに効く(ランチャーのアイコンを押す・読むのは人にもできる。
         // 全部を断ると「a person could not either」が事実と逆だった = 24周目 amax F1)。誤った成功になるのは「無い」で通る側だけ
         if fallbackDriver == nil, !Self.passesOnAbsence(step), !(await scrollSendWouldHitOtherApp(step)) { return nil }
+        // **Android でこのシナリオが止めたままなら、前面を離れた(home / back / appSwitcher)後も断らない**: 止めたアプリは元から前面に居ない。
+        // 前面のランチャーの木で「無い」を通す側は `stoppedAppRefusal` が見る(否定の検証は通して注記・読みと操作の断りもそちら)。
+        // ここで断ると、待ちの上限まで聞き直したうえ「背面」と事実と違う帰属で赤にした
+        if isAndroid, appUnderTestStopped { return nil }
         // 前面へ戻る途中(openURL の直後等)を断らない: ステップの待ちの上限まで聞き直す(0.5 秒おき)
         let deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
         let candidates = [bundleID] + [appUnderTestBundleID].compactMap { $0 }.filter { $0 != bundleID }
@@ -91,6 +95,11 @@ extension StepExecutor {
                        case .value(let probe) = await fallback.systemAlert(), SystemUIGate.isCovered(probe) {
                         return nil
                     }
+                    // ステップの対象がそのアラート自身のボタンなら断らない: アラートが居る限り inactive は変わらず、断ると
+                    // 従えない手(ボタンを押せ)を勧めた。openURL の前と同じ経路(アラートのボタンへの解決)へ渡す
+                    if state == "inactive", step.locator != nil, await alertWhoseButtonTheStepTargets(step) != nil {
+                        return nil
+                    }
                     if Date() < deadline {
                         try? await Task.sleep(for: .milliseconds(500))
                         continue
@@ -107,8 +116,8 @@ extension StepExecutor {
                         return "The app under test is still inactive after openURL, and a system alert is in front of it"
                             + " (\(SystemUIGate.describeUnregistered(probe) ?? "title unreadable")) — that, not another app opening"
                             + " over it, is what keeps it inactive — so this step did not read or touch it (a person could not either)"
-                            + FailureTextLayout.remedyLine("Close the alert first: press one of its buttons in the scenario, or register"
-                                + " iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it")
+                            + FailureTextLayout.remedyLine("Close the alert first: press one of its buttons (tap(\"<button>\")), or register"
+                                + " iosAlertHandler(alert: \"*…*\", button: \"…\") now — it also closes an alert that is already up")
                     }
                     return "The app under test is still inactive after openURL — another app is opening over it — so this step"
                         + " did not read or touch it"
@@ -196,7 +205,7 @@ extension StepExecutor {
                 : "this step sent nothing (a scroll would only move whatever is in front)")
             : "this step did not look for its element (scrolling or waiting would only move whatever is in front)"
         return "The app under test (\(bundleID)) is not running — this scenario stopped it — so \(what)"
-            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand))
+            + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestAdviceCommand))
     }
 
     /// セレクタ無しの打鍵・消去(焦点のある欄へ効く = 止めたアプリの後は前面の別の物に効く)
@@ -226,9 +235,9 @@ extension StepExecutor {
         return step.action == nil && step.assert == nil
     }
 
-    /// 否定の検証(notExist・countIs 0)。止めたアプリへの扱い(Android の門・iOS の `absenceHoldsOnStoppedApp`)が共有する
+    /// 否定の検証(notExist・countIs 0・keyboardIsNotShown = DR-301)。止めたアプリへの扱い(Android の門・iOS の `absenceHoldsOnStoppedApp`)が共有する
     static func assertsAbsence(_ step: FlowStep) -> Bool {
-        step.assert == "notExists" || (step.assert == "count" && step.expectedCount == 0)
+        step.assert == "notExists" || step.assert == "keyboardNotShown" || (step.assert == "count" && step.expectedCount == 0)
     }
 
     /// **iOS で、このシナリオが止めたアプリへの否定の検証を、読みの失敗(`app-stopped-by-session`)のまま赤にせず「無い」で通すか**
@@ -243,7 +252,7 @@ extension StepExecutor {
     func absenceOnStoppedAppOutcome(step: FlowStep, error: Error, durationMs: Int, phase: PhaseAccumulator) -> StepOutcome? {
         guard Self.absenceHoldsOnStoppedApp(step: step, thrownKind: Self.failureKind(thrown: error),
                                                 stopped: appUnderTestStopped), appUnderTestBundleID != nil else { return nil }
-        noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
+        noteCodesThisStep.insert(.absenceOnStoppedApp)
         absenceReadWhileStoppedThisStep = (nil, appUnderTestStoppedCommand)
         return StepOutcome(status: .passed,
                            timing: StepTiming(durationMs: durationMs, snapshotMs: phase.snapshotMs,
@@ -258,9 +267,10 @@ extension StepExecutor {
 
     /// 止めたアプリへの「無い」の注記。owner あり = Android で前面の別のアプリの木を読んだ(対象については何も言えない)/
     /// owner nil = iOS で止めたアプリには読める画面が無い(止めたのはシナリオ自身なので「無い」は事実。DR-297)
-    static func absenceReadWhileStoppedText(appUnderTest: String, owner: String?, command: String?) -> String {
+    /// `command` = 止めた事実の名(removeApp 等)・`adviceCommand` = 再び動かす案内の名(removeApp の後に入れ直し済みなら nil。既定は `command`)
+    static func absenceReadWhileStoppedText(appUnderTest: String, owner: String?, command: String?, adviceCommand: String?? = nil) -> String {
         let stopped = "the app under test (\(appUnderTest)) was stopped by this scenario (\(command ?? "terminateApp")()) and has not been started since"
-        let advice = "\(StoppedAppAdvice.startAgain(afterStopping: command)) if it was the one meant"
+        let advice = "\(StoppedAppAdvice.startAgain(afterStopping: adviceCommand ?? command)) if it was the one meant"
         guard let owner else {
             return stopped + ", so it shows no screen and the absence holds without reading one. " + advice + " to be checked on screen"
         }
@@ -271,7 +281,7 @@ extension StepExecutor {
     /// アプリのどちらかが前面」で通す(別のアプリを意図して検証するシナリオがある = 25周目 amax F2)ので、合否は変えず事実だけを言う。
     /// 持ち主が読めない・実行プロファイルのアプリが無いときは黙る
     static func absenceReadAnotherApp(isAndroid: Bool, step: FlowStep, owner: String?, appUnderTest: String?) -> Bool {
-        guard isAndroid, step.assert != nil, passesOnAbsence(step),
+        guard isAndroid, passesOnAbsence(step),
               let owner, !owner.isEmpty, let appUnderTest, !appUnderTest.isEmpty else { return false }
         return owner != appUnderTest
     }

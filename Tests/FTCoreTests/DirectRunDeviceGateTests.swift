@@ -10,8 +10,8 @@ final class DirectRunDeviceGateTests: XCTestCase {
         c.platform == "android" ? c.serial.flatMap(DevicePicker.androidPhysicalnessFromSerialShape) : nil
     }
 
-    private func gate(_ r: DeviceRequirementSet?, connection: DriverConnection, label: String) -> DirectRunDeviceGate.Verdict {
-        DirectRunDeviceGate.verdict(r, connection: connection, androidPhysical: shape(connection), label: label)
+    private func gate(_ r: DeviceRequirementSet?, connection: DriverConnection, label: String, observed: DeviceTraits? = nil) -> DirectRunDeviceGate.Verdict {
+        DirectRunDeviceGate.verdict(r, connection: connection, androidPhysical: shape(connection), observed: observed, label: label)
     }
 
     /// TCP の adb(`host:port`)は形から言えない。端末の申告が読めなければ確かめずに走らせ、Emulator と読めたら `.physical` を外す
@@ -19,9 +19,25 @@ final class DirectRunDeviceGateTests: XCTestCase {
         let tcp = DriverConnection(platform: "android", serial: "127.0.0.1:5555")
         let phys = DeviceRequirementSet(required: [.physical])
         XCTAssertNil(shape(tcp))
-        guard case .unchecked = DirectRunDeviceGate.verdict(phys, connection: tcp, androidPhysical: nil, label: "a") else { return XCTFail() }
-        guard case .notApplicable = DirectRunDeviceGate.verdict(phys, connection: tcp, androidPhysical: false, label: "a") else { return XCTFail() }
-        XCTAssertEqual(DirectRunDeviceGate.verdict(phys, connection: tcp, androidPhysical: true, label: "a"), .run)
+        guard case .unchecked = DirectRunDeviceGate.verdict(phys, connection: tcp, androidPhysical: nil, observed: nil, label: "a") else { return XCTFail() }
+        guard case .notApplicable = DirectRunDeviceGate.verdict(phys, connection: tcp, androidPhysical: false, observed: nil, label: "a") else { return XCTFail() }
+        XCTAssertEqual(DirectRunDeviceGate.verdict(phys, connection: tcp, androidPhysical: true, observed: nil, label: "a"), .run)
+    }
+
+    /// 観測した性質(プロファイルの経路と同じ関数の結果)で homeButton / foldable が読める。観測が無ければ unreadable のまま
+    func testObservedTraitsDecideHomeButtonAndFoldable() {
+        let phone = DriverConnection(platform: "android", serial: "14141JEC")
+        let observed = DeviceTraits(platform: "android", physical: true, foldable: false, homeButton: false)
+        let needHome = DeviceRequirementSet(required: [.homeButton])
+        guard case .notApplicable = gate(needHome, connection: phone, label: "a", observed: observed) else { return XCTFail() }
+        guard case .notApplicable = gate(DeviceRequirementSet(required: [.foldable]), connection: phone, label: "a", observed: observed) else { return XCTFail() }
+        XCTAssertEqual(gate(DeviceRequirementSet(excluded: [.homeButton]), connection: phone, label: "a", observed: observed), .run)
+        guard case .unchecked = gate(needHome, connection: phone, label: "a") else { return XCTFail() }
+        let se3 = DriverConnection(platform: "ios", udid: "U", physical: true)
+        let se3Traits = DeviceTraits(platform: "ios", physical: true, foldable: false, homeButton: true)
+        guard case .notApplicable = gate(DeviceRequirementSet(excluded: [.homeButton]), connection: se3, label: "i", observed: se3Traits) else { return XCTFail() }
+        // 別の台の観測(physical が食い違う)は採らない
+        guard case .unchecked = gate(needHome, connection: phone, label: "a", observed: DeviceTraits(platform: "android", physical: false, homeButton: false)) else { return XCTFail() }
     }
 
     func testIOSOnlyDeclarationExcludesAnAndroidDeviceAsNotApplicable() {
@@ -45,9 +61,9 @@ final class DirectRunDeviceGateTests: XCTestCase {
     }
 
     func testPhysicalnessComesFromTheConnection() {
-        XCTAssertFalse(DirectRunDeviceGate.traits(for: DriverConnection(platform: "android", serial: "emulator-5554"), androidPhysical: shape(DriverConnection(platform: "android", serial: "emulator-5554"))).physical)
-        XCTAssertTrue(DirectRunDeviceGate.traits(for: DriverConnection(platform: "android", serial: "14141JEC"), androidPhysical: shape(DriverConnection(platform: "android", serial: "14141JEC"))).physical)
-        XCTAssertTrue(DirectRunDeviceGate.traits(for: DriverConnection(platform: "ios", physical: true), androidPhysical: shape(DriverConnection(platform: "ios", physical: true))).physical)
+        XCTAssertFalse(DirectRunDeviceGate.traits(for: DriverConnection(platform: "android", serial: "emulator-5554"), androidPhysical: shape(DriverConnection(platform: "android", serial: "emulator-5554")), observed: nil).physical)
+        XCTAssertTrue(DirectRunDeviceGate.traits(for: DriverConnection(platform: "android", serial: "14141JEC"), androidPhysical: shape(DriverConnection(platform: "android", serial: "14141JEC")), observed: nil).physical)
+        XCTAssertTrue(DirectRunDeviceGate.traits(for: DriverConnection(platform: "ios", physical: true), androidPhysical: shape(DriverConnection(platform: "ios", physical: true)), observed: nil).physical)
         let phys = DeviceRequirementSet(required: [.physical])
         XCTAssertEqual(gate(phys, connection: DriverConnection(platform: "android", serial: "14141JEC"), label: "a"), .run)
         guard case .notApplicable = gate(phys, connection: DriverConnection(platform: "android", serial: "emulator-5554"), label: "a")

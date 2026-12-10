@@ -59,22 +59,22 @@ final class RemoteDispatcherScenarioTextsTests: XCTestCase {
             content: "{\"scenarioID\": \"Stale.one\", \"passed\": false, \"note\": \"\(stamp)\"}")
 
         let texts = dispatcher.collectedScenarioTexts(
-            project: project, stamp: stamp,
+            project: project,
             transferredScenarioPaths: ["runs/2026-09/\(stamp)/scenarios/S0010.json"])
 
         XCTAssertEqual(texts.count, 1)
         XCTAssertTrue(texts[0].text.contains("A.S0010"))
     }
 
-    /// 一覧にあっても、この stamp を含まないファイルは読まない(他の run のファイルを巻き込まない)
-    func testSkipsTransferredFilesNotMatchingThisStamp() throws {
+    /// reportPath(= stamp)の無い記録(打ち切り・異常終了・earlierTestFailed)も一覧にあれば読む
+    func testReadsTransferredRecordsWithoutAReportPath() throws {
         try writeScenarioJSON(
             relativePath: "runs/2026-09/other/scenarios/S0020.json",
-            content: "{\"scenarioID\": \"B.S0020\", \"passed\": true}")
+            content: "{\"scenarioID\": \"B.S0020\", \"passed\": false}")
         let texts = dispatcher.collectedScenarioTexts(
-            project: project, stamp: "20260911-050000Z-9999",
+            project: project,
             transferredScenarioPaths: ["runs/2026-09/other/scenarios/S0020.json"])
-        XCTAssertTrue(texts.isEmpty)
+        XCTAssertEqual(texts.count, 1)
     }
 
     // MARK: - reportsMissingNote(中断と失敗を混同しない。実測 9/16: api run の 4機ファンアウトへ

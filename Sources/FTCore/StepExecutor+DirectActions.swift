@@ -62,7 +62,7 @@ extension StepExecutor {
             return StepOutcome(status: failed(.appStoppedBySession, FailureTextLayout.composed(body,
                 ". The app under test (" + (appUnderTestBundleID ?? "the app") + ") is not running — this scenario stopped it — so the app in front"
                 + " is another one"
-                + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestStoppedCommand)
+                + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestAdviceCommand)
                     + " before rotating if the rotation is meant for it"))))
         }
         // **アプリの窓で確かめられなかった回し**(アプリが止まっている・前面にいない): 端末は回したが、アプリの UI が従ったかは

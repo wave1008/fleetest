@@ -2,6 +2,9 @@ import Foundation
 
 /// 撃った後の観測と前のステップの容器の寄せが、失敗文で前のステップを語るときの材料。
 extension StepExecutor {
+    /// 寄せの前後で枠の高さが縮んだと数えない差(pt / Android は px)。木の丸め。これを超えて縮めば「切られた」
+    static let nudgeHeightShrinkTolerance = 2.0
+
     /// 容器を送って対象を窓へ入れた寄せ。`finger` = 指の向き = 送ったスクロールの向き(`FTScrollDirection.swipe` の逆写像と同じ綴り)
     struct ContainerNudge {
         let description: String

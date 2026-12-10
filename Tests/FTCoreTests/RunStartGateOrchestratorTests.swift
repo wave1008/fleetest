@@ -25,7 +25,7 @@ final class RunStartGateOrchestratorTests: XCTestCase {
         var skipped: [String] = []
         var logs: [String] = []
         for await event in orchestrator.events {
-            if case .flowSkipped(let url, _) = event { skipped.append(url.lastPathComponent) }
+            if case .flowSkipped(_, let url, _) = event { skipped.append(url.lastPathComponent) }
             if case .workerLog(_, let message) = event { logs.append(message) }
         }
         return (skipped, logs)

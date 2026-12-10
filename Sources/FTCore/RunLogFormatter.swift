@@ -50,10 +50,11 @@ public enum RunLogFormatter {
             }
             lines.append("")
             return lines
-        case .flowSkipped(let flowURL, let reason):
+        case .flowSkipped(let worker, let flowURL, let reason):
             let name = flowURL.lastPathComponent.removingPercentEncoding
                 ?? flowURL.lastPathComponent
-            return ["⚠️ Cannot run \(name): \(reason)", ""]
+            let device = worker.map { " [\($0)]" } ?? ""
+            return ["⚠️ Cannot run \(name)\(device): \(reason)", ""]
         case .recordingFinalizing:
             return ["🎬 All scenarios finished — extracting the per-scenario recording clips..."]
         }

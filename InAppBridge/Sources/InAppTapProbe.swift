@@ -28,8 +28,14 @@ extension FTInAppBridge {
                 return TapProbeResponse(background: false, receiver: nil, reason: "no view in the app receives a touch there")
             }
             if !window.isKeyWindow {
-                return TapProbeResponse(background: false, receiver: String(describing: type(of: window)),
-                                        reason: "another window is in front there (a toast or another overlay)")
+                let windowType = String(describing: type(of: window))
+                // キーボードの付属の窓(入力バー等)をトーストと呼ばない。ホストが「<reason> on <窓>」と1行に連ねるので改行は入れない。
+                // interactive な一覧(keyboardDismissMode)かどうかは木に出ないので、断言せず「その画面なら」と言う
+                let reason = windowType == "UITextEffectsWindow"
+                    ? "the keyboard's accessory area (an input bar attached to the keyboard) is in front there"
+                        + " (if the screen's list closes the keyboard when dragged down, drag the list down to dismiss it)"
+                    : "another window is in front there (a toast or another overlay)"
+                return TapProbeResponse(background: false, receiver: windowType, reason: reason)
             }
             return TapProbeResponse(background: true, receiver: String(describing: type(of: hit)), reason: nil)
         }

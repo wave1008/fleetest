@@ -61,6 +61,9 @@ final class StepNoteTests: XCTestCase {
         XCTAssertEqual(StepNote.inAppActivationPointOffCentre.rawValue, "inapp-activation-point-off-centre")
         XCTAssertEqual(StepNote.screenBlank.rawValue, "screen-blank")
         XCTAssertEqual(StepNote.screenTextless.rawValue, "screen-textless")
+        XCTAssertEqual(StepNote.absenceOnStoppedApp.rawValue, "absence-on-stopped-app")
+        XCTAssertEqual(StepNote.openURLSentWithoutPackage.rawValue, "open-url-sent-without-package")
+        XCTAssertEqual(StepNote.openedURLLandedOnAnotherApp.rawValue, "opened-url-landed-on-another-app")
     }
 
     // MARK: - 永続化(results/ まで運ばれるか)
