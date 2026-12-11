@@ -75,11 +75,11 @@ final class LiftClippedTargetTests: XCTestCase {
     /// scrollView(容器)・貼り付く見出し・行3件。**見出しの ref は行より大きくする**
     /// (`PaintOrder.drawnAbove` は z が無ければ ref の大小で塗り順を決める。実測の RN Android の
     /// witness でも見出しは行より後に塗られる = ref が大きい)
-    private func scene(rowFrame: FTRect, rowRef: Int = 10) -> [ElementInfo] {
-        let scrollView = ElementInfo(ref: 1, type: "scrollView", identifier: nil, label: nil,
+    private func scene(rowFrame: FTRect, rowRef: Int = 10, declared: Bool = true, headerRef: Int = 99) -> [ElementInfo] {
+        let scrollView = ElementInfo(ref: 1, type: declared ? "scrollView" : "other", identifier: nil, label: nil,
                                      value: nil, placeholder: nil, enabled: true,
-                                     frame: container, depth: 1, scrollable: true)
-        let header = ElementInfo(ref: 99, type: "staticText", identifier: "hdr_B", label: "セクション B",
+                                     frame: container, depth: 1, scrollable: declared ? true : nil)
+        let header = ElementInfo(ref: headerRef, type: "staticText", identifier: "hdr_B", label: "セクション B",
                                  value: nil, placeholder: nil, enabled: true,
                                  frame: FTRect(x: 42, y: 403, width: 996, height: 96), depth: 2)
         let row1 = ElementInfo(ref: rowRef, type: "button", identifier: "row_s_B1", label: "行 B1",
@@ -216,5 +216,26 @@ final class LiftClippedTargetTests: XCTestCase {
 
         XCTAssertEqual(driver.dragCallCount, 0, "手前の推測で一覧を送った")
         XCTAssertEqual(driver.tapRefs, [10], "中心を撃つ")
+    }
+
+    /// 貼り付く見出しを外す送りは、送れると申告された容器の中だけ。見出しは木の並びで奥(ref が行より小さい = 覆いの判定は拾わない)。申告の無い推定の容器(ドロワーの DrawerLayout)では
+    /// ドロワーの見出しを帯と読み、動かない容器の上でドラッグを撃った
+    func testPinnedBandLiftNeedsADeclaredScroller() async throws {
+        let declared = DragCountedDriver(screen: screen, statesByDragCount: [
+            scene(rowFrame: clippedByTop, headerRef: 5), scene(rowFrame: liftedClear, headerRef: 5),
+        ])
+        let declaredRun = StepExecutor(driver: declared, isAndroid: true, tunables: RunTunables(), uiFramework: .androidView)
+        let lifted = await declaredRun.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_s_B1")))
+        XCTAssertEqual(lifted.trace.first { $0.stage == StepTraceStage.keyboardCoverLift.rawValue }?.facts["coverKind"], "pinned-band",
+                       "申告のある一覧では見出しの帯として外す")
+
+        let undeclared = DragCountedDriver(screen: screen, statesByDragCount: [
+            scene(rowFrame: clippedByTop, declared: false, headerRef: 5), scene(rowFrame: liftedClear, declared: false, headerRef: 5),
+        ])
+        let undeclaredRun = StepExecutor(driver: undeclared, isAndroid: true, tunables: RunTunables(), uiFramework: .androidView)
+        let outcome = await undeclaredRun.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_s_B1")))
+        XCTAssertFalse(outcome.trace.contains { $0.stage == StepTraceStage.keyboardCoverLift.rawValue && $0.facts["coverKind"] == "pinned-band" },
+                       "申告の無い容器で見出しの帯と読んで送った")
+        XCTAssertEqual(undeclared.dragCallCount, 0, "申告の無い容器でドラッグを撃った")
     }
 }

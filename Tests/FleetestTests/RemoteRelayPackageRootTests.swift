@@ -1,4 +1,4 @@
-// リモートの workDir の置換先は受け手のパッケージ(外部構成ではツールのクローンと別の場所 = OI-269①:
+// リモートの workDir の置換先は受け手のパッケージ(外部構成ではツールのクローンと別の場所:
 // 回収したレポートのパスをクローン側 `fleetest/TestProjects/<proj>/reports` と表示した。実体はパッケージ側)
 
 import XCTest
@@ -29,7 +29,7 @@ final class RemoteRelayPackageRootTests: XCTestCase {
                        "共通本体の外に置換先の組み立てが増えた")
     }
 
-    /// OI-269②: 可視性検証の切り抜きは回収されるレポートの下へ書かせる(既定の ~/Library/Logs はランナー機に残る)
+    /// 可視性検証の切り抜きは回収されるレポートの下へ書かせる(既定の ~/Library/Logs はランナー機に残る)
     func testRemoteRunExportsTheOcclusionDumpDirUnderTheDispatchReports() throws {
         let layout = RemoteLayout(base: "/Users/ci/fleetest-runner", issuer: "alice", home: "/Users/ci")
         let dir = layout.dispatchReportDir(stamp: "s1") + "/occlusion"

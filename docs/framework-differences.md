@@ -247,6 +247,10 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   約1.1画面、Android はフリング)。**1回で届く距離を前提にシナリオを書かない**(`scrollTo` / `withScroll*` の探索で届かせる)
 - Compose の in-app は、**容器そのもの**(scroll 印の要素)は scroll を断り、受理するのは内側の要素(ツールは容器を
   根に内側を走査する。C)
+- **前面のダイアログ・アクションシートを出したままの素の送り(`scrollDown()` / `scrollToBottom()` 等)は、撃つ(断らない)。送った後に消えていたら注記
+  `modal-gone-after-scroll`**(DR-311)。閉じるのは Compose(ダイアログの外の触れ)・SwiftUI のアクションシート(xcuitest で
+  実測)で、RN・Flutter のダイアログは閉じない。**注記を言えるのは材料のある構成だけ**: inapp-boost = ブリッジの `modalScope` / Android =
+  前面の浮いた窓 / xcuitest = 木の alert・`sheet`。**xcuitest の Compose のダイアログは木に型が無く言えない**(材料なし。C)
 
 ### FD-2.4 文字入力・Enter・消去(iOS in-app の受け口の違い。すべて C)
 

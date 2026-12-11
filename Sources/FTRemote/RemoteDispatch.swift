@@ -1443,7 +1443,7 @@ public enum RemoteShell {
         let fmCmd = fmConcurrency.map { "export FT_FM_CONCURRENCY=\(quote(String($0))) && " } ?? ""
         let devDirCmd = developerDir.map { "export DEVELOPER_DIR=\(quote($0)) && " } ?? ""
         // テキストの可視性検証の切り抜きを回収されるレポートの下へ(既定の ~/Library/Logs はランナー機に残り、失敗文のパスも
-        // 手元に無かった = OI-269②)。`<workDir>/.fleetest` の下 = サンドボックスの書ける場所の中(ScenarioSandbox.checkRedirects)
+        // 手元に無かった)。`<workDir>/.fleetest` の下 = サンドボックスの書ける場所の中(ScenarioSandbox.checkRedirects)
         let dumpCmd = occlusionDumpDir.map { "export \(ProcessEnvironmentKey.occlusionDumpDir)=\(quote($0)) && " } ?? ""
         return "cd \(quote(layout.workDir)) 2>/dev/null && test -f Package.swift || "
             + "{ echo \"no runner workspace at \(layout.workDir) — run: fleetest remote setup"

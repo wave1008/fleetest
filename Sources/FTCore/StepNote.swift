@@ -245,6 +245,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// **率を見たい注記**(新しい検知はまず警告から): 端での送りを書いたシナリオでも立つ
     case scrollMovedNothing = "scroll-moved-nothing"
 
+    /// 素の scroll / scrollToEdge / swipe / flick の前に前面にあったダイアログ・シートが、送った後には無かった(DR-311・判定は `FrontModalWatch`)。
+    /// 送りは断らず撃っている。**閉じたのが送りのせいかは言えない**(タイマーで消えた場合と見分けられない)= 事実の名前。
+    /// **率を見たい注記**: 閉じるつもりの送りでも立つ
+    case modalGoneAfterScroll = "modal-gone-after-scroll"
+
     /// 読み返しで**中央の文字が落ちていた**(`TypeReadback.Plan.retype`)ので、消してから全文を打ち直した
     /// (in-app 経路。XCUITest ランナーの打ち直しは OKResponse.note → driverFallback に出る)。
     /// **率を見たい注記**: 緑の run で増えるなら誤検知(本当は加工された入力を打ち直している)を疑う
@@ -832,6 +837,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "nothing on the screen moved after the swipe(s) — the list may already be at its end in this direction,"
                 + " or the swipe started outside it (without scrollFrame: the swipe starts at a fixed share of the screen);"
                 + " to swipe inside a specific list, pass scrollFrame:"
+        case .modalGoneAfterScroll:
+            return Self.modalGoneAfterScrollText(describing: "a modal")
         case .clearInputUnverified:
             return "no field in the tree reported focus, so whether the field was emptied could not be"
                 + " read back — check the value with valueIs"
@@ -1005,6 +1012,13 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
 }
 
 extension StepNote {
+    /// `modalGoneAfterScroll` の文。`describing` は `FrontModalWatch.Cover.describe`
+    public static func modalGoneAfterScrollText(describing: String) -> String {
+        "\(describing) was in front before the scroll and was gone after it — a swipe outside a dialog's content or on a sheet's dimmed"
+            + " background can dismiss it, so later steps act on what was behind it. If the scroll was meant for a list inside it,"
+            + " name that list with scrollFrame:"
+    }
+
     /// `scrollMovedNothing` の、`scrollFrame:` を書いた送りの文(「scrollFrame: を渡せ」と言わない)
     public static let scrollMovedNothingInWrittenFrameText =
         "nothing on the screen moved after the swipe(s) — the list may already be at its end in this direction"

@@ -1,4 +1,4 @@
-// iOS Simulator の状態とログを、不具合を検出した時点で1つのテキストへ残す(外観が届かない件 = docs/verification/resolved.md / OI-269 の測る口)。
+// iOS Simulator の状態とログを、不具合を検出した時点で1つのテキストへ残す(外観が届かない件 = docs/verification/resolved.md・SpringBoard が止まってランナーを起動できない回の測る口)。
 // 統合ログ(unified log)は端末側に履歴として残るので、検出後に `log show --last` で遡れる(常時の録り続けは要らない)。
 // 判定には使わない(記録だけ)。呼び手は**親プロセス**(子はサンドボックスで simctl を直に呼べない)。
 

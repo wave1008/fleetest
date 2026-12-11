@@ -219,8 +219,11 @@ extension StepExecutor {
                 coverKind = "semantics-confirmed"
                 coverElement = over
             }
-            // **容器の縁に貼り付いた見出しの下に潜った対象**(木の並びでは見出しが奥 = 上の判定は拾えない。pinnedBandCovering の doc)
+            // **容器の縁に貼り付いた見出しの下に潜った対象**(木の並びでは見出しが奥 = 上の判定は拾えない。pinnedBandCovering の doc)。
+            // 送れると申告された枠の中だけ(MCP の `pinnedBandInDeclaredScroller` と同じ門)。申告の無い推定の容器(ドロワーの DrawerLayout)では
+            // ドロワーの見出しを帯と読み、動かない容器の上で遅いドラッグを撃った
             if jump == nil, paintOrderKnown, ownContainer != nil,
+               TapTargetGeometry.isDeclaredScrollerFrame(container, in: currentSnapshot.elements),
                let band = TapTargetGeometry.pinnedBandCovering(current, in: currentSnapshot.elements,
                                                                container: container) {
                 jump = TapTargetGeometry.uncoverScrollJump(target: current, coveredBy: band, container: container)

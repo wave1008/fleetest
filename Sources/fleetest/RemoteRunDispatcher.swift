@@ -1247,7 +1247,7 @@ struct RemoteRunDispatcher {
     }
 
     /// リモートの workDir に対応する手元の場所 = 受け手のパッケージ(`TestProjects/<proj>` の2つ上)。
-    /// `localRepoRoot` はツールのクローンで、外部構成ではパッケージと別の場所(置換先にすると手元に無いパスを表示した = OI-269)
+    /// `localRepoRoot` はツールのクローンで、外部構成ではパッケージと別の場所(置換先にすると手元に無いパスを表示した)
     static func packageRoot(of project: TestProject) -> URL {
         project.rootURL.deletingLastPathComponent().deletingLastPathComponent()
     }

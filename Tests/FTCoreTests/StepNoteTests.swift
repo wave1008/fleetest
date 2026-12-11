@@ -25,6 +25,7 @@ final class StepNoteTests: XCTestCase {
         XCTAssertEqual(StepNote.clearInputUnverified.rawValue, "clear-input-unverified")
         XCTAssertEqual(StepNote.clearResidualNotDrawn.rawValue, "clear-residual-not-drawn")
         XCTAssertEqual(StepNote.scrollMovedNothing.rawValue, "scroll-moved-nothing")
+        XCTAssertEqual(StepNote.modalGoneAfterScroll.rawValue, "modal-gone-after-scroll")
         XCTAssertEqual(StepNote.refLessInputOnOtherApp.rawValue, "ref-less-input-on-other-app")
         XCTAssertEqual(StepNote.typeReadbackUnchanged.rawValue, "type-readback-unchanged")
         XCTAssertEqual(StepNote.swipeByRatioCapped.rawValue, "swipe-by-ratio-capped")

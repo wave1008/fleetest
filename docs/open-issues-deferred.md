@@ -13,6 +13,23 @@
 ## 据え置き
 
 ### 据え置きの理由: 方針で直さない
+### OI-775 iOS(inapp-boost)で別 UIWindow の全面モーダル(半透明の膜)を開いたまま `openURL` した後、`select("#txt_screen_title")` は 5.6 秒待って「element not found」の ⚠️ スキップ(膜の裏は木から外れている注記)なのに、続く `.textIs("セレクタ")` は注記 `found-in-xcuitest-tree` で ✅(1つの検証の中で「無い」と「在って値が合う」が並ぶ)
+- 状態: 再現済み
+- 確認: e09150b34(2026-12-10)
+- 属性: 据え置き・方針で直さない・低頻度
+- 運用: 合否に響かない — 合否は事実どおり(膜の裏の題名は人にも見える)。記録の食い違いと select の待ち 5.6 秒の損
+- 優先度: 低 — 記録の食い違い・時間の損(1回だけの観測)
+- 費用: 軽 — 見込み・不確か: select が XCUITest の木へ落ちない経路を読んでから決める
+
+出典: 探索的テスト(2026-12-10・版 e09150b34・`_work/explore-20261210/`)の r3 ilocal F2
+- 観測: 手元 iPhone 18 Pro(iOS 27.2)-01・E2E-iOS(SwiftUI)のダイアログ画面の `#btn_show_overlay`(OverlayWindow・キーウィンドウにしない別 UIWindow)・load1 約 10。`launchApp()` → `tap("#nav_dialog")` → `tap("#btn_show_overlay")` → `wait(2.5)` → `exist("#btn_overlay_close", scroll: .noScroll)` ✅ → `openURL("fte2eios://screen/selector")` → `select("#txt_screen_title")`(5611ms・skipped・absence-behind-modal の文)→ `.textIs("セレクタ")`(5428ms・✅・notes `found-in-xcuitest-tree`)→ `tap("#btn_back")` ❌「a window in front of the app at (0,0 402x874) covers 16 element(s)」。1/1・未反復(run 20261209-202705Z-4da34d22・レポート scenario-20261210-052747-429-Ilocal3_Dlg_S0020.md)。失敗時のスクリーンショットは膜の裏にセレクタ画面
+- 原因の観測: 一部 — select と textIs が別の木で答えた事実は結果 JSON の timeline で観測済み。select だけが XCUITest の木へ落ちない理由はコード未読 = 材料不足
+- 直し方: 原因を測る — 同じ手順を3回回して再現を確かめ、select の解決の経路(in-app の木で無いときに XCUITest の木を引く分岐)と textIs の経路の違いをコードで読む。揃えるなら「どちらも同じ木の答え・同じ注記」にする
+- 関係: なし
+- 検証の所要(2026-12-11): 経路を読んだ・約 30 分。原因はコードで確定 — assert 系は未発見のとき XCUITest の木を照会して見えていれば緑にし(`StepExecutor+Assert.swift`・DR-199)、`select` は照会から外してある(`StepExecutor+Actions.swift` の `action != "select"`。掴めなければ skipped の契約)。揃えるには select の契約の変更(膜の裏を掴む)と見えているかの照会が要り、観測も 1/1 = 据え置きの判断材料(反復と方針)待ち
+- 検証の所要(2026-12-11・2回目): 探索 r4 で材料は増えていない・約 5 分。select の契約を変えるかの方針待ちのまま
+- 据え置き(2026-12-11・ユーザー決定・DR-310): select は膜の裏を掴まない今の契約のまま。合否は事実どおりで、残るのは記録の食い違いと select の待ちの損だけ
+
 ### OI-758 Android で `hideKeyboard()` でキーボードを閉じた後(`keyboardIsNotShown()` ✅)の `pressEnter()` が欄の IME アクションを発火し、セレクタなしの `type("zz")` が欄へ文字を足す。どちらも注記なしの ✅(人はキーボードが無いので、欄を叩き直してから打つ)
 - 状態: 再現済み
 - 確認: e09150b34(2026-12-10)
@@ -237,6 +254,42 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
   - 材料: 推測(セレクタなしの消去は木の焦点の欄 `focusedEditable` を要し、押し潰されて木から外れると no-input-focus で断ると読める。消去側のコードは読んでいない)。DR-264(木に焦点の欄が無い type はキーイベントで送らない)と同じ扱いなら断るのは決まりどおりで、残るのは失敗文に対処の行が無い点(`inputFocusMissMessage` = OI-648 の文言の直しと同じ箇所)
 
 ### 据え置きの理由: 材料が無い
+### OI-670 View(Android)のドロワーを開いたまま、ドロワーの面に丸ごと覆われた裏のボタンへの `tap` が「may have hit」の注意だけで ✅(撃っている)(実機で撃っていた遅いドラッグは直した)
+- 状態: 再現済み
+- 確認: 4d5d05670(2026-12-09)
+- 属性: 据え置き・材料が無い
+- 運用: 要注意 — 押せていない(ドロワーは開いたまま・echo は変わらない)のに ✅。押した効果を後の検証で確かめれば赤になるが、このボタンは効果が `drawer=` に残らない SUT なので確かめにくい
+- 優先度: 中 — 誤った緑(警告付き)
+- 費用: 重 — 見込み・不確か: 覆いが押せない入れ物(header container)のときだけ撃つ割れの理由と、`pinned-band` の分類の条件の両方が未読
+
+出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 amax F2・phys F2
+- 観測(Emulator・amax F2): M1Max Pixel 10 Pro(Android 17)-01(DSL)・-03(MCP)・E2EX-Android・ドロワー画面・横向き。DSL 1/1 `tap("#btn_open_drawer", scroll: .up, maxSwipes: 3)`・MCP 1/1 `tap "#btn_open_drawer"`(scroll なし)とも ✅、説明に `the target's centre is covered by #navigation_header_container, so this may have hit #navigation_header_container instead`(MCP は「the screen did not change after this tap」も)。木: `#btn_open_drawer (204,396 440x144)` は `#nav_view_drawer (156,348 1080x860)`(ドロワーの面・木の順で後 = 手前)の枠の中に丸ごと入り、中心 (424,468) は `#navigation_header_container (156,348 1080x190)` の上。押した後も `drawerOpen=true`・`drawer=none` のまま。同じ画面で覆いが押せる要素(`#drawer_item_inbox`)の回は「element stayed covered … nothing was touched」で断る(OI-609 の観測)ので、覆いが押せない入れ物のときだけ撃つ割れ
+- 観測(実機・phys F2): Pixel 3a(Android 12・ジェスチャナビ)・E2EX-Android・ドロワー・横向き(2220x1080)。横向き 4/4(素の `tap("#btn_open_drawer")` でも同じ)で同じ注記付きの ✅ と trace の `main.drag` 1本(1124〜1154ms)。縦向きは 1/1 で ✅ のみ(ドラッグなし)。どの回も直後の `exist("#txt_drawer_header")` ✅ = ドロワーは開いたまま。trace: `keyboard-cover-lift {cover: #txt_drawer_header, coverKind: pinned-band, container: "0,253 2220x783"(= #drawer_layout), dragArea: "0,400 2220x636", jump: -111, outcome: retaken-still-covered, stillCovered: true}` + `slow-driver-calls {c01: "main.drag 1119ms"}`。Pixel 4a(Android 13)の DSL は縦 1/1・横 3/3 全部で同じ(4a は縦でもドラッグを撃つ・run 20261209-044354-490adf1e)。MCP の木(3a・縦 3/3・4a 横 1/1)は `#btn_open_drawer (44,297 407x132)` が `#nav_view_drawer (0,253 990x783)` の中に丸ごと入り、中心は押せない `#navigation_header_container` の上で、`drawer=none`・`drawerOpen=true` のまま
+- 期待: 対象が丸ごと前面のパネル(ドロワー)の下なら、縦の一覧の `#queue_row_01` の形(「did not touch … its centre is covered by …(nothing was touched)」)と同じく撃たずに断る。少なくとも、送れない容器(ドロワーの枠)の上で「貼り付く帯から出す」ドラッグを撃たない
+- 原因の観測: 観測済み(撃ったこと = 説明の「may have hit」と所要・trace の `pinned-band` 分類と `retaken-still-covered`・木の枠の包含)。断りに進まなかった理由はコード未読 = 推測(覆いを押せない other / staticText と見て「押せる覆い」の断りに当てなかった筋書き)。推測: `TapTargetGeometry.pinnedBandCovering`(TapTargetGeometry.swift:1079〜1103)が、容器が scrollable を申告した枠か(`isDeclaredScrollerFrame`、同 1107)を見ずに押せない見出しの文字を帯と読む。trace の container `#drawer_layout` は木で scroll の申告なし
+- 直し方: 原因を測る — 断りの分岐(押せない覆いの扱い)と `pinnedBandCovering` の条件を読み、固定コーパスで「帯」と読まれる件数の前後を突き合わせる
+- 関係: OI-282 の「中心が覆われた対象を注意だけで押す」形の別の形か、a31ef12d8(覆いの裏の止めは探索の払いだけで、素の tap の「帯から出す」寄せは別の経路)の取りこぼしか。不明
+- 直し(2026-12-11・ドラッグの部分): 貼り付く見出しを外す送り(`liftCoveredTarget` の `pinned-band`)を、容器が送れると申告された枠のときだけにした(MCP の `pinnedBandInDeclaredScroller` と同じ門)。実機 Pixel 3a・横向きの同じ手順で、足跡は `coverKind: overlay`・`outcome: no-jump` になり、ドラッグは撃たない(1/1)。11〜12月の結果の全数で、この門が止める `pinned-band` の送り 11 回はどれも外せずに終わっていた(`retaken-still-covered` 10・`no-drag-area` 1)。外せた回(14)は画素で読む別の段 `pinned-band-drawn` で、門の外。貼り付く見出しのシナリオは RN(Android・iOS inapp-boost)・View・UIKit の4構成で緑
+- 据え置き(2026-12-11・材料が無い): 残りの「may have hit」の注記付きで押す形は、覆い `#navigation_header_container` が押せない入れ物だから断らない分岐(OI-671 と同じ)。押せない覆いがタッチを吸うかは木に無い(DR-145)。ブリッジが押せない覆いのタッチの扱いを申告できるようになったら見直す
+- 検証の所要(2026-12-11): コードの読み 20 分・直しと単体テスト 20 分・デバイスでの確認(実機1本と貼り付く見出し4構成)約 10 分・過去の結果の突き合わせ 10 分
+
+### OI-671 横向きの RN(Android)の「伸縮するヘッダ」で、`tap("#row_c_02", scroll: .up)` が見出しの板の裏に丸ごと入った行を、ツール自身が「中心は #txt_collapse_header に覆われている」と言いながら撃って ✅(行は選ばれない)
+- 状態: 再現済み
+- 確認: 4d5d05670(2026-12-09)
+- 属性: 据え置き・材料が無い
+- 運用: 要注意 — 注記つきの ✅。続く `textIs("collapse=row_c_02")` が `actual "collapse=row_c_37"` で赤になる(押した後の結果を確かめれば拾える)。縦向きは 4 SUT とも ✅(行が押される)
+- 優先度: 中 — 誤った緑(注記付き)
+- 費用: 重 — 見込み・不確か: OI-558(iOS 実機・CMP)と同根なら、木に手前の板の材料が無い側(測定済みで重い)。RN の塗り順の扱い・注記止まりの枝は未読
+
+出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 alocal F5
+- 観測: 手元 Pixel 10 Pro(Android 17)-02・-03・E2EX-RN の「伸縮するヘッダ」・横向き・`tap("#row_c_37", scroll: .down)` の後。DSL 1/1(run 1a7783fd の Alocal9_見出し.S0010・`tap("#row_c_02", scroll: .up, maxSwipes: 8)` が ⚠️ の注記だけで ❌ にならず、続く `textIs("collapse=row_c_02")` が `actual "collapse=row_c_37"` で赤。注記「its point was inside #txt_collapse_header, which is in front of the target」)+ MCP 5/5。MCP: `ok (13749〜14123ms) (resolved to #row_c_02 (button) / the target's centre is covered by #txt_collapse_header, so this may have hit #txt_collapse_header instead / the default swipe moved nothing, so the search swiped inside the only vertically scrollable area …) (warning: the screen did not change after this tap …)`。後の木: `#row_c_02 (48,300 2760x119)`・`#txt_collapse_header (48,311 2760x75)`・`#txt_collapse_result = collapse=row_c_37`(変わらない)。スクリーンショットでは見出しの板(y≈300〜465px)の下から「行 C03」が出ていて「行 C02」は1画素も見えない
+- 期待: 人が押せない行なので撃たずに断る(View の同じ形は「did not touch … its centre is covered by …」で断る)か、払って行を板の外へ出してから押す
+- 原因の観測: 観測済み(ok の文が覆いを名指している = 木に覆いの材料があり当たり判定もそれを見たが撃った)。撃つ・断るを分けた条件(RN の塗り順の扱い・注記止まりの枝)はコード未読 = 推測
+- 直し方: 原因を測る — 注記止まりで撃つ枝と、View で断る枝の条件の差を読む(OI-558 の Android・RN の形)
+- 関係: OI-558(実機 iPhone xcuitest の E2EX-CMP の同じ画面の形)の Android・RN の形
+- 原因の観測(2026-12-11・コードの読み): 撃った分岐は確定 — RN の Android は塗り順があり `TapTargetGeometry.coveredTouch` を通るが、覆い `#txt_collapse_header` は押せない文字で、押せる親へ持ち上げられず(`liftedToOperableParent`)nil に戻り、「may have hit」の注記を付けて撃つ(押せない覆いで断らない分岐は、押せない見出しの容器を覆いと読み違えて断っていた反例 `CoveredTouchPartTests.testNonOperableCoverIsLeftToTheOldPath` のため)。送りで外さなかったのも押せない覆いだから(`uncoverScrollJump`)
+- 据え置き(2026-12-11・材料が無い): 押せない覆いでも断るには、その覆いがタッチを吸うかが要るが木に無い(Android の View は押せない ViewGroup のタッチを裏へ通し、RN の素の View は受ける = 同じ木の形でフレームワークによって逆)。材料の無い重なりの判定を足さない決定(DR-145)に当たる。押せない覆いのタッチの扱いをブリッジが申告できるようになったら見直す
+
 ### OI-604 横向きの SwiftUI で、末尾まで送った一覧への `scrollToTop()` が ✅ だが一覧は先頭へ戻っていない(注記は「already at that edge」の可能性を言う)
 - 状態: 再現済み
 - 確認: 7069b8bbf(2026-12-07)

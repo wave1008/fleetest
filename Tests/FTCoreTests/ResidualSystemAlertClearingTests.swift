@@ -77,7 +77,7 @@ final class ResidualSystemAlertClearingTests: XCTestCase {
         XCTAssertEqual(plan(SystemAlertProbeResponse(present: true, title: nil, buttons: ["今夜インストール", "あとで通知"]),
                             physical: true),
                        .press(button: "あとで通知", deniesPermission: false))
-        // SE3(iOS 26.6)で再び出た組(OI-506): インストールを先へ送る側(あとでインストール)は押さず、通知だけ先送りする側を押す
+        // SE3(iOS 26.6)で再び出た組: インストールを先へ送る側(あとでインストール)は押さず、通知だけ先送りする側を押す
         XCTAssertEqual(plan(SystemAlertProbeResponse(present: true, title: nil, buttons: ["あとでインストール", "あとで通知"]),
                             physical: true),
                        .press(button: "あとで通知", deniesPermission: false))

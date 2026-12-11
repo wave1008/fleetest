@@ -27,10 +27,12 @@ extension StepExecutor {
                                                       phase: &phase)
         // 慣性が止まるまで待つ。ランナー側は /swipe を整定対象から外している(そこで待っても
         // budget 内に収束しないため)ので、直後に tap する書き方をここで支える
-        let settled = skippingSettle(step) ? true : try await settledSignature(phase: &phase).settled
+        let settledAfter = skippingSettle(step) ? nil : try await settledSignature(phase: &phase)
+        let settled = settledAfter?.settled ?? true
         var notes: [String] = []
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if !settled { note(.settleCapped, into: &notes) }
+        noteModalGoneAfterPlainSend(before: snapshot, after: settledAfter?.snapshot, into: &notes)
         // MCP の keyboardSwipeAreaNote と同じ判定(KeyboardSwipeCoverage)。払いは変えず、打鍵になりうることだけ言う
         if hasKeyboard, let keyboard = KeyboardSwipeCoverage.coveringFrame(snapshot) {
             notes.append(KeyboardSwipeCoverage.note(keyboard))
@@ -183,6 +185,8 @@ extension StepExecutor {
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if unsettled { note(.settleCapped, into: &notes) }
         if let note = pendingScrollFrameNote { notes.append(note) }
+        // 前面の覆いが消えた注記(DR-311)。settle: false の最後の送りの後は撮っていない = latest は途中の木で、そこで消えていれば言う
+        noteModalGoneAfterPlainSend(before: settledBefore.snapshot, after: latest, into: &notes)
         // 送る前と最後の送りの後の静止した木(読みは足さない)の中身が同じ = 1本も効いていない。黙って ✅ にしない
         // (横向きの Android: 枠なしの上への払いの始点が画面の高さの 30% = 一覧の上の帯に落ち、一覧が動かなかった)。
         // 原因は名指さない(端に着いていても同じに見える)。settle: false の最後は撮っていないので比べない
@@ -280,6 +284,7 @@ extension StepExecutor {
         // 送りを始めた時点で木が名乗っていたアプリと、最後に読んだ木(終わりに「前面は対象のままか」を1回だけ引く)
         var edgeBundleID: String?
         var lastEdgeTree: SnapshotResponse?
+        var edgeStartTree: SnapshotResponse?
         // 明示 scrollFrame を XCUITest の木で解く(DR-241)のは、1周目の比べる範囲(region)を作る前。後で解くと1周目だけ
         // 別の範囲で比べ、動いていないのに「動いた」と数える。読みは1周目へ持ち越す(読みを足さない)
         if limit > 0, step.scrollFrame != nil, typeDriver != nil {
@@ -306,6 +311,7 @@ extension StepExecutor {
             carried = nil
             edgeBundleID = edgeBundleID ?? settled.snapshot.sessionBundleID
             lastEdgeTree = settled.snapshot
+            edgeStartTree = edgeStartTree ?? settled.snapshot
             if !settled.settled { sawUnsettled = true }
             // **探索の途中で画面の大きさが変わった(端末が回った)なら、端とは言わず止める**(scrollTo と同じ。座標系が替わると
             // 容器・始点の前提が崩れ、潰れた容器へ上限まで払い続けて ok を返していた)
@@ -499,6 +505,7 @@ extension StepExecutor {
                 + " other scrolling the tree does not show may still be unscrolled")
         }
         if let note = pendingScrollFrameNote { notes.append(note) }
+        if sentSwipes > 0 { noteModalGoneAfterPlainSend(before: edgeStartTree, after: lastEdgeTree, into: &notes) }
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if hintJumps > 0 { notes.append("\(hintJumps) long drag(s) from scroll hints") }
         if probes > 0 {
@@ -528,6 +535,7 @@ extension StepExecutor {
         let intervalSeconds = step.intervalSeconds ?? tunables.defaultFlickInterval
 
         var path: FTSwipePath?
+        var flickBefore: SnapshotResponse?
         if Self.coordinateScrollEnabled {
             // **枠は静止した木から取る**(キャッシュを迂回して2枚一致まで。settledSignature が phase へ計上する)。
             // 画面遷移の直後に撃つと、動いている最中か古い木の枠へ指を置いてリストが1pt も動かない
@@ -535,6 +543,7 @@ extension StepExecutor {
             let settled = try await settledSignature(phase: &phase)
             if settled.changed { noteCodesThisStep.insert(.settledBeforeGesture) }
             let snapshot = settled.snapshot
+            flickBefore = snapshot
             step = await scrollFrameFromXCUITestTree(step, inApp: snapshot, vertical: kind.isVertical, phase: &phase)
             let container: FTRect?
             if let rect = step.scrollFrameRect {
@@ -610,9 +619,11 @@ extension StepExecutor {
             // 落ちる(scroll アクションが scrollPath nil のとき辿る経路と同じ考え方)
             if try await swipeWithFallback(kind.fingerDirection, phase: &phase) { viaXCUITest = true }
         }
-        let settled = skippingSettle(step) ? true : try await settledSignature(phase: &phase).settled
+        let settledAfter = skippingSettle(step) ? nil : try await settledSignature(phase: &phase)
+        let settled = settledAfter?.settled ?? true
         var notes: [String] = []
         if let note = pendingScrollFrameNote { notes.append(note) }
+        noteModalGoneAfterPlainSend(before: flickBefore, after: settledAfter?.snapshot, into: &notes)
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if !settled { note(.settleCapped, into: &notes) }
         return StepOutcome(status: .passed,

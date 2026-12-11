@@ -46,6 +46,9 @@ extension MCPServer {
             let cached = lastSnapshots[Self.sessionKey(args)]
             let keyboardUp = cached.map(KeyboardWait.isShown) == true
             guard keyboardUp else {
+                let key = Self.sessionKey(args)
+                let modalBaseline = Self.modalWatchBaseline(cached, sessionActionCount: sessionActionCounts[key] ?? 0,
+                                                            treeActionCount: refGenerations[key]?.last?.actionCount)
                 let frontWarning = await coordinateFrontAppWarning(swipeDriver, args: args)
                 try await swipeDriver.swipe(direction)
                 recordInteraction(action: "swipe", resolvedRef: nil, args: args,
@@ -57,10 +60,16 @@ extension MCPServer {
                                                                  step: FlowStep(action: "swipe", direction: direction.rawValue))
                 // **「動いた」と断言しない**(back と同じ理由)。スワイプは端に着いて
                 // いれば1px も動かないし、スクロールできない画面では何も起きない
-                return text("swipe \(direction.rawValue) sent." + frontWarning + coastingNote
+                // 前面のダイアログ・シートが消えたかは、直近の ft_snapshot(控え)と snapshotAfter の木だけで言う(読みを足さない・断らない。DR-311)
+                let after = await snapshotAfterBodyWithStatus(args, outsideTheAppTree: false)
+                let modalNote = after.succeeded
+                    ? Self.modalGoneAfterSwipeNote(before: modalBaseline, after: lastSnapshots[Self.sessionKey(args)],
+                                                   isAndroid: bridges[Self.sessionKey(args)] == "android" || swipeDriver is AndroidDriver)
+                    : ""
+                return text("swipe \(direction.rawValue) sent." + frontWarning + coastingNote + modalNote
                     + Self.changedHint(args, otherwise: " If anything moved, the old refs are stale"
                         + " — take a fresh ft_snapshot before using any ref")
-                    + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
+                    + waitForWithoutSnapshotAfterNote(args) + after.text)
             }
             let step = FlowStep(action: "swipe", direction: direction.rawValue)
             let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(swipeDriver, args: args)
@@ -923,6 +932,22 @@ extension MCPServer {
             // ブリッジの助言(iosModeHint)は付けない —— ピンチは全フレームワークとも両ブリッジで
             // 届く(docs/commands.md の表。Flutter も ios-xcuitest で実測済み)
             + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
+    }
+
+    /// 前面の覆いの比較に使える前の木。**控えを読んだ後にこのセッションが操作を撃っていたら使わない**(ref の ft_tap で閉じた
+    /// ダイアログを、次の払いが閉じたと言ってしまう)。世代を作った時点の操作数と今の操作数が等しいときだけ(払いを数える前に呼ぶ)
+    static func modalWatchBaseline(_ cached: SnapshotResponse?, sessionActionCount: Int, treeActionCount: Int?) -> SnapshotResponse? {
+        guard let cached, let treeActionCount, treeActionCount == sessionActionCount else { return nil }
+        return cached
+    }
+
+    /// 座標なしの ft_swipe の前面のダイアログ・シートが、スワイプの後(snapshotAfter の木)に消えていたときの注記(判定は `FrontModalWatch` = DSL と共有。
+    /// 文言は MCP のもの)。前の木は直近の ft_snapshot の控えなので「控えの時点で」と言う。どちらかが無ければ言わない
+    static func modalGoneAfterSwipeNote(before: SnapshotResponse?, after: SnapshotResponse?, isAndroid: Bool) -> String {
+        guard let before, let after, let cover = FrontModalWatch.closed(before: before, after: after, isAndroid: isAndroid) else { return "" }
+        return " Note: \(cover.describe) was in front in your last snapshot and is gone after this swipe (a swipe outside a dialog's content"
+            + " or on a sheet's dimmed background can dismiss it, so the next action lands on what was behind it; this cannot be told apart"
+            + " from it closing by itself). If you meant to scroll a list inside it, pass scrollFrame:."
     }
 
     /// キーボード表示中の座標なしスワイプの断り書き。**キーボードの上端が画面の上半分にある**(横向きの全画面 IME 等 = 上に残る帯が狭い)と、
