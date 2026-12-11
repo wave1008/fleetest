@@ -100,4 +100,26 @@ class 入力の種類ごとに入力できること {
             }
         }
     }
+
+    @Test("横向きで一覧が丸ごとキーボードの下に入っても、下の欄へ入力できる")
+    func S0050() {
+        scenario {
+            scene(1, "横向きの下の欄") {
+                condition {
+                    launchApp()
+                    tap("#nav_inputs", scroll: .down)
+                }.action {
+                    // 上の欄に焦点を置いてから横にすると、一覧が丸ごとキーボードの下に入る(払いが一覧へ届かない)。
+                    // 探索はキーボードを閉じて探し直す(iOS の inapp-boost は RN の欄の焦点を外して閉じる)
+                    type("#field_first", "ab")
+                    rotateTo(.landscape)
+                    type("#field_bottom", "xyz", scroll: .down)
+                    // Android の横向きのキーボードは表示を覆う
+                    android { hideKeyboard() }
+                }.expectation {
+                    select("#txt_bottom_echo").textIs("bottom=xyz")
+                }
+            }
+        }
+    }
 }

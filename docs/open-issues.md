@@ -614,9 +614,9 @@
 - 再発(2026-12-09): r1 aultra — View の E2E-Android・tap の探索: 横向きで `tap("#field_single")`(全画面の入力ビュー)→ `tap("#btn_input_submit", scroll: .down)` ❌ `element not found after 3 scroll(s) … round 0: … keyboard on screen and no swipe path fits above it: closed it before swiping; round 1: not in the tree (moved ? of 1280 — no element in common with the previous read); round 2: … (moved 0 of 1280); round 2: …(同じ行が 2 回)`。この画面は横向きで送信が画面外・容器は送れない(SUT の配置)なので赤は正しい。round 1 の「moved ?」は焦点の残る欄でキーボードが出直した周。-01 で 1/1(run 20261208-19075x の Aultra9_KbA)
 - 再発(2026-12-09・探索 r2 phys): 実機 Pixel 4a(Android 13)の横向きで `type("h8")` → `pressEnter()` → `tap("#field_multiline", scroll: .down)` ❌「keyboard on screen and no swipe path fits above it: closed it before swiping; … moved ? … moved 0 of 1080」(Pixel 4a 1/1・run 20261208-202652Z-2edd0c83 + Pixel 3a 1/1・run 20261208-203700Z-e728eacf)
 
-### OI-667 横向きの iPhone で一覧が丸ごとキーボードの下に入ると、下の欄への探索がキーボードを閉じずに「nothing moved」で赤になる(inapp-boost・xcuitest とも)
+### OI-667 横向きの iPhone で一覧が丸ごとキーボードの下に入ると、下の欄への探索がキーボードを閉じずに「nothing moved」で赤になる(xcuitest モードの RN が残る)
 - 状態: 再現済み
-- 確認: 2f1218131 + 作業ツリー(2026-12-09)
+- 確認: 0b49429d5 + 作業ツリー(2026-12-12)
 - 属性: 要測定・測る口を足す
 - 運用: 回避あり — 探索の前に `hideKeyboard()`(人もキーボードを閉じてから探す)。赤は正しい側(押していない)
 - 優先度: 中 — 横向きの入力画面で下の欄へ進む普通の手順が赤になる
@@ -625,7 +625,10 @@
 出典: 横向きでキーボードが中心線をまたぐときの探索の払いの測定(2026-12-09)
 - 観測: 手元の iPhone 18 Pro(iOS 27.2)-02・-03・E2EX-RN の入力の種類・横向き・inapp-boost 2/2・xcuitest 2/2: `type("#field_first", "ab")` → `rotateTo(.landscape)` → `type("#field_bottom", "xyz", scroll: .down)` ❌「element not brought onto the screen after 3 scroll(s) (nothing moved at all …): id=field_bottom: the soft keyboard covers (0,218 874x184) (the target was in the tree at (16,388 842x56) with its centre outside the screen …) [search: round 0: … clipped by (16,228 842x68); …]」/「Raising maxSwipes will not help; the opposite direction was not searched … scroll: .up」/「Pass scrollFrame or close the keyboard.」。`exist(…, scroll: .down)` も同じ(inapp-boost では途中から「not in the tree」)。失敗時の木のスクロールの容器は (16,228 842x67) の1つだけで、丸ごとキーボードの下。キーボードの上 (0..218) は固定の文字だけ。払いは3本ともキーボードの上の固定の文字の上(`[clip-recovery-swipe]` × 2 → `[swipe]`)で、`scroll-search-end` は `reason=content-unmoving`・`container=none`。キーボードを閉じる操作は1度も記録に無い
 - 原因の観測: 一部 — 「1度も動かなかったらキーボードを閉じてやり直す」救済(`StepExecutor+ScrollSearch.swift` の `keyboardCoversContainerBottom` の分岐)は、キーボードの上端が容器の中にあるときだけ(丸ごと覆う形は `ScrollSearchAxisInferenceAndKeyboardTests.testKeyboardCoverGeometry` が false で固定・理由の記録なし)。ただし条件を「丸ごと覆う形も含む」に広げた版をデバイスで回しても救済は呼ばれなかった(inapp-boost 2/2)= 対象が木に居る回は見切れの寄せの経路で終わり、救済の分岐まで来ていない。どの分岐で終わったかは未読(広げた版は取り下げた)
-- 直し方: 原因を測る — 見切れの寄せ(`clip-recovery-swipe`)から終端までの分岐を読み、一覧が丸ごとキーボードの下の形でキーボードを閉じてやり直す段へ入れる。失敗文の逆向き(`scroll: .up`)の案内も外す(OI-609 と同じ形)
+- 直し(2026-12-12・inapp-boost): 一時の計測で原因を観測した —(1)救済の容器に複数行の入力欄 `textView id=field_multiline (16,131 842x56)`(送れる要素として申告される・キーボードの上)が選ばれ、`keyboardCoversContainerBottom` が false(一覧 `(16,228 842x67)` は丸ごとキーボード `(0,218 874x184)` の下)(2)閉じた回も払いの予算が1本しか残らず、横向きの既定の払いが一覧に届かない(3)唯一の容器の数に入力欄が入り2つと数えて容器への送り直しが効かない。直し: 覆いの判定に丸ごと覆う形を含める・容器の候補が入力欄の枠なら一覧の容器を使う(`ContainerGeometry.unlessInputField` / `uniqueListContainer`)・閉じて探し直すときは本数も数え直す。E2EX-RN「入力の種類」S0050 を常設(HEAD では inapp-boost で赤・直しで inapp-boost / Android とも緑)。反例: E2EX の RN・Flutter・CMP・iOS / Android の入力の画面、E2E-iOS のキーボードの下の入力欄で緑
+- 残り(xcuitest モード): 救済の条件は真になる(容器 = 画面)が、`closeKeyboardWithoutSideEffects` がキーボードを閉じない(RN の resign は inapp-boost だけ・何もない点のタップの候補が無いと推定。どの段で閉じなかったかは未読)
+- 検証の所要(2026-12-12): 約 2 時間(一時の計測・単体テスト・反例の5 SUT のデバイス実行・HEAD での対照)
+- 直し方: xcuitest モードで閉じる段のどこで止まるかを読む。元の見込み — 見切れの寄せ(`clip-recovery-swipe`)から終端までの分岐を読み、一覧が丸ごとキーボードの下の形でキーボードを閉じてやり直す段へ入れる。失敗文の逆向き(`scroll: .up`)の案内も外す(OI-609 と同じ形)
 - 再発(2026-12-09): r1 iultra — E2EX-Flutter の iOS・M1Ultra -03・inapp-boost・2/2: 横向きでパスワード欄に焦点 → `type("#field_multiline" / "#field_first", …, scroll: .down)` が「nothing moved at all … the soft keyboard covers (0,178 874x224)」で赤(対象は木に居ない・キーボードを閉じない)。E2E-iOS(SwiftUI)の `type("#field_multiline", "m1", scroll: .down)` でも 1/1(「Close the keyboard with hideKeyboard(), then search again」)。r1 ilocal2 は E2E-Flutter の iOS では画面がスクロールしないため判定できず
 - 検証の所要(2026-12-09): 約 30 分(条件を広げた版の単体テスト・デバイス実行・取り下げ)
 - 追記(2026-12-09・横向きの iOS で払いをキーボードの上の帯へ移す直しの後): 同じ手順(パスワード欄の焦点・横向き)で E2EX-RN の xcuitest・inapp-boost、E2EX-Flutter の inapp-boost とも、探索の払いはキーボードの上の帯 (0,48 874x130) に収まるようになった(キーは打たない)が、`exist("#field_bottom", scroll: .down)` は「nothing moved」で赤のまま(各 1/1)= この項目の形は残る

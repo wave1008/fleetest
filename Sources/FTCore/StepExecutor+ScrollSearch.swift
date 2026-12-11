@@ -1642,7 +1642,7 @@ extension StepExecutor {
                     }
                     let redirectPending = !containerRedirectTried && !contentEverMoved && step.scrollFrame == nil
                         && step.scrollFrameRect == nil && !KeyboardWait.isShown(snapshot)
-                        && ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: vertical) != nil
+                        && ContainerGeometry.uniqueListContainer(in: snapshot, vertical: vertical) != nil
                     if unmovedRounds >= Self.unmovedRoundsToStopSearch, !redirectPending, let budget = Self.endWaitBudget(stepTimeout: step.timeout, action: step.action, defaultTimeout: tunables.defaultTimeout),
                        clock.now - Self.endWaitStart(contentEverMoved: contentEverMoved, searchStart: searchStart,
                                                      firstEndClaim: &firstEndClaim, now: clock.now) < .seconds(budget) {
@@ -1724,8 +1724,8 @@ extension StepExecutor {
                            let keyboard = KeyboardOcclusion.resolve(reported: confirmed.snapshot.keyboardFrame,
                                                                     in: confirmed.snapshot.elements, screen: confirmed.snapshot.screen).frame,
                            Self.keyboardCoversContainerBottom(
-                               keyboard, container: scrollContainer(step: step, in: confirmed.snapshot, vertical: vertical)
-                                   ?? ContainerGeometry.uniqueScrollContainer(in: confirmed.snapshot, vertical: vertical)?.frame
+                               keyboard, container: ContainerGeometry.unlessInputField(scrollContainer(step: step, in: confirmed.snapshot, vertical: vertical), step: step, in: confirmed.snapshot)
+                                   ?? ContainerGeometry.uniqueListContainer(in: confirmed.snapshot, vertical: vertical)?.frame
                                    ?? confirmed.snapshot.screen) {
                             keyboardRetryTried = true
                             if case .closed(let closedNote, let after, _) = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
@@ -1736,8 +1736,8 @@ extension StepExecutor {
                                     pendingScrollFrameNote = "nothing moved while the soft keyboard covered the scroll area, so the search \(closedNote)"
                                         + " and started over"
                                 }
-                                previousSnapshot = after
-                                unmovedRounds = 0
+                                // 本数も数え直す(途中で閉じた経路 `.startedOver` と同じ)。数え直さないと閉じる前の払いが予算を食い、閉じた後は1本で尽きる
+                                previousSnapshot = after; unmovedRounds = 0; attempt = 0; budgetCredit = 0; keyboardClosedAndRecounted = true
                                 continue
                             }
                         }
@@ -1747,7 +1747,7 @@ extension StepExecutor {
                         // 容器が複数なら当てずに払わない(失敗文が scrollFrame を勧める)。動いたときだけ探索を続ける
                         if !containerRedirectTried, !contentEverMoved, step.scrollFrame == nil, step.scrollFrameRect == nil, liftedModalFramesThisStep == nil,
                            !KeyboardWait.isShown(confirmed.snapshot),
-                           let only = ContainerGeometry.uniqueScrollContainer(in: confirmed.snapshot, vertical: vertical) {
+                           let only = ContainerGeometry.uniqueListContainer(in: confirmed.snapshot, vertical: vertical) {
                             containerRedirectTried = true
                             var redirected = step
                             redirected.scrollFrameRect = only.frame

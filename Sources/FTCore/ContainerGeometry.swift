@@ -563,3 +563,19 @@ public enum ContainerGeometry {
         return rows.map { vertical ? $0.frame.y : $0.frame.x }
     }
 }
+
+extension ContainerGeometry {
+    /// 探索の救済(キーボードを閉じる・唯一の容器の中で払い直す)が使う「唯一の容器」。`uniqueScrollContainer` から入力欄を除いて数える
+    /// (一覧と複数行の欄が並ぶ入力画面で「唯一」が決まらず、払い直しが撃たれなかった)。端の申告・失敗文の数え方は変えない
+    public static func uniqueListContainer(in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
+        let found = scrollContainers(in: snapshot, vertical: vertical).filter { !TypeReadback.isTextInput($0) }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    /// 容器の候補が入力欄の枠そのものなら nil(書き手が scrollFrame で指したときは除く)。複数行の欄は自分でスクロールするので scroll の印が付くが、
+    /// 中に要素を持たず探す容器にならない。一覧が丸ごとキーボードの下に隠れると見えている欄が容器に選ばれ、キーボードの救済の判定が外れた
+    public static func unlessInputField(_ frame: FTRect?, step: FlowStep, in snapshot: SnapshotResponse) -> FTRect? {
+        guard let frame, step.scrollFrame == nil, step.scrollFrameRect == nil else { return frame }
+        return snapshot.elements.contains { $0.frame == frame && TypeReadback.isTextInput($0) } ? nil : frame
+    }
+}

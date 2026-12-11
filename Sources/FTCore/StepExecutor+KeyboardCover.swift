@@ -421,9 +421,10 @@ extension StepExecutor {
         return LocatorResolver.resolve(step: step, in: before) != nil
     }
 
-    /// キーボードが容器の下部を覆っているか(上端が容器の中にあり、横も重なる)。キーボードが容器の上に出る・離れている画面は false
+    /// キーボードが容器の下部か全体を覆っているか(縦にも横にも重なり、上端が容器の下端より上)。容器の下に離れて出る・容器より上で終わる画面は false。
+    /// 丸ごと覆う形も含める: 横向きで一覧が丸ごとキーボードの下に入ると、どこから払っても届かない(人も閉じてから探す)
     static func keyboardCoversContainerBottom(_ keyboard: FTRect, container: FTRect) -> Bool {
-        keyboard.y > container.y && keyboard.y < container.y + container.height - 1
+        keyboard.y < container.y + container.height - 1 && keyboard.y + keyboard.height > container.y + 1
             && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
     }
 
