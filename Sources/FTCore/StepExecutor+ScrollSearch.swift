@@ -380,6 +380,12 @@ extension StepExecutor {
                 : "Raise maxSwipes (now \(limit)) to search further."
         } else {
             stopped = ""
+            // 上限が止まりの判定(`unmovedRoundsToStopSearch`)より先に尽きた回(maxSwipes: 1 など)は上の分岐を通らない。
+            // 何も動かなかったなら、止まった回と同じく窓を名指す(名指しが払いの本数で割れないように)
+            if result?.contentEverMoved != true, result?.coverHint == nil, !frontAlert, let dialog = ownDialog() {
+                stopped = FailureTextLayout.splitRemedy(dialog).fact
+                stoppedRemedy = "If the target is behind it, close the dialog first — swipes do not reach what is behind it."
+            }
         }
         // シート展開のヒント: 半開ボトムシート内のリストは容器が動いても中身は動かず、「動かなくなった」だけではシートの状態に気付けない。
         // 条件(全画面リストの末尾到達・横の探索・覆いの下のままの対象には出さない)は `ScrollSearchVerdict.sheetCollapsed`
@@ -627,27 +633,6 @@ extension StepExecutor {
         case .locked: return ForegroundState.lockScreenName
         default: return nil
         }
-    }
-
-    /// `frontAppIfSessionAppLeft` の答えに続ける対処。**前面がシステムのダイアログなら launch を勧めない**
-    /// (launch はアプリを起こし直してダイアログを画面に残す = ループ)。覆い・ロック画面(「the …」)は閉じるのが先
-    static func bringBackAdvice(front: String) -> String {
-        if ForegroundState.systemDialogPackages.contains(front) {
-            return "operate or dismiss that dialog first (launch restarts the app and leaves the dialog on screen), then search again"
-        }
-        if front.hasPrefix("the ") || front.hasPrefix("Control Center") || front.hasPrefix("a system surface") {
-            return "dismiss it first (Android: back closes a shade, a locked screen needs unlocking; iOS: swipe up from the bottom edge"
-                + " or press home), then search again"
-        }
-        return "bring the app back with launch and search again"
-    }
-
-    /// 失敗経路で「覆われた」と言う前に、アプリが前面を離れていた事実があれば添える。
-    /// 緑の経路では呼ばない(読みを足さない)。前面を読めない・アプリのままなら空
-    func leftForegroundSuffix(_ sessionBundleID: String?) async -> String {
-        guard let front = await frontAppIfSessionAppLeft(sessionBundleID) else { return "" }
-        return " (the app was not in the foreground when this failed — \(front) was in front, so the target was not"
-            + " covered by the app's own UI)" + FailureTextLayout.remedyLineCapitalizing(Self.bringBackAdvice(front: front))
     }
 
     /// `notExist(scroll:)` の裏返し: スクロール探索中に見つかってしまったら不在検証は失敗

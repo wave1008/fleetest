@@ -5,6 +5,27 @@ import Foundation
 
 extension StepExecutor {
 
+    /// `frontAppIfSessionAppLeft` の答えに続ける対処。**前面がシステムのダイアログなら launch を勧めない**
+    /// (launch はアプリを起こし直してダイアログを画面に残す = ループ)。覆い・ロック画面(「the …」)は閉じるのが先
+    static func bringBackAdvice(front: String) -> String {
+        if ForegroundState.systemDialogPackages.contains(front) {
+            return "operate or dismiss that dialog first (launch restarts the app and leaves the dialog on screen), then search again"
+        }
+        if front.hasPrefix("the ") || front.hasPrefix("Control Center") || front.hasPrefix("a system surface") {
+            return "dismiss it first (Android: back closes a shade, a locked screen needs unlocking; iOS: swipe up from the bottom edge"
+                + " or press home), then search again"
+        }
+        return "bring the app back with launch and search again"
+    }
+
+    /// 失敗経路で「覆われた」と言う前に、アプリが前面を離れていた事実があれば添える。
+    /// 緑の経路では呼ばない(読みを足さない)。前面を読めない・アプリのままなら空
+    func leftForegroundSuffix(_ sessionBundleID: String?) async -> String {
+        guard let front = await frontAppIfSessionAppLeft(sessionBundleID) else { return "" }
+        return " (the app was not in the foreground when this failed — \(front) was in front, so the target was not"
+            + " covered by the app's own UI)" + FailureTextLayout.remedyLineCapitalizing(Self.bringBackAdvice(front: front))
+    }
+
     /// 既定の短い待ち(`waitSeconds:` 省略)のまま見つからなかったときだけ、延ばし方を添える。指定した待ちで見つからなかったなら待ちの長さが原因とは言えないので何も足さない
     /// 木にスクロール容器(`scrollable`)があるときは「画面に無ければ待っても送っても無駄」と言い切らない(横向き・狭い画面では対象が
     /// 容器の中の画面の外に居ることがあり、`scroll:` を足すと届く)。末尾の「the element list below shows what is on the screen」は MCP が切り取る目印(MCPServer+Batch の droppingDefaultWaitHint と片方だけ変えない)
