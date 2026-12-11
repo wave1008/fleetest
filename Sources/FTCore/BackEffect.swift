@@ -129,6 +129,27 @@ public enum BackEffect {
         return looksLikeALayer(gone, screen: before.screen)
     }
 
+    /// **back が前面のモーダル(in-app の `modalScope` の申告)を閉じただけで、ナビゲーションの段は減っていないか**(iOS inapp-boost)。
+    /// 前の木にモーダルの申告があり後の木で消えた(後の木に要素がある)・前後の `/backgesture` の積みの数と段数の合計が同じ・
+    /// 前に段数 2 以上の積みがある(= back を UIKit の積みが受け持てる画面。段数 1 の積みで包んだ CMP・RN の JS だけのスタックは
+    /// 中で戻っても段が動かない)・Flutter の面が無い、のとき。`closedLayerOnly` が立たない形(モーダルの間は裏の画面が木から
+    /// 外れる = 後の識別子が前の部分集合にならない)の材料。木の識別子・見本のラベルでは戻った回と見分けられない(戻り先に親の題名と
+    /// 行のラベルが両方ある)。黙る形: 積みの無い画面(CMP・Flutter = 1回の back でメニューを閉じて画面も戻った反例の側)・答えの無い
+    /// ブリッジ(xcuitest モード)・全画面の覆いで裏の積みが窓から外れる形(段数が食い違う)・**閉じるアニメの間に読んだ後の木**
+    /// (SwiftUI のメニューは閉じ始めてから約 1.2 秒、申告が残ったまま要素 0 個 = 待たずに黙る)。
+    /// 残る誤りの形: ネイティブの積みから CMP・RN の JS スタックの画面を push し、ナビゲーションバーを隠して左端の身振りも中の画面が裁くアプリでは、
+    /// 中で戻っても UIKit の段は 2 のまま = 注記が付きうる(言い切らない注記なので据え置き。消すならモーダルの申告に Compose 層の合成かの種類が要る)
+    public static func closedModalOnly(before: SnapshotResponse, after: SnapshotResponse,
+                                       stacksBefore: BackGestureFactsResponse?, stacksAfter: BackGestureFactsResponse?) -> Bool {
+        guard (before.modalScope?.droppedCount ?? 0) > 0, (after.modalScope?.droppedCount ?? 0) == 0,
+              !after.elements.isEmpty,
+              let stacksBefore, let stacksAfter, !stacksBefore.flutterSurface, !stacksAfter.flutterSurface,
+              stacksBefore.stacks.contains(where: { $0.depth >= 2 }), stacksBefore.stacks.count == stacksAfter.stacks.count,
+              stacksBefore.stacks.map(\.depth).reduce(0, +) == stacksAfter.stacks.map(\.depth).reduce(0, +)
+        else { return false }
+        return true
+    }
+
     /// 消えた要素が層(メニュー・ポップアップ)の形か。層は画面の一部の塊で、全幅の行は持たない。**画面ごと入れ替わる遷移**
     /// (タブバーのあるアプリで詳細 → 一覧へ戻る = 後の識別子が前の真部分集合)は、消えた要素が全幅の行を含むか画面の半分を超えて散らばる。
     /// 幅・面積が読めない(画面が空)ときは言えないので false

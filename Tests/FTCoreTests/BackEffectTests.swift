@@ -287,6 +287,75 @@ final class BackEffectTests: XCTestCase {
         XCTAssertFalse(BackEffect.closedLayerOnly(before: before, after: framedTree(tabs)))
     }
 
+    // MARK: - closedModalOnly(in-app のモーダルの申告 + ナビゲーションの積み)
+
+    private func modalTree(_ ids: [String], modal: Bool) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                         elements: ids.map { id in
+                             ElementInfo(ref: 1, type: "button", identifier: id, label: id, value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 0, y: 100, width: 100, height: 40), depth: 1)
+                         }, truncatedCount: 0,
+                         modalScope: modal ? ModalScopeCover(droppedCount: 3, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)]) : nil)
+    }
+
+    private func stacks(_ depths: [Int], flutter: Bool = false) -> BackGestureFactsResponse {
+        BackGestureFactsResponse(stacks: depths.map { .init(depth: $0, popEnabled: true) }, leftEdgeRecognizers: [], flutterSurface: flutter)
+    }
+
+    /// 実測の形(E2EX-iOS のメニュー): 開いている間の木はメニューの項目だけ + モーダルの申告、back の後は画面の要素。
+    /// 後の識別子は前の部分集合にならない(`closedLayerOnly` は立たない)が、積みの段数が同じ = 層だけ閉じた
+    func testClosedModalOnlyWhenTheModalVanishedAndTheStackDidNotPop() {
+        let before = modalTree(["menu_item_copy", "menu_item_share", "menu_item_delete"], modal: true)
+        let after = modalTree(["btn_open_menu", "txt_menu_result", "BackButton"], modal: false)
+        XCTAssertFalse(BackEffect.closedLayerOnly(before: before, after: after))
+        XCTAssertTrue(BackEffect.closedModalOnly(before: before, after: after, stacksBefore: stacks([2]), stacksAfter: stacks([2])))
+    }
+
+    /// 反例と黙る側: 段が減った(戻った)・積みが無い(CMP = 閉じて戻った反例の側)・段数 1 の積みだけ・答えが無い(xcuitest)・Flutter の面・
+    /// モーダルが残った・前にモーダルが無い・積みの数が変わった(全画面の覆いで裏の積みが窓から外れていた)・後の木が空(閉じるアニメの途中)
+    func testClosedModalOnlyStaysSilentOnEveryOtherShape() {
+        let before = modalTree(["menu_item_copy", "menu_item_share"], modal: true)
+        let after = modalTree(["btn_open_menu", "txt_menu_result", "BackButton"], modal: false)
+        func judge(_ b: SnapshotResponse, _ a: SnapshotResponse,
+                   _ sb: BackGestureFactsResponse?, _ sa: BackGestureFactsResponse?) -> Bool {
+            BackEffect.closedModalOnly(before: b, after: a, stacksBefore: sb, stacksAfter: sa)
+        }
+        func judge(_ sb: BackGestureFactsResponse?, _ sa: BackGestureFactsResponse?) -> Bool { judge(before, after, sb, sa) }
+        XCTAssertFalse(judge(stacks([2]), stacks([1])), "段が減った = 画面も戻った")
+        XCTAssertFalse(judge(stacks([]), stacks([])), "積みが無い画面は言えない")
+        XCTAssertFalse(judge(stacks([1]), stacks([1])), "段数 1 の積みだけ = 中の画面が戻っても段は動かない(CMP を包んだ形)")
+        XCTAssertFalse(judge(nil, stacks([2])))
+        XCTAssertFalse(judge(stacks([2]), nil))
+        XCTAssertFalse(judge(stacks([2], flutter: true), stacks([2])))
+        XCTAssertFalse(judge(stacks([2]), stacks([2], flutter: true)))
+        XCTAssertFalse(judge(before, modalTree(["menu_item_copy"], modal: true), stacks([2]), stacks([2])), "モーダルが残った")
+        XCTAssertFalse(judge(modalTree(["a", "b"], modal: false), after, stacks([2]), stacks([2])), "前にモーダルが無い")
+        XCTAssertFalse(judge(stacks([2]), stacks([1, 1])), "積みの数が変わった(段数の合計は同じ)")
+        XCTAssertFalse(judge(stacks([2]), stacks([3])), "段数が増えた")
+        XCTAssertFalse(judge(before, modalTree([], modal: false), stacks([2]), stacks([2])), "後の木が空")
+    }
+
+    /// 配線: 照会は iOS でモーダルの申告がある前の木だけ(他の形では読みを足さない)・後の照会は注記の連鎖の最後の条件の中だけ
+    func testDSLBackWiresTheModalStackCheck() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let raw = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/CommandsAppControl.swift"), encoding: .utf8)
+        // コメントを落とし、空白を1つに畳んでから見る(書式の整え・コメントに残した文字列で通らない)
+        let code = raw.split(separator: "\n").map { line -> String in
+            guard let r = line.range(of: "//") else { return String(line) }
+            return String(line[..<r.lowerBound])
+        }.joined(separator: " ").split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ")
+        XCTAssertTrue(code.contains("let watchesModal = core.platform != \"android\" && (before?.modalScope?.droppedCount ?? 0) > 0"))
+        XCTAssertTrue(code.contains("let stacksBefore = watchesModal ? await observer.inAppBackGesture() : nil"))
+        XCTAssertTrue(code.contains("} else if stacksBefore != nil, BackEffect.closedModalOnly(before: before, after: after, stacksBefore: stacksBefore, stacksAfter: await observer.inAppBackGesture()) { observedNote = .backClosedLayer }"))
+        XCTAssertEqual(code.components(separatedBy: "observer.inAppBackGesture()").count - 1, 2, "照会は前と後の2箇所だけ")
+        // 分岐は closedLayerOnly の直後(既存の注記を奪わない)・前の照会は back を撃つ前
+        XCTAssertTrue(code.contains("BackEffect.closedLayerOnly(before: before, after: after) { observedNote = .backClosedLayer } else if stacksBefore != nil,"))
+        let beforeQuery = try XCTUnwrap(code.range(of: "let stacksBefore = watchesModal"))
+        let send = try XCTUnwrap(code.range(of: "try await driver.back()"))
+        XCTAssertLessThan(beforeQuery.lowerBound, send.lowerBound)
+    }
+
     /// 注記は言い切らない(「かもしれない」)・1行(実行ログの注記の行は2行目を字下げしない)
     func testLayerClosedNoteDoesNotAssertAndStaysOnOneLine() {
         XCTAssertFalse(BackEffect.layerClosedNote.contains("\n"))

@@ -13,6 +13,30 @@
 ## 据え置き
 
 ### 据え置きの理由: 方針で直さない
+### OI-676 iOS の `back()` が、2画面目でメニュー・アクションシートを閉じただけで画面は戻っていないのに、注記なしの ✅(アクションシートは cancel の動作まで走る)(アクションシートは直した・メニューは閉じるアニメの間に読むので黙る)
+- 状態: 再現済み
+- 確認: 4d5d05670(2026-12-09)
+- 属性: 据え置き・方針で直さない
+- 運用: 要注意 — `back()` は合否を変えない設計(DR-294)で、戻ったかは次の検証で確かめれば赤になる
+- 優先度: 中 — 誤った緑に近い(戻っていない事実を何も言わず、次のステップの赤に理由が付かない)
+- 費用: 重 — 見込み: in-app ブリッジに画面の段数(ナビゲーションの深さ)の申告を足して版を上げ、SwiftUI・UIKit・RN の back の前後で確かめる。木と今の申告だけでは見分けられないと確かめた(下の反例の確かめ)
+
+出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 im4 F1
+- 観測: M4Max -01・-02・E2EX-iOS(SwiftUI・NavigationStack)のメニュー画面(`#nav_menu` → `#btn_open_menu`)とダイアログ画面(`#nav_dialogs` → `#btn_action_sheet`)。Im49_G(run 20261208-191426Z-68558793)で「開く → `back()` → `notExist`(層)→ `exist(#btn_open_menu / #btn_action_sheet)` → `textIs`」を 5 周ずつ。back の 10/10 が status=passed・notes なし・note なし。直後の `exist(#btn_open_menu)`・`exist(#btn_action_sheet)` が緑 = 画面は戻っていない。メニューは `menu=none` のまま閉じ、アクションシートは毎回 `#txt_dialogs_result` = `sheet=cancel`(アプリの cancel 役のボタンの動作が走った)。別 run(Im49_F.S0020/S0030・-01/-02)でも注記なし 2/2
+- 追加の形: SwiftUI の横向き(Im49_W・run 20261208-193841Z-c3b879a4・-01)3/3 同じ。RN(E2EX-RN・Im49_V・run 20261208-193634Z-fd20a27c・-02)も 3/3 メニューだけ閉じて notes なし。対照: Flutter(E2EX-Flutter・横向き)は back がメニューに効かず `back-ineffective` が正しく出る。CMP(E2EX-CMP)は1回の back でメニューが閉じ画面もホームへ戻った(notes なし = 戻ったので事実どおり)
+- 期待: 画面が戻らず前面の層だけ閉じたなら `back-closed-layer`(`BackEffect.layerClosedNote`)か同等の注記で言う。アクションシートの cancel が走ったことも事実として言えると良い
+- 原因の観測: 推測 — `Sources/FTCore/BackEffect.swift` の `closedLayerOnly` は「後の木の識別子が前の木の識別子の真部分集合」を要求する。MCP の木(XCUITest)では、メニューが開いている間は背面の画面が木から消えメニューの 3 項目(menu_item_copy/share/delete)だけになる(`ft_tap #btn_open_menu` の snapshotAfter で観測)。DSL の observationSnapshot も同様なら、閉じた後の木(画面の id)は前の木(メニューの id)の部分集合にならず判定が立たない。アクションシートの項目は id を持たない(SwiftUI confirmationDialog の Button)ので「消えた押せる要素」も空。DSL 側の前後の木は未取得
+- 直し方: 原因を測る — DSL の前後の木を取り、部分集合の条件が成り立たない事実を確かめる。広げるなら反例(画面が戻った回)と見分ける(MN-108)
+- 関係: DR-294 の「最初の画面で開いたメニュー・ポップアップを `back()` で閉じる形は未測定」の、最初の画面でない側(cac4215de)
+- 追記(2026-12-09・探索 r2 aultra の対象外の記録): Android の形 — View で回転が Activity を作り直し自動ダイアログが開き直った後の `back()` が、ダイアログを閉じただけで画面が戻っていないのに注記なしの ✅(Aultra9b_B.S0010・MCP で回転後のダイアログを確認・1/1)。iOS の「前面の層だけ閉じた」と同じ型(Android の `back-closed-layer` の対象外)
+- 材料(2026-12-11・手元 iPhone 18 Pro -02/-03・E2EX-iOS・inapp-boost・メニュー画面・各 1/1): DSL の木はメニューを開いている間 `menu_item_copy` / `share` / `delete` と押せる入れ物だけで、in-app のモーダルの申告(3 つのまとまりを外した = 失敗文の `a modal view or popup layer at (0,0 402x874) is open and left 3 element group(s) out of the tree`)が付く。`back()` の後の木は画面の要素(`#btn_open_menu`・`#txt_menu_result = menu=none`・ナビゲーションバー)で、前の木の識別子の部分集合にならない = `closedLayerOnly` が立たない推測は確定。「層だけ閉じた」の材料は木にある: 前の木のモーダルの申告が後の木で消え、枠の外の要素が戻った(`FrontModalWatch.gone` と同じ証拠)。次は反例の確かめ: 申告のある層の上の `back()` が層を閉じたうえで画面も戻した回(シートの上のナビゲーション等)を、この証拠だけでは見分けられないので、外したまとまりの説明(`Toolbar` / 画面の題名)を前後で比べて見分けられるかを既存の SUT で確かめる
+- 検証の所要(2026-12-11): 一時シナリオ2本(開いた木・back の後の木を失敗時の要素一覧で採る)約 10 分
+- 反例の確かめ(2026-12-11・過去の結果のモーダルの申告の見本の全数と、前回の木): 今の材料では「層だけ閉じた」と「層を閉じて画面も戻った」を見分けられない。①モーダルの枠はメニューでもダイアログでも画面全体(`UITransitionView (0,0 402x874)`)で、`FrontModalWatch.gone` の証拠(枠の外の要素が戻る)は立たない。②外したまとまりの見本のラベルは `"Toolbar" "E2EX ホーム" "メニュー"` の形(親の画面の題名と今の画面の題名)で、戻った先のホーム画面にも題名「E2EX ホーム」と行「メニュー」が両方ある = 「見本のラベルが後の木にある」は戻った回にも当たる。CMP の見本はラベルが無い(`Compose scene behind a popup layer`)。③反例は実在する(CMP の1回の back でメニューが閉じ画面もホームへ戻った)。見分ける材料の候補: in-app ブリッジが画面の段数(`UINavigationController` の積み = SwiftUI の NavigationStack・UIKit・RN の画面のスタックが使う)を申告し、前後で減っていなければ「層だけ」。CMP・Flutter は申告できない = 黙る(反例の側に倒れない)
+- 検証の所要(2026-12-11・反例の確かめ): 過去の結果の見本の集計と読み 約 20 分
+- 直し(2026-12-11・アクションシートの部分): inapp-boost モードで、back の前の木にモーダルの申告があり後の木で消え、in-app の `/backgesture` の積み(段数 2 以上)の段数が前後で同じなら `back-closed-layer` を付ける(`BackEffect.closedModalOnly`。照会はモーダルの申告がある回だけ)。手元の Simulator・E2EX-iOS で、アクションシートの back に注記が出て(2/2)、モーダル無しで戻る対照は注記なし(2/2)。反例の CMP(E2EX-CMP・1回の back でメニューを閉じて画面も戻る)は注記なし(1/1。CMP は UIKit の積みを持たない)
+- 据え置き(2026-12-11・方針で直さない): SwiftUI のメニューは閉じ始めてから約 1.2 秒、モーダルの申告が残ったまま要素 0 個になり(in-app の木と `/backgesture` を 0.1 秒ごとに読んで観測。段数は 2 のまま)、back の直後の1回の読みはこの途中の木 = 黙る(2/2)。拾うには閉じるアニメの終わりまで待つ必要があり、遷移・アニメの完了は待たない方針で据え置く。誤った注記ではなく取りこぼしの側
+- 検証の所要(2026-12-11・直し): 実装と単体テスト 30 分・レビュー2回 15 分・デバイスでの確かめ(iOS 2回・CMP 1回・手での読みの観測)約 25 分
+
 ### OI-775 iOS(inapp-boost)で別 UIWindow の全面モーダル(半透明の膜)を開いたまま `openURL` した後、`select("#txt_screen_title")` は 5.6 秒待って「element not found」の ⚠️ スキップ(膜の裏は木から外れている注記)なのに、続く `.textIs("セレクタ")` は注記 `found-in-xcuitest-tree` で ✅(1つの検証の中で「無い」と「在って値が合う」が並ぶ)
 - 状態: 再現済み
 - 確認: e09150b34(2026-12-10)

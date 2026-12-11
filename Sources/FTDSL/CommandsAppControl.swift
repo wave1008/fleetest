@@ -391,6 +391,9 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
             await executor.settleBeforeBackObservation()
         }
         let before = await observe()
+        // 前の木にモーダルの申告があるときだけ、前後のナビゲーションの積みを照会する(BackEffect.closedModalOnly。他の形では読みを足さない)
+        let watchesModal = core.platform != "android" && (before?.modalScope?.droppedCount ?? 0) > 0
+        let stacksBefore = watchesModal ? await observer.inAppBackGesture() : nil
         // iOS は in-app ブリッジに戻る身振りの事実を聞き、「無い」と言えたら左端のドラッグを撃たせない(BackGestureVerdict。
         // 答えられない = XCUITest だけ・旧ブリッジ・Flutter は unknown = 撃つ。照会はドライバが撃つ相手の木を読んだ後 = BackGestureGate。DR-294)
         let gestureSource = UncheckedTransfer(observer)
@@ -438,6 +441,10 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         } else if core.platform != "android", BackEffect.stayedOnSameScreen(before: before, after: after) {
             observedNote = .backStayedOnScreen
         } else if core.platform != "android", BackEffect.closedLayerOnly(before: before, after: after) {
+            observedNote = .backClosedLayer
+        } else if stacksBefore != nil,
+                  BackEffect.closedModalOnly(before: before, after: after, stacksBefore: stacksBefore,
+                                             stacksAfter: await observer.inAppBackGesture()) {
             observedNote = .backClosedLayer
         }
     }

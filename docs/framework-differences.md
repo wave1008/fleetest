@@ -317,6 +317,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 | `hideKeyboard`(iOS・WebView の欄) | WKWebView の欄はキーボードの上に OS の入力補助バー(識別子 `Toolbar` の Previous / Next / Done)を出し、バーは XCUITest の `keyboardFrame` に含まれない(in-app ブリッジはブリッジ版 341 から含めて申告し、ホストは XCUITest の木のバーを `KeyboardOcclusion` の実効矩形に足す = どちらの木でも、バーの下に描かれた Web の要素を「キーボードに潜った」と読み、容器を送ってから押す)。ページが押せる部品で埋まっていると背景タップの空きが無い(E2E-iOS の WebView で実測) | 空きが無い・叩いても閉じないときは Enter の前にバーの Done を押す(アプリ独自のバーは押さない) | B |
 | 戻る | Compose / Flutter には BackButton が無い → エッジスワイプ | 戻るボタンがあれば押す | C |
 | 戻る(戻るボタンの無い最初の画面) | Compose は左端の自前の認識器が無効なら撃たない(`back-no-gesture`)・**Flutter は申告できない**(戻る身振りを UIKit の外で裁く)ので撃つ | SwiftUI・RN(native-stack)はスタックの深さが 1 なら撃たない(`back-no-gesture`)。xcuitest モードは in-app の申告が無いので撃つ(DR-294) | B |
+| 戻る(前面のメニュー・シートを閉じただけ) | Compose・Flutter は UIKit のナビゲーションの積みを持たない(または申告できない)ので注記しない(CMP は1回の back でメニューを閉じて画面も戻る) | inapp-boost モードで前にモーダルの申告があり後に消え、段数 2 以上の積みの段数が前後で同じなら `back-closed-layer`(`BackEffect.closedModalOnly`)。SwiftUI のメニューは閉じるアニメの間(約 1.2 秒)申告が残ったまま要素 0 個で、back の直後の1回の読みでは黙る(待たない)。アクションシートは付く。xcuitest モードは申告が無いので付かない | B |
 
 **`setPickerValue`(ピッカーのホイールを値で合わせる)は OS で経路が割れる**(B。結果は同じ・往復数が違う): **iOS**(UIDatePicker・UIPickerView の pickerWheel)は XCUITest ランナーの `adjust(toPickerWheelValue:)` を1回。
 行の文字と value の文字が違う(日本語の Simulator は value `14時`・行の文字は `14`)ので、現在値から作った候補を順に渡す。inapp-boost モードでも ref でなく frame で XCUITest ブリッジへ回る。
