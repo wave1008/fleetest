@@ -122,4 +122,23 @@ class 入力の種類ごとに入力できること {
             }
         }
     }
+
+    @Test("横向きで入力欄の一覧が画面の下半分にあっても、下の欄へ入力できる")
+    func S0060() {
+        scenario {
+            scene(1, "横向きの下の欄(キーボードなし)") {
+                condition {
+                    launchApp()
+                    tap("#nav_inputs", scroll: .down)
+                    rotateTo(.landscape)
+                }.action {
+                    // iOS の横向きでは既定の払い(画面の真ん中)が一覧の外に落ち、探索は画面に1つだけの一覧の中で払い直す
+                    // (複数行の欄も scroll の印を持つが、一覧には数えない)。Android は既定の払いで届く
+                    type("#field_bottom", "xyz", scroll: .down)
+                }.expectation {
+                    select("#txt_bottom_echo").textIs("bottom=xyz")
+                }
+            }
+        }
+    }
 }

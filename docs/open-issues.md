@@ -31,7 +31,7 @@
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 6 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702 |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 17 | OI-582・OI-600・OI-626・OI-643・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 16 | OI-582・OI-600・OI-626・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 20 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 7 | OI-660・OI-669・OI-681・OI-691・OI-723・OI-738・OI-788 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 9 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-633・OI-648・OI-730・OI-750 |
@@ -286,19 +286,6 @@
 - 観測: 手元 Pixel 10 Pro(Android 17)-01・E2EY-Android の入れ子スクロール・縦・DSL 3/3: `withScrollDown { exist("#card_8_02") }`・`exist("#card_8_00")` / `exist("#card_8_02")` → `exist ❌ text visibility check failed (on screen): present in the tree but not visually visible [notRendered] … observed=""`。失敗時の木 `#shelf_8 (0,2648 1280x136)`・`#card_8_00 (48,2660 420x124)`(本来の高さは 360)。スクリーンショットではカードの上端の帯だけが見え、文字は画面の下の外。MCP の `ft_scroll_to "#card_8_00"` も高さ 81〜88 の所で止まる(4/4)。`#card_5_00`・`#card_9_00` は全体が見える所で止まる(払いの止まり位置で棚が下端に掛かったときだけ・MCP 計 8 回中 6 回)。横向きでは `#card_2_00` が `(204,1199 420x9)` で `scrolled to`(3 回中 1 回)。横向きの `tap("#card_2_00", scroll: .down)` は ✅ だが注記で「the element lies entirely inside the Android bottom gesture band … the target is clipped to a thin sliver at the edge of its container」と言う。対照: CMP・RN・Flutter の同じ `ft_scroll_to` は見えるところで止まる = View だけ
 - 原因の観測: 推測 — Android の木は見えている部分に切り詰めた枠を出すので、カードの枠(高さ 124)は画面にも `#shelf_8`(高さ 136)にもはみ出さず、`TapTargetGeometry.isClippedByViewport`(TapTargetGeometry.swift:1381)の比べ方では見切れに数えない筋書き。容器が棚か(OI-597 と同じ入口か)は未確認
 - 直し方: 原因を測る — 止まった回の木で、カードの枠・棚の枠と見切れの判定の入力を取る(Android の枠の切り詰めは OI-484 の形)。直すなら縦の探索は対象を縦に見える位置まで寄せてから検証する
-
-### OI-643 RN の iOS(inapp-boost)の横向きで、画面の下半分だけを占める入力欄の一覧の下の欄へ `type(…, scroll: .down)` すると、容器を決めずに画面の真ん中(一覧の外)を払い続け「nothing moved … Raising maxSwipes will not help」で赤(縦では緑・MCP の ft_scroll_to は1本で届く)
-- 状態: 再現済み
-- 確認: efe36d5e7(2026-12-08)
-- 属性: 要測定・デバイスで採る
-- 運用: 回避可かは未確認 — 所見に `scrollFrame:` を付けた形は無い
-- 優先度: 中 — 普通の書き方で誤った赤(横 5/5)・DSL と MCP の探索の容器の決め方が割れる
-- 費用: 重 — 見込み・不確か: 申告のある `other scroll` を選ばなかった理由が未観測
-
-出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 iultra F5
-- 観測: M1Ultra -03・E2EX-RN の入力の種類・横向き(キーボードの有無に関わらず 5/5・縦 0/2): `type("#field_bottom", …, scroll: .down)` → `element not found after 2 scroll(s) (nothing moved at all during the search …): id=field_bottom [search: round 0: not in the tree; round 1: not in the tree (moved 0 of 402); …]` / `Raising maxSwipes will not help; the opposite direction was not searched — … search with scroll: .up.`。trace(Iultra82_横下.S0020): `[swipe] swipe-up bridge-default main` ×2・`container: none`・`reason: content-unmoving`。失敗時の木: 上に echo の staticText 群 (16,94〜216)、その下に `other scroll (16,228 842x157)`(field_number / password / multiline が入る。multiline は `textView … scroll (16,368 842x17)`)。横の画面の真ん中 y=201 は echo の帯で一覧の外。同じ状態で MCP の `ft_scroll_to "#field_bottom"` は1本で `#field_bottom (16,329 842x56)` まで届く
-- 原因の観測: 観測済み(trace) — 対象が木に無いので容器が決まらず(`container: none`)、既定の払い(画面の真ん中)を撃った。横では真ん中が一覧の外に落ちる。なぜ申告のある `other scroll` を選ばなかったか(同じ一覧の中の textView の scroll 申告と競合した等)は材料不足
-- 直し方: 原因を測る — 「画面に1つだけの領域の中を払い直す」救済(OI-435 の形)と MCP の `ft_scroll_to` の容器の決め方を、この木で突き合わせる。直すなら申告のある縦の一覧の中を払い、少なくとも「一覧の外を払った」ことを言い、maxSwipes・.up の案内を出さない
 
 ### OI-678 SwiftUI のメニュー項目・Picker(.menu) を tap した直後の in-app の整定が返った時点の木が 0 要素で、待たない読み(`waitSeconds: 0`)が「cannot decide」で赤
 - 状態: 再現済み
