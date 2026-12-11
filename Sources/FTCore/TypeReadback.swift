@@ -94,6 +94,17 @@ public enum TypeReadback {
         return leading + "\u{1F}" + trailing
     }
 
+    /// 数字パッド(0-9 だけのキーボード)に無い文字(ASCII の 0-9 以外。全角数字・改行も含む)を出現順・重複なしで返す。空 = 無い。
+    /// 人は画面のキーボードで打てない文字なので、呼び手(in-app の /type)が注記にする。合否には使わない
+    public static func charactersOffDigitPad(_ text: String) -> String {
+        var seen = Set<Character>()
+        var out = ""
+        for ch in text where !(ch.unicodeScalars.count == 1 && (0x30...0x39).contains(ch.unicodeScalars.first!.value)) {
+            if seen.insert(ch).inserted { out.append(ch) }
+        }
+        return out
+    }
+
     /// 1回の type で全文を打ち直す上限(ランナー・ホストの両消費者が共有)。
     /// **1 = 打ち直しても同じ形で欠けるなら、それは打鍵の落ちではなくアプリ側の加工**として受理する
     /// (数字だけ通す欄が英字を捨てる等)。上限が無いと加工する欄で「消す→打つ→同じ値」が停滞に達し、緑だった step が 422 になる。

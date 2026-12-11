@@ -30,17 +30,17 @@
 | 属性 | 副属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 6 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702 |
+| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 7 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702・OI-789 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 17 | OI-582・OI-600・OI-626・OI-643・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 20 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
-|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 11 | OI-660・OI-669・OI-681・OI-691・OI-693・OI-720・OI-723・OI-738・OI-764・OI-766・OI-788 |
+|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 10 | OI-660・OI-669・OI-681・OI-691・OI-693・OI-723・OI-738・OI-764・OI-766・OI-788 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 9 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-633・OI-648・OI-730・OI-750 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし |  | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 28 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-764 |
 | 低頻度 |  | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-320・OI-325・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-552・OI-648・OI-679・OI-730・OI-742・OI-768・OI-775 |
 | 環境側 |  | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 10 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-564 |
 | 据え置き | 方針で直さない | 挙動が意図どおりか、DR・ユーザーの決定で直さないと決めたもの。方針を変えるときに見直す | 17 | OI-140・OI-172・OI-182・OI-186・OI-193・OI-195・OI-197・OI-206・OI-224・OI-225・OI-291・OI-379・OI-474・OI-526・OI-676・OI-758・OI-775 |
-|  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 25 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-604・OI-670・OI-671・OI-777 |
+|  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 26 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-604・OI-670・OI-671・OI-720・OI-777 |
 |  | OS や機械の側 | OS・Simulator・機械の側が原因で、ツールは検知と回復までのもの。OS・機械が変わったら見直す | 8 | OI-184・OI-235・OI-255・OI-315・OI-425・OI-450・OI-480・OI-482 |
 |  | 費用に見合わない | 直せるが、影響(文言・表示・時間の損・MCP だけ・既定でない経路)に対して重いもの。実害・利用者の実例が出たら見直す | 16 | OI-155・OI-168・OI-192・OI-194・OI-202・OI-204・OI-207・OI-208・OI-209・OI-219・OI-253・OI-256・OI-282・OI-370・OI-564・OI-687 |
 |  | アプリの作り | ツールの誤りではなく、アプリ・SUT の配置や部品の作りによるもの。SUT・部品を直すときに見直す | 3 | OI-427・OI-441・OI-466 |
@@ -174,6 +174,19 @@
 - 直し方: 原因を測る — 容器推定が WebView の型をどう扱うか(下向きは払いの後の差分から容器を取れた・上向きは取れなかった)を読む。固定コーパスと E2E の全 SUT で前後を突き合わせる(DR-3)
 - 関係: Flutter・CMP の Android の WebView が scrollable の印を持たない件と同根の疑い。OI-641 の「moved 0」とは別(キーボード無し)
 - 追記(2026-12-10・探索 r1 amax F1): WebView でない・scrollable の印を持つ一覧でも同じ = OI-702 の「WebView が scrollable の印を持たない件と同根」の推測への反例。M1Max Pixel 10 Pro(Android 17)-01〜-03・E2EY-Android(View/XML)・横向き 2856x1280・load1 10.5。①折りたたみヘッダとタブ: `tap("#post_27", scroll: .down)` ✅ → `tap("#btn_follow", scroll: .up)` ❌「element not found after 2 scroll(s) (nothing moved at all …)」= DSL 2/2・MCP ft_scroll_to 2/2。trace `modal-watch start=1428,384`・`[swipe] swipe-down bridge-default` ×2・`top=appbar_tabhdr@543 ids -0 +0`・`container: none`・`reason: content-unmoving`。②スクロールで隠れるバー: `scrollDown(repeat: 2)` ✅(bars=hidden)→ `scrollUp()` が注記「nothing on the screen moved after the swipe(s) … or the swipe started outside it」つきの ✅ → `textIs("bars=shown")` ❌(DSL 4/4・MCP 1/1)。同じ形が E2EY-CMP・E2EY-RN・E2EY-Flutter(Android)でも各 1/1 = 4 フレームワーク全部。一覧(`#list_hiding 156,486 2700x722` / `#pager_profile 156,687 2700x521`)は木で `scroll` の印を持つ collectionView。一覧の中から撃つ ft_drag は送れる。対照: 縦向き ✅・横向きの `scrollToTop()` ✅・横向きの下向きの払いは送れる。運用欄の `scrollUp()` の注記つき ✅ は誤った緑(動いていない)の側で、続く検証で赤になる
+
+### OI-789 Flutter(iOS・inapp-boost)の数字の欄への `type("#field_number", "12a")` が「type reported success but the value did not change after re-sending the missing text (expected 3 character(s))」で赤(アプリが英字を捨てる欄。SwiftUI・CMP・RN は英字が入って緑)
+- 状態: 再現済み
+- 確認: ed63738a5(2026-12-11)
+- 属性: 要測定・コードを読む
+- 運用: 回避可 — 数字だけを入力する(人も数字パッドで英字を打てない)。赤の理由の文言が「打ち直しても値が変わらない」で、アプリが捨てたと言わない
+- 優先度: 低 — 人が打てない入力での赤
+- 費用: 軽 — 見込み: 打ち直しを1回で諦めて受理する規則(`type-retype-abandoned` = 英字を捨てる数字欄)が、この形で受理に届かず失敗になる分岐を読む
+
+出典: OI-720 の直しのデバイス確認(2026-12-11)
+- 観測: 手元 M2Ultra iPhone 18 Pro -02・E2EX-Flutter「入力の種類」・縦・inapp-boost。`type("#field_number", "12a")` ❌(1/1)。変更前の HEAD(ed63738a5)でも同じ赤(1/1)= OI-720 の直しとは無関係。Android の Flutter は同じ手順で緑
+- 原因の観測: 未読 — commands.md の type 行は「打ち直しても同じ形で欠けるならアプリ側の加工なので受理(`type-retype-abandoned`)」と言うが、この回は「追送しても値が動かない」の失敗の側へ進んだ(値が1文字も動かない側の規則か)
+- 直し方: 原因を測る — in-app の読み返しの経路(`StepExecutor` の verifyTypedText)で、英字を捨てた欄が「末尾の欠け」と読まれて追送 → 値が動かず失敗、の順かを読む
 
 ### 次の一手: デバイスで採る
 ### OI-781 xcuitest モードで、アラートを出したままの裏への `exist(waitSeconds:)` の赤が、直前の tap のアラートを無視して「clickable に覆われたせい」と帰属する(型名だけの包みを覆った相手と名指す)
@@ -818,24 +831,6 @@
 - 関係: a31ef12d8 の同じ型の別の形(全面でない暗幕のドロワー)
 - 関係(2026-12-11・OI-670 の読み): OI-670・671 とは別の原因 — CMP の Android は塗り順が無く `coveredTouch` を通らない。探索の始めに覆いを控える `androidCoverAtSearchStart` が控えるのは全面の clickable か `dismiss` を申告した要素だけで、全面でない暗幕 (1236,348 1620x860) は控えない。材料不足: 暗幕が `stateActions` に `dismiss` を申告しているか(ft_snapshot の生の木で確かめる)
 - 材料(2026-12-11・手元 Pixel 10 Pro -02・E2EX-CMP・ドロワー・横向き・`fleetest snapshot --json`): ドロワーを開いた木の暗幕は `clickable "ナビゲーションメニューを閉じる" (1236,348 1620x860)`・`z: 7` で、`stateActions` に `dismiss` を申告しない(全面でもない)= 控える2つの条件のどちらにも当たらないことを確認。`#btn_open_drawer` は木から消える(裏は木に無い)。直し方の形: 全面でない押せる要素を探索の始めの覆いとして控える条件を足す(例: 前面の窓の残りを埋める押せる要素)。反例(全面でない大きな押せる要素 = カード・一覧の行)と見分けられるかを固定コーパスで先に数える
-
-### OI-720 数字パッド(`.keyboardType(.numberPad)`)の欄への `type("#field_number", "12a")` が英字を欄へ入れて注記なしの ✅(人は数字パッドで英字を打てない)。同じ欄の `pressEnter` は「Return の無いキーボード」として断っている
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定・反例と見分ける
-- 運用: 要注意 — 人が操作できない入力を合成して緑。`textIs("number=12a")` のように打った文字を確かめるシナリオは緑のまま(確かめなければ数字だけの検証と食い違う)
-- 優先度: 中 — 誤った緑(人にできない入力の合成)。ただし `type` は日本語もそのまま入ると docs が言う(下の設計の範囲の可能性)
-- 費用: 重 — 見込み・不確か: `type` の経路が keyboardType を見ているかを読む・断るか注記に止めるかの判断(docs/commands.md:107)・全 SUT の欄で誤検知が出ないかの全数
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r3 iultra F1
-- 観測: M1Ultra iPhone 18 Pro(iOS 27.2)-01・E2EX-iOS(SwiftUI)の「入力の種類」・縦・inapp-boost。DSL 2/2: run 20261208-204939Z-8a19f1e4 の Iultra9c_A.S0020 `type("#field_number", "12a")` passed 1480ms・注記なし → `textIs("number=12a")` ✅。E2EX-CMP(iOS)・-01 の `type("#field_number", "7z")` → `textIs("number=7z")` ✅(注記なし)。MCP の `ft_type "4b5"`(-02)で SwiftUI・CMP・RN の3つとも `Typed: "4b5"` → 木は `value="4b5"`・echo `number=4b5`(3/3。Flutter は欄を "other" と読んで断ったので比べられず)。SUT の欄は `E2EXAppIOS/Sources/Screens/InputsScreen.swift:28 .keyboardType(.numberPad)`
-- 追加の材料: E2EY-iOS の OTP(数字パッドの隠れた欄 `#field_otp`・横・-01・1/1): `type("#field_otp", "12a456")` は英字を打ち込み、アプリが数字以外を捨てたので欄が合わず「retyped the whole text once, but the field still lost the same characters; accepted as input the app transforms」= 人は押せない英字のせいで全文を1回打ち直してから ✅(後の textIs は otp=none で赤)。英字なしの "123456" は同じ横向きで緑。同じ型は `.asciiCapable` の欄にも出る(E2E-iOS の `#field_single`・UIKit の UITextField・`E2EAppIOS/Sources/UIKitViews/UIKitTextInputs.swift:25`。MCP の `ft_type "あいう"` → `Typed: "あいう"`・echo `single=あいう`・-03・1/1)。ただし docs/commands.md:107 は「日本語もそのまま入る(IME 切替なし)」と言うので、キーボードの種類を type が見ないのは設計の範囲かもしれない(pressEnter だけが keyboardType で断る非対称が所見の芯)
-- 期待: 焦点の欄のキーボードが数字・電話・小数のパッドで、打つ文字にパッドに無い文字があるとき、少なくとも注記で「人はこのキーボードで打てない文字」と言う(pressEnter の 422 と同じ判断の材料 = in-app ブリッジは keyboardType を読めている)
-- 原因の観測: 推測(docs/commands.md:108 の pressEnter は in-app ブリッジが keyboardType を読んで断る。type の経路が keyboardType を見ているかはコードを読んでいない)
-- 直し方: ①type の経路で keyboardType が読めるかを測る ②パッドに無い文字を断る/注記にするかを決め(DR-3: 反例の `.asciiCapable` の日本語は docs が許す)、全 SUT の欄の全数で誤検知を見る
-- 関係: OI-689(数字パッドの pressEnter が Flutter だけ断らない)の type 側。ブリッジ版 330・334 の直し(pressEnter を断った)の取りこぼし
-- 追記(2026-12-10・探索 r1 aultra F3): Android の形 — `android:inputType="number"` の欄(E2EX-Android「入力の種類」・`E2EXAppAndroid/app/src/main/res/layout/fragment_inputs.xml:66〜69` の `TextInputEditText`)への `type("#field_number", "12a")` が注記なしの ✅ → `select("#txt_number_echo").textIs("number=12a")` ✅(EditText の入力の絞り込みも素通り)。M1Ultra Pixel 10 Pro(Android 17)-01〜-03・DSL 1/1(run 20261209-183133Z-f2ee7976 の Aultra1_ProbeB.S0010)+ MCP `ft_type` 1/1(木 `value="12a"`)。原因の観測: 材料不足(Android の type が入力の種類を見ずに文字を置く経路かは未読)。題の「数字パッド(`.keyboardType(.numberPad)`)」を「数字のキーボードの欄(iOS の keyboardType・Android の inputType)」へ広げる
-- 原因の観測(2026-12-11・コードの読み): inapp-boost の type は `FTInsertTextIntoFirstResponder`(受け口の `insertText:` を直に呼ぶ = キーボードを通らない)で入れ、キーボードの種類を見ない。種類を読む関数 `FTFocusedKeyboardHasNoReturnKey`(`InAppInput.m`)は同じ handleType の中で末尾の改行にだけ使っている。Android は `ACTION_SET_TEXT` で書き、書いた後に `getInputType()` を読んで注記する先例(`noKeyboardInputNote`)がある。xcuitest モードには種類を読む手段が無い。直し方の形: 断らずに注記(人も数字パッドの欄へ貼り付け・外付けキーボードで英字を入れられる)。iOS は NumberPad / ASCIICapableNumberPad の欄に 0-9 以外を入れたとき、Android は数字・電話の種類の欄に英字(`Character.isLetter`)を入れたとき。両方のブリッジの版上げが要る。既存の SUT に decimalPad・phonePad の欄は無い(反例を確かめられない = その種類は対象にしない)
 
 ### OI-691 xcuitest モードの実機 iPhone(横向き)で、縦の探索(`scroll: .down`)の「画面に1つだけの領域の中を払い直す」救済が、横のカルーセルの中を縦に 26pt 払って先頭のタグを押し、アプリの状態を変える。`notExist` は「何も動かなかった」の注記つきの ✅ で、続く `textIs` の赤は前の tap に誤って帰属する
 - 状態: 再現済み

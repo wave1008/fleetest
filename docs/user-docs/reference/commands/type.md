@@ -27,6 +27,7 @@ field.type("alice")                // same as type("#login_id", "alice")
 
 ## Notes
 
+- **Typing characters the field's number keyboard does not have adds a note; the step still passes.** A person cannot type letters on a number pad, so `type("#field_number", "12a")` gets a note naming `a`. On iOS this applies to a number pad (digits 0-9 only; phone and decimal pads are not checked) in the `inapp-boost` mode, and not to Flutter fields or the `xcuitest` mode, which cannot read the keyboard type. On Android it applies to letters in a field with a number or phone input type; Compose Multiplatform and Flutter fields on Android do not report their input type, so they get no note.
 - **`type("")` (empty text, without `replace: true`) fails before anything is typed** — it would do nothing. To empty a field use `clearInput()` or `type("", replace: true)`. A dry-run does not fail it but adds the note `dry-run-empty-text` (values read from the screen and the run memo are empty in a dry-run).
 - **A text longer than 1000 characters fails before anything is typed.** One `type` is capped so a long run of keystrokes cannot outlast the runner's watchdog and take the bridge down. Split it into several `type` calls (`type` appends, so each call adds the next piece).
 - **On Android, `type(sel, …)` into a field whose centre is under a popup window (such as autocomplete suggestions) fails before anything is typed.**

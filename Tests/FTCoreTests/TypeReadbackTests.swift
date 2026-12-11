@@ -370,4 +370,13 @@ final class TypeReadbackTests: XCTestCase {
         let newField = [result, field, element(9, "textField", id: "field_new", label: nil, value: "x", y: 300)]
         XCTAssertNil(TypeReadback.otherInputThatChanged(field, before: [result, field], after: newField))
     }
+
+    func testCharactersOffDigitPad() {
+        XCTAssertEqual(TypeReadback.charactersOffDigitPad("0123456789"), "")
+        XCTAssertEqual(TypeReadback.charactersOffDigitPad(""), "")
+        XCTAssertEqual(TypeReadback.charactersOffDigitPad("12a"), "a")
+        XCTAssertEqual(TypeReadback.charactersOffDigitPad("a1a b"), "a b")
+        XCTAssertEqual(TypeReadback.charactersOffDigitPad("１２"), "１２")
+        XCTAssertEqual(TypeReadback.charactersOffDigitPad("1\n2"), "\n")
+    }
 }

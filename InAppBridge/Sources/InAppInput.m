@@ -560,7 +560,9 @@ BOOL FTPressEnterOnComposeFirstResponder(void) {
     return NO;
 }
 
-BOOL FTFocusedKeyboardHasNoReturnKey(void) {
+// 焦点の UITextField / UITextView / Compose の受け口の keyboardType。読めない(Flutter・iPad・独自 inputView・答えない受け口・焦点なし)は NO。
+// Return の有無と数字パッドの判定が同じ読みを共有する(別々に持つとズレる)
+static BOOL ftFocusedKeyboardType(UIKeyboardType *outType) {
     for (UIView *v in ftTextReceivers()) {
         if (!v.isFirstResponder) continue;
         // Flutter の受け口(secure 欄は UITextField の子)は、焦点の実体から keyboardType を読めると確かめていない = 読まない
@@ -575,11 +577,25 @@ BOOL FTFocusedKeyboardHasNoReturnKey(void) {
         // insertText:@"\n" で改行が値に入り ✅ だった)。答えない受け口は従来どおり「言えない」
         else if ([v respondsToSelector:@selector(keyboardType)]) type = ((UIKeyboardType (*)(id, SEL))objc_msgSend)(v, @selector(keyboardType));
         else return NO;
-        // Return(改行・完了)のキーを持たない標準のキーボード(これ以外のパッドは持つので入れない)
-        return type == UIKeyboardTypeNumberPad || type == UIKeyboardTypePhonePad || type == UIKeyboardTypeDecimalPad
-            || type == UIKeyboardTypeASCIICapableNumberPad;
+        *outType = type;
+        return YES;
     }
     return NO;
+}
+
+BOOL FTFocusedKeyboardHasNoReturnKey(void) {
+    UIKeyboardType type;
+    if (!ftFocusedKeyboardType(&type)) return NO;
+    // Return(改行・完了)のキーを持たない標準のキーボード(これ以外のパッドは持つので入れない)
+    return type == UIKeyboardTypeNumberPad || type == UIKeyboardTypePhonePad || type == UIKeyboardTypeDecimalPad
+        || type == UIKeyboardTypeASCIICapableNumberPad;
+}
+
+BOOL FTFocusedKeyboardIsDigitPad(void) {
+    UIKeyboardType type;
+    if (!ftFocusedKeyboardType(&type)) return NO;
+    // 0-9 だけのパッドに限る。電話・小数のパッドは(* # + , . を持つので)入れない = 突き合わせる SUT の欄が無い
+    return type == UIKeyboardTypeNumberPad || type == UIKeyboardTypeASCIICapableNumberPad;
 }
 
 BOOL FTFocusedFlutterReturnKeyInsertsLine(void) {

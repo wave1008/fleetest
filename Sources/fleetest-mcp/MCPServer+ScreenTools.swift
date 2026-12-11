@@ -728,7 +728,7 @@ extension MCPServer {
                 // XCUITest ランナーが打ち直した事実(OKResponse.note)を返答に載せる
                 let bridgeTypeNote = Self.driverFallbackNote(typeDriver)
                 note += bridgeTypeNote
-                // Android の改行を含まない type の注記は注入器の読み返し(`InputInjector.truncationNote`)だけ = 焦点の欄を掴めている
+                // Android の改行を含まない type の注記は、注入器が焦点の欄を読み返せた後にだけ付く(`InputInjector` の `truncationNote` / `noKeyboardInputNote` / `offKeyboardNote`)= 焦点の欄を掴めている
                 // (改行を含むと `AndroidDriver.innerNewlineNote` も来る)
                 bridgeReadTheFieldBack = !bridgeTypeNote.isEmpty && Self.platformName(args) == "android" && !content.contains("\n")
                 // 出現待ちは次の ref 操作の撮り直しで払う(verifiedRef。DSL の pendingTypeKeyboardCheck と同じ = 読みを足さない)

@@ -278,6 +278,27 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
   - 材料: 推測(セレクタなしの消去は木の焦点の欄 `focusedEditable` を要し、押し潰されて木から外れると no-input-focus で断ると読める。消去側のコードは読んでいない)。DR-264(木に焦点の欄が無い type はキーイベントで送らない)と同じ扱いなら断るのは決まりどおりで、残るのは失敗文に対処の行が無い点(`inputFocusMissMessage` = OI-648 の文言の直しと同じ箇所)
 
 ### 据え置きの理由: 材料が無い
+### OI-720 数字パッド(`.keyboardType(.numberPad)`)の欄への `type("#field_number", "12a")` が英字を欄へ入れて注記なしの ✅(人は数字パッドで英字を打てない)。同じ欄の `pressEnter` は「Return の無いキーボード」として断っている(UIKit・SwiftUI・RN・CMP の iOS と View・RN の Android は注記を付けた。キーボードの種類が読めない構成が残り)
+- 状態: 再現済み
+- 確認: ed63738a5 + 未コミットの直し(2026-12-11)
+- 属性: 据え置き・材料が無い
+- 運用: 要注意 — 注記が出ない構成(iOS の Flutter・xcuitest モード、Android の CMP・Flutter)では、人が打てない文字を入れても黙って緑のまま。打った文字を確かめる検証で拾う
+- 優先度: 中 — 誤った緑(人にできない入力の合成)。ただし `type` は日本語もそのまま入ると docs が言う(下の設計の範囲の可能性)
+- 費用: 重 — 見込み: 残りの構成は欄のキーボードの種類をブリッジが読めない(Flutter の受け口・XCUITest・inputType を申告しない Compose / Flutter の Android)。読む材料が先に要る
+
+出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r3 iultra F1
+- 観測: M1Ultra iPhone 18 Pro(iOS 27.2)-01・E2EX-iOS(SwiftUI)の「入力の種類」・縦・inapp-boost。DSL 2/2: run 20261208-204939Z-8a19f1e4 の Iultra9c_A.S0020 `type("#field_number", "12a")` passed 1480ms・注記なし → `textIs("number=12a")` ✅。E2EX-CMP(iOS)・-01 の `type("#field_number", "7z")` → `textIs("number=7z")` ✅(注記なし)。MCP の `ft_type "4b5"`(-02)で SwiftUI・CMP・RN の3つとも `Typed: "4b5"` → 木は `value="4b5"`・echo `number=4b5`(3/3。Flutter は欄を "other" と読んで断ったので比べられず)。SUT の欄は `E2EXAppIOS/Sources/Screens/InputsScreen.swift:28 .keyboardType(.numberPad)`
+- 追加の材料: E2EY-iOS の OTP(数字パッドの隠れた欄 `#field_otp`・横・-01・1/1): `type("#field_otp", "12a456")` は英字を打ち込み、アプリが数字以外を捨てたので欄が合わず「retyped the whole text once, but the field still lost the same characters; accepted as input the app transforms」= 人は押せない英字のせいで全文を1回打ち直してから ✅(後の textIs は otp=none で赤)。英字なしの "123456" は同じ横向きで緑。同じ型は `.asciiCapable` の欄にも出る(E2E-iOS の `#field_single`・UIKit の UITextField・`E2EAppIOS/Sources/UIKitViews/UIKitTextInputs.swift:25`。MCP の `ft_type "あいう"` → `Typed: "あいう"`・echo `single=あいう`・-03・1/1)。ただし docs/commands.md:107 は「日本語もそのまま入る(IME 切替なし)」と言うので、キーボードの種類を type が見ないのは設計の範囲かもしれない(pressEnter だけが keyboardType で断る非対称が所見の芯)
+- 期待: 焦点の欄のキーボードが数字・電話・小数のパッドで、打つ文字にパッドに無い文字があるとき、少なくとも注記で「人はこのキーボードで打てない文字」と言う(pressEnter の 422 と同じ判断の材料 = in-app ブリッジは keyboardType を読めている)
+- 原因の観測(当初・後の「コードの読み」で置き換え): 推測(docs/commands.md:108 の pressEnter は in-app ブリッジが keyboardType を読んで断る。type の経路が keyboardType を見ているかはコードを読んでいない)
+- 直し方: ①type の経路で keyboardType が読めるかを測る ②パッドに無い文字を断る/注記にするかを決め(DR-3: 反例の `.asciiCapable` の日本語は docs が許す)、全 SUT の欄の全数で誤検知を見る
+- 関係: OI-689(数字パッドの pressEnter が Flutter だけ断らない)の type 側。ブリッジ版 330・334 の直し(pressEnter を断った)の取りこぼし
+- 追記(2026-12-10・探索 r1 aultra F3): Android の形 — `android:inputType="number"` の欄(E2EX-Android「入力の種類」・`E2EXAppAndroid/app/src/main/res/layout/fragment_inputs.xml:66〜69` の `TextInputEditText`)への `type("#field_number", "12a")` が注記なしの ✅ → `select("#txt_number_echo").textIs("number=12a")` ✅(EditText の入力の絞り込みも素通り)。M1Ultra Pixel 10 Pro(Android 17)-01〜-03・DSL 1/1(run 20261209-183133Z-f2ee7976 の Aultra1_ProbeB.S0010)+ MCP `ft_type` 1/1(木 `value="12a"`)。原因の観測: 材料不足(Android の type が入力の種類を見ずに文字を置く経路かは未読)。題の「数字パッド(`.keyboardType(.numberPad)`)」を「数字のキーボードの欄(iOS の keyboardType・Android の inputType)」へ広げる
+- 原因の観測(2026-12-11・コードの読み): inapp-boost の type は `FTInsertTextIntoFirstResponder`(受け口の `insertText:` を直に呼ぶ = キーボードを通らない)で入れ、キーボードの種類を見ない。種類を読む関数 `FTFocusedKeyboardHasNoReturnKey`(`InAppInput.m`)は同じ handleType の中で末尾の改行にだけ使っている。Android は `ACTION_SET_TEXT` で書き、書いた後に `getInputType()` を読んで注記する先例(`noKeyboardInputNote`)がある。xcuitest モードには種類を読む手段が無い。直し方の形: 断らずに注記(人も数字パッドの欄へ貼り付け・外付けキーボードで英字を入れられる)。iOS は NumberPad / ASCIICapableNumberPad の欄に 0-9 以外を入れたとき、Android は数字・電話の種類の欄に英字(`Character.isLetter`)を入れたとき。両方のブリッジの版上げが要る。既存の SUT に decimalPad・phonePad の欄は無い(反例を確かめられない = その種類は対象にしない)
+- 直し(2026-12-11・注記): 断らずに注記(ブリッジの応答の note・合否は変えない)。iOS の in-app の /type は挿入の前に焦点の欄のキーボードを読み(`FTFocusedKeyboardIsDigitPad` = NumberPad / ASCIICapableNumberPad。Return の有無の判定と読みを共有)、0-9 以外を入れたら注記(`TypeReadback.charactersOffDigitPad`)。Android は inputType の種類が number / phone の欄に文字(`Character.isLetter`)を入れたら注記(`InputInjector.offKeyboardNote`)。ブリッジ版 iOS 353・Android 166。手元のデバイスで `type("#field_number", "12a")` に注記が出た(各 1/1): iOS inapp-boost の SwiftUI・CMP・RN、Android の View・RN。数字だけの "45" は注記なし
+- 据え置き(2026-12-11・材料が無い): 注記が出ない構成 — iOS の Flutter(受け口の keyboardType を読めると確かめていない)・xcuitest モード(読む手段が無い)・Android の CMP と Flutter(欄が inputType を申告しない = 種類 0。デバイスで各 1/1 注記なし)。電話・小数のパッドは突き合わせる SUT の欄が無いので対象外。ブリッジがこれらの欄のキーボードの種類を読めるようになったら見直す
+- 検証の所要(2026-12-11・直し): 設計と委譲 30 分・ビルドと版の契約 15 分・レビュー1回 10 分・デバイス 8 構成と HEAD の対照 1 本 約 30 分
+
 ### OI-777 E2EY-iOS(SwiftUI)の「折りたたみヘッダとタブ」(A11)の横向きで、ヘッダが縮んで画面から消えたまま、上向きの探索が木に残るフォローのボタン(枠はナビゲーションバーの中)を「found」として止め、`exist("フォロー", scroll: .up)` / `select("#btn_follow", scroll: .up).textIs("フォロー")` / `scrollTo("#btn_follow", direction: .up)` は注記なしの ✅、`tap("フォロー", scroll: .up)` は「#BackButton に当たる」で赤(inapp-boost)
 - 状態: 再現済み
 - 確認: e09150b34(2026-12-10)

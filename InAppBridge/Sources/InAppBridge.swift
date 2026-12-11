@@ -1341,7 +1341,10 @@ final class FTInAppBridge {
         // 200 を返し呼び出し側は「\n も含めて全部入った」と誤解する(下の 422 で伝える)
         var enterFired = true
         var noReturnKey = false
+        var offPadNote: String?
         try performWithSettle(operation: "the text input") { _ in
+            // 挿入の前に読む(受け取る欄 = 今の焦点。Return や自動送りで焦点が次の欄へ移った後に読むと別の欄のキーボードになる)
+            let digitPad = FTFocusedKeyboardIsDigitPad()
             if replacesSecureText { _ = FTClearTextInFirstResponder() }
             // ref 付きは自分の合成タップの後なので、キャレットは常に末尾へ畳む(同じ欄への続けての type は同じ点への
             // 2連タップ = ダブルタップで語/全文が選択され、insertText が選択範囲を置換した。xcuitest の追記と揃える)
@@ -1353,6 +1356,11 @@ final class FTInAppBridge {
                 enterFired = noReturnKey ? false : FTPressEnterOnComposeFirstResponder()
             } else {
                 inserted = FTInsertTextIntoFirstResponder(req.text)
+            }
+            // 注記だけ(合否は変えない)。数字パッドに無い文字は人が画面のキーボードで打てない
+            if inserted, digitPad {
+                let off = TypeReadback.charactersOffDigitPad(main)
+                if !off.isEmpty { offPadNote = Self.offDigitPadNote(off) }
             }
         }
         guard inserted else {
@@ -1371,7 +1379,7 @@ final class FTInAppBridge {
         // ここはテキストは既に入っている(=一時的競合ではない)ので、撃ち直すと同じ文字列が
         // 二重に入る。422 は同ルートで他の意味を持たない(clearInput の 422 は XCUITest 側の
         // 話で /type には来ない)ので、ここでだけ使ってよい
-        guard hasTrailingNewline, !enterFired else { return ok() }
+        guard hasTrailingNewline, !enterFired else { return ok(offPadNote) }
         if noReturnKey { throw InAppError(422, Self.noReturnKeyMessage(typed: true)) }
         throw InAppError(422, "typed the text but could not fire the Return key on this field"
             + " (the input is not UIKit- or Compose-backed, or its return key is not wired to an"
@@ -1431,6 +1439,15 @@ final class FTInAppBridge {
     private static func splitTrailingNewline(_ text: String) -> (String, Bool) {
         guard text != "\n", text.hasSuffix("\n") else { return (text, false) }
         return (String(text.dropLast()), true)
+    }
+
+    /// 数字パッドの欄へ、パッドに無い文字を打ったときの注記(OKResponse.note → ホストのステップの注記)
+    static func offDigitPadNote(_ characters: String) -> String {
+        // 注記は1行(改行・タブは見える形で入れる)
+        let shown = characters.replacingOccurrences(of: "\r\n", with: "\\r\\n").replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r").replacingOccurrences(of: "\t", with: "\\t")
+        return "typed characters this field's number pad does not have (\"\(shown)\") — a person could not type them on the on-screen keyboard,"
+            + " so the app may get input it does not expect"
     }
 
     /// Return の無いキーボードの欄への Enter を断る文(`typed` = /type の末尾改行で、本文は既に入っている)

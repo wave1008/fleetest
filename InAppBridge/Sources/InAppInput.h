@@ -57,6 +57,10 @@ BOOL FTPressEnterOnComposeFirstResponder(void);
 /// **人が Enter を押せない欄**なので、呼び手(/pressEnter・/type の末尾改行)は Enter を合成せずに断る。読めない実体・焦点なしは NO
 BOOL FTFocusedKeyboardHasNoReturnKey(void);
 
+/// 焦点の欄のキーボードが数字パッド(NumberPad / ASCIICapableNumberPad)か。除外・読めない場合は `FTFocusedKeyboardHasNoReturnKey` と同じで NO。
+/// 電話・小数のパッドは含めない。/type が「パッドに無い文字を打った」注記を付けるのに使う
+BOOL FTFocusedKeyboardIsDigitPad(void);
+
 /// 焦点の Flutter の受け口のリターンキーが既定(UIReturnKeyDefault = ↵)か。engine は Dart の TextInputAction の newline
 /// (複数行の欄の既定)・unspecified・none をこれに写す = in-app から発火できる動作が無い(複数行の欄なら本物の Enter は改行を入れる)。
 /// 受け口は複数行かを持たない(ivar にも無い)ので、1行に newline を明示した欄も YES。1行で動作の無い欄は done(Flutter の既定)なので当たらない。

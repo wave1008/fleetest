@@ -1019,7 +1019,7 @@ extension StepExecutor {
             let readStart = clock.now
             if let after = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) {
                 phase.snapshotMs += Self.ms(clock.now - readStart)
-                // Android の改行を含まない ref 無しの type の注記は注入器の読み返し(`InputInjector.truncationNote`)だけ = 焦点の欄を掴めている。
+                // Android の改行を含まない ref 無しの type の注記は、注入器が焦点の欄を読み返せた後にだけ付く(`InputInjector` の `truncationNote` / `noKeyboardInputNote` / `offKeyboardNote`)= 焦点の欄を掴めている。
                 // 並べると「読み返した」と「どこにも行っていないかも」が同じ行で矛盾する(41周目 phys F1)
                 if bridgeNote == nil, TypeFocusConfirmation.verdict(after) != .reported {
                     noteCodesThisStep.insert(.typeFocusNotReported)

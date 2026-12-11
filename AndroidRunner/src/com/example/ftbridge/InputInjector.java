@@ -300,7 +300,8 @@ final class InputInjector {
                     if (accepted > 0) readAfterAccept = true;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
-                        return joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, target));
+                        return joinNotes(joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, target)),
+                                offKeyboardNote(target, text));
                     }
                     boolean focused = target.isFocused();
                     // フォーカス済みでも受理→未反映が続くことがある(高負荷で観測)。原因は
@@ -609,6 +610,24 @@ final class InputInjector {
     static final String NO_KEYBOARD_INPUT_NOTE =
             "the field took the text, but it does not accept keyboard input (no input type and no input connection,"
             + " e.g. a read-only dropdown) — a person could not type here; choose the value the way the screen offers it";
+
+    /** 数字・電話のキーボードの欄へ、そのキーボードに無い文字(文字種 = Character.isLetter)を書いたときの注記。合否は変えない。
+     *  `text` は注入した引数(読み返しではない)。inputType の class だけで決める(IME の実体は見ない) */
+    static String offKeyboardNote(AccessibilityNodeInfo node, String text) {
+        int cls = node.getInputType() & android.text.InputType.TYPE_MASK_CLASS;
+        String kind = cls == android.text.InputType.TYPE_CLASS_NUMBER ? "number"
+                : cls == android.text.InputType.TYPE_CLASS_PHONE ? "phone" : null;
+        if (kind == null || text == null) return null;
+        StringBuilder letters = new StringBuilder();
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isLetter(cp) && letters.indexOf(new String(Character.toChars(cp))) < 0) letters.appendCodePoint(cp);
+        }
+        if (letters.length() == 0) return null;
+        return "typed letters this field's " + kind + " keyboard does not have (\"" + letters
+                + "\") — a person could not type them on the on-screen keyboard, so the app may get input it does not expect";
+    }
 
     private static String joinNotes(String a, String b) {
         if (a == null) return b;
@@ -989,7 +1008,8 @@ final class InputInjector {
                     lastRead = current;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
-                        return joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, focus));
+                        return joinNotes(joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, focus)),
+                                offKeyboardNote(focus, text));
                     }
                     if (combined == null) {
                         masked = focus.isPassword();
