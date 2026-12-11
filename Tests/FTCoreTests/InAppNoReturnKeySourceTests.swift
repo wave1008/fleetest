@@ -18,15 +18,19 @@ final class InAppNoReturnKeySourceTests: XCTestCase {
 
     func testTheDetectorReadsOnlyUIKitFieldsAndOnlyThePadsWithoutReturn() throws {
         let m = try source("InAppBridge/Sources/InAppInput.m")
-        let fn = try body(of: "BOOL FTFocusedKeyboardHasNoReturnKey(void) {", in: m, length: 1800)
-        XCTAssertTrue(fn.contains("if (ftIsFlutterTextInput(v)) return NO;"), "Flutter の受け口は読まない")
-        XCTAssertTrue(fn.contains("[v isKindOfClass:[UITextField class]]") && fn.contains("[v isKindOfClass:[UITextView class]]"))
-        XCTAssertTrue(fn.contains("else if ([v respondsToSelector:@selector(keyboardType)])"), "Compose の受け口は keyboardType に答えれば読む")
+        // 焦点の欄の keyboardType を読むのは共有の `ftFocusedKeyboardType`(数字のパッドの判定と共有)。判定はそれを通す
+        let reader = try body(of: "static BOOL ftFocusedKeyboardType(UIKeyboardType *outType) {", in: m, length: 1800)
+        let fnRaw = try body(of: "BOOL FTFocusedKeyboardHasNoReturnKey(void) {", in: m, length: 1200)
+        let fn = String(fnRaw[..<(fnRaw.range(of: "\n}\n")?.lowerBound ?? fnRaw.endIndex)])   // 隣の関数(数字のパッド)を含めない
+        XCTAssertTrue(fn.contains("if (!ftFocusedKeyboardType(&type)) return NO;"), "読めない実体は変えない(NO)")
+        XCTAssertTrue(reader.contains("if (ftIsFlutterTextInput(v)) return NO;"), "Flutter の受け口は読まない")
+        XCTAssertTrue(reader.contains("[v isKindOfClass:[UITextField class]]") && reader.contains("[v isKindOfClass:[UITextView class]]"))
+        XCTAssertTrue(reader.contains("else if ([v respondsToSelector:@selector(keyboardType)])"), "Compose の受け口は keyboardType に答えれば読む")
+        XCTAssertTrue(reader.contains("else return NO;"), "読めない実体は変えない(NO)")
         for kind in ["UIKeyboardTypeNumberPad", "UIKeyboardTypePhonePad", "UIKeyboardTypeDecimalPad"] {
             XCTAssertTrue(fn.contains(kind), kind)
         }
         XCTAssertFalse(fn.contains("NamePhonePad"), "NamePhonePad は Return を持つ")
-        XCTAssertTrue(fn.contains("else return NO;"), "読めない実体は変えない(NO)")
     }
 
     func testPressEnterRefusesBeforeSendingAndWithTheInvalidArgumentReason() throws {
