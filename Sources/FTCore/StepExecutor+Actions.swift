@@ -193,11 +193,12 @@ extension StepExecutor {
                 // アプリが落ちた・前面を離れた・書いた scrollFrame が引けなかったのは「見つからない」ではない = select でも失敗
                 // (探索しない経路の appGoneFailure と同じ。空要素で分岐して緑にしない)
                 if action == "select", Self.searchStoppedWithoutLooking(result) || result.scrollFrameMissing {
-                    return StepOutcome(status: failedWithoutKind(scrollSearchFailureMessage(step, result)))
+                    return StepOutcome(status: failedWithoutKind(await scrollSearchFailureMessage(step, result)))
                 }
                 // scrollFrame の注記は scrollSearchNote が driverFallback で運ぶので、ここには足さない
                 if action == "select" {
-                    return StepOutcome(status: .skipped("select returned an empty element: " + scrollSearchFailureMessage(step, result)), selectNotFound: true)
+                    let message = await scrollSearchFailureMessage(step, result)
+                    return StepOutcome(status: .skipped("select returned an empty element: " + message), selectNotFound: true)
                 }
                 // **scrollFrame の申告は失敗文へ畳んで返す**: 探索が空振りした理由がそこにある
                 // のに、`StepOutcome(status:)` だけの return は driverFallback を運ばないので
@@ -209,7 +210,7 @@ extension StepExecutor {
                 // アプリが落ちた・前面を離れた・モーダルで止めたのは「見つからない」ではない(失敗の記録に notFound を付けない = 言えない)。
                 // モーダルで止めた回だけは下の XCUITest の木の照会へ進む(モーダルの中の部品が in-app の木に降りない形。照会は自分でモーダルの枠と消失を門にする)
                 if Self.searchStoppedWithoutLooking(result), !result.modalStopped {
-                    return StepOutcome(status: failedWithoutKind(FailureTextLayout.addingToFact(why, to: scrollSearchFailureMessage(step, result))))
+                    return StepOutcome(status: failedWithoutKind(FailureTextLayout.addingToFact(why, to: await scrollSearchFailureMessage(step, result))))
                 }
                 // inapp-boost: in-app の木が降りない部品は XCUITest の木にだけ居る。失敗にする直前に1回だけ照会する(DR-254)
                 var xcuitestFact = ""
@@ -220,7 +221,7 @@ extension StepExecutor {
                     case .notApplicable: break
                     }
                 }
-                let message = FailureTextLayout.addingToFact(why + xcuitestFact, to: scrollSearchFailureMessage(step, result))
+                let message = FailureTextLayout.addingToFact(why + xcuitestFact, to: await scrollSearchFailureMessage(step, result))
                 return StepOutcome(status: result.modalStopped ? failedWithoutKind(message) : failed(.notFound, message))
             }
             searchSwiped = true
@@ -840,6 +841,7 @@ extension StepExecutor {
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
                     ?? (isAndroid ? nil : Self.inAppAlertHint(hintSnapshot))
+                if reasonHint == nil { reasonHint = await ownDialogHintOffPool(treeOwner: hintSnapshot.sessionBundleID) }  // MCP の構成。Android は上の連鎖のこの後ろが nil = 順は同じ
                 // SpringBoard の読み・申告の無い Android の Flutter のダイアログは他の案内が無いときだけ聞く(失敗の文に載る案内は1つ)
                 if reasonHint == nil { reasonHint = await springBoardSheetHint(hintSnapshot) }
                 if reasonHint == nil, scopeHint.isEmpty { reasonHint = await flutterDialogHint(hintSnapshot, step: step) }

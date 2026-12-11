@@ -85,7 +85,7 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
     }
 
     /// 送りでモーダルが閉じた断りが本体のとき、「覆いが晴れなかった」の括弧書きと対処を重ねない。覆いだけの回は従来どおり言う
-    func testModalStoppedRefusalDropsTheBuriedCoverClauseAndRemedy() {
+    func testModalStoppedRefusalDropsTheBuriedCoverClauseAndRemedy() async {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "field_fruit"), direction: "down")
         let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog(), snapshotElements: []), releasesScrollTouch: true,
                                     isAndroid: false, tunables: RunTunables())
@@ -93,26 +93,27 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         var stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 1)
         stopped.immediateRefusal = "element not found: id=field_fruit — it was gone, so the search stopped"
         stopped.modalStopped = true
-        let both = executor.scrollSearchFailureMessage(step, stopped)
+        let both = await executor.scrollSearchFailureMessage(step, stopped)
         XCTAssertTrue(both.contains("the search stopped"), both)
         XCTAssertFalse(both.contains("did not clear"), both)
         XCTAssertFalse(both.contains("Close or collapse the cover"), both)
         var plain = stopped
         plain.immediateRefusal = nil
         plain.modalStopped = false
-        let buried = executor.scrollSearchFailureMessage(step, plain)
+        let buried = await executor.scrollSearchFailureMessage(step, plain)
         XCTAssertTrue(buried.contains("did not clear"), buried)
         XCTAssertTrue(buried.contains("Close or collapse the cover"), buried)
         // 払いで覆いが閉じた断りも覆いの顛末を言っている
         var swiped = stopped
         swiped.modalStopped = false
         swiped.swipeClosedCover = true
-        XCTAssertFalse(executor.scrollSearchFailureMessage(step, swiped).contains("did not clear"))
+        let swipedText = await executor.scrollSearchFailureMessage(step, swiped)
+        XCTAssertFalse(swipedText.contains("did not clear"))
         // 覆いを言わない即時の断り(ドラッグの断り等)では括弧書きの事実を残す
         var dragRefused = stopped
         dragRefused.modalStopped = false
         dragRefused.immediateRefusal = "element not found: id=field_fruit — the drag start would be beside a pressable element"
-        let kept = executor.scrollSearchFailureMessage(step, dragRefused)
+        let kept = await executor.scrollSearchFailureMessage(step, dragRefused)
         XCTAssertTrue(kept.contains("did not clear"), kept)
     }
 }

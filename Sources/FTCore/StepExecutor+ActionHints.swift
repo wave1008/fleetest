@@ -125,6 +125,15 @@ extension StepExecutor {
         return Self.ownDialogHint(windows: lines(lastLaunchedAppBundleID))
     }
 
+    /// `ownDialogHint()` の、関所の口(`dialogSearchGateWindowLines`)だけを持つ構成(MCP の ft_batch・ft_scroll_to)の版。協調プールの外で1回引く。
+    /// **同期の口(`foregroundWindowLines` = DSL の実行)を持つ構成では何も撃たずに nil**(DSL は同期の版で言う = 遅延評価のまま)。
+    /// 失敗・skip の文を組む経路だけで呼ぶ(adb の往復)。`app` = 起こしたアプリ、無ければ木の持ち主(関所と同じ問い)
+    func ownDialogHintOffPool(treeOwner: String?) async -> String? {
+        guard isAndroid, foregroundWindowLines == nil, dialogSearchGateWindowLines != nil,
+              let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? treeOwner) else { return nil }
+        return Self.ownDialogHint(windows: lines)
+    }
+
     /// アプリを覆う SpringBoard のシート(`SystemUIGate.springBoardSheet`)の名指し。iOS で SpringBoard を読む口(`fallbackDriver`)が居て、
     /// アプリの木の上端の帯が測れているときだけ読む(測れなければ帯の境が決まらない = 言わない)。失敗の経路だけで撃つ(SpringBoard の読み1回)
     func springBoardSheetHint(_ app: SnapshotResponse?) async -> String? {

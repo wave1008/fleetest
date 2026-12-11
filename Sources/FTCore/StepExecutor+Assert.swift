@@ -612,9 +612,9 @@ extension StepExecutor {
             scrollSearchNote = recordedScrollSearchNote(result)
             // アプリが落ちた・前面を離れたのは「見つからない」ではない(notFound を付けない = 言えない)
             if !result.found, Self.searchStoppedWithoutLooking(result) {
-                return failedWithoutKind(scrollSearchFailureMessage(step, result))
+                return failedWithoutKind(await scrollSearchFailureMessage(step, result))
             }
-            guard result.found else { return failed(.notFound, scrollSearchFailureMessage(step, result)) }
+            guard result.found else { return failed(.notFound, await scrollSearchFailureMessage(step, result)) }
         }
         var deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
         let stepStart = clock.now
@@ -792,6 +792,7 @@ extension StepExecutor {
         // スコープが原因なら自分のダイアログは名指さない(閉じても直らない。理由は notFoundCoverOrScopeHint が言う = 58周目 amax F3)
         let scopeIsTheReason = !Self.scopeReasonHint(step, lastSnapshot?.elements, isAndroid: isAndroid, framework: uiFramework).isEmpty
         var reason = await leftForegroundHint() ?? (scopeIsTheReason ? nil : ownDialogHint())
+        if reason == nil, !scopeIsTheReason { reason = await ownDialogHintOffPool(treeOwner: lastSnapshot?.sessionBundleID) }
         // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
         if reason == nil, !scopeIsTheReason { reason = await springBoardSheetHint(lastSnapshot) }
         let leftHint = reason ?? ""
@@ -1133,14 +1134,14 @@ extension StepExecutor {
             }
             // アプリが落ちた・前面を離れて止まった探索は「無い」を確かめていない(別アプリの木で無いと言うと誤った緑)
             if Self.searchStoppedWithoutLooking(result) {
-                return failedWithoutKind(scrollSearchFailureMessage(step, result))
+                return failedWithoutKind(await scrollSearchFailureMessage(step, result))
             }
             // **`!result.found` を成功材料にしない**: scrollFrame が解決できず1本も振らずに
             // 打ち切った場合も found=false になるが、それは「無いことを確認した」ではなく
             // 探索していない。exist 側(executeAssertExists)と同じく
             // scrollNotFoundMessage 経由の文言でその場に失敗させる
             if result.scrollFrameMissing {
-                return failed(.notFound, scrollSearchFailureMessage(step, result))
+                return failed(.notFound, await scrollSearchFailureMessage(step, result))
             }
             // **探索中に上限で切り詰められていたら「無い」を結論にしない**(同じ理由。
             // `truncatedDuringSearch` の注記だけでは**検証は通ってしまう**)。通り過ぎた
@@ -1156,7 +1157,7 @@ extension StepExecutor {
             // 画面の大きさが変わった)。事実は文に書く(「環境のせい」等の帰属は置かない)。払いの上限・読み飛ばしの疑いは赤にせず注記だけ足す(量れない材料で赤にしない)
             if let unverified = ScrollSearchVerdict.absenceUnverified(
                 result, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil) {
-                return failedWithoutKind(absenceUnverifiedMessage(step, result, unverified))
+                return failedWithoutKind(await absenceUnverifiedMessage(step, result, unverified))
             }
             if let caveat = Self.absenceCaveatNote(ScrollSearchVerdict.absenceCaveats(result, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil)) {
                 scrollSearchNote = [scrollSearchNote, caveat].compactMap { $0 }.joined(separator: " / ")

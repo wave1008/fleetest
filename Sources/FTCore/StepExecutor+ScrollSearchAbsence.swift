@@ -80,8 +80,8 @@ extension StepExecutor {
     /// notExist(scroll:) が「無い」を結論できなかった文(`ScrollSearchVerdict.absenceUnverified`)。文頭は「不在を確かめていない」。
     /// 探索の失敗文(`scrollSearchFailureMessage`)に、終わり方ごとの事実を足す(上限・動かなかった・端に着いた等は失敗文の本体が言う)
     func absenceUnverifiedMessage(_ step: FlowStep, _ result: ScrollSearchResult,
-                                  _ kind: ScrollSearchVerdict.AbsenceUnverified) -> String {
-        var message = scrollSearchFailureMessage(step, result, headlineOverride: ScrollSearchVerdict.absenceUnverifiedHeadline)
+                                  _ kind: ScrollSearchVerdict.AbsenceUnverified) async -> String {
+        var message = await scrollSearchFailureMessage(step, result, headlineOverride: ScrollSearchVerdict.absenceUnverifiedHeadline)
         let lead = " — the search did not cover the content, so the element may still be there; nothing here shows it is absent"
         switch kind {
         case .screenResized, .otherScrollAreas:
@@ -195,7 +195,7 @@ extension StepExecutor {
     /// 探索の失敗文。覆いの下に潜ったまま見つかった対象があれば、その事実を足す(画面に無いとは読ませない)。
     /// 末尾に回ごとの事実(`scrollSearchTrace`)を添える(探索が見つけられなかった理由を測る口。多いときは `boundedTrace` で round 0 と後ろだけ)
     /// `headlineOverride` = 呼び手が文頭を決めるとき(notExist の「確かめていない」)。覆い・画面外の形の文頭より優先する
-    func scrollSearchFailureMessage(_ step: FlowStep, _ result: ScrollSearchResult, headlineOverride: String? = nil) -> String {
+    func scrollSearchFailureMessage(_ step: FlowStep, _ result: ScrollSearchResult, headlineOverride: String? = nil) async -> String {
         // **最後の周で木に居て中心が画面の外だった対象は「見つからない」と言わない**(E2EY-RN の横向き・大きい文字の A13: `#row_q_04` は
         // 0,389 874x56 で画面 402 の下端に 13pt だけかかり、送れない画面なのに「element not found」と言った)。覆いの下の形は下の文が言う
         let offscreen = scrollSearchBuriedCover == nil ? scrollSearchOffscreen : nil
@@ -203,9 +203,16 @@ extension StepExecutor {
         let underKeyboard = scrollSearchBuriedCover == nil && scrollSearchUnderKeyboard
         let headline = headlineOverride ?? (scrollSearchTargetStayedCovered ? "element stayed covered"
             : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : ScrollSearchVerdict.offscreenHeadline)
+        // 自分のダイアログは文が使う分岐でだけ引く(`scrollNotFoundMessage` の autoclosure)。同期の版(DSL)が空で、その分岐を通ったときだけ
+        // 協調プールの外の版(MCP の構成。DSL では何も撃たずに nil)を引いて組み直す = 分岐の条件をここに写さない
+        var wantsOwnDialog = false
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
                                               headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered,
-                                              ownDialog: ownDialogHint())
+                                              ownDialog: { if let hint = ownDialogHint() { return hint }; wantsOwnDialog = true; return nil }())
+        if wantsOwnDialog, let hint = await ownDialogHintOffPool(treeOwner: lastTreeOwnerThisStep) {
+            base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
+                                              headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered, ownDialog: hint)
+        }
         // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
         if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }
         var coverRemedy = ""
