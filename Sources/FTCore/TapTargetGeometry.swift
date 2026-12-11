@@ -211,7 +211,8 @@ public enum TapTargetGeometry {
         return scroller
     }
 
-    /// 可視性検証の赤に添える事実(判定は変えない): 要素の中心が、属する最寄りのスクロール容器の枠の外 = 容器に切られて見えない。
+    /// 要素の中心が、属する最寄りのスクロール容器の枠の外 = 容器に切られて見えない。可視性検証の赤に添える事実と、
+    /// checkIsON / OFF が絵を分類器へ渡さない判定(`CheckStateImageEligibility`)に使う。
     /// 木だけで言える(容器と子孫の枠)。例: SUT Store のアカウント画面の `#btn_logout (16,717 370x43)` は容器 `(0,188 402x538)`
     /// (下端 726)の子孫で、文字は 728〜752 = 描かれない。送れば出るので「scrollTo で送る」と言える
     public static func centreOutsideScrollContainer(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {

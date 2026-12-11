@@ -221,8 +221,10 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### State assertion (enabledIsTrue, enabledIsFalse, checkIsON, checkIsOFF)
 - [Checked state comes from accessibility](../commands/state_assertion.md#notes) — iOS implementations report it differently and fleetest reads all of them (selected trait, switch value, React Native checkbox).
-- [Some elements never report a checked state](../commands/state_assertion.md#notes) — `checkIsON` fails with "reports no check state"; verify a reflecting text with `textIs` or have the app expose it. `checkIsOFF` passes on such an element (warning at the end of the run).
+- [Some elements never report a checked state](../commands/state_assertion.md#notes) — `checkIsON` fails with "reports no check state" (judged from its image if CheckStateClassifier samples exist); verify a reflecting text with `textIs` or have the app expose it. `checkIsOFF` passes on such an element (warning at the end of the run).
 - [Implementations that report only "on"](../commands/state_assertion.md#notes) — `checkIsOFF` on an element never seen on passes without knowing the state, with only a warning at the end of the run.
+- [A text not reported as tappable is judged from its image only with prefer: .classifier](../commands/state_assertion.md#notes) — the run profile's default alone does not send it to the classifier. Write `prefer: .classifier` for a custom checkbox drawn with a symbol.
+- [An element outside its scroll area or off the screen is not judged from its image](../commands/state_assertion.md#notes) — with CheckStateClassifier samples, on an element that reports no state both `checkIsON` and `checkIsOFF` fail. Bring it into view first.
 - [Indeterminate state fails both](../commands/state_assertion.md#notes) — a partially checked element fails `checkIsON` and `checkIsOFF`.
 - [`enabledIsTrue` / `enabledIsFalse` judge the state at select time](../commands/state_assertion.md#notes) — an element drawing no text (a loading skeleton row) returns an empty element, yet the state at select time is used.
 

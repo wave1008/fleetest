@@ -102,6 +102,29 @@ extension StepExecutor {
             + checkStateSourceHint(classification, classifierError: classifierError)
     }
 
+    /// 状態が分からないまま赤になり、分類器へ絵を渡さなかったときの文言(判定は `CheckStateImageEligibility`)。
+    /// 既定の「見本を置けば画像で判定できる」は言わない(見本はあって、渡さなかった)
+    static func checkStateFailureWithoutImage(_ refusal: CheckStateImageEligibility.Refusal, locator: String, isAndroid: Bool) -> String {
+        let missing = isAndroid ? "no checked or selected state" : "no selected trait and no on/off value"
+        return "the element reports no check state: \(locator) (\(missing))" + checkStateImageRefusalFact(refusal)
+    }
+
+    static func checkStateImageRefusalFact(_ refusal: CheckStateImageEligibility.Refusal) -> String {
+        switch refusal {
+        case .plainText:
+            return " — CheckStateClassifier was not used because the element is plain text, not a control"
+                + FailureTextLayout.remedyLine("Select the control itself; if this text is a custom-drawn checkbox,"
+                                               + " pass prefer: .classifier to judge it from its image")
+        case .offscreen:
+            return " — CheckStateClassifier was not used because the element's centre is outside the screen, so it is not visible"
+                + FailureTextLayout.remedyLine("Scroll it into view before this step")
+        case .outsideScrollContainer(let scroller):
+            return " — CheckStateClassifier was not used because the element's centre is outside the scroll container it belongs to"
+                + " (\(TapTargetGeometry.describe(scroller))), so the container cuts it off and it is not visible"
+                + FailureTextLayout.remedyLine("Bring it into view with scrollTo (or tap(…, scroll:)) before checking it")
+        }
+    }
+
     static func checkStateMismatch(_ state: CheckState, locator: String, isAndroid: Bool) -> String {
         switch state {
         case .on: return "the element is on: \(locator)"

@@ -1595,6 +1595,8 @@ extension StepExecutor {
         let wantChecked = assert == "checked"
         var lastState: CheckState = .unknown
         var lastClassification: VisionClassifier.Classification?
+        /// 直近の読みで絵を分類器へ渡さなかった理由(`CheckStateImageEligibility`)
+        var lastImageRefusal: CheckStateImageEligibility.Refusal?
         // 学習の待ちは DeadlineExclusion で締め切りから引かれる。ステップの待ち予算はその後から数える
         let classifier = await loadedVisionClassifier(CheckStateClassifier.name)
         // 優先はステップ指定(DSL の `prefer:`)> 実行プロファイル
@@ -1638,7 +1640,13 @@ extension StepExecutor {
                 let accessibilityState = checkState(of: element, step: step)
                 var state = accessibilityState
                 lastClassification = nil
-                if let classifier, prefersClassifier || state == .unknown {
+                lastImageRefusal = nil
+                if classifier != nil, prefersClassifier || state == .unknown {
+                    lastImageRefusal = CheckStateImageEligibility.refusal(
+                        for: element, in: snapshot.elements, screen: snapshot.screen,
+                        explicitClassifier: step.preferCheckStateClassifier == true)
+                }
+                if let classifier, prefersClassifier || state == .unknown, lastImageRefusal == nil {
                     if let result = await classifyCheckState(element, screen: snapshot.screen,
                                                                 keyboardShown: KeyboardWait.isShown(snapshot),
                                                                 with: classifier, phase: &phase) {
@@ -1665,7 +1673,9 @@ extension StepExecutor {
                 lastState = state
                 if state != .unknown { observedCheckedThisStep = true }
                 // 状態を報告しない要素への checkIsOFF は通す(Shirates と同じ。run 終了時の警告が拾う)
-                let satisfied = wantChecked ? state == .on : (state == .off || state == .unknown)
+                // 絵に写っていない要素の「報告なし」は OFF と言えない(分類器が見ていれば答えが出ていた)
+                let unseen = state == .unknown && lastImageRefusal?.isHidden == true
+                let satisfied = wantChecked ? state == .on : (state == .off || (state == .unknown && !unseen))
                 if satisfied {
                     resolvedElementThisStep = element
                     if let fallback { return .passedViaFallback(fallback) }
@@ -1688,10 +1698,13 @@ extension StepExecutor {
         }
         let classifierError = visionClassifierErrors[CheckStateClassifier.name] ?? classifierFailureThisStep
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
+        let refusalWhileUnknown = lastState == .unknown ? lastImageRefusal : nil
         return found
-            ? .failed(Self.checkStateFailure(lastState, locator: step.locatorSummary,
-                                             classification: lastClassification, classifierError: classifierError,
-                                             isAndroid: isAndroid)
+            ? .failed((refusalWhileUnknown.map {
+                          Self.checkStateFailureWithoutImage($0, locator: step.locatorSummary, isAndroid: isAndroid)
+                      } ?? Self.checkStateFailure(lastState, locator: step.locatorSummary,
+                                                 classification: lastClassification, classifierError: classifierError,
+                                                 isAndroid: isAndroid))
                       + tapDiagnosisHint(lastSnapshot?.elements))
             : failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",

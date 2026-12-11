@@ -33,7 +33,7 @@
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 7 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702・OI-789 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 17 | OI-582・OI-600・OI-626・OI-643・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 20 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
-|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 10 | OI-660・OI-669・OI-681・OI-691・OI-693・OI-723・OI-738・OI-764・OI-766・OI-788 |
+|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 9 | OI-660・OI-669・OI-681・OI-691・OI-723・OI-738・OI-764・OI-766・OI-788 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 9 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-633・OI-648・OI-730・OI-750 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし |  | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 28 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-764 |
@@ -910,23 +910,6 @@
 - 原因の観測: 一部 — 探索が 22pt の容器を払って 12pt の切れ端で found にしたことは trace で観測。06dc726c1 の「閉じて数え直す」救済は「本数を使い切る間際」だけなので、found で終わるこの形には届かない筋は推測
 - 直し方: 原因を測る — 容器の高さが対象の高さに満たないとき found で止めずキーボードを閉じる段へ入れる条件を、固定コーパスと E2E の全 SUT で前後を突き合わせる
 - 関係: 06dc726c1 の同じ型の別の形。12/08 iultra F4 の再発
-
-### OI-693 `checkIsON()` / `checkIsOFF()` が、状態を持たない要素・覆われた要素でも画像分類の答えだけで判定する(状態を持たないテキストへの checkIsON が ✅・タブバーの裏のラジオが「[ON] 1.00」で ✅・逆向きの checkIsOFF が赤)。known_caveats は「状態を一切報告しない要素は checkIsON が失敗」と書く(逆)
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定・反例と見分ける
-- 運用: 要注意 — 誤った緑(checkIsON)。`textIs` や echo で別に確かめれば拾える。「CheckStateClassifier の見本を置いたプロジェクト」でだけ出る(見本が無ければ分類器は無い)
-- 優先度: 中 — 誤った緑(既定の経路・注記は `check-state-classified` だけで警告なし)
-- 費用: 重 — 見込み・不確か: 状態を持たない型を分類器に渡さない条件は、「SwiftUI の Button 自作チェックボックスなど a11y が状態を申告しない部品を分類器で判定する」設計(known_caveats 218 行・分類器の存在理由)と衝突する。反例を既存の SUT で先に見分ける(MN-108)。覆われた枠を分類器へ渡さない側は textIs / valueIs の可視性の照合を通す形で軽い見込み
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r2 alocal F1・ilocal2 F1
-- 観測(alocal F1・状態を持たない要素): 手元 emulator-5554(Pixel 10 Pro(Android 17)-01)・E2E-Android の「コントロール」タブ・縦。プロジェクトに `vision/classifiers/CheckStateClassifier/[ON]`・`[OFF]` の見本(switch / checkbox / radio)がある(E2E-CMP・Flutter・RN にもある)。状態を持たない要素(a11y の木で checked / checkable の無い staticText・button)への checkIsON 8 回中 4 回 ✅: run 68643bb5 Alocal9b_戻り.S0050 の `select("#txt_sw_notify").textIs("notify=off")` ✅ の直後の `checkIsON()` ✅(結果 JSON の注記 `check-state-classified` だけ・警告なし)・run d795e79e Alocal9b_分類: `#txt_sw_notify` ✅ / `#txt_cb_agree`(agree=false)✅ / `#txt_radio`(plan=A)✅ / `#txt_screen_title` ❌(OFF 1.00)/ `#txt_late_result` ❌(OFF 0.51)/ `#btn_toggle_target` ❌(OFF 1.00)/ `checkIsON(prefer: .accessibility)` の `#txt_sw_notify` ✅。逆向き: run 8e649120 Alocal9b_幅.S0040 の `select("#txt_sw_notify").checkIsOFF()`(テキストは notify=off)が `the element is on: … (judged by CheckStateClassifier … label "[ON]", confidence 0.82)` で赤。同じ画面の本物のスイッチ `#sw_notify value="0"` への checkIsON は正しく赤
-- 追加: E2E-CMP(Android)でも同じ 7 本で、`#txt_sw_notify`・`#txt_cb_agree`・`#txt_radio`・`prefer: .accessibility` の `#txt_sw_notify` が ✅(4/6)= 2 SUT 計 14 回中 8 回が誤った成功。E2E-RN(Android)の同じ 7 本は状態を持たない要素の checkIsON が 6 本とも OFF 1.00 で赤(0/6)= どの絵で ON に寄るかは SUT の描き方で割れる。run の終わりの警告・run.json のどこにも「状態を報告しない要素を分類器で判定した」は出ない
-- 観測(ilocal2 F1・覆われた要素): 手元 iPhone 18 Pro(iOS 27.2)-04・E2E-iOS のコントロールタブ・横向き(874x402)。ラジオ `#radio_c`(OFF・plan=A)は枠 `(147,316 44x44)` がほぼ全部下部のタブ「ホーム」(`#tab_home (62,320 250x62)` の青いボタン)の裏。DSL: run-20261209-053403-2ed7f1b5 の `Ilocal29b_Neg.S0040`: `launchApp()` → `rotateTo(.landscape)` → `tap("#tab_controls")` → `tap("#btn_controls_reset", scroll: .down)` → `scrollToTop()` → `select("#radio_c")` ✅(注記なし)→ `checkIsOFF()` ❌ `the element is on: id=radio_c (judged by CheckStateClassifier from the element image: label "[ON]", confidence 1.00 …)`。失敗時の絵にプランC の行は描かれていない(タブバーで隠れている)・echo は plan=A。`select("#radio_c").checkIsON()` は 3/3 ✅(run-20261209-053819-faee79d9・-053846-8613a155・-053924-824b8e34 の Ilocal29b_Neg2 系)で、同じシナリオの `textIs("plan=A")` も ✅ = ラジオは A のまま
-- 対照(ilocal2): 同じ run の画面外 `#slider_volume` への valueIs は「offscreen … not visible」で正しく止まり、容器の下端で切れる `#txt_radio` の textIs も「container cuts it off」で止まる。checkIsON / OFF だけが、覆われた枠を見えるものとして分類器へ渡している
-- 期待: ①a11y の木で状態を一切持たない型は分類器の答えだけで ✅ にしない(少なくとも「状態を持たない要素を画像だけで判定した」を注記・警告で言う)。known_caveats / user-docs の state_assertion と挙動を揃える ②タブバー等に覆われて見えない・容器の外と言って止める(textIs・valueIs と同じ)
-- 原因の観測: ①観測済み(コード)— `Sources/FTCore/StepExecutor+Assert.swift:1601` `if let classifier, prefersClassifier || state == .unknown { … state = result.state … }`: a11y が `.unknown` のときは prefer に関わらず分類器の答えがそのまま判定になる。分類器は見本のラベルのどれかを必ず答える(user-docs の state_assertion にも明記)ので、文字だけの切り出しにも ON を返しうる。どの画像が ON に寄るか(文字の形・幅)は材料不足。②一部 — 分類器へ渡った絵が覆いを含む枠であることは失敗文・要素一覧の枠の重なり・失敗時の絵で観測。checkIsON / OFF が可視性の照合を通らない経路かどうかはコード未読
-- 直し方: 原因を測る — ①反例(a11y が状態を申告しない実アプリの自作チェックボックス)と状態を持たない文字を、同じ材料(型・申告・枠の形)で見分けられるかを既存の SUT で確かめる。見分けられなければ判定にせず、注記・警告(run 終了時)で言う。known_caveats の記述(218 行)を実際の挙動に直す ②可視性の照合(textIs / valueIs と同じ段)を checkIsON / OFF の前に通す
 
 ### OI-738 横の棚と縦の一覧がある画面で縦の一覧の行を横に探した赤(`tap("#row_30", scroll: .right)`)に、縦に探す案内の直し(24782ee39)の「縦の一覧の行なら scroll: .down で探せ」の案内が出ない(Android の CMP・Flutter・RN の縦向き/iOS の SwiftUI・RN の横向き)
 - 状態: 再現済み

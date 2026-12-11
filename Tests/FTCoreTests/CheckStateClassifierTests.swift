@@ -308,9 +308,11 @@ final class CheckStateClassifierTests: XCTestCase {
         func uninstall(bundleID: String) async throws {}
         func isAppForeground(bundleID: String) async throws -> Bool { false }
         func launch(bundleID: String) async throws {}
+        /// 対象より前に並ぶ要素(祖先の容器など)
+        var preceding: [ElementInfo] = []
         func snapshot() async throws -> SnapshotResponse {
             SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 64, height: 64),
-                             elements: [element], truncatedCount: 0)
+                             elements: preceding + [element], truncatedCount: 0)
         }
         func tap(ref: Int) async throws {}
         func tap(x: Double, y: Double) async throws {}
@@ -324,8 +326,9 @@ final class CheckStateClassifierTests: XCTestCase {
     }
 
     private func run(_ assert: String, a11y element: ElementInfo, imageOn: Bool, projectRoot: URL?,
-                     prefer: Bool, stepPrefer: Bool? = nil) async -> StepOutcome {
+                     prefer: Bool, stepPrefer: Bool? = nil, preceding: [ElementInfo] = []) async -> StepOutcome {
         let driver = ImageDriver(element: element, screenPNG: Self.checkboxPNG(on: imageOn, shift: 2))
+        driver.preceding = preceding
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
         executor.visionClassifierProjectRoot = projectRoot
         executor.preferCheckStateClassifier = prefer
@@ -353,6 +356,55 @@ final class CheckStateClassifierTests: XCTestCase {
                                prefer: true, stepPrefer: false)
         XCTAssertTrue(passed(silent), "\(silent.status)")
         XCTAssertTrue(silent.notes.contains(.checkStateClassified))
+    }
+
+    /// 押せない素の文字は、ステップが `prefer: .classifier` と明示しない限り絵を分類器へ渡さない(プロファイルの既定 true でも)。
+    /// 分類器は見本のどれかを必ず答えるので、文字の切り出しにも ON を返しうる
+    func testPlainTextIsNotJudgedFromItsImageUnlessTheStepAsks() async throws {
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let text = element(type: "staticText")
+        let on = await run("checked", a11y: text, imageOn: true, projectRoot: root, prefer: true)
+        XCTAssertFalse(passed(on), "文字に ON の絵でも緑にしない")
+        XCTAssertFalse(on.notes.contains(.checkStateClassified))
+        if case .failed(let reason) = on.status {
+            XCTAssertTrue(reason.contains("not used because the element is plain text"), reason)
+            XCTAssertFalse(reason.contains("put sample images"), "見本はあるので置けとは言わない: \(reason)")
+        }
+        // 状態を報告しない要素の checkIsOFF は従来どおり通る(run 終了時の警告が拾う)
+        let off = await run("notChecked", a11y: text, imageOn: true, projectRoot: root, prefer: true)
+        XCTAssertTrue(passed(off), "\(off.status)")
+        // 明示の `prefer: .classifier` は文字でも分類器へ渡す(記号で描いた自作のチェックボックスの逃げ道)
+        let explicit = await run("checked", a11y: text, imageOn: true, projectRoot: root, prefer: false, stepPrefer: true)
+        XCTAssertTrue(passed(explicit), "\(explicit.status)")
+        XCTAssertTrue(explicit.notes.contains(.checkStateClassified))
+        // 押せると申告された文字(Android の setOnClickListener 付き TextView)は部品として渡す
+        var clickable = text
+        clickable.clickable = true
+        let tappable = await run("checked", a11y: clickable, imageOn: true, projectRoot: root, prefer: true)
+        XCTAssertTrue(passed(tappable), "\(tappable.status)")
+    }
+
+    /// 中心が属するスクロール容器の外にある要素(タブバーの裏)は絵に写らないので分類器へ渡さず、
+    /// 状態が分からなければ checkIsON も checkIsOFF も赤(見ていない OFF を緑にしない)
+    func testAnElementOutsideItsScrollContainerIsNotJudgedFromItsImage() async throws {
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // ブリッジは全要素に keptDepth を送る(容器の子孫かは keptDepth で決まる = 本番の経路)
+        let scroller = ElementInfo(ref: 0, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 0, width: 64, height: 20), depth: 0,
+                                   scrollable: true, keptDepth: 0)
+        var hidden = element(type: "button")
+        hidden.keptDepth = 1
+        for assert in ["checked", "notChecked"] {
+            let outcome = await run(assert, a11y: hidden, imageOn: assert == "checked", projectRoot: root,
+                                    prefer: true, preceding: [scroller])
+            XCTAssertFalse(passed(outcome), "\(assert): \(outcome.status)")
+            XCTAssertFalse(outcome.notes.contains(.checkStateClassified), assert)
+            if case .failed(let reason) = outcome.status {
+                XCTAssertTrue(reason.contains("outside the scroll container"), reason)
+            }
+        }
     }
 
     private func element(type: String, value: String? = nil) -> ElementInfo {

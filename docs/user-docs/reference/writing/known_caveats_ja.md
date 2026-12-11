@@ -221,8 +221,10 @@
 
 ### 状態の検証(enabledIsTrue, enabledIsFalse, checkIsON, checkIsOFF)
 - [チェック状態はアクセシビリティから読む](../commands/state_assertion_ja.md#注意点) — iOS は実装ごとに出し方が違い、fleetest が吸収します。
-- [状態を一切報告しない要素がある](../commands/state_assertion_ja.md#注意点) — SwiftUI の `Button` 自作チェックボックスなどで `checkIsON` は失敗します。`textIs` で確認するか、アプリ側で状態を公開します。`checkIsOFF` は状態を報告しない要素でも通ります(run 終了時に警告)。
+- [状態を一切報告しない要素がある](../commands/state_assertion_ja.md#注意点) — SwiftUI の `Button` 自作チェックボックスなどで `checkIsON` は失敗します(CheckStateClassifier の学習用画像があれば画像で判定)。`textIs` で確認するか、アプリ側で状態を公開します。`checkIsOFF` は状態を報告しない要素でも通ります(run 終了時に警告)。
 - [オンのときだけ報告する実装では、オンを見ていない要素の checkIsOFF が通る](../commands/state_assertion_ja.md#注意点) — 状態が分からないまま通り、run 終了時に警告が出ます。先に `checkIsON` で確認します。
+- [押せると申告されない文字は prefer: .classifier を書いたときだけ画像で判定する](../commands/state_assertion_ja.md#注意点) — 実行プロファイルの既定だけでは画像に回しません。記号で描いた自作のチェックボックスは `prefer: .classifier` を書きます。
+- [スクロール領域の外・画面の外の要素は画像で判定しない](../commands/state_assertion_ja.md#注意点) — 学習用画像を置いたプロジェクトでは、状態を報告しない要素に対して `checkIsON` も `checkIsOFF` も失敗します。先に見える位置へ出します。
 - [「一部だけ選択」の要素は checkIsON でも checkIsOFF でも失敗する](../commands/state_assertion_ja.md#注意点) — indeterminate は別の状態として扱われます。
 - [select の後の enabledIsTrue / enabledIsFalse は選んだ時点の状態で判定する](../commands/state_assertion_ja.md#注意点) — 文字を描かない要素(骨組みの行など)も、選んだ時点の状態で判定します。
 

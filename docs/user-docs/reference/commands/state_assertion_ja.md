@@ -32,7 +32,8 @@ select("#toggle_notifications").checkIsON()
 - チェック状態はアクセシビリティから読みます。iOS は実装ごとに出し方が違い、fleetest はその違いを
   吸収します(selected trait・スイッチの値 `"1"`/`"0"`・React Native の `"checkbox, checked"` 等)。
 - **状態を一切報告しない要素もあります**(例: SwiftUI の `Button` で自作したチェックボックス)。
-  その要素に `checkIsON` を書くと「状態を報告していない」という理由で失敗します。
+  その要素に `checkIsON` を書くと「状態を報告していない」という理由で失敗します
+  (CheckStateClassifier の学習用画像を置いていれば画像で判定します。下の節を参照してください)。
   画面に状態を表す文字があれば `textIs` で確認するか、アプリ側で状態を公開してください
   (SwiftUI なら `.accessibilityRepresentation { Toggle(...) }`)。
   一方 `checkIsOFF` は、状態を報告しない要素でも通ります(run 終了時に警告が出ます)。オフであることを確認したいなら、状態を表す文字を `textIs` で見るか、CheckStateClassifier の学習用画像を置いてください。
@@ -43,6 +44,12 @@ select("#toggle_notifications").checkIsON()
 - `select` の後の `enabledIsTrue` / `enabledIsFalse` は、**選んだ時点の状態**で判定します(満たしていなければ
   取り直して待ちます)。文字を描かない要素(読み込み中の骨組みの行など)は、`select` が「見えない」と判定して
   空の要素を返しますが、その場合も選んだ時点の状態で判定します(文字の値は読ませません)。
+- **押せると申告されない文字の要素**(状態を表す文字など。iOS は押せるかを申告しないので、文字の要素はすべて)は、`prefer: .classifier` を書いたときだけ画像で判定します。
+  実行プロファイルの `preferCheckStateClassifier` だけでは画像に回しません(分類器は文字の切り出しにもラベルのどれかを答えるため)。
+  記号の文字で描いた自作のチェックボックスは `checkIsON(prefer: .classifier)` と書いてください。
+- **要素の中心が画面の外か、その要素が入っているスクロール領域の外**(下のタブバーの裏など)にあるときは、画像では判定しません。
+  スクリーンショットに要素が写っていないためです。CheckStateClassifier の学習用画像を置いたプロジェクトでは、アクセシビリティが状態を報告しない要素に対して `checkIsON` も `checkIsOFF` も
+  「見えていない」という理由で失敗します。先に `scrollTo` などで見える位置へ出してください。
 
 ## 画像でチェック状態を判定する(CheckStateClassifier)
 

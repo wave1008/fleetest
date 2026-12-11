@@ -33,7 +33,8 @@ select("#toggle_notifications").checkIsON()
   fleetest reads all of them (the selected trait, a switch value of `"1"`/`"0"`, React Native's
   `"checkbox, checked"` and so on).
 - **Some elements never report a checked state** (for example a checkbox built from a SwiftUI `Button`).
-  `checkIsON` on such an element fails with "reports no check state". Verify a text that reflects the
+  `checkIsON` on such an element fails with "reports no check state" (unless you add CheckStateClassifier
+  samples; see the section below, which judges it from its image). Verify a text that reflects the
   state with `textIs`, or have the app expose it (in SwiftUI, `.accessibilityRepresentation { Toggle(...) }`).
   `checkIsOFF`, on the other hand, passes on an element that reports no state (a warning appears at the end of the run). To really verify it is off, check a text that reflects the state with `textIs`, or add CheckStateClassifier samples.
 - **Implementations that report only "on"** (Compose checkboxes on iOS, for example): once the same
@@ -44,6 +45,14 @@ select("#toggle_notifications").checkIsON()
   match, they read the screen again and wait). An element that draws no text (such as a loading skeleton row) makes
   `select` return an empty element because it is not visible; the state at the moment of the select is still used
   (its text value is not exposed).
+- **A text element not reported as tappable** (a text that reflects the state, for example; on iOS every text element, because iOS does not report whether it is tappable) is judged from its image only
+  when you write `prefer: .classifier`. The run profile's `preferCheckStateClassifier` alone does not send it to the
+  classifier, because the classifier answers one of its labels even for a cut-out of text.
+  For a custom checkbox drawn with a symbol character, write `checkIsON(prefer: .classifier)`.
+- **When the element's centre is off the screen or outside the scroll area that holds it** (behind a tab bar at the
+  bottom, for example), it is not judged from its image, because the element is not in the picture. In a project with CheckStateClassifier samples, on an element whose
+  accessibility reports no state, both `checkIsON` and `checkIsOFF` then fail because it is not visible. Bring it into
+  view with `scrollTo` or similar first.
 
 ## Judging the checked state from images (CheckStateClassifier)
 
