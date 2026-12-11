@@ -140,26 +140,61 @@ test("open-issues の項目は優先度の次に費用の行を持つ", () => {
   assert.deepEqual(missing, [], "docs/open-issues.md の項目に `- 費用: 軽|重 — 見込みの根拠` の行が無い(優先度の行の次に置く。DR-268)");
 });
 
+/**
+ * 属性の表の行を [属性, 副属性, 件数, 項目] で返す。列は 属性 | 副属性 | 意味 | 件数 | 項目。
+ * 副属性の行は副属性の値を数え、節は属性の列で見る(要測定・据え置きは副属性の行だけ)。項目の欄は空でもよい(その属性を持つ項目が無い行)。
+ * 属性のセルが空の行は直前の行の属性を引き継ぐ(同じ属性の2行目から空にして見た目をつなぐ)。
+ */
+function attributeRows(text) {
+  let last = null;
+  return [...text.matchAll(/^\| ([^|]*?) *\| ([^|]*?) *\| [^|]+ \| (\d+) \| ([^|]*?) *\|$/gm)].map((m) => {
+    last = m[1] || last;
+    return [last, m[2], m[3], m[4]];
+  });
+}
+
 test("open-issues の項目は表にある属性を持ち、一覧の件数と項目・置かれた節が属性と一致する", () => {
   const text = openIssuesText();
-  // 項目の欄は空でもよい(その属性を持つ項目が無い行)
-  const rows = [...text.matchAll(/^\| ([^|]+?) \| [^|]+ \| (\d+) \| ([^|]*?) *\|$/gm)];
-  const allowed = new Set(rows.map((row) => row[1]));
+  const rows = attributeRows(text).map(([attribute, sub, count, listed]) => [attribute, sub || attribute, count, listed]);
+  const allowed = new Set(rows.flatMap((row) => [row[0], row[1]]));
   assert.ok(allowed.size >= 5, `属性の表が読めない: ${[...allowed]}`);
   const issues = issueAttributes(text);
   const bad = issues.filter((i) => i.values.length === 0 || i.values.some((v) => !allowed.has(v))).map((i) => i.id);
   assert.deepEqual(bad, [], "docs/open-issues.md の項目の `- 属性: A・B` の行が無い、または冒頭の属性表に無い値がある(表へ行を足すか値を直す。docs/README.md「台帳の項目」)");
-  for (const [, attribute, count, listed] of rows) {
+  for (const [sectionAttribute, attribute, count, listed] of rows) {
     const ids = issues.filter((i) => i.values.includes(attribute)).map((i) => i.id)
       .sort((p, q) => Number(p.slice(3)) - Number(q.slice(3)));
     assert.equal(ids.length, Number(count), `docs/open-issues.md の属性表の「${attribute}」の件数 ${count} が、その属性を持つ項目の数と違う(表の件数と項目欄を直す)`);
     assert.deepEqual(listed.trim() === "" ? [] : listed.trim().split("・"), ids,
       `docs/open-issues.md の属性表の「${attribute}」の項目欄が、その属性を持つ項目(番号順)と違う(項目を足す・消す・属性を変えたら表の欄も直す)`);
-    const section = text.split(new RegExp(`^## ${attribute}$`, "m"))[1]?.split(/^## /m)[0] ?? "";
-    const placed = issueAttributes(section).filter((i) => i.values[0] !== attribute).map((i) => i.id);
-    assert.deepEqual(placed, [], `docs/open-issues.md の「## ${attribute}」の節に、先頭の属性が違う項目がある(項目を先頭の属性の節へ移す)`);
+    const section = text.split(new RegExp(`^## ${sectionAttribute}$`, "m"))[1]?.split(/^## /m)[0] ?? "";
+    const placed = issueAttributes(section).filter((i) => i.values[0] !== sectionAttribute).map((i) => i.id);
+    assert.deepEqual(placed, [], `docs/open-issues.md の「## ${sectionAttribute}」の節に、先頭の属性が違う項目がある(項目を先頭の属性の節へ移す)`);
   }
 });
+
+// 要測定・据え置きは属性の表の副属性の列で分ける。項目は2番目の属性に副属性を1つだけ付け、節の中の同じ名前の小見出しの下に置く
+for (const [attribute, headingPrefix] of [["要測定", "次の一手"], ["据え置き", "据え置きの理由"]]) {
+  test(`${attribute}の項目は副属性を1つ持ち、同じ名前の小見出し(### ${headingPrefix}: …)の下に置かれる`, () => {
+    const text = openIssuesText();
+    const subs = attributeRows(text).filter(([a, sub]) => a === attribute && sub).map(([, sub]) => sub);
+    assert.ok(subs.length >= 2, `属性の表から${attribute}の副属性の行が読めない: ${subs}`);
+    const section = text.split(new RegExp(`^## ${attribute}$`, "m"))[1]?.split(/^## /m)[0] ?? "";
+    const bad = [];
+    for (const [i, part] of section.split(new RegExp(`^### ${headingPrefix}: `, "m")).entries()) {
+      const heading = i === 0 ? null : part.split("\n")[0];
+      for (const issue of issueAttributes(part)) {
+        const own = issue.values.filter((v) => subs.includes(v));
+        if (own.length !== 1 || issue.values[1] !== own[0] || own[0] !== heading) bad.push(`${issue.id}(小見出し ${heading}・属性 ${issue.values.join("・")})`);
+      }
+    }
+    for (const issue of issueAttributes(text)) {
+      if (issue.values.some((v) => subs.includes(v)) && issue.values[0] !== attribute) bad.push(`${issue.id}(先頭が${attribute}でない・属性 ${issue.values.join("・")})`);
+    }
+    assert.ok(issueAttributes(section).length > 0, `docs/open-issues*.md の「## ${attribute}」の項目が読めない`);
+    assert.deepEqual(bad, [], `docs/open-issues*.md の${attribute}の項目は、2番目の属性に副属性を1つ付け、\`### ${headingPrefix}: <同じ名前>\` の小見出しの下に置く(docs/README.md「台帳の項目」)`);
+  });
+}
 
 test("各文書の冒頭に規約の表があり、種別が索引と一致する", () => {
   const indexKinds = new Map([...INDEX.split(/^## 書き方$/m)[0]
