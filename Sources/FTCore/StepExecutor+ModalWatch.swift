@@ -195,7 +195,7 @@ extension StepExecutor {
               let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID) else { return nil }
         queried = true
         // 枠の外の触れも受けるアプリ自身のダイアログの行だけ(`scroll:` 無しの断り `ownDialogHint` が名指す窓)
-        let own = Self.windowLinesLandedOn(lines, point: nil).filter { $0.hasSuffix(Self.ownDialogWindowMarker) }
+        let own = Self.ownDialogWindows(lines)
         let gate = ScrollStartCover.ownDialogSearchGate(in: snapshot, ownWindows: own, at: start, vertical: vertical)
         let window = StepTraceFormat.frame(snapshot.activeWindowFrame)
         let startText = "\(StepTraceFormat.number(start.x)),\(StepTraceFormat.number(start.y))"

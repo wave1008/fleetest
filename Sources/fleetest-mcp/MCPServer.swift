@@ -179,6 +179,12 @@ final class MCPServer {
         AndroidAppProcessEvidenceQuery.query(package: package, serial: serial)?.running
     }
 
+    /// Android の前面の窓の申告(package, alsoAccepted, serial)。一致なしの断りがアプリ自身のダイアログを名指す材料
+    /// (`ownDialogMissMessage`)。同期の adb を撃つので呼び手は協調プールの外で呼ぶ・テストは差し替える
+    var androidForegroundWindowLines: @Sendable (_ package: String, _ alsoAccepted: String?, _ serial: String) -> [String] = {
+        AndroidForegroundWindows.query(package: $0, alsoAccepted: $1, serial: $2)
+    }
+
     /// ft_terminate が宛先を「シミュレータ」と決める口と、シミュレータでアプリを止める口(テストで差し替える。
     /// ランナーの 409 の後に simctl で止める経路は実物では起こしにくく、ここを差し替えないと単体で通せない)。
     /// どちらも同期の simctl を撃つので、呼び手は協調スレッドプールの外で呼ぶ(mcp.md)

@@ -91,12 +91,20 @@ extension StepExecutor {
 
     /// **対象アプリ自身のダイアログが手前にあるとき、見つからない失敗で待ちを勧めず、そのダイアログを名指す**(ダイアログの窓は
     /// 木に載らず、裏の要素が解決できない = 待っても出ない。8/8: `waitSeconds:` を勧めていた)。申告が無い・引けないときは nil(従来の文)。
-    /// 「裏にある」とは言い切らない(木は窓を跨いで読まれるので、対象がダイアログの中にある場合もある)
+    /// 「裏にある」とは言い切らない(木は窓を跨いで読まれるので、対象がダイアログの中にある場合もある)。
+    /// NOT_TOUCH_MODAL の小さな窓は外さない(`ownDialogWindows` と境界が違う。OI-780)
     static func ownDialogHint(windows: [String]) -> String? {
         let own = windows.filter { $0.hasSuffix(ownDialogWindowMarker) }
         guard !own.isEmpty else { return nil }
         return " — the app's own dialog window is in front of the screen (\(own.joined(separator: ", ")))"
             + FailureTextLayout.remedyLine("If the target is behind it, close the dialog first — waiting will not bring back what is behind it")
+    }
+
+    /// 前面の窓の申告(`AndroidForegroundWindows.query` の行)のうち、**点を持たない問いで名指してよい**対象アプリ自身のダイアログの窓
+    /// (枠の外の触れも受ける窓だけ。NOT_TOUCH_MODAL のカーソルのつまみ・PopupWindow は外す = `windowLinesLandedOn(point: nil)`)。
+    /// 探索の関所(`ownDialogSearchGate` の入口)と MCP の一致なしの断り(`MCPServer.ownDialogMissMessage`)が共有する(文言は呼び手ごと)
+    public static func ownDialogWindows(_ windows: [String]) -> [String] {
+        windowLinesLandedOn(windows, point: nil).filter { $0.hasSuffix(ownDialogWindowMarker) }
     }
 
     /// **iOS でアプリ自身のアラートが木に描かれているとき、見つからない失敗で待ちを勧めず、そのアラートを名指す**

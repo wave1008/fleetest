@@ -162,7 +162,7 @@ final class OwnDialogSearchGateTests: XCTestCase {
 
     /// 探索の入口の関所(`StepExecutor.ownDialogSearchGate`)が判定へ渡す前に窓の行を絞るのと同じ絞り方
     private func own(_ lines: [String]) -> [String] {
-        StepExecutor.windowLinesLandedOn(lines, point: nil).filter { $0.hasSuffix(StepExecutor.ownDialogWindowMarker) }
+        StepExecutor.ownDialogWindows(lines)
     }
 
     private func line(notTouchModal: Bool = false) -> String {

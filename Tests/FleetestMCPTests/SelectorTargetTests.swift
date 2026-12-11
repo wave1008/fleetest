@@ -248,6 +248,142 @@ final class SelectorTargetTests: XCTestCase {
         XCTAssertEqual(MCPServer.selectorMissMessage("no element matches X", alertClause: ""), "no element matches X")
     }
 
+    // 関所のテスト(OwnDialogSearchGateTests)と同じ寸法: 全画面 1280x2856 の上の AlertDialog の窓
+    private let dialogScreen = FTRect(x: 0, y: 0, width: 1280, height: 2856)
+    private let dialogWindow = FTRect(x: 32, y: 1226, width: 1216, height: 487)
+    private var dialogLine: String {
+        "com.example.app/Dialog " + StepExecutor.ownDialogFrameText(dialogWindow, notTouchModal: false) + StepExecutor.ownDialogWindowMarker
+    }
+
+    private func dialogTree(_ elements: [ElementInfo]) -> SnapshotResponse {
+        SnapshotResponse(sessionBundleID: nil, screen: dialogScreen, elements: elements, truncatedCount: 0, activeWindowFrame: dialogWindow)
+    }
+
+    private func list(_ ref: Int, _ frame: FTRect) -> ElementInfo {
+        var e = ElementInfo(ref: ref, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                            enabled: true, frame: frame, depth: ref)
+        e.scrollable = true
+        return e
+    }
+
+    private func dialogMiss(_ windows: [String], _ tree: SnapshotResponse) -> String? {
+        MCPServer.ownDialogMissMessage(windows: windows, snapshot: tree) { "no element matches #behind" + ($0 ? " ft_scroll_to it" : "") }
+    }
+
+    /// Android でアプリ自身のダイアログの窓が前面なら、一致なしの断りの先頭で名指し、待ちでは戻らないと言う。
+    /// 窓の中に一覧が無い = ft_scroll_to は関所が断るので勧めない
+    func testSelectorMissNamesOwnDialogWindowFirst() throws {
+        let text = try XCTUnwrap(dialogMiss(["StatusBar", dialogLine], dialogTree([])))
+        XCTAssertTrue(text.hasPrefix("refusing: the app's own dialog window is in front of the app (\(dialogLine))"), text)
+        XCTAssertTrue(text.contains("close the dialog first"), text)
+        XCTAssertTrue(text.hasSuffix("No element matches #behind"), "関所が断る形で ft_scroll_to を勧めない: \(text)")
+    }
+
+    /// 窓の中に送れる一覧がちょうど1つ(関所がその一覧へ固定して通す)なら ft_scroll_to を残す(目的の項目がダイアログの一覧の中の形)
+    func testSelectorMissKeepsScrollHintWhenTheDialogHasOneList() throws {
+        let tree = dialogTree([list(1, FTRect(x: 80, y: 1300, width: 1120, height: 300))])
+        let text = try XCTUnwrap(dialogMiss([dialogLine], tree))
+        XCTAssertTrue(text.hasSuffix("ft_scroll_to it"), text)
+    }
+
+    /// 自前のダイアログの窓が無ければ名指さない(従来の文へ落ちる)。NOT_TOUCH_MODAL の小さな窓(カーソルのつまみ・PopupWindow)も
+    /// 名指さない(点を持たない問い = 関所と同じ境界 `StepExecutor.ownDialogWindows`)
+    func testSelectorMissWithoutOwnDialogWindowIsNil() {
+        XCTAssertNil(dialogMiss(["StatusBar", "NavigationBar0"], dialogTree([])))
+        XCTAssertNil(dialogMiss([], dialogTree([])))
+        let handle = "com.example.app/PopupWindow:1 [frame 100,900 60x60 not-touch-modal] " + StepExecutor.ownDialogWindowMarker
+        XCTAssertNil(dialogMiss([handle], dialogTree([])))
+    }
+
+    private final class WindowQueries: @unchecked Sendable {  // テストの中で直列にしか触らない
+        var calls: [(String, String?, String)] = []
+    }
+
+    /// Android の偽ドライバで ft_tap の selector を外し、前面の窓の問い合わせを差し替える
+    private func makeAndroid(windows: [String], launched: String? = "com.example.app") -> (MCPServer, FakeDriver, WindowQueries) {
+        let (server, fake) = make([element(1, id: "present", label: "Present", y: 0)])
+        fake.answers = .android
+        let key = MCPServer.sessionKey([:])
+        server.bridges[key] = "android"
+        server.launchedBundleIDs[key] = launched
+        server.connectedAndroidSerials[key] = "emulator-5554"
+        let queries = WindowQueries()
+        server.androidForegroundWindowLines = { package, also, serial in
+            queries.calls.append((package, also, serial))
+            return windows
+        }
+        return (server, fake, queries)
+    }
+
+    private func refusal(_ server: MCPServer, _ args: [String: Any]) async -> String {
+        do { return texts(try await server.call(tool: "ft_tap", args: args)) } catch { return error.localizedDescription }
+    }
+
+    /// 配線: 一致なしで前面の窓を1回聞き、ダイアログを先頭で名指す。「一覧の外なら ft_scroll_to」は添えない(関所が断る手)
+    func testAndroidMissQueriesWindowsAndNamesTheDialogFirst() async {
+        let (server, fake, queries) = makeAndroid(windows: [dialogLine])
+        fake.snapshotResponse = dialogTree(fake.snapshotResponse.elements)  // 一覧の無いダイアログの窓 = 関所が断る形
+        fake.snapshotResponse.sessionBundleID = "com.example.owner"  // 起こしたアプリを先に聞く
+        let text = await refusal(server, ["selector": "#missing"])
+        XCTAssertTrue(text.contains("refusing: the app's own dialog window is in front of the app"), text)
+        XCTAssertTrue(text.contains("No element matches #missing"), text)
+        XCTAssertFalse(text.contains("ft_scroll_to"), text)
+        XCTAssertEqual(queries.calls.count, 1)
+        XCTAssertEqual(queries.calls.first?.0, "com.example.app")
+        XCTAssertEqual(queries.calls.first?.1, "com.example.app", "alsoAccepted = 起こしたアプリ(関所と同じ問い)")
+        XCTAssertEqual(queries.calls.first?.2, "emulator-5554")
+        XCTAssertFalse(fake.calls.contains { $0.hasPrefix("tap(") }, "\(fake.calls)")
+    }
+
+    /// 配線: 窓の中に一覧が1つ(関所が通す形)なら ft_scroll_to の案内を残す
+    func testAndroidMissKeepsScrollHintWhenTheDialogHasOneList() async {
+        let (server, fake, _) = makeAndroid(windows: [dialogLine])
+        fake.snapshotResponse = dialogTree(fake.snapshotResponse.elements + [list(9, FTRect(x: 80, y: 1300, width: 1120, height: 300))])
+        let text = await refusal(server, ["selector": "#missing"])
+        XCTAssertTrue(text.contains("dialog window is in front of the app"), text)
+        XCTAssertTrue(text.contains("ft_scroll_to"), text)
+    }
+
+    /// 起こした記憶が無ければ木の持ち主を聞く(関所と同じ問い)
+    func testAndroidMissFallsBackToTheTreeOwner() async {
+        let (server, fake, queries) = makeAndroid(windows: [], launched: nil)
+        fake.snapshotResponse.sessionBundleID = "com.example.owner"
+        let text = await refusal(server, ["selector": "#missing"])
+        XCTAssertEqual(queries.calls.first?.0, "com.example.owner")
+        XCTAssertFalse(text.contains("refusing:"), text)
+        XCTAssertTrue(text.contains("ft_scroll_to"), "ダイアログが無ければ従来の文: \(text)")
+    }
+
+    /// 木にアプリ内アラートがあればそちらを名指し、窓は聞かない(アラートの文が ref つきのボタンまで言う)
+    func testInAppAlertWinsOverTheDialogWindow() async {
+        let (server, fake, queries) = makeAndroid(windows: [dialogLine])
+        fake.snapshotResponse.elements = [
+            ElementInfo(ref: 10, type: "alert", identifier: nil, label: "Delete?", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 10, y: 300, width: 360, height: 200), depth: 1),
+            ElementInfo(ref: 11, type: "button", identifier: nil, label: "OK", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 20, y: 440, width: 100, height: 40), depth: 2),
+        ]
+        let text = await refusal(server, ["selector": "#missing"])
+        XCTAssertTrue(text.contains("Delete?"), text)
+        XCTAssertFalse(text.contains("dialog window"), text)
+        XCTAssertEqual(queries.calls.count, 0)
+    }
+
+    /// 聞かない経路: 一致した(成功)・iOS・文法の誤り
+    func testWindowsAreNotQueriedOnSuccessIOSOrSyntaxError() async {
+        let (server, _, queries) = makeAndroid(windows: [])
+        _ = await refusal(server, ["selector": "#present"])
+        _ = await refusal(server, ["selector": "#"])
+        XCTAssertEqual(queries.calls.count, 0, "成功・文法の誤りでは聞かない")
+        let (ios, _) = make([])
+        ios.connectedAndroidSerials[MCPServer.sessionKey([:])] = "emulator-5554"  // serial の guard で抜けないようにして isAndroid を確かめる
+        ios.launchedBundleIDs[MCPServer.sessionKey([:])] = "com.example.app"
+        let iosQueries = WindowQueries()
+        ios.androidForegroundWindowLines = { p, a, s in iosQueries.calls.append((p, a, s)); return [] }
+        _ = await refusal(ios, ["selector": "#missing"])
+        XCTAssertEqual(iosQueries.calls.count, 0, "iOS では聞かない")
+    }
+
     /// 遷移の直後で1回目の読みに無くても、シナリオの行と同じ回数だけ撮り直して探す(2回目に現れたら撃つ)
     func testSelectorIsSearchedAgainLikeAScenarioLine() async throws {
         let (server, fake) = make([])

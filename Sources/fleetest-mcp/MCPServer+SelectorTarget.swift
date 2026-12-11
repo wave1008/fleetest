@@ -19,11 +19,8 @@ extension MCPServer {
         var step = selectorStep(parsed)
         step.containerInference = inferring
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else {
-            throw MCPError("no element matches \(text) on the current screen — nothing was sent."
-                + notationHint(text, in: snapshot) + similarLabelsHint(text, in: snapshot)
-                + childlessScopeHint(parsed.primary, in: snapshot, isAndroid: isAndroid, framework: framework)
-                + hiddenOrOffscreenHint(in: snapshot, isAndroid: isAndroid)
-                + " Take an ft_snapshot to read the current labels/ids.")
+            throw MCPError(noMatchMessage(text, parsed: parsed, in: snapshot, isAndroid: isAndroid, framework: framework,
+                                          offscreenListHint: true))
         }
         // 序数 `[n]` と相対セレクタは「複数のうちの1つ」を自分で選んだ書き方なので数えない
         let used = resolved.usedFallback ?? parsed.primary
@@ -35,10 +32,21 @@ extension MCPServer {
             + " scoped/indexed form (ft_snapshot's \"write one of these instead\" notes list writable ones).\n")
     }
 
+    /// 一致なしの本文。`offscreenListHint`: 「一覧の外なら ft_scroll_to」を添えるか(前面のダイアログを名指す経路が、関所の断る形でだけ外す =
+    /// `ownDialogMissMessage(windows:snapshot:miss:)`)
+    static func noMatchMessage(_ text: String, parsed: FTSelector, in snapshot: SnapshotResponse, isAndroid: Bool,
+                               framework: AppUIFramework?, offscreenListHint: Bool) -> String {
+        "no element matches \(text) on the current screen — nothing was sent."
+            + notationHint(text, in: snapshot) + similarLabelsHint(text, in: snapshot)
+            + childlessScopeHint(parsed.primary, in: snapshot, isAndroid: isAndroid, framework: framework)
+            + hiddenOrOffscreenHint(in: snapshot, isAndroid: isAndroid, offscreenListHint: offscreenListHint)
+            + " Take an ft_snapshot to read the current labels/ids."
+    }
+
     /// 一致なしの断りに添える「木に無い理由の候補」。キーボードが出ていれば、窓が縮んで下の要素が木から消えている
     /// (Android と、iOS の Compose Multiplatform = 窓をキーボードの上へ詰める。iOS の他の作りは覆われても木に残るので「消えうる」と言う)。
     /// MCP の ft_tap / ft_type はキーボードを閉じない(シナリオの tap / type は閉じる)ので、閉じる手を先に言う。判定は共有の `KeyboardWait.isShown`
-    static func hiddenOrOffscreenHint(in snapshot: SnapshotResponse, isAndroid: Bool) -> String {
+    static func hiddenOrOffscreenHint(in snapshot: SnapshotResponse, isAndroid: Bool, offscreenListHint: Bool = true) -> String {
         if KeyboardWait.fullScreenKeyboardHidingTree(snapshot) != nil {
             return " A full-screen soft keyboard (such as the landscape extract view) is up and hides the app's whole window"
                 + " from the tree: close it with ft_hide_keyboard and look again."
@@ -51,7 +59,7 @@ extension MCPServer {
             return " The soft keyboard is up. If this app shrinks its window above it (Compose Multiplatform does), what sat"
                 + " below it drops out of the tree (a screen the keyboard pushes up can also lose rows off its top edge): close it with ft_hide_keyboard and look again (still missing = not on this screen)."
         }
-        return " If it is outside the visible part of a list, ft_scroll_to it first, then act on it."
+        return offscreenListHint ? " If it is outside the visible part of a list, ft_scroll_to it first, then act on it." : ""
     }
 
     /// 呼び手の `args` が selector を持つなら、解決して `ref` を足した引数で `run` を撃つ(`selector` は残す = 下書きが読む)。
@@ -74,13 +82,18 @@ extension MCPServer {
                                                         framework: knownUIFramework(args: args))
                 break
             } catch let miss as MCPError {
-                let parses = (try? Self.parseSelectorArgument(selector, argument: "selector")) != nil
-                guard attempt < StepExecutor.defaultLocatorRetryAttempts, parses else {
+                let parsed = try? Self.parseSelectorArgument(selector, argument: "selector")
+                guard attempt < StepExecutor.defaultLocatorRetryAttempts, let parsed else {
                     // 文法の誤りはアラートを閉じても直らないので、アラートを名指さない(問い合わせも撃たない)
-                    guard parses else { throw miss }
+                    guard parsed != nil else { throw miss }
                     // 一致なしは ref の経路(アラートの門)へ届かないので、前面のアラートはここで名指す(読み手は木だけ見て探し続ける)
-                    throw MCPError(Self.selectorMissMessage(miss.message,
-                                                            alertClause: await Self.frontAlertClause(snapshot, driver: d)))
+                    let alertClause = await Self.frontAlertClause(snapshot, driver: d)
+                    if alertClause.isEmpty, isAndroid,
+                       let dialog = await ownDialogMissMessage(selector, parsed: parsed!, snapshot: snapshot,
+                                                               framework: knownUIFramework(args: args), driver: d, args: args) {
+                        throw MCPError(dialog)
+                    }
+                    throw MCPError(Self.selectorMissMessage(miss.message, alertClause: alertClause))
                 }
                 attempt += 1
                 try await Task.sleep(for: backoff.nextDelay())
@@ -118,6 +131,43 @@ extension MCPServer {
     /// 「要素が無い」と誤読された = Apple マップの計測で、アラートの陰の #TransitButton)
     static func selectorMissMessage(_ miss: String, alertClause: String) -> String {
         alertClause.isEmpty ? miss : "refusing: " + alertClause + " Behind it, " + miss
+    }
+
+    /// Android で一致なしのとき、前面の窓を1回聞き(adb。失敗の経路だけ)、アプリ自身のダイアログの窓があれば先頭で名指す
+    /// (ダイアログの窓は木に載らず、裏の要素は待っても出ない = DSL の `ownDialogHint` と同じ趣旨。窓の絞りは関所と同じ `StepExecutor.ownDialogWindows`)。
+    /// 対象は関所(`wireDialogSearchGate`)と同じ問い = 起こしたアプリ、無ければ木の持ち主。どちらも serial も分からなければ聞かない = nil(従来の文)
+    func ownDialogMissMessage(_ selector: String, parsed: FTSelector, snapshot: SnapshotResponse, framework: AppUIFramework?,
+                              driver: AppDriver, args: [String: Any]) async -> String? {
+        let key = Self.sessionKey(args)
+        let launched = launchedBundleIDs[key]
+        guard let package = launched ?? snapshot.sessionBundleID,
+              let serial = (driver as? AndroidDriver)?.serial ?? (args["serial"] as? String) ?? connectedAndroidSerials[key]
+        else { return nil }
+        let query = androidForegroundWindowLines
+        let lines = await Self.runOffCooperativePool(name: "fleetest-mcp-own-dialog") {
+            query(package, launched, serial)
+        }
+        return Self.ownDialogMissMessage(windows: lines, snapshot: snapshot) { listHint in
+            Self.noMatchMessage(selector, parsed: parsed, in: snapshot, isAndroid: true, framework: framework, offscreenListHint: listHint)
+        }
+    }
+
+    /// 文言(純粋関数)。「裏にある」とは言い切らない(木は窓を跨いで読まれる = 対象がダイアログの中にある形もある)。
+    /// 「一覧の外なら ft_scroll_to」は、ft_scroll_to の既定(縦・枠なし)の探索を関所 `ScrollStartCover.ownDialogSearchGate` が断る形
+    /// (窓の中の送れる一覧が0個・複数)では添えない。一覧が1つ(払いをその一覧へ固定して通す)・関所に掛からない形では添える
+    static func ownDialogMissMessage(windows: [String], snapshot: SnapshotResponse, miss: (_ offscreenListHint: Bool) -> String) -> String? {
+        let own = StepExecutor.ownDialogWindows(windows)
+        guard !own.isEmpty else { return nil }
+        let start = ScrollStartCover.androidDefaultSwipeStart(finger: .up, intent: .search, screen: snapshot.screen)
+        let scrollRefused: Bool
+        if case .refuse = ScrollStartCover.ownDialogSearchGate(in: snapshot, ownWindows: own, at: start, vertical: true) {
+            scrollRefused = true
+        } else {
+            scrollRefused = false
+        }
+        return "refusing: the app's own dialog window is in front of the app (\(own.joined(separator: ", ")))"
+            + " — if the target is behind it, close the dialog first; waiting or retrying will not bring it back. "
+            + { $0.prefix(1).uppercased() + $0.dropFirst() }(miss(!scrollRefused))
     }
 
     /// 一致なしの断りに添える前面のアラート(アプリ内はボタンの ref つき・無ければシステムのアラートを1問だけ聞く)。無ければ空
