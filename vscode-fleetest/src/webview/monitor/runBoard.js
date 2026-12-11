@@ -1089,28 +1089,36 @@ function updateJobRow(row, job, showTitle, scenarios) {
     row.titleEl.style.display = showTitle ? '' : 'none';
     const counts = jobCounts(job);
     row.leadEl.textContent = '';
-    // scenario n/m(run N/M の左)。本数が未確定の run があれば分母は「+」付き。分母 0 で未確定だけなら「—+」
+    // scenario n/m(run N/M の左)。本数が未確定の run があれば分母は「+」付き。
+    // 分母が 0 なら「-」(run の「run -」と同じ規則。0/0 も「+」も出さない)
     const unresolved = scenarios.unresolved;
-    const scenarioKey = scenarios.total === 0 && unresolved > 0 ? 'runBoard.jobScenariosNoTotal'
+    const scenarioKey = scenarios.total === 0 ? 'runBoard.jobScenariosNoTotal'
       : unresolved > 0 ? 'runBoard.jobScenariosUnresolved' : 'runBoard.jobScenarios';
     const scenariosEl = jobCountSpan('run-board-job-count run-board-job-count-scenarios', t(scenarioKey, {
       done: String(scenarios.done), total: String(scenarios.total),
     }));
-    setHoverTip(scenariosEl, unresolved > 0
+    // 「-」には分母が無いので「分母に加わる」「終えた/予定」と言わない。run 0 本・未確定の run が無い「-」は
+    // 説明を出さない(「予定が無い」と読まれる。run 0 本は準備中や run と run のあいだにもある)
+    const noTotal = scenarioKey === 'runBoard.jobScenariosNoTotal';
+    setHoverTip(scenariosEl, noTotal
+      ? (unresolved > 0 ? t('runBoard.jobScenariosNoTotalTip', { count: String(unresolved) }) : '')
+      : unresolved > 0
       ? t('runBoard.jobScenariosUnresolvedTip', { count: String(unresolved) })
       : t('runBoard.jobScenariosTip'));
     row.leadEl.append(scenariosEl);
-    const doneEl = jobCountSpan('run-board-job-count run-board-job-count-done', t('runBoard.jobDone', {
-      done: String(counts.finished), total: String(counts.total),
-    }));
+    // run N/M。予定の run が 0 本なら scenario と同じく「-」
+    const doneEl = jobCountSpan('run-board-job-count run-board-job-count-done', counts.total === 0
+      ? t('runBoard.jobDoneNoTotal')
+      : t('runBoard.jobDone', { done: String(counts.finished), total: String(counts.total) }));
     // 「run N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
+    // run 0 本なら一覧が空 = 説明を出さない
     setHoverTip(doneEl, jobRunsTip(job, null, 'runBoard.jobAllTip', 'state', counts.finished));
     row.leadEl.append(doneEl);
-    // 全体の % は run N/M から(run N/M の右。ユーザー決定)。run が無ければ「—%」
+    // 全体の % は run N/M から(run N/M の右。ユーザー決定)。run が無ければ「-%」
     const percent = jobRunPercent(counts);
     const percentEl = jobCountSpan('run-board-job-count run-board-job-count-percent', percent === null
       ? t('runBoard.jobPercentNone') : t('runBoard.jobPercent', { percent: String(percent) }));
-    setHoverTip(percentEl, t(percent !== null ? 'runBoard.jobPercentTip' : 'runBoard.jobPercentNoRunsTip'));
+    setHoverTip(percentEl, percent !== null ? t('runBoard.jobPercentTip') : '');
     row.leadEl.append(percentEl);
     let failedEl = null;
     if (counts.failed > 0) {

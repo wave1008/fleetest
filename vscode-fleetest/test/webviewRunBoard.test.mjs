@@ -1708,14 +1708,39 @@ test("ジョブ: 全部の run が終われば 100%(scenario の本数が 0 で�
   post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
   const percentEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-percent");
   assert.equal(percentEl.textContent, "100%");
+  // run はあるが scenario の分母が 0 = 「scenario 0/0」でなく「-」
+  const scenariosEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-scenarios");
+  assert.equal(scenariosEl.textContent, "scenario -");
+  assert.equal(scenariosEl.getAttribute("data-hover-tip"), null, "「-」に説明を出さない(中止の行は分母が終えた本数 = 予定が 4 本でも 0。「予定が無い」と読ませない)");
 });
 
-test("ジョブ: run が 0 本なら % は「—%」で、ホバーは予定の run が無いと言う", (t) => {
+test("ジョブ: 本数が確定した run がまだ無ければ scenario は「scenario -」(— も + も出さない)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const job = {
+    jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 5, preparing: [],
+    runs: [{ project: "A", profile: "ios", state: "pending", machines: [] }],
+  };
+  post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
+  const head = jobHeadsOf(document)[0];
+  assert.equal(head.querySelector(".run-board-job-count-scenarios").textContent, "scenario -");
+  assert.equal(head.querySelector(".run-board-job-count-scenarios").getAttribute("data-hover-tip"),
+    "本数が未確定の run が 1 本あります(始まると本数が出ます)", "分母が無いので「分母に加わる」と言わない");
+  assert.equal(head.querySelector(".run-board-job-count-done").textContent, "run 0/1");
+});
+
+test("ジョブ: run が 0 本なら scenario は「scenario -」・run は「run -」・% は「-%」で、どれも説明を出さない", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   const job = { jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 5, preparing: [], runs: [] };
   post(window, monitorRunsMessage({ runs: [], jobs: [job] }));
   const percentEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-percent");
-  assert.equal(percentEl.textContent, "—%");
-  assert.equal(percentEl.getAttribute("data-hover-tip"), "予定の run がありません");
+  assert.equal(percentEl.textContent, "-%");
+  const head = jobHeadsOf(document)[0];
+  for (const [cls, text] of [["scenarios", "scenario -"], ["done", "run -"]]) {
+    const el = head.querySelector(`.run-board-job-count-${cls}`);
+    assert.equal(el.textContent, text);
+    assert.equal(el.getAttribute("data-hover-tip"), null, cls);
+  }
+  assert.equal(percentEl.getAttribute("data-hover-tip"), null);
 });
