@@ -87,6 +87,26 @@ final class OwnDialogHintOffPoolTests: XCTestCase {
         XCTAssertEqual(calls.value, 0, text)
     }
 
+    /// DSL の点の無い失敗は、入力中のカーソルのつまみ(NOT_TOUCH_MODAL の PopupWindow 120x120。Emulator で実測)をダイアログと呼ばない。
+    /// メニュー・ドロップダウンの窓(touch modal)は呼ぶ
+    func testDSLDoesNotCallTheCursorHandleADialog() async {
+        let handle = "PopupWindow:bdcb3a3 " + StepExecutor.ownDialogFrameText(FTRect(x: 208, y: 814, width: 120, height: 120), notTouchModal: true)
+            + StepExecutor.ownDialogWindowMarker
+        let menu = "PopupWindow:bc7be37 " + StepExecutor.ownDialogFrameText(FTRect(x: 48, y: 541, width: 588, height: 480))
+            + StepExecutor.ownDialogWindowMarker
+        for (windows, named) in [([handle], false), ([menu], true)] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [plainTree])
+            let e = StepExecutor(driver: driver, occlusionOCRMode: .off, isAndroid: true, tunables: RunTunables())
+            e.foregroundWindowLines = { _ in windows }
+            let text = message(await e.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "row_behind"), timeout: 0)))
+            XCTAssertEqual(text.contains("the app's own dialog window is in front"), named, text)
+            // MCP の構成(関所の口だけ)の tap の失敗も同じ境界
+            let mcp = executor(plainTree, windows: windows, calls: Calls(0))
+            let tap = message(await mcp.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_behind"), timeout: 0, occlusionGuard: false)))
+            XCTAssertEqual(tap.contains("the app's own dialog window is in front"), named, tap)
+        }
+    }
+
     /// 本番の DSL の構成(同期の口だけ)は、同期の版が空でも2回目の問い合わせをしない(関所の口が無い = 何も撃たない)
     func testDSLConfigQueriesTheSyncLinesOnlyOnce() async {
         let calls = Calls(0)

@@ -92,7 +92,7 @@ extension StepExecutor {
     /// **対象アプリ自身のダイアログが手前にあるとき、見つからない失敗で待ちを勧めず、そのダイアログを名指す**(ダイアログの窓は
     /// 木に載らず、裏の要素が解決できない = 待っても出ない。8/8: `waitSeconds:` を勧めていた)。申告が無い・引けないときは nil(従来の文)。
     /// 「裏にある」とは言い切らない(木は窓を跨いで読まれるので、対象がダイアログの中にある場合もある)。
-    /// NOT_TOUCH_MODAL の小さな窓は外さない(`ownDialogWindows` と境界が違う。OI-780)
+    /// `windows` は呼び手が絞った行(点の無い失敗は `ownDialogWindows`・操作を吸った窓は `windowLinesLandedOn(point:)`)
     static func ownDialogHint(windows: [String]) -> String? {
         let own = windows.filter { $0.hasSuffix(ownDialogWindowMarker) }
         guard !own.isEmpty else { return nil }
@@ -122,7 +122,8 @@ extension StepExecutor {
 
     func ownDialogHint() -> String? {
         guard isAndroid, let lines = foregroundWindowLines else { return nil }
-        return Self.ownDialogHint(windows: lines(lastLaunchedAppBundleID))
+        // 点の無い失敗なので NOT_TOUCH_MODAL の窓(入力中のカーソルのつまみ 120x120)は名指さない(関所・MCP と同じ境界)
+        return Self.ownDialogHint(windows: Self.ownDialogWindows(lines(lastLaunchedAppBundleID)))
     }
 
     /// `ownDialogHint()` の、関所の口(`dialogSearchGateWindowLines`)だけを持つ構成(MCP の ft_batch・ft_scroll_to)の版。協調プールの外で1回引く。
@@ -131,7 +132,7 @@ extension StepExecutor {
     func ownDialogHintOffPool(treeOwner: String?) async -> String? {
         guard isAndroid, foregroundWindowLines == nil, dialogSearchGateWindowLines != nil,
               let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? treeOwner) else { return nil }
-        return Self.ownDialogHint(windows: lines)
+        return Self.ownDialogHint(windows: Self.ownDialogWindows(lines))
     }
 
     /// アプリを覆う SpringBoard のシート(`SystemUIGate.springBoardSheet`)の名指し。iOS で SpringBoard を読む口(`fallbackDriver`)が居て、
