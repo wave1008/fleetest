@@ -644,6 +644,9 @@ final class MCPRefGuardTests: XCTestCase {
                            error.localizedDescription)
             XCTAssertTrue(error.localizedDescription.contains("declares itself scrollable"),
                           error.localizedDescription)
+            // Android の木は送れる容器を必ず申告する = 申告0なら名指す容器が無い(一覧の無いダイアログで勧めていた = r4 amax F1)
+            XCTAssertFalse(error.localizedDescription.contains("can still be passed as scrollFrame"),
+                           error.localizedDescription)
         }
     }
 

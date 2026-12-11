@@ -146,6 +146,13 @@ final class InAppAlertNotFoundHintTests: XCTestCase {
         }
         let none = StepExecutor.scrollNotFoundMessage(step, unmoving, defaultMaxSwipes: 8)
         XCTAssertTrue(none.contains("opposite direction"), none)
+        // 数えた容器はアラート自身の2つの scrollView・キーボードはアラートの入力欄の物 = 1行目の事実にも添えない(r4 ilocal F2)
+        var areas = unmoving
+        areas.sameAxisAreas = 2
+        let areasText = StepExecutor.scrollNotFoundMessage(step, areas, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
+        XCTAssertFalse(areasText.contains("scroll areas on screen"), areasText)
+        XCTAssertFalse(areasText.contains("soft keyboard covers"), areasText)
+        XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, areas, defaultMaxSwipes: 8).contains("scroll areas on screen"), "陽性対照")
         // 逆走査の後ろの「search with scroll:」の行(extraRemedyLines)も添えない
         var swept = unmoving
         swept.reverseSweepRan = true; swept.reverseSweepReachedStart = true

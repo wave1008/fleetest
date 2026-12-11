@@ -228,9 +228,10 @@ public enum ScrollStartCover {
         }.map(\.element).min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
-    public static func stateChangeNote(name: String, actions: [String]) -> String {
+    /// `hasList` = 木に送れる一覧がある(`treeHasList`)。無ければ名指す相手が無いので scrollFrame: を勧めない(一覧の無いドロワー = r4 aultra F0)
+    public static func stateChangeNote(name: String, actions: [String], hasList: Bool) -> String {
         "the swipe started on \(name), which reports it can \(actions.joined(separator: " / ")) — a swipe there can change it"
-            + " instead of scrolling; to scroll a list, name it with scrollFrame:"
+            + " instead of scrolling" + (hasList ? "; to scroll a list, name it with scrollFrame:" : "")
     }
 
     /// 横の払いの始点が、**縦の向きだけを申告する一覧の中の押せる行**の上か。Android の一覧は、横に動かしても指が行の中で離れれば

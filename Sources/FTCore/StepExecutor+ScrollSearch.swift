@@ -459,11 +459,11 @@ extension StepExecutor {
             ? " (more than maxSwipes \(limit): a swipe that moved nothing or less than the scroll area, and an extra send such as the"
               + " retry inside the only scroll area, does not use up maxSwipes, but every send is counted here)"
             : ""
-        // iOS のアラートが前面なら名指し(MCP は呼び手が名指す = nil)と閉じる案内だけ(対象は裏 = 逆向き・scrollFrame:・キーボード・待ちは届かない)。前面を離れた・回転した・動いたまま使い切った(アラートの中の一覧を送った)回は除く
+        // iOS のアラートが前面なら名指し(MCP は呼び手が名指す = nil)と閉じる案内だけ(対象は裏 = 逆向き・scrollFrame:・キーボード・待ち・容器の数は届かない)。前面を離れた・回転した・動いたまま使い切った(アラートの中の一覧を送った)回は除く
         let alertOwnsText = frontAlert && result?.appLeftForeground == nil && result?.screenResized != true && result?.exhaustedWhileMoving != true
         if alertOwnsText { stoppedRemedy = ""; extraRemedyLines = "" }
         return "\(headline) after \(swipes) scroll(s)\(overLimitNote)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
-            + keyboardFact + (multiAreaHint?.fact ?? "")
+            + (alertOwnsText ? "" : keyboardFact + (multiAreaHint?.fact ?? ""))  // 数えた容器はアラート自身の枠(r4 ilocal F2)
             // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)。
             // 覆いの案内は事実 + 対処の行なので、他の対処の行より先に置く(その事実が1行目に載る)
             + (targetStayedCovered ? "" : (result?.coverHint ?? ""))
@@ -1175,9 +1175,9 @@ extension StepExecutor {
                         .map { ", content went \($0)" } ?? ""
                     measuredShiftMax = max(measuredShiftMax, moved)
                     // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
-                    let replaced = heading.isEmpty && Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)
+                    let replaced = heading.isEmpty && (Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)  // ラベルが1つも共通しない読みも飛び越し(`labelsShareNone`)
+                        || Self.labelsShareNone(before: previousSnapshot, after: snapshot, region: container))
                     if replaced { contentSkipped = true; skippedThisRead = true }
-                    // 共通の id の要素が動かず、容器の中のラベルが入れ替わった = id の無い行・id を共有する行が動いた(量れない)。「moved 0」と書かない
                     let unmatched = !replaced && heading.isEmpty && Self.labelsChanged(before: previousSnapshot, after: snapshot, region: container)
                     travelTrace = replaced
                         ? " (moved ? of \(Int(saturating: extent.rounded())) — the content was replaced: only elements that did not move"
@@ -1186,8 +1186,7 @@ extension StepExecutor {
                         ? " (moved ? of \(Int(saturating: extent.rounded())) — the labels in the scroll area changed, but no element that moved"
                             + " could be matched with the previous read)"
                         : " (moved \(Int(saturating: moved.rounded())) of \(Int(saturating: extent.rounded()))\(heading))"
-                    // 動いた要素が無い(heading が nil)なら量らない: 容器ぶん以上動いて行が入れ替わった払いは、共通に残るのが
-                    // 動かない要素(容器自身・固定ヘッダ)だけになり「0 動いた」と読める = 1本と数える側(nil)へ倒す
+                    // 動いた要素が無い(heading が nil)なら量らない: 容器ぶん以上動いて行が入れ替わった払いは、共通に残るのが動かない要素(容器自身・固定ヘッダ)だけになり「0 動いた」と読める = 1本と数える側(nil)へ倒す
                     if swipeAwaitingWeight, extent > 0, heading != "" {
                         attempt = ScrollSearchBudget.attemptAfterMovedSwipe(
                             attempt: attempt,
@@ -1202,7 +1201,8 @@ extension StepExecutor {
                     if Self.hasIdentifiedElement(previousSnapshot), Self.hasIdentifiedElement(snapshot) {
                         contentSkipped = true; skippedThisRead = true
                     }
-                    travelTrace = " (moved ? of \(Int(saturating: extent.rounded())) — no element in common with the previous read)"
+                    travelTrace = Self.labelledFramesUnchanged(before: previousSnapshot, after: snapshot, region: container)  // 鍵の無い木で同じ = 動いていない(r4 imax F4)
+                        ? " (moved 0 of \(Int(saturating: extent.rounded())))" : " (moved ? of \(Int(saturating: extent.rounded())) — no element in common with the previous read)"
                 }
                 swipeAwaitingWeight = false
                 // 枠なしの縦の探索で1本が共通の行を残さないほど送った(飛び越した)なら、以後の払いは比べている容器の大きさで撃つ(DR-263)。

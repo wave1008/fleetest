@@ -139,7 +139,10 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
         XCTAssertNil(ScrollStartCover.stateChangingElement(in: snap([sheet, inner], window: screen), at: (x: 640, y: 2000)))
         XCTAssertEqual(ScrollStartCover.stateChangingElement(in: snap([sheet, inner], window: screen), at: (x: 640, y: 1500))?.ref, 1,
                        "一覧の外(シートの上の縁)は面")
-        XCTAssertTrue(ScrollStartCover.stateChangeNote(name: "x", actions: ["expand", "dismiss"]).contains("can expand / dismiss"))
+        XCTAssertTrue(ScrollStartCover.stateChangeNote(name: "x", actions: ["expand", "dismiss"], hasList: true).contains("can expand / dismiss"))
+        XCTAssertTrue(ScrollStartCover.stateChangeNote(name: "x", actions: ["dismiss"], hasList: true).contains("scrollFrame:"))
+        // 一覧の無い木(一覧の無いドロワー)では名指す相手が無いので scrollFrame: を勧めない
+        XCTAssertFalse(ScrollStartCover.stateChangeNote(name: "x", actions: ["dismiss"], hasList: false).contains("scrollFrame:"))
     }
 }
 

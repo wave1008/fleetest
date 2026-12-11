@@ -90,6 +90,33 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
                        "枠の外のラベルは数えない")
     }
 
+    /// 窓ごと送り越した読み(ラベルが1つも共通しない)を飛び越しと数える。動かない見出しは比べる前に外す(画面全体を比べる探索で
+    /// 見出し「2026年」が共通に残り、RN の年の一覧の飛び越しを1度も数えず 6/6 赤だった = r4 alocal F1)。少しずつ動いた一覧は数えない
+    func testLabelsShareNoneIgnoresElementsThatStayed() {
+        let area = FTRect(x: 0, y: 0, width: 402, height: 874)
+        let header = row("header", "2026年", y: 10)
+        let before = snapshot([header, row("text1", "2024", y: 200), row("text1", "2025", y: 350)])
+        let skipped = snapshot([header, row("text1", "2038", y: 200), row("text1", "2039", y: 350)])
+        let shifted = snapshot([header, row("text1", "2025", y: 200), row("text1", "2026", y: 350)])
+        XCTAssertTrue(StepExecutor.labelsShareNone(before: before, after: skipped, region: area))
+        XCTAssertFalse(StepExecutor.labelsShareNone(before: before, after: shifted, region: area), "2025 が共通 = 飛び越していない")
+        XCTAssertFalse(StepExecutor.labelsShareNone(before: before, after: before, region: area), "何も動いていない")
+        // id を共有するのに動かない要素(id を共有するタブの項目)は比べる前に外す(残すと共通に数えて飛び越しを数えない)
+        let tab = row("tab", "タブ", y: 10), tab2 = row("tab", "タブ2", y: 60)
+        XCTAssertTrue(StepExecutor.labelsShareNone(before: snapshot([tab, tab2, row("text1", "2024", y: 200), row("text1", "2025", y: 350)]),
+                                                   after: snapshot([tab, tab2, row("text1", "2038", y: 200), row("text1", "2039", y: 350)]),
+                                                   region: area))
+        // id の無い行・1つだけの id の要素(その場で書き換わる時計等)は比べない(id の無い一覧は前と同じ扱い)
+        XCTAssertFalse(StepExecutor.labelsShareNone(before: snapshot([row(nil, "2024", y: 200), row(nil, "2025", y: 350)]),
+                                                    after: snapshot([row(nil, "2038", y: 200), row(nil, "2039", y: 350)]), region: area))
+        XCTAssertFalse(StepExecutor.labelsShareNone(before: snapshot([row("clock", "10:00", y: 200)]),
+                                                    after: snapshot([row("clock", "10:01", y: 200)]), region: area))
+        // 鍵の無い木でラベルも枠も同じなら「moved 0」と言える(Flutter のピッカーのセル = r4 imax F4)
+        XCTAssertTrue(StepExecutor.labelledFramesUnchanged(before: before, after: before, region: area))
+        XCTAssertFalse(StepExecutor.labelledFramesUnchanged(before: before, after: shifted, region: area))
+        XCTAssertFalse(StepExecutor.labelledFramesUnchanged(before: snapshot([]), after: snapshot([]), region: area), "空の読みは言わない")
+    }
+
     /// 動いた容器の推定も、同じ id を共有する行を突き合わせない: 動いていない一覧の各行を先頭の行と比べて「動いた」と数えない。
     /// 1つだけの id の行が動けばその容器を返す(陽性対照)
     func testMovedContainerIgnoresRowsSharingAnId() {

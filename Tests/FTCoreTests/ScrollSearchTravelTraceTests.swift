@@ -72,6 +72,53 @@ final class ScrollSearchTravelTraceTests: XCTestCase {
                         message)
     }
 
+    /// 行が id を共有し(RN の年の一覧 = `text1`)、払うたびに窓ごと入れ替わる一覧: 動かない見出し・容器(1つだけの id)が共通に残っても、
+    /// 共有する id の行のラベルが1つも共通しない読みは飛び越しと数える(r4 alocal F1。数えないと容器の大きさへの切り替え = DR-263 が撃たれない)。
+    /// id の無い同じ形は数えない(id の無い一覧は前と同じ扱い)
+    func testRowsSharingAnIdThatAllChangeCountAsASkip() async {
+        func reads(rowID: String?) -> [[ElementInfo]] {
+            (0..<30).map { shift in
+                var elements = [
+                    ElementInfo(ref: 1, type: "collectionView", identifier: "list", label: nil, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 0, y: 100, width: 400, height: 400), depth: 0, scrollable: true),
+                    ElementInfo(ref: 2, type: "staticText", identifier: "header", label: "2026年", value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 0, y: 20, width: 400, height: 60), depth: 0),
+                ]
+                for row in 0..<8 {
+                    elements.append(ElementInfo(ref: 10 + row, type: "staticText", identifier: rowID, label: "\(2024 + shift * 14 + row)",
+                                                value: nil, placeholder: nil, enabled: true,
+                                                frame: FTRect(x: 0, y: 100 + Double(row) * 50, width: 400, height: 50), depth: 1))
+                }
+                return elements
+            }
+        }
+        func message(rowID: String?) async -> String {
+            let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up", maxSwipes: 2)
+            let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: reads(rowID: rowID))
+            let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(),
+                                             uiFramework: .androidView).execute(step)
+            guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); return "" }
+            return message
+        }
+        let shared = await message(rowID: "text1")
+        XCTAssertTrue(shared.contains("the content was replaced"), shared)
+        let idless = await message(rowID: nil)
+        XCTAssertFalse(idless.contains("the content was replaced"), idless)
+    }
+
+    /// 鍵の無い木(id の無い要素だけ)でラベルも枠も前の読みと同じなら「moved 0」と書く(「no element in common」と書かない = r4 imax F4)
+    func testAnUnkeyedTreeThatDidNotMoveSaysMovedZero() async {
+        let still = Array(repeating: [ElementInfo(ref: 1, type: "staticText", identifier: nil, label: "セル", value: nil, placeholder: nil,
+                                                  enabled: true, frame: FTRect(x: 0, y: 200, width: 400, height: 50), depth: 0)], count: 30)
+        let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up", maxSwipes: 2)
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: still)
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(),
+                                         uiFramework: .androidView).execute(step)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("(moved 0 of 800)"), message)
+        XCTAssertFalse(message.contains("no element in common"), message)
+    }
+
     /// 何も動かない画面: 動かなかった払いは同じ回の番号で払い直し、唯一の容器の中でも1本払う。どの払いも記録に残し、
     /// 失敗文の本数と round 0(払う前の読み)より後の記録の数が一致する
     func testEverySwipeTheMessageCountsHasATraceEntry() async throws {

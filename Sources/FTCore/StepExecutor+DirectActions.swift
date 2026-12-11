@@ -641,7 +641,8 @@ extension StepExecutor {
             ])
         } else if let changing = ScrollStartCover.stateChangingElement(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.stateChangeNote(name: TapTargetGeometry.describe(changing),
-                                                                      actions: changing.stateActions ?? [])
+                                                                      actions: changing.stateActions ?? [],
+                                                                      hasList: ScrollStartCover.treeHasList(snapshot))
         } else if finger == .left || finger == .right,
                   let row = ScrollStartCover.rowUnderHorizontalStart(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.rowTapNote(name: TapTargetGeometry.describe(row))

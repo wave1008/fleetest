@@ -105,4 +105,57 @@ final class KeyboardSafePathLandscapeTests: XCTestCase {
         let expected = ScrollGeometry.viewport(portrait, excludingKeyboard: kb)
         XCTAssertEqual(executor(android: true).keyboardAvoidingViewport(portrait, screen: portrait, keyboard: kb), expected)
     }
+
+    /// iOS の横向きで帯の上辺にかかるナビゲーションバーの上からは払わない(SwiftUI: 始点 y 55 は中身が動かず、バーの下端 78 から下は動いた)。
+    /// バーの無い木は従来どおり上端 48 から
+    func testIOSLandscapeBandStartsBelowTheNavigationBar() async throws {
+        let screen = FTRect(x: 0, y: 0, width: 874, height: 402)
+        let keyboard = FTRect(x: 75, y: 218, width: 724, height: 184)
+        let bar = ElementInfo(ref: 1, type: "navigationBar", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                              frame: FTRect(x: 0, y: 24, width: 874, height: 54), depth: 1)
+        func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0,
+                             keyboardShown: true, keyboardFrame: keyboard)
+        }
+        // 全画面の払いの軌跡がキーボードに入る(xcuitest の横向きで帯の中へ作り直す経路)
+        let crossing = FTSwipePath(fromX: 437, fromY: 150, toX: 437, toY: 300)
+        var phase = StepExecutor.PhaseAccumulator()
+        let withBarMade = try await executor(android: false).keyboardSafePath(
+            crossing, direction: .down, in: snap([bar]), step: FlowStep(), phase: &phase)
+        let withBar = try XCTUnwrap(withBarMade)
+        for y in [withBar.fromY, withBar.toY] {
+            XCTAssertGreaterThanOrEqual(y, 78, "ナビゲーションバー (24〜78) の上から払った")
+            XCTAssertLessThan(y, keyboard.y)
+        }
+        // 足跡の全画面の軌跡(キーボードに入らない・始点がバーの中)も作り直す
+        let observed = FTSwipePath(fromX: 437, fromY: 55, toX: 437, toY: 185)
+        let rebuiltMade = try await executor(android: false).keyboardSafePath(
+            observed, direction: .down, in: snap([bar]), step: FlowStep(), phase: &phase)
+        let rebuilt = try XCTUnwrap(rebuiltMade)
+        XCTAssertGreaterThanOrEqual(min(rebuilt.fromY, rebuilt.toY), 78, "\(rebuilt)")
+        let keptMade = try await executor(android: false).keyboardSafePath(
+            observed, direction: .down, in: snap([]), step: FlowStep(), phase: &phase)
+        XCTAssertEqual(keptMade, observed, "バーの無い木の軌跡は変えない")
+        // バーが帯の上端(48)より下から始まる形・バーが2本並ぶ形(シートの裏とシート)は、帯と交わるいちばん下のバーの下端から
+        let lowBar = ElementInfo(ref: 2, type: "navigationBar", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                 frame: FTRect(x: 0, y: 60, width: 874, height: 40), depth: 1)
+        let twoMade = try await executor(android: false).keyboardSafePath(
+            observed, direction: .down, in: snap([bar, lowBar]), step: FlowStep(), phase: &phase)
+        let two = try XCTUnwrap(twoMade)
+        XCTAssertGreaterThanOrEqual(min(two.fromY, two.toY), 100, "\(two)")
+        // 書き手が scrollFrame を名指した払いは、端がバーの中でも付け替えない(キーボードに入らない限り)
+        var framed = FlowStep(); framed.scrollFrame = FlowLocator(id: "tabs")
+        let framedMade = try await executor(android: false).keyboardSafePath(
+            observed, direction: .down, in: snap([bar]), step: framed, phase: &phase)
+        XCTAssertEqual(framedMade, observed)
+        let bareMade = try await executor(android: false).keyboardSafePath(
+            crossing, direction: .down, in: snap([]), step: FlowStep(), phase: &phase)
+        let bare = try XCTUnwrap(bareMade)
+        XCTAssertLessThan(min(bare.fromY, bare.toY), 78, "バーの無い木で帯を縮めた: \(bare)")
+        // Android はバーの型で縮めない(木は px・上端の余白は別の根拠)
+        let androidMade = try await executor(android: true).keyboardSafePath(
+            crossing, direction: .down, in: snap([bar]), step: FlowStep(), phase: &phase)
+        let android = try XCTUnwrap(androidMade)
+        XCTAssertLessThan(min(android.fromY, android.toY), 78)
+    }
 }

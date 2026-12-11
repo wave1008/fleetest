@@ -117,14 +117,46 @@ extension StepExecutor {
     /// `region` の中のラベルの集合が前の木と違うか(id の無い行・id を共有する行の一覧が動いた印)。突き合わせで動いた要素が無い読みを
     /// 「moved 0」と書かず「moved ?」と書く境界にだけ使う(記録の文だけ・判定と払いの重みには使わない)。中が空の読みは言わない
     static func labelsChanged(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
-        func labels(_ s: SnapshotResponse) -> Set<String> {
-            Set(s.elements.compactMap { e -> String? in
-                guard let label = e.label, !label.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { return nil }
-                return label
-            })
-        }
-        let a = labels(before), b = labels(after)
+        let a = regionLabels(before, region), b = regionLabels(after, region)
         return !a.isEmpty && !b.isEmpty && a != b
+    }
+
+    /// `region` の中のラベルが前の木と1つも共通しない(どちらも空でない)= 突き合わせの鍵が無い行(id を共有する・id の無い行)の一覧を
+    /// 1本で窓ごと送り越した印。id を共有する行の一覧(RN の年の一覧 = `text1`)で飛び越しを数えないと容器の大きさへの切り替え(DR-263)が
+    /// 撃たれず、一覧にある行を「無い」と赤にした(r4 alocal F1 = 1本 13〜14 行・窓 8 行)
+    /// **比べるのは id を木で共有する要素だけ・その中で動かなかった物(ラベルも枠も同じ = id を共有するタブの項目等)は外す** —— 枠の無い探索の
+    /// 比べる範囲は画面全体で、動かない物を残すと共通に数えられて飛び越しを1度も数えなかった(デバイスで 6/6 赤のまま)。共有する id に絞るのは、退行の元(同じ id の行を
+    /// 組まなくした = 04c0446ef)の範囲だけを戻すため: id の無い一覧・その場で書き換わる表示(時計・%)を飛び越しに数えると、DR-263 の切り替え・
+    /// 逆走査の予算・「行き過ぎた」の注記が id の無い一覧にまで新しく掛かる
+    static func labelsShareNone(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
+        let a = labelledPairs(before, region, sharedIDsOnly: true), b = labelledPairs(after, region, sharedIDsOnly: true)
+        let still = a.intersection(b)
+        let moved = { (pairs: Set<String>) in Set(pairs.subtracting(still).map { String($0.prefix { $0 != "\u{1}" }) }) }
+        let left = moved(a), arrived = moved(b)
+        return !left.isEmpty && !arrived.isEmpty && left.isDisjoint(with: arrived)
+    }
+
+    /// `region` の中のラベルと枠の組が前の木と同じ(空でない)= 突き合わせの鍵が無い木で「何も動いていない」と言える事実(記録の文だけ)
+    static func labelledFramesUnchanged(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
+        let a = labelledPairs(before, region, sharedIDsOnly: false)
+        return !a.isEmpty && a == labelledPairs(after, region, sharedIDsOnly: false)
+    }
+
+    private static func labelledPairs(_ s: SnapshotResponse, _ region: FTRect, sharedIDsOnly: Bool) -> Set<String> {
+        var idCount: [String: Int] = [:]
+        if sharedIDsOnly { for e in s.elements { if let id = e.identifier, !id.isEmpty { idCount[id, default: 0] += 1 } } }
+        return Set(s.elements.compactMap { e -> String? in
+            guard let label = e.label, !label.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { return nil }
+            if sharedIDsOnly, (e.identifier.flatMap { idCount[$0] } ?? 0) < 2 { return nil }
+            return "\(label)\u{1}\(e.frame.x),\(e.frame.y),\(e.frame.width),\(e.frame.height)"
+        })
+    }
+
+    private static func regionLabels(_ s: SnapshotResponse, _ region: FTRect) -> Set<String> {
+        Set(s.elements.compactMap { e -> String? in
+            guard let label = e.label, !label.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { return nil }
+            return label
+        })
     }
 
     /// 払った後の木の `region` に、前の木に無かった `#id` の要素が出たか(中身が入れ替わった印)。記録の文だけに使う(判定には使わない)
@@ -439,7 +471,8 @@ extension StepExecutor {
     /// 作れなければ `closeKeyboardWithoutSideEffects` で閉じて path なしのまま返す(閉じた後の全画面の払いはキーボードを通らない)。
     /// 閉じられなければ従来どおり(path なし)で返し、探索の trace に事実を残す。
     /// **path があるときは、軌跡の始点か終点がキーボードの矩形の中に入るときだけ**帯の中の軌跡へ作り直す(横向きでキーボードが
-    /// 画面の中心線をまたぐと `ScrollGeometry.viewport` が画面全体を返し、`scrollPath` がキーボードの上を通る軌跡を作る)。外れていれば何もしない
+    /// 画面の中心線をまたぐと `ScrollGeometry.viewport` が画面全体を返し、`scrollPath` がキーボードの上を通る軌跡を作る)。外れていれば何もしない。
+    /// 例外は iOS の枠の無い払いで端がナビゲーションバーの上にあるとき(作り直す。帯に収まらなければ閉じずに元の軌跡のまま)
     func keyboardSafePath(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse,
                           step: FlowStep, phase: inout PhaseAccumulator) async throws -> FTSwipePath? {
         guard KeyboardWait.isShown(snapshot) else { return path }
@@ -448,13 +481,30 @@ extension StepExecutor {
         guard let keyboard else { return path }
         // iOS のブリッジ既定の払い(path なし)は画面中央から撃つ = 中央がキーボードの外なら乗らないので変えない(縦向きの払いを既定のまま残す)
         if path == nil, !isAndroid, !keyboard.containsClosed(x: snapshot.screen.centerX, y: snapshot.screen.centerY) { return nil }
+        // iOS: 帯の上辺にかかるナビゲーションバー(型 `navigationBar` = UIKit の部品・中身と一緒に動かない)の上から払っても中身は動かない
+        // (SwiftUI の横向き: 全画面の軌跡 437,55>437,185 は始点がバーの中で中身が動かず、始点 y 78 以上なら動く = バーの下端 78 で割れた。
+        // r4 ilocal F1)。端がバーの中の軌跡も作り直し、帯をバーの下から始める。Compose / Flutter の木にこの型は無く変わらない。
+        // Android の木は px で別の根拠なので外す。キーボードの無い払いには広げない(反例を見ていない)。バーは画面と交わる全部を見る(シートの
+        // 裏のバーとシートのバーが並ぶ形)。端がバーの中の軌跡を作り直すのは枠の無い払いだけ(書き手が名指した容器の払いは付け替えない)
+        let bars = isAndroid ? [] : snapshot.elements.filter {
+            $0.type == "navigationBar" && $0.frame.width > 0 && $0.frame.height > 0 && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
+        }
+        let startsOrEndsOnBar = step.scrollFrame == nil && step.scrollFrameRect == nil && path.map { path in
+            bars.contains { $0.frame.containsClosed(x: path.fromX, y: path.fromY) || $0.frame.containsClosed(x: path.toX, y: path.toY) }
+        } == true
         if let path,
            !keyboard.containsClosed(x: path.fromX, y: path.fromY),
-           !keyboard.containsClosed(x: path.toX, y: path.toY) { return path }
+           !keyboard.containsClosed(x: path.toX, y: path.toY), !startsOrEndsOnBar { return path }
         // **`ScrollGeometry.viewport` は使わない**: 帯が中心線をまたぐ(横向きでキーボードが画面の半分超を占める)と画面全体を返す =
         // 全画面の払いに戻ってキーボードの上を通る。端に付いた帯だけを見て、残りの帯(キーボードの上/下)を直接採る
         let screen = snapshot.screen
-        let band = Self.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        var band = Self.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        // 帯と交わり下端が帯の中にあるバーのうち、いちばん下の下端から帯を始める(バーが帯の上端より下から始まる縦向きのノッチ機も)
+        if let current = band,
+           let top = bars.map({ $0.frame.y + $0.frame.height })
+               .filter({ $0 > current.y && $0 < current.y + current.height }).max() {
+            band = FTRect(x: current.x, y: top, width: current.width, height: current.y + current.height - top)
+        }
         let scrollDirection = FTScrollDirection.allCases.first { $0.swipe == direction } ?? .down
         let vertical = scrollDirection == .up || scrollDirection == .down
         // タッチの遊びは Android の値(dp)。iOS には持ち込まない(遊びの補正をせず、軌跡の下限は pt の `minUsableDistance`)
@@ -474,6 +524,8 @@ extension StepExecutor {
             scrollSearchTrace.append("keyboard on screen: swipe kept inside \(Self.traceRectText(band))")
             return made
         }
+        // 作り直した理由がバーだけ(軌跡はキーボードに入らない)なら、帯に収まらなくてもキーボードを閉じない(閉じても始点はバーの上のまま)
+        if let path, !keyboard.containsClosed(x: path.fromX, y: path.fromY), !keyboard.containsClosed(x: path.toX, y: path.toY) { return path }
         if case .closed = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
             scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: closed it before swiping")
         } else {

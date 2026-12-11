@@ -814,6 +814,10 @@ extension MCPServer {
             guard swipes != 0 else { return "" }
             let bridgeCaveat = isAndroid ? "" : " (the XCUITest tree does not show Compose/Flutter"
                 + " scroll containers)"
+            // Android の scrollable は a11y の申告(SnapshotBuilder の isScrollable)。申告の無い木で「#id の容器を scrollFrame: に渡せ」は、一覧の無い
+            // ダイアログ・メニューで従えない案内になった(r4 amax F1)。申告しない自作の容器(指の操作だけで動く View)は木から見分けられないので、
+            // DSL の `ScrollStartCover.treeHasList` と同じ境界で案内しない側に倒す
+            guard !isAndroid else { return " No element in this tree declares itself scrollable, so the search swiped the whole screen." }
             return " No element in this tree declares itself scrollable\(bridgeCaveat), so the"
                 + " search swiped the whole screen. If the target sits in a horizontal row, scroll"
                 + " the row with ft_drag inside its bounds; a container that has a #id (testTag)"
