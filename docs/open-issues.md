@@ -32,15 +32,15 @@
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 6 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 17 | OI-582・OI-600・OI-626・OI-643・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
-|  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 20 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
-|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 13 | OI-660・OI-669・OI-676・OI-681・OI-691・OI-693・OI-720・OI-723・OI-738・OI-764・OI-766・OI-777・OI-788 |
+|  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 21 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-676・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
+|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 11 | OI-660・OI-669・OI-681・OI-691・OI-693・OI-720・OI-723・OI-738・OI-764・OI-766・OI-788 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 9 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-633・OI-648・OI-730・OI-750 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし |  | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 28 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-764 |
 | 低頻度 |  | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 20 | OI-146・OI-161・OI-163・OI-198・OI-320・OI-325・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-552・OI-648・OI-679・OI-730・OI-742・OI-768・OI-775 |
 | 環境側 |  | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 10 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-564 |
 | 据え置き | 方針で直さない | 挙動が意図どおりか、DR・ユーザーの決定で直さないと決めたもの。方針を変えるときに見直す | 16 | OI-140・OI-172・OI-182・OI-186・OI-193・OI-195・OI-197・OI-206・OI-224・OI-225・OI-291・OI-379・OI-474・OI-526・OI-758・OI-775 |
-|  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 24 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-604・OI-670・OI-671 |
+|  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 25 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-604・OI-670・OI-671・OI-777 |
 |  | OS や機械の側 | OS・Simulator・機械の側が原因で、ツールは検知と回復までのもの。OS・機械が変わったら見直す | 8 | OI-184・OI-235・OI-255・OI-315・OI-425・OI-450・OI-480・OI-482 |
 |  | 費用に見合わない | 直せるが、影響(文言・表示・時間の損・MCP だけ・既定でない経路)に対して重いもの。実害・利用者の実例が出たら見直す | 16 | OI-155・OI-168・OI-192・OI-194・OI-202・OI-204・OI-207・OI-208・OI-209・OI-219・OI-253・OI-256・OI-282・OI-370・OI-564・OI-687 |
 |  | アプリの作り | ツールの誤りではなく、アプリ・SUT の配置や部品の作りによるもの。SUT・部品を直すときに見直す | 3 | OI-427・OI-441・OI-466 |
@@ -455,6 +455,27 @@
 - 関係: 窓の下端に切られたボタンへ送れる容器が無いのに送れと言った件(同じ画面・直した)。OI-505(iOS の CMP・Flutter の tap の断り)とは別の形
 
 ### 次の一手: 測る口を足す
+### OI-676 iOS の `back()` が、2画面目でメニュー・アクションシートを閉じただけで画面は戻っていないのに、注記なしの ✅(アクションシートは cancel の動作まで走る)
+- 状態: 再現済み
+- 確認: 4d5d05670(2026-12-09)
+- 属性: 要測定・測る口を足す
+- 運用: 要注意 — `back()` は合否を変えない設計(DR-294)で、戻ったかは次の検証で確かめれば赤になる
+- 優先度: 中 — 誤った緑に近い(戻っていない事実を何も言わず、次のステップの赤に理由が付かない)
+- 費用: 重 — 見込み: in-app ブリッジに画面の段数(ナビゲーションの深さ)の申告を足して版を上げ、SwiftUI・UIKit・RN の back の前後で確かめる。木と今の申告だけでは見分けられないと確かめた(下の反例の確かめ)
+
+出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 im4 F1
+- 観測: M4Max -01・-02・E2EX-iOS(SwiftUI・NavigationStack)のメニュー画面(`#nav_menu` → `#btn_open_menu`)とダイアログ画面(`#nav_dialogs` → `#btn_action_sheet`)。Im49_G(run 20261208-191426Z-68558793)で「開く → `back()` → `notExist`(層)→ `exist(#btn_open_menu / #btn_action_sheet)` → `textIs`」を 5 周ずつ。back の 10/10 が status=passed・notes なし・note なし。直後の `exist(#btn_open_menu)`・`exist(#btn_action_sheet)` が緑 = 画面は戻っていない。メニューは `menu=none` のまま閉じ、アクションシートは毎回 `#txt_dialogs_result` = `sheet=cancel`(アプリの cancel 役のボタンの動作が走った)。別 run(Im49_F.S0020/S0030・-01/-02)でも注記なし 2/2
+- 追加の形: SwiftUI の横向き(Im49_W・run 20261208-193841Z-c3b879a4・-01)3/3 同じ。RN(E2EX-RN・Im49_V・run 20261208-193634Z-fd20a27c・-02)も 3/3 メニューだけ閉じて notes なし。対照: Flutter(E2EX-Flutter・横向き)は back がメニューに効かず `back-ineffective` が正しく出る。CMP(E2EX-CMP)は1回の back でメニューが閉じ画面もホームへ戻った(notes なし = 戻ったので事実どおり)
+- 期待: 画面が戻らず前面の層だけ閉じたなら `back-closed-layer`(`BackEffect.layerClosedNote`)か同等の注記で言う。アクションシートの cancel が走ったことも事実として言えると良い
+- 原因の観測: 推測 — `Sources/FTCore/BackEffect.swift` の `closedLayerOnly` は「後の木の識別子が前の木の識別子の真部分集合」を要求する。MCP の木(XCUITest)では、メニューが開いている間は背面の画面が木から消えメニューの 3 項目(menu_item_copy/share/delete)だけになる(`ft_tap #btn_open_menu` の snapshotAfter で観測)。DSL の observationSnapshot も同様なら、閉じた後の木(画面の id)は前の木(メニューの id)の部分集合にならず判定が立たない。アクションシートの項目は id を持たない(SwiftUI confirmationDialog の Button)ので「消えた押せる要素」も空。DSL 側の前後の木は未取得
+- 直し方: 原因を測る — DSL の前後の木を取り、部分集合の条件が成り立たない事実を確かめる。広げるなら反例(画面が戻った回)と見分ける(MN-108)
+- 関係: DR-294 の「最初の画面で開いたメニュー・ポップアップを `back()` で閉じる形は未測定」の、最初の画面でない側(cac4215de)
+- 追記(2026-12-09・探索 r2 aultra の対象外の記録): Android の形 — View で回転が Activity を作り直し自動ダイアログが開き直った後の `back()` が、ダイアログを閉じただけで画面が戻っていないのに注記なしの ✅(Aultra9b_B.S0010・MCP で回転後のダイアログを確認・1/1)。iOS の「前面の層だけ閉じた」と同じ型(Android の `back-closed-layer` の対象外)
+- 材料(2026-12-11・手元 iPhone 18 Pro -02/-03・E2EX-iOS・inapp-boost・メニュー画面・各 1/1): DSL の木はメニューを開いている間 `menu_item_copy` / `share` / `delete` と押せる入れ物だけで、in-app のモーダルの申告(3 つのまとまりを外した = 失敗文の `a modal view or popup layer at (0,0 402x874) is open and left 3 element group(s) out of the tree`)が付く。`back()` の後の木は画面の要素(`#btn_open_menu`・`#txt_menu_result = menu=none`・ナビゲーションバー)で、前の木の識別子の部分集合にならない = `closedLayerOnly` が立たない推測は確定。「層だけ閉じた」の材料は木にある: 前の木のモーダルの申告が後の木で消え、枠の外の要素が戻った(`FrontModalWatch.gone` と同じ証拠)。次は反例の確かめ: 申告のある層の上の `back()` が層を閉じたうえで画面も戻した回(シートの上のナビゲーション等)を、この証拠だけでは見分けられないので、外したまとまりの説明(`Toolbar` / 画面の題名)を前後で比べて見分けられるかを既存の SUT で確かめる
+- 検証の所要(2026-12-11): 一時シナリオ2本(開いた木・back の後の木を失敗時の要素一覧で採る)約 10 分
+- 反例の確かめ(2026-12-11・過去の結果のモーダルの申告の見本の全数と、前回の木): 今の材料では「層だけ閉じた」と「層を閉じて画面も戻った」を見分けられない。①モーダルの枠はメニューでもダイアログでも画面全体(`UITransitionView (0,0 402x874)`)で、`FrontModalWatch.gone` の証拠(枠の外の要素が戻る)は立たない。②外したまとまりの見本のラベルは `"Toolbar" "E2EX ホーム" "メニュー"` の形(親の画面の題名と今の画面の題名)で、戻った先のホーム画面にも題名「E2EX ホーム」と行「メニュー」が両方ある = 「見本のラベルが後の木にある」は戻った回にも当たる。CMP の見本はラベルが無い(`Compose scene behind a popup layer`)。③反例は実在する(CMP の1回の back でメニューが閉じ画面もホームへ戻った)。見分ける材料の候補: in-app ブリッジが画面の段数(`UINavigationController` の積み = SwiftUI の NavigationStack・UIKit・RN の画面のスタックが使う)を申告し、前後で減っていなければ「層だけ」。CMP・Flutter は申告できない = 黙る(反例の側に倒れない)
+- 検証の所要(2026-12-11・反例の確かめ): 過去の結果の見本の集計と読み 約 20 分
+
 ### OI-689 Flutter(iOS・inapp-boost)で、Return キーの無い数字パッドの欄への `pressEnter()` が注記なしの ✅、`hideKeyboard()` も Enter を送って ✅(SwiftUI・RN・CMP は「no Return key」で断る)
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
@@ -800,43 +821,6 @@
 - 関係: OI-583(SE3・xcuitest・CMP で探索の払いが前面の層を閉じる)の近縁。1回の DSL 観測なので低頻度を付けた
 
 ### 次の一手: 反例と見分ける
-### OI-676 iOS の `back()` が、2画面目でメニュー・アクションシートを閉じただけで画面は戻っていないのに、注記なしの ✅(アクションシートは cancel の動作まで走る)
-- 状態: 再現済み
-- 確認: 4d5d05670(2026-12-09)
-- 属性: 要測定・反例と見分ける
-- 運用: 要注意 — `back()` は合否を変えない設計(DR-294)で、戻ったかは次の検証で確かめれば赤になる
-- 優先度: 中 — 誤った緑に近い(戻っていない事実を何も言わず、次のステップの赤に理由が付かない)
-- 費用: 重 — 見込み・不確か: 判定が前後の木の識別子の部分集合を要求する理由と反例(最初の画面で開いたメニュー)の見分けを、DSL の前後の木で測る必要
-
-出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 im4 F1
-- 観測: M4Max -01・-02・E2EX-iOS(SwiftUI・NavigationStack)のメニュー画面(`#nav_menu` → `#btn_open_menu`)とダイアログ画面(`#nav_dialogs` → `#btn_action_sheet`)。Im49_G(run 20261208-191426Z-68558793)で「開く → `back()` → `notExist`(層)→ `exist(#btn_open_menu / #btn_action_sheet)` → `textIs`」を 5 周ずつ。back の 10/10 が status=passed・notes なし・note なし。直後の `exist(#btn_open_menu)`・`exist(#btn_action_sheet)` が緑 = 画面は戻っていない。メニューは `menu=none` のまま閉じ、アクションシートは毎回 `#txt_dialogs_result` = `sheet=cancel`(アプリの cancel 役のボタンの動作が走った)。別 run(Im49_F.S0020/S0030・-01/-02)でも注記なし 2/2
-- 追加の形: SwiftUI の横向き(Im49_W・run 20261208-193841Z-c3b879a4・-01)3/3 同じ。RN(E2EX-RN・Im49_V・run 20261208-193634Z-fd20a27c・-02)も 3/3 メニューだけ閉じて notes なし。対照: Flutter(E2EX-Flutter・横向き)は back がメニューに効かず `back-ineffective` が正しく出る。CMP(E2EX-CMP)は1回の back でメニューが閉じ画面もホームへ戻った(notes なし = 戻ったので事実どおり)
-- 期待: 画面が戻らず前面の層だけ閉じたなら `back-closed-layer`(`BackEffect.layerClosedNote`)か同等の注記で言う。アクションシートの cancel が走ったことも事実として言えると良い
-- 原因の観測: 推測 — `Sources/FTCore/BackEffect.swift` の `closedLayerOnly` は「後の木の識別子が前の木の識別子の真部分集合」を要求する。MCP の木(XCUITest)では、メニューが開いている間は背面の画面が木から消えメニューの 3 項目(menu_item_copy/share/delete)だけになる(`ft_tap #btn_open_menu` の snapshotAfter で観測)。DSL の observationSnapshot も同様なら、閉じた後の木(画面の id)は前の木(メニューの id)の部分集合にならず判定が立たない。アクションシートの項目は id を持たない(SwiftUI confirmationDialog の Button)ので「消えた押せる要素」も空。DSL 側の前後の木は未取得
-- 直し方: 原因を測る — DSL の前後の木を取り、部分集合の条件が成り立たない事実を確かめる。広げるなら反例(画面が戻った回)と見分ける(MN-108)
-- 関係: DR-294 の「最初の画面で開いたメニュー・ポップアップを `back()` で閉じる形は未測定」の、最初の画面でない側(cac4215de)
-- 追記(2026-12-09・探索 r2 aultra の対象外の記録): Android の形 — View で回転が Activity を作り直し自動ダイアログが開き直った後の `back()` が、ダイアログを閉じただけで画面が戻っていないのに注記なしの ✅(Aultra9b_B.S0010・MCP で回転後のダイアログを確認・1/1)。iOS の「前面の層だけ閉じた」と同じ型(Android の `back-closed-layer` の対象外)
-- 材料(2026-12-11・手元 iPhone 18 Pro -02/-03・E2EX-iOS・inapp-boost・メニュー画面・各 1/1): DSL の木はメニューを開いている間 `menu_item_copy` / `share` / `delete` と押せる入れ物だけで、in-app のモーダルの申告(3 つのまとまりを外した = 失敗文の `a modal view or popup layer at (0,0 402x874) is open and left 3 element group(s) out of the tree`)が付く。`back()` の後の木は画面の要素(`#btn_open_menu`・`#txt_menu_result = menu=none`・ナビゲーションバー)で、前の木の識別子の部分集合にならない = `closedLayerOnly` が立たない推測は確定。「層だけ閉じた」の材料は木にある: 前の木のモーダルの申告が後の木で消え、枠の外の要素が戻った(`FrontModalWatch.gone` と同じ証拠)。次は反例の確かめ: 申告のある層の上の `back()` が層を閉じたうえで画面も戻した回(シートの上のナビゲーション等)を、この証拠だけでは見分けられないので、外したまとまりの説明(`Toolbar` / 画面の題名)を前後で比べて見分けられるかを既存の SUT で確かめる
-- 検証の所要(2026-12-11): 一時シナリオ2本(開いた木・back の後の木を失敗時の要素一覧で採る)約 10 分
-
-### OI-777 E2EY-iOS(SwiftUI)の「折りたたみヘッダとタブ」(A11)の横向きで、ヘッダが縮んで画面から消えたまま、上向きの探索が木に残るフォローのボタン(枠はナビゲーションバーの中)を「found」として止め、`exist("フォロー", scroll: .up)` / `select("#btn_follow", scroll: .up).textIs("フォロー")` / `scrollTo("#btn_follow", direction: .up)` は注記なしの ✅、`tap("フォロー", scroll: .up)` は「#BackButton に当たる」で赤(inapp-boost)
-- 状態: 再現済み
-- 確認: e09150b34(2026-12-10)
-- 属性: 要測定・反例と見分ける
-- 運用: 要注意 — 画面に描かれていないボタンを「在る・フォローと読める」と言って緑(検証)。tap は誤った赤。`scrollToTop()` の後に素で押せば届く。続けてヘッダの状態を確かめれば赤にできる
-- 優先度: 中 — 誤った緑(注記なし。後続の検証で赤にできる)。横向き・inapp-boost に限る
-- 費用: 重 — 見込み・不確か: 探索の「見つかった」の門(`isOffscreenForSearch`)はタップの整定・検証の探索も共有し、触ると全 SUT + xcuitest モードの確かめが要る(app-framework-scroll.md)。なぜ門を通るかが未読
-
-出典: 探索的テスト(2026-12-10・版 e09150b34・`_work/explore-20261210/`)の r3 imax F1・F2
-- 観測: M1Max iPhone 18 Pro(iOS 27.2)-01/-02・E2EY-iOS の A11・横向き・inapp-boost・load1 8.1。誤った緑: `rotateTo(.landscape)` → `tap("投稿 10", scroll: .down)` → `textIs("header=collapsed")` ✅ → `exist("フォロー", scroll: .up)` ✅(4/4)/ `select("#btn_follow", scroll: .up).textIs("フォロー")` ✅(4/4)→ `textIs("header=expanded")` ❌ actual "header=collapsed"(Imax3_I・Imax3_J、両台 = 8/8)。`exist("#btn_follow", scroll: .up)` 1/1・`scrollTo("#btn_follow", direction: .up)` 1/1 も同じ。誤った赤: `tap("いいね", scroll: .down)` → `tap("いいね 30", scroll: .down)` → `tap("フォロー", scroll: .up)` ❌「アプリの当たり判定が #BackButton に当たる … Scrolling in the step's scroll: direction did not bring the target out」(5/5 + タブを替えない形 1/1 = 6/6)
-- 別の手段・対照: 失敗時のスクリーンショットにヘッダ(見出し・フォロー)は描かれていない。木では `#btn_follow (393,44 87x34)` がナビゲーションバー (0,24 874x54) の中、外側の縦の容器は (0,145 874x257)。同じ位置の staticText `#txt_profile_header` への同じ検証は可視性検証が「the element's centre is outside the scroll container」で ❌(ボタンのラベルの検証は guardMs 0 = 可視性検証が走っていない)。scroll: なしの `select` / `waitForDisplay` は「element not found」で正しく ❌。縦向きは送ってヘッダを出してから ✅(2/2 + 1/1)。A10 の隠れるバーは縦横とも ✅。xcuitest モードは誤った緑にならない(払いが動かず「nothing moved at all」で ❌。横向きでナビゲーションバーの上から払っていた形 = 2026-12-11 に直した)
-- 原因の観測: 一部 — 探索の終わりは trace で観測済み: 全回 `scroll-search-end: reason=found, elementFrame=393.3,44.7 87.7x34.3, container=0,187.7 874x214.3, swipes=8`(F2 は swipes=2)= 要素の枠が払った容器(上端 187.7)の外・ナビゲーションバーの中でも「found」で止める(`reason = "found"` は `Sources/FTCore/StepExecutor+ScrollSearch.swift:873`、門は同 :1463 の `TapTargetGeometry.isOffscreenForSearch`)。なぜこの枠が門を通るか(画面の内なら見つかったとする判定か、容器の推定がナビゲーションバーの枠を含めるか)は未読。ボタンのラベルの検証で可視性検証が走らない理由も未読
-- 直し方: 原因を測る — この1本で `isOffscreenForSearch` の入力(要素・推定した容器・画面)と答えを trace に残して読む。「払った容器の外に枠がある要素を found としない」に直すなら、容器の外へはみ出して見えている正当な形(貼り付く見出し・容器の外のヘッダの一部)が既存の SUT・固定コーパスで反例にならないかを先に確かめる(MN-108)。ボタンで可視性検証が走らない理由は別に読む(同じ画面の staticText は走って赤になる)
-- 関係: OI-716(シートの裏で木に入った時点で止める)・OI-682(BackButton の断り)と同じ型の、覆いの無い形。OI-555(Android の Flutter の同じ画面の誤った成功・木に材料なし)の iOS の別の根
-- 原因の観測(2026-12-11・コードの読み): 「見つかった」の門は `StepExecutor+ScrollSearch.swift` の `!buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen`。`isOffscreenForSearch` は画面の枠だけを見る(中心 (437,62) は画面の中 = 偽。容器の外で画面に映る要素は掴み直しと警告で扱う設計)。ナビゲーションバーの下を止める2つ(`coveredOutsideContainerBeyondOneLift` と `edgeBarCoveringCentre`)は `paintOrderIsReal`(iOS は全要素が z を持つときだけ。in-app は全要素が UIView のときだけ z を送る)が真のときだけ働き、SwiftUI の木では飛ぶ(RN の同じ画面が守られるのは RN の木が z を持つため)。材料不足: 門に着いた経路(結果 JSON の `scroll-search-end` の `lastSend` = 見切れの寄せを使い切ったか)。直し方の形: 申告したスクロール容器の子孫で枠が丸ごと容器の外の対象を found にしない(反例: 容器の外に固定したクローム・FAB・深さから組んだ嘘の親子・`safeAreaInset`・既存の ghost の設計)
-- 材料(2026-12-11・手元 iPhone 18 Pro -0x・inapp-boost・同じ手順 1/1 で再現): `scroll-search-end` は `lastSend: swipe`・`swipes: 2`・`reason: found` = 見切れの寄せを使い切った経路ではなく、素の払い2本の後の読みで門を通った。失敗時の木では `#btn_follow (393,44 87x34)` と `#txt_profile_header (352,8 168x24)` が外側の縦の容器 `other scroll (0,145 874x257)` の直後に並び(= その子孫)、枠は丸ごと容器の上端 145 より上。内側の一覧は `other scroll (0,187 874x214)`。直し方の形「申告した容器の子孫で枠が丸ごと容器の外の対象を found にしない」の入力は木にある。次は反例の確かめ: 既存の SUT と固定コーパスで、申告した容器の子孫なのに枠が丸ごと容器の外で、画面に描かれている要素(貼り付く見出し・`safeAreaInset`・容器の外に固定したクローム)が無いかを数える
-- 検証の所要(2026-12-11): 一時シナリオを書いて1本回し、足跡と木を読む 約 10 分
-
 ### OI-669 横向きの CMP(Android)でドロワーを開いたまま裏を `tap(…, scroll: .up/.down)` で探すと、払いが暗幕でドロワーを閉じ、現れた裏のボタンを押して注記なしの ✅(覆いの控えが付かない = `androidCover: none`)
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)

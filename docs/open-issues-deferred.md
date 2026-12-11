@@ -254,6 +254,27 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
   - 材料: 推測(セレクタなしの消去は木の焦点の欄 `focusedEditable` を要し、押し潰されて木から外れると no-input-focus で断ると読める。消去側のコードは読んでいない)。DR-264(木に焦点の欄が無い type はキーイベントで送らない)と同じ扱いなら断るのは決まりどおりで、残るのは失敗文に対処の行が無い点(`inputFocusMissMessage` = OI-648 の文言の直しと同じ箇所)
 
 ### 据え置きの理由: 材料が無い
+### OI-777 E2EY-iOS(SwiftUI)の「折りたたみヘッダとタブ」(A11)の横向きで、ヘッダが縮んで画面から消えたまま、上向きの探索が木に残るフォローのボタン(枠はナビゲーションバーの中)を「found」として止め、`exist("フォロー", scroll: .up)` / `select("#btn_follow", scroll: .up).textIs("フォロー")` / `scrollTo("#btn_follow", direction: .up)` は注記なしの ✅、`tap("フォロー", scroll: .up)` は「#BackButton に当たる」で赤(inapp-boost)
+- 状態: 再現済み
+- 確認: e09150b34(2026-12-10)
+- 属性: 据え置き・材料が無い
+- 運用: 要注意 — 画面に描かれていないボタンを「在る・フォローと読める」と言って緑(検証)。tap は誤った赤。`scrollToTop()` の後に素で押せば届く。続けてヘッダの状態を確かめれば赤にできる
+- 優先度: 中 — 誤った緑(注記なし。後続の検証で赤にできる)。横向き・inapp-boost に限る
+- 費用: 重 — 見込み・不確か: 探索の「見つかった」の門(`isOffscreenForSearch`)はタップの整定・検証の探索も共有し、触ると全 SUT + xcuitest モードの確かめが要る(app-framework-scroll.md)。なぜ門を通るかが未読
+
+出典: 探索的テスト(2026-12-10・版 e09150b34・`_work/explore-20261210/`)の r3 imax F1・F2
+- 観測: M1Max iPhone 18 Pro(iOS 27.2)-01/-02・E2EY-iOS の A11・横向き・inapp-boost・load1 8.1。誤った緑: `rotateTo(.landscape)` → `tap("投稿 10", scroll: .down)` → `textIs("header=collapsed")` ✅ → `exist("フォロー", scroll: .up)` ✅(4/4)/ `select("#btn_follow", scroll: .up).textIs("フォロー")` ✅(4/4)→ `textIs("header=expanded")` ❌ actual "header=collapsed"(Imax3_I・Imax3_J、両台 = 8/8)。`exist("#btn_follow", scroll: .up)` 1/1・`scrollTo("#btn_follow", direction: .up)` 1/1 も同じ。誤った赤: `tap("いいね", scroll: .down)` → `tap("いいね 30", scroll: .down)` → `tap("フォロー", scroll: .up)` ❌「アプリの当たり判定が #BackButton に当たる … Scrolling in the step's scroll: direction did not bring the target out」(5/5 + タブを替えない形 1/1 = 6/6)
+- 別の手段・対照: 失敗時のスクリーンショットにヘッダ(見出し・フォロー)は描かれていない。木では `#btn_follow (393,44 87x34)` がナビゲーションバー (0,24 874x54) の中、外側の縦の容器は (0,145 874x257)。同じ位置の staticText `#txt_profile_header` への同じ検証は可視性検証が「the element's centre is outside the scroll container」で ❌(ボタンのラベルの検証は guardMs 0 = 可視性検証が走っていない)。scroll: なしの `select` / `waitForDisplay` は「element not found」で正しく ❌。縦向きは送ってヘッダを出してから ✅(2/2 + 1/1)。A10 の隠れるバーは縦横とも ✅。xcuitest モードは誤った緑にならない(払いが動かず「nothing moved at all」で ❌。横向きでナビゲーションバーの上から払っていた形 = 2026-12-11 に直した)
+- 原因の観測: 一部 — 探索の終わりは trace で観測済み: 全回 `scroll-search-end: reason=found, elementFrame=393.3,44.7 87.7x34.3, container=0,187.7 874x214.3, swipes=8`(F2 は swipes=2)= 要素の枠が払った容器(上端 187.7)の外・ナビゲーションバーの中でも「found」で止める(`reason = "found"` は `Sources/FTCore/StepExecutor+ScrollSearch.swift:873`、門は同 :1463 の `TapTargetGeometry.isOffscreenForSearch`)。なぜこの枠が門を通るか(画面の内なら見つかったとする判定か、容器の推定がナビゲーションバーの枠を含めるか)は未読。ボタンのラベルの検証で可視性検証が走らない理由も未読
+- 直し方: 原因を測る — この1本で `isOffscreenForSearch` の入力(要素・推定した容器・画面)と答えを trace に残して読む。「払った容器の外に枠がある要素を found としない」に直すなら、容器の外へはみ出して見えている正当な形(貼り付く見出し・容器の外のヘッダの一部)が既存の SUT・固定コーパスで反例にならないかを先に確かめる(MN-108)。ボタンで可視性検証が走らない理由は別に読む(同じ画面の staticText は走って赤になる)
+- 関係: OI-716(シートの裏で木に入った時点で止める)・OI-682(BackButton の断り)と同じ型の、覆いの無い形。OI-555(Android の Flutter の同じ画面の誤った成功・木に材料なし)の iOS の別の根
+- 原因の観測(2026-12-11・コードの読み): 「見つかった」の門は `StepExecutor+ScrollSearch.swift` の `!buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen`。`isOffscreenForSearch` は画面の枠だけを見る(中心 (437,62) は画面の中 = 偽。容器の外で画面に映る要素は掴み直しと警告で扱う設計)。ナビゲーションバーの下を止める2つ(`coveredOutsideContainerBeyondOneLift` と `edgeBarCoveringCentre`)は `paintOrderIsReal`(iOS は全要素が z を持つときだけ。in-app は全要素が UIView のときだけ z を送る)が真のときだけ働き、SwiftUI の木では飛ぶ(RN の同じ画面が守られるのは RN の木が z を持つため)。材料不足: 門に着いた経路(結果 JSON の `scroll-search-end` の `lastSend` = 見切れの寄せを使い切ったか)。直し方の形: 申告したスクロール容器の子孫で枠が丸ごと容器の外の対象を found にしない(反例: 容器の外に固定したクローム・FAB・深さから組んだ嘘の親子・`safeAreaInset`・既存の ghost の設計)
+- 材料(2026-12-11・手元 iPhone 18 Pro -0x・inapp-boost・同じ手順 1/1 で再現): `scroll-search-end` は `lastSend: swipe`・`swipes: 2`・`reason: found` = 見切れの寄せを使い切った経路ではなく、素の払い2本の後の読みで門を通った。失敗時の木では `#btn_follow (393,44 87x34)` と `#txt_profile_header (352,8 168x24)` が外側の縦の容器 `other scroll (0,145 874x257)` の直後に並び(= その子孫)、枠は丸ごと容器の上端 145 より上。内側の一覧は `other scroll (0,187 874x214)`。直し方の形「申告した容器の子孫で枠が丸ごと容器の外の対象を found にしない」の入力は木にある。次は反例の確かめ: 既存の SUT と固定コーパスで、申告した容器の子孫なのに枠が丸ごと容器の外で、画面に描かれている要素(貼り付く見出し・`safeAreaInset`・容器の外に固定したクローム)が無いかを数える
+- 検証の所要(2026-12-11): 一時シナリオを書いて1本回し、足跡と木を読む 約 10 分
+- 反例の確かめ(2026-12-11・固定コーパス 55 画面の全数): 「申告したスクロール容器の子孫(深さから組む・z のある木は z で絞る)で、枠が丸ごと容器の外・中心は画面の中」は 6 画面 71 件に当たり、描かれている正当な形を含む — sut-ec-mobile(Android)の下のタブバー(深さの親子が一覧の下に化けた形・10 件)、Apple マップの経路の「出発 赤羽駅」の見出し(一覧の上に固定して描かれる帯・3 画面 14 件。OI-777 と同じ「容器の上の帯にある子孫」)、Google マップの一覧の縁の外のカード(37+10 件)。木の幾何では OI-777 と見分けられない = 「found にしない」は入れない(MN-108)。もう1つの材料の画素の検証は、ボタンのラベルでは設計どおり走らない(`OcclusionEligibility`: 文字の型でなく、タイトルの申告 `drawnTitle` も同じラベルの文字の子も無い SwiftUI のボタン = アイコンのボタンの誤った赤を避ける足切り)。同じ位置の staticText は可視性検証で赤になる
+- 据え置き(2026-12-11・材料が無い): 描かれていないことを言う材料が木に無い(SwiftUI の木に z が無い・ボタンのタイトルの申告が無い)。ブリッジが SwiftUI のボタンの描いた文字か塗り順を申告できるようになったら見直す
+- 検証の所要(2026-12-11・反例の確かめ): コーパスの走査と読み 約 20 分
+
 ### OI-670 View(Android)のドロワーを開いたまま、ドロワーの面に丸ごと覆われた裏のボタンへの `tap` が「may have hit」の注意だけで ✅(撃っている)(実機で撃っていた遅いドラッグは直した)
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
