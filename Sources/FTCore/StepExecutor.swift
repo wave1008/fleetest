@@ -429,7 +429,9 @@ public final class StepExecutor {
     public var dialogSearchGateWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
     /// このステップが解決に読んだ木(`freshSnapshot` / `assertionSnapshot` が最後に読んだもの)とその持ち主。execute の入口で戻す
     var lastTreeThisStep: SnapshotResponse?
-    var lastTreeOwnerThisStep: String? { lastTreeThisStep?.sessionBundleID }
+    var lastTreeOwnerThisStep: String? {
+        lastTreeThisStep?.sessionBundleID
+    }
 
     /// 起こしたアプリのプロセスが居ないのに、いま読んだ木が別のアプリのものなら、断り文を返す(`AppProcessGone`)。
     /// `launchedBundleID` が nil(起こしていない・home / アプリ切替 / 終了の後)・照会が注入されていない・iOS では何も言わない
