@@ -13,6 +13,8 @@ public enum DeviceCondition: Codable, Equatable, Hashable, Sendable {
     /// `ValuePattern`。正規化した OS 文字列(`"iOS x.y[.z]"` / `"Android x"`)に当てる。全分岐が OS 名で始まること。
     /// パターンに無い OS の台には合わない(`.minOS` と違い、他の OS の台も縛る)
     case os(String)
+    /// iOS のモード(`IOSMode` の値)。台の実効モード(縮退した台は縮退後)に当てる。Android の台は縛らない(モードが無い)
+    case iosMode(String)
 
     /// DSL の書き方どおりの表記(失敗文・診断用。`.minOS(ios: "18")` 等)。FTDSLMacros の `DeviceConditionSpec.described` と同じ綴り
     public var described: String {
@@ -24,6 +26,7 @@ public enum DeviceCondition: Codable, Equatable, Hashable, Sendable {
         case .minOS(let platform, let version): return ".minOS(\(platform): \"\(version)\")"
         case .model(let p): return ".model(\"\(p)\")"
         case .os(let p): return ".os(\"\(p)\")"
+        case .iosMode(let m): return ".iosMode(\"\(m)\")"
         }
     }
 
@@ -51,6 +54,8 @@ public enum DeviceCondition: Codable, Equatable, Hashable, Sendable {
                 return "os: alternative \"\(branch)\" in \"\(pattern)\" must start with \"iOS \" or \"Android \""
             }
             return nil
+        case .iosMode(let mode):
+            return IOSMode.all.contains(mode) ? nil : "iosMode: \"\(mode)\" must be \"inapp-boost\" or \"xcuitest\""
         }
     }
 
@@ -144,15 +149,27 @@ public struct DeviceTraits: Codable, Equatable, Hashable, Sendable {
     /// 正規化済み `"iOS 27.2"` / `"Android 17"`
     public var osVersion: String?
     public var model: String?
+    /// iOS の実効モード(`IOSMode`)。台の観測では読まず、実行の側(プロファイルの台の mode・接続・MCP)が `withIOSMode` で重ねる。
+    /// nil = 重ねていない(iOS の台で `.iosMode` を縛ると読めなかった扱い)
+    public var iosMode: String?
 
     public init(platform: String, physical: Bool, foldable: Bool? = nil, homeButton: Bool? = nil,
-                osVersion: String? = nil, model: String? = nil) {
+                osVersion: String? = nil, model: String? = nil, iosMode: String? = nil) {
         self.platform = platform
         self.physical = physical
         self.foldable = foldable
         self.homeButton = homeButton
         self.osVersion = osVersion
         self.model = model
+        self.iosMode = iosMode
+    }
+
+    /// iOS の台にだけモードを重ねる(nil = 既定の xcuitest。供給 `BridgeProvisioner` と同じ既定)。他の OS はそのまま
+    public func withIOSMode(_ mode: String?) -> DeviceTraits {
+        guard platform == "ios" else { return self }
+        var copy = self
+        copy.iosMode = mode ?? IOSMode.xcuitest
+        return copy
     }
 }
 
@@ -246,6 +263,10 @@ public enum DeviceRequirementMatch {
                ValuePattern.alternatives(p).contains(prefix + "*") { return .matches }
             guard let os = t.osVersion else { return .unreadable("osVersion") }
             return ValuePattern.patternMatches(p, value: os) ? .matches : .doesNotMatch
+        case .iosMode(let mode):
+            guard t.platform == "ios" else { return .notBinding }
+            guard let have = t.iosMode else { return .unreadable("iosMode") }
+            return have == mode ? .matches : .doesNotMatch
         case .minOS(let platform, let version):
             guard platform == t.platform, let want = DeviceVersion.parse(version) else { return .notBinding }
             guard let os = t.osVersion,

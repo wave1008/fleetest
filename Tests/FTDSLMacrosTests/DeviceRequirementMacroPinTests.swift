@@ -32,6 +32,10 @@ final class DeviceRequirementMacroPinTests: XCTestCase {
         (.os("ios 27"), .os("ios 27")),
         (.os("*"), .os("*")),
         (.os(""), .os("")),
+        (.iosMode("inapp-boost"), .iosMode("inapp-boost")),
+        (.iosMode("xcuitest"), .iosMode("xcuitest")),
+        (.iosMode("hybrid"), .iosMode("hybrid")),
+        (.iosMode(""), .iosMode("")),
     ]
 
     func test宣言の検査はFTCoreと判定も文言も同じ() {

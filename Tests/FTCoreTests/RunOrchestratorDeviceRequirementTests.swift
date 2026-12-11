@@ -199,6 +199,20 @@ final class RunOrchestratorDeviceRequirementTests: XCTestCase {
         XCTAssertNil(f.orchestrator.declaredMatchNote(item: item("S"), worker: driverless(traits(foldable: true)), declared: "fold"))
     }
 
+    /// iOS のモードは観測ではなく接続の実効モードで載る(縮退した台は xcuitest)。予定の性質のモードより接続が勝つ
+    func testEffectiveTraitsCarryTheConnectionsIOSMode() {
+        func worker(_ platform: String, mode: String?, traits t: DeviceTraits?) -> RunWorker {
+            RunWorker(label: "w(\(platform):1)", platform: platform, driver: NoteUnusedDriver(),
+                      connection: DriverConnection(platform: platform, mode: mode), logicalName: "w",
+                      deviceKind: nil, deviceTraits: t)
+        }
+        XCTAssertEqual(worker("ios", mode: IOSMode.inappBoost, traits: nil).effectiveTraits.iosMode, IOSMode.inappBoost)
+        XCTAssertEqual(worker("ios", mode: nil, traits: traits(foldable: true)).effectiveTraits.iosMode, IOSMode.xcuitest)
+        let planned = traits(foldable: true).withIOSMode(IOSMode.inappBoost)
+        XCTAssertEqual(worker("ios", mode: nil, traits: planned).effectiveTraits.iosMode, IOSMode.xcuitest)
+        XCTAssertNil(worker("android", mode: nil, traits: nil).effectiveTraits.iosMode)
+    }
+
     /// 一覧の前の供給が観測せず(性質なしで合流)、一覧の後に観測した性質があるとき、合流するレーンはそれを引き継ぐ:
     /// 引き継がないと effectiveTraits が foldable を読めず、合う台で走るはずの item が「読めなかった」赤になる
     func testLaneJoiningWithoutTraitsTakesThePlannedOnes() {

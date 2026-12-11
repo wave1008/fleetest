@@ -176,9 +176,11 @@ public struct RunWorker: @unchecked Sendable {
     /// 読み手は `effectiveTraits`(nil を「全部読めなかった」に倒す)を使う
     public let deviceTraits: DeviceTraits?
 
-    /// 条件の判定に使う性質。観測が無くても platform と physical は台の接続から分かる(他は読めなかった = nil)
+    /// 条件の判定に使う性質。観測が無くても platform と physical は台の接続から分かる(他は読めなかった = nil)。
+    /// iOS のモードは供給後の接続の実効モード(実機の inapp-boost が縮退した台は xcuitest)
     public var effectiveTraits: DeviceTraits {
-        deviceTraits ?? DeviceTraits(platform: platform, physical: connection.physical)
+        (deviceTraits ?? DeviceTraits(platform: platform, physical: connection.physical))
+            .withIOSMode(connection.recordedMode)
     }
 
     /// 性質だけ差し替えた写し(復帰した台へ、旧い台の観測を引き継ぐ)

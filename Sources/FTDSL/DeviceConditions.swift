@@ -19,4 +19,5 @@ public struct FTDeviceCondition: Sendable {
     }
     public static func model(_ pattern: String) -> FTDeviceCondition { FTDeviceCondition(condition: .model(pattern)) }
     public static func os(_ pattern: String) -> FTDeviceCondition { FTDeviceCondition(condition: .os(pattern)) }
+    public static func iosMode(_ mode: String) -> FTDeviceCondition { FTDeviceCondition(condition: .iosMode(mode)) }
 }

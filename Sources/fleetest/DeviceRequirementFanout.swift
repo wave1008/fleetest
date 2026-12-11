@@ -56,8 +56,8 @@ enum DeviceRequirementFanout {
             }
             var perDevice: [String: DeviceTraits] = [:]
             for entry in job.entries {
-                perDevice[entry.name] = observed[entry.name]
-                    ?? DeviceTraits(platform: entry.platform, physical: entry.spec.isPhysical)
+                perDevice[entry.name] = (observed[entry.name]
+                    ?? DeviceTraits(platform: entry.platform, physical: entry.spec.isPhysical)).withIOSMode(entry.spec.mode)
             }
             results.withLock { $0[job.key] = perDevice }
         }

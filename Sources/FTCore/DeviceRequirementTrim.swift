@@ -8,9 +8,22 @@ public enum DeviceRequirementTrim {
     /// (別の機械の同名の台に手元の観測を当てない)。無ければ platform と physical だけ確定・残りは読めなかった。
     /// 機械をまたぐ観測は親が `MachineDeviceTraits` で持ち、子へは自分の機械のぶんだけ運ぶ(`DeviceRequirementCandidacy.childTraits`)。
     /// 子の中の台は全部この機械のものなので、ここは素の名前で引く
+    /// iOS のモードはプロファイルの台の mode(供給前なので実機の縮退は見えない。縮退した台は実行時の `RunWorker.effectiveTraits` が外す)
     public static func traits(of device: ResolvedDevice, observed: [String: DeviceTraits]) -> DeviceTraits {
-        if MachineDispatch.normalize(device.spec.machine) == nil, let known = observed[device.name] { return known }
-        return DeviceTraits(platform: device.platform, physical: device.spec.isPhysical)
+        if MachineDispatch.normalize(device.spec.machine) == nil, let known = observed[device.name] {
+            return known.withIOSMode(device.spec.mode)
+        }
+        return DeviceTraits(platform: device.platform, physical: device.spec.isPhysical).withIOSMode(device.spec.mode)
+    }
+
+    /// 観測した性質(鍵 = 台の名前)へプロファイルの台の iOS のモードを重ねる。観測の無い台は足さない(読めなかったのまま)。
+    /// 供給に合流しなかった台の結論(`RunOrchestrator.registerNeverJoined`)が `.iosMode` を読めるようにする
+    public static func withProfileModes(_ observed: [String: DeviceTraits], devices: [ResolvedDevice]) -> [String: DeviceTraits] {
+        var result = observed
+        for device in devices where MachineDispatch.normalize(device.spec.machine) == nil {
+            result[device.name] = result[device.name]?.withIOSMode(device.spec.mode)
+        }
+        return result
     }
 
     /// 機械の鍵(手元 = "local"。機械をまたぐ観測 `MachineDeviceTraits` の外側の鍵)

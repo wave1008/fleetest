@@ -60,6 +60,18 @@ final class DirectRunDeviceGateTests: XCTestCase {
         guard case .unchecked = v else { return XCTFail("\(v)") }
     }
 
+    /// 直指定ではモードが分からない: `.iosMode` は確かめずに走らせる(xcuitest と決めて飛ばさない)。Android は縛らない
+    func testIOSModeIsUncheckedOnADirectPort() {
+        let set = DeviceRequirementSet(required: [.iosMode(IOSMode.inappBoost)])
+        let ios = DriverConnection(platform: "ios", port: 8123)
+        XCTAssertNil(DirectRunDeviceGate.traits(for: ios, androidPhysical: nil, observed: nil).iosMode)
+        guard case .unchecked = DirectRunDeviceGate.verdict(set, connection: ios, androidPhysical: nil, observed: nil, label: "ios:8123") else {
+            return XCTFail("\(DirectRunDeviceGate.verdict(set, connection: ios, androidPhysical: nil, observed: nil, label: "ios:8123"))")
+        }
+        let android = DriverConnection(platform: "android", serial: "emulator-5554")
+        XCTAssertEqual(DirectRunDeviceGate.verdict(set, connection: android, androidPhysical: false, observed: nil, label: "a"), .run)
+    }
+
     func testPhysicalnessComesFromTheConnection() {
         XCTAssertFalse(DirectRunDeviceGate.traits(for: DriverConnection(platform: "android", serial: "emulator-5554"), androidPhysical: shape(DriverConnection(platform: "android", serial: "emulator-5554")), observed: nil).physical)
         XCTAssertTrue(DirectRunDeviceGate.traits(for: DriverConnection(platform: "android", serial: "14141JEC"), androidPhysical: shape(DriverConnection(platform: "android", serial: "14141JEC")), observed: nil).physical)

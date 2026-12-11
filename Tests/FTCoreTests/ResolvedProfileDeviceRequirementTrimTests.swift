@@ -48,6 +48,32 @@ final class ResolvedProfileDeviceRequirementTrimTests: XCTestCase {
         }
     }
 
+    /// iOS のモードはプロファイルの台の mode(nil = xcuitest)で決まる。観測の有無に依らない
+    func testIOSModeScenarioKeepsTheDeviceOfThatMode() {
+        func moded(_ name: String, _ mode: String?) -> ResolvedDevice {
+            var spec = DeviceSpec(name: name, kind: .physical, udid: "U-\(name)")
+            spec.mode = mode
+            return ResolvedDevice(platform: "ios", spec: spec)
+        }
+        let boost = DeviceRequirementSet(required: [.iosMode(IOSMode.inappBoost)])
+        for observed in [traits, [:]] {
+            let kept = profile([moded("Pro", nil), moded("Duo", IOSMode.inappBoost)]).limitingDevices(
+                iosScenarios: 1, androidScenarios: 0, requirements: [req(boost)], traits: observed, avoiding: { _ in false })
+            XCTAssertEqual(names(kept), ["Duo"], "observed \(observed.keys.sorted())")
+        }
+    }
+
+    /// 供給に合流しなかった台の結論の入力: 観測した台にだけプロファイルのモードを重ね、観測の無い台は足さない
+    func testWithProfileModesOverlaysOnlyObservedDevices() {
+        var boostSpec = DeviceSpec(name: "Duo", kind: .virtual)
+        boostSpec.mode = IOSMode.inappBoost
+        let devices = [ResolvedDevice(platform: "ios", spec: boostSpec), device("Pro"), device("Gone")]
+        let out = DeviceRequirementTrim.withProfileModes(["Duo": traits["Duo"]!, "Pro": traits["Pro"]!], devices: devices)
+        XCTAssertEqual(out["Duo"]?.iosMode, IOSMode.inappBoost)
+        XCTAssertEqual(out["Pro"]?.iosMode, IOSMode.xcuitest)
+        XCTAssertNil(out["Gone"])
+    }
+
     /// 宣言が無ければ従来どおり先頭の1台(`prefix`)。**宣言の無い run の挙動は変えない**
     func testUndeclaredRunKeepsTheOldPrefix() {
         let kept = profile([device("Pro"), device("Duo")]).limitingDevices(

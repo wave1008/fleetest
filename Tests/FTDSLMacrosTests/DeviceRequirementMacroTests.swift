@@ -74,6 +74,22 @@ final class DeviceRequirementMacroTests: XCTestCase {
             macroSpecs: macros)
     }
 
+    func testモードの条件はFTCoreの綴りで展開する() {
+        let field = "deviceRequirements: .init(required: [.os(\"iOS *\"), .iosMode(\"inapp-boost\")]),"
+        assertMacroExpansion(
+            """
+            @TestClass
+            @RequiresDevice(.os("iOS *"), .iosMode("inapp-boost"))
+            class T {
+                @Test
+                func S0010() {
+                }
+            }
+            """,
+            expandedSource: expected(entries: [("S0010", [field])]),
+            macroSpecs: macros)
+    }
+
     func testテストだけの宣言はそのテストにだけ載る() {
         assertMacroExpansion(
             """
@@ -152,7 +168,7 @@ final class DeviceRequirementMacroTests: XCTestCase {
     // MARK: コンパイルエラー
 
     private static let forms =
-        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\") or .os(\"…\")"
+        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\"), .os(\"…\") or .iosMode(\"…\")"
 
     func test変数と補間と呼び出しと別の綴りはリテラルでないとして断る() {
         let notLiteral = "@RequiresDevice takes only \(Self.forms), written directly"

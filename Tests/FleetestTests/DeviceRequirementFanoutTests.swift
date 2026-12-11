@@ -32,8 +32,21 @@ final class DeviceRequirementFanoutTests: XCTestCase {
             remote: { machine, _, _ in calls.withLock { $0.append(machine) }; return .traits(["sim": Self.foldableTraits]) },
             local: { _ in ["sim": Self.plainTraits] }, log: { _ in })
         XCTAssertEqual(calls.value, ["M1"])
-        XCTAssertEqual(observed["local"]?["sim"], plain)
-        XCTAssertEqual(observed["M1"]?["sim"], foldable, "同名の台は機械ごとに別の性質")
+        XCTAssertEqual(observed["local"]?["sim"], plain.withIOSMode(nil))
+        XCTAssertEqual(observed["M1"]?["sim"], foldable.withIOSMode(nil), "同名の台は機械ごとに別の性質")
+    }
+
+    /// 別の機械の台の iOS のモードはプロファイルの台の mode で重ねる(向こうの観測はモードを持たない)
+    func testRemoteTraitsCarryTheEntrysIOSMode() {
+        let boosted = DeviceMachineGrouping.CatalogEntry(
+            platform: "ios", spec: DeviceSpec(name: "sim", kind: .virtual, mode: IOSMode.inappBoost))
+        let jobs = [DeviceRequirementFanout.Job(key: "M1", machine: "M1", profile: "p", entries: [boosted]),
+                    DeviceRequirementFanout.Job(key: "M2", machine: "M2", profile: "p", entries: [entry("sim")])]
+        let observed = DeviceRequirementFanout.observe(
+            project: "P", jobs: jobs, remote: { machine, _, _ in machine == "M1" ? .traits(["sim": Self.plainTraits]) : .failed("x") },
+            local: { _ in [:] }, log: { _ in })
+        XCTAssertEqual(observed["M1"]?["sim"]?.iosMode, IOSMode.inappBoost)
+        XCTAssertEqual(observed["M2"]?["sim"]?.iosMode, IOSMode.xcuitest, "読めなかった台にもモードは載る")
     }
 
     /// 失敗はその機械の台だけ platform / physical に落ち(読めなかった)・他の機械は無傷・1行
@@ -45,9 +58,9 @@ final class DeviceRequirementFanoutTests: XCTestCase {
                 machine == "M1" ? .failed("exit status 255") : .traits(["b": Self.foldableTraits])
             },
             local: { _ in ["a": Self.foldableTraits] }, log: { line in lines.withLock { $0.append(line) } })
-        XCTAssertEqual(observed["M1"]?["a"], DeviceTraits(platform: "ios", physical: false), "失敗した機械は種別だけ確定")
-        XCTAssertEqual(observed["local"]?["a"], foldable)
-        XCTAssertEqual(observed["M2"]?["b"], foldable)
+        XCTAssertEqual(observed["M1"]?["a"], DeviceTraits(platform: "ios", physical: false).withIOSMode(nil), "失敗した機械は種別だけ確定")
+        XCTAssertEqual(observed["local"]?["a"], foldable.withIOSMode(nil))
+        XCTAssertEqual(observed["M2"]?["b"], foldable.withIOSMode(nil))
         XCTAssertEqual(lines.value.count, 1)
         XCTAssertTrue(lines.value[0].contains("M1") && lines.value[0].contains("exit status 255"), lines.value[0])
     }
@@ -56,8 +69,8 @@ final class DeviceRequirementFanoutTests: XCTestCase {
         let observed = DeviceRequirementFanout.observe(
             project: "P", jobs: [job("M1", ["a", "b"])],
             remote: { _, _, _ in .traits(["a": Self.foldableTraits]) }, local: { _ in [:] }, log: { _ in })
-        XCTAssertEqual(observed["M1"]?["a"], foldable)
-        XCTAssertEqual(observed["M1"]?["b"], DeviceTraits(platform: "ios", physical: false))
+        XCTAssertEqual(observed["M1"]?["a"], foldable.withIOSMode(nil))
+        XCTAssertEqual(observed["M1"]?["b"], DeviceTraits(platform: "ios", physical: false).withIOSMode(nil))
     }
 
     func testParseTakesLastJSONLineAmongNoise() {

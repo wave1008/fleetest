@@ -30,6 +30,8 @@ public enum DirectRunDeviceGate {
             result.osVersion = observed.osVersion
             result.model = observed.model
         }
+        // iOS のモードは載せない(読めなかった)。直指定の接続はプロファイルを通らず mode が常に nil で、
+        // `recordedMode` の既定 xcuitest を当てると in-app ブリッジのポートで `.iosMode` を「合わない」と確定してしまう
         return result
     }
 

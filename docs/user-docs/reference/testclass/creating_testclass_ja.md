@@ -250,6 +250,8 @@ class Checkout {
   `.homeButton`(`appSwitcher()` が使えないデバイス = ホームボタンのある iPhone。Android と iPad は該当しません)・
   `.minOS(ios: "18")` / `.minOS(android: "15")`・`.model("iPhone 1*")`・`.os("iOS 27*")`。`.model` / `.os` はセレクタと同じ `*` と `||` のパターンで、
   `.os` は OS 名から書きます(`"27*"` ではなく `"iOS 27*"`)。
+  `.iosMode("inapp-boost")` / `.iosMode("xcuitest")` は iOS のデバイスを動かすモードの条件です。Android のデバイスは制約しません。
+  実機で inapp-boost モードを使えずに xcuitest モードで動いたデバイスは xcuitest として扱います。MCP の `ft_run_scenario` は iOS を常に xcuitest モードで動かします。
 - `.minOS(ios:)` と `.minOS(android:)` は別の条件で、それぞれ自分の OS の台だけを制約します。`.minOS(android: "13")` だけを書いても iOS の台は外れず、`.minOS(ios: "27")` だけを書いても Android の台は外れません(両 OS の下限を1つの `@RequiresDevice` に並べて書けます)。OS を絞るときは `.os`(`.os("Android *")` / `.os("iOS *")`)を併せて書きます。
 - 条件はリテラルで書きます。変数・誤ったパターン・OS 名の無い `.os`・矛盾する条件・空の並びはコンパイルエラーです。
   `@RunInOrder` / `@RunOnSingleDevice` / `@RunOnSingleMachine` のクラスの `@Test` 単位の宣言もコンパイルエラーです(クラスに書きます)。
@@ -277,7 +279,7 @@ class Checkout {
 - `@RunOnSingleMachine` はマシン間で負荷を分けられなくなります。`beforeAll()` やデータを1つにまとめたいときだけ使い、寄せる先はコードに書けません(最初の1本を受け取ったマシンに寄ります)。
 - `@RunOnSingleDevice` はそのクラスの並列が無くなり、順番も決まっていません。防げるのはそのクラスの中の同時実行だけで、同じアカウントを別のクラスも使えばぶつかります。
 - `@RequiresDevice` / `@ExcludesDevice` はアプリを起動せずに各デバイスの性質を読みます。接続していない iOS の物理端末は最後に見えたときの OS を返し、折りたためる Android の物理端末は `.foldable` に数えません(開閉の操作は Simulator / Emulator だけ)。Android Emulator の機種名は `avdmanager` の機種定義から読むので、`avdmanager` が失敗すると読めません。実行プロファイルの外のデバイスを探す機能と `.tag(...)` の条件はまだありません。
-- 実行プロファイルを使わず `--serial` / `--port` でデバイスを指定したときに確認するのは、OS と物理端末・仮想デバイスの別だけです。宣言に合わないシナリオは対象外として飛ばします。接続から読めない条件(機種名・OS の版など)は確認せずに実行し、そのことを ⚠️ の1行で知らせます。ネットワーク越しにつないだ端末(Wi-Fi の adb などの `host:port`)は、Emulator かどうかを端末に問い合わせて(`ro.kernel.qemu`)見分けます。これを申告しない仮想デバイスは物理端末として扱い、答えない端末は確認せずに実行します。dry-run は飛ばさずに全部のシナリオを検査します。
+- 実行プロファイルを使わず `--serial` / `--port` でデバイスを指定したときに確認するのは、OS と物理端末・仮想デバイスの別だけです。宣言に合わないシナリオは対象外として飛ばします。接続から読めない条件(機種名・OS の版・iOS のモードなど)は確認せずに実行し、そのことを ⚠️ の1行で知らせます。ネットワーク越しにつないだ端末(Wi-Fi の adb などの `host:port`)は、Emulator かどうかを端末に問い合わせて(`ro.kernel.qemu`)見分けます。これを申告しない仮想デバイスは物理端末として扱い、答えない端末は確認せずに実行します。dry-run は飛ばさずに全部のシナリオを検査します。
 - `@RunInOrder` は並列化を妨げ、失敗すると残りは実行されず、再テストもクラスの最初からになります。まず1つの `@Test` にまとめられないかを考え、`@Order` は全テストに必須(整数・重複不可)で、選べるのはクラス全体か先頭から連続した範囲だけです。後のテストが `launchApp()` / `clearAppData()` をしなければ、アプリの画面の状態はテストの間で持ち越されます。
 - `beforeRun()` / `afterRun()` はデバッグ実行・プロファイルなしの run・dry-run では走らず、クラスの `var` では値を渡し合えません(別のプロセス)。run メモを使います。
 - `beforeRun()` はデバイスも compose.yaml のサーバーも使えず、宛先の許可とデータセットの上書きは走ったマシンのものです。マシンごとの準備は `run-setup.sh` / `beforeAll()` に置きます。

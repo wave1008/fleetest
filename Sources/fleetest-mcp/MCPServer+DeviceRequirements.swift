@@ -92,7 +92,8 @@ enum ScenarioDeviceSelection {
     static func profileCandidates(devices: [ResolvedDevice]) -> [Candidate] {
         let entries = devices.map { DeviceMachineGrouping.CatalogEntry(platform: $0.platform, spec: $0.spec) }
         let traits = DeviceTraitsObservation.observe(entries: entries, simctlJSON: { DeviceTraitsObservation.localSimctlJSON() })
-        return devices.map { Candidate(name: $0.name, traits: traits[$0.name]) }
+        // MCP の iOS は常に XCUITest(DR-69)
+        return devices.map { Candidate(name: $0.name, traits: traits[$0.name]?.withIOSMode(IOSMode.xcuitest)) }
     }
 
     /// udid / serial で直に指した1台
@@ -109,7 +110,7 @@ enum ScenarioDeviceSelection {
                 ?? DeviceTraits(platform: "android", physical: false)
         }
         return Candidate(name: name, traits: traits.map {
-            TraitsInjection.apply($0, key: name, environment: ProcessInfo.processInfo.environment)
+            TraitsInjection.apply($0, key: name, environment: ProcessInfo.processInfo.environment).withIOSMode(IOSMode.xcuitest)
         })
     }
 

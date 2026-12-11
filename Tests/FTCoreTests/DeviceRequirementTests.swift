@@ -97,6 +97,25 @@ final class DeviceRequirementTests: XCTestCase {
         XCTAssertEqual(DeviceRequirementMatch.fit(req(.model("iPhone 1*||Pixel*")), ios()), .fits)
     }
 
+    func testIOSModeBindsOnlyIOSDevicesByTheirEffectiveMode() {
+        let boost = ios().withIOSMode(IOSMode.inappBoost)
+        let xcui = ios().withIOSMode(nil)
+        XCTAssertEqual(xcui.iosMode, IOSMode.xcuitest)
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), boost), .fits)
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), xcui),
+                       .unfit(reasons: [".iosMode(\"inapp-boost\") is required"]))
+        XCTAssertEqual(DeviceRequirementMatch.fit(exc(.iosMode("xcuitest")), xcui),
+                       .unfit(reasons: [".iosMode(\"xcuitest\") is excluded"]))
+        // Android にはモードが無いので縛らない(重ねても載らない)
+        XCTAssertNil(android().withIOSMode(IOSMode.inappBoost).iosMode)
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), android()), .fits)
+        // 重ね忘れた iOS の台は読めなかった扱い(黙って合う・合わないにしない)
+        XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), ios()), .unreadable(traits: ["iosMode"]))
+        XCTAssertNil(DeviceCondition.declarationError(.iosMode("xcuitest")))
+        XCTAssertEqual(DeviceCondition.declarationError(.iosMode("hybrid")),
+                       "iosMode: \"hybrid\" must be \"inapp-boost\" or \"xcuitest\"")
+    }
+
     func testDeclarationError() {
         XCTAssertNil(DeviceCondition.declarationError(.os("iOS 18*||Android 1*")))
         XCTAssertNotNil(DeviceCondition.declarationError(.os("17*")))

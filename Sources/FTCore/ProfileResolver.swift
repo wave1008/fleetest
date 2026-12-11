@@ -46,7 +46,8 @@ public enum ProfileResolver {
             .map { RunDeviceMachine(machine: $0.machine, name: $0.name, platform: $0.platform) }
     }
 
-    /// `runDeviceMachines` と同じ集合のデバイス指定そのもの(spec.machine は正規化済み)
+    /// `runDeviceMachines` と同じ集合のデバイス指定そのもの(spec.machine は正規化済み)。
+    /// iOS の台の mode は `resolve()` と同じ規則で埋める(台の条件 `.iosMode` を機械をまたいで判定する `DeviceRequirementFanout` が読む)
     public static func runDeviceEntries(project: TestProject, runProfileName: String,
                                         overrides: [String: RunProfileSetValue] = [:])
         -> [DeviceMachineGrouping.CatalogEntry] {
@@ -57,9 +58,20 @@ public enum ProfileResolver {
         }
         let runDoc = PhysicalDeviceUse.applying(
             to: loadedRunDoc.applyingOverrides(overrides), off: PhysicalDeviceUse.isOff()).doc
-        let entries = DeviceMachineGrouping.entries(runDevices: runDoc.devices ?? [], enabledOnly: true)
+        let iosMode = defaultIOSMode(runDoc)
+        let entries = DeviceMachineGrouping.entries(runDevices: runDoc.devices ?? [], enabledOnly: true).map { entry in
+            guard entry.platform == "ios", entry.spec.mode == nil else { return entry }
+            var spec = entry.spec
+            spec.mode = iosMode
+            return DeviceMachineGrouping.CatalogEntry(platform: entry.platform, spec: spec)
+        }
         return AppPlatformScoping.partition(
             entries, scope: AppPlatformScoping.scope(project: project, runDoc: runDoc)).kept
+    }
+
+    /// mode を明示していない iOS の台のモード(既定 inapp-boost。レスポンス計測の run は xcuitest = 計測は XCUITest ランナーにしか無い)
+    static func defaultIOSMode(_ runDoc: RunProfileDocument) -> String {
+        runDoc.iosMode ?? (runDoc.responseMeasurement == true ? IOSMode.xcuitest : IOSMode.inappBoost)
     }
 
     /// `enabled: false` で実行から外れているデバイス(machine 含む)。`runDeviceMachines` に載らない理由を言うために引く。
@@ -304,7 +316,7 @@ public enum ProfileResolver {
         if let value = runDoc.iosMode, !IOSMode.all.contains(value) {
             throw ProfileError.invalidIOSMode(run: runName, device: nil, value: value)
         }
-        let iosMode = runDoc.iosMode ?? (runDoc.responseMeasurement == true ? IOSMode.xcuitest : IOSMode.inappBoost)
+        let iosMode = defaultIOSMode(runDoc)
         var devices: [ResolvedDevice] = []
         for entry in enabledEntries {
             // 実体の無い登録は走る前に言う(iOS は既定名へ落ちて別のデバイスで黙って走る)。

@@ -248,7 +248,7 @@ enum ProfileRunOrchestrator {
             },
             lateWorkers: lateWorkers,
             plannedLanes: resolved.devices.map { (lane: $0.name, platform: $0.platform) },
-            plannedTraits: plannedTraits,
+            plannedTraits: DeviceRequirementTrim.withProfileModes(plannedTraits, devices: resolved.devices),
             installHandler: InstallHandlerFactory.make(apps: resolved.apps),
             appBundleIDs: resolved.apps.mapValues(\.bundleID),
             appTargets: resolved.apps,

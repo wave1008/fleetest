@@ -14,6 +14,7 @@ enum DeviceConditionSpec: Equatable {
     case minOS(platform: String, version: String)
     case model(String)
     case os(String)
+    case iosMode(String)
 
     var described: String {
         switch self {
@@ -24,6 +25,7 @@ enum DeviceConditionSpec: Equatable {
         case .minOS(let platform, let version): return ".minOS(\(platform): \"\(version)\")"
         case .model(let p): return ".model(\"\(p)\")"
         case .os(let p): return ".os(\"\(p)\")"
+        case .iosMode(let m): return ".iosMode(\"\(m)\")"
         }
     }
 
@@ -34,6 +36,7 @@ enum DeviceConditionSpec: Equatable {
             return ".minOS(platform: \(TestClassMacro.literalString(platform)), version: \(TestClassMacro.literalString(version)))"
         case .model(let p): return ".model(\(TestClassMacro.literalString(p)))"
         case .os(let p): return ".os(\(TestClassMacro.literalString(p)))"
+        case .iosMode(let m): return ".iosMode(\(TestClassMacro.literalString(m)))"
         default: return described
         }
     }
@@ -62,6 +65,8 @@ enum DeviceConditionSpec: Equatable {
                 return "os: alternative \"\(branch)\" in \"\(pattern)\" must start with \"iOS \" or \"Android \""
             }
             return nil
+        case .iosMode(let mode):
+            return ["inapp-boost", "xcuitest"].contains(mode) ? nil : "iosMode: \"\(mode)\" must be \"inapp-boost\" or \"xcuitest\""
         }
     }
 
@@ -128,7 +133,7 @@ extension TestClassMacro {
     static let excludesName = "ExcludesDevice"
 
     private static let conditionForms =
-        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\") or .os(\"…\")"
+        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\"), .os(\"…\") or .iosMode(\"…\")"
 
     /// 属性リストの @RequiresDevice / @ExcludesDevice を読む。書式の診断(リテラルでない・空・宣言の誤り)はここで出す
     static func parseDeviceDeclaration(_ attributes: AttributeListSyntax,
@@ -192,6 +197,7 @@ extension TestClassMacro {
         case ("minOS", "android"): return .minOS(platform: "android", version: value)
         case ("model", nil): return .model(value)
         case ("os", nil): return .os(value)
+        case ("iosMode", nil): return .iosMode(value)
         default: return nil
         }
     }

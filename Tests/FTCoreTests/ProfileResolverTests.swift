@@ -1237,6 +1237,20 @@ final class ProfileResolverTests: XCTestCase {
             ProfileResolver.runDeviceMachines(project: project, runProfileName: "r").map(\.name), ["Phone"])
     }
 
+    /// 機械をまたぐ台の条件(`.iosMode`)は runDeviceEntries の mode を読む。resolve() と同じ既定・上書き・明示の優先で埋まること
+    /// (埋めないと既定の inapp-boost の台が xcuitest と判定され、inapp-boost だけのシナリオが全機械で対象外になる)
+    func testRunDeviceEntriesFillIOSModeLikeResolve() throws {
+        let explicitDev = #"{ "platform": "ios", "machine": "local", "name": "Pinned", "osVersion": "iOS 27.0", "mode": "xcuitest" }"#
+        try writeScopeFixture(platform: nil, devices: "\(iosDev), \(explicitDev), \(droidDev)")
+        func modes(_ overrides: [String: RunProfileSetValue] = [:]) -> [String?] {
+            ProfileResolver.runDeviceEntries(project: project, runProfileName: "r", overrides: overrides).map(\.spec.mode)
+        }
+        XCTAssertEqual(modes(), [IOSMode.inappBoost, IOSMode.xcuitest, nil])
+        XCTAssertEqual(modes(["iosMode": .string("xcuitest")]), [IOSMode.xcuitest, IOSMode.xcuitest, nil])
+        let resolved = try ProfileResolver.resolve(project: project, runName: "r")
+        XCTAssertEqual(resolved.devices.map(\.spec.mode), modes())
+    }
+
     /// `--set app=` は対象 OS を変える。ディスパッチの計画(runDeviceMachines)は resolve() と同じ上書きを
     /// 当てないと、計画と resolve が別のデバイス集合を見て、片方の OS のデバイスが黙って走らない
     func testRunDeviceMachinesAppliesSetAppOverride() throws {
