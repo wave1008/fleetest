@@ -630,9 +630,10 @@ extension StepExecutor {
               pendingScrollFrameNote == nil else { return }
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
         if let scrim = ScrollStartCover.coveringScrim(in: snapshot, at: start) {
-            pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim))
+            pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim),
+                                                                hasList: ScrollStartCover.treeHasList(snapshot))
         } else if ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start) {
-            pendingScrollFrameNote = ScrollStartCover.outsideWindowNote()
+            pendingScrollFrameNote = ScrollStartCover.outsideWindowNote(hasList: ScrollStartCover.treeHasList(snapshot))
             // 判定の入力(申告された前面の窓の枠・画面・始点)を残す(測る口)
             trace(.floatingWindowStart, facts: [
                 "window": StepTraceFormat.frame(snapshot.activeWindowFrame), "screen": StepTraceFormat.frame(snapshot.screen),

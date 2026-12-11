@@ -119,7 +119,7 @@ final class AndroidSearchCoverWatchTests: XCTestCase {
         executor.recordSameAxisAreas(&result, step: FlowStep(action: "tap", locator: FlowLocator(id: "x")), snapshot: now, vertical: true, swept: nil)
         XCTAssertFalse(result.scrimStillOnScreen)
         XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(sheet, now: now), "閉じた側と割れない")
-        XCTAssertFalse(ScrollSearchVerdict.scrimStartStopped(name: "#touch_outside", stillOnScreen: result.scrimStillOnScreen)
+        XCTAssertFalse(ScrollSearchVerdict.scrimStartStopped(name: "#touch_outside", stillOnScreen: result.scrimStillOnScreen, hasList: true)
             .contains("nothing was dismissed"))
         // 控えが無い(id の無い幕)は今のまま = 全面の押せる要素が居れば閉じていない
         executor.androidCoverAtSearchStart = nil

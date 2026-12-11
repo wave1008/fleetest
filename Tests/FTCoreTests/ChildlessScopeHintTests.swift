@@ -217,9 +217,41 @@ final class ChildlessScopeHintTests: XCTestCase {
         let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
         XCTAssertTrue(text.contains(#"let why = result.startedOnScrim != nil ? "" : (pendingScrollFrameNote.map"#))
         for stillOnScreen in [false, true] {
-            let split = FailureTextLayout.splitRemedy(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen))
+            let split = FailureTextLayout.splitRemedy(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true))
             XCTAssertFalse(split.fact.contains("scrollFrame:"), "対処は次の行: \(split.fact)")
             XCTAssertFalse(split.remedyLines.isEmpty)
         }
+    }
+
+    /// 探索の始めの木に送れる一覧が無い(一覧の無いシート・メニュー・ダイアログ)なら、幕・覆いの文は scrollFrame: を勧めない
+    /// (名指す相手が無い。E2EX-Android のアクションシート・E2EX-RN のメニュー・Flutter の AlertDialog の Dismiss)。一覧があれば勧める
+    func testScrimAndCoverTextsOfferScrollFrameOnlyWhenTheTreeHasAList() {
+        for stillOnScreen in [false, true] {
+            XCTAssertTrue(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true).contains("scrollFrame:"))
+            let none = ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: false)
+            XCTAssertFalse(none.contains("scrollFrame:"), none)
+            XCTAssertTrue(none.contains("close"), none)
+        }
+        XCTAssertTrue(ScrollStartCover.startNote(name: "#touch_outside", hasList: true).contains("scrollFrame:"))
+        XCTAssertFalse(ScrollStartCover.startNote(name: "#touch_outside", hasList: false).contains("scrollFrame:"))
+        XCTAssertTrue(ScrollStartCover.outsideWindowNote(hasList: true).contains("scrollFrame:"))
+        XCTAssertFalse(ScrollStartCover.outsideWindowNote(hasList: false).contains("scrollFrame:"))
+        let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+        func tree(_ elements: [ElementInfo]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)
+        }
+        let row = ElementInfo(ref: 1, type: "button", identifier: "action_sheet_camera", label: "Camera", value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 600, width: 400, height: 60), depth: 1)
+        let list = ElementInfo(ref: 2, type: "other", identifier: "rows", label: nil, value: nil, placeholder: nil,
+                               enabled: true, frame: FTRect(x: 0, y: 400, width: 400, height: 400), depth: 1, scrollable: true)
+        // 払いが閉じていない幕に落ちた回は待ちも勧めない(待っても払いは幕に落ちる)。幕が閉じた回の文は待ちを残す(変異の検出に要る)
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "zz"), direction: "up", maxSwipes: 2)
+        var landed = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
+        landed.stoppedUnmoving = true; landed.startedOnScrim = "clickable \"Dismiss\""; landed.scrimStillOnScreen = true
+        XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, landed, defaultMaxSwipes: 8).contains("waitSeconds:"))
+        landed.scrimStillOnScreen = false
+        XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, landed, defaultMaxSwipes: 8).contains("waitSeconds:"))
+        XCTAssertFalse(ScrollStartCover.treeHasList(tree([row])))
+        XCTAssertTrue(ScrollStartCover.treeHasList(tree([row, list])))
     }
 }

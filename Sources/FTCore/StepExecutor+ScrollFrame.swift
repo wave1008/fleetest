@@ -80,13 +80,11 @@ extension StepExecutor {
     /// `changedContentContainer` が nil になる —— そのぶんフレームは動くのでこちらで拾える
     static func movedContentContainer(before: SnapshotResponse, after: SnapshotResponse,
                                       vertical: Bool) -> FTRect? {
-        let index = Dictionary(before.elements.compactMap { element -> (String, ElementInfo)? in
-            guard let id = element.identifier, !id.isEmpty else { return nil }
-            return (id, element)
-        }, uniquingKeysWith: { first, _ in first })
+        // 同じ id の先頭同士を組まない(動いていない一覧も「動いた」と数える。鍵は `uniquelyIdentified`)
+        let index = uniquelyIdentified(before.elements)
         var tally: [String: (rect: FTRect, count: Int)] = [:]
-        for element in after.elements {
-            guard let id = element.identifier, let old = index[id] else { continue }
+        for (id, element) in uniquelyIdentified(after.elements) {
+            guard let old = index[id] else { continue }
             let delta = vertical ? element.frame.y - old.frame.y : element.frame.x - old.frame.x
             guard abs(delta) > 1,
                   let container = ContainerGeometry.clippingContainer(of: element, in: after.elements,
@@ -116,8 +114,19 @@ extension StepExecutor {
         return tally.values.max { $0.count < $1.count }?.rect
     }
 
-    /// `ignoringUnmoved`: 動かなかった要素を中央値から外す(探索の記録用)。固定の見出し・タブなど id 付きで動かない要素が
-    /// 多い木では、中身が動いても中央値が 0 になる(Google マップの場所シートの口コミ一覧で実測)。刻みの自己補正は今の値のまま
+    /// `region` の中のラベルの集合が前の木と違うか(id の無い行・id を共有する行の一覧が動いた印)。突き合わせで動いた要素が無い読みを
+    /// 「moved 0」と書かず「moved ?」と書く境界にだけ使う(記録の文だけ・判定と払いの重みには使わない)。中が空の読みは言わない
+    static func labelsChanged(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
+        func labels(_ s: SnapshotResponse) -> Set<String> {
+            Set(s.elements.compactMap { e -> String? in
+                guard let label = e.label, !label.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { return nil }
+                return label
+            })
+        }
+        let a = labels(before), b = labels(after)
+        return !a.isEmpty && !b.isEmpty && a != b
+    }
+
     /// 払った後の木の `region` に、前の木に無かった `#id` の要素が出たか(中身が入れ替わった印)。記録の文だけに使う(判定には使わない)
     static func contentReplaced(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
         let previous = Set(before.elements.compactMap { $0.identifier }.filter { !$0.isEmpty })
@@ -127,22 +136,38 @@ extension StepExecutor {
         }
     }
 
-    /// 木に identifier の付いた要素が1つでもあるか。`measuredTravel` / `contentReplaced` は identifier の付いた要素しか見ないので、
-    /// 無い木では「量れない」(入れ替わった・飛び越したとは言えない)
+    /// 木に突き合わせの鍵(`uniquelyIdentified`)を持つ要素が1つでもあるか。`measuredTravel` / `measuredContentDirection` は
+    /// 鍵のある要素しか突き合わせないので、無い木では「量れない」(入れ替わった・飛び越したとは言えない)
     static func hasIdentifiedElement(_ snapshot: SnapshotResponse) -> Bool {
-        snapshot.elements.contains { !($0.identifier ?? "").isEmpty }
+        !uniquelyIdentified(snapshot.elements).isEmpty
     }
 
+    /// 突き合わせの鍵 → 要素。鍵は**木の中で1つだけの id**、id を共有する要素は **id とラベルの組がその木で1つだけ**のとき
+    /// その組(ラベルの無い・同じラベルの重複は鍵にしない)。**同じ id の先頭同士を組まない** —— 行を使い回す一覧
+    /// (`android:id/text1` = RN の年の一覧)では先頭が別の行に替わり、向きも量も別物になった(実際は上へ動いたのに
+    /// 「content went down」= r3 探索)。出現順で組むのも誤る(払いの端数ぶんずれた位置同士を組む)。画面外の行も残す木
+    /// (iOS の Compose)は id とラベルの組で同じ行を組める
+    static func uniquelyIdentified(_ elements: [ElementInfo]) -> [String: ElementInfo] {
+        var idCount: [String: Int] = [:]
+        for e in elements { if let id = e.identifier, !id.isEmpty { idCount[id, default: 0] += 1 } }
+        var seen: [String: ElementInfo] = [:], dup: Set<String> = []
+        for e in elements {
+            guard let id = e.identifier, !id.isEmpty else { continue }
+            let key: String
+            if idCount[id] == 1 { key = id } else if let label = e.label, !label.isEmpty { key = id + "\u{1}" + label } else { continue }
+            if seen[key] != nil { dup.insert(key) } else { seen[key] = e }
+        }
+        return seen.filter { !dup.contains($0.key) }
+    }
+
+    /// `ignoringUnmoved`: 動かなかった要素を中央値から外す(探索の記録用)。固定の見出し・タブなど id 付きで動かない要素が
+    /// 多い木では、中身が動いても中央値が 0 になる(Google マップの場所シートの口コミ一覧で実測)。刻みの自己補正は今の値のまま
     static func measuredTravel(before: SnapshotResponse, after: SnapshotResponse,
                                vertical: Bool, ignoringUnmoved: Bool = false) -> Double? {
         var deltas: [Double] = []
-        let index = Dictionary(before.elements.compactMap { element -> (Int, ElementInfo)? in
-            guard let id = element.identifier, !id.isEmpty else { return nil }
-            return (id.hashValue, element)
-        }, uniquingKeysWith: { first, _ in first })
-        for element in after.elements {
-            guard let id = element.identifier, !id.isEmpty,
-                  let previous = index[id.hashValue] else { continue }
+        let index = uniquelyIdentified(before.elements)
+        for (id, element) in uniquelyIdentified(after.elements) {
+            guard let previous = index[id] else { continue }
             deltas.append(vertical ? previous.frame.y - element.frame.y
                                    : previous.frame.x - element.frame.x)
         }
@@ -155,12 +180,9 @@ extension StepExecutor {
     /// 中身が動いた向き(`up` / `down` / `left` / `right`)。共通の id の要素のうち 1 より動いたものの符号つきの中央値。
     /// 動いた要素が無ければ nil。探索の記録に添える測る口(上向きの探索が実際に上へ動いたかを後から読む)で、判定には使わない
     static func measuredContentDirection(before: SnapshotResponse, after: SnapshotResponse, vertical: Bool) -> String? {
-        let index = Dictionary(before.elements.compactMap { element -> (String, ElementInfo)? in
-            guard let id = element.identifier, !id.isEmpty else { return nil }
-            return (id, element)
-        }, uniquingKeysWith: { first, _ in first })
-        let deltas = after.elements.compactMap { element -> Double? in
-            guard let id = element.identifier, !id.isEmpty, let previous = index[id] else { return nil }
+        let index = uniquelyIdentified(before.elements)
+        let deltas = uniquelyIdentified(after.elements).compactMap { id, element -> Double? in
+            guard let previous = index[id] else { return nil }
             let delta = vertical ? previous.frame.y - element.frame.y : previous.frame.x - element.frame.x
             return abs(delta) > 1 ? delta : nil
         }.sorted()

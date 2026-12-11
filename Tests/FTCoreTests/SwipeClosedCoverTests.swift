@@ -59,4 +59,22 @@ final class SwipeClosedCoverTests: XCTestCase {
                                                             now: [el("nav_title", 0, 50, 402, 40), moved, el("btn_alert", 16, 340, 370, 44)],
                                                             target: moved))
     }
+
+    /// 閉じた手前の物の文は、Android で払う前の木に送れる一覧が無ければ scrollFrame: を勧めない(名指す相手が無い)。iOS は申告の無い木
+    /// (in-app の Compose・Flutter)があり「無い」と言えないので勧めたまま
+    func testClosedCoverRemedyOffersScrollFrameOnlyWhenAListCanExist() {
+        let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+        let before = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: background + dialog, truncatedCount: 0)
+        let after = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: background, truncatedCount: 0)
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_fullscreen"), direction: "up")
+        func text(android: Bool) -> String {
+            let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()), releasesScrollTouch: true, isAndroid: android,
+                                        tunables: RunTunables(), uiFramework: android ? .reactNative : .compose)
+            return executor.swipeClosedCoverResult(step: step, element: target, before: before, after: after,
+                                                   viaXCUITest: false, hintJumps: 0, swipes: 1)?.immediateRefusal ?? "nil"
+        }
+        XCTAssertTrue(text(android: false).contains("scrollFrame:"), text(android: false))
+        XCTAssertFalse(text(android: true).contains("scrollFrame:"), text(android: true))
+        XCTAssertTrue(text(android: true).contains("Close it from the app first"), text(android: true))
+    }
 }

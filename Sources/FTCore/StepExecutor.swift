@@ -1626,8 +1626,8 @@ public final class StepExecutor {
     var tapTargetBeforeThisStep: ElementInfo?
     /// このステップが始まる前の、tap のステップが叩いた要素だけ(type / clearInput が触った欄は含めない)
     var tapStepTargetBeforeThisStep: ElementInfo?
-    /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダル(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)。どれも探索の入口で捨てる
-    var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: ModalScopeCover?, androidCoverAtSearchStart: AndroidSearchCover?
+    /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダル(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)/ 探索の始めの木に送れる一覧があったか(無ければ「scrollFrame: で名指せ」を言わない)。どれも探索の入口で捨てる
+    var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: ModalScopeCover?, androidCoverAtSearchStart: AndroidSearchCover?, searchStartTreeHasList = true
     /// 直近のスクロール探索で、覆いの正体が外側の一覧による見切れ(`TapTargetGeometry.clippedByOuterScroller`)だったか / 対象を窓の外に持つ横の棚のセレクタ(探索中の木で見た。失敗時の木には居ないことがある)。探索の入口で捨てる
     var scrollSearchBuriedByOuterList = false, scrollSearchTargetShelf: String?, scrollSearchUnderKeyboard = false, scrollSearchOnlyAreaSwept: FTRect?
     /// 直近のスクロール探索の回ごとの事実(対象が木に居たか・枠・見つかったにしなかった理由)。探索の失敗文の末尾に出す(測る口)。探索の入口で捨てる

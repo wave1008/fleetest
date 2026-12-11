@@ -74,17 +74,19 @@ enum ScrollSearchVerdict {
     /// 始点が幕の上だった探索が「動かなくなった」ときの括弧書き。中身が止まったのは端のせいではない: 払いが幕に落ちてシート・ダイアログを
     /// 閉じたせいかもしれない(閉じた後の木は変わらない)。**止めた時点の木にも幕が居るなら(`stillOnScreen`)閉じていない**
     /// (閉じていれば探索の途中で `androidCoverGone` が止める) = 払いは幕に落ちて裏の一覧へ届かなかったので、「閉じたかも・開き直せ」とは言わない
-    static func scrimStartStopped(name: String, stillOnScreen: Bool = false) -> String {
+    /// `hasList` = 探索の始めの木に送れる一覧があった(`ScrollStartCover.treeHasList`)。無ければ scrollFrame: を勧めない(名指す相手が無い)
+    static func scrimStartStopped(name: String, stillOnScreen: Bool = false, hasList: Bool) -> String {
         if stillOnScreen {
             return " (the swipe started on \(name), a full-screen touchable that is still on the screen after the search, so the swipes landed on it"
                 + " and the content stopped moving because of that, not because the list ended, and raising maxSwipes will not help;"
                 + " nothing was dismissed)"
-                + FailureTextLayout.remedyLine("If the target is behind it, close the sheet or dialog first; if it is inside,"
-                    + " name the list inside it with scrollFrame:")
+                + FailureTextLayout.remedyLine("If the target is behind it, close the sheet or dialog first"
+                    + (hasList ? "; if it is inside, name the list inside it with scrollFrame:" : ""))
         }
         return " (the swipe started on \(name), a full-screen touchable, so it may have dismissed a sheet or dialog —"
             + " the content stopped moving after that, which may be the sheet closing rather than the list ending, and raising maxSwipes will not help)"
-            + FailureTextLayout.remedyLine("If one was dismissed, reopen it and name the list inside it with scrollFrame:")
+            + FailureTextLayout.remedyLine(hasList ? "If one was dismissed, reopen it and name the list inside it with scrollFrame:"
+                                           : "If the target is behind a sheet or dialog, close it from the app before the search (a swipe on its background can dismiss it)")
     }
 
     /// 点(`start`。XCUITest の木の救済が押す点)が、ブリッジが申告したモーダルの枠のどれの中にもないとき true

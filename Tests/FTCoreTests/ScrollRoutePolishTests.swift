@@ -116,7 +116,8 @@ final class ScrollRoutePolishTests: XCTestCase {
 
     /// 暗幕の上から始まる払いは撃ったうえで注記に残す(断らない = DR-249 の見直し)。ノートの文は断りの語を含まず、名指しと scrollFrame の案内を持つ
     func testScrimStartIsANoteNotARefusal() {
-        let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true)])
+        let tree = snap([el(1, id: "touch_outside", frame: screen, clickable: true),
+                         el(2, id: "recycler_sheet_rows", frame: FTRect(x: 0, y: 500, width: 400, height: 300), scrollable: true)])
         let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
                                     releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
         executor.noteScrimStart(path: nil, step: FlowStep(), in: tree, finger: .down, intent: .search)
@@ -124,6 +125,13 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertTrue(note.hasPrefix("the swipe started on "), note)
         XCTAssertTrue(note.contains("scrollFrame:"), note)
         XCTAssertFalse(note.contains("nothing was sent"), note)
+        // 一覧の無いシート(アクションシート)は名指す相手が無い = scrollFrame: を勧めない
+        let bare = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
+                                releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+        bare.noteScrimStart(path: nil, step: FlowStep(), in: snap([el(1, id: "touch_outside", frame: screen, clickable: true)]),
+                            finger: .down, intent: .search)
+        XCTAssertTrue((bare.pendingScrollFrameNote ?? "").hasPrefix("the swipe started on "), bare.pendingScrollFrameNote ?? "nil")
+        XCTAssertFalse((bare.pendingScrollFrameNote ?? "").contains("scrollFrame:"), bare.pendingScrollFrameNote ?? "nil")
         // 枠を名指したとき・path があるとき・iOS では何も積まない
         let named = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
                                  releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
@@ -152,7 +160,7 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertNil(ScrollStartCover.coveringScrim(in: tree))
         XCTAssertEqual(ScrollStartCover.coveringScrim(in: snap([el(2, id: "page_image", frame: screen, depth: 2, clickable: true)]))?.ref, 2,
                        "陽性対照: scrollable が無ければ暗幕")
-        XCTAssertFalse(ScrollStartCover.startNote(name: "x").contains("nothing scrollable is under"))
+        XCTAssertFalse(ScrollStartCover.startNote(name: "x", hasList: true).contains("nothing scrollable is under"))
     }
 
     /// キーボード表示中の払いは keyboardSafePath が上の帯へ移すので画面中央を通らない = 暗幕の注記を見ない

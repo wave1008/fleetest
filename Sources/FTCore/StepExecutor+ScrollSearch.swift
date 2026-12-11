@@ -145,7 +145,7 @@ extension StepExecutor {
         /// 探索の向きが縦か(`ScrollSearchVerdict.sheetCollapsed` の入力。シートは縦の概念)
         var searchedVertically = true
         /// 払いの始点が全面の押せる幕の上だった(`ScrollSearchVerdict.scrimStartName`)ときのその名指し。失敗文が「端に着いた」と言わない
-        var startedOnScrim: String? = nil, scrimStillOnScreen = false  // 後者 = 止めた時点の木にも全面の押せる要素が居る(閉じていない)
+        var startedOnScrim: String? = nil, scrimStillOnScreen = false, scrimStartTreeHasList = true  // 2つ目 = 止めた時点の木にも全面の押せる要素が居る(閉じていない)/ 3つ目 = 探索の始めの木に送れる一覧があった
         var targetShelf: String?  // 探索中の木で対象を窓の外に持っていた横の棚(`scrollSearchTargetShelf`)。あれば失敗文はその棚だけを名指す
         var horizontalShelves: [String] = []  // 縦の探索の終わりの木に居る横の棚(`horizontalOverflowingShelves`)。失敗文が横へ送る形を添える
         /// 横の探索の終わりの木に、中身が縁をはみ出す縦の一覧があるか(`overflowingVerticalList`)と、書けるセレクタ。失敗文が縦へ送る形を添える
@@ -263,8 +263,8 @@ extension StepExecutor {
     /// `headline`: 文の頭。対象が木に居て画面へ出せなかった回は呼び手が「見つからない」以外を渡す(`scrollSearchFailureMessage`)
     /// `ownDialog`: 前面の自前のダイアログ窓の名指し(`ownDialogHint()`。Android だけ)。**使う分岐でだけ評価する**(Android は窓の問い合わせ =
     /// adb の往復。select(scroll:) の skipped のような失敗でない経路でも文を組むので、先に評価すると毎回払う)
-    /// `frontAlert`: iOS でアプリ自身のアラートが前面(`AlertTreeScope.frontInAppAlert`)。読み込み待ち(waitSeconds:)を勧めない(待っても閉じない・
-    /// XCUITest の木はアラートの部分木だけ = 待てば伸びる一覧は木に無い)。名指し(`ownDialog`)を呼び手が切った回(MCP の ft_scroll_to)も立てる
+    /// `frontAlert`: iOS でアプリ自身のアラートが前面(`AlertTreeScope.frontInAppAlert`)。立つと名指しと閉じる案内だけにする(待ち・向き・容器・
+    /// キーボードを勧めない = `alertOwnsText`。覆いの下のまま・覆いの申告がある回は名指しを呼び手・申告に任せ、案内は同じく消す)。名指し(`ownDialog`)を呼び手が切った回(MCP)も立てる
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
                                       defaultMaxSwipes: Int, headline: String = ScrollSearchVerdict.notFoundHeadline,
@@ -310,7 +310,8 @@ extension StepExecutor {
         } else if result?.stoppedUnmoving == true {
             if let scrim = result?.startedOnScrim {
                 let split = FailureTextLayout.splitRemedy(
-                    ScrollSearchVerdict.scrimStartStopped(name: scrim, stillOnScreen: result?.scrimStillOnScreen == true))
+                    ScrollSearchVerdict.scrimStartStopped(name: scrim, stillOnScreen: result?.scrimStillOnScreen == true,
+                                                         hasList: result?.scrimStartTreeHasList != false))
                 stopped = split.fact
                 extraRemedyLines += split.remedyLines
             } else if result?.contentEverMoved == true {
@@ -344,7 +345,7 @@ extension StepExecutor {
                     ? " (\(nothing))"
                     : " (\(nothing) — either the swipes did not reach a"
                     + " scrolling area or it was already at its end in this direction; the tool cannot tell which)"
-                if result?.coverHint == nil {
+                if result?.coverHint == nil, !frontAlert {
                     stoppedRemedy = "Raising maxSwipes will not help; " + tail + "."
                     // 上下いっぱいの自前のダイアログ窓(RN の Modal)は浮いた窓の関所(`ScrollStartCover.floatingWindow`)に掛からず、払いは窓の中へ撃たれる。
                     // 窓の申告があれば事実と閉じ方を先に言う(対象が窓の中の一覧に居る場合もあるので、他の案内は消さない。OI-609)
@@ -458,18 +459,23 @@ extension StepExecutor {
             ? " (more than maxSwipes \(limit): a swipe that moved nothing or less than the scroll area, and an extra send such as the"
               + " retry inside the only scroll area, does not use up maxSwipes, but every send is counted here)"
             : ""
+        // iOS のアラートが前面なら名指し(MCP は呼び手が名指す = nil)と閉じる案内だけ(対象は裏 = 逆向き・scrollFrame:・キーボード・待ちは届かない)。前面を離れた・回転した・動いたまま使い切った(アラートの中の一覧を送った)回は除く
+        let alertOwnsText = frontAlert && result?.appLeftForeground == nil && result?.screenResized != true && result?.exhaustedWhileMoving != true
+        if alertOwnsText { stoppedRemedy = ""; extraRemedyLines = "" }
         return "\(headline) after \(swipes) scroll(s)\(overLimitNote)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
             + keyboardFact + (multiAreaHint?.fact ?? "")
             // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)。
             // 覆いの案内は事実 + 対処の行なので、他の対処の行より先に置く(その事実が1行目に載る)
             + (targetStayedCovered ? "" : (result?.coverHint ?? ""))
+            + (alertOwnsText && !targetStayedCovered && result?.coverHint == nil ? (ownDialog() ?? "") : "")
             + (stoppedRemedy.isEmpty || Self.coveredStopDropsDirectionAdvice(covered: targetStayedCovered, result) ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
             + extraRemedyLines
-            + sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint
-            // iOS のアプリ自身のアラートが前面の回も待ちを勧めない(Android のダイアログの窓は残す = 窓の中の一覧の読み込みは待てば伸びる。OI-609)
-            + (targetStayedCovered || result?.coverHint != nil || frontAlert ? "" : loadingWaitHint(step, result))
-            + shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
-            + verticalListSearchHint(step, result, headline: headline, targetStayedCovered: targetStayedCovered)
+            + (alertOwnsText ? "" : sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint)
+            // アラートが前面・払いが閉じていない全面の幕に落ちた回は待ちを勧めない(Android のダイアログの窓は残す = 窓の中の一覧は待てば伸びる。OI-609)
+            + (targetStayedCovered || result?.coverHint != nil || alertOwnsText || result?.scrimStillOnScreen == true && result?.startedOnScrim != nil
+                ? "" : loadingWaitHint(step, result))
+            + (alertOwnsText ? "" : shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
+                + verticalListSearchHint(step, result, headline: headline, targetStayedCovered: targetStayedCovered))
     }
 
     /// 検証の「見つからない」に添える理由(覆いかスコープのどちらか1つ)。**スコープの容器に中身が無いならそれだけを言い、
@@ -1007,7 +1013,7 @@ extension StepExecutor {
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
         scrollSearchBuriedByOuterList = false; scrollSearchTargetShelf = nil; scrollSearchUnderKeyboard = false; scrollSearchOnlyAreaSwept = nil
-        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil; searchStartTreeHasList = true
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
         scrollSearchTrace = []
@@ -1171,9 +1177,14 @@ extension StepExecutor {
                     // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
                     let replaced = heading.isEmpty && Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)
                     if replaced { contentSkipped = true; skippedThisRead = true }
+                    // 共通の id の要素が動かず、容器の中のラベルが入れ替わった = id の無い行・id を共有する行が動いた(量れない)。「moved 0」と書かない
+                    let unmatched = !replaced && heading.isEmpty && Self.labelsChanged(before: previousSnapshot, after: snapshot, region: container)
                     travelTrace = replaced
                         ? " (moved ? of \(Int(saturating: extent.rounded())) — the content was replaced: only elements that did not move"
                             + " are in common with the previous read)"
+                        : unmatched
+                        ? " (moved ? of \(Int(saturating: extent.rounded())) — the labels in the scroll area changed, but no element that moved"
+                            + " could be matched with the previous read)"
                         : " (moved \(Int(saturating: moved.rounded())) of \(Int(saturating: extent.rounded()))\(heading))"
                     // 動いた要素が無い(heading が nil)なら量らない: 容器ぶん以上動いて行が入れ替わった払いは、共通に残るのが
                     // 動かない要素(容器自身・固定ヘッダ)だけになり「0 動いた」と読める = 1本と数える側(nil)へ倒す
@@ -1811,6 +1822,7 @@ extension StepExecutor {
                         recordSameAxisAreas(&result, step: step, snapshot: confirmed.snapshot, vertical: vertical, swept: scrolledContainer)
                         result.searchedVertically = vertical
                         result.startedOnScrim = scrimStartName
+                        result.scrimStartTreeHasList = searchStartTreeHasList
                         result.measuredShiftWhileUnmoving = measuredShiftMax
                         result.ownerChangedDuringSearch = ownerChanged
                         result.startedOnOtherApp = startedOnOther.flatMap { owner in launchedBundleID.map { (owner, $0) } }

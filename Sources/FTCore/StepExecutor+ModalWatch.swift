@@ -53,7 +53,8 @@ extension StepExecutor {
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — \(cover.describe) was in front when the search"
                 + " began, and after \(swipes) scroll(s) it was gone, so the search stopped instead of acting on what is now on the screen"
                 + " (the swipe can close it: a touch outside a dialog's content or on a sheet's dimmed background dismisses it)"
-                + FailureTextLayout.remedyLine("If the target is behind it, close it first; if it is inside, name the scroll area inside it with scrollFrame:")
+                + FailureTextLayout.remedyLine("If the target is behind it, close it first"
+                    + (searchStartTreeHasList ? "; if it is inside, name the scroll area inside it with scrollFrame:" : ""))
             result.modalStopped = true
             return result
         }
@@ -103,6 +104,7 @@ extension StepExecutor {
                                        "androidCover": cover?.traceText ?? "none"])
         }
         androidCoverAtSearchStart = cover
+        searchStartTreeHasList = !isAndroid || ScrollStartCover.treeHasList(snapshot)  // 「無い」と言えるのは Android だけ(`treeHasList`)
         return ScrollSearchVerdict.scrimStartName(isAndroid: isAndroid, path: path, hasScrollFrame: named, in: snapshot, finger: finger, intent: intent)
     }
 
@@ -305,7 +307,8 @@ extension StepExecutor {
         stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — after scroll \(swipes) nothing on the screen had moved,"
             + " but \(gone.count) element(s) that covered the target (\(gone.prefix(3).map { "#\($0)" }.joined(separator: ", "))) were gone —"
             + " the swipe most likely closed a dialog or sheet instead of scrolling (or it went away on its own), so the target was not touched"
-            + FailureTextLayout.remedyLine("Close it from the app first, or wait for it to go away; if the target is inside it, name the scroll area inside it with scrollFrame:")
+            + FailureTextLayout.remedyLine("Close it from the app first, or wait for it to go away"
+                + (!isAndroid || ScrollStartCover.treeHasList(before) ? "; if the target is inside it, name the scroll area inside it with scrollFrame:" : ""))
         stopped.swipeClosedCover = true
         return stopped
     }

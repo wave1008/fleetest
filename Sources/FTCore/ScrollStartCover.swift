@@ -255,13 +255,24 @@ public enum ScrollStartCover {
             + " on it; to swipe a horizontal area, name it with scrollFrame:"
     }
 
-    public static func outsideWindowNote() -> String {
+    /// `hasList` = 木に送れる一覧がある(`treeHasList`)。無ければ scrollFrame: を勧めない
+    public static func outsideWindowNote(hasList: Bool) -> String {
         "the swipe started outside the window in front (a dialog or menu smaller than the screen); a touch outside such a window"
-            + " can close it — to scroll inside it, name it with scrollFrame:"
+            + " can close it" + (hasList ? " — to scroll inside it, name it with scrollFrame:" : "")
     }
 
-    /// 注記の文(英語)。`name` は `TapTargetGeometry.describe` の名指し。払いは撃っている(断らない)
-    public static func startNote(name: String) -> String {
-        "the swipe started on \(name) — a full-screen touchable; if a sheet or dialog was dismissed, name the list inside it with scrollFrame:"
+    /// 注記の文(英語)。`name` は `TapTargetGeometry.describe` の名指し。払いは撃っている(断らない)。
+    /// `hasList` = 木に送れる一覧がある(`treeHasList`)。無ければ名指す相手が無いので scrollFrame: を勧めない
+    public static func startNote(name: String, hasList: Bool) -> String {
+        "the swipe started on \(name) — a full-screen touchable; "
+            + (hasList ? "if a sheet or dialog was dismissed, name the list inside it with scrollFrame:" : "a swipe there can dismiss a sheet or dialog")
+    }
+
+    /// 木に送れる一覧(scrollable の申告)が1つでもあるか。覆いの前で「中の一覧を scrollFrame: で名指せ」と勧めてよいかの境界
+    /// (Android の木は前面の窓だけ = 一覧の無いシート・メニュー・ダイアログでは名指す相手が無い。窓の関所の断りは `listsInWindow`)。
+    /// **false を「一覧が無い」と読めるのは Android だけ**(ブリッジが isScrollable を必ず申告する)。iOS の in-app の木(Compose・Flutter)は
+    /// scrollable を申告しないので常に false になる = iOS の呼び手は案内を消さない。同じ窓の暗幕(裏の画面も木に載る)では裏の一覧で true になる
+    public static func treeHasList(_ snapshot: SnapshotResponse) -> Bool {
+        snapshot.elements.contains { $0.scrollable == true }
     }
 }

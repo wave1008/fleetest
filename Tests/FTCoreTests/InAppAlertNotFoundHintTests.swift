@@ -87,7 +87,8 @@ final class InAppAlertNotFoundHintTests: XCTestCase {
         let m = await reason(withAlert: true, isAndroid: false, step: step)
         XCTAssertTrue(m.contains("nothing moved"), "「何も動かなかった」の分岐に着いた: \(m)")
         XCTAssertTrue(m.contains("(the app's own alert) is in front of the screen"), m)
-        XCTAssertTrue(m.contains("close the dialog first"), m)
+        XCTAssertTrue(m.contains("close the alert first"), m)
+        XCTAssertFalse(m.contains("opposite direction"), "アラートの裏に逆向きは従えない: \(m)")
         let android = await reason(withAlert: true, isAndroid: true, step: step)
         XCTAssertFalse(android.contains("the app's own alert"), android)
     }
@@ -121,5 +122,46 @@ final class InAppAlertNotFoundHintTests: XCTestCase {
         let androidDialog = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8,
                                                                ownDialog: " — the app's own dialog window is in front of the screen")
         XCTAssertTrue(androidDialog.contains("waitSeconds:"), "Android のダイアログは待ちを残す(変異の検出にも要る): \(androidDialog)")
+    }
+
+    /// iOS でアプリ自身のアラートが前面なら、止まり方に関わらずアラートを名指し、逆向き・maxSwipes・キーボードの案内を並べない
+    /// (r3 探索: 「閉じよ」と同じ文で「scroll: .down を試せ」「close the keyboard」/ 上限で止まった回は名指しもしなかった)。
+    /// アラートが無い回は従来どおり逆向きを勧める(変異の検出に要る)
+    func testFrontAlertKeepsOnlyTheCloseAdviceInEveryStopShape() {
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "up", maxSwipes: 2)
+        let named = " — alert \"確認\" (the app's own alert) is in front of the screen"
+            + FailureTextLayout.remedyLine("If the target is behind it, close the alert first (tap one of its buttons)")
+        var unmoving = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        unmoving.stoppedUnmoving = true
+        unmoving.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        let plain = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        for result in [unmoving, plain] {
+            let m = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
+            XCTAssertTrue(m.contains("(the app's own alert)"), m)
+            XCTAssertTrue(m.contains("close the alert first"), m)
+            XCTAssertFalse(m.contains("opposite direction"), m)
+            XCTAssertFalse(m.contains("close the keyboard"), m)
+            XCTAssertFalse(m.contains("Raising maxSwipes"), m)
+            XCTAssertEqual(m.components(separatedBy: "(the app's own alert)").count, 2, "1回だけ名指す: \(m)")
+        }
+        let none = StepExecutor.scrollNotFoundMessage(step, unmoving, defaultMaxSwipes: 8)
+        XCTAssertTrue(none.contains("opposite direction"), none)
+        // 逆走査の後ろの「search with scroll:」の行(extraRemedyLines)も添えない
+        var swept = unmoving
+        swept.reverseSweepRan = true; swept.reverseSweepReachedStart = true
+        let sweptText = StepExecutor.scrollNotFoundMessage(step, swept, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
+        XCTAssertFalse(sweptText.contains("search with scroll:"), sweptText)
+        XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, swept, defaultMaxSwipes: 8).contains("search with scroll:"), "陽性対照")
+        // 動いたまま使い切った回(アラートの中の一覧を送っていた)は maxSwipes の案内を残す
+        var moving = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        moving.exhaustedWhileMoving = true
+        XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, moving, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
+            .contains("Raise maxSwipes"))
+        // 前面が別のアプリになった回はアプリへ戻す案内を残す(アラートの名指しで消さない)
+        var left = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        left.appLeftForeground = "com.apple.springboard"
+        let leftText = StepExecutor.scrollNotFoundMessage(step, left, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
+        XCTAssertFalse(leftText.contains("(the app's own alert)"), leftText)
+        XCTAssertTrue(leftText.lowercased().contains("bring") || leftText.contains("launchApp"), leftText)
     }
 }
