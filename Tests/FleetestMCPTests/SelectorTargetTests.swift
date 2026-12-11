@@ -288,11 +288,15 @@ final class SelectorTargetTests: XCTestCase {
         let lists = dialogTree([list(1, FTRect(x: 80, y: 1300, width: 540, height: 300)), list(2, FTRect(x: 660, y: 1300, width: 540, height: 300))])
         let note = try XCTUnwrap(ScrollFrameCandidates.note(lists), "候補の注記が出る木である")
         XCTAssertEqual(MCPServer.scrollAreaHint(lists, args: [:], isAndroid: true, swipes: 0), " " + note.trimmingCharacters(in: .whitespacesAndNewlines))
-        // nil = 探索の途中でドライバが投げて本数が記録されない(払ったかもしれない)= 従来どおり出す
+        // nil = 探索の途中でドライバが投げて本数が記録されない(払ったかもしれない)= 従来どおり出す。
+        // Android は申告の無い木に scrollFrame: を勧めない(一覧の無いダイアログで従えない案内になる)・iOS は XCUITest の木の欠けを添えて勧める
         for swipes in [3, nil] as [Int?] {
-            let swept = MCPServer.scrollAreaHint(tree, args: [:], isAndroid: true, swipes: swipes)
-            XCTAssertTrue(swept.contains("so the search swiped the whole screen"), swept)
-            XCTAssertTrue(swept.contains("scrollFrame:"), swept)
+            let android = MCPServer.scrollAreaHint(tree, args: [:], isAndroid: true, swipes: swipes)
+            XCTAssertTrue(android.contains("so the search swiped the whole screen"), android)
+            XCTAssertFalse(android.contains("scrollFrame:"), android)
+            let ios = MCPServer.scrollAreaHint(tree, args: [:], isAndroid: false, swipes: swipes)
+            XCTAssertTrue(ios.contains("so the search swiped the whole screen"), ios)
+            XCTAssertTrue(ios.contains("scrollFrame:"), ios)
         }
     }
 

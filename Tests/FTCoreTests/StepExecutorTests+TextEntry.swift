@@ -480,13 +480,14 @@ extension StepExecutorTests {
                        "検証不能なら追送しないこと: \(log.entries)")
     }
 
-    /// 値が停滞したまま収束しない場合: ステップを失敗させ、失敗理由に入力値そのものを含めないこと
+    /// 1文字も入らないまま値が停滞する場合: ステップを失敗させ、失敗理由に入力値そのものを含めないこと
+    /// (一部だけ入って末尾の追送も残らない形は DR-312 で受理 = TypeReadbackTargetTests)
     func testTypeFailsWhenValueNeverSettles() async throws {
         let log = CallLog()
         let primary = FakeAppDriver(
             name: "primary", log: log,
             snapshotElements: [[inputField(ref: 1, id: "field", value: nil)],
-                              [inputField(ref: 1, id: "field", value: "h")]])
+                              [inputField(ref: 1, id: "field", value: "")]])
         primary.verifiesTypedText = false
         let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
         let step = FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hi")
