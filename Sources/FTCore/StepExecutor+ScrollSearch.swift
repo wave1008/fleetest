@@ -47,6 +47,8 @@ extension StepExecutor {
         /// 本数を使い切る間際に、キーボードが縦の一覧の下端を押さえていて閉じられなかった(一覧の高さ・試したこと)。
         /// 「still moving」の失敗文に添える(押さえられた一覧では maxSwipes を上げても払いは短いまま)
         var keyboardHeldAreaNotClosed: (extent: Double, tried: String)?
+        /// 1度も動かずキーボードを閉じて探し直そうとしたが、副作用の無い手段で閉じられなかった(試したこと)。失敗文が事実を言う(キーボードの対処の行で scrollFrame を勧めない)
+        var keyboardRescueNotClosed: String?
         /// 探索の途中でキーボードを閉じて本数を数え直した(払った本数が maxSwipes を超える理由)
         var keyboardClosedAndRecounted = false
         /// 前の読みと共通なのが動かない要素だけ(か共通の要素なし)で中身が入れ替わった回があった = 読み飛ばしがありうる(吸着するページャの1ページ送りも同じ形)
@@ -426,7 +428,14 @@ extension StepExecutor {
            let kb = result?.keyboardFrame {
             keyboardFact = ": the soft keyboard covers (\(Int(saturating: kb.x)),\(Int(saturating: kb.y))"
                 + " \(Int(saturating: kb.width))x\(Int(saturating: kb.height)))"
-            keyboardRemedy = FailureTextLayout.remedyLine("Pass scrollFrame or close the keyboard.")
+            if let tried = result?.keyboardRescueNotClosed {
+                keyboardFact += " and the search could not close it without side effects (\(tried))"
+                // hideKeyboard() で閉じると言い切らない: 外のタップで閉じない欄・Enter が次の欄へ移るだけの欄では同じく閉じない(探索は Enter を送らない = DR-28)
+                keyboardRemedy = FailureTextLayout.remedyLine("Reach the element before the keyboard opens, or close the keyboard first in a way"
+                    + " the app supports (hideKeyboard() taps an empty spot and, as a last resort, presses Enter, which can run the field's action).")
+            } else {
+                keyboardRemedy = FailureTextLayout.remedyLine("Pass scrollFrame or close the keyboard.")
+            }
         }
         // 逆走査を撃った失敗だけ(数に入らない遅いドラッグが走り、画面が戻されていることを見せる)。順方向の事実を言う語
         // 「reached its end」「not reaching a scrolling area」を含めない。逆走査は探索を始めた位置で止める(DR-189)= その手前は探していない
@@ -983,6 +992,7 @@ extension StepExecutor {
         // 下端を押さえられた一覧の高さと、閉じられなかったときに試したこと(失敗文が「maxSwipes を上げろ」だけで終わらないため)
         var keyboardHeldAreaNotClosed: (extent: Double, tried: String)?
         var searchStepBeforeAreaFrames: FlowStep?  // 払い直し・飛び越しで枠を立てる前の searchStep(キーボードを閉じたら戻す)
+        var keyboardRescueNotClosed: String?
         var keyboardClosedAndRecounted = false  // 閉じて本数を数え直した(失敗文が払った本数の多さの理由を取り違えないため)
         let searchSignature: (SnapshotResponse) -> String = { snapshot in
             Self.contentSignature(Self.elementsInside(Self.searchContentRegion(searchStep, in: snapshot), snapshot.elements))
@@ -1728,7 +1738,9 @@ extension StepExecutor {
                                    ?? ContainerGeometry.uniqueListContainer(in: confirmed.snapshot, vertical: vertical)?.frame
                                    ?? confirmed.snapshot.screen) {
                             keyboardRetryTried = true
-                            if case .closed(let closedNote, let after, _) = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
+                            let closing = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase)
+                            if case .notClosed(let tried) = closing { keyboardRescueNotClosed = tried }
+                            if case .closed(let closedNote, let after, _) = closing {
                                 // 閉じた後にキーボードの上の要素が消えていたら画面が変わった = 探索を止めて押さない(`keyboardCloseStoppedSearch`)
                                 if let stopped = keyboardCloseStoppedSearch(step: step, closedNote: closedNote, before: confirmed.snapshot, keyboard: keyboard,
                                                                             after: after, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
@@ -1807,6 +1819,7 @@ extension StepExecutor {
                         recordSameAxisAreas(&result, step: step, snapshot: confirmed.snapshot, vertical: vertical, swept: scrolledContainer)
                         result.searchedVertically = vertical
                         result.startedOnScrim = scrimStartName
+                        result.keyboardRescueNotClosed = keyboardRescueNotClosed
                         result.scrimStartTreeHasList = searchStartTreeHasList
                         result.measuredShiftWhileUnmoving = measuredShiftMax
                         result.ownerChangedDuringSearch = ownerChanged

@@ -32,7 +32,7 @@
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 6 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 16 | OI-582・OI-600・OI-626・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
-|  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 20 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
+|  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 19 | OI-552・OI-603・OI-628・OI-641・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 7 | OI-660・OI-669・OI-681・OI-691・OI-723・OI-738・OI-788 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 9 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-633・OI-648・OI-730・OI-750 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
@@ -336,7 +336,7 @@
 - 期待: 払いで行き過ぎたなら戻す/見えている部分を押す(素の type はそれで ✅)。断るなら中心に居る相手(ナビゲーションバー)を言い、対処は「反対向き(`scroll: .up`)」を言う。「シートやパネルなら閉じよ」は BackButton に従えない
 - 原因の観測: 観測済み(断りの経路まで)— `Sources/FTCore/StepExecutor+PreTouch.swift:529-538` の `/touchlands` の答えが中心 (437,77) で BackButton を返し、`touchLandsOnUnrelatedElement` がそれで断った(文言がこの分岐のもの)。払いの行き過ぎは観測済み。BackButton が答えられた理由は材料不足
 - 直し方: 原因を測る — 払いの距離を窓の高さで抑える箇所(払いの行き過ぎ)と、`/touchlands` の答えが中心でなくバー全体を指す理由を測る
-- 関係: 1821e423e の直しの近傍(キーボード × 探索)。OI-667 は「nothing moved」の形で別
+- 関係: 1821e423e の直しの近傍(キーボード × 探索)。「nothing moved」の形は別件(直した)
 - 追記(2026-12-09・探索 r2 imax): 別の形 — 焦点が下の欄(パスワード欄ではない)にあるときも出る。M1Max iPhone 18 Pro -02・E2EX-iOS・横向き・1/1: `type("#field_multiline", "p\nq", scroll: .up)` が「the app's hit test says a touch at its position lands on #BackButton」で赤(欄 (84,29 706x64) の中心は BackButton の枠 (16,62 44x44) の外)。「横向き × パスワード欄の焦点 × 複数行の欄」の限定は外れる(`scroll: .up` でも出た)。運用欄の回避は `scroll: .up` が今回の赤で崩れたので外した
 - 追記(2026-12-10・探索 r1 iultra F1): 別の形 — 払いを経ない素の `type`・単一行の欄でも出る(OI-682 の「素の type は ✅・単一行の欄なら ✅」の限定が外れる)。M1Ultra iPhone 18 Pro(iOS 27.2)-01〜-03・E2EX-iOS「入力の種類」・横向き・inapp-boost: `type("#field_bottom", "zz", scroll: .down)`(キーボードが出たまま・一覧は下端へ)→ `exist("#field_auto")` ✅(注記なし)→ `type("#field_auto", "Ja")` ❌「did not touch id=field_auto: the app's hit test says a touch at its position lands on #BackButton …」6/6。`scroll: .up` を付けても 2/2 で同じ赤 +「The search never moved the content … (e.g. one scroll in the step's direction)」(対象が最初から木に居て探索が「見つかった」で即終わる = ツールがその向きに送っていないのに送れと言う)。`type("#field_first", "up", scroll: .up)` も 5/5 で同じ形(探索が欄をバーの下端ぎりぎりで止めた = 払いの行き過ぎと同じ)。失敗時の木 `textField id=field_auto (78,53 718x34)`・`navigationBar (0,24 874x54)`・`BackButton (38,24 44x44)` = 中心 (437,70) は BackButton の外。欄の下端 y 78〜87 は見えている(絵で確認)。xcuitest モードの同じ素の type は 3/3 で「another input field (#field_bottom) changed instead … not re-sent」で赤(焦点のある別の欄に "Ja" が入る副作用が残る)。原因の観測: 断りの経路(`touchLandsOnUnrelatedElement`)まで観測・`/touchlands` が BackButton を答える理由は材料不足(OI-682 と同じ)。`exist` と `type` で「見えている」の判断が割れる点も期待に足す
 - 関係(2026-12-11・OI-777 の読み): 同じ根 — SwiftUI の木に z が無く、縁のバーの判定(`edgeBarCoveringCentre`)が飛んで found になる。断りが BackButton を名指す理由(`/touchlands`)は別件
@@ -600,27 +600,6 @@
 - 直し方: 原因を測る — 既定の払いの座標(span)を trace に残し、始点が焦点の残る入力欄の帯に乗るかを確かめる。直すなら払いの始点を焦点の残る入力欄の上に置かない・払いで開いたキーボードを閉じてから読む・木が消えた周を「動いた」と数えない(contentEverMoved=false なら「nothing moved」で早く止める)・赤と「払った範囲だけで確かめた」の注記を同じステップに並べない
 - 再発(2026-12-09): r1 aultra — View の E2E-Android・tap の探索: 横向きで `tap("#field_single")`(全画面の入力ビュー)→ `tap("#btn_input_submit", scroll: .down)` ❌ `element not found after 3 scroll(s) … round 0: … keyboard on screen and no swipe path fits above it: closed it before swiping; round 1: not in the tree (moved ? of 1280 — no element in common with the previous read); round 2: … (moved 0 of 1280); round 2: …(同じ行が 2 回)`。この画面は横向きで送信が画面外・容器は送れない(SUT の配置)なので赤は正しい。round 1 の「moved ?」は焦点の残る欄でキーボードが出直した周。-01 で 1/1(run 20261208-19075x の Aultra9_KbA)
 - 再発(2026-12-09・探索 r2 phys): 実機 Pixel 4a(Android 13)の横向きで `type("h8")` → `pressEnter()` → `tap("#field_multiline", scroll: .down)` ❌「keyboard on screen and no swipe path fits above it: closed it before swiping; … moved ? … moved 0 of 1080」(Pixel 4a 1/1・run 20261208-202652Z-2edd0c83 + Pixel 3a 1/1・run 20261208-203700Z-e728eacf)
-
-### OI-667 横向きの iPhone で一覧が丸ごとキーボードの下に入ると、下の欄への探索がキーボードを閉じずに「nothing moved」で赤になる(xcuitest モードの RN が残る)
-- 状態: 再現済み
-- 確認: 0b49429d5 + 作業ツリー(2026-12-12)
-- 属性: 要測定・測る口を足す
-- 運用: 回避あり — 探索の前に `hideKeyboard()`(人もキーボードを閉じてから探す)。赤は正しい側(押していない)
-- 優先度: 中 — 横向きの入力画面で下の欄へ進む普通の手順が赤になる
-- 費用: 軽 — 見込み: 対象が木に居て見切れの寄せの経路で終わる回に、キーボードを閉じてやり直す救済が届かない理由を読む
-
-出典: 横向きでキーボードが中心線をまたぐときの探索の払いの測定(2026-12-09)
-- 観測: 手元の iPhone 18 Pro(iOS 27.2)-02・-03・E2EX-RN の入力の種類・横向き・inapp-boost 2/2・xcuitest 2/2: `type("#field_first", "ab")` → `rotateTo(.landscape)` → `type("#field_bottom", "xyz", scroll: .down)` ❌「element not brought onto the screen after 3 scroll(s) (nothing moved at all …): id=field_bottom: the soft keyboard covers (0,218 874x184) (the target was in the tree at (16,388 842x56) with its centre outside the screen …) [search: round 0: … clipped by (16,228 842x68); …]」/「Raising maxSwipes will not help; the opposite direction was not searched … scroll: .up」/「Pass scrollFrame or close the keyboard.」。`exist(…, scroll: .down)` も同じ(inapp-boost では途中から「not in the tree」)。失敗時の木のスクロールの容器は (16,228 842x67) の1つだけで、丸ごとキーボードの下。キーボードの上 (0..218) は固定の文字だけ。払いは3本ともキーボードの上の固定の文字の上(`[clip-recovery-swipe]` × 2 → `[swipe]`)で、`scroll-search-end` は `reason=content-unmoving`・`container=none`。キーボードを閉じる操作は1度も記録に無い
-- 原因の観測: 一部 — 「1度も動かなかったらキーボードを閉じてやり直す」救済(`StepExecutor+ScrollSearch.swift` の `keyboardCoversContainerBottom` の分岐)は、キーボードの上端が容器の中にあるときだけ(丸ごと覆う形は `ScrollSearchAxisInferenceAndKeyboardTests.testKeyboardCoverGeometry` が false で固定・理由の記録なし)。ただし条件を「丸ごと覆う形も含む」に広げた版をデバイスで回しても救済は呼ばれなかった(inapp-boost 2/2)= 対象が木に居る回は見切れの寄せの経路で終わり、救済の分岐まで来ていない。どの分岐で終わったかは未読(広げた版は取り下げた)
-- 直し(2026-12-12・inapp-boost): 一時の計測で原因を観測した —(1)救済の容器に複数行の入力欄 `textView id=field_multiline (16,131 842x56)`(送れる要素として申告される・キーボードの上)が選ばれ、`keyboardCoversContainerBottom` が false(一覧 `(16,228 842x67)` は丸ごとキーボード `(0,218 874x184)` の下)(2)閉じた回も払いの予算が1本しか残らず、横向きの既定の払いが一覧に届かない(3)唯一の容器の数に入力欄が入り2つと数えて容器への送り直しが効かない。直し: 覆いの判定に丸ごと覆う形を含める・容器の候補が入力欄の枠なら一覧の容器を使う(`ContainerGeometry.unlessInputField` / `uniqueListContainer`)・閉じて探し直すときは本数も数え直す。E2EX-RN「入力の種類」S0050 を常設(HEAD では inapp-boost で赤・直しで inapp-boost / Android とも緑)。反例: E2EX の RN・Flutter・CMP・iOS / Android の入力の画面、E2E-iOS のキーボードの下の入力欄で緑
-- 残り(xcuitest モード): 救済の条件は真になる(容器 = 画面)が、`closeKeyboardWithoutSideEffects` がキーボードを閉じない(RN の resign は inapp-boost だけ・何もない点のタップの候補が無いと推定。どの段で閉じなかったかは未読)
-- 検証の所要(2026-12-12): 約 2 時間(一時の計測・単体テスト・反例の5 SUT のデバイス実行・HEAD での対照)
-- 直し方: xcuitest モードで閉じる段のどこで止まるかを読む。元の見込み — 見切れの寄せ(`clip-recovery-swipe`)から終端までの分岐を読み、一覧が丸ごとキーボードの下の形でキーボードを閉じてやり直す段へ入れる。失敗文の逆向き(`scroll: .up`)の案内も外す(OI-609 と同じ形)
-- 再発(2026-12-09): r1 iultra — E2EX-Flutter の iOS・M1Ultra -03・inapp-boost・2/2: 横向きでパスワード欄に焦点 → `type("#field_multiline" / "#field_first", …, scroll: .down)` が「nothing moved at all … the soft keyboard covers (0,178 874x224)」で赤(対象は木に居ない・キーボードを閉じない)。E2E-iOS(SwiftUI)の `type("#field_multiline", "m1", scroll: .down)` でも 1/1(「Close the keyboard with hideKeyboard(), then search again」)。r1 ilocal2 は E2E-Flutter の iOS では画面がスクロールしないため判定できず
-- 検証の所要(2026-12-09): 約 30 分(条件を広げた版の単体テスト・デバイス実行・取り下げ)
-- 追記(2026-12-09・横向きの iOS で払いをキーボードの上の帯へ移す直しの後): 同じ手順(パスワード欄の焦点・横向き)で E2EX-RN の xcuitest・inapp-boost、E2EX-Flutter の inapp-boost とも、探索の払いはキーボードの上の帯 (0,48 874x130) に収まるようになった(キーは打たない)が、`exist("#field_bottom", scroll: .down)` は「nothing moved」で赤のまま(各 1/1)= この項目の形は残る
-- 検証の所要(2026-12-11): 見切れの寄せから終端までを読んだ・約 20 分。終端の分岐の足跡が無く、キーボードを閉じる段を足すと別の形(横向きの CMP で送れる部分がキーボードの下に丸ごと隠れる形 = 人も帯から送れない)で誤発火しうる = 材料不足。測るなら横向きの iPhone で `type("#field_bottom","zz", scroll: .down)` の trace と一覧の枠・キーボードの矩形
-- 検証の所要(2026-12-11・2回目): 約 15 分。E2EX-RN の xcuitest・横向きで `type("#field_bottom", "zz", scroll: .down)` が HEAD(04c0446ef)と横向きのバーを避ける直しの後で同じ文の赤(1/1 ずつ・「the soft keyboard covers (0,231 874x171) … moved 0 of 81」)= この項目の形のまま。終端の分岐の足跡はまだ無い
 
 ### OI-679 WebView(SwiftUI・横向き)で、探索がキーボードを Done で閉じた後に入力補助バー(#Toolbar・Done・Next)が消えたのを「画面が閉じた・入れ替わった」と数え、押さずに赤
 - 状態: 再現済み

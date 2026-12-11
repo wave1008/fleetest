@@ -24,7 +24,8 @@ private final class ClosesThenScrollsDriver: AppDriver {
     private var closed = false
     private var offset = 0.0
     private let appearsAt: Double
-    init(appearsAt: Double) { self.appearsAt = appearsAt }
+    private let closes: Bool
+    init(appearsAt: Double, closes: Bool = true) { self.appearsAt = appearsAt; self.closes = closes }
 
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
@@ -42,7 +43,7 @@ private final class ClosesThenScrollsDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection) async throws { moved() }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { moved() }
     private func moved() { if closed { offset += 100; swipesAfterClose += 1 } }
-    func hideKeyboard() async throws { hideCount += 1; closed = true }
+    func hideKeyboard() async throws { hideCount += 1; closed = closes }
     func snapshot() async throws -> SnapshotResponse {
         var elements = [el(1, "other", id: "form", 48, 811, 1184, 1997, scrollable: true, actions: ["up", "down"]),
                         el(2, "clickable", id: "row", 48, 900 - offset, 1184, 168)]
@@ -85,5 +86,17 @@ final class KeyboardCoveredListRescueTests: XCTestCase {
         XCTAssertEqual(driver.hideCount, 1)
         XCTAssertGreaterThanOrEqual(driver.swipesAfterClose, 1)
         guard case .passed = result.status else { return XCTFail("\(result.status)") }
+    }
+
+    /// 閉じられなかったら、失敗文がその事実(試したこと)を言い、scrollFrame を勧めない。破ると: 閉じようとした事実が消え「scrollFrame か閉じよ」とだけ言う
+    func testUnclosedKeyboardIsNamedInTheFailure() async {
+        let driver = ClosesThenScrollsDriver(appearsAt: 100, closes: false)
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(
+            FlowStep(action: "scrollTo", locator: FlowLocator(id: "field_bottom"), direction: "up", timeout: 1, maxSwipes: 2))
+        XCTAssertEqual(driver.hideCount, 1)
+        guard case .failed(let message) = result.status else { return XCTFail("\(result.status)") }
+        XCTAssertTrue(message.contains("the search could not close it without side effects (hiding the keyboard (back key) did not close it)"), message)
+        XCTAssertTrue(message.contains("Reach the element before the keyboard opens, or close the keyboard first in a way the app supports"), message)
+        XCTAssertFalse(message.contains("Pass scrollFrame or close the keyboard."), message)
     }
 }
