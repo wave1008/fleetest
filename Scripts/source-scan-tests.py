@@ -14,7 +14,7 @@ import argparse, concurrent.futures as cf, glob, importlib.util, os, re, subproc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_DIR = os.path.join(ROOT, ".fleetest", "source-scan-tests")
-READS = re.compile(r'"(Sources|docs|Scripts|TestProjects|vscode-fleetest|\.claude|CLAUDE\.md|AGENTS\.md|README)[/".]')
+READS = re.compile(r'"(Sources|docs|Scripts|TestProjects|vscode-fleetest|Runner|AndroidRunner|InAppBridge|Bench|E2E\w*App\w*|third_party|\.claude|CLAUDE\.md|AGENTS\.md|README)[/".]')
 DECL = re.compile(r'\b(?:func|var|let)\s+(\w+)')
 TEST_FUNC = re.compile(r'\bfunc\s+(test\w*)\s*\(')
 CLASS_DECL = re.compile(r'^\s*(?:final\s+)?class\s+(\w+)\s*:\s*XCTestCase', re.M)
