@@ -86,7 +86,9 @@ field.type("alice")                // same as type("#login_id", "alice")
   retypes the whole text** (note `type-retyped`). It retypes at most once — if the same
   characters go missing again, the app itself is transforming the input (a digits-only field
   discarding letters, for example), so verification is abandoned and the value is accepted
-  (note `type-retype-abandoned`; check the value separately with `valueIs`).
+  (note `type-retype-abandoned`; check the value separately with `valueIs`). A missing tail is treated the same way: if
+  the re-sent tail does not stay either and part of the typed text is in the field, the value is accepted (typing `12a`
+  into a digits-only field that keeps `12`).
 - **On Android, when the end of the typed text did not stay in the field, the step description
   says so** (for example, typing 7 characters into a field limited to 6 digits shows "the field did
   not keep the last 1 character(s) written"). The result does not change, so check the value with

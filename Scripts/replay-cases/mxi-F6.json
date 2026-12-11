@@ -62,6 +62,26 @@
       ]
     },
     {
+      "name": "ft_batch の type(末尾だけ捨てられる = 加工として受理)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_inputs' scroll: .down waitSeconds: 8"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_number' '12a'"
+          }
+        ]
+      ],
+      "expect": [
+        "number=12"
+      ]
+    },
+    {
       "name": "ft_batch の追記(前の値を消さない)",
       "steps": [
         [

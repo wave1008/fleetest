@@ -287,19 +287,28 @@ final class TypeReadbackTargetTests: XCTestCase {
             + " reading the field's area ran out of time"), message)
     }
 
-    /// 逆向き: 画面を見ていない失敗(一部が届いた形)には画面の話を足さない
+    /// 逆向き: 画面を見ていない失敗(打ち直しても違う形で欠けた形)には画面の話を足さない
     func testFailureWithoutAScreenCheckSaysNothingAboutTheScreen() async {
-        let (outcome, _) = await typeStep(values: ["", "he", "he", "he", "he"], text: "hello", onScreen: true)
+        let (outcome, _) = await typeStep(values: ["", "hllo123", "helo123", "helo123"], text: "hello123", onScreen: true)
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertFalse(message.contains("the screen was checked"), message)
     }
 
-    /// 一部が届いて止まった欄: 追送は1回だけ、動かなければ失敗(値は入力を映している = 赤が正しい)
-    func testResendsOnlyOnceAndFailsWhenTheResendDoesNotMoveTheValue() async {
-        let (outcome, driver) = await typeStep(values: ["", "he", "he", "he", "he"], text: "hello",
-                                               onScreen: true)
+    /// **witness**: E2EX-Flutter の数字欄(digitsOnly)への `12a` は `12` で止まる。in-app の type は全文を1回で入れるので、
+    /// 一部だけ入って追送しても動かない = アプリの加工。追送は1回だけ・途中の欠けと同じ注記で受理(DR-312)
+    func testResendsOnlyOnceAndAcceptsAsTransformWhenPartOfTheTextLanded() async {
+        let (outcome, driver) = await typeStep(values: ["", "12", "12", "12", "12"], text: "12a", onScreen: true)
+        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(driver.typedTexts, ["12a", "a"], "一部が届いた形では画面を見ずに追送し、2回目は撃たない")
+        XCTAssertTrue(outcome.notes.contains(.typeRetypeAbandoned), "\(outcome.notes)")
+    }
+
+    /// 反例: 1文字も入らず追送しても動かない欄は受理しない(全部捨てられた・届かなかったを値で分けられない)
+    func testNothingLandedStillFailsAfterTheResend() async {
+        let (outcome, driver) = await typeStep(values: ["", "", "", "", ""], text: "abc", onScreen: false)
         guard case .failed = outcome.status else { return XCTFail("\(outcome.status)") }
-        XCTAssertEqual(driver.typedTexts, ["hello", "llo"], "一部が届いた形では画面を見ずに追送する")
+        XCTAssertEqual(driver.typedTexts, ["abc", "abc"])
+        XCTAssertFalse(outcome.notes.contains(.typeRetypeAbandoned), "\(outcome.notes)")
     }
 
     /// 逆向き: 末尾の欠落は今までどおり追送で埋まり、注記は立たない

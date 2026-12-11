@@ -255,8 +255,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// **率を見たい注記**: 緑の run で増えるなら誤検知(本当は加工された入力を打ち直している)を疑う
     case typeRetyped = "type-retyped"
 
-    /// 打ち直しても同じ形で欠けた(`TypeReadback.maxRetypes`)ので、アプリ側の加工とみなして受理した。
-    /// `typeRetyped` と対で立つ。**これが立つ欄は打鍵の落ちではない** —— `textIs` で値を別途確かめる
+    /// 打ち直し(`TypeReadback.maxRetypes`)・末尾の追送をしても同じ形で欠けたので、アプリ側の加工とみなして受理した。
+    /// 打ち直しの側は `typeRetyped` と対で立つ。**これが立つ欄は打鍵の落ちではない** —— `textIs` で値を別途確かめる
     case typeRetypeAbandoned = "type-retype-abandoned"
 
     /// 欄が返した前後の空白が**打った空白と違った**(半角空白が全角空白 U+3000 に化けた等。RN の iOS で実測)ので、
@@ -815,7 +815,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .typeRetyped:
             return "a keystroke was dropped mid-string, so the text was cleared and retyped"
         case .typeRetypeAbandoned:
-            return "the field still lost the same characters after retyping, so the value was accepted"
+            return "the field still lost the same characters after they were typed again, so the value was accepted"
                 + " as input the app transforms"
         case .typeWhitespaceAltered:
             return "the field holds different whitespace than the typed text (e.g. a space"

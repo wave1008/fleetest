@@ -30,7 +30,7 @@
 | 属性 | 副属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 7 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702・OI-789 |
+| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 6 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 17 | OI-582・OI-600・OI-626・OI-643・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 20 | OI-552・OI-603・OI-628・OI-641・OI-667・OI-672・OI-679・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-742・OI-749・OI-767・OI-768・OI-786 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 7 | OI-660・OI-669・OI-681・OI-691・OI-723・OI-738・OI-788 |
@@ -175,19 +175,6 @@
 - 直し方: 原因を測る — 容器推定が WebView の型をどう扱うか(下向きは払いの後の差分から容器を取れた・上向きは取れなかった)を読む。固定コーパスと E2E の全 SUT で前後を突き合わせる(DR-3)
 - 関係: Flutter・CMP の Android の WebView が scrollable の印を持たない件と同根の疑い。OI-641 の「moved 0」とは別(キーボード無し)
 - 追記(2026-12-10・探索 r1 amax F1): WebView でない・scrollable の印を持つ一覧でも同じ = OI-702 の「WebView が scrollable の印を持たない件と同根」の推測への反例。M1Max Pixel 10 Pro(Android 17)-01〜-03・E2EY-Android(View/XML)・横向き 2856x1280・load1 10.5。①折りたたみヘッダとタブ: `tap("#post_27", scroll: .down)` ✅ → `tap("#btn_follow", scroll: .up)` ❌「element not found after 2 scroll(s) (nothing moved at all …)」= DSL 2/2・MCP ft_scroll_to 2/2。trace `modal-watch start=1428,384`・`[swipe] swipe-down bridge-default` ×2・`top=appbar_tabhdr@543 ids -0 +0`・`container: none`・`reason: content-unmoving`。②スクロールで隠れるバー: `scrollDown(repeat: 2)` ✅(bars=hidden)→ `scrollUp()` が注記「nothing on the screen moved after the swipe(s) … or the swipe started outside it」つきの ✅ → `textIs("bars=shown")` ❌(DSL 4/4・MCP 1/1)。同じ形が E2EY-CMP・E2EY-RN・E2EY-Flutter(Android)でも各 1/1 = 4 フレームワーク全部。一覧(`#list_hiding 156,486 2700x722` / `#pager_profile 156,687 2700x521`)は木で `scroll` の印を持つ collectionView。一覧の中から撃つ ft_drag は送れる。対照: 縦向き ✅・横向きの `scrollToTop()` ✅・横向きの下向きの払いは送れる。運用欄の `scrollUp()` の注記つき ✅ は誤った緑(動いていない)の側で、続く検証で赤になる
-
-### OI-789 Flutter(iOS・inapp-boost)の数字の欄への `type("#field_number", "12a")` が「type reported success but the value did not change after re-sending the missing text (expected 3 character(s))」で赤(アプリが英字を捨てる欄。SwiftUI・CMP・RN は英字が入って緑)
-- 状態: 再現済み
-- 確認: ed63738a5(2026-12-11)
-- 属性: 要測定・コードを読む
-- 運用: 回避可 — 数字だけを入力する(人も数字パッドで英字を打てない)。赤の理由の文言が「打ち直しても値が変わらない」で、アプリが捨てたと言わない
-- 優先度: 低 — 人が打てない入力での赤
-- 費用: 軽 — 見込み: 打ち直しを1回で諦めて受理する規則(`type-retype-abandoned` = 英字を捨てる数字欄)が、この形で受理に届かず失敗になる分岐を読む
-
-出典: OI-720 の直しのデバイス確認(2026-12-11)
-- 観測: 手元 M2Ultra iPhone 18 Pro -02・E2EX-Flutter「入力の種類」・縦・inapp-boost。`type("#field_number", "12a")` ❌(1/1)。変更前の HEAD(ed63738a5)でも同じ赤(1/1)= OI-720 の直しとは無関係。Android の Flutter は同じ手順で緑
-- 原因の観測: 未読 — commands.md の type 行は「打ち直しても同じ形で欠けるならアプリ側の加工なので受理(`type-retype-abandoned`)」と言うが、この回は「追送しても値が動かない」の失敗の側へ進んだ(値が1文字も動かない側の規則か)
-- 直し方: 原因を測る — in-app の読み返しの経路(`StepExecutor` の verifyTypedText)で、英字を捨てた欄が「末尾の欠け」と読まれて追送 → 値が動かず失敗、の順かを読む
 
 ### 次の一手: デバイスで採る
 ### OI-781 xcuitest モードで、アラートを出したままの裏への `exist(waitSeconds:)` の赤が、直前の tap のアラートを無視して「clickable に覆われたせい」と帰属する(型名だけの包みを覆った相手と名指す)

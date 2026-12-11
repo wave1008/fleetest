@@ -128,9 +128,14 @@ extension StepExecutor {
             case .whitespaceAltered:
                 noteCodesThisStep.insert(.typeWhitespaceAltered)
                 return nil
-            case .resend where valueAtLastResend == actual:
+            case .resend(let missing) where valueAtLastResend == actual:
                 // **追送しても値が動かなければ2回目は撃たない**(撃つたびに重複しうる。実測
-                // `ap` → `apapapapap`)。値は入力を映しているのに正しくない = 失敗
+                // `ap` → `apapapapap`)。打った文字の一部は入り、欠けた分だけが追送しても残らない = アプリの加工
+                // (英字を捨てる数字欄・桁の上限)。途中の欠け(打ち直しの経路)と同じく受理する。1文字も入っていなければ失敗
+                if missing.count < typedOnly.count {
+                    noteCodesThisStep.insert(.typeRetypeAbandoned)
+                    return nil
+                }
                 return "type reported success but the value did not change after re-sending the"
                     + " missing text (expected \(expected.count) character(s))"
                     + (screenCheckFact.map { "; before re-sending, the screen was checked for the"
