@@ -10,7 +10,8 @@ extension StepExecutor {
                                                 .absenceBehindFlutterDialog,
                                                 .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
                                                 .coveredByFrontElementFromSemantics, .typeFocusNotReported,
-                                                .countInScrollingList, .underSoftKeyboardNotChecked]
+                                                .countInScrollingList, .underSoftKeyboardNotChecked,
+                                                .frameTooShortForTextNotChecked]
     func readerNotesText() -> String? {
         Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
             if note == .absenceCheckedOnAnotherApp || note == .absenceOnStoppedApp,

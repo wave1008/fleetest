@@ -183,6 +183,18 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         check("V2 wide", await r2.step(), "passed | notes=[] | fm=0 | gate=true | blank=false | pixels=false")
     }
 
+    /// V9(文字の1行より低い枠): iOS で高さ 2 の欄(入力バーの欄の枠が潰れて来る形)→ 絵を読まず注記つきで素通り。
+    /// Android は枠が可視域で切られる(低いのは切られた結果)ので従来どおり絵で確かめる
+    func testV9FrameTooShortForTextIsNotReadOnIOS() async {
+        let delegate = FakeVisibilityDelegate(visible: true)
+        let short = Self.element(type: "textField", frame: FTRect(x: 12, y: 400, width: 340, height: 2))
+        let ios = rig([[short]], shots: [blank], delegate: delegate, armGate: true, isAndroid: false)
+        check("V9 short on iOS", await ios.step(),
+              "passed | notes=[frame-too-short-for-text-not-checked] | fm=0 | gate=true | blank=false | pixels=false")
+        let android = rig([[short]], shots: [blank], delegate: delegate, armGate: true, isAndroid: true)
+        check("V9 short on Android", await android.step(), "passed | notes=[] | fm=1 | gate=false | blank=false | pixels=true")
+    }
+
     /// V3: 塗り順が本物の木(全要素が z を持つ)で、覆いの下にある要素 → 注記 covered-by-front-element(合否は変えない)
     func testV3CoveredByFrontElementNote() async {
         let target = Self.element(ref: 1, z: 0)

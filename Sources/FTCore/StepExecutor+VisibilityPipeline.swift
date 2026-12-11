@@ -496,6 +496,11 @@ extension StepExecutor {
             noteCodesThisStep.insert(.descriptionOnlyLabelNotChecked)
             return .pass(.keep)
         }
+        // 枠が文字の1行より低い iOS の要素は、切り出しても文字が写らない(判定できない側 = 赤にしない)
+        if !isAndroid, OcclusionEligibility.tooShortForText(e.element, scale: driver.pointScale) != nil {
+            noteCodesThisStep.insert(.frameTooShortForTextNotChecked)
+            return .pass(.keep)
+        }
         return .next
     }
 

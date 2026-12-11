@@ -139,6 +139,7 @@ occlusion-guard の FM 判定を、
 | V7 | 退化枠 | 幅か高さが 1 未満・期待が空 | 緑 | — | 残す |
 | V8 | 枠の復元 | Compose が削った枠 | 次へ | `a11yFrameRestored` | — |
 | V9 | 対象の足切り | `OcclusionEligibility.eligible` が偽 | 緑 | キーボードが中心を覆えば `under-soft-keyboard-not-checked`(絵を撮る前の緑の出口すべて) | 残す |
+| V9 | 文字の1行より低い枠(iOS だけ) | `OcclusionEligibility.tooShortForText`(高さ < `minimumVisibleTapExtent` × scale。Web は除く) | 緑 | `frame-too-short-for-text-not-checked`。iOS の枠は画面で切られない = 文字は申告の枠の外(入力バーの欄の枠が高さ 2pt で来る・画像地図のリンク)。Android は低いのが可視域で切られた結果なので絵で確かめる | 残す |
 | V10 | 古い絵(新規撮影) | 撮り直しても `StaleFrameDetector` が古い | 緑 | 期待が OCR で読めれば `staleFrameTextVisible`、読めなければ `staleScreenshot`・`knownStaleGuardImageHash`・`guardFrameStaleThisEval` | 残す |
 | V11 | 既知の古い絵 | 前に古いと見た絵のまま(使い回しの絵を含む) | 緑 | V10 と同じ | 残す |
 | V12 | インクの足切り | 幾何の疑いなし・容器の縁でない・閾値 > 0・stdDev ≥ 閾値 | 緑 | 文字の型なら `pixelsShowedTextThisStep`・`lastGreenTextByElement` | **残す** |

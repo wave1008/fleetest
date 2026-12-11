@@ -62,6 +62,16 @@ final class UnreadableSliverTests: XCTestCase {
                                "and-maps_transit_results.json: button 3 種類の移動手段 13x144"], fired.joined(separator: "\n"))
     }
 
+    /// 文字の1行より低い枠(iOS の呼び手だけ): 高さだけを見る(幅の狭い "--" は描ける)・床は同じ 8 × scale・Web は対象外・型は問わない
+    func testTooShortForTextLooksAtHeightOnly() {
+        XCTAssertEqual(OcclusionEligibility.tooShortForText(el("textField", 340, 2), scale: 1)?.floor, 8)
+        XCTAssertNotNil(OcclusionEligibility.tooShortForText(el("staticText", 340, 7.9), scale: 1))
+        XCTAssertNil(OcclusionEligibility.tooShortForText(el("staticText", 340, 8), scale: 1))
+        XCTAssertNil(OcclusionEligibility.tooShortForText(el("staticText", 7, 19), scale: 1), "幅が狭いだけの文字は描ける")
+        var web = el("link", 7, 2); web.web = true
+        XCTAssertNil(OcclusionEligibility.tooShortForText(web, scale: 1))
+    }
+
     /// 送れる容器が重ならない細い要素に「送れ」と言わない。重なる scrollable の申告があれば従来の対処
     func testRemedyOnlyTellsToScrollWhenAScrollerOverlaps() {
         let sliver = el("button", 2604, 11)

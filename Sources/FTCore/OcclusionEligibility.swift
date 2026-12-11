@@ -57,6 +57,17 @@ public enum OcclusionEligibility {
         return visible < floor ? (visible, floor) : nil
     }
 
+    /// iOS の要素で、枠の高さが文字を1行も描けないほど低いときの (高さ, 床)。nil = その形ではない。
+    /// 床は `unreadableSliver` と同じ `minimumVisibleTapExtent` × `scale`(人が読める最小の目安。新しい定数は置かない)。
+    /// **高さだけを見る** —— 横書きの1〜2字は幅 7pt でも描ける(固定コーパスの天気の表の "--" 7x19)。高さ 8pt 未満で文字が描かれた
+    /// 要素は iOS の固定コーパスに無い(あるのは画像地図のリンク = 文字は枠の外)。**呼び手は iOS だけ**(Android の枠は可視域で切られる =
+    /// 低いのは切られた結果で、`unreadableSliver` の赤が受ける)。**Web(DOM)の要素は対象外**
+    public static func tooShortForText(_ element: ElementInfo, scale: Double) -> (height: Double, floor: Double)? {
+        guard element.web != true, element.frame.width > 0, element.frame.height > 0 else { return nil }
+        let floor = TapTargetGeometry.minimumVisibleTapExtent * scale
+        return element.frame.height < floor ? (element.frame.height, floor) : nil
+    }
+
     /// 行(セル)の型。iOS の in-app の木は UITableView のセルを `clickable`、XCUITest 経由は `cell` で出す
     /// (実測 `clickable "行 08"`)。`button`・アイコンのボタンは描かれない a11y ラベルを持つので含めない
     private static let rowTypes: Set<String> = ["clickable", "cell"]

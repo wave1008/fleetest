@@ -344,6 +344,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// **率を見たい注記**: 率が上がったら、アプリが説明と同じ文字を描いているのに検証を省いている(読み落とし)疑い
     case descriptionOnlyLabelNotChecked = "description-only-label-not-checked"
 
+    /// occlusion-guard が、**枠の高さが文字を1行も描けない iOS の要素**(`OcclusionEligibility.tooShortForText`。入力バーの欄が
+    /// 高さ 2pt で来る・画像地図のリンク)の描かれた文字を求めず、在ることと幾何だけで緑にした。iOS の枠は画面で切られないので、
+    /// 文字は申告の枠の外に描かれている = 枠を切り出しても読めない(読むと誤った赤)。**率を見たい注記**
+    case frameTooShortForTextNotChecked = "frame-too-short-for-text-not-checked"
+
     /// occlusion-guard の OCR と FM の判定が割れ、**OCR は見えないと言ったが FM は期待の文字を読めた**ので
     /// 緑にした。多ければ OCR の読み違い(短い文字列・字形)を疑う
     case fmReadWhatOCRMissed = "fm-read-what-ocr-missed"
@@ -920,6 +925,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "the app's Dart VM service did not tell which overlapping element is drawn in front, so it was not named"
         case .descriptionOnlyLabelNotChecked:
             return "the label comes only from the accessibility description, which is not drawn on the screen, so the drawn text was not checked"
+        case .frameTooShortForTextNotChecked:
+            return "the element's frame is too short to hold a line of text, so the drawn text was not checked and this passed on tree presence alone"
+                + " — check the value through text the app shows elsewhere"
         case .xcuitestTreeNoMatch:
             return "not in the in-app tree, and the app's XCUITest tree had no match either"
         case .xcuitestTreeUnverified:

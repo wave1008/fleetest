@@ -111,6 +111,7 @@ left. FM judges those. Where FM is unavailable, they pass unverified.
 - A short truncation that shows only the first few characters can fail: OCR may read `…` as a single
   dot, which does not count as an ellipsis.
 - A translucent overlay counts as visible as long as the text under it can be read.
+- On iOS, when an element's frame is shorter than one line of text (under 8 pt), the drawn text is not checked and the step passes (note `frame-too-short-for-text-not-checked`). The frame of a field in an input bar above the keyboard, for example, can arrive squashed while the text is drawn outside it. Check the value using text the app shows elsewhere.
 - FM sometimes reads a Japanese kanji as the simplified Chinese form of the same character. If OCR reads the whole text the step still passes, but OCR cannot read faint text (an input field's placeholder, for example), so text that is drawn can fail. When the failure says `only CJK ideographs differ`, check the drawn character in the failure screenshot before changing the expected text.
 - On iOS, when a list row (cell) has no text child element, the label is checked in the row's own frame, by OCR alone (FM is not used). If some text is read but
   the expected text is missing or only its beginning is read, the step fails and the note `row-label-not-read` is left in the result JSON (a clipped row, a row under
