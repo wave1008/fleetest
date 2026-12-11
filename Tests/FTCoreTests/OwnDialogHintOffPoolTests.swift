@@ -63,6 +63,25 @@ final class OwnDialogHintOffPoolTests: XCTestCase {
         XCTAssertFalse(text.contains("no scroll was sent"), text)
     }
 
+    /// 関所が払わずに断るとき、窓に送れる一覧が無ければ scrollFrame: を勧めない(名指す相手が無い)。一覧が2つなら勧める
+    func testGateRefusalOffersScrollFrameOnlyWhenTheDialogHasLists() async {
+        let window = FTRect(x: 20, y: 300, width: 360, height: 200)
+        let line = "Window{x AlertDialog} " + StepExecutor.ownDialogFrameText(window) + StepExecutor.ownDialogWindowMarker
+        let title = el(1, "dialog_title", FTRect(x: 40, y: 310, width: 320, height: 40))
+        let lists = [el(2, "list_a", FTRect(x: 30, y: 360, width: 160, height: 120), scrollable: true),
+                     el(3, "list_b", FTRect(x: 210, y: 360, width: 160, height: 120), scrollable: true)]
+        for (tree, offered) in [([title], false), ([title] + lists, true)] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tree])
+            driver.activeWindowFrames = [window]
+            let e = StepExecutor(driver: driver, occlusionOCRMode: .off, releasesScrollTouch: true, isAndroid: true, tunables: RunTunables())
+            e.dialogSearchGateWindowLines = { _ in [line] }
+            let text = message(await e.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "up", maxSwipes: 2,
+                                                        occlusionGuard: false)))
+            XCTAssertTrue(text.contains("no scroll was sent"), "関所の断りに着いた: \(text)")
+            XCTAssertEqual(text.contains("name it with scrollFrame:"), offered, text)
+        }
+    }
+
     /// 同期の口がある構成(DSL)は、同期の口が空でも関所の口を失敗文のために引かない(= 名指さない)。iOS も引かない
     func testGateLinesAreNotQueriedForTheMessageInDSLOrOnIOS() async {
         let dslCalls = Calls(0)

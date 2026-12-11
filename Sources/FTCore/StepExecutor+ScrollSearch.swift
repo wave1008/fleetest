@@ -263,10 +263,13 @@ extension StepExecutor {
     /// `headline`: 文の頭。対象が木に居て画面へ出せなかった回は呼び手が「見つからない」以外を渡す(`scrollSearchFailureMessage`)
     /// `ownDialog`: 前面の自前のダイアログ窓の名指し(`ownDialogHint()`。Android だけ)。**使う分岐でだけ評価する**(Android は窓の問い合わせ =
     /// adb の往復。select(scroll:) の skipped のような失敗でない経路でも文を組むので、先に評価すると毎回払う)
+    /// `frontAlert`: iOS でアプリ自身のアラートが前面(`AlertTreeScope.frontInAppAlert`)。読み込み待ち(waitSeconds:)を勧めない(待っても閉じない・
+    /// XCUITest の木はアラートの部分木だけ = 待てば伸びる一覧は木に無い)。名指し(`ownDialog`)を呼び手が切った回(MCP の ft_scroll_to)も立てる
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
                                       defaultMaxSwipes: Int, headline: String = ScrollSearchVerdict.notFoundHeadline,
-                                      targetStayedCovered: Bool = false, ownDialog: @autoclosure () -> String? = nil) -> String {
+                                      targetStayedCovered: Bool = false, ownDialog: @autoclosure () -> String? = nil,
+                                      frontAlert: Bool = false) -> String {
         if let gone = result?.appGone { return gone }
         if let refusal = result?.immediateRefusal { return refusal }
         // **fail-fast は別の文**: 実際にはスワイプを1本も送っていないので、通常の
@@ -463,7 +466,8 @@ extension StepExecutor {
             + (stoppedRemedy.isEmpty || Self.coveredStopDropsDirectionAdvice(covered: targetStayedCovered, result) ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
             + extraRemedyLines
             + sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint
-            + (targetStayedCovered || result?.coverHint != nil ? "" : loadingWaitHint(step, result))
+            // iOS のアプリ自身のアラートが前面の回も待ちを勧めない(Android のダイアログの窓は残す = 窓の中の一覧の読み込みは待てば伸びる。OI-609)
+            + (targetStayedCovered || result?.coverHint != nil || frontAlert ? "" : loadingWaitHint(step, result))
             + shelfSearchHint(result, headline: headline, targetStayedCovered: targetStayedCovered)
             + verticalListSearchHint(step, result, headline: headline, targetStayedCovered: targetStayedCovered)
     }

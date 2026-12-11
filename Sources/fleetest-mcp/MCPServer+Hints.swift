@@ -763,8 +763,13 @@ extension MCPServer {
     /// `isAndroid`: 「in-app ブリッジだけが Compose/Flutter の申告を見られる」は iOS の話
     /// (in-app vs XCUITest ブリッジの差)。Android にブリッジの選択肢は無いので、そのまま出すと
     /// 存在しない切り替え先を示唆する
+    /// `swipes`: 探索が送った払いの本数(`StepOutcome.scrollSwipes`。遅いドラッグは数えない = 全画面の払いではなく、関所はドラッグの後にも断る)。
+    /// scrollFrame: を渡していない探索が 0 本なら何も足さない
+    /// (探索はどの領域も選んでいない。前面のダイアログの関所が払わずに断った回に、断りの「no scroll was sent」と矛盾する「全画面を払った」を
+    /// 言い、一覧の無いダイアログに scrollFrame: を勧めた = r2 探索で観測。裏の画面の一覧を候補に挙げると、scrollFrame: は関所を通らないので
+    /// 従うと窓の外から払ってダイアログを閉じる)。nil(探索の途中でドライバが投げて本数が記録されない)は払ったかもしれないので従来どおり出す
     static func scrollAreaHint(_ snapshot: SnapshotResponse, args: [String: Any],
-                               isAndroid: Bool) -> String {
+                               isAndroid: Bool, swipes: Int?) -> String {
         // **渡した scrollFrame が複数に当たっているなら、それを先に言う**。`matchDetailed` は
         // 添字が無ければ `matches[0]` を黙って採るので、同名の容器が並ぶ画面では
         // preorder 先頭(たいてい横カルーセル)を掴んだまま「見つからない」で終わる。
@@ -804,6 +809,7 @@ extension MCPServer {
         // 監査)。XCUITest ブリッジの木には Compose/Flutter のスクロール容器が出ない(MCP の iOS は常に XCUITest
         // なので、in-app を勧めない = エージェントが選べない手を示さない)。黙ると「scrollFrame を渡せ」という
         // ツール説明だけが残り、渡す候補が無いことに気づけない
+        guard swipes != 0 else { return "" }
         if !snapshot.elements.contains(where: { $0.scrollable == true }) {
             let bridgeCaveat = isAndroid ? "" : " (the XCUITest tree does not show Compose/Flutter"
                 + " scroll containers)"

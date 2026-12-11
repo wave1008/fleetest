@@ -206,12 +206,18 @@ extension StepExecutor {
         // 自分のダイアログは文が使う分岐でだけ引く(`scrollNotFoundMessage` の autoclosure)。同期の版(DSL)が空で、その分岐を通ったときだけ
         // 協調プールの外の版(MCP の構成。DSL では何も撃たずに nil)を引いて組み直す = 分岐の条件をここに写さない
         var wantsOwnDialog = false
+        let frontAlert = !isAndroid && lastTreeThisStep.flatMap { AlertTreeScope.frontInAppAlert(in: $0) } != nil
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
                                               headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered,
-                                              ownDialog: { if let hint = ownDialogHint() { return hint }; wantsOwnDialog = true; return nil }())
+                                              ownDialog: {
+                                                  // iOS はアプリ自身のアラート(Android の窓の問い合わせの代わり。木だけで決まる)
+                                                  if !isAndroid { return namesInAppAlertInSearchFailure ? lastTreeThisStep.flatMap { Self.inAppAlertHint($0) } : nil }
+                                                  if let hint = ownDialogHint() { return hint }; wantsOwnDialog = true; return nil }(),
+                                              frontAlert: frontAlert)
         if wantsOwnDialog, let hint = await ownDialogHintOffPool(treeOwner: lastTreeOwnerThisStep) {
             base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
-                                              headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered, ownDialog: hint)
+                                              headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered, ownDialog: hint,
+                                              frontAlert: frontAlert)
         }
         // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
         if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }

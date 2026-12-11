@@ -330,6 +330,8 @@ public final class StepExecutor {
     public func noteDeviceReoriented() { rotatedThisScenario = true }
     /// false = 向きの出どころを「このシナリオ」で語らない(MCP の呼び出しにはシナリオが無い)。`noteLandscapeWithoutRotate` が見る
     public var notesLandscapeWithoutRotate = true
+    /// false = iOS の探索の失敗文でアプリ自身のアラートを名指さない(MCP の ft_scroll_to はアラートの名指しと閉じ方を自分で前置する = 二重になる)
+    public var namesInAppAlertInSearchFailure = true
     /// 可視性検証の失敗文の事実(`undrawnScreenFact`)に渡すキーボードの枠。occlusionFlip の入口で判定に使う木から立てる
     /// (キーボードに覆われた文字の要素を「描かれていない」の母数に入れない)
     var guardKeyboardFrame: FTRect?
@@ -425,8 +427,9 @@ public final class StepExecutor {
     public var foregroundWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
     /// 探索の入口の関所(`ownDialogSearchGate`)だけが引く窓の行(MCP が注入する。協調プールの外で呼ぶ = `ownWindowLinesOffPool`)
     public var dialogSearchGateWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
-    /// このステップが解決に読んだ木の持ち主(`freshSnapshot` / `assertionSnapshot` が最後に読んだもの)。execute の入口で戻す
-    var lastTreeOwnerThisStep: String?
+    /// このステップが解決に読んだ木(`freshSnapshot` / `assertionSnapshot` が最後に読んだもの)とその持ち主。execute の入口で戻す
+    var lastTreeThisStep: SnapshotResponse?
+    var lastTreeOwnerThisStep: String? { lastTreeThisStep?.sessionBundleID }
 
     /// 起こしたアプリのプロセスが居ないのに、いま読んだ木が別のアプリのものなら、断り文を返す(`AppProcessGone`)。
     /// `launchedBundleID` が nil(起こしていない・home / アプリ切替 / 終了の後)・照会が注入されていない・iOS では何も言わない
@@ -897,7 +900,7 @@ public final class StepExecutor {
         pixelsShowedTextThisStep = false
         readableVisionWaitRanOutThisStep = false
         resolvedElementThisStep = nil
-        lastTreeOwnerThisStep = nil
+        lastTreeThisStep = nil
         notVisibleSelectionThisStep = nil
         scrollSwipesThisStep = nil
         slowDragsThisStep = nil
@@ -1196,7 +1199,7 @@ public final class StepExecutor {
         let bypass = bypassesCache(freshness)
         if bypass, case .repoll = freshness { markRepollBypassed() }
         let snapshot = try await driver.snapshot(bypassingCache: bypass)
-        lastTreeOwnerThisStep = snapshot.sessionBundleID; observeTreeAfterLastInteraction(snapshot.elements)
+        lastTreeThisStep = snapshot; observeTreeAfterLastInteraction(snapshot.elements)
         if !KeyboardWait.isShown(snapshot) { lastKeyboardFreeSnapshot = snapshot }
         return snapshot
     }

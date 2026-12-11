@@ -270,6 +270,7 @@ extension MCPServer {
                                     containerInference: executionDefaults(args).containerInference,
                                     defersPartialSheetRecovery: true)
         executor.notesLandscapeWithoutRotate = false
+        executor.namesInAppAlertInSearchFailure = false  // アラートは下の失敗文の分岐(`frontInAppAlertWithButtons`)が名指す
         wireAppGoneGuard(executor, driver: scrollDriver, isAndroid: isAndroid, args: args)
         wireDialogSearchGate(executor, driver: scrollDriver, isAndroid: isAndroid, args: args)
         // **所要時間の内訳の起点**: (a) 1回目の探索 + (b) シート展開救済だけを測る
@@ -409,6 +410,7 @@ extension MCPServer {
                                                  uiFramework: uiFrameworkHint,
                                                  containerInference: executionDefaults(args).containerInference)
                 retryExecutor.notesLandscapeWithoutRotate = false
+                retryExecutor.namesInAppAlertInSearchFailure = false  // アラートは下の失敗文の分岐(`frontInAppAlertWithButtons`)が名指す
                 wireAppGoneGuard(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
                 wireDialogSearchGate(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
                 SlowCallWatchdog.mark("sheet rescue: searching again")
@@ -578,7 +580,7 @@ extension MCPServer {
                 + (reason.contains("is read as a label") ? "" : Self.scrollNotationHint(selectorText, after: after, beforeScroll: beforeScroll,
                                           backDirection: Self.reversedDirection(direction)))
                 + Self.similarLabelsHint(selectorText, in: after)
-                + Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after), args: args, isAndroid: isAndroid))
+                + Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after), args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes))
             // 投げられた DriverError があれば抱えたまま投げる(MCPError に畳むと notDelivered / deliveryUnknown / 接続断の案内が消える)。
             // 文面は組み終えたものをそのまま使う(元の文は reason の「execution error: …」に入っている)
             if let cause = outcome.thrownDriverError {
@@ -601,7 +603,7 @@ extension MCPServer {
                 + " \(Self.visibleLabelsHint(after))"
                 + " Go back to the screen that has it and retry;"
                 + " scrollFrame: <container> keeps the swipes inside the list."
-                + Self.scrollAreaHint(after, args: args, isAndroid: isAndroid))
+                + Self.scrollAreaHint(after, args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes))
         }
         // **木に居ること ≠ 画面に居ること**: FTCore 側のゲート(runScrollSearch)を通っても、
         // ここは独立した砦として残す。当たった要素が**すべて**中心画面外なら、探索は届いていない
@@ -620,7 +622,7 @@ extension MCPServer {
                 + "\(Self.truncationHint(after)). \(Self.visibleLabelsHint(after))"
                 + " Pass scrollFrame: <container> to keep the swipes inside the right scroll area"
                 + " instead of falling back to a whole-screen swipe."
-                + Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after), args: args, isAndroid: isAndroid))
+                + Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after), args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes))
         }
         // fallback 一致は成功だが、利用者が書いた式では見つからなかったことを伝える
         // (primary が空振りする式は将来また空振りしうる)
@@ -674,7 +676,7 @@ extension MCPServer {
         // scrollFrame を渡すべき当人なので、複数領域の注記もここに出す(欠陥⑪)
         let scrollAreaNote = args["scrollFrame"] == nil ? (ScrollFrameCandidates.note(after) ?? "")
             : Self.lineNote(Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after),
-                                                args: args, isAndroid: isAndroid))
+                                                args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes))
         // **利用者が渡した式をそのまま残す**(F): 探索はセレクタで書くのが DSL の形なので、
         // ここだけは解決後の要素ではなく渡された式が正しい下書きになる
         var scrollStep = FlowStep(action: "scrollTo", locator: selector.primary)

@@ -279,6 +279,22 @@ final class SelectorTargetTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("No element matches #behind"), "関所が断る形で ft_scroll_to を勧めない: \(text)")
     }
 
+    /// 送れる容器の無い木の案内は、探索が1本も払っていない(関所の断り)なら出さない(「全画面を払った」も scrollFrame: も言わない)
+    func testScrollAreaHintIsSilentWhenNoSwipeWasSent() {
+        let tree = dialogTree([])
+        XCTAssertEqual(MCPServer.scrollAreaHint(tree, args: [:], isAndroid: true, swipes: 0), "")
+        // 裏の画面に一覧が2つ(関所の外 = 候補に挙げると scrollFrame: で関所を素通りして窓の外から払う)でも 0 本なら挙げない
+        let behind = dialogTree([list(1, FTRect(x: 0, y: 200, width: 1280, height: 800)), list(2, FTRect(x: 0, y: 1100, width: 1280, height: 800))])
+        XCTAssertNotNil(ScrollFrameCandidates.note(behind), "候補の注記が出る木である")
+        XCTAssertEqual(MCPServer.scrollAreaHint(behind, args: [:], isAndroid: true, swipes: 0), "")
+        // nil = 探索の途中でドライバが投げて本数が記録されない(払ったかもしれない)= 従来どおり出す
+        for swipes in [3, nil] as [Int?] {
+            let swept = MCPServer.scrollAreaHint(tree, args: [:], isAndroid: true, swipes: swipes)
+            XCTAssertTrue(swept.contains("so the search swiped the whole screen"), swept)
+            XCTAssertTrue(swept.contains("scrollFrame:"), swept)
+        }
+    }
+
     /// 窓の中に送れる一覧がちょうど1つ(関所がその一覧へ固定して通す)なら ft_scroll_to を残す(目的の項目がダイアログの一覧の中の形)
     func testSelectorMissKeepsScrollHintWhenTheDialogHasOneList() throws {
         let tree = dialogTree([list(1, FTRect(x: 80, y: 1300, width: 1120, height: 300))])

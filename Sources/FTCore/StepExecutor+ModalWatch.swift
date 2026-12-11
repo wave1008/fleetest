@@ -215,7 +215,9 @@ extension StepExecutor {
                     ? " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it)"
                     : " (no scroll was sent: the swipe would start inside the dialog window but not on a list in it, so it would move the dialog's"
                         + " own controls, such as a clock face or a picker, instead of scrolling)")
-                + FailureTextLayout.remedyLine("To scroll a list inside the dialog, name it with scrollFrame:")
+                // 窓に送れる一覧が無い断り(0個)で scrollFrame: を勧めると、名指す相手の無い手を配る(r2 探索で観測)。1つ以上あるときだけ勧める(重複・入れ子を除いて1つなら関所は絞って通す = ここに来るのは2つ以上)
+                + (snapshot.activeWindowFrame.map { !ScrollStartCover.listsInWindow($0, in: snapshot, vertical: vertical).isEmpty } == true
+                    ? FailureTextLayout.remedyLine("To scroll one of the lists inside the dialog, name it with scrollFrame:") : "")
             result.modalStopped = true
             return result
         }

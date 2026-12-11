@@ -101,7 +101,7 @@ extension StepExecutor {
         if retry.lastTakeWasRepollBypass || afterOwnMove { markRepollBypassed() }
         let snapshot = try await driver.snapshot(bypassingCache: bypass)
         retry.observe(snapshot.elements)
-        lastTreeOwnerThisStep = snapshot.sessionBundleID
+        lastTreeThisStep = snapshot
         observeTreeAfterLastInteraction(snapshot.elements)
         return snapshot
     }
@@ -793,6 +793,10 @@ extension StepExecutor {
         let scopeIsTheReason = !Self.scopeReasonHint(step, lastSnapshot?.elements, isAndroid: isAndroid, framework: uiFramework).isEmpty
         var reason = await leftForegroundHint() ?? (scopeIsTheReason ? nil : ownDialogHint())
         if reason == nil, !scopeIsTheReason { reason = await ownDialogHintOffPool(treeOwner: lastSnapshot?.sessionBundleID) }
+        // iOS のアプリ自身のアラート(`inAppAlertHint`)。覆いの申告(modalScope・手前の窓 = `coverReportHint`)は下の coverHint が言うので重ねない
+        if reason == nil, !scopeIsTheReason, !isAndroid, Self.coverReportHint(lastSnapshot) == nil {
+            reason = lastSnapshot.flatMap { Self.inAppAlertHint($0) }
+        }
         // SpringBoard の読みは他の案内が無いときだけ撃つ(失敗の文に載る案内は1つ)
         if reason == nil, !scopeIsTheReason { reason = await springBoardSheetHint(lastSnapshot) }
         let leftHint = reason ?? ""

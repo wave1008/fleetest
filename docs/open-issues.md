@@ -30,7 +30,7 @@
 | 属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|
 | 着手可 | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 66 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-641・OI-643・OI-648・OI-660・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-700・OI-702・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-727・OI-730・OI-738・OI-742・OI-748・OI-749・OI-750・OI-753・OI-764・OI-766・OI-767・OI-768・OI-773・OI-775・OI-777 |
+| 要測定 | 症状は観測したが原因は推測のもの。次の一手は原因を測ること(推測のまま直さない = MN-108)。または赤になる側で費用を重いと見込んだもの(軽く収まるかを測る。DR-268) | 71 | OI-198・OI-269・OI-320・OI-378・OI-406・OI-483・OI-506・OI-552・OI-582・OI-583・OI-597・OI-600・OI-603・OI-609・OI-618・OI-624・OI-626・OI-628・OI-633・OI-641・OI-643・OI-648・OI-660・OI-667・OI-669・OI-670・OI-671・OI-672・OI-676・OI-678・OI-679・OI-680・OI-681・OI-682・OI-683・OI-689・OI-691・OI-692・OI-693・OI-695・OI-696・OI-700・OI-702・OI-704・OI-707・OI-710・OI-711・OI-716・OI-719・OI-720・OI-723・OI-727・OI-730・OI-738・OI-742・OI-748・OI-749・OI-750・OI-753・OI-764・OI-766・OI-767・OI-768・OI-773・OI-775・OI-777・OI-781・OI-782・OI-783・OI-784・OI-785 |
 | 要判断 | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 28 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-505・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-764 |
 | 低頻度 | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 23 | OI-146・OI-161・OI-163・OI-198・OI-269・OI-320・OI-325・OI-378・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-505・OI-506・OI-552・OI-648・OI-679・OI-730・OI-742・OI-768・OI-775 |
@@ -42,6 +42,71 @@
 ## 着手可
 
 ## 要測定
+
+### OI-785 Android の MCP で、前面のアプリ自身のダイアログの一覧へ関所が探索を絞って通した回の `ft_scroll_to` の失敗・成功の注記が、ダイアログの裏の画面の一覧も scrollFrame: の候補に挙げうる(従うと scrollFrame: は関所を通らず、窓の外から払ってダイアログを閉じる)
+- 状態: 推測
+- 確認: f60aeafe9 + 作業ツリーの直し(2026-12-11)
+- 属性: 要測定
+- 運用: 回避可 — 候補にダイアログの外の一覧が挙がったら、ダイアログを閉じてから探す
+- 優先度: 低 — 文言(従うと画面を変える側の案内)
+- 費用: 軽 — 見込み: 候補を窓の中の一覧(`ScrollStartCover.listsInWindow`)に絞る。不確か: 発火を観測していない
+
+出典: 探索 r2 の直し(払わずに断った回の `scrollAreaHint` を黙らせた)のコードレビュー
+- 観測: なし(コードを読んだだけ)。`ScrollFrameCandidates.note` はダイアログの窓で候補を絞らない。関所が `.confineTo` で通した回は払いが 1 本以上あるので、0 本のときの黙りを通り抜ける。Android の木は窓をまたいで裏の画面の要素も載る前提に立つ推測。同じレビューの低い指摘: 関所が断った回(窓の中に一覧が 1 つ以上)に窓の中の一覧の名前を候補に挙げなくなった(エージェントは ft_snapshot を 1 回足す)・シートの救済の再試行が 0 本で終わると 1 回目の本数が置き換わる(`outcome` の差し替え)
+- 原因の観測: 材料不足 — デバイスで発火を見ていない
+- 直し方: 原因を測る(一覧の 1 つあるダイアログを開いたまま、裏に一覧が 2 つ以上ある画面で `ft_scroll_to` の失敗文を読む)。出るなら候補を窓の中の一覧に絞る
+
+### OI-781 xcuitest モードで、アラートを出したままの裏への `exist(waitSeconds:)` の赤が、直前の tap のアラートを無視して「clickable に覆われたせい」と帰属する(型名だけの包みを覆った相手と名指す)
+- 状態: 再現済み
+- 確認: f60aeafe9(2026-12-11)
+- 属性: 要測定
+- 運用: 合否に響かない — 文言だけ(赤は正しい。事実と違う帰属)
+- 優先度: 低 — 文言
+- 費用: 軽 — 見込み: 直前の tap で `coverSuspect` が型名 clickable を選んだ理由を木で測る。不確か: 木は採っていない
+
+出典: 探索的テスト(2026-12-11・版 f60aeafe9・`_work/explore-20261211/`)の r2 ilocal F2
+- 観測: 手元 M2Ultra iPhone 18 Pro -02・E2EX-iOS のダイアログ画面・xcuitest(3/3。inapp-boost 1/1 は出ない・アラートを閉じた後の exist の赤も出ない = アラート表示中だけ): `tap("#btn_alert")`(アラート表示)→ `exist("#btn_prompt", waitSeconds: 1)` ❌ `element not found: id=btn_prompt (timeout 1s) (when the preceding tap id=btn_alert was fired, clickable overlapped the target's centre on this device, so the touch may have landed on clickable instead)`。アラートは出ていてタップは効いており(要素一覧に alert "確認"・キャンセル・OK)、「clickable」はダイアログ画面の SwiftUI の木の型名だけの行(`[203] clickable (-105,359 370x52)` と並ぶ素の包み)
+- 原因の観測: 材料不足 — `coveredTouchHint` の `coverSuspect` が型名 clickable を名指す文は `StepExecutor+TapDiagnosis.swift:264` で組まれる。なぜ直前の tap で `coverSuspect` が clickable になったかは木を採っていない
+- 直し方: 原因を測る(直前の tap の後の木と `coverSuspect` の入力を取る)。期待は、アラートが出ていることを言う(同じ画面の素の tap は 3c382348f で名指す)・型名だけの包みを「覆った相手」と名指さない。直しとの関係は不明(深掘りしていない)
+
+### OI-782 一覧のあるダイアログ(View の MaterialDatePicker の年の選択)で `ft_scroll_to` すると、一覧は実際に動いたのに「moved 0 of 2856」と言う(基準が画面の高さ)
+- 状態: 再現済み
+- 確認: f60aeafe9(2026-12-11)
+- 属性: 要測定
+- 運用: 合否に響かない — 文言だけ(数値が事実と違う)
+- 優先度: 低 — 文言・MCP
+- 費用: 軽 — 見込み: 関所が閉じ込めた一覧を量る基準に使う1箇所。不確か: 原因は推測
+
+出典: 探索的テスト(2026-12-11・版 f60aeafe9・`_work/explore-20261211/`)の r2 aultra F2
+- 観測: M1Ultra Pixel 10 Pro -01・E2EX-Android の日付ピッカーを開き「2026年1月」(年の選択・`#mtrl_calendar_year_selector_frame` = scroll)を押した状態(3/3): `ft_scroll_to #nope maxSwipes:2` → `[search: round 1: not in the tree (moved 0 of 2856); round 2: … (moved 0 of 2856)]` + `content was still moving when the last swipe was used`。`ft_snapshot` では年の表示が 2026 近辺 → 2044〜 → 2065〜 へ大きく動いていた。基準の 2856 は画面の高さで、一覧の高さ(1848)でも枠でもない。DSL の同じ探索の文言は未確認(同じ関数の記録なら同じ)
+- 原因の観測: 推測 — `StepExecutor+ScrollSearch.swift:1165-1173` の extent が `scrollContainer(step:)` が nil のとき画面になる。関所の `confineTo` は `searchStep.scrollFrameRect` だけを書き容器を返さないのでは。行が入れ替わる年の格子では `contentReplaced` も効かず 0 になる、までは確かめていない
+- 直し方: 原因を測る(関所が閉じ込めた回の extent の入力を trace に残す)。期待は、一覧の窓(関所が閉じ込めた list)で量る・動いたら「moved 0」と言わない。直しとの関係は不明(今日の変更ではない可能性が高い)
+
+### OI-783 `ft_scroll_to` が、ダイアログの中に一覧が無い同じ形でも、CMP の日付ピッカーでは断らずに実際に 2 回スワイプし、View・RN の日付ピッカーは「no scroll was sent」で断る
+- 状態: 推測
+- 確認: f60aeafe9(2026-12-11)
+- 属性: 要測定
+- 運用: 回避可 — ダイアログの中を探すなら先に `ft_snapshot` で一覧の有無を見る。害は観測していない(月は動かなかった)
+- 優先度: 低 — MCP だけ・判定の割れ(動かしてよいかの扱い)
+- 費用: 重 — 見込み・不確か: CMP の窓が一覧を持つと見られた理由が未確認。関所の判定は全 SUT の確かめが要る
+
+出典: 探索的テスト(2026-12-11・版 f60aeafe9・`_work/explore-20261211/`)の r2 aultra F3
+- 観測: M1Ultra Pixel 10 Pro -01・E2EX-CMP(com.ftester.e2ex)の日付ピッカー(窓 frame 0,618 1280x1704)(1/1 = 未反復): `ft_scroll_to` が「2 swipe(s) … nothing moved at all during the search」でスワイプを送った。E2EX-Android(View)・E2EX-RN の日付ピッカーは「no scroll was sent: the swipe would start inside the dialog window but not on a list in it, so it would move the dialog's own controls, such as a clock face or a picker」で断る。CMP のカレンダーも「dialog's own controls」なのに関所が通した(月は動かなかった)
+- 原因の観測: 材料不足 — CMP のダイアログの窓が一覧を持つと見られたのか、窓の幅が画面と同じ 1280 のためかは未確認
+- 直し方: 原因を測る(`ownDialogSearchGate` の入力 = 窓の frame・窓の中の scroll の申告を撃つ前の木で取る)。期待は同じ形(窓内・一覧なし)は同じ扱い。直しとの関係は不明。OI-582 の追記(r2 aultra F5)と同じ関所の疑い
+
+### OI-784 Flutter・RN(iOS・inapp-boost)の探索の失敗文の `[search: …]` に、同じ round 番号・同じ移動量の行が 2 回並ぶ(払い直した行か同じ読みの転記か文言から区別できない)
+- 状態: 推測
+- 確認: f60aeafe9(2026-12-11)
+- 属性: 要測定
+- 運用: 合否に響かない — 文言だけ
+- 優先度: 低 — 文言
+- 費用: 軽 — 見込み: 払い直しの行に印を付ける(例: retry)か重複を1行にまとめる。不確か: 結果 JSON の trace を未確認
+
+出典: 探索的テスト(2026-12-11・版 f60aeafe9・`_work/explore-20261211/`)の r2 imax F1
+- 観測: M1Max E2E-Flutter -02・E2E-RN -01(iOS・inapp-boost・縦・SCROLL 画面 `#nav_scroll`)で `tap/exist("#row_99", scroll: .down, maxSwipes: 2)`(各 2/2)→ `[search: round 0: not in the tree; round 1: not in the tree (moved 376 of 874, content went up); round 1: not in the tree (moved 376 of 874, content went up); round 2: … (moved 376 of 874 …)]`。CMP は round 0/1/2 の3項で重複なし(moved 462 of 874)。本文は「after 3 scroll(s) (more than maxSwipes 2 …)」で、3本送った事実と整合するので数え間違いではなく「動かなかった払いは同じ回番号で払い直す」(`StepExecutor+ScrollSearch.swift:1221` のコメント)の形と思われる。ただし払い直した行の moved が直前と全く同じ数字で、2回動いたのか同じ読みの転記か文言から区別できない
+- 原因の観測: 材料不足(結果 JSON の `trace` を未確認)
+- 直し方: trace を読んで払い直しの行かを確かめる。期待は払い直しの行だと分かる(例: 「retry」)か、重複を1行にまとめる。直しとの関係は不明(62651bf9c 以前からかは未確認。HEAD 対照は未実施)
 
 ### OI-748 xcuitest モードの横向きでキーボードが出たまま、上向きの探索・送り(`select(…, scroll: .up)`・`type(…, scroll: .up)`・`scrollUp()`)の払いが、キーボードの帯の守りで作った軌跡の始点をナビゲーションバーの上(y=55)に置き、中身が1度も動かず「nothing moved at all」で赤(inapp-boost は ✅)
 - 状態: 再現済み
@@ -257,6 +322,8 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - 材料: 「どの払いが閉じたかは未観測」に対して、**閉じたのは本番の払いでなく戻しの払い(reverse-sweep-drag)の9回目**(trace の back9)。閉じた後も10回目を撃った。DR-277 の止めが戻しの払いの読みに掛かっていない仕組みの側はコードを読んでいないので推測
   - 関係: 同じ画面の `scroll: .up` で裏を押して ✅ になる形は 12/08 に直した(再生ケース oi612)(探索の始めに取っ手の `dismiss` の申告とアプリ自身のダイアログの窓で覆いを控える)。`.down` の始点はシートの中の一覧の上なので控えない = この項目は残る
 - 再発(2026-12-09): r1 alocal(横向き)— E2EX-CMP(Android)の ModalBottomSheet を横で開いたまま `exist("#txt_sheet_result", scroll: .down, maxSwipes: 2)`(DSL・run f69794da S0030)/ `tap("#btn_open_sheet", scroll: .down, maxSwipes: 3)`(MCP・emulator-5556)が 25 秒前後で赤、払いはシートを伸ばして(moved 484〜502「content went up」)「Raise maxSwipes」「search with scroll: .up」と言う(2/2)。横向きは暗幕「シートを閉じる」が (0,0 2856x1280) の全面で、文は「the swipe started on clickable "シートを閉じる" — a full-screen touchable」とも言う(実際に動いたのはシート)
+- 追記(2026-12-11・探索 r2 amax F1): 同じ画面で名指しが欠ける形 — M1Max Pixel 10 Pro -01〜-03・E2EX-Android(View)と E2EX-CMP のボトムシート・縦・btn_open_sheet 後に `tap("#zz_missing", scroll: .down)`(DSL 各 1/1・版 f60aeafe9)が約 54 秒かけて赤。失敗文は「element not found after 6 scroll(s) … Raising maxSwipes will not help. If the element is on that side, search with scroll: .up / … add a longer waitSeconds:」で、前面のアプリ自身のダイアログ窓を名指さない(同じ状態の scroll 無しの tap(2.7 秒)は「the app's own dialog window is in front … close the dialog first」と名指し、`notExist(scroll:)` は `absence-behind-modal` が付く。errorLogs には「Another window is in front of the app … (the app's own dialog window)」が出ている)。原因の観測: 失敗文の `failedSteps.detail` と errorLogs と scroll 無しの tap の detail の突き合わせまで(探索の失敗文を組む経路にダイアログの名指しが渡っていない。ソースは未読)。直しとの関係: c4b5e5102 の同型の別の形(OI-609 の追記と同じ型)
+- 追記(2026-12-11・探索 r2 aultra F5): MCP の `ft_scroll_to` でも閉じる — M1Ultra Pixel 10 Pro -01・E2EX-CMP の `#nav_sheet` → `#btn_open_sheet`(ModalBottomSheet・窓 0,0 1280x2856・中の一覧は id 無しの `other scroll (48,1836 1184x960)`)で `ft_scroll_to #nope`(maxSwipes 1 で 2 回・2 で 1 回 = 3/3)が 18〜27 秒かけて「1〜2 swipe(s) + 5〜7 slow no-fling drag(s)」・「round 1: … moved ? of 2856 — the content was replaced」で赤。失敗時の木は `sheet=dismissed`(シートが閉じた)で、失敗文は閉じたことを言わず「No element in this tree declares itself scrollable, so the search swiped the whole screen」と言う(撃つ前の木にはシートの中の scroll 行がある・撃つ前の `ft_tap #nope` は同じ状態で「refusing: the app's own dialog window is in front」と断る)。追加の形(1/1): E2EX-CMP の `#nav_dialogs` → `#btn_action_sheet`(アクションシート)でも `ft_scroll_to #nope maxSwipes:1` が「moved ? of 2856 — no element in common with the previous read」だけで、撃った後の木は `sheet=cancel`。同じ操作で View(`#touch_outside`)・RN(`#modal-backdrop`)は「a full-screen touchable … was in front when the search began, and after 1 scroll(s) it was gone, so the search stopped … the swipe can close it」と閉じたことを言う(CMP だけ閉じる幕を全面の触れる物と数えない)。View(`#recycler_sheet_rows`)・RN(`#list_sheet`)・Flutter のシートは閉じない。原因の観測: 材料不足(撃つ前の木に `other scroll` があること・`ft_tap` は窓を名指せること・撃った後にシートが閉じていることまで。関所 `ownDialogSearchGate` が .clear を返した理由 = 窓の frame が画面全体で「枠の外の開始点」でも「一覧の外」でもないと見たのか、id 無しの scroll を一覧と数えなかったのかは未確認)。直しとの関係: 取りこぼしか既存か不明(62651bf9c / c43d51736 の「ダイアログの中に送れる一覧が1つなら」の判定が CMP の id 無し scroll を数えない可能性)。DSL の scrollTo が同じ関所を通るかは未確認。直すなら、少なくとも閉じたことを失敗文に書く
 
 ### OI-583 実機 iPhone SE3(xcuitest モード)の CMP で、ダイアログを開いたまま `tap(scroll: .down)` が探索の払いでダイアログを閉じ、裏のタブを押して注記なしの ✅
 - 状態: 再現済み
@@ -351,6 +418,8 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 検証の所要(2026-12-09): 約 40 分(関所のコードの読み・直し・単体テスト・user-docs)
 - 一部を直した(2026-12-09・5e430bba7 の後): 探索の途中でモーダルが消えて断った回(`modalStopped`)に、「この向きでは覆いが晴れなかった」の括弧書きと対処を足さない(RN のメニューの形)。残り: CMP の DatePickerDialog の形・Flutter のシートで端の申告の止めが先に効く形・iOS のモーダルの裏でモーダル内の `scrollFrame:` を勧める形・Flutter のダイアログで窓の行が無い形は、反例と見分ける材料が無く据え置き
 - 検証の所要(2026-12-11): 日付ダイアログの自己矛盾の形を読んだ・約 30 分。逆向きの案内は対象が窓の中の一覧に居る回に要るので残した。見分ける条件の候補は「木に同じ軸の送れる容器が窓の中に1つも無い」だが、`sameAxisAreas` の既定 0 が「記録して 0」と「記録していない」を区別できず、CMP の DatePickerDialog の木に容器の申告があるかも未観測 = 材料不足。測るなら E2EX-CMP(Android・横)で日付ダイアログを開いたまま `ft_snapshot` を撮り、窓の中に `scroll` の印の要素があるかを見る
+- 追記(2026-12-11・探索 r2 aultra F6): ダイアログ + キーボードで案内が並ぶ — M1Ultra Pixel 10 Pro -01・E2EX-Android(View)・E2EX-CMP の `#nav_dialogs` → `#btn_prompt` → `#field_prompt` に type(キーボード + 窓・各 1/1)の `ft_tap #nope` の断りが「refusing: the app's own dialog window is in front … close the dialog first … The soft keyboard is up — on Android, what sits below it leaves the tree: close it with ft_hide_keyboard and look again.」と、窓を閉じよと「キーボードを閉じて見直せ」を並べる(ダイアログが前面なのでキーボードを閉じても裏は戻らない)。`ft_batch` の同じ形は「(the soft keyboard was up: closed the keyboard (back key); … closing it is not the fix) — the app's own dialog window is in front」と順序と結論が違う(戻るキーを送ってキーボードを閉じているが、ダイアログは閉じなかった)。原因の観測: 材料不足(2文が別の経路で足されているとだけ見えている)。直しとの関係: c43d51736 の名指しと既存のキーボードの案内の合流の取りこぼし。期待は、窓の名指しがあるときはキーボードの「閉じて見直せ」を添えない(または窓の後ろ)
+- 追記(2026-12-11・探索 r2 alocal F2): RN の Modal(全画面の窓)の前の `ft_scroll_to maxSwipes:1` の失敗がダイアログを名指さない — 手元 emulator-5554・E2E-RN の `#nav_dialog` → `#btn_show_dialog`(窓の枠 0,0 1280x2856・MCP 5/5)で `ft_scroll_to selector:"#zz_missing" maxSwipes:1` が「did not reach the element (element not found after 1 scroll(s): id=zz_missing [search: round 0: not in the tree; round 1: not in the tree (moved 0 of 2856)]). On screen where the search stopped: #txt_dialog_title …」(名指し無し・スワイプを 1 回送っている)。同じ状態で maxSwipes を省く(2 回スワイプ)と「the app's own dialog window is in front of the screen (… [frame 0,0 1280x2856] …) If the target is behind it, close the dialog first」が付く。同条件の View(AlertDialog)は maxSwipes:1 でも名指し + 「no scroll was sent」。`ft_tap` と `ft_batch` の tap / scrollTo は RN でも名指す。原因の観測: 材料不足(1 回の探索で名指しが落ちる分岐は読んでいない。窓が全画面だと View と違い 1 回スワイプを送ることは出力から観測)。直しとの関係: 62651bf9c の `ft_scroll_to` の名指しの別の形(取りこぼし)。期待は maxSwipes の値によらず窓を名指す
 
 ### OI-618 `doUntilTrue` / `repeatWhileCanSelect` の本体の中の if の見出し・コメント・tap が出ない(for / while の中では周ごとに出る)・周のコメントがループの締めの行より前に直前の別のステップの子として並び、締めの行が消える形もある
 - 状態: 再現済み
