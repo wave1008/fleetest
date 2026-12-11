@@ -103,7 +103,9 @@ tap(x: 120, y: 640)                    // only when no selector is available
   The result is what a person's tap there does: a row that a finger cannot reach is not pressed, so a later check
   can fail. If the centre turns out to be cut off by a view that clips it (for example a row pushed above the top of
   a sheet), nothing is touched: the tool scrolls it into the drawn area and taps again, or the step fails saying the
-  target is cut off. The step gets the note `in-app's hit test found that a real touch at the centre of its frame lands on
+  target is cut off. When a list row still shows its swipe action buttons (UIKit / SwiftUI), the in-app bridge
+  does not press it either and the tap is sent as a real touch through the XCUITest bridge: as with a person's tap,
+  the buttons close and the row is not pressed (the step gets the note `fell back to XCUITest`). For a hit-test miss the step gets the note `in-app's hit test found that a real touch at the centre of its frame lands on
   another view, so the tap was sent as a real touch through XCUITest …` (machine-readable:
   `real-touch-after-inapp-hit-miss`). If that real touch fails, it is not retried. Without the XCUITest bridge the
   in-app bridge presses the element and the step gets the note `in-app operated the element directly, but a real

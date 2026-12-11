@@ -741,6 +741,8 @@ final class FTInAppBridge {
                 case .activated: return
                 case .opensMenuAsPrimaryAction:
                     throw InAppError(501, Self.primaryActionMenuMessage)
+                case .listShowsSwipeActions:
+                    throw InAppError(501, Self.openSwipeActionsMessage)
                 case .notActivated(let clipped):
                     clippedNote.text = clipped.map {
                         "\($0) contains this point but is clipped by its scroll container here (not drawn),"
@@ -762,6 +764,8 @@ final class FTInAppBridge {
         case activated
         /// 押すとメニューが出る部品(ref のタップと同じ判定)。activate も合成タッチもメニューを開かないので撃たない
         case opensMenuAsPrimaryAction
+        /// 要素の入ったリストにスワイプのボタンが開いている(ref のタップと同じ判定)。activate は閉じる横取りを通らないので撃たない
+        case listShowsSwipeActions
         /// clipped = 点を frame に含むが容器で切れていたため候補から外した要素のうち最小のもの(名指し用)
         case notActivated(clipped: String?)
     }
@@ -976,6 +980,11 @@ final class FTInAppBridge {
                 sem.signal()
                 return
             }
+            if Self.listShowsSwipeActions(around: node) {
+                thrown = InAppError(501, Self.openSwipeActionsMessage)
+                sem.signal()
+                return
+            }
             if realTouchElsewhere(miss) != nil {
                 deferredHandOff = true
                 synthAtCurrentFrame(stale: node, window: window)
@@ -1076,6 +1085,7 @@ final class FTInAppBridge {
             guard let node = nodes.object(forKey: NSNumber(value: candidate)) as? NSObject,
                   Self.isReachable(hitView, forNode: node) else { continue }
             if Self.opensMenuAsPrimaryAction(node) { return .opensMenuAsPrimaryAction }
+            if Self.listShowsSwipeActions(around: node) { return .listShowsSwipeActions }
             if node.accessibilityActivate() { return .activated }
         }
         return .notActivated(clipped: clippedName)
@@ -1086,6 +1096,30 @@ final class FTInAppBridge {
     static func opensMenuAsPrimaryAction(_ node: NSObject) -> Bool {
         (node as? UIControl)?.showsMenuAsPrimaryAction == true
     }
+
+    /// 要素の入った最寄りのリスト(UICollectionView / UITableView)に、スワイプで出したボタンの入れ物(型名に "SwipeAction" を含む
+    /// UIKit の view。UITableView・UICollectionView のリスト・SwiftUI の List / `.swipeActions` が共有)が見えているか。
+    /// 開いている間、人のタッチはリストのどこを押してもまずボタンを閉じる(UIKit の横取り)が、accessibilityActivate は横取りを通らず
+    /// 行の動作を直接起こす(人には起こせない結果で緑になる)。押す前に断るので届いていない = XCUITest の本物のタップへ回してよい(DR-136)。
+    /// 型名が偶然一致した view で回しても結果は人と同じ(遅くなるだけ)
+    static func listShowsSwipeActions(around node: NSObject) -> Bool {
+        guard let anchor = (node as? UIView) ?? nearestView(of: node) else { return false }
+        var list: UIView? = anchor
+        while let view = list, !(view is UICollectionView || view is UITableView) { list = view.superview }
+        guard let list else { return false }
+        func search(_ view: UIView, depth: Int) -> Bool {
+            guard depth < 8 else { return false }
+            for sub in view.subviews where !sub.isHidden && sub.alpha > 0.01 && sub.bounds.width > 1 && sub.bounds.height > 1 {
+                if NSStringFromClass(type(of: sub)).contains("SwipeAction") { return true }
+                if search(sub, depth: depth + 1) { return true }
+            }
+            return false
+        }
+        return search(list, depth: 0)
+    }
+
+    static let openSwipeActionsMessage = "the list holding this element shows swipe action buttons; a person's touch first closes them,"
+        + " but accessibilityActivate would act on the element directly. inapp-boost mode hands it to the XCUITest bridge"
 
     static let primaryActionMenuMessage = "this control opens a menu as its primary action; accessibilityActivate reports"
         + " success without opening it and a synthetic touch does not open it either."

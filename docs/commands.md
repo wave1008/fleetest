@@ -204,6 +204,7 @@ view, so the tap was sent as a real touch through XCUITest …`(機械可読は 
 
 - **回すのは inapp-boost モードの `tap` だけ**(XCUITest ブリッジが居るとき)。XCUITest の送信が失敗したら撃ち直さない(DR-136)
 - XCUITest ブリッジが居ない構成・`tap` 以外の ref タップは従来どおり in-app が押して、緑のまま注記
+- **行がスワイプのボタンを出したまま(UIKit / SwiftUI の一覧)の場合も in-app で押さない**: 撃つ点が行自身でも、人の指は先に開いたボタンを閉じるだけで行は押されない。in-app ブリッジは要素を収める一覧(`UICollectionView` / `UITableView`)にスワイプのボタンの view が見えていたら撃たずに 501 で断り、ホストは XCUITest の本物のタッチで押す(注記は `fell back to XCUITest`。結果は人と同じ = 行が閉じるだけ)。見分けは UIKit のスワイプのボタンの容器の型名だけで、誤って当たっても遅くなるだけ(DR-306)
   `in-app operated the element directly, but a real touch at the centre of its frame lands on another view (ChatInputBar at (354, 845))`
   (機械可読は `inapp-tap-outside-hit-area`)
 - **判定できないときは何も言わない**: 要素が UIView に辿れない・点がどの窓にも入らない。Flutter は全部が

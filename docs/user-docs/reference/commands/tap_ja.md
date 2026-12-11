@@ -92,7 +92,9 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   結果は人がそこを押したときと同じになり、指の届かない行は押されないので、続く検証が失敗することがあります。
   中心が切り取られた範囲の外にあるとき(シートの上端より上へはみ出した行など)は何も押しません。描かれる範囲まで
   送ってから押し直し、送れなければ「切り取られている」と言って失敗します。
-  ステップには `in-app's hit test found that a real touch at the centre of its frame lands on another view, so the tap
+  一覧の行がスワイプのボタンを出したままのとき(UIKit / SwiftUI)も、in-app ブリッジでは押さずに XCUITest ブリッジから
+  本物のタッチを送ります。人が押したときと同じく、行は押されずにボタンが閉じるだけです(このときの注記は `fell back to XCUITest`)。
+  当たり判定で回したときは、ステップに `in-app's hit test found that a real touch at the centre of its frame lands on another view, so the tap
   was sent as a real touch through XCUITest …` の注記が付きます(機械可読は `real-touch-after-inapp-hit-miss`)。
   その本物のタッチが失敗したときは送り直しません。XCUITest ブリッジが無い構成では、in-app ブリッジが要素を押し、
   `in-app operated the element directly, but a real touch at the centre of its frame lands on another view
