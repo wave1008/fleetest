@@ -279,14 +279,15 @@ final class SelectorTargetTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("No element matches #behind"), "関所が断る形で ft_scroll_to を勧めない: \(text)")
     }
 
-    /// 送れる容器の無い木の案内は、探索が1本も払っていない(関所の断り)なら出さない(「全画面を払った」も scrollFrame: も言わない)
-    func testScrollAreaHintIsSilentWhenNoSwipeWasSent() {
+    /// 送れる容器の無い木の案内は、探索が1本も払っていない(関所の断り)なら出さない(「全画面を払った」も scrollFrame: も言わない)。
+    /// 容器のある木の候補は 0 本でも挙げる
+    func testScrollAreaHintIsSilentWhenNoSwipeWasSent() throws {
         let tree = dialogTree([])
         XCTAssertEqual(MCPServer.scrollAreaHint(tree, args: [:], isAndroid: true, swipes: 0), "")
-        // 裏の画面に一覧が2つ(関所の外 = 候補に挙げると scrollFrame: で関所を素通りして窓の外から払う)でも 0 本なら挙げない
-        let behind = dialogTree([list(1, FTRect(x: 0, y: 200, width: 1280, height: 800)), list(2, FTRect(x: 0, y: 1100, width: 1280, height: 800))])
-        XCTAssertNotNil(ScrollFrameCandidates.note(behind), "候補の注記が出る木である")
-        XCTAssertEqual(MCPServer.scrollAreaHint(behind, args: [:], isAndroid: true, swipes: 0), "")
+        // 容器が2つある木(前面のダイアログの中の一覧 = Android の木は操作を受ける窓だけ)は 0 本でも候補を挙げる(関所の断りが名指せと言う相手)
+        let lists = dialogTree([list(1, FTRect(x: 80, y: 1300, width: 540, height: 300)), list(2, FTRect(x: 660, y: 1300, width: 540, height: 300))])
+        let note = try XCTUnwrap(ScrollFrameCandidates.note(lists), "候補の注記が出る木である")
+        XCTAssertEqual(MCPServer.scrollAreaHint(lists, args: [:], isAndroid: true, swipes: 0), " " + note.trimmingCharacters(in: .whitespacesAndNewlines))
         // nil = 探索の途中でドライバが投げて本数が記録されない(払ったかもしれない)= 従来どおり出す
         for swipes in [3, nil] as [Int?] {
             let swept = MCPServer.scrollAreaHint(tree, args: [:], isAndroid: true, swipes: swipes)
