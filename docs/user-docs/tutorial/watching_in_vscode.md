@@ -38,7 +38,7 @@ Expected result:
 
 - The place you click is tapped on the device.
 - The screen updates.
-- That device's run log appears to the right of the enlarged screen (switch to the "Elements & Ops" tab under ← to see the element list and the operation log; turning on "Show bounding boxes" switches there too).
+- That device's element list and operation log appear to the right of the enlarged screen (switch to the "Run Log" tab under ← to see that device's run log).
 
 ## 4. Run from the Test Explorer
 

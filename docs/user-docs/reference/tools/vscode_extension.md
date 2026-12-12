@@ -124,7 +124,7 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   "Select only this device", or clears the selection if there was none). **Restart App** at the bottom right of the column quits the app in front and
   launches it again (it is disabled once the home screen or a system screen is known to be in front, and does nothing if no app is in front when you press it). On the screen, **click taps**, **Command(⌘)+click double-taps**,
   **holding 500ms or more long-presses**, **dragging swipes** and **Option(⌥)+drag traces the exact finger
-  path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). The pane next to the enlarged screen switches with the **"Run Log"** and **"Elements & Ops"** tabs under ← (it opens on "Run Log"; turning "Show bounding boxes" on switches to "Elements & Ops", turning it off switches back to "Run Log").
+  path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). The pane next to the enlarged screen switches with the **"Elements & Ops"** and **"Run Log"** tabs under ← (it opens on "Elements & Ops").
   "Elements & Ops" has the same
   **element list** (Refresh re-reads it; "Show bounding boxes", next to the device count in the header, overlays frames on the screen;
   long rows scroll sideways) and **operation log**. "Run Log" shows that device's run log (the same content as the run log view below;
