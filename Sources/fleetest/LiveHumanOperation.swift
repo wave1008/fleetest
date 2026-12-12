@@ -41,6 +41,7 @@ enum LiveHumanOperation {
             return "type (\(count) character\(count == 1 ? "" : "s"))"
         case "home": return "home"
         case "appSwitcher": return "app switcher"
+        case "restartApp": return "restart app"
         case "fold": return command.state == "unfold" ? "unfold" : "fold"
         default: return nil
         }

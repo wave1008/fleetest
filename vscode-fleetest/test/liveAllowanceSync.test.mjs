@@ -13,6 +13,13 @@ import { serveCommandAllowanceMs } from "../src/liveModel";
 
 const swiftSource = readFileSync(path.join(process.cwd(), "..", "Sources", "FTCore", "DefaultWait.swift"), "utf8");
 
+test("restartApp の猶予は BridgeClient.Timeout.session と一致する", () => {
+  const client = readFileSync(path.join(process.cwd(), "..", "Sources", "FTBridgeClient", "BridgeClient.swift"), "utf8");
+  const match = client.match(/public static let session: TimeInterval = (\d+)/);
+  assert.ok(match, "BridgeClient.swift から Timeout.session を抽出できませんでした");
+  assert.equal(serveCommandAllowanceMs({ cmd: "restartApp" }), Number(match[1]) * 1000);
+});
+
 test("fold の猶予は DefaultWait.seconds と一致する", () => {
   const match = swiftSource.match(/static let seconds: Double = (\d+)/);
   assert.ok(match, "DefaultWait.swift から seconds を抽出できませんでした");

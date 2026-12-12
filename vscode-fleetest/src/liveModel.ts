@@ -127,6 +127,9 @@ export interface LiveSnapshot {
   /** 画面を撮り始めた時刻(デバイスの居る機械の epoch ms。契約: ApiLiveCommand.swift 冒頭)。グリッドビューが
    * この絵を出したあと、これより前に撮られたモニターのポーリングの絵を捨てる(deviceTiles.js の showMirrorStill) */
   readonly capturedAtMs: number;
+  /** 「アプリを再起動」で起こし直せる前面のアプリ(契約: ApiLiveCommand.swift 冒頭・ApiLiveRestartApp.swift)。
+   * null の間グリッドビューはボタンを押せなくする */
+  readonly restartableApp: string | null;
 }
 
 export interface LiveOkResult {
@@ -216,7 +219,8 @@ export function isLiveSnapshot(value: unknown): value is LiveSnapshot {
     Array.isArray(value.notes) &&
     value.notes.every((note) => typeof note === "string") &&
     typeof value.bridgeStarting === "boolean" &&
-    typeof value.capturedAtMs === "number"
+    typeof value.capturedAtMs === "number" &&
+    (value.restartableApp === null || typeof value.restartableApp === "string")
   );
 }
 
@@ -304,6 +308,8 @@ export type LiveServeCommand =
   | { readonly cmd: "pinch"; readonly scale: number; readonly duration: number }
   | { readonly cmd: "appSwitcher" }
   | { readonly cmd: "home" }
+  /** 前面のアプリを起こし直す(対象は serve が前面から決める。Sources/fleetest/ApiLiveRestartApp.swift) */
+  | { readonly cmd: "restartApp" }
   /** 折りたたみ機の開閉(FTCore.FoldControl。折りたためない端末は serve が何も送らずに断る) */
   | { readonly cmd: "fold"; readonly state: "fold" | "unfold" }
   | { readonly cmd: "refresh" };
@@ -363,6 +369,11 @@ export function gestureCapFor(totalSeconds: number): number | undefined | "tooLo
  * ApiLiveServeCommand.watchdogAllowanceSeconds の fold)と同値 —— 片方だけ変えない。 */
 const FOLD_ALLOWANCE_MS = 5_000;
 
+/** restartApp の猶予(ms)。Swift の `BridgeClient.Timeout.session`(45 秒。ApiLiveServeCommand.watchdogAllowanceSeconds の
+ * restartApp)と同値 —— 片方だけ変えない(liveAllowanceSync.test.mjs)。in-app の起こし直しは待受待ちだけで 30 秒あり、
+ * 足さないと応答待ちの 20 秒で serve ごと張り直される */
+const RESTART_APP_ALLOWANCE_MS = 45_000;
+
 /** type の1文字あたりの猶予(ms)。Swift の `BridgeClient.typeSecondsPerCharacter` と同値 —— 片方だけ変えない。 */
 const TYPE_MS_PER_CHARACTER = 50;
 
@@ -386,6 +397,8 @@ export function serveCommandAllowanceMs(command: LiveServeCommand): number {
       return Math.ceil(command.duration * 1000);
     case "fold":
       return FOLD_ALLOWANCE_MS;
+    case "restartApp":
+      return RESTART_APP_ALLOWANCE_MS;
     case "type":
       // 1文字ずつ打つ時間。Swift の BridgeClient.typeSecondsPerCharacter(0.05 秒)と同値 —— 片方だけ変えない。
       // Swift は書記素の数で数える。こちらは UTF-16 の長さ(書記素の数以上 = 短くはならない)
@@ -437,6 +450,7 @@ export function parseLiveServeEvent(value: unknown): LiveServeEvent | undefined 
             notes: result.notes,
             bridgeStarting: result.bridgeStarting,
             capturedAtMs: result.capturedAtMs,
+            restartableApp: result.restartableApp,
           }
         : { ok: false, error: result.error, bridgeStarting: result.bridgeStarting },
     };
@@ -713,6 +727,8 @@ export type LiveToWebviewMessage =
       readonly notes: readonly string[];
       /** LiveSnapshot.capturedAtMs(グリッドビューの古い絵の除外に使う) */
       readonly capturedAtMs: number;
+      /** LiveSnapshot.restartableApp(gridLiveControls.js が「アプリを再起動」の押せる・押せないに使う) */
+      readonly restartableApp: string | null;
     }
   /** 直前のデバイスのスナップショット(画面サイズ・要素一覧)を捨てさせる。デバイスを
    * 切り替えたのに残っていると、タップ座標が前のデバイスの画面サイズで換算される。 */
@@ -734,6 +750,8 @@ export type LiveToWebviewMessage =
       readonly ok: boolean;
       readonly dsl?: string;
       readonly deviceId?: string;
+      /** 失敗した操作の理由(serve の actionResult.error)。DSL 列に行末コメントで出す(入力欄の下には出さない) */
+      readonly error?: string;
     }
   // グリッドビューの操作(GridLiveAction)が、serve へ流す前に断られた(受け手: gridLiveControls.js)。
   // 流した後の失敗は通常の actionError で届く(グリッド側は選択中のデバイスが id と一致するときだけ出す)
@@ -758,6 +776,7 @@ export function toSnapshotMessage(snapshot: LiveSnapshot): LiveToWebviewMessage 
     })),
     notes: snapshot.notes,
     capturedAtMs: snapshot.capturedAtMs,
+    restartableApp: snapshot.restartableApp,
   };
 }
 
@@ -815,11 +834,12 @@ export type GridLiveAction =
   | { readonly type: "typeText"; readonly text: string }
   | { readonly type: "appSwitcher" }
   | { readonly type: "home" }
+  | { readonly type: "restartApp" }
   /** 折りたたみ機の開閉。ボタンは折りたためる端末(MonitorDevice.foldable)にだけ出す */
   | { readonly type: "fold"; readonly state: "fold" | "unfold" };
 
 const GRID_LIVE_ACTION_TYPES: ReadonlySet<string> = new Set([
-  "home", "appSwitcher", "pinch", "fold", "tapPoint", "doubleTapPoint", "tracePoints",
+  "home", "appSwitcher", "restartApp", "pinch", "fold", "tapPoint", "doubleTapPoint", "tracePoints",
   "dragPoints", "pressPoint", "typeText", "refreshSnapshot",
 ] satisfies GridLiveAction["type"][]);
 
@@ -831,6 +851,7 @@ export function isGridLiveAction(value: unknown): value is GridLiveAction {
     case "refreshSnapshot":
     case "appSwitcher":
     case "home":
+    case "restartApp":
       return true;
     case "tapPoint":
       return (

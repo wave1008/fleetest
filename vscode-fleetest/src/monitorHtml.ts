@@ -471,7 +471,7 @@ function renderDevicesPanel(): string {
            それ以外はこの置き場(非表示)へ戻す。 -->
       <div id="grid-live-parking" hidden>
         <div id="grid-live-controls" class="grid-live-controls">
-          <!-- 縦のカラム = 3段(上: 戻る / 中: デバイス操作のグループ = 上下中央 / 下: 失敗の文言)。style.css の .grid-live-controls -->
+          <!-- 縦のカラム = 3段(上: 戻る / 中: デバイス操作のグループ = 上下中央 / 下: アプリを再起動)。style.css の .grid-live-controls -->
           <div class="grid-live-top">
             <!-- 1台だけの選択を抜ける(deviceTiles.js の exitSingleSelection)。busy でも止めない(デバイスを触らない)。
                  見た目は青い地の角丸の正方形に矢印だけ(ユーザー決定)。名前は aria-label、説明は title -->
@@ -500,13 +500,17 @@ function renderDevicesPanel(): string {
               title="${t("panels.live.traceModeTitle")}">${t("panels.live.traceModeButton")}</span>
           </div>
           <div class="grid-live-bottom">
-            <div id="grid-live-error" class="grid-live-error"></div>
+            <!-- 前面のアプリを起こし直す(serve の restartApp。対象は serve が前面から決める = ApiLiveRestartApp)。右下に置く(ユーザー決定) -->
+            <button id="grid-live-btn-restart-app" class="secondary grid-live-restart-app" type="button" title="${t("panels.live.restartAppTitle")}">${t("panels.live.restartAppButton")}</button>
           </div>
         </div>
         <!-- 入力するテキスト。1台表示のとき gridLivePanel.js が拡大表示の絵のすぐ下(.lane-preview-frame の直後)へ移す
              (ユーザー決定)。 -->
         <div id="grid-live-type-row" class="grid-live-type-row">
           <input id="grid-live-type-text" type="text" placeholder="${t("panels.live.typeTextPlaceholder")}">
+          <!-- 操作の失敗の文言。**操作のカラムに置かない**(幅 11em に長い文言が入るとカラムが縦に伸びてレイアウトが崩れる。
+               ユーザー決定)。絵と同じ幅の入力欄の下に3行まで出し、全文はツールチップ(gridLiveControls.js の showError) -->
+          <div id="grid-live-error" class="grid-live-error"></div>
         </div>
         <!-- 1台表示のとき gridLivePanel.js が .lane-pair の中の操作カラムの右隣へ移す。中身は2枚(ユーザー決定):
              要素一覧と操作記録 / 実行ログ(そのデバイスの実行ログビューのレーンと同じ行。laneLog.js が写す)。
@@ -525,6 +529,7 @@ function renderDevicesPanel(): string {
             <div class="oplog-header">
               <span>${t("panels.live.oplogHeader")}</span>
               <button id="grid-live-btn-oplog-clear" class="secondary" type="button">${t("panels.live.oplogClear")}</button>
+              <button id="grid-live-btn-oplog-copy" class="secondary oplog-copy" type="button" title="${t("panels.live.oplogCopyTitle")}">${t("panels.live.oplogCopy")}</button>
             </div>
             <div id="grid-live-oplog-list" class="oplog-list"></div>
           </div>

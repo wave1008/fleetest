@@ -113,6 +113,11 @@ export const liveStrings = {
   "live.opLabel.fold": { ja: "折りたたむ", en: "Fold" },
   "live.opLabel.unfold": { ja: "開く", en: "Unfold" },
   "live.opLabel.appSwitcher": { ja: "タスク切替", en: "App Switcher" },
+  "live.opLabel.restartApp": { ja: "アプリを再起動", en: "Restart App" },
+  "live.actionFailedSeeOplog": {
+    ja: "操作に失敗しました(理由は操作記録)",
+    en: "The operation failed (see the operation log for the reason)",
+  },
   "live.direction.up": { ja: "上", en: "Up" },
   "live.direction.down": { ja: "下", en: "Down" },
   "live.direction.left": { ja: "左", en: "Left" },

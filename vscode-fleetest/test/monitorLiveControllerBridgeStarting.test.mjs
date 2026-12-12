@@ -56,11 +56,16 @@ test("runAction: action の失敗は bridgeStarting のときだけ中立の案�
   );
   assert.match(
     body,
-    /if \(action\.bridgeStarting && !action\.deliveryUnknown\) \{\s*\n\s*this\.postActionError\(t\("live\.bridgeStartingActionNotice"\), true\)/,
+    /const neutralNotice = action\.bridgeStarting && !action\.deliveryUnknown;\s*\n\s*if \(neutralNotice\) \{\s*\n\s*this\.postActionError\(t\("live\.bridgeStartingActionNotice"\), true\)/,
     "action.bridgeStarting のときは live.bridgeStartingActionNotice を neutral:true で出すこと",
   );
   assert.match(body, /\} else \{\s*\n\s*this\.postActionError\(action\.error\);/,
-    "bridgeStarting でない通常の失敗は従来どおり action.error を出すこと");
+    "操作記録に行の立たない失敗は従来どおり action.error を出すこと");
+  // 操作記録に行が立つ失敗は、理由を行の DSL 列へ渡し(入力欄の下には出さない = ユーザー決定)、前の文言は消す
+  assert.match(body, /\} else if \(options\?\.logLabel && !action\.deliveryUnknown\) \{\s*\n\s*this\.postActionError\(t\("live\.actionFailedSeeOplog"\)\);/,
+    "行が立つ失敗は入力欄の下に1行の知らせだけを出すこと。届いたか分からない失敗は除く(案内の全文を出す)");
+  assert.match(body, /loggedDeviceId, neutralNotice \? undefined : action\.error\)/,
+    "行が立つ失敗は理由(action.error)を操作記録の行へ渡すこと");
 });
 
 test("postActionError: neutral のときも connectionBannerShown を立てる(serve 復帰で自動的に消えるように)", () => {

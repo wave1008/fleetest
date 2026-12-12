@@ -285,6 +285,63 @@ test("操作記録は deviceId が1台表示のデバイスの行だけ出し、
   assert.deepEqual(labels(), ["ホーム", "✗ 失敗"], "クリアは表示中のデバイスのぶんだけ");
 });
 
+test("コピーは表示中のデバイスの操作記録を「操作 TAB DSL コマンド」で上から順にまとめてホストへ送り、無ければ送らない", (t) => {
+  const { window, document, posts } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 2);
+  clickTile(document, 0);
+  const copies = () => posts.filter((p) => p.type === "copyText").map((p) => p.text);
+  const copy = document.getElementById("grid-live-btn-oplog-copy");
+  assert.equal(copy.textContent, "コピー");
+  copy.click();
+  assert.deepEqual(copies(), [], "記録が無ければ送らない");
+
+  live(window, { type: "operationLog", label: "タップ", ok: true, dsl: 'tap("#login")', deviceId: "d0" });
+  live(window, { type: "operationLog", label: "失敗", ok: false, dsl: 'tap("#gone")', deviceId: "d0" });
+  live(window, { type: "operationLog", label: "行なし", ok: true, deviceId: "d0" });
+  live(window, { type: "operationLog", label: "別のデバイス", ok: true, dsl: "home()", deviceId: "d1" });
+  live(window, { type: "operationLog", label: "再起動", ok: true, dsl: 'restartApp("com.example.app")', deviceId: "d0" });
+  copy.click();
+  assert.deepEqual(copies(), [[
+    'タップ\ttap("#login")',
+    '✗ 失敗\ttap("#gone")',
+    '行なし\t',
+    '再起動\trestartApp("com.example.app")',
+  ].join("\n")]);
+});
+
+test("失敗した操作の理由は、その行の DSL 列に行末コメントで出し(1行に畳んで長ければ切る)。まとめてのコピーには全文を入れる", (t) => {
+  const { window, document, posts } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  clickTile(document, 0);
+  live(window, { type: "operationLog", label: "アプリを再起動", ok: false, dsl: 'restartApp("com.example.app")',
+    error: "The driver returned an error (500):\nError getting main window", deviceId: "d0" });
+  live(window, { type: "operationLog", label: "タップ", ok: false, error: "x".repeat(300), deviceId: "d0" });
+  const cells = [...document.querySelectorAll("#grid-live-oplog-list .oplog-row .oplog-dsl")];
+  assert.equal(cells[0].textContent,
+    'restartApp("com.example.app")  // ✗ The driver returned an error (500): Error getting main window');
+  assert.equal(cells[0].querySelector(".oplog-error").getAttribute("data-hover-tip") ?? cells[0].querySelector(".oplog-error").title,
+    "The driver returned an error (500):\nError getting main window", "全文はツールチップ");
+  assert.equal(cells[1].textContent, "// ✗ " + "x".repeat(200) + "…", "DSL の行が無ければコメントだけ・長ければ切る");
+  assert.equal(document.getElementById("grid-live-error").textContent, "", "理由そのものは入力欄の下に出さない(知らせの1行はホストの actionError が出す)");
+  cells[0].querySelector(".oplog-error").click();
+  assert.deepEqual(posts.filter((p) => p.type === "copyText"), [], "理由のクリックではコピーしない");
+  cells[0].click();
+  assert.deepEqual(posts.filter((p) => p.type === "copyText").map((p) => p.text), ['restartApp("com.example.app")'],
+    "DSL のクリックは DSL の行だけ");
+  posts.length = 0;
+  // デバイスを替えて戻っても(控えからの描き直し)理由は残る
+  clickTile(document, 0);
+  clickTile(document, 0);
+  assert.match(document.querySelector("#grid-live-oplog-list .oplog-row .oplog-dsl").textContent, /\/\/ ✗ The driver/);
+  document.getElementById("grid-live-btn-oplog-copy").click();
+  assert.deepEqual(posts.filter((p) => p.type === "copyText").map((p) => p.text), [[
+    '✗ アプリを再起動\trestartApp("com.example.app")  // ✗ The driver returned an error (500): Error getting main window',
+    "✗ タップ\t// ✗ " + "x".repeat(300),
+  ].join("\n")], "失敗の行も入れ、理由は切らずに1行へ畳む");
+});
+
 test("操作記録は1デバイスあたり200行までで、古い行から捨てる", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());

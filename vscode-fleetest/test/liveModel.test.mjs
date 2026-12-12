@@ -154,6 +154,7 @@ test("parseLiveSnapshotResult: 成功形(ok:true)をそのまま返す", () => {
     notes: [],
     bridgeStarting: false,
     capturedAtMs: 1761300000000,
+    restartableApp: "com.example.app",
   };
   assert.deepEqual(parseLiveSnapshotResult(value), value);
 });
@@ -182,7 +183,7 @@ test("parseLiveSnapshotResult: elements の frame が欠落していれば undef
 });
 
 test("parseLiveSnapshotResult: elements の marks が欠落・文字列配列でなければ undefined", () => {
-  const base = { ok: true, error: null, capturedAtMs: 1, platform: "ios", screen: { width: 1, height: 1 }, image: "A", notes: [], bridgeStarting: false };
+  const base = { ok: true, error: null, capturedAtMs: 1, restartableApp: null, platform: "ios", screen: { width: 1, height: 1 }, image: "A", notes: [], bridgeStarting: false };
   const el = { ref: 1, type: "Button", label: null, identifier: null, value: null, frame: { x: 0, y: 0, width: 1, height: 1 } };
   assert.equal(parseLiveSnapshotResult({ ...base, elements: [el] }), undefined);
   assert.equal(parseLiveSnapshotResult({ ...base, elements: [{ ...el, marks: null }] }), undefined);
@@ -207,6 +208,7 @@ test("parseLiveSnapshotResult: notes に鮮度警告の本文が入っていれ�
     notes: ["this screenshot may be stale: the element tree changed since the previous observation"],
     bridgeStarting: false,
     capturedAtMs: 1761300000000,
+    restartableApp: "com.example.app",
   };
   assert.deepEqual(parseLiveSnapshotResult(value), value);
 });
@@ -395,12 +397,13 @@ test("parseLiveServeEvent: kind=snapshot の成功/失敗を判別する", () =>
     notes: [],
     bridgeStarting: false,
     capturedAtMs: 1761300000000,
+    restartableApp: "com.example.app",
   };
   assert.deepEqual(parseLiveServeEvent(success), {
     kind: "snapshot",
     result: {
       ok: true, platform: "ios", screen: { width: 402, height: 874 }, image: "AAAA", elements: [], notes: [],
-      bridgeStarting: false, capturedAtMs: 1761300000000,
+      bridgeStarting: false, capturedAtMs: 1761300000000, restartableApp: "com.example.app",
     },
   });
   assert.deepEqual(
@@ -433,6 +436,7 @@ test("parseLiveServeEvent: kind=snapshot は notes(鮮度警告)を落とさな�
     notes: ["this screenshot may be stale: the element tree changed since the previous observation"],
     bridgeStarting: false,
     capturedAtMs: 1761300000000,
+    restartableApp: "com.example.app",
   };
   assert.deepEqual(parseLiveServeEvent(withNote), {
     kind: "snapshot",
@@ -445,6 +449,7 @@ test("parseLiveServeEvent: kind=snapshot は notes(鮮度警告)を落とさな�
       notes: ["this screenshot may be stale: the element tree changed since the previous observation"],
       bridgeStarting: false,
       capturedAtMs: 1761300000000,
+      restartableApp: "com.example.app",
     },
   });
 });
@@ -468,10 +473,19 @@ test("parseLiveServeEvent: kind=snapshot は capturedAtMs(撮影の時刻)欠落
   assert.equal(
     parseLiveServeEvent({
       kind: "snapshot", ok: true, platform: "ios", screen: { width: 402, height: 874 }, image: "AAAA",
-      elements: [], notes: [], bridgeStarting: false,
+      elements: [], notes: [], bridgeStarting: false, restartableApp: null,
     }),
     undefined,
   );
+});
+
+test("parseLiveServeEvent: kind=snapshot は restartableApp 欠落なら undefined(後方互換の読み替えを置かない)・null は受ける", () => {
+  const event = {
+    kind: "snapshot", ok: true, platform: "ios", screen: { width: 402, height: 874 }, image: "AAAA",
+    elements: [], notes: [], bridgeStarting: false, capturedAtMs: 1,
+  };
+  assert.equal(parseLiveServeEvent(event), undefined);
+  assert.equal(parseLiveServeEvent({ ...event, restartableApp: null })?.result.restartableApp, null);
 });
 
 test("parseLiveServeEvent: kind=snapshot は bridgeStarting 欠落なら undefined(後方互換の読み替えを置かない)", () => {

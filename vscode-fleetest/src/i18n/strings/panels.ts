@@ -496,6 +496,11 @@ export const panelsStrings = {
     en: "Unfold the device to its larger inner screen",
   },
   "panels.live.appSwitcherButton": { ja: "タスク切替", en: "App Switcher" },
+  "panels.live.restartAppButton": { ja: "アプリを再起動", en: "Restart App" },
+  "panels.live.restartAppTitle": {
+    ja: "前面のアプリを終了して起動し直します",
+    en: "Quit the app in front and launch it again",
+  },
   "panels.live.appSwitcherTitle": {
     ja: "アプリスイッチャー(タスク一覧)を開きます",
     en: "Open the app switcher (task list)",
@@ -516,4 +521,9 @@ export const panelsStrings = {
   "panels.live.typeTextPlaceholder": { ja: "入力するテキスト(Enterで送信)", en: "Text to type (Enter to send)" },
   "panels.live.oplogHeader": { ja: "操作記録", en: "Operation Log" },
   "panels.live.oplogClear": { ja: "クリア", en: "Clear" },
+  "panels.live.oplogCopy": { ja: "コピー", en: "Copy" },
+  "panels.live.oplogCopyTitle": {
+    ja: "操作記録の「操作」と「DSL コマンド」をタブ区切りでまとめてコピーします",
+    en: "Copy the operation log (operation and DSL command, tab-separated)",
+  },
 } satisfies MessageDict;

@@ -198,6 +198,9 @@ public enum ScenarioCodeGen {
                 return "appSwitcher()"
             case "terminate":
                 return "terminateApp()"
+            case "restartApp":
+                // text = 起こし直したアプリの bundle ID(ライブ操作の「アプリを再起動」。前面のアプリを名指しする)
+                return "restartApp(\(step.text.map(literal) ?? ""))"
             case "clearAppData":
                 // text = 対象の bundle ID(MCP の ft_clear_app_data は必ず名指しする)
                 return "clearAppData(\(step.text.map(literal) ?? ""))"

@@ -152,6 +152,7 @@ extension ScenarioCodeGen {
             case "hideKeyboard": return ja ? "キーボードを閉じる" : "Hide the keyboard"
             case "appSwitcher": return ja ? "アプリスイッチャーを開く" : "Open the app switcher"
             case "terminate": return ja ? "アプリを終了する" : "Quit the app"
+            case "restartApp": return ja ? "アプリを再起動する" : "Restart the app"
             case "clearAppData": return ja ? "アプリのデータを消去する" : "Clear the app data"
             case "pressEnter": return ja ? "Enter キーを押す" : "Press Enter"
             case "openURL": return ja ? "\(typed)を開く" : "Open \(typed)"

@@ -131,7 +131,7 @@ test("ツールバーは1台選択のときだけ拡大表示の右隣のカラ�
   const labels = [...document.querySelectorAll("#grid-live-controls button")].filter((b) => !b.hidden)
     .map((b) => b.getAttribute("aria-label") || b.textContent);
   // 「戻る」の下に操作パネルのタブ(要素と操作 / 実行ログ)、その下にデバイス操作のグループ
-  assert.deepEqual(labels, ["戻る", "実行ログ", "要素と操作", "ホーム", "タスク切替", "拡大", "縮小"]);
+  assert.deepEqual(labels, ["戻る", "実行ログ", "要素と操作", "ホーム", "タスク切替", "拡大", "縮小", "アプリを再起動"]);
   const back = document.getElementById("grid-live-btn-back");
   assert.equal(back.textContent.trim(), "", "文字は出さない(矢印だけ)");
   assert.ok(back.querySelector("svg"), "矢印のアイコン");
@@ -155,9 +155,13 @@ test("ボタンはその台への gridLiveAction を送る(他の機械のデバ
   document.getElementById("grid-live-btn-app-switcher").click();
   document.getElementById("grid-live-btn-zoom-in").click();
   document.getElementById("grid-live-btn-zoom-out").click();
+  send(window, { type: "live", message: { type: "devices", devices: [], selectedId: "d0" } });
+  send(window, { type: "live", message: { type: "snapshot", platform: "ios", screen: { width: 100, height: 200 }, image: "", elements: [], notes: [], capturedAtMs: 1, restartableApp: "com.example.app" } });
+  document.getElementById("grid-live-btn-restart-app").click();
   const actions = gridActions();
   assert.deepEqual(actions.map((m) => m.action), [
     { type: "home" }, { type: "appSwitcher" }, { type: "pinch", zoomIn: true }, { type: "pinch", zoomIn: false },
+    { type: "restartApp" },
   ]);
   assert.ok(actions.every((m) => m.id === "d0"));
   assert.deepEqual(actions[0].remote, {
@@ -428,7 +432,9 @@ test("操作のカラムは 上=戻る / 中=デバイス操作のグループ /
     ["grid-live-btn-home", "grid-live-btn-app-switcher", "grid-live-btn-zoom-in", "grid-live-btn-zoom-out",
       "grid-live-btn-fold", "grid-live-btn-unfold", "grid-live-doubletap-indicator", "grid-live-trace-indicator"],
     "ホーム〜修飾キーの案内(開閉ボタンを含む)を1つのグループに");
-  assert.ok(controls.querySelector(".grid-live-bottom #grid-live-error"), "失敗の文言は下の段");
+  assert.equal(controls.querySelector("#grid-live-error"), null, "失敗の文言は操作のカラムに置かない(長い文言でカラムが伸びる)");
+  assert.ok(document.querySelector("#grid-live-type-row #grid-live-error"), "失敗の文言は入力欄の下");
+  assert.ok(controls.querySelector(".grid-live-bottom #grid-live-btn-restart-app"), "アプリを再起動は下の段(右下)");
 
   const fs = await import("node:fs");
   const css = fs.readFileSync(path.resolve("src/webview/monitor/style.css"), "utf8");
@@ -808,4 +814,33 @@ test("ドラッグの途中で絵の要素が入れ替わっても、軌跡を�
   assert.equal(dragged.type, "dragPoints");
   assert.deepEqual([dragged.fromX, dragged.fromY, dragged.toX, dragged.toY], [10, 10, 150, 250]);
   assert.equal(dragged.displayHeight, 400);
+});
+
+test("アプリを再起動は、起こし直せないと観測が言う間だけ押せない(観測前・つなぎ替えの直後は押せる = 1台選んだだけでは観測が来ない)", (t) => {
+  const { window, document, gridActions } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  clickTile(document, 0);
+  const button = document.getElementById("grid-live-btn-restart-app");
+  const live = (message) => send(window, { type: "live", message });
+  assert.equal(button.disabled, false, "観測が来る前は押せる(押すと serve が前面を確かめる)");
+  button.click();
+  assert.equal(gridActions().filter((m) => m.action.type === "restartApp").length, 1);
+  live({ type: "devices", devices: [], selectedId: "d0" });
+  live({ type: "snapshot", platform: "ios", screen: { width: 100, height: 200 }, image: "", elements: [], notes: [], capturedAtMs: 1, restartableApp: "com.example.app" });
+  assert.equal(button.disabled, false, "アプリが前面なら押せる");
+  live({ type: "busy", busy: true, observing: false });
+  assert.equal(button.disabled, true, "操作の最中は押せない");
+  live({ type: "busy", busy: false, observing: false });
+  assert.equal(button.disabled, false);
+  live({ type: "snapshot", platform: "ios", screen: { width: 100, height: 200 }, image: "", elements: [], notes: [], capturedAtMs: 1, restartableApp: null });
+  assert.equal(button.disabled, true, "ホーム画面など(restartableApp が null)は押せない");
+  button.disabled = false; // 押せない間に click が届いても送らない
+  button.click();
+  assert.equal(gridActions().filter((m) => m.action.type === "restartApp").length, 1, "押せない間の click は送らない");
+  live({ type: "snapshot", platform: "ios", screen: { width: 100, height: 200 }, image: "", elements: [], notes: [], capturedAtMs: 1, restartableApp: "com.example.app" });
+  live({ type: "snapshot", platform: "ios", screen: { width: 100, height: 200 }, image: "", elements: [], notes: [], capturedAtMs: 1, restartableApp: null });
+  assert.equal(button.disabled, true);
+  live({ type: "devices", devices: [], selectedId: "other" });
+  assert.equal(button.disabled, false, "別のデバイスへつなぎ替わったら前の前面(押せない)を持ち越さない");
 });

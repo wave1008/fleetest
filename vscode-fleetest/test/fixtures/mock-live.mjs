@@ -76,6 +76,7 @@ if (command === "list-devices") {
         notes: [],
         bridgeStarting: false,
         capturedAtMs: null,
+        restartableApp: null,
       });
       return;
     }
@@ -109,6 +110,7 @@ if (command === "list-devices") {
       notes: [],
       bridgeStarting: false,
       capturedAtMs: Date.now(),
+      restartableApp: "com.example.app",
     });
   }
 

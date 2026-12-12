@@ -65,8 +65,20 @@ function operationBlocked() {
 let dragStart = null;
 // 実行中に押されて送らなかった旨を出している(busy が解けたら消す)
 let blockedNoticeShown = false;
+// 「アプリを再起動」で起こし直せる前面のアプリ(host の snapshot.restartableApp)。3値:
+// undefined = まだ観測していない(押せる。押すと serve が前面を確かめ、起こし直せなければ断る)/
+// null = 観測で起こし直せないと分かった(ホーム画面・システムの画面が前面 = 押せない)/ 文字列 = 起こし直せる。
+// **観測前を押せなくしない**: 1台を選んだだけでは serve へつながず観測も来ない(gridLivePanel.js 冒頭)ので、
+// 押せなくすると最初の操作までずっと押せない(実際に「非活性のまま」と報告された)。判定は serve の ApiLiveRestartApp
+let restartableApp = undefined;
+const restartAppButton = document.getElementById('grid-live-btn-restart-app');
 function applyButtonState() {
   for (const button of buttons) { button.disabled = operationBlocked(); }
+  if (restartableApp === null) { restartAppButton.disabled = true; }
+}
+function setRestartableApp(app) {
+  restartableApp = app;
+  applyButtonState();
 }
 
 // 拡大表示の絵の描き替わりをパネルへ渡す購読(gridLivePanel.js の waitingForImage)。**読み込み時に購読しない** ——
@@ -90,6 +102,7 @@ export function syncGridLiveControls(id, previewEl) {
     parking.appendChild(controls);
     dragOverlay.remove();
     target = null;
+    setRestartableApp(undefined);
     // 置き場へ戻した表示灯の位置に、押している間のツールチップを残さない
     cancelHeldTips();
     showError('');
@@ -128,7 +141,15 @@ export function applyGridLiveMessage(message) {
   applyGridLivePanelMessage(message);
   switch (message.type) {
     case 'devices':
+      // 別のデバイスへつなぎ替わったら前のデバイスの前面を持ち越さない
+      if ((message.selectedId ?? null) !== liveSelectedId) { setRestartableApp(undefined); }
       liveSelectedId = message.selectedId ?? null;
+      break;
+    case 'snapshot':
+      if (target && liveSelectedId === target.id) { setRestartableApp(message.restartableApp ?? null); }
+      break;
+    case 'clearSnapshot':
+      setRestartableApp(undefined);
       break;
     case 'busy':
       busy = !!message.busy;
@@ -173,6 +194,7 @@ function showError(text, neutral = false) {
   }
   errorEl.textContent = text;
   errorEl.classList.toggle('neutral', neutral);
+  setHoverTip(errorEl, text); // 3行で切った残りを読む口(.grid-live-error)
   // 行の出し入れで拡大表示の固定費(高さ)が変わる
   relayoutPreviewsForResize();
 }
@@ -194,6 +216,7 @@ initGridLivePanel({ postAction, showStill: showMirrorStill, isRunning: isDeviceR
 document.getElementById('grid-live-btn-back').addEventListener('click', () => exitSingleSelection());
 document.getElementById('grid-live-btn-home').addEventListener('click', () => postAction({ type: 'home' }));
 document.getElementById('grid-live-btn-app-switcher').addEventListener('click', () => postAction({ type: 'appSwitcher' }));
+restartAppButton.addEventListener('click', () => { if (restartableApp !== null) { postAction({ type: 'restartApp' }); } });
 document.getElementById('grid-live-btn-zoom-in').addEventListener('click', () => postAction({ type: 'pinch', zoomIn: true }));
 document.getElementById('grid-live-btn-zoom-out').addEventListener('click', () => postAction({ type: 'pinch', zoomIn: false }));
 const refreshFoldButtons = bindFoldButtons(

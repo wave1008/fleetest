@@ -12,6 +12,7 @@
 // 絵はモニター自身の配信なので、host の snapshot の image は使わず screen と elements だけ採る。
 
 import { setLineSource } from './lineSource.js';
+import { vscode } from './vscodeApi.js';
 import { MAX_LANE_LINES } from '../../runLaneModel';
 import { linkifyReportPath, listenReportLinks } from './reportLink.js';
 import { BOXES_SETTLE_CAP_MS, SETTLE_REFRESH_MS } from './liveConstants.js';
@@ -43,6 +44,7 @@ const showRunLogBtn = document.getElementById('grid-live-btn-show-runlog');
 const runLogList = document.getElementById('grid-live-runlog-list');
 const runLogEmpty = document.getElementById('grid-live-runlog-empty');
 const oplogClearBtn = document.getElementById('grid-live-btn-oplog-clear');
+const oplogCopyBtn = document.getElementById('grid-live-btn-oplog-copy');
 
 const svgNS = 'http://www.w3.org/2000/svg';
 const boxesOverlay = document.createElementNS(svgNS, 'svg');
@@ -542,19 +544,39 @@ function recordOperation(message) {
   const entry = {
     time: clockText(), label: message.label, ok: !!message.ok,
     dsl: typeof message.dsl === 'string' ? message.dsl : '',
+    error: typeof message.error === 'string' ? message.error : '',
   };
   const entries = oplogByDevice.get(message.deviceId) ?? [];
   entries.push(entry);
   if (entries.length > OPLOG_MAX_ROWS) { entries.splice(0, entries.length - OPLOG_MAX_ROWS); }
   oplogByDevice.set(message.deviceId, entries);
   if (target && target.id === message.deviceId) {
-    oplogView.append(entry.label, entry.ok, entry.dsl, entry.time);
+    oplogView.append(entry.label, entry.ok, entry.dsl, entry.time, entry.error);
   }
 }
 
 oplogClearBtn.addEventListener('click', () => {
   if (target) { oplogByDevice.delete(target.id); }
   oplogView.clear();
+});
+
+/** 操作記録のコピーの中身: 全行を上から順に「操作 <TAB> DSL コマンド」で1行ずつ(表計算へ貼れる形。ユーザー決定)。
+ * 表示と同じ語(失敗は操作に ✗・DSL 列に理由のコメント)だが、理由は切らずに全文を1行に畳む。時刻と見出しは入れない。
+ * セルの中のタブ・改行は空白に畳む(区切りと行が崩れる)。無ければ空文字 */
+export function oplogCopyText(entries) {
+  const cell = (text) => text.replace(/\s*[\t\r\n]+\s*/g, ' ').trim(); // DSL と理由の間の2つの空白は残す(表示と同じ)
+  return entries.map((entry) => {
+    const label = (entry.ok ? '' : '✗ ') + entry.label;
+    const reason = entry.error ? '// ✗ ' + entry.error : '';
+    const command = [entry.dsl, reason].filter(Boolean).join('  ');
+    return cell(label) + '\t' + cell(command);
+  }).join('\n');
+}
+
+oplogCopyBtn.addEventListener('click', () => {
+  const text = target ? oplogCopyText(oplogByDevice.get(target.id) ?? []) : '';
+  // 書くのはホスト(vscode.env.clipboard。webview の navigator.clipboard は使わない = deviceTiles.js の copyText と同じ)
+  if (text) { vscode.postMessage({ type: 'copyText', text }); }
 });
 
 // ---- スナップショット ------------------------------------------------------------

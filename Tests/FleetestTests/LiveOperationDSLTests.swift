@@ -176,6 +176,7 @@ final class LiveOperationDSLTests: XCTestCase {
     /// (行を持たせるなら `LiveOperationDSL.step(for:)` に写像を足し、`minimalRaw` に最小の入力を足す)
     private static let commandsWithoutALine: Set<String> = [
         "refresh",                                           // 観測だけ
+        "restartApp",                                        // 対象は撃つ直前の前面で決まる = 撃った後に組む(ApiLiveRestartApp.rendered)
     ]
 
     private static var minimalRaw: [String: [String: Any]] { [

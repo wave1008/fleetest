@@ -1834,7 +1834,7 @@ body.vscode-dark .run-lamp {
 }
 /* グリッドビューのライブ操作(1台表示のとき .lane-pair の中で拡大表示の右隣に置く縦のカラム。gridLiveControls.js)。
    幅は中身(一番長いボタン)で決まり、案内文だけ折り返す。拡大表示の幅は laneLog.js が残りから決める。
-   3段のグリッド: 上 = 戻る / 中 = デバイス操作のグループ / 下 = 失敗の文言。**上と下を同じ 1fr に
+   3段のグリッド: 上 = 戻る / 中 = デバイス操作のグループ / 下 = アプリを再起動(失敗の文言はここに置かない = 入力欄の下)。**上と下を同じ 1fr に
    するのがグループを上下中央に置く仕掛け**(margin:auto だと「戻る」の高さぶん下へずれる)。中身が収まらない
    高さでは 1fr が 0 まで縮み、カラム自身がスクロールする */
 .grid-live-controls {
@@ -1935,11 +1935,21 @@ body.vscode-dark .run-lamp {
 .grid-live-back:hover:not(:disabled) {
   background-color: var(--vscode-button-hoverBackground, #026ec1);
 }
-.grid-live-error {
-  font-size: 11px;
+#grid-live-controls .grid-live-restart-app {
+  justify-content: center;
   text-align: center;
+}
+/* 入力欄の下の行(.grid-live-type-row の中)。3行で切り、全文はツールチップ(showError の setHoverTip) */
+.grid-live-error {
+  flex: 1 0 100%;
+  font-size: 11px;
   color: var(--vscode-errorForeground, #f48771);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 .grid-live-error:empty { display: none; }
 /* 自動起動の進行中など、エラーではない知らせ(actionError の neutral) */
@@ -3097,6 +3107,8 @@ input[type="radio"]:focus-visible {
 .grid-live-type-row {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .grid-live-type-row input[type="text"] { flex: 1 1 auto; min-width: 0; }
 /* 見出しの右に並ぶトグル。見た目は .header-toggle + .toggle-switch で、ここは位置だけ持つ */
@@ -3171,6 +3183,8 @@ input[type="radio"]:focus-visible {
 }
 /* 「クリア」は見出しのすぐ右へ左寄せで置く(右端へ飛ばさない。要素一覧の「更新」と同じ) */
 #grid-live-panel .oplog-header > button { margin-left: 16px; }
+/* 「コピー」は「クリア」の右に間を空けて置く(押し間違えて記録を消さない。幅はユーザー決定) */
+#grid-live-panel .oplog-header > button.oplog-copy { margin-left: 12px; }
 #grid-live-panel .oplog-header button,
 #grid-live-panel .elements-header button {
   flex: 0 0 auto;
@@ -3213,6 +3227,8 @@ input[type="radio"]:focus-visible {
   cursor: pointer;
 }
 #grid-live-panel .oplog-row .oplog-dsl:empty { cursor: default; }
+/* 失敗した操作の理由(DSL 列の行末コメント)。コピーされない部分なのでリンクの色にしない */
+#grid-live-panel .oplog-row .oplog-error { color: var(--vscode-errorForeground, #f48771); cursor: default; }
 /* 見出し行: 縦スクロールしても上に留まる(横には行と一緒に動く = 列がずれない) */
 #grid-live-panel .oplog-head {
   position: sticky;

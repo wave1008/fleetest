@@ -23,6 +23,7 @@
 //                                                        の1箇所。MCP の ft_gesture と共有)
 //   {"cmd":"appSwitcher"}                               アプリスイッチャー(タスク一覧)を開く
 //   {"cmd":"home"}                                       ホーム画面に戻る
+//   {"cmd":"restartApp"}                                 前面のアプリを起こし直す(対象は serve が前面から決める = ApiLiveRestartApp)
 //   {"cmd":"fold","state":"fold"|"unfold"}              折りたたみ機を閉じる/開く(FoldControl。iPhone Duo の
 //                                                        Simulator・折りたたみの Android Emulator だけ。実機は断る)
 //   {"cmd":"refresh"}                                   操作は行わず観測のみ
@@ -43,13 +44,14 @@
 //      "elements":[{"ref":..,"type":"..","label":..|null,"identifier":..|null,"value":..|null,
 //                    "frame":{"x":..,"y":..,"width":..,"height":..},
 //                    "marks":["disabled"|"checked"|"indeterminate"|"scroll", ...]}, ...],
-//      "notes":[<String>, ...],"bridgeStarting":<Bool>,"capturedAtMs":<Int>}   notes = 観測そのものへの注記(鮮度警告等。
+//      "notes":[<String>, ...],"bridgeStarting":<Bool>,"capturedAtMs":<Int>,"restartableApp":"<bundle ID>"|null}   notes = 観測そのものへの注記(鮮度警告等。
 //                                 FTCore.StaleFrameDetector。無ければ空配列。elements と違い null にしない)。
 //                                 marks = 状態の印(FTCore.SnapshotRenderer.stateMarks。ft_snapshot と同じ語・無ければ空配列で null にしない)。
 //                                 capturedAtMs = 画面を撮り始めた時刻(この機械の epoch ミリ秒)。拡張はこの絵より前に撮られた
-//                                 モニターのポーリングの絵(monitorFrame の capturedAtMs)を捨てる —— どちらもデバイスの居る機械で撮るので同じ時計
+//                                 モニターのポーリングの絵(monitorFrame の capturedAtMs)を捨てる —— どちらもデバイスの居る機械で撮るので同じ時計。
+//                                 restartableApp = restartApp で起こし直せる前面のアプリ(ApiLiveRestartApp。null の間拡張はボタンを押せなくする)
 //     {"kind":"snapshot","ok":false,"error":"<説明>","platform":null,"screen":null,"image":null,
-//      "elements":null,"notes":[],"bridgeStarting":<Bool>,"capturedAtMs":null}
+//      "elements":null,"notes":[],"bridgeStarting":<Bool>,"capturedAtMs":null,"restartableApp":null}
 //   を出す(操作後の追加waitは無し。ブリッジの操作応答=UI整定済みのため)。
 //   refresh はこの観測イベント1行だけを出す(actionResult は出さない)。
 //   拡張側は actionResult が ok:false のとき、続く snapshot イベントは画面へ反映しない
@@ -773,13 +775,16 @@ struct ApiLiveServe: AsyncParsableCommand {
                 ? LiveHumanOperation.label(for: command) : nil
             // **DSL の行は操作の前に組む**(座標の写し先は利用者が見ていた直近の観測の木で引く。撃つと木が変わる。
             // 失敗した操作の行も返す)。観測の控えは emitObservation が操作の後で更新する
-            let rendered = LiveOperationDSL.rendered(
+            var rendered = LiveOperationDSL.rendered(
                 for: command, platform: driverOptions.resolvedPlatform,
                 snapshot: await screenMemo.snapshot, screen: await screenMemo.screen)
             let operatedAt = Date()
             do {
-                try await perform(command: command, driver: driver, follower: follower,
-                                  screenMemo: screenMemo)
+                // restartApp の対象は撃つ直前の前面で決まるので、行は撃った後に組む(ApiLiveRestartApp.rendered)
+                if let restarted = try await perform(command: command, driver: driver, follower: follower,
+                                                     screenMemo: screenMemo) {
+                    rendered = ApiLiveRestartApp.rendered(bundleID: restarted)
+                }
                 if let humanLabel { deviceLease?.recordHumanOperation(label: humanLabel, ok: true, at: operatedAt) }
                 emitLine(ApiLiveActionResultEvent(ok: true, error: nil, app: follower?.sessionTarget,
                                                   dsl: rendered?.line, dslSelector: rendered?.selector,
@@ -949,7 +954,7 @@ struct ApiLiveServe: AsyncParsableCommand {
 
     /// **撃つ前にセッションを前面へ追従させる**コマンド(画面を触る操作)。fold はセッションに依らない
     private static func followsFrontmost(_ cmd: String) -> Bool {
-        ["tap", "type", "drag", "doubleTap", "pinch", "press", "gesture", "appSwitcher", "home"].contains(cmd)
+        ["tap", "type", "drag", "doubleTap", "pinch", "press", "gesture", "appSwitcher", "home", "restartApp"].contains(cmd)
     }
 
     /// x/y 座標が今の画面の外なら断る(判定は `TapTargetGeometry.isPointOnScreen` = MCP の
@@ -978,8 +983,10 @@ struct ApiLiveServe: AsyncParsableCommand {
 
     /// コマンドに応じたドライバ操作を実行する。引数不足・未知の cmd は ServeCommandError を投げる
     /// (呼び出し元 handle が actionResult の ok:false として拾う)
+    /// 戻り値 = restartApp が起こし直したアプリ(操作記録の行を撃った後に組むため。他の命令は nil)
+    @discardableResult
     private func perform(command: ApiLiveServeCommand, driver: AppDriver,
-                         follower: LiveSessionFollower?, screenMemo: LiveScreenMemo) async throws {
+                         follower: LiveSessionFollower?, screenMemo: LiveScreenMemo) async throws -> String? {
         if Self.followsFrontmost(command.cmd) { await followFrontmost(follower, driver: driver) }
         switch command.cmd {
         case "tap":
@@ -1058,11 +1065,35 @@ struct ApiLiveServe: AsyncParsableCommand {
             try await driver.openAppSwitcher()
         case "home":
             try await driver.home()
+        case "restartApp":
+            // 対象は前面のアプリ(上の followFrontmost が向けたセッション / Android は前面の窓)
+            let android = driverOptions.resolvedPlatform == "android"
+            let front: Probe<String> = android ? await driver.foregroundAppID() : .notAnswerable
+            let home = android ? await homePackage(driver: driver, screenMemo: screenMemo) : nil
+            switch ApiLiveRestartApp.target(platform: driverOptions.resolvedPlatform, sessionTarget: follower?.sessionTarget,
+                                            foreground: front, homePackage: home) {
+            case .refuse(let message):
+                throw ServeCommandError.invalidArguments(message)
+            case .app(let bundleID):
+                // **iOS は撃つ直前に前面かを確かめる**: 前面追従の向け直し(attach)が失敗すると sessionTarget は前のアプリの
+                // まま残る(LiveSessionFollower.follow)。確かめずに撃つと裏のアプリを終了させる(取り返しがつかない)。
+                // 前面と言えない(false・読めない)なら撃たずに断る
+                if !android {
+                    ResidentProcessGuard.noteCommandProgress()
+                    guard (try? await driver.isAppForeground(bundleID: bundleID)) == true else {
+                        throw ServeCommandError.invalidArguments(ApiLiveRestartApp.notConfirmedInFront(bundleID))
+                    }
+                }
+                ResidentProcessGuard.noteCommandProgress()
+                try await driver.launch(bundleID: bundleID)
+                return bundleID
+            }
         case "fold":
             try await performFold(state: command.state, driver: driver)
         default:
             throw ServeCommandError.invalidArguments("unknown cmd: \(command.cmd)")
         }
+        return nil
     }
 
     /// fold コマンド。判定・手順は FTCore.FoldControl(DSL の fold / unfold・MCP の ft_fold と共有)。
@@ -1151,13 +1182,18 @@ struct ApiLiveServe: AsyncParsableCommand {
                 + runnerHealth.takeNotes()
             await screenMemo.note(snap.screen)
             await screenMemo.noteSnapshot(snap)
+            let platform = driverOptions.resolvedPlatform
+            let restartableApp = ApiLiveRestartApp.restartableApp(
+                platform: platform, sessionTarget: follower?.sessionTarget,
+                snapshotPackage: platform == "android" ? snap.sessionBundleID : nil,
+                homePackage: platform == "android" ? await homePackage(driver: driver, screenMemo: screenMemo) : nil)
             emitLine(ApiLiveSnapshotEvent(
                 ok: true, error: nil,
                 platform: driverOptions.resolvedPlatform,
                 screen: ApiLiveScreenSize(width: snap.screen.width, height: snap.screen.height),
                 image: jpeg.data.base64EncodedString(), elements: elements, notes: notes,
                 bridgeStarting: await bridgeStartingFlag(starter),
-                capturedAtMs: Int64(capturedAt.timeIntervalSince1970 * 1000)))
+                capturedAtMs: Int64(capturedAt.timeIntervalSince1970 * 1000), restartableApp: restartableApp))
         } catch {
             ResidentProcessGuard.noteCommandProgress()
             let message = await annotated(error, starter: starter, operated: false, port: port)
@@ -1165,7 +1201,28 @@ struct ApiLiveServe: AsyncParsableCommand {
             emitLine(ApiLiveSnapshotEvent(
                 ok: false, error: message,
                 platform: nil, screen: nil, image: nil, elements: nil, notes: [],
-                bridgeStarting: await bridgeStartingFlag(starter), capturedAtMs: nil))
+                bridgeStarting: await bridgeStartingFlag(starter), capturedAtMs: nil, restartableApp: nil))
+        }
+    }
+
+    /// Android のランチャー(控えが無ければ1回引く。期限つきの adb)。Android のドライバでなければ nil。
+    /// **端末が答えた結果は「無い」(ランチャーが1つに決まらない)も控える** —— 控えないと観測のたびに adb を1回余分に撃つ。
+    /// 読めなかった回だけ次に引き直す
+    private func homePackage(driver: AppDriver, screenMemo: LiveScreenMemo) async -> String? {
+        if let known = await screenMemo.homePackage { return known }
+        guard let android = driver as? AndroidDriver else { return nil }
+        ResidentProcessGuard.noteCommandProgress()
+        let found = android.homePackage()
+        ResidentProcessGuard.noteCommandProgress()
+        switch found {
+        case .value(let package):
+            await screenMemo.noteHomePackage(.some(package))
+            return package
+        case .notAnswerable:
+            await screenMemo.noteHomePackage(.none)
+            return nil
+        case .failed:
+            return nil
         }
     }
 
@@ -1270,6 +1327,11 @@ actor LiveRunnerHealthMemo {
 actor LiveScreenMemo {
     private(set) var screen: FTRect?
     func note(_ screen: FTRect) { self.screen = screen }
+
+    /// Android のランチャー(`AndroidDriver.homePackage`)。serve の寿命で1回だけ引く。外側の nil = まだ引けていない
+    /// (読めなかった回は控えず次に引き直す)/ `.some(nil)` = 端末は答えたがランチャーが1つに決まらない
+    private(set) var homePackage: String??
+    func noteHomePackage(_ package: String?) { homePackage = .some(package) }
 
     /// 直近の観測の木そのもの(利用者が画面で見ていたもの)。操作記録の DSL の行が座標を
     /// 要素・セレクタへ引くための控え(`LiveOperationDSL`)—— 操作の前に木を撮り直さない
@@ -1393,6 +1455,10 @@ struct ApiLiveServeCommand {
             // 1文字ずつ打つ時間(`BridgeClient.typeSecondsPerCharacter`)。/type の予算もこのぶん延びる
             return BridgeClient.typeAllowance(for: text ?? "")
         case "appSwitcher", "home", "refresh":
+            return BridgeClient.Timeout.session
+        case "restartApp":
+            // 起こし直しの上限(XCUITest の /session = session。in-app は注入の後の待受待ち 30 秒 = InAppLauncher.waitUntilReady)。
+            // 拡張の `serveCommandAllowanceMs` の restartApp と同値 —— 片方だけ変えない(liveAllowanceSync.test.mjs)
             return BridgeClient.Timeout.session
         case "fold":
             // 観測ループが最大この秒数続く(観測のたびに窓は張り直される)。送信・観測1回は
@@ -1596,9 +1662,12 @@ private struct ApiLiveSnapshotEvent: Encodable {
     let bridgeStarting: Bool
     /// 画面を撮り始めた時刻(epoch ミリ秒)。失敗は nil(ファイル冒頭プロトコル)
     let capturedAtMs: Int64?
+    /// 「アプリを再起動」で起こし直せる前面のアプリ(ApiLiveRestartApp.restartableApp)。起こし直せない・失敗は null
+    /// (拡張はこれが null の間ボタンを押せなくする)
+    let restartableApp: String?
 
     private enum CodingKeys: String, CodingKey {
-        case kind, ok, error, platform, screen, image, elements, notes, bridgeStarting, capturedAtMs
+        case kind, ok, error, platform, screen, image, elements, notes, bridgeStarting, capturedAtMs, restartableApp
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1613,6 +1682,7 @@ private struct ApiLiveSnapshotEvent: Encodable {
         try container.encode(notes, forKey: .notes)
         try container.encode(bridgeStarting, forKey: .bridgeStarting)
         try container.encode(capturedAtMs, forKey: .capturedAtMs)
+        try container.encode(restartableApp, forKey: .restartableApp)
     }
 }
 

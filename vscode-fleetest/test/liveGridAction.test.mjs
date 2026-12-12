@@ -98,7 +98,7 @@ test("runAction: 操作記録に撃ったデバイスの id を付ける", () =>
   const start = source.indexOf("private async runAction(");
   const run = source.slice(start, source.indexOf("private async runTapAtPoint(", start));
   assert.match(run, /const loggedDeviceId = this\.selectedDeviceId;/);
-  assert.equal((run.match(/this\.postOperationLog\(withDslSelector\(options\.logLabel, action\??\.dslSelector\), (true|false),\s*action\??\.dsl \?\? undefined, loggedDeviceId\)/g) ?? []).length, 2,
+  assert.equal((run.match(/this\.postOperationLog\(withDslSelector\(options\.logLabel, action\??\.dslSelector\), (true|false),\s*action\??\.dsl \?\? undefined, loggedDeviceId(?:, neutralNotice \? undefined : action\.error)?\)/g) ?? []).length, 2,
     "成功と失敗の両方の行にデバイスを付ける");
   assert.ok(!source.includes("injectTestStep"), "デバイスの分からない行は流さない");
   assert.match(source, /\.\.\.\(deviceId !== undefined \? \{ deviceId \} : \{\}\)/);

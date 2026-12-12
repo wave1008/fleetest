@@ -142,7 +142,7 @@ interface PendingServeRequest {
  * 画面の操作とツールバーだけ —— 「更新」(refreshSnapshot)は従来どおり busy で何もしない */
 const OBSERVATION_DEFERRABLE_ACTIONS: ReadonlySet<GridLiveAction["type"]> = new Set<GridLiveAction["type"]>([
   "tapPoint", "doubleTapPoint", "pressPoint", "dragPoints", "tracePoints", "typeText",
-  "home", "appSwitcher", "pinch", "fold",
+  "home", "appSwitcher", "restartApp", "pinch", "fold",
 ]);
 
 export class MonitorLiveController implements vscode.Disposable {
@@ -305,11 +305,12 @@ export class MonitorLiveController implements vscode.Disposable {
 
   /** 「操作記録」1行を webview へ送る(対向: gridLivePanel.js の operationLog ハンドラ)。
    * 全ユーザー操作(tap/swipe/type/press/home/appSwitcher)の成否をここへ流す。 */
-  private postOperationLog(label: string, ok: boolean, dsl?: string, deviceId?: string): void {
+  private postOperationLog(label: string, ok: boolean, dsl?: string, deviceId?: string, error?: string): void {
     this.post({
       type: "operationLog", label, ok,
       ...(dsl !== undefined ? { dsl } : {}),
       ...(deviceId !== undefined ? { deviceId } : {}),
+      ...(error !== undefined ? { error } : {}),
     });
   }
 
@@ -1017,15 +1018,23 @@ export class MonitorLiveController implements vscode.Disposable {
         // 自動起動が進行中の失敗はエラーとして出さない —— 撃ち直しはしない
         // (利用者が画面の復帰を見てから自分でやり直す。interruption-no-resend-policy と同じ理由)。
         // 届いたか分からない失敗は差し替えない(「表示されたら操作して」は効いた操作の二重押しを勧めてしまう)
-        if (action.bridgeStarting && !action.deliveryUnknown) {
+        // **操作記録に行が立つ失敗は、理由をその行の DSL 列へ出し、入力欄の下(actionError)には1行の知らせだけを出す**
+        // (ユーザー決定: 長い文言で拡大表示まわりのレイアウトが崩れる。知らせが無いと既定の「実行ログ」タブでは失敗が
+        // 何も見えない)。行の無い失敗と自動起動中の知らせは従来どおり。
+        // **届いたか分からない失敗は入力欄の下にも出す** —— 操作記録は「要素と操作」タブにしか無く、既定の「実行ログ」タブでは
+        // 見えない。「もう一度押さない」の案内が見えないと、効いていた操作(送信・購入)を二重に押させる
+        const neutralNotice = action.bridgeStarting && !action.deliveryUnknown;
+        if (neutralNotice) {
           this.postActionError(t("live.bridgeStartingActionNotice"), true);
+        } else if (options?.logLabel && !action.deliveryUnknown) {
+          this.postActionError(t("live.actionFailedSeeOplog"));
         } else {
           this.postActionError(action.error);
         }
         this.deliveryUnknownBannerShown = action.deliveryUnknown;
         if (options?.logLabel) {
           this.postOperationLog(withDslSelector(options.logLabel, action.dslSelector), false,
-            action.dsl ?? undefined, loggedDeviceId);
+            action.dsl ?? undefined, loggedDeviceId, neutralNotice ? undefined : action.error);
         }
         return false;
       }
@@ -1223,6 +1232,9 @@ export class MonitorLiveController implements vscode.Disposable {
         break;
       case "appSwitcher":
         void this.runAction({ cmd: "appSwitcher" }, { logLabel: t("live.opLabel.appSwitcher") });
+        break;
+      case "restartApp":
+        void this.runAction({ cmd: "restartApp" }, { logLabel: t("live.opLabel.restartApp") });
         break;
     }
   }

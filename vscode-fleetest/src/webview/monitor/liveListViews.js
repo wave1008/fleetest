@@ -62,6 +62,8 @@ export function renderElementRows(listEl, elements, { onEnter, onLeave }) {
 }
 
 const OPLOG_MAX_ROWS = 200; // DOM/メモリ肥大防止。超えたら最古行から捨てる
+/** 操作記録の失敗の理由を DSL 列に出す上限[文字]。列は折り返さないので、serve の長い文言(数百文字)で行が画面の何倍にも伸びない上限。全文はツールチップ */
+const OPLOG_ERROR_MAX_CHARS = 200;
 const MIN_OPLOG_LABEL_WIDTH = 60; // px。操作列を潰し切らない下限
 function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 /** 操作記録の時刻列('HH:MM:SS') */
@@ -131,7 +133,8 @@ export function createOplogView(listEl, { persistKey, defaultLabelWidth }) {
   listEl.appendChild(head);
   applyLabelWidth(labelWidth);
 
-  function makeRow(label, ok, dsl, time) {
+  /** error: 失敗した操作の理由(host の operationLog.error)。DSL 列に行末コメントで添える(コピーには入れない) */
+  function makeRow(label, ok, dsl, time, error) {
     const row = document.createElement('div');
     row.className = ok ? 'oplog-row' : 'oplog-row failed';
     const timeEl = document.createElement('span');
@@ -146,6 +149,18 @@ export function createOplogView(listEl, { persistKey, defaultLabelWidth }) {
       command.textContent = dsl;
       command.title = dsl + '\n' + t('wvMonitor.live.oplogDslCopy');
       command.addEventListener('click', () => { vscode.postMessage({ type: 'copyText', text: dsl }); });
+    }
+    if (error) {
+      // 列は折り返さない(横スクロール)ので1行に畳み、長ければ切る。全文はツールチップ
+      const flat = error.replace(/\s+/g, ' ').trim();
+      const reason = document.createElement('span');
+      reason.className = 'oplog-error';
+      reason.textContent = (dsl ? '  ' : '') + '// ✗ '
+        + (flat.length > OPLOG_ERROR_MAX_CHARS ? flat.slice(0, OPLOG_ERROR_MAX_CHARS) + '…' : flat);
+      reason.title = error;
+      // 理由はコピーしない(外側の DSL のクリックでコピーへ伝えない)
+      reason.addEventListener('click', (event) => event.stopPropagation());
+      command.appendChild(reason);
     }
     row.append(timeEl, text, command);
     return row;
@@ -162,16 +177,16 @@ export function createOplogView(listEl, { persistKey, defaultLabelWidth }) {
   }
   return {
     /** time: 'HH:MM:SS'。省略時は今 */
-    append(label, ok, dsl, time) {
-      listEl.appendChild(makeRow(label, ok, dsl, time));
+    append(label, ok, dsl, time, error) {
+      listEl.appendChild(makeRow(label, ok, dsl, time, error));
       trim();
       listEl.scrollTop = listEl.scrollHeight; // 最新行を見せる
     },
     clear,
-    /** entries: [{ time, label, ok, dsl }]。呼び出し側が持つ控えで一覧を差し替える */
+    /** entries: [{ time, label, ok, dsl, error? }]。呼び出し側が持つ控えで一覧を差し替える */
     replace(entries) {
       clear();
-      for (const e of entries) { listEl.appendChild(makeRow(e.label, e.ok, e.dsl, e.time)); }
+      for (const e of entries) { listEl.appendChild(makeRow(e.label, e.ok, e.dsl, e.time, e.error)); }
       trim();
       listEl.scrollTop = listEl.scrollHeight;
     },

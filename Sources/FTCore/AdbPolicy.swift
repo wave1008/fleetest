@@ -247,6 +247,11 @@ public enum AdbPolicy {
                                             "android.intent.category.LAUNCHER"] {
             return pkg(c[7])
         }
+        // ホーム画面(ランチャー)の照会。読むだけ(`AndroidDriver.homePackage` と同期)
+        if c == ["shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c",
+                 "android.intent.category.HOME"] {
+            return true
+        }
         // URL を対象アプリが受けられるかの照会(`AndroidDriver.resolveURLArgs` と同期)
         if c.count == 10, Array(c[0..<8]) == ["shell", "cmd", "package", "resolve-activity", "--brief", "-a",
                                              "android.intent.action.VIEW", "-d"] {
