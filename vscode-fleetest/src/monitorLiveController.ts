@@ -1262,7 +1262,8 @@ export class MonitorLiveController implements vscode.Disposable {
         // **入力先はデバイス側でフォーカスしている要素**(ref は付けない。理由は GridLiveAction の typeText の doc)
         void this.runAction(
           { cmd: "type", text: message.text },
-          // **ファイルへは打った文字を書かない**(パスワード欄の値が残る。値は serve の step が伏せたうえで運ぶ)
+          // **説明文・失敗の理由には打った文字を書かない**(パスワード欄の値が残る)。値を残すかは serve が決めて step で運ぶ
+          // (平文で表示された欄の値だけ。LiveTypedValueEcho)
           { logLabel: t("live.opLabel.type", { text: truncateOperationLabelText(message.text) }),
             fileLabel: t("live.opLabel.typeWithoutText") },
         );

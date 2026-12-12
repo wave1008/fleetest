@@ -69,7 +69,8 @@
 //   `("…")` で添える(dsl の行から切り出さない)。座標の行・対象を取らない行・dsl が null なら null。
 //   step: **必須(値は null 可)**。dsl の行の元の FlowStep(JSON オブジェクト)。拡張は操作記録の行ごとに
 //   .fleetest/live-oplog/ へ書き、MCP の ft_draft_scenario(source: "live")が読む。dsl が null なら null。
-//   type は**どの欄でも** text を "" にして note へ TODO を入れる(パスワード欄は型で見分けられない = DR-314)(dsl の表示行は変えない = 値はメモリ上の UI だけ)。
+//   type は既定で text を "" にして note へ TODO を入れる(パスワード欄は型で見分けられない = DR-314)。操作の後の木でその欄に
+//   平文で載ったと確かめた回だけ値を残す(LiveTypedValueEcho)。type の actionResult は観測の木を撮った後に出る(dsl の表示行は変えない)。
 //   deliveryUnknown: **必須(actionResult だけ)**。操作が届いたか分からない失敗か(`DriverError.deliveryIsUnknown`)。拡張は true なら
 //   起動中でも error を見せる(中立の案内「表示されたら操作して」へ差し替えると、効いた操作を人が二重に押す)。
 //   bridgeStarting: **必須**。`LiveBridgeAutoStarter` が自動起動を進行中(.starting)かどうかを
@@ -771,6 +772,7 @@ struct ApiLiveServe: AsyncParsableCommand {
                                   runnerHealth: runnerHealth)
             return
         }
+        var typedResult: LiveTypedResultPending?
         if command.cmd != "refresh" {
             // run がこのデバイスを使用中の間の人の操作は、結果に時刻つきで残す(`HumanOperationLedger`)。
             // 台帳が書けなくても操作は止めない
@@ -778,9 +780,10 @@ struct ApiLiveServe: AsyncParsableCommand {
                 ? LiveHumanOperation.label(for: command) : nil
             // **DSL の行は操作の前に組む**(座標の写し先は利用者が見ていた直近の観測の木で引く。撃つと木が変わる。
             // 失敗した操作の行も返す)。観測の控えは emitObservation が操作の後で更新する
+            let before = await screenMemo.snapshot
             var rendered = LiveOperationDSL.rendered(
                 for: command, platform: driverOptions.resolvedPlatform,
-                snapshot: await screenMemo.snapshot, screen: await screenMemo.screen)
+                snapshot: before, screen: await screenMemo.screen)
             let operatedAt = Date()
             do {
                 // restartApp の対象は撃つ直前の前面で決まるので、行は撃った後に組む(ApiLiveRestartApp.rendered)
@@ -789,9 +792,16 @@ struct ApiLiveServe: AsyncParsableCommand {
                     rendered = ApiLiveRestartApp.rendered(bundleID: restarted)
                 }
                 if let humanLabel { deviceLease?.recordHumanOperation(label: humanLabel, ok: true, at: operatedAt) }
-                emitLine(ApiLiveActionResultEvent(ok: true, error: nil, app: follower?.sessionTarget,
-                                                  dsl: rendered?.line, dslSelector: rendered?.selector, step: rendered?.step,
-                                                  bridgeStarting: await bridgeStartingFlag(starter), deliveryUnknown: false))
+                if command.cmd == "type", let text = command.text, let rendered {
+                    // 値を残すかは操作の後の木で決める(LiveTypedValueEcho)→ actionResult は観測を撮った後に出す
+                    typedResult = LiveTypedResultPending(text: text, before: before, line: rendered.line,
+                                                         selector: rendered.selector, maskedStep: rendered.step,
+                                                         app: follower?.sessionTarget)
+                } else {
+                    emitLine(ApiLiveActionResultEvent(ok: true, error: nil, app: follower?.sessionTarget,
+                                                      dsl: rendered?.line, dslSelector: rendered?.selector, step: rendered?.step,
+                                                      bridgeStarting: await bridgeStartingFlag(starter), deliveryUnknown: false))
+                }
             } catch {
                 if let humanLabel { deviceLease?.recordHumanOperation(label: humanLabel, ok: false, at: operatedAt) }
                 ResidentProcessGuard.noteCommandProgress()
@@ -808,7 +818,22 @@ struct ApiLiveServe: AsyncParsableCommand {
         await followFrontmost(follower, driver: driver)
         await emitObservation(driver: driver, starter: starter, follower: follower, port: port,
                               staleFrameTracker: staleFrameTracker, screenMemo: screenMemo,
-                                  runnerHealth: runnerHealth)
+                                  runnerHealth: runnerHealth, typedResult: typedResult)
+    }
+
+    /// 入力(type)の actionResult を出す(観測の木を撮った後・観測イベントの前 = 出す順は他の命令と同じ)。
+    /// 判定できなければ木を1回だけ読み直す(操作直後の木が古いことがある。パスワード欄は毎回ここを通る =
+    /// 1回の読み直しの所要は Android Emulator 約 0.2 秒・iOS Simulator 約 0.4 秒の実測。ユーザー了承済み)。
+    /// 読み直しは観測の控え(screenMemo)に入れない(控えは利用者が画面で見ている木)
+    private func emitTypedResult(_ pending: LiveTypedResultPending, after: SnapshotResponse?,
+                                 driver: AppDriver, starter: LiveBridgeAutoStarter?) async {
+        let step = await LiveTypedValueEcho.resolvedStep(pending, after: after) {
+            ResidentProcessGuard.noteCommandProgress()
+            return try? await driver.snapshot()
+        }
+        emitLine(ApiLiveActionResultEvent(ok: true, error: nil, app: pending.app,
+                                          dsl: pending.line, dslSelector: pending.selector, step: step,
+                                          bridgeStarting: await bridgeStartingFlag(starter), deliveryUnknown: false))
     }
 
     /// 各イベントの `bridgeStarting` フィールドの唯一の算出元(starter が無ければ false)。
@@ -1171,7 +1196,8 @@ struct ApiLiveServe: AsyncParsableCommand {
                                  follower: LiveSessionFollower?, port: UInt16,
                                  staleFrameTracker: LiveStaleFrameTracker,
                                  screenMemo: LiveScreenMemo,
-                                 runnerHealth: LiveRunnerHealthMemo) async {
+                                 runnerHealth: LiveRunnerHealthMemo,
+                                 typedResult: LiveTypedResultPending? = nil) async {
         do {
             let capturedAt = Date()
             ResidentProcessGuard.noteCommandProgress()
@@ -1192,6 +1218,9 @@ struct ApiLiveServe: AsyncParsableCommand {
                 platform: platform, sessionTarget: follower?.sessionTarget,
                 snapshotPackage: platform == "android" ? snap.sessionBundleID : nil,
                 homePackage: platform == "android" ? await homePackage(driver: driver, screenMemo: screenMemo) : nil)
+            if let typedResult {
+                await emitTypedResult(typedResult, after: snap, driver: driver, starter: starter)
+            }
             emitLine(ApiLiveSnapshotEvent(
                 ok: true, error: nil,
                 platform: driverOptions.resolvedPlatform,
@@ -1200,6 +1229,9 @@ struct ApiLiveServe: AsyncParsableCommand {
                 bridgeStarting: await bridgeStartingFlag(starter),
                 capturedAtMs: Int64(capturedAt.timeIntervalSince1970 * 1000), restartableApp: restartableApp))
         } catch {
+            if let typedResult {
+                await emitTypedResult(typedResult, after: nil, driver: driver, starter: starter)
+            }
             ResidentProcessGuard.noteCommandProgress()
             let message = await annotated(error, starter: starter, operated: false, port: port)
             // **annotated の後で読む**(bridgeStartingFlag のコメント参照)
@@ -1325,6 +1357,18 @@ actor LiveRunnerHealthMemo {
         defer { pending = [] }
         return pending
     }
+}
+
+/// 入力(type)の actionResult を観測の後へ回すための控え(値を残すかは操作の後の木で決める = LiveTypedValueEcho)
+struct LiveTypedResultPending {
+    let text: String
+    /// 操作の前の観測の木(利用者が見ていたもの)。前後で同じ欄の値を比べる
+    let before: SnapshotResponse?
+    let line: String
+    let selector: String?
+    /// 値を伏せた step(LiveOperationDSL.rendered)
+    let maskedStep: FlowStep
+    let app: String?
 }
 
 /// 直近の観測で得た画面の大きさ(`requireOnScreen` が毎クリック snapshot を撮らないための控え)。
@@ -1631,7 +1675,8 @@ struct ApiLiveActionResultEvent: Encodable {
     let dsl: String?
     /// dsl の行が対象に書いたセレクタ(ファイル冒頭プロトコル参照)。必須(null 可)
     let dslSelector: String?
-    /// dsl の行の元の FlowStep(操作記録の永続用。必須・null 可)。type はどの欄でも text を空にして note に TODO(LiveOperationDSL)
+    /// dsl の行の元の FlowStep(操作記録の永続用。必須・null 可)。type は既定で text を空にして note に TODO(LiveOperationDSL)。
+    /// 操作の後の木でその欄に平文で載ったと確かめた回だけ値を戻す(LiveTypedValueEcho)。type の actionResult は観測の木を撮った後に出る
     let step: FlowStep?
     /// LiveBridgeAutoStarter.isStarting(ファイル冒頭プロトコル・bridgeStartingFlag 参照)
     let bridgeStarting: Bool

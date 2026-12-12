@@ -46,7 +46,9 @@ final class ApiLiveCoordinateOnScreenGuardTests: XCTestCase {
     func testObservationRemembersTheScreen() throws {
         let source = try liveCommandSource()
         let start = try XCTUnwrap(source.range(of: "private func emitObservation"))
-        let body = source[start.upperBound...].prefix(1200)
+        // 関数の終わり(次の宣言)まで。文字数の窓だと引数を足しただけで行が窓の外へ出る
+        let end = try XCTUnwrap(source.range(of: "private func homePackage(", range: start.upperBound..<source.endIndex))
+        let body = source[start.upperBound..<end.lowerBound]
         XCTAssertTrue(body.contains("await screenMemo.note(snap.screen)"), String(body))
     }
 

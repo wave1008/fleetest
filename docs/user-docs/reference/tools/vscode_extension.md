@@ -135,7 +135,7 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   operation and DSL command columns (ready to paste into a spreadsheet). **Scenario with AI** copies a request for an AI assistant
   (Claude Code and others) that names this device; paste it into the assistant's chat and it drafts a scenario from the log with
   `ft_draft_scenario` (`source: "live"`). The log is kept per device on this Mac under `.fleetest/live-oplog/` (the last 200 rows;
-  **Clear** and reopening the panel delete it). Typed text is never kept (a password field cannot be told apart reliably): the draft leaves a TODO to fill in the value on each input line. Pressing a button or another operable element gives a
+  **Clear** and reopening the panel delete it). Typed text is kept only when it shows as plain text in the field you typed into; text typed into a masked field such as a password field is not kept, and the draft leaves a TODO to fill in that value. A single character typed into an empty field is not kept either, because it cannot be told apart from the first character of a password that some fields briefly show. (If you reveal a password with the field's show button before typing, the text is shown as plain text and may be kept.) Pressing a button or another operable element gives a
   selector line (`tap("#login")` and so on), and the operation column shows that selector too (`Tap: Log in("#login")`). Pressing a
   non-interactive element such as a map gives that element's selector line with the pressed point as a comment (the selector form presses the
   element's centre, which can differ from where you pressed). This happens only when a stable selector can name the element and

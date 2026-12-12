@@ -44,9 +44,10 @@ enum LiveOperationDSL {
             line += "  // \(comment.replacingOccurrences(of: "\n", with: " "))"
         }
         let selector = step.locator.map { FTSelector.serialize(primary: $0, fallbacks: []) }
-        // line は上で確定済み。ここから先は永続する step だけを書き換える。**入力した文字は操作記録のファイルへ一切残さない** ——
+        // line は上で確定済み。ここから先は永続する step だけを書き換える。**入力した文字は既定で伏せる** ——
         // パスワード欄は木の型で見分けられない(Flutter は iOS・Android とも textField、CMP の iOS は型にマスクが出ない)うえ、
-        // 木は直近に観測が成功した回のもので、画面がパスワードの段へ進んだ後も古いままのことがある(DR-314)
+        // 木は直近に観測が成功した回のもので、画面がパスワードの段へ進んだ後も古いままのことがある(DR-314)。
+        // 平文で残すのは、操作の後の木でその欄に平文で載ったと確かめた回だけ(serve が `revealingTypedValue` で戻す = LiveTypedValueEcho)
         if step.action == "type" {
             step.text = ""
             step.note = typedValueNote
@@ -55,6 +56,15 @@ enum LiveOperationDSL {
     }
 
     static let typedValueNote = "TODO: the typed value is not recorded (it may be a password) — fill it in"
+
+    /// `rendered` が伏せた type の step に値を戻す(`step(for:)` の type は note を持たないので note も外す)。
+    /// 呼ぶのは serve が `LiveTypedValueEcho` で平文と確かめたときだけ
+    static func revealingTypedValue(_ masked: FlowStep, text: String) -> FlowStep {
+        var step = masked
+        step.text = text
+        step.note = nil
+        return step
+    }
 
     /// 座標の表示は 0.1、秒は 0.001 に丸める(木の枠は 120.30000000000001 のような値で来る)
     private static func point(_ value: Double) -> Double { (value * 10).rounded() / 10 }

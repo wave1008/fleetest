@@ -3,7 +3,7 @@
 // ファイル契約(書き手 = vscode-fleetest。片方だけ変えない):
 //   <受け手のパッケージ = ScenarioHost.packageRoot()>/.fleetest/live-oplog/<platform>-<id>.ndjson(id = udid / serial、他の機械のデバイスは `<udid|serial>@<機械>`。[A-Za-z0-9._-] 以外を `_` に置換)
 //   1行1JSON: {"device","platform","at","label","ok","error","app","step"}。古い順・最大200行・ログを消すとファイルも消える。
-//   step = actionResult の `step`(FlowStep。ApiLiveCommand.swift 冒頭の契約。type はどの欄でも text 空 + note に TODO)
+//   step = actionResult の `step`(FlowStep。ApiLiveCommand.swift 冒頭の契約。type は既定で text 空 + note に TODO。入力した欄に平文で載った回だけ値が入る = LiveTypedValueEcho)
 // 読めない行は捨てずに数えて header で言う。デバイス不要(ファイルを読むだけ)。
 
 import Foundation
