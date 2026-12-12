@@ -121,8 +121,8 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   left-dragging a rectangle over them narrows the selection to the devices it covers. In the Line View tiles and the Grid View, a device that is running a scenario shows a **lamp** (the tachometer's blue on iOS, green on Android) at its
   top left (left of the machine name). With exactly one device selected, a column to the right of the enlarged screen stacks **Back**, **Home**, **App Switcher**, **Zoom in** and **Zoom out** buttons, so you
   can operate that device in place (**Back** leaves the single-device view: it restores the selection you had before
-  "Select only this device", or clears the selection if there was none). **Restart App** at the bottom right of the column quits the app in front and
-  launches it again (it is disabled once the home screen or a system screen is known to be in front, and does nothing if no app is in front when you press it). On the screen, **click taps**, **Command(⌘)+click double-taps**,
+  "Select only this device", or clears the selection if there was none). **Restart App**, between the tabs and **Home**, quits the app in front and
+  launches it again (it is disabled once the home screen or a system screen is known to be in front, and does nothing if no app is in front when you press it). **▼Down** / **▲Up** just below the device buttons (under **Trace**) scroll the content once, moving the same way as `scrollDown()` / `scrollUp()` in a scenario (that is what the operation log records). Turning on **Mask input** at the bottom right of the column (off by default) shows what you type in **Text to type** as dots and keeps it out of the operation log (the device screen and the element list still show what the app shows) (in a draft, that input becomes a TODO). On the screen, **click taps**, **Command(⌘)+click double-taps**,
   **holding 500ms or more long-presses**, **dragging swipes** and **Option(⌥)+drag traces the exact finger
   path** ("Double tap" lights up while Command is held, "Trace" while Option is held; keep holding to see its explanation). The pane next to the enlarged screen switches with the **"Elements & Ops"** and **"Run Log"** tabs under ← (it opens on "Elements & Ops").
   "Elements & Ops" has the same
@@ -130,7 +130,7 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   long rows scroll sideways) and **operation log**. "Run Log" shows that device's run log (the same content as the run log view below;
   keep it open to watch both at once). **Text to type** (Enter sends) sits right below the enlarged screen. Selecting a device does not connect to it, so the
   element list appears after your first operation or Refresh (or right away when "Show bounding boxes" is on; that switch starts off each time the panel opens). The operation log is kept per device. Its right-hand column shows the DSL line
-  for each operation as you would write it in a scenario; click it to copy. A failed operation shows its reason at the end of the same
+  for each operation as you would write it in a scenario. The note comments at the end of a line (`// coordinates — …` and so on) follow the extension's display language (comments in a draft written by AI stay in English). A failed operation shows its reason at the end of the same
   column as a `// ✗ …` comment (hover for the full text), and a one-line notice appears under the text input. **Copy** in the heading copies the whole log as tab-separated
   operation and DSL command columns (ready to paste into a spreadsheet). **Scenario with AI** copies a request for an AI assistant
   (Claude Code and others) that names this device; paste it into the assistant's chat and it drafts a scenario from the log with

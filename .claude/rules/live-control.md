@@ -102,6 +102,6 @@ paths:
   (`InAppBridgeState.isRecordedForDevice` → udid の走査で XCUITest のポートへ乗り換える)。背面で止まったアプリの in-app は
   答えないので、掴むと home・前面追従を含む全操作が「The network connection was lost」になる(run の起動し直しで
   XCUITest と in-app のポートが入れ替わった後に実地で踏んだ)
-- **serve にコマンドを足したら、操作記録の DSL の行(`LiveOperationDSL.step(for:)`)を足すか、行を持たない理由を
+- **serve にコマンドを足したら、操作記録の DSL の行(`LiveOperationDSL.built(for:)`。外から読む口は `rendered`)を足すか、行を持たない理由を
   `LiveOperationDSLTests.commandsWithoutALine` に書く**(全数を `perform` の case と突き合わせて落とす)。変換は MCP の下書きと同じ
   `FlowStep` → `ScenarioCodeGen` を通し、拡張(TS)に変換を書かない(同じ操作の行が MCP とライブ操作で割れる)

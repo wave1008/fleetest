@@ -15,6 +15,7 @@ import { createInterface } from "node:readline";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  displayedDslFor,
   buildDeviceArgs,
   buildFallbackDevice,
   devicesToOptions,
@@ -234,35 +235,35 @@ test("parseLiveSnapshotResult: bridgeStarting が欠落/非boolean なら undefi
 // ---- parseLiveActionResult ----
 
 test("parseLiveActionResult: 失敗は deliveryUnknown を必須で運ぶ", () => {
-  const base = { ok: false, error: "x", bridgeStarting: true, dsl: null, dslSelector: null, step: null };
+  const base = { ok: false, error: "x", bridgeStarting: true, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null };
   assert.equal(parseLiveActionResult(base), undefined, "欠落は読めない(版の食い違い)");
   assert.equal(parseLiveActionResult({ ...base, deliveryUnknown: true }).deliveryUnknown, true);
   assert.equal(parseLiveActionResult({ ...base, deliveryUnknown: false }).deliveryUnknown, false);
 });
 
 test("parseLiveActionResult: {ok:true} を { ok: true, bridgeStarting, dsl } に正規化する", () => {
-  assert.deepEqual(parseLiveActionResult({ ok: true, bridgeStarting: false, dsl: null, dslSelector: null, step: null }), {
-    ok: true, bridgeStarting: false, dsl: null, dslSelector: null, step: null,
+  assert.deepEqual(parseLiveActionResult({ ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), {
+    ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null,
   });
-  assert.deepEqual(parseLiveActionResult({ ok: true, bridgeStarting: true, dsl: 'tap("#login")', dslSelector: null, step: null }), {
-    ok: true, bridgeStarting: true, dsl: 'tap("#login")', dslSelector: null, step: null,
+  assert.deepEqual(parseLiveActionResult({ ok: true, bridgeStarting: true, dsl: 'tap("#login")', dslSelector: null, dslCode: null, dslNotes: null, step: null }), {
+    ok: true, bridgeStarting: true, dsl: 'tap("#login")', dslSelector: null, dslCode: null, dslNotes: null, step: null,
   });
 });
 
 test("parseLiveActionResult: {ok:false,error} をそのまま返す", () => {
-  assert.deepEqual(parseLiveActionResult({ ok: false, error: "失敗しました", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null }), {
+  assert.deepEqual(parseLiveActionResult({ ok: false, error: "失敗しました", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), {
     ok: false,
     error: "失敗しました",
     bridgeStarting: false,
     deliveryUnknown: false,
-    dsl: null, dslSelector: null, step: null,
+    dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null,
   });
 });
 
 test("parseLiveActionResult: 失敗した操作でも dsl(撃つ前に組めた行)を落とさない", () => {
   assert.deepEqual(
-    parseLiveActionResult({ ok: false, error: "x", bridgeStarting: false, deliveryUnknown: false, dsl: "tap(x: 120, y: 340)", dslSelector: null, step: null }),
-    { ok: false, error: "x", bridgeStarting: false, deliveryUnknown: false, dsl: "tap(x: 120, y: 340)", dslSelector: null, step: null },
+    parseLiveActionResult({ ok: false, error: "x", bridgeStarting: false, deliveryUnknown: false, dsl: "tap(x: 120, y: 340)", dslSelector: null, dslCode: null, dslNotes: null, step: null }),
+    { ok: false, error: "x", bridgeStarting: false, deliveryUnknown: false, dsl: "tap(x: 120, y: 340)", dslSelector: null, dslCode: null, dslNotes: null, step: null },
   );
 });
 
@@ -270,12 +271,12 @@ test("parseLiveActionResult: dslSelector も必須(欠落・文字列でも null
   assert.equal(parseLiveActionResult({ ok: true, bridgeStarting: false, dsl: null }), undefined, "dslSelector 欠落");
   assert.equal(parseLiveActionResult({ ok: true, bridgeStarting: false, dsl: null, dslSelector: 1 }), undefined, "数値");
   assert.equal(
-    parseLiveActionResult({ ok: true, bridgeStarting: false, dsl: 'tap("#login")', dslSelector: "#login", step: null })?.dslSelector,
+    parseLiveActionResult({ ok: true, bridgeStarting: false, dsl: 'tap("#login")', dslSelector: "#login", dslCode: null, dslNotes: null, step: null })?.dslSelector,
     "#login");
 });
 
 test("parseLiveActionResult: step も必須(欠落・オブジェクトでも null でもない値は undefined)・在ればそのまま運ぶ", () => {
-  const base = { ok: true, bridgeStarting: false, dsl: null, dslSelector: null };
+  const base = { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null };
   assert.equal(parseLiveActionResult(base), undefined, "step 欠落");
   assert.equal(parseLiveActionResult({ ...base, step: "tap" }), undefined, "文字列");
   assert.equal(parseLiveActionResult({ ...base, step: [] }), undefined, "配列");
@@ -309,14 +310,14 @@ test("parseLiveActionResult: dsl は必須(欠落・文字列でも null でも�
 });
 
 test("parseLiveActionResult: ok が欠落/非boolean、error が非文字列、または bridgeStarting が欠落/非boolean なら undefined", () => {
-  assert.equal(parseLiveActionResult({ dsl: null, dslSelector: null, step: null }), undefined);
-  assert.equal(parseLiveActionResult({ ok: "true", dsl: null, dslSelector: null, step: null }), undefined);
-  assert.equal(parseLiveActionResult({ ok: false, dsl: null, dslSelector: null, step: null }), undefined);
-  assert.equal(parseLiveActionResult({ ok: false, error: 123, dsl: null, dslSelector: null, step: null }), undefined);
+  assert.equal(parseLiveActionResult({ dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined);
+  assert.equal(parseLiveActionResult({ ok: "true", dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined);
+  assert.equal(parseLiveActionResult({ ok: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined);
+  assert.equal(parseLiveActionResult({ ok: false, error: 123, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined);
   assert.equal(parseLiveActionResult(null), undefined);
-  assert.equal(parseLiveActionResult({ ok: true, dsl: null, dslSelector: null, step: null }), undefined, "bridgeStarting 欠落");
-  assert.equal(parseLiveActionResult({ ok: true, bridgeStarting: "false", dsl: null, dslSelector: null, step: null }), undefined, "bridgeStarting が文字列");
-  assert.equal(parseLiveActionResult({ ok: false, error: "x", dsl: null, dslSelector: null, step: null }), undefined, "エラー形も bridgeStarting 欠落は undefined");
+  assert.equal(parseLiveActionResult({ ok: true, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined, "bridgeStarting 欠落");
+  assert.equal(parseLiveActionResult({ ok: true, bridgeStarting: "false", dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined, "bridgeStarting が文字列");
+  assert.equal(parseLiveActionResult({ ok: false, error: "x", dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), undefined, "エラー形も bridgeStarting 欠落は undefined");
 });
 
 // ---- serializeLiveServeCommand ----
@@ -347,55 +348,55 @@ test("serializeLiveServeCommand: JSON化して末尾に改行を付ける", () =
 // ---- parseLiveServeEvent ----
 
 test("parseLiveServeEvent: kind=actionResult の成功/失敗を判別する", () => {
-  assert.deepEqual(parseLiveServeEvent({ kind: "actionResult", ok: true, bridgeStarting: false, dsl: null, dslSelector: null, step: null }), {
+  assert.deepEqual(parseLiveServeEvent({ kind: "actionResult", ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), {
     kind: "actionResult",
-    result: { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, step: null },
+    result: { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null },
   });
   assert.deepEqual(
-    parseLiveServeEvent({ kind: "actionResult", ok: false, error: "失敗しました", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null }),
+    parseLiveServeEvent({ kind: "actionResult", ok: false, error: "失敗しました", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }),
     {
       kind: "actionResult",
-      result: { ok: false, error: "失敗しました", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null },
+      result: { ok: false, error: "失敗しました", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null },
     },
   );
 });
 
 test("parseLiveServeEvent: actionResult の bridgeStarting(自動起動が進行中か)を落とさない", () => {
-  assert.deepEqual(parseLiveServeEvent({ kind: "actionResult", ok: false, error: "x", bridgeStarting: true, deliveryUnknown: false, dsl: null, dslSelector: null, step: null }), {
+  assert.deepEqual(parseLiveServeEvent({ kind: "actionResult", ok: false, error: "x", bridgeStarting: true, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), {
     kind: "actionResult",
-    result: { ok: false, error: "x", bridgeStarting: true, deliveryUnknown: false, dsl: null, dslSelector: null, step: null },
+    result: { ok: false, error: "x", bridgeStarting: true, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null },
   });
 });
 
 test("parseLiveServeEvent: actionResult の dsl(操作記録に出す DSL の1行)を落とさない・欠落は不正", () => {
   assert.deepEqual(
-    parseLiveServeEvent({ kind: "actionResult", ok: true, bridgeStarting: false, dsl: 'tap("#login")', dslSelector: null, step: null }),
-    { kind: "actionResult", result: { ok: true, bridgeStarting: false, dsl: 'tap("#login")', dslSelector: null, step: null } },
+    parseLiveServeEvent({ kind: "actionResult", ok: true, bridgeStarting: false, dsl: 'tap("#login")', dslSelector: null, dslCode: null, dslNotes: null, step: null }),
+    { kind: "actionResult", result: { ok: true, bridgeStarting: false, dsl: 'tap("#login")', dslSelector: null, dslCode: null, dslNotes: null, step: null } },
   );
   assert.equal(parseLiveServeEvent({ kind: "actionResult", ok: true, bridgeStarting: false }), undefined, "dsl 欠落");
 });
 
 test("parseLiveServeEvent: actionResult の app(操作を撃った先)を落とさない", () => {
   assert.deepEqual(
-    parseLiveServeEvent({ kind: "actionResult", ok: true, app: "com.example.app", bridgeStarting: false, dsl: null, dslSelector: null, step: null }),
+    parseLiveServeEvent({ kind: "actionResult", ok: true, app: "com.example.app", bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }),
     {
       kind: "actionResult",
-      result: { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, step: null, app: "com.example.app" },
+      result: { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null, app: "com.example.app" },
     },
   );
   assert.deepEqual(
     parseLiveServeEvent({
-      kind: "actionResult", ok: false, error: "x", app: "com.apple.springboard", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null,
+      kind: "actionResult", ok: false, error: "x", app: "com.apple.springboard", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null,
     }),
     {
       kind: "actionResult",
-      result: { ok: false, error: "x", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null, app: "com.apple.springboard" },
+      result: { ok: false, error: "x", bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null, app: "com.apple.springboard" },
     },
   );
   // app が文字列でない/無い形では欄自体を作らない(undefined の欄で deepEqual を割らない)
-  assert.deepEqual(parseLiveServeEvent({ kind: "actionResult", ok: true, app: 12, bridgeStarting: false, dsl: null, dslSelector: null, step: null }), {
+  assert.deepEqual(parseLiveServeEvent({ kind: "actionResult", ok: true, app: 12, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }), {
     kind: "actionResult",
-    result: { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, step: null },
+    result: { ok: true, bridgeStarting: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null },
   });
 });
 
@@ -876,8 +877,8 @@ test("isGridLiveAction: 各メッセージ種別の正常な値を true と判�
     }),
     true,
   );
-  assert.equal(isGridLiveAction({ type: "typeText", text: "hello", ref: null }), true);
-  assert.equal(isGridLiveAction({ type: "typeText", text: "hello", ref: 2 }), true);
+  assert.equal(isGridLiveAction({ type: "typeText", text: "hello", masked: false, ref: null }), true);
+  assert.equal(isGridLiveAction({ type: "typeText", text: "hello", masked: true, ref: 2 }), true);
   assert.equal(
     isGridLiveAction({
       type: "doubleTapPoint",
@@ -1050,7 +1051,7 @@ test("統合: mock-live.mjs live serve の tap は actionResult(ok:true) → sna
   const serve = spawnServe(process.execPath, [MOCK_LIVE, "live", "serve", "--platform", "ios"], process.cwd());
   const [actionLine, snapshotLine] = await serve.send({ cmd: "tap", x: 1, y: 1 }, 2);
   const actionEvent = parseLiveServeEvent(actionLine);
-  assert.deepEqual(actionEvent, { kind: "actionResult", result: { ok: true, bridgeStarting: false, dsl: 'tap("#mock")', dslSelector: "#mock", step: null } });
+  assert.deepEqual(actionEvent, { kind: "actionResult", result: { ok: true, bridgeStarting: false, dsl: 'tap("#mock")', dslSelector: "#mock", dslCode: 'tap("#mock")', dslNotes: [], step: null } });
   const snapshotEvent = parseLiveServeEvent(snapshotLine);
   assert.ok(snapshotEvent && snapshotEvent.kind === "snapshot" && snapshotEvent.result.ok);
   await serve.close();
@@ -1240,4 +1241,39 @@ test("traceSummary: 点の数・時間・範囲・隣り合う点の最大の跳
     "4 points over 48ms on 300x600 / first move at 16ms / x 0..120 y 0..220 / largest jump 251px to (120,220) at 48ms");
   assert.match(traceSummary([{ x: 5, y: 5, t: 0 }, { x: 5, y: 5, t: 600 }, { x: 9, y: 5, t: 630 }], display),
     / first move at 630ms /, "始めに止まっていた時間が分かる");
+});
+
+test("displayedDslFor: 日本語は dslCode に訳した但し書きを足す・英語と訳せない但し書きは serve の行のまま", () => {
+  const coordinates = "coordinates — replace with a selector before keeping this; a layout change makes it hit something else";
+  const action = (notes, code = "tap(x: 246.8, y: 830)") => ({
+    dsl: `${code}  // ${coordinates}`, dslSelector: null, dslCode: code, dslNotes: notes, step: null,
+  });
+  assert.equal(displayedDslFor(action([{ kind: "coordinates" }]), "ja"),
+    "tap(x: 246.8, y: 830)  // 座標 — 残す前にセレクタへ置き換える。レイアウトが変わると別の物に当たる");
+  assert.equal(displayedDslFor(action([{ kind: "coordinates" }]), "en"), `tap(x: 246.8, y: 830)  // ${coordinates}`);
+  assert.equal(displayedDslFor(action([{ kind: "indexedSelector" }, { kind: "pressedPoint", x: 149.1, y: 804.5 }], 'tap("#Safari")'), "ja"),
+    'tap("#Safari")  // 番号で指すセレクタ — 同じ型の兄弟の数が変わると別の要素を指す; (149.1, 804.5) を押した。セレクタの形では要素の中心を押す');
+  assert.equal(displayedDslFor(action([{ kind: "typedValue" }], 'type("")'), "ja"),
+    'type("")  // TODO: 入力した値は記録していない(パスワードかもしれない)— 値を埋める');
+  assert.equal(displayedDslFor(action([{ kind: "relativeSelector" }]), "ja"),
+    "tap(x: 246.8, y: 830)  // 相対セレクタ — 周りのレイアウトが変わると別の要素を指す");
+  assert.equal(displayedDslFor(action([], "home()"), "ja"), "home()", "但し書きが無ければコメントを付けない");
+  assert.equal(displayedDslFor(action([{ kind: "somethingNew" }]), "ja"), `tap(x: 246.8, y: 830)  // ${coordinates}`,
+    "訳せない kind があれば serve の行のまま(一部だけ訳して混ぜない)");
+  assert.equal(displayedDslFor(action([{ kind: "pressedPoint" }]), "ja"), `tap(x: 246.8, y: 830)  // ${coordinates}`,
+    "座標の無い pressedPoint は訳せない");
+  assert.equal(displayedDslFor({ ...action([]), dsl: null, dslCode: null, dslNotes: null }, "ja"), undefined);
+  assert.equal(displayedDslFor(undefined, "ja"), undefined);
+});
+
+test("parseLiveActionResult: dslCode・dslNotes も必須(欠落・型違いは undefined)", () => {
+  const base = { ok: true, bridgeStarting: false, dsl: "tap(x: 1, y: 2)  // …", dslSelector: null, step: null };
+  assert.equal(parseLiveActionResult({ ...base, dslNotes: [] }), undefined, "dslCode 欠落");
+  assert.equal(parseLiveActionResult({ ...base, dslCode: "tap(x: 1, y: 2)" }), undefined, "dslNotes 欠落");
+  assert.equal(parseLiveActionResult({ ...base, dslCode: 1, dslNotes: [] }), undefined);
+  assert.equal(parseLiveActionResult({ ...base, dslCode: "x", dslNotes: [{ kind: 1 }] }), undefined);
+  assert.equal(parseLiveActionResult({ ...base, dslCode: "x", dslNotes: [{ kind: "pressedPoint", x: "1" }] }), undefined);
+  assert.deepEqual(
+    parseLiveActionResult({ ...base, dslCode: "tap(x: 1, y: 2)", dslNotes: [{ kind: "pressedPoint", x: 1, y: 2 }] })?.dslNotes,
+    [{ kind: "pressedPoint", x: 1, y: 2 }]);
 });

@@ -12,6 +12,8 @@
 
 const DELAY_MS = 200;
 const ATTR = 'data-hover-tip';
+// この印のある要素は、中身が切れている(横に溢れている)ときだけ出す(setClippedHoverTip)
+const CLIPPED_ONLY_ATTR = 'data-hover-tip-clipped-only';
 
 let tipEl = null;
 let timer = null;
@@ -36,6 +38,19 @@ export function setHoverTip(el, text) {
     el.removeAttribute(ATTR);
     if (current === el) { hide(); }
   }
+}
+
+/// 中身が切れている(省略記号で隠れた分がある)ときだけ全文を出すツールチップ。切れているかは**出す直前に測る**
+/// (列の幅をドラッグで変える・パネルの幅が変わるので、付けた時点では決まらない)
+export function setClippedHoverTip(el, text) {
+  if (!el) { return; }
+  if (text) { el.setAttribute(CLIPPED_ONLY_ATTR, ''); } else { el.removeAttribute(CLIPPED_ONLY_ATTR); }
+  setHoverTip(el, text);
+}
+
+/// 横に溢れているか(切れて見えない分があるか)。CLIPPED_ONLY_ATTR の無い要素は常に出す
+export function shouldShowHoverTip(el) {
+  return !el.hasAttribute(CLIPPED_ONLY_ATTR) || el.scrollWidth > el.clientWidth;
 }
 
 /// 静的 HTML(monitorHtml.ts)側で title を書いた要素を、まとめて自前ツールチップへ移す。
@@ -158,7 +173,7 @@ document.addEventListener('mouseover', (e) => {
     timer = null;
     // 遅延中に属性が消える/要素が外れることがある(タイル再描画)
     const text = current && current.isConnected ? current.getAttribute(ATTR) : null;
-    if (text) { show(current, text); } else { hide(); }
+    if (text && shouldShowHoverTip(current)) { show(current, text); } else { hide(); }
   }, DELAY_MS);
 });
 

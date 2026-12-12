@@ -138,6 +138,8 @@ if (command === "list-devices") {
       // モックは tap だけ固定の行を返し、他は組めない操作として null
       dsl: cmd === "tap" ? 'tap("#mock")' : null,
       dslSelector: cmd === "tap" ? "#mock" : null,
+      dslCode: cmd === "tap" ? 'tap("#mock")' : null,
+      dslNotes: cmd === "tap" ? [] : null,
       step: null,
       bridgeStarting: false,
       deliveryUnknown: false,

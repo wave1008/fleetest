@@ -14,7 +14,7 @@
 //   型を参照): イベントは refresh 以外は actionResult→snapshot の順で2行、refresh は snapshot の
 //   1行のみ(parseLiveServeEvent が "kind" で判別)。
 
-import { t, type MessageKey } from "./i18n";
+import { currentLocale, t, type MessageKey } from "./i18n";
 import type { MonitorDeviceState, MonitorPlatform } from "./monitorModel";
 import { isRecord } from "./guards";
 
@@ -158,9 +158,55 @@ export interface LiveActionDsl {
   /** dsl の行が対象に書いたセレクタ(座標の行・対象を取らない行は null)。必須(値は null 可)。
    * 操作の列に添える(withDslSelector)。dsl の行から切り出さない */
   readonly dslSelector: string | null;
+  /** dsl の行のうちコメントを除いた DSL。必須(値は null 可 = dsl が null)。日本語のときの表示に使う(displayedDsl) */
+  readonly dslCode: string | null;
+  /** dsl の行末コメントの但し書きの種類(serve の LiveDSLNote・順序どおり)。必須(値は null 可 = dsl が null) */
+  readonly dslNotes: readonly LiveDslNote[] | null;
   /** serve が組んだ FlowStep(JSON オブジェクト)。必須(値は null 可)。**TS では解釈・変換しない**
    * (変換は Swift。操作記録のファイル liveOperationLogFile.ts へそのまま渡す) */
   readonly step: Record<string, unknown> | null;
+}
+
+/** 行末コメントの但し書き1つ(ワイヤ形は Sources/fleetest/LiveOperationDSL.swift の LiveDSLNote)。kind は知らない値も
+ * 受け取る(訳せない kind が1つでもあれば displayedDsl は serve の英語の行のまま出す) */
+export interface LiveDslNote {
+  readonly kind: string;
+  readonly x?: number;
+  readonly y?: number;
+}
+
+function isDslNote(value: unknown): value is LiveDslNote {
+  return isRecord(value) && typeof value.kind === "string"
+    && (value.x === undefined || typeof value.x === "number")
+    && (value.y === undefined || typeof value.y === "number");
+}
+
+/** 但し書き1つの訳(訳せなければ undefined)。英語の文は serve が持つ(DraftNotes。CLI の文言は英語だけ = DR-9) */
+function dslNoteText(note: LiveDslNote): string | undefined {
+  switch (note.kind) {
+    case "coordinates": return t("live.dslNote.coordinates");
+    case "pressedPoint":
+      return note.x === undefined || note.y === undefined
+        ? undefined : t("live.dslNote.pressedPoint", { x: String(note.x), y: String(note.y) });
+    case "indexedSelector": return t("live.dslNote.indexedSelector");
+    case "relativeSelector": return t("live.dslNote.relativeSelector");
+    case "typedValue": return t("live.dslNote.typedValue");
+    default: return undefined;
+  }
+}
+
+/** 操作記録の「DSL コマンド」の列に出す行。英語のときは serve の行(dsl)のまま。日本語のときは dslCode に訳した
+ * 但し書きを `  // ` で足す(つなぎは serve と同じ "; ")。訳せない但し書きがあれば serve の行のまま */
+export function displayedDsl(action: LiveActionDsl | undefined): string | undefined {
+  return displayedDslFor(action, currentLocale());
+}
+
+export function displayedDslFor(action: LiveActionDsl | undefined, locale: string): string | undefined {
+  if (!action?.dsl) { return undefined; }
+  if (locale !== "ja" || action.dslCode === null || action.dslNotes === null) { return action.dsl; }
+  const texts = action.dslNotes.map(dslNoteText);
+  if (texts.some((text) => text === undefined)) { return action.dsl; }
+  return texts.length === 0 ? action.dslCode : `${action.dslCode}  // ${texts.join("; ")}`;
 }
 
 /** 操作の列(「タップ: Apple マップ」)に、DSL の行が対象に書いたセレクタを `("…")` で添える。
@@ -249,24 +295,28 @@ export function parseLiveSnapshotResult(value: unknown): LiveSnapshot | LiveErro
 }
 
 export function parseLiveActionResult(value: unknown): LiveActionResult | undefined {
-  // dsl・dslSelector・step は必須(null 可。step は null かオブジェクト)。欠落・文字列でも null でもない値は不正な actionResult として捨てる
+  // dsl・dslSelector・dslCode・dslNotes・step は必須(null 可。step は null かオブジェクト)。欠落・文字列でも null でもない値は不正な actionResult として捨てる
   // (後方互換の読み替えは置かない。版を揃える運用 = 版と契約の同期)
   if (!isRecord(value) || !(value.dsl === null || typeof value.dsl === "string")
       || !(value.dslSelector === null || typeof value.dslSelector === "string")
+      || !(value.dslCode === null || typeof value.dslCode === "string")
+      || !(value.dslNotes === null || (Array.isArray(value.dslNotes) && value.dslNotes.every(isDslNote)))
       || !(value.step === null || (isRecord(value.step) && !Array.isArray(value.step)))) {
     return undefined;
   }
   const dsl = value.dsl;
   const dslSelector = value.dslSelector;
+  const dslCode = value.dslCode;
+  const dslNotes = value.dslNotes as readonly LiveDslNote[] | null;
   const step = value.step as Record<string, unknown> | null;
   // app は**在るときだけ載せる**(undefined の欄を作らない。serve は分からなければ null を送る)
   const app = typeof value.app === "string" ? { app: value.app } : {};
   if (isLiveOkResult(value)) {
-    return { ok: true, bridgeStarting: value.bridgeStarting, dsl, dslSelector, step, ...app };
+    return { ok: true, bridgeStarting: value.bridgeStarting, dsl, dslSelector, dslCode, dslNotes, step, ...app };
   }
   if (isLiveErrorResult(value) && typeof value.deliveryUnknown === "boolean") {
     return { ok: false, error: value.error, bridgeStarting: value.bridgeStarting,
-      deliveryUnknown: value.deliveryUnknown, dsl, dslSelector, step, ...app };
+      deliveryUnknown: value.deliveryUnknown, dsl, dslSelector, dslCode, dslNotes, step, ...app };
   }
   return undefined;
 }
@@ -287,7 +337,8 @@ export interface LiveGestureFinger {
 export type LiveServeCommand =
   | { readonly cmd: "tap"; readonly x: number; readonly y: number }
   // 入力先はデバイス側でフォーカスしている要素(serve は ref で撃たない)
-  | { readonly cmd: "type"; readonly text: string }
+  // masked: ApiLiveServeCommand.masked(true なら serve が DSL の行と step から値を消す。ON のときだけ付ける)
+  | { readonly cmd: "type"; readonly text: string; readonly masked?: true }
   | {
       readonly cmd: "drag";
       readonly fromX: number;
@@ -313,6 +364,8 @@ export type LiveServeCommand =
   | { readonly cmd: "pinch"; readonly scale: number; readonly duration: number }
   | { readonly cmd: "appSwitcher" }
   | { readonly cmd: "home" }
+  // direction は中身の向き(serve の ApiLiveServeCommand.direction。DSL の scrollUp / scrollDown)
+  | { readonly cmd: "scroll"; readonly direction: "up" | "down" }
   /** 前面のアプリを起こし直す(対象は serve が前面から決める。Sources/fleetest/ApiLiveRestartApp.swift) */
   | { readonly cmd: "restartApp" }
   /** 折りたたみ機の開閉(FTCore.FoldControl。折りたためない端末は serve が何も送らずに断る) */
@@ -379,6 +432,10 @@ const FOLD_ALLOWANCE_MS = 5_000;
  * 足さないと応答待ちの 20 秒で serve ごと張り直される */
 const RESTART_APP_ALLOWANCE_MS = 45_000;
 
+/** scroll の猶予(ms)。serve は StepExecutor の1ステップ(撮る・払う・整定を待つ)で撃つ。Swift の `BridgeClient.Timeout.session`
+ * (45 秒。ApiLiveServeCommand.watchdogAllowanceSeconds の scroll)と同値 —— 片方だけ変えない(liveAllowanceSync.test.mjs) */
+const SCROLL_ALLOWANCE_MS = 45_000;
+
 /** type の1文字あたりの猶予(ms)。Swift の `BridgeClient.typeSecondsPerCharacter` と同値 —— 片方だけ変えない。 */
 const TYPE_MS_PER_CHARACTER = 50;
 
@@ -404,6 +461,8 @@ export function serveCommandAllowanceMs(command: LiveServeCommand): number {
       return FOLD_ALLOWANCE_MS;
     case "restartApp":
       return RESTART_APP_ALLOWANCE_MS;
+    case "scroll":
+      return SCROLL_ALLOWANCE_MS;
     case "type":
       // 1文字ずつ打つ時間。Swift の BridgeClient.typeSecondsPerCharacter(0.05 秒)と同値 —— 片方だけ変えない。
       // Swift は書記素の数で数える。こちらは UTF-16 の長さ(書記素の数以上 = 短くはならない)
@@ -836,15 +895,17 @@ export type GridLiveAction =
   /** 入力は**デバイス側でフォーカスしている要素**へ送る(ref は付けない)。パネルで最後に
    * 触った要素の ref は、その操作が返すスナップショットで採番し直されるため、次の入力の時点では
    * もう同じ要素を指していない —— 送ると別の要素へ黙って打ち込む。 */
-  | { readonly type: "typeText"; readonly text: string }
+  // masked: 「入力をマスクする」が ON(serve の type へ masked: true を渡し、値を操作記録の行にも step にも載せない)
+  | { readonly type: "typeText"; readonly text: string; readonly masked: boolean }
   | { readonly type: "appSwitcher" }
   | { readonly type: "home" }
+  | { readonly type: "scroll"; readonly direction: "up" | "down" }
   | { readonly type: "restartApp" }
   /** 折りたたみ機の開閉。ボタンは折りたためる端末(MonitorDevice.foldable)にだけ出す */
   | { readonly type: "fold"; readonly state: "fold" | "unfold" };
 
 const GRID_LIVE_ACTION_TYPES: ReadonlySet<string> = new Set([
-  "home", "appSwitcher", "restartApp", "pinch", "fold", "tapPoint", "doubleTapPoint", "tracePoints",
+  "home", "appSwitcher", "restartApp", "scroll", "pinch", "fold", "tapPoint", "doubleTapPoint", "tracePoints",
   "dragPoints", "pressPoint", "typeText", "refreshSnapshot",
 ] satisfies GridLiveAction["type"][]);
 
@@ -882,6 +943,8 @@ export function isGridLiveAction(value: unknown): value is GridLiveAction {
       );
     case "pinch":
       return typeof value.zoomIn === "boolean";
+    case "scroll":
+      return value.direction === "up" || value.direction === "down";
     case "dragPoints":
       return (
         typeof value.fromX === "number" &&
@@ -910,7 +973,7 @@ export function isGridLiveAction(value: unknown): value is GridLiveAction {
     case "fold":
       return value.state === "fold" || value.state === "unfold";
     case "typeText":
-      return typeof value.text === "string";
+      return typeof value.text === "string" && typeof value.masked === "boolean";
     default:
       return false;
   }

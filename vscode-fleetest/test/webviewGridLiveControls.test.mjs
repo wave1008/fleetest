@@ -131,7 +131,7 @@ test("ツールバーは1台選択のときだけ拡大表示の右隣のカラ�
   const labels = [...document.querySelectorAll("#grid-live-controls button")].filter((b) => !b.hidden)
     .map((b) => b.getAttribute("aria-label") || b.textContent);
   // 「戻る」の下に操作パネルのタブ(要素と操作 / 実行ログ)、その下にデバイス操作のグループ
-  assert.deepEqual(labels, ["戻る", "要素と操作", "実行ログ", "ホーム", "タスク切替", "拡大", "縮小", "アプリを再起動"]);
+  assert.deepEqual(labels, ["戻る", "要素と操作", "実行ログ", "アプリを再起動", "ホーム", "タスク切替", "拡大", "縮小", "▼下へ", "▲上へ"]);
   const back = document.getElementById("grid-live-btn-back");
   assert.equal(back.textContent.trim(), "", "文字は出さない(矢印だけ)");
   assert.ok(back.querySelector("svg"), "矢印のアイコン");
@@ -416,17 +416,17 @@ test("操作のカラムは拡大表示の右隣・パネルの左隣に並び�
   assert.equal(moved, 0, "周期のたびに並びを組み直さない");
 });
 
-test("操作のカラムは 上=戻る / 中=デバイス操作のグループ / 下=失敗の文言 の3段で、グループは上下中央(上下の段が同じ 1fr)", async (t) => {
+test("操作のカラムは 上=戻る・タブ・アプリを再起動 / 中=デバイス操作のグループ / 下=スクロール・入力をマスクする の3段で、グループは上下中央(上下の段が同じ 1fr)", async (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 1);
   clickTile(document, 0);
   const controls = document.getElementById("grid-live-controls");
   assert.deepEqual([...controls.children].map((el) => el.className),
-    ["grid-live-top", "screenshot-actions grid-live-device-group", "grid-live-bottom"]);
+    ["grid-live-upper", "screenshot-actions grid-live-device-group", "grid-live-lower"]);
   const group = controls.querySelector(".grid-live-device-group");
   assert.equal(group.querySelector("#grid-live-btn-back"), null, "戻るはグループの外");
-  assert.ok(controls.querySelector(".grid-live-top #grid-live-btn-back"), "戻るは上の段");
+  assert.ok(controls.querySelector(".grid-live-upper > .grid-live-top #grid-live-btn-back"), "戻るは上の段");
   assert.deepEqual(
     [...group.children].map((el) => el.id || el.className),
     ["grid-live-btn-home", "grid-live-btn-app-switcher", "grid-live-btn-zoom-in", "grid-live-btn-zoom-out",
@@ -434,7 +434,16 @@ test("操作のカラムは 上=戻る / 中=デバイス操作のグループ /
     "ホーム〜修飾キーの案内(開閉ボタンを含む)を1つのグループに");
   assert.equal(controls.querySelector("#grid-live-error"), null, "失敗の文言は操作のカラムに置かない(長い文言でカラムが伸びる)");
   assert.ok(document.querySelector("#grid-live-type-row #grid-live-error"), "失敗の文言は入力欄の下");
-  assert.ok(controls.querySelector(".grid-live-bottom #grid-live-btn-restart-app"), "アプリを再起動は下の段(右下)");
+  const upper = controls.querySelector(".grid-live-upper");
+  assert.deepEqual([...upper.children].map((el) => el.className), ["grid-live-top", "grid-live-restart-slot"],
+    "アプリを再起動はタブ(実行ログ)の後・デバイス操作のグループ(ホーム)の前");
+  assert.ok(upper.querySelector(".grid-live-restart-slot > #grid-live-btn-restart-app"));
+  const lower = controls.querySelector(".grid-live-lower");
+  assert.deepEqual([...lower.children].map((el) => el.className), ["grid-live-scroll-row", "grid-live-bottom"],
+    "▼下へ・▲上へ はグループ(軌跡)のすぐ下・入力をマスクするの前(グループの中に入れない)");
+  assert.deepEqual([...lower.querySelector(".grid-live-scroll-row").children].map((el) => el.id),
+    ["grid-live-btn-scroll-down", "grid-live-btn-scroll-up"], "▼下へ | ▲上へ");
+  assert.ok(lower.querySelector(".grid-live-bottom #grid-live-mask-input"), "入力をマスクするは下の段");
 
   const fs = await import("node:fs");
   const css = fs.readFileSync(path.resolve("src/webview/monitor/style.css"), "utf8");
@@ -445,6 +454,22 @@ test("操作のカラムは 上=戻る / 中=デバイス操作のグループ /
   assert.equal(parts[0], parts[2], "上と下の段が同じ伸び方 = 中の段が上下中央");
   assert.match(parts[0], /1fr/);
   assert.equal(parts[1], "auto");
+  // アプリを再起動の幅 = ホームの幅: 両脇にグループの枠線 + 内側の余白と同じだけ空ける(同じ変数で書く)
+  const slot = css.match(/\.grid-live-restart-slot\s*\{([^}]*)\}/)[1];
+  assert.match(slot, /padding: 0 calc\(var\(--grid-live-group-border\) \+ var\(--grid-live-group-padding\)\);/);
+  // スクロールの幅もホームと揃える・下の段は横に縮めない
+  const scrollRule = css.match(/#grid-live-controls \.grid-live-scroll-row\s*\{([^}]*)\}/)[1];
+  assert.match(scrollRule, /flex-direction: row;/, "横に並べる");
+  assert.match(scrollRule, /margin-top: var\(--grid-live-scroll-gap, 0px\);/, "軌跡との間は測った値");
+  assert.match(scrollRule, /padding: 0 calc\(var\(--grid-live-group-border\) \+ var\(--grid-live-group-padding\)\);/, "幅はホームと揃える");
+  const bottomRule = css.match(/\.grid-live-bottom\s*\{([^}]*)\}/)[1];
+  assert.match(bottomRule, /align-self: stretch;/);
+  // 戻る・タブの塊は横に縮めない(縦の flex の中の align-self: start はタブをパネルの縁から離す)
+  const topRule = css.match(/\.grid-live-top\s*\{([^}]*)\}/)[1];
+  assert.match(topRule, /align-self: stretch;/);
+  const groupRule = css.match(/#grid-live-controls \.grid-live-device-group\s*\{([^}]*)\}/)[1];
+  assert.match(groupRule, /border: var\(--grid-live-group-border\) solid/);
+  assert.match(groupRule, /padding: var\(--grid-live-group-padding\);/);
 });
 
 test("軌跡は離した後も、デバイスがなぞり終えるまで線を残す(その操作の busy が立って解けたら消す)", (t) => {
@@ -843,4 +868,22 @@ test("アプリを再起動は、起こし直せないと観測が言う間だ�
   assert.equal(button.disabled, true);
   live({ type: "devices", devices: [], selectedId: "other" });
   assert.equal(button.disabled, false, "別のデバイスへつなぎ替わったら前の前面(押せない)を持ち越さない");
+});
+
+test("▲上へスクロール・▼下へスクロールは scroll を向き付きで送る", (t) => {
+  const { window, document, gridActions } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  clickTile(document, 0);
+  document.getElementById("grid-live-btn-scroll-up").click();
+  document.getElementById("grid-live-btn-scroll-down").click();
+  assert.deepEqual(gridActions().map((m) => m.action),
+    [{ type: "scroll", direction: "up" }, { type: "scroll", direction: "down" }]);
+});
+
+test("scrollGapMargin: 軌跡 → ▼下へ・▲上へ の間を「アプリを再起動」→「ホーム」の間と同じにする margin", async () => {
+  const { scrollGapMargin } = await import("../src/webview/monitor/scrollGap.js");
+  assert.equal(scrollGapMargin(100, 160, 400, 415), 45, "間 60 から、margin 0 での間 15 を引く");
+  assert.equal(scrollGapMargin(100, 110, 400, 415), 0, "負にはしない");
+  assert.equal(scrollGapMargin(Number.NaN, 160, 400, 415), 0);
 });

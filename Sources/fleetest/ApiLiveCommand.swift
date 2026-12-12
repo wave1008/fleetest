@@ -21,6 +21,9 @@
 //                                                        1本のタッチとして再生する(GestureRequest と
 //                                                        同じワイヤ形。検査は FTCore.TouchGesture.validate
 //                                                        の1箇所。MCP の ft_gesture と共有)
+//   {"cmd":"scroll","direction":"up"|"down"}            中身を1回送る。操作記録の行(scrollDown() / scrollUp())と同じ FlowStep を
+//                                                        再生と同じ StepExecutor で撃つ(容器の推定・整定・キーボードを避ける。
+//                                                        素の全画面の払いにしない = 再生と動く量が割れる)
 //   {"cmd":"appSwitcher"}                               アプリスイッチャー(タスク一覧)を開く
 //   {"cmd":"home"}                                       ホーム画面に戻る
 //   {"cmd":"restartApp"}                                 前面のアプリを起こし直す(対象は serve が前面から決める = ApiLiveRestartApp)
@@ -36,8 +39,8 @@
 //
 // イベント(serve → stdout、1行1JSON。診断は stderr のみ):
 //   refresh 以外のコマンドはまず
-//     {"kind":"actionResult","ok":true,"error":null,"app":"<bundle ID>"|null,"dsl":"<DSL の1行>"|null,"dslSelector":"<セレクタ>"|null,"step":<FlowStep の JSON>|null,"bridgeStarting":<Bool>}
-//     {"kind":"actionResult","ok":false,"error":"<説明>","app":"<bundle ID>"|null,"dsl":"<DSL の1行>"|null,"dslSelector":"<セレクタ>"|null,"step":<FlowStep の JSON>|null,"bridgeStarting":<Bool>}
+//     {"kind":"actionResult","ok":true,"error":null,"app":"<bundle ID>"|null,"dsl":"<DSL の1行>"|null,"dslSelector":"<セレクタ>"|null,"dslCode":"<DSL>"|null,"dslNotes":[…]|null,"step":<FlowStep の JSON>|null,"bridgeStarting":<Bool>}
+//     {"kind":"actionResult","ok":false,"error":"<説明>","app":"<bundle ID>"|null,"dsl":"<DSL の1行>"|null,"dslSelector":"<セレクタ>"|null,"dslCode":"<DSL>"|null,"dslNotes":[…]|null,"step":<FlowStep の JSON>|null,"bridgeStarting":<Bool>}
 //   のどちらかを出し、続けて(操作の成否を問わず)観測イベント
 //     {"kind":"snapshot","ok":true,"error":null,"platform":"ios"|"android",
 //      "screen":{"width":..,"height":..},"image":"<base64 JPEG>",
@@ -67,6 +70,9 @@
 //   組めない(refresh・型違いの行・本人確認で断った行)は null。
 //   dslSelector: **必須(値は null 可)**。dsl の行が対象に書いたセレクタ(`#MapsSearchTextField` 等)。拡張は操作の列に
 //   `("…")` で添える(dsl の行から切り出さない)。座標の行・対象を取らない行・dsl が null なら null。
+//   dslCode / dslNotes: **必須(dsl が null なら両方 null)**。dsl の行のコメントを除いた DSL と、行末コメントの但し書きの種類
+//   (`LiveDSLNote` のワイヤ形 `{"kind", "x"?, "y"?}`・順序どおり・無ければ [])。拡張は日本語のとき dslCode に訳したコメントを足して出す
+//   (CLI の文言は英語だけ = DR-9。訳は vscode-fleetest/src/i18n/strings/live.ts。知らない kind が1つでもあれば dsl のまま出す)。
 //   step: **必須(値は null 可)**。dsl の行の元の FlowStep(JSON オブジェクト)。拡張は操作記録の行ごとに
 //   .fleetest/live-oplog/ へ書き、MCP の ft_draft_scenario(source: "live")が読む。dsl が null なら null。
 //   type は既定で text を "" にして note へ TODO を入れる(パスワード欄は型で見分けられない = DR-314)。操作の後の木でその欄に
@@ -245,7 +251,7 @@ struct ApiLiveServe: AsyncParsableCommand {
                 ResidentProcessGuard.setStallNotice { limit in
                     emitLine(ApiLiveActionResultEvent(
                         ok: false, error: Self.stalledCommandMessage(limitSeconds: limit), app: nil, dsl: nil,
-                        dslSelector: nil, step: nil, bridgeStarting: false, deliveryUnknown: true))
+                        dslSelector: nil, dslCode: nil, dslNotes: nil, step: nil, bridgeStarting: false, deliveryUnknown: true))
                 }
             }
             // 自動起動が成功した直後は宛先を引き直す(実機 LAN: 起動前の loopback から告知アドレスへ。
@@ -336,7 +342,7 @@ struct ApiLiveServe: AsyncParsableCommand {
                     logStderr(refusal)
                     let starting = await bridgeStartingFlag(starter)
                     emitLine(ApiLiveActionResultEvent(ok: false, error: refusal, app: follower?.sessionTarget,
-                                                      dsl: nil, dslSelector: nil, step: nil, bridgeStarting: starting, deliveryUnknown: false))
+                                                      dsl: nil, dslSelector: nil, dslCode: nil, dslNotes: nil, step: nil, bridgeStarting: starting, deliveryUnknown: false))
                     await followFrontmost(follower, driver: driver)
                     await emitObservation(driver: driver, starter: starter, follower: follower, port: port,
                                           staleFrameTracker: staleFrameTracker, screenMemo: screenMemo,
@@ -765,7 +771,7 @@ struct ApiLiveServe: AsyncParsableCommand {
             // actionResult(ok:false) に続けて観測イベントを出す(通常経路と同形)
             let starting = await bridgeStartingFlag(starter)
             emitLine(ApiLiveActionResultEvent(ok: false, error: decodeError, app: follower?.sessionTarget,
-                                              dsl: nil, dslSelector: nil, step: nil, bridgeStarting: starting, deliveryUnknown: false))
+                                              dsl: nil, dslSelector: nil, dslCode: nil, dslNotes: nil, step: nil, bridgeStarting: starting, deliveryUnknown: false))
             await followFrontmost(follower, driver: driver)
             await emitObservation(driver: driver, starter: starter, follower: follower, port: port,
                                   staleFrameTracker: staleFrameTracker, screenMemo: screenMemo,
@@ -792,14 +798,14 @@ struct ApiLiveServe: AsyncParsableCommand {
                     rendered = ApiLiveRestartApp.rendered(bundleID: restarted)
                 }
                 if let humanLabel { deviceLease?.recordHumanOperation(label: humanLabel, ok: true, at: operatedAt) }
-                if command.cmd == "type", let text = command.text, let rendered {
+                if command.cmd == "type", command.masked != true, let text = command.text, let rendered {
                     // 値を残すかは操作の後の木で決める(LiveTypedValueEcho)→ actionResult は観測を撮った後に出す
-                    typedResult = LiveTypedResultPending(text: text, before: before, line: rendered.line,
-                                                         selector: rendered.selector, maskedStep: rendered.step,
+                    typedResult = LiveTypedResultPending(text: text, before: before, rendered: rendered,
                                                          app: follower?.sessionTarget)
                 } else {
                     emitLine(ApiLiveActionResultEvent(ok: true, error: nil, app: follower?.sessionTarget,
-                                                      dsl: rendered?.line, dslSelector: rendered?.selector, step: rendered?.step,
+                                                      dsl: rendered?.line, dslSelector: rendered?.selector, dslCode: rendered?.code,
+                                                      dslNotes: rendered?.notes, step: rendered?.step,
                                                       bridgeStarting: await bridgeStartingFlag(starter), deliveryUnknown: false))
                 }
             } catch {
@@ -809,7 +815,8 @@ struct ApiLiveServe: AsyncParsableCommand {
                 // **annotated の後で読む**: noteConnectionRefused() が idle→starting へ遷移させ得るため
                 let starting = await bridgeStartingFlag(starter)
                 emitLine(ApiLiveActionResultEvent(ok: false, error: message, app: follower?.sessionTarget,
-                                                  dsl: rendered?.line, dslSelector: rendered?.selector, step: rendered?.step,
+                                                  dsl: rendered?.line, dslSelector: rendered?.selector, dslCode: rendered?.code,
+                                                      dslNotes: rendered?.notes, step: rendered?.step,
                                                   bridgeStarting: starting, deliveryUnknown: (error as? DriverError)?.deliveryIsUnknown == true))
             }
         }
@@ -832,7 +839,8 @@ struct ApiLiveServe: AsyncParsableCommand {
             return try? await driver.snapshot()
         }
         emitLine(ApiLiveActionResultEvent(ok: true, error: nil, app: pending.app,
-                                          dsl: pending.line, dslSelector: pending.selector, step: step,
+                                          dsl: pending.rendered.line, dslSelector: pending.rendered.selector,
+                                          dslCode: pending.rendered.code, dslNotes: pending.rendered.notes, step: step,
                                           bridgeStarting: await bridgeStartingFlag(starter), deliveryUnknown: false))
     }
 
@@ -982,7 +990,8 @@ struct ApiLiveServe: AsyncParsableCommand {
 
     /// **撃つ前にセッションを前面へ追従させる**コマンド(画面を触る操作)。fold はセッションに依らない
     private static func followsFrontmost(_ cmd: String) -> Bool {
-        ["tap", "type", "drag", "doubleTap", "pinch", "press", "gesture", "appSwitcher", "home", "restartApp"].contains(cmd)
+        ["tap", "type", "drag", "doubleTap", "pinch", "press", "gesture", "scroll", "appSwitcher", "home", "restartApp"]
+            .contains(cmd)
     }
 
     /// x/y 座標が今の画面の外なら断る(判定は `TapTargetGeometry.isPointOnScreen` = MCP の
@@ -1006,6 +1015,33 @@ struct ApiLiveServe: AsyncParsableCommand {
                 "(\(FTSeconds.format(point.x)), \(FTSeconds.format(point.y))) is outside the screen"
                 + " (\(FTSeconds.format(screen.width))x\(FTSeconds.format(screen.height))) —"
                 + " refusing to send it. Take a fresh screenshot and click inside the visible screen.")
+        }
+    }
+
+    /// executor へ渡す UI フレームワーク(`AppUIFrameworkQuery` だけで決める)。MCP の `resolveExecutorHints` との差: serve は
+    /// インストールしたパッケージのパスを持たない(MCP も ft_install していなければ同じ)= 台帳・プロセス内の控え・iOS のシミュレータの
+    /// バンドル・ブリッジの自己申告で決まらなければ nil(executor は不明を安全側で扱う)
+    private func liveUIFramework(driver: AppDriver, follower: LiveSessionFollower?, isAndroid: Bool) async -> AppUIFramework? {
+        if isAndroid {
+            ResidentProcessGuard.noteCommandProgress()
+            guard let package = await driver.foregroundAppID().value else { return nil }
+            return AppUIFrameworkQuery.staticAnswer(for: .init(platform: "android", bundleID: package, appPath: nil,
+                                                              udid: nil, physical: false)).framework
+        }
+        ResidentProcessGuard.noteCommandProgress()
+        let status = try? await driver.status()
+        guard let bundleID = follower?.sessionTarget ?? status?.sessionBundleID else { return nil }
+        // 実機かは serve の起動時に決めた値(follower)を使う = スクロールのたびに devicectl を撃たない。無ければ simctl を撃たない側
+        let physical = follower?.physical ?? true
+        return await AppUIFrameworkQuery.resolve(
+            .init(platform: "ios", bundleID: bundleID, appPath: nil, udid: udid, physical: physical),
+            bridgeReport: { AppUIFrameworkQuery.bridgeReport(status, about: bundleID) }).framework
+    }
+
+    static func stepFailureReason(_ status: StepResult.Status) -> String {
+        switch status {
+        case .failed(let message), .skipped(let message), .inconclusive(let message): return message
+        case .passed, .passedViaFallback, .healed: return "could not confirm the result"
         }
     }
 
@@ -1088,6 +1124,25 @@ struct ApiLiveServe: AsyncParsableCommand {
                 throw ServeCommandError.invalidArguments(rejection.message)
             case .success(let validated):
                 try await driver.gesture(validated)
+            }
+        case "scroll":
+            // **操作記録に残す行(scrollDown() / scrollUp())と同じ FlowStep を、再生と同じ StepExecutor で撃つ**
+            // (`LiveOperationDSL.scrollStep`)。素の全画面の払いにすると、再生(容器の中・整定を待つ・キーボードを避ける)と
+            // 動く量・場所が割れ、下書きの次の tap が別の行に当たる。UI フレームワークは MCP の executor と同じ問い合わせで渡す
+            // (不明なら nil = executor が安全側を選ぶ)
+            guard let step = LiveOperationDSL.scrollStep(command.direction) else {
+                throw ServeCommandError.invalidArguments("scroll requires direction \"up\" or \"down\"")
+            }
+            let isAndroid = driverOptions.resolvedPlatform == "android"
+            let executor = StepExecutor(driver: driver, occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
+                                        isAndroid: isAndroid, tunables: RunTunables(),
+                                        uiFramework: await liveUIFramework(driver: driver, follower: follower, isAndroid: isAndroid))
+            executor.notesLandscapeWithoutRotate = false
+            let outcome = await executor.execute(step)
+            guard StepExecutor.isSuccess(outcome.status) else {
+                // 投げられた DriverError は抱えたまま返す(届いたか分からない失敗の印 = deliveryUnknown を落とさない)
+                if let cause = outcome.thrownDriverError { throw cause }
+                throw ServeCommandError.stepFailed(Self.stepFailureReason(outcome.status))
             }
         case "appSwitcher":
             try await driver.openAppSwitcher()
@@ -1364,11 +1419,11 @@ struct LiveTypedResultPending {
     let text: String
     /// 操作の前の観測の木(利用者が見ていたもの)。前後で同じ欄の値を比べる
     let before: SnapshotResponse?
-    let line: String
-    let selector: String?
-    /// 値を伏せた step(LiveOperationDSL.rendered)
-    let maskedStep: FlowStep
+    /// 行と値を伏せた step(LiveOperationDSL.rendered)
+    let rendered: LiveRenderedLine
     let app: String?
+
+    var maskedStep: FlowStep { rendered.step }
 }
 
 /// 直近の観測で得た画面の大きさ(`requireOnScreen` が毎クリック snapshot を撮らないための控え)。
@@ -1391,10 +1446,12 @@ actor LiveScreenMemo {
 /// 引数不足・未知の cmd 等、コマンドの中身が不正なときのエラー(JSON 自体は壊れていない場合)
 private enum ServeCommandError: Error, LocalizedError {
     case invalidArguments(String)
+    /// StepExecutor へ委ねた操作が DriverError を投げずに失敗した(scroll のキーボード表示中の経路)
+    case stepFailed(String)
 
     var errorDescription: String? {
         switch self {
-        case .invalidArguments(let message): return message
+        case .invalidArguments(let message), .stepFailed(let message): return message
         }
     }
 }
@@ -1458,6 +1515,11 @@ struct ApiLiveServeCommand {
     /// gesture コマンド専用(ワイヤ形は GestureRequest.fingers そのまま)。座標は既に device 座標
     /// (webview 側で pointFromClick を通した後)なので、ここでは比率写像を経由しない
     let fingers: [GestureFinger]?
+    /// type 専用: 利用者が「入力をマスクする」を ON にして打った(拡張のグリッドビュー)。true なら値を DSL の行にも step にも
+    /// 載せない(平文の判定 LiveTypedValueEcho を撃たない)。他の命令では読まない
+    let masked: Bool?
+    /// scroll 専用: 中身を送る向き("up" / "down" = DSL の scrollUp / scrollDown。指は逆へ動く)。値の検査は perform
+    let direction: String?
     /// 型違いの引数のうち1件目の説明(無ければ nil)。cmd 自体はこの型を作れている時点で読めている
     let decodeError: String?
 
@@ -1505,6 +1567,10 @@ struct ApiLiveServeCommand {
             return BridgeClient.typeAllowance(for: text ?? "")
         case "appSwitcher", "home", "refresh":
             return BridgeClient.Timeout.session
+        case "scroll":
+            // StepExecutor の1ステップ(撮る・払う・整定を待つ)。拡張の `serveCommandAllowanceMs` の scroll と同値 —— 片方だけ変えない
+            // (liveAllowanceSync.test.mjs)
+            return BridgeClient.Timeout.session
         case "restartApp":
             // 起こし直しの上限(XCUITest の /session = session。in-app は注入の後の待受待ち 30 秒 = InAppLauncher.waitUntilReady)。
             // 拡張の `serveCommandAllowanceMs` の restartApp と同値 —— 片方だけ変えない(liveAllowanceSync.test.mjs)
@@ -1534,6 +1600,8 @@ struct ApiLiveServeCommand {
         scale = Self.doubleField(raw, "scale", error: &error)
         maxGestureSeconds = Self.doubleField(raw, "maxGestureSeconds", error: &error)
         fingers = Self.fingersField(raw, "fingers", error: &error)
+        masked = Self.boolField(raw, "masked", error: &error)
+        direction = Self.stringField(raw, "direction", error: &error)
         // **秒数の相互検査は値域(doubleField)の隣**(MCPServer.call と同じ入口の粒度。
         // ArgumentBounds.gestureCapViolation は BridgeAPI の2関数を呼ぶだけ)
         if error == nil, let violation = ArgumentBounds.gestureCapViolation(raw) {
@@ -1550,7 +1618,7 @@ struct ApiLiveServeCommand {
     /// ref つきの pinch が全画面のピンチに化けて ok を返す(MCP の操作の道具が未知の引数を断るのと同じ規律)
     static let knownKeys: Set<String> = [
         "cmd", "x", "y", "text", "state", "fromX", "fromY", "toX", "toY", "press", "duration", "scale",
-        "maxGestureSeconds", "fingers",
+        "maxGestureSeconds", "fingers", "masked", "direction",
     ]
 
     static func unknownKeyError(_ key: String) -> String {
@@ -1626,6 +1694,15 @@ struct ApiLiveServeCommand {
         return number
     }
 
+    private static func boolField(_ raw: [String: Any], _ key: String, error: inout String?) -> Bool? {
+        guard let value = raw[key] else { return nil }
+        guard ArgumentBounds.isJSONBoolean(value), let flag = value as? Bool else {
+            if error == nil { error = "\(key) must be a boolean (got \(describeValue(value))) — pass true or false" }
+            return nil
+        }
+        return flag
+    }
+
     /// 型が合っていても `ArgumentBounds.mustNotBeEmpty` に載っている鍵は明示された空文字・空白のみを断る
     /// (**cmd を問わず一律**。decode 段は cmd を見ない)。NUL も断る
     private static func stringField(_ raw: [String: Any], _ key: String, error: inout String?) -> String? {
@@ -1675,6 +1752,11 @@ struct ApiLiveActionResultEvent: Encodable {
     let dsl: String?
     /// dsl の行が対象に書いたセレクタ(ファイル冒頭プロトコル参照)。必須(null 可)
     let dslSelector: String?
+    /// dsl の行のうちコメントを除いた DSL。必須(dsl が null なら null)。拡張は日本語のとき、これに dslNotes を訳した
+    /// コメントを足して出す(CLI の文言は英語だけ = DR-9。訳は拡張が持つ)
+    let dslCode: String?
+    /// dsl の行末コメントの但し書きの種類(LiveDSLNote のワイヤ形・順序どおり)。必須(dsl が null なら null・無ければ空配列)
+    let dslNotes: [LiveDSLNote]?
     /// dsl の行の元の FlowStep(操作記録の永続用。必須・null 可)。type は既定で text を空にして note に TODO(LiveOperationDSL)。
     /// 操作の後の木でその欄に平文で載ったと確かめた回だけ値を戻す(LiveTypedValueEcho)。type の actionResult は観測の木を撮った後に出る
     let step: FlowStep?
@@ -1683,7 +1765,9 @@ struct ApiLiveActionResultEvent: Encodable {
     /// 操作が届いたか分からない失敗か(ファイル冒頭プロトコル参照)
     let deliveryUnknown: Bool
 
-    private enum CodingKeys: String, CodingKey { case kind, ok, error, app, dsl, dslSelector, step, bridgeStarting, deliveryUnknown }
+    private enum CodingKeys: String, CodingKey {
+        case kind, ok, error, app, dsl, dslSelector, dslCode, dslNotes, step, bridgeStarting, deliveryUnknown
+    }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -1693,6 +1777,8 @@ struct ApiLiveActionResultEvent: Encodable {
         try container.encode(app, forKey: .app)
         try container.encode(dsl, forKey: .dsl)
         try container.encode(dslSelector, forKey: .dslSelector)
+        try container.encode(dslCode, forKey: .dslCode)
+        try container.encode(dslNotes, forKey: .dslNotes)
         try container.encode(step, forKey: .step)
         try container.encode(bridgeStarting, forKey: .bridgeStarting)
         try container.encode(deliveryUnknown, forKey: .deliveryUnknown)

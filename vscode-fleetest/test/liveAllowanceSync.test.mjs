@@ -20,6 +20,15 @@ test("restartApp の猶予は BridgeClient.Timeout.session と一致する", () 
   assert.equal(serveCommandAllowanceMs({ cmd: "restartApp" }), Number(match[1]) * 1000);
 });
 
+test("scroll の猶予は BridgeClient.Timeout.session と一致し、serve の見張りも同じ値を使う", () => {
+  const client = readFileSync(path.join(process.cwd(), "..", "Sources", "FTBridgeClient", "BridgeClient.swift"), "utf8");
+  const match = client.match(/public static let session: TimeInterval = (\d+)/);
+  assert.ok(match, "BridgeClient.swift から Timeout.session を抽出できませんでした");
+  assert.equal(serveCommandAllowanceMs({ cmd: "scroll", direction: "down" }), Number(match[1]) * 1000);
+  const serve = readFileSync(path.join(process.cwd(), "..", "Sources", "fleetest", "ApiLiveCommand.swift"), "utf8");
+  assert.match(serve, /case "scroll":\n(?:\s*\/\/[^\n]*\n)*\s*return BridgeClient\.Timeout\.session/, "serve の watchdogAllowanceSeconds の scroll");
+});
+
 test("fold の猶予は DefaultWait.seconds と一致する", () => {
   const match = swiftSource.match(/static let seconds: Double = (\d+)/);
   assert.ok(match, "DefaultWait.swift から seconds を抽出できませんでした");

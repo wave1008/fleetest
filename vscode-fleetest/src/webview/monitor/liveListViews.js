@@ -3,6 +3,7 @@
 
 import { t } from '../i18n.js';
 import { vscode, persistedState } from './vscodeApi.js';
+import { setClippedHoverTip } from './hoverTip.js';
 
 // liveModel.ts の frameToDisplayRect と同じ計算(webview は CSP により import 不可のため複製。
 // liveModel.ts 側を変更したらここも追随させること)。
@@ -73,7 +74,7 @@ export function clockText(now = new Date()) {
 
 /** 操作記録(host の operationLog を追記)を listEl に描く。
  * 行は「時刻 / 操作 / DSL コマンド」の3列(grid は CSS の .oplog-row / .oplog-head)。DSL 列は同じ操作の
- * Swift DSL の1行(serve が組んだ actionResult.dsl。行末コメントつき)で、**クリックでコピー**する(シナリオへ貼って使うもの)。
+ * Swift DSL の1行(serve が組んだ actionResult.dsl。行末コメントつき)。
  * 組めない操作・テスト実行由来の行には無い(空のまま = 列は揃える)。
  * **一覧は左右にもスクロールする**(DSL 列は省略しない = 行の幅は中身で決まり、.oplog-list が overflow:auto)。
  * 操作列の幅は見出し行(.oplog-head)の境目をドラッグして変える(--oplog-label-width)。
@@ -143,12 +144,12 @@ export function createOplogView(listEl, { persistKey, defaultLabelWidth }) {
     const text = document.createElement('span');
     text.className = 'oplog-label';
     text.textContent = (ok ? '' : '✗ ') + label;
+    // 列の幅で切れて省略記号になったときだけ全文を出す(切れていなければ出さない)
+    setClippedHoverTip(text, text.textContent);
     const command = document.createElement('span');
     command.className = 'oplog-dsl';
     if (dsl) {
       command.textContent = dsl;
-      command.title = dsl + '\n' + t('wvMonitor.live.oplogDslCopy');
-      command.addEventListener('click', () => { vscode.postMessage({ type: 'copyText', text: dsl }); });
     }
     if (error) {
       // 列は折り返さない(横スクロール)ので1行に畳み、長ければ切る。全文はツールチップ
@@ -158,8 +159,6 @@ export function createOplogView(listEl, { persistKey, defaultLabelWidth }) {
       reason.textContent = (dsl ? '  ' : '') + '// ✗ '
         + (flat.length > OPLOG_ERROR_MAX_CHARS ? flat.slice(0, OPLOG_ERROR_MAX_CHARS) + '…' : flat);
       reason.title = error;
-      // 理由はコピーしない(外側の DSL のクリックでコピーへ伝えない)
-      reason.addEventListener('click', (event) => event.stopPropagation());
       command.appendChild(reason);
     }
     row.append(timeEl, text, command);

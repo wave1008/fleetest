@@ -144,8 +144,7 @@ final class LiveTypedValueEchoTests: XCTestCase {
         let rendered = try XCTUnwrap(LiveOperationDSL.rendered(
             for: ApiLiveServeCommand(cmd: "type", raw: ["cmd": "type", "text": text]),
             platform: "ios", snapshot: nil, screen: screen))
-        return LiveTypedResultPending(text: text, before: before.map(tree), line: rendered.line,
-                                      selector: rendered.selector, maskedStep: rendered.step, app: nil)
+        return LiveTypedResultPending(text: text, before: before.map(tree), rendered: rendered, app: nil)
     }
 
     func testResolvedStepRevealsWithoutRereadWhenTheFirstTreeShowsTheText() async throws {
@@ -231,7 +230,7 @@ final class LiveTypedValueEchoTests: XCTestCase {
         let success = try XCTUnwrap(body.range(of: "await emitTypedResult(typedResult, after: snap"))
         let event = try XCTUnwrap(body.range(of: "emitLine(ApiLiveSnapshotEvent("))
         XCTAssertLessThan(success.lowerBound, event.lowerBound, "actionResult は観測イベントより前")
-        XCTAssertTrue(code.contains("if command.cmd == \"type\", let text = command.text, let rendered {"),
-                      "観測の後へ回すのは type だけ")
+        XCTAssertTrue(code.contains("if command.cmd == \"type\", command.masked != true, let text = command.text, let rendered {"),
+                      "観測の後へ回すのは type だけ。「入力をマスクする」の回は平文の判定を撃たずに伏せたまま出す")
     }
 }

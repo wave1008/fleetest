@@ -17,6 +17,10 @@ public enum DraftNotes {
 
     /// 但し書きを1行にまとめる(無ければ nil)
     public static func joined(_ notes: String?...) -> String? {
+        joined(notes)
+    }
+
+    public static func joined(_ notes: [String?]) -> String? {
         let present = notes.compactMap { $0 }.filter { !$0.isEmpty }
         return present.isEmpty ? nil : present.joined(separator: "; ")
     }

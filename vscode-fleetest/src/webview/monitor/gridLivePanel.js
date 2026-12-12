@@ -29,6 +29,12 @@ const boxesToggle = document.getElementById('grid-live-show-boxes');
 const elementsList = document.getElementById('grid-live-elements-list');
 const elementsEmpty = document.getElementById('grid-live-elements-empty');
 const typeInput = document.getElementById('grid-live-type-text');
+// 「入力をマスクする」(操作のカラムの右下)。ON の間は入力欄を伏せ字にし(.masked = CSS の text-security。password 型は
+// IME の変換が止まる)、送る typeText に masked を付ける
+const maskInputBox = document.getElementById('grid-live-mask-input');
+maskInputBox.addEventListener('change', () => {
+  typeInput.classList.toggle('masked', maskInputBox.checked);
+});
 // 入力欄の行は1台表示の間、拡大表示の絵のすぐ下(.lane-preview-frame の直後)に居る(syncGridLivePanel)。
 // 拡大表示のダブルクリック(選択の切り替え。laneLog.js)と右クリック(デバイスのメニュー)へ伝えない ——
 // 単語を選ぶダブルクリックで選択が変わり、貼り付けの右クリックでデバイスのメニューが開いてしまう
@@ -819,7 +825,7 @@ typeInput.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) { return; }
   if (busy && !busyObserving) { return; }
   event.preventDefault();
-  if (postAction({ type: 'typeText', text: typeInput.value })) {
+  if (postAction({ type: 'typeText', text: typeInput.value, masked: maskInputBox.checked })) {
     typeInput.value = '';
   }
 });

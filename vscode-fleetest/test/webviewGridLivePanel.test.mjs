@@ -240,8 +240,43 @@ test("入力欄は Enter で typeText を送って空にし、IME 変換中・�
 
   const event = enter(window, input);
   assert.equal(event.defaultPrevented, true);
-  assert.deepEqual(gridActions().map((m) => m.action), [{ type: "typeText", text: "hello" }]);
+  assert.deepEqual(gridActions().map((m) => m.action), [{ type: "typeText", text: "hello", masked: false }]);
   assert.equal(input.value, "", "送ったら空にする");
+});
+
+test("「入力をマスクする」の伏せ字は CSS の text-security で、入力欄の型は text のまま(password は IME の変換が止まる)", async () => {
+  const fs = await import("node:fs");
+  const css = fs.readFileSync(path.resolve("src/webview/monitor/style.css"), "utf8");
+  assert.match(css, /#grid-live-type-text \{ flex: 1 1 auto; min-width: 0; \}/, "幅は id で当てる");
+  assert.match(css, /#grid-live-type-text\.masked \{ -webkit-text-security: disc; \}/);
+  const js = fs.readFileSync(path.resolve("src/webview/monitor/gridLivePanel.js"), "utf8");
+  assert.ok(!/typeInput\.type\s*=/.test(js), "入力欄の型を替えない");
+});
+
+test("「入力をマスクする」は既定 OFF。ON の間は入力欄を伏せ字にし、送る入力に masked: true を付ける", (t) => {
+  const { window, document, gridActions } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  clickTile(document, 0);
+  const input = document.getElementById("grid-live-type-text");
+  const box = document.getElementById("grid-live-mask-input");
+  assert.equal(box.checked, false);
+  assert.equal(input.type, "text");
+  assert.equal(input.classList.contains("masked"), false);
+  const restart = document.getElementById("grid-live-btn-restart-app");
+  assert.ok(restart.compareDocumentPosition(box) & window.Node.DOCUMENT_POSITION_FOLLOWING, "「アプリを再起動」の下");
+
+  box.checked = true;
+  box.dispatchEvent(new window.Event("change"));
+  assert.equal(input.type, "text", "型は替えない(IME)");
+  assert.equal(input.classList.contains("masked"), true);
+  input.value = "secret";
+  enter(window, input);
+  assert.deepEqual(gridActions().map((m) => m.action), [{ type: "typeText", text: "secret", masked: true }]);
+
+  box.checked = false;
+  box.dispatchEvent(new window.Event("change"));
+  assert.equal(input.classList.contains("masked"), false);
 });
 
 test("focusTypeInput は live が1台表示のデバイスにつながっているときだけ入力欄へ移す", (t) => {
@@ -284,6 +319,32 @@ test("操作記録は deviceId が1台表示のデバイスの行だけ出し、
   clickTile(document, 1);
   clickTile(document, 0);
   assert.deepEqual(labels(), ["ホーム", "✗ 失敗"], "クリアは表示中のデバイスのぶんだけ");
+});
+
+test("操作記録の操作列は、文字が切れているときだけホバーで全文のツールチップを出す", async (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 1);
+  clickTile(document, 0);
+  live(window, { type: "operationLog", label: "タップ: #CapsuleNavigationBar?isSelected=true", ok: true, deviceId: "d0" });
+  live(window, { type: "operationLog", label: "ホーム", ok: true, deviceId: "d0" });
+  const [clipped, fits] = [...document.querySelectorAll("#grid-live-oplog-list .oplog-row .oplog-label")];
+  assert.equal(clipped.getAttribute("data-hover-tip"), "タップ: #CapsuleNavigationBar?isSelected=true");
+  // jsdom はレイアウトを持たないので、溢れ(scrollWidth > clientWidth)を要素ごとに与える
+  Object.defineProperty(clipped, "scrollWidth", { value: 400 });
+  Object.defineProperty(clipped, "clientWidth", { value: 220 });
+  Object.defineProperty(fits, "scrollWidth", { value: 40 });
+  Object.defineProperty(fits, "clientWidth", { value: 220 });
+  const tip = () => document.querySelector(".hover-tip");
+  const hover = async (el) => {
+    el.dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 260));
+  };
+  await hover(fits);
+  assert.ok(!tip() || tip().style.display !== "block", "切れていなければ出さない");
+  await hover(clipped);
+  assert.equal(tip()?.style.display, "block");
+  assert.equal(tip().textContent, "タップ: #CapsuleNavigationBar?isSelected=true");
 });
 
 test("「AIでシナリオ化」は表示中のデバイスに記録があるときだけ host へ id を送る", (t) => {
@@ -342,10 +403,9 @@ test("失敗した操作の理由は、その行の DSL 列に行末コメント
   assert.equal(cells[1].textContent, "// ✗ " + "x".repeat(200) + "…", "DSL の行が無ければコメントだけ・長ければ切る");
   assert.equal(document.getElementById("grid-live-error").textContent, "", "理由そのものは入力欄の下に出さない(知らせの1行はホストの actionError が出す)");
   cells[0].querySelector(".oplog-error").click();
-  assert.deepEqual(posts.filter((p) => p.type === "copyText"), [], "理由のクリックではコピーしない");
   cells[0].click();
-  assert.deepEqual(posts.filter((p) => p.type === "copyText").map((p) => p.text), ['restartApp("com.example.app")'],
-    "DSL のクリックは DSL の行だけ");
+  assert.deepEqual(posts.filter((p) => p.type === "copyText"), [], "DSL の列はクリックでコピーしない(まとめてのコピーは見出しの「コピー」)");
+  assert.equal(cells[0].title, "", "クリックでコピーの案内を出さない");
   posts.length = 0;
   // デバイスを替えて戻っても(控えからの描き直し)理由は残る
   clickTile(document, 0);

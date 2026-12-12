@@ -100,7 +100,8 @@ final class LiveSessionFollower {
     /// 実機か(ApiLiveCommand が SimulatorCatalog.isPhysical で1回だけ解く)。列挙の口が違う ——
     /// 実機に simctl を撃つと失敗して候補が空 = 前面のアプリを見ていても springboard を向いたままになり、
     /// **アプリの要素が1つも取れない**(実地: M1Ultra の iPhone wave で YouTube を表示中)
-    private let physical: Bool
+    /// 実機か(serve の起動時に1回だけ決めた値。コマンドごとに devicectl を撃たないよう、他の照会もこれを使う)
+    let physical: Bool
     /// 実機のインストール済みアプリ(bundle ID と url)。滅多に変わらないので最初の探索で1回だけ採る
     private var physicalApps: [IOSPhysicalAppCatalog.App]?
     private let log: (String) -> Void

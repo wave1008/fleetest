@@ -34,6 +34,18 @@ final class LiveOperationDSLTests: XCTestCase {
             snapshot: tree ?? namedTree, screen: screen)
     }
 
+    // MARK: scroll
+
+    /// ▲▼ のスクロールは DSL の scrollUp / scrollDown(中身の向き。指は逆へ動く)。向きの無い・他の値は行を組まない
+    func testScrollIsScrollUpOrScrollDown() {
+        XCTAssertEqual(dsl(["cmd": "scroll", "direction": "down"]), "scrollDown()")
+        XCTAssertEqual(dsl(["cmd": "scroll", "direction": "up"]), "scrollUp()")
+        XCTAssertNil(dsl(["cmd": "scroll", "direction": "left"]))
+        XCTAssertNil(dsl(["cmd": "scroll"]))
+        XCTAssertEqual(LiveOperationDSL.scrollFinger("down"), .up, "下へ読み進める = 指は上へ")
+        XCTAssertEqual(LiveOperationDSL.scrollFinger("up"), .down)
+    }
+
     // MARK: tap / press / doubleTap / type
 
     func testTapByCoordinateRoundsToOneDecimalAndCarriesTheNote() {
@@ -173,7 +185,7 @@ final class LiveOperationDSLTests: XCTestCase {
 
     /// 変換を書き忘れたコマンド種別を落とす。`perform` の `case "…":` の全数(+ handle が先に捌く refresh)が
     /// 「行を持つ表」か「行を持たないと決めた表」のどちらかに載っていること。コマンドを足したらどちらかへ入れる
-    /// (行を持たせるなら `LiveOperationDSL.step(for:)` に写像を足し、`minimalRaw` に最小の入力を足す)
+    /// (行を持たせるなら `LiveOperationDSL.built(for:)` に写像を足し、`minimalRaw` に最小の入力を足す)
     private static let commandsWithoutALine: Set<String> = [
         "refresh",                                           // 観測だけ
         "restartApp",                                        // 対象は撃つ直前の前面で決まる = 撃った後に組む(ApiLiveRestartApp.rendered)
@@ -190,6 +202,7 @@ final class LiveOperationDSLTests: XCTestCase {
         "home": [:],
         "appSwitcher": [:],
         "fold": ["state": "fold"],
+        "scroll": ["direction": "down"],
     ] }
 
     private func performCases() throws -> Set<String> {
@@ -206,6 +219,32 @@ final class LiveOperationDSLTests: XCTestCase {
         return Set(regex.matches(in: body, range: range).compactMap { match in
             Range(match.range(at: 1), in: body).map { String(body[$0]) }
         })
+    }
+
+    /// serve の scroll は操作記録の行と同じ FlowStep(`LiveOperationDSL.scrollStep`)を、再生と同じ StepExecutor で撃つ。
+    /// 素の全画面の払いは再生(容器の中・整定・キーボードを避ける)と動く量が割れる
+    func testServeScrollRunsTheRecordedStepThroughTheExecutor() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/fleetest/ApiLiveCommand.swift")
+        let code = try String(contentsOf: url, encoding: .utf8)
+        let start = try XCTUnwrap(code.range(of: "        case \"scroll\":"))
+        let end = try XCTUnwrap(code.range(of: "        case \"appSwitcher\":", range: start.upperBound..<code.endIndex))
+        let body = code[start.upperBound..<end.lowerBound].split(separator: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        XCTAssertTrue(body.contains("guard let step = LiveOperationDSL.scrollStep(command.direction) else {"))
+        XCTAssertTrue(body.contains("let outcome = await executor.execute(step)"))
+        XCTAssertTrue(body.contains("if let cause = outcome.thrownDriverError { throw cause }"),
+                      "投げられた DriverError を抱えて返す(届いたか分からない印を落とさない)")
+        XCTAssertFalse(body.contains("driver.swipe("), "素の払いを撃たない")
+        // 行の側も同じ1つから作る
+        for direction in ["up", "down"] {
+            let command = ApiLiveServeCommand(cmd: "scroll", raw: ["cmd": "scroll", "direction": direction])
+            let rendered = try XCTUnwrap(LiveOperationDSL.rendered(for: command, platform: "ios", snapshot: nil, screen: nil))
+            let step = try XCTUnwrap(LiveOperationDSL.scrollStep(direction))
+            XCTAssertEqual(rendered.step.action, step.action)
+            XCTAssertEqual(rendered.step.direction, step.direction)
+        }
     }
 
     func testEveryServeCommandKindEitherHasALineOrIsListedAsHavingNone() throws {

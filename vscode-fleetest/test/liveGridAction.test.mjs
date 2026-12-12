@@ -25,7 +25,14 @@ test("isGridLiveAction: ツールバー・画面の操作・入力・更新の11
     type: "dragPoints", fromX: 0, fromY: 0, toX: 1, toY: 1, displayWidth: 3, displayHeight: 4, pressMs: 0, dragMs: 1,
   }), true);
   assert.equal(isGridLiveAction({ type: "pressPoint", clickX: 1, clickY: 2, displayWidth: 3, displayHeight: 4, holdMs: 600 }), true);
-  assert.equal(isGridLiveAction({ type: "typeText", text: "abc" }), true);
+  assert.equal(isGridLiveAction({ type: "scroll", direction: "up" }), true);
+  assert.equal(isGridLiveAction({ type: "scroll", direction: "down" }), true);
+  assert.equal(isGridLiveAction({ type: "scroll", direction: "left" }), false);
+  assert.equal(isGridLiveAction({ type: "scroll" }), false);
+  assert.equal(isGridLiveAction({ type: "typeText", text: "abc", masked: false }), true);
+  assert.equal(isGridLiveAction({ type: "typeText", text: "abc", masked: true }), true);
+  assert.equal(isGridLiveAction({ type: "typeText", text: "abc" }), false, "masked は必須(webview は常に付ける)");
+  assert.equal(isGridLiveAction({ type: "typeText", text: "abc", masked: "true" }), false);
   assert.equal(isGridLiveAction({ type: "refreshSnapshot" }), true);
   // 中身の検査(欠けた欄は通さない)
   assert.equal(isGridLiveAction({ type: "pressPoint", clickX: 1, clickY: 2, displayWidth: 3, displayHeight: 4 }), false);
@@ -98,7 +105,7 @@ test("runAction: 操作記録に撃ったデバイスの id を付ける", () =>
   const start = source.indexOf("private async runAction(");
   const run = source.slice(start, source.indexOf("private async runTapAtPoint(", start));
   assert.match(run, /const loggedDeviceId = this\.selectedDeviceId;/);
-  assert.equal((run.match(/this\.postOperationLog\(label, (true|false), action\??\.dsl \?\? undefined, loggedDeviceId(?:, reason)?\)/g) ?? []).length, 2,
+  assert.equal((run.match(/this\.postOperationLog\(label, (true|false), displayedDsl\(action\), loggedDeviceId(?:, reason)?\)/g) ?? []).length, 2,
     "成功と失敗の両方の行にデバイスを付ける");
   assert.ok(!source.includes("injectTestStep"), "デバイスの分からない行は流さない");
   assert.match(source, /\.\.\.\(deviceId !== undefined \? \{ deviceId \} : \{\}\)/);
@@ -139,13 +146,12 @@ test("handleServeEvent: 軌跡(gesture)の操作の応答が届いた時点で g
   assert.match(source, /expectsAction: command\.cmd !== "refresh",\s*cmd: command\.cmd,/, "送ったコマンドの cmd を控える");
 });
 
-test("runAction: 操作記録の dsl は serve が返した actionResult.dsl を流す(拡張側で変換しない)", () => {
+test("runAction: 操作記録の dsl は serve が返した actionResult の行を流す(拡張側で変換しない。日本語は但し書きの訳だけ = displayedDsl)", () => {
   const source = fs.readFileSync(path.join(root, "src/monitorLiveController.ts"), "utf8");
   const start = source.indexOf("private async runAction(");
   const run = source.slice(start, source.indexOf("private async runTapAtPoint(", start));
   assert.ok(!source.includes("mcpCommandForServeCommand"), "MCP コマンドへの変換は持たない");
-  assert.match(run, /action\.dsl \?\? undefined/, "失敗した操作の行にも serve の dsl を流す");
-  assert.match(run, /action\?\.dsl \?\? undefined/, "成功した操作の行に serve の dsl を流す");
+  assert.equal((run.match(/displayedDsl\(action\)/g) ?? []).length, 2, "成功・失敗の両方の行に serve の行(訳した但し書き)を流す");
   assert.match(source, /\.\.\.\(dsl !== undefined \? \{ dsl \} : \{\}\)/, "operationLog メッセージの欄名は dsl");
   assert.ok(!/\bmcp\b[^-]/.test(run), "runAction に mcp の欄が残っていない");
   // 操作の列に serve が返したセレクタを添える(成功・失敗の両方。拡張は dsl の行から切り出さない)
@@ -164,4 +170,19 @@ test("入力(typeText)の行は、打った文字を含まない fileLabel で�
   const typeCase = source.slice(start, source.indexOf("case \"", start + 1));
   assert.match(typeCase, /fileLabel: t\("live\.opLabel\.typeWithoutText"\)/);
   assert.ok(!/fileLabel:[^,}]*message\.text/.test(typeCase), "fileLabel に打った文字を入れない");
+});
+
+test("「入力をマスクする」の入力は serve へ masked: true を渡し、画面の操作記録の説明にも打った文字を出さない", () => {
+  const source = fs.readFileSync(path.join(root, "src/monitorLiveController.ts"), "utf8");
+  const start = source.indexOf('case "typeText":');
+  const typeCase = source.slice(start, source.indexOf("case \"", start + 1));
+  assert.match(typeCase, /message\.masked \? \{ cmd: "type", text: message\.text, masked: true as const \}/);
+  assert.match(typeCase, /logLabel: message\.masked\s*\? t\("live\.opLabel\.typeWithoutText"\)/);
+  assert.match(typeCase, /concealReason: message\.masked/, "失敗の理由も伏せる");
+  // 失敗の理由(読み返しの文言は打った文字を含みうる)は、画面の知らせ・操作記録の行(= コピー)の両方で固定の文言に差し替える
+  const run = source.slice(source.indexOf("private async runAction("), source.indexOf("private async runTapAtPoint("));
+  assert.match(run, /const shownError = options\?\.concealReason\s*\? t\(action\.deliveryUnknown \? "live\.maskedInputFailedDeliveryUnknown" : "live\.oplogFileReasonOmitted"\)\s*: action\.error;/);
+  assert.match(run, /this\.postActionError\(shownError\)/, "知らせ(届いたか分からない失敗)も差し替えた文言");
+  assert.match(run, /const reason = neutralNotice \? undefined : shownError;/, "操作記録の行も差し替えた文言");
+  assert.ok(!/postActionError\(action\.error\)|reason = [^;]*action\.error/.test(run), "action.error を直接出す経路を残さない");
 });

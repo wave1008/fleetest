@@ -33,6 +33,12 @@ final class LiveHumanOperationTests: XCTestCase {
         XCTAssertEqual(label(["cmd": "type", "text": "x"]), "type (1 character)")
     }
 
+    /// 「入力をマスクする」の入力は文字数も残さない
+    func testMaskedTypeKeepsNotEvenTheCount() throws {
+        XCTAssertEqual(label(["cmd": "type", "text": "s3cret-OTP", "masked": true]), "type (masked)")
+        XCTAssertEqual(label(["cmd": "type", "text": "s3cret-OTP", "masked": false]), "type (10 characters)")
+    }
+
     func testObservationCommandsAndUnknownOnesAreNotRecorded() {
         XCTAssertNil(label(["cmd": "refresh"]))
         XCTAssertNil(label(["cmd": "no-such-command"]))

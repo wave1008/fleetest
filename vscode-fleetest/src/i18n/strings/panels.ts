@@ -464,6 +464,16 @@ export const panelsStrings = {
   // 契約: Sources/fleetest/ApiLiveCommand.swift 冒頭の bridgeStarting フィールド
   "panels.live.homeButton": { ja: "ホーム", en: "Home" },
   "panels.live.homeButtonTitle": { ja: "ホーム画面に戻ります", en: "Return to the home screen" },
+  "panels.live.scrollUpButton": { ja: "▲上へ", en: "▲Up" },
+  "panels.live.scrollUpTitle": {
+    ja: "上の内容を出すようにスクロールします(シナリオの scrollUp() と同じ動き)",
+    en: "Scroll to bring up the content above (moves the same way as scrollUp() in a scenario)",
+  },
+  "panels.live.scrollDownButton": { ja: "▼下へ", en: "▼Down" },
+  "panels.live.scrollDownTitle": {
+    ja: "下の内容を出すようにスクロールします(シナリオの scrollDown() と同じ動き)",
+    en: "Scroll to bring up the content below (moves the same way as scrollDown() in a scenario)",
+  },
   "panels.live.zoomInButton": { ja: "拡大", en: "Zoom in" },
   "panels.live.zoomInTitle": {
     ja: "画面全体をピンチで拡大します(マップ・画像ビューア用)",
@@ -497,6 +507,11 @@ export const panelsStrings = {
   },
   "panels.live.appSwitcherButton": { ja: "タスク切替", en: "App Switcher" },
   "panels.live.restartAppButton": { ja: "アプリを再起動", en: "Restart App" },
+  "panels.live.maskInputLabel": { ja: "入力をマスクする", en: "Mask input" },
+  "panels.live.maskInputTitle": {
+    ja: "入力するテキストの欄の文字を伏せ字で表示し、操作記録にも入力した文字を残しません(下書きではその入力の行が TODO になります)",
+    en: "Show the text you type as dots, and keep it out of the operation log (in a draft, that input becomes a TODO)",
+  },
   "panels.live.restartAppTitle": {
     ja: "前面のアプリを終了して起動し直します",
     en: "Quit the app in front and launch it again",

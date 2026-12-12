@@ -108,10 +108,37 @@ export const liveStrings = {
   "live.opLabel.pinchIn": { ja: "ピンチで縮小", en: "Pinch to zoom out" },
   "live.opLabel.type": { ja: "入力: {text}", en: "Input: {text}" },
   "live.opLabel.typeWithoutText": { ja: "入力", en: "Input" },
+  // 操作記録の DSL の行末コメント(serve の LiveDSLNote の kind ごと。英語は serve の DraftNotes と同じ文)
+  "live.dslNote.coordinates": {
+    ja: "座標 — 残す前にセレクタへ置き換える。レイアウトが変わると別の物に当たる",
+    en: "coordinates — replace with a selector before keeping this; a layout change makes it hit something else",
+  },
+  "live.dslNote.pressedPoint": {
+    ja: "({x}, {y}) を押した。セレクタの形では要素の中心を押す",
+    en: "pressed at ({x}, {y}); the selector form presses the centre of the element",
+  },
+  "live.dslNote.indexedSelector": {
+    ja: "番号で指すセレクタ — 同じ型の兄弟の数が変わると別の要素を指す",
+    en: "index-based selector — breaks if the number of same-type siblings changes",
+  },
+  "live.dslNote.relativeSelector": {
+    ja: "相対セレクタ — 周りのレイアウトが変わると別の要素を指す",
+    en: "relative selector — breaks if the layout around it changes",
+  },
+  "live.dslNote.typedValue": {
+    ja: "TODO: 入力した値は記録していない(パスワードかもしれない)— 値を埋める",
+    en: "TODO: the typed value is not recorded (it may be a password) — fill it in",
+  },
   "live.oplogFileReasonOmitted": { ja: "入力に失敗しました(理由は入力した文字を含みうるので記録しません)", en: "Input failed (the reason is not recorded because it may contain the typed text)" },
+  "live.maskedInputFailedDeliveryUnknown": {
+    ja: "入力に失敗しました。入力が届いた可能性があります。もう一度入力する前に画面を確認してください(理由は入力した文字を含みうるので表示しません)",
+    en: "Input failed. The input may already have arrived — check the screen before typing again (the reason is not shown because it may contain the typed text)",
+  },
   "live.opLabel.swipe": { ja: "スワイプ: {direction}", en: "Swipe: {direction}" },
   "live.opLabel.trace": { ja: "なぞる", en: "Trace" },
   "live.opLabel.home": { ja: "ホーム", en: "Home" },
+  "live.opLabel.scrollUp": { ja: "上へスクロール", en: "Scroll up" },
+  "live.opLabel.scrollDown": { ja: "下へスクロール", en: "Scroll down" },
   "live.opLabel.fold": { ja: "折りたたむ", en: "Fold" },
   "live.opLabel.unfold": { ja: "開く", en: "Unfold" },
   "live.opLabel.appSwitcher": { ja: "タスク切替", en: "App Switcher" },

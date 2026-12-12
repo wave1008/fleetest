@@ -471,7 +471,9 @@ function renderDevicesPanel(): string {
            それ以外はこの置き場(非表示)へ戻す。 -->
       <div id="grid-live-parking" hidden>
         <div id="grid-live-controls" class="grid-live-controls">
-          <!-- 縦のカラム = 3段(上: 戻る / 中: デバイス操作のグループ = 上下中央 / 下: アプリを再起動)。style.css の .grid-live-controls -->
+          <!-- 縦のカラム = 3段(上: 戻る・タブ・アプリを再起動 / 中: デバイス操作のグループ = 上下中央 / 下: ▼下へ・▲上へ・入力をマスクする)。
+               style.css の .grid-live-controls -->
+          <div class="grid-live-upper">
           <div class="grid-live-top">
             <!-- 1台だけの選択を抜ける(deviceTiles.js の exitSingleSelection)。busy でも止めない(デバイスを触らない)。
                  見た目は青い地の角丸の正方形に矢印だけ(ユーザー決定)。名前は aria-label、説明は title -->
@@ -486,6 +488,12 @@ function renderDevicesPanel(): string {
               <button id="grid-live-btn-show-runlog" class="grid-live-side-tab" type="button" role="tab" aria-selected="false" aria-controls="grid-live-tabpanel-runlog">${t("panels.common.runLog")}</button>
             </div>
           </div>
+          <!-- 前面のアプリを起こし直す(serve の restartApp。対象は serve が前面から決める = ApiLiveRestartApp)。
+               タブ(実行ログ)とデバイス操作のグループ(ホーム)の間の空きの上下中央 -->
+          <div class="grid-live-restart-slot">
+            <button id="grid-live-btn-restart-app" class="secondary grid-live-restart-app" type="button" title="${t("panels.live.restartAppTitle")}">${t("panels.live.restartAppButton")}</button>
+          </div>
+          </div>
           <div class="screenshot-actions grid-live-device-group">
             <button id="grid-live-btn-home" class="secondary" type="button" title="${t("panels.live.homeButtonTitle")}">${t("panels.live.homeButton")}</button>
             <button id="grid-live-btn-app-switcher" class="secondary" type="button" title="${t("panels.live.appSwitcherTitle")}">${t("panels.live.appSwitcherButton")}</button>
@@ -499,9 +507,17 @@ function renderDevicesPanel(): string {
             <span id="grid-live-trace-indicator" class="trace-indicator"
               title="${t("panels.live.traceModeTitle")}">${t("panels.live.traceModeButton")}</span>
           </div>
+          <div class="grid-live-lower">
+          <!-- 画面全体を1回払って中身を送る(serve の scroll。DSL の行は scrollUp / scrollDown)。軌跡の下・横並び ▼下へ | ▲上へ。
+               軌跡との間は「アプリを再起動」と「ホーム」の間と同じ(gridLiveControls.js の syncScrollGap が測って書く) -->
+          <div class="grid-live-scroll-row">
+            <button id="grid-live-btn-scroll-down" class="secondary" type="button" title="${t("panels.live.scrollDownTitle")}">${t("panels.live.scrollDownButton")}</button>
+            <button id="grid-live-btn-scroll-up" class="secondary" type="button" title="${t("panels.live.scrollUpTitle")}">${t("panels.live.scrollUpButton")}</button>
+          </div>
           <div class="grid-live-bottom">
-            <!-- 前面のアプリを起こし直す(serve の restartApp。対象は serve が前面から決める = ApiLiveRestartApp)。右下に置く(ユーザー決定) -->
-            <button id="grid-live-btn-restart-app" class="secondary grid-live-restart-app" type="button" title="${t("panels.live.restartAppTitle")}">${t("panels.live.restartAppButton")}</button>
+            <!-- 入力欄の文字を伏せ字で表示し、操作記録にも値を残さない(gridLivePanel.js。既定 OFF・保存しない) -->
+            <label class="grid-live-mask-input" title="${t("panels.live.maskInputTitle")}"><input id="grid-live-mask-input" type="checkbox">${t("panels.live.maskInputLabel")}</label>
+          </div>
           </div>
         </div>
         <!-- 入力するテキスト。1台表示のとき gridLivePanel.js が拡大表示の絵のすぐ下(.lane-preview-frame の直後)へ移す

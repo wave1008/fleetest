@@ -33,6 +33,7 @@ import {
   hitTestElement,
   isTextInputElement,
   withDslSelector,
+  displayedDsl,
   type LiveActionResult,
   type LiveDeviceOption,
   type LiveDeviceRef,
@@ -143,7 +144,7 @@ interface PendingServeRequest {
  * 画面の操作とツールバーだけ —— 「更新」(refreshSnapshot)は従来どおり busy で何もしない */
 const OBSERVATION_DEFERRABLE_ACTIONS: ReadonlySet<GridLiveAction["type"]> = new Set<GridLiveAction["type"]>([
   "tapPoint", "doubleTapPoint", "pressPoint", "dragPoints", "tracePoints", "typeText",
-  "home", "appSwitcher", "restartApp", "pinch", "fold",
+  "home", "appSwitcher", "restartApp", "scroll", "pinch", "fold",
 ]);
 
 export class MonitorLiveController implements vscode.Disposable {
@@ -923,7 +924,7 @@ export class MonitorLiveController implements vscode.Disposable {
     // **bridgeStarting は常に false**(この経路は自動起動とは無関係の host 側の障害
     // [プロセス終了・応答タイムアウト]なので、デバイスが起動中かどうかは分からない・関係ない)
     this.settlePendingServeRequest({
-      action: pending.expectsAction ? { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null } : undefined,
+      action: pending.expectsAction ? { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null } : undefined,
       snapshot: { ok: false, error: message, bridgeStarting: false },
     });
   }
@@ -954,7 +955,7 @@ export class MonitorLiveController implements vscode.Disposable {
       const message = serveUnavailableMessage();
       // serve プロセス自体が居ない(bridgeStarting とは無関係の host 側の障害)
       return Promise.resolve({
-        action: command.cmd === "refresh" ? undefined : { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null },
+        action: command.cmd === "refresh" ? undefined : { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null },
         snapshot: { ok: false, error: message, bridgeStarting: false },
       });
     }
@@ -1035,7 +1036,9 @@ export class MonitorLiveController implements vscode.Disposable {
    * 戻り値は操作と直後の観測が成功したか。 */
   private async runAction(
     command: LiveServeCommand,
-    options?: { readonly logLabel?: string; readonly fileLabel?: string },
+    // concealReason: 「入力をマスクする」の入力。失敗の理由(読み返しの文言は打った文字を含みうる)を画面・コピー・ファイルの
+    // どこにも出さず、固定の文言に差し替える(届いたか分からない失敗は二重に押させない案内だけ別の固定文言で残す)
+    options?: { readonly logLabel?: string; readonly fileLabel?: string; readonly concealReason?: boolean },
   ): Promise<boolean> {
     if (this.busy) {
       // **黙って落とさない** —— 画面タップ・ツールバーは busy 中 webview 側で止まるので、
@@ -1064,18 +1067,21 @@ export class MonitorLiveController implements vscode.Disposable {
         // **届いたか分からない失敗は入力欄の下にも出す** —— 操作記録は「要素と操作」タブにしか無く、「実行ログ」タブを開いている間は
         // 見えない。「もう一度押さない」の案内が見えないと、効いていた操作(送信・購入)を二重に押させる
         const neutralNotice = action.bridgeStarting && !action.deliveryUnknown;
+        const shownError = options?.concealReason
+          ? t(action.deliveryUnknown ? "live.maskedInputFailedDeliveryUnknown" : "live.oplogFileReasonOmitted")
+          : action.error;
         if (neutralNotice) {
           this.postActionError(t("live.bridgeStartingActionNotice"), true);
         } else if (options?.logLabel && !action.deliveryUnknown) {
           this.postActionError(t("live.actionFailedSeeOplog"));
         } else {
-          this.postActionError(action.error);
+          this.postActionError(shownError);
         }
         this.deliveryUnknownBannerShown = action.deliveryUnknown;
         if (options?.logLabel) {
           const label = withDslSelector(options.logLabel, action.dslSelector);
-          const reason = neutralNotice ? undefined : action.error;
-          this.postOperationLog(label, false, action.dsl ?? undefined, loggedDeviceId, reason);
+          const reason = neutralNotice ? undefined : shownError;
+          this.postOperationLog(label, false, displayedDsl(action), loggedDeviceId, reason);
           // fileLabel のある行(入力)は理由もファイルへ書かない —— 読み返しの失敗の文言は打った文字を含みうる
           this.persistOperationLog(loggedDeviceId, options.fileLabel ?? label, false,
             options.fileLabel !== undefined && reason !== undefined ? t("live.oplogFileReasonOmitted") : reason, action);
@@ -1090,7 +1096,7 @@ export class MonitorLiveController implements vscode.Disposable {
       this.deliveryUnknownBannerShown = false;
       if (options?.logLabel) {
         const label = withDslSelector(options.logLabel, action?.dslSelector);
-        this.postOperationLog(label, true, action?.dsl ?? undefined, loggedDeviceId);
+        this.postOperationLog(label, true, displayedDsl(action), loggedDeviceId);
         this.persistOperationLog(loggedDeviceId, options.fileLabel ?? label, true, undefined, action);
       }
       this.applySnapshotResult(snapshot);
@@ -1260,17 +1266,28 @@ export class MonitorLiveController implements vscode.Disposable {
           break;
         }
         // **入力先はデバイス側でフォーカスしている要素**(ref は付けない。理由は GridLiveAction の typeText の doc)
+        // 「入力をマスクする」が ON の回は、画面の操作記録の説明にも打った文字を出さず、serve へ masked を渡す
+        // (serve が DSL の行と step の両方から値を消す = LiveOperationDSL.rendered)
         void this.runAction(
-          { cmd: "type", text: message.text },
+          message.masked ? { cmd: "type", text: message.text, masked: true as const } : { cmd: "type", text: message.text },
           // **説明文・失敗の理由には打った文字を書かない**(パスワード欄の値が残る)。値を残すかは serve が決めて step で運ぶ
           // (平文で表示された欄の値だけ。LiveTypedValueEcho)
-          { logLabel: t("live.opLabel.type", { text: truncateOperationLabelText(message.text) }),
-            fileLabel: t("live.opLabel.typeWithoutText") },
+          { logLabel: message.masked
+              ? t("live.opLabel.typeWithoutText")
+              : t("live.opLabel.type", { text: truncateOperationLabelText(message.text) }),
+            fileLabel: t("live.opLabel.typeWithoutText"),
+            concealReason: message.masked },
         );
         break;
       }
       case "home":
         void this.runAction({ cmd: "home" }, { logLabel: t("live.opLabel.home") });
+        break;
+      case "scroll":
+        void this.runAction(
+          { cmd: "scroll", direction: message.direction },
+          { logLabel: t(message.direction === "up" ? "live.opLabel.scrollUp" : "live.opLabel.scrollDown") },
+        );
         break;
       case "fold":
         void this.runAction(

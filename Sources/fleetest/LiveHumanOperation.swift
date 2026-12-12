@@ -37,8 +37,11 @@ enum LiveHumanOperation {
             let count = command.fingers?.count ?? 0
             return "gesture (\(count) finger\(count == 1 ? "" : "s"))"
         case "type":
+            // 「入力をマスクする」の入力は文字数も残さない(パスワードの長さが run の結果へ載る)
+            if command.masked == true { return "type (masked)" }
             let count = command.text?.count ?? 0
             return "type (\(count) character\(count == 1 ? "" : "s"))"
+        case "scroll": return command.direction == "up" ? "scroll up" : command.direction == "down" ? "scroll down" : "scroll"
         case "home": return "home"
         case "appSwitcher": return "app switcher"
         case "restartApp": return "restart app"

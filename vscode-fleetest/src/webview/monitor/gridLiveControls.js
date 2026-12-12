@@ -21,6 +21,8 @@ import { exitSingleSelection, liveRemoteTargetFor, onMirrorFrame, showMirrorStil
 import { DRAG_MIN_PX, HELD_TIP_DELAY_MS, LONG_PRESS_MS, TRACE_MAX_MS } from './liveConstants.js';
 import { isDeviceRunning, relayoutPreviewsForResize } from './laneLog.js';
 import { bindFoldButtons } from './foldButtons.js';
+import { syncTouchCursor } from './touchCursor.js';
+import { scrollGapMargin } from './scrollGap.js';
 import { applyGridLivePanelMessage, initGridLivePanel, noteMirrorFrame, noteScreenAction, syncGridLivePanel } from './gridLivePanel.js';
 
 const parking = document.getElementById('grid-live-parking');
@@ -86,6 +88,41 @@ function setRestartableApp(app) {
 // 購読者の集合がまだ無い。最初の1台表示(実行時)で張る
 let mirrorFrameSubscribed = false;
 
+// 「▼下へ / ▲上へ」の軌跡からの間を、「アプリを再起動」→「ホーム」の間と同じにする。再起動は上の空きの
+// 上下中央なので間はカラムの高さで変わる = 測って --grid-live-scroll-gap に書く。scroll の行はグループの外・グループの
+// 枠の下にあるので、軌跡 → 行の間 = グループの下の内側の余白 + 枠線 + 段の間(row-gap)+ margin-top
+const restartForGap = document.getElementById('grid-live-btn-restart-app');
+const homeForGap = document.getElementById('grid-live-btn-home');
+const traceForGap = document.getElementById('grid-live-trace-indicator');
+const scrollRowForGap = controls.querySelector('.grid-live-scroll-row');
+
+// recheck: 書いた直後の1回だけ測り直す。間を広げると下の段の min-content が伸び、上の段の高さ(= 再起動の上下中央の位置)が
+// 変わりうる = 測った前提が書き込みで崩れる。ResizeObserver が見る controls とグループの大きさはこの書き込みで変わらないので
+// 自分で測り直す。測り直しは1回まで(揺れ続ける形で回り続けない)
+function syncScrollGap(recheck = true) {
+  if (!scrollRowForGap || !restartForGap || !homeForGap || !traceForGap || !controls.isConnected) { return; }
+  const restart = restartForGap.getBoundingClientRect();
+  const home = homeForGap.getBoundingClientRect();
+  const trace = traceForGap.getBoundingClientRect();
+  if (!(restart.height > 0) || !(home.height > 0) || !(trace.height > 0)) { return; }
+  const current = parseFloat(getComputedStyle(scrollRowForGap).marginTop) || 0;
+  const rowTopWithoutMargin = scrollRowForGap.getBoundingClientRect().top - current;
+  const margin = scrollGapMargin(restart.bottom, home.top, trace.bottom, rowTopWithoutMargin);
+  // **変わったときだけ書く**(書くと下の段が伸び縮みし得るので、同じ値の書き直しで観測を回さない)
+  if (Math.abs(margin - current) >= 1) {
+    controls.style.setProperty('--grid-live-scroll-gap', margin + 'px');
+    if (recheck) { requestAnimationFrame(() => syncScrollGap(false)); }
+  }
+}
+
+// カラムの高さ(パネルの伸縮)・中身(開閉ボタンの出し入れ)が変わるたびに測り直す
+if (typeof ResizeObserver === 'function') {
+  const observer = new ResizeObserver(() => syncScrollGap());
+  observer.observe(controls);
+  const group = controls.querySelector('.grid-live-device-group');
+  if (group) { observer.observe(group); }
+}
+
 /** id: 1台表示のデバイス(1台表示でなければ null)。previewEl: その拡大表示の .lane-preview */
 export function syncGridLiveControls(id, previewEl) {
   if (!mirrorFrameSubscribed && id !== null) {
@@ -99,6 +136,7 @@ export function syncGridLiveControls(id, previewEl) {
     releaseTraceOverlay();
     cancelDrag();
     target.previewEl.removeEventListener('pointerdown', handlePointerDown);
+    target.previewEl.removeEventListener('pointermove', handleCursorMove);
     parking.appendChild(controls);
     dragOverlay.remove();
     target = null;
@@ -115,6 +153,7 @@ export function syncGridLiveControls(id, previewEl) {
   if (!target) {
     target = { id, previewEl };
     previewEl.addEventListener('pointerdown', handlePointerDown);
+    previewEl.addEventListener('pointermove', handleCursorMove);
     refreshFoldButtons();
   }
   // 操作のカラムは .lane-pair の中で拡大表示の右隣(拡大表示 | 操作 | 操作パネル)。laneLog.js の
@@ -129,6 +168,13 @@ export function syncGridLiveControls(id, previewEl) {
   if (dragOverlay.parentElement !== previewEl) {
     previewEl.appendChild(dragOverlay);
   }
+}
+
+// カーソルの円を絵の今の表示の大きさに合わせる(touchCursor.js)。カーソルが見えるのはポインタが絵の上にある間だけなので、
+// 大きさの変化(拡大表示の伸縮・向きの変更)を監視せず、絵の上の移動のたびに測る(変わったときだけ書く)
+function handleCursorMove(event) {
+  const media = event.target instanceof Element ? event.target.closest('.lane-preview-media') : null;
+  if (media && target) { syncTouchCursor(target.previewEl, media); }
 }
 
 /** el が1台表示の絵(操作を受ける画面)の中か。laneLog.js のダブルクリック(選択の切り替え)が除くのに使う */
@@ -215,6 +261,8 @@ initGridLivePanel({ postAction, showStill: showMirrorStill, isRunning: isDeviceR
 
 document.getElementById('grid-live-btn-back').addEventListener('click', () => exitSingleSelection());
 document.getElementById('grid-live-btn-home').addEventListener('click', () => postAction({ type: 'home' }));
+document.getElementById('grid-live-btn-scroll-up').addEventListener('click', () => postAction({ type: 'scroll', direction: 'up' }));
+document.getElementById('grid-live-btn-scroll-down').addEventListener('click', () => postAction({ type: 'scroll', direction: 'down' }));
 document.getElementById('grid-live-btn-app-switcher').addEventListener('click', () => postAction({ type: 'appSwitcher' }));
 restartAppButton.addEventListener('click', () => { if (restartableApp !== null) { postAction({ type: 'restartApp' }); } });
 document.getElementById('grid-live-btn-zoom-in').addEventListener('click', () => postAction({ type: 'pinch', zoomIn: true }));
