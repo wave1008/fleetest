@@ -1093,6 +1093,8 @@ export class MonitorPanelController implements vscode.Disposable {
     }
     switch (message.type) {
       case "ready":
+        // webview の操作記録は読み込みのたびに空から始まる(開き直し・言語の切り替え)。ファイルも揃えて消す
+        this.live.resetOperationLogFiles();
         this.sendInitialState();
         break;
       case "devicesUp":
@@ -1204,6 +1206,21 @@ export class MonitorPanelController implements vscode.Disposable {
       case "gridLiveAction":
         this.live.gridAction(message.id, message.action, message.remote);
         break;
+      case "gridLiveOplogClear":
+        this.live.clearOperationLog(message.id);
+        break;
+      case "gridLiveOplogToAi": {
+        const request = this.live.buildAiScenarioRequest(message.id);
+        if (request) {
+          void vscode.env.clipboard.writeText(request).then(() => {
+            void vscode.window.showInformationMessage(t("panels.live.oplogToAiCopied"));
+          });
+        } else {
+          // 黙らない: 行はあるのにファイルへ書けないデバイス(udid / serial が分からない = 設定のデバイス等)
+          void vscode.window.showWarningMessage(t("panels.live.oplogToAiUnavailable"));
+        }
+        break;
+      }
       case "deviceRestartGpu":
         this.deviceOps.restartWithGpu(message.name, message.machine);
         break;

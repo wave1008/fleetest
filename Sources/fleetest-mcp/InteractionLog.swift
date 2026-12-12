@@ -55,6 +55,10 @@ struct InteractionLog {
 
     private(set) var droppedFromFront = 0
 
+    /// ライブ操作の操作記録から組んだ記録だけ true: 範囲に launch が無いとき、対象アプリを最後の手の app から採る
+    /// (MCP の記録は先頭の手から採る)
+    var targetFromLastAppWithoutLaunch = false
+
     mutating func record(_ entry: Entry) {
         entries.append(entry)
         if entries.count > Self.maximumEntries {
@@ -119,7 +123,8 @@ struct InteractionLog {
     func target(in scope: [Entry], device: String?) -> (app: String, platform: String?) {
         // SpringBoard への ft_launch は attach(アラートを読みに行く)= 対象アプリにも起動の起点にもしない
         let candidates = scope.filter { $0.bundleID != nil && $0.bundleID != MCPServer.springboardBundleID }
-        let fromScope = candidates.first { $0.isLaunch } ?? candidates.first
+        let fromScope = candidates.first { $0.isLaunch }
+            ?? (targetFromLastAppWithoutLaunch ? candidates.last : candidates.first)
         let ofDevice = entries.filter { $0.bundleID != nil && $0.bundleID != MCPServer.springboardBundleID
             && ($0.deviceKey == nil || $0.deviceKey == device) }
         let fallback = ofDevice.last { $0.isLaunch } ?? ofDevice.last

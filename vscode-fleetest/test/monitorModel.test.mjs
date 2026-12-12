@@ -414,6 +414,14 @@ test("isMonitorFromWebviewMessage: copyText は空でない text だけ通す", 
   assert.equal(isMonitorFromWebviewMessage({ type: "copyText" }), false);
 });
 
+test("isMonitorFromWebviewMessage: 操作記録の clear / AI 化は空でない id だけ通す", () => {
+  for (const type of ["gridLiveOplogClear", "gridLiveOplogToAi"]) {
+    assert.equal(isMonitorFromWebviewMessage({ type, id: "d0" }), true);
+    assert.equal(isMonitorFromWebviewMessage({ type, id: "" }), false);
+    assert.equal(isMonitorFromWebviewMessage({ type }), false);
+  }
+});
+
 test("isMonitorFromWebviewMessage: servicesDown は正の整数の pid と文字列の project・profile で通す(project・profile は表示だけなので空でも通す)", () => {
   const ok = { type: "servicesDown", project: "project1", profile: "android-run", pid: 37044 };
   assert.equal(isMonitorFromWebviewMessage(ok), true);

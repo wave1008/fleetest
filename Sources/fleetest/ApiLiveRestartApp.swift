@@ -61,8 +61,9 @@ enum ApiLiveRestartApp {
     }
 
     /// 操作記録の DSL の行。**撃った後に組む**(対象は撃つ直前の前面で決まり、拡張からは届かない)
-    static func rendered(bundleID: String) -> (line: String, selector: String?)? {
-        guard let line = ScenarioCodeGen.command(for: FlowStep(action: "restartApp", text: bundleID)) else { return nil }
-        return (line, nil)
+    static func rendered(bundleID: String) -> (line: String, selector: String?, step: FlowStep)? {
+        let step = FlowStep(action: "restartApp", text: bundleID)
+        guard let line = ScenarioCodeGen.command(for: step) else { return nil }
+        return (line, nil, step)
     }
 }

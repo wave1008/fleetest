@@ -452,14 +452,19 @@ extension MCPServer {
             + "— call again with drop:/lastN: to cut detours. Every command line gets a one-line comment above it "
             + "(what it does or checks, in the words shown on screen); check those comments against the screen, "
             + "and resolve every TODO line", [
+            "source": ["type": "string", "enum": ["mcp", "live"],
+                       "description": "mcp (default) = the ft_* operations you performed in this session. live = the operation log "
+                       + "of the VSCode monitor's live control (the rows a person did by hand), read from "
+                       + ".fleetest/live-oplog/ — needs no device; with several logged devices the most recently "
+                       + "operated one is used unless device: names it. Clearing the log in the monitor deletes it"],
             "all": ["type": "boolean", "description": "Use every recorded interaction, not only "
-                + "those since the last ft_launch"],
+                + "those since the last ft_launch (live: since the last restartApp)"],
             "commentLanguage": ["type": "string", "enum": ["ja", "en"],
                                 "description": "Language of the per-line comments. Pass the language the user writes in "
                                 + "(or the language of the comments in the user's existing scenarios)"],
             "className": ["type": "string", "description": "Class name (default DraftedScenario)"],
             "device": ["type": "string", "description": "Draft this device's steps instead of the one you "
-                + "drove last, written as the reply names it: android:<serial> or ios:<udid>"],
+                + "drove last, written as the reply names it: android:<serial> or ios:<udid> (a bare udid / serial also works)"],
             "drop": ["type": "array", "items": ["type": "integer"],
                      "description": "Step numbers to omit (dead ends, retries); applied after lastN"],
             "lastN": ["type": "integer", "description": "Keep only the last N steps (before drop)"],

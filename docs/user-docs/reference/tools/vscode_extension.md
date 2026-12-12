@@ -132,7 +132,10 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   element list appears after your first operation or Refresh (or right away when "Show bounding boxes" is on; that switch starts off each time the panel opens). The operation log is kept per device. Its right-hand column shows the DSL line
   for each operation as you would write it in a scenario; click it to copy. A failed operation shows its reason at the end of the same
   column as a `// ✗ …` comment (hover for the full text), and a one-line notice appears under the text input. **Copy** in the heading copies the whole log as tab-separated
-  operation and DSL command columns (ready to paste into a spreadsheet). Pressing a button or another operable element gives a
+  operation and DSL command columns (ready to paste into a spreadsheet). **Scenario with AI** copies a request for an AI assistant
+  (Claude Code and others) that names this device; paste it into the assistant's chat and it drafts a scenario from the log with
+  `ft_draft_scenario` (`source: "live"`). The log is kept per device on this Mac under `.fleetest/live-oplog/` (the last 200 rows;
+  **Clear** and reopening the panel delete it). Typed text is never kept (a password field cannot be told apart reliably): the draft leaves a TODO to fill in the value on each input line. Pressing a button or another operable element gives a
   selector line (`tap("#login")` and so on), and the operation column shows that selector too (`Tap: Log in("#login")`). Pressing a
   non-interactive element such as a map gives that element's selector line with the pressed point as a comment (the selector form presses the
   element's centre, which can differ from where you pressed). This happens only when a stable selector can name the element and

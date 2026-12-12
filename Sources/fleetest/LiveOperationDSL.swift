@@ -37,14 +37,24 @@ enum LiveOperationDSL {
     /// 行と、その行が対象に書いたセレクタ(座標の行・対象を取らない行は nil)。
     /// selector は操作記録の操作の列に添える(actionResult の `dslSelector`。拡張は行から切り出さない)
     static func rendered(for command: ApiLiveServeCommand, platform: String?,
-                         snapshot: SnapshotResponse?, screen: FTRect?) -> (line: String, selector: String?)? {
-        guard let step = step(for: command, platform: platform, snapshot: snapshot, screen: screen),
+                         snapshot: SnapshotResponse?, screen: FTRect?) -> (line: String, selector: String?, step: FlowStep)? {
+        guard var step = step(for: command, platform: platform, snapshot: snapshot, screen: screen),
               var line = ScenarioCodeGen.command(for: step) else { return nil }
         if let comment = step.note, !comment.isEmpty {
             line += "  // \(comment.replacingOccurrences(of: "\n", with: " "))"
         }
-        return (line, step.locator.map { FTSelector.serialize(primary: $0, fallbacks: []) })
+        let selector = step.locator.map { FTSelector.serialize(primary: $0, fallbacks: []) }
+        // line は上で確定済み。ここから先は永続する step だけを書き換える。**入力した文字は操作記録のファイルへ一切残さない** ——
+        // パスワード欄は木の型で見分けられない(Flutter は iOS・Android とも textField、CMP の iOS は型にマスクが出ない)うえ、
+        // 木は直近に観測が成功した回のもので、画面がパスワードの段へ進んだ後も古いままのことがある(DR-314)
+        if step.action == "type" {
+            step.text = ""
+            step.note = typedValueNote
+        }
+        return (line, selector, step)
     }
+
+    static let typedValueNote = "TODO: the typed value is not recorded (it may be a password) — fill it in"
 
     /// 座標の表示は 0.1、秒は 0.001 に丸める(木の枠は 120.30000000000001 のような値で来る)
     private static func point(_ value: Double) -> Double { (value * 10).rounded() / 10 }

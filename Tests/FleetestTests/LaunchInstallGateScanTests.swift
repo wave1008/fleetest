@@ -23,6 +23,9 @@ final class LaunchInstallGateScanTests: XCTestCase {
     private static let exempt: [String: String] = [
         "ApiLiveCommand.swift: try await driver.launch(bundleID: LiveSessionTarget.springboard)":
             "springboard は常に在る(launchGuard も素通しにする)",
+        "ApiLiveCommand.swift: try await driver.launch(bundleID: frontApp)":
+            "ライブ操作の「アプリを再起動」。撃つ直前に前面で動いていると確かめた相手(iOS は isAppForeground・Android は前面の窓)"
+            + " = 入っている。門は実機で在否を読めないと断るので、通すと実機の再起動が断られる",
         "LiveSessionFollower.swift: try await driver.launch(bundleID: target)":
             "今まさに前面にあるアプリへ向け直すだけ(入っていることが観測で確定している)",
     ]

@@ -57,6 +57,7 @@ import {
   truncateOperationLabelText,
 } from "./liveModel";
 import type { LiveDeps } from "./liveDeps";
+import { LiveOperationLogFile } from "./liveOperationLogFile";
 import { NdjsonParser } from "./ndjson";
 import { type OneShotResult, type PipeProcess, runOneShot } from "./oneShotCli";
 import { errorMessage } from "./guards";
@@ -222,7 +223,46 @@ export class MonitorLiveController implements vscode.Disposable {
   /** serve への送信を直列化するチェーン(観測とユーザー操作の pending 競合を防ぐ)。 */
   private serveSendChain: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly deps: LiveDeps) {}
+  private readonly oplogFile: LiveOperationLogFile;
+
+  constructor(private readonly deps: LiveDeps) {
+    this.oplogFile = new LiveOperationLogFile(deps.workspaceRoot, (m) => deps.outputChannel.appendLine(m));
+  }
+
+  /** 操作記録のファイルへ1行足す(契約: liveOperationLogFile.ts)。書けなくても操作は止めない */
+  private persistOperationLog(deviceId: string | undefined, label: string, ok: boolean, error: string | undefined,
+      action: LiveActionResult | undefined): void {
+    const option = deviceId === undefined ? undefined : this.optionById(deviceId);
+    if (deviceId === undefined || !option) {
+      return;
+    }
+    void this.oplogFile.append(deviceId, option, {
+      label, ok, error: error ?? null,
+      app: action?.app ?? null, step: action?.step ?? null,
+    });
+  }
+
+  private optionById(id: string): LiveDeviceOption | undefined {
+    return this.devices.find((o) => o.id === id) ?? this.remoteOptions.get(id);
+  }
+
+  /** webview の「クリア」: そのデバイスの行を書いたファイルを消す(gridLiveOplogClear。一覧の今の udid / serial は見ない) */
+  clearOperationLog(id: string): void {
+    void this.oplogFile.clear(id);
+  }
+
+  /** webview が読み込まれた("ready" = 開き直し・言語の切り替え)。画面の操作記録は空から始まるので、ファイルも全部消す */
+  resetOperationLogFiles(): void {
+    void this.oplogFile.resetAll();
+  }
+
+  /** 「AIでシナリオ化」: AI アシスタントへ貼る依頼文。このデバイスの行をファイルに書いていなければ undefined
+   * (udid / serial の無いデバイス = 呼び手が理由を出す) */
+  buildAiScenarioRequest(id: string): string | undefined {
+    const key = this.oplogFile.keyFor(id);
+    const name = this.optionById(id)?.name ?? id;
+    return key ? t("live.aiScenarioRequest", { name, key }) : undefined;
+  }
 
   /** パネル close 時・dispose 時の両方から呼ばれる。パネル再オープン後は次のグリッド操作の
    * handleGridAction→openDevice→applyDevices→ensureServeProcessForSelection で serve が再起動される。 */
@@ -883,7 +923,7 @@ export class MonitorLiveController implements vscode.Disposable {
     // **bridgeStarting は常に false**(この経路は自動起動とは無関係の host 側の障害
     // [プロセス終了・応答タイムアウト]なので、デバイスが起動中かどうかは分からない・関係ない)
     this.settlePendingServeRequest({
-      action: pending.expectsAction ? { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null } : undefined,
+      action: pending.expectsAction ? { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null } : undefined,
       snapshot: { ok: false, error: message, bridgeStarting: false },
     });
   }
@@ -914,7 +954,7 @@ export class MonitorLiveController implements vscode.Disposable {
       const message = serveUnavailableMessage();
       // serve プロセス自体が居ない(bridgeStarting とは無関係の host 側の障害)
       return Promise.resolve({
-        action: command.cmd === "refresh" ? undefined : { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null },
+        action: command.cmd === "refresh" ? undefined : { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, step: null },
         snapshot: { ok: false, error: message, bridgeStarting: false },
       });
     }
@@ -995,7 +1035,7 @@ export class MonitorLiveController implements vscode.Disposable {
    * 戻り値は操作と直後の観測が成功したか。 */
   private async runAction(
     command: LiveServeCommand,
-    options?: { readonly logLabel?: string },
+    options?: { readonly logLabel?: string; readonly fileLabel?: string },
   ): Promise<boolean> {
     if (this.busy) {
       // **黙って落とさない** —— 画面タップ・ツールバーは busy 中 webview 側で止まるので、
@@ -1033,8 +1073,12 @@ export class MonitorLiveController implements vscode.Disposable {
         }
         this.deliveryUnknownBannerShown = action.deliveryUnknown;
         if (options?.logLabel) {
-          this.postOperationLog(withDslSelector(options.logLabel, action.dslSelector), false,
-            action.dsl ?? undefined, loggedDeviceId, neutralNotice ? undefined : action.error);
+          const label = withDslSelector(options.logLabel, action.dslSelector);
+          const reason = neutralNotice ? undefined : action.error;
+          this.postOperationLog(label, false, action.dsl ?? undefined, loggedDeviceId, reason);
+          // fileLabel のある行(入力)は理由もファイルへ書かない —— 読み返しの失敗の文言は打った文字を含みうる
+          this.persistOperationLog(loggedDeviceId, options.fileLabel ?? label, false,
+            options.fileLabel !== undefined && reason !== undefined ? t("live.oplogFileReasonOmitted") : reason, action);
         }
         return false;
       }
@@ -1045,8 +1089,9 @@ export class MonitorLiveController implements vscode.Disposable {
       this.connectionBannerShown = false;
       this.deliveryUnknownBannerShown = false;
       if (options?.logLabel) {
-        this.postOperationLog(withDslSelector(options.logLabel, action?.dslSelector), true,
-          action?.dsl ?? undefined, loggedDeviceId);
+        const label = withDslSelector(options.logLabel, action?.dslSelector);
+        this.postOperationLog(label, true, action?.dsl ?? undefined, loggedDeviceId);
+        this.persistOperationLog(loggedDeviceId, options.fileLabel ?? label, true, undefined, action);
       }
       this.applySnapshotResult(snapshot);
       return snapshot.ok;
@@ -1217,7 +1262,9 @@ export class MonitorLiveController implements vscode.Disposable {
         // **入力先はデバイス側でフォーカスしている要素**(ref は付けない。理由は GridLiveAction の typeText の doc)
         void this.runAction(
           { cmd: "type", text: message.text },
-          { logLabel: t("live.opLabel.type", { text: truncateOperationLabelText(message.text) }) },
+          // **ファイルへは打った文字を書かない**(パスワード欄の値が残る。値は serve の step が伏せたうえで運ぶ)
+          { logLabel: t("live.opLabel.type", { text: truncateOperationLabelText(message.text) }),
+            fileLabel: t("live.opLabel.typeWithoutText") },
         );
         break;
       }

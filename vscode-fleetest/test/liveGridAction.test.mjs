@@ -98,7 +98,7 @@ test("runAction: 操作記録に撃ったデバイスの id を付ける", () =>
   const start = source.indexOf("private async runAction(");
   const run = source.slice(start, source.indexOf("private async runTapAtPoint(", start));
   assert.match(run, /const loggedDeviceId = this\.selectedDeviceId;/);
-  assert.equal((run.match(/this\.postOperationLog\(withDslSelector\(options\.logLabel, action\??\.dslSelector\), (true|false),\s*action\??\.dsl \?\? undefined, loggedDeviceId(?:, neutralNotice \? undefined : action\.error)?\)/g) ?? []).length, 2,
+  assert.equal((run.match(/this\.postOperationLog\(label, (true|false), action\??\.dsl \?\? undefined, loggedDeviceId(?:, reason)?\)/g) ?? []).length, 2,
     "成功と失敗の両方の行にデバイスを付ける");
   assert.ok(!source.includes("injectTestStep"), "デバイスの分からない行は流さない");
   assert.match(source, /\.\.\.\(deviceId !== undefined \? \{ deviceId \} : \{\}\)/);
@@ -151,4 +151,17 @@ test("runAction: 操作記録の dsl は serve が返した actionResult.dsl を
   // 操作の列に serve が返したセレクタを添える(成功・失敗の両方。拡張は dsl の行から切り出さない)
   assert.match(run, /withDslSelector\(options\.logLabel, action\.dslSelector\)/, "失敗した操作の列にセレクタを添える");
   assert.match(run, /withDslSelector\(options\.logLabel, action\?\.dslSelector\)/, "成功した操作の列にセレクタを添える");
+  // 同じ行をファイルへも残す(契約: liveOperationLogFile.ts)。成功・失敗の両方
+  assert.equal((run.match(/this\.persistOperationLog\(loggedDeviceId, options\.fileLabel \?\? label, (true|false),/g) ?? []).length, 2,
+    "成功と失敗の両方の行をファイルへ残す(fileLabel があればそちら)");
+  assert.match(run, /options\.fileLabel !== undefined && reason !== undefined \? t\("live\.oplogFileReasonOmitted"\) : reason/,
+    "fileLabel のある行は失敗の理由もファイルへ書かない");
+});
+
+test("入力(typeText)の行は、打った文字を含まない fileLabel でファイルへ書く(パスワード欄の値を残さない)", () => {
+  const source = fs.readFileSync(path.join(root, "src/monitorLiveController.ts"), "utf8");
+  const start = source.indexOf('case "typeText":');
+  const typeCase = source.slice(start, source.indexOf("case \"", start + 1));
+  assert.match(typeCase, /fileLabel: t\("live\.opLabel\.typeWithoutText"\)/);
+  assert.ok(!/fileLabel:[^,}]*message\.text/.test(typeCase), "fileLabel に打った文字を入れない");
 });

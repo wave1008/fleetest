@@ -116,6 +116,8 @@ final class MCPServer {
     let runJobs = MCPRunJobRegistry()
     /// 探索中の操作列(ft_draft_scenario の材料。InteractionLog 参照)
     var interactions = InteractionLog()
+    /// ft_draft_scenario `source: "live"` の操作記録の置き場の差し替え(テスト用。nil = `<ScenarioHost.packageRoot()>/.fleetest/live-oplog`)
+    var liveOperationLogDirectoryOverride: URL?
     /// 次の新しい世代に割り当てる base。**セッションに1つ**(sessionKey ごとではない)・**単調増加のみ**。
     ///
     /// **機ごとに持ってはいけない**(実機で踏んだ): sessionKey ごとに 0 から始めると

@@ -54,6 +54,21 @@ export class LiveTabHost implements vscode.Disposable {
     void this.live.handleGridAction(id, action);
   }
 
+  /** 操作記録の「クリア」(対向: gridLivePanel.js の gridLiveOplogClear) */
+  clearOperationLog(id: string): void {
+    this.live.clearOperationLog(id);
+  }
+
+  /** webview の読み込み("ready")で操作記録のファイルを全部消す(画面の操作記録と同じく空から始める) */
+  resetOperationLogFiles(): void {
+    this.live.resetOperationLogFiles();
+  }
+
+  /** 「AIでシナリオ化」の依頼文(クリップボードへ書くのは monitorPanel.ts) */
+  buildAiScenarioRequest(id: string): string | undefined {
+    return this.live.buildAiScenarioRequest(id);
+  }
+
   /** 「全て終了」の前後(monitorPanel.ts の confirmThenBulkDown)。理由は
    * MonitorLiveController.suspendServeForSweep の doc。 */
   suspendServeForSweep(): Promise<void> {

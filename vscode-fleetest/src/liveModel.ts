@@ -158,6 +158,9 @@ export interface LiveActionDsl {
   /** dsl の行が対象に書いたセレクタ(座標の行・対象を取らない行は null)。必須(値は null 可)。
    * 操作の列に添える(withDslSelector)。dsl の行から切り出さない */
   readonly dslSelector: string | null;
+  /** serve が組んだ FlowStep(JSON オブジェクト)。必須(値は null 可)。**TS では解釈・変換しない**
+   * (変換は Swift。操作記録のファイル liveOperationLogFile.ts へそのまま渡す) */
+  readonly step: Record<string, unknown> | null;
 }
 
 /** 操作の列(「タップ: Apple マップ」)に、DSL の行が対象に書いたセレクタを `("…")` で添える。
@@ -246,22 +249,24 @@ export function parseLiveSnapshotResult(value: unknown): LiveSnapshot | LiveErro
 }
 
 export function parseLiveActionResult(value: unknown): LiveActionResult | undefined {
-  // dsl・dslSelector は必須(null 可)。欠落・文字列でも null でもない値は不正な actionResult として捨てる
+  // dsl・dslSelector・step は必須(null 可。step は null かオブジェクト)。欠落・文字列でも null でもない値は不正な actionResult として捨てる
   // (後方互換の読み替えは置かない。版を揃える運用 = 版と契約の同期)
   if (!isRecord(value) || !(value.dsl === null || typeof value.dsl === "string")
-      || !(value.dslSelector === null || typeof value.dslSelector === "string")) {
+      || !(value.dslSelector === null || typeof value.dslSelector === "string")
+      || !(value.step === null || (isRecord(value.step) && !Array.isArray(value.step)))) {
     return undefined;
   }
   const dsl = value.dsl;
   const dslSelector = value.dslSelector;
+  const step = value.step as Record<string, unknown> | null;
   // app は**在るときだけ載せる**(undefined の欄を作らない。serve は分からなければ null を送る)
   const app = typeof value.app === "string" ? { app: value.app } : {};
   if (isLiveOkResult(value)) {
-    return { ok: true, bridgeStarting: value.bridgeStarting, dsl, dslSelector, ...app };
+    return { ok: true, bridgeStarting: value.bridgeStarting, dsl, dslSelector, step, ...app };
   }
   if (isLiveErrorResult(value) && typeof value.deliveryUnknown === "boolean") {
     return { ok: false, error: value.error, bridgeStarting: value.bridgeStarting,
-      deliveryUnknown: value.deliveryUnknown, dsl, dslSelector, ...app };
+      deliveryUnknown: value.deliveryUnknown, dsl, dslSelector, step, ...app };
   }
   return undefined;
 }

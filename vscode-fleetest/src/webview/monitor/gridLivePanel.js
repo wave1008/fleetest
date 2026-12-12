@@ -45,6 +45,7 @@ const runLogList = document.getElementById('grid-live-runlog-list');
 const runLogEmpty = document.getElementById('grid-live-runlog-empty');
 const oplogClearBtn = document.getElementById('grid-live-btn-oplog-clear');
 const oplogCopyBtn = document.getElementById('grid-live-btn-oplog-copy');
+const oplogToAiBtn = document.getElementById('grid-live-btn-oplog-to-ai');
 
 const svgNS = 'http://www.w3.org/2000/svg';
 const boxesOverlay = document.createElementNS(svgNS, 'svg');
@@ -556,7 +557,11 @@ function recordOperation(message) {
 }
 
 oplogClearBtn.addEventListener('click', () => {
-  if (target) { oplogByDevice.delete(target.id); }
+  if (target) {
+    oplogByDevice.delete(target.id);
+    // host が操作記録のファイル(.fleetest/live-oplog/)も消す。契約: monitorWebviewMessages.ts gridLiveOplogClear
+    vscode.postMessage({ type: 'gridLiveOplogClear', id: target.id });
+  }
   oplogView.clear();
 });
 
@@ -577,6 +582,13 @@ oplogCopyBtn.addEventListener('click', () => {
   const text = target ? oplogCopyText(oplogByDevice.get(target.id) ?? []) : '';
   // 書くのはホスト(vscode.env.clipboard。webview の navigator.clipboard は使わない = deviceTiles.js の copyText と同じ)
   if (text) { vscode.postMessage({ type: 'copyText', text }); }
+});
+
+// AI への依頼文はホストが組んでクリップボードへ書く。契約: monitorWebviewMessages.ts gridLiveOplogToAi
+oplogToAiBtn.addEventListener('click', () => {
+  if (target && (oplogByDevice.get(target.id) ?? []).length > 0) {
+    vscode.postMessage({ type: 'gridLiveOplogToAi', id: target.id });
+  }
 });
 
 // ---- スナップショット ------------------------------------------------------------

@@ -107,6 +107,8 @@ export const liveStrings = {
   "live.opLabel.pinchOut": { ja: "ピンチで拡大", en: "Pinch to zoom in" },
   "live.opLabel.pinchIn": { ja: "ピンチで縮小", en: "Pinch to zoom out" },
   "live.opLabel.type": { ja: "入力: {text}", en: "Input: {text}" },
+  "live.opLabel.typeWithoutText": { ja: "入力", en: "Input" },
+  "live.oplogFileReasonOmitted": { ja: "入力に失敗しました(理由は入力した文字を含みうるので記録しません)", en: "Input failed (the reason is not recorded because it may contain the typed text)" },
   "live.opLabel.swipe": { ja: "スワイプ: {direction}", en: "Swipe: {direction}" },
   "live.opLabel.trace": { ja: "なぞる", en: "Trace" },
   "live.opLabel.home": { ja: "ホーム", en: "Home" },
@@ -117,6 +119,10 @@ export const liveStrings = {
   "live.actionFailedSeeOplog": {
     ja: "操作に失敗しました(理由は操作記録)",
     en: "The operation failed (see the operation log for the reason)",
+  },
+  "live.aiScenarioRequest": {
+    ja: "fleetest のライブ操作の操作記録(デバイス「{name}」)を参考にテストシナリオを作ってください。ft_draft_scenario を source: \"live\", device: \"{key}\" で呼ぶと記録から下書きが取れます。",
+    en: "Please build a test scenario based on the fleetest live-control operation log (device \"{name}\"). Calling ft_draft_scenario with source: \"live\", device: \"{key}\" returns a draft from the log.",
   },
   "live.direction.up": { ja: "上", en: "Up" },
   "live.direction.down": { ja: "下", en: "Down" },

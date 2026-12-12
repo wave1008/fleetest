@@ -259,7 +259,7 @@ test("focusTypeInput は live が1台表示のデバイスにつながってい�
 });
 
 test("操作記録は deviceId が1台表示のデバイスの行だけ出し、デバイスごとに控えて、クリアはそのデバイスのぶんだけ", (t) => {
-  const { window, document } = createWebview();
+  const { window, document, posts } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 2);
   clickTile(document, 0);
@@ -279,10 +279,26 @@ test("操作記録は deviceId が1台表示のデバイスの行だけ出し、
   assert.deepEqual(labels(), ["別のデバイス"]);
   document.getElementById("grid-live-btn-oplog-clear").click();
   assert.deepEqual(labels(), []);
+  assert.deepEqual(posts.filter((p) => p.type === "gridLiveOplogClear").map((p) => p.id), ["d1"], "host へ伝えてファイルも消させる");
 
   clickTile(document, 1);
   clickTile(document, 0);
   assert.deepEqual(labels(), ["ホーム", "✗ 失敗"], "クリアは表示中のデバイスのぶんだけ");
+});
+
+test("「AIでシナリオ化」は表示中のデバイスに記録があるときだけ host へ id を送る", (t) => {
+  const { window, document, posts } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window, 2);
+  clickTile(document, 0);
+  const sent = () => posts.filter((p) => p.type === "gridLiveOplogToAi").map((p) => p.id);
+  const button = document.getElementById("grid-live-btn-oplog-to-ai");
+  assert.equal(button.textContent, "AIでシナリオ化");
+  button.click();
+  assert.deepEqual(sent(), [], "記録が無ければ送らない");
+  live(window, { type: "operationLog", label: "ホーム", ok: true, deviceId: "d0" });
+  button.click();
+  assert.deepEqual(sent(), ["d0"]);
 });
 
 test("コピーは表示中のデバイスの操作記録を「操作 TAB DSL コマンド」で上から順にまとめてホストへ送り、無ければ送らない", (t) => {

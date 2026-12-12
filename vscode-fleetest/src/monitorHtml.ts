@@ -530,6 +530,7 @@ function renderDevicesPanel(): string {
               <span>${t("panels.live.oplogHeader")}</span>
               <button id="grid-live-btn-oplog-clear" class="secondary" type="button">${t("panels.live.oplogClear")}</button>
               <button id="grid-live-btn-oplog-copy" class="secondary oplog-copy" type="button" title="${t("panels.live.oplogCopyTitle")}">${t("panels.live.oplogCopy")}</button>
+              <button id="grid-live-btn-oplog-to-ai" class="secondary oplog-copy" type="button" title="${t("panels.live.oplogToAiTitle")}">${t("panels.live.oplogToAi")}</button>
             </div>
             <div id="grid-live-oplog-list" class="oplog-list"></div>
           </div>

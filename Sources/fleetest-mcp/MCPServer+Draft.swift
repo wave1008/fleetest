@@ -19,6 +19,18 @@ extension MCPServer {
     /// ft_dry_run の「アサーションの無い expectation ブロック」検出に埋めさせる。
     /// **セレクタを解決できなかった手は TODO で残す**(F-4) —— 消すと手順と食い違う
     func draftScenario(_ args: [String: Any]) throws -> String {
+        // 入口の enum 検査が先に断るが、直呼びでも黙って mcp へ落とさない
+        let source = (args["source"] as? String) ?? "mcp"
+        guard source == "mcp" || source == "live" else { throw MCPError("source must be one of mcp, live") }
+        if source == "live" { return try draftFromLiveLog(args) }
+        return try renderDraft(args: args, log: interactions, generatedBy: Self.draftGeneratedBy, headerPrefix: "",
+                               defaultTitle: "explored with ft_* (draft)")
+    }
+
+    /// 下書きの組み立て本体。**MCP の記録(`interactions`)とライブ操作の操作記録(`LiveOperationLogSource`)が共有する**
+    /// (レンダリングを2つ持たない)
+    func renderDraft(args: [String: Any], log interactions: InteractionLog, generatedBy: String,
+                     headerPrefix: String, defaultTitle: String) throws -> String {
         // **下書きは1台分**: 1つのプロセスで2台を操作した記録は、最後に操作した台の手だけを使う
         // (混ぜると、別の台の画面にしか無いセレクタが1本のシナリオに並ぶ)。残りは header で言う
         // `device:` で台を選べる(表記は header の「left out」が名指す鍵そのもの。従えない案内にしない)
@@ -111,9 +123,9 @@ extension MCPServer {
             }
             return stepIndexForListing[number - 1]
         }
-        let flow = Flow(name: args["title"] as? String ?? "explored with ft_* (draft)",
+        let flow = Flow(name: args["title"] as? String ?? defaultTitle,
                         app: target.app, platform: target.platform,
-                        goal: nil, generatedBy: Self.draftGeneratedBy, steps: steps)
+                        goal: nil, generatedBy: generatedBy, steps: steps)
         let className = (args["className"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             ?? "DraftedScenario"
         // **書き出せない名前をそのまま生成しない**(判定は ScenarioCodeGen の1箇所・文言はここ)
@@ -122,12 +134,12 @@ extension MCPServer {
                 + " digits and _ only, and do not start with a digit (Japanese names are fine)")
         }
         let code = ScenarioCodeGen.render(flow: flow, className: className,
-                                          generatedBy: Self.draftGeneratedBy,
+                                          generatedBy: generatedBy,
                                           emptyExpectation: true,
                                           notesBeforeStep: notesBeforeStep,
                                           sceneBreaks: sceneBreaks,
                                           comments: commentLanguage)
-        var header = "Draft for \(target.app.isEmpty ? "(unknown app)" : target.app)"
+        var header = headerPrefix + "Draft for \(target.app.isEmpty ? "(unknown app)" : target.app)"
             + " from \(scope.count) recorded interaction(s)"
             + (unresolved.isEmpty ? "" : ", \(unresolved.count) of which have no stable selector")
             + ".\nWrite it under TestProjects/<project>/scenarios/ and run ft_dry_run."
@@ -142,7 +154,9 @@ extension MCPServer {
                 + " draft the other one separately with device: \"<key above>\".\n"
         }
         // SpringBoard への attach はアプリの起動ではない(target と同じ扱い)
-        let launchedApps = Set(scope.compactMap(\.bundleID).filter { $0 != MCPServer.springboardBundleID })
+        // ライブ操作の記録は手ごとに前面のアプリを持つ(起動ではない)ので、起動の手だけを数える
+        let launchedApps = Set(scope.filter { !interactions.targetFromLastAppWithoutLaunch || $0.isLaunch }
+            .compactMap(\.bundleID).filter { $0 != MCPServer.springboardBundleID })
         if launchedApps.count > 1 {
             header += "⚠️ the steps launch \(launchedApps.count) different apps"
                 + " (\(launchedApps.sorted().joined(separator: ", "))) but the class is written for"

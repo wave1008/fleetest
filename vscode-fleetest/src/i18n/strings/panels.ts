@@ -526,4 +526,17 @@ export const panelsStrings = {
     ja: "操作記録の「操作」と「DSL コマンド」をタブ区切りでまとめてコピーします",
     en: "Copy the operation log (operation and DSL command, tab-separated)",
   },
+  "panels.live.oplogToAi": { ja: "AIでシナリオ化", en: "Scenario with AI" },
+  "panels.live.oplogToAiTitle": {
+    ja: "この操作記録からシナリオを作る依頼文を、AI アシスタント(Claude Code など)向けにクリップボードへコピーします。アシスタントのチャットへ貼り付けてください",
+    en: "Copy a request for an AI assistant (Claude Code etc.) to build a scenario from this operation log. Paste it into the assistant's chat",
+  },
+  "panels.live.oplogToAiUnavailable": {
+    ja: "このデバイスの操作記録はファイルに無いため、AI に渡せません(デバイスの識別子 udid / serial が分からないか、同じ識別子の別のデバイスの記録に置き換わりました)。デバイスを選び直して操作してから押してください",
+    en: "This device's operation log is not in the file, so it cannot be handed to the AI (the device's udid / serial is unknown, or the log was replaced by another device with the same identifier). Select the device again, operate it, then press this",
+  },
+  "panels.live.oplogToAiCopied": {
+    ja: "AI アシスタントへの依頼文をコピーしました。アシスタントのチャットへ貼り付けてください",
+    en: "Copied the request for the AI assistant. Paste it into its chat",
+  },
 } satisfies MessageDict;

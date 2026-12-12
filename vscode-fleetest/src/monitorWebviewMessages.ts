@@ -680,6 +680,11 @@ export type MonitorFromWebviewMessage =
       readonly serial?: string;
       readonly registered?: boolean;
     }
+  // 操作記録(グリッドビュー)の「クリア」: そのデバイスの操作記録ファイル(.fleetest/live-oplog/)を消す。
+  // id = operationLog の deviceId と同じ(ライブ操作のデバイス選択肢 id)。受け手: monitorPanel.ts → liveOperationLogFile.ts
+  | { readonly type: "gridLiveOplogClear"; readonly id: string }
+  // 操作記録の「AIでシナリオ化」: AI アシスタントへ貼る依頼文をクリップボードへ書く(書くのはホスト)。受け手: monitorPanel.ts
+  | { readonly type: "gridLiveOplogToAi"; readonly id: string }
   // グリッドビュー(1台だけ選択したときの拡大表示)のツールバー・修飾キー操作(送り手: gridLiveControls.js、
   // 受け手: monitorPanel.ts → LiveTabHost の gridAction)。
   // remote: **他の機械のタイル**のときだけ付く(そのデバイスはこの Mac の list-devices に居ないので、
@@ -1128,6 +1133,9 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
         typeof value.id === "string" && value.id !== "" && isGridLiveAction(value.action) &&
         (value.remote === undefined || isLiveRemoteTarget(value.remote))
       );
+    case "gridLiveOplogClear":
+    case "gridLiveOplogToAi":
+      return typeof value.id === "string" && value.id !== "";
     case "copyText":
       return typeof value.text === "string" && value.text !== "";
     case "servicesDown":
