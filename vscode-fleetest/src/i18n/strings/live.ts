@@ -17,6 +17,10 @@ export const liveStrings = {
     ja: "ライブ操作の応答がタイムアウトしました(常駐プロセスが応答していません)。",
     en: "The Live Control response timed out (the resident process is not responding).",
   },
+  "live.deliveryUnknownHint": {
+    ja: "操作は届いている可能性があります。もう一度操作する前に画面を確認してください。",
+    en: " The action may already have taken effect — check the screen before doing it again.",
+  },
   "live.serveClosedMessage": {
     ja: "ライブ操作の常駐プロセスが終了しました。",
     en: "The Live Control resident process has exited.",
@@ -130,6 +134,7 @@ export const liveStrings = {
     en: "TODO: the typed value is not recorded (it may be a password) — fill it in",
   },
   "live.oplogFileReasonOmitted": { ja: "入力に失敗しました(理由は入力した文字を含みうるので記録しません)", en: "Input failed (the reason is not recorded because it may contain the typed text)" },
+  "live.maskedInputFailed": { ja: "入力に失敗しました(理由は入力した文字を含みうるので表示しません)", en: "Input failed (the reason is not shown because it may contain the typed text)" },
   "live.maskedInputFailedDeliveryUnknown": {
     ja: "入力に失敗しました。入力が届いた可能性があります。もう一度入力する前に画面を確認してください(理由は入力した文字を含みうるので表示しません)",
     en: "Input failed. The input may already have arrived — check the screen before typing again (the reason is not shown because it may contain the typed text)",

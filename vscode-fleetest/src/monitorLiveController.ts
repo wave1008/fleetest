@@ -737,9 +737,11 @@ export class MonitorLiveController implements vscode.Disposable {
       if (this.serveProcess === proc) {
         this.serveProcess = undefined;
       }
-      this.failPendingServeRequest(serveClosedMessage());
       // 意図した停止(dispose/再バインド)かどうかはフラグだけで判定する(monitorProcessManager.ts と同じ理由)。
       const selfInitiated = this.stoppingServe.has(proc);
+      // 自分で止めた(デバイスの切り替え・破棄)ときは「もう一度押さない」の案内を次の画面へ持ち越さない。それ以外の終了は、
+      // 起動の失敗に見えても命令を読んだ後に落ちたのと見分けられない = 届いたか分からない側(二重に押させない)
+      this.failPendingServeRequest(serveClosedMessage(), !selfInitiated);
       this.stoppingServe.delete(proc);
       if (selfInitiated) {
         return;
@@ -916,15 +918,23 @@ export class MonitorLiveController implements vscode.Disposable {
 
   /** 応答を受け取れなくなった(プロセス終了・タイムアウト)ときに、待たせている呼び出し元を
    * エラー結果で解放する(busy 状態のまま固まらないようにする安全弁)。 */
-  private failPendingServeRequest(message: string): void {
+  private failPendingServeRequest(message: string, deliveryUnknown: boolean): void {
     const pending = this.pendingServeRequest;
     if (!pending) {
       return;
     }
     // **bridgeStarting は常に false**(この経路は自動起動とは無関係の host 側の障害
     // [プロセス終了・応答タイムアウト]なので、デバイスが起動中かどうかは分からない・関係ない)
+    // 操作の結果(actionResult)が届いていれば、それが答え(失ったのは後の観測だけ)。届く前に失ったとき、deliveryUnknown
+    // (= 応答の時間切れ・自分で止めたのでない終了。命令は stdin へ書いた後)なら**届いたか分からない**として二重に押させない
+    // 案内を付ける(CLAUDE.md「届いたか分からない操作は撃ち直さない」。文は serve の deliveryUnknownHint と同じ意味の訳)。
+    // 自分で止めたときは接続系の文言のまま = serve の復帰で自動で消える
+    const action = pending.action ?? (pending.expectsAction
+      ? { ok: false as const, error: deliveryUnknown ? message + t("live.deliveryUnknownHint") : message, bridgeStarting: false,
+          deliveryUnknown, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null }
+      : undefined);
     this.settlePendingServeRequest({
-      action: pending.expectsAction ? { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null } : undefined,
+      action,
       snapshot: { ok: false, error: message, bridgeStarting: false },
     });
   }
@@ -963,7 +973,7 @@ export class MonitorLiveController implements vscode.Disposable {
       // 正当に長く占有しうる操作(軌跡・press/drag/pinch・fold)は応答待ちの上限に
       // その分を足す(serve 側の command watchdog も同じだけ延びる)
       const timeout = setTimeout(() => {
-        this.failPendingServeRequest(serveTimeoutMessage());
+        this.failPendingServeRequest(serveTimeoutMessage(), true);
         this.restartWedgedServe(proc);
       }, SERVE_REQUEST_TIMEOUT_MS + serveCommandAllowanceMs(command));
       this.pendingServeRequest = {
@@ -1068,7 +1078,7 @@ export class MonitorLiveController implements vscode.Disposable {
         // 見えない。「もう一度押さない」の案内が見えないと、効いていた操作(送信・購入)を二重に押させる
         const neutralNotice = action.bridgeStarting && !action.deliveryUnknown;
         const shownError = options?.concealReason
-          ? t(action.deliveryUnknown ? "live.maskedInputFailedDeliveryUnknown" : "live.oplogFileReasonOmitted")
+          ? t(action.deliveryUnknown ? "live.maskedInputFailedDeliveryUnknown" : "live.maskedInputFailed")
           : action.error;
         if (neutralNotice) {
           this.postActionError(t("live.bridgeStartingActionNotice"), true);

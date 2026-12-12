@@ -997,14 +997,16 @@ const laneLine = (window, laneId, text) => send(window, { type: "runEvent", acti
 const clickTab = (window, document, id) =>
   document.getElementById(id).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 
-test("タブ: パネルの上にはタブを置かず、操作カラムの「←」の下の「要素と操作」「実行ログ」がタブ。既定は要素と操作で、デバイスを替えても選んだタブを保つ", (t) => {
+test("タブ: パネルの先頭(要素一覧の上)の「要素と操作」「実行ログ」がタブ。既定は要素と操作で、デバイスを替えても選んだタブを保つ", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 2);
   selectOneWithPicture(window, document, 0);
   const inspect = document.getElementById("grid-live-tabpanel-inspect");
   const runLog = document.getElementById("grid-live-tabpanel-runlog");
-  assert.equal(panelOf(document).querySelector('[role="tab"]'), null, "パネルの中にタブを置かない");
+  assert.deepEqual([...panelOf(document).querySelectorAll('[role="tab"]')].map((el) => el.id),
+    ["grid-live-btn-show-elements", "grid-live-btn-show-runlog"], "タブはパネルの中");
+  assert.equal(document.querySelector('#grid-live-controls [role="tab"]'), null, "操作のカラムには置かない");
   assert.deepEqual([inspect.hidden, runLog.hidden], [false, true], "既定は要素と操作");
   assert.ok(inspect.querySelector("#grid-live-elements-list") && inspect.querySelector("#grid-live-oplog-list"),
     "要素一覧と操作記録は「要素と操作」のタブの中");
@@ -1045,17 +1047,19 @@ test("実行ログのタブ: 実行ログビューのそのデバイスのレー
   assert.notEqual(document.getElementById("grid-live-runlog-empty").style.display, "none", "空の案内を出す");
 });
 
-test("「←」の下の「要素と操作」「実行ログ」タブ: 押すとそのタブを開き、表示中のタブは選択状態で非活性", (t) => {
+test("要素一覧の上の「要素と操作」「実行ログ」タブ: 押すとそのタブを開き、表示中のタブは選択状態で非活性", (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 1);
   selectOneWithPicture(window, document, 0);
   const elementsBtn = document.getElementById("grid-live-btn-show-elements");
   const runLogBtn = document.getElementById("grid-live-btn-show-runlog");
-  const back = document.getElementById("grid-live-btn-back");
-  const tablist = back.nextElementSibling;
-  assert.equal(tablist.getAttribute("role"), "tablist", "「←」のすぐ下");
-  assert.deepEqual([...tablist.children], [elementsBtn, runLogBtn], "上から「要素と操作」「実行ログ」");
+  const panel = document.getElementById("grid-live-panel");
+  const tablist = panel.firstElementChild;
+  assert.equal(tablist.getAttribute("role"), "tablist", "パネルの先頭 = 要素一覧の上");
+  assert.ok(tablist.compareDocumentPosition(document.getElementById("grid-live-elements-list")) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(document.getElementById("grid-live-controls").querySelector('[role="tablist"]'), null, "操作のカラムには置かない");
+  assert.deepEqual([...tablist.children], [elementsBtn, runLogBtn], "左から「要素と操作」「実行ログ」");
   assert.deepEqual([elementsBtn.textContent, runLogBtn.textContent], ["要素と操作", "実行ログ"]);
   assert.deepEqual([elementsBtn.getAttribute("role"), runLogBtn.getAttribute("role")], ["tab", "tab"]);
   const runLogShown = () => !document.getElementById("grid-live-tabpanel-runlog").hidden;

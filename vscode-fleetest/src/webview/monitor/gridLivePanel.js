@@ -44,7 +44,7 @@ typeRow.addEventListener('contextmenu', (event) => event.stopPropagation());
 const oplogList = document.getElementById('grid-live-oplog-list');
 const tabpanelInspect = document.getElementById('grid-live-tabpanel-inspect');
 const tabpanelRunLog = document.getElementById('grid-live-tabpanel-runlog');
-// タブ = 操作カラム(gridLiveControls.js の #grid-live-controls)の「←」の下。押すとそのタブを開く(表示中のタブは非活性)
+// タブ = パネルの先頭(.grid-live-panel-tabs。要素一覧の上)。押すとそのタブを開く(表示中のタブは非活性)
 const showElementsBtn = document.getElementById('grid-live-btn-show-elements');
 const showRunLogBtn = document.getElementById('grid-live-btn-show-runlog');
 const runLogList = document.getElementById('grid-live-runlog-list');
@@ -255,7 +255,7 @@ boxesToggle.checked = showBoxes;
 const boxesToggleLabel = boxesToggle.closest('.grid-view-boxes-toggle');
 boxesToggleLabel.addEventListener('click', (event) => event.stopPropagation());
 
-// ---- タブ(要素一覧と操作記録 / 実行ログ。タブの見た目のボタンは操作カラムに居る) ----
+// ---- タブ(要素一覧と操作記録 / 実行ログ。タブのボタンはパネルの先頭) ----
 // 選んだタブはデバイスを替えても保つ(覚えない = パネルを開き直した webview では既定の要素と操作から。ユーザー決定)。
 // 初期値は monitorHtml.ts のタブ・タブパネルの初期の aria-selected・disabled・hidden と揃える
 let activeTab = 'inspect';

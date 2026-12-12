@@ -471,25 +471,16 @@ function renderDevicesPanel(): string {
            それ以外はこの置き場(非表示)へ戻す。 -->
       <div id="grid-live-parking" hidden>
         <div id="grid-live-controls" class="grid-live-controls">
-          <!-- 縦のカラム = 3段(上: 戻る・タブ・アプリを再起動 / 中: デバイス操作のグループ = 上下中央 / 下: ▼下へ・▲上へ・入力をマスクする)。
+          <!-- 縦のカラム = 3段(上: 戻る・アプリを再起動 / 中: デバイス操作のグループ = 上下中央 / 下: ▼下へ・▲上へ・入力をマスクする)。
                style.css の .grid-live-controls -->
           <div class="grid-live-upper">
           <div class="grid-live-top">
             <!-- 1台だけの選択を抜ける(deviceTiles.js の exitSingleSelection)。busy でも止めない(デバイスを触らない)。
                  見た目は青い地の角丸の正方形に矢印だけ(ユーザー決定)。名前は aria-label、説明は title -->
             <button id="grid-live-btn-back" class="grid-live-back" type="button" title="${t("panels.devices.gridBackTitle")}" aria-label="${t("panels.devices.gridBackButton")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
-            <!-- 操作パネル(#grid-live-panel)のタブ(ユーザー決定)。パネルの左の縁に付いた縦のタブの見た目
-                 (選んだタブはパネルと地続き = style.css の .grid-live-side-tab)。表示中のタブは押しても変わらないので非活性
-                 (gridLivePanel.js の setPanelTab が aria-selected と disabled を書く) -->
-            <div class="grid-live-side-tabs" role="tablist" aria-orientation="vertical">
-              <!-- 並びは 要素と操作 → 実行ログ、既定は要素と操作(ユーザー決定)。初期の aria-selected・disabled・hidden は
-                   gridLivePanel.js の activeTab の初期値と揃える -->
-              <button id="grid-live-btn-show-elements" class="grid-live-side-tab" type="button" role="tab" aria-selected="true" aria-controls="grid-live-tabpanel-inspect" disabled>${t("panels.live.tabElements")}</button>
-              <button id="grid-live-btn-show-runlog" class="grid-live-side-tab" type="button" role="tab" aria-selected="false" aria-controls="grid-live-tabpanel-runlog">${t("panels.common.runLog")}</button>
-            </div>
           </div>
           <!-- 前面のアプリを起こし直す(serve の restartApp。対象は serve が前面から決める = ApiLiveRestartApp)。
-               タブ(実行ログ)とデバイス操作のグループ(ホーム)の間の空きの上下中央 -->
+               「←」とデバイス操作のグループ(ホーム)の間の空きの上下中央 -->
           <div class="grid-live-restart-slot">
             <button id="grid-live-btn-restart-app" class="secondary grid-live-restart-app" type="button" title="${t("panels.live.restartAppTitle")}">${t("panels.live.restartAppButton")}</button>
           </div>
@@ -508,7 +499,7 @@ function renderDevicesPanel(): string {
               title="${t("panels.live.traceModeTitle")}">${t("panels.live.traceModeButton")}</span>
           </div>
           <div class="grid-live-lower">
-          <!-- 画面全体を1回払って中身を送る(serve の scroll。DSL の行は scrollUp / scrollDown)。軌跡の下・横並び ▼下へ | ▲上へ。
+          <!-- 中身を1回送る(serve の scroll = 操作記録の行 scrollDown() / scrollUp() と同じ FlowStep を StepExecutor で撃つ)。軌跡の下・横並び ▼下へ | ▲上へ。
                軌跡との間は「アプリを再起動」と「ホーム」の間と同じ(gridLiveControls.js の syncScrollGap が測って書く) -->
           <div class="grid-live-scroll-row">
             <button id="grid-live-btn-scroll-down" class="secondary" type="button" title="${t("panels.live.scrollDownTitle")}">${t("panels.live.scrollDownButton")}</button>
@@ -530,8 +521,13 @@ function renderDevicesPanel(): string {
         </div>
         <!-- 1台表示のとき gridLivePanel.js が .lane-pair の中の操作カラムの右隣へ移す。中身は2枚(ユーザー決定):
              要素一覧と操作記録 / 実行ログ(そのデバイスの実行ログビューのレーンと同じ行。laneLog.js が写す)。
-             タブは操作カラムの「←」の下(#grid-live-btn-show-elements / -runlog の順)。切り替えは gridLivePanel.js の setPanelTab -->
+             タブはパネルの先頭 = 要素一覧の上(要素と操作 → 実行ログ。既定は要素と操作)。切り替えは gridLivePanel.js の setPanelTab
+             (表示中のタブは非活性。初期の aria-selected・disabled・hidden は gridLivePanel.js の activeTab の初期値と揃える) -->
         <div id="grid-live-panel" class="grid-live-panel">
+          <div class="grid-live-panel-tabs" role="tablist">
+            <button id="grid-live-btn-show-elements" class="grid-live-panel-tab" type="button" role="tab" aria-selected="true" aria-controls="grid-live-tabpanel-inspect" disabled>${t("panels.live.tabElements")}</button>
+            <button id="grid-live-btn-show-runlog" class="grid-live-panel-tab" type="button" role="tab" aria-selected="false" aria-controls="grid-live-tabpanel-runlog">${t("panels.common.runLog")}</button>
+          </div>
           <div id="grid-live-tabpanel-inspect" class="grid-live-tabpanel" role="tabpanel" aria-labelledby="grid-live-btn-show-elements">
           <div class="grid-live-elements-section">
             <div class="elements-header">

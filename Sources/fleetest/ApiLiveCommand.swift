@@ -5,7 +5,8 @@
 // プロトコル(stdin → serve、1行1コマンドの NDJSON):
 //   **ref では撃たない**(拡張は座標で撃つ。ref で撃つのは MCP だけ)。拡張が撃つ命令だけを持つ
 //   {"cmd":"tap","x":<Double>,"y":<Double>}             座標(pt)をタップ
-//   {"cmd":"type","text":<String>}                      フォーカス中の要素へテキスト入力
+//   {"cmd":"type","text":<String>,"masked"?:<Bool>}    フォーカス中の要素へテキスト入力。masked = 「入力をマスクする」(値を DSL の行・
+//                                                        step から消し、読み返しの判定を撃たない。拡張は liveModel.ts の LiveServeCommand)
 //   {"cmd":"drag","fromX":..,"fromY":..,"toX":..,"toY":..,"press":<秒省略可>,"duration":<秒省略可>,
 //    "maxGestureSeconds":<秒省略可>}                    **斜めのパンはこれで撃つ**(両軸を動かす)
 //                                                        2点間ドラッグ(座標はpt。press=押下静止時間、duration=移動時間)
@@ -1038,10 +1039,11 @@ struct ApiLiveServe: AsyncParsableCommand {
             bridgeReport: { AppUIFrameworkQuery.bridgeReport(status, about: bundleID) }).framework
     }
 
-    static func stepFailureReason(_ status: StepResult.Status) -> String {
+    /// 失敗の status の文言(成功の status なら nil = 呼び手は isSuccess で分けてから呼ぶ)
+    static func stepFailureReason(_ status: StepResult.Status) -> String? {
         switch status {
         case .failed(let message), .skipped(let message), .inconclusive(let message): return message
-        case .passed, .passedViaFallback, .healed: return "could not confirm the result"
+        case .passed, .passedViaFallback, .healed: return nil
         }
     }
 
@@ -1129,7 +1131,8 @@ struct ApiLiveServe: AsyncParsableCommand {
             // **操作記録に残す行(scrollDown() / scrollUp())と同じ FlowStep を、再生と同じ StepExecutor で撃つ**
             // (`LiveOperationDSL.scrollStep`)。素の全画面の払いにすると、再生(容器の中・整定を待つ・キーボードを避ける)と
             // 動く量・場所が割れ、下書きの次の tap が別の行に当たる。UI フレームワークは MCP の executor と同じ問い合わせで渡す
-            // (不明なら nil = executor が安全側を選ぶ)
+            // (不明なら nil = executor が安全側を選ぶ)。**tunables・容器推定は既定値**(serve は実行プロファイルを持たない =
+            // MCP の udid / serial 直指定のセッションと同じ)。プロファイルで変えた run の再生とは送る量が割れうる
             guard let step = LiveOperationDSL.scrollStep(command.direction) else {
                 throw ServeCommandError.invalidArguments("scroll requires direction \"up\" or \"down\"")
             }
@@ -1142,7 +1145,7 @@ struct ApiLiveServe: AsyncParsableCommand {
             guard StepExecutor.isSuccess(outcome.status) else {
                 // 投げられた DriverError は抱えたまま返す(届いたか分からない失敗の印 = deliveryUnknown を落とさない)
                 if let cause = outcome.thrownDriverError { throw cause }
-                throw ServeCommandError.stepFailed(Self.stepFailureReason(outcome.status))
+                throw ServeCommandError.stepFailed(Self.stepFailureReason(outcome.status) ?? "scroll failed")
             }
         case "appSwitcher":
             try await driver.openAppSwitcher()

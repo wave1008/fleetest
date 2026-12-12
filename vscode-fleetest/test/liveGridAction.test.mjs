@@ -181,7 +181,7 @@ test("「入力をマスクする」の入力は serve へ masked: true を渡�
   assert.match(typeCase, /concealReason: message\.masked/, "失敗の理由も伏せる");
   // 失敗の理由(読み返しの文言は打った文字を含みうる)は、画面の知らせ・操作記録の行(= コピー)の両方で固定の文言に差し替える
   const run = source.slice(source.indexOf("private async runAction("), source.indexOf("private async runTapAtPoint("));
-  assert.match(run, /const shownError = options\?\.concealReason\s*\? t\(action\.deliveryUnknown \? "live\.maskedInputFailedDeliveryUnknown" : "live\.oplogFileReasonOmitted"\)\s*: action\.error;/);
+  assert.match(run, /const shownError = options\?\.concealReason\s*\? t\(action\.deliveryUnknown \? "live\.maskedInputFailedDeliveryUnknown" : "live\.maskedInputFailed"\)\s*: action\.error;/);
   assert.match(run, /this\.postActionError\(shownError\)/, "知らせ(届いたか分からない失敗)も差し替えた文言");
   assert.match(run, /const reason = neutralNotice \? undefined : shownError;/, "操作記録の行も差し替えた文言");
   assert.ok(!/postActionError\(action\.error\)|reason = [^;]*action\.error/.test(run), "action.error を直接出す経路を残さない");

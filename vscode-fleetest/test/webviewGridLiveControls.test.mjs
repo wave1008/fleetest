@@ -130,8 +130,8 @@ test("ツールバーは1台選択のときだけ拡大表示の右隣のカラ�
   // 「戻る」は矢印だけのアイコンボタン = 名前は aria-label
   const labels = [...document.querySelectorAll("#grid-live-controls button")].filter((b) => !b.hidden)
     .map((b) => b.getAttribute("aria-label") || b.textContent);
-  // 「戻る」の下に操作パネルのタブ(要素と操作 / 実行ログ)、その下にデバイス操作のグループ
-  assert.deepEqual(labels, ["戻る", "要素と操作", "実行ログ", "アプリを再起動", "ホーム", "タスク切替", "拡大", "縮小", "▼下へ", "▲上へ"]);
+  // 「戻る」の下にアプリを再起動、その下にデバイス操作のグループ(操作パネルのタブはパネルの先頭 = カラムに置かない)
+  assert.deepEqual(labels, ["戻る", "アプリを再起動", "ホーム", "タスク切替", "拡大", "縮小", "▼下へ", "▲上へ"]);
   const back = document.getElementById("grid-live-btn-back");
   assert.equal(back.textContent.trim(), "", "文字は出さない(矢印だけ)");
   assert.ok(back.querySelector("svg"), "矢印のアイコン");
@@ -292,13 +292,14 @@ test("失敗はその台のものだけ出し、処理中はボタンを止め�
   send(window, { type: "live", message: { type: "actionError", message: "" } });
   assert.equal(error.textContent, "");
 
-  // 「戻る」は選択を変えるだけ・操作パネルのタブは表示を切り替えるだけ(デバイスを触らない)なので busy の対象にしない
+  // 「戻る」は選択を変えるだけ・操作パネルのタブ(パネルの先頭)は表示を切り替えるだけ(デバイスを触らない)なので busy の対象にしない
   // (タブの活性は表示中かどうか = webviewGridLivePanel.test.mjs)
   const deviceButtons = () => [...document.querySelectorAll("#grid-live-controls button")]
-    .filter((b) => b.id !== "grid-live-btn-back" && !b.classList.contains("grid-live-side-tab"));
+    .filter((b) => b.id !== "grid-live-btn-back");
   send(window, { type: "live", message: { type: "busy", busy: true } });
   assert.ok(deviceButtons().length > 0 && deviceButtons().every((b) => b.disabled));
   assert.equal(document.getElementById("grid-live-btn-back").disabled, false);
+  assert.equal(document.getElementById("grid-live-btn-show-runlog").disabled, false, "タブは busy で止めない");
   send(window, { type: "live", message: { type: "busy", busy: false } });
   assert.ok(deviceButtons().every((b) => !b.disabled));
 });
@@ -416,7 +417,7 @@ test("操作のカラムは拡大表示の右隣・パネルの左隣に並び�
   assert.equal(moved, 0, "周期のたびに並びを組み直さない");
 });
 
-test("操作のカラムは 上=戻る・タブ・アプリを再起動 / 中=デバイス操作のグループ / 下=スクロール・入力をマスクする の3段で、グループは上下中央(上下の段が同じ 1fr)", async (t) => {
+test("操作のカラムは 上=戻る・アプリを再起動 / 中=デバイス操作のグループ / 下=スクロール・入力をマスクする の3段で、グループは上下中央(上下の段が同じ 1fr)", async (t) => {
   const { window, document } = createWebview();
   t.after(() => window.close());
   sendDevices(window, 1);
@@ -436,7 +437,7 @@ test("操作のカラムは 上=戻る・タブ・アプリを再起動 / 中=�
   assert.ok(document.querySelector("#grid-live-type-row #grid-live-error"), "失敗の文言は入力欄の下");
   const upper = controls.querySelector(".grid-live-upper");
   assert.deepEqual([...upper.children].map((el) => el.className), ["grid-live-top", "grid-live-restart-slot"],
-    "アプリを再起動はタブ(実行ログ)の後・デバイス操作のグループ(ホーム)の前");
+    "アプリを再起動は戻るの後・デバイス操作のグループ(ホーム)の前");
   assert.ok(upper.querySelector(".grid-live-restart-slot > #grid-live-btn-restart-app"));
   const lower = controls.querySelector(".grid-live-lower");
   assert.deepEqual([...lower.children].map((el) => el.className), ["grid-live-scroll-row", "grid-live-bottom"],
@@ -464,7 +465,7 @@ test("操作のカラムは 上=戻る・タブ・アプリを再起動 / 中=�
   assert.match(scrollRule, /padding: 0 calc\(var\(--grid-live-group-border\) \+ var\(--grid-live-group-padding\)\);/, "幅はホームと揃える");
   const bottomRule = css.match(/\.grid-live-bottom\s*\{([^}]*)\}/)[1];
   assert.match(bottomRule, /align-self: stretch;/);
-  // 戻る・タブの塊は横に縮めない(縦の flex の中の align-self: start はタブをパネルの縁から離す)
+  // 戻るの塊は横に縮めない(縦の flex の中の align-self: start は「横に縮める」になる)
   const topRule = css.match(/\.grid-live-top\s*\{([^}]*)\}/)[1];
   assert.match(topRule, /align-self: stretch;/);
   const groupRule = css.match(/#grid-live-controls \.grid-live-device-group\s*\{([^}]*)\}/)[1];

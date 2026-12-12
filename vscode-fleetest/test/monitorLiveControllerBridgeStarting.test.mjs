@@ -56,16 +56,16 @@ test("runAction: action の失敗は bridgeStarting のときだけ中立の案�
   );
   assert.match(
     body,
-    /const neutralNotice = action\.bridgeStarting && !action\.deliveryUnknown;\s*\n\s*if \(neutralNotice\) \{\s*\n\s*this\.postActionError\(t\("live\.bridgeStartingActionNotice"\), true\)/,
+    /const neutralNotice = action\.bridgeStarting && !action\.deliveryUnknown;\s*\n(?:[^\n]*\n){0,3}\s*if \(neutralNotice\) \{\s*\n\s*this\.postActionError\(t\("live\.bridgeStartingActionNotice"\), true\)/,
     "action.bridgeStarting のときは live.bridgeStartingActionNotice を neutral:true で出すこと",
   );
-  assert.match(body, /\} else \{\s*\n\s*this\.postActionError\(action\.error\);/,
-    "操作記録に行の立たない失敗は従来どおり action.error を出すこと");
+  assert.match(body, /\} else \{\s*\n\s*this\.postActionError\(shownError\);/,
+    "操作記録に行の立たない失敗は理由(マスクした入力は固定の文言 = shownError)を出すこと");
   // 操作記録に行が立つ失敗は、理由を行の DSL 列へ渡し(入力欄の下には出さない = ユーザー決定)、前の文言は消す
   assert.match(body, /\} else if \(options\?\.logLabel && !action\.deliveryUnknown\) \{\s*\n\s*this\.postActionError\(t\("live\.actionFailedSeeOplog"\)\);/,
     "行が立つ失敗は入力欄の下に1行の知らせだけを出すこと。届いたか分からない失敗は除く(案内の全文を出す)");
-  assert.match(body, /loggedDeviceId, neutralNotice \? undefined : action\.error\)/,
-    "行が立つ失敗は理由(action.error)を操作記録の行へ渡すこと");
+  assert.match(body, /const reason = neutralNotice \? undefined : shownError;\s*\n\s*this\.postOperationLog\(label, false, displayedDsl\(action\), loggedDeviceId, reason\);/,
+    "行が立つ失敗は理由(shownError)を操作記録の行へ渡すこと");
 });
 
 test("postActionError: neutral のときも connectionBannerShown を立てる(serve 復帰で自動的に消えるように)", () => {
@@ -88,4 +88,16 @@ test("届いたか分からない操作の案内は、続く観測の失敗の�
   const run = methodBody(src, "private async runAction(", "private async runTapAtPoint(");
   assert.match(run, /this\.deliveryUnknownBannerShown = action\.deliveryUnknown;/, "操作の失敗で印を立てる/解くこと");
   assert.match(run, /this\.connectionBannerShown = false;\s*\n\s*this\.deliveryUnknownBannerShown = false;/, "操作の成功で印を解くこと");
+});
+
+test("failPendingServeRequest: 時間切れ・自分で止めたのでない終了は「届いたか分からない」(案内付き)、自分で止めたときは言わない。結果が届いていればそれを使う", () => {
+  const source = controllerSource();
+  const body = methodBody(source, "private failPendingServeRequest(message: string, deliveryUnknown: boolean): void {", "private enqueueServeSend<");
+  assert.match(body, /const action = pending\.action \?\? \(pending\.expectsAction/, "届いた actionResult を捨てない");
+  assert.match(body, /error: deliveryUnknown \? message \+ t\("live\.deliveryUnknownHint"\) : message, bridgeStarting: false,\s*deliveryUnknown,/,
+    "届いたか分からないときだけ案内を付ける(それ以外は接続系の文言のまま = 復帰で消える)");
+  assert.match(source, /this\.failPendingServeRequest\(serveTimeoutMessage\(\), true\);/, "時間切れは届いたか分からない");
+  assert.match(source, /this\.failPendingServeRequest\(serveClosedMessage\(\), !selfInitiated\);/,
+    "終了は自分で止めたとき以外すべて(応答前の終了も、命令を読んだ後に落ちたのと見分けられない)");
+  assert.equal((source.match(/this\.failPendingServeRequest\(/g) ?? []).length, 2, "呼び手は時間切れと終了の2つ");
 });
