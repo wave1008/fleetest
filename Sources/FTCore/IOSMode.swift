@@ -8,6 +8,10 @@ public enum IOSMode {
     public static let xcuitest = "xcuitest"
     public static let all: Set<String> = [inappBoost, xcuitest]
 
+    /// DSL の `.iosMode(.…)` のケース名 → 値。**正本**: FTDSL の `FTIOSMode`(`IOSModeDSLCaseSyncTests`)と
+    /// FTDSLMacros の `DeviceConditionSpec.iosModeCases`(`DeviceRequirementMacroPinTests`)がこれと一致すること
+    public static let dslCaseNames: [String: String] = ["inappBoost": inappBoost, "xcuitest": xcuitest]
+
     /// モードの主ポートに居るブリッジの種類(/status の `bridge` の値)。モード名とブリッジ名は別の語彙なので
     /// モードの値をブリッジの比較へそのまま渡さない。nil / 未知の値は nil(= 呼び手の既定)
     public static func primaryBridge(forMode mode: String?) -> String? {

@@ -250,7 +250,7 @@ class Checkout {
   `.homeButton`(`appSwitcher()` が使えないデバイス = ホームボタンのある iPhone。Android と iPad は該当しません)・
   `.minOS(ios: "18")` / `.minOS(android: "15")`・`.model("iPhone 1*")`・`.os("iOS 27*")`。`.model` / `.os` はセレクタと同じ `*` と `||` のパターンで、
   `.os` は OS 名から書きます(`"27*"` ではなく `"iOS 27*"`)。
-  `.iosMode("inapp-boost")` / `.iosMode("xcuitest")` は iOS のデバイスを動かすモードの条件です。Android のデバイスは制約しません。
+  `.iosMode(.inappBoost)` / `.iosMode(.xcuitest)` は iOS のデバイスを動かすモード(実行プロファイルの `iosMode` の `inapp-boost` / `xcuitest`)の条件です。Android のデバイスは制約しません。
   実機で inapp-boost モードを使えずに xcuitest モードで動いたデバイスは xcuitest として扱います。MCP の `ft_run_scenario` は iOS を常に xcuitest モードで動かします。
 - `.minOS(ios:)` と `.minOS(android:)` は別の条件で、それぞれ自分の OS の台だけを制約します。`.minOS(android: "13")` だけを書いても iOS の台は外れず、`.minOS(ios: "27")` だけを書いても Android の台は外れません(両 OS の下限を1つの `@RequiresDevice` に並べて書けます)。OS を絞るときは `.os`(`.os("Android *")` / `.os("iOS *")`)を併せて書きます。
 - 条件はリテラルで書きます。変数・誤ったパターン・OS 名の無い `.os`・矛盾する条件・空の並びはコンパイルエラーです。

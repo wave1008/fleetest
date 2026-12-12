@@ -102,7 +102,7 @@ class 入力の種類ごとに入力できること {
     }
 
     @Test("横向きで一覧が丸ごとキーボードの下に入っても、下の欄へ入力できる")
-    @ExcludesDevice(.iosMode("xcuitest"))  // xcuitest モードの RN はキーボードを副作用なしに閉じられない(探索は失敗文でそう言う)
+    @ExcludesDevice(.iosMode(.xcuitest))  // xcuitest モードの RN はキーボードを副作用なしに閉じられない(探索は失敗文でそう言う)
     func S0050() {
         scenario {
             scene(1, "横向きの下の欄") {

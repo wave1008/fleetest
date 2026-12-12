@@ -79,7 +79,7 @@ final class DeviceRequirementMacroTests: XCTestCase {
         assertMacroExpansion(
             """
             @TestClass
-            @RequiresDevice(.os("iOS *"), .iosMode("inapp-boost"))
+            @RequiresDevice(.os("iOS *"), .iosMode(.inappBoost))
             class T {
                 @Test
                 func S0010() {
@@ -87,6 +87,18 @@ final class DeviceRequirementMacroTests: XCTestCase {
             }
             """,
             expandedSource: expected(entries: [("S0010", [field])]),
+            macroSpecs: macros)
+        assertMacroExpansion(
+            """
+            @TestClass
+            @ExcludesDevice(.iosMode(.xcuitest))
+            class T {
+                @Test
+                func S0010() {
+                }
+            }
+            """,
+            expandedSource: expected(entries: [("S0010", ["deviceRequirements: .init(excluded: [.iosMode(\"xcuitest\")]),"])]),
             macroSpecs: macros)
     }
 
@@ -168,7 +180,7 @@ final class DeviceRequirementMacroTests: XCTestCase {
     // MARK: コンパイルエラー
 
     private static let forms =
-        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\"), .os(\"…\") or .iosMode(\"…\")"
+        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\"), .os(\"…\"), .iosMode(.inappBoost) or .iosMode(.xcuitest)"
 
     func test変数と補間と呼び出しと別の綴りはリテラルでないとして断る() {
         let notLiteral = "@RequiresDevice takes only \(Self.forms), written directly"
@@ -181,6 +193,9 @@ final class DeviceRequirementMacroTests: XCTestCase {
             @RequiresDevice(.model(name()))
             @RequiresDevice(.minOS("18"))
             @RequiresDevice(.unknown)
+            @RequiresDevice(.iosMode("inapp-boost"))
+            @RequiresDevice(.iosMode(.hybrid))
+            @RequiresDevice(.iosMode(mode: .xcuitest))
             class T {
                 @Test
                 func S0010() {
@@ -194,6 +209,10 @@ final class DeviceRequirementMacroTests: XCTestCase {
                 DiagnosticSpec(message: notLiteral, line: 4, column: 17),
                 DiagnosticSpec(message: notLiteral, line: 5, column: 17),
                 DiagnosticSpec(message: notLiteral, line: 6, column: 17),
+                // iosMode は列挙のケースだけ(文字列・未知のケース・ラベル付きは断る)
+                DiagnosticSpec(message: notLiteral, line: 7, column: 17),
+                DiagnosticSpec(message: notLiteral, line: 8, column: 17),
+                DiagnosticSpec(message: notLiteral, line: 9, column: 17),
             ],
             macroSpecs: macros)
     }

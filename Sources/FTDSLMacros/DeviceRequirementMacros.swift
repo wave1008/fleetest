@@ -25,9 +25,15 @@ enum DeviceConditionSpec: Equatable {
         case .minOS(let platform, let version): return ".minOS(\(platform): \"\(version)\")"
         case .model(let p): return ".model(\"\(p)\")"
         case .os(let p): return ".os(\"\(p)\")"
-        case .iosMode(let m): return ".iosMode(\"\(m)\")"
+        case .iosMode(let m):
+            guard let name = Self.iosModeCases.first(where: { $0.value == m })?.key else { return ".iosMode(\"\(m)\")" }
+            return ".iosMode(.\(name))"
         }
     }
+
+    /// DSL の `FTIOSMode` のケース名 → FTCore の `IOSMode` の値。FTCore の `IOSMode.dslCaseNames` の写し(マクロは FTCore に依存できない。
+    /// 一致は `DeviceRequirementMacroPinTests`)
+    static let iosModeCases: [String: String] = ["inappBoost": "inapp-boost", "xcuitest": "xcuitest"]
 
     /// 生成コード(FTCore.DeviceCondition のリテラル)
     var emitted: String {
@@ -133,7 +139,7 @@ extension TestClassMacro {
     static let excludesName = "ExcludesDevice"
 
     private static let conditionForms =
-        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\"), .os(\"…\") or .iosMode(\"…\")"
+        ".foldable, .physical, .virtual, .homeButton, .minOS(ios: \"18\"), .minOS(android: \"15\"), .model(\"…\"), .os(\"…\"), .iosMode(.inappBoost) or .iosMode(.xcuitest)"
 
     /// 属性リストの @RequiresDevice / @ExcludesDevice を読む。書式の診断(リテラルでない・空・宣言の誤り)はここで出す
     static func parseDeviceDeclaration(_ attributes: AttributeListSyntax,
@@ -190,14 +196,19 @@ extension TestClassMacro {
         guard let call = expr.as(FunctionCallExprSyntax.self),
               let callee = call.calledExpression.as(MemberAccessExprSyntax.self), callee.base == nil,
               call.arguments.count == 1, let arg = call.arguments.first,
-              call.trailingClosure == nil, call.additionalTrailingClosures.isEmpty,
-              let value = plainStringValue(arg.expression) else { return nil }
+              call.trailingClosure == nil, call.additionalTrailingClosures.isEmpty else { return nil }
+        // `.iosMode(.inappBoost)` = 引数は列挙のケース(文字列は受けない = 型検査でも通らない)
+        if callee.declName.baseName.text == "iosMode" {
+            guard arg.label == nil, let member = arg.expression.as(MemberAccessExprSyntax.self), member.base == nil,
+                  let mode = DeviceConditionSpec.iosModeCases[member.declName.baseName.text] else { return nil }
+            return .iosMode(mode)
+        }
+        guard let value = plainStringValue(arg.expression) else { return nil }
         switch (callee.declName.baseName.text, arg.label?.text) {
         case ("minOS", "ios"): return .minOS(platform: "ios", version: value)
         case ("minOS", "android"): return .minOS(platform: "android", version: value)
         case ("model", nil): return .model(value)
         case ("os", nil): return .os(value)
-        case ("iosMode", nil): return .iosMode(value)
         default: return nil
         }
     }

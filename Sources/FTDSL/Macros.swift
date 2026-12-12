@@ -105,7 +105,7 @@ public macro Order(_ value: Int) =
 
 /// このクラス(または @Test)を、**全部の条件を満たすデバイス**だけで走らせる。`@TestClass` のクラスと `@Test` に付ける。
 /// 条件: `.foldable` `.physical` `.virtual` `.homeButton` `.minOS(ios: "18")` `.minOS(android: "15")` `.model("iPhone 18*")`
-/// `.os("iOS 27*")`(`||` と `*` はセレクタと同じ)`.iosMode("inapp-boost")`(iOS の実効モード。Android の台は縛らない)。条件はリテラルで直接書く(変数・補間は不可)。クラスとテストの宣言は和を取る。
+/// `.os("iOS 27*")`(`||` と `*` はセレクタと同じ)`.iosMode(.inappBoost)` `.iosMode(.xcuitest)`(iOS の実効モード。Android の台は縛らない)。条件はリテラルで直接書く(変数・補間は不可)。クラスとテストの宣言は和を取る。
 /// `@RunInOrder` / `@RunOnSingleDevice` / `@RunOnSingleMachine` のクラスでは、クラスにだけ付けられる(テストごとの条件は不可)。
 @attached(peer)
 public macro RequiresDevice(_ conditions: FTDeviceCondition...) =

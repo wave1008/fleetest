@@ -103,9 +103,9 @@ final class DeviceRequirementTests: XCTestCase {
         XCTAssertEqual(xcui.iosMode, IOSMode.xcuitest)
         XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), boost), .fits)
         XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), xcui),
-                       .unfit(reasons: [".iosMode(\"inapp-boost\") is required"]))
+                       .unfit(reasons: [".iosMode(.inappBoost) is required"]))
         XCTAssertEqual(DeviceRequirementMatch.fit(exc(.iosMode("xcuitest")), xcui),
-                       .unfit(reasons: [".iosMode(\"xcuitest\") is excluded"]))
+                       .unfit(reasons: [".iosMode(.xcuitest) is excluded"]))
         // Android にはモードが無いので縛らない(重ねても載らない)
         XCTAssertNil(android().withIOSMode(IOSMode.inappBoost).iosMode)
         XCTAssertEqual(DeviceRequirementMatch.fit(req(.iosMode("inapp-boost")), android()), .fits)

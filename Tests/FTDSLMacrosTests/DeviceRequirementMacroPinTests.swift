@@ -44,6 +44,10 @@ final class DeviceRequirementMacroPinTests: XCTestCase {
         }
     }
 
+    func testiosModeのケース名の表はFTCoreの正本と同じ() {
+        XCTAssertEqual(DeviceConditionSpec.iosModeCases, IOSMode.dslCaseNames)
+    }
+
     func test綴りはFTCoreのdescribedと同じ() {
         for (spec, core) in Self.table {
             XCTAssertEqual(spec.described, core.described)

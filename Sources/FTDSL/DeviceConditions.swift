@@ -19,5 +19,12 @@ public struct FTDeviceCondition: Sendable {
     }
     public static func model(_ pattern: String) -> FTDeviceCondition { FTDeviceCondition(condition: .model(pattern)) }
     public static func os(_ pattern: String) -> FTDeviceCondition { FTDeviceCondition(condition: .os(pattern)) }
-    public static func iosMode(_ mode: String) -> FTDeviceCondition { FTDeviceCondition(condition: .iosMode(mode)) }
+    public static func iosMode(_ mode: FTIOSMode) -> FTDeviceCondition { FTDeviceCondition(condition: .iosMode(mode.rawValue)) }
+}
+
+/// `.iosMode(...)` の引数。rawValue は FTCore.IOSMode の値(プロファイルの `iosMode`)。
+/// ケース名はマクロがソースから読む。ケース名と値は FTCore の `IOSMode.dslCaseNames` と一致すること(`IOSModeDSLCaseSyncTests`)
+public enum FTIOSMode: String, CaseIterable, Sendable {
+    case inappBoost = "inapp-boost"
+    case xcuitest = "xcuitest"
 }

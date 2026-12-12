@@ -13,7 +13,8 @@ public enum DeviceCondition: Codable, Equatable, Hashable, Sendable {
     /// `ValuePattern`。正規化した OS 文字列(`"iOS x.y[.z]"` / `"Android x"`)に当てる。全分岐が OS 名で始まること。
     /// パターンに無い OS の台には合わない(`.minOS` と違い、他の OS の台も縛る)
     case os(String)
-    /// iOS のモード(`IOSMode` の値)。台の実効モード(縮退した台は縮退後)に当てる。Android の台は縛らない(モードが無い)
+    /// iOS のモード(`IOSMode` の値。DSL は `FTIOSMode` の列挙で書き、マクロがこの値へ写す)。台の実効モード(縮退した台は縮退後)に当てる。
+    /// Android の台は縛らない(モードが無い)
     case iosMode(String)
 
     /// DSL の書き方どおりの表記(失敗文・診断用。`.minOS(ios: "18")` 等)。FTDSLMacros の `DeviceConditionSpec.described` と同じ綴り
@@ -26,8 +27,15 @@ public enum DeviceCondition: Codable, Equatable, Hashable, Sendable {
         case .minOS(let platform, let version): return ".minOS(\(platform): \"\(version)\")"
         case .model(let p): return ".model(\"\(p)\")"
         case .os(let p): return ".os(\"\(p)\")"
-        case .iosMode(let m): return ".iosMode(\"\(m)\")"
+        case .iosMode(let m): return Self.describedIOSMode(m)
         }
+    }
+
+    /// DSL の綴り(`IOSMode.dslCaseNames` のケース名)。表に無い値は DSL からは書けず、デコードした値だけ(文字列のまま見せる)。
+    /// FTDSLMacros の `DeviceConditionSpec.described` と同じ綴り
+    static func describedIOSMode(_ mode: String) -> String {
+        guard let name = IOSMode.dslCaseNames.first(where: { $0.value == mode })?.key else { return ".iosMode(\"\(mode)\")" }
+        return ".iosMode(.\(name))"
     }
 
     static let osPrefixes: [(platform: String, prefix: String)] = [("ios", "iOS "), ("android", "Android ")]
