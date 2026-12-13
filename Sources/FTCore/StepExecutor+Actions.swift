@@ -330,7 +330,7 @@ extension StepExecutor {
         // 救済の送りごとの事実(送る前の対象と容器の枠・送り方・引き直した枠)。救済を通ったステップの注記と見失った失敗文の末尾にだけ出す
         var ghostTrace: [String] = []
         // 非有限の値で Int() が落ちないように(枠はブリッジの申告のまま)
-        func traceNumber(_ v: Double) -> String { v.isFinite ? String(Int(v.rounded())) : "?" }
+        func traceNumber(_ v: Double) -> String { v.isFinite ? String(Int(saturating: v.rounded())) : "?" }
         func traceRect(_ r: FTRect) -> String {
             "(\(traceNumber(r.x)),\(traceNumber(r.y)) \(traceNumber(r.width))x\(traceNumber(r.height)))"
         }

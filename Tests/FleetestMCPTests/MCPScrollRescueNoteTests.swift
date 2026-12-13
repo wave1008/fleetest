@@ -99,10 +99,39 @@ final class MCPSheetExpansionHeightGateTests: XCTestCase {
         XCTAssertTrue(MCPServer.sheetExpansionGrew(beforeHeight: 283, expandedHeight: nil))
     }
 
+    /// 高さは**画面と重なる部分**で測る(DSL の探索と同じ `SheetGeometry.visibleHeight`)。素の枠で測ると、
+    /// 画面の下へはみ出した一覧(E2EY-RN の `#list_queue` 568..1176)が動かなくても 306 → 608 に「伸びた」と読み、無駄な再試行に進む
+    func testHeightIsMeasuredOnTheVisiblePartOfTheContainer() {
+        let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+        let half = ElementInfo(ref: 1, type: "scrollView", identifier: "list_queue", label: nil, value: nil,
+                               placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 568, width: 402, height: 306), depth: 2)
+        var overflowing = half
+        overflowing.frame = FTRect(x: 0, y: 568, width: 402, height: 608)
+        func tree(_ element: ElementInfo) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: "com.example.app", screen: screen, elements: [element], truncatedCount: 0)
+        }
+        var arg = MCPServer.ScrollFrameArg()
+        arg.original = half
+        let step = FlowStep(action: "scrollTo")
+        let before = MCPServer.scrollFrameHeight(arg, step: step, in: tree(half))
+        let after = MCPServer.scrollFrameHeight(arg, step: step, in: tree(overflowing))
+        XCTAssertEqual(after, 306)
+        XCTAssertFalse(MCPServer.sheetExpansionGrew(beforeHeight: before, expandedHeight: after))
+    }
+
     /// 再試行後に救済前より縮んだ = リスト端のスワイプが外側シートを畳んだ画面(名指しする)
     func testShrunkAfterRetryDetected() {
         XCTAssertEqual(MCPServer.sheetRetryContainerState(beforeHeight: 283, finalHeight: 247),
                        .shrunk)
+    }
+
+    /// 救済前の容器が木に居ても画面の外(見えている高さ 0)なら基準にしない —— 0 を基準にすると縮んだと言えない
+    func testOffscreenContainerBeforeRescueFallsBackToTheExpandedHeight() {
+        XCTAssertEqual(MCPServer.sheetRescueReferenceHeight(before: 0, expanded: 400), 400)
+        XCTAssertEqual(MCPServer.sheetRescueReferenceHeight(before: 283, expanded: 400), 283)
+        XCTAssertEqual(MCPServer.sheetRescueReferenceHeight(before: nil, expanded: 400), 400)
+        XCTAssertEqual(MCPServer.sheetRetryContainerState(
+            beforeHeight: MCPServer.sheetRescueReferenceHeight(before: 0, expanded: 400), finalHeight: 120), .shrunk)
     }
 
     /// 救済前に測れていた容器が再試行後の木から消えた = シートごと閉じた(実測の最悪形)

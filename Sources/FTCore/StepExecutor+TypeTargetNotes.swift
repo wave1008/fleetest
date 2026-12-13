@@ -22,7 +22,7 @@ extension StepExecutor {
     }
 
     /// 入力欄の型(type の対象として複数一致を数えるもの)
-    static let inputFieldTypes: Set<String> = ["textField", "secureTextField", "searchField", "textView"]
+    static let inputFieldTypes = SnapshotRenderer.textInputTypes
 
     /// 既に値のある欄へ追記する注記に添える一文: セレクタが同じ画面の入力欄に複数当たり、先頭へ打った。
     /// 標準アプリのリマインダーは行ごとに題名の欄 `textField "タイトル"` を持ち、`.textField&&タイトル` が残っていた行の欄に追記し続けた。

@@ -106,9 +106,10 @@ extension MCPServer {
         return ScrollFrameArg()
     }
 
-    /// シート展開救済の高さ計測(sheetExpansionGrew / sheetShrunkAfterRetry の入力)。
+    /// シート展開救済の高さ計測(sheetExpansionGrew / sheetShrunkAfterRetry の入力)。**見えている高さ**
+    /// (`SheetGeometry.visibleHeight` = DSL の探索と同じ測り方)を返す。
     /// ref 形式は同じ要素を再照合、セレクタ形式は DSL と同じ照合(`ScrollFrameResolution`)で測る。
-    /// scrollFrame 未指定なら nil = 判定は黙る(sheetExpansionGrew 側の宣言参照)
+    /// scrollFrame 未指定・容器が木に居ないなら nil = 判定は黙る(sheetExpansionGrew 側の宣言参照)
     /// ref で渡された容器を**矩形ではなく `#id` で渡す**(id がその画面で一意で、作ったセレクタが同じ要素に当たるときだけ。
     /// 無ければ nil = 矩形のまま)。矩形は探索の途中で容器が動いても追従せず、消えても止まらない(`scrollFrameUnresolved` は
     /// セレクタにしか効かない)= DSL のシナリオ(容器はセレクタでしか書けない)と挙動が割れていた。
@@ -122,15 +123,16 @@ extension MCPServer {
         return locator
     }
 
-    private static func scrollFrameHeight(_ arg: ScrollFrameArg, step: FlowStep,
+    static func scrollFrameHeight(_ arg: ScrollFrameArg, step: FlowStep,
                                           in snapshot: SnapshotResponse) -> Double? {
         if let original = arg.original {
             guard case .found(let found, _) = RefGuard.relocate(
                 original, in: snapshot.elements, screen: snapshot.screen) else { return nil }
-            return found.frame.height
+            return SheetGeometry.visibleHeight(found.frame, screen: snapshot.screen)
         }
-        guard let locator = step.scrollFrame else { return nil }
-        return ScrollFrameResolution.resolve(locator, in: snapshot)?.frame.height
+        guard let locator = step.scrollFrame,
+              let frame = ScrollFrameResolution.resolve(locator, in: snapshot)?.frame else { return nil }
+        return SheetGeometry.visibleHeight(frame, screen: snapshot.screen)
     }
 
     /// `StepExecutor` を組むための2つの入力(releasesScrollTouch の反転元 / 空打ちゲート用
@@ -440,7 +442,7 @@ extension MCPServer {
                     // 戻ったなら、その高さとの比較で「再試行がまた畳んだ」を言える。
                     // gone(容器ごと消えた)はここでは言わない —— 展開直後の木はシートの
                     // アニメーション中で計測が不安定(実測)。最終木での判定は下の失敗文が持つ
-                    let referenceHeight = beforeHeight ?? expandedHeight
+                    let referenceHeight = Self.sheetRescueReferenceHeight(before: beforeHeight, expanded: expandedHeight)
                     let finalHeight = Self.scrollFrameHeight(scrollFrameArg, step: step, in: after)
                     if !StepExecutor.isSuccess(outcome.status),
                        Self.sheetRetryContainerState(beforeHeight: referenceHeight,

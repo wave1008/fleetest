@@ -1004,8 +1004,8 @@ public final class StepExecutor {
                                                       guardMs: phase.guardMs, ocrMs: phase.ocrMs),
                                    driverFallback: noteWithInterrupt(
                                        Self.joinNotes(outcome.driverFallback, Self.droppingNote(systemAlertAdvisoryThisStep,
-                                                      carriedBy: Self.failureText(of: status), from: systemAlertAdvisoryThisStep), readerNotesText()),
-                                       failed: !Self.isSuccess(status), failureText: Self.failureText(of: status)),
+                                                      carriedBy: status.failureMessage, from: systemAlertAdvisoryThisStep), readerNotesText()),
+                                       failed: !Self.isSuccess(status), failureText: status.failureMessage),
                                    notes: collectedNotes(),
                                    trace: finishedTrace(),
                                    // `select` は可視性検証に入る(skipped の注記を立てる)ので、入った事実も載せる。載せないと
@@ -1036,7 +1036,7 @@ public final class StepExecutor {
                 if case .failed = status { markFailure(.assertion) }
                 // 時間切れの原因が前面のシステムアラートなら題名を添える(登録が無いときだけ・1往復)
                 // 読んだ木が別アプリのものでアプリのプロセスが居ないなら、通した検証も落ちた検証もその事実にする(DR-317)
-                if Self.isSuccess(status) || (Self.isFailed(status) && !searchReportedAppGoneThisStep),
+                if Self.isSuccess(status) || (status.isFailed && !searchReportedAppGoneThisStep),
                    let gone = await appGoneFailure(owner: lastTreeOwnerThisStep, sentSwipes: scrollSwipesThisStep ?? 0) {
                     status = failedWithoutKind(gone)
                 }

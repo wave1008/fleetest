@@ -101,4 +101,17 @@ public enum SheetGeometry {
             $0.scrollable == true && isPlausibleSheet(frame: $0.frame, in: snapshot)
         }
     }
+
+    /// シートの一覧の**見えている高さ** = 画面と重なる部分の高さ(重ならなければ 0)。伸び縮みはこれで言う ——
+    /// 素の枠の高さだと、画面の下へはみ出した一覧(E2EY-RN の半分のシートの `#list_queue` 568..1176)が広がらなくても
+    /// 306 → 608 に「伸びた」と読み、事実と違う「the sheet was expanded」を言った。DSL の探索と MCP の救済が共有する
+    public static func visibleHeight(_ frame: FTRect, screen: FTRect) -> Double {
+        ScrollGeometry.intersection(frame, screen)?.height ?? 0
+    }
+
+    /// シートを広げた後に一覧が伸びたか(引数はどちらも `visibleHeight`)。+1 は同じ高さの描画の揺らぎ(pt/px)。
+    /// 測れなかったときの倒し方は呼び手ごとに違う(DSL = 伸びていない・MCP = 救済を奪わない)ので、ここでは持たない
+    public static func expansionGrew(beforeVisibleHeight: Double, afterVisibleHeight: Double) -> Bool {
+        afterVisibleHeight > beforeVisibleHeight + 1
+    }
 }

@@ -31,11 +31,6 @@ extension StepExecutor {
         return joined
     }
 
-    static func failureText(of status: StepResult.Status) -> String? {
-        if case .failed(let message) = status { return message }
-        return nil
-    }
-
     /// 覆い(キーボードを含む)の下のまま見つかった対象は、向き・払う上限・待ちでは出せない = その向きの案内を重ねない
     static func coveredStopDropsDirectionAdvice(covered: Bool, _ result: ScrollSearchResult?) -> Bool {
         covered && result?.stoppedUnmoving == true && result?.appLeftForeground == nil

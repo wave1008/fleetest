@@ -696,8 +696,7 @@ extension StepExecutor {
                                                                phase: &phase) {
                         resolvedElementThisStep = other
                         if guardCostExtended { noteCodesThisStep.insert(.guardRetaken) }
-                        if let fallback = d.usedFallback { return .passedViaFallback(fallback) }
-                        return .passed
+                        return .passed(fallback: d.usedFallback)
                     }
                     lastOcclusion = flip   // 覆われている: 可視化を待つ(下の sleep へ)
                     staleUntilDeadline = nil
@@ -709,8 +708,7 @@ extension StepExecutor {
                 } else {
                     resolvedElementThisStep = d.element
                     if guardCostExtended { noteCodesThisStep.insert(.guardRetaken) }
-                    if let fallback = d.usedFallback { return .passedViaFallback(fallback) }
-                    return .passed
+                    return .passed(fallback: d.usedFallback)
                 }
             } else {
                 lastOcclusion = nil; visibilityFailureThisStep = nil   // #5: 直近は未発見 → 過去の occlusion 失敗を無効化(消失時に stale を返さない)
@@ -728,8 +726,7 @@ extension StepExecutor {
                         resolvedElementThisStep = element
                         // **SpringBoard 側で解決した** = この検証はアラート自身が対象
                         resolvedViaSystemUIThisStep = true
-                        if let fallback { return .passedViaFallback(fallback) }
-                        return .passed
+                        return .passed(fallback: fallback)
                     }
                     // 待っている要素がどちらにも居ないなら、システム許可アラートが被さって
                     // いないかを見る(閉じたら次の周回で普通に解決される)。
@@ -783,8 +780,7 @@ extension StepExecutor {
         // 締め切りまで絵が古いままだった: 古い絵では判定できないので素通り(注記 stale-screenshot は立っている)
         if let stale = staleUntilDeadline {
             resolvedElementThisStep = stale.element
-            if let fallback = stale.fallback { return .passedViaFallback(fallback) }
-            return .passed
+            return .passed(fallback: stale.fallback)
         }
         if let found = try await appXCUITestTreeMatch(step: step, phase: &phase) {
             resolvedElementThisStep = found
@@ -922,8 +918,7 @@ extension StepExecutor {
                     // スクショと食い違うためガードを掛けない(exist の fsnap 経路と同契約)。
                     if fromFallbackDriver {
                         resolvedElementThisStep = element
-                        if let fallback { return .passedViaFallback(fallback) }
-                        return .passed
+                        return .passed(fallback: fallback)
                     }
                     guardEvalCount += 1
                     if let flip = try await occlusionFlip(
@@ -943,8 +938,7 @@ extension StepExecutor {
                             }, phase: &phase) {
                             resolvedElementThisStep = other
                             if guardCostExtended { noteCodesThisStep.insert(.guardRetaken) }
-                            if let fallback { return .passedViaFallback(fallback) }
-                            return .passed
+                            return .passed(fallback: fallback)
                         }
                         lastOcclusion = flip   // 覆われている: 可視化を待つ
                         staleUntilDeadline = nil
@@ -955,8 +949,7 @@ extension StepExecutor {
                     } else {
                         resolvedElementThisStep = element
                         if guardCostExtended { noteCodesThisStep.insert(.guardRetaken) }
-                        if let fallback { return .passedViaFallback(fallback) }
-                        return .passed
+                        return .passed(fallback: fallback)
                     }
                 } else {
                     lastOcclusion = nil; visibilityFailureThisStep = nil   // 直近の観測はテキスト不一致 → 過去の occlusion 失敗は無効化
@@ -1009,8 +1002,7 @@ extension StepExecutor {
         // 締め切りまで絵が古いままだった: 素通り(exists と同契約)
         if let stale = staleUntilDeadline {
             resolvedElementThisStep = stale.element
-            if let fallback = stale.fallback { return .passedViaFallback(fallback) }
-            return .passed
+            return .passed(fallback: stale.fallback)
         }
         let subject = assert == "idEquals" ? "id"
             : (assert.hasPrefix("value") ? "value" : "text")
@@ -1392,8 +1384,7 @@ extension StepExecutor {
                         passConfirmed = true
                         continue
                     }
-                    if let fallback { return .passedViaFallback(fallback) }
-                    return .passed
+                    return .passed(fallback: fallback)
                 }
             }
             if Date() >= deadline {
@@ -1497,8 +1488,7 @@ extension StepExecutor {
                 found = true
                 if element.enabled == wantEnabled {
                     resolvedElementThisStep = element
-                    if let fallback { return .passedViaFallback(fallback) }
-                    return .passed
+                    return .passed(fallback: fallback)
                 }
             }
             if Date() >= deadline {
@@ -1682,8 +1672,7 @@ extension StepExecutor {
                 let satisfied = wantChecked ? state == .on : (state == .off || (state == .unknown && !unseen))
                 if satisfied {
                     resolvedElementThisStep = element
-                    if let fallback { return .passedViaFallback(fallback) }
-                    return .passed
+                    return .passed(fallback: fallback)
                 }
             }
             if Date() >= deadline {
@@ -1753,8 +1742,7 @@ extension StepExecutor {
                                                                 with: classifier, phase: &phase)
                 if let label = lastClassification?.label, DefaultClassifier.matches(label: label, expected: expected) {
                     resolvedElementThisStep = element
-                    if let fallback { return .passedViaFallback(fallback) }
-                    return .passed
+                    return .passed(fallback: fallback)
                 }
             }
             if Date() >= deadline { break }

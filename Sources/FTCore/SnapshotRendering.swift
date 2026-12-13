@@ -613,6 +613,8 @@ public enum SnapshotRenderer {
         return middleTruncationHint(bare, in: snapshot)
     }
 
+    /// 文字の入力欄の型の定義(リテラルを写さない)。**写しは `TypeReadback.isTextInput` の1か所だけ** —— ブリッジに単体で
+    /// コンパイルされるファイルで FTCore の他の型を参照できない。揃いは `TypeReadbackTests.testIsTextInputMatchesTheSharedTypeSet`
     public static let textInputTypes: Set<String> = [
         "textField", "secureTextField", "textView", "searchField",
     ]

@@ -41,7 +41,7 @@ extension MCPServer {
     /// ときに救済を奪わない)。+1 は同一高の描画ゆらぎ吸収
     static func sheetExpansionGrew(beforeHeight: Double?, expandedHeight: Double?) -> Bool {
         guard let beforeHeight, let expandedHeight else { return true }
-        return expandedHeight > beforeHeight + 1
+        return SheetGeometry.expansionGrew(beforeVisibleHeight: beforeHeight, afterVisibleHeight: expandedHeight)
     }
 
     /// シートを広げただけで目標が画面に出たか。出ていれば**再スワイプはしない**
@@ -150,6 +150,12 @@ extension MCPServer {
     /// 最終画面が地図だけになっていた)。縮んでいたら `shrunk`。救済前から測れていない
     /// 容器については黙る(嘘を足さない)
     enum SheetRetryContainerState { case silent, shrunk, gone }
+    /// 縮んだかの基準: 救済前に**見えていた**高さ、無ければ展開直後の高さ。救済前の容器が木に居ても画面の外(見えている高さ 0)なら
+    /// 基準にしない —— 0 を基準にすると最終の高さが何であれ縮んだと言えず、「再試行がまた畳んだ」を黙る
+    static func sheetRescueReferenceHeight(before: Double?, expanded: Double?) -> Double? {
+        if let before, before > 0 { return before }
+        return expanded
+    }
     static func sheetRetryContainerState(beforeHeight: Double?, finalHeight: Double?)
         -> SheetRetryContainerState {
         guard let beforeHeight else { return .silent }

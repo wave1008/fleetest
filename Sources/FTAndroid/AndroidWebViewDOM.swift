@@ -298,7 +298,7 @@ public enum AndroidWebViewDOM {
     /// **対応付けない** —— 取り違えると**画面に出ているのと違う欄へ書き込む**(沈黙する誤り)。
     /// 404 なら少なくとも気付ける
     static func bridgeRefMap(dom: [ElementInfo], droppedA11y: [ElementInfo]) -> [Int: Int] {
-        let inputs: Set<String> = ["textField", "secureTextField", "textView", "searchField"]
+        let inputs = SnapshotRenderer.textInputTypes
         let a11yInputs = droppedA11y.filter { inputs.contains($0.type) }
         guard !a11yInputs.isEmpty else { return [:] }
         func area(_ element: ElementInfo) -> Double { element.frame.width * element.frame.height }

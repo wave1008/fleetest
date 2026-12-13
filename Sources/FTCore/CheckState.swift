@@ -20,7 +20,7 @@ public enum CheckStateReading {
     /// value "1"/"0"/"2" を状態として読む型(iOS)。**型で絞る** —— button のバッジ数 "1" 等を読まないため
     static let numericStateTypes: Set<String> = ["switch", "toggle", "checkBox", "radioButton"]
     /// 入力欄の value は利用者が打った文字列(Android の EditText も "1" になりうる)
-    static let textEntryTypes: Set<String> = ["textField", "secureTextField", "textView", "searchField", "staticText"]
+    static let textEntryTypes = SnapshotRenderer.textInputTypes.union(["staticText"])
 
     public static func state(of element: ElementInfo, isAndroid: Bool) -> CheckState {
         // **DOM 経路の要素は OS に依らず "2" = indeterminate**(WebViewDOMSnapshot が mixed を checked:false +
@@ -60,7 +60,7 @@ public enum CheckStateReading {
         // Android の value "1"/"0" はブリッジが checkable のノードにだけ載せる。StaticText
         // (CheckedTextView)にも載るが、入力欄の value は打った文字列なので除く
         let eligible = isAndroid
-            ? !["textField", "secureTextField", "textView", "searchField"].contains(type)
+            ? !SnapshotRenderer.textInputTypes.contains(type)
             : numericStateTypes.contains(type)
         guard eligible else { return nil }
         switch value {

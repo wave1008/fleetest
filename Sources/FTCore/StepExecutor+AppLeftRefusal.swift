@@ -186,11 +186,6 @@ extension StepExecutor {
         return AppProcessGone.message(launched: launched, owner: owner)
     }
 
-    static func isFailed(_ status: StepResult.Status) -> Bool {
-        if case .failed = status { return true }
-        return false
-    }
-
     /// 空要素を返す skipped の理由。このシナリオが止めたままなら、無い理由は止めた事実(続く検証の失敗文と同じ事実)
     var selectEmptyReason: String {
         guard appUnderTestStopped else { return Self.selectNotFoundReason }

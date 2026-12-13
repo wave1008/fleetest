@@ -210,6 +210,17 @@ final class TypeReadbackTests: XCTestCase {
         XCTAssertFalse(TypeReadback.isTextInput(element(ref: 1, type: "staticText")))
     }
 
+    /// ブリッジに単体でコンパイルされる `isTextInput` は写しを持つ(FTCore の他の型を参照できない)。正の定義と揃っていること
+    func testIsTextInputMatchesTheSharedTypeSet() {
+        for type in SnapshotRenderer.textInputTypes {
+            XCTAssertTrue(TypeReadback.isTextInput(element(ref: 1, type: type)), type)
+        }
+        let others = ["button", "staticText", "other", "switch", "cell", "image", "link", "webView", "secureTextFields"]
+        for type in others where !SnapshotRenderer.textInputTypes.contains(type) {
+            XCTAssertFalse(TypeReadback.isTextInput(element(ref: 1, type: type)), type)
+        }
+    }
+
     // MARK: - isPositivelyNonTextInput(撃ち直しを断ってよいほど確実に入力欄でないか)
 
     func testPositivelyNonTextInputRequiresConfirmedNonSelfRendered() {

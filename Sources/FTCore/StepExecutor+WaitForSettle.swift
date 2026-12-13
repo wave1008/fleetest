@@ -172,7 +172,7 @@ extension StepExecutor {
     static let caretFieldSlackPt = 2.0
 
     static func isTextInputType(_ type: String) -> Bool {
-        ["textField", "secureTextField", "textView", "searchField"].contains(type)
+        SnapshotRenderer.textInputTypes.contains(type)
     }
 
     /// カーソルの点滅と言える入力欄: 焦点の印のある欄、印が無ければ(CMP の iOS の in-app の木は付けない)キーボードが出ている間の

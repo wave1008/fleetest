@@ -705,12 +705,12 @@ extension StepExecutor {
         return 1
     }
 
-    /// シートを広げるドラッグの後に一覧が伸びたか。**前後とも画面と重なる部分で比べる**(`before` は画面と交わった枠)。
-    /// 広げた後だけ素の枠で比べると、画面の下へはみ出した一覧(E2EY-RN の半分のシートの `#list_queue` 568..1176)は
-    /// 広がらなくても 306 → 608 に「伸びた」と読み、失敗文が事実と違う「the sheet was expanded」を言った
+    /// シートを広げるドラッグの後に一覧が伸びたか(`before` は画面と交わった枠)。判定は `SheetGeometry.expansionGrew`(MCP の救済と共有)。
+    /// 広げた後の容器が引けなければ伸びていない
     static func sheetExpandGrew(before: FTRect, after: FTRect?, screen: FTRect) -> Bool {
-        guard let after, let visible = ScrollGeometry.intersection(after, screen) else { return false }
-        return visible.height > before.height + 1
+        guard let after else { return false }
+        return SheetGeometry.expansionGrew(beforeVisibleHeight: SheetGeometry.visibleHeight(before, screen: screen),
+                                           afterVisibleHeight: SheetGeometry.visibleHeight(after, screen: screen))
     }
 
     /// 明示 scrollFrame の容器が、探索の軸(`vertical`)と**違う軸にしか動かない**か。申告した向きがあればそれが全て、
@@ -847,7 +847,7 @@ extension StepExecutor {
     }
 
     static func traceRectText(_ r: FTRect) -> String {
-        func n(_ v: Double) -> String { v.isFinite ? String(Int(v.rounded())) : "?" }
+        func n(_ v: Double) -> String { v.isFinite ? String(Int(saturating: v.rounded())) : "?" }
         return "(\(n(r.x)),\(n(r.y)) \(n(r.width))x\(n(r.height)))"
     }
 

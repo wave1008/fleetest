@@ -1488,7 +1488,7 @@ public enum TapTargetGeometry {
     /// 中身を寄せ、キーボードで縮んだ窓へ大きく動かすと隣の行が指の下へ来る)なので、焦点を取らない部品(ボタン等)で中心が容器の中なら
     /// 中心のタップはその部品に届く(実測・Apple マップの地図モードのボタンが容器から 2pt はみ出すだけで警告と空振りの寄せが出た。
     /// タップは届いて checked になった)。中心が容器の外の形は型に関わらず従来どおり
-    static let focusShiftTypes: Set<String> = ["textField", "secureTextField", "searchField", "textView"]
+    static let focusShiftTypes = SnapshotRenderer.textInputTypes
 
     static func focusMayShiftContent(_ element: ElementInfo) -> Bool {
         focusShiftTypes.contains(element.type)
