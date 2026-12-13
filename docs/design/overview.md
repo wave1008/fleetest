@@ -289,7 +289,8 @@ FM が死んでいると screenLooksLike は素通りし、テキストの可視
   `ft_status` にも出る
 - ステップ単位は `notes` の `visibility-guard-skipped`(FM に訊いて判定が返らなかったステップ)。幾何の段(中心が画面外なら不可視)は
   FM が死んでいても効く。幾何の段の陽性対照は `TestProjects/E2E-iOS/scenarios/_disabled/95_可視性の幾何.swift`
-  (プロファイル `ios-fpc`。`text visibility check failed (offscreen)` で落ちるのが正常)
+  (プロファイル `ios-fpc`。`text visibility check failed (offscreen)` で落ちるのが正常)。`visibility: .hidden` の画素の経路
+  (FM・OCR が読める文字が無いと読み、領域にインクが無い)の陽性対照は `95_描かれていない文字.swift`(`ios-fpc` と `ios-ocr-only`)
 - availability は available を返したまま死ぬことがある(Apple 側。FB 報告済み)。
   `SystemLanguageModel(guardrails: .permissiveContentTransformations)` でも回避できない
 - この行が出ている run の読み方と切り分けは docs/verification/triage.md「FM(Foundation Models)が全滅したら」

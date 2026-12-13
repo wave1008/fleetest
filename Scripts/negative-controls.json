@@ -30,6 +30,38 @@
       }
     },
     {
+      "project": "E2E-iOS", "file": "95_描かれていない文字.swift", "profile": "ios-fpc", "os": "ios",
+      "class": "描かれていない文字",
+      "guards": "visibility: .hidden の画素の経路(FM が読める文字が無いと読み、領域にインクが無い → 描かれていないとして緑)。S0030 で同じ要素が画面内にあることを確かめる",
+      "watches": ["Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/Visibility.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/RenderCollapse.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/CommandsVerify.swift", "E2EAppIOS/Sources/Screens/CoverScreen.swift", "Sources/FTFoundationModels/OcclusionVerifier.swift", "Sources/FTFoundationModels/FMServeServer.swift", "Sources/FTCore/FMVisionSupport.swift", "Sources/FTCore/FMCallAdmission.swift"],
+      "scenarios": {
+        "S0010": { "expect": "green", "fmCallsAtLeast": { "occlusion": 1 }, "requiresFM": true },
+        "S0020": { "expect": "green", "fmCallsAtLeast": { "occlusion": 1 }, "requiresFM": true },
+        "S0030": { "expect": "red", "command": "exist", "failureKind": "assertion",
+                   "detailContains": ["text visibility check failed (on screen)", "[notRendered]"],
+                   "detailNotContains": ["judged by OCR", "the element's area is not blank", "text element(s) the tree reports on screen", "is a single colour"],
+                   "fmCallsAtLeast": { "occlusion": 1 },
+                   "requiresFM": true },
+        "S0040": { "expect": "red", "command": "exist", "failureKind": "assertion",
+                   "detailContains": ["visibility check failed: id=txt_paint_target is drawn on the screen"] }
+      }
+    },
+    {
+      "project": "E2E-iOS", "file": "95_描かれていない文字.swift", "profile": "ios-ocr-only", "os": "ios",
+      "class": "描かれていない文字",
+      "guards": "visibility: .hidden の画素の経路のうち OCR だけで判定する形(fmTextVisibilityCheck: false。OCR が何も読めず、領域にインクが無い → 描かれていないとして緑)",
+      "watches": ["Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/Visibility.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/RenderCollapse.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/CommandsVerify.swift", "E2EAppIOS/Sources/Screens/CoverScreen.swift"],
+      "scenarios": {
+        "S0010": { "expect": "green" },
+        "S0020": { "expect": "green" },
+        "S0030": { "expect": "red", "command": "exist", "failureKind": "assertion",
+                   "detailContains": ["text visibility check failed (on screen, judged by OCR)", "[notRendered]", "observed=\"\""],
+                   "detailNotContains": ["text element(s) the tree reports on screen", "is a single colour"] },
+        "S0040": { "expect": "red", "command": "exist", "failureKind": "assertion",
+                   "detailContains": ["visibility check failed: id=txt_paint_target is drawn on the screen"] }
+      }
+    },
+    {
       "project": "E2E-iOS", "file": "97_入力欄でないrefへのtype.swift", "profile": "ios-inapp-boost", "os": "ios",
       "class": "入力欄でないrefへのtype",
       "guards": "欄に焦点を残したまま入力欄でない要素へ type しても、前の欄へ打たずに撃つ前に断る(nonTextInputPreflightRefusal)。409 で XCUITest へ撃ち直さない門(nonTextInputFallbackRefusal)はボタン型の容器でしか届かず、この画面には無いので単体テスト(StepExecutorTests の buttonWrappingOneField を使う3本)が持つ",

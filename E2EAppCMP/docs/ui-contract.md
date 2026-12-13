@@ -588,6 +588,9 @@ FM 呼び出し 0 で緑になった)。**この面に文字を足すと witness
 **対象を Button にしても死ぬ** —— `OcclusionEligibility` はテキスト型(staticText 等)だけを
 FM に回す(button はアイコンのラベルが説明文になりがちで約50%誤反転するため)。
 2026-09-03 に Button 版で実測したところ、guard は 6ms で素通りし FM 呼び出しは 0 だった。
+**`visibility: .hidden` の画素の経路の witness も兼ねる**(覆った状態では FM も OCR も文字を読めず、領域のインクが無い =
+描かれていないと数える形。陽性対照は `TestProjects/E2E-iOS/scenarios/_disabled/95_描かれていない文字.swift`)。
+覆いに模様を付けると、インクがあるので判定できない側に倒れて witness が死ぬ。
 
 `#btn_request_photos` は「OS のアラートがアプリを覆う」形の唯一の witness。
 **ATT ではなく写真**なのは、ATT が `simctl privacy` に該当サービスを持たず一度答えると

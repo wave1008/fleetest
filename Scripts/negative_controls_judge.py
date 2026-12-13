@@ -36,12 +36,17 @@ def judge_scenario(spec, result):
 
     if spec["expect"] == "green":
         if passed:
+            # FM の経路の緑は、FM が判定を返さなかった回なら確かめていない(赤の requiresFM と同じく未検証。❌ に畳まない)
+            if spec.get("requiresFM") and fm_gave_no_verdict(result):
+                return "unverified", ["FM が判定を返さなかった(この機械の FM が使えない)。FM の経路は未検証"]
             # 緑でも、守っている経路を通った印(注記)が無ければその経路を確かめていない
             missing = [n for n in spec.get("notesContains", []) if n not in _notes(result)]
             # 別の救済(自己修復など)で緑になった回は、守っている経路で通ったとは言えない
             rescued = [n for n in spec.get("notesAbsent", []) if n in _notes(result)]
             problems = [f"緑だが注記 {n} が無い(この経路を通っていない): {sorted(_notes(result))}" for n in missing]
             problems += [f"緑だが注記 {n} が付いた(別の救済で通った): {sorted(_notes(result))}" for n in rescued]
+            # FM を呼んだ回数(画面外の幾何など FM より前の段で緑になった回を見分ける)
+            problems += _fm_call_shortfalls(spec, result)
             return ("fail", problems) if problems else ("ok", [])
         fs = _failed_step(result)
         return "fail", [f"緑のはずが赤: {fs.get('description')} — {(fs.get('detail') or '')[:200]}"]
@@ -90,13 +95,19 @@ def judge_scenario(spec, result):
     for s in spec.get("detailNotContains", []):
         if s in detail:
             problems.append(f"失敗文言に「{s}」がある(狙いと別の段で落ちている): {detail[:200]}")
+    problems += _fm_call_shortfalls(spec, result)
+
+    return ("fail", problems) if problems else ("ok", [])
+
+
+def _fm_call_shortfalls(spec, result):
     by_kind = ((result.get("fm") or {}).get("byKind") or {})
+    out = []
     for kind, at_least in (spec.get("fmCallsAtLeast") or {}).items():
         calls = (by_kind.get(kind) or {}).get("calls", 0)
         if calls < at_least:
-            problems.append(f"fm.byKind.{kind}.calls が {at_least} 未満: {calls}")
-
-    return ("fail", problems) if problems else ("ok", [])
+            out.append(f"fm.byKind.{kind}.calls が {at_least} 未満: {calls}")
+    return out
 
 
 def class_matches(scenario_id, cls):

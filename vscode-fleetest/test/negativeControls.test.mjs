@@ -156,6 +156,14 @@ test('緑の対照に別の救済の注記が付いたら ❌(notesAbsent)', () 
   assert.equal(judge(spec, { passed: true, timeline: [{ notes: ['heal-fingerprint-match'] }] }).verdict, 'fail')
 })
 
+test('緑の対照も FM の呼び出し回数を見る・FM が答えなかった回は ⚠️(fmCallsAtLeast / requiresFM)', () => {
+  const spec = { expect: 'green', fmCallsAtLeast: { occlusion: 1 }, requiresFM: true }
+  assert.equal(judge(spec, { passed: true, fm: { byKind: { occlusion: { calls: 2 } } }, timeline: [] }).verdict, 'ok')
+  // FM より前の段(画面外の幾何)で緑になった回 = FM を呼んでいない
+  assert.equal(judge(spec, { passed: true, timeline: [] }).verdict, 'fail')
+  assert.equal(judge(spec, { passed: true, timeline: [{ notes: ['visibility-guard-skipped'] }] }).verdict, 'unverified')
+})
+
 test('appCrash の evidence が違う・無いなら ❌', () => {
   const spec = { expect: 'red', appCrash: 'fatalException' }
   assert.equal(judge(spec, failed(offscreen)).verdict, 'fail')
