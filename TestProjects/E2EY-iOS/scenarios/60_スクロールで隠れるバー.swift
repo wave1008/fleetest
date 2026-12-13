@@ -108,7 +108,7 @@ class スクロールで隠れるバーを扱えること {
         }
     }
 
-    @Draft("既知の制約: XCUITest で隠れたバーを戻した直後の tap(\"#fab_hiding\") が「#row_h_11 is drawn over it」と撃たずに断られる(7/7。原因は未測定。in-app の S0010 は押せる)")
+    @Draft("既知の制約(OI-211): 送って戻した FAB に XCUITest の isHittable が false を返し(本物のタッチは FAB に届く)、xcuitest モードには届き先を確かめる材料が無いので tap(\"#fab_hiding\") を撃たずに断る。in-app の S0010 は押せる")
     @Test("戻した直後に FAB と下部バーを押せる(XCUITest)")
     @RequiresDevice(.iosMode(.xcuitest))
     func S0040() {

@@ -515,6 +515,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 戻す条件: XCUITest の側で本物のタッチの当たり先を答える手が見つかったら(公開 API には無い)
 - 棚卸し(2026-11-25 夜): 新しい材料なし(xcuitest モードの木の形)
 - 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): xcuitest モードには本物のタッチの届き先を答える API が無い(`hitPoint` や点の要素も `isHittable` と同じ AX の当たり判定)。FAB は文字が無く OCR も効かない = 材料なしのまま
+- 再確認(2026-12-14): E2EY-iOS の隠れるバーを xcuitest と in-app でテストに分けた。xcuitest の押す部分は S0040(`@Draft`。この項目を名指す)で、断りは 7/7 で同じ(「#row_h_11 is drawn over it」)。in-app の S0010 は押せる
 
 ### OI-210 iPhone Duo の折りたたんだ状態で、キーボードに押し上げられて上端で半分切れたテキストの検証が OCR の読み誤りで赤
 - 状態: 再現済み
