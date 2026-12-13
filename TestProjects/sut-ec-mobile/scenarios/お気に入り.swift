@@ -1,70 +1,34 @@
 // お気に入り.swift
-// testbase: TC-70(SC-70)登録と一覧 / TC-72(SC-72)一覧から解除。
+// testbase: TC-70(SC-70)登録と一覧 / TC-72(SC-72)解除。TC-72 の「一覧から解除」は、一覧の ♡ が iOS の
+// inapp-boost モードで状態を変えなかったため、一覧から開いた詳細の ♡ で解除する形で代える。
 // 商品詳細の ♡(#btn_wishlist_toggle)でお気に入り登録/解除ができ、お気に入りタブに反映されることを検証。
-// ♡ はトグルでラベルが「お気に入りに追加」↔「お気に入りから削除」に切り替わる(状態依存)。
-// 偽の成功の対策: トグルは状態依存なので、まず「未登録」に初期化してから登録→確認→後処理で解除する。
-// セレクタは iPhone 17 Pro(iOS 27.0)/ja_JP・修正版ビルドで採取。
+// ♡ はトグルでラベルが「お気に入りに追加」↔「お気に入りから削除」に切り替わる(iOS / Android とも読める)。
+// 誤った緑の対策: clearAppData() でゲストの空のお気に入りから始め(ゲストのお気に入りは起動し直すと空になる)、
+// 未登録を確かめてから登録→確認→解除する。
 
 import FTDSL
 
-@TestClass  // iOS/Android 両対応(#id は testTag→resource-id/accessibilityId で共通)
+@TestClass
 class お気に入りを登録解除できること {
 
-    // launchApp は直前画面から再開する。各 @Test の前に毎回実行され、
-    // 以降の正規化・初期化は各シナリオの scene 1 が担う
     func beforeEach() {
+        // アプリのデータを消去する(ゲストの空のお気に入りから始めるため)
+        clearAppData()
         // アプリを起動する
         launchApp()
     }
 
-    // お気に入りは実行を跨いで永続する。緑経路の後処理は scene 4 が担い、失敗時はここで外す
-    // (失敗はシナリオ全体を中断するので scene 4 は実行されない)。一覧の♡は iOS inapp で
-    // 効かないため(scene 4 と同じ理由)、詳細に入って #btn_wishlist_toggle で外す
-    func afterEach() {
-        // 戻るボタンがあればタップする
-        ifCanSelect("#btn_back") {
-            // 戻るボタンをタップする
-            tap("#btn_back")
-        }
-        // お気に入りタブがあればタップする
-        ifCanSelect("#tab_wishlist") {
-            // お気に入りタブをタップする
-            tap("#tab_wishlist")
-        }
-        // お気に入りに「ミニマルデザイン腕時計」があれば、詳細を開いて♡を外す
-        ifCanSelect("#product_card_fashion_5", waitSeconds: 1) {
-            // 「ミニマルデザイン腕時計」の商品カードをタップする
-            tap("#product_card_fashion_5")
-            // ♡ボタンをタップする(詳細の読み込みを5秒まで待つ)
-            tap("#btn_wishlist_toggle", waitSeconds: 5)
-            // 戻るボタンをタップする
-            tap("#btn_back")
-        }
-    }
-
-    @Test("商品をお気に入りに登録してタブで確認できる")
+    @Test("商品をお気に入りに登録し、解除できる")
     func S0010() {
         scenario {
-            scene(1, "対象商品を未登録状態にする(初期化)") {
+            scene(1, "対象商品が未登録であることを確かめる") {
                 action {
-                    // ホームタブをタップする(前回の続きの画面から始まってもホームにそろえる)
-                    tap("#tab_home")
-                    // おすすめの「ミニマルデザイン腕時計」の商品カードをタップする(おすすめの読み込みを5秒まで待つ)
-                    tap("#product_card_fashion_5", waitSeconds: 5)
-                    // 「お気に入りから削除」があれば(登録済みなら)外して未登録にする
-                    ifCanSelect("お気に入りから削除") {
-                        // ♡ボタンをタップする
-                        tap("#btn_wishlist_toggle")
-                    }
+                    // おすすめの「ミニマルデザイン腕時計」をタップする(おすすめの読み込みを5秒まで待つ)
+                    tap("ミニマルデザイン腕時計", waitSeconds: 5)
                 }.expectation {
-                    /* ♡ の状態は contentDescription。Android(Compose)ではトグルの状態ラベルが
-                       実機ツリーに label として安定露出せず解決不能。登録成立の横断的証拠は scene3
-                       (お気に入りタブに商品が出る)で取る。in-place の状態確認は iOS 限定。 */
-                    // iOS では「お気に入りに追加」と表示されていること(♡が未登録の状態)
-                    ios {
-                        // 「お気に入りに追加」と表示されていること
-                        exist("お気に入りに追加")
-                    }
+                    /* 下の「関連商品」のカードの ♡ も同じ名前なので ♡ボタンに絞る。iOS はボタン自身、Android はボタンの中の文字がこの名前を持つ */
+                    // 上部の♡ボタンが「お気に入りに追加」であること(未登録の状態。iOS と Android で名前の持ち方が違うので両方の書き方で探す)
+                    exist("#btn_wishlist_toggle&&お気に入りに追加||#btn_wishlist_toggle >> お気に入りに追加")
                 }
             }
             scene(2, "お気に入りに登録する") {
@@ -72,11 +36,8 @@ class お気に入りを登録解除できること {
                     // ♡ボタンをタップする
                     tap("#btn_wishlist_toggle")
                 }.expectation {
-                    // iOS では「お気に入りから削除」と表示されていること(♡が登録済みに変わった。Android は scene 3 で確認)
-                    ios {
-                        // 「お気に入りから削除」と表示されていること
-                        exist("お気に入りから削除")
-                    }
+                    // 上部の♡ボタンが「お気に入りから削除」に変わったこと(iOS と Android で名前の持ち方が違うので両方の書き方で探す)
+                    exist("#btn_wishlist_toggle&&お気に入りから削除||#btn_wishlist_toggle >> お気に入りから削除")
                 }
             }
             scene(3, "お気に入りタブに表示される") {
@@ -86,17 +47,18 @@ class お気に入りを登録解除できること {
                     // お気に入りタブをタップする
                     tap("#tab_wishlist")
                 }.expectation {
+                    // お気に入りタブが選ばれていること(ホームの同名の商品で通らないようにする)
+                    select("#tab_wishlist").checkIsON()
                     // 「ミニマルデザイン腕時計」が一覧に表示されていること
                     exist("ミニマルデザイン腕時計")
                 }
             }
-            scene(4, "後処理: 詳細で♡を外して空に戻す") {
+            scene(4, "詳細で♡を外すとお気に入りが空に戻る") {
                 action {
-                    /* 一覧の♡タップは iOS inapp で toggle が発火しない(id/ラベルとも解決はするが状態不変)。
-                       詳細に入り #btn_wishlist_toggle(scene2 で iOS/Android とも実証済み)で確実に外す。 */
-                    // 「ミニマルデザイン腕時計」の商品カードをタップする
-                    tap("#product_card_fashion_5")
-                    // ♡ボタンをタップする(一覧から詳細への読み込みが非同期なので5秒まで待つ)
+                    /* 一覧の♡のタップは iOS の inapp-boost モードで状態が変わらなかったので、詳細の ♡ で外す */
+                    // お気に入りの「ミニマルデザイン腕時計」をタップする
+                    tap("ミニマルデザイン腕時計")
+                    // ♡ボタンをタップする(詳細の読み込みを5秒まで待つ)
                     tap("#btn_wishlist_toggle", waitSeconds: 5)
                     // 戻るボタンをタップする
                     tap("#btn_back")

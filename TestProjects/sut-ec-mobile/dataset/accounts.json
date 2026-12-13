@@ -1,0 +1,4 @@
+{
+  "[checkout]": { "name": "E2E チェックアウト", "id": "e2e-checkout@example.com", "password": "Passw0rd1!" },
+  "[orderhistory]": { "name": "E2E 注文履歴", "id": "e2e-orderhistory@example.com", "password": "Passw0rd1!" }
+}

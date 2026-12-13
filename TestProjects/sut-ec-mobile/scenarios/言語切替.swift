@@ -1,27 +1,19 @@
 // 言語切替.swift
 // testbase: TC-90(SC-90)言語トグル即時反映(日本語↔English)。
-// アカウント画面の言語トグル(日本語 / English)で UI 表示言語が切り替わることを検証する。
-// トグルボタンのラベルは常に「日本語」「English」(切替先の言語名)なので、どちらのモードでも id で押せる。
-// 言語設定は永続する(実行を跨ぐ)ため、必ず日本語へ戻す(他シナリオは日本語ラベルを前提)。
-// 戻しは scene 3(緑経路の往復検証を兼ねる)に加えて afterEach でも行う — 失敗はシナリオ全体を
-// 中断するので、scene 3 だけだと失敗時に English が残り後続シナリオが全滅する。
-// 入力を伴わないので inapp-boost/xcuitest どちらでも動く。セレクタは修正版ビルドで採取。
+// アカウント画面の言語の選択ボタン(日本語 / English の2つ)で UI 表示言語が切り替わることを検証する。
+// ボタンのラベルはどちらの言語でも「日本語」「English」のままで、id で押せる。
+// 言語設定はアプリのデータに残るので、afterEach でも日本語へ戻す(他のシナリオは clearAppData() で日本語に戻してから始めるが、同じ実行の中で残さないため)。
 
 import FTDSL
 
-@TestClass  // iOS/Android 両対応(#id は testTag→resource-id/accessibilityId で共通)
+@TestClass
 class 言語を切り替えられること {
 
-    // 状態の正規化(各 @Test の前に毎回実行される)。launchApp は直前画面から再開するため、
-    // 既知の開始点へ揃えてからテスト本体を走らせる
     func beforeEach() {
+        // アプリのデータを消去する(ログアウトした状態・日本語から始めるため)
+        clearAppData()
         // アプリを起動する
         launchApp()
-        // 戻るボタンがあればタップする(前回の続きの画面から始まった場合に戻すため)
-        ifCanSelect("#btn_back") {
-            // 戻るボタンをタップする
-            tap("#btn_back")
-        }
         // アカウントタブをタップする
         tap("#tab_account")
     }
@@ -29,19 +21,14 @@ class 言語を切り替えられること {
     // 失敗後でも必ず日本語へ戻す(afterEach は失敗後でも実行される)。ボタンは id 指定なので
     // English のままでも押せる。既に日本語なら押しても無害(トグルではなく選択)
     func afterEach() {
-        // 戻るボタンがあればタップする
-        ifCanSelect("#btn_back") {
-            // 戻るボタンをタップする
-            tap("#btn_back")
-        }
-        // アカウントタブがあればタップする
+        // アカウントタブがあれば
         ifCanSelect("#tab_account") {
             // アカウントタブをタップする
             tap("#tab_account")
         }
-        // 「日本語」ボタンがあればタップする(日本語へ戻す)
+        // 「日本語」ボタンがあれば
         ifCanSelect("#btn_toggle_language_ja", waitSeconds: 1) {
-            // 「日本語」ボタンをタップする
+            // 「日本語」ボタンをタップする(日本語へ戻す)
             tap("#btn_toggle_language_ja")
         }
     }
@@ -49,11 +36,10 @@ class 言語を切り替えられること {
     @Test("日本語とEnglishを切り替えられる")
     func S0010() {
         scenario {
-            scene(1, "アカウントを開き日本語に初期化") {
-                action {
-                    // 「日本語」ボタンをタップする(前回の English が残っていても日本語にそろえる)
-                    tap("#btn_toggle_language_ja")
-                }.expectation {
+            scene(1, "アカウントを開き日本語であることを確かめる") {
+                expectation {
+                    // 「日本語」ボタンが選択されていること
+                    select("#btn_toggle_language_ja").checkIsON()
                     // 「アカウント」と表示されていること
                     exist("アカウント")
                     // 「ログイン / 登録」と表示されていること
@@ -71,7 +57,7 @@ class 言語を切り替えられること {
                     exist("Log in / Sign up")
                 }
             }
-            scene(3, "後処理: 日本語に戻す") {
+            scene(3, "日本語に戻す") {
                 action {
                     // 「日本語」ボタンをタップする
                     tap("#btn_toggle_language_ja")

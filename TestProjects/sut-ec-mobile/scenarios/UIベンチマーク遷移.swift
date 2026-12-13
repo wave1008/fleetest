@@ -1,47 +1,46 @@
 // UIベンチマーク遷移.swift
 // testbase 外(開発補助画面の回帰): UIベンチマーク画面(高密度カレンダー年表示)の
-// 到達 → 日タップで日詳細へ遷移 → 戻る、を検証する。密度チップの網羅は
+// 到達 → 日タップで日詳細へ遷移 → 戻る(選んだ年数が保たれる)、を検証する。密度チップの網羅は
 // UIベンチマーク密度チップ.swift 側。ここは遷移導線に専念する。
-// セレクタは iPhone 17 Pro(iOS 27.0)/Pixel 9(Android 15)・ja_JP・
-// feat/ui-benchmark-calendar ビルドで採取。
 //
 // 設計上の注意(実測で確定した堅牢化):
 // - 特定日の日付タイトル(例 "2020年1月15日")は検証しない。day セルは約17-46pxと極小で、
 //   ドライバのタップが隣接セルへズレて着弾する(iOS=off-fold の accessibilityFrame クランプ、
 //   Android=小セルの中心タップズレ)。どのセルに当たっても日詳細へは遷移するので、
 //   遷移の成立は日詳細固有の #slot_00(0時スロット)で確認する。
-// - calendar 側(1096ノード超)の #btn_back は検証しない。巨大 a11y ツリーの照会が
+// - calendar 側(年数×365ノード超)の #btn_back は検証しない。巨大 a11y ツリーの照会が
 //   Android で既定 timeout を超えるため(重量級画面がドライバを追い込む=この画面の目的)。
 //   戻る導線は小さい日詳細ツリー上の #btn_back で検証する。
 
 import FTDSL
 
-@TestClass  // iOS/Android 両対応(#id は testTag→resource-id/accessibilityId で共通)
+@TestClass
 class UIベンチマークを操作できること {
 
-    // launchApp は直前画面から再開する。各 @Test の前に毎回実行され、
-    // 以降の正規化・初期化は各シナリオの scene 1 が担う
+    // ログイン中はアカウント画面の項目が増えるので、前のシナリオのログイン状態に左右されないようにする
     func beforeEach() {
+        // アプリのデータを消去する(ログアウトした状態から始めるため)
+        clearAppData()
         // アプリを起動する
         launchApp()
     }
 
-    @Test("日タップで日詳細へ遷移でき戻れる")
+    @Test("日タップで日詳細へ移動し、戻れる")
     func S0010() {
         scenario {
-            scene(1, "アカウント → UIベンチマーク到達・3年に初期化") {
+            scene(1, "アカウント → UIベンチマーク到達・1年に切り替える") {
                 action {
                     // アカウントタブをタップする
                     tap("#tab_account")
                     // 「UIベンチマーク」をタップする
                     tap("#btn_benchmark")
-                    // 年数チップ「3」をタップする(直前の実行が別の年数で残っていても3年へそろえる)
-                    tap("#chip_years_3")
+                    /* 既定(3年)以外にしておかないと、戻ったときに既定へ戻る不具合でも scene 3 が通る。
+                       1年はセルが最も少なく、Android の照会も軽い */
+                    // 年数チップ「1」をタップする
+                    tap("#chip_years_1")
                 }.expectation {
-                    // セル数が「セル数: 1096」であること(3年ぶんの総日数)
-                    select("#benchmark_cell_count").textIs("セル数: 1096")
-                    // 年数チップ「3」が表示されていること
-                    exist("#chip_years_3")
+                    // セル数が「セル数: 366」であること(1年ぶんの総日数。2020年はうるう年)
+                    select("#benchmark_cell_count").textIs("セル数: 366")
                 }
             }
             scene(2, "日セルタップで日詳細へ遷移") {
@@ -61,10 +60,8 @@ class UIベンチマークを操作できること {
                     // 戻るボタンをタップする
                     tap("#btn_back")
                 }.expectation {
-                    // セル数が「セル数: 1096」であること
-                    select("#benchmark_cell_count").textIs("セル数: 1096")
-                    // 年数チップ「3」が表示されていること
-                    exist("#chip_years_3")
+                    // セル数が「セル数: 366」のままであること(戻っても1年が保たれている)
+                    select("#benchmark_cell_count").textIs("セル数: 366")
                 }
             }
         }
