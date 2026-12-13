@@ -72,7 +72,7 @@ public struct FlowStep: Codable, Sendable {
     /// nil = executor 既定(StepExecutor.occlusionGuard)に従う。
     public var occlusionGuard: Bool?
     /// DSL の `visibility: .hidden`。true のとき `occlusionGuard` も true で、**描かれていないと確かめられた一致**だけを採る
-    /// (exist / select だけ。判定できない一致は採らない = `StepExecutor.hiddenMatch`)
+    /// (exist / select だけ。判定できない一致は採らない = `StepExecutor.observeHidden` / `confirmedHidden`)
     public var requiresHidden: Bool?
     /// DSL の `visibility:` の値(`occlusionGuard` と `requiresHidden` の組から決まる。nil = 実行器の既定)
     public var visibility: Visibility? {

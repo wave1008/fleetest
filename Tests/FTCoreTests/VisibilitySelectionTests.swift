@@ -2,6 +2,7 @@
 // 判定の答えは SequenceVisibilityDelegate が呼ばれた順に返す(一致の木の順 × 観測の順)
 
 import XCTest
+import ImageIO
 @testable import FTCore
 
 final class VisibilitySelectionTests: XCTestCase {
@@ -12,6 +13,7 @@ final class VisibilitySelectionTests: XCTestCase {
         "testSelectHiddenDoesNotTakeAMatchThatIsDrawnOnTheRetake", "testSelectHiddenDoesNotTakeAMatchThatMovedToAnotherPositionOnTheRetake",
         "testExistHiddenSaysTheUndrawnReadWasNotConfirmed", "testExistHiddenPassesWhileTheLaunchGateIsOpenAndLeavesItOpen",
         "testExistHiddenDoesNotPassOnAMisreading", "testExistHiddenPassesOnAnUndrawnMatch", "testExistHiddenFailsWhenEveryMatchIsDrawn",
+        "testExistHiddenDoesNotPassWhenFMReadsOnlySymbolsOverInk",
     ]
 
     override func setUpWithError() throws {
@@ -30,7 +32,7 @@ final class VisibilitySelectionTests: XCTestCase {
         let elements = elements ?? [label(1, y: 120), label(2, y: 300)]
         // 撮るたびに別の絵(同じ絵は VisibilityVerdictMemo が同じ判定を返す)
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [elements],
-                                   screenshots: (1...40).map { Data([UInt8($0)]) })
+                                   screenshots: (0..<40).map { Self.faintInkPNG(ink: false, shot: $0) })
         let delegate = SequenceVisibilityDelegate(verdicts, hiddenState: "notRendered")
         let executor = StepExecutor(driver: driver, delegate: delegate, occlusionOCRMode: .off,
                                     occlusionGuardEnabled: guardEnabled, isAndroid: false, tunables: RunTunables())
@@ -143,6 +145,14 @@ final class VisibilitySelectionTests: XCTestCase {
     }
 
     /// 反対の事実(画面全体が描かれていない・空の転写なのにインク・OCR が文字を読んだ)があれば数えない
+    /// インクの境は V21 と同じ 1.0(を超えたら有り)。測れない絵(nil)は有りに数える = 無地と確かめられない絵で `.hidden` を通さない
+    func testInkBoundaryAndUnmeasurableImage() {
+        XCTAssertTrue(VisibilityEvalFacts.hasInk(nil))
+        XCTAssertFalse(VisibilityEvalFacts.hasInk(StepExecutor.firstFrameBlankStdDevCeiling))
+        XCTAssertTrue(VisibilityEvalFacts.hasInk(StepExecutor.firstFrameBlankStdDevCeiling + 0.01))
+        XCTAssertFalse(VisibilityEvalFacts.hasInk(0))
+    }
+
     func testContraryFactsMakeAnUndrawnReadUndetermined() {
         XCTAssertEqual(VisibilityVerdict.ofRed(red(stage: .fmRed, state: "notRendered", screenUndrawn: true)), .undetermined)
         XCTAssertEqual(VisibilityVerdict.ofRed(red(stage: .fmRed, state: "notRendered", inkWithoutReading: true)), .undetermined)
@@ -152,7 +162,7 @@ final class VisibilitySelectionTests: XCTestCase {
     /// 起動直後の門が開いていても、描かれていない文字は `.hidden` で通る(門は使わずに残す)
     func testExistHiddenPassesWhileTheLaunchGateIsOpenAndLeavesItOpen() async {
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[label(1, y: 120)]],
-                                   screenshots: (1...40).map { Data([UInt8($0)]) })
+                                   screenshots: (0..<40).map { Self.faintInkPNG(ink: false, shot: $0) })
         let executor = StepExecutor(driver: driver, delegate: NotRenderedVisibilityDelegate(), occlusionOCRMode: .off,
                                     occlusionGuardEnabled: true, isAndroid: false, tunables: RunTunables())
         executor.firstFrameGatePending = true
@@ -164,13 +174,73 @@ final class VisibilitySelectionTests: XCTestCase {
     /// 読み違いの赤で `.hidden` を緑にしない
     func testExistHiddenDoesNotPassOnAMisreading() async {
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[label(1, y: 120)]],
-                                   screenshots: (1...40).map { Data([UInt8($0)]) })
+                                   screenshots: (0..<40).map { Self.faintInkPNG(ink: false, shot: $0) })
         let delegate = MisreadingVisibilityDelegate()
         let executor = StepExecutor(driver: driver, delegate: delegate, occlusionOCRMode: .off,
                                     occlusionGuardEnabled: true, isAndroid: false, tunables: RunTunables())
         let outcome = await executor.execute(exist(.hidden))
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(message.hasPrefix("cannot tell whether"), message)
+    }
+
+    /// 白地に、文字でない灰色の箱(アプリの面を一色にしない)と、`label(1)` の枠に薄い縞(stdDev ≈ 5 = V12 の足切り 12 の下・
+    /// 構造なしの境 1.0 の上)を描いた絵。`ink: false` は枠を白のまま。`shot` で下端の印をずらす(撮るたびに別の絵 =
+    /// 同じ絵は古い絵の段と判定の控えが判定できない側へ倒す)
+    private static func faintInkPNG(ink: Bool, shot: Int) -> Data {
+        let (w, h) = (400, 800)
+        let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        func fill(_ x: Double, _ y: Double, _ rw: Double, _ rh: Double, gray: CGFloat) {
+            context.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+            context.fill(CGRect(x: x, y: Double(h) - y - rh, width: rw, height: rh))
+        }
+        fill(0, 0, Double(w), Double(h), gray: 1)
+        fill(Double(shot * 8), 780, 4, 4, gray: 0)
+        fill(16, 400, 200, 100, gray: 0.3)  // 無いとアプリの面が一色 = 画面全体が描かれていない側へ倒れる
+        if ink { for x in stride(from: 16.0, to: 216, by: 4) { fill(x, 120, 2, 24, gray: 0.96) } }
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, context.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    private func existHidden(ink: Bool, delegate: ReplayDelegate?, ocr: RegionTextGateMode) async -> StepOutcome {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[label(1, y: 120)]],
+                                   screenshots: (0..<40).map { Self.faintInkPNG(ink: ink, shot: $0) })
+        let executor = StepExecutor(driver: driver, delegate: delegate, occlusionOCRMode: ocr,
+                                    occlusionGuardEnabled: true, isAndroid: false, tunables: RunTunables())
+        return await executor.execute(exist(.hidden))
+    }
+
+    /// FM の転写が記号だけ(照合の正規化で空 = notRendered)でも、領域にインクがあれば描かれていないと数えない。
+    /// 無地の領域なら同じ答えで通る(常に判定できない側へ倒す直しでないことの対照)
+    func testExistHiddenDoesNotPassWhenFMReadsOnlySymbolsOverInk() async {
+        let inked = await existHidden(ink: true, delegate: SymbolOnlyVisibilityDelegate(), ocr: .off)
+        guard case .failed(let message) = inked.status else { return XCTFail("\(inked.status)") }
+        XCTAssertTrue(message.hasPrefix("cannot tell whether") && message.contains("could not be checked"), message)
+        let blank = await existHidden(ink: false, delegate: SymbolOnlyVisibilityDelegate(), ocr: .off)
+        guard case .passed = blank.status else { return XCTFail("\(blank.status)") }
+    }
+
+    /// OCR だけの判定(FM なし)の「読めない」は stdDev < 12 で出るので、1〜12 のインクは FM の経路と同じく判定できない側。
+    /// 無地の領域なら通る(対照)
+    func testExistHiddenDoesNotPassWhenOCRAloneReadsNothingOverFaintInk() async throws {
+        guard OCRSupport.isSupported else { throw XCTSkip("OCR is not supported on this host") }
+        // 読みは「空」に固定する(本物の Vision は負荷の下で近道の予算を越えて読み無し = 判定不能へ揺れる・縞を字と読みうる)
+        RegionText.modelReadyOverrideForTesting = true
+        RegionText.modelCompileFinishOverrideForTesting = {}
+        RegionText.readRecognizeOverrideForTesting = { _ in [] }
+        defer {
+            RegionText.modelReadyOverrideForTesting = nil
+            RegionText.modelCompileFinishOverrideForTesting = nil
+            RegionText.readRecognizeOverrideForTesting = nil
+        }
+        let inked = await existHidden(ink: true, delegate: nil, ocr: .on)
+        guard case .failed(let message) = inked.status else { return XCTFail("\(inked.status)") }
+        XCTAssertTrue(message.hasPrefix("cannot tell whether") && message.contains("could not be checked"), message)
+        let blank = await existHidden(ink: false, delegate: nil, ocr: .on)
+        guard case .passed = blank.status else { return XCTFail("\(blank.status)") }
     }
 
     func testExistHiddenPassesOnAnUndrawnMatch() async {
@@ -239,6 +309,15 @@ private final class MisreadingVisibilityDelegate: ReplayDelegate {
     func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                               screenshotPNG: Data) async -> (visible: Bool, state: String, reason: String, observedText: String)? {
         (false, "textMismatch", "test", "Prize")
+    }
+}
+
+/// FM が常に記号だけを読んだと答える(実際の delegate は照合の正規化で空 = notRendered と返す)
+private final class SymbolOnlyVisibilityDelegate: ReplayDelegate {
+    func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
+    func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
+                              screenshotPNG: Data) async -> (visible: Bool, state: String, reason: String, observedText: String)? {
+        (false, "notRendered", "test", "…")
     }
 }
 

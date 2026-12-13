@@ -51,7 +51,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`exist` with several matching elements](../commands/existence_assertion.md#notes) — passes if the text of any match is visible (the remaining matches are checked when the first is not); `[n]` and relative selectors check only that one.
 - [Skeleton rows share the real rows' id, so `exist` passes before loading ends](../commands/existence_assertion.md#notes) — do not use it as the completion check; use `enabledIsTrue()` or a count echo of the loaded rows.
 - [A failing `screen rendering check` is not a scenario mistake](../commands/existence_assertion.md#notes) — the iOS Simulator stopped drawing text; run again without rewriting, and restart the Simulator if it repeats.
-- [`exist(sel, visibility: .hidden)` checks that the element is not drawn](../commands/existence_assertion.md#notes) — buttons, images and description-only labels fail as undecidable unless off the screen, and so do a different or partial text being read and a screen that is not drawn at all; to check that it left the tree, use `notExist`.
+- [`exist(sel, visibility: .hidden)` checks that the element is not drawn](../commands/existence_assertion.md#notes) — buttons, images and description-only labels fail as undecidable unless off the screen, and so do a pattern at the text's position (transparent text over a gradient or an image), a different or partial text being read and a screen that is not drawn at all; to check that it left the tree, use `notExist`.
 - [The visibility check looks for the label even with `#id`](../commands/existence_assertion.md#notes) — spoken-only labels of Android View and Compose components are not required to be drawn; in Flutter apps and where the component kind cannot be told, an element whose label is never drawn fails; use `visibility: .any` to check only that it exists.
 
 ### Find by image (findImage, findImages, existImage)
@@ -216,7 +216,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### select, lastElement
 - [`select` grabs a later drawn match when the first is not drawn](../commands/select.md#notes) — the step gets the note `visible-other-match-selected`; to grab the first one, use `[1]` or `visibility: .any`.
-- [`visibility: .hidden` grabs only an element confirmed not drawn](../commands/select.md#notes) — buttons, images and description-only labels only when off the screen.
+- [`visibility: .hidden` grabs only an element confirmed not drawn](../commands/select.md#notes) — buttons, images and description-only labels only when off the screen; in MCP's `ft_batch`, only elements off the screen or too thin on Android.
 - [`select` never fails by itself](../commands/select.md#notes) — a missing element becomes an empty element; only chained commands such as `.textIs(...)` can fail the step.
 - [Android: refused while the app is not in front](../commands/select.md#notes) — it waits and fails instead of returning an empty element; bring the app back with `launchApp()` or `tapAppIcon()` first.
 - [`lastElement` resets](../commands/select.md#notes) — it is empty at each `scene` start and after a failed grab, and empty with a warning if nothing was grabbed yet.

@@ -159,7 +159,7 @@ extension StepExecutor {
                               phase: inout PhaseAccumulator) async throws -> StepResult.Status? {
         // 段の外に残す: 段が読む状態の初期化(V1 より前 = 無効でも毎回行う今の順)
         guardFrameStaleThisEval = false
-        visibilityEvalFacts = VisibilityEvalFacts()
+        visibilityEvalFacts = VisibilityEvalFacts(wanted: visibilityEvalFacts.wanted)
         guardKeyboardFrame = keyboard
         var evidence = VisibilityEvidence(
             element: element, expectedText: expectedText, elements: elements, screen: screen,
@@ -1013,7 +1013,12 @@ extension StepExecutor {
         let undrawnScreen = Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,
                                                    keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
         visibilityEvalFacts.screenUndrawn = !undrawnScreen.isEmpty
+        // 転写が記号・絵文字だけ(照合の正規化で空 = notRendered)だと V21 を通らないので、ここでも領域のインクを見る
+        // (`.hidden` の評価中だけ測る = 通常の exist の赤の周回で絵の復号を増やさない)
         visibilityEvalFacts.inkWithoutReading = !e.emptyTranscriptOnInk.isEmpty
+            || (visibilityEvalFacts.wanted && v.state == TranscriptMatch.State.notRendered.rawValue
+                && VisibilityEvalFacts.hasInk(e.sd ?? RegionInk.luminanceStdDev(pngData: e.screenshot, frame: e.element.frame,
+                                                                                  screen: e.screen)))
         visibilityEvalFacts.ocrReadText = !(e.ocrReading?.lines.isEmpty ?? true)
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
                              + faint
@@ -1277,6 +1282,8 @@ extension StepExecutor {
                                                        keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
             visibilityEvalFacts.screenUndrawn = !undrawnScreen.isEmpty
             visibilityEvalFacts.ocrReadText = !(ocrReading?.lines.isEmpty ?? true)
+            // OCR だけの notRendered は sd < occlusionInkThreshold(12)で出る = 1〜12 のインクは FM の経路(V21)と同じく判定できない側
+            visibilityEvalFacts.inkWithoutReading = state == .notRendered && VisibilityEvalFacts.hasInk(ink)
             return .fail(.failed("text visibility check failed (on screen, \(judgedBy)):"
                                  + " present in the tree but not visually visible [\(state.rawValue)]"
                                  + " observed=\"\(ocrReading.map { $0.lines.joined(separator: " ") } ?? "")\""

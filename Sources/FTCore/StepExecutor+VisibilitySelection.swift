@@ -23,9 +23,10 @@ enum VisibilityVerdict: Equatable {
     /// - V2(画面外・細い要素)の幾何の赤は数える
     /// - 画素の赤(FM の赤・OCR だけの赤)は、状態が「読める文字が無い」(notRendered)で、反対の事実が無いときだけ。
     ///   読み違い(textMismatch)・先頭だけ/末尾だけ読めた(mostlyHidden / covered = 一部は描かれている)は数えない。
-    ///   反対の事実 = 空の転写なのに領域にインクがある(`inkWithoutReading`)・OCR がその領域で文字を読んだ(`ocrReadText`)
+    ///   反対の事実 = 読める文字が無いのに領域にインクがある(`inkWithoutReading`)・OCR がその領域で文字を読んだ(`ocrReadText`)
     /// - 画面全体が描かれていない絵(一色・文字が画面のどこにも無い = `undrawnScreenFact`。起動画面・描画の崩れ)は数えない
     /// - V17(行の OCR)の赤ほか、状態を控えていない赤は数えない
+    /// - キーボードが中心を覆う赤(`keyboardCoveredRed`)は反対の事実を書く前に返る = notRendered なら数える(覆われて見えない)
     static func ofRed(_ facts: VisibilityEvalFacts) -> VisibilityVerdict {
         if facts.redStage == .offscreen { return .notDrawn }
         guard !facts.screenUndrawn, !facts.inkWithoutReading, !facts.ocrReadText,
@@ -42,6 +43,8 @@ extension VisibilityVerdict {
 
 /// 直近の `occlusionFlip` の出口の事実。occlusionFlip の入口で毎回戻す(`visibilityVerdict` だけが読む)
 struct VisibilityEvalFacts {
+    /// `visibilityVerdict` の評価中だけ真(occlusionFlip の入口の初期化でも引き継ぐ)= 事実のためだけの追加の計測(インク)はこの間だけ払う
+    var wanted = false
     /// 緑が「描かれている」を確かめた緑か(`VisibilityVerdict.passConfirmsDrawn`)
     var positive = false
     /// 赤を返した段
@@ -50,10 +53,14 @@ struct VisibilityEvalFacts {
     var redState: String?
     /// 赤の絵が画面全体の未描画だった(失敗文に `undrawnScreenFact` を添えた回)
     var screenUndrawn = false
-    /// FM の転写が空なのに領域にインクがあった(V21 の `emptyTranscriptOnInk`)
+    /// 読める文字が無い(notRendered)と出たのに領域にインクがあった(V21 の `emptyTranscriptOnInk`・FM / OCR だけの赤で `hasInk`)
     var inkWithoutReading = false
     /// OCR がその領域で1行以上読んだ
     var ocrReadText = false
+
+    /// 領域に何か描かれているか。境は V21 と同じ `firstFrameBlankStdDevCeiling`(量子化1段階未満 = 構造が無い)。
+    /// nil(絵を復号できない・切り抜きが空)はインク有りに数える = 無地と確かめられない絵で `.hidden` を通さない
+    static func hasInk(_ sd: Double?) -> Bool { sd.map { $0 > StepExecutor.firstFrameBlankStdDevCeiling } ?? true }
 }
 
 extension StepExecutor {
@@ -66,7 +73,8 @@ extension StepExecutor {
                            phase: inout PhaseAccumulator) async throws -> VisibilityVerdict {
         let gateWasPending = firstFrameGatePending
         let blankBefore = firstFrameBlankObserved
-        defer { firstFrameGatePending = gateWasPending; firstFrameBlankObserved = blankBefore }
+        visibilityEvalFacts.wanted = true
+        defer { firstFrameGatePending = gateWasPending; firstFrameBlankObserved = blankBefore; visibilityEvalFacts.wanted = false }
         let flip = try await occlusionFlip(
             element: element, expectedText: element.label ?? locator?.label ?? "",
             elements: snapshot.elements, screen: snapshot.screen,
