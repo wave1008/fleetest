@@ -125,7 +125,7 @@ struct VisibilityEvidence {
 }
 
 extension StepExecutor {
-    /// 可視性照合(`requireVisible`)がこのステップで効くか。ステップ指定(DSL の requireVisible)
+    /// 可視性照合(`visibility:`)がこのステップで効くか。ステップ指定(DSL の visibility)
     /// 優先、無ければ executor 既定。`occlusionGuardEnabled` はどちらより上位の実行プロファイル由来
     /// マスタースイッチ(`fmTextVisibilityCheck || ocrTextVisibilityCheck`)。**FM の有無は含めない** —— 幾何の Tier-0 は FM 無しで
     /// 効くので、FTRuntime の保持値の高速経路もこれを見て「照合が走る設定なら実機を見に行く」と決める
@@ -159,6 +159,7 @@ extension StepExecutor {
                               phase: inout PhaseAccumulator) async throws -> StepResult.Status? {
         // 段の外に残す: 段が読む状態の初期化(V1 より前 = 無効でも毎回行う今の順)
         guardFrameStaleThisEval = false
+        visibilityEvalFacts = VisibilityEvalFacts()
         guardKeyboardFrame = keyboard
         var evidence = VisibilityEvidence(
             element: element, expectedText: expectedText, elements: elements, screen: screen,
@@ -177,10 +178,12 @@ extension StepExecutor {
                     }
                 }
                 noteUncheckedUnderKeyboard(stage: stage, evidence)
+                visibilityEvalFacts.positive = VisibilityVerdict.passConfirmsDrawn(stage: stage, gate: gate)
                 applyFirstFrameGate(gate, evidence)
                 visibilityFailureThisStep = nil
                 return finishVisibility(nil, evidence)
             case .fail(let status, let gate):
+                visibilityEvalFacts.redStage = stage
                 applyFirstFrameGate(gate, evidence)
                 // レポートに添える切り抜きの控え(絵を撮る前の段の赤 = 絵が無いときは置かない。切り抜くのは落ちたときだけ)
                 visibilityFailureThisStep = evidence.screenshot.isEmpty ? nil
@@ -980,6 +983,7 @@ extension StepExecutor {
     /// 覆われていると答えた」= 純粋な判定誤り。これが無くて切り分けに窮した。
     private func stageFMRed(_ e: inout VisibilityEvidence) -> VisibilityStageOutcome {
         let v = e.verdict
+        visibilityEvalFacts.redState = v.state
         if v.state == TranscriptMatch.State.notRendered.rawValue {
             lastNotRenderedFrame = (e.screenshot, e.elements, e.screen)
         }
@@ -1006,6 +1010,11 @@ extension StepExecutor {
                     + " (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text"
             } ?? "" : ""
         let unreadable = TranscriptMatch.isUnreadableReading(v.observedText)
+        let undrawnScreen = Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,
+                                                   keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
+        visibilityEvalFacts.screenUndrawn = !undrawnScreen.isEmpty
+        visibilityEvalFacts.inkWithoutReading = !e.emptyTranscriptOnInk.isEmpty
+        visibilityEvalFacts.ocrReadText = !(e.ocrReading?.lines.isEmpty ?? true)
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
                              + faint
                              + coverFact
@@ -1013,8 +1022,7 @@ extension StepExecutor {
                              + (v.state == TranscriptMatch.State.textMismatch.rawValue
                                 ? Self.ocrReadingFact(e.ocrReading?.lines, fmReading: v.observedText) : "")
                              + e.emptyTranscriptOnInk
-                             + Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,
-                                                      keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
+                             + undrawnScreen
                              + Self.scrollContainerClipFact(element: e.element, elements: e.elements)),
                      .consume(visible: false, sd: e.sd))
     }
@@ -1255,6 +1263,7 @@ extension StepExecutor {
             return .pass(.consume(visible: true, sd: ink))
         case .notVisible(let state):
             if countsAsSkipped { noteCodesThisStep.insert(.visibilityGuardSkipped) }
+            visibilityEvalFacts.redState = state.rawValue
             // FM の反転と同じ扱い(呼び出し側の poll が見えるまで撮り直し、尽きたら赤)
             if state == .notRendered {
                 lastNotRenderedFrame = (screenshot, elements, screen)
@@ -1264,11 +1273,14 @@ extension StepExecutor {
                 return .fail(.failed(covered), .consume(visible: false, sd: ink))
             }
             let judgedBy = fmGaveNoVerdict ? "judged by OCR alone because FM gave no verdict" : "judged by OCR"
+            let undrawnScreen = Self.undrawnScreenFact(screenshot: screenshot, elements: elements, screen: screen,
+                                                       keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
+            visibilityEvalFacts.screenUndrawn = !undrawnScreen.isEmpty
+            visibilityEvalFacts.ocrReadText = !(ocrReading?.lines.isEmpty ?? true)
             return .fail(.failed("text visibility check failed (on screen, \(judgedBy)):"
                                  + " present in the tree but not visually visible [\(state.rawValue)]"
                                  + " observed=\"\(ocrReading.map { $0.lines.joined(separator: " ") } ?? "")\""
-                                 + Self.undrawnScreenFact(screenshot: screenshot, elements: elements, screen: screen,
-                                                          keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
+                                 + undrawnScreen
                                  + Self.scrollContainerClipFact(element: element, elements: elements)),
                          .consume(visible: false, sd: ink))
         case .undetermined:

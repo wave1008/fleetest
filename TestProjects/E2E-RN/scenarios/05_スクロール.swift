@@ -32,12 +32,12 @@ class スクロールで折り返し下の要素に到達できること {
                     // Flutter で実測されている。RN で同じ罠があるかは未検証だが、害の無い
                     // 1往復なので安全側として残す。
                     //
-                    // requireVisible: false = これは可視性の**検証**ではなく同期のための1往復。
+                    // visibility: .any = これは可視性の**検証**ではなく同期のための1往復。
                     // FM はホスト全体で直列化(約1回/秒)されるため、全 launchApp で FM を
                     // 呼ぶとコストだけが乗る。**可視性の検証と、occlusion-guard の誤判定を
                     // 検出する役目は 01_起動と画面遷移 が既定(true)のまま担う**
                     // (README「既知の fleetest 欠陥」参照。ここで guard を切っても検出器は死なない)。
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                 }.expectation {
@@ -72,7 +72,7 @@ class スクロールで折り返し下の要素に到達できること {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                 }.expectation {
@@ -90,7 +90,7 @@ class スクロールで折り返し下の要素に到達できること {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_selector")
                 }.expectation {
@@ -110,7 +110,7 @@ class スクロールで折り返し下の要素に到達できること {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                     // 始点・終点とも一覧(#list_rows・高さ 300pt)の中に収まっている行にする(#row_05 より下へ変えない):
@@ -128,7 +128,7 @@ class スクロールで折り返し下の要素に到達できること {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                 }.expectation {
@@ -448,12 +448,12 @@ class スクロールで折り返し下の要素に到達できること {
                     // Flutter で実測されている。RN で同じ罠があるかは未検証だが、害の無い
                     // 1往復なので安全側として残す。
                     //
-                    // requireVisible: false = これは可視性の**検証**ではなく同期のための1往復。
+                    // visibility: .any = これは可視性の**検証**ではなく同期のための1往復。
                     // FM はホスト全体で直列化(約1回/秒)されるため、全 launchApp で FM を
                     // 呼ぶとコストだけが乗る。**可視性の検証と、occlusion-guard の誤判定を
                     // 検出する役目は 01_起動と画面遷移 が既定(true)のまま担う**
                     // (README「既知の fleetest 欠陥」参照。ここで guard を切っても検出器は死なない)。
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                 }.expectation {
@@ -492,7 +492,7 @@ class スクロールで折り返し下の要素に到達できること {
                 condition {
                     launchApp()
                     // 起動直後のポインタ取りこぼし対策(理由は S0010 scene 1)
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_scroll")
                 }.action {
                     // 狙うのは一覧末尾(このファイルの scrollTo 系 scene と同じ #row_40)。tap(scroll:) は
@@ -526,7 +526,7 @@ class スクロールで折り返し下の要素に到達できること {
                 condition {
                     tap("#tab_home")
                     // 起動直後のポインタ取りこぼし対策(理由は S0010 scene 1)
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_scroll")
                 }.action {
                     scrollDown(repeat: 2)
@@ -568,7 +568,7 @@ class スクロールで折り返し下の要素に到達できること {
             scene(1, "withScrollDown の中でも withoutScroll のブロックは現在画面だけで解決する") {
                 condition {
                     launchApp()
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_scroll")
                 }.action {
                     withScrollDown {

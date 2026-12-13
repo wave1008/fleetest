@@ -11,7 +11,8 @@
   肯定形のテキスト・値の検証(`textIs` / `textContains` / `valueIs` など)
 - 設定: 実行プロファイルの `fmTextVisibilityCheck`(既定 `true`)と `ocrTextVisibilityCheck`(既定 `true`)
   ([実行プロファイルの設定項目](../project/run_profile_ja.md))
-- ステップごとに外すときは `requireVisible: false`
+- ステップごとの指定は `visibility:`。既定の `.visible` は描かれている要素を確認し、`.any` は確認を省き、`.hidden` は描かれていないことを確認します(`exist` / `select` だけ)
+- 文字を読んで確認するのは文字の要素だけです。ボタン・画像などは、画面の外にあるか・手前の要素に覆われているかだけを見ます
 
 確認するのは「見えているか」だけです。値が期待どおりかはツリーの検証が保証するので、
 ここでは値の違いを問いません。

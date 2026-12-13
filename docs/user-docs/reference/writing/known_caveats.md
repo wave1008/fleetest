@@ -47,11 +47,12 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Absence read on another app (`absence-checked-on-another-app`)](../commands/existence_assertion.md#notes) — on Android, `notExist` passes with this note while another app is in front and says nothing about your app; bring your app back first.
 - [Absence after the scenario stopped the app (`absence-on-stopped-app`)](../commands/existence_assertion.md#notes) — on iOS, `notExist` passes without reading a screen because the scenario itself stopped the app; the element really is absent from it. Start the app first to check its screen.
 - [`countIs` inside a scrolling list (`count-in-scrolling-list`)](../commands/existence_assertion.md#notes) — the number of rows on the screen depends on its size and orientation, so the count can differ on another device; count what does not depend on the screen.
-- [Truncated text on the visibility check](../commands/existence_assertion.md#notes) — ellipsis (`text-ellipsized`) or more than half drawn (`text-partially-hidden`) passes with a note, half or less fails; use `requireVisible: false` if hiding is intended.
+- [Truncated text on the visibility check](../commands/existence_assertion.md#notes) — ellipsis (`text-ellipsized`) or more than half drawn (`text-partially-hidden`) passes with a note, half or less fails; use `visibility: .any` if hiding is intended.
 - [`exist` with several matching elements](../commands/existence_assertion.md#notes) — passes if the text of any match is visible (the remaining matches are checked when the first is not); `[n]` and relative selectors check only that one.
 - [Skeleton rows share the real rows' id, so `exist` passes before loading ends](../commands/existence_assertion.md#notes) — do not use it as the completion check; use `enabledIsTrue()` or a count echo of the loaded rows.
 - [A failing `screen rendering check` is not a scenario mistake](../commands/existence_assertion.md#notes) — the iOS Simulator stopped drawing text; run again without rewriting, and restart the Simulator if it repeats.
-- [The visibility check looks for the label even with `#id`](../commands/existence_assertion.md#notes) — spoken-only labels of Android View and Compose components are not required to be drawn; in Flutter apps and where the component kind cannot be told, an element whose label is never drawn fails; use `requireVisible: false` to check only that it exists.
+- [`exist(sel, visibility: .hidden)` checks that the element is not drawn](../commands/existence_assertion.md#notes) — buttons, images and description-only labels fail as undecidable unless off the screen, and so do a different or partial text being read and a screen that is not drawn at all; to check that it left the tree, use `notExist`.
+- [The visibility check looks for the label even with `#id`](../commands/existence_assertion.md#notes) — spoken-only labels of Android View and Compose components are not required to be drawn; in Flutter apps and where the component kind cannot be told, an element whose label is never drawn fails; use `visibility: .any` to check only that it exists.
 
 ### Find by image (findImage, findImages, existImage)
 - [Distance is recorded](../commands/find_image.md#notes) — read the recorded distance and number of candidates to choose `threshold`.
@@ -214,6 +215,8 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [On Android, an unframed swipe with a dialog open can close the dialog](ui_component_patterns.md#dialogs-alert-with-input-action-sheet-full-screen-toast) — the swipe starts outside the dialog's window, and a touch outside the window can close it (a person's swipe can close it too); the step gets the note "the swipe started outside the window in front". Name the dialog's list with `scrollFrame:`. A search with `scroll:` does not swipe from outside the window and fails the step instead (close the dialog first to look behind it).
 
 ### select, lastElement
+- [`select` grabs a later drawn match when the first is not drawn](../commands/select.md#notes) — the step gets the note `visible-other-match-selected`; to grab the first one, use `[1]` or `visibility: .any`.
+- [`visibility: .hidden` grabs only an element confirmed not drawn](../commands/select.md#notes) — buttons, images and description-only labels only when off the screen.
 - [`select` never fails by itself](../commands/select.md#notes) — a missing element becomes an empty element; only chained commands such as `.textIs(...)` can fail the step.
 - [Android: refused while the app is not in front](../commands/select.md#notes) — it waits and fails instead of returning an empty element; bring the app back with `launchApp()` or `tapAppIcon()` first.
 - [`lastElement` resets](../commands/select.md#notes) — it is empty at each `scene` start and after a failed grab, and empty with a warning if nothing was grabbed yet.
@@ -313,7 +316,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 ### wait, waitForDisplay, waitForClose, waitForSettle
 - [Appearance is already implicit](../commands/wait.md#notes) — operations retry and assertions poll, so `wait()` before `exist()` is redundant; raise `waitSeconds:` instead.
 - [`wait()` is a last resort](../commands/wait.md#notes) — use it only for settling with no selector to poll; use `waitForSettle` rather than a fixed `wait()`.
-- [`waitForDisplay` judges visibility like `exist`](../commands/wait.md#notes) — it has no `requireVisible: false`; use `exist(sel, requireVisible: false, waitSeconds: 15)` to skip the visibility check.
+- [`waitForDisplay` judges visibility like `exist`](../commands/wait.md#notes) — it has no `visibility: .any`; use `exist(sel, visibility: .any, waitSeconds: 15)` to skip the visibility check.
 - [`waitForDisplay` / `waitForClose` never scroll](../commands/wait.md#notes) — scroll first or use `scrollTo` if the element may be off-screen.
 
 ### Memo (writeMemo, readMemo, memoTextAs, writeRunMemo, readRunMemo, ...)

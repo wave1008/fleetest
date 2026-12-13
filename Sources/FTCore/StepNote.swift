@@ -297,7 +297,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 到達待ちの書き方(`waitForDisplay` の対象)を見直す材料になる
     case waitedForEnabled = "waited-for-enabled"
 
-    /// 可視性照合(`requireVisible`。実行プロファイル `fmTextVisibilityCheck` で有効)が **FM まで
+    /// 可視性照合(`visibility:`。実行プロファイル `fmTextVisibilityCheck` で有効)が **FM まで
     /// 到達したのに判定が返らなかった**(実呼び出しの失敗・ブレーカ開・直列化待ちの期限切れ・
     /// 画像の不正)。このステップは幾何の Tier-0(中心が画面外でないこと)だけで通っている。
     /// **立てるのは FM に訊いた回だけ** —— マスタースイッチ OFF・macOS 26・インクゲートで
@@ -343,6 +343,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 説明は画面に描かれないことがある(電卓の空の数式欄・アイコンのボタン)ため。判定は緩める側にしか動かないので
     /// **率を見たい注記**: 率が上がったら、アプリが説明と同じ文字を描いているのに検証を省いている(読み落とし)疑い
     case descriptionOnlyLabelNotChecked = "description-only-label-not-checked"
+
+    /// テキストの可視性検証で、同じセレクタの**木の順で先頭の一致**が描かれていなかったので、後ろの一致のうち描かれている
+    /// (判定できない一致を含む)ものを採った(`StepExecutor.visibleOtherMatch`。exist・text 系・value 系・select の `visibility: .visible`)。
+    /// select は先頭の一致を撮り直しても描かれていなかったときだけ。**率を見る注記**
+    case visibleOtherMatchSelected = "visible-other-match-selected"
 
     /// occlusion-guard が、**枠の高さが文字を1行も描けない iOS の要素**(`OcclusionEligibility.tooShortForText`。入力バーの欄が
     /// 高さ 2pt で来る・画像地図のリンク)の描かれた文字を求めず、在ることと幾何だけで緑にした。iOS の枠は画面で切られないので、
@@ -926,6 +931,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " was read from the app's Dart VM service (debug or profile build)"
         case .semanticsOrderUnavailable:
             return "the app's Dart VM service did not tell which overlapping element is drawn in front, so it was not named"
+        case .visibleOtherMatchSelected:
+            return "the first match of the selector was not drawn on the screen, so a later match that is drawn was used"
         case .descriptionOnlyLabelNotChecked:
             return "the label comes only from the accessibility description, which is not drawn on the screen, so the drawn text was not checked"
         case .frameTooShortForTextNotChecked:

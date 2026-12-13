@@ -100,7 +100,7 @@ public enum FMDoctor {
             ? "a live call failed."
             : "the FM process (fleetest api fm-serve) could not be reached (the model was not asked)."
         return "FM visual verification (image input): " + cause
-            + " occlusion-guard (the default requireVisible of exist) and screenLooksLike are"
+            + " occlusion-guard (the default visibility: .visible of exist) and screenLooksLike are"
             + " disabled — scenario drafting and naming keep working (they are text-only)"
             + "\n   Error: \(error ?? "unknown")"
     }
@@ -122,7 +122,7 @@ public enum FMDoctor {
     /// (外部フィードバック)。visionReport が視覚系について同じことをしている。
     public static var unavailableImpact: String {
         "Disabled: screenLooksLike and FM-based scenario drafting and naming. The occlusion-guard"
-        + " (the requireVisible check of exist) " + OCROnlyVisibility.fmFallbackGuardPhrase(ocrSupported: OCRSupport.isSupported)
+        + " (the visibility check of exist) " + OCROnlyVisibility.fmFallbackGuardPhrase(ocrSupported: OCRSupport.isSupported)
         + ". Everything deterministic keeps working (self-healing"
         + " by locator fingerprint does not use FM) — write textIs / valueIs / exist assertions instead"
         + " of screenLooksLike."

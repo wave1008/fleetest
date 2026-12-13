@@ -355,6 +355,10 @@ public struct HostMetricsSample: Encodable {
     /// 死んでいる経路の理由(`text: …` / `vision: …`)。**1秒ごとに流れる行なので切り詰める**
     /// (deadReasonLimit)。全文は結果 JSON の fm.firstError と `fleetest doctor --fm-only`
     public let fmDeadReason: String?
+    /// 死んでいる経路の観測の出どころ(`FMLiveness.Source` の rawValue。重複なし・text → vision の順・死が無ければ空)。
+    /// `availability` だけなら Apple Intelligence が off・非対応機・モデル未取得で、再起動では戻らない(拡張の再起動の案内が見分ける)。
+    /// 対向: vscode-fleetest/src/monitorProcessManager.ts の HostMetricsRawEvent / src/fmDeadRestartPrompt.ts
+    public let fmDeadSources: [String]
     /// 上の死活を観測した時刻(epoch 秒)。新しいほうの経路の時刻。null = 観測が無い
     public let fmCheckedAt: Double?
     /// ハードウェアビデオエンコーダの死活(FTCore.VideoEncoderLiveness)。"alive" / "dead" / **null = 不明**。
@@ -404,6 +408,8 @@ public struct HostMetricsSample: Encodable {
         self.fmVisionState = fmLiveness.vision?.state.rawValue
         self.fmVisionSupported = fmVisionSupported
         self.fmDeadReason = fmLiveness.deadSummary(limit: Self.deadReasonLimit)
+        self.fmDeadSources = [fmLiveness.text, fmLiveness.vision].compactMap { $0 }.filter { $0.state == .dead }
+            .map(\.source.rawValue).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         self.fmCheckedAt = [fmLiveness.text?.checkedAt, fmLiveness.vision?.checkedAt]
             .compactMap { $0 }.max()
         self.videoEncoderState = videoEncoder?.state.rawValue
@@ -420,7 +426,7 @@ public struct HostMetricsSample: Encodable {
     private enum CodingKeys: String, CodingKey {
         case kind, ts, cpu, cpuCores, gpu, gpuCores, memUsedBytes, memTotalBytes, fmCalls, fmFailures, fmTotalMs
         case visionCalls, visionFailures, visionTotalMs, ocrCompiling
-        case fmTextState, fmVisionState, fmVisionSupported, fmDeadReason, fmCheckedAt
+        case fmTextState, fmVisionState, fmVisionSupported, fmDeadReason, fmDeadSources, fmCheckedAt
         case videoEncoderState, videoEncoderError, videoEncoderCheckedAt
         case visionOCRState, visionOCRError, visionOCRCheckedAt
         case visionFeaturePrintState, visionFeaturePrintError, visionFeaturePrintCheckedAt
@@ -447,6 +453,7 @@ public struct HostMetricsSample: Encodable {
         try container.encode(fmVisionState, forKey: .fmVisionState)
         try container.encode(fmVisionSupported, forKey: .fmVisionSupported)
         try container.encode(fmDeadReason, forKey: .fmDeadReason)
+        try container.encode(fmDeadSources, forKey: .fmDeadSources)
         try container.encode(fmCheckedAt, forKey: .fmCheckedAt)
         try container.encode(videoEncoderState, forKey: .videoEncoderState)
         try container.encode(videoEncoderError, forKey: .videoEncoderError)

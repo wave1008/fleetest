@@ -54,7 +54,7 @@ final class FailureEvidenceScreenshotTests: XCTestCase {
         defer { FTRuntime.tearDown() }
         scenario {
             scene(1, "失敗する") {
-                action { exist("#missing", requireVisible: false, waitSeconds: 0) }
+                action { exist("#missing", visibility: .any, waitSeconds: 0) }
             }
         }
         return core.finalRecord.scenes.first?.failureScreenshot

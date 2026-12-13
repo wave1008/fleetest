@@ -153,14 +153,20 @@ public enum ScenarioCodeGen {
     /// `settle: false` のときだけ ", settle: false"(既定 true は書かない)。DSL の引数順の位置に差す
     private static func settleArg(_ step: FlowStep) -> String { step.skipsSettle ? ", settle: false" : "" }
 
+    /// `visibility:` の引数(既定の `.visible` と未指定は書かない)
+    static func visibilityArg(_ step: FlowStep) -> String {
+        guard let visibility = step.visibility, visibility != .visible else { return "" }
+        return ", visibility: .\(visibility.rawValue)"
+    }
+
     public static func command(for step: FlowStep) -> String? {
         let selector = selectorText(for: step)
 
         if let action = step.action {
             switch action {
             case "select":
-                // 既定は可視性も確かめる(requireVisible: true)。外した行だけ書く(tap の containerInference と同じ)
-                let visible = step.occlusionGuard == false ? ", requireVisible: false" : ""
+                // 既定は可視性も確かめる(visibility: .visible)。それ以外の行だけ書く(tap の containerInference と同じ)
+                let visible = visibilityArg(step)
                 return "select(\(literal(selector))\(visible)\(timeoutArg(step))\(searchScrollArgs(step)))"
             case "tap":
                 let hold = step.duration.map { ", holdSeconds: \(FTSeconds.format($0))" } ?? ""
@@ -387,17 +393,17 @@ public enum ScenarioCodeGen {
         if let assert = step.assert {
             switch assert {
             case "exists":
-                // exist は既定で可視性も確認。確認なし(occlusionGuard==false)は requireVisible: false
-                let g = step.occlusionGuard == false ? ", requireVisible: false" : ""
-                return "exist(\(literal(selector))\(timeoutArg(step))\(g))"
+                // exist は既定で可視性も確認。それ以外(.any / .hidden)だけ書く。visibility: は waitSeconds: より前(DSL の引数の順)
+                let g = visibilityArg(step)
+                return "exist(\(literal(selector))\(g)\(timeoutArg(step)))"
             case "valueEquals":
-                let g = step.occlusionGuard == false ? ", requireVisible: false" : ""
-                return "select(\(literal(selector))\(timeoutArg(step))\(g)).valueIs("
-                    + "\(literal(step.expected ?? ""))\(timeoutArg(step))\(g))"
+                let g = visibilityArg(step)
+                return "select(\(literal(selector))\(g)\(timeoutArg(step))).valueIs("
+                    + "\(literal(step.expected ?? ""))\(g)\(timeoutArg(step)))"
             case "textEquals":
-                let g = step.occlusionGuard == false ? ", requireVisible: false" : ""
-                return "select(\(literal(selector))\(timeoutArg(step))\(g)).textIs("
-                    + "\(literal(step.expected ?? ""))\(timeoutArg(step))\(g))"
+                let g = visibilityArg(step)
+                return "select(\(literal(selector))\(g)\(timeoutArg(step))).textIs("
+                    + "\(literal(step.expected ?? ""))\(g)\(timeoutArg(step)))"
             case "notExists":
                 // `exist` 側(exists ケース)はまだ scroll 再構成に未対応(別課題。exists は触らない)
                 return "notExist(\(literal(selector))\(timeoutArg(step))\(searchScrollArgs(step)))"

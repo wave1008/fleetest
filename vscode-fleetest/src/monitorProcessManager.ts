@@ -102,6 +102,8 @@ type HostMetricsRawEvent = {
   /** その機械の OS が FM の画像入力を持つか(macOS 27+)。false なら fmVisionState は常に null(非対応は死ではない)。 */
   readonly fmVisionSupported: boolean;
   readonly fmDeadReason: string | null;
+  /** 死んでいる経路の観測の出どころ(FMLiveness.Source の rawValue。死が無ければ空)。HostMetricsSampler.swift と同期 */
+  readonly fmDeadSources: readonly string[];
   readonly fmCheckedAt: number | null;
   /** ハードウェアビデオエンコーダーの死活("alive" / "dead" / null=不明)・理由(200 文字以内)・観測時刻(epoch 秒)。
    *  FM と違い経路は1つ。Sources/FTCore のビデオエンコーダー台帳と同期。 */
@@ -151,6 +153,8 @@ function isHostMetricsEvent(value: unknown): value is HostMetricsRawEvent {
     stringOrNull(record.fmVisionState) &&
     typeof record.fmVisionSupported === "boolean" &&
     stringOrNull(record.fmDeadReason) &&
+    Array.isArray(record.fmDeadSources) &&
+    record.fmDeadSources.every((source) => typeof source === "string") &&
     numberOrNull(record.fmCheckedAt) &&
     stringOrNull(record.videoEncoderState) &&
     stringOrNull(record.videoEncoderError) &&
@@ -195,6 +199,8 @@ export type HostMetricsToWebviewMessage =
       readonly fmVisionSupported: boolean;
       /** 死んでいる経路の理由(`text: …` / `vision: …`。CLI 側で 200 文字に切ってある)。 */
       readonly fmDeadReason: string | null;
+      /** 死んでいる経路の観測の出どころ(`availability` だけなら再起動では戻らない。fmDeadRestartPrompt.ts が読む) */
+      readonly fmDeadSources: readonly string[];
       readonly fmCheckedAt: number | null;
       /** ハードウェアビデオエンコーダーの死活。"dead" のときだけ webview がバッジを出す(alive/null は何も出さない)。 */
       readonly videoEncoderState: string | null;
@@ -1042,6 +1048,7 @@ export class MonitorProcessManager {
           fmVisionState: value.fmVisionState,
           fmVisionSupported: value.fmVisionSupported,
           fmDeadReason: value.fmDeadReason,
+          fmDeadSources: value.fmDeadSources,
           fmCheckedAt: value.fmCheckedAt,
           videoEncoderState: value.videoEncoderState,
           videoEncoderError: value.videoEncoderError,

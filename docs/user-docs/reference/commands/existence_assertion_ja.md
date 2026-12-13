@@ -8,7 +8,7 @@
 
 | 関数 | 説明 |
 |---|---|
-| `exist(selector, requireVisible:, waitSeconds:, scroll:, maxSwipes:)` | 存在検証です。マッチした要素を返すので、text・value・id の検証をチェーンできます。既定では(実行プロファイルの `fmTextVisibilityCheck` と `ocrTextVisibilityCheck` のどちらか一方でも `true` なら)、実際に見えていることも確認します。 |
+| `exist(selector, visibility:, waitSeconds:, scroll:, maxSwipes:)` | 存在検証です。マッチした要素を返すので、text・value・id の検証をチェーンできます。既定では(実行プロファイルの `fmTextVisibilityCheck` と `ocrTextVisibilityCheck` のどちらか一方でも `true` なら)、実際に見えていることも確認します。`visibility: .any` で確認を省き、`visibility: .hidden` でツリーにあって描かれていないことを確認します。 |
 | `notExist(selector, waitSeconds:, scroll:, maxSwipes:)` | 要素が消えるまで待ちます(初回で不在なら即成功)。`scroll:` を指定すると、その方向へスクロールしながら探し、見つかった時点で不在検証を失敗させます。動いた末にスクロール領域の端まで探して見つからなければ、通常どおり現在のビューポートでの消滅待ちに進みます。探索が「見ていない」と言える形は `absence not verified` で失敗します(同じ向きに動くスクロール領域が複数あり1つしか探していない = 正しい領域を `scrollFrame:` で指定します・画面の大きさが変わった・モーダルで探索が止まった)。`maxSwipes:` を使い切って端に着かなかった・読みの間で中身が入れ替わった・`scrollFrame:` なしのスワイプが1度も動かなかった(中身が画面に収まるのか、ページャの外をスワイプしたのかを見分けられない)場合は失敗にせず、スワイプした範囲だけで確認したという注記を付けて進みます(端まで確認するなら `maxSwipes:` を上げるか `scrollFrame:` で指定します)。 |
 | `countIs(selector, count, waitSeconds:)` | ツリー上の候補件数を検証します。可視性は見ません。`\|\|` は和集合の総数(重複は1度だけ)。ラベルで数えるときは型で絞ってください(例: `.button&&追加` — ボタンと内側のラベルは別要素として両方マッチするため)。 |
 | `exist(selector, scroll: .noScroll)` | `withScrollDown` / `withScrollUp` / `withScrollRight` / `withScrollLeft` ブロックの内側でも、現在の画面だけで存在検証します。 |
@@ -51,15 +51,17 @@ expectation {
   - 省略記号が無く、描かれたのが期待テキストの半分より多い → 緑。注記 `text-partially-hidden`
     (テキストの一部が隠れています)が付きます
   - 省略記号が無く、描かれたのが半分以下 → 失敗(`most of the text is hidden`)。
-    わざと大部分を隠す画面では `requireVisible: false` を使ってください
+    わざと大部分を隠す画面では `visibility: .any` を使ってください
   - 判定の例(画像つき)は [テキストの可視性検証の判定](../testclass/text_visibility_check_ja.md) を参照してください
 - **`exist` のセレクタに一致する要素が複数あるときは、どれか1つの文字が見えていれば緑です。** 最初に一致した要素が見えないと判定されると、残りの一致を順に確認します(画像の説明文が商品名と同じで、画像のほうが先に一致する画面など)。`[n]` で番号を指定したセレクタと相対セレクタは、その1つだけを確認します(テキストの検証も同じで、値が期待に合う一致だけを確認します)。
+  一致した後ろの要素で緑にしたときは、注記 `visible-other-match-selected` が付きます。
+- **`exist(sel, visibility: .hidden)` は、ツリーにあって画面に描かれていないことを確認します**(透明にした文字・画面の外にある文字など)。描かれていないと2回続けて確認できた要素があれば緑です。描かれていないと言えるのは、画面の外にある場合と、文字の要素の位置に文字が1文字も描かれていない場合です。別の文字が読めた場合(薄い字の読み違いや、手前の要素の文字かもしれません)・文字の一部だけが読めた場合・画面全体が描かれていない場合(起動直後の画面を含む)は、判定できない側に数えます。ボタン・画像・読み上げ用の説明だけのラベルは文字を読んで確認しないので、画面の外にあるとき以外は `cannot tell whether … is drawn` で失敗します。実行プロファイルの `fmTextVisibilityCheck` と `ocrTextVisibilityCheck` が両方 `false` のときも同じ失敗です。ツリーから消えたことを確認するなら `notExist` を使います。`scroll:` とは併用できません。
 - **`screen rendering check (…)` という名前のステップが赤になったときは、シナリオの手順の誤りではありません。** iOS Simulator の描画が壊れて、画面に文字が描かれていない(アプリの領域が一色・文字が一つも無い)ことを、スクリーンショットで確認した結果です。シナリオを書き換えずにもう一度実行し、続けて出るならアプリか Simulator を起動し直してください。詳しくは [画面の描画の検査](../testclass/text_visibility_check_ja.md#画面の描画の検査ios-simulator-のみ) を参照してください。
 - **読み込み中に本物と同じ `#id` の骨組みの行を出すアプリでは、`exist` は読み込み前に通ります。** 完了の判定には使わず、`enabledIsTrue()`(骨組みが無効として公開されている場合)か、読み込み済みの件数の echo で確認します。一瞬で終わる途中の状態(`state=loading` 等)の検証は端末の速さで緑になったり赤になったりします([UI 部品ごとの癖](../writing/ui_component_patterns_ja.md#読み込み中の骨組みスケルトン))。
 - **`#id` で指しても、テキストの可視性検証は要素のラベルが画面に描かれているかを見ます。** Android で、ラベルが読み上げ用の説明だけから来た要素
   (電卓の空の数式欄の `No formula`・アイコンのボタンなど)は、その要素が View か Compose の部品だと分かれば描かれた文字を求めません。
   Flutter のアプリと、部品の種類が分からない端末では、読み上げ用で描かれないラベルの要素は失敗します。あることだけを確認するなら
-  `exist("#formula", requireVisible: false)` と書きます。作成中の MCP の確認は可視性検証をしないので、本番の run で初めて赤になります。
+  `exist("#formula", visibility: .any)` と書きます。作成中の MCP の確認は可視性検証をしないので、本番の run で初めて赤になります。
 
 ### Link
 - [index](../../index_ja.md)

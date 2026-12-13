@@ -14,7 +14,7 @@ select("#msg"); lastElement.textIs("完了")    // lastElement を明示
 select("#msg"); textIs("完了")                // 暗黙(直前に取得した要素)
 ```
 
-引数は、肯定形が `(期待値, requireVisible:, strict:, waitSeconds:)`、否定形が `(期待値, strict:, waitSeconds:)`、空判定が `(strict:, waitSeconds:)` です(`textMatchesDateFormat` は `strict:` を取りません。下の表のとおり)。セレクタを渡す形はありません
+引数は、肯定形が `(期待値, visibility:, strict:, waitSeconds:)`、否定形が `(期待値, strict:, waitSeconds:)`、空判定が `(strict:, waitSeconds:)` です(`textMatchesDateFormat` は `strict:` を取りません。下の表のとおり)。セレクタを渡す形はありません
 — `textIs("#msg", "完了")` はコンパイルできません。
 
 暗黙形(`textIs("…")` のように lastElement を省いた形)に、`#` の後に英数字・`_`・`-`・`*` だけが続く(空白を含まない)文字列や `||`・`>>` を含む文字列を渡すと、セレクタの書き誤りとみなして実行前に失敗します。そういう文字列を期待値にしたいときはチェーン形(`select("#tag").textIs("#swift")`)で書いてください。
@@ -23,12 +23,12 @@ select("#msg"); textIs("完了")                // 暗黙(直前に取得した�
 
 | 肯定 | 否定 | 判定 |
 |---|---|---|
-| `select(selector).textIs(expected, requireVisible:, strict:, waitSeconds:)` | `textIsNot(expected, strict:, waitSeconds:)` | 完全一致 |
-| `textContains(expected, requireVisible:, strict:, waitSeconds:)` | `textContainsNot(expected, strict:, waitSeconds:)` | 部分一致 |
-| `textStartsWith(expected, requireVisible:, strict:, waitSeconds:)` | `textStartsWithNot(expected, strict:, waitSeconds:)` | 前方一致 |
-| `textEndsWith(expected, requireVisible:, strict:, waitSeconds:)` | `textEndsWithNot(expected, strict:, waitSeconds:)` | 後方一致 |
-| `textMatches(pattern, requireVisible:, strict:, waitSeconds:)` | `textMatchesNot(pattern, strict:, waitSeconds:)` | 正規表現(部分一致。全体一致は `^…$`) |
-| `textMatchesDateFormat(format, requireVisible:, waitSeconds:)` | — | `DateFormatter` の書式文字列(例: `"yyyy/MM/dd"`) |
+| `select(selector).textIs(expected, visibility:, strict:, waitSeconds:)` | `textIsNot(expected, strict:, waitSeconds:)` | 完全一致 |
+| `textContains(expected, visibility:, strict:, waitSeconds:)` | `textContainsNot(expected, strict:, waitSeconds:)` | 部分一致 |
+| `textStartsWith(expected, visibility:, strict:, waitSeconds:)` | `textStartsWithNot(expected, strict:, waitSeconds:)` | 前方一致 |
+| `textEndsWith(expected, visibility:, strict:, waitSeconds:)` | `textEndsWithNot(expected, strict:, waitSeconds:)` | 後方一致 |
+| `textMatches(pattern, visibility:, strict:, waitSeconds:)` | `textMatchesNot(pattern, strict:, waitSeconds:)` | 正規表現(部分一致。全体一致は `^…$`) |
+| `textMatchesDateFormat(format, visibility:, waitSeconds:)` | — | `DateFormatter` の書式文字列(例: `"yyyy/MM/dd"`) |
 | `textIsNotEmpty(strict:, waitSeconds:)` | `textIsEmpty(strict:, waitSeconds:)` | 空でない / 空 |
 
 上記はすべて `exist` / `select` の戻り値にチェーンでき、直前に取得した要素に効く

@@ -443,7 +443,7 @@ public final class FTDriveCore {
         self.appBundleID = app
         self.homeScreenDriverOverride = homeScreenDriver
         // executor 既定の occlusionGuard(StepExecutor.init 引数)は渡さない = 常に false。
-        // 実際にガードが効くかはステップ指定(exist の requireVisible 既定 true)次第なので、
+        // 実際にガードが効くかはステップ指定(exist の visibility 既定 .visible)次第なので、
         // StepExecutor.init 内のコンパイル開始(executor 既定でガードが効くときだけ撃つ)は DSL の経路では
         // ほぼ素通りする。ここで実行プロファイルのマスタースイッチだけを見て別に頼む(下)
         let occlusionOCRResolvedMode: RegionTextGateMode = occlusionOCREnabled

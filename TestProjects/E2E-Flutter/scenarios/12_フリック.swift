@@ -22,9 +22,9 @@ class フリックが正しく動くこと {
                     // Flutter は起動直後の数百 ms、a11y ツリーは完成しているのに**ポインタ入力を
                     // 取りこぼす**ことがある(初回タップが成功扱いのまま黙って無反応になる。
                     // Android で実測)。ここで1往復させ、着地を確認してから操作する。
-                    // requireVisible: false = 可視性の**検証**ではなく同期のための1往復
+                    // visibility: .any = 可視性の**検証**ではなく同期のための1往復
                     // (詳細は 01_起動と画面遷移.swift・README「既知の fleetest 欠陥」参照)。
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                 }.expectation {

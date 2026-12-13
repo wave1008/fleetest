@@ -16,13 +16,17 @@
     {
       "project": "E2E-iOS", "file": "95_可視性の幾何.swift", "profile": "ios-fpc", "os": "ios",
       "class": "可視性の幾何",
-      "guards": "requireVisible の幾何の段(木に居るが中心が画面外なら不可視)。FM は使わない",
-      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
+      "guards": "visibility の幾何の段(木に居るが中心が画面外なら不可視)と visibility: .hidden(画面外の一致は描かれていないとして緑・判定できないボタンは赤)。FM は使わない",
+      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "exist", "failureKind": "assertion",
                    "detailContains": ["text visibility check failed (offscreen)"] },
         "S0020": { "expect": "green" },
-        "S0030": { "expect": "green" }
+        "S0030": { "expect": "green" },
+        "S0040": { "expect": "green" },
+        "S0050": { "expect": "green" },
+        "S0060": { "expect": "red", "command": "exist",
+                   "detailContains": ["cannot tell whether id=nav_diagnostics is drawn"] }
       }
     },
     {

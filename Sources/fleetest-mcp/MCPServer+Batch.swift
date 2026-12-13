@@ -97,14 +97,21 @@ extension MCPServer {
                                 linkText: raw["linkText"] as? String)
             return (step, "tap \"\(selector.text)\"")
         },
-        "select": BatchStepBuilder(keys: ["selector", "requireVisible", "waitSeconds", "scroll", "maxSwipes"]) { raw in
+        "select": BatchStepBuilder(keys: ["selector", "visibility", "waitSeconds", "scroll", "maxSwipes"]) { raw in
             let selector = try requiredBatchSelector(raw, command: "select")
             let search = try batchSearch(raw, command: "select")
+            // DSL の visibility:(nil = 実行器の既定)。値は `.visible` / `.any` / `.hidden`(先頭の . は省ける)
+            let visibility = try (raw["visibility"] as? String).map { text -> Visibility in
+                let name = text.hasPrefix(".") ? String(text.dropFirst()) : text
+                guard let value = Visibility(rawValue: name) else {
+                    throw MCPError("select's \"visibility\" takes .visible, .any or .hidden (got \"\(text)\").")
+                }
+                return value
+            }
             let step = FlowStep(action: "select", locator: selector.primary,
                                 fallbacks: batchFallbacks(selector), direction: search.direction,
                                 timeout: raw["waitSeconds"] as? Double, maxSwipes: search.maxSwipes,
-                                // DSL の requireVisible: は occlusionGuard へ写す(nil = 実行器の既定)
-                                occlusionGuard: raw["requireVisible"] as? Bool)
+                                visibility: visibility)
             return (step, "select \"\(selector.text)\"")
         },
         "type": BatchStepBuilder(keys: ["selector", "text", "replace", "settle", "waitSeconds", "scroll", "maxSwipes"]) { raw in

@@ -283,6 +283,6 @@ final class RepollCacheBypassTests: XCTestCase {
                 XCTAssertTrue(code.contains("retry.observe(snapshot.elements)"), "assertionSnapshot が木を observe していない")
             }
         }
-        XCTAssertEqual(constructions, 8)
+        XCTAssertEqual(constructions, 9)
     }
 }

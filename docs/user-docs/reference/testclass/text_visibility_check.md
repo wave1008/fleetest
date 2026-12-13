@@ -11,7 +11,8 @@ matched in the tree is actually drawn on screen, and fails the step when it is n
   is not visible) / the positive text and value assertions (`textIs` / `textContains` / `valueIs`, …)
 - Settings: `fmTextVisibilityCheck` (default `true`) and `ocrTextVisibilityCheck` (default `true`) in the run
   profile ([Run profile settings](../project/run_profile.md))
-- To turn it off for one step, pass `requireVisible: false`
+- Per step, pass `visibility:`: the default `.visible` checks for a drawn element, `.any` skips the check, and `.hidden` checks that the element is not drawn (`exist` / `select` only)
+- Only text elements are checked by reading their text. For buttons, images and the like, it only looks at whether the element is off the screen or covered by an element in front
 
 It only checks whether the text is visible. Whether the value is the expected one is guaranteed by the
 tree check, so a different value is not its concern.

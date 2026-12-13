@@ -175,7 +175,10 @@ extension StepExecutor {
                 looseMatch: LocatorResolver.quality(of: other, for: locator) == .substring,
                 perStepGuard: step.occlusionGuard,
                 expectedIsUserText: locator.label != nil, app: snapshot.sessionBundleID, phase: &phase)
-            if flip == nil, !guardFrameStaleThisEval { return other }
+            if flip == nil, !guardFrameStaleThisEval {
+                noteCodesThisStep.insert(.visibleOtherMatchSelected)
+                return other
+            }
         }
         return nil
     }
@@ -572,6 +575,7 @@ extension StepExecutor {
                                 phase: inout PhaseAccumulator) async throws -> StepResult.Status {
         switch assert {
         case "exists":
+            if step.requiresHidden == true { return try await executeAssertExistsHidden(step: step, phase: &phase) }
             return try await executeAssertExists(step: step, phase: &phase)
         case "valueEquals", "textEquals", "textContains", "textMatches",
              "textStartsWith", "textEndsWith", "textMatchesDateFormat",

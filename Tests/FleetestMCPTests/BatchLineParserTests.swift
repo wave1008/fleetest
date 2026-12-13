@@ -614,7 +614,7 @@ final class BatchLineParserTests: XCTestCase {
             (FlowStep(action: "tap", locator: sel.primary, containerInference: false),
              "containerInference: false", { $0.containerInference == false }),
             (FlowStep(action: "select", locator: sel.primary, occlusionGuard: false),
-             "requireVisible: false", { $0.occlusionGuard == false }),
+             "visibility: .any", { $0.occlusionGuard == false }),
             (FlowStep(action: "scrollTo", locator: sel.primary, containerInference: false),
              "containerInference: false", { $0.containerInference == false }),
             (FlowStep(action: "scrollTo", locator: sel.primary, startMarginRatio: 0.2, endMarginRatio: 0.3),

@@ -1018,43 +1018,13 @@ extension StepExecutor {
 
         switch action {
         case "select":
-            // 掴むだけでデバイス操作はしない。ただし**可視性は exist と同じ規律で確かめる**
-            // (覆われた要素を掴んで値を読むと、画面に見えていない値でテストが通る)。
-            // `requireVisible: false` で外せる(step.occlusionGuard が false のとき素通り)
-            if try await occlusionFlip(
-                element: element, expectedText: element.label ?? step.locator?.label ?? "",
-                elements: snapshot.elements, screen: snapshot.screen,
-                keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
-                looseMatch: false, perStepGuard: step.occlusionGuard,
-                expectedIsUserText: step.locator?.label != nil, app: snapshot.sessionBundleID, phase: &phase) != nil {
-                // **「見えない」と出た回だけ、木と絵を1回撮り直してから決める**(遷移の途中の1枚で決めていた = 速く返った tap の
-                // 直後の select が固定領域のラベルを空にした・手元 4/16)。待ちの秒数は置かない(FM の応答を待つ間に遷移は終わっている)。
-                // 撮り直しは1回だけ = 本当に見えない要素の select を締切まで待たせない
-                // 絵の控えも捨てる(ステップの中で使い回すので、捨てないと同じ1枚で同じ判定を繰り返す)
-                invalidateScreenshotCache()
-                if let retaken = try? await freshSnapshot(.afterOwnMove),
-                   let (again, _) = LocatorResolver.resolve(step: step, in: retaken),
-                   // 撮り直しは「同じ状態の見え方」を確かめ直すだけ。状態(押せるか・ラベル・値・チェック)が変わっていたら画面が先へ
-                   // 進んだ = 後の状態を掴まない(骨組みの間に掴んだ行を、読み込みの終わった押せる行にすり替えて enabledIsFalse が赤だった =
-                   // E2EY-Android の 53 S0020・98b9e8314 の退行)
-                   Self.sameStateForRetake(element, again),
-                   try await occlusionFlip(
-                       element: again, expectedText: again.label ?? step.locator?.label ?? "",
-                       elements: retaken.elements, screen: retaken.screen,
-                       keyboardShown: KeyboardWait.isShown(retaken), keyboard: retaken.keyboardFrame,
-                       looseMatch: false, perStepGuard: step.occlusionGuard,
-                       expectedIsUserText: step.locator?.label != nil, app: retaken.sessionBundleID, phase: &phase) == nil {
-                    element = again
-                    snapshot = retaken
-                    resolvedElementThisStep = again
-                    break
-                }
-                // **見えないときは失敗させず空要素を返す**(呼び出し側が `.text == nil` で分岐できる)。
-                // exist(検証)と違い select は「掴む」操作なので、見えない事実は値で表す
-                resolvedElementThisStep = nil
-                notVisibleSelectionThisStep = element
-                return StepOutcome(status: .passed,
-                                   driverFallback: "not visible: returned an empty element")
+            // 掴むだけでデバイス操作はしない。可視性で採る一致の決め方は `chooseSelectTarget`(StepExecutor+VisibilitySelection.swift)
+            switch try await chooseSelectTarget(step: step, element: element, snapshot: snapshot, phase: &phase) {
+            case .use(let chosen, let chosenSnapshot):
+                (element, snapshot) = (chosen, chosenSnapshot)
+                resolvedElementThisStep = chosen
+            case .empty(let outcome):
+                return outcome
             }
         case "tap":
             // 閉じ始めた全面の層(メニュー・ダイアログの背景)が消えるのを短く待つ。待った後の木・対象で続ける(撃つ前の ref は読み直しで無効)

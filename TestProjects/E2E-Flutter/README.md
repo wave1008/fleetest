@@ -116,9 +116,9 @@ xcrun swiftc -O Scripts/occlusion-repro.swift -o /tmp/occlusion-repro
 避けられるが、M3 既定はごく普通の実アプリの見た目であり、そこで落ちるなら fleetest 側の問題。
 SUT の見た目を変えて避けるのは**検出器を潰す**行為なので採らない。
 
-- **検出点は `01_起動と画面遷移`**(既定 `requireVisible: true` のまま。timeout も既定 5s のまま —
+- **検出点は `01_起動と画面遷移`**(既定 `visibility: .visible` のまま。timeout も既定 5s のまま —
   広げると仮説2を吸収してしまい、判別材料が消える)
-- 他シナリオの `launchApp()` 直後の着地確認だけは `requireVisible: false`。あれは可視性の検証ではなく
+- 他シナリオの `launchApp()` 直後の着地確認だけは `visibility: .any`。あれは可視性の検証ではなく
   「Flutter が起動直後にポインタ入力を取りこぼす」ための同期の1往復で、FM 直列化(約1回/秒)の
   コストだけが乗るため
 

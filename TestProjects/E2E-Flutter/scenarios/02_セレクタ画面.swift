@@ -6,9 +6,9 @@
 // 旧シナリオ境界は tap("#tab_home") でホームへ戻ってから #nav_selector を叩き直す形に置き換えてある
 // (AppShell はタブ切替で子画面の State を破棄するため、result="-" 等の初期値はこれだけで戻る。
 // タブを跨がず #btn_back で戻る場合も _homeChild が破棄され同じ効果になるが、境界は #tab_home に揃える)。
-// **各境界の直後に exist("#txt_home_marker", requireVisible: false) を挟む**: Flutter は起動/再着地の
+// **各境界の直後に exist("#txt_home_marker", visibility: .any) を挟む**: Flutter は起動/再着地の
 // 数百 ms、a11y ツリーは完成しているのにポインタ入力を取りこぼすことがある(Android で実測)。
-// これは可視性の検証ではなく着地確認の同期用(requireVisible: false)。
+// これは可視性の検証ではなく着地確認の同期用(visibility: .any)。
 //
 // **Flutter は型語彙が OS で非対称**(実測):
 //   - ボタン(`Semantics(button: true)` を持つノード)は iOS/Android とも `Button`
@@ -32,7 +32,7 @@ class セレクタ画面の機能一式が正しく動くこと {
                 condition {
                     launchApp()
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_selector")
                 }.expectation {
@@ -64,7 +64,7 @@ class セレクタ画面の機能一式が正しく動くこと {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_selector")
                 }.expectation {
@@ -117,7 +117,7 @@ class セレクタ画面の機能一式が正しく動くこと {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_selector")
                 }.expectation {
@@ -156,7 +156,7 @@ class セレクタ画面の機能一式が正しく動くこと {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_selector")
                 }.expectation {

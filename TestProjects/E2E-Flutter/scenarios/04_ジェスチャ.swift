@@ -26,12 +26,12 @@ class ジェスチャが正しく検出されること {
                     // 取りこぼす**ことがある(初回タップが成功扱いのまま黙って無反応になる。
                     // Android で実測)。ここで1往復させ、着地を確認してから操作する。
                     //
-                    // requireVisible: false = これは可視性の**検証**ではなく同期のための1往復。
+                    // visibility: .any = これは可視性の**検証**ではなく同期のための1往復。
                     // FM はホスト全体で直列化(約1回/秒)されるため、全 launchApp で FM を
                     // 呼ぶとコストだけが乗る。**可視性の検証と、occlusion-guard の誤判定を
                     // 検出する役目は 01_起動と画面遷移 が既定(true)のまま担う**
                     // (README「既知の fleetest 欠陥」参照。ここで guard を切っても検出器は死なない)。
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_gesture")
                 }.expectation {
@@ -113,7 +113,7 @@ class ジェスチャが正しく検出されること {
                 condition {
                     tap("#tab_home")
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_gesture")
                     // 座標は snapshot の screen 座標系(iOS pt / Android px)。中央列(x=0.5w 付近)は

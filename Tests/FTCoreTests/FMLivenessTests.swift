@@ -547,4 +547,21 @@ final class FMLivenessTests: XCTestCase {
                 vision: nil))
         XCTAssertEqual(sample.fmDeadReason?.count, HostMetricsSample.deadReasonLimit)
     }
+
+    /// 死の出どころは構造化した欄で渡す(拡張の再起動の案内が availability だけの死を見分ける = DR-329)。重複なし・生きている経路は入れない
+    func testHostMetricsCarriesDeadSources() throws {
+        func sample(_ text: FMLiveness.Verdict?, _ vision: FMLiveness.Verdict?) -> HostMetricsSample {
+            HostMetricsSample(ts: 1, cpu: nil, gpu: nil, memUsedBytes: nil, memTotalBytes: nil,
+                              fmCalls: nil, fmFailures: nil, fmTotalMs: nil,
+                              visionCalls: nil, visionFailures: nil, visionTotalMs: nil, ocrCompiling: 0,
+                              fmLiveness: FMLiveness.Reading(text: text, vision: vision))
+        }
+        let unavailable = FMLiveness.Verdict(state: .dead, checkedAt: 1, source: .availability, error: "off")
+        XCTAssertEqual(sample(unavailable, unavailable).fmDeadSources, ["availability"])
+        XCTAssertEqual(sample(unavailable, FMLiveness.Verdict(state: .dead, checkedAt: 1, source: .breaker)).fmDeadSources,
+                       ["availability", "breaker"])
+        XCTAssertEqual(sample(FMLiveness.Verdict(state: .alive, checkedAt: 1, source: .probe), nil).fmDeadSources, [])
+        let line = try XCTUnwrap(sample(nil, nil).encodedLine())
+        XCTAssertTrue(line.contains("\"fmDeadSources\":[]"), "死が無くても欄は必ず出す。\(line)")
+    }
 }

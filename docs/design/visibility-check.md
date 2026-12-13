@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 正典 | テキストの可視性検証(occlusion-guard)の段の構成・OCR の段・FM の段・起動直後の未描画画面・判定の控え・段の出口と副作用の表(DS-24) | 可視性検証の判定・段・待ちを変える前 | FM 呼び出し層の共通部分(→ [overview.md](overview.md) DS-1.1・DS-5)・PoC と実測(→ [../poc-fm-occlusion-guard.md](../poc-fm-occlusion-guard.md) OG・PT-3.5.1) |
 
-`exist` の既定 `requireVisible` が、木の上では通ったテキストが画面に本当に描かれているかを画像で確かめる。
+`exist` の既定 `visibility` が、木の上では通ったテキストが画面に本当に描かれているかを画像で確かめる。
 利用者向けの名前は「テキストの可視性検証」、プロファイルのキーは `fmTextVisibilityCheck`(FM の段)/
 `ocrTextVisibilityCheck`(OCR の段)。触るときの規律は `.claude/rules/fm-occlusion.md`。
 

@@ -16,7 +16,7 @@ between `tap`, `exist`, and `select`, and how the value/text assertion commands 
 - **`select(sel)`** only grabs an element — no device interaction. Like `exist`, it checks by
   default that the element is actually visible, but when nothing matches or the element is not
   visible (covered or clipped), it does **not** fail (except on Android while the app is not in front, where it is refused); it returns an empty element instead (pass
-  `requireVisible: false` to skip the visibility check), and `select` is **not** recorded as an assertion in the report (so it
+  `visibility: .any` to skip the visibility check), and `select` is **not** recorded as an assertion in the report (so it
   won't count toward "at least one assertion" checks). Use it when you want to read a value,
   or chain an assertion, without adding an extra checkpoint to the report.
 
@@ -65,7 +65,7 @@ override the default for a single call.
 
 ## Visibility and text visibility check
 
-`requireVisible: false` skips the covered/off-screen check that normally backs `exist`
+`visibility: .any` skips the covered/off-screen check that normally backs `exist`
 (where it flips a match to failure) and `select` (where it returns an empty element). This
 extra visibility pass is on by default (it does not run when both `fmTextVisibilityCheck` and
 `ocrTextVisibilityCheck` are set to `false`, and then the flag has nothing to skip).

@@ -689,7 +689,7 @@ enum ProfileRunner {
     /// FM を使う run の開始前に、FM が**本当に呼べるか**を確かめて警告する。
     ///
     /// **その経路を使う機能が有効な run でだけ言う** —— run の中で FM を使うのは vision 経路だけ
-    /// (occlusion-guard = exist の既定 requireVisible・screenLooksLike)。**text 経路は run の中で
+    /// (occlusion-guard = exist の既定 visibility: .visible・screenLooksLike)。**text 経路は run の中で
     /// 使わない**ので、その死は言わない(失われる機能が無いのに「無効」と言わない)。availability は嘘をつく
     /// (available のまま実呼び出しが全滅する実測)ので、台帳(FMLiveness)の実観測を使う。
     ///
@@ -724,7 +724,7 @@ enum ProfileRunner {
         var parts: [String] = []
         if fm.screenLooksLike { parts.append("screenLooksLike is skipped") }
         if fm.fmTextVisibilityCheck {
-            parts.append("the occlusion-guard (the default requireVisible of exist) "
+            parts.append("the occlusion-guard (the default visibility: .visible of exist) "
                          + OCROnlyVisibility.fmFallbackGuardPhrase(ocrSupported: ocrSupported))
         }
         return parts.joined(separator: ", and ")

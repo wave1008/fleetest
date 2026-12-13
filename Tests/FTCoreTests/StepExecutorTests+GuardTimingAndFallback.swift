@@ -59,7 +59,7 @@ extension StepExecutorTests {
         XCTAssertNil(outcome.resolvedElement, "見えないなら空要素(掴めていない)を返すこと")
     }
 
-    /// requireVisible: false 相当(occlusionGuard: false)なら照合せず掴む
+    /// visibility: .any 相当(occlusionGuard: false)なら照合せず掴む
     func testSelectSkipsVisibilityCheckWhenNotRequired() async throws {
         let log = CallLog()
         let primary = FakeAppDriver(name: "primary", log: log,
@@ -75,7 +75,7 @@ extension StepExecutorTests {
             XCTFail("照合を外したら pass するはず。実際は \(outcome.status)"); return
         }
         XCTAssertNotNil(outcome.resolvedElement, "照合を外したら掴めていること")
-        XCTAssertEqual(delegate.visibleCalls, 0, "requireVisible: false なら FM を呼ばない")
+        XCTAssertEqual(delegate.visibleCalls, 0, "visibility: .any なら FM を呼ばない")
     }
 
     /// **select だけは掴めなくても失敗しない**(空要素を返す契約)。DSL の `.isEmpty` 分岐が

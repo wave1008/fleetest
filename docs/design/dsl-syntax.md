@@ -96,7 +96,7 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   索引の signature とビルダーのキー(`MCPServer.batchStepBuilders`)を片方だけ変えると、実在するラベルを断り
   無いラベルを受ける。`BatchLineParserTests.testWaitCapLabelFollowsTheDSL` が縛る)
 - **引数の並びは「対象 → コマンド固有 → `waitSeconds:` → `scroll:` → `maxSwipes:`」**(ユーザー決定 2026-09-19)。
-  `exist(sel, requireVisible:, waitSeconds:, scroll:, maxSwipes:)` / `textIs(expected, requireVisible:, strict:, waitSeconds:)` /
+  `exist(sel, visibility:, waitSeconds:, scroll:, maxSwipes:)` / `textIs(expected, visibility:, strict:, waitSeconds:)` /
   `checkIsON(prefer:, waitSeconds:)` / `tap(sel, holdSeconds:, maxGestureSeconds:, containerInference:, waitSeconds:, scroll:, maxSwipes:)` /
   `scrollTo(sel, direction:, scrollFrame:, startMarginRatio:, endMarginRatio:, containerInference:, maxSwipes:)`
   (`containerInference:` もコマンド固有の引数)。検証系も `waitSeconds` を固有の引数の後ろに置く(`checkIsON`・操作系と揃える)
@@ -870,7 +870,7 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   **意図的に違う**: 件数ぶん FM を
   呼ぶことになり(FM は許可枠で制限される共有資源。PT-3.5)、
   リスト検証が実用的な速度でなくなるため。
-  `requireVisible` 引数も持たせない。`||` は**候補集合の和**を数える(同じ要素が複数の節に
+  `visibility` 引数も持たせない。`||` は**候補集合の和**を数える(同じ要素が複数の節に
   マッチしても1度だけ)。スコープと併用してリスト件数を数えるのが主用途。
   **失敗時は節ごとの内訳を出す**(`実際 4(内訳: text=許可 2件 / text=別名 2件)`)。
   総数だけだと「どの節が想定より多く拾ったのか」が分からず、直すのに snapshot の取り直しが要る。
@@ -882,7 +882,7 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   `(fallback: …)` と呼ばない(`||` は和集合で、「片方だけ使われる」という誤った期待を与えるため)
 
 - **テキストの可視性検証の run では、ソフトキーボードに覆われた要素への `exist`/`textIs` は既定で失敗する**。実行プロファイルの `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` のどちらか(既定はどちらも true)が有効だと、
-  `exist`/`textIs` は既定 `requireVisible: true` のため「`text visibility check failed (on screen)`」になる。入力を伴う画面では検証対象・操作対象を入力欄より**上**に置く
+  `exist`/`textIs` は既定 `visibility: .visible` のため「`text visibility check failed (on screen)`」になる。入力を伴う画面では検証対象・操作対象を入力欄より**上**に置く
   (TestProjects/E2E-CMP のテキスト入力画面がこの配置。2026-07-22 実測)
 
 ### 部分一致・正規表現・反復
@@ -897,7 +897,7 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   同名の `value…` 一式)。判定は `LocatorResolver.negativeAssertSatisfied` に**1箇所だけ**置く。
   要素は在る前提でタイムアウトまで**値の変化を待つ**。
   **否定系と Empty 系は可視性(occlusion)を見ない** — 「見えていないこと」「空であること」は
-  画面照合できないため(`requireVisible` 引数も持たせない)。「見つからない」と「条件不成立」は
+  画面照合できないため(`visibility` 引数も持たせない)。「見つからない」と「条件不成立」は
   別メッセージ。`*MatchesDateFormat` は `DateFormatter`(`en_US_POSIX` 固定)で解釈できるかを見る
 - **`thisIs` 系**(`ValueAssertions.swift`。`Optional where Wrapped == Any` の拡張):
   **デバイスに触れない**値の検証(API 応答・計算結果)。`thisIs/thisIsNot/thisIsTrue/thisIsFalse/

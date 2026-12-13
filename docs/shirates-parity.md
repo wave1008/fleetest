@@ -62,7 +62,7 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 | — | `tap(sel, linkText:)` | 🟢 **Shirates に無い拡張**。段落の中の文中リンクを、解決した要素の中での文字列の位置で押す(名前は Espresso の `openLinkWithText` に倣う)。位置は木の子孫 → OCR の順で、見つからなければ失敗(要素の中心へ落とさない)。押すのは座標タップの既存経路 |
 | `tapWithScrollDown/Up/Left/Right` | `tap(sel, scroll: .down)` | 🟡 関数は置かない(下記「スクロールの指定は `scroll:` だけ」) |
 | `tapWithoutScroll` | `tap(sel, scroll: .noScroll)` | 🟡 関数は置かない(DR-30: スクロールの指定は `scroll:` に寄せる。Shirates の名前は `UnavailableCommands.swift` が書き方を返す) |
-| `select` / `selectWithScroll*` / `selectWithoutScroll` | `select`(`selectWithScroll*` は `select(sel, scroll: .down)`・`selectWithoutScroll` は `scroll: .noScroll`) | ✅ `exist`(検証)では代用にならないため実装(2026-07-31)。**掴めなければ失敗させず空要素を返す**(見つからないときも、見えないときも同じ。`requireVisible: false` で可視性照合を外せる)。Shirates の `throwsException` に相当する引数は持たない = 常に非 throw |
+| `select` / `selectWithScroll*` / `selectWithoutScroll` | `select`(`selectWithScroll*` は `select(sel, scroll: .down)`・`selectWithoutScroll` は `scroll: .noScroll`) | ✅ `exist`(検証)では代用にならないため実装(2026-07-31)。**掴めなければ失敗させず空要素を返す**(見つからないときも、見えないときも同じ。`visibility: .any` で可視性照合を外せる)。Shirates の `throwsException` に相当する引数は持たない = 常に非 throw |
 | `TestDriver.lastElement` / `it` | `lastElement` | ✅ 2026-08-04 に実装 = DR-108(それ以前は「概念を持たない」が承認済み差分)。要素を1つに定めて解決したコマンドが差し替える(`notExist` / `countIs` とセレクタを取らないコマンドは差し替えない)。**値は掴んだ時点の凍結値**・**掴めなければ空で上書き**・**scene を跨ぐと空**・一度も掴んでいない読み出しは空+警告。`it` の別名は置かない(Swift では読み手が識別子を追えない) |
 | — | `currentVariant` | 🟢 **Shirates に無い拡張**。実行プロファイルの `variants`(DR-223)のバリアント名を `String?` で返す。バリアントの無い run では `nil` |
 | `canSelect` / `canSelectWithScroll*` / `canSelectNot` | 単独コマンドは無い(`ifCanSelect` / `repeatWhileCanSelect` に内包) | 🟡 |
@@ -157,7 +157,7 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 | Vision 版の `checkIsON` / `checkIsOFF`(`CheckStateClassifier`) | 同じ置き場所(`vision/classifiers/CheckStateClassifier/[ON]`・`[OFF]`)の見本画像があれば使う | 🟡 2026-09-18 移植(`Sources/FTCore/VisionClassifier.swift`)。学習(Create ML・ScenePrint・`options=`/`imageFilter=binary`)とラベルの読み方(`[ON]`/`[OFF]` を含むか)は同じ。**違い**: 部品の切り出しは Shirates の画像区分け(SegmentContainer)ではなく a11y の枠 / a11y が状態を報告する要素と両方あるときの優先は実行プロファイルの `preferCheckStateClassifier`(既定 true = 分類器を優先)と、1コマンドだけ上書きする引数 `prefer:` / Shirates の `classifierName` 等の引数は持たない / **`[INDETERMINATE]` のラベル(fleetest 独自)** で indeterminate を判定する(Shirates ではどちらにも当たらず両方落ちる = 結果は同じ) |
 | `enabledIs(expected:)` / `checkedIs(expected:)`(生文字列の親形) | — | ➖ **持たない**。生値比較は OS 依存(checked は Android "true"/"false"・iOS "1"/"")で、fleetest が持つ正規化済み Bool と衝突する。糖衣形(`enabledIsTrue/False`・`checkIsON/OFF`)は OS 差を吸収済みで正規化と一致する。Shirates 自身も `checkIsON/OFF` の中でこの OS 差を吸収している。**再提案しない** |
 | `selectedIs(True/False)` | — | ➖ iOS の selected trait は `checked` に写像している |
-| `displayedIs` | `requireVisible:` + `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` | 🟡 |
+| `displayedIs` | `visibility:` + `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` | 🟡 |
 | `classIs(Not)` | セレクタの `.型` で絞る | 🟡 |
 | `attributeIs(Not)` / `buttonIsActive(Not)` | — | ➖ **木が持つ属性は固定集合**(2026-08-21 判定)。`ElementInfo` にある物は専用の検証(`textIs`/`valueIs`/`enabledIs*`/`checkIs*`)で表明でき、無い属性は**任意名で聞かれてもブリッジが答えられない**。新しい属性が要るなら、まず供給側(ブリッジ)に足す話になる |
 

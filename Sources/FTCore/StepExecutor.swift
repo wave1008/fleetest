@@ -530,12 +530,12 @@ public final class StepExecutor {
     /// FM で「その要素がスクショ上で実際に見えているか」を1回照合し、覆われ/切れ/減光/不在なら
     /// 誤った緑として失敗へ反転する。delegate が verifyElementVisible を実装していなければ無効。
     /// occlusionGuardEnabled(実行プロファイル由来のマスタースイッチ)とは別物: こちらは
-    /// exist の requireVisible 既定値由来のステップ既定(step.occlusionGuard が per-step 指定)
+    /// exist の visibility 既定値由来のステップ既定(step.occlusionGuard が per-step 指定)
     public var occlusionGuard: Bool
     /// occlusion-guard: 事前フィルタの閾値。対象 frame 領域の輝度 stddev がこの値以上なら
     /// 「明瞭にインクあり=見えている」とみなし FM を省略する(疑いのある低インク領域だけ FM へ回す)。
     /// 単位はスクショの輝度分散(0〜約128)。実測(合成フィクスチャ)で可視 stddev≳25 / 覆い・空・減光
-    /// stddev≲8 に分離するため既定 12。0 にするとインクでは省かない(その先の Tier-2 OCR は通る)。
+    /// stddev≲8 に分離するため既定 12。0 にするとインクでは省かない(その先の Tier-2 OCR は通る。必ず OCR にしない根拠 = DR-327)。
     public var occlusionInkThreshold: Double
     /// [occlusion-guard Tier-2] Vision OCR ゲートの動作モード。既定は環境変数 `FT_OCCLUSION_OCR`
     /// から決まる(`RegionText.mode` 参照。**既定 on**・殺しスイッチは `FT_OCCLUSION_OCR=0`)。
@@ -858,7 +858,7 @@ public final class StepExecutor {
         // 撃つのは**この executor の既定でガードが効くとき**だけ ——
         // ガードが一度も撃たれない run に Vision を読ませない(compileModelIfNeeded の doc)。
         // **DSL の経路(FTDriveCore)はここを素通りする** —— executor 既定の occlusionGuard は
-        // 常に false で、実際に効くかはステップ指定(requireVisible)次第なので、
+        // 常に false で、実際に効くかはステップ指定(visibility)次第なので、
         // FTDriveCore.init が実行プロファイルのマスタースイッチだけを見て別に頼む
         if occlusionGuardEnabled, occlusionGuard {
             RegionText.compileModelIfNeeded(mode: occlusionOCRMode)
@@ -1322,10 +1322,10 @@ public final class StepExecutor {
     /// [occlusion-guard] このステップが `occlusionFlip` の `visibilityGuardActive` 判定を通ったか
     /// (execute が StepOutcome.guardEntered に載せる)。**分母はここ** —— `visibilityGuardActive`
     /// が true でも tap 等のアクションは occlusionFlip を通らないので、そちらを分母にしてはならない。
-    /// 足切り(型・ラベル・インク)で FM を呼ばずに降りた回もガードが責任を持った総数に入るよう、
-    /// `occlusionFlip` の入口ガードを通った直後に立てる(それより後ろの早期 return では立て直さない)。
-    /// observedCheckedThisStep と同じ受け渡し形
+    /// 足切り(型・ラベル・インク)で FM を呼ばずに降りた回も総数に入るよう、`occlusionFlip` の入口ガードを通った直後に立てる
+    /// (それより後ろの早期 return では立て直さない)。observedCheckedThisStep と同じ受け渡し形
     var guardEnteredThisStep = false
+    var visibilityEvalFacts = VisibilityEvalFacts()  // 直近の `occlusionFlip` の出口の事実(`visibilityVerdict` だけが読む)
     /// このステップの検証が、**画素に文字が描かれている**と確かめたか(テキストの可視性検証の合格のうち、文字の型のインク・
     /// OCR・FM が読めた回だけ)。描画崩壊の確かめ(`renderCollapseVerdict`)の義務を下ろす根拠。execute が毎ステップ false へ戻す
     var pixelsShowedTextThisStep = false

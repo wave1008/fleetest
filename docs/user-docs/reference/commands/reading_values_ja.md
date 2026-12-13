@@ -128,7 +128,7 @@ lastElement.idIs("order_btn")              // 操作コマンドも取得した�
 (説明に `(from the grabbed value)` が付きます)。満たしていなければ `waitSeconds` まで
 ポーリングします。
 
-ただし、テキストの可視性検証が走る run(`fmTextVisibilityCheck` か `ocrTextVisibilityCheck` が `true`。既定)では、可視性を見る肯定形(`textIs` / `valueIs` など。`requireVisible: false` を除く)は取得した値で済ませず、必ずデバイスを見ます。`checkIsON` / `checkIsOFF` / `imageIs` も常にデバイスを見ます。
+ただし、テキストの可視性検証が走る run(`fmTextVisibilityCheck` か `ocrTextVisibilityCheck` が `true`。既定)では、可視性を見る肯定形(`textIs` / `valueIs` など。`visibility: .any` を除く)は取得した値で済ませず、必ずデバイスを見ます。`checkIsON` / `checkIsOFF` / `imageIs` も常にデバイスを見ます。
 
 ```swift
 let 合計 = exist("#total")

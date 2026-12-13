@@ -48,10 +48,11 @@
 - [Android で別アプリの画面を読んで通った「無い」には注記が付く](../commands/existence_assertion_ja.md#注意点) — 前面がテスト対象でないと、検証は対象について何も言っていません。合否は変わらないので注記を確認します。
 - [iOS でシナリオが止めたアプリへの「無い」には absence-on-stopped-app の注記が付く](../commands/existence_assertion_ja.md#注意点) — 止めたのはシナリオ自身なので、画面を読まずに通り、アプリに要素が無いのは事実です。画面を確認するなら先にアプリを起動します。
 - [スクロールする一覧の中を数えた countIs には count-in-scrolling-list の注記が付く](../commands/existence_assertion_ja.md#注意点) — 見えている行の数は画面の大きさ・向きで変わるので、別の端末では別の数になりえます。画面の大きさに依らないものを数えます。
-- [先頭だけが描かれた文字の扱い(省略記号・半分以上は緑、注記付き)](../commands/existence_assertion_ja.md#注意点) — 末尾が省略記号なら緑(`text-ellipsized`)、描かれたのが期待の半分より多いと緑(`text-partially-hidden`)、半分以下は失敗です。大部分を隠す画面は `requireVisible: false` を使います。
+- [先頭だけが描かれた文字の扱い(省略記号・半分以上は緑、注記付き)](../commands/existence_assertion_ja.md#注意点) — 末尾が省略記号なら緑(`text-ellipsized`)、描かれたのが期待の半分より多いと緑(`text-partially-hidden`)、半分以下は失敗です。大部分を隠す画面は `visibility: .any` を使います。
 - [exist のセレクタに一致する要素が複数あれば、どれか1つの文字が見えていれば緑](../commands/existence_assertion_ja.md#注意点) — 最初の一致が見えなければ残りの一致を確認します。`[n]` と相対セレクタはその1つだけを確認します。
 - [screen rendering check の赤はシナリオの誤りではない](../commands/existence_assertion_ja.md#注意点) — iOS Simulator の描画が壊れて文字が描かれていない事実です。書き換えずにもう一度実行し、続けば Simulator を起動し直します。
-- [`#id` で指しても可視性検証はラベルが描かれているかを見る](../commands/existence_assertion_ja.md#注意点) — Android の View・Compose の部品の読み上げ用のラベルは描かれた文字を求めません。Flutter のアプリと部品の種類が分からない端末では、描かれないラベルの要素は失敗します。あることだけなら `requireVisible: false` です。
+- [exist(sel, visibility: .hidden) は描かれていないことを確認する](../commands/existence_assertion_ja.md#注意点) — ボタン・画像・説明だけのラベルは画面外のとき以外は判定できずに失敗します。別の文字や文字の一部が読めたとき・画面全体が描かれていないときも判定できない側です。消えたことの確認は `notExist` です。
+- [`#id` で指しても可視性検証はラベルが描かれているかを見る](../commands/existence_assertion_ja.md#注意点) — Android の View・Compose の部品の読み上げ用のラベルは描かれた文字を求めません。Flutter のアプリと部品の種類が分からない端末では、描かれないラベルの要素は失敗します。あることだけなら `visibility: .any` です。
 
 ### 画像で探す(findImage, findImages, existImage)
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
@@ -214,6 +215,8 @@
 - [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じることがあります(人が同じようにスワイプしても閉じることがあります)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中をスクロールするときは `scrollFrame:` で中の一覧を指定します。`scroll:` を付けた探索は窓の外からスワイプせず、そのステップを失敗にします(裏を探すなら先に閉じます)。
 
 ### select, lastElement
+- [select は最初の要素が描かれていなければ後ろの描かれている要素を取得する](../commands/select_ja.md#注意点) — 注記 `visible-other-match-selected` が付きます。最初の要素が欲しいなら `[1]` か `visibility: .any` です。
+- [visibility: .hidden で取得できるのは描かれていないと確認できた要素だけ](../commands/select_ja.md#注意点) — ボタン・画像・説明だけのラベルは画面外のときだけです。
 - [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。
 - [Android でアプリが前面に無い間の select は拒否される](../commands/select_ja.md#注意点) — 空要素を「要素が無い」と取り違えないための失敗です。先に `launchApp()` か `tapAppIcon()` で戻します。
 - [lastElement は各 scene の開始時に空になる](../commands/select_ja.md#注意点) — 一度も取得していなければ空(+警告)です。
@@ -313,7 +316,7 @@
 ### wait, waitForDisplay, waitForClose, waitForSettle
 - [要素の出現待ちは既に暗黙](../commands/wait_ja.md#注意点) — `exist()` の前に `wait()` は不要です。足りなければ `waitSeconds:` を上げます。
 - [wait() は整定のための最後の手段](../commands/wait_ja.md#注意点) — `waitForDisplay` / `waitForClose` の代わりにはならず、画面が止まるのを待つなら `waitForSettle` を使います。
-- [waitForDisplay の判定は exist と同じ可視性込み](../commands/wait_ja.md#注意点) — 可視性の判定を外して待ちたいなら `exist(sel, requireVisible: false, waitSeconds: 15)` を使います。
+- [waitForDisplay の判定は exist と同じ可視性込み](../commands/wait_ja.md#注意点) — 可視性の判定を外して待ちたいなら `exist(sel, visibility: .any, waitSeconds: 15)` を使います。
 - [waitForDisplay / waitForClose はスクロールして探さない](../commands/wait_ja.md#注意点) — 画面外にありうるなら、先にスクロールするか `scrollTo` を使います。
 
 ### メモ(writeMemo, readMemo, memoTextAs, writeRunMemo, readRunMemo, …)

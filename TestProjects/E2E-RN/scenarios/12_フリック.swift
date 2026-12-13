@@ -20,8 +20,8 @@ class フリックが正しく動くこと {
                 condition {
                     launchApp()
                 }.expectation {
-                    // 同期の1往復(S0010 scene1 と同じ罠。requireVisible: false の理由もそちら参照)
-                    exist("#txt_home_marker", requireVisible: false)
+                    // 同期の1往復(S0010 scene1 と同じ罠。visibility: .any の理由もそちら参照)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_scroll")
                 }.expectation {

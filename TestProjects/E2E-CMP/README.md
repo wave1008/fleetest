@@ -136,7 +136,7 @@ E2E のシナリオは全て `@TestClass` で `platform:` を持たない(=両OS
   (序数の並び自体は iOS/Android で一致した)。
 - テキスト入力画面は、検証対象(echo)と操作対象(送信/クリア)を**すべて入力欄より上**に置き、
   さらに**スクロールさせない**。下に置くとソフトキーボードに覆われて `exist`/`textIs` の可視性判定
-  (requireVisible 既定 true)が「偽陽性(occlusion)」で落ち、スクロール可だとフォーカス時の
+  (visibility 既定 .visible)が「偽陽性(occlusion)」で落ち、スクロール可だとフォーカス時の
   bringIntoView で次の入力欄がキーボード下へ回り込み「ロケータを解決できません」になる(両方実測)。
 - **Android で発覚した罠2つ**(いずれもアプリ側で吸収済み):
   1. 要素の**型名が OS で異なる**。Compose の Button は iOS = `Button` / Android = `Cell`。

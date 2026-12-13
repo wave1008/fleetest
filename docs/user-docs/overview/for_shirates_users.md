@@ -52,7 +52,7 @@ present, and what only fleetest has.
 | `pressHome` | `home()` | works on both OS |
 | `irregularHandler { }` (lambda registration) | `irregularHandler(sel, dismiss:, maxDismissals:)` | declared by selector rather than by registering a lambda; auto-dismisses an in-app modal whenever it appears |
 | `goPreviousApp` | `appSwitcher()` | opens the app switcher only; it doesn't select the previous app for you |
-| `displayedIs` | `requireVisible:` argument + a run profile's `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` | visibility checking is a parameter on the relevant command rather than its own assertion |
+| `displayedIs` | `visibility:` argument + a run profile's `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` | visibility checking is a parameter on the relevant command rather than its own assertion |
 | `doUntilTrue` | `doUntilTrue` | a throw in the block fails immediately (Shirates retries by default); there are no `retryOnError`-style arguments |
 | `select` | `select` | does not fail when nothing is found (returns an empty element); use `exist` to guarantee presence |
 

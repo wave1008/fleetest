@@ -34,6 +34,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { Readable } from "node:stream";
 import * as vscode from "vscode";
+import { FmDeadRestartPrompt } from "./fmDeadRestartPrompt";
 import { repairDisplay, repairWifi } from "./adbWifiRepair";
 import { runServicesDown } from "./servicesDown";
 import { childEnv, streamOwnerValue } from "./childEnv";
@@ -406,7 +407,7 @@ export class MonitorPanelController implements vscode.Disposable {
       workspaceRoot: this.workspaceRoot,
       getConfig: this.getConfig,
       outputChannel: this.outputChannel,
-      post: (message) => this.post(message),
+      post: (message) => { this.fmDeadPrompt.observe(message); this.post(message); },
       isPanelActive: () => this.panel !== undefined,
       writeMonitorControl: (cmd) => this.processManager.writeMonitorControl(cmd),
       notifyProjectDeviceCatalogChanged: () => this.profiles.postProfileInfo(),
@@ -720,6 +721,10 @@ export class MonitorPanelController implements vscode.Disposable {
     this.panel = undefined;
     panel?.dispose();
   }
+
+  // FM が N/A になった機械の再起動を1回だけ促す(fmDeadRestartPrompt.ts)。根拠は FMLiveness の deadSummaryNote(再起動で戻った実測)
+  private readonly fmDeadPrompt = new FmDeadRestartPrompt((machine) => void vscode.window.showWarningMessage(
+    machine ? t("monitor.fmDeadRestart.remote", { machine }) : t("monitor.fmDeadRestart.local")));
 
   private post(message: MonitorToWebviewMessage | RunLaneToWebviewMessage | HostMetricsToWebviewMessage): void {
     void this.panel?.webview.postMessage(message);

@@ -322,4 +322,13 @@ export const monitorStrings = {
     ja: "==> 更新を開始します(Scripts/update.sh)",
     en: "==> Starting the update (Scripts/update.sh)",
   },
+  // FM が N/A(死)になった瞬間に1回だけ出す(fmDeadRestartPrompt.ts)。再起動で戻った実測がある(FMLiveness.deadSummaryNote)が、直ると断定しない
+  "monitor.fmDeadRestart.local": {
+    ja: "この Mac の FM が使えなくなりました(N/A)。Mac を再起動してください。これまでは再起動で使えるようになっています。",
+    en: "Foundation Models stopped working on this Mac (N/A). Restart the Mac — restarting has brought it back before.",
+  },
+  "monitor.fmDeadRestart.remote": {
+    ja: "{machine} の FM が使えなくなりました(N/A)。{machine} を再起動してください。これまでは再起動で使えるようになっています。",
+    en: "Foundation Models stopped working on {machine} (N/A). Restart {machine} — restarting has brought it back before.",
+  },
 } satisfies MessageDict;

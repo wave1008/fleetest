@@ -905,7 +905,7 @@ final class StepExecutorTests: XCTestCase {
                             timeout: 1, occlusionGuard: false)
 
         let outcome = await executor.execute(step)
-        XCTAssertFalse(outcome.guardEntered, "requireVisible:false では occlusionFlip に入らないはず")
+        XCTAssertFalse(outcome.guardEntered, "visibility: .any では occlusionFlip に入らないはず")
     }
 
     /// マスタースイッチ(occlusionGuardEnabled:false)でも同じく visibilityGuardActive が false
@@ -1018,7 +1018,7 @@ final class StepExecutorTests: XCTestCase {
     }
 
     /// 幾何 Tier-0 は **FM が無くても効く**(delegate nil = FM 未配線/死亡と同じ入口)。
-    /// これが無いと、FM の無いホストでは requireVisible が何も保証しない
+    /// これが無いと、FM の無いホストでは visibility が何も保証しない
     func testVisibilityGuardGeometryWorksWithoutAnFMDelegate() async throws {
         let log = CallLog()
         let primary = FakeAppDriver(name: "primary", log: log,
@@ -1033,8 +1033,8 @@ final class StepExecutorTests: XCTestCase {
         XCTAssertTrue(msg.contains("offscreen"), "失敗理由に offscreen を含むこと: \(msg)")
     }
 
-    /// 幾何 Tier-0 も `requireVisible` の一部なので、**マスタースイッチ OFF と per-step の
-    /// requireVisible:false では素通り**(ツリー存在だけを見る従来の契約を変えない)
+    /// 幾何 Tier-0 も `visibility:` の一部なので、**マスタースイッチ OFF と per-step の
+    /// visibility: .any では素通り**(ツリー存在だけを見る従来の契約を変えない)
     func testOffscreenMatchPassesWhenTheVisibilityGuardIsOff() async throws {
         for (master, perStep) in [(false, true), (true, false)] {
             let log = CallLog()

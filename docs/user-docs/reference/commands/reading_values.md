@@ -135,7 +135,7 @@ first evaluates against the value already grabbed. If that already satisfies the
 step is still recorded, but with no device round trip — the message shows
 `(from the grabbed value)`. Otherwise it polls the device up to `waitSeconds`.
 
-However, in runs where the text visibility check is on (`fmTextVisibilityCheck` or `ocrTextVisibilityCheck` is `true`, the default), positive forms that check visibility (`textIs`, `valueIs`, … unless `requireVisible: false`) always look at the device instead of the grabbed value. `checkIsON` / `checkIsOFF` / `imageIs` always look at the device too.
+However, in runs where the text visibility check is on (`fmTextVisibilityCheck` or `ocrTextVisibilityCheck` is `true`, the default), positive forms that check visibility (`textIs`, `valueIs`, … unless `visibility: .any`) always look at the device instead of the grabbed value. `checkIsON` / `checkIsOFF` / `imageIs` always look at the device too.
 
 ```swift
 let total = exist("#total")

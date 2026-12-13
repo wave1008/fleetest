@@ -14,19 +14,19 @@ select("#email"); lastElement.valueIs("test@example.com") // explicit lastElemen
 select("#email"); valueIs("test@example.com")             // implicit (the last grabbed element)
 ```
 
-Arguments are `(expected, requireVisible:, strict:, waitSeconds:)` for the positive forms and `(expected, strict:, waitSeconds:)` for the negative forms, and `(strict:, waitSeconds:)` for the empty forms (`valueMatchesDateFormat` takes no `strict:` — see the table below). There is
+Arguments are `(expected, visibility:, strict:, waitSeconds:)` for the positive forms and `(expected, strict:, waitSeconds:)` for the negative forms, and `(strict:, waitSeconds:)` for the empty forms (`valueMatchesDateFormat` takes no `strict:` — see the table below). There is
 no form that takes a selector. For the strings the implicit form cannot take as expected values, see [Text Assertion](./text_assertion.md).
 
 ## Functions
 
 | function | negation | comparison |
 |---|---|---|
-| `select(selector).valueIs(expected, requireVisible:, strict:, waitSeconds:)` | `valueIsNot(expected, strict:, waitSeconds:)` | exact match |
-| `valueContains(expected, requireVisible:, strict:, waitSeconds:)` | `valueContainsNot(expected, strict:, waitSeconds:)` | substring match |
-| `valueStartsWith(expected, requireVisible:, strict:, waitSeconds:)` | `valueStartsWithNot(expected, strict:, waitSeconds:)` | prefix match |
-| `valueEndsWith(expected, requireVisible:, strict:, waitSeconds:)` | `valueEndsWithNot(expected, strict:, waitSeconds:)` | suffix match |
-| `valueMatches(pattern, requireVisible:, strict:, waitSeconds:)` | `valueMatchesNot(pattern, strict:, waitSeconds:)` | regular expression (substring; use `^…$` for a full match) |
-| `valueMatchesDateFormat(format, requireVisible:, waitSeconds:)` | — | `DateFormatter` format string |
+| `select(selector).valueIs(expected, visibility:, strict:, waitSeconds:)` | `valueIsNot(expected, strict:, waitSeconds:)` | exact match |
+| `valueContains(expected, visibility:, strict:, waitSeconds:)` | `valueContainsNot(expected, strict:, waitSeconds:)` | substring match |
+| `valueStartsWith(expected, visibility:, strict:, waitSeconds:)` | `valueStartsWithNot(expected, strict:, waitSeconds:)` | prefix match |
+| `valueEndsWith(expected, visibility:, strict:, waitSeconds:)` | `valueEndsWithNot(expected, strict:, waitSeconds:)` | suffix match |
+| `valueMatches(pattern, visibility:, strict:, waitSeconds:)` | `valueMatchesNot(pattern, strict:, waitSeconds:)` | regular expression (substring; use `^…$` for a full match) |
+| `valueMatchesDateFormat(format, visibility:, waitSeconds:)` | — | `DateFormatter` format string |
 | `valueIsNotEmpty(strict:, waitSeconds:)` | `valueIsEmpty(strict:, waitSeconds:)` | non-empty / empty |
 
 Comparison follows the same "same if it looks the same" rule as text assertions (`strict:` to

@@ -1677,7 +1677,7 @@ public enum TapTargetGeometry {
 
     /// `offscreenScrollGateAdvisory` の**判定だけ**(文言を持たない)。ゲートが効くとき要素の中心を返す。
     /// **共有するのは判定であって文言ではない**: 探索の「見つかった」ゲート・MCP の再照合・
-    /// `requireVisible` の幾何 Tier-0(`StepExecutor.occlusionFlip`)が同じ述語を使い、
+    /// `visibility:` の幾何 Tier-0(`StepExecutor.occlusionFlip`)が同じ述語を使い、
     /// 「撃っても何も起きない」「見えていない」は呼び手が自分の言葉で書く
     public static func offscreenScrollGateCentre(for element: ElementInfo,
                                                  screen: FTRect) -> (x: Double, y: Double)? {

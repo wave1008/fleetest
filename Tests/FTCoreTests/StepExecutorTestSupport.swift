@@ -601,15 +601,17 @@ final class NoVerdictVisibilityDelegate: ReplayDelegate {
 /// 過渡的オーバーレイ(covered→visible)の poll-until-visible 検証用。
 final class SequenceVisibilityDelegate: ReplayDelegate {
     private let results: [Bool]
+    /// 見えないと答えるときの状態(`.hidden` の「描かれていない」に数えるのは notRendered だけ = VisibilityVerdict.ofRed)
+    private let hiddenState: String
     private(set) var calls = 0
-    init(_ results: [Bool]) { self.results = results }
+    init(_ results: [Bool], hiddenState: String = "covered") { self.results = results; self.hiddenState = hiddenState }
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
     func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                               screenshotPNG: Data) async
         -> (visible: Bool, state: String, reason: String, observedText: String)? {
         let v = calls < results.count ? results[calls] : (results.last ?? true)
         calls += 1
-        return (v, v ? "fullyVisible" : "covered", "test", "")
+        return (v, v ? "fullyVisible" : hiddenState, "test", "")
     }
 }
 

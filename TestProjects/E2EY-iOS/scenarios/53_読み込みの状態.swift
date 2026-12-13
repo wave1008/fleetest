@@ -15,7 +15,7 @@ class 読み込みの状態を見分けられること {
                     launchApp()
                     tap("#nav_loading")
                 }.action {
-                    exist("#row_l_03", requireVisible: false)
+                    exist("#row_l_03", visibility: .any)
                 }.expectation {
                     select("#row_l_03").enabledIsFalse()
                 }.action {

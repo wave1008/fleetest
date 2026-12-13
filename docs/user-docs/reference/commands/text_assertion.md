@@ -15,7 +15,7 @@ select("#msg"); lastElement.textIs("Done") // explicit lastElement
 select("#msg"); textIs("Done")             // implicit (the last grabbed element)
 ```
 
-Arguments are `(expected, requireVisible:, strict:, waitSeconds:)` for the positive forms and `(expected, strict:, waitSeconds:)` for the negative forms, and `(strict:, waitSeconds:)` for the empty forms (`textMatchesDateFormat` takes no `strict:` — see the table below). There is
+Arguments are `(expected, visibility:, strict:, waitSeconds:)` for the positive forms and `(expected, strict:, waitSeconds:)` for the negative forms, and `(strict:, waitSeconds:)` for the empty forms (`textMatchesDateFormat` takes no `strict:` — see the table below). There is
 no form that takes a selector — `textIs("#msg", "Done")` does not compile.
 
 In the implicit form (e.g. `textIs("…")` without lastElement), a string that is `#` followed only by ASCII letters, digits, `_`, `-` or `*` (no spaces), or that contains `||` / `>>`, is treated as a mistyped selector and fails before running. To expect such a string, use the chained form (`select("#tag").textIs("#swift")`).
@@ -24,12 +24,12 @@ In the implicit form (e.g. `textIs("…")` without lastElement), a string that i
 
 | function | negation | comparison |
 |---|---|---|
-| `select(selector).textIs(expected, requireVisible:, strict:, waitSeconds:)` | `textIsNot(expected, strict:, waitSeconds:)` | exact match |
-| `textContains(expected, requireVisible:, strict:, waitSeconds:)` | `textContainsNot(expected, strict:, waitSeconds:)` | substring match |
-| `textStartsWith(expected, requireVisible:, strict:, waitSeconds:)` | `textStartsWithNot(expected, strict:, waitSeconds:)` | prefix match |
-| `textEndsWith(expected, requireVisible:, strict:, waitSeconds:)` | `textEndsWithNot(expected, strict:, waitSeconds:)` | suffix match |
-| `textMatches(pattern, requireVisible:, strict:, waitSeconds:)` | `textMatchesNot(pattern, strict:, waitSeconds:)` | regular expression (substring; use `^…$` for a full match) |
-| `textMatchesDateFormat(format, requireVisible:, waitSeconds:)` | — | `DateFormatter` format string, e.g. `"yyyy/MM/dd"` |
+| `select(selector).textIs(expected, visibility:, strict:, waitSeconds:)` | `textIsNot(expected, strict:, waitSeconds:)` | exact match |
+| `textContains(expected, visibility:, strict:, waitSeconds:)` | `textContainsNot(expected, strict:, waitSeconds:)` | substring match |
+| `textStartsWith(expected, visibility:, strict:, waitSeconds:)` | `textStartsWithNot(expected, strict:, waitSeconds:)` | prefix match |
+| `textEndsWith(expected, visibility:, strict:, waitSeconds:)` | `textEndsWithNot(expected, strict:, waitSeconds:)` | suffix match |
+| `textMatches(pattern, visibility:, strict:, waitSeconds:)` | `textMatchesNot(pattern, strict:, waitSeconds:)` | regular expression (substring; use `^…$` for a full match) |
+| `textMatchesDateFormat(format, visibility:, waitSeconds:)` | — | `DateFormatter` format string, e.g. `"yyyy/MM/dd"` |
 | `textIsNotEmpty(strict:, waitSeconds:)` | `textIsEmpty(strict:, waitSeconds:)` | non-empty / empty |
 
 All of the above are chainable on the return value of `exist` / `select`, and each also has an

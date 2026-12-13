@@ -85,6 +85,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/StepExecutor+ClearResidual.swift": "欄との重なりだけを見る(隠れたキーボードの画面外の矩形は重ならない)",
         "FTCore/StepExecutor+RenderCollapse.swift": "アプリの領域から除くだけ(画面外の矩形は何も除かない)",
         "FTCore/StepExecutor+XCUITestTreeConsult.swift": "KeyboardWait.isShown と組で渡す(出ていないときは枠を見ない)",
+        "FTCore/StepExecutor+VisibilitySelection.swift": "occlusionFlip へ KeyboardWait.isShown と組で渡すだけ(判定は occlusionFlip の中の resolve)",
         "fleetest-mcp/MCPServer+Batch.swift": "carryPendingTypeKeyboardCheck へ控えを渡すだけ",
     ]
 

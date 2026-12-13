@@ -312,7 +312,7 @@ tap("OK")
 | Android View | Material `Snackbar` (`setDuration` set explicitly to 10000ms / 4000ms; the default LENGTH_LONG/SHORT is not used) |
 | SwiftUI (iOS) | **No stock snackbar component**, so it is a custom overlay. Behaviour is the same |
 
-**Turn the visibility check off when checking short-lived components**: `exist("Deleted", requireVisible: false)`.
+**Turn the visibility check off when checking short-lived components**: `exist("Deleted", visibility: .any)`.
 Text visibility check captures the screen and reads it, which takes time (more so with many parallel
 lanes, on a busy machine, or on a project's first run while the OCR model compiles). If the component disappears
 before the verification finishes, the step fails with "not found" even though it was shown. With it

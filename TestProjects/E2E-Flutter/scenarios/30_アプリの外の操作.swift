@@ -18,7 +18,7 @@ class アプリの外へ出ても戻ってこられること {
             scene(1, "セッションカウンタを上げておく") {
                 condition {
                     launchApp()
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_lifecycle", scroll: .down)
                 }.action {
                     tap("#btn_session_inc")
@@ -43,7 +43,7 @@ class アプリの外へ出ても戻ってこられること {
             scene(1, "セッションカウンタを上げておく") {
                 condition {
                     launchApp()
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_lifecycle", scroll: .down)
                 }.action {
                     tap("#btn_session_inc")
@@ -68,10 +68,10 @@ class アプリの外へ出ても戻ってこられること {
             scene(1, "起動し直して永続カウンタを 2 以上にする") {
                 condition {
                     launchApp()
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     restartApp()
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_lifecycle", scroll: .down)
                 }.expectation {
                     select("#txt_launch_count").textIsNot("launch=1")
@@ -82,7 +82,7 @@ class アプリの外へ出ても戻ってこられること {
                     removeApp()
                     installApp()
                     launchApp()
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                     tap("#nav_lifecycle", scroll: .down)
                 }.expectation {
                     select("#txt_launch_count").textIs("launch=1")

@@ -19,7 +19,7 @@ class 連続ジェスチャが1回のタッチ列として検出されること 
                 condition {
                     launchApp()
                 }.expectation {
-                    exist("#txt_home_marker", requireVisible: false)
+                    exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_gesture")
                     tap("#nav_map")

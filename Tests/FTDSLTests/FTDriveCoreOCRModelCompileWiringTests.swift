@@ -1,7 +1,7 @@
 // Vision のモデルの初回ロードは**プロセスに1回・実測 25〜108 秒**。DSL の経路
 // (FTDriveCore)では executor 既定の occlusionGuard が常に false なので、StepExecutor.init の
 // コンパイルの門(executor 既定でガードが効くときだけ撃つ)は実質発火しない —— ステップ指定
-// (exist の requireVisible 既定 true)でガードが立つのが通常形のため。だから FTDriveCore.init が
+// (exist の visibility 既定 true)でガードが立つのが通常形のため。だから FTDriveCore.init が
 // 実行プロファイルのマスタースイッチ(fmTextVisibilityCheckEnabled)だけを見て別にコンパイルを頼む
 // (StepExecutorOCRModelCompileTests と対の配線テスト)。
 

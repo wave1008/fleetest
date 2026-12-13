@@ -71,6 +71,14 @@ public struct FlowStep: Codable, Sendable {
     /// FM でスクショ視覚照合し、覆われ/切れ/不在なら誤った緑として失敗へ反転する。DSL の visible() が立てる。
     /// nil = executor 既定(StepExecutor.occlusionGuard)に従う。
     public var occlusionGuard: Bool?
+    /// DSL の `visibility: .hidden`。true のとき `occlusionGuard` も true で、**描かれていないと確かめられた一致**だけを採る
+    /// (exist / select だけ。判定できない一致は採らない = `StepExecutor.hiddenMatch`)
+    public var requiresHidden: Bool?
+    /// DSL の `visibility:` の値(`occlusionGuard` と `requiresHidden` の組から決まる。nil = 実行器の既定)
+    public var visibility: Visibility? {
+        if requiresHidden == true { return .hidden }
+        return occlusionGuard.map { $0 ? .visible : .any }
+    }
     /// **容器の推測に依存する補正**をこのステップで行うか(見切れ判定・掴み直し・救済ドラッグ・
     /// 見えている部分を撃つ座標補正・壊れた座標の候補除外)。nil = 実行プロファイルの既定に従う。
     /// 想定外のツリーで補正が裏目に出る画面だけ、利用者が1コマンド単位で切れるようにするためのもの
@@ -211,7 +219,7 @@ public struct FlowStep: Codable, Sendable {
                 maxGestureSeconds: Double? = nil,
                 settle: Bool? = nil,
                 expectedCount: Int? = nil,
-                note: String? = nil, occlusionGuard: Bool? = nil,
+                note: String? = nil, occlusionGuard: Bool? = nil, visibility: Visibility? = nil,
                 containerInference: Bool? = nil,
                 replace: Bool? = nil,
                 scrollFrame: FlowLocator? = nil,
@@ -263,7 +271,8 @@ public struct FlowStep: Codable, Sendable {
         self.settle = settle
         self.expectedCount = expectedCount
         self.note = note
-        self.occlusionGuard = occlusionGuard
+        self.occlusionGuard = visibility.map { $0 != .any } ?? occlusionGuard
+        self.requiresHidden = visibility == .hidden ? true : nil
         self.containerInference = containerInference
         self.replace = replace
     }

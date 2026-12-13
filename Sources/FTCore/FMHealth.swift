@@ -255,7 +255,7 @@ public enum FMHealth {
         if s.allFailed {
             text = "⚠️ Every FM call failed (\(s.failures)). "
                 + "screenLooksLike was effectively disabled for this run, and the occlusion-guard "
-                + "(the default requireVisible of exist) "
+                + "(the default visibility: .visible of exist) "
                 + OCROnlyVisibility.fmFallbackGuardPhrase(ocrSupported: OCRSupport.isSupported, tense: .past)
         } else {
             text = "⚠️ Some FM calls failed (\(s.failures) failed / \(s.successes) succeeded). "

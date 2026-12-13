@@ -11,7 +11,7 @@ import FTCore
 /// (waitSeconds 省略時は実行プロファイルの defaultTimeout、それも無ければ 5 秒)
 /// 存在検証。既定で可視性も確認(= 実際に見えていることも確認): ツリー存在に加え、
 /// ①幾何(収まる軸の中心が画面外なら不可視。FM 不要)②FM(覆われ/減光/不在)の2段で
-/// 確認する(見えなければ失敗)。ツリー存在だけ見たい(高速・アイコン等)場合は requireVisible: false。
+/// 確認する(見えなければ失敗)。ツリー存在だけ見たい(高速・アイコン等)場合は visibility: .any。描かれていないことを確かめるなら visibility: .hidden。
 /// 実行プロファイルの fmTextVisibilityCheck を切った run では guard は素通り(存在のみと同じ)。
 /// FM が判定を返さなかったステップは①だけで通り `visibility-guard-skipped` の注記が残る
 /// (判定は StepExecutor.occlusionFlip)。
@@ -19,23 +19,23 @@ import FTCore
 /// (Shirates の existWithScrollDown 相当。省略時はブロックの文脈に従い、文脈も無ければ現在画面だけを見る)。
 /// 方向は**コンテンツ基準**(`.down` = 下に読み進める)
 @discardableResult
-public func exist(_ selector: String, requireVisible: Bool = true, waitSeconds: Double? = nil,
+public func exist(_ selector: String, visibility: Visibility = .visible, waitSeconds: Double? = nil,
                   scroll: FTScrollOption? = nil, maxSwipes: Int? = nil,
                   file: StaticString = #filePath, line: UInt = #line) -> FTElement {
-    existImpl(FTSelector.parse(selector), requireVisible: requireVisible, waitSeconds: waitSeconds,
+    existImpl(FTSelector.parse(selector), visibility: visibility, waitSeconds: waitSeconds,
               scroll: scroll, maxSwipes: maxSwipes, file: file, line: line)
 }
 
 @discardableResult
-public func exist(_ selector: Sel, requireVisible: Bool = true, waitSeconds: Double? = nil,
+public func exist(_ selector: Sel, visibility: Visibility = .visible, waitSeconds: Double? = nil,
                   scroll: FTScrollOption? = nil, maxSwipes: Int? = nil,
                   file: StaticString = #filePath, line: UInt = #line) -> FTElement {
-    existImpl(selector.ftSelector, requireVisible: requireVisible, waitSeconds: waitSeconds,
+    existImpl(selector.ftSelector, visibility: visibility, waitSeconds: waitSeconds,
               scroll: scroll, maxSwipes: maxSwipes, file: file, line: line)
 }
 
 @discardableResult
-private func existImpl(_ selector: FTSelector, requireVisible: Bool, waitSeconds: Double?,
+private func existImpl(_ selector: FTSelector, visibility: Visibility, waitSeconds: Double?,
                        scroll: FTScrollOption?, maxSwipes: Int?,
                        file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "exist")
@@ -45,7 +45,7 @@ private func existImpl(_ selector: FTSelector, requireVisible: Bool, waitSeconds
                         direction: scroll?.swipe.rawValue,
                         timeout: waitSeconds ?? core.defaultTimeout,
                         maxSwipes: scroll == nil ? nil : (maxSwipes ?? core.tunables.defaultMaxSwipes),
-                        occlusionGuard: requireVisible,
+                        visibility: visibility,
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
     let result = perform("exist", selector, step: step, description: "exist \"\(selector.text)\"",
                         file: file, line: line)
@@ -59,31 +59,31 @@ private func existImpl(_ selector: FTSelector, requireVisible: Bool, waitSeconds
 /// 値の読み出し(`.text`/`.value`/`.id`)や検証コマンドへのチェーンの起点に使う。
 /// **掴めなければ失敗させず空要素を返す**(`.isEmpty` で分岐する)。「見つからない」と
 /// 「見つかったが見えない(覆われ・見切れ)」を同じ形で返すのは、どちらも
-/// 「値を読める状態ではない」という同じ意味だから。`requireVisible: false` で可視性照合を外す。
+/// 「値を読める状態ではない」という同じ意味だから。`visibility: .any` で可視性照合を外し、`.hidden` で描かれていない一致を掴む。
 /// **在ることを保証したいなら `exist`**(あちらは掴めなければ失敗する)。
 /// scroll: 指定すると解決前に**その方向へスクロールしながら要素を探す**(exist(scroll:) と同じ)
 @discardableResult
-public func select(_ selector: String, requireVisible: Bool = true,
+public func select(_ selector: String, visibility: Visibility = .visible,
                    waitSeconds: Double? = nil,
                    scroll: FTScrollOption? = nil, maxSwipes: Int? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
-    selectImpl(FTSelector.parse(selector), requireVisible: requireVisible,
+    selectImpl(FTSelector.parse(selector), visibility: visibility,
               waitSeconds: waitSeconds,
               scroll: scroll, maxSwipes: maxSwipes, file: file, line: line)
 }
 
 @discardableResult
-public func select(_ selector: Sel, requireVisible: Bool = true,
+public func select(_ selector: Sel, visibility: Visibility = .visible,
                    waitSeconds: Double? = nil,
                    scroll: FTScrollOption? = nil, maxSwipes: Int? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
-    selectImpl(selector.ftSelector, requireVisible: requireVisible,
+    selectImpl(selector.ftSelector, visibility: visibility,
               waitSeconds: waitSeconds,
               scroll: scroll, maxSwipes: maxSwipes, file: file, line: line)
 }
 
 @discardableResult
-private func selectImpl(_ selector: FTSelector, requireVisible: Bool,
+private func selectImpl(_ selector: FTSelector, visibility: Visibility,
                         waitSeconds: Double?,
                         scroll: FTScrollOption?, maxSwipes: Int?,
                         file: StaticString, line: UInt) -> FTElement {
@@ -94,7 +94,7 @@ private func selectImpl(_ selector: FTSelector, requireVisible: Bool,
                         direction: scroll?.swipe.rawValue,
                         timeout: waitSeconds ?? core.defaultTimeout,
                         maxSwipes: scroll == nil ? nil : (maxSwipes ?? core.tunables.defaultMaxSwipes),
-                        occlusionGuard: requireVisible,
+                        visibility: visibility,
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
     let result = perform("select", selector, step: step,
                         description: "select \"\(selector.text)\"",
@@ -288,12 +288,12 @@ private func invalidRegexRejected(_ pattern: String, verb: String, selector: FTS
 }
 
 @discardableResult
-public func textIs(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func textIs(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                    waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "textIs",
                                                 file: file, line: line) { return rejected }
-    return lastElement.textIs(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.textIs(expected, visibility: visibility, strict: strict,
                               waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -309,12 +309,12 @@ public func textIsNot(_ expected: String, strict: Bool = false,
 }
 
 @discardableResult
-public func textContains(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func textContains(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                          waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "textContains",
                                                 file: file, line: line) { return rejected }
-    return lastElement.textContains(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.textContains(expected, visibility: visibility, strict: strict,
                                     waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -328,12 +328,12 @@ public func textContainsNot(_ expected: String, strict: Bool = false,
 }
 
 @discardableResult
-public func textStartsWith(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func textStartsWith(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                            waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "textStartsWith",
                                                 file: file, line: line) { return rejected }
-    return lastElement.textStartsWith(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.textStartsWith(expected, visibility: visibility, strict: strict,
                                       waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -347,12 +347,12 @@ public func textStartsWithNot(_ expected: String, strict: Bool = false,
 }
 
 @discardableResult
-public func textEndsWith(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func textEndsWith(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                          waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "textEndsWith",
                                                 file: file, line: line) { return rejected }
-    return lastElement.textEndsWith(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.textEndsWith(expected, visibility: visibility, strict: strict,
                                     waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -367,12 +367,12 @@ public func textEndsWithNot(_ expected: String, strict: Bool = false,
 
 /// **部分一致**の正規表現(全体一致にしたいときは `^...$` を書く)
 @discardableResult
-public func textMatches(_ pattern: String, requireVisible: Bool = true, strict: Bool = false,
+public func textMatches(_ pattern: String, visibility: Visibility = .visible, strict: Bool = false,
                         waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(pattern, verb: "textMatches",
                                                 file: file, line: line) { return rejected }
-    return lastElement.textMatches(pattern, requireVisible: requireVisible, strict: strict,
+    return lastElement.textMatches(pattern, visibility: visibility, strict: strict,
                                    waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -387,11 +387,11 @@ public func textMatchesNot(_ pattern: String, strict: Bool = false,
 
 /// DateFormatter の書式(`yyyy/MM/dd` 等)で解釈できることの検証
 @discardableResult
-public func textMatchesDateFormat(_ format: String, requireVisible: Bool = true, waitSeconds: Double? = nil,
+public func textMatchesDateFormat(_ format: String, visibility: Visibility = .visible, waitSeconds: Double? = nil,
                                   file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(format, verb: "textMatchesDateFormat",
                                                 file: file, line: line) { return rejected }
-    return lastElement.textMatchesDateFormat(format, requireVisible: requireVisible, waitSeconds: waitSeconds,
+    return lastElement.textMatchesDateFormat(format, visibility: visibility, waitSeconds: waitSeconds,
                                              file: file, line: line)
 }
 
@@ -410,12 +410,12 @@ public func textIsNotEmpty(strict: Bool = false,
 }
 
 @discardableResult
-public func valueIs(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func valueIs(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                     waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "valueIs",
                                                 file: file, line: line) { return rejected }
-    return lastElement.valueIs(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.valueIs(expected, visibility: visibility, strict: strict,
                                waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -429,12 +429,12 @@ public func valueIsNot(_ expected: String, strict: Bool = false,
 }
 
 @discardableResult
-public func valueContains(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func valueContains(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                           waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "valueContains",
                                                 file: file, line: line) { return rejected }
-    return lastElement.valueContains(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.valueContains(expected, visibility: visibility, strict: strict,
                                      waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -448,12 +448,12 @@ public func valueContainsNot(_ expected: String, strict: Bool = false,
 }
 
 @discardableResult
-public func valueStartsWith(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func valueStartsWith(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                             waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "valueStartsWith",
                                                 file: file, line: line) { return rejected }
-    return lastElement.valueStartsWith(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.valueStartsWith(expected, visibility: visibility, strict: strict,
                                        waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -467,12 +467,12 @@ public func valueStartsWithNot(_ expected: String, strict: Bool = false,
 }
 
 @discardableResult
-public func valueEndsWith(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+public func valueEndsWith(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                           waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(expected, verb: "valueEndsWith",
                                                 file: file, line: line) { return rejected }
-    return lastElement.valueEndsWith(expected, requireVisible: requireVisible, strict: strict,
+    return lastElement.valueEndsWith(expected, visibility: visibility, strict: strict,
                                      waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -487,12 +487,12 @@ public func valueEndsWithNot(_ expected: String, strict: Bool = false,
 
 /// **部分一致**の正規表現(textMatches と同じ規則)
 @discardableResult
-public func valueMatches(_ pattern: String, requireVisible: Bool = true, strict: Bool = false,
+public func valueMatches(_ pattern: String, visibility: Visibility = .visible, strict: Bool = false,
                          waitSeconds: Double? = nil,
                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(pattern, verb: "valueMatches",
                                                 file: file, line: line) { return rejected }
-    return lastElement.valueMatches(pattern, requireVisible: requireVisible, strict: strict,
+    return lastElement.valueMatches(pattern, visibility: visibility, strict: strict,
                                     waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -507,11 +507,11 @@ public func valueMatchesNot(_ pattern: String, strict: Bool = false,
 
 /// DateFormatter の書式で解釈できることの検証
 @discardableResult
-public func valueMatchesDateFormat(_ format: String, requireVisible: Bool = true, waitSeconds: Double? = nil,
+public func valueMatchesDateFormat(_ format: String, visibility: Visibility = .visible, waitSeconds: Double? = nil,
                                    file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     if let rejected = expectedLooksLikeSelector(format, verb: "valueMatchesDateFormat",
                                                 file: file, line: line) { return rejected }
-    return lastElement.valueMatchesDateFormat(format, requireVisible: requireVisible, waitSeconds: waitSeconds,
+    return lastElement.valueMatchesDateFormat(format, visibility: visibility, waitSeconds: waitSeconds,
                                               file: file, line: line)
 }
 
@@ -660,19 +660,21 @@ private func imageAssert(_ label: String, selector: FTSelector, waitSeconds: Dou
 }
 
 private func textAssert(_ assert: String, verb: String, selector: FTSelector, expected: String,
-                        requireVisible: Bool, operatorText: String = "~", held: ElementInfo? = nil,
+                        visibility: Visibility, operatorText: String = "~", held: ElementInfo? = nil,
                         strict: Bool = false, waitSeconds: Double?,
                         file: StaticString, line: UInt) {
     let core = FTRuntime.requireCore(command: verb)
     var step = FlowStep(assert: assert, locator: selector.primary,
                         fallbacks: selector.stepFallbacks,
                         expected: expected, timeout: waitSeconds ?? core.defaultTimeout,
-                        occlusionGuard: requireVisible)
+                        visibility: visibility == .hidden ? .visible : visibility)
     // **既定は nil のまま**(JSON・生成コードを既定ケースで太らせない。duration と同じ方針)
     step.strictText = strict ? true : nil
     perform(verb, selector, step: step,
             description: "\(verb) \"\(selector.text)\" \(operatorText) \"\(expected)\"",
-            held: held, file: file, line: line)
+            held: held,
+            commandError: visibility == .hidden ? "visibility: .hidden is for exist and select only — check the text with a visible element" : nil,
+            file: file, line: line)
 }
 
 /// 不在検証。**消えるまで待つ**(初回で不在なら即成功、在ればタイムアウトまで消滅を待つ)。
@@ -1004,43 +1006,43 @@ public struct FTElement {
     public var id: String? { matched?.identifier }
 
     @discardableResult
-    public func textIs(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+    public func textIs(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                        waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textEquals", verb: "textIs", selector: selector, expected: expected,
-                   requireVisible: requireVisible, operatorText: "==", held: matched,
+                   visibility: visibility, operatorText: "==", held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func valueIs(_ expected: String, requireVisible: Bool = true, strict: Bool = false,
+    public func valueIs(_ expected: String, visibility: Visibility = .visible, strict: Bool = false,
                         waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueEquals", verb: "valueIs", selector: selector, expected: expected,
-                   requireVisible: requireVisible, operatorText: "==", held: matched,
+                   visibility: visibility, operatorText: "==", held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func textStartsWith(_ expected: String, requireVisible: Bool = true,
+    public func textStartsWith(_ expected: String, visibility: Visibility = .visible,
                                strict: Bool = false,
                                waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textStartsWith", verb: "textStartsWith", selector: selector,
-                   expected: expected, requireVisible: requireVisible, held: matched,
+                   expected: expected, visibility: visibility, held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func textEndsWith(_ expected: String, requireVisible: Bool = true,
+    public func textEndsWith(_ expected: String, visibility: Visibility = .visible,
                              strict: Bool = false,
                              waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textEndsWith", verb: "textEndsWith", selector: selector,
-                   expected: expected, requireVisible: requireVisible, held: matched,
+                   expected: expected, visibility: visibility, held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1050,7 +1052,7 @@ public struct FTElement {
                           waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textNotEquals", verb: "textIsNot", selector: selector, expected: expected,
-                   requireVisible: false, operatorText: "!=", held: matched,
+                   visibility: .any, operatorText: "!=", held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1092,33 +1094,33 @@ public struct FTElement {
     }
 
     @discardableResult
-    public func textContains(_ expected: String, requireVisible: Bool = true,
+    public func textContains(_ expected: String, visibility: Visibility = .visible,
                              strict: Bool = false,
                              waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textContains", verb: "textContains", selector: selector, expected: expected,
-                   requireVisible: requireVisible, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
+                   visibility: visibility, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func textMatches(_ pattern: String, requireVisible: Bool = true,
+    public func textMatches(_ pattern: String, visibility: Visibility = .visible,
                             strict: Bool = false,
                             waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         if let rejected = invalidRegexRejected(pattern, verb: "textMatches", selector: selector,
                                                held: matched, file: file, line: line) { return rejected }
         textAssert("textMatches", verb: "textMatches", selector: selector, expected: pattern,
-                   requireVisible: requireVisible, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
+                   visibility: visibility, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func textMatchesDateFormat(_ format: String, requireVisible: Bool = true,
+    public func textMatchesDateFormat(_ format: String, visibility: Visibility = .visible,
                                       waitSeconds: Double? = nil,
                                       file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textMatchesDateFormat", verb: "textMatchesDateFormat", selector: selector,
-                   expected: format, requireVisible: requireVisible,
+                   expected: format, visibility: visibility,
                    operatorText: "~", held: matched, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1128,7 +1130,7 @@ public struct FTElement {
                                   waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textStartsWithNot", verb: "textStartsWithNot", selector: selector,
-                   expected: expected, requireVisible: false, operatorText: "!=",
+                   expected: expected, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1138,7 +1140,7 @@ public struct FTElement {
                                 waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textContainsNot", verb: "textContainsNot", selector: selector,
-                   expected: expected, requireVisible: false, operatorText: "!=",
+                   expected: expected, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1148,7 +1150,7 @@ public struct FTElement {
                                 waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("textEndsWithNot", verb: "textEndsWithNot", selector: selector,
-                   expected: expected, requireVisible: false, operatorText: "!=",
+                   expected: expected, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1160,7 +1162,7 @@ public struct FTElement {
         if let rejected = invalidRegexRejected(pattern, verb: "textMatchesNot", selector: selector,
                                                held: matched, file: file, line: line) { return rejected }
         textAssert("textMatchesNot", verb: "textMatchesNot", selector: selector,
-                   expected: pattern, requireVisible: false, operatorText: "!=",
+                   expected: pattern, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1172,60 +1174,60 @@ public struct FTElement {
                            waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueNotEquals", verb: "valueIsNot", selector: selector, expected: expected,
-                   requireVisible: false, operatorText: "!=", held: matched,
+                   visibility: .any, operatorText: "!=", held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func valueContains(_ expected: String, requireVisible: Bool = true,
+    public func valueContains(_ expected: String, visibility: Visibility = .visible,
                               strict: Bool = false,
                               waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueContains", verb: "valueContains", selector: selector, expected: expected,
-                   requireVisible: requireVisible, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
+                   visibility: visibility, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func valueStartsWith(_ expected: String, requireVisible: Bool = true,
+    public func valueStartsWith(_ expected: String, visibility: Visibility = .visible,
                                 strict: Bool = false,
                                 waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueStartsWith", verb: "valueStartsWith", selector: selector,
-                   expected: expected, requireVisible: requireVisible, held: matched,
+                   expected: expected, visibility: visibility, held: matched,
                    strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func valueEndsWith(_ expected: String, requireVisible: Bool = true,
+    public func valueEndsWith(_ expected: String, visibility: Visibility = .visible,
                               strict: Bool = false,
                               waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueEndsWith", verb: "valueEndsWith", selector: selector, expected: expected,
-                   requireVisible: requireVisible, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
+                   visibility: visibility, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func valueMatches(_ pattern: String, requireVisible: Bool = true,
+    public func valueMatches(_ pattern: String, visibility: Visibility = .visible,
                              strict: Bool = false,
                              waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         if let rejected = invalidRegexRejected(pattern, verb: "valueMatches", selector: selector,
                                                held: matched, file: file, line: line) { return rejected }
         textAssert("valueMatches", verb: "valueMatches", selector: selector, expected: pattern,
-                   requireVisible: requireVisible, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
+                   visibility: visibility, held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
 
     @discardableResult
-    public func valueMatchesDateFormat(_ format: String, requireVisible: Bool = true,
+    public func valueMatchesDateFormat(_ format: String, visibility: Visibility = .visible,
                                        waitSeconds: Double? = nil,
                                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueMatchesDateFormat", verb: "valueMatchesDateFormat", selector: selector,
-                   expected: format, requireVisible: requireVisible,
+                   expected: format, visibility: visibility,
                    operatorText: "~", held: matched, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1235,7 +1237,7 @@ public struct FTElement {
                                    waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueStartsWithNot", verb: "valueStartsWithNot", selector: selector,
-                   expected: expected, requireVisible: false, operatorText: "!=",
+                   expected: expected, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1245,7 +1247,7 @@ public struct FTElement {
                                  waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueContainsNot", verb: "valueContainsNot", selector: selector,
-                   expected: expected, requireVisible: false, operatorText: "!=",
+                   expected: expected, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1255,7 +1257,7 @@ public struct FTElement {
                                  waitSeconds: Double? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         textAssert("valueEndsWithNot", verb: "valueEndsWithNot", selector: selector,
-                   expected: expected, requireVisible: false, operatorText: "!=",
+                   expected: expected, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
@@ -1267,7 +1269,7 @@ public struct FTElement {
         if let rejected = invalidRegexRejected(pattern, verb: "valueMatchesNot", selector: selector,
                                                held: matched, file: file, line: line) { return rejected }
         textAssert("valueMatchesNot", verb: "valueMatchesNot", selector: selector,
-                   expected: pattern, requireVisible: false, operatorText: "!=",
+                   expected: pattern, visibility: .any, operatorText: "!=",
                    held: matched, strict: strict, waitSeconds: waitSeconds, file: file, line: line)
         return self
     }
