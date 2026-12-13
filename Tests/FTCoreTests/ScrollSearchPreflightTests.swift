@@ -93,8 +93,7 @@ final class ScrollSearchPreflightTests: XCTestCase {
         XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: elements[1], in: elements, vertical: true))
     }
 
-    /// XCUITest の木の CMP(回帰で実測): 縁の行 `#row_09` が一覧の下端 692 で切られて載り(縁を跨がない)、その子の文字と
-    /// 次の行は枠の外。縁で切られた子の中身が同じ縁の外へ続くので一覧と見て切り替えない。切り替えた探索がタブバーの下の行を見つけたことにし赤になった
+    /// 縁の行を枠で切って載せる一覧(XCUITest の CMP の実測の形。規則は `enclosingScrollable` の doc)
     func testUndeclaredListWhoseEdgeRowIsClippedIsNotTreatedAsARow() {
         let elements = [el(1, id: nil, y: 0, w: 402, h: 874, depth: 1, scrollable: true),
                         el(2, id: "list_rows", x: 16, y: 230, w: 370, h: 462, depth: 2),
@@ -109,6 +108,29 @@ final class ScrollSearchPreflightTests: XCTestCase {
                    el(2, id: "row_02", x: 16, y: 286, w: 370, h: 56, depth: 2),
                    el(3, id: nil, x: 183, y: 304, w: 35, h: 20, depth: 3)]
         XCTAssertEqual(ScrollFrameResolution.enclosingScrollable(of: row[1], in: row, vertical: true)?.ref, 1)
+        // 上端: 下へ送った後、上の縁の行が上端 230 で切られ、その子の文字は枠の上に丸ごと出る(跨ぐと既存の判定が先に拾い、この経路を通らない)
+        let top = [el(1, id: nil, y: 0, w: 402, h: 874, depth: 1, scrollable: true),
+                   el(2, id: "list_rows", x: 16, y: 230, w: 370, h: 462, depth: 2),
+                   el(3, id: "row_05", x: 16, y: 230, w: 370, h: 20, depth: 3),
+                   el(4, id: nil, x: 183, y: 206, w: 35, h: 20, depth: 4),
+                   el(5, id: "row_06", x: 16, y: 250, w: 370, h: 56, depth: 3)]
+        XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: top[1], in: top, vertical: true))
+    }
+
+    /// 横の棚を横に探す: 右の縁のタイルが棚の右端 386 で切られ、その子の文字は枠の外 → 横へ動く容器へ切り替えない
+    func testUndeclaredShelfWhoseEdgeTileIsClippedIsNotTreatedAsARow() {
+        let container = ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                    frame: FTRect(x: 0, y: 280, width: 402, height: 160), depth: 1, scrollable: true,
+                                    scrollActions: ["left", "right"])
+        let elements = [container,
+                        el(2, id: "shelf", x: 16, y: 300, w: 370, h: 120, depth: 2),
+                        el(3, id: "tile_03", x: 266, y: 300, w: 120, h: 120, depth: 3),
+                        el(4, id: nil, x: 390, y: 350, w: 40, h: 20, depth: 4)]
+        XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: elements[1], in: elements, vertical: false))
+        // タイルの子が枠に収まる棚は従来どおり容器へ切り替える(横へ動くと申告した容器)
+        var inside = elements
+        inside[3] = el(4, id: nil, x: 300, y: 350, w: 40, h: 20, depth: 4)
+        XCTAssertEqual(ScrollFrameResolution.enclosingScrollable(of: inside[1], in: inside, vertical: false)?.ref, 1)
     }
 
     /// 横のページャ `#pager_main`(子は枠の中)を横に探す: 画面全体の縦の容器(子は縦に並ぶ・向きの申告なし)へは切り替えない(DR-190 と同じ)
