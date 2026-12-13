@@ -306,19 +306,19 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         var step = FlowStep(action: "scrollTo", locator: FTSelector.parse("*立川*").primary)
         step.scrollFrameRect = FTRect(x: 0, y: 134, width: 402, height: 740)
         let both = tree([el(1, "staticText", "立川駅", id: "TitleLabel", y: 82), el(2, "staticText", "立川で降車", y: 722)])
-        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: step, in: both)?.ref, 2)
+        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: step, in: both, scale: 1, inferring: true, paintOrderIsReal: false)?.ref, 2)
         // 中に無ければ従来どおり先頭(外の見出し)= 呼び手が「容器の外」と言う
         let outsideOnly = tree([el(1, "staticText", "立川駅", id: "TitleLabel", y: 82), el(2, "staticText", "新宿で降車", y: 722)])
-        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: step, in: outsideOnly)?.ref, 1)
+        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: step, in: outsideOnly, scale: 1, inferring: true, paintOrderIsReal: false)?.ref, 1)
         // 序数で選んだ書き方は触らない
         var first = FTSelector.parse("*立川*").primary
         first.index = 0
         var indexed = FlowStep(action: "scrollTo", locator: first)
         indexed.scrollFrameRect = step.scrollFrameRect
-        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: indexed, in: both)?.ref, 1)
+        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: indexed, in: both, scale: 1, inferring: true, paintOrderIsReal: false)?.ref, 1)
         // 容器が分からなければ先頭のまま
         let noFrame = FlowStep(action: "scrollTo", locator: FTSelector.parse("*立川*").primary)
-        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: noFrame, in: both)?.ref, 1)
+        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: noFrame, in: both, scale: 1, inferring: true, paintOrderIsReal: false)?.ref, 1)
         // 多重一致の注記は、先頭でない要素を使ったときに「先頭を使った」と言わない
         let matched = both.elements
         XCTAssertTrue(MCPServer.multiMatchHint(matched, insideRef: 2).contains("[2] inside the scrollFrame list was used"))
@@ -328,7 +328,7 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         unresolved.scrollFrame = FTSelector.parse("#gone").primary
         var zeroFirst = both
         zeroFirst.elements[0].frame = FTRect(x: 20, y: 82, width: 0, height: 0)
-        XCTAssertNil(MCPServer.visibleAfterExpansion(step: unresolved, in: zeroFirst),
+        XCTAssertNil(MCPServer.visibleAfterExpansion(step: unresolved, in: zeroFirst, scale: 1, inferring: true, paintOrderIsReal: false),
                      "容器が引けないのに、先頭(描かれていない)を飛ばして別の一致を採った")
     }
 

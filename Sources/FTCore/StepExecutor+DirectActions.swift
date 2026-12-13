@@ -1527,8 +1527,8 @@ extension StepExecutor {
             let start = clock.now
             let snapshot = try await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
             phase.snapshotMs += Self.ms(clock.now - start)
-            if snapshot.elements.contains(where: { $0.focused == true })
-                || KeyboardWait.isShown(snapshot) { return nil }
+            // 対象を持たない(ロケータ無しのキー入力)ので、どこかに焦点があれば撃つ。誰も名乗らなければ期限まで待つ(MCP は待たない)
+            if FocusWait.verdict(targetIsFocused: nil, in: snapshot) == .reached { return nil }
             guard Date() < deadline else {
                 return "no field ever took focus within \(FocusWait.waitSeconds)s before \(operation)"
                     + " — the keys may have gone to whichever field still had it"

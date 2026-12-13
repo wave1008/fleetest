@@ -371,7 +371,9 @@ extension MCPServer {
                     + " \(Int(expandedHeight))pt after) — the sheet cannot be expanded this way,"
                     + " so the search was not retried."
                     + Self.sheetManualExpandHint(after) + "\n"
-            } else if let alreadyThere = Self.visibleAfterExpansion(step: step, in: expanded) {
+            } else if let alreadyThere = Self.visibleAfterExpansion(
+                step: step, in: expanded, scale: scrollDriver.pointScale, inferring: containerInferenceEnabled(args),
+                paintOrderIsReal: refTreePaintOrderIsReal(expanded, driver: scrollDriver, args: args)) {
                 // **展開しただけで出ていたら、そこで終わり**(実アプリ監査)。
                 // シートを広げる目的は「隠れていた行を出すこと」なので、出た時点で探索の
                 // 目的は達成されている。ここで素通しして再スワイプに入ると、**この画面では

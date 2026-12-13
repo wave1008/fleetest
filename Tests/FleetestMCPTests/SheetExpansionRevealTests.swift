@@ -31,13 +31,64 @@ final class SheetExpansionRevealTests: XCTestCase {
         FlowStep(action: "scrollTo", locator: FTSelector.parse(selector).primary)
     }
 
+    private static func reveal(_ step: FlowStep, in snap: SnapshotResponse) -> ElementInfo? {
+        MCPServer.visibleAfterExpansion(step: step, in: snap, scale: 1, inferring: true, paintOrderIsReal: false)
+    }
+
+    /// **キーボードの下の一致で打ち切らない**(DSL の探索が見つかったにしない形 = `keyboardCoveredAdvisory`)。
+    /// 素の画面内判定だけだった頃は、キーボードの下の行を passed にした
+    func testMatchUnderTheKeyboardDoesNotCount() {
+        let row = element(88, "PrimaryLabel", "立川で降車", "staticText", 64, 700, 276, 26)
+        let snap = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [row], truncatedCount: 0,
+                                    keyboardShown: true, keyboardFrame: FTRect(x: 0, y: 540, width: 402, height: 334))
+        XCTAssertNil(Self.reveal(step("*立川*"), in: snap))
+        XCTAssertEqual(Self.reveal(step("*立川*"), in: snapshot([row]))?.ref, 88, "キーボードが無ければ打ち切る")
+    }
+
+    /// **送れば外れる側のバーの下に潜った一致で打ち切らない**(`touchBlock`。上を読む探索 = 指が下向きで、ナビゲーションバーの下)。
+    /// 塗り順を読めない木ではバーの下と言わない(陽性対照)
+    func testMatchUnderTheBarTheSearchMovesAwayFromDoesNotCount() {
+        var nav = ElementInfo(ref: 4, type: "navigationBar", identifier: "nav", label: nil, value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 0, width: 402, height: 116), depth: 1)
+        nav.depth = 1
+        let field = ElementInfo(ref: 3, type: "textField", identifier: "field_password", label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 16, y: 80, width: 370, height: 33), depth: 1)
+        let snap = snapshot([field, nav])
+        var up = step("#field_password")
+        up.direction = "down"   // 指の向き(上を読む探索)
+        XCTAssertNil(MCPServer.visibleAfterExpansion(step: up, in: snap, scale: 1, inferring: true, paintOrderIsReal: true))
+        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: up, in: snap, scale: 1, inferring: true, paintOrderIsReal: false)?.ref, 3)
+    }
+
+    /// **DSL の探索の found の関門と、ここの関門は同じ4つの判定を組む**(組み合わせは2か所にある = StepExecutor の探索の終端を
+    /// 書き換えずに揃えた)。DSL 側の条件の行が変わったら、MCP の `visibleAfterExpansion` も同じ判定に揃えてからこの表を直す
+    func testRescueGateComposesTheSameJudgmentsAsTheDSLFoundGate() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let dsl = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
+        XCTAssertTrue(dsl.contains("if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen {"),
+                      "DSL の found の関門の条件が変わった: MCPServer.visibleAfterExpansion を同じ判定に揃え、この固定を直す")
+        let mcp = try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/MCPServer+Hints.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(mcp.range(of: "static func visibleAfterExpansion("))
+        let body = mcp[start.upperBound...].prefix(2500)
+        for judgment in ["TapTargetGeometry.touchBlock(", "OcclusionGeometry.stackedRefs(", "TapTargetGeometry.keyboardCoveredAdvisory(",
+                         "TapTargetGeometry.isOffscreenForSearch("] {
+            XCTAssertTrue(body.contains(judgment), "救済の関門が \(judgment) を通っていない(DSL の found の関門と割れる)")
+        }
+    }
+
+    /// **同じ点へ潰れた送り残しで打ち切らない**(`OcclusionGeometry.stackedRefs` = 描かれていない行の座標)
+    func testStackedMatchDoesNotCount() {
+        let rows = (0..<4).map { element(80 + $0, "Row\($0)", "立川で降車 \($0)", "staticText", 0, 830, 402, 44) }
+        XCTAssertNil(Self.reveal(step("立川で降車 0"), in: snapshot(rows)))
+    }
+
     /// 展開後の木に目標が画面内で載っていたら、そこで打ち切る
     func testRevealedTargetStopsTheRescue() {
         let snap = snapshot([
             element(88, "TitleLabel", "立川駅", "staticText", 20, 92, 84, 36),
             element(90, "TransitDirectionsListView", nil, "scrollView", 0, 144, 402, 730),
         ])
-        let hit = MCPServer.visibleAfterExpansion(step: step("*立川*"), in: snap)
+        let hit = Self.reveal(step("*立川*"), in: snap)
         XCTAssertEqual(hit?.ref, 88)
     }
 
@@ -47,7 +98,7 @@ final class SheetExpansionRevealTests: XCTestCase {
             element(90, "TransitDirectionsListView", nil, "scrollView", 0, 144, 402, 730),
             element(91, "PrimaryLabel", "新宿で降車", "staticText", 64, 328, 276, 26),
         ])
-        XCTAssertNil(MCPServer.visibleAfterExpansion(step: step("*立川*"), in: snap))
+        XCTAssertNil(Self.reveal(step("*立川*"), in: snap))
     }
 
     /// **画面の外に居るだけの一致で打ち切らない** —— 展開しても紙の下に隠れたままの行は
@@ -56,7 +107,7 @@ final class SheetExpansionRevealTests: XCTestCase {
         let snap = snapshot([
             element(88, "PrimaryLabel", "立川で降車", "staticText", 64, 1200, 276, 26),
         ])
-        XCTAssertNil(MCPServer.visibleAfterExpansion(step: step("*立川*"), in: snap))
+        XCTAssertNil(Self.reveal(step("*立川*"), in: snap))
     }
 
     /// 退化 frame(幅・高さ 0)も「出た」とは言わない
@@ -64,13 +115,13 @@ final class SheetExpansionRevealTests: XCTestCase {
         let snap = snapshot([
             element(88, "PrimaryLabel", "立川で降車", "staticText", 64, 300, 0, 0),
         ])
-        XCTAssertNil(MCPServer.visibleAfterExpansion(step: step("*立川*"), in: snap))
+        XCTAssertNil(Self.reveal(step("*立川*"), in: snap))
     }
 
     /// セレクタを持たないステップでは黙る(scrollTo 以外が紛れ込んでも誤って成功にしない)
     func testStepWithoutALocatorIsSilent() {
         let snap = snapshot([element(88, "TitleLabel", "立川駅", "staticText", 20, 92, 84, 36)])
-        XCTAssertNil(MCPServer.visibleAfterExpansion(step: FlowStep(action: "scrollTo"), in: snap))
+        XCTAssertNil(Self.reveal(FlowStep(action: "scrollTo"), in: snap))
     }
 
     /// 容器の中に一致が無ければ、外の一致もそのまま返す(呼び手が `matchIsOutsideScrollFrame` で失敗に倒す)。
@@ -82,7 +133,7 @@ final class SheetExpansionRevealTests: XCTestCase {
                                      0, 144, 402, 730)])
         var scrollStep = step("*立川*")
         scrollStep.scrollFrameRect = FTRect(x: 0, y: 144, width: 402, height: 730)
-        XCTAssertEqual(MCPServer.visibleAfterExpansion(step: scrollStep, in: snap)?.ref, header.ref)
+        XCTAssertEqual(Self.reveal(scrollStep, in: snap)?.ref, header.ref)
     }
 
     /// scrollFrame を渡されていて一致が容器の外 → 外と判定(呼び手はこれを成功にしない)。中・容器なしは false

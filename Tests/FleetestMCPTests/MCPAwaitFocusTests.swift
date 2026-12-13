@@ -63,6 +63,26 @@ final class MCPAwaitFocusTests: XCTestCase {
         XCTAssertTrue(text.contains("never took focus"), text)
     }
 
+    /// 対象を今の木で**引き直せず**、別の要素が focused を持つ台本 → 対象に焦点は無いと読んで待ち、警告が載る。
+    /// 引き直せない対象を「対象を指定しない」(nil)と読むと、別の欄の焦点を reached と読んで Enter を前の欄へ撃つ
+    func testTargetMissingFromTheTreeWhileAnotherHoldsFocusWarns() async throws {
+        let full = focusTestSnapshot([
+            focusTestElement(ref: 1, identifier: "search_field", focused: false),
+            focusTestElement(ref: 2, identifier: "toolbar_done", focused: true),
+        ])
+        driver.snapshotResponse = full
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+
+        driver.scriptedSnapshots = [
+            full,   // verifiedRef の fresh(対象は居る)
+            // awaitFocus の周回(対象が木から消え、別の要素が焦点を持つ)
+            focusTestSnapshot([focusTestElement(ref: 2, identifier: "toolbar_done", focused: true)]),
+        ]
+        let result = try await server.call(tool: "ft_type", args: ["ref": 1, "pressEnter": true])
+        let text = try XCTUnwrap(result.first?["text"] as? String)
+        XCTAssertTrue(text.contains("never took focus"), text)
+    }
+
     /// 木に focused が1つも無い台本(報告しないフレームワーク)→ 即進行・警告なし
     func testNoElementReportingFocusGivesUpImmediately() async throws {
         driver.snapshotResponse = focusTestSnapshot([

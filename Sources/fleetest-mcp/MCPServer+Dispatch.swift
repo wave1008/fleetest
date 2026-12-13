@@ -27,10 +27,17 @@ extension MCPServer {
             // pressEnter 前の状態にずれる(typedIntoNote と同じ理由)
             guard let fresh = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
             else { return "" }
-            if case .found(let found, _) = RefGuard.relocate(target, in: fresh.elements, screen: fresh.screen),
-               found.focused == true { return "" }
-            // 誰も focused を名乗らない = 報告しない経路。待っても永遠に立たない
-            guard fresh.elements.contains(where: { $0.focused == true }) else { return "" }
+            // 引き直せない対象は「焦点が無い」(nil にしない = nil は対象を指定しない意味で、別の欄の焦点を reached と読む)
+            let targetIsFocused: Bool = {
+                guard case .found(let found, _) = RefGuard.relocate(target, in: fresh.elements, screen: fresh.screen) else { return false }
+                return found.focused == true
+            }()
+            switch FocusWait.verdict(targetIsFocused: targetIsFocused, in: fresh) {
+            case .reached: return ""
+            // 誰も focused を名乗らずキーボードも無い = 報告しない経路。待っても永遠に立たない(DSL は待つ = 倒し方は呼び手ごと)
+            case .unreported: return ""
+            case .elsewhere: break
+            }
             guard Date() < deadline else {
                 return " (warning: \(RefGuard.describe(target)) never took focus within"
                     + " \(Self.focusWaitSeconds)s — the Enter/IME action may have gone to"

@@ -57,15 +57,31 @@ extension MCPServer {
     /// 呼び手は、返った一致がその容器の外なら**成功にしない**(`matchIsOutsideScrollFrame`。
     /// 再スワイプはしないまま「リストの中では見つからなかった」で終える)。
     ///
-    /// 画面内判定は `TapTargetGeometry.offscreenAdvisory`(nil = 画面の中)に委ねる ——
-    /// **ここに2つ目の「見えているか」の定義を置かない**。ただし退化 frame(幅か高さ 0)だけは
-    /// 手前で落とす: offscreenAdvisory は画面の内側にある 0x0 を「画面内」と答えるので
-    /// (外して実測)、これが無いと**描かれていない一致で救済を打ち切る**
-    static func visibleAfterExpansion(step: FlowStep, in snapshot: SnapshotResponse) -> ElementInfo? {
+    /// 「見えている」は **DSL の探索が見つかったにする関門と同じ FTCore の判定**で言う(StepExecutor+ScrollSearch の found の関門:
+    /// 外せない覆い・バーの下 `touchBlock` / 同じ点へ潰れた送り残し `stackedRefs` / キーボードの下 `keyboardCoveredAdvisory` /
+    /// 探索の画面外 `isOffscreenForSearch`)。**ここに2つ目の「見えているか」の定義を置かない** —— 素の `offscreenAdvisory` だけでは
+    /// DSL が見つかったにしない対象(キーボードやバーの下)を passed にした。退化 frame(幅か高さ 0)は手前で落とす
+    /// (画面の内側にある 0x0 を画面内と答えるので、これが無いと**描かれていない一致で救済を打ち切る**)。
+    /// `scale` / `inferring` / `paintOrderIsReal` は DSL と同じ値を呼び手が渡す(既定値を置かない)。
+    /// **関門で落ちた一致(キーボード・バーの下・積み重なり)は nil = 呼び手は再試行の探索へ進む** —— 撃てない対象を passed にする
+    /// 誤った緑より、再スワイプがシートを畳みうる赤を採る(容器の外の一致を返す上の規則は、関門を通った一致にだけ効く)。
+    /// 組み合わせの揃いは `SheetExpansionRevealTests.testRescueGateComposesTheSameJudgmentsAsTheDSLFoundGate`
+    static func visibleAfterExpansion(step: FlowStep, in snapshot: SnapshotResponse,
+                                      scale: Double, inferring: Bool, paintOrderIsReal: Bool) -> ElementInfo? {
         guard let locator = step.locator else { return nil }
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "")
+        let vertical = finger != .left && finger != .right
+        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame
+        let stacked = OcclusionGeometry.stackedRefs(snapshot.elements)
         let usable: (ElementInfo) -> Bool = {
             $0.frame.width > 0 && $0.frame.height > 0
-                && TapTargetGeometry.offscreenAdvisory(for: $0, screen: snapshot.screen) == nil
+                && TapTargetGeometry.touchBlock($0, in: snapshot.elements, screen: snapshot.screen, safeAreaTop: snapshot.safeAreaTop,
+                                                scale: scale, inferring: inferring, searchFinger: finger,
+                                                paintOrderIsReal: paintOrderIsReal) == nil
+                && !stacked.contains($0.ref)
+                && TapTargetGeometry.keyboardCoveredAdvisory($0, keyboardFrame: keyboard) == nil
+                && !TapTargetGeometry.isOffscreenForSearch($0, in: snapshot.elements, screen: snapshot.screen, vertical: vertical,
+                                                           leavesAcrossClip: true, inferring: inferring, scale: scale)
         }
         let hit = LocatorResolver.match(locator, in: snapshot)
         // 容器が引けないときは選び直さない(容器の外かを言えない = 外の一致を「中」として採りうる)
