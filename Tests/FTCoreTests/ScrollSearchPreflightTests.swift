@@ -93,6 +93,24 @@ final class ScrollSearchPreflightTests: XCTestCase {
         XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: elements[1], in: elements, vertical: true))
     }
 
+    /// XCUITest の木の CMP(回帰で実測): 縁の行 `#row_09` が一覧の下端 692 で切られて載り(縁を跨がない)、その子の文字と
+    /// 次の行は枠の外。縁で切られた子の中身が同じ縁の外へ続くので一覧と見て切り替えない。切り替えた探索がタブバーの下の行を見つけたことにし赤になった
+    func testUndeclaredListWhoseEdgeRowIsClippedIsNotTreatedAsARow() {
+        let elements = [el(1, id: nil, y: 0, w: 402, h: 874, depth: 1, scrollable: true),
+                        el(2, id: "list_rows", x: 16, y: 230, w: 370, h: 462, depth: 2),
+                        el(3, id: "row_08", x: 16, y: 622, w: 370, h: 56, depth: 3),
+                        el(4, id: "row_09", x: 16, y: 678, w: 370, h: 14, depth: 3),
+                        el(5, id: nil, x: 183, y: 696, w: 35, h: 20, depth: 4),
+                        el(6, id: "row_10", x: 16, y: 734, w: 370, h: 56, depth: 3),
+                        el(7, id: "carousel_tags", x: 16, y: 692, w: 370, h: 60, depth: 2)]
+        XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: elements[1], in: elements, vertical: true))
+        // 行(子が枠に収まる)は従来どおり容器へ切り替える
+        let row = [el(1, id: nil, y: 0, w: 402, h: 874, depth: 1, scrollable: true),
+                   el(2, id: "row_02", x: 16, y: 286, w: 370, h: 56, depth: 2),
+                   el(3, id: nil, x: 183, y: 304, w: 35, h: 20, depth: 3)]
+        XCTAssertEqual(ScrollFrameResolution.enclosingScrollable(of: row[1], in: row, vertical: true)?.ref, 1)
+    }
+
     /// 横のページャ `#pager_main`(子は枠の中)を横に探す: 画面全体の縦の容器(子は縦に並ぶ・向きの申告なし)へは切り替えない(DR-190 と同じ)
     func testHorizontalSearchDoesNotSwitchToAContainerThatOnlyStacksVertically() {
         let elements = [el(1, id: nil, y: 0, w: 402, h: 874, depth: 1, scrollable: true),

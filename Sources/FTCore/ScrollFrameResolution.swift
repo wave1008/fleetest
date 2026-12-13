@@ -114,12 +114,17 @@ public enum ScrollFrameResolution {
     /// 中にあり、縦の一覧へ切り替えると横に払えなかった(回帰で実測)。行の向きの長さは容器と同じなので外れる
     /// **要素の中身が枠の外へ続く(行が縁を跨ぐ・はみ出す)なら切り替えない** —— それは行ではなく申告の無い一覧(XCUITest の木の
     /// CMP の `#list_rows` / `#list_chat` は scrollable を申告せず、行が枠の外へはみ出す)。切り替えると画面全体の容器を払い「何も動かなかった」で赤になった(回帰で実測)。
+    /// **縁の行が枠で切られて載る木もある**(XCUITest の CMP・回帰で実測: `#row_09` 16,678 370x14 = 下端 692 で切られ、その子の文字 696 と
+    /// `#row_10..12` は枠の外)。縁を跨ぐ物が無く上の判定が外れるので、**縁で切られた子の中身が同じ縁の外へ続く**ことでも一覧と見る
+    /// (`clippedEdgeChildContinues`)。切り替えた探索が画面全体の容器でタブバーの下の行を見つけたことにし、tap がタブに当たって赤になった
     /// **容器は払う向きへ動くと言えるものだけ**: 向きの申告が払う軸と違う側だけなら外し、横は申告か子の横の並びがあるときだけ(DR-190 と同じ。
     /// 画面全体の縦の容器へ横のページャ `#pager_main` を切り替え、横に払えなかった)
     public static func enclosingScrollable(of element: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> ElementInfo? {
+        let descendants = LocatorResolver.descendants(of: element, in: elements)
         guard element.scrollable != true,
-              !LocatorResolver.descendants(of: element, in: elements).contains(where: { $0.scrollable == true }),
-              !ViewportCount.contentContinuesPastEdge(of: element, in: elements) else { return nil }
+              !descendants.contains(where: { $0.scrollable == true }),
+              !ViewportCount.contentContinuesPastEdge(of: element, in: elements),
+              !clippedEdgeChildContinues(descendants, of: element, vertical: vertical) else { return nil }
         func holds(_ c: ElementInfo) -> Bool {
             guard c.ref != element.ref, c.scrollable == true, c.frame.width > 0, c.frame.height > 0,
                   c.frame.contains(element.frame),
@@ -134,6 +139,32 @@ public enum ScrollFrameResolution {
            let ancestor = ContainerGeometry.nearestScrollableAncestor(of: element, at: index, in: elements),
            holds(ancestor) { return ancestor }
         return elements.filter(holds).min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    /// 払う軸の縁で切られて載る子孫(枠の中で縁に接する)があり、その子孫の子孫が同じ縁の外へ続いているか(1 = 端数の遊び)。
+    /// **「子孫が枠の外にある」だけでは見ない** —— 深さで取る子孫が枠に収まらない木は普通にある(実アプリのコーパス 3898 候補中 277 件。
+    /// Android の Web の木の文字・リンク)。縁で切られた子 + その中身が縁の外、の組だけが「切って載せる一覧」の形
+    static func clippedEdgeChildContinues(_ descendants: [ElementInfo], of element: ElementInfo, vertical: Bool) -> Bool {
+        let f = element.frame
+        let slack = 1.0
+        let (lo, hi) = vertical ? (f.y, f.y + f.height) : (f.x, f.x + f.width)
+        func span(_ r: FTRect) -> (Double, Double) { vertical ? (r.y, r.y + r.height) : (r.x, r.x + r.width) }
+        for (i, d) in descendants.enumerated() where d.frame.width > 0 && d.frame.height > 0 {
+            let (dlo, dhi) = span(d.frame)
+            guard dlo >= lo - slack, dhi <= hi + slack else { continue }
+            let atLow = abs(dlo - lo) <= slack, atHigh = abs(dhi - hi) <= slack
+            guard atLow != atHigh else { continue }  // 両縁に接する(枠いっぱい)子は切られたとは言えない
+            var j = descendants.index(after: i)
+            while j < descendants.endIndex, descendants[j].depth > d.depth {
+                let g = descendants[j]
+                if g.frame.width > 0, g.frame.height > 0 {
+                    let (glo, ghi) = span(g.frame)
+                    if atHigh ? ghi > hi + slack : glo < lo - slack { return true }
+                }
+                j = descendants.index(after: j)
+            }
+        }
+        return false
     }
 
     /// 注記の見分けの鍵(`StepExecutor.scrollFrameSwitchNote` が読む)
