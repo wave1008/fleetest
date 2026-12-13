@@ -37,19 +37,29 @@ public enum PointTarget {
     /// 点に写る要素がそれなら**書かない**(nil = 座標の行): セレクタの行は送り戻して別の物を押す
     public static func writableSelector(atX x: Double, y: Double, in snapshot: SnapshotResponse,
                                         notDrawn: Set<Int> = []) -> Target? {
+        // 点がキーボード・前面の別ウィンドウ(ブリッジの申告)に覆われていれば、その下の要素のセレクタを書かない
+        // (DSL は覆われた要素を撃たずに赤にする = 写すと人の手では起きなかった操作の行になる)。
+        // 別ウィンドウは中身が木に載ることがある —— そのウィンドウ自身の要素(`inOverlayWindow == true`)だけは写してよい。
+        // 塗り順は木から推測しない(申告と幾何だけ)
+        let candidates: [ElementInfo]
+        switch PointCover.at(x: x, y: y, in: snapshot) {
+        case .keyboard: return nil
+        case .overlayWindow: candidates = snapshot.elements.filter { $0.inOverlayWindow == true }
+        case nil: candidates = snapshot.elements
+        }
         let naming = SelectorNaming(snapshot)
-        if let operable = element(atX: x, y: y, in: snapshot.elements) {
+        if let operable = element(atX: x, y: y, in: candidates) {
             if notDrawn.contains(operable.ref) { return nil }
             // 押す手の書き方なので、番号入りの #id は中の文字で書く(DR-271。ft_tap の推奨・ref の下書きと同じ)
             return naming.gradedPreferringInnerText(for: operable, in: snapshot)
                 .map { Target(selector: $0.selector, durability: $0.durability, pressesThePoint: true) }
         }
-        guard let area = smallest(atX: x, y: y, in: snapshot.elements.filter {
+        guard let area = smallest(atX: x, y: y, in: candidates.filter {
             !TapTargetGeometry.contains($0.frame, snapshot.screen) && !positionSensitiveTypes.contains($0.type)
         }), !notDrawn.contains(area.ref) else { return nil }
         // 中心に別の(より小さい)要素が在れば、セレクタの行はそちらを押す(Android の `#nav_host_fragment` の余白 等)
         let centre = (x: area.frame.x + area.frame.width / 2, y: area.frame.y + area.frame.height / 2)
-        guard smallest(atX: centre.x, y: centre.y, in: snapshot.elements)?.ref == area.ref else { return nil }
+        guard smallest(atX: centre.x, y: centre.y, in: candidates)?.ref == area.ref else { return nil }
         // 2 段目は**安定したセレクタ(一意な #id・ラベル)が書けるときだけ**写す —— 中心を押すとずれ得る弱さに
         // 索引形・相対形の壊れやすさまで重なると座標の行より悪い(実測: Apple マップで `#Maps.Application >> .other[22]`)
         guard let graded = naming.graded(for: area, in: snapshot), graded.durability == .stable else { return nil }

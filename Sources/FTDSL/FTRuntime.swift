@@ -573,6 +573,9 @@ public final class FTDriveCore {
     // MARK: - scene / CAE ブロック
 
     func runScene(_ number: Int, _ title: String, _ body: () -> Void) {
+        // 入れ子の scene を抜けたら外の節へ戻す(入る前の値。nil のままだと内の後の外のステップが節を失う)
+        let enclosingSection = currentSection
+        let sceneClockStart = ContinuousClock.now
         currentSection = nil
         // scene を跨いで前の画面の要素を読むのは事故(値も座標も古い)。持ち越さない
         lastResolvedElement = nil
@@ -612,12 +615,15 @@ public final class FTDriveCore {
         }
         flushPendingDescription()
 
-        currentSection = nil
-        // 合否は**この scene**のもの(入れ子の内側で `scenes.last` を読むと外側の結果が内側になる)
+        currentSection = enclosingSection
+        // 合否は**この scene**のもの(入れ子の内側で `scenes.last` を読むと外側の結果が内側になる)。
+        // 内の scene が赤なら外の scene も赤(`innerSceneFailed`。外に属すステップだけで決めると外が passed: true になる。md も同じ値を読む)
         let (passed, skipped) = withState { () -> (Bool, Bool) in
             sceneIndexStack.removeLast()
             let scene = record.scenes[sceneIndex]
-            return (scene.passed, scene.isSkipped)
+            let passed = scene.passed
+            if !passed, let parent = sceneIndexStack.last { record.scenes[parent].innerSceneFailed = true }
+            return (passed, scene.isSkipped)
         }
         var finished = ScenarioEvent(kind: "sceneFinished")
         finished.scenario = scenarioID
@@ -625,6 +631,8 @@ public final class FTDriveCore {
         finished.sceneTitle = title
         finished.passed = passed
         finished.skipped = skipped
+        // 壁時計。ステップの durationMs を足すと procedure 等の締めの行が中のステップと重なる(RunRecord の積算は scene の外用のフォールバック)
+        finished.durationMs = DurationConversion.milliseconds(ContinuousClock.now - sceneClockStart)
         emit(finished)
     }
 
@@ -1542,6 +1550,12 @@ public final class FTDriveCore {
     private var _appStoppedByScenario = false
     /// `_appStoppedByScenario` を立てたコマンド名(失敗の文が「何で止めたか」を言う)
     private var _appStoppedCommand: String?
+    /// 止めた後に、起こす手(launchApp 等)が失敗した(stateLock で守る)。印は残る = 止めたままかは分からないので、失敗の証跡の文が分かれる
+    private var _launchFailedAfterStop = false
+    var launchFailedAfterStop: Bool {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return _launchFailedAfterStop
+    }
     /// 直近に記録した2つのステップが「注記 back-left-app の back()」だったか(stateLock で守る)。失敗の ⚠️ が「直前の back() がアプリを抜けた」と
     /// 名指す材料。`recordStep` は失敗したステップ自身も記録してから `handleFailure` を呼ぶので、読むのは1つ前(`...Previous`)
     private var _lastStepWasBackLeftApp = false
@@ -1654,9 +1668,17 @@ public final class FTDriveCore {
         var unread: SnapshotReadFailure?
         // 最後に読めた主ドライバの木(要素が無かったとき、notExist と同じ材料で「判定できない」か「層の裏」かを言う)
         var lastPrimary: SnapshotResponse?
+        // アプリのプロセスが居ないのに読んだ木が別のアプリのもの(Android のクラッシュ・外からの停止): その木で分岐を決めない
+        // (検証・操作と同じ AppProcessGone。ランチャーの文字で成立・`#id` が不成立で「セレクタが古い」の集計に数えられた = DR-317)
+        var appGone = false
         func readPrimary() -> SnapshotResponse? {
             switch FTSync.runThrowing({ try await executor.conditionSnapshot() }) {  // 画面を動かした直後の1読みは迂回
             case .success(let snapshot):
+                if let gone = FTSync.run({ await executor.appGoneFailure(owner: snapshot.sessionBundleID) }) ?? nil {
+                    appGone = true
+                    unread = SnapshotReadFailure(reason: gone, kind: nil, isDecision: true)
+                    return nil
+                }
                 unread = nil
                 lastPrimary = snapshot
                 return snapshot
@@ -1703,6 +1725,7 @@ public final class FTDriveCore {
         let foundWhilePolling: Bool = IdleAllowance.during(seconds: waitSeconds) {
             repeat {
                 let snapshot = readPrimary()
+                if appGone { return false }  // 待っても戻らない(起こし直すのはシナリオ)
                 if let snapshot,
                    LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil {
                     return true
@@ -1729,6 +1752,7 @@ public final class FTDriveCore {
             return false
         }
         if foundWhilePolling { return result(true) }
+        if appGone { return result(false) }
         // 木が空のまま「無い」と言わない(起動直後の木は空で来ることがある)。notExist と同じ上限(defaultTimeout)まで読み直す
         if !appStoppedByScenario, let last = lastPrimary, StepExecutor.isEmptyTreeAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)
             let emptyDeadline = Date().addingTimeInterval(executor.emptyTreeRereadSeconds)
@@ -1833,10 +1857,17 @@ public final class FTDriveCore {
         } else if executor.backFiredAtStepCount == stepCounter - 1 { executor.backFiredAtStepCount = stepCounter }  // back の直後のまま
         if let command, Self.stoppingCommands.contains(command) {
             // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
-            switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command
+            switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command; _launchFailedAfterStop = false
             case .passedViaFallback, .healed, .skipped, .inconclusive: break }
-        } else if case .failed = status {} else if let command, wakesStoppedApp(command: command, launchedBundleID: launchedBundleID) {
+        } else if case .failed = status {
+            // 起こす側が失敗しても印は下ろさない(下の doc)が、起動は試みた = 失敗の証跡は「どのステップも起動していない」と言わない
+            if let command, _appStoppedByScenario, ["launchApp", "restartApp", "tapAppIcon", "openURL"].contains(command),
+               wakesStoppedApp(command: command, launchedBundleID: launchedBundleID) {
+                _launchFailedAfterStop = true
+            }
+        } else if let command, wakesStoppedApp(command: command, launchedBundleID: launchedBundleID) {
             _appStoppedByScenario = false
+            _launchFailedAfterStop = false
         }
         // まとまりの名前はここでだけ前置する(修正提案の description は素のまま)。procedure の締めは自分のまとまりの中で記録する = 自分の名前は除く
         let prefixStack = command == "procedure" ? Array(groupStack.dropLast()) : groupStack

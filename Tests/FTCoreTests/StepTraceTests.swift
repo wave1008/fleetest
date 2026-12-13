@@ -14,7 +14,7 @@ final class StepTraceTests: XCTestCase {
     func testStageRawValuesArePersistedIdentifiers() {
         XCTAssertEqual(StepTraceStage.allCases.map(\.rawValue).sorted(), [
             "ax-hit-at-centre", "container-outside", "cover-drawn-check", "covered-by-front", "empty-drag", "floating-window-start", "hit-point-part", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "outer-clip-refusal", "screen-state-publish", "scroll-search-end", "scroll-search-gestures", "semantics-order", "settle-after-find", "slow-driver-calls",
-            "stale-frame", "trace-truncated", "visibility-no-verdict", "visibility-transcript",
+            "stale-frame", "trace-truncated", "type-retype-clear", "typed-echo-ocr", "visibility-no-verdict", "visibility-pass", "visibility-transcript",
         ])
     }
 

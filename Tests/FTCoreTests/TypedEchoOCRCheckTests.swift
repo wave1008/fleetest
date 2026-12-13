@@ -81,8 +81,11 @@ final class TypedEchoOCRCheckTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
         // 打鍵の成功経路は2つ(typeDriver 経由と主経路)。どちらからも確認を呼ぶ
-        XCTAssertEqual(source.components(separatedBy: "TypedEchoOCRCheck.shouldCheck(").count - 1, 2)
-        XCTAssertEqual(source.components(separatedBy: "noteIfTypedTextNotDrawn(driver:").count - 1, 2)
+        // 門(shouldCheck / shouldJudgeNothingDrawn)は typedTextDrawnFailure の中。呼び口は2つで、どちらも失敗を返す
+        XCTAssertEqual(source.components(separatedBy: "typedTextDrawnFailure(driver:").count - 1, 2)
+        XCTAssertEqual(source.components(separatedBy: "return StepOutcome(status: .failed(failure))").count - 1 >= 2, true)
+        let wrapper = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+TypedEchoOCR.swift"), encoding: .utf8)
+        XCTAssertTrue(wrapper.contains("TypedEchoOCRCheck.shouldCheck(") && wrapper.contains("TypedEchoOCRCheck.shouldJudgeNothingDrawn("))
     }
 
     func testNeverRunsWhenOCRIsOffOrMeasure() {
@@ -101,5 +104,59 @@ final class TypedEchoOCRCheckTests: XCTestCase {
         XCTAssertFalse(check(text: "12345"))
         XCTAssertFalse(check(element: field("field_number", type: "secureTextField")))
         XCTAssertFalse(check(element: field("field_number", type: "button")))
+    }
+
+    // MARK: - DR-315: Android の Flutter で1文字も描かれていなければ赤
+
+    func testJudgeNothingDrawnGate() {
+        let input = field("field_number")
+        func gate(_ framework: AppUIFramework? = .flutter, android: Bool = true, text: String = "abc",
+                  element: ElementInfo? = nil) -> Bool {
+            TypedEchoOCRCheck.shouldJudgeNothingDrawn(framework: framework, isAndroid: android, text: text, element: element ?? input)
+        }
+        XCTAssertTrue(gate())
+        XCTAssertFalse(gate(android: false), "iOS の Flutter は対象外")
+        XCTAssertFalse(gate(.compose))
+        XCTAssertFalse(gate(nil))
+        XCTAssertFalse(gate(text: ""))
+        XCTAssertFalse(gate(text: "a\nb"), "改行は送信が走る")
+        XCTAssertFalse(gate(text: "   "))
+        XCTAssertFalse(gate(element: field("pw", type: "secureTextField")))
+        XCTAssertFalse(gate(element: field("box", type: "other")), "入力欄でなければ判定しない")
+        XCTAssertFalse(gate(text: "a"), "1文字は OCR の取りこぼしと区別できない")
+        XCTAssertFalse(gate(text: "🙂🙂"), "OCR の読めない文字")
+        XCTAssertFalse(gate(text: "ab★"), "読めない文字を含む")
+        XCTAssertTrue(gate(text: "ab"))
+        XCTAssertTrue(gate(text: "東京 タワー"), "かな漢字・空白は読める")
+    }
+
+    func testNothingDrawnNeedsReadLinesAndNoTypedCharacter() {
+        XCTAssertTrue(TypedEchoOCRCheck.nothingDrawn(typed: "abc", fieldValue: "abc", lines: ["数量"]), "placeholder だけ描かれている")
+        XCTAssertFalse(TypedEchoOCRCheck.nothingDrawn(typed: "abc", fieldValue: "abc", lines: []), "何も読めない = 判定しない")
+        XCTAssertFalse(TypedEchoOCRCheck.nothingDrawn(typed: "1a2b", fieldValue: "1a2b", lines: ["12"]), "一部でも描かれていれば赤にしない")
+        XCTAssertFalse(TypedEchoOCRCheck.nothingDrawn(typed: "ABC", fieldValue: "ABC", lines: ["xbx"]), "大文字小文字は畳む")
+        XCTAssertFalse(TypedEchoOCRCheck.nothingDrawn(typed: "", fieldValue: "", lines: ["x"]))
+    }
+
+    func testTypedFieldFrameAcceptsTheAppendedFullValue() {
+        let snap = snapshot([input(value: "12ab", focused: true, y: 10)])
+        XCTAssertNotNil(TypedEchoOCRCheck.typedFieldFrame(in: snap, text: "ab", value: "12ab"))
+        XCTAssertNil(TypedEchoOCRCheck.typedFieldFrame(in: snap, text: "ab"))
+    }
+
+    /// 実測(E2EX-Flutter の検索バー・Android): 欄の `ap` を OCR がキリル文字の `ар`(U+0430・U+0440)と読んだ。畳めば描かれている
+    func testCyrillicLookalikesOfTheTypedTextCountAsDrawn() {
+        XCTAssertFalse(TypedEchoOCRCheck.nothingDrawn(typed: "ap", fieldValue: "ap", lines: ["\u{0430}\u{0440}"]))
+        XCTAssertTrue(TypedEchoOCRCheck.readableAfterFoldingHomoglyphs(expected: "ap", lines: ["\u{0430}\u{0440}"]))
+        // 期待が ASCII でなければ畳まない(ロシア語の期待を壊さない)
+        XCTAssertFalse(TypedEchoOCRCheck.readableAfterFoldingHomoglyphs(expected: "\u{0430}\u{0440}x", lines: ["ap"]))
+        XCTAssertFalse(TypedEchoOCRCheck.readableAfterFoldingHomoglyphs(expected: "ap", lines: []))
+        // 前の値が漢字の欄(追記)は畳む = `ap` の読み違いを誤った赤にしない
+        XCTAssertFalse(TypedEchoOCRCheck.nothingDrawn(typed: "ap", fieldValue: "東京ap", lines: ["東京\u{0430}\u{0440}"]))
+        XCTAssertTrue(TypedEchoOCRCheck.readableAfterFoldingHomoglyphs(expected: "東京ap", lines: ["東京\u{0430}\u{0440}"]))
+        // 前の値がキリル文字の欄(追記)は畳まない = 前の値の本物のキリル文字を打った英字と数えない
+        XCTAssertTrue(TypedEchoOCRCheck.nothingDrawn(typed: "ap", fieldValue: "\u{0430}\u{0440}ap", lines: ["\u{0430}\u{0440}"]))
+        // 畳んでも打った文字が1つも無ければ、これまでどおり描かれていない
+        XCTAssertTrue(TypedEchoOCRCheck.nothingDrawn(typed: "ap", fieldValue: "ap", lines: ["\u{0445}\u{0443}"]))
     }
 }

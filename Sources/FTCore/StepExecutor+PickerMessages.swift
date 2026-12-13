@@ -5,6 +5,8 @@ import Foundation
 extension StepExecutor {
     /// 対象が pickerWheel でなかったときの断りの文。**木に pickerWheel が1つも無いとき**は「ホイールを名指せ」と言わない
     /// (従えない対処文。Flutter の CupertinoPicker のように、独自描画のホイールは pickerWheel として木に出ない)
+    static let menuOrSegmentTypes: Set<String> = ["button", "segmentedControl", "menuItem", "radioButton"]
+
     static func setPickerValueNotAWheelMessage(element: ElementInfo, treeHasPickerWheel: Bool) -> String {
         let head = "setPickerValue needs a pickerWheel (an iOS picker wheel or an Android NumberPicker), but the selector"
             + " resolved to a \(element.type)\(element.label.map { " \"\($0)\"" } ?? "")."
@@ -14,6 +16,13 @@ extension StepExecutor {
         }
         if treeHasPickerWheel {
             return head + " Name the wheel itself (for example .pickerWheel with an index, or its #id), not the picker around it"
+        }
+        // 押して開くメニューのボタン・押して選ぶ分割の項目(SwiftUI の Picker(.menu) / Picker(.segmented))はホイールではない =
+        // 「ホイールを回せ」は従えない。選ぶ手は tap
+        if Self.menuOrSegmentTypes.contains(element.type) {
+            return head + " This is not a wheel picker, so there is nothing to turn" + FailureTextLayout.remedyLine(
+                "Choose the item by tapping: tap the menu button to open it and then tap the item (for example tap(\"#picker\")"
+                + " then tap(\"item\")), or tap the segment itself for a segmented picker")
         }
         return head + " The screen tree has no pickerWheel at all (a wheel drawn by a custom or cross-platform widget, such as"
             + " Flutter's CupertinoPicker, is not exposed as one), so this picker cannot be set by value — turn it with"

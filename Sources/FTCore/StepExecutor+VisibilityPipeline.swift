@@ -169,6 +169,13 @@ extension StepExecutor {
             case .next:
                 continue
             case .pass(let gate):
+                // 注記の無い早期の降り口を測る(OI-801)。同じステップの繰り返し(待ちのポーリング)で同じ段なら重ねない
+                if case .keep = gate, stage != .entry {
+                    let name = String(describing: stage)
+                    if traceThisStep.entries.last.map({ $0.stage == StepTraceStage.visibilityPass.rawValue && $0.facts["stage"] == name }) != true {
+                        trace(.visibilityPass, ["stage": name])
+                    }
+                }
                 noteUncheckedUnderKeyboard(stage: stage, evidence)
                 applyFirstFrameGate(gate, evidence)
                 visibilityFailureThisStep = nil

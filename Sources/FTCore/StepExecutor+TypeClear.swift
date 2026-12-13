@@ -229,10 +229,15 @@ extension StepExecutor {
                     beforeRetype = actual
                     noteCodesThisStep.insert(.typeRetyped)
                 }
-                let start = clock.now
+                var start = clock.now
                 do {
-                    try await driver.clearInput(ref: liveRef)
-                    try await driver.type(ref: liveRef, text: target)
+                    // **消し切れたと確かめられなければ打たない**(in-app は Flutter の欄を消さず、全文を送り直すと二重に入る = DR-322)。
+                    // 消去の所要は中で snapshotMs / actionMs に足すので、ここで数えるのは打ち直しの type だけ
+                    let cleared = try await clearFieldBeforeRetype(driver, element: element, liveRef: liveRef, before: actual,
+                                                                   phase: &phase)
+                    if let failure = cleared.failure { return failure }
+                    start = clock.now
+                    try await driver.type(ref: cleared.ref, text: target)
                 } catch let error as DriverError {
                     if let refused = Self.readbackRefusal(error, action: "retyping the field") { return refused }
                     throw error
@@ -246,6 +251,86 @@ extension StepExecutor {
                     + " of readback (expected \(expected.count) character(s))"
             }
         }
+    }
+
+    /// 打ち直しの前の全消去。DSL の clearInput と同じ「in-app が消したか検証し、消えていなければ XCUITest へ回す」経路
+    /// (`performClearInput`。ref の出どころが読み返しの木で step が無いので同じ検証の規則 `residualClearValue(before:after:placeholder:)` を使う)。
+    /// 戻り値の `ref` = 次の type を撃つ in-app の ref。`failure` が非 nil なら**打たずに**失敗にする(消し切れていない欄へ全文を送ると二重入力)。
+    /// 値を読めない(マスクされた欄)ときは検証不能なので撮った木の ref で撃つ。**撮り直した木で欄を引き直せなければ打たない**
+    /// (前の木の ref は組み替わった表の別の要素を指しうる = executor.md「撮ったら ref を引き直す」・MN-92.4)。**消去は撃ち直さない**:
+    /// in-app が断った/消さなかったときに XCUITest で1回消すだけ(届いたか分からない操作の再送ではない = 欄を空にするのは冪等)
+    func clearFieldBeforeRetype(_ driver: AppDriver, element: ElementInfo, liveRef: Int, before: String,
+                                phase: inout PhaseAccumulator) async throws -> (ref: Int, failure: String?) {
+        let clock = ContinuousClock()
+        /// nil = 撮った木で欄を引けない。`value` が nil = 欄はあるが値を読めない(マスク)
+        func read(_ d: AppDriver) async throws -> (field: ElementInfo, value: String?, residual: String?)? {
+            let start = clock.now
+            let snap = try await d.snapshot(bypassingCache: d.supportsCacheBypass)
+            phase.snapshotMs += Self.ms(clock.now - start)
+            guard let field = TypeReadback.match(of: element, in: snap.elements) else { return nil }
+            if TypeReadback.isMaskedInput(field) { return (field, nil, nil) }
+            let value = FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: field))
+            return (field, value, Self.residualClearValue(before: before, after: value, placeholder: field.placeholder))
+        }
+        func shorten(_ v: String?) -> String { v.map { String($0.prefix(40)) } ?? "unread" }
+        func left(_ afterClear: String?, via: String) -> (ref: Int, failure: String?) {
+            trace(.typeRetypeClear, ["before": shorten(before), "afterClear": shorten(afterClear), "via": via, "outcome": "residual"])
+            return (liveRef, "type reported success but the field's value did not match the typed text, and emptying the field"
+                + " before retyping did not clear it — not retyped, so the field does not receive the text twice")
+        }
+        func lost(via: String) -> (ref: Int, failure: String?) {
+            trace(.typeRetypeClear, ["before": shorten(before), "afterClear": "unread", "via": via, "outcome": "field-lost"])
+            return (liveRef, "type reported success but the field's value did not match the typed text, and after emptying the field"
+                + " it could not be found again in the element tree — not retyped, so the text does not go to another element")
+        }
+        var inAppRefused = false
+        let start = clock.now
+        do {
+            try await driver.clearInput(ref: liveRef)
+        } catch let error as DriverError {
+            if let refused = Self.readbackRefusal(error, action: "emptying the field before retyping") { return (liveRef, refused) }
+            guard DriverError.isClearInputFallback(error), typeDriver != nil else { throw error }
+            inAppRefused = true
+        }
+        phase.actionMs += Self.ms(clock.now - start)
+        var afterInApp: (field: ElementInfo, value: String?, residual: String?)?
+        if !inAppRefused {
+            guard let seen = try await read(driver) else { return lost(via: "in-app") }
+            afterInApp = seen
+            // 読めない(マスク)= 検証不能(撃つ)。消えた = そのまま打つ
+            if seen.residual == nil {
+                trace(.typeRetypeClear, ["before": shorten(before), "afterClear": shorten(seen.value),
+                                         "via": "in-app", "outcome": seen.value == nil ? "unverified" : "cleared"])
+                return (seen.field.ref, nil)
+            }
+        }
+        // XCUITest で消していない回は via = in-app(in-app が断った回は in-app の値も読んでいない = unread)
+        guard let td = typeDriver else { return left(afterInApp?.value, via: "in-app") }
+        let fallbackStart = clock.now
+        let tdSnap = try await td.snapshot()
+        phase.snapshotMs += Self.ms(clock.now - fallbackStart)
+        guard let tdField = TypeReadback.match(of: element, in: tdSnap.elements) else {
+            // in-app が断った回は何も消していない = 残りではなく欄を引けなかった事実
+            return inAppRefused ? lost(via: "xcuitest") : left(afterInApp?.value, via: "in-app")
+        }
+        let clearStart = clock.now
+        do {
+            try await td.clearInput(ref: tdField.ref)
+        } catch let error as DriverError {
+            if let refused = Self.readbackRefusal(error, action: "emptying the field before retyping") { return (liveRef, refused) }
+            throw error
+        }
+        phase.actionMs += Self.ms(clock.now - clearStart)
+        // 消し切れたかは XCUITest の木で見る
+        let afterTD = try await read(td)
+        if let afterTD, afterTD.residual != nil { return left(afterTD.value, via: "xcuitest") }
+        // 打つのは in-app(読み返しの対象と同じブリッジ)。XCUITest の消去で in-app の表も作り直されるので撮り直した木の ref で撃つ
+        guard let fresh = try await read(driver) else { return lost(via: "xcuitest") }
+        // XCUITest の木で確かめられなかった(欄を引けない・マスク)ときは in-app の読みで確かめる = 確かめずに全文を送らない
+        if afterTD?.value == nil, fresh.residual != nil { return left(fresh.value, via: "xcuitest") }
+        trace(.typeRetypeClear, ["before": shorten(before), "afterClear": shorten(fresh.value), "via": "xcuitest",
+                                 "outcome": fresh.value == nil ? "unverified" : "cleared"])
+        return (fresh.field.ref, nil)
     }
 
     /// 読み返しの追送・打ち直しが「届けずに断られた」(staleRef / systemAlertBlocked)ときの失敗文。

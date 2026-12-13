@@ -89,10 +89,14 @@ field.type("alice")                // same as type("#login_id", "alice")
   (note `type-retype-abandoned`; check the value separately with `valueIs`). A missing tail is treated the same way: if
   the re-sent tail does not stay either and part of the typed text is in the field, the value is accepted (typing `12a`
   into a digits-only field that keeps `12`).
+  Before retyping, the field is cleared and checked to be empty; if it cannot be cleared, the step fails without retyping
+  (so the text is not entered twice).
 - **On Android, when the end of the typed text did not stay in the field, the step description
   says so** (for example, typing 7 characters into a field limited to 6 digits shows "the field did
   not keep the last 1 character(s) written"). The result does not change, so check the value with
   `textIs` / `valueIs` when every character must be there.
+- **On Android, when the field read back something other than what was written, and not just a shortened start, the step description says so** (for example "the field read back \"1234\" after writing \"12a34b56c\""). The app dropped, reformatted or limited characters; a reformat such as a phone number's separators gives the same note. The result does not change; check the value with `textIs` / `valueIs`.
+- **On Android, a Flutter field that shows none of the typed characters fails the step.** The tree of a Flutter field keeps reporting the value that was written even when the app's input filter (a digits-only field given letters) took nothing, so after the text is typed the field's area is read by OCR (macOS 27+, `ocrTextVisibilityCheck` on). If none of the typed characters is drawn, the step fails with "the field did not take the typed text". If only some are drawn, or OCR reads no line at all in the area (including an empty field with nothing drawn), it does not fail. Only text of two or more letters or digits (spaces allowed) is checked; if OCR is off or unsupported the step gets the note `typed-text-drawn-not-checked`. Appending to a field whose existing text or placeholder shares characters with the typed text cannot be told apart (it stays green).
 - **If the value does not move at all, the screen is checked first**, because some fields do
   not reflect the input in their value (a Material3 SearchBar on iOS reports a description).
   If the typed text is drawn in the field (OCR, macOS 27+ only; on macOS 26 the screen cannot be read, so the input is not re-sent and the step fails with "the field's value did not change, and whether the text reached the field could not be checked … — not re-sent"; the same happens when OCR is unavailable), it is accepted without retyping (note

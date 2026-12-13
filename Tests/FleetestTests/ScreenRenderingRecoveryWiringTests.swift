@@ -30,7 +30,7 @@ final class ScreenRenderingRecoveryWiringTests: XCTestCase {
     func testTheOrchestratorRecoversOnlyAfterTheLaneLeftAndBeforeRevive() throws {
         let text = try Self.code("Sources/FTCore/RunOrchestrator.swift")
         XCTAssertEqual(text.components(separatedBy: "await recoverRendering(").count - 1, 1)
-        let cleanup = text.range(of: "await cleanupRetiredWorker?(retired)")!
+        let cleanup = text.range(of: "await cleanupRetiredWorker?(retired, entryProbes")!
         let recover = text.range(of: "await recoverRendering(")!
         let revive = text.range(of: "guard let newWorker = await revive(retired)")!
         XCTAssertLessThan(cleanup.lowerBound, recover.lowerBound)

@@ -31,8 +31,14 @@ enum LiveOperationLogSource {
         let modified: Date
         /// `ios-<id>` / `android-<id>`(拡張子なし)
         var stem: String { url.deletingPathExtension().lastPathComponent }
-        /// 表示用の鍵(`ios:<id>`)。id は置換後の綴り
+        /// 表示用の鍵。**行の device の綴り**(`android:<serial>@<機械>` = ヘッダ・案内文と同じ。`device:` に渡せる)。
+        /// ファイル名の stem は置換後の綴り(`_<機械>`)なので、読めない・空のときだけ stem から組む(`ios:<id>`)
         var displayKey: String {
+            if let text = try? String(contentsOf: url, encoding: .utf8),
+               let device = LiveOperationLogSource.parse(text).records.last?.device { return device }
+            return stemKey
+        }
+        private var stemKey: String {
             guard let dash = stem.firstIndex(of: "-") else { return stem }
             return String(stem[..<dash]) + ":" + String(stem[stem.index(after: dash)...])
         }
@@ -137,6 +143,7 @@ enum LiveOperationLogSource {
     static func log(from records: [Record]) -> InteractionLog {
         var log = InteractionLog()
         log.targetFromLastAppWithoutLaunch = true
+        log.failureOrigin = "the live operation"
         for entry in entries(from: records) { log.record(entry) }
         return log
     }

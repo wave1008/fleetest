@@ -154,7 +154,7 @@ final class DriverErrorMessageTests: XCTestCase {
 
     /// DR-283: アプリの運命の文は1行目が事実だけ・対処は次の行(起動し直せ・ブリッジを上げ直しても効かない 等)
     func testAppFateMessagesPutTheRemedyOnTheNextLine() throws {
-        for fate in [AppFate.crashed, .stoppedBySession, .inBackground] {
+        for fate in [AppFate.crashed, .stoppedBySession, .inBackground, .processGone] {
             let text = try XCTUnwrap(DriverErrorMessage.appFateMessage(fate, detail: "detail-fact"))
             let split = FailureTextLayout.splitRemedy(text)
             XCTAssertFalse(split.remedyLines.isEmpty, "\(fate): \(text)")
@@ -163,5 +163,19 @@ final class DriverErrorMessageTests: XCTestCase {
         }
         let crashed = try XCTUnwrap(DriverErrorMessage.appFateMessage(.crashed, detail: "detail-fact"))
         XCTAssertTrue(FailureTextLayout.splitRemedy(crashed).fact.contains("detail-fact"), "detail は事実の側: \(crashed)")
+    }
+
+    /// プロセスが居ない(記録なし)の1行目は「ブリッジの不達」でなくアプリが居ないこと。bridge up を勧めず、入力の途中の可能性を言う
+    func testProcessGoneFateLeadsWithTheAppNotTheBridge() {
+        let context = DriverErrorContext(bridge: .iosInApp, physicalDevice: false, appFate: .processGone)
+        for text in [DriverErrorMessage.unreachable(context: context, detail: "The network connection was lost."),
+                     DriverErrorMessage.connectionRefused(context: context, detail: "refused")] {
+            let split = FailureTextLayout.splitRemedy(text)
+            XCTAssertTrue(split.fact.hasPrefix("The app under test is not running"), text)
+            XCTAssertFalse(text.contains("bridge up"), text)
+            XCTAssertTrue(split.remedyLines.contains("part of it may already have reached the app"), text)
+        }
+        let error = DriverError.bridgeUnreachable(context: context, detail: "x")
+        XCTAssertEqual(error.stepFailureKind, .driverUnreachable, "run の振り直しの扱いは変えない")
     }
 }

@@ -56,6 +56,17 @@ final class ScrollActionsSkipsEdgeSwipeTests: XCTestCase {
         XCTAssertFalse((outcome.driverFallback ?? "").contains("no swipe was sent"), outcome.driverFallback ?? "nil")
     }
 
+    /// **DR-321**: 猶予の起点はステップの開始なので、申告で既に端に居る容器でも1回は猶予を待つ。待って払わずに読み直した周は
+    /// `maxSwipes:` に数えない(数えると `maxSwipes: 1` が待った周で上限を使い切り「stopped at the limit」と言った)
+    func testDeclaredEdgeWithMaxSwipesOneIsReachedWithoutTheLimitNote() async throws {
+        let driver = ScrollActionsDriver(scrollActions: ["forward", "down"])
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "scrollToEdge", direction: "down", maxSwipes: 1))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.swipes, 0)
+        XCTAssertFalse((outcome.driverFallback ?? "").contains("stopped at the limit"), outcome.driverFallback ?? "nil")
+    }
+
     /// iOS 相当(scrollActions を申告しない)は今までどおり: 署名の不変化だけで確定するので撃つ
     func testScrollToTopStillSwipesWhenScrollActionsUnknown() async throws {
         let driver = ScrollActionsDriver(scrollActions: nil)

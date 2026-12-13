@@ -29,6 +29,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         "readyUpdate",   // responseReady の欄(step には載らない)
         "actions",       // 子 → 親の操作数の増分。親が RunProgressRecord.actions に累計し、拡張は monitorRuns だけを読む
         "orientationRestoreFailure",  // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.orientationRestoreFailure へ畳む。step には載らない)
+        "appLossNotices",  // scenarioFinished の欄(ScenarioRunRecord.appLossNotices へ畳む。step には載らない)
         "lockWaitMs",    // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.lockWaitMs へ畳む。step には載らない)
         "variant",       // 実行の単位の欄。並列の経路(プロファイル)だけが単位から付ける。順の経路(--port 直指定)はプロファイルを持たない = バリアントが無い
         "group", "ownComment",  // group の中のステップ自身のコメント。api steps(dry-run の逐次経路)だけが読み、並列経路では運ばない

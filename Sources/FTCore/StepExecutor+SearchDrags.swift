@@ -4,6 +4,26 @@
 import Foundation
 
 extension StepExecutor {
+    /// 見切れの寄せのドラッグを当てる領域。対象を覆う前面の要素(塗り順の本物の木で手前と分かるものだけ)が属する面(シート。
+    /// `TapTargetGeometry.coverFootprint`)の枠は外す: 枠の中から撃つとシートを伸ばす。外すと撃てる帯が無いときは nil =
+    /// 撃たない(探索は見つかったのまま、撃つ前の段が覆いを名指して断る)
+    func nudgeDragArea(for element: ElementInfo, in snapshot: SnapshotResponse, viewport: FTRect) async -> FTRect? {
+        // 塗り順の無い Android の木(Flutter・Compose)は、アプリの塗り順の答えで手前と言えた覆いだけ(`semanticsConfirmedCover` = DR-262)
+        let paintKnown = paintOrderIsReal(snapshot.elements)
+        let over: ElementInfo?
+        if paintKnown {
+            over = TapTargetGeometry.overlayCoveringForUncover(element, in: snapshot.elements, screen: snapshot.screen, paintOrderIsReal: true)
+        } else {
+            over = await semanticsConfirmedCover(element, in: snapshot)
+        }
+        guard let over else { return viewport }
+        let footprint = TapTargetGeometry.coverFootprint(of: over, in: snapshot.elements, excluding: viewport,
+                                                         screen: snapshot.screen, paintOrderIsReal: paintKnown)
+        let area = TapTargetGeometry.uncoverDragArea(container: viewport, cover: footprint)
+        if area == nil { noteSearchTrace(" leading-edge nudge not sent (the drag would start inside \(TapTargetGeometry.describe(over))'s sheet or panel)") }
+        return area
+    }
+
     /// 撃つドラッグの距離の下限(pt/px)。これ以下はタッチの遊びに吸われて動かない(`TapTargetGeometry.uncoverScrollJump` の
     /// `minimumJump` 60 はこの値と 0.9 掛けから逆算)
     static let minimumDragDistance = 50.0

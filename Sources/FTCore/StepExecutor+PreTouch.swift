@@ -176,6 +176,28 @@ extension StepExecutor {
             + " (nothing was touched)." + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep)
     }
 
+    /// 当たり判定の断りに足す、対象の枠が画面の端を越えている事実(越えていなければ空)。判定は変えない(覆いの有無は言い切らない)。
+    /// **向き(`scroll:`)を勧めるのは、`scroll:` を書いていない手で、対象が画面より低いときだけ**: 探索は見切れた対象を画面の中へ寄せてから
+    /// 見つかったとする(`clipRecoveryJump`)ので従える。書いた手は探索の後も越えたまま(寄せても動かない・最後の周・画面より高い対象)なので
+    /// 事実だけ言う(勧めると続く `uncoverRemedy` の「scroll: で出なかった」と食い違う)。寄せは覆いから出ることまでは約束しない。
+    /// 単位は木のまま(iOS = pt / Android = px)
+    static func screenEdgeOverrunSentence(_ element: ElementInfo, screen: FTRect, step: FlowStep) -> String {
+        func n(_ v: Double) -> String { StepTraceFormat.number(v) }
+        let advises = step.direction == nil && element.frame.height <= screen.height
+        switch TapTargetGeometry.screenEdgeOverrun(of: element.frame, screen: screen) {
+        case .below(let edge, let limit)?:
+            let fact = " The target's frame extends past the bottom edge of the screen (its bottom \(n(edge)) > \(n(limit)))"
+            return advises ? fact + "; scroll: .down brings it onto the screen (it may still be under what covers it)."
+                : fact + (step.direction != nil ? " even after the search." : ".")
+        case .above(let edge, let limit)?:
+            let fact = " The target's frame extends past the top edge of the screen (its top \(n(edge)) < \(n(limit)))"
+            return advises ? fact + "; scroll: .up brings it onto the screen (it may still be under what covers it)."
+                : fact + (step.direction != nil ? " even after the search." : ".")
+        case nil:
+            return ""
+        }
+    }
+
     /// 当たり判定の断りに渡すステップ: `scroll:` を書いた手だけ渡す(書いた向きの案内)。書いていない手は nil =
     /// `scroll:` を勧めない(塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる)
     static func hitTestRemedyStep(_ step: FlowStep) -> FlowStep? { step.direction != nil ? step : nil }
@@ -211,7 +233,7 @@ extension StepExecutor {
             case .sameDirection:
                 return layout("The target is still under \(cover).",
                               close + "; otherwise scroll further in the step's scroll: direction, which moves it out past"
-                              + " the edge of \(cover) (more maxSwipes, or one more scroll before this step)")
+                              + " the edge of \(cover) (one more scroll before this step)")
             case .oppositeDirection:
                 return layout("Scrolling in the step's scroll: direction did not bring the target out.",
                               close + "; otherwise scroll the other way")
@@ -475,7 +497,9 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(cover)
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position —"
                             + " \(name) is drawn over it, so a touch would land there (nothing was touched)."
+                            + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)
                             // scroll: は勧めない: 塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる
+                            // (例外は画面の端を越えた対象 = 探索の見切れの寄せで画面へ出る。`screenEdgeOverrunSentence`)
                             + Self.uncoverRemedy(cover: name, step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
@@ -493,6 +517,7 @@ extension StepExecutor {
                     guard TapTargetGeometry.touchClearsCovers(lands, target: element.ref, covers: [outside.ref]) else {
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position"
                             + " (something else is drawn over it) — nothing was touched."
+                            + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)
                             + Self.uncoverRemedy(cover: "what is drawn over it", step: Self.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)

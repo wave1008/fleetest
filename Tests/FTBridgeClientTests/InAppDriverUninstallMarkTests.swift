@@ -43,6 +43,6 @@ final class InAppDriverUninstallMarkTests: XCTestCase {
         let d = driver()
         d.noteUninstalled(bundleID: "com.example.other")
         let f = await fate(of: d)
-        XCTAssertNil(f)
+        XCTAssertNotEqual(f, .stoppedBySession, "別のアプリの削除で止めた扱いにしない(プロセスが居ない運命は別)")
     }
 }

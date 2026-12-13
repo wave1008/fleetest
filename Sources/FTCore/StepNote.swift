@@ -626,6 +626,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// Flutter の置き換え入力の後、OCR で画面の欄を読んだが打った文字列が描かれていなかった(木の value は打った文字列のまま = 欄が捨てた入力の疑い)。
     /// OCR の段がオンのときだけ・数字系の名前の欄だけ。**判定は変えない(警告)**。原因は推測しない
     case typedTextNotDrawn = "typed-text-not-drawn"
+    /// Android の Flutter の欄へ打ったが、描画の確かめ(OCR)が使えない(OCR の段がオフ・非対応の macOS)ので、
+    /// 欄に文字が描かれたかを判定しなかった(木の value は打った文字列のままでも欄が捨てている形がある)。事実だけ
+    case typedTextDrawnNotChecked = "typed-text-drawn-not-checked"
 
     /// 文字の子を持たない行(iOS のセル)のラベルの文字が、枠の中に読めなかった(テキストの可視性検証が見えていないと判定した)。
     /// **判定は変えない(警告。赤にしない)**。ボタンは対象外
@@ -1010,6 +1013,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .typedTextNotDrawn:
             return "OCR did not find the typed text drawn in the field although the tree reports it as the value"
                 + " (the field may have discarded the input)"
+        case .typedTextDrawnNotChecked:
+            return "the screen was not read to check that the typed text is drawn in the field (OCR is off or unsupported);"
+                + " this Flutter field may report the typed text in the tree even when it discarded the input"
         case .scrollRedirectedToContainer:
             return "the default swipe moved nothing, so the search swiped inside the only scroll area on screen that moves along the search's axis instead"
         case .actedOutsideContainer:

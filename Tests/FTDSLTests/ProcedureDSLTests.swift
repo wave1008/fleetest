@@ -98,6 +98,30 @@ final class ProcedureDSLTests: XCTestCase {
         XCTAssertTrue(md.contains("tap \"#counter\""), "procedure の外のステップは畳まない:\n\(md)")
     }
 
+    /// **procedure の中で自分の理由で飛んだステップ(注記の無い skipped の select)があっても、procedure の名前の行は1回だけ**:
+    /// 名前を付けて先に出すと、1行目が「(skipped: …) ⚠️」= procedure 自体が飛ばされたと読める(xcuitest モードの空要素は注記が付かない)
+    func testAnUnnotedSkipInsideDoesNotPrintTheProcedureNameTwice() throws {
+        let core = makeCore(driver: CountingDriver())
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+
+        scenario {
+            scene(1, "s") {
+                action {
+                    procedure("開いて読んで閉じる") {
+                        select("#missing", waitSeconds: 0)
+                        tap("#counter", settle: false)
+                    }
+                }
+            }
+        }
+
+        let md = try report(core)
+        // 中のステップは `[名前] select …` のコマンドの形・名前の行は締めの1回だけ
+        let nameLines = md.components(separatedBy: "\n").filter { $0.hasPrefix("- 開いて読んで閉じる") }
+        XCTAssertEqual(nameLines, ["- 開いて読んで閉じる"], "procedure の名前の行は締めの1回だけ:\n\(md)")
+    }
+
     func testAFailedStepInsideStaysVisibleAndIsNotRecordedTwice() throws {
         let core = makeCore(driver: CountingDriver())
         FTRuntime.bootstrap(core: core, dslThread: Thread.current)

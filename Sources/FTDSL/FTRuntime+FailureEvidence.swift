@@ -102,7 +102,10 @@ extension FTDriveCore {
         let stoppedByScenario = appStoppedByScenario
         if stoppedByScenario {
             // 「止まっている」事実は失敗文の1行目(`appFateMessage`)が言う = ここは止めたコマンドの名指しだけ(言い直さない)
-            emit(.log("The app was stopped by this scenario's \(appStoppedCommand ?? "terminateApp")() and no later step started it again"))
+            let stopper = appStoppedCommand ?? "terminateApp"
+            emit(.log(launchFailedAfterStop
+                ? "The app was stopped by this scenario's \(stopper)(), and a later launch attempt failed"
+                : "The app was stopped by this scenario's \(stopper)() and no later step started it again"))
         }
         // 直前の back() がキーボードを閉じただけなら、「戻る操作の結果」を待つ検証の赤の原因はそこにある(back() の行の注記は
         // 失敗文だけを読む人に届かない。`precedingStepWasBackLeftApp` と同じ形)

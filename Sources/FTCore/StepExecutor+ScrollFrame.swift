@@ -526,8 +526,12 @@ extension StepExecutor {
         }
         // 作り直した理由がバーだけ(軌跡はキーボードに入らない)なら、帯に収まらなくてもキーボードを閉じない(閉じても始点はバーの上のまま)
         if let path, !keyboard.containsClosed(x: path.fromX, y: path.fromY), !keyboard.containsClosed(x: path.toX, y: path.toY) { return path }
-        if case .closed = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
+        if case .closed(let closedNote, _, _) = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
             scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: closed it before swiping")
+            // trace は失敗文にしか出ない = 緑で閉じたことが読み手に届かない。救済の経路(`ScrollSearch` のキーボード再探索)と同じく注記で言う
+            if pendingScrollFrameNote == nil {
+                pendingScrollFrameNote = "no swipe path fit above the soft keyboard, so the search \(closedNote) before swiping"
+            }
         } else {
             scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: could not close it, swiped anyway")
         }

@@ -388,9 +388,9 @@ extension FTDriveCore {
             // 失敗は中のステップの行に出る = 外の範囲はその場で出したことにする(後の表示の行のスキップで「走らなかった」と出し直さない)
             if aborts { failRangesAtGroupCall(redact: redact) }
             // 周回の中の自分の理由のスキップは、周の名前に畳まずコマンドの形で出す(周全体が飛んだように読める)
-            // procedure の中の注記つきの不成立の ifCanSelect(`unmetBranchInGroup` に入らない = 自分の理由のスキップ)も同じ: 名前を付けて
-            // 先に出すと、締めの名前の行と2回出る
-            if skippedOnItsOwn, _stepDisplay.groupIsProcedure.contains(true) == false || (unmetBranchStatus && note != nil) { comment = nil }
+            // procedure の中の自分の理由のスキップ(不成立の ifCanSelect・ダイアログの裏の select の空要素。注記の有無を問わない = xcuitest
+            // モードの空要素は注記が付かない)も同じ: 名前を付けて先に出すと、締めの名前の行と2回出て、1行目が「procedure が飛ばされた」と読める
+            if skippedOnItsOwn { comment = nil }
         } else {
             continuesLine = _lineContinuation.next(
                 lineKey: dynamicKey ?? (comment == nil ? nil : "\(stepFile):\(line)"), command: command,

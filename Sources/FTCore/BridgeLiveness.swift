@@ -93,3 +93,30 @@ public enum BridgeLiveness {
             : nil)
     }
 }
+
+/// ワーカー離脱の後始末で止めるブリッジの範囲と、入口の生存確認が通らなかったときの離脱理由の文言。
+/// 判定(範囲)は FTCore の1箇所・文言は呼び手が持つ
+public enum RetiredBridgeCleanup {
+    public enum Scope: Sendable, Equatable { case both, inAppOnly }
+
+    /// `entryProbe` = 入口の status が通らなかったときの XCUITest ブリッジの照会結果(inapp-boost のみ。nil = 照会していない)。
+    /// **`.ok` のときだけ in-app の台帳に絞る** —— 応答しない・拒否・別デバイスの応答・照会なしは従来どおり両方止める
+    /// (ウェッジした XCUITest ブリッジを残さないため)
+    public static func scope(entryProbe: BridgeProbeOutcome?) -> Scope {
+        if case .ok = entryProbe { return .inAppOnly }
+        return .both
+    }
+
+    /// 理由には確かめた事実だけを書く(アプリが居ないとは断言しない)
+    public static func entryFailureMessage(xcuiProbe: BridgeProbeOutcome?) -> String {
+        guard let xcuiProbe else { return "dropped out — cannot connect (no response to status)" }
+        let fact: String
+        switch xcuiProbe {
+        case .ok: fact = "answered"
+        case .refused: fact = "refused the connection"
+        case .silent: fact = "did not answer"
+        case .hijacked: fact = "was answered by another device's bridge"
+        }
+        return "dropped out — cannot connect (no response to status from the in-app bridge; the XCUITest bridge \(fact))"
+    }
+}

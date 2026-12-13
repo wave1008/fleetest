@@ -246,11 +246,16 @@ extension StepExecutor {
         let limit = max(0, step.maxSwipes ?? FlowStep.defaultMaxEdgeSwipes)
         var hintJumps = 0
         var sentSwipes = 0
-        // 見えている中身が最後に変わった時刻(端を確定してよいかの起点)。nil = 一度も変わっていない
-        // = 送る前から端だった → 猶予を待たない
+        // 見えている中身が最後に変わった時刻(端を確定してよいかの起点)。**変わっていないときはステップの開始が起点**:
+        // 開いた直後の骨組み・再試行直後の「読み込み中」の末尾は、払っても動かないまま端と確定して ✅ になり、本物の行が足されても
+        // 末尾へ行かなかった(DR-321)。本当に端に居る送りは最大 `edgeClaimGraceAfterMove` ぶん余計に待つ(その間に木が変われば続けて払う)
         let clock = ContinuousClock()
-        var lastChangeAt: ContinuousClock.Instant?
+        var lastChangeAt: ContinuousClock.Instant? = clock.now
         var retryAfterGrace = false
+        // 申告の近道で猶予を待ち、払わずに読み直した周の数。**周回の上限(`maxSwipes:`)に数えない**: 起点がステップの開始なので、
+        // 申告で既に端に居る `scrollToTop(maxSwipes: 1)` は待った周で上限を使い切り「stopped at the limit」と言った。
+        // 待った直後の周に1本払う経路(不変・ドライバの端申告)では足さない = 足すと払いが `maxSwipes:` を超える。足せるのは上限と同じ周まで
+        var graceRounds = 0
         // 端を確定する前に、最後の変化から `edgeClaimGraceAfterMove` 経っているかを見る。
         // 経っていなければ残りを待って true(= もう1本送ってから判断し直す)
         func waitedForGrace() async throws -> Bool {
@@ -301,7 +306,9 @@ extension StepExecutor {
                 return StepOutcome(status: .failed("swipe not sent: " + refusal))  // 経路の分類が無い = failureKind は省く(DR-1)
             }
         }
-        for _ in 0..<limit {
+        var rounds = 0
+        while rounds < limit + graceRounds {
+            rounds += 1
             let settled: (signature: String, snapshot: SnapshotResponse, settled: Bool, changed: Bool)
             if let carried {
                 settled = carried
@@ -386,7 +393,7 @@ extension StepExecutor {
             if DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
                 // 申告で確定する近道も、最後に動いてから `edgeClaimGraceAfterMove` 経つまでは端と言わない(末尾で足す無限スクロールは
                 // 足す前の「余地が無い」を申告する = 束の切れ目で止まって ✅ にした)。待ったら読み直す
-                if try await waitedForGrace() { retryAfterGrace = true; continue }
+                if try await waitedForGrace() { graceRounds = min(graceRounds + 1, limit); retryAfterGrace = true; continue }
                 reachedEdge = true
                 // 払った後の周で申告が端になったのは「申告だけで決めた」ではない(注記の「no swipe was sent」が事実に反する)
                 edgeFromDeclarationOnly = sentSwipes == 0

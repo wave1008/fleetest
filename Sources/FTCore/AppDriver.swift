@@ -455,7 +455,7 @@ extension DriverError: StepFailureKindProviding {
             switch context.appFate {
             case .stoppedBySession?: return .appStoppedBySession
             case .inBackground?: return .appInBackground
-            case .crashed?, .aliveButNotAnswering?, nil: return .driverUnreachable
+            case .crashed?, .aliveButNotAnswering?, .processGone?, nil: return .driverUnreachable
             }
         case .bridgeIdentityMismatch, .notDelivered: return .driverUnreachable
         // realTouchElsewhere は StepExecutor が XCUITest の本物のタッチへ回すので通常は失敗に出ない。出たときは badResponse(501) と同じ扱い
@@ -510,6 +510,9 @@ public enum AppFate: Sendable, Equatable {
     /// 約 2 秒で一時停止するので、アプリの中の in-app ブリッジは答えなくなる = ブリッジの故障ではない)。
     /// 付けるのは `StepExecutor.attributingBackgroundedApp` の1箇所
     case inBackground
+    /// **アプリのプロセスが居ない(確かめた)が、クラッシュ報告(.ips)は無い**(外からの停止・OS による終了。このセッションが止めたのではない)。
+    /// `AppCrashEvidence.processGone` と同じ事実を1行目で言う(ブリッジの不達として語らない)
+    case processGone
 }
 
 /// `DriverError.errorDescription` の文言組み立て(純粋関数。`DriverErrorMessageTests` が
@@ -568,6 +571,12 @@ public enum DriverErrorMessage {
                     + " if it was uninstalled (removeApp), install it first (installApp).")
         case .aliveButNotAnswering:
             return nil
+        case .processGone:
+            // 入力・ドラッグ等の途中で消えた回は届いた分が分からない(撃ち直さない = DR-136)ので、その可能性も言う
+            return "The app under test is not running (no crash report was found, and this scenario did not stop it),"
+                + " so the in-app bridge inside it is gone — the bridge itself is fine" + (detail.isEmpty ? "" : " — \(detail)")
+                + FailureTextLayout.remedyLine("Launch the app again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)."
+                    + " If this step was an input, part of it may already have reached the app before it went away.")
         case .inBackground:
             return "The app under test is in the background, so iOS suspended it and the in-app bridge inside it"
                 + " does not answer — the bridge itself is fine. A person could not do this step either" + (detail.isEmpty ? "" : " — \(detail)")

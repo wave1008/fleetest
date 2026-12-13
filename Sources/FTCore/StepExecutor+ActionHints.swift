@@ -29,14 +29,27 @@ extension StepExecutor {
     /// 既定の短い待ち(`waitSeconds:` 省略)のまま見つからなかったときだけ、延ばし方を添える。指定した待ちで見つからなかったなら待ちの長さが原因とは言えないので何も足さない
     /// 木にスクロール容器(`scrollable`)があるときは「画面に無ければ待っても送っても無駄」と言い切らない(横向き・狭い画面では対象が
     /// 容器の中の画面の外に居ることがあり、`scroll:` を足すと届く)。末尾の「the element list below shows what is on the screen」は MCP が切り取る目印(MCPServer+Batch の droppingDefaultWaitHint と片方だけ変えない)
-    static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool) -> String {
+    /// `suggestScroll` = 送る案内(`scrollOffHint`)が他に出ていない。木に送れる容器があり `scroll:` を書けるのに書いていない手では、
+    /// 木の外(一覧の先)に居る対象は待っても出ない = `scroll:` の案内を待ちの案内より先に置く(横向きの入力欄)。
+    /// 向きは木から決められないので両方を名指す。待ちの行の頭(「Without waitSeconds:」)は MCP の切り取りの目印なので動かさない
+    static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool, suggestScroll: Bool) -> String {
         guard step.timeout == nil else { return "" }
+        let scrollAdvice = hasScrollContainer && suggestScroll && step.direction == nil && acceptsScrollArgument(step.action)
+            ? FailureTextLayout.remedyLine("If it is in the list but outside the part shown on screen (for example below the visible part"
+                + " in landscape), waiting will not bring it: add scroll: to this step (for example scroll: .down, or .up if it is above)"
+                + " so the list is scrolled until it appears")
+            : ""
         let seconds = String(format: "%.1f", defaultLocatorRetrySeconds)
         let notOnScreen = hasScrollContainer ? "" : "; if it is not on this screen at all, neither waiting nor scrolling helps"
-        return FailureTextLayout.remedyLine("Without waitSeconds: this command looks for the element for only about \(seconds) s;"
+        return scrollAdvice + FailureTextLayout.remedyLine("Without waitSeconds: this command looks for the element for only about \(seconds) s;"
             + " if it appears later (for example right after a screen transition), add waitSeconds: to this step"
             + " (for example waitSeconds: 5)" + notOnScreen + " —"
             + " the element list below shows what is on the screen")
+    }
+
+    /// DSL で `scroll:` を書ける操作(tap・hold・type)
+    static func acceptsScrollArgument(_ action: String?) -> Bool {
+        coveredTouchAcceptsScroll(action) || action == "type"
     }
 
     /// 最後の木まで要素が0個だったときの失敗文の節(事実だけ。待ちの案内は添えない = 既に上限まで読み直している。

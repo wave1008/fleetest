@@ -926,6 +926,22 @@ public struct BridgeLauncher: Sendable {
         return stopped.sorted()
     }
 
+    /// `stopMatching` のうち **in-app ブリッジ(台帳 `.inapp`)だけ**(XCUITest ランナーには触らない = 生きているランナーを
+    /// 作り直さない)。戻り値=停止ポート一覧
+    public static func stopInAppMatching(udid: String, repoRoot: URL) -> [String] {
+        let stateDir = repoRoot.appendingPathComponent(".fleetest")
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: stateDir, includingPropertiesForKeys: nil) else { return [] }
+        var stopped: [String] = []
+        for entry in entries where entry.lastPathComponent.hasPrefix("bridge-") && entry.pathExtension == "inapp" {
+            guard let state = InAppBridgeState.read(at: entry), state.udid == udid else { continue }
+            InAppBridgeState.terminateAndRemove(at: entry)
+            stopped.append(entry.deletingPathExtension().lastPathComponent
+                .replacingOccurrences(of: "bridge-", with: ""))
+        }
+        return stopped.sorted()
+    }
+
     /// `stopMatching` のうち **XCUITest ランナーだけ**(in-app ブリッジには触らない = 注入した
     /// アプリを起こし直さない)。結果の束(xcresult)を書くのはランナーだけなので、束を孤児にする
     /// 起動し直し(`api restart-bridge`)はこちらを使う。戻り値=停止ポート一覧

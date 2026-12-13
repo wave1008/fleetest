@@ -435,7 +435,7 @@ public final class StepExecutor {
 
     /// 起こしたアプリのプロセスが居ないのに、いま読んだ木が別のアプリのものなら、断り文を返す(`AppProcessGone`)。
     /// `launchedBundleID` が nil(起こしていない・home / アプリ切替 / 終了の後)・照会が注入されていない・iOS では何も言わない
-    func appGoneFailure(owner: String?) async -> String? {
+    public func appGoneFailure(owner: String?) async -> String? {
         guard let launched = launchedBundleID, let probe = appProcessRunning, let owner else { return nil }
         guard await AppProcessGone.isGone(launched: launched, owner: owner, processRunning: { await probe(launched) })
         else { return nil }
@@ -1044,8 +1044,8 @@ public final class StepExecutor {
                 // 見つからない・到達できないは内側で先に立っているので上書きされない
                 if case .failed = status { markFailure(.assertion) }
                 // 時間切れの原因が前面のシステムアラートなら題名を添える(登録が無いときだけ・1往復)
-                // 通った検証は、読んだ木が別アプリのものでアプリのプロセスが居ないなら通さない(別アプリの画面で緑になる)
-                if Self.isSuccess(status), let gone = await appGoneFailure(owner: lastTreeOwnerThisStep) {
+                // 読んだ木が別アプリのものでアプリのプロセスが居ないなら、通した検証も落ちた検証もその事実にする(DR-317)
+                if Self.isSuccess(status) || Self.isFailed(status), let gone = await appGoneFailure(owner: lastTreeOwnerThisStep) {
                     status = failedWithoutKind(gone)
                 }
                 if Self.isSuccess(status),

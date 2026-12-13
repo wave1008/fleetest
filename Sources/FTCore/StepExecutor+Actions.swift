@@ -239,7 +239,7 @@ extension StepExecutor {
             snapshot = try await freshSnapshot(freshness)
         } catch where action == "select" && Self.failureKind(thrown: error) == .appStoppedBySession {
             // 止めたアプリの select は空要素(Android と同じ)。次の検証が app-stopped-by-session で赤になる
-            return StepOutcome(status: .skipped(Self.selectNotFoundReason), selectNotFound: true)
+            return StepOutcome(status: .skipped(selectEmptyReason), selectNotFound: true)
         }
         phase.snapshotMs += Self.ms(clock.now - start)
         // アプリのプロセスが居ないのに別アプリの木で解決しようとしているなら、撃たずに断る(AppProcessGone)
@@ -730,7 +730,7 @@ extension StepExecutor {
             // **select だけは掴めなくても失敗させない**(空要素を返して呼び出し側に .isEmpty で
             // 分岐させる契約)。自己修復の対象にもしない — 掴めないことが答えになり得るコマンドで
             // 別要素へ誤リダイレクトすると、空のはずが値を持って返る
-            return StepOutcome(status: .skipped(Self.selectNotFoundReason), selectNotFound: true)
+            return StepOutcome(status: .skipped(selectEmptyReason), selectNotFound: true)
         } else if let fingerprint,
                   let found = fingerprint.resolve(in: snapshot.elements.filter {
                       !ContainerGeometry.hasClampedCoordinates($0, in: snapshot.elements,
@@ -855,7 +855,8 @@ extension StepExecutor {
                         unresolvedActionTapHint(hintSnapshot.elements),
                         (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
                             ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
-                                                     hasScrollContainer: Self.hasScrollContainer(hintSnapshot)))
+                                                     hasScrollContainer: Self.hasScrollContainer(hintSnapshot),
+                                                     suggestScroll: Self.scrollOffHint(step, in: hintSnapshot).isEmpty))
                                 + Self.scrollOffHint(step, in: hintSnapshot)))))
             }
         }
@@ -1626,10 +1627,9 @@ extension StepExecutor {
                         return StepOutcome(status: .failed(failure))
                     }
                     // 描かれたかの確認は主経路と同じ条件で(この経路で返すと届かない)
-                    if TypedEchoOCRCheck.shouldCheck(framework: uiFramework, ocrMode: occlusionOCRMode,
-                                                     replace: step.replace == true, text: text,
-                                                     element: TypedEchoOCRCheck.judgedElement(element, in: snapshot.elements), locator: step.locator) {
-                        await noteIfTypedTextNotDrawn(driver: actingDriver, text: text, phase: &phase)
+                    if let failure = await typedTextDrawnFailure(driver: actingDriver, element: element, elements: snapshot.elements,
+                                                                 step: step, text: text, fieldValue: existingValue + text, phase: &phase) {
+                        return StepOutcome(status: .failed(failure))
                     }
                     // ランナーの打ち直しの申告(OKResponse.note)はこの経路でも拾う(下の主経路と同じ)
                     return StepOutcome(status: .passed, healedStep: healedStep,
@@ -1675,10 +1675,9 @@ extension StepExecutor {
                 if let failure = await typedInputFailure(actingDriver, prior: typedPrior, text: text, phase: &phase) {
                     return StepOutcome(status: .failed(failure))
                 }
-                if TypedEchoOCRCheck.shouldCheck(framework: uiFramework, ocrMode: occlusionOCRMode,
-                                                 replace: step.replace == true, text: text,
-                                                     element: TypedEchoOCRCheck.judgedElement(element, in: snapshot.elements), locator: step.locator) {
-                    await noteIfTypedTextNotDrawn(driver: actingDriver, text: text, phase: &phase)
+                if let failure = await typedTextDrawnFailure(driver: actingDriver, element: element, elements: snapshot.elements,
+                                                             step: step, text: text, fieldValue: existingValue + text, phase: &phase) {
+                    return StepOutcome(status: .failed(failure))
                 }
             } catch {
                 // 409 = inapp が非 UIKit 入力欄で first responder を張れない兆候。type は要素個別の

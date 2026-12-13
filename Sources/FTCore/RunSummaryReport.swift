@@ -163,6 +163,12 @@ public enum RunSummaryReport {
             warnings.append(language.pick("Device event ", "デバイスの事象 ")
                 + "\(escapeInline(anomaly.kind)) (\(escapeInline(worker))): \(escapeInline(anomaly.reason))")
         }
+        // 緑でも、途中でアプリが居なくなっていた(見たステップが無い)シナリオ。合否は変えない(結果 JSON の appLossNotices)
+        for record in ordered {
+            for notice in record.appLossNotices ?? [] {
+                warnings.append("\(escapeInline(record.unitKey.description)): \(escapeInline(notice))")
+            }
+        }
         for slow in meta.slowWorkers ?? [] {
             warnings.append(language.pick("Slow device: ", "遅いデバイス: ") + escapeInline(slow))
         }

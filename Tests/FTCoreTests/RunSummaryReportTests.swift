@@ -55,6 +55,20 @@ final class RunSummaryReportTests: XCTestCase {
         XCTAssertTrue(render([], meta: clean).contains("No failures."))
     }
 
+    /// OI-814: 緑でも途中でアプリが居なくなっていた事実は警告に出る。合否・失敗の表は変えない。欄が無い記録は何も足さない
+    func testAppLossNoticesOfAPassedScenarioAreWarnedWithoutChangingTheResult() throws {
+        var lost = record("S1", passed: true)
+        lost.appLossNotices = ["the app crashed while this scenario was running, but no step observed it: /x.ips"]
+        let md = render([lost, record("S3", passed: true)])
+        XCTAssertTrue(md.contains("- ⚠️ S1: the app crashed while this scenario was running, but no step observed it: /x.ips"), md)
+        XCTAssertEqual(md.components(separatedBy: "⚠️").count - 1, 1, md)
+        XCTAssertTrue(md.contains("## Failures (1)") || md.contains("## Failures (0)"), md)
+        let encoded = try JSONEncoder().encode(lost)
+        XCTAssertEqual(try JSONDecoder().decode(ScenarioRunRecord.self, from: encoded).appLossNotices, lost.appLossNotices)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(record("S3", passed: true)), as: UTF8.self).contains("appLossNotices"),
+                       "見つからなかった回はキーごと省略")
+    }
+
     func testMissingFieldsStayEmptyAndFactsOnlyFill() {
         let md = render([record("S2", passed: false, errorLogs: ["boom\nmore"], timedOut: true)])
         XCTAssertTrue(md.contains("| S2 | w1 |  |  | boom / timed out | (no report) |"), md)

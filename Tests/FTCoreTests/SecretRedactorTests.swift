@@ -12,6 +12,23 @@ final class SecretRedactorTests: XCTestCase {
         XCTAssertEqual(redactor.redact("nothing here"), "nothing here")
     }
 
+    /// アプリが整形して読み返した値(区切りの挿入・大文字化)も伏せる。Android の注入器の注記は読み返しの値と書いた値を並べるので、
+    /// 完全一致だけでは整形した側が平文で残った。区切りに引用符・`,`・`:` は含めない(JSON の構造をまたがない)
+    func testReformattedValueIsMasked() {
+        let redactor = SecretRedactor()
+        redactor.register("4111111111111111")
+        XCTAssertEqual(redactor.redact(#"the field read back "4111 1111 1111 1111" after writing "4111111111111111""#),
+                       #"the field read back "***" after writing "***""#)
+        redactor.register("abcd1234")
+        XCTAssertEqual(redactor.redact("read back ABCD-1234"), "read back ***")
+        XCTAssertEqual(redactor.redact(#"{"a":"abcd","b":"1234"}"#), #"{"a":"abcd","b":"1234"}"#)
+        // 前方一致する2つの値: 長いほうの形を先に当てる(短いほうが先だと `***-5678` が残る)
+        redactor.register("abcd12345678")
+        XCTAssertEqual(redactor.redact("read back ABCD-1234-5678"), "read back ***")
+        redactor.removeAll()
+        XCTAssertEqual(redactor.redact("4111 1111 1111 1111"), "4111 1111 1111 1111")
+    }
+
     /// 4 文字未満は登録しない(無関係な文字列を壊す)。境界の 3 / 4 文字で確かめる
     func testShortValuesAreNotRegistered() {
         let redactor = SecretRedactor()

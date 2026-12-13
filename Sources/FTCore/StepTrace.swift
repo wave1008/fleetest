@@ -65,6 +65,15 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 注記 `ax-hit-other-element-at-centre` を立てた回の材料(`action` = 撃つ前の確かめを呼んだ操作(言えないときは欄ごと省く)・`axHit` = AX の当たり判定が答えた要素・
     /// `suspect` = 同じ回に木から立てた覆いの疑い(無ければ `none`))。測る口(OI-170 ①)
     case axHitAtCentre = "ax-hit-at-centre"
+    /// 可視性検証が注記の無いまま `.pass(.keep)` で降りた段(`stage` = `VisibilityStage` の case 名)。段 `entry`(照合が無効)は残さない。
+    /// 緑の回に検証が走ったか・どの段で降りたかを測る口(OI-801。判定には使わない)
+    case visibilityPass = "visibility-pass"
+    /// type の読み返しの打ち直しの消去の前後(`before` = 消す前の値・`afterClear` = 消した後の値・`via` = in-app / xcuitest・`outcome` = cleared / residual。
+    /// 値は先頭だけ)。打ち直しが欄を消し切ったかを測る口(DR-322)
+    case typeRetypeClear = "type-retype-clear"
+    /// 打った後に欄を OCR で読んだ回の材料(`lines` = 読んだ行を ` | ` で繋いだ先頭・`frame` = 読んだ欄の枠・`verdict` = drawn / not-drawn / nothing-drawn)。
+    /// 読めなかった回(行が0)は `lines` が空。打った文字が描かれていないと言った回の原因を測る口(DR-315)
+    case typedEchoOCR = "typed-echo-ocr"
     /// 上限を超えて捨てた足跡の数(`dropped`)。`StepTraceBuffer` だけが置く
     case traceTruncated = "trace-truncated"
 }

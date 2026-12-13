@@ -26,6 +26,21 @@ public enum TapTargetGeometry {
         "clickable", "button", "cell", "link", "switch", "checkBox", "radioButton", "tab",
     ]
 
+    /// 対象の枠が画面の端を越えているか(木の事実だけ。覆いの有無は言わない = 覆われつつ端を越える形と見分けられない)。
+    /// 縁の丸め差(1)は越えたと言わない。両端とも越えるなら大きい方
+    public enum ScreenEdgeOverrun: Equatable {
+        case below(edge: Double, screen: Double)
+        case above(edge: Double, screen: Double)
+    }
+
+    public static func screenEdgeOverrun(of frame: FTRect, screen: FTRect) -> ScreenEdgeOverrun? {
+        let below = (frame.y + frame.height) - (screen.y + screen.height)
+        let above = screen.y - frame.y
+        if below > 1, below >= above { return .below(edge: frame.y + frame.height, screen: screen.y + screen.height) }
+        if above > 1 { return .above(edge: frame.y, screen: screen.y) }
+        return nil
+    }
+
     /// outer が inner を完全に含むか(縁の丸め差 1pt は許容)
     public static func contains(_ outer: FTRect, _ inner: FTRect) -> Bool {
         outer.x <= inner.x + 1 && outer.y <= inner.y + 1
@@ -953,7 +968,9 @@ public enum TapTargetGeometry {
         let containerBottom = container.y + container.height
         let coverBottom = cover.y + cover.height
         let area: FTRect
-        if cover.y > container.y + container.height / 2 {
+        // 覆いが容器の下端まで届くなら上側の帯(覆いの上端が容器の真ん中でも下側へ回らない。半分のシートが容器の下半分を占める形)
+        if cover.y > container.y + container.height / 2
+            || (cover.y > container.y && coverBottom >= containerBottom - 1) {
             area = FTRect(x: container.x, y: container.y,
                           width: container.width, height: cover.y - container.y)
         } else {
@@ -961,6 +978,18 @@ public enum TapTargetGeometry {
                           width: container.width, height: containerBottom - coverBottom)
         }
         return area.height >= minimumHeight ? area : nil
+    }
+
+    /// 覆い(木に居る1要素)が属する面の枠: 覆い自身と祖先のうち、`container`(送る容器)を丸ごと含まず、画面より小さい最大の枠。
+    /// 覆いの行だけを避けて指を当てると、行の外のシートの余白・取っ手・隣の行に落ちてシートを動かす。
+    /// 木の親子(depth)だけで決める = 塗り順は推測しない。祖先が取れなければ覆い自身の枠
+    public static func coverFootprint(of cover: ElementInfo, in elements: [ElementInfo], excluding container: FTRect,
+                                      screen: FTRect, paintOrderIsReal: Bool = false) -> FTRect {
+        let chain = [cover] + ancestors(of: cover, in: elements, paintOrderIsReal: paintOrderIsReal)
+        let candidates = chain.map(\.frame).filter {
+            $0.width > 0 && $0.height > 0 && !contains($0, container) && !contains($0, screen)
+        }
+        return candidates.max { $0.width * $0.height < $1.width * $1.height } ?? cover.frame
     }
 
     /// 縦ドラッグの始点 y が**入力欄の上に乗るなら、入力欄の無い高さへずらす**(距離・向きは保つ)。

@@ -178,6 +178,17 @@ public enum BackEffect {
         return afterObservations.allSatisfy { hadNoEffect(before: before, after: $0) }
     }
 
+    /// 左端のドラッグが押せる要素を横切った回の注記。前後の木が同じ(戻っていない)と言えるなら、仮定形の
+    /// 「押したかもしれない」(`backCrossedTappables`)より事実(`backIneffective` / iOS は `backStayedOnScreen`)を先に言う。
+    /// Android でアプリを抜けた回は木が替わっているので crossed のまま
+    public static func noteWhenCrossed(before: SnapshotResponse, after: SnapshotResponse, isAndroid: Bool,
+                                       expectedOwners: [String]) -> StepNote {
+        if isAndroid, leftTheApp(afterOwner: after.sessionBundleID, expected: expectedOwners) { return .backCrossedTappables }
+        if shouldWarn(before: before, afterObservations: [after]) { return .backIneffective }
+        if !isAndroid, stayedOnSameScreen(before: before, after: after) { return .backStayedOnScreen }
+        return .backCrossedTappables
+    }
+
     /// 注記の中核文。呼び手ごとに末尾(advice)だけ変える —— MCP はツール呼び出しとして
     /// 「send back again」と言えるが、DSL の読者はシナリオを書いている人なので
     /// 「call back() again」と DSL コマンドで言う

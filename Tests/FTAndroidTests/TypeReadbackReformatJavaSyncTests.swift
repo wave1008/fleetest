@@ -70,4 +70,16 @@ final class TypeReadbackReformatJavaSyncTests: XCTestCase {
                            .components(separatedBy: "logReformatted(current, combined, masked);").count - 1, 2,
                        "両 type 経路が通した直後に呼ぶ")
     }
+
+    /// DR-316: 先頭部分でない食い違い(英字を捨てた・整形した)も注記する。両方の type 経路が配線し、先頭部分(truncationNote の領分)・
+    /// マスク欄・空・一致では黙る
+    func testReformatNoteIsWiredInBothPathsAndSilentForPrefixMaskedEmpty() throws {
+        let source = try injectorSource
+        let code = codeLines(source).joined(separator: "\n")
+        XCTAssertEqual(code.components(separatedBy: "reformatNote(current, combined, masked)").count - 1, 2)
+        let note = try body(of: "String reformatNote(String current, String combined, boolean masked)", in: source)
+        XCTAssertTrue(note.contains("if (masked || current.isEmpty() || combined.equals(current) || combined.startsWith(current)) return null;"),
+                      "先頭部分は truncationNote が言う・マスク欄は値を出さない・空と一致は黙る")
+        XCTAssertTrue(note.contains("the field read back"))
+    }
 }

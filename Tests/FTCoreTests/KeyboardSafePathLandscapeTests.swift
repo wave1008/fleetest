@@ -158,4 +158,19 @@ final class KeyboardSafePathLandscapeTests: XCTestCase {
         let android = try XCTUnwrap(androidMade)
         XCTAssertLessThan(min(android.fromY, android.toY), 78)
     }
+
+    /// 払う軌跡がキーボードの上に収まらず閉じたときは、閉じた事実を注記で言う(緑の scrollTo でも読み手に届く)
+    func testClosingTheKeyboardBeforeSwipingLeavesANote() async throws {
+        let tall = FTRect(x: 0, y: 60, width: 2340, height: 1020)
+        let snap = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0,
+                                    keyboardShown: true, keyboardFrame: tall)
+        let driver = FakeAppDriver(name: "p", log: CallLog(), snapshotElements: [[]])
+        driver.keyboardShownFrames = [true, false]
+        driver.keyboardFrames = [tall, nil]
+        let exec = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+        var phase = StepExecutor.PhaseAccumulator()
+        _ = try await exec.keyboardSafePath(nil, direction: .up, in: snap, step: FlowStep(), phase: &phase)
+        let note = try XCTUnwrap(exec.pendingScrollFrameNote)
+        XCTAssertTrue(note.contains("closed the keyboard"), note)
+    }
 }

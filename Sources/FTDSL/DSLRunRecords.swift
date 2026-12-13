@@ -113,8 +113,11 @@ public struct SceneRecordData: Sendable {
             || failureUnderSystemAlert
     }
 
+    /// 入れ子の内の scene が赤だった(外の scene も赤 = 結果 JSON の `scenes[].passed` と md の ❌ を揃える。FTDriveCore.runScene が立てる)
+    public var innerSceneFailed = false
+
     public var passed: Bool {
-        steps.allSatisfy {
+        !innerSceneFailed && steps.allSatisfy {
             if case .failed = $0.status { return false }
             return true
         }

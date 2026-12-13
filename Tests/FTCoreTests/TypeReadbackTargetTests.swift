@@ -128,6 +128,67 @@ final class TypeReadbackTargetTests: XCTestCase {
         XCTAssertFalse(outcome.notes.contains(.typeRetypeAbandoned), "\(outcome.notes)")
     }
 
+    /// **DR-322**: in-app が消さない欄(Flutter)の打ち直しは、消えたと確かめられなければ全文を送り直さない(二重入力)
+    func testRetypeDoesNotTypeWhenTheInAppClearLeftTheValue() async {
+        let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], clearEmptiesField: false)
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
+        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(driver.typedTexts, ["hello123"], "打ち直しの type を撃たない")
+        let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
+        XCTAssertEqual(entry?.facts["outcome"], "residual", "\(outcome.trace)")
+        XCTAssertEqual(entry?.facts["before"], "hllo123", "\(outcome.trace)")
+        XCTAssertEqual(entry?.facts["via"], "in-app", "XCUITest が無い回は XCUITest で消したと書かない \(outcome.trace)")
+    }
+
+    /// 消した後の木で欄を引き直せなければ、前の木の ref へ全文を送らない(組み替わった表の別の要素へ入る)
+    func testRetypeDoesNotTypeWhenTheFieldCannotBeFoundAfterClearing() async {
+        let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], fieldGoneAfterClear: true)
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
+        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(driver.typedTexts, ["hello123"], "打ち直しの type を撃たない")
+        let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
+        XCTAssertEqual(entry?.facts["outcome"], "field-lost", "\(outcome.trace)")
+    }
+
+    /// 同じ形で XCUITest(typeDriver)があれば、そちらで消してから打ち直す(DSL の clearInput と同じ回し)
+    func testRetypeFallsBackToTheTypeDriverToClear() async {
+        let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], clearEmptiesField: false)
+        let xcui = ReadbackSequenceDriver(values: ["hllo123"], clearEmptiesField: true)
+        let outcome = await StepExecutor(driver: driver, typeDriver: xcui, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
+        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(xcui.clears, 1)
+        XCTAssertEqual(driver.typedTexts, ["hello123", "hello123"])
+        let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
+        XCTAssertEqual(entry?.facts["via"], "xcuitest", "\(outcome.trace)")
+        XCTAssertEqual(entry?.facts["outcome"], "cleared", "\(outcome.trace)")
+    }
+
+    /// XCUITest で消しても残るなら打たない
+    func testRetypeDoesNotTypeWhenTheTypeDriverClearAlsoLeftTheValue() async {
+        let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], clearEmptiesField: false)
+        let xcui = ReadbackSequenceDriver(values: ["hllo123"], clearEmptiesField: false)
+        let outcome = await StepExecutor(driver: driver, typeDriver: xcui, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
+        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(driver.typedTexts, ["hello123"])
+    }
+
+    /// XCUITest で消した後の XCUITest の木で欄を引けないときは、in-app の読みで確かめる(確かめずに全文を送らない)
+    func testRetypeChecksTheInAppValueWhenTheTypeDriverTreeLosesTheFieldAfterClearing() async {
+        let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], clearEmptiesField: false)
+        let xcui = ReadbackSequenceDriver(values: ["hllo123"], clearEmptiesField: false, fieldGoneAfterClear: true)
+        let outcome = await StepExecutor(driver: driver, typeDriver: xcui, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
+        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(driver.typedTexts, ["hello123"], "消えたと確かめられないまま打ち直さない")
+        let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
+        XCTAssertEqual(entry?.facts["outcome"], "residual", "\(outcome.trace)")
+        XCTAssertEqual(entry?.facts["via"], "xcuitest", "\(outcome.trace)")
+    }
+
     /// 打ち直しで欄が説明できない値になったら ok にしない(`123` → `1233` = 消し切れなかった)
     func testTypeStepFailsWhenRetypingBrokeTheField() async {
         let driver = ReadbackSequenceDriver(values: ["", "123", "1233", "1233"])
@@ -508,8 +569,15 @@ private final class ReadbackSequenceDriver: AppDriver {
     private(set) var clears = 0
     private(set) var typedTexts: [String] = []
     private let screenReactsToTyping: Bool
-    init(values: [String], shape: Shape = .plain, screenReactsToTyping: Bool = false) {
+    /// 真なら clearInput が欄を空にする(次の type まで空を返す)。偽 = Flutter の in-app のように消さない(DR-322)
+    private let clearEmptiesField: Bool
+    private var cleared = false
+    /// 真なら clearInput の後の木に欄が無い(消去で表が組み替わり引き直せない形)
+    private let fieldGoneAfterClear: Bool
+    init(values: [String], shape: Shape = .plain, screenReactsToTyping: Bool = false, clearEmptiesField: Bool = true,
+         fieldGoneAfterClear: Bool = false) {
         self.values = values; self.shape = shape; self.screenReactsToTyping = screenReactsToTyping
+        self.clearEmptiesField = clearEmptiesField; self.fieldGoneAfterClear = fieldGoneAfterClear
     }
 
     private func node(_ ref: Int, _ type: String, id: String?, value: String?) -> ElementInfo {
@@ -518,9 +586,11 @@ private final class ReadbackSequenceDriver: AppDriver {
     }
 
     private var response: SnapshotResponse {
-        let value = values[min(index, values.count - 1)]
-        let elements: [ElementInfo]
+        let value = cleared ? "" : values[min(index, values.count - 1)]
+        var elements: [ElementInfo]
         switch shape {
+        case _ where fieldGoneAfterClear && clears > 0:
+            elements = [node(7, "button", id: "other", value: nil)]
         case .plain:
             elements = [node(1, "textField", id: "field", value: value)]
         case .flutterOverlap(let secure):
@@ -545,8 +615,8 @@ private final class ReadbackSequenceDriver: AppDriver {
     func snapshot() async throws -> SnapshotResponse { response }
     func tap(ref: Int) async throws {}
     func tap(x: Double, y: Double) async throws {}
-    func type(ref: Int?, text: String) async throws { typedTexts.append(text); index += 1 }
-    func clearInput(ref: Int?) async throws { clears += 1 }
+    func type(ref: Int?, text: String) async throws { typedTexts.append(text); index += 1; cleared = false }
+    func clearInput(ref: Int?) async throws { clears += 1; if clearEmptiesField { cleared = true } }
     func swipe(_ direction: FTSwipeDirection) async throws {}
     func press(ref: Int, duration: Double) async throws {}
     func screenshot() async throws -> Data { Data() }

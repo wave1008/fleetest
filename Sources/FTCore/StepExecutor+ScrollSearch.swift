@@ -538,8 +538,8 @@ extension StepExecutor {
     /// 探索(`scroll:`)を撃った手順の「見つからない」に添える待ちの案内(`cannot resolve the locator` の文。呼び手は StepExecutor+Actions)。
     /// 探索が対象に着いた後に整定の待ちが上限で切れ(`settleCapped`)、撮り直した木で触れなかったなら、`waitSeconds:` を案内せず
     /// その事実を言う —— `waitSeconds:` は対象を探す待ちで、従っても流れ去った対象は戻らない(12周目 iultra F5)。それ以外は従来の `defaultWaitHint`
-    static func waitHintAfterSearch(_ step: FlowStep, settleCutOff: Bool, hasScrollContainer: Bool) -> String {
-        guard step.direction != nil, settleCutOff else { return defaultWaitHint(step, hasScrollContainer: hasScrollContainer) }
+    static func waitHintAfterSearch(_ step: FlowStep, settleCutOff: Bool, hasScrollContainer: Bool, suggestScroll: Bool) -> String {
+        guard step.direction != nil, settleCutOff else { return defaultWaitHint(step, hasScrollContainer: hasScrollContainer, suggestScroll: suggestScroll) }
         return ". The scroll search had reached the element, but the screen was still moving when the settle wait ran out"
             + " and the element was not touchable when the screen was read again; waitSeconds: does not apply"
     }
@@ -665,7 +665,7 @@ extension StepExecutor {
     /// 窓の外に続きを描き足すまで 0.4〜0.7 秒(0.4 秒後の送りは余地が無く、0.7 秒後の送りは先へ進んだ)。
     /// 1.0 = 0.7 + 余裕。費用は速い経路(in-app / CDP)が本当の端に着いたときの最大 1.0 秒で、実スワイプ
     /// (XCUITest / Android)は1本で1秒近くかかるのでふつう払わない。一度も変わっていない(送る前から端)
-    /// ときは待たない。尽きたとき(描き足しが 1.0 秒を超える)は途中で端と確定し、後段の exist が
+    /// ときはステップの開始から数える(一時的な末尾を端と確定しない。DR-321)。尽きたとき(描き足しが 1.0 秒を超える)は途中で端と確定し、後段の exist が
     /// 「送った先に無い」で落ちる
     static let edgeClaimGraceAfterMove: Duration = .milliseconds(1000)
     /// 利用者の `waitSeconds:` の間、何も動かない探索が次の1本を送るまでの間隔(`edgeClaimGraceAfterMove` の半分)。
@@ -1415,12 +1415,14 @@ extension StepExecutor {
                     let liftedPath = liftedModalFramesThisStep != nil ? scrollPath(step: searchStep, intent: .search, in: snapshot).map { Self.shortenedNudge($0, distance: abs(jump)) } : nil
                     if liftedPath == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                     var nudged = false
+                    slowDragRefusedBesidePressables = false  // 寄せの領域が取れず slowDrag を呼ばない回に、前の true を読まない
                     if let liftedPath {
                         let viaX = try await swipeWithFallback(direction, intent: .search, path: liftedPath, guardingKeyboardIn: snapshot, step: searchStep, phase: &phase)
                         if viaX { viaXCUITest = true }
                         if !swipeLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                         nudged = true
-                    } else if await slowDrag(jump: jump, container: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard),
+                    } else if let nudgeArea = await nudgeDragArea(for: element, in: snapshot, viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard)),
+                              await slowDrag(jump: jump, container: nudgeArea,
                                              screen: snapshot.screen, vertical: alongVertical,
                                              avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !contentEverMoved, phase: &phase) {
                         leftInertia = true; nudged = true

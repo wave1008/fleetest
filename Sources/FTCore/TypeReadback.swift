@@ -295,6 +295,16 @@ public enum TypeReadback {
         return value
     }
 
+    /// `element` が打った対象そのものか。id を持つ容器(Flutter の `other id=…`)を狙った type では、同じ枠の id の無い入力欄が
+    /// 対象の実体なので「別の欄」と数えない(同じ枠だけ。容器の中の別の欄は別の欄のまま)
+    static func isTargetField(_ element: ElementInfo, target: ElementInfo) -> Bool {
+        if let identifier = target.identifier, !identifier.isEmpty {
+            if element.identifier == identifier { return true }
+            return (element.identifier ?? "").isEmpty && isTextInput(element) && element.frame == target.frame
+        }
+        return element.frame == target.frame
+    }
+
     /// 打った後の欄が**打つ前の値のまま**(全文が欠けた)とき、**別の入力欄の値が変わったか**(変わった欄を返す)。
     /// 変わっていれば打鍵は別の欄へ入った(打つ前のタップが別の欄に当たった)ので、`screenChangedOutsideField` より先に見る ——
     /// 入力欄の変化を「アプリが消費した」と読むと、別の欄へ入った文字を受理して緑にする(実測 E2E-CMP S0040 の xcuitest:
@@ -302,10 +312,7 @@ public enum TypeReadback {
     /// 打つ前の木に無い欄は比べない(新しく出た欄を「変わった」と言わない)
     public static func otherInputThatChanged(_ field: ElementInfo, before: [ElementInfo],
                                              after: [ElementInfo]) -> ElementInfo? {
-        func isField(_ element: ElementInfo) -> Bool {
-            if let identifier = field.identifier, !identifier.isEmpty { return element.identifier == identifier }
-            return element.frame == field.frame
-        }
+        func isField(_ element: ElementInfo) -> Bool { isTargetField(element, target: field) }
         func same(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
             if let identifier = a.identifier, !identifier.isEmpty { return b.identifier == identifier }
             return (b.identifier ?? "").isEmpty && a.type == b.type && a.frame == b.frame
@@ -326,10 +333,7 @@ public enum TypeReadback {
     /// (枠は見ない = キーボードで押し上げられた配置換えを反応と数えない)。欄は `value(of:in:)` と同じ規則で除く
     public static func screenChangedOutsideField(_ field: ElementInfo, before: [ElementInfo],
                                                  after: [ElementInfo]) -> Bool {
-        func isField(_ element: ElementInfo) -> Bool {
-            if let identifier = field.identifier, !identifier.isEmpty { return element.identifier == identifier }
-            return element.frame == field.frame
-        }
+        func isField(_ element: ElementInfo) -> Bool { isTargetField(element, target: field) }
         func signature(_ elements: [ElementInfo]) -> [String: Int] {
             elements.filter { !isField($0) }.reduce(into: [:]) { counts, element in
                 counts["\(element.type)\u{1F}\(element.label ?? "")\u{1F}\(element.value ?? "")", default: 0] += 1

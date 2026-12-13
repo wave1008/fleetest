@@ -18,6 +18,8 @@ public enum ReportLanguage: Sendable, Equatable {
         let japanese = record.scenes.flatMap(\.steps).contains { step in
             (StepDescription.describe(command: step.description).map { StepDescription.isJapanese($0) } ?? false)
                 || (step.comment.map { StepDescription.isJapanese($0) } ?? false)
+                // verify("…") の説明は describe が文を作らず comment も持たない = 利用者の文はここでしか拾えない
+                || (step.command == "verify" && StepDescription.isJapanese(step.description))
         }
         return japanese || record.scenes.contains(where: \.skippedBodyHasJapanese) ? .japanese : .english
     }

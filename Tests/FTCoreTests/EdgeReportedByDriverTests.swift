@@ -146,8 +146,9 @@ final class EdgeReportedByDriverTests: XCTestCase {
         XCTAssertEqual(StepExecutor.edgeClaimGraceAfterMove, .milliseconds(1000))
     }
 
-    /// **送る前から端だった(一度も動いていない)ときは猶予を待たない**(待つ理由 = 飛んだ直後の描き足しが無い)
-    func testNoGraceWhenAlreadyAtTheEdge() async throws {
+    /// **送る前から端でも、ステップの開始から `edgeClaimGraceAfterMove` は端と確定しない**(DR-321: 一時的な末尾を端と読まない)。
+    /// 費用は本当の端での最大1秒
+    func testGraceCountsFromTheStepStartWhenNothingMovedYet() async throws {
         let driver = ScriptedEdgeDriver(moves: [false, false, false])
         let clock = ContinuousClock()
         let start = clock.now
@@ -155,8 +156,57 @@ final class EdgeReportedByDriverTests: XCTestCase {
         let elapsed = clock.now - start
 
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
-        XCTAssertEqual(driver.swipeCount, 1, "最初の申告で終わるはず(\(driver.swipeCount) 本)")
-        XCTAssertLessThan(elapsed, .milliseconds(900), "動いていないのに猶予を待っている(\(elapsed))")
+        XCTAssertGreaterThanOrEqual(elapsed, .milliseconds(900), "ステップ開始からの猶予を待たずに端と確定している(\(elapsed))")
+    }
+
+    /// **骨組みが本物の行に入れ替わるまで端と確定しない**: 払っても動かないまま、猶予の間に木が変わったら続けて払う
+    func testDoesNotClaimEdgeOnATransientSkeletonThatTurnsIntoRealRows() async throws {
+        let driver = SkeletonDriver(realAfter: .milliseconds(400))
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(edgeStep())
+
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(driver.lastReadWasReal, "骨組みの間に端と確定して終わっている(本物の行を読んでいない)")
+        XCTAssertGreaterThanOrEqual(driver.swipeCount, 2, "本物の行が出た後に払っていない(\(driver.swipeCount) 本)")
+    }
+}
+
+/// 開いた直後は骨組み(1行)、`realAfter` 後に本物の行(別の配置)へ入れ替わる画面。払いは何も動かさない
+private final class SkeletonDriver: AppDriver {
+    private let born = ContinuousClock.now
+    private let realAfter: Duration
+    private(set) var swipeCount = 0
+    private(set) var lastReadWasReal = false
+    var reachedEdgeOnLastSwipe: Bool? { nil }
+
+    init(realAfter: Duration) { self.realAfter = realAfter }
+
+    func status() async throws -> StatusResponse {
+        StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
+    }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func terminate() async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func type(ref: Int?, text: String) async throws {}
+    func tap(ref: Int) async throws {}
+    func tap(x: Double, y: Double) async throws {}
+    func press(ref: Int, duration: Double) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws { swipeCount += 1 }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { swipeCount += 1 }
+    func snapshot() async throws -> SnapshotResponse {
+        let real = ContinuousClock.now - born >= realAfter
+        lastReadWasReal = real
+        let rows = real
+            ? [ElementInfo(ref: 1, type: "text", identifier: "row_a", label: "記事 1", value: nil, placeholder: nil,
+                           enabled: true, frame: FTRect(x: 0, y: 100, width: 300, height: 40), depth: 1),
+               ElementInfo(ref: 2, type: "text", identifier: "row_b", label: "記事 2", value: nil, placeholder: nil,
+                           enabled: true, frame: FTRect(x: 0, y: 200, width: 300, height: 40), depth: 1)]
+            : [ElementInfo(ref: 1, type: "text", identifier: "skeleton", label: nil, value: nil, placeholder: nil,
+                           enabled: true, frame: FTRect(x: 0, y: 100, width: 300, height: 40), depth: 1)]
+        return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                elements: rows, truncatedCount: 0)
     }
 }
 

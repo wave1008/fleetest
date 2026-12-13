@@ -136,6 +136,9 @@ When masking is on:
   (do not put secrets in the memo).
 - A value that happens to match part of other text masks that part too (for example a 4-character password `true`
   would also change the JSON word `true`).
+- A value the app shows reformatted (spaces or `-` inserted into a card number, converted to upper case, and so on) is
+  masked too: when the letters and digits appear in the same order, spaces, `-`, `.`, `/` and parentheses between them
+  and differences in case do not prevent masking.
 
 ### Link
 - [index](../../index.md)

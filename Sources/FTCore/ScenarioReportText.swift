@@ -34,6 +34,11 @@ public enum ScenarioReportText {
         "このシナリオの実行中にアプリがクラッシュしましたが、それを見たステップはありませんでした: \(path)" + (reason.map { "(\($0))" } ?? "")
     }
 
+    /// Android(crash バッファの先頭行)
+    public static func unobservedAppCrash(summary: String) -> String {
+        "このシナリオの実行中にアプリがクラッシュしましたが、それを見たステップはありませんでした: \(summary)"
+    }
+
     /// Simulator のシステムプロセス(SpringBoard 等)の落ち。counts の順と役割は `SimulatorCrashReport.screenSystemProcesses`
     /// last = nil は1回だけ(英語の文と同じ条件 = SimulatorCrashReport.crashSummary)
     public static func systemProcessCrashes(counts: [(file: String, count: Int)], first: String, last: String?,

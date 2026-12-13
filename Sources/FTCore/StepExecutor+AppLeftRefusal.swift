@@ -174,14 +174,42 @@ extension StepExecutor {
         return unanswered ?? .value(false)
     }
 
+    static func isFailed(_ status: StepResult.Status) -> Bool {
+        if case .failed = status { return true }
+        return false
+    }
+
+    /// 空要素を返す skipped の理由。このシナリオが止めたままなら、無い理由は止めた事実(続く検証の失敗文と同じ事実)
+    var selectEmptyReason: String {
+        guard appUnderTestStopped else { return Self.selectNotFoundReason }
+        return "the app under test is not running — this scenario stopped it"
+            + (appUnderTestStoppedCommand.map { " with \($0)()" } ?? "") + "; select returned an empty element"
+    }
+
     /// **アプリが前面を離れた後(スイッチャー・背面)の断りの入口**。ステップ(`execute`)と DSL の条件判定(`ifCanSelect` の
     /// `canSelect`)が共有する = 読みが in-app ブリッジを通る経路はどちらも通す
-    public func appLeftRefusal(step: FlowStep) async -> (message: String, kind: StepFailureKind)? {
+    /// kind nil = 失敗の種別を言わない(`appGoneOperationRefusal` = AppProcessGone は検証・操作の断りと同じく種別なし)
+    public func appLeftRefusal(step: FlowStep) async -> (message: String, kind: StepFailureKind?)? {
         if let message = await appSwitcherRefusal(step: step) { return (message, .systemUICovered) }
         backgroundedRefusalKind = .appInBackground
         if let message = await backgroundedAppRefusal(step: step) { return (message, backgroundedRefusalKind) }
         if let message = await stoppedAppRefusal(step: step) { return (message, .appStoppedBySession) }
+        if let message = await appGoneOperationRefusal(step: step) { return (message, nil) }
         return nil
+    }
+
+    /// **Android で、止めていないのにアプリのプロセスが居ない(クラッシュ・外からの停止)とき、対象を持たない操作を送らずに断る**
+    /// (`back()` / 送り / セレクタ無しの打鍵。DR-317)。送るとランチャー等の前面へ効いて ✅ になる。`stoppedAppRefusal` の
+    /// 「このシナリオが止めた」を持たない版で、文は検証・セレクタ付きの操作と同じ AppProcessGone。
+    /// 対象を持つ操作は解決で読んだ木の持ち主から同じ文で断られるので、ここでは扱わない。木の持ち主を聞く1往復を払うのは対象を持たない操作だけ
+    func appGoneOperationRefusal(step: FlowStep) async -> String? {
+        guard isAndroid, !appUnderTestStopped, step.locator == nil,
+              step.action == "back" || Self.sendsScrolls(step) || Self.typesIntoFocus(step) else { return nil }
+        guard let probe = appProcessRunning, let launched = launchedBundleID,
+              let tree = try? await driver.snapshot(), let owner = tree.sessionBundleID,
+              await AppProcessGone.isGone(launched: launched, owner: owner, processRunning: { await probe(launched) })
+        else { return nil }
+        return AppProcessGone.operationMessage(launched: launched, owner: owner)
     }
 
     /// **Android で、このシナリオが止めたままのアプリの要素を読む・触るステップを、探さずに断る**(OI-181 ④: `terminateApp()` の後の

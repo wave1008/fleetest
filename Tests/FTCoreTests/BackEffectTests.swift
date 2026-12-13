@@ -392,4 +392,44 @@ final class BackEffectTests: XCTestCase {
         XCTAssertEqual(StepNote.backNoGesture.rawValue, "back-no-gesture")
         XCTAssertFalse(StepNote.backNoGesture.text.contains("\n"))
     }
+
+    // MARK: - noteWhenCrossed
+
+    private func idElements(_ ids: [String], extra: String? = nil) -> [ElementInfo] {
+        (ids + (extra.map { [$0] } ?? [])).enumerated().map { i, id in
+            ElementInfo(ref: i + 1, type: "button", identifier: id, label: id, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: 40 * Double(i), width: 100, height: 30), depth: 0)
+        }
+    }
+
+    /// 前後の木が同じなら、横切った回でも「戻らなかった」を言う(仮定形の crossed だけにしない)
+    func testCrossedRunWithIdenticalTreesSaysIneffective() {
+        let tree = snap(treeA)
+        XCTAssertEqual(BackEffect.noteWhenCrossed(before: tree, after: tree, isAndroid: false, expectedOwners: []), .backIneffective)
+        XCTAssertEqual(BackEffect.noteWhenCrossed(before: tree, after: tree, isAndroid: true, expectedOwners: []), .backIneffective)
+    }
+
+    /// iOS: 木は変わったが識別子の組が同じ(中身だけ動いた)なら back-stayed-on-screen
+    func testCrossedRunOnSameScreenSaysStayedOnScreenOnIOS() {
+        let ids = ["a", "b", "c"]
+        var after = idElements(ids)
+        after[0] = ElementInfo(ref: 1, type: "button", identifier: "a", label: "moved", value: nil, placeholder: nil, enabled: true,
+                               frame: FTRect(x: 0, y: 0, width: 100, height: 30), depth: 0)
+        XCTAssertEqual(BackEffect.noteWhenCrossed(before: snap(idElements(ids)), after: snap(after), isAndroid: false,
+                                                  expectedOwners: []), .backStayedOnScreen)
+    }
+
+    /// 画面が替わった回は従来どおり crossed(押したかもしれない)
+    func testCrossedRunWithChangedScreenKeepsCrossed() {
+        XCTAssertEqual(BackEffect.noteWhenCrossed(before: snap(idElements(["a", "b", "c"])), after: snap(idElements(["x", "y", "z"])),
+                                                  isAndroid: false, expectedOwners: []), .backCrossedTappables)
+    }
+
+    /// Android でアプリを抜けた回は、木が同じに見えても crossed のまま
+    func testCrossedRunThatLeftTheAppKeepsCrossedOnAndroid() {
+        let before = snap(treeA)
+        let after = SnapshotResponse(sessionBundleID: "com.android.launcher", screen: before.screen, elements: treeA, truncatedCount: 0)
+        XCTAssertEqual(BackEffect.noteWhenCrossed(before: before, after: after, isAndroid: true, expectedOwners: ["com.example.app"]),
+                       .backCrossedTappables)
+    }
 }

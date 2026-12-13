@@ -18,6 +18,11 @@ public enum OCRHomoglyphs {
         "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
     ]
 
+    /// 畳む対象の文字(同形のキリル・ギリシャ文字)を含むか。含む期待値(ロシア語など)は畳まない
+    public static func containsLookalike(_ text: String) -> Bool {
+        text.contains { latinLookalikes[$0] != nil }
+    }
+
     public static func foldToLatin(_ text: String) -> String {
         String(text.map { latinLookalikes[$0] ?? $0 })
     }

@@ -29,6 +29,13 @@ public enum AppProcessGone {
             + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
 
+    /// 対象を持たない操作(`back()`・送り・セレクタ無しの打鍵)の断り文。前面は別のアプリなので、送ればそちらへ効く
+    public static func operationMessage(launched: String, owner: String) -> String {
+        "the app process (\(launched)) is not running, and what is in front belongs to \(owner)"
+            + " — nothing was sent, because this step has no target and would act on \(owner) instead of \(launched)"
+            + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
+    }
+
     /// 探索の途中で落ちた回の断り文(それまでに送りを撃っている = `message` の「何も送っていない」は言わない)。
     /// 送りがどこに当たったかは測っていないので言わない
     public static func messageAfterSearch(launched: String, owner: String, sentSwipes: Int) -> String {

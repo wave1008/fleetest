@@ -123,9 +123,30 @@ extension SimulatorSpringBoard {
         return parse(launchctlList: output)
     }
 
+    /// ホストから見たプロセスの経過秒(`ps -o etime=`。シミュレータのプロセスはホストのプロセス)。非ゼロ終了・形が違えば nil
+    public static func processAgeSeconds(pid: Int) -> Double? {
+        guard let output = (try? Shell.run(["ps", "-o", "etime=", "-p", String(pid)], timeout: 5))?.outputIfSucceeded else { return nil }
+        return parseElapsed(output)
+    }
+
+    /// `ps` の etime(`[[dd-]hh:]mm:ss`)を秒にする。形が違えば nil
+    public static func parseElapsed(_ text: String) -> Double? {
+        var rest = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var days = 0.0
+        if let dash = rest.firstIndex(of: "-") {
+            guard let d = Double(rest[..<dash]) else { return nil }
+            days = d
+            rest = String(rest[rest.index(after: dash)...])
+        }
+        let parts = rest.split(separator: ":", omittingEmptySubsequences: false).map { Double($0) }
+        guard (2...3).contains(parts.count), !parts.contains(where: { $0 == nil }) else { return nil }
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 } + days * 86400
+    }
+
     /// 落ち続けているかを測る。**最初の1回で前回の終了状態が 0 なら窓を払わずに `healthy`**(落ちたことの無い台は 0.3 秒ほどで返る)
     /// `onWatch` は窓を払い始めるときに1回だけ呼ぶ(呼び手が「なぜ待つか」を記録に出す。最初の読み = nil なら読めなかった)
     public static func probeCrashLoop(udid: String, reader: (String) -> Reading? = SimulatorSpringBoard.read(udid:),
+                                      ageReader: (Int) -> Double? = SimulatorSpringBoard.processAgeSeconds(pid:),
                                       onWatch: (Reading?) -> Void = { _ in }) async -> CrashLoopVerdict {
         let first = reader(udid)
         if let first, first.lastExit == 0 { return .healthy }
@@ -134,6 +155,10 @@ extension SimulatorSpringBoard {
         // 実測: 対象アプリを外から止めた後の蘇生で、生きている SpringBoard(pid 10572・status -15)を「異常終了した」と読み 45 秒見張った。
         // 落ち続けの実例(DR-200 の iPhone Duo)は SIGTRAP(-5)で、こちらは従来どおり見張る
         if let first, first.pid != nil, first.lastExit == requestedTerminationStatus { return .healthy }
+        // **今の個体が窓(45 秒)より長く動いていれば窓を払わない** —— 落ち続けの個体は 12〜20 秒で入れ替わるので、
+        // 窓より長生きな個体は落ち続けではない。前の個体の終了状態(-9 等)では決めない(-9 の落ち続けを見逃さないため)。
+        // 経過秒を読めなければ従来どおり見張る(読めないことを healthy にしない)
+        if let first, let pid = first.pid, let age = ageReader(pid), age > crashLoopWindowSeconds { return .healthy }
         onWatch(first)
         var readings: [Reading?] = [first]
         let count = Int(crashLoopWindowSeconds / crashLoopIntervalSeconds)

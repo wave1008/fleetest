@@ -75,7 +75,8 @@ extension MCPServer {
         // drop の番号は lastN で絞った後の並びに振る(範囲の上限も絞った後の件数)
         let narrowedCount = lastN.map { $0 > 0 ? min($0, recorded.count) : recorded.count } ?? recorded.count
         let target = interactions.target(in: prunedScope, device: draftDevice)
-        let scope = Self.failedStepsAsTodo(Self.springBoardTapsAsTodo(Self.terminatesOtherAppAsTodo(prunedScope, target: target.app)))
+        let scope = Self.failedStepsAsTodo(Self.springBoardTapsAsTodo(Self.terminatesOtherAppAsTodo(prunedScope, target: target.app)),
+                                       origin: interactions.failureOrigin)
         let unresolved = scope.compactMap(\.unresolved)
         let steps = scope.compactMap(\.step)
         // **解決できなかった手はその場に残す**。まとめて先頭へ出すと action の
@@ -191,12 +192,12 @@ extension MCPServer {
 
     /// FAILED で終わった手(`failure` あり)を TODO に落とす。再生しても同じ所で止まる行を印なしで残さない
     /// (手は消さない = 手順の位置を保つ)。SpringBoard の変換より後に通す(その TODO は上書きしない)
-    static func failedStepsAsTodo(_ scope: [InteractionLog.Entry]) -> [InteractionLog.Entry] {
+    static func failedStepsAsTodo(_ scope: [InteractionLog.Entry], origin: String = "the exploration") -> [InteractionLog.Entry] {
         scope.map { entry in
             guard let failure = entry.failure, entry.step != nil else { return entry }
             var todo = entry
             todo.step = nil
-            todo.todoNote = "TODO: this step FAILED during the exploration (\(entry.summary): \(failure)) —"
+            todo.todoNote = "TODO: this step FAILED during \(origin) (\(entry.summary): \(failure)) —"
                 + " it is not written as a line; fix the selector or the preceding state, then add the step back"
             return todo
         }

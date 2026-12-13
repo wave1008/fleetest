@@ -187,6 +187,9 @@ public struct ScenarioEvent: Codable, Sendable {
     /// kind == scenarioFinished: シナリオの終端で向きを元へ戻せなかったときの失敗の文言(事実。戻せたとき・回していないときはキーごと省略)。
     /// 親は `ScenarioRunRecord.orientationRestoreFailure` へ畳み、次のシナリオの前にその台の向きを戻す(`OrientationRestoreRequests`)
     public var orientationRestoreFailure: String?
+    /// kind == scenarioFinished: 緑で終わったが、途中でアプリが居なくなっていた(見たステップが無い)事実の1行ずつ(英文。無いときはキーごと省略)。
+    /// 親は `ScenarioRunRecord.appLossNotices` へ畳む
+    public var appLossNotices: [String]?
 
     public init(kind: String) {
         self.kind = kind

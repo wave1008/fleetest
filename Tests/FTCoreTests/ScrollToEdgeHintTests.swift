@@ -108,8 +108,9 @@ final class ScrollToEdgeHintTests: XCTestCase {
               case .passed = await StepExecutor(driver: plain, isAndroid: false, tunables: RunTunables()).execute(step).status else {
             XCTFail("端に着いていれば scrollToEdge は成功する"); return
         }
-        XCTAssertEqual(plain.swipeCount, 2, "供給が無い画面は従来どおり(不変2回)")
-        XCTAssertEqual(hinted.swipeCount, 1, "ヒントがあるなら捨てのスワイプは1回で済む")
+        // どちらも、ステップ開始から数える猶予(DR-321)を待った後に1本余計に送る
+        XCTAssertEqual(plain.swipeCount, 3, "供給が無い画面は従来どおり(不変2回) + 猶予の後の1本")
+        XCTAssertEqual(hinted.swipeCount, 2, "ヒントがあるなら捨てのスワイプは1回で済む(猶予の後の1本を含む)")
     }
 
     /// まだ先があるうちは短絡しない(= 途中で端と誤認して止まらない)。
@@ -121,6 +122,6 @@ final class ScrollToEdgeHintTests: XCTestCase {
         guard case .passed = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step).status else {
             XCTFail("上限で抜けても scrollToEdge は成功扱い(注記だけ付く)"); return
         }
-        XCTAssertEqual(driver.swipeCount, 2, "まだ先があるなら不変2回を待つ")
+        XCTAssertEqual(driver.swipeCount, 3, "まだ先があるなら不変2回を待つ(+ 猶予の後の1本)")
     }
 }

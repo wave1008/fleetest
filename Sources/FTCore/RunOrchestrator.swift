@@ -190,11 +190,15 @@ public final class RunOrchestrator: Sendable {
         set { progressStateBox.withLock { $0 = newValue } }
     }
     private let progressStateBox = Mutex<RunProgressState?>(nil)
+    /// 入口の status が通らず離脱したワーカー(label)の XCUITest ブリッジの照会結果。離脱の後始末が1回だけ取り出す
+    private let entryProbes = LockedValue<[String: BridgeProbeOutcome]>([:])
     /// ワーカー離脱(retired)時の後始末(ウェッジしたブリッジプロセスの停止等)。復帰(revive)の
     /// 有無に関係なく離脱の度に必ず呼ぶ — 復帰しない離脱(キュー空・上限到達)で kill を省くと、
     /// ウェッジしたランナーがシミュレータを掴んだまま生き残り、次回 run の新ブリッジと
     /// 2ランナー競合を起こす。isDeviceFrozen と同じ理由で呼び出し側が注入
-    private let cleanupRetiredWorker: (@Sendable (RunWorker) async -> Void)?
+    /// 第2引数 = 入口の生存確認(status)が通らず離脱したときの XCUITest ブリッジの照会結果(inapp-boost のときだけ。それ以外は nil)。
+    /// 止める範囲の判断は `RetiredBridgeCleanup.scope`
+    private let cleanupRetiredWorker: (@Sendable (RunWorker, BridgeProbeOutcome?) async -> Void)?
     /// retired ワーカーの論理デバイス復帰。nil(未注入)なら復帰を試みず即ギブアップ
     /// (呼び出し側がプロファイル経由の場合のみ注入。--port 等の非プロファイル経路では nil)
     private let reviveWorker: (@Sendable (RunWorker) async -> RunWorker?)?
@@ -404,7 +408,7 @@ public final class RunOrchestrator: Sendable {
                 clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?,
                 prepareBeforeScenario: (@Sendable (RunWorker) async -> String?)?,
                 restoreOrientationAtRunEnd: (@Sendable (RunWorker) async -> String?)? = nil,
-                cleanupRetiredWorker: (@Sendable (RunWorker) async -> Void)? = nil,
+                cleanupRetiredWorker: (@Sendable (RunWorker, BridgeProbeOutcome?) async -> Void)? = nil,
                 reviveWorker: (@Sendable (RunWorker) async -> RunWorker?)? = nil,
                 checkLaneDisplay: LaneDisplayCheck? = nil,
                 recoverRendering: RenderingRecovery? = nil,
@@ -1125,7 +1129,7 @@ public final class RunOrchestrator: Sendable {
                 let retiredKey = Self.leaseKey(retired)
                 // ウェッジしたブリッジプロセスの停止は復帰の有無に関係なく必ず行う(プロパティ宣言の
                 // コメント参照)。復帰する場合も、供給前に旧プロセスを止めておく方が安全
-                await cleanupRetiredWorker?(retired)
+                await cleanupRetiredWorker?(retired, entryProbes.withLock { $0.removeValue(forKey: retired.label) })
                 // 描画の状態で離脱したデバイスは、revive の前に回復を1回撃つ(テスト中ではない)。revive できない離脱
                 // (キューが空・復帰未注入・上限)では撃たない = 起動し直しの数十秒を払うだけで、次の run の前の点検が同じ台帳で拾う
                 // **中断中は撃たない・復帰させない**(キューは中断後も残るので `hasItems` だけでは門にならない。
@@ -1315,7 +1319,13 @@ public final class RunOrchestrator: Sendable {
                                pending: LockedValue<Task<String?, Never>?>) async -> WorkerExit {
         // 期限付き(ウェッジしたブリッジで 120s×N 待たないため。withDeadline 参照)。
         guard await withDeadline(seconds: 10, { try await worker.driver.status() }) != nil else {
-            await reportWorkerFailed(worker, "dropped out — cannot connect (no response to status)", cause: .noResponse)
+            // inapp-boost は主ポートが in-app なので、アプリが居ないだけでもここへ来る。XCUITest ブリッジを1回確かめ、事実だけを理由に書く
+            var xcuiProbe: BridgeProbeOutcome?
+            if worker.connection.xcuiPort != nil {
+                xcuiProbe = await probeBridgeOnce(worker)
+                if let xcuiProbe { entryProbes.withLock { $0[worker.label] = xcuiProbe } }
+            }
+            await reportWorkerFailed(worker, RetiredBridgeCleanup.entryFailureMessage(xcuiProbe: xcuiProbe), cause: .noResponse)
             // 接続不能もデバイス使用不能の一種として復帰トライの対象にする(監視側の再起動待ち等)。
             // lease の扱いは superviseWorker が決める(離脱の lease は復帰を諦めるまで保つ)
             return .retired(failed: 0, worker: worker)

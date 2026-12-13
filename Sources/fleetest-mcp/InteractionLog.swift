@@ -59,6 +59,9 @@ struct InteractionLog {
     /// (MCP の記録は先頭の手から採る)
     var targetFromLastAppWithoutLaunch = false
 
+    /// 失敗した手の TODO が言う「いつ」(`MCPServer.failedStepsAsTodo`)。MCP の探索は既定、ライブ操作は人の操作なので別の言い方
+    var failureOrigin = "the exploration"
+
     mutating func record(_ entry: Entry) {
         entries.append(entry)
         if entries.count > Self.maximumEntries {

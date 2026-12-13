@@ -136,6 +136,26 @@ final class LiveOperationLogSourceTests: XCTestCase {
         XCTAssertFalse(text.contains("different apps"), text)
     }
 
+    /// 失敗した step ありの行の TODO も、step なしの失敗行と同じ「live operation」の言い方(探索中と言わない)
+    func testFailedStepTodoSaysLiveOperationNotExploration() async throws {
+        let d = "ios:UDID-5"
+        try write("ios-UDID-5.ndjson", [
+            line(d, label: "Tap #broken", ok: false, error: "element not found", step: ["action": "tap", "locator": ["id": "broken"]]),
+        ])
+        let text = try await draft(server())
+        XCTAssertTrue(text.contains("this step FAILED during the live operation (Tap #broken: element not found)"), text)
+        XCTAssertFalse(text.contains("during the exploration"), text)
+    }
+
+    /// 他の機械のデバイスの綴りは一覧・案内でも `@<機械>`(ファイル名の `_<機械>` を出さない)
+    func testOtherMachineDeviceIsListedWithAtSpelling() async throws {
+        try write("android-emulator-5556.ndjson", [line("android:emulator-5556", label: "Tap #a", step: ["action": "tap", "locator": ["id": "a"]])])
+        try write("android-emulator-5556_M1Ultra.ndjson", [line("android:emulator-5556@M1Ultra", label: "Tap #b", step: ["action": "tap", "locator": ["id": "b"]])])
+        let missing = try await draft(server(), ["device": "ios:nope"])
+        XCTAssertTrue(missing.contains("android:emulator-5556@M1Ultra"), missing)
+        XCTAssertFalse(missing.contains("emulator-5556_M1Ultra"), missing)
+    }
+
     func testNoLogExplainsHowToCreateIt() async throws {
         let text = try await draft(server())
         XCTAssertTrue(text.contains("live control"), text)

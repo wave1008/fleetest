@@ -737,7 +737,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         case schemaVersion, runID, scenarioID, title, platform, worker, host, profile
         case passed, timedOut, startedAt, durationMs, scenes, steps, reportPath, failedSteps
         case fixSuggestions, errorLogs, fm, timeline, skipKind, skipReason, interrupted, appCrash, mode
-        case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure, hostNotices
+        case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure, hostNotices, appLossNotices
     }
 
     public init(from decoder: Decoder) throws {
@@ -773,6 +773,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         displaySettings = try c.decodeIfPresent(DisplaySettingsRecord.self, forKey: .displaySettings)
         orientationRestoreFailure = try c.decodeIfPresent(String.self, forKey: .orientationRestoreFailure)
         hostNotices = try c.decodeIfPresent([String].self, forKey: .hostNotices)
+        appLossNotices = try c.decodeIfPresent([String].self, forKey: .appLossNotices)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -808,6 +809,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         try c.encodeIfPresent(displaySettings, forKey: .displaySettings)
         try c.encodeIfPresent(orientationRestoreFailure, forKey: .orientationRestoreFailure)
         try c.encodeIfPresent(hostNotices, forKey: .hostNotices)
+        try c.encodeIfPresent(appLossNotices, forKey: .appLossNotices)
     }
 
     public var schemaVersion: Int
@@ -885,6 +887,10 @@ public struct ScenarioRunRecord: Codable, Sendable {
     /// 親がそのシナリオの開始前にしたことの1行ずつ(前のシナリオが残したシステムアラートを閉じた = アプリの権限を拒否に変えた 等。事実の文だけ)。
     /// **あったときだけ書く**(欄が無い = 何もしなかった・古い記録・合成レコード = DR-75)。同じ行は実行ログ(events/)とレポート(.md)にも残る
     public var hostNotices: [String]?
+    /// シナリオの途中でアプリが居なくなった(クラッシュ・外からの停止)のに、**それを見たステップが無く合否に出なかった**ことの1行ずつ
+    /// (iOS Simulator の .ips / Android の crash バッファの FATAL。事実の英文)。合否は変えない。**見つけたときだけ書く**
+    /// (欄が無い = 見つからなかった・測っていない・古い記録 = DR-75)。同じ行はシナリオのレポート(.md)と run の要約の ⚠️ にも出る
+    public var appLossNotices: [String]?
 
     /// 所要の見積りに使う値 = `durationMs` からロックの待ちを引いたもの(欄が無ければ引かない。最小 1。0 にすると「短いシナリオ」と誤認される)
     public var estimateDurationMs: Int { max(1, durationMs - (lockWaitMs ?? 0)) }
@@ -907,9 +913,11 @@ public struct ScenarioRunRecord: Codable, Sendable {
                 lockWaitMs: Int? = nil,
                 displaySettings: DisplaySettingsRecord? = nil,
                 orientationRestoreFailure: String? = nil,
-                hostNotices: [String]? = nil) {
+                hostNotices: [String]? = nil,
+                appLossNotices: [String]? = nil) {
         self.orientationRestoreFailure = orientationRestoreFailure
         self.hostNotices = hostNotices
+        self.appLossNotices = appLossNotices
         self.lockWaitMs = lockWaitMs
         self.displaySettings = displaySettings
         self.mode = mode
@@ -952,7 +960,11 @@ public struct ScenarioRecordBuilder {
     private let worker: String?
     private let mode: String?
 
-    private var scenes: [SceneResultRecord] = []
+    /// 開いた順(md・timeline と同じ)。sceneStarted で枠を取り、sceneFinished で埋める(入れ子の内が先に閉じても外が先に並ぶ)。
+    /// 閉じなかった scene の枠は build で落とす
+    private var sceneSlots: [SceneResultRecord?] = []
+    private var openSceneSlots: [Int] = []
+    private var scenes: [SceneResultRecord] { sceneSlots.compactMap { $0 } }
     private var stepCounts = StepCountsRecord()
     private var failedSteps: [FailedStepRecord] = []
     private var fixSuggestions: [FixSuggestionRecord] = []
@@ -962,6 +974,7 @@ public struct ScenarioRecordBuilder {
     private var notApplicableReason: String?
     private var lockWaitMs: Int?
     private var orientationRestoreFailure: String?
+    private var appLossNotices: [String]?
     /// 親が開始前にしたこと(`ScenarioHost.run` が子を起こす前に直接入れる。空なら欄ごと省く)
     public var hostNotices: [String] = []
     /// 開始時の表示条件の処理の結果。`ScenarioHost.run` が子を起こす前に直接入れる(子のイベントではない)
@@ -970,7 +983,7 @@ public struct ScenarioRecordBuilder {
     private var timeline: [TimelineStepRecord] = []
 
     private var sceneTitles: [Int: String] = [:]
-    /// sceneFinished が durationMs を持たない場合のフォールバック(scene 内 step の合計)
+    /// sceneFinished が durationMs を持たない場合のフォールバック(scene 内 step の合計。scene の外の暗黙 scene 0 が使う)
     private var sceneDurationAccum: [Int: Int] = [:]
     /// ❌/⚠️/⏱ で始まる log イベントの末尾 5 件(失敗時の errorLogs 用)
     private var errorLogs: [String] = []
@@ -991,6 +1004,8 @@ public struct ScenarioRecordBuilder {
             if let scene = event.scene {
                 sceneTitles[scene] = event.sceneTitle ?? sceneTitles[scene] ?? ""
             }
+            openSceneSlots.append(sceneSlots.count)
+            sceneSlots.append(nil)
         case "step":
             consumeStep(event)
         case "responseReady":
@@ -1012,6 +1027,7 @@ public struct ScenarioRecordBuilder {
             notApplicableReason = event.notApplicableReason
             lockWaitMs = event.lockWaitMs
             orientationRestoreFailure = event.orientationRestoreFailure
+            appLossNotices = event.appLossNotices
         case "log":
             if let message = event.message,
                message.hasPrefix("❌") || message.hasPrefix("⚠️") || message.hasPrefix("⏱") {
@@ -1093,8 +1109,9 @@ public struct ScenarioRecordBuilder {
         let title = event.sceneTitle ?? sceneTitles[scene] ?? ""
         let passed = event.passed ?? true
         let durationMs = event.durationMs ?? sceneDurationAccum[scene]
-        scenes.append(SceneResultRecord(scene: scene, title: title, passed: passed, durationMs: durationMs,
-                                        skipped: event.skipped == true ? true : nil))
+        let record = SceneResultRecord(scene: scene, title: title, passed: passed, durationMs: durationMs,
+                                       skipped: event.skipped == true ? true : nil)
+        if let slot = openSceneSlots.popLast() { sceneSlots[slot] = record } else { sceneSlots.append(record) }
     }
 
     /// `humanOperations` = 窓 [startedAt, 確定] の人の操作(`ScenarioHost` が `HumanOperationLedger` から引く)。空なら欄ごと省く
@@ -1137,7 +1154,8 @@ public struct ScenarioRecordBuilder {
             lockWaitMs: lockWaitMs,
             displaySettings: displaySettings,
             orientationRestoreFailure: orientationRestoreFailure,
-            hostNotices: hostNotices.isEmpty ? nil : hostNotices)
+            hostNotices: hostNotices.isEmpty ? nil : hostNotices,
+            appLossNotices: appLossNotices)
     }
 
     private static func relativize(_ path: String?, packageRoot: URL?) -> String? {

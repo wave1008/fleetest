@@ -294,7 +294,12 @@ extension StepExecutor {
             }
             guard let dragArea = coverIsKeyboard
                     ? TapTargetGeometry.keyboardUncoverDragArea(container: container, keyboard: coverRect)
-                    : TapTargetGeometry.uncoverDragArea(container: container, cover: coverRect) else {
+                    : TapTargetGeometry.uncoverDragArea(
+                        container: container,
+                        cover: coverElement.map {
+                            TapTargetGeometry.coverFootprint(of: $0, in: currentSnapshot.elements, excluding: container,
+                                                             screen: currentSnapshot.screen, paintOrderIsReal: paintOrderKnown)
+                        } ?? coverRect) else {
                 trace(.keyboardCoverLift, facts: coverFacts("no-drag-area"))
                 return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
             }

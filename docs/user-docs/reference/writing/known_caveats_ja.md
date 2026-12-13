@@ -280,6 +280,8 @@
 - [チェーンした検証は取得した時点の値でまず判定する](../commands/text_assertion_ja.md#注意点) — 満たしていればデバイスを見に行かず、説明に `(from the grabbed value)` が付きます。
 
 ### type
+- [Android で欄が入力を加工した形は注記だけ](../commands/type_ja.md#注意点) — 読み返しが先頭の短縮でない(英字を捨てた・整形した)ときは「the field read back …」が付いて緑のままです。
+- [Android の Flutter で1文字も描かれない入力は失敗](../commands/type_ja.md#注意点) — 入力した文字がどれも欄に描かれていなければ失敗します(macOS 27+ の OCR で確認します。OCR がオフのときは注記 `typed-text-drawn-not-checked` だけ)。
 - [数字キーボードの欄に入力した英字は注記が付くだけ](../commands/type_ja.md#注意点) — 人がそこで入力できない文字でも、ステップは成功します(iOS は inapp-boost モードの数字パッド、Android は入力タイプが数字・電話の欄)。欄が受け付ける文字は自分で確認してください。iOS の Flutter と `xcuitest` モード、Android の Compose Multiplatform と Flutter の欄では注記が付きません。
 - [type("") は入力する前に失敗する](../commands/type_ja.md#注意点) — 欄を空にするなら `clearInput()` か `type("", replace: true)` を使います。dry-run では画面から読んだ値と run メモが空になるので、失敗にせず注記を付けて通します。
 - [Android で欄が候補一覧などの下にあると入力する前に失敗する](../commands/type_ja.md#注意点) — フォーカスを当てるタップが候補を選んでしまうので、先に一覧を閉じます。

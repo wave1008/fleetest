@@ -459,15 +459,16 @@ public final class InAppDriver: AppDriver {
         case true:
             return (detail + " / no recent crash report found, and the app process is still running"
                 + " — it is not answering (a hang, or it is suspended because another app is in front)", .aliveButNotAnswering)
-        case false, nil:
+        case let running:
             if let simulatorUDID,
                let rewritten = SimulatorAppProcess.rewrittenReportCrash(bundleID: bundleID, udid: simulatorUDID, within: 10) {
                 LastAppCrash.shared.record(rewritten)
                 return (detail + " / " + (rewritten.summary ?? ""), nil)
             }
+            // プロセスが居ないと確かめた(false)ときだけ運命を言う。生死が分からない(nil)ときは従来の文
             return (detail + " / no recent crash report found"
                 + " (no .ips appeared within 4s — possibly killed by the OS, memory pressure or a voluntary exit. "
-                + "In inapp-boost mode the backgrounded app can be suspended or terminated)", nil)
+                + "In inapp-boost mode the backgrounded app can be suspended or terminated)", running == false ? .processGone : nil)
         }
     }
 

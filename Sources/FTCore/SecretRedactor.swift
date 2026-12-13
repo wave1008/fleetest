@@ -22,6 +22,10 @@ public final class SecretRedactor: Sendable {
 
     /// 長い値から順に(ある値が別の値の一部のとき、長いほうを先に置換して断片を残さない)
     private let forms = LockedValue<[String]>([])
+    /// 区切り・大文字小文字の違う形(`looseForms`)。アプリが整形して読み返した値(`4111 1111 1111 1111`・大文字化)は
+    /// 完全一致では伏せられず、Android の注入器の注記(読み返しの値と書いた値を並べる)に平文で残った
+    /// 英数字の数の降順(長い値の形を先に当てる = 前方一致する2つの値で、短いほうが先に当たって長いほうの末尾を平文で残さない)
+    private let loosePatterns = LockedValue<[(length: Int, pattern: NSRegularExpression)]>([])
 
     public init() {}
 
@@ -35,6 +39,24 @@ public final class SecretRedactor: Sendable {
             for form in add where !list.contains(form) { list.append(form) }
             list.sort { $0.count > $1.count }
         }
+        if let loose = Self.looseForm(value) {
+            let length = value.filter { $0.isLetter || $0.isNumber }.count
+            loosePatterns.withLock { list in
+                if !list.contains(where: { $0.pattern.pattern == loose.pattern }) { list.append((length, loose)) }
+                list.sort { $0.length > $1.length }
+            }
+        }
+    }
+
+    /// 値の英数字の間に整形の区切り(空白・`-` `.` `/` `(` `)` を2つまで)を許し、大文字小文字を問わない形。
+    /// 英数字が `minimumLength` 未満の値は作らない(短すぎると無関係な文字列に当たる)。引用符・`,`・`:` は区切りに含めない
+    /// (JSON の行の構造をまたいで当たらないように)
+    static func looseForm(_ value: String) -> NSRegularExpression? {
+        let chars = value.filter { $0.isLetter || $0.isNumber }
+        guard chars.count >= minimumLength else { return nil }
+        let pattern = chars.map { NSRegularExpression.escapedPattern(for: String($0)) }
+            .joined(separator: "[\\s\\-./()]{0,2}")
+        return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
 
     public func register(_ values: [String]) { values.forEach(register) }
@@ -85,11 +107,16 @@ public final class SecretRedactor: Sendable {
         guard !list.isEmpty else { return text }
         var out = text
         for form in list where out.contains(form) { out = out.replacingOccurrences(of: form, with: Self.mask) }
+        for (_, pattern) in loosePatterns.withLock({ $0 }) {
+            let range = NSRange(out.startIndex..., in: out)
+            guard pattern.firstMatch(in: out, range: range) != nil else { continue }
+            out = pattern.stringByReplacingMatches(in: out, range: range, withTemplate: Self.mask)
+        }
         return out
     }
 
     /// テスト用: 登録を空にする
-    public func removeAll() { forms.withLock { $0.removeAll() } }
+    public func removeAll() { forms.withLock { $0.removeAll() }; loosePatterns.withLock { $0.removeAll() } }
 
     /// JSON 文字列リテラルの中身(両端の引用符を除く)。`/` はエスケープしない(`encodedLine` と同じ書式)
     static func jsonEscaped(_ value: String) -> String? {

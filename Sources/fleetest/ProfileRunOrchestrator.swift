@@ -163,14 +163,20 @@ enum ProfileRunOrchestrator {
             restoreOrientationAtRunEnd: { worker in
                 await ProfileWorkerFactory.restoreOrientationAtRunEnd(worker: worker)
             },
-            cleanupRetiredWorker: { retired in
+            cleanupRetiredWorker: { retired, entryProbe in
                 // ウェッジした旧ブリッジ(/status 無応答)は provision の再利用スキャンに映らないまま
                 // 生き残り、シミュレータを掴み続ける。離脱検知の時点で UDID 照合で明示停止する
                 // (revive 内でなくここに置く理由: 復帰を試みない離脱でも必ず kill するため)
                 guard let udid = retired.connection.udid else { return }  // udid は iOS のみ
-                let stopped = BridgeLauncher.stopMatching(udid: udid, repoRoot: repoRoot)
+                // 入口の status が通らなかっただけで XCUITest ブリッジが答えているときは、in-app の台帳だけ止める(アプリが居ないだけの離脱で
+                // 生きているランナーを作り直さない)。答えない・照会していないときは従来どおり両方
+                let scope = RetiredBridgeCleanup.scope(entryProbe: entryProbe)
+                let stopped = scope == .inAppOnly
+                    ? BridgeLauncher.stopInAppMatching(udid: udid, repoRoot: repoRoot)
+                    : BridgeLauncher.stopMatching(udid: udid, repoRoot: repoRoot)
                 if !stopped.isEmpty {
-                    log("🔧 Stopped stale bridges: port \(stopped.joined(separator: ", "))")
+                    log("🔧 Stopped stale bridges: port \(stopped.joined(separator: ", "))"
+                        + (scope == .inAppOnly ? " (in-app only: the XCUITest bridge answered)" : ""))
                 }
             },
             reviveWorker: { retired in

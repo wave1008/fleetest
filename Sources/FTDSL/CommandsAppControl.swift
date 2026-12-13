@@ -116,8 +116,12 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
             let front = (try? await driver.snapshot())?.sessionBundleID
             landing.withLock { $0 = (true, front) }
             core.executor.noteOpenedURLSentWithoutPackage(front != core.appBundleID)
+            // 対象アプリに着いたと読めた回だけ帰属の基準にする(ブラウザ等に着いた回に控えると、続く送り・否定が「背面」で断られる)
+            if front == core.appBundleID { core.executor.noteAppEnteredByURL(bundleID: core.appBundleID) }
         } else {
             core.executor.noteOpenedURLSentWithoutPackage(false)
+            // Android の package つきの配送は対象アプリへ届く。iOS は着いた先を読めない(in-app の木は常に対象アプリを名乗る)ので控えない
+            if core.platform == "android" { core.executor.noteAppEnteredByURL(bundleID: core.appBundleID) }
         }
         // 配送(simctl openurl)はアプリと話さずに成功する = 配送の途中・直後にアプリが落ちても緑のまま返り、次の操作で初めて赤になった。
         // 起こしたアプリが居ないことはプロセスの照会で言える(別のアプリを開く URL でも、対象アプリは背面で生きている)
@@ -325,6 +329,13 @@ public func appIs(_ appID: String, waitSeconds: Double? = nil,
         // 聞けない(iOS)・読めなかったは actual を省く
         if let actual = await driver.foregroundAppID().value {
             message += " (actual=\"\(actual)\")"
+            // 落ちた・外から止められたアプリを待っていたなら、前面が別のアプリなのはそのため(Android。検証の失敗と同じ事実 = DR-317)
+            let executor = core.executor
+            if appID == executor.launchedBundleID, let probe = executor.appProcessRunning,
+               await AppProcessGone.isGone(launched: appID, owner: actual, processRunning: { await probe(appID) }) {
+                message += " — the app process (\(appID)) is not running"
+                    + FailureTextLayout.remedyLine("Relaunch \(appID) before the next step")
+            }
         }
         throw FTCommandError.message(message)
     }
@@ -374,7 +385,7 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         if let refusal = await notRunningAppBackRefusal(core: core) { throw refusal }
         // **アプリが前面に無ければ撃たない**(StepExecutor.appLeftRefusal。iOS の inapp-boost の back は XCUITest のセッションを
         // アプリへ向ける activate を挟むので、ホーム画面・スイッチャー・別のアプリの上で撃つと背面のアプリを前面へ引き戻して ✅ だった
-        // = 25周目 im4 F2・iultra F1。人はホーム画面の「戻る」でアプリへ戻れない)。Android の門は否定と条件だけなので back は撃つ
+        // = 25周目 im4 F2・iultra F1。人はホーム画面の「戻る」でアプリへ戻れない)。Android は止めていないのにプロセスが居ないときだけ断る(appGoneOperationRefusal)・それ以外の back は撃つ
         if let refusal = await executor.appLeftRefusal(step: FlowStep(action: "back")) {
             throw AppLeftRefusalError(message: refusal.message, kind: refusal.kind)
         }
@@ -429,7 +440,8 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
             return
         }
         if crossed {
-            observedNote = .backCrossedTappables
+            observedNote = BackEffect.noteWhenCrossed(before: before, after: after, isAndroid: core.platform == "android",
+                                                      expectedOwners: expectedOwners)
         } else if core.platform == "android",
            BackEffect.leftTheApp(afterOwner: after.sessionBundleID,
                                  expected: expectedOwners) {
@@ -962,6 +974,8 @@ private func rejectsOutOfRangeSeconds(_ core: FTDriveCore, _ values: KeyValuePai
 private func recordSkippedAfterAbort(_ core: FTDriveCore, description: String, command: String,
                                      file: StaticString, line: UInt) -> Bool {
     guard core.scenarioAborted else { return false }
+    // 前の失敗で飛ばした入れ物の中身は「検証が無い」のではなく走っていない(expectation の警告に数えない)
+    core.noteUnexecutedBlock()
     core.recordStep(description: description, status: .skipped(core.skipReason),
                     file: "\(file)", line: Int(line), command: command)
     return true
@@ -1243,6 +1257,7 @@ public func verify(_ message: String, file: StaticString = #filePath, line: UInt
     let core = FTRuntime.requireCore(command: "verify")
     let description = "verify \"\(message)\""
     if core.scenarioAborted {
+        core.noteUnexecutedBlock()
         core.recordStep(description: description, status: .skipped(core.skipReason),
                         file: "\(file)", line: Int(line), command: "verify")
         return
@@ -1366,6 +1381,7 @@ public func doUntilTrue(_ title: String, waitSeconds: Double? = nil, intervalSec
     let core = FTRuntime.requireCore(command: "doUntilTrue")
     let description = "doUntilTrue \"\(title)\""
     if core.scenarioAborted {
+        core.noteUnexecutedBlock()
         core.recordStep(description: description, status: .skipped(core.skipReason), file: "\(file)", line: Int(line),
                         command: "doUntilTrue")
         return
@@ -1463,6 +1479,7 @@ public func procedure(_ title: String,
     // 締めのステップは自分のまとまりの中で記録する = 中のステップは畳まれ、締めが名前の1行になる(DR-275)。
     // 失敗は中のその場で名前の行に ❌。記録の description には自分の名前を前置しない(FTDriveCore.recordStep の groupPrefix)
     if core.scenarioAborted {
+        core.noteUnexecutedBlock()
         core.runGroup(title, file: "\(file)", line: Int(line), closesInside: true) {
             core.recordStep(description: description, status: .skipped(core.skipReason), file: "\(file)", line: Int(line),
                             command: "procedure")
@@ -1544,7 +1561,7 @@ extension FTDriveCore {
 /// 撃つ前の門(StepExecutor.appLeftRefusal)の断りを、失敗の種別付きで投げる(performCustom の失敗の種別はエラーの型から採る)
 struct AppLeftRefusalError: LocalizedError, StepFailureKindProviding {
     let message: String
-    let kind: StepFailureKind
+    let kind: StepFailureKind?
     var errorDescription: String? { message }
     var stepFailureKind: StepFailureKind? { kind }
 }

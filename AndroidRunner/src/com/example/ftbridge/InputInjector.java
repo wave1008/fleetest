@@ -300,7 +300,8 @@ final class InputInjector {
                     if (accepted > 0) readAfterAccept = true;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
-                        return joinNotes(joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, target)),
+                        return joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
+                                noKeyboardInputNote(ua, target)),
                                 offKeyboardNote(target, text));
                     }
                     boolean focused = target.isFocused();
@@ -640,6 +641,15 @@ final class InputInjector {
         int dropped = combined.length() - current.length();
         return "the field did not keep the last " + dropped + " character(s) written: read back \"" + current
                 + "\" after writing \"" + combined + "\"";
+    }
+
+    /** 読み返しが書いた文字列と食い違い、かつ先頭部分でない(`truncationNote` が黙る形 = 文字を捨てた・整形した・捨ててから桁上限で切った)ときの注記。
+     *  iOS の「accepted as input the app transforms」と同じ水準で事実だけ言う。**整形(区切り・大文字化)も同じ注記になる**(区別できない)。
+     *  合否は変えない。空の読み返しは `applied` が通さない */
+    static String reformatNote(String current, String combined, boolean masked) {
+        if (masked || current.isEmpty() || combined.equals(current) || combined.startsWith(current)) return null;
+        return "the field read back \"" + current + "\" after writing \"" + combined
+                + "\" (the app changed the text it accepted: dropped, reformatted or limited characters)";
     }
 
     /** 「変わったが完全一致ではない」で通したことを logcat に残す(/type の応答は {"ok":true} のみ) */
@@ -1008,7 +1018,8 @@ final class InputInjector {
                     lastRead = current;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
-                        return joinNotes(joinNotes(truncationNote(current, combined, masked), noKeyboardInputNote(ua, focus)),
+                        return joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
+                                noKeyboardInputNote(ua, focus)),
                                 offKeyboardNote(focus, text));
                     }
                     if (combined == null) {

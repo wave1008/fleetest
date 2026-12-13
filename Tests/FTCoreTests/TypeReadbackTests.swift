@@ -371,6 +371,22 @@ final class TypeReadbackTests: XCTestCase {
         XCTAssertNil(TypeReadback.otherInputThatChanged(field, before: [result, field], after: newField))
     }
 
+    /// id を持つ容器(`other id=field_number`)を狙った type。同じ枠の id の無い textField が対象の実体なので
+    /// 「別の欄」にも「欄の外の変化」にも数えない。容器の外の別の欄は従来どおり名指す
+    func testInnerInputOfAnIdentifiedContainerIsTheTargetNotAnotherField() {
+        let container = element(128, "other", id: "field_number", label: nil, value: nil, y: 831)
+        let inner = element(129, "textField", id: nil, label: nil, value: "77", y: 831)
+        let innerEmpty = element(129, "textField", id: nil, label: nil, value: nil, y: 831)
+        XCTAssertNil(TypeReadback.otherInputThatChanged(container, before: [container, inner], after: [container, innerEmpty]))
+        XCTAssertFalse(TypeReadback.screenChangedOutsideField(container, before: [container, inner], after: [container, innerEmpty]))
+        let outside = element(130, "textField", id: nil, label: nil, value: "a", y: 1100)
+        let outsideChanged = element(130, "textField", id: nil, label: nil, value: nil, y: 1100)
+        XCTAssertNotNil(TypeReadback.otherInputThatChanged(container, before: [container, inner, outside],
+                                                           after: [container, inner, outsideChanged]))
+        XCTAssertTrue(TypeReadback.screenChangedOutsideField(container, before: [container, inner, outside],
+                                                             after: [container, inner, outsideChanged]))
+    }
+
     func testCharactersOffDigitPad() {
         XCTAssertEqual(TypeReadback.charactersOffDigitPad("0123456789"), "")
         XCTAssertEqual(TypeReadback.charactersOffDigitPad(""), "")

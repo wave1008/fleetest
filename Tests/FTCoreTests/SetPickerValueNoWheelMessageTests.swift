@@ -24,6 +24,17 @@ final class SetPickerValueNoWheelMessageTests: XCTestCase {
         }
     }
 
+    /// メニューを開くボタン・分割の項目は「ホイールを回せ」ではなく tap を案内する
+    func testMenuButtonAndSegmentPointAtTappingNotTurning() {
+        for type in ["button", "segmentedControl"] {
+            let target = ElementInfo(ref: 3, type: type, identifier: "field_fruit", label: "fruit", value: nil, placeholder: nil,
+                                     enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 40), depth: 1)
+            let message = StepExecutor.setPickerValueNotAWheelMessage(element: target, treeHasPickerWheel: false)
+            XCTAssertTrue(message.contains("resolved to a \(type)") && message.contains("by tapping"), message)
+            XCTAssertFalse(message.contains("swipe or drag") || message.contains("no pickerWheel at all"), message)
+        }
+    }
+
     func testAWheelInTheTreeStillPointsAtTheWheel() {
         let message = StepExecutor.setPickerValueNotAWheelMessage(element: element, treeHasPickerWheel: true)
         XCTAssertTrue(message.contains("Name the wheel itself"), message)

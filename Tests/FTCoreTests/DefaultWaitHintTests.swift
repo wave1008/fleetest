@@ -40,11 +40,28 @@ final class DefaultWaitHintTests: XCTestCase {
     /// 木にスクロール容器があるときは「画面に無ければ待っても送っても無駄」と言い切らない
     func testNotOnScreenClaimIsDroppedWhenTreeHasScrollContainer() {
         let step = FlowStep(action: "tap")
-        XCTAssertTrue(StepExecutor.defaultWaitHint(step, hasScrollContainer: false).contains("neither waiting nor scrolling helps"))
-        let withContainer = StepExecutor.defaultWaitHint(step, hasScrollContainer: true)
+        XCTAssertTrue(StepExecutor.defaultWaitHint(step, hasScrollContainer: false, suggestScroll: false).contains("neither waiting nor scrolling helps"))
+        let withContainer = StepExecutor.defaultWaitHint(step, hasScrollContainer: true, suggestScroll: false)
         XCTAssertFalse(withContainer.contains("neither waiting nor scrolling"), withContainer)
         XCTAssertTrue(withContainer.contains("add waitSeconds: to this step"), withContainer)
         XCTAssertTrue(withContainer.hasSuffix("the element list below shows what is on the screen"), withContainer)
+    }
+
+    /// 木に送れる容器があり scroll: を書いていない tap / type は、scroll: の案内を待ちの案内より先に出す
+    func testScrollAdviceComesBeforeWaitAdviceWhenTheTreeHasAContainer() {
+        for action in ["tap", "type"] {
+            let text = StepExecutor.defaultWaitHint(FlowStep(action: action), hasScrollContainer: true, suggestScroll: true)
+            let scroll = text.range(of: "add scroll: to this step")
+            let wait = text.range(of: "Without waitSeconds:")
+            XCTAssertNotNil(scroll, text)
+            XCTAssertNotNil(wait, text)
+            if let scroll, let wait { XCTAssertTrue(scroll.lowerBound < wait.lowerBound, text) }
+            XCTAssertTrue(text.contains("scroll: .down, or .up"), text)
+        }
+        // 容器が無い・他の案内が既に送りを言う・scroll: を書いた・scroll: を持たない操作では足さない
+        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: false, suggestScroll: true).contains("scroll: to this step"))
+        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: true, suggestScroll: false).contains("scroll: to this step"))
+        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "swipe"), hasScrollContainer: true, suggestScroll: true).contains("scroll: to this step"))
     }
 
     /// webView は scrollable の印を持たないが中身は送れる= 容器に数える。webView も容器も無い木では数えない

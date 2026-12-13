@@ -108,4 +108,65 @@ final class AppProcessGoneTests: XCTestCase {
             XCTAssertEqual(split.remedyLines, "\nRelaunch com.a before the next step", text)
         }
     }
+
+    // MARK: - 落ちた検証の帰属(DR-317)
+
+    /// 別アプリの木で「見つからない」と落ちる検証も、プロセスが居ない事実を言う(待ちの上限まで「element not found」と言わない)
+    func testFailedExistOnAnotherAppsTreeSaysTheProcessIsGone() async {
+        let (executor, _, _) = make(owner: other, running: false)
+        let outcome = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "missing"), timeout: 0.1))
+        guard case .failed(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(reason.contains("is not running") && reason.contains(other), reason)
+        XCTAssertFalse(reason.contains("element not found"), reason)
+    }
+
+    /// 陰性対照: プロセスが居るなら従来の失敗文のまま
+    func testFailedExistWhileTheProcessRunsKeepsTheNotFoundText() async {
+        let (executor, _, _) = make(owner: other, running: true)
+        let outcome = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "missing"), timeout: 0.1))
+        guard case .failed(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertFalse(reason.contains("is not running"), reason)
+    }
+
+    // MARK: - 対象を持たない操作(DR-317)
+
+    func testBackAndScrollsAreRefusedWithoutSendingWhenTheProcessIsGone() async {
+        for step in [FlowStep(action: "back"), FlowStep(action: "scroll", direction: "down"),
+                     FlowStep(action: "type", text: "x")] {
+            let (executor, _, log) = make(owner: other, running: false)
+            let outcome = await executor.execute(step)
+            guard case .failed(let reason) = outcome.status else { return XCTFail("\(step.action ?? ""): \(outcome.status)") }
+            XCTAssertTrue(reason.contains("is not running") && reason.contains("nothing was sent"), reason)
+            XCTAssertNil(outcome.failureKind, "AppProcessGone は種別なし(検証・操作の断りと同じ)")
+            XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.swipe") || $0.hasPrefix("primary.type") || $0.contains("back") }, "\(log.entries)")
+        }
+    }
+
+    /// 陰性対照: 居る・答えられない・自分の画面なら従来どおり送る(back は届く)
+    func testBackIsStillSentWhenTheProcessRunsOrCannotBeAsked() async {
+        for running in [Optional(true), nil] {
+            let (executor, _, _) = make(owner: other, running: running)
+            let outcome = await executor.execute(FlowStep(action: "back"))
+            if case .failed(let reason) = outcome.status { XCTAssertFalse(reason.contains("is not running"), reason) }
+        }
+        let (same, _, _) = make(owner: app, running: false)
+        let outcome = await same.execute(FlowStep(action: "back"))
+        if case .failed(let reason) = outcome.status { XCTAssertFalse(reason.contains("is not running"), reason) }
+    }
+
+    // MARK: - select の空要素の理由
+
+    func testSelectEmptyReasonNamesTheStopWhenTheScenarioStoppedTheApp() async {
+        let (executor, _, _) = make(owner: other, running: false)
+        executor.appUnderTestLife.noteStopped(by: "terminateApp")
+        executor.launchedBundleID = nil  // terminateApp の後は起こした印が無い(AppProcessGone の対象外 = 止めた側の経路)
+        let outcome = await executor.execute(FlowStep(action: "select", locator: FlowLocator(id: "missing"), timeout: 0.1))
+        guard case .skipped(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(reason.contains("this scenario stopped it with terminateApp()"), reason)
+        XCTAssertTrue(reason.contains("select returned an empty element"), reason)
+        let (plain, _, _) = make(owner: app, running: true)
+        let normal = await plain.execute(FlowStep(action: "select", locator: FlowLocator(id: "missing"), timeout: 0.1))
+        guard case .skipped(let normalReason) = normal.status else { return XCTFail("\(normal.status)") }
+        XCTAssertEqual(normalReason, StepExecutor.selectNotFoundReason)
+    }
 }

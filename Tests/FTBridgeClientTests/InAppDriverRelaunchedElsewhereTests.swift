@@ -45,7 +45,7 @@ final class InAppDriverRelaunchedElsewhereTests: XCTestCase {
         XCTAssertTrue(detail.contains("started without the in-app bridge"), detail)
         d.appRunningProbe = { _ in false }
         let (again, _) = await fate(of: d)
-        XCTAssertNil(again, "印は落としたまま")
+        XCTAssertEqual(again, .processGone, "印は落としたまま(止めた扱いに戻らない)。居ないと確かめたのでプロセス消失の運命")
     }
 
     func testUnknownLifeKeepsTheStoppedAttribution() async {

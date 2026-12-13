@@ -732,6 +732,8 @@ struct RunScenario: AsyncParsableCommand {
         // 失敗時に「アプリより手前の別 window」を添える(Android のみ。adb を叩くのでここで注入する)
         // 緑で終わった回の「誰も見ていなかったクラッシュ」の警告の材料(iOS Simulator だけ)
         var simulatorCrashWatch: (bundle: String, udid: String, since: Date)?
+        // 同じく Android(crash バッファを緑の終わりに1回だけ読む)
+        var androidCrashWatch: (package: String, serial: String, since: Date)?
         if runPlatform == "android", let serial {
             let package = appBundleID
             core.foregroundOverlays = { lastLaunched in
@@ -743,6 +745,7 @@ struct RunScenario: AsyncParsableCommand {
             // crash バッファは時間で絞らないと前の run・前のシナリオの同じアプリのクラッシュまで拾うので、
             // このシナリオの開始以降に絞る(1 プロセス = 1 シナリオなので、ここがシナリオの開始)
             let scenarioStartedAt = Date()
+            androidCrashWatch = (package, serial, scenarioStartedAt)
             core.appProcessEvidence = { _ in
                 guard let raw = AndroidAppProcessEvidenceQuery.query(package: package, serial: serial),
                       !raw.running else { return [] }
@@ -907,14 +910,32 @@ struct RunScenario: AsyncParsableCommand {
         // **緑で終わったのに、このシナリオの間にアプリのクラッシュレポートが出ていた**(クラッシュの後にステップが
         // 無い・読みを「無い」で済ませる形)。クラッシュを見たステップが無いので appCrash は空のまま緑になる。
         // 赤にはしない(クラッシュを意図したシナリオがある)・警告だけ。.ips は落ちてから遅れて書かれるので待たない
+        // 結果 JSON の `appLossNotices` へも運ぶ(合否は変えない)
+        var appLossNotices: [String] = []
         if passed, !deviceTeardownOnly, LastAppCrash.shared.snapshot() == nil, let watch = simulatorCrashWatch,
            let hit = SimulatorCrashReport.findRecent(bundleID: watch.bundle, udid: watch.udid,
                                                      within: Date().timeIntervalSince(watch.since)) {
             let notice = "the app crashed while this scenario was running, but no step observed it: \(hit.path)"
                 + (hit.reason.map { " (\($0))" } ?? "")
             ConsoleOut.err("⚠️ \(notice)")
+            appLossNotices.append(notice)
             reportNotices.append(ReportNotice(english: notice,
                                               japanese: ScenarioReportText.unobservedAppCrash(path: hit.path, reason: hit.reason)))
+        }
+        // Android: crash バッファの FATAL / Fatal signal をシナリオの開始以降だけ読む(緑で終わった回だけ・1回。`AndroidLogcat.recent` は adb を3往復 = devices・date・logcat)。
+        // 開始前のクラッシュ(前のシナリオ)を拾わないよう窓は経過秒の切り上げで余裕を足さない = 開始直後 1 秒以内の落ちは拾えないことがある
+        if passed, !deviceTeardownOnly, LastAppCrash.shared.snapshot() == nil, let watch = androidCrashWatch,
+           let recent = try? AndroidLogcat.recent(
+               serial: watch.serial, packageName: nil, crashOnly: true,
+               sinceSeconds: max(1, Int(Date().timeIntervalSince(watch.since).rounded(.up))), maxLines: 5000),
+           let block = AndroidAppProcessEvidenceQuery.crashBlock(fromCrashLog: recent.lines.joined(separator: "\n"), package: watch.package),
+           !block.lines.isEmpty {
+            // 要約は塊の全行(Java = FATAL EXCEPTION・Process・例外の行 / ネイティブ = シグナル・原因・pid)。先頭の行だけでは何が落ちたか読めない
+            let summary = block.lines.joined(separator: " / ")
+            let notice = "the app crashed while this scenario was running, but no step observed it: \(summary)"
+            ConsoleOut.err("⚠️ \(notice)")
+            appLossNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice, japanese: ScenarioReportText.unobservedAppCrash(summary: summary)))
         }
         // 緑・赤どちらでも、このシナリオの間にシミュレータの SpringBoard / InputUI が落ちていたら事実として添える
         // (起き直す間はアプリが背景・キーボードが無い = その間のステップの ✅ は欠けた画面を見ている)。
@@ -955,6 +976,7 @@ struct RunScenario: AsyncParsableCommand {
         // ロックの待ちで止まっていた時間(結果 JSON の `lockWaitMs`)。待たなかったシナリオは載せない
         if core.runLocks.totalWaitedMs > 0 { finished.lockWaitMs = core.runLocks.totalWaitedMs }
         finished.orientationRestoreFailure = orientationRestoreFailure
+        if !appLossNotices.isEmpty { finished.appLossNotices = appLossNotices }
         emit(finished)
 
         // FM 失敗は各呼び出し箇所が nil を返して素通りさせる契約のため、結果からは見えない。
