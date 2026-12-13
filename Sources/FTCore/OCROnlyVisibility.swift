@@ -72,7 +72,7 @@ public enum OCROnlyVisibility {
     /// 「Ztestリスト」と件数の「0」だけ)。先頭の区切りも読めなければ(何も読めない・別の文字)従来どおり赤
     public static func rowLabelNotRead(lines: [String]?, expected: String) -> Bool {
         guard let lines, !lines.isEmpty else { return false }
-        let transcript = lines.joined(separator: " ")
+        let transcript = OCRHomoglyphs.linesForMatching(lines, expected: expected).joined(separator: " ")
         for candidate in [expected, mergedLabelHead(expected)].compactMap({ $0 }) {
             if TranscriptMatch.judge(transcript: transcript, expected: candidate).visible { return false }
             if TranscriptMatch.containsWithConfusableGlyphs(transcript: transcript, expected: candidate) { return false }
@@ -95,7 +95,8 @@ public enum OCROnlyVisibility {
                              inkStdDev: Double?, inkThreshold: Double) -> Outcome {
         guard let lines else { return .undetermined }
         if !lines.isEmpty {
-            let verdict = TranscriptMatch.judge(transcript: lines.joined(separator: " "), expected: expected)
+            let verdict = TranscriptMatch.judge(transcript: OCRHomoglyphs.linesForMatching(lines, expected: expected).joined(separator: " "),
+                                                expected: expected)
             return verdict.visible ? .visible(verdict.state) : .notVisible(verdict.state)
         }
         // **occlusionInkThreshold をそのまま流用する**(専用の定数を置かない)。根拠: 実 crop

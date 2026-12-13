@@ -14,6 +14,22 @@ final class OCROnlyVisibilityTests: XCTestCase {
         XCTAssertEqual(outcome, .visible(.fullyVisible))
     }
 
+    /// 英字の期待をキリル文字の同形異字で読んだ回(実測: `ap` → `ар` = U+0430・U+0440)は見えているに数える(畳まないと描かれた英字を誤って赤にする)
+    func testCyrillicLookalikeReadingOfLatinExpectedIsVisible() {
+        XCTAssertEqual(OCROnlyVisibility.judge(lines: ["\u{0430}\u{0440}"], expected: "ap", inkStdDev: nil, inkThreshold: threshold),
+                       .visible(.fullyVisible))
+        XCTAssertFalse(OCROnlyVisibility.rowLabelNotRead(lines: ["\u{0430}\u{0440}"], expected: "ap"))
+    }
+
+    /// 期待そのものがキリル文字なら畳まない = 本物のキリル文字の期待を英字の読みで緑にせず、キリル文字の読みは読めたまま
+    func testCyrillicExpectedIsNotFoldedToLatin() {
+        XCTAssertEqual(OCROnlyVisibility.judge(lines: ["\u{0430}\u{0440}"], expected: "\u{0430}\u{0440}", inkStdDev: nil, inkThreshold: threshold),
+                       .visible(.fullyVisible))
+        XCTAssertEqual(OCROnlyVisibility.judge(lines: ["ap"], expected: "\u{0430}\u{0440}", inkStdDev: nil, inkThreshold: threshold),
+                       .notVisible(.textMismatch))
+        XCTAssertTrue(OCROnlyVisibility.rowLabelNotRead(lines: ["ap"], expected: "\u{0430}\u{0440}"))
+    }
+
     func testLinesWithUnrelatedTextAreNotVisible() {
         let outcome = OCROnlyVisibility.judge(lines: ["ピン留め"], expected: "概要",
                                               inkStdDev: nil, inkThreshold: threshold)

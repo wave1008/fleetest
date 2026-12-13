@@ -556,7 +556,8 @@ public enum RegionText {
             let accumulated = Reading(lines: reading.lines,
                                       elapsedMs: (last?.elapsedMs ?? 0) + reading.elapsedMs,
                                       attempts: index + 1, pixels: reading.pixels)
-            if readable(expected: expected, lines: reading.lines) { return (true, accumulated) }
+            // 同形異字(英字をキリル文字で読む = `ap` → `ар`)は畳んで照合する(畳まないと描かれた英字を読めなかったことにする)
+            if readable(expected: expected, lines: OCRHomoglyphs.linesForMatching(reading.lines, expected: expected)) { return (true, accumulated) }
             // **1行も読めない crop は段を上げない** —— 拡大は画素を増やすだけで文字を作らないので、
             // 覆い・空白・画面外はどこまで上げても読めない(実測: ×1 で無読の 3 枚は ×2/×3 でも 0 枚が
             // 読めた)。ここで止めるのが効くのは、覆いが消えるのを待つ poll 周回 —— 毎周 3 回撃つと
@@ -569,7 +570,7 @@ public enum RegionText {
                       let regional = await readTextRegion(pngData: pngData, frame: frame, screen: screen,
                                                           cropPadding: cropPadding, languages: languages)
                 else { return (false, accumulated) }
-                guard readable(expected: expected, lines: regional.lines) else {
+                guard readable(expected: expected, lines: OCRHomoglyphs.linesForMatching(regional.lines, expected: expected)) else {
                     // 読めなかった行は返さない(0行のまま)が、撃った読みの所要と回数は記録に残す(統計・遅れて戻った読みの記録)
                     return (false, Reading(lines: accumulated.lines, elapsedMs: accumulated.elapsedMs + regional.elapsedMs,
                                            attempts: index + 2, pixels: accumulated.pixels))

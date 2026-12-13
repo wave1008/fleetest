@@ -215,6 +215,17 @@ final class RegionTextTests: XCTestCase {
         XCTAssertTrue(resolved.readable, "描いた文字列が読めるはず: \(resolved.reading.lines)")
     }
 
+    /// キリル文字の同形異字で返った読みも、英字の期待なら畳んで照合する(本物の Vision を通す。英語の認識器は描いた「ар」を
+    /// `аp`(U+0430 + ラテン文字の p)と返す = macOS 27.2 で実測。ロシア語の認識器や大文字・4文字の語はラテン文字で返るので使えない)
+    func testResolveFoldsCyrillicLookalikeReadingForLatinExpected() async throws {
+        let png = makeTextPNG("\u{0430}\u{0440}")
+        let rect = FTRect(x: 0, y: 0, width: 240, height: 80)
+        let resolvedRaw = await RegionText.resolve(expected: "ap", pngData: png, frame: rect, screen: rect)
+        let resolved = try XCTUnwrap(resolvedRaw)
+        XCTAssertTrue(resolved.reading.lines.joined().contains("\u{0430}"), "前提が崩れた = Vision の版で読みが変わった(コードの退行ではない)。キリル文字で返る別の文字列で採り直す: \(resolved.reading.lines)")
+        XCTAssertTrue(resolved.readable, "畳めば英字の期待として読める: \(resolved.reading.lines)")
+    }
+
     /// 段を上げても読めない画像(白紙 = 覆い/空白の代理)は readable=false のまま FM へ回る
     func testResolveStaysUnreadableForBlankImage() async throws {
         let png = makeTextPNG(nil)

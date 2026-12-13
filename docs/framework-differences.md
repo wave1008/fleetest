@@ -532,8 +532,8 @@ ACTION_SET_TEXT が拒まれる / Android のツールチップ・一部のオ�
 SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40(送りの始点を入力欄から外す・探索でキーボードの下を見えていないと数える)。
 それ以前に緑になったもの: CMP の inputs S0030/40(見切れた欄の送り・補完欄を先頭へ)・SwiftUI の sheet の探索・inputs S0020。
 
-**同じ型の残り(未対処・再現していない)**: テキストの可視性検証の OCR 段も英語モデルのキリル同形異字で読み違えうる
-(固定コーパス `Tests/Fixtures/OcclusionCrops/` の読みを1件ずつ見てから畳む)。
+**同じ型**: テキストの可視性検証の OCR 段(`RegionText.resolve`・`OCROnlyVisibility`)も畳んで照合する(`OCRHomoglyphs.linesForMatching`。
+語ごとに、同形でないキリル・ギリシャ文字を含む語は畳まない = 行ごとに畳む type の読み返しより狭い。固定コーパス `Tests/Fixtures/OcclusionCrops/` にキリル・ギリシャ文字の読みは無い)。
 
 ---
 
