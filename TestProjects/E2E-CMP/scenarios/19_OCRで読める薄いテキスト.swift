@@ -1,5 +1,5 @@
 // 19_OCRで読める薄いテキスト.swift
-// occlusion-guard の Tier-2(Vision OCR)段を通す witness。E2EAppIOS の同名シナリオを CMP へ移植。
+// テキストの可視性検証の Tier-2(Vision OCR)段を通す witness。E2EAppIOS の同名シナリオを CMP へ移植。
 // `#txt_ocr_faint`(診断画面)は白地固定・gray 220/255・160x44dp・17sp でインクを薄くしてあり、
 // Tier-1 の足切り(既定 12)を通らず Tier-2 の OCR 判定(期待文字列 `ocr=readable` が丸ごと
 // 読めれば FM を省く)まで届く。**色・枠・フォントサイズは変えない**(値の根拠は

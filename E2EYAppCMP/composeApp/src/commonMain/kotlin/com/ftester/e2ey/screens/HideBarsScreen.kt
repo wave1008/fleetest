@@ -40,7 +40,7 @@ import com.ftester.e2ey.ui.TaggedText
 
 private fun pad2(n: Int) = n.toString().padStart(2, '0')
 
-// A10: nestedScroll で送りの向きを読み、上部バー・FAB・下部バーを平行移動で隠す(木には居続ける)。
+// A10: nestedScroll で送りの向きを読み、上部バー・FAB・下部バーを平行移動で隠す(iOS の木には居続け、Android の木からは外れる = 観測)。
 // 隠れたバーが上の echo 領域へはみ出して覆わないよう、容器を clipToBounds で切る。
 @Composable
 fun HideBarsScreen() {

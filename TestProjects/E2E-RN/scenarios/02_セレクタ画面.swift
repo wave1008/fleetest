@@ -23,15 +23,9 @@ class セレクタ画面の機能一式が正しく動くこと {
                 condition {
                     launchApp()
                 }.expectation {
-                    // 起動直後は a11y ツリー完成後もポインタ入力を一時的に取りこぼす実装が
-                    // Flutter で実測されている。RN で同じ罠があるかは未検証だが、害の無い
-                    // 1往復なので安全側として残す。
-                    //
-                    // visibility: .any = これは可視性の**検証**ではなく同期のための1往復。
-                    // FM はホスト全体で直列化(約1回/秒)されるため、全 launchApp で FM を
-                    // 呼ぶとコストだけが乗る。**可視性の検証と、occlusion-guard の誤判定を
-                    // 検出する役目は 01_起動と画面遷移 が既定(true)のまま担う**
-                    // (README「既知の fleetest 欠陥」参照。ここで guard を切っても検出器は死なない)。
+                    // 起動直後のポインタ入力の取りこぼし(Flutter で実測・RN は未確認)を避ける。
+                    // visibility: .any = 可視性の確かめではなく同期の1往復(FM は直列なので全 launchApp には乗せない)。
+                    // 可視性の確かめは 01_起動と画面遷移 が既定(.visible)のまま担う。
                     exist("#txt_home_marker", visibility: .any)
                 }.action {
                     tap("#nav_selector")

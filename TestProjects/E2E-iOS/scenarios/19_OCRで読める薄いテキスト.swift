@@ -1,6 +1,6 @@
-// occlusion-guard の Tier-2(Vision OCR)段を通す回帰。
+// テキストの可視性検証の Tier-2(Vision OCR)段を通す回帰。
 //
-// witness は E2EAppIOS の `#txt_ocr_faint`(診断画面)。guard は「幾何で無罪 かつ 領域に
+// witness は E2EAppIOS の `#txt_ocr_faint`(診断画面)。検証は「幾何で無罪 かつ 領域に
 // インクがある」なら Tier-1 で FM を省くが、この対象はインクを薄くしてあり Tier-1 の
 // 足切り(既定 12)を通らない。Tier-1 を通らなかった crop だけが Tier-2(OCR)へ行き、
 // 期待文字列 `ocr=readable` が丸ごと読めれば FM を省いて素通りする。
