@@ -1035,7 +1035,7 @@ extension StepExecutor {
                 // (基準が無いと門が働かず、ランチャーを払って通知のシェードを開いた = 33周目 amax F1・F2)
                 startedOnOther = Self.startOwnerOtherThanLaunched(treeSession: snapshot.sessionBundleID, launched: startBaselineBundleID)
                 // 始点の木が、プロセスの居ないアプリに代わって前面へ出た別アプリのものなら、その画面を払わず断る(AppProcessGone)
-                if let gone = await appGoneFailure(owner: snapshot.sessionBundleID) {
+                if let gone = await appGoneFailure(owner: snapshot.sessionBundleID) { searchReportedAppGoneThisStep = true
                     return ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
                                               hintJumps: hintJumps, swipes: swipes, appGone: gone)
                 }
@@ -1058,7 +1058,7 @@ extension StepExecutor {
                 if let base = searchBundleID, !base.isEmpty, let owner = snapshot.sessionBundleID, !owner.isEmpty,
                    owner != base, owner != lastCheckedOwner {
                     lastCheckedOwner = owner
-                    if await appGoneFailure(owner: owner) != nil {
+                    if await appGoneFailure(owner: owner) != nil { searchReportedAppGoneThisStep = true
                         return ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
                                                   hintJumps: hintJumps, swipes: swipes,
                                                   appGone: AppProcessGone.messageAfterSearch(

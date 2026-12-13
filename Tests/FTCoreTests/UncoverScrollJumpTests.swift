@@ -122,9 +122,10 @@ final class UncoverKeyboardScrollJumpTests: XCTestCase {
                      "前提: 帯用の判定ではこの形を送れない")
         XCTAssertEqual(TapTargetGeometry.uncoverKeyboardScrollJump(target: memo, keyboard: keyboard, container: container),
                        129)   // 662 − 541 + 8
-        XCTAssertNil(TapTargetGeometry.uncoverDragArea(container: container, cover: keyboard),
-                     "前提: 帯用の領域ではキーボードの下を選んで空になる")
         XCTAssertEqual(TapTargetGeometry.keyboardUncoverDragArea(container: container, keyboard: keyboard),
+                       FTRect(x: 0, y: 306, width: 402, height: 235))
+        // 帯用の領域も、容器の下端まで届く覆いには上側の帯を選ぶ(中心線より上に始まっても下側の空へ回らない)= 同じ帯
+        XCTAssertEqual(TapTargetGeometry.uncoverDragArea(container: container, cover: keyboard),
                        FTRect(x: 0, y: 306, width: 402, height: 235))
     }
 

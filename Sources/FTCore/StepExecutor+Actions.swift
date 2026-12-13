@@ -243,7 +243,7 @@ extension StepExecutor {
         }
         phase.snapshotMs += Self.ms(clock.now - start)
         // アプリのプロセスが居ないのに別アプリの木で解決しようとしているなら、撃たずに断る(AppProcessGone)
-        if let gone = await appGoneFailure(owner: snapshot.sessionBundleID) {
+        if let gone = await appGoneFailure(owner: snapshot.sessionBundleID, sentSwipes: scrollSwipesThisStep ?? 0) {
             return StepOutcome(status: failedWithoutKind(gone))
         }
         // 起動直後の最初のロケータ操作だけ、配置の静止を待ってから解決する(pendingLaunchSettle の doc)。

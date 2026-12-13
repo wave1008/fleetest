@@ -436,12 +436,12 @@ extension StepExecutorTests {
                               [inputField(ref: 1, id: "field", value: "hihi")]])
         primary.verifiesTypedText = false
         // 1回目の type(hi そのもの)では値遷移させない(resend テストと同じ理由)。
-        // clearInput+再送の2回(mutations 2,3回目)が終わってから hi に落ち着かせる
+        // clearInput(mutations 2回目)で欄は空に見え(打ち直しは消えたと確かめてから = DR-322)、再送(3回目)で hi に落ち着く
         var mutations = 0
         primary.onMutatingCall = {
             mutations += 1
-            guard mutations > 2 else { return }
-            primary.snapshotElements.append([self.inputField(ref: 1, id: "field", value: "hi")])
+            if mutations == 2 { primary.snapshotElements.append([self.inputField(ref: 1, id: "field", value: nil)]) }
+            if mutations >= 3 { primary.snapshotElements.append([self.inputField(ref: 1, id: "field", value: "hi")]) }
         }
         let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
         let step = FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hi")

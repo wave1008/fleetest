@@ -862,8 +862,9 @@ extension StepExecutorTests {
         func note(_ rect: FTRect?) async -> String {
             let primary = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [movingRow(y: 100)])
             let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
+            // 上限は猶予の後の1周まで要る: 不変2周 → 猶予を待って1本(DR-321)→ 次の周で端と確定 = 4周。3 だと上限で止まり注記が出ない
             let outcome = await executor.execute(
-                FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 3, scrollFrameRect: rect))
+                FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 5, scrollFrameRect: rect))
             return outcome.driverFallback ?? ""
         }
         let plain = await note(nil)

@@ -433,15 +433,6 @@ public final class StepExecutor {
         lastTreeThisStep?.sessionBundleID
     }
 
-    /// 起こしたアプリのプロセスが居ないのに、いま読んだ木が別のアプリのものなら、断り文を返す(`AppProcessGone`)。
-    /// `launchedBundleID` が nil(起こしていない・home / アプリ切替 / 終了の後)・照会が注入されていない・iOS では何も言わない
-    public func appGoneFailure(owner: String?) async -> String? {
-        guard let launched = launchedBundleID, let probe = appProcessRunning, let owner else { return nil }
-        guard await AppProcessGone.isGone(launched: launched, owner: owner, processRunning: { await probe(launched) })
-        else { return nil }
-        return AppProcessGone.message(launched: launched, owner: owner)
-    }
-
     public func noteAppLaunched(bundleID: String? = nil) {
         if let bundleID { launchedBundleID = bundleID }
         urlSentWithoutPackage = false
@@ -913,7 +904,7 @@ public final class StepExecutor {
         liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
         rendererAsksThisStep = [:]; touchLandsAskedThisStep = nil
         absenceReadWhileStoppedThisStep = nil
-        landedOnForeignAppThisStep = nil
+        landedOnForeignAppThisStep = nil; searchReportedAppGoneThisStep = false
         firstFrameBlankObserved = false
         failureKindThisStep = nil
         traceThisStep = StepTraceBuffer()
@@ -1045,7 +1036,8 @@ public final class StepExecutor {
                 if case .failed = status { markFailure(.assertion) }
                 // 時間切れの原因が前面のシステムアラートなら題名を添える(登録が無いときだけ・1往復)
                 // 読んだ木が別アプリのものでアプリのプロセスが居ないなら、通した検証も落ちた検証もその事実にする(DR-317)
-                if Self.isSuccess(status) || Self.isFailed(status), let gone = await appGoneFailure(owner: lastTreeOwnerThisStep) {
+                if Self.isSuccess(status) || (Self.isFailed(status) && !searchReportedAppGoneThisStep),
+                   let gone = await appGoneFailure(owner: lastTreeOwnerThisStep, sentSwipes: scrollSwipesThisStep ?? 0) {
                     status = failedWithoutKind(gone)
                 }
                 if Self.isSuccess(status),
@@ -1234,6 +1226,9 @@ public final class StepExecutor {
     var absenceReadWhileStoppedThisStep: (owner: String?, command: String?)?
     /// このステップが前面の別のアプリの画面で通った(`openedURLLandedOnAnotherApp`)ときの、その前面のアプリ
     var landedOnForeignAppThisStep: String?
+    /// 探索が AppProcessGone の文で止まった(始点・途中の2か所だけが立てる。別アプリの始点の断りは立てない)= 落ちた検証の文はもう
+    /// AppProcessGone。途中で止めた文は送った数を言うので、検証の後段で「何も送っていない」文へ上書きしない
+    var searchReportedAppGoneThisStep = false
     /// openURL が package なしで配られ、前面が対象アプリに戻るのをまだ見ていない(Android。`noteOpenedURLLanding` が読む。DR-303)
     var urlSentWithoutPackage = false
 

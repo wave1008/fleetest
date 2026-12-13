@@ -29,6 +29,15 @@ public enum AppProcessGone {
             + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
 
+    /// 探索が送りを撃って終わった後の読みで消えていた回の断り文(`message` の「何も送っていない」は事実に反する)。
+    /// 送りがどこに当たったか・いつ落ちたかは測っていないので言わない
+    public static func messageAfterSwipes(launched: String, owner: String, sentSwipes: Int) -> String {
+        "the app process (\(launched)) is not running, and the screen read for this step belongs to \(owner)"
+            + " — this step sent \(sentSwipes) search swipe(s) before that read and nothing after it. The selector can match"
+            + " another app's screen, so the result would not be about \(launched)"
+            + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
+    }
+
     /// 対象を持たない操作(`back()`・送り・セレクタ無しの打鍵)の断り文。前面は別のアプリなので、送ればそちらへ効く
     public static func operationMessage(launched: String, owner: String) -> String {
         "the app process (\(launched)) is not running, and what is in front belongs to \(owner)"
