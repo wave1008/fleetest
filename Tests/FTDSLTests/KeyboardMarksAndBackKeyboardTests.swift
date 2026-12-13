@@ -1,6 +1,6 @@
 // アプリを離れる・止める・URL で移すコマンドの後は、直前の type の「キーボードが出るのを待つ」印を持ち越さない
 // (持ち越すと次のロケータ操作が上限まで待って事実と違う keyboard-not-shown-after-type を立てた)。
-// back() がキーボードを閉じただけだったとき、後続の失敗の ⚠️ がそれを名指す。
+// back() がキーボードを閉じただけ・戻っていないと言えるとき、後続の失敗の ⚠️ がそれを名指す。
 
 import XCTest
 import FTCore
@@ -20,7 +20,7 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
         func launch(bundleID: String) async throws {}
         func snapshot() async throws -> SnapshotResponse {
             var snapshot = SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 400, height: 800),
-                             elements: [ElementInfo(ref: 1, type: "button", identifier: "a", label: "A", value: nil,
+                             elements: [ElementInfo(ref: 1, type: "button", identifier: screenID, label: screenID.uppercased(), value: nil,
                                                     placeholder: nil, enabled: true,
                                                     frame: FTRect(x: 10, y: 10, width: 100, height: 40), depth: 0)],
                              truncatedCount: 0)
@@ -28,7 +28,20 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
             snapshot.keyboardShown = keyboardUp
             return snapshot
         }
-        func back() async throws { keyboardUp = false }
+        /// true なら in-app の申告が「戻る身振りが無い」(深さ 1 のスタックだけ)と答え、back() は左端のドラッグを撃たない(back-no-gesture)
+        var noBackGesture = false
+        /// true なら back() が左端のドラッグで押せる要素を横切り(back-crossed-tappables)、木が別の画面に替わる
+        var crossesTappables = false
+        private(set) var lastBackCrossedTappables = false
+        private var screenID = "a"
+        func inAppBackGesture() async -> BackGestureFactsResponse? {
+            noBackGesture ? BackGestureFactsResponse(stacks: [.init(depth: 1, popEnabled: true)], leftEdgeRecognizers: [], flutterSurface: false) : nil
+        }
+        func back() async throws {
+            if noBackGesture, await BackGestureGate.current?.skipsDrag() == true { return }
+            if crossesTappables { lastBackCrossedTappables = true; screenID = "z" }
+            keyboardUp = false
+        }
         func home() async throws {}
         func openURL(_ url: String, bundleID: String?) async throws {}
         func tap(ref: Int) async throws {}
@@ -40,11 +53,13 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
         func terminate() async throws {}
     }
 
-    private func run(platform: String = "ios", keyboardUp: Bool = false,
+    private func run(platform: String = "ios", keyboardUp: Bool = false, noBackGesture: Bool = false, crossesTappables: Bool = false,
                      _ body: (FTDriveCore) -> Void) -> (core: FTDriveCore, events: [ScenarioEvent]) {
         var events: [ScenarioEvent] = []
         let driver = StubDriver()
         driver.keyboardUp = keyboardUp
+        driver.noBackGesture = noBackGesture
+        driver.crossesTappables = crossesTappables
         let core = FTDriveCore(driver: driver, platform: platform, app: "com.example.app",
                                scenarioID: "T.S0010", scenarioTitle: "t",
                                delegate: nil, healingEnabled: false, tunables: RunTunables(),
@@ -110,6 +125,34 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
             exist("#gone", waitSeconds: 0)
         }.events.filter { $0.kind == "log" }.compactMap(\.message)
         XCTAssertFalse(logs.contains { $0.contains("only closed the soft keyboard") }, "\(logs)")
+    }
+
+    /// 戻っていない形の back() の後の失敗は、⚠️ が直前の back() を名指す(撃っていない no-gesture は言い切り・木が同一の ineffective は推量)。
+    /// 間に別のステップが挟まれば名指さない。キーボードを閉じただけ・言い切らない注記(back-crossed-tappables)の back() には言わない
+    func testFailureAfterABackThatStayedNamesTheBack() {
+        let noGesture = "The preceding back() did not swipe"
+        let ineffective = "The preceding back() appears not to have moved the app off"
+        func logs(platform: String = "android", keyboardUp: Bool = false, noBackGesture: Bool = false, crossesTappables: Bool = false,
+                  _ body: () -> Void) -> [String] {
+            run(platform: platform, keyboardUp: keyboardUp, noBackGesture: noBackGesture, crossesTappables: crossesTappables) { _ in body() }
+                .events.filter { $0.kind == "log" }.compactMap(\.message)
+        }
+        let afterIneffective = logs { back(); exist("#gone", waitSeconds: 0) }
+        XCTAssertTrue(afterIneffective.contains { $0.contains(ineffective) }, "\(afterIneffective)")
+        XCTAssertFalse(afterIneffective.contains { $0.contains(noGesture) }, "\(afterIneffective)")
+
+        let afterNoGesture = logs(platform: "ios", noBackGesture: true) { back(); exist("#gone", waitSeconds: 0) }
+        XCTAssertTrue(afterNoGesture.contains { $0.contains(noGesture) }, "\(afterNoGesture)")
+        XCTAssertFalse(afterNoGesture.contains { $0.contains(ineffective) }, "\(afterNoGesture)")
+
+        let between = logs { back(); tap("#a"); exist("#gone", waitSeconds: 0) }
+        XCTAssertFalse(between.contains { $0.contains("The preceding back()") && !$0.contains("soft keyboard") }, "\(between)")
+
+        let keyboardOnly = logs(keyboardUp: true) { back(); exist("#gone", waitSeconds: 0) }
+        XCTAssertFalse(keyboardOnly.contains { $0.contains(ineffective) || $0.contains(noGesture) }, "\(keyboardOnly)")
+
+        let crossed = logs(platform: "ios", crossesTappables: true) { back(); exist("#gone", waitSeconds: 0) }
+        XCTAssertFalse(crossed.contains { $0.contains(ineffective) || $0.contains(noGesture) }, "\(crossed)")
     }
 
     /// Android の回転で Activity が作り直されキーボードが消えた(回した後の木がキーボード無し)なら印を捨てる。

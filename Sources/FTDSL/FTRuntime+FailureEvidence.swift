@@ -112,6 +112,18 @@ extension FTDriveCore {
         if precedingStepWasBackClosedKeyboard {
             emit(.log("⚠️ The preceding back() only closed the soft keyboard and \(BackEffect.keyboardClosedFact) \(BackEffect.keyboardClosedAdvice)"))
         }
+        // 直前の back() が戻っていない形の注記なら名指す(失敗文の案内は木だけで決まり前のステップを見ない = 従っても届かない「送れ」を出しうる)。
+        // 言うのは back() がしたことだけ(その後にアプリが自分で画面を替えた回は除けない)。言い切るのは撃っていない no-gesture だけ・
+        // ineffective は直後に1回読んだ木が同じだっただけ(遅れて効いた回もありうる)なので推量で言う
+        switch precedingStepBackStayNote {
+        case .backNoGesture?:
+            emit(.log("⚠️ The preceding back() did not swipe (nothing was touched), so it did not move the app off the screen it started from"
+                      + " — if the scenario meant to leave it, tap() the screen's own back or close control"))
+        case .backIneffective?:
+            emit(.log("⚠️ The preceding back() appears not to have moved the app off the screen it started from"
+                      + " (the tree right after it was identical to the one before) — see the note on that back() step"))
+        default: break
+        }
         let processEvidence = stoppedByScenario || (appProcessEvidenceRequiresLaunch && !appLaunchedInThisProcess)
             ? [] : appProcessEvidence?(appUnderTestLife == .launched) ?? []
         if !processEvidence.isEmpty {

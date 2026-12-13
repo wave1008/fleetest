@@ -1569,6 +1569,14 @@ public final class FTDriveCore {
     /// 同じ形で「注記 back-closed-keyboard の back()」(キーボードを閉じただけで画面を戻していない)。後続の失敗の ⚠️ が名指す
     private var _lastStepWasBackClosedKeyboard = false
     private var _stepBeforeLastWasBackClosedKeyboard = false
+    /// 同じ形で「戻っていない形の注記の back()」(back-no-gesture = 撃っていない / back-ineffective = 直後の木が前と同一)。その注記を持つ。
+    /// 言い切らない注記(back-stayed-on-screen・back-crossed-tappables)は入れない = 戻っていた回に「戻っていない」と言わない
+    private var _lastStepBackStayNote: StepNote?
+    private var _stepBeforeLastBackStayNote: StepNote?
+    var precedingStepBackStayNote: StepNote? {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return _stepBeforeLastBackStayNote
+    }
     var precedingStepWasBackClosedKeyboard: Bool {
         stateLock.lock(); defer { stateLock.unlock() }
         return _stepBeforeLastWasBackClosedKeyboard
@@ -1854,6 +1862,8 @@ public final class FTDriveCore {
             _lastStepWasBackLeftApp = command == "back" && notes.contains(.backLeftApp)
             _stepBeforeLastWasBackClosedKeyboard = _lastStepWasBackClosedKeyboard
             _lastStepWasBackClosedKeyboard = command == "back" && notes.contains(.backClosedKeyboard)
+            _stepBeforeLastBackStayNote = _lastStepBackStayNote
+            _lastStepBackStayNote = command == "back" ? [StepNote.backNoGesture, .backIneffective].first(where: notes.contains) : nil
         } else if executor.backFiredAtStepCount == stepCounter - 1 { executor.backFiredAtStepCount = stepCounter }  // back の直後のまま
         if let command, Self.stoppingCommands.contains(command) {
             // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
