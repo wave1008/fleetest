@@ -120,6 +120,8 @@ final class FocusRescueRelocationTests: XCTestCase {
         _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "first"), timeout: 1))
         _ = await executor.execute(FlowStep(action: "type", text: "a\n"))
         _ = await executor.execute(FlowStep(action: "type", text: "b"))
-        XCTAssertEqual(driver.typedRefs, [nil, nil], "2本目が叩いた欄(ref 9)へ回った: \(driver.typedRefs)")
+        // 1本目: typeDriver の無い構成(Android・xcuitest モード)は改行入りでも叩いた欄(ref 9)へ打つ(焦点の残った前の欄へ入れない)
+        XCTAssertEqual(driver.typedRefs.first, .some(9), "改行入りの1本目が叩いた欄へ打たれていない: \(driver.typedRefs)")
+        XCTAssertEqual(driver.typedRefs.last, .some(nil), "2本目が叩いた欄(ref 9)へ回った: \(driver.typedRefs)")
     }
 }
