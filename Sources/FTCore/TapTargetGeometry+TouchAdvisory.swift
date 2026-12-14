@@ -429,7 +429,7 @@ extension TapTargetGeometry {
         return x < screen.x || x > screen.x + screen.width || y < screen.y || y > screen.y + screen.height
     }
 
-    /// スクロール探索の「見つかった」ゲート専用の画面外判定。`StepExecutor.isClippedByViewport`
+    /// スクロール探索の「見つかった」ゲート専用の画面外判定。`TapTargetGeometry.isClippedByViewport`
     /// と同じサイズ免除を**軸ごとに**重ねる ——ある軸のサイズが `0 < size <= screen` に収まる
     /// ときだけ、その軸の中心はみ出しを判定に使う。収まらない(oversized/ゼロ)軸は判定から外す。
     /// **isClippedByViewport の全体免除とは意味が違う**: あちらは「寄せ(nudge)を諦める」判定で

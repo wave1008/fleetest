@@ -496,7 +496,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     case guardRetaken = "guard-retaken"
 
     /// `waitForSettle` の画面全体の待ちで、変わり続けたのが入力欄のカーソルの点滅だけだった(焦点の印のある欄・印が無ければキーボードが出ている間の欄)ので、止まったとみなして
-    /// 木の同期へ進んだ(`StepExecutor.isCaretBlink`)。**率が上がったら、点滅以外の細い動き(欄の中の細いインジケータ)を見落としていないか**
+    /// 木の同期へ進んだ(`CaretBlink.isCaretBlink`)。**率が上がったら、点滅以外の細い動き(欄の中の細いインジケータ)を見落としていないか**
     case settleIgnoredCaret = "settle-ignored-caret"
 
     /// inapp-boost の存在のアサーションが in-app の木では見つからず締め切りに来たので、アプリの XCUITest の木を1回照会し、
@@ -532,7 +532,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
 
     /// `type` がソフトキーボードを出した/動かした直後、次のロケータ操作の解決を
     /// `settledSignature` で押し上げアニメーションの収束まで待ったところ、**待っている間に
-    /// 実際に木が変わった**(= 待たなければ古い座標を掴んでいた)。`StepExecutor.pendingTypeKeyboardCheck`
+    /// 実際に木が変わった**(= 待たなければ古い座標を掴んでいた)。`StepExecutor.pendingTypeKeyboard`
     /// の doc 参照。**立つのは救えた回だけ**(最初から静止していれば立てない。guard-retaken と同じ思想)。
     /// **率が上がったらキーボードの押し上げが大きい/遅い画面**(WebView 等)を通っている
     case settledAfterKeyboard = "settled-after-keyboard"

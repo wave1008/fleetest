@@ -89,7 +89,7 @@ scrollView + 内側のリストは scroll 印の無い `other`」だが、実ア
 直後の `exist` が「要素が見つかりません」で **5/5 失敗**した(11:19 の空打ち導入から
 E2E-iOS を回すまで気付かなかった)。**距離を伸ばしても・画面端から離しても直らない**
 (ドライバの press→release はタップとして届く)。判定は
-`StepExecutor.pointIsTakenByFrontElement`(**触る1点**が手前の別要素に入るか。
+`FrontElementAtPoint.pointIsTakenByFrontElement`(**触る1点**が手前の別要素に入るか。
 面積比の `OcclusionSuspicion.covering` では部分的な重なりを取りこぼし、並列実行の
 フル E2E でだけ再発した)。
 

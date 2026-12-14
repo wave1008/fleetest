@@ -578,7 +578,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
 
     /// `dragGesture` の余白の既定値を固定する(テストが差し替えで値を明示していると既定を戻す変更が緑のまま通る)
     func testDragGestureMarginRatioIsPinned() {
-        XCTAssertEqual(StepExecutor.dragGestureMarginRatio, 0.15)
+        XCTAssertEqual(ScrollGeometry.dragGestureMarginRatio, 0.15)
     }
 
     /// 名指した容器があればそれを背面の容器として聞く(外の候補が複数でもよい。名指しに一致する容器が2つなら聞かない)。

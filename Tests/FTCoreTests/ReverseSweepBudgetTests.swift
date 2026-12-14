@@ -6,20 +6,20 @@ import XCTest
 
 final class ReverseSweepBudgetTests: XCTestCase {
     func testWithoutSkippingTheDefaultLimitStays() {
-        XCTAssertEqual(StepExecutor.reverseSweepBudget(forwardSwipes: 6, contentSkipped: false), 8)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: 6, contentSkipped: false), 8)
     }
 
     /// 実測の形: 枠なしの払い 6 本で末尾へ着き、逆走査 8 本では row_17 までしか戻れなかった(始点 row_01・対象 row_14)
     func testSkippingSearchGetsDragsForEveryForwardSwipe() {
-        XCTAssertEqual(StepExecutor.reverseSweepBudget(forwardSwipes: 6, contentSkipped: true), 24)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: 6, contentSkipped: true), 24)
     }
 
     func testFewSwipesKeepTheFloor() {
-        XCTAssertEqual(StepExecutor.reverseSweepBudget(forwardSwipes: 1, contentSkipped: true), 8)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: 1, contentSkipped: true), 8)
     }
 
     func testConstantsArePinned() {
-        XCTAssertEqual(StepExecutor.reverseSweepMaxSwipes, 8)
-        XCTAssertEqual(StepExecutor.reverseSweepDragsPerSkippingSwipe, 4)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepMaxSwipes, 8)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepDragsPerSkippingSwipe, 4)
     }
 }

@@ -85,17 +85,17 @@ extension StepExecutorTests {
 
         // 失敗の実測ケース: 中心 y=841.8 はタブ frame(〜840)の外だが下端帯の中 → 打たない
         let low = framed(ref: 1, id: "txt", x: 16, y: 831.7, width: 111.3, height: 20.3)
-        XCTAssertFalse(StepExecutor.emptyDragIsSafe(
+        XCTAssertFalse(EmptyDragGeometry.emptyDragIsSafe(
             x: 71.7, y: 841.8, of: low, in: [low, tabBar], screen: screen))
 
         // タブ frame 内は従来どおり pointIsTakenByFrontElement が拒否する
         let inBand = framed(ref: 1, id: "txt", x: 16, y: 815.7, width: 111.3, height: 20.3)
-        XCTAssertFalse(StepExecutor.emptyDragIsSafe(
+        XCTAssertFalse(EmptyDragGeometry.emptyDragIsSafe(
             x: 71.7, y: 825.8, of: inBand, in: [inBand, tabBar], screen: screen))
 
         // 帯より上で手前要素も無ければ打ってよい(通常のリスト内)
         let mid = framed(ref: 1, id: "row", x: 16, y: 700, width: 370, height: 56)
-        XCTAssertTrue(StepExecutor.emptyDragIsSafe(
+        XCTAssertTrue(EmptyDragGeometry.emptyDragIsSafe(
             x: 201, y: 728, of: mid, in: [mid, tabBar], screen: screen))
     }
 
@@ -105,20 +105,20 @@ extension StepExecutorTests {
         let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
         let button = framed(ref: 1, id: "btn_page_4", x: 119, y: 228, width: 163, height: 48)
         for finger in ["left", "right"] {
-            let end = try XCTUnwrap(StepExecutor.emptyDragEnd(of: button, x: 200, y: 252,
+            let end = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: button, x: 200, y: 252,
                                                               searching: finger, screen: screen))
             XCTAssertEqual(end.x, 200, "横の探索で横へ動かしてはいけない(\(finger))")
             XCTAssertEqual(end.y, 280, "矩形のすぐ下で離す")
         }
         for finger in ["up", "down", nil] as [String?] {
-            let end = try XCTUnwrap(StepExecutor.emptyDragEnd(of: button, x: 200, y: 252,
+            let end = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: button, x: 200, y: 252,
                                                               searching: finger, screen: screen))
             XCTAssertEqual(end.y, 252, "縦の探索は従来どおり横へ抜く")
             XCTAssertEqual(end.x, 286)
         }
         // 下に余地が無い要素は上へ抜く(下端の a11y 空白帯には降ろさない)
         let low = framed(ref: 2, id: "low", x: 119, y: 790, width: 163, height: 40)
-        let up = try XCTUnwrap(StepExecutor.emptyDragEnd(of: low, x: 200, y: 810,
+        let up = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: low, x: 200, y: 810,
                                                          searching: "left", screen: screen))
         XCTAssertEqual(up.y, 786)
     }
@@ -128,30 +128,30 @@ extension StepExecutorTests {
     func testFullWidthRowLeavesVerticallyTowardTheCentre() throws {
         let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
         let low = framed(ref: 1, id: "nav_time", x: 0, y: 782, width: 402, height: 56)
-        let up = try XCTUnwrap(StepExecutor.emptyDragEnd(of: low, x: 201, y: 810, searching: "up", screen: screen))
+        let up = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: low, x: 201, y: 810, searching: "up", screen: screen))
         XCTAssertEqual(up.x, 201)
         XCTAssertEqual(up.y, 778, "下半分の行は上へ抜く(中身が上へ動いて対象は中心へ寄る)")
         let high = framed(ref: 2, id: "nav_pager", x: 0, y: 118, width: 402, height: 56)
-        let down = try XCTUnwrap(StepExecutor.emptyDragEnd(of: high, x: 201, y: 146, searching: nil, screen: screen))
+        let down = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: high, x: 201, y: 146, searching: nil, screen: screen))
         XCTAssertEqual(down.y, 178, "上半分の行は下へ抜く")
         // **探索の向きがあれば、その指の向きへ抜く**(探索と逆へ抜くと、指の向きで変わる画面 = 隠れるバーが戻る。
         // E2EY-Flutter: 中心より上で止まった行への空打ちが指を下へ動かした)
         let upper = framed(ref: 5, id: "row_h_40", x: 0, y: 300, width: 402, height: 56)
-        XCTAssertEqual(try XCTUnwrap(StepExecutor.emptyDragEnd(of: upper, x: 201, y: 328, searching: "up", screen: screen)).y, 296)
-        let upperDown = try XCTUnwrap(StepExecutor.emptyDragEnd(of: upper, x: 201, y: 328, searching: "down", screen: screen))
+        XCTAssertEqual(try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: upper, x: 201, y: 328, searching: "up", screen: screen)).y, 296)
+        let upperDown = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: upper, x: 201, y: 328, searching: "down", screen: screen))
         XCTAssertEqual(upperDown.y, 360, "指が下向きの探索なら下へ抜く")
         // 指の向きに余地が無ければ逆へ(撃てないより良い): 上端に張り付いた行
         let top = framed(ref: 6, id: "top", x: 0, y: 2, width: 402, height: 56)
-        XCTAssertEqual(try XCTUnwrap(StepExecutor.emptyDragEnd(of: top, x: 201, y: 30, searching: "up", screen: screen)).y, 62)
+        XCTAssertEqual(try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: top, x: 201, y: 30, searching: "up", screen: screen)).y, 62)
         // **押す点が下端の帯で頭打ちになった行**(run の赤: 行 822〜・押す点 825 → 矩形の 4pt 外の 818 = 7pt しか動かず、
         // Compose のタッチの遊び(10pt)に収まって上の行のタップになった)は、軸に沿って 22pt 以上動かす
         let clamped = framed(ref: 4, id: "nav_infinite", x: 0, y: 822, width: 402, height: 52)
-        let far = try XCTUnwrap(StepExecutor.emptyDragEnd(of: clamped, x: 201, y: 825, searching: "up", screen: screen))
-        XCTAssertEqual(far.y, 825 - StepExecutor.emptyDragMinAlongAxisTravelPt)
-        XCTAssertEqual(StepExecutor.emptyDragMinAlongAxisTravelPt, 22, "Flutter kTouchSlop 18 + 余白 4")
+        let far = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: clamped, x: 201, y: 825, searching: "up", screen: screen))
+        XCTAssertEqual(far.y, 825 - EmptyDragGeometry.emptyDragMinAlongAxisTravelPt)
+        XCTAssertEqual(EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, 22, "Flutter kTouchSlop 18 + 余白 4")
         // インセットの行は従来どおり横へ抜く(縦へは落ちない)
         let inset = framed(ref: 3, id: "row", x: 16, y: 782, width: 330, height: 56)
-        let side = try XCTUnwrap(StepExecutor.emptyDragEnd(of: inset, x: 181, y: 810, searching: "up", screen: screen))
+        let side = try XCTUnwrap(EmptyDragGeometry.emptyDragEnd(of: inset, x: 181, y: 810, searching: "up", screen: screen))
         XCTAssertEqual(side.y, 810)
         XCTAssertEqual(side.x, 350)
     }
@@ -164,19 +164,19 @@ extension StepExecutorTests {
         let screen = FTRect(x: 0, y: 0, width: 393, height: 852)
 
         let fullBleed = framed(ref: 1, id: "cell", x: 0, y: 103, width: 393, height: 116)
-        XCTAssertNil(StepExecutor.emptyDragEndX(of: fullBleed, from: 196.5, screen: screen),
+        XCTAssertNil(EmptyDragGeometry.emptyDragEndX(of: fullBleed, from: 196.5, screen: screen),
                      "全幅の行は抜けられないので撃たないこと")
 
         // インセットの行(自前 SUT の形)は従来どおり右へ抜ける
         let inset = framed(ref: 2, id: "row_30", x: 16, y: 270, width: 330, height: 56)
-        XCTAssertEqual(StepExecutor.emptyDragEndX(of: inset, from: 181, screen: screen), 350)
+        XCTAssertEqual(EmptyDragGeometry.emptyDragEndX(of: inset, from: 181, screen: screen), 350)
         // 右端に貼り付いた行は左へ抜ける
         let atRight = framed(ref: 3, id: "row", x: 200, y: 270, width: 193, height: 56)
-        XCTAssertEqual(StepExecutor.emptyDragEndX(of: atRight, from: 296, screen: screen), 196)
+        XCTAssertEqual(EmptyDragGeometry.emptyDragEndX(of: atRight, from: 296, screen: screen), 196)
 
         // 返す点は必ず矩形の外(この不変条件が破れた瞬間にタップになる)
         for element in [inset, atRight] {
-            let end = StepExecutor.emptyDragEndX(of: element, from: element.frame.centerX,
+            let end = EmptyDragGeometry.emptyDragEndX(of: element, from: element.frame.centerX,
                                                  screen: screen)
             XCTAssertNotNil(end)
             if let end {
@@ -423,7 +423,7 @@ extension StepExecutorTests {
 
     /// 寄せを広げる最小量は、`dragGesture` が撃つ距離(量 × 0.9)の床を越えていること(下回ると撃たれずに払いへ落ちる)
     func testClipRecoveryMinimumJumpClearsTheDragFloor() {
-        XCTAssertGreaterThan(StepExecutor.clipRecoveryMinimumJump * 0.9, StepExecutor.minimumDragDistance)
+        XCTAssertGreaterThan(StepExecutor.clipRecoveryMinimumJump * 0.9, ScrollGeometry.minimumDragDistance)
         XCTAssertTrue(TapTargetGeometry.isClippedAtOneEdgeWithCentreInside(
             FTRect(x: 0, y: 605, width: 100, height: 200), container: FTRect(x: 0, y: 144, width: 400, height: 656),
             vertical: true))
@@ -541,7 +541,7 @@ extension StepExecutorTests {
     func testOffscreenJumpTowardsBelow() {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2400)
         let snapshot = hintSnapshot(screen: screen, hints: [hint("画面外テキスト", y: 7000)])
-        let jump = StepExecutor.offscreenJump(step: scrollStep("画面外テキスト"),
+        let jump = ScrollHintJump.offscreenJump(step: scrollStep("画面外テキスト"),
                                               snapshot: snapshot, finger: .up)
         XCTAssertEqual(jump ?? -1, 7000 - 2400 * 0.4, accuracy: 0.5)
     }
@@ -550,9 +550,9 @@ extension StepExecutorTests {
     func testOffscreenJumpIgnoresWrongDirection() {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2400)
         let above = hintSnapshot(screen: screen, hints: [hint("画面外テキスト", y: -3000)])
-        XCTAssertNil(StepExecutor.offscreenJump(step: scrollStep("画面外テキスト"),
+        XCTAssertNil(ScrollHintJump.offscreenJump(step: scrollStep("画面外テキスト"),
                                                 snapshot: above, finger: .up))
-        XCTAssertNotNil(StepExecutor.offscreenJump(step: scrollStep("画面外テキスト"),
+        XCTAssertNotNil(ScrollHintJump.offscreenJump(step: scrollStep("画面外テキスト"),
                                                    snapshot: above, finger: .down))
     }
 
@@ -560,13 +560,13 @@ extension StepExecutorTests {
     func testOffscreenJumpFallsBackToSwipe() {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2400)
         let snapshot = hintSnapshot(screen: screen, hints: [hint("別の要素", y: 7000)])
-        XCTAssertNil(StepExecutor.offscreenJump(step: scrollStep("画面外テキスト"),
+        XCTAssertNil(ScrollHintJump.offscreenJump(step: scrollStep("画面外テキスト"),
                                                 snapshot: snapshot, finger: .up))
-        XCTAssertNil(StepExecutor.offscreenJump(step: scrollStep("別の要素"),
+        XCTAssertNil(ScrollHintJump.offscreenJump(step: scrollStep("別の要素"),
                                                 snapshot: snapshot, finger: .left))
         let empty = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [],
                                      truncatedCount: 0)
-        XCTAssertNil(StepExecutor.offscreenJump(step: scrollStep("別の要素"),
+        XCTAssertNil(ScrollHintJump.offscreenJump(step: scrollStep("別の要素"),
                                                 snapshot: empty, finger: .up))
     }
 
@@ -575,7 +575,7 @@ extension StepExecutorTests {
     func testOffscreenJumpSkipsNearTargets() {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2400)
         let near = hintSnapshot(screen: screen, hints: [hint("画面外テキスト", y: 2400 * 0.4 + 500)])
-        XCTAssertNil(StepExecutor.offscreenJump(step: scrollStep("画面外テキスト"),
+        XCTAssertNil(ScrollHintJump.offscreenJump(step: scrollStep("画面外テキスト"),
                                                 snapshot: near, finger: .up))
     }
 
@@ -584,15 +584,15 @@ extension StepExecutorTests {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2400)
         let below = hintSnapshot(screen: screen,
                                  hints: [hint("a", y: 5000), hint("b", y: 7000, height: 200)])
-        XCTAssertEqual(StepExecutor.offscreenEdgeJump(snapshot: below, finger: .up) ?? -1,
+        XCTAssertEqual(ScrollHintJump.offscreenEdgeJump(snapshot: below, finger: .up) ?? -1,
                        7200 - 2400, accuracy: 0.5)
-        XCTAssertNil(StepExecutor.offscreenEdgeJump(snapshot: below, finger: .down),
+        XCTAssertNil(ScrollHintJump.offscreenEdgeJump(snapshot: below, finger: .down),
                      "上方向にヒントが無ければ跳ばない")
         // 端の閾値は 100px(過走が端でクランプされるため scrollTo の 30% より攻められる)
         let close = hintSnapshot(screen: screen, hints: [hint("a", y: 2400 + 50, height: 100)])
-        XCTAssertNotNil(StepExecutor.offscreenEdgeJump(snapshot: close, finger: .up))
+        XCTAssertNotNil(ScrollHintJump.offscreenEdgeJump(snapshot: close, finger: .up))
         let above = hintSnapshot(screen: screen, hints: [hint("a", y: -2510)])
-        XCTAssertEqual(StepExecutor.offscreenEdgeJump(snapshot: above, finger: .down) ?? 1,
+        XCTAssertEqual(ScrollHintJump.offscreenEdgeJump(snapshot: above, finger: .down) ?? 1,
                        -2510, accuracy: 0.5)
     }
 
@@ -600,23 +600,23 @@ extension StepExecutorTests {
     func testDragGestureGeometry() {
         let container = FTRect(x: 0, y: 332, width: 1080, height: 1900)
         // 指を上へ: 下端マージンから上へ
-        let up = StepExecutor.dragGesture(jump: 1000, container: container)
+        let up = ScrollGeometry.dragGesture(jump: 1000, container: container)
         XCTAssertNotNil(up)
         XCTAssertEqual(up!.fromX, 540)
         XCTAssertEqual(up!.fromY, 332 + 1900 - 285, accuracy: 0.5)   // マージン 15% = 285
         XCTAssertEqual(up!.fromY - up!.toY, 900, accuracy: 0.5)      // 1000 * 0.9
         // 長距離は可動域(70%)でクランプ
-        let far = StepExecutor.dragGesture(jump: 10000, container: container)
+        let far = ScrollGeometry.dragGesture(jump: 10000, container: container)
         XCTAssertEqual(far!.fromY - far!.toY, 1900 * 0.7, accuracy: 0.5)
         // 指を下へ: 上端マージンから下へ
-        let down = StepExecutor.dragGesture(jump: -1000, container: container)
+        let down = ScrollGeometry.dragGesture(jump: -1000, container: container)
         XCTAssertEqual(down!.toY - down!.fromY, 900, accuracy: 0.5)
         // 潰れたコンテナ・極小距離は nil
-        XCTAssertNil(StepExecutor.dragGesture(jump: 1000,
+        XCTAssertNil(ScrollGeometry.dragGesture(jump: 1000,
                                               container: FTRect(x: 0, y: 0, width: 100, height: 60)))
-        XCTAssertNil(StepExecutor.dragGesture(jump: 40, container: container))
+        XCTAssertNil(ScrollGeometry.dragGesture(jump: 40, container: container))
         //: 高さ 104px の低い一覧(usable 72.8)でも、距離が足りれば撃つ
-        let low = StepExecutor.dragGesture(jump: 90, container: FTRect(x: 0, y: 100, width: 800, height: 104))
+        let low = ScrollGeometry.dragGesture(jump: 90, container: FTRect(x: 0, y: 100, width: 800, height: 104))
         XCTAssertNotNil(low)
         XCTAssertEqual(low!.fromY - low!.toY, 72.8, accuracy: 0.5)
     }
@@ -631,16 +631,16 @@ extension StepExecutorTests {
                         frame: FTRect(x: x, y: y, width: w, height: h), depth: 1)
         }
         // 右へはみ出し(右端 500 > 386)→ 指を左(+)・量 = 114 + 24
-        XCTAssertEqual(StepExecutor.clipRecoveryJump(for: el(380, 690, 120, 60), viewport: vp,
+        XCTAssertEqual(ScrollRecoveryGeometry.clipRecoveryJump(for: el(380, 690, 120, 60), viewport: vp,
                                                      finger: .left) ?? 0, 138, accuracy: 0.5)
         // 左へはみ出し → 指を右(−)
-        XCTAssertEqual(StepExecutor.clipRecoveryJump(for: el(-40, 690, 120, 60), viewport: vp,
+        XCTAssertEqual(ScrollRecoveryGeometry.clipRecoveryJump(for: el(-40, 690, 120, 60), viewport: vp,
                                                      finger: .right) ?? 0, -80, accuracy: 0.5)
         // 下へはみ出し → 指を上(+)
-        XCTAssertEqual(StepExecutor.clipRecoveryJump(for: el(16, 740, 120, 56), viewport: vp,
+        XCTAssertEqual(ScrollRecoveryGeometry.clipRecoveryJump(for: el(16, 740, 120, 56), viewport: vp,
                                                      finger: .up) ?? 0, 70, accuracy: 0.5)
         // 完全に見えている → nil(回収不要)
-        XCTAssertNil(StepExecutor.clipRecoveryJump(for: el(20, 692, 120, 56), viewport: vp,
+        XCTAssertNil(ScrollRecoveryGeometry.clipRecoveryJump(for: el(20, 692, 120, 56), viewport: vp,
                                                    finger: .left))
     }
 
@@ -649,17 +649,17 @@ extension StepExecutorTests {
     func testDragGestureHorizontalGeometry() {
         let container = FTRect(x: 16, y: 690, width: 370, height: 60)
         // 指を左へ: 右端マージンから左へ
-        let left = StepExecutor.dragGesture(jump: 200, container: container, vertical: false)
+        let left = ScrollGeometry.dragGesture(jump: 200, container: container, vertical: false)
         XCTAssertNotNil(left)
         XCTAssertEqual(left!.fromY, 720)                              // y = 中心線
         XCTAssertEqual(left!.toY, 720)
         XCTAssertEqual(left!.fromX, 16 + 370 - 370 * 0.15, accuracy: 0.5)
         XCTAssertEqual(left!.fromX - left!.toX, 180, accuracy: 0.5)   // 200 * 0.9
         // 指を右へ: 左端マージンから右へ
-        let right = StepExecutor.dragGesture(jump: -200, container: container, vertical: false)
+        let right = ScrollGeometry.dragGesture(jump: -200, container: container, vertical: false)
         XCTAssertEqual(right!.toX - right!.fromX, 180, accuracy: 0.5)
         // 幅が細い容器は nil(縦と同じ下限規則が幅に掛かる)
-        XCTAssertNil(StepExecutor.dragGesture(
+        XCTAssertNil(ScrollGeometry.dragGesture(
             jump: 200, container: FTRect(x: 0, y: 0, width: 60, height: 800), vertical: false))
     }
 
@@ -668,13 +668,13 @@ extension StepExecutorTests {
         // 画面(高さ 2400)より下へはみ出した容器
         let container = FTRect(x: 0, y: 332, width: 1080, height: 3000)
         let viewport = FTRect(x: 0, y: 0, width: 1080, height: 2400)
-        let clipped = StepExecutor.dragGesture(jump: 5000, container: container, viewport: viewport)
+        let clipped = ScrollGeometry.dragGesture(jump: 5000, container: container, viewport: viewport)
         XCTAssertNotNil(clipped)
         // 交差は y 332..2400(高さ 2068)。始点は下端マージン(15%)の内側 = 画面内
         XCTAssertLessThanOrEqual(clipped!.fromY, 2400)
         XCTAssertEqual(clipped!.fromY, 332 + 2068 - 2068 * 0.15, accuracy: 0.5)
         // viewport を渡さなければ従来どおり(既存の呼び出しを壊さない)
-        let raw = StepExecutor.dragGesture(jump: 5000, container: container)
+        let raw = ScrollGeometry.dragGesture(jump: 5000, container: container)
         XCTAssertGreaterThan(raw!.fromY, 2400, "交差を取らないと画面外を撃つ = これが直した対象")
     }
 

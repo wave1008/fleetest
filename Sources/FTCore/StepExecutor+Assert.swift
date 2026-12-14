@@ -106,15 +106,6 @@ extension StepExecutor {
         return snapshot
     }
 
-    /// 要素が容器の可視域と重ならない、または見えている部分が床に届かず中心が外に落ちる(= 画面に描かれていない)
-    static func isClippedAwayByItsContainer(_ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
-        guard let container = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: true) else {
-            return false
-        }
-        if ScrollGeometry.intersection(element.frame, container) == nil { return true }
-        return TapTargetGeometry.thinVisibleSliver(for: element, in: elements, inferring: true) != nil
-    }
-
     /// 失敗メッセージに「対象を覆っているアプリ内要素」を添える(あれば)。
     /// **アプリ内メッセージ・モーダルの検出はこれが唯一の手段**(同一プロセスなので
     /// AndroidForegroundWindows では捕まらない)。FM が落ちていても効く幾何判定。
@@ -139,7 +130,7 @@ extension StepExecutor {
         guard let element,
               // 容器の外へはみ出して描かれていない行は、覆われているのではなく描かれていない(
               // 固定領域の echo が「覆い」に見えるだけ)
-              !Self.isClippedAwayByItsContainer(element, in: elements),
+              !TapTargetGeometry.isClippedAwayByItsContainer(element, in: elements),
               let chosen = OcclusionSuspicion.covering(element: element, in: elements, screen: screen)
         else { return ("", false) }
         // 塗り順が「覆いは奥」と答えた組は同じ枠の他の候補で見直す(DR-235)
@@ -341,8 +332,8 @@ extension StepExecutor {
 
     /// 上の判定そのもの(notExist・ifCanSelect・select が共有する)。層の裏なら立てる注記、そうでなければ nil。副作用なし
     func absenceBehindModalNote(_ snapshot: SnapshotResponse, step: FlowStep? = nil) async -> StepNote? {
-        if let step, Self.scopeContainerIsInModal(step, snapshot) { return nil }
-        if Self.hasModalScope(snapshot) || (snapshot.coveredByFrontWindow?.droppedCount ?? 0) > 0 || ownDialogHint() != nil {
+        if let step, ModalCoverGeometry.scopeContainerIsInModal(step, snapshot) { return nil }
+        if ModalCoverGeometry.hasModalScope(snapshot) || (snapshot.coveredByFrontWindow?.droppedCount ?? 0) > 0 || ownDialogHint() != nil {
             return .absenceBehindModal
         }
         if await flutterDialogPresented(snapshot, step: step) { return .absenceBehindFlutterDialog }
@@ -365,36 +356,16 @@ extension StepExecutor {
 
     /// 失敗文の添え書き(`flutterDialogPresented` が真のときだけ)。`modalScope` があるときは出さない(iOS 型の申告が先に言う)
     func flutterDialogHint(_ snapshot: SnapshotResponse?, step: FlowStep) async -> String? {
-        guard let snapshot, !Self.hasModalScope(snapshot), await flutterDialogPresented(snapshot, step: step) else { return nil }
+        guard let snapshot, !ModalCoverGeometry.hasModalScope(snapshot), await flutterDialogPresented(snapshot, step: step) else { return nil }
         return Self.flutterDialogClause
     }
 
     static let flutterDialogClause = " — the app is showing a dialog (its semantics report a dialog role) and the screen tree does not include what is"
         + " behind it" + FailureTextLayout.remedyLine("If the target is behind it, close the dialog first — waiting will not bring back what is behind it")
 
-    /// ロケータのスコープの最内の容器が木に在り、`modalScope` の枠の中にあるか。モーダルの外は木から外されているので、
-    /// 木に残った容器はモーダルの中(か、その枠と同じ大きさの祖先)= 裏の対象は容器の中に入りえない。型名・ラベルでは決めない
-    static func scopeContainerIsInModal(_ step: FlowStep, _ snapshot: SnapshotResponse?) -> Bool {
-        guard let snapshot, hasModalScope(snapshot), let modal = snapshot.modalScope,
-              let scope = step.locator?.scope, !scope.isEmpty else { return false }
-        var pool = snapshot.elements
-        var container: ElementInfo?
-        for locator in scope {
-            guard let (found, _) = LocatorResolver.matchDetailed(locator, elements: pool) else { return false }
-            container = found
-            pool = LocatorResolver.scopeDescendants(of: found, in: snapshot.elements)
-        }
-        guard let frame = container?.frame else { return false }
-        let tol = 1.0
-        return modal.frames.contains { m in
-            frame.x >= m.x - tol && frame.y >= m.y - tol
-                && frame.x + frame.width <= m.x + m.width + tol && frame.y + frame.height <= m.y + m.height + tol
-        }
-    }
-
     /// 上の場合の失敗文: 閉じても直らない(`.alert` が消える)ので「閉じろ」と言わない
     static func scopeIsTheModalHint(_ step: FlowStep, _ snapshot: SnapshotResponse?) -> String? {
-        guard scopeContainerIsInModal(step, snapshot) else { return nil }
+        guard ModalCoverGeometry.scopeContainerIsInModal(step, snapshot) else { return nil }
         return " (the scope's container is the modal in front of the screen itself (or inside it), and the target is not in it"
             + " now; an element behind the modal can never be inside it, and closing the modal removes the scope too —"
             + " if the target is behind the modal, drop the scope to look behind it)"

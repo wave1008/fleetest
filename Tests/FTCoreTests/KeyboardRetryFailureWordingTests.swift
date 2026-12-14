@@ -78,10 +78,10 @@ final class KeyboardRetryFailureWordingTests: XCTestCase {
 
     /// Enter が焦点の欄の値を変えた(複数行 = 改行が入る)ときだけ true。変わらない・欄が無いときは言わない
     func testFocusedValueChangedDetectsTheNewline() {
-        XCTAssertTrue(StepExecutor.focusedValueChanged(before: field(value: "x"), after: snapshot([field(value: "x\n")])))
-        XCTAssertFalse(StepExecutor.focusedValueChanged(before: field(value: "x"), after: snapshot([field(value: "x")])))
-        XCTAssertFalse(StepExecutor.focusedValueChanged(before: nil, after: snapshot([field(value: "x\n")])))
-        XCTAssertFalse(StepExecutor.focusedValueChanged(before: field(value: "x"), after: snapshot([])))
+        XCTAssertTrue(TypedFieldEvidence.focusedValueChanged(before: field(value: "x"), after: snapshot([field(value: "x\n")])))
+        XCTAssertFalse(TypedFieldEvidence.focusedValueChanged(before: field(value: "x"), after: snapshot([field(value: "x")])))
+        XCTAssertFalse(TypedFieldEvidence.focusedValueChanged(before: nil, after: snapshot([field(value: "x\n")])))
+        XCTAssertFalse(TypedFieldEvidence.focusedValueChanged(before: field(value: "x"), after: snapshot([])))
     }
 
     /// 横向きの XCUITest が縦の座標系のまま申告する枠(694x694・画面は 844x390)は、木の inputView の枠に替える。

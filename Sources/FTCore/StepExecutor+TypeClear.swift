@@ -192,7 +192,7 @@ extension StepExecutor {
                 }
                 phase.actionMs += Self.ms(clock.now - start)
             case .deleteExcess where !checkedScreenForTypedText
-                    && (Self.valueUnchangedByTyping(actual, element: element, baseline: consumptionBaseline) || actual == previous):
+                    && (TypedFieldEvidence.valueUnchangedByTyping(actual, element: element, baseline: consumptionBaseline) || actual == previous):
                 // **値が打つ前から、または自分で撃った消去と打ち直しの後も1文字も動いていない**のに「余分がある」と読めた = 値は入力を
                 // 映さない固定の文(M3 SearchBar の iOS は焦点が立つと案内文「検索候補は次のとおりです」を出し、打った「検索」がその先頭と
                 // 一致して消去と打ち直しを繰り返し赤だった = OI-202 ①。打つ前の木では value が無く、打った後はずっと同じ文)。
@@ -343,13 +343,6 @@ extension StepExecutor {
         default:
             return nil
         }
-    }
-
-    /// 読み返した値が、打つ前の木の同じ欄の値と同じ(空でない)か。同じなら値は打鍵を映していない(打鍵で動く値なら動く)
-    static func valueUnchangedByTyping(_ actual: String, element: ElementInfo, baseline: [ElementInfo]) -> Bool {
-        guard !actual.isEmpty, !baseline.isEmpty,
-              let before = TypeReadback.value(of: element, in: baseline) else { return false }
-        return FlowMatchMode.normalizeInvisibleCharacters(before) == actual
     }
 
     /// type の事後の照合(secure 欄の文字数・改行入りの宛先)の**唯一の入口**。判定は `TypedInputCheck` / `TypedInputVerdict`
@@ -642,7 +635,7 @@ extension StepExecutor {
         // **中心を入力欄がちょうど1つ含むなら断らない**: 押せば下の欄に焦点が移り、ブリッジは押した点の入力欄へ打つ(InputInjector の
         // findEditable)。View・RN の OTP の箱は隠れた欄 #field_otp の枠の中の staticText で来る(34周目 alocal F2・tap → type は otp=123456)
         if action == "type" || action == "clearInput", isAndroid, element.type == "staticText",
-           verdict == .notATextField(positively: false), Self.textInputUnderCentre(of: element, in: elements) == nil {
+           verdict == .notATextField(positively: false), TypedFieldEvidence.textInputUnderCentre(of: element, in: elements) == nil {
             return action == "type"
                 ? "the target is a staticText, not a text field — refusing before anything is typed"
                     + " (it is display-only text that cannot take input). Point the selector at the input field itself."
@@ -655,16 +648,6 @@ extension StepExecutor {
         return "the target is \(EnglishArticle.indefinite(element.type)), not a text field — refusing before anything is"
             + " \(action == "type" ? "typed" : "cleared") (\(action) taps its target first, so the"
             + " \(element.type) would fire — a submit or a purchase). Point the selector at the input field itself."
-    }
-
-    /// 対象の中心を枠に含む入力欄(ちょうど1つのときだけ。2つ以上はどれに焦点が移るか言えない)
-    static func textInputUnderCentre(of element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
-        let x = element.frame.x + element.frame.width / 2, y = element.frame.y + element.frame.height / 2
-        let fields = elements.filter {
-            $0.ref != element.ref && TypeReadback.isTextInput($0)
-                && x >= $0.frame.x && x <= $0.frame.x + $0.frame.width && y >= $0.frame.y && y <= $0.frame.y + $0.frame.height
-        }
-        return fields.count == 1 ? fields.first : nil
     }
 
     /// **キーボードの下の対象へ届かせる**(tap・type・clearInput)。ユーザー決定「人が操作できないときだけ失敗にし、
@@ -813,7 +796,7 @@ extension StepExecutor {
                                      phase: inout PhaseAccumulator) async throws -> KeyboardRetry {
         // in-app が「モーダルの view の外を木から外した」と申告した木は、対象が無い理由がモーダルと分かっている。
         // キーボードへ帰属せず、閉じる tap も撃たない(幕の上を叩く)。失敗文は `modalScopeHint`
-        guard !Self.hasModalScope(snapshot),
+        guard !ModalCoverGeometry.hasModalScope(snapshot),
               PreFireGuard.keyboardSensitiveActions.contains(action),
               KeyboardWait.isShown(snapshot) || (!isAndroid
                 && KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
@@ -846,10 +829,6 @@ extension StepExecutor {
         }
         return .reached(element: found, usedFallback: usedFallback, snapshot: after,
                         note: note + " — the target was not on the screen while the keyboard was up")
-    }
-
-    static func hasModalScope(_ snapshot: SnapshotResponse) -> Bool {
-        (snapshot.modalScope?.droppedCount ?? 0) > 0
     }
 
     /// in-app が `accessibilityViewIsModal` の view の外を木から外したと申告した木で解決できなかったときの案内
@@ -946,7 +925,7 @@ extension StepExecutor {
                         && e.frame.y >= f.frame.y - 1 && e.frame.y + e.frame.height <= f.frame.y + f.frame.height + 1
                 }
         }.map(\.ref))
-        let renamedRefs = Self.captionsRenamedInFocusedField(focused: focusedElements, before: before, after: after)
+        let renamedRefs = TypedFieldEvidence.captionsRenamedInFocusedField(focused: focusedElements, before: before, after: after)
         var undecorated = before
         undecorated.elements = before.elements.filter { !decorationRefs.contains($0.ref) && !renamedRefs.contains($0.ref) }
         let bands = before.elements.filter { e in
@@ -963,29 +942,6 @@ extension StepExecutor {
         return contentAbove(keyboard, in: undecorated).subtracting(attached).subtracting(contents(of: after))
             .sorted()
             .map { $0.replacingOccurrences(of: "|", with: " ") }
-    }
-
-    /// 焦点の欄の枠の内側にあった文字付きの要素のうち、閉じた後の同じ欄の枠の内側に**同じ型・同じ文字で id だけ違う**要素が居るもの
-    /// (焦点で id が入れ替わる欄の見出し。画面が変わったのではなく欄の状態が変わっただけ)。
-    /// 閉じた後の欄は**同じ id・同じ型の要素**で引く(位置は変わりうる)。引けなければ空 = 従来どおり数える(消えたと言う側へ倒す)。
-    /// 文字が違う・別の型・欄の外へ出た要素は対象外(欄の中に描かれたダイアログの見出しが別の画面に置き換わった形は数え続ける)
-    private static func captionsRenamedInFocusedField(focused: [ElementInfo], before: SnapshotResponse, after: SnapshotResponse) -> Set<Int> {
-        func inside(_ e: FTRect, _ f: FTRect) -> Bool {
-            e.x >= f.x - 1 && e.x + e.width <= f.x + f.width + 1 && e.y >= f.y - 1 && e.y + e.height <= f.y + f.height + 1
-        }
-        var refs = Set<Int>()
-        for field in focused {
-            guard let id = field.identifier, !id.isEmpty,
-                  let afterField = after.elements.first(where: { $0.identifier == id && $0.type == field.type }) else { continue }
-            for e in before.elements where e.focused != true && !(e.label ?? "").isEmpty && inside(e.frame, field.frame) {
-                let successor = after.elements.contains { a in
-                    a.type == e.type && a.label == e.label && a.identifier != e.identifier && a.focused != true
-                        && inside(a.frame, afterField.frame)
-                }
-                if successor { refs.insert(e.ref) }
-            }
-        }
-        return refs
     }
 
     enum KeyboardReach {

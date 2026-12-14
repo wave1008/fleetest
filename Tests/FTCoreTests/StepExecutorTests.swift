@@ -86,15 +86,15 @@ final class StepExecutorTests: XCTestCase {
                         placeholder: nil, enabled: true,
                         frame: FTRect(x: x, y: y, width: w, height: h), depth: 1)
         }
-        XCTAssertFalse(StepExecutor.isClippedByViewport(at(16, 400), screen: screen))
-        XCTAssertTrue(StepExecutor.isClippedByViewport(at(16, 829), screen: screen), "下端で見切れ")
-        XCTAssertTrue(StepExecutor.isClippedByViewport(at(16, -1), screen: screen), "上端で見切れ")
-        XCTAssertTrue(StepExecutor.isClippedByViewport(at(-1, 400), screen: screen), "左で見切れ")
-        XCTAssertTrue(StepExecutor.isClippedByViewport(at(40, 400, 370), screen: screen), "右で見切れ")
+        XCTAssertFalse(TapTargetGeometry.isClippedByViewport(at(16, 400), screen: screen))
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(at(16, 829), screen: screen), "下端で見切れ")
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(at(16, -1), screen: screen), "上端で見切れ")
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(at(-1, 400), screen: screen), "左で見切れ")
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(at(40, 400, 370), screen: screen), "右で見切れ")
         // ちょうど収まっているものは見切れではない(境界)
-        XCTAssertFalse(StepExecutor.isClippedByViewport(at(16, 818), screen: screen))
+        XCTAssertFalse(TapTargetGeometry.isClippedByViewport(at(16, 818), screen: screen))
         // **幅がビューポートと同じ要素も判定対象**(リストの行は容器と同じ幅を持つ)
-        XCTAssertTrue(StepExecutor.isClippedByViewport(at(0, 829, 402), screen: screen),
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(at(0, 829, 402), screen: screen),
                       "幅一致の行が漏れるとタップが容器の外へ落ちる")
     }
 
@@ -105,7 +105,7 @@ final class StepExecutorTests: XCTestCase {
         let tall = ElementInfo(ref: 1, type: "other", identifier: "long", label: nil, value: nil,
                                placeholder: nil, enabled: true,
                                frame: FTRect(x: 0, y: -100, width: 402, height: 1200), depth: 1)
-        XCTAssertFalse(StepExecutor.isClippedByViewport(tall, screen: screen))
+        XCTAssertFalse(TapTargetGeometry.isClippedByViewport(tall, screen: screen))
     }
 
     func element(ref: Int, id: String) -> ElementInfo {

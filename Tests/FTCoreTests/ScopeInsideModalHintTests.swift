@@ -27,15 +27,15 @@ final class ScopeInsideModalHintTests: XCTestCase {
     }
 
     func testScopeInsideModalIsDetectedWithoutNamingTypes() {
-        XCTAssertTrue(StepExecutor.scopeContainerIsInModal(step("#dlg >> #btn_behind"), snapshot()))
-        XCTAssertTrue(StepExecutor.scopeContainerIsInModal(step(".alert >> #btn_behind"), snapshot()))
+        XCTAssertTrue(ModalCoverGeometry.scopeContainerIsInModal(step("#dlg >> #btn_behind"), snapshot()))
+        XCTAssertTrue(ModalCoverGeometry.scopeContainerIsInModal(step(".alert >> #btn_behind"), snapshot()))
     }
 
     func testScopeOutsideModalOrWithoutReportIsNotInModal() {
-        XCTAssertFalse(StepExecutor.scopeContainerIsInModal(step("#bg_list >> #x"), snapshot()))
-        XCTAssertFalse(StepExecutor.scopeContainerIsInModal(step("#dlg >> #x"), snapshot(modal: false)))
-        XCTAssertFalse(StepExecutor.scopeContainerIsInModal(step("#btn_behind"), snapshot()))
-        XCTAssertFalse(StepExecutor.scopeContainerIsInModal(step("#missing >> #x"), snapshot()))
+        XCTAssertFalse(ModalCoverGeometry.scopeContainerIsInModal(step("#bg_list >> #x"), snapshot()))
+        XCTAssertFalse(ModalCoverGeometry.scopeContainerIsInModal(step("#dlg >> #x"), snapshot(modal: false)))
+        XCTAssertFalse(ModalCoverGeometry.scopeContainerIsInModal(step("#btn_behind"), snapshot()))
+        XCTAssertFalse(ModalCoverGeometry.scopeContainerIsInModal(step("#missing >> #x"), snapshot()))
     }
 
     func testHintDoesNotTellToCloseTheModal() throws {

@@ -24,13 +24,13 @@ final class ScrollBundleB3Tests: XCTestCase {
             ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
                         frame: FTRect(x: x, y: y, width: 140, height: 120), depth: 1)
         }
-        XCTAssertTrue(StepExecutor.isOutsideAcrossSwipeAxis(el(818, 145), container: shelf, searching: .up))
-        XCTAssertTrue(StepExecutor.isOutsideAcrossSwipeAxis(el(-100, 145), container: shelf, searching: .down))
-        XCTAssertFalse(StepExecutor.isOutsideAcrossSwipeAxis(el(200, 400), container: shelf, searching: .up))
-        XCTAssertFalse(StepExecutor.isOutsideAcrossSwipeAxis(el(818, 400), container: shelf, searching: .up))
-        XCTAssertFalse(StepExecutor.isOutsideAcrossSwipeAxis(el(200, 145), container: shelf, searching: .up))
-        XCTAssertTrue(StepExecutor.isOutsideAcrossSwipeAxis(el(200, 400), container: shelf, searching: .left))
-        XCTAssertFalse(StepExecutor.isOutsideAcrossSwipeAxis(el(818, 145), container: shelf, searching: .left))
+        XCTAssertTrue(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(818, 145), container: shelf, searching: .up))
+        XCTAssertTrue(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(-100, 145), container: shelf, searching: .down))
+        XCTAssertFalse(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(200, 400), container: shelf, searching: .up))
+        XCTAssertFalse(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(818, 400), container: shelf, searching: .up))
+        XCTAssertFalse(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(200, 145), container: shelf, searching: .up))
+        XCTAssertTrue(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(200, 400), container: shelf, searching: .left))
+        XCTAssertFalse(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(el(818, 145), container: shelf, searching: .left))
     }
 
     /// 断るのは枠と窓の交わりの幅が 0 のときだけ: 中心が窓の 5pt 外でも 145pt 見えているカードは断らない
@@ -42,22 +42,22 @@ final class ScrollBundleB3Tests: XCTestCase {
         }
         // 中心 = x+150。x=651: 中心 801(窓の 5pt 外)・枠は 651..951 で 145pt が窓に掛かる
         let partly = el(651)
-        XCTAssertTrue(StepExecutor.isOutsideAcrossSwipeAxis(partly, container: shelf, searching: .up))
-        XCTAssertFalse(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(partly, container: shelf, searching: .up), "見えているカードを none of it is drawn で断った")
+        XCTAssertTrue(ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(partly, container: shelf, searching: .up))
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(partly, container: shelf, searching: .up), "見えているカードを none of it is drawn で断った")
         // 交わり 1pt は見えている・ちょうど 0(接するだけ)と離れている場合は断る
-        XCTAssertFalse(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(el(795), container: shelf, searching: .up))
-        XCTAssertTrue(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(el(796), container: shelf, searching: .up))
-        XCTAssertTrue(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(el(818), container: shelf, searching: .up))
-        XCTAssertTrue(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(el(-222), container: shelf, searching: .down))   // 左は 78 で接する
-        XCTAssertFalse(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(el(-221), container: shelf, searching: .down))
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(el(795), container: shelf, searching: .up))
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(el(796), container: shelf, searching: .up))
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(el(818), container: shelf, searching: .up))
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(el(-222), container: shelf, searching: .down))   // 左は 78 で接する
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(el(-221), container: shelf, searching: .down))
         // 横の探索は縦方向の交わりを見る
         let column = FTRect(x: 0, y: 100, width: 200, height: 400)
         func elY(_ y: Double) -> ElementInfo {
             ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
                         frame: FTRect(x: 0, y: y, width: 100, height: 100), depth: 1)
         }
-        XCTAssertTrue(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(elY(500), container: column, searching: .left))
-        XCTAssertFalse(StepExecutor.hasNoVisibleWidthAcrossSwipeAxis(elY(499), container: column, searching: .left))
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(elY(500), container: column, searching: .left))
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(elY(499), container: column, searching: .left))
     }
 
     /// 配線: 断りは中心の判定と交わりの判定の両方を通る

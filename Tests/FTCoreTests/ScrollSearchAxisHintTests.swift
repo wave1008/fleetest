@@ -25,8 +25,8 @@ final class ScrollSearchAxisHintTests: XCTestCase {
 
     func testDeclaredHorizontalContainerIsOtherAxisForVerticalSearch() {
         let s = snap([el(1, id: "shelf", x: 0, y: 100, w: 370, h: 120, scrollable: true, actions: ["left", "right"])])
-        XCTAssertTrue(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: s, vertical: true))
-        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: s, vertical: false))
+        XCTAssertTrue(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: s, vertical: true))
+        XCTAssertFalse(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: s, vertical: false))
     }
 
     /// 申告が無いときは子の並びで言う。横に並ぶ子 = 横の容器
@@ -34,12 +34,12 @@ final class ScrollSearchAxisHintTests: XCTestCase {
         let row = [el(1, id: "shelf", x: 0, y: 100, w: 370, h: 120, scrollable: true),
                    el(2, id: "c1", x: 0, y: 110, w: 100, h: 100), el(3, id: "c2", x: 110, y: 110, w: 100, h: 100),
                    el(4, id: "c3", x: 220, y: 110, w: 100, h: 100)]
-        XCTAssertTrue(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(row), vertical: true))
+        XCTAssertTrue(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(row), vertical: true))
         // 横長でも縦に積む一覧(横向きの低い一覧)は横と言わない
         let col = [el(1, id: "shelf", x: 0, y: 100, w: 2000, h: 400, scrollable: true),
                    el(2, id: "r1", x: 0, y: 100, w: 2000, h: 90), el(3, id: "r2", x: 0, y: 200, w: 2000, h: 90),
                    el(4, id: "r3", x: 0, y: 300, w: 2000, h: 90)]
-        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(col), vertical: true))
+        XCTAssertFalse(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(col), vertical: true))
     }
 
     /// 向きの申告が無く、子が容器の枠より縦にはみ出して並びを言えない木(E2E-iOS の SwiftUI・inapp-boost の `#carousel_tags` の実測)は、
@@ -52,11 +52,11 @@ final class ScrollSearchAxisHintTests: XCTestCase {
             return [c, el(2, id: "t1", x: 37, y: 672.7, w: 78, h: 62, depth: 6),
                     el(3, id: "t2", x: 164, y: 672.7, w: 80, h: 62, depth: 6)]
         }
-        XCTAssertTrue(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 56))), vertical: true))
-        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 56))), vertical: false))
-        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 900))), vertical: true),
+        XCTAssertTrue(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 56))), vertical: true))
+        XCTAssertFalse(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 56))), vertical: false))
+        XCTAssertFalse(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: (2552, 900))), vertical: true),
                        "両方の軸に送れるなら言わない")
-        XCTAssertFalse(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: nil)), vertical: true),
+        XCTAssertFalse(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(carousel(content: nil)), vertical: true),
                        "広さも並びも無ければ言わない")
     }
 
@@ -66,7 +66,7 @@ final class ScrollSearchAxisHintTests: XCTestCase {
                    el(2, id: "t1", x: 52, y: 198, w: 101, h: 48), el(3, id: "l1", x: 68, y: 212, w: 69, h: 20, depth: 4),
                    el(4, id: "t2", x: 153, y: 198, w: 103, h: 48), el(5, id: "l2", x: 169, y: 212, w: 71, h: 20, depth: 4),
                    el(6, id: "t3", x: 256, y: 198, w: 103, h: 48), el(7, id: "l3", x: 272, y: 212, w: 71, h: 20, depth: 4)]
-        XCTAssertTrue(StepExecutor.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(row), vertical: true))
+        XCTAssertTrue(ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: frameStep(), in: snap(row), vertical: true))
     }
 
     func testFailureMessageDoesNotAdviseTheVerticalOppositeForAHorizontalContainer() {

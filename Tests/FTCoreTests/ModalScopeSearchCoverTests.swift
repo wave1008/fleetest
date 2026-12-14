@@ -21,25 +21,25 @@ final class ModalScopeSearchCoverTests: XCTestCase {
 
     func testBodyRowBehindTheCollapsedSheetIsCovered() {
         let modal = FTRect(x: 28, y: 791, width: 346, height: 55)
-        XCTAssertEqual(StepExecutor.modalScopeCovering(el("row_main_08", FTRect(x: 0, y: 755, width: 402, height: 74)),
+        XCTAssertEqual(ModalCoverGeometry.modalScopeCovering(el("row_main_08", FTRect(x: 0, y: 755, width: 402, height: 74)),
                                                        in: snapshot(modal: modal)), modal)
     }
 
     func testRowInsideTheSheetIsNotCovered() {
         let modal = FTRect(x: 8, y: 415, width: 386, height: 451)
-        XCTAssertNil(StepExecutor.modalScopeCovering(el("queue_row_02", FTRect(x: 8, y: 607, width: 386, height: 71)),
+        XCTAssertNil(ModalCoverGeometry.modalScopeCovering(el("queue_row_02", FTRect(x: 8, y: 607, width: 386, height: 71)),
                                                      in: snapshot(modal: modal)))
     }
 
     func testRowWhoseCentreIsAboveTheSheetIsNotCovered() {
         let modal = FTRect(x: 28, y: 791, width: 346, height: 55)
-        XCTAssertNil(StepExecutor.modalScopeCovering(el("row_main_07", FTRect(x: 0, y: 681, width: 402, height: 74)),
+        XCTAssertNil(ModalCoverGeometry.modalScopeCovering(el("row_main_07", FTRect(x: 0, y: 681, width: 402, height: 74)),
                                                      in: snapshot(modal: modal)))
     }
 
     func testOnlyTheSearchDirectionThatLeavesTheBottomSheetCounts() {
         let modal = FTRect(x: 28, y: 791, width: 346, height: 55)
-        XCTAssertTrue(StepExecutor.searchLeavesCover(modal, step: FlowStep(action: "tap", direction: "up"), screen: screen))
-        XCTAssertFalse(StepExecutor.searchLeavesCover(modal, step: FlowStep(action: "tap", direction: "down"), screen: screen))
+        XCTAssertTrue(ModalCoverGeometry.searchLeavesCover(modal, step: FlowStep(action: "tap", direction: "up"), screen: screen))
+        XCTAssertFalse(ModalCoverGeometry.searchLeavesCover(modal, step: FlowStep(action: "tap", direction: "down"), screen: screen))
     }
 }

@@ -77,9 +77,9 @@ extension StepExecutor {
             // **変わり続けたのが焦点のある入力欄のカーソルの点滅だけなら、画面は止まっている**: ブリッジの比較は画素の完全一致で、
             // 点滅は窓の間ずっと続く(CMP の iOS で「last change … 2×24」が欄の中のカーソル)。最後の変化の矩形がカーソルの細さで
             // 焦点の欄の中に収まるときだけ段2へ進む(他の動きが同じ組の差に入れば矩形はそれを含んで広がる)。読みは失敗しかけた回だけ
-            if let change = response.lastChangeRegion, change.width <= Self.caretWidthCeilingPt * driver.pointScale,
+            if let change = response.lastChangeRegion, change.width <= CaretBlink.caretWidthCeilingPt * driver.pointScale,
                let snapshot = try? await driver.snapshot(),
-               Self.caretField(for: change, in: snapshot, scale: driver.pointScale) != nil {
+               CaretBlink.caretField(for: change, in: snapshot, scale: driver.pointScale) != nil {
                 noteCodesThisStep.insert(.settleIgnoredCaret)
             } else {
                 var message = "the screen kept changing for \(Self.settleSecondsText(Double(response.elapsedMs) / 1000))s"
@@ -167,31 +167,5 @@ extension StepExecutor {
 }
 
 extension StepExecutor {
-    /// カーソルの幅の上限(pt。iOS のキャレットは 2pt 前後・Android は 2dp 前後)。欄の枠の外へのはみ出しの許容(pt)
-    static let caretWidthCeilingPt = 4.0
-    static let caretFieldSlackPt = 2.0
 
-    static func isTextInputType(_ type: String) -> Bool {
-        SnapshotRenderer.textInputTypes.contains(type)
-    }
-
-    /// カーソルの点滅と言える入力欄: 焦点の印のある欄、印が無ければ(CMP の iOS の in-app の木は付けない)キーボードが出ている間の
-    /// 入力欄のうち変化を中に含むもの(キーボードが出ている = どれかの欄に焦点がある)
-    static func caretField(for change: FTRect, in snapshot: SnapshotResponse, scale: Double) -> ElementInfo? {
-        let inputs = snapshot.elements.filter { isTextInputType($0.type) }
-        if let focused = inputs.first(where: { $0.focused == true }) {
-            return isCaretBlink(change, inside: focused.frame, scale: scale) ? focused : nil
-        }
-        guard KeyboardWait.isShown(snapshot) else { return nil }
-        return inputs.first { isCaretBlink(change, inside: $0.frame, scale: scale) }
-    }
-
-    /// 最後の変化の矩形が、焦点の欄の中に収まる細い縦線(カーソル)か。`scale` = 木の単位 1pt あたり(Android は px)
-    static func isCaretBlink(_ change: FTRect, inside field: FTRect, scale: Double) -> Bool {
-        let slack = caretFieldSlackPt * scale
-        return change.width <= caretWidthCeilingPt * scale && change.height <= field.height + slack
-            && change.x >= field.x - slack && change.y >= field.y - slack
-            && change.x + change.width <= field.x + field.width + slack
-            && change.y + change.height <= field.y + field.height + slack
-    }
 }

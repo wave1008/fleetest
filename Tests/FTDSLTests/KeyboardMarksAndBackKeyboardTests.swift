@@ -75,10 +75,9 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
 
     private func armedAfter(_ command: () -> Void) -> Bool {
         run { core in
-            core.executor.pendingTypeKeyboardCheck = true
-            core.executor.keyboardWaitFollowsFieldTap = true
+            core.executor.pendingTypeKeyboard = .init(keyboardBefore: nil, endedWithNewline: false, followsFieldTap: true)
             command()
-        }.core.executor.pendingTypeKeyboardCheck
+        }.core.executor.pendingTypeKeyboard != nil
     }
 
     func testOpenURLAndHomeAndSwitcherDropTheKeyboardWaitMark() {
@@ -90,9 +89,9 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
     /// 対照: キーボードを残す操作(ロケータ操作 = 検証)は印を捨てない(消費する側が扱う)
     func testACommandThatKeepsTheKeyboardDoesNotDropTheMark() {
         let keptByWait = run { core in
-            core.executor.pendingTypeKeyboardCheck = true
+            core.executor.pendingTypeKeyboard = .init(keyboardBefore: nil, endedWithNewline: false, followsFieldTap: false)
             FTDSL.wait(0)
-        }.core.executor.pendingTypeKeyboardCheck
+        }.core.executor.pendingTypeKeyboard != nil
         XCTAssertTrue(keptByWait, "wait は印を捨ててはいけない")
     }
 
@@ -166,9 +165,9 @@ final class KeyboardMarksAndBackKeyboardTests: XCTestCase {
         }
         func armedAfter(android: Bool, _ snapshot: SnapshotResponse?) -> Bool {
             run { core in
-                core.executor.pendingTypeKeyboardCheck = true
+                core.executor.pendingTypeKeyboard = .init(keyboardBefore: nil, endedWithNewline: false, followsFieldTap: false)
                 core.executor.dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: android, after: snapshot)
-            }.core.executor.pendingTypeKeyboardCheck
+            }.core.executor.pendingTypeKeyboard != nil
         }
         XCTAssertFalse(armedAfter(android: true, snap(keyboard: false)), "キーボードが消えたのに印が残った")
         XCTAssertTrue(armedAfter(android: true, snap(keyboard: true)), "キーボードが残るのに印を捨てた")

@@ -21,7 +21,7 @@ final class FlushClipEstimateTests: XCTestCase {
         XCTAssertEqual(estimate.frame.height, 56, accuracy: 0.001)
         XCTAssertEqual(TapTargetGeometry.flushClippedEdges(of: container, element: slice, in: elements)?.top, true)
         XCTAssertTrue(TapTargetGeometry.isClippedByViewport(estimate, screen: container))
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: estimate, container: container, searching: .up), .down,
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: estimate, container: container, searching: .up), .down,
                        "欠けは上 = 内容を下へ戻す")
     }
 
@@ -31,8 +31,8 @@ final class FlushClipEstimateTests: XCTestCase {
         let estimate = try XCTUnwrap(TapTargetGeometry.flushClipEstimate(of: container, element: slice, in: elements))
         XCTAssertEqual(estimate.frame.y, 780, accuracy: 0.001)
         XCTAssertEqual(estimate.frame.height, 56, accuracy: 0.001)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: estimate, container: container, searching: .down), .up)
-        let jump = try XCTUnwrap(StepExecutor.clipRecoveryJump(for: estimate, viewport: container, finger: .up))
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: estimate, container: container, searching: .down), .up)
+        let jump = try XCTUnwrap(ScrollRecoveryGeometry.clipRecoveryJump(for: estimate, viewport: container, finger: .up))
         XCTAssertGreaterThanOrEqual(jump, 34, "欠けた高さ以上")
     }
 

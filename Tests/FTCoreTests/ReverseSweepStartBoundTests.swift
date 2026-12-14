@@ -16,22 +16,22 @@ final class ReverseSweepStartBoundTests: XCTestCase {
     /// 指を下へ(中身が下へ戻る)動かして、送る前に y=300 だった行が y=420 に来た = 120 越えた
     func testCrossingIsTheShiftPastTheStartPosition() {
         let start = [el("row_a", 300), el("row_b", 450)]
-        XCTAssertEqual(StepExecutor.reverseSweepCrossing(start: start, now: [el("row_a", 420)], region: list, finger: .down), 120)
-        XCTAssertEqual(StepExecutor.reverseSweepCrossing(start: start, now: [el("row_b", 300)], region: list, finger: .down), 0,
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepCrossing(start: start, now: [el("row_a", 420)], region: list, finger: .down), 120)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepCrossing(start: start, now: [el("row_b", 300)], region: list, finger: .down), 0,
                        "開始位置より手前(まだ戻り切っていない)")
-        XCTAssertEqual(StepExecutor.reverseSweepCrossing(start: start, now: [el("row_c", 300)], region: list, finger: .down), 0,
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepCrossing(start: start, now: [el("row_c", 300)], region: list, finger: .down), 0,
                        "共通の要素が無ければ測れない = 0")
-        XCTAssertEqual(StepExecutor.reverseSweepCrossing(start: start, now: [el("row_a", 301)], region: list, finger: .down), 0,
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepCrossing(start: start, now: [el("row_a", 301)], region: list, finger: .down), 0,
                        "整定の揺れ以下は越えていない")
     }
 
     func testFoundInTheCrossedBandIsBeyondTheStart() {
         // 120 越えた: 一覧の上端から 120 の帯は送る前の画面より上にあった
-        XCTAssertTrue(StepExecutor.liesBeyondStart(FTRect(x: 16, y: 260, width: 177, height: 60), crossed: 120,
+        XCTAssertTrue(ScrollRecoveryGeometry.liesBeyondStart(FTRect(x: 16, y: 260, width: 177, height: 60), crossed: 120,
                                                    container: list, finger: .down))
-        XCTAssertFalse(StepExecutor.liesBeyondStart(FTRect(x: 16, y: 500, width: 177, height: 60), crossed: 120,
+        XCTAssertFalse(ScrollRecoveryGeometry.liesBeyondStart(FTRect(x: 16, y: 500, width: 177, height: 60), crossed: 120,
                                                     container: list, finger: .down), "飛び越した区間(開始位置より下)は拾う")
-        XCTAssertFalse(StepExecutor.liesBeyondStart(FTRect(x: 16, y: 260, width: 177, height: 60), crossed: 0,
+        XCTAssertFalse(ScrollRecoveryGeometry.liesBeyondStart(FTRect(x: 16, y: 260, width: 177, height: 60), crossed: 0,
                                                     container: list, finger: .down), "越えていなければ従来どおり")
     }
 

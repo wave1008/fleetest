@@ -22,21 +22,6 @@ extension StepExecutor {
     /// **もう動かない**と判定するまでの連続周回数。1 だと遅れて描画される行を取りこぼす
     static let unmovedRoundsToStopSearch = 2
 
-    /// 逆走査の刻み(容器に対する割合)と上限本数。**失敗が確定してからしか撃たない**ので
-    /// 上限は「近くを通り過ぎた」を拾える程度でよい(遠くまで戻すと失敗が遅くなるだけ)
-    static let reverseSweepSpanRatio: Double = 0.5
-    static let reverseSweepMaxSwipes = 8
-    /// 順方向の払いが行を飛び越した(`contentSkipped`)探索の逆走査で、探索で撃った払い1本あたり(寄せ・回収・払い直しも数える = 多めに倒れる)に許すドラッグの本数(DR-263)。
-    /// 根拠: 飛び越した払いは1本で容器の1倍以上送り、実測の最大は約 1.85 倍(SE3 の実機・Flutter・枠なし 620pt / 容器 339pt)。
-    /// 逆走査の1本は容器の半分(`reverseSweepSpanRatio`)なので、払い1本ぶんを戻すのに 4 本。普段は開始位置を越えた・動かなくなったで
-    /// 先に止まる(上限は安全網)。尽きたときは失敗文が「開始位置へ戻る前に上限で止めた」と言う
-    static let reverseSweepDragsPerSkippingSwipe = 4
-
-    /// 逆走査の上限本数。飛び越しを観測しなかった探索は `reverseSweepMaxSwipes` のまま
-    static func reverseSweepBudget(forwardSwipes: Int, contentSkipped: Bool) -> Int {
-        guard contentSkipped else { return reverseSweepMaxSwipes }
-        return max(reverseSweepMaxSwipes, forwardSwipes * reverseSweepDragsPerSkippingSwipe)
-    }
     /// 逆走査のドラッグ速度(px/s)。**フリングの閾値を下回る**ことが目的で、速いと慣性で走り、
     /// 遅いと1周が高くつく
     static let reverseSweepDragSpeed: Double = 120
@@ -47,155 +32,11 @@ extension StepExecutor {
     /// 刻みの下限(これ以上小さくすると周回数が増えるだけ)
     static let minSpanScale: Double = 0.25
 
-    /// 直前のスワイプで**実際に動いた量**。前後のスナップショットに共通する要素の frame 差の
-    /// 中央値で測る(1要素だと再利用セルのラベル振れに引きずられる)。
-    ///
-    /// **共通要素が無いときは nil(不明)を返す**。「1画面ぶん動いた」とは限らず、画面遷移や
-    /// id を持たない画面でも同じ状態になるため、行き過ぎと読むと**刻みを縮め続けて到達できなくなる**
-    /// (実際に踏んだ: #txt_offscreen への scrollTo が maxSwipes を使い切って失敗)
-    /// **スワイプで中身が入れ替わった領域**の推測 = スクロールした容器。
-    /// 2枚の木を比べ、**後の木にだけ現れた要素**の clip 元を数えて最頻のものを採る。
-    ///
-    /// **スワイプ点から推測してはいけない**: 既定スワイプの始点はブリッジ側の比率
-    /// (Android は画面 70%)で、ホストは知らない。中央と決め打つと、下寄せの容器で nil になる
-    /// (実測)。**動いた要素から採るのも駄目** —— 飛び越したときは
-    /// 2枚の木に共通の要素が1つも無い(だから「消えた/現れた」で見る)
-    static func changedContentContainer(before: SnapshotResponse, after: SnapshotResponse)
-        -> FTRect? {
-        let known = Set(before.elements.compactMap(\.identifier).filter { !$0.isEmpty })
-        var tally: [String: (rect: FTRect, count: Int)] = [:]
-        for element in after.elements {
-            guard let id = element.identifier, !id.isEmpty, !known.contains(id),
-                  let container = ContainerGeometry.clippingContainer(of: element, in: after.elements,
-                                                    inferring: true)
-            else { continue }
-            let key = "\(container.x),\(container.y),\(container.width),\(container.height)"
-            tally[key] = (container, (tally[key]?.count ?? 0) + 1)
-        }
-        return tally.values.max { $0.count < $1.count }?.rect
-    }
-
-    /// 中身の**入れ替わり**では採れないときの対**: 位置が動いた要素の clip 元。
-    /// iOS(Compose)は可視域の外の行も木に残す(ghost)ので id 集合が変わらず、
-    /// `changedContentContainer` が nil になる —— そのぶんフレームは動くのでこちらで拾える
-    static func movedContentContainer(before: SnapshotResponse, after: SnapshotResponse,
-                                      vertical: Bool) -> FTRect? {
-        // 同じ id の先頭同士を組まない(動いていない一覧も「動いた」と数える。鍵は `uniquelyIdentified`)
-        let index = uniquelyIdentified(before.elements)
-        var tally: [String: (rect: FTRect, count: Int)] = [:]
-        for (id, element) in uniquelyIdentified(after.elements) {
-            guard let old = index[id] else { continue }
-            let delta = vertical ? element.frame.y - old.frame.y : element.frame.x - old.frame.x
-            guard abs(delta) > 1,
-                  let container = ContainerGeometry.clippingContainer(of: element, in: after.elements,
-                                                    inferring: true)
-            else { continue }
-            let key = "\(container.x),\(container.y),\(container.width),\(container.height)"
-            tally[key] = (container, (tally[key]?.count ?? 0) + 1)
-        }
-        return tally.values.max { $0.count < $1.count }?.rect
-    }
-
-    /// `region` の中のラベルの集合が前の木と違うか(id の無い行・id を共有する行の一覧が動いた印)。突き合わせで動いた要素が無い読みを
-    /// 「moved 0」と書かず「moved ?」と書く境界にだけ使う(記録の文だけ・判定と払いの重みには使わない)。中が空の読みは言わない
-    static func labelsChanged(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
-        let a = regionLabels(before, region), b = regionLabels(after, region)
-        return !a.isEmpty && !b.isEmpty && a != b
-    }
-
-    /// `region` の中のラベルが前の木と1つも共通しない(どちらも空でない)= 突き合わせの鍵が無い行(id を共有する・id の無い行)の一覧を
-    /// 1本で窓ごと送り越した印。id を共有する行の一覧(RN の年の一覧 = `text1`)で飛び越しを数えないと容器の大きさへの切り替え(DR-263)が
-    /// 撃たれず、一覧にある行を「無い」と赤にした(r4 alocal F1 = 1本 13〜14 行・窓 8 行)
-    /// **比べるのは id を木で共有する要素だけ・その中で動かなかった物(ラベルも枠も同じ = id を共有するタブの項目等)は外す** —— 枠の無い探索の
-    /// 比べる範囲は画面全体で、動かない物を残すと共通に数えられて飛び越しを1度も数えなかった(デバイスで 6/6 赤のまま)。共有する id に絞るのは、退行の元(同じ id の行を
-    /// 組まなくした = 04c0446ef)の範囲だけを戻すため: id の無い一覧・その場で書き換わる表示(時計・%)を飛び越しに数えると、DR-263 の切り替え・
-    /// 逆走査の予算・「行き過ぎた」の注記が id の無い一覧にまで新しく掛かる
-    static func labelsShareNone(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
-        let a = labelledPairs(before, region, sharedIDsOnly: true), b = labelledPairs(after, region, sharedIDsOnly: true)
-        let still = a.intersection(b)
-        let moved = { (pairs: Set<String>) in Set(pairs.subtracting(still).map { String($0.prefix { $0 != "\u{1}" }) }) }
-        let left = moved(a), arrived = moved(b)
-        return !left.isEmpty && !arrived.isEmpty && left.isDisjoint(with: arrived)
-    }
-
-    /// `region` の中のラベルと枠の組が前の木と同じ(空でない)= 突き合わせの鍵が無い木で「何も動いていない」と言える事実(記録の文だけ)
-    static func labelledFramesUnchanged(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
-        let a = labelledPairs(before, region, sharedIDsOnly: false)
-        return !a.isEmpty && a == labelledPairs(after, region, sharedIDsOnly: false)
-    }
-
-    private static func labelledPairs(_ s: SnapshotResponse, _ region: FTRect, sharedIDsOnly: Bool) -> Set<String> {
-        var idCount: [String: Int] = [:]
-        if sharedIDsOnly { for e in s.elements { if let id = e.identifier, !id.isEmpty { idCount[id, default: 0] += 1 } } }
-        return Set(s.elements.compactMap { e -> String? in
-            guard let label = e.label, !label.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { return nil }
-            if sharedIDsOnly, (e.identifier.flatMap { idCount[$0] } ?? 0) < 2 { return nil }
-            return "\(label)\u{1}\(e.frame.x),\(e.frame.y),\(e.frame.width),\(e.frame.height)"
-        })
-    }
-
-    private static func regionLabels(_ s: SnapshotResponse, _ region: FTRect) -> Set<String> {
-        Set(s.elements.compactMap { e -> String? in
-            guard let label = e.label, !label.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { return nil }
-            return label
-        })
-    }
-
-    /// 払った後の木の `region` に、前の木に無かった `#id` の要素が出たか(中身が入れ替わった印)。記録の文だけに使う(判定には使わない)
-    static func contentReplaced(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
-        let previous = Set(before.elements.compactMap { $0.identifier }.filter { !$0.isEmpty })
-        return after.elements.contains { element in
-            guard let id = element.identifier, !id.isEmpty, !previous.contains(id) else { return false }
-            return ScrollGeometry.intersection(element.frame, region) != nil
-        }
-    }
-
-    /// 木に突き合わせの鍵(`uniquelyIdentified`)を持つ要素が1つでもあるか。`measuredTravel` / `measuredContentDirection` は
-    /// 鍵のある要素しか突き合わせないので、無い木では「量れない」(入れ替わった・飛び越したとは言えない)
-    static func hasIdentifiedElement(_ snapshot: SnapshotResponse) -> Bool {
-        !uniquelyIdentified(snapshot.elements).isEmpty
-    }
-
-    /// 突き合わせの鍵 → 要素。鍵は**木の中で1つだけの id**、id を共有する要素は **id とラベルの組がその木で1つだけ**のとき
-    /// その組(ラベルの無い・同じラベルの重複は鍵にしない)。**同じ id の先頭同士を組まない** —— 行を使い回す一覧
-    /// (`android:id/text1` = RN の年の一覧)では先頭が別の行に替わり、向きも量も別物になった(実際は上へ動いたのに
-    /// 「content went down」= r3 探索)。出現順で組むのも誤る(払いの端数ぶんずれた位置同士を組む)。画面外の行も残す木
-    /// (iOS の Compose)は id とラベルの組で同じ行を組める
-    static func uniquelyIdentified(_ elements: [ElementInfo]) -> [String: ElementInfo] {
-        var idCount: [String: Int] = [:]
-        for e in elements { if let id = e.identifier, !id.isEmpty { idCount[id, default: 0] += 1 } }
-        var seen: [String: ElementInfo] = [:], dup: Set<String> = []
-        for e in elements {
-            guard let id = e.identifier, !id.isEmpty else { continue }
-            let key: String
-            if idCount[id] == 1 { key = id } else if let label = e.label, !label.isEmpty { key = id + "\u{1}" + label } else { continue }
-            if seen[key] != nil { dup.insert(key) } else { seen[key] = e }
-        }
-        return seen.filter { !dup.contains($0.key) }
-    }
-
-    /// `ignoringUnmoved`: 動かなかった要素を中央値から外す(探索の記録用)。固定の見出し・タブなど id 付きで動かない要素が
-    /// 多い木では、中身が動いても中央値が 0 になる(Google マップの場所シートの口コミ一覧で実測)。刻みの自己補正は今の値のまま
-    static func measuredTravel(before: SnapshotResponse, after: SnapshotResponse,
-                               vertical: Bool, ignoringUnmoved: Bool = false) -> Double? {
-        var deltas: [Double] = []
-        let index = uniquelyIdentified(before.elements)
-        for (id, element) in uniquelyIdentified(after.elements) {
-            guard let previous = index[id] else { continue }
-            deltas.append(vertical ? previous.frame.y - element.frame.y
-                                   : previous.frame.x - element.frame.x)
-        }
-        guard !deltas.isEmpty else { return nil }
-        let moved = deltas.map(abs).filter { $0 > 1 }
-        let sorted = (ignoringUnmoved && !moved.isEmpty ? moved : deltas.map(abs)).sorted()
-        return sorted[sorted.count / 2]
-    }
-
     /// 中身が動いた向き(`up` / `down` / `left` / `right`)。共通の id の要素のうち 1 より動いたものの符号つきの中央値。
     /// 動いた要素が無ければ nil。探索の記録に添える測る口(上向きの探索が実際に上へ動いたかを後から読む)で、判定には使わない
     static func measuredContentDirection(before: SnapshotResponse, after: SnapshotResponse, vertical: Bool) -> String? {
-        let index = uniquelyIdentified(before.elements)
-        let deltas = uniquelyIdentified(after.elements).compactMap { id, element -> Double? in
+        let index = ScrollTravel.uniquelyIdentified(before.elements)
+        let deltas = ScrollTravel.uniquelyIdentified(after.elements).compactMap { id, element -> Double? in
             guard let previous = index[id] else { return nil }
             let delta = vertical ? previous.frame.y - element.frame.y : previous.frame.x - element.frame.x
             return abs(delta) > 1 ? delta : nil
@@ -424,26 +265,13 @@ extension StepExecutor {
     /// iOS(pointScale 1 = 48pt)も上端から指を下ろすと通知センターを引き出すので外す(横向きの帯 0〜178pt から 48pt 外しても 130pt 残る)
     static let keyboardBandTopReserveDp: Double = 48
 
-    static func keyboardFreeBand(screen: FTRect, keyboard: FTRect, topReserve: Double = 0) -> FTRect? {
-        if keyboard.y + keyboard.height >= screen.y + screen.height - 1 {
-            let top = screen.y + topReserve
-            guard keyboard.y - top > 0 else { return nil }
-            return FTRect(x: screen.x, y: top, width: screen.width, height: keyboard.y - top)
-        }
-        if keyboard.y <= screen.y + 1 {
-            let top = keyboard.y + keyboard.height
-            return FTRect(x: screen.x, y: top, width: screen.width, height: screen.y + screen.height - top)
-        }
-        return nil
-    }
-
     /// `ScrollGeometry.viewport(_:excludingKeyboard:)` の結果がなおキーボードに重なるとき(帯が中心線をまたいだ = 横向き)だけ、
     /// 帯の中へ収める。収められなければ(帯が無い・重なりが尽きる)そのまま返す。iOS も同じ(横向きの iPhone はキーボードが常に中心線をまたぐ)
     func keyboardAvoidingViewport(_ viewport: FTRect, screen: FTRect, keyboard: FTRect?) -> FTRect {
         let clipped = ScrollGeometry.viewport(viewport, excludingKeyboard: keyboard)
         guard let keyboard,
               let overlap = ScrollGeometry.intersection(clipped, keyboard), overlap.width > 0, overlap.height > 0,
-              let band = Self.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale), band.height > 0,
+              let band = KeyboardGeometry.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale), band.height > 0,
               let inside = ScrollGeometry.intersection(clipped, band), inside.height > 0 else { return clipped }
         return inside
     }
@@ -481,7 +309,7 @@ extension StepExecutor {
         // **`ScrollGeometry.viewport` は使わない**: 帯が中心線をまたぐ(横向きでキーボードが画面の半分超を占める)と画面全体を返す =
         // 全画面の払いに戻ってキーボードの上を通る。端に付いた帯だけを見て、残りの帯(キーボードの上/下)を直接採る
         let screen = snapshot.screen
-        var band = Self.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        var band = KeyboardGeometry.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
         // 帯と交わり下端が帯の中にあるバーのうち、いちばん下の下端から帯を始める(バーが帯の上端より下から始まる縦向きのノッチ機も)
         if let current = band,
            let top = bars.map({ $0.frame.y + $0.frame.height })
@@ -494,7 +322,7 @@ extension StepExecutor {
         let slop = isAndroid ? ScrollGeometry.androidTouchSlopDp * driver.pointScale : 0
         let minimumDistance = isAndroid ? Self.keyboardBandMinSlops * slop : ScrollGeometry.minUsableDistance
         let container = band.flatMap { band in
-            Self.keyboardScrollContainer(in: snapshot, vertical: vertical)
+            KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: vertical)
                 .flatMap { ScrollGeometry.intersection($0.frame, band) } ?? band
         }
         if let band, band.height > 0, let container,
@@ -563,41 +391,9 @@ extension StepExecutor {
         // viewport クリップ(ScrollGeometry.viewport)がキーボードを避けた始点を作るようになる。
         // キーボードが無ければ nil のまま(3度目の暗黙座標化にはしない)
         if KeyboardWait.isShown(snapshot) {
-            return Self.keyboardScrollContainer(in: snapshot, vertical: vertical)?.frame ?? snapshot.screen
+            return KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: vertical)?.frame ?? snapshot.screen
         }
         return nil
-    }
-
-    /// キーボード表示中の枠なし払いの容器。画面全体を容器にすると始点が一覧の外(固定ヘッダ・反転チャットの上の帯)に落ちて
-    /// 何も動かない(払いの始点は枠の比で決まる)ので、**キーボードの上に残った領域の中心を含む最大の scrollable**を採る
-    /// (最大 = 入れ子なら外側。ブリッジ既定の全画面払いが外側を動かしていたのと同じ側)。払う軸と違う軸だけを申告する容器と、
-    /// キーボードの外に見えている部分の無い容器(キーボードの部品・その下に丸ごと隠れた欄)は外す。
-    /// 無ければ nil = 画面全体のまま
-    static func keyboardScrollContainer(in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
-        let occlusion = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
-                                                  in: snapshot.elements, screen: snapshot.screen)
-        let viewport = ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: occlusion.frame)
-        let cx = viewport.centerX, cy = viewport.centerY
-        let onAxis = snapshot.elements.filter { element in
-            element.scrollable == true
-                && !ScrollActionsAxis.declaresOnlyOtherAxis(element.scrollActions, vertical: vertical)
-        }
-        // 見えている面積 = 画面の中でキーボードの実効矩形(部品を含む)に重ならない部分。viewport と交わらせない: キーボードが中心線を
-        // またぐ(横向き)と viewport は画面全体に戻り、中心がキーボードの部品(自動入力バー)に入る・キーボードの下に丸ごと隠れた欄を
-        // 見えていると数える = 容器の下部を覆わない形に読んで、探索がキーボードを閉じてやり直す手順を外す
-        func visibleArea(_ element: ElementInfo) -> Double {
-            guard let onScreen = ScrollGeometry.intersection(element.frame, snapshot.screen) else { return 0 }
-            let hidden = occlusion.frame.flatMap { ScrollGeometry.intersection(onScreen, $0) }.map { $0.width * $0.height } ?? 0
-            return onScreen.width * onScreen.height - hidden
-        }
-        if let centred = onAxis.filter({ $0.frame.containsClosed(x: cx, y: cy) && visibleArea($0) > 0 })
-            .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) {
-            return centred
-        }
-        // 中心を含む容器が無い(一覧が画面の下寄せで、上半分が固定の帯)ときは、キーボードの上に見えている面積が最大の容器。
-        // 画面全体へ落とすと、探索が容器の上へはみ出した行を「見えている」と読んで1本も払わずに止まり、払っても始点が一覧の外で動かない
-        // (E2E-iOS のキーボードの覆い画面: 一覧 (0,380 402x460)・キーボード上端 573 = 中心 286 を含まない)
-        return onAxis.filter { visibleArea($0) > 0 }.max { visibleArea($0) < visibleArea($1) }
     }
 
     /// 申告の上端で払わずに止めた探索の結果(`searchStartsAtDeclaredTop`)。1本も払っていない = 「動かなかった」とは言わない

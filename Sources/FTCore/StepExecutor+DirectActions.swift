@@ -104,7 +104,7 @@ extension StepExecutor {
     /// 「出るのを待つ」印は事実と違う(待って keyboard-not-shown-after-type を立てる)ので捨てる。木が読めない・キーボードが
     /// 残っているなら印は有効のまま(`clearTypeKeyboardMarks` の doc: キーボードが残る回転では印を消さない)。iOS は触らない
     func dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: Bool, after snapshot: SnapshotResponse?) {
-        guard isAndroid, pendingTypeKeyboardCheck, let snapshot,
+        guard isAndroid, pendingTypeKeyboard != nil, let snapshot,
               !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return }
         clearTypeKeyboardMarks()
     }
@@ -203,7 +203,7 @@ extension StepExecutor {
                       : ContentSignature.same(settledBefore.snapshot.elements, latest.elements) {
             // 書いた枠が一覧でない要素(行・入力欄)で、枠の外の画面は変わった = 払いは効いている(返信の行は元へ戻り、結果は枠の外の表示に出る)。
             // 「動かなかった・端かも」と言わない
-            let frameIsNotScroller = wroteFrame && Self.writtenFrameIsNotScroller(step, in: latest)
+            let frameIsNotScroller = wroteFrame && ExplicitScrollFrame.writtenFrameIsNotScroller(step, in: latest)
             if frameIsNotScroller, !ContentSignature.same(settledBefore.snapshot.elements, latest.elements) {
                 return StepOutcome(status: .passed, driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
             }
@@ -367,7 +367,7 @@ extension StepExecutor {
             if lastWasProbe, unchanged == 0 { probeNext = false }
             lastWasProbe = false
             // ヒント跳躍(WebView): 端までの残り距離が分かるときは長距離ドラッグで寄せる
-            let jump = Self.offscreenEdgeJump(snapshot: settled.snapshot, finger: direction)
+            let jump = ScrollHintJump.offscreenEdgeJump(snapshot: settled.snapshot, finger: direction)
             // **変わってから `edgeClaimGraceAfterMove` 経つまでは端と確定しない**: 端へ飛ぶと続きを
             // 非同期に描き足す仮想化リスト(RN の FlatList)は、描き足しが**窓の外**に起きるので
             // 見えている署名が変わらない。待った直後の周回は必ず1本送る(描き足されていれば先へ進む)
@@ -400,7 +400,7 @@ extension StepExecutor {
                 edgeFromDeclarationOnly = sentSwipes == 0
                 break
             }
-            if let jump, let container = Self.webViewContainer(in: settled.snapshot),
+            if let jump, let container = ScrollHintJump.webViewContainer(in: settled.snapshot),
                await hintDrag(jump: jump, container: container,
                               viewport: settled.snapshot.screen, screen: settled.snapshot.screen, phase: &phase) {
                 hintJumps += 1
@@ -981,14 +981,12 @@ extension StepExecutor {
             if let failure = await typedInputFailure(driver, prior: recoveredPrior, text: text, phase: &phase) {
                 return StepOutcome(status: .failed(failure))
             }
-            // ロケータ有り type(case "type")と同じ判定(keyboardFrameBeforeType の doc)。
+            // ロケータ有り type(case "type")と同じ判定(TypeKeyboardMark.keyboardBefore の doc)。
             // 「打った後」はここでは読まない —— 次のロケータ操作が解決のために撮る最初の
             // 木で比べる(ブリッジに依存しない)
             if !step.skipsSettle {
-                keyboardFrameBeforeType = keyboardBefore
-                pendingTypeKeyboardCheck = true
-                keyboardWaitFollowsFieldTap = false
-                pendingTypeEndedWithNewline = text.hasSuffix("\n")
+                pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: keyboardBefore, endedWithNewline: text.hasSuffix("\n"),
+                                                       followsFieldTap: false)
             }
             // 改行(IME アクション)で焦点は次の欄へ移りうる = 下の通常経路と同じく叩いた欄を覚えたままにしない
             if text.contains("\n") { lastTapTarget = nil; lastTypedField = nil }
@@ -1089,7 +1087,7 @@ extension StepExecutor {
         let focusNote = try await awaitFocusBeforeKeyInput("pressEnter", phase: &phase)
         // Enter はキーボードを正当に閉じうる = 改行で終わった type と同じ扱い。直前の type の出現待ちが残ったままだと、
         // 次のロケータ操作が閉じたキーボードの戻りを待ち切り(約3秒)、事実と違う keyboard-not-shown-after-type を立てる
-        if pendingTypeKeyboardCheck { pendingTypeEndedWithNewline = true }
+        pendingTypeKeyboard?.endedWithNewline = true
         let start = clock.now
         do {
             try await driver.pressEnter()
@@ -1133,7 +1131,7 @@ extension StepExecutor {
         // **直前の type のキーボードが出るのを先に待つ**: type はキーボードの表示を待たずに返るので、すぐ閉じに行くと
         // 「まだ出ていない = 閉じるものが無い」で何もせずに返り、その後に出たキーボードが次の back() を飲む
         // (E2EY-RN の Android の戻るの横取り S0040: back が「画面が変わらない」で赤)
-        if pendingTypeKeyboardCheck {
+        if pendingTypeKeyboard != nil {
             _ = try await consumePendingTypeKeyboardCheck(try await freshSnapshot(.afterOwnMove), phase: &phase)
         }
         if !isAndroid { return try await executeIOSHideKeyboard(step: step, phase: &phase) }
@@ -1211,7 +1209,7 @@ extension StepExecutor {
         let enterNote = "sent Enter, which also fires the field's return-key action (search, submit or moving to the next field;"
             + " in a multi-line field it inserts a newline)"
         guard !KeyboardWait.isShown(afterEnter) else {
-            let changed = Self.focusedValueChanged(before: focusedBeforeEnter, after: afterEnter)
+            let changed = TypedFieldEvidence.focusedValueChanged(before: focusedBeforeEnter, after: afterEnter)
             // enterNote は成功の注記の動詞句(「sent Enter, which also fires …」)= 失敗文では「then 〜, and that did not close it」で包む
             return StepOutcome(status: .failed("the keyboard is still shown: \(tried), and then \(enterNote) — that did"
                 + " not close it either"
@@ -1232,18 +1230,6 @@ extension StepExecutor {
         return StepOutcome(status: .passed,
                            driverFallback: Self.joinNotes("closed the keyboard: \(tried), so \(enterNote)",
                                                           vanishedNote, enter.driverFallback))
-    }
-
-    /// Enter の前に焦点を持っていた欄の値が、後の木の同じ欄で変わったか(純粋)。同じ欄 = identifier(あれば)、無ければ枠の左上。
-    /// 見つからない・前に焦点の欄が無ければ false(言えないことは言わない)
-    static func focusedValueChanged(before: ElementInfo?, after: SnapshotResponse) -> Bool {
-        guard let before else { return false }
-        let match = after.elements.first {
-            if let id = before.identifier { return $0.identifier == id && $0.type == before.type }
-            return $0.type == before.type && $0.frame.x == before.frame.x && $0.frame.y == before.frame.y
-        }
-        guard let match else { return false }
-        return match.value != before.value
     }
 
     /// キーボードを閉じた結果。`after` は閉じたのを確かめた木(主ドライバ)

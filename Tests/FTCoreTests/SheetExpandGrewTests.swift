@@ -10,12 +10,12 @@ final class SheetExpandGrewTests: XCTestCase {
     private let visibleBefore = FTRect(x: 0, y: 568, width: 402, height: 306)
 
     func testListOverflowingTheScreenThatDidNotMoveDidNotGrow() {
-        XCTAssertFalse(StepExecutor.sheetExpandGrew(before: visibleBefore, after: FTRect(x: 0, y: 568, width: 402, height: 608),
+        XCTAssertFalse(SheetGeometry.sheetExpandGrew(before: visibleBefore, after: FTRect(x: 0, y: 568, width: 402, height: 608),
                                                     screen: screen))
     }
 
     func testListThatMovedUpGrew() {
-        XCTAssertTrue(StepExecutor.sheetExpandGrew(before: visibleBefore, after: FTRect(x: 0, y: 168, width: 402, height: 900),
+        XCTAssertTrue(SheetGeometry.sheetExpandGrew(before: visibleBefore, after: FTRect(x: 0, y: 168, width: 402, height: 900),
                                                    screen: screen))
     }
 }

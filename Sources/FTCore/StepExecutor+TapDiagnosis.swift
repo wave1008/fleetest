@@ -33,8 +33,8 @@ extension StepExecutor {
         let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
         guard let target,
               let container = ContainerGeometry.clippingContainer(of: target, in: snapshot.elements, inferring: step.containerInference ?? true),
-              isOutsideAcrossSwipeAxis(target, container: container, searching: finger),
-              hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger) else { return nil }
+              ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(target, container: container, searching: finger),
+              ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger) else { return nil }
         return acrossAxisLeftoverRefusal(step, target: target, container: container, trace: trace)
     }
 

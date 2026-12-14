@@ -148,15 +148,15 @@ final class ScrollSearchAxisInferenceAndKeyboardTests: XCTestCase {
 
     func testKeyboardCoverGeometry() {
         let container = FTRect(x: 48, y: 811, width: 1184, height: 1997)
-        XCTAssertTrue(StepExecutor.keyboardCoversContainerBottom(FTRect(x: 0, y: 1848, width: 1280, height: 1008), container: container))
-        XCTAssertFalse(StepExecutor.keyboardCoversContainerBottom(FTRect(x: 0, y: 2900, width: 1280, height: 100), container: container))
+        XCTAssertTrue(KeyboardGeometry.keyboardCoversContainerBottom(FTRect(x: 0, y: 1848, width: 1280, height: 1008), container: container))
+        XCTAssertFalse(KeyboardGeometry.keyboardCoversContainerBottom(FTRect(x: 0, y: 2900, width: 1280, height: 100), container: container))
         // 丸ごと覆う形も救済の対象(横向きの E2EX-RN の入力の種類: 一覧 (16,228 842x67) がキーボード (0,218 874x184) の下)
-        XCTAssertTrue(StepExecutor.keyboardCoversContainerBottom(FTRect(x: 0, y: 500, width: 1280, height: 2300), container: container))
-        XCTAssertTrue(StepExecutor.keyboardCoversContainerBottom(FTRect(x: 0, y: 218, width: 874, height: 184), container: FTRect(x: 16, y: 228, width: 842, height: 67)))
+        XCTAssertTrue(KeyboardGeometry.keyboardCoversContainerBottom(FTRect(x: 0, y: 500, width: 1280, height: 2300), container: container))
+        XCTAssertTrue(KeyboardGeometry.keyboardCoversContainerBottom(FTRect(x: 0, y: 218, width: 874, height: 184), container: FTRect(x: 16, y: 228, width: 842, height: 67)))
         // 横に重ならないキーボードは覆っていない
-        XCTAssertFalse(StepExecutor.keyboardCoversContainerBottom(FTRect(x: 1300, y: 1848, width: 400, height: 1008), container: container))
+        XCTAssertFalse(KeyboardGeometry.keyboardCoversContainerBottom(FTRect(x: 1300, y: 1848, width: 400, height: 1008), container: container))
         // 容器より上で終わる(縦に重ならない)キーボードは覆っていない
-        XCTAssertFalse(StepExecutor.keyboardCoversContainerBottom(FTRect(x: 0, y: 100, width: 874, height: 100), container: FTRect(x: 16, y: 228, width: 842, height: 67)))
+        XCTAssertFalse(KeyboardGeometry.keyboardCoversContainerBottom(FTRect(x: 0, y: 100, width: 874, height: 100), container: FTRect(x: 16, y: 228, width: 842, height: 67)))
     }
 
     private func step() -> FlowStep {
@@ -181,10 +181,10 @@ final class ScrollSearchAxisInferenceAndKeyboardTests: XCTestCase {
     /// 下端ちょうどで押さえる(窓が縮んだ一覧)と下部を覆う形は真、キーボードが一覧の下に離れている・上にある形は偽
     func testKeyboardBoundsContainerBottomGeometry() {
         let squeezed = FTRect(x: 0, y: 209, width: 874, height: 22)
-        XCTAssertTrue(StepExecutor.keyboardBoundsContainerBottom(FTRect(x: 0, y: 231, width: 874, height: 769), container: squeezed))
-        XCTAssertTrue(StepExecutor.keyboardBoundsContainerBottom(FTRect(x: 0, y: 220, width: 874, height: 780), container: squeezed))
-        XCTAssertFalse(StepExecutor.keyboardBoundsContainerBottom(FTRect(x: 0, y: 300, width: 874, height: 700), container: squeezed))
-        XCTAssertFalse(StepExecutor.keyboardBoundsContainerBottom(FTRect(x: 0, y: 100, width: 874, height: 900), container: squeezed))
+        XCTAssertTrue(KeyboardGeometry.keyboardBoundsContainerBottom(FTRect(x: 0, y: 231, width: 874, height: 769), container: squeezed))
+        XCTAssertTrue(KeyboardGeometry.keyboardBoundsContainerBottom(FTRect(x: 0, y: 220, width: 874, height: 780), container: squeezed))
+        XCTAssertFalse(KeyboardGeometry.keyboardBoundsContainerBottom(FTRect(x: 0, y: 300, width: 874, height: 700), container: squeezed))
+        XCTAssertFalse(KeyboardGeometry.keyboardBoundsContainerBottom(FTRect(x: 0, y: 100, width: 874, height: 900), container: squeezed))
     }
 
     private func squeezedStep() -> FlowStep {

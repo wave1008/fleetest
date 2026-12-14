@@ -1,5 +1,5 @@
 // 半開きシートの中で探索が1度も動かずに止まったら、scrollFrame の中で1回だけ広げるドラッグを撃って探し直す
-// (StepExecutor.sheetExpandDrag)。E2EY-CMP のシート S0020(XCUITest)で、探索の短く遅い送りがシートの
+// (SheetGeometry.sheetExpandDrag)。E2EY-CMP のシート S0020(XCUITest)で、探索の短く遅い送りがシートの
 // しきい値に届かず戻り、「nothing moved at all」で赤だった
 import XCTest
 @testable import FTCore
@@ -70,9 +70,9 @@ final class SheetExpandSearchTests: XCTestCase {
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertEqual(driver.drags.count, 1, "広げるドラッグは1回だけ")
         let drag = driver.drags[0]
-        XCTAssertGreaterThanOrEqual(drag.fromY - drag.toY, StepExecutor.minSheetExpandDistance,
+        XCTAssertGreaterThanOrEqual(drag.fromY - drag.toY, SheetGeometry.minSheetExpandDistance,
                                     "容器の高さぶん上へ払う")
-        XCTAssertLessThan(drag.fromY, 874 - StepExecutor.bottomUncoveredBand, "画面下端の空白帯から始めない")
+        XCTAssertLessThan(drag.fromY, 874 - ScrollGeometry.bottomUncoveredBand, "画面下端の空白帯から始めない")
         XCTAssertTrue((outcome.driverFallback ?? "").contains("the sheet was expanded"), outcome.driverFallback ?? "")
 
         // 次の段(探索しない)に、前の段の探索の注記を持ち越さない

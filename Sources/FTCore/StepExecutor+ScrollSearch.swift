@@ -424,12 +424,12 @@ extension StepExecutor {
             // **周回ごとに記録する**(最終木では消えている情報。ScrollSearchResult の宣言参照)
             truncatedDuringSearch = max(truncatedDuringSearch, snapshot.truncatedCount)
             if firstRead {
-                frameOtherAxis = Self.scrollFrameRunsOtherAxis(step: step, in: snapshot, vertical: direction == .up || direction == .down)
+                frameOtherAxis = ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: step, in: snapshot, vertical: direction == .up || direction == .down)
             }
             if let previousSnapshot {
-                scrolledContainer = Self.changedContentContainer(before: previousSnapshot,
+                scrolledContainer = ScrollTravel.changedContentContainer(before: previousSnapshot,
                                                                  after: snapshot)
-                    ?? Self.movedContentContainer(before: previousSnapshot, after: snapshot,
+                    ?? ScrollTravel.movedContentContainer(before: previousSnapshot, after: snapshot,
                                                   vertical: direction == .up || direction == .down)
                     ?? scrolledContainer
                 scrollTraceContainer = scrolledContainer
@@ -460,17 +460,17 @@ extension StepExecutor {
                 let container = scrollContainer(step: searchStep, in: snapshot, vertical: vertical)
                     .flatMap { ScrollGeometry.intersection($0, snapshot.screen) } ?? snapshot.screen
                 let extent = vertical ? container.height : container.width
-                if let travel = Self.measuredTravel(before: previousSnapshot, after: snapshot, vertical: vertical) {
-                    let moved = Self.measuredTravel(before: previousSnapshot, after: snapshot, vertical: vertical,
+                if let travel = ScrollTravel.measuredTravel(before: previousSnapshot, after: snapshot, vertical: vertical) {
+                    let moved = ScrollTravel.measuredTravel(before: previousSnapshot, after: snapshot, vertical: vertical,
                                                     ignoringUnmoved: true) ?? travel
                     let heading = Self.measuredContentDirection(before: previousSnapshot, after: snapshot, vertical: vertical)
                         .map { ", content went \($0)" } ?? ""
                     measuredShiftMax = max(measuredShiftMax, moved)
                     // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
-                    let replaced = heading.isEmpty && (Self.contentReplaced(before: previousSnapshot, after: snapshot, region: container)  // ラベルが1つも共通しない読みも飛び越し(`labelsShareNone`)
-                        || Self.labelsShareNone(before: previousSnapshot, after: snapshot, region: container))
+                    let replaced = heading.isEmpty && (ScrollTravel.contentReplaced(before: previousSnapshot, after: snapshot, region: container)  // ラベルが1つも共通しない読みも飛び越し(`labelsShareNone`)
+                        || ScrollTravel.labelsShareNone(before: previousSnapshot, after: snapshot, region: container))
                     if replaced { contentSkipped = true; skippedThisRead = true }
-                    let unmatched = !replaced && heading.isEmpty && Self.labelsChanged(before: previousSnapshot, after: snapshot, region: container)
+                    let unmatched = !replaced && heading.isEmpty && ScrollTravel.labelsChanged(before: previousSnapshot, after: snapshot, region: container)
                     travelTrace = replaced
                         ? " (moved ? of \(Int(saturating: extent.rounded())) — the content was replaced: only elements that did not move"
                             + " are in common with the previous read)"
@@ -490,10 +490,10 @@ extension StepExecutor {
                     }
                 } else {
                     // 前後の両方に identifier の付いた要素があったのに共通のものが無い周だけ数える(id の無い画面は量れない ≠ 入れ替わった)
-                    if Self.hasIdentifiedElement(previousSnapshot), Self.hasIdentifiedElement(snapshot) {
+                    if ScrollTravel.hasIdentifiedElement(previousSnapshot), ScrollTravel.hasIdentifiedElement(snapshot) {
                         contentSkipped = true; skippedThisRead = true
                     }
-                    travelTrace = Self.labelledFramesUnchanged(before: previousSnapshot, after: snapshot, region: container)  // 鍵の無い木で同じ = 動いていない(r4 imax F4)
+                    travelTrace = ScrollTravel.labelledFramesUnchanged(before: previousSnapshot, after: snapshot, region: container)  // 鍵の無い木で同じ = 動いていない(r4 imax F4)
                         ? " (moved 0 of \(Int(saturating: extent.rounded())))" : " (moved ? of \(Int(saturating: extent.rounded())) — no element in common with the previous read)"
                 }
                 swipeAwaitingWeight = false
@@ -601,7 +601,7 @@ extension StepExecutor {
                 if clippedOnlyAcross { noteSearchTrace(" clipped across the search axis by \(StepTraceFormat.rect(viewport)) (left as found)") }
                 if attempt < maxSwipes, !clippedOnlyAcross, DeclaredScrollEdge.namedContainerOnOtherAxis(step: searchStep, in: snapshot, vertical: vertical) == nil,  // 別の軸と申告した容器へ寄せを撃たない(見えている対象は見つかったまま)
                    clipRecoveryUnmoved < Self.unmovedRoundsToStopSearch,
-                   Self.isClippedByViewport(clipSubject, screen: viewport) {
+                   TapTargetGeometry.isClippedByViewport(clipSubject, screen: viewport) {
                     if vertical, scrollSearchTargetShelf == nil { scrollSearchTargetShelf = Self.holdingHorizontalShelf(of: element, in: snapshot) }
                     noteSearchTrace(" clipped by \(StepTraceFormat.rect(viewport))"
                         + (flushEstimate != nil ? " (flush-clipped, estimated full frame \(StepTraceFormat.rect(clipSubject.frame)))" : ""))
@@ -623,11 +623,11 @@ extension StepExecutor {
                     // 送り続けると、既に通り過ぎた要素は遠ざかるだけで永久に可視域へ戻らない
                     // 関所を外した回はドラッグを撃たず、聞いた容器の中の払い(`searchStep` の軌跡)で寄せる。軌跡が無ければ止める
                     var recovery = liftedModalFramesThisStep != nil ? searchStep : step
-                    let back = Self.recoveryDirection(for: clipSubject, container: viewport,
+                    let back = ScrollRecoveryGeometry.recoveryDirection(for: clipSubject, container: viewport,
                                                       searching: direction)
                     recovery.direction = back.rawValue
                     let path = scrollPath(step: recovery, intent: .search, in: snapshot).map { p in liftedModalFramesThisStep == nil ? p : Self.shortenedNudge(
-                        p, distance: Self.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back).map { max(abs($0), Self.clipRecoveryMinimumJump) } ?? .infinity) }
+                        p, distance: ScrollRecoveryGeometry.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back).map { max(abs($0), Self.clipRecoveryMinimumJump) } ?? .infinity) }
                     if path == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
                     // **path が無い(= 全幅フリングになる)既定経路だけ**、必要距離の遅いドラッグで
                     // 寄せる(clipRecoveryJump 参照。フリングは逆側へ再飛び越しして往復振動する)。
@@ -646,7 +646,7 @@ extension StepExecutor {
                     let widened = pagesPerSwipe || oneEdgeCentreInside
                     slowDragRefusedBesidePressables = false  // この寄せで slowDrag を呼んだ回の結果だけを読む(前の周・前のステップの true を持ち越さない)
                     if liftedModalFramesThisStep == nil, path == nil || pagesPerSwipe || oneEdgeCentreInside,
-                       let raw = Self.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back),
+                       let raw = ScrollRecoveryGeometry.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back),
                        case let jump = widened ? (raw < 0 ? -1 : 1) * max(abs(raw), Self.clipRecoveryMinimumJump) : raw,
                        abs(jump) >= 40,
                        // **キーボードを避けて掴む**: slowDrag は渡した container を自分の viewport にも使う(始点・終点の両方)ので事前に帯を切り落とす
@@ -805,7 +805,7 @@ extension StepExecutor {
                         // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)。直交する向きだけの見切れは寄せなしでも言う
                         let acrossOnly = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(confirmed.frame, container: viewport, vertical: vertical, visibleFloor: TapTargetGeometry.minimumVisibleTapExtent * driver.pointScale)
                             && TapTargetGeometry.tapReachesAcrossClippedTarget(confirmed, in: snapshot.elements, inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
-                        if clipRecoverySent > 0 || acrossOnly, Self.isClippedByViewport(confirmed, screen: viewport) {
+                        if clipRecoverySent > 0 || acrossOnly, TapTargetGeometry.isClippedByViewport(confirmed, screen: viewport) {
                             found.clipRecoveryUnresolved = Self.clipRecoveryUnresolvedNote(
                                 element: confirmed, viewport: viewport, sent: clipRecoverySent, acrossSearchAxisOnly: acrossOnly, vertical: vertical)
                         }
@@ -1005,7 +1005,7 @@ extension StepExecutor {
                            let frame = scrollContainer(step: step, in: confirmed.snapshot, vertical: true)
                                .flatMap({ ScrollGeometry.intersection($0, confirmed.snapshot.screen) }),
                            SheetGeometry.mayExpandNamedFrame(frame, in: confirmed.snapshot),
-                           let drag = Self.sheetExpandDrag(container: frame, screen: confirmed.snapshot.screen,
+                           let drag = SheetGeometry.sheetExpandDrag(container: frame, screen: confirmed.snapshot.screen,
                                                               bottomGestureBand: bottomGestureBand) {
                             sheetExpandTried = true
                             try await dragWithFallback(fromX: drag.x, fromY: drag.fromY, toX: drag.x, toY: drag.toY,
@@ -1014,7 +1014,7 @@ extension StepExecutor {
                             swipes += 1
                             scrollTraceLastSend = "sheet-expand-drag"
                             let expanded = try await settledSignature(phase: &phase).snapshot
-                            if Self.sheetExpandGrew(before: frame, after: scrollContainer(step: step, in: expanded, vertical: true),
+                            if SheetGeometry.sheetExpandGrew(before: frame, after: scrollContainer(step: step, in: expanded, vertical: true),
                                                     screen: expanded.screen) {
                                 if pendingScrollFrameNote == nil {
                                     pendingScrollFrameNote = "the list sat in a partially open sheet and did not move,"
@@ -1032,7 +1032,7 @@ extension StepExecutor {
                         if !keyboardRetryTried, !contentEverMoved, startedOnOther == nil, KeyboardWait.isShown(confirmed.snapshot),
                            let keyboard = KeyboardOcclusion.resolve(reported: confirmed.snapshot.keyboardFrame,
                                                                     in: confirmed.snapshot.elements, screen: confirmed.snapshot.screen).frame,
-                           Self.keyboardCoversContainerBottom(
+                           KeyboardGeometry.keyboardCoversContainerBottom(
                                keyboard, container: ContainerGeometry.unlessInputField(scrollContainer(step: step, in: confirmed.snapshot, vertical: vertical), step: step, in: confirmed.snapshot)
                                    ?? ContainerGeometry.uniqueListContainer(in: confirmed.snapshot, vertical: vertical)?.frame
                                    ?? confirmed.snapshot.screen) {
@@ -1112,7 +1112,7 @@ extension StepExecutor {
                                                         containerIsPartialHeight: containerIsPartialHeight,
                                                         maxTruncatedDuringSearch: truncatedDuringSearch,
                                                         keyboardFrame: stoppedKeyboard)
-                        result.scrollFrameOtherAxis = Self.scrollFrameRunsOtherAxis(
+                        result.scrollFrameOtherAxis = ExplicitScrollFrame.scrollFrameRunsOtherAxis(
                             step: step, in: confirmed.snapshot, vertical: vertical)
                         result.contentSkipped = contentSkipped
                         recordSameAxisAreas(&result, step: step, snapshot: confirmed.snapshot, vertical: vertical, swept: scrolledContainer)
@@ -1148,7 +1148,7 @@ extension StepExecutor {
                         // (通常の送りには触らない = 2度撤回した「暗黙の座標化」にならない)
                         let recoveredBySweep = try await reverseSweep(step: step, container: container,
                                                                       searching: direction, start: startSnapshot,
-                                                          maxDrags: Self.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
+                                                          maxDrags: ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
                                                           phase: &phase)
                         // 撃てた本数で決める(最初の1本が撃てずに諦めた回に「逆走査した」と言わない)
                         result.reverseSweepRan = reverseSweepDragsSent > 0
@@ -1182,8 +1182,8 @@ extension StepExecutor {
                 }
                 // ヒント跳躍: 距離が分かるときは固定幅スワイプでなく長距離ドラッグで寄せる。
                 // ドラッグ後は静止を待たず次周回のスナップショット(25ms)で測り直す(自己補正)
-                if let jump = Self.offscreenJump(step: step, snapshot: snapshot, finger: direction),
-                   let container = Self.webViewContainer(in: snapshot),
+                if let jump = ScrollHintJump.offscreenJump(step: step, snapshot: snapshot, finger: direction),
+                   let container = ScrollHintJump.webViewContainer(in: snapshot),
                    // **キーボードを避けて掴む**(ScrollGeometry.viewport 参照。無ければ screen のまま)
                    await hintDrag(jump: jump, container: container,
                                   viewport: ScrollGeometry.viewport(snapshot.screen,
@@ -1248,7 +1248,7 @@ extension StepExecutor {
                .flatMap({ ScrollGeometry.intersection($0, latest.screen) }) {
             let recoveredBySweep = try await reverseSweep(step: step, container: container,
                                                           searching: direction, start: startSnapshot,
-                                                          maxDrags: Self.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
+                                                          maxDrags: ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
                                                           phase: &phase)
             reverseSweepRan = reverseSweepDragsSent > 0
             reverseSweepDrags = reverseSweepDragsSent

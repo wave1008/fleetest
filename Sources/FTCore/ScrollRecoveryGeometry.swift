@@ -1,0 +1,131 @@
+// ScrollRecoveryGeometry.swift
+// 逆走査(開始位置を越えて戻ったか・本数の上限)と、掴んだ要素を可視域へ入れ直す向き・量の幾何
+
+import Foundation
+
+enum ScrollRecoveryGeometry {
+    /// 逆走査の刻み(容器に対する割合)と上限本数。**失敗が確定してからしか撃たない**ので
+    /// 上限は「近くを通り過ぎた」を拾える程度でよい(遠くまで戻すと失敗が遅くなるだけ)
+    static let reverseSweepSpanRatio: Double = 0.5
+
+    static let reverseSweepMaxSwipes = 8
+
+    /// 順方向の払いが行を飛び越した(`contentSkipped`)探索の逆走査で、探索で撃った払い1本あたり(寄せ・回収・払い直しも数える = 多めに倒れる)に許すドラッグの本数(DR-263)。
+    /// 根拠: 飛び越した払いは1本で容器の1倍以上送り、実測の最大は約 1.85 倍(SE3 の実機・Flutter・枠なし 620pt / 容器 339pt)。
+    /// 逆走査の1本は容器の半分(`reverseSweepSpanRatio`)なので、払い1本ぶんを戻すのに 4 本。普段は開始位置を越えた・動かなくなったで
+    /// 先に止まる(上限は安全網)。尽きたときは失敗文が「開始位置へ戻る前に上限で止めた」と言う
+    static let reverseSweepDragsPerSkippingSwipe = 4
+
+    /// 逆走査の上限本数。飛び越しを観測しなかった探索は `reverseSweepMaxSwipes` のまま
+    static func reverseSweepBudget(forwardSwipes: Int, contentSkipped: Bool) -> Int {
+        guard contentSkipped else { return reverseSweepMaxSwipes }
+        return max(reverseSweepMaxSwipes, forwardSwipes * reverseSweepDragsPerSkippingSwipe)
+    }
+
+    /// 逆走査が開始位置を越えて戻った量(越えていなければ 0)。送る前の木と今の木に1つずつある `#id` の要素の、指の向き
+    /// (= 中身が戻る向き)への変位の最大。整定の揺れ(`SettleMotion.restThresholdPt`)以下は越えていないと読む。共通の要素が
+    /// 無ければ測れないので 0(従来どおり反対の端まで戻る)
+    static func reverseSweepCrossing(start: [ElementInfo], now: [ElementInfo], region: FTRect,
+                                     finger: FTSwipeDirection) -> Double {
+        func unique(_ elements: [ElementInfo]) -> [String: FTRect] {
+            var seen: [String: FTRect] = [:], dup: Set<String> = []
+            for e in elements {
+                guard let id = e.identifier, !id.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { continue }
+                if seen[id] != nil { dup.insert(id) } else { seen[id] = e.frame }
+            }
+            return seen.filter { !dup.contains($0.key) }
+        }
+        let a = unique(start), b = unique(now)
+        let shift = Set(a.keys).intersection(b.keys).map { id -> Double in
+            let s = a[id]!, n = b[id]!
+            switch finger {
+            case .down: return n.y - s.y
+            case .up: return s.y - n.y
+            case .right: return n.x - s.x
+            case .left: return s.x - n.x
+            }
+        }.max() ?? 0
+        return shift > SettleMotion.restThresholdPt ? shift : 0
+    }
+
+    /// 開始位置を越えて戻った帯(指の向きの側の縁から `crossed`)に中心がある = 送る前の画面より向こうにあった要素
+    static func liesBeyondStart(_ frame: FTRect, crossed: Double, container: FTRect, finger: FTSwipeDirection) -> Bool {
+        guard crossed > 0 else { return false }
+        switch finger {
+        case .down: return frame.centerY < container.y + crossed
+        case .up: return frame.centerY > container.y + container.height - crossed
+        case .right: return frame.centerX < container.x + crossed
+        case .left: return frame.centerX > container.x + container.width - crossed
+        }
+    }
+
+    /// 掴んだ要素を可視域へ入れ直すために**次に送る向き**。
+    ///
+    /// **探索方向へ送り続けてはいけない** —— 行き過ぎた側の要素は**さらに遠ざかる**。
+    /// 実測: `withScrollDown` の探索(指は上)で `#row_30` が容器(230..692)の**上**
+    /// y=76 に報告され、ghost 検出後の追加スワイプ2回でも外のままだった
+    /// (注記が `3 re-resolve(s), 2 extra swipe(s)` で残っていた = 検出はできていて救済が収束しない)。
+    ///
+    /// **`direction` は指の向き**(ブリッジへ渡る語彙)なので、内容を下へ戻すには指を下へ動かす。
+    /// 中心が容器の内側にある間は探索方向のまま = 「まだ届いていない」ときの挙動は変わらない
+    /// 見切れ回収に必要な移動量(符号は ScrollGeometry.dragGesture の規約: + = 指を上/左)。
+    /// 見切れていなければ nil。**全幅フリングで戻すと既定経路(scrollFrame 無し)では
+    /// 逆側へ飛び越して往復振動になり maxSwipes を使い切る**(実測:
+    /// RN 横カルーセルで "after 10 scroll(s)")。量が分かっている局面なので距離で寄せる
+    static func clipRecoveryJump(for element: ElementInfo, viewport: FTRect,
+                                 finger back: FTSwipeDirection) -> Double? {
+        let f = element.frame
+        let pad = 24.0   // 縁ぴったりで止めない(クランプ座標の既知の罠を避ける)
+        let magnitude: Double
+        switch back {
+        case .up:    magnitude = (f.y + f.height) - (viewport.y + viewport.height)
+        case .down:  magnitude = viewport.y - f.y
+        case .left:  magnitude = (f.x + f.width) - (viewport.x + viewport.width)
+        case .right: magnitude = viewport.x - f.x
+        }
+        guard magnitude > 0 else { return nil }
+        let signed = (back == .up || back == .left) ? 1.0 : -1.0
+        return signed * (magnitude + pad)
+    }
+
+    /// 要素が容器の外へ、**探索の軸と直交する向きにだけ**外れているか(横の棚の窓の外のカードを縦の払いで戻そうとする形)。
+    /// 容器の軸の送りでしか動かせないので、直交する払い(縦の一覧を上へ送る)は救済にならず外側の一覧を動かすだけ。
+    /// 中心が軸の向きでは容器の内、直交する向きで外のときだけ true(軸の向きにも外なら従来どおり戻す)
+    static func isOutsideAcrossSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
+        let f = element.frame
+        let outsideX = f.centerX < container.x || f.centerX > container.x + container.width
+        let outsideY = f.centerY < container.y || f.centerY > container.y + container.height
+        switch finger {
+        case .up, .down: return outsideX && !outsideY
+        case .left, .right: return outsideY && !outsideX
+        }
+    }
+
+    /// 要素の枠と容器の窓の交わりの、探索の軸と直交する向きの幅が 0 以下か(縦の探索なら横方向。窓の外で何も描かれない = 見えている幅 0)。
+    /// 中心が窓の外でも枠の一部が窓に掛かっていれば見えている = 断らない(`acrossAxisLeftoverRefusal` の引き金は
+    /// `isOutsideAcrossSwipeAxis` かつこれ。送らない判断の `isOutsideAcrossSwipeAxis` 単独とは別)
+    static func hasNoVisibleWidthAcrossSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
+        let f = element.frame
+        switch finger {
+        case .up, .down: return min(f.x + f.width, container.x + container.width) - max(f.x, container.x) <= 0
+        case .left, .right: return min(f.y + f.height, container.y + container.height) - max(f.y, container.y) <= 0
+        }
+    }
+
+    static func recoveryDirection(for element: ElementInfo, container: FTRect,
+                                  searching finger: FTSwipeDirection) -> FTSwipeDirection {
+        let frame = element.frame
+        switch finger {
+        case .up, .down:
+            if frame.centerY < container.y { return .down }
+            if frame.centerY > container.y + container.height { return .up }
+        case .left, .right:
+            if frame.centerX < container.x { return .right }
+            if frame.centerX > container.x + container.width { return .left }
+        }
+        // 中心は中でも縁で見切れている: 見切れた縁の側へ戻す(OI-161 ②。探索方向のままだと、探索の進む側の縁で
+        // 見切れた行は寄せの1本で行き過ぎて反対の縁で見切れ、探索方向の払いでさらに遠ざかって飛び越した)
+        return TapTargetGeometry.clippedEdgeRecoveryDirection(for: frame, container: container,
+                                                              vertical: finger == .up || finger == .down) ?? finger
+    }
+}

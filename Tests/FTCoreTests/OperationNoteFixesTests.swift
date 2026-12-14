@@ -71,7 +71,7 @@ final class OperationNoteFixesTests: XCTestCase {
         let snap = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                                     elements: [field], truncatedCount: 0)
         ex.armKeyboardAppearanceWaitAfterFieldTap(field, in: snap)
-        XCTAssertTrue(ex.pendingTypeKeyboardCheck)
+        XCTAssertNotNil(ex.pendingTypeKeyboard)
         var phase = StepExecutor.PhaseAccumulator()
         _ = try await ex.consumePendingTypeKeyboardCheck(snap, phase: &phase)
         XCTAssertTrue(ex.noteCodesThisStep.contains(.keyboardNotShownAfterTap), "\(ex.noteCodesThisStep)")

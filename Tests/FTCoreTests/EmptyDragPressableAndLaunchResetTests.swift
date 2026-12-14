@@ -51,14 +51,9 @@ final class EmptyDragPressableAndLaunchResetTests: XCTestCase {
 
     func testLaunchClearsThePendingTypeKeyboardMarks() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "d", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        executor.pendingTypeKeyboardCheck = true
-        executor.keyboardWaitFollowsFieldTap = true
-        executor.keyboardFrameBeforeType = FTRect(x: 0, y: 600, width: 402, height: 274)
-        executor.pendingTypeEndedWithNewline = true
+        executor.pendingTypeKeyboard = .init(keyboardBefore: FTRect(x: 0, y: 600, width: 402, height: 274),
+                                             endedWithNewline: true, followsFieldTap: true)
         executor.noteAppLaunched(bundleID: "com.example.app")
-        XCTAssertFalse(executor.pendingTypeKeyboardCheck)
-        XCTAssertFalse(executor.keyboardWaitFollowsFieldTap)
-        XCTAssertNil(executor.keyboardFrameBeforeType)
-        XCTAssertFalse(executor.pendingTypeEndedWithNewline)
+        XCTAssertNil(executor.pendingTypeKeyboard)
     }
 }

@@ -242,7 +242,7 @@ extension StepExecutor {
             if settled.changed { noteCodesThisStep.insert(.settledAfterLaunch) }
         }
         // **直前の type が「打つ前後」でキーボードを動かしたか、ここで初めて確かめる**
-        // (pendingTypeKeyboardCheck の doc)。上の freshSnapshot は元々撮る1枚なので、
+        // (pendingTypeKeyboard の doc)。上の freshSnapshot は元々撮る1枚なので、
         // 動いていなければ比較だけで追加コストはゼロ。動いていたときだけ収束を待って撮り直す。
         // **読み返し(verifiesTypedText)の有無やモードに依存しない** —— type を実行した
         // ドライバが何であれ、ここで木を見て比べる
@@ -252,7 +252,7 @@ extension StepExecutor {
             keyboardWaitExhausted = false
             noteCodesThisStep.insert(.keyboardAppearedLate)
         }
-        if pendingTypeKeyboardCheck {
+        if pendingTypeKeyboard != nil {
             snapshot = try await consumePendingTypeKeyboardCheck(snapshot, phase: &phase)
         }
         // hideKeyboard の後、木がまだキーボードを申告していれば消えるまで待つ(pendingHideKeyboardWait の doc)。
@@ -357,7 +357,7 @@ extension StepExecutor {
                 inferring: step.containerInference ?? true)
             // **探索の軸と直交する向きにだけ容器の外へ外れた対象(横の棚の窓の外のカード)は送らない**: 縦の払いは外側の一覧を動かして
             // 対象を木から追い出すだけ。撃つかの判断は下の `acrossAxisRefusal`
-            if let container, Self.isOutsideAcrossSwipeAxis(element, container: container, searching: finger) {
+            if let container, ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(element, container: container, searching: finger) {
                 return ghostTrace.append("\(traceRect(element.frame)) in \(traceRect(container)): not sent (outside the container across the swipe axis)")
             }
             // **距離を測ってその分だけ動かす**(recoveryJump 参照)。全画面スワイプだと
@@ -385,7 +385,7 @@ extension StepExecutor {
             // 送り続けると遠ざかるだけで、実測でも2回撃って外のままだった
             var recovery = step
             recovery.direction = (container
-                .map { Self.recoveryDirection(for: element, container: $0,
+                .map { ScrollRecoveryGeometry.recoveryDirection(for: element, container: $0,
                                               searching: finger) } ?? finger).rawValue
             let swipedViaXCUITest = try await swipeWithFallback(
                 FTSwipeDirection(rawValue: recovery.direction ?? "") ?? finger,
@@ -526,9 +526,9 @@ extension StepExecutor {
             }
             let x = target.frame.centerX
             let y = min(target.frame.centerY,
-                        snapshot.screen.y + snapshot.screen.height - Self.bottomUncoveredBand - 1)
-            if Self.emptyDragIsSafe(x: x, y: y, of: target, in: snapshot.elements, screen: snapshot.screen),
-               let end = Self.emptyDragEnd(of: target, x: x, y: y, searching: inertiaDirection?.rawValue,
+                        snapshot.screen.y + snapshot.screen.height - ScrollGeometry.bottomUncoveredBand - 1)
+            if EmptyDragGeometry.emptyDragIsSafe(x: x, y: y, of: target, in: snapshot.elements, screen: snapshot.screen),
+               let end = EmptyDragGeometry.emptyDragEnd(of: target, x: x, y: y, searching: inertiaDirection?.rawValue,
                                            screen: snapshot.screen) {
                 await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
                 let settled = try await settledSignature(phase: &phase)
@@ -551,10 +551,10 @@ extension StepExecutor {
            shouldEmptyDrag(for: target, renderer: await emptyDragRenderer(for: target)) {
             let x = target.frame.centerX
             let y = min(target.frame.centerY,
-                        snapshot.screen.y + snapshot.screen.height - Self.bottomUncoveredBand - 1)
-            if Self.emptyDragIsSafe(x: x, y: y, of: target, in: snapshot.elements,
+                        snapshot.screen.y + snapshot.screen.height - ScrollGeometry.bottomUncoveredBand - 1)
+            if EmptyDragGeometry.emptyDragIsSafe(x: x, y: y, of: target, in: snapshot.elements,
                                     screen: snapshot.screen),
-               let end = Self.emptyDragEnd(of: target, x: x, y: y, searching: step.direction,
+               let end = EmptyDragGeometry.emptyDragEnd(of: target, x: x, y: y, searching: step.direction,
                                            screen: snapshot.screen) {
                 await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
                 let settled = try await settledSignature(phase: &phase)
@@ -807,7 +807,7 @@ extension StepExecutor {
                     keyboardClause = " (the soft keyboard is up; closing it without side effects failed: \(tried))"
                 default:
                     hintSnapshot = snapshot
-                    keyboardClause = Self.hasModalScope(snapshot) ? "" : Self.keyboardResizedHint(snapshot)
+                    keyboardClause = ModalCoverGeometry.hasModalScope(snapshot) ? "" : Self.keyboardResizedHint(snapshot)
                 }
                 let hint = LocatorResolver.candidateHint(for: step, in: hintSnapshot)
                 // 理由は1つだけ言う。順は「前面を離れた → スコープの容器に中身が無い → モーダル → 自分のダイアログ → 窓の覆い →
@@ -1565,7 +1565,7 @@ extension StepExecutor {
             // 事後の照合の「打つ前」(`TypedInputCheck`。element・snapshot は撃つ直前の解決結果)
             let typedPrior = TypedInputCheck.Prior(target: element, priorValue: priorValue, replace: step.replace == true,
                                                    treeBefore: snapshot.elements)
-            // **押し上げ検知の「打つ前」の基準**(keyboardFrameBeforeType の doc)。以下のどの経路
+            // **押し上げ検知の「打つ前」の基準**(TypeKeyboardMark.keyboardBefore の doc)。以下のどの経路
             // (typeDriver 優先/通常/409フォールバック)で打っても、成功したら等しく次のロケータ
             // 操作へ引き継ぐ —— モードで挙動を変えない(読み返しの有無に依存しない)
             let keyboardBefore = snapshot.keyboardFrame
@@ -1574,10 +1574,8 @@ extension StepExecutor {
                 if routed.typed {
                     // settle:false は次のステップへ待ちを持ち越さない(印を立てない)
                     if !step.skipsSettle {
-                        keyboardFrameBeforeType = keyboardBefore
-                        pendingTypeKeyboardCheck = true
-                        keyboardWaitFollowsFieldTap = false
-                        pendingTypeEndedWithNewline = text.hasSuffix("\n")
+                        pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: keyboardBefore, endedWithNewline: text.hasSuffix("\n"),
+                                                               followsFieldTap: false)
                     }
                     if let failure = await typedInputFailure(td, prior: typedPrior, text: text, phase: &phase) {
                         return StepOutcome(status: .failed(failure))
@@ -1662,12 +1660,10 @@ extension StepExecutor {
                                                 replaceFallbackNote, existingValueNote, nonInputNote)
             }
             // **打った(do 成功/409フォールバックのどちらでも)ので、次のロケータ操作の解決で
-            // 打つ前後のキーボードを比べる**(keyboardFrameBeforeType の doc)
+            // 打つ前後のキーボードを比べる**(TypeKeyboardMark.keyboardBefore の doc)
             if !step.skipsSettle {
-                keyboardFrameBeforeType = keyboardBefore
-                pendingTypeKeyboardCheck = true
-                keyboardWaitFollowsFieldTap = false
-                pendingTypeEndedWithNewline = text.hasSuffix("\n")
+                pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: keyboardBefore, endedWithNewline: text.hasSuffix("\n"),
+                                                       followsFieldTap: false)
             }
         case "clearInput":
             if let refusal = await fieldPreflightRefusal(element, in: snapshot, step: step, action: "clearInput") {

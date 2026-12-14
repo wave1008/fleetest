@@ -21,16 +21,16 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
     func testANewPageInsideThePagerIsReplacedContent() {
         let before = snapshot([el("pager_main", pager), el("txt_page_1", FTRect(x: 175, y: 217, width: 52, height: 17))])
         let after = snapshot([el("pager_main", pager), el("txt_page_2", FTRect(x: 175, y: 217, width: 52, height: 17))])
-        XCTAssertTrue(StepExecutor.contentReplaced(before: before, after: after, region: pager))
+        XCTAssertTrue(ScrollTravel.contentReplaced(before: before, after: after, region: pager))
     }
 
     /// 同じ中身のまま(端で動かなかった)・新しい id が枠の外にだけ出た は入れ替わりと言わない
     func testSameContentOrANewElementOutsideTheRegionIsNotReplaced() {
         let page = el("txt_page_4", FTRect(x: 175, y: 217, width: 52, height: 17))
         let before = snapshot([el("pager_main", pager), page])
-        XCTAssertFalse(StepExecutor.contentReplaced(before: before, after: before, region: pager))
+        XCTAssertFalse(ScrollTravel.contentReplaced(before: before, after: before, region: pager))
         let outside = snapshot([el("pager_main", pager), page, el("toast", FTRect(x: 16, y: 700, width: 370, height: 40))])
-        XCTAssertFalse(StepExecutor.contentReplaced(before: before, after: outside, region: pager))
+        XCTAssertFalse(ScrollTravel.contentReplaced(before: before, after: outside, region: pager))
     }
 
     /// 逆向きの払いが何も動かさなかった回は、始めた位置まで探したと言わない
@@ -63,16 +63,16 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
         let start = snapshot([header0, row("text1", "2024", y: 100), row("text1", "2025", y: 250), row("text1", "2026", y: 400)])
         let shifted = snapshot([header0, row("text1", "2025", y: 100), row("text1", "2026", y: 250), row("text1", "2027", y: 400)])
         XCTAssertEqual(StepExecutor.measuredContentDirection(before: start, after: shifted, vertical: true), "up")
-        XCTAssertEqual(StepExecutor.measuredTravel(before: start, after: shifted, vertical: true, ignoringUnmoved: true), 150)
+        XCTAssertEqual(ScrollTravel.measuredTravel(before: start, after: shifted, vertical: true, ignoringUnmoved: true), 150)
         // 同じ id・同じラベルの重複は鍵にしない(どれがどれか分からない)
         let twins = snapshot([row("text1", "x", y: 100), row("text1", "x", y: 250)])
-        XCTAssertFalse(StepExecutor.hasIdentifiedElement(twins))
+        XCTAssertFalse(ScrollTravel.hasIdentifiedElement(twins))
         let header = el("header", FTRect(x: 0, y: 0, width: 400, height: 100))
         let before = snapshot([header, row("text1", "2024", y: 100), row("text1", "2025", y: 250), row("text1", "2026", y: 400)])
         let after = snapshot([header, row("text1", "2027", y: 100), row("text1", "2028", y: 250), row("text1", "2029", y: 400)])
         XCTAssertNil(StepExecutor.measuredContentDirection(before: before, after: after, vertical: true))
-        XCTAssertEqual(StepExecutor.measuredTravel(before: before, after: after, vertical: true, ignoringUnmoved: true), 0)
-        XCTAssertTrue(StepExecutor.hasIdentifiedElement(before))
+        XCTAssertEqual(ScrollTravel.measuredTravel(before: before, after: after, vertical: true, ignoringUnmoved: true), 0)
+        XCTAssertTrue(ScrollTravel.hasIdentifiedElement(before))
         // 陽性対照: 1つだけの id の行が上へ動けば向きを言う
         let moved = snapshot([header, row("r2025", "2025", y: 100)])
         XCTAssertEqual(StepExecutor.measuredContentDirection(before: snapshot([header, row("r2025", "2025", y: 250)]), after: moved, vertical: true), "up")
@@ -83,10 +83,10 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
         let area = FTRect(x: 0, y: 100, width: 400, height: 600)
         let before = snapshot([row(nil, "2026", y: 100), row(nil, "2027", y: 250)])
         let after = snapshot([row(nil, "2044", y: 100), row(nil, "2045", y: 250)])
-        XCTAssertTrue(StepExecutor.labelsChanged(before: before, after: after, region: area))
-        XCTAssertFalse(StepExecutor.labelsChanged(before: before, after: before, region: area))
-        XCTAssertFalse(StepExecutor.labelsChanged(before: snapshot([]), after: after, region: area))
-        XCTAssertFalse(StepExecutor.labelsChanged(before: before, after: after, region: FTRect(x: 0, y: 900, width: 400, height: 100)),
+        XCTAssertTrue(ScrollTravel.labelsChanged(before: before, after: after, region: area))
+        XCTAssertFalse(ScrollTravel.labelsChanged(before: before, after: before, region: area))
+        XCTAssertFalse(ScrollTravel.labelsChanged(before: snapshot([]), after: after, region: area))
+        XCTAssertFalse(ScrollTravel.labelsChanged(before: before, after: after, region: FTRect(x: 0, y: 900, width: 400, height: 100)),
                        "枠の外のラベルは数えない")
     }
 
@@ -98,23 +98,23 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
         let before = snapshot([header, row("text1", "2024", y: 200), row("text1", "2025", y: 350)])
         let skipped = snapshot([header, row("text1", "2038", y: 200), row("text1", "2039", y: 350)])
         let shifted = snapshot([header, row("text1", "2025", y: 200), row("text1", "2026", y: 350)])
-        XCTAssertTrue(StepExecutor.labelsShareNone(before: before, after: skipped, region: area))
-        XCTAssertFalse(StepExecutor.labelsShareNone(before: before, after: shifted, region: area), "2025 が共通 = 飛び越していない")
-        XCTAssertFalse(StepExecutor.labelsShareNone(before: before, after: before, region: area), "何も動いていない")
+        XCTAssertTrue(ScrollTravel.labelsShareNone(before: before, after: skipped, region: area))
+        XCTAssertFalse(ScrollTravel.labelsShareNone(before: before, after: shifted, region: area), "2025 が共通 = 飛び越していない")
+        XCTAssertFalse(ScrollTravel.labelsShareNone(before: before, after: before, region: area), "何も動いていない")
         // id を共有するのに動かない要素(id を共有するタブの項目)は比べる前に外す(残すと共通に数えて飛び越しを数えない)
         let tab = row("tab", "タブ", y: 10), tab2 = row("tab", "タブ2", y: 60)
-        XCTAssertTrue(StepExecutor.labelsShareNone(before: snapshot([tab, tab2, row("text1", "2024", y: 200), row("text1", "2025", y: 350)]),
+        XCTAssertTrue(ScrollTravel.labelsShareNone(before: snapshot([tab, tab2, row("text1", "2024", y: 200), row("text1", "2025", y: 350)]),
                                                    after: snapshot([tab, tab2, row("text1", "2038", y: 200), row("text1", "2039", y: 350)]),
                                                    region: area))
         // id の無い行・1つだけの id の要素(その場で書き換わる時計等)は比べない(id の無い一覧は前と同じ扱い)
-        XCTAssertFalse(StepExecutor.labelsShareNone(before: snapshot([row(nil, "2024", y: 200), row(nil, "2025", y: 350)]),
+        XCTAssertFalse(ScrollTravel.labelsShareNone(before: snapshot([row(nil, "2024", y: 200), row(nil, "2025", y: 350)]),
                                                     after: snapshot([row(nil, "2038", y: 200), row(nil, "2039", y: 350)]), region: area))
-        XCTAssertFalse(StepExecutor.labelsShareNone(before: snapshot([row("clock", "10:00", y: 200)]),
+        XCTAssertFalse(ScrollTravel.labelsShareNone(before: snapshot([row("clock", "10:00", y: 200)]),
                                                     after: snapshot([row("clock", "10:01", y: 200)]), region: area))
         // 鍵の無い木でラベルも枠も同じなら「moved 0」と言える(Flutter のピッカーのセル = r4 imax F4)
-        XCTAssertTrue(StepExecutor.labelledFramesUnchanged(before: before, after: before, region: area))
-        XCTAssertFalse(StepExecutor.labelledFramesUnchanged(before: before, after: shifted, region: area))
-        XCTAssertFalse(StepExecutor.labelledFramesUnchanged(before: snapshot([]), after: snapshot([]), region: area), "空の読みは言わない")
+        XCTAssertTrue(ScrollTravel.labelledFramesUnchanged(before: before, after: before, region: area))
+        XCTAssertFalse(ScrollTravel.labelledFramesUnchanged(before: before, after: shifted, region: area))
+        XCTAssertFalse(ScrollTravel.labelledFramesUnchanged(before: snapshot([]), after: snapshot([]), region: area), "空の読みは言わない")
     }
 
     /// 動いた容器の推定も、同じ id を共有する行を突き合わせない: 動いていない一覧の各行を先頭の行と比べて「動いた」と数えない。
@@ -123,12 +123,12 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
         let list = ElementInfo(ref: 2, type: "other", identifier: "list", label: nil, value: nil, placeholder: nil, enabled: true,
                                frame: FTRect(x: 0, y: 100, width: 400, height: 450), depth: 1, scrollable: true)
         let still = snapshot([list, row("text1", "2024", y: 100), row("text1", "2025", y: 250), row("text1", "2026", y: 400)])
-        XCTAssertNil(StepExecutor.movedContentContainer(before: still, after: still, vertical: true))
+        XCTAssertNil(ScrollTravel.movedContentContainer(before: still, after: still, vertical: true))
         // 行を使い回す一覧は動かなくても木の並びが変わる(先頭同士を組むと 2024 と 2025 を組んで「動いた」になる)
         let reordered = snapshot([list, row("text1", "2025", y: 250), row("text1", "2024", y: 100), row("text1", "2026", y: 400)])
-        XCTAssertNil(StepExecutor.movedContentContainer(before: still, after: reordered, vertical: true))
+        XCTAssertNil(ScrollTravel.movedContentContainer(before: still, after: reordered, vertical: true))
         let before = snapshot([list, row("r1", "a", y: 250)])
         let after = snapshot([list, row("r1", "a", y: 100)])
-        XCTAssertNotNil(StepExecutor.movedContentContainer(before: before, after: after, vertical: true))
+        XCTAssertNotNil(ScrollTravel.movedContentContainer(before: before, after: after, vertical: true))
     }
 }

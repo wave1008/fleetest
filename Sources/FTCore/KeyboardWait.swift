@@ -92,3 +92,21 @@ public enum KeyboardWait {
         return current || waitExhausted
     }
 }
+
+extension KeyboardWait {
+    /// 打つ前に出ていたキーボードが、打った後の最初の木で画面外に居るか(純粋関数)。
+    /// **secure 欄では iOS がキーボードを一度隠して出し直す**(実測: 打っている間と、type が
+    /// 返ってから約 0.8 秒は画面外・その間 0.45 秒ほど木が静止する)ので、整定待ちだけだと隠れている間に
+    /// 「静止した」と抜け、戻った直後に中身が 64pt 押し上げられて次の tap が古い座標を撃つ(M22)。
+    /// 本文が改行で終わるときは Enter で正当に閉じうるので待たない
+    static func keyboardHiddenAfterType(before: FTRect?, after: FTRect?, screen: FTRect,
+                                        typedNewline: Bool) -> Bool {
+        !typedNewline && KeyboardWait.onScreen(before, screen: screen) && !KeyboardWait.onScreen(after, screen: screen)
+    }
+
+    /// キーボードが「新しく出た」「矩形が動いた」「消えた」のいずれかで true(純粋関数)。
+    /// 同一(nil→nil 含む)なら false。type の前後の `snapshot.keyboardFrame` を比べるためだけに使う
+    static func keyboardShifted(before: FTRect?, after: FTRect?) -> Bool {
+        before != after
+    }
+}

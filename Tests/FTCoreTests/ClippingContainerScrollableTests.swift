@@ -51,7 +51,7 @@ final class ClippingContainerScrollableTests: XCTestCase {
         // その容器で見れば右縁の見切れとして判定される(= 回復ドラッグの分岐に入れる)
         let viewport = ScrollGeometry.intersection(
             ContainerGeometry.clippingContainer(of: target, in: tree, inferring: true)!, screen)!
-        XCTAssertTrue(StepExecutor.isClippedByViewport(target, screen: viewport))
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(target, screen: viewport))
     }
 
     /// **縦リストの退行**(2026-08-28・iOS xcuitest 限定。MN-4.5.1)。
@@ -158,8 +158,8 @@ final class ClippingContainerScrollableTests: XCTestCase {
         let container = ContainerGeometry.clippingContainer(of: target, in: tree, inferring: true)
         XCTAssertEqual(container, FTRect(x: 0, y: 156, width: 402, height: 622))
         // その容器で見れば下端の見切れ = 探索は寄せの分岐に入る(画面基準では見えている扱いだった)
-        XCTAssertTrue(StepExecutor.isClippedByViewport(target, screen: container!))
-        XCTAssertFalse(StepExecutor.isClippedByViewport(target, screen: screen))
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(target, screen: container!))
+        XCTAssertFalse(TapTargetGeometry.isClippedByViewport(target, screen: screen))
         // 申告が無ければ従来どおり nil
         var undeclared = tree
         undeclared[2] = el(3, "other", 4, 0, 156, 402, 622)

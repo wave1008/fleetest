@@ -180,9 +180,9 @@ final class WaitForSettleExecutorTests: XCTestCase {
         let change = FTRect(x: 187.7, y: 87.3, width: 2, height: 22.7)
         let up = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [field],
                                   truncatedCount: 0, keyboardFrame: FTRect(x: 0, y: 583, width: 402, height: 291))
-        XCTAssertNotNil(StepExecutor.caretField(for: change, in: up, scale: 1))
+        XCTAssertNotNil(CaretBlink.caretField(for: change, in: up, scale: 1))
         let down = SnapshotResponse(sessionBundleID: nil, screen: up.screen, elements: [field], truncatedCount: 0)
-        XCTAssertNil(StepExecutor.caretField(for: change, in: down, scale: 1), "キーボードが無ければ焦点があると言えない")
+        XCTAssertNil(CaretBlink.caretField(for: change, in: down, scale: 1), "キーボードが無ければ焦点があると言えない")
     }
 
     /// 細い変化でも焦点の欄が無い・欄の外なら従来どおり失敗(カーソルと言える材料が無い)
@@ -191,7 +191,7 @@ final class WaitForSettleExecutorTests: XCTestCase {
         driver.waitForSettleResponses = [unsettled(change: FTRect(x: 74, y: 510, width: 2, height: 24))]
         let outcome = await makeExecutor(driver).execute(FlowStep(action: "waitForSettle", timeout: 5))
         XCTAssertTrue((message(outcome.status) ?? "").contains("kept changing"), "\(outcome.status)")
-        XCTAssertFalse(StepExecutor.isCaretBlink(FTRect(x: 74, y: 600, width: 2, height: 24),
+        XCTAssertFalse(CaretBlink.isCaretBlink(FTRect(x: 74, y: 600, width: 2, height: 24),
                                                  inside: FTRect(x: 16, y: 500, width: 370, height: 44), scale: 1))
     }
 

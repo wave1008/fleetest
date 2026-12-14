@@ -72,7 +72,7 @@ extension TapTargetGeometry {
     }
 
     /// 中心は容器の内だが、枠が容器の上端か下端に接して(1 以内)内に収まる要素の容器。Android の木は容器の外へはみ出す要素の枠を
-    /// 見える範囲へ切って返す(`StepExecutor.contentOverflows` の doc)ので、切られた要素は中心が内に残り `centreOutsideScrollContainer` は nil になる。
+    /// 見える範囲へ切って返す(`VerticalListOverflow.contentOverflows` の doc)ので、切られた要素は中心が内に残り `centreOutsideScrollContainer` は nil になる。
     /// 縁に接しているだけで全体が見えている要素にも当たる = 検証がすでに赤のときの事実の添えにだけ使う(判定には使わない)
     public static func scrollContainerCuttingAtEdge(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         guard element.frame.width > 0, element.frame.height > 0,
@@ -84,5 +84,16 @@ extension TapTargetGeometry {
         let flushBottom = abs((f.y + f.height) - (c.y + c.height)) <= 1 && f.y >= c.y - 1
         let flushTop = abs(f.y - c.y) <= 1 && f.y + f.height <= c.y + c.height + 1
         return flushBottom || flushTop ? scroller : nil
+    }
+}
+
+extension TapTargetGeometry {
+    /// 要素が容器の可視域と重ならない、または見えている部分が床に届かず中心が外に落ちる(= 画面に描かれていない)
+    static func isClippedAwayByItsContainer(_ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        guard let container = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: true) else {
+            return false
+        }
+        if ScrollGeometry.intersection(element.frame, container) == nil { return true }
+        return TapTargetGeometry.thinVisibleSliver(for: element, in: elements, inferring: true) != nil
     }
 }

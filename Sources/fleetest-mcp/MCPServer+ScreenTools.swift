@@ -731,7 +731,7 @@ extension MCPServer {
                 // Android の改行を含まない type の注記は、注入器が焦点の欄を読み返せた後にだけ付く(`InputInjector` の `truncationNote` / `noKeyboardInputNote` / `offKeyboardNote`)= 焦点の欄を掴めている
                 // (改行を含むと `AndroidDriver.innerNewlineNote` も来る)
                 bridgeReadTheFieldBack = !bridgeTypeNote.isEmpty && Self.platformName(args) == "android" && !content.contains("\n")
-                // 出現待ちは次の ref 操作の撮り直しで払う(verifiedRef。DSL の pendingTypeKeyboardCheck と同じ = 読みを足さない)
+                // 出現待ちは次の ref 操作の撮り直しで払う(verifiedRef。DSL の pendingTypeKeyboard と同じ = 読みを足さない)
                 pendingTypeKeyboardChecks[Self.sessionKey(args)] = PendingTypeKeyboardCheck(
                     before: keyboardBeforeType, typedNewline: content.hasSuffix("\n"))
             } catch {

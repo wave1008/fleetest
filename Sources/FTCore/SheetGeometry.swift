@@ -115,3 +115,35 @@ public enum SheetGeometry {
         afterVisibleHeight > beforeVisibleHeight + 1
     }
 }
+
+extension SheetGeometry {
+    /// **半開きシートを広げるドラッグ**(探索が半開きシートの中で1度も動かずに止まったときに1回だけ撃つ)。
+    /// 探索の送りは短く遅い(容器基準・速度 50pt/s)ので、一覧の上の払いを先にシートの伸縮へ使う作り
+    /// (Compose の ModalBottomSheet・SwiftUI の detents)では、しきい値に届かず元の高さへ戻って「動かない」になる
+    /// (E2EY-CMP のシート S0020・XCUITest: 64pt を 1.3 秒で払って毎回戻った。同じ容器の中で 166pt を 0.3 秒で払うと
+    /// 全開になった)。始点は容器の下端(画面下端の a11y 空白帯は避ける)・終点は容器の上端 = 容器の高さぶん。
+    /// **利用者が scrollFrame で指した容器の中だけを払う**(当てずっぽうに画面を動かさない)。
+    /// 払える距離が無ければ nil
+    /// `bottomGestureBand` は Android の下端のジェスチャ帯の高さ(px。iOS・3 ボタンは 0)。**帯の中から払うとホームへ抜ける**
+    /// (E2EY-Flutter のシート S0020: 床が iOS の pt の空白帯 48 のままで、Android の px の木では帯 84px の中 = y 2375 から払い、
+    /// ランチャーが前面になった)ので、大きいほうを床にする
+    static func sheetExpandDrag(container: FTRect, screen: FTRect,
+                                bottomGestureBand: Double) -> (x: Double, fromY: Double, toY: Double)? {
+        let fromY = min(container.y + container.height - 1,
+                        screen.y + screen.height - max(ScrollGeometry.bottomUncoveredBand, bottomGestureBand) - 1)
+        let toY = container.y + 1
+        guard fromY - toY >= minSheetExpandDistance else { return nil }
+        return (container.x + container.width / 2, fromY, toY)
+    }
+
+    /// これより払える距離が短ければ撃たない(pt)。探索の1本(実測 64pt)より短い払いでは広げられない
+    static let minSheetExpandDistance: Double = 64
+
+    /// シートを広げるドラッグの後に一覧が伸びたか(`before` は画面と交わった枠)。判定は `SheetGeometry.expansionGrew`(MCP の救済と共有)。
+    /// 広げた後の容器が引けなければ伸びていない
+    static func sheetExpandGrew(before: FTRect, after: FTRect?, screen: FTRect) -> Bool {
+        guard let after else { return false }
+        return SheetGeometry.expansionGrew(beforeVisibleHeight: SheetGeometry.visibleHeight(before, screen: screen),
+                                           afterVisibleHeight: SheetGeometry.visibleHeight(after, screen: screen))
+    }
+}

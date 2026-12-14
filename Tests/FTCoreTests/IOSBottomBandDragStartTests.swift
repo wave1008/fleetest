@@ -48,7 +48,7 @@ final class IOSBottomBandDragStartTests: XCTestCase {
                                       avoidingPressablesIn: rows, refusingStartBesidePressables: false, phase: &phase)
         XCTAssertTrue(sent)
         let start = try XCTUnwrap(driver.starts.first)
-        XCTAssertLessThan(start, 874 - StepExecutor.bottomUncoveredBand, "ホームインジケータの帯から始めない")
+        XCTAssertLessThan(start, 874 - ScrollGeometry.bottomUncoveredBand, "ホームインジケータの帯から始めない")
     }
 
     /// 枠が丸ごと帯の中なら撃たない(呼び手は別の経路へ)

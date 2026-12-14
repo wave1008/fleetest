@@ -147,7 +147,7 @@ public enum ScrollGeometry {
     public static let minVisibleRatioForCrossAxisSearch: Double = 0.5
 
     /// 横の探索の枠を窓の中へ入れるための、外側の縦の容器と送る量(純粋)。
-    /// 返す `outer` は**画面と交差させた**外側の容器、`jump` は `StepExecutor.dragGesture` と同じ規約
+    /// 返す `outer` は**画面と交差させた**外側の容器、`jump` は `ScrollGeometry.dragGesture` と同じ規約
     /// (正 = 指を上へ)で、枠の中心を画面の 40% の高さへ寄せる量(`offscreenJump` の着地と同じ)。
     /// 外側の容器が無い・十分に見えている・動かせる幅が無いときは nil(呼び手は従来どおり探索する)。
     /// 外側 = 枠の中心の x を含み・枠と縦に重なり、枠より高く、枠そのものでない最小の scrollable
@@ -478,4 +478,57 @@ public enum FTScrollDefaults {
         case .gesture, .edge: return 0.2     // スパン 0.6
         }
     }
+}
+
+extension ScrollGeometry {
+    /// 撃つドラッグの距離の下限(pt/px)。これ以下はタッチの遊びに吸われて動かない(`TapTargetGeometry.uncoverScrollJump` の
+    /// `minimumJump` 60 はこの値と 0.9 掛けから逆算)
+    static let minimumDragDistance = 50.0
+
+    /// `dragGesture` の始点・終点の余白(容器の軸の長さに対する比)。元の実測は残っていない。変えるなら E2EY で
+    /// 縁の押せる物・バーの上に始点が落ちないかを測る(`SheetEvidenceAndScrollGateTests.testDragGestureMarginRatioIsPinned` が値を固定)
+    static let dragGestureMarginRatio = 0.15
+
+    /// 長距離ドラッグの1ジェスチャ分の始点・終点(純粋関数・単体テスト対象)。
+    /// container(webView の可視矩形)内で、軸の両端 `dragGestureMarginRatio` の余白を避けて動かす。
+    /// 1ジェスチャで賄えない距離は呼び手のループ(スナップショット→再計算)が刻む。
+    ///
+    /// **容器は画面と交差させる**(`ScrollGeometry.intersection` と同じ規則)。
+    /// 交差を取らないと、画面からはみ出した容器で**画面外の座標を撃つ**ことになる
+    /// (WebView が画面より高いときに起き得た。scrollFrame 側と規則を揃えた)
+    static func dragGesture(jump: Double, container rawContainer: FTRect,
+                            viewport: FTRect? = nil, vertical: Bool = true)
+        -> (fromX: Double, fromY: Double, toX: Double, toY: Double)? {
+        let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
+            ?? rawContainer
+        let extent = vertical ? container.height : container.width
+        let margin = extent * dragGestureMarginRatio
+        let usable = extent - margin * 2
+        // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
+        // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
+        guard usable > minimumDragDistance else { return nil }
+        // 0.9 掛け: フリング分の過走を抑える(過走しても次周回の再計算で戻るが、往復は遅い)
+        let distance = min(abs(jump) * 0.9, usable)
+        guard distance > minimumDragDistance else { return nil }
+        if vertical {
+            let x = container.x + container.width / 2
+            if jump > 0 {   // 指を上へ
+                let fromY = container.y + container.height - margin
+                return (x, fromY, x, fromY - distance)
+            }
+            let fromY = container.y + margin
+            return (x, fromY, x, fromY + distance)
+        }
+        // 横: y は容器の中心線。jump > 0 = 指を左へ(縦の「+ = 上」と同じ「進む向き」規約)
+        let y = container.y + container.height / 2
+        if jump > 0 {
+            let fromX = container.x + container.width - margin
+            return (fromX, y, fromX - distance, y)
+        }
+        let fromX = container.x + margin
+        return (fromX, y, fromX + distance, y)
+    }
+
+    /// 画面下端の a11y 空白帯の高さ(pt)。実測の空白(874-840=34)+整定位置のブレの余裕
+    static let bottomUncoveredBand: Double = 48
 }

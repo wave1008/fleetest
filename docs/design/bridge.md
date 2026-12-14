@@ -969,7 +969,7 @@ Android のアプリ内 WebView・ブラウザ)と、a11y が id を出す構成
 `isVisibleToUser` は true のままなので明示的に除外しないと通常要素に漏れる)。ブリッジはこれを
 `SnapshotResponse.offscreen`(実座標付き・ref=0)として返し、ホストのスクロール探索が
 「目的の要素がどの方向・何 px 先か」を知って、固定幅スワイプ(実測 1.05s / 974px)を
-少数の長距離ドラッグ(0.44s / 1500px+)へ置き換える(`StepExecutor.offscreenJump` /
+少数の長距離ドラッグ(0.44s / 1500px+)へ置き換える(`ScrollHintJump.offscreenJump` /
 `offscreenEdgeJump` / `dragGesture`)。較正は持たず、毎スナップショット(25ms)で測り直す
 自己補正。**ヒントは要素解決に使わない**(見えない要素へ exist/tap が当たる)し、
 **不在の根拠にもしない**(ネイティブのリストは画面外を載せないため)。

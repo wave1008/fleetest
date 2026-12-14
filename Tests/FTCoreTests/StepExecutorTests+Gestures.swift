@@ -417,9 +417,9 @@ extension StepExecutorTests {
                                                        screen: FTRect(x: 0, y: 0, width: 402,
                                                                       height: 874)),
                        "またぐ行は ghost ではない(掴み直しの対象にすると自傷する)")
-        XCTAssertTrue(StepExecutor.isClippedByViewport(straddling, screen: container.frame),
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(straddling, screen: container.frame),
                       "容器基準なら見切れとして検出でき、探索ループがもう1回送る")
-        XCTAssertFalse(StepExecutor.isClippedByViewport(straddling,
+        XCTAssertFalse(TapTargetGeometry.isClippedByViewport(straddling,
                                                         screen: FTRect(x: 0, y: 0, width: 402,
                                                                        height: 874)),
                        "画面基準では見えていることになってしまう = 旧実装が止まっていた理由")
@@ -779,21 +779,21 @@ extension StepExecutorTests {
     func testPointTakenByFrontElement() {
         let target = framed(ref: 1, id: "txt", x: 16, y: 815, width: 111, height: 20)
         let tabBar = framed(ref: 2, id: "tab_home", x: 0, y: 778, width: 134, height: 62)
-        XCTAssertTrue(StepExecutor.pointIsTakenByFrontElement(
+        XCTAssertTrue(FrontElementAtPoint.pointIsTakenByFrontElement(
             x: 71, y: 825, of: target, in: [target, tabBar]))
 
         // 手前に何も無ければ打ってよい
         let apart = framed(ref: 3, id: "other", x: 300, y: 0, width: 50, height: 50)
-        XCTAssertFalse(StepExecutor.pointIsTakenByFrontElement(
+        XCTAssertFalse(FrontElementAtPoint.pointIsTakenByFrontElement(
             x: 71, y: 825, of: target, in: [target, apart]))
 
         // 対象より**前**(奥)にある要素は数えない(pre-order で後 = 手前寄りの規約)
-        XCTAssertFalse(StepExecutor.pointIsTakenByFrontElement(
+        XCTAssertFalse(FrontElementAtPoint.pointIsTakenByFrontElement(
             x: 71, y: 825, of: target, in: [tabBar, target]))
 
         // 対象自身の子孫(内側の Text 等)は同じ見た目の一部なので数えない
         let child = framed(ref: 4, id: "txt_inner", x: 20, y: 818, width: 60, height: 14, depth: 1)
-        XCTAssertFalse(StepExecutor.pointIsTakenByFrontElement(
+        XCTAssertFalse(FrontElementAtPoint.pointIsTakenByFrontElement(
             x: 71, y: 825, of: target, in: [target, child]))
     }
 

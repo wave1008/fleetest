@@ -16,21 +16,21 @@ final class ScrollOffHintOverflowTests: XCTestCase {
         let tree = [el(1, container, id: "scroll", depth: 0),
                     el(2, FTRect(x: 16, y: 100, width: 343, height: 62), id: "a", depth: 1),
                     el(3, FTRect(x: 16, y: 607, width: 343, height: 62), id: "b", depth: 1)]
-        XCTAssertTrue(StepExecutor.contentOverflows(tree[0], in: tree))
+        XCTAssertTrue(VerticalListOverflow.contentOverflows(tree[0], in: tree))
     }
 
     func testRowEntirelyAboveTheContainerEdgeCounts() {
         let tree = [el(1, container, id: "scroll", depth: 0),
                     el(2, FTRect(x: 16, y: -20, width: 343, height: 62), id: "a", depth: 1),
                     el(3, FTRect(x: 16, y: 100, width: 343, height: 62), id: "b", depth: 1)]
-        XCTAssertTrue(StepExecutor.contentOverflows(tree[0], in: tree))
+        XCTAssertTrue(VerticalListOverflow.contentOverflows(tree[0], in: tree))
     }
 
     func testContentThatFitsDoesNotCount() {
         let tree = [el(1, container, id: "scroll", depth: 0),
                     el(2, FTRect(x: 16, y: 100, width: 343, height: 62), id: "a", depth: 1),
                     el(3, FTRect(x: 16, y: 540, width: 343, height: 62), id: "b", depth: 1)]
-        XCTAssertFalse(StepExecutor.contentOverflows(tree[0], in: tree))
+        XCTAssertFalse(VerticalListOverflow.contentOverflows(tree[0], in: tree))
     }
 
     /// 容器の外に並ぶバー(同じ深さの兄弟 = 子孫ではない)は数えない
@@ -38,6 +38,6 @@ final class ScrollOffHintOverflowTests: XCTestCase {
         let tree = [el(1, container, id: "scroll", depth: 0),
                     el(2, FTRect(x: 16, y: 100, width: 343, height: 62), id: "a", depth: 1),
                     el(3, FTRect(x: 0, y: 700, width: 375, height: 83), id: "tabbar", depth: 0)]
-        XCTAssertFalse(StepExecutor.contentOverflows(tree[0], in: tree))
+        XCTAssertFalse(VerticalListOverflow.contentOverflows(tree[0], in: tree))
     }
 }

@@ -212,7 +212,7 @@ extension StepExecutor {
     /// 対象を持つ操作は解決で読んだ木の持ち主から同じ文で断られるので、ここでは扱わない。木の持ち主を聞く1往復を払うのは対象を持たない操作だけ
     func appGoneOperationRefusal(step: FlowStep) async -> String? {
         guard isAndroid, !appUnderTestStopped, step.locator == nil,
-              step.action == "back" || Self.sendsScrolls(step) || Self.typesIntoFocus(step) else { return nil }
+              step.action == "back" || FrontActingStep.sendsScrolls(step) || FrontActingStep.typesIntoFocus(step) else { return nil }
         guard let probe = appProcessRunning, let launched = launchedBundleID,
               let tree = try? await driver.snapshot(), let owner = tree.sessionBundleID,
               await AppProcessGone.isGone(launched: launched, owner: owner, processRunning: { await probe(launched) })
@@ -227,14 +227,14 @@ extension StepExecutor {
     /// (ランチャーのアイコンをラベルで押す等は人にもできる)・否定の検証は断らない(止めたアプリの要素が無いのは事実)
     func stoppedAppRefusal(step: FlowStep) async -> String? {
         guard isAndroid, appUnderTestStopped, let bundleID = appUnderTestBundleID,
-              step.locator != nil || Self.sendsScrolls(step) || Self.typesIntoFocus(step),
+              step.locator != nil || FrontActingStep.sendsScrolls(step) || FrontActingStep.typesIntoFocus(step),
               !AbsenceStep.passes(step) else { return nil }
         if let action = step.action, Self.runsWithoutTheApp.contains(action) { return nil }
         guard let running = appProcessRunning, await running(bundleID) == false,
               let tree = try? await driver.snapshot(),
               step.locator == nil || LocatorResolver.resolve(step: step, in: tree) == nil else { return nil }
         let what = step.locator == nil
-            ? (Self.typesIntoFocus(step)
+            ? (FrontActingStep.typesIntoFocus(step)
                 ? (step.action == "clearInput"
                     ? "this step cleared nothing (without a selector it would clear whatever field has input focus in front)"
                     : "this step typed nothing (without a selector the text would go into whatever has input focus in front)")
@@ -244,20 +244,10 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: appUnderTestAdviceCommand))
     }
 
-    /// セレクタ無しの打鍵・消去(焦点のある欄へ効く = 止めたアプリの後は前面の別の物に効く)
-    static func typesIntoFocus(_ step: FlowStep) -> Bool {
-        step.locator == nil && ["type", "clearInput"].contains(step.action ?? "")
-    }
-
-    /// 送り(`scrollDown()` 等 = scroll・`scrollToBottom()` 等 = scrollToEdge・`scrollTo`)。前面がアプリでないときに撃つと別のアプリの面を動かす
-    static func sendsScrolls(_ step: FlowStep) -> Bool {
-        ["scroll", "scrollToEdge", "scrollTo"].contains(step.action ?? "")
-    }
-
     /// Android で、この送りが対象アプリでない面を動かすか。対象を持たない送り(scroll・scrollToEdge)は常に。`scrollTo` は
     /// 今の木に対象が無く送りが要るときだけ(あれば送らずに着く)。木が読めないときは false(推測で断らない)
     func scrollSendWouldHitOtherApp(_ step: FlowStep) async -> Bool {
-        guard isAndroid, Self.sendsScrolls(step) else { return false }
+        guard isAndroid, FrontActingStep.sendsScrolls(step) else { return false }
         if step.action != "scrollTo" || step.locator == nil { return true }
         guard let tree = try? await driver.snapshot() else { return false }
         return LocatorResolver.resolve(step: step, in: tree) == nil

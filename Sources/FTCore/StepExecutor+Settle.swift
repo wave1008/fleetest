@@ -81,23 +81,6 @@ extension StepExecutor {
         }
     }
 
-    /// スクロール探索終端の空打ちドラッグを (x,y) に打ってよいか。打たない条件は2つ
-    /// (どちらも「空打ちが別の UI に渡って画面が変わる」実害の再発防止):
-    /// 1. 対象より手前の要素が点を取る(タブバー等。pointIsTakenByFrontElement)
-    /// 2. 点が**画面下端の帯**にある。タブバーの実ヒット域は a11y frame の下(ホームインジケータ域
-    ///    =画面下端)まで伸びるのに、その帯は a11y 上は空白で 1 が効かない
-    ///    (実測: タブ frame 下端 840・画面高 874 で、帯内 y=841.8 への空打ちで
-    ///    #tab_home が反応しホームへ遷移。E2E-iOS 07/16 の間欠フレークの根因)
-    static func emptyDragIsSafe(x: Double, y: Double, of element: ElementInfo,
-                                in elements: [ElementInfo], screen: FTRect) -> Bool {
-        if pointIsTakenByFrontElement(x: x, y: y, of: element, in: elements) { return false }
-        if y >= screen.y + screen.height - Self.bottomUncoveredBand { return false }
-        return true
-    }
-
-    /// 画面下端の a11y 空白帯の高さ(pt)。実測の空白(874-840=34)+整定位置のブレの余裕
-    static let bottomUncoveredBand: Double = 48
-
     /// 端まで送っても見つからなかったときの**拾い直し**。探索方向を反転し、
     /// **容器基準の細刻み**(容器の約半分)で戻りながら毎周解決を試す。
     ///
@@ -127,7 +110,7 @@ extension StepExecutor {
         let extent = vertical ? container.height : container.width
         // + = 進む向き(縦は指を上・横は指を左)。dragGesture の規約と対
         let jump = (back == .up || back == .left ? 1.0 : -1.0)
-            * extent * Self.reverseSweepSpanRatio
+            * extent * ScrollRecoveryGeometry.reverseSweepSpanRatio
         // 横方向も同じ経路を通す —— RN の横 FlatList がフリングで #tag_15 を飛び越して右端に着き、
         // 救済されず 4/10 で失敗した実測が動機
 
@@ -152,11 +135,11 @@ extension StepExecutor {
             if ScrollMotionEvidence.moved(before: sweepStart.elements, after: snapshot.elements, pointScale: driver.pointScale) {
                 reverseSweepMovedContent = true
             }
-            let crossed = start.map { Self.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
+            let crossed = start.map { ScrollRecoveryGeometry.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
                                                                  region: container, finger: back) } ?? 0
             if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot,
                                                      strictForAssert: true),
-               !Self.liesBeyondStart(element.frame, crossed: crossed, container: container, finger: back) {
+               !ScrollRecoveryGeometry.liesBeyondStart(element.frame, crossed: crossed, container: container, finger: back) {
                 // **見つけただけでは足りない**(本編の探索と同じ規則): 容器の縁で見切れている
                 // 要素は frame がクランプされていてタップが外れる。まだ戻せるなら送り続ける
                 // (iOS/Compose は可視域の外の行も木に残すので、ここを省くと ghost を掴む)。
@@ -165,7 +148,7 @@ extension StepExecutor {
                 // 横に完全に画面外の要素を「拾い直した」と返していた(探索本体は 81db3385 で塞いだが、
                 // この逆走査には無かった = 通り過ぎた要素への exist(scroll:) が遅い成功に化ける経路)
                 // 覆いの下に潜った対象も本編と同じく拾い直したと言わない(`buriedUnderBarForTouch`)
-                if !Self.isClippedByViewport(element, screen: container),
+                if !TapTargetGeometry.isClippedByViewport(element, screen: container),
                    !TapTargetGeometry.isOffscreenForSearch(element, in: snapshot.elements, screen: snapshot.screen, vertical: vertical, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: step.containerInference ?? true, scale: driver.pointScale),
                    !buriedUnderBarForTouch(element, step: reverseStep, in: snapshot) {
                     // 空打ちの抜き先・流れ続けの判定は**いま送っている指の向き**(reverseStep)で読む
@@ -189,43 +172,6 @@ extension StepExecutor {
             previous = signature
         }
         return nil
-    }
-
-    /// 逆走査が開始位置を越えて戻った量(越えていなければ 0)。送る前の木と今の木に1つずつある `#id` の要素の、指の向き
-    /// (= 中身が戻る向き)への変位の最大。整定の揺れ(`SettleMotion.restThresholdPt`)以下は越えていないと読む。共通の要素が
-    /// 無ければ測れないので 0(従来どおり反対の端まで戻る)
-    static func reverseSweepCrossing(start: [ElementInfo], now: [ElementInfo], region: FTRect,
-                                     finger: FTSwipeDirection) -> Double {
-        func unique(_ elements: [ElementInfo]) -> [String: FTRect] {
-            var seen: [String: FTRect] = [:], dup: Set<String> = []
-            for e in elements {
-                guard let id = e.identifier, !id.isEmpty, ScrollGeometry.intersection(e.frame, region) != nil else { continue }
-                if seen[id] != nil { dup.insert(id) } else { seen[id] = e.frame }
-            }
-            return seen.filter { !dup.contains($0.key) }
-        }
-        let a = unique(start), b = unique(now)
-        let shift = Set(a.keys).intersection(b.keys).map { id -> Double in
-            let s = a[id]!, n = b[id]!
-            switch finger {
-            case .down: return n.y - s.y
-            case .up: return s.y - n.y
-            case .right: return n.x - s.x
-            case .left: return s.x - n.x
-            }
-        }.max() ?? 0
-        return shift > SettleMotion.restThresholdPt ? shift : 0
-    }
-
-    /// 開始位置を越えて戻った帯(指の向きの側の縁から `crossed`)に中心がある = 送る前の画面より向こうにあった要素
-    static func liesBeyondStart(_ frame: FTRect, crossed: Double, container: FTRect, finger: FTSwipeDirection) -> Bool {
-        guard crossed > 0 else { return false }
-        switch finger {
-        case .down: return frame.centerY < container.y + crossed
-        case .up: return frame.centerY > container.y + container.height - crossed
-        case .right: return frame.centerX < container.x + crossed
-        case .left: return frame.centerX > container.x + container.width - crossed
-        }
     }
 
     /// 1 周の変位が `SettleMotion.restThresholdPt` 以内なら止まったとみなすか。**iOS だけ**。
@@ -297,15 +243,15 @@ extension StepExecutor {
         let x: Double = element.frame.x + element.frame.width / 2
         let y: Double = min(element.frame.y + element.frame.height / 2,
                             snapshot.screen.y + snapshot.screen.height
-                                - Self.bottomUncoveredBand - 1)
+                                - ScrollGeometry.bottomUncoveredBand - 1)
         var drag: (from: (x: Double, y: Double), to: (x: Double, y: Double))?
         if afterInertialMove, shouldEmptyDrag(for: element, renderer: await emptyDragRenderer(for: element)),
-           Self.emptyDragIsSafe(x: x, y: y, of: element,
+           EmptyDragGeometry.emptyDragIsSafe(x: x, y: y, of: element,
                                 in: snapshot.elements, screen: snapshot.screen),
-           let end = Self.emptyDragEnd(of: element, x: x, y: y, searching: step.direction,
+           let end = EmptyDragGeometry.emptyDragEnd(of: element, x: x, y: y, searching: step.direction,
                                        screen: snapshot.screen) {
-            if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, vertical: Self.emptyDragSearchVertical(step),
-                                                  alongAxisMinTravel: Self.emptyDragMinAlongAxisTravelPt, in: snapshot.elements) {
+            if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
+                                                  alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: snapshot.elements) {
                 traceEmptyDrag(sent: false, from: (x, y), to: end, pass: 1)
             } else {
                 await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
@@ -324,7 +270,7 @@ extension StepExecutor {
         // 吸われ、後者は緑の回の形(MN-74.11)。**1周で動いてすぐ止まった段差でも撃たない**(隠れるバー・折りたたみ
         // ヘッダが縮んだ分。E2EY-CMP の隠れるバーで 2回目が指を下へ動かしてバーを戻し、24 回中 23 回が赤になった)
         let keptFlowing = drag.map {
-            Self.keptFlowingAfterEmptyDrag(before: element.frame, after: settled.lastFrame, movingPolls: settled.movingPolls,
+            EmptyDragGeometry.keptFlowingAfterEmptyDrag(before: element.frame, after: settled.lastFrame, movingPolls: settled.movingPolls,
                                            dragFrom: $0.from, dragTo: $0.to,
                                            finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up)
         } ?? false
@@ -383,13 +329,13 @@ extension StepExecutor {
         }
         let againX = stopped.frame.x + stopped.frame.width / 2
         let againY = min(stopped.frame.y + stopped.frame.height / 2,
-                         fresh.screen.y + fresh.screen.height - Self.bottomUncoveredBand - 1)
-        guard Self.emptyDragIsSafe(x: againX, y: againY, of: stopped, in: fresh.elements, screen: fresh.screen),
-              let againEnd = Self.emptyDragEnd(of: stopped, x: againX, y: againY, searching: step.direction,
+                         fresh.screen.y + fresh.screen.height - ScrollGeometry.bottomUncoveredBand - 1)
+        guard EmptyDragGeometry.emptyDragIsSafe(x: againX, y: againY, of: stopped, in: fresh.elements, screen: fresh.screen),
+              let againEnd = EmptyDragGeometry.emptyDragEnd(of: stopped, x: againX, y: againY, searching: step.direction,
                                                screen: fresh.screen)
         else { return !settled.rested }
-        if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, vertical: Self.emptyDragSearchVertical(step),
-                                                 alongAxisMinTravel: Self.emptyDragMinAlongAxisTravelPt, in: fresh.elements) {
+        if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
+                                                 alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: fresh.elements) {
             traceEmptyDrag(sent: false, from: (againX, againY), to: againEnd, pass: 2)
             return !settled.rested
         }
@@ -405,100 +351,9 @@ extension StepExecutor {
                            "from": point(from), "to": point(to), "pass": String(pass)])
     }
 
-    /// 空打ちの後の対象の移動が、空打ち自身では起こせない「探索の向きへの流れ続け」か。境目は**空打ちの探索軸上の移動距離**
-    /// (中身は指に最大 1:1 でしか付いてこない。実測の自身の送りは 32pt の空打ちで 22pt = タッチの遊びで目減りする)。
-    /// 逆向きの移動(引っ張りが解けて戻った)は数えない。`finger` は探索の払いの指の向き(中身は指と同じ向きへ動く)。
-    /// **探索軸と直交して抜いた空打ちでは常に false** —— 移動距離が 0 になり、触れるまでの慣性の残りまで拾う(その形の赤は
-    /// 観測していない。観測したのは横へ抜けない全幅の行だけ)。
-    /// **整定の2周以上で動き続けていたことも要る**(`movingPolls`)—— 慣性の流れ続けは減速しながら何周も動く
-    /// (442→427→420→415→414)が、バーが隠れる・ヘッダが縮む段差は最初の1周で跳んで止まる(525→358→358)
-    static func keptFlowingAfterEmptyDrag(before: FTRect, after: FTRect, movingPolls: Int,
-                                          dragFrom: (x: Double, y: Double), dragTo: (x: Double, y: Double),
-                                          finger: FTSwipeDirection) -> Bool {
-        let flowed: Double
-        let travel: Double
-        switch finger {
-        case .up: flowed = before.y - after.y; travel = abs(dragTo.y - dragFrom.y)
-        case .down: flowed = after.y - before.y; travel = abs(dragTo.y - dragFrom.y)
-        case .left: flowed = before.x - after.x; travel = abs(dragTo.x - dragFrom.x)
-        case .right: flowed = after.x - before.x; travel = abs(dragTo.x - dragFrom.x)
-        }
-        return movingPolls >= 2 && travel > 0 && flowed > travel
-    }
-
-    /// 掴んだ要素を可視域へ入れ直すために**次に送る向き**。
-    ///
-    /// **探索方向へ送り続けてはいけない** —— 行き過ぎた側の要素は**さらに遠ざかる**。
-    /// 実測: `withScrollDown` の探索(指は上)で `#row_30` が容器(230..692)の**上**
-    /// y=76 に報告され、ghost 検出後の追加スワイプ2回でも外のままだった
-    /// (注記が `3 re-resolve(s), 2 extra swipe(s)` で残っていた = 検出はできていて救済が収束しない)。
-    ///
-    /// **`direction` は指の向き**(ブリッジへ渡る語彙)なので、内容を下へ戻すには指を下へ動かす。
-    /// 中心が容器の内側にある間は探索方向のまま = 「まだ届いていない」ときの挙動は変わらない
-    /// 見切れ回収に必要な移動量(符号は dragGesture の規約: + = 指を上/左)。
-    /// 見切れていなければ nil。**全幅フリングで戻すと既定経路(scrollFrame 無し)では
-    /// 逆側へ飛び越して往復振動になり maxSwipes を使い切る**(実測:
-    /// RN 横カルーセルで "after 10 scroll(s)")。量が分かっている局面なので距離で寄せる
-    static func clipRecoveryJump(for element: ElementInfo, viewport: FTRect,
-                                 finger back: FTSwipeDirection) -> Double? {
-        let f = element.frame
-        let pad = 24.0   // 縁ぴったりで止めない(クランプ座標の既知の罠を避ける)
-        let magnitude: Double
-        switch back {
-        case .up:    magnitude = (f.y + f.height) - (viewport.y + viewport.height)
-        case .down:  magnitude = viewport.y - f.y
-        case .left:  magnitude = (f.x + f.width) - (viewport.x + viewport.width)
-        case .right: magnitude = viewport.x - f.x
-        }
-        guard magnitude > 0 else { return nil }
-        let signed = (back == .up || back == .left) ? 1.0 : -1.0
-        return signed * (magnitude + pad)
-    }
-
     /// 見切れの寄せを広げるときの最小の量(pt/px)。`dragGesture` は量の 0.9 倍が `minimumDragDistance`(50)を
     /// 超えないと撃たない = 56 未満の寄せは撃たれずに払いへ落ちる。60 はそれを越える最小の切りのよい値
     static let clipRecoveryMinimumJump = 60.0
-
-    /// 要素が容器の外へ、**探索の軸と直交する向きにだけ**外れているか(横の棚の窓の外のカードを縦の払いで戻そうとする形)。
-    /// 容器の軸の送りでしか動かせないので、直交する払い(縦の一覧を上へ送る)は救済にならず外側の一覧を動かすだけ。
-    /// 中心が軸の向きでは容器の内、直交する向きで外のときだけ true(軸の向きにも外なら従来どおり戻す)
-    static func isOutsideAcrossSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
-        let f = element.frame
-        let outsideX = f.centerX < container.x || f.centerX > container.x + container.width
-        let outsideY = f.centerY < container.y || f.centerY > container.y + container.height
-        switch finger {
-        case .up, .down: return outsideX && !outsideY
-        case .left, .right: return outsideY && !outsideX
-        }
-    }
-
-    /// 要素の枠と容器の窓の交わりの、探索の軸と直交する向きの幅が 0 以下か(縦の探索なら横方向。窓の外で何も描かれない = 見えている幅 0)。
-    /// 中心が窓の外でも枠の一部が窓に掛かっていれば見えている = 断らない(`acrossAxisLeftoverRefusal` の引き金は
-    /// `isOutsideAcrossSwipeAxis` かつこれ。送らない判断の `isOutsideAcrossSwipeAxis` 単独とは別)
-    static func hasNoVisibleWidthAcrossSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
-        let f = element.frame
-        switch finger {
-        case .up, .down: return min(f.x + f.width, container.x + container.width) - max(f.x, container.x) <= 0
-        case .left, .right: return min(f.y + f.height, container.y + container.height) - max(f.y, container.y) <= 0
-        }
-    }
-
-    static func recoveryDirection(for element: ElementInfo, container: FTRect,
-                                  searching finger: FTSwipeDirection) -> FTSwipeDirection {
-        let frame = element.frame
-        switch finger {
-        case .up, .down:
-            if frame.centerY < container.y { return .down }
-            if frame.centerY > container.y + container.height { return .up }
-        case .left, .right:
-            if frame.centerX < container.x { return .right }
-            if frame.centerX > container.x + container.width { return .left }
-        }
-        // 中心は中でも縁で見切れている: 見切れた縁の側へ戻す(OI-161 ②。探索方向のままだと、探索の進む側の縁で
-        // 見切れた行は寄せの1本で行き過ぎて反対の縁で見切れ、探索方向の払いでさらに遠ざかって飛び越した)
-        return TapTargetGeometry.clippedEdgeRecoveryDirection(for: frame, container: container,
-                                                              vertical: finger == .up || finger == .down) ?? finger
-    }
 
 
     /// 続く操作が同じ対象かを見る鍵(id、無ければラベル。どちらも無ければ空 = 照合しない)
@@ -525,37 +380,6 @@ extension StepExecutor {
         }
         return "sent \(sent) drag(s) to bring the element inside its container, but it still sticks out of the container by"
             + " \(Int(saturating: over.rounded())) — it was not fully inside when the search ended"
-    }
-
-    /// 判定の本体は `TapTargetGeometry.isClippedByViewport`(MCP と共有)
-    static func isClippedByViewport(_ element: ElementInfo, screen: FTRect) -> Bool {
-        TapTargetGeometry.isClippedByViewport(element, screen: screen)
-    }
-
-    /// その座標のタッチが**対象ではなく手前の別要素に渡る**か。スナップショットは pre-order
-    /// (後 = 手前寄り)なので、対象より後ろにあって点を含む要素が居れば取られ得る。
-    /// 対象の子孫は同じ見た目の一部なので除く。空打ちドラッグの安全判定に使う
-    static func pointIsTakenByFrontElement(x: Double, y: Double, of element: ElementInfo,
-                                           in elements: [ElementInfo]) -> Bool {
-        frontElementTakingPoint(x: x, y: y, of: element, in: elements) != nil
-    }
-
-    /// 同上で、**取っている要素そのもの**を返す(失敗診断に名前を出すため)。
-    /// 判定規則は pointIsTakenByFrontElement と1つの実装を共有する(片方だけ変わらないように)
-    static func frontElementTakingPoint(x: Double, y: Double, of element: ElementInfo,
-                                        in elements: [ElementInfo]) -> ElementInfo? {
-        elementsTakingPoint(x: x, y: y, of: element, in: elements).first
-    }
-
-    /// 同上の候補の全部(木の順)。先頭が `frontElementTakingPoint`。塗り順の答え(DR-235)で選び直す呼び手が使う
-    static func elementsTakingPoint(x: Double, y: Double, of element: ElementInfo,
-                                    in elements: [ElementInfo]) -> [ElementInfo] {
-        guard let index = elements.firstIndex(where: { $0.ref == element.ref }) else { return [] }
-        let ownRefs = Set(LocatorResolver.descendants(of: element, in: elements).map(\.ref))
-        return elements[elements.index(after: index)...].filter { other in
-            guard !ownRefs.contains(other.ref) else { return false }
-            return other.frame.containsClosed(x: x, y: y)
-        }
     }
 
     /// 整定ポーリングの**周期を一定に保つ**待ち時間。判定したいのは
@@ -739,88 +563,6 @@ extension StepExecutor {
     /// 空打ちの所要。速いとフリングになり、遅いと長押しになる
     static let emptyDragSeconds: Double = 0.30
 
-    /// 空打ちドラッグの終点。**対象の矩形の外へ横に抜ける**のが要件。
-    /// Compose iOS は「離した点が要素の中」ならクリックとして成立させるので、**スクロールに取られない向き(横)では**
-    /// 中に留まる限り**距離では消せない**(実測: 2pt / 24pt / 120pt、0.05s / 0.30s のどれでも
-    /// `scrollTo("#row_40")` だけで `selected=row_40` が入った = 読み取り専用のはずの
-    /// コマンドがアプリの状態を書き換える)。矩形の外で離せばクリックは取り消される。
-    /// **縦に抜いてはいけない**: 容器がスクロールとして消費して内容が動き、直後に
-    /// 「今ここにある」を確かめる assertion が壊れる(実測: E2E-CMP/ios-inapp-boost の S0020 が 0/3)。
-    /// **止めるという選択肢も無い**: 完全に外すと肩代わりが効かず S0080 が CMP/ios で落ちる。
-    /// **横に抜けられないときは nil**(呼び手 `emptyDragEnd` が縦の抜きへ落とす)。矩形が画面幅いっぱいだと
-    /// 左右どちらへも出られない —— そこで**開始点をそのまま返すと**、始点と終点が同じ 0.30 秒のプレスは
-    /// タップそのもので、この doc が禁じている「矩形の中で離す」をそのまま実装してしまう。
-    /// 実機(iPhone 実機・SmartNews)の全幅セルで `ft_scroll_to` が**記事を開く**形で 2/2 再現。
-    /// 撃つのは Compose / Flutter と判定できたときだけ(`shouldEmptyDrag`。不明なら撃たない)。
-    /// 撃った場合の代償は**アプリの状態が変わって戻せない**(読み取り専用のはずの scrollTo が書き込む)
-    /// 空打ちの抜き先。**探索の軸と直交する向きへ抜く** —— 横の探索(ページャ・カルーセル)で横へ抜くと、
-    /// 横の容器にとってはページ送りのジェスチャそのもので、送り終わる前のページを掴んで前のページへ戻す
-    /// (E2EX-Flutter のページャ: 探索が見つけた直後に前のページへ戻り、次の解決で消えた。
-    /// FT_EMPTY_DRAG=off で 2/2 緑)。縦の探索(と向きの無い呼び手)は従来どおり横へ抜く
-    static func emptyDragEnd(of element: ElementInfo, x: Double, y: Double, searching direction: String?,
-                             screen: FTRect) -> (x: Double, y: Double)? {
-        if direction == FTSwipeDirection.left.rawValue || direction == FTSwipeDirection.right.rawValue {
-            return emptyDragEndY(of: element, screen: screen).map { (x, $0) }
-        }
-        if let toX = emptyDragEndX(of: element, from: x, screen: screen) { return (toX, y) }
-        // **横に抜けられない全幅の行は縦に抜く**(探索の指の向きを先に・向きが無ければ画面の中心へ寄る向き)。撃たないと容器が
-        // 次の1タッチを吸ったままで、直後のタップが黙って空振りする(E2EX-CMP のホーム = 全幅の ListItem: tap が緑のまま遷移せず次で赤)。
-        // 縦の抜きは容器がスクロールとして消費して中身が半行ぶん動くが、呼び手は撃った後に整定を待って解決し直す
-        // ので座標は追いつく。**探索と逆の向きへ抜かない** —— 指の向きで変わる画面(隠れるバー)が元へ戻る
-        // (E2EY-Flutter: 流れ続けて中心より上で止まった行への2回目の空打ちが指を下へ動かし、バーが現れた。144 周で 2 回)
-        guard let endY = emptyDragEndY(of: element, screen: screen, finger: direction) else { return nil }
-        return alongAxisEmptyDragEndY(from: y, preferred: endY, screen: screen).map { (x, $0) }
-    }
-
-    /// 探索の軸に沿って抜く空打ちの最短の移動(pt)。**軸に沿う抜きでクリックを取り消しているのは「矩形の外で離すこと」ではなく
-    /// 「タッチの遊びを超えてスクロールに取られること」**(E2EX-CMP のホーム・XCUITest で実測: 行の中心から上へ 5pt はクリック・
-    /// 10〜60pt は行の中で離しても外で離してもスクロール)。押す点が下端の帯で頭打ちになると矩形の 4pt 外でも 5〜7pt しか動かず、
-    /// 上の行を押して遷移した。値は既知のタッチの遊びの大きい方(Flutter `kTouchSlop` 18 / Compose iOS `CUPERTINO_TOUCH_SLOP` 10。
-    /// どちらも iOS では pt)+ 他の抜き先と同じ余白 4pt
-    static let emptyDragMinAlongAxisTravelPt: Double = 22
-
-    /// 空打ちの探索の軸(`emptyDragEnd` と同じ読み: 指が左右なら横・それ以外は縦)
-    static func emptyDragSearchVertical(_ step: FlowStep) -> Bool {
-        step.direction != FTSwipeDirection.left.rawValue && step.direction != FTSwipeDirection.right.rawValue
-    }
-
-    /// 軸に沿う抜き先を、押す点から `emptyDragMinAlongAxisTravelPt` 以上離す(普段の抜き = 行の中心から矩形の外までは約 32pt で
-    /// そのまま)。延ばした先が画面の外か下端の帯なら逆向きに同じだけ動かし、それも無理なら nil(撃たない)
-    static func alongAxisEmptyDragEndY(from y: Double, preferred: Double, screen: FTRect) -> Double? {
-        let minTravel = emptyDragMinAlongAxisTravelPt
-        if abs(preferred - y) >= minTravel { return preferred }
-        let top = screen.y + 1
-        let bottom = screen.y + screen.height - Self.bottomUncoveredBand - 1
-        let direction: Double = preferred < y ? -1 : 1
-        for candidate in [y + direction * minTravel, y - direction * minTravel] where candidate >= top && candidate <= bottom {
-            return candidate
-        }
-        return nil
-    }
-
-    /// 横の探索で使う縦の抜き先(`emptyDragEndX` の縦版。矩形のすぐ外で離す = クリックとして成立させない)。
-    /// 下端の a11y 空白帯には降ろさない
-    /// `finger` = 探索の指の向き(縦のとき)。その側に余地があれば先に採る
-    static func emptyDragEndY(of element: ElementInfo, screen: FTRect, finger: String? = nil) -> Double? {
-        let below = element.frame.y + element.frame.height + 4
-        let above = element.frame.y - 4
-        let belowOK = below <= screen.y + screen.height - Self.bottomUncoveredBand - 1
-        let aboveOK = above >= screen.y + 1
-        if finger == FTSwipeDirection.up.rawValue, aboveOK { return above }
-        if finger == FTSwipeDirection.down.rawValue, belowOK { return below }
-        // 向きが無ければ画面の中心へ寄る向きを先に採る(中身が動くなら対象が画面から出ない側へ)
-        let lowerHalf = element.frame.centerY > screen.y + screen.height / 2
-        if lowerHalf { return aboveOK ? above : (belowOK ? below : nil) }
-        return belowOK ? below : (aboveOK ? above : nil)
-    }
-
-    static func emptyDragEndX(of element: ElementInfo, from x: Double, screen: FTRect) -> Double? {
-        let right = element.frame.x + element.frame.width + 4
-        if right <= screen.x + screen.width - 1 { return right }
-        let left = element.frame.x - 4
-        return left >= screen.x + 1 ? left : nil
-    }
-
     /// スクロール探索直後の「空打ち」極小ドラッグ(呼ぶ条件は呼び出し側の判定を参照)。
     /// **in-app の drag は自前描画(Compose・Flutter)だけ**(それ以外は 501)なので、inapp-boost モードでは typeDriver=XCUITest へ
     /// 回さないとこの対策が丸ごと不発になる(= Compose の容器がタッチを1回吸ったままになり、
@@ -984,7 +726,7 @@ extension StepExecutor {
     /// 直前に使ったアプリへ切り替わった。iOS にはこの後の `clearingBottomGestureBand` の砦が無い)
     func areasAboveBottomGestureBand(_ areas: [FTRect], startY: Double, screen: FTRect) async -> [FTRect]? {
         guard isAndroid else {
-            return ScrollGeometry.areas(areas, above: screen.y + screen.height - Self.bottomUncoveredBand)
+            return ScrollGeometry.areas(areas, above: screen.y + screen.height - ScrollGeometry.bottomUncoveredBand)
         }
         guard BottomGestureBandTap.mayLieInBand(y: startY, screen: screen, pointScale: driver.pointScale),
               let band = await driver.backGestureEdgeWidths(), band.bottom > 0 else { return areas }

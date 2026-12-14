@@ -24,62 +24,14 @@ extension StepExecutor {
         return area
     }
 
-    /// 撃つドラッグの距離の下限(pt/px)。これ以下はタッチの遊びに吸われて動かない(`TapTargetGeometry.uncoverScrollJump` の
-    /// `minimumJump` 60 はこの値と 0.9 掛けから逆算)
-    static let minimumDragDistance = 50.0
-
-    /// `dragGesture` の始点・終点の余白(容器の軸の長さに対する比)。元の実測は残っていない。変えるなら E2EY で
-    /// 縁の押せる物・バーの上に始点が落ちないかを測る(`SheetEvidenceAndScrollGateTests.testDragGestureMarginRatioIsPinned` が値を固定)
-    static let dragGestureMarginRatio = 0.15
-
-    /// 長距離ドラッグの1ジェスチャ分の始点・終点(純粋関数・単体テスト対象)。
-    /// container(webView の可視矩形)内で、軸の両端 `dragGestureMarginRatio` の余白を避けて動かす。
-    /// 1ジェスチャで賄えない距離は呼び手のループ(スナップショット→再計算)が刻む。
-    ///
-    /// **容器は画面と交差させる**(`ScrollGeometry.intersection` と同じ規則)。
-    /// 交差を取らないと、画面からはみ出した容器で**画面外の座標を撃つ**ことになる
-    /// (WebView が画面より高いときに起き得た。scrollFrame 側と規則を揃えた)
-    static func dragGesture(jump: Double, container rawContainer: FTRect,
-                            viewport: FTRect? = nil, vertical: Bool = true)
-        -> (fromX: Double, fromY: Double, toX: Double, toY: Double)? {
-        let container = viewport.flatMap { ScrollGeometry.intersection(rawContainer, $0) }
-            ?? rawContainer
-        let extent = vertical ? container.height : container.width
-        let margin = extent * dragGestureMarginRatio
-        let usable = extent - margin * 2
-        // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
-        // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
-        guard usable > minimumDragDistance else { return nil }
-        // 0.9 掛け: フリング分の過走を抑える(過走しても次周回の再計算で戻るが、往復は遅い)
-        let distance = min(abs(jump) * 0.9, usable)
-        guard distance > minimumDragDistance else { return nil }
-        if vertical {
-            let x = container.x + container.width / 2
-            if jump > 0 {   // 指を上へ
-                let fromY = container.y + container.height - margin
-                return (x, fromY, x, fromY - distance)
-            }
-            let fromY = container.y + margin
-            return (x, fromY, x, fromY + distance)
-        }
-        // 横: y は容器の中心線。jump > 0 = 指を左へ(縦の「+ = 上」と同じ「進む向き」規約)
-        let y = container.y + container.height / 2
-        if jump > 0 {
-            let fromX = container.x + container.width - margin
-            return (fromX, y, fromX - distance, y)
-        }
-        let fromX = container.x + margin
-        return (fromX, y, fromX + distance, y)
-    }
-
     /// ヒント跳躍のドラッグ実行。ゆっくり終える(pressSeconds でフリングを抑えつつ、
     /// 距離に応じた duration)。失敗したら false(呼び手は通常のスワイプへ落ちる)
     /// `screen` = 木の画面の枠(Android の下端のジェスチャ帯の基準。`clearingBottomGestureBand`)
     func hintDrag(jump: Double, container rawContainer: FTRect, viewport rawViewport: FTRect, screen: FTRect,
                           phase: inout PhaseAccumulator) async -> Bool {
-        guard let raw = Self.dragGesture(jump: jump, container: rawContainer, viewport: rawViewport),
+        guard let raw = ScrollGeometry.dragGesture(jump: jump, container: rawContainer, viewport: rawViewport),
               let clipped = await areasAboveBottomGestureBand([rawContainer, rawViewport], startY: raw.fromY, screen: screen),
-              let g = Self.dragGesture(jump: jump, container: clipped[0], viewport: clipped[1]) else { return false }
+              let g = ScrollGeometry.dragGesture(jump: jump, container: clipped[0], viewport: clipped[1]) else { return false }
         let container = clipped[0]
         let clock = ContinuousClock()
         let start = clock.now
@@ -113,7 +65,7 @@ extension StepExecutor {
                   phase: inout PhaseAccumulator) async -> Bool {
         slowDragRefusedBesidePressables = false
         // 帯を先に切り落としてから始点を選ぶ(下の clearingBottomGestureBand は残る見落としの最後の砦)
-        guard let raw = Self.dragGesture(jump: jump, container: rawContainer, viewport: rawContainer, vertical: vertical),
+        guard let raw = ScrollGeometry.dragGesture(jump: jump, container: rawContainer, viewport: rawContainer, vertical: vertical),
               var container = await areasAboveBottomGestureBand([rawContainer], startY: raw.fromY, screen: screen)?.first,
               var chosen = slowDragStart(jump: jump, container: container, vertical: vertical,
                                          inputs: elements, pressables: pressableTree) else { return false }
@@ -165,7 +117,7 @@ extension StepExecutor {
                                pressables pressableTree: [ElementInfo]?)
         -> (startY: Double, besidePressable: Bool,
             afterInputs: (fromX: Double, fromY: Double, toX: Double, toY: Double)?)? {
-        guard var g = Self.dragGesture(jump: jump, container: container, viewport: container, vertical: vertical) else { return nil }
+        guard var g = ScrollGeometry.dragGesture(jump: jump, container: container, viewport: container, vertical: vertical) else { return nil }
         var beside = false
         if vertical, let pressableTree {
             let reach = TapTargetGeometry.dragStartPressableReachPt * driver.pointScale

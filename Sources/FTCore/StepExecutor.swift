@@ -1024,10 +1024,6 @@ public final class StepExecutor {
     /// `lastTapTarget` を叩く直前の木(`InputFocusRescue.fieldToType` の `before`)。`lastTapTarget` と同じ寿命
     var tapTreeForRescue: [ElementInfo]?
 
-    /// `type` の直前(実際に打つ直前)に撮ってあった木の `keyboardFrame`。
-    /// **`pendingTypeKeyboardCheck` が立っている間だけ意味を持つ**(消費側が「打つ前」として読む)
-    var keyboardFrameBeforeType: FTRect?
-
     /// 直前の `type` の成否に関わらず、**次のロケータ操作(tap 等)の解決で1回だけ**
     /// 「打つ前後でキーボードが動いたか」を確かめる印。`case "type"` と `tap(入力欄)`→`type` の
     /// 焦点救済の両方が、成功した type の直後にこれを立てる。
@@ -1045,11 +1041,19 @@ public final class StepExecutor {
     /// `settledSignature(phase:)` で収束を待つ。iOS 実機を LAN(往復48ms)で回した実測:
     /// WebView の `type` → 116〜134pt の押し上げの最中に次の `tap` が解決し、
     /// 押し上げ前の座標を撃って別要素に当たった(E2E-iOS S0010・11 本中 5 本)
-    var pendingTypeKeyboardCheck = false
-    /// `pendingTypeKeyboardCheck` を立てたのが type でなく欄への tap(`armKeyboardAppearanceWaitAfterFieldTap`)のとき true。
-    /// 待ち切った回の注記を `keyboardNotShownAfterTap` にする(type を撃っていないのに after-type と言わない)。
-    /// 立てる経路は type 側(`pendingTypeKeyboardCheck = true` の各所)が false へ戻す・消化(`consumePendingTypeKeyboardCheck`)で読んで戻す
-    var keyboardWaitFollowsFieldTap = false
+    /// 値がある = 印が立っている。立てる経路(type の3経路・`carryPendingTypeKeyboardCheck`・欄への tap)は丸ごと作り直し、
+    /// 下ろすのは消化(`consumePendingTypeKeyboardCheck`)と `clearTypeKeyboardMarks` だけ
+    var pendingTypeKeyboard: TypeKeyboardMark?
+    struct TypeKeyboardMark {
+        /// `type` の直前(実際に打つ直前)に撮ってあった木の `keyboardFrame`(消費側が「打つ前」として読む)
+        let keyboardBefore: FTRect?
+        /// 直前の `type` の本文が改行で終わったか(= Enter でキーボードを閉じうる。`keyboardHiddenAfterType` が読む)。
+        /// 印が立っている間の pressEnter も true にする(`executeDirectPressEnter`)
+        var endedWithNewline: Bool
+        /// 印を立てたのが type でなく欄への tap(`armKeyboardAppearanceWaitAfterFieldTap`)のとき true。
+        /// 待ち切った回の注記を `keyboardNotShownAfterTap` にする(type を撃っていないのに after-type と言わない)
+        let followsFieldTap: Bool
+    }
     /// launch 系の直後に立ち、**次のロケータ操作の解決の前に1回だけ** `settledSignature` で木の静止を待つ
     /// (StepExecutor+Actions.swift の消費側)。起動直後の画面は最初の1枚の後で配置が動くことがある
     /// (実測 E2E-RN の Android・データ消去後の起動: 最初の1枚は上端の余白が無く、約 0.2 秒後に全体が
@@ -1060,7 +1064,7 @@ public final class StepExecutor {
     var pendingLaunchSettle = false
 
     /// **Android の `hideKeyboard` の後、次のロケータ操作の解決で木のキーボードが消えるまで待つ上限(秒)**。
-    /// 立てるのは hideKeyboard の成功時だけ・消費は次のロケータ操作の最初の解決で1回(pendingTypeKeyboardCheck と
+    /// 立てるのは hideKeyboard の成功時だけ・消費は次のロケータ操作の最初の解決で1回(pendingTypeKeyboard と
     /// 同じ規律。exist / textIs は自分で待つので消費しない)。木にキーボードが無ければ追加の費用はゼロ。
     /// 実測(Pixel 3a・Android 12・Flutter): 入力欄の外を叩いて IME が閉じ始めると dumpsys は即
     /// 非表示(= hideKeyboard は何もしない)だが、a11y の木は **約 5.4 秒** キーボードを申告し続け、その間
@@ -1068,10 +1072,6 @@ public final class StepExecutor {
     /// 待ち(約 0.7 秒)で「cannot resolve」になった。Pixel 4a(Android 13)は 0.32 秒で戻る。
     /// **iOS では立てない**(閉じられない種類のキーボードが正当に残り、毎回上限まで待つことになる)
     var pendingHideKeyboardWait: Double?
-
-    /// 直前の `type` の本文が改行で終わったか(= Enter でキーボードを閉じうる)。
-    /// **`pendingTypeKeyboardCheck` と同時に書く**(`keyboardHiddenAfterType` が読む)
-    var pendingTypeEndedWithNewline = false
 
     /// `KeyboardWait.appearSeconds` を待ち切ってもキーボードが木に出なかった印(`keyboard-appeared-late` の数え用)。
     /// 以降のロケータ操作の解決の木でキーボードが出ていたら注記を立てて消す。次の type の消費時にも消す。
@@ -1085,31 +1085,12 @@ public final class StepExecutor {
     /// MCP の ft_type が立てた「出現待ち」の印を、新しく作った executor の最初のロケータ操作の解決へ引き継ぐ
     /// (印を持たない executor が打った直後の上がる途中の木で欄を解決し、上がってきたキーボードの上のボタンを押した)
     public func carryPendingTypeKeyboardCheck(keyboardBefore: FTRect?, typedNewline: Bool) {
-        keyboardFrameBeforeType = keyboardBefore
-        pendingTypeEndedWithNewline = typedNewline
-        pendingTypeKeyboardCheck = true
-        keyboardWaitFollowsFieldTap = false
-    }
-
-    /// 打つ前に出ていたキーボードが、打った後の最初の木で画面外に居るか(純粋関数)。
-    /// **secure 欄では iOS がキーボードを一度隠して出し直す**(実測: 打っている間と、type が
-    /// 返ってから約 0.8 秒は画面外・その間 0.45 秒ほど木が静止する)ので、整定待ちだけだと隠れている間に
-    /// 「静止した」と抜け、戻った直後に中身が 64pt 押し上げられて次の tap が古い座標を撃つ(M22)。
-    /// 本文が改行で終わるときは Enter で正当に閉じうるので待たない
-    static func keyboardHiddenAfterType(before: FTRect?, after: FTRect?, screen: FTRect,
-                                        typedNewline: Bool) -> Bool {
-        !typedNewline && KeyboardWait.onScreen(before, screen: screen) && !KeyboardWait.onScreen(after, screen: screen)
-    }
-
-    /// キーボードが「新しく出た」「矩形が動いた」「消えた」のいずれかで true(純粋関数)。
-    /// 同一(nil→nil 含む)なら false。type の前後の `snapshot.keyboardFrame` を比べるためだけに使う
-    static func keyboardShifted(before: FTRect?, after: FTRect?) -> Bool {
-        before != after
+        pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: keyboardBefore, endedWithNewline: typedNewline, followsFieldTap: false)
     }
 
     /// `tap(入力欄)` → `type(文字列)` の焦点救済(`retypeTargetIfUnfocused`)が内部で撮った
     /// snapshot の keyboardFrame(= 打つ前の状態)。戻り値の型(`ElementInfo?`)を変えずに
-    /// 呼び出し元(`keyboardFrameBeforeType` の書き手)へ渡す橋渡し。呼び出し元は救済が
+    /// 呼び出し元(`TypeKeyboardMark.keyboardBefore` の書き手)へ渡す橋渡し。呼び出し元は救済が
     /// 非 nil を返した直後にだけ読む
     var retypeRescueKeyboardFrame: FTRect?
     /// 同じ救済が撮った木(= 打つ前の木)。読み返しの「アプリが消費した」の判定の基準(`verifyTypedText` の consumptionBaseline)
@@ -1184,13 +1165,13 @@ public final class StepExecutor {
         }
         tapTreeForRescue = snapshot.elements
         // ブリッジは ref を frame の中心へ解決する(iOS/Android とも)。同じ点で判定する
-        var taker = Self.frontElementTakingPoint(
+        var taker = FrontElementAtPoint.frontElementTakingPoint(
             x: element.frame.centerX, y: element.frame.centerY,
             of: element, in: snapshot.elements)
         var takerSuppressed = false
         if let front = taker {
             // 撃つ前の木 = ブリッジの直近の木なので聞いてよい(DR-235)。奥と答えたら同じ点の他の候補で見直し、全部が奥なら奪う相手ではない
-            let candidates = Self.elementsTakingPoint(x: element.frame.centerX, y: element.frame.centerY,
+            let candidates = FrontElementAtPoint.elementsTakingPoint(x: element.frame.centerX, y: element.frame.centerY,
                                                       of: element, in: snapshot.elements)
             let naming = await resolvingPaintOrder(snapshot, fetch: true, { $0 }, suppressed: { naming in
                 naming.reconsideredCover(front, target: element, candidates: candidates)

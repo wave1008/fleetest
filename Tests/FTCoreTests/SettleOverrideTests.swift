@@ -138,7 +138,7 @@ final class SettleOverrideTests: XCTestCase {
             let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             _ = await executor.execute(
                 FlowStep(action: "type", locator: FlowLocator(id: "wv_input"), text: "hello", settle: settle))
-            return executor.pendingTypeKeyboardCheck
+            return executor.pendingTypeKeyboard != nil
         }
         let withDefault = await armed(nil)
         let withSkip = await armed(false)
@@ -159,7 +159,7 @@ final class SettleOverrideTests: XCTestCase {
             let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "wrapper"), timeout: 1))
             _ = await executor.execute(FlowStep(action: "type", text: "hello", settle: settle))
-            return executor.pendingTypeKeyboardCheck
+            return executor.pendingTypeKeyboard != nil
         }
         let withDefault = await armed(nil)
         let withSkip = await armed(false)

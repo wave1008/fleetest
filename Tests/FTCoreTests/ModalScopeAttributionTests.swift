@@ -123,8 +123,8 @@ final class ModalScopeAttributionTests: XCTestCase {
     func testNoHintWithoutTheReport() {
         XCTAssertNil(StepExecutor.modalScopeHint(snapshot(scope: nil)))
         XCTAssertNil(StepExecutor.modalScopeHint(snapshot(scope: ModalScopeCover(droppedCount: 0, frames: []))))
-        XCTAssertFalse(StepExecutor.hasModalScope(snapshot(scope: nil)))
-        XCTAssertTrue(StepExecutor.hasModalScope(snapshot(scope: ModalScopeCover(droppedCount: 1, frames: []))))
+        XCTAssertFalse(ModalCoverGeometry.hasModalScope(snapshot(scope: nil)))
+        XCTAssertTrue(ModalCoverGeometry.hasModalScope(snapshot(scope: ModalScopeCover(droppedCount: 1, frames: []))))
     }
 
     func testWireShapeRoundTrips() throws {
@@ -138,14 +138,14 @@ final class ModalScopeAttributionTests: XCTestCase {
         let src = try source("Sources/FTCore/StepExecutor+TypeClear.swift")
         let entry = try XCTUnwrap(src.range(of: "func resolveAfterClosingKeyboard("))
         let head = String(src[entry.upperBound...].prefix(900))
-        let modal = try XCTUnwrap(head.range(of: "guard !Self.hasModalScope(snapshot),"))
+        let modal = try XCTUnwrap(head.range(of: "guard !ModalCoverGeometry.hasModalScope(snapshot),"))
         let kb = try XCTUnwrap(head.range(of: "PreFireGuard.keyboardSensitiveActions.contains(action)"))
         XCTAssertLessThan(modal.lowerBound, kb.lowerBound)
     }
 
     func testFailureMessageDropsKeyboardClauseUnderModal() throws {
         let src = try source("Sources/FTCore/StepExecutor+Actions.swift")
-        XCTAssertTrue(src.contains("keyboardClause = Self.hasModalScope(snapshot) ? \"\" : Self.keyboardResizedHint(snapshot)"))
+        XCTAssertTrue(src.contains("keyboardClause = ModalCoverGeometry.hasModalScope(snapshot) ? \"\" : Self.keyboardResizedHint(snapshot)"))
     }
 
     /// モーダルの中に送れる一覧があれば、tap の「解決できない」はモーダルを名指したうえで送りの案内も言う

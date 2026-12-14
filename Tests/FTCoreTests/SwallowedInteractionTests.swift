@@ -486,16 +486,16 @@ final class SwallowedInteractionTests: XCTestCase {
         let sibling = ElementInfo(ref: 3, type: "other", identifier: "front", label: nil, value: nil,
                                   placeholder: nil, enabled: true,
                                   frame: FTRect(x: 0, y: 0, width: 100, height: 100), depth: 1)
-        XCTAssertNil(StepExecutor.frontElementTakingPoint(x: 50, y: 50, of: target,
+        XCTAssertNil(FrontElementAtPoint.frontElementTakingPoint(x: 50, y: 50, of: target,
                                                           in: [target, child]),
                      "自分の子孫は「手前の別要素」ではない")
-        XCTAssertEqual(StepExecutor.frontElementTakingPoint(x: 50, y: 50, of: target,
+        XCTAssertEqual(FrontElementAtPoint.frontElementTakingPoint(x: 50, y: 50, of: target,
                                                             in: [target, child, sibling])?.identifier,
                        "front")
-        XCTAssertNil(StepExecutor.frontElementTakingPoint(x: 500, y: 50, of: target,
+        XCTAssertNil(FrontElementAtPoint.frontElementTakingPoint(x: 500, y: 50, of: target,
                                                           in: [target, child, sibling]),
                      "点を含まない要素は取らない")
-        XCTAssertNil(StepExecutor.frontElementTakingPoint(x: 50, y: 50, of: target,
+        XCTAssertNil(FrontElementAtPoint.frontElementTakingPoint(x: 50, y: 50, of: target,
                                                           in: [sibling, target, child]),
                      "対象より前にある = 奥に描かれる要素は取らない")
     }

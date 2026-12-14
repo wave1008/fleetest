@@ -289,7 +289,7 @@ extension StepExecutor {
     static func shortenedNudge(_ p: FTSwipePath, distance: Double) -> FTSwipePath {
         let dx = p.toX - p.fromX, dy = p.toY - p.fromY, length = (dx * dx + dy * dy).squareRoot()
         guard length > 0 else { return p }
-        let k = min(max(distance, minimumDragDistance), length) / length
+        let k = min(max(distance, ScrollGeometry.minimumDragDistance), length) / length
         var q = p
         q.toX = p.fromX + dx * k
         q.toY = p.fromY + dy * k

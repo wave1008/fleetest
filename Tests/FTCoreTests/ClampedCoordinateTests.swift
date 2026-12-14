@@ -169,10 +169,10 @@ final class ClampedCoordinateTests: XCTestCase {
         let above = element(9, "button", id: "row_30", x: 16, y: 76, w: 370, h: 56, depth: 12)
         let below = element(9, "button", id: "row_30", x: 16, y: 800, w: 370, h: 56, depth: 12)
         // `withScrollDown` の指は上。行き過ぎた行は容器の**上**にあるので、指を下へ返す
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: above, container: container,
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: above, container: container,
                                                       searching: .up), .down)
         // まだ届いていない側(容器の下)はこれまでどおり探索方向のまま
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: below, container: container,
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: below, container: container,
                                                       searching: .up), .up)
     }
 
@@ -181,7 +181,7 @@ final class ClampedCoordinateTests: XCTestCase {
         let container = FTRect(x: 16, y: 230, width: 370, height: 462)
         let inside = element(9, "button", id: "row_30", x: 16, y: 400, w: 370, h: 56, depth: 12)
         for finger in [FTSwipeDirection.up, .down, .left, .right] {
-            XCTAssertEqual(StepExecutor.recoveryDirection(for: inside, container: container,
+            XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: inside, container: container,
                                                           searching: finger), finger)
         }
     }
@@ -193,25 +193,25 @@ final class ClampedCoordinateTests: XCTestCase {
         let container = FTRect(x: 156, y: 612, width: 2700, height: 596)
         let clippedTop = element(9, "button", id: "row_i_45", x: 156, y: 588, w: 2700, h: 168, depth: 12)
         let clippedBottom = element(9, "button", id: "row_i_45", x: 156, y: 1100, w: 2700, h: 168, depth: 12)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: clippedTop, container: container, searching: .up), .down)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: clippedBottom, container: container, searching: .up), .up)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: clippedTop, container: container, searching: .down), .down)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: clippedBottom, container: container, searching: .down), .up)
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: clippedTop, container: container, searching: .up), .down)
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: clippedBottom, container: container, searching: .up), .up)
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: clippedTop, container: container, searching: .down), .down)
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: clippedBottom, container: container, searching: .down), .up)
         let hContainer = FTRect(x: 100, y: 100, width: 600, height: 200)
         let clippedLeft = element(9, "button", id: "c", x: 70, y: 120, w: 200, h: 100, depth: 12)
         let clippedRight = element(9, "button", id: "c", x: 560, y: 120, w: 200, h: 100, depth: 12)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: clippedLeft, container: hContainer, searching: .left), .right)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: clippedRight, container: hContainer, searching: .left), .left)
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: clippedLeft, container: hContainer, searching: .left), .right)
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: clippedRight, container: hContainer, searching: .left), .left)
     }
 
     /// 横方向も同じ規則(左へ行き過ぎたら指を右へ)
     func testRecoveryReversesHorizontally() {
         let container = FTRect(x: 16, y: 692, width: 370, height: 60)
         let left = element(9, "button", id: "tag_02", x: -120, y: 692, w: 120, h: 56, depth: 12)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: left, container: container,
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: left, container: container,
                                                       searching: .left), .right)
         let right = element(9, "button", id: "tag_20", x: 600, y: 692, w: 120, h: 56, depth: 12)
-        XCTAssertEqual(StepExecutor.recoveryDirection(for: right, container: container,
+        XCTAssertEqual(ScrollRecoveryGeometry.recoveryDirection(for: right, container: container,
                                                       searching: .left), .left)
     }
 

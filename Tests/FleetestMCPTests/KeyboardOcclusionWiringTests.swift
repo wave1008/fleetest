@@ -54,6 +54,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/ContainerGeometry.swift": "scrollContainers(キーボードの部品のスクロール容器を除く)",
         "FTCore/CoordinateGuards.swift": "座標ガード",
         "FTCore/DeclaredScrollEdge.swift": "scrollContainerElement の枠なしの分岐(キーボードの部品を除く)",
+        "FTCore/KeyboardGeometry.swift": "keyboardScrollContainer(キーボード表示中の枠なし払いの容器)",
         "FTCore/PinchRegion.swift": "ピンチの領域",
         "FTCore/ScrollFrameCandidates.swift": "スクロール容器の候補",
         "FTCore/SelectorNaming.swift": "セレクタ命名の被覆",

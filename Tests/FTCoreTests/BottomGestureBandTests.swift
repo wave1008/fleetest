@@ -224,10 +224,10 @@ final class BottomGestureBandTests: XCTestCase {
     func testSheetExpandDragStartsAboveTheAndroidBottomGestureBand() throws {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2424)
         let sheetList = FTRect(x: 0, y: 1300, width: 1080, height: 1124)
-        let android = try XCTUnwrap(StepExecutor.sheetExpandDrag(container: sheetList, screen: screen, bottomGestureBand: 84))
+        let android = try XCTUnwrap(SheetGeometry.sheetExpandDrag(container: sheetList, screen: screen, bottomGestureBand: 84))
         XCTAssertLessThan(android.fromY, 2340)
-        let ios = try XCTUnwrap(StepExecutor.sheetExpandDrag(container: sheetList, screen: screen, bottomGestureBand: 0))
-        XCTAssertEqual(ios.fromY, 2424 - StepExecutor.bottomUncoveredBand - 1)
+        let ios = try XCTUnwrap(SheetGeometry.sheetExpandDrag(container: sheetList, screen: screen, bottomGestureBand: 0))
+        XCTAssertEqual(ios.fromY, 2424 - ScrollGeometry.bottomUncoveredBand - 1)
     }
 
     func testBringIntoViewIsNilWhenVisibleEnoughOrNoEnclosingContainer() {

@@ -1,6 +1,6 @@
 // `type` がソフトキーボードを押し上げた直後、次のロケータ操作(tap 等)の解決を
 // `settledSignature` で押し上げアニメーションの収束まで待ってから行う
-// (StepExecutor.pendingTypeKeyboardCheck)。
+// (StepExecutor.pendingTypeKeyboard)。
 //
 // 実機を LAN(往復48ms)で回した実測(2026-09-16): WebView への `type` で 116〜134pt 押し上がる
 // **最中**に次の `tap` が解決し、押し上げ前の座標を撃って別要素に当たった
@@ -34,28 +34,28 @@ final class TypeKeyboardSettleTests: XCTestCase {
     // MARK: - 純粋関数(keyboardShifted)
 
     func testKeyboardShiftedIsFalseWhenNeitherSideHasAKeyboard() {
-        XCTAssertFalse(StepExecutor.keyboardShifted(before: nil, after: nil))
+        XCTAssertFalse(KeyboardWait.keyboardShifted(before: nil, after: nil))
     }
 
     func testKeyboardShiftedIsTrueWhenAKeyboardAppears() {
         let frame = FTRect(x: 0, y: 600, width: 400, height: 200)
-        XCTAssertTrue(StepExecutor.keyboardShifted(before: nil, after: frame))
+        XCTAssertTrue(KeyboardWait.keyboardShifted(before: nil, after: frame))
     }
 
     func testKeyboardShiftedIsTrueWhenAKeyboardDisappears() {
         let frame = FTRect(x: 0, y: 600, width: 400, height: 200)
-        XCTAssertTrue(StepExecutor.keyboardShifted(before: frame, after: nil))
+        XCTAssertTrue(KeyboardWait.keyboardShifted(before: frame, after: nil))
     }
 
     func testKeyboardShiftedIsTrueWhenTheFrameMoves() {
         let before = FTRect(x: 0, y: 620, width: 400, height: 180)
         let after = FTRect(x: 0, y: 600, width: 400, height: 200)
-        XCTAssertTrue(StepExecutor.keyboardShifted(before: before, after: after))
+        XCTAssertTrue(KeyboardWait.keyboardShifted(before: before, after: after))
     }
 
     func testKeyboardShiftedIsFalseWhenTheFrameIsUnchanged() {
         let frame = FTRect(x: 0, y: 600, width: 400, height: 200)
-        XCTAssertFalse(StepExecutor.keyboardShifted(before: frame, after: frame))
+        XCTAssertFalse(KeyboardWait.keyboardShifted(before: frame, after: frame))
     }
 
     // MARK: - 配線: type がキーボードを動かしたら、次の tap の解決だけ静止を待つ
@@ -82,13 +82,13 @@ final class TypeKeyboardSettleTests: XCTestCase {
         let typeOutcome = await executor.execute(
             FlowStep(action: "type", locator: FlowLocator(id: "wv_input"), text: "hello"))
         guard case .passed = typeOutcome.status else { return XCTFail("\(typeOutcome.status)") }
-        XCTAssertTrue(executor.pendingTypeKeyboardCheck, "次の解決で比べる印が立つはず(読み返しは通らない)")
+        XCTAssertNotNil(executor.pendingTypeKeyboard, "次の解決で比べる印が立つはず(読み返しは通らない)")
 
         let tapOutcome = await executor.execute(
             FlowStep(action: "tap", locator: FlowLocator(id: "btn_send")))
 
         guard case .passed = tapOutcome.status else { return XCTFail("\(tapOutcome.status)") }
-        XCTAssertFalse(executor.pendingTypeKeyboardCheck, "消費したら印は下りるはず")
+        XCTAssertNil(executor.pendingTypeKeyboard, "消費したら印は下りるはず")
         XCTAssertTrue(tapOutcome.notes.contains(.settledAfterKeyboard),
                       "待っている間に木が変わったので注記が付くはず")
         XCTAssertEqual(driver.snapshotCallCount, 5,
@@ -111,13 +111,13 @@ final class TypeKeyboardSettleTests: XCTestCase {
 
         _ = await executor.execute(
             FlowStep(action: "type", locator: FlowLocator(id: "wv_input"), text: "hello"))
-        XCTAssertTrue(executor.pendingTypeKeyboardCheck)
+        XCTAssertNotNil(executor.pendingTypeKeyboard)
 
         let tapOutcome = await executor.execute(
             FlowStep(action: "tap", locator: FlowLocator(id: "btn_send")))
 
         guard case .passed = tapOutcome.status else { return XCTFail("\(tapOutcome.status)") }
-        XCTAssertFalse(executor.pendingTypeKeyboardCheck, "消費はする")
+        XCTAssertNil(executor.pendingTypeKeyboard, "消費はする")
         XCTAssertFalse(tapOutcome.notes.contains(.settledAfterKeyboard),
                        "最初から静止していたので待った甲斐は無い = 注記は付かない")
     }
@@ -139,7 +139,7 @@ final class TypeKeyboardSettleTests: XCTestCase {
             FlowStep(action: "type", locator: FlowLocator(id: "wv_input"), text: "hello"))
         // 読み返しを持つドライバでも印は立つ(判定材料は「次の1枚」であって読み返しではない)が、
         // 消費した時点でキーボードが動いていなければ settledSignature は呼ばれない
-        XCTAssertTrue(executor.pendingTypeKeyboardCheck)
+        XCTAssertNotNil(executor.pendingTypeKeyboard)
 
         let tapOutcome = await executor.execute(
             FlowStep(action: "tap", locator: FlowLocator(id: "btn_send")))
@@ -159,15 +159,15 @@ final class TypeKeyboardSettleTests: XCTestCase {
     private let hidden = FTRect(x: 0, y: 844, width: 400, height: 200)   // 画面外に申告される形
 
     func testKeyboardHiddenAfterTypeOnlyWhenItWasShownAndIsNowOffscreen() {
-        XCTAssertTrue(StepExecutor.keyboardHiddenAfterType(
+        XCTAssertTrue(KeyboardWait.keyboardHiddenAfterType(
             before: shown, after: hidden, screen: screen, typedNewline: false))
-        XCTAssertTrue(StepExecutor.keyboardHiddenAfterType(
+        XCTAssertTrue(KeyboardWait.keyboardHiddenAfterType(
             before: shown, after: nil, screen: screen, typedNewline: false))
-        XCTAssertFalse(StepExecutor.keyboardHiddenAfterType(
+        XCTAssertFalse(KeyboardWait.keyboardHiddenAfterType(
             before: nil, after: hidden, screen: screen, typedNewline: false), "打つ前に出ていなければ待たない")
-        XCTAssertFalse(StepExecutor.keyboardHiddenAfterType(
+        XCTAssertFalse(KeyboardWait.keyboardHiddenAfterType(
             before: shown, after: shown, screen: screen, typedNewline: false))
-        XCTAssertFalse(StepExecutor.keyboardHiddenAfterType(
+        XCTAssertFalse(KeyboardWait.keyboardHiddenAfterType(
             before: shown, after: hidden, screen: screen, typedNewline: true), "Enter で閉じたなら待たない")
         XCTAssertFalse(KeyboardWait.onScreen(FTRect(x: 0, y: 600, width: 400, height: 0), screen: screen),
                        "高さ 0 は出ていない")

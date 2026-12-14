@@ -11,44 +11,36 @@ extension StepExecutor {
     /// **呼ばない**: back()(自分で消費する = `awaitKeyboardBeforeBack`)・setAppearance(キーボードは出たまま = 印は有効)。rotateTo は Android で回した後の木がキーボード無しなら
     /// `dropKeyboardMarksIfRotationRemovedKeyboard` が捨てる(iOS はキーボードが残る = 印は有効)
     public func clearTypeKeyboardMarks() {
-        pendingTypeKeyboardCheck = false
-        keyboardWaitFollowsFieldTap = false
-        keyboardFrameBeforeType = nil
-        pendingTypeEndedWithNewline = false
+        pendingTypeKeyboard = nil
     }
 
-    /// Android で入力欄を叩く tap の後、次のロケータ操作の解決の前にキーボードが木に出るのを待たせる(`pendingTypeKeyboardCheck` の
+    /// Android で入力欄を叩く tap の後、次のロケータ操作の解決の前にキーボードが木に出るのを待たせる(`pendingTypeKeyboard` の
     /// 出現待ちをそのまま使う)。叩いた直後の木は上がる途中のキーボードを持たず、CMP の横向きでは欄が押し出されて木から消える
     /// 直前の位置で解決され、続く type がタップ点に欄を見つけず 500 で落ちる(Emulator の横向き CMP で 1/2)。
     /// 既にキーボードが出ている・この端末で出なかったと観測済み(`keyboardKnownAbsent`)なら立てない(毎回の上限待ちを避ける)
     func armKeyboardAppearanceWaitAfterFieldTap(_ element: ElementInfo, in snapshot: SnapshotResponse) {
         guard isAndroid, !keyboardKnownAbsent, TypeReadback.isTextInput(element),
               !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return }
-        keyboardFrameBeforeType = snapshot.keyboardFrame
-        pendingTypeEndedWithNewline = false
-        pendingTypeKeyboardCheck = true
-        keyboardWaitFollowsFieldTap = true
+        pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: snapshot.keyboardFrame, endedWithNewline: false, followsFieldTap: true)
     }
 
-    /// `pendingTypeKeyboardCheck` を消化する: 直前の type の前後でキーボードが動いた(出た・出る途中・出し直しで隠れた)なら、
+    /// `pendingTypeKeyboard` を消化する: 直前の type の前後でキーボードが動いた(出た・出る途中・出し直しで隠れた)なら、
     /// 出きるまで待って整定を見る。ロケータ操作の解決と、ロケータを持たない `back()`(`awaitKeyboardBeforeBack`)・`hideKeyboard` が呼ぶ
     /// —— back() が待たずに撃つと、上がってくる途中のキーボードの前に戻るが届き、横取りの確認ダイアログが出ない
     /// (E2EY-iOS の XCUITest の戻るの横取り S0040)
     func consumePendingTypeKeyboardCheck(_ snapshot: SnapshotResponse,
                                          phase: inout PhaseAccumulator) async throws -> SnapshotResponse {
-        guard pendingTypeKeyboardCheck else { return snapshot }
+        guard let mark = pendingTypeKeyboard else { return snapshot }
         let clock = ContinuousClock()
         var snapshot = snapshot
-        pendingTypeKeyboardCheck = false
-        let followsFieldTap = keyboardWaitFollowsFieldTap
-        keyboardWaitFollowsFieldTap = false
+        pendingTypeKeyboard = nil
         keyboardWaitExhausted = false
         // 出し直しの途中で隠れているなら、戻るまで待ってから整定を見る(keyboardHiddenAfterType の doc)。
         // 上限は焦点待ちの共有値(戻らなければ正当に閉じたと見てそのまま進む)
         // 戻りを待った回は、戻った位置が打つ前と同じでも中身はこれから動くので必ず整定を見る
-        let waitedForKeyboard = Self.keyboardHiddenAfterType(
-            before: keyboardFrameBeforeType, after: snapshot.keyboardFrame,
-            screen: snapshot.screen, typedNewline: pendingTypeEndedWithNewline)
+        let waitedForKeyboard = KeyboardWait.keyboardHiddenAfterType(
+            before: mark.keyboardBefore, after: snapshot.keyboardFrame,
+            screen: snapshot.screen, typedNewline: mark.endedWithNewline)
         if waitedForKeyboard {
             let deadline = clock.now + .milliseconds(Int(FocusWait.waitSeconds * 1000))
             while clock.now < deadline,
@@ -62,13 +54,13 @@ extension StepExecutor {
             }
         }
         // type はキーボードの表示を待たずに返る(Android・iOS は画面の外の申告のとき): 出るまで撮り直す(KeyboardWait の doc)。
-        // 出れば下の keyboardShifted(nil → 矩形)が true になり整定へつながる
+        // 出れば下の KeyboardWait.keyboardShifted(nil → 矩形)が true になり整定へつながる
         keyboardKnownAbsent = KeyboardWait.knownAbsent(
-            current: keyboardKnownAbsent, before: keyboardFrameBeforeType, after: snapshot.keyboardFrame,
+            current: keyboardKnownAbsent, before: mark.keyboardBefore, after: snapshot.keyboardFrame,
             screen: snapshot.screen, waitExhausted: false)
         if KeyboardWait.shouldAwaitAppearance(
-            isAndroid: isAndroid, before: keyboardFrameBeforeType, after: snapshot.keyboardFrame,
-            screen: snapshot.screen, typedNewline: pendingTypeEndedWithNewline,
+            isAndroid: isAndroid, before: mark.keyboardBefore, after: snapshot.keyboardFrame,
+            screen: snapshot.screen, typedNewline: mark.endedWithNewline,
             keyboardKnownAbsent: keyboardKnownAbsent) {
             let deadline = clock.now + .milliseconds(Int(KeyboardWait.appearSeconds * 1000))
             while clock.now < deadline,
@@ -81,15 +73,15 @@ extension StepExecutor {
                 phase.snapshotMs += Self.ms(clock.now - start)
             }
             if !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
-                noteCodesThisStep.insert(followsFieldTap ? .keyboardNotShownAfterTap : .keyboardNotShownAfterType)
+                noteCodesThisStep.insert(mark.followsFieldTap ? .keyboardNotShownAfterTap : .keyboardNotShownAfterType)
                 keyboardWaitExhausted = true
             }
             keyboardKnownAbsent = KeyboardWait.knownAbsent(
-                current: keyboardKnownAbsent, before: keyboardFrameBeforeType, after: snapshot.keyboardFrame,
+                current: keyboardKnownAbsent, before: mark.keyboardBefore, after: snapshot.keyboardFrame,
                 screen: snapshot.screen, waitExhausted: true)
         }
         if waitedForKeyboard
-            || Self.keyboardShifted(before: keyboardFrameBeforeType, after: snapshot.keyboardFrame) {
+            || KeyboardWait.keyboardShifted(before: mark.keyboardBefore, after: snapshot.keyboardFrame) {
             // **settledSignature が自分で phase へ計上する**ので、ここでは足さない
             // (足すと待ち時間を snapshotMs へ二重計上する)
             let settled = try await settledSignature(phase: &phase)
@@ -126,7 +118,7 @@ extension StepExecutor {
     /// iOS の XCUITest の /type はキーボードが出る前に返り、待たずに撃った戻るは上がってくる途中のキーボードの前に届いて
     /// 横取りの確認ダイアログが出なかった(E2EY-iOS の XCUITest の戻るの横取り S0040)。印が無ければ何も読まない(費用ゼロ)
     public func awaitKeyboardBeforeBack() async throws {
-        guard pendingTypeKeyboardCheck else { return }
+        guard pendingTypeKeyboard != nil else { return }
         var phase = PhaseAccumulator()
         _ = try await consumePendingTypeKeyboardCheck(try await freshSnapshot(.afterOwnMove), phase: &phase)
     }
@@ -426,20 +418,6 @@ extension StepExecutor {
         return LocatorResolver.resolve(step: step, in: before) != nil
     }
 
-    /// キーボードが容器の下部か全体を覆っているか(縦にも横にも重なり、上端が容器の下端より上)。容器の下に離れて出る・容器より上で終わる画面は false。
-    /// 丸ごと覆う形も含める: 横向きで一覧が丸ごとキーボードの下に入ると、どこから払っても届かない(人も閉じてから探す)
-    static func keyboardCoversContainerBottom(_ keyboard: FTRect, container: FTRect) -> Bool {
-        keyboard.y < container.y + container.height - 1 && keyboard.y + keyboard.height > container.y + 1
-            && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
-    }
-
-    /// キーボードが縦の一覧の下端を押さえているか: キーボードの上端が容器の中か下端ちょうど(1 = 枠の端数の丸めの許し。単位は木と同じ)に
-    /// あり、横も重なる。窓がキーボードの上へ縮んだ一覧(下端 = キーボードの上端)と、縮まずに下部を覆われた一覧の両方を含む
-    static func keyboardBoundsContainerBottom(_ keyboard: FTRect, container: FTRect) -> Bool {
-        keyboard.y > container.y && keyboard.y <= container.y + container.height + 1
-            && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
-    }
-
     /// `closeKeyboardHoldingMovingList` の結果
     enum HeldListKeyboardClose {
         case notApplicable
@@ -465,8 +443,8 @@ extension StepExecutor {
                                         phase: inout PhaseAccumulator) async throws -> HeldListKeyboardClose {
         guard step.scrollFrame == nil, step.scrollFrameRect == nil, liftedModalFramesThisStep == nil,
               KeyboardWait.isShown(snapshot), let keyboard,
-              let held = swept ?? Self.keyboardScrollContainer(in: snapshot, vertical: true)?.frame,
-              Self.keyboardBoundsContainerBottom(keyboard, container: held) else { return .notApplicable }
+              let held = swept ?? KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: true)?.frame,
+              KeyboardGeometry.keyboardBoundsContainerBottom(keyboard, container: held) else { return .notApplicable }
         let visibleHeight = min(held.y + held.height, keyboard.y) - held.y  // キーボードより上に見えている高さ(言うのはこれ)
         // 閉じて伸びる高さ: 窓が縮んだ一覧(下端 = キーボードの上端)はキーボードの見えている高さ全部、
         // キーボードの下へ伸びている一覧は容器の下端まで(閉じても容器の外へは伸びない)

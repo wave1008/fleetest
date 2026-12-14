@@ -117,7 +117,7 @@ extension StepExecutor {
         result.scrimStillOnScreen = ScrollSearchVerdict.scrimPresent(identifier: scrimID, in: snapshot)
         if vertical { result.horizontalShelves = Self.horizontalOverflowingShelves(in: snapshot) }
         if vertical { result.targetShelf = scrollSearchTargetShelf }
-        else if let list = Self.overflowingVerticalList(in: snapshot) {
+        else if let list = VerticalListOverflow.overflowingVerticalList(in: snapshot) {
             result.verticalListOverflows = true
             result.verticalListSelector = list.selector
         }

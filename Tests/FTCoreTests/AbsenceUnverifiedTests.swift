@@ -69,9 +69,9 @@ final class AbsenceUnverifiedTests: XCTestCase {
         func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
             SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: elements, truncatedCount: 0)
         }
-        XCTAssertTrue(StepExecutor.hasIdentifiedElement(snap([row("row_01", y: 100)])))
+        XCTAssertTrue(ScrollTravel.hasIdentifiedElement(snap([row("row_01", y: 100)])))
         var plain = row("x", y: 100); plain.identifier = nil; plain.label = "A"
-        XCTAssertFalse(StepExecutor.hasIdentifiedElement(snap([plain])))
+        XCTAssertFalse(ScrollTravel.hasIdentifiedElement(snap([plain])))
     }
 
     /// 名指しの探索は払いが名指しの容器の中に撃たれる = 動かない = 端。複数の容器の数え方も掛けない

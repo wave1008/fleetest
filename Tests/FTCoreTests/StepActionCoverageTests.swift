@@ -116,11 +116,11 @@ final class StepActionCoverageTests: XCTestCase {
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [list, carousel],
                                         truncatedCount: 0, keyboardShown: true,
                                         keyboardFrame: FTRect(x: 0, y: 1541, width: 1080, height: 859))
-        XCTAssertEqual(StepExecutor.keyboardScrollContainer(in: snapshot, vertical: true)?.identifier, "list_chat")
+        XCTAssertEqual(KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: true)?.identifier, "list_chat")
         let none = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [carousel],
                                     truncatedCount: 0, keyboardShown: true,
                                     keyboardFrame: FTRect(x: 0, y: 1541, width: 1080, height: 859))
-        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: none, vertical: true),
+        XCTAssertNil(KeyboardGeometry.keyboardScrollContainer(in: none, vertical: true),
                      "縦に払えない容器しか無ければ nil(画面全体のまま)")
     }
 
@@ -137,10 +137,10 @@ final class StepActionCoverageTests: XCTestCase {
                                  frame: FTRect(x: 0, y: 600, width: 402, height: 200), depth: 2, scrollable: true)
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [hidden, list],
                                         truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
-        XCTAssertEqual(StepExecutor.keyboardScrollContainer(in: snapshot, vertical: true)?.identifier, "list")
+        XCTAssertEqual(KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: true)?.identifier, "list")
         let onlyHidden = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [hidden],
                                           truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
-        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: onlyHidden, vertical: true),
+        XCTAssertNil(KeyboardGeometry.keyboardScrollContainer(in: onlyHidden, vertical: true),
                      "キーボードの下に丸ごと隠れた容器は採らない(払う始点が置けない)")
     }
 
@@ -163,7 +163,7 @@ final class StepActionCoverageTests: XCTestCase {
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: elements,
                                         truncatedCount: 0, keyboardShown: true,
                                         keyboardFrame: FTRect(x: 75, y: 222, width: 724, height: 180))
-        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: snapshot, vertical: true))
+        XCTAssertNil(KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: true))
         XCTAssertNil(ContainerGeometry.uniqueScrollContainer(in: snapshot, vertical: true))
         XCTAssertNil(DeclaredScrollEdge.scrollContainerElement(step: FlowStep(action: "tap", locator: FlowLocator(id: "btn_input_submit")),
                                                                in: snapshot, vertical: true))
@@ -180,19 +180,19 @@ final class StepActionCoverageTests: XCTestCase {
                                     frame: FTRect(x: 79, y: 379, width: 716, height: 64), depth: 3, scrollable: true)
         let hiddenOnly = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [multiline],
                                           truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
-        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: hiddenOnly, vertical: true))
+        XCTAssertNil(KeyboardGeometry.keyboardScrollContainer(in: hiddenOnly, vertical: true))
         let list = ElementInfo(ref: 1, type: "scrollView", identifier: "list", label: nil, value: nil,
                                placeholder: nil, enabled: true,
                                frame: FTRect(x: 0, y: 120, width: 874, height: 282), depth: 2, scrollable: true)
         let withList = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [list, multiline],
                                         truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
-        XCTAssertEqual(StepExecutor.keyboardScrollContainer(in: withList, vertical: true)?.identifier, "list")
+        XCTAssertEqual(KeyboardGeometry.keyboardScrollContainer(in: withList, vertical: true)?.identifier, "list")
         // 中心 (437,201) を含んでも、丸ごとキーボードの下なら採らない(中心の規則にも見えている面積の条件が要る)
         let centredHidden = ElementInfo(ref: 2, type: "scrollView", identifier: "under", label: nil, value: nil,
                                         placeholder: nil, enabled: true,
                                         frame: FTRect(x: 100, y: 180, width: 600, height: 220), depth: 2, scrollable: true)
         let centredOnly = SnapshotResponse(sessionBundleID: nil, screen: screenRect, elements: [centredHidden],
                                            truncatedCount: 0, keyboardShown: true, keyboardFrame: keyboard)
-        XCTAssertNil(StepExecutor.keyboardScrollContainer(in: centredOnly, vertical: true))
+        XCTAssertNil(KeyboardGeometry.keyboardScrollContainer(in: centredOnly, vertical: true))
     }
 }

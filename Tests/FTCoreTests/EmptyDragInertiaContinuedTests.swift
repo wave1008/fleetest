@@ -123,7 +123,7 @@ final class EmptyDragInertiaContinuedTests: XCTestCase {
     func testBoundaryIsTheEmptyDragTravelAlongTheSearchAxis() {
         let before = FTRect(x: 0, y: 600, width: 402, height: 56)
         func flowed(toY: Double, finger: FTSwipeDirection, movingPolls: Int = 2) -> Bool {
-            StepExecutor.keptFlowingAfterEmptyDrag(before: before, after: FTRect(x: 0, y: toY, width: 402, height: 56),
+            EmptyDragGeometry.keptFlowingAfterEmptyDrag(before: before, after: FTRect(x: 0, y: toY, width: 402, height: 56),
                                                    movingPolls: movingPolls,
                                                    dragFrom: (201, 628), dragTo: (201, 596), finger: finger)
         }

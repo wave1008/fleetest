@@ -86,7 +86,7 @@ final class OccluderNamingExecutorTests: XCTestCase {
                                placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 100, width: 400, height: 30), depth: 1)
         echo.z = 3
         let tree = [row, target, echo]
-        XCTAssertNil(StepExecutor.frontElementTakingPoint(x: target.frame.centerX, y: target.frame.centerY, of: target, in: tree),
+        XCTAssertNil(FrontElementAtPoint.frontElementTakingPoint(x: target.frame.centerX, y: target.frame.centerY, of: target, in: tree),
                      "前提: 木の順では点を取る手前の要素が無い")
         for (framework, suppressed) in [(AppUIFramework.flutter, true), (.compose, false)] as [(AppUIFramework?, Bool)] {
             let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: [tree])

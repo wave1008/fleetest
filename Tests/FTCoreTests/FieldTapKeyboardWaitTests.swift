@@ -28,26 +28,27 @@ final class FieldTapKeyboardWaitTests: XCTestCase {
     func testAndroidTapOnTextFieldArmsTheKeyboardWait() async {
         let (executor, _) = executor(isAndroid: true)
         _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "f")))
-        XCTAssertTrue(executor.pendingTypeKeyboardCheck)
-        XCTAssertFalse(executor.pendingTypeEndedWithNewline)
+        XCTAssertNotNil(executor.pendingTypeKeyboard)
+        XCTAssertEqual(executor.pendingTypeKeyboard?.endedWithNewline, false)
+        XCTAssertEqual(executor.pendingTypeKeyboard?.followsFieldTap, true, "欄の tap が立てた印は type の印と分ける(待ち切った回の注記)")
     }
 
     func testTapOnAButtonDoesNotArm() async {
         let (executor, _) = executor(isAndroid: true)
         _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "b")))
-        XCTAssertFalse(executor.pendingTypeKeyboardCheck)
+        XCTAssertNil(executor.pendingTypeKeyboard)
     }
 
     func testIOSTapOnTextFieldDoesNotArm() async {
         let (executor, _) = executor(isAndroid: false)
         _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "f")))
-        XCTAssertFalse(executor.pendingTypeKeyboardCheck)
+        XCTAssertNil(executor.pendingTypeKeyboard)
     }
 
     /// 出なかったと観測済みの端末では毎回の上限待ちを払わない
     func testKnownAbsentKeyboardDoesNotArm() async {
         let (executor, _) = executor(isAndroid: true, knownAbsent: true)
         _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "f")))
-        XCTAssertFalse(executor.pendingTypeKeyboardCheck)
+        XCTAssertNil(executor.pendingTypeKeyboard)
     }
 }

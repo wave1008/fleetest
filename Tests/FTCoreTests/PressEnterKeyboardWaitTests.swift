@@ -21,7 +21,7 @@ final class PressEnterKeyboardWaitTests: XCTestCase {
         executor.carryPendingTypeKeyboardCheck(keyboardBefore: FTRect(x: 0, y: 538, width: 402, height: 336), typedNewline: false)
         let enter = await executor.execute(FlowStep(action: "pressEnter"))
         guard case .passed = enter.status else { return XCTFail("\(enter.status)") }
-        XCTAssertTrue(executor.pendingTypeEndedWithNewline, "Enter を改行で終わった type と同じに扱っていない")
+        XCTAssertEqual(executor.pendingTypeKeyboard?.endedWithNewline, true, "Enter を改行で終わった type と同じに扱っていない")
         let next = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "b")))
         guard case .passed = next.status else { return XCTFail("\(next.status)") }
         XCTAssertFalse(next.notes.contains(.keyboardNotShownAfterType), "\(next.notes)")

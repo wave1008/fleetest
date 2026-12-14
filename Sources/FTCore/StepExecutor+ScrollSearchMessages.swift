@@ -4,24 +4,6 @@
 import Foundation
 
 extension StepExecutor {
-    /// **半開きシートを広げるドラッグ**(探索が半開きシートの中で1度も動かずに止まったときに1回だけ撃つ)。
-    /// 探索の送りは短く遅い(容器基準・速度 50pt/s)ので、一覧の上の払いを先にシートの伸縮へ使う作り
-    /// (Compose の ModalBottomSheet・SwiftUI の detents)では、しきい値に届かず元の高さへ戻って「動かない」になる
-    /// (E2EY-CMP のシート S0020・XCUITest: 64pt を 1.3 秒で払って毎回戻った。同じ容器の中で 166pt を 0.3 秒で払うと
-    /// 全開になった)。始点は容器の下端(画面下端の a11y 空白帯は避ける)・終点は容器の上端 = 容器の高さぶん。
-    /// **利用者が scrollFrame で指した容器の中だけを払う**(当てずっぽうに画面を動かさない)。
-    /// 払える距離が無ければ nil
-    /// `bottomGestureBand` は Android の下端のジェスチャ帯の高さ(px。iOS・3 ボタンは 0)。**帯の中から払うとホームへ抜ける**
-    /// (E2EY-Flutter のシート S0020: 床が iOS の pt の空白帯 48 のままで、Android の px の木では帯 84px の中 = y 2375 から払い、
-    /// ランチャーが前面になった)ので、大きいほうを床にする
-    static func sheetExpandDrag(container: FTRect, screen: FTRect,
-                                bottomGestureBand: Double) -> (x: Double, fromY: Double, toY: Double)? {
-        let fromY = min(container.y + container.height - 1,
-                        screen.y + screen.height - max(bottomUncoveredBand, bottomGestureBand) - 1)
-        let toY = container.y + 1
-        guard fromY - toY >= minSheetExpandDistance else { return nil }
-        return (container.x + container.width / 2, fromY, toY)
-    }
 
     /// 進む先の縁に付いた要素を送り直す量(容器の送る向きの長さに対する比)。縁から出始めた要素の先頭が中央へ来る = 半分。
     /// これより大きいと先頭が反対側の縁へ寄り、慣性が無くても次の判定で再び縁に付きうる
@@ -32,8 +14,6 @@ extension StepExecutor {
 
     /// 広げるドラッグの所要(秒)。根拠は sheetExpandDrag の doc の実測(0.3 秒で全開・探索の 1.3 秒では戻った)
     static let sheetExpandDragSeconds: Double = 0.3
-    /// これより払える距離が短ければ撃たない(pt)。探索の1本(実測 64pt)より短い払いでは広げられない
-    static let minSheetExpandDistance: Double = 64
 
     /// 探索の注記を組み立てつつ、**機械可読コードを今のステップへ記録する**。
     /// 探索の打ち切りは文言が別(「after the search」)だが `settleCapped` として同じ棚で数える ——
@@ -393,13 +373,6 @@ extension StepExecutor {
             + " and the element was not touchable when the screen was read again; waitSeconds: does not apply"
     }
 
-    /// 書いた scrollFrame(セレクタ)が一覧でない要素か(自身も子孫も scrollable を申告しない = 行・入力欄)。矩形だけの指定・引けないときは false
-    static func writtenFrameIsNotScroller(_ step: FlowStep, in snapshot: SnapshotResponse) -> Bool {
-        guard let locator = step.scrollFrame, let element = ScrollFrameResolution.resolve(locator, in: snapshot) else { return false }
-        return element.scrollable != true
-            && !LocatorResolver.descendants(of: element, in: snapshot.elements).contains { $0.scrollable == true }
-    }
-
     /// 探索の基準にするアプリ。始点の木が起こしたアプリのものでない(送る前から前面を離れていた = Android の木はランチャー)ときは
     /// 起こしたアプリを基準にする(木のままだとランチャーを払い続け、動かない木を「端」と見て前面の確認も通る)。
     /// `launchedBundleID` が nil(起こしていない・home / アプリ切替 / 終了の後 = 意図して別の面に居うる)なら木のまま
@@ -501,23 +474,6 @@ extension StepExecutor {
         return 1
     }
 
-    /// シートを広げるドラッグの後に一覧が伸びたか(`before` は画面と交わった枠)。判定は `SheetGeometry.expansionGrew`(MCP の救済と共有)。
-    /// 広げた後の容器が引けなければ伸びていない
-    static func sheetExpandGrew(before: FTRect, after: FTRect?, screen: FTRect) -> Bool {
-        guard let after else { return false }
-        return SheetGeometry.expansionGrew(beforeVisibleHeight: SheetGeometry.visibleHeight(before, screen: screen),
-                                           afterVisibleHeight: SheetGeometry.visibleHeight(after, screen: screen))
-    }
-
-    /// 明示 scrollFrame の容器が、探索の軸(`vertical`)と**違う軸にしか動かない**か。申告した向きがあればそれが全て、
-    /// 無ければ中の子の並び(同じ段に横へ並ぶ = 横)で言う。**縦横比は使わない**(横向きの低い縦の一覧が横に見える)。
-    /// 言い切れなければ false(従来の文言)
-    static func scrollFrameRunsOtherAxis(step: FlowStep, in snapshot: SnapshotResponse, vertical: Bool) -> Bool {
-        guard step.scrollFrame != nil || step.scrollFrameRect != nil,
-              let container = DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot) else { return false }
-        return ContainerGeometry.runsOtherAxis(container, in: snapshot.elements, vertical: vertical)
-    }
-
     /// **スクロール探索の本体**。`scrollTo` コマンドと、`tap(scroll:)` / `exist(scroll:)` の
     /// 内蔵探索が共有する(同じ挙動を2箇所に書かない)。見つけたら静止させてから返すので、
     /// 呼び手はそのまま解決・操作してよい
@@ -549,37 +505,14 @@ extension StepExecutor {
            case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
                for: element, in: snapshot.elements, screen: snapshot.screen, inferring: step.containerInference ?? true,
                scale: driver.pointScale, zIsPaintOrder: true) {
-            return Self.searchLeavesCover(over.frame, step: step, screen: snapshot.screen) ? TapTargetGeometry.describe(over) : nil
+            return ModalCoverGeometry.searchLeavesCover(over.frame, step: step, screen: snapshot.screen) ? TapTargetGeometry.describe(over) : nil
         }
         // **塗り順の無い木(SwiftUI)は、ブリッジが申告したモーダルの枠(`modalScope.frames`)で同じことを言う**:
         // E2EY-iOS の A9 の畳んだシート(枠 28,791 346x55)の裏の本文の行 `#row_main_08`(0,755 402x74)を見つかったにして撃つ前に
         // 「lands on Sheet Grabber」で断っていた。判定は `modalScopeCovering`
-        guard let modal = Self.modalScopeCovering(element, in: snapshot),
-              Self.searchLeavesCover(modal, step: step, screen: snapshot.screen) else { return nil }
+        guard let modal = ModalCoverGeometry.modalScopeCovering(element, in: snapshot),
+              ModalCoverGeometry.searchLeavesCover(modal, step: step, screen: snapshot.screen) else { return nil }
         return "the presented sheet or dialog \(StepTraceFormat.rect(modal))"
-    }
-
-    /// 覆いが画面のどちら側に付いているかで、探索の向きに送れば覆いから離れるかを決める(下半分のシート・タブ列は中身を上へ送る
-    /// `scroll: .down` で離れる)。覆いと対象の中心どうしを比べない: シートのキューの行の中心は対象の中心のわずかに上にもある
-    static func searchLeavesCover(_ cover: FTRect, step: FlowStep, screen: FTRect) -> Bool {
-        switch FTSwipeDirection(rawValue: step.direction ?? "") {   // **指の向き**(`scroll: .down` は .up。`FTScrollDirection.swipe`)
-        case .up?: return cover.centerY >= screen.centerY
-        case .down?: return cover.centerY <= screen.centerY
-        case .left?: return cover.centerX >= screen.centerX
-        case .right?: return cover.centerX <= screen.centerX
-        case nil: return false
-        }
-    }
-
-    /// 対象の中心がブリッジの申告したモーダルの枠(`SnapshotResponse.modalScope`)の中にあり、**横がその枠からはみ出す**(= モーダルの
-    /// 中身ではなく裏の物)なら、その枠。モーダルの中身(E2EY-iOS の半分のシートのキューの行 8,465 386x71 / 枠 8..394)は横が枠に収まるので
-    /// 外れる。裏の物も横が枠に収まる形は見分けられないので言わない(従来どおり見つかったにする)
-    static func modalScopeCovering(_ element: ElementInfo, in snapshot: SnapshotResponse) -> FTRect? {
-        guard let frames = snapshot.modalScope?.frames else { return nil }
-        let f = element.frame
-        return frames.first { m in
-            m.containsClosed(x: f.centerX, y: f.centerY) && (f.x < m.x - 1 || f.x + f.width > m.x + m.width + 1)
-        }
     }
 
     /// 失敗文に添える回の数の上限(既定の maxSwipes 8 の回と0回目が収まる倍。逆走査の回は記録しない。長い探索で文が膨らまないように)
