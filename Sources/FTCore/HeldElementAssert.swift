@@ -16,12 +16,12 @@ public enum HeldElementAssert {
     ///   飛ばすと `checkIsOFF` の誤用警告(状態を持たない要素を指している)が出なくなる
     /// - `screenMatches` / `keyboardShown` / `keyboardNotShown`: 要素の値ではなく画面全体を見る
     ///
-    /// **空の期待値の断り(`StepExecutor.emptyExpectationRefusal`)は executor にしか無い**ので、断る入力はここで nil を返して
-    /// executor へ落とす(緑を先に返さない)。`normalization` は executor の `textNormalization(for:)` と同じ値を呼び手が渡す(`strict:`)
+    /// **空の期待値の断り(`EmptyExpectation.refusal`)に当たる入力はここで nil を返して executor へ落とす**(失敗文を書くのは
+    /// executor。緑を先に返さない)。`normalization` は step の `FlowStep.textNormalization` と同じ値を呼び手が渡す(`strict:`)
     public static func satisfied(assert: String, expected: String?,
                                  element: ElementInfo,
                                  normalization: TextNormalization = .text) -> Bool? {
-        if StepExecutor.emptyExpectationRefusal(assert, expected: expected) != nil { return nil }
+        if EmptyExpectation.refusal(assert, expected: expected) != nil { return nil }
         switch assert {
         case "idEquals":
             guard let expected, let identifier = element.identifier else { return nil }

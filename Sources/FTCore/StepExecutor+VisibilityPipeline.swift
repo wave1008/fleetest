@@ -309,8 +309,8 @@ extension StepExecutor {
                 for: e.element, in: e.elements, screen: e.screen, inferring: true, scale: driver.pointScale, zIsPaintOrder: true) {
                 noteCodesThisStep.insert(.coveredByFrontElement)
                 e.coveredThisRead = true
-                trace(.coveredByFront, ["cover": TapTargetGeometry.describe(over), "coverFrame": Self.traceRectText(over.frame),
-                                        "target": Self.traceRectText(e.element.frame)])
+                trace(.coveredByFront, ["cover": TapTargetGeometry.describe(over), "coverFrame": StepTraceFormat.rect(over.frame),
+                                        "target": StepTraceFormat.rect(e.element.frame)])
             }
             return .next
         }
@@ -415,7 +415,7 @@ extension StepExecutor {
             if let drawn {
                 // 手前と読んだ回の材料(読んだ行・対象と覆いの枠)。判定には使わない = 断りが事実か測る口(iPad Pro の横で覆うボタンを断った形)
                 trace(.coverDrawnCheck, ["reason": "cover-text-readable", "lines": reading.lines.joined(separator: " | "),
-                                         "target": Self.traceRectText(target.frame), "cover": Self.traceRectText(drawn.element.frame)])
+                                         "target": StepTraceFormat.rect(target.frame), "cover": StepTraceFormat.rect(drawn.element.frame)])
             } else {
                 trace(.coverDrawnCheck, ["reason": "no-cover-text-readable"])
             }

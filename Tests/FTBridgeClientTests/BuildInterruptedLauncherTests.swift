@@ -44,7 +44,7 @@ final class BuildInterruptedLauncherTests: XCTestCase {
         XCTAssertThrowsError(try launcher.buildIfNeeded()) { error in
             guard case InAppLauncherError.buildInterrupted = error else { return XCTFail("\(error)") }
             XCTAssertFalse(error.localizedDescription.contains("failed"))
-            XCTAssertNil(StepExecutor.failureKind(thrown: error))
+            XCTAssertNil(StepFailureKind.of(thrown: error))
         }
     }
 }

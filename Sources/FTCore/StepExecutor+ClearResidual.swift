@@ -162,11 +162,4 @@ extension StepExecutor {
         return .cleared(driverFallback: Self.joinNotes(fallback, StepNote.clearResidualNotDrawn.text),
                         actingDriverSnapshot: handsOverSnapshot ? answer.snapshot : nil)
     }
-
-    /// ロケータ無しの消去で覚えた欄を、確かめの木で identifier 優先・無ければ frame 一致で引き直す。
-    /// **空の identifier は「無い」扱い**(空どうしで一致させると、id を持たない最初の要素を欄と取り違える)
-    public static func matchFocused(_ before: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {
-        if let identifier = before.identifier, !identifier.isEmpty { return snapshot.elements.first { $0.identifier == identifier } }
-        return snapshot.elements.first { $0.frame == before.frame }
-    }
 }

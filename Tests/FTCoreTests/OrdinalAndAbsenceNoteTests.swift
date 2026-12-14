@@ -15,7 +15,7 @@ final class OrdinalAndAbsenceNoteTests: XCTestCase {
     func testIOSStepWithUnscopedOrdinalCarriesTheNoteAndAndroidDoesNot() async {
         let step = FlowStep(action: "tap", locator: FTSelector.parse(".button[2]").primary, timeout: 0.1)
         let ios = await StepExecutor(driver: TwoButtonsDriver(), isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(ios.status), "\(ios.status)")
+        XCTAssertTrue(ios.status.isSuccess, "\(ios.status)")
         XCTAssertTrue(ios.notes.contains(.ordinalWithoutScope), "\(ios.notes)")
         XCTAssertTrue(ios.driverFallback?.contains("without a container scope") == true, "文言がステップの説明に出ない: \(ios.driverFallback ?? "nil")")
         let android = await StepExecutor(driver: TwoButtonsDriver(), isAndroid: true, tunables: RunTunables()).execute(step)
@@ -49,7 +49,7 @@ final class OrdinalAndAbsenceNoteTests: XCTestCase {
         let executor = StepExecutor(driver: TwoButtonsDriver(owner: "com.android.settings"), isAndroid: true, tunables: RunTunables())
         executor.appUnderTestBundleID = "com.example.app"
         let outcome = await executor.execute(FlowStep(assert: "notExists", locator: FlowLocator(id: "missing"), timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "合否は変えない: \(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "合否は変えない: \(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.absenceCheckedOnAnotherApp), "\(outcome.notes)")
         XCTAssertTrue(outcome.driverFallback?.contains("not the app under test") == true, "文言がステップの説明に出ない: \(outcome.driverFallback ?? "nil")")
     }

@@ -116,7 +116,8 @@ paths:
   押すのは何も決めないボタンと権限の拒否側と、ソフトウェアアップデートの保留(「あとで」。開始前に残っている分だけ)だけ・無いか押しても残れば Simulator は
   SpringBoard の起こし直し(押し直さない。横向きで出たまま縦へ戻ったアラートはボタンがアラートの枠の外へはみ出し、押しても閉じない)→ MN-72
 - **判定の関数を `StepExecutor` の static に置かない**。置くと判定の型が実行機に依存する(依存は実行機 → 判定の
-  一方向。ロケータ解決は `LocatorResolver`・容器推定は `ContainerGeometry`)。コンパイラは止めない → MN-57
+  一方向。ロケータ解決は `LocatorResolver`・容器推定は `ContainerGeometry`)。コンパイラは止めないが、実行機の外からの
+  `StepExecutor.<member>` の参照は `StepExecutorExternalReferenceTests` の表が止める(判定なら表へ足さず FTCore の型へ置く)→ MN-57
 - **`AppDriver` に既定実装を足すときはプロトコル要件にも宣言する**(要件でないと存在型越しの呼び出しが黙って既定実装に落ちる。
   `AppDriverDefaultDispatchTests`)
 - **シナリオのサンドボックス(Seatbelt・常に有効 = DR-137)**: 全拒否が土台の Seatbelt でシナリオ実行バイナリを包む

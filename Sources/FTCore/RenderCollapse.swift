@@ -17,6 +17,20 @@ import Foundation
 import ImageIO
 
 public enum RenderCollapse {
+    /// 描画崩壊を確かめるか。**Simulator の iOS だけ**(ユーザー決定。崩壊を観測したのは Simulator だけ)、かつ
+    /// **自前描画(Compose・Flutter)か、フレームワークが分からないとき**だけ。SwiftUI・UIKit・RN は省く —— 失敗レポートの
+    /// iOS の画面写真 2,453 枚への全数当てで、崩壊の当たりは Compose・Flutter のアプリだけ(RN 0 / 192、SwiftUI は全面が黒い
+    /// 写真 3 / 648)。アプリが自分で Metal の面に描くフレームワークだけが描画の経路ごと壊れる。分からないときは確かめる側に倒す
+    public static func checks(platform: String, physical: Bool, framework: AppUIFramework?) -> Bool {
+        platform == "ios" && !physical && (framework?.isSelfRendered ?? true)
+    }
+
+    /// 描画の状態を公表するか。**Simulator / Emulator だけ**(実機は対象外)で、フレームワークは問わない
+    /// (赤にする `checks` と別: 公表は警告であり、Android・SwiftUI 等では判定を変えない)
+    public static func publishesScreenState(platform: String, physical: Bool) -> Bool {
+        !physical && (platform == "ios" || platform == "android")
+    }
+
     public enum Finding: Equatable, Sendable {
         /// アプリの領域が一色。値は木がその領域に報告した文字の要素の数
         case blankAppArea(textElements: Int)

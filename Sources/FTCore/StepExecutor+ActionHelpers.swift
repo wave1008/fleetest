@@ -257,7 +257,7 @@ extension StepExecutor {
         }
     }
 
-    /// **要素0個の木は「無い」の根拠にしない**(`treeIsEmptyForAbsence` と同じ規則・上限も同じ既定の待ち `defaultTimeout`)。
+    /// **要素0個の木は「無い」の根拠にしない**(`EmptyTreeAbsence.isEmpty` と同じ規則・上限も同じ既定の待ち `defaultTimeout`)。
     /// `waitSeconds:` 省略の操作が既定の探し直しを終えても木が空のときだけ呼ぶ(指定した待ちは呼び手のループが期限まで読む)。
     /// 実測(E2EX-iOS の SwiftUI の Menu・inapp-boost): 項目を選んだ後の約 1.1〜1.3 秒、in-app の木は 0 要素で modalScope だけを
     /// 申告し(3/3)、既定の約 0.7 秒の探し直しはその窓の中で失敗を確定させていた。戻り値は最後の木での解決(nil = 解けない)
@@ -268,7 +268,7 @@ extension StepExecutor {
         var backoff = PollBackoff()
         let deadline = clock.now.advanced(by: .seconds(tunables.defaultTimeout))
         var resolved: (ElementInfo, FlowLocator?)?
-        while resolved == nil, Self.treeIsEmptyForAbsence(snapshot), clock.now < deadline {
+        while resolved == nil, EmptyTreeAbsence.isEmpty(snapshot), clock.now < deadline {
             var start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
             phase.waitMs += Self.ms(clock.now - start)

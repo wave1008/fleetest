@@ -32,7 +32,7 @@
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 10 | OI-597・OI-609・OI-618・OI-624・OI-683・OI-702・OI-840・OI-843・OI-844・OI-845 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 25 | OI-582・OI-600・OI-626・OI-678・OI-680・OI-682・OI-692・OI-695・OI-707・OI-716・OI-753・OI-773・OI-781・OI-782・OI-783・OI-784・OI-801・OI-825・OI-831・OI-834・OI-836・OI-839・OI-841・OI-842・OI-846 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 19 | OI-552・OI-603・OI-628・OI-641・OI-672・OI-689・OI-696・OI-700・OI-704・OI-710・OI-711・OI-719・OI-727・OI-749・OI-767・OI-768・OI-786・OI-814・OI-820 |
-|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 12 | OI-660・OI-669・OI-681・OI-691・OI-723・OI-738・OI-788・OI-795・OI-796・OI-797・OI-798・OI-821 |
+|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 14 | OI-660・OI-669・OI-681・OI-691・OI-723・OI-738・OI-788・OI-795・OI-796・OI-797・OI-798・OI-821・OI-847・OI-848 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 10 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-633・OI-648・OI-730・OI-750・OI-827 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし |  | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 28 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-798・OI-828 |
@@ -968,6 +968,31 @@
 - 関係: DR-317(クラッシュの後の分岐・操作の断り)
 
 ### 次の一手: 反例と見分ける
+### OI-847 ft_batch の中で「画面が変わらなかった」の定義が2つあり、飲まれた tap の検知(`ContentSignature.same`)と snapshotAfter・注記の比較(`looksUnchanged`)が同じ前後の木で食い違いうる
+- 状態: 経路確定
+- 確認: 6a5e28c0b + 作業ツリー(2026-12-14 のリファクタリングの調査。コードを追った結果・デバイスで再現していない)
+- 属性: 要測定・反例と見分ける
+- 運用: 合否に響かない — MCP の注記(「tap had no visible effect」と「unchanged」系)が片方だけ出る・出ないだけ
+- 優先度: 低 — MCP だけ・注記だけ
+- 費用: 軽 — 見込み: どちらの定義に寄せるかを `NoteCoverageTests` のコーパスと MCP 監査の木の全数で前後を突き合わせて決める
+
+出典: 2026-12-14 のリファクタリング(段3: MCP と DSL の判定の重複の洗い出し)
+- 観測(コード): `MCPServer+Batch.swift` の `flagUnchangedTap` は `ContentSignature.same`(DSL の飲まれたタップの診断と共有。type・id・label・value・enabled・checked・frame を整数に丸めて比べる)。`MCPServer+Snapshot.swift` の `looksUnchanged`(snapshotAfter の撮り直し・waitForChange・ft_batch の最後の木の無変化の注記。呼び手は `Self.looksUnchanged(` で引ける)は、キーボードの出入り(`KeyboardWait.isShown`)・要素数・`truncatedCount`・ref も見て、enabled は見ず、frame は丸めずに比べる
+- 食い違う形: キーボードだけが出入りした tap(`looksUnchanged` は「変わった」・`ContentSignature.same` は「同じ」= 飲まれた tap の注記が出る)、enabled だけが変わった tap(逆)、1pt 未満の frame の揺れ(`looksUnchanged` だけ「変わった」)
+- 原因の観測: 定義が2つあることはコードで確定。どちらに寄せるべきかの材料(実際に食い違った回)は無い。`looksUnchanged` のキーボードの扱いは意図した規則(.claude/rules/mcp.md ④)なので、寄せるなら `ContentSignature` 側へキーボードの出入りを足す形が候補
+- 次の一手: 2つを1つの FTCore の判定にまとめた版で、コーパスの前後の木の組を全数当て、注記の発火が増えた・消えた組を1件ずつ見る
+### OI-848 MCP の「アラートが出た」の注記で、前の木のアラートを描かれていない(0x0・画面外)ものまで数え、同じラベルのアラートが前面に出たのを言わないことがある
+- 状態: 経路確定
+- 確認: 6a5e28c0b + 作業ツリー(2026-12-14 のリファクタリングの調査。コードを追った結果・デバイスで再現していない)
+- 属性: 要測定・反例と見分ける
+- 運用: 合否に響かない — MCP の注記が出ないだけ
+- 優先度: 低 — MCP だけ・注記だけ
+- 費用: 軽 — 見込み: 前の木の側も `AlertTreeScope.frontInAppAlert`(描かれている・いちばん手前)で数える形に変え、コーパスの全数で発火の差を見る
+
+出典: 2026-12-14 のリファクタリング(段3: MCP と DSL の判定の重複の洗い出し)
+- 観測(コード): `MCPServer+Hints.swift` の `appearedPromptNote` と `MCPServer+Batch.swift` の `batchAlertAppearedNote` は、前の木のアラートを型が alert の要素全部(大きさ・位置を見ない)のラベルで集め、今の木の側は `AlertTreeScope.frontInAppAlert`(描かれている・いちばん手前)で取る。前の木に同じラベルの描かれていないアラートが残っていると、今の木で前面に出たアラートを「元からあった」と読んで注記を出さない
+- 原因の観測: 数え方の非対称はコードで確定。描かれていないアラートが前の木に残る形を実際の木で見たことは無い(材料不足)
+- 次の一手: コーパスと MCP 監査の木から、型が alert で描かれていない要素を持つ木を数える。0件なら費用に見合わないとして消す
 ### OI-796 Android(View)の全面の窓のボトムシート(BottomSheetDialog)を素の `scrollUp()` で閉じても `modal-gone-after-scroll` が付かない(付くのは「閉じたなら…」の仮定形の注記だけ)
 - 状態: 再現済み
 - 確認: 88be31446(2026-12-13)
@@ -1060,7 +1085,7 @@
 
 出典: 探索的テスト(2026-12-11・版 e33fb4cfc・`_work/explore-20261211/`)の r3 aultra F3
 - 観測: M1Ultra Pixel 10 Pro -01・E2EX-CMP の `#nav_menu` → `#field_fruit`(果物の入力欄のポップアップ)で `ft_scroll_to #nope maxSwipes:1`(MCP 10/10・ft_batch 1/1・DSL 1/1)が 1 本払って「a window smaller than the screen … was in front when the search began, and after 1 scroll(s) it was gone」。撃った後の木で選択肢 `opt_fruit_*` が消える。同じ画面の DropdownMenu(`#btn_open_menu`)は「the app's own dialog window」と名指して断る
-- 原因の観測: 観測済み — dumpsys の窓の旗が、果物のポップアップは `fl=NOT_TOUCH_MODAL ALT_FOCUSABLE_IM WATCH_OUTSIDE_TOUCH`、DropdownMenu は `fl=WATCH_OUTSIDE_TOUCH HARDWARE_ACCELERATED`。`StepExecutor.windowLinesLandedOn` が点の無い問いで NOT_TOUCH_MODAL の窓を落とすので `ownDialogWindows` が空になり、関所 `ownDialogSearchGate` は `.clear`
+- 原因の観測: 観測済み — dumpsys の窓の旗が、果物のポップアップは `fl=NOT_TOUCH_MODAL ALT_FOCUSABLE_IM WATCH_OUTSIDE_TOUCH`、DropdownMenu は `fl=WATCH_OUTSIDE_TOUCH HARDWARE_ACCELERATED`。`OwnDialogWindows.linesLandedOn` が点の無い問いで NOT_TOUCH_MODAL の窓を落とすので `OwnDialogWindows.namedWithoutPoint` が空になり、関所 `ownDialogSearchGate` は `.clear`
 - 直し方: WATCH_OUTSIDE_TOUCH の窓を点の無い問いで数える案は**反例があり採らなかった**(2026-12-11): E2E-CMP のパスワード欄のカーソルのつまみの実物(`ForegroundWindowsTests.testCursorHandleWindowFromARealDumpIsNotTouchModal` の 2026-11-29 の dump)が `fl=NOT_FOCUSABLE LAYOUT_NO_LIMITS WATCH_OUTSIDE_TOUCH` を持つ(View の E2E-Android のつまみ・選択のつまみは `NOT_FOCUSABLE` だけ = 同日に Emulator で確認)。旗で分けるなら、つまみの NOT_FOCUSABLE とポップアップの「焦点を取る」の違いが一般の性質と言えるかを、他のポップアップ(AutoCompleteTextView の候補・Spinner)の旗で先に確かめる
 - 検証の所要: 約 20 分(dumpsys の窓の旗の読み比べと既存の dump の突き合わせ)
 - 追記(2026-12-11・探索 r4 aultra F3・MCP 3/3・DSL 1/1): View 版 — E2EX-Android の Material の入力欄のドロップダウン(`#field_fruit`・行3つ・scrollable の申告なし)を開いたまま探すと、断らずに払って閉じ、失敗文は閉じたことを「moved ? … the labels in the scroll area changed」と言う(同じ画面の PopupMenu は断る)。原因は材料不足

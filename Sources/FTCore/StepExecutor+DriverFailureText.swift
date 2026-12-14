@@ -4,13 +4,6 @@
 import Foundation
 
 extension StepExecutor {
-    /// 投げられたエラーの素性。**エラーの型が名乗るものだけを見る**
-    /// (`StepFailureKindProviding`。localizedDescription の文言一致で仕分けると、
-    /// 文言を直した瞬間に静かに分類が消える)。名乗らない型は nil = 推測しない
-    public static func failureKind(thrown error: Error) -> StepFailureKind? {
-        (error as? StepFailureKindProviding)?.stepFailureKind
-    }
-
     /// XCUITest ランナーが type(replace:) / clearInput の消去の途中で欄が木から消えたときに返す 422 の本文の先頭
     /// (`Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift` の `requirePresent`。`DriverFailureTextTests` が両者の一致を固定する)。
     /// **整形だけに使う**: failureKind は決めない(DR-1。仕分けは `DriverError` の case)

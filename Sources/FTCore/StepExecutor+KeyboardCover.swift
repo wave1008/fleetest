@@ -52,7 +52,7 @@ extension StepExecutor {
         if waitedForKeyboard {
             let deadline = clock.now + .milliseconds(Int(FocusWait.waitSeconds * 1000))
             while clock.now < deadline,
-                  !Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
+                  !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
                 let waitStart = clock.now
                 try await Task.sleep(for: .milliseconds(Int(FocusWait.pollSeconds * 1000)))
                 phase.waitMs += Self.ms(clock.now - waitStart)
@@ -72,7 +72,7 @@ extension StepExecutor {
             keyboardKnownAbsent: keyboardKnownAbsent) {
             let deadline = clock.now + .milliseconds(Int(KeyboardWait.appearSeconds * 1000))
             while clock.now < deadline,
-                  !Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
+                  !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
                 let waitStart = clock.now
                 try await Task.sleep(for: .milliseconds(Int(KeyboardWait.pollSeconds * 1000)))
                 phase.waitMs += Self.ms(clock.now - waitStart)
@@ -80,7 +80,7 @@ extension StepExecutor {
                 snapshot = try await freshSnapshot(.afterOwnMove)
                 phase.snapshotMs += Self.ms(clock.now - start)
             }
-            if !Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
+            if !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
                 noteCodesThisStep.insert(followsFieldTap ? .keyboardNotShownAfterTap : .keyboardNotShownAfterType)
                 keyboardWaitExhausted = true
             }
@@ -106,11 +106,11 @@ extension StepExecutor {
                                         phase: inout PhaseAccumulator) async throws -> SnapshotResponse {
         guard let cap = pendingHideKeyboardWait else { return snapshot }
         pendingHideKeyboardWait = nil
-        guard Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return snapshot }
+        guard KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return snapshot }
         let clock = ContinuousClock()
         var snapshot = snapshot
         let deadline = clock.now + .milliseconds(Int(cap * 1000))
-        while clock.now < deadline, Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
+        while clock.now < deadline, KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
             let waitStart = clock.now
             try await Task.sleep(for: .milliseconds(Int(KeyboardWait.goneRereadSeconds * 1000)))
             phase.waitMs += Self.ms(clock.now - waitStart)
@@ -487,7 +487,7 @@ extension StepExecutor {
                 pendingScrollFrameNote = "the soft keyboard held the scroll area to a height of \(Int(saturating: visibleHeight.rounded())),"
                     + " so the search \(closedNote) and restarted the swipe count from where the list was"
             }
-            scrollSearchTrace.append("keyboard held the scroll area \(Self.traceRectText(held)): closed it and restarted the swipe count")
+            scrollSearchTrace.append("keyboard held the scroll area \(StepTraceFormat.rect(held)): closed it and restarted the swipe count")
             return .startedOver(after)
         }
     }

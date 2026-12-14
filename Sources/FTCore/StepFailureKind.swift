@@ -70,7 +70,7 @@ public enum StepFailureKind: String, Sendable, Codable, CaseIterable {
     case displayNotApplied = "display-not-applied"
 }
 
-/// **エラー自身が素性を名乗る**。`failureKind(thrown:)` が文言ではなくこれを見るので、
+/// **エラー自身が素性を名乗る**。`StepFailureKind.of(thrown:)` が文言ではなくこれを見るので、
 /// 新しいエラー型を足す側が仕分けを持てる(FTCore が下位モジュールのエラー型を知らずに済む)。
 /// 名乗れないエラーは**準拠しない** = nil のまま(「その他」に丸めない)。
 public protocol StepFailureKindProviding {
@@ -84,4 +84,13 @@ public struct StoppedAppRefusal: LocalizedError, StepFailureKindProviding {
     public init(message: String) { self.message = message }
     public var errorDescription: String? { message }
     public var stepFailureKind: StepFailureKind? { .appStoppedBySession }
+}
+
+extension StepFailureKind {
+    /// 投げられたエラーの素性。**エラーの型が名乗るものだけを見る**
+    /// (`StepFailureKindProviding`。localizedDescription の文言一致で仕分けると、
+    /// 文言を直した瞬間に静かに分類が消える)。名乗らない型は nil = 推測しない
+    public static func of(thrown error: Error) -> StepFailureKind? {
+        (error as? StepFailureKindProviding)?.stepFailureKind
+    }
 }

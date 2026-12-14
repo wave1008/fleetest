@@ -37,9 +37,9 @@ extension Optional where Wrapped == Any {
 
     /// 比べる前の値(画面の文字・期待値と同じ規則 = 見えない書式文字・制御文字を除外。`thisIs` の既定と同じ `TextNormalization.text`)
     /// 含む・前方・後方一致の期待値が空(`TextNormalization.isBlank`)なら比べずに失敗にする(要素の検証の
-    /// `StepExecutor.emptyExpectationRefusal` と同じ規則 = ユーザー決定 11/9)。戻り値 true = 断った
+    /// `EmptyExpectation.refusal` と同じ規則 = ユーザー決定)。戻り値 true = 断った
     fileprivate func rejectEmptyExpectation(_ verb: String, _ expected: String, file: StaticString, line: UInt) -> Bool {
-        guard let reason = StepExecutor.emptyExpectationRefusal(verb, expected: expected) else { return false }
+        guard let reason = EmptyExpectation.refusal(verb, expected: expected) else { return false }
         let core = FTRuntime.requireCore(command: verb)
         let description = "\(verb) \"\(stringValue ?? "nil")\" ~ \"\(expected)\""
         core.noteAssertion()

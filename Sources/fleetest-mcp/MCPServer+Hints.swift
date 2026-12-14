@@ -832,7 +832,7 @@ extension MCPServer {
         // 監査)。XCUITest ブリッジの木には Compose/Flutter のスクロール容器が出ない(MCP の iOS は常に XCUITest
         // なので、in-app を勧めない = エージェントが選べない手を示さない)。黙ると「scrollFrame を渡せ」という
         // ツール説明だけが残り、渡す候補が無いことに気づけない
-        if !snapshot.elements.contains(where: { $0.scrollable == true }) {
+        if !ScrollStartCover.treeHasList(snapshot) {
             guard swipes != 0 else { return "" }
             let bridgeCaveat = isAndroid ? "" : " (the XCUITest tree does not show Compose/Flutter"
                 + " scroll containers)"

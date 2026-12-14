@@ -297,7 +297,7 @@ extension MCPServer {
             // **探索が失敗していたら、撮れなくても探索の失敗文を返す** —— 撃ったスワイプでアプリが落ちると
             // ランナーは以後の読み取りを 422 で断る。投げ直すと「何回送って見つからなかったか」が 422 の一文に
             // 置き換わる(ft_batch の失敗の分岐と同じ型)。成功していたら撮れない以上確かめようがないので投げる
-            guard !StepExecutor.isSuccess(outcome.status) else { throw error }
+            guard !outcome.status.isSuccess else { throw error }
             let reason = Self.failureReason(outcome)
             // 元のエラーを抱えたまま投げる(MCPError に畳むと、接続断の案内 = 届いたか分からない・記憶の破棄が出ない)
             // 探索の手が投げた case を優先する(届いたか分からないスワイプの配達の注記を、撮れなかった理由で消さない)
@@ -320,7 +320,7 @@ extension MCPServer {
         // 鍵は木の指紋(sheetRescueKey)—— 画面が変われば指紋も変わるので、記憶は自然に失効する
         let rescueKey = Self.sheetRescueKey(after)
         let rescueKnownFutile = sheetRescueFutile[Self.sessionKey(args)]?.contains(rescueKey) == true
-        if StepExecutor.isSuccess(outcome.status) {
+        if outcome.status.isSuccess {
             // 成功。救済は要らない
         } else if outcome.notes.contains(.sheetCollapsed), rescueKnownFutile {
             sheetNote = Self.sheetRescueMarker + "skipped — the list stopped moving inside a"
@@ -429,7 +429,7 @@ extension MCPServer {
                 // (実測: Apple マップの乗換案内は、リスト内のドラッグが外側シートの
                 // 折りたたみに化ける。展開→再試行→また畳まれる、を黙って返すと読み手は
                 // 3回目を撃つ)。高さ比較(shrunk)より直接的な証拠なのでこちらを優先する
-                if !StepExecutor.isSuccess(outcome.status),
+                if !outcome.status.isSuccess,
                    outcome.notes.contains(.sheetCollapsed) {
                     rememberFutileSheetRescue(beforeExpansion, args: args)
                     shrunkNote = " The retry ended the same way (the sheet collapsed again) —"
@@ -446,7 +446,7 @@ extension MCPServer {
                     // アニメーション中で計測が不安定(実測)。最終木での判定は下の失敗文が持つ
                     let referenceHeight = Self.sheetRescueReferenceHeight(before: beforeHeight, expanded: expandedHeight)
                     let finalHeight = Self.scrollFrameHeight(scrollFrameArg, step: step, in: after)
-                    if !StepExecutor.isSuccess(outcome.status),
+                    if !outcome.status.isSuccess,
                        Self.sheetRetryContainerState(beforeHeight: referenceHeight,
                                                      finalHeight: finalHeight) == .shrunk {
                         rememberFutileSheetRescue(beforeExpansion, args: args)
@@ -469,10 +469,10 @@ extension MCPServer {
                 if !shrunkNote.isEmpty { rememberFutileSheetRescue(after, args: args) }
             }
         }
-        // **成功は .passed/.passedViaFallback/.healed の3形**(StepExecutor.isSuccess の定義)。
+        // **成功は .passed/.passedViaFallback/.healed の3形**(StepResult.Status.isSuccess の定義)。
         // fallback 一致も探索としては成功であり、失敗文を投げると内部 enum(FlowLocator ダンプ)が
         // そのまま利用者に見える(実害)
-        guard StepExecutor.isSuccess(outcome.status) else {
+        guard outcome.status.isSuccess else {
             // ここに来る時点で outcome.status は failed/skipped/inconclusive のいずれか
             let reason = Self.scrollFailureReason(Self.failureReason(outcome), sheetRescued: !sheetNote.isEmpty)
             // **失敗の応答にも、成功経路と同じ「木が別のアプリのものだ」を付ける**(アプリが落ちて別のアプリが前面に出た回、

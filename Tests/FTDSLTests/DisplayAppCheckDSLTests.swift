@@ -57,7 +57,7 @@ final class DisplayAppCheckDSLTests: XCTestCase {
             guard case .displayNotApplied(let detail) = error else { return XCTFail("\(error)") }
             XCTAssertTrue(detail.contains("expected dark, the app reports light"), detail)
             XCTAssertTrue(detail.contains("SpringBoard"), detail)
-            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .displayNotApplied)
+            XCTAssertEqual(StepFailureKind.of(thrown: error), .displayNotApplied)
         }
         XCTAssertGreaterThan(driver.askCount, 1, "尽きるまで読み直す")
     }

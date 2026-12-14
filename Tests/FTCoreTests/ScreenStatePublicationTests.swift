@@ -63,10 +63,10 @@ final class ScreenStatePublicationTests: XCTestCase {
     }
 
     func testPublishesOnlyOnSimulatorAndEmulator() {
-        XCTAssertTrue(StepExecutor.publishesScreenState(platform: "ios", physical: false))
-        XCTAssertTrue(StepExecutor.publishesScreenState(platform: "android", physical: false))
-        XCTAssertFalse(StepExecutor.publishesScreenState(platform: "ios", physical: true))
-        XCTAssertFalse(StepExecutor.publishesScreenState(platform: "android", physical: true))
+        XCTAssertTrue(RenderCollapse.publishesScreenState(platform: "ios", physical: false))
+        XCTAssertTrue(RenderCollapse.publishesScreenState(platform: "android", physical: false))
+        XCTAssertFalse(RenderCollapse.publishesScreenState(platform: "ios", physical: true))
+        XCTAssertFalse(RenderCollapse.publishesScreenState(platform: "android", physical: true))
     }
 
     // MARK: - 実行機

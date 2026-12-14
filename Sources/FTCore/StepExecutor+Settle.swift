@@ -181,7 +181,7 @@ extension StepExecutor {
             // 開始位置まで戻った = 飛び越した区間は見終えた
             if crossed > 0 { reverseSweepReachedStart = true; return nil }
             // 反対の端まで戻った(もう動かない)なら、この画面には無い
-            let signature = Self.contentSignature(snapshot.elements)
+            let signature = ContentSignature.of(snapshot.elements)
             if signature == previous {
                 reverseSweepReachedStart = true
                 return nil
@@ -347,7 +347,7 @@ extension StepExecutor {
         if let backJump {
             // dragGesture は量の 0.9 倍が minimumDragDistance を超えないと撃たない(`clipRecoveryMinimumJump`)ので小さい量は広げる
             let widened = (backJump < 0 ? -1.0 : 1.0) * max(abs(backJump), Self.clipRecoveryMinimumJump)
-            let area = keyboardAvoidingViewport(Self.searchContentRegion(step, in: snapshot) ?? snapshot.screen,
+            let area = keyboardAvoidingViewport(SearchContentRegion.region(step, in: snapshot) ?? snapshot.screen,
                                                 screen: snapshot.screen,
                                                 keyboard: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
                                                                                     in: snapshot.elements, screen: snapshot.screen).frame)

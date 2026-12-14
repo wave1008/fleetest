@@ -19,7 +19,7 @@ extension StepExecutor {
     /// 撃った後の読みが、基準と署名の違う木を見たら記録する。**撃つ前(`fired` が立つ前)は何もしない**
     func observeTreeAfterLastInteraction(_ elements: [ElementInfo]) {
         guard let last = lastInteraction, last.fired, !last.treeChangedAfterFire else { return }
-        if Self.contentSignature(elements) != Self.contentSignature(last.before) {
+        if ContentSignature.of(elements) != ContentSignature.of(last.before) {
             lastInteraction?.treeChangedAfterFire = true
         }
     }

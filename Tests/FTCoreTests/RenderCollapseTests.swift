@@ -117,15 +117,15 @@ final class RenderCollapseTests: XCTestCase {
 
     /// Simulator の iOS の自前描画と、フレームワークが分からないときだけ確かめる
     func testOnlySelfRenderedOrUnknownFrameworksOnIOSSimulatorsAreChecked() {
-        XCTAssertTrue(StepExecutor.checksRenderCollapse(platform: "ios", physical: false, framework: .compose))
-        XCTAssertTrue(StepExecutor.checksRenderCollapse(platform: "ios", physical: false, framework: .flutter))
-        XCTAssertTrue(StepExecutor.checksRenderCollapse(platform: "ios", physical: false, framework: nil))
+        XCTAssertTrue(RenderCollapse.checks(platform: "ios", physical: false, framework: .compose))
+        XCTAssertTrue(RenderCollapse.checks(platform: "ios", physical: false, framework: .flutter))
+        XCTAssertTrue(RenderCollapse.checks(platform: "ios", physical: false, framework: nil))
         for framework in [AppUIFramework.swiftUI, .uikit, .reactNative] {
-            XCTAssertFalse(StepExecutor.checksRenderCollapse(platform: "ios", physical: false, framework: framework),
+            XCTAssertFalse(RenderCollapse.checks(platform: "ios", physical: false, framework: framework),
                            "\(framework)")
         }
-        XCTAssertFalse(StepExecutor.checksRenderCollapse(platform: "ios", physical: true, framework: .compose))
-        XCTAssertFalse(StepExecutor.checksRenderCollapse(platform: "android", physical: false, framework: .compose))
+        XCTAssertFalse(RenderCollapse.checks(platform: "ios", physical: true, framework: .compose))
+        XCTAssertFalse(RenderCollapse.checks(platform: "android", physical: false, framework: .compose))
     }
 
     func testDefaultsArePinned() {

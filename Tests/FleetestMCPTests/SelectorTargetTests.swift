@@ -252,7 +252,7 @@ final class SelectorTargetTests: XCTestCase {
     private let dialogScreen = FTRect(x: 0, y: 0, width: 1280, height: 2856)
     private let dialogWindow = FTRect(x: 32, y: 1226, width: 1216, height: 487)
     private var dialogLine: String {
-        "com.example.app/Dialog " + StepExecutor.ownDialogFrameText(dialogWindow, notTouchModal: false) + StepExecutor.ownDialogWindowMarker
+        "com.example.app/Dialog " + OwnDialogWindows.frameText(dialogWindow, notTouchModal: false) + OwnDialogWindows.marker
     }
 
     private func dialogTree(_ elements: [ElementInfo]) -> SnapshotResponse {
@@ -308,11 +308,11 @@ final class SelectorTargetTests: XCTestCase {
     }
 
     /// 自前のダイアログの窓が無ければ名指さない(従来の文へ落ちる)。NOT_TOUCH_MODAL の小さな窓(カーソルのつまみ・PopupWindow)も
-    /// 名指さない(点を持たない問い = 関所と同じ境界 `StepExecutor.ownDialogWindows`)
+    /// 名指さない(点を持たない問い = 関所と同じ境界 `OwnDialogWindows.namedWithoutPoint`)
     func testSelectorMissWithoutOwnDialogWindowIsNil() {
         XCTAssertNil(dialogMiss(["StatusBar", "NavigationBar0"], dialogTree([])))
         XCTAssertNil(dialogMiss([], dialogTree([])))
-        let handle = "com.example.app/PopupWindow:1 [frame 100,900 60x60 not-touch-modal] " + StepExecutor.ownDialogWindowMarker
+        let handle = "com.example.app/PopupWindow:1 [frame 100,900 60x60 not-touch-modal] " + OwnDialogWindows.marker
         XCTAssertNil(dialogMiss([handle], dialogTree([])))
     }
 

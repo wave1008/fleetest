@@ -114,7 +114,7 @@ final class CeilingRetakeSweepTests: XCTestCase {
         let step = FlowStep(assert: "textEquals", locator: FlowLocator(id: "msg"),
                             expected: "Hello", timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "切り詰めで落ちていた実在要素を「見つからない」と報告した: \(outcome.status)")
         XCTAssertGreaterThanOrEqual(driver.reads, 2, "天井で撮り直していない")
     }
@@ -125,7 +125,7 @@ final class CeilingRetakeSweepTests: XCTestCase {
         let step = FlowStep(assert: "textNotEquals", locator: FlowLocator(id: "msg"),
                             expected: "World", timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "負の比較でも切り詰めで落ちていた実在要素を掴めなかった: \(outcome.status)")
         XCTAssertGreaterThanOrEqual(driver.reads, 2, "天井で撮り直していない")
     }
@@ -139,7 +139,7 @@ final class CeilingRetakeSweepTests: XCTestCase {
         let step = FlowStep(assert: "enabled", locator: FlowLocator(id: "submit"),
                             timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "enabled が切り詰めで落ちていた実在要素を「見つからない」と報告した: \(outcome.status)")
         XCTAssertGreaterThanOrEqual(driver.reads, 2, "天井で撮り直していない")
     }
@@ -154,7 +154,7 @@ final class CeilingRetakeSweepTests: XCTestCase {
         let step = FlowStep(assert: "checked", locator: FlowLocator(id: "agree"),
                             timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "checked が切り詰めで落ちていた実在要素を「見つからない」と報告した: \(outcome.status)")
         XCTAssertGreaterThanOrEqual(driver.reads, 2, "天井で撮り直していない")
     }

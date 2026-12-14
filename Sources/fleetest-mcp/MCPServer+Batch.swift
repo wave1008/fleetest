@@ -775,7 +775,7 @@ extension MCPServer {
 
         // **iOS: 通知センター・スイッチャー等が覆っているなら、撃つ前に1回だけ言う**(覆いの下では木が操作の前と同じまま・
         // セレクタが解決して tap が ok を返すが、座標は覆いに当たる)。触る手があるバッチだけ・警告のみ(断らない)・バッチ1回の照会
-        if !isAndroid, plans.contains(where: { StepExecutor.interactsByTouch($0.step.action ?? "") }),
+        if !isAndroid, plans.contains(where: { TouchAction.interactsByTouch($0.step.action ?? "") }),
            case .value(let surface?) = await ForegroundState.coveringProbe(batchDriver) {
             lines.append("⚠️ \(Self.coveringSurfaceName(surface)) is drawn over the app right now: the steps below were sent"
                 + " while it was up, so a touch lands on that surface (and may only close it) — an ok line is not evidence"
@@ -787,7 +787,7 @@ extension MCPServer {
         // (実測: オプションのシートが出てくる途中の tap が飲まれ、disabled の「完了」も ok で "All 4 step(s) passed")
         var suspectSteps: [Int] = []
         // 直前の tap の撃つ前の木。次の tap の撃つ前の木・最後の木と比べて「画面が変わらなかった」を言う
-        // (飲まれたタップの診断と同じ署名 = StepExecutor.sameContent。tap 以外の手を挟んだら比べない)。
+        // (飲まれたタップの診断と同じ署名 = ContentSignature.same。tap 以外の手を挟んだら比べない)。
         // line は lines の添字(launch: の行がある分だけ手の番号とずれる)、step は手の番号
         var pendingTap: (line: Int, step: Int, before: [ElementInfo])?
         var unchangedTaps: [(line: Int, step: Int)] = []
@@ -798,7 +798,7 @@ extension MCPServer {
         func flagUnchangedTap(now: [ElementInfo]) {
             guard let pending = pendingTap else { return }
             pendingTap = nil
-            guard StepExecutor.sameContent(pending.before, now) else {
+            guard ContentSignature.same(pending.before, now) else {
                 changeObservedSteps.insert(pending.step)
                 return
             }
@@ -896,13 +896,13 @@ extension MCPServer {
                 if recorded.locator != nil { recorded.targetName = Self.draftTargetName(outcome.resolvedElement) }
                 var entry = InteractionLog.Entry(step: recorded, unresolved: nil, summary: plan.summary)
                 if index == 0 { entry.retargeted = firstStepRetargeted }
-                if !StepExecutor.isSuccess(outcome.status) {
+                if !outcome.status.isSuccess {
                     entry.failure = Self.failureReason(outcome).split(whereSeparator: \.isNewline).first.map(String.init) ?? "failed"
                 }
                 recordAction(entry, args: args)
             }
             let refNote = index == 0 ? (refResolutionNote ?? "") : ""
-            guard StepExecutor.isSuccess(outcome.status) else {
+            guard outcome.status.isSuccess else {
                 let reason = Self.failureReason(outcome)
                 var coveredNote = ""
                 if let thrown = outcome.thrownDriverError { coveredNote = await coveredDriverErrorHint(thrown, args: args) }
@@ -981,8 +981,8 @@ extension MCPServer {
             okLine += keyboardCoordinateWarning + frontAppWarning + refNote
             lines.append(okLine)
             // 無効な要素への touch は撃った上で ok(DSL と同じ = 失敗にはしない)。結論で名指す
-            if StepExecutor.interactsByTouch(plan.step.action ?? "") { touchedSteps.append(index + 1) }
-            if StepExecutor.interactsByTouch(plan.step.action ?? ""), outcome.resolvedElement?.enabled == false {
+            if TouchAction.interactsByTouch(plan.step.action ?? "") { touchedSteps.append(index + 1) }
+            if TouchAction.interactsByTouch(plan.step.action ?? ""), outcome.resolvedElement?.enabled == false {
                 suspectSteps.append(index + 1)
             }
             // **比べるのは tap の手だけ**。select / waitForSettle のような掴むだけの手は executor が直前の tap の記録を残すので、

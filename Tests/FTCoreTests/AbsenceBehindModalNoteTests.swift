@@ -34,15 +34,15 @@ final class AbsenceBehindModalNoteTests: XCTestCase {
 
     func testAndroidOwnDialogWindowIsNoted() async {
         let outcome = await notExist(scope: nil, isAndroid: true,
-                                     windows: ["com.example.app/Dialog " + StepExecutor.ownDialogWindowMarker])
+                                     windows: ["com.example.app/Dialog " + OwnDialogWindows.marker])
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(outcome.notes.contains(.absenceBehindModal), "\(outcome.notes)")
     }
 
     /// 入力中のカーソルのつまみ(NOT_TOUCH_MODAL の PopupWindow)はダイアログではない = 不在の注記を付けない
     func testCursorHandleWindowIsNotNoted() async {
-        let handle = "PopupWindow:bdcb3a3 " + StepExecutor.ownDialogFrameText(FTRect(x: 208, y: 814, width: 120, height: 120), notTouchModal: true)
-            + StepExecutor.ownDialogWindowMarker
+        let handle = "PopupWindow:bdcb3a3 " + OwnDialogWindows.frameText(FTRect(x: 208, y: 814, width: 120, height: 120), notTouchModal: true)
+            + OwnDialogWindows.marker
         let outcome = await notExist(scope: nil, isAndroid: true, windows: [handle])
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertFalse(outcome.notes.contains(.absenceBehindModal), "\(outcome.notes)")

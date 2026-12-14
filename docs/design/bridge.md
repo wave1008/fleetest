@@ -493,7 +493,7 @@ Android の整定判定は**スナップショットの画面サイズ**で行�
   描画(`SnapshotRenderer`)は `.text` を通す —— 印字は「画面で見えているもの」を写すため。
   **アサーション側も同じ正規化を通す**(素の `==` だと、ゼロ幅1文字で
   `textIs` が落ちるのに同じ文字列のセレクタは当たる、という経路ごとに答えの違う状態になる)。
-  `strict: true` は DSL の引数 → `FlowStep.strictText` → `StepExecutor.textNormalization` で届く。
+  `strict: true` は DSL の引数 → `FlowStep.strictText` → `FlowStep.textNormalization` で届く。
   **不一致の失敗文は「どちらの規則なら一致したか」を必ず出す**(`normalizationVerdict`) ——
   見えない差で落ちたのか本当に違う文字列なのかで、読み手の次の一手が変わる
 - **「書けるセレクタ」は1箇所で決める**(`MCPServer.SelectorNaming`。2026-08-09)。
@@ -769,7 +769,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
   `truncatedCount` に別で載る。要素だけを比べると上限より下だけが変わった操作を「変化なし」と報告する(実測: 表を横送りするタップで113要素増えたのに上限120の内側がバイト一致で `waitForChange` が空振り)。
   呼び手は回避できない(`maxElements` は `ft_snapshot` にしか無く、待ちの中の `freshSnapshot` は常に既定値)。**木が空同然の画面では「変化なし」が常に真になる**ので、
   `unrepresentedScreenFraction` が 0.5 以上のときは「『動かなかった』と『公開されていない』を区別できない」但し書きを付ける。
-  **手ごとの「何も起きていないかもしれない」も結論で言う**: ok の tap の前後で木の内容が同じ(次の tap の撃つ前の木・最後の木と比べる。署名は飲まれたタップの診断と同じ `StepExecutor.sameContent`)か、
+  **手ごとの「何も起きていないかもしれない」も結論で言う**: ok の tap の前後で木の内容が同じ(次の tap の撃つ前の木・最後の木と比べる。署名は飲まれたタップの診断と同じ `ContentSignature.same`)か、
   disabled な要素への touch なら、その行に警告を添え結論を「passed」と言わない。失敗にはしない・打つ前に待たない。木が空同然の画面では手ごとに名指さない。
   **比べるのは tap の手だけ**(select / waitForSettle のような掴むだけの手は直前の tap の記録が残るので、比べると誤る)
 - **`ft_pinch` は座標(`x`/`y`[+`radius`])でも対象を指せる**。地図やキャンバスは要素として木に無く、対象を省くと指が画面全体に開く(実測 Apple マップ: 場所カードを半分出したまま

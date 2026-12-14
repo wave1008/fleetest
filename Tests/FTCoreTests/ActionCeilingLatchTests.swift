@@ -48,7 +48,7 @@ final class ActionCeilingLatchTests: XCTestCase {
                             endLocator: FlowLocator(id: "end"), timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "上限で間引かれた終点を解決できないと報告した: \(outcome.status)")
         XCTAssertTrue(driver.armCalls.contains(BridgeAPI.maxSnapshotElementsCeiling),
                       "終点の撮り直しで天井を要求していない: \(driver.armCalls)")
@@ -66,7 +66,7 @@ final class ActionCeilingLatchTests: XCTestCase {
         let step1 = FlowStep(action: "tap", locator: FlowLocator(id: "target1"),
                              timeout: 0, occlusionGuard: false)
         let outcome1 = await executor.execute(step1)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome1.status), "\(outcome1.status)")
+        XCTAssertTrue(outcome1.status.isSuccess, "\(outcome1.status)")
         let armCallsAfterStep1 = driver.armCalls.count
         XCTAssertGreaterThan(armCallsAfterStep1, 0, "ステップ1で天井を要求していない")
 
@@ -78,7 +78,7 @@ final class ActionCeilingLatchTests: XCTestCase {
         let step2 = FlowStep(action: "tap", locator: FlowLocator(id: "target2"),
                              timeout: 0, occlusionGuard: false)
         let outcome2 = await executor.execute(step2)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome2.status), "\(outcome2.status)")
+        XCTAssertTrue(outcome2.status.isSuccess, "\(outcome2.status)")
         XCTAssertEqual(driver.armCalls.count, armCallsAfterStep1,
                        "次のステップへラッチが持ち越され、不要な天井要求が起きた: \(driver.armCalls)")
     }
@@ -96,7 +96,7 @@ final class ActionCeilingLatchTests: XCTestCase {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "target"), occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "天井でしか出ない対象を解決できないと報告した: \(outcome.status)")
         XCTAssertEqual(driver.unarmedSnapshotCount, 1,
                        "リトライの予算を、当たるはずのない既定上限のスナップショットで空撃ちした: "
@@ -111,7 +111,7 @@ final class ActionCeilingLatchTests: XCTestCase {
                             timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(driver.armCalls.isEmpty, "切り詰めが無いのに天井を要求した: \(driver.armCalls)")
     }
 }

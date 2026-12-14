@@ -89,9 +89,9 @@ final class TextInputPathTableTests: XCTestCase {
                     enabled: true, frame: FTRect(x: 0, y: 0, width: 10, height: 10), depth: 0)
     }
 
-    /// 実行機と同じ順の「断る → 比べる」(`emptyExpectationRefusal` → `matchedText` / `negativeAssertSatisfied`)
+    /// 実行機と同じ順の「断る → 比べる」(`EmptyExpectation.refusal` → `matchedText` / `negativeAssertSatisfied`)
     private static func assertOutcome(_ assert: String, _ expected: String) -> Outcome {
-        if StepExecutor.emptyExpectationRefusal(assert, expected: expected) != nil { return .refused }
+        if EmptyExpectation.refusal(assert, expected: expected) != nil { return .refused }
         if assert.hasSuffix("Not") || assert.hasSuffix("NotEquals") {
             return LocatorResolver.negativeAssertSatisfied(assert, actual: screenText, expected: expected) ? .matched : .notMatched
         }

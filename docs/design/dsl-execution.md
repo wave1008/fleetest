@@ -345,7 +345,7 @@ DS-10 の前半は dsl-syntax.md。
 iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起動し直すまで戻らないことがある(触らずに置いた壊れた Compose が
 26 分以上文字なしのままだった)。形は2つ: アプリの領域が**一色**(白・黒。観測の約 70%)/ 図形は描かれるが**文字が一つも無い**(約 30%・Compose のみ)。
 **木は正常なまま**なので、木だけを読む検証(`keyboardIsShown`・`checkIsON`・`exist("#id")` …)は壊れた画面で緑になっていた
-(文字の検証は既存のテキストの可視性検証が赤にする)。実機と Android は対象外。**自前描画(Compose・Flutter)のアプリと、フレームワークが分からないアプリだけ**を確かめる —— 失敗レポートの画面写真の全数当てで崩壊が当たったのは Compose・Flutter だけ(RN 0 / 192・SwiftUI は全面が黒い写真 3 / 648)。判定は `StepExecutor.checksRenderCollapse`。アプリのログの Metal エラーは信号に採らない
+(文字の検証は既存のテキストの可視性検証が赤にする)。実機と Android は対象外。**自前描画(Compose・Flutter)のアプリと、フレームワークが分からないアプリだけ**を確かめる —— 失敗レポートの画面写真の全数当てで崩壊が当たったのは Compose・Flutter だけ(RN 0 / 192・SwiftUI は全面が黒い写真 3 / 648)。判定は `RenderCollapse.checks`。アプリのログの Metal エラーは信号に採らない
 (MN-90)。
 
 - **負債の記録**: 検証が、テキストの可視性検証による**画素での文字の確認**(静的テキスト要素のインク・OCR の読み・FM の可視)無しで通ったら、負債を記録する
@@ -363,8 +363,8 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
 - **公表だけの構成(Android Emulator・iOS Simulator の自前描画以外)も同じ区間で木とスクリーンショットを1組読む**(見つかった回だけ 1 秒あけた撮り直し)。公表の判定は、緑の経路では区切りだけ、可視性検証では赤が確定した時点だけ(poll の途中の1枚で公表しない)
 - **状態の公表(警告。DR-42)**: 白紙(`blank` = 一色)と文字消え(`textless`)は凍結(❄️)とは別の状態として
   `FTCore.DeviceScreenStateStore`(`.fleetest/screen-state-<デバイス鍵>.json`。鍵は `DeviceFrozenStore` と同じ)に公表し、モニターが
-  `devices[].screenState` で配る。対象は **iOS Simulator と Android Emulator**(実機は対象外。`StepExecutor.publishesScreenState`)で、
-  赤にするかどうか(上の `checksRenderCollapse`)とは**独立** —— Android と iOS の自前描画でない画面は公表だけで、シナリオの合否を変えない。
+  `devices[].screenState` で配る。対象は **iOS Simulator と Android Emulator**(実機は対象外。`RenderCollapse.publishesScreenState`)で、
+  赤にするかどうか(上の `RenderCollapse.checks`)とは**独立** —— Android と iOS の自前描画でない画面は公表だけで、シナリオの合否を変えない。
   写像は `RenderCollapse.screenState(of:)` の1箇所(`blankAppArea` → blank・`noTextDrawn` → textless・`wholeScreenBlank` は凍結の担当なので公表しない)。
   公表する検査点は2つ: 上の検査点の確かめ(緑で異常が無ければその鍵の公表を消す)と、テキストの可視性検証の赤が `notRendered` で確定したとき
   (poll の途中では判定しない。撮影は足さず、手元の絵と木を1回判定する)。**書いた時刻だけで鮮度を見る**(シナリオのプロセスは短命で pid の生死が使えない。

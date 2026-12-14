@@ -98,11 +98,11 @@ final class FailureFactsTests: XCTestCase {
     /// **エラーの型だけ**で仕分ける。文言一致で分けると、文言を直した瞬間に静かに壊れる
     func testThrownErrorsAreClassifiedByType() {
         let context = DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false)
-        XCTAssertEqual(StepExecutor.failureKind(thrown: DriverError.bridgeUnreachable(context: context, detail: "x")),
+        XCTAssertEqual(StepFailureKind.of(thrown: DriverError.bridgeUnreachable(context: context, detail: "x")),
                        .driverUnreachable)
-        XCTAssertEqual(StepExecutor.failureKind(thrown: DriverError.bridgeConnectionRefused(context: context, detail: "x")),
+        XCTAssertEqual(StepFailureKind.of(thrown: DriverError.bridgeConnectionRefused(context: context, detail: "x")),
                        .driverUnreachable)
-        XCTAssertEqual(StepExecutor.failureKind(thrown: DriverError.badResponse(status: 500, body: "x")),
+        XCTAssertEqual(StepFailureKind.of(thrown: DriverError.badResponse(status: 500, body: "x")),
                        .driverError)
     }
 
@@ -113,12 +113,12 @@ final class FailureFactsTests: XCTestCase {
         let crashed = DriverErrorContext(bridge: .iosInApp, physicalDevice: false, appFate: .crashed)
         for error in [DriverError.bridgeUnreachable(context: stopped, detail: "x"),
                       DriverError.bridgeConnectionRefused(context: stopped, detail: "x")] {
-            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .appStoppedBySession)
+            XCTAssertEqual(StepFailureKind.of(thrown: error), .appStoppedBySession)
         }
         // removeApp の後もこの文になる = 入れ直しの手順も言う(launchApp だけでは従えない。33周目 im4)
         let stoppedText = DriverError.bridgeConnectionRefused(context: stopped, detail: "x").localizedDescription
         XCTAssertTrue(stoppedText.contains("installApp"), stoppedText)
-        XCTAssertEqual(StepExecutor.failureKind(thrown: DriverError.bridgeConnectionRefused(context: crashed, detail: "x")),
+        XCTAssertEqual(StepFailureKind.of(thrown: DriverError.bridgeConnectionRefused(context: crashed, detail: "x")),
                        .driverUnreachable)
         let kind = StepFailureKind.appStoppedBySession
         XCTAssertEqual(kind.rawValue, "app-stopped-by-session")
@@ -132,8 +132,8 @@ final class FailureFactsTests: XCTestCase {
     /// **知らない型は nil**(「その他」に丸めない = 読み手が「言えていない」と分かる)
     func testUnknownErrorsAreNotGuessed() {
         struct Unknown: Error {}
-        XCTAssertNil(StepExecutor.failureKind(thrown: Unknown()))
-        XCTAssertNil(StepExecutor.failureKind(thrown: URLError(.timedOut)))
+        XCTAssertNil(StepFailureKind.of(thrown: Unknown()))
+        XCTAssertNil(StepFailureKind.of(thrown: URLError(.timedOut)))
     }
 
     /// rawValue は results/ に永続化されるので固定(変えると過去の run と比較できなくなる)

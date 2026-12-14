@@ -105,11 +105,11 @@ final class SwallowedInteractionTests: XCTestCase {
     func testSignatureSeesLabelOnlyChanges() {
         let before = [text(1, "txt_row_selected", "selected=-")]
         let after = [text(1, "txt_row_selected", "selected=row_30")]
-        XCTAssertNotEqual(StepExecutor.contentSignature(before),
-                          StepExecutor.contentSignature(after),
+        XCTAssertNotEqual(ContentSignature.of(before),
+                          ContentSignature.of(after),
                           "ラベルだけの変化を取りこぼすと、飲まれたタップと正しいタップが同じに見える")
-        XCTAssertEqual(StepExecutor.contentSignature(before),
-                       StepExecutor.contentSignature([text(1, "txt_row_selected", "selected=-")]))
+        XCTAssertEqual(ContentSignature.of(before),
+                       ContentSignature.of([text(1, "txt_row_selected", "selected=-")]))
     }
 
     /// value / enabled / checked も画面の変化(押した結果が値やトグルにしか出ない画面がある)
@@ -120,9 +120,9 @@ final class SwallowedInteractionTests: XCTestCase {
         var valued = base; valued.value = "on"
         var toggled = base; toggled.checked = true
         var disabled = base; disabled.enabled = false
-        XCTAssertNotEqual(StepExecutor.contentSignature([base]), StepExecutor.contentSignature([valued]))
-        XCTAssertNotEqual(StepExecutor.contentSignature([base]), StepExecutor.contentSignature([toggled]))
-        XCTAssertNotEqual(StepExecutor.contentSignature([base]), StepExecutor.contentSignature([disabled]))
+        XCTAssertNotEqual(ContentSignature.of([base]), ContentSignature.of([valued]))
+        XCTAssertNotEqual(ContentSignature.of([base]), ContentSignature.of([toggled]))
+        XCTAssertNotEqual(ContentSignature.of([base]), ContentSignature.of([disabled]))
     }
 
     // MARK: - 注記(飲まれたときだけ出る)

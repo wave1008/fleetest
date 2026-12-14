@@ -578,4 +578,22 @@ extension ContainerGeometry {
         guard let frame, step.scrollFrame == nil, step.scrollFrameRect == nil else { return frame }
         return snapshot.elements.contains { $0.frame == frame && TypeReadback.isTextInput($0) } ? nil : frame
     }
+
+    /// 木の**形だけ**から採るスクロール容器(2枚の比較が要らない最後の手段)。
+    /// **子がはみ出している clip 領域**を探す —— はみ出しはスクロールで外へ出た子の姿で、
+    /// 静止した木にも残る。iOS(Compose)は id 集合も frame も変わらないことがあり、
+    /// `changedContentContainer` / `movedContentContainer` がどちらも nil になる
+    static func overflowingContainer(in snapshot: SnapshotResponse) -> FTRect? {
+        var tally: [String: (rect: FTRect, count: Int)] = [:]
+        for element in snapshot.elements {
+            guard let container = ContainerGeometry.clippingContainer(of: element, in: snapshot.elements,
+                                                    inferring: true),
+                  // 完全に外 = スクロールで押し出された子(またぎは数えない)
+                  ScrollGeometry.intersection(element.frame, container) == nil
+            else { continue }
+            let key = "\(container.x),\(container.y),\(container.width),\(container.height)"
+            tally[key] = (container, (tally[key]?.count ?? 0) + 1)
+        }
+        return tally.values.max { $0.count < $1.count }?.rect
+    }
 }

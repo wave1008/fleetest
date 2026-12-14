@@ -39,7 +39,7 @@ final class SystemAlertUndeliveredRetryTests: XCTestCase {
     func testAnUndeliveredTapIsSentAgainAfterTheRegisteredAlertIsClosed() async {
         let (executor, _, log) = make(refusal: blocked, register: true)
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 5))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(log.entries.filter { $0.contains(".tap(") },
                        ["primary.tap(ref:1)", "fallback.tap(ref:9)", "primary.tap(ref:1)"],
                        "閉じてから撃ち直すこと: \(log.entries)")
@@ -50,7 +50,7 @@ final class SystemAlertUndeliveredRetryTests: XCTestCase {
     func testWithoutARegistrationItIsNeitherClosedNorSentAgain() async {
         let (executor, _, log) = make(refusal: blocked, register: false)
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 5))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status))
+        XCTAssertFalse(outcome.status.isSuccess)
         XCTAssertEqual(outcome.failureKind, .systemUICovered)
         XCTAssertEqual(log.entries.filter { $0.contains(".tap(") }, ["primary.tap(ref:1)"], "\(log.entries)")
         XCTAssertFalse(outcome.notes.contains(.systemAlertRetried))
@@ -69,7 +69,7 @@ final class SystemAlertUndeliveredRetryTests: XCTestCase {
         let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
         executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*写真ライブラリ*", button: "Appの使用中は許可"))
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 1))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status))
+        XCTAssertFalse(outcome.status.isSuccess)
         XCTAssertEqual(outcome.failureKind, .systemUICovered)
         XCTAssertFalse(outcome.notes.contains(.systemAlertRetried), "閉じられなかったのに撃ち直しを記録した")
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap") }, ["primary.tap(ref:1)"])
@@ -80,7 +80,7 @@ final class SystemAlertUndeliveredRetryTests: XCTestCase {
         let (executor, _, log) = make(refusal: DriverError.badResponse(status: 422, body: "a system alert is in front"),
                                       register: true)
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 5))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status))
+        XCTAssertFalse(outcome.status.isSuccess)
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap") }, ["primary.tap(ref:1)"], "\(log.entries)")
     }
 

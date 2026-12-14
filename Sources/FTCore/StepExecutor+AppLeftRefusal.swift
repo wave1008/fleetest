@@ -286,7 +286,7 @@ extension StepExecutor {
 
     /// iOS: 読みが app-stopped-by-session で落ちた否定の検証を、注記つきの ✅ で返す(`absenceHoldsOnStoppedApp`)。nil = 通常の失敗へ
     func absenceOnStoppedAppOutcome(step: FlowStep, error: Error, durationMs: Int, phase: PhaseAccumulator) -> StepOutcome? {
-        guard Self.absenceHoldsOnStoppedApp(step: step, thrownKind: Self.failureKind(thrown: error),
+        guard Self.absenceHoldsOnStoppedApp(step: step, thrownKind: StepFailureKind.of(thrown: error),
                                                 stopped: appUnderTestStopped), appUnderTestBundleID != nil else { return nil }
         noteCodesThisStep.insert(.absenceOnStoppedApp)
         absenceReadWhileStoppedThisStep = (nil, appUnderTestStoppedCommand)

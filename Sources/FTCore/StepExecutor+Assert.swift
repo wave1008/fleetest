@@ -400,13 +400,6 @@ extension StepExecutor {
             + " if the target is behind the modal, drop the scope to look behind it)"
     }
 
-    /// **要素が 0 個の木は「無い」の根拠にしない**(起動直後の木は要素 0 個で来ることがある。RN の `launchApp()` の 3ms 後の
-    /// 1枚で `notExist` が緑になった)。画面が本当に空かどうかは木からは分からない = 待って読み直し、上限まで空なら通さない。
-    /// 打ち切り(`truncatedCount`)・部分的な木(`TreeCoverage`)とは別の事実
-    static func treeIsEmptyForAbsence(_ snapshot: SnapshotResponse) -> Bool {
-        snapshot.elements.isEmpty
-    }
-
     /// 上限まで木が空だったときの失敗文言(事実だけ。アプリが空の画面なのか木が組み上がっていないのかは言わない)
     static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse) -> String {
         if let keyboard = KeyboardWait.fullScreenKeyboardHidingTree(last) {
@@ -503,37 +496,10 @@ extension StepExecutor {
     /// なので成功・失敗どちらの後でも門を通す。**登録が残っていて覆われているときだけ**
     /// 往復を払う(約 73ms)—— 登録の無い実行・覆われていない普通の合否は素通り。
     /// **`iosAlertHandler` の登録が残っているときだけ**(操作側と同じ。waitOutSystemUI の doc)
-    /// 含む・前方・後方一致(と否定形)の期待値が空(空文字・空白だけ・見えない文字だけ = `TextNormalization.isBlank`)なら比べる前に断る
-    /// (ユーザー決定 11/9)。空は何にでも「含まれる」ので、肯定形は何に対しても緑・否定形は何に対しても赤になった(45周目 ilocal・iultra F1・F3)
-    static let containmentAsserts: Set<String> = [
-        "thisContains", "thisStartsWith", "thisEndsWith", "thisContainsNot", "thisStartsWithNot", "thisEndsWithNot",
-        "textContains", "textStartsWith", "textEndsWith", "textContainsNot", "textStartsWithNot", "textEndsWithNot",
-        "valueContains", "valueStartsWith", "valueEndsWith", "valueContainsNot", "valueStartsWithNot", "valueEndsWithNot",
-    ]
-
-    /// 正規表現の検証(と否定形)の空のパターン。空の正規表現は何にでも一致する(肯定形は常に緑・否定形は常に赤。セレクタ側の
-    /// `textMatches=` が空なのを断るのと揃える)
-    static let regexAsserts: Set<String> = [
-        "thisMatches", "thisMatchesNot", "textMatches", "textMatchesNot", "valueMatches", "valueMatchesNot",
-    ]
-
-    public static func emptyExpectationRefusal(_ assert: String, expected: String?) -> String? {
-        guard let expected, TextNormalization.isBlank(expected) else { return nil }
-        if containmentAsserts.contains(assert) {
-            return "\(assert): the expected value is empty (blank, or only invisible characters such as a zero-width space)"
-                + " — it would hold for any text. Write the text you expect"
-        }
-        if regexAsserts.contains(assert) {
-            return "\(assert): the regular expression is empty (blank, or only invisible characters such as a zero-width space)"
-                + " — an empty pattern matches any text. Write the pattern you expect"
-        }
-        return nil
-    }
-
     func executeAssert(_ assert: String, step: FlowStep,
                        phase: inout PhaseAccumulator) async throws -> StepResult.Status {
         resolvedViaSystemUIThisStep = false
-        if let refusal = Self.emptyExpectationRefusal(assert, expected: step.expected) { return .failed(refusal) }
+        if let refusal = EmptyExpectation.refusal(assert, expected: step.expected) { return .failed(refusal) }
         let status = try await dispatchAssert(assert, step: step, phase: &phase)
         // シナリオ自身がアラートを検証しているなら奪わない(操作側の①と同じ規律)
         guard !resolvedViaSystemUIThisStep,
@@ -910,7 +876,7 @@ extension StepExecutor {
                 // 一致したテキスト。occlusion-guard には**実際に一致した文字列**を渡す
                 // (textMatches の期待値は正規表現で、そのまま画面と照合しても意味がないため)
                 let matched = LocatorResolver.matchedText(actual, expected: expected, assert: assert,
-                                               normalization: Self.textNormalization(for: step))
+                                               normalization: step.textNormalization)
                 if let expectedForGuard = matched {
                     // ロケータを label 指定していて実 label と不一致=部分一致で掴んだ疑い
                     let loose = step.locator?.label != nil && element.label != step.locator?.label
@@ -934,7 +900,7 @@ extension StepExecutor {
                                 let value = assert == "idEquals" ? other.identifier
                                     : (assert.hasPrefix("value") ? TypeReadback.assertedValue(of: other, in: snapshot.elements) : other.label)
                                 return LocatorResolver.matchedText(value, expected: expected, assert: assert,
-                                                                   normalization: Self.textNormalization(for: step))
+                                                                   normalization: step.textNormalization)
                             }, phase: &phase) {
                             resolvedElementThisStep = other
                             if guardCostExtended { noteCodesThisStep.insert(.guardRetaken) }
@@ -1020,7 +986,7 @@ extension StepExecutor {
         if !found, assert != "idEquals", let consulted = try await appXCUITestTreeMatch(step: step, phase: &phase, matchedText: { element, tree in
             let value = assert.hasPrefix("value") ? TypeReadback.assertedValue(of: element, in: tree.elements) : element.label
             return LocatorResolver.matchedText(value, expected: expected, assert: assert,
-                                               normalization: Self.textNormalization(for: step))
+                                               normalization: step.textNormalization)
         }) {
             resolvedElementThisStep = consulted
             noteCodesThisStep.insert(.foundInXCUITestTree)
@@ -1089,12 +1055,6 @@ extension StepExecutor {
     /// 失敗文の実値。値の無い要素を `"nil"` と書くと欄に「nil」と入っているように読める
     static func quotedActual(_ actual: String?) -> String {
         actual.map { "\"\($0)\"" } ?? "(no value)"
-    }
-
-    /// このステップで使う正規化。**既定は `.text`**(見た目が同じなら同じ)。
-    /// `strict: true` を明示したときだけ一切正規化しない
-    public static func textNormalization(for step: FlowStep) -> TextNormalization {
-        step.strictText == true ? .strict : .text
     }
 
     /// executeAssertTextComparison の失敗文言用: 期待した関係のどれに反したかを表す語尾。
@@ -1201,7 +1161,7 @@ extension StepExecutor {
             lastElements = snapshot.elements
             lastResolved = resolved?.0
             lastScreen = snapshot.screen
-            if resolved == nil, Self.treeIsEmptyForAbsence(snapshot) {
+            if resolved == nil, EmptyTreeAbsence.isEmpty(snapshot) {
                 if Date() >= deadline {
                     if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
                                                     lastSnapshotMs: lastSnapshotMs,
@@ -1375,7 +1335,7 @@ extension StepExecutor {
                 }
                 let satisfied = LocatorResolver.negativeAssertSatisfied(
                     assert, actual: actual, expected: step.expected,
-                    normalization: Self.textNormalization(for: step))
+                    normalization: step.textNormalization)
                 if satisfied {
                     // 否定形の成立は古い値でも起きる(変わる前の値が条件を満たす)。
                     // 通す前にキャッシュを捨てて1周だけ確かめる(局所ガードの理由も notExists と同じ)

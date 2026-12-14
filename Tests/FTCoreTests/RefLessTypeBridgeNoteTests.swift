@@ -11,7 +11,7 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
         let driver = NoteOnTypeDriver(note: note)
         let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
         let typed = await executor.execute(FlowStep(action: "type", text: "7654321", timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(typed.status), "\(typed.status)")
+        XCTAssertTrue(typed.status.isSuccess, "\(typed.status)")
         XCTAssertTrue(typed.driverFallback?.contains("did not keep the last 1 character") == true,
                       "type の説明に注記が無い: \(typed.driverFallback ?? "nil")")
         let tapped = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "key_1"), timeout: 0.1))
@@ -24,7 +24,7 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
     func testReadBackNoteSuppressesTheNowhereWarning() async {
         let withNote = StepExecutor(driver: NoteOnTypeDriver(note: note, focused: false), isAndroid: true, tunables: RunTunables())
         let typed = await withNote.execute(FlowStep(action: "type", text: "7654321", timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(typed.status), "\(typed.status)")
+        XCTAssertTrue(typed.status.isSuccess, "\(typed.status)")
         XCTAssertFalse(typed.notes.contains(.typeFocusNotReported), "読み返した注記と矛盾する: \(typed.notes)")
         let withoutNote = StepExecutor(driver: NoteOnTypeDriver(note: nil, focused: false), isAndroid: true, tunables: RunTunables())
         let plain = await withoutNote.execute(FlowStep(action: "type", text: "7654321", timeout: 0.1))
@@ -36,7 +36,7 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
         let enterNote = "Enter was sent as a key event: the focused field is not in the accessibility tree"
         let executor = StepExecutor(driver: NoteOnTypeDriver(note: enterNote), isAndroid: true, tunables: RunTunables())
         let pressed = await executor.execute(FlowStep(action: "pressEnter", timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(pressed.status), "\(pressed.status)")
+        XCTAssertTrue(pressed.status.isSuccess, "\(pressed.status)")
         XCTAssertTrue(pressed.driverFallback?.contains("not in the accessibility tree") == true,
                       "pressEnter の説明に注記が無い: \(pressed.driverFallback ?? "nil")")
     }
@@ -47,7 +47,7 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
         let executor = StepExecutor(driver: EnterRefusingDriver(), typeDriver: NoteOnTypeDriver(note: enterNote),
                                     isAndroid: false, tunables: RunTunables())
         let pressed = await executor.execute(FlowStep(action: "pressEnter", timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(pressed.status), "\(pressed.status)")
+        XCTAssertTrue(pressed.status.isSuccess, "\(pressed.status)")
         let fallback = pressed.driverFallback ?? ""
         XCTAssertTrue(fallback.contains("fell back to XCUITest") && fallback.contains(enterNote), fallback)
     }

@@ -34,7 +34,7 @@ final class OI392AlertRetryBudgetTests: XCTestCase {
         let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
         executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*写真ライブラリ*", button: "許可しない"))
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 0.3))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap") }, ["primary.tap(ref:1)", "primary.tap(ref:1)"],
                        "\(log.entries)")
         XCTAssertTrue(outcome.notes.contains(.systemAlertRetried), "\(outcome.notes)")

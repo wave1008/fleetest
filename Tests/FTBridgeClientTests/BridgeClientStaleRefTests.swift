@@ -44,7 +44,7 @@ final class BridgeClientStaleRefTests: XCTestCase {
                 return XCTFail("argumentRejected になっていない: \(error)")
             }
             XCTAssertTrue(detail.contains("outside the screen"), detail)
-            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .argumentRejected)
+            XCTAssertEqual(StepFailureKind.of(thrown: error), .argumentRejected)
         }
     }
 

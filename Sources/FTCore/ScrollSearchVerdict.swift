@@ -211,9 +211,9 @@ enum ScrollSearchVerdict {
     /// 対象が木に無くモーダルが開いていて、探索がモーダルの外を送るとき、払わずに断る文。
     /// Compose のポップアップの層は外の操作で閉じ、払った後の探索は背面の要素を押す(誤った成功)
     static func modalStartRefusal(headline: String, locator: String, container: FTRect?, scrollables: [FTRect], modalHint: String) -> String {
-        let what = container.map { "the scroll area to search at \(StepExecutor.traceRectText($0)) is outside the open modal's frame" }
+        let what = container.map { "the scroll area to search at \(StepTraceFormat.rect($0)) is outside the open modal's frame" }
             ?? (scrollables.isEmpty ? "nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, name it with scrollFrame:)"
-                : "the scroll areas on the screen (\(scrollables.map { StepExecutor.traceRectText($0) }.joined(separator: ", "))) are outside the open modal's frame")
+                : "the scroll areas on the screen (\(scrollables.map { StepTraceFormat.rect($0) }.joined(separator: ", "))) are outside the open modal's frame")
         return "\(headline): \(locator) — scroll search not started: \(what), and scrolling"
             + " behind it can dismiss the modal and then act on what is behind it (nothing was swiped)" + modalHint
     }
@@ -370,7 +370,7 @@ enum AndroidSearchCover: Equatable {
 
     var describe: String {
         switch self {
-        case .floatingWindow(let w): return "a window smaller than the screen (a dialog or menu) at \(StepExecutor.traceRectText(w))"
+        case .floatingWindow(let w): return "a window smaller than the screen (a dialog or menu) at \(StepTraceFormat.rect(w))"
         case .scrim(_, _, let name): return "a full-screen touchable \(name) (a sheet's or dialog's dimmed background)"
         case .dismissible(_, _, _, _, let name): return "a part of a sheet or dialog that reports it can be dismissed (\(name))"
         }

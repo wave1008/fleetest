@@ -17,9 +17,9 @@ final class FoldRestoreMessageTests: XCTestCase {
 
     /// 角度の範囲外だけが「撃つ前の引数の断り」(レーンの連続失敗に数えない)。読めない・切り替わらないは数える側
     func testOnlyOutOfRangeIsAnArgumentRejection() {
-        XCTAssertEqual(StepExecutor.failureKind(thrown: FoldCommandFailure(.outOfRange(200))), .argumentRejected)
-        XCTAssertNil(StepExecutor.failureKind(thrown: FoldCommandFailure(.unreadable("x"))))
-        XCTAssertNil(StepExecutor.failureKind(thrown: FoldCommandFailure(.notFoldable)))
+        XCTAssertEqual(StepFailureKind.of(thrown: FoldCommandFailure(.outOfRange(200))), .argumentRejected)
+        XCTAssertNil(StepFailureKind.of(thrown: FoldCommandFailure(.unreadable("x"))))
+        XCTAssertNil(StepFailureKind.of(thrown: FoldCommandFailure(.notFoldable)))
     }
 
     /// 配線: 戻しの経路が FoldControl.Failure を fold() と同じ文言へ写す(本物の Duo 無しでは通せない = ソース走査)

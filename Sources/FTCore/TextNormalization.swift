@@ -151,3 +151,11 @@ public enum TextNormalization: String, Sendable, CaseIterable {
             .joined(separator: " ")
     }
 }
+
+extension FlowStep {
+    /// このステップで使う正規化。**既定は `.text`**(見た目が同じなら同じ)。
+    /// `strict: true` を明示したときだけ一切正規化しない
+    public var textNormalization: TextNormalization {
+        strictText == true ? .strict : .text
+    }
+}

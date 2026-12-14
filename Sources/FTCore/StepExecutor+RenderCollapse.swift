@@ -9,20 +9,6 @@ import Foundation
 
 extension StepExecutor {
 
-    /// 描画崩壊を確かめるか。**Simulator の iOS だけ**(ユーザー決定。崩壊を観測したのは Simulator だけ)、かつ
-    /// **自前描画(Compose・Flutter)か、フレームワークが分からないとき**だけ。SwiftUI・UIKit・RN は省く —— 失敗レポートの
-    /// iOS の画面写真 2,453 枚への全数当てで、崩壊の当たりは Compose・Flutter のアプリだけ(RN 0 / 192、SwiftUI は全面が黒い
-    /// 写真 3 / 648)。アプリが自分で Metal の面に描くフレームワークだけが描画の経路ごと壊れる。分からないときは確かめる側に倒す
-    public static func checksRenderCollapse(platform: String, physical: Bool, framework: AppUIFramework?) -> Bool {
-        platform == "ios" && !physical && (framework?.isSelfRendered ?? true)
-    }
-
-    /// 描画の状態を公表するか。**Simulator / Emulator だけ**(実機は対象外)で、フレームワークは問わない
-    /// (赤にする `checksRenderCollapse` と別: 公表は警告であり、Android・SwiftUI 等では判定を変えない)
-    public static func publishesScreenState(platform: String, physical: Bool) -> Bool {
-        !physical && (platform == "ios" || platform == "android")
-    }
-
     /// 義務を貯めて区切りで確かめるか(赤にする・公表するのどちらかが有効)
     private var tracksRenderCollapse: Bool { renderCollapseCheckEnabled || screenStatePublisher != nil }
 
@@ -85,7 +71,7 @@ extension StepExecutor {
 
     /// 検証が緑になったら、画素で文字を確かめたかで義務を貯める・下ろす(execute の assert の枝が呼ぶ)
     func noteAssertionForRenderCollapse(_ assert: String, step: FlowStep, status: StepResult.Status) {
-        guard tracksRenderCollapse, Self.isSuccess(status) else { return }
+        guard tracksRenderCollapse, status.isSuccess else { return }
         if pixelsShowedTextThisStep {
             assertionsWithoutPixelProof.removeAll()
             drawingConfirmedThisScenario = true
@@ -107,7 +93,7 @@ extension StepExecutor {
             noteAssertionForRenderCollapse(check, step: step, status: status)
             return
         }
-        guard tracksRenderCollapse, Self.isSuccess(status) else { return }
+        guard tracksRenderCollapse, status.isSuccess else { return }
         assertionsWithoutPixelProof.append(step.locator == nil ? check : "\(check) \(step.locatorSummary)")
     }
 

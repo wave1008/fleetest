@@ -26,7 +26,7 @@ final class OccluderNamingExecutorTests: XCTestCase {
         for (framework, named) in [(AppUIFramework.flutter, false), (.compose, true), (nil, true)] as [(AppUIFramework?, Bool)] {
             let outcome = await executor(framework).execute(
                 FlowStep(action: "tap", locator: FlowLocator(id: "fab_extended"), timeout: 0))
-            XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+            XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
             let text = outcome.driverFallback ?? ""
             XCTAssertEqual(text.contains("row_f_10"), named, "\(String(describing: framework)): \(text)")
             XCTAssertEqual(outcome.notes.contains(.occluderNamingSuppressed), !named, "\(String(describing: framework))")

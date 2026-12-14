@@ -96,24 +96,6 @@ extension StepExecutor {
         return tally.values.max { $0.count < $1.count }?.rect
     }
 
-    /// 木の**形だけ**から採るスクロール容器(2枚の比較が要らない最後の手段)。
-    /// **子がはみ出している clip 領域**を探す —— はみ出しはスクロールで外へ出た子の姿で、
-    /// 静止した木にも残る。iOS(Compose)は id 集合も frame も変わらないことがあり、
-    /// `changedContentContainer` / `movedContentContainer` がどちらも nil になる
-    static func overflowingContainer(in snapshot: SnapshotResponse) -> FTRect? {
-        var tally: [String: (rect: FTRect, count: Int)] = [:]
-        for element in snapshot.elements {
-            guard let container = ContainerGeometry.clippingContainer(of: element, in: snapshot.elements,
-                                                    inferring: true),
-                  // 完全に外 = スクロールで押し出された子(またぎは数えない)
-                  ScrollGeometry.intersection(element.frame, container) == nil
-            else { continue }
-            let key = "\(container.x),\(container.y),\(container.width),\(container.height)"
-            tally[key] = (container, (tally[key]?.count ?? 0) + 1)
-        }
-        return tally.values.max { $0.count < $1.count }?.rect
-    }
-
     /// `region` の中のラベルの集合が前の木と違うか(id の無い行・id を共有する行の一覧が動いた印)。突き合わせで動いた要素が無い読みを
     /// 「moved 0」と書かず「moved ?」と書く境界にだけ使う(記録の文だけ・判定と払いの重みには使わない)。中が空の読みは言わない
     static func labelsChanged(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
@@ -522,7 +504,7 @@ extension StepExecutor {
            made.distance >= minimumDistance {
             made = ScrollGeometry.compensatingTouchSlop(made, slop: slop, viewport: band)
             made.region = path?.region
-            scrollSearchTrace.append("keyboard on screen: swipe kept inside \(Self.traceRectText(band))")
+            scrollSearchTrace.append("keyboard on screen: swipe kept inside \(StepTraceFormat.rect(band))")
             return made
         }
         // 作り直した理由がバーだけ(軌跡はキーボードに入らない)なら、帯に収まらなくてもキーボードを閉じない(閉じても始点はバーの上のまま)
@@ -698,7 +680,7 @@ extension StepExecutor {
     func unframedVisibleBandAboveOtherScrollable(step: FlowStep, intent: FTSwipeIntent,
                                                  in snapshot: SnapshotResponse) -> (band: FTRect, other: ElementInfo)? {
         guard isAndroid, step.scrollFrame == nil, step.scrollFrameRect == nil,
-              let region = Self.searchContentRegion(step, in: snapshot) else { return nil }
+              let region = SearchContentRegion.region(step, in: snapshot) else { return nil }
         let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
         let vertical = finger == .up || finger == .down
         guard vertical else { return nil }

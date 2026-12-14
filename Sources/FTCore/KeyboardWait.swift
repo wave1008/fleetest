@@ -15,8 +15,7 @@ public enum KeyboardWait {
     /// (FD-3)で、短い側の間に2回は見る。尽きたら上限の待ちで打ち切って言う(呼び手)
     public static let goneRereadSeconds: Double = 0.15
 
-    /// 隠れたキーボードは nil ではなく画面外(y が画面の下端以上)の矩形で申告されることがある。
-    /// `StepExecutor.keyboardOnScreen` はここへ転送する(同じ判定を2つ持たない)
+    /// 隠れたキーボードは nil ではなく画面外(y が画面の下端以上)の矩形で申告されることがある
     public static func onScreen(_ frame: FTRect?, screen: FTRect) -> Bool {
         guard let frame, frame.height > 0 else { return false }
         return frame.y < screen.y + screen.height

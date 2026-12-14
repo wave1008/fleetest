@@ -152,7 +152,7 @@ extension StepExecutor {
         let areas = result?.sameAxisAreas ?? 0
         // 前面のモーダルが申告された木では言わない: 数えた容器はモーダルの中の枠で、対象は裏に居る(名指して送っても届かない。閉じる案内が呼び手の文にある)
         guard areas > 1, result?.coverHint == nil else { return nil }
-        let swept = result?.sweptArea.map { " The search swiped the one at \(traceRectText($0))." } ?? ""
+        let swept = result?.sweptArea.map { " The search swiped the one at \(StepTraceFormat.rect($0))." } ?? ""
         let candidates = result?.sameAxisCandidates ?? []
         let names = candidates.prefix(4).map { ScenarioCodeGen.literal($0) }.joined(separator: ", ")
         let named = names.isEmpty ? " (none of them has an id or label to name)" : " (declared: \(names)\(candidates.count > 4 ? ", …" : ""))"
@@ -234,8 +234,8 @@ extension StepExecutor {
                 + " — nothing was touched)", to: base)
             coverRemedy = FailureTextLayout.remedyLine("Close the keyboard with hideKeyboard(), then search again")
         } else if let offscreen {
-            base = FailureTextLayout.addingToFact(" (the target was in the tree at \(Self.traceRectText(offscreen.frame)) with its centre outside the screen"
-                + " \(Self.traceRectText(offscreen.screen)) — nothing was touched)", to: base)
+            base = FailureTextLayout.addingToFact(" (the target was in the tree at \(StepTraceFormat.rect(offscreen.frame)) with its centre outside the screen"
+                + " \(StepTraceFormat.rect(offscreen.screen)) — nothing was touched)", to: base)
         }
         if !scrollSearchTrace.isEmpty {
             base = FailureTextLayout.addingToFact(" [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]", to: base)

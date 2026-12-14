@@ -45,7 +45,7 @@ final class UnregisteredAlertAfterToolWaitTests: XCTestCase {
     func testNoAlertAfterTheWaitTaps() async {
         let (outcome, log, fallback) = await run(primaryFrames: [[], [target(enabled: true)]],
                                                  alertFrames: [SystemAlertProbeResponse(present: false)])
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(taps(log), ["primary.tap(ref:1)"], "\(log.entries)")
         XCTAssertEqual(fallback.systemAlertCallCount, 1, "待った後に1回だけ聞く")
     }
@@ -53,7 +53,7 @@ final class UnregisteredAlertAfterToolWaitTests: XCTestCase {
     /// 待たなかったステップは聞かない(往復を増やさない)= 前面にアラートが居ても今までどおり撃つ
     func testStepThatDidNotWaitDoesNotAsk() async {
         let (outcome, log, fallback) = await run(primaryFrames: [[target(enabled: true)]], alertFrames: [alert])
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(taps(log), ["primary.tap(ref:1)"], "\(log.entries)")
         XCTAssertEqual(fallback.systemAlertCallCount, 0, "待っていないのに聞いた")
     }

@@ -75,7 +75,7 @@ final class ResponseMeasurementStepTests: XCTestCase {
         let driver = makeDriver(CallLog())
         driver.collectResult = .failure(DriverError.badResponse(status: 500, body: "x"))
         let outcome = await makeExecutor(measuring: true, driver: driver).execute(tap)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertNil(outcome.response?.firstFrameMs)
         XCTAssertEqual(outcome.response?.firstFrameMissing, .bridgeError)
     }
@@ -84,7 +84,7 @@ final class ResponseMeasurementStepTests: XCTestCase {
         let driver = makeDriver(CallLog())
         driver.prepareResult = .failure(DriverError.badResponse(status: 501, body: "x"))
         let outcome = await makeExecutor(measuring: true, driver: driver).execute(tap)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(outcome.response?.firstFrameMissing, .bridgeError)
         XCTAssertNil(outcome.response?.quietWaitMs)
     }

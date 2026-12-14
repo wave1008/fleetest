@@ -16,7 +16,7 @@ enum ScrollMotionEvidence {
     /// 文字(label/value)・型が同じで、どの要素のずれも `minimumShiftDp` 未満なら動いていない(止まる間際の揺れ)。
     /// id の無い要素は木の順で対にする(数が違えば動いた)
     static func moved(before: [ElementInfo], after: [ElementInfo], pointScale: Double) -> Bool {
-        guard StepExecutor.contentSignature(before) != StepExecutor.contentSignature(after) else { return false }
+        guard ContentSignature.of(before) != ContentSignature.of(after) else { return false }
         let floor = minimumShiftDp * max(pointScale, 1)
         func differs(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
             if a.type != b.type || a.label != b.label || a.value != b.value { return true }

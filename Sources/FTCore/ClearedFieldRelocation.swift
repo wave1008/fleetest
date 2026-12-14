@@ -43,4 +43,11 @@ public enum ClearedFieldRelocation {
         // ⑤その型の欄が木に1つだけで同じ列(id も placeholder も無いアラートの入力欄がキーボードで動いた形)。焦点では引かない
         return only(elements.filter { $0.type == element.type }).flatMap { sameColumn($0) ? $0 : nil }
     }
+
+    /// ロケータ無しの消去で覚えた欄を、確かめの木で identifier 優先・無ければ frame 一致で引き直す。
+    /// **空の identifier は「無い」扱い**(空どうしで一致させると、id を持たない最初の要素を欄と取り違える)
+    public static func matchFocused(_ before: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {
+        if let identifier = before.identifier, !identifier.isEmpty { return snapshot.elements.first { $0.identifier == identifier } }
+        return snapshot.elements.first { $0.frame == before.frame }
+    }
 }

@@ -13,7 +13,7 @@ extension StepExecutorTests {
     /// **1度も動かなかった探索は pass にしない**(`AbsenceUnverifiedTests`)
     func testNotExistWithScrollPassesWhenNeverFoundDuringSearch() async throws {
         let log = CallLog()
-        // 空の木は「無い」の根拠にしない(treeIsEmptyForAbsence)ので、探す行と無関係な行を置く。1本目で動き、2本目以降は動かない = 端
+        // 空の木は「無い」の根拠にしない(EmptyTreeAbsence.isEmpty)ので、探す行と無関係な行を置く。1本目で動き、2本目以降は動かない = 端
         let first = framed(ref: 1, id: "row_01", x: 16, y: 100, width: 370, height: 56)
         let moved = framed(ref: 1, id: "row_01", x: 16, y: 44, width: 370, height: 56)
         let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[first], [first], [first]] + Array(repeating: [moved], count: 8))

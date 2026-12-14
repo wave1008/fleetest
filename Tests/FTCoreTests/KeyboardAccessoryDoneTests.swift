@@ -97,7 +97,7 @@ final class KeyboardAccessoryDoneTests: XCTestCase {
 
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(primary.coordinateTaps.count, 1, "Done を1回だけ押す: \(primary.coordinateTaps)")
         XCTAssertEqual(primary.coordinateTaps.first?.x, 361)
         XCTAssertEqual(primary.coordinateTaps.first?.y, 504)
@@ -121,7 +121,7 @@ final class KeyboardAccessoryDoneTests: XCTestCase {
 
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcuitest.coordinateTaps.first?.x, 361)
         XCTAssertTrue(primary.coordinateTaps.isEmpty, "主ドライバで撃っている: \(primary.coordinateTaps)")
         XCTAssertFalse(log.entries.contains { $0.contains("pressEnter") }, "Enter を送っている: \(log.entries)")

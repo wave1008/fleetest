@@ -18,6 +18,6 @@ final class MatchFocusedEmptyIdentifierTests: XCTestCase {
             elements: [element(1, "other", id: "", frame: FTRect(x: 0, y: 0, width: 402, height: 874)),
                        element(9, "textField", id: "", frame: fieldFrame)],
             truncatedCount: 0)
-        XCTAssertEqual(StepExecutor.matchFocused(before, in: tree)?.ref, 9)
+        XCTAssertEqual(ClearedFieldRelocation.matchFocused(before, in: tree)?.ref, 9)
     }
 }

@@ -466,7 +466,7 @@ public final class FTDriveCore {
                                      containerInference: containerInference,
                                      responseMeasurement: responseMeasurement,
                                      commandTimeoutSeconds: tunables.commandTimeout)
-        executor.renderCollapseCheckEnabled = StepExecutor.checksRenderCollapse(
+        executor.renderCollapseCheckEnabled = RenderCollapse.checks(
             platform: platform, physical: physical, framework: uiFramework)
         executor.appUnderTestBundleID = app
         // iOS Simulator の開閉はドライバでは読めない(どの包みも nil を返す)ので、`observeFold` と同じ devicectl の読みを渡す
@@ -474,7 +474,7 @@ public final class FTDriveCore {
             let foldableModel = foldableModel
             executor.foldObserver = { FoldControl.observeIOSSimulator(udid: udid, foldableModel: foldableModel) }
         }
-        if !dryRun, StepExecutor.publishesScreenState(platform: platform, physical: physical),
+        if !dryRun, RenderCollapse.publishesScreenState(platform: platform, physical: physical),
            let stateDir = screenStateDirectory, let key = deviceIdentifier {
             executor.screenStatePublisher = { state in
                 if let state {
@@ -858,7 +858,7 @@ public final class FTDriveCore {
         let visibilityWouldBeChecked = executor.visibilityGuardActive(perStepGuard: step.occlusionGuard)
         if let heldElement, let assert = step.assert, !visibilityWouldBeChecked,
            HeldElementAssert.satisfied(assert: assert, expected: step.expected, element: heldElement,
-                                       normalization: StepExecutor.textNormalization(for: step)) == true {
+                                       normalization: step.textNormalization) == true {
             recordStep(description: description + "(\(StepNote.heldValue.text))", status: .passed,
                        file: filePath, line: Int(line), durationMs: 0,
                        notes: [.heldValue], command: command)
@@ -1381,14 +1381,14 @@ public final class FTDriveCore {
         }
         let elapsedMs = DurationConversion.milliseconds(clock.now - start)
         let status: StepResult.Status
-        // 素性は**エラーの型**から採る(文言一致で仕分けない。StepExecutor.failureKind(thrown:))
+        // 素性は**エラーの型**から採る(文言一致で仕分けない。StepFailureKind.of(thrown:))
         var failureKind: StepFailureKind?
         switch result {
         case .success:
             status = .passed
         case .failure(let error):
             status = .failed(error.localizedDescription)
-            failureKind = StepExecutor.failureKind(thrown: error)
+            failureKind = StepFailureKind.of(thrown: error)
         case nil:
             status = .failed("the operation timed out (\(Int(FTSync.commandTimeout))s)")
             failureKind = .timeout
@@ -1694,7 +1694,7 @@ public final class FTDriveCore {
                 // 背面で止まったアプリへの不達は、その事実を付けてから仕分ける(StepExecutor.attributingBackgroundedApp)
                 let error = FTSync.run({ await executor.attributingBackgroundedApp(raw) }) ?? raw
                 unread = SnapshotReadFailure(reason: error.localizedDescription,
-                                             kind: StepExecutor.failureKind(thrown: error))
+                                             kind: StepFailureKind.of(thrown: error))
                 return nil
             case nil:
                 unread = SnapshotReadFailure(
@@ -1762,9 +1762,9 @@ public final class FTDriveCore {
         if foundWhilePolling { return result(true) }
         if appGone { return result(false) }
         // 木が空のまま「無い」と言わない(起動直後の木は空で来ることがある)。notExist と同じ上限(defaultTimeout)まで読み直す
-        if !appStoppedByScenario, let last = lastPrimary, StepExecutor.isEmptyTreeAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)
+        if !appStoppedByScenario, let last = lastPrimary, EmptyTreeAbsence.isAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)
             let emptyDeadline = Date().addingTimeInterval(executor.emptyTreeRereadSeconds)
-            while Date() < emptyDeadline, let snapshot = readPrimary(), StepExecutor.isEmptyTreeAwaitingRead(snapshot) {
+            while Date() < emptyDeadline, let snapshot = readPrimary(), EmptyTreeAbsence.isAwaitingRead(snapshot) {
                 Thread.sleep(forTimeInterval: min(max(0, emptyDeadline.timeIntervalSinceNow), 0.25))
             }
             if let snapshot = lastPrimary, unread == nil,

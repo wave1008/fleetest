@@ -198,7 +198,7 @@ extension StepExecutor {
         case lost(waitedMs: Int)
     }
 
-    /// 対象が**操作可能になるまで**待つ(指で触る操作 = `interactsByTouch`。呼び手は `awaitEnabledBeforeTap`。DR-44)。予算はステップの `timeout`、無ければ既定の待ち
+    /// 対象が**操作可能になるまで**待つ(指で触る操作 = `TouchAction.interactsByTouch`。呼び手は `awaitEnabledBeforeTap`。DR-44)。予算はステップの `timeout`、無ければ既定の待ち
     /// (`tunables.defaultTimeout`。**新しい数字は作らない**)。
     ///
     /// **`enabled` を明示したセレクタでは待たない** —— `&&enabled=false` は

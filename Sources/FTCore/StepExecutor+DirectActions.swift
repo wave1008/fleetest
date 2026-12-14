@@ -105,7 +105,7 @@ extension StepExecutor {
     /// 残っているなら印は有効のまま(`clearTypeKeyboardMarks` の doc: キーボードが残る回転では印を消さない)。iOS は触らない
     func dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: Bool, after snapshot: SnapshotResponse?) {
         guard isAndroid, pendingTypeKeyboardCheck, let snapshot,
-              !Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return }
+              !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) else { return }
         clearTypeKeyboardMarks()
     }
 
@@ -195,16 +195,16 @@ extension StepExecutor {
         // 原因は名指さない(端に着いていても同じに見える)。settle: false の最後は撮っていないので比べない
         // **完全一致で比べる**(何も変わっていない = 確かに動いていない = 誤検知 0)。顔ぶれ・位置の閾値で緩めない: 長い本文1つ・
         // ラベルの無いタイル・値だけ変わるピッカーは、送れても顔ぶれが変わらない
-        // scrollFrame を書いた送りは、その枠の中だけを比べる(探索と同じ `sameContentInSearchRegion`)。枠の外の地図のピンが1つ
+        // scrollFrame を書いた送りは、その枠の中だけを比べる(探索と同じ `SearchContentRegion.sameContent`)。枠の外の地図のピンが1つ
         // 消えただけで「動いた」になり、半開きのシートの中で何も動かなかったことを黙っていた(Apple マップの場所カード)
         let wroteFrame = step.scrollFrame != nil || step.scrollFrameRect != nil
         if !skippingSettle(step), let latest,
-           wroteFrame ? Self.sameContentInSearchRegion(step, settledBefore.snapshot, latest)
-                      : Self.sameContent(settledBefore.snapshot.elements, latest.elements) {
+           wroteFrame ? SearchContentRegion.sameContent(step, settledBefore.snapshot, latest)
+                      : ContentSignature.same(settledBefore.snapshot.elements, latest.elements) {
             // 書いた枠が一覧でない要素(行・入力欄)で、枠の外の画面は変わった = 払いは効いている(返信の行は元へ戻り、結果は枠の外の表示に出る)。
             // 「動かなかった・端かも」と言わない
             let frameIsNotScroller = wroteFrame && Self.writtenFrameIsNotScroller(step, in: latest)
-            if frameIsNotScroller, !Self.sameContent(settledBefore.snapshot.elements, latest.elements) {
+            if frameIsNotScroller, !ContentSignature.same(settledBefore.snapshot.elements, latest.elements) {
                 return StepOutcome(status: .passed, driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
             }
             noteCodesThisStep.insert(.scrollMovedNothing)
@@ -213,7 +213,7 @@ extension StepExecutor {
                 notes.append(StepNote.scrollMovedNothing.text)
             } else if frameIsNotScroller {
                 notes.append(StepNote.scrollMovedNothingInNonScrollerFrameText)
-            } else if let region = Self.explicitScrollFrameRegion(step, in: latest),
+            } else if let region = SearchContentRegion.explicitScrollFrameRegion(step, in: latest),
                       let grabber = SheetGeometry.halfOpenSheetGrabber(region: region, in: latest) {
                 notes.append(StepNote.scrollMovedNothingInHalfOpenSheetText(grabber: grabber))
             } else {
@@ -1197,7 +1197,7 @@ extension StepExecutor {
                 "the keyboard is still shown: \(tried); Enter was not sent: \(Self.withoutPressEnterRefusalPrefix(split.fact))"
                 + split.remedyLines))
         }
-        guard StepExecutor.isSuccess(enter.status) else {
+        guard enter.status.isSuccess else {
             return StepOutcome(status: .failed("the keyboard was not closed: \(tried), and"
                 + " sending Enter failed too"))
         }

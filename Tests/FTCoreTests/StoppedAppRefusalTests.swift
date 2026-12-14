@@ -21,7 +21,7 @@ final class StoppedAppRefusalTests: XCTestCase {
 
     func testWhatIsOnScreenIsStillTapped() async {
         let outcome = await executor().execute(FlowStep(action: "tap", locator: FlowLocator(label: "Chrome"), timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "ランチャーのアイコンを押すのは人にもできる: \(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "ランチャーのアイコンを押すのは人にもできる: \(outcome.status)")
     }
 
     func testNotRefusedWhenRunningNegativeOrIOSOrNotStopped() async {
@@ -31,7 +31,7 @@ final class StoppedAppRefusalTests: XCTestCase {
         let unknown = await executor(running: nil).execute(tap)
         XCTAssertNotEqual(unknown.failureKind, .appStoppedBySession, "生死を答えられないのに断った")
         let negative = await executor().execute(FlowStep(assert: "notExists", locator: FlowLocator(id: "nav_lifecycle"), timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(negative.status), "否定の検証を断った: \(negative.status)")
+        XCTAssertTrue(negative.status.isSuccess, "否定の検証を断った: \(negative.status)")
         let ios = await executor(isAndroid: false).execute(tap)
         XCTAssertNotEqual(ios.failureKind, .appStoppedBySession, "iOS は別の門")
         let notStopped = executor()

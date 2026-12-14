@@ -169,7 +169,7 @@ final class TypeKeyboardSettleTests: XCTestCase {
             before: shown, after: shown, screen: screen, typedNewline: false))
         XCTAssertFalse(StepExecutor.keyboardHiddenAfterType(
             before: shown, after: hidden, screen: screen, typedNewline: true), "Enter で閉じたなら待たない")
-        XCTAssertFalse(StepExecutor.keyboardOnScreen(FTRect(x: 0, y: 600, width: 400, height: 0), screen: screen),
+        XCTAssertFalse(KeyboardWait.onScreen(FTRect(x: 0, y: 600, width: 400, height: 0), screen: screen),
                        "高さ 0 は出ていない")
     }
 

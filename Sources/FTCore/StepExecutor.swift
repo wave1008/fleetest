@@ -422,7 +422,7 @@ public final class StepExecutor {
     /// 注入元: DSL = ScenarioRunnerMain(FTRuntime 経由)/ MCP = ft_batch・ft_scroll_to の executor
     public var appProcessRunning: (@Sendable (String) async -> Bool?)?
     /// 失敗時に「アプリより手前の窓」の表示行を引く(Android のみ注入。`FTDSL.FTRuntime.foregroundOverlays` と同じ注入元・同じ引数 =
-    /// 最後に起こしたアプリ)。**対象アプリ自身のダイアログの窓は `ownDialogWindowMarker` で終わる行**(`AndroidForegroundWindows.ownDialogs`。
+    /// 最後に起こしたアプリ)。**対象アプリ自身のダイアログの窓は `OwnDialogWindows.marker` で終わる行**(`AndroidForegroundWindows.ownDialogs`。
     /// 文言の一致は `OwnDialogWindowMarkerPinTests` が固定)。nil = 引けない(従来の文)
     public var foregroundWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
     /// 探索の入口の関所(`ownDialogSearchGate`)だけが引く窓の行(MCP が注入する。協調プールの外で呼ぶ = `ownWindowLinesOffPool`)
@@ -981,7 +981,7 @@ public final class StepExecutor {
                         opensReadyObservation = true
                     }
                 }
-                if Self.isSuccess(outcome.status) { await noteCoverOpenedBySwipe(action: action) }
+                if outcome.status.isSuccess { await noteCoverOpenedBySwipe(action: action) }
                 // 止めたまま(Android)の `select` は前面の別アプリの木で空を返す = 「無い」で通る側。注記は検証と同じ
                 // **何も見つけなかった select だけ**(`outcome.selectNotFound`。実際の欄を読んで確かめたものには付けない)
                 if action == "select", outcome.selectNotFound, appUnderTestStopped,
@@ -991,7 +991,7 @@ public final class StepExecutor {
                     if let owner = lastTreeOwnerThisStep { absenceReadWhileStoppedThisStep = (owner, appUnderTestStoppedCommand) }
                 }
                 // package なしで配った openURL の後、前面の別のアプリの画面で通った操作(DR-303)
-                if Self.isSuccess(outcome.status) { noteOpenedURLLanding(step: step) }
+                if outcome.status.isSuccess { noteOpenedURLLanding(step: step) }
                 // 失敗したなら、登録の無いシステムアラートが前面に無いかを1回だけ聞いて文言に添える
                 let status = annotatedWithPrecedingNudge(await noteLandscapeWithoutRotate(
                     onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase))), step: step)
@@ -1005,7 +1005,7 @@ public final class StepExecutor {
                                    driverFallback: noteWithInterrupt(
                                        Self.joinNotes(outcome.driverFallback, Self.droppingNote(systemAlertAdvisoryThisStep,
                                                       carriedBy: status.failureMessage, from: systemAlertAdvisoryThisStep), readerNotesText()),
-                                       failed: !Self.isSuccess(status), failureText: status.failureMessage),
+                                       failed: !status.isSuccess, failureText: status.failureMessage),
                                    notes: collectedNotes(),
                                    trace: finishedTrace(),
                                    // `select` は可視性検証に入る(skipped の注記を立てる)ので、入った事実も載せる。載せないと
@@ -1013,15 +1013,15 @@ public final class StepExecutor {
                                    guardEntered: guardEnteredThisStep,
                                    // アクションは**解決した時点**で立てる(操作の成否より前)ため、
                                    // 失敗した操作の要素を持ち帰らないようここで落とす
-                                   resolvedElement: Self.isSuccess(outcome.status)
+                                   resolvedElement: outcome.status.isSuccess
                                        ? resolvedElementThisStep : nil,
-                                   notVisibleSelection: Self.isSuccess(outcome.status)
+                                   notVisibleSelection: outcome.status.isSuccess
                                        ? notVisibleSelectionThisStep : nil,
                                    scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
                                    failureKind: failureKind(for: outcome.status),
                                    evidenceImage: failureEvidenceImage(status),
                                    evidenceSource: failureEvidenceSource(status),
-                                   imageMatches: Self.isSuccess(outcome.status) ? imageMatchesThisStep : nil,
+                                   imageMatches: outcome.status.isSuccess ? imageMatchesThisStep : nil,
                                    ambiguousMatchCount: ambiguousMatchCountThisStep,
                                    ambiguousMatchReplaced: ambiguousMatchReplacedThisStep,
                                    selectNotFound: outcome.selectNotFound,
@@ -1036,11 +1036,11 @@ public final class StepExecutor {
                 if case .failed = status { markFailure(.assertion) }
                 // 時間切れの原因が前面のシステムアラートなら題名を添える(登録が無いときだけ・1往復)
                 // 読んだ木が別アプリのものでアプリのプロセスが居ないなら、通した検証も落ちた検証もその事実にする(DR-317)
-                if Self.isSuccess(status) || (status.isFailed && !searchReportedAppGoneThisStep),
+                if status.isSuccess || (status.isFailed && !searchReportedAppGoneThisStep),
                    let gone = await appGoneFailure(owner: lastTreeOwnerThisStep, sentSwipes: scrollSwipesThisStep ?? 0) {
                     status = failedWithoutKind(gone)
                 }
-                if Self.isSuccess(status),
+                if status.isSuccess,
                    Self.absenceReadAnotherApp(isAndroid: isAndroid, step: step, owner: lastTreeOwnerThisStep,
                                               appUnderTest: appUnderTestBundleID) {
                     noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
@@ -1049,12 +1049,12 @@ public final class StepExecutor {
                         absenceReadWhileStoppedThisStep = (owner, appUnderTestStoppedCommand)
                     }
                 }
-                if Self.isSuccess(status) { noteOpenedURLLanding(step: step) }
+                if status.isSuccess { noteOpenedURLLanding(step: step) }
                 status = await annotatedWithSystemAlert(status, phase: &phase)
                 status = await noteLandscapeWithoutRotate(onFailure: annotatedWithPrecedingNudge(status, step: step))
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 noteAssertionForRenderCollapse(assert, step: step, status: status)
-                if renderCollapseEveryAssertion, Self.isSuccess(status) {
+                if renderCollapseEveryAssertion, status.isSuccess {
                     assertionsWithoutPixelProof = [assert]
                     if let message = await renderCollapseVerdict() { status = .failed(message) }
                 }
@@ -1064,7 +1064,7 @@ public final class StepExecutor {
                                                       actionMs: phase.actionMs, waitMs: phase.waitMs,
                                                       guardMs: phase.guardMs, ocrMs: phase.ocrMs),
                                    driverFallback: noteWithInterrupt(readerNotesText(),
-                                                                     failed: !Self.isSuccess(status)),
+                                                                     failed: !status.isSuccess),
                                    notes: collectedNotes(),
                                    trace: finishedTrace(),
                                    guardEntered: guardEnteredThisStep,
@@ -1094,7 +1094,7 @@ public final class StepExecutor {
                                scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
                                // 投げられたエラーは**型で**仕分ける(文言一致で数えない)。
                                // 分からない型は nil のまま = 推測しない
-                               failureKind: Self.failureKind(thrown: error)
+                               failureKind: StepFailureKind.of(thrown: error)
                                    ?? failureKindThisStep,
                                thrownDriverError: (error as? DriverError).map {
                                    gestureDeliveredThisStep ? $0.afterDeliveredGesture() : $0
@@ -1405,7 +1405,7 @@ public final class StepExecutor {
     /// このステップの対象を予備のドライバ(inapp-boost の XCUITest)の木で解決したか。主のドライバ(in-app)の ref 表に結びつく照会
     /// (`touchLands` の `axHit`)を、別の番号の木で引かないための印
     var actsOnFallbackTreeThisStep = false
-    /// 塗り順の答え(DR-235)の控え。木の内容の署名(`contentSignature`)ごとに1つ = 同じ木で2回聞かない(答えが nil でも控える)
+    /// 塗り順の答え(DR-235)の控え。木の内容の署名(`ContentSignature.of`)ごとに1つ = 同じ木で2回聞かない(答えが nil でも控える)
     var paintRanksCache: (signature: String, answer: PaintRankAnswer?)?
     /// ブリッジの `/semanticsorder` の答えの控え(木の内容の署名ごとに1つ)。塗り順とダイアログの確かめが同じ木で2回聞かない
     var semanticsOrderCache: (signature: String, response: SemanticsOrderResponse?)?
@@ -1482,15 +1482,6 @@ public final class StepExecutor {
     func failed(_ kind: StepFailureKind, _ message: String) -> StepResult.Status {
         markFailure(kind)
         return .failed(message)
-    }
-
-    /// 「掴めた」と言い切れる状態か(StepOutcome.resolvedElement を載せてよいかの判定)。
-    /// **public**: MCP(fleetest-mcp)の ft_scroll_to も同じ判定を使う(2つ目の実装を作らない)
-    public static func isSuccess(_ status: StepResult.Status) -> Bool {
-        switch status {
-        case .passed, .passedViaFallback, .healed: return true
-        case .failed, .skipped, .inconclusive: return false
-        }
     }
 
     /// このステップで閉じた割り込み(execute が記録の注記に載せる)。
@@ -1577,7 +1568,7 @@ public final class StepExecutor {
     /// (古い順の呼び名)。tap / select 以外の操作が走ったら捨てる(`lastInteraction` と同じ「直前」の意味)。
     /// 追加の撮影はしない(比べるのは既に持っている木だけ)
     var unchangedEarlierTaps: [UnchangedTap] = []
-    /// 無変化と確定した tap の呼び名と、その tap の時点の木の `contentSignature`。失敗側の木がこの署名と違えば、
+    /// 無変化と確定した tap の呼び名と、その tap の時点の木の `ContentSignature.of`。失敗側の木がこの署名と違えば、
     /// その tap の後に画面が変わった(遅れて効いた)ので失敗文に挙げない(`stillUnchangedEarlierTaps`)。
     /// **呼び名の辞書にしない**: 同じ呼び名の tap が2回あると上書きされ、撃ち直しの退避・復元(StaleRef)も辞書だけ戻らない。
     /// 読みは足さない(失敗側が既に持つ木と比べるだけ)
@@ -1713,12 +1704,7 @@ public final class StepExecutor {
     /// 本文が改行で終わるときは Enter で正当に閉じうるので待たない
     static func keyboardHiddenAfterType(before: FTRect?, after: FTRect?, screen: FTRect,
                                         typedNewline: Bool) -> Bool {
-        !typedNewline && keyboardOnScreen(before, screen: screen) && !keyboardOnScreen(after, screen: screen)
-    }
-
-    /// 隠れたキーボードは nil ではなく画面外(y が画面の下端以上)の矩形で申告されることがある
-    public static func keyboardOnScreen(_ frame: FTRect?, screen: FTRect) -> Bool {
-        KeyboardWait.onScreen(frame, screen: screen)
+        !typedNewline && KeyboardWait.onScreen(before, screen: screen) && !KeyboardWait.onScreen(after, screen: screen)
     }
 
     /// キーボードが「新しく出た」「矩形が動いた」「消えた」のいずれかで true(純粋関数)。
@@ -1789,13 +1775,6 @@ public final class StepExecutor {
             + " so a tap would land outside the list. Scroll the target further into view first"
     }
 
-    /// **指で触る操作か**(縁にまたがった要素を寄せてから撃つ対象)。`select` は掴むだけ、
-    /// `type` は入力欄が動くと厄介なので含めない
-    public static func interactsByTouch(_ action: String) -> Bool {
-        // holdStart は指を下ろす操作(press と同じ)。holdEnd は何も送らないので含めない
-        action == "tap" || action == "press" || action == "doubleTap" || action == "holdStart"
-    }
-
     /// 飲まれたタップの証跡を採る(LastInteraction 参照)。**追加のスナップショットは撮らない** ——
     /// 解決に使った木をそのまま基準にする。前面要素の判定も同じ木の上の計算だけ
     func recordInteraction(step: FlowStep, element: ElementInfo, in snapshot: SnapshotResponse) async {
@@ -1803,9 +1782,9 @@ public final class StepExecutor {
         // 持ち越しが既に空なので比べない
         if let earlier = tapAwaitingNextTree {
             tapAwaitingNextTree = nil
-            if !earlier.treeChangedAfterFire, Self.contentSignature(earlier.before) == Self.contentSignature(snapshot.elements) {
+            if !earlier.treeChangedAfterFire, ContentSignature.of(earlier.before) == ContentSignature.of(snapshot.elements) {
                 unchangedEarlierTaps.append(UnchangedTap(description: earlier.description,
-                                                         signature: Self.contentSignature(earlier.before)))
+                                                         signature: ContentSignature.of(earlier.before)))
                 unchangedEarlierTaps = Array(unchangedEarlierTaps.suffix(Self.unchangedEarlierTapsLimit))
             }
         }
@@ -1853,7 +1832,7 @@ public final class StepExecutor {
     }
 
     /// 直前の tap が解決に使った木(撃つ前)。tap 以外の操作の後は nil。ft_batch が手ごとに「画面が変わったか」を
-    /// 次の手の木・最後の木と比べる材料(判定は `sameContent` = 飲まれたタップの診断と同じ署名)
+    /// 次の手の木・最後の木と比べる材料(判定は `ContentSignature.same` = 飲まれたタップの診断と同じ署名)
     public var lastTapTreeBefore: [ElementInfo]? { lastInteraction?.before }
 
     /// ステップ横断の注記(内蔵スクロール探索・割り込み)を既存の driverFallback へ合流させる。

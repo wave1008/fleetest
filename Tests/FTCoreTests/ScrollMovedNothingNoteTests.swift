@@ -14,7 +14,7 @@ final class ScrollMovedNothingNoteTests: XCTestCase {
         let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: [tree])
         let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
             .execute(FlowStep(action: "scroll", direction: "down"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.scrollMovedNothing), "\(outcome.notes)")
     }
 

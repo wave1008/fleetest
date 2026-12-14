@@ -24,8 +24,8 @@ final class FullScreenOwnDialogSearchMessageTests: XCTestCase {
     }
 
     func testFullScreenOwnDialogIsNamedWithCloseAdvice() async {
-        let line = "Window{x com.app/Main} " + StepExecutor.ownDialogFrameText(FTRect(x: 0, y: 0, width: 400, height: 800))
-            + StepExecutor.ownDialogWindowMarker
+        let line = "Window{x com.app/Main} " + OwnDialogWindows.frameText(FTRect(x: 0, y: 0, width: 400, height: 800))
+            + OwnDialogWindows.marker
         let message = await failure(windows: [line])
         let lines = message.components(separatedBy: "\n")
         XCTAssertTrue(lines[0].contains("nothing moved at all"), message)
@@ -42,8 +42,8 @@ final class FullScreenOwnDialogSearchMessageTests: XCTestCase {
 
     /// 止まりの判定より先に上限が尽きる1本の探索でも、払いの本数で名指しが割れない。破ると: 1行目に窓が無く対処の行も無い
     func testSingleSwipeSearchAlsoNamesTheOwnDialog() async {
-        let line = "Window{x com.app/Main} " + StepExecutor.ownDialogFrameText(FTRect(x: 0, y: 0, width: 400, height: 800))
-            + StepExecutor.ownDialogWindowMarker
+        let line = "Window{x com.app/Main} " + OwnDialogWindows.frameText(FTRect(x: 0, y: 0, width: 400, height: 800))
+            + OwnDialogWindows.marker
         let message = await failure(windows: [line], maxSwipes: 1)
         let lines = message.components(separatedBy: "\n")
         XCTAssertTrue(lines[0].contains("the app's own dialog window is in front of the screen"), message)

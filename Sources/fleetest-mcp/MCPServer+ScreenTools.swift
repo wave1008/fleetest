@@ -580,7 +580,7 @@ extension MCPServer {
                 if Self.isEmptyRefusal(error), args["fmAndVision"] as? Bool == true {
                     let before = priorElement
                     answer = await StepExecutor.readClearResidual(typeDriver, residual: nil) { snap in
-                        before.flatMap { StepExecutor.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
+                        before.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
                     }
                 }
                 switch Self.emptyRefusalResolution(error, answer: answer) {
@@ -943,7 +943,7 @@ extension MCPServer {
             if Self.isEmptyRefusal(error), args["fmAndVision"] as? Bool == true {
                 let before = clearTarget
                 answer = await StepExecutor.readClearResidual(clearDriver, residual: nil) { snap in
-                    before.flatMap { StepExecutor.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
+                    before.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
                 }
             }
             let resolution = Self.emptyRefusalResolution(error, answer: answer)

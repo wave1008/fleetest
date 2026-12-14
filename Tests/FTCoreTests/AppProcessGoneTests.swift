@@ -91,12 +91,12 @@ final class AppProcessGoneTests: XCTestCase {
                                     (false, nil)] {
             let (executor, _, log) = make(owner: other, running: running, launched: launched)
             let tap = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_back")))
-            XCTAssertTrue(StepExecutor.isSuccess(tap.status), "\(String(describing: running)) \(String(describing: launched)): \(tap.status)")
+            XCTAssertTrue(tap.status.isSuccess, "\(String(describing: running)) \(String(describing: launched)): \(tap.status)")
             XCTAssertTrue(log.entries.contains { $0.hasPrefix("primary.tap") }, "\(log.entries)")
         }
         let (same, _, _) = make(owner: app, running: false)
         let outcome = await same.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_back")))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "持ち主が起こしたアプリなら照会しない: \(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "持ち主が起こしたアプリなら照会しない: \(outcome.status)")
     }
 
     /// DR-283: 断り文の1行目は事実だけ・対処(起こし直し)は次の行

@@ -10,12 +10,12 @@ final class LaunchPreflightKindTests: XCTestCase {
 
     func testNotInstalledDeclaresItsKind() {
         let error = LaunchPreflightError.appNotInstalled(bundleID: "com.example", udid: "UDID")
-        XCTAssertEqual(StepExecutor.failureKind(thrown: error), .appNotInstalled)
+        XCTAssertEqual(StepFailureKind.of(thrown: error), .appNotInstalled)
     }
 
     /// 検査そのものが失敗したときは**言えない**(nil)
     func testCheckFailureIsNotClassified() {
         let error = LaunchPreflightError.checkFailed(bundleID: "com.example", detail: "xcrun missing")
-        XCTAssertNil(StepExecutor.failureKind(thrown: error))
+        XCTAssertNil(StepFailureKind.of(thrown: error))
     }
 }

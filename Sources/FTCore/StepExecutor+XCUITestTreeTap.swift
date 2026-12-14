@@ -56,7 +56,7 @@ extension StepExecutor {
         // 要素を押すことになる(CMP のメニューの形: 探索が止まった後にここが `#btn_back` を押して緑)。開いたままなら下の枠の門に任せる
         if let start = modalAtSearchStart, ScrollSearchVerdict.modalGone(start: start, now: inApp) {
             traceModalWatch("before-xcuitest-press", inApp)
-            return .refused("\(head), but the modal (\(start.frames.map { Self.traceRectText($0) }.joined(separator: ", "))) that was open when the search began is gone, so it was not pressed")
+            return .refused("\(head), but the modal (\(start.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", "))) that was open when the search began is gone, so it was not pressed")
         }
         if let cover = PointCover.at(x: px, y: py, in: inApp) {
             let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"

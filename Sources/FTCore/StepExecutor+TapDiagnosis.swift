@@ -20,7 +20,7 @@ extension StepExecutor {
     /// 窓の外は画面に掛かっていても描かれない = 見えている幅 0)
     static func acrossAxisLeftoverRefusal(_ step: FlowStep, target: ElementInfo, container: FTRect, trace: [String]) -> String {
         "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(target)), which sits outside the visible window of its"
-            + " scroll container \(traceRectText(container)) (across the search direction), so none of it is drawn on the screen (nothing was touched)."
+            + " scroll container \(StepTraceFormat.rect(container)) (across the search direction), so none of it is drawn on the screen (nothing was touched)."
             + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
             + FailureTextLayout.remedyLine("Scroll the container that holds it sideways (or up/down) until it is drawn, for example"
                 + " withScrollRight(scrollFrame: <that container>) { } (or withScrollLeft), and then touch it")
@@ -36,30 +36,6 @@ extension StepExecutor {
               isOutsideAcrossSwipeAxis(target, container: container, searching: finger),
               hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger) else { return nil }
         return acrossAxisLeftoverRefusal(step, target: target, container: container, trace: trace)
-    }
-
-    /// 2つの木の内容が同じか(`contentSignature`)
-    public static func sameContent(_ a: [ElementInfo], _ b: [ElementInfo]) -> Bool {
-        contentSignature(a) == contentSignature(b)
-    }
-
-    /// 木の内容署名(**位置だけでなくラベル・値も含む**)。
-    ///
-    /// `settledSignature` の署名とは別物なので共用しないこと —— あちらは「動いているか」を見るので
-    /// frame だけ(iOS の再利用セルはラベルが振れるため入れると収束しない)。こちらは
-    /// 「何か変わったか」を見るので、**レイアウトが同じでテキストだけ変わる更新**
-    /// (`selected=-` → `selected=row_30` がまさにこれ)を取りこぼしてはいけない。
-    /// ラベルの振れは「変わった」側に倒れる = 誤って「無変化」と言うことはない(片側の誤りしか出ない)
-    static func contentSignature(_ elements: [ElementInfo]) -> String {
-        var text = ""
-        text.reserveCapacity(elements.count * 48)
-        for element in elements {
-            let frame = element.frame
-            text += "\(element.type)|\(element.identifier ?? "")|\(element.label ?? "")"
-            text += "|\(element.value ?? "")|\(element.enabled)|\(element.checked ?? false)"
-            text += "|\(Int(saturating: frame.x)),\(Int(saturating: frame.y)),\(Int(saturating: frame.width)),\(Int(saturating: frame.height));"
-        }
-        return text
     }
 
     /// 直前のタップについて、失敗した側の木から**分かることだけ**を失敗文言へ添える。
@@ -86,14 +62,14 @@ extension StepExecutor {
     /// (遅れて効いた・別の scene へ移った)ので「飲まれたかも」と挙げない。木が無ければ比べられないので全部残す。返すのは呼び名
     func stillUnchangedEarlierTaps(_ taps: [UnchangedTap], at elements: [ElementInfo]?) -> [String] {
         guard let elements, !taps.isEmpty else { return taps.map(\.description) }
-        let now = Self.contentSignature(elements)
+        let now = ContentSignature.of(elements)
         return taps.filter { $0.signature == now }.map(\.description)
     }
 
     /// 覆いの名指しを抑える組(`OccluderNaming`)に使う材料。**判定と撃ち方には使わない**(文言と案内だけ)
     /// 塗り順は、その木について控えた答えがあるときだけ載せる(`paintRanksCache`。取りに行くのは `resolvingPaintOrder`)
     func occluderNaming(for elements: [ElementInfo]) -> OccluderNamingContext {
-        let ranks = paintRanksCache.flatMap { $0.signature == Self.contentSignature(elements) ? $0.answer : nil }
+        let ranks = paintRanksCache.flatMap { $0.signature == ContentSignature.of(elements) ? $0.answer : nil }
         return OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: ranks)
     }
 
@@ -138,7 +114,7 @@ extension StepExecutor {
     /// `app` = 木のアプリ(`sessionBundleID`。無ければ起こしたアプリ)。VM サービスが無いと答えたアプリの控えの鍵
     func paintRanks(elements: [ElementInfo], app: String?) async -> PaintRankAnswer? {
         guard isAndroid else { return nil }
-        let signature = Self.contentSignature(elements)
+        let signature = ContentSignature.of(elements)
         if let cached = paintRanksCache, cached.signature == signature { return cached.answer }
         let response = await askSemanticsOrder(elements: elements, app: app)
         let answer = PaintRankAnswer.make(response: response, elements: elements)
@@ -165,7 +141,7 @@ extension StepExecutor {
     /// ブリッジの `POST /semanticsorder` を聞く唯一の口。同じ木なら控えを返す・VM サービスが無いと答えたアプリへは聞かない。
     /// **ダンプを使う呼び手も `PaintRankAnswer.make` が通った答えだけを信じる**(ダンプは聞いた瞬間のもの = 木と同じ時点かは中心の照合でしか言えない)
     func askSemanticsOrder(elements: [ElementInfo], app: String?) async -> SemanticsOrderResponse? {
-        let signature = Self.contentSignature(elements)
+        let signature = ContentSignature.of(elements)
         if let cached = semanticsOrderCache, cached.signature == signature { return cached.response }
         if let miss = semanticsOrderTransientMisses[signature], miss.count >= 2 { return miss.response }
         // アプリが分からない木(`sessionBundleID` が無い)では控えを引かず、残さない(起こしたアプリで代用すると、別のアプリの答えで
@@ -333,7 +309,7 @@ extension StepExecutor {
     /// (sut-ec-mobile: 保存の tap が空振り → 戻る → 次の tap が「解決できない」で、空振りした保存を名指しできなかった)
     func unresolvedActionTapHint(_ elements: [ElementInfo]) -> String {
         var taps = stillUnchangedEarlierTaps(tapEvidenceAtEntry.earlier, at: elements)
-        if let pending = tapEvidenceAtEntry.pending, !pending.treeChangedAfterFire, Self.sameContent(pending.before, elements) {
+        if let pending = tapEvidenceAtEntry.pending, !pending.treeChangedAfterFire, ContentSignature.same(pending.before, elements) {
             taps.append(pending.description)
         }
         guard !taps.isEmpty else { return "" }
@@ -359,7 +335,7 @@ extension StepExecutor {
         // その tap が容器の寄せを撃っていたなら、基準(`before`)は寄せの後の木 = 押した結果が寄せで木の外へ出た形も「無変化」に見える。
         // 寄せのほうは失敗文の別の行(annotatedWithPrecedingNudge)が事実として言うので、ここで「飲まれたかも」と名指さない
         let nudgedByThatTap = [nudgeInForceThisStep, nudgeThisStep].contains { $0?.description == last.description }
-        if !last.treeChangedAfterFire, !nudgedByThatTap, Self.contentSignature(elements) == Self.contentSignature(last.before) {
+        if !last.treeChangedAfterFire, !nudgedByThatTap, ContentSignature.of(elements) == ContentSignature.of(last.before) {
             var text = " (the preceding \(last.description) did not change the screen at all"
                 + "; the interaction may have been swallowed\(outOfAppCaveat)"
             if let taken = last.pointTakenBy {

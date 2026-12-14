@@ -165,11 +165,11 @@ final class OwnDialogSearchGateTests: XCTestCase {
 
     /// 探索の入口の関所(`StepExecutor.ownDialogSearchGate`)が判定へ渡す前に窓の行を絞るのと同じ絞り方
     private func own(_ lines: [String]) -> [String] {
-        StepExecutor.ownDialogWindows(lines)
+        OwnDialogWindows.namedWithoutPoint(lines)
     }
 
     private func line(notTouchModal: Bool = false) -> String {
-        "Window{x AlertDialog} " + StepExecutor.ownDialogFrameText(window, notTouchModal: notTouchModal) + StepExecutor.ownDialogWindowMarker
+        "Window{x AlertDialog} " + OwnDialogWindows.frameText(window, notTouchModal: notTouchModal) + OwnDialogWindows.marker
     }
 
     func testDialogWithoutAListRefuses() {

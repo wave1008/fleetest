@@ -121,7 +121,7 @@ final class LocatorFingerprintResolutionTests: XCTestCase {
         XCTAssertTrue(outcome.notes.contains(.healUnwritable), "\(outcome.notes)")
         XCTAssertNil(outcome.healedStep, "書けないセレクタを healedStep に積んではいけない")
         XCTAssertFalse(outcome.healedByFingerprint)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "掴めた要素があるので操作自体は続くはず: \(outcome.status)")
     }
 

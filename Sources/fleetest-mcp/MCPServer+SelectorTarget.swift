@@ -134,7 +134,7 @@ extension MCPServer {
     }
 
     /// Android で一致なしのとき、前面の窓を1回聞き(adb。失敗の経路だけ)、アプリ自身のダイアログの窓があれば先頭で名指す
-    /// (ダイアログの窓は木に載らず、裏の要素は待っても出ない = DSL の `ownDialogHint` と同じ趣旨。窓の絞りは関所と同じ `StepExecutor.ownDialogWindows`)。
+    /// (ダイアログの窓は木に載らず、裏の要素は待っても出ない = DSL の `ownDialogHint` と同じ趣旨。窓の絞りは関所と同じ `OwnDialogWindows.namedWithoutPoint`)。
     /// 対象は関所(`wireDialogSearchGate`)と同じ問い = 起こしたアプリ、無ければ木の持ち主。どちらも serial も分からなければ聞かない = nil(従来の文)
     func ownDialogMissMessage(_ selector: String, parsed: FTSelector, snapshot: SnapshotResponse, framework: AppUIFramework?,
                               driver: AppDriver, args: [String: Any]) async -> String? {
@@ -156,7 +156,7 @@ extension MCPServer {
     /// 「一覧の外なら ft_scroll_to」は、ft_scroll_to の既定(縦・枠なし)の探索を関所 `ScrollStartCover.ownDialogSearchGate` が断る形
     /// (窓の中の送れる一覧が0個・複数)では添えない。一覧が1つ(払いをその一覧へ固定して通す)・関所に掛からない形では添える
     static func ownDialogMissMessage(windows: [String], snapshot: SnapshotResponse, miss: (_ offscreenListHint: Bool) -> String) -> String? {
-        let own = StepExecutor.ownDialogWindows(windows)
+        let own = OwnDialogWindows.namedWithoutPoint(windows)
         guard !own.isEmpty else { return nil }
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: .up, intent: .search, screen: snapshot.screen)
         let scrollRefused: Bool

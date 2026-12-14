@@ -27,12 +27,12 @@ final class ThinScrollFrameMovementTests: XCTestCase {
     }
 
     func testMovedCardsUnderAThinFrameAreNotSameContent() {
-        XCTAssertFalse(StepExecutor.sameContentInSearchRegion(step, snapshot(firstCardX: 44), snapshot(firstCardX: 0)),
+        XCTAssertFalse(SearchContentRegion.sameContent(step, snapshot(firstCardX: 44), snapshot(firstCardX: 0)),
                        "カードは動いた = 「何も動かなかった」と言わない")
     }
 
     func testUnmovedCardsUnderAThinFrameAreSameContent() {
-        XCTAssertTrue(StepExecutor.sameContentInSearchRegion(step, snapshot(firstCardX: 44), snapshot(firstCardX: 44)),
+        XCTAssertTrue(SearchContentRegion.sameContent(step, snapshot(firstCardX: 44), snapshot(firstCardX: 44)),
                       "動いていなければ同じ(端に着いた)")
     }
 }

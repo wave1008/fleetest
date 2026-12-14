@@ -102,7 +102,7 @@ extension StepExecutor {
         // (閉じるのはシナリオの責務)。受け手報告: 再インストール後の通知 → ATT の
         // 2枚が登録漏れのまま前面にあり、背面の操作が緑になっていた
         if systemAlertProbePending,
-           Self.interactsByTouch(action) || action == "type" || action == "swipe" {
+           TouchAction.interactsByTouch(action) || action == "type" || action == "swipe" {
             systemAlertProbePending = false
             await adviseUnregisteredSystemAlert(step: step, phase: &phase)
         }
@@ -237,7 +237,7 @@ extension StepExecutor {
         var snapshot: SnapshotResponse
         do {
             snapshot = try await freshSnapshot(freshness)
-        } catch where action == "select" && Self.failureKind(thrown: error) == .appStoppedBySession {
+        } catch where action == "select" && StepFailureKind.of(thrown: error) == .appStoppedBySession {
             // 止めたアプリの select は空要素(Android と同じ)。次の検証が app-stopped-by-session で赤になる
             return StepOutcome(status: .skipped(selectEmptyReason), selectNotFound: true)
         }
@@ -261,7 +261,7 @@ extension StepExecutor {
         // ドライバが何であれ、ここで木を見て比べる
         // 前の type の出現待ちを待ち切った後、キーボードが今ここで出ていれば上限不足の事例として数える
         if keyboardWaitExhausted,
-           Self.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
+           KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
             keyboardWaitExhausted = false
             noteCodesThisStep.insert(.keyboardAppearedLate)
         }
@@ -523,7 +523,7 @@ extension StepExecutor {
         // 木を撮り直して座標を引き直す理由と「待たない」理由は settleAfterFind と同じ(慣性の途中の空打ちが止める役も担う)
         // **容器の外の要素には撃たない**(動いていない物に約 1.3 秒払う)。**Flutter には撃たない** —— 空打ち自身が慣性を作り(FD-2.2)、
         // この経路が無くても DSL の tap は 6/6 正しく押せた(空打ちを切った対照。CMP は 11/16 が押せていない)
-        if inertiaFromPriorStep, uiFramework != .flutter, ghostSwipes == 0, !searchSwiped, !grabsOnly, Self.interactsByTouch(action),
+        if inertiaFromPriorStep, uiFramework != .flutter, ghostSwipes == 0, !searchSwiped, !grabsOnly, TouchAction.interactsByTouch(action),
            var target = resolved?.0, shouldEmptyDrag(for: target, renderer: await emptyDragRenderer(for: target)),
            ContainerGeometry.clippingContainer(of: target, in: snapshot.elements,
                                                inferring: step.containerInference ?? true) != nil {
@@ -698,8 +698,7 @@ extension StepExecutor {
 
         // 要素0個の木の読み直し。XCUITest の木への切り替え(上の2つ)の後に置く(前に置くと、その木でしか解けない対象への切り替えが遅れる)。
         // 全画面のキーボードが木を隠している間は読み直さない(閉じるまで要素は戻らない。Android の横向きの抽出ビューで毎回 5〜7 秒払っていた)
-        if resolved == nil, step.timeout == nil, !switchedToFallbackDriver, Self.treeIsEmptyForAbsence(snapshot),
-           KeyboardWait.fullScreenKeyboardHidingTree(snapshot) == nil {
+        if resolved == nil, step.timeout == nil, !switchedToFallbackDriver, EmptyTreeAbsence.isAwaitingRead(snapshot) {
             resolved = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: searchSwiped, composeSeen: &composeSeenInWait,
                                                         phase: &phase, resolve: reresolve)
         }
@@ -878,13 +877,13 @@ extension StepExecutor {
             // 10周目の探索の回し直し・E2E-RN の `tap("行 *")` で 24 回中 3 回 row_04)。覆われていれば下の coveredTouchPlan が扱う
             // 替える・断るは手前の判定に頼るので、塗り順のある木だけ(`PaintOrder.isReal`)
             let paintOrderKnown = paintOrderIsReal(snapshot.elements)
-            if Self.interactsByTouch(action), count > 1, rescuedFrom == nil, paintOrderKnown,
+            if TouchAction.interactsByTouch(action), count > 1, rescuedFrom == nil, paintOrderKnown,
                let uncovered = OcclusionGeometry.uncoveredAlternative(
                    to: element, among: candidates, in: snapshot.elements, screen: snapshot.screen) {
                 element = uncovered
                 resolvedElementThisStep = element
                 driverFallback = Self.joinNotes(driverFallback, Self.uncoveredAlternativeNote(element))
-            } else if Self.interactsByTouch(action), count > 1, paintOrderKnown,
+            } else if TouchAction.interactsByTouch(action), count > 1, paintOrderKnown,
                       let over = OcclusionGeometry.coveringWhenEveryMatchIsCovered(
                           chosen: element, among: candidates, in: snapshot.elements, screen: snapshot.screen) {
                 // どの一致も覆われていて押せる候補が無い: 撃たない(撃つと覆っている物を押す)。種別は付けない(言える仕分けが無い)
@@ -903,7 +902,7 @@ extension StepExecutor {
         // 行き過ぎない。**1回だけ**(収束しなければ見えている部分を撃つ)
         // **fallback へ切り替えたステップでは寄せない**: 寄せは primary(`driver`)の木を撮り直して
         // ref を引くので、fallback の木から解決した要素に primary の名前空間を混ぜる
-        if !switchedToFallbackDriver, Self.interactsByTouch(action), step.containerInference ?? true,
+        if !switchedToFallbackDriver, TouchAction.interactsByTouch(action), step.containerInference ?? true,
            let (container, jump) = TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements),
            let dragArea = Self.visibleDragArea(container, in: snapshot),
            await slowDrag(jump: jump, container: dragArea, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
@@ -978,7 +977,7 @@ extension StepExecutor {
         var enabledWaitTimedOutMs: Int?
         // fallback へ切り替えたステップでは待たない(待ちは primary の木を読み直す = ref の名前空間が混ざる)。
         // 対象は指で触る操作すべて(撃つ段で XCUITest へ回る viaXCUITest は switchedToFallbackDriver と別物)
-        if Self.interactsByTouch(action), !switchedToFallbackDriver, !element.enabled {
+        if TouchAction.interactsByTouch(action), !switchedToFallbackDriver, !element.enabled {
             let waited = try await awaitEnabledBeforeTap(step: step, element: &element, snapshot: &snapshot, phase: &phase)
             (enabledWaitNote, enabledWaitTimedOutMs) = (waited.note, waited.timedOutMs)
             // tap は自分の分岐で注記を載せる。他の操作はここで
@@ -989,7 +988,7 @@ extension StepExecutor {
             toolWaitedForTarget = toolWaitedForTarget || waited.replaced
         }
         // 待ちの間に出たシステムアラートの裏へ撃たない(recheckSystemUIAfterToolWait の doc)
-        if toolWaitedForTarget, Self.interactsByTouch(action), !switchedToFallbackDriver,
+        if toolWaitedForTarget, TouchAction.interactsByTouch(action), !switchedToFallbackDriver,
            let stop = try await recheckSystemUIAfterToolWait(step: step, element: &element, snapshot: &snapshot, phase: &phase) { return stop }
 
         // **要素を指で触る操作(長押し・doubleTap・要素から要素へのドラッグ・holdStart)の撃つ前の入口**。

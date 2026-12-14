@@ -156,9 +156,9 @@ final class ScrollSearchTickerOutsideContainerTests: XCTestCase {
         let declared = try await StaticListWithTickerDriver(listFrame: FTRect(x: 0, y: 60, width: 400, height: 740),
                                                             declaresScrollable: true).snapshot()
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "x"), direction: "up")
-        XCTAssertEqual(StepExecutor.searchContentRegion(step, in: declared), FTRect(x: 0, y: 60, width: 400, height: 740))
+        XCTAssertEqual(SearchContentRegion.region(step, in: declared), FTRect(x: 0, y: 60, width: 400, height: 740))
         let offCentre = try await StaticListWithTickerDriver(listFrame: FTRect(x: 0, y: 40, width: 400, height: 300),
                                                              declaresScrollable: false).snapshot()
-        XCTAssertNil(StepExecutor.searchContentRegion(step, in: offCentre), "画面中央を含まない容器を比べる領域に採った")
+        XCTAssertNil(SearchContentRegion.region(step, in: offCentre), "画面中央を含まない容器を比べる領域に採った")
     }
 }

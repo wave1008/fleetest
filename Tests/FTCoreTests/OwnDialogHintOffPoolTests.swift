@@ -7,7 +7,7 @@ import XCTest
 final class OwnDialogHintOffPoolTests: XCTestCase {
     private typealias Calls = LockedValue<Int>
 
-    private let dialogLine = "com.example.app/Dialog " + StepExecutor.ownDialogWindowMarker
+    private let dialogLine = "com.example.app/Dialog " + OwnDialogWindows.marker
 
     private func el(_ ref: Int, _ id: String, _ frame: FTRect, scrollable: Bool = false) -> ElementInfo {
         var e = ElementInfo(ref: ref, type: "view", identifier: id, label: nil, value: nil, placeholder: nil,
@@ -51,8 +51,8 @@ final class OwnDialogHintOffPoolTests: XCTestCase {
     /// 探索の失敗(上下いっぱいの窓 = 関所に掛からない形。OI-609 の文と同じ)
     func testScrollSearchFailureNamesTheDialogWithOnlyTheGateLines() async {
         let calls = Calls(0)
-        let line = "Window{x com.app/Main} " + StepExecutor.ownDialogFrameText(FTRect(x: 0, y: 0, width: 400, height: 800))
-            + StepExecutor.ownDialogWindowMarker
+        let line = "Window{x com.app/Main} " + OwnDialogWindows.frameText(FTRect(x: 0, y: 0, width: 400, height: 800))
+            + OwnDialogWindows.marker
         let tree = [el(1, "list", FTRect(x: 0, y: 0, width: 400, height: 800), scrollable: true),
                     el(2, "dialog_title", FTRect(x: 40, y: 300, width: 320, height: 40))]
         let e = executor(tree, windows: [line], calls: calls)
@@ -66,7 +66,7 @@ final class OwnDialogHintOffPoolTests: XCTestCase {
     /// 関所が払わずに断るとき、窓に送れる一覧が無ければ scrollFrame: を勧めない(名指す相手が無い)。一覧が2つなら勧める
     func testGateRefusalOffersScrollFrameOnlyWhenTheDialogHasLists() async {
         let window = FTRect(x: 20, y: 300, width: 360, height: 200)
-        let line = "Window{x AlertDialog} " + StepExecutor.ownDialogFrameText(window) + StepExecutor.ownDialogWindowMarker
+        let line = "Window{x AlertDialog} " + OwnDialogWindows.frameText(window) + OwnDialogWindows.marker
         let title = el(1, "dialog_title", FTRect(x: 40, y: 310, width: 320, height: 40))
         let lists = [el(2, "list_a", FTRect(x: 30, y: 360, width: 160, height: 120), scrollable: true),
                      el(3, "list_b", FTRect(x: 210, y: 360, width: 160, height: 120), scrollable: true)]
@@ -109,10 +109,10 @@ final class OwnDialogHintOffPoolTests: XCTestCase {
     /// DSL の点の無い失敗は、入力中のカーソルのつまみ(NOT_TOUCH_MODAL の PopupWindow 120x120。Emulator で実測)をダイアログと呼ばない。
     /// メニュー・ドロップダウンの窓(touch modal)は呼ぶ
     func testDSLDoesNotCallTheCursorHandleADialog() async {
-        let handle = "PopupWindow:bdcb3a3 " + StepExecutor.ownDialogFrameText(FTRect(x: 208, y: 814, width: 120, height: 120), notTouchModal: true)
-            + StepExecutor.ownDialogWindowMarker
-        let menu = "PopupWindow:bc7be37 " + StepExecutor.ownDialogFrameText(FTRect(x: 48, y: 541, width: 588, height: 480))
-            + StepExecutor.ownDialogWindowMarker
+        let handle = "PopupWindow:bdcb3a3 " + OwnDialogWindows.frameText(FTRect(x: 208, y: 814, width: 120, height: 120), notTouchModal: true)
+            + OwnDialogWindows.marker
+        let menu = "PopupWindow:bc7be37 " + OwnDialogWindows.frameText(FTRect(x: 48, y: 541, width: 588, height: 480))
+            + OwnDialogWindows.marker
         for (windows, named) in [([handle], false), ([menu], true)] {
             let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [plainTree])
             let e = StepExecutor(driver: driver, occlusionOCRMode: .off, isAndroid: true, tunables: RunTunables())

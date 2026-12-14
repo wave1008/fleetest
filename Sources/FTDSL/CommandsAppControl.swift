@@ -1416,7 +1416,7 @@ public func doUntilTrue(_ title: String, waitSeconds: Double? = nil, intervalSec
             deadline += Double(core.pacedMsTotal.value - pacedBefore) / 1000
             if core.scenarioAborted { return }  // 申告を閉じてから下でもう一度見て抜ける
             if let thrown {
-                failure = (thrown.localizedDescription, StepExecutor.failureKind(thrown: thrown))
+                failure = (thrown.localizedDescription, StepFailureKind.of(thrown: thrown))
                 break
             }
             if held || core.isDryRun { break }
@@ -1501,7 +1501,7 @@ public func procedure(_ title: String,
         if let thrown {
             core.recordStep(description: description, status: .failed(thrown.localizedDescription), file: "\(file)",
                             line: Int(line), durationMs: durationMs, command: "procedure",
-                            failureKind: StepExecutor.failureKind(thrown: thrown))
+                            failureKind: StepFailureKind.of(thrown: thrown))
             recordedFailure = true
         } else {
             core.recordStep(description: description, status: .passed, file: "\(file)", line: Int(line),
@@ -1510,7 +1510,7 @@ public func procedure(_ title: String,
     }
     if recordedFailure, let thrown {
         core.handleFailure(stepDescription: description, reason: thrown.localizedDescription,
-                           failureKind: StepExecutor.failureKind(thrown: thrown))
+                           failureKind: StepFailureKind.of(thrown: thrown))
     }
 }
 

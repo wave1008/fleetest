@@ -51,7 +51,7 @@ public enum AndroidForegroundWindows {
     public static func ownDialogs(package: String, dumpsys: String) -> [String] {
         windowBlocks(dumpsys).compactMap { block in
             guard block.visible, isOwnSubWindow(block, package: package) else { return nil }
-            return "\(block.name) \(StepExecutor.ownDialogFrameText(block.frame, notTouchModal: block.notTouchModal == true))\(StepExecutor.ownDialogWindowMarker)"
+            return "\(block.name) \(OwnDialogWindows.frameText(block.frame, notTouchModal: block.notTouchModal == true))\(OwnDialogWindows.marker)"
         }
     }
 

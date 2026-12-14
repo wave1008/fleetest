@@ -53,9 +53,9 @@ final class EmptyTreeAbsenceTests: XCTestCase {
 
     func testPureJudgmentIsEmptyTreeOnly() {
         let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
-        XCTAssertTrue(StepExecutor.treeIsEmptyForAbsence(
+        XCTAssertTrue(EmptyTreeAbsence.isEmpty(
             SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0)))
-        XCTAssertFalse(StepExecutor.treeIsEmptyForAbsence(
+        XCTAssertFalse(EmptyTreeAbsence.isEmpty(
             SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [node(1, id: "a")], truncatedCount: 0)))
     }
 

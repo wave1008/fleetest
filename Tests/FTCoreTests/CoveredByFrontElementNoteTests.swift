@@ -66,7 +66,7 @@ final class CoveredByFrontElementNoteTests: XCTestCase {
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[
             element(1, "button", "btn_open", "開く", FTRect(x: 0, y: 100, width: 200, height: 60), z: nil, depth: 1)]])
         let executor = StepExecutor(driver: driver, occlusionOCRMode: .off, isAndroid: true, tunables: RunTunables())
-        executor.foregroundWindowLines = { _ in ["com.example.app/Dialog " + StepExecutor.ownDialogWindowMarker] }
+        executor.foregroundWindowLines = { _ in ["com.example.app/Dialog " + OwnDialogWindows.marker] }
         let outcome = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "row_behind"), timeout: 0))
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(message.contains("the app's own dialog window is in front"), message)

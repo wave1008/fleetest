@@ -9,7 +9,7 @@
 import Foundation
 
 public enum ScrollSearchBounce {
-    /// 枠を除いた署名(順序つき)。`StepExecutor.contentSignature` から枠だけを外したもの
+    /// 枠を除いた署名(順序つき)。`ContentSignature.of` から枠だけを外したもの
     static func identitySignature(_ elements: [ElementInfo]) -> String {
         var text = ""
         text.reserveCapacity(elements.count * 32)

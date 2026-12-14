@@ -31,7 +31,7 @@ final class ScrollModalGoneNoteTests: XCTestCase {
         let outcome = await run(FlowStep(action: "scroll", direction: "down"), trees: [dialogTree, behindTree]) {
             $0.modalScopeBySends = [self.scope, nil]
         }
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(gone(outcome), "\(outcome.notes)")
         XCTAssertTrue((outcome.driverFallback ?? "").contains("a modal at"), outcome.driverFallback ?? "")
     }
@@ -40,7 +40,7 @@ final class ScrollModalGoneNoteTests: XCTestCase {
         let outcome = await run(FlowStep(action: "scrollToEdge", direction: "down"), trees: [dialogTree, behindTree]) {
             $0.modalScopeBySends = [self.scope, nil]
         }
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(gone(outcome), "\(outcome.notes)")
     }
 

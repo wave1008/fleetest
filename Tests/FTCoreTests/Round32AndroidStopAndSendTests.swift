@@ -21,7 +21,7 @@ final class Round32AndroidStopAndSendTests: XCTestCase {
 
     func testAbsenceAfterStopStaysGreenAndNamesTheOwnerNotAScenarioLaunch() async {
         let outcome = await executor().execute(FlowStep(assert: "notExists", locator: FlowLocator(id: "missing"), timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "合否は変えない(OI-182): \(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "合否は変えない(OI-182): \(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.absenceCheckedOnAnotherApp), "\(outcome.notes)")
         let text = outcome.driverFallback ?? ""
         XCTAssertTrue(text.contains("was stopped by this scenario (terminateApp())"), text)
@@ -128,18 +128,18 @@ final class Round32AndroidStopAndSendTests: XCTestCase {
     // MARK: 手前のダイアログ
 
     func testOwnDialogHintNamesTheDialogAndNotWaiting() {
-        let lines = ["\(app)/\(app).MainActivity \(StepExecutor.ownDialogWindowMarker)", "NotificationShade"]
-        let hint = StepExecutor.ownDialogHint(windows: lines) ?? ""
+        let lines = ["\(app)/\(app).MainActivity \(OwnDialogWindows.marker)", "NotificationShade"]
+        let hint = OwnDialogWindows.hint(windows: lines) ?? ""
         XCTAssertTrue(hint.contains("MainActivity"), hint)
         XCTAssertTrue(hint.contains("close the dialog"), hint)
         XCTAssertFalse(hint.contains("add waitSeconds"), hint)
-        XCTAssertNil(StepExecutor.ownDialogHint(windows: ["NotificationShade"]), "ダイアログでない窓は名指さない")
-        XCTAssertNil(StepExecutor.ownDialogHint(windows: []))
+        XCTAssertNil(OwnDialogWindows.hint(windows: ["NotificationShade"]), "ダイアログでない窓は名指さない")
+        XCTAssertNil(OwnDialogWindows.hint(windows: []))
     }
 
     func testUnresolvedTapWithOwnDialogDoesNotAdviseWaitSeconds() async {
         let withDialog = executor(stopped: false, running: true)
-        withDialog.foregroundWindowLines = { _ in ["\("com.example.app")/x.MainActivity \(StepExecutor.ownDialogWindowMarker)"] }
+        withDialog.foregroundWindowLines = { _ in ["\("com.example.app")/x.MainActivity \(OwnDialogWindows.marker)"] }
         let outcome = await withDialog.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_open_panel")))
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(message.contains("own dialog window"), message)

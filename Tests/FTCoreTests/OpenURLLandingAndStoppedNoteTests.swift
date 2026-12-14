@@ -31,7 +31,7 @@ final class OpenURLLandingAndStoppedNoteTests: XCTestCase {
         executor.appUnderTestBundleID = app
         executor.noteOpenedURLSentWithoutPackage(true)
         let outcome = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(label: "Chrome"), timeout: 0.1))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "合否は変えない: \(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "合否は変えない: \(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.openedURLLandedOnAnotherApp), "\(outcome.notes)")
         XCTAssertTrue((outcome.driverFallback ?? "").contains("com.google.android.apps.nexuslauncher"), "前面のアプリを名指す: \(outcome.driverFallback ?? "nil")")
         // 配送が package 付き(印なし)なら付かない

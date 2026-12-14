@@ -487,7 +487,7 @@ final class SemanticsPaintOrderExecutorTests: XCTestCase {
         let moved = [row, el(2, "sheet_row", y: 330)]
         _ = await executor.coveredInPaintRanks(evidence(moved))
         XCTAssertEqual(driver.semanticsOrderCalls, 1, "木が変わっても同じアプリには聞き直さない")
-        XCTAssertEqual(executor.paintRanksCache?.signature, StepExecutor.contentSignature(moved),
+        XCTAssertEqual(executor.paintRanksCache?.signature, ContentSignature.of(moved),
                        "控えから答えた回も塗り順の控えに残す(同じ木で足跡と注記を重ねない)")
     }
 }

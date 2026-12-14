@@ -6,6 +6,15 @@ extension StepResult.Status {
         fallback.map { .passedViaFallback($0) } ?? .passed
     }
 
+    /// 「掴めた」と言い切れる状態か(StepOutcome.resolvedElement を載せてよいかの判定)。
+    /// **public**: MCP(fleetest-mcp)の ft_scroll_to も同じ判定を使う(2つ目の実装を作らない)
+    public var isSuccess: Bool {
+        switch self {
+        case .passed, .passedViaFallback, .healed: return true
+        case .failed, .skipped, .inconclusive: return false
+        }
+    }
+
     var isFailed: Bool {
         if case .failed = self { return true }
         return false

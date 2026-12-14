@@ -6,7 +6,7 @@ import XCTest
 /// 順方向のスワイプ(swipe)では絶対に動かず、逆走査の drag を1回でも受けたら位置が変わって
 /// 目的の要素("row_target")が現れる偽ドライバ —— 「探索の開始位置が既にこの向きの端で、目的は反対側にある」。
 /// **内容は「drag が来たか」だけで決める**(settledSignature の内部ポーリング回数に依存する台本は避ける)。
-/// row_ghost は容器(list)の外に常駐させる —— overflowingContainer が逆走査の容器を
+/// row_ghost は容器(list)の外に常駐させる —— ContainerGeometry.overflowingContainer が逆走査の容器を
 /// 特定するための材料(clippingContainer の推測条件 = 同深さの子を2つ以上容器内に持つこと)
 private final class EdgeStartTargetOnOtherSideDriver: AppDriver {
     private let screen: FTRect
@@ -165,7 +165,7 @@ final class ScrollReverseSweepEdgeStartTests: XCTestCase {
 }
 
 /// 送り(swipe)は1回だけ動いて端に着き、ドラッグ(逆走査)は必ず投げる偽ドライバ。row_ghost は容器の外に常駐させる
-/// (overflowingContainer が逆走査の容器を推測する材料)
+/// (ContainerGeometry.overflowingContainer が逆走査の容器を推測する材料)
 private final class DragRefusingDriver: AppDriver {
     private let screen: FTRect
     private var offset = 0.0

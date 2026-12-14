@@ -13,7 +13,7 @@ final class TapGhostRescueWithWaitTests: XCTestCase {
                             occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertGreaterThan(driver.scrolls, 0, "待ち付きの tap が ghost を送り戻さなかった")
         XCTAssertEqual(driver.tappedWhileGhost, false, "容器の外にいる間に撃った")
         XCTAssertEqual(driver.tapCount, 1)
@@ -25,7 +25,7 @@ final class TapGhostRescueWithWaitTests: XCTestCase {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
 
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertGreaterThan(driver.scrolls, 0)
         XCTAssertEqual(driver.tappedWhileGhost, false)
     }
@@ -36,7 +36,7 @@ final class TapGhostRescueWithWaitTests: XCTestCase {
         let driver = GhostUntilScrolledDriver()
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), occlusionGuard: false))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         guard let drag = driver.drags.first else { return XCTFail("戻す送りがドラッグで撃たれなかった") }
         let ceiling = max(StepExecutor.reverseSweepDragSpeed, drag.distance / 3.0) + 0.01
         XCTAssertLessThanOrEqual(drag.distance / drag.seconds, ceiling, "速いドラッグで戻した(慣性で行き過ぎる)")
@@ -120,7 +120,7 @@ final class TapGhostRescueWaitsOutTheTimeoutTests: XCTestCase {
         let driver = SpinnerGhostSettlesLateDriver()
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), timeout: 4, occlusionGuard: false))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.tappedWhileOutside, false, "落ち着く前の容器の外の残像を叩いた")
         XCTAssertEqual(driver.scrolls, 1, "対象だけ動かないと分かった後も送り続けた")
     }

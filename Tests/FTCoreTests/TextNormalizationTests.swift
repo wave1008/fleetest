@@ -142,9 +142,9 @@ final class TextNormalizationTests: XCTestCase {
     /// `strict: true` は FlowStep 経由で executor へ届く(DSL の引数がここに落ちる)
     func testStrictFlagSelectsTheStrictMode() {
         var step = FlowStep(assert: "textEquals")
-        XCTAssertEqual(StepExecutor.textNormalization(for: step), .text)
+        XCTAssertEqual(step.textNormalization, .text)
         step.strictText = true
-        XCTAssertEqual(StepExecutor.textNormalization(for: step), .strict)
+        XCTAssertEqual(step.textNormalization, .strict)
     }
 }
 

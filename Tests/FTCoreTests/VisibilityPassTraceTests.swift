@@ -15,7 +15,7 @@ final class VisibilityPassTraceTests: XCTestCase {
     /// FM も OCR も無い構成は V6(noStageConfigured)で降りる = その名前が残る
     func testEarlyExitRecordsTheStageName() async {
         let outcome = await run(guardOn: true)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         let entry = outcome.trace.first { $0.stage == StepTraceStage.visibilityPass.rawValue }
         XCTAssertEqual(entry?.facts["stage"], "noStageConfigured", "\(outcome.trace)")
     }

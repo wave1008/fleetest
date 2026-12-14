@@ -172,7 +172,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
             XCTFail("terminate 後の 409 は回復せず再スローされるべき")
         } catch {
             // 止めた後は「まだ launch していない」の 409(driver-error)でなく、止めた事実を case で言う
-            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .appStoppedBySession, "\(error)")
+            XCTAssertEqual(StepFailureKind.of(thrown: error), .appStoppedBySession, "\(error)")
             XCTAssertTrue(error is StoppedAppRefusal, "\(error)")
         }
         XCTAssertEqual(fake.activateCalls, [], "アプリを起動し直してはいけない")
@@ -185,7 +185,7 @@ final class SessionRecoveryDriverTests: XCTestCase {
         let driver = SessionRecoveryDriver(base: fake, openURLAttachWaitSeconds: nil)
         fake.snapshotShouldFail = [true, false]
         do { _ = try await driver.snapshot(); XCTFail("409 を期待") } catch {
-            XCTAssertEqual(StepExecutor.failureKind(thrown: error), .driverError, "\(error)")
+            XCTAssertEqual(StepFailureKind.of(thrown: error), .driverError, "\(error)")
         }
     }
 

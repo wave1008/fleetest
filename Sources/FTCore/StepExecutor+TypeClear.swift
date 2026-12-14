@@ -1042,7 +1042,7 @@ extension StepExecutor {
         let beforeSnapshot = try await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
         phase.snapshotMs += Self.ms(clock.now - snapStart)
         let focusedBefore = beforeSnapshot.elements.first { $0.focused == true }
-        let focusedMatch: (SnapshotResponse) -> ElementInfo? = { snap in focusedBefore.flatMap { Self.matchFocused($0, in: snap) } }
+        let focusedMatch: (SnapshotResponse) -> ElementInfo? = { snap in focusedBefore.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } }
 
         // **`tap(容器の欄)` → ref 無しの clearInput**: ref 無しの type と同じ判定(`InputFocusRescue`)で、叩いた容器の中の唯一の入力欄を
         // 名指しして消す。素の clearInput(ref: nil) は焦点の欄 = 前の欄を空にして緑になった
@@ -1140,7 +1140,7 @@ extension StepExecutor {
         phase.actionMs += Self.ms(clock.now - start)
         let described = "cleared \(TapTargetGeometry.describe(field)) (the tree showed no focused field inside \(TapTargetGeometry.describe(tapped)) after the tap)"
         if let residual = try await residualClearValue(driver, focusedBefore: field, phase: &phase) {
-            return await residualClearOutcome(driver, residual: residual, locate: { Self.matchFocused(field, in: $0) },
+            return await residualClearOutcome(driver, residual: residual, locate: { ClearedFieldRelocation.matchFocused(field, in: $0) },
                                               fallback: described, handsOverSnapshot: false)
         }
         return .cleared(driverFallback: described, actingDriverSnapshot: nil)
@@ -1418,7 +1418,7 @@ extension StepExecutor {
     /// 突き合わせる。**identifier 優先、無ければ frame 一致**(ref はスナップショット毎に振り直され
     /// フォールバック後は driver も変わるため使えない)。見つからなければ検証不能なので nil
     private static func residualClearValue(of before: ElementInfo, in snapshot: SnapshotResponse) -> String? {
-        guard let match = matchFocused(before, in: snapshot) else { return nil }
+        guard let match = ClearedFieldRelocation.matchFocused(before, in: snapshot) else { return nil }
         return Self.residualClearValue(before: before.value, after: match.value,
                                        placeholder: match.placeholder)
     }

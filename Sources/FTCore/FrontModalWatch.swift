@@ -21,11 +21,11 @@ public enum FrontModalWatch {
         public var describe: String {
             switch kind {
             case .modalScope(let scope):
-                return "a modal at " + scope.frames.map { StepExecutor.traceRectText($0) }.joined(separator: ", ")
+                return "a modal at " + scope.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", ")
             case .android(let cover):
                 return cover.describe
             case .surface(let type, let frame):
-                return (type == "sheet" ? "an action sheet" : "an alert") + " at " + StepExecutor.traceRectText(frame)
+                return (type == "sheet" ? "an action sheet" : "an alert") + " at " + StepTraceFormat.rect(frame)
             }
         }
 

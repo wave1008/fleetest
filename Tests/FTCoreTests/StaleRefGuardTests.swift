@@ -144,14 +144,14 @@ final class StaleRefRetryTests: XCTestCase {
         let driver = RefusingDriver(refusal: DriverError.staleRef(detail: "moved"))
         let outcome = await run(driver)
         XCTAssertEqual(driver.tapAttempts, 2, "断られたのに撃ち直していない")
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "引き直した2回目で成功するはず: \(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "引き直した2回目で成功するはず: \(outcome.status)")
     }
 
     /// 予算が尽きるまで断られ続けたら失敗にする(無限に撃ち直さない)
     func testStaleRefRefusalStopsWhenBudgetRunsOut() async {
         let driver = RefusingDriver(refusal: DriverError.staleRef(detail: "moved"), refusals: .max)
         let outcome = await run(driver, timeout: 0.5)
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status))
+        XCTAssertFalse(outcome.status.isSuccess)
         XCTAssertGreaterThan(driver.tapAttempts, 1)
         XCTAssertEqual(outcome.failureKind, .staleRef, "届けずに断られた失敗を driver-error に丸めた")
     }
@@ -161,20 +161,20 @@ final class StaleRefRetryTests: XCTestCase {
         let driver = RefusingDriver(refusal: DriverError.badResponse(status: 422, body: "did not end up holding"))
         let outcome = await run(driver)
         XCTAssertEqual(driver.tapAttempts, 1, "届いたかもしれない失敗を撃ち直している")
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status))
+        XCTAssertFalse(outcome.status.isSuccess)
     }
 
     /// 引き直した事実は注記で残る(緑の run でこの経路が働いた回を数える唯一の印)
     func testRetriedNoteIsRecordedWhenRefused() async {
         let outcome = await run(RefusingDriver(refusal: DriverError.staleRef(detail: "moved")))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.staleRefRetried), "引き直した事実が記録に残らない: \(outcome.notes)")
     }
 
     /// 注記は断られた回だけ(1回目で通ったステップ・他の 422 で落ちたステップには立てない)
     func testRetriedNoteOnlyOnStepsThatWereRefused() async {
         let clean = await run(RefusingDriver(refusal: nil, refusals: 0))
-        XCTAssertTrue(StepExecutor.isSuccess(clean.status), "\(clean.status)")
+        XCTAssertTrue(clean.status.isSuccess, "\(clean.status)")
         XCTAssertFalse(clean.notes.contains(.staleRefRetried), "断られていないのに注記が立っている")
         let other = await run(RefusingDriver(refusal: DriverError.badResponse(status: 422, body: "x")))
         XCTAssertFalse(other.notes.contains(.staleRefRetried), "引き直していないのに注記が立っている")

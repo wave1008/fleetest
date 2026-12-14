@@ -66,7 +66,7 @@ final class StepExecutorHealSelectorNamingTests: XCTestCase {
             type: "textField", label: nil, placeholder: "検索"))
 
         XCTAssertTrue(outcome.notes.contains(.healFingerprintMatch), "前提: 指紋が解決していない \(outcome.notes)")
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "書き戻せないだけで失敗させてはいけない: \(outcome.status)")
         if case .healed = outcome.status {
             XCTFail("一意に書けないのに healed を名乗ってはいけない: \(outcome.status)")

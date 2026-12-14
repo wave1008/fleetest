@@ -98,7 +98,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"])
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.typeRetyped), "\(outcome.notes)")
         XCTAssertEqual(driver.clears, 1)
         XCTAssertEqual(driver.typedTexts, ["hello123", "hello123"])
@@ -110,7 +110,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "12", "12", "12", "12", "12"])
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "a1b2"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.clears, TypeReadback.maxRetypes)
         XCTAssertEqual(driver.typedTexts.count, TypeReadback.maxRetypes + 1)
         // 諦めた事実は打ち直した事実と別の注記で残す(読む側が打鍵の落ちと誤帰属しない)
@@ -123,7 +123,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "hllo123", "helo123", "helo123"])
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.clears, TypeReadback.maxRetypes)
         XCTAssertFalse(outcome.notes.contains(.typeRetypeAbandoned), "\(outcome.notes)")
     }
@@ -133,7 +133,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], clearEmptiesField: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["hello123"], "打ち直しの type を撃たない")
         let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
         XCTAssertEqual(entry?.facts["outcome"], "residual", "\(outcome.trace)")
@@ -146,7 +146,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "hllo123", "hello123"], fieldGoneAfterClear: true)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["hello123"], "打ち直しの type を撃たない")
         let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
         XCTAssertEqual(entry?.facts["outcome"], "field-lost", "\(outcome.trace)")
@@ -158,7 +158,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let xcui = ReadbackSequenceDriver(values: ["hllo123"], clearEmptiesField: true)
         let outcome = await StepExecutor(driver: driver, typeDriver: xcui, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcui.clears, 1)
         XCTAssertEqual(driver.typedTexts, ["hello123", "hello123"])
         let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
@@ -172,7 +172,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let xcui = ReadbackSequenceDriver(values: ["hllo123"], clearEmptiesField: false)
         let outcome = await StepExecutor(driver: driver, typeDriver: xcui, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["hello123"])
     }
 
@@ -182,7 +182,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let xcui = ReadbackSequenceDriver(values: ["hllo123"], clearEmptiesField: false, fieldGoneAfterClear: true)
         let outcome = await StepExecutor(driver: driver, typeDriver: xcui, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello123"))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["hello123"], "消えたと確かめられないまま打ち直さない")
         let entry = outcome.trace.first { $0.stage == StepTraceStage.typeRetypeClear.rawValue }
         XCTAssertEqual(entry?.facts["outcome"], "residual", "\(outcome.trace)")
@@ -194,7 +194,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "123", "1233", "1233"])
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "1a2b3c"))
-        XCTAssertFalse(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
     }
 
     /// 収束した打ち直しには「諦めた」注記が立たない(逆向き)
@@ -230,7 +230,7 @@ final class TypeReadbackTargetTests: XCTestCase {
                 FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "検索"))
             XCTAssertLessThanOrEqual(driver.clears, 1, "onScreen=\(onScreen): 動かない値に消去を繰り返した")
             if onScreen {
-                XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+                XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
                 XCTAssertTrue(outcome.notes.contains(.typeReadbackUnchanged), "\(outcome.notes)")
             } else {
                 guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); continue }
@@ -253,7 +253,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "", ""], shape: .flutterOverlap(secureAfterTyping: false), screenReactsToTyping: true)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "246810"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["246810"], "二度打っている")
         XCTAssertTrue(outcome.notes.contains(.typeConsumedByApp), "\(outcome.notes)")
     }
@@ -266,7 +266,7 @@ final class TypeReadbackTargetTests: XCTestCase {
         let driver = ReadbackSequenceDriver(values: ["", "", ""], shape: .plain, screenReactsToTyping: true)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "12345678"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["12345678"], "二度打っている")
         XCTAssertTrue(outcome.notes.contains(.typeConsumedByApp), "\(outcome.notes)")
     }
@@ -274,7 +274,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// 外側の要素の空の値を「撃つ前の値」にすると、`12` への `1` が二重入力に見えて消される
     func testOverlappingFieldKeepsItsPriorValue() async {
         let (outcome, driver) = await type("1", values: ["12", "121"], shape: .flutterOverlap(secureAfterTyping: false))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.clears, 0)
         XCTAssertEqual(driver.typedTexts, ["1"])
     }
@@ -282,13 +282,13 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// 焦点で secure に変わる欄は読み返さない(空や伏せ字を読んで追送すると、秘密欄へ二重に打つ)
     func testFieldTurningSecureIsNotResent() async {
         let (outcome, driver) = await type("pw", values: ["", "", ""], shape: .flutterOverlap(secureAfterTyping: true))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["pw"])
     }
 
     func testTargetLeavingTheTreeIsNotedButNotFailed() async {
         let (outcome, _) = await type("zzz", values: ["", ""], shape: .goneAfterTyping)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.typeTargetLeftTree), "\(outcome.notes)")
     }
 
@@ -316,7 +316,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     func testAcceptsWithoutResendingWhenTheTypedTextIsOnScreen() async {
         let hint = "検索候補は次のとおりです"
         let (outcome, driver) = await typeStep(values: [hint, hint, hint, hint], text: "ap", onScreen: true)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["ap"])
         XCTAssertTrue(outcome.notes.contains(.typeReadbackUnchanged), "\(outcome.notes)")
     }
@@ -359,7 +359,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// 一部だけ入って追送しても動かない = アプリの加工。追送は1回だけ・途中の欠けと同じ注記で受理(DR-312)
     func testResendsOnlyOnceAndAcceptsAsTransformWhenPartOfTheTextLanded() async {
         let (outcome, driver) = await typeStep(values: ["", "12", "12", "12", "12"], text: "12a", onScreen: true)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["12a", "a"], "一部が届いた形では画面を見ずに追送し、2回目は撃たない")
         XCTAssertTrue(outcome.notes.contains(.typeRetypeAbandoned), "\(outcome.notes)")
     }
@@ -375,7 +375,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// 逆向き: 末尾の欠落は今までどおり追送で埋まり、注記は立たない
     func testTailDropIsStillRepairedByResending() async {
         let (outcome, driver) = await typeStep(values: ["", "he", "hello"], text: "hello", onScreen: nil)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["hello", "llo"])
         XCTAssertFalse(outcome.notes.contains(.typeReadbackUnchanged), "\(outcome.notes)")
     }
@@ -465,7 +465,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// ここは「通ること」ではなく**検証を諦めていないこと**を見たいので、下の末尾形と対で置く
     func testTypeStepAcceptsAValueThatOnlyDiffersByInvisibleCharacters() async {
         let outcome = await runTypeStep(fieldValue: "Hel\u{200B}lo", typing: "Hello")
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "ゼロ幅文字だけの差で読み返しを失敗させてはいけない: \(outcome.status)")
     }
 
@@ -476,7 +476,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// (途中形は `.unverifiable` で緑のまま通ってしまうため)
     func testTypeStepDoesNotRetypeOverATrailingInvisibleCharacter() async {
         let outcome = await runTypeStep(fieldValue: "Hello\u{200B}", typing: "Hello")
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status),
+        XCTAssertTrue(outcome.status.isSuccess,
                       "末尾のゼロ幅文字を「余分な入力」と読んで打ち直してはいけない: \(outcome.status)")
     }
 

@@ -163,7 +163,7 @@ final class AndroidSearchCoverWatchTests: XCTestCase {
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [sheet, behind])
         driver.advancesOnSends = true
         let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
-        executor.foregroundWindowLines = { _ in ["Window{x com.app/Main} " + StepExecutor.ownDialogWindowMarker] }
+        executor.foregroundWindowLines = { _ in ["Window{x com.app/Main} " + OwnDialogWindows.marker] }
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "down", maxSwipes: 3,
                                                       occlusionGuard: false))
         assertStoppedWithoutTouching(outcome, driver)

@@ -59,7 +59,7 @@ final class ForegroundLeftScrollEdgeTests: XCTestCase {
         let driver = ForegroundScriptedDriver()
         driver.front = "com.example.app"
         let outcome = await executor(driver).execute(FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 6))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
     }
 
     /// 送り始める前に前面を離れていた形(始点の木がランチャー。Android の木は前面と一緒に替わる)。起こしたアプリを基準に拾う
@@ -81,7 +81,7 @@ final class ForegroundLeftScrollEdgeTests: XCTestCase {
         driver.treeSession = "com.google.android.apps.nexuslauncher"
         driver.front = "com.google.android.apps.nexuslauncher"
         let outcome = await executor(driver).execute(FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 6))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
     }
 
     /// 起こしたアプリが始点の木と同じなら、何も足さない
@@ -91,7 +91,7 @@ final class ForegroundLeftScrollEdgeTests: XCTestCase {
         let exec = executor(driver)
         exec.noteAppLaunched(bundleID: "com.example.app")
         let outcome = await exec.execute(FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 6))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
     }
 
     func testShadeTreeIsNamedAsTheShadeNotAsAnEdge() async throws {

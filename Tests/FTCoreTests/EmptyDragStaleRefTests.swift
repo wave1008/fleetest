@@ -123,7 +123,7 @@ final class EmptyDragStaleRefTests: XCTestCase {
 
         XCTAssertEqual(driver.emptyDrags, 1, "空打ちが撃たれていない = この経路を通っていない")
         XCTAssertEqual(driver.tappedRefs, [4], "取り直した対象を撃っていない")
-        XCTAssertTrue(StepExecutor.isSuccess(result.status), "\(result.status)")
+        XCTAssertTrue(result.status.isSuccess, "\(result.status)")
     }
 
     /// 救済が Flutter の in-app の送りだけで済んだら空打ちを撃たない(慣性が無い。swipeLeavesNoInertia)。
@@ -137,7 +137,7 @@ final class EmptyDragStaleRefTests: XCTestCase {
             XCTAssertGreaterThan(driver.moves, 0, "\(app): 救済の送りが撃たれていない")
             XCTAssertEqual(driver.emptyDrags, expected, "\(app)")
             XCTAssertEqual(driver.tappedRefs, [4], "\(app)")
-            XCTAssertTrue(StepExecutor.isSuccess(result.status), "\(app): \(result.status)")
+            XCTAssertTrue(result.status.isSuccess, "\(app): \(result.status)")
         }
     }
 }

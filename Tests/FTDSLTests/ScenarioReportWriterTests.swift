@@ -505,10 +505,10 @@ final class ScenarioReportWriterTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: dir) }
             return try String(contentsOf: try ScenarioReportWriter.write(record: record, to: dir), encoding: .utf8)
         }
-        let own = try markdown(["PopupWindow:a7ce221 " + StepExecutor.ownDialogWindowMarker])
+        let own = try markdown(["PopupWindow:a7ce221 " + OwnDialogWindows.marker])
         XCTAssertTrue(own.contains("the app's own dialog or popup window"), own)
         XCTAssertFalse(own.contains("owned by other processes"), own)
-        let mixed = try markdown(["PopupWindow:a7ce221 " + StepExecutor.ownDialogWindowMarker, "NotificationShade"])
+        let mixed = try markdown(["PopupWindow:a7ce221 " + OwnDialogWindows.marker, "NotificationShade"])
         XCTAssertTrue(mixed.contains("owned by other processes"), mixed)
     }
 

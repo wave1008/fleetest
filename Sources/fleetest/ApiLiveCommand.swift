@@ -1142,7 +1142,7 @@ struct ApiLiveServe: AsyncParsableCommand {
                                         uiFramework: await liveUIFramework(driver: driver, follower: follower, isAndroid: isAndroid))
             executor.notesLandscapeWithoutRotate = false
             let outcome = await executor.execute(step)
-            guard StepExecutor.isSuccess(outcome.status) else {
+            guard outcome.status.isSuccess else {
                 // 投げられた DriverError は抱えたまま返す(届いたか分からない失敗の印 = deliveryUnknown を落とさない)
                 if let cause = outcome.thrownDriverError { throw cause }
                 throw ServeCommandError.stepFailed(Self.stepFailureReason(outcome.status) ?? "scroll failed")

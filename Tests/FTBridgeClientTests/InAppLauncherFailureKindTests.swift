@@ -6,11 +6,11 @@ import FTCore
 
 final class InAppLauncherFailureKindTests: XCTestCase {
     func testOnlyNotReadyIsDriverUnreachable() {
-        XCTAssertEqual(StepExecutor.failureKind(thrown: InAppLauncherError.notReady("connection refused")),
+        XCTAssertEqual(StepFailureKind.of(thrown: InAppLauncherError.notReady("connection refused")),
                        .driverUnreachable)
         for error in [InAppLauncherError.dylibMissing("x"), .repoRootInvalid("x"), .buildFailed("x"),
                       .bootFailed("x"), .launchFailed("x")] {
-            XCTAssertNil(StepExecutor.failureKind(thrown: error), "\(error)")
+            XCTAssertNil(StepFailureKind.of(thrown: error), "\(error)")
         }
     }
 }

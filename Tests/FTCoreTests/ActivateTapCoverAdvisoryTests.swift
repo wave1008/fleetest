@@ -24,7 +24,7 @@ final class ActivateTapCoverAdvisoryTests: XCTestCase {
                                                                      screen: FTRect(x: 0, y: 0, width: 400, height: 800), naming: .alwaysName) else {
             return XCTFail("前提: 木の幾何は中心の覆いと読む")
         }
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertFalse((outcome.driverFallback ?? "").contains("may have hit"), outcome.driverFallback ?? "")
     }
 

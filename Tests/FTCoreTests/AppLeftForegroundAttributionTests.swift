@@ -174,11 +174,11 @@ final class AppLeftForegroundAttributionTests: XCTestCase {
         executor.noteAppSwitcher(opened: true)
         xcuitest.covering = .value(SystemUICoveringResponse(covering: false, marker: nil))
         let tap = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
-        XCTAssertTrue(StepExecutor.isSuccess(tap.status), "\(tap.status)")
+        XCTAssertTrue(tap.status.isSuccess, "\(tap.status)")
         XCTAssertEqual(inApp.taps, 1)
         xcuitest.covering = .value(SystemUICoveringResponse(covering: true, marker: "SBSwitcherWindow:Main"))
         let again = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
-        XCTAssertTrue(StepExecutor.isSuccess(again.status), "閉じた後も照会している: \(again.status)")
+        XCTAssertTrue(again.status.isSuccess, "閉じた後も照会している: \(again.status)")
     }
 
     /// appSwitcher() を撃っていなければ照会もしない(通知センター等の覆いはこの門の対象外)
@@ -186,7 +186,7 @@ final class AppLeftForegroundAttributionTests: XCTestCase {
         let (executor, inApp, xcuitest) = make()
         xcuitest.covering = .value(SystemUICoveringResponse(covering: true, marker: "SBSwitcherWindow:Main"))
         let tap = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
-        XCTAssertTrue(StepExecutor.isSuccess(tap.status), "\(tap.status)")
+        XCTAssertTrue(tap.status.isSuccess, "\(tap.status)")
         XCTAssertEqual(inApp.taps, 1)
     }
 }
@@ -514,7 +514,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         executor.noteAppMayHaveLeft(true)
         xcuitest.appInFront = nil
         let first = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
-        XCTAssertTrue(StepExecutor.isSuccess(first.status), "\(first.status)")
+        XCTAssertTrue(first.status.isSuccess, "\(first.status)")
         xcuitest.appInFront = false
         let second = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 0.1))
         XCTAssertEqual(second.failureKind, .appInBackground)
@@ -527,7 +527,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         let late = UncheckedTransfer(xcuitest)
         Task { try? await Task.sleep(for: .milliseconds(700)); late.value.appInFront = true }
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 3))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
     }
 
     /// 落ちたアプリ(Simulator の生死の照会が「居ない」)は背面と言わずに従来の経路へ渡す
@@ -595,7 +595,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         let late = UncheckedTransfer(inApp)
         Task { try? await Task.sleep(for: .milliseconds(700)); late.value.appState = "active" }
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 3))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         let asks = inApp.stateAsks
         _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
         XCTAssertEqual(inApp.stateAsks, asks, "印を落とさず次のステップでも聞いた")
@@ -622,7 +622,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         xcuitest.appInFront = true
         inApp.appState = "inactive"
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(inApp.stateAsks, 0)
     }
 
@@ -630,7 +630,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     func testDoesNotAskWithoutTheMark() async {
         let (executor, _, xcuitest) = make()
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcuitest.asks, 0)
     }
 }

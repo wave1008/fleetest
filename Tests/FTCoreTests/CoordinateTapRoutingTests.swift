@@ -25,7 +25,7 @@ final class CoordinateTapRoutingTests: XCTestCase {
     /// **witness**: Compose で要素の無い点 → XCUITest で撃つ(in-app には触らない)
     func testSelfRenderedPointWithoutAnElementGoesToXCUITest() async {
         let (outcome, primary, xcuitest) = await run(uiFramework: .compose, x: 200, y: 600)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcuitest.taps.count, 1)
         XCTAssertTrue(primary.taps.isEmpty)
         XCTAssertEqual(outcome.driverFallback, "sent via XCUITest (no element at this point in the tree)")
@@ -109,7 +109,7 @@ final class CoordinateTapRoutingTests: XCTestCase {
     /// 座標の doubleTap は x/y のまま届く(`gestureActions` の対象未指定経路 = 画面中心へ化けない)
     func testCoordinateDoubleTapReachesTheDriverWithItsCoordinates() async {
         let (outcome, primary, xcuitest) = await runDoubleTap(uiFramework: .uikit, x: 50, y: 200)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(primary.doubleTaps.count, 1)
         XCTAssertEqual(primary.doubleTaps.first?.0, 50)
         XCTAssertEqual(primary.doubleTaps.first?.1, 200)
@@ -119,7 +119,7 @@ final class CoordinateTapRoutingTests: XCTestCase {
     /// 自前描画で要素の無い点は最初から XCUITest
     func testCoordinateDoubleTapOnEmptyPointOfSelfRenderedAppGoesToXCUITest() async {
         let (outcome, primary, xcuitest) = await runDoubleTap(uiFramework: .compose, x: 200, y: 600)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcuitest.doubleTaps.count, 1)
         XCTAssertEqual(xcuitest.doubleTaps.first?.0, 200)
         XCTAssertEqual(xcuitest.doubleTaps.first?.1, 600)
@@ -132,7 +132,7 @@ final class CoordinateTapRoutingTests: XCTestCase {
         let (outcome, _, xcuitest) = await runDoubleTap(
             uiFramework: .uikit, x: 50, y: 200,
             primaryError: DriverError.badResponse(status: 501, body: "not supported"))
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcuitest.doubleTaps.count, 1)
         XCTAssertEqual(outcome.driverFallback, "fell back to XCUITest")
     }
@@ -141,7 +141,7 @@ final class CoordinateTapRoutingTests: XCTestCase {
     /// uikit の点は撃つ前に木を読まないので、読んだ回数がそのまま整定の読みになる
     func testCoordinateDoubleTapSettlesUnlessToldNotTo() async {
         let (settledOutcome, settledDriver, _) = await runDoubleTap(uiFramework: .uikit, x: 50, y: 200)
-        XCTAssertTrue(StepExecutor.isSuccess(settledOutcome.status), "\(settledOutcome.status)")
+        XCTAssertTrue(settledOutcome.status.isSuccess, "\(settledOutcome.status)")
         XCTAssertGreaterThan(settledDriver.snapshotCount, 0)
         let (_, unsettledDriver, _) = await runDoubleTap(uiFramework: .uikit, x: 50, y: 200, settle: false)
         XCTAssertEqual(unsettledDriver.snapshotCount, 0)

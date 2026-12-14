@@ -82,12 +82,12 @@ final class EmptyArgumentAssertTests: XCTestCase {
     func testEmptyExpectationRefusal() {
         for assert in ["textContains", "textStartsWithNot", "valueEndsWith", "valueContainsNot", "thisContains"] {
             for expected in ["", " ", "\u{200B}", "\n", "\u{FE0F}"] {
-                XCTAssertNotNil(StepExecutor.emptyExpectationRefusal(assert, expected: expected), "\(assert) \(expected.debugDescription)")
+                XCTAssertNotNil(EmptyExpectation.refusal(assert, expected: expected), "\(assert) \(expected.debugDescription)")
             }
-            XCTAssertNil(StepExecutor.emptyExpectationRefusal(assert, expected: "a"))
+            XCTAssertNil(EmptyExpectation.refusal(assert, expected: "a"))
         }
-        XCTAssertNil(StepExecutor.emptyExpectationRefusal("textIs", expected: ""), "一致の検証は空の期待値を書ける")
-        XCTAssertNil(StepExecutor.emptyExpectationRefusal("textContains", expected: nil))
+        XCTAssertNil(EmptyExpectation.refusal("textIs", expected: ""), "一致の検証は空の期待値を書ける")
+        XCTAssertNil(EmptyExpectation.refusal("textContains", expected: nil))
     }
 
     /// 正規表現のパターンからも見えない文字を除外する(画面の文字と同じ規則)
@@ -108,7 +108,7 @@ final class EmptyArgumentAssertTests: XCTestCase {
         XCTAssertTrue(message.contains("the expected value is empty"), message)
         let compared = await executor.execute(FlowStep(assert: "textContains", locator: FlowLocator(id: "txt_result"),
                                                        expected: "b", timeout: 0, occlusionGuard: false))
-        XCTAssertTrue(StepExecutor.isSuccess(compared.status), "\(compared.status)")
+        XCTAssertTrue(compared.status.isSuccess, "\(compared.status)")
     }
 
     /// 正規表現はパターンを書き換えず、素の値と正規化した値の両方に当てる(46周目: 書き換えで空・量指定子の移動・`[]` が出た)

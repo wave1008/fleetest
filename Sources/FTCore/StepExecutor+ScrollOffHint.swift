@@ -17,11 +17,11 @@ extension StepExecutor {
         if coveredTouchAcceptsScroll(step.action) {
             return FailureTextLayout.remedyLine(why + " add scroll: to this step (for example scroll: .down, or .up if it is above) so the list is scrolled until it appears")
         }
-        // setSliderValue / setPickerValue は scroll: を持たない(待ちの範囲 = `interactsByTouch` = DR-44 は広げない。案内だけ足す)
+        // setSliderValue / setPickerValue は scroll: を持たない(待ちの範囲 = `TouchAction.interactsByTouch` = DR-44 は広げない。案内だけ足す)
         if let action = step.action, action == "setSliderValue" || action == "setPickerValue" {
             return FailureTextLayout.remedyLine(why + " this command has no scroll: argument — bring it on screen first with scrollTo() (or wrap it in withScrollDown { })")
         }
-        guard let action = step.action, interactsByTouch(action) else { return "" }
+        guard let action = step.action, TouchAction.interactsByTouch(action) else { return "" }
         return FailureTextLayout.remedyLine(why + " scroll the list before this step (scrollUp() or scrollDown()) until it appears — this command has no scroll: argument")
     }
 
@@ -49,7 +49,7 @@ extension StepExecutor {
     /// 中身が左右の縁をまたぐ横の容器(縦の一覧の中の横の棚)があるときの案内。**対象がどの棚にあるかは言わない**
     /// (木に対象が無いので材料が無い)。候補を挙げて横へ送る形を示すだけ。判定は変えない
     private static func horizontalShelfHint(_ step: FlowStep, in snapshot: SnapshotResponse) -> String {
-        guard coveredTouchAcceptsScroll(step.action) || (step.action.map(interactsByTouch) ?? false) else { return "" }
+        guard coveredTouchAcceptsScroll(step.action) || (step.action.map(TouchAction.interactsByTouch) ?? false) else { return "" }
         let shelves = Self.horizontalOverflowingShelves(in: snapshot)
         guard !shelves.isEmpty else { return "" }
         return FailureTextLayout.remedyLine(shelfHintSentence(shelves))

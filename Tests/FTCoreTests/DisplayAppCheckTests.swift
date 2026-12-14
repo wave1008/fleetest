@@ -91,7 +91,7 @@ final class DisplayAppCheckTests: XCTestCase {
     /// 失敗の種類は DriverError の case で決まる(文言の一致ではない)
     func testFailureKindComesFromTheDriverErrorCase() {
         let error = DriverError.displayNotApplied(detail: "anything at all")
-        XCTAssertEqual(StepExecutor.failureKind(thrown: error), .displayNotApplied)
+        XCTAssertEqual(StepFailureKind.of(thrown: error), .displayNotApplied)
         XCTAssertEqual(StepFailureKind.displayNotApplied.rawValue, "display-not-applied")
         XCTAssertFalse(error.deliveryIsUnknown)
     }

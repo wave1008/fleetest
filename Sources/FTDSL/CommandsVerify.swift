@@ -799,7 +799,7 @@ private func waitForSettleImpl(_ selector: FTSelector?, quietSeconds: Double?, t
         result = core.perform(step: step, description: description, command: "waitForSettle", file: file, line: line)
     }
     // 諦めて通ったステップは成功の状態 + 注記 `settle-not-reached`。この注記が「静止していない」の唯一の印
-    return StepExecutor.isSuccess(result.status) && !result.notes.contains(.settleNotReached)
+    return result.status.isSuccess && !result.notes.contains(.settleNotReached)
 }
 
 

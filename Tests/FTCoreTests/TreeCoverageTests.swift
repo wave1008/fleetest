@@ -665,7 +665,7 @@ final class TreeCoverageStepNoteTests: XCTestCase {
         let step = FlowStep(assert: "exists", locator: FlowLocator(label: "top"),
                             timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: FixedTreeDriver(gappyTree()), isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertFalse(outcome.notes.contains(.treeUnderreported),
                        "通った肯定形に付いた: \(outcome.notes)")
     }
@@ -676,7 +676,7 @@ final class TreeCoverageStepNoteTests: XCTestCase {
                             timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: FixedTreeDriver(modalCollapsedBrowserTree()),
                                          isAndroid: false, tunables: RunTunables()).execute(step)
-        XCTAssertTrue(StepExecutor.isSuccess(outcome.status), "\(outcome.status)")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.treeUnderreported),
                       "モーダルで消えた本文への notExists が黙って通った: \(outcome.notes)")
     }

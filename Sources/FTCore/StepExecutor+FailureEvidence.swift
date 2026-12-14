@@ -49,13 +49,13 @@ extension StepExecutor {
     /// 落ちたステップに添える絵: 自分の判定の絵 > 可視性検証の切り抜き > 直前のステップの照合の絵(入口で移した `precedingImageMatchScreenshot`)。
     /// 通ったステップは持たない
     func failureEvidenceImage(_ status: StepResult.Status) -> Data? {
-        guard !Self.isSuccess(status) else { return nil }
+        guard !status.isSuccess else { return nil }
         return classifierScreenshotThisStep ?? visibilityFailureThisStep?.croppedPNG ?? precedingImageMatchScreenshot
     }
 
     /// `failureEvidenceImage` と同じ順で出どころを言う(切り抜けなかった可視性検証は飛ばす = 絵と出どころを食い違わせない)
     func failureEvidenceSource(_ status: StepResult.Status) -> EvidenceImageSource? {
-        guard !Self.isSuccess(status) else { return nil }
+        guard !status.isSuccess else { return nil }
         if classifierScreenshotThisStep != nil { return .judgment }
         if visibilityFailureThisStep?.croppedPNG != nil { return .visibilityCheck }
         return precedingImageMatchScreenshot != nil ? .precedingImageMatch : nil

@@ -1,5 +1,5 @@
 // 木の幾何(枠・点)を `Int(...)` で素に変換しない(in-app ブリッジが `CGRect.infinite` 相当の枠を返した要素で
-// `contentSignature` がトラップし、シナリオのプロセスごと落ちた)。変換は `Int(saturating:)`(SaturatingInt.swift)
+// `ContentSignature.of` がトラップし、シナリオのプロセスごと落ちた)。変換は `Int(saturating:)`(SaturatingInt.swift)
 
 import Foundation
 import XCTest
@@ -25,8 +25,8 @@ final class SaturatingIntScanTests: XCTestCase {
                                   frame: FTRect(x: half, y: half, width: .greatestFiniteMagnitude,
                                                 height: .greatestFiniteMagnitude),
                                   depth: 0)
-        XCTAssertFalse(StepExecutor.contentSignature([element]).isEmpty)
-        XCTAssertTrue(StepExecutor.sameContent([element], [element]))
+        XCTAssertFalse(ContentSignature.of([element]).isEmpty)
+        XCTAssertTrue(ContentSignature.same([element], [element]))
     }
 
     private static var sourcesRoot: URL {

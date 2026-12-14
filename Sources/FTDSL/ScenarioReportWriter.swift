@@ -151,8 +151,8 @@ public enum ScenarioReportWriter {
                 md += scene.failureForegroundMaySwallow
                     ? lang.pick(". Input may have been swallowed by it, so `tap` can report success while nothing happened",
                                 "。入力がそのウィンドウに吸われたおそれがあり、何も起きていなくても `tap` は成功を返すことがあります") : ""
-                // アプリ自身のダイアログ・PopupWindow だけなら「別のプロセスの窓」とは言わない(印は ownDialogs が付ける)
-                md += scene.failureForegroundWindows.allSatisfy { $0.hasSuffix(StepExecutor.ownDialogWindowMarker) }
+                // アプリ自身のダイアログ・PopupWindow だけなら「別のプロセスの窓」とは言わない(印は `AndroidForegroundWindows.ownDialogs` が付ける)
+                md += scene.failureForegroundWindows.allSatisfy { $0.hasSuffix(OwnDialogWindows.marker) }
                     ? lang.pick(" (the app's own dialog or popup window takes what is behind it out of the app element list).\n",
                                 "(アプリ自身のダイアログ・ポップアップのウィンドウは、その後ろにあるものをアプリの要素一覧から外します)。\n")
                     : lang.pick(" (windows owned by other processes never appear in the app element list).\n",

@@ -9,7 +9,7 @@
   "watches": {
     "_comment": "変わったら検証を回し直すべきソース(Scripts/verification_watch.py が digest を取る)。common は陽性対照の全件に効く。各 control の watches はその対照の中心の実装だけ —— どの対照にも効く基盤(FTRuntime・ScenarioRunnerMain・RunOrchestrator・RunRecord・RunRecorder・StepExecutor.swift)は入れない(ほぼ毎回変わり、推奨が常に出る。そこの退行は本体の E2E が拾う)。回し方の Scripts/e2e-negative.sh も入れない(判定を決めるのは表・judge・実装。回し方が壊れれば次に回した時点で表に出る)。どの検証も既定では回さず、変わったら e2e.sh の終わりで推奨するだけ",
     "common": ["Scripts/negative_controls_judge.py", "Sources/FTCore/StepFailureKind.swift", "Sources/FTCore/StepNote.swift", "Sources/FTCore/ScenarioEvent.swift"],
-    "heal-verify": ["Scripts/heal-verify.sh", "TestProjects/E2E-CMP/scenarios/_disabled/94_指紋照合.swift", "TestProjects/E2E-CMP/scenarios/_disabled/95_指紋照合の前提切替.swift", "TestProjects/E2E-CMP/profiles/runs/ios-heal.json", "Sources/FTCore/LocatorFingerprint.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/StepExecutor+StaleRef.swift", "Sources/FTCore/SelectorNaming.swift", "Sources/FTCore/StepNote.swift", "Sources/FTDSL/LocatorFingerprintCache.swift", "Sources/FTCore/HealSourceWriteBack.swift", "Sources/FTCore/HealWriteBack.swift", "Sources/FTCore/HealFixApplier.swift", "Sources/FTCore/ScenarioSourceEditor.swift"],
+    "heal-verify": ["Scripts/heal-verify.sh", "TestProjects/E2E-CMP/scenarios/_disabled/94_指紋照合.swift", "TestProjects/E2E-CMP/scenarios/_disabled/95_指紋照合の前提切替.swift", "TestProjects/E2E-CMP/profiles/runs/ios-heal.json", "Sources/FTCore/LocatorFingerprint.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/OwnDialogWindows.swift", "Sources/FTCore/StepExecutor+StaleRef.swift", "Sources/FTCore/SelectorNaming.swift", "Sources/FTCore/StepNote.swift", "Sources/FTDSL/LocatorFingerprintCache.swift", "Sources/FTCore/HealSourceWriteBack.swift", "Sources/FTCore/HealWriteBack.swift", "Sources/FTCore/HealFixApplier.swift", "Sources/FTCore/ScenarioSourceEditor.swift"],
     "fm-verify": ["Scripts/fm-verify.sh", "TestProjects/E2E-CMP/scenarios/_disabled/92_screenLooksLike.swift", "TestProjects/E2E-CMP/profiles/runs/ios-fm.json", "Sources/FTFoundationModels/**/*.swift", "Sources/FTCore/StepExecutor+AssertState.swift", "Sources/FTCore/FMServe.swift", "Sources/FTCore/FMHealth.swift", "Sources/FTCore/FMCallSlots.swift", "Sources/FTCore/FMCallAdmission.swift", "Sources/FTCore/FMVisionSupport.swift"]
   },
   "controls": [
@@ -17,7 +17,7 @@
       "project": "E2E-iOS", "file": "95_可視性の幾何.swift", "profile": "ios-fpc", "os": "ios",
       "class": "可視性の幾何",
       "guards": "visibility の幾何の段(木に居るが中心が画面外なら不可視)と visibility: .hidden(画面外の一致は描かれていないとして緑・判定できないボタンは赤)。FM は使わない",
-      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "exist", "failureKind": "assertion",
                    "detailContains": ["text visibility check failed (offscreen)"] },
@@ -33,7 +33,7 @@
       "project": "E2E-iOS", "file": "95_描かれていない文字.swift", "profile": "ios-fpc", "os": "ios",
       "class": "描かれていない文字",
       "guards": "visibility: .hidden の画素の経路(FM が読める文字が無いと読み、領域にインクが無い → 描かれていないとして緑)。S0030 で同じ要素が画面内にあることを確かめる",
-      "watches": ["Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/Visibility.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/RenderCollapse.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/CommandsVerify.swift", "E2EAppIOS/Sources/Screens/CoverScreen.swift", "Sources/FTFoundationModels/OcclusionVerifier.swift", "Sources/FTFoundationModels/FMServeServer.swift", "Sources/FTCore/FMVisionSupport.swift", "Sources/FTCore/FMCallAdmission.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/Visibility.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/RenderCollapse.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/CommandsVerify.swift", "E2EAppIOS/Sources/Screens/CoverScreen.swift", "Sources/FTFoundationModels/OcclusionVerifier.swift", "Sources/FTFoundationModels/FMServeServer.swift", "Sources/FTCore/FMVisionSupport.swift", "Sources/FTCore/FMCallAdmission.swift"],
       "scenarios": {
         "S0010": { "expect": "green", "fmCallsAtLeast": { "occlusion": 1 }, "requiresFM": true },
         "S0020": { "expect": "green", "fmCallsAtLeast": { "occlusion": 1 }, "requiresFM": true },
@@ -50,7 +50,7 @@
       "project": "E2E-iOS", "file": "95_描かれていない文字.swift", "profile": "ios-ocr-only", "os": "ios",
       "class": "描かれていない文字",
       "guards": "visibility: .hidden の画素の経路のうち OCR だけで判定する形(fmTextVisibilityCheck: false。OCR が何も読めず、領域にインクが無い → 描かれていないとして緑)",
-      "watches": ["Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/Visibility.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/RenderCollapse.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/CommandsVerify.swift", "E2EAppIOS/Sources/Screens/CoverScreen.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/Visibility.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/RenderCollapse.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/CommandsVerify.swift", "E2EAppIOS/Sources/Screens/CoverScreen.swift"],
       "scenarios": {
         "S0010": { "expect": "green" },
         "S0020": { "expect": "green" },
@@ -65,7 +65,7 @@
       "project": "E2E-iOS", "file": "97_入力欄でないrefへのtype.swift", "profile": "ios-inapp-boost", "os": "ios",
       "class": "入力欄でないrefへのtype",
       "guards": "欄に焦点を残したまま入力欄でない要素へ type しても、前の欄へ打たずに撃つ前に断る(nonTextInputPreflightRefusal)。409 で XCUITest へ撃ち直さない門(nonTextInputFallbackRefusal)はボタン型の容器でしか届かず、この画面には無いので単体テスト(StepExecutorTests の buttonWrappingOneField を使う3本)が持つ",
-      "watches": ["Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/StepExecutor+TypeClear.swift",
+      "watches": ["Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/OwnDialogWindows.swift", "Sources/FTCore/StepExecutor+TypeClear.swift",
                                                                                                                 "Sources/FTCore/StepExecutor+RealTouchHandOff.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/NonTextInputTarget.swift", "Sources/FTCore/TypeReadback.swift", "Sources/FTBridgeClient/HybridFallbackDriver.swift", "Sources/FTBridgeClient/HybridDriverComposition.swift", "InAppBridge/Sources/InAppBridge.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "type", "detailContains": ["not a text field — refusing before anything is typed"] }
@@ -75,7 +75,7 @@
       "project": "E2E-iOS", "file": "96_遮蔽の反転.swift", "profile": "ios-fpc", "os": "ios",
       "class": "遮蔽の反転",
       "guards": "テキストの可視性検証が FM に訊いて反転する経路(FM の転写が期待文字列を読めない → 赤)",
-      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTFoundationModels/OcclusionVerifier.swift", "Sources/FTFoundationModels/ReplayAssist.swift", "Sources/FTFoundationModels/FMServeServer.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/OcclusionCrop.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/FMCallSlots.swift", "Sources/FTCore/FMCallAdmission.swift", "Sources/FTCore/FMVisionSupport.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/FMServe.swift", "Sources/FTCore/FMHealth.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTFoundationModels/OcclusionVerifier.swift", "Sources/FTFoundationModels/ReplayAssist.swift", "Sources/FTFoundationModels/FMServeServer.swift", "Sources/FTCore/OcclusionEligibility.swift", "Sources/FTCore/RegionInk.swift", "Sources/FTCore/OcclusionSuspicion.swift", "Sources/FTCore/TranscriptMatch.swift", "Sources/FTCore/OCROnlyVisibility.swift", "Sources/FTCore/RegionText.swift", "Sources/FTCore/OcclusionCrop.swift", "Sources/FTCore/VisibilityVerdictMemo.swift", "Sources/FTCore/FMCallSlots.swift", "Sources/FTCore/FMCallAdmission.swift", "Sources/FTCore/FMVisionSupport.swift", "Sources/FTCore/StaleFrameDetector.swift", "Sources/FTCore/BlankFrameDetector.swift", "Sources/FTCore/FMServe.swift", "Sources/FTCore/FMHealth.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "exist", "failureKind": "assertion",
                    "detailContains": ["text visibility check failed (on screen"],
@@ -90,7 +90,7 @@
       "class": "システムアラートの陽性対照",
       "resetPhotos": "com.ftester.e2e.ios",
       "guards": "OS の権限アラートが覆っている間は背面のアプリへの操作を撃たない(登録はあるがボタンが一致しない形)",
-      "watches": ["Sources/FTCore/SystemUIGate.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/StepExecutor+SystemUIWait.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Sources/FTCore/StepExecutor+Assert.swift"],
+      "watches": ["Sources/FTCore/SystemUIGate.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/OwnDialogWindows.swift", "Sources/FTCore/StepExecutor+SystemUIWait.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "tap", "failureKind": "system-ui-covered",
                    "detailContains": ["system UI is covering the app", "Buttons on this alert:"] }
@@ -101,7 +101,7 @@
       "class": "未登録のシステムアラート",
       "resetPhotos": "com.ftester.e2e.ios",
       "guards": "iosAlertHandler の登録が無いままアラートが前面にあるとき、注記を残し失敗文言に題名を添える",
-      "watches": ["Sources/FTCore/SystemUIGate.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/StepExecutor+SystemUIWait.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Sources/FTCore/StepExecutor+JudgmentCapture.swift"],
+      "watches": ["Sources/FTCore/SystemUIGate.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/OwnDialogWindows.swift", "Sources/FTCore/StepExecutor+SystemUIWait.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Sources/FTCore/StepExecutor+JudgmentCapture.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "exist", "failureKind": "not-found",
                    "notesContains": ["system-alert-present"],
@@ -128,7 +128,7 @@
       "class": "待つ間に出た登録済みのアラート",
       "resetPhotos": "com.ftester.e2e.ios",
       "guards": "ツールが対象を待った後(有効待ち)の tap は撃つ直前にアラートを聞き、待つ間に出た登録済みの権限アラートを閉じて要素を引き直してから撃つ(DR-298)。撃って断られ撃ち直した回(system-alert-retried)は赤。届けずに断られたタップの撃ち直しはこの形では通らない(DR-305)",
-      "watches": ["Sources/FTCore/StepExecutor+SystemUIWait.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+SystemAlertProbe.swift", "Sources/FTCore/SystemUIGate.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Runner/FleetestRunnerUITests/BridgeRouter.swift", "E2EAppIOS/Sources/Screens/DiagnosticsScreen.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+SystemUIWait.swift", "Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/SystemAlertDismissal.swift", "Sources/FTCore/StepExecutor+SystemAlertProbe.swift", "Sources/FTCore/SystemUIGate.swift", "Runner/FleetestRunnerUITests/InterruptionGuard.swift", "Runner/FleetestRunnerUITests/BridgeRouter.swift", "E2EAppIOS/Sources/Screens/DiagnosticsScreen.swift"],
       "scenarios": {
         "S0010": { "expect": "green", "notesContains": ["waited-for-enabled", "waited-for-system-ui"], "notesAbsent": ["system-alert-retried"] }
       }
@@ -260,7 +260,7 @@
       "project": "E2EY-iOS", "file": "91_はみ出すシートの見切れた行.swift", "profile": "ios-inapp-boost", "os": "ios",
       "class": "はみ出すシートの見切れた行",
       "guards": "木に居て見切れた対象(見切れの寄せ)・進む先の縁に薄く見える対象(縁の寄せ)も、寄せのドラッグの前にモーダルの関所を通す(modalGateOnce)。関所が無いとシートの上で寄せを2本撃ち、in-app がシートの裏の行を直接押して誤った緑。縁の寄せの側は単体テスト(SheetEvidenceAndScrollGateTests の testRecoveryDragsOnAFoundTargetPassTheModalGate)が持つ",
-      "watches": ["Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ModalWatch.swift", "Sources/FTCore/ScrollSearchVerdict.swift", "E2EYAppIOS/Sources/Screens/OverflowSheetScreen.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/SearchContentRegion.swift", "Sources/FTCore/ContentSignature.swift", "Sources/FTCore/StepExecutor+ModalWatch.swift", "Sources/FTCore/ScrollSearchVerdict.swift", "E2EYAppIOS/Sources/Screens/OverflowSheetScreen.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "tap", "detailContains": ["scroll search not started", "nothing was swiped", "clipped by"] }
       }

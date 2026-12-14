@@ -77,7 +77,7 @@ extension MCPServer {
                                         uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference)
             executor.notesLandscapeWithoutRotate = false
             let outcome = await executor.execute(step)
-            guard StepExecutor.isSuccess(outcome.status) else {
+            guard outcome.status.isSuccess else {
                 throw Self.executorFailure(outcome)
             }
             recordInteraction(action: "swipe", resolvedRef: nil, args: args,
@@ -109,7 +109,7 @@ extension MCPServer {
                                     uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference)
         executor.notesLandscapeWithoutRotate = false
         let outcome = await executor.execute(step)
-        guard StepExecutor.isSuccess(outcome.status) else {
+        guard outcome.status.isSuccess else {
             // **容器なし/経路なしの文言は StepExecutor(FTCore)側の1本だけ**
             // (scrollFrameFailFastMessage)。MCP 側で二重に持たない
             throw Self.executorFailure(outcome, prefix: scrollFrameLabelNote)
@@ -151,7 +151,7 @@ extension MCPServer {
 
     /// 自前描画(Compose・Flutter)の iOS は swipe が慣性の途中で返り、続く tap は慣性を止めるだけで押下にならない
     /// (`done` のまま未選択)。**払った容器の中の内容が2回続けて同じになるまで読み直して待つ**(容器の外の動き続ける表示は見ない =
-    /// `StepExecutor.searchContentRegion`。木全体で比べると、止まっている一覧に永久に「まだ動いている」と言った)(DSL の tap が次の操作の前に吸う
+    /// `SearchContentRegion.region`。木全体で比べると、止まっている一覧に永久に「まだ動いている」と言った)(DSL の tap が次の操作の前に吸う
     /// のと違い、MCP は呼び出しごとに実行器を作り捨てるので、持ち越せない分をここで払う)。ref ・セレクタ・scrollFrame
     /// のどの形の次の操作にも効く。収まらなかったときだけ注記を返す(収まったなら黙る)。
     /// 上限 `coastSettleMaxReads` 回: 実測で Flutter/CMP の慣性は 3 秒待てば収まる(間隔 `settleWaitSeconds` 0.4 秒 + 読みの
@@ -167,7 +167,7 @@ extension MCPServer {
                 return " Whether the list stopped coasting is unknown (reading the tree failed): a tap now can land on"
                     + " a moving row and only stop it. Take a fresh ft_snapshot until the frames stop changing, then tap."
             }
-            if let previous, StepExecutor.sameContentInSearchRegion(step, previous, tree) { return "" }
+            if let previous, SearchContentRegion.sameContent(step, previous, tree) { return "" }
             previous = tree
             try? await Task.sleep(nanoseconds: UInt64(max(0, settleWaitSeconds) * 1_000_000_000))
         }
@@ -324,7 +324,7 @@ extension MCPServer {
     func closeKeyboardWithoutEnter(_ driver: AppDriver, args: [String: Any]) async -> Bool {
         let (executor, isAndroid) = await hideKeyboardExecutor(driver, args: args)
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
-        guard StepExecutor.isSuccess(outcome.status), !executor.hideKeyboardFoundNoKeyboard else { return false }
+        guard outcome.status.isSuccess, !executor.hideKeyboardFoundNoKeyboard else { return false }
         if isAndroid { _ = await awaitKeyboardLeftTree(driver) }
         return true
     }
@@ -352,7 +352,7 @@ extension MCPServer {
         if let pending = pendingType, !pending.typedNewline {
             let deadline = Date().addingTimeInterval(KeyboardWait.appearSeconds)
             while let snapshot = try? await hideDriver.snapshot(bypassingCache: hideDriver.supportsCacheBypass),
-                  !StepExecutor.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen),
+                  !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen),
                   Date() < deadline {
                 try? await Task.sleep(for: .seconds(KeyboardWait.pollSeconds))
             }
@@ -367,7 +367,7 @@ extension MCPServer {
                 + (await snapshotAfterBody(args, outsideTheAppTree: true)))
         }
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
-        guard StepExecutor.isSuccess(outcome.status) else {
+        guard outcome.status.isSuccess else {
             // 届いたか分からない失敗では別の手を勧めない(閉じたかも分からない・Enter は送信や検索を走らせる)
             throw Self.executorFailure(outcome, prefix: "hideKeyboard failed: ", suffix: isAndroid || Self.returnKeyAdviceIsPointless(outcome.thrownDriverError) ? ""
                 : " — ft_type pressEnter: true may close it, but Return also fires the field's action"
@@ -403,7 +403,7 @@ extension MCPServer {
         let deadline = Date().addingTimeInterval(cap)
         while true {
             guard let snapshot = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass),
-                  StepExecutor.keyboardOnScreen(snapshot.keyboardFrame, screen: snapshot.screen)
+                  KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen)
             else { return "" }
             guard Date() < deadline else {
                 return " (warning: the element list still reports the keyboard after"

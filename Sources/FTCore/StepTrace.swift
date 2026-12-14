@@ -150,6 +150,12 @@ public enum StepTraceFormat {
     }
 
     public static func bool(_ value: Bool) -> String { value ? "true" : "false" }
+
+    /// `(x,y wxh)`(整数に丸める・非有限は `?`)。探索・覆いの足跡の文が使う(`frame` とは書式が別)
+    static func rect(_ r: FTRect) -> String {
+        func n(_ v: Double) -> String { v.isFinite ? String(Int(saturating: v.rounded())) : "?" }
+        return "(\(n(r.x)),\(n(r.y)) \(n(r.width))x\(n(r.height)))"
+    }
 }
 
 /// FTCore の外(FTFoundationModels)の判定の分かれ目を足跡へ載せる口。`ReplayDelegate` の戻りの形(平坦なタプル)を

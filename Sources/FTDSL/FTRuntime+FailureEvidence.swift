@@ -133,7 +133,7 @@ extension FTDriveCore {
         }
         // アプリが別プロセスの window に覆われていたなら、それが第一の容疑
         // (要素一覧・スクショだけでは「なぜ操作が効かなかったのか」に辿り着けない)
-        let overlays = StepExecutor.windowLinesLandedOn(appLaunchedInThisProcess && appUnderTestLife == .notLaunched ? [] : foregroundOverlays?(executor.lastLaunchedAppBundleID) ?? [], point: executor.lastOperationPoint)  // 起動が一度も成功していない(未インストール等)= 前面に出ていないので覆われたと言わない。試みた印 appLaunchedInThisProcess だけでは決まらない
+        let overlays = OwnDialogWindows.linesLandedOn(appLaunchedInThisProcess && appUnderTestLife == .notLaunched ? [] : foregroundOverlays?(executor.lastLaunchedAppBundleID) ?? [], point: executor.lastOperationPoint)  // 起動が一度も成功していない(未インストール等)= 前面に出ていないので覆われたと言わない。試みた印 appLaunchedInThisProcess だけでは決まらない
         guard !overlays.isEmpty else { return }
         // 「吸われた」と言わない(ログと md が共有): 止めた・プロセスが居ない(窓はアプリが居なくなって出ただけ)・直前が抜けた back()
         // 撃っていない失敗(構文・引数の断り・解決できない)は、このステップが吸われた操作は無い。ただし**その前の tap が吸われた可能性は残る**

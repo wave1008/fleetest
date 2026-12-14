@@ -62,7 +62,7 @@ extension StepExecutor {
               base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
               ScrollSearchVerdict.modalGone(start: start, now: snapshot) else { return nil }
         traceModalWatch("search-read", snapshot)
-        let frames = start.frames.map { StepExecutor.traceRectText($0) }.joined(separator: ", ")
+        let frames = start.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", ")
         var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
         result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a modal at \(frames) was open when the search began, and after"
             + " \(swipes) scroll(s) it was no longer reported and elements outside its frame were back in the tree, so the search stopped"
@@ -78,8 +78,7 @@ extension StepExecutor {
     /// 上限まで空なら関所へ進む(従来の断り。0要素の文は `modalScopeHint`)。**全画面のキーボードが木を隠している間は読み直さない**
     /// (閉じるまで要素は戻らない = `KeyboardWait.fullScreenKeyboardHidingTree`)。申告が無い木・Android は読み直さない(読む理由が無い)
     func rereadWhileModalTreeIsEmpty(_ snapshot: inout SnapshotResponse, phase: inout PhaseAccumulator) async throws {
-        guard !isAndroid, snapshot.modalScope != nil, Self.treeIsEmptyForAbsence(snapshot),
-              KeyboardWait.fullScreenKeyboardHidingTree(snapshot) == nil else { return }
+        guard !isAndroid, snapshot.modalScope != nil, EmptyTreeAbsence.isAwaitingRead(snapshot) else { return }
         var composeSeen = false
         _ = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: false, composeSeen: &composeSeen, phase: &phase, resolve: { _ in nil })
     }
@@ -97,7 +96,7 @@ extension StepExecutor {
             let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
             if cover == nil, let dismissible = ScrollStartCover.dismissibleBehindVoidStart(in: snapshot, at: start),
                let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID),
-               Self.windowLinesLandedOn(lines, point: start).contains(where: { $0.hasSuffix(Self.ownDialogWindowMarker) }) {
+               OwnDialogWindows.linesLandedOn(lines, point: start).contains(where: { $0.hasSuffix(OwnDialogWindows.marker) }) {
                 cover = AndroidSearchCover(dismissible: dismissible)
             }
             trace(.modalWatch, facts: ["at": "search-start", "start": "\(StepTraceFormat.number(start.x)),\(StepTraceFormat.number(start.y))",
@@ -197,7 +196,7 @@ extension StepExecutor {
               let lines = await ownWindowLinesOffPool(app: lastLaunchedAppBundleID ?? snapshot.sessionBundleID) else { return nil }
         queried = true
         // 枠の外の触れも受けるアプリ自身のダイアログの行だけ(`scroll:` 無しの断り `ownDialogHint` が名指す窓)
-        let own = Self.ownDialogWindows(lines)
+        let own = OwnDialogWindows.namedWithoutPoint(lines)
         let gate = ScrollStartCover.ownDialogSearchGate(in: snapshot, ownWindows: own, at: start, vertical: vertical)
         let window = StepTraceFormat.frame(snapshot.activeWindowFrame)
         let startText = "\(StepTraceFormat.number(start.x)),\(StepTraceFormat.number(start.y))"
@@ -212,7 +211,7 @@ extension StepExecutor {
             trace(.floatingWindowStart, facts: ["gate": "refused", "window": window, "start": startText])
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary)"
-                + (Self.ownDialogHint(windows: windows) ?? "")
+                + (OwnDialogWindows.hint(windows: windows) ?? "")
                 + (ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true)
                     ? " (no scroll was sent: a swipe starting outside the dialog window can close it and touch what is behind it)"
                     : " (no scroll was sent: the swipe would start inside the dialog window but not on a list in it, so it would move the dialog's"

@@ -47,7 +47,7 @@ extension StepExecutor {
         phase.ocrMs += elapsed
         func traceReading(_ lines: [String], _ verdict: String) {
             trace(.typedEchoOCR, ["lines": String(lines.joined(separator: " | ").prefix(80)),
-                                  "frame": Self.traceRectText(frame),
+                                  "frame": StepTraceFormat.rect(frame),
                                   "verdict": verdict])
         }
         if case .read(readable: true, let read) = reading { traceReading(read.lines, "drawn") }
