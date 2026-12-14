@@ -354,7 +354,7 @@ public final class FTDriveCore {
     /// DSL の `irregularHandler` が宣言した割り込み(アプリ内メッセージ)を実行器へ渡す。
     /// **`||` / `(a|b)` の代替(fallbacks)も渡す** —— primary だけ渡すと日本語版の文言だけ閉じない
     func addInterruptHandler(detect: FTSelector, dismiss: FTSelector,
-                             maxDismissals: Int = StepExecutor.maxInterruptDismissalsPerStep) {
+                             maxDismissals: Int = InterruptDismissalLimit.maxPerStep) {
         executor.interruptHandlers.append(
             StepExecutor.InterruptHandler(detect: detect.primary, dismiss: dismiss.primary,
                                           detectFallbacks: detect.fallbacks,
@@ -488,9 +488,9 @@ public final class FTDriveCore {
         }
         let checksOrPublishes = executor.renderCollapseCheckEnabled || executor.screenStatePublisher != nil
         executor.renderCollapseEveryAssertion = checksOrPublishes
-            && ProcessInfo.processInfo.environment[StepExecutor.renderCollapseEveryAssertionKey] == "1"
+            && ProcessInfo.processInfo.environment[RenderCollapse.everyAssertionKey] == "1"
         executor.renderCollapseInjected = checksOrPublishes
-            && ProcessInfo.processInfo.environment[StepExecutor.renderCollapseInjectionKey] == "1"
+            && ProcessInfo.processInfo.environment[RenderCollapse.injectionKey] == "1"
         self.scenarioID = scenarioID
         self.scenarioTitle = scenarioTitle
         self.dryRun = dryRun

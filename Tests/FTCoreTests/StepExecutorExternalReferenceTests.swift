@@ -15,12 +15,7 @@ import XCTest
 final class StepExecutorExternalReferenceTests: XCTestCase {
 
     /// 実行機の外から参照してよい `StepExecutor.<member>`(実行機の入口・定数・実行機の状態を読む口)。判定は入れない
-    static let allowed: Set<String> = [
-        "branchConditionAbsenceSubject", "defaultLocatorRetryAttempts", "halfOpenSheetHint",
-        "maxInterruptDismissalsPerStep", "noVMServiceReason",
-        "openURLSentWithoutPackageText", "readClearResidual", "renderCollapseEveryAssertionKey",
-        "renderCollapseInjectionKey", "runnerEmptyRefusalPrefix", "screenFact"
-    ]
+    static let allowed: Set<String> = []
 
     private static var repoRoot: URL {
         URL(fileURLWithPath: #filePath)

@@ -430,18 +430,18 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     /// DR-297: iOS で止めたアプリの読みが app-stopped-by-session で落ちても、否定の検証だけは「無い」で通す。肯定の検証・操作は通さない
     func testAbsenceHoldsOnStoppedAppOnlyForNegatives() {
         let kind = StepFailureKind.appStoppedBySession
-        XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
+        XCTAssertTrue(AbsenceStep.holdsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
         var zero = FlowStep(assert: "count", locator: FlowLocator(id: "a")); zero.expectedCount = 0
-        XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: zero, thrownKind: kind, stopped: true))
+        XCTAssertTrue(AbsenceStep.holdsOnStoppedApp(step: zero, thrownKind: kind, stopped: true))
         var one = FlowStep(assert: "count", locator: FlowLocator(id: "a")); one.expectedCount = 1
-        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: one, thrownKind: kind, stopped: true))
-        XCTAssertTrue(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "keyboardNotShown"), thrownKind: kind, stopped: true), "DR-301")
-        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "keyboardShown"), thrownKind: kind, stopped: true))
-        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "exists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
-        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(action: "tap", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
-        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: .notFound, stopped: true),
+        XCTAssertFalse(AbsenceStep.holdsOnStoppedApp(step: one, thrownKind: kind, stopped: true))
+        XCTAssertTrue(AbsenceStep.holdsOnStoppedApp(step: FlowStep(assert: "keyboardNotShown"), thrownKind: kind, stopped: true), "DR-301")
+        XCTAssertFalse(AbsenceStep.holdsOnStoppedApp(step: FlowStep(assert: "keyboardShown"), thrownKind: kind, stopped: true))
+        XCTAssertFalse(AbsenceStep.holdsOnStoppedApp(step: FlowStep(assert: "exists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
+        XCTAssertFalse(AbsenceStep.holdsOnStoppedApp(step: FlowStep(action: "tap", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: true))
+        XCTAssertFalse(AbsenceStep.holdsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: .notFound, stopped: true),
                        "止めたことが原因の読みの失敗だけ")
-        XCTAssertFalse(StepExecutor.absenceHoldsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: false),
+        XCTAssertFalse(AbsenceStep.holdsOnStoppedApp(step: FlowStep(assert: "notExists", locator: FlowLocator(id: "a")), thrownKind: kind, stopped: false),
                        "実行器が止めた記録を持たない(起動し直した後等)ときはドライバの判定だけで緑にしない")
         XCTAssertTrue(StepExecutor.absenceReadWhileStoppedText(appUnderTest: "com.x", owner: nil, command: "terminateApp")
             .contains("shows no screen and the absence holds"))
@@ -449,18 +449,18 @@ final class BackgroundedAppPreFireTests: XCTestCase {
 
     /// 「無い」で通る側の判定(Android の門の対象): notExist・countIs 0・条件の判定の門のステップ。countIs 1 や tap は対象外
     func testPassesOnAbsenceCoversOnlyNegativesAndConditionals() {
-        XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(assert: "notExists", locator: FlowLocator(id: "a"))))
+        XCTAssertTrue(AbsenceStep.passes(FlowStep(assert: "notExists", locator: FlowLocator(id: "a"))))
         var zero = FlowStep(assert: "count", locator: FlowLocator(id: "a")); zero.expectedCount = 0
-        XCTAssertTrue(StepExecutor.passesOnAbsence(zero))
+        XCTAssertTrue(AbsenceStep.passes(zero))
         var one = FlowStep(assert: "count", locator: FlowLocator(id: "a")); one.expectedCount = 1
-        XCTAssertFalse(StepExecutor.passesOnAbsence(one))
-        XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(assert: "keyboardNotShown")), "keyboardIsNotShown は否定の検証(DR-301)")
-        XCTAssertFalse(StepExecutor.passesOnAbsence(FlowStep(assert: "keyboardShown")))
-        XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(locator: FlowLocator(id: "a"))), "canSelect の門のステップ")
-        XCTAssertTrue(StepExecutor.passesOnAbsence(FlowStep(action: "select", locator: FlowLocator(id: "a"))),
+        XCTAssertFalse(AbsenceStep.passes(one))
+        XCTAssertTrue(AbsenceStep.passes(FlowStep(assert: "keyboardNotShown")), "keyboardIsNotShown は否定の検証(DR-301)")
+        XCTAssertFalse(AbsenceStep.passes(FlowStep(assert: "keyboardShown")))
+        XCTAssertTrue(AbsenceStep.passes(FlowStep(locator: FlowLocator(id: "a"))), "canSelect の門のステップ")
+        XCTAssertTrue(AbsenceStep.passes(FlowStep(action: "select", locator: FlowLocator(id: "a"))),
                       "select は .isEmpty で「無い」側に使われる(25周目 amax F1)")
-        XCTAssertFalse(StepExecutor.passesOnAbsence(FlowStep(action: "tap", locator: FlowLocator(id: "a"))))
-        XCTAssertFalse(StepExecutor.passesOnAbsence(FlowStep(assert: "exists", locator: FlowLocator(id: "a"))))
+        XCTAssertFalse(AbsenceStep.passes(FlowStep(action: "tap", locator: FlowLocator(id: "a"))))
+        XCTAssertFalse(AbsenceStep.passes(FlowStep(assert: "exists", locator: FlowLocator(id: "a"))))
     }
 
     /// Android で止めたまま home 等で前面を離れても、前面の門は断らない(stoppedAppRefusal 側が扱う)。止めていなければ断る(対照)

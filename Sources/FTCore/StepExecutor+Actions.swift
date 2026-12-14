@@ -7,19 +7,6 @@ import Foundation
 
 extension StepExecutor {
 
-    /// `waitSeconds:` を省いた操作がロケータを探し直す回数。待ちは `PollBackoff` の最初のこの回数ぶん
-    /// (`defaultLocatorRetrySeconds`)。変えるときは docs/commands.md の `waitSeconds:` 省略時の表と
-    /// user-docs の tap / select_and_assert(約 0.7 秒と書いている)も直す
-    /// MCP の `selector`(`withSelectorTarget`)も同じ回数・同じ間隔で探し直す(シナリオの行と同じ探し方)
-    public static let defaultLocatorRetryAttempts = 3
-
-    /// 既定の探し直しの待ちの合計[秒](撮影の時間は含まない)。失敗文に出す数字の唯一の出どころ
-    static var defaultLocatorRetrySeconds: Double {
-        var backoff = PollBackoff()
-        let total = (0..<defaultLocatorRetryAttempts).reduce(Duration.zero) { sum, _ in sum + backoff.nextDelay() }
-        return DurationConversion.seconds(total)
-    }
-
     func executeAction(_ action: String, step: FlowStep,
                                fingerprint: LocatorFingerprint? = nil,
                                phase: inout PhaseAccumulator) async throws -> StepOutcome {
@@ -439,7 +426,7 @@ extension StepExecutor {
                         // **待ち付きでも既定の再試行と同じ救済を掛ける**(待つだけだと容器の外のまま期限が尽き、
                         // 画面外を撃って ok になる)。送る回数の上限は既定の再試行と同じ N-1 回(既定は attempt 1..N-1 で
                         // 送る = 1周目は撮り直しだけ。待ちの長さで送り続けない・既定より多く送ると行き過ぎて容器の外へ押し戻す)
-                        if attempt > 0, !ghostDidNotMove, ghostSwipes < Self.defaultLocatorRetryAttempts - 1,
+                        if attempt > 0, !ghostDidNotMove, ghostSwipes < LocatorRetry.defaultAttempts - 1,
                            !grabsOnly,
                            grabbedGhost(resolved),
                            let element = resolved?.0 {
@@ -466,7 +453,7 @@ extension StepExecutor {
                 }
             } else {
                 var backoff = PollBackoff()
-                for attempt in 0..<Self.defaultLocatorRetryAttempts {
+                for attempt in 0..<LocatorRetry.defaultAttempts {
                     toolWaitedForTarget = true
                     start = clock.now
                     try await Task.sleep(for: backoff.nextDelay())

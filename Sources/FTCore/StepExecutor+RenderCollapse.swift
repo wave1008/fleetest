@@ -127,7 +127,7 @@ extension StepExecutor {
 
     /// 撮影と木を1組読んで判定する
     func renderCollapseFinding() async -> RenderCollapse.Finding? {
-        // 陽性対照の注入(`renderCollapseInjectionKey`)。崩壊は意図して起こせないので、観測の答えだけを差し替える
+        // 陽性対照の注入(`RenderCollapse.injectionKey`)。崩壊は意図して起こせないので、観測の答えだけを差し替える
         if renderCollapseInjected { return .noTextDrawn(textElements: 0) }
         guard let tree = try? await driver.snapshot(bypassingCache: true),
               let shot = try? await driver.screenshot() else { return nil }
@@ -161,9 +161,4 @@ extension StepExecutor {
     /// 撮り直すまでの待ち(秒)。**根拠**: 画面の遷移のアニメーションは UIKit 約 0.35 秒・Compose の既定 300ms で、
     /// 起動画面から最初の描画もその桁。その約 3 倍。**尽きたときの発話**: 撮り直しても同じなら崩壊として赤にする
     static let renderCollapseRetakeSeconds: Double = 1.0
-
-    /// 計測の注入口の環境変数(値 "1")。**判定と赤の経路だけ**を毎回通す(デバイスを触る操作は足さない)
-    public static let renderCollapseEveryAssertionKey = "FT_RENDER_COLLAPSE_EVERY_ASSERTION"
-    /// 陽性対照の注入口の環境変数(値 "1")。判定の答えだけを「崩壊」に差し替える(撮影・木の読みは通常どおり)
-    public static let renderCollapseInjectionKey = "FT_FAKE_RENDER_COLLAPSE"
 }

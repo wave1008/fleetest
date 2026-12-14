@@ -299,6 +299,6 @@ final class InterruptDismissalCapTests: XCTestCase {
         // 一緒に動いて素通しする(2026-08-20 の変異テストで実際に生き残った)。
         // 上限を変えるときはここも意識して直すこと
         XCTAssertLessThanOrEqual(driver.taps, 10, "上限を超えて閉じている(\(driver.taps) 回)")
-        XCTAssertEqual(StepExecutor.maxInterruptDismissalsPerStep, 10, "上限の既定が変わっている")
+        XCTAssertEqual(InterruptDismissalLimit.maxPerStep, 10, "上限の既定が変わっている")
     }
 }

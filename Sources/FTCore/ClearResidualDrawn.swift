@@ -3,12 +3,12 @@ import ImageIO
 
 /// clearInput の事後検証が「消え残り」と読んだ欄が、絵の上で本当に空かの判定(純粋関数)。
 /// value が入力を映さない欄(M3 SearchBar の iOS は固定の案内文を value に出す)では、空になった欄の value も
-/// 消す前と同じで、木だけでは消え残りと区別できない。OCR は呼び手が撮る(`StepExecutor+ClearResidual`)。
+/// 消す前と同じで、木だけでは消え残りと区別できない。OCR は呼び手が撮る(`ClearResidualCheck.read`)。
 /// **残った value が描かれているかを見るのではない** —— この種の欄の value は中身ではないので、消し損ねた入力("bx")が
 /// 描かれていても value の文字は描かれず、それを「空」の証拠にすると誤った緑になる。見るのは「木が言う飾りの文字の他に、
 /// 欄の中に1行でも読めたか」で、読めたら(何であれ)消え残り = 赤のまま
 public enum ClearResidualDrawn {
-    /// 1行も読めない細い・短い消え残りは見逃す(OCR の限界。読み手の故障は呼び手が `readerIsAlive` で分ける)。
+    /// 1行も読めない細い・短い消え残りは見逃す(OCR の限界。読み手の故障は呼び手が `OCRReaderFact.unusable` で分ける)。
     /// 空 = 絵の上では空(緑の材料)・1行でも残れば消え残りの疑い(赤のまま)
     /// 飾りの文字を除いて残った行(赤の失敗文に事実として添える)
     public static func remainingLines(ocrLines: [String], treeTexts: [String]) -> [String] {

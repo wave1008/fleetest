@@ -71,7 +71,7 @@ extension StepExecutor {
         // **Android は否定の検証と条件の判定だけを断る**: Android の木は前面の画面そのもの(iOS の in-app のように背面のアプリの木を
         // 読まない)なので、肯定の読み・操作は前面の画面に対して事実どおりに効く(ランチャーのアイコンを押す・読むのは人にもできる。
         // 全部を断ると「a person could not either」が事実と逆だった = 24周目 amax F1)。誤った成功になるのは「無い」で通る側だけ
-        if fallbackDriver == nil, !Self.passesOnAbsence(step), !(await scrollSendWouldHitOtherApp(step)) { return nil }
+        if fallbackDriver == nil, !AbsenceStep.passes(step), !(await scrollSendWouldHitOtherApp(step)) { return nil }
         // **Android でこのシナリオが止めたままなら、前面を離れた(home / back / appSwitcher)後も断らない**: 止めたアプリは元から前面に居ない。
         // 前面のランチャーの木で「無い」を通す側は `stoppedAppRefusal` が見る(否定の検証は通して注記・読みと操作の断りもそちら)。
         // ここで断ると、待ちの上限まで聞き直したうえ「背面」と事実と違う帰属で赤にした
@@ -228,7 +228,7 @@ extension StepExecutor {
     func stoppedAppRefusal(step: FlowStep) async -> String? {
         guard isAndroid, appUnderTestStopped, let bundleID = appUnderTestBundleID,
               step.locator != nil || Self.sendsScrolls(step) || Self.typesIntoFocus(step),
-              !Self.passesOnAbsence(step) else { return nil }
+              !AbsenceStep.passes(step) else { return nil }
         if let action = step.action, Self.runsWithoutTheApp.contains(action) { return nil }
         guard let running = appProcessRunning, await running(bundleID) == false,
               let tree = try? await driver.snapshot(),
@@ -263,30 +263,9 @@ extension StepExecutor {
         return LocatorResolver.resolve(step: step, in: tree) == nil
     }
 
-    /// 対象が「無い」ことで通る(または分岐が決まる)ステップ: notExist・countIs 0・条件の判定(`canSelect` の門の
-    /// ステップ = 動作も検証も持たない)・`select`(掴めなければ空の要素を返し、`.isEmpty` / `doUntilTrue` の条件に使われる =
-    /// 25周目 amax F1: `home()` の後の `select(…).isEmpty.thisIsTrue()` が緑)。前面に別の画面があると黙って通る側
-    static func passesOnAbsence(_ step: FlowStep) -> Bool {
-        if assertsAbsence(step) || step.action == "select" { return true }
-        return step.action == nil && step.assert == nil
-    }
-
-    /// 否定の検証(notExist・countIs 0・keyboardIsNotShown = DR-301)。止めたアプリへの扱い(Android の門・iOS の `absenceHoldsOnStoppedApp`)が共有する
-    static func assertsAbsence(_ step: FlowStep) -> Bool {
-        step.assert == "notExists" || step.assert == "keyboardNotShown" || (step.assert == "count" && step.expectedCount == 0)
-    }
-
-    /// **iOS で、このシナリオが止めたアプリへの否定の検証を、読みの失敗(`app-stopped-by-session`)のまま赤にせず「無い」で通すか**
-    /// (DR-297)。in-app ブリッジはアプリと一緒に居なくなり読みが投げるが、止めたのはシナリオ自身なのでアプリの要素が無いのは事実。
-    /// Android は `stoppedAppRefusal` が否定の検証を断らず前面の木で通す(同じ注記)。肯定の検証・操作は通さない
-    /// `stopped` = 実行器自身の記録で止めたまま(起動の手がまだ無い)。ドライバの判定(照会が答えない = 止めた扱い)だけで緑にしない
-    static func absenceHoldsOnStoppedApp(step: FlowStep, thrownKind: StepFailureKind?, stopped: Bool) -> Bool {
-        stopped && thrownKind == .appStoppedBySession && step.action == nil && assertsAbsence(step)
-    }
-
-    /// iOS: 読みが app-stopped-by-session で落ちた否定の検証を、注記つきの ✅ で返す(`absenceHoldsOnStoppedApp`)。nil = 通常の失敗へ
+    /// iOS: 読みが app-stopped-by-session で落ちた否定の検証を、注記つきの ✅ で返す(`AbsenceStep.holdsOnStoppedApp`)。nil = 通常の失敗へ
     func absenceOnStoppedAppOutcome(step: FlowStep, error: Error, durationMs: Int, phase: PhaseAccumulator) -> StepOutcome? {
-        guard Self.absenceHoldsOnStoppedApp(step: step, thrownKind: StepFailureKind.of(thrown: error),
+        guard AbsenceStep.holdsOnStoppedApp(step: step, thrownKind: StepFailureKind.of(thrown: error),
                                                 stopped: appUnderTestStopped), appUnderTestBundleID != nil else { return nil }
         noteCodesThisStep.insert(.absenceOnStoppedApp)
         absenceReadWhileStoppedThisStep = (nil, appUnderTestStoppedCommand)
@@ -311,15 +290,6 @@ extension StepExecutor {
             return stopped + ", so it shows no screen and the absence holds without reading one. " + advice + " to be checked on screen"
         }
         return stopped + ", so this absence check read the screen of \(owner) — it says nothing about the app under test. " + advice
-    }
-
-    /// **Android の「無い」で通った検証が、実行プロファイルのアプリでない前面の木を読んだか**(OI-182 ①)。門は「対象か最後に起こした
-    /// アプリのどちらかが前面」で通す(別のアプリを意図して検証するシナリオがある = 25周目 amax F2)ので、合否は変えず事実だけを言う。
-    /// 持ち主が読めない・実行プロファイルのアプリが無いときは黙る
-    static func absenceReadAnotherApp(isAndroid: Bool, step: FlowStep, owner: String?, appUnderTest: String?) -> Bool {
-        guard isAndroid, passesOnAbsence(step),
-              let owner, !owner.isEmpty, let appUnderTest, !appUnderTest.isEmpty else { return false }
-        return owner != appUnderTest
     }
 
     /// アプリスイッチャーの間も・止まっている間も・背面にある間も撃つステップ(アプリを読まず触らない = 端末の操作)。

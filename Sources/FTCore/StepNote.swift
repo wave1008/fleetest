@@ -140,14 +140,14 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 合否は変えない。**確かめが走った回だけ**立つ(`openURLSessionNotRestoredPrefix` で始まる lastActionNote を DSL の openURL が写す)
     case openURLSessionNotRestored = "open-url-session-not-restored"
     /// Android の「無い」で通った検証(notExist・countIs 0)が読んだ木の持ち主が、実行プロファイルのアプリでなかった
-    /// (別のアプリを `launchApp` した後)。合否は変えない = 別のアプリを意図して検証するシナリオがある(`StepExecutor.absenceReadAnotherApp`)
+    /// (別のアプリを `launchApp` した後)。合否は変えない = 別のアプリを意図して検証するシナリオがある(`AbsenceStep.readAnotherApp`)
     case absenceCheckedOnAnotherApp = "absence-checked-on-another-app"
     /// iOS で、このシナリオが止めたアプリへの否定の検証(notExist・countIs 0)を、読まずに「無い」で通した(DR-297)。止めたのはシナリオ自身なので
     /// 「無い」は事実で、別のアプリの画面を読んだ Android の `absence-checked-on-another-app`(対象については何も言っていない)とは意味が逆
     /// なので別のコードにする(コードで集計する利用者が取り違えない)。合否は変えない
     case absenceOnStoppedApp = "absence-on-stopped-app"
     /// Android の openURL を、対象アプリが URL を受けられず package なしで配った(DR-303)。どのアプリが開いたかは OS が決める。
-    /// 前面のアプリが読めたときは文言に名を載せる(`StepExecutor.openURLSentWithoutPackageText`)。合否は変えない
+    /// 前面のアプリが読めたときは文言に名を載せる(`OpenURLLanding.sentWithoutPackageText`)。合否は変えない
     case openURLSentWithoutPackage = "open-url-sent-without-package"
     /// Android の `AndroidDriver.openURL` が package なしで配った回に `lastActionNote` へ載せる印(DSL の openURL が読む。同期相手: `CommandsAppControl.openURL`)
     public static let openURLSentWithoutPackageMarker = "url-sent-without-package"

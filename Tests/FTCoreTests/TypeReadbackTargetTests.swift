@@ -332,7 +332,7 @@ final class TypeReadbackTargetTests: XCTestCase {
     /// **OCR そのものが働いていなくて分からないなら追送しない**(届いていれば二重入力)。理由を言って失敗する
     func testDoesNotResendWhenTheScreenCheckCannotTell() async {
         let (outcome, driver) = await typeStep(values: ["", "", "", ""], text: "hello", onScreen: nil, unknown: true,
-                                               fact: StepExecutor.ocrDeadFact)
+                                               fact: OCRReaderFact.dead)
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertEqual(driver.typedTexts, ["hello"], "確かめられないまま追送してはいけない")
         XCTAssertTrue(message.contains("not re-sent"), message)

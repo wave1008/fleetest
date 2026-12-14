@@ -2,13 +2,13 @@ import XCTest
 @testable import FTCore
 @testable import fleetest_mcp
 
-/// ft_clear_input の 422「could not empty the field」の扱い(判定の中核は DSL と共有の StepExecutor.readClearResidual・文言は MCP 側)
+/// ft_clear_input の 422「could not empty the field」の扱い(判定の中核は DSL と共有の ClearResidualCheck.read・文言は MCP 側)
 final class ClearEmptyRefusalTests: XCTestCase {
     private let refusal = DriverError.badResponse(
-        status: 422, body: StepExecutor.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
+        status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
 
-    private func answer(residual: String?, notDrawn: Bool, why: String? = nil, lines: [String] = []) -> StepExecutor.ClearResidualAnswer {
-        StepExecutor.ClearResidualAnswer(residual: residual, notDrawn: notDrawn, why: why, snapshot: nil, drawnLines: lines)
+    private func answer(residual: String?, notDrawn: Bool, why: String? = nil, lines: [String] = []) -> ClearResidualCheck.Answer {
+        ClearResidualCheck.Answer(residual: residual, notDrawn: notDrawn, why: why, snapshot: nil, drawnLines: lines)
     }
 
     private func body(_ r: MCPServer.EmptyRefusalResolution) -> String {
@@ -19,7 +19,7 @@ final class ClearEmptyRefusalTests: XCTestCase {
     /// 画面で確かめていない(fmAndVision が false)事実を言う
     func testUncheckedRefusalSaysItWasNotChecked() {
         let text = body(MCPServer.emptyRefusalResolution(refusal, answer: nil))
-        XCTAssertTrue(text.hasPrefix(StepExecutor.runnerEmptyRefusalPrefix), text)
+        XCTAssertTrue(text.hasPrefix(ClearResidualCheck.runnerEmptyRefusalPrefix), text)
         XCTAssertTrue(text.contains("not checked against the screen"), text)
         XCTAssertTrue(text.contains("fmAndVision"), text)
     }
@@ -51,8 +51,8 @@ final class ClearEmptyRefusalTests: XCTestCase {
 
     /// 絵で空と確かめて通した回は、value の読み返し(固定の案内文が残る)で「まだ残っている」と警告しない(同じ応答で食い違う)
     func testClearedByScreenCheckDoesNotWarnFromTheValueReadback() async throws {
-        StepExecutor.clearResidualDrawnOverrideForTesting = { _ in (false, nil) }
-        defer { StepExecutor.clearResidualDrawnOverrideForTesting = nil }
+        ClearResidualCheck.drawnOverrideForTesting = { _ in (false, nil) }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
         let hint = "検索候補は次のとおりです"
         let field = ElementInfo(ref: 5, type: "textField", identifier: "field_search", label: "検索", value: hint,
                                 placeholder: nil, enabled: true, frame: FTRect(x: 16, y: 100, width: 300, height: 48), depth: 2)
@@ -69,11 +69,11 @@ final class ClearEmptyRefusalTests: XCTestCase {
         XCTAssertFalse(text.contains("still reads"), text)
     }
 
-    /// ft_clear_input の catch が共有の確かめ(readClearResidual)を通る配線(通さないと DSL と判断が割れる)
+    /// ft_clear_input の catch が共有の確かめ(ClearResidualCheck.read)を通る配線(通さないと DSL と判断が割れる)
     func testClearInputWiresTheSharedCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let src = try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/MCPServer+ScreenTools.swift"), encoding: .utf8)
-        XCTAssertTrue(src.contains("StepExecutor.readClearResidual("))
+        XCTAssertTrue(src.contains("ClearResidualCheck.read("))
         XCTAssertTrue(src.contains("emptyRefusalResolution(error"))
     }
 }

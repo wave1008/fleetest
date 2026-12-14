@@ -242,7 +242,7 @@ extension StepExecutor {
         // 条件(全画面リストの末尾到達・横の探索・覆いの下のままの対象には出さない)は `ScrollSearchVerdict.sheetCollapsed`
         let sheetHint = ScrollSearchVerdict.sheetCollapsed(
             stoppedUnmoving: result?.stoppedUnmoving == true, containerIsPartialHeight: result?.containerIsPartialHeight == true,
-            found: false, vertical: vertical, targetStayedCovered: targetStayedCovered) ? Self.halfOpenSheetHint : ""
+            found: false, vertical: vertical, targetStayedCovered: targetStayedCovered) ? ScrollSearchRemedy.halfOpenSheet : ""
         // `scrollFrame` を指定していれば全画面探索はそもそも起きない = 未指定のときだけ
         // 埋まる(ScrollSearchResult.directionMatchedScrollFrameCandidate の doc)。
         // 画面に探索方向へ動かせそうな容器が申告されているのに、全画面スワイプだけを繰り返して

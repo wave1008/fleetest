@@ -123,7 +123,7 @@ extension StepExecutor {
             traceThisStep.append(.semanticsOrder, ["outcome": "unavailable", "reason": Self.unavailableReason(response)])
             // ブリッジが答えられないと言い、その答えを控えた回だけ控える(木の食い違い・1回目の一時的な理由は控えない)
             if let reason = response?.reason,
-               semanticsOrderCache?.signature == signature || Self.lastingReasons.contains(reason) { paintRanksCache = (signature, nil) }
+               semanticsOrderCache?.signature == signature || SemanticsOrderReason.lasting.contains(reason) { paintRanksCache = (signature, nil) }
         } else {
             traceThisStep.append(.semanticsOrder, ["outcome": "answered"])
             paintRanksCache = (signature, answer)
@@ -147,17 +147,17 @@ extension StepExecutor {
         // アプリが分からない木(`sessionBundleID` が無い)では控えを引かず、残さない(起こしたアプリで代用すると、別のアプリの答えで
         // 起こしたアプリを「VM サービス無し」と覚える)
         if let known = semanticsOrderUnavailableApp, known == app {
-            return SemanticsOrderResponse(dump: nil, nodes: nil, reason: Self.noVMServiceReason)
+            return SemanticsOrderResponse(dump: nil, nodes: nil, reason: SemanticsOrderReason.noVMService)
         }
         let response = await driver.semanticsOrder()
-        if response?.reason == Self.noVMServiceReason, let app { semanticsOrderUnavailableApp = app }
+        if response?.reason == SemanticsOrderReason.noVMService, let app { semanticsOrderUnavailableApp = app }
         // 控えるのは、ブリッジが答えられないと言った回と、答えがこの木のもの(中心が合う)回だけ。食い違った答えは控えない
         // (同じ内容の木を次に撮れば、ブリッジの直近の木と合いうる)。理由付きの答えはブリッジの直近の木についてで、ホストの木と同じかは
         // 確かめられない(別の呼び手が間に撮った木の答えが混ざりうる)が、倒れる先は答え無し = DR-230 のまま
 
         // 一時的な理由(締め切り・ダンプの失敗等)は同じ木でもう1回だけ聞く(たまたま遅かった1回で、その画面の間ずっと答え無しにしない)。
         // 2回続けば控える(同じ画面で毎回締め切りを払わない = 払うのは1画面あたり最大2回)
-        if let reason = response?.reason, !Self.lastingReasons.contains(reason) {
+        if let reason = response?.reason, !SemanticsOrderReason.lasting.contains(reason) {
             let count = (semanticsOrderTransientMisses[signature]?.count ?? 0) + 1
             semanticsOrderTransientMisses[signature] = (count, response)
             guard count >= 2 else { return response }
@@ -167,12 +167,6 @@ extension StepExecutor {
         }
         return response
     }
-
-    /// ブリッジの理由の語彙(FlutterSemanticsOrder.java の REASON_NO_VM_SERVICE と同じ綴り。`SemanticsOrderWireSyncTests`)
-    public static let noVMServiceReason = "no-vm-service"
-    /// 聞き直しても変わらない理由(木の形・アプリのビルド)。これ以外(no-snapshot / no-pid / dump-failed / timeout / empty-dump)は一時的。
-    /// 綴りは FlutterSemanticsOrder.java の REASON_*(`SemanticsOrderWireSyncTests`)
-    static let lastingReasons: Set<String> = ["no-virtual-nodes", "multiple-hosts", noVMServiceReason]
 
     /// `TapTargetGeometry.occlusionAdvisory` の文言を返し、名指しを抑えたら事実として注記 `occluderNamingSuppressed` を残す
     func occlusionAdvisoryNoted(for element: ElementInfo, in snapshot: SnapshotResponse) async -> String? {

@@ -624,11 +624,11 @@ final class SemanticsOrderWireSyncTests: XCTestCase {
 
     func testReasonSpellingMatchesTheBridge() throws {
         let java = try source("AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java")
-        XCTAssertTrue(java.contains("REASON_NO_VM_SERVICE = \"\(StepExecutor.noVMServiceReason)\""),
+        XCTAssertTrue(java.contains("REASON_NO_VM_SERVICE = \"\(SemanticsOrderReason.noVMService)\""),
                       "控えの鍵の語(no-vm-service)がブリッジと割れた = 控えが黙って効かなくなる")
         let bridgeReasons = Set(java.matches(of: /static final String REASON_\w+ = "([a-z-]+)";/).map { String($0.output.1) })
-        XCTAssertTrue(StepExecutor.lastingReasons.isSubset(of: bridgeReasons),
-                      "聞き直さない理由の語がブリッジと割れた = 控えるはずの答えを毎回聞き直す: \(StepExecutor.lastingReasons.subtracting(bridgeReasons))")
+        XCTAssertTrue(SemanticsOrderReason.lasting.isSubset(of: bridgeReasons),
+                      "聞き直さない理由の語がブリッジと割れた = 控えるはずの答えを毎回聞き直す: \(SemanticsOrderReason.lasting.subtracting(bridgeReasons))")
     }
 
     func testBudgetsArePinned() throws {

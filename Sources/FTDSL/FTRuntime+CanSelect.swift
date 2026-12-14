@@ -4,6 +4,9 @@ import Foundation
 import FTCore
 
 extension FTDriveCore {
+    /// 分岐の条件の失敗文「cannot decide <subject>」の語(文言は呼び手ごと)
+    private static let branchConditionAbsenceSubject = "the branch condition"
+
     /// 分岐評価(記録のみ、実行はしない): セレクタが現在画面で解決できるか。
     /// waitSeconds: 0 = 即時1回判定(repeat-while が最低1回は回る契約は変えない)
     func canSelect(_ selector: FTSelector, waitSeconds: Double) -> CanSelectOutcome {
@@ -73,7 +76,7 @@ extension FTDriveCore {
             // 「無い」と言う前に、notExist と同じ材料で見る(木が空なら判定できない = 赤・層の裏なら不成立のまま注記)
             // シナリオが止めたアプリは空の木の判定(DR-286)をしない = 従来の不成立のまま
             if !appStoppedByScenario, let last = lastPrimary,
-               let reading = FTSync.run({ await executor.branchAbsenceReading(snapshot: last, step: step, subject: StepExecutor.branchConditionAbsenceSubject) }) {
+               let reading = FTSync.run({ await executor.branchAbsenceReading(snapshot: last, step: step, subject: Self.branchConditionAbsenceSubject) }) {
                 if let undecidable = reading.undecidable {
                     return CanSelectOutcome(found: false, dismissed: dismissed,
                                             unread: SnapshotReadFailure(reason: undecidable, kind: nil, isDecision: true))

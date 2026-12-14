@@ -1081,7 +1081,7 @@ extension StepExecutor {
         // (現在のビューポートから消えるのを待つ)。前者が「無い」で終わっても、消滅アニメーションの
         // 途中(ツリーにはまだ残っている)ことがあるため後者を差し替えず両方通す
         // **Android でこのシナリオが止めたままなら探索に入らない**: 始点の木はランチャーで、探索は1本も払わず「別のアプリの画面」と断った。
-        // 止めたアプリの要素が無いのは事実なので、`scroll:` なしと同じく前面の木で判定して注記で通す(`absenceReadAnotherApp`)。ランチャーを払わないのも正しい
+        // 止めたアプリの要素が無いのは事実なので、`scroll:` なしと同じく前面の木で判定して注記で通す(`AbsenceStep.readAnotherApp`)。ランチャーを払わないのも正しい
         let searchesBeforePolling = !(isAndroid && appUnderTestStopped)
         if searchesBeforePolling, step.direction != nil, step.locator != nil {
             // **拾い直しは掛けない**: 見つからないのが期待値なので、逆走査は丸損になる

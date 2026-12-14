@@ -20,7 +20,7 @@ extension StepExecutor {
                                                         adviceCommand: appUnderTestAdviceCommand)
             }
             if note == .openedURLLandedOnAnotherApp, let owner = landedOnForeignAppThisStep {
-                return Self.openedURLLandedText(owner: owner, appUnderTest: appUnderTestBundleID)
+                return OpenURLLanding.landedText(owner: owner, appUnderTest: appUnderTestBundleID)
             }
             return note.text
         }.joined(separator: " / "))

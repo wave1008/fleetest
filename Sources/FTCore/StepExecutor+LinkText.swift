@@ -119,7 +119,7 @@ extension StepExecutor {
         // 何も読めなかったのが読み手の故障か(描かれた絵が1枚でもあったときだけ確かめる。RegionText.readerIsAlive)
         let readerUnusable = point == nil && ocrLines.isEmpty && ocrAttempts > 0
             && blankShots < LinkTextLocator.ocrShotAttempts
-            ? await Self.ocrReaderUnusableFact() : nil
+            ? await OCRReaderFact.unusable() : nil
         let waitedFact = readerWait.map {
             "waited \(FTSeconds.format((Double(Self.ms($0)) / 100).rounded() / 10))s for "
                 + (waitedForBlankShots ? "a non-blank screenshot" : "the OCR reader to recover")

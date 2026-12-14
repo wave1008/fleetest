@@ -71,7 +71,7 @@ extension MCPServer {
         let isAndroid = bridges[Self.sessionKey(args)] == "android" || d is AndroidDriver
         var snapshot = try await freshSnapshot(d, args: args)
         let target: (element: ElementInfo, note: String)
-        // 一致なしは何も撃っていないので、シナリオの行と同じ回数・間隔(`StepExecutor.defaultLocatorRetryAttempts` と
+        // 一致なしは何も撃っていないので、シナリオの行と同じ回数・間隔(`LocatorRetry.defaultAttempts` と
         // `PollBackoff`。合計約 0.7 秒)だけ撮り直して探す(遷移の直後の1回で断ると、直後に現れる要素で外れた = Apple マップの実測)
         var backoff = PollBackoff()
         var attempt = 0
@@ -83,7 +83,7 @@ extension MCPServer {
                 break
             } catch let miss as MCPError {
                 let parsed = try? Self.parseSelectorArgument(selector, argument: "selector")
-                guard attempt < StepExecutor.defaultLocatorRetryAttempts, let parsed else {
+                guard attempt < LocatorRetry.defaultAttempts, let parsed else {
                     // 文法の誤りはアラートを閉じても直らないので、アラートを名指さない(問い合わせも撃たない)
                     guard parsed != nil else { throw miss }
                     // 一致なしは ref の経路(アラートの門)へ届かないので、前面のアラートはここで名指す(読み手は木だけ見て探し続ける)

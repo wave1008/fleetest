@@ -78,11 +78,11 @@ public func expectation(_ body: () -> Void) -> CAEChain { CAEChain().expectation
 /// 追加のスナップショットは取らない(操作前に持っているものへ照合するだけ)ので正常系のコストはゼロ。
 /// **OS 側のダイアログ(権限・ATT 等)はここに書かない** — 別プロセス(SpringBoard)が描くのでアプリの木に載らない。
 /// `iosAlertHandler` で予告する(宣言が無ければ閉じない。宣言なしで閉じるのは openURL の初回確認だけ)
-/// `maxDismissals` は**1ステップで閉じる上限**(既定10 = `StepExecutor.maxInterruptDismissalsPerStep`)。湧く頻度は配信側の設定次第で
+/// `maxDismissals` は**1ステップで閉じる上限**(既定10 = `InterruptDismissalLimit.maxPerStep`)。湧く頻度は配信側の設定次第で
 /// こちらからは決められないので、宣言ごとに変えられる。**0 以下は 1 に丸める** ——
 /// 「閉じない宣言」は宣言しないのと同じなので、書き間違いを黙って通さない
 public func irregularHandler(_ detect: String, dismiss: String? = nil,
-                             maxDismissals: Int = StepExecutor.maxInterruptDismissalsPerStep,
+                             maxDismissals: Int = InterruptDismissalLimit.maxPerStep,
                              file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "irregularHandler")
     let detectSelector = FTSelector.parse(detect)
@@ -101,7 +101,7 @@ public func irregularHandler(_ detect: String, dismiss: String? = nil,
 }
 
 public func irregularHandler(_ detect: Sel, dismiss: Sel? = nil,
-                             maxDismissals: Int = StepExecutor.maxInterruptDismissalsPerStep,
+                             maxDismissals: Int = InterruptDismissalLimit.maxPerStep,
                              file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "irregularHandler")
     let declarationError = detect.ftSelector.preflightError.map { "irregularHandler detect: \($0)" }

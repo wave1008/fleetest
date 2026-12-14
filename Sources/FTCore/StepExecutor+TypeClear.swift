@@ -171,7 +171,7 @@ extension StepExecutor {
                     // **確かめられないなら追送しない**: 届いていればアプリへ同じ文字列が二度入る
                     if seen.visible == nil {
                         return "type reported success but the field's value did not change, and whether the text"
-                            + " reached the field could not be checked (\(seen.fact ?? Self.ocrDeadFact)) — not re-sent,"
+                            + " reached the field could not be checked (\(seen.fact ?? OCRReaderFact.dead)) — not re-sent,"
                             + " so the field does not receive the same text twice"
                     }
                 }
@@ -423,33 +423,16 @@ extension StepExecutor {
         case .read(true, _): return (true, waited, nil)
         case .read(false, let read): reading = read
         case .unreadable:
-            if let unusable = await Self.ocrReaderUnusableFact() { return (nil, waited, unusable) }
+            if let unusable = await OCRReaderFact.unusable() { return (nil, waited, unusable) }
             return (false, waited, "the field's area could not be read (OCR returned no reading)")
         case .budgetExhausted: return (false, waited, "reading the field's area ran out of time")
         }
-        if reading.lines.isEmpty, let unusable = await Self.ocrReaderUnusableFact() { return (nil, waited, unusable) }
+        if reading.lines.isEmpty, let unusable = await OCRReaderFact.unusable() { return (nil, waited, unusable) }
         let notFound = "OCR read \(reading.lines.count) line(s) in the field's area, none of them the typed text"
         // 英語モデルの同形異字(`ap` → `аpар`)は畳んでから見直す(OCRHomoglyphs)
         guard text.allSatisfy(\.isASCII) else { return (false, waited, notFound) }
         let folded = RegionText.readable(expected: text, lines: reading.lines.map(OCRHomoglyphs.foldToLatin))
         return (folded, waited, folded ? nil : notFound)
-    }
-
-    /// 確かめたのは「このプロセスの OCR が今、既知の文字の絵も読めなかった」だけ —— 機械全体の死とは言わない
-    /// (同じ時刻に別のプロセスの OCR が読めていた例がある。一時的な失敗のこともある)
-    static let ocrDeadFact = "OCR read nothing from a built-in image with known text either, just now"
-        + " (the reader itself failed at that moment)"
-    static let ocrContendedFact = "another OCR check was holding this Mac's OCR check lock at that moment (two OCR runs that overlap"
-        + " can leave one reading nothing), so the reader could not be checked"
-
-    /// OCR が何も読めなかった回の読み手の事実。nil = 読み手は働いている(読めなかったのは絵の側)。
-    /// 死・取り合いのどちらも呼び手は「判定できない」へ倒す(描かれていないと読まない・撃ち直さない)
-    static func ocrReaderUnusableFact() async -> String? {
-        switch await RegionText.readerCheckWithoutOverlap() {
-        case .alive: return nil
-        case .dead: return ocrDeadFact
-        case .contended: return ocrContendedFact
-        }
     }
 
     /// テスト用(本番では nil)。OCR を撃たずに「描かれていたか」を差し替える

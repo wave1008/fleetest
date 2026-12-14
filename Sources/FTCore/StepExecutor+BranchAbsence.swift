@@ -4,8 +4,8 @@ import Foundation
 // 「判定できない」か「層の裏」かを言う。判定は notExist と同じ関数(`EmptyTreeAbsence.isEmpty` / `emptyTreeAbsenceMessage` /
 // `absenceBehindModalNote`)を通す = 同じ画面で DSL の判定が割れない。
 extension StepExecutor {
-    public static let branchConditionAbsenceSubject = "the branch condition"
-    public static let selectAbsenceSubject = "whether the element exists"
+    /// select の失敗文「cannot decide <subject>」の語(文言は呼び手ごと)
+    private static let selectAbsenceSubject = "whether the element exists"
 
     public struct BranchAbsenceReading: Sendable {
         /// 木が空(0 要素。Android の全画面のキーボードが窓ごと隠した形を含む)= 「無い」と言えない。失敗の文(事実+対処)

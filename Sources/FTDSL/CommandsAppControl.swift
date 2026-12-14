@@ -105,7 +105,7 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
                        noteText: {
                            let state = landing.withLock { $0 }
                            guard state.sentWithoutPackage else { return nil }
-                           return StepExecutor.openURLSentWithoutPackageText(appUnderTest: core.appBundleID, front: state.front)
+                           return OpenURLLanding.sentWithoutPackageText(appUnderTest: core.appBundleID, front: state.front)
                        }) {
         landing.withLock { $0 = (false, nil) }
         try await driver.openURL(url, bundleID: core.appBundleID)

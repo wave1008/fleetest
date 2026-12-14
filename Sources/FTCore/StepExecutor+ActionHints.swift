@@ -39,7 +39,7 @@ extension StepExecutor {
                 + " in landscape), waiting will not bring it: add scroll: to this step (for example scroll: .down, or .up if it is above)"
                 + " so the list is scrolled until it appears")
             : ""
-        let seconds = String(format: "%.1f", defaultLocatorRetrySeconds)
+        let seconds = String(format: "%.1f", LocatorRetry.defaultSeconds)
         let notOnScreen = hasScrollContainer ? "" : "; if it is not on this screen at all, neither waiting nor scrolling helps"
         return scrollAdvice + FailureTextLayout.remedyLine("Without waitSeconds: this command looks for the element for only about \(seconds) s;"
             + " if it appears later (for example right after a screen transition), add waitSeconds: to this step"

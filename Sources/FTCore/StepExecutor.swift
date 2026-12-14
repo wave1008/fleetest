@@ -302,13 +302,13 @@ public final class StepExecutor {
         /// (他のコマンドの `||` と同じ規則)。ここを落とすと日本語版の文言だけ閉じない
         public let detectFallbacks: [FlowLocator]
         public let dismissFallbacks: [FlowLocator]
-        /// **1ステップで閉じる上限**(既定 `maxInterruptDismissalsPerStep`)。
+        /// **1ステップで閉じる上限**(既定 `InterruptDismissalLimit.maxPerStep`)。
         /// 宣言ごとに変えられる —— 湧く頻度は配信側の設定次第で、こちらからは決められない。
         /// 上限そのものを外せないのは、**閉じても消えない相手に無限に付き合わない**ため
         public let maxDismissals: Int
         public init(detect: FlowLocator, dismiss: FlowLocator,
                     detectFallbacks: [FlowLocator] = [], dismissFallbacks: [FlowLocator] = [],
-                    maxDismissals: Int = StepExecutor.maxInterruptDismissalsPerStep) {
+                    maxDismissals: Int = InterruptDismissalLimit.maxPerStep) {
             self.detect = detect
             self.dismiss = dismiss
             self.detectFallbacks = detectFallbacks
@@ -746,9 +746,9 @@ public final class StepExecutor {
     /// 「送った」と言わずに済ませるため。DSL のレポートには出さない = 冪等の無操作に注記を付けない)。
     /// **文言の一致で見分けない**(注記を言い換えた瞬間に黙って「送った」へ戻る)
     public internal(set) var hideKeyboardFoundNoKeyboard = false
-    /// 計測用: 緑の検証のたびに確かめる(`renderCollapseEveryAssertionKey`。正常な画面での誤検知を数えるデバイス実行だけで使う)
+    /// 計測用: 緑の検証のたびに確かめる(`RenderCollapse.everyAssertionKey`。正常な画面での誤検知を数えるデバイス実行だけで使う)
     public var renderCollapseEveryAssertion = false
-    /// 陽性対照: 判定の答えを崩壊に差し替える(`renderCollapseInjectionKey`)
+    /// 陽性対照: 判定の答えを崩壊に差し替える(`RenderCollapse.injectionKey`)
     public var renderCollapseInjected = false
     /// 画素で文字を確かめないまま緑になった検証(最後に確かめた後から)。空でなければ次の区切りで1回撮って確かめる
     var assertionsWithoutPixelProof: [String] = []
@@ -1264,20 +1264,10 @@ public final class StepExecutor {
         return parts.isEmpty ? nil : parts.joined(separator: " / ")
     }
 
-    /// 1ステップで割り込みを閉じる上限の**既定値**(宣言ごとに `maxDismissals` で変えられる)。
-    /// **1回きりでは足りない**(受け手要望): 長いステップの最中に2度目の配信が
-    /// 湧くと、閉じ切れないまま待ち続ける。
-    ///
-    /// 上限を残すのは**閉じても消えない相手に無限に付き合わない**ためだが、
-    /// **その役目はもう「閉じたのに残っている」の打ち切りが担っている**(2回で見切る)。
-    /// ここは「湧く回数」の上限でしかないので、**素直に湧く相手を取りこぼさない側へ寄せて 10**
-    /// (ユーザー指定)。尽きたときは注記に残るので、黙って待ち続けることはない
-    public static let maxInterruptDismissalsPerStep = 10
-
     /// 宣言された割り込み(アプリ内メッセージ等)が現在の画面に出ていれば閉じる。
     /// **アクションでも検証でも**呼ぶ(割り込みは待機中にこそ出るため、アクション側だけだと
     /// `exist`/`textIs` の待ち中に出たものを閉じられない)。
-    /// **1ステップで最大 `maxInterruptDismissalsPerStep` 回まで**閉じる。
+    /// **1ステップで最大 `InterruptDismissalLimit.maxPerStep` 回まで**閉じる。
     /// スナップショットは呼び手が持っているものを使い、閉じた後だけ取り直す
     /// (**追加のスナップショットを取らない** = 宣言が無ければコストゼロ)
     /// StepExecutor+Assert.swift の executeAssert 系すべてから呼ぶため internal。

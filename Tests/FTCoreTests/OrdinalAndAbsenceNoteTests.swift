@@ -29,20 +29,20 @@ final class OrdinalAndAbsenceNoteTests: XCTestCase {
         let notExists = FlowStep(assert: "notExists", locator: FlowLocator(id: "x"))
         let exists = FlowStep(assert: "exists", locator: FlowLocator(id: "x"))
         let app = "com.example.app", other = "com.android.settings"
-        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: notExists, owner: other, appUnderTest: app))
-        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: notExists, owner: app, appUnderTest: app))
-        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: false, step: notExists, owner: other, appUnderTest: app))
-        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: exists, owner: other, appUnderTest: app), "肯定の検証")
-        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: notExists, owner: nil, appUnderTest: app), "持ち主が読めない")
-        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: notExists, owner: other, appUnderTest: nil))
+        XCTAssertTrue(AbsenceStep.readAnotherApp(isAndroid: true, step: notExists, owner: other, appUnderTest: app))
+        XCTAssertFalse(AbsenceStep.readAnotherApp(isAndroid: true, step: notExists, owner: app, appUnderTest: app))
+        XCTAssertFalse(AbsenceStep.readAnotherApp(isAndroid: false, step: notExists, owner: other, appUnderTest: app))
+        XCTAssertFalse(AbsenceStep.readAnotherApp(isAndroid: true, step: exists, owner: other, appUnderTest: app), "肯定の検証")
+        XCTAssertFalse(AbsenceStep.readAnotherApp(isAndroid: true, step: notExists, owner: nil, appUnderTest: app), "持ち主が読めない")
+        XCTAssertFalse(AbsenceStep.readAnotherApp(isAndroid: true, step: notExists, owner: other, appUnderTest: nil))
         var countZero = FlowStep(assert: "count", locator: FlowLocator(id: "x"))
         countZero.expectedCount = 0
-        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: countZero, owner: other, appUnderTest: app))
+        XCTAssertTrue(AbsenceStep.readAnotherApp(isAndroid: true, step: countZero, owner: other, appUnderTest: app))
         // 条件の判定のステップ(action も assert も無い)・select・keyboardIsNotShown も「無い」で通る側として注記を付ける
-        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
-        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(action: "select", locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
-        XCTAssertTrue(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(assert: "keyboardNotShown"), owner: other, appUnderTest: app))
-        XCTAssertFalse(StepExecutor.absenceReadAnotherApp(isAndroid: true, step: FlowStep(action: "tap", locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
+        XCTAssertTrue(AbsenceStep.readAnotherApp(isAndroid: true, step: FlowStep(locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
+        XCTAssertTrue(AbsenceStep.readAnotherApp(isAndroid: true, step: FlowStep(action: "select", locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
+        XCTAssertTrue(AbsenceStep.readAnotherApp(isAndroid: true, step: FlowStep(assert: "keyboardNotShown"), owner: other, appUnderTest: app))
+        XCTAssertFalse(AbsenceStep.readAnotherApp(isAndroid: true, step: FlowStep(action: "tap", locator: FlowLocator(id: "x")), owner: other, appUnderTest: app))
     }
 
     func testAndroidNotExistOnAnotherAppsTreePassesWithTheNote() async {

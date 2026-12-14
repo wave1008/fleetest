@@ -56,7 +56,7 @@ final class TapGhostRescueWithWaitTests: XCTestCase {
         plain.staysGhost = true
         _ = await StepExecutor(driver: plain, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), occlusionGuard: false))
-        XCTAssertEqual(plain.scrolls, StepExecutor.defaultLocatorRetryAttempts - 1)
+        XCTAssertEqual(plain.scrolls, LocatorRetry.defaultAttempts - 1)
         XCTAssertEqual(waiting.scrolls, plain.scrolls)
     }
 }
@@ -105,7 +105,7 @@ final class TapGhostRescueLateAnimationTests: XCTestCase {
     func testLateSpinnerDoesNotEndTheWaitEarly() async {
         let driver = GhostUntilScrolledDriver()
         driver.staysGhost = true
-        driver.spinnerStartsAfterSends = StepExecutor.defaultLocatorRetryAttempts - 1
+        driver.spinnerStartsAfterSends = LocatorRetry.defaultAttempts - 1
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), timeout: 2, occlusionGuard: false))
         let text = "\(outcome.status) \(outcome.driverFallback ?? "")"

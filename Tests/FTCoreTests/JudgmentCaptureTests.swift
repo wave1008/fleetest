@@ -168,7 +168,7 @@ final class JudgmentCaptureTests: XCTestCase {
         "FTCore/BlankWorkerTriage.swift": "ワーカーの白紙判定(デバイスの状態の確認で、画像判定ではない)",
         "FTCore/StepExecutor+RenderCollapse.swift": "描画崩壊の判定。キーボードは木の枠でアプリの領域から除く(キーボードの絵は要らない)",
         "FTCore/StepExecutor+TypeClear.swift": "打った文字が欄に描かれたかの OCR。欄の矩形だけを読むのでキーボードの絵は要らない(写らずに欄が見えれば「描かれた」側 = 追送しない側へ倒れる)",
-        "FTCore/StepExecutor+ClearResidual.swift": "消した後の残りの OCR。キーボードが欄に重なるときは先に断る(ClearResidualDrawn.unreadableReason)",
+        "FTCore/ClearResidualCheck.swift": "消した後の残りの OCR。キーボードが欄に重なるときは先に断る(ClearResidualDrawn.unreadableReason)",
         "FTDSL/FTRuntime+PerformCustom.swift": "動画用の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
         "FTDSL/FTRuntime+FailureEvidence.swift": "失敗の証跡の絵(画面全体を先に撮り、撮れなければ主ドライバ)",
     ]
@@ -178,7 +178,7 @@ final class JudgmentCaptureTests: XCTestCase {
     /// (`displayOrientedPNG`)。横向きの XCUITest の絵は画素が縦のまま来て、回さずに木の枠で切ると読めない。
     /// 回さない所は理由付きで `unrotatedXCUITestCaptures` に置く
     private static let unrotatedXCUITestCaptures: [String: String] = [
-        "StepExecutor+ClearResidual.swift": "消した後の残りの OCR。向きが合わなければ理由を言って判定しない(ClearResidualDrawn.orientationReason)。回すなら横向きの clearInput をデバイスで確かめてから",
+        "ClearResidualCheck.swift": "消した後の残りの OCR。向きが合わなければ理由を言って判定しない(ClearResidualDrawn.orientationReason)。回すなら横向きの clearInput をデバイスで確かめてから",
     ]
 
     func testNamedXCUITestCapturesInFTCoreAreRotatedToTheDeclaredOrientation() throws {

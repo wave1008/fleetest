@@ -13,7 +13,7 @@ final class OpenURLLandingAndStoppedNoteTests: XCTestCase {
 
     func testLandedOnAnotherAppOnlyForPositiveReadsAfterPackagelessDelivery() {
         func landed(android: Bool = true, sent: Bool = true, step: FlowStep, owner: String? = "com.example.other") -> Bool {
-            StepExecutor.openedURLLandedOnAnotherApp(isAndroid: android, sentWithoutPackage: sent, step: step, owner: owner, appUnderTest: app)
+            OpenURLLanding.landedOnAnotherApp(isAndroid: android, sentWithoutPackage: sent, step: step, owner: owner, appUnderTest: app)
         }
         XCTAssertTrue(landed(step: positive()))
         XCTAssertTrue(landed(step: FlowStep(action: "tap", locator: FlowLocator(id: "x"))))
@@ -42,9 +42,9 @@ final class OpenURLLandingAndStoppedNoteTests: XCTestCase {
     }
 
     func testOpenURLStepTextNamesTheFrontApp() {
-        let named = StepExecutor.openURLSentWithoutPackageText(appUnderTest: app, front: other)
+        let named = OpenURLLanding.sentWithoutPackageText(appUnderTest: app, front: other)
         XCTAssertTrue(named.contains(other) && named.contains("sent without a package"), named)
-        XCTAssertFalse(StepExecutor.openURLSentWithoutPackageText(appUnderTest: app, front: nil).contains(other))
+        XCTAssertFalse(OpenURLLanding.sentWithoutPackageText(appUnderTest: app, front: nil).contains(other))
     }
 
     // MARK: iOS の止めたアプリへの否定の注記コード

@@ -123,7 +123,7 @@ extension StepExecutor {
                 // 止めたまま(Android)の `select` は前面の別アプリの木で空を返す = 「無い」で通る側。注記は検証と同じ
                 // **何も見つけなかった select だけ**(`outcome.selectNotFound`。実際の欄を読んで確かめたものには付けない)
                 if action == "select", outcome.selectNotFound, appUnderTestStopped,
-                   Self.absenceReadAnotherApp(isAndroid: isAndroid, step: step, owner: lastTreeOwnerThisStep,
+                   AbsenceStep.readAnotherApp(isAndroid: isAndroid, step: step, owner: lastTreeOwnerThisStep,
                                               appUnderTest: appUnderTestBundleID) {
                     noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
                     if let owner = lastTreeOwnerThisStep { absenceReadWhileStoppedThisStep = (owner, appUnderTestStoppedCommand) }
@@ -179,7 +179,7 @@ extension StepExecutor {
                     status = failedWithoutKind(gone)
                 }
                 if status.isSuccess,
-                   Self.absenceReadAnotherApp(isAndroid: isAndroid, step: step, owner: lastTreeOwnerThisStep,
+                   AbsenceStep.readAnotherApp(isAndroid: isAndroid, step: step, owner: lastTreeOwnerThisStep,
                                               appUnderTest: appUnderTestBundleID) {
                     noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
                     // 対象アプリをこのシナリオが止めたまま = 前面の別アプリは「シナリオが起こした」ものではない(事実を言い直す)

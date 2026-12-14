@@ -629,7 +629,7 @@ extension MCPServer {
     /// (救済が同じことを試し、その結果を sheetNote が言っている。残すと「3回目もうまくいかない」の直後に
     /// 「広げて再試行」と言う矛盾になる = 計測で指摘)
     static func scrollFailureReason(_ message: String, sheetRescued: Bool) -> String {
-        sheetRescued ? message.replacingOccurrences(of: StepExecutor.halfOpenSheetHint, with: "") : message
+        sheetRescued ? message.replacingOccurrences(of: ScrollSearchRemedy.halfOpenSheet, with: "") : message
     }
 
     /// 直近に明示された指定(`rememberedSnapshotFilters`)を、木を返す応答へ引き継ぐ。

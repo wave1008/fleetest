@@ -82,17 +82,17 @@ final class VisionProbeLockTests: XCTestCase {
         }
         let holder = try XCTUnwrap(VisionLiveness.probeLock(.ocr))
         defer { close(holder) }
-        let fact = await StepExecutor.ocrReaderUnusableFact()
-        XCTAssertEqual(fact, StepExecutor.ocrContendedFact)
+        let fact = await OCRReaderFact.unusable()
+        XCTAssertEqual(fact, OCRReaderFact.contended)
     }
 
     /// executor の3箇所は重なり避けの版を使う(素の `readerIsAlive` に戻すと host-metrics と重なって誤った理由を言う)
     func testExecutorCallersUseTheOverlapAvoidingReaderCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for file in ["StepExecutor+LinkText", "StepExecutor+TypeClear", "StepExecutor+ClearResidual"] {
+        for file in ["StepExecutor+LinkText", "StepExecutor+TypeClear", "ClearResidualCheck"] {
             let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/\(file).swift"), encoding: .utf8)
             XCTAssertFalse(text.contains("RegionText.readerIsAlive()"), "\(file) calls readerIsAlive() without the probe lock")
-            XCTAssertTrue(text.contains("Self.ocrReaderUnusableFact()") || text.contains("RegionText.readerCheckWithoutOverlap()"),
+            XCTAssertTrue(text.contains("OCRReaderFact.unusable()") || text.contains("RegionText.readerCheckWithoutOverlap()"),
                           "\(file) lost the overlap-avoiding reader check")
         }
     }

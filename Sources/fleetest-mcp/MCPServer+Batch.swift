@@ -239,7 +239,7 @@ extension MCPServer {
         },
         // 割り込みの宣言(DSL の `irregularHandler`)。dismiss のセレクタは**書いたまま** `text` に持つ
         // (`OK||閉じる` の代替を下書きと実行の両方で落とさないため。locator は detect)。
-        // `maxDismissals:` は受けない(既定 = StepExecutor.maxInterruptDismissalsPerStep。FlowStep に欄を足さない)
+        // `maxDismissals:` は受けない(既定 = InterruptDismissalLimit.maxPerStep。FlowStep に欄を足さない)
         "irregularHandler": BatchStepBuilder(keys: ["detect", "dismiss"]) { raw in
             guard let detectText = raw["detect"] as? String, !detectText.isEmpty else {
                 throw MCPError("irregularHandler requires the selector of the interruption to watch for")

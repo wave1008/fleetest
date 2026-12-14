@@ -71,7 +71,7 @@ final class ClearFocusRefusalWordingTests: XCTestCase {
         XCTAssertTrue(source.contains("BridgeError(422, \"" + StepExecutor.runnerFocusDidNotMovePrefix), "ランナーの焦点が動かない 422 の文言が変わった")
         XCTAssertTrue(source.contains("BridgeError(422, \"" + StepExecutor.runnerNoFocusPrefix), "ランナーの焦点無しの 422 の文言が変わった")
         // 消え残りの 422(StepExecutor+ClearResidual の recoveredEmptyRefusal が先頭で見分ける)
-        XCTAssertTrue(source.contains("BridgeError(422, \"" + StepExecutor.runnerEmptyRefusalPrefix + "\""), "ランナーの消え残りの 422 の文言が変わった")
+        XCTAssertTrue(source.contains("BridgeError(422, \"" + ClearResidualCheck.runnerEmptyRefusalPrefix + "\""), "ランナーの消え残りの 422 の文言が変わった")
     }
 
     /// staticText の対象: 1行目は事実だけ(二重の句点が無い)・対処は次の1行だけ(DR-283)

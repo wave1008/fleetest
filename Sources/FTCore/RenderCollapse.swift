@@ -31,6 +31,11 @@ public enum RenderCollapse {
         !physical && (platform == "ios" || platform == "android")
     }
 
+    /// 計測の注入口の環境変数(値 "1")。**判定と赤の経路だけ**を毎回通す(デバイスを触る操作は足さない)
+    public static let everyAssertionKey = "FT_RENDER_COLLAPSE_EVERY_ASSERTION"
+    /// 陽性対照の注入口の環境変数(値 "1")。判定の答えだけを「崩壊」に差し替える(撮影・木の読みは通常どおり)
+    public static let injectionKey = "FT_FAKE_RENDER_COLLAPSE"
+
     public enum Finding: Equatable, Sendable {
         /// アプリの領域が一色。値は木がその領域に報告した文字の要素の数
         case blankAppArea(textElements: Int)

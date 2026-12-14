@@ -47,7 +47,7 @@ final class ClearResidualDrawnTests: XCTestCase {
 
     /// 既定値はリテラルで固定する(ランナーの clearBudgetSeconds と揃える値。他のテストは差し替え口で予算を通らない)
     func testClearReadbackBudgetIsPinned() {
-        XCTAssertEqual(StepExecutor.clearReadbackBudgetSeconds, 8)
+        XCTAssertEqual(ClearResidualCheck.readbackBudgetSeconds, 8)
     }
 
     func testUnreadableReasons() {
@@ -77,8 +77,8 @@ final class ClearResidualDrawnTests: XCTestCase {
 
     private func run(_ step: FlowStep, drawn: Bool?, driver: (FakeAppDriver) -> Void = { _ in }) async -> StepOutcome {
         // drawn のときの fact = 飾りの他に読めた行
-        StepExecutor.clearResidualDrawnOverrideForTesting = { _ in (drawn, drawn == nil ? "OCR was unavailable" : (drawn! ? "bx" : nil)) }
-        defer { StepExecutor.clearResidualDrawnOverrideForTesting = nil }
+        ClearResidualCheck.drawnOverrideForTesting = { _ in (drawn, drawn == nil ? "OCR was unavailable" : (drawn! ? "bx" : nil)) }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
         let primary = FakeAppDriver(name: "primary", log: CallLog(),
                                     snapshotElements: [[searchField(value: residual, focused: true)]])
         driver(primary)
@@ -142,7 +142,7 @@ final class ClearResidualDrawnTests: XCTestCase {
     func testRunnerEmptyRefusalPassesWhenResidualIsNotDrawn() async {
         let outcome = await run(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")), drawn: false) {
             $0.clearInputError = DriverError.badResponse(
-                status: 422, body: StepExecutor.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
+                status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
         }
         guard case .passed = outcome.status else { XCTFail("\(outcome.status)"); return }
         XCTAssertTrue(outcome.notes.contains(.clearResidualNotDrawn))
@@ -151,7 +151,7 @@ final class ClearResidualDrawnTests: XCTestCase {
     func testRunnerEmptyRefusalStaysErrorWhenResidualIsDrawn() async {
         let outcome = await run(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")), drawn: true) {
             $0.clearInputError = DriverError.badResponse(
-                status: 422, body: StepExecutor.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
+                status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
         }
         guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); return }
         XCTAssertTrue(message.contains("could not empty the field"), message)
@@ -162,7 +162,7 @@ final class ClearResidualDrawnTests: XCTestCase {
     func testRunnerEmptyRefusalCarriesTheReasonWhenUndetermined() async {
         let outcome = await run(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")), drawn: nil) {
             $0.clearInputError = DriverError.badResponse(
-                status: 422, body: StepExecutor.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
+                status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
         }
         guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); return }
         XCTAssertTrue(message.contains("could not empty the field"), message)
@@ -182,12 +182,12 @@ final class ClearResidualDrawnTests: XCTestCase {
     /// 内側でも確かめると同じ欄の OCR を3回払う(1回あたり最大 8 秒)
     func testResidualPathEmptyRefusalChecksTheScreenOncePerClear() async {
         let checks = LockedValue(0)
-        StepExecutor.clearResidualDrawnOverrideForTesting = { _ in checks.withLock { $0 += 1 }; return (true, "bx") }
-        defer { StepExecutor.clearResidualDrawnOverrideForTesting = nil }
+        ClearResidualCheck.drawnOverrideForTesting = { _ in checks.withLock { $0 += 1 }; return (true, "bx") }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
         let primary = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[searchField(value: residual, focused: true)]])
         let typeDriver = FakeAppDriver(name: "typedriver", log: CallLog(), snapshotElements: [[searchField(value: residual, focused: true)]])
         typeDriver.clearInputError = DriverError.badResponse(
-            status: 422, body: StepExecutor.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
+            status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
         let executor = StepExecutor(driver: primary, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables())
         let outcome = await executor.execute(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")))
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
@@ -198,11 +198,11 @@ final class ClearResidualDrawnTests: XCTestCase {
 
     /// 422 のあと木で欄が空に読めるとき(OCR の材料が無い)も、赤の文に確かめなかった理由を付ける
     func testRunnerEmptyRefusalWithEmptyTreeValueSaysWhyNotChecked() async {
-        StepExecutor.clearResidualDrawnOverrideForTesting = { _ in (true, "bx") }
-        defer { StepExecutor.clearResidualDrawnOverrideForTesting = nil }
+        ClearResidualCheck.drawnOverrideForTesting = { _ in (true, "bx") }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
         let primary = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[searchField(value: "", focused: true)]])
         primary.clearInputError = DriverError.badResponse(
-            status: 422, body: StepExecutor.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
+            status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (12 character(s) still there after 4 round(s))")
         let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
         let outcome = await executor.execute(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")))
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }

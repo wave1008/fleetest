@@ -202,7 +202,7 @@ extension MCPServer {
         // VM サービスが無いと答えたアプリへは聞き直さない(アプリが分からない木では控えを引かず、残さない)
         if let app = tree.sessionBundleID, semanticsOrderUnavailableApps[key] == app { return base }
         let response = await driver.semanticsOrder()
-        if response?.reason == StepExecutor.noVMServiceReason, let app = tree.sessionBundleID {
+        if response?.reason == SemanticsOrderReason.noVMService, let app = tree.sessionBundleID {
             semanticsOrderUnavailableApps[key] = app
         }
         guard let answer = PaintRankAnswer.make(response: Self.inSessionRefs(response, base: refGenerations[key]?.last?.base ?? 0),
@@ -576,10 +576,10 @@ extension MCPServer {
             } catch {
                 // 「消え残り」の 422 は ft_clear_input と同じ確かめを通す(`emptyRefusalResolution`。43周目 ilocal F1: CMP の
                 // 検索バーで空にできていたのに断った)。OCR は fmAndVision: true のときだけ・使わなかった事実は文に添える
-                var answer: StepExecutor.ClearResidualAnswer?
+                var answer: ClearResidualCheck.Answer?
                 if Self.isEmptyRefusal(error), args["fmAndVision"] as? Bool == true {
                     let before = priorElement
-                    answer = await StepExecutor.readClearResidual(typeDriver, residual: nil) { snap in
+                    answer = await ClearResidualCheck.read(typeDriver, residual: nil) { snap in
                         before.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
                     }
                 }
@@ -872,13 +872,13 @@ extension MCPServer {
 
     static func isEmptyRefusal(_ error: Error) -> Bool {
         guard case DriverError.badResponse(422, let body) = error else { return false }
-        return body.hasPrefix(StepExecutor.runnerEmptyRefusalPrefix)
+        return body.hasPrefix(ClearResidualCheck.runnerEmptyRefusalPrefix)
     }
 
     /// XCUITest ランナーの 422「could not empty the field」の扱い。`answer` nil = 画面で確かめていない(OCR は fmAndVision: true のときだけ)。
     /// 描かれていなければ通す(DSL と同じ判定)・それ以外は同じ 422 のまま本文に確かめた事実か確かめなかった理由を足す
-    static func emptyRefusalResolution(_ error: Error, answer: StepExecutor.ClearResidualAnswer?) -> EmptyRefusalResolution {
-        guard case DriverError.badResponse(422, let body) = error, body.hasPrefix(StepExecutor.runnerEmptyRefusalPrefix) else {
+    static func emptyRefusalResolution(_ error: Error, answer: ClearResidualCheck.Answer?) -> EmptyRefusalResolution {
+        guard case DriverError.badResponse(422, let body) = error, body.hasPrefix(ClearResidualCheck.runnerEmptyRefusalPrefix) else {
             return .notEmptyRefusal
         }
         guard let answer else {
@@ -888,7 +888,7 @@ extension MCPServer {
             return .cleared(note: " (the runner refused with 422 \"\(body)\", but the field's area on the screen shows no text"
                 + " apart from its placeholder (OCR), so it was treated as cleared)")
         }
-        return .refused(DriverError.badResponse(status: 422, body: body + StepExecutor.screenFact(answer)))
+        return .refused(DriverError.badResponse(status: 422, body: body + ClearResidualCheck.screenFact(answer)))
     }
 
     static let emptyRefusalNotCheckedFact = " (not checked against the screen: OCR is off in MCP unless fmAndVision is true."
@@ -937,12 +937,12 @@ extension MCPServer {
             // ref 指定の失敗はランナーが既にタップを撃った後(焦点待ちの 422 等)——
             // 記録せずに投げると、次の ft_type/ft_snapshot が「このセッションの誰も
             // 変えていないのに木が変わった」と外部要因のせいにする(M5b実測)
-            // 「消え残り」の 422 は DSL と同じ確かめ(欄の絵の OCR。中核は StepExecutor.readClearResidual)を通す。
+            // 「消え残り」の 422 は DSL と同じ確かめ(欄の絵の OCR。中核は ClearResidualCheck.read)を通す。
             // MCP は既定で OCR を使わないので、使わなかった事実を文に添える
-            var answer: StepExecutor.ClearResidualAnswer?
+            var answer: ClearResidualCheck.Answer?
             if Self.isEmptyRefusal(error), args["fmAndVision"] as? Bool == true {
                 let before = clearTarget
-                answer = await StepExecutor.readClearResidual(clearDriver, residual: nil) { snap in
+                answer = await ClearResidualCheck.read(clearDriver, residual: nil) { snap in
                     before.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
                 }
             }

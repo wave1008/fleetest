@@ -23,8 +23,8 @@ final class DefaultWaitHintTests: XCTestCase {
     }
 
     func testDefaultWaitIsPinned() {
-        XCTAssertEqual(StepExecutor.defaultLocatorRetryAttempts, 3)
-        XCTAssertEqual(StepExecutor.defaultLocatorRetrySeconds, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(LocatorRetry.defaultAttempts, 3)
+        XCTAssertEqual(LocatorRetry.defaultSeconds, 0.7, accuracy: 1e-9)
     }
 
     func testTapWithoutWaitSecondsSaysHowToWaitLonger() async {

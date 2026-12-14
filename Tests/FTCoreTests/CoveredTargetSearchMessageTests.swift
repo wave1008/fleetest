@@ -21,7 +21,7 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         let message = StepExecutor.scrollNotFoundMessage(step, result(), defaultMaxSwipes: 8,
                                                          headline: "element stayed covered", targetStayedCovered: true)
         XCTAssertTrue(message.hasPrefix("element stayed covered"), message)
-        XCTAssertFalse(message.contains(StepExecutor.halfOpenSheetHint), message)
+        XCTAssertFalse(message.contains(ScrollSearchRemedy.halfOpenSheet), message)
         XCTAssertFalse(message.contains("close the modal"), message)
         XCTAssertTrue(message.contains("did not bring it out from under the cover"), message)
         XCTAssertFalse(message.contains("also found nothing"), message)
@@ -32,7 +32,7 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "row_main_38"), direction: "up")
         let message = StepExecutor.scrollNotFoundMessage(step, result(), defaultMaxSwipes: 8)
         XCTAssertTrue(message.hasPrefix("element not found"), message)
-        XCTAssertTrue(message.contains(StepExecutor.halfOpenSheetHint), message)
+        XCTAssertTrue(message.contains(ScrollSearchRemedy.halfOpenSheet), message)
         XCTAssertTrue(message.contains("close the modal"), message)
         XCTAssertTrue(message.contains("also found nothing"), message)
     }
