@@ -1,12 +1,14 @@
 // iOS の RN はキーボードを閉じる前に in-app の resign を試す・手前の窓が要素を落とした木の解決失敗は窓を名指す。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class ResignAndFrontWindowHintWiringTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
+        if path == "Sources/FTCore/StepExecutor+Actions.swift" { return try SplitSource.read(path, root: root) }
         return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 

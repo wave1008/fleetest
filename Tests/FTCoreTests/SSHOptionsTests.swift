@@ -4,6 +4,7 @@
 import FTRemote
 import Foundation
 import XCTest
+import FTTestSupport
 
 final class SSHOptionsTests: XCTestCase {
 
@@ -41,9 +42,7 @@ final class SSHOptionsTests: XCTestCase {
     }
 
     func testRemoteRunDispatcherSshBaseFoldsInKeepAlive() throws {
-        let source = try String(
-            contentsOf: repoRoot().appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"),
-            encoding: .utf8)
+        let source = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: repoRoot())
         XCTAssertTrue(source.contains("+ SSHOptions.keepAliveArgs"),
                       "sshBase must fold in SSHOptions.keepAliveArgs — without it, a silently"
                       + " dead connection is only noticed via the OS's own TCP timeout"

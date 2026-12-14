@@ -1,4 +1,5 @@
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class HealWriteBackScopeTests: XCTestCase {
@@ -20,7 +21,7 @@ final class HealWriteBackScopeTests: XCTestCase {
     func testFingerprintHealGateIsWired() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let src = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let src = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         let gate = try XCTUnwrap(src.range(of: "HealWriteBackScope.preservesScope(original: step.locator"))
         XCTAssertTrue(String(src[gate.upperBound...].prefix(300)).contains("healedStep = healed"))
     }

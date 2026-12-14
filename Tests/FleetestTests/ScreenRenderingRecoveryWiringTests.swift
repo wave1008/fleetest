@@ -1,14 +1,17 @@
 // 描画の状態の手当ての配線を固定する。未注入は合法なのでコンパイルでは止まらない = 走査で固定する
 
+import FTTestSupport
 import XCTest
 
 final class ScreenRenderingRecoveryWiringTests: XCTestCase {
 
     private static func code(_ path: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(path)
-        return try String(contentsOf: url, encoding: .utf8)
+        let raw = path == "Sources/FTCore/RunOrchestrator.swift"
+            ? try SplitSource.read(path, root: root)
+            : try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
@@ -65,7 +68,7 @@ final class ScreenRenderingRecoveryWiringTests: XCTestCase {
     /// 切り離しは緑と素の赤だけ・中断中は撃たない・ブリッジが答えるときだけ(順序が崩れると既存の仕分けを横取りする)
     func testDetachGates() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: root)
         let block = try XCTUnwrap(source.range(of: "var renderingDetach: DeviceScreenState?"))
         let gate = String(source[block.upperBound...].prefix(420))
         XCTAssertTrue(gate.contains("outcome == .passed || outcome == .failed"), gate)

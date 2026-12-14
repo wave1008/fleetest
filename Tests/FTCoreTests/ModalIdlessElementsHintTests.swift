@@ -2,6 +2,7 @@
 // 失敗文が「対象はモーダルの中の id の無い要素かもしれない」と添える(型・ラベルの一致で候補は推さない)。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class ModalIdlessElementsHintTests: XCTestCase {
@@ -85,7 +86,7 @@ final class ModalIdlessElementsHintTests: XCTestCase {
 
     func testTheTapFailurePathPassesTheStep() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let text = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(text.contains("Self.modalScopeHint(hintSnapshot, step: step)"))
     }
 

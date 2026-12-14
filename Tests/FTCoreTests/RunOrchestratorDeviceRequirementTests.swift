@@ -1,5 +1,6 @@
 // 台の条件(DR-237)の結論: 合う台が無いまま残った item は、読めなかった台があれば失敗・全台が読めて合わなければ対象外(緑)。
 // 実際のデバイスは加わらない(ドレインの結論の関数を本物の RunOrchestrator で通す)。
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -235,8 +236,7 @@ final class RunOrchestratorDeviceRequirementTests: XCTestCase {
     /// 合流の入口(admit)が引き継ぎを通る(通さないと上の関数は死んだコード)
     func testAdmitCarriesThePlannedTraits() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
         XCTAssertEqual(text.components(separatedBy: "Self.carryingPlannedTraits(worker, planned: plannedTraits)").count - 1, 1)
         XCTAssertTrue(text.contains("func admit(_ worker: RunWorker"))
     }

@@ -1,4 +1,5 @@
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 /// 階層スコープ(`#list >> .clickable[2]`)・属性フィルタの AND 合成・相対セレクタ(`通知:rightSwitch`)
@@ -420,7 +421,7 @@ final class SelectorScopeTests: XCTestCase {
     /// 配線: tap の撃つ前の注記の連なりに載っている(ソース走査。偽ドライバでは座標の分岐を通し切れない)
     func testPartialTextTapAdvisoryIsWiredIntoTheTapPath() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(source.contains("adviseTarget(LocatorResolver.partialTextTapAdvisory(for: step.locator, element: element, linkText: step.linkText))"))
     }
 

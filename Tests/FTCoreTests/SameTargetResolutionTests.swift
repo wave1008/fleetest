@@ -76,7 +76,8 @@ final class SameTargetResolutionTests: XCTestCase {
         func source(_ name: String) throws -> String {
             try String(contentsOf: root.appendingPathComponent("Sources/FTCore/\(name)"), encoding: .utf8)
         }
-        let counts: [(String, Int)] = [("StepExecutor+Actions.swift", 7), ("StepExecutor+KeyboardCover.swift", 1),
+        let counts: [(String, Int)] = [("StepExecutor+Actions.swift", 6), ("StepExecutor+Actions+Tap.swift", 1),
+                                       ("StepExecutor+KeyboardCover.swift", 1),
                                        ("StepExecutor+PreTouch.swift", 2),
                                        ("StepExecutor+TypeClear.swift", 3), ("StepExecutor+Settle.swift", 4)]
         for (file, expected) in counts {

@@ -136,7 +136,7 @@ final class DispatchTicketPlumbingTests: XCTestCase {
             }
         }
         XCTAssertEqual(resolvers, ["DispatchTicketIssuer.swift", "LocalDispatchLock.swift", "RemoteAlign.swift",
-                                   "RemoteLockCommand.swift", "RemoteRunDispatcher.swift"],
+                                   "RemoteLockCommand.swift", "RemoteRunDispatcher+DispatchLock.swift"],
                        "チケットを採る場所が増減した(発行の1箇所 + 待機列に並ぶ4箇所 = リモート/手元/align/remote lock)")
     }
 

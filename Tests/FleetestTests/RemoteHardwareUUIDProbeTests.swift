@@ -1,4 +1,5 @@
 import XCTest
+import FTTestSupport
 import FTRemote
 import FTCore
 
@@ -48,7 +49,7 @@ final class RemoteHardwareUUIDProbeTests: XCTestCase {
     /// 生の `ioreg` へ戻る(= 別の往復を足す)とここで落ちる
     func testTheDispatcherRidesAlongOnTheExistingProbe() throws {
         let relative = "Sources/fleetest/RemoteRunDispatcher.swift"
-        let text = try String(contentsOf: repoRoot.appendingPathComponent(relative), encoding: .utf8)
+        let text = try SplitSource.read(relative, root: repoRoot)
         XCTAssertTrue(text.contains("RemoteProbe.hardwareUUIDCommand"),
                       "\(relative) が採取の定義元を参照していない")
         XCTAssertFalse(text.contains("ioreg -rd1"), "\(relative) が生の ioreg を撃っている")
@@ -58,7 +59,7 @@ final class RemoteHardwareUUIDProbeTests: XCTestCase {
     /// ssh の組み立ても facts への書き込みも、2つ目の実装を持たない
     func testTheParentSideProbeGoesThroughTheDispatcher() throws {
         let relative = "Sources/fleetest/DispatchPrelock.swift"
-        let text = try String(contentsOf: repoRoot.appendingPathComponent(relative), encoding: .utf8)
+        let text = try SplitSource.read(relative, root: repoRoot)
         XCTAssertTrue(text.contains("probeHardwareUUIDAsParent"),
                       "\(relative) が既存の採取の口を呼んでいない")
         for own in ["ioreg", "Shell.run", "RemoteProbe.hardwareUUIDCommand",

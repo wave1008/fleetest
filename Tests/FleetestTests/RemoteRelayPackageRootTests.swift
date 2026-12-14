@@ -2,6 +2,7 @@
 // 回収したレポートのパスをクローン側 `fleetest/TestProjects/<proj>/reports` と表示した。実体はパッケージ側)
 
 import XCTest
+import FTTestSupport
 import FTCore
 import FTRemote
 @testable import fleetest
@@ -15,9 +16,8 @@ final class RemoteRelayPackageRootTests: XCTestCase {
 
     /// 行・JUnit の置換が `localRepoRoot`(ツールのクローン)へ戻っていない
     func testRewritesDoNotTargetTheToolClone() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent())
         XCTAssertFalse(source.contains("localRoot: localRepoRoot.path"))
         XCTAssertFalse(source.contains("let localRoot = localRepoRoot.path"))
         // 共通本体 performDispatch に2箇所(runRemoteAndRelay への中継と JUnit の回収)。入口には置かない
@@ -37,9 +37,8 @@ final class RemoteRelayPackageRootTests: XCTestCase {
         XCTAssertTrue(command.contains("export FT_OCCLUSION_DUMP_DIR="), command)
         XCTAssertTrue(command.contains(dir), command)
         XCTAssertFalse(RemoteShell.remoteRunCommand(layout: layout, fleetestArgs: ["run"]).contains("FT_OCCLUSION_DUMP_DIR"))
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent())
         XCTAssertTrue(source.contains("occlusionDumpDir: layout.dispatchReportDir(stamp: stamp) + \"/occlusion\""))
     }
 }

@@ -1,3 +1,4 @@
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -187,7 +188,9 @@ final class ScreenStatePublicationTests: XCTestCase {
 
     private func code(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: root)
+            : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     func testWiring() throws {

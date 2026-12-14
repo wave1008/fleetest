@@ -3,6 +3,7 @@
 // ③外側の ID があればその行を使い、終わりに消さない ④出口の安全網(終端でない行は canceled)⑤終わりの状態の読み替え
 
 import XCTest
+import FTTestSupport
 import FTCore
 @testable import fleetest
 
@@ -179,9 +180,8 @@ final class MultiTargetJobTrackerTests: XCTestCase {
 
     /// RemoteRunDispatcher が全段階を報告し、リモートの run の開始行で消すこと
     func testDispatcherReportsEveryStageAndClearsOnRunStart() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent())
         for stage in JobPreparingStage.allCases {
             XCTAssertTrue(text.contains("preparing?.enter(.\(stage.rawValue))"),
                           "RemoteRunDispatcher が段階 \(stage.rawValue) を報告していない(run ボードの機械の行が「空き」に見える)")

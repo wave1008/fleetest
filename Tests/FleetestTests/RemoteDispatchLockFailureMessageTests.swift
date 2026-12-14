@@ -6,6 +6,7 @@
 //      前者を held と言うと、権限や base の誤りで永久に "holder unknown" を見せ続ける
 
 import XCTest
+import FTTestSupport
 import FTRemote
 @testable import fleetest
 
@@ -20,9 +21,7 @@ final class RemoteDispatchLockFailureMessageTests: XCTestCase {
 
     /// `"ssh"` リテラルを書いてよいのは sshBase の定義行だけ(定義は `SSHOptions.batchConnectArgs` を通す)
     func testNoSshIsSpawnedOutsideSshBase() throws {
-        let lines = try String(
-            contentsOf: repoRoot.appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"),
-            encoding: .utf8).components(separatedBy: "\n")
+        let lines = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: repoRoot).components(separatedBy: "\n")
         let offenders = lines.enumerated().filter { _, line in
             line.contains("\"ssh\"") && !line.contains("SSHOptions.batchConnectArgs")
         }.map { "\($0.offset + 1): \($0.element.trimmingCharacters(in: .whitespaces))" }

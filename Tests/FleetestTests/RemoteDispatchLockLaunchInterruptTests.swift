@@ -7,6 +7,7 @@
 @testable import fleetest
 import Foundation
 import XCTest
+import FTTestSupport
 
 final class RemoteDispatchLockLaunchInterruptTests: XCTestCase {
 
@@ -18,9 +19,7 @@ final class RemoteDispatchLockLaunchInterruptTests: XCTestCase {
     }
 
     private static func source() throws -> String {
-        try String(
-            contentsOf: repoRoot.appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"),
-            encoding: .utf8)
+        try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: repoRoot)
     }
 
     private func occurrences(of needle: String, in text: Substring) -> [Range<String.Index>] {

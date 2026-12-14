@@ -1,4 +1,5 @@
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 /// `type` の文字数の上限(`BridgeAPI.maxTypeCharacters`)。DSL(FlowStep → executeAction の入口)と MCP(ft_type)が同じ判定を通る
@@ -34,8 +35,7 @@ final class TypedTextLimitTests: XCTestCase {
     func testExecuteActionEntryCallsTheCheckBeforeTouchingTheDevice() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"),
-                                encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         let entry = try XCTUnwrap(source.range(of: "func executeAction("))
         let check = try XCTUnwrap(source.range(of: "FlowStep.typedTextViolation(action: action", range: entry.upperBound..<source.endIndex))
         let device = try XCTUnwrap(source.range(of: "cachedScreenshot = nil", range: entry.upperBound..<source.endIndex))

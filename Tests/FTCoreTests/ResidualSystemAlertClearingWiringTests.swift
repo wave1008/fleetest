@@ -1,6 +1,7 @@
 // 残ったアラートを消す口の配線をソース走査で固定する。緑の run ではアラートが残らないので、
 // 「呼ばなくなった」「シナリオの区間の中で呼ぶようになった」はどのデバイス実行でも緑のまま通る
 
+import FTTestSupport
 import XCTest
 
 final class ResidualSystemAlertClearingWiringTests: XCTestCase {
@@ -8,7 +9,9 @@ final class ResidualSystemAlertClearingWiringTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: root)
+            : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     /// 各シナリオの直前・録画の区間と進捗の開始より前に呼ぶ

@@ -3,6 +3,7 @@
 // (RunOrchestrator の `recheckRunner:` は既定 nil なので、渡し忘れはコンパイルで止まらない)。
 
 import FTCore
+import FTTestSupport
 import XCTest
 @testable import fleetest
 
@@ -57,7 +58,9 @@ final class RunnerMidRunRecheckTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     private func count(_ needle: String, in path: String) throws -> Int {
-        let text = try String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
+        let text = try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: Self.repoRoot)
+            : String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
         return text.components(separatedBy: needle).count - 1
     }
 

@@ -2,6 +2,7 @@
 // (run・api run・fan-out の子 = `--runner` のディスパッチは全部ここを通る)。型の効かない継ぎ目だけを固定する。
 
 import XCTest
+import FTTestSupport
 import ArgumentParser
 @testable import fleetest
 
@@ -9,7 +10,7 @@ final class ChildPrebuiltScenariosWiringTests: XCTestCase {
 
     private func read(_ relative: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)
+        return try SplitSource.read(relative, root: root)
     }
 
     func testDispatcherAppendsThePrebuiltArgsToEveryChildCommandLine() throws {

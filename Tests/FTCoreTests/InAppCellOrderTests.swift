@@ -3,6 +3,7 @@
 
 import CoreGraphics
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class InAppCellOrderTests: XCTestCase {
@@ -63,8 +64,8 @@ final class InAppCellOrderTests: XCTestCase {
     func testTypeReplaceClearsAfterReachingPastTheKeyboard() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
-        let typeCase = try XCTUnwrap(source.range(of: "        case \"type\":"))
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
+        let typeCase = try XCTUnwrap(source.range(of: "func executeTypeCase("))
         let reach = try XCTUnwrap(source.range(of: "element, in: snapshot, step: step, action: \"type\", allowsVisiblePart: false,",
                                                range: typeCase.upperBound..<source.endIndex))
         let clear = try XCTUnwrap(source.range(of: "switch try await performClearInput(element: element, step: step,",

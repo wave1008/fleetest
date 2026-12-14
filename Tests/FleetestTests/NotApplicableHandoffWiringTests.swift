@@ -2,15 +2,18 @@
 // 判定の1箇所化と「確定させない」順序を走査で固定する。判定そのものは NotApplicableHandoffTests / ScenarioQueueNotApplicableTests /
 // DynamicDispatcherNotApplicableTests が持つ。
 
+import FTTestSupport
 import XCTest
 
 final class NotApplicableHandoffWiringTests: XCTestCase {
 
     private static func code(_ path: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(path)
-        return try String(contentsOf: url, encoding: .utf8)
+        let raw = path == "Sources/FTCore/RunOrchestrator.swift"
+            ? try SplitSource.read(path, root: root)
+            : try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

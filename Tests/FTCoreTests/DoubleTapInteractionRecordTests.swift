@@ -2,13 +2,14 @@
 // noteCoverSuspect が覆いの疑いを控えられず、後続の赤が覆いを名指せない。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class DoubleTapInteractionRecordTests: XCTestCase {
     func testDoubleTapRecordsTheTargetBeforeThePreTouchPlan() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         let marker = "if action == \"doubleTap\" {\n                // tap と同じく"
         guard let start = source.range(of: marker) else { return XCTFail("doubleTap の記録の分岐が無い") }
         let tail = String(source[start.lowerBound...].prefix(600))

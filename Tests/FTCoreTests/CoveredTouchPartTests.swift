@@ -1,5 +1,6 @@
 // 操作可能な帯(タブ列)に中心を覆われた対象の「覆われていない見えている部分」の判定の固定。
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class CoveredTouchPartTests: XCTestCase {
@@ -284,6 +285,7 @@ final class CoveredTouchPartTests: XCTestCase {
 final class CoveredTouchPlanWiringTests: XCTestCase {
     private func source(_ name: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        if name == "StepExecutor+Actions.swift" { return try SplitSource.read("Sources/FTCore/\(name)", root: root) }
         return try String(contentsOf: root.appendingPathComponent("Sources/FTCore/\(name)"), encoding: .utf8)
     }
 

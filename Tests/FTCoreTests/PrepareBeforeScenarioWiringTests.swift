@@ -2,6 +2,7 @@
 // RunOrchestrator のループを回す口が無い(ScenarioHost.run が実プロセスを起こす)ので、動作ではなく構造で見る。
 // 動作は inapp-boost のデバイス実行で、合間(前のシナリオの終了 → 次の子の起動)の短縮として確かめる
 
+import FTTestSupport
 import XCTest
 
 final class PrepareBeforeScenarioWiringTests: XCTestCase {
@@ -9,7 +10,7 @@ final class PrepareBeforeScenarioWiringTests: XCTestCase {
     private func source() throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"), encoding: .utf8)
+        return try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: root)
     }
 
     /// 準備の完了(または最初のシナリオの同期呼び出し)が clearResidualSystemAlert より前
@@ -39,7 +40,7 @@ final class PrepareBeforeScenarioWiringTests: XCTestCase {
     /// 全ての出口は runWorker の1箇所を通り、裏の準備の完了を待ってから返す。runWorkerLoop の中に await の出口を散らさない
     func testEveryExitAwaitsPendingPreparationInWrapper() throws {
         let text = try source()
-        let wrapper = try XCTUnwrap(text.range(of: "private func runWorker(_ worker: RunWorker, queue: ScenarioQueue, revived: Bool) async -> WorkerExit {"))
+        let wrapper = try XCTUnwrap(text.range(of: "func runWorker(_ worker: RunWorker, queue: ScenarioQueue, revived: Bool) async -> WorkerExit {"))
         let body = String(text[wrapper.upperBound...].prefix(500))
         XCTAssertTrue(body.contains("await runWorkerLoop(worker, queue: queue, revived: revived, pending: pending)"))
         let awaitIdx = try XCTUnwrap(body.range(of: "await task.value"))

@@ -1,6 +1,7 @@
 // 木に pickerWheel が1つも無いときの setPickerValue の断りは、従えない「ホイールを名指せ」を言わない。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class SetPickerValueNoWheelMessageTests: XCTestCase {
@@ -43,7 +44,7 @@ final class SetPickerValueNoWheelMessageTests: XCTestCase {
 
     func testTheActionPassesWhetherTheTreeHasAWheel() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let text = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(text.contains(#"treeHasPickerWheel: snapshot.elements.contains { $0.type == "pickerWheel" }"#))
     }
 }

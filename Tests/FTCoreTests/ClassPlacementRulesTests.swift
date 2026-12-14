@@ -1,5 +1,6 @@
 // ClassPlacementRules / InOrderGate(RR-8.3)。期待値は手計算で固定する。
 
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -256,7 +257,7 @@ final class ClassPlacementRulesTests: XCTestCase {
     /// 経路は RunOrchestrator の private 関数なのでソース走査
     func testInOrderNotRunRecordsUseTheirOwnSkipKind() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: root)
         XCTAssertEqual(source.components(separatedBy: "kind: .earlierTestFailed) {").count - 1, 2,
                        "abandonInOrder と inOrderSkipReason の2経路だけが前のテストの失敗で実行しなかった種類を渡す")
         // プロファイル無しの逐次(run / api run)の @RunInOrder の門も同じ種類で記録する

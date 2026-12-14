@@ -2,6 +2,7 @@
 // 拡張はこのイベントから録画タブへ移るまで「録画を編集中」を出すので、早すぎると
 // テスト中に出て、出し忘れると待ち時間に何も出ない(どちらも run の合否は変わらず緑のまま通る)。
 
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -48,8 +49,7 @@ final class TestingSlotsTests: XCTestCase {
     func testEverySlotExitPathClosesAndTheCompletedPathClosesBeforeExtraction() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-        let lines = try String(contentsOf: url, encoding: .utf8)
+        let lines = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
         let closes = lines.indices.filter { lines[$0] == "await closeTestingSlot()" }

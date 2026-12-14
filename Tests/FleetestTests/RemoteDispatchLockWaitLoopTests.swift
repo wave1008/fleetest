@@ -12,6 +12,7 @@
 
 import Foundation
 import XCTest
+import FTTestSupport
 
 final class RemoteDispatchLockWaitLoopTests: XCTestCase {
 
@@ -23,22 +24,22 @@ final class RemoteDispatchLockWaitLoopTests: XCTestCase {
     }
 
     private static func source() throws -> String {
-        try String(
-            contentsOf: repoRoot.appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"),
-            encoding: .utf8)
+        try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: repoRoot)
     }
 
     private static func acquireDispatchLockBody() throws -> Substring {
         let source = try Self.source()
-        guard let funcRange = source.range(of: "private func acquireDispatchLock(") else {
+        guard let funcRange = source.range(of: "func acquireDispatchLock(") else {
             XCTFail("acquireDispatchLock not found in RemoteRunDispatcher.swift")
             return Substring("")
         }
-        // 次の `private func` までを1関数分の本文とみなす(厳密な波括弧対応は取らない —— 他の
+        // 次の宣言(func/private func のどちらか)までを1関数分の本文とみなす(厳密な波括弧対応は取らない —— 他の
         // テストも同じ簡易スキャンで足りている)
         let rest = source[funcRange.lowerBound...]
-        guard let nextFunc = rest.dropFirst(1).range(of: "\n    private func ") else { return rest }
-        return rest[rest.startIndex..<nextFunc.lowerBound]
+        let next = ["\n    func ", "\n    private func "]
+            .compactMap { rest.dropFirst(1).range(of: $0)?.lowerBound }
+            .min() ?? rest.endIndex
+        return rest[rest.startIndex..<next]
     }
 
     // MARK: - 1. 待機ループは毎周 interruptFlag を見る
@@ -46,7 +47,7 @@ final class RemoteDispatchLockWaitLoopTests: XCTestCase {
     func testAcquireDispatchLockTakesAnInterruptFlagParameter() throws {
         let source = try Self.source()
         XCTAssertTrue(
-            source.contains("private func acquireDispatchLock(layout: RemoteLayout, runGroup: String?,")
+            source.contains("func acquireDispatchLock(layout: RemoteLayout, runGroup: String?,")
             && source.contains("interruptFlag: DispatchInterruptFlag) throws -> Bool {"),
             "acquireDispatchLock must take the caller's interruptFlag — without it, a Ctrl-C while"
             + " queued for the lock can't be observed inside the wait loop")

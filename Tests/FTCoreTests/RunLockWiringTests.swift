@@ -1,3 +1,4 @@
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -9,7 +10,9 @@ final class RunLockWiringTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
+        try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: Self.repoRoot)
+            : String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
     }
 
     private func access(_ session: RunDeviceSession) async throws -> RunLockAccess {

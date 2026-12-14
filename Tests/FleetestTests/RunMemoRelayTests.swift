@@ -3,6 +3,7 @@
 // 表示や NDJSON に混ざる / 子の stdin を /dev/null にしたまま発行元の返事が届かない。
 
 import XCTest
+import FTTestSupport
 import FTCore
 @testable import fleetest
 
@@ -11,7 +12,7 @@ final class RunMemoRelayTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try SplitSource.read(path, root: root)
     }
 
     private func piece(src: String, lid: Int, d: String = "eyJrIjoiYSIsInYiOiJiIn0=") -> String {  // {"k":"a","v":"b"} = 読める中身(読めない断片の組には番号を振らない)

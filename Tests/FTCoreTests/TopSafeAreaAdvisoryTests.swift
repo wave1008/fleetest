@@ -2,6 +2,7 @@
 // その申告 `SnapshotResponse.safeAreaTop` のワイヤ形式。帯の高さは木に載らないので定数を持たず、申告だけで決める。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class TopSafeAreaAdvisoryTests: XCTestCase {
@@ -94,7 +95,8 @@ final class TopSafeAreaAdvisoryTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent()
 
     private func read(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        if path == "Sources/FTCore/StepExecutor+Actions.swift" { return try SplitSource.read(path, root: root) }
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     func testAllThreeBridgesAlwaysSendTheField() throws {

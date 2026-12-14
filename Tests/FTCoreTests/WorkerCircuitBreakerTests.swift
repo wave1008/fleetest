@@ -1,4 +1,5 @@
 @testable import FTCore
+import FTTestSupport
 import XCTest
 
 /// 離脱には証拠(streak の間に別レーンが通った)を要求する(WorkerCircuitBreaker の冒頭)
@@ -93,8 +94,8 @@ final class WorkerCircuitBreakerTests: XCTestCase {
     /// 復帰の有無は superviseWorker の復帰回数から渡す(渡し忘れると復帰後も前の数を持ち越す)
     func testSupervisorPassesTheRevivedFlag() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-        let code = try String(contentsOf: url, encoding: .utf8)
+            .deletingLastPathComponent()
+        let code = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
         XCTAssertTrue(code.contains("runWorker(current, queue: queue, revived: revives > 0)"))
         XCTAssertEqual(code.components(separatedBy: "Self.carriedNote(breaker.carriedFailures)").count - 1, 2)
     }
@@ -102,8 +103,8 @@ final class WorkerCircuitBreakerTests: XCTestCase {
     /// 起こし直したレーンは台帳を消してから読む = 0 から数え直す(持ち越すと閾値ちょうどで始まり次の1本でまた離脱していた)・配線の固定
     func testRunWorkerClearsLedgerOnRevive() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-        let code = try String(contentsOf: url, encoding: .utf8)
+            .deletingLastPathComponent()
+        let code = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
         XCTAssertTrue(code.contains("if revived, let s = laneStreakKey(streakKey) { LaneFailureStreakStore.clear("))
         XCTAssertTrue(code.contains("carriedFailures: revived ? 0 : laneStreakKey(streakKey)"), "消去が失敗しても読まない")
     }
@@ -142,8 +143,8 @@ final class WorkerCircuitBreakerTests: XCTestCase {
     /// 配線: 失敗はブレーカの前に記録して数えるかを決め、通過は記録を消す(run の経路は単体では通らない)
     func testRunWorkerConsultsFailureWitnesses() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-        let code = try String(contentsOf: url, encoding: .utf8)
+            .deletingLastPathComponent()
+        let code = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
         XCTAssertTrue(code.contains("await witnessOutcome(unit: item.unitKey, worker: streakKey, passed: false) {\n"
                                     + "                let verdict = breaker.recordFailure("))
         XCTAssertTrue(code.contains("if outcome == .passed { _ = await witnessOutcome(unit: item.unitKey, worker: streakKey, passed: true) }"),

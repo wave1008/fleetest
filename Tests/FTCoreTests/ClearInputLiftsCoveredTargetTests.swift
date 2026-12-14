@@ -2,14 +2,14 @@
 // 走査の固定: clearInput の case に liftCoveredTarget(verb: "clearing")が在り、reachPastKeyboard より前にあること。
 
 import XCTest
+import FTTestSupport
 
 final class ClearInputLiftsCoveredTargetTests: XCTestCase {
 
     func testClearInputCaseLiftsBeforeReachingPastTheKeyboard() throws {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         let caseStart = try XCTUnwrap(source.range(of: "case \"clearInput\":\n            if let refusal = await fieldPreflightRefusal"))
         let body = String(source[caseStart.upperBound...].prefix(2500))
         let lift = try XCTUnwrap(body.range(of: "liftCoveredTarget(", options: []), "clearInput が容器を送っていない")

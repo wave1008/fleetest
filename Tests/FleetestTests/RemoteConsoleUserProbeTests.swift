@@ -1,4 +1,5 @@
 import XCTest
+import FTTestSupport
 import FTRemote
 import FTCore
 
@@ -39,8 +40,7 @@ final class RemoteConsoleUserProbeTests: XCTestCase {
         for relative in ["Sources/FTRemote/RemoteDispatch.swift",
                          "Sources/fleetest/RemoteRunDispatcher.swift",
                          "Sources/fleetest/RemoteAlign.swift"] {
-            let text = try String(contentsOf: repoRoot.appendingPathComponent(relative),
-                                  encoding: .utf8)
+            let text = try SplitSource.read(relative, root: repoRoot)
             XCTAssertTrue(text.contains("RemoteProbe.consoleUserCommand"),
                           "\(relative) がセッション行の定義元を参照していない")
         }

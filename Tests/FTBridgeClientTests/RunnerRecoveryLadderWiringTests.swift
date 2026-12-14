@@ -2,6 +2,7 @@
 // 供給そのものは実デバイスを要求するので、純粋関数(RunnerAccessibilityHealthTests)で決められない
 // 「その判定を実際に通っているか」だけをここで見る。
 
+import FTTestSupport
 import XCTest
 
 final class RunnerRecoveryLadderWiringTests: XCTestCase {
@@ -12,6 +13,7 @@ final class RunnerRecoveryLadderWiringTests: XCTestCase {
         let paths = relative == "Sources/FTBridgeClient/BridgeProvisioner.swift"
             ? [relative, "Sources/FTBridgeClient/BridgeProvisioner+RunnerRecovery.swift", "Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift"]
             : [relative]
+        if relative == "Sources/FTCore/RunOrchestrator.swift" { return try SplitSource.read(relative, root: root) }
         return try paths.map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }
 

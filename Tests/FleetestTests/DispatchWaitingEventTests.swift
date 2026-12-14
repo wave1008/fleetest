@@ -5,6 +5,7 @@
 
 import Foundation
 import XCTest
+import FTTestSupport
 @testable import fleetest
 
 final class DispatchWaitingEventTests: XCTestCase {
@@ -48,7 +49,7 @@ final class DispatchWaitingEventTests: XCTestCase {
         .deletingLastPathComponent()  // リポジトリルート
 
     private static func source(_ relative: String) throws -> String {
-        try String(contentsOf: repoRoot.appendingPathComponent(relative), encoding: .utf8)
+        try SplitSource.read(relative, root: repoRoot)
     }
 
     private static func dispatcherSource() throws -> String {

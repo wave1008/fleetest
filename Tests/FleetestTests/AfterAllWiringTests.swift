@@ -2,6 +2,7 @@
 // afterAll も片付けなければならない。**呼び忘れは型でもテストでも止まらない**(その経路の run では afterAll が
 // 黙って走らないだけで、どのシナリオも緑のまま)ので、ソースを走査して経路ごとに数を揃える
 
+import FTTestSupport
 import XCTest
 
 final class AfterAllWiringTests: XCTestCase {
@@ -9,7 +10,9 @@ final class AfterAllWiringTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: root)
+            : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     private func count(_ needle: String, in text: String) -> Int {

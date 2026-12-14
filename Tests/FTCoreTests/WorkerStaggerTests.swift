@@ -5,6 +5,7 @@
 // launch は無制限、という非対称を埋めるための値。**効果は未検証**(凍結の観測は n=1)なので、
 // 対照実験のために環境変数で差し替えられることまでを固定する。
 
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -75,8 +76,7 @@ final class WorkerStaggerWiringTests: XCTestCase {
             let url = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent()
-                .appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-            return try String(contentsOf: url, encoding: .utf8)
+            return try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
         }
     }
 

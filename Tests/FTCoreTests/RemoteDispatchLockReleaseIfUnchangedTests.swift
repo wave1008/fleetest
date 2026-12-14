@@ -86,7 +86,7 @@ final class RemoteDispatchLockReleaseIfUnchangedTests: XCTestCase {
         let allowed: [String: Int] = [
             "RemoteDispatchLock.swift": 1,   // releaseIfRunEndedCommand(このディスパッチ自身のロック)
             "LocalDispatchLock.swift": 1,    // makeHolder(取った run の defer)
-            "RemoteRunDispatcher.swift": 1,  // releaseDispatchLock(取ったディスパッチの defer)
+            "RemoteRunDispatcher+DispatchLock.swift": 1,  // releaseDispatchLock(取ったディスパッチの defer)
             "RemoteAlign.swift": 1,          // setup/align/run --align が取ったロック
         ]
         var found: [String: Int] = [:]

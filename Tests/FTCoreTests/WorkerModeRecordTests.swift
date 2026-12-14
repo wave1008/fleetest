@@ -1,3 +1,4 @@
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -50,8 +51,7 @@ final class WorkerModeRecordTests: XCTestCase {
     func testModeRecordingIsWired() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let orchestrator = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"),
-                                      encoding: .utf8).components(separatedBy: "\n")
+        let orchestrator = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: root).components(separatedBy: "\n")
         let admit = try XCTUnwrap(orchestrator.firstIndex { $0.contains("func admit(_ worker: RunWorker") })
         XCTAssertTrue(orchestrator[admit...].prefix(4).contains { $0.contains("recorder?.recordWorkerMode(record)") },
                       "admit がワーカーの実効モードを記録していない")

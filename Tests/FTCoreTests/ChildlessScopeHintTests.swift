@@ -3,6 +3,7 @@
 // 子の無い葉で、行の中身は同じ深さの兄弟として並ぶ(Android は同じ画面を入れ子で出す)
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class ChildlessScopeHintTests: XCTestCase {
@@ -214,7 +215,7 @@ final class ChildlessScopeHintTests: XCTestCase {
     /// (`scrimStartStopped` が同じ事実を言う。`ScrollSearchVerdict.scrimStartStopped` の1行目は事実だけ・対処は次の行)
     func testScrimStartNoteIsNotAppendedAgainToTheFailureText() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let text = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(text.contains(#"let why = result.startedOnScrim != nil ? "" : (pendingScrollFrameNote.map"#))
         for stillOnScreen in [false, true] {
             let split = FailureTextLayout.splitRemedy(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true))

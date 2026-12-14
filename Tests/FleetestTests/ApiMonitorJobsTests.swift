@@ -7,6 +7,7 @@
 import XCTest
 import FTCore
 import FTRemote
+import FTTestSupport
 @testable import fleetest
 
 final class ApiMonitorJobsTests: XCTestCase {
@@ -105,10 +106,11 @@ final class ApiMonitorJobsTests: XCTestCase {
     // MARK: 配線(ソース走査)
 
     private static func code(_ path: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(path)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: root)
+            : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     func testBothRunPathsPassJobRunToTheExitGuard() throws {

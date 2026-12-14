@@ -1,6 +1,7 @@
 // 縁またぎの判定(DSL の寄せと MCP の警告が共有する `TapTargetGeometry.straddlingContainerEdge`)。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class StraddlingContainerEdgeTests: XCTestCase {
@@ -52,8 +53,7 @@ final class StraddlingContainerEdgeTests: XCTestCase {
         let text = try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/MCPServer+Snapshot.swift"),
                               encoding: .utf8)
         XCTAssertTrue(text.contains("TapTargetGeometry.straddleAdvisory("))
-        let dsl = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"),
-                             encoding: .utf8)
+        let dsl = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(dsl.contains("TapTargetGeometry.straddlingContainerEdge("))
     }
 }

@@ -62,7 +62,7 @@ final class StepActionCoverageTests: XCTestCase {
             }
         }
         // 操作名で分ける判定を実行機の外へ移したら、移した先のファイルもここへ足す(足さないと移した比較が検査の外に出る)
-        let files = ["StepExecutor+Actions", "StepExecutor+DirectActions", "StepExecutor+Hold", "StepExecutor+PreTouch",
+        let files = ["StepExecutor+Actions", "StepExecutor+Actions+Tap", "StepExecutor+Actions+Type", "StepExecutor+DirectActions", "StepExecutor+Hold", "StepExecutor+PreTouch",
                      "StepExecutor+TypeClear", "StepExecutor+FindImage", "StepActionTraits", "PreTouchEntrance"]
         for name in files {
             let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/\(name).swift"), encoding: .utf8)

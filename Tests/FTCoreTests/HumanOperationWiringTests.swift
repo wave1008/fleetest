@@ -1,3 +1,4 @@
+import FTTestSupport
 import XCTest
 
 /// 人のライブ操作の台帳を結果へ載せる配線(型の効かない継ぎ目)をソース走査で縛る。台帳・整形の中身は
@@ -6,7 +7,9 @@ final class HumanOperationWiringTests: XCTestCase {
     private func source(_ relative: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)
+        return try relative == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(relative, root: root)
+            : String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)
     }
 
     private func count(_ needle: String, in text: String) -> Int {

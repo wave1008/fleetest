@@ -3,6 +3,7 @@
 // 同時実行制限・attempted/failed 集計)を検証する。
 // 実セッション(simctl/adb)や実エンコードは makeSession/extractClip 注入で置き換える。
 
+import FTTestSupport
 import XCTest
 import CoreGraphics
 import ImageIO
@@ -277,7 +278,9 @@ final class VideoRecordingCoordinatorExportTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         func source(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            try path == "Sources/FTCore/RunOrchestrator.swift"
+                ? SplitSource.read(path, root: root)
+                : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
         let orchestrator = try source("Sources/FTCore/RunOrchestrator.swift")
         guard let start = orchestrator.range(of: "if await videoRecording?.start(worker) == true {"),
@@ -780,8 +783,7 @@ final class VideoRecordingCoordinatorExportTests: XCTestCase {
     func testOrchestratorWiresLiveStreamsAndProbe() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let orchestrator = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"),
-                                      encoding: .utf8)
+        let orchestrator = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: root)
         XCTAssertTrue(orchestrator.contains("probeHardwareEncoder: { await HardwareEncoderProbe.check() }"))
         XCTAssertTrue(orchestrator.contains("liveStreamsActive: { LiveEncodeStreams.anyActive() })"))
     }

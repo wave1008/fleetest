@@ -3,6 +3,7 @@
 // 所要は戻り値でなく壁時計で測る(予算のテストの規律)
 
 import Foundation
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -65,9 +66,11 @@ final class OCRModelCompileBeforeScenarioTests: XCTestCase {
     }
 
     private func source(_ relativePath: String) throws -> String {
-        try String(contentsOf: URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(relativePath), encoding: .utf8)
+        return try relativePath == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(relativePath, root: root)
+            : String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
     }
 
     /// 配線: シナリオの所要(startedAt)に含めないよう、計時より前で待つ
@@ -84,7 +87,7 @@ final class OCRModelCompileBeforeScenarioTests: XCTestCase {
     /// 待つと、何も動いていない間にレーンの経過と残りの秒読みが進む
     func testRunOrchestratorWaitsBeforeTheScenarioMark() throws {
         let source = try source("Sources/FTCore/RunOrchestrator.swift")
-        let body = try XCTUnwrap(source.range(of: "private func runWorker(_ worker: RunWorker"))
+        let body = try XCTUnwrap(source.range(of: "func runWorker(_ worker: RunWorker"))
         let rest = source[body.upperBound...]
         let began = try XCTUnwrap(rest.range(of: "progressState?.ocrCompileWaitBegan()"))
         let joined = try XCTUnwrap(rest.range(of: "progressState?.laneJoined("))

@@ -14,6 +14,7 @@ import FTRemote
 @testable import fleetest
 import Foundation
 import XCTest
+import FTTestSupport
 
 final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
 
@@ -25,9 +26,7 @@ final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
     }
 
     private static func source() throws -> String {
-        try String(
-            contentsOf: repoRoot.appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"),
-            encoding: .utf8)
+        try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: repoRoot)
     }
 
     /// `marker` で始まる関数の本体(次の4スペース字下げの閉じ括弧まで)
@@ -85,7 +84,7 @@ final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
     /// 呼び出し側(共通本体 performDispatch)は戻り値を `lockDisposition` へ捕まえること
     func testAwaitRemoteRunEndIfDisconnectedReturnsBoolAndReleasesConditionally() throws {
         let source = try Self.source()
-        guard let funcRange = source.range(of: "private func awaitRemoteRunEnd(")
+        guard let funcRange = source.range(of: "func awaitRemoteRunEnd(")
         else { return XCTFail("function not found") }
         let body = source[funcRange.lowerBound...]
         guard let signatureEnd = body.range(of: "-> LockDisposition {") else {
@@ -186,7 +185,7 @@ final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
               let keptRange = body.range(of: "lockDisposition = .kept", range: catchRange.upperBound..<body.endIndex)
         else { return XCTFail("the timeout catch must set lockDisposition = .kept when the lock is not released") }
         _ = keptRange
-        guard let awaitBody = Self.functionBody("private func awaitRemoteRunEnd(", in: source) else {
+        guard let awaitBody = Self.functionBody("func awaitRemoteRunEnd(", in: source) else {
             return XCTFail("awaitRemoteRunEnd not found")
         }
         XCTAssertTrue(awaitBody.contains("return .kept"),

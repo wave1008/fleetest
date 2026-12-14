@@ -1,6 +1,7 @@
 // 撃つ前の入口(PreFireGuard)の判定と、操作 × 経路の表(空の升で落ちる)
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class PreFireGuardTests: XCTestCase {
@@ -51,8 +52,7 @@ final class PreFireGuardTests: XCTestCase {
     func testEntranceIsCalledOnceBeforeTheActionSwitch() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"),
-                                encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
         XCTAssertEqual(source.components(separatedBy: "reachBeforeTouch(").count - 1, 1)

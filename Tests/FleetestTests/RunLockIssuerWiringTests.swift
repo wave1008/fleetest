@@ -3,6 +3,7 @@
 // 発行元が終わってもソケットのファイルが残る / 中断で待っている要求が失敗にならない。
 
 import XCTest
+import FTTestSupport
 import FTCore
 import FTRemote
 @testable import fleetest
@@ -11,7 +12,7 @@ final class RunLockIssuerWiringTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try SplitSource.read(path, root: root)
     }
 
     func testLocalChildrenGetTheLocalSocketAndRemoteChildrenTheMachineSocketAndTheControlSocket() {

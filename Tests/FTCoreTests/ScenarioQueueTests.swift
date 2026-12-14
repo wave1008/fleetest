@@ -1,3 +1,4 @@
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -162,9 +163,8 @@ final class RequeueRecordDiscardTests: XCTestCase {
     func testOrchestratorRetryLimitPathWritesNoSkippedRecord() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        guard let start = source.range(of: "private func discardAndRequeue("),
+        let source = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
+        guard let start = source.range(of: "func discardAndRequeue("),
               let end = source[start.upperBound...].range(of: "\n    }\n") else {
             XCTFail("discardAndRequeue が見つからない"); return
         }

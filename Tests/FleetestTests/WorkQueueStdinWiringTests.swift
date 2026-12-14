@@ -3,13 +3,14 @@
 // claim はテストのプロセスの fd 0 を書き換えるので、ここでは配線をソース走査で固定する(効き目はデバイス実行で確かめた)
 
 import XCTest
+import FTTestSupport
 
 final class WorkQueueStdinWiringTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try SplitSource.read(path, root: root)
     }
 
     /// `func run() async throws {` の直後の、コメントでない行(先頭から count 行)

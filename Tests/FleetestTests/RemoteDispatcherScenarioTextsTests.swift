@@ -5,6 +5,7 @@
 // locally" breaks the tests below.
 
 import XCTest
+import FTTestSupport
 import FTCore
 import FTRemote
 @testable import fleetest
@@ -180,9 +181,8 @@ final class RemoteDispatcherScenarioTextsTests: XCTestCase {
     /// 出力を捨てる形・「成功したときだけ一覧を返す」形に戻さない(RemoteDispatchTests が本物の rsync で
     /// 「一部失敗でも出力に転送できた分が並ぶ」ことを確かめている)
     func testPartialCollectionKeepsTheTransferredList() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
         XCTAssertTrue(source.contains("return (false, result.output)"),
                       "collectRsyncCapturingOutput must return the output on a non-zero exit")
         XCTAssertFalse(source.contains("collected ? RemoteArtifactCollection.transferredScenarioJSONPaths"),

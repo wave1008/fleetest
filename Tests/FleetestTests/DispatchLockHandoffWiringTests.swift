@@ -6,6 +6,7 @@
 
 import Foundation
 import XCTest
+import FTTestSupport
 @testable import fleetest
 
 final class DispatchLockHandoffWiringTests: XCTestCase {
@@ -16,7 +17,7 @@ final class DispatchLockHandoffWiringTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
+        try SplitSource.read(path, root: Self.repoRoot)
     }
 
     /// 親が居るときに飛ばす関数の集合を**等号で固定する**(増えても減っても落ちる)
@@ -31,7 +32,7 @@ final class DispatchLockHandoffWiringTests: XCTestCase {
                 })
             }
             // 宣言そのものの行・コメント行は数えない(門を置いた場所だけを見る)
-            guard line.contains("parentHoldsThisLock"), !line.contains("private var"),
+            guard line.contains("parentHoldsThisLock"), !line.contains("var parentHoldsThisLock"),
                   !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") else { continue }
             gated.append(enclosing)
         }

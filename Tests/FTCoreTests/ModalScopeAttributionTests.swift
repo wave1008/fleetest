@@ -2,12 +2,14 @@
 // キーボードを閉じる tap も撃たない。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class ModalScopeAttributionTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
+        if path == "Sources/FTCore/StepExecutor+Actions.swift" { return try SplitSource.read(path, root: root) }
         return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 

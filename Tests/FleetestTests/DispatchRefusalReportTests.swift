@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import FTTestSupport
 @testable import FTCore
 import FTRemote
 @testable import fleetest
@@ -32,12 +33,12 @@ final class DispatchRefusalReportTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         for (file, expected) in [("Sources/fleetest/LocalDispatchLock.swift", 2), ("Sources/fleetest/RemoteRunDispatcher.swift", 2)] {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try SplitSource.read(file, root: root)
             XCTAssertEqual(text.components(separatedBy: "status.refused()").count - 1, expected, file)
             XCTAssertFalse(text.contains("status.refusalMessage"), "\(file) throws the refusal without writing the record")
         }
         // 状態を作らずに断るリモートの経路(以前のディスパッチ元は居ないが向こうの run は生きている)も記録を書く(Codex 再レビュー)
-        let remote = try String(contentsOf: root.appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"), encoding: .utf8)
+        let remote = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: root)
         guard let kept = remote.range(of: "case .keptBecauseRunIsAlive(let reason):"),
               let write = remote.range(of: "DispatchRefusalReport.write(", range: kept.upperBound..<remote.endIndex),
               let thrown = remote.range(of: "throw RemoteDispatchError.remoteSetupFailed(", range: kept.upperBound..<remote.endIndex) else {

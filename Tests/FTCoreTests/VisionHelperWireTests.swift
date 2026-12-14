@@ -161,7 +161,7 @@ final class VisionHelperWireTests: XCTestCase {
     /// 起動は RunOrchestrator.run の1か所・環境変数は ScenarioHost.childEnvironment から(run / api run の両方がここを通る)
     func testHelperIsWiredAtTheSharedRunEntryAndTheChildEnvironment() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let orchestrator = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"), encoding: .utf8)
+        let orchestrator = try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: root)
         XCTAssertTrue(orchestrator.contains("VisionHelperHost.acquire(project: project)"))
         XCTAssertTrue(orchestrator.contains("visionHelper?.release()"))
         let host = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/ScenarioHost.swift"), encoding: .utf8)

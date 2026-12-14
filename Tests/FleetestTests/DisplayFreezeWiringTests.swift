@@ -2,15 +2,18 @@
 // 配線は ProfileRunOrchestrator.make の 1 箇所(RunOrchestrator.checkLaneDisplay)。未注入は合法なので
 // コンパイルでは止まらない = 走査で固定する
 
+import FTTestSupport
 import XCTest
 
 final class DisplayFreezeWiringTests: XCTestCase {
 
     private static func code(_ path: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(path)
-        return try String(contentsOf: url, encoding: .utf8)
+        let raw = path == "Sources/FTCore/RunOrchestrator.swift"
+            ? try SplitSource.read(path, root: root)
+            : try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

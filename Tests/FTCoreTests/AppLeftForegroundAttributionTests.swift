@@ -3,6 +3,7 @@
 // ②appSwitcher() の後、スイッチャーが前面の間はアプリを読む・触るステップを撃たずに断る(ilocal F1)
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 /// in-app ブリッジの役。読みも操作も「届かない」で投げる(一時停止されたアプリの中のブリッジ)か、成功する
@@ -381,7 +382,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     /// 偽ドライバでは inapp-boost の「待ちの間に湧いた権限アラート」を再現できないのでソース走査
     func testSystemUIGateRunsAgainAfterEnabledWait() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         guard let wait = source.range(of: "try await awaitEnabledBeforeTap("),
               let again = source.range(of: "try await recheckSystemUIAfterToolWait(", range: wait.upperBound..<source.endIndex),
               let entrance = source.range(of: "let entrance = PreTouchEntrance.entrancePlan(", range: wait.upperBound..<source.endIndex)
@@ -397,7 +398,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     /// `scroll:` の探索が払いを撃った後の指の操作も、撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機に数える(DR-298)
     func testScrollSearchGesturesTriggerTheAlertRecheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(source.contains("toolWaitedForTarget = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0"), "探索の払いを契機に立てる行が無い")
         // 契機は探索の前に1回だけ宣言する(後ろで宣言し直すと探索の払いが消える)
         XCTAssertEqual(source.components(separatedBy: "var toolWaitedForTarget").count - 1, 1, "契機の宣言が1つでない")

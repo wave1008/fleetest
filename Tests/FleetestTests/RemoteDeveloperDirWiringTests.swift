@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import FTTestSupport
 
 /// `checkCompatibility` が選んだ `DEVELOPER_DIR` を toolchain probe と実際の run(remoteRunCommand)の
 /// **両方**が使うこと(RR-7)。別々に解決すると、照合した Xcode と実際に走る
@@ -46,12 +47,11 @@ final class RemoteDeveloperDirWiringTests: XCTestCase {
 
     private static var source: String {
         get throws {
-            let url = URL(fileURLWithPath: #filePath)
+            let root = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()  // FleetestTests
                 .deletingLastPathComponent()  // Tests
                 .deletingLastPathComponent()  // リポジトリルート
-                .appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift")
-            return try String(contentsOf: url, encoding: .utf8)
+            return try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: root)
         }
     }
 

@@ -4,14 +4,14 @@
 // ④分担の run で先に終わった機械の段階は、まだ走っている別機械を待たずに消える
 
 import XCTest
+import FTTestSupport
 import FTCore
 import FTRemote
 
 final class RemoteDispatchPreparingTests: XCTestCase {
     private func dispatcherBody() throws -> String {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent())
         let start = try XCTUnwrap(text.range(of: "private func performDispatch("))
         let end = try XCTUnwrap(text.range(of: "// MARK: - 0. レイアウト解決", range: start.upperBound..<text.endIndex))
         return String(text[start.upperBound..<end.lowerBound])

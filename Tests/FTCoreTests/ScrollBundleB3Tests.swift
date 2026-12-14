@@ -1,4 +1,5 @@
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 /// 縦の探索と横の棚の判定・既定の待ちの純粋部分
@@ -63,7 +64,7 @@ final class ScrollBundleB3Tests: XCTestCase {
     /// 配線: 断りは中心の判定と交わりの判定の両方を通る
     func testAcrossAxisRefusalIsWiredToTheVisibleWidth() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(source.contains("Self.acrossAxisLeftoverRefusalIfOutside(step, target: resolved?.0"), "撃つ前の断りが呼ばれていない")
         let judge = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+TapDiagnosis.swift"), encoding: .utf8)
         XCTAssertTrue(judge.contains("isOutsideAcrossSwipeAxis(target, container: container, searching: finger)"))

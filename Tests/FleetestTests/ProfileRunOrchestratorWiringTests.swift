@@ -3,6 +3,7 @@
 // 配線を見る走査(RunProgressLedgerWiringTests / SupplyLeaseHandOffWiringTests / RunnerMidRunRecheckTests)は
 // 共有ファイルだけを見て緑のまま、その経路だけ lease・進捗・再確認が抜ける。
 
+import FTTestSupport
 import XCTest
 
 final class ProfileRunOrchestratorWiringTests: XCTestCase {
@@ -11,10 +12,12 @@ final class ProfileRunOrchestratorWiringTests: XCTestCase {
                                   "Sources/fleetest/ApiRunCommand.swift"]
 
     private static func codeWithoutComments(_ path: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(path)
-        return try String(contentsOf: url, encoding: .utf8)
+        let raw = try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: root)
+            : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

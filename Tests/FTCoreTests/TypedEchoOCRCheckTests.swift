@@ -1,6 +1,7 @@
 // 読み返しの後の OCR 確認の対象を絞る門(費用が通常の入力に広がらない・OCR オフでは何もしない)
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class TypedEchoOCRCheckTests: XCTestCase {
@@ -79,7 +80,7 @@ final class TypedEchoOCRCheckTests: XCTestCase {
 
     func testTheTypePathCallsTheCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
+        let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         // 打鍵の成功経路は2つ(typeDriver 経由と主経路)。どちらからも確認を呼ぶ
         // 門(shouldCheck / shouldJudgeNothingDrawn)は typedTextDrawnFailure の中。呼び口は2つで、どちらも失敗を返す
         XCTAssertEqual(source.components(separatedBy: "typedTextDrawnFailure(driver:").count - 1, 2)

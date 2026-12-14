@@ -1,6 +1,7 @@
 // 表示条件がアプリへ届いたかの確かめ(DisplayAppCheck.swift)の純粋な部分と、その配線の走査。
 // 配線は緑の run では1度も通らない(届かない端末が無い)ので、呼び口の消失はソース走査で落とす。
 
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -9,7 +10,9 @@ final class DisplayAppCheckTests: XCTestCase {
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try path == "Sources/FTCore/RunOrchestrator.swift"
+            ? SplitSource.read(path, root: root)
+            : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     /// 既定値はリテラルで固定する(他のテストが差し替えても production の既定を1度は通す)

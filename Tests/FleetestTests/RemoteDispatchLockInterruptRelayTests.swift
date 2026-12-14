@@ -17,6 +17,7 @@
 
 import Foundation
 import XCTest
+import FTTestSupport
 
 final class RemoteDispatchLockInterruptRelayTests: XCTestCase {
 
@@ -28,9 +29,7 @@ final class RemoteDispatchLockInterruptRelayTests: XCTestCase {
     }
 
     private static func source() throws -> String {
-        try String(
-            contentsOf: repoRoot.appendingPathComponent("Sources/fleetest/RemoteRunDispatcher.swift"),
-            encoding: .utf8)
+        try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: repoRoot)
     }
 
     /// `marker` で始まる関数の本体(次の4スペース字下げの閉じ括弧まで)

@@ -1,5 +1,6 @@
 // 向きを戻す回復の操作: 戻せなかったら要求を戻して再び試し、続けて上限回失敗したら諦める。アラートの片付けの後に戻す。
 
+import FTTestSupport
 import XCTest
 @testable import FTAndroid
 @testable import FTCore
@@ -89,7 +90,9 @@ final class OrientationRestoreBeforeScenarioTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         func text(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            try path == "Sources/FTCore/RunOrchestrator.swift"
+                ? SplitSource.read(path, root: root)
+                : String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
         let orchestrator = try text("Sources/FTCore/RunOrchestrator.swift")
         let call = try XCTUnwrap(orchestrator.range(of: "await restoreOrientationAtRunEnd?(worker)"))

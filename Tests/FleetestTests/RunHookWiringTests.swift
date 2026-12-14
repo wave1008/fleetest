@@ -3,6 +3,7 @@
 
 import Foundation
 import XCTest
+import FTTestSupport
 
 final class RunHookWiringTests: XCTestCase {
     private var sources: URL {
@@ -11,7 +12,7 @@ final class RunHookWiringTests: XCTestCase {
     }
 
     private func text(_ path: String) throws -> String {
-        try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8)
+        try SplitSource.read(path, root: sources)
     }
 
     func testMachineSpanningParentsHoldTheStartGateUntilBeforeRunDecides() throws {

@@ -59,6 +59,8 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/ScrollFrameCandidates.swift": "スクロール容器の候補",
         "FTCore/SelectorNaming.swift": "セレクタ命名の被覆",
         "FTCore/StepExecutor+Actions.swift": "DSL の tap / doubleTap・ドラッグ",
+        "FTCore/StepExecutor+Actions+Tap.swift": "DSL の tap(撃つ前のキーボードの被覆)",
+        "FTCore/StepExecutor+Actions+Type.swift": "DSL の type(打った後のキーボード枠)",
         "FTCore/StepExecutor+Assert.swift": "assert の可視性",
         "FTCore/StepExecutor+DirectActions.swift": "直接操作(入力・Enter)",
         "FTCore/StepExecutor+Hold.swift": "hold",

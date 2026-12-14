@@ -2,6 +2,7 @@
 // 守るもの: ①外したキーをハートビートが書き戻さない ②持っていないキーのファイルを消さない
 // (同じファイルを供給フェーズの lease が持っている)。
 
+import FTTestSupport
 import XCTest
 @testable import FTCore
 
@@ -94,8 +95,7 @@ final class RunLeaseLedgerTests: XCTestCase {
         get throws {
             let url = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Sources/FTCore/RunOrchestrator.swift")
-            return try String(contentsOf: url, encoding: .utf8)
+            return try SplitSource.read("Sources/FTCore/RunOrchestrator.swift", root: url)
                 .split(separator: "\n", omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.hasPrefix("//") && !$0.hasPrefix("///") }
@@ -103,10 +103,11 @@ final class RunLeaseLedgerTests: XCTestCase {
     }
 
     private func body(of signature: String, in lines: [String]) -> [String]? {
-        guard let start = lines.firstIndex(where: { $0.hasPrefix(signature) }) else { return nil }
-        // 次のメソッド宣言の手前まで(この2メソッドは入れ子の関数を持たない)
+        guard let start = lines.firstIndex(where: { $0.hasPrefix(signature) || $0.hasPrefix("private " + signature) }) else { return nil }
+        // 次のメソッド宣言の手前まで(この3メソッドは入れ子の関数を持たない。分割先の extension の宣言は private を持たない)
         let rest = lines[(start + 1)...]
-        let end = rest.firstIndex { $0.hasPrefix("private func ") || $0.hasPrefix("private static func ") }
+        let end = rest.firstIndex { $0.hasPrefix("func ") || $0.hasPrefix("static func ")
+            || $0.hasPrefix("private func ") || $0.hasPrefix("private static func ") }
             ?? lines.endIndex
         return Array(lines[(start + 1)..<end])
     }
@@ -125,9 +126,9 @@ final class RunLeaseLedgerTests: XCTestCase {
     func testRetiredWorkerKeepsItsRunLeaseUntilTheSupervisorGivesUp() throws {
         let lines = try orchestratorCode
         // runWorker は裏の準備を待つ包みで、離脱の return と完走時の release は本体の runWorkerLoop にある。包みにも release を置かせない
-        guard let wrapper = body(of: "private func runWorker(", in: lines),
-              let loop = body(of: "private func runWorkerLoop(", in: lines),
-              let supervise = body(of: "private func superviseWorker(", in: lines) else {
+        guard let wrapper = body(of: "func runWorker(", in: lines),
+              let loop = body(of: "func runWorkerLoop(", in: lines),
+              let supervise = body(of: "func superviseWorker(", in: lines) else {
             return XCTFail("runWorker / runWorkerLoop / superviseWorker が見つからない(走査の前提が崩れた)")
         }
         let runWorker = wrapper + loop

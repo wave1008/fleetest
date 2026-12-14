@@ -3,6 +3,7 @@
 // 指の2点が別々のものに載ると、ピンチにならず片方に持っていかれてパンになる。
 
 import XCTest
+import FTTestSupport
 @testable import FTCore
 
 final class PinchRegionTests: XCTestCase {
@@ -104,6 +105,7 @@ extension PinchRegionTests {
     private func source(_ relativePath: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
+        if relativePath == "Sources/FTCore/StepExecutor+Actions.swift" { return try SplitSource.read(relativePath, root: root) }
         return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
     }
 
