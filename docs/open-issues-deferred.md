@@ -402,6 +402,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 
 - 再発(2026-12-06・版 986cb4e20・amax F2): M1Max の E2E-RN の Android で枠なしの `tap("#tag_15", scroll: .right)` が赤・失敗の払いで縦の一覧の `#row_04` が押された(selected=row_01 → row_04。1/1)。`withScrollRight(scrollFrame:)` なら緑・Flutter は `scroll-redirected-to-container` 付きで緑
 - 再発(2026-12-07・探索 aultra): E2EX-RN(Android・縦・-02)のページャで枠なしの `tap("#btn_page_3", scroll: .right)` が「nothing moved」で赤・案内 `withScrollRight(scrollFrame: "#pager_main")`(1/1)。
+- 再発(2026-12-14・探索 r4 ilocal・aultra F1): iOS(inapp-boost)の E2EX-iOS・Flutter・RN・CMP のページャで枠なしの `tap("#btn_page_3", scroll: .right)` が「moved 0 of 402」で赤(4/4)・E2E-iOS と E2E-RN の横の棚も同じ(Flutter・CMP の棚は救済で緑)。CMP の棚は `.right` の緑の直後の `tap("#tag_02", scroll: .left)` が赤(1/1)。Android の E2EX のページャの最後のページからの `exist("#txt_page_1", scroll: .left)` は CMP だけ救済で緑・Flutter と RN は赤(各 1/1)。`scrollFrame:` を付けると届く
 
 ### OI-481 Apple マップ(iPad)の地図モードのボタンが、ツールのどの押し方でも開かない(木にメニューが出ないのではなく、メニューが開かない)
 - 状態: 再現済み
@@ -503,6 +504,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 材料の見直し(2026-11-26・コードと API の読み、デバイス未測定): ①の材料(画素)は DR-233 の撃つ前の OCR で入っている。描かれた位置を押す・断るへ上げるのは全体の回帰で誤検知 0 を確かめてから
 - 全体の回帰(2026-11-26 夕・489cb16・4 台・24 対象・1,189 本・全部緑。iOS は inapp-boost と Android): 撃つ前の注記 `tap-target-drawn-over` は 0 件 = DR-233 の見直しの条件(誤検知 0)を満たした。撃つ前に断る・描かれた位置を押すへ上げるかはユーザーの決定待ち
 - 2026-11-26(DR-234): 撃たずに断るのは XCUITest が座標で撃つ iOS だけに決めた。①の Android の Flutter は今までどおり撃って注記(押した後の値の確かめが赤にする)
+- 再発(2026-12-14・探索 r4 alocal F1): E2EX-Flutter(Android)の「入力の種類」のオートコンプリートで `tap("#auto_opt_jamaica")` が done なのに選ばれず `auto=none`(DSL 3/3・MCP 2/2)。キーボードを閉じた後の木の枠は (48,1845)(「国」欄に重なる位置)・adb の画面の文字は約 y=2170。E2EX-CMP・E2EX-RN は緑
 
 ### OI-211 xcuitest モードで、SwiftUI の隠れるバーを送って戻した後の FAB への tap が「行が手前」と断られる
 - 状態: 再現済み
@@ -567,6 +569,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 追記(2026-12-11・探索 r2 aultra F4): MCP の文言が割れる — E2EX-Flutter の日付ピッカー(窓は 1 つ・Flutter 内のダイアログ・M1Ultra Pixel 10 Pro -01・3/3 = 日付ピッカー 1・アラート 2)で `ft_tap #nope` は「no element matches #nope on the current screen — nothing was sent.」だけ、`ft_batch "tap '#nope'"` は「the app is showing a dialog (its semantics report a dialog role) and the screen tree does not include what is behind it / If the target is behind it, close the dialog first」と言う(同じ状態で割れる)。`ft_scroll_to` は日付のカレンダーの中を 3 回スワイプしてダイアログに触れない。原因の観測: 材料不足(`ft_tap` と `ft_batch` の組み立てが別の関数のはずだが読んでいない)。直しとの関係: c43d51736 は Android の「アプリ自身の窓」だけで、Flutter の role=dialog の名指しは `ft_batch` にしか無い可能性
 - 追記(2026-12-11・探索 r3 iultra・amax F4): xcuitest でダイアログを出したままの `notExist(裏の #id)` の緑に付く注記が SUT で割れる — RN は `tree-underreported`、CMP・Flutter は注記なし(各 2 形)。`TreeCoverage.underreports` の `collapsedTreeSuspectsModal` は「描かれた要素のどれかが上端(safeAreaTop)から 0.05 以内に届くか」を見るので、CMP の全面の scrollView(y=0)・Flutter の全面の "Dismiss"(y=0)が「上端に届いている」と数えられ、RN の短い木だけが置き換えられた木と見なされる(ダイアログかどうかでなく木の形で決まる)。`ifCanSelect` は 3 SUT とも注記なしの skipped。Android の Flutter のナビゲーションドロワーを開いたままの `notExist("#btn_open_drawer")` も注記なしの緑(1/1)
 - 再発(2026-12-13・探索 r2 amax): ①の Android の release の形 — M1Max -01・E2EX-Flutter で DropdownMenu を開いたまま裏の `tap("#txt_menu_result")` が「cannot resolve the locator … add waitSeconds:」で赤(全面の `clickable "Dismiss menu" (0,0 1280x2856)` が木にある・1/1)。①の iOS の残り(r2 ilocal2 F1・imax F1・ilocal・im4 の再発)は、MCP の「画面の大半が空」の判定を材料に OI-798 へ切り出した
+- 再発(2026-12-14・探索 r3 im4 F2): E2EX-Flutter・E2EX-RN(iOS・inapp-boost)でドロワーを開いたまま背面の要素を探す失敗文がドロワーに触れず、Flutter は「scroll: / waitSeconds: を足せ」と案内する(各 5/5)。背面への `notExist` は注記なしの ✅(Flutter・RN 各 1/1)。ボトムシートでも Flutter で同じ(1/1)。RN・CMP のボトムシートは `absence-behind-modal` の注記が付く
 
 ### OI-181 iPhone SE3 でタブバーの下に潜った要素を、容器を送らずに断る
 - 状態: 再現済み

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 低頻度の台帳項目(docs/open-issues.md「低頻度」)の再現シナリオを回し続けて、赤の出た回の材料を貯める(docs/verification/operations.md「低頻度の項目の反復」)。
+# 低頻度の台帳項目(docs/open-issues-waiting.md「低頻度」)の再現シナリオを回し続けて、赤の出た回の材料を貯める(docs/verification/operations.md「低頻度の項目の反復」)。
 # 対象の表は Scripts/soak-targets.json(OI の ID → project / profile / scenario / watch)。
 # 1周 = 各対象を `fleetest run --project … --profile … --scenario …` で1回。終了コードを見て、run の結果 JSON
 # (TestProjects/<project>/results/runs/、docs/results-json.md)から失敗ステップの事実を拾い、<out>/ledger.ndjson へ1行ずつ足す。

@@ -931,7 +931,7 @@ extension StepExecutor {
         // 撃ったスワイプ数と、**振っても木が1文字も変わらなかった**連続回数。
         // 端に着いた後も上限まで振り続けるのは丸損なので、2周続けて変化が無ければ打ち切る
         // (1周で切らないのは、遅れて描画される行を「動かなかった」と誤断しないため)
-        var swipes = 0
+        var swipes = 0 { didSet { scrollSwipesThisStep = swipes } }  // 投げて終わる経路(ブリッジの切断)でも撃った本数を execute の失敗文へ残す(`driverFailureTextNotingSentSwipes`)
         var targetSeenForward = false  // 前向きの読みに対象が一度でも居たか(逆走査で見つけた注記が「行き過ぎ」と言えるかの材料)
         var unmovedRounds = 0
         /// 既定の払いの始点が別の一覧(半分のシート)に落ちる間は、比べる一覧の見えている帯から払う(`unframedSwipeAvoidingOtherScrollable`)。

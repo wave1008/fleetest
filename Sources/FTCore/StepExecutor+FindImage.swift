@@ -63,10 +63,9 @@ extension StepExecutor {
                 previous = signature
                 if unchanged >= 2 { break }
                 if Self.scrollFrameUnresolved(step, in: snapshot) {
-                    noteCodesThisStep.insert(.scrollFrameMissing)
-                    return StepOutcome(status: failed(
-                        .notFound, Self.scrollFrameFailFastMessage(
-                            step, action: "swipe", swipes: swipes, typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot))))
+                    return StepOutcome(status: await scrollFrameDisappearedStatus(
+                        step, action: "search", swipes: swipes, owner: snapshot.sessionBundleID,
+                        typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot)))
                 }
                 if try await swipeWithFallback(direction, intent: .search,
                                                path: scrollPath(step: step, intent: .search, in: snapshot),

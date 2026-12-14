@@ -476,4 +476,80 @@ final class BranchHeadingRuntimeTests: XCTestCase {
         }
         XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2)
     }
+
+    // MARK: 1行に書いた形(行から走った枝を決められない = 見出しを出さない)
+
+    private func oneLineChain(line: Int) -> FTIfChain {
+        FTIfChain(line: line, end: line, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: true, branches: [
+            FTIfBranch(condition: "v", start: line, end: line, hasCommands: true),
+            FTIfBranch(condition: "", start: line, end: line, hasCommands: true)])
+    }
+
+    func testOneLineIfElseSaysNothingAboutWhichBranchRan() {
+        let b = base
+        let steps = run([table([oneLineChain(line: b + 1)])]) { core in step(core, b + 1); step(core, b + 3) }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 0, "\(rows(steps))")
+    }
+
+    func testOneLineElseIfChainSaysNothing() {
+        let b = base + 1
+        let chain = FTIfChain(line: b, end: b, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: true, branches: [
+            FTIfBranch(condition: "n == 2", start: b, end: b, hasCommands: true),
+            FTIfBranch(condition: "n == 1", start: b, end: b, hasCommands: true),
+            FTIfBranch(condition: "", start: b, end: b, hasCommands: true)])
+        let steps = run([table([chain])]) { core in step(core, b) }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 0)
+    }
+
+    /// 1行の入れ子: 外が決められないので、走らなかった側の内側の if の見出しも出さない
+    func testOneLineNestedIfSaysNothingForTheInnerChain() {
+        let b = base + 1
+        let inner = FTIfChain(line: b, end: b, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false,
+                              branches: [FTIfBranch(condition: "w", start: b, end: b, hasCommands: true)])
+        let steps = run([table([oneLineChain(line: b), inner])]) { core in step(core, b) }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 0)
+    }
+
+    /// 1行の形の後ろのステップで、偽の else の無い if とも言わない・同じ表の複数行の形は今までどおり言う
+    func testOneLineChainGetsNoFalseHeadingLaterAndMultiLineChainsStillSpeak() {
+        let b = base
+        let steps = run([table([chain(), oneLineChain(line: b + 20)])]) { core in
+            step(core, b + 4)
+            step(core, b + 20)
+            step(core, b + 30)
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.map { $0.comment }, ["if c1 → false / else if c2 → true"])
+    }
+
+    /// 最後の else が無い1行の連なり(`if a { x() } else if b { y() }`)で x() が走った後の後ろのステップでも、偽と言わない
+    /// (行から走った枝を決められないので、通過は言わずに済ませた扱い)
+    func testOneLineChainWithoutFinalElseGetsNoFalseHeadingLater() {
+        let b = base + 1
+        let chain = FTIfChain(line: b, end: b, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false, branches: [
+            FTIfBranch(condition: "a", start: b, end: b, hasCommands: true),
+            FTIfBranch(condition: "b", start: b, end: b, hasCommands: true)])
+        let steps = run([table([chain])]) { core in step(core, b); step(core, b + 5) }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 0, "\(rows(steps))")
+    }
+
+    /// 1行の入れ子の内側(else の無い if)も、後ろのステップで偽と言わない
+    func testOneLineNestedInnerGetsNoFalseHeadingLater() {
+        let b = base + 1
+        let inner = FTIfChain(line: b, end: b, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false,
+                              branches: [FTIfBranch(condition: "w", start: b, end: b, hasCommands: true)])
+        let steps = run([table([oneLineChain(line: b), inner])]) { core in step(core, b); step(core, b + 5) }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 0, "\(rows(steps))")
+    }
+    /// 同じ行で始まり条件の並びも同じ外と内(`if w { if w { A }` の後に外の続きの行)は、終わりの行で控えを分ける。
+    /// 共有すると、外の枝の続きのステップで内の「通過」を食い違わせ、真で入った後に「→ false」を言う
+    func testSameLineChainsWithTheSameConditionsKeepSeparateState() {
+        let b = base + 1
+        let outer = FTIfChain(line: b, end: b + 2, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false,
+                              branches: [FTIfBranch(condition: "w", start: b, end: b + 2, hasCommands: true)])
+        let inner = FTIfChain(line: b, end: b, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false,
+                              branches: [FTIfBranch(condition: "w", start: b, end: b, hasCommands: true)])
+        let steps = run([table([outer, inner])]) { core in step(core, b); step(core, b + 1); step(core, b + 5) }
+        XCTAssertFalse(rows(steps).contains { $0.hasPrefix("branch:if w → false") }, "\(rows(steps))")
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2, "\(rows(steps))")
+    }
 }

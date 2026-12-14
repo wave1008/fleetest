@@ -1080,7 +1080,7 @@ public final class StepExecutor {
             let error = await attributingBackgroundedApp(thrown)
             if let absent = absenceOnStoppedAppOutcome(step: step, error: error, durationMs: Self.ms(clock.now - start), phase: phase) { return absent }
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
-            return StepOutcome(status: .failed(await driverFailureText(for: error, step: step)),
+            return StepOutcome(status: .failed(await driverFailureTextNotingSentSwipes(for: error, step: step)),
                                timing: StepTiming(durationMs: Self.ms(clock.now - start),
                                                   snapshotMs: phase.snapshotMs,
                                                   actionMs: phase.actionMs, waitMs: phase.waitMs,

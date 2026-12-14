@@ -157,11 +157,9 @@ extension StepExecutor {
             // **明示 scrollFrame が解決できないなら、ここで打ち切る(1本も振らない)**。
             // 黙って全画面スワイプへ退化させない(runScrollSearch の fail-fast と同じ理由)
             if let latest, await scrollFrameGone(&step, in: latest, swipesSent: sentSwipes, phase: &phase) {
-                noteCodesThisStep.insert(.scrollFrameMissing)
-                return StepOutcome(status: failed(
-                    .notFound,
-                    Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: sentSwipes,
-                                                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest))))
+                return StepOutcome(status: await scrollFrameDisappearedStatus(
+                    step, action: "swipe", swipes: sentSwipes, owner: latest.sessionBundleID,
+                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest)))
             }
             let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) }
             if let latest { noteScrimStart(path: path, step: step, in: latest, finger: direction, intent: .search) }
@@ -180,6 +178,11 @@ extension StepExecutor {
             // **常に引き継ぐ**: settledSignature は毎回木を撮り直しているので
             // 追加コストは無い。scrollFrame 未指定でもキーボードの開閉は周回ごとに変わりうる
             latest = settled.snapshot
+            // 送りの後の木が別アプリのもので、アプリのプロセスが居ないなら、残りを別アプリの画面へ送らずに止める
+            // (照会は持ち主が対象アプリと違うときだけ = `AppProcessGone.isGone`)
+            if let gone = await appGoneFailure(owner: settled.snapshot.sessionBundleID, sentSwipes: sentSwipes, swipeKind: "scroll") {
+                return StepOutcome(status: failedWithoutKind(gone))
+            }
         }
         var notes: [String] = []
         if viaXCUITest { notes.append("fell back to XCUITest") }
@@ -377,11 +380,9 @@ extension StepExecutor {
             // **明示 scrollFrame が解決できないなら、ここで打ち切る(1本も振らない)**。
             // 黙って全画面スワイプへ退化させない
             if await scrollFrameGone(&step, in: settled.snapshot, swipesSent: sentSwipes, phase: &phase) {
-                noteCodesThisStep.insert(.scrollFrameMissing)
-                return StepOutcome(status: failed(
-                    .notFound,
-                    Self.scrollFrameFailFastMessage(step, action: "swipe", swipes: sentSwipes,
-                                                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: settled.snapshot))))
+                return StepOutcome(status: await scrollFrameDisappearedStatus(
+                    step, action: "swipe", swipes: sentSwipes, owner: settled.snapshot.sessionBundleID,
+                    typeAdvice: Self.scrollFrameTypeAdvice(step, in: settled.snapshot)))
             }
             previous = contentSignature
             // **Android の AX 申告で「もう動かせない」と分かるなら、確かめの1本を送らずに端と確定する**
@@ -929,9 +930,10 @@ extension StepExecutor {
         // 素直に書くと次の type が「フォーカスが無い」で落ちていた。
         // **払うのは tap の直後だけ**(木を1枚読む)。自動フォーカスに任せる書き方や、
         // pressEnter で欄を移った直後の type は読み足さない。
-        // 改行入りは typeDriver(XCUITest)へ回す経路があり ref の体系が別なので触らない
+        // 改行入りは typeDriver があるとき(inapp-boost)だけ XCUITest へ回り ref の体系が別なので触らない。typeDriver が無い構成
+        // (Android・xcuitest モード)は主ドライバの ref のまま打てるので通す(通さないと焦点の残った前の欄へ改行つきで入る)
         // 直前に叩いた欄は tap だけでなく、hideKeyboard を挟んだ直前の type / clearInput の欄も含む(`tapTargetBeforeThisStep`)
-        if let tapped = tapTargetBeforeThisStep, !text.contains("\n"),
+        if let tapped = tapTargetBeforeThisStep, typeDriver == nil || !text.contains("\n"),
            let recovered = try await retypeTargetIfUnfocused(after: tapped, phase: &phase) {
             // retypeTargetIfUnfocused が撮った撮り直し後の snapshot の keyboardFrame
             // (= 打つ前の状態。retypeRescueKeyboardFrame の doc)
@@ -973,7 +975,9 @@ extension StepExecutor {
             }
             let recoveredPrior = TypedInputCheck.Prior(
                 target: recovered, priorValue: TypeReadback.normalizedValue(of: recovered), replace: false,
-                treeBefore: [])
+                // 打つ前の木(撮り直し後)= 途中に改行のある text の誤配の検知(`newlineMisdelivery`)が他の欄の変化を比べる相手。
+                // recovered も同じ木から引いたので焦点の有無は変わらない
+                treeBefore: retypeRescueTreeBefore)
             if let failure = await typedInputFailure(driver, prior: recoveredPrior, text: text, phase: &phase) {
                 return StepOutcome(status: .failed(failure))
             }
@@ -986,6 +990,8 @@ extension StepExecutor {
                 keyboardWaitFollowsFieldTap = false
                 pendingTypeEndedWithNewline = text.hasSuffix("\n")
             }
+            // 改行(IME アクション)で焦点は次の欄へ移りうる = 下の通常経路と同じく叩いた欄を覚えたままにしない
+            if text.contains("\n") { lastTapTarget = nil; lastTypedField = nil }
             return StepOutcome(status: .passed,
                                driverFallback: Self.joinNotes(replaceFallbackNote,
                                    "typed into \(TapTargetGeometry.describe(recovered))"

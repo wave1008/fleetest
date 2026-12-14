@@ -178,11 +178,12 @@ extension StepExecutor {
     /// `launchedBundleID` が nil(起こしていない・home / アプリ切替 / 終了の後)・照会が注入されていない・iOS では何も言わない。
     /// `sentSwipes`: このステップの探索が撃ち終えた送りの数(`scrollSwipesThisStep`)。0 より大きければ「何も送っていない」と言わない。
     /// 送る前・探索の中・ステップの外(`canSelect`)の呼び手は 0 のまま(`scrollSwipesThisStep` はステップの外では前のステップの値)
-    public func appGoneFailure(owner: String?, sentSwipes: Int = 0) async -> String? {
+    /// `swipeKind`: 送りの呼び名(`AppProcessGone.messageAfterSwipes`)
+    public func appGoneFailure(owner: String?, sentSwipes: Int = 0, swipeKind: String = "search") async -> String? {
         guard let launched = launchedBundleID, let probe = appProcessRunning, let owner else { return nil }
         guard await AppProcessGone.isGone(launched: launched, owner: owner, processRunning: { await probe(launched) })
         else { return nil }
-        if sentSwipes > 0 { return AppProcessGone.messageAfterSwipes(launched: launched, owner: owner, sentSwipes: sentSwipes) }
+        if sentSwipes > 0 { return AppProcessGone.messageAfterSwipes(launched: launched, owner: owner, sentSwipes: sentSwipes, swipeKind: swipeKind) }
         return AppProcessGone.message(launched: launched, owner: owner)
     }
 

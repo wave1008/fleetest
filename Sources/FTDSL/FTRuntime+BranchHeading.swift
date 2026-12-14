@@ -9,7 +9,7 @@ import FTCore
 
 /// 見出しの判定の控え(scene・節が変わったら捨てる = `DisplayDepthStack` と同じ区切り)
 struct BranchHeadingState {
-    /// 連なり(ファイル#最初の if の行)ごとの、今入っている枝と、そこで最後に記録されたステップ
+    /// 連なりごと(鍵は `branchHeadings` の `entryKey`)の、今入っている枝と、そこで最後に記録されたステップ
     struct Entry {
         var branch: Int
         var lastLine: Int
@@ -50,9 +50,27 @@ extension FTDriveCore {
             .filter { relativePath($0.file) == stepFile }.flatMap(\.ifChains).sorted { $0.line < $1.line }
         guard !chains.isEmpty else { return [] }
         var headings: [(line: Int, text: String)] = []
-        func entryKey(_ chain: FTIfChain) -> String { "\(stepFile)#\(chain.line)" }
+        // 行だけを鍵にすると、同じ行に外と内が乗る1行の入れ子が控えを共有し、外の更新が内の「通過」を食い違わせる。条件の並びも鍵に入れる
+        func entryKey(_ chain: FTIfChain) -> String {
+            "\(stepFile)#\(chain.line)#\(chain.end)#" + chain.branches.map(\.condition).joined(separator: "\u{1F}")
+        }
+        // 行に2つ以上の枝が乗る連なり(1行に書いた `if c { A } else { B }`)は、行から走った枝を決められない = 見出しを出さない(DR-1)。
+        // その枝の中に入れ子になった連なりも、外の枝が走ったか分からないので出さない
+        let ambiguous = chains.filter { $0.branches.filter { $0.start <= line && line <= $0.end }.count >= 2 }
         for chain in chains where sameFunction(relativeFile: stepFile, line: chain.line, other: line) {
             let entry = _stepDisplay.branch.entries[entryKey(chain)]
+            let isAmbiguous = ambiguous.contains(chain)
+            // 同じ行に外と内が乗る1行の入れ子もあるので、行番号でなく連なりそのもので見分ける
+            let insideAmbiguous = ambiguous.contains { outer in
+                outer != chain && outer.branches.contains { $0.start <= chain.line && chain.line <= $0.end }
+            }
+            if isAmbiguous || insideAmbiguous {
+                // 通過は言わずに済ませた扱い(後ろのステップで偽と言わない)。入った枝の控えは持たない
+                _stepDisplay.branch.entries[entryKey(chain)] = nil
+                _stepDisplay.branch.passed[entryKey(chain)] = chain.end
+                _stepDisplay.branch.passedCommands[entryKey(chain)] = nil
+                continue
+            }
             if let active = chain.branches.firstIndex(where: { $0.start <= line && line <= $0.end }) {
                 // 行が戻る・同じ行の同じコマンド = 入り直し(if を囲むループ)。枝の中にループがあれば、それは枝の中の周 = 入り直しではない
                 let loopsInside = chain.branches[active].containsLoop

@@ -31,9 +31,10 @@ public enum AppProcessGone {
 
     /// 探索が送りを撃って終わった後の読みで消えていた回の断り文(`message` の「何も送っていない」は事実に反する)。
     /// 送りがどこに当たったか・いつ落ちたかは測っていないので言わない
-    public static func messageAfterSwipes(launched: String, owner: String, sentSwipes: Int) -> String {
+    /// `swipeKind`: 送りの呼び名(探索 = "search"・scrollDown 等の繰り返し = "scroll"・flick = "flick")
+    public static func messageAfterSwipes(launched: String, owner: String, sentSwipes: Int, swipeKind: String = "search") -> String {
         "the app process (\(launched)) is not running, and the screen read for this step belongs to \(owner)"
-            + " — this step sent \(sentSwipes) search swipe(s) before that read and nothing after it. The selector can match"
+            + " — this step sent \(sentSwipes) \(swipeKind) swipe(s) before that read and nothing after it. The selector can match"
             + " another app's screen, so the result would not be about \(launched)"
             + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
@@ -52,5 +53,11 @@ public enum AppProcessGone {
             + " — the search stopped after \(sentSwipes) swipe(s). The selector can match another app's screen, so the result"
             + " would not be about \(launched)"
             + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
+    }
+
+    /// in-app ブリッジが切れた失敗文(ドライバへ届かない失敗)の1行目へ足す節。ステップがその中で送りを撃ち終えていた本数だけを言う
+    /// (送ったのは事実・どこに当たったか・届いたか・送りの後に別の操作を撃ったかは言わない。切れた瞬間に撃っていた1本は数えない)
+    public static func bridgeWentAwayAfterSwipes(sentSwipes: Int) -> String {
+        " — this step had sent \(sentSwipes) swipe(s) before the bridge went away"
     }
 }

@@ -217,7 +217,7 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
 
 ## 低頻度の項目の反復(`Scripts/soak.py`)
 
-台帳(docs/open-issues.md)の「低頻度」(数十〜数百回に1回)の項目は「次に出たら材料を見る」で止まる。**空いた機械(ランナー機・夜間)で
+台帳(docs/open-issues-waiting.md)の「低頻度」(数十〜数百回に1回)の項目は「次に出たら材料を見る」で止まる。**空いた機械(ランナー機・夜間)で
 再現シナリオを回し続け、出た回の事実を貯める**のがこのスクリプト。直す・原因を言うものではない(原因は材料を読んでから = MN-108)。
 
 - **対象の表は `Scripts/soak-targets.json`**(キー = OI の ID。`project` / `profile` / `scenario`(クラス名か クラス.メソッド・配列可)/

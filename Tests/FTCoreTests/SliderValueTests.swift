@@ -78,7 +78,7 @@ final class SliderValueTests: XCTestCase {
     /// 直接置く操作が値を動かした後の送りの断りは、動かした事実を失敗文に載せる
     func testMovedBySetNoteSaysOnlyWhatMoved() {
         XCTAssertEqual(SliderValueLoop.movedBySetNote(before: "80", after: "20"),
-                       " (the value read '80' before the direct set and '20' after it, so the slider had already moved before this)")
+                       " (the direct set had already moved it from '80' to '20' before the steps; it was not moved back to '80')")
         XCTAssertNil(SliderValueLoop.movedBySetNote(before: "20", after: "20"))
         XCTAssertNil(SliderValueLoop.movedBySetNote(before: "50", after: "50.0"))
         XCTAssertNil(SliderValueLoop.movedBySetNote(before: "75%", after: "75"))
@@ -274,6 +274,42 @@ final class SliderValueTests: XCTestCase {
             XCTAssertTrue(failure.description.contains("stopped at '0%'"), failure.description)
             XCTAssertTrue(failure.description.contains("'0%' to '100%'"), failure.description)
             XCTAssertEqual(probes.last, 0, "\(probes)")
+        }
+    }
+
+    /// **開始の値が既に目当ての側の端なら、反対の端も読んで「範囲の外」と言う**(片側の読みだけで両端が同じ値に見え、
+    /// 動く部品に「it does not move this way」と言っていた)。つまみは目当てに近い端へ撃ち直して残す
+    func testPositionOutOfRangeFromTheEndItAlreadyRestsOn() async throws {
+        for (start, wanted, nearEnd, shown) in [((1.0, "100%"), 120.0, 1.0, "100%"), ((0.0, "0%"), -5.0, 0.0, "0%")] as [((Double, String), Double, Double, String)] {
+            var probes: [Double] = []
+            do {
+                _ = try await SliderValueLoop.byPosition(start: (start.0, start.1), wanted: wanted, resolution: 1.0 / 370) { p in
+                    probes.append(p)
+                    return self.steppedValue(p)
+                }
+                XCTFail("通った")
+            } catch let failure as SliderValueLoop.Failure {
+                XCTAssertTrue(failure.description.contains("it is outside what the slider reaches ('0%' to '100%')"), failure.description)
+                XCTAssertFalse(failure.description.contains("does not move"), failure.description)
+                XCTAssertTrue(failure.description.contains("stopped at '\(shown)'"), failure.description)
+                XCTAssertEqual(probes, [nearEnd, 1 - nearEnd, nearEnd], "端 → 反対の端 → 近い端へ撃ち直し: \(probes)")
+            }
+        }
+    }
+
+    /// 端に居る開始の値でも、反対の端も同じ値なら動かない部品(両端を読んだ文)。撃った位置は 端 → 反対の端 だけ
+    func testPositionFromTheEndOnAPartThatDoesNotMoveSaysSo() async throws {
+        var probes: [Double] = []
+        do {
+            _ = try await SliderValueLoop.byPosition(start: (1.0, "100"), wanted: 120, resolution: 1.0 / 370) { p in
+                probes.append(p)
+                return "100"
+            }
+            XCTFail("通った")
+        } catch let failure as SliderValueLoop.Failure {
+            XCTAssertTrue(failure.description.contains("moving to either end of it left the value at '100', so it does not move this way"),
+                          failure.description)
+            XCTAssertEqual(probes, [1, 0])
         }
     }
 

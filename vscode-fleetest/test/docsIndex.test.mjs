@@ -118,9 +118,10 @@ export function issueAttributes(text) {
     .map((m) => ({ id: m[1], values: m[2].match(/^- 属性: (.+)$/)?.[1].split("・") ?? [] }));
 }
 
-// 先頭の属性が「据え置き」の項目は open-issues-deferred.md に分けてある(大きさの上限)。属性の表は open-issues.md にあり両方を数える
+// 先頭の属性が「据え置き」の項目は open-issues-deferred.md、木に材料なし・低頻度・環境側は open-issues-waiting.md に分けてある(大きさの上限)。
+// 属性の表は open-issues.md にあり3つを数える
 function openIssuesText() {
-  return ["open-issues.md", "open-issues-deferred.md"].map((f) => readFileSync(path.join(DOCS, f), "utf8")).join("\n");
+  return ["open-issues.md", "open-issues-waiting.md", "open-issues-deferred.md"].map((f) => readFileSync(path.join(DOCS, f), "utf8")).join("\n");
 }
 
 test("open-issues の項目は属性の次に運用と優先度の行を持つ", () => {
@@ -131,9 +132,9 @@ test("open-issues の項目は属性の次に運用と優先度の行を持つ",
   assert.deepEqual(missing, [], "docs/open-issues.md の項目に `- 運用: …` / `- 優先度: 高|中|低 — 理由` の行が無い(属性の行の次に置く。書式は docs/README.md「台帳の項目」)");
 });
 
-// 費用は優先度の次の行(DR-268)。据え置きの台帳は棚卸しの前の項目を含むので open-issues.md だけを見る
+// 費用は優先度の次の行(DR-268)。据え置きの台帳は棚卸しの前の項目を含むので open-issues.md と open-issues-waiting.md だけを見る
 test("open-issues の項目は優先度の次に費用の行を持つ", () => {
-  const text = readFileSync(path.join(DOCS, "open-issues.md"), "utf8");
+  const text = ["open-issues.md", "open-issues-waiting.md"].map((f) => readFileSync(path.join(DOCS, f), "utf8")).join("\n");
   const missing = [...text.matchAll(/^### (OI-\d+)[^\n]*\n(?:[^\n]*\n){5}([^\n]*)/gm)]
     .filter((m) => !/^- 費用: [軽重] — \S/.test(m[2])).map((m) => m[1]);
   assert.ok(text.match(/^### OI-\d+/gm).length > 0, "docs/open-issues.md の項目(`### OI-n …`)が読めない");

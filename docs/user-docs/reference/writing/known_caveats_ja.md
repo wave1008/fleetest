@@ -178,6 +178,7 @@
 
 ### pressEnter, hideKeyboard
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
+- [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
 - [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native の inapp-boost は Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
 - [現時点の制約: inapp-boost の Flutter はリターンキーが既定(↵)の1行の欄にも Enter を送らない](../commands/press_enter_hide_keyboard_ja.md#注意点) — `TextInputAction.newline` の欄です(Enter なら閉じられます。`unspecified`・`none` の欄は Enter でも閉じません)。欄が複数行かを読めないためです。アプリの閉じるボタンなどで閉じます。
 - [キーボードの下にある対象は先にキーボードを閉じてから操作される](../commands/press_enter_hide_keyboard_ja.md#注意点) — `tap` / `type` / `clearInput` は先に副作用のない手段で閉じます。閉じられないと、上端が見えていれば見えている部分を押し(`type` / `clearInput` はフォーカスが当たったと確認してから入力する・消す)、見えていなければ触らず失敗します。リターンキーが必要なら先に `pressEnter()` を呼びます。探索の MCP `ft_tap` / `ft_type` も同じく Enter を送らずに閉じてから操作します。
@@ -332,7 +333,7 @@
 - [`switch` の `case` の中のステップは直前の行の子に見える](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — `switch` にも `case` にも自分の行が無いためです。分岐の結果を読みたいときは `if` に書き直すか、`case` の中の最初にコメントを書いてください。
 - [`@DescribeCommands` を付けられる場所は限られる](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 共通の関数・extension の中の関数のコメントを出すには関数ごとに `@DescribeCommands` を付けます。extension に付けるとコンパイルエラー、同じ型の中(またはトップレベル)の同じ名前の関数2つ、ジェネリックな型・プロトコルの extension の中の関数、関数の中のローカル関数に付けてもコンパイルエラーです。
 - [コメントの範囲の最後の文が実行されないと、コメントは次の範囲の前(無ければ節の終わり)に出る](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 最後の文が分岐で走らないと、コメントの位置が実行の順からずれます。別々に出したい文の間は空行で区切ります。ループの直前のコメントと、DSL のコマンドを含まない行(自作の関数だけを呼ぶ行)のコメントは使われません。ループの中で `procedure` だけを覆うコメントも出ません。
-- [`else` の無い `if` が偽だったときの見出しは、位置によっては出ない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 走った枝は「本体のステップが記録されたこと」で決めるので、`→ false` の見出しは同じブロックの中に `if` の後ろのステップが必要です(ブロックの最後の文の `if` では出ません)。本体に DSL のコマンドが無い `if` と `procedure` の中の `if` は見出しを出しません。枝のコマンドが内側の `if` やループの中にしか無い `if` も `→ false` を出しません。条件がステップを記録する1行の `if` は偽でも `→ true` に見えるので、条件は前の行で変数に取ります。`if` / `ifCanSelect` の前にはコメントを書いてください。
+- [`else` の無い `if` が偽だったときの見出しは、位置によっては出ない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 走った枝は「本体のステップが記録されたこと」で決めるので、`→ false` の見出しは同じブロックの中に `if` の後ろのステップが必要です(ブロックの最後の文の `if` では出ません)。本体に DSL のコマンドが無い `if` と `procedure` の中の `if` は見出しを出しません。枝のコマンドが内側の `if` やループの中にしか無い `if` も `→ false` を出しません。条件がステップを記録する1行の `if` は偽でも `→ true` に見えるので、条件は前の行で変数に取ります。`else` / `else if` まで1行に書いた `if` は見出しを出さないので、枝ごとに行を分けます。`if` / `ifCanSelect` の前にはコメントを書いてください。
 
 ## セレクタ
 

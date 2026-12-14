@@ -272,7 +272,8 @@ extension StepExecutor {
     /// 明示 scrollFrame が解決できないときの fail-fast 文言。呼び手ごとに動詞(action)を渡す
     /// (scrollTo/exist/notExist 系="search"・scroll/scrollToEdge="swipe"・flick="flick")。
     /// **`swipes > 0`(容器が解決していたのに送信中に消えた)なら文言を差し替える** ——
-    /// スワイプ送信後にも「送られなかった」と言うのは嘘になるため
+    /// スワイプ送信後にも「送られなかった」と言うのは嘘になるため(動詞は action のまま。アプリが消えた回は
+    /// `scrollFrameDisappearedFailure` が先に事実を言う)
     /// `typeAdvice` = `scrollFrameTypeAdvice`(型つきの指定が、同じ id の別の型の要素に当たらなかったときの書き方の案内)
     static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int, typeAdvice: String? = nil) -> String {
         let sel = step.scrollFrame?.summary ?? "?"
@@ -284,7 +285,7 @@ extension StepExecutor {
                 + (typeAdvice.map { FailureTextLayout.remedyLine($0) } ?? "")
         }
         return "scrollFrame \"\(sel)\" disappeared from the tree after \(swipes) swipe(s),"
-            + " so the search stopped."
+            + " so the \(action) stopped."
     }
 
     /// 名指しの容器(`scrollFrame:`)がブリッジの申告で払う軸と別の軸にしか動かないなら、撃たずに断る文(`ContainerGeometry.declaresOnlyOtherAxis`)。

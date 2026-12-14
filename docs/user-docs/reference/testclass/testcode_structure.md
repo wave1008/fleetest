@@ -169,7 +169,8 @@ action {
   - **Current limitation**: the branch that ran is decided by which branch body recorded a step. When an `if` without `else` is false, no heading appears if the `if` is the last statement of its block, with no later step in the same block.
     An `if` whose body holds no DSL command, and an `if` inside a `procedure`, show no heading.
     An `if` whose branch commands sit only inside an inner `if` or a loop shows no `→ false` heading (the branch can run without recording anything).
-    A one-line `if` whose condition records a step (such as `if readMemo("x") == "y" { … }`) looks `→ true` even when false. Read the value into a variable on the line before
+    A one-line `if` whose condition records a step (such as `if readMemo("x") == "y" { … }`) looks `→ true` even when false. Read the value into a variable on the line before.
+    An `if` written on one line together with its `else` or `else if` (`if c { A } else { B }`) shows no heading for itself or for the `if`s inside it, because the line cannot tell which branch ran. Put each branch on its own line to see the heading
 - Steps inside a block are indented one level per block (the scenario report shows them as a nested list). Counted are
   the insides of Swift `if` / `switch` / `do` and the like, and blocks passed to a command such as
   `ifCanSelect("…") { }`. The blocks of `scene` and `condition` / `action` / `expectation` add no indentation. Loops

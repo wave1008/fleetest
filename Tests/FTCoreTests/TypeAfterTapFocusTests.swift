@@ -225,6 +225,39 @@ final class TypeAfterTapFocusTests: XCTestCase {
         _ = outcome
     }
 
+    /// 別の欄に焦点が残ったまま容器を叩いた後の改行入りの type も、typeDriver が無い構成(Android)では中の欄へ入る
+    func testNewlineTypeIsRescuedIntoTheInnerFieldWithoutTypeDriver() async throws {
+        let other = field(ref: 5, id: "field_single", focused: true, y: 100)
+        let driver = RecordingDriver(elements: [other, container(ref: 8, id: "field_wrapped"), field(ref: 9)])
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "field_wrapped"), timeout: 1))
+
+        let outcome = await executor.execute(FlowStep(action: "type", text: "w1\n"))
+
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.typedRefs, [9], "前の欄(ref 5)でなく中の欄へ入れること")
+        XCTAssertTrue(outcome.notes.contains(.typeFocusRecovered))
+
+        // 改行(IME アクション)で焦点は次の欄へ移りうる = 叩いた欄を覚えたままにせず、続くロケータ無しの type は救済しない
+        let next = await executor.execute(FlowStep(action: "type", text: "x"))
+        XCTAssertFalse(next.notes.contains(.typeFocusRecovered), "改行の後も叩いた欄を覚えていた")
+        XCTAssertEqual(driver.typedRefs, [9, nil])
+    }
+
+    /// inapp-boost(typeDriver あり)の改行入りは従来どおり救済を通らず、XCUITest へ回る
+    func testNewlineTypeSkipsRescueWithTypeDriver() async throws {
+        let driver = RecordingDriver(elements: [container(ref: 8, id: "txtMailAddress"), field(ref: 9)])
+        let typeDriver = RecordingDriver(elements: [])
+        let executor = StepExecutor(driver: driver, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables())
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "txtMailAddress"), timeout: 1))
+
+        let outcome = await executor.execute(FlowStep(action: "type", text: "hello\n"))
+
+        XCTAssertEqual(driver.typedRefs, [], "主ドライバへ撃たない")
+        XCTAssertEqual(typeDriver.typedRefs, [nil], "typeDriver へ ref 無しで回る")
+        XCTAssertFalse(outcome.notes.contains(.typeFocusRecovered))
+    }
+
     // MARK: - 選び方(純関数)
 
     func testPicksTheOnlyFieldInsideTheTappedContainer() {

@@ -100,12 +100,14 @@ public enum SliderValueLoop {
     }
 
     /// 直接置く操作(ACTION_SET_PROGRESS)が値を動かしたのに、続く送りが断られて失敗するとき、失敗文へ足す事実。
-    /// 動かした事実だけを言う(止めたのがアプリか何かは測っていない = 言わない)。動いていなければ nil
+    /// 動かした事実だけを言う(止めたのがアプリか何かは測っていない = 言わない)。動いていなければ nil。
+    /// 失敗の経路は元の値へ戻さない(届いたか分からない操作を撃ち直さない = DR-136)ので、戻していないことも言う
+    /// (言わないと「止まった値」と括弧の値が食い違って読めた)
     public static func movedBySetNote(before: String?, after: String?) -> String? {
         // 数で比べる("50" と "50.0" は同じ値 = 動いていない)。数の読めない値は動いたと言わない
         guard let before, let after, let b = SliderValueMatch.number(before), let a = SliderValueMatch.number(after), a != b
         else { return nil }
-        return " (the value read '\(before)' before the direct set and '\(after)' after it, so the slider had already moved before this)"
+        return " (the direct set had already moved it from '\(before)' to '\(after)' before the steps; it was not moved back to '\(before)')"
     }
 
     public static func format(_ value: Double) -> String {
@@ -193,6 +195,8 @@ public enum SliderValueLoop {
         var hi: (Double, String, Double)
         /// 両端を読んだか(片側だけなら、もう一方は撃つ前の値で端ではない = 範囲として言えない)
         let readBothEnds: Bool
+        var endPosition = 0.0
+        var readOppositeEnd = false
         if let start, let n = SliderValueMatch.number(start.value) {
             if SliderValueMatch.matches(current: start.value, wanted: wanted) {
                 return SliderValueOutcome(value: start.value, steps: 0)
@@ -201,10 +205,18 @@ public enum SliderValueLoop {
             let end = try await read(n < wanted ? 1 : 0)
             (lo, hi) = n < wanted ? (here, end) : (end, here)
             readBothEnds = false
+            endPosition = n < wanted ? 1 : 0
         } else {
             lo = try await read(0)
             hi = try await read(1)
             readBothEnds = true
+        }
+        // 開始の値が既に目当ての側の端 = 片側の読みだけでは「動かない」と言い切れない。反対の端も読む(失敗の経路だけ。
+        // 成功は下の端の照合で返るが、両端が同じ値ならどちらも目当てでない)。値が変われば範囲の外の分岐へ進む
+        if !readBothEnds, lo.2 == hi.2 {
+            let other = try await read(1 - endPosition)
+            readOppositeEnd = true
+            if endPosition == 1 { (lo, hi) = (other, hi) } else { (lo, hi) = (lo, other) }
         }
         // **端が当たったら、つまみをその端に置いてから成功を言う**。両端を順に撃つ形は最後に右端を撃つので、左端の値で成功を
         // 返すとつまみは右端に残っていた(RN の Android で 0 を狙って 100 のまま ✅ = 8/8)
@@ -224,7 +236,7 @@ public enum SliderValueLoop {
         // (両端の同じ値を「届く範囲」と書くと、木の range の中の値に「'0' to '0' の外」と言っていた)
         if lo.2 == hi.2 {
             throw Failure.stopped(lastValue: (last ?? lo).1, wanted: wanted,
-                                  reason: readBothEnds
+                                  reason: readBothEnds || readOppositeEnd
                                     ? "moving to either end of it left the value at '\(lo.1)', so it does not move this way"
                                     : "moving to its end left the value at '\(lo.1)', so it does not move this way")
         }
@@ -233,7 +245,7 @@ public enum SliderValueLoop {
             let near = abs(lo.2 - wanted) <= abs(hi.2 - wanted) ? lo : hi
             // 最後に撃った所の値が近い端と同じなら撃ち直さない(タップで値が動かない部品は両端とも同じ値を読む)
             let resting = (last.map { $0.2 == near.2 } ?? true) ? (last ?? near) : try await read(near.0)
-            let reach = readBothEnds
+            let reach = readBothEnds || readOppositeEnd
                 ? "it is outside what the slider reaches ('\(lo.1)' to '\(hi.1)')"
                 : "it is beyond the slider's end on that side, which reads '\(near.1)'"
             throw Failure.stopped(lastValue: resting.1, wanted: wanted, reason: reach)
