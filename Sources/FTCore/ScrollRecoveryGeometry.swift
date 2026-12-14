@@ -16,6 +16,33 @@ enum ScrollRecoveryGeometry {
     /// 先に止まる(上限は安全網)。尽きたときは失敗文が「開始位置へ戻る前に上限で止めた」と言う
     static let reverseSweepDragsPerSkippingSwipe = 4
 
+    /// 逆走査のドラッグで、払っている容器そのもの(前の読みで枠が `container` と同じ scrollable 要素)が消えた・畳まれたか(シートが閉じた・半分に畳まれた)。
+    /// 上のバーが伸び縮みする一覧(CoordinatorLayout・TopAppBarScrollBehavior)は戻すと容器の枠が動くので、枠の一致だけでは消えたと言わない:
+    /// - id のある容器: 同じ id の scrollable が残り、払う軸の長さが元の `sweptContainerCollapsedRatio` 以上なら消えていない(バーの伸縮は長さをバーの高さぶんしか変えない)
+    /// - id の無い容器: 元の枠に重なる scrollable が1つでも残れば消えていない(閉じたシートの一覧は丸ごと消える)
+    /// 前の読みに同じ枠の要素が無い(推定の容器が画面との交差で縮んだ等)ときは言わない = 従来どおり続ける
+    static func sweptContainerGone(container: FTRect, before: [ElementInfo], after: [ElementInfo], vertical: Bool) -> Bool {
+        let t = sweptContainerFrameTolerance
+        guard let was = before.first(where: { e in
+            e.scrollable == true && abs(e.frame.x - container.x) <= t && abs(e.frame.y - container.y) <= t
+                && abs(e.frame.width - container.width) <= t && abs(e.frame.height - container.height) <= t
+        }) else { return false }
+        let scrollables = after.filter { $0.scrollable == true }
+        if let id = was.identifier, !id.isEmpty {
+            guard let now = scrollables.first(where: { $0.identifier == id }) else { return true }
+            let length = vertical ? now.frame.height : now.frame.width
+            let original = vertical ? container.height : container.width
+            return length < original * sweptContainerCollapsedRatio
+        }
+        return !scrollables.contains { ScrollGeometry.intersection($0.frame, container) != nil }
+    }
+
+    static let sweptContainerFrameTolerance: Double = 1
+
+    /// 同じ id の容器の払う軸の長さが元のこの割合を下回ったら畳まれたと読む。根拠: 半分のシート(E2EY-CMP)は伸びた一覧 1668px が半分以下に畳まれ、
+    /// 上のバーの伸縮が変える長さはバーの高さ(一覧の長さの半分に届かない)。尽きたとき(バーが一覧の半分を超える画面)は従来どおり続ける側
+    static let sweptContainerCollapsedRatio: Double = 0.5
+
     /// 逆走査の上限本数。飛び越しを観測しなかった探索は `reverseSweepMaxSwipes` のまま
     static func reverseSweepBudget(forwardSwipes: Int, contentSkipped: Bool) -> Int {
         guard contentSkipped else { return reverseSweepMaxSwipes }

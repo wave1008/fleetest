@@ -151,7 +151,13 @@ extension StepExecutor {
     /// "state=idle"・両方の比較が一致、なのに赤)。最後の観測を主に、途中で見えた値は事実として添える
     func vanishedAfterSeenFailure(_ step: FlowStep, subject: String, lastActual: String?,
                                   lastSnapshot: SnapshotResponse?) -> StepResult.Status {
-        failed(.notFound, FailureTextLayout.composed(
+        if SystemUIOverEmptyTree.applies(lastSnapshot, waitedForSystemUI: noteCodesThisStep.contains(.waitedForSystemUI)) {
+            return failed(.notFound, FailureTextLayout.composed(
+                "element not found on the last read: \(step.locatorSummary)"
+                    + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)); on the last read \(SystemUIOverEmptyTree.fact))"
+                    + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.remedy)))
+        }
+        return failed(.notFound, FailureTextLayout.composed(
             "element not found on the last read: \(step.locatorSummary)"
                 + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)),"
                 + " and then left it)",
@@ -344,13 +350,17 @@ extension StepExecutor {
     }
 
     /// 上限まで木が空だったときの失敗文言(事実だけ。アプリが空の画面なのか木が組み上がっていないのかは言わない)
-    static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse) -> String {
+    static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse, systemUIWaited: Bool = false) -> String {
         if let keyboard = KeyboardWait.fullScreenKeyboardHidingTree(last) {
             return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
                 + " and the soft keyboard covers most of the screen (\(Int(saturating: keyboard.width))x\(Int(saturating: keyboard.height))"
                 + " of \(Int(saturating: last.screen.width))x\(Int(saturating: last.screen.height))): a full-screen keyboard (such as the"
                 + " landscape extract view) hides the app from the tree."
                 + FailureTextLayout.remedyLine("Close the keyboard first (hideKeyboard()), then check again.")
+        }
+        if SystemUIOverEmptyTree.applies(last, waitedForSystemUI: systemUIWaited) {
+            return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout: "
+                + SystemUIOverEmptyTree.fact + "." + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.remedy)
         }
         return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
             + " so an absent element cannot be told apart from a tree that was not built yet."
@@ -527,7 +537,9 @@ extension StepExecutor {
             if !result.found, ScrollSearchVerdict.searchStoppedWithoutLooking(result) {
                 return failedWithoutKind(await scrollSearchFailureMessage(step, result))
             }
-            guard result.found else { return failed(.notFound, await scrollSearchFailureMessage(step, result)) }
+            guard result.found else {
+                return failed(.notFound, leadingUnderreportedTree(await scrollSearchFailureMessage(step, result), result: result))
+            }
         }
         var deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
         let stepStart = clock.now
@@ -717,6 +729,8 @@ extension StepExecutor {
             Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
             leftHint,
             coverHint,
+            leftHint.isEmpty && coverHint.isEmpty && lastSnapshot.map(TreeCoverage.underreports) == true
+                ? Self.underreportedTreeFact(true) : "",
             leftHint.isEmpty && coverHint.isEmpty ? Self.existenceScrollOffHint(step, in: lastSnapshot) : ""))
     }
 
@@ -1112,7 +1126,8 @@ extension StepExecutor {
                        freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
                         continue
                     }
-                    return failedWithoutKind(Self.emptyTreeAbsenceMessage("absence", step: step, last: snapshot))
+                    return failedWithoutKind(Self.emptyTreeAbsenceMessage("absence", step: step, last: snapshot,
+                                                                           systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI)))
                 }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())

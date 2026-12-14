@@ -16,6 +16,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     case containerOutside = "container-outside"
     /// スクロール探索の終端(止まった理由・払いの本数・最後の1本の種類)
     case scrollSearchEnd = "scroll-search-end"
+    /// 探索が `type` / `clearInput` の薄い対象(高さが `KeyboardPinchedField.maxSliverHeightPt` 以下)を見つかったで返す回の、切れ端の判定の材料
+    /// (`type`・`textInput`・`keyboardShown`・`keyboard`・`frame`・`visible`・`retryTried`・`startedOnOther`・`liftedModal`)。測る口(判定には使わない)
+    case keyboardPinchedCheck = "keyboard-pinched-check"
     /// 可視性検証で FM が近い外れと判定したときの OCR 分岐
     case ocrNearMiss = "ocr-near-miss"
     /// 可視性検証の `notRendered` の赤の後の白紙の公表(`publishScreenStateAfterNotRendered`)がどこまで進んだか
@@ -68,12 +71,40 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 可視性検証が注記の無いまま `.pass(.keep)` で降りた段(`stage` = `VisibilityStage` の case 名)。段 `entry`(照合が無効)は残さない。
     /// 緑の回に検証が走ったか・どの段で降りたかを測る口(OI-801。判定には使わない)
     case visibilityPass = "visibility-pass"
+    /// 可視性検証が赤で降りた回の、足切り(`stageInkCutoff`)が測った切り抜きの輝度の標準偏差(`sd`)と閾値(`inkThreshold` = `occlusionInkThreshold`)と赤の段(`stage`)。
+    /// sd を測っていない回は残さない。`visibility-pass` の同じ欄の赤の側(OI-801。判定には使わない)
+    case visibilityInk = "visibility-ink"
+    /// 撃つ前の判定が「覆いの疑い」(失敗時に名指す相手)を立てた経路と相手(`path` = advisory-overlay / other-layer-cover / pinned-band・`target`・`targetFrame`・
+    /// `suspect`・`suspectType`・`suspectId`(無ければ `none`)・`suspectFrame`・`suppressed` = 名指しを抑える組か)。測る口(OI-781。判定には使わない)
+    case coverSuspect = "cover-suspect"
+    /// DSL の tap が撃つ点を決めた木で、その点を含む要素を木の順の後ろ(= 手前に描かれる側)から最大5件(`point`・`target`・`n` = 含む要素の総数・`c1`〜`c5` = `<型> <id> <枠> "<ラベル>"`)。
+    /// 撃った瞬間に何が点にあったかを測る口(OI-768。判定には使わない)
+    case tapPointStack = "tap-point-stack"
     /// type の読み返しの打ち直しの消去の前後(`before` = 消す前の値・`afterClear` = 消した後の値・`via` = in-app / xcuitest・`outcome` = cleared / residual。
     /// 値は先頭だけ)。打ち直しが欄を消し切ったかを測る口(DR-322)
     case typeRetypeClear = "type-retype-clear"
     /// 打った後に欄を OCR で読んだ回の材料(`lines` = 読んだ行を ` | ` で繋いだ先頭・`frame` = 読んだ欄の枠・`verdict` = drawn / not-drawn / nothing-drawn)。
     /// 読めなかった回(行が0)は `lines` が空。打った文字が描かれていないと言った回の原因を測る口(DR-315)
     case typedEchoOCR = "typed-echo-ocr"
+    /// type の読み返しが「欄の外の画面の変化 = アプリが入力を消費した」(`type-consumed-by-app`)と読んだ回の、欄の外の差の中身
+    /// (`removed` / `added` = 消えた・増えた要素の先頭5件を ` | ` で繋いだ `<型> <id> "<ラベル先頭20字>"`・`removedCount` / `addedCount` = 総数・
+    /// `keyboardBefore` / `keyboardAfter` = true / false(分からなければ欄ごと省く))。外の変化が何だったか(キーボードの閉じ・別の欄・描き替え)を測る口。別の欄が打った文字を含んで変わったときは失敗の判定にも使う
+    case typeOutsideChange = "type-outside-change"
+    /// pressEnter が届いた回の、in-app ブリッジが撃つ前に読んだ焦点の受け口(`note` = `in-app pressEnter: focused receiver <クラス> keyboardType=<値>`)。
+    /// Return キーの無いキーボードを見分けられるかを測る口。判定には使わない
+    case pressEnterFocus = "press-enter-focus"
+    /// back() が実際に撃ったもの(`fired` = tap-back-button / drag / none)と判断の材料(`backButton` = 先に読んだ木の BackButton の枠・無ければ `none`、
+    /// `gate` = in-app の戻る身振りの照会の答え present / absent / unknown・戻るボタンがあって聞かなかった回は `not-asked`、ドラッグなら `dragFrom` `dragTo`)。
+    /// 撃ったものがドラッグか BackButton の座標への tap かを測る口。判定には使わない
+    case backFired = "back-fired"
+    /// 素の送り(scroll* と scrollToEdge。探索の外)が撃った払いごとの経路・所要・ブリッジの応答の注記と、各回の読み・端送りの周ごとの署名の変化。
+    /// 書式は `scroll-search-gestures` と同じ(`g01`…)。測る口(判定には使わない)
+    case scrollGestures = "scroll-gestures"
+    /// rotateTo が返った時点の事実(`orientation`・`requests` = 回転の要求の回数・`reads` = 向きが揃うまでの木の読みの回数・`matched`・
+    /// `rotateMs` = 回転の要求の所要・`verifyMs` = 向きの確認の所要・`settleMs` = 整定の所要(整定を飛ばした回は無い)・`totalMs`)。測る口(判定には使わない)
+    case rotateSettled = "rotate-settled"
+    /// 直前の rotateTo の次のステップの開始時点で、rotateTo が返ってからの経過(`sinceRotateMs`)と回した向き(`orientation`)。そのステップだけ。測る口(判定には使わない)
+    case afterRotate = "after-rotate"
     /// 上限を超えて捨てた足跡の数(`dropped`)。`StepTraceBuffer` だけが置く
     case traceTruncated = "trace-truncated"
 }
@@ -147,6 +178,12 @@ public enum StepTraceFormat {
         guard value.isFinite else { return "?" }
         if let exact = Int(exactly: value) { return String(exact) }
         return String(format: "%.1f", value)
+    }
+
+    /// 可視性検証の足切りが測った輝度の標準偏差と閾値(`sd` `inkThreshold`)。測っていない(nil・非有限)回は欄ごと無い
+    static func inkFacts(sd: Double?, threshold: Double) -> [String: String] {
+        guard let sd, sd.isFinite else { return [:] }
+        return ["sd": String(format: "%.2f", sd), "inkThreshold": String(format: "%.2f", threshold)]
     }
 
     public static func bool(_ value: Bool) -> String { value ? "true" : "false" }

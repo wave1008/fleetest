@@ -42,7 +42,7 @@ final class IfChainCollectorTests: XCTestCase {
         }
         """)
         XCTAssertEqual(result.ifChains, [
-            .init(line: 6, end: 12, scopeStart: 3, scopeEnd: 14, comment: "ログイン画面なら", hasFinalElse: true, branches: [
+            .init(line: 6, end: 12, scopeStart: 3, scopeEnd: 13, comment: "ログイン画面なら", hasFinalElse: true, branches: [
                 .init(condition: "exist(\"#login\")", start: 7, end: 7, hasCommands: true, surelyRecords: true, containsLoop: false),
                 .init(condition: "flag", start: 9, end: 9, hasCommands: true, surelyRecords: true, containsLoop: false),
                 .init(condition: "", start: 11, end: 11, hasCommands: true, surelyRecords: true, containsLoop: false),
@@ -95,7 +95,7 @@ final class IfChainCollectorTests: XCTestCase {
         """)
         XCTAssertEqual(result.ifChains.map(\.line), [6, 7])
         XCTAssertEqual(result.ifChains.map(\.scopeStart), [4, 6], "ループの本体・外の if の本体の波括弧の行")
-        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [11, 10], "同じ本体の閉じ括弧の行")
+        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [10, 9], "同じ本体の最後の文の末尾行")
         XCTAssertEqual(result.ifChains.map(\.end), [10, 9])
     }
 
@@ -165,7 +165,7 @@ final class IfChainCollectorTests: XCTestCase {
         }
         """)
         XCTAssertEqual(result.ifChains.map(\.scopeStart), [6])
-        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [8])
+        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [7])
     }
 
     /// condition / action / expectation の外の if は載せない(ユーザー決定。scene の本体・関数の本体・フック・節の中で宣言した関数)
@@ -338,6 +338,23 @@ final class IfChainCollectorTests: XCTestCase {
         XCTAssertEqual(result.commentByLine[10], "全部やる")
     }
 
+    /// 閉じ括弧の行に次の節のステップが乗る形(`}.expectation { exist(...) }`)で、その行が囲む本体の外になる
+    func testScopeEndIsTheLastStatementLineNotTheClosingBraceLine() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                scene(1, "t") {
+                    action {
+                        if n == 1 { tap("#a") }
+                    }.expectation { exist("#b") }
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(result.ifChains.map(\.scopeEnd), [6], "閉じ括弧の行(7)ではなく最後の文の末尾行")
+    }
+
     func testTheTableIsPassedToTheRuntimeAsAnArgument() throws {
         let (cls, context) = try parse("""
         @TestClass
@@ -351,7 +368,61 @@ final class IfChainCollectorTests: XCTestCase {
         }
         """)
         let argument = TestClassMacro.describeCommandsArgument(in: cls, context: context)
-        XCTAssertTrue(argument.contains(#"ifChains: [FTDSL.FTIfChain(line: 5, end: 7, scopeStart: 3, scopeEnd: 8, comment: "説明 \"あ\"", hasFinalElse: false, branches: [FTDSL.FTIfBranch(condition: "flag", start: 6, end: 6, hasCommands: true, surelyRecords: true, containsLoop: false)])]"#), argument)
+        XCTAssertTrue(argument.contains(#"ifChains: [FTDSL.FTIfChain(line: 5, end: 7, scopeStart: 3, scopeEnd: 7, comment: "説明 \"あ\"", hasFinalElse: false, branches: [FTDSL.FTIfBranch(condition: "flag", start: 6, end: 6, hasCommands: true, surelyRecords: true, containsLoop: false)])]"#), argument)
         XCTAssertTrue(argument.contains("functionSpans: [3: 8]"), "偽の if の検出が同じ関数かを引く")
+    }
+
+    // 行の範囲から走った枝を決められない形は sharesLine を立てる(見出しを出さない)
+    private func sharesLines(_ body: String) throws -> [Bool] {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() { action {
+        \(body)
+            } }
+        }
+        """)
+        return result.ifChains.map(\.sharesLine)
+    }
+
+    func testAnIfSharingItsLastLineWithAnotherStatementSharesTheLine() throws {
+        XCTAssertEqual(try sharesLines(##"        if a { tap("#x") }; tap("#z")"##), [true])
+    }
+
+    func testAnIfSharingItsFirstLineWithAnotherStatementSharesTheLine() throws {
+        XCTAssertEqual(try sharesLines(##"        tap("#z"); if a { tap("#x") }"##), [true])
+    }
+
+    func testASingleLineBodyWithANestedIfSharesTheLineOnBothChains() throws {
+        XCTAssertEqual(try sharesLines(##"        if a { tap("#x"); if b { tap("#y") } }"##), [true, true])
+    }
+
+    func testTwoIfsOnOneLineShareTheLine() throws {
+        XCTAssertEqual(try sharesLines(##"        if a { tap("#x") }; if b { tap("#z") }"##), [true, true])
+    }
+
+    func testAnOrdinaryMultiLineIfWithElseOnTheClosingLineDoesNotShareTheLine() throws {
+        XCTAssertEqual(try sharesLines("""
+                if a {
+                    tap("#x")
+                } else {
+                    tap("#y")
+                }
+                tap("#z")
+        """), [false])
+        XCTAssertEqual(try sharesLines(##"        if a { tap("#x") }"##), [false], "外側の波括弧だけの共有・1文の1行の枝は数えない")
+    }
+
+    func testTheSharesLineFlagIsPassedToTheRuntimeOnlyWhenSet() throws {
+        let (cls, context) = try parse("""
+        @TestClass
+        class A {
+            func S0010() { action {
+                tap("#z"); if flag { tap("#a") }
+            } }
+        }
+        """)
+        let argument = TestClassMacro.describeCommandsArgument(in: cls, context: context)
+        XCTAssertTrue(argument.contains("], sharesLine: true)"), argument)
     }
 }

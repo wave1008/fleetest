@@ -47,13 +47,19 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 355
+    public static let bridgeProtocolVersion = 360
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
     /// 同期相手: Runner/.../BridgeRouter+TextInput.swift・BridgeRouter.swift(`refuseStaleRef`)・
     /// `DriverError.staleRef`(BridgeClient.check が写す)
     public static let staleRefReason = "stale-ref"
+
+    /// `ErrorResponse.reason` の値: 押す点が対象を切り取る祖先の描画域の外で、**何も撃たずに**断った(in-app の ref タップ・422)。
+    /// 木が古い場合(開く途中のメニュー等)と、容器が恒久的に潰れて押せる部分が無い場合の両方で出る = ブリッジは区別できない。
+    /// 木を撮り直せば前者は押せるので撃ち直しの対象には数える(`DriverError.isRetryableStaleRef`)が、失敗文は stale-ref と言わない。
+    /// 同期相手: InAppBridge.swift(`tapByRef`)・`DriverError.clippedOut`(BridgeClient.check が写す)
+    public static let clippedOutReason = "clipped-out"
 
     /// `ErrorResponse.reason` の値: システムアラートが前面にあって、**撃たずに断った / XCTest が合成せずに諦めた**(422)。
     /// 付くのは届いていないと確定できる要求だけ(XCUITest ランナーの `/tap`。`InterruptionGuard.notDeliveredReason`)——

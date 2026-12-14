@@ -439,13 +439,7 @@ extension StepExecutor {
               KeyboardWait.isShown(snapshot), let keyboard,
               let held = swept ?? KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: true)?.frame,
               KeyboardGeometry.keyboardBoundsContainerBottom(keyboard, container: held) else { return .notApplicable }
-        let visibleHeight = min(held.y + held.height, keyboard.y) - held.y  // キーボードより上に見えている高さ(言うのはこれ)
-        // 閉じて伸びる高さ: 窓が縮んだ一覧(下端 = キーボードの上端)はキーボードの見えている高さ全部、
-        // キーボードの下へ伸びている一覧は容器の下端まで(閉じても容器の外へは伸びない)
-        let screenBottom = snapshot.screen.y + snapshot.screen.height
-        let gained = held.y + held.height > keyboard.y + 1
-            ? min(held.y + held.height, screenBottom) - keyboard.y
-            : min(keyboard.y + keyboard.height, screenBottom) - keyboard.y
+        let (visibleHeight, gained) = KeyboardGeometry.heldAreaGain(keyboard: keyboard, held: held, screen: snapshot.screen)  // 言うのは見えている高さ
         guard gained > visibleHeight else { return .notApplicable }
         switch try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
         case .notShown: return .notApplicable

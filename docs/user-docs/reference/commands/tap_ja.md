@@ -124,6 +124,7 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
   操作の前の待ちは残ります。取るコマンドは `tap`(セレクタ・`x:y:`)・`doubleTap`・`hold`・`type`・`clearInput`・
   `pressEnter`・`hideKeyboard`・`back`・`rotateTo`・`swipe*`・`flick*`・`scroll*`・`scrollTo*`・`pinchOut` / `pinchIn`・
   `gesture` です。引数の位置はコマンド固有の引数の後・`waitSeconds:` の前です。ステップの減速(Mac の CPU が高いときの操作前の待ち)もこのコマンドでは入りません。
+- **inapp-boost モードの実行では、タップの行に `⚠️ activate did not fire -> synthetic touch` や `⚠️ fell back to XCUITest` の注記が付くことがあります。** 前者は部品の既定の動作が効かず合成のタッチに切り替えた、後者は in-app ブリッジで押せず XCUITest の本物のタッチで押したことを表し、どちらもステップは成功のままです。シナリオを作るときの MCP は XCUITest ブリッジで操作するので、この注記は本番の run にだけ出ます。押した結果は後続の検証で確認します。
 
 ### Link
 - [index](../../index_ja.md)

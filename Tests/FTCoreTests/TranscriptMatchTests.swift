@@ -225,7 +225,7 @@ final class TranscriptCJKVariantHintTests: XCTestCase {
     }
 
     /// FM の転写を観測値にした文は「描かれている文字は」と言い切らない(実測の作話: 拡大で英文・等倍で別の語)。
-    /// もう一方の読みは文字を1つも共有しないものにする(実測の「Klimat -」は英文と t・i・m・a を共有するので添えない)
+    /// もう一方の読みは類似度が閾値未満のものにする(実測の「Klimat -」は英文と t・i・m・a を共有するが、編集距離の比では閾値未満)
     func testFMReadingIsAttributedToTheReaderAndDisagreementIsFlagged() {
         let judged = TranscriptMatch.judge(transcript: "100% of the time, you'll be able to get a refund", expected: "プロフィール見出し")
         XCTAssertEqual(judged.state, .textMismatch)
@@ -258,5 +258,19 @@ final class TranscriptCJKVariantHintTests: XCTestCase {
         let mixed = TranscriptMatch.fmReadingReason(TranscriptMatch.judge(transcript: "\u{FFFD}人 3", expected: "fruit=none").reason,
                                                     reading: "\u{FFFD}人 3", enlarged: false, otherReading: nil)
         XCTAssertTrue(mixed.hasPrefix("the on-device model read \""), mixed)
+    }
+
+    /// 等倍と拡大の読みの類似度(空白除去・小文字化の編集距離比)は閾値の両側で食い違いの判定が割れる。空・同一は食い違いでない
+    func testReadingsDisagreeBelowTheSimilarityThreshold() {
+        XCTAssertEqual(TranscriptMatch.readingSimilarity("Ab c", "abc"), 1)
+        XCTAssertEqual(TranscriptMatch.readingSimilarity("abcde", "abcxx"), 0.6, accuracy: 1e-9)
+        XCTAssertTrue(TranscriptMatch.readingsDisagree("100% natural, 100% safe, 100% effective", "100% FREE"))
+        // 閾値の両側: 10 字で 5 字違い = 0.5(食い違いでない)・7 字違い = 0.3(食い違い)
+        XCTAssertFalse(TranscriptMatch.readingsDisagree("abcdefghij", "abcdexxxxx"))
+        XCTAssertTrue(TranscriptMatch.readingsDisagree("abcdefghij", "abcxxxxxxx"))
+        // 近い字で読んだ回(欠片の読み違い)・片方が空・空白だけは食い違いでない
+        XCTAssertFalse(TranscriptMatch.readingsDisagree("bottom-vw7", "bottom-ww7"))
+        XCTAssertFalse(TranscriptMatch.readingsDisagree("", "abc"))
+        XCTAssertFalse(TranscriptMatch.readingsDisagree(" ", "abc"))
     }
 }

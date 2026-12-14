@@ -26,3 +26,25 @@ final class VisibilityPassTraceTests: XCTestCase {
         XCTAssertNil(outcome.trace.first { $0.stage == StepTraceStage.visibilityPass.rawValue }, "\(outcome.trace)")
     }
 }
+
+/// OI-801: 足切りが測った sd と閾値を足跡の欄へ載せる(測っていない回は欄ごと無い)
+final class VisibilityInkFactsTests: XCTestCase {
+    func testMeasuredSdAndThresholdAreRecorded() {
+        XCTAssertEqual(StepTraceFormat.inkFacts(sd: 8.894, threshold: 12), ["sd": "8.89", "inkThreshold": "12.00"])
+    }
+
+    func testUnmeasuredOrNonFiniteSdLeavesNoFields() {
+        XCTAssertEqual(StepTraceFormat.inkFacts(sd: nil, threshold: 12), [:])
+        XCTAssertEqual(StepTraceFormat.inkFacts(sd: .nan, threshold: 12), [:])
+    }
+
+    /// 段の配線(緑の降り口と赤の降り口が足跡へ載せる)はソースで固定する
+    func testPipelineWiresBothSides() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FTCore/StepExecutor+VisibilityPipeline.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(source.contains("trace(.visibilityPass, facts: [\"stage\": name].merging(inkFacts(evidence))"))
+        XCTAssertTrue(source.contains("trace(.visibilityInk, facts: facts)"))
+        XCTAssertTrue(source.contains("e.sd = sd\n                return .pass(.keep)"))
+    }
+}

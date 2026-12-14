@@ -574,13 +574,33 @@ extension MCPServer {
     /// ft_hide_keyboard・改行だけの ft_type の後も木は同一 = 閉じたのに「効かなかったかも」と言っていた)
     static func looksUnchanged(_ before: SnapshotResponse, _ after: SnapshotResponse) -> Bool {
         guard KeyboardWait.isShown(before) == KeyboardWait.isShown(after),
-              before.elements.count == after.elements.count,
               before.truncatedCount == after.truncatedCount else { return false }
-        return zip(before.elements, after.elements).allSatisfy { a, b in
+        return elementsLookUnchanged(before.elements, after.elements)
+    }
+
+    /// `looksUnchanged` の要素だけの部分(キーボード・切り詰めの数は見ない)。ft_batch が `ContentSignature.same` と
+    /// 食い違う回を記録するために切り出してある(`unchangedDefinitionDisagreement`)
+    static func elementsLookUnchanged(_ before: [ElementInfo], _ after: [ElementInfo]) -> Bool {
+        guard before.count == after.count else { return false }
+        return zip(before, after).allSatisfy { a, b in
             a.ref == b.ref && a.type == b.type && a.identifier == b.identifier
                 && a.label == b.label && a.value == b.value && a.checked == b.checked
                 && a.frame == b.frame
         }
+    }
+
+    /// 「画面が変わらなかった」の2つの定義(`ContentSignature.same` = 飲まれた tap の診断 /
+    /// `elementsLookUnchanged` = snapshotAfter・注記)が同じ前後の木で食い違ったときの1行(一致なら nil)。
+    /// 見る材料は要素だけ(キーボードの出入り・切り詰めの数は `ft_batch` の tap の比較では手元に無い)。
+    /// 食い違いを貯めて、どちらの定義に寄せるかを決める材料にする(判定は変えない)
+    static func unchangedDefinitionDisagreement(step: Int, before: [ElementInfo], after: [ElementInfo]) -> String? {
+        let signatureSame = ContentSignature.same(before, after)
+        let looksSame = elementsLookUnchanged(before, after)
+        guard signatureSame != looksSame else { return nil }
+        let heads = ContentSignature.head(before, count: 3).joined(separator: " ")
+        return "ft_batch step \(step): ContentSignature.same=\(signatureSame) looksUnchanged(elements)=\(looksSame)"
+            + " before=\(before.count)@\(ContentSignature.digest(before)) after=\(after.count)@\(ContentSignature.digest(after))"
+            + " head: \(heads)"
     }
 
     /// **画面のどれだけが木に一つも表れていないか**(0〜1、画面高比)。空/ほぼ空の木は

@@ -53,6 +53,28 @@ extension DescribeCommandCollector {
         /// if 文より後ろにあるループ(for / while / repeat・forEach)の本体の行の範囲(同じ本体の中。if を囲むループは含めない)。
         /// 後ろのループの周で行が戻っても「次の通過」ではない。if が複数回通りうる本体の中(`isInsideRepeatableBody`)なら空
         var laterLoops: [ClosedRange<Int>] = []
+        /// 行の範囲から走った枝を決められない形: if の最初 / 最後の行を連なりの外の文と共有する(`tap("#z"); if a { }` / `if a { }; tap("#z")`)・
+        /// 1行に収めた枝の本体に入れ子の if か2つ目の文がある。実行時は見出しを出さない(行の一致だけでは別の文のステップを枝のものと誤る)
+        var sharesLine: Bool = false
+    }
+
+    /// 連なりの最初 / 最後の行を、連なりの外のトークンと共有しているか(外側の `{` / `}` だけの共有は数えない)
+    static func sharesLineOutsideChain(_ item: CodeBlockItemSyntax, line: Int, end: Int, lineOf: (Syntax, PositionInSyntaxNode) -> Int?) -> Bool {
+        if let prev = item.firstToken(viewMode: .sourceAccurate)?.previousToken(viewMode: .sourceAccurate),
+           prev.tokenKind != .leftBrace, lineOf(Syntax(prev), .beforeTrailingTrivia) == line { return true }
+        if let next = item.lastToken(viewMode: .sourceAccurate)?.nextToken(viewMode: .sourceAccurate),
+           next.tokenKind != .rightBrace, lineOf(Syntax(next), .afterLeadingTrivia) == end { return true }
+        return false
+    }
+
+    /// 波括弧を1行に収めた枝の本体に、入れ子の if(分岐の文)か2つ目の文があるか
+    static func isCrowdedSingleLineBody(_ block: CodeBlockSyntax, lineOf: (Syntax, PositionInSyntaxNode) -> Int?) -> Bool {
+        guard let open = lineOf(Syntax(block.leftBrace), .afterLeadingTrivia),
+              let close = lineOf(Syntax(block.rightBrace), .afterLeadingTrivia), open == close else { return false }
+        if block.statements.count >= 2 { return true }
+        let nested = BranchStatementVisitor(viewMode: .sourceAccurate)
+        nested.walk(block)
+        return !nested.items.isEmpty
     }
 
     /// 文が Swift の if 文か(else if / else を含む連なり全体で1つの文)
@@ -179,12 +201,19 @@ extension DescribeCommandCollector {
         return String(oneLine.prefix(branchConditionMaxCharacters - 1)) + "…"
     }
 
-    /// 囲む本体の開き / 閉じの行(無ければ nil)。節(action 等)のクロージャも本体 = 偽の検出が節をまたがない
+    /// 囲む本体の開きの行と、最後の文の末尾行(無ければ nil)。節(action 等)のクロージャも本体 = 偽の検出が節をまたがない。
+    /// 終わりを閉じ括弧の行にしない: `}.expectation { exist(...) }` のように次の節のステップが閉じ括弧と同じ行に乗ると、囲む本体の中に数えられる
     private static func scope(of item: CodeBlockItemSyntax, lineOf: (Syntax, PositionInSyntaxNode) -> Int?) -> (start: Int, end: Int)? {
         var node = Syntax(item).parent
         while let current = node {
             if current.is(CodeBlockSyntax.self) || current.is(ClosureExprSyntax.self) || current.is(SwitchCaseSyntax.self) {
-                guard let start = lineOf(current, .afterLeadingTrivia), let end = lineOf(current, .beforeTrailingTrivia), end >= start else { return nil }
+                let statements: CodeBlockItemListSyntax
+                if let block = current.as(CodeBlockSyntax.self) { statements = block.statements }
+                else if let closure = current.as(ClosureExprSyntax.self) { statements = closure.statements }
+                else if let switchCase = current.as(SwitchCaseSyntax.self) { statements = switchCase.statements }
+                else { return nil }
+                guard let start = lineOf(current, .afterLeadingTrivia), let last = statements.last,
+                      let end = lineOf(Syntax(last), .beforeTrailingTrivia), end >= start else { return nil }
                 return (start, end)
             }
             node = current.parent
@@ -238,15 +267,18 @@ extension DescribeCommandCollector {
             var branches: [IfBranch] = []
             var hasFinalElse = false
             var complete = true
+            var crowded = false
             var current: IfExprSyntax? = head
             while let ifNode = current {
                 guard let body = branch(conditionText(ifNode.conditions.trimmedDescription), ifNode.body) else { complete = false; break }
                 branches.append(body)
+                crowded = crowded || isCrowdedSingleLineBody(ifNode.body, lineOf: lineOf)
                 switch ifNode.elseBody {
                 case .ifExpr(let next): current = next
                 case .codeBlock(let block):
                     guard let tail = branch("", block) else { complete = false; current = nil; break }
                     branches.append(tail)
+                    crowded = crowded || isCrowdedSingleLineBody(block, lineOf: lineOf)
                     hasFinalElse = true
                     current = nil
                 case nil: current = nil
@@ -257,7 +289,8 @@ extension DescribeCommandCollector {
             let leading = item.firstToken(viewMode: .sourceAccurate)?.leadingTrivia ?? []
             chains.append(IfChain(line: line, end: end, scopeStart: scope.start, scopeEnd: scope.end,
                                   comment: precedingComment(leading), hasFinalElse: hasFinalElse, branches: branches,
-                                  laterLoops: isInsideRepeatableBody(item) ? [] : loopRanges.filter { $0.lowerBound > end && $0.upperBound <= scope.end }))
+                                  laterLoops: isInsideRepeatableBody(item) ? [] : loopRanges.filter { $0.lowerBound > end && $0.upperBound <= scope.end },
+                                  sharesLine: crowded || sharesLineOutsideChain(item, line: line, end: end, lineOf: lineOf)))
         }
         return chains.sorted { $0.line < $1.line }
     }

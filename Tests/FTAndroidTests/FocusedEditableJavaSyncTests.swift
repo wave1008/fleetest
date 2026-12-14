@@ -36,6 +36,8 @@ final class FocusedEditableJavaSyncTests: XCTestCase {
                 callers.append("\(currentFunction)@\(index + 1)")
             }
         }
+        // 例外: 素の findFocus の戻りを logcat に書くだけの診断(操作の欄を決めない。焦点の欄が見つからず期限切れの1回だけ)
+        callers.removeAll { $0.hasPrefix("logFocusSearchFacts@") }
         XCTAssertEqual(callers.count, 1, "findFocus の呼び出しは focusedEditable の1箇所だけのはず: \(callers)")
         XCTAssertTrue(callers.first?.hasPrefix("focusedEditable@") ?? false, callers.description)
     }

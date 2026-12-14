@@ -22,7 +22,7 @@ extension AndroidDriver {
             return .deliveryUnknown(context: context, detail: "\(note) The Enter key was not sent. \(detail)" + remedy)
         case .deliveryUnknown(let context, let detail):
             return .deliveryUnknown(context: context, detail: "\(note) \(detail)" + remedy)
-        case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected, .displayNotApplied,
+        case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected, .displayNotApplied,
              .returnKeyInsertsLine, .realTouchElsewhere:
             return error
         }

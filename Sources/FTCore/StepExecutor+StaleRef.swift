@@ -96,7 +96,7 @@ extension StepExecutor {
                     noteCodesThisStep.insert(.systemAlertRetried)
                     continue
                 }
-                noteCodesThisStep.insert(.staleRefRetried)
+                if let retried = DriverError.retriedNote(for: error) { noteCodesThisStep.insert(retried) }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
                 phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)

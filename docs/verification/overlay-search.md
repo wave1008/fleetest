@@ -21,7 +21,7 @@
 | アプリのダイアログ | 横 | OI-200(Flutter) | replay:r-landscape-dialog-and-sheet-android |
 | 背面を操作できる半分のシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/90_半分のシートの裏の行.swift(inapp-boost)・replay:oi170-cmp-sheet-ios | replay:r-oi195-half-sheet・e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift・OI-58 |
 | 背面を操作できる半分のシート | 横 | 未確認 | OI-58 |
-| 暗幕つきのモーダルのシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/91_はみ出すシートの見切れた行.swift(inapp-boost) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(CMP・scroll:.up)・OI-582(CMP) |
+| 暗幕つきのモーダルのシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/91_はみ出すシートの見切れた行.swift(inapp-boost) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(CMP・scroll:.up)・replay:oi582(CMP・戻しの払いが閉じた・畳んだ) |
 | 暗幕つきのモーダルのシート | 横 | 未確認 | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(Flutter・scroll:.up) |
 | メニュー・ポップアップ | 縦 | 未確認 | replay:oi612(RN・暗幕つきのメニュー)・OI-434 |
 | メニュー・ポップアップ | 横 | 未確認 | replay:oi502 |

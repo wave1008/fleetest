@@ -237,7 +237,7 @@ final class KeyboardCloseChangedScreenTests: XCTestCase {
             let body = String(rest[..<end])
             return body.components(separatedBy: "touchedScreen: ").dropFirst().map { String($0.prefix(5)) }
         }
-        XCTAssertEqual(try closes(in: "closeReactNativeKeyboardByResign"), ["false"])
+        XCTAssertEqual(try closes(in: "closeKeyboardByResign"), ["false"])
         XCTAssertEqual(try closes(in: "closeKeyboardWithoutSideEffects"), ["false"], "Android の戻るキー")
         XCTAssertEqual(try closes(in: "closeKeyboardByTappingOutside"), ["true)", "true)"])
     }

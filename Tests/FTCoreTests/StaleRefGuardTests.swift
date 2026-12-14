@@ -180,6 +180,20 @@ final class StaleRefRetryTests: XCTestCase {
         XCTAssertFalse(other.notes.contains(.staleRefRetried), "引き直していないのに注記が立っている")
     }
 
+    /// 切り取りの断りで引き直した回は `clipped-out-retried` で、`stale-ref-retried` は立てない(木が古かったのではない)
+    func testClippedOutRetryRecordsItsOwnNote() async {
+        let outcome = await run(RefusingDriver(refusal: DriverError.clippedOut(detail: "cut off")))
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
+        XCTAssertTrue(outcome.notes.contains(.clippedOutRetried), "\(outcome.notes)")
+        XCTAssertFalse(outcome.notes.contains(.staleRefRetried), "切り取りを stale-ref の引き直しに数えた: \(outcome.notes)")
+    }
+
+    func testRetriedNoteFollowsTheRefusalReason() {
+        XCTAssertEqual(DriverError.retriedNote(for: DriverError.staleRef(detail: "")), .staleRefRetried)
+        XCTAssertEqual(DriverError.retriedNote(for: DriverError.clippedOut(detail: "")), .clippedOutRetried)
+        XCTAssertNil(DriverError.retriedNote(for: DriverError.badResponse(status: 422, body: "")))
+    }
+
     func testOnlyStaleRefIsRetryable() {
         XCTAssertTrue(DriverError.isRetryableStaleRef(DriverError.staleRef(detail: "")))
         XCTAssertFalse(DriverError.isRetryableStaleRef(DriverError.badResponse(status: 422, body: "stale-ref")))

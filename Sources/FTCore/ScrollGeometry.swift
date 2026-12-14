@@ -156,6 +156,14 @@ public enum ScrollGeometry {
     public static func bringIntoView(frame: FTRect, screen: FTRect,
                                      elements: [ElementInfo]) -> (outer: FTRect, jump: Double)? {
         guard frame.height > 0, screen.height > 0 else { return nil }
+        // 木の上の最も近い送れる祖先が枠を切っているなら、その祖先を外の容器として動かす。幾何の重なりで外の容器を
+        // 選ぶと固定ヘッダの中の棚まで巻き込むので、祖先の連鎖だけで決める
+        if let clipper = clippingAncestor(of: frame, in: elements),
+           let reach = intersection(clipper.frame, screen) {
+            let visible = intersection(frame, reach)?.height ?? 0
+            let jump = frame.centerY - (screen.y + screen.height * 0.4)
+            if visible / frame.height < minVisibleRatioForCrossAxisSearch, abs(jump) > 1 { return (reach, jump) }
+        }
         let visibleHeight = intersection(frame, screen)?.height ?? 0
         // **画面の上端・下端に付いた枠も送る**: Android の Flutter は画面の外にはみ出した枠を見えている部分へ切り詰めて
         // 報告するので、見えている割合が 1 に見える(E2EY-Flutter の `#shelf_7` は 315 のうち下端の 44 だけ = 下端のジェスチャ帯の中。
@@ -174,6 +182,34 @@ public enum ScrollGeometry {
         let jump = frame.centerY - (screen.y + screen.height * 0.4)
         guard abs(jump) > 1 else { return nil }
         return (reach, jump)
+    }
+
+    /// `frame` と同じ枠の要素の、木の上で最も近い送れる祖先(`ContainerGeometry.nearestScrollableAncestor`)。枠より高く、
+    /// 枠そのものでないものだけ。要素の index は枠の一致で引く(呼び手は枠しか持たない)。枠が木に無い・祖先が無ければ nil
+    static func clippingAncestor(of frame: FTRect, in elements: [ElementInfo]) -> ElementInfo? {
+        let index = elements.firstIndex { $0.scrollable == true && $0.frame == frame }
+            ?? elements.firstIndex { $0.frame == frame }
+        guard let index, let ancestor = ContainerGeometry.nearestScrollableAncestor(of: elements[index], at: index, in: elements),
+              ancestor.frame.height > frame.height,
+              !ContainerGeometry.runsOtherAxis(ancestor, in: elements, vertical: true),
+              ScrollRegionMatch.overlap(ancestor.frame, frame) < ScrollRegionMatch.minimumOverlap else { return nil }
+        return ancestor
+    }
+
+    /// 解決できない scrollFrame の失敗文に添える、画面で縦に送れる外の容器。`selector` は id で言えるときだけ
+    public struct OuterList: Equatable { public var selector: String? }
+
+    /// 画面で縦に送れる最大の容器。無ければ nil。
+    static func outerList(in elements: [ElementInfo], screen: FTRect) -> OuterList? {
+        let best = elements
+            .filter {
+                $0.scrollable == true && $0.frame.height >= $0.frame.width * 0.5
+                    && !ContainerGeometry.runsOtherAxis($0, in: elements, vertical: true)
+                    && intersection($0.frame, screen) != nil
+            }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        guard let best else { return nil }
+        return OuterList(selector: best.identifier.flatMap { $0.isEmpty ? nil : "#" + $0 })
     }
 
     /// `areas` を下端の帯の上端 `limit`(y。帯は [limit, 下端))で切る。帯に掛からない枠はそのまま。帯より上に出ていない枠が

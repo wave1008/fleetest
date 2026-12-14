@@ -87,7 +87,7 @@ final class ModalIdlessElementsHintTests: XCTestCase {
     func testTheTapFailurePathPassesTheStep() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let text = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
-        XCTAssertTrue(text.contains("Self.modalScopeHint(hintSnapshot, step: step)"))
+        XCTAssertTrue(text.contains("Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited:"))
     }
 
     /// 失敗文に挙げる id の上限の既定をリテラルで固定する(他のテストが上限より少ない数で通るので、値を変えても緑のまま通る)

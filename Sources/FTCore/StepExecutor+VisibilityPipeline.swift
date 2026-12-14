@@ -174,7 +174,7 @@ extension StepExecutor {
                 if case .keep = gate, stage != .entry {
                     let name = String(describing: stage)
                     if traceThisStep.entries.last.map({ $0.stage == StepTraceStage.visibilityPass.rawValue && $0.facts["stage"] == name }) != true {
-                        trace(.visibilityPass, ["stage": name])
+                        trace(.visibilityPass, facts: ["stage": name].merging(inkFacts(evidence)) { a, _ in a })
                     }
                 }
                 noteUncheckedUnderKeyboard(stage: stage, evidence)
@@ -184,6 +184,7 @@ extension StepExecutor {
                 return finishVisibility(nil, evidence)
             case .fail(let status, let gate):
                 visibilityEvalFacts.redStage = stage
+                traceInkOnRed(stage: stage, evidence)
                 applyFirstFrameGate(gate, evidence)
                 // レポートに添える切り抜きの控え(絵を撮る前の段の赤 = 絵が無いときは置かない。切り抜くのは落ちたときだけ)
                 visibilityFailureThisStep = evidence.screenshot.isEmpty ? nil
@@ -193,6 +194,19 @@ extension StepExecutor {
         }
         // V24 が必ず返すので来ない。来たら黙って緑にしない
         return .failed("text visibility check failed (on screen): the visibility pipeline ended without a verdict")
+    }
+
+    /// 輝度の標準偏差(`sd`)と足切りの閾値。sd を測っていない回(幾何で疑い・端・キーボード下・閾値 0)は欄ごと省く
+    private func inkFacts(_ evidence: VisibilityEvidence) -> [String: String] {
+        StepTraceFormat.inkFacts(sd: evidence.sd, threshold: occlusionInkThreshold)
+    }
+
+    /// 赤で降りた回の sd と閾値(`visibility-ink`)。同じステップの繰り返しで同じ段・同じ値なら重ねない
+    private func traceInkOnRed(stage: VisibilityStage, _ evidence: VisibilityEvidence) {
+        let facts = ["stage": String(describing: stage)].merging(inkFacts(evidence)) { a, _ in a }
+        guard facts["sd"] != nil else { return }
+        if let last = traceThisStep.entries.last, last.stage == StepTraceStage.visibilityInk.rawValue, last.facts == facts { return }
+        trace(.visibilityInk, facts: facts)
     }
 
     /// 絵を撮る段(V10)より前の段で緑になった要素の中心をキーボードが覆っていたら注記する(合否は変えない = 新しい検知は警告から)。
@@ -616,6 +630,7 @@ extension StepExecutor {
                     pixelsShowedTextThisStep = true
                     noteGreenText(element: element, expectedText: e.expectedText)
                 }
+                e.sd = sd
                 return .pass(.keep)
             }
         }
@@ -993,6 +1008,8 @@ extension StepExecutor {
                     + " (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text"
             } ?? "" : ""
         let unreadable = TranscriptMatch.isUnreadableReading(v.observedText)
+        // 等倍と拡大の読みが食い違う回は、どちらか一方を observed= に載せない(切り抜きに無い文を作った読みが「画面に出ていた文」に読める)
+        let disagreeing = v.state == TranscriptMatch.State.textMismatch.rawValue && TranscriptMatch.disagreeingReadings(inReason: v.reason)
         let undrawnScreen = Self.undrawnScreenFact(screenshot: e.screenshot, elements: e.elements, screen: e.screen,
                                                    keyboard: guardKeyboardFrame, inkThreshold: occlusionInkThreshold)
         visibilityEvalFacts.screenUndrawn = !undrawnScreen.isEmpty
@@ -1006,7 +1023,9 @@ extension StepExecutor {
         return .fail(.failed("text visibility check failed (on screen): present in the tree but not visually visible [\(v.state)] \(v.reason)"
                              + faint
                              + coverFact
-                             + (unreadable ? " (the text could not be read)" : " observed=\"\(v.observedText)\"")
+                             + (unreadable ? " (the text could not be read)"
+                                 : disagreeing ? " (no observed text is given: the reading at normal size and the enlarged one disagree)"
+                                 : " observed=\"\(v.observedText)\"")
                              + (v.state == TranscriptMatch.State.textMismatch.rawValue
                                 ? Self.ocrReadingFact(e.ocrReading?.lines, fmReading: v.observedText) : "")
                              + e.emptyTranscriptOnInk

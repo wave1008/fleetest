@@ -273,6 +273,12 @@ public final class FTDriveCore {
         return scrollFrameStack.last ?? nil
     }
 
+    /// 入れ子の `withScroll*` で内側に隠れる、最も近い外側の scrollFrame の式(2段以上積まれていて外側に指定があるときだけ)
+    var outerScrollFrameExpression: String? {
+        guard scrollFrameStack.count >= 2 else { return nil }
+        return scrollFrameStack.dropLast().reversed().compactMap { $0 }.first
+    }
+
     /// 文脈の `scrollFrame` が誤り(構文・代替)なら、積まずに失敗ステップを記録してブロックを実行しない(宣言の時点で落とす)
     func runWithScrollContext(_ context: ScrollContext, scrollFrame: String? = nil,
                               file: StaticString = #filePath, line: UInt = #line,
@@ -797,6 +803,7 @@ public final class FTDriveCore {
         if step.containerInference == nil {
             step.containerInference = effectiveContainerInference(nil)
         }
+        if step.scrollFrame != nil, step.outerScrollFrame == nil { step.outerScrollFrame = outerScrollFrameExpression }
         let filePath = relativePath("\(file)")
         // verify() のブロック内アサーション数を数える(判定は FlowStep.isVerification に加え、
         // **結果が skipped でないこと**)。screenLooksLike(FM 無効時)のように assert が

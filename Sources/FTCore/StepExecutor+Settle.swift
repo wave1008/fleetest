@@ -118,15 +118,21 @@ extension StepExecutor {
         var reverseStep = step
         reverseStep.direction = back.rawValue
         var previous: String?
+        reverseSweepStop = nil
         reverseSweepDragsSent = 0
         reverseSweepMovedContent = false
         reverseSweepReachedStart = false
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
         // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
         let sweepStart = try await freshSnapshot(.afterOwnMove)
+        var previousRead = sweepStart
         for _ in 0..<maxDrags {
             guard await slowDrag(jump: jump, container: container, screen: sweepStart.screen, vertical: vertical,
-                                 phase: &phase) else { return nil }
+                                 phase: &phase) else {
+                // 撃てなかった・投げた理由は slowDrag が畳む。アプリが居なければ「見つからない」でなく不在を言う(撃ち直さない)
+                if let gone = await appGoneAfterFailedReverseDrag() { reverseSweepStop = .appGone(gone) }
+                return nil
+            }
             reverseSweepDragsSent += 1
             scrollTraceLastSend = "reverse-sweep-drag"
             let snapshot = try await freshSnapshot(.afterOwnMove)
@@ -135,6 +141,19 @@ extension StepExecutor {
             if ScrollMotionEvidence.moved(before: sweepStart.elements, after: snapshot.elements, pointScale: driver.pointScale) {
                 reverseSweepMovedContent = true
             }
+            // 本番の払いと同じ確かめ: このドラッグが一覧でなく前面の覆い(シート・ダイアログ)を閉じたら、続けず止める
+            if let closed = coverClosedByReverseDrag(step: step, before: previousRead, after: snapshot) {
+                reverseSweepStop = .coverClosed(closed)
+                return nil
+            }
+            // 払っている容器そのものが消えた = シートが閉じた・畳まれた。上の2つは始めに控えた覆いと閉じる前から木に居る対象に頼り、
+            // 背面を木から外すシート(CMP の ModalBottomSheet)では掛からない
+            if ScrollRecoveryGeometry.sweptContainerGone(container: container, before: previousRead.elements, after: snapshot.elements,
+                                                         vertical: vertical) {
+                reverseSweepStop = .coverClosed(sweptContainerGoneResult(step: step, container: container))
+                return nil
+            }
+            previousRead = snapshot
             let crossed = start.map { ScrollRecoveryGeometry.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
                                                                  region: container, finger: back) } ?? 0
             if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot,
@@ -172,6 +191,54 @@ extension StepExecutor {
             previous = signature
         }
         return nil
+    }
+
+    /// 逆走査のドラッグの後の読みで、そのドラッグが前面の覆いを閉じたか。判定は本番の払いと同じ2つを共有する
+    /// (`modalClosedBySearchResult` = 探索の始めに控えた覆いが消えた / `swipeClosedCoverResult` = 対象の手前の物だけが消えて何も動かなかった)。
+    /// 数は送った払い + 逆走査のドラッグ(文は「after N scroll(s)」)
+    func coverClosedByReverseDrag(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse) -> ScrollSearchResult? {
+        let sent = (scrollSwipesThisStep ?? 0) + reverseSweepDragsSent
+        let base = Self.searchBaselineBundleID(treeSession: before.sessionBundleID, launched: launchedBundleID)
+        if let closed = modalClosedBySearchResult(after, step: step, base: base, viaXCUITest: false, hintJumps: 0, swipes: sent) { return closed }
+        guard let (target, _) = LocatorResolver.resolve(step: step, in: after, strictForAssert: true) else { return nil }
+        return swipeClosedCoverResult(step: step, element: target, before: before, after: after,
+                                      viaXCUITest: false, hintJumps: 0, swipes: sent)
+    }
+
+    /// 逆走査のドラッグの後に、払っていた容器が木から消えたときの結果(`ScrollRecoveryGeometry.sweptContainerGone`)。閉じたのがドラッグのせいかは言わない
+    func sweptContainerGoneResult(step: FlowStep, container: FTRect) -> ScrollSearchResult {
+        let sent = (scrollSwipesThisStep ?? 0) + reverseSweepDragsSent
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: sent)
+        result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — the scroll area being swept back"
+            + " (\(StepTraceFormat.rect(container))) was no longer in the tree after \(sent) scroll(s): the sheet or dialog it was in most likely"
+            + " closed or collapsed, so the search stopped instead of acting on what is now on the screen"
+            + FailureTextLayout.remedyLine("If the target is behind it, close it first; if it is inside, name the scroll area inside it with scrollFrame:")
+        result.modalStopped = true
+        return result
+    }
+
+    /// 逆走査のドラッグが撃てなかったとき、起こしたアプリのプロセスが居ないと既存の生死の照会(`appAliveProbe` = iOS Simulator・
+    /// `appProcessRunning` = Android)が答えたなら、不在の文。居る・答えない・起こしていない(止めた後)は nil = 従来どおり「見つからない」側
+    func appGoneAfterFailedReverseDrag() async -> String? {
+        guard let launched = launchedBundleID, let probe = appAliveProbe ?? appProcessRunning,
+              await probe(launched) == false else { return nil }
+        return AppProcessGone.messageAfterFailedDrag(launched: launched, sentSwipes: scrollSwipesThisStep ?? 0,
+                                                     sentDrags: reverseSweepDragsSent)
+    }
+
+    /// `reverseSweepStop` を探索の結果へ写す(`appGone` / `immediateRefusal` は `scrollNotFoundMessage` が先頭で拾う)
+    func adoptReverseSweepStop(into result: inout ScrollSearchResult) {
+        switch reverseSweepStop {
+        case .appGone(let text)?:
+            result.appGone = text
+            searchReportedAppGoneThisStep = true
+        case .coverClosed(let stopped)?:
+            result.immediateRefusal = stopped.immediateRefusal
+            result.modalStopped = stopped.modalStopped
+            result.swipeClosedCover = stopped.swipeClosedCover
+        case nil:
+            break
+        }
     }
 
     /// 1 周の変位が `SettleMotion.restThresholdPt` 以内なら止まったとみなすか。**iOS だけ**。
@@ -635,7 +702,8 @@ extension StepExecutor {
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start))
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start),
+                             direction: direction, edge: intent == .edge, note: td.lastActionNote)
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: true)
             swipeInertiaDirection = direction
             return true
@@ -646,7 +714,8 @@ extension StepExecutor {
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: driver)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: false, ms: DurationConversion.milliseconds(clock.now - start))
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: false, ms: DurationConversion.milliseconds(clock.now - start),
+                             direction: direction, edge: intent == .edge, note: driver.lastActionNote)
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: false)
             swipeInertiaDirection = direction
             return false
@@ -662,7 +731,8 @@ extension StepExecutor {
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             if path == nil { swipeFallbackLatched = true } else { pathSwipeFallbackLatched = true }
-            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start))
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start),
+                             direction: direction, edge: intent == .edge, note: td.lastActionNote)
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: true)
             swipeInertiaDirection = direction
             return true
@@ -711,7 +781,8 @@ extension StepExecutor {
     /// swipe の応答の注記(`/scrollAction` の「入れ子の容器へ送った」等)を**撃った直後に消費**して
     /// このステップの `swipeBridgeNoteThisStep` へ合流する。同じ注記の繰り返し(長い探索)は1回だけ残す
     private func consumeSwipeBridgeNote(from acting: AppDriver) {
-        guard let note = acting.lastActionNote, swipeBridgeNoteThisStep?.contains(note) != true else { return }
+        guard let note = acting.lastActionNote, swipeBridgeNoteThisStep?.contains(note) != true,
+              !BridgeMeasurementNote.isTraceOnly(note) else { return }
         swipeBridgeNoteThisStep = [swipeBridgeNoteThisStep, note].compactMap { $0 }.joined(separator: " / ")
     }
 }

@@ -106,6 +106,48 @@ final class ScrollSearchTravelTraceTests: XCTestCase {
         XCTAssertFalse(idless.contains("the content was replaced"), idless)
     }
 
+    /// 飛び越しの回数と最初の1件は、足跡の行(件数の上限で切られる)でなく `scroll-search-end` の `skips` へも載る
+    func testSearchEndCarriesTheSkipCountAndTheFirstSkip() async {
+        let reads: [[ElementInfo]] = (0..<30).map { shift in
+            var elements = [
+                ElementInfo(ref: 1, type: "collectionView", identifier: "list", label: nil, value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 0, y: 100, width: 400, height: 400), depth: 0, scrollable: true),
+                ElementInfo(ref: 2, type: "staticText", identifier: "header", label: "2026年", value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 0, y: 20, width: 400, height: 60), depth: 0),
+            ]
+            for row in 0..<8 {
+                elements.append(ElementInfo(ref: 10 + row, type: "staticText", identifier: "text1", label: "\(2024 + shift * 14 + row)",
+                                            value: nil, placeholder: nil, enabled: true,
+                                            frame: FTRect(x: 0, y: 100 + Double(row) * 50, width: 400, height: 50), depth: 1))
+            }
+            return elements
+        }
+        let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up", maxSwipes: 2)
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: reads)
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(), uiFramework: .androidView).execute(step)
+        let end = outcome.trace.last { $0.stage == StepTraceStage.scrollSearchEnd.rawValue }
+        let skips = end?.facts["skips"] ?? ""
+        XCTAssertNotNil(skips.range(of: #"^[1-9][0-9]* first=skip r[0-9]+ ids before="#, options: .regularExpression), "\(skips) \(outcome.trace)")
+    }
+
+    /// 飛び越しの無い探索の終端には `skips` も `containerSwitch` も無い(言えないときは欄ごと省く)
+    func testSearchEndHasNoSkipFactsWhenNothingWasSkipped() async {
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: screens(sameIDs: true))
+        var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up", maxSwipes: 2)
+        step.scrollFrame = FlowLocator(id: "list")
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(), uiFramework: .androidView).execute(step)
+        let end = outcome.trace.last { $0.stage == StepTraceStage.scrollSearchEnd.rawValue }
+        XCTAssertNil(end?.facts["skips"], "\(outcome.trace)")
+        XCTAssertNil(end?.facts["containerSwitch"], "\(outcome.trace)")
+    }
+
+    func testSkipAndContainerSwitchFactFormats() {
+        XCTAssertEqual(ScrollSearchEvidence.skipsFact(count: 3, first: "skip r2 ids before=8 after=8 common=0 by=replaced"),
+                       "3 first=skip r2 ids before=8 after=8 common=0 by=replaced")
+        XCTAssertEqual(ScrollSearchEvidence.containerSwitchFact(FTRect(x: 0, y: 774, width: 2700, height: 434)),
+                       StepTraceFormat.frame(FTRect(x: 0, y: 774, width: 2700, height: 434)))
+    }
+
     /// 鍵の無い木(id の無い要素だけ)でラベルも枠も前の読みと同じなら「moved 0」と書く(「no element in common」と書かない = r4 imax F4)
     func testAnUnkeyedTreeThatDidNotMoveSaysMovedZero() async {
         let still = Array(repeating: [ElementInfo(ref: 1, type: "staticText", identifier: nil, label: "セル", value: nil, placeholder: nil,
@@ -136,6 +178,21 @@ final class ScrollSearchTravelTraceTests: XCTestCase {
         let entries = trace.components(separatedBy: "; ")
         XCTAssertGreaterThan(count, 1, message)
         XCTAssertEqual(entries.count - 1, count, message)
+    }
+
+    /// 動かなかった払いで round を進めなかった追加の送りは、同じ round の行に印が付く(失敗文の round は trace の札と同じ番号)
+    func testAnExtraSendThatDidNotAdvanceTheRoundIsMarked() async throws {
+        let still = Array(repeating: screens(sameIDs: true)[0], count: 30)
+        let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up")
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: still)
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(),
+                                         uiFramework: .swiftUI).execute(step)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        let trace = try XCTUnwrap(message.components(separatedBy: "[search: ").last?.prefix(while: { $0 != "]" }))
+        let entries = trace.components(separatedBy: "; ")
+        XCTAssertTrue(entries.count > 2, message)
+        XCTAssertFalse(entries[1].contains("(extra send)"), message)
+        XCTAssertTrue(entries[2].hasPrefix("round 1: not in the tree (extra send)"), message)
     }
 
     /// 上限を超えた記録は round 0 と後ろを残し、省いた数を言う

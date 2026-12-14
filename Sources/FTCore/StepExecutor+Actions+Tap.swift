@@ -312,6 +312,8 @@ extension StepExecutor {
             }
             adviseTarget(await bottomBandWholeAdvisory(for: element.frame, screen: snapshot.screen))  // 送った後の枠で見る
             let declaredPart = DeclaredVisibleFrame.lastResortTapRect(for: element, scale: driver.pointScale)  // 確かめを全部通した後だけ(理由は doc)
+            traceTapPointStack(target: element, point: declaredPart.map { (x: $0.centerX, y: $0.centerY) }
+                                   ?? (x: element.frame.centerX, y: element.frame.centerY), in: snapshot)
             do {
                 if let part = declaredPart {  // 押すのは中心ではない = 中心の覆いの疑いは捨てる
                     driverFallback = Self.joinNotes(driverFallback, try await tapDeclaredVisiblePart(part, snapshot: snapshot, driver: actingDriver))
@@ -367,5 +369,27 @@ extension StepExecutor {
         // **代入ではなく合流**: 上書きすると直前に積んだ注記(無効な要素・中身外し)が、activate 不発のような**まさに飲まれた場面**で消える
         driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
         return nil
+    }
+
+    /// 撃つ点を決めた木(`snapshot`)で、その点を含む要素を木の順の後ろ(= 手前に描かれる側に多い。塗り順ではない)から最大5件、足跡へ残す。
+    /// 新しい読みは足さない(測る口。判定には使わない)
+    func traceTapPointStack(target: ElementInfo, point: (x: Double, y: Double), in snapshot: SnapshotResponse) {
+        let hits = snapshot.elements.filter {
+            $0.ref != target.ref && $0.frame.x <= point.x && point.x <= $0.frame.x + $0.frame.width
+                && $0.frame.y <= point.y && point.y <= $0.frame.y + $0.frame.height
+        }
+        var facts = ["point": "\(StepTraceFormat.number(point.x)),\(StepTraceFormat.number(point.y))",
+                     "target": TapTargetGeometry.describe(target), "n": String(hits.count)]
+        for (i, e) in hits.reversed().prefix(5).enumerated() {
+            var id = "-"
+            if let raw = e.identifier, !raw.isEmpty { id = "#" + raw }
+            var label = ""
+            if let raw = e.label {
+                let text = FlowMatchMode.normalizeInvisibleCharacters(raw)
+                if !text.isEmpty { label = " \"" + String(text.prefix(30)) + "\"" }
+            }
+            facts["c\(i + 1)"] = "\(e.type) \(id) \(StepTraceFormat.frame(e.frame))\(label)"
+        }
+        trace(.tapPointStack, facts: facts)
     }
 }

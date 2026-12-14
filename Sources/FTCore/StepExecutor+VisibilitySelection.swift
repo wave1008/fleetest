@@ -189,9 +189,10 @@ extension StepExecutor {
                            + " (\(last.drawnCount) match(es), all drawn; visibility: .hidden; timeout \(secs)s)")
         }
         return failedWithoutKind("cannot tell whether \(step.locatorSummary) is drawn: \(last.undeterminedCount) of \(last.matchCount)"
-                                 + " match(es) could not be checked and none was confirmed undrawn (visibility: .hidden passes only on a confirmed"
-                                 + " undrawn match; images, buttons and description-only labels are not checked, and with ocrTextVisibilityCheck"
-                                 + " and fmTextVisibilityCheck both off nothing is)")
+                                 + " match(es) could not be checked and none was confirmed undrawn ("
+                                 + HiddenUnreadableText.reasonClause(textChecksOff: !occlusionGuardEnabled
+                                     || (occlusionOCRMode == .off && !fmVisibilityCheckEnabled)) + ")"
+                                 + HiddenUnreadableText.remedy)
     }
 
     /// `select(…, visibility: .hidden)`: 描かれていないと(2回続けて)確かめられた最初の一致。無ければ nil(呼び手が空の要素を返す)

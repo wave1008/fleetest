@@ -140,11 +140,13 @@ extension BridgeClient {
         if let button = Self.navigationBackButton(in: tree) {
             try await tap(x: button.frame.x + button.frame.width / 2,
                           y: button.frame.y + button.frame.height / 2)
+            BackGestureGate.current?.recordFired(.tapBackButton, backButton: button.frame)
             appendActionNote(tree.note)
             return
         }
         // in-app の申告で「戻る身振りが無い」と言えた画面では撃たない(BackGestureGate。最初の画面のドラッグが行を押した = DR-294)
         if let gate = BackGestureGate.current, await gate.skipsDrag() {
+            gate.recordFired(.none, backButton: nil)
             appendActionNote(tree.note)
             return
         }
@@ -161,6 +163,8 @@ extension BridgeClient {
         try await drag(fromX: fromX, fromY: y, toX: toX, toY: y,
                        pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.25)
         if lane == nil { lastBackCrossedTappables = true }
+        BackGestureGate.current?.recordFired(.drag, backButton: nil,
+                                             drag: (.init(x: fromX, y: y), .init(x: toX, y: y)))
         appendActionNote(tree.note)
     }
 
@@ -333,7 +337,13 @@ extension BridgeClient {
             let roundStart = lastRead ?? startingValue
             var movedThisRound = false
             for candidate in candidates {
-                let res = try await send(candidate)
+                let res: PickerValueResponse
+                do {
+                    res = try await send(candidate)
+                } catch DriverError.staleRef(let detail) where !tried.isEmpty {
+                    // 撃ち直してよいのは最初の候補への断りだけ(未達が確定)。前の候補が届いた後の「枠が無い」は、届いた操作の後なので撃ち直さない
+                    throw DriverError.badResponse(status: 422, body: detail)
+                }
                 tried.append(candidate)
                 if let note = res.note { lastNote = note }
                 guard let read = res.value else { continue }

@@ -90,14 +90,38 @@ public enum BlankWorkerTriage {
         samples: Int = samples,
         sleep: (Int) async -> Void = realSleep
     ) async -> PersistentBlank {
+        await persistentBlankObserved(screenshot: screenshot, samples: samples, sleep: sleep).blank
+    }
+
+    /// `persistentBlank` に、判定の入力にした最後の絵を添える(記録用。`FrozenJudgementLog`)
+    static func persistentBlankObserved(
+        screenshot: () async -> Data?,
+        samples: Int = samples,
+        sleep: (Int) async -> Void = realSleep
+    ) async -> (blank: PersistentBlank, lastShot: Data?) {
         var observed: [FrameBlankness] = []
+        var lastShot: Data?
         for index in 0..<max(1, samples) {
             if index > 0 { await sleep(intervalMs) }
-            guard let shot = await screenshot() else { return .none }
+            guard let shot = await screenshot() else { return (.none, lastShot) }
+            lastShot = shot
             observed.append(FrameBlankness.observe(pngData: shot))
-            if PersistentBlank.fold(observed) == .none { return .none }
+            if PersistentBlank.fold(observed) == .none { return (.none, lastShot) }
         }
-        return PersistentBlank.fold(observed)
+        return (PersistentBlank.fold(observed), lastShot)
+    }
+
+    /// 判定の記録の宛先(`FrozenJudgementLog`)。`treeRead` は一様が確定した後にだけ引く(健全機は引かない)
+    public struct JudgementRecording: Sendable {
+        public let stateDir: URL
+        public let label: String?
+        public let treeRead: (@Sendable () async -> FrozenJudgementFacts.TreeRead)?
+        public init(stateDir: URL, label: String?,
+                    treeRead: (@Sendable () async -> FrozenJudgementFacts.TreeRead)? = nil) {
+            self.stateDir = stateDir
+            self.label = label
+            self.treeRead = treeRead
+        }
     }
 
     /// 下端を除いて黒いまま(`FrozenEvidence.blackApartFromBottomStrip`)の警告。iOS のトリアージと
@@ -137,25 +161,46 @@ public enum BlankWorkerTriage {
         physical: Bool = false,
         awake: (() async -> Bool?)? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        recording: JudgementRecording? = nil,
         sleep: (Int) async -> Void = realSleep
     ) async -> FrozenVerdict {
         if FrozenInjection.isInjected(key: key, environment: environment) {
-            return FrozenVerdict([.injected])
+            let verdict = FrozenVerdict([.injected])
+            recordJudgement(verdict, key: key, shot: nil, nudge: nil, tree: nil, recording)
+            return verdict
         }
-        let persistent = await persistentBlank(screenshot: screenshot, sleep: sleep)
+        let (persistent, lastShot) = await persistentBlankObserved(screenshot: screenshot, sleep: sleep)
         guard persistent == .uniform else {
             // 下端を除く黒は警告だけ = nudge も awake も撃たない(確定させない根拠に能動プローブは要らない)
-            return FrozenVerdict.observe(
+            let verdict = FrozenVerdict.observe(
                 uniformBlank: false,
                 blackApartFromBottomStrip: persistent == .blackApartFromBottomStrip, physical: physical)
+            recordJudgement(verdict, key: key, shot: lastShot, nudge: nil, tree: nil, recording)
+            return verdict
         }
-        if !physical, let nudge, let after = await nudge(),
-           !BlankFrameDetector.isUniformBlank(pngData: after) {
-            // 入力で描画が戻った = 凍結ではない(拍動では区別できなかった側)
-            return FrozenVerdict.observe(uniformBlank: false)
+        var nudgeResult: String?
+        if !physical, let nudge, let after = await nudge() {
+            if !BlankFrameDetector.isUniformBlank(pngData: after) {
+                // 入力で描画が戻った = 凍結ではない(拍動では区別できなかった側)
+                return FrozenVerdict.observe(uniformBlank: false)
+            }
+            nudgeResult = "still-uniform"
         }
         let awakeNow = physical ? await awake?() ?? nil : nil
-        return FrozenVerdict.observe(uniformBlank: true, physical: physical, awake: awakeNow)
+        let verdict = FrozenVerdict.observe(uniformBlank: true, physical: physical, awake: awakeNow)
+        let tree = await recording?.treeRead?()
+        recordJudgement(verdict, key: key, shot: lastShot, nudge: nudgeResult, tree: tree, recording)
+        return verdict
+    }
+
+    /// 疑い・確定が出た判定の入力を `.fleetest/` へ残す(健全は書かない)。判定の結果は変えない
+    private static func recordJudgement(_ verdict: FrozenVerdict, key: String?, shot: Data?, nudge: String?,
+                                        tree: FrozenJudgementFacts.TreeRead?, _ recording: JudgementRecording?) {
+        guard let recording, verdict.isSuspected || verdict.isFrozen else { return }
+        FrozenJudgementLog.record(
+            FrozenJudgementFacts(site: .preRunTriage, key: key, label: recording.label,
+                                 evidence: verdict.evidence.map(\.label), tree: tree, nudge: nudge),
+            screenshot: shot, stateDir: recording.stateDir)
     }
 
     /// 凍結したワーカーの label と根拠(並列判定)。健全機は1サンプルで即返るので、
@@ -164,9 +209,11 @@ public enum BlankWorkerTriage {
         _ workers: [RunWorker],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         nudge: (@Sendable (RunWorker) async -> Data?)? = nil,
+        recordingTo stateDir: URL? = nil,
         sleep: @escaping @Sendable (Int) async -> Void = realSleep
     ) async -> [String: FrozenVerdict] {
-        await verdicts(of: workers.filter(isCandidate), environment: environment, nudge: nudge, sleep: sleep)
+        await verdicts(of: workers.filter(isCandidate), environment: environment, nudge: nudge,
+                       recordingTo: stateDir, sleep: sleep)
     }
 
     /// **既に絞り込まれた**ワーカーの判定(候補の規則を持たない)。実機の観測は
@@ -176,6 +223,7 @@ public enum BlankWorkerTriage {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         nudge: (@Sendable (RunWorker) async -> Data?)? = nil,
         awake: (@Sendable (RunWorker) async -> Bool?)? = nil,
+        recordingTo stateDir: URL? = nil,
         sleep: @escaping @Sendable (Int) async -> Void = realSleep
     ) async -> [String: FrozenVerdict] {
         guard !candidates.isEmpty else { return [:] }
@@ -190,6 +238,10 @@ public enum BlankWorkerTriage {
                         physical: worker.connection.physical,
                         awake: awake.map { probe in { await probe(worker) } },
                         environment: environment,
+                        recording: stateDir.map { dir in
+                            JudgementRecording(stateDir: dir, label: worker.label,
+                                               treeRead: { await FrozenJudgementLog.readTree(of: worker.driver) })
+                        },
                         sleep: sleep)
                     return (worker.label, verdict)
                 }
@@ -333,7 +385,8 @@ public enum BlankWorkerTriage {
         log: @escaping @Sendable (String) -> Void
     ) async -> Result {
         var current = workers
-        var verdicts = await frozenVerdicts(current, environment: environment, nudge: nudge, sleep: sleep)
+        var verdicts = await frozenVerdicts(current, environment: environment, nudge: nudge,
+                                           recordingTo: stateDir, sleep: sleep)
         // **判定した時点で公表する**(回復は数分かかりうるので、終わってから配るとモニターは
         // その間ずっと「異常なし」を出す = 見えるようにした意味が無い)
         syncStore(verdicts, of: current, stateDir: stateDir)
@@ -356,7 +409,8 @@ public enum BlankWorkerTriage {
                     + " (attempt \(attempt)/\(recoveryAttempts))")
                 guard let rebuilt = await recover(blankLabels, current) else { break }
                 current = rebuilt
-                verdicts = await frozenVerdicts(current, environment: environment, nudge: nudge, sleep: sleep)
+                verdicts = await frozenVerdicts(current, environment: environment, nudge: nudge,
+                                           recordingTo: stateDir, sleep: sleep)
                 syncStore(verdicts, of: current, stateDir: stateDir)
                 blankLabels = verdicts
                     .filter { $0.value.isFrozen && !$0.value.isInjectedOnly }.keys.sorted()

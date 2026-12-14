@@ -51,8 +51,9 @@
 - [先頭だけが描かれた文字の扱い(省略記号・半分以上は緑、注記付き)](../commands/existence_assertion_ja.md#注意点) — 末尾が省略記号なら緑(`text-ellipsized`)、描かれたのが期待の半分より多いと緑(`text-partially-hidden`)、半分以下は失敗です。大部分を隠す画面は `visibility: .any` を使います。
 - [exist のセレクタに一致する要素が複数あれば、どれか1つの文字が見えていれば緑](../commands/existence_assertion_ja.md#注意点) — 最初の一致が見えなければ残りの一致を確認します。`[n]` と相対セレクタはその1つだけを確認します。
 - [screen rendering check の赤はシナリオの誤りではない](../commands/existence_assertion_ja.md#注意点) — iOS Simulator の描画が壊れて文字が描かれていない事実です。書き換えずにもう一度実行し、続けば Simulator を起動し直します。
-- [exist(sel, visibility: .hidden) は描かれていないことを確認する](../commands/existence_assertion_ja.md#注意点) — ボタン・画像・説明だけのラベルは画面外のとき以外は判定できずに失敗します。文字の位置に模様があるとき(グラデーションや画像の上の透明な文字)・別の文字や文字の一部が読めたとき・画面全体が描かれていないときも判定できない側です。消えたことの確認は `notExist` です。
+- [exist(sel, visibility: .hidden) は描かれていないことを確認する](../commands/existence_assertion_ja.md#注意点) — ボタン・画像・説明だけのラベル・文字の無い入力欄は画面外のとき以外は判定できずに失敗します(`notExist` か `.any` を使います)。キーボードに隠れるかは画面の大きさで変わります。文字の位置に模様があるとき(グラデーションや画像の上の透明な文字)・別の文字や文字の一部が読めたとき・画面全体が描かれていないときも判定できない側です。消えたことの確認は `notExist` です。
 - [`#id` で指しても可視性検証はラベルが描かれているかを見る](../commands/existence_assertion_ja.md#注意点) — Android の View・Compose の部品の読み上げ用のラベルは描かれた文字を求めません。Flutter のアプリと部品の種類が分からない端末では、描かれないラベルの要素は失敗します。あることだけなら `visibility: .any` です。
+- [iOS の inapp-boost のツリーには部品の中の飾りの画像が出ない](../commands/existence_assertion_ja.md#注意点) — 検索バーの虫眼鏡などは xcuitest モード(作成中の MCP)のツリーにだけ出て、本番の run で `element not found` になります。部品そのものを確認します。
 
 ### 画像で探す(findImage, findImages, existImage)
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
@@ -179,9 +180,9 @@
 ### pressEnter, hideKeyboard
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
-- [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native の inapp-boost は Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
+- [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native と Flutter の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
 - [現時点の制約: inapp-boost の Flutter はリターンキーが既定(↵)の1行の欄にも Enter を送らない](../commands/press_enter_hide_keyboard_ja.md#注意点) — `TextInputAction.newline` の欄です(Enter なら閉じられます。`unspecified`・`none` の欄は Enter でも閉じません)。欄が複数行かを読めないためです。アプリの閉じるボタンなどで閉じます。
-- [キーボードの下にある対象は先にキーボードを閉じてから操作される](../commands/press_enter_hide_keyboard_ja.md#注意点) — `tap` / `type` / `clearInput` は先に副作用のない手段で閉じます。閉じられないと、上端が見えていれば見えている部分を押し(`type` / `clearInput` はフォーカスが当たったと確認してから入力する・消す)、見えていなければ触らず失敗します。リターンキーが必要なら先に `pressEnter()` を呼びます。探索の MCP `ft_tap` / `ft_type` も同じく Enter を送らずに閉じてから操作します。
+- [キーボードの下にある対象は先にキーボードを閉じてから操作される](../commands/press_enter_hide_keyboard_ja.md#注意点) — `tap` / `type` / `clearInput` は先に副作用のない手段で閉じます。閉じられないと、上端が見えていれば見えている部分を押し(`type` / `clearInput` はフォーカスが当たったと確認してから入力する・消す)、見えていなければ触らず失敗します。リターンキーが必要なら先に `pressEnter()` を呼びます。探索の MCP `ft_tap` / `ft_type` はキーボードを閉じず、対象がキーボードの下にあれば何も送らずに失敗にします(先に `ft_hide_keyboard` で閉じます)。
 - [検証はキーボードを閉じない](../commands/press_enter_hide_keyboard_ja.md#注意点) — 閉じるのは `tap` / `type` / `clearInput` と、スクロールして探すときだけです。入力の後にキーボードより下の要素を検証するなら、先に `hideKeyboard()` を呼びます(探索の MCP の操作は手順によって閉じるので、作成中は再現しないことがあります)。キーボードの下のボタンやタブへの検証と、そこの文字を読めなかった文字の検証は、注記 `under-soft-keyboard-not-checked` 付きで通ります。
 - [キーボードが出ているかの検証は別のコマンド](../commands/press_enter_hide_keyboard_ja.md#注意点) — `keyboardIsShown` / `keyboardIsNotShown` を使います。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/press_enter_hide_keyboard_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
@@ -213,6 +214,7 @@
 - [Android で縦の一覧の上から枠なしで横にスワイプすると行を押すことがある](../commands/scroll_ja.md#注意点) — 横のスワイプは画面の中ほどから始まるためです。横に送る領域は `scrollFrame:` で指定します。
 - [Android の画面最下端の帯にかかった `scrollFrame:` は帯より上でスワイプする](../commands/scroll_ja.md#注意点) — 枠の全体が帯の中ならスワイプせずに失敗します。先に画面を送って枠を帯より上へ出します。
 - [前面のダイアログやシートが、素のスクロール・スワイプ・フリックで閉じることがある(`modal-gone-after-scroll`)](../commands/scroll_ja.md#注意点) — スクロールは止めずにそのまま送り、送った後にダイアログが消えていれば注記を付けて成功にします。ダイアログの中の一覧をスクロールするなら `scrollFrame:` を指定します。xcuitest モードの Compose のダイアログは検知できません。
+- [`withScroll*` の入れ子は使えない](../commands/scroll_ja.md#注意点) — 内側のブロックだけが効き、外側のブロックは画面外の内側の `scrollFrame` を画面に出しません。先に `scrollTo("#内側", scrollFrame: "#外側")` で画面に出します。
 - [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じることがあります(人が同じようにスワイプしても閉じることがあります)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中をスクロールするときは `scrollFrame:` で中の一覧を指定します。`scroll:` を付けた探索は窓の外からスワイプせず、そのステップを失敗にします(裏を探すなら先に閉じます)。
 
 ### select, lastElement
@@ -272,6 +274,7 @@
 - [左上隅の小さな四角として報告された要素は押さない](../commands/tap_ja.md#注意点) — そこを押すとステータスバーに当たるので、隣の要素を指します。
 - [settle: false はそのコマンド1回だけ操作後の待ちを省く](../commands/tap_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見て位置がずれることがあります。
 - [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり押せて覆われていないときだけ押し、注記が付きます。序数だけのセレクタは調べません。
+- [inapp-boost の実行ではタップの行に `activate did not fire -> synthetic touch` / `fell back to XCUITest` の注記が付くことがある](../commands/tap_ja.md#注意点) — どちらもステップは成功のままで、作成時の MCP では出ません。押した結果は後続の検証で確認します。
 
 ### テキストの検証(textIs, textContains, …)
 - [比べ方の約束は4つ](../commands/text_assertion_ja.md#注意点) — 見えているとおりに比較・半角と全角スペースと改行は区別(`ft_snapshot` の行は改行を空白で表示する)・空の期待値は不可・正規表現は書いたとおりです。
@@ -286,7 +289,7 @@
 ### type
 - [Android で欄が入力を加工した形は注記だけ](../commands/type_ja.md#注意点) — 読み返しが先頭の短縮でない(英字を捨てた・整形した)ときは「the field read back …」が付いて緑のままです。
 - [Android の Flutter で1文字も描かれない入力は失敗](../commands/type_ja.md#注意点) — 入力した文字がどれも欄に描かれていなければ失敗します(macOS 27+ の OCR で確認します。OCR がオフのときは注記 `typed-text-drawn-not-checked` だけ)。
-- [数字キーボードの欄に入力した英字は注記が付くだけ](../commands/type_ja.md#注意点) — 人がそこで入力できない文字でも、ステップは成功します(iOS は inapp-boost モードの数字パッド、Android は入力タイプが数字・電話の欄)。欄が受け付ける文字は自分で確認してください。iOS の Flutter と `xcuitest` モード、Android の Compose Multiplatform と Flutter の欄では注記が付きません。
+- [数字キーボードの欄に入力した英字は注記が付くだけ](../commands/type_ja.md#注意点) — 人がそこで入力できない文字でも、ステップは成功します(iOS は inapp-boost モードの数字パッド、Android は入力タイプが数字・電話の欄)。欄が受け付ける文字は自分で確認してください。iOS の `xcuitest` モード、Android の Compose Multiplatform と Flutter の欄では注記が付きません。
 - [type("") は入力する前に失敗する](../commands/type_ja.md#注意点) — 欄を空にするなら `clearInput()` か `type("", replace: true)` を使います。dry-run では画面から読んだ値と run メモが空になるので、失敗にせず注記を付けて通します。
 - [Android で欄が候補一覧などの下にあると入力する前に失敗する](../commands/type_ja.md#注意点) — フォーカスを当てるタップが候補を選んでしまうので、先に一覧を閉じます。
 - [入力欄でない要素(ボタン等)を指すと入力する前に失敗する](../commands/type_ja.md#注意点) — 事前タップで送信・購入ボタンを押す事故を防ぐための失敗です。入力欄を指して書きます。

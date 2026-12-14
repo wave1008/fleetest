@@ -1,6 +1,6 @@
 // in-app ブリッジは、Return のキーを持たないキーボード(数字・電話・小数のパッド)の UITextField / UITextView へ
 // Enter を合成しない(人が押せない操作を通さない)。ObjC の実体は単体で動かせないのでソースの形で固定する。
-// Compose の受け口は keyboardType に答えれば読む(E2EX-CMP の数字欄で実測)。読めない実体(Flutter の受け口・答えない受け口)は変えない。
+// Compose・Flutter の受け口は keyboardType に答えれば読む(E2EX-CMP・E2EX-Flutter の数字欄で実測)。答えない受け口は変えない。
 
 import XCTest
 @testable import FTCore
@@ -23,7 +23,7 @@ final class InAppNoReturnKeySourceTests: XCTestCase {
         let fnRaw = try body(of: "BOOL FTFocusedKeyboardHasNoReturnKey(void) {", in: m, length: 1200)
         let fn = String(fnRaw[..<(fnRaw.range(of: "\n}\n")?.lowerBound ?? fnRaw.endIndex)])   // 隣の関数(数字のパッド)を含めない
         XCTAssertTrue(fn.contains("if (!ftFocusedKeyboardType(&type)) return NO;"), "読めない実体は変えない(NO)")
-        XCTAssertTrue(reader.contains("if (ftIsFlutterTextInput(v)) return NO;"), "Flutter の受け口は読まない")
+        XCTAssertFalse(reader.contains("if (ftIsFlutterTextInput(v)) return NO;"), "Flutter の受け口も keyboardType に答えれば読む(数字欄で 4 を答える)")
         XCTAssertTrue(reader.contains("[v isKindOfClass:[UITextField class]]") && reader.contains("[v isKindOfClass:[UITextView class]]"))
         XCTAssertTrue(reader.contains("else if ([v respondsToSelector:@selector(keyboardType)])"), "Compose の受け口は keyboardType に答えれば読む")
         XCTAssertTrue(reader.contains("else return NO;"), "読めない実体は変えない(NO)")

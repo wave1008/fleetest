@@ -244,6 +244,7 @@ extension StepExecutor {
                                                                 expected: existingValue + text,
                                                                 typedOnly: text,
                                                                 consumptionBaseline: snapshot.elements,
+                                                                baselineKeyboardShown: KeyboardWait.shownState(snapshot),
                                                                 phase: &phase) {
                         return StepOutcome(status: .failed(failure))
                     }
@@ -253,6 +254,7 @@ extension StepExecutor {
                                                                 expected: fieldValue + text,
                                                                 typedOnly: text,
                                                                 consumptionBaseline: snapshot.elements,
+                                                                baselineKeyboardShown: KeyboardWait.shownState(snapshot),
                                                                 phase: &phase) {
                         return StepOutcome(status: .failed(failure))
                     }

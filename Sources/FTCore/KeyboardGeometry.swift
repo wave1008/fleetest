@@ -18,6 +18,34 @@ enum KeyboardGeometry {
             && keyboard.x < container.x + container.width && keyboard.x + keyboard.width > container.x
     }
 
+    /// 「1度も動かなかった」救済の入口の形
+    enum RescueForm: Equatable {
+        /// キーボードが容器の下部を覆っている(窓は縮まない)
+        case covered
+        /// 窓がキーボードの上へ縮み、容器の下端がキーボードの上端に接して潰れた(Flutter の横向き)。値は見えている高さ
+        case squeezed(visibleHeight: Double)
+    }
+
+    /// キーボードの上に見えている高さと、閉じて伸びる高さ。窓が縮んだ一覧(下端 = キーボードの上端)はキーボードの見えている高さ全部、
+    /// キーボードの下へ伸びている一覧は容器の下端まで(閉じても容器の外へは伸びない)
+    static func heldAreaGain(keyboard: FTRect, held: FTRect, screen: FTRect) -> (visible: Double, gained: Double) {
+        let visible = min(held.y + held.height, keyboard.y) - held.y
+        let screenBottom = screen.y + screen.height
+        let gained = held.y + held.height > keyboard.y + 1
+            ? min(held.y + held.height, screenBottom) - keyboard.y
+            : min(keyboard.y + keyboard.height, screenBottom) - keyboard.y
+        return (visible, gained)
+    }
+
+    /// 救済(閉じて探し直す)を撃つ形。覆う形は従来どおり。**縮んだ形は、閉じて伸びる高さが今の見えている高さより大きいときだけ**
+    /// (健全に縮んだ一覧 = 閉じても伸びが小さい一覧は撃たない。`closeKeyboardHoldingMovingList` と同じ門)
+    static func rescueForm(_ keyboard: FTRect, container: FTRect, screen: FTRect) -> RescueForm? {
+        if keyboardCoversContainerBottom(keyboard, container: container) { return .covered }
+        guard keyboardBoundsContainerBottom(keyboard, container: container) else { return nil }
+        let height = heldAreaGain(keyboard: keyboard, held: container, screen: screen)
+        return height.gained > height.visible ? .squeezed(visibleHeight: height.visible) : nil
+    }
+
     static func keyboardFreeBand(screen: FTRect, keyboard: FTRect, topReserve: Double = 0) -> FTRect? {
         if keyboard.y + keyboard.height >= screen.y + screen.height - 1 {
             let top = screen.y + topReserve

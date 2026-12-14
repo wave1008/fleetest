@@ -57,8 +57,10 @@ extension StepExecutor {
     /// `consumptionBaseline`: 全文が欠けたときに「アプリが消費した」を見分ける打つ前の木(ランナーの `performTypeReadback` と同じ判定)。
     /// **既定値を置かない**(入力欄そのものへの type が渡し忘れ、消費した欄へ追送していた。空 = 木が無い = 判定しない)。
     /// 6 桁そろうと送信して欄を空にする欄へ追送すると、アプリへ二度目の入力になる
+    /// `baselineKeyboardShown`: 基準の木を撮った時点のキーボード(足跡 `type-outside-change` の材料だけ。判定には使わない。渡さなければ欄ごと省く)
     func verifyTypedText(_ driver: AppDriver, element: ElementInfo, expected: String,
                                  typedOnly: String, consumptionBaseline: [ElementInfo],
+                                 baselineKeyboardShown: Bool? = nil,
                                  phase: inout PhaseAccumulator) async throws -> String? {
         // secure 欄は伏せ字しか読めず、`expected` の既存値も伏せ字。ここで比べると `•` を本文として打ち直す(isMaskedInput)
         guard !TypeReadback.isMaskedInput(element) else { return nil }
@@ -143,13 +145,21 @@ extension StepExecutor {
             case .resend(let missing):
                 if !consumptionBaseline.isEmpty, valueAtLastResend == nil, missing == typedOnly || missing == target {
                     let start = clock.now
-                    let after = try await driver.snapshot().elements
+                    let afterSnapshot = try await driver.snapshot()
+                    let after = afterSnapshot.elements
                     phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                     if let other = TypeReadback.otherInputThatChanged(element, before: consumptionBaseline, after: after) {
                         return "the text did not go into the field — another input field (\(TypedInputVerdict.describe(other)))"
                             + " changed instead; not re-sent so that field does not receive it twice"
                     }
                     if TypeReadback.screenChangedOutsideField(element, before: consumptionBaseline, after: after) {
+                        trace(.typeOutsideChange, facts: TypeOutsideChange.facts(
+                            field: element, before: consumptionBaseline, after: after,
+                            keyboardBefore: baselineKeyboardShown, keyboardAfter: KeyboardWait.shownState(afterSnapshot)))
+                        if let other = TypeOutsideChange.otherFieldReceivingTypedText(
+                            typed: typedOnly, field: element, before: consumptionBaseline, after: after) {
+                            return TypeOutsideChange.misdeliveryMessage(other)
+                        }
                         noteCodesThisStep.insert(.typeConsumedByApp)
                         return nil
                     }
@@ -333,11 +343,11 @@ extension StepExecutor {
         return (fresh.field.ref, nil)
     }
 
-    /// 読み返しの追送・打ち直しが「届けずに断られた」(staleRef / systemAlertBlocked)ときの失敗文。
+    /// 読み返しの追送・打ち直しが「届けずに断られた」(staleRef / systemAlertBlocked / clippedOut)ときの失敗文。
     /// 主の type は届いているので、投げ直さず失敗にする(ステップの再実行は主の type を再送する)。それ以外は nil
     static func readbackRefusal(_ error: DriverError, action: String) -> String? {
         switch error {
-        case .staleRef, .systemAlertBlocked:
+        case .staleRef, .systemAlertBlocked, .clippedOut:
             return "type reported success but the field's value did not match the typed text, and \(action) was"
                 + " refused before it was delivered — not re-sent, so the field does not receive the same text twice"
         default:
@@ -835,13 +845,18 @@ extension StepExecutor {
     /// (`SnapshotResponse.modalScope`)。待っても閉じないので `waitSeconds:` は案内しない。申告が無い木は nil = 従来の案内
     /// `step` = 失敗したステップ。**id で指しているとき**だけ、モーダルの中の id の無い操作できる要素の可能性を添える(
     /// 型・ラベルの一致で候補を推さない = 「居るかもしれない」までで、選び方は利用者へ)
-    static func modalScopeHint(_ snapshot: SnapshotResponse, step: FlowStep? = nil) -> String? {
+    static func modalScopeHint(_ snapshot: SnapshotResponse, step: FlowStep? = nil, systemUIWaited: Bool = false) -> String? {
         guard let scope = snapshot.modalScope, scope.droppedCount > 0 else { return nil }
         let frames = scope.frames.prefix(2).map { "(\(Int(saturating: $0.x)),\(Int(saturating: $0.y)) \(Int(saturating: $0.width))x\(Int(saturating: $0.height)))" }
             .joined(separator: ", ")
         let samples = scope.droppedSamples.isEmpty ? "" : " (" + scope.droppedSamples.joined(separator: "; ") + ")"
         // 木が 0 要素なら「待っても戻らない」と言わない: 実測(E2EX-iOS の SwiftUI の Menu)ではメニューを閉じる間の約 1.2 秒だけこの形で、その後は申告ごと消えた
         if snapshot.elements.isEmpty {
+            // システムの UI を待った後の空の木は、閉じている途中のメニューでなくアプリの外の UI の下(待っても戻らない)
+            if SystemUIOverEmptyTree.applies(snapshot, waitedForSystemUI: systemUIWaited) {
+                return " — the screen tree had 0 elements at the last read: " + SystemUIOverEmptyTree.fact
+                    + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.remedy)
+            }
             return " — the screen tree had 0 elements at the last read, while a modal view or popup layer\(frames.isEmpty ? "" : " at \(frames)")"
                 + " was reported to leave \(scope.droppedCount) element group(s) out of the tree\(samples); a menu or transition that is"
                 + " still closing reads this way, so nothing on the screen could be checked"

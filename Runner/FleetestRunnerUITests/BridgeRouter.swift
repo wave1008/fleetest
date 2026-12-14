@@ -1548,6 +1548,12 @@ final class BridgeRouter {
             + " something drawn over it (such as the app switcher) kept it from rotating. The device orientation was set to \(req.orientation.rawValue) and stays so until it is rotated back)")
     }
 
+    /// 0 本だった断りに載せる、その時点の pickerWheel の枠(回転の途中の値かを読み手が見分ける材料)。無ければ「none」
+    static func describePickerWheelFrames(_ frames: [CGRect]) -> String {
+        guard !frames.isEmpty else { return "none" }
+        return frames.map { "(\(Int($0.origin.x)), \(Int($0.origin.y)), \(Int($0.width))x\(Int($0.height)))" }.joined(separator: " ")
+    }
+
     /// pickerWheel を `adjust(toPickerWheelValue:)` で合わせる(契約は BridgeDTO.PickerValueRequest)。
     /// **ref でなく frame で引く**(inapp-boost モードのホストの ref は in-app の名前空間でここでは通じない)。
     /// 候補を順に渡し、値が動いた(または候補と一致した)ところで止める。**合ったかの判定はホスト**(最後に読めた値を返すだけ)。
@@ -1564,10 +1570,15 @@ final class BridgeRouter {
                 && abs(f.width - want.width) <= 1 && abs(f.height - want.height) <= 1
         }
         guard wheels.count == 1, let wheel = wheels.first else {
-            throw BridgeError(422, wheels.isEmpty
-                ? "no pickerWheel is at frame (\(Int(want.origin.x)), \(Int(want.origin.y)), \(Int(want.width))x\(Int(want.height)))"
-                    + " now — the screen may have changed; take a new snapshot"
-                : "\(wheels.count) pickerWheels share that frame, so which one to turn is ambiguous")
+            // 0 本 = 回すより前の照合で断った(何も撃っていない)ので理由を付け、ホストが木を撮り直して1回引き直せるようにする。
+            // 複数本は撃っていないが枠の取り違えで直らないので理由を付けない
+            if wheels.isEmpty {
+                throw BridgeError(422, "no pickerWheel is at frame (\(Int(want.origin.x)), \(Int(want.origin.y)), \(Int(want.width))x\(Int(want.height)))"
+                    + " now — the screen may have changed; nothing was sent. pickerWheels at this moment: "
+                    + Self.describePickerWheelFrames(app.pickerWheels.allElementsBoundByIndex.map { $0.frame }),
+                    reason: BridgeAPI.staleRefReason)
+            }
+            throw BridgeError(422, "\(wheels.count) pickerWheels share that frame, so which one to turn is ambiguous")
         }
         let before = wheel.value as? String
         var last = before

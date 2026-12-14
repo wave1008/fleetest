@@ -320,7 +320,7 @@ public final class RunOrchestrator: Sendable {
     /// できるようにする登録口。FTCore は fleetest ターゲットの型を知らないので closure で受ける)
     let registerChildProcess: (@Sendable (Process) -> @Sendable () -> Void)?
     /// 連続失敗の台帳(LaneFailureStreakStore)の置き場 = リポジトリの `.fleetest/`。nil = 引き継がない
-    private let laneStreakStateDir: URL?
+    let laneStreakStateDir: URL?
     /// シナリオごとの「最後に通ってから落ちたデバイス」(ScenarioFailureWitnesses)。別のデバイスでも落ちたシナリオの赤は
     /// ブレーカに数えない。置き場は laneStreakStateDir(nil なら run の中だけ)
     private let failureWitnesses: LockedValue<ScenarioFailureWitnesses>

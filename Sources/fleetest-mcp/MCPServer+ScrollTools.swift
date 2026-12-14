@@ -34,7 +34,14 @@ extension MCPServer {
         // 構文検査も型検査と同じ入口(ドライバ取得より前)で —— resolveScrollFrameArg 側の
         // 検査だけだと ft_swipe/ft_scroll_to の driver(args) を先に払ってしまう
         if let text = args["scrollFrame"] as? String {
-            if let error = FTSelector.scrollFrameLocator(text).error { throw MCPError("scrollFrame: \(error)") }
+            if let error = FTSelector.scrollFrameLocator(text).error {
+                // `[54]` 等の数字の形はセレクタとして書けないので、ref の実在を引かずに数での渡し方を案内してよい
+                if let number = digitRefText(text) {
+                    throw MCPError("scrollFrame \"\(text)\" is a string, so it was read as a selector and is not a valid one — nothing was sent."
+                        + FailureTextLayout.remedyLine("A snapshot ref is passed as a number: scrollFrame: \(number)"))
+                }
+                throw MCPError("scrollFrame: \(error)")
+            }
         }
     }
 
@@ -101,9 +108,26 @@ extension MCPServer {
         if let text = args["scrollFrame"] as? String {
             let resolved = FTSelector.scrollFrameLocator(text)
             if let error = resolved.error { throw MCPError("scrollFrame: \(error)") }
+            // 数字だけの文字列は ref の書き間違いのことが多い(ref は整数で渡す)。ref が実在し、かつセレクタが木のどこにも
+            // 当たらないときだけ断る(id/ラベルが本当に数字の要素は従来どおりセレクタとして解く。書けない形 `[54]` は validateScrollFrameArg)
+            if let number = Self.digitRefText(text), resolveSessionRef(number, args: args) != nil,
+               let locator = resolved.locator {
+                let fresh = try await freshSnapshot(driver, args: args)
+                if LocatorResolver.match(locator, in: fresh) == nil {
+                    throw MCPError("scrollFrame \"\(text)\" is a string, so it was read as a selector and matched nothing — nothing was sent."
+                        + FailureTextLayout.remedyLine("A snapshot ref is passed as a number: scrollFrame: \(number)"))
+                }
+            }
             return ScrollFrameArg(locator: resolved.locator)
         }
         return ScrollFrameArg()
+    }
+
+    /// `54` / `#54` / `[54]` の形なら数字。ref の書き間違い判定用(DSL のセレクタ解析は変えない)
+    static func digitRefText(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard trimmed.range(of: #"^(#|\[)?\d+\]?$"#, options: .regularExpression) != nil else { return nil }
+        return Int(trimmed.filter(\.isNumber))
     }
 
     /// シート展開救済の高さ計測(sheetExpansionGrew / sheetShrunkAfterRetry の入力)。**見えている高さ**

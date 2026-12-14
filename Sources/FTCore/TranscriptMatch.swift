@@ -291,7 +291,7 @@ public enum TranscriptMatch {
     /// 言い切るが、FM は切り抜きに無い文を作ることがある(実測: 日本語の題の上半分の切り抜きを、拡大して英文
     /// 「100% of the time, you'll be able to get a refund」・等倍で「Klimat -」と読んだ)ので、読み手の答えとして言う(判定は変えない)。
     /// `reading` = 文に引いた転写(引用符を含みうるので文から切り出さない)・`otherReading` = もう一方の倍率の転写。
-    /// 両方が空でなく、文字(字・数字)を1つも共有しないなら、どちらも描かれた文字でないかもしれないと添える
+    /// 両方が空でなく、類似度が閾値未満なら、どちらも描かれた文字でないかもしれないと添える
     /// 読みが置換文字(U+FFFD)と空白だけ = 読めなかった。置換文字を引用して「そう読んだ」と言わない
     public static func fmReadingReason(_ reason: String, reading: String, enlarged: Bool, otherReading: String?) -> String {
         guard reason.hasPrefix(drawnTextPhrase) else { return reason }
@@ -301,11 +301,35 @@ public enum TranscriptMatch {
         }
         let reader = enlarged ? "the on-device model, reading the area enlarged, read" : "the on-device model read"
         var out = reader + reason.dropFirst(drawnTextPhrase.count)
-        if let other = otherReading, readingsShareNoCharacter(reading, other) {
-            out += " (at \(enlarged ? "normal size" : "the enlarged size") it read \"\(other)\" instead; the two readings share no"
-                + " character, so neither may be what is drawn there — look at the crop)"
+        if let other = otherReading, readingsDisagree(reading, other) {
+            out += " (at \(enlarged ? "normal size" : "the enlarged size") it read \"\(other)\" instead; \(disagreeingReadingsPhrase),"
+                + " so neither may be what is drawn there — look at the crop)"
         }
         return out
+    }
+
+    /// 等倍と拡大の転写の類似度(`readingSimilarity`)がこれ未満なら食い違いと言う(失敗文は observed= を載せない)。
+    /// 根拠: 結果 JSON の可視性検証の赤で等倍と拡大の転写が食い違った 16 組は、字の欠片を作り話で読んだ回が 0.31 以下・
+    /// 欠片を近い字で読んだ回が 0.50 以上で、0.31〜0.50 に空きがある(その中間の 0.4)。根拠は 16 組だけ = 食い違いと言うだけで判定は変えない
+    public static let disagreeingReadingsSimilarity = 0.4
+
+    /// `fmReadingReason` が食い違いの文に使う句。失敗文の組み立て(`disagreeingReadings(inReason:)`)が同じ定数で見分ける
+    public static let disagreeingReadingsPhrase = "the two readings disagree"
+
+    /// 理由の文が食い違いを言っているか(`fmReadingReason` の出力に限る)
+    public static func disagreeingReadings(inReason reason: String) -> Bool { reason.contains(disagreeingReadingsPhrase) }
+
+    /// 2つの読みの類似度 = 1 − 編集距離 ÷ 長い方の長さ(`normalize` = 空白除去・小文字化の後)。空どうしは 1
+    public static func readingSimilarity(_ a: String, _ b: String) -> Double {
+        let x = Array(normalize(a)), y = Array(normalize(b))
+        let longest = max(x.count, y.count)
+        guard longest > 0 else { return 1 }
+        return 1 - Double(editDistance(x, y)) / Double(longest)
+    }
+
+    /// 両方が空でなく(正規化後)、類似度が `disagreeingReadingsSimilarity` 未満
+    public static func readingsDisagree(_ a: String, _ b: String) -> Bool {
+        !normalize(a).isEmpty && !normalize(b).isEmpty && readingSimilarity(a, b) < disagreeingReadingsSimilarity
     }
 
     /// 読みが U+FFFD と空白だけ(読めなかった)。文字として載せない(失敗文の observed= と理由の文が共有する)

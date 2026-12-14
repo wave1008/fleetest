@@ -137,6 +137,7 @@ tap(x: 120, y: 640)                    // only when no selector is available
   (selector and `x:y:`), `doubleTap`, `hold`, `type`, `clearInput`, `pressEnter`, `hideKeyboard`, `back`,
   `rotateTo`, `swipe*`, `flick*`, `scroll*`, `scrollTo*`, `pinchOut` / `pinchIn`, `gesture`. It goes after the
   command-specific arguments and before `waitSeconds:`. The step slowdown (the wait before an action while the Mac's CPU is high) is not applied to the command either.
+- **In an inapp-boost run, a tap line can carry the note `⚠️ activate did not fire -> synthetic touch` or `⚠️ fell back to XCUITest`.** The first means the element's default action did not fire and a synthetic touch was sent instead; the second means the in-app bridge could not press it and XCUITest sent a real touch. Either way the step passes. The MCP you use while writing a scenario drives the XCUITest bridge, so these notes appear only in the real run. Check the result of the tap with the assertion that follows.
 
 ### Link
 - [index](../../index.md)

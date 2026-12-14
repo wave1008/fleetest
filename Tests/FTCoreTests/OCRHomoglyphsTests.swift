@@ -44,4 +44,21 @@ final class OCRHomoglyphsTests: XCTestCase {
         XCTAssertEqual(OCRHomoglyphs.linesForMatching(["\u{03BB}\u{03BF}"], expected: "o"), ["\u{03BB}\u{03BF}"],
                        "同形でないギリシャ文字(λ)を含む語も畳まない")
     }
+
+    /// witness: Android の OCR が `行 C00` を `行 COO` と読んだ。期待が数字の形で持つ連なりだけ畳む
+    func testFoldsLettersReadForDigitsOnlyWhenTheExpectedHasTheDigitForm() {
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["行 COO"], expected: "行 C00"), ["行 C00"])
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["行 Fl0"], expected: "行 F10"), ["行 F10"])
+        XCTAssertTrue(RegionText.readable(expected: "行 C00", lines: OCRHomoglyphs.linesForMatching(["行 COO"], expected: "行 C00")))
+    }
+
+    /// 反例: 期待に数字が無い・期待が英字の形を持つ連なりは畳まない(別の文字列を一致にしない・正しい読みを壊さない)
+    func testDoesNotFoldWhenTheExpectedHasNoDigitOrKeepsTheLetterForm() {
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["行 COO"], expected: "行 COO"), ["行 COO"])
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["Olive Oil"], expected: "Olive"), ["Olive Oil"])
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["O2 store"], expected: "O2 store"), ["O2 store"])
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["Room 101 Olive"], expected: "Room 101 Olive"), ["Room 101 Olive"])
+        XCTAssertEqual(OCRHomoglyphs.linesForMatching(["行 CAT"], expected: "行 C00"), ["行 CAT"])
+        XCTAssertFalse(RegionText.readable(expected: "行 C00", lines: OCRHomoglyphs.linesForMatching(["行 CAT"], expected: "行 C00")))
+    }
 }

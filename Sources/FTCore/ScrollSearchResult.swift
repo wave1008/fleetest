@@ -129,6 +129,8 @@ struct ScrollSearchResult {
     var clipRecoveryUnresolved: String? = nil
     /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
     var scrollFrameTypeAdvice: String? = nil
+    /// `scrollFrameMissing` の横の探索で、画面に縦に送れる外の容器があれば(`ScrollGeometry.outerList`)
+    var scrollFrameOuterList: ScrollGeometry.OuterList? = nil
     /// 探索の向きが縦か(`ScrollSearchVerdict.sheetCollapsed` の入力。シートは縦の概念)
     var searchedVertically = true
     /// 払いの始点が全面の押せる幕の上だった(`ScrollSearchVerdict.scrimStartName`)ときのその名指し。失敗文が「端に着いた」と言わない

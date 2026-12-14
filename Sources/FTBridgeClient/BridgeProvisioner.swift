@@ -34,6 +34,9 @@ public struct BridgeProvisioner: Sendable {
     /// この供給の中で起動を扱った Simulator の udid。`sim.booted` は計画を立てた時点の値なので、同じ端末の2つ目のブリッジ
     /// (inapp-boost モードの xcuitest → in-app)で古い「未起動」を見て、起動済みの端末に「起動中」を立て直さないため
     let bootHandled = LockedValue<Set<String>>([])
+    /// この供給の計画が使ったポート(稼働中を含む)。起動の段で撃つ前に計画し直すとき、同じ供給の他の台の計画済みポートを
+    /// 採らないための控え(計画の終わりに書く。ロック = 供給のロックの下でだけ読み書きする)
+    let plannedPorts = LockedValue<Set<UInt16>>([])
     /// assignPort が候補ポートを弾くための判定。nil = production(`PortHolder.isHeldByAnotherDevice` を
     /// 計画の1回で読んだ待受の表から引く)。テストは注入して lsof を避ける
     let portHeldByAnotherDevice: (@Sendable (UInt16, String) -> Bool)?
@@ -317,6 +320,8 @@ public struct BridgeProvisioner: Sendable {
                                     mode: mode, bridges: bridges,
                                     requestedMode: requestedMode, modeFallbackReason: modeFallbackReason))
         }
+
+        plannedPorts.withLock { $0 = usedPorts }
 
         // 予定の端末を全台ぶん「待機」で立てる(起動の枠を待つ端末に行が無いと、先に済んだ端末だけで全台 ready に見える)。
         // 起動に失敗した端末の行は executeDevice が消す
@@ -706,6 +711,19 @@ public struct BridgeProvisioner: Sendable {
         let reclaimInApp = FileManager.default.fileExists(atPath: inappStatePath.path)
         return .launch(port: port, needsInstall: inappNeedsInstall, stopStalePort: stopStalePort,
                        reclaimInApp: reclaimInApp)
+    }
+
+    /// 撃つ前に別の台の in-app ブリッジが計画したポートに居ると分かった XCUITest を、別の空きポートへ計画し直す
+    /// (採番は `assignPort` の再利用)。**供給のロックの下で呼ぶ**(確保 = `claimed()` の前なので保たれている)。
+    /// 古いポートは `plannedPorts` に残す(別の台の物なので空きに戻さない)
+    func replanXCUITestPort(sim: SimDeviceInfo, heldPort: UInt16) throws -> (port: UInt16, reclaimInApp: Bool) {
+        let port = try plannedPorts.withLock { used -> UInt16 in
+            used.insert(heldPort)
+            return try assignPort(preferred: nil, used: &used, ownerUDID: sim.udid)
+        }
+        let reclaim = FileManager.default.fileExists(atPath: InAppBridgeState.url(
+            stateDir: repoRoot.appendingPathComponent(".fleetest"), port: port).path)
+        return (port, reclaim)
     }
 
     /// 全デバイス共有のビルド成果物(in-app dylib / xcuitest の xctestrun)は、並列起動フェーズの

@@ -182,8 +182,8 @@ final class RunnerSlownessProvisioningWiringTests: XCTestCase {
         XCTAssertTrue(text.contains(compact(
             "if bridge == \"xcuitest\", !escalating, case .launch(let launchPort, _, _, _) = plan,"
             + " let persisted = RunnerSlownessStore.current(stateDir: fleetestStateDir, key: sim.udid)")))
-        XCTAssertEqual(text.components(separatedBy: compact("escalating: true)")).count - 1, 3,
-                       "回復の途中の起動(restartRunner / restartSimulatorAndRunner)と新規起動の包みが escalating を渡していない")
+        XCTAssertEqual(text.components(separatedBy: compact("escalating: true")).count - 1, 4,
+                       "回復の途中の起動(restartRunner / restartSimulatorAndRunner)・新規起動の包み・別のポートへの計画し直しが escalating を渡していない")
     }
 
     /// リースのあるデバイスには触らない(.restartSimulator のときだけシミュレータを再起動する)。

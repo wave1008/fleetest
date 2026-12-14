@@ -380,7 +380,9 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
     let observer = core.driver
     let executor = core.executor
     var observedNote: StepNote?
-    core.performCustom(description: "back", command: "back", file: file, line: line, note: { observedNote }) {
+    var backGate: BackGestureGate?
+    core.performCustom(description: "back", command: "back", file: file, line: line, note: { observedNote },
+                       trace: { backGate?.firedFacts.traceFacts.map { [StepTraceEntry(stage: StepTraceStage.backFired.rawValue, facts: $0)] } ?? [] }) {
         // 動いていない対象アプリへの back は撃たない(notRunningAppBackRefusal)
         if let refusal = await notRunningAppBackRefusal(core: core) { throw refusal }
         // **アプリが前面に無ければ撃たない**(StepExecutor.appLeftRefusal。iOS の inapp-boost の back は XCUITest のセッションを
@@ -412,6 +414,7 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         let gate = BackGestureGate {
             isAndroid ? .unknown : BackGestureVerdict.judge(await gestureSource.value.inAppBackGesture())
         }
+        backGate = gate
         // performCustom は FlowStep を通らないので、ドライバへ届く TaskLocal はここで入れる(`settle:` は tap を参照)
         try await SettleOverride.$skip.withValue(!settle) {
             try await BackGestureGate.$current.withValue(gate) { try await driver.back() }

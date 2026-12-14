@@ -117,8 +117,8 @@ enum DescribeCommandCollector {
             for item in list {
                 let lead = item.firstToken(viewMode: .sourceAccurate)?.leadingTrivia ?? []
                 // scene・節(condition / action / expectation)の呼び出しを含む文と、ループの文(for / while / repeat)は範囲を作らず切る
-                // (中の並びは別に処理する)。ループはまとめる仕掛けを作らない = 中の文は周ごとにそのまま出る(ユーザー決定。DR-275)
-                if containsScopeBoundaryCall(item) || isLoopStatement(item) {
+                // (中の並びは別に処理する)。ループ(`repeatWhileCanSelect` / `doUntilTrue` の呼び出しを含む)はまとめる仕掛けを作らない = 中の文は周ごとにそのまま出る(ユーザー決定。DR-275)
+                if containsScopeBoundaryCall(item) || isLoopStatement(item) || isLoopCallStatement(item) {
                     close()
                     continue
                 }
@@ -265,6 +265,12 @@ enum DescribeCommandCollector {
     /// 文がループ(for-in / while / repeat-while)か
     static func isLoopStatement(_ item: CodeBlockItemSyntax) -> Bool {
         item.item.is(ForStmtSyntax.self) || item.item.is(WhileStmtSyntax.self) || item.item.is(RepeatStmtSyntax.self)
+    }
+
+    /// 文が周回の呼び出し(`repeatWhileCanSelect` / `doUntilTrue`)か。for / while と同じく範囲を切る(直前のコメントの範囲に入れると周の行が前のステップの子に並ぶ)
+    static func isLoopCallStatement(_ item: CodeBlockItemSyntax) -> Bool {
+        guard let call = item.item.as(FunctionCallExprSyntax.self) else { return false }
+        return StatementCallVisitor.chainNames(call).contains { $0 == "repeatWhileCanSelect" || $0 == "doUntilTrue" }
     }
 
     /// 文が `scopeBoundaryCalls`(scene・節)の呼び出しを含むか

@@ -125,6 +125,14 @@ struct SlowCallWatchdog: Sendable {
     static func traceRPC(_ line: String) {
         append(line, to: ".fleetest/mcp-rpc.log", rotateAbove: rpcTraceMaxBytes)
     }
+    /// ft_batch の「画面が変わらなかった」の2定義が食い違った前後の木の組(`.fleetest/mcp-unchanged-definitions.log`)。
+    /// 食い違いのときだけ書く = 稀。**stdio のメインループからだけ呼ぶ**(`rpcTraceEnabled` の内側)
+    static func traceUnchangedDefinitions(_ line: String) {
+        append(line, to: ".fleetest/mcp-unchanged-definitions.log", rotateAbove: unchangedDefinitionsMaxBytes)
+    }
+    /// 1行は約 400 バイト・約 5,000 件ぶん。尽きたとき: `.prev` へ1世代だけ回して書き続ける
+    static let unchangedDefinitionsMaxBytes = 2_000_000
+
     /// 1行は約 100 バイト・1呼び出し2行 = 約 1 万呼び出しぶん。**尽きたとき**: それまでの分を `.prev` に1世代だけ残して書き続ける
     static let rpcTraceMaxBytes = 2_000_000
 

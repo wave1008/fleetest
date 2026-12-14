@@ -470,6 +470,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 引き直した(`executeActionRetryingUndelivered`)。立つのは断りが1回でもあった回だけ。**緑の run でこの経路が
     /// 働いたかを数える唯一の印**(無いと、経路が黙って効かなくなっても赤の率でしか気付けない)
     case staleRefRetried = "stale-ref-retried"
+    /// ブリッジが「押す点は対象を切り取る祖先の描画域の外」と**撃たずに**断り(`DriverError.clippedOut`)、木を撮り直して
+    /// 引き直した。`staleRefRetried` と別なのは、木が古かったのではなく切り取りだから(恒久の切り取りは予算で尽きて失敗になる)
+    case clippedOutRetried = "clipped-out-retried"
     /// システムアラートが前面にあってブリッジが**届けずに**断り(`DriverError.systemAlertBlocked`)、登録(iosAlertHandler)で
     /// 閉じてから撃ち直した(`executeActionRetryingUndelivered`)。立つのは断りが1回でもあった回だけ
     case systemAlertRetried = "system-alert-retried"
@@ -705,6 +708,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .staleRefRetried:
             return "the bridge refused the action without performing it because the element had moved,"
                 + " so the target was resolved again from a fresh tree"
+        case .clippedOutRetried:
+            return "the bridge refused the action without performing it because the point to touch was cut off by a container"
+                + " that clips the element, so the target was resolved again from a fresh tree"
         case .edgeProbedGently:
             return "the edge was confirmed with short slow drags instead of full swipes, so a pull-to-refresh at the edge"
                 + " was not triggered"

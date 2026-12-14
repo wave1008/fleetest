@@ -114,9 +114,9 @@ action {
   If there are none, a comment at the end of the same line is used
 - A `//` comment **covers the steps that follow it without a blank line**. The range ends at a blank line, the next comment
   (`//` or `/* */`) or the end of the block (`}`). A line with a block, such as `withScrollDown { }`, covers the inside of the block too (a line
-  inside with its own `//` is shown with that comment). An `if` statement and `ifCanSelect` never make a range (the comment right above them becomes the branch heading line, below). A loop (`for` / `while` / `repeat`) is never part of a range (a comment
+  inside with its own `//` is shown with that comment). An `if` statement and `ifCanSelect` never make a range (the comment right above them becomes the branch heading line, below). A loop (`for` / `while` / `repeat`, and a `repeatWhileCanSelect` / `doUntilTrue` call) is never part of a range (a comment
   right above a loop does not cover it and is not used); the statements inside a loop are shown with their own comments on every pass (a comment written
-  inside `repeatWhileCanSelect` / `doUntilTrue` is also shown on every pass, at the last step of its range). A `//` on a line that contains no DSL command (a line that only calls your own helper
+  inside `repeatWhileCanSelect` / `doUntilTrue` is also shown on every pass, at the last step of its range; an `if` inside them shows its heading on every pass). A `//` on a line that contains no DSL command (a line that only calls your own helper
   function, such as `helper()`) is not used either (comments for the steps inside a function are shown by putting `@DescribeCommands` on the function). A `//` inside a loop that covers only a `procedure` is not shown either (the `procedure` name line is shown instead).
   When all the covered steps pass, the comment is shown **once, at the
   last step of the range**. If a step in the middle fails, the comment is shown there with ❌ and the reason (when failures are recorded one after another in one range, the

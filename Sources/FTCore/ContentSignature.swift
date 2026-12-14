@@ -15,13 +15,27 @@ public enum ContentSignature {
     static func of(_ elements: [ElementInfo]) -> String {
         var text = ""
         text.reserveCapacity(elements.count * 48)
-        for element in elements {
-            let frame = element.frame
-            text += "\(element.type)|\(element.identifier ?? "")|\(element.label ?? "")"
-            text += "|\(element.value ?? "")|\(element.enabled)|\(element.checked ?? false)"
-            text += "|\(Int(saturating: frame.x)),\(Int(saturating: frame.y)),\(Int(saturating: frame.width)),\(Int(saturating: frame.height));"
-        }
+        for element in elements { text += part(of: element) }
         return text
+    }
+
+    private static func part(of element: ElementInfo) -> String {
+        let frame = element.frame
+        return "\(element.type)|\(element.identifier ?? "")|\(element.label ?? "")"
+            + "|\(element.value ?? "")|\(element.enabled)|\(element.checked ?? false)"
+            + "|\(Int(saturating: frame.x)),\(Int(saturating: frame.y)),\(Int(saturating: frame.width)),\(Int(saturating: frame.height));"
+    }
+
+    /// 署名の短い指紋(FNV-1a 64bit の16進。プロセスをまたいで同じ値 = ログで前後を突き合わせられる)
+    public static func digest(_ elements: [ElementInfo]) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in of(elements).utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+        return String(hash, radix: 16)
+    }
+
+    /// 先頭 `count` 要素の署名の断片(ログ用)
+    public static func head(_ elements: [ElementInfo], count: Int) -> [String] {
+        elements.prefix(count).map(part(of:))
     }
 
     /// 2つの木の内容が同じか(`of`)

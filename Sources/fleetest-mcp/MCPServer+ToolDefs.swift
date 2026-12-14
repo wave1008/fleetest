@@ -358,7 +358,8 @@ extension MCPServer {
                             "description": "Swipe inside this container instead of the whole screen: "
                                 + "a selector (#id, label, .type, a||b) of a line marked scroll, or any "
                                 + "ft_snapshot ref with a non-zero frame (e.g. a chip row interactiveOnly "
-                                + "hides). Use it when there is nothing to ft_scroll_to (a horizontal "
+                                + "hides). A ref is passed as a number (scrollFrame: 54); a string is always "
+                                + "read as a selector. Use it when there is nothing to ft_scroll_to (a horizontal "
                                 + "table) or several scroll areas. An area absent from the tree (a web "
                                 + "page's inner scroller) will not move — use ft_drag"],
         ], extra: afterActionProperties(), required: ["finger"]),
@@ -372,7 +373,9 @@ extension MCPServer {
                             "description": "Container to search inside when the screen has several "
                                 + "scroll areas: a selector (#id, label, .type, a||b) of a line marked "
                                 + "scroll, or any ft_snapshot ref with a non-zero frame (use a ref when "
-                                + "the id is missing or duplicated, or for a row interactiveOnly hides)"],
+                                + "the id is missing or duplicated, or for a row interactiveOnly hides). "
+                                + "A ref is passed as a number (scrollFrame: 54); a string is always read "
+                                + "as a selector"],
             "waitSeconds": ["type": "number",
                             "description": "Keep searching for this many seconds while nothing on screen moves "
                                 + "(a list still loading, so the end is not claimed early). Default: stop after "

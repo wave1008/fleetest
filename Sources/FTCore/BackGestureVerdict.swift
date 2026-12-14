@@ -34,12 +34,68 @@ public final class BackGestureGate: Sendable {
     @TaskLocal public static var current: BackGestureGate?
     private let probe: @Sendable () async -> BackGestureVerdict
     private let skipped = LockedValue(false)
+    private let recorded = LockedValue(BackFiredFacts())
     public init(probe: @escaping @Sendable () async -> BackGestureVerdict) { self.probe = probe }
-    /// 照会して「無い」なら撃たなかったことを控えて true(呼び手は撃たずに戻る)
+    /// 照会して「無い」なら撃たなかったことを控えて true(呼び手は撃たずに戻る)。照会の答えは足跡のために控える
     public func skipsDrag() async -> Bool {
-        guard await probe() == .absent else { return false }
+        let verdict = await probe()
+        recorded.withLock { $0.verdict = verdict }
+        guard verdict == .absent else { return false }
         skipped.withLock { $0 = true }
         return true
     }
     public var skippedDrag: Bool { skipped.withLock { $0 } }
+
+    /// back() が実際に撃ったもの(足跡 `back-fired` の材料。判定には使わない)。ドライバ(`BridgeClient.back`)が撃った直後に呼ぶ
+    public func recordFired(_ fired: BackFiredFacts.Fired, backButton: FTRect?, drag: (from: BackFiredFacts.Point, to: BackFiredFacts.Point)? = nil) {
+        recorded.withLock {
+            $0.fired = fired
+            $0.backButton = backButton
+            $0.dragFrom = drag?.from
+            $0.dragTo = drag?.to
+        }
+    }
+    public var firedFacts: BackFiredFacts { recorded.withLock { $0 } }
+}
+
+/// back() が撃ったものと、その判断に使った材料(足跡 `back-fired`)。記録だけで判定には使わない
+public struct BackFiredFacts: Equatable, Sendable {
+    public enum Fired: String, Sendable {
+        case tapBackButton = "tap-back-button"
+        case drag
+        case none
+    }
+    public struct Point: Equatable, Sendable {
+        public let x: Double
+        public let y: Double
+        public init(x: Double, y: Double) { self.x = x; self.y = y }
+    }
+    public var fired: Fired?
+    public var backButton: FTRect?
+    /// in-app の戻る身振りの照会の答え。戻るボタンがあって照会しなかった回は nil
+    public var verdict: BackGestureVerdict?
+    public var dragFrom: BackFiredFacts.Point?
+    public var dragTo: BackFiredFacts.Point?
+
+    public init() {}
+
+    /// 撃つ経路を通らなかった(ドライバが記録しなかった)回は nil = 足跡を残さない
+    public var traceFacts: [String: String]? {
+        guard let fired else { return nil }
+        var facts = ["fired": fired.rawValue, "backButton": StepTraceFormat.frame(backButton),
+                     "gate": verdict.map(Self.name) ?? "not-asked"]
+        if let dragFrom, let dragTo {
+            facts["dragFrom"] = "\(StepTraceFormat.number(dragFrom.x)),\(StepTraceFormat.number(dragFrom.y))"
+            facts["dragTo"] = "\(StepTraceFormat.number(dragTo.x)),\(StepTraceFormat.number(dragTo.y))"
+        }
+        return facts
+    }
+
+    private static func name(_ verdict: BackGestureVerdict) -> String {
+        switch verdict {
+        case .present: return "present"
+        case .absent: return "absent"
+        case .unknown: return "unknown"
+        }
+    }
 }

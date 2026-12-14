@@ -392,6 +392,8 @@ extension StepExecutor {
             // なったときだけ失敗の文言で名指す(`lastTapHint`)。重なりは画面の大きさで変わり書く時点では避けられないので、
             // 実際に効かなかった回(= 赤)にだけ、直す先(シナリオ)を案内する。判定は足さない(既存の疑いを写すだけ)
             var suspect: ElementInfo?
+            // 疑いを立てた経路(足跡 `cover-suspect` の `path`)
+            var suspectPath = ""
             // 下の当たり判定の照会の答え(聞いたら AX の当たり判定もそこから読む = 同じ点を2回聞かない)
             var askedLands = false
             var priorLands: TouchLandsResponse?
@@ -415,6 +417,7 @@ extension StepExecutor {
             }
             if case .overlayCovering(let over)? = kindResult.kind {
                 suspect = over
+                suspectPath = "advisory-overlay"
             }
             // 名指さない組(`OccluderNaming`)は疑いに記録しない。抑えた事実は赤の案内を組む時点で注記にする(`coveredTouchHint`)
             if kindResult.namingSuppressed, lastInteraction?.target.ref == element.ref {
@@ -458,7 +461,7 @@ extension StepExecutor {
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
-                suspect = suspect ?? cover
+                if suspect == nil { suspect = cover; suspectPath = "other-layer-cover" }
             } else if !isAndroid,
                       let outside = TapTargetGeometry.outsideWindowOverlapProbe(element, in: snapshot.elements,
                                                                                screen: snapshot.screen) {
@@ -486,6 +489,7 @@ extension StepExecutor {
                !suppressedWithoutPaintOrder
                    || TapTargetGeometry.isDeclaredScrollerFrame(container, in: snapshot.elements) {
                 suspect = TapTargetGeometry.pinnedBandCovering(element, in: snapshot.elements, container: container)
+                if suspect != nil { suspectPath = "pinned-band" }
             }
             // 別の層の覆いが無い回(上で聞いていない): 押せる最前面の覆い(E2EY の A13)・貼り付く見出しの帯(OI-216 の RN)に中心を覆われた行も、
             // XCTest が覆いの外の点を選んだらその点を押す。入口と避ける枠は MCP と同じ(`hitPointAvoidedCovers` が空でない)。
@@ -494,7 +498,14 @@ extension StepExecutor {
                let plan = await hitPointPartPlan(element, in: snapshot, step: step, known: nil) {
                 return plan
             }
-            if let suspect { noteCoverSuspect(TapTargetGeometry.describe(suspect), for: element) }
+            if let suspect {
+                noteCoverSuspect(TapTargetGeometry.describe(suspect), for: element)
+                trace(.coverSuspect, ["path": suspectPath, "target": TapTargetGeometry.describe(element),
+                                      "targetFrame": StepTraceFormat.frame(element.frame),
+                                      "suspect": TapTargetGeometry.describe(suspect), "suspectType": suspect.type,
+                                      "suspectId": suspect.identifier ?? "none", "suspectFrame": StepTraceFormat.frame(suspect.frame),
+                                      "suppressed": StepTraceFormat.bool(kindResult.namingSuppressed)])
+            }
             // 疑いが立っていても聞く(本物のタッチの行き先は疑いと別の材料)。AX の当たり判定の警告だけは疑いが無いときに限る
             if !isAndroid, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
                     snapshot.elements.allSatisfy({ $0.z == nil }),
@@ -510,7 +521,8 @@ extension StepExecutor {
                                                            refs: [element.ref] + asked.map(\.ref))
                 if let landed = TapTargetGeometry.touchLandsOnUnrelatedElement(
                     lands, target: element.ref, centre: (x: element.frame.centerX, y: element.frame.centerY), asked: asked) {
-                    let name = TapTargetGeometry.describe(landed)
+                    let name = TapTargetGeometry.describe(TapTargetGeometry.landedNameTarget(
+                        lands, asked: asked, centre: (x: element.frame.centerX, y: element.frame.centerY), decided: landed))
                     return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                         + " \(name), not on the target, so a touch would press that instead (nothing was touched)."
                         + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
@@ -521,7 +533,8 @@ extension StepExecutor {
                                                         refs: [element.ref, other.ref])
                     if let landed = TapTargetGeometry.touchLandsOnUnrelatedElement(
                         again, target: element.ref, centre: (x: element.frame.centerX, y: element.frame.centerY), asked: [other]) {
-                        let name = TapTargetGeometry.describe(landed)
+                        let name = TapTargetGeometry.describe(TapTargetGeometry.landedNameTarget(
+                            again, asked: [other], centre: (x: element.frame.centerX, y: element.frame.centerY), decided: landed))
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched)."
                             + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))

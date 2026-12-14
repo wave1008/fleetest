@@ -187,10 +187,12 @@ public struct FTIfChain: Sendable, Equatable {
     public let branches: [FTIfBranch]
     /// if 文より後ろ・同じ本体の中のループの本体の行の範囲(後ろのループの周で行が戻っても次の通過と見なさない。if を囲むループは含めない)
     public let laterLoops: [ClosedRange<Int>]
+    /// 行の範囲だけでは走った枝を決められない形(最初 / 最後の行を外の文と共有・1行の枝に入れ子 / 2文)。見出しを出さない
+    public let sharesLine: Bool
 
     public init(line: Int, end: Int, scopeStart: Int, scopeEnd: Int, comment: String? = nil, hasFinalElse: Bool, branches: [FTIfBranch],
-                laterLoops: [ClosedRange<Int>] = []) {
-        self.laterLoops = laterLoops
+                laterLoops: [ClosedRange<Int>] = [], sharesLine: Bool = false) {
+        self.laterLoops = laterLoops; self.sharesLine = sharesLine
         self.line = line; self.end = end; self.scopeStart = scopeStart; self.scopeEnd = scopeEnd; self.comment = comment
         self.hasFinalElse = hasFinalElse; self.branches = branches
     }

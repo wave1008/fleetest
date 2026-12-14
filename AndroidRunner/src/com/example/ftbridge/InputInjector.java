@@ -1046,11 +1046,32 @@ final class InputInjector {
                 android.util.Log.w(BridgeInstrumentation.TAG, "stale node while injecting text: " + e);
             }
             if (SystemClock.uptimeMillis() >= deadline) {
+                if (pinned == null) logFocusSearchFacts(ua);
                 throw new BridgeRouter.BridgeException(500, lastState + " (2000ms waited; "
                         + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")"
                         + deliveryUnknownNote(accepted));
             }
             SystemClock.sleep(RETRY_POLL_MS);
+        }
+    }
+
+    /** 焦点の欄を最後まで見つけられなかったときの測定(logcat のみ・判定には使わない): 根の有無・子の数・findFocus の戻り・focusedEditable の結果 */
+    private static void logFocusSearchFacts(UiAutomation ua) {
+        try {
+            AccessibilityNodeInfo root = ua.getRootInActiveWindow();
+            if (root == null) {
+                android.util.Log.w(BridgeInstrumentation.TAG, "type: no focused field; getRootInActiveWindow=null");
+                return;
+            }
+            AccessibilityNodeInfo input = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            AccessibilityNodeInfo editable = focusedEditable(root);
+            android.util.Log.w(BridgeInstrumentation.TAG, "type: no focused field; root=" + root.getClassName()
+                    + " children=" + root.getChildCount()
+                    + " findFocus(INPUT)=" + (input == null ? "null" : input.getClassName() + " editable=" + input.isEditable()
+                            + " password=" + input.isPassword() + " focused=" + input.isFocused())
+                    + " focusedEditable=" + (editable == null ? "null" : String.valueOf(editable.getClassName())));
+        } catch (RuntimeException e) {
+            android.util.Log.w(BridgeInstrumentation.TAG, "type: no focused field; facts unreadable: " + e);
         }
     }
 

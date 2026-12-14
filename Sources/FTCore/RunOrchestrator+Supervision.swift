@@ -256,12 +256,27 @@ extension RunOrchestrator {
         return 1 + rest
     }
 
+    /// 凍結でワーカーを外すとき、その時点の絵と木の読みを `.fleetest/` へ残す(`FrozenJudgementLog`。判定は変えない)。
+    /// 絵・木の読みの2回で最大 `readTree` の期限 + 撮影の期限だけ待つ
+    private func recordFrozenJudgement(_ item: ScenarioRunItem, worker: RunWorker) async {
+        guard let stateDir = laneStreakStateDir else { return }
+        let driver = worker.driver
+        let held = UncheckedTransfer(driver)
+        let shot = await withDeadline(seconds: 5) { try await held.value.screenshot() }
+        let tree = await FrozenJudgementLog.readTree(of: driver)
+        FrozenJudgementLog.record(
+            FrozenJudgementFacts(site: .laneRetire, key: BlankWorkerTriage.deviceKey(worker), label: worker.label,
+                                 scenario: item.info.id, evidence: ["scenario-evidence-blank"], tree: tree),
+            screenshot: shot, stateDir: stateDir)
+    }
+
     func retireUnusable(_ item: ScenarioRunItem, worker: RunWorker, queue: ScenarioQueue,
                                 reason: String, cause: WorkerAnomalyCause?, failed: Int,
                                 progressLaneKey: String, leaseKey: String?,
                                 invalidatesPassedRecord: Bool = false,
                                 keepsFailedResult: Bool = false) async -> WorkerExit {
         var failed = failed
+        if cause == .frozen { await recordFrozenJudgement(item, worker: worker) }
         let requeued = keepsFailedResult
             ? false
             : await discardAndRequeue(item, worker: worker, queue: queue, reason: reason, cause: cause)

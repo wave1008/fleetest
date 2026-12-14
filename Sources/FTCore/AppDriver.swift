@@ -413,7 +413,7 @@ extension DriverError {
     public var deliveryIsUnknown: Bool {
         switch self {
         case .bridgeUnreachable, .deliveryUnknown: return true
-        case .bridgeConnectionRefused, .badResponse, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected,
+        case .bridgeConnectionRefused, .badResponse, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected,
              .returnKeyInsertsLine, .notDelivered, .displayNotApplied, .realTouchElsewhere:
             return false
         }
@@ -436,7 +436,7 @@ extension DriverError {
                 context: context,
                 detail: "An earlier gesture of this step had already been delivered; this failure came from a later"
                     + " read of the screen, not from that gesture. \(localizedDescription)")
-        case .bridgeUnreachable, .deliveryUnknown, .badResponse, .bridgeIdentityMismatch, .staleRef, .systemAlertBlocked, .argumentRejected,
+        case .bridgeUnreachable, .deliveryUnknown, .badResponse, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected,
              .returnKeyInsertsLine, .displayNotApplied, .realTouchElsewhere:
             return self
         }
@@ -461,6 +461,7 @@ extension DriverError: StepFailureKindProviding {
         // realTouchElsewhere は StepExecutor が XCUITest の本物のタッチへ回すので通常は失敗に出ない。出たときは badResponse(501) と同じ扱い
         case .badResponse, .deliveryUnknown, .realTouchElsewhere: return .driverError
         case .staleRef: return .staleRef
+        case .clippedOut: return .driverError
         case .systemAlertBlocked: return .systemUICovered
         case .argumentRejected, .returnKeyInsertsLine: return .argumentRejected
         case .displayNotApplied: return .displayNotApplied
@@ -649,6 +650,9 @@ public enum DriverError: Error, LocalizedError {
     /// (`ErrorResponse.reason == BridgeAPI.staleRefReason`)。撃っていないので、木を撮り直して引き直し、
     /// 撃ち直してよい拒否の1つ。detail はブリッジの文言
     case staleRef(detail: String)
+    /// ブリッジが「押す点は対象を切り取る祖先の描画域の外(押せる部分が無い)」と**何も撃たずに**断った(`BridgeAPI.clippedOutReason`)。
+    /// 木が古いのではなく容器に切り取られている事実なので、stale-ref とは言わない。撃ち直しの扱いは `isRetryableStaleRef`。detail はブリッジの文言
+    case clippedOut(detail: String)
     /// システムアラートが前面にあって、ブリッジが**届けていないと確定できる**形で断った
     /// (`ErrorResponse.reason == BridgeAPI.systemAlertBlockedReason`。今は XCUITest ランナーの `/tap` だけ)。
     /// 登録(iosAlertHandler)があれば閉じてから撃ち直してよい。detail はブリッジの文言(題名・ボタンを含む)
@@ -691,6 +695,9 @@ public enum DriverError: Error, LocalizedError {
         case .staleRef(let detail):
             return "The driver refused to act on a stale reference; nothing was sent. Take a new snapshot and"
                 + " resolve the target again. \(detail)"
+        case .clippedOut(let detail):
+            return "The driver did not act: the target is cut off by a container that clips it, so there is no part of it to touch;"
+                + " nothing was sent. \(detail)"
         case .systemAlertBlocked(let detail):
             return "The driver returned an error (422): \(detail)"
         case .argumentRejected(let detail):

@@ -782,6 +782,7 @@ public final class BridgeClient: AppDriver, Sendable {
             if let err = try? JSONDecoder().decode(ErrorResponse.self, from: data) {
                 // 断りの理由は構造化された欄で見る(本文の文言一致で分岐しない)
                 if err.reason == BridgeAPI.staleRefReason { throw DriverError.staleRef(detail: err.error) }
+                if err.reason == BridgeAPI.clippedOutReason { throw DriverError.clippedOut(detail: err.error) }
                 if err.reason == BridgeAPI.systemAlertBlockedReason { throw DriverError.systemAlertBlocked(detail: err.error) }
                 if err.reason == BridgeAPI.realTouchElsewhereReason { throw DriverError.realTouchElsewhere(detail: err.error) }
                 if err.reason == BridgeAPI.invalidArgumentReason { throw DriverError.argumentRejected(detail: err.error) }

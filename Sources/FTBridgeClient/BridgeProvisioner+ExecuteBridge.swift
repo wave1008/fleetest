@@ -11,7 +11,8 @@ extension BridgeProvisioner {
                                log: @escaping @Sendable (String) -> Void,
                                lockHold: ProvisionLockHold? = nil,
                                keepPeerPort: UInt16? = nil,
-                               escalating: Bool = false) async throws -> UInt16 {
+                               escalating: Bool = false,
+                               replanned: Bool = false) async throws -> UInt16 {
         // 止まった run のためにランナーを起動・引き取り・起こし直さない(再利用は撃たないので通す)
         if Self.startIsAbandoned(plan, stopped: isStopped()) {
             throw BridgeProvisionerError.notReady(port: plan.port, underlying: LauncherError.abandoned)
@@ -36,7 +37,7 @@ extension BridgeProvisioner {
             let launched = try await executeBridge(
                 bridge: bridge, plan: plan, name: name, sim: sim, bundleID: bundleID,
                 preinstallAppPath: preinstallAppPath, claimed: claimed, log: log, lockHold: lockHold,
-                escalating: true)
+                escalating: true, replanned: replanned)
             return try await probeAndRestartIfDegraded(
                 name: name, sim: sim, port: launched, claimed: claimed, log: log) ?? launched
         }
@@ -333,6 +334,22 @@ extension BridgeProvisioner {
                 if bridge == "inapp" {
                     throw BridgeProvisionerError.notReady(
                         port: port, underlying: LauncherError.portInUse(port: port, holder: holder))
+                }
+                // **別の台の in-app ブリッジが採っていたら、撃つ前に別のポートへ計画し直す**(in-app の起こし直しの
+                // 間は台帳も待受も無く、計画の時点では空きに見える。撃つと bind の衝突で失敗する)。1回だけ。
+                // 計画し直したポートで入り直すので、記録・ready 待ち・戻り値はすべて新しいポート
+                if !replanned, !sim.physical,
+                   let other = PortHolder.anotherDevicesInAppUDID(port: port, ownerUDID: sim.udid),
+                   let next = try? replanXCUITestPort(sim: sim, heldPort: port) {
+                    log("→ \(name): port \(port) is held by another device's in-app bridge (udid \(other))"
+                        + " — planning the XCUITest bridge on port \(next.port) instead")
+                    return try await executeBridge(
+                        bridge: bridge,
+                        plan: .launch(port: next.port, needsInstall: needsInstall, stopStalePort: nil,
+                                      reclaimInApp: next.reclaimInApp),
+                        name: name, sim: sim, bundleID: bundleID, preinstallAppPath: preinstallAppPath,
+                        claimed: claimed, log: log, lockHold: lockHold, keepPeerPort: keepPeerPort,
+                        escalating: true, replanned: true)
                 }
                 log("⚠️ \(name): port \(port) is held by an unrelated process (\(holder))")
             }

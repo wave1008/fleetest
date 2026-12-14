@@ -269,6 +269,11 @@ final class TypeReadbackTargetTests: XCTestCase {
         XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(driver.typedTexts, ["12345678"], "二度打っている")
         XCTAssertTrue(outcome.notes.contains(.typeConsumedByApp), "\(outcome.notes)")
+        // 外の変化の中身が足跡に載る(欄の外の差の件数は両方とも欄ごと載る・キーボードの前後は基準の木を撮った側の申告)
+        let entry = outcome.trace.first { $0.stage == StepTraceStage.typeOutsideChange.rawValue }
+        XCTAssertNotNil(entry?.facts["removedCount"], "\(outcome.trace)")
+        XCTAssertNotNil(entry?.facts["addedCount"], "\(outcome.trace)")
+        XCTAssertNotNil(entry?.facts["added"], "\(outcome.trace)")
     }
 
     /// 外側の要素の空の値を「撃つ前の値」にすると、`12` への `1` が二重入力に見えて消される

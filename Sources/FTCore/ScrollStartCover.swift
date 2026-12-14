@@ -85,6 +85,18 @@ public enum ScrollStartCover {
         return at.last(where: declaresDismiss).map { AndroidSearchCover(dismissible: $0) }
     }
 
+    /// 始点を問わない、前面の全面の押せる非スクロール要素 + `dismiss` を申告する要素の組の幕(全幅のボトムシート = 窓が全面で `floatingWindow` が nil になる形)。
+    /// 全面の押せる要素だけでは返さない(全面 clickable の地図面等が反例。実アプリのコーパスで全面 clickable の木に `dismiss` の申告は無い)。
+    /// 幕の照合は `ScrollSearchVerdict.scrimPresent` と同じ緩めの全面。キーボード表示中は nil(`FrontModalWatch.cover` の Android の枝と同じ除外)
+    static func dismissibleFullScreenScrim(in snapshot: SnapshotResponse) -> AndroidSearchCover? {
+        guard !KeyboardWait.isShown(snapshot), snapshot.elements.contains(where: { declaresDismiss($0) }),
+              let scrim = snapshot.elements.last(where: {
+                  $0.clickable == true && $0.scrollable != true && $0.frame.width > 0 && $0.frame.height > 0
+                      && coversScreenIgnoringSystemBars($0.frame, screen: snapshot.screen)
+              }) else { return nil }
+        return .scrim(frame: scrim.frame, identifier: scrim.identifier, name: TapTargetGeometry.describe(scrim))
+    }
+
     /// 始点が木のどの要素にも入らない(空白)のに、`dismiss` を申告する要素が木にあるとき、その要素。CMP の ModalBottomSheet の形: シートは
     /// アプリ自身の全面のダイアログの窓で、木は窓の中身だけ(上半分は要素なし)・暗幕の節は (0,1488 1280x1368) と下半分の枠で来る・取っ手が
     /// `expand / dismiss` を申告する。始点 (640,857) の払いが暗幕に落ちてシートを閉じた。**スナックバーも `dismiss` を申告する**
@@ -121,6 +133,10 @@ public enum ScrollStartCover {
     public static func startsOutsideFloatingWindow(in snapshot: SnapshotResponse, at point: (x: Double, y: Double),
                                                    ignoringKeyboard: Bool = false) -> Bool {
         guard ignoringKeyboard || !KeyboardWait.isShown(snapshot), let window = floatingWindow(in: snapshot) else { return false }
+        return startsOutside(window, in: snapshot, at: point)
+    }
+
+    private static func startsOutside(_ window: FTRect, in snapshot: SnapshotResponse, at point: (x: Double, y: Double)) -> Bool {
         // 始点は窓の中身(窓の中に丸ごと収まる要素を囲む矩形)で見る。窓の申告は影の余白を含むことがあり(横向きの AlertDialog: 窓の下端 925・
         // 中身の下端 877)、既定の始点がその帯に落ちると「窓の中」と読んで関所が外れ、払いがダイアログを閉じて裏を押した。浮いた窓かどうかは申告だけで決める
         let body = windowContent(window, in: snapshot)
@@ -140,6 +156,18 @@ public enum ScrollStartCover {
               window.y > screen.y + fullScreenTolerance
                 || window.y + window.height < screen.y + screen.height - fullScreenTolerance else { return nil }
         return window
+    }
+
+    /// 申告された前面の窓が、全幅でも上下の両方が画面の縁から離れている窓(中央に浮く全幅のダイアログ = Android の日付ピッカー `[0,618][1280,2322]`/画面 2856)なら、その枠。
+    /// 離れの下限はシステムバーの帯(`systemBarInsetRatio`)= 全画面の窓・ボトムシート(下辺が縁)・分割画面(片側が縁)・
+    /// キーボードで縮んだ窓(上辺が縁)は含まれない。`floatingWindow` の拡張ではなく探索の関所だけが使う(他の注記・覆いの控えの扱いは変えない)
+    static func fullWidthFloatingWindow(in snapshot: SnapshotResponse) -> FTRect? {
+        guard let window = snapshot.activeWindowFrame, window.width > 0, window.height > 0 else { return nil }
+        let screen = snapshot.screen
+        guard screen.height > 0 else { return nil }
+        let top = window.y - screen.y, bottom = screen.y + screen.height - (window.y + window.height)
+        let minGap = screen.height * systemBarInsetRatio
+        return top > minGap && bottom > minGap ? window : nil
     }
 
     /// 窓の中に丸ごと収まる要素を囲む矩形(窓で切る)。収まる要素が無ければ窓そのもの
@@ -192,8 +220,10 @@ public enum ScrollStartCover {
     /// (CMP・Flutter の Android。始点 (640,1999) が「6 時間」の部品 (568,1928 144x96) の上で、払い2本で時刻を 09:30 → 00:00 に変えた)。
     /// 窓の中の判定はキーボード表示中は掛けない(実際の払いは `keyboardSafePath` が別の帯へ移す = この始点を通らない)
     static func searchStartLeavesFloatingWindowLists(in snapshot: SnapshotResponse, at start: (x: Double, y: Double), vertical: Bool) -> Bool {
-        if startsOutsideFloatingWindow(in: snapshot, at: start, ignoringKeyboard: true) { return true }
-        guard !KeyboardWait.isShown(snapshot), let window = floatingWindow(in: snapshot),
+        // 探索の関所は、全幅でも上下に縁がある窓(日付ピッカーのダイアログ)も浮いた窓に数える(呼び手が窓の行でアプリ自身のダイアログと確かめた後)
+        guard let window = floatingWindow(in: snapshot) ?? fullWidthFloatingWindow(in: snapshot) else { return false }
+        if startsOutside(window, in: snapshot, at: start) { return true }
+        guard !KeyboardWait.isShown(snapshot),
               window.containsClosed(x: start.x, y: start.y),
               // 窓の前に出た別の窓(ダイアログから開いたドロップダウン)の上の始点は見ない(`startsOutsideFloatingWindow` と同じ)
               !snapshot.elements.contains(where: { $0.inOverlayWindow == true && $0.frame.containsClosed(x: start.x, y: start.y) })

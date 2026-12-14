@@ -223,6 +223,27 @@ final class VisibilitySelectionTests: XCTestCase {
         guard case .passed = blank.status else { return XCTFail("\(blank.status)") }
     }
 
+    /// 判定不能の文言: 理由は今回の実行の設定で変わり(off なら off と言う・on なら off と言わない)、対処行が付く
+    func testExistHiddenUnreadableTextStatesThisRunsSettingsAndRemedy() async {
+        let remedy = "\nTo check that it left the tree, use notExist; if how it is drawn does not matter, use visibility: .any."
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[label(1, y: 120)]],
+                                   screenshots: (0..<40).map { Self.faintInkPNG(ink: true, shot: $0) })
+        let off = StepExecutor(driver: driver, delegate: nil, occlusionOCRMode: .off, occlusionGuardEnabled: true,
+                               fmVisibilityCheckEnabled: false, isAndroid: false, tunables: RunTunables())
+        guard case .failed(let offMessage) = await off.execute(exist(.hidden)).status else { return XCTFail("off") }
+        XCTAssertTrue(offMessage.contains("ocrTextVisibilityCheck and fmTextVisibilityCheck are both off in this run"), offMessage)
+        XCTAssertTrue(offMessage.hasSuffix(remedy), offMessage)
+        XCTAssertFalse(offMessage.split(separator: "\n").first?.contains("images, buttons") ?? true, offMessage)
+        let onDriver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[label(1, y: 120)]],
+                                     screenshots: (0..<40).map { Self.faintInkPNG(ink: true, shot: $0) })
+        let on = StepExecutor(driver: onDriver, delegate: SymbolOnlyVisibilityDelegate(), occlusionOCRMode: .off,
+                              occlusionGuardEnabled: true, isAndroid: false, tunables: RunTunables())
+        guard case .failed(let onMessage) = await on.execute(exist(.hidden)).status else { return XCTFail("on") }
+        XCTAssertFalse(onMessage.contains("are both off"), onMessage)
+        XCTAssertTrue(onMessage.contains("a match of a kind that is not read"), onMessage)
+        XCTAssertTrue(onMessage.hasSuffix(remedy), onMessage)
+    }
+
     /// OCR だけの判定(FM なし)の「読めない」は stdDev < 12 で出るので、1〜12 のインクは FM の経路と同じく判定できない側。
     /// 無地の領域なら通る(対照)
     func testExistHiddenDoesNotPassWhenOCRAloneReadsNothingOverFaintInk() async throws {

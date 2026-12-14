@@ -13,8 +13,8 @@ final class StepTraceTests: XCTestCase {
     /// 段の rawValue は永続化される(一度出したものは変えない)
     func testStageRawValuesArePersistedIdentifiers() {
         XCTAssertEqual(StepTraceStage.allCases.map(\.rawValue).sorted(), [
-            "ax-hit-at-centre", "container-outside", "cover-drawn-check", "covered-by-front", "empty-drag", "floating-window-start", "hit-point-part", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "outer-clip-refusal", "screen-state-publish", "scroll-search-end", "scroll-search-gestures", "semantics-order", "settle-after-find", "slow-driver-calls",
-            "stale-frame", "trace-truncated", "type-retype-clear", "typed-echo-ocr", "visibility-no-verdict", "visibility-pass", "visibility-transcript",
+            "after-rotate", "ax-hit-at-centre", "back-fired", "container-outside", "cover-drawn-check", "cover-suspect", "covered-by-front", "empty-drag", "floating-window-start", "hit-point-part", "keyboard-cover-lift", "modal-gate", "modal-watch", "ocr-near-miss", "outer-clip-refusal", "rotate-settled", "screen-state-publish", "scroll-gestures", "scroll-search-end", "scroll-search-gestures", "semantics-order", "settle-after-find", "slow-driver-calls",
+            "stale-frame", "tap-point-stack", "trace-truncated", "type-outside-change", "type-retype-clear", "typed-echo-ocr", "visibility-ink", "visibility-no-verdict", "visibility-pass", "visibility-transcript",
         ])
     }
 

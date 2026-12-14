@@ -109,6 +109,18 @@ final class BranchHeadingRuntimeTests: XCTestCase {
         XCTAssertEqual(rows(otherFunction), ["tap:-:0", "tap:-:0"])
     }
 
+    /// scopeEnd = 囲む本体の最後の文の末尾行。次の節のステップがその直後の行(閉じ括弧と同じ行)に来ても、囲む本体の外
+    func testAStepRightAfterTheLastStatementOfTheBodyIsOutsideTheScope() {
+        let b = base
+        let c = FTIfChain(line: b, end: b + 2, scopeStart: b - 5, scopeEnd: b + 2, hasFinalElse: false,
+                          branches: [FTIfBranch(condition: "c1", start: b + 1, end: b + 1, hasCommands: true)])
+        let steps = run([table([c])]) { core in
+            step(core, b - 2)
+            step(core, b + 3, command: "exist")
+        }
+        XCTAssertEqual(rows(steps), ["tap:-:0", "exist:-:0"])
+    }
+
     /// else があるなら偽の検出はしない(どれかの枝が走るので、走った枝の本体にステップが無いだけ)
     func testAnIfWithAnElseNeverGetsAFalseHeading() {
         let b = base
@@ -328,6 +340,31 @@ final class BranchHeadingRuntimeTests: XCTestCase {
         }
         XCTAssertEqual(steps.first?.command, "branch")
         XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 1)
+    }
+
+    /// 周回(repeatWhileCanSelect / doUntilTrue のまとまり = closesInside false)の中の if は周ごとに見出しを出す。
+    /// 開いたまとまりに procedure が1つでもあれば出さない(procedure の畳みは変えない)
+    func testAnIfInsideALoopGroupHeadsEachPassButNotInsideAProcedure() {
+        let b = base
+        let steps = run([table([chain()])]) { core in
+            for _ in 0..<2 {
+                core.runGroup("周", file: #filePath, line: b - 1, closesInside: false) {
+                    step(core, b + 1)
+                    step(core, b + 2)
+                }
+            }
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.map(\.comment), ["if c1 → true", "if c1 → true"], "\(rows(steps))")
+        let nested = run([table([chain()])]) { core in
+            core.runGroup("周", file: #filePath, line: b - 1, closesInside: false) {
+                core.runGroup("手続き", file: #filePath, line: b + 1, closesInside: true) {
+                    step(core, b + 1)
+                    step(core, b + 2)
+                    step(core, b + 1, command: "procedure")
+                }
+            }
+        }
+        XCTAssertEqual(nested.filter { $0.command == "branch" }.count, 1, "入口で1回だけ: \(rows(nested))")
     }
 
     /// 直前の describeCommand が残っていれば、見出しのコメントとして使い切る(中の最初のステップに当てない)
@@ -551,5 +588,17 @@ final class BranchHeadingRuntimeTests: XCTestCase {
         let steps = run([table([outer, inner])]) { core in step(core, b); step(core, b + 1); step(core, b + 5) }
         XCTAssertFalse(rows(steps).contains { $0.hasPrefix("branch:if w → false") }, "\(rows(steps))")
         XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2, "\(rows(steps))")
+    }
+
+    /// 行を外の文と共有する連なりは、同じ行のステップを枝のものと誤らない = 見出しを出さない
+    func testAChainSharingALineWithAnotherStatementGetsNoHeading() {
+        let b = base
+        let chain = FTIfChain(line: b, end: b, scopeStart: b - 5, scopeEnd: b + 50, hasFinalElse: false,
+                              branches: [FTIfBranch(condition: "a", start: b, end: b, hasCommands: true)], sharesLine: true)
+        let steps = run([table([chain])]) { core in
+            step(core, b)
+            step(core, b + 3)
+        }
+        XCTAssertEqual(rows(steps), ["tap:-:0", "tap:-:0"])
     }
 }

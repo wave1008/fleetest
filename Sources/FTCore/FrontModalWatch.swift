@@ -49,7 +49,9 @@ public enum FrontModalWatch {
         if isAndroid {
             // キーボード表示中は言わない: キーボードで縮んだアプリの窓を浮いた窓と読みうる(`startsOutsideFloatingWindow` と同じ除外)
             guard !KeyboardWait.isShown(before) else { return nil }
-            return ScrollStartCover.floatingWindow(in: before).map { Cover(kind: .android(.floatingWindow($0))) }
+            if let window = ScrollStartCover.floatingWindow(in: before) { return Cover(kind: .android(.floatingWindow(window))) }
+            // 全面の窓(全幅のボトムシート)は浮いた窓にならない: 全面の押せる要素 + `dismiss` の申告の組だけを覆いと読む(全面の押せる要素だけは地図面等も該当)
+            return ScrollStartCover.dismissibleFullScreenScrim(in: before).map { Cover(kind: .android($0)) }
         }
         guard let surface = AlertTreeScope.frontInAppAlertAndActionSheet(in: before).first else { return nil }
         return Cover(kind: .surface(type: ElementInfo.normalizedType(surface.type), frame: surface.frame))

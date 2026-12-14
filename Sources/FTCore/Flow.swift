@@ -158,6 +158,9 @@ public struct FlowStep: Codable, Sendable {
     /// **解決できなければ全画面スワイプへ退化させず失敗させる**(`scrollFrameUnresolved` の
     /// fail-fast。黙って退化するとカード上のボタンを発火させる実害があった)
     public var scrollFrame: FlowLocator?
+    /// 入れ子の `withScroll*` の外側の scrollFrame(セレクタ式)。内側だけが探索に効くので、内側が画面に無いときの失敗文で
+    /// 「先に外側の中で内側を画面に出す」書き方を案内する材料(探索・解決には使わない。入れ子でなければ nil = 出力に載らない)
+    public var outerScrollFrame: String?
     /// スクロール対象の領域を矩形で直接指定する(MCP 専用。DSL は使わない)。非 nil なら
     /// `scrollFrame`(セレクタ)より優先し、**常に解決済み扱い**(`scrollFrameUnresolved` の
     /// fail-fast は掛からない)。**なぜ rect か**: id が重複・欠落した容器は一意なセレクタで

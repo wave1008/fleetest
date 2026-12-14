@@ -194,7 +194,7 @@ extension StepExecutor {
                 }
                 // scrollFrame の注記は scrollSearchNote が driverFallback で運ぶので、ここには足さない
                 if action == "select" {
-                    let message = await scrollSearchFailureMessage(step, result)
+                    let message = leadingUnderreportedTree(await scrollSearchFailureMessage(step, result), result: result)
                     return StepOutcome(status: .skipped("select returned an empty element: " + message), selectNotFound: true)
                 }
                 // **scrollFrame の申告は失敗文へ畳んで返す**: 探索が空振りした理由がそこにある
@@ -218,7 +218,8 @@ extension StepExecutor {
                     case .notApplicable: break
                     }
                 }
-                let message = FailureTextLayout.addingToFact(why + xcuitestFact, to: await scrollSearchFailureMessage(step, result))
+                let message = leadingUnderreportedTree(
+                    FailureTextLayout.addingToFact(why + xcuitestFact, to: await scrollSearchFailureMessage(step, result)), result: result)
                 return StepOutcome(status: result.modalStopped ? failedWithoutKind(message) : failed(.notFound, message))
             }
             searchSwiped = true
@@ -833,7 +834,7 @@ extension StepExecutor {
                 }
                 var reasonHint = await leftForegroundHint()
                     ?? (scopeHint.isEmpty ? nil : scopeHint)
-                    ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step))
+                    ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI)))
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
                     ?? (isAndroid ? nil : Self.inAppAlertHint(hintSnapshot))
@@ -852,7 +853,8 @@ extension StepExecutor {
                         (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
                             ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
                                                      hasScrollContainer: SnapshotContent.hasScrollContainer(hintSnapshot),
-                                                     suggestScroll: Self.scrollOffHint(step, in: hintSnapshot).isEmpty))
+                                                     suggestScroll: Self.scrollOffHint(step, in: hintSnapshot).isEmpty,
+                                                     treeUnderreports: TreeCoverage.underreports(hintSnapshot)))
                                 + Self.scrollOffHint(step, in: hintSnapshot)))))
             }
         }
@@ -1343,5 +1345,13 @@ extension StepExecutor {
                            healedByFingerprint: healedByFingerprint,
                            driverFallback: Self.joinNotes(Self.joinNotes(driverFallback, ghostNote),
                                                           straddleNote))
+    }
+
+    /// 探索付きの「見つからない」の失敗文へ、木が画面を覆わない事実(`TreeCoverage.underreports`)を待ち・探索の案内より先に足す。
+    /// 覆いを既に言っている形(モーダルの関所・払いで閉じた覆い・シートの後ろ・覆いの下の対象・キーボード)には足さない
+    func leadingUnderreportedTree(_ message: String, result: ScrollSearchResult) -> String {
+        guard !result.modalStopped, !result.swipeClosedCover, !result.stoppedBehindSheet, !scrollSearchTargetStayedCovered,
+              let tree = lastTreeThisStep, TreeCoverage.underreports(tree) else { return message }
+        return UnderreportedTreeAdvice.leading(Self.underreportedTreeFact(true), in: message)
     }
 }

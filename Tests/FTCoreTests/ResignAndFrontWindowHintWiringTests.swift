@@ -37,11 +37,11 @@ final class ResignAndFrontWindowHintWiringTests: XCTestCase {
             + "                            ?? (keyboardKeptUp ? \"\" : Self.waitHintAfterSearch("))
     }
 
-    func testReactNativeTriesResignBeforeTappingAboveTheKeyboard() throws {
+    func testReactNativeAndFlutterTryResignBeforeTappingAboveTheKeyboard() throws {
         let src = try source("Sources/FTCore/StepExecutor+DirectActions.swift")
         guard let body = src.range(of: "func closeKeyboardByTappingOutside(") else { return XCTFail("関数が無い") }
         let head = String(src[body.upperBound...].prefix(300))
-        XCTAssertTrue(head.contains("if uiFramework == .reactNative, let closed = try await closeReactNativeKeyboardByResign("),
-                      "空きを叩く前に RN の resign を試していない")
+        XCTAssertTrue(head.contains("if uiFramework == .reactNative || uiFramework == .flutter, let closed = try await closeKeyboardByResign("),
+                      "空きを叩く前に RN・Flutter の resign を試していない")
     }
 }

@@ -20,6 +20,7 @@ extension FTDriveCore {
                        paced: Bool = true,
                        note: (() -> StepNote?)? = nil,
                        noteText: (() -> String?)? = nil,
+                       trace: (() -> [StepTraceEntry])? = nil,
                        _ body: @escaping () async throws -> Void) -> StepResult.Status {
         let filePath = relativePath("\(file)")
         if isAssertion { noteAssertion() }
@@ -127,7 +128,7 @@ extension FTDriveCore {
                    launchedBundleID: launchedBundleID,
                    durationMs: elapsedMs, actionMs: timing?.actionMs, waitMs: timing?.waitMs,
                    pacingMs: pacingMs, at: ISO8601Millis.string(from: Date()),
-                   notes: resolvedNote.map { [$0] } ?? [],
+                   notes: resolvedNote.map { [$0] } ?? [], trace: trace?() ?? [],
                    command: command, failureKind: failureKind, shownNote: noteText?() ?? resolvedNote?.text)
         captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)
 

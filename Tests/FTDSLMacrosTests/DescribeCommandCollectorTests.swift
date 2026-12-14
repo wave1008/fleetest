@@ -525,6 +525,36 @@ extension DescribeCommandCollectorTests {
         XCTAssertEqual(result.rangeByLine, [:])
     }
 
+    /// repeatWhileCanSelect / doUntilTrue の呼び出しも for / while と同じく範囲を切る(直前のコメントの範囲に入れると周の行が前のステップの子に並ぶ)。
+    /// 周の中に書いたコメントは周ごとに出る・procedure は切らない(範囲に入る)
+    func testLoopCallsCutRangesLikeLoopStatements() throws {
+        let result = try coverage("""
+        @TestClass
+        class A {
+            func S0010() {
+                // 開く
+                tap("open")
+                doUntilTrue("戻す", maxLoopCount: 2) {
+                    // 押す
+                    tap("b")
+                    return true
+                }
+                // 閉じる
+                repeatWhileCanSelect("#c", maxLoopCount: 1) {
+                    tap("c")
+                }
+                // 後
+                tap("d")
+            }
+        }
+        """)
+        XCTAssertEqual(result.commentByLine[5], "開く")
+        XCTAssertEqual(result.commentByLine[8], "押す")
+        XCTAssertEqual(result.commentByLine[16], "後")
+        XCTAssertNil(result.rangeByLine[6], "doUntilTrue の行は前の範囲に入らない")
+        XCTAssertNil(result.rangeByLine[12], "repeatWhileCanSelect の行は直前のコメントの範囲に入らない")
+    }
+
     /// 複数行の verify で終わる範囲は verify の行で出す(verify は自分の行を中の後に記録する = 中の呼び出しを表示の行にしない)
     func testAMultiLineVerifyIsTheDisplayLine() throws {
         let result = try coverage("""

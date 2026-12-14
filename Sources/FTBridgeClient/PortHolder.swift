@@ -134,6 +134,18 @@ public enum PortHolder {
         return !listener.contains("/CoreSimulator/Devices/\(recordedUDID)/")
     }
 
+    /// `command` が**別のシミュレータに注入された in-app ブリッジ**ならその udid(`stopIfOwnedBridge` の in-app 分岐と同じ形の判定。
+    /// 文言の一致では決めない)。同じ台のもの・別のデバイスと読めない形は nil
+    static func anotherDevicesInAppUDID(command: String, ownerUDID: String) -> String? {
+        guard command.contains("/CoreSimulator/Devices/"), command.contains("/data/Containers/Bundle/") else { return nil }
+        return foreignInAppHolder(command: command, ownerUDID: ownerUDID)
+    }
+
+    /// いまポートを LISTEN しているのが別の台の in-app ブリッジなら、その udid(`anotherDevicesInAppUDID`)
+    static func anotherDevicesInAppUDID(port: UInt16, ownerUDID: String) -> String? {
+        lookup(port: port).flatMap { anotherDevicesInAppUDID(command: $0.command, ownerUDID: ownerUDID) }
+    }
+
     /// lsof → ps で LISTEN しているプロセスを引く。lsof が見つけた直後に死んだ等は nil
     static func lookup(port: UInt16) -> (pid: Int32, command: String)? {
         guard let lsof = try? Shell.run(["lsof", "-nP", "-tiTCP:\(port)", "-sTCP:LISTEN"]),

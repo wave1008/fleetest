@@ -62,6 +62,9 @@ public final class HybridFallbackDriver: AppDriver {
 
     /// primary を使えない状態か(背面化 or primary が抱えられない対象)
     private var delegating: Bool { appBackgrounded || delegatedApp }
+    /// primary(in-app)が回した向きの控えを持っている見込み(rotate を primary が受けた)。シナリオ終端の復元が
+    /// primary を撃たずに終わったことを言うためだけに持つ(`restoreOrientationIfNeeded`)。復元の判定には使わない
+    private var primaryRotated = false
 
     /// 宛先。primary 限定の操作もこちらを見る。
     /// 別 bundle を見ている間は**セッションを張った側**から読む(attach 専用の fallback ではない)
@@ -178,7 +181,9 @@ public final class HybridFallbackDriver: AppDriver {
     }
 
     public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
-        try await withFallback { try await $0.rotate(to: orientation) }
+        let (value, performer) = try await withFallbackTracking { try await $0.rotate(to: orientation) }
+        if (performer as AnyObject) === (primary as AnyObject) { primaryRotated = true }
+        return value
     }
 
     /// 回した先(primary / fallback / foreignApp)のどれかが答えた理由を返す(全員から読んで捨てる = 古い答えを残さない)
@@ -196,6 +201,13 @@ public final class HybridFallbackDriver: AppDriver {
     public func restoreOrientationIfNeeded() async throws {
         beginAction(nil)   // 全員へ撃つので読み先を1つに決めない
         var targets: [AppDriver] = delegating ? [] : [primary]
+        if delegating, primaryRotated {
+            // 背面化・委譲中は primary を撃たない = primary が回した向きは戻らないまま終わる(失敗は投げない)。
+            // 行だけ出して、起こし直し → 再キューの後の「横向きのまま run が終わる」形の経路を後から読めるようにする
+            ConsoleOut.err("⚠️ orientation restore skipped for the in-app bridge: the app is "
+                + (delegatedApp ? "delegated to another app" : "in the background")
+                + " at the end of the scenario, so a rotation made through the in-app bridge was not rotated back")
+        }
         targets.append(fallback)
         if let foreignApp { targets.append(foreignApp) }
         var firstError: Error?
@@ -207,6 +219,7 @@ public final class HybridFallbackDriver: AppDriver {
                 if firstError == nil { firstError = error }
             }
         }
+        if !delegating { primaryRotated = false }
         if let firstError { throw firstError }
     }
 

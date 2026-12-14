@@ -107,7 +107,8 @@ extension StepExecutor {
         // 「N 回振って見つからなかった」は嘘になる
         if result?.scrollFrameMissing == true {
             let base = Self.scrollFrameFailFastMessage(step, action: "search", swipes: result?.swipes ?? 0,
-                                                       typeAdvice: result?.scrollFrameTypeAdvice)
+                                                       typeAdvice: result?.scrollFrameTypeAdvice,
+                                                       outerList: result?.scrollFrameOuterList)
             guard let front = result?.appLeftForeground else { return base }
             return FailureTextLayout.appending(
                 " The app was not in the foreground at that point (\(front) was in front: the screen went off,"
@@ -367,8 +368,11 @@ extension StepExecutor {
     /// 探索(`scroll:`)を撃った手順の「見つからない」に添える待ちの案内(`cannot resolve the locator` の文。呼び手は StepExecutor+Actions)。
     /// 探索が対象に着いた後に整定の待ちが上限で切れ(`settleCapped`)、撮り直した木で触れなかったなら、`waitSeconds:` を案内せず
     /// その事実を言う —— `waitSeconds:` は対象を探す待ちで、従っても流れ去った対象は戻らない(12周目 iultra F5)。それ以外は従来の `defaultWaitHint`
-    static func waitHintAfterSearch(_ step: FlowStep, settleCutOff: Bool, hasScrollContainer: Bool, suggestScroll: Bool) -> String {
-        guard step.direction != nil, settleCutOff else { return defaultWaitHint(step, hasScrollContainer: hasScrollContainer, suggestScroll: suggestScroll) }
+    static func waitHintAfterSearch(_ step: FlowStep, settleCutOff: Bool, hasScrollContainer: Bool, suggestScroll: Bool,
+                                    treeUnderreports: Bool) -> String {
+        guard step.direction != nil, settleCutOff else {
+            return defaultWaitHint(step, hasScrollContainer: hasScrollContainer, suggestScroll: suggestScroll, treeUnderreports: treeUnderreports)
+        }
         return ". The scroll search had reached the element, but the screen was still moving when the settle wait ran out"
             + " and the element was not touchable when the screen was read again; waitSeconds: does not apply"
     }

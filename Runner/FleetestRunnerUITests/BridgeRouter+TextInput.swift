@@ -126,12 +126,39 @@ extension BridgeRouter {
             if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
             return note
         }
+        // 伏せ字の欄は読み返さずに撃つので、打鍵がどこへ行ったかを後から分けられない。打鍵の前後の欄の文字数と焦点の識別だけ注記に残す
+        // (値そのものは出さない = 伏せ字)。この欄に限る(通常の欄は読み返しが担う・取得1回ぶんを払わない)
+        let secureProbe = maskedRef || focusAfter.type == .secureTextField
+        let valueBefore = secureProbe ? (req.ref.flatMap { refElements[$0] }.map { TypeReadback.normalizedValue(of: $0).count }) : nil
         ResponseMeasurement.noteInjection()
         app.typeText(req.text)
+        if secureProbe {
+            let probe = secureTypeProbeNote(app, ref: req.ref.flatMap { refElements[$0] }, valueBefore: valueBefore,
+                                            typed: main.count, focus: focusAfter)
+            return main.contains("\n") ? probe + "; " + Self.multilineUnverifiedNote : probe
+        }
         // **文中の改行で読み返しを飛ばした事実は言う**(黙ると「全部入った」に読める = 誤った緑)。
         // 改行ごとに区切って読み返す形にしない: Return ごとの待ち・焦点の読み直しが /type の時間切れ(20s)を超え、
         // 複数行の欄・焦点が移るフォームで誤った赤と遅さを生む。確かめたい書き手は改行を pressEnter() で分ける
         return main.contains("\n") ? Self.multilineUnverifiedNote : nil
+    }
+
+    /// 伏せ字の欄への type の測定の注記。打鍵の前の文字数(欄の木の値)・打鍵の後の同じ欄の文字数・焦点の識別。
+    /// 取れない値は「unread」と書く。判定には使わない
+    private func secureTypeProbeNote(_ app: XCUIApplication, ref target: ElementInfo?, valueBefore: Int?,
+                                            typed: Int, focus: FocusMark) -> String {
+        let afterElements = (try? captureOnce(app))?.elements
+        let focusFrame = FTRect(x: focus.frame.origin.x, y: focus.frame.origin.y, width: focus.frame.width, height: focus.frame.height)
+        let matched = afterElements.flatMap { elements in
+            FocusedElementMatch.index(identifier: focus.identifier, frame: focusFrame, in: elements).map { elements[$0] }
+        }
+        let fieldAfter = target.flatMap { t in afterElements.flatMap { TypeReadback.value(of: t, in: $0) } }?.count
+        let focusAfter = matched.map { "\($0.type) value length \(TypeReadback.normalizedValue(of: $0).count)" } ?? "unread"
+        func n(_ v: Int?) -> String { v.map(String.init) ?? "unread" }
+        return "secure field type: typed \(typed) character(s); the target field held \(n(valueBefore)) before and \(n(fieldAfter))"
+            + " after; the focused element was \(focus.identifier.isEmpty ? "(no id)" : "#" + focus.identifier) \(focus.type.rawValue)"
+            + " at (\(Int(focus.frame.minX)),\(Int(focus.frame.minY)) \(Int(focus.frame.width))x\(Int(focus.frame.height)));"
+            + " the focused element after typing: \(focusAfter)"
     }
 
     /// 文中に改行を含む /type を読み返さずに送ったときの注記(ホストは driverFallback へ載せる)

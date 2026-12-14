@@ -565,22 +565,39 @@ BOOL FTPressEnterOnComposeFirstResponder(void) {
 static BOOL ftFocusedKeyboardType(UIKeyboardType *outType) {
     for (UIView *v in ftTextReceivers()) {
         if (!v.isFirstResponder) continue;
-        // Flutter の受け口(secure 欄は UITextField の子)は、焦点の実体から keyboardType を読めると確かめていない = 読まない
-        if (ftIsFlutterTextInput(v)) return NO;
         // iPad は数字・電話のパッドを指定しても Return のある通常のキーボード(数字の頁)を出す / 独自の inputView は
         // keyboardType と無関係に自分のキーを出す = どちらも「Return が無い」と言えない
         if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone || v.inputView != nil) return NO;
         UIKeyboardType type;
         if ([v isKindOfClass:[UITextField class]]) type = ((UITextField *)v).keyboardType;
         else if ([v isKindOfClass:[UITextView class]]) type = ((UITextView *)v).keyboardType;
-        // Compose の受け口(UIKeyInput の UIView)は UITextInputTraits の keyboardType を答える(E2EX-CMP の数字欄で Return の無いパッドを出したまま
-        // insertText:@"\n" で改行が値に入り ✅ だった)。答えない受け口は従来どおり「言えない」
+        // Compose・Flutter の受け口(UIKeyInput の UIView)は UITextInputTraits の keyboardType を答える(E2EX-CMP の数字欄で Return の無いパッドを出したまま
+        // insertText:@"\n" で改行が値に入り ✅ だった。Flutter の FlutterTextInputView は数字欄で 4 = numberPad を答える)。答えない受け口は従来どおり「言えない」
         else if ([v respondsToSelector:@selector(keyboardType)]) type = ((UIKeyboardType (*)(id, SEL))objc_msgSend)(v, @selector(keyboardType));
         else return NO;
         *outType = type;
         return YES;
     }
     return NO;
+}
+
+// 測る口(判定には使わない): 焦点の受け口のクラスと keyboardType。読めない受け口(Flutter・独自 inputView・答えないもの)は unreadable と言う。
+// 受け口が無ければ nil
+NSString *FTFocusedKeyboardFact(void) {
+    for (UIView *v in ftTextReceivers()) {
+        if (!v.isFirstResponder) continue;
+        NSString *type = @"unreadable";
+        if (!ftIsFlutterTextInput(v) && v.inputView == nil) {
+            if ([v isKindOfClass:[UITextField class]]) type = [NSString stringWithFormat:@"%ld", (long)((UITextField *)v).keyboardType];
+            else if ([v isKindOfClass:[UITextView class]]) type = [NSString stringWithFormat:@"%ld", (long)((UITextView *)v).keyboardType];
+            else if ([v respondsToSelector:@selector(keyboardType)])
+                type = [NSString stringWithFormat:@"%ld", (long)((UIKeyboardType (*)(id, SEL))objc_msgSend)(v, @selector(keyboardType))];
+        } else if (ftIsFlutterTextInput(v) && [v respondsToSelector:@selector(keyboardType)]) {
+            type = [NSString stringWithFormat:@"%ld", (long)((UIKeyboardType (*)(id, SEL))objc_msgSend)(v, @selector(keyboardType))];
+        }
+        return [NSString stringWithFormat:@"in-app pressEnter: focused receiver %@ keyboardType=%@", NSStringFromClass(v.class), type];
+    }
+    return nil;
 }
 
 BOOL FTFocusedKeyboardHasNoReturnKey(void) {
@@ -607,12 +624,13 @@ BOOL FTFocusedFlutterReturnKeyInsertsLine(void) {
     return NO;
 }
 
-BOOL FTResignReactNativeTextInput(void) {
-    // クラス名の完全一致で React Native(Fabric / Paper とも)の入力欄に限る。Compose / Flutter / UIKit の欄は対象外
-    // (Compose は resign では閉じない。UIKit の欄は xcuitest 側の背景タップで閉じる = 呼び手の既存手順)
+BOOL FTResignSelfDrawnTextInput(void) {
+    // React Native(Fabric / Paper とも。クラス名の完全一致)と Flutter の受け口(FlutterTextInputView)の入力欄に限る。
+    // Compose / UIKit の欄は対象外(Compose は resign では閉じない。UIKit の欄は xcuitest 側の背景タップで閉じる = 呼び手の既存手順)。
+    // Flutter は背景タップで閉じず、複数行の欄は Enter が改行を入れる = 閉じる手がこれしか無い
     UIResponder *fr = ftCurrentFirstResponder();
     NSString *name = fr ? NSStringFromClass(fr.class) : nil;
-    if (![name isEqualToString:@"RCTUITextField"] && ![name isEqualToString:@"RCTUITextView"]) return NO;
+    if (![name isEqualToString:@"RCTUITextField"] && ![name isEqualToString:@"RCTUITextView"] && !ftIsFlutterTextInput(fr)) return NO;
     [fr resignFirstResponder];
     return YES;
 }
@@ -637,9 +655,17 @@ NSString *FTFirstResponderDiagnostics(void) {
     UIResponder *fr = ftCurrentFirstResponder();
     NSMutableArray<NSString *> *receivers = [NSMutableArray array];
     for (UIView *v in ftTextReceivers()) {
-        [receivers addObject:[NSString stringWithFormat:@"%@(fr=%d,keyInput=%d)",
+        // 焦点の Flutter の受け口だけ keyboardType を読む(読めるかが未確認 = 読めなければ unreadable と出す。判定には使わない)
+        NSString *keyboard = @"";
+        if (v.isFirstResponder && ftIsFlutterTextInput(v)) {
+            keyboard = [v respondsToSelector:@selector(keyboardType)]
+                ? [NSString stringWithFormat:@",keyboardType=%ld",
+                   (long)((UIKeyboardType (*)(id, SEL))objc_msgSend)(v, @selector(keyboardType))]
+                : @",keyboardType=unreadable";
+        }
+        [receivers addObject:[NSString stringWithFormat:@"%@(fr=%d,keyInput=%d%@)",
                               NSStringFromClass(v.class), v.isFirstResponder,
-                              [v conformsToProtocol:@protocol(UIKeyInput)]]];
+                              [v conformsToProtocol:@protocol(UIKeyInput)], keyboard]];
     }
     return [NSString stringWithFormat:@"firstResponder=%@ textReceivers=[%@]",
             fr ? NSStringFromClass(fr.class) : @"nil",

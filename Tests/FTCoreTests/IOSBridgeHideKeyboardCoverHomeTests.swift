@@ -1,4 +1,4 @@
-// RN の resign で hideKeyboard・手前の窓に覆われて落とした要素の申告・/home の対象 bundle ID と
+// RN・Flutter の resign で hideKeyboard・手前の窓に覆われて落とした要素の申告・/home の対象 bundle ID と
 // 押し直しの打ち切り)。in-app の dylib とランナーは swift test でリンクされないので、配線はソースを走査して守る。
 
 import XCTest
@@ -17,12 +17,13 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
         return String(src[start.upperBound...].prefix(length))
     }
 
-    // MARK: RN の resign
+    // MARK: RN・Flutter の resign
 
-    func testResignIsLimitedToReactNativeInputsByClassName() throws {
+    func testResignIsLimitedToReactNativeAndFlutterInputs() throws {
         let m = try source("InAppBridge/Sources/InAppInput.m")
-        let fn = try body(of: "BOOL FTResignReactNativeTextInput(void) {", in: m, length: 700)
+        let fn = try body(of: "BOOL FTResignSelfDrawnTextInput(void) {", in: m, length: 900)
         XCTAssertTrue(fn.contains("@\"RCTUITextField\"") && fn.contains("@\"RCTUITextView\""))
+        XCTAssertTrue(fn.contains("!ftIsFlutterTextInput(fr)"), "Flutter の受け口も resign で閉じる(空きを叩いても閉じない)")
         XCTAssertTrue(fn.contains("[fr resignFirstResponder]"))
         XCTAssertFalse(fn.contains("textFieldShouldReturn") || fn.contains("EditingDidEndOnExit"),
                        "resign は Enter(submit)を撃たない手")
@@ -31,7 +32,7 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
     func testInAppHideKeyboardResignsThenChecksKeyboardAndStillRefusesOthersWith501() throws {
         let s = try source("InAppBridge/Sources/InAppBridge.swift")
         let fn = try body(of: "private func handleHideKeyboard() throws -> InAppHTTPServer.Response {", in: s, length: 1300)
-        let resign = try XCTUnwrap(fn.range(of: "FTResignReactNativeTextInput()"))
+        let resign = try XCTUnwrap(fn.range(of: "FTResignSelfDrawnTextInput()"))
         let check = try XCTUnwrap(fn.range(of: "Self.keyboardIsVisible()"))
         let refuse = try XCTUnwrap(fn.range(of: "status: 501"))
         XCTAssertLessThan(resign.lowerBound, check.lowerBound, "閉じた後に枠で確かめる")

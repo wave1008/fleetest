@@ -198,6 +198,50 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertTrue(message.contains("#pager_main"), message)
     }
 
+    /// 入れ子の withScroll* の内側の scrollFrame が画面に無いとき、外側の中で先に画面に出す書き方を案内する
+    func testNestedWithScrollFailFastNamesTheOuterFrameInARemedyLine() {
+        var step = FlowStep(); step.scrollFrame = locator(id: "shelf_9"); step.outerScrollFrame = "#list_nested"
+        let message = StepExecutor.scrollFrameFailFastMessage(step, action: "search", swipes: 0)
+        XCTAssertTrue(message.contains("scrollTo(\"#shelf_9\", scrollFrame: \"#list_nested\")"), message)
+        XCTAssertTrue(message.contains("An outer withScroll… does not search for an inner scrollFrame"), message)
+        XCTAssertTrue(message.contains("Fix the scrollFrame selector"), message)
+        step.outerScrollFrame = nil
+        XCTAssertFalse(StepExecutor.scrollFrameFailFastMessage(step, action: "search", swipes: 0).contains("An outer withScroll"))
+    }
+
+    /// 棚が木に居ないとき、画面の縦の一覧で先に出す書き方を remedy に足す
+    func testMissingFrameAdvisesBringingItOnScreenInTheOuterList() {
+        var step = FlowStep(); step.scrollFrame = locator(id: "shelf_0")
+        let list = el(1, id: "list_nested", frame: FTRect(x: 0, y: 144, width: 400, height: 656), scrollable: true)
+        let outer = ScrollGeometry.outerList(in: [list], screen: screen)
+        XCTAssertEqual(outer?.selector, "#list_nested")
+        let message = StepExecutor.scrollFrameFailFastMessage(step, action: "search", swipes: 0, outerList: outer)
+        XCTAssertTrue(message.contains("scrollTo(\"#shelf_0\", scrollFrame: \"#list_nested\")"), message)
+        let noId = ScrollGeometry.outerList(in: [el(1, frame: list.frame, scrollable: true)], screen: screen)
+        XCTAssertEqual(noId, ScrollGeometry.OuterList(selector: nil))
+        XCTAssertTrue(StepExecutor.scrollFrameFailFastMessage(step, action: "search", swipes: 0, outerList: noId)
+            .contains("scrollTo(\"#shelf_0\")"))
+        XCTAssertFalse(StepExecutor.scrollFrameFailFastMessage(step, action: "search", swipes: 0).contains("outer scrolling list"))
+        XCTAssertNil(ScrollGeometry.outerList(in: [el(1, frame: list.frame)], screen: screen))
+    }
+
+    /// 棚が最も近い送れる祖先に切られて見えないとき、祖先を外の容器として動かす。切られていなければ従来どおり nil
+    func testBringIntoViewMovesTheClippingAncestorOfAHiddenShelf() {
+        let list = el(1, id: "list_nested", frame: FTRect(x: 0, y: 144, width: 400, height: 656), depth: 1, scrollable: true)
+        let shelfFrame = FTRect(x: 16, y: 13, width: 370, height: 120)
+        let shelf = el(2, id: "shelf_0", frame: shelfFrame, depth: 2, scrollable: true)
+        let hidden = ScrollGeometry.bringIntoView(frame: shelfFrame, screen: screen, elements: [list, shelf])
+        XCTAssertEqual(hidden?.outer, list.frame)
+        XCTAssertLessThan(hidden?.jump ?? 0, 0)
+        let visibleFrame = FTRect(x: 16, y: 300, width: 370, height: 120)
+        let visibleShelf = el(2, id: "shelf_0", frame: visibleFrame, depth: 2, scrollable: true)
+        XCTAssertNil(ScrollGeometry.bringIntoView(frame: visibleFrame, screen: screen, elements: [list, visibleShelf]))
+        // 祖先でない(兄弟の)一覧は幾何が重なっても巻き込まない
+        let sibling = el(3, id: "header", frame: FTRect(x: 0, y: 0, width: 400, height: 60), depth: 1, scrollable: true)
+        let fixedShelf = el(4, id: "shelf_f", frame: FTRect(x: 16, y: 10, width: 370, height: 40), depth: 2, scrollable: true)
+        XCTAssertNil(ScrollGeometry.bringIntoView(frame: fixedShelf.frame, screen: screen, elements: [list, sibling, fixedShelf]))
+    }
+
     func testTypeAdviceIsSilentWithoutAnotherTypedElementOfThatId() {
         var step = FlowStep(); step.scrollFrame = locator(id: "pager_main", type: "other")
         XCTAssertNil(StepExecutor.scrollFrameTypeAdvice(step, in: snap([el(1, "scrollView", id: "other_id", frame: screen)])))

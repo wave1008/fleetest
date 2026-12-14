@@ -46,6 +46,7 @@ extension StepExecutor {
         firstFrameBlankObserved = false
         failureKindThisStep = nil
         traceThisStep = StepTraceBuffer()
+        recordElapsedSinceRotate()
         _ = SlowDriverCalls.drain()  // 前のステップ・ステップの外(フックの間)の分を捨てる
         failureKindWithheldThisStep = false
         classifierScreenshotThisStep = nil; visibilityFailureThisStep = nil

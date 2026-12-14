@@ -30,10 +30,10 @@ extension FTDriveCore {
     /// 見出しだけの行(`comment` / `describeCommand` / `branch`)は手順でも判定の根拠でもない
     static func isDisplayOnly(_ command: String?) -> Bool { command == "comment" || command == "describeCommand" || command == "branch" }
 
-    /// このステップ(file・line)の前に要る見出しの行を記録する。まとまり(procedure 等)の中・打ち切りの後・位置の無いステップでは何もしない
+    /// このステップ(file・line)の前に要る見出しの行を記録する。procedure の中(周回だけのまとまりは含めない = 周ごとに出す)・打ち切りの後・位置の無いステップでは何もしない
     /// (まとまりは呼んだ行で入口に1回呼ぶ = `runGroup`)。`command` = 同じ行の入り直し(ループ)の判定に使う(まとまりの入口は procedure だけ)
     func recordBranchHeadings(file: String, line: Int, command: String? = nil) {
-        guard line != 0, groupStack.isEmpty, !scenarioAborted else { return }
+        guard line != 0, !insideProcedureGroup, !scenarioAborted else { return }
         let stepFile = relativePath(file)
         let headings = withState { branchHeadings(stepFile: stepFile, line: line, command: command) }
         for heading in headings {
@@ -59,7 +59,7 @@ extension FTDriveCore {
         let ambiguous = chains.filter { $0.branches.filter { $0.start <= line && line <= $0.end }.count >= 2 }
         for chain in chains where sameFunction(relativeFile: stepFile, line: chain.line, other: line) {
             let entry = _stepDisplay.branch.entries[entryKey(chain)]
-            let isAmbiguous = ambiguous.contains(chain)
+            let isAmbiguous = ambiguous.contains(chain) || chain.sharesLine
             // 同じ行に外と内が乗る1行の入れ子もあるので、行番号でなく連なりそのもので見分ける
             let insideAmbiguous = ambiguous.contains { outer in
                 outer != chain && outer.branches.contains { $0.start <= chain.line && chain.line <= $0.end }

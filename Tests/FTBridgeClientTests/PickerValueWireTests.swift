@@ -63,6 +63,29 @@ final class PickerValueWireTests: XCTestCase {
         XCTAssertEqual(outcome.steps, 2)
     }
 
+    // 最初の候補への断り(未達が確定)は staleRef のまま通す = ホストが引き直せる。後の候補への断りは前の候補が届いた後なので引き直さない
+    func testPickerSearchKeepsStaleRefOnlyForTheFirstCandidate() async throws {
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { _ in
+                throw DriverError.staleRef(detail: "gone")
+            }
+            XCTFail()
+        } catch DriverError.staleRef {
+        }
+        var sent = 0
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock", startingValue: "9 o’clock") { c in
+                sent += 1
+                if sent > 1 { throw DriverError.staleRef(detail: "gone") }
+                return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
+            }
+            XCTFail()
+        } catch DriverError.badResponse(let status, let body) {
+            XCTAssertEqual(status, 422)
+            XCTAssertEqual(body, "gone")
+        }
+    }
+
     func testPickerSearchReportsLastReadValueAndAllTriedWhenNothingMatches() async throws {
         do {
             _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { c in

@@ -39,6 +39,14 @@ public enum AppProcessGone {
             + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
 
+    /// 逆走査の遅いドラッグが撃てず、その後の生死の照会でプロセスが居なかった回の断り文。ドラッグが届いたかは測っていないので言わない
+    /// (撃ち直さない)。木の持ち主は読まない(読みが答えない・別のアプリのことがある)
+    public static func messageAfterFailedDrag(launched: String, sentSwipes: Int, sentDrags: Int) -> String {
+        "the app process (\(launched)) is not running — a slow drag of the reverse sweep could not be sent (after \(sentSwipes) swipe(s)"
+            + " and \(sentDrags) earlier drag(s)) and the app was gone when it was checked, so the search stopped"
+            + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
+    }
+
     /// 対象を持たない操作(`back()`・送り・セレクタ無しの打鍵)の断り文。前面は別のアプリなので、送ればそちらへ効く
     public static func operationMessage(launched: String, owner: String) -> String {
         "the app process (\(launched)) is not running, and what is in front belongs to \(owner)"

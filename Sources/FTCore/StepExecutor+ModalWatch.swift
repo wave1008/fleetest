@@ -114,7 +114,19 @@ extension StepExecutor {
     /// 断る前に背面の容器へ本物のタッチが届くかを in-app に聞き、届くと言い切れたら断らない(背面を操作できる畳んだシート。`behindModalProbe`)
     func modalGateRefusal(_ snapshot: SnapshotResponse, step: FlowStep, searchStep: inout FlowStep, vertical: Bool,
                           viaXCUITest: Bool, hintJumps: Int, swipes: Int) async throws -> ScrollSearchResult? {
-        guard !isAndroid, let scope = snapshot.modalScope else { return nil }
+        guard !isAndroid else { return nil }
+        guard let scope = snapshot.modalScope else {
+            // 申告の無い木(XCUITest)は、木に居る前面の sheet で同じ断りを出す(`FrontSheetGate`)
+            let namedFrame = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil
+                ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
+            guard case .refuse(let sheet, let target) = FrontSheetGate.verdict(snapshot, target: LocatorResolver.resolve(step: step, in: snapshot)?.0,
+                                                                              namedContainer: namedFrame) else { return nil }
+            trace(.modalGate, facts: FrontSheetGate.facts(sheet: sheet, target: target))
+            var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+            result.immediateRefusal = FrontSheetGate.refusal(headline: ScrollSearchVerdict.refusalHeadline(for: step), locator: step.locatorSummary, sheet: sheet)
+            result.modalStopped = true
+            return result
+        }
         let named = searchStep.scrollFrame != nil || searchStep.scrollFrameRect != nil
             ? scrollContainer(step: searchStep, in: snapshot, vertical: vertical) : nil
         let container = named.map { ScrollSearchVerdict.clippedToScreen([$0], screen: snapshot.screen).first ?? $0 }

@@ -32,7 +32,8 @@ extension StepExecutor {
     /// `suggestScroll` = 送る案内(`scrollOffHint`)が他に出ていない。木に送れる容器があり `scroll:` を書けるのに書いていない手では、
     /// 木の外(一覧の先)に居る対象は待っても出ない = `scroll:` の案内を待ちの案内より先に置く(横向きの入力欄)。
     /// 向きは木から決められないので両方を名指す。待ちの行の頭(「Without waitSeconds:」)は MCP の切り取りの目印なので動かさない
-    static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool, suggestScroll: Bool) -> String {
+    /// `treeUnderreports` = `TreeCoverage.underreports` の答え。**呼び手(`waitHintAfterSearch` → StepExecutor+Actions)が木から渡す**
+    static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool, suggestScroll: Bool, treeUnderreports: Bool) -> String {
         guard step.timeout == nil else { return "" }
         let scrollAdvice = hasScrollContainer && suggestScroll && step.direction == nil && StepActionTraits.acceptsScrollArgument(step.action)
             ? FailureTextLayout.remedyLine("If it is in the list but outside the part shown on screen (for example below the visible part"
@@ -41,10 +42,19 @@ extension StepExecutor {
             : ""
         let seconds = String(format: "%.1f", LocatorRetry.defaultSeconds)
         let notOnScreen = hasScrollContainer ? "" : "; if it is not on this screen at all, neither waiting nor scrolling helps"
-        return scrollAdvice + FailureTextLayout.remedyLine("Without waitSeconds: this command looks for the element for only about \(seconds) s;"
+        return underreportedTreeFact(treeUnderreports) + scrollAdvice + FailureTextLayout.remedyLine("Without waitSeconds: this command looks for the element for only about \(seconds) s;"
             + " if it appears later (for example right after a screen transition), add waitSeconds: to this step"
             + " (for example waitSeconds: 5)" + notOnScreen + " —"
             + " the element list below shows what is on the screen")
+    }
+
+    /// 木が画面を代表していない疑い(`TreeCoverage.underreports`)のときの事実の節(否定側の `treeUnderreported` の注記と同じ言い方)。
+    /// 幾何からの疑いなので断定しない。待ち・スクロールの案内より前に置く(従っても出ない形がある)。疑いが無ければ空
+    static func underreportedTreeFact(_ underreports: Bool) -> String {
+        guard underreports else { return "" }
+        return " — the tree does not appear to cover the whole screen (a menu, dialog or sheet in front of the app can replace it),"
+            + " so the target may be behind it"
+            + FailureTextLayout.remedyLine("If something is open in front, close it first before searching for what is behind it")
     }
 
     /// 最後の木まで要素が0個だったときの失敗文の節(事実だけ。待ちの案内は添えない = 既に上限まで読み直している。

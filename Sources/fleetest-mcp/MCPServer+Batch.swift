@@ -798,6 +798,10 @@ extension MCPServer {
         func flagUnchangedTap(now: [ElementInfo]) {
             guard let pending = pendingTap else { return }
             pendingTap = nil
+            if rpcTraceEnabled,
+               let line = Self.unchangedDefinitionDisagreement(step: pending.step, before: pending.before, after: now) {
+                SlowCallWatchdog.traceUnchangedDefinitions(line)
+            }
             guard ContentSignature.same(pending.before, now) else {
                 changeObservedSteps.insert(pending.step)
                 return

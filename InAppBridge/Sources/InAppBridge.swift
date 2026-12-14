@@ -847,8 +847,7 @@ final class FTInAppBridge {
                     delivery = nil
                     hitAreaMiss = nil
                     throw InAppError(422, "reference [\(ref)] is cut off at the point to touch \(Self.describe(CGRect(origin: p, size: .zero)))"
-                        + " by a view that clips it (drawn area \(Self.describe(clip))); nothing was sent — take a new snapshot"
-                        + " and bring the target into the drawn area first", reason: BridgeAPI.staleRefReason)
+                        + " by a view that clips it (drawn area \(Self.describe(clip))); nothing was sent", reason: BridgeAPI.clippedOutReason)
                 }
                 if let refusal = realTouchElsewhere(hitAreaMiss) {
                     note = nil
@@ -1505,6 +1504,8 @@ final class FTInAppBridge {
                 + " which has no input action this bridge can fire (in a multi-line field it inserts a new line); nothing was sent",
                 reason: BridgeAPI.returnKeyInsertsLineReason)
         }
+        // 測る口: 撃つ前の焦点の受け口と keyboardType(成功の応答の注記へ。判定には使わない)
+        let focusFact = mainSync({ FTFocusedKeyboardFact() })
         var inserted = false
         try performWithSettle { _ in inserted = FTPressEnterOnComposeFirstResponder() }
         guard inserted else {
@@ -1523,22 +1524,22 @@ final class FTInAppBridge {
                 + " unsupported here: run with an iosMode: \"xcuitest\" run profile."
                 + " Diagnostics: \(FTFirstResponderDiagnostics())")
         }
-        return ok()
+        return ok(focusFact)
     }
 
-    /// React Native(Fabric)の入力欄だけ resignFirstResponder でキーボードを閉じる(実測 4/4 で閉じた。Enter を送らないので
+    /// React Native(Fabric)と Flutter の入力欄だけ resignFirstResponder でキーボードを閉じる(RN は実測 4/4 で閉じた。Enter を送らないので
     /// submit は走らない)。**Compose の受け口は resign では閉じない**(自前でフォーカスを保持する)・それ以外の欄は
     /// ここで閉じる手が無いので、**嘘の成功を返さない**ため 501(ホストは背景タップ → Enter の既存手順へ進む)。
     /// 閉じたかは通知由来のキーボードの状態で確かめ、出たままなら 500(成功と言わない)
     private func handleHideKeyboard() throws -> InAppHTTPServer.Response {
         var resigned = false
-        try performWithSettle { _ in resigned = FTResignReactNativeTextInput() }
+        try performWithSettle { _ in resigned = FTResignSelfDrawnTextInput() }
         guard resigned else {
-            return .error("hideKeyboard is Android-only except for a focused React Native text input"
+            return .error("hideKeyboard is Android-only except for a focused React Native or Flutter text input"
                 + " (iOS cannot close the soft keyboard of other fields from the in-app bridge — use pressEnter)", status: 501)
         }
         guard !mainSync({ Self.keyboardIsVisible() }) else {
-            throw InAppError(500, "resigned the focused React Native text input but the keyboard is still shown")
+            throw InAppError(500, "resigned the focused React Native or Flutter text input but the keyboard is still shown")
         }
         return ok()
     }
@@ -1550,6 +1551,7 @@ final class FTInAppBridge {
         // 画面(RN の FlatList)では、動いたかをホストが木の署名から読めない(Android の CDP 経路と同じ意味)。
         // AX の scroll は端でも受理するフレームワーク(Compose)があるので、受理を false にしない
         var atEdge: Bool?
+        var swipeNote: String?
         // **スクロール領域の指定(SwipeRequest.path)は「座標を撃つ指示」ではなく
         // 「どこを・どれだけ動かすか」の指示として読む**。スクロール目的では合成タッチの drag を使わない(実時間で刻む
         // handleDrag は Compose・Flutter に受理されるが、スクロールの経路としては未検証)ので
@@ -1681,10 +1683,19 @@ final class FTInAppBridge {
             guard let scrollView = Self.target(scrollViews, direction: req.direction, path: req.path,
                                                centre: CGPoint(x: window.bounds.midX, y: window.bounds.midY)) else {
                 atEdge = req.edge == true
+                let candidates = scrollViews.prefix(4).map { Self.describeScrollView($0, in: window) }.joined(separator: ", ")
+                swipeNote = "in-app swipe: no scroll view takes this path; candidates: \(candidates)"
                 return false
             }
+            let offsetBefore = scrollView.contentOffset
             Self.scroll(scrollView, direction: req.direction, path: req.path,
                         toEdge: req.edge == true)
+            // 届け先(実際に contentOffset を書いた view のクラスと枠)と前後の contentOffset を、動いた払いでも応答の注記に残す
+            // (動いたと数えた払いが何ページ・何pt動かしたかを、結果から読む材料。動かなかった払いは `moved nothing` と言う)
+            let offsetAfter = scrollView.contentOffset
+            swipeNote = "in-app swipe \(offsetAfter == offsetBefore ? "moved nothing" : "moved"): target \(Self.describeScrollView(scrollView, in: window))"
+                + " offset \(Int(offsetBefore.x)),\(Int(offsetBefore.y))>\(Int(offsetAfter.x)),\(Int(offsetAfter.y))"
+                + " content \(Int(scrollView.contentSize.width))x\(Int(scrollView.contentSize.height))"
             if req.edge == true { atEdge = false }
             // **端送りは動かした後も待たない**: 端送りの後にホストは必ず
             // `settledSignature`(署名が2回続けて一致)で整定を待つので、ここで待つのは二重。
@@ -1694,7 +1705,26 @@ final class FTInAppBridge {
             // 動いている木を掴む(XCUITest ブリッジが `/swipe` を整定対象から外したのと同じ線引き)
             return req.edge != true
         }
-        return ok(atEdge: atEdge)
+        return ok(swipeNote, atEdge: atEdge)
+    }
+
+    /// 払いの注記の材料(測る口): クラス・窓の座標の枠・自分か最も近い祖先の accessibilityIdentifier・持ち主の view controller のクラスと、
+    /// それが提示されたもの(シート等 = presentingViewController がある)か。払いが木のどの一覧に入ったかを結果から読むため
+    private static func describeScrollView(_ sv: UIScrollView, in window: UIWindow) -> String {
+        var id: String?
+        var view: UIView? = sv
+        while let current = view, id == nil {
+            if let ident = current.accessibilityIdentifier, !ident.isEmpty { id = ident }
+            view = current.superview
+        }
+        var owner: UIViewController?
+        var responder: UIResponder? = sv
+        while let current = responder, owner == nil {
+            owner = current as? UIViewController
+            responder = current.next
+        }
+        let ownerText = owner.map { "\(type(of: $0))\($0.presentingViewController != nil ? " presented" : "")" } ?? "none"
+        return "\(type(of: sv)) \(describe(sv.convert(sv.bounds, to: window))) id=\(id ?? "none") owner=\(ownerText)"
     }
 
     /// スクロールビューが UIPageViewController の持ち物か(レスポンダの鎖を view controller まで辿る)
@@ -1843,7 +1873,21 @@ final class FTInAppBridge {
         var offset = sv.contentOffset
         offset.x += (path.fromX - path.toX) * (flip.x ? -1 : 1)
         offset.y += (path.fromY - path.toY) * (flip.y ? -1 : 1)
-        clampAndApply(sv, offset)
+        clampAndApply(sv, pagedOffset(sv, to: offset))
+    }
+
+    /// ページ単位で止まるスクロールビュー(`isPagingEnabled`)は、動かした軸を次のページの境目へ揃える(指の払いはページの途中で止まらない)。
+    /// 揃えないと contentOffset を直に書いた払いが吸着しないまま足し算され、ページ幅の 6 割の払い 3 本が 2 ページにしかならなかった
+    /// (SwiftUI のページャ。`repeat: 3` が注記なしの ✅ で page=2)。それ以外のスクロールビューはそのまま
+    private static func pagedOffset(_ sv: UIScrollView, to target: CGPoint) -> CGPoint {
+        guard sv.isPagingEnabled else { return target }
+        func snap(_ from: CGFloat, _ to: CGFloat, page: CGFloat) -> CGFloat {
+            guard page > 0, to != from else { return to }
+            let current = (from / page).rounded()
+            return (to > from ? current + 1 : current - 1) * page
+        }
+        let before = sv.contentOffset
+        return CGPoint(x: snap(before.x, target.x, page: sv.bounds.width), y: snap(before.y, target.y, page: sv.bounds.height))
     }
 
     /// 指の向きに対応するコンテンツの端まで一度に寄せる(clampAndApply が実際の限界へ丸める =
@@ -1871,7 +1915,7 @@ final class FTInAppBridge {
         case .left:  offset.x += stepX
         case .right: offset.x -= stepX
         }
-        clampAndApply(sv, offset)
+        clampAndApply(sv, pagedOffset(sv, to: offset))
     }
 
     /// スクロールビュー自身の座標の軸が、画面(窓)の軸に対して反転しているか(祖先の transform も含む)。
@@ -1956,6 +2000,16 @@ final class FTInAppBridge {
         let containing = scrollViews.filter { sv in
             guard hasRoom(sv, direction), let window = sv.window else { return false }
             return sv.convert(sv.bounds, to: window).contains(point)
+        }
+        // **指の点の当たり判定(hitTest)が入るスクロールビューを先に選ぶ**(本物の指が届く先)。面積だけで選ぶと、全面に提示したシートの一覧より
+        // 小さい背面の一覧へ届き、背面を動かして木の一覧は動かなかった(E2EY-iOS の横向きの全面のシート: 払いの注記の届け先の持ち主が
+        // NavigationStackHostingController)。当たったビューの祖先に候補が無ければ従来どおり最小の面積
+        if let window = containing.first?.window, let hit = window.hitTest(point, with: nil) {
+            var view: UIView? = hit
+            while let current = view {
+                if let sv = current as? UIScrollView, containing.contains(where: { $0 === sv }) { return sv }
+                view = current.superview
+            }
         }
         return containing.min(by: { $0.bounds.width * $0.bounds.height
                                     < $1.bounds.width * $1.bounds.height })

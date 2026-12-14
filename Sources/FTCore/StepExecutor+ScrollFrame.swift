@@ -98,12 +98,23 @@ extension StepExecutor {
     /// スワイプ送信後にも「送られなかった」と言うのは嘘になるため(動詞は action のまま。アプリが消えた回は
     /// `scrollFrameDisappearedFailure` が先に事実を言う)
     /// `typeAdvice` = `scrollFrameTypeAdvice`(型つきの指定が、同じ id の別の型の要素に当たらなかったときの書き方の案内)
-    static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int, typeAdvice: String? = nil) -> String {
+    static func scrollFrameFailFastMessage(_ step: FlowStep, action: String, swipes: Int, typeAdvice: String? = nil,
+                                          outerList: ScrollGeometry.OuterList? = nil) -> String {
         let sel = step.scrollFrame?.summary ?? "?"
         guard swipes > 0 else {
+            // 案内の scrollTo は利用者がそのまま貼る行なので DSL の書き方(`#id`)で出す(summary は `id=…` の形)
+            let dslSel = step.scrollFrame.map { FTSelector.serialize(primary: $0, fallbacks: []) } ?? sel
             let verb = action == "search" ? "the search was not run" : "the \(action) was not sent"
             return "scrollFrame \"\(sel)\" matched nothing on this screen, so \(verb) —"
                 + " a whole-screen swipe could tap something under the finger."
+                + (step.outerScrollFrame.map {
+                    FailureTextLayout.remedyLine("An outer withScroll… does not search for an inner scrollFrame — bring it on screen first:"
+                        + " scrollTo(\"\(dslSel)\", scrollFrame: \"\($0)\")")
+                } ?? "")
+                + (step.outerScrollFrame == nil ? outerList.map {
+                    FailureTextLayout.remedyLine("If it sits in an outer scrolling list, bring it on screen there first:"
+                        + " scrollTo(\"\(dslSel)\"" + ($0.selector.map { ", scrollFrame: \"\($0)\"" } ?? "") + ")")
+                } ?? "" : "")
                 + FailureTextLayout.remedyLine("Fix the scrollFrame selector, or remove it to search the whole screen.")
                 + (typeAdvice.map { FailureTextLayout.remedyLine($0) } ?? "")
         }

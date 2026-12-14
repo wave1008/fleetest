@@ -1,0 +1,37 @@
+{
+  "id": "oi582",
+  "finding": "Android の CMP でシート(縦の ModalBottomSheet・半分に開いた伸びるシート)を開いたまま裏の対象を scroll: .down で探すと、行き過ぎの救済の戻しの払いがシートを閉じ・畳み、閉じた後も払い続けて「見つからない」とだけ言う",
+  "platform": "android",
+  "setup": [["ft_rotate", {"orientation": "portrait"}]],
+  "reset": [
+    ["ft_rotate", {"orientation": "portrait"}],
+    ["ft_terminate", {"bundleId": "com.ftester.e2ex"}],
+    ["ft_terminate", {"bundleId": "com.ftester.e2ey"}]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 2,
+  "redConfirmed": true,
+  "redNote": "直しの無い版で DSL の同じ手順が赤の理由(シートを閉じた後も戻しの払いを続け、失敗文が閉じたことを言わない)で 2/2(ModalBottomSheet)・1/1(半分のシート)を確かめた(2026-12-15・emulator-5554/5558・fleetest run)。MCP の経路での赤は未確認。直し入りの DSL で 2/2・2/2 が「the scroll area being swept back (…) was no longer in the tree」で止まる",
+  "forms": [
+    {
+      "name": "CMP の縦の ModalBottomSheet の裏のボタン",
+      "steps": [
+        ["ft_batch", {"launch": "com.ftester.e2ex", "steps": "tap '#nav_sheet' waitSeconds: 5; tap '#btn_open_sheet'"}],
+        ["$wait", {"seconds": 1}],
+        ["ft_batch", {"steps": "tap '#btn_open_sheet' scroll: .down maxSwipes: 2"}]
+      ],
+      "allowErrors": true,
+      "replyExpect": ["was no longer in the tree"]
+    },
+    {
+      "name": "E2EY-CMP の半分に開いたシートの裏の一覧の行",
+      "steps": [
+        ["ft_batch", {"launch": "com.ftester.e2ey", "steps": "tap '#nav_player' waitSeconds: 5; tap '#txt_mini_title'"}],
+        ["$wait", {"seconds": 1}],
+        ["ft_batch", {"steps": "tap '#row_main_15' scroll: .down maxSwipes: 4"}]
+      ],
+      "allowErrors": true,
+      "replyExpect": ["was no longer in the tree"]
+    }
+  ]
+}

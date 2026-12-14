@@ -30,6 +30,8 @@ public final class StepExecutor {
     var judgmentAlertCovering: Bool?
     /// このシナリオ(= この実行器)で向きを変える操作(rotateTo・開閉)を撃ったか(`landscapeWithoutRotate` の判定)
     var rotatedThisScenario = false
+    /// 直前の rotateTo が返った時刻と向き。次のステップの開始で足跡 `after-rotate` に使って捨てる(`recordElapsedSinceRotate`)
+    var lastRotateTo: (at: ContinuousClock.Instant, orientation: String)?
     /// 開閉(fold / unfold / hinge)も向きを変える(開いた Duo の内側の画面は横長)。数えないと、シナリオ自身の `unfold()` の後の
     /// 失敗に「回転はシナリオの外から来た」と事実と違う注記を付けた(25〜26周目 duo F1: 2/2・2/2)
     public func noteDeviceReoriented() { rotatedThisScenario = true }
@@ -1287,4 +1289,6 @@ public final class StepExecutor {
     /// 直前の `reverseSweep` が実際に送ったドラッグの本数(0 = 最初の1本も撃てずに諦めた)。
     /// 失敗文の「逆走査を撃った・画面を戻した位置のまま」は 1 本以上のときだけ言う(ScrollSearchResult.reverseSweepRan)
     var reverseSweepDragsSent = 0, reverseSweepMovedContent = false, reverseSweepReachedStart = false  // 後者2つ = 逆走査のドラッグで中身が変わったか・始めた位置(か反対の端)まで戻ったか(false = 本数の上限・ドラッグ不発)
+    /// 直前の `reverseSweep` が覆いの閉じ・アプリの不在で打ち切った事実。呼び手は結果へ `adoptReverseSweepStop(into:)` で写す(`reverseSweep` の先頭で nil に戻る)
+    var reverseSweepStop: ReverseSweepStop?
 }

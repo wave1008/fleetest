@@ -40,8 +40,8 @@ final class DefaultWaitHintTests: XCTestCase {
     /// 木にスクロール容器があるときは「画面に無ければ待っても送っても無駄」と言い切らない
     func testNotOnScreenClaimIsDroppedWhenTreeHasScrollContainer() {
         let step = FlowStep(action: "tap")
-        XCTAssertTrue(StepExecutor.defaultWaitHint(step, hasScrollContainer: false, suggestScroll: false).contains("neither waiting nor scrolling helps"))
-        let withContainer = StepExecutor.defaultWaitHint(step, hasScrollContainer: true, suggestScroll: false)
+        XCTAssertTrue(StepExecutor.defaultWaitHint(step, hasScrollContainer: false, suggestScroll: false, treeUnderreports: false).contains("neither waiting nor scrolling helps"))
+        let withContainer = StepExecutor.defaultWaitHint(step, hasScrollContainer: true, suggestScroll: false, treeUnderreports: false)
         XCTAssertFalse(withContainer.contains("neither waiting nor scrolling"), withContainer)
         XCTAssertTrue(withContainer.contains("add waitSeconds: to this step"), withContainer)
         XCTAssertTrue(withContainer.hasSuffix("the element list below shows what is on the screen"), withContainer)
@@ -50,7 +50,7 @@ final class DefaultWaitHintTests: XCTestCase {
     /// 木に送れる容器があり scroll: を書いていない tap / type は、scroll: の案内を待ちの案内より先に出す
     func testScrollAdviceComesBeforeWaitAdviceWhenTheTreeHasAContainer() {
         for action in ["tap", "type"] {
-            let text = StepExecutor.defaultWaitHint(FlowStep(action: action), hasScrollContainer: true, suggestScroll: true)
+            let text = StepExecutor.defaultWaitHint(FlowStep(action: action), hasScrollContainer: true, suggestScroll: true, treeUnderreports: false)
             let scroll = text.range(of: "add scroll: to this step")
             let wait = text.range(of: "Without waitSeconds:")
             XCTAssertNotNil(scroll, text)
@@ -59,9 +59,9 @@ final class DefaultWaitHintTests: XCTestCase {
             XCTAssertTrue(text.contains("scroll: .down, or .up"), text)
         }
         // 容器が無い・他の案内が既に送りを言う・scroll: を書いた・scroll: を持たない操作では足さない
-        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: false, suggestScroll: true).contains("scroll: to this step"))
-        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: true, suggestScroll: false).contains("scroll: to this step"))
-        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "swipe"), hasScrollContainer: true, suggestScroll: true).contains("scroll: to this step"))
+        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: false, suggestScroll: true, treeUnderreports: false).contains("scroll: to this step"))
+        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "tap"), hasScrollContainer: true, suggestScroll: false, treeUnderreports: false).contains("scroll: to this step"))
+        XCTAssertFalse(StepExecutor.defaultWaitHint(FlowStep(action: "swipe"), hasScrollContainer: true, suggestScroll: true, treeUnderreports: false).contains("scroll: to this step"))
     }
 
     /// webView は scrollable の印を持たないが中身は送れる= 容器に数える。webView も容器も無い木では数えない
@@ -98,5 +98,18 @@ final class DefaultWaitHintTests: XCTestCase {
         XCTAssertNil(StepExecutor.leftForegroundHint(isAndroid: true, mayHaveLeft: false, foreground: .value(false), processGone: false))
         XCTAssertNil(StepExecutor.leftForegroundHint(isAndroid: false, mayHaveLeft: true, foreground: .value(false), processGone: false))
         XCTAssertNil(StepExecutor.leftForegroundHint(isAndroid: true, mayHaveLeft: true, foreground: .value(false), processGone: true))
+    }
+
+    /// 木が画面を代表していない疑いのとき、待ち・スクロールの案内より前に事実を言う。疑いが無ければ文は変わらない
+    func testUnderreportedTreeNamesTheFrontCoverBeforeTheWaitAdvice() {
+        let step = FlowStep(action: "tap")
+        let with = StepExecutor.defaultWaitHint(step, hasScrollContainer: true, suggestScroll: true, treeUnderreports: true)
+        let without = StepExecutor.defaultWaitHint(step, hasScrollContainer: true, suggestScroll: true, treeUnderreports: false)
+        let fact = with.range(of: "does not appear to cover the whole screen")
+        XCTAssertNotNil(fact, with)
+        XCTAssertNotNil(with.range(of: "Without waitSeconds:"))
+        XCTAssertTrue(fact!.lowerBound < with.range(of: "add scroll: to this step")!.lowerBound, with)
+        XCTAssertFalse(without.contains("does not appear to cover"), without)
+        XCTAssertTrue(with.hasSuffix(without), "既存の案内は変えず前に事実を足すだけ")
     }
 }

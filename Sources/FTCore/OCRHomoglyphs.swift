@@ -33,8 +33,30 @@ public enum OCRHomoglyphs {
     /// (和文は語を空白で区切らない = `東京ар` の読み違いも畳む。漢字が語境界になるのは畳む前の英字と同じ)。
     /// 畳むと「期待が描かれている」側へだけ倒れる。読み(`Reading.lines`)と失敗文の observed は畳む前のまま
     public static func linesForMatching(_ lines: [String], expected: String) -> [String] {
-        guard !containsLookalike(expected) else { return lines }
-        return lines.map(foldLookalikeWords)
+        let folded = containsLookalike(expected) ? lines : lines.map(foldLookalikeWords)
+        guard expected.contains(where: { $0.isASCII && $0.isNumber }) else { return folded }
+        return folded.map { foldDigitLookalikeRuns($0, expected: expected) }
+    }
+
+    /// 数字と見分けにくい英字(O→0・l/I→1)。字形の細い OCR は `行 C00` を `行 COO` と読む(実測: OCR だけの判定の食い違いは O/0 の差)
+    static let digitLookalikes: [Character: Character] = ["O": "0", "l": "1", "I": "1"]
+
+    /// OCR の行の中の「数字か数字に似た字」の連なり(`0O1lI` だけの連続)を、**期待が数字の形で持っていて英字の形では持っていないときだけ**数字へ畳む。
+    /// 期待に数字が無いときは呼ばない(`Olive` を壊さない)・期待が英字の形を持つ連なり(`O2 store` の `O`)は畳まない。
+    /// 畳むと「期待が描かれている」側へだけ倒れる(英字と数字の取り違えは別の文字列を一致にしない範囲に限る)
+    static func foldDigitLookalikeRuns(_ line: String, expected: String) -> String {
+        var output = ""
+        var run = ""
+        func flush() {
+            let digits = String(run.map { digitLookalikes[$0] ?? $0 })
+            output += digits != run && expected.contains(digits) && !expected.contains(run) ? digits : run
+            run = ""
+        }
+        for c in line {
+            if c == "0" || c == "1" || digitLookalikes[c] != nil { run.append(c) } else { flush(); output.append(c) }
+        }
+        flush()
+        return output
     }
 
     /// ギリシャ・コプト / ギリシャ拡張 / キリル(補助・拡張 A〜C を含む)

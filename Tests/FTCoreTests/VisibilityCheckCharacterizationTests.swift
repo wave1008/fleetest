@@ -65,7 +65,7 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
 
     /// FM が observedText と state を指定どおりに返す偽 delegate(`FakeVisibilityDelegate` は observedText を返さない)
     private final class ScriptedVerdictDelegate: ReplayDelegate {
-        struct Verdict { var visible: Bool; var state: String; var observed: String }
+        struct Verdict { var visible: Bool; var state: String; var observed: String; var reason = "scripted" }
         private let verdicts: [Verdict]
         private(set) var calls = 0
         init(_ verdicts: [Verdict]) { self.verdicts = verdicts }
@@ -75,7 +75,7 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
             -> (visible: Bool, state: String, reason: String, observedText: String)? {
             let v = verdicts[min(calls, verdicts.count - 1)]
             calls += 1
-            return (v.visible, v.state, "scripted", v.observed)
+            return (v.visible, v.state, v.reason, v.observed)
         }
     }
 
@@ -614,6 +614,27 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         XCTAssertFalse(message.contains("too faint"), message)
         XCTAssertFalse(message.contains("\u{FFFD}"), message)
         XCTAssertTrue(message.contains("could not be read"), message)
+    }
+
+    /// 等倍と拡大の読みが食い違うと理由の文が言った赤は observed= を載せない。言わない赤(読みが近い・片方だけ)は今のまま載せる
+    func testFMRedWithDisagreeingReadingsOmitsObserved() async {
+        let target = Self.element(ref: 2, frame: FTRect(x: 0, y: 300, width: 100, height: 40), depth: 1, z: 1)
+        let disagreeing = TranscriptMatch.fmReadingReason(
+            TranscriptMatch.judge(transcript: "100% natural, 100% safe", expected: "deeplink=x").reason,
+            reading: "100% natural, 100% safe", enlarged: true, otherReading: "100% FREE")
+        XCTAssertTrue(TranscriptMatch.disagreeingReadings(inReason: disagreeing), disagreeing)
+        let d1 = ScriptedVerdictDelegate([.init(visible: false, state: "textMismatch", observed: "100% natural, 100% safe", reason: disagreeing)])
+        let r1 = rig([[target]], shots: [blank], delegate: d1)
+        let o1 = await r1.executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "msg"), timeout: 0, occlusionGuard: true))
+        guard case .failed(let m1) = o1.status else { return XCTFail("\(o1.status)") }
+        XCTAssertFalse(m1.contains("observed="), m1)
+        XCTAssertTrue(m1.contains("disagree"), m1)
+
+        let d2 = ScriptedVerdictDelegate([.init(visible: false, state: "textMismatch", observed: "Settings", reason: "scripted")])
+        let r2 = rig([[target]], shots: [blank], delegate: d2)
+        let o2 = await r2.executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "msg"), timeout: 0, occlusionGuard: true))
+        guard case .failed(let m2) = o2.status else { return XCTFail("\(o2.status)") }
+        XCTAssertTrue(m2.contains("observed=\"Settings\""), m2)
     }
 
     func testUnreadableObservationIsOnlyReplacementCharsAndWhitespace() {

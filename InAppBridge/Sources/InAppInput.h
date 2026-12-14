@@ -70,10 +70,13 @@ BOOL FTFocusedFlutterReturnKeyInsertsLine(void);
 /// hideKeyboard 用: first responder が React Native の入力欄(RCTUITextField / RCTUITextView)なら resignFirstResponder で
 /// 閉じて YES(Enter を送らないので submit は走らない。RN の onBlur / onEndEditing は人が背景を叩いたときと同じに発火する)。
 /// それ以外の first responder・フォーカス無しは何もせず NO
-BOOL FTResignReactNativeTextInput(void);
+BOOL FTResignSelfDrawnTextInput(void);
 
 /// 現在の first responder(sendAction 捕捉 → ビュー木探索)。in-app の木が `inputAccessoryView` を拾うのに使う
 id _Nullable FTCurrentFirstResponderObject(void);
+
+/// 焦点の受け口のクラスと keyboardType を1行にしたもの(pressEnter の成功の応答の注記。判定には使わない)。受け口が無ければ nil
+NSString *_Nullable FTFocusedKeyboardFact(void);
 
 /// type 失敗(409)時の診断: first responder の実クラスと入力プロトコル対応状況
 NSString *FTFirstResponderDiagnostics(void);

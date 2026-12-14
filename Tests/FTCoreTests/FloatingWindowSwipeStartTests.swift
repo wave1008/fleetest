@@ -246,4 +246,55 @@ final class OwnDialogSearchGateTests: XCTestCase {
                        "始点が窓の中の一覧の上")
         XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own(["com.other (overlay)"]), at: start, vertical: true), .clear, "自分の窓でない行")
     }
+
+    /// 全幅でも上下に縁がある窓(Android の日付ピッカー `[0,618][1280,2322]`)は、始点が窓の中の部品の上でも関所が断る
+    func testFullWidthDialogWithEdgesAboveAndBelowRefuses() {
+        let picker = FTRect(x: 0, y: 618, width: 1280, height: 1704)
+        let s = SnapshotResponse(sessionBundleID: nil, screen: screen,
+                                 elements: [el(1, FTRect(x: 100, y: 1900, width: 1080, height: 200))],
+                                 truncatedCount: 0, activeWindowFrame: picker)
+        let ownLine = "Window{x DatePicker} " + OwnDialogWindows.frameText(picker, notTouchModal: false) + OwnDialogWindows.marker
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([ownLine]), at: start, vertical: true),
+                       .refuse(windows: own([ownLine])))
+        // 同じ窓に一覧があり始点がその上なら通す
+        let withList = SnapshotResponse(sessionBundleID: nil, screen: screen,
+                                        elements: [el(1, FTRect(x: 100, y: 1500, width: 1080, height: 700), scrollable: true)],
+                                        truncatedCount: 0, activeWindowFrame: picker)
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: withList, ownWindows: own([ownLine]), at: start, vertical: true), .clear)
+    }
+
+    /// 全画面の窓・ボトムシート・分割画面・キーボードで縮んだ窓は全幅の浮いた窓に数えない
+    func testFullWidthWindowsWithAnEdgeAreNotFloating() {
+        let windows = [FTRect(x: 0, y: 0, width: 1280, height: 2856), FTRect(x: 0, y: 63, width: 1280, height: 2700),
+                       FTRect(x: 0, y: 1488, width: 1280, height: 1368), FTRect(x: 0, y: 0, width: 1280, height: 1478),
+                       FTRect(x: 0, y: 1428, width: 1280, height: 1428)]
+        for window in windows {
+            let s = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [], truncatedCount: 0, activeWindowFrame: window)
+            XCTAssertNil(ScrollStartCover.fullWidthFloatingWindow(in: s), "\(window)")
+            XCTAssertFalse(ScrollStartCover.searchStartLeavesFloatingWindowLists(in: s, at: start, vertical: true), "\(window)")
+        }
+    }
+
+    /// 固定コーパスの木に、全面・帯抜き・上下どちらかが縁の窓を当てても全幅の浮いた窓は出ない(基準 0 件。増えたら1件ずつ見てから変える)
+    func testRealAppCorpusNeverGainsAFullWidthFloatingWindow() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/RealAppSnapshots")
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertGreaterThan(files.count, 40, "コーパスに届いていない")
+        var fired: [String] = []
+        for file in files {
+            var snap = try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: file))
+            let sc = snap.screen
+            XCTAssertNil(ScrollStartCover.fullWidthFloatingWindow(in: snap), file.lastPathComponent)
+            let candidates = [sc, FTRect(x: sc.x, y: sc.y + sc.height * 0.03, width: sc.width, height: sc.height * 0.94),
+                              FTRect(x: sc.x, y: sc.y + sc.height * 0.5, width: sc.width, height: sc.height * 0.5),
+                              FTRect(x: sc.x, y: sc.y, width: sc.width, height: sc.height * 0.6)]
+            for window in candidates {
+                snap.activeWindowFrame = window
+                if ScrollStartCover.fullWidthFloatingWindow(in: snap) != nil { fired.append("\(file.lastPathComponent) \(window)") }
+            }
+        }
+        XCTAssertEqual(fired, [], fired.joined(separator: "\n"))
+    }
 }

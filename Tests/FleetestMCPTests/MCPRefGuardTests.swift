@@ -1074,6 +1074,36 @@ final class MCPRefGuardTests: XCTestCase {
         XCTAssertTrue(text.contains("#row_40"), text)
     }
 
+    /// 数字の文字列は ref の書き間違い: ref が実在しセレクタが何にも当たらなければ、理由と数値での渡し方を返して断る
+    func testScrollToRefusesADigitStringThatIsAKnownRef() async throws {
+        driver.snapshotResponse = screen([element(ref: 1, id: "row_40", label: "行 40", x: 16, y: 100),
+                                          element(ref: 54, id: "list_rows", label: "list", x: 0, y: 0)])
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        for text in ["54", "#54", "[54]"] {
+            do {
+                _ = try await server.call(tool: "ft_scroll_to", args: ["selector": "#row_40", "scrollFrame": text])
+                XCTFail("\(text) は拒否するはず")
+            } catch {
+                let message = error.localizedDescription
+                XCTAssertTrue(message.contains("is a string, so it was read as a selector and "), message)
+                XCTAssertTrue(message.contains(text == "[54]" ? "is not a valid one — nothing was sent." : "matched nothing — nothing was sent."), message)
+                XCTAssertTrue(message.hasSuffix("\nA snapshot ref is passed as a number: scrollFrame: 54"), message)
+            }
+        }
+    }
+
+    /// 数字が本当に id の要素なら従来どおりセレクタとして解く(断らない)
+    func testScrollToKeepsADigitStringThatIsAnElementId() async throws {
+        driver.snapshotResponse = screen([element(ref: 1, id: "row_40", label: "行 40", x: 16, y: 100),
+                                          element(ref: 54, id: "54", label: "x", x: 0, y: 0)])
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        do {
+            _ = try await server.call(tool: "ft_scroll_to", args: ["selector": "#row_40", "scrollFrame": "#54"])
+        } catch {
+            XCTAssertFalse(error.localizedDescription.contains("matched nothing — nothing was sent"), error.localizedDescription)
+        }
+    }
+
     /// 過去5世代にも無い ref は明確に拒否する(黙って全画面へ退化しない)
     func testScrollToRefusesAnUnknownScrollFrameRef() async throws {
         driver.snapshotResponse = screen([element(ref: 1, id: "row_40", label: "行 40", x: 16, y: 100)])
