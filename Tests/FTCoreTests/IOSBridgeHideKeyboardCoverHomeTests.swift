@@ -66,7 +66,7 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
         let data = try JSONEncoder().encode(HomeRequest(bundleID: "com.example.app"))
         XCTAssertEqual(try JSONDecoder().decode(HomeRequest.self, from: data).bundleID, "com.example.app")
         XCTAssertNil(try JSONDecoder().decode(HomeRequest.self, from: Data("{}".utf8)).bundleID)
-        XCTAssertTrue(try source("Sources/FTBridgeClient/BridgeClient.swift")
+        XCTAssertTrue(try source("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift")
             .contains("post(\"/home\", body: HomeRequest(bundleID: bundleID)"))
         XCTAssertTrue(try source("Sources/FTBridgeClient/AppAttachDriver.swift")
             .contains("try await client.home(bundleID: bundleID)"))

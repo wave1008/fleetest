@@ -202,7 +202,7 @@ final class AdbInstallVerifierTests: XCTestCase {
         let source = try String(contentsOf: sourcesRoot.appendingPathComponent("FTAndroid/AndroidDriver.swift"),
                                 encoding: .utf8)
         let helper = source.components(separatedBy: "func adb(_ args: [String]) throws -> Shell.Result {")[1]
-            .components(separatedBy: "private func rawAdb")[0]
+            .components(separatedBy: "func rawAdb")[0]
         XCTAssertTrue(helper.contains("AdbInstallVerifier.isInstallCommand(args)"),
                       "AndroidDriver.adb が install 系を門へ通していない")
         XCTAssertTrue(helper.contains("AdbInstallVerifier.withVerificationOff"))
@@ -221,7 +221,7 @@ final class AdbInstallVerifierTests: XCTestCase {
             for (index, line) in source.components(separatedBy: "\n").enumerated() {
                 let range = NSRange(line.startIndex..., in: line)
                 guard installLiteral.firstMatch(in: line, range: range) != nil,
-                      line.contains("adb") else { continue }
+                      line.lowercased().contains("adb") else { continue }  // `rawAdb([...])` も拾う(門を経ない口)
                 installers.insert(url.lastPathComponent)
                 if line.contains("Shell.run") || line.contains("Process(") {
                     bypasses.append("\(url.lastPathComponent):\(index + 1)")
@@ -230,14 +230,14 @@ final class AdbInstallVerifierTests: XCTestCase {
         }
         XCTAssertEqual(bypasses, [], "素の Shell.run / Process で adb install を打っている")
         XCTAssertEqual(installers,
-                       ["AndroidDriver.swift", "AndroidBridge.swift", "AndroidWebViewUpdate.swift"],
+                       ["AndroidDriver+Lifecycle.swift", "AndroidBridge.swift", "AndroidWebViewUpdate.swift"],
                        "adb で install を打つファイルが増減した —— 門(AndroidDriver.adb か withVerificationOff)を確かめて更新する")
         // 閉包で adb を受ける側は明示の門が要る
         let webViewUpdate = try String(contentsOf: sourcesRoot.appendingPathComponent("FTAndroid/AndroidWebViewUpdate.swift"),
                                        encoding: .utf8)
         XCTAssertTrue(webViewUpdate.contains("AdbInstallVerifier.withVerificationOff"))
         // bundletool は adb を自分で spawn するので install() 側で明示の門が要る
-        let driver = try String(contentsOf: sourcesRoot.appendingPathComponent("FTAndroid/AndroidDriver.swift"),
+        let driver = try String(contentsOf: sourcesRoot.appendingPathComponent("FTAndroid/AndroidDriver+Lifecycle.swift"),
                                 encoding: .utf8)
         let bundle = driver.components(separatedBy: "private func installSplitBundle")[1]
         XCTAssertTrue(bundle.contains("AdbInstallVerifier.withVerificationOff"), "bundletool 経路が門を通っていない")

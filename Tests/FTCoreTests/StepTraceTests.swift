@@ -120,12 +120,12 @@ final class StepTraceTests: XCTestCase {
         func read(_ path: String) throws -> String {
             try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
-        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.trace = trace.isEmpty ? nil : trace"))
+        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime+Recording.swift").contains("event.trace = trace.isEmpty ? nil : trace"))
         XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("trace: outcome?.trace ?? [],"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.trace = result.trace"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("trace: event.trace)"))
         // StepOutcome を組む3つの出口が足跡を詰める
-        let executor = try read("Sources/FTCore/StepExecutor.swift")
+        let executor = try read("Sources/FTCore/StepExecutor+StepRun.swift")
         XCTAssertEqual(executor.components(separatedBy: "trace: finishedTrace(),").count - 1, 3)
     }
 

@@ -74,7 +74,7 @@ final class AmbiguousMatchTests: XCTestCase {
     /// notExist が「動いていない」の門で赤になり、terminateApp の後だけ注記つきの緑になって合否が割れた)
     func testClearAppDataResetsTheLaunchedBundleLikeTerminateApp() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTDSL/FTRuntime.swift")
+            .appendingPathComponent("Sources/FTDSL/FTRuntime+PerformCustom.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(source.contains(#"["home", "appSwitcher", "tapAppIcon", "terminateApp", "removeApp", "clearAppData"].contains(command)"#))
     }

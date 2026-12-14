@@ -72,7 +72,7 @@ final class OpenURLRestoreNoteAndObservationTests: XCTestCase {
 
     /// BridgeClient が入口で注記を消すこと(走らなかった回に前回の張り戻しの失敗が残らない)と、共有の接頭辞で組むこと
     func testBridgeClientClearsTheNoteAtEntryAndUsesTheSharedPrefix() throws {
-        let src = try source("Sources/FTBridgeClient/BridgeClient.swift")
+        let src = try source("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift")
         let entry = try XCTUnwrap(src.range(of: "func acknowledgeOpenURLConsent(bundleID: String, target: String, url: String) async {"))
         let guardRange = try XCTUnwrap(src.range(of: "guard !OpenURLConsentAttemptCache.shared.hasAttempted(key)"))
         let between = String(src[entry.upperBound..<guardRange.lowerBound])

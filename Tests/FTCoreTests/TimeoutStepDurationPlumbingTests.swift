@@ -18,8 +18,9 @@ final class TimeoutStepDurationPlumbingTests: XCTestCase {
                 .deletingLastPathComponent()   // FTCoreTests
                 .deletingLastPathComponent()   // Tests
                 .deletingLastPathComponent()   // リポジトリルート
-            return try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime.swift"),
-                              encoding: .utf8)
+            return try ["FTRuntime", "FTRuntime+PerformCustom", "FTRuntime+Recording"].map {
+                try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/\($0).swift"), encoding: .utf8)
+            }.joined(separator: "\n")
         }
     }
 

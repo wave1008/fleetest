@@ -16,12 +16,13 @@ import XCTest
 final class StaleBridgeRestartMessageTests: XCTestCase {
 
     private static func source() throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()  // FTBridgeClientTests
             .deletingLastPathComponent()  // Tests
             .deletingLastPathComponent()  // リポジトリルート
-            .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+            .appendingPathComponent("Sources/FTBridgeClient")
+        return try ["BridgeProvisioner.swift", "BridgeProvisioner+RunnerRecovery.swift", "BridgeProvisioner+ExecuteBridge.swift"]
+            .map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }
 
     func testRestartLogDoesNotClaimTheBridgeIsStillStarting() throws {

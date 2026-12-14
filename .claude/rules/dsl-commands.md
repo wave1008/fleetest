@@ -1,6 +1,7 @@
 ---
 paths:
   - "Sources/FTCore/BridgeDTO.swift"
+  - "Sources/FTCore/BridgeOperations.swift"
   - "Sources/FTCore/CommandIndex.swift"
   - "Sources/FTCore/Flow.swift"
   - "Sources/FTCore/InputFocusRescue.swift"
@@ -8,6 +9,7 @@ paths:
   - "Sources/FTDSL/**"
   - "Sources/FTDSL/Commands.swift"
   - "Sources/FTDSL/FTRuntime.swift"
+  - "Sources/FTDSL/FTRuntime+*.swift"
   - "Sources/FTDSL/FTDriveCoreTypes.swift"
   - "Sources/FTDSL/DSLRunRecords.swift"
   - "Sources/FTDSL/UnavailableCommands.swift"

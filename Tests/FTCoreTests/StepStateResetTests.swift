@@ -42,8 +42,8 @@ final class StepStateResetTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(fields.count, 20, "走査が …ThisStep の欄に届いていない")
 
-        let executor = try XCTUnwrap(sources["StepExecutor.swift"])
-        let entry = try XCTUnwrap(executor.range(of: "private func executeStep("), "executeStep が見つからない")
+        let executor = try XCTUnwrap(sources["StepExecutor+StepRun.swift"])
+        let entry = try XCTUnwrap(executor.range(of: "func executeStep("), "executeStep が見つからない")
         // 入口の戻しはステップの実行(`executeActionRetryingUndelivered` / 検証の振り分け)より前に並ぶ
         let entryBlock = executor[entry.lowerBound...].prefix(6000)
         for field in fields.sorted() {

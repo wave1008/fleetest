@@ -2,7 +2,7 @@
 //
 // ランナーは Swift のテストから呼べない(XCUIScreen が要る)ので、契約の要所をソースで固定する。
 // 走査はコメントを落としてから行う(判定の名前は doc コメントにも出るので、素のまま検索すると
-// 配線を消してもコメントだけで通る)。契約は Sources/FTCore/BridgeDTO.swift の WaitForSettleRequest。
+// 配線を消してもコメントだけで通る)。契約は Sources/FTCore/BridgeOperations.swift の WaitForSettleRequest。
 
 import XCTest
 

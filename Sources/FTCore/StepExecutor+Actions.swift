@@ -1745,7 +1745,7 @@ extension StepExecutor {
             }
         case "pinchOut", "pinchIn", "doubleTap", "swipeBy", "gesture":
             // 対象を指定した版。要素の frame(Android のピンチ中心・swipeBy の基準領域)と
-            // identifier(XCUITest のピンチ対象)の両方を渡す(理由は BridgeDTO.PinchRequest)
+            // identifier(XCUITest のピンチ対象)の両方を渡す(理由は BridgeOperations.PinchRequest)
             // **doubleTap も指で触る操作**なので、tap と同じ注記を載せる
             // (MCP の ft_double_tap も同じ内容を出す。片方だけ黙ると判断が食い違う)。
             // pinch / swipeBy は「要素を掴んで動かす」形で、無効でも意味があるので対象外

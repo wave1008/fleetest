@@ -351,7 +351,7 @@ export type LiveServeCommand =
   | { readonly cmd: "press"; readonly x: number; readonly y: number; readonly duration: number }
   | { readonly cmd: "doubleTap"; readonly x: number; readonly y: number }
   /** 軌跡モード専用(グリッドビューの Option+ドラッグ)。ワイヤ形は
-   * `Sources/FTCore/BridgeDTO.swift` の `GestureRequest.fingers` と同じ(`GesturePoint.t` は
+   * `Sources/FTCore/BridgeOperations.swift` の `GestureRequest.fingers` と同じ(`GesturePoint.t` は
    * ジェスチャ開始からの**秒**)。座標は既に device 座標(pointFromClick 済み)。呼び手
    * (monitorLiveController.ts の tracePoints ハンドラ)がここへ揃える前は webview の点列は
    * 表示pxかつ ms 単位なので、そのまま送らない */

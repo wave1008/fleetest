@@ -26,7 +26,7 @@ final class SpringBoardRestartWiringTests: XCTestCase {
     }
 
     func testRestartRunnerRestartsSpringBoardFirstOnASimulator() throws {
-        let code = try source("Sources/FTBridgeClient/BridgeProvisioner.swift")
+        let code = try source("Sources/FTBridgeClient/BridgeProvisioner+RunnerRecovery.swift")
         let start = try XCTUnwrap(code.range(of: "private func restartRunner("))
         let body = String(code[start.upperBound...].prefix(2500))
         let respring = try XCTUnwrap(body.range(of: "SimulatorSpringBoard.restart(udid: sim.udid)"),

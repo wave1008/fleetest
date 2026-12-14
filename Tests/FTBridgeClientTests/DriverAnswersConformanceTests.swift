@@ -24,7 +24,15 @@ final class DriverAnswersConformanceTests: XCTestCase {
     ]
 
     private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
+        var text = try String(contentsOf: Self.repoRoot.appendingPathComponent(path), encoding: .utf8)
+        // 型の拡張(`<Type>+*.swift`)も同じ型の実装として読む(分割で葉の実装が走査から漏れない)
+        let url = Self.repoRoot.appendingPathComponent(path)
+        let base = url.deletingPathExtension().lastPathComponent
+        let siblings = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+            .filter { $0.hasPrefix(base + "+") && $0.hasSuffix(".swift") }.sorted()
+        for sibling in siblings {
+            text += "\n" + (try String(contentsOf: url.deletingLastPathComponent().appendingPathComponent(sibling), encoding: .utf8))
+        }
         return text.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

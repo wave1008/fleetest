@@ -64,9 +64,11 @@ final class CoordinateFrontAppWarningTests: XCTestCase {
 
     /// iOS のブリッジは前面のアプリ名を実装せず既定の `.notAnswerable` で答える(座標の操作に往復を足さない前提)
     func testIOSBridgeClientAnswersNoFrontAppName() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+        let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift"), encoding: .utf8)
+            .appendingPathComponent("Sources/FTBridgeClient")
+        let source = try ["BridgeClient.swift", "BridgeClient+AppLifecycle.swift", "BridgeClient+Gestures.swift"]
+            .map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
         XCTAssertFalse(source.contains("func foregroundAppID("))
     }
 

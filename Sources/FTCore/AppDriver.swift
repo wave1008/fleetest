@@ -256,7 +256,7 @@ public protocol AppDriver {
     /// **プロトコル要件として宣言すること**(install(packagePath:) と同じ理由)
     func doubleTap(x: Double, y: Double) async throws
     /// 2本指のピンチ(DSL の pinchOut / pinchIn)。対象指定が frame と identifier の2本立てな
-    /// 理由は BridgeDTO の PinchRequest 参照。**プロトコル要件として宣言すること**
+    /// 理由は BridgeOperations の PinchRequest 参照。**プロトコル要件として宣言すること**
     func pinch(frame: FTRect?, identifier: String?, scale: Double,
                durationSeconds: Double) async throws
     /// ピッカーのホイール(iOS の pickerWheel・Android の NumberPicker)を値で合わせる(DSL の setPickerValue / MCP の ft_set_picker_value)。
@@ -317,7 +317,7 @@ public protocol AppDriver {
     /// 座標指定の hold(座標は snapshot の screen と同じ座標系。DSL の `hold { }` が使う)。
     /// **`press` と違い、応答は指を離すのを待たない** —— ブリッジが `duration` 秒後に自分の時計で
     /// 指を離すので、押している間だけ出る部品(ツールチップ等)をブロックの中で検証できる
-    /// (BridgeDTO.HoldRequest 参照)。**プロトコル要件として宣言すること**(install(packagePath:) と同じ理由)
+    /// (BridgeOperations.HoldRequest 参照)。**プロトコル要件として宣言すること**(install(packagePath:) と同じ理由)
     func hold(x: Double, y: Double, duration: Double) async throws
     func screenshot() async throws -> Data
     func terminate() async throws

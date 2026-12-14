@@ -46,7 +46,7 @@ final class DriverErrorDeliveryAttributionTests: XCTestCase {
 
     /// 出口が帰属を通し、入口が立て、ステップの頭で降ろす。どれかが抜けると「未送信」が復活する
     func testExecutorWiring() throws {
-        let executor = try source("Sources/FTCore/StepExecutor.swift")
+        let executor = try source("Sources/FTCore/StepExecutor.swift") + source("Sources/FTCore/StepExecutor+StepRun.swift")
         XCTAssertTrue(executor.contains("gestureDeliveredThisStep ? $0.afterDeliveredGesture() : $0"))
         XCTAssertTrue(executor.contains("gestureDeliveredThisStep = false"), "ステップの頭で降ろす")
         let settle = try source("Sources/FTCore/StepExecutor+Settle.swift")

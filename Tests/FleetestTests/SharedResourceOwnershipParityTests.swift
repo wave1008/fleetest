@@ -135,10 +135,10 @@ final class SharedResourceOwnershipParityTests: XCTestCase {
         // MCP の2つの自動回復。RunnerSlownessProvisioningWiringTests / BridgeRecoveryWiringTests /
         // ForeignLeaseAutoRestartGateTests)
         "XCUIBridgeResolver.start",
-        "BridgeProvisioner.restartRunner",
-        "BridgeProvisioner.restartSimulatorAndRunner",
-        "BridgeProvisioner.executeBridge",
-        "BridgeProvisioner.stopAndRelaunch",
+        "BridgeProvisioner+RunnerRecovery.restartRunner",
+        "BridgeProvisioner+RunnerRecovery.restartSimulatorAndRunner",
+        "BridgeProvisioner+ExecuteBridge.executeBridge",
+        "BridgeProvisioner+ExecuteBridge.stopAndRelaunch",
         // ②回復の最後の手としての初期化の実体(関数分割の内側)。呼び手は BridgeProvisioner.escalateStuckRunner だけで、
         // supplySlownessAction(リースがあれば .reuseWithoutRestarting)と wipeBlock(.foreignLease)の両方を通った後にしか来ない
         // (RunnerAccessibilityHealthTests / RunnerRecoveryLadderWiringTests)
@@ -258,7 +258,7 @@ final class SharedResourceOwnershipParityTests: XCTestCase {
     /// 引き取り側の呼び出しを消しても同居の条件は満たされたままになる。そこで
     /// **`toolchainMatches:` の引数ではない `matchesCurrent(` が1つ以上ある**ことを別に要求する。
     func testReuseAndAdoptBothConsultTheToolchainLedger() throws {
-        let file = "Sources/FTBridgeClient/BridgeProvisioner.swift"
+        let file = "Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift"
         let url = repoRoot().appendingPathComponent(file)
         let source = codeOnly(try String(contentsOf: url, encoding: .utf8))
         guard source.contains("BridgeToolchainLedger.decide(") else {

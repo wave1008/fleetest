@@ -104,7 +104,7 @@ final class AndroidInputConnectionGuardSourceTests: XCTestCase {
     /// ブリッジの注記(OKResponse.note)は BridgeClient.lastActionNote に入るが、Android の読み手は AndroidDriver.lastActionNote を読む。
     /// type が拾って渡し、読んだら消える(後の別の操作に古い注記を付けない)
     func testAndroidDriverCarriesTheTypeNoteOnceToTheReader() throws {
-        let src = try read("Sources/FTAndroid/AndroidDriver.swift")
+        let src = try read("Sources/FTAndroid/AndroidDriver.swift") + "\n" + read("Sources/FTAndroid/AndroidDriver+TextInput.swift")
         XCTAssertEqual(src.components(separatedBy: "return $0.lastActionNote").count - 1, 2,
                        "type の2経路(末尾の改行の有無)の両方で注記を拾っていない")
         let getter = try body(of: "public var lastActionNote: String? {", in: src)

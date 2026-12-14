@@ -90,7 +90,7 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
 
     /// openURL は `am start -W`(遷移完了まで待つ = 長さが読めない)ので入口で門を通す
     func testOpenURLChecksTheDeviceAnswersFirst() throws {
-        let text = try Self.source("AndroidDriver.swift")
+        let text = try Self.source("AndroidDriver+Lifecycle.swift")
         let start = try XCTUnwrap(text.range(of: "public func openURL(_ url: String, bundleID: String?) async throws {"))
         // 門の後に受け口の照会(`targetCanReceive` = 期限つきの adbAnswering)が入るので、`am start` までは遠い
         let body = text[start.upperBound...].prefix(700)
@@ -110,7 +110,7 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
 
     /// `pm clear` は所要が読めないので、入口で1回 端末が答えるかを確かめること
     func testClearAppDataChecksTheDeviceAnswersFirst() throws {
-        let text = try Self.source("AndroidDriver.swift")
+        let text = try Self.source("AndroidDriver+Lifecycle.swift")
         let start = try XCTUnwrap(text.range(of: "public func clearAppData(bundleID: String) async throws {"))
         let body = text[start.upperBound...].prefix(200)
         let gate = try XCTUnwrap(body.range(of: "try requireDeviceAnswers()"), "clearAppData に門が無い")

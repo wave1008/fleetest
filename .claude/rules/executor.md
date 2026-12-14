@@ -35,6 +35,7 @@ paths:
   - "Sources/FTCore/SystemUIGate*.swift"
   - "Sources/FTCore/SystemUIGate.swift"
   - "Sources/FTDSL/FTRuntime.swift"
+  - "Sources/FTDSL/FTRuntime+*.swift"
   - "Sources/FTDSL/FTDriveCoreTypes.swift"
   - "Sources/FTDSL/DSLRunRecords.swift"
   - "Tests/FTCoreTests/AppDriverDefaultDispatchTests.swift"

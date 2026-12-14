@@ -122,10 +122,10 @@ public final class FTDriveCore {
     /// scene の外のステップの受け皿(暗黙 scene 0)の添字。最初に書くときに末尾へ作り、scene が始まるたびに捨てる =
     /// scene が閉じた後のステップはその scene でなく後ろの新しい scene 0 に属す(閉じた scene の合否・証跡に混ぜない。
     /// 混ぜると md はその scene を ❌、結果 JSON の `scenes[].passed` は true と食い違った = DR-296)
-    private var outsideSceneIndex: Int?
+    var outsideSceneIndex: Int?
     /// stateLock の内側から呼ぶ(record と同じ規律)。scene の外で受け皿がまだ無ければ nil
     var currentSceneIndex: Int? { sceneIndexStack.last ?? outsideSceneIndex }
-    private var currentScene: SceneRecordData? { currentSceneIndex.map { record.scenes[$0] } }
+    var currentScene: SceneRecordData? { currentSceneIndex.map { record.scenes[$0] } }
 
     /// **`record`(シナリオ結果)と `scenarioAborted` / `deviceFrozen` の全アクセスを直列化する**。
     /// DSL スレッド以外からも触られる: ①誤って別スレッドから呼ばれた DSL コマンド
@@ -135,7 +135,7 @@ public final class FTDriveCore {
     /// **再帰ロック**にしてあるのは、ロック下の処理が `scenarioAborted`(同じロックを取る)を
     /// 触るため(markDeviceFrozen)。他の実行状態(groupStack/scrollContextStack 等)は
     /// DSL スレッド専有が前提でロック不要
-    private let stateLock = NSRecursiveLock()
+    let stateLock = NSRecursiveLock()
 
     /// record / 中断フラグを触る処理はすべてこれで包む(上記 stateLock の契約)
     func withState<T>(_ body: () -> T) -> T {
@@ -207,26 +207,27 @@ public final class FTDriveCore {
     var scenarioUnexecutedBlocks = 0
     /// このプロジェクトで観測済みの `#id`(`ft_snapshot` が貯めた台帳。SelectorInventory)。
     /// **nil = 台帳が無い / このプラットフォームの記録が無い** → 照合しない(黙る)
-    private let knownIDs: Set<String>?
+    let knownIDs: Set<String>?
     /// dry-run 中に見つけた「台帳に無い id」→ 最初に見たステップの説明
     var unknownIDs: [String: String] = [:]
     /// 同じく、台帳に**在った** id。**台帳がこのシナリオの範囲を実際にカバーしているか**の判定に使う
     /// (warnAboutUnknownIDs 参照)
     var seenKnownIDs: Set<String> = []
     /// 撮った画面で画像にしか付いていなかったラベル(dry-run だけ。nil = 記録が無い → 黙る)
-    private let imageOnlyLabels: Set<String>?
+    let imageOnlyLabels: Set<String>?
     /// dry-run 中に見つけた「型を書かず、画像にしか無いラベルを指す」セレクタのラベル → 最初に見たステップの説明
     var imageOnlyLabelHits: [String: (description: String, locator: FlowLocator)] = [:]
-    private var _scenarioAborted = false
+    /// `_` で始まる状態の欄(このファイルに散在)は FTRuntime.swift / FTRuntime+*.swift の stateLock(`withState`)の内側からだけ触る(拡張ファイルから触るので internal。他の FTDSL ファイルは公開の口を通す)
+    var _scenarioAborted = false
     var scenarioAborted: Bool {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _scenarioAborted }
         set { stateLock.lock(); defer { stateLock.unlock() }; _scenarioAborted = newValue }
     }
     /// スレッド違反の記録は 1 run につき 1 回だけ(stateLock 経由。recordThreadViolation 参照)
-    private var threadViolationRecorded = false
+    var threadViolationRecorded = false
     var stepCounter = 0
     /// 次の計測ステップの判定待ちになっている直近の計測ステップの添字(`StepOutcome.opensReadyObservation` と対。stateLock の下)
-    private var pendingReadyStepIndex: Int?
+    var pendingReadyStepIndex: Int?
     /// シナリオ中に **1 度でも解決できた** `#id`。否定アサーション(notExist / countIs 0 /
     /// ifCanSelect)だけで使われ、かつ最後まで一度も解決できなかった id は typo の可能性が高い
     /// (構文検証では捕まらない。「そんな id は無い」= 否定は常に成功するため)
@@ -343,7 +344,7 @@ public final class FTDriveCore {
     public var stillFrameCapture: StillFrameCapture?
     /// 最初の操作の直前の1枚を撮ったか(captureStillFrameBeforeFirstAction)。1シナリオ = 1 FTDriveCore
     /// なので印はインスタンスに持つ
-    private var capturedBeforeFirstAction = false
+    var capturedBeforeFirstAction = false
     /// DSL の `iosAlertHandler` からの登録(発火したら台帳から外れる。
     /// 規則の意味は FTCore.SystemAlertRule)
     func addSystemAlertRule(_ rule: SystemAlertRule) {
@@ -386,11 +387,11 @@ public final class FTDriveCore {
         didSet { executor.appAliveProbe = appAliveProbe }
     }
     /// このプロセスで launchApp / restartApp を撃ったか(DSL スレッドからのみ触る。clearAppData / installApp は起動しないので数えない)
-    private(set) var appLaunchedInThisProcess = false
+    var appLaunchedInThisProcess = false
     /// stop コマンドで中断した場合 true。expectation 未到達なので成功扱いにしない
-    public private(set) var stoppedByUser = false
+    public internal(set) var stoppedByUser = false
     /// スクショ時に画面凍結を検知して中断した場合 true。別デバイス再実行対象
-    public private(set) var deviceFrozen = false
+    public internal(set) var deviceFrozen = false
 
     public init(driver: AppDriver, platform: String, app: String,
                 scenarioID: String, scenarioTitle: String,
@@ -1057,96 +1058,6 @@ public final class FTDriveCore {
         _ = FTSync.run { await executor.waitOutHold() }
     }
 
-    /// dry-run 中、**台帳に無い `#id`** を覚える(綴り誤り・でっち上げの検出。SelectorInventory)。
-    /// 台帳が無い/そのプラットフォームの記録が無いなら何もしない = 「知らない」を「間違い」と言わない
-    private func trackUnknownIDs(step: FlowStep, description: String) {
-        guard let knownIDs, !knownIDs.isEmpty else { return }
-        let locators = ([step.locator] + (step.fallbacks ?? [])).compactMap { $0 }
-        for id in locators.flatMap(SelectorInventory.exactIDs(in:)) {
-            if knownIDs.contains(id) {
-                seenKnownIDs.insert(id)
-            } else if unknownIDs[id] == nil {
-                unknownIDs[id] = description
-            }
-        }
-    }
-
-    /// dry-run 中、**型を書かない完全一致のラベルで、撮った画面では画像にしか付いていなかったもの**を覚える
-    /// (DR-270 で画像に当たらなくなった。`.image&&ラベル` への書き直し漏れ)
-    private func trackImageOnlyLabels(step: FlowStep, description: String) {
-        guard let imageOnlyLabels, !imageOnlyLabels.isEmpty else { return }
-        for locator in ([step.locator] + (step.fallbacks ?? [])).compactMap({ $0 })
-        where locator.type == nil && (locator.labelMatch ?? .exact) == .exact {
-            guard let label = locator.label.map({ SnapshotRenderer.displayText($0) }),
-                  imageOnlyLabels.contains(label), imageOnlyLabelHits[label] == nil else { continue }
-            imageOnlyLabelHits[label] = (description, locator)
-        }
-    }
-
-    /// `#id` が「解決できた」のか「否定側でしか使われていない」のかを覚える。
-    /// notExist / countIs 0 は要素が**無い**ことで成功するので、解決の証拠にはならない
-    func trackIDResolution(step: FlowStep, status: StepResult.Status, description: String, behindModal: Bool,
-                           resolvedByFingerprint: Bool = false) {
-        // スコープ付き(`#容器 >> #id`)の否定は「容器の外にあること」の検証であり、
-        // id が実在しても解決しない。typo 検出の対象から外す(誤検知になるため)
-        let locators = ([step.locator] + (step.fallbacks ?? [])).compactMap { $0 }
-        let ids = locators.filter { $0.scope?.isEmpty ?? true }.compactMap { $0.id }
-        let isNegative = step.assert == "notExists"
-            || (step.assert == "count" && step.expectedCount == 0)
-        let succeeded: Bool
-        // 解決したと言えるのは**実際に一致した候補だけ**(`#ok || #okk` が #ok で通っても #okk は解決していない。
-        // 指紋で掴んだ回は元のロケータが一致していない = 直した先だけ数える。書き戻せなかった回は .passed で来るので
-        // `resolvedByFingerprint` で外す)。数えると後の notExist("#okk") の綴りの提案を黙って消す
-        let matched: [FlowLocator]
-        switch status {
-        case .passed: succeeded = true; matched = resolvedByFingerprint ? [] : (step.locator.map { [$0] } ?? [])
-        case .passedViaFallback(let fallback): succeeded = true; matched = [fallback]
-        case .healed(let healed): succeeded = true; matched = [healed]
-        case .failed, .skipped, .inconclusive: succeeded = false; matched = []
-        }
-        // **スコープの容器の id と、スコープ付きの対象の id も、肯定の手順が通った回に解決している**(容器が木に無ければスコープ付きの
-        // ロケータは何にも一致しない)。数えないと `tap("#list_rows >> #row_03")` が通った後の `notExist("#list_rows")` に「一度も
-        // 解決しなかった・綴りを確かめろ」と提案した。否定は容器が無くても通るので数えない
-        if succeeded, !isNegative {
-            for locator in matched {
-                for id in (locator.scope ?? []).compactMap(\.id) + [locator.id].compactMap({ $0 }) {
-                    resolvedIDs.insert(id)
-                    negativeOnlyIDs[id] = nil
-                }
-            }
-        }
-        guard !ids.isEmpty else { return }
-        for id in ids {
-            if isNegative, succeeded, !behindModal, negativeOnlyIDs[id] == nil, !resolvedIDs.contains(id) {
-                // 手前のダイアログが裏を隠した木で通った否定(注記 absence-behind-modal)は、綴りではなくダイアログが理由 = 積まない
-                // **通った否定だけ**を積む(提案の前提は「綴り誤りでも通る」)。赤の否定(要素が在った・背面で読まなかった)に
-                // 「綴りを確かめろ」と言うと事実と逆になった(16周目 im4 F2・22周目 iultra F1)
-                negativeOnlyIDs[id] = description
-            }
-        }
-    }
-
-    /// `checkIsOFF` が「状態を持たない要素」を指していないかを覚える。
-    /// notExist の id typo と同じ構造の穴(**何を指しても成功する**)なので、同じく run 終了時に警告する
-    private func trackCheckedObservation(step: FlowStep, status: StepResult.Status,
-                                         outcome: StepOutcome?, selectorText: String?,
-                                         description: String) {
-        guard let assert = step.assert, assert == "checked" || assert == "notChecked",
-              let key = selectorText else { return }
-        if outcome?.observedChecked == true {
-            checkedObservedSelectors.insert(key)
-            notCheckedOnlySelectors[key] = nil
-            return
-        }
-        guard assert == "notChecked", !checkedObservedSelectors.contains(key) else { return }
-        switch status {
-        case .passed, .passedViaFallback, .healed:
-            if notCheckedOnlySelectors[key] == nil { notCheckedOnlySelectors[key] = description }
-        case .failed, .skipped, .inconclusive:
-            break
-        }
-    }
-
     /// dry-run 判定(repeatWhileCanSelect が空回りしないよう1周で切るために参照する)
     public var isDryRun: Bool { dryRun }
 
@@ -1292,249 +1203,6 @@ public final class FTDriveCore {
         return sleptMs
     }
 
-    /// 任意の async 処理を 1 ステップとして実行・記録する(launch / procedure / wait 等)。
-    /// launchTiming は launchApp/restartApp だけが渡す(body 完了後に読む actionMs/waitMs 取得元。
-    /// 他の呼び出しは既定 nil = durationMs のみ)。
-    /// isAssertion は **appIs だけ** true(FlowStep を持たない唯一の検証コマンドで、
-    /// 渡さないと verify も expectation も「検証0本」と数えてしまう)
-    /// paced は**それ自体が操作でない**ステップだけ false(wait = 眠るだけ / doUntilTrue・procedure =
-    /// 入れ物で、中の操作が各自で待つ。true だと入れ物の前と中の最初の操作の前で二重に待つ)
-    @discardableResult
-    func performCustom(description: String, command: String? = nil, launchedBundleID: String? = nil,
-                       installedPackagePath: String? = nil,
-                       file: StaticString, line: UInt,
-                       launchTiming: (() -> LaunchTiming?)? = nil,
-                       isAssertion: Bool = false,
-                       paced: Bool = true,
-                       note: (() -> StepNote?)? = nil,
-                       noteText: (() -> String?)? = nil,
-                       _ body: @escaping () async throws -> Void) -> StepResult.Status {
-        let filePath = relativePath("\(file)")
-        if isAssertion { noteAssertion() }
-        debugCheckpoint(description: description, file: filePath, line: Int(line))
-        // プロセスが入れ替わると壊れた絵が消えて確かめられなくなるので、その直前が区切り。afterEach の中は
-        // ftRunAfterEach が入る前に確かめ済み(片付けの起動を崩壊の赤で飛ばさない)
-        if let command, Self.processReplacingCommands.contains(command), currentSection != "afterEach" {
-            renderCollapseCheckpoint("before \(command)")
-        }
-        if scenarioAborted {
-            let status = StepResult.Status.skipped(skipReason)
-            recordStep(description: description, status: status, file: filePath, line: Int(line),
-                       command: command)
-            return status
-        }
-        if let refused = refuseDeviceCommandInRunHook(command: command, description: description, file: filePath, line: Int(line)) { return refused }
-        if dryRun {
-            // durationMs を必ず付与する理由は perform() 内の同種コメント参照
-            let clock = ContinuousClock()
-            let start = clock.now
-            recordStep(description: description, status: .passed,
-                       file: filePath, line: Int(line),
-                       durationMs: DurationConversion.milliseconds(clock.now - start),
-                       command: command)
-            return .passed
-        }
-
-        // appIs(検証)の前には待たない(perform と同じ理由)
-        let pacingMs = isAssertion || !paced ? nil : paceBeforeOperation()
-        // launch/wait/procedure 等は画面を変え得る → occlusion-guard のスクショ再利用を無効化
-        executor.invalidateScreenshotCache()
-        // launch 系の直後は OS のアラート(通知・ATT・権限)が出やすい。登録の無い run でも
-        // **次の触る操作で1回だけ**前面を確かめる(StepExecutor.systemAlertProbePending)
-        if let command, ["launchApp", "restartApp", "clearAppData", "installApp"].contains(command) {
-            executor.noteAppLaunched(bundleID: launchedBundleID)
-        }
-        // 画面を移すコマンドの後は、その前の tap の記録を失敗の注記に使わない(back() で tap の前の画面へ戻ると木が
-        // tap の前と同じになり「直前の tap は画面を変えなかった」と事実と逆を言った)。wait / procedure は消さない
-        if let command, Self.screenMovingCommands.contains(command) { executor.forgetLastInteraction() }
-        // home / アプリの切り替え・終了の後は、意図して別の面に居るかもしれない(scrollToEdge の「始める前に前面を離れていた」の基準を捨てる)。
-        // clearAppData もアプリを止める = terminateApp と同じ扱い(残すと止めたアプリの notExist が「動いていない」の門で赤になり、terminateApp の後だけ注記つきの緑 = 合否が割れた)
-        if let command, ["home", "appSwitcher", "tapAppIcon", "terminateApp", "removeApp", "clearAppData"].contains(command) {
-            executor.launchedBundleID = nil
-            // 自分で選んだ移動の後の前面を、前の openURL の配送のせいにしない(openURL の注記の印を落とす)
-            executor.noteOpenedURLSentWithoutPackage(false)
-        }
-        // アプリを離れる・止める・URL で遷移する操作でキーボードは消える: 直前の type の出現待ちの印を持ち越さない
-        if let command, Self.keyboardDismissingCommands.contains(command) { executor.clearTypeKeyboardMarks() }
-        // スイッチャーが前面の間はアプリへのステップを断る(StepExecutor.appSwitcherRefusal)。前面を替えるコマンドで落とす
-        if let command {
-            if command == "appSwitcher" { executor.noteAppSwitcher(opened: true) }
-            // back() の印は本体が撃った後に立てる(CommandsAppControl.back。ここで立てると本体の門が先に落とす)
-            if ["home", "appSwitcher", "tapAppIcon", "openURL"].contains(command) { executor.noteAppMayHaveLeft(true) }
-            if command == "openURL" { executor.noteOpenedURL() }
-            // 前面へ出すコマンドだけで落とす(clearAppData / installApp は前面へ出さない)
-            // 止めた・消した後は「自分で止めたアプリ」の扱い(appStoppedBySession)へ渡す
-            if ["launchApp", "restartApp", "terminateApp", "removeApp"].contains(command) { executor.noteAppMayHaveLeft(false) }
-            if ["home", "tapAppIcon", "terminateApp", "removeApp", "launchApp", "restartApp", "clearAppData", "installApp"]
-                .contains(command) { executor.noteAppSwitcher(opened: false) }
-        }
-        // 上の一覧のうち、アプリを前面へ出すものだけ(起動の前の絵を控える対象)
-        let launches = command == "launchApp" || command == "restartApp"
-        if launches { appLaunchedInThisProcess = true }
-        if !isAssertion { captureStillFrameBeforeFirstAction() }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let result = FTSync.runThrowing { [executor, launches] in
-            // 起動の前の絵を控える(StepExecutor.recordPreLaunchFrame)。**body より前**でなければ意味が無い
-            if launches { await executor.recordPreLaunchFrame() }
-            try await body()
-        }
-        let elapsedMs = DurationConversion.milliseconds(clock.now - start)
-        let status: StepResult.Status
-        // 素性は**エラーの型**から採る(文言一致で仕分けない。StepFailureKind.of(thrown:))
-        var failureKind: StepFailureKind?
-        switch result {
-        case .success:
-            status = .passed
-        case .failure(let error):
-            status = .failed(error.localizedDescription)
-            failureKind = StepFailureKind.of(thrown: error)
-        case nil:
-            status = .failed("the operation timed out (\(Int(FTSync.commandTimeout))s)")
-            failureKind = .timeout
-        }
-        if case .passed = status, let command {
-            if Self.stoppingCommands.contains(command) {
-                executor.appUnderTestLife.noteStopped(by: command)
-            } else if ["launchApp", "restartApp"].contains(command), launchedBundleID == appBundleID {
-                executor.appUnderTestLife.noteLaunched()
-            } else if command == "installApp" {
-                // removeApp の後の入れ直し: 案内が「入れ直せ」を繰り返さない(起動はしていないので止めたまま)
-                // 入れたのが対象アプリと分かるときだけ(別のアプリ・パスから ID を引けないときは入れ直し済みにしない)
-                let installedID = installedPackagePath.flatMap {
-                    ReinstallPackageCheck.packageIdentifier(path: InstallPackagePath.expanded($0))
-                }
-                executor.appUnderTestLife.noteReinstalled(installedPackageID: installedID, targetBundleID: appBundleID)
-            }
-        }
-        let timing = launchTiming?()
-        // note は perform() の driverFallback と同じく note 欄で運ぶ。StepNote.notes へも積むのは
-        // perform() の heldValue と同じ理由(run 横断で率を見たい注記は notes: 経由にする)
-        let resolvedNote = note?()
-        recordStep(description: description, status: status, file: "\(file)", line: Int(line),
-                   launchedBundleID: launchedBundleID,
-                   durationMs: elapsedMs, actionMs: timing?.actionMs, waitMs: timing?.waitMs,
-                   pacingMs: pacingMs, at: ISO8601Millis.string(from: Date()),
-                   notes: resolvedNote.map { [$0] } ?? [],
-                   command: command, failureKind: failureKind, shownNote: noteText?() ?? resolvedNote?.text)
-        captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)
-
-        if case .failed(let reason) = status {
-            handleFailure(stepDescription: description, reason: reason, failureKind: failureKind)
-        }
-        return status
-    }
-
-    /// 静止画方式で録画中に、画面を変え得たステップ(操作)か失敗したステップの直後に1枚撮る
-    /// (StillFrameRecorder が停止時に mp4 へまとめる)。検証だけのステップは画面を変えないので撮らない
-    /// (1枚 約 50ms = SE3 実測。ステップごとに払う)。**recordStep の外で呼ぶ** —— recordStep は
-    /// stateLock を持ったまま走るので、その中でデバイスを待たない
-    private func captureStillFrameIfRecording(changedScreen: Bool, status: StepResult.Status) {
-        var failed = false
-        if case .failed = status { failed = true }
-        guard changedScreen || failed else { return }
-        captureStillFrame()
-    }
-
-    /// 最初の操作の**直前**に1回だけ撮る。撮らないと動画は最初の操作の「後」の絵から始まり、
-    /// 操作する前の画面(起動直後など)が残らない。シナリオ開始時ではなくここで撮るのは、開始から
-    /// 最初の操作までの準備(launch 待ち等)の間の絵より、操作の直前の絵のほうが役に立つため(ユーザー決定)
-    private func captureStillFrameBeforeFirstAction() {
-        guard stillFrameCapture != nil, !capturedBeforeFirstAction else { return }
-        capturedBeforeFirstAction = true
-        captureStillFrame()
-    }
-
-    private func captureStillFrame() {
-        guard let stillFrameCapture else { return }
-        let driver = self.driver
-        let requestedAt = Date()
-        guard let png = FTSync.run({ try? await driver.screenshot() }) ?? nil else { return }
-        stillFrameCapture.save(png, at: requestedAt)
-    }
-
-    /// screenshot コマンドの実体。performCustom を使わないのは、取得した Data をこのステップの
-    /// 記録へ添付する必要があるため(performCustom の body は Void しか返せない)
-    @discardableResult
-    func performScreenshot(filename: String?, file: StaticString, line: UInt) -> StepResult.Status {
-        let filePath = relativePath("\(file)")
-        let label = Self.screenshotLabel(filename: filename, index: stepCounter + 1)
-        let description = "screenshot \"\(label)\""
-        debugCheckpoint(description: description, file: filePath, line: Int(line))
-        if scenarioAborted {
-            let status = StepResult.Status.skipped(skipReason)
-            recordStep(description: description, status: status, file: filePath, line: Int(line), command: "screenshot")
-            return status
-        }
-        if let refused = refuseDeviceCommandInRunHook(command: "screenshot", description: description, file: filePath, line: Int(line)) { return refused }
-        if dryRun {
-            recordStep(description: description, status: .passed, file: filePath, line: Int(line),
-                       command: "screenshot")
-            return .passed
-        }
-
-        executor.invalidateScreenshotCache()
-        let driver = self.driver
-        // **画面全体を撮れる XCUITest を先に使う**(失敗時の証跡 `handleFailure` と同じ順)。inapp-boost モードの主ドライバ(in-app)の
-        // 絵はアプリ自身の window だけで、キーボードもシステムアラートも写らない = レポートの絵が実際の画面と違った。
-        // 撮れなければ主ドライバへ落ちる。fallbackDriver が無い(Android・in-app 単独)なら主ドライバのまま。
-        // 画像判定の絵は別の口で、覆いがあると分かっているときだけ画面全体を撮る(StepExecutor.judgmentScreenshot)
-        let wholeScreen = executor.fallbackDriver
-        let clock = ContinuousClock()
-        let start = clock.now
-        let result = FTSync.runThrowing { () async throws -> Data in
-            if let wholeScreen, let shot = try? await wholeScreen.screenshot() { return shot }
-            return try await driver.screenshot()
-        }
-        let elapsedMs = DurationConversion.milliseconds(clock.now - start)
-        switch result {
-        case .success(let data):
-            recordStep(description: description, status: .passed, file: filePath, line: Int(line),
-                      durationMs: elapsedMs, command: "screenshot", screenshotData: data, screenshotLabel: label)
-            return .passed
-        case .failure(let error):
-            let status = StepResult.Status.failed(error.localizedDescription)
-            recordStep(description: description, status: status, file: filePath, line: Int(line),
-                      durationMs: elapsedMs, command: "screenshot")
-            handleFailure(stepDescription: description, reason: error.localizedDescription)
-            return status
-        case nil:
-            let reason = "the operation timed out (\(Int(FTSync.commandTimeout))s)"
-            let status = StepResult.Status.failed(reason)
-            recordStep(description: description, status: status, file: filePath, line: Int(line),
-                      durationMs: elapsedMs, command: "screenshot")
-            handleFailure(stepDescription: description, reason: reason)
-            return status
-        }
-    }
-
-    private static func screenshotLabel(filename: String?, index: Int) -> String {
-        let base = filename ?? "\(index)"
-        return base.hasSuffix(".png") ? base : base + ".png"
-    }
-
-    /// 停止条件に合致したら paused イベントを流してブロックし、再開コマンドを待つ。
-    /// stop コマンドはシナリオ中断(以降のステップは skipped)として扱う
-    func debugCheckpoint(description: String, file: String, line: Int) {
-        guard let debug = debugControl, !scenarioAborted else { return }
-        let result = debug.checkpoint(file: file, line: line) {
-            var event = ScenarioEvent(kind: "paused")
-            event.scenario = scenarioID
-            event.scene = withState { currentScene?.number }
-            event.section = currentSection
-            event.index = stepCounter + 1
-            event.description = description
-            event.file = file.isEmpty ? nil : file
-            event.line = line == 0 ? nil : line
-            emit(event)
-        }
-        if result == .abort {
-            scenarioAborted = true
-            stoppedByUser = true
-            emit(.log("⏹ The scenario was aborted by the user"))
-        }
-    }
-
     /// スキップ記録の理由(デバッグの stop による中断・対象外の宣言は表示を分ける)
     var skipReason: String {
         if stoppedByUser { return "aborted by the user" }
@@ -1547,32 +1215,32 @@ public final class FTDriveCore {
     /// 意図して止めたあとの「読めない」は「無い」であり、クラッシュではない(`canSelect` の不成立・失敗の文言が見る)。
     /// 失敗でないステップが入ると解ける(別の操作がアプリを起こしうる)。**失敗したステップでは解かない** ——
     /// 失敗の直後に呼ばれる `handleFailure` が「止めたのはこのシナリオ」と言えるように
-    private var _appStoppedByScenario = false
+    var _appStoppedByScenario = false
     /// `_appStoppedByScenario` を立てたコマンド名(失敗の文が「何で止めたか」を言う)
-    private var _appStoppedCommand: String?
+    var _appStoppedCommand: String?
     /// 止めた後に、起こす手(launchApp 等)が失敗した(stateLock で守る)。印は残る = 止めたままかは分からないので、失敗の証跡の文が分かれる
-    private var _launchFailedAfterStop = false
+    var _launchFailedAfterStop = false
     var launchFailedAfterStop: Bool {
         stateLock.lock(); defer { stateLock.unlock() }
         return _launchFailedAfterStop
     }
     /// 直近に記録した2つのステップが「注記 back-left-app の back()」だったか(stateLock で守る)。失敗の ⚠️ が「直前の back() がアプリを抜けた」と
     /// 名指す材料。`recordStep` は失敗したステップ自身も記録してから `handleFailure` を呼ぶので、読むのは1つ前(`...Previous`)
-    private var _lastStepWasBackLeftApp = false
+    var _lastStepWasBackLeftApp = false
     /// 「行の続き」(ScenarioEvent.continuesLine)の判定の控え(stateLock で守る)
     var _lineContinuation = StepLineContinuation()
     /// ステップの表示(describeCommand の予約・group の深さ)の控え(FTRuntime+StepDisplay.swift。stateLock で守る)
     var _stepDisplay = StepDisplayState()
     /// 直前に記録したステップの「scene の添字:section」(ScenarioEvent.startsSection の判定。stateLock で守る)
-    private var _lastSectionKey: String?
-    private var _stepBeforeLastWasBackLeftApp = false
+    var _lastSectionKey: String?
+    var _stepBeforeLastWasBackLeftApp = false
     /// 同じ形で「注記 back-closed-keyboard の back()」(キーボードを閉じただけで画面を戻していない)。後続の失敗の ⚠️ が名指す
-    private var _lastStepWasBackClosedKeyboard = false
-    private var _stepBeforeLastWasBackClosedKeyboard = false
+    var _lastStepWasBackClosedKeyboard = false
+    var _stepBeforeLastWasBackClosedKeyboard = false
     /// 同じ形で「戻っていない形の注記の back()」(back-no-gesture = 撃っていない / back-ineffective = 直後の木が前と同一)。その注記を持つ。
     /// 言い切らない注記(back-stayed-on-screen・back-crossed-tappables)は入れない = 戻っていた回に「戻っていない」と言わない
-    private var _lastStepBackStayNote: StepNote?
-    private var _stepBeforeLastBackStayNote: StepNote?
+    var _lastStepBackStayNote: StepNote?
+    var _stepBeforeLastBackStayNote: StepNote?
     var precedingStepBackStayNote: StepNote? {
         stateLock.lock(); defer { stateLock.unlock() }
         return _stepBeforeLastBackStayNote
@@ -1649,342 +1317,5 @@ public final class FTDriveCore {
                    file: relativePath("\(file)"), line: Int(line), command: command)
         withState { _stepDisplay.skipEndsScenario = false }
         scenarioAborted = true
-    }
-
-    /// 分岐評価(記録のみ、実行はしない): セレクタが現在画面で解決できるか。
-    /// waitSeconds: 0 = 即時1回判定(repeat-while が最低1回は回る契約は変えない)
-    func canSelect(_ selector: FTSelector, waitSeconds: Double) -> CanSelectOutcome {
-        // dry-run では成立側を列挙する(`.ifElse` 側は FTBranch が dry-run のときだけ併せて列挙する)
-        if dryRun { return CanSelectOutcome(found: true, dismissed: nil) }
-        if scenarioAborted { return CanSelectOutcome(found: false, dismissed: nil) }
-        let step = FlowStep(locator: selector.primary,
-                            fallbacks: selector.fallbacks.isEmpty ? nil : selector.fallbacks)
-        let executor = self.executor
-        // スイッチャー・背面の間は読まずに断る(読むと inactive のアプリの木で分岐を決める = StepExecutor.appLeftRefusal)
-        // 待ちは waitSeconds(前面へ戻る途中を断らない)
-        var gateStep = step
-        gateStep.timeout = waitSeconds
-        if let refusal = FTSync.run({ await executor.appLeftRefusal(step: gateStep) }) ?? nil {
-            return CanSelectOutcome(found: false, dismissed: nil,
-                                    unread: SnapshotReadFailure(reason: refusal.message, kind: refusal.kind))
-        }
-        // 判定1回 = 1ステップとして数え直す(直前のステップの回数を引き継がない)
-        executor.beginInterruptionScope()
-        var dismissed: (key: String, count: Int)?
-        // 直近の主ドライバの読みが失敗していればその事実。読めれば nil に戻る
-        // (途中の一過性の失敗は、後の読みが成功すれば不成立の根拠に影響しない)
-        var unread: SnapshotReadFailure?
-        // 最後に読めた主ドライバの木(要素が無かったとき、notExist と同じ材料で「判定できない」か「層の裏」かを言う)
-        var lastPrimary: SnapshotResponse?
-        // アプリのプロセスが居ないのに読んだ木が別のアプリのもの(Android のクラッシュ・外からの停止): その木で分岐を決めない
-        // (検証・操作と同じ AppProcessGone。ランチャーの文字で成立・`#id` が不成立で「セレクタが古い」の集計に数えられた = DR-317)
-        var appGone = false
-        func readPrimary() -> SnapshotResponse? {
-            switch FTSync.runThrowing({ try await executor.conditionSnapshot() }) {  // 画面を動かした直後の1読みは迂回
-            case .success(let snapshot):
-                if let gone = FTSync.run({ await executor.appGoneFailure(owner: snapshot.sessionBundleID) }) ?? nil {
-                    appGone = true
-                    unread = SnapshotReadFailure(reason: gone, kind: nil, isDecision: true)
-                    return nil
-                }
-                unread = nil
-                lastPrimary = snapshot
-                return snapshot
-            case .failure(let raw):
-                // 背面で止まったアプリへの不達は、その事実を付けてから仕分ける(StepExecutor.attributingBackgroundedApp)
-                let error = FTSync.run({ await executor.attributingBackgroundedApp(raw) }) ?? raw
-                unread = SnapshotReadFailure(reason: error.localizedDescription,
-                                             kind: StepFailureKind.of(thrown: error))
-                return nil
-            case nil:
-                unread = SnapshotReadFailure(
-                    reason: "the screen could not be read: the snapshot timed out (\(Int(FTSync.commandTimeout))s)",
-                    kind: .timeout)
-                return nil
-            }
-        }
-        func result(_ found: Bool) -> CanSelectOutcome {
-            // Android でシナリオが止めたままなら、前面(ランチャー等)の木で読めた「無い」も止めた事実で説明する: 注記を付け、
-            // 「セレクタが古い」の集計に数えない(`stoppedByScenario`)。読めた木が対象アプリのものなら探している要素が在れば found で来る
-            if !found, unread == nil, platform == "android", appStoppedByScenario {
-                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true)
-            }
-            // 意図して止めたアプリの読み失敗(接続拒否・「動いていない」)は、不成立の根拠にしてよい「無い」。
-            // 型で絞る(driverUnreachable / driverError。timeout など別の失敗は止めた事実では説明できないので従来どおり)
-            if !found, let unread, appStoppedByScenario,
-               unread.kind == .driverUnreachable || unread.kind == .driverError
-                || unread.kind == .appStoppedBySession {
-                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true)
-            }
-            if found || unread != nil { return CanSelectOutcome(found: found, dismissed: dismissed, unread: found ? nil : unread) }
-            // 「無い」と言う前に、notExist と同じ材料で見る(木が空なら判定できない = 赤・層の裏なら不成立のまま注記)
-            // シナリオが止めたアプリは空の木の判定(DR-286)をしない = 従来の不成立のまま
-            if !appStoppedByScenario, let last = lastPrimary,
-               let reading = FTSync.run({ await executor.branchAbsenceReading(snapshot: last, step: step, subject: StepExecutor.branchConditionAbsenceSubject) }) {
-                if let undecidable = reading.undecidable {
-                    return CanSelectOutcome(found: false, dismissed: dismissed,
-                                            unread: SnapshotReadFailure(reason: undecidable, kind: nil, isDecision: true))
-                }
-                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, behindModal: reading.behindModal)
-            }
-            return CanSelectOutcome(found: found, dismissed: dismissed, unread: nil)
-        }
-        let deadline = Date().addingTimeInterval(waitSeconds)
-        let foundWhilePolling: Bool = IdleAllowance.during(seconds: waitSeconds) {
-            repeat {
-                let snapshot = readPrimary()
-                if appGone { return false }  // 待っても戻らない(起こし直すのはシナリオ)
-                if let snapshot,
-                   LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil {
-                    return true
-                }
-                // **宣言された割り込みが覆っていたら閉じて見直す**(受け手報告)。
-                // 覆われた要素は木から落ちるので、閉じずに不成立を確定すると**分岐が黙って飛ぶ** ——
-                // 失敗ではなく誤った経路として現れるため、注記が無いと気付けない。
-                // **撮り足さない**: いま撮った木で照合するだけなので、宣言が無ければコストゼロ
-                if let snapshot,
-                   let closed = FTSync.run({ await executor.dismissDeclaredInterruption(in: snapshot) }) ?? nil {
-                    dismissed = (closed.key, closed.count)
-                    lastPrimary = closed.snapshot  // 「無い」の読み(branchAbsenceReading)は閉じた直後の木で判定する(閉じる前の木は覆いが残っている)
-                    if LocatorResolver.resolve(step: step, in: closed.snapshot,
-                                            strictForAssert: true) != nil {
-                        return true
-                    }
-                }
-                // サブ秒の待ちが 0.5 秒刻みに丸められないよう、残り時間と 0.25 秒の小さい方で待つ
-                let remaining = deadline.timeIntervalSinceNow
-                if remaining > 0 {
-                    Thread.sleep(forTimeInterval: min(remaining, 0.25))
-                }
-            } while Date() < deadline
-            return false
-        }
-        if foundWhilePolling { return result(true) }
-        if appGone { return result(false) }
-        // 木が空のまま「無い」と言わない(起動直後の木は空で来ることがある)。notExist と同じ上限(defaultTimeout)まで読み直す
-        if !appStoppedByScenario, let last = lastPrimary, EmptyTreeAbsence.isAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)
-            let emptyDeadline = Date().addingTimeInterval(executor.emptyTreeRereadSeconds)
-            while Date() < emptyDeadline, let snapshot = readPrimary(), EmptyTreeAbsence.isAwaitingRead(snapshot) {
-                Thread.sleep(forTimeInterval: min(max(0, emptyDeadline.timeIntervalSinceNow), 0.25))
-            }
-            if let snapshot = lastPrimary, unread == nil,
-               LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil { return result(true) }
-        }
-        // **「無い」を確定する側で fallbackDriver を1回だけ照会する**。
-        // inapp-boost モードでは SpringBoard のダイアログ(位置情報・通知の許可)が primary の snapshot に
-        // 映らないので、ここを通さないと `ifCanSelect("許可")` が**原理的に成立しない** ——
-        // tap(StepExecutor+Actions)と exist(同+Assert)は既に照会しているのに、
-        // **docs が勧めていた ifCanSelect だけが唯一届かない書き方**だった(受け手報告)。
-        // 規律は notExists の照会と同じ: **不成立が確定した1回だけ**払う(毎周回だと
-        // springboard 再session の数百 ms が待ちを支配する)
-        guard let fb = executor.fallbackDriver,
-              let fsnap = FTSync.run({ try? await fb.snapshot() }) ?? nil else { return result(false) }
-        if LocatorResolver.resolve(step: step, in: fsnap, strictForAssert: true) != nil {
-            return result(true)
-        }
-        // **どちらにも無いなら、システム許可アラートが被さっていないかを見る**。
-        // 閉じたら primary を1枚撮り直して見直す —— 閉じる前の答え(不成立)をそのまま返すと、
-        // **`ifCanSelect` のガード列がアラートの上を素通りして全部 not met になる**。
-        // one-shot のガードは窓が過ぎたら戻ってこないので、後続の exist 系で自動押下が効いた頃には
-        // 手遅れになる(受け手が実際に踏んだ形。Warmup のオンボーディング列が全滅した)。
-        // **要求された要素が解決できたときはここへ来ない** = シナリオ自身のアラート操作は奪わない
-        guard FTSync.run({ await executor.dismissSystemAlert(in: fsnap, via: fb) }) ?? nil != nil else {
-            return result(false)
-        }
-        guard let after = readPrimary() else { return result(false) }
-        return result(LocatorResolver.resolve(step: step, in: after, strictForAssert: true) != nil)
-    }
-
-    // MARK: - スレッド安全性(DSL スレッド外からの誤呼び出し対策)
-
-    /// DSL スレッド外(Task/別スレッド)から呼ばれたことを FTRuntime.requireCore が検知したときに呼ぶ。
-    /// 1 run につき1回だけ失敗ステップを記録してシナリオを中断する(2回目以降は静かに
-    /// 中断状態を維持するだけ = ループ内の誤用で記録が溢れない)。
-    /// handleFailure は呼ばない(スクリーンショット・FM トリアージを別スレッドから走らせないため)。
-    /// stateLock は再入しない(recordStep が別途取得するので、ここでは _scenarioAborted を直接触る)
-    func recordThreadViolation(command: String) {
-        let firstViolation: Bool = {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            if threadViolationRecorded { return false }
-            threadViolationRecorded = true
-            _scenarioAborted = true
-            return true
-        }()
-        guard firstViolation else { return }
-        let reason = "the DSL command \"\(command)\" was called from outside the DSL thread "
-            + "(inside a Task or another thread). Call DSL commands directly from the scenario, not from asynchronous code"
-        recordStep(description: "thread violation: \(command)", status: .failed(reason), file: "", line: 0)
-    }
-
-    // MARK: - 記録
-
-    /// scheduleDelayMs: このステップの async タスクが走り出すまでの順番待ち /
-    /// cpuMs: その間にプロセスが貰えた CPU 時間 / ioBlockedMs: 出力経路でブロックされた時間
-    /// (いずれも締め切りの妥当性を測るための計器。
-    /// ScenarioEvent の同名欄の doc)。**打ち切られた回でも scheduleDelayMs は残る**
-    /// (タスクは走り出していたが結果を返せなかった、が区別できる)。
-    /// durationMs/snapshotMs/actionMs/waitMs: ステップの時間内訳(単位ミリ秒)。
-    /// StepExecutor 経由のステップ(tap/exist 等)は 4 つとも渡され、performCustom 経由は
-    /// durationMs のみ(launchApp/restartApp は launchTiming 経由で actionMs/waitMs も持つ。
-    /// 他の wait/procedure 等は durationMs のみ)、それ以外(skip・dry-run 等)は
-    /// 全て nil のまま(=計測なし)になる。
-    /// **DSL スレッドと違反スレッドが同時に呼び得るため stateLock で直列化する**(stepCounter/
-    /// record 追記/emit を含む一体の操作。emit は呼び出し側が print 等で組んでおり FTDriveCore へ
-    /// 再入しないことを確認済み = デッドロックしない)
-    /// command: DSL のコマンド名(`tap` / `exist` …)。**説明文から切り出さない**ために運ぶ。
-    /// failureKind: 失敗の素性(`StepFailureKind`)。failed 以外では常に nil
-    func recordStep(description: String, status: StepResult.Status, file: String, line: Int,
-                    launchedBundleID: String? = nil,
-                    durationMs: Int? = nil, snapshotMs: Int? = nil,
-                    actionMs: Int? = nil, waitMs: Int? = nil,
-                    scheduleDelayMs: Int? = nil, cpuMs: Int? = nil, ioBlockedMs: Int? = nil,
-                    stallMs: Int? = nil, poolStallMs: Int? = nil, guardMs: Int? = nil,
-                    ocrMs: Int? = nil, pacingMs: Int? = nil, at: String? = nil,
-                    notes: [StepNote] = [], guarded: Bool = false, trace: [StepTraceEntry] = [],
-                    command: String? = nil, failureKind: StepFailureKind? = nil,
-                    response: ResponseMeasurementRecord? = nil,
-                    readyUpdateForPreviousStep: ResponseReadyUpdate? = nil,
-                    opensReadyObservation: Bool = false,
-                    shownNote: String? = nil, branchTaken: Bool? = nil,
-                    screenshotData: Data? = nil, screenshotLabel: String? = nil) {
-        if !Self.isDisplayOnly(command), line != 0, !insideProcedureGroup { closeRangesFinished(before: file, line: line) }  // このステップより前に終わった範囲(表示の行が走らなかったもの)の説明を前に出す。ロックの外で呼ぶ(中で recordStep を使う)
-        if !Self.isDisplayOnly(command) { recordBranchHeadings(file: file, line: line, command: command) }  // if 文の見出し(DR-284)。同じくロックの外
-        // `account()` が返した値を、レコード(レポート)と NDJSON の両方へ入る前の1箇所で伏せる(説明・失敗の detail に引数の値が入る = `type(account(...))`)。全コマンドがここを通る
-        let secrets = SecretRedactor.shared
-        let description = secrets.redact(description)
-        let status = status.mappingReasons(secrets.redact)
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        stepCounter += 1
-        if !Self.isDisplayOnly(command) {  // 表示だけの1行(DR-273・275・284)は直前の操作の控えを動かさない
-            _stepBeforeLastWasBackLeftApp = _lastStepWasBackLeftApp
-            _lastStepWasBackLeftApp = command == "back" && notes.contains(.backLeftApp)
-            _stepBeforeLastWasBackClosedKeyboard = _lastStepWasBackClosedKeyboard
-            _lastStepWasBackClosedKeyboard = command == "back" && notes.contains(.backClosedKeyboard)
-            _stepBeforeLastBackStayNote = _lastStepBackStayNote
-            _lastStepBackStayNote = command == "back" ? [StepNote.backNoGesture, .backIneffective].first(where: notes.contains) : nil
-        } else if executor.backFiredAtStepCount == stepCounter - 1 { executor.backFiredAtStepCount = stepCounter }  // back の直後のまま
-        if let command, Self.stoppingCommands.contains(command) {
-            // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
-            switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command; _launchFailedAfterStop = false
-            case .passedViaFallback, .healed, .skipped, .inconclusive: break }
-        } else if case .failed = status {
-            // 起こす側が失敗しても印は下ろさない(下の doc)が、起動は試みた = 失敗の証跡は「どのステップも起動していない」と言わない
-            if let command, _appStoppedByScenario, ["launchApp", "restartApp", "tapAppIcon", "openURL"].contains(command),
-               wakesStoppedApp(command: command, launchedBundleID: launchedBundleID) {
-                _launchFailedAfterStop = true
-            }
-        } else if let command, wakesStoppedApp(command: command, launchedBundleID: launchedBundleID) {
-            _appStoppedByScenario = false
-            _launchFailedAfterStop = false
-        }
-        // まとまりの名前はここでだけ前置する(修正提案の description は素のまま)。procedure の締めは自分のまとまりの中で記録する = 自分の名前は除く
-        let prefixStack = command == "procedure" ? Array(groupStack.dropLast()) : groupStack
-        let groupPrefix = prefixStack.isEmpty ? "" : "[\(prefixStack.joined(separator: "/"))] "
-        let displayed = groupPrefix + description
-        let stepFile = relativePath(file)
-        let note = shownNote.map(secrets.redact)
-        let (outerGroup, ownComment, comment, continuesLine, depth) = stepDisplay(stepFile: stepFile, line: line, command: command,
-            status: status, measured: response != nil, note: note, hasImage: screenshotData != nil, branchTaken: branchTaken, redact: secrets.redact)
-        let record = DSLStepRecord(index: stepCounter, section: currentSection,
-                                   description: displayed, comment: comment, continuesLine: continuesLine, depth: depth, note: note,
-                                   status: status,
-                                   file: relativePath(file), line: line, durationMs: durationMs,
-                                   screenshotData: screenshotData, screenshotLabel: screenshotLabel,
-                                   response: response, command: command)
-        appendToCurrentScene(record)
-
-        // 前の計測ステップの t2 の確定は、そのステップの添字宛てに流す(結果 JSON の timeline へ当てる。ScenarioEvent の冒頭)
-        if let update = readyUpdateForPreviousStep, let target = pendingReadyStepIndex {
-            self.record.scenes.applyReadyUpdate(update, toStepIndex: target)
-            var ready = ScenarioEvent(kind: "responseReady")
-            ready.scenario = scenarioID
-            ready.index = target
-            ready.readyUpdate = update
-            emit(ready)
-        }
-        if opensReadyObservation { pendingReadyStepIndex = record.index }
-
-        var event = ScenarioEvent(kind: "step")
-        event.scenario = scenarioID
-        event.scene = currentScene?.number
-        event.section = currentSection
-        event.index = record.index
-        event.description = displayed
-        event.comment = comment
-        // group の中だけ: comment は表示用に group の名前へ置き換わるので、ステップ自身のコメントを別に運ぶ(api steps の一覧が読む)
-        event.group = outerGroup
-        event.ownComment = outerGroup == nil ? nil : ownComment
-        event.continuesLine = continuesLine ? true : nil
-        event.depth = depth == 0 ? nil : depth
-        event.note = note
-        // 画面で畳まれるステップは見出しを持たせず控えも進めない(持たせると見出しごと消え、次の行にも付かない)
-        if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status),
-           !StepLogLayout.hiddenOutsideSections(section: currentSection, status: status.eventStatus.status, note: note) {
-            let sectionKey = "\(currentSceneIndex.map(String.init) ?? "-"):\(currentSection ?? "")"
-            event.startsSection = sectionKey != _lastSectionKey ? true : nil
-            _lastSectionKey = sectionKey
-        }
-        let (statusText, detail) = status.eventStatus
-        event.status = statusText
-        event.detail = detail
-        event.file = record.file.isEmpty ? nil : record.file
-        event.line = line == 0 ? nil : line
-        event.durationMs = durationMs
-        event.snapshotMs = snapshotMs
-        event.scheduleDelayMs = scheduleDelayMs
-        event.cpuMs = cpuMs
-        event.ioBlockedMs = ioBlockedMs
-        event.stallMs = stallMs
-        event.poolStallMs = poolStallMs
-        event.guardMs = guardMs
-        event.ocrMs = ocrMs
-        event.pacingMs = pacingMs
-        event.actionMs = actionMs
-        event.waitMs = waitMs
-        event.at = at
-        event.notes = notes.isEmpty ? nil : notes.map(\.rawValue)
-        event.trace = trace.isEmpty ? nil : trace
-        // false は載せない(notes と同じ流儀)—— 毎ステップ流れる NDJSON で大多数の「入らなかった」を書くと帯域だけ食う
-        event.guarded = guarded ? true : nil
-        event.command = command
-        event.response = response
-        if let taken = actionCounter?.take(), taken > 0 { event.actions = taken }
-        // 素性は失敗にだけ付ける(呼び出し側が誤って渡しても落とす)
-        if case .failed = status { event.failureKind = failureKind?.rawValue }
-        emit(event)
-    }
-
-    private func appendToCurrentScene(_ step: DSLStepRecord) {
-        record.scenes[sceneIndexForWriting()].steps.append(step)
-    }
-
-    /// 書き込む scene の添字。scene の外で受け皿(暗黙 scene 0)がまだ無ければ末尾に作る。stateLock の内側から呼ぶ
-    func sceneIndexForWriting() -> Int {
-        if let index = currentSceneIndex { return index }
-        record.scenes.append(SceneRecordData(number: 0, title: ""))
-        outsideSceneIndex = record.scenes.count - 1
-        return record.scenes.count - 1
-    }
-
-    /// executor のコールバック(FTSync の detached Task 上)からも呼ばれるので状態は withState 経由
-    func markDeviceFrozen() {
-        let first = withState { () -> Bool in
-            guard !deviceFrozen else { return false }
-            deviceFrozen = true
-            scenarioAborted = true
-            return true
-        }
-        guard first else { return }
-        var event = ScenarioEvent(kind: "deviceFrozen")
-        event.scenario = scenarioID
-        emit(event)
-    }
-
-    func relativePath(_ path: String) -> String {
-        let cwd = FileManager.default.currentDirectoryPath + "/"
-        return path.hasPrefix(cwd) ? String(path.dropFirst(cwd.count))
-            : PrebuiltScenarios.stripOriginRoot(path, originRoot: ProcessInfo.processInfo.environment[ProcessEnvironmentKey.scenarioOriginRoot])
     }
 }

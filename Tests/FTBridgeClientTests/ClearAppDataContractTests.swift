@@ -23,7 +23,7 @@ final class ClearAppDataContractTests: XCTestCase {
     }
 
     func testClearingTheContainerAlsoDropsThePreferencesCache() throws {
-        let bridgeClient = try source("Sources/FTBridgeClient/BridgeClient.swift")
+        let bridgeClient = try source("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift")
         guard let range = bridgeClient.range(of: "func clearAppDataOnSimulator") else {
             return XCTFail("clearAppDataOnSimulator が見つからない(改名したらこのテストも直す)")
         }
@@ -94,7 +94,7 @@ final class ClearAppDataContractTests: XCTestCase {
 
     /// `stopOnSimulator` 自身が simctl terminate を撃ち、終了コードで分ける(0 = 止めた / 3 = 動いていなかった)
     func testStopOnSimulatorUsesSimctlTerminateAndTheExitCode() throws {
-        let bridgeClient = try source("Sources/FTBridgeClient/BridgeClient.swift")
+        let bridgeClient = try source("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift")
         guard let range = bridgeClient.range(of: "public static func stopOnSimulator") else {
             return XCTFail("stopOnSimulator が見つからない(改名したらこのテストも直す)")
         }

@@ -47,8 +47,9 @@ final class AndroidDriverTypeSplitTests: XCTestCase {
     func testInjectionGoesThroughTheBridgeRefMap() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/FTAndroid/AndroidDriver.swift"), encoding: .utf8)
+        let source = try ["AndroidDriver", "AndroidDriver+TextInput"].map {
+            try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/\($0).swift"), encoding: .utf8)
+        }.joined(separator: "\n")
         let code = source.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

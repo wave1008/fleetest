@@ -67,7 +67,7 @@ final class PortClaimBarrierTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift")
+            .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift")
         let code = try String(contentsOf: url, encoding: .utf8)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }

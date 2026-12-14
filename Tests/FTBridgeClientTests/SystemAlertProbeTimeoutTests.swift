@@ -8,7 +8,7 @@ final class SystemAlertProbeTimeoutTests: XCTestCase {
 
     func testSpringBoardProbesUseTheInteractionTimeout() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift")
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
         for path in ["\"/systemalert\"", "\"/systemui/covering\""] {
             let start = try XCTUnwrap(source.range(of: path), "\(path) の呼び出しが見つからない")

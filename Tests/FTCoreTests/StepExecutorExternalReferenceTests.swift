@@ -7,6 +7,7 @@
 // (`StepExecutor.InterruptHandler` のような型名は対象外)。表に残っているのに参照が無い名前も落とす = 表を締めておく。
 // `StepExecutor` で始まるファイルは丸ごと除くので、その中に置いた最上位の型は参照を見られない —— その型の集合を `executorFileTypes` に
 // 固定し、増えたら落とす(判定の型は `StepExecutor` で始まらないファイルに置く)
+// 見えない形: `StepExecutor` で始まらないファイルの中の `extension StepExecutor` からの `Self.<member>`(実行機の拡張 = 自分自身として扱う)
 
 import Foundation
 import XCTest
@@ -26,7 +27,7 @@ final class StepExecutorExternalReferenceTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private static let reference = try! NSRegularExpression(pattern: "StepExecutor\\.([a-z_][A-Za-z0-9_]*)")
+    private static let reference = try! NSRegularExpression(pattern: "(?<![A-Za-z0-9_])StepExecutor\\.([a-z_][A-Za-z0-9_]*)")
 
     /// コードの部分だけを残す(コメント・文字列リテラルの中身を落とし、**文字列の補間 `\\( … )` の中はコードとして残す**)。
     /// 正規表現で順に剥がすと、文字列の中の `/*` が偽のコメントを開いて後の行を丸ごと隠し、補間の中の参照も消える

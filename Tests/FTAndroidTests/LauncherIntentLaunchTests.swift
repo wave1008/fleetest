@@ -42,7 +42,7 @@ final class LauncherIntentLaunchTests: XCTestCase {
 
     /// ホストの activate も同じ intent(解決できたとき)
     func testHostActivateUsesTheLauncherIntentWhenTheComponentResolves() throws {
-        let text = try source("Sources/FTAndroid/AndroidDriver.swift")
+        let text = try source("Sources/FTAndroid/AndroidDriver+Lifecycle.swift")
         let start = try XCTUnwrap(text.range(of: "public func activate(bundleID: String) async throws {"))
         let body = String(text[start.upperBound...].prefix(1200))
         let am = try XCTUnwrap(body.range(of: "Self.launcherStartArguments(component: component)"))

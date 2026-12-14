@@ -95,7 +95,7 @@ final class OpenURLLandingAndStoppedNoteTests: XCTestCase {
     func testStoppedSelectNoteRequiresSelectNotFound() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+StepRun.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("if action == \"select\", outcome.selectNotFound, appUnderTestStopped,"))
     }
 
@@ -103,7 +103,7 @@ final class OpenURLLandingAndStoppedNoteTests: XCTestCase {
     func testFrontChangingCommandsDropUrlSentWithoutPackageMark() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime+PerformCustom.swift"), encoding: .utf8)
         let needle = "[\"home\", \"appSwitcher\", \"tapAppIcon\", \"terminateApp\", \"removeApp\", \"clearAppData\"].contains(command) {\n"
             + "            executor.launchedBundleID = nil\n"
         XCTAssertTrue(source.contains(needle))

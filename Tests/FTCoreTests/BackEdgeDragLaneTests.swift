@@ -58,7 +58,7 @@ final class BackEdgeDragLaneTests: XCTestCase {
     /// 配線: back() のエッジスワイプがこの高さを使う(ソース走査。ブリッジ無しでは drag を通せない)
     func testBackUsesTheLane() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient+Gestures.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX, keyboard: keyboard)"))
         XCTAssertTrue(source.contains("?? BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)\n"),
                       "キーボードが全ての高さを塞ぐときは要素だけを避ける高さへ戻す")

@@ -26,7 +26,7 @@ final class PhysicalTunnelRestoreScanTests: XCTestCase {
     /// .adopt は起動の失敗とみなして作り直す判定(StartingRunnerVerdict)より前に張り直しを試し、
     /// 張り直した回はその判定を通さない
     func testAdoptRestoresTheTunnelBeforeTheRestartVerdict() throws {
-        let text = try source("Sources/FTBridgeClient/BridgeProvisioner.swift")
+        let text = try source("Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift")
         let adopt = try body(of: text, from: "taking over the starting", to: "case .launch(let port")
         guard let restore = adopt.range(of: "restoreMissingTunnel("),
               let verdict = adopt.range(of: "StartingRunnerVerdict.decide(") else {

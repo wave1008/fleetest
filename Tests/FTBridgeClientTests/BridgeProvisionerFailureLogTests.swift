@@ -13,12 +13,13 @@ import XCTest
 final class BridgeProvisionerFailureLogTests: XCTestCase {
 
     private func source() throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // Tests/FTBridgeClientTests
             .deletingLastPathComponent()   // Tests
             .deletingLastPathComponent()   // リポジトリ直下
-            .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+            .appendingPathComponent("Sources/FTBridgeClient")
+        return try ["BridgeProvisioner.swift", "BridgeProvisioner+RunnerRecovery.swift", "BridgeProvisioner+ExecuteBridge.swift"]
+            .map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }
 
     private func compact(_ text: String) -> String {
@@ -100,7 +101,7 @@ final class BridgeProvisionerFailureLogTests: XCTestCase {
         let start = try XCTUnwrap(text.range(of: "private func checkInstalledAppCurrency("))
         let body = String(text[start.upperBound...].prefix(900))
         XCTAssertTrue(body.contains("!$0.sim.physical"), "実機を simctl の照会に載せている")
-        for file in ["BridgeProvisioner", "BridgeClient", "InstalledAppCheck"] {
+        for file in ["BridgeProvisioner", "BridgeProvisioner+RunnerRecovery", "BridgeProvisioner+ExecuteBridge", "BridgeClient", "BridgeClient+AppLifecycle", "BridgeClient+Gestures", "InstalledAppCheck"] {
             let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/\(file).swift")
             let code = try String(contentsOf: url, encoding: .utf8)

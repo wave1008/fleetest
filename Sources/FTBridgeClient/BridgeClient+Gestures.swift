@@ -1,0 +1,527 @@
+// BridgeClient の画面を触る操作(タップ・入力・スワイプ・ピッカー・スライダー・回転・長押し)。
+
+import Foundation
+import FTCore
+import Synchronization
+
+extension BridgeClient {
+    /// ステップ実行器の期待(`RefExpectationScope`)が自分の最新の表と食い違えば撃たずに断る(DOM の ref は座標で撃つので照合しない)
+    private func refuseIfStepExpectationContradicts(_ ref: Int) throws {
+        guard let expected = RefExpectationScope.expected, let latest = refExpectations[ref],
+              RefExpectationScope.contradicts(expected, latest: latest) else { return }
+        throw DriverError.staleRef(detail: RefExpectationScope.refusalDetail(ref: ref, expected: expected, latest: latest))
+    }
+
+    /// 画面を触る操作の始まり: 前の操作の注記・当たり判定の外れ・届け方を消す(残すと次の操作のステップに前の事実が付く)。
+    /// 触る操作を足したらここを通す(`ActionNoteResetScanTests` が走査する)
+    func beginAction() {
+        lastActionNote = nil
+        lastTapHitAreaMiss = nil
+        lastTapDelivery = nil
+        lastBackCrossedTappables = false
+    }
+
+    /// 操作の前に読んだ木の注記(取りこぼしの申告 = snapshot の `note`)を、その操作の注記に足す。操作の `beginAction` が消した分を戻す
+    /// (先に木を読んでから撃つ経路 = `back()`・`InAppDriver.tap(x:y:)` が使う)
+    func appendActionNote(_ note: String?) {
+        guard let note else { return }
+        lastActionNote = [lastActionNote, note].compactMap { $0 }.joined(separator: " / ")
+    }
+
+    public func tap(ref: Int) async throws {
+        beginAction()
+        if let center = browserDOMCenters[ref] {
+            try await tap(x: center.x, y: center.y)
+            return
+        }
+        try refuseIfStepExpectationContradicts(ref)
+        let probe = Self.staleTapProbeEnabled(ProcessInfo.processInfo.environment) ? true : nil
+        let res: OKResponse = try await post("/tap", body: TapRequest(ref: ref, expect: refExpectations[ref],
+                                                                      probeStaleRef: probe,
+                                                                      handOffWhenHitElsewhere: RealTouchHandOffScope.enabled ? true : nil),
+                                             timeout: interactionTimeout)
+        lastActionNote = res.note
+        lastTapHitAreaMiss = res.hitAreaMiss
+        lastTapDelivery = res.tapDelivery
+    }
+
+    /// **測定用の保守者のスイッチ**(`=1` のときだけ)。ref の `/tap` に `probeStaleRef` を付け、XCUITest ランナーが撃つ直前に
+    /// 撮り直して古い ref を数える(1回 30〜120ms = 既定では撃たない)。シナリオの子へ届くのは `FT_` 接頭辞が
+    /// `ScenarioSandbox.inheritedEnvironmentPrefixes` の許可リストを通るから(子の環境は許可リストで絞られる)
+    public static let staleTapProbeKey = "FT_STALE_TAP_PROBE"
+
+    static func staleTapProbeEnabled(_ environment: [String: String]) -> Bool {
+        environment[staleTapProbeKey] == "1"
+    }
+
+    /// tap(ref:) が受け取った OKResponse.hitAreaMiss(AppDriver.lastTapHitAreaMiss)。tap(ref:) の冒頭でクリア
+    public private(set) var lastTapHitAreaMiss: TapHitAreaMiss? {
+        get { mutable.withLock { $0.lastTapHitAreaMiss } }
+        set { mutable.withLock { $0.lastTapHitAreaMiss = newValue } }
+    }
+
+    /// 直前の back() が道筋に空きが無く、押せる要素を横切る高さで撃ったか(`AppDriver.lastBackCrossedTappables`)。beginAction でクリア
+    public private(set) var lastBackCrossedTappables: Bool {
+        get { mutable.withLock { $0.lastBackCrossedTappables } }
+        set { mutable.withLock { $0.lastBackCrossedTappables = newValue } }
+    }
+
+    /// tap(ref:) が受け取った OKResponse.tapDelivery(AppDriver.lastTapDelivery)。tap(ref:) の冒頭でクリア
+    public private(set) var lastTapDelivery: TapDelivery? {
+        get { mutable.withLock { $0.lastTapDelivery } }
+        set { mutable.withLock { $0.lastTapDelivery = newValue } }
+    }
+
+    public func tap(x: Double, y: Double) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/tap", body: TapRequest(x: x, y: y),
+                                           timeout: interactionTimeout)
+    }
+
+    public func type(ref: Int?, text: String) async throws {
+        beginAction()
+        var ref = ref
+        // DOM の入力欄は座標で焦点を立ててから、焦点中の欄へ打つ(ref 無し = ランナーの requireKeyboardFocus が確かめる)
+        if let domRef = ref, let center = browserDOMCenters[domRef] {
+            try await tap(x: center.x, y: center.y)
+            ref = nil
+        }
+        if let ref { try refuseIfStepExpectationContradicts(ref) }
+        let res: OKResponse = try await post("/type", body: TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
+                                                                focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref)),
+                                             timeout: timeout(forTypedText: text))
+        // ランナーの打ち直し(TypeReadback.Plan.retype)の申告。tap と同じく driverFallback へ運ぶ
+        lastActionNote = res.note
+    }
+
+    public func pressEnter() async throws {
+        beginAction()
+        // XCUITest ランナーは静止の待ちが上限で切れたことを note で返す(in-app は返さない)
+        let res: OKResponse = try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+        lastActionNote = res.note
+    }
+
+    public func clearInput(ref: Int?) async throws {
+        beginAction()
+        var ref = ref
+        if let domRef = ref, let center = browserDOMCenters[domRef] {
+            try await tap(x: center.x, y: center.y)
+            ref = nil
+        }
+        if let ref { try refuseIfStepExpectationContradicts(ref) }
+        let _: OKResponse = try await post("/clear", body: ClearRequest(ref: ref, expect: ref.flatMap { refExpectations[$0] },
+                                                                  focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref)),
+                                           timeout: Self.clearTimeout(base: interactionTimeout,
+                                                      valueLength: ref.flatMap { r in mutable.withLock { $0.refValueLengths[r] } }))
+    }
+
+    public func hideKeyboard() async throws {
+        beginAction()
+        let _: OKResponse = try await post("/hidekeyboard", body: OKResponse(), timeout: interactionTimeout)
+    }
+
+    /// エッジスワイプ = iOS の戻る操作(pop ジェスチャ)。ブリッジに /back ルートは無い(版上げ回避。
+    /// /drag で表現する)。スワイプバック無効の画面では効かない
+    /// **戻るボタンがあれば押す。無ければ左端エッジスワイプ**。
+    ///
+    /// エッジスワイプは iOS 標準の interactive pop を再現したものだが、**成立を保証できない** ——
+    /// 成立しなければ同じタッチが下の要素へ渡り、押していない行が反応し得る。
+    /// Android のシステムキーと違って決定的でないため、外部フィードバックで
+    /// 「戻ったはずが別の画面に居た」と報告された(こちらでは9回試して再現せず。
+    /// 報告者も後に別原因と訂正したが、**機構として非決定的なのは事実**なので直す)。
+    ///
+    /// UIKit / SwiftUI のナビゲーションバーは戻るボタンに `BackButton` という識別子を付ける
+    /// (iOS 27.0 の設定アプリで実測: `button id=BackButton label=設定 (16,62 44x44)`)。
+    /// **Compose / Flutter は自前描画でシステムのナビゲーションバーを持たない**ので nil になり、
+    /// エッジスワイプへ落ちる
+    public func back() async throws {
+        beginAction()
+        let tree = try await snapshot()
+        if let button = Self.navigationBackButton(in: tree) {
+            try await tap(x: button.frame.x + button.frame.width / 2,
+                          y: button.frame.y + button.frame.height / 2)
+            appendActionNote(tree.note)
+            return
+        }
+        // in-app の申告で「戻る身振りが無い」と言えた画面では撃たない(BackGestureGate。最初の画面のドラッグが行を押した = DR-294)
+        if let gate = BackGestureGate.current, await gate.skipsDrag() {
+            appendActionNote(tree.note)
+            return
+        }
+        let screen = tree.screen
+        let fromX = screen.x + 1, toX = screen.x + screen.width * 0.65
+        // 道筋が押せる要素を横切らない高さ(BackEdgeDragLane。真ん中固定ではボタンが押された = 26周目 iultra F1/F2)。
+        // 空きが無ければ真ん中で撃ち、横切ったことを注記する(撃たないと、全幅の行が並ぶ戻れる画面の back() が全部効かなくなった =
+        // E2EY-CMP の反転チャット 2/2。戻る身振りの無い最初の画面では行を押しうる = 注記で言う。DR-292)
+        let keyboard = KeyboardOcclusion.resolve(reported: tree.keyboardFrame, in: tree.elements, screen: screen).frame
+        // キーボードが全ての高さを塞ぐときは、押せる要素を避けるだけの高さへ戻す(横切った注記は要素を横切ったときだけ = 原因を取り違えない)
+        let lane = BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX, keyboard: keyboard)
+            ?? BackEdgeDragLane.y(elements: tree.elements, screen: screen, fromX: fromX, toX: toX)
+        let y = lane ?? (screen.y + screen.height * 0.5)
+        try await drag(fromX: fromX, fromY: y, toX: toX, toY: y,
+                       pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.25)
+        if lane == nil { lastBackCrossedTappables = true }
+        appendActionNote(tree.note)
+    }
+
+    /// ナビゲーションバーの戻るボタン。**識別子で引く**(位置や順序で当てると、左に別のボタンを
+    /// 置く画面で取り違える)。無効(戻れない)なものは採らない
+    static func navigationBackButton(in snapshot: SnapshotResponse) -> ElementInfo? {
+        snapshot.elements.first {
+            $0.identifier == "BackButton" && $0.type == "button" && $0.enabled
+        }
+    }
+
+    public func swipe(_ direction: FTSwipeDirection) async throws {
+        beginAction()
+        try await swipe(direction, intent: .gesture)
+    }
+
+    /// 直前の端送りで「もう端」とブリッジが答えたか(`AppDriver.reachedEdgeOnLastSwipe`)。
+    /// **答えない旧ブリッジでは nil のまま** = ホストは木の署名で判定する
+    public private(set) var atEdgeOnLastSwipe: Bool? {
+        get { mutable.withLock { $0.atEdgeOnLastSwipe } }
+        set { mutable.withLock { $0.atEdgeOnLastSwipe = newValue } }
+    }
+    public var reachedEdgeOnLastSwipe: Bool? { atEdgeOnLastSwipe }
+
+    public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
+                      path: FTSwipePath? = nil) async throws {
+        beginAction()
+        atEdgeOnLastSwipe = nil
+        let response: OKResponse = try await post(
+            "/swipe",
+            body: SwipeRequest(direction: direction,
+                               scroll: intent == .gesture ? nil : true,
+                               durationMs: Self.strokeMs(for: intent, path: path),
+                               fling: Self.fling(for: intent),
+                               velocity: Self.velocity(for: intent, path: path),
+                               path: path,
+                               edge: intent == .edge ? true : nil),
+            timeout: interactionTimeout)
+        atEdgeOnLastSwipe = response.atEdge
+        // **送りの応答で必ず書き直す**(注記が無ければ nil)。書かないと、送りの直後に読む `consumeSwipeBridgeNote` が前の tap の
+        // 注記(「activate did not fire -> synthetic touch」)を読み、送りのステップに起きていない事実を残した(RN の inapp-boost で毎回)
+        lastActionNote = response.note
+    }
+
+    /// 端送りの1本を a11y のスクロール操作で送る(**Android ブリッジだけ**が持つ口。契約は BridgeOperations.ScrollActionRequest)
+    public func scrollAction(finger: FTSwipeDirection, x: Double, y: Double) async throws -> ScrollActionResponse {
+        try await post("/scrollAction", body: ScrollActionRequest(finger: finger, x: x, y: y),
+                       timeout: interactionTimeout)
+    }
+
+    /// scrollToEdge のジェスチャ(Android)。**行き過ぎても無害な用途にだけ使う**(探索に使うと
+    /// 1回の移動量がビューポート高を超えて要素を飛び越す)。iOS 側は未使用フィールドとして無視する。
+    ///
+    /// **`SwipeRequest.distance` は送らない**(= ブリッジの軸別既定 縦 0.4・横 0.6 のまま)。
+    /// 距離を広げてはいけない: スワイプは画面中央基準の全画面固定(design/ 承認済み差分)なので、
+    /// 0.8 にすると始点が y=画面の10% になり**スクロール領域の外から始まって1ミリも動かない**。
+    /// 実際に踏んだ(scrollToBottom は始点がリスト内なので成功し、scrollToTop だけが
+    /// 3 SUT とも row_29 で止まって直後の `exist "#row_01"` が落ちた)。速くするのはストロークだけ。
+    /// 実測(Android View/XML): 300ms/実時計 276px → 200ms/合成 1,156px
+    static let edgeSwipeDurationMs = 150
+
+    /// ストローク時間。**探索では触らない**(ブリッジ既定 300ms)。
+    /// 200ms を試したが、Android の Compose で慣性が出て
+    /// **探索直後のタップが 9 行ずれた**(row_30 を狙って row_39)。
+    /// 逆に 300ms のままだと Flutter/Android は負荷時に到達し損ねることがある ——
+    /// **どちらかに倒せるだけの較正が無い**ので現状維持(PT-3.16 の
+    /// 「較正できるまで触らない」に従う)
+    static func strokeMs(for intent: FTSwipeIntent, path: FTSwipePath?) -> Int? {
+        intent == .edge ? edgeSwipeDurationMs : nil
+    }
+
+    /// ACTION_UP を合成時刻で送るか(Android だけが読む。`SwipeRequest.fling`)。探索の既定は送らない
+    /// (慣性で対象を飛び越す)。`searchFling` は探索が動かなかった直後の1本だけ(FTSwipeIntent の doc)
+    static func fling(for intent: FTSwipeIntent) -> Bool? {
+        intent == .edge || intent == .searchFling ? true : nil
+    }
+
+    /// XCUITest ランナー側の同じ用途のノブ(points/sec。`XCUIGestureVelocity`)。
+    /// 距離ではなく速度で効かせるので、Android のような「始点がスクロール領域の外に出る」
+    /// 事故は起きない(XCTest が要素の中で始点を決める)。
+    ///
+    /// **2500 ではなく 1500**: 3設定×3周(交互)の実測で、scrollToTop の中央値はほぼ同じ
+    /// (8,251 対 8,287ms)なのに**最悪ケースが 12.9s 対 18.5s**と差が付き、周ごとのばらつきも
+    /// 小さかった。sum では 2500 が 8.8s 勝つ(壁時計 約1.1s/プロファイル)が、尾を引く挙動は
+    /// フレーク耐性の観点で割に合わない。詳細は PT-3.17
+    static let edgeSwipeVelocity = 1500.0
+
+    /// 用途から velocity を決める。**探索では送らない**(既定速度のまま)。
+    /// 慣性を消す狙いで v350 を試したが、**ブリッジを跨ぐと収束しなかった** ——
+    /// iOS では刻み = 実移動量にできる一方、Android は速度ノブが無く(距離とストローク時間で
+    /// 決まる)同じ設計にできない。実測は PT-3.18
+    static func velocity(for intent: FTSwipeIntent, path: FTSwipePath?) -> Double? {
+        intent == .edge ? edgeSwipeVelocity : nil
+    }
+
+    public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
+                     pressSeconds: Double, durationSeconds: Double) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/drag", body: DragRequest(
+            fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+            press: pressSeconds, duration: durationSeconds),
+            timeout: timeout(forDuration: pressSeconds + durationSeconds))
+    }
+
+    public func doubleTap(x: Double, y: Double) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/doubletap", body: TapRequest(x: x, y: y),
+                                           timeout: interactionTimeout)
+    }
+
+    /// XCUITest ランナー向けの呼び出し。**指の置き方はホスト(`FTCore.PinchGesture.ios`)が決める**
+    /// (ランナーは `fingers` をそのまま再生し、非公開のポインタイベント API が無いときだけ
+    /// `identifier` の要素ピンチへ縮退する)。`frame == nil` は「対象なし = アプリ全体」で、
+    /// この場合だけ `fingers` を送らない(縮退先が要る唯一のケース)。
+    /// 座標ピンチも要素ピンチも**1回の呼び出しの中で指を動かし切る**ので、移動時間ぶん応答が遅れる ——
+    /// interactionTimeout に収まる範囲でしか使えない
+    public func pinch(frame: FTRect?, identifier: String?, scale: Double,
+                      durationSeconds: Double) async throws {
+        beginAction()
+        try await pinch(request: PinchRequest(
+            scale: scale, durationSeconds: durationSeconds, frame: frame, identifier: identifier,
+            fingers: try frame.map { try PinchGesture.ios(frame: $0, scale: scale,
+                                                           durationSeconds: durationSeconds) }))
+    }
+
+    /// 呼び手が自分で組んだ `PinchRequest`(`fingers` 込み)をそのまま送る低水準の口。
+    /// `AndroidDriver`(`FTCore.PinchGesture.android`)と `InAppDriver`(`FTCore.PinchGesture.ios`)が
+    /// これを使う —— 上の `pinch(frame:identifier:scale:durationSeconds:)` は XCUITest 向けの
+    /// 組み立て済みの形でしかない
+    public func pinch(request: PinchRequest) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/pinch", body: request,
+                                           timeout: timeout(forDuration: request.durationSeconds ?? 0))
+    }
+
+    /// XCUITest ランナー(POST /pickerValue)。候補は `PickerValueMatch.iosCandidates`。**合ったかの判定はここ(ホスト)** ——
+    /// ランナーは最後に読めた値を返すだけ。読めない・合わないときは事実(止まった値・試した候補)を言って 422 で投げる。
+    /// **候補は1本ずつ別のリクエストで送る**: ランナーは「値が動いた」時点で残りの候補を試さずに止まるので、
+    /// まとめて送ると行の文字の違う候補("14" → 9時から12時へ動いて止まり "14 o’clock" を試さない)に届かない
+    public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
+                               value: String) async throws -> PickerValueOutcome {
+        beginAction()
+        let candidates = PickerValueMatch.iosCandidates(current: currentValue ?? "", wanted: value)
+        return try await Self.searchPickerValue(candidates: candidates, wanted: value, startingValue: currentValue) { candidate in
+            // 1リクエスト = 候補1つ = 操作1回ぶんの上限
+            try await self.post("/pickerValue", body: PickerValueRequest(frame: frame, identifier: identifier, candidates: [candidate]),
+                                timeout: self.interactionTimeout)
+        }
+    }
+
+    /// `setPickerValue` の候補ループ(送り口を差し替えられる形。単体テスト用に分けてある)。
+    /// 合った時点で返す・読めた値が1度も無ければ「読めない」・読めたが合わなければ最後に読めた値を言う。
+    /// **候補を一巡しても合わず値が動いていれば、もう一巡する**: XCTest の adjust は目標の手前の行で止まることがある
+    /// (E2EX-RN の時のホイールで "14 o’clock" の adjust が 12 → 13 で止まった・同じ呼び出しのやり直しで届いた)。
+    /// 値を目標へ合わせ直すだけなので繰り返して害は無い。**止めるのは、一巡の間に値が一度も変わらなかったとき(動かない = 候補を2巡撃たない)か、
+    /// 一巡の終わりの値が前の巡の終わりに見た値に戻ったとき(往復)** = 行は有限なので必ず止まる(回数の定数は置かない)。
+    /// **開始時の値を「見た値」に数えない** —— 1つ目の候補が逆へ回し 2つ目が手前で止まると、巡の終わりが開始時の値に戻るのに次の巡で届く(13 → 12 → 13 → 14)
+    static func searchPickerValue(candidates: [String], wanted: String, startingValue: String?,
+                                  send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
+        var tried: [String] = []
+        var lastRead: String?
+        var lastNote: String?
+        func triedText() -> String {
+            var unique: [String] = []
+            for candidate in tried where !unique.contains(candidate) { unique.append(candidate) }
+            return unique.map { "'\($0)'" }.joined(separator: ", ") + (lastNote.map { "; the runner reported: \($0)" } ?? "")
+        }
+        var seenAtRoundEnd: Set<String> = []
+        while true {
+            let roundStart = lastRead ?? startingValue
+            var movedThisRound = false
+            for candidate in candidates {
+                let res = try await send(candidate)
+                tried.append(candidate)
+                if let note = res.note { lastNote = note }
+                guard let read = res.value else { continue }
+                // 表記の違い("13" と "13 o’clock")は動いたと数えない(木の値とランナーの読みは書き方が揃わない)。"1" と "1.5" は別の行
+                let sameAsStart = roundStart.map { PickerValueMatch.sameRow(read, $0) } ?? false
+                if !sameAsStart { movedThisRound = true }
+                lastRead = read
+                if PickerValueMatch.matches(current: read, wanted: wanted) {
+                    return PickerValueOutcome(value: read, steps: tried.count)
+                }
+            }
+            guard movedThisRound, let read = lastRead, seenAtRoundEnd.insert(read).inserted else { break }
+        }
+        guard let read = lastRead else {
+            throw DriverError.badResponse(status: 422, body: "the picker's value could not be read after trying \(triedText())")
+        }
+        throw DriverError.badResponse(status: 422, body: "the picker stopped at '\(read)', not '\(wanted)'"
+            + " (tried \(triedText()); the wheel may not have a row with that text)")
+    }
+
+    /// Android ブリッジ(POST /pickerStep)。NumberPicker を1段送って値を読み直す。ref は直近の木の番号
+    public func pickerStep(ref: Int, direction: PickerValueMatch.Step) async throws -> PickerStepResult {
+        try refuseIfStepExpectationContradicts(ref)
+        let res: PickerStepResponse = try await post(
+            "/pickerStep", body: PickerStepRequest(ref: ref, direction: direction.rawValue), timeout: interactionTimeout)
+        return PickerStepResult(performed: res.performed, value: res.value)
+    }
+
+    /// iOS のスライダーを値で合わせる。in-app ブリッジは /sliderStep(accessibilityIncrement / Decrement を1段ずつ)、
+    /// XCUITest ランナーは /sliderStep を持たない(404)ので /sliderPosition(adjust(toNormalizedSliderPosition:) で位置を狭める)。
+    /// **合ったかの判定はホスト**(`SliderValueLoop`)。合わなければ止まった値を言って 422
+    public func setSliderValue(ref: Int?, frame: FTRect, area: FTRect, identifier: String?, currentValue: String?,
+                               value: Double) async throws -> SliderValueOutcome {
+        beginAction()
+        // ref が無い(別の木の番号しか無い)= 1段ずつの経路(ref で撃つ)を飛ばして位置で合わせる
+        guard let ref else { return try await setSliderValueByPosition(frame: frame, identifier: identifier, value: value) }
+        do {
+            return try await SliderValueLoop.byStepping(start: currentValue, wanted: value) {
+                try await self.sliderStep(ref: ref, direction: $0)
+            }
+        } catch let failure as SliderValueLoop.Failure {
+            // 1段目で動かなかった = この送り方では動かせない(SwiftUI の刻み付きスライダーで実測)。位置で合わせる経路へ回す
+            // (in-app はその経路を持たず 404 = inapp-boost モードが XCUITest ブリッジへ回す)
+            guard case .firstStepDidNotMove = failure else {
+                throw DriverError.badResponse(status: 422, body: failure.description)
+            }
+            return try await setSliderValueByPosition(frame: frame, identifier: identifier, value: value)
+        } catch where DriverError.isBridgeIncapable(error) {
+            return try await setSliderValueByPosition(frame: frame, identifier: identifier, value: value)
+        }
+    }
+
+    private func setSliderValueByPosition(frame: FTRect, identifier: String?, value: Double) async throws -> SliderValueOutcome {
+        do {
+            let now: SliderPositionResponse = try await post(
+                "/sliderPosition", body: SliderPositionRequest(frame: frame, identifier: identifier, position: nil),
+                timeout: interactionTimeout)
+            let start = now.value.map { (position: now.position, value: $0) }
+            return try await SliderValueLoop.byPosition(
+                start: start, wanted: value, resolution: frame.width > 0 ? 1 / frame.width : 1
+            ) { position in
+                let res: SliderPositionResponse = try await self.post(
+                    "/sliderPosition", body: SliderPositionRequest(frame: frame, identifier: identifier, position: position),
+                    timeout: self.interactionTimeout)
+                return res.value
+            }
+        } catch let failure as SliderValueLoop.Failure {
+            throw DriverError.badResponse(status: 422, body: failure.description)
+        }
+    }
+
+    /// in-app ブリッジ・Android ブリッジ(POST /sliderStep)。1段動かして値を読み直す。ref は直近の木の番号
+    /// `area` は Android だけが読む(SliderStepRequest.area)
+    public func sliderStep(ref: Int, direction: SliderValueLoop.Step, area: FTRect? = nil) async throws -> SliderStepResult {
+        try refuseIfStepExpectationContradicts(ref)
+        let res: SliderStepResponse = try await post(
+            "/sliderStep", body: SliderStepRequest(ref: ref, direction: direction.rawValue, area: area),
+            timeout: interactionTimeout)
+        return SliderStepResult(performed: res.performed, value: res.value, actions: res.actions)
+    }
+
+    /// Android ブリッジ(POST /sliderSet)。ACTION_SET_PROGRESS で値を直接置く(持たないノードなら supported: false で何も撃たない)
+    public func sliderSet(ref: Int, value: Double, area: FTRect) async throws -> SliderSetResponse {
+        try refuseIfStepExpectationContradicts(ref)
+        return try await post("/sliderSet", body: SliderSetRequest(ref: ref, value: value, area: area),
+                              timeout: interactionTimeout)
+    }
+
+    /// pinch と同じ理由(合成タッチを最後の指が離れるまで送り切ってから応答する)で
+    /// `request.totalSeconds` ぶん timeout を延ばす
+    public func gesture(_ request: GestureRequest) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/gesture", body: request,
+                                           timeout: timeout(forDuration: request.totalSeconds))
+    }
+
+    /// 応答は撮影を続けて静止するまで(最長 `request.timeoutMs`)返らないので、HTTP の待ちは呼び手が
+    /// `timeoutSeconds` で渡す(要求の timeoutMs より長く取ること。短いと待っている最中に bridgeUnreachable を誤報する)。
+    /// XCUITest ランナー v174〜 / Android v100〜 のみ。in-app ブリッジは持たない(InAppDriver が 501 で断る)
+    public func waitForSettle(_ request: WaitForSettleRequest,
+                              timeoutSeconds: Double) async throws -> WaitForSettleResponse {
+        try await post("/waitForSettle", body: request, timeout: timeoutSeconds)
+    }
+
+    /// Captured only on this client's first `rotate(to:)` call in the current scenario (nil = not
+    /// used yet, or already restored). Read from the bridge (GET /status) rather than assumed,
+    /// since the bridge is the source of truth for its own orientation.
+    private var originalOrientation: FTOrientation? {
+        get { mutable.withLock { $0.originalOrientation } }
+        set { mutable.withLock { $0.originalOrientation = newValue } }
+    }
+
+    public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
+        beginAction()
+        let capturedNow = originalOrientation == nil
+        if capturedNow {
+            let current: StatusResponse = try await status()
+            originalOrientation = current.orientation ?? .portrait
+        }
+        do {
+            let response: RotateResponse = try await post(
+                "/rotate", body: RotateRequest(orientation: orientation), timeout: interactionTimeout)
+            mutable.withLock { $0.rotationUnconfirmed = response.unconfirmed }
+            return response.orientation
+        } catch {
+            if capturedNow, !Self.keepsOriginalOrientation(afterRotateError: error) { originalOrientation = nil }
+            throw error
+        }
+    }
+
+    /// 直近の `rotate(to:)` が「端末は回したがアプリの窓では確かめていない」と答えたときの理由(読んだら捨てる)
+    public func consumeRotationUnconfirmed() -> String? {
+        mutable.withLock { state in
+            let reason = state.rotationUnconfirmed
+            state.rotationUnconfirmed = nil
+            return reason
+        }
+    }
+
+    /// 回せなかった rotate の後も元の向きの控えを残すか。**このブリッジでは回せない(501 = iPad の in-app)なら捨てる** ——
+    /// 残すと終端の restoreOrientationIfNeeded が同じブリッジへ撃って同じ 501 を出す(回したのは呼び手が回した先の XCUITest)。
+    /// 422(撃ったが整定しない)は途中まで回った可能性があるので残す
+    static func keepsOriginalOrientation(afterRotateError error: Error) -> Bool {
+        !DriverError.isBridgeIncapable(error)
+    }
+
+    /// XCUITest ランナーの POST /device-orientation(in-app ブリッジはルートを持たない = 404)。アプリが前面に無い台の
+    /// デバイスの向きだけを変える(アプリの UI の向きは約束しない)。`originalOrientation` の控えは触らない
+    public func setDeviceOrientation(_ orientation: FTOrientation) async throws {
+        let _: RotateResponse = try await post(
+            "/device-orientation", body: RotateRequest(orientation: orientation), timeout: interactionTimeout)
+    }
+
+    /// XCUITest ランナーの POST /hinge(Simulator だけ。in-app ブリッジはルートを持たない = 404 → 呼び手が回す)
+    public func setHingeAngle(degrees: Double) async throws {
+        let _: OKResponse = try await post("/hinge", body: HingeRequest(degrees: degrees),
+                                           timeout: interactionTimeout)
+    }
+
+    public func restoreOrientationIfNeeded() async throws {
+        guard let original = originalOrientation else { return }
+        originalOrientation = nil
+        let _: RotateResponse = try await post(
+            "/rotate", body: RotateRequest(orientation: original), timeout: interactionTimeout)
+    }
+
+    public func press(ref: Int, duration: Double) async throws {
+        beginAction()
+        if let center = browserDOMCenters[ref] {
+            try await press(x: center.x, y: center.y, duration: duration)
+            return
+        }
+        try refuseIfStepExpectationContradicts(ref)
+        let _: OKResponse = try await post("/press", body: PressRequest(ref: ref, duration: duration, expect: refExpectations[ref]),
+                                           timeout: timeout(forDuration: duration))
+    }
+
+    public func press(x: Double, y: Double, duration: Double) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/press", body: PressRequest(x: x, y: y, duration: duration),
+                                           timeout: timeout(forDuration: duration))
+    }
+
+    /// `/hold` は `/press` と違い**指を離すのを待たずに応答する**(BridgeOperations.HoldRequest 参照)。
+    /// そのため `timeout(forDuration:)` は要らない —— 応答は即返るので既定の interactionTimeout で足りる
+    public func hold(x: Double, y: Double, duration: Double) async throws {
+        beginAction()
+        let _: OKResponse = try await post("/hold", body: HoldRequest(x: x, y: y, duration: duration),
+                                           timeout: interactionTimeout)
+    }
+}

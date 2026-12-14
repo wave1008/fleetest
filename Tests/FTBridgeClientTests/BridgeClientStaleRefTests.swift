@@ -64,9 +64,10 @@ final class BridgeClientStaleRefTests: XCTestCase {
     /// アプリへの ref の撃ち(/tap /type /clear /press)は控えた期待を添え、システム UI の /systemui/tap は添えない
     /// (システム UI の ref はアプリの ref と別の番号の振り方)
     func testAppRefRequestsCarryTheExpectationAndSystemUITapDoesNot() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient")
+        let text = try ["BridgeClient+Gestures.swift", "BridgeClient+AppLifecycle.swift"]
+            .map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
         XCTAssertTrue(text.contains(#"post("/tap", body: TapRequest(ref: ref, expect: refExpectations[ref],"#))
         XCTAssertTrue(text.contains(#"post("/press", body: PressRequest(ref: ref, duration: duration, expect: refExpectations[ref])"#))
         XCTAssertTrue(text.contains(#"post("/systemui/tap", body: TapRequest(ref: ref),"#))

@@ -7,7 +7,7 @@ final class PhysicalInstallSimulatorBuildWiringTests: XCTestCase {
     func testDevicectlInstallIsGuardedAgainstASimulatorBuild() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let client = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift"),
+        let client = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift"),
                                 encoding: .utf8)
         let start = try XCTUnwrap(client.range(of: "public func install(packagePath: String) async throws -> String? {"))
         let body = client[start.upperBound...].prefix(1500)

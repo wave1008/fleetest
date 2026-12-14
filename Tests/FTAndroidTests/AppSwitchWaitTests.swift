@@ -23,7 +23,7 @@ final class AppSwitchWaitTests: XCTestCase {
     func testHomeAndAppSwitcherWaitOutTheAppSwitch() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidDriver.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidDriver+Lifecycle.swift"), encoding: .utf8)
         for signature in ["public func home() async throws {", "public func openAppSwitcher() async throws {"] {
             guard let start = source.range(of: signature),
                   let end = source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex) else {

@@ -9,7 +9,7 @@ final class ProvisionLockStartupPathsSyncTests: XCTestCase {
 
     /// ロックを取る起動経路。ファイルパスは repo root からの相対
     private static let expectedLockingSources: Set<String> = [
-        "Sources/FTBridgeClient/BridgeProvisioner.swift",
+        "Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift",
         "Sources/FTBridgeClient/XCUIBridgeResolver.swift",
         "Sources/fleetest/LiveBridgeAutoStarter.swift",
         // ライブ操作が「要求されたデバイスのブリッジがどこにも無い」ときに空きポートを選ぶ経路

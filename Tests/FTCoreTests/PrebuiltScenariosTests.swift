@@ -181,7 +181,7 @@ final class PrebuiltScenariosTests: XCTestCase {
     }
 
     func testReportPathsAndChildEnvironmentCarryTheOriginRoot() throws {
-        XCTAssertTrue(try read("FTDSL/FTRuntime.swift").contains("PrebuiltScenarios.stripOriginRoot"))
+        XCTAssertTrue(try read("FTDSL/FTRuntime+Recording.swift").contains("PrebuiltScenarios.stripOriginRoot"))
         XCTAssertTrue(try read("FTCore/ScenarioHost.swift").contains("env[ProcessEnvironmentKey.scenarioOriginRoot] = prebuiltOriginRoot"))
         XCTAssertTrue(ProcessEnvironmentKey.scenarioOriginRoot.hasPrefix("FT_"),
                       "サンドボックスの子へ渡るのは FT_ 接頭辞の鍵だけ(ScenarioSandbox.inheritedEnvironmentPrefixes)")

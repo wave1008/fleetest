@@ -199,7 +199,7 @@ final class ChildlessScopeHintTests: XCTestCase {
     func testScopeHintCallersPassTheExecutorsFramework() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         var calls = 0
-        for file in ["Actions", "Assert", "ScrollSearch"] {
+        for file in ["Actions", "Assert", "ScrollSearch", "ScrollSearchMessages"] {
             let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+\(file).swift"), encoding: .utf8)
             for line in text.split(separator: "\n") where (line.contains("Self.scopeReasonHint(") || line.contains("Self.searchScopeHint("))
                 && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {

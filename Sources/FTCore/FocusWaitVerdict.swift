@@ -1,6 +1,6 @@
 import Foundation
 
-// `FocusWait` の本体は BridgeDTO.swift(XCUITest ランナーにもコンパイルされる)にあるので、FTCore の型を使う判定はこのファイルに置く
+// `FocusWait` の本体は BridgeOperations.swift(XCUITest ランナーにもコンパイルされる)にあるので、FTCore の型を使う判定はこのファイルに置く
 extension FocusWait {
     /// キー入力(Enter・改行で終わる type)を撃つ前の「焦点が立ったか」。MCP の ft_type と DSL の pressEnter / type が共有する
     public enum Verdict: Equatable, Sendable {

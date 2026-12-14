@@ -86,7 +86,7 @@ final class OpenURLConsentForwardingTests: XCTestCase {
     func testConsentCheckPointsTheSessionBackWithoutBringingTheAppToFront() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift"), encoding: .utf8)
         guard let start = source.range(of: "func acknowledgeOpenURLConsent(bundleID: String, target: String, url: String)"),
               let end = source.range(of: "public func acknowledgeOpenURLConsentIfPresent", range: start.upperBound..<source.endIndex)
         else { return XCTFail("走査の範囲が見つからない") }

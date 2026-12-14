@@ -49,7 +49,7 @@ final class RotationOrientationSemanticsTests: XCTestCase {
     /// **3実装とも「アプリの窓」で判定する**。表示やデバイスの向きで判定すると、
     /// 縦向き専用のアプリで**回っていないのに成功を返す**(2026-08-10 に xcuitest で実測)
     func testEveryImplementationSettlesOnTheAppWindow() throws {
-        let android = try source("Sources/FTAndroid/AndroidDriver.swift")
+        let android = try ["AndroidDriver", "AndroidDriver+Rotation"].map { try source("Sources/FTAndroid/\($0).swift") }.joined(separator: "\n")
         XCTAssertTrue(android.contains("(screen.width > screen.height) == wantsLandscape"),
                       "Android はスナップショットの画面サイズで判定すること")
 

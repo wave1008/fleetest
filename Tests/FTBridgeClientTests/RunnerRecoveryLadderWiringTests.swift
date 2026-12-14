@@ -7,10 +7,12 @@ import XCTest
 final class RunnerRecoveryLadderWiringTests: XCTestCase {
 
     private func source(_ relative: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(relative)
-        return try String(contentsOf: url, encoding: .utf8)
+        let paths = relative == "Sources/FTBridgeClient/BridgeProvisioner.swift"
+            ? [relative, "Sources/FTBridgeClient/BridgeProvisioner+RunnerRecovery.swift", "Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift"]
+            : [relative]
+        return try paths.map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }
 
     private func compact(_ text: String) -> String {

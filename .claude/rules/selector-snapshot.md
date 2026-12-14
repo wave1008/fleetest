@@ -16,6 +16,8 @@ paths:
   - "Sources/FTCore/SnapshotRendering*.swift"
   - "Sources/FTCore/StepNote.swift"
   - "Sources/FTCore/TapTargetGeometry.swift"
+  - "Sources/FTCore/TapTargetGeometry+*.swift"
+  - "Sources/FTCore/KeyboardOcclusion.swift"
   - "Sources/FTCore/TreeCoverage*.swift"
   - "Sources/FTCore/TreeCoverage.swift"
   - "Sources/FTDSL/Commands.swift"

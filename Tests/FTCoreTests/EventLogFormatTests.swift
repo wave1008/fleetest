@@ -164,12 +164,12 @@ final class EventLogFormatTests: XCTestCase {
         func read(_ path: String) throws -> String {
             try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
-        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.comment = comment"))
+        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime+Recording.swift").contains("event.comment = comment"))
         XCTAssertTrue(try read("Sources/FTScenarioRunner/ScenarioRunnerMain.swift")
             .contains("core.describeCommands = testClass.describeCommands"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("comment: event.comment,"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.comment = result.comment"))
-        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.continuesLine = continuesLine ? true : nil"))
+        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime+Recording.swift").contains("event.continuesLine = continuesLine ? true : nil"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("continuesLine: event.continuesLine,"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.continuesLine = result.continuesLine"))
     }
@@ -331,7 +331,7 @@ final class EventLogFormatTests: XCTestCase {
         func read(_ path: String) throws -> String {
             try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
-        let runtime = try read("Sources/FTDSL/FTRuntime.swift")
+        let runtime = try read("Sources/FTDSL/FTRuntime+Recording.swift")
         XCTAssertTrue(runtime.contains("event.startsSection = sectionKey != _lastSectionKey ? true : nil"))
         // 畳まれるステップは見出しを持たない(持つと見出しごと消える)
         XCTAssertTrue(runtime.contains("if !StepLineFolding.folds(continuesLine: event.continuesLine, status: status.eventStatus.status),"))
@@ -371,7 +371,7 @@ final class EventLogFormatTests: XCTestCase {
         func read(_ path: String) throws -> String {
             try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
-        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime.swift").contains("event.depth = depth == 0 ? nil : depth"))
+        XCTAssertTrue(try read("Sources/FTDSL/FTRuntime+Recording.swift").contains("event.depth = depth == 0 ? nil : depth"))
         XCTAssertTrue(try read("Sources/FTCore/ScenarioRunner.swift").contains("depth: event.depth,"))
         XCTAssertTrue(try read("Sources/fleetest/ApiRunCommand.swift").contains("step.depth = result.depth"))
     }

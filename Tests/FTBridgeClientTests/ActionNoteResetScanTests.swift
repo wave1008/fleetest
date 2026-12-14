@@ -29,7 +29,13 @@ final class ActionNoteResetScanTests: XCTestCase {
     /// 操作を足したら素通しにならない(表に無い = 操作として検査される)。走査の外れは `minimum` で落とす
     private func assertEveryOperationResetsBeforeFiring(_ file: String, readOnly: Set<String>, minimum: Int,
                                                         line: UInt = #line) throws {
-        let text = try source(file)
+        var text = try source(file)
+        if file == "Sources/FTBridgeClient/BridgeClient.swift" {
+            for sibling in ["AppLifecycle", "Gestures"] { text += try source("Sources/FTBridgeClient/BridgeClient+\(sibling).swift") }
+        }
+        if file == "Sources/FTAndroid/AndroidDriver.swift" {
+            for sibling in ["Lifecycle", "TextInput", "Rotation"] { text += try source("Sources/FTAndroid/AndroidDriver+\(sibling).swift") }
+        }
         var searchFrom = text.startIndex
         var operations = 0
         while let found = text.range(of: "public func ", range: searchFrom..<text.endIndex) {

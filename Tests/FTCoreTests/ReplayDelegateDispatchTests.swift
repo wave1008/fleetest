@@ -56,7 +56,7 @@ final class ReplayDelegateDispatchTests: XCTestCase {
     }
 
     func testEveryDefaultImplementationIsAlsoAProtocolRequirement() throws {
-        let source = try source("Sources/FTCore/StepExecutor.swift")
+        let source = try source("Sources/FTCore/StepExecutor+Results.swift")
         let requirements = functionNames(
             in: try XCTUnwrap(block(after: "public protocol ReplayDelegate", in: source)))
         let defaults = functionNames(
@@ -68,7 +68,7 @@ final class ReplayDelegateDispatchTests: XCTestCase {
     }
 
     func testLazyFMDelegateForwardsEveryRequirement() throws {
-        let core = try source("Sources/FTCore/StepExecutor.swift")
+        let core = try source("Sources/FTCore/StepExecutor+Results.swift")
         let runner = try source("Sources/FTScenarioRunner/ScenarioRunnerMain.swift")
         let requirements = functionNames(
             in: try XCTUnwrap(block(after: "public protocol ReplayDelegate", in: core)))

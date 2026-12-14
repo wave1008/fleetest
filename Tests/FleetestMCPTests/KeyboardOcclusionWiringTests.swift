@@ -50,7 +50,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
     /// `KeyboardOcclusion.resolve(reported:` を呼ぶファイル。**ft_double_tap(MCPServer+GesturesTools)も同じ被覆にする契約なので
     /// 同列**。新しい呼び出し元はここへ足す(足さないと落ちる)。RefGuard.keyboardWarning は渡された値を転送するだけなので対象外
     private static let resolveSites: [String: String] = [
-        "FTBridgeClient/BridgeClient.swift": "back() の左端ドラッグの高さがキーボードの枠を避ける(BackEdgeDragLane.y)",
+        "FTBridgeClient/BridgeClient+Gestures.swift": "back() の左端ドラッグの高さがキーボードの枠を避ける(BackEdgeDragLane.y)",
         "FTCore/ContainerGeometry.swift": "scrollContainers(キーボードの部品のスクロール容器を除く)",
         "FTCore/CoordinateGuards.swift": "座標ガード",
         "FTCore/DeclaredScrollEdge.swift": "scrollContainerElement の枠なしの分岐(キーボードの部品を除く)",
@@ -80,6 +80,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
     private static let rawReaders: [String: String] = [
         "FTCore/BridgeDTO.swift": "欄の宣言",
         "FTCore/KeyboardWait.swift": "出ているかの判定そのもの(画面内の矩形かどうか)",
+        "FTCore/StepExecutor+ScrollSearchMessages.swift": "探索の結果の申告(ScrollSearchResult.keyboardFrame = +ScrollSearch.swift で resolve 済み)を失敗文に書くだけ",
         "FTCore/StepExecutor+SystemUIWait.swift": "打つ前の枠を控えるだけ(retypeRescueKeyboardFrame。比べる側が使う)",
         "FTCore/AppIconLocator.swift": "KeyboardWait.isShown で出ているときだけ枠を返す(SpringBoard の木のアイコン探し)",
         "FTCore/StepExecutor+ClearResidual.swift": "欄との重なりだけを見る(隠れたキーボードの画面外の矩形は重ならない)",

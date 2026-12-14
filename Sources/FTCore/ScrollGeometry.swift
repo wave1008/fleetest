@@ -5,7 +5,7 @@
 
 import Foundation
 
-// FTSwipePath は**ワイヤ型なので BridgeDTO.swift 側**にある(あちらはランナーのターゲットにも
+// FTSwipePath は**ワイヤ型なので BridgeOperations.swift 側**にある(あちらはランナーのターゲットにも
 // 直接コンパイルされる。このファイルは入っていないので、こちらに置くとランナーが壊れる)
 
 public enum ScrollGeometry {

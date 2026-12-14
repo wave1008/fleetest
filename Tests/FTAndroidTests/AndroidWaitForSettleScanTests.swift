@@ -2,7 +2,7 @@
 //
 // Java は Swift のテストから呼べない(UiAutomation・Bitmap が要る)ので、契約の要所と撮影の計画をソースで固定する。
 // 走査はコメントを落としてから行う(定数名・判定の名前は doc コメントにも出るので、素のまま検索すると
-// 配線を消してもコメントだけで通る)。契約は Sources/FTCore/BridgeDTO.swift の WaitForSettleRequest。
+// 配線を消してもコメントだけで通る)。契約は Sources/FTCore/BridgeOperations.swift の WaitForSettleRequest。
 // 定数の値を production の BridgeAPI と突き合わせる同期テストは、production の定数を期待値に使ってよい例外
 // (GestureLimitsSyncTests と同じ。リテラルの固定と同期は別のテストで両方掛ける)。
 

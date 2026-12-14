@@ -24,7 +24,7 @@ final class AdoptEndpointHostTests: XCTestCase {
     /// (host だけ取り出すと usb トンネルの token を落とす。BridgeClient(endpoint:) と対)
     func testAdoptWaitsOnTheRecordedEndpoint() throws {
         let source = try String(
-            contentsOf: repoRoot.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift"),
+            contentsOf: repoRoot.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift"),
             encoding: .utf8)
         guard let start = source.range(of: "case .adopt(let port):\n            await claimed()"),
               let end = source.range(of: "case .launch(let port,", range: start.upperBound..<source.endIndex)

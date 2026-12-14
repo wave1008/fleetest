@@ -826,7 +826,7 @@ extension MCPServer {
             throw MCPError("scale must be positive and not 1 (>1 zooms in, <1 zooms out)")
         }
         // ref 指定時は frame と identifier の**両方**を渡す(対象の伝え方が経路で違う。
-        // Android/in-app は frame の中心・XCUITest は identifier。FTCore/BridgeDTO の PinchRequest)
+        // Android/in-app は frame の中心・XCUITest は identifier。FTCore/BridgeOperations の PinchRequest)
         let pinchDriver = try await driver(args)
         var frame: FTRect?
         var identifier: String?

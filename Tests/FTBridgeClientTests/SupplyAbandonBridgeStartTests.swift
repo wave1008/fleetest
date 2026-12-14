@@ -55,8 +55,9 @@ final class SupplyAbandonBridgeStartTests: XCTestCase {
     /// 印の配線(緑の run では1度も通らない経路なので、ソースで固定する)
     func testTheStopSignalReachesEveryStartupWaitOfTheSupply() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let provisioner = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift"),
-                                     encoding: .utf8)
+        let provisioner = try ["BridgeProvisioner.swift", "BridgeProvisioner+RunnerRecovery.swift", "BridgeProvisioner+ExecuteBridge.swift"]
+            .map { try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/" + $0), encoding: .utf8) }
+            .joined(separator: "\n")
         let waits = provisioner.components(separatedBy: "launcher.waitUntilReady(").dropFirst()
         XCTAssertGreaterThanOrEqual(waits.count, 4, "走査が届いていない")
         for (index, call) in waits.enumerated() {
@@ -74,8 +75,9 @@ final class SupplyAbandonBridgeStartTests: XCTestCase {
     /// 見ないと、止めた run が入れ直しとアプリの起動まで走り、止めた後に in-app ブリッジがポートを掴んで残った(M1Ultra の Duo)
     func testTheInAppBranchChecksTheStopBetweenItsStages() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let provisioner = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift"),
-                                     encoding: .utf8)
+        let provisioner = try ["BridgeProvisioner.swift", "BridgeProvisioner+RunnerRecovery.swift", "BridgeProvisioner+ExecuteBridge.swift"]
+            .map { try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/" + $0), encoding: .utf8) }
+            .joined(separator: "\n")
         // 起動の枝は relaunch を含む最後の `if bridge == "inapp" {`(その前の同じ行は記録の掃除の枝)
         let branch = try XCTUnwrap(provisioner.components(separatedBy: "if bridge == \"inapp\" {").last)
         let beforeRelaunch = try XCTUnwrap(branch.components(separatedBy: "try await launcher.relaunch(bundleID:").first)

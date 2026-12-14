@@ -65,8 +65,8 @@ final class ForeignLeaseAutoRestartGateTests: XCTestCase {
     func testAdoptChecksBeforeStoppingAnUnresponsiveRunner() throws {
         try assertGate("RunnerAccessibilityHealth.hasForeignLeaseUnlessOwnRun(key: sim.udid, stateDir: fleetestStateDir)",
                        precedes: ["log(message)", "try await stopAndRelaunch()"],
-                       inFunction: "stopUnresponsiveAndRelaunch", file: "Sources/FTBridgeClient/BridgeProvisioner.swift")
-        let text = compact(try source("Sources/FTBridgeClient/BridgeProvisioner.swift"))
+                       inFunction: "stopUnresponsiveAndRelaunch", file: "Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift")
+        let text = compact(try source("Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift"))
         for message in ["withoutansweringorlogging", "isnotresponding—stoppingandrestartingit"] {
             guard let at = text.range(of: message) else {
                 return XCTFail("無応答の分岐の文言(\(message))が見当たらない — テストを見直すこと")
@@ -83,7 +83,7 @@ final class ForeignLeaseAutoRestartGateTests: XCTestCase {
     func testRecheckRunnerChecksBeforeRestarting() throws {
         try assertGate("RunnerAccessibilityHealth.hasForeignLeaseUnlessOwnRun(key: udid, stateDir: fleetestStateDir)",
                        precedes: ["await provisionLock.acquire(", "try await restartRunner("],
-                       inFunction: "recheckRunner", file: "Sources/FTBridgeClient/BridgeProvisioner.swift")
+                       inFunction: "recheckRunner", file: "Sources/FTBridgeClient/BridgeProvisioner+RunnerRecovery.swift")
     }
 
     /// ライブ操作の自動起動(接続拒否から・旧ビルドの起動し直しの両方が通る)。門はロックの前(断るだけのために

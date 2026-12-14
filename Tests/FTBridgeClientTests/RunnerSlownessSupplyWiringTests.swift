@@ -97,12 +97,13 @@ final class RunnerSlownessLeaseIOTests: XCTestCase {
 final class RunnerSlownessProvisioningWiringTests: XCTestCase {
 
     private func source() throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // Tests/FTBridgeClientTests
             .deletingLastPathComponent()   // Tests
             .deletingLastPathComponent()   // リポジトリ直下
-            .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+            .appendingPathComponent("Sources/FTBridgeClient")
+        return try ["BridgeProvisioner.swift", "BridgeProvisioner+RunnerRecovery.swift", "BridgeProvisioner+ExecuteBridge.swift"]
+            .map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }
 
     private func compact(_ text: String) -> String {
@@ -115,7 +116,7 @@ final class RunnerSlownessProvisioningWiringTests: XCTestCase {
     /// 門は restartRunner の呼び出しより前・同じ分岐の中にあること
     func testProceedNormallyRestartChecksForeignLeasesFirst() throws {
         let text = compact(try source())
-        guard let fn = text.range(of: "privatefuncprobeAndRestartIfDegraded(") else {
+        guard let fn = text.range(of: "funcprobeAndRestartIfDegraded(") else {
             return XCTFail("probeAndRestartIfDegraded が見当たらない — テストを見直すこと")
         }
         let rest = text[fn.upperBound...]

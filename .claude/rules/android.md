@@ -6,6 +6,7 @@ paths:
   - "Sources/FTAndroid/AdbInstallVerifier.swift"
   - "Sources/FTAndroid/AndroidBridge.swift"
   - "Sources/FTAndroid/AndroidDriver.swift"
+  - "Sources/FTAndroid/AndroidDriver+*.swift"
   - "Sources/FTAndroid/AndroidWebViewUpdate.swift"
   - "Sources/FTCore/Shell.swift"
   - "Tests/FTAndroidTests/**"

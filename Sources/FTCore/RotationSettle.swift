@@ -1,7 +1,7 @@
 // RotationSettle.swift
-// ft_rotate(MCP)向けの純粋判定。定数(deadlineSeconds/pollIntervalSeconds)は BridgeDTO.swift の
+// ft_rotate(MCP)向けの純粋判定。定数(deadlineSeconds/pollIntervalSeconds)は BridgeOperations.swift の
 // RotationSettle 列挙(ランナー側の待ち予算)に既にある — ここは同じ型へ「読みが収まっているか」の
-// 判定だけを別ファイルで足す(BridgeDTO.swift はブリッジのソース集合 = 触ると dylib 再ビルドの
+// 判定だけを別ファイルで足す(BridgeOperations.swift はブリッジのソース集合 = 触ると dylib 再ビルドの
 // 指紋ゲートが鳴るので編集しない)。
 
 import Foundation

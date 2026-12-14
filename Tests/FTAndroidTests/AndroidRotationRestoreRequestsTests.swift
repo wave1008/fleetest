@@ -99,7 +99,7 @@ final class AndroidRotationRestoreRequestsTests: XCTestCase {
     func testWriteOrderIsUserRotationFirstSourceScan() throws {
         let src = try String(contentsOfFile: #filePath.replacingOccurrences(
             of: "Tests/FTAndroidTests/AndroidRotationRestoreRequestsTests.swift",
-            with: "Sources/FTAndroid/AndroidDriver.swift"), encoding: .utf8)
+            with: "Sources/FTAndroid/AndroidDriver+Rotation.swift"), encoding: .utf8)
         let body = try XCTUnwrap(src.range(of: "func writeRotationSettings"))
         let tail = String(src[body.lowerBound...].prefix(400))
         let u = try XCTUnwrap(tail.range(of: "\"user_rotation\""))

@@ -24,17 +24,17 @@ public final class AndroidDriver: AppDriver {
 
     // 直近スナップショットの ref → 中心座標(iOS ランナーと同じ方式)。iOS と違い CLI プロセス内に
     // 住むため、呼び出しをまたぐ手動駆動用に一時ファイルへも永続化する(run は単一プロセスで不要だが無害)
-    private var refCenters: [Int: (x: Double, y: Double)] = [:]
+    var refCenters: [Int: (x: Double, y: Double)] = [:]
     /// 最後の snapshot(重複の除去・DOM の差し込みの後 = ステップ実行器が見る木)の ref ごとの目印。永続化しない
     /// (別プロセスで復元した表には無い = 照合しない)。`RefExpectationScope` の照合相手
-    private var refExpectationTable: [Int: RefExpectation] = [:]
+    var refExpectationTable: [Int: RefExpectation] = [:]
     /// DOM 由来の要素の ref → ブリッジが知っている a11y の ref(自作アプリの WebView のときだけ埋まる)。
     /// **注入(type / clear)でだけ差し替える**。ブリッジは自分の snapshot の ref しか受け付けない
     /// (未知の ref は 404)ので、これが無いと WebView 内の入力だけが落ちる
     /// (規則と根拠は `AndroidWebViewDOM.bridgeRefMap`)
-    private var domBridgeRefs: [Int: Int] = [:]
-    private var screen: FTRect = FTRect(x: 0, y: 0, width: 0, height: 0)
-    private var currentPackage: String?
+    var domBridgeRefs: [Int: Int] = [:]
+    var screen: FTRect = FTRect(x: 0, y: 0, width: 0, height: 0)
+    var currentPackage: String?
     /// 対象アプリの UI フレームワーク(呼び手が AppUIFrameworkQuery で決めて渡す。nil = 不明)。
     /// ブリッジは接続拒否のたびに作り直されレジストリで共有されるので、`withBridge` が操作の直前に毎回載せ直す
     /// (ref なしの type / clear の `focusTapWhenImeHidden` の元。BridgeClient.setAppUIFramework)
@@ -50,13 +50,13 @@ public final class AndroidDriver: AppDriver {
     /// 別の画面に居るとき裏のページを動かしてネイティブのリストが送られない)。snapshot 前は false
     private var lastTreeHasWebView = false
     /// 直近の木の前面パッケージ(`sessionBundleID ?? currentPackage`。帳簿が nil の MCP でも撃てるように)
-    private var lastTreeForegroundPackage: String?
+    var lastTreeForegroundPackage: String?
     /// 木の前面が別のパッケージへ移ったとき、離れた側(離れた先の木を読んでも残る = 焦点なしの文が名指す「撃った相手」)。
     /// 戻ってきた・launch / activate / openURL で nil。back() / home() は前面確認で離れた先の木を読むので、
     /// これが無いと lastTreeForegroundPackage が前面と一致して前面の文が出ない。離れた先へ tap を届けたら nil(そこで続けている)
-    private var departedTreePackage: String?
+    var departedTreePackage: String?
     /// 焦点なしの文が「直近の木のアプリ」として名指す相手(離れていれば離れた側)
-    private var noFocusTreePackage: String? { departedTreePackage ?? lastTreeForegroundPackage ?? currentPackage }
+    var noFocusTreePackage: String? { departedTreePackage ?? lastTreeForegroundPackage ?? currentPackage }
 
     /// 木の前面の控えの更新(純関数)。前面が移ったら移る前を departed に残し、戻ったら消す
     static func treeForegroundUpdate(previous: String?, departed: String?, new: String?) -> (last: String?, departed: String?) {
@@ -67,17 +67,17 @@ public final class AndroidDriver: AppDriver {
     private var warnedMultipleWebViews = false
     /// 最後の tap の後に、この driver 経由で type が通ったか(tap で偽・type 成功で真)。ref 無しの type が「フォーカス不在」で落ちたとき、
     /// 「叩いた容器の話」でなく「焦点を持っていた欄が木から消えた話」と言い分ける材料(`typeNoFocusAdvice`)
-    private var typedSinceLastTap = false
+    var typedSinceLastTap = false
     /// ブリッジが type の応答に載せた注記(OKResponse.note。押した要素が入力欄でなく焦点の接続へ打った = OI-163 ⑭)。
     /// **読んだら消える**: 読み手(StepExecutor・MCP)は操作の直後に1回読むだけで、残すと後の別の操作に古い注記が付く
-    private var pendingTypeNote: String?
+    var pendingTypeNote: String?
     public var lastActionNote: String? {
         defer { pendingTypeNote = nil }
         return pendingTypeNote
     }
     /// 画面を触る操作の始まり: 読まれずに残った前の操作の注記(失敗で読み手が読まなかった回)を消す。
     /// 触る操作を足したらここを通す(`ActionNoteResetScanTests` が走査する)
-    private func beginAction() { pendingTypeNote = nil }
+    func beginAction() { pendingTypeNote = nil }
     /// Android の操作は当たり判定の外れ・届け方を申告しない(既定と同じ nil。注記を運ぶ型は両方を宣言する = TapHitAreaMissForwardingTests)
     public var lastTapHitAreaMiss: TapHitAreaMiss? { nil }
     public var lastTapDelivery: TapDelivery? { nil }
@@ -116,7 +116,7 @@ public final class AndroidDriver: AppDriver {
         }
     }
 
-    private func restoreStateIfNeeded() {
+    func restoreStateIfNeeded() {
         guard refCenters.isEmpty,
               let data = try? Data(contentsOf: stateFileURL),
               let state = try? JSONDecoder().decode(PersistedState.self, from: data) else { return }
@@ -310,7 +310,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     /// 門を通さない素の adb。`adb(_:)` と `installSplitBundle` の門の内側からだけ呼ぶ
-    private func rawAdb(_ args: [String]) throws -> Shell.Result {
+    func rawAdb(_ args: [String]) throws -> Shell.Result {
         var full = [adbPath]
         if let serial { full += ["-s", serial] }
         return try Shell.run(full + args)
@@ -318,445 +318,8 @@ public final class AndroidDriver: AppDriver {
 
     // MARK: - AppDriver
 
-    public func status() async throws -> StatusResponse {
-        // ブリッジの /status に一本化(ready判定にブリッジ疎通を伴わせ、接続不能なら早期に失敗させる)
-        // **ここで撃ち直さない**: 2回目は withBridge がブリッジを起動し直す = run の死活プローブが実行中の操作を巻き込む。
-        // 状態確認の道具の撃ち直しは呼び手の ftStatus が持つ
-        try await withBridge { try await $0.status() }
-    }
-
-    /// アプリを残してデータだけ消す(`pm clear`)。**refs も落とす**: 消したあとの画面は
-    /// 別物なので、古い ref でのタップを「先に snapshot」エラーへ倒す(launch と同じ規律)
-    public func clearAppData(bundleID: String) async throws {
-        try AndroidPackageName.require(bundleID)
-        try requireDeviceAnswers()
-        let result = try adb(["shell", "pm", "clear", bundleID])
-        guard result.status == 0, result.output.contains("Success") else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "failed to clear app data (is \(bundleID) installed?): \(result.tail)")
-        }
-        // **消したのがセッションのアプリのときだけ控えを外す**(別のアプリの消去で控えを外すと、宛先省略の terminate が
-        // 何も止めずに終わる)。控えの復元は refs を空にする前(空だと古い refs まで戻る)
-        restoreStateIfNeeded()
-        refCenters = [:]
-        domBridgeRefs = [:]
-        if currentPackage == bundleID { currentPackage = nil }
-        persistState()
-    }
-
-    /// URL(ディープリンク)を配送する。`am start -W` は遷移完了を待つ。bundleID が非 nil のときは**先に照会**
-    /// (`cmd package resolve-activity`。操作ではない)し、対象アプリがその URL を受けられるときだけ package を付ける
-    /// (付けるとチューザ/ブラウザへ流れず対象アプリへ直行する)。受けられない(照会が成功し、対象アプリの口が無い)ときは
-    /// package なしで配る = 別のアプリのスキームの URL が iOS と同じく届く。照会が失敗したら package を付けたまま撃つ(従来どおり)。
-    /// **am の出力の文言で撃ち直しを決めない**(届いたか分からない操作を重ねない。DR-136)。
-    /// 画面遷移を伴うため直前の ref は無効(launch と同じ理由: 次の snapshot 前に古い ref で
-    /// タップされると誤爆する)
-    public func openURL(_ url: String, bundleID: String?) async throws {
-        try requireDeviceAnswers()  // 凍結した端末で `am start -W` が返らず MCP 全体を握るのを入口で断る
-        var package = bundleID
-        var sentWithoutPackage = false
-        if let bundleID, try !targetCanReceive(url: url, bundleID: bundleID) {
-            package = nil
-            sentWithoutPackage = true
-        }
-        let result = try adb(try Self.amStartArgs(url: url, package: package))
-        guard result.status == 0, !Self.amStartIndicatesFailure(output: result.output) else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: Self.openURLFailureText(tail: result.tail, bundleID: sentWithoutPackage ? bundleID : nil))
-        }
-        refCenters = [:]
-        domBridgeRefs = [:]
-        if let package { currentPackage = package; lastTreeForegroundPackage = nil; departedTreePackage = nil }
-        // package なしで配った事実を DSL の openURL へ運ぶ(`StepNote.openURLSentWithoutPackageMarker`。読まれたら消える)。配らなかった回は前の値を残さない
-        pendingTypeNote = sentWithoutPackage ? StepNote.openURLSentWithoutPackageMarker : nil
-        persistState()
-    }
-
-    @discardableResult
-    public func install(packagePath: String) async throws -> String? {
-        try requireDeviceAnswers()
-        // .apks(App Bundle 由来のスプリット)は adb install に渡せない(単一 APK ではない)。
-        // 署名違いの入れ直し(AndroidSignatureMismatch)は bundletool の失敗出力が別の形なのでこちらには掛けない
-        if ApksBundle.isApks(path: packagePath) {
-            try installSplitBundle(apksPath: packagePath)
-            return nil
-        }
-        // Play Protect の門は adb(_:) が引数で掛ける(AdbInstallVerifier)
-        var result = try adb(["install", "-r", packagePath])
-        var note: String?
-        if !result.output.contains("Success"), AndroidSignatureMismatch.isMismatch(installOutput: result.output) {
-            let reinstalled = try reinstallAfterSignatureMismatch(
-                packagePath: packagePath, apkPackageName: AndroidPackageInspector.packageName(apkPath: packagePath))
-            (result, note) = (reinstalled.result, reinstalled.note)
-        }
-        guard result.output.contains("Success") else {
-            // 入れ直しの途中で落ちたら、アンインストール済み(データは消えた)ことも失敗文に残す
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "failed to install the app: \(result.tail)" + (note.map { " (\($0))" } ?? ""))
-        }
-        return note
-    }
-
-    /// 署名違いの入れ直し(方針は AndroidSignatureMismatch)。入れ直した結果と、呼び手が見せる1行(`install` の戻り値)を返す。
-    /// 入れ直しが失敗しても note は付く(消した事実は変わらない)ので、呼び手は result の成否と別に扱う
-    /// 子のサンドボックスからも通る形だけを撃つ(`uninstall <pkg>` / `install <apk>` / debuggable プローブ = AdbPolicy 許可済み)
-    func reinstallAfterSignatureMismatch(packagePath: String, apkPackageName: String?) throws -> (result: Shell.Result, note: String) {
-        // uninstall / install は期限なし = 撃つ関数の入口で端末が答えるか確かめる(AndroidDeviceAnswerTimeoutScanTests)
-        try requireDeviceAnswers()
-        let who = serial ?? "?"
-        let package = apkPackageName.flatMap { AndroidPackageName.isShellSafe($0) ? $0 : nil }
-        var debuggable: Bool?
-        if let package, let probe = WebViewDOMFallback.probeCommand(packageID: package),
-           let probed = try? adbAnswering(probe) {
-            debuggable = AndroidSignatureMismatch.installedDebuggable(probeOutput: probed.output, status: probed.status)
-        }
-        // 入れ直しの前提が package を要るので、名前が判らなければ事実が揃わない
-        // 入れ直してよいのは Emulator と確定したときだけ(読めない TCP の台は nil = 断る側)
-        let isEmulator: Bool? = package == nil ? nil : serial.flatMap(AndroidPhysicalness.resolve).map { !$0 }
-        let decision = AndroidSignatureMismatch.action(isEmulator: isEmulator, installedDebuggable: debuggable)
-        guard let package, case .reinstall(let reason) = decision else {
-            var unknown = true
-            if case .refuse(let u) = decision, package != nil { unknown = u }
-            throw DriverError.badResponse(status: 0, body: AndroidSignatureMismatch.refusalMessage(
-                serial: who, package: package, unknown: unknown))
-        }
-        // 消せたと確かめてから「消した」と言う(失敗した uninstall の後に入れ直しても同じ失敗になるだけ)
-        let removed = try adb(["uninstall", package])
-        guard removed.output.contains("Success") else {
-            throw DriverError.badResponse(status: Int(removed.status),
-                body: AndroidSignatureMismatch.uninstallFailedMessage(serial: who, package: package, tail: removed.tail))
-        }
-        let note = AndroidSignatureMismatch.reinstalledNotice(package: package, reason: reason)
-        return (try adb(["install", packagePath]), note)
-    }
-
-    /// .apks は bundletool へ委譲する(スプリットの選別は toc.pb の targeting = ApksBundle 参照)。
-    /// 端末の指定は `--device-id`(serial 無し = 接続が1台のときだけ通る adb と同じ意味論)
-    private func installSplitBundle(apksPath: String) throws {
-        guard let bundletool = ApksBundle.findBundletool() else {
-            throw DriverError.badResponse(status: 127,
-                body: ApksBundle.missingBundletoolMessage(apksPath: apksPath))
-        }
-        // bundletool は adb を自分で spawn する(= adb(_:) の門を通らない)ので、ここで明示的に掛ける
-        let result = try AdbInstallVerifier.withVerificationOff(adb: rawAdb) {
-            try Shell.run(ApksBundle.installArgs(
-                bundletool: bundletool, apksPath: apksPath, serial: serial, adb: adbPath))
-        }
-        guard result.status == 0 else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "failed to install the split bundle (.apks): \(result.tail)")
-        }
-    }
-
-    public func uninstall(bundleID: String) async throws {
-        try AndroidPackageName.require(bundleID)
-        try requireDeviceAnswers()
-        let result = try adb(["uninstall", bundleID])
-        guard result.output.contains("Success") else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "failed to uninstall the app: \(result.tail)")
-        }
-    }
-
-    /// フォアグラウンドのアプリが bundleID と一致するか(DSL の appIs)。
-    /// ホスト側で dumpsys を引く(ブリッジはアプリ内 a11y ツリーしか見えず、他プロセスの
-    /// window は見えない。AndroidForegroundWindows と同じ制約)
-    public func isAppForeground(bundleID: String) async throws -> Bool {
-        let result = try adbAnswering(["shell", "dumpsys", "window", "windows"])
-        guard result.status == 0 else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "dumpsys window windows failed: \(result.tail)")
-        }
-        let front = AndroidForegroundWindows.topmostAppPackage(dumpsys: result.output)
-        // 焦点の dumpsys は対象アプリが最前面と読めた回だけ撃つ(正常系に adb を足さない)
-        let shadeHolds = front == bundleID && shadeHoldsInputFocus(windows: result.output)
-        return try Self.isForeground(bundleID: bundleID, front: front, shadeHoldsInputFocus: shadeHolds)
-    }
-
-    /// **前面を読めないときは「前面でない」と答えず投げる**(`ForegroundUnreadable`)。false に畳むと、呼び手は
-    /// 「読めない」を「別のアプリが前面」と断定する。遷移の途中でも読めない
-    /// **入力の焦点をシェード(NotificationShade)が持つ間は前面と答えない**: `topmostAppPackage` は「`/` を含む最初の可視の窓」なので
-    /// シェードを下ろしていても下の対象アプリを返す。焦点の持ち主の判定は `inputFocusHeldByShade` の範囲に留める
-    /// (キーボード・トースト・権限のダイアログでは false にならない)
-    static func isForeground(bundleID: String, front: String?, shadeHoldsInputFocus: Bool = false) throws -> Bool {
-        guard let front else { throw ForegroundUnreadable() }
-        return front == bundleID && !shadeHoldsInputFocus
-    }
-
-    /// キーガードが出ているか。dumpsys が失敗したら `.failed`・行が無ければ `.notAnswerable`
-    public func keyguardShowing() async -> Probe<Bool> {
-        let result: Shell.Result
-        do { result = try adbAnswering(["shell", "dumpsys", "window", "displays"]) } catch { return .failed(error.localizedDescription) }
-        guard result.status == 0 else { return .failed("dumpsys window displays failed: \(result.tail)") }
-        guard let showing = AndroidForegroundWindows.keyguardShowing(displaysDumpsys: result.output) else { return .notAnswerable }
-        return .value(showing)
-    }
-
-    /// 窓の dumpsys が読めて、シェードの窓が可視でなければ `.value(false)`(焦点の dumpsys は撃たない)。読めなければ `.failed`
-    public func systemUIHoldsInputFocus() async -> Probe<Bool> {
-        let windows: Shell.Result
-        do { windows = try adbAnswering(["shell", "dumpsys", "window", "windows"]) } catch { return .failed(error.localizedDescription) }
-        guard windows.status == 0 else { return .failed("dumpsys window windows failed: \(windows.tail)") }
-        guard AndroidForegroundWindows.shadeCovering(dumpsys: windows.output) else { return .value(false) }
-        let focus: Shell.Result
-        do { focus = try adbAnswering(["shell", "dumpsys", "window", "displays"]) } catch { return .failed(error.localizedDescription) }
-        guard focus.status == 0 else { return .failed("dumpsys window displays failed: \(focus.tail)") }
-        return .value(AndroidForegroundWindows.inputFocusHeldByShade(dumpsys: focus.output))
-    }
-
-    /// 前面にアプリの窓が無い回も `.notAnswerable`(読めなかった = 投げた回だけ `.failed`)
-    public func foregroundAppID() async -> Probe<String> {
-        await Probe.of { try readForegroundAppID() }
-    }
-
-    /// `foregroundAppID()` の投げる口。`isAppForeground` は読めなかったことを `ForegroundUnreadable` へ写すのでこちらを使う
-    func readForegroundAppID() throws -> String? {
-        let result = try adbAnswering(["shell", "dumpsys", "window", "windows"])
-        guard result.status == 0 else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "dumpsys window windows failed: \(result.tail)")
-        }
-        return AndroidForegroundWindows.topmostAppPackage(dumpsys: result.output)
-    }
-
-    /// パッケージが入っているか。**判定できないときは nil**(adb 不調でも「未インストール」と
-    /// 断じない)。launch 失敗の切り分け文言に使う
-    public func isInstalled(bundleID: String) -> Bool? {
-        guard AndroidPackageName.isShellSafe(bundleID) else { return nil }
-        // 期限つき(凍結した端末は答えない。尽きたら不明 = nil。launch の門・一覧の呼び手を握らせない)
-        guard let result = try? adbProbe(["shell", "pm", "list", "packages", bundleID],
-                                         timeout: Self.deviceAnswerTimeoutSeconds),
-              result.status == 0 else { return nil }
-        // pm list packages は前方一致で引くので、行の完全一致で判定する
-        return result.output.split(separator: "\n")
-            .contains { $0.trimmingCharacters(in: .whitespaces) == "package:\(bundleID)" }
-    }
-
-    /// プロセスが走っているか(`pidof`)。**判定できないときは nil**(adb 不調を「走っていない」と断じない)。
-    /// 動いていないアプリの `am force-stop` も終了コード 0 で黙るので、止めたと言う前後の確認に使う
-    public func isRunning(bundleID: String) -> Bool? {
-        guard AndroidPackageName.isShellSafe(bundleID),
-              let result = try? adbProbe(["shell", "pidof", bundleID], timeout: Self.deviceAnswerTimeoutSeconds)
-        else { return nil }
-        let pids = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        if result.status == 0 { return !pids.isEmpty }
-        // pidof は該当無しで 1 を返す(出力は空)。それ以外の失敗は判定不能
-        return result.status == 1 && pids.isEmpty ? false : nil
-    }
-
-    /// OS が常駐させるパッケージ(`dumpsys package` の flags に PERSISTENT。systemui・phone 等)か。**判定できないときは nil**。
-    /// force-stop しても OS が再起動し、止めている間は画面(ステータスバー・通知)が崩れるので、テスト対象としては止めない
-    public func isPersistentPackage(bundleID: String) -> Bool? {
-        guard AndroidPackageName.isShellSafe(bundleID),
-              let result = try? adbProbe(["shell", "dumpsys", "package", bundleID], timeout: Self.deviceAnswerTimeoutSeconds),
-              result.status == 0 else { return nil }
-        return Self.packageDumpIsPersistent(result.output)
-    }
-
-    /// system のパッケージか(`-s` に居て `-3` に居ない)。**判定できないときは nil**。更新が当たった system アプリは両方に出ることがあり、
-    /// その場合は user 側を採る(`listPackages` と同じ規則)
-    public func isSystemPackage(bundleID: String) -> Bool? {
-        guard let all = try? listPackages(includeSystem: true) else { return nil }
-        guard let match = all.first(where: { $0.id == bundleID }) else { return nil }
-        return !match.isUser
-    }
-
-    /// `dumpsys package <pkg>` の出力に PERSISTENT フラグがあるか(`flags=[ … ]` または古い版の `pkgFlags=[ … ]` の行)
-    static func packageDumpIsPersistent(_ dump: String) -> Bool {
-        dump.split(separator: "\n").contains { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return (trimmed.hasPrefix("flags=[") || trimmed.hasPrefix("pkgFlags=["))
-                && trimmed.split(whereSeparator: { $0 == " " || $0 == "[" || $0 == "]" }).contains("PERSISTENT")
-        }
-    }
-
     /// 直近の launch でブリッジが止めた「前面に居座っていたアプリ」(止めていなければ nil)。ft_launch が応答の文に添える
-    public private(set) var lastLaunchStoppedForeground: String?
-
-    public func launch(bundleID: String) async throws {
-        beginAction()
-        lastLaunchStoppedForeground = nil
-        // force-stop+monkey+am start フォールバックと整定待ちはブリッジ側 handleLaunch() が持つ
-        // (ここでの追加 sleep は不要)
-        try AndroidPackageName.require(bundleID)
-        let lockBefore = rotationSettingsBeforeLaunch()
-        defer { restoreRotationSettings(lockBefore) }
-        lastLaunchStoppedForeground = try await withBridge { try await $0.launchReportingStoppedForeground(bundleID: bundleID) }
-        // 再起動で旧 snapshot の ref は無効。メモリ・永続化の両方から落とし、
-        // 以後の tap(ref:) を「先に snapshot」エラーに倒す(古い座標への誤タップ防止)
-        refCenters = [:]
-        domBridgeRefs = [:]
-        currentPackage = bundleID
-        departedTreePackage = nil
-        lastTreeForegroundPackage = nil  // 前の木の前面は launch した相手より古い(焦点なしの文の名指しは木の前面が先)
-        persistState()
-    }
-
-    /// 状態を保持したまま前面化する。ブリッジの launch(force-stop+再起動)は使わず adb 直で
-
-    /// ブリッジを経由せず画面を変えた後の整定。**ブリッジの QuietWaiter(a11y イベント駆動)**を
-    /// 呼ぶ(プッシュ型。PT-2 の第1原則)。
-    ///
-    /// **固定 sleep にしない**: 固定値はマシン性能・並列負荷・アニメーション長で過不足が出る
-    /// (iOS 側で同じ問題を実測した。PT-3.8)。ブリッジが応答しない・旧版(v19 未満)で
-    /// ルートが無い等で失敗したときだけ 800ms へ落ちる(整定ゼロで進むと直後の
-    /// snapshot が遷移前の画面を掴むため、黙って素通ししない)。
-    private func settleViaBridge() async {
-        if SettleOverride.skip { return }  // settle: false = 操作後の整定待ちを全部飛ばす(800ms の縮退も含む)
-        do {
-            try await withBridge { try await $0.settle() }
-        } catch {
-            try? await Task.sleep(nanoseconds: 800_000_000)
-        }
-    }
-
-    /// monkey の失敗出力から引数のエコー(`bash arg:` / `args:` / ` arg:` / `data=`。失敗のたびに十数行)を
-    /// 落とし、理由の行(例 `** No activities found to run, monkey aborted.`)だけを残す。
-    /// 残る行が無ければ元の出力をそのまま返す(理由を消して空文にしない)
-    static func monkeyFailureDetail(_ output: String) -> String {
-        let echoPrefixes = ["bash arg:", "args:", "arg:", "data="]
-        let kept = output.split(separator: "\n").filter { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return !trimmed.isEmpty && !echoPrefixes.contains { trimmed.hasPrefix($0) }
-        }
-        return kept.isEmpty ? output : kept.joined(separator: "\n")
-    }
-
-    /// 前面化の monkey の引数。**`--pct-syskeys 0` を外さない** —— monkey は起動前に「システムキーの割合 > 0 なのに
-    /// 端末に物理キーが無い」を検査して何も送らずに終わる(exit 251・出力は `** SYS_KEYS has no physical keys but with
-    /// factor 2.0%.` だけ)。Android 17 の Pixel 10 Pro の Emulator で 12/12 そうなった。形は `AdbPolicy` と同期。
-    /// パッケージ名を adb shell へ埋めるので、組み立てる前に検める(呼び手の検めに頼らない)
-    static func activateMonkeyArguments(bundleID: String) throws -> [String] {
-        try AndroidPackageName.require(bundleID)
-        return ["shell", "monkey", "--pct-syskeys", "0", "-p", bundleID, "-c", "android.intent.category.LAUNCHER", "1"]
-    }
-
-    /// ランチャーが送る intent と同じ形の `am start` の引数(`-f 0x10200000` = NEW_TASK|RESET_TASK_IF_NEEDED)。
-    /// ブリッジの `BridgeRouter.attemptLaunch` と同期。形は `AdbPolicy` と同期
-    static func launcherStartArguments(component: String) throws -> [String] {
-        guard AndroidPackageNameGrammar.isLauncherComponent(component) else {
-            throw DriverError.badResponse(status: 400, body: "not a valid Android component name: \"\(component)\"")
-        }
-        return ["shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-                "-f", "0x10200000", "-n", component]
-    }
-
-    /// `cmd package resolve-activity --brief` の出力から `<pkg>/<class>` の行を取る(最後の `/` を含む行)。無ければ nil
-    /// 対象のパッケージの起動口だけを返す(LAUNCHER が複数あると選択画面 `android/…ResolverActivity` が返る = nil で monkey へ戻す)
-    static func parseLauncherComponent(_ output: String, bundleID: String) -> String? {
-        var found: String?
-        for line in output.split(separator: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.contains("/") { found = trimmed }
-        }
-        return found.flatMap { AndroidPackageNameGrammar.isLauncherComponent($0) && $0.hasPrefix(bundleID + "/") ? $0 : nil }
-    }
-
-    /// パッケージの LAUNCHER の起動口。解決できない(読めない・出力が想定外)ときは nil = 呼び手は monkey へ戻る
-    func launcherComponent(bundleID: String) throws -> String? {
-        try AndroidPackageName.require(bundleID)
-        let result = try adbAnswering(["shell", "cmd", "package", "resolve-activity", "--brief",
-                                       "-c", "android.intent.category.LAUNCHER", bundleID])
-        guard result.status == 0 else { return nil }
-        return Self.parseLauncherComponent(result.output, bundleID: bundleID)
-    }
-
-    /// ランチャー intent を送る(起動中ならタスクが前面に来るだけ)。
-    public func activate(bundleID: String) async throws {
-        beginAction()
-        try AndroidPackageName.require(bundleID)
-        try requireDeviceAnswers()
-        let lockBefore = rotationSettingsBeforeLaunch()
-        defer { restoreRotationSettings(lockBefore) }
-        // ランチャーと同じ intent(MAIN/LAUNCHER)で前面へ出す。monkey の intent は action・category が無く、既存タスクの root と
-        // 一致せず standard の Activity が積まれる。起動口を解決できないときだけ monkey
-        let result: Shell.Result
-        if let component = try launcherComponent(bundleID: bundleID) {
-            result = try adb(try Self.launcherStartArguments(component: component))
-        } else {
-            result = try adb(try Self.activateMonkeyArguments(bundleID: bundleID))
-        }
-        guard result.status == 0 else {
-            throw DriverError.badResponse(status: Int(result.status),
-                body: "failed to bring the app to the foreground: \(Self.monkeyFailureDetail(result.tail))")
-        }
-        // monkey は intent 送信のみで遷移完了を待たないため、直後の snapshot が遷移前の画面を
-        // 掴まないよう整定を待つ(settleViaBridge)
-        await settleViaBridge()
-        // **intent を送れたことは前面に来たことではない**: ロック画面・通知シェードの下ではアプリが前面に来ず、成功と返すと
-        // 呼び手は「戻した」と読んで先へ進む。シェードの窓が入力フォーカスを持つなら断る(読めなければ黙る = 従来どおり)
-        if let displays = try? adbAnswering(["shell", "dumpsys", "window", "displays"]),
-           displays.status == 0, let refusal = Self.activateBlockedByShade(bundleID: bundleID, displaysDumpsys: displays.output) {
-            throw DriverError.badResponse(status: 409, body: refusal)
-        }
-        restoreStateIfNeeded()  // 状態保持の前面化なので refs は維持(空の状態で persist して消さない)
-        currentPackage = bundleID
-        lastTreeForegroundPackage = nil
-        departedTreePackage = nil
-        persistState()
-    }
-
-    /// activate の直後にシェード・クイック設定・ロック画面の窓が入力フォーカスを持っていれば断りの文。そうでなければ nil。
-    /// ロック画面と通知シェードは窓名(NotificationShade)から分けられないので両方を名指しする
-    static func activateBlockedByShade(bundleID: String, displaysDumpsys: String) -> String? {
-        guard AndroidForegroundWindows.inputFocusHeldByShade(dumpsys: displaysDumpsys) else { return nil }
-        return "the launch intent for \(bundleID) was sent, but the app did not come to the front: the notification shade,"
-            + " quick settings or the lock screen holds the input focus (a PIN lock cannot be dismissed by the tool)."
-            + " Close the shade (DSL: back() / MCP: ft_navigate back) or unlock the device, then bring the app back."
-    }
-
-    /// タスク一覧(最近使ったアプリ)を開く。**gRPC の名前付きキーは使わない**(理由は home())。
-    /// adb keyevent 直行。
-    public func openAppSwitcher() async throws {
-        beginAction()
-        try sendKeyevent("KEYCODE_APP_SWITCH", what: "opening the app switcher")
-        let sentAt = ContinuousClock.now
-        // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(activate と同様)
-        await settleViaBridge()
-        await waitOutAppSwitch(since: sentAt)
-    }
-
-    /// **アプリを切り替えるキー(HOME・APP_SWITCH)の後 `appSwitchTimeout` は次の入力を撃たない**。Android の入力の配送
-    /// (AOSP InputDispatcher)は切り替えのキーを受けると上限 APP_SWITCH_TIMEOUT(500ms)まで切り替えを待ち、上限までに
-    /// 済まなければ**その時点で配送待ちの入力を捨てる**(端末ログ「Dropped event because of pending overdue app switch」)。
-    /// その間に撃ったドラッグは途中の MOVE から捨てられて「injectInputEvent was refused」の赤になり、DOWN だけが届いた形は
-    /// ランチャーが長押しと読んだ(Pixel 3a の tapAppIcon。捨てられた時刻はどれもホームのキーの 0.49〜0.5 秒後)。
-    /// 起点はキーを送るコマンドが戻った時刻(端末がキーを作った時刻より後 = 待ちが足りなくならない側)。整定待ちの間に過ぎていれば待たない
-    static let appSwitchTimeout: Duration = .milliseconds(500)
-
-    static func appSwitchWaitRemaining(elapsed: Duration) -> Duration {
-        elapsed >= appSwitchTimeout ? .zero : appSwitchTimeout - elapsed
-    }
-
-    private func waitOutAppSwitch(since sentAt: ContinuousClock.Instant) async {
-        let remaining = Self.appSwitchWaitRemaining(elapsed: ContinuousClock.now - sentAt)
-        guard remaining > .zero else { return }
-        try? await Task.sleep(for: remaining)
-    }
-
-    /// ホーム画面に戻る。**gRPC の名前付きキー("GoHome" 等)は使わない** — 成功を返すのに
-    /// キーが届かない無音 no-op(emulator 36.5.10 / API 36 の2台で確認。
-    /// GoHome も AppSwitch も前面が変わらず、adb keyevent なら戻る。送出中の getevent は1イベントも
-    /// 受けず、guest の入力デバイスは gpio-keys と multi-touch だけ = キーの載る先が無い。
-    /// gpio-keys に載る KEY_POWER/KEY_SLEEP = sleepWake だけは届く。DS-16.3)。
-    /// adb keyevent 直行。
-    public func home() async throws {
-        beginAction()
-        try sendKeyevent("KEYCODE_HOME", what: "going to the home screen")
-        let sentAt = ContinuousClock.now
-        // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(openAppSwitcher と同様)
-        await settleViaBridge()
-        await waitOutAppSwitch(since: sentAt)
-    }
-
-    /// 前の画面へ戻る。**gRPC "GoBack" は使わない** — 成功を返すのにキーが届かない
-    /// (実機で確認。KEY_WAKEUP 不発と同型の無音 no-op。機序は home())。adb keyevent 直行。
-    public func back() async throws {
-        beginAction()
-        try sendKeyevent("KEYCODE_BACK", what: "going back")
-        // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(home() と同様)
-        await settleViaBridge()
-    }
+    public internal(set) var lastLaunchStoppedForeground: String?
 
     public var supportsCacheBypass: Bool { true }
     /// 鮮度はキャッシュ迂回の読み直しで担う(整定の周期は従来どおり。XCUITest だけの性質)
@@ -987,13 +550,13 @@ public final class AndroidDriver: AppDriver {
     /// ステップ実行器の期待(`RefExpectationScope`)を**自分の表**と照らし、食い違えば撃たずに断る。
     /// 内側の BridgeClient へは期待を外して渡す(呼び手が `withoutStepExpectation` で包む)—— あちらの表は DOM の差し込み前で、
     /// DOM の ref は `bridgeRef` で別の番号へ写るので、照らすと誤って断る
-    private func refuseIfStepExpectationContradicts(_ ref: Int?) throws {
+    func refuseIfStepExpectationContradicts(_ ref: Int?) throws {
         guard let ref, let expected = RefExpectationScope.expected, let latest = refExpectationTable[ref],
               RefExpectationScope.contradicts(expected, latest: latest) else { return }
         throw DriverError.staleRef(detail: RefExpectationScope.refusalDetail(ref: ref, expected: expected, latest: latest))
     }
 
-    private func withoutStepExpectation<T>(_ body: () async throws -> T) async rethrows -> T {
+    func withoutStepExpectation<T>(_ body: () async throws -> T) async rethrows -> T {
         try await RefExpectationScope.$expected.withValue(nil) { try await body() }
     }
 
@@ -1004,258 +567,6 @@ public final class AndroidDriver: AppDriver {
         // 離れた先で操作を届けた = 利用者がそのアプリで続けている(リンクで開いたブラウザ・ランチャーから別のアプリ)。
         // 残すと、そこで焦点なしに落ちた文が「離れた側が前面に居ない・落ちたかも」と事実と逆を言う
         departedTreePackage = nil
-    }
-
-    public func clearInput(ref: Int?) async throws {
-        beginAction()
-        restoreStateIfNeeded()
-        try refuseIfStepExpectationContradicts(ref)
-        let target = bridgeRef(ref)
-        // ref 無し = 焦点の欄を消す。解除画面(PIN)が焦点を持つと、その欄(空の PIN)を「消した」と読み返して成功を返し、
-        // アプリの欄は残っていた。覆いが焦点を持つなら撃たない(ft_type と同じ理由・同じ文言)
-        if ref == nil, shadeHoldsInputFocus() { throw Self.coveredFieldError() }
-        do {
-            try await withoutStepExpectation { try await withBridge { try await $0.clearInput(ref: target) } }
-        } catch let error as DriverError {
-            throw Self.noFocusFrontAdvice(after: error, front: noInputFocusFront(after: error),
-                                          lastTreePackage: noFocusTreePackage) ?? error
-        }
-    }
-
-    /// 入力フォーカス不在で落ちた直後の前面。**シェードはアプリ窓を覆うだけで最前面のアプリは下のまま**なので
-    /// 窓の並びから覆いを見る(`topmostAppPackage` だけではシェードの下のアプリが返る)。照会は「フォーカス不在」の回だけ・不明は nil
-    private func noInputFocusFront(after error: DriverError) -> String? {
-        guard case .badResponse = error,
-              let result = try? adbAnswering(["shell", "dumpsys", "window", "windows"]), result.status == 0 else { return nil }
-        return shadeHoldsInputFocus(windows: result.output)
-            ? "com.android.systemui" : AndroidForegroundWindows.topmostAppPackage(dumpsys: result.output)
-    }
-
-    /// 落ちた直後にソフトキーボードが出ているか(読めない・ブリッジの失敗以外は false)。ref 無しの type の案内用
-    private func noInputFocusKeyboardShown(after error: DriverError) -> Bool {
-        guard case .badResponse = error,
-              let result = try? adbAnswering(["shell", "dumpsys", "window", "windows"]), result.status == 0 else { return false }
-        return AndroidForegroundWindows.keyboardVisible(dumpsys: result.output)
-    }
-
-    /// 通知シェード・クイック設定・解除画面が入力フォーカスを持つか。読めないときは false(覆いの案内も、追加の BACK も撃たない側)
-    public func shadeHoldsInputFocus() -> Bool {
-        guard let windows = try? adbAnswering(["shell", "dumpsys", "window", "windows"]), windows.status == 0 else { return false }
-        return shadeHoldsInputFocus(windows: windows.output)
-    }
-
-    /// `windows` = 読み済みの `dumpsys window windows`。窓が可視の回だけ焦点を読む(正常系に adb を足さない)
-    private func shadeHoldsInputFocus(windows: String) -> Bool {
-        guard AndroidForegroundWindows.shadeCovering(dumpsys: windows),
-              let focus = try? adbAnswering(["shell", "dumpsys", "window", "displays"]), focus.status == 0 else { return false }
-        return AndroidForegroundWindows.inputFocusHeldByShade(dumpsys: focus.output)
-    }
-
-    /// ホストの ref をブリッジが知っている ref へ写す(DOM 由来だけ差し替わる。domBridgeRefs 参照)。
-    /// **タップ系は写さない** —— あちらは座標をホストが持っているので、写すと逆に古い a11y の
-    /// 中心へ撃つことになる
-    private func bridgeRef(_ ref: Int?) -> Int? {
-        guard let ref else { return nil }
-        return domBridgeRefs[ref] ?? ref
-    }
-
-    /// ソフトキーボードを閉じる(DSL の hideKeyboard)。ブリッジの /hidekeyboard
-    /// (BridgeRouter.handleHideKeyboard、ESCAPE キー注入)経由。adb keyevent 直行にしない
-    /// (back() と違い、ESCAPE は IME にだけ吸われる想定でアプリの画面遷移を起こさない)
-    /// ソフトキーボードを閉じる。**ESCAPE は効かない**(実機で確認。ブリッジの
-    /// /hidekeyboard は撃っても IME が閉じない)ので、唯一効く BACK キーを使う。
-    /// **BACK は出ていないときに撃つと画面が戻ってしまう**ため、必ず dumpsys で可視を確かめてから
-    /// 撃つ(hideKeyboard は冪等が契約。出ていなければ no-op)
-    public func hideKeyboard() async throws { beginAction(); _ = try await hideKeyboardIfShown() }
-
-    /// 出ていなければ何も送らずに false(AppDriver.hideKeyboardIfShown の doc)
-    public func hideKeyboardIfShown() async throws -> Bool {
-        beginAction()
-        // **読めないを「出ていない」に畳まない**(デバイスが居ない・adb が詰まった回に成功を返していた)
-        let dumpsys = try adbAnswering(["shell", "dumpsys", "window", "windows"])
-        guard dumpsys.status == 0 else {
-            throw DriverError.badResponse(status: Int(dumpsys.status),
-                body: "could not read whether the keyboard is showing (dumpsys window): \(dumpsys.tail)")
-        }
-        guard AndroidForegroundWindows.keyboardVisible(dumpsys: dumpsys.output) else { return false }
-        // **通知シェード・クイック設定が前面だと BACK はそれを畳むだけでキーボードは残る**。クイック設定は
-        // 「クイック設定 → 通知シェード → 閉じる」の2回の BACK で畳まれ、キーボード用の BACK はその後の1回(合わせて最大 3 回)。
-        // 覆いが残っている間だけ BACK を重ね、覆いが無くなってからの1回は従来の1回と同じ(読み直さずに成功とする)。
-        // 上限まで撃ってもキーボードが残るなら、閉じたと言わず断る
-        // 覆いは焦点で見る: 通知の到着でも窓は可視になりうるが BACK はキーボードに届く。閉じ途中を見て重ねると、2回目がアプリの画面を戻す
-        var covered = shadeHoldsInputFocus(windows: dumpsys.output)
-        for _ in 0..<Self.hideKeyboardMaxBacks {
-            try sendKeyevent("KEYCODE_BACK", what: "hiding the keyboard")
-            await settleViaBridge()
-            guard covered else { return true }
-            let again = try adbAnswering(["shell", "dumpsys", "window", "windows"])
-            guard again.status == 0, AndroidForegroundWindows.keyboardVisible(dumpsys: again.output) else { return true }
-            covered = shadeHoldsInputFocus(windows: again.output)
-        }
-        throw DriverError.badResponse(status: 422, body: "the keyboard is still showing after \(Self.hideKeyboardMaxBacks) BACK presses:"
-            + " the notification shade or quick settings is in front and took them. Close it first (DSL: back() / MCP: ft_navigate back),"
-            + " then hide the keyboard")
-    }
-
-    /// クイック設定(畳み 2 回)+ キーボード(1 回)
-    static let hideKeyboardMaxBacks = 3
-
-    /// ブリッジ snapshot の結果をホスト側 ref テーブルにも写す(CLI プロセス跨ぎの手動駆動を保つ)。internal = テストが表を置く口
-    func syncLocalState(from snapshot: SnapshotResponse) {
-        var centers: [Int: (x: Double, y: Double)] = [:]
-        for element in snapshot.elements {
-            centers[element.ref] = (x: element.frame.centerX, y: element.frame.centerY)
-        }
-        refCenters = centers
-        refExpectationTable = Dictionary(snapshot.elements.map { ($0.ref, RefExpectation($0)) },
-                                         uniquingKeysWith: { first, _ in first })
-        screen = snapshot.screen
-        persistState()
-    }
-
-    public func type(ref: Int?, text: String) async throws {
-        // ref は**ブリッジまで通す**(ホスト側で tap+ref:nil に分解しない)。分解すると
-        // ブリッジは「フォーカス中のフィールドへ注入」(findFocus)しかできず、直前の scene で
-        // 別フィールドがフォーカスを保持している+フォーカス遷移が負荷で遅れた実行で
-        // 旧フィールドへ誤追記する(hello123secret42 事故)。ブリッジの ref 経路
-        // (InputInjector.setTextAppendingAt)は「タップ点にある editable ノードそのもの」へ
-        // SET_TEXT + 期限内リトライするため、誤爆が構造的に起きない。
-        // v10-v12 のブリッジ側修正がここの分解のせいで一度も実行されていなかった。
-        //
-        // 末尾の改行1つは ACTION_SET_TEXT では文字として入るだけで IME アクションにならないため、
-        // 分離して本文の SET_TEXT 後に Enter キーイベントを送る(pressEnter と同じ経路。文中の
-        // 改行はそのまま文字として本文に残す)
-        restoreStateIfNeeded()
-        beginAction()
-        try refuseIfStepExpectationContradicts(ref)
-        let target = bridgeRef(ref)
-        let (main, hasTrailingNewline) = Self.splitTrailingNewline(text)
-        do {
-            guard hasTrailingNewline else {
-                pendingTypeNote = try await withoutStepExpectation { try await withBridge {
-                    try await $0.type(ref: target, text: text)
-                    return $0.lastActionNote
-                    } }
-                noteInnerNewline(main)
-                typedSinceLastTap = true
-                return
-            }
-            // 本文が空でも ref があれば SET_TEXT を通し、対象ノードへのフォーカス確立を維持する
-            pendingTypeNote = try await withoutStepExpectation { try await withBridge {
-                try await $0.type(ref: target, text: main)
-                return $0.lastActionNote
-                } }
-            noteInnerNewline(main)
-        } catch let error as DriverError {
-            // 前面が systemui(通知シェード・クイック設定・ロック画面・アシスタント)ならそれが入力フォーカスを持っている。
-            // 照会は「フォーカス不在」で落ちた回だけ(正常系には掛からない)
-            // 失敗の種類に依らず覆い・アプリ不在を言う(ロック画面の下の SET_TEXT 拒否・アプリが落ちた後の読み返しの失敗)
-            let front = noInputFocusFront(after: error)
-            // **木の前面を帳簿より先に使う**: 帳簿(currentPackage)は端末ごとの控えのファイルから別のプロセスの値が戻りうる
-            // (同じ端末で前に別のアプリを launch したプロセス)。帳簿を先にすると、このプロセスの木が e2e.android のときに
-            // 「the app of the last tree」として e2ey.flutter を名指し「落ちたか離れた」と誤って言った(Pixel 3a・MCP)。
-            // このプロセスの launch / activate / openURL は木の控えを消すので、その後は帳簿(撃った相手)が使われる
-            let lastTree = noFocusTreePackage
-            throw Self.typeNoFocusAdvice(after: error, hadRef: ref != nil, front: front, lastTreePackage: lastTree,
-                                         keyboardShown: ref == nil && noInputFocusKeyboardShown(after: error),
-                                         fieldTypedSinceLastTap: typedSinceLastTap)
-                ?? Self.noFocusFrontAdvice(after: error, front: front, lastTreePackage: lastTree) ?? error
-        }
-        do {
-            try await sendEnter()
-        } catch let error as DriverError {
-            throw Self.enterAfterTypedBody(error)
-        }
-    }
-
-    /// 打てた後にだけ足す(読まれなかった注記は次の操作の頭 = beginAction で消える)
-    private func noteInnerNewline(_ body: String) {
-        guard body.contains("\n") else { return }
-        pendingTypeNote = [pendingTypeNote, Self.innerNewlineNote(bridgeNote: pendingTypeNote)].compactMap { $0 }.joined(separator: " / ")
-    }
-
-    /// 末尾の改行1つだけを分離する(text 全体が "\n" のときは分離しない=本文なしの pressEnter 相当に
-    /// 潰さない)。戻り値: (本文, 末尾に改行があったか)
-    static func splitTrailingNewline(_ text: String) -> (String, Bool) {
-        guard text != "\n", text.hasSuffix("\n") else { return (text, false) }
-        return (String(text.dropLast()), true)
-    }
-
-    /// Enter キーを押す(フォーカス中の入力欄への IME アクション相当)。ブリッジの /pressEnter
-    /// (ACTION_IME_ENTER)を優先する: ソフトキーボード表示中の View/XML EditText では keyevent 66
-    /// が IME に吸われ OnEditorActionListener に届かない(Compose は独自のキーイベント処理経路の
-    /// ため keyevent でも発火する。実機実測で確認済み)。404(旧ブリッジ未実装)/409(フォーカス無し
-    /// 等)/501(API 30未満)は下のキーイベント経路へフォールバックする。bridgeConnectionRefused
-    /// 等それ以外のエラーは握り潰さずそのまま投げる。
-    /// ブリッジが「入力フォーカスが無い」と言うときの目印(InputInjector と同期。
-    /// **文言ではなくこの接頭辞で判定する** —— 文言は英語化で変わる)
-    static let noInputFocusMarker = "no-input-focus"
-    /// 注入器の no-input-focus の文に付く MCP 向けの対処(InputInjector.java の lastState と同期。変わると落とせず残るだけ)
-    static let bridgeRefAdvice = " (tap the field by ref first)"
-
-    /// ブリッジの pressEnter が失敗したあとの分岐(純関数 = 単体テストで固定する)。
-    /// nil = キーイベントへフォールバックしてよい / 非 nil = このエラーで止める。
-    ///
-    /// **「フォーカスが無い」だけはフォールバックしない**(実測)。
-    /// 409 は2種類あり、「IME アクションが失敗」はキーイベントで救えるが、
-    /// 「そもそも入力フォーカスが無い」は**誰も受け取らない**ので、生の Enter を
-    /// 撃って成功を返すと沈黙した誤りになる(入力欄のタップに失敗したまま
-    /// 検索が実行されず、原因から遠いところで落ちていた)。
-    /// 目印はブリッジ側の `no-input-focus:` 接頭辞(InputInjector。文言は英語化で変わるので
-    /// 接頭辞で判定する)
-    static func pressEnterAbort(after error: DriverError) -> DriverError? {
-        guard case .badResponse(let status, let body) = error,
-              status == 404 || status == 409 || status == 501 else { return error }
-        if body.contains(multiLineNotInTreeMarker) {
-            return DriverError.badResponse(status: status,
-                body: "\(multiLineNotInTreeMarker): pressEnter did nothing: the focused field makes a new line on Enter but the keyboard squeezed it out of"
-                    + " the accessibility tree, and a key event Enter sent to such a field can move focus elsewhere instead of"
-                    + " adding the line. Close the keyboard (hideKeyboard) and bring the field on screen, then tap it and press"
-                    + " Enter again")
-        }
-        guard body.contains(noInputFocusMarker) else { return nil }
-        return DriverError.badResponse(status: status,
-            body: "pressEnter did nothing: no field has input focus (the bridge found no focused input field to send Enter to)."
-                + " Tap the field by ref first (ft_type with ref does this for you). If the field is not in the tree"
-                + " (the keyboard can push it off the screen) that tap is not possible: the text may already be in the"
-                + " field, so read it with ft_snapshot after ft_hide_keyboard instead of typing it again")
-    }
-
-    /// ブリッジが「焦点の欄は Enter が改行になるが木に無い」と言うときの目印(InputInjector.pressImeEnter と同期)。止める側:
-    /// 木から落ちた View の複数行の欄へのキーイベントは改行を入れず焦点を別の部品へ移した(実機 Pixel 4a / 3a)
-    static let multiLineNotInTreeMarker = DriverError.multiLineNotInTreeMarker
-    /// ブリッジが「焦点の欄は木に無いが入力接続は生きている」と言うときの目印(InputInjector.pressImeEnter と同期。文言でなく接頭辞で見る)
-    static let fieldNotInTreeMarker = "field-not-in-tree"
-    /// その回にキーイベントで Enter を送った事実(木に欄が無いので値も改行の有無も読み返せない = 言っておく)
-    static let enterSentToFieldNotInTreeNote = "Enter was sent as a key event: the focused field is not in the accessibility tree"
-        + " (a field squeezed by the keyboard can drop out of it); the field is not one where Enter makes a new line, but whether the key event ran its action (submit / next) was not checked"
-
-    public func pressEnter() async throws {
-        beginAction()
-        try await sendEnter()
-    }
-
-    /// Enter を送る本体。type の末尾の改行からも呼ぶので、注記は消さずに追記する(type の注記に続ける)
-    private func sendEnter() async throws {
-        var fieldNotInTree = false
-        do {
-            try await withBridge { try await $0.pressEnter() }
-            return
-        } catch let error as DriverError {
-            if let abort = Self.pressEnterAbort(after: error) { throw abort }
-            if case .badResponse(_, let body) = error, body.contains(Self.fieldNotInTreeMarker) { fieldNotInTree = true }
-        }
-        // gRPC の名前付きキーは使わない(理由は home())。"Enter" は GoHome/AppSwitch と同じ
-        // sendKey なので同型の無音 no-op になる — ここは成功が返ると adb へ落ちない救済経路で、
-        // 失敗の型が沈黙(誤った成功)なので単独では再現していないが塞ぐ
-        try sendKeyevent("66", what: "sending the Enter key")
-        // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(home() と同様)。
-        // ブリッジ経路はサーバ側 settle() 込みで応答するため不要
-        await settleViaBridge()
-        // 送れた後にだけ足す(type の末尾の改行から来た回は type の注記に続ける)
-        if fieldNotInTree {
-            pendingTypeNote = [pendingTypeNote, Self.enterSentToFieldNotInTreeNote].compactMap { $0 }.joined(separator: " / ")
-        }
     }
 
     public func swipe(_ direction: FTSwipeDirection) async throws {
@@ -1506,230 +817,7 @@ public final class AndroidDriver: AppDriver {
     /// already restored). Auto-rotate must be off for `user_rotation` to stick, so both settings
     /// are captured/restored together, user_rotation before accelerometer_rotation (writing
     /// accelerometer back to auto=1 first would let physical/simulated tilt override the angle).
-    private var originalRotationSettings: (userRotation: Int, accelerometerRotation: Int)?
-
-    /// Android Surface.ROTATION_*。**どちらの landscape でもよい**(契約は「アプリの UI が
-    /// 横になること」で、物理方向はテストから観測できないので約束しない。FTOrientation の宣言を参照)
-    private static func androidRotation(for orientation: FTOrientation) -> Int {
-        switch orientation {
-        case .portrait: return 0
-        case .landscape: return 1
-        }
-    }
-
-    /// **終了コードを見る**(失敗の出力を既定の 0/1 へ畳むと、`restoreOrientationIfNeeded` が
-    /// その偽の値をデバイスへ書き戻す)。"null"(未設定)は成功の出力なので既定へ倒してよい
-    private func currentRotationSettings() throws -> (userRotation: Int, accelerometerRotation: Int) {
-        let userResult = try adbAnswering(["shell", "settings", "get", "system", "user_rotation"])
-        guard userResult.status == 0 else {
-            throw DriverError.badResponse(status: Int(userResult.status),
-                body: "failed to read user_rotation: \(userResult.tail)")
-        }
-        let accelResult = try adbAnswering(["shell", "settings", "get", "system", "accelerometer_rotation"])
-        guard accelResult.status == 0 else {
-            throw DriverError.badResponse(status: Int(accelResult.status),
-                body: "failed to read accelerometer_rotation: \(accelResult.tail)")
-        }
-        let userRotation = Int(userResult.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let accel = Int(accelResult.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1
-        return (userRotation, accel)
-    }
-
-    /// ホスト側の回転の設定の読み書き。読みは終了コードを見る(`currentRotationSettings`)
-    public func readRotationSettings() throws -> AndroidRotationSettings {
-        let value = try currentRotationSettings()
-        return AndroidRotationSettings(userRotation: value.userRotation, accelerometerRotation: value.accelerometerRotation)
-    }
-
-    /// **user_rotation を先に**(accelerometer を先に auto へ戻すと傾きが角度を上書きする)。終了コードが非ゼロなら投げる
-    public func writeRotationSettings(_ settings: AndroidRotationSettings) throws {
-        for (key, value) in [("user_rotation", settings.userRotation), ("accelerometer_rotation", settings.accelerometerRotation)] {
-            let result = try adbAnswering(["shell", "settings", "put", "system", key, String(value)])
-            guard result.status == 0 else {
-                throw DriverError.badResponse(status: Int(result.status), body: "failed to write \(key): \(result.tail)")
-            }
-        }
-    }
-
-    /// 起動に使う `monkey` は終わりに回転の設定を書き換える(固定を解く 1/0→1/1・auto を切る 0/1→0/0・縦へ落とす 1/0→0/0。実測)ので、
-    /// 起動の前の両設定を**固定か auto かに関わらず**控える。読めなければ nil(何もしない)
-    private func rotationSettingsBeforeLaunch() -> (userRotation: Int, accelerometerRotation: Int)? {
-        try? currentRotationSettings()
-    }
-
-    /// 起動の後に設定が起動前と違っていたら書き戻す(書く値は `rotationRestoreWrites`)。**user_rotation を先に**(rotate(to:) と同じ順)
-    private func restoreRotationSettings(_ before: (userRotation: Int, accelerometerRotation: Int)?) {
-        guard let before, let after = try? currentRotationSettings() else { return }
-        for write in Self.rotationRestoreWrites(before: before, after: after) {
-            _ = try? adbAnswering(["shell", "settings", "put", "system", write.key, String(write.value)])
-        }
-    }
-
-    /// 起動の前後の回転設定から、書き戻す値(純粋)。固定(accelerometer_rotation=0)だった端末は**両方の値**を比べる
-    /// (accelerometer だけ見ると 1/0→0/0 = 縦へ落ちた形を「解けていない」と読む)。auto だった端末は accelerometer だけ戻す
-    /// (auto の user_rotation は OS が決めるので触らない)。同じなら空
-    static func rotationRestoreWrites(before: (userRotation: Int, accelerometerRotation: Int),
-                                      after: (userRotation: Int, accelerometerRotation: Int)) -> [(key: String, value: Int)] {
-        if before.accelerometerRotation == 0 {
-            guard after.userRotation != before.userRotation || after.accelerometerRotation != 0 else { return [] }
-            return [("user_rotation", before.userRotation), ("accelerometer_rotation", 0)]
-        }
-        guard after.accelerometerRotation != before.accelerometerRotation else { return [] }
-        return [("accelerometer_rotation", before.accelerometerRotation)]
-    }
-
-    /// 回転の待ちの安全上限[秒]。**判定には使わない** —— 回れない形(縦専用・ランチャー等の宣言)は
-    /// `AndroidDisplayRotation.refusal` で即座に断るので、これを払うのは宣言が回れるのに画面が追いつかない
-    /// ときだけ(負荷下の emulator で 5 秒を超えて回り切った実測あり。以前の 5 秒の判定期限はそれを赤にしていた)。
-    /// 値は1操作の HTTP 予算(`BridgeClient.Timeout.interaction`)と同じ —— それより長く占有すると、
-    /// MCP / ライブ操作の外側の期限(command watchdog 等)に掛かる。尽きたら「宣言は回れる・画面はまだ」と言う
-    static let rotationStallCapSeconds: Double = BridgeClient.Timeout.interaction
-    /// 宣言による拒否を確定する連続観測回数。前面が切り替わる瞬間の `mLastOrientation` は直前のアプリの
-    /// 値が残りうるので、1回の観測では断らない
-    static let rotationRefusalConfirmations = 2
-
-    public func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
-        beginAction()
-        if originalRotationSettings == nil {
-            originalRotationSettings = try currentRotationSettings()
-        }
-        _ = try adbAnswering(["shell", "settings", "put", "system", "user_rotation",
-                              String(Self.androidRotation(for: orientation))])
-        _ = try adbAnswering(["shell", "settings", "put", "system", "accelerometer_rotation", "0"])
-        let wantsLandscape = orientation != .portrait
-        let deadline = Date().addingTimeInterval(Self.rotationStallCapSeconds)
-        var refusals = 0
-        var lastDisplay = AndroidDisplayRotation.State(requestedOrientation: nil, rotation: nil)
-        while Date() < deadline {
-            let screen = try await snapshot(bypassingCache: true).screen
-            if (screen.width > screen.height) == wantsLandscape { return orientation }
-            // 読めなければ判定しない(不明を「回れない」に畳まず待つ側)
-            if let dump = try? adbAnswering(["shell", "dumpsys", "window", "displays"]).outputIfSucceeded {
-                lastDisplay = AndroidDisplayRotation.parse(dump)
-            }
-            if let requested = lastDisplay.requestedOrientation,
-               let reason = AndroidDisplayRotation.refusal(requestedOrientation: requested,
-                                                           rotation: lastDisplay.rotation,
-                                                           wantsLandscape: wantsLandscape) {
-                refusals += 1
-                if refusals >= Self.rotationRefusalConfirmations {
-                    throw DriverError.badResponse(status: 422, body: "cannot rotate to \(orientation.rawValue): "
-                        + reason + ". The rotation fleetest set stays in effect; bring an app that can rotate"
-                        + " to the front first")
-                }
-            } else {
-                refusals = 0
-            }
-            try await Task.sleep(nanoseconds: 300_000_000)
-        }
-        let requested = lastDisplay.requestedOrientation.map(AndroidDisplayRotation.orientationName) ?? "unknown"
-        let rotation = lastDisplay.rotation.map(String.init) ?? "unknown"
-        let cap = Int(Self.rotationStallCapSeconds)
-        throw DriverError.badResponse(status: 422, body: "orientation did not settle to \(orientation.rawValue)"
-            + " within \(cap)s although the app in front does not refuse it (requested orientation: \(requested),"
-            + " display rotation: \(rotation)). The rotation fleetest set stays in effect, so the screen may still turn")
-    }
-
-    /// Emulator のヒンジ角(`emu sensor set hinge-angle0`。折りたたみの AVD だけが持つセンサー)。
-    /// 0〜30° = 閉 / 30〜150° = 半開き / 150〜180° = 開(Pixel 9 Pro Fold の AVD の定義)
-    static func hingeArguments(degrees: Double) -> [String] {
-        let value = degrees == degrees.rounded() ? String(Int(degrees)) : String(format: "%.1f", degrees)
-        return ["emu", "sensor", "set", "hinge-angle0", value]
-    }
-
-    public func setHingeAngle(degrees: Double) async throws {
-        // `adb emu` はローカルのコンソール(`emulator-<port>`)にしか届かないので形で決める(TCP の Emulator も折れない)
-        guard serial?.hasPrefix("emulator-") == true else {
-            throw DriverError.badResponse(status: 501, body: "folding a physical Android device is not supported"
-                + " (fold it by hand); it works on a foldable Android Emulator")
-        }
-        let result = try adbAnswering(Self.hingeArguments(degrees: degrees))
-        // emulator のコンソールは失敗を "KO: …" で返す(adb の終了コードは 0 のまま)
-        let answer = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard result.status == 0, !answer.hasPrefix("KO") else {
-            throw DriverError.badResponse(status: 422, body: "the emulator refused the hinge angle"
-                + (answer.isEmpty ? "" : ": \(answer)") + " (is this AVD foldable?)")
-        }
-    }
-
-    public func foldObservation() async -> FoldObservation? {
-        guard let output = try? adbAnswering(["shell", AdbPolicy.foldStateCommand]).outputIfSucceeded else {
-            return .unknown("adb did not answer the device_state query")
-        }
-        return FoldControl.observe(androidDeviceState: output)
-    }
-
-    /// 閉じた瞬間に出るロック画面(上にスワイプで続行)を外す。閉じた状態が読めた時点で既に出ている
-    /// (Pixel 9 Pro Fold の Emulator で 3/3。`fold_lock_behavior_setting` を変えても出た)。消灯・ロックの判定と解除は
-    /// シナリオの前と同じ `wakeIfAsleep`(ロックの信号は topResumedActivity の有無だけ)
-    public func continueAfterFold() async {
-        guard let serial else { return }
-        await AndroidPhysicalDevice.wakeIfAsleep(serial: serial)
-    }
-
-    /// 戻した後に読み直し、OS に書き戻されていたら書き直す(回転の途中に書いた auto-rotate=1 を system_server が 0 へ戻すことがある。
-    /// 回復の操作は効いたかを直後に測る)。尽きたら戻せなかった事実を投げる(呼び手はシナリオの終端の警告にする)
-    public func restoreOrientationIfNeeded() async throws {
-        guard let original = originalRotationSettings else { return }
-        originalRotationSettings = nil
-        try await Self.writeVerifyingRotation(
-            AndroidRotationSettings(userRotation: original.userRotation, accelerometerRotation: original.accelerometerRotation),
-            write: { try self.writeRotationSettings($0) }, read: { try? self.readRotationSettings() },
-            sleep: { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) })
-    }
-
-    /// 書く → 待つ → 読み直す、を最大 `rotationRestoreVerifyRetries + 1` 回。読みが `want` と一致すれば終わる
-    static func writeVerifyingRotation(_ want: AndroidRotationSettings, write: (AndroidRotationSettings) throws -> Void,
-                                       read: () -> AndroidRotationSettings?, sleep: (Double) async throws -> Void) async throws {
-        for attempt in 0...rotationRestoreVerifyRetries {
-            try write(want)
-            try await sleep(rotationRestoreSettleSeconds)
-            let now = read()
-            if now == want { return }
-            if attempt == rotationRestoreVerifyRetries {
-                let reads = now.map { "user_rotation=\($0.userRotation), accelerometer_rotation=\($0.accelerometerRotation)" } ?? "unreadable"
-                throw DriverError.badResponse(status: 0,
-                    body: "the rotation settings could not be restored after \(attempt + 1) writes: wanted"
-                        + " user_rotation=\(want.userRotation), accelerometer_rotation=\(want.accelerometerRotation); the device reads \(reads)")
-            }
-        }
-    }
-
-    /// 書いてから読み直すまでの待ち(秒)と書き直しの上限。OS の書き戻しは書いた直後〜数秒の間に起きる(実測 3 秒後の読みで 8/20 が 0/0)ので
-    /// 読み直しは 3 秒後。2 回の書き直しは、回転が落ち着いた後の書き込みは戻されなかった(2 秒待ってから書いた 16/16)観測に基づく見込み
-    static let rotationRestoreSettleSeconds = 3.0
-    static let rotationRestoreVerifyRetries = 2
-
-    /// `restoreAutoRotateIfItWasOn` の判定(純粋。`originalRotationSettings` から決める)
-    public enum AutoRotateRestore: Equatable {
-        /// 元は auto-rotate(accelerometer_rotation=1)= 控えを書き戻して端末の設定へ返した
-        case restored
-        /// 元から向きが固定されていた(accelerometer_rotation=0)= 控えを捨て、要求された向きの固定を残した
-        case keptExplicitLock
-        /// このインスタンスで rotate(to:) を呼んでいない(控えが無い)
-        case nothingToRestore
-    }
-
-    /// **元が auto-rotate のときだけ戻す**。元から固定されていた端末(前の MCP セッションが横のまま
-    /// 切れた後など)で元の `user_rotation` を書き戻すと、**明示された portrait をその場で横へ
-    /// 取り消し**ながら「Rotated to portrait」と答える(Pixel 3a で実測 = R1)。
-    /// 使うのは MCP の `ft_rotate portrait`(明示の向き = 端末の元の固定より優先)。
-    /// シナリオの終わりに端末の状態を丸ごと返す `restoreOrientationIfNeeded` とは意味が違う
-    static func autoRotateRestorePlan(
-        original: (userRotation: Int, accelerometerRotation: Int)?) -> AutoRotateRestore {
-        guard let original else { return .nothingToRestore }
-        return original.accelerometerRotation == 1 ? .restored : .keptExplicitLock
-    }
-
-    public func restoreAutoRotateIfItWasOn() async throws -> AutoRotateRestore {
-        let plan = Self.autoRotateRestorePlan(original: originalRotationSettings)
-        guard plan == .restored else {
-            originalRotationSettings = nil
-            return plan
-        }
-        try await restoreOrientationIfNeeded()
-        return plan
-    }
+    var originalRotationSettings: (userRotation: Int, accelerometerRotation: Int)?
 
     /// 2点間ドラッグ。**ブリッジの `/gesture`(1本指)で、端末の中で撃つ**(DR-186。DR-73 の gRPC を座標ドラッグについて狭めた)。
     /// ブリッジは出来事に予定の時刻(開始 + t)を付けるので、送るのが遅れても Android が見積もる離す直前の速さは予定どおり。

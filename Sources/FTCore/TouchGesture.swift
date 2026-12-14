@@ -1,5 +1,5 @@
 // ひと続きのジェスチャ(DSL の `gesture` / MCP の `ft_gesture`)の記述と検証(純粋関数)。
-// **DSL と MCP が共有する唯一の判定**。ワイヤ形は BridgeDTO の `GestureRequest`。
+// **DSL と MCP が共有する唯一の判定**。ワイヤ形は BridgeOperations の `GestureRequest`。
 //
 // 指の動きは**データで渡してブリッジが一括で再生する**。点ごとに HTTP を往復させると
 // 往復の揺らぎ(数十 ms〜)が速度を見る recognizer を壊すため、利用者のコードに

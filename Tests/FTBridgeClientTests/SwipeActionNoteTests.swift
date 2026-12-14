@@ -6,7 +6,7 @@ import XCTest
 final class SwipeActionNoteTests: XCTestCase {
     func testSwipeOverwritesTheActionNoteWithItsOwnResponse() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeClient.swift")
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeClient+Gestures.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
         guard let start = source.range(of: "public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,"),
               let end = source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex) else {

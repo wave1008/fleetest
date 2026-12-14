@@ -300,7 +300,8 @@ final class VideoRecordingCoordinatorExportTests: XCTestCase {
         let runtime = try source("Sources/FTDSL/FTRuntime.swift")
         XCTAssertTrue(runtime.contains("captureStillFrameIfRecording(changedScreen: step.action != nil, status: status)"),
                       "StepExecutor 経由のステップで撮っていない")
-        XCTAssertTrue(runtime.contains("captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)"),
+        let performCustom = try source("Sources/FTDSL/FTRuntime+PerformCustom.swift")
+        XCTAssertTrue(performCustom.contains("captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)"),
                       "performCustom 経由のステップ(launchApp 等)で撮っていない")
     }
 

@@ -124,13 +124,15 @@ final class TypeNoFocusFrontAdviceTests: XCTestCase {
 /// このプロセスの木が e2e.android なのに e2ey.flutter を「落ちたか離れた」と言った = Pixel 3a・MCP)。launch 系は木の控えを消す
 final class NoFocusLastTreeOrderTests: XCTestCase {
     func testTheLastTreeWinsOverTheRestoredLedger() throws {
-        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTAndroid/AndroidDriver.swift")
-        let src = try String(contentsOf: path, encoding: .utf8)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let src = try ["AndroidDriver", "AndroidDriver+Lifecycle", "AndroidDriver+TextInput"].map {
+            try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/\($0).swift"), encoding: .utf8)
+        }.joined(separator: "\n")
         XCTAssertFalse(src.contains("currentPackage ?? lastTreeForegroundPackage"), "帳簿を木より先に使っている")
         XCTAssertEqual(src.components(separatedBy: "lastTreeForegroundPackage ?? currentPackage").count - 1, 2,
                        "焦点なしの文の名指し(noFocusTreePackage)と WebView の端送り")
-        XCTAssertTrue(src.contains("private var noFocusTreePackage: String? { departedTreePackage ?? lastTreeForegroundPackage ?? currentPackage }"))
+        XCTAssertTrue(src.contains("var noFocusTreePackage: String? { departedTreePackage ?? lastTreeForegroundPackage ?? currentPackage }"))
         XCTAssertEqual(src.components(separatedBy: "lastTreePackage: noFocusTreePackage").count
                        + src.components(separatedBy: "let lastTree = noFocusTreePackage").count - 2, 2, "type・clearInput")
         XCTAssertEqual(src.components(separatedBy: "lastTreeForegroundPackage = nil").count - 1, 3,

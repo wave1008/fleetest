@@ -26,6 +26,8 @@ paths:
   - "Sources/FTCore/StepExecutor+VisibilityPipeline.swift"
   - "Sources/FTCore/GuardDeadlineExtension.swift"
   - "Sources/FTCore/TapTargetGeometry.swift"
+  - "Sources/FTCore/TapTargetGeometry+*.swift"
+  - "Sources/FTCore/KeyboardOcclusion.swift"
   - "Sources/FTCore/PaintOrder.swift"
   - "Sources/FTCore/CoveredTouchPart.swift"
   - "Sources/FTCore/TranscriptMatch.swift"

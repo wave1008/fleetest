@@ -1,6 +1,6 @@
 // StepExecutor+Hold.swift
 // hold(セレクタ) { } の実体(holdStart/holdEnd の2アクション。DSL は Sources/FTDSL/Commands.swift)。
-// holdStart はブリッジの /hold を撃つだけ(離すのはブリッジが自分の時計でやる。BridgeDTO.HoldRequest
+// holdStart はブリッジの /hold を撃つだけ(離すのはブリッジが自分の時計でやる。BridgeOperations.HoldRequest
 // 参照)。holdEnd はその離し時刻まで待って整定を見るだけで、デバイスには何も送らない。
 // 中断されたシナリオでも指を下げたままにしないための待ちは FTDriveCore.finishHold が
 // waitOutHold() で(holdEnd という「ステップ」を経由せず)直接使う。

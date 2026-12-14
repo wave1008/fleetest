@@ -28,7 +28,7 @@ final class BridgeLauncherRebuildTests: XCTestCase {
     private static let inputs = ["Runner/FleetestRunner.xcodeproj/project.xcproj",
                                  "Runner/FleetestRunner.xcodeproj/xcshareddata/xcschemes/FleetestRunner.xcscheme",
                                  "Runner/FleetestRunnerUITests/BridgeRouter.swift",
-                                 "Runner/FleetestRunnerApp/App.swift", "Sources/FTCore/BridgeDTO.swift",
+                                 "Runner/FleetestRunnerApp/App.swift", "Sources/FTCore/BridgeDTO.swift", "Sources/FTCore/BridgeOperations.swift",
                                  "Sources/FTCore/BridgeSnapshotThinning.swift", "Sources/FTCore/SnapshotDedupe.swift", "Sources/FTCore/TypeReadback.swift",
                                  "Sources/FTCore/AXFrameRescale.swift",
                                  "Sources/FTCore/ResponseMeasurementWire.swift", "Sources/FTCore/IOSRendererMarkers.swift"]

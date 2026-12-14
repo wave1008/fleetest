@@ -25,18 +25,14 @@ final class RotateForwardingTests: XCTestCase {
         var offenders: [String] = []
         var checked = 0
         for dir in ["Sources/FTBridgeClient", "Sources/FTAndroid", "Sources/FTCore"] {
-            let base = root.appendingPathComponent(dir)
-            let files = (try? FileManager.default.contentsOfDirectory(at: base,
-                                                                     includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.pathExtension == "swift" {
-                if Self.exempt.contains(file.lastPathComponent) { continue }
-                guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            for (name, source) in OpenURLForwardingTests.sourcesByType(in: root.appendingPathComponent(dir)) {
+                if Self.exempt.contains(name) { continue }
                 guard source.contains("func status() async throws -> StatusResponse") else { continue }
                 checked += 1
                 let hasRotate = source.contains("func rotate(to orientation: FTOrientation)")
                 let hasRestore = source.contains("func restoreOrientationIfNeeded()")
                 if !hasRotate || !hasRestore {
-                    offenders.append(file.lastPathComponent)
+                    offenders.append(name)
                 }
             }
         }

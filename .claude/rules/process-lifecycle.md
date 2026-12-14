@@ -10,6 +10,7 @@ paths:
   - "Sources/fleetest/RunCompletionSweep.swift"
   - "Sources/FTBridgeClient/BridgeEndpoint.swift"
   - "Sources/FTBridgeClient/BridgeProvisioner.swift"
+  - "Sources/FTBridgeClient/BridgeProvisioner+*.swift"
   - "Sources/FTBridgeClient/StaleLedgerSweep.swift"
   - "Sources/FTBridgeClient/PortClaimBarrier.swift"
   - "Sources/FTBridgeClient/BridgeProvisionerTypes.swift"

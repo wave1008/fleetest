@@ -22,7 +22,7 @@ final class AdoptedRunnerVersionTests: XCTestCase {
     /// 引き取りの経路は、応答(waitUntilReady の戻り値)を判定に掛けて、旧ビルドなら起動し直す
     func testTheAdoptPathChecksTheVersionAfterTheRunnerAnswers() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift")
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
         // 列挙の定義(`case .adopt(let port): return port`)と取り違えないよう、引き取りの経路に固有の文言を起点にする
         let start = try XCTUnwrap(source.range(of: "taking over the starting"))

@@ -21,6 +21,7 @@ paths:
   - "Sources/FTBridgeClient/StaleBridgeStop.swift"
   - "Sources/FTCore/BlankWorkerTriage.swift"
   - "Sources/FTCore/BridgeDTO.swift"
+  - "Sources/FTCore/BridgeOperations.swift"
   - "Sources/FTCore/BridgeIdentityCheck.swift"
   - "Sources/FTCore/BridgeSourceSet.swift"
   - "Sources/FTCore/HostRecordingProbe.swift"

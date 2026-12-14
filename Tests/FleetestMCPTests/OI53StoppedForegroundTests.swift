@@ -28,7 +28,7 @@ final class OI53StoppedForegroundTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let tools = try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/MCPServer+SessionTools.swift"), encoding: .utf8)
         XCTAssertTrue(tools.contains("stoppedForegroundClause((launchDriver as? AndroidDriver)?.lastLaunchStoppedForeground)"))
-        let driver = try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidDriver.swift"), encoding: .utf8)
+        let driver = try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidDriver+Lifecycle.swift"), encoding: .utf8)
         XCTAssertTrue(driver.contains("lastLaunchStoppedForeground = try await withBridge { try await $0.launchReportingStoppedForeground"))
     }
 }

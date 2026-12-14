@@ -17,7 +17,7 @@
       "project": "E2E-iOS", "file": "95_可視性の幾何.swift", "profile": "ios-fpc", "os": "ios",
       "class": "可視性の幾何",
       "guards": "visibility の幾何の段(木に居るが中心が画面外なら不可視)と visibility: .hidden(画面外の一致は描かれていないとして緑・判定できないボタンは赤)。FM は使わない",
-      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+Assert.swift", "Sources/FTCore/EmptyExpectation.swift", "Sources/FTCore/EmptyTreeAbsence.swift", "Sources/FTCore/StepExecutor+VisibilityPipeline.swift", "Sources/FTCore/StepExecutor+VisibilitySelection.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+EdgeClip.swift", "Sources/FTCore/TapTargetGeometry+TouchAdvisory.swift", "Sources/FTCore/KeyboardOcclusion.swift", "Sources/FTDSL/CommandsVerify.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "exist", "failureKind": "assertion",
                    "detailContains": ["text visibility check failed (offscreen)"] },
@@ -66,7 +66,7 @@
       "class": "入力欄でないrefへのtype",
       "guards": "欄に焦点を残したまま入力欄でない要素へ type しても、前の欄へ打たずに撃つ前に断る(nonTextInputPreflightRefusal)。409 で XCUITest へ撃ち直さない門(nonTextInputFallbackRefusal)はボタン型の容器でしか届かず、この画面には無いので単体テスト(StepExecutorTests の buttonWrappingOneField を使う3本)が持つ",
       "watches": ["Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/TouchAction.swift", "Sources/FTCore/StepExecutor+ActionHints.swift", "Sources/FTCore/OwnDialogWindows.swift", "Sources/FTCore/StepExecutor+TypeClear.swift",
-                                                                                                                "Sources/FTCore/StepExecutor+RealTouchHandOff.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/NonTextInputTarget.swift", "Sources/FTCore/TypeReadback.swift", "Sources/FTBridgeClient/HybridFallbackDriver.swift", "Sources/FTBridgeClient/HybridDriverComposition.swift", "InAppBridge/Sources/InAppBridge.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
+                                                                                                                "Sources/FTCore/StepExecutor+RealTouchHandOff.swift", "Sources/FTCore/TapTargetGeometry.swift", "Sources/FTCore/TapTargetGeometry+TypeTarget.swift", "Sources/FTCore/TapTargetGeometry+TouchAdvisory.swift", "Sources/FTCore/NonTextInputTarget.swift", "Sources/FTCore/TypeReadback.swift", "Sources/FTBridgeClient/HybridFallbackDriver.swift", "Sources/FTBridgeClient/HybridDriverComposition.swift", "InAppBridge/Sources/InAppBridge.swift", "InAppBridge/Sources/InAppSnapshot.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "type", "detailContains": ["not a text field — refusing before anything is typed"] }
       }
@@ -260,7 +260,7 @@
       "project": "E2EY-iOS", "file": "91_はみ出すシートの見切れた行.swift", "profile": "ios-inapp-boost", "os": "ios",
       "class": "はみ出すシートの見切れた行",
       "guards": "木に居て見切れた対象(見切れの寄せ)・進む先の縁に薄く見える対象(縁の寄せ)も、寄せのドラッグの前にモーダルの関所を通す(modalGateOnce)。関所が無いとシートの上で寄せを2本撃ち、in-app がシートの裏の行を直接押して誤った緑。縁の寄せの側は単体テスト(SheetEvidenceAndScrollGateTests の testRecoveryDragsOnAFoundTargetPassTheModalGate)が持つ",
-      "watches": ["Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/SearchContentRegion.swift", "Sources/FTCore/ContentSignature.swift", "Sources/FTCore/StepExecutor+ModalWatch.swift", "Sources/FTCore/ScrollSearchVerdict.swift", "E2EYAppIOS/Sources/Screens/OverflowSheetScreen.swift"],
+      "watches": ["Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "Sources/FTCore/SearchContentRegion.swift", "Sources/FTCore/ContentSignature.swift", "Sources/FTCore/StepExecutor+ModalWatch.swift", "Sources/FTCore/ScrollSearchVerdict.swift", "E2EYAppIOS/Sources/Screens/OverflowSheetScreen.swift"],
       "scenarios": {
         "S0010": { "expect": "red", "command": "tap", "detailContains": ["scroll search not started", "nothing was swiped", "clipped by"] }
       }

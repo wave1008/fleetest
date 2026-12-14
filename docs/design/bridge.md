@@ -1005,7 +1005,7 @@ iOS ブリッジと区別なく扱える。
   `POST /settle`・`POST /gesture`・`POST /hold`・`POST /waitForSettle`・応答時間計測の4本・`POST /scrollAction` を加えて話す(**`/scrollAction` は Android だけ**:
   端送りの1本を a11y のスクロール操作で送る。指のドラッグは端を越えた余りが SwipeRefreshLayout 等の親へ渡り
   引っ張って更新になるため。宛先は指を置く点を含み軸が合う最小の scrollable、軸が分からなければ送らず
-  ホストが従来のドラッグへ落ちる。契約は BridgeDTO.ScrollActionRequest。iOS 固有の drag/appswitcher/home/hidekeyboard/
+  ホストが従来のドラッグへ落ちる。契約は BridgeOperations.ScrollActionRequest。iOS 固有の drag/appswitcher/home/hidekeyboard/
   appstate/rotate は**ブリッジのエンドポイントとしては持たない**。**機能が無いという意味ではない**
   —— drag / home / hideKeyboard / rotate は `AndroidDriver` がホスト側で adb・注入器を使って
   実装している)

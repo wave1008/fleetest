@@ -13,6 +13,23 @@ import XCTest
 
 final class OpenURLForwardingTests: XCTestCase {
 
+    /// 型ごとのソース: `<名>.swift` と、同じフォルダの `<名>+*.swift`(分割した同じ型の拡張)を1つに束ねる。
+    /// 1ファイルずつ見ると、分割で `snapshot()` と転送先が別ファイルに分かれた型を「転送が無い」と読む
+    static func sourcesByType(in base: URL) -> [(name: String, source: String)] {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "swift" }
+        var grouped: [String: [URL]] = [:]
+        for file in files {
+            let stem = file.deletingPathExtension().lastPathComponent
+            let typeName = stem.split(separator: "+", maxSplits: 1).first.map(String.init) ?? stem
+            grouped[typeName + ".swift", default: []].append(file)
+        }
+        return grouped.keys.sorted().map { name in
+            (name, grouped[name]!.sorted { $0.lastPathComponent < $1.lastPathComponent }
+                .compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n"))
+        }
+    }
+
     /// 対象外。**意図して既定(501)のままにしているドライバだけ**を入れること
     private static let exempt: Set<String> = [
         // プロトコル定義と既定実装そのもの
@@ -30,16 +47,12 @@ final class OpenURLForwardingTests: XCTestCase {
         var missing: [String] = []
         var checked = 0
         for dir in ["Sources/FTBridgeClient", "Sources/FTAndroid", "Sources/FTCore"] {
-            let base = root.appendingPathComponent(dir)
-            let files = (try? FileManager.default.contentsOfDirectory(at: base,
-                                                                     includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.pathExtension == "swift" {
-                if Self.exempt.contains(file.lastPathComponent) { continue }
-                guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            for (name, source) in Self.sourcesByType(in: root.appendingPathComponent(dir)) {
+                if Self.exempt.contains(name) { continue }
                 guard source.contains("func snapshot() async throws -> SnapshotResponse") else { continue }
                 checked += 1
                 if !source.contains("func openURL(_ url: String, bundleID: String?)") {
-                    missing.append(file.lastPathComponent)
+                    missing.append(name)
                 }
             }
         }

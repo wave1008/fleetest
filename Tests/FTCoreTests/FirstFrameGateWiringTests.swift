@@ -62,7 +62,7 @@ final class FirstFrameGateWiringTests: XCTestCase {
     /// noteAppLaunched() を呼ぶ箇所が FTRuntime に実在すること(systemAlertProbePending と
     /// 同じ launch サイト。片方だけ変えると門が二度と開かなくなる)
     func testFTRuntimeCallsNoteAppLaunchedAtLaunchSites() throws {
-        let text = compact(try source("FTDSL/FTRuntime.swift"))
+        let text = compact(try source("FTDSL/FTRuntime+PerformCustom.swift"))
         XCTAssertTrue(text.contains(compact(
             "[\"launchApp\", \"restartApp\", \"clearAppData\", \"installApp\"].contains(command)")),
             "launch 系コマンドの一覧が変わっている(systemAlertProbePending と同じ一覧のはず)")

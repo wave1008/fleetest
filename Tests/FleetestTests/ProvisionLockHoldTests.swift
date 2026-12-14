@@ -85,8 +85,8 @@ final class ProvisionLockHoldTests: XCTestCase {
     func testProvisionerWiresAdoptRestartThroughHold() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift"),
-                              encoding: .utf8)
+        let text = try ["Sources/FTBridgeClient/BridgeProvisioner.swift", "Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift"].map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
         XCTAssertTrue(text.contains("lockHold?.beginRestart"), "adopt の stopAndRelaunch はロックを保持する")
         XCTAssertTrue(text.contains("lockHold.barrierCompleted()"), "早期解放は持ち手を通す")
     }

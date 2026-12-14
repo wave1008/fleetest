@@ -14,6 +14,17 @@ final class RunnerBuildBeforeLaunchTests: XCTestCase {
                 .deletingLastPathComponent()  // FTBridgeClientTests
                 .deletingLastPathComponent()  // Tests
                 .deletingLastPathComponent()  // リポジトリルート
+                .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner+ExecuteBridge.swift")
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+    }
+
+    private static var provisionerSource: String {
+        get throws {
+            let url = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()  // FTBridgeClientTests
+                .deletingLastPathComponent()  // Tests
+                .deletingLastPathComponent()  // リポジトリルート
                 .appendingPathComponent("Sources/FTBridgeClient/BridgeProvisioner.swift")
             return try String(contentsOf: url, encoding: .utf8)
         }
@@ -42,8 +53,8 @@ final class RunnerBuildBeforeLaunchTests: XCTestCase {
 
     /// 準備段も同じ判定を使うこと(片方だけ判定を持つと、ビルドの要否が経路で食い違う)
     func testPrepareSharedBuildsUsesTheSameCheck() throws {
-        let code = try Self.source
-        let start = try XCTUnwrap(code.range(of: "private func prepareSharedBuilds("))
+        let code = try Self.provisionerSource
+        let start = try XCTUnwrap(code.range(of: "func prepareSharedBuilds("))
         let end = try XCTUnwrap(code.range(of: "static func ensureRunnerBuilt(",
                                            range: start.upperBound..<code.endIndex))
         let body = String(code[start.lowerBound..<end.lowerBound])

@@ -7,6 +7,7 @@ paths:
   - "Sources/FTCore/AppUIFramework*.swift"
   - "Sources/FTCore/AppUIFrameworkQuery.swift"
   - "Sources/FTCore/BridgeDTO.swift"
+  - "Sources/FTCore/BridgeOperations.swift"
   - "Sources/FTCore/ContainerGeometry.swift"
   - "Sources/FTCore/DeclaredScrollEdge.swift"
   - "Sources/FTCore/StepExecutor*.swift"
