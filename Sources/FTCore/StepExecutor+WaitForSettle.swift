@@ -48,7 +48,7 @@ extension StepExecutor {
         defer { nextResolveBypassesCache = true }
         let clock = ContinuousClock()
         let deadline = startedAt.advanced(by: .milliseconds(plan.timeoutMs))
-        let timeoutMs = min(plan.timeoutMs, max(0, Self.ms(deadline - clock.now)))
+        let timeoutMs = min(plan.timeoutMs, max(0, DurationConversion.milliseconds(deadline - clock.now)))
 
         // 段1。iOS は常に XCUITest 側で撮る(in-app はアプリ自身の描画しか撮れず、メインスレッドも塞ぐ)
         let request = WaitForSettleRequest(region: region, quietMs: plan.quietMs, timeoutMs: timeoutMs)
@@ -61,7 +61,7 @@ extension StepExecutor {
             guard DriverError.isBridgeIncapable(error), typeDriver == nil, !isAndroid else { throw error }
             return (.failed(Self.waitForSettleNeedsScreenCapture), nil)
         }
-        phase.waitMs += Self.ms(clock.now - stageOneStart)
+        phase.waitMs += DurationConversion.milliseconds(clock.now - stageOneStart)
         if !response.settled {
             // 窓より短い時間しか見られなかった(要素を探すのに上限の大半を使った・waitSeconds < quietSeconds)なら、
             // 「変わり続けた」とは言えない = 見られた時間が窓に足りなかった事実を書く
@@ -98,7 +98,7 @@ extension StepExecutor {
             return (.passed, nil)
         case .gaveUp(let changing):
             var message = "the screen was still but the accessibility tree kept changing for"
-                + " \(Self.settleSecondsText(Double(Self.ms(clock.now - stageTwoStart)) / 1000))s"
+                + " \(Self.settleSecondsText(Double(DurationConversion.milliseconds(clock.now - stageTwoStart)) / 1000))s"
             if !changing.isEmpty {
                 let shown = changing.prefix(TreeSyncSignature.namesInMessage).joined(separator: ", ")
                 message += " (changing: \(shown)\(changing.count > TreeSyncSignature.namesInMessage ? ", …" : ""))"
@@ -146,7 +146,7 @@ extension StepExecutor {
         while true {
             let start = clock.now
             let snapshot = try await freshSnapshot(.afterOwnMove)
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             let current = TreeSyncSignature.entries(snapshot, region: region)
             if let previous {
@@ -156,12 +156,12 @@ extension StepExecutor {
                 }
             }
             previous = current
-            let period = Self.settleSleepMs(afterSnapshotMs: snapshotMs, bypassing: bypassesCache(.afterOwnMove),
+            let period = SettlePolling.settleSleepMs(afterSnapshotMs: snapshotMs, bypassing: bypassesCache(.afterOwnMove),
                                             treeLags: driver.treeLagsBehindMotion)
-            let remaining = max(0, Self.ms(deadline - clock.now))
+            let remaining = max(0, DurationConversion.milliseconds(deadline - clock.now))
             let waitStart = clock.now
-            try await Task.sleep(for: .milliseconds(max(Self.scrollSettleMinSleepMs, min(period, remaining))))
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            try await Task.sleep(for: .milliseconds(max(SettlePolling.scrollSettleMinSleepMs, min(period, remaining))))
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
     }
 }

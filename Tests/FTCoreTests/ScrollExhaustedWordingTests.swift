@@ -10,7 +10,7 @@ final class ScrollExhaustedWordingTests: XCTestCase {
     }
 
     func testExhaustedWhileMovingSaysRaiseMaxSwipes() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
         r.exhaustedWhileMoving = true
         let m = StepExecutor.scrollNotFoundMessage(step(), r, defaultMaxSwipes: 8)
         XCTAssertTrue(m.contains("Raise maxSwipes (now 8)"), m)
@@ -18,7 +18,7 @@ final class ScrollExhaustedWordingTests: XCTestCase {
     }
 
     func testExhaustedAtTheCeilingDoesNotSayRaise() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 100)
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 100)
         r.exhaustedWhileMoving = true
         var ceiling = step()
         ceiling.maxSwipes = 100
@@ -28,13 +28,13 @@ final class ScrollExhaustedWordingTests: XCTestCase {
     }
 
     func testPlainExhaustionStaysSilent() {
-        let r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
+        let r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
         let m = StepExecutor.scrollNotFoundMessage(step(), r, defaultMaxSwipes: 8)
         XCTAssertFalse(m.contains("raise maxSwipes"), m)
     }
 
     func testScreenResizeIsNotCalledAnEnd() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
         r.screenResized = true
         let m = StepExecutor.scrollNotFoundMessage(step(), r, defaultMaxSwipes: 8)
         XCTAssertTrue(m.contains("screen size changed"), m)

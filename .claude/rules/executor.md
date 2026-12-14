@@ -119,7 +119,7 @@ paths:
 - **判定の関数を `StepExecutor` の static に置かない**。置くと判定の型が実行機に依存する(依存は実行機 → 判定の
   一方向。ロケータ解決は `LocatorResolver`・容器推定は `ContainerGeometry`)。コンパイラは止めないが、実行機の外からの
   `StepExecutor.<member>` の参照は `StepExecutorExternalReferenceTests` の表が止める(判定なら表へ足さず FTCore の型へ置く)。
-  実行機の直下に残る判定の static は `StepExecutorStaticJudgmentTests` の `frozen` に凍結してある(増やすと落ちる・移したら表から外す)→ MN-57
+  実行機の中に判定の static を足すと `StepExecutorStaticJudgmentTests` が落とす(凍結表 `frozen` は空。足して通さない)→ MN-57
 - **`AppDriver` に既定実装を足すときはプロトコル要件にも宣言する**(要件でないと存在型越しの呼び出しが黙って既定実装に落ちる。
   `AppDriverDefaultDispatchTests`)
 - **シナリオのサンドボックス(Seatbelt・常に有効 = DR-137)**: 全拒否が土台の Seatbelt でシナリオ実行バイナリを包む

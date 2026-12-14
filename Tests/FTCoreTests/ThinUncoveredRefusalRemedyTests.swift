@@ -39,8 +39,8 @@ final class HitTestRemedyStepTests: XCTestCase {
     func testOnlyAWrittenScrollDirectionIsPassedOn() {
         let plain = FlowStep(action: "tap", locator: FlowLocator(id: "x"))
         let scrolled = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "down")
-        XCTAssertNil(StepExecutor.hitTestRemedyStep(plain))
-        XCTAssertNotNil(StepExecutor.hitTestRemedyStep(scrolled))
+        XCTAssertNil(StepActionTraits.hitTestRemedyStep(plain))
+        XCTAssertNotNil(StepActionTraits.hitTestRemedyStep(scrolled))
     }
 }
 

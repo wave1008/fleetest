@@ -48,7 +48,7 @@ final class GestureSettleTests: XCTestCase {
     private var sliding: [[ElementInfo]] { [[list(x: 350)], [list(x: 0)], [list(x: 0)]] }
 
     func testScrollWithAScrollFrameIsAimedAtTheSettledFrame() async throws {
-        try XCTSkipUnless(StepExecutor.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
+        try XCTSkipUnless(ScrollGeometry.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
         let driver = PathDriver(trees: sliding)
         let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
         var step = FlowStep(action: "scroll", direction: "up", maxSwipes: 1)

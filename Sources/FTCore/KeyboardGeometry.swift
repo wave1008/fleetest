@@ -63,3 +63,20 @@ enum KeyboardGeometry {
         return onAxis.filter { visibleArea($0) > 0 }.max { visibleArea($0) < visibleArea($1) }
     }
 }
+
+extension KeyboardGeometry {
+    /// `slowDrag` に渡す枠: 容器のうち画面に出ていてキーボードに覆われていない部分(slowDrag は渡した枠を始点・終点の両方に使う)。
+    /// キーボードは実効矩形(`KeyboardOcclusion.resolve` = 画面の外に申告された隠れたキーボードを捨てる)を画面から除き、容器と交わらせる
+    /// (探索のループと同じ順。`ScrollGeometry.viewport` は画面を受け取る前提)。交わらなければ nil = 撃たない
+    static func visibleDragArea(_ container: FTRect, in snapshot: SnapshotResponse) -> FTRect? {
+        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
+                                                 screen: snapshot.screen).frame
+        return ScrollGeometry.intersection(container, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: keyboard))
+    }
+
+    /// 対象が、キーボードの出る前に読んだ木に居たか。木が無い・居なかったときは false = キーボードの帰属を言わない
+    static func targetWasInTreeBeforeKeyboard(_ step: FlowStep, _ before: SnapshotResponse?) -> Bool {
+        guard let before else { return false }
+        return LocatorResolver.resolve(step: step, in: before) != nil
+    }
+}

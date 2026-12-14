@@ -140,7 +140,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// maxSwipes を 15 に上げて撃ち直した(結果は同じ)
     func testReachedTheEndSaysSoInsteadOfStoppedEarly() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let reachedEnd = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        let reachedEnd = ScrollSearchResult(found: false, fallback: nil,
                                                          viaXCUITest: false, hintJumps: 0,
                                                          swipes: 3, stoppedUnmoving: true,
                                                          contentEverMoved: true)
@@ -154,7 +154,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 1度も動かなかった回は別の手(容器の指定・上に重なった物の始末)が要るので文を分ける
     func testNeverMovedIsDistinguishedFromReachingTheEnd() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let neverMoved = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        let neverMoved = ScrollSearchResult(found: false, fallback: nil,
                                                          viaXCUITest: false, hintJumps: 0,
                                                          swipes: 3, stoppedUnmoving: true,
                                                          contentEverMoved: false)
@@ -217,7 +217,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 利用者が推測するしかなかった)
     func testStoppedUnmovingMessageSuggestsExpandingTheSheet() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        let stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                        hintJumps: 0, swipes: 3, stoppedUnmoving: true,
                                                        containerIsPartialHeight: true)
         let message = StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8)
@@ -228,7 +228,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 毎回シートの心配をさせない
     func testStoppedUnmovingAtFullHeightContainerDoesNotMentionTheSheet() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        let stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                        hintJumps: 0, swipes: 3, stoppedUnmoving: true,
                                                        containerIsPartialHeight: false)
         let message = StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8)
@@ -354,7 +354,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 打ち切られていない(上限まで振った/探索が続いている)ときはシートの話は出さない
     func testStillGoingMessageDoesNotMentionTheSheet() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let stillGoing = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        let stillGoing = ScrollSearchResult(found: false, fallback: nil,
                                                           viaXCUITest: false, hintJumps: 0, swipes: 8)
         let message = StepExecutor.scrollNotFoundMessage(step, stillGoing, defaultMaxSwipes: 8)
         XCTAssertFalse(message.contains("bottom sheet"), message)
@@ -365,7 +365,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 送信後にも「送られなかった」と言うのは嘘になるため
     func testFailFastMessageBeforeAnySwipe() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        let result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                       hintJumps: 0, swipes: 0, scrollFrameMissing: true)
         let message = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8)
         XCTAssertTrue(message.contains("search was not run"), message)
@@ -373,7 +373,7 @@ final class ScrollSearchStopTests: XCTestCase {
 
     func testFailFastMessageAfterSomeSwipes() {
         let step = scrollTo("missing", maxSwipes: 8)
-        let result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        let result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                       hintJumps: 0, swipes: 3, scrollFrameMissing: true)
         let message = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8)
         XCTAssertFalse(message.contains("was not run"), message)
@@ -391,7 +391,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// まで出すと、画面のどこかに無関係な縦シートがあるだけの誤誘導になる
     func testBottomSheetHintDoesNotAppearForAHorizontalSearch() {
         let step = scrollToRight("missing", maxSwipes: 8)
-        let stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        let stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                        hintJumps: 0, swipes: 3, stoppedUnmoving: true,
                                                        containerIsPartialHeight: true)
         let message = StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8)
@@ -401,7 +401,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 探索方向に合う宣言済みの容器が木にあれば、その名前で `scrollFrame:` を勧める
     func testDirectionMatchedScrollFrameCandidateIsSuggested() {
         let step = scrollToRight("missing", maxSwipes: 8)
-        var stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                        hintJumps: 0, swipes: 3, stoppedUnmoving: true,
                                                        containerIsPartialHeight: true)
         stopped.directionMatchedScrollFrameCandidate = "#carousel_tags"
@@ -412,7 +412,7 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 候補が無ければ従来どおり(誤って何かを勧めない)
     func testNoScrollFrameHintWhenNoCandidateWasFound() {
         let step = scrollToRight("missing", maxSwipes: 8)
-        let stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        let stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                        hintJumps: 0, swipes: 3, stoppedUnmoving: true)
         let message = StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8)
         XCTAssertFalse(message.contains("scrollFrame:"), message)
@@ -449,10 +449,10 @@ final class ScrollSearchStopTests: XCTestCase {
     /// 木が動かなくなって止めた探索は、読み込み中なら `waitSeconds:` で待てることを言う(両方向: 書かれていれば言わない・止めていなければ言わない)
     func testStoppedSearchMentionsWaitSecondsOnlyWhenNoneWasWritten() {
         var step = scrollTo("missing", maxSwipes: 8)
-        let stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+        let stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                                       swipes: 3, stoppedUnmoving: true, contentEverMoved: false)
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, stopped, defaultMaxSwipes: 8).contains("add waitSeconds:"))
-        let exhausted = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
+        let exhausted = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 8)
         XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, exhausted, defaultMaxSwipes: 8).contains("waitSeconds"))
         // 触る操作は既定の予算(DR-291)を使い切った後なので「長い」を添える
         var tap = step; tap.action = "tap"

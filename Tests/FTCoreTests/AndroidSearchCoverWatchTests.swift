@@ -115,7 +115,7 @@ final class AndroidSearchCoverWatchTests: XCTestCase {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: []), releasesScrollTouch: true, isAndroid: true,
                                     tunables: RunTunables(), uiFramework: .androidView)
         executor.androidCoverAtSearchStart = sheet
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 1)
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 1)
         executor.recordSameAxisAreas(&result, step: FlowStep(action: "tap", locator: FlowLocator(id: "x")), snapshot: now, vertical: true, swept: nil)
         XCTAssertFalse(result.scrimStillOnScreen)
         XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(sheet, now: now), "閉じた側と割れない")

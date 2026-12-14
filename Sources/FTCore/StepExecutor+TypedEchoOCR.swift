@@ -42,7 +42,7 @@ extension StepExecutor {
         // 期待は欄の全文(追記の "12"+"34" を打った分の "34" で探すと、語境界つきの一致が "1234" の中に見つけられず誤って注記した)
         let reading = await RegionText.resolveWithinBudget(expected: fieldValue, pngData: shot,
                                                            frame: frame, screen: after.screen)
-        let elapsed = Self.ms(clock.now - start)
+        let elapsed = DurationConversion.milliseconds(clock.now - start)
         phase.guardMs += elapsed
         phase.ocrMs += elapsed
         func traceReading(_ lines: [String], _ verdict: String) {

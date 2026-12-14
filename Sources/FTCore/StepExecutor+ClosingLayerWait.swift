@@ -39,10 +39,10 @@ extension StepExecutor {
         while clock.now < deadline {
             var start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             start = clock.now
             current = try await freshSnapshot(.afterOwnMove)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             guard let (found, _) = LocatorResolver.resolve(step: step, in: current) else {
                 return ClosingLayerWait(element: nil, snapshot: current,
                                         note: "waited for the full-screen layer \(name) over the target to go away, and the target left the tree meanwhile")
@@ -50,10 +50,10 @@ extension StepExecutor {
             currentElement = found
             if fullScreenCover(found, current, step: step) == nil {
                 return ClosingLayerWait(element: found, snapshot: current,
-                                        note: "waited \(Self.ms(clock.now - began)) ms for the full-screen layer \(name) that covered the target to go away (it was closing)")
+                                        note: "waited \(DurationConversion.milliseconds(clock.now - began)) ms for the full-screen layer \(name) that covered the target to go away (it was closing)")
             }
         }
         return ClosingLayerWait(element: currentElement, snapshot: current,
-                                note: "waited \(Self.ms(clock.now - began)) ms for the full-screen layer \(name) over the target to go away, but it was still there")
+                                note: "waited \(DurationConversion.milliseconds(clock.now - began)) ms for the full-screen layer \(name) over the target to go away, but it was still there")
     }
 }

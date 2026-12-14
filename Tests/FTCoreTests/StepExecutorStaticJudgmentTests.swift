@@ -1,7 +1,6 @@
-// `StepExecutor` 自身の static の判定(値を返す・副作用の無い関数)を表 `frozen` に固定する(MN-57・.claude/rules/executor.md)。
+// `StepExecutor` 自身の static の判定(値を返す・副作用の無い関数)を置かせない(MN-57・.claude/rules/executor.md)。
 // `StepExecutorExternalReferenceTests` は実行機の外からの参照しか見ないので、実行機の中に判定の static を足しても止まらなかった。
-// **ラチェット式**: 表に無い判定の static を足すと落ちる(判定は FTCore の型へ置く)。FTCore の型へ移したら表から外す
-// (残っていると落ちる)。表に足して通さない。
+// 表 `frozen` は空(残っていた分は全部 FTCore の型へ移した)。判定の static を足すと落ちる —— 判定は FTCore の型へ置き、表に足して通さない。
 //
 // 走査: Sources/FTCore の全ファイル(`extension StepExecutor` は StepExecutor で始まらないファイルにもある = BackEffect 等)を
 // `StepExecutorExternalReferenceTests.codeOnly` で剥がし、波括弧の入れ子を追って `class StepExecutor` / `extension StepExecutor` の直下の
@@ -15,17 +14,8 @@ import XCTest
 
 final class StepExecutorStaticJudgmentTests: XCTestCase {
 
-    /// 実行機の直下に残っている判定の static(移し終えるまでの凍結)。増やさない
-    static let frozen: Set<String> = [
-        "acceptsScrollArgument", "awaitsFirstFrame", "bypassOnLastAttempt", "confirmationSawNothing", "contentAbove", "contents",
-        "coveredStopDropsDirectionAdvice", "coveredTouchAcceptsScroll", "coveringHintResult", "endWaitBudget", "endWaitStart",
-        "entrancePlan", "frame", "hasScrollContainer", "hitTestRemedyStep", "injectionFacts", "isFindImageAction",
-        "isRetryableStaleRef", "isSurfaceTarget", "isTransitionTwin", "isUndeliveredBySystemAlert", "matchFirst",
-        "matchInsideScrollFrame", "ms", "multiAreaHintParts", "recoveryJump", "relocate", "relocateAfterClear", "repollBypassesCache",
-        "sameElement", "sameStateForRetake", "scaledMargins", "scopeContainerIsChildless", "screenMatches", "scrollFrameUnresolved",
-        "searchClipContainer", "searchStoppedWithoutLooking", "settleSleepMs", "shortenedNudge", "targetWasInTreeBeforeKeyboard",
-        "topIdentifiedElement", "topmostElementY", "unchangedRoundsForEdge", "visibleDragArea", "visibleTapRect",
-    ]
+    /// 実行機の直下に残す判定の static。空のまま保つ
+    static let frozen: Set<String> = []
 
     private static var repoRoot: URL {
         URL(fileURLWithPath: #filePath)

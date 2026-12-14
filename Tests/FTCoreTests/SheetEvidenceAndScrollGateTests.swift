@@ -76,7 +76,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
     /// 注記側(recordedScrollSearchNote)は縦の条件も見る(文言側と同じ関数)
     func testSheetCollapsedNoteIsNotSetForAHorizontalSearch() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        var stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0)
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0)
         stopped.stoppedUnmoving = true
         stopped.containerIsPartialHeight = true
         stopped.searchedVertically = false
@@ -90,7 +90,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
     // MARK: - 幕の上から払った探索の見出し
 
     func testScrimStartHeadlineDoesNotClaimTheEnd() {
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                                      swipes: 1, stoppedUnmoving: true, contentEverMoved: true)
         result.startedOnScrim = "#touch_outside"
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "row_sheet_03"), direction: "up")
@@ -556,10 +556,10 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
 
     func testShortenedNudgeKeepsTheStartAndClampsTheLength() {
         let p = FTSwipePath(fromX: 200, fromY: 700, toX: 200, toY: 300)
-        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: 100).toY, 600, accuracy: 0.001)
-        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: 10).toY, 650, accuracy: 0.001, "下限 minimumDragDistance")
-        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: .infinity), p)
-        XCTAssertEqual(StepExecutor.shortenedNudge(p, distance: 100).fromY, 700)
+        XCTAssertEqual(ScrollGeometry.shortenedNudge(p, distance: 100).toY, 600, accuracy: 0.001)
+        XCTAssertEqual(ScrollGeometry.shortenedNudge(p, distance: 10).toY, 650, accuracy: 0.001, "下限 minimumDragDistance")
+        XCTAssertEqual(ScrollGeometry.shortenedNudge(p, distance: .infinity), p)
+        XCTAssertEqual(ScrollGeometry.shortenedNudge(p, distance: 100).fromY, 700)
     }
 
     /// 関所を外した探索の止め(払いの道筋が作れない)は対象の有無を確かめていない扱い(notExist を緑にしない)・外していなければ nil
@@ -572,7 +572,7 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
         for stopped in [executor.liftedNoPathRefusal(step: step, viaXCUITest: false, hintJumps: 0, swipes: 1)] {
             guard let stopped else { XCTFail("止めていない"); continue }
             XCTAssertTrue(stopped.stoppedBehindSheet)
-            XCTAssertTrue(StepExecutor.searchStoppedWithoutLooking(stopped))
+            XCTAssertTrue(ScrollSearchVerdict.searchStoppedWithoutLooking(stopped))
         }
     }
 

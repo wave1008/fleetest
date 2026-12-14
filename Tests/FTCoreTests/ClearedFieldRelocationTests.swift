@@ -20,7 +20,7 @@ final class ClearedFieldRelocationTests: XCTestCase {
         var locator = FlowLocator()
         locator.placeholder = "存在しない"
         step.locator = locator
-        XCTAssertEqual(StepExecutor.relocateAfterClear(before, step: step, in: snapshot)?.ref, 11)
+        XCTAssertEqual(ClearedFieldRelocation.relocateAfterClear(before, step: step, in: snapshot)?.ref, 11)
         XCTAssertEqual(ClearedFieldRelocation.relocate(before, in: snapshot.elements)?.ref, 11)
     }
 

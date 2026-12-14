@@ -243,7 +243,7 @@ enum ScrollSearchVerdict {
     /// `result` は `!found` で、アプリ・モーダル・前面の理由の止まり(`searchStoppedWithoutLooking`)・断り(`immediateRefusal`)・scrollFrame の解決失敗・要素上限は呼び手が先に見る。
     /// nil = 赤にしない(動いた末に端まで着いた・上限切れ = `absenceCaveats` が注記・送る物が無い画面)。
     /// 名指しの探索は1度も動かなくても端 = 払いは名指しの容器の中に撃つので、動かない = 端と読める
-    static func absenceUnverified(_ result: StepExecutor.ScrollSearchResult, hasScrollFrame: Bool) -> AbsenceUnverified? {
+    static func absenceUnverified(_ result: ScrollSearchResult, hasScrollFrame: Bool) -> AbsenceUnverified? {
         // スコープの容器が木に無くて止まった回は容器ごと不在 = 従来どおり「無い」(失敗文は scopeHint が言う)
         if !result.scopeHint.isEmpty, !result.screenResized { return nil }
         if result.screenResized { return .screenResized }
@@ -256,7 +256,7 @@ enum ScrollSearchVerdict {
     }
 
     /// 赤にしないが「払った範囲だけで確かめた」と注記で言う終わり方(`absenceUnverified` が nil のときだけ呼ぶ)
-    static func absenceCaveats(_ result: StepExecutor.ScrollSearchResult, hasScrollFrame: Bool) -> [AbsenceCaveat] {
+    static func absenceCaveats(_ result: ScrollSearchResult, hasScrollFrame: Bool) -> [AbsenceCaveat] {
         if !result.scopeHint.isEmpty { return [] }
         var caveats: [AbsenceCaveat] = []
         if !result.stoppedUnmoving { caveats.append(.swipeLimit) }
@@ -386,5 +386,68 @@ enum AndroidSearchCover: Equatable {
 
     init(dismissible e: ElementInfo) {
         self = .dismissible(frame: e.frame, identifier: e.identifier, label: e.label, type: e.type, name: TapTargetGeometry.describe(e))
+    }
+}
+
+extension ScrollSearchVerdict {
+    /// 探索がアプリの消失・前面を離れた・開いたモーダル(`modalStopped`)で止まった = 対象の有無を確かめていない
+    /// (「見つからない」の記録・select の空要素・notExist の緑にしない)
+    static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
+        result.appGone != nil || result.appLeftForeground != nil || result.modalStopped || result.keyboardCloseChangedScreen
+            || result.swipeClosedCover || result.stoppedBehindSheet || result.refusedOtherAxis || result.clipRecoveryChangedScreen
+    }
+
+    /// 覆い(キーボードを含む)の下のまま見つかった対象は、向き・払う上限・待ちでは出せない = その向きの案内を重ねない
+    static func coveredStopDropsDirectionAdvice(covered: Bool, _ result: ScrollSearchResult?) -> Bool {
+        covered && result?.stoppedUnmoving == true && result?.appLeftForeground == nil
+    }
+
+    /// 事実(1行目へ)と対処(次の行)に分けた形。失敗文はこちらを使う(DR-283)
+    static func multiAreaHintParts(_ result: ScrollSearchResult?, takesScrollFrame: Bool, withScrollBlock: String) -> (fact: String, remedy: String)? {
+        let areas = result?.sameAxisAreas ?? 0
+        // 前面のモーダルが申告された木では言わない: 数えた容器はモーダルの中の枠で、対象は裏に居る(名指して送っても届かない。閉じる案内が呼び手の文にある)
+        guard areas > 1, result?.coverHint == nil else { return nil }
+        let swept = result?.sweptArea.map { " The search swiped the one at \(StepTraceFormat.rect($0))." } ?? ""
+        let candidates = result?.sameAxisCandidates ?? []
+        let names = candidates.prefix(4).map { ScenarioCodeGen.literal($0) }.joined(separator: ", ")
+        let named = names.isEmpty ? " (none of them has an id or label to name)" : " (declared: \(names)\(candidates.count > 4 ? ", …" : ""))"
+        // 1度も動かなかった探索は「1つだけ動いた」と言わない(同じ文の「nothing moved at all」と矛盾する)
+        let moved = result?.contentEverMoved == true ? "the swipes moved only one of them" : "no swipe moved any of them"
+        return (" \(areas) scroll areas on screen move this way and \(moved).\(swept)",
+                FailureTextLayout.remedyLine("The element may be in another one — name the area that holds it with "
+                    + (takesScrollFrame ? "scrollFrame:" : "\(withScrollBlock)(scrollFrame: …) { }") + named + "."))
+    }
+
+    /// 探索が端で動かないときに中身が増えるのを待つ予算。`waitSeconds:` を書かない触る操作も exist / select と同じ既定(`tunables.defaultTimeout`)の内は
+    /// 待つ(端で動かないときだけ = 緑の経路は遅くならない)。scrollTo・notExist は書かれたときだけ(毎回の「無い」の確認を遅くしない)
+    static func endWaitBudget(stepTimeout: Double?, action: String?, defaultTimeout: Double) -> Double? {
+        if let stepTimeout { return stepTimeout }
+        return action.map(TouchAction.interactsByTouch) == true ? defaultTimeout : nil
+    }
+
+    /// 書かれた `waitSeconds:` の予算を数え始める時刻。動かなかった探索 = 探索の開始、動いた後の端 = 端に着いた最初の時刻
+    static func endWaitStart(contentEverMoved: Bool, searchStart: ContinuousClock.Instant,
+                             firstEndClaim: inout ContinuousClock.Instant?, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        guard contentEverMoved else { return searchStart }
+        if firstEndClaim == nil { firstEndClaim = now }
+        return firstEndClaim ?? now
+    }
+
+    /// `scrollToEdge` が端と認めるまでに必要な「署名が不変だった周回数」。
+    ///
+    /// 既定は **2**。Android では次のスワイプがフリングの停止だけに消費されて1回空振りすることがあり、
+    /// 1回で打ち切ると途中で止まる(実測: scrollToTop が row_22 付近で停止)。
+    ///
+    /// **ヒントを供給する画面(WebView)だけ 1 に下げる**。`offscreen` はその方向にまだ内容が
+    /// あるかの**肯定的な証拠**で、`remainingJump == nil` = 「もう先が無い」。これがあるなら
+    /// 署名の不変化を2回重ねる必要はない。
+    /// 効くのは iOS xcuitest の WebView で、**端に着いた後に捨てのスワイプを2回撃っていた**
+    /// (1スワイプ約2.5秒 = 実測 scrollToTop 中央値 12.1s の主成分。PT-8)。
+    /// 供給の無い画面(ネイティブ・旧ブリッジ・inapp-boost モードの WebViewDelegatingDriver)は
+    /// `offscreen` が nil なので 2 のまま
+    static func unchangedRoundsForEdge(snapshot: SnapshotResponse,
+                                       remainingJump: Double?) -> Int {
+        guard remainingJump == nil, let hints = snapshot.offscreen, !hints.isEmpty else { return 2 }
+        return 1
     }
 }

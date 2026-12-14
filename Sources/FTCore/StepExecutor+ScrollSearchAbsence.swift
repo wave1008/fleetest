@@ -31,11 +31,6 @@ extension StepExecutor {
         return joined
     }
 
-    /// 覆い(キーボードを含む)の下のまま見つかった対象は、向き・払う上限・待ちでは出せない = その向きの案内を重ねない
-    static func coveredStopDropsDirectionAdvice(covered: Bool, _ result: ScrollSearchResult?) -> Bool {
-        covered && result?.stoppedUnmoving == true && result?.appLeftForeground == nil
-    }
-
     /// 覆い・キーボードの下に居たまま探索が終わった(失敗文の見出しは「見つからない」でなく「覆われたまま」)
     var scrollSearchTargetStayedCovered: Bool { scrollSearchBuriedCover != nil || scrollSearchUnderKeyboard }
 
@@ -144,23 +139,7 @@ extension StepExecutor {
     /// 同じ軸に動かせる容器が複数あるときの案内。先頭の候補を決め打ちせず、送った容器と候補を並べる。
     /// 「端まで送った容器自身」の前提は容器が複数の画面では外れる = 送ったのは対象の居ない容器かもしれない。1つ以下なら nil(従来の案内)
     static func multiAreaHint(_ result: ScrollSearchResult?, takesScrollFrame: Bool, withScrollBlock: String) -> String? {
-        multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock).map { $0.fact + $0.remedy }
-    }
-
-    /// 事実(1行目へ)と対処(次の行)に分けた形。失敗文はこちらを使う(DR-283)
-    static func multiAreaHintParts(_ result: ScrollSearchResult?, takesScrollFrame: Bool, withScrollBlock: String) -> (fact: String, remedy: String)? {
-        let areas = result?.sameAxisAreas ?? 0
-        // 前面のモーダルが申告された木では言わない: 数えた容器はモーダルの中の枠で、対象は裏に居る(名指して送っても届かない。閉じる案内が呼び手の文にある)
-        guard areas > 1, result?.coverHint == nil else { return nil }
-        let swept = result?.sweptArea.map { " The search swiped the one at \(StepTraceFormat.rect($0))." } ?? ""
-        let candidates = result?.sameAxisCandidates ?? []
-        let names = candidates.prefix(4).map { ScenarioCodeGen.literal($0) }.joined(separator: ", ")
-        let named = names.isEmpty ? " (none of them has an id or label to name)" : " (declared: \(names)\(candidates.count > 4 ? ", …" : ""))"
-        // 1度も動かなかった探索は「1つだけ動いた」と言わない(同じ文の「nothing moved at all」と矛盾する)
-        let moved = result?.contentEverMoved == true ? "the swipes moved only one of them" : "no swipe moved any of them"
-        return (" \(areas) scroll areas on screen move this way and \(moved).\(swept)",
-                FailureTextLayout.remedyLine("The element may be in another one — name the area that holds it with "
-                    + (takesScrollFrame ? "scrollFrame:" : "\(withScrollBlock)(scrollFrame: …) { }") + named + "."))
+        ScrollSearchVerdict.multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock).map { $0.fact + $0.remedy }
     }
 
     /// 縦の探索が「見つからない」で終わったとき、対象は縦の一覧に居ず横の棚の画面外かもしれないことを添える(探索しない失敗文の

@@ -532,3 +532,31 @@ extension ScrollGeometry {
     /// 画面下端の a11y 空白帯の高さ(pt)。実測の空白(874-840=34)+整定位置のブレの余裕
     static let bottomUncoveredBand: Double = 48
 }
+
+extension ScrollGeometry {
+    /// 関所を外した寄せの払いを、軌跡の向きのまま `distance` まで縮める(始点は据え置き。全長の払いは見切れの寄せで反対の縁へ行き過ぎて往復し、
+    /// 縁の薄い片を慣性で飛び越す。in-app の払いは軌跡の長さだけ送る)。長さは `minimumDragDistance` 以上・元の長さ以下に挟む
+    static func shortenedNudge(_ p: FTSwipePath, distance: Double) -> FTSwipePath {
+        let dx = p.toX - p.fromX, dy = p.toY - p.fromY, length = (dx * dx + dy * dy).squareRoot()
+        guard length > 0 else { return p }
+        let k = min(max(distance, ScrollGeometry.minimumDragDistance), length) / length
+        var q = p
+        q.toX = p.fromX + dx * k
+        q.toY = p.fromY + dy * k
+        return q
+    }
+
+    /// 自己補正の倍率をマージンへ写す。span = 1 - start - end を scale 倍し、両端へ等分に戻す
+    static func scaledMargins(start: Double, end: Double, scale: Double)
+        -> (start: Double, end: Double) {
+        guard scale < 0.999 else { return (start, end) }
+        let span = max(0.05, (1 - start - end) * scale)
+        let margin = max(0, (1 - span) / 2)
+        return (margin, margin)
+    }
+
+    /// 座標スクロールの殺しスイッチ。`FT_SCROLL_TARGET=legacy` でブリッジ側の
+    /// 固定比率(従来経路)へ丸ごと戻す
+    static let coordinateScrollEnabled =
+        ProcessInfo.processInfo.environment["FT_SCROLL_TARGET"] != "legacy"
+}

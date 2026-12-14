@@ -152,11 +152,11 @@ final class ClampedCoordinateTests: XCTestCase {
         let inside1 = row(3, 300, 56), inside2 = row(4, 360, 56)
         // 可視部分が 3pt しかない(226..233 のうち 230..233)
         let sliver = row(2, 195, 38)
-        XCTAssertNil(StepExecutor.visibleTapRect(for: sliver, in: [container, sliver, inside1, inside2]),
+        XCTAssertNil(TapTargetGeometry.visibleTapRect(for: sliver, in: [container, sliver, inside1, inside2]),
                      "3pt の帯を『見えている部分』として叩いてはいけない")
         // 実測の形(10pt 以上見えている)は従来どおり拾う
         let real = row(2, 206, 38)
-        XCTAssertNotNil(StepExecutor.visibleTapRect(for: real, in: [container, real, inside1, inside2]))
+        XCTAssertNotNil(TapTargetGeometry.visibleTapRect(for: real, in: [container, real, inside1, inside2]))
     }
 
     // MARK: - 行き過ぎたら逆へ送る

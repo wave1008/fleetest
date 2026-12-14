@@ -571,7 +571,7 @@ window/transition/animator の `*_scale` はチューニングノブではなく
   端は「署名が2回続けて不変」で判定していたが、**2回目は Android のフリング停止で1回空振りする
   形への保険**で、その代償として**端に着いてから捨てのスワイプを2回撃っていた**。
   `SnapshotResponse.offscreen` は「その方向にまだ内容があるか」の**肯定的な証拠**なので、
-  ヒントを供給する画面(= WebView)でだけ**不変1回**に下げる(`StepExecutor.unchangedRoundsForEdge`)。
+  ヒントを供給する画面(= WebView)でだけ**不変1回**に下げる(`ScrollSearchVerdict.unchangedRoundsForEdge`)。
   供給の無い画面(ネイティブ・旧ブリッジ・inapp-boost モード)は `offscreen` が nil なので従来どおり。
   **同セッション A/B の実測**(E2E-CMP/ios-xcuitest・`WebViewの中身を操作できること.S0010` を
   交互ではなく連続で fix 5 周 / base 3 周):

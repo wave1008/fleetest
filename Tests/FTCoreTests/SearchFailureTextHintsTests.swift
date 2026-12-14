@@ -3,14 +3,14 @@ import XCTest
 
 /// 探索の失敗文の添え書き(横の棚・同じ軸の容器が複数・幕の上から払った回)が、事実と食い違う案内を出さないこと
 final class SearchFailureTextHintsTests: XCTestCase {
-    private func result(moved: Bool = true) -> StepExecutor.ScrollSearchResult {
-        StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+    private func result(moved: Bool = true) -> ScrollSearchResult {
+        ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                         swipes: 2, stoppedUnmoving: true, contentEverMoved: moved)
     }
 
     private let step = FlowStep(action: "tap", locator: FlowLocator(id: "card_5_04"), direction: "up")
 
-    private func message(_ r: StepExecutor.ScrollSearchResult) -> String {
+    private func message(_ r: ScrollSearchResult) -> String {
         StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)
     }
 
@@ -64,8 +64,8 @@ final class SearchFailureTextHintsTests: XCTestCase {
 
     // MARK: 縦の一覧の案内(横の探索)
 
-    private func horizontalMiss(list: Bool = true) -> StepExecutor.ScrollSearchResult {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2,
+    private func horizontalMiss(list: Bool = true) -> ScrollSearchResult {
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2,
                                                 stoppedUnmoving: true, contentEverMoved: false)
         r.searchedVertically = false
         r.verticalListOverflows = list
@@ -81,7 +81,7 @@ final class SearchFailureTextHintsTests: XCTestCase {
     }
 
     func testVerticalListHintIsSilentWhenTheListFitsOrOtherFactsApply() {
-        func text(_ r: StepExecutor.ScrollSearchResult) -> String { StepExecutor.scrollNotFoundMessage(rowStep, r, defaultMaxSwipes: 8) }
+        func text(_ r: ScrollSearchResult) -> String { StepExecutor.scrollNotFoundMessage(rowStep, r, defaultMaxSwipes: 8) }
         XCTAssertFalse(text(horizontalMiss(list: false)).contains("vertical list"), "収まる一覧には言わない")
         var vertical = horizontalMiss()
         vertical.searchedVertically = true

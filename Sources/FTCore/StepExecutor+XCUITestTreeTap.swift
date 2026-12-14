@@ -77,7 +77,7 @@ extension StepExecutor {
             // 届いたか分からない(DR-136)ので撃ち直さず、失敗に事実を添える
             return .refused("\(head); pressing it through XCUITest failed (\(error)) — it is not known whether the press arrived, so it was not retried")
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         noteCodesThisStep.insert(.xcuitestTreeTap)
         return .tapped(StepOutcome(status: usedFallback.map { .passedViaFallback($0) } ?? .passed,
             driverFallback: Self.joinNotes(notes, "located by the app's XCUITest tree (not in the in-app tree) at \(pressedAt)"

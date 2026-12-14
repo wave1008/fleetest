@@ -19,7 +19,7 @@ final class StepActionCoverageTests: XCTestCase {
         let button = e(1, "btn", FTRect(x: 20, y: 440, width: 150, height: 60))
         let surface = e(2, "list", FTRect(x: 0, y: 0, width: 360, height: 700), type: "scrollView", depth: 1)
         // action → (小さな要素, 大きな面)
-        let table: [StepAction: (button: StepExecutor.EntrancePlan, surface: StepExecutor.EntrancePlan)] = [
+        let table: [StepAction: (button: PreTouchEntrance.EntrancePlan, surface: PreTouchEntrance.EntrancePlan)] = [
             .doubleTap: (.full, .full), .holdStart: (.full, .full), .swipeElementToElement: (.full, .full),
             // 払いは画面内で切られる大きな面は通さない(緑を赤にしない)
             .swipeBy: (.full, .skip),
@@ -35,13 +35,13 @@ final class StepActionCoverageTests: XCTestCase {
         for action in StepAction.allCases {
             guard let row = table[action] else { XCTFail("\(action) が経路の表に無い"); continue }
             let step = FlowStep(action: action.rawValue)
-            XCTAssertEqual(StepExecutor.entrancePlan(action: action.rawValue, step: step, element: button, screen: screen),
+            XCTAssertEqual(PreTouchEntrance.entrancePlan(action: action.rawValue, step: step, element: button, screen: screen),
                            row.button, "\(action) 小さな要素")
-            XCTAssertEqual(StepExecutor.entrancePlan(action: action.rawValue, step: step, element: surface, screen: screen),
+            XCTAssertEqual(PreTouchEntrance.entrancePlan(action: action.rawValue, step: step, element: surface, screen: screen),
                            row.surface, "\(action) 大きな面")
         }
-        XCTAssertEqual(StepExecutor.entrancePlan(action: "tap", step: longPress, element: button, screen: screen), .full)
-        XCTAssertEqual(StepExecutor.entrancePlan(action: "unknown", step: FlowStep(action: "unknown"), element: button,
+        XCTAssertEqual(PreTouchEntrance.entrancePlan(action: "tap", step: longPress, element: button, screen: screen), .full)
+        XCTAssertEqual(PreTouchEntrance.entrancePlan(action: "unknown", step: FlowStep(action: "unknown"), element: button,
                                                  screen: screen), .skip)
         XCTAssertEqual(PreFireGuard.elementTouchActions,
                        ["doubleTap", "swipeElementToElement", "holdStart", "swipeBy", "pinchOut", "pinchIn", "gesture"])
@@ -61,15 +61,17 @@ final class StepActionCoverageTests: XCTestCase {
                 if let r = Range(m.range(at: 1), in: text) { literals.insert(String(text[r])) }
             }
         }
-        for name in ["Actions", "DirectActions", "Hold", "PreTouch", "TypeClear", "FindImage"] {
-            let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+\(name).swift"),
-                                  encoding: .utf8)
+        // 操作名で分ける判定を実行機の外へ移したら、移した先のファイルもここへ足す(足さないと移した比較が検査の外に出る)
+        let files = ["StepExecutor+Actions", "StepExecutor+DirectActions", "StepExecutor+Hold", "StepExecutor+PreTouch",
+                     "StepExecutor+TypeClear", "StepExecutor+FindImage", "StepActionTraits", "PreTouchEntrance"]
+        for name in files {
+            let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/\(name).swift"), encoding: .utf8)
             for line in text.split(separator: "\n") {
                 let t = line.trimmingCharacters(in: .whitespaces)
                 if t.hasPrefix("//") { continue }
                 collect(comparison, in: t)
                 // switch action の case(Actions.swift の本体と performGesture は 8 桁字下げ)
-                if name == "Actions", line.hasPrefix("        case \""), t.hasSuffix(":") { collect(literal, in: t) }
+                if name == "StepExecutor+Actions", line.hasPrefix("        case \""), t.hasSuffix(":") { collect(literal, in: t) }
             }
         }
         let known = Set(StepAction.allCases.map(\.rawValue))

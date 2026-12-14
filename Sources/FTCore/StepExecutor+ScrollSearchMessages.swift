@@ -240,7 +240,7 @@ extension StepExecutor {
         // **動いた末に止まった(端まで送った)なら勧めない**: 全画面スワイプが送っていたのは多くがその容器自身で、
         // 包んでも同じ端に着く。動かなかった(届いていないのか既に端なのか区別できない)ときだけ勧める
         let sweptToItsEnd = result?.stoppedUnmoving == true && result?.contentEverMoved == true
-        let multiAreaHint = result?.stoppedAtDeclaredTop == true ? nil : Self.multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
+        let multiAreaHint = result?.stoppedAtDeclaredTop == true ? nil : ScrollSearchVerdict.multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
         let scrollFrameHint = (multiAreaHint != nil || sweptToItsEnd || targetStayedCovered || result?.targetShelf != nil ? nil : result?.directionMatchedScrollFrameCandidate).map {
             FailureTextLayout.remedyLine(takesScrollFrame
                 ? "A scroll area matching this direction is declared on screen (scrollFrame: \(ScenarioCodeGen.literal($0)))"
@@ -312,7 +312,7 @@ extension StepExecutor {
             // 覆いの案内は事実 + 対処の行なので、他の対処の行より先に置く(その事実が1行目に載る)
             + (targetStayedCovered ? "" : (result?.coverHint ?? ""))
             + (alertOwnsText && !targetStayedCovered && result?.coverHint == nil ? (ownDialog() ?? "") : "")
-            + (stoppedRemedy.isEmpty || Self.coveredStopDropsDirectionAdvice(covered: targetStayedCovered, result) ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
+            + (stoppedRemedy.isEmpty || ScrollSearchVerdict.coveredStopDropsDirectionAdvice(covered: targetStayedCovered, result) ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
             + extraRemedyLines
             + (alertOwnsText ? "" : sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint)
             // アラートが前面・払いが閉じていない全面の幕に落ちた回は待ちを勧めない(Android のダイアログの窓は残す = 窓の中の一覧は待てば伸びる。OI-609)
@@ -419,16 +419,6 @@ extension StepExecutor {
         "element found via scroll search: \(step.locatorSummary)"
     }
 
-    /// 明示 scrollFrame が「解決できない」ことの判定。**scrollContainer には委ねない** ——
-    /// scrollContainer は殺しスイッチ(`FT_SCROLL_TARGET=legacy`)のとき常に nil を返すため、
-    /// それを fail-fast の根拠にすると legacy 指定時に「セレクタが実在するのに matched nothing」
-    /// と誤判定する。殺しスイッチ有効時は判定自体をスキップし、legacy 挙動へ流す。
-    /// runScrollSearch(scrollTo/exist/notExist 系)と scroll/scrollToEdge/flick の両方から呼ぶ
-    static func scrollFrameUnresolved(_ step: FlowStep, in snapshot: SnapshotResponse) -> Bool {
-        guard Self.coordinateScrollEnabled, let locator = step.scrollFrame else { return false }
-        return ScrollFrameResolution.resolve(locator, in: snapshot) == nil
-    }
-
     /// scrollToEdge が端を確定してよいのは、見えている中身が最後に変わってからこの時間が経った後だけ
     /// (「不変」の判定とドライバの端申告の両方に掛ける)。根拠は RN の FlatList(in-app)の実測: 端へ飛んでから
     /// 窓の外に続きを描き足すまで 0.4〜0.7 秒(0.4 秒後の送りは余地が無く、0.7 秒後の送りは先へ進んだ)。
@@ -440,39 +430,6 @@ extension StepExecutor {
     /// 利用者の `waitSeconds:` の間、何も動かない探索が次の1本を送るまでの間隔(`edgeClaimGraceAfterMove` の半分)。
     /// 上限は `waitSeconds` 自身。尽きたら従来の「nothing moved at all」を言う(予算を使い切った事実が失敗文の所要時間に出る)
     static let unmovedBudgetPollInterval: Duration = .milliseconds(500)
-
-    /// 探索が端で動かないときに中身が増えるのを待つ予算。`waitSeconds:` を書かない触る操作も exist / select と同じ既定(`tunables.defaultTimeout`)の内は
-    /// 待つ(端で動かないときだけ = 緑の経路は遅くならない)。scrollTo・notExist は書かれたときだけ(毎回の「無い」の確認を遅くしない)
-    static func endWaitBudget(stepTimeout: Double?, action: String?, defaultTimeout: Double) -> Double? {
-        if let stepTimeout { return stepTimeout }
-        return action.map(TouchAction.interactsByTouch) == true ? defaultTimeout : nil
-    }
-
-    /// 書かれた `waitSeconds:` の予算を数え始める時刻。動かなかった探索 = 探索の開始、動いた後の端 = 端に着いた最初の時刻
-    static func endWaitStart(contentEverMoved: Bool, searchStart: ContinuousClock.Instant,
-                             firstEndClaim: inout ContinuousClock.Instant?, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
-        guard contentEverMoved else { return searchStart }
-        if firstEndClaim == nil { firstEndClaim = now }
-        return firstEndClaim ?? now
-    }
-
-    /// `scrollToEdge` が端と認めるまでに必要な「署名が不変だった周回数」。
-    ///
-    /// 既定は **2**。Android では次のスワイプがフリングの停止だけに消費されて1回空振りすることがあり、
-    /// 1回で打ち切ると途中で止まる(実測: scrollToTop が row_22 付近で停止)。
-    ///
-    /// **ヒントを供給する画面(WebView)だけ 1 に下げる**。`offscreen` はその方向にまだ内容が
-    /// あるかの**肯定的な証拠**で、`remainingJump == nil` = 「もう先が無い」。これがあるなら
-    /// 署名の不変化を2回重ねる必要はない。
-    /// 効くのは iOS xcuitest の WebView で、**端に着いた後に捨てのスワイプを2回撃っていた**
-    /// (1スワイプ約2.5秒 = 実測 scrollToTop 中央値 12.1s の主成分。PT-8)。
-    /// 供給の無い画面(ネイティブ・旧ブリッジ・inapp-boost モードの WebViewDelegatingDriver)は
-    /// `offscreen` が nil なので 2 のまま
-    static func unchangedRoundsForEdge(snapshot: SnapshotResponse,
-                                       remainingJump: Double?) -> Int {
-        guard remainingJump == nil, let hints = snapshot.offscreen, !hints.isEmpty else { return 2 }
-        return 1
-    }
 
     /// **スクロール探索の本体**。`scrollTo` コマンドと、`tap(scroll:)` / `exist(scroll:)` の
     /// 内蔵探索が共有する(同じ挙動を2箇所に書かない)。見つけたら静止させてから返すので、
@@ -500,7 +457,7 @@ extension StepExecutor {
         // (RN の半分のシートの背面の行: 送ればシートの上へ出せる = 12周目 iultra F4)。`scroll:` を書ける触る操作だけ。
         // **探索の向きに送れば覆いから離れる形だけ**: 逆側の覆い(`scroll: .up` で下のタブ列の下)は見つかったにして、撃つ前の
         // 送り(`liftCoveredTarget`)に任せる(ここで断ると逆へ送り続けて対象を画面の外へ出す)
-        guard Self.coveredTouchAcceptsScroll(step.action) else { return nil }
+        guard StepActionTraits.coveredTouchAcceptsScroll(step.action) else { return nil }
         if paintOrderIsReal(snapshot.elements),
            case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
                for: element, in: snapshot.elements, screen: snapshot.screen, inferring: step.containerInference ?? true,
@@ -532,46 +489,10 @@ extension StepExecutor {
         scrollSearchTrace.append("round \(attempt): only outside scrollFrame \(StepTraceFormat.rect(element.frame))")
     }
 
-    /// **明示した scrollFrame(locator)の部分木の外で当たったら、部分木の中で当たり直す**(当たらなければ match は nil =
-    /// この回は見つからなかった)。部分木の外の一致は一覧の行ではないので、見切れの寄せ(`isClippedByViewport`)で
-    /// 一覧の中を逆へ払うと、一覧ではなく外側(シート)を動かす。実測(Google マップの経路詳細・計測2周とも): シートの見出しの
-    /// 「中央線」が #details_cardlist の上に見えていて、それを一覧の上に見切れた行と読んで指を下へ3回払い、シートを畳んでから
-    /// 枠の外の見出しを「見つかった」と返した。nil = 絞らない(scrollFrame が無い・rect・解決できない・部分木が空 = 子を出さない構成・
-    /// 元の一致が部分木の中)。実アプリのコーパスでは、容器の枠の中で子孫でない要素は重ね物(キーボード・バー・見出し)だけだった
-    struct ScrollFrameNarrowing {
-        let match: (ElementInfo, FlowLocator?)?
-    }
-
-    static func matchInsideScrollFrame(_ step: FlowStep, matched element: ElementInfo,
-                                       in snapshot: SnapshotResponse) -> ScrollFrameNarrowing? {
-        guard step.scrollFrameRect == nil, let locator = step.scrollFrame,
-              let container = ScrollFrameResolution.resolve(locator, in: snapshot) else { return nil }
-        let inside = LocatorResolver.descendants(of: container, in: snapshot.elements)
-        guard !inside.isEmpty, !inside.contains(where: { $0.ref == element.ref }) else { return nil }
-        var scoped = snapshot
-        scoped.elements = inside
-        return ScrollFrameNarrowing(match: LocatorResolver.resolve(step: step, in: scoped, strictForAssert: true))
-    }
 
     func noteSearchTrace(_ text: String) {
         guard let last = scrollSearchTrace.last else { return }
         scrollSearchTrace[scrollSearchTrace.count - 1] = Self.appendingTraceNote(text, to: last)
     }
 
-    /// 探索の見切れの枠。容器推定(`ContainerGeometry.clippingContainer`)が選んだ枠を使うが、対象が**申告したスクロール容器の上に浮く物**
-    /// (`ContainerGeometry.isFloatingOverDeclaredScroller` = タップの経路の ghost の判定と同じ1か所。仲間の行が並ぶ本物の容器の外の行は
-    /// 浮く物にしない)なら、中心を含む最小の申告容器を枠にする。RN の木では一覧の上に浮く FAB が上の隠れるバーの子に並び、バーの枠で
-    /// 「見切れ」と読んで逆へ送り戻し、バーごと FAB が隠れるのを繰り返した(E2EY-RN の iOS・既定の8本で not found、送り1本なら押せた)
-    /// **タップの経路(`isOutsideContainer`)と同じ順**: 推定した枠と対象が重ならないときだけ浮く物かを見る(重なる・見切れた本物の中身・
-    /// 推定が無い(nil = 画面全体)は従来どおり)。枠に使う容器は浮く物の判定が比べた容器と同じ(申告の祖先、無ければ中心を含む最小の申告容器)
-    static func searchClipContainer(of element: ElementInfo, in elements: [ElementInfo], inferring: Bool) -> FTRect? {
-        guard let inferred = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferring),
-              ScrollGeometry.intersection(inferred, element.frame) == nil,
-              ContainerGeometry.isFloatingOverDeclaredScroller(element, in: elements),
-              let index = elements.firstIndex(where: { $0.ref == element.ref }),
-              let holder = ContainerGeometry.nearestScrollableAncestor(of: element, at: index, in: elements)
-                ?? ContainerGeometry.smallestDeclaredScroller(containingCentreOf: element, in: elements)
-        else { return ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferring) }
-        return holder.frame
-    }
 }

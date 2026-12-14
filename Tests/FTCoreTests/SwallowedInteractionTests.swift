@@ -375,7 +375,7 @@ final class SwallowedInteractionTests: XCTestCase {
     func testRelocateRules() {
         let target = text(1, "row_30", "行 30", y: 300, type: "clickable")
         let moved = text(9, "row_30", "行 30", y: 100, type: "clickable")
-        XCTAssertEqual(StepExecutor.relocate(target, in: [moved])?.frame.y, 100, "id で探す")
+        XCTAssertEqual(ElementCorrespondence.relocate(target, in: [moved])?.frame.y, 100, "id で探す")
 
         let unnamed = ElementInfo(ref: 1, type: "clickable", identifier: nil, label: "行 30",
                                   value: nil, placeholder: nil, enabled: true,
@@ -383,9 +383,9 @@ final class SwallowedInteractionTests: XCTestCase {
         let unnamedMoved = ElementInfo(ref: 9, type: "clickable", identifier: nil, label: "行 30",
                                        value: nil, placeholder: nil, enabled: true,
                                        frame: FTRect(x: 0, y: 100, width: 10, height: 10), depth: 1)
-        XCTAssertEqual(StepExecutor.relocate(unnamed, in: [unnamedMoved])?.frame.y, 100,
+        XCTAssertEqual(ElementCorrespondence.relocate(unnamed, in: [unnamedMoved])?.frame.y, 100,
                        "id が無ければ型+ラベル")
-        XCTAssertNil(StepExecutor.relocate(target, in: [text(9, "row_31", "行 31", y: 100)]),
+        XCTAssertNil(ElementCorrespondence.relocate(target, in: [text(9, "row_31", "行 31", y: 100)]),
                      "見つからなければ nil")
     }
 
@@ -454,10 +454,10 @@ final class SwallowedInteractionTests: XCTestCase {
         let straddling = row(2, 206, 38)
         let outside = row(5, 20)
         let tree = [container, straddling, inside1, inside2, outside]
-        XCTAssertEqual(StepExecutor.visibleTapRect(for: straddling, in: tree)?.y ?? -1, 230,
+        XCTAssertEqual(TapTargetGeometry.visibleTapRect(for: straddling, in: tree)?.y ?? -1, 230,
                        accuracy: 0.5)
-        XCTAssertNil(StepExecutor.visibleTapRect(for: inside1, in: tree), "中心が中なら nil")
-        XCTAssertNil(StepExecutor.visibleTapRect(for: outside, in: tree),
+        XCTAssertNil(TapTargetGeometry.visibleTapRect(for: inside1, in: tree), "中心が中なら nil")
+        XCTAssertNil(TapTargetGeometry.visibleTapRect(for: outside, in: tree),
                      "完全に外は交点が空 = 撃つ場所が無い(別問題)")
     }
 

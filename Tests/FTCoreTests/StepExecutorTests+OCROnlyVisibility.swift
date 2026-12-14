@@ -227,11 +227,11 @@ extension StepExecutorTests {
 
     /// 読み直すのは「何も返さなかった」ときだけ(誤読は読めている Vision の答えなので読み直さない・予算切れも同じ)
     func testConfirmationSawNothingOnlyForEmptyOrNoReading() {
-        XCTAssertTrue(StepExecutor.confirmationSawNothing(.read(readable: false, reading: RegionText.Reading(lines: [], elapsedMs: 1))))
-        XCTAssertTrue(StepExecutor.confirmationSawNothing(.unreadable))
-        XCTAssertFalse(StepExecutor.confirmationSawNothing(.read(readable: false, reading: RegionText.Reading(lines: ["x"], elapsedMs: 1))))
-        XCTAssertFalse(StepExecutor.confirmationSawNothing(.read(readable: true, reading: RegionText.Reading(lines: [], elapsedMs: 1))))
-        XCTAssertFalse(StepExecutor.confirmationSawNothing(.budgetExhausted))
+        XCTAssertTrue(RegionText.confirmationSawNothing(.read(readable: false, reading: RegionText.Reading(lines: [], elapsedMs: 1))))
+        XCTAssertTrue(RegionText.confirmationSawNothing(.unreadable))
+        XCTAssertFalse(RegionText.confirmationSawNothing(.read(readable: false, reading: RegionText.Reading(lines: ["x"], elapsedMs: 1))))
+        XCTAssertFalse(RegionText.confirmationSawNothing(.read(readable: true, reading: RegionText.Reading(lines: [], elapsedMs: 1))))
+        XCTAssertFalse(RegionText.confirmationSawNothing(.budgetExhausted))
     }
 
     /// 配線: OCR の段がオンで、文字の無い縞模様(インクはある)を確かめた回は、失敗文に OCR の答えが載る

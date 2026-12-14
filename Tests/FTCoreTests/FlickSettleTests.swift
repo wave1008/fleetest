@@ -20,7 +20,7 @@ final class FlickSettleTests: XCTestCase {
     }
 
     func testFlickIsAimedAtTheSettledFrameAndNotesThatItWaited() async throws {
-        try XCTSkipUnless(StepExecutor.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
+        try XCTSkipUnless(ScrollGeometry.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
             [list(x: 350)],   // 遷移中(右から滑り込んでいる)
             [list(x: 0)],     // 止まった
@@ -37,7 +37,7 @@ final class FlickSettleTests: XCTestCase {
     }
 
     func testFlickOnAStillScreenDoesNotNote() async throws {
-        try XCTSkipUnless(StepExecutor.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
+        try XCTSkipUnless(ScrollGeometry.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[list(x: 0)]])
         let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
 

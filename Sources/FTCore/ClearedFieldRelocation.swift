@@ -1,4 +1,4 @@
-// replace の消去の後に、消した欄を木から引き直す判定(DSL の StepExecutor.relocateAfterClear と MCP の ft_type が共有する)。
+// replace の消去の後に、消した欄を木から引き直す判定(DSL の `relocateAfterClear`(下の extension)と MCP の ft_type が共有する)。
 // 判定は実行器に置かない(CLAUDE.md「判定の関数を StepExecutor の static に置かない」)
 
 public enum ClearedFieldRelocation {
@@ -16,7 +16,7 @@ public enum ClearedFieldRelocation {
         return only(sameId.filter { TypeReadback.isTextInput($0) })
     }
 
-    /// 消去の後の木で、消した欄と**同じ欄**を引き直す(nil = 撃たない)。DSL(`StepExecutor.relocateAfterClear`)と MCP(ft_type)が
+    /// 消去の後の木で、消した欄と**同じ欄**を引き直す(nil = 撃たない)。DSL(`relocateAfterClear`)と MCP(ft_type)が
     /// 同じ順で引く: ①空でない identifier(`byIdentifier`)②`locate`(DSL はロケータの解決結果。型が同じときだけ採る ——
     /// ラベル・値で指したロケータは、欄を空にすると現れるヒントの文字に当たりうる。MCP は ref 指定なので nil)
     /// ③型と枠が同じ要素が1つ ④型と空でない placeholder / ラベルが同じ要素が1つ(id の無い欄がキーボードで動いた形 = アラートの入力欄。
@@ -49,5 +49,13 @@ public enum ClearedFieldRelocation {
     public static func matchFocused(_ before: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {
         if let identifier = before.identifier, !identifier.isEmpty { return snapshot.elements.first { $0.identifier == identifier } }
         return snapshot.elements.first { $0.frame == before.frame }
+    }
+}
+
+extension ClearedFieldRelocation {
+    /// 消去の後の木で、消した欄と**同じ欄**を引き直す(nil = 撃たない)。判定は MCP と共有(`ClearedFieldRelocation.relocate`)
+    static func relocateAfterClear(_ element: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse) -> ElementInfo? {
+        ClearedFieldRelocation.relocate(element, in: snapshot.elements,
+                                        locate: { LocatorResolver.resolve(step: step, in: snapshot)?.0 })
     }
 }

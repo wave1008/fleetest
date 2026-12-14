@@ -178,7 +178,7 @@ final class SearchGestureLogTests: XCTestCase {
                         enabled: true, frame: FTRect(x: 0, y: y, width: 100, height: 40), depth: 1)
         }
         let region = FTRect(x: 0, y: 100, width: 400, height: 400)
-        let top = StepExecutor.topIdentifiedElement(
+        let top = ElementCorrespondence.topIdentifiedElement(
             in: [el("header", 20), el(nil, 110), el("row_02", 200), el("row_01", 140),
                  ElementInfo(ref: 99, type: "scrollView", identifier: "list", label: nil, value: nil, placeholder: nil,
                              enabled: true, frame: region, depth: 0)], region: region)

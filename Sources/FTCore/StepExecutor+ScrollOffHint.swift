@@ -4,7 +4,8 @@ import Foundation
 extension StepExecutor {
     /// **中身が容器に収まっている一覧には案内しない**: 送っても新しい物は出ない(メモの空のフォルダで従っても直らない案内だった)。
     /// 送れる中身があるかは、容器の枠をはみ出す要素が木に居るか(隠れるバーの画面の一覧は上下の行が容器の縁を越える・
-    /// 収まったホームの一覧は越えない)。端の行がちょうど縁で揃って次の行が木に無い形は見逃す(案内が出ないだけ)
+    /// 収まったホームの一覧は越えない)。端の行がちょうど縁で揃って次の行が木に無い形は見逃す(案内が出ないだけ)。
+    /// `defaultWaitHint` とは別に持つ(MCP があちらの文言をそのまま取り除くので混ぜない)
     static func scrollOffHint(_ step: FlowStep, in snapshot: SnapshotResponse) -> String {
         guard step.direction == nil else { return "" }
         return verticalScrollOffHint(step, in: snapshot) + horizontalShelfHint(step, in: snapshot)
@@ -14,7 +15,7 @@ extension StepExecutor {
         guard let container = VerticalListOverflow.hintScrollContainer(in: snapshot),
               VerticalListOverflow.contentOverflows(container, in: snapshot.elements) else { return "" }
         let why = "If it is off the screen or was hidden by scrolling (for example a bar that hides while the list scrolls),"
-        if coveredTouchAcceptsScroll(step.action) {
+        if StepActionTraits.coveredTouchAcceptsScroll(step.action) {
             return FailureTextLayout.remedyLine(why + " add scroll: to this step (for example scroll: .down, or .up if it is above) so the list is scrolled until it appears")
         }
         // setSliderValue / setPickerValue は scroll: を持たない(待ちの範囲 = `TouchAction.interactsByTouch` = DR-44 は広げない。案内だけ足す)
@@ -38,7 +39,7 @@ extension StepExecutor {
     /// 中身が左右の縁をまたぐ横の容器(縦の一覧の中の横の棚)があるときの案内。**対象がどの棚にあるかは言わない**
     /// (木に対象が無いので材料が無い)。候補を挙げて横へ送る形を示すだけ。判定は変えない
     private static func horizontalShelfHint(_ step: FlowStep, in snapshot: SnapshotResponse) -> String {
-        guard coveredTouchAcceptsScroll(step.action) || (step.action.map(TouchAction.interactsByTouch) ?? false) else { return "" }
+        guard StepActionTraits.coveredTouchAcceptsScroll(step.action) || (step.action.map(TouchAction.interactsByTouch) ?? false) else { return "" }
         let shelves = Self.horizontalOverflowingShelves(in: snapshot)
         guard !shelves.isEmpty else { return "" }
         return FailureTextLayout.remedyLine(shelfHintSentence(shelves))

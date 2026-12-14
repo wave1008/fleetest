@@ -181,9 +181,9 @@ final class StaleRefRetryTests: XCTestCase {
     }
 
     func testOnlyStaleRefIsRetryable() {
-        XCTAssertTrue(StepExecutor.isRetryableStaleRef(DriverError.staleRef(detail: "")))
-        XCTAssertFalse(StepExecutor.isRetryableStaleRef(DriverError.badResponse(status: 422, body: "stale-ref")))
-        XCTAssertFalse(StepExecutor.isRetryableStaleRef(DriverError.badResponse(status: 409, body: "")))
+        XCTAssertTrue(DriverError.isRetryableStaleRef(DriverError.staleRef(detail: "")))
+        XCTAssertFalse(DriverError.isRetryableStaleRef(DriverError.badResponse(status: 422, body: "stale-ref")))
+        XCTAssertFalse(DriverError.isRetryableStaleRef(DriverError.badResponse(status: 409, body: "")))
     }
 }
 

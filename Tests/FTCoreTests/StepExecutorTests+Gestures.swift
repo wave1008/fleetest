@@ -1187,10 +1187,10 @@ extension StepExecutorTests {
     }
 
     func testScreenMatchesOrientation() {
-        XCTAssertTrue(StepExecutor.screenMatches(.landscape, screen: FTRect(x: 0, y: 0, width: 874, height: 402)))
-        XCTAssertFalse(StepExecutor.screenMatches(.landscape, screen: FTRect(x: 0, y: 0, width: 402, height: 874)))
-        XCTAssertTrue(StepExecutor.screenMatches(.portrait, screen: FTRect(x: 0, y: 0, width: 402, height: 874)))
-        XCTAssertFalse(StepExecutor.screenMatches(.portrait, screen: FTRect(x: 0, y: 0, width: 874, height: 402)))
-        XCTAssertTrue(StepExecutor.screenMatches(.landscape, screen: FTRect(x: 0, y: 0, width: 500, height: 500)))
+        XCTAssertTrue(OrientationCheck.screenMatches(.landscape, screen: FTRect(x: 0, y: 0, width: 874, height: 402)))
+        XCTAssertFalse(OrientationCheck.screenMatches(.landscape, screen: FTRect(x: 0, y: 0, width: 402, height: 874)))
+        XCTAssertTrue(OrientationCheck.screenMatches(.portrait, screen: FTRect(x: 0, y: 0, width: 402, height: 874)))
+        XCTAssertFalse(OrientationCheck.screenMatches(.portrait, screen: FTRect(x: 0, y: 0, width: 874, height: 402)))
+        XCTAssertTrue(OrientationCheck.screenMatches(.landscape, screen: FTRect(x: 0, y: 0, width: 500, height: 500)))
     }
 }

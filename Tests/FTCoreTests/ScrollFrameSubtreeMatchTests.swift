@@ -1,4 +1,4 @@
-// 明示した scrollFrame の部分木の外の一致は、その一覧の行として扱わない(`StepExecutor.matchInsideScrollFrame`)。
+// 明示した scrollFrame の部分木の外の一致は、その一覧の行として扱わない(`ScrollFrameResolution.matchInsideScrollFrame`)。
 // witness: Google マップの経路詳細(計測2周とも)。シートの見出しの「中央線」が #details_cardlist の上に見えていて、
 // 探索はそれを一覧の上に見切れた行と読み、一覧の中で指を下へ3回払ってシートを畳み、枠の外の見出しを「見つかった」と返した
 
@@ -49,8 +49,8 @@ final class ScrollFrameSubtreeMatchTests: XCTestCase {
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                                         elements: screen(withTarget: true), truncatedCount: 0)
         let header = snapshot.elements[2]
-        XCTAssertEqual(StepExecutor.matchInsideScrollFrame(step(), matched: header, in: snapshot)?.match?.0.ref, 6)
-        XCTAssertNil(StepExecutor.matchInsideScrollFrame(step(), matched: snapshot.elements[5], in: snapshot),
+        XCTAssertEqual(ScrollFrameResolution.matchInsideScrollFrame(step(), matched: header, in: snapshot)?.match?.0.ref, 6)
+        XCTAssertNil(ScrollFrameResolution.matchInsideScrollFrame(step(), matched: snapshot.elements[5], in: snapshot),
                      "部分木の中の一致は絞らない")
         // 子を出さない容器(行が兄弟で並ぶ構成)は絞らない
         let flat = SnapshotResponse(sessionBundleID: nil, screen: snapshot.screen,
@@ -58,6 +58,6 @@ final class ScrollFrameSubtreeMatchTests: XCTestCase {
                                                   depth: 1, scrollable: true),
                                                el(3, "staticText", "  中央線", y: 415, depth: 1)],
                                     truncatedCount: 0)
-        XCTAssertNil(StepExecutor.matchInsideScrollFrame(step(), matched: flat.elements[1], in: flat))
+        XCTAssertNil(ScrollFrameResolution.matchInsideScrollFrame(step(), matched: flat.elements[1], in: flat))
     }
 }

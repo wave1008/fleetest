@@ -32,7 +32,7 @@ final class ScrollSearchPreflightTests: XCTestCase {
     }
 
     func testRefusalIsTheSearchResultMessage() {
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 0)
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 0)
         result.immediateRefusal = "refused"
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(label: "x"))
         XCTAssertEqual(StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8), "refused")

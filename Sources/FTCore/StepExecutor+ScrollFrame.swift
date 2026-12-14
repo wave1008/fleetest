@@ -13,7 +13,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         let snapshot = try await driver.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         return snapshot
     }
 
@@ -169,7 +169,7 @@ extension StepExecutor {
     /// 較正値は持たない(WebView のヒント跳躍と同じ自己補正の方針)
     func scrollPath(step: FlowStep, intent: FTSwipeIntent,
                             in snapshot: SnapshotResponse) -> FTSwipePath? {
-        guard Self.coordinateScrollEnabled else { return nil }
+        guard ScrollGeometry.coordinateScrollEnabled else { return nil }
         // FlowStep.direction は**指の向き**(ブリッジへ渡る語彙)。コンテンツ基準へ戻すのに
         // 逆写像を書き足さない —— 写像は `FTScrollDirection.swipe` の1箇所だけという契約
         let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
@@ -186,7 +186,7 @@ extension StepExecutor {
             ?? FTScrollDefaults.startMarginRatio(intent: intent, vertical: vertical)
         let baseEnd = step.endMarginRatio
             ?? FTScrollDefaults.endMarginRatio(intent: intent, vertical: vertical)
-        let scaled = Self.scaledMargins(start: base, end: baseEnd, scale: spanScale)
+        let scaled = ScrollGeometry.scaledMargins(start: base, end: baseEnd, scale: spanScale)
         // **ソフトキーボードの上でスワイプの始点を作らない**: viewport は常に `snapshot.screen`
         // だったため、キーボード表示中は始点がキーボード面に乗り(常にタッチを飲む)、
         // 中身がほぼ動かなかった(iPhone 13 実測: .search マージンで始点 y=633、
@@ -357,7 +357,7 @@ extension StepExecutor {
     /// タブバーに当たって別画面へ遷移した)
     func scrollContainer(step: FlowStep, in snapshot: SnapshotResponse,
                          vertical: Bool) -> FTRect? {
-        guard Self.coordinateScrollEnabled else { return nil }
+        guard ScrollGeometry.coordinateScrollEnabled else { return nil }
         // **rect は常に解決済み**(MCP が ref から起こした矩形。id の重複・欠落で
         // セレクタが書けない容器のための経路): scrollFrameUnresolved は locator しか見ないので、
         // これを先に返すだけで fail-fast を素通りできる — 別途の分岐は要らない
@@ -428,10 +428,10 @@ extension StepExecutor {
         while let budget = step.timeout, clock.now - searchStart < .seconds(budget) {
             let waitStart = clock.now
             try await Task.sleep(for: Self.unmovedBudgetPollInterval)
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             let readStart = clock.now
             let snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: false, composeSeen: composeSeen))
-            phase.snapshotMs += Self.ms(clock.now - readStart)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - readStart)
             composeSeen = composeSeen || ElementRenderer.containsCompose(snapshot.elements)
             if snapshot.sessionBundleID != first.sessionBundleID || snapshot.truncatedCount != first.truncatedCount
                 || KeyboardWait.isShown(snapshot) != KeyboardWait.isShown(first)
@@ -449,20 +449,6 @@ extension StepExecutor {
                 + " \(step.action == "scrollTo" ? "direction" : "scroll"): .\(finger.rawValue)")
             + FailureTextLayout.remedyLine("If it is in a header that collapsed as the list scrolled, reopen the header with scrollUp() before this step")
     }
-
-    /// 自己補正の倍率をマージンへ写す。span = 1 - start - end を scale 倍し、両端へ等分に戻す
-    static func scaledMargins(start: Double, end: Double, scale: Double)
-        -> (start: Double, end: Double) {
-        guard scale < 0.999 else { return (start, end) }
-        let span = max(0.05, (1 - start - end) * scale)
-        let margin = max(0, (1 - span) / 2)
-        return (margin, margin)
-    }
-
-    /// 座標スクロールの殺しスイッチ。`FT_SCROLL_TARGET=legacy` でブリッジ側の
-    /// 固定比率(従来経路)へ丸ごと戻す
-    static let coordinateScrollEnabled =
-        ProcessInfo.processInfo.environment["FT_SCROLL_TARGET"] != "legacy"
 
 
     /// **枠なしの探索の払いが、比べている一覧と別の送れる一覧の上から始まる**なら、比べている一覧の見えている上の部分(帯)とその別の一覧(当たらなければ nil =

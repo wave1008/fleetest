@@ -97,8 +97,8 @@ extension StepExecutor {
                         let collected = try? await driver.collectResponseMeasurement()
                         let record = ResponseMeasurementRecord.make(prepare: prepared, collect: collected)
                         thrownResponse = record
-                        pendingResponseObservation = Self.injectionFacts(
-                            collected, awaitsFirstFrame: Self.awaitsFirstFrame(prepare: prepared, record: record))
+                        pendingResponseObservation = StepResponseFacts.injectionFacts(
+                            collected, awaitsFirstFrame: StepResponseFacts.awaitsFirstFrame(prepare: prepared, record: record))
                         thrownOpensReadyObservation = pendingResponseObservation != nil
                     }
                     throw error
@@ -110,8 +110,8 @@ extension StepExecutor {
                     let collected = try? await driver.collectResponseMeasurement()
                     let made = ResponseMeasurementRecord.make(prepare: prepared, collect: collected)
                     response = made
-                    if let facts = Self.injectionFacts(
-                        collected, awaitsFirstFrame: Self.awaitsFirstFrame(prepare: prepared, record: made)) {
+                    if let facts = StepResponseFacts.injectionFacts(
+                        collected, awaitsFirstFrame: StepResponseFacts.awaitsFirstFrame(prepare: prepared, record: made)) {
                         if let previous = pendingResponseObservation {
                             readyUpdate = await judgeReadiness(of: previous, step: step)
                         }
@@ -136,7 +136,7 @@ extension StepExecutor {
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 return StepOutcome(status: status, healedStep: outcome.healedStep,
                                    healedByFingerprint: outcome.healedByFingerprint,
-                                   timing: StepTiming(durationMs: Self.ms(clock.now - start),
+                                   timing: StepTiming(durationMs: DurationConversion.milliseconds(clock.now - start),
                                                       snapshotMs: phase.snapshotMs,
                                                       actionMs: phase.actionMs, waitMs: phase.waitMs,
                                                       guardMs: phase.guardMs, ocrMs: phase.ocrMs),
@@ -197,7 +197,7 @@ extension StepExecutor {
                     if let message = await renderCollapseVerdict() { status = .failed(message) }
                 }
                 return StepOutcome(status: status,
-                                   timing: StepTiming(durationMs: Self.ms(clock.now - start),
+                                   timing: StepTiming(durationMs: DurationConversion.milliseconds(clock.now - start),
                                                       snapshotMs: phase.snapshotMs,
                                                       actionMs: phase.actionMs, waitMs: phase.waitMs,
                                                       guardMs: phase.guardMs, ocrMs: phase.ocrMs),
@@ -216,10 +216,10 @@ extension StepExecutor {
             return StepOutcome(status: .skipped("step has neither an action nor an assertion"))
         } catch let thrown {
             let error = await attributingBackgroundedApp(thrown)
-            if let absent = absenceOnStoppedAppOutcome(step: step, error: error, durationMs: Self.ms(clock.now - start), phase: phase) { return absent }
+            if let absent = absenceOnStoppedAppOutcome(step: step, error: error, durationMs: DurationConversion.milliseconds(clock.now - start), phase: phase) { return absent }
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
             return StepOutcome(status: .failed(await driverFailureTextNotingSentSwipes(for: error, step: step)),
-                               timing: StepTiming(durationMs: Self.ms(clock.now - start),
+                               timing: StepTiming(durationMs: DurationConversion.milliseconds(clock.now - start),
                                                   snapshotMs: phase.snapshotMs,
                                                   actionMs: phase.actionMs, waitMs: phase.waitMs,
                                                   guardMs: phase.guardMs, ocrMs: phase.ocrMs),
@@ -240,21 +240,6 @@ extension StepExecutor {
                                response: thrownResponse,
                                opensReadyObservation: thrownOpensReadyObservation)
         }
-    }
-
-    /// collect の結果 → 注入の事実。注入が無ければ nil(= このステップは次の判定の宛先にならない)
-    static func injectionFacts(_ collected: ResponseCollectResult?, awaitsFirstFrame: Bool = false)
-        -> ResponseInjectionFacts? {
-        guard let collected, let first = collected.downTimeMs else { return nil }
-        return ResponseInjectionFacts(firstDownTimeMs: first, lastDownTimeMs: collected.lastDownTimeMs ?? first,
-                                      injections: max(collected.injections, 1), awaitsFirstFrame: awaitsFirstFrame)
-    }
-
-    /// 最初のフレームを観測の取得で後から決めてよい記録か: prepare が描画の停止を確かめ(reason 無し・quiet)、
-    /// collect の記録に値も欠けた理由も無い(暫定の `noFrame` はここに入る)
-    static func awaitsFirstFrame(prepare: ResponsePrepareResult?, record: ResponseMeasurementRecord) -> Bool {
-        guard let prepare, prepare.reason == nil, prepare.quiet else { return false }
-        return !record.busyBeforeAction && record.firstFrameMs == nil && record.firstFrameMissing == nil
     }
 
     /// 前の計測ステップ j の木の履歴を、このステップ i が実際に解決して操作した対象で判定する。

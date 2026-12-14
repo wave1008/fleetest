@@ -70,7 +70,7 @@ final class ScrollSearchAxisHintTests: XCTestCase {
     }
 
     func testFailureMessageDoesNotAdviseTheVerticalOppositeForAHorizontalContainer() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                 hintJumps: 0, swipes: 2, stoppedUnmoving: true)
         r.scrollFrameOtherAxis = true
         let m = StepExecutor.scrollNotFoundMessage(frameStep(), r, defaultMaxSwipes: 8)

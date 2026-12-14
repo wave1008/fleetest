@@ -71,7 +71,7 @@ extension StepExecutor {
         // ドライバも言えない。木を読みに行かない(背面・停止中のアプリの読みは待ちの上限まで返らない)ので、向きの確認と整定の待ちは
         // 飛ばし、事実だけを注記に残す(失敗にしない = 人も端末は回せる)
         if let unconfirmed = rotator.consumeRotationUnconfirmed() {
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return StepOutcome(status: .passed, driverFallback: RotateResponse.unconfirmedNote(unconfirmed))
         }
         var matched = await verifyOrientation(orientation)
@@ -81,7 +81,7 @@ extension StepExecutor {
             _ = try await rotator.rotate(to: orientation)
             matched = await verifyOrientation(orientation)
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         guard matched else {
             return StepOutcome(status: failed(
                 .assertion,
@@ -116,18 +116,13 @@ extension StepExecutor {
         let deadline = clock.now + .seconds(RotationSettle.deadlineSeconds)
         while true {
             if let snapshot = try? await freshSnapshot(.afterOwnMove) {
-                if Self.screenMatches(orientation, screen: snapshot.screen) { return true }
+                if OrientationCheck.screenMatches(orientation, screen: snapshot.screen) { return true }
             } else {
                 return true
             }
             if clock.now >= deadline { return false }
             try? await Task.sleep(for: .seconds(RotationSettle.pollIntervalSeconds))
         }
-    }
-
-    static func screenMatches(_ orientation: FTOrientation, screen: FTRect) -> Bool {
-        guard screen.width > 0, screen.height > 0, screen.width != screen.height else { return true }
-        return (screen.width > screen.height) == (orientation == .landscape)
     }
 
     // スクロールだけ行う(Shirates の scrollDown 等)。maxSwipes を繰り返し回数として使う
@@ -267,7 +262,7 @@ extension StepExecutor {
             guard remaining > .zero else { return false }
             let waitStart = clock.now
             try await Task.sleep(for: remaining)
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             return true
         }
         // ドライバの端申告を確かめた読みは**次の周回の読みとして使い回す**
@@ -372,7 +367,7 @@ extension StepExecutor {
             // 非同期に描き足す仮想化リスト(RN の FlatList)は、描き足しが**窓の外**に起きるので
             // 見えている署名が変わらない。待った直後の周回は必ず1本送る(描き足されていれば先へ進む)
             if !retryAfterGrace,
-               unchanged >= Self.unchangedRoundsForEdge(snapshot: settled.snapshot,
+               unchanged >= ScrollSearchVerdict.unchangedRoundsForEdge(snapshot: settled.snapshot,
                                                         remainingJump: jump) {
                 guard try await waitedForGrace() else { reachedEdge = true; break }
             }
@@ -544,7 +539,7 @@ extension StepExecutor {
 
         var path: FTSwipePath?
         var flickBefore: SnapshotResponse?
-        if Self.coordinateScrollEnabled {
+        if ScrollGeometry.coordinateScrollEnabled {
             // **枠は静止した木から取る**(キャッシュを迂回して2枚一致まで。settledSignature が phase へ計上する)。
             // 画面遷移の直後に撃つと、動いている最中か古い木の枠へ指を置いてリストが1pt も動かない
             // (Android の CMP / Flutter / RN で間欠。遷移のタップから約 0.5 秒後に撃って `top=row_01` のまま)
@@ -613,7 +608,7 @@ extension StepExecutor {
                 if times > 1 {
                     let waitStart = clock.now
                     try await Task.sleep(for: .milliseconds(Int(intervalSeconds * 1000)))
-                    phase.waitMs += Self.ms(clock.now - waitStart)
+                    phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                 }
                 // in-app の drag は自前描画だけ(それ以外は 501)ため、inapp-boost モードでは
                 // typeDriver(XCUITest)へ回す(swipePointToPoint と同じ理由)
@@ -721,7 +716,7 @@ extension StepExecutor {
             }
             if !snapshot.elements.contains(where: { $0.frame.containsClosed(x: x, y: y) }) {
                 try await fire(td)
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 return StepOutcome(status: .passed,
                                    driverFallback: "sent via XCUITest (no element at this point in the tree)")
             }
@@ -734,7 +729,7 @@ extension StepExecutor {
             try await fire(td)
             note = "fell back to XCUITest"
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return StepOutcome(status: .passed, driverFallback: note)
     }
 
@@ -780,7 +775,7 @@ extension StepExecutor {
         }
         try await dragWithFallback(fromX: startX, fromY: startY, toX: toX, toY: toY, pressSeconds: FlowStep.defaultDragPressSeconds,
                                    durationSeconds: step.duration ?? tunables.defaultSwipeDuration)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         // 払いの尾(慣性)が止まるまで待つ(swipeBy と同じ整定。待たないと Android では次の tap が慣性に吸われる)
         var settleNotes: [String] = []
         if !(skippingSettle(step) ? true : try await settledSignature(phase: &phase).settled) {
@@ -867,7 +862,7 @@ extension StepExecutor {
         guard result.found else {
             // 複数一致・払う軸と違う軸などの scrollFrame の申告は、失敗文にも載せる(成功の注記と同じ事実。直す手がかりがここにしか無い)
             let why = pendingScrollFrameNote.map { " (\($0))" } ?? ""
-            if Self.searchStoppedWithoutLooking(result) {
+            if ScrollSearchVerdict.searchStoppedWithoutLooking(result) {
                 return StepOutcome(status: failedWithoutKind(FailureTextLayout.addingToFact(why, to: await scrollSearchFailureMessage(step, result))))
             }
             return StepOutcome(status: failed(.notFound, FailureTextLayout.addingToFact(why, to: await scrollSearchFailureMessage(step, result))))
@@ -947,13 +942,13 @@ extension StepExecutor {
                 // セッション消失**(`SessionRecoveryDriver`)なので捕まえない。ブリッジの文言は「ref を渡せ」(MCP の語彙)で DSL では
                 // 従えないので載せない。叩きは届いていることがあるので撃ち直さない。Flutter の SearchAnchor は叩くと検索欄を新しい層に開き、
                 // 閉じる前の木に残った古いバーの欄を救済が選ぶ(焦点を申告しない木では見分けられない)
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 return StepOutcome(status: failed(.driverError,
                     Self.rescuedTypeRefusalMessage(aimedAt: TapTargetGeometry.describe(recovered))
                         + (replaceFallbackNote.map { " (before this, replace: true cleared the focused field: \($0))" }
                             ?? (step.replace == true ? " (before this, replace: true cleared the focused field)" : ""))))
             }
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             let bridgeNote = driver.lastActionNote
             // 文言は動的(入れた先を名指しする)のでコードだけ立てる
             // —— 外側の execute が collectedNotes() で拾う(StepOutcome.notes の doc)
@@ -1018,7 +1013,7 @@ extension StepExecutor {
             try await driver.type(ref: nil, text: text)
             bridgeNote = driver.lastActionNote
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         if let failure = await typedInputFailure(driver, prior: typedPrior, text: text, phase: &phase) {
             return StepOutcome(status: .failed(failure))
         }
@@ -1029,7 +1024,7 @@ extension StepExecutor {
             // 改行を含む打鍵は IME アクションで焦点が移りうるので見ない。1枚読むのは Android の改行なしの打鍵だけ
             let readStart = clock.now
             if let after = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) {
-                phase.snapshotMs += Self.ms(clock.now - readStart)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - readStart)
                 // Android の改行を含まない ref 無しの type の注記は、注入器が焦点の欄を読み返せた後にだけ付く(`InputInjector` の `truncationNote` / `noKeyboardInputNote` / `offKeyboardNote`)= 焦点の欄を掴めている。
                 // 並べると「読み返した」と「どこにも行っていないかも」が同じ行で矛盾する(41周目 phys F1)
                 if bridgeNote == nil, TypeFocusConfirmation.verdict(after) != .reported {
@@ -1096,7 +1091,7 @@ extension StepExecutor {
                 if forHideKeyboard { throw error }
                 // 焦点はある(ブリッジが焦点の欄のリターンキーを読んだ)= 「欄を先に叩け」の案内へ落とさない
                 if typeDriver == nil {
-                    phase.actionMs += Self.ms(clock.now - start)
+                    phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                     return StepOutcome(status: failed(.argumentRejected, "Enter was not pressed: the focused Flutter text field's return"
                         + " key is the default (↵), which has no input action the in-app bridge can fire; nothing was sent. To press the"
                         + " real Enter key (it inserts a new line in a multi-line field), run with an iosMode: \"xcuitest\" run profile"),
@@ -1114,11 +1109,11 @@ extension StepExecutor {
                                                             multiLineNotInTree: DriverError.isMultiLineNotInTreeRefusal(error)))))
             }
             try await td.pressEnter()
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return StepOutcome(status: .passed,
                                driverFallback: Self.joinNotes(focusNote, "fell back to XCUITest", td.lastActionNote))
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         // ドライバが Enter をどう送ったかの事実(Android = 木に無い欄へキーイベントで送った等・iOS の XCUITest = 静止の待ちが上限で切れた)。
         // どちらのドライバも pressEnter の始まりで前の操作の注記を消すので、読むのはこの Enter の注記だけ
         let enterNote = driver.lastActionNote
@@ -1139,7 +1134,7 @@ extension StepExecutor {
         let start = clock.now
         // Android はドライバが出ているかを確かめてから送る = 送らなかった事実を印で返す(MCP が「送らなかった」と言う)
         hideKeyboardFoundNoKeyboard = !(try await driver.hideKeyboardIfShown())
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         // 木からキーボードが消えるのを待つのは次のロケータ操作の解決(pendingHideKeyboardWait の doc)。
         // **何も送らなかった回も立てる** —— dumpsys が「出ていない」と答えても木はキーボードを数秒残す(doc の実測の形そのもの)。
         // 木にキーボードが無ければ費用はゼロ
@@ -1250,11 +1245,11 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         let before = try await freshSnapshot(.afterOwnMove)
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard KeyboardWait.isShown(before) else { return .notShown }
         start = clock.now
         try await driver.hideKeyboard()
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         let after = try await awaitKeyboardClosed(within: step.timeout ?? tunables.defaultTimeout, phase: &phase)
         guard !KeyboardWait.isShown(after) else { return .notClosed("hiding the keyboard (back key) did not close it") }
         return .closed(note: "closed the keyboard (back key)", after: after, touchedScreen: false)
@@ -1268,11 +1263,11 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         let before = try await freshSnapshot(.afterOwnMove)
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard KeyboardWait.isShown(before) else { return .notShown }
         start = clock.now
-        do { try await driver.hideKeyboard() } catch { phase.actionMs += Self.ms(clock.now - start); return nil }
-        phase.actionMs += Self.ms(clock.now - start)
+        do { try await driver.hideKeyboard() } catch { phase.actionMs += DurationConversion.milliseconds(clock.now - start); return nil }
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
         guard !KeyboardWait.isShown(after) else { return nil }
         return .closed(note: "closed the keyboard by resigning the focused React Native text input (no Enter sent)",
@@ -1306,7 +1301,7 @@ extension StepExecutor {
             defer { unconfirmedSeen = nextUnconfirmed }
             var start = clock.now
             before = try await freshSnapshot(.afterOwnMove)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             guard KeyboardWait.isShown(before) else { return .notShown }
             let occlusion = KeyboardOcclusion.resolve(reported: before.keyboardFrame, in: before.elements,
                                                       screen: before.screen)
@@ -1334,11 +1329,11 @@ extension StepExecutor {
             for candidate in live.prefix(Self.keyboardDismissProbeLimit) {
                 start = clock.now
                 let answer = await driver.tapProbe(x: candidate.x, y: candidate.y)
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 guard let answer else {
                     // 答えられないブリッジ(XCUITest)は木だけで決める。別のウィンドウは木の overlayWindowFrames で
                     // 除いてある。木に載らないステータスバーは、木に載る最も上の要素より上を叩かないことで避ける
-                    if let contentTop = Self.topmostElementY(before), candidate.y >= contentTop {
+                    if let contentTop = SnapshotContent.topmostElementY(before), candidate.y >= contentTop {
                         // 木だけで決める点は、続けて2回の木で同じ点が選ばれてから叩く(キーボードの枠と木のレイアウトが
                         // 食い違っている間 = 下にあるはずのタブが枠の裏にいる木では、空きが実際には押せる部品の上になる)
                         if let seen = unconfirmedSeen, seen.x == candidate.x, seen.y == candidate.y {
@@ -1373,7 +1368,7 @@ extension StepExecutor {
         if let point {
             var start = clock.now
             try await driver.tap(x: point.x, y: point.y)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             let place = "(\(Int(saturating: point.x)), \(Int(saturating: point.y))) above the keyboard"
             let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
             if !KeyboardWait.isShown(after) {
@@ -1415,7 +1410,7 @@ extension StepExecutor {
             let x = done.frame.centerX, y = done.frame.centerY
             let start = clock.now
             try await doneDriver.tap(x: x, y: y)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
             if !KeyboardWait.isShown(after) {
                 let why = tried.isEmpty ? lastReason : tried.joined(separator: "; ")
@@ -1434,7 +1429,7 @@ extension StepExecutor {
         while true {
             let start = clock.now
             let snapshot = try await freshSnapshot(.afterOwnMove)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             if !KeyboardWait.isShown(snapshot) || clock.now >= deadline { return snapshot }
             try await Task.sleep(for: .milliseconds(Int(FocusWait.pollSeconds * 1000)))
         }
@@ -1447,11 +1442,6 @@ extension StepExecutor {
     /// Enter の後に「閉じた」と読んでから読み直すまでの間(秒)。**根拠**: 上の閉じるアニメーション約 0.3 秒より長く空ける。
     /// **尽きたときの発話**: 読み直しでまだ出ていれば「Enter でも閉じなかった」と失敗にする
     static let keyboardClosedConfirmSeconds: Double = 0.5
-
-    /// 木に載る要素の最も上の y(画面の内側だけ)。木に載らないステータスバーより下を叩くための境
-    static func topmostElementY(_ snapshot: SnapshotResponse) -> Double? {
-        snapshot.elements.map(\.frame.y).filter { $0 > snapshot.screen.y }.min()
-    }
 
     /// 同じ点が同じ拒否(別の窓が手前)を返し続けたとき、その点を見切るまでの秒数。**根拠**: 実測なし(暫定)。トーストなら消えるのを待てるが、
     /// 入力バー(inputAccessoryView)のようにキーボードと一緒に居座る窓は永久に同じ答えを返す(既定の 5 秒を毎回使い切っていた)。
@@ -1466,22 +1456,6 @@ extension StepExecutor {
     /// 候補は領域ごとの代表なので、Compose・Flutter のように画面全体が1つの面のアプリでは全部同じ答えになる =
     /// 多く聞いても結果は変わらず待ちが延びるだけ。**尽きたときの発話**: 確かめた点と理由を3つまで失敗文に出す
     static let keyboardDismissProbeLimit = 8
-
-    /// キーボードの上端より上の要素の顔ぶれ(id、無ければ型・ラベル。位置は見ない)。叩いた後に**消えた要素**があるかを見る比較用 ——
-    /// キーボードが閉じると画面が伸び直して位置が変わり、隠れていた要素が現れるので、増えた・動いたは数えない
-    /// (画面遷移・ダイアログやトーストが消えた形だけを拾う)
-    static func contentAbove(_ keyboard: FTRect, in snapshot: SnapshotResponse) -> Set<String> {
-        Set(snapshot.elements.filter { $0.frame.y + $0.frame.height <= keyboard.y }.map(signature))
-    }
-
-    static func contents(of snapshot: SnapshotResponse) -> Set<String> { Set(snapshot.elements.map(signature)) }
-
-    /// id があれば id だけで見る(キーボードに一部隠れた要素は Compose の iOS でラベルが空で来て、閉じると付く =
-    /// 型・id・ラベルで比べると、残っている要素を「消えた」と言った)
-    private static func signature(_ element: ElementInfo) -> String {
-        if let id = element.identifier, !id.isEmpty { return "#\(id)" }
-        return "\(element.type)|\(element.label ?? "")"
-    }
 
     // clearInput もロケータ無しならフォーカス中欄へ作用する(type(ref: nil) と同じくロケータ解決を
     // 挟まない)。対象なし(409)またはこのブリッジでは未対応(isBridgeIncapable)なら
@@ -1518,7 +1492,7 @@ extension StepExecutor {
             driver.captureKeyboardStateOnNextSnapshot()
             let start = clock.now
             let snapshot = try await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             // 対象を持たない(ロケータ無しのキー入力)ので、どこかに焦点があれば撃つ。誰も名乗らなければ期限まで待つ(MCP は待たない)
             if FocusWait.verdict(targetIsFocused: nil, in: snapshot) == .reached { return nil }
             guard Date() < deadline else {
@@ -1527,7 +1501,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try? await Task.sleep(for: .seconds(FocusWait.pollSeconds))
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
     }
 }

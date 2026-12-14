@@ -114,7 +114,7 @@ final class InAppAlertNotFoundHintTests: XCTestCase {
     /// Android のダイアログの窓を名指した回は勧めたまま(窓の中の一覧の読み込みは待てば伸びる)。waitSeconds: を書いていない探索 = timeout nil
     func testFrontAlertDropsTheLoadingWaitAdvice() {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "up", maxSwipes: 2)
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
         result.stoppedUnmoving = true
         let alert = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8, ownDialog: nil, frontAlert: true)
         XCTAssertTrue(alert.contains("nothing moved"), alert)
@@ -131,10 +131,10 @@ final class InAppAlertNotFoundHintTests: XCTestCase {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "up", maxSwipes: 2)
         let named = " — alert \"確認\" (the app's own alert) is in front of the screen"
             + FailureTextLayout.remedyLine("If the target is behind it, close the alert first (tap one of its buttons)")
-        var unmoving = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        var unmoving = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
         unmoving.stoppedUnmoving = true
         unmoving.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
-        let plain = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        let plain = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
         for result in [unmoving, plain] {
             let m = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
             XCTAssertTrue(m.contains("(the app's own alert)"), m)
@@ -160,12 +160,12 @@ final class InAppAlertNotFoundHintTests: XCTestCase {
         XCTAssertFalse(sweptText.contains("search with scroll:"), sweptText)
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, swept, defaultMaxSwipes: 8).contains("search with scroll:"), "陽性対照")
         // 動いたまま使い切った回(アラートの中の一覧を送っていた)は maxSwipes の案内を残す
-        var moving = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        var moving = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
         moving.exhaustedWhileMoving = true
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, moving, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
             .contains("Raise maxSwipes"))
         // 前面が別のアプリになった回はアプリへ戻す案内を残す(アラートの名指しで消さない)
-        var left = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
+        var left = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: true, hintJumps: 0, swipes: 2)
         left.appLeftForeground = "com.apple.springboard"
         let leftText = StepExecutor.scrollNotFoundMessage(step, left, defaultMaxSwipes: 8, ownDialog: named, frontAlert: true)
         XCTAssertFalse(leftText.contains("(the app's own alert)"), leftText)

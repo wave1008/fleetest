@@ -18,7 +18,7 @@ extension StepExecutor {
         // OCR の有無に関わらず OCR より先に見る(子の枠は読み違いが無い・機械で経路を割らない = DR-253)。読むのは主の木で見つからなかったときだけ
         if point == nil, !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
-           let twin = Self.sameElement(element, in: tree.elements),
+           let twin = ElementCorrespondence.sameElement(element, in: tree.elements),
            let child = LinkTextLocator.treeChild(linkText: linkText, element: twin, in: tree.elements) {
             // 折り返したリンクの子の枠は2行の外接矩形で、中心は行間に落ちうる = XCTest の押す点を聞く → 中心と同じなら段落の他の片を引いた残り
             // (`uncoveredPoint`)→ どちらも無ければ中心
@@ -34,7 +34,7 @@ extension StepExecutor {
             let clock = ContinuousClock()
             let start = clock.now
             try await td.tap(x: found.x, y: found.y)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
                 "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))"
                     + (hit != nil ? Self.linkHitPointNote : uncovered != nil ? Self.linkUncoveredNote : Self.linkCentreNote),
@@ -48,7 +48,7 @@ extension StepExecutor {
         if let primary = point, primary.source == .tree, let child = primaryChild, LinkTextLocator.maybeWrapped(child),
            !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
-           let twin = Self.sameElement(child, in: tree.elements) {
+           let twin = ElementCorrespondence.sameElement(child, in: tree.elements) {
             let answer = await Self.linkHitAnswer(child: twin, in: tree.elements, via: td)
             if let hit = answer.point {
                 point = LinkTextLocator.Point(x: hit.x, y: hit.y, source: .tree)
@@ -97,20 +97,20 @@ extension StepExecutor {
             if point == nil, ocrLines.isEmpty, allShotsBlank || readerFailed, commandTimeoutMs != nil {
                 waitedForBlankShots = allShotsBlank
                 let waitStart = clock.now
-                var roundMs = Self.ms(clock.now - roundStart)
-                while SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart), lastSnapshotMs: roundMs,
+                var roundMs = DurationConversion.milliseconds(clock.now - roundStart)
+                while SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart), lastSnapshotMs: roundMs,
                                                    commandTimeoutMs: commandTimeoutMs) {
                     roundStart = clock.now
                     try? await Task.sleep(for: LinkTextLocator.ocrReshotInterval)
                     let readerUp = allShotsBlank ? true : await RegionText.readerCheckWithoutOverlap() != .dead
-                    guard readerUp else { roundMs = Self.ms(clock.now - roundStart); continue }
+                    guard readerUp else { roundMs = DurationConversion.milliseconds(clock.now - roundStart); continue }
                     blankShots = 0
                     if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, phase: &phase,
                                                         point: &point, lines: &ocrLines, attempts: &ocrAttempts,
                                                         blanks: &blankShots, unsettled: &unsettledShots) {
                         return failure
                     }
-                    roundMs = Self.ms(clock.now - roundStart)
+                    roundMs = DurationConversion.milliseconds(clock.now - roundStart)
                     if point != nil || !ocrLines.isEmpty { break }
                 }
                 readerWait = clock.now - waitStart
@@ -121,7 +121,7 @@ extension StepExecutor {
             && blankShots < LinkTextLocator.ocrShotAttempts
             ? await OCRReaderFact.unusable() : nil
         let waitedFact = readerWait.map {
-            "waited \(FTSeconds.format((Double(Self.ms($0)) / 100).rounded() / 10))s for "
+            "waited \(FTSeconds.format((Double(DurationConversion.milliseconds($0)) / 100).rounded() / 10))s for "
                 + (waitedForBlankShots ? "a non-blank screenshot" : "the OCR reader to recover")
         }
         let unsettledFact: String? = unsettledShots == 0 ? nil
@@ -149,7 +149,7 @@ extension StepExecutor {
             let clock = ContinuousClock()
             let start = clock.now
             try await td.tap(x: point.x, y: point.y)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return StepOutcome(status: .passed,
                                driverFallback: Self.joinNotes(notes,
                                    "link text \"\(linkText)\" located by ocr"
@@ -161,7 +161,7 @@ extension StepExecutor {
             let clock = ContinuousClock()
             let start = clock.now
             try await td.tap(x: point.x, y: point.y)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
                 "link text \"\(linkText)\" located by tree at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))"
                     + Self.linkHitPointNote,
@@ -174,20 +174,6 @@ extension StepExecutor {
                                    + " at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))"
                                    + (uncoveredHit ? Self.linkUncoveredNote : ""),
                                tapped.driverFallback, waitedFact, unsettledFact))
-    }
-
-    /// 撃つ点がソフトキーボードの枠・木に出ないオーバーレイ・ウィンドウの中なら、撃たない理由(撃つと別の物=キーを押す)。
-    /// 別の木(アプリの XCUITest の木)で、in-app の木の要素と同じ要素。id が一意ならそれ、無ければ枠(1pt)とラベルが一致する唯一の要素。引けなければ nil
-    static func sameElement(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
-        if let id = element.identifier, !id.isEmpty {
-            let byID = elements.filter { $0.identifier == id }
-            return byID.count == 1 ? byID[0] : nil
-        }
-        func near(_ a: FTRect, _ b: FTRect) -> Bool {
-            abs(a.x - b.x) <= 1 && abs(a.y - b.y) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
-        }
-        let byFrame = elements.filter { near($0.frame, element.frame) && $0.label == element.label }
-        return byFrame.count == 1 ? byFrame[0] : nil
     }
 
     /// linkText は tap 本線の reachPastKeyboard を通らないのでここで断る。木で決めた点・OCR で決めた点の両方に掛ける
@@ -218,7 +204,7 @@ extension StepExecutor {
             let start = clock.now
             // キーボード表示中は XCUITest の絵(inapp-boost の in-app の絵はキーボードが写らず、キーボードの下の位置を読んで撃つ)
             let png = try await judgmentScreenshot(keyboardShown: KeyboardWait.isShown(snapshot), phase: &phase)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             // 落ちたときの証跡は OCR が見た絵(StepOutcome.evidenceImage。失敗時の絵は判定の後に撮るので別物)
             classifierScreenshotThisStep = png
             if BlankFrameDetector.isUnjudgeable(pngData: png) { blanks += 1 }

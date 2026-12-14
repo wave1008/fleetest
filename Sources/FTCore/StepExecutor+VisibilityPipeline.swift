@@ -318,7 +318,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         if await coverReadOnScreen(e, phase: &phase) != nil { noteCodesThisStep.insert(.coveredByFrontElementReadOnScreen); e.coveredThisRead = true }
-        phase.ocrMs += Self.ms(clock.now - start)
+        phase.ocrMs += DurationConversion.milliseconds(clock.now - start)
         return .next
     }
 
@@ -365,11 +365,11 @@ extension StepExecutor {
         let expected = TranscriptMatch.normalize(ownText)
         let candidates: [(element: ElementInfo, text: String)] = elements.compactMap { other in
             // 画面の遷移の途中で重なる同じ要素の2つの実体(どちらが対象でも)は覆いではない(OI-387)。id の一致だけで除かない = 使い回しの id の本物の覆いがある
-            guard other.ref != target.ref, !Self.isTransitionTwin(other, of: target, screen: screen),
+            guard other.ref != target.ref, !ElementCorrespondence.isTransitionTwin(other, of: target, screen: screen),
                   let text = Self.drawnText(of: other),
                   TranscriptMatch.normalize(text) != expected,
                   other.frame.containsClosed(x: centre.x, y: centre.y),
-                  !Self.frame(other.frame, contains: target.frame), !Self.frame(target.frame, contains: other.frame)
+                  !ElementCorrespondence.encloses(other.frame, contains: target.frame), !ElementCorrespondence.encloses(target.frame, contains: other.frame)
             else { return nil }
             return (other, text)
         }
@@ -421,23 +421,6 @@ extension StepExecutor {
             }
             return drawn
         }
-    }
-
-    /// 画面の遷移の途中で重なる同じ要素の2つの実体: 同じ id・同じ大きさで、どちらかが画面の縁からはみ出している(滑って出入りする途中)。
-    /// 実測(E2EX-RN の xcuitest・詳細の「次へ」の直後): `select` は最初に一致した古い実体 (-105,132 370x17) を対象にし、新しい実体
-    /// (16,132 370x17) を覆いと読んだ = 対象の側がはみ出していた
-    static func isTransitionTwin(_ other: ElementInfo, of target: ElementInfo, screen: FTRect) -> Bool {
-        guard let id = other.identifier, !id.isEmpty, id == target.identifier,
-              abs(other.frame.width - target.frame.width) <= 1, abs(other.frame.height - target.frame.height) <= 1 else { return false }
-        func outside(_ f: FTRect) -> Bool {
-            f.x < screen.x - 1 || f.y < screen.y - 1 || f.x + f.width > screen.x + screen.width + 1 || f.y + f.height > screen.y + screen.height + 1
-        }
-        return outside(other.frame) || outside(target.frame)
-    }
-
-    private static func frame(_ outer: FTRect, contains inner: FTRect) -> Bool {
-        outer.x <= inner.x && outer.y <= inner.y
-            && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
     }
 
     /// V4 文字の子を持たない行(iOS の in-app の木のセル)は、その枠で読ませて見えていなければ赤(`OcclusionEligibility.isLabelledRowWithoutText`)。
@@ -690,7 +673,7 @@ extension StepExecutor {
         if occlusionOCRMode != .off, RegionText.abandonedInFlight == 0, !RegionText.isModelReady {
             let waitStart = clock.now
             let waitOutcome = await RegionText.awaitModelCompile(mode: occlusionOCRMode)
-            let waitedMs = Self.ms(clock.now - waitStart)
+            let waitedMs = DurationConversion.milliseconds(clock.now - waitStart)
             if waitedMs > 0 {
                 phase.guardMs += waitedMs
                 phase.ocrMs += waitedMs
@@ -724,7 +707,7 @@ extension StepExecutor {
                 // 近道が本道より高くついた。**黙らない** —— 率が上がれば Vision の劣化が分かる
                 noteCodesThisStep.insert(.ocrBudgetExhausted)
             }
-            let ocrElapsed = Self.ms(clock.now - ocrStart)
+            let ocrElapsed = DurationConversion.milliseconds(clock.now - ocrStart)
             phase.guardMs += ocrElapsed
             phase.ocrMs += ocrElapsed
             if occlusionOCRMode == .on, e.ocrReadable {
@@ -823,7 +806,7 @@ extension StepExecutor {
             } else {
                 freshVerdict = nil
             }
-            phase.guardMs += Self.ms(clock.now - fmStart)
+            phase.guardMs += DurationConversion.milliseconds(clock.now - fmStart)
             guard let fresh = freshVerdict
             else {
                 // **訊いたのに答えが無い**(FM の失敗・ブレーカ開・呼び出しの枠の待ちの期限切れ・画像不正)。
@@ -882,7 +865,7 @@ extension StepExecutor {
             // ここへ来るのは近道の準備ができていない(このプロセスの Vision がまだ空を返す)ときなので、確かめの読みも
             // 空で返りやすい。空なら読めるようになるまで待って1回だけ読み直す(誤読は読み直さない = 読めている Vision の答え)
             var visionWait: RegionText.ReadableVisionWait?
-            if Self.confirmationSawNothing(confirmation) {
+            if RegionText.confirmationSawNothing(confirmation) {
                 let wait = await awaitReadableVision()
                 visionWait = wait
                 if wait == .waitedUnreadable { readableVisionWaitRanOutThisStep = true }
@@ -892,7 +875,7 @@ extension StepExecutor {
                         budget: Self.emptyTranscriptOCRBudget)
                 }
             }
-            let ocrElapsed = Self.ms(clock.now - ocrStart)
+            let ocrElapsed = DurationConversion.milliseconds(clock.now - ocrStart)
             phase.guardMs += ocrElapsed
             phase.ocrMs += ocrElapsed
             if case .read(readable: true, _) = confirmation {
@@ -923,7 +906,7 @@ extension StepExecutor {
             } else {
                 retried = nil
             }
-            phase.guardMs += Self.ms(clock.now - retryStart)
+            phase.guardMs += DurationConversion.milliseconds(clock.now - retryStart)
             if let retried, retried.visible {
                 visibilityVerdictMemo.store(imageHash: e.memoImageHash, key: e.memoKey, verdict: retried)
                 // 空の転写の注記も残す(マシンの健全性の「FM が読める文字を落とす率」を、救えた回で数え落とさない)
@@ -1088,15 +1071,6 @@ extension StepExecutor {
         }
     }
 
-    /// 確かめの読みが**何も返さなかった**か(空の行・読み自体が無い)。誤読(何か読めた)と予算切れは含めない
-    static func confirmationSawNothing(_ confirmation: RegionText.BudgetedReading) -> Bool {
-        switch confirmation {
-        case .read(readable: false, let reading): return reading.lines.isEmpty
-        case .unreadable: return true
-        case .read(readable: true, _), .budgetExhausted: return false
-        }
-    }
-
     /// 失敗文に載せる OCR の読みの上限(文字)。行が長い画面で失敗文が埋もれない程度
     static let ocrFactMaxCharacters = 80
 
@@ -1198,7 +1172,7 @@ extension StepExecutor {
         let start = clock.now
         let outcome = await RegionText.resolveWithinBudget(expected: expectedText, pngData: png,
                                                            frame: element.frame, screen: screen)
-        let elapsed = Self.ms(clock.now - start)
+        let elapsed = DurationConversion.milliseconds(clock.now - start)
         phase.guardMs += elapsed
         phase.ocrMs += elapsed
         switch outcome {

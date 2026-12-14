@@ -9,7 +9,7 @@ final class ScrollAppLeftForegroundWordingTests: XCTestCase {
 
     /// 容器が木に無くて止まった回は、上限(8)でなく実際に送った回数を言う
     func testScopeHintSaysTheActualSwipeCount() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                 hintJumps: 0, swipes: 1)
         r.scopeHint = " (the scope's container is not in the tree)"
         let m = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)
@@ -18,7 +18,7 @@ final class ScrollAppLeftForegroundWordingTests: XCTestCase {
     }
 
     func testLeftForegroundDoesNotClaimTheEnd() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                 hintJumps: 0, swipes: 3)
         r.appLeftForeground = "com.apple.Preferences"
         let m = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)
@@ -47,7 +47,7 @@ final class ScrollAppLeftForegroundWordingTests: XCTestCase {
     func testFailFastMessageNamesTheFrontWhenTheAppLeft() {
         var scrollFrameStep = step
         scrollFrameStep.scrollFrame = FlowLocator(id: "list")
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                 hintJumps: 0, swipes: 2, scrollFrameMissing: true)
         r.appLeftForeground = "com.android.systemui"
         let m = StepExecutor.scrollNotFoundMessage(scrollFrameStep, r, defaultMaxSwipes: 8)
@@ -57,12 +57,12 @@ final class ScrollAppLeftForegroundWordingTests: XCTestCase {
 
     /// アプリの消失・前面を離れて止まった探索は対象の有無を確かめていない(失敗の記録に notFound を付けない・select を空要素にしない)
     func testStopsWithoutLookingAreNotAbsence() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
-        XCTAssertFalse(StepExecutor.searchStoppedWithoutLooking(r))
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
+        XCTAssertFalse(ScrollSearchVerdict.searchStoppedWithoutLooking(r))
         r.appLeftForeground = "com.apple.Preferences"
-        XCTAssertTrue(StepExecutor.searchStoppedWithoutLooking(r))
+        XCTAssertTrue(ScrollSearchVerdict.searchStoppedWithoutLooking(r))
         r.appLeftForeground = nil
         r.appGone = "the app process is gone"
-        XCTAssertTrue(StepExecutor.searchStoppedWithoutLooking(r))
+        XCTAssertTrue(ScrollSearchVerdict.searchStoppedWithoutLooking(r))
     }
 }

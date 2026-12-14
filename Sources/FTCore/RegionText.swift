@@ -1032,3 +1032,14 @@ public enum OCRDeadInjection {
         environment[environmentKey] == "1"
     }
 }
+
+extension RegionText {
+    /// 確かめの読みが**何も返さなかった**か(空の行・読み自体が無い)。誤読(何か読めた)と予算切れは含めない
+    static func confirmationSawNothing(_ confirmation: RegionText.BudgetedReading) -> Bool {
+        switch confirmation {
+        case .read(readable: false, let reading): return reading.lines.isEmpty
+        case .unreadable: return true
+        case .read(readable: true, _), .budgetExhausted: return false
+        }
+    }
+}

@@ -98,7 +98,7 @@ extension StepExecutor {
             noteCodesThisStep.insert(.xcuitestTreeUnread)
             return nil
         }
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         return tree
     }
 
@@ -112,23 +112,13 @@ extension StepExecutor {
         case stillThere
     }
 
-    /// セレクタ(主・フォールバック)のスコープ(`>>`)の容器が in-app の木で解決できたのに子孫が空か。
-    /// iOS の Compose の ScrollableTabRow・PullToRefreshBox は容器の直後に同じ枠の `other` が兄弟で並び子が浅い depth になるので
-    /// `scopeDescendants` が空を返し、居る要素が「無い」に見える(DR-199)。**全ての notExist に照会を足すと遅い**ので、この形だけに絞る
-    static func scopeContainerIsChildless(_ step: FlowStep, in elements: [ElementInfo]) -> Bool {
-        ([step.locator] + (step.fallbacks ?? []).map { Optional($0) }).contains { locator in
-            guard let locator else { return false }
-            return LocatorResolver.childlessScopeContainer(of: locator, in: elements) != nil
-        }
-    }
-
     /// 否定形が in-app の木で不在と見たとき、スコープの容器が空の形だけアプリの XCUITest の木を1回照会し、居れば `.stillThere`。
     /// 費用: 前面の確認 `/appstate` 1回 + XCUITest の snapshot 1回(数百 ms〜1 秒台)を、条件に当たる notExist が不在を結論する周ごとに払う。
     /// 見えているかは見ない(notExist は「木に無い」を確かめる = 可視性検証を掛けない。DR-199 の肯定側とは判定軸が逆)
     func scopedAbsenceConsult(step: FlowStep, snapshot: SnapshotResponse,
                               phase: inout PhaseAccumulator) async -> ScopedAbsenceVerdict {
         guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID,
-              Self.scopeContainerIsChildless(step, in: snapshot.elements) else { return .notApplicable }
+              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements) else { return .notApplicable }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return .unanswered }
         guard LocatorResolver.resolve(step: step, in: tree, strictForAssert: true) != nil else {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
@@ -143,7 +133,7 @@ extension StepExecutor {
     /// 撃つ操作に使うなら `appXCUITestTreeActionTarget` のようにドライバごと渡す。前面に無い・読めない = nil(従来どおり in-app の木で決める)
     func scopedPresenceTree(step: FlowStep, snapshot: SnapshotResponse, phase: inout PhaseAccumulator) async -> SnapshotResponse? {
         guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID,
-              Self.scopeContainerIsChildless(step, in: snapshot.elements) else { return nil }
+              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements) else { return nil }
         return await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase)
     }
 
@@ -166,7 +156,7 @@ extension StepExecutor {
     /// `vertical` = 払う軸(探索は step.direction を持たず探索の向きで払うので、呼び手が渡す)。nil = 軸を見ない(先頭の一致の規則のまま)
     func scrollFrameFromXCUITestTree(_ step: FlowStep, inApp snapshot: SnapshotResponse, vertical: Bool?,
                                      phase: inout PhaseAccumulator) async -> FlowStep {
-        guard !isAndroid, Self.scrollFrameUnresolved(step, in: snapshot), let locator = step.scrollFrame,
+        guard !isAndroid, ScrollFrameResolution.scrollFrameUnresolved(step, in: snapshot), let locator = step.scrollFrame,
               let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: vertical, inApp: snapshot, phase: &phase) else { return step }
         noteCodesThisStep.insert(.scrollFrameResolvedViaXCUITestTree)
         // 払った後の引き直しも同じ軸で選ぶ
@@ -183,7 +173,7 @@ extension StepExecutor {
     /// (呼び手の失敗文がセレクタを名指す)。引き直せたら枠を今の位置へ更新する。`swipesSent == 0` は解いた直後の読み = 引き直さない
     func scrollFrameGone(_ step: inout FlowStep, in snapshot: SnapshotResponse, swipesSent: Int,
                          phase: inout PhaseAccumulator) async -> Bool {
-        if Self.scrollFrameUnresolved(step, in: snapshot) { return true }
+        if ScrollFrameResolution.scrollFrameUnresolved(step, in: snapshot) { return true }
         guard swipesSent > 0, let (locator, vertical) = scrollFrameViaXCUITestTreeThisStep else { return false }
         guard let frame = await hittableScrollFrameInXCUITestTree(locator, vertical: vertical,
                                                                   inApp: snapshot, phase: &phase) else {

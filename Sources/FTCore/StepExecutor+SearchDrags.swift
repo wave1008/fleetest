@@ -42,10 +42,10 @@ extension StepExecutor {
             // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
             try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
                                        pressSeconds: 0.08, durationSeconds: duration)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return true
         } catch {
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return false   // drag 未対応ドライバ等 → このヒントは諦めて通常スワイプ
         }
     }
@@ -90,7 +90,7 @@ extension StepExecutor {
         guard let g = chosen.afterInputs else { return false }
         let clock = ContinuousClock()
         let start = clock.now
-        defer { phase.actionMs += Self.ms(clock.now - start) }
+        defer { phase.actionMs += DurationConversion.milliseconds(clock.now - start) }
         do {
             let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
                                                         frame: container, screen: screen)

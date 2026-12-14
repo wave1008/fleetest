@@ -101,7 +101,7 @@ private final class ListStoppingDriver: AppDriver {
 final class ScrollSearchTickerOutsideContainerTests: XCTestCase {
     /// 最後の払いで動いたときだけ「まだ動いていた」と言う
     func testExhaustedWhileMovingLooksAtTheLastSwipeNotTheWholeSearch() async throws {
-        func exhausted(movingReads: Int) async throws -> StepExecutor.ScrollSearchResult {
+        func exhausted(movingReads: Int) async throws -> ScrollSearchResult {
             let executor = StepExecutor(driver: ListStoppingDriver(movingReads: movingReads), isAndroid: false, tunables: RunTunables())
             let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "row_nosuch"), direction: "up", maxSwipes: 3)
             var phase = StepExecutor.PhaseAccumulator()
@@ -113,7 +113,7 @@ final class ScrollSearchTickerOutsideContainerTests: XCTestCase {
         XCTAssertFalse(stopped.exhaustedWhileMoving, "末尾で止まった探索に「端に着いていない」と言った")
     }
 
-    private func search(_ driver: StaticListWithTickerDriver) async throws -> StepExecutor.ScrollSearchResult {
+    private func search(_ driver: StaticListWithTickerDriver) async throws -> ScrollSearchResult {
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "row_nosuch"), direction: "up", maxSwipes: 6)
         var phase = StepExecutor.PhaseAccumulator()

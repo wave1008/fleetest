@@ -384,7 +384,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Actions.swift"), encoding: .utf8)
         guard let wait = source.range(of: "try await awaitEnabledBeforeTap("),
               let again = source.range(of: "try await recheckSystemUIAfterToolWait(", range: wait.upperBound..<source.endIndex),
-              let entrance = source.range(of: "let entrance = Self.entrancePlan(", range: wait.upperBound..<source.endIndex)
+              let entrance = source.range(of: "let entrance = PreTouchEntrance.entrancePlan(", range: wait.upperBound..<source.endIndex)
         else { return XCTFail("有効待ち・再確認・撃つ前の入口のどれかが無い") }
         XCTAssertLessThan(again.lowerBound, entrance.lowerBound, "再確認は撃つ前の入口より前")
         let helperFile = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+SystemUIWait.swift"), encoding: .utf8)

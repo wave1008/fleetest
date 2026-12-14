@@ -9,8 +9,8 @@ final class FailureTextLayoutTests: XCTestCase {
 
     /// 本番の組み立て関数が作る代表的な失敗文(手書きの文字列を置かない)
     private func corpus() -> [String] {
-        func result(_ configure: (inout StepExecutor.ScrollSearchResult) -> Void) -> StepExecutor.ScrollSearchResult {
-            var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
+        func result(_ configure: (inout ScrollSearchResult) -> Void) -> ScrollSearchResult {
+            var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
             configure(&r)
             return r
         }

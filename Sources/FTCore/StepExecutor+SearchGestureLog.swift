@@ -54,10 +54,10 @@ extension StepExecutor {
     func logSearchRead(_ label: String, _ snapshot: SnapshotResponse, container: FTRect?) {
         guard searchGestureLog != nil else { return }
         let region = container ?? snapshot.screen
-        let top = Self.topIdentifiedElement(in: snapshot.elements, region: region)
+        let top = ElementCorrespondence.topIdentifiedElement(in: snapshot.elements, region: region)
         let elapsed = ContinuousClock.now - (searchGestureLog?.start ?? .now)
         let ids = Set(snapshot.elements.compactMap { $0.identifier }.filter { !$0.isEmpty })
-        var text = "\(label) +\(Self.ms(elapsed))ms top=\(top.map { "\($0.identifier ?? "?")@\(StepTraceFormat.number($0.frame.y.rounded()))" } ?? "none")"
+        var text = "\(label) +\(DurationConversion.milliseconds(elapsed))ms top=\(top.map { "\($0.identifier ?? "?")@\(StepTraceFormat.number($0.frame.y.rounded()))" } ?? "none")"
         // 木全体の id の出入り(払いで流れた行と、閉じたダイアログの中身のような流れでは説明できない消え方の材料)
         var byID: [String: ElementInfo] = [:]
         for element in snapshot.elements { if let id = element.identifier, !id.isEmpty, byID[id] == nil { byID[id] = element } }
@@ -85,17 +85,6 @@ extension StepExecutor {
         if moved > 0 { out += " moved=\(moved)/max\(StepTraceFormat.number((maxShift * 10).rounded() / 10))" }
         if texts > 0 { out += " text=\(texts)" }
         return out
-    }
-
-    static func topIdentifiedElement(in elements: [ElementInfo], region: FTRect) -> ElementInfo? {
-        elements
-            .filter { element in
-                guard let id = element.identifier, !id.isEmpty, element.frame.width > 0, element.frame.height > 0 else { return false }
-                if element.frame.width >= region.width * 0.9, element.frame.height >= region.height * 0.9 { return false }
-                let c = (x: element.frame.centerX, y: element.frame.centerY)
-                return c.x >= region.x && c.x <= region.x + region.width && c.y >= region.y && c.y <= region.y + region.height
-            }
-            .min { ($0.frame.y, $0.frame.x) < ($1.frame.y, $1.frame.x) }
     }
 
     /// 足跡へ出して記録を閉じる。払いが1本も無ければ出さない

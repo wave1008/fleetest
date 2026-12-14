@@ -39,7 +39,7 @@ final class IdWrittenAsLabelHintTests: XCTestCase {
 
     /// 向きを書かない探索(既定)でも、横の容器なら縦の逆向きを勧めず容器の軸を名指す
     func testDefaultDirectionSearchOnAHorizontalContainerNamesItsAxis() {
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                      hintJumps: 0, swipes: 2, stoppedUnmoving: true)
         result.scrollFrameOtherAxis = true
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "tab9"), maxSwipes: 3,

@@ -72,7 +72,7 @@ extension StepExecutor {
             coverPartRect = part
             driverFallback = Self.joinNotes(driverFallback, note)
         }
-        let inferred = coverPartRect ?? Self.visibleTapRect(for: element, in: snapshot.elements,
+        let inferred = coverPartRect ?? TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements,
                                        inferring: step.containerInference ?? true,
                                        scale: driver.pointScale)
         let declared = inferred == nil ? DeclaredVisibleFrame.lastResortTapRect(for: element, scale: driver.pointScale) : nil  // 確かめの後だけ
@@ -91,7 +91,7 @@ extension StepExecutor {
            RegionText.abandonedInFlight == 0, !RegionText.isModelReady {
             let waitStart = ContinuousClock().now
             let waitOutcome = await RegionText.awaitModelCompile(mode: occlusionOCRMode)
-            let waitedMs = Self.ms(ContinuousClock().now - waitStart)
+            let waitedMs = DurationConversion.milliseconds(ContinuousClock().now - waitStart)
             if waitedMs > 0 {
                 phase.guardMs += waitedMs
                 phase.ocrMs += waitedMs
@@ -162,7 +162,7 @@ extension StepExecutor {
         guard clock.now < deadline else { return true }
         let waitStart = clock.now
         try? await Task.sleep(for: deadline - clock.now)
-        phase.waitMs += Self.ms(clock.now - waitStart)
+        phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         return false
     }
 }

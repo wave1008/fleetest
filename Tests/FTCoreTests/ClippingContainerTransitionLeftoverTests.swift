@@ -35,7 +35,7 @@ final class ClippingContainerTransitionLeftoverTests: XCTestCase {
         let tree = pushTree
         XCTAssertNil(ContainerGeometry.clippingContainer(of: tree[7], in: tree, inferring: true),
                      "行の中心を1件も収めない取り残し(d13)を容器にしない")
-        XCTAssertNil(StepExecutor.visibleTapRect(for: tree[7], in: tree, inferring: true),
+        XCTAssertNil(TapTargetGeometry.visibleTapRect(for: tree[7], in: tree, inferring: true),
                      "容器が無ければ ref で撃つ(角を座標で撃たない)")
     }
 

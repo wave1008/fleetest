@@ -13,10 +13,10 @@ import XCTest
 final class SettleSleepTests: XCTestCase {
 
     func testBypassingSubtractsTheSnapshotCostSoThePeriodStaysConstant() {
-        let interval = StepExecutor.scrollSettleIntervalMs
+        let interval = SettlePolling.scrollSettleIntervalMs
         // Android 実測レンジ(迂回 snapshot ≈ 35〜40ms)
         for cost in [35, 40] {
-            let sleep = StepExecutor.settleSleepMs(afterSnapshotMs: cost, bypassing: true, treeLags: false)
+            let sleep = SettlePolling.settleSleepMs(afterSnapshotMs: cost, bypassing: true, treeLags: false)
             XCTAssertEqual(sleep + cost, interval,
                            "迂回時は sleep + snapshot が周期(\(interval)ms)に一致すること")
         }
@@ -25,34 +25,34 @@ final class SettleSleepTests: XCTestCase {
     func testNonBypassingBridgeKeepsTheFullInterval() {
         // iOS xcuitest の snapshot は数百 ms 掛かる。ここで引くと周期が縮んで誤判定に倒れる
         for cost in [5, 380, 900] {
-            XCTAssertEqual(StepExecutor.settleSleepMs(afterSnapshotMs: cost, bypassing: false, treeLags: false),
-                           StepExecutor.scrollSettleIntervalMs,
+            XCTAssertEqual(SettlePolling.settleSleepMs(afterSnapshotMs: cost, bypassing: false, treeLags: false),
+                           SettlePolling.scrollSettleIntervalMs,
                            "迂回しないブリッジでは待ちを縮めないこと")
         }
     }
 
     func testSleepNeverFallsBelowTheFloor() {
         // snapshot が周期より重いときに busy loop へ落ちないこと
-        for cost in [StepExecutor.scrollSettleIntervalMs, 500, 10_000] {
-            XCTAssertEqual(StepExecutor.settleSleepMs(afterSnapshotMs: cost, bypassing: true, treeLags: false),
-                           StepExecutor.scrollSettleMinSleepMs)
+        for cost in [SettlePolling.scrollSettleIntervalMs, 500, 10_000] {
+            XCTAssertEqual(SettlePolling.settleSleepMs(afterSnapshotMs: cost, bypassing: true, treeLags: false),
+                           SettlePolling.scrollSettleMinSleepMs)
         }
     }
 
     func testFloorIsBelowTheInterval() {
-        XCTAssertLessThan(StepExecutor.scrollSettleMinSleepMs, StepExecutor.scrollSettleIntervalMs,
+        XCTAssertLessThan(SettlePolling.scrollSettleMinSleepMs, SettlePolling.scrollSettleIntervalMs,
                           "下限が周期以上だと差し引きが常に無効になる")
     }
 
     /// 木が動きに遅れるブリッジ(XCUITest)は、待ち + 取得の周期が 350ms を下回らない(定数の doc の実測)
     func testLaggingTreeKeepsThePeriodAtLeast350ms() {
-        XCTAssertEqual(StepExecutor.laggingTreeSettlePeriodMs, 350)
+        XCTAssertEqual(SettlePolling.laggingTreeSettlePeriodMs, 350)
         for cost in [5, 20, 100] {
-            let sleep = StepExecutor.settleSleepMs(afterSnapshotMs: cost, bypassing: false, treeLags: true)
+            let sleep = SettlePolling.settleSleepMs(afterSnapshotMs: cost, bypassing: false, treeLags: true)
             XCTAssertGreaterThanOrEqual(sleep + cost, 350, "cost=\(cost)")
         }
-        XCTAssertEqual(StepExecutor.settleSleepMs(afterSnapshotMs: 900, bypassing: false, treeLags: true),
-                       StepExecutor.scrollSettleIntervalMs, "取得が周期より重いときは従来の待ち")
+        XCTAssertEqual(SettlePolling.settleSleepMs(afterSnapshotMs: 900, bypassing: false, treeLags: true),
+                       SettlePolling.scrollSettleIntervalMs, "取得が周期より重いときは従来の待ち")
     }
 
     /// **配線**: 整定(settledSignature)が driver.treeLagsBehindMotion を見て周期を延ばす。所要で測る

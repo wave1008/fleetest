@@ -58,7 +58,7 @@ extension StepExecutor {
     func probeSystemAlert(_ fb: AppDriver, phase: inout PhaseAccumulator) async -> SystemAlertProbeResponse? {
         let clock = ContinuousClock()
         let start = clock.now
-        defer { phase.snapshotMs += Self.ms(clock.now - start) }
+        defer { phase.snapshotMs += DurationConversion.milliseconds(clock.now - start) }
         switch await fb.systemAlert() {
         case .value(let probe): return probe
         case .notAnswerable: return nil

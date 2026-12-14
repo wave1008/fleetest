@@ -321,19 +321,11 @@ public final class StepExecutor {
         public var key: String { detectChain.map(\.summary).joined(separator: "||") }
         /// 先に書いたほうが勝つ(`||` と同じ)
         public func matchDetect(in snapshot: SnapshotResponse) -> ElementInfo? {
-            StepExecutor.matchFirst(detectChain, in: snapshot)
+            LocatorResolver.matchFirst(detectChain, in: snapshot)
         }
         public func matchDismiss(in snapshot: SnapshotResponse) -> ElementInfo? {
-            StepExecutor.matchFirst(dismissChain, in: snapshot)
+            LocatorResolver.matchFirst(dismissChain, in: snapshot)
         }
-    }
-
-    /// ロケータ列を順に照合し、最初に当たった要素を返す(`||` の規則)
-    public static func matchFirst(_ locators: [FlowLocator], in snapshot: SnapshotResponse) -> ElementInfo? {
-        for locator in locators {
-            if let element = LocatorResolver.match(locator, in: snapshot) { return element }
-        }
-        return nil
     }
 
     /// 宣言順に評価する。1ステップにつき**1回だけ**発火する(閉じても消えない相手で無限に回らないため)
@@ -389,16 +381,12 @@ public final class StepExecutor {
     /// 自前描画で分ける(個別の値で分けると語彙を足した日に黙って外れる)。不明なら迂回しない。
     /// **アプリの答え(これ)に加え、その待ちで読んだ木に Compose の要素があれば迂回する**(`repollMayBypassOnComposeTree`)
     var repollBypassesCache: Bool {
-        driver.supportsCacheBypass && Self.repollBypassesCache(isAndroid: isAndroid, app: uiFramework)
+        driver.supportsCacheBypass && CacheBypass.repollBypassesCache(isAndroid: isAndroid, app: uiFramework)
     }
 
     /// 木の中の Compose の要素(`renderer`)で迂回してよい土台(ドライバが対応し Android)。
     /// 「見たか」のラッチは待ちのループだけが持つ(`AssertFreshRetry.observe` / `SnapshotFreshness.repoll`)
     var repollMayBypassOnComposeTree: Bool { driver.supportsCacheBypass && isAndroid }
-
-    static func repollBypassesCache(isAndroid: Bool, app: AppUIFramework?) -> Bool {
-        isAndroid && app?.isSelfRendered == true
-    }
 
     /// 空打ちを撃ってよいか。releasesScrollTouch(iOS)に加え、uiFramework が判明していれば
     /// Compose/Flutter だけに絞る —— タッチ消費はそれらの自前描画スクロール容器に固有で、
@@ -500,7 +488,7 @@ public final class StepExecutor {
         }
         let start = clock.now
         let captured = try await judgmentCapture(wholeScreen: wholeScreen)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         cachedScreenshot = captured.data
         cachedShotAt = clock.now
         cachedShotWholeScreen = captured.wholeScreen
@@ -669,8 +657,6 @@ public final class StepExecutor {
         /// guardMs の内訳: OCR 段だけ(残りが FM 段)。**近道が近道になっているか**を見る欄
         var ocrMs = 0
     }
-
-    static func ms(_ duration: Duration) -> Int { DurationConversion.milliseconds(duration) }
 
     // MARK: - アクション
 
@@ -1096,41 +1082,6 @@ public final class StepExecutor {
     /// 同じ救済が撮った木(= 打つ前の木)。読み返しの「アプリが消費した」の判定の基準(`verifyTypedText` の consumptionBaseline)
     var retypeRescueTreeBefore: [ElementInfo] = []
 
-    /// 容器の外に居る要素を可視域へ戻すのに必要な移動量(`hintDrag` の jump 規約 = 正なら指を上へ)。
-    /// 収まっている/測れないときは nil。
-    ///
-    /// **全画面スワイプで戻してはいけない**(実測): ずれは 100pt 程度なのに1回が
-    /// 約1ページ動くので**行き過ぎて反対側へ出る** → 次の周で逆向き → 往復して収束しない。
-    /// 8並列で採った失敗 13 件は**全部**が救済を撃ち切ったうえで(tap 4.0s → 約8.0s)、
-    /// `#row_30` は容器 230..692 の**上** y=116〜174 に戻っていた。
-    /// WebView のヒント跳躍と同じく**距離を測ってその分だけ**動かす
-    static func recoveryJump(for element: ElementInfo, container: FTRect) -> Double? {
-        if let near = TapTargetGeometry.nearEdgeJump(for: element, container: container) { return near }  // 縁のすぐ外は最小量
-        // 着地目標は容器の 40% 位置(offscreenJump と同じ規約 = 端に寄せず中央寄りへ置く)
-        let delta = element.frame.centerY - (container.y + container.height * 0.4)
-        return abs(delta) > 1 ? delta : nil
-    }
-
-    /// **報告された frame の中心が容器の外に落ちるとき、実際に見えている部分の矩形**を返す。
-    /// 判定の本体は `TapTargetGeometry.visibleTapRect`(MCP の ft_tap と共有)。理由・実測はそちらの doc。
-    /// 中心が容器の中なら nil = ref でタップする(ブリッジが frame の中心へ解決)。
-    ///
-    /// フレームワークは縁をまたぐ行を「原点はクリップ前・サイズはクリップ後」の混成で返すため、
-    /// **frame の中心が可視域の外に落ちる**。実測(S0110 を8並列で 80 サンプル):
-    /// **失敗 40 件の全部**でタップ座標が容器の外だった(完全に外 14 / またぎ 26。
-    /// またぎの中心は 218〜228 で容器の上端は 230)。
-    ///
-    /// **整定でも追加スワイプでも直らない**ことは実測済み: 木は1ピクセルも動いていない
-    /// (無変化の注記が 17/20)= **frame は安定していて、ただ間違っている**。
-    /// 触る直前の静止確認(settleTapTarget)は fix 20/40 対 base 20/40 で**差ゼロ**だったので撤去した。
-    /// 送る方向は 2/10 → 5/10 の自傷を実測済み(grabbedGhost の記録)。
-    /// 残るのは**座標そのものを直す**ことだけで、見えている部分は実在するのでそこを撃てば当たる
-    static func visibleTapRect(for element: ElementInfo, in elements: [ElementInfo],
-                               inferring: Bool = ContainerGeometry.containerInferenceEnabled,
-                               scale: Double = 1) -> FTRect? {
-        TapTargetGeometry.visibleTapRect(for: element, in: elements, inferring: inferring, scale: scale)
-    }
-
     /// 中心を ref で押す代わりに XCUITest が申告した可視域を押したときの注記(`DeclaredVisibleFrame.lastResortTapRect`)
     static let declaredVisiblePartNote = "tapped the part XCUITest reports as visible (the frame's centre is cut off by what contains it)"
 
@@ -1274,16 +1225,16 @@ public final class StepExecutor {
             let start = clock.now
             do {
                 try await driver.tap(ref: target.ref)
-            } catch where Self.isUndeliveredBySystemAlert(error) {
+            } catch where DriverError.isUndeliveredBySystemAlert(error) {
                 // 閉じるタップの直前に出たシステムアラートで、ブリッジが**届けずに**断った(DR-136 の確定の印)。
                 // ステップを赤にせずこの回は見送る —— 呼び手の待ちの次の読みで、アラートは登録(iosAlertHandler)が閉じ、
                 // 登録が無ければ「登録が無い」の文言で落ちる。割り込みはその後の読みでもう一度閉じる(回数は数えない)。
                 // 見送らないと 422 がステップの失敗になり、登録したアラートを閉じる処理まで届かない(起動の直後の許可アラートと案内が重なる形で実測)
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 noteCodesThisStep.insert(.interruptDismissBlockedByAlert)
                 return
             }
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // **整定してから取り直す**(受け手報告)。閉じた直後の1枚は
             // **消えるアニメーションの最中**のことがあり、そのとき背面はまだ覆われている扱い =
             // 「同じステップの中で割り込みを閉じたのに、直後の解決が失敗する」が起きる。

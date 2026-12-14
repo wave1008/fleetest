@@ -13,10 +13,6 @@ import ImageIO
 
 extension StepExecutor {
 
-    static func isFindImageAction(_ action: String) -> Bool {
-        action == "findImage" || action == "findImages" || action == "existImage"
-    }
-
     func executeFindImage(_ action: String, step: FlowStep,
                           phase: inout PhaseAccumulator) async throws -> StepOutcome {
         let single = action != "findImages"
@@ -62,7 +58,7 @@ extension StepExecutor {
                 unchanged = signature == previous ? unchanged + 1 : 0
                 previous = signature
                 if unchanged >= 2 { break }
-                if Self.scrollFrameUnresolved(step, in: snapshot) {
+                if ScrollFrameResolution.scrollFrameUnresolved(step, in: snapshot) {
                     return StepOutcome(status: await scrollFrameDisappearedStatus(
                         step, action: "search", swipes: swipes, owner: snapshot.sessionBundleID,
                         typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot)))
@@ -83,7 +79,7 @@ extension StepExecutor {
             while true {
                 let start = clock.now
                 var snapshot = try await driver.snapshot(bypassingCache: false)
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                 try await dismissInterruption(in: &snapshot, phase: &phase)
                 scan = try await scanImage(templates: templates, label: label, single: single,
                                            threshold: threshold, tolerance: tolerance,
@@ -91,7 +87,7 @@ extension StepExecutor {
                 if !scan.found.isEmpty || Date() >= deadline { break }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
-                phase.waitMs += Self.ms(clock.now - waitStart)
+                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             }
         }
         notes.insert(Self.findImageNote(scan, single: single, threshold: threshold), at: 0)
@@ -190,7 +186,7 @@ extension StepExecutor {
                                                         alwaysWholeScreen: false, phase: &phase)
         let shotStart = clock.now
         let png = try await judgmentCapture(wholeScreen: wholeScreen).data
-        phase.snapshotMs += Self.ms(clock.now - shotStart)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - shotStart)
         guard let source = CGImageSourceCreateWithData(png as CFData, nil),
               let screenshot = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return ImageScan(found: [], nearest: carried, classified: false, screenshotUnreadable: true)
@@ -215,7 +211,7 @@ extension StepExecutor {
         lastGuardFrameElements = snapshot.elements
         knownStaleGuardImageHash = nil
         let matchStart = clock.now
-        defer { phase.actionMs += Self.ms(clock.now - matchStart) }
+        defer { phase.actionMs += DurationConversion.milliseconds(clock.now - matchStart) }
         var nearest = carried
         var compared = 0
         func named(_ matches: [FindImage.Match], classified: Bool, among ranked: [FindImage.Match] = []) -> ImageScan {

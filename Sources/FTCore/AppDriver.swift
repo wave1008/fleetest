@@ -364,7 +364,7 @@ public protocol AppDriver {
     /// **ラッパードライバは base の値を透過すること**(false 固定にすると最内の Android へ届かない)
     var supportsCacheBypass: Bool { get }
     /// **木が画面の動きに遅れて更新されるか**(XCUITest ランナー = true。慣性で動いている間も木の座標が
-    /// 100〜170ms おきにしか変わらない)。true のときだけ整定の周期を延ばす(`StepExecutor.laggingTreeSettlePeriodMs`)。
+    /// 100〜170ms おきにしか変わらない)。true のときだけ整定の周期を延ばす(`SettlePolling.laggingTreeSettlePeriodMs`)。
     /// **プロトコル要件として宣言すること**(install(packagePath:) と同じ理由)。
     /// **ラッパードライバは実際に snapshot を撮る側の値を透過すること**(既定 false に落ちると早すぎる静止判定に戻る)
     var treeLagsBehindMotion: Bool { get }

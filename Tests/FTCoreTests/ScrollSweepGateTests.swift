@@ -8,7 +8,7 @@ final class ScrollSweepGateTests: XCTestCase {
     /// 入れ子で外側が動いた失敗(stoppedUnmoving でない)も、軸の違いと対処を言う。「swept-back position」の後に対象を直結しない
     func testNestedOuterMovedMessage() {
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "card"), direction: "down", maxSwipes: 3)
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
         r.scrollFrameOtherAxis = true
         r.reverseSweepRan = true
         r.reverseSweepReachedStart = true

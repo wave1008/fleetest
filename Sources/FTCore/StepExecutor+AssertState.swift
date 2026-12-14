@@ -174,7 +174,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -217,7 +217,7 @@ extension StepExecutor {
             }
             if Date() >= deadline {
                 // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
-                if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                 lastSnapshotMs: lastSnapshotMs,
                                                 commandTimeoutMs: commandTimeoutMs),
                    freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -227,7 +227,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         if let last = lastSnapshot, actual == expectedCount, EmptyTreeAbsence.isEmpty(last) {
             return failedWithoutKind(Self.emptyTreeAbsenceMessage("the count", step: step, last: last))
@@ -284,7 +284,7 @@ extension StepExecutor {
         // 狙いは「遷移直後のまだ描き終わっていない画面」の1件だけを救うこと
         let start = clock.now
         try await Task.sleep(nanoseconds: UInt64(Self.screenMatchRetryDelayMs) * 1_000_000)
-        phase.waitMs += Self.ms(clock.now - start)
+        phase.waitMs += DurationConversion.milliseconds(clock.now - start)
         // **撮り直しも白フレーム検査を通す**。素の screenshot() を呼ぶと、凍結した画面を FM に渡して
         // 「画面が一致しない」で落ち、requeue すべき凍結を検証失敗に見せかける
         guard let retryShot = try await unfrozenScreenshot(phase: &phase) else {
@@ -311,15 +311,15 @@ extension StepExecutor {
         var start = clock.now
         // 画面全体の FM 判定は1回で数秒かかるので、inapp-boost モードでは常に画面全体の絵(JudgmentCapture)
         var screenshot = try await judgmentScreenshot(keyboardShown: false, alwaysWholeScreen: true, phase: &phase)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         guard BlankFrameDetector.isUniformBlank(pngData: screenshot) else { return screenshot }
         for _ in 0..<2 {
             start = clock.now
             try await Task.sleep(nanoseconds: 2_000_000_000)
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             start = clock.now
             screenshot = try await judgmentScreenshot(keyboardShown: false, alwaysWholeScreen: true, phase: &phase)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             if !BlankFrameDetector.isUniformBlank(pngData: screenshot) { return screenshot }
         }
         return nil

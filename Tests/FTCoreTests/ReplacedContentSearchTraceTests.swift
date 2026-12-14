@@ -36,7 +36,7 @@ final class ReplacedContentSearchTraceTests: XCTestCase {
     /// 逆向きの払いが何も動かさなかった回は、始めた位置まで探したと言わない
     func testAReverseSweepThatMovedNothingDoesNotClaimItSearchedBackToTheStart() {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_page_9"), direction: "left")
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                                      swipes: 6, stoppedUnmoving: true, contentEverMoved: true)
         result.reverseSweepRan = true
         result.reverseSweepDrags = 2

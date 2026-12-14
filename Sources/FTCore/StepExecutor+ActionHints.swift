@@ -34,7 +34,7 @@ extension StepExecutor {
     /// 向きは木から決められないので両方を名指す。待ちの行の頭(「Without waitSeconds:」)は MCP の切り取りの目印なので動かさない
     static func defaultWaitHint(_ step: FlowStep, hasScrollContainer: Bool, suggestScroll: Bool) -> String {
         guard step.timeout == nil else { return "" }
-        let scrollAdvice = hasScrollContainer && suggestScroll && step.direction == nil && acceptsScrollArgument(step.action)
+        let scrollAdvice = hasScrollContainer && suggestScroll && step.direction == nil && StepActionTraits.acceptsScrollArgument(step.action)
             ? FailureTextLayout.remedyLine("If it is in the list but outside the part shown on screen (for example below the visible part"
                 + " in landscape), waiting will not bring it: add scroll: to this step (for example scroll: .down, or .up if it is above)"
                 + " so the list is scrolled until it appears")
@@ -47,22 +47,11 @@ extension StepExecutor {
             + " the element list below shows what is on the screen")
     }
 
-    /// DSL で `scroll:` を書ける操作(tap・hold・type)
-    static func acceptsScrollArgument(_ action: String?) -> Bool {
-        coveredTouchAcceptsScroll(action) || action == "type"
-    }
-
     /// 最後の木まで要素が0個だったときの失敗文の節(事実だけ。待ちの案内は添えない = 既に上限まで読み直している。
     /// 空の画面なのか木が組み上がっていないのかは言わない)。要素があれば nil
     static func emptyTreeActionHint(_ snapshot: SnapshotResponse) -> String? {
         guard EmptyTreeAbsence.isEmpty(snapshot) else { return nil }
         return " — the screen tree had 0 elements at every read until the timeout, so nothing on the screen could be checked"
-    }
-
-    /// webView は scrollable の印を持たない(Android の CMP・Flutter・iOS の DOM 経路)が、ページの中身は `scroll:` で送れて、
-    /// 画面の下に外れた要素へ届く。木からは「ページが送れるか」を言えないので、webView があれば「送っても無駄」と言い切らない
-    static func hasScrollContainer(_ snapshot: SnapshotResponse) -> Bool {
-        snapshot.elements.contains { $0.scrollable == true || $0.type == "webView" }
     }
 
     /// **Android で前面を離れたかもしれない後(`home()`・`back()`・別アプリ向けの `openURL` 等)に見つからなかった失敗文**。
@@ -73,11 +62,6 @@ extension StepExecutor {
         guard isAndroid, mayHaveLeft, !processGone, case .value(false) = foreground else { return nil }
         return " — the app under test is not in the foreground (a person could not tap it either)"
             + FailureTextLayout.remedyLine("Waiting or scrolling will not find it. Bring the app back first (tapAppIcon() or launchApp())")
-    }
-
-    /// select の撮り直しで、撮り直した要素が最初に掴んだ要素と同じ状態か(押せるか・ラベル・値・チェック)。違えば画面が先へ進んだ
-    static func sameStateForRetake(_ first: ElementInfo, _ again: ElementInfo) -> Bool {
-        first.enabled == again.enabled && first.label == again.label && first.value == again.value && first.checked == again.checked
     }
 
     /// 直近のステップが照合した要素の中心(失敗した操作の点の近似。解決していなければ nil)。`resolvedElementThisStep` は次のステップの入口まで残る
@@ -135,14 +119,4 @@ extension StepExecutor {
         return Self.leftForegroundHint(isAndroid: isAndroid, mayHaveLeft: appMayHaveLeft, foreground: foreground, processGone: gone)
     }
 
-    /// 見つからないときの `scroll:` の案内。向きを書いていない触る操作で、画面に送れる一覧があるときだけ足す(tap / hold は scroll: を、
-    /// scroll: を持たない操作(doubleTap 等)は先に送る手を案内する)
-    /// (スクロールで木から消えた部品 = 隠れるバーに `waitSeconds:` だけを案内すると、従っても直らない。10周目の探索 iultra F5)。
-    /// `defaultWaitHint` とは別に持つ(MCP があちらの文言をそのまま取り除くので混ぜない)
-    /// 探索がアプリの消失・前面を離れた・開いたモーダル(`modalStopped`)で止まった = 対象の有無を確かめていない
-    /// (「見つからない」の記録・select の空要素・notExist の緑にしない)
-    static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
-        result.appGone != nil || result.appLeftForeground != nil || result.modalStopped || result.keyboardCloseChangedScreen
-            || result.swipeClosedCover || result.stoppedBehindSheet || result.refusedOtherAxis || result.clipRecoveryChangedScreen
-    }
 }

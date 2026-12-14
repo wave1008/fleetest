@@ -47,10 +47,10 @@ extension StepExecutor {
                   !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
                 let waitStart = clock.now
                 try await Task.sleep(for: .milliseconds(Int(FocusWait.pollSeconds * 1000)))
-                phase.waitMs += Self.ms(clock.now - waitStart)
+                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                 let start = clock.now
                 snapshot = try await freshSnapshot(.afterOwnMove)
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             }
         }
         // type はキーボードの表示を待たずに返る(Android・iOS は画面の外の申告のとき): 出るまで撮り直す(KeyboardWait の doc)。
@@ -67,10 +67,10 @@ extension StepExecutor {
                   !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
                 let waitStart = clock.now
                 try await Task.sleep(for: .milliseconds(Int(KeyboardWait.pollSeconds * 1000)))
-                phase.waitMs += Self.ms(clock.now - waitStart)
+                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                 let start = clock.now
                 snapshot = try await freshSnapshot(.afterOwnMove)
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             }
             if !KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
                 noteCodesThisStep.insert(mark.followsFieldTap ? .keyboardNotShownAfterTap : .keyboardNotShownAfterType)
@@ -105,10 +105,10 @@ extension StepExecutor {
         while clock.now < deadline, KeyboardWait.onScreen(snapshot.keyboardFrame, screen: snapshot.screen) {
             let waitStart = clock.now
             try await Task.sleep(for: .milliseconds(Int(KeyboardWait.goneRereadSeconds * 1000)))
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             let start = clock.now
             snapshot = try await freshSnapshot(.afterOwnMove)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         }
         // **settledSignature が自分で phase へ計上する**(ここでは足さない)
         return try await settledSignature(phase: &phase).snapshot
@@ -308,7 +308,7 @@ extension StepExecutor {
             case .primary: after = try await freshSnapshot(.afterOwnMove)
             case .driver(let other): after = try await other.snapshot(bypassingCache: true)
             }
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             retook = true
             guard let (moved, _) = SameTargetResolution.resolve(step: step, original: current,
                                                                 originalElements: currentSnapshot.elements, in: after) else {
@@ -410,12 +410,6 @@ extension StepExecutor {
             + " can leave the tree whether it sat above or below the keyboard; waiting does not bring it back while the"
             + " keyboard stays up)"
             + FailureTextLayout.remedyLine("If the screen has a control that closes it (a Done button, for example), use that first")
-    }
-
-    /// 対象が、キーボードの出る前に読んだ木に居たか。木が無い・居なかったときは false = キーボードの帰属を言わない
-    static func targetWasInTreeBeforeKeyboard(_ step: FlowStep, _ before: SnapshotResponse?) -> Bool {
-        guard let before else { return false }
-        return LocatorResolver.resolve(step: step, in: before) != nil
     }
 
     /// `closeKeyboardHoldingMovingList` の結果

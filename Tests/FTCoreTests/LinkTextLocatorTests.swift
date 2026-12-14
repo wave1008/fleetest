@@ -173,11 +173,11 @@ final class LinkTextLocatorTests: XCTestCase {
         let row = el(3, "txt_terms", "利用規約に同意", FTRect(x: 16, y: 260, width: 370, height: 40))
         let tree = [el(10, "txt_terms", "利用規約に同意", FTRect(x: 16, y: 260, width: 370, height: 40)),
                     el(11, nil, "利用規約", FTRect(x: 140, y: 270, width: 60, height: 20))]
-        XCTAssertEqual(StepExecutor.sameElement(row, in: tree)?.ref, 10)
-        XCTAssertNil(StepExecutor.sameElement(row, in: tree + [el(12, "txt_terms", "x", FTRect(x: 0, y: 0, width: 1, height: 1))]), "id が一意でなければ引かない")
+        XCTAssertEqual(ElementCorrespondence.sameElement(row, in: tree)?.ref, 10)
+        XCTAssertNil(ElementCorrespondence.sameElement(row, in: tree + [el(12, "txt_terms", "x", FTRect(x: 0, y: 0, width: 1, height: 1))]), "id が一意でなければ引かない")
         let noID = el(4, nil, "本文", FTRect(x: 16, y: 400, width: 370, height: 40))
-        XCTAssertEqual(StepExecutor.sameElement(noID, in: [el(20, nil, "本文", FTRect(x: 16.5, y: 400, width: 370, height: 40))])?.ref, 20)
-        XCTAssertNil(StepExecutor.sameElement(noID, in: [el(20, nil, "別", FTRect(x: 16, y: 400, width: 370, height: 40))]), "ラベルが違えば引かない")
+        XCTAssertEqual(ElementCorrespondence.sameElement(noID, in: [el(20, nil, "本文", FTRect(x: 16.5, y: 400, width: 370, height: 40))])?.ref, 20)
+        XCTAssertNil(ElementCorrespondence.sameElement(noID, in: [el(20, nil, "別", FTRect(x: 16, y: 400, width: 370, height: 40))]), "ラベルが違えば引かない")
     }
 
     // MARK: - uncoveredPoint(折り返したリンクの外接矩形から段落の他の片を引いた残り。Flutter の iOS で測った枠)

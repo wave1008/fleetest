@@ -137,7 +137,7 @@ extension StepExecutor {
         let retaken = try await freshSnapshot(.afterOwnMove)
         let again = try await observeHidden(step, in: retaken, phase: &phase)
         guard let hidden = again.hidden, again.hiddenIndex == first.hiddenIndex,
-              hidden.identifier == firstHidden.identifier, Self.sameStateForRetake(firstHidden, hidden) else { return nil }
+              hidden.identifier == firstHidden.identifier, ElementCorrespondence.sameStateForRetake(firstHidden, hidden) else { return nil }
         return (hidden, retaken)
     }
 
@@ -157,7 +157,7 @@ extension StepExecutor {
         while true {
             let start = clock.now
             var snapshot = try await assertionSnapshot(&freshRetry)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             try await dismissInterruption(in: &snapshot, phase: &phase)
             last = try await observeHidden(step, in: snapshot, phase: &phase)
             lastWasUnconfirmed = false
@@ -172,7 +172,7 @@ extension StepExecutor {
             if Date() >= deadline { break }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         visibilityFailureThisStep = nil
         let secs = FTSeconds.format(timeout)
@@ -248,7 +248,7 @@ extension StepExecutor {
             // 撮り直しは「同じ状態の見え方」を確かめ直すだけ。状態(押せるか・ラベル・値・チェック)が変わっていたら画面が先へ
             // 進んだ = 後の状態を掴まない(骨組みの間に掴んだ行を、読み込みの終わった押せる行にすり替えて enabledIsFalse が赤だった =
             // E2EY-Android の 53 S0020・98b9e8314 の退行)
-            if let again, Self.sameStateForRetake(element, again) {
+            if let again, ElementCorrespondence.sameStateForRetake(element, again) {
                 if try await !flips(again, retaken, phase: &phase) { return .use(again, retaken) }
                 // 同じ状態の先頭の一致が2回続けて描かれていなかった(揺れではない)→ 同じセレクタの後ろの一致で描かれているもの
                 // (exist と同じ `visibleOtherMatch`)。状態が変わった・先頭を引けない回は置き換えない(先へ進んだ画面の別の行を掴む)

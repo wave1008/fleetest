@@ -217,7 +217,7 @@ final class ScrollSpanShrinkTests: XCTestCase {
                             direction: "up", maxSwipes: 8)
         let keyboard = FTRect(x: 0, y: 509, width: 390, height: 335)
 
-        let stuckUnderKeyboard = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        let stuckUnderKeyboard = ScrollSearchResult(found: false, fallback: nil,
                                                                   viaXCUITest: false, hintJumps: 0,
                                                                   swipes: 3, stoppedUnmoving: true,
                                                                   contentEverMoved: false,
@@ -226,7 +226,7 @@ final class ScrollSpanShrinkTests: XCTestCase {
         XCTAssertTrue(message.contains("the soft keyboard covers (0,509 390x335)"), message)
         XCTAssertTrue(message.contains("Pass scrollFrame or close the keyboard"), message)
 
-        let reachedEnd = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        let reachedEnd = ScrollSearchResult(found: false, fallback: nil,
                                                           viaXCUITest: false, hintJumps: 0,
                                                           swipes: 3, stoppedUnmoving: true,
                                                           contentEverMoved: true,
@@ -234,7 +234,7 @@ final class ScrollSpanShrinkTests: XCTestCase {
         XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, reachedEnd, defaultMaxSwipes: 8).contains("soft keyboard"),
                        "末尾に着いた回にはキーボードを名指ししない")
 
-        let noKeyboard = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        let noKeyboard = ScrollSearchResult(found: false, fallback: nil,
                                                           viaXCUITest: false, hintJumps: 0,
                                                           swipes: 3, stoppedUnmoving: true,
                                                           contentEverMoved: false)

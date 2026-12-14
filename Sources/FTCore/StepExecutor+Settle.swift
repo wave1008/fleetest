@@ -34,16 +34,16 @@ extension StepExecutor {
         for poll in 0..<Self.scrollSettleMaxDeceleratingPolls {
             let waitStart = clock.now
             try await Task.sleep(for: .milliseconds(
-                Self.settleSleepMs(afterSnapshotMs: lastSnapshotMs,
+                SettlePolling.settleSleepMs(afterSnapshotMs: lastSnapshotMs,
                                    bypassing: bypassesCache(.afterOwnMove),
                                    treeLags: driver.treeLagsBehindMotion)))
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             let start = clock.now
             // 静止判定も**キャッシュを捨てて**撮る。古いツリーは連続して同じ座標を返すので、
             // 素取得だと「2回続けて同じ = 止まった」が**遅れて公開された古い位置**で成立する
             // (runScrollSearch のスワイプ後の snapshot と同じ理由)
             let snapshot = try await freshSnapshot(.afterOwnMove)
-            lastSnapshotMs = Self.ms(clock.now - start)
+            lastSnapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += lastSnapshotMs
             // 解決できなくなった = このスナップショットでは判定材料が無い。静止は名乗らない
             guard let (element, _) = SameTargetResolution.resolve(step: step, original: found, originalElements: foundElements,
@@ -72,11 +72,11 @@ extension StepExecutor {
             let bypass = bypassesCache(.afterOwnMove)
             if bypass { markRepollBypassed() }
             let snapshot = try await driver.snapshot(bypassingCache: bypass)
-            lastSnapshotMs = Self.ms(clock.now - start)
+            lastSnapshotMs = DurationConversion.milliseconds(clock.now - start)
             if LaunchURLReadiness.hasInteractiveElement(snapshot.elements) { return true }
             if clock.now >= deadline { return false }
             try await Task.sleep(for: .milliseconds(
-                Self.settleSleepMs(afterSnapshotMs: lastSnapshotMs, bypassing: bypassesCache(.afterOwnMove),
+                SettlePolling.settleSleepMs(afterSnapshotMs: lastSnapshotMs, bypassing: bypassesCache(.afterOwnMove),
                                    treeLags: false)))
         }
     }
@@ -382,31 +382,6 @@ extension StepExecutor {
             + " \(Int(saturating: over.rounded())) — it was not fully inside when the search ended"
     }
 
-    /// 整定ポーリングの**周期を一定に保つ**待ち時間。判定したいのは
-    /// 「約 `scrollSettleIntervalMs` の周期で画面が変わらないこと」であって sleep の長さではない。
-    /// キャッシュ迂回の snapshot は Android で約 +35ms 掛かる(ブリッジ直叩きで 5.1ms → 39.9ms)ので、
-    /// 差し引かないと周期が 100ms → 140ms へ伸び、**スクロール系のステップが丸ごと遅くなる**
-    /// (実測: scroll 系ステップ合計 +3.2s。差し引きで -2.0s 回収)。
-    /// **迂回しないブリッジ(iOS)では引かない** —— 引くと周期が縮んで「早すぎる静止判定」に倒れる。
-    /// **木が動きに遅れて更新されるブリッジ(`AppDriver.treeLagsBehindMotion` = XCUITest)は、周期を
-    /// `laggingTreeSettlePeriodMs` 以上に保つ**(下の定数の doc)
-    static func settleSleepMs(afterSnapshotMs: Int, bypassing: Bool, treeLags: Bool) -> Int {
-        if treeLags { return max(Self.scrollSettleIntervalMs, Self.laggingTreeSettlePeriodMs - afterSnapshotMs) }
-        guard bypassing else { return Self.scrollSettleIntervalMs }
-        return max(Self.scrollSettleMinSleepMs, Self.scrollSettleIntervalMs - afterSnapshotMs)
-    }
-
-    /// 木が動きに遅れて更新されるブリッジの整定ポーリングの周期の下限(ms)。「連続2枚が同じ = 静止」は、
-    /// 2枚の間隔が**動いている最中の木の更新間隔**より長くないと成り立たない。実測(XCUITest・Simulator・
-    /// 払った直後に 20〜40ms おきに取得): 慣性で動いている間の更新間隔は CMP 最大 134ms・RN 174ms・SwiftUI 125ms
-    /// (Flutter・CMP は木が毎回変わるので、こちらは変位のしきい値で止まる)。その 2 倍。
-    /// 取得が 2 秒かかっていた間(焦点の問い合わせの待ち。ブリッジ v156 で解消)はこれが隠れていて、
-    /// 速くなった途端に慣性の途中で撃ってタップがスクロールを止めるだけになった(E2EX-CMP の sticky)
-    static let laggingTreeSettlePeriodMs = 350
-
-    /// 整定ポーリングの待ちの下限(busy loop 防止)
-    static let scrollSettleMinSleepMs = 30
-
     /// スクロール静止待ちの**基本予算**(回数 × 間隔 = 600ms)。多くのフリングはこの範囲で収まる。
     /// ここを超えても、**まだ減速しているうちは** scrollSettleMaxDeceleratingPolls まで待つ
     static let scrollSettleMaxPolls = 6
@@ -416,7 +391,6 @@ extension StepExecutor {
     /// 基本予算の4倍にしてあるのは、600ms で打ち切られていた実測(全緑の run で 34 回・
     /// うち横カルーセルは 0.25 秒の肩代わりが消えると赤)に対して十分な余裕を取るため
     static let scrollSettleMaxDeceleratingPolls = 24
-    static let scrollSettleIntervalMs = 100
     /// screenLooksLike が不一致だったときに撮り直すまでの待ち(ms)。**遷移の描き終わりを待つだけ**なので
     /// スクロールの整定待ち(6×100ms)と同じオーダーに置く。長くすると失敗の確定が遅れる
     static let screenMatchRetryDelayMs = 600
@@ -525,21 +499,21 @@ extension StepExecutor {
         var last = try await freshSnapshot(.afterOwnMove)
         var previous = signature(last)
         var previousElements = last.elements
-        var lastSnapshotMs = Self.ms(clock.now - start)
+        var lastSnapshotMs = DurationConversion.milliseconds(clock.now - start)
         phase.snapshotMs += lastSnapshotMs
         // 変位の履歴(古い順)。**縮んでいる間は待つ**ので、周回上限は日常的には当たらない
         var motion: [Double?] = []
         for poll in 0..<Self.scrollSettleMaxDeceleratingPolls {
             let waitStart = clock.now
             try await Task.sleep(for: .milliseconds(
-                Self.settleSleepMs(afterSnapshotMs: lastSnapshotMs,
+                SettlePolling.settleSleepMs(afterSnapshotMs: lastSnapshotMs,
                                    bypassing: bypassesCache(.afterOwnMove),
                                    treeLags: driver.treeLagsBehindMotion)))
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             start = clock.now
             last = try await freshSnapshot(.afterOwnMove)
             let current = signature(last)
-            lastSnapshotMs = Self.ms(clock.now - start)
+            lastSnapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += lastSnapshotMs
             if current == previous { return (current, last, true, !motion.isEmpty) }
             let displacement = SettleMotion.displacement(from: previousElements, to: last.elements)
@@ -603,11 +577,11 @@ extension StepExecutor {
         func viaFallback(_ td: AppDriver) async throws {
             guard !avoidingXCUITest else { throw XCUITestDragAvoided() }
             do { try await drag(td) } catch {
-                logSearchGesture("drag-failed", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
+                logSearchGesture("drag-failed", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start))
                 throw error
             }
             gestureDeliveredThisStep = true
-            logSearchGesture("drag", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
+            logSearchGesture("drag", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start))
         }
         if dragFallbackLatched, let td = typeDriver {
             try await viaFallback(td)
@@ -616,10 +590,10 @@ extension StepExecutor {
         do {
             try await drag(driver)
             gestureDeliveredThisStep = true
-            logSearchGesture("drag", path: path, viaXCUITest: false, ms: Self.ms(clock.now - start))
+            logSearchGesture("drag", path: path, viaXCUITest: false, ms: DurationConversion.milliseconds(clock.now - start))
         } catch {
             guard DriverError.isBridgeIncapable(error), let td = typeDriver else {
-                logSearchGesture("drag-failed", path: path, viaXCUITest: false, ms: Self.ms(clock.now - start))
+                logSearchGesture("drag-failed", path: path, viaXCUITest: false, ms: DurationConversion.milliseconds(clock.now - start))
                 throw error
             }
             dragFallbackLatched = true
@@ -660,8 +634,8 @@ extension StepExecutor {
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: td)
-            phase.actionMs += Self.ms(clock.now - start)
-            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start))
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: true)
             swipeInertiaDirection = direction
             return true
@@ -671,8 +645,8 @@ extension StepExecutor {
             try await driver.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: driver)
-            phase.actionMs += Self.ms(clock.now - start)
-            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: false, ms: Self.ms(clock.now - start))
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: false, ms: DurationConversion.milliseconds(clock.now - start))
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: false)
             swipeInertiaDirection = direction
             return false
@@ -686,9 +660,9 @@ extension StepExecutor {
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
             consumeSwipeBridgeNote(from: td)
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             if path == nil { swipeFallbackLatched = true } else { pathSwipeFallbackLatched = true }
-            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: Self.ms(clock.now - start))
+            logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start))
             swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: true)
             swipeInertiaDirection = direction
             return true

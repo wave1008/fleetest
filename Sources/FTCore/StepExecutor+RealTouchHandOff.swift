@@ -34,10 +34,10 @@ extension StepExecutor {
         // 指定は2つの木で別の要素に当たりうる = 別の行を押して緑)。照合できなければ撮った時の枠
         var phaseStart = clock.now
         let xcTree = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - phaseStart)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - phaseStart)
         // in-app の木でも id が一意のときだけ照合を使う(in-app に同じ id が2つ・XCUITest に1つだと別の行の枠を押す)
         let uniqueInApp = element.identifier.map { id in id.isEmpty || snapshot.elements.filter { $0.identifier == id }.count == 1 } ?? true
-        let pressFrame = (uniqueInApp ? Self.sameElement(element, in: xcTree.elements)?.frame : nil) ?? element.frame
+        let pressFrame = (uniqueInApp ? ElementCorrespondence.sameElement(element, in: xcTree.elements)?.frame : nil) ?? element.frame
         // in-app の当たり判定はキーボードの窓を見ない = 中心がキーボード・別の窓の下でもアプリの view を名指しうる。
         // そこへ本物のタッチを送るとキーを打つので送らずに赤(何も押していない)
         if let cover = PointCover.at(x: pressFrame.centerX, y: pressFrame.centerY, in: snapshot)
@@ -50,7 +50,7 @@ extension StepExecutor {
         }
         phaseStart = clock.now
         try await td.tap(x: pressFrame.centerX, y: pressFrame.centerY)
-        phase.actionMs += Self.ms(clock.now - phaseStart)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - phaseStart)
         noteCodesThisStep.insert(.realTouchAfterInAppHitMiss)
         driverFallback = Self.joinNotes(driverFallback, StepNote.realTouchAfterInAppHitMiss.text + " (" + detail + ")")
         noteCoverSuspect("another view", for: element)

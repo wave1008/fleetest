@@ -112,7 +112,7 @@ final class SettleOverrideTests: XCTestCase {
     }
 
     func testFlickSkipsTheFinalSettle() async throws {
-        try XCTSkipUnless(StepExecutor.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
+        try XCTSkipUnless(ScrollGeometry.coordinateScrollEnabled, "FT_SCROLL_TARGET=legacy では枠を使わない")
         func flick(_ settle: Bool?) -> FlowStep {
             var step = FlowStep(action: "flick", direction: "bottomToTop", maxSwipes: 1, settle: settle)
             step.scrollFrame = FlowLocator(id: "list_rows")

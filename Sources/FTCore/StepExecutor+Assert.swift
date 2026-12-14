@@ -22,7 +22,7 @@ struct AssertFreshRetry {
     private var failUsed = false
     private var passUsed = false
     private var armed = false
-    /// アプリが自前描画と答えた(StepExecutor.repollBypassesCache)ので 2 回目以降の読みを常に迂回する。**既定値を置かない** ——
+    /// アプリが自前描画と答えた(CacheBypass.repollBypassesCache)ので 2 回目以降の読みを常に迂回する。**既定値を置かない** ——
     /// 新しい待ちループが渡し忘れると、Compose の Android で出現の検出が 1 周期遅れたまま黙って緑になる
     private let bypassOnRepoll: Bool
     /// 読んだ木に Compose の要素があれば迂回してよい土台か(StepExecutor.repollMayBypassOnComposeTree)。**既定値を置かない**
@@ -113,36 +113,8 @@ extension StepExecutor {
     /// **名指さない組(`OccluderNaming`)は括弧書き全体を出さない**(疑いの判定は変えない)
     static func coveringHint(element: ElementInfo?, elements: [ElementInfo], screen: FTRect,
                              isAndroid: Bool, framework: AppUIFramework?) -> String {
-        coveringHintResult(element: element, elements: elements, screen: screen,
+        CoveringHint.coveringHintResult(element: element, elements: elements, screen: screen,
                            isAndroid: isAndroid, framework: framework).hint
-    }
-
-    /// `coveringHint` に、名指しを抑えたかを添えたもの(呼び手が注記 `occluderNamingSuppressed` を残す)
-    static func coveringHintResult(element: ElementInfo?, elements: [ElementInfo], screen: FTRect,
-                                   isAndroid: Bool, framework: AppUIFramework?) -> (hint: String, namingSuppressed: Bool) {
-        coveringHintResult(element: element, elements: elements, screen: screen,
-                           naming: OccluderNamingContext(isAndroid: isAndroid, framework: framework, paintRanks: nil))
-    }
-
-    /// `naming` に塗り順の答え(DR-235)を載せられる版
-    static func coveringHintResult(element: ElementInfo?, elements: [ElementInfo], screen: FTRect,
-                                   naming: OccluderNamingContext) -> (hint: String, namingSuppressed: Bool) {
-        guard let element,
-              // 容器の外へはみ出して描かれていない行は、覆われているのではなく描かれていない(
-              // 固定領域の echo が「覆い」に見えるだけ)
-              !TapTargetGeometry.isClippedAwayByItsContainer(element, in: elements),
-              let chosen = OcclusionSuspicion.covering(element: element, in: elements, screen: screen)
-        else { return ("", false) }
-        // 塗り順が「覆いは奥」と答えた組は同じ枠の他の候補で見直す(DR-235)
-        guard let cover = naming.reconsideredCover(chosen, target: element,
-                                                   candidates: OcclusionSuspicion.coverings(element: element, in: elements,
-                                                                                            screen: screen))
-        else { return ("", false) }
-        guard naming.mayName(cover, element) else { return ("", true) }
-        // **`TapTargetGeometry.describe` と同じ「名指し」**。失敗文言に混ぜる
-        // 説明であって、読み手がそのまま貼れるセレクタである保証はしない(エスケープ未対応)
-        let label = cover.identifier.map { "#\($0)" } ?? cover.label.map { "\"\($0)\"" } ?? cover.type
-        return (" (the target is covered by \(label))", false)
     }
 
     /// `exist` の可視性検証が最初の一致で赤になったとき、同じセレクタの**残りの一致**を木の順に同じ検証へ通し、
@@ -275,7 +247,7 @@ extension StepExecutor {
         let start = clock.now
         driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
         var full = try await driver.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         try await dismissInterruption(in: &full, phase: &phase)
         return full
     }
@@ -489,7 +461,7 @@ extension StepExecutor {
         while SystemUIGate.isCovered(probe) {
             start = clock.now
             guard let fsnap = try? await fb.snapshot() else { break }
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             guard await dismissSystemAlert(in: fsnap, via: fb) != nil else { break }
             dismissedAny = true
             noteCodesThisStep.insert(.waitedForSystemUI)
@@ -552,7 +524,7 @@ extension StepExecutor {
             let result = try await runScrollSearch(step: step, phase: &phase)
             scrollSearchNote = recordedScrollSearchNote(result)
             // アプリが落ちた・前面を離れたのは「見つからない」ではない(notFound を付けない = 言えない)
-            if !result.found, Self.searchStoppedWithoutLooking(result) {
+            if !result.found, ScrollSearchVerdict.searchStoppedWithoutLooking(result) {
                 return failedWithoutKind(await scrollSearchFailureMessage(step, result))
             }
             guard result.found else { return failed(.notFound, await scrollSearchFailureMessage(step, result)) }
@@ -590,7 +562,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -658,7 +630,7 @@ extension StepExecutor {
                 if primaryMisses >= 2, primaryMisses % 2 == 0, let fb = fallbackDriver {
                     start = clock.now
                     let fsnap = try await fb.snapshot()
-                    phase.snapshotMs += Self.ms(clock.now - start)
+                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                     if let (element, fallback) = LocatorResolver.resolve(step: step, in: fsnap, strictForAssert: true) {
                         resolvedElementThisStep = element
                         // **SpringBoard 側で解決した** = この検証はアラート自身が対象
@@ -676,7 +648,7 @@ extension StepExecutor {
                 // 延ばす長さは deadline を作った式の再利用 = 新しい定数は置かない)
                 let timeoutSeconds = step.timeout ?? tunables.defaultTimeout
                 switch GuardDeadlineExtension.decide(
-                    mayRetake: SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                    mayRetake: SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                             lastSnapshotMs: lastSnapshotMs,
                                                             commandTimeoutMs: commandTimeoutMs),
                     freshRetryArmable: freshRetry.canArm(ifSupported: driver.supportsCacheBypass),
@@ -705,7 +677,7 @@ extension StepExecutor {
             }
             start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             cachedScreenshot = nil   // 待機中に画面が変わり得る → 次周回は取り直す
         }
         // timeout: 覆われ続けた occlusion があればそれを、無ければ未発見を返す
@@ -790,7 +762,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -818,7 +790,7 @@ extension StepExecutor {
                let fb = fallbackDriver {
                 start = clock.now
                 let fsnap = try await fb.snapshot()
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                 candidate = LocatorResolver.resolve(step: step, in: fsnap, strictForAssert: true)
                 consultedFallback = true
                 fromFallbackDriver = candidate != nil
@@ -899,7 +871,7 @@ extension StepExecutor {
                 // 延ばす長さは deadline を作った式の再利用 = 新しい定数は置かない)
                 let timeoutSeconds = step.timeout ?? tunables.defaultTimeout
                 switch GuardDeadlineExtension.decide(
-                    mayRetake: SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                    mayRetake: SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                             lastSnapshotMs: lastSnapshotMs,
                                                             commandTimeoutMs: commandTimeoutMs),
                     freshRetryArmable: freshRetry.canArm(ifSupported: driver.supportsCacheBypass),
@@ -928,7 +900,7 @@ extension StepExecutor {
             }
             start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             cachedScreenshot = nil   // 待機中に画面が変わり得る → 次周回は取り直す
         }
         if let lastOcclusion {   // 覆われ続けた
@@ -1060,11 +1032,11 @@ extension StepExecutor {
             scrollSearchNote = recordedScrollSearchNote(result)
             guard !result.found else { return .failed(Self.scrollFoundMessage(step)) }
             // 払う前の断り(素のラベルが無く同じ文字の id が在る)は探索していない。断りの文をそのまま返す(払いの上限の句を足さない)
-            if let refusal = result.immediateRefusal, !Self.searchStoppedWithoutLooking(result) {
+            if let refusal = result.immediateRefusal, !ScrollSearchVerdict.searchStoppedWithoutLooking(result) {
                 return failedWithoutKind(refusal)
             }
             // アプリが落ちた・前面を離れて止まった探索は「無い」を確かめていない(別アプリの木で無いと言うと誤った緑)
-            if Self.searchStoppedWithoutLooking(result) {
+            if ScrollSearchVerdict.searchStoppedWithoutLooking(result) {
                 return failedWithoutKind(await scrollSearchFailureMessage(step, result))
             }
             // **`!result.found` を成功材料にしない**: scrollFrame が解決できず1本も振らずに
@@ -1113,7 +1085,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -1134,7 +1106,7 @@ extension StepExecutor {
             lastScreen = snapshot.screen
             if resolved == nil, EmptyTreeAbsence.isEmpty(snapshot) {
                 if Date() >= deadline {
-                    if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                    if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                     lastSnapshotMs: lastSnapshotMs,
                                                     commandTimeoutMs: commandTimeoutMs),
                        freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -1144,7 +1116,7 @@ extension StepExecutor {
                 }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
-                phase.waitMs += Self.ms(clock.now - waitStart)
+                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                 continue
             }
             if resolved == nil {
@@ -1175,7 +1147,7 @@ extension StepExecutor {
                 if let fb = fallbackDriver {
                     let fbStart = clock.now
                     let fsnap = try await fb.snapshot()
-                    phase.snapshotMs += Self.ms(clock.now - fbStart)
+                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - fbStart)
                     if LocatorResolver.resolve(step: step, in: fsnap, strictForAssert: true) != nil {
                         // アラート自身の不在を検証している = 門に閉じさせない(exists と同じ規律。
                         // 閉じると「まだ在る」が正しい赤を、閉じた後の再判定で緑にすり替える)
@@ -1185,7 +1157,7 @@ extension StepExecutor {
                         }
                         let waitStart = clock.now
                         try await Task.sleep(for: backoff.nextDelay())
-                        phase.waitMs += Self.ms(clock.now - waitStart)
+                        phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                         continue
                     }
                 }
@@ -1198,7 +1170,7 @@ extension StepExecutor {
                     }
                     let waitStart = clock.now
                     try await Task.sleep(for: backoff.nextDelay())
-                    phase.waitMs += Self.ms(clock.now - waitStart)
+                    phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                     continue
                 }
                 await noteAbsenceBehindModal(snapshot, step: step)
@@ -1206,7 +1178,7 @@ extension StepExecutor {
             }
             if Date() >= deadline {
                 // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
-                if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                 lastSnapshotMs: lastSnapshotMs,
                                                 commandTimeoutMs: commandTimeoutMs),
                    freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -1216,7 +1188,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         return .failed("element still exists: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)"
                        + coveredStillExistsHint(lastResolved, in: lastElements, screen: lastScreen)
@@ -1272,7 +1244,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -1320,7 +1292,7 @@ extension StepExecutor {
             }
             if Date() >= deadline {
                 // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
-                if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                 lastSnapshotMs: lastSnapshotMs,
                                                 commandTimeoutMs: commandTimeoutMs),
                    freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -1330,7 +1302,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         guard found else {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
@@ -1397,7 +1369,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -1424,7 +1396,7 @@ extension StepExecutor {
             }
             if Date() >= deadline {
                 // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
-                if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                 lastSnapshotMs: lastSnapshotMs,
                                                 commandTimeoutMs: commandTimeoutMs),
                    freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -1434,7 +1406,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
         return found
@@ -1469,7 +1441,7 @@ extension StepExecutor {
             let start = clock.now
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -1491,7 +1463,7 @@ extension StepExecutor {
             }
             if Date() >= deadline {
                 // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
-                if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                 lastSnapshotMs: lastSnapshotMs,
                                                 commandTimeoutMs: commandTimeoutMs),
                    freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -1501,7 +1473,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         guard lastShown != nil else {
             return failedWithoutKind("cannot determine the keyboard state (the snapshot carried no keyboard report)")
@@ -1542,7 +1514,7 @@ extension StepExecutor {
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
             var snapshot = try await assertionSnapshot(&freshRetry)
             if let injectedDelay = SlowSnapshotInjection.delay() { try await Task.sleep(for: injectedDelay) }
-            let snapshotMs = Self.ms(clock.now - start)
+            let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
             lastSnapshotMs = snapshotMs
             if Double(snapshotMs) / 1000 > (step.timeout ?? tunables.defaultTimeout) {
@@ -1585,7 +1557,7 @@ extension StepExecutor {
                             if let delay = retakeDelays.popFirst() {
                                 let waitStart = clock.now
                                 try await Task.sleep(for: .milliseconds(Int(delay * 1000)))
-                                phase.waitMs += Self.ms(clock.now - waitStart)
+                                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
                                 continue
                             }
                             noteCodesThisStep.insert(.checkStateDisagreed)
@@ -1608,7 +1580,7 @@ extension StepExecutor {
             }
             if Date() >= deadline {
                 // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
-                if SlowSnapshotBudget.mayRetake(stepElapsedMs: Self.ms(clock.now - stepStart),
+                if SlowSnapshotBudget.mayRetake(stepElapsedMs: DurationConversion.milliseconds(clock.now - stepStart),
                                                 lastSnapshotMs: lastSnapshotMs,
                                                 commandTimeoutMs: commandTimeoutMs),
                    freshRetry.arm(ifSupported: driver.supportsCacheBypass) {
@@ -1618,7 +1590,7 @@ extension StepExecutor {
             }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         let classifierError = visionClassifierErrors[CheckStateClassifier.name] ?? classifierFailureThisStep
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
@@ -1663,7 +1635,7 @@ extension StepExecutor {
         while true {
             let start = clock.now
             var snapshot = try await driver.snapshot(bypassingCache: false)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             try await dismissInterruption(in: &snapshot, phase: &phase)
             lastSnapshot = snapshot
             if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) {
@@ -1679,7 +1651,7 @@ extension StepExecutor {
             if Date() >= deadline { break }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
         guard found else {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)

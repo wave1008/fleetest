@@ -43,7 +43,7 @@ extension StepExecutor {
         // waitForSettle は待つだけで画面にも焦点にも触れないので同じ扱い(`tap → waitForSettle → 検証` で証跡を消さない)
         // **ghost の救済(容器を送る)もこの集合には撃たない**(待ちの有無に依らない = 画面を動かさない)
         let grabsOnly = action == "select" || action == "waitForSettle"
-            || (Self.isFindImageAction(action) && step.direction == nil)
+            || (StepActionTraits.isFindImageAction(action) && step.direction == nil)
         // 解決できなかった失敗に添える証跡は、下で消す前に控える(タップ以外の手は記録を消すので、消した後では名指しできない)
         tapEvidenceAtEntry = (pending: lastInteraction, earlier: unchangedEarlierTaps)
         if action == "tap" {
@@ -94,7 +94,7 @@ extension StepExecutor {
             await adviseUnregisteredSystemAlert(step: step, phase: &phase)
         }
         // ロケータ不要のアクション
-        if Self.isFindImageAction(action) {
+        if StepActionTraits.isFindImageAction(action) {
             return try await executeFindImage(action, step: step, phase: &phase)
         }
         if action == "swipe" {
@@ -179,7 +179,7 @@ extension StepExecutor {
                 // 書き手が次の手(maxSwipes・逆向き・scrollFrame)を選べるのはこの行だけ
                 // アプリが落ちた・前面を離れた・書いた scrollFrame が引けなかったのは「見つからない」ではない = select でも失敗
                 // (探索しない経路の appGoneFailure と同じ。空要素で分岐して緑にしない)
-                if action == "select", Self.searchStoppedWithoutLooking(result) || result.scrollFrameMissing {
+                if action == "select", ScrollSearchVerdict.searchStoppedWithoutLooking(result) || result.scrollFrameMissing {
                     return StepOutcome(status: failedWithoutKind(await scrollSearchFailureMessage(step, result)))
                 }
                 // scrollFrame の注記は scrollSearchNote が driverFallback で運ぶので、ここには足さない
@@ -196,7 +196,7 @@ extension StepExecutor {
                 let why = result.startedOnScrim != nil ? "" : (pendingScrollFrameNote.map { " (\($0))" } ?? "")
                 // アプリが落ちた・前面を離れた・モーダルで止めたのは「見つからない」ではない(失敗の記録に notFound を付けない = 言えない)。
                 // モーダルで止めた回だけは下の XCUITest の木の照会へ進む(モーダルの中の部品が in-app の木に降りない形。照会は自分でモーダルの枠と消失を門にする)
-                if Self.searchStoppedWithoutLooking(result), !result.modalStopped {
+                if ScrollSearchVerdict.searchStoppedWithoutLooking(result), !result.modalStopped {
                     return StepOutcome(status: failedWithoutKind(FailureTextLayout.addingToFact(why, to: await scrollSearchFailureMessage(step, result))))
                 }
                 // inapp-boost: in-app の木が降りない部品は XCUITest の木にだけ居る。失敗にする直前に1回だけ照会する(DR-254)
@@ -228,7 +228,7 @@ extension StepExecutor {
             // 止めたアプリの select は空要素(Android と同じ)。次の検証が app-stopped-by-session で赤になる
             return StepOutcome(status: .skipped(selectEmptyReason), selectNotFound: true)
         }
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         // アプリのプロセスが居ないのに別アプリの木で解決しようとしているなら、撃たずに断る(AppProcessGone)
         if let gone = await appGoneFailure(owner: snapshot.sessionBundleID, sentSwipes: scrollSwipesThisStep ?? 0) {
             return StepOutcome(status: failedWithoutKind(gone))
@@ -368,8 +368,8 @@ extension StepExecutor {
             // 掴む枠は画面とキーボードの外で切る(slowDrag は渡した枠を始点・終点の両方に使う)。始点は押せる行の上に置かない
             // (遅いドラッグは行の上で始めると押下になり遷移する = 縁の見切れの寄せと同じ)
             if let container,
-               let jump = Self.recoveryJump(for: element, container: container),
-               let dragArea = Self.visibleDragArea(container, in: snapshot),
+               let jump = ScrollRecoveryGeometry.recoveryJump(for: element, container: container),
+               let dragArea = KeyboardGeometry.visibleDragArea(container, in: snapshot),
                await slowDrag(jump: jump, container: dragArea, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
                 ghostTrace.append("\(traceRect(element.frame)) in \(traceRect(container)): slow-dragged (jump \(traceNumber(jump)))"
                     + " within \(traceRect(dragArea))")
@@ -422,7 +422,7 @@ extension StepExecutor {
                         toolWaitedForTarget = true
                         start = clock.now
                         try await Task.sleep(for: backoff.nextDelay())
-                        phase.waitMs += Self.ms(clock.now - start)
+                        phase.waitMs += DurationConversion.milliseconds(clock.now - start)
                         // **待ち付きでも既定の再試行と同じ救済を掛ける**(待つだけだと容器の外のまま期限が尽き、
                         // 画面外を撃って ok になる)。送る回数の上限は既定の再試行と同じ N-1 回(既定は attempt 1..N-1 で
                         // 送る = 1周目は撮り直しだけ。待ちの長さで送り続けない・既定より多く送ると行き過ぎて容器の外へ押し戻す)
@@ -439,7 +439,7 @@ extension StepExecutor {
                         // 返るので、素取得だと**再試行の予算をまるごと空振りに使う**
                         snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: searchSwiped, composeSeen: composeSeenInWait))
                         composeSeenInWait = composeSeenInWait || ElementRenderer.containsCompose(snapshot.elements)
-                        phase.snapshotMs += Self.ms(clock.now - start)
+                        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                         // **探し直している間に湧いた割り込みも閉じる**(まだ撃つ前なので撃ち直しの問題は無い。
                         // 責務表の「操作可能になるのを待っている間」と同じ扱い)。実測(Apple マップ): 出発地を選んだ
                         // 後の「安全に目的地に到達するために」が、次の手の経路カードを探す間に出て、閉じないまま時間切れ
@@ -457,7 +457,7 @@ extension StepExecutor {
                     toolWaitedForTarget = true
                     start = clock.now
                     try await Task.sleep(for: backoff.nextDelay())
-                    phase.waitMs += Self.ms(clock.now - start)
+                    phase.waitMs += DurationConversion.milliseconds(clock.now - start)
                     // **撮り直しだけでは戻らないことがある**(実測: 3回撮り直しても
                     // 容器の外に報告されたまま = タップが飲まれて `selected=-`)。
                     // 探索ループと同じく**もう1回送って**容器の中へ入れる。1周目は撮り直しだけ
@@ -473,7 +473,7 @@ extension StepExecutor {
                     start = clock.now
                     snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: searchSwiped, composeSeen: composeSeenInWait))
                     composeSeenInWait = composeSeenInWait || ElementRenderer.containsCompose(snapshot.elements)
-                    phase.snapshotMs += Self.ms(clock.now - start)
+                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                     try await dismissInterruption(in: &snapshot, phase: &phase)  // 上の timeout 付きの再試行と同じ
                     let previous = resolved
                     resolved = reresolve(in: snapshot)
@@ -517,7 +517,7 @@ extension StepExecutor {
             if driver.treeLagsBehindMotion {
                 start = clock.now
                 let fresh = try await freshSnapshot(.afterOwnMove)
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                 if let (moved, _) = SameTargetResolution.resolve(step: step, original: target,
                                                                   originalElements: snapshot.elements, in: fresh) {
                     target = moved
@@ -655,7 +655,7 @@ extension StepExecutor {
             if resolved == nil || primaryQuality == .substring {
                 start = clock.now
                 var fsnap = try await fb.snapshot()
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                 // **どちらでも解決できないときだけ**システム許可アラートを閉じる(閉じたら
                 // 木を取り直して1回やり直す)。解決できているならシナリオ自身がそのアラートを
                 // 操作しようとしているので奪わない(dismissSystemAlert の宣言)
@@ -663,7 +663,7 @@ extension StepExecutor {
                    await dismissSystemAlert(in: fsnap, via: fb) != nil {
                     start = clock.now
                     fsnap = (try? await fb.snapshot()) ?? fsnap
-                    phase.snapshotMs += Self.ms(clock.now - start)
+                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                     snapshot = (try? await driver.snapshot()) ?? snapshot
                     resolved = LocatorResolver.resolve(step: step, in: snapshot)
                 }
@@ -792,7 +792,7 @@ extension StepExecutor {
                     hintSnapshot = after
                     closeChangedScreen = true
                     keyboardClause = Self.keyboardCloseChangedScreenClause(note: closedNote, gone: gone, touchedScreen: touchedScreen)
-                case .notClosed(let tried) where Self.targetWasInTreeBeforeKeyboard(step, lastKeyboardFreeSnapshot):
+                case .notClosed(let tried) where KeyboardGeometry.targetWasInTreeBeforeKeyboard(step, lastKeyboardFreeSnapshot):
                     // **向き(上か下か)を言わない**: キーボードを避けて画面がずれる・縮むと、要素はキーボードの上へ押し出されても
                     // (SwiftUI の上端の戻るボタン・CMP の反転チャットの上端の行)下に隠れても木から消える。前は「下に居た要素が
                     // 消えた」と決めつけ、キーボードが出たままでは確かめていない「待て」も添えていた(下の waitHint を外す)。
@@ -841,7 +841,7 @@ extension StepExecutor {
                         unresolvedActionTapHint(hintSnapshot.elements),
                         (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
                             ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
-                                                     hasScrollContainer: Self.hasScrollContainer(hintSnapshot),
+                                                     hasScrollContainer: SnapshotContent.hasScrollContainer(hintSnapshot),
                                                      suggestScroll: Self.scrollOffHint(step, in: hintSnapshot).isEmpty))
                                 + Self.scrollOffHint(step, in: hintSnapshot)))))
             }
@@ -891,7 +891,7 @@ extension StepExecutor {
         // ref を引くので、fallback の木から解決した要素に primary の名前空間を混ぜる
         if !switchedToFallbackDriver, TouchAction.interactsByTouch(action), step.containerInference ?? true,
            let (container, jump) = TapTargetGeometry.straddlingContainerEdge(element, in: snapshot.elements),
-           let dragArea = Self.visibleDragArea(container, in: snapshot),
+           let dragArea = KeyboardGeometry.visibleDragArea(container, in: snapshot),
            await slowDrag(jump: jump, container: dragArea, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
             recordContainerNudge(step: step, container: container, finger: jump > 0 ? .up : .down, jump: jump, treeBefore: snapshot.elements); _ = try await settledSignature(phase: &phase)
             let refreshed = try await freshSnapshot(.afterOwnMove)
@@ -942,7 +942,7 @@ extension StepExecutor {
         if case .closed(let closedNote, _, _)? = keyboardCloseOutcome {
             let start = ContinuousClock().now
             let after = try await freshSnapshot(.afterOwnMove)
-            phase.snapshotMs += Self.ms(ContinuousClock().now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(ContinuousClock().now - start)
             // 引けなければ撃たない(閉じる前の要素は前の木の ref と枠 = 撃つと別の物に当たる。寄せの後と同じ)
             guard let (reached, _) = SameTargetResolution.resolve(step: step, original: element,
                                                                   originalElements: snapshot.elements, in: after) else {
@@ -980,7 +980,7 @@ extension StepExecutor {
 
         // **要素を指で触る操作(長押し・doubleTap・要素から要素へのドラッグ・holdStart)の撃つ前の入口**。
         // 押すだけの tap は下の自前の経路で同じ部品を通る(判定の置き場は PreFireGuard / reachBeforeTouch)
-        let entrance = Self.entrancePlan(action: action, step: step, element: element, screen: snapshot.screen)
+        let entrance = PreTouchEntrance.entrancePlan(action: action, step: step, element: element, screen: snapshot.screen)
         if entrance != .skip {
             switch try await reachBeforeTouch(
                 element, in: snapshot, step: step, action: action,
@@ -1131,7 +1131,7 @@ extension StepExecutor {
                             try await actingDriver.press(ref: element.ref, duration: hold)
                         }
                     }
-                    phase.actionMs += Self.ms(clock.now - start)
+                    phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 } catch {
                     // 「このブリッジでは不可」(501 / ルート不明 404)だけ XCUITest へ回す。
                     // 409 を含めない理由は DriverError.isBridgeIncapable 参照
@@ -1234,7 +1234,7 @@ extension StepExecutor {
             }
             // 中心が容器の外に落ちる要素は、下の「容器の中の見えている部分」(visibleTapRect)が先(撃つ点はそちらが決める)
             if keyboardVisiblePartTap == nil,
-               Self.visibleTapRect(for: element, in: snapshot.elements, inferring: step.containerInference ?? true,
+               TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements, inferring: step.containerInference ?? true,
                                    scale: driver.pointScale) == nil {
                 switch await coveredTouchPlan(element, in: snapshot, step: step) {
                 case .none: break
@@ -1263,7 +1263,7 @@ extension StepExecutor {
                 if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: coverPart, screen: snapshot.screen)) }
                 try await actingDriver.tap(x: coverPart.centerX, y: band?.y ?? coverPart.centerY)
                 if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
-            } else if let visible = Self.visibleTapRect(for: element, in: snapshot.elements,
+            } else if let visible = TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements,
                                                 inferring: step.containerInference ?? true,
                                                 scale: driver.pointScale) {
                 let band = await bandClearedTap(for: visible, snapshot: snapshot)
@@ -1356,7 +1356,7 @@ extension StepExecutor {
                                                                  driverFallback: &driverFallback, phase: &phase) { return stop }
                 }
             }
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             lastInteraction?.fired = true   // 撃った後の読みが木の変化を観測する起点(LastInteraction.treeChangedAfterFire)
             // ドライバが「無言 no-op になり得る経路を通った」と申告した注記(例: InAppBridge の activate 不発→合成タッチ)。失敗ではないので載せて可視化するだけ。
             // **代入ではなく合流**: 上書きすると直前に積んだ注記(無効な要素・中身外し)が、activate 不発のような**まさに飲まれた場面**で消える
@@ -1503,9 +1503,9 @@ extension StepExecutor {
                         }
                         let snapStart = clock.now
                         current = try await actingDriver.snapshot()
-                        phase.snapshotMs += Self.ms(clock.now - snapStart)
+                        phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
                     }
-                    var relocated = Self.relocateAfterClear(element, step: step, in: current)
+                    var relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: current)
                     var relocatedSnapshot = current
                     // 閉じる手の失敗は握る: 投げると「消した・打っていない」の失敗文(clearLostTargetMessage)が生のエラーに化ける。
                     // **中断だけは投げ直す**(run の停止を「欄が見つからない」に化けさせない)
@@ -1532,7 +1532,7 @@ extension StepExecutor {
                         // キーボードが欄を押し下げて木から消す形(横向き・全画面 IME・CMP)。人は閉じてから打てる
                         // ので、撃つ前の規則(reachPastKeyboard)と同じ副作用の無い閉じ方(Enter は送らない)で閉じて一度だけ引き直す。
                         // 引き直しは撃つ側のドライバで撮り直した木で(ref はそのドライバの最後の木の中でだけ有効)
-                        relocated = Self.relocateAfterClear(element, step: step, in: reread)
+                        relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread)
                         relocatedSnapshot = reread
                         if relocated != nil {
                             replaceFallbackNote = Self.joinNotes(replaceFallbackNote,
@@ -1599,7 +1599,7 @@ extension StepExecutor {
                 }
                 // ランナーの打ち直しの申告(TypeReadback.Plan.retype → OKResponse.note)。tap と同じく合流
                 driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 driverFallback = Self.joinNotes(driverFallback, replaceFallbackNote, existingValueNote,
                                                 nonInputNote)
                 // in-app は「200 が返った = 入った」を保証しない(insertText の成否しか見ていない)。
@@ -1921,7 +1921,7 @@ extension StepExecutor {
                 try await actingDriver.drag(fromX: startFrame.centerX, fromY: startY,
                                             toX: endElement.frame.centerX, toY: endElement.frame.centerY,
                                             pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: swipeDuration)
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             } catch {
                 // in-app の drag は自前描画だけ(それ以外は 501)ため、inapp-boost モードでは typeDriver=XCUITest
                 // で始点・終点を取り直す(ref はブリッジごとに別名前空間)

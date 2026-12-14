@@ -120,7 +120,7 @@ final class ChildlessScopeHintTests: XCTestCase {
 
     /// 送りの探索の失敗も、スコープの理由があればそれだけを言う(58周目 im4 F3: withScrollRight の中で「withScrollRight で包め」と循環した)
     func testScrollSearchFailureSaysOnlyTheScopeReason() {
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3)
         result.stoppedUnmoving = true
         result.directionMatchedScrollFrameCandidate = "#stab_row"
         result.scopeHint = " (the scope's container #stab_row is in the tree but has nothing under it)"
@@ -246,7 +246,7 @@ final class ChildlessScopeHintTests: XCTestCase {
                                enabled: true, frame: FTRect(x: 0, y: 400, width: 400, height: 400), depth: 1, scrollable: true)
         // 払いが閉じていない幕に落ちた回は待ちも勧めない(待っても払いは幕に落ちる)。幕が閉じた回の文は待ちを残す(変異の検出に要る)
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "zz"), direction: "up", maxSwipes: 2)
-        var landed = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
+        var landed = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
         landed.stoppedUnmoving = true; landed.startedOnScrim = "clickable \"Dismiss\""; landed.scrimStillOnScreen = true
         XCTAssertFalse(StepExecutor.scrollNotFoundMessage(step, landed, defaultMaxSwipes: 8).contains("waitSeconds:"))
         landed.scrimStillOnScreen = false

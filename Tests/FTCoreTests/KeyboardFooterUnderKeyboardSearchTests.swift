@@ -42,7 +42,7 @@ private final class FooterUnderKeyboardDriver: AppDriver {
 }
 
 final class KeyboardFooterUnderKeyboardSearchTests: XCTestCase {
-    private func search(footerY: Double) async throws -> StepExecutor.ScrollSearchResult {
+    private func search(footerY: Double) async throws -> ScrollSearchResult {
         let executor = StepExecutor(driver: FooterUnderKeyboardDriver(footerY: footerY), isAndroid: false, tunables: RunTunables())
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "kb_footer"), direction: "down", maxSwipes: 2)
         var phase = StepExecutor.PhaseAccumulator()

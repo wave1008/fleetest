@@ -122,12 +122,6 @@ extension StepExecutor {
                            driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
     }
 
-    /// 消去の後の木で、消した欄と**同じ欄**を引き直す(nil = 撃たない)。判定は MCP と共有(`ClearedFieldRelocation.relocate`)
-    static func relocateAfterClear(_ element: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse) -> ElementInfo? {
-        ClearedFieldRelocation.relocate(element, in: snapshot.elements,
-                                        locate: { LocatorResolver.resolve(step: step, in: snapshot)?.0 })
-    }
-
     static func clearLostTargetMessage(_ step: FlowStep) -> String {
         "the field was cleared for replace:, but it could not be found on the screen afterwards:"
             + " \(step.locatorSummary) (nothing was typed)"
@@ -180,15 +174,6 @@ extension StepExecutor {
         inputFocusMissMessage(step, verb: "type into", tried: tried, isAndroid: isAndroid)
     }
 
-    /// `slowDrag` に渡す枠: 容器のうち画面に出ていてキーボードに覆われていない部分(slowDrag は渡した枠を始点・終点の両方に使う)。
-    /// キーボードは実効矩形(`KeyboardOcclusion.resolve` = 画面の外に申告された隠れたキーボードを捨てる)を画面から除き、容器と交わらせる
-    /// (探索のループと同じ順。`ScrollGeometry.viewport` は画面を受け取る前提)。交わらなければ nil = 撃たない
-    static func visibleDragArea(_ container: FTRect, in snapshot: SnapshotResponse) -> FTRect? {
-        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
-                                                 screen: snapshot.screen).frame
-        return ScrollGeometry.intersection(container, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: keyboard))
-    }
-
     static func coverLiftLostMessage(_ step: FlowStep, verb: String, after: SnapshotResponse? = nil) -> String {
         let done = verb == "typing" ? "typed" : verb == "clearing" ? "cleared" : "touched"
         if let after, SystemUITreeKind.isLockScreenOrAlwaysOn(
@@ -214,7 +199,7 @@ extension StepExecutor {
                               toX: path.toX, toY: path.toY,
                               pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
         }
-        logSearchGesture("drag", path: path, viaXCUITest: viaX, ms: Self.ms(clock.now - start))
+        logSearchGesture("drag", path: path, viaXCUITest: viaX, ms: DurationConversion.milliseconds(clock.now - start))
         return viaX
     }
 
@@ -246,13 +231,13 @@ extension StepExecutor {
         do {
             try await body(driver)
             gestureDeliveredThisStep = true
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return false
         } catch {
             guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
             try await body(td)
             gestureDeliveredThisStep = true
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             return true
         }
     }
@@ -271,11 +256,11 @@ extension StepExecutor {
         while resolved == nil, EmptyTreeAbsence.isEmpty(snapshot), clock.now < deadline {
             var start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             start = clock.now
             snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: searchSwiped, composeSeen: composeSeen))
             composeSeen = composeSeen || ElementRenderer.containsCompose(snapshot.elements)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             try await dismissInterruption(in: &snapshot, phase: &phase)
             resolved = resolve(snapshot)
         }
@@ -290,14 +275,14 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         let snapshot = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let (from, _) = LocatorResolver.resolve(step: step, in: snapshot),
               let (to, _) = LocatorResolver.resolve(step: endStep, in: snapshot) else { return false }
         start = clock.now
         try await td.drag(fromX: from.frame.centerX, fromY: from.frame.centerY,
                           toX: to.frame.centerX, toY: to.frame.centerY,
                           pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return true
     }
 }

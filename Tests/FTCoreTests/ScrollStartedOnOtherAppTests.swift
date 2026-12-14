@@ -19,12 +19,12 @@ final class ScrollStartedOnOtherAppTests: XCTestCase {
 
     /// 失敗文は始点から別アプリだった事実を言い、途中で替わったとは言わない(陽性対照: 途中で替わった形は従来の文)
     func testFailureMessageStatesTheStartAsAFactNotAMidSearchChange() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
         r.startedOnOtherApp = ("com.android.settings", "com.example")
         let m = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)
         XCTAssertTrue(m.contains("started with the screen owned by com.android.settings, not the app launched (com.example)"), m)
         XCTAssertFalse(m.contains("owner changed"), m)
-        var changed = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
+        var changed = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2)
         changed.ownerChangedDuringSearch = ("com.android.settings", 1)
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, changed, defaultMaxSwipes: 8).contains("owner changed"))
     }

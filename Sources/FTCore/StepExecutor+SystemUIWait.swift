@@ -54,7 +54,7 @@ extension StepExecutor {
             }
             start = clock.now
             let fsnap = try await fb.snapshot()
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             // ① シナリオ自身がアラートを操作している
             if LocatorResolver.resolveDetailed(step: step, in: fsnap) != nil { return nil }
             // ② 宣言があれば閉じる。**閉じたら戻らずに確かめ直す** —— 権限アラートは
@@ -71,7 +71,7 @@ extension StepExecutor {
             // ③ 撃たずに待つ(予算の確認はループ先頭)
             start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             probe = await probeSystemAlert(fb, phase: &phase)
             covering = SystemUIGate.describeCovering(probe) ?? covering
             if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
@@ -141,7 +141,7 @@ extension StepExecutor {
         }
         let start = ContinuousClock.now
         snapshot = try await freshSnapshot(.afterOwnMove)
-        phase.snapshotMs += Self.ms(ContinuousClock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(ContinuousClock.now - start)
         guard let (again, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
             return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while the tool was waiting for or scrolling to it; it was closed, and the element was no longer on the screen, so it was not tapped"))
         }
@@ -217,10 +217,10 @@ extension StepExecutor {
         while clock.now < deadline {
             var start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
-            phase.waitMs += Self.ms(clock.now - start)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
             start = clock.now
             var snapshot = try await freshSnapshot(.afterOwnMove)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             // **待っている間に湧いた割り込みはここで閉じる**。待ちは
             // 「撃つまでの時間」を伸ばすので、閉じないと**モーダルが被さる窓を自分で広げる**
             // ことになる(有効になった瞬間に覆いの上を撃つ)。解決の前に閉じるのは
@@ -231,12 +231,12 @@ extension StepExecutor {
                 continue
             }
             if element.enabled {
-                return .enabled(element: element, snapshot: snapshot, waitedMs: Self.ms(clock.now - began))
+                return .enabled(element: element, snapshot: snapshot, waitedMs: DurationConversion.milliseconds(clock.now - began))
             }
             lastElement = element; lastSnapshot = snapshot; lastReadUnresolved = false
         }
-        if lastReadUnresolved { return .lost(waitedMs: Self.ms(clock.now - began)) }
-        return .timedOut(element: lastElement, snapshot: lastSnapshot, waitedMs: Self.ms(clock.now - began))
+        if lastReadUnresolved { return .lost(waitedMs: DurationConversion.milliseconds(clock.now - began)) }
+        return .timedOut(element: lastElement, snapshot: lastSnapshot, waitedMs: DurationConversion.milliseconds(clock.now - began))
     }
 
     /// 直前のタップが**叩いた対象へ焦点を立てられていなかった**ときに、入れ直す先を決める。
@@ -250,7 +250,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         var snapshot = try await freshSnapshot(.afterOwnMove)
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         // 焦点が無い理由が**割り込みに持っていかれた**ことなら、閉じてから見る
         // (閉じずに入れ先を選ぶと、覆いの下の欄を名指しして ref で撃つことになる)
         try await dismissInterruption(in: &snapshot, phase: &phase)

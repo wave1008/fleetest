@@ -105,14 +105,14 @@ final class ScrollGeometryTests: XCTestCase {
     /// 自己補正: 実移動量がビューポートの上限を超えたら刻みを詰める。
     /// **飛び越しは探索の失敗に直結する**(行き過ぎた要素は拾い直さない)
     func testScaledMarginsShrinkTheSpanSymmetrically() {
-        let full = StepExecutor.scaledMargins(start: 0.1, end: 0.1, scale: 1)
+        let full = ScrollGeometry.scaledMargins(start: 0.1, end: 0.1, scale: 1)
         XCTAssertEqual(full.start, 0.1, accuracy: 0.0001)
-        let half = StepExecutor.scaledMargins(start: 0.1, end: 0.1, scale: 0.5)
+        let half = ScrollGeometry.scaledMargins(start: 0.1, end: 0.1, scale: 0.5)
         // スパン 0.8 → 0.4 なので両端は 0.3 ずつ
         XCTAssertEqual(half.start, 0.3, accuracy: 0.0001)
         XCTAssertEqual(half.end, 0.3, accuracy: 0.0001)
         // 詰めすぎても動くスワイプを残す
-        let tiny = StepExecutor.scaledMargins(start: 0.1, end: 0.1, scale: 0.01)
+        let tiny = ScrollGeometry.scaledMargins(start: 0.1, end: 0.1, scale: 0.01)
         XCTAssertLessThan(tiny.start, 0.5)
     }
 

@@ -1,4 +1,4 @@
-// 待つ間の 2 回目以降の読みでキャッシュを迂回する(StepExecutor.repollBypassesCache)。
+// 待つ間の 2 回目以降の読みでキャッシュを迂回する(CacheBypass.repollBypassesCache)。
 // Android の Compose は新しく出たノードを a11y のキャッシュへ 800ms 以上出さないので、素取得の
 // ポーリングは出現の検出が 1 周期遅れる。1 回目の読み(ふだんの経路)では払わないことも守る。
 
@@ -55,12 +55,12 @@ final class RepollCacheBypassTests: XCTestCase {
     }
 
     func testOnlySelfRenderedAndroidAppsBypassOnRepoll() {
-        XCTAssertTrue(StepExecutor.repollBypassesCache(isAndroid: true, app: .compose))
-        XCTAssertTrue(StepExecutor.repollBypassesCache(isAndroid: true, app: .flutter))
-        XCTAssertFalse(StepExecutor.repollBypassesCache(isAndroid: true, app: .androidView))
-        XCTAssertFalse(StepExecutor.repollBypassesCache(isAndroid: true, app: .reactNative))
-        XCTAssertFalse(StepExecutor.repollBypassesCache(isAndroid: true, app: nil), "不明は迂回しない")
-        XCTAssertFalse(StepExecutor.repollBypassesCache(isAndroid: false, app: .compose), "iOS は対象外")
+        XCTAssertTrue(CacheBypass.repollBypassesCache(isAndroid: true, app: .compose))
+        XCTAssertTrue(CacheBypass.repollBypassesCache(isAndroid: true, app: .flutter))
+        XCTAssertFalse(CacheBypass.repollBypassesCache(isAndroid: true, app: .androidView))
+        XCTAssertFalse(CacheBypass.repollBypassesCache(isAndroid: true, app: .reactNative))
+        XCTAssertFalse(CacheBypass.repollBypassesCache(isAndroid: true, app: nil), "不明は迂回しない")
+        XCTAssertFalse(CacheBypass.repollBypassesCache(isAndroid: false, app: .compose), "iOS は対象外")
     }
 
     func testFreshRetryBypassesFromTheSecondReadOnly() {

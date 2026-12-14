@@ -74,7 +74,7 @@ final class ScrollToEdgeHintTests: XCTestCase {
         let snapshot = SnapshotResponse(sessionBundleID: nil,
                                         screen: FTRect(x: 0, y: 0, width: 402, height: 874),
                                         elements: Self.visible, truncatedCount: 0, offscreen: nil)
-        XCTAssertEqual(StepExecutor.unchangedRoundsForEdge(snapshot: snapshot, remainingJump: nil), 2,
+        XCTAssertEqual(ScrollSearchVerdict.unchangedRoundsForEdge(snapshot: snapshot, remainingJump: nil), 2,
                        "ヒントを供給しない画面の挙動は変えない(Android のフリング停止の保険)")
     }
 
@@ -83,7 +83,7 @@ final class ScrollToEdgeHintTests: XCTestCase {
                                         screen: FTRect(x: 0, y: 0, width: 402, height: 874),
                                         elements: Self.visible, truncatedCount: 0,
                                         offscreen: Self.hintsBelow())
-        XCTAssertEqual(StepExecutor.unchangedRoundsForEdge(snapshot: snapshot, remainingJump: nil), 1,
+        XCTAssertEqual(ScrollSearchVerdict.unchangedRoundsForEdge(snapshot: snapshot, remainingJump: nil), 1,
                        "「その方向にもう内容が無い」は端の肯定的な証拠")
     }
 
@@ -92,7 +92,7 @@ final class ScrollToEdgeHintTests: XCTestCase {
                                         screen: FTRect(x: 0, y: 0, width: 402, height: 874),
                                         elements: Self.visible, truncatedCount: 0,
                                         offscreen: Self.hintsAbove())
-        XCTAssertEqual(StepExecutor.unchangedRoundsForEdge(snapshot: snapshot, remainingJump: -500), 2,
+        XCTAssertEqual(ScrollSearchVerdict.unchangedRoundsForEdge(snapshot: snapshot, remainingJump: -500), 2,
                        "まだ先があるなら短絡しない")
     }
 

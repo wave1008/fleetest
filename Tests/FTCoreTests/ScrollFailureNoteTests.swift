@@ -49,7 +49,7 @@ final class ScrollFailureNoteTests: XCTestCase {
     /// 記録が「moved N」を測った回は、同じ文で「何も動かなかった」と言い切らない。測っていなければ従来の文
     func testNothingMovedSentenceYieldsToAMeasuredShift() {
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "right", maxSwipes: 8)
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                                      swipes: 3, stoppedUnmoving: true, contentEverMoved: false)
         XCTAssertTrue(StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8).contains("nothing moved at all"))
         result.measuredShiftWhileUnmoving = 48

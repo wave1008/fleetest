@@ -72,9 +72,9 @@ final class DefaultWaitHintTests: XCTestCase {
                                                     enabled: true, frame: FTRect(x: 0, y: 0, width: 800, height: 300), depth: 1,
                                                     scrollable: scrollable)], truncatedCount: 0)
         }
-        XCTAssertTrue(StepExecutor.hasScrollContainer(tree("webView", scrollable: nil)))
-        XCTAssertTrue(StepExecutor.hasScrollContainer(tree("scrollView", scrollable: true)))
-        XCTAssertFalse(StepExecutor.hasScrollContainer(tree("button", scrollable: nil)))
+        XCTAssertTrue(SnapshotContent.hasScrollContainer(tree("webView", scrollable: nil)))
+        XCTAssertTrue(SnapshotContent.hasScrollContainer(tree("scrollView", scrollable: true)))
+        XCTAssertFalse(SnapshotContent.hasScrollContainer(tree("button", scrollable: nil)))
     }
 
     /// 自分で待ちを決めたステップには言わない(待ちの長さが原因とは言えない)

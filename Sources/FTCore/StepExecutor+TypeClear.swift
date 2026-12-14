@@ -14,7 +14,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         var snapshot = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard var resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return (false, nil) }
         // **XCUITest へ回した打鍵も、キーボードの下・見切れた欄なら撃つ前に送る**(主経路と同じ liftCoveredTarget)。
         // XCUITest は欄を座標でタップしてから打つので、キーボードに当たると焦点が前の欄に残って打鍵が流れ込む
@@ -41,7 +41,7 @@ extension StepExecutor {
         } catch {
             throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: resolved.element)
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return (true, note)
     }
 
@@ -144,7 +144,7 @@ extension StepExecutor {
                 if !consumptionBaseline.isEmpty, valueAtLastResend == nil, missing == typedOnly || missing == target {
                     let start = clock.now
                     let after = try await driver.snapshot().elements
-                    phase.snapshotMs += Self.ms(clock.now - start)
+                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                     if let other = TypeReadback.otherInputThatChanged(element, before: consumptionBaseline, after: after) {
                         return "the text did not go into the field — another input field (\(TypedInputVerdict.describe(other)))"
                             + " changed instead; not re-sent so that field does not receive it twice"
@@ -190,7 +190,7 @@ extension StepExecutor {
                     if let refused = Self.readbackRefusal(error, action: "re-sending the missing text") { return refused }
                     throw error
                 }
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             case .deleteExcess where !checkedScreenForTypedText
                     && (TypedFieldEvidence.valueUnchangedByTyping(actual, element: element, baseline: consumptionBaseline) || actual == previous):
                 // **値が打つ前から、または自分で撃った消去と打ち直しの後も1文字も動いていない**のに「余分がある」と読めた = 値は入力を
@@ -201,7 +201,7 @@ extension StepExecutor {
                 checkedScreenForTypedText = true
                 let start = clock.now
                 let now = try await driver.snapshot()
-                phase.snapshotMs += Self.ms(clock.now - start)
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                 if let field = TypeReadback.match(of: element, in: now.elements),
                    now.elements.contains(where: { $0.ref != field.ref && $0.type == "staticText"
                        && field.frame.contains($0.frame) && $0.label == typedOnly }) {
@@ -242,7 +242,7 @@ extension StepExecutor {
                     if let refused = Self.readbackRefusal(error, action: "retyping the field") { return refused }
                     throw error
                 }
-                phase.actionMs += Self.ms(clock.now - start)
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             }
             stagnantRounds = (actual == previous) ? stagnantRounds + 1 : 0
             previous = actual
@@ -266,7 +266,7 @@ extension StepExecutor {
         func read(_ d: AppDriver) async throws -> (field: ElementInfo, value: String?, residual: String?)? {
             let start = clock.now
             let snap = try await d.snapshot(bypassingCache: d.supportsCacheBypass)
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             guard let field = TypeReadback.match(of: element, in: snap.elements) else { return nil }
             if TypeReadback.isMaskedInput(field) { return (field, nil, nil) }
             let value = FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: field))
@@ -292,7 +292,7 @@ extension StepExecutor {
             guard DriverError.isClearInputFallback(error), typeDriver != nil else { throw error }
             inAppRefused = true
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         var afterInApp: (field: ElementInfo, value: String?, residual: String?)?
         if !inAppRefused {
             guard let seen = try await read(driver) else { return lost(via: "in-app") }
@@ -308,7 +308,7 @@ extension StepExecutor {
         guard let td = typeDriver else { return left(afterInApp?.value, via: "in-app") }
         let fallbackStart = clock.now
         let tdSnap = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - fallbackStart)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - fallbackStart)
         guard let tdField = TypeReadback.match(of: element, in: tdSnap.elements) else {
             // in-app が断った回は何も消していない = 残りではなく欄を引けなかった事実
             return inAppRefused ? lost(via: "xcuitest") : left(afterInApp?.value, via: "in-app")
@@ -320,7 +320,7 @@ extension StepExecutor {
             if let refused = Self.readbackRefusal(error, action: "emptying the field before retyping") { return (liveRef, refused) }
             throw error
         }
-        phase.actionMs += Self.ms(clock.now - clearStart)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - clearStart)
         // 消し切れたかは XCUITest の木で見る
         let afterTD = try await read(td)
         if let afterTD, afterTD.residual != nil { return left(afterTD.value, via: "xcuitest") }
@@ -356,7 +356,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         guard let snap = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) else { return nil }
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         return TypedInputCheck.failure(prior: prior, text: text, isAndroid: isAndroid, after: snap.elements)
     }
 
@@ -369,7 +369,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         let snap = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         return TypedInputCheck.Prior(focusedIn: snap?.elements, previouslyTyped: typedFieldBeforeThisStep)
     }
 
@@ -456,7 +456,7 @@ extension StepExecutor {
             }
             let start = clock.now
             let snap = try await driver.snapshot()
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             if TypeReadback.leftTheTree(element, in: snap.elements) { noteCodesThisStep.insert(.typeTargetLeftTree) }
             // 焦点で secure に変わった欄(Flutter)は読み返しの材料にしない(isMaskedInput)
             guard let field = TypeReadback.match(of: element, in: snap.elements),
@@ -473,7 +473,7 @@ extension StepExecutor {
             if Date().timeIntervalSince(lastChange) >= Self.typeVerifyStableSeconds { return (lastValue, liveRef) }
             let waitStart = clock.now
             try? await Task.sleep(for: .seconds(Self.typeVerifyPollSeconds))
-            phase.waitMs += Self.ms(clock.now - waitStart)
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             guard let current = try await read() else { return nil }
             liveRef = current.liveRef
             if current.value != lastValue { lastChange = Date(); lastValue = current.value }
@@ -522,11 +522,11 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         let snapshot = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
         start = clock.now
         try await td.tap(ref: resolved.element.ref)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return true
     }
 
@@ -535,12 +535,12 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         let snapshot = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
         start = clock.now
         try await td.press(ref: resolved.element.ref,
                            duration: step.duration ?? FlowStep.defaultTapHoldSeconds)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return true
     }
 
@@ -553,7 +553,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         let snapshot = try await td.snapshot()
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
         if TapTargetGeometry.focusTapCentreUnderKeyboard(resolved.element, keyboardWitness: keyboardWitness, screen: snapshot.screen) {
             return false
@@ -564,7 +564,7 @@ extension StepExecutor {
         } catch {
             throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: resolved.element)
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return true
     }
 
@@ -710,7 +710,7 @@ extension StepExecutor {
         case .primary: after = try await freshSnapshot(.afterOwnMove)
         case .driver(let other): after = try await other.snapshot(bypassingCache: true)
         }
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let (found, _) = SameTargetResolution.resolve(step: step, original: element,
                                                             originalElements: snapshot.elements, in: after) else {
             return .refused("\(note), but the target is not on the screen afterwards: \(step.locatorSummary) (\(nothing))")
@@ -744,7 +744,7 @@ extension StepExecutor {
             case .primary: current = try await freshSnapshot(.afterOwnMove)   // 閉じる試みの読みで ref の表が作り直されている
             case .driver(let other): current = try await other.snapshot(bypassingCache: true)
             }
-            phase.snapshotMs += Self.ms(clock.now - start)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             guard let (found, _) = SameTargetResolution.resolve(step: step, original: element,
                                                                 originalElements: snapshot.elements, in: current) else {
                 return .refused("\(head), and the target is not on the screen afterwards: \(step.locatorSummary) (\(nothing))")
@@ -758,14 +758,14 @@ extension StepExecutor {
                 + " taps the target's visible part above the keyboard and confirms focus moved to it before acting")
         }
         try await tapper.tap(x: visible.centerX, y: visible.centerY)
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         start = clock.now
         let after: SnapshotResponse
         switch snapshotSource {
         case .primary: after = try await freshSnapshot(.afterOwnMove)
         case .driver(let other): after = try await other.snapshot(bypassingCache: true)
         }
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let (found, _) = SameTargetResolution.resolve(step: step, original: element,
                                                             originalElements: snapshot.elements, in: after) else {
             return .refused("\(head) — tapped its visible part above the keyboard, but the target is not on the screen afterwards: \(step.locatorSummary) (\(nothing))")
@@ -815,7 +815,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         let after = try await freshSnapshot(.afterOwnMove)
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         // 閉じた後にキーボードの上の要素が消えていたら、画面が変わった(閉じる tap がダイアログの外の幕を叩いた・欄の焦点が外れて
         // アプリが自分で閉じた等)。対象が現れても、利用者が書いたのはその画面への操作ではないので撃たない。閉じ方(touchedScreen)は文言だけに使う
         let keyboardRect = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
@@ -899,7 +899,7 @@ extension StepExecutor {
     }
 
     /// 閉じる前にキーボードの上にあって、後の木に無い要素の名前(最大3件・並びは名前順。空 = 変化なし)。
-    /// 比較の規則は `contentAbove` / `contents(of:)`(位置を見ない・増えた要素は数えない)
+    /// 比較の規則は `contentAbove` / `SnapshotContent.contents(of:)`(位置を見ない・増えた要素は数えない)
     /// **キーボードの上端に接した帯(入力補助のバー = inputAccessoryView 等。画面幅の半分以上)の中の要素は数えない** ——
     /// キーボードと一緒に消えるのが正当で、数えると「完了」バー付きの画面のキーボードの下の対象が全部赤になる。
     /// **帯はキーボードの上の領域の半分より低く、焦点の欄を含まないものだけ**(バーは帯であって中身ではない・入力補助のバーは
@@ -937,9 +937,9 @@ extension StepExecutor {
             + KeyboardAccessoryDone.toolbars(in: before.elements, keyboard: keyboard).map(\.frame)
         let attached = Set(before.elements.filter { e in
             bands.contains { b in e.frame.y >= b.y - 1 && e.frame.y + e.frame.height <= b.y + b.height + 1 }
-        }.map { contents(of: SnapshotResponse(sessionBundleID: nil, screen: before.screen, elements: [$0], truncatedCount: 0)) }
+        }.map { SnapshotContent.contents(of: SnapshotResponse(sessionBundleID: nil, screen: before.screen, elements: [$0], truncatedCount: 0)) }
             .flatMap { $0 })
-        return contentAbove(keyboard, in: undecorated).subtracting(attached).subtracting(contents(of: after))
+        return SnapshotContent.contentAbove(keyboard, in: undecorated).subtracting(attached).subtracting(SnapshotContent.contents(of: after))
             .sorted()
             .map { $0.replacingOccurrences(of: "|", with: " ") }
     }
@@ -979,7 +979,7 @@ extension StepExecutor {
         let snapStart = clock.now
         // **キャッシュを捨てて読む**(理由は valueBeforeClear。ロケータ有りの経路と同じ穴)
         let beforeSnapshot = try await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
-        phase.snapshotMs += Self.ms(clock.now - snapStart)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
         let focusedBefore = beforeSnapshot.elements.first { $0.focused == true }
         let focusedMatch: (SnapshotResponse) -> ElementInfo? = { snap in focusedBefore.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } }
 
@@ -1018,7 +1018,7 @@ extension StepExecutor {
                 if let recovered = refusal.cleared { return recovered }
                 throw refusal.error
             }
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // 焦点のある欄が木に無ければ読み返す材料が無い。黙って緑にせず注記で言う
             guard let focusedBefore else { return .cleared(driverFallback: unverifiedClearNote(fellBack), actingDriverSnapshot: nil) }
             if let residual = try await residualClearValue(td, focusedBefore: focusedBefore,
@@ -1028,7 +1028,7 @@ extension StepExecutor {
             }
             return .cleared(driverFallback: fellBack, actingDriverSnapshot: nil)
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
 
         guard let focusedBefore else { return .cleared(driverFallback: unverifiedClearNote(nil), actingDriverSnapshot: nil) }
         if let residual = try await residualClearValue(driver, focusedBefore: focusedBefore,
@@ -1047,7 +1047,7 @@ extension StepExecutor {
                 if let recovered = refusal.cleared { return recovered }
                 throw refusal.error
             }
-            phase.actionMs += Self.ms(clock.now - retryStart)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - retryStart)
             if let residual2 = try await residualClearValue(td, focusedBefore: focusedBefore,
                                                             phase: &phase) {
                 return await residualClearOutcome(td, residual: residual2, locate: focusedMatch, fallback: fellBack,
@@ -1076,7 +1076,7 @@ extension StepExecutor {
             return .failed("cannot clear the field that was tapped (\(TapTargetGeometry.describe(field)); the bridge refused to"
                 + " clear it by ref) — giving up rather than clearing the field that still has focus")
         }
-        phase.actionMs += Self.ms(clock.now - start)
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         let described = "cleared \(TapTargetGeometry.describe(field)) (the tree showed no focused field inside \(TapTargetGeometry.describe(tapped)) after the tap)"
         if let residual = try await residualClearValue(driver, focusedBefore: field, phase: &phase) {
             return await residualClearOutcome(driver, residual: residual, locate: { ClearedFieldRelocation.matchFocused(field, in: $0) },
@@ -1116,7 +1116,7 @@ extension StepExecutor {
             } catch {
                 throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: target)
             }
-            phase.actionMs += Self.ms(clock.now - start)
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // 事後検証: ブリッジが 200 を返しても実際に消えていない(嘘の成功)場合の保険。
             // 同じ driver で snapshot を撮り直し、同じ locator を再解決して value を見る
             let check = try await residualClearValue(actingDriver, step: step, before: before, phase: &phase)
@@ -1220,20 +1220,8 @@ extension StepExecutor {
         "in-app clear returned success but left \(residual.count) characters"
     }
 
-    /// clearInput 事後検証の**最後の1周だけ**キャッシュを捨てるか。
-    ///
-    /// ポーリングは「撮り直せば新しい値が来る」を前提にしているが、**a11y キャッシュは撮り直しても
-    /// 同じ古い値を返す**ので、周回数を増やしてもこの穴からは抜けられない(3周とも同じ古い値を読み、
-    /// `after == before` が成立して**誤って「消えていない」と報告する**)。`valueBeforeClear` が
-    /// 塞いだのは `before` 側で、こちらは対になる `after` 側。
-    ///
-    /// **失敗と決まる直前の1周にだけ払う**(既存の `AssertFreshRetry` と同じ規律)。
-    /// 通常は消えているので1周目で `nil` を返して終わり、追加費用は発生しない
-    private static func bypassOnLastAttempt(attempt: Int, driver: AppDriver) -> Bool {
-        attempt == residualClearAttempts - 1 && driver.supportsCacheBypass
-    }
 
-    /// clearInput 事後検証のポーリング回数(両経路で共有。`bypassOnLastAttempt` が最終周の判定に使う)
+    /// clearInput 事後検証のポーリング回数(両経路で共有。`CacheBypass.bypassOnLastAttempt` が最終周の判定に使う)
     private static let residualClearAttempts = 3
 
     /// clearInput 事後検証が使う「クリア前の値」。**撃つ直前にキャッシュを捨てて採り直す**。
@@ -1266,7 +1254,7 @@ extension StepExecutor {
         }
         let start = clock.now
         let snapshot = try await clearDriver.snapshot(bypassingCache: true)
-        phase.snapshotMs += Self.ms(clock.now - start)
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         // 撃つ前に消えた/解決できないときは、判定を弱めるより解決時の値を残す
         guard let (found, _) = LocatorResolver.resolve(step: step, in: snapshot) else { return (element.value, nil) }
         return (found.value, (found, snapshot))
@@ -1313,16 +1301,16 @@ extension StepExecutor {
             if attempt > 0 {
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
-                phase.waitMs += Self.ms(clock.now - waitStart)
+                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             }
             // one-shot なので毎回 arm し直す(elementLimitCeilingLatchedThisStep の doc)
             if elementLimitCeilingLatchedThisStep {
                 driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
             }
             let start = clock.now
-            let snapshot = try await driver.snapshot(bypassingCache: Self.bypassOnLastAttempt(
-                attempt: attempt, driver: driver))
-            phase.snapshotMs += Self.ms(clock.now - start)
+            let snapshot = try await driver.snapshot(bypassingCache: CacheBypass.bypassOnLastAttempt(
+                attempt: attempt, attempts: Self.residualClearAttempts, driver: driver))
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             last = snapshot
             residual = Self.residualClearValue(step: step, before: before, in: snapshot)
             if residual == nil { return (nil, last) }
@@ -1341,12 +1329,12 @@ extension StepExecutor {
             if attempt > 0 {
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
-                phase.waitMs += Self.ms(clock.now - waitStart)
+                phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             }
             let start = clock.now
-            let snapshot = try await driver.snapshot(bypassingCache: Self.bypassOnLastAttempt(
-                attempt: attempt, driver: driver))
-            phase.snapshotMs += Self.ms(clock.now - start)
+            let snapshot = try await driver.snapshot(bypassingCache: CacheBypass.bypassOnLastAttempt(
+                attempt: attempt, attempts: Self.residualClearAttempts, driver: driver))
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             residual = Self.residualClearValue(of: focusedBefore, in: snapshot)
             if residual == nil { return nil }
         }

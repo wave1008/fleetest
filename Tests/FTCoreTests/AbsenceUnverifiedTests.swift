@@ -5,7 +5,7 @@ import XCTest
 @testable import FTCore
 
 final class AbsenceUnverifiedTests: XCTestCase {
-    private typealias Result = StepExecutor.ScrollSearchResult
+    private typealias Result = ScrollSearchResult
     private func result(stopped: Bool = true, moved: Bool = true) -> Result {
         Result(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3,
                stoppedUnmoving: stopped, contentEverMoved: moved)

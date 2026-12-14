@@ -204,7 +204,7 @@ extension StepExecutor {
     /// `coveringHint` を実行機の OS・アプリの答えで呼び、名指しを抑えたら注記を残す。失敗の木 = ブリッジの直近の木とは限らないので
     /// 塗り順は控えだけを使う(聞かない)
     func coveringHintNoted(element: ElementInfo?, elements: [ElementInfo], screen: FTRect) -> String {
-        let result = Self.coveringHintResult(element: element, elements: elements, screen: screen,
+        let result = CoveringHint.coveringHintResult(element: element, elements: elements, screen: screen,
                                              naming: occluderNaming(for: elements))
         if result.namingSuppressed { noteCodesThisStep.insert(.occluderNamingSuppressed) }
         // 疑いであって事実ではない(木の順だけで手前と読んだ背景の板も名指しうる)ので、失敗文の1行目に載せず次の行へ置く(DR-283)
@@ -347,7 +347,7 @@ extension StepExecutor {
             }
             return (text + ")", true)
         }
-        guard let now = Self.relocate(last.target, in: elements) else { return ("", false) }
+        guard let now = ElementCorrespondence.relocate(last.target, in: elements) else { return ("", false) }
         let dx = now.frame.x - last.target.frame.x
         let dy = now.frame.y - last.target.frame.y
         guard (dx * dx + dy * dy).squareRoot() >= Self.movedTargetThreshold else { return ("", false) }
@@ -363,15 +363,6 @@ extension StepExecutor {
     /// 実測の取りこぼしは 98pt 級(docs/verification/ の計装記録)なので、この値で十分拾える
     static let movedTargetThreshold: Double = 8
 
-    /// タップした要素を**別の木の中で**探し直す。id があれば id、無ければ型+ラベル。
-    /// 見つからなければ nil = 黙る(消えた要素について「動いた」とは言えない)
-    static func relocate(_ target: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
-        if let id = target.identifier, !id.isEmpty {
-            return elements.first { $0.identifier == id }
-        }
-        guard let label = target.label, !label.isEmpty else { return nil }
-        return elements.first { $0.type == target.type && $0.label == label }
-    }
 }
 
 /// ステップの中で聞いた `/touchlands` の控え(`StepExecutor.touchLandsReusingThisStep`)。

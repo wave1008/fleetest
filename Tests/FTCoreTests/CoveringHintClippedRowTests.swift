@@ -40,12 +40,12 @@ final class CoveringHintClippedRowTests: XCTestCase {
     /// Android の Flutter の同じウィンドウでは覆いを名指さない(括弧書き全体を出さない)。疑いの判定は変えず、抑止を報告する
     func testHintOmittedForFlutterButNotForOtherApps() {
         let elements = tree(rowY: 350)
-        let flutter = StepExecutor.coveringHintResult(element: elements[1], elements: elements, screen: screen,
+        let flutter = CoveringHint.coveringHintResult(element: elements[1], elements: elements, screen: screen,
                                                       isAndroid: true, framework: .flutter)
         XCTAssertEqual(flutter.hint, "")
         XCTAssertTrue(flutter.namingSuppressed)
         for (isAndroid, fw) in [(true, AppUIFramework.compose), (true, nil), (false, .flutter)] as [(Bool, AppUIFramework?)] {
-            let r = StepExecutor.coveringHintResult(element: elements[1], elements: elements, screen: screen,
+            let r = CoveringHint.coveringHintResult(element: elements[1], elements: elements, screen: screen,
                                                     isAndroid: isAndroid, framework: fw)
             XCTAssertTrue(r.hint.contains("covered by"), r.hint)
             XCTAssertFalse(r.namingSuppressed)

@@ -806,3 +806,23 @@ public enum LocatorResolver {
             .map(\.element)
     }
 }
+
+extension LocatorResolver {
+    /// セレクタ(主・フォールバック)のスコープ(`>>`)の容器が in-app の木で解決できたのに子孫が空か。
+    /// iOS の Compose の ScrollableTabRow・PullToRefreshBox は容器の直後に同じ枠の `other` が兄弟で並び子が浅い depth になるので
+    /// `scopeDescendants` が空を返し、居る要素が「無い」に見える(DR-199)。**全ての notExist に照会を足すと遅い**ので、この形だけに絞る
+    static func scopeContainerIsChildless(_ step: FlowStep, in elements: [ElementInfo]) -> Bool {
+        ([step.locator] + (step.fallbacks ?? []).map { Optional($0) }).contains { locator in
+            guard let locator else { return false }
+            return LocatorResolver.childlessScopeContainer(of: locator, in: elements) != nil
+        }
+    }
+
+    /// ロケータ列を順に照合し、最初に当たった要素を返す(`||` の規則)
+    public static func matchFirst(_ locators: [FlowLocator], in snapshot: SnapshotResponse) -> ElementInfo? {
+        for locator in locators {
+            if let element = LocatorResolver.match(locator, in: snapshot) { return element }
+        }
+        return nil
+    }
+}

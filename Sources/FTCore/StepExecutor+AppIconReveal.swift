@@ -8,8 +8,8 @@ extension StepExecutor {
     public func revealClippedAppIcon(named name: String, in snapshot: SnapshotResponse) async -> Bool {
         for icon in AppIconLocator.matches(name, in: snapshot) {
             guard let container = TapTargetGeometry.containerClippingAnyType(icon, in: snapshot.elements),
-                  let jump = Self.recoveryJump(for: icon, container: container.frame),
-                  let area = Self.visibleDragArea(container.frame, in: snapshot) else { continue }
+                  let jump = ScrollRecoveryGeometry.recoveryJump(for: icon, container: container.frame),
+                  let area = KeyboardGeometry.visibleDragArea(container.frame, in: snapshot) else { continue }
             var phase = PhaseAccumulator()
             if await slowDrag(jump: jump, container: area, screen: snapshot.screen, avoidingPressablesIn: snapshot.elements, phase: &phase) {
                 return true

@@ -176,3 +176,36 @@ public enum ScrollFrameResolution {
             + " [\(container.ref)] instead"
     }
 }
+
+extension ScrollFrameResolution {
+    /// 明示 scrollFrame が「解決できない」ことの判定。**scrollContainer には委ねない** ——
+    /// scrollContainer は殺しスイッチ(`FT_SCROLL_TARGET=legacy`)のとき常に nil を返すため、
+    /// それを fail-fast の根拠にすると legacy 指定時に「セレクタが実在するのに matched nothing」
+    /// と誤判定する。殺しスイッチ有効時は判定自体をスキップし、legacy 挙動へ流す。
+    /// runScrollSearch(scrollTo/exist/notExist 系)と scroll/scrollToEdge/flick の両方から呼ぶ
+    static func scrollFrameUnresolved(_ step: FlowStep, in snapshot: SnapshotResponse) -> Bool {
+        guard ScrollGeometry.coordinateScrollEnabled, let locator = step.scrollFrame else { return false }
+        return ScrollFrameResolution.resolve(locator, in: snapshot) == nil
+    }
+
+    /// **明示した scrollFrame(locator)の部分木の外で当たったら、部分木の中で当たり直す**(当たらなければ match は nil =
+    /// この回は見つからなかった)。部分木の外の一致は一覧の行ではないので、見切れの寄せ(`isClippedByViewport`)で
+    /// 一覧の中を逆へ払うと、一覧ではなく外側(シート)を動かす。実測(Google マップの経路詳細・計測2周とも): シートの見出しの
+    /// 「中央線」が #details_cardlist の上に見えていて、それを一覧の上に見切れた行と読んで指を下へ3回払い、シートを畳んでから
+    /// 枠の外の見出しを「見つかった」と返した。nil = 絞らない(scrollFrame が無い・rect・解決できない・部分木が空 = 子を出さない構成・
+    /// 元の一致が部分木の中)。実アプリのコーパスでは、容器の枠の中で子孫でない要素は重ね物(キーボード・バー・見出し)だけだった
+    struct ScrollFrameNarrowing {
+        let match: (ElementInfo, FlowLocator?)?
+    }
+
+    static func matchInsideScrollFrame(_ step: FlowStep, matched element: ElementInfo,
+                                       in snapshot: SnapshotResponse) -> ScrollFrameNarrowing? {
+        guard step.scrollFrameRect == nil, let locator = step.scrollFrame,
+              let container = ScrollFrameResolution.resolve(locator, in: snapshot) else { return nil }
+        let inside = LocatorResolver.descendants(of: container, in: snapshot.elements)
+        guard !inside.isEmpty, !inside.contains(where: { $0.ref == element.ref }) else { return nil }
+        var scoped = snapshot
+        scoped.elements = inside
+        return ScrollFrameNarrowing(match: LocatorResolver.resolve(step: step, in: scoped, strictForAssert: true))
+    }
+}

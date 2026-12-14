@@ -32,7 +32,7 @@ private final class RotatesAfterFirstSwipeDriver: AppDriver {
 
 final class ScrollRotationWordingTests: XCTestCase {
     func testResizedSearchNamesTheSwipesActuallySent() {
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                      hintJumps: 0, swipes: 2, maxTruncatedDuringSearch: 0)
         result.screenResized = true
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "x"), direction: "up", maxSwipes: 8)

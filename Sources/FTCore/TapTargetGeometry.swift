@@ -426,7 +426,7 @@ public enum TapTargetGeometry {
     /// **座標に依る警告の優先順チェーン**(強い事実から先に、最初の1件だけ)。
     /// 順序: zeroFrame → originPinned → offscreen → scrolledOut → overlayCovering → missedContent →
     /// nested → stacked → clippedByContainer → collapsedLabel → sliver。**frame の中心を撃つ経路でしか言えない**
-    /// (`StepExecutor.visibleTapRect` で寄せた場合は呼ばない —— 撃つ点が変わるので嘘になる)。
+    /// (`TapTargetGeometry.visibleTapRect` で寄せた場合は呼ばない —— 撃つ点が変わるので嘘になる)。
     /// **`naming` に既定値を置かない**: 偽の組は overlayCovering の段だけ飛ばす(後段は今どおり)。
     /// 撃ち方に使う呼び手は `.alwaysName` を渡す
     /// `paintOrderIsReal` = `PaintOrder.isReal`(覆いの探索で z の逆転した「祖先」を除く。`ancestors`)。既定 false = 渡さない呼び手は従来どおり

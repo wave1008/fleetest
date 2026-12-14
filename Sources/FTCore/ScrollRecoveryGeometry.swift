@@ -129,3 +129,20 @@ enum ScrollRecoveryGeometry {
                                                               vertical: finger == .up || finger == .down) ?? finger
     }
 }
+
+extension ScrollRecoveryGeometry {
+    /// 容器の外に居る要素を可視域へ戻すのに必要な移動量(`hintDrag` の jump 規約 = 正なら指を上へ)。
+    /// 収まっている/測れないときは nil。
+    ///
+    /// **全画面スワイプで戻してはいけない**(実測): ずれは 100pt 程度なのに1回が
+    /// 約1ページ動くので**行き過ぎて反対側へ出る** → 次の周で逆向き → 往復して収束しない。
+    /// 8並列で採った失敗 13 件は**全部**が救済を撃ち切ったうえで(tap 4.0s → 約8.0s)、
+    /// `#row_30` は容器 230..692 の**上** y=116〜174 に戻っていた。
+    /// WebView のヒント跳躍と同じく**距離を測ってその分だけ**動かす
+    static func recoveryJump(for element: ElementInfo, container: FTRect) -> Double? {
+        if let near = TapTargetGeometry.nearEdgeJump(for: element, container: container) { return near }  // 縁のすぐ外は最小量
+        // 着地目標は容器の 40% 位置(offscreenJump と同じ規約 = 端に寄せず中央寄りへ置く)
+        let delta = element.frame.centerY - (container.y + container.height * 0.4)
+        return abs(delta) > 1 ? delta : nil
+    }
+}

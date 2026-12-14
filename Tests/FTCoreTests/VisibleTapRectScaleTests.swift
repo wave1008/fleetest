@@ -71,7 +71,7 @@ final class VisibleTapRectScaleTests: XCTestCase {
     /// pt の木(iOS)では 15pt 見えている = 床 8pt を超えるので寄せて撃つ
     func testASliverAbovePointFloorIsTappedOnAPointTree() {
         let elements = straddling()
-        let visible = StepExecutor.visibleTapRect(for: elements[2], in: elements,
+        let visible = TapTargetGeometry.visibleTapRect(for: elements[2], in: elements,
                                                   inferring: true, scale: 1)
         XCTAssertNotNil(visible, "15pt 見えているのに寄せなかった")
         XCTAssertEqual(visible?.height, 15)
@@ -81,7 +81,7 @@ final class VisibleTapRectScaleTests: XCTestCase {
     /// ここが換算前は素通りしていた形(床 8 を px にそのまま当てると 15 >= 8 で通る)
     func testTheSameSliverIsRefusedOnAPixelTree() {
         let elements = straddling()
-        XCTAssertNil(StepExecutor.visibleTapRect(for: elements[2], in: elements,
+        XCTAssertNil(TapTargetGeometry.visibleTapRect(for: elements[2], in: elements,
                                                  inferring: true, scale: 3),
                      "3倍密度では 15px = 5dp しか見えていない = 撃ってはいけない")
     }
@@ -96,7 +96,7 @@ final class VisibleTapRectScaleTests: XCTestCase {
         var row = element(3, id: "row", frame: FTRect(x: 0, y: 460, width: 300, height: 100))
         row.depth = 2
         let elements = [container, inside, row]
-        let visible = StepExecutor.visibleTapRect(for: row, in: elements, inferring: true, scale: 3)
+        let visible = TapTargetGeometry.visibleTapRect(for: row, in: elements, inferring: true, scale: 3)
         XCTAssertNotNil(visible, "40px = 13.3dp 見えているのに撃たなかった")
         XCTAssertEqual(visible?.height, 40)
     }
@@ -148,7 +148,7 @@ final class VisibleTapRectScaleTests: XCTestCase {
     /// 既定は 1(= 換算しない)。iOS 系ドライバの木は pt なので、既定が変わると
     /// **全 iOS 端末で床が動く**
     func testTheDefaultScaleIsOne() {
-        XCTAssertEqual(StepExecutor.visibleTapRect(for: straddling()[2], in: straddling(),
+        XCTAssertEqual(TapTargetGeometry.visibleTapRect(for: straddling()[2], in: straddling(),
                                                    inferring: true)?.height,
                        15, "既定の scale が 1 でなくなっている")
     }

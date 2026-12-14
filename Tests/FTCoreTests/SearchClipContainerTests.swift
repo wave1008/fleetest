@@ -1,4 +1,4 @@
-// 探索の見切れの枠(`StepExecutor.searchClipContainer`): 推定した枠と対象が重ならず、対象が申告したスクロール容器の上に浮く物
+// 探索の見切れの枠(`ContainerGeometry.searchClipContainer`): 推定した枠と対象が重ならず、対象が申告したスクロール容器の上に浮く物
 // (`ContainerGeometry.isFloatingOverDeclaredScroller`)のときだけ、申告した容器を使う
 
 import XCTest
@@ -22,7 +22,7 @@ final class SearchClipContainerTests: XCTestCase {
         let elements = [list, row1, row2, bar, title, action, fab]
         let inferred = ContainerGeometry.clippingContainer(of: fab, in: elements, inferring: true)
         XCTAssertEqual(inferred, bar.frame, "前提: 容器推定はバーを選ぶ")
-        XCTAssertEqual(StepExecutor.searchClipContainer(of: fab, in: elements, inferring: true), list.frame)
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: fab, in: elements, inferring: true), list.frame)
     }
 
     /// in-app の CMP の容器の外の行: 推定した容器が scroll を申告している = 従来どおり(本物の見切れ)
@@ -32,7 +32,7 @@ final class SearchClipContainerTests: XCTestCase {
         let row2 = el(3, "button", id: "row_h_13", FTRect(x: 0, y: 55, width: 402, height: 55), depth: 2)
         let row3 = el(4, "button", id: "row_h_14", FTRect(x: 0, y: 200, width: 402, height: 56), depth: 2)
         let elements = [list, row1, row2, row3]
-        XCTAssertEqual(StepExecutor.searchClipContainer(of: row1, in: elements, inferring: true),
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: row1, in: elements, inferring: true),
                        ContainerGeometry.clippingContainer(of: row1, in: elements, inferring: true))
     }
 
@@ -43,7 +43,7 @@ final class SearchClipContainerTests: XCTestCase {
         let row2 = el(3, "button", id: "row_h_13", FTRect(x: 0, y: 200, width: 402, height: 55), depth: 2)
         let row3 = el(4, "button", id: "row_h_14", FTRect(x: 0, y: 260, width: 402, height: 56), depth: 2)
         let elements = [list, row1, row2, row3]
-        XCTAssertEqual(StepExecutor.searchClipContainer(of: row1, in: elements, inferring: true),
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: row1, in: elements, inferring: true),
                        ContainerGeometry.clippingContainer(of: row1, in: elements, inferring: true))
     }
 
@@ -55,7 +55,7 @@ final class SearchClipContainerTests: XCTestCase {
         let row2 = el(4, "cell", id: "row_29", FTRect(x: 16, y: 360, width: 370, height: 56), depth: 3)
         let ghost = el(5, "cell", id: "row_30", FTRect(x: 16, y: 783, width: 370, height: 56), depth: 3)
         let elements = [page, list, row1, row2, ghost]
-        XCTAssertEqual(StepExecutor.searchClipContainer(of: ghost, in: elements, inferring: true),
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: ghost, in: elements, inferring: true),
                        ContainerGeometry.clippingContainer(of: ghost, in: elements, inferring: true))
     }
 
@@ -67,7 +67,7 @@ final class SearchClipContainerTests: XCTestCase {
         let row2 = el(4, "cell", id: "row_29", FTRect(x: 16, y: 360, width: 370, height: 56), depth: 3)
         let more = el(5, "button", id: "btn_more", FTRect(x: 100, y: 670, width: 200, height: 56), depth: 3)
         let elements = [page, list, row1, row2, more]
-        XCTAssertEqual(StepExecutor.searchClipContainer(of: more, in: elements, inferring: true),
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: more, in: elements, inferring: true),
                        ContainerGeometry.clippingContainer(of: more, in: elements, inferring: true))
     }
 }

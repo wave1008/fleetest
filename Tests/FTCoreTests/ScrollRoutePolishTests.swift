@@ -216,7 +216,7 @@ final class ScrollRoutePolishTests: XCTestCase {
     }
 
     func testRecordedNoteCarriesTheUnresolvedClipRecoveryOnlyWhenFound() {
-        var found = StepExecutor.ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false, hintJumps: 0)
+        var found = ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false, hintJumps: 0)
         found.clipRecoveryUnresolved = "FACT"
         XCTAssertTrue(StepExecutor.scrollSearchNote(found)?.contains("FACT") == true)
         found.found = false

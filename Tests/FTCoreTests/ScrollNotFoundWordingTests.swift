@@ -10,8 +10,8 @@ final class ScrollNotFoundWordingTests: XCTestCase {
     }
 
     private func stopped(moved: Bool, sweepRan: Bool = false,
-                         candidate: String? = nil) -> StepExecutor.ScrollSearchResult {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
+                         candidate: String? = nil) -> ScrollSearchResult {
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false,
                                                 hintJumps: 0, swipes: 3, stoppedUnmoving: true,
                                                 contentEverMoved: moved)
         r.reverseSweepRan = sweepRan

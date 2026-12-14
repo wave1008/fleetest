@@ -1032,7 +1032,7 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   **未指定はブリッジ側の軸別既定**(縦 0.4 / 横 0.6 の全画面固定)—— 全画面固定のまま
   スパンを変えると始点がスクロール領域の外に出て 1 ミリも動かない(PT-3.16 の実害)。
   **画面に1件も無い scrollFrame は全画面スワイプへ落とさず失敗させる**(
-  `StepExecutor.scrollFrameUnresolved` の fail-fast。1本も振らないので `scrollFrameFailFastMessage`
+  `ScrollFrameResolution.scrollFrameUnresolved` の fail-fast。1本も振らないので `scrollFrameFailFastMessage`
   は「送られなかった」と言い、送信中に容器が消えた場合だけ文言を差し替える。黙って全画面スワイプへ
   退化するとカード上のボタンを発火させる。`select` 系だけは空要素を返す契約が
   優先し skipped)。**容器は解決したが margin で動かせる幅が潰れたときだけ全画面スワイプへ落ちる** ——

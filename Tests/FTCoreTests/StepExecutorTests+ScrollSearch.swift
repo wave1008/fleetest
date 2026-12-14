@@ -681,12 +681,12 @@ extension StepExecutorTests {
     /// 探索終端の静止待ちを**打ち切ったら注記にする**。黙って返すと「まだ動いている画面で
     /// 掴んだ座標」を後段がタップし、失敗が沈黙(誤った成功)として現れる
     func testScrollSearchNoteReportsAnUnsettledSearch() {
-        let capped = StepExecutor.ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false,
+        let capped = ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false,
                                                      hintJumps: 0, settleCapped: true)
         XCTAssertEqual(StepExecutor.scrollSearchNote(capped),
                        "the screen did not settle after the search (poll limit)")
         // 静止できていれば無言(通常運転で注記を出さない = 出たときに意味がある)
-        let settled = StepExecutor.ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false,
+        let settled = ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false,
                                                       hintJumps: 0)
         XCTAssertNil(StepExecutor.scrollSearchNote(settled))
     }
@@ -694,7 +694,7 @@ extension StepExecutorTests {
     /// 飛び越しの拾い直しは**指定すべき容器の名前まで**返す。総称のままだと、読み手は
     /// 名前を探すためにスナップショットを撮り直すことになる
     func testScrollSearchNoteNamesTheContainerToSpecify() {
-        var named = StepExecutor.ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false,
+        var named = ScrollSearchResult(found: true, fallback: nil, viaXCUITest: false,
                                                     hintJumps: 0)
         named.reverseSweeps = 1
         named.suggestedScrollFrame = "#list_rows"
@@ -773,7 +773,7 @@ extension StepExecutorTests {
     /// 探索の打ち切りは文言が別(「after the search」)でも同じコードで数えること
     func testScrollSearchNoteRecordsTheSameCode() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        var capped = StepExecutor.ScrollSearchResult(found: true, fallback: nil,
+        var capped = ScrollSearchResult(found: true, fallback: nil,
                                                      viaXCUITest: false, hintJumps: 0)
         capped.settleCapped = true
 
@@ -790,7 +790,7 @@ extension StepExecutorTests {
     /// 案内は出るのに自動展開が黙って効かなくなる
     func testSheetCollapsedCodeFollowsTheSameConditionAsTheHint() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        var stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        var stopped = ScrollSearchResult(found: false, fallback: nil,
                                                       viaXCUITest: false, hintJumps: 0)
         stopped.stoppedUnmoving = true
         stopped.containerIsPartialHeight = true
@@ -803,7 +803,7 @@ extension StepExecutorTests {
     /// 全画面リストの末尾到達では立てない(毎回シートを広げにいかせない)
     func testSheetCollapsedCodeIsNotSetForAFullHeightContainer() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        var stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil,
+        var stopped = ScrollSearchResult(found: false, fallback: nil,
                                                       viaXCUITest: false, hintJumps: 0)
         stopped.stoppedUnmoving = true
         stopped.containerIsPartialHeight = false
@@ -821,7 +821,7 @@ extension StepExecutorTests {
     /// `tap "#row_30"(同)` の両方に sheet-collapsed が付いていた)
     func testSheetCollapsedCodeIsNotSetWhenTheSearchEventuallyFound() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        var found = StepExecutor.ScrollSearchResult(found: true, fallback: nil,
+        var found = ScrollSearchResult(found: true, fallback: nil,
                                                      viaXCUITest: false, hintJumps: 0)
         found.stoppedUnmoving = true
         found.containerIsPartialHeight = true
@@ -834,7 +834,7 @@ extension StepExecutorTests {
     /// 打ち切っていないときは何も立てないこと(上の検証を「常に立てる」実装で通さないための対)
     func testScrollSearchNoteRecordsNothingWhenSettled() {
         let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), isAndroid: false, tunables: RunTunables())
-        let settled = StepExecutor.ScrollSearchResult(found: true, fallback: nil,
+        let settled = ScrollSearchResult(found: true, fallback: nil,
                                                       viaXCUITest: false, hintJumps: 0)
 
         XCTAssertNil(executor.recordedScrollSearchNote(settled))

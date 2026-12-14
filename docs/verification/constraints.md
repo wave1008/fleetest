@@ -46,7 +46,7 @@
   **fix 20/40 対 base 20/40 = 差ゼロ**で撤去した
 - **送ると悪化**(動かすと座標がずれる) —— 掴み直しの対象をまたぎへ広げたら 2/10 → **5/10**
 - **座標そのものを直すのが正解**: 中心が容器の外に落ちるときだけ
-  **見えている部分(frame ∩ 容器)の中心を座標で撃つ**(`StepExecutor.visibleTapRect`)。
+  **見えている部分(frame ∩ 容器)の中心を座標で撃つ**(`TapTargetGeometry.visibleTapRect`)。
   交互 A/B(各40サンプル)で **base 18/40(45%)→ fix 5/40(12.5%)**、
   またぎクラスは **12 → 3**。残るのは「完全に外」= そもそも見えていない行を掴む形
 
@@ -241,7 +241,7 @@ E2E の Android で、1 秒後に表示される `#txt_delayed` の検出が CMP
   「ブリッジは遅れていない」と誤って結論しかけた。**鮮度の計測は、実際の読み手と同じ間隔で読む**
 - 迂回の費用は snapshot 1 回あたり約 +45ms(要素 19 個の Compose 画面で 8 → 50〜60ms)
 
-**規則**(`StepExecutor.repollBypassesCache`): Android かつ自前描画(`isSelfRendered`)のアプリでは、
+**規則**(`CacheBypass.repollBypassesCache`): Android かつ自前描画(`isSelfRendered`)のアプリでは、
 **待つ間の 2 回目以降の読み**をキャッシュ迂回にする。1 回目の読み(見つかれば終わるふだんの経路)では払わない。
 効かせる場所は2つで、どちらも既定値を置かない —— アサーションの待ちは `AssertFreshRetry(bypassOnRepoll:)`、
 操作の待ち(要素の出現を待つ再試行)は `SnapshotFreshness.repoll`。不明なフレームワークは迂回しない。

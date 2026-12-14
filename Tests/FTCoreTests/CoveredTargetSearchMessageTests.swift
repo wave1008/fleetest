@@ -5,8 +5,8 @@ import XCTest
 @testable import FTCore
 
 final class CoveredTargetSearchMessageTests: XCTestCase {
-    private func result() -> StepExecutor.ScrollSearchResult {
-        var result = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+    private func result() -> ScrollSearchResult {
+        var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                                      swipes: 7, stoppedUnmoving: true, contentEverMoved: true)
         result.containerIsPartialHeight = true
         result.reverseSweepRan = true
@@ -37,8 +37,8 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         XCTAssertTrue(message.contains("also found nothing"), message)
     }
 
-    private func unmoving() -> StepExecutor.ScrollSearchResult {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3,
+    private func unmoving() -> ScrollSearchResult {
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3,
                                                 stoppedUnmoving: true, contentEverMoved: false)
         r.directionMatchedScrollFrameCandidate = "#list_rows"
         return r
@@ -90,7 +90,7 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog(), snapshotElements: []), releasesScrollTouch: true,
                                     isAndroid: false, tunables: RunTunables())
         executor.scrollSearchBuriedCover = "button \"Close menu\""
-        var stopped = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 1)
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 1)
         stopped.immediateRefusal = "element not found: id=field_fruit — it was gone, so the search stopped"
         stopped.modalStopped = true
         let both = await executor.scrollSearchFailureMessage(step, stopped)

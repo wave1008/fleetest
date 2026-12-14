@@ -284,18 +284,6 @@ extension StepExecutor {
             + " so it is not visible; the search behind the sheet could not swipe it out"
     }
 
-    /// 関所を外した寄せの払いを、軌跡の向きのまま `distance` まで縮める(始点は据え置き。全長の払いは見切れの寄せで反対の縁へ行き過ぎて往復し、
-    /// 縁の薄い片を慣性で飛び越す。in-app の払いは軌跡の長さだけ送る)。長さは `minimumDragDistance` 以上・元の長さ以下に挟む
-    static func shortenedNudge(_ p: FTSwipePath, distance: Double) -> FTSwipePath {
-        let dx = p.toX - p.fromX, dy = p.toY - p.fromY, length = (dx * dx + dy * dy).squareRoot()
-        guard length > 0 else { return p }
-        let k = min(max(distance, ScrollGeometry.minimumDragDistance), length) / length
-        var q = p
-        q.toX = p.fromX + dx * k
-        q.toY = p.fromY + dy * k
-        return q
-    }
-
     /// 払いの後の読みで見つけた対象が、手前の物(ダイアログ等)が閉じて現れただけなら、押さずに止める結果(`ScrollSearchVerdict.coverClosedBySwipe`)。
     /// 申告の無いモーダル(RN の Dialog)は `modalClosedBySearchResult` に掛からない
     /// 触らない検証(exist・select の scroll:)にも掛ける = `modalClosedBySearchResult` と同じ(探索が画面を変えた後の読みで緑にしない)

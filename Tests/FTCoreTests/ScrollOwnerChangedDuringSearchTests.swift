@@ -17,7 +17,7 @@ final class ScrollOwnerChangedDuringSearchTests: XCTestCase {
     }
 
     func testFactIsInTheFailureTextAndTheNote() {
-        var r = StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
+        var r = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0,
                                                 swipes: 3, stoppedUnmoving: true, contentEverMoved: true)
         r.ownerChangedDuringSearch = (bundleID: "com.other", round: 2)
         let m = StepExecutor.scrollNotFoundMessage(step, r, defaultMaxSwipes: 8)

@@ -271,7 +271,7 @@ extension TapTargetGeometry {
 
     /// **報告された frame の中心が容器の外に落ちるとき、実際に見えている部分の矩形**を返す。
     /// 中心が容器の中なら nil = ref でタップする(ブリッジが frame の中心へ解決)。
-    /// DSL(`StepExecutor.visibleTapRect` が転送)と MCP の ft_tap(ref)が共有する唯一の判定。
+    /// DSL と MCP の ft_tap(ref)が共有する唯一の判定。
     ///
     /// フレームワークは縁をまたぐ行を「原点はクリップ前・サイズはクリップ後」の混成で返すため、
     /// **frame の中心が可視域の外に落ちる**。実測(S0110 を8並列で 80 サンプル):
@@ -327,7 +327,7 @@ extension TapTargetGeometry {
     /// **横の容器の左右の縁で切れ、frame の中心が容器の外に落ちる**要素の警告(`straddleAdvisory` の横版)。
     /// `straddleJump` は縦の寄せ量しか持たないので `straddlingContainerEdge` には載らず、ref(= frame の中心)を撃つ MCP は
     /// 容器の外の余白を無警告で撃っていた(実機 SE3 の横カルーセル: 中心 x=12・容器の左端 16)。DSL は
-    /// `StepExecutor.visibleTapRect` が見えている部分へ寄せるので当たる。**中心が容器の中なら言わない**
+    /// `TapTargetGeometry.visibleTapRect` が見えている部分へ寄せるので当たる。**中心が容器の中なら言わない**
     /// (縁で切れていても中心は描かれていて当たる = 横カルーセルの端の項目ごとに警告すると毎回のノイズ)。
     /// 縦に切れた要素は `straddlingContainerEdge` の側が先に拾うので、ここは横の外側だけを見る
     static func sideEdgeCentreAdvisory(for element: ElementInfo, in elements: [ElementInfo],
@@ -466,7 +466,7 @@ extension TapTargetGeometry {
     }
 
     /// 「中心が中身のどこにも乗らない」。**frame の中心を撃つときにしか言えない** ——
-    /// 呼び出し側が見えている部分の中心へ寄せる(`StepExecutor.visibleTapRect`)場合、
+    /// 呼び出し側が見えている部分の中心へ寄せる(`TapTargetGeometry.visibleTapRect`)場合、
     /// 撃つ点が変わるので「背後へ抜けた」は嘘になる
     public static func missedContentAdvisory(for element: ElementInfo, in elements: [ElementInfo],
                                              screen: FTRect) -> String? {

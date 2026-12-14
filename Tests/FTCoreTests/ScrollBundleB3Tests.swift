@@ -3,18 +3,18 @@ import XCTest
 
 /// 縦の探索と横の棚の判定・既定の待ちの純粋部分
 final class ScrollBundleB3Tests: XCTestCase {
-    private func result() -> StepExecutor.ScrollSearchResult {
-        StepExecutor.ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 0)
+    private func result() -> ScrollSearchResult {
+        ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 0)
     }
 
     /// waitSeconds: を書かない探索も既定の待ち(exist と同じ 5 秒)の内は端で待つ。既定はリテラルで固定する
     func testEndWaitBudgetFallsBackToTheDefaultTimeout() {
         XCTAssertEqual(RunTunables().defaultTimeout, 5)
-        XCTAssertEqual(StepExecutor.endWaitBudget(stepTimeout: nil, action: "tap", defaultTimeout: RunTunables().defaultTimeout), 5)
-        XCTAssertEqual(StepExecutor.endWaitBudget(stepTimeout: 12, action: "tap", defaultTimeout: 5), 12)
-        XCTAssertEqual(StepExecutor.endWaitBudget(stepTimeout: 0, action: "tap", defaultTimeout: 5), 0)
-        XCTAssertNil(StepExecutor.endWaitBudget(stepTimeout: nil, action: "scrollTo", defaultTimeout: 5))
-        XCTAssertNil(StepExecutor.endWaitBudget(stepTimeout: nil, action: nil, defaultTimeout: 5))
+        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "tap", defaultTimeout: RunTunables().defaultTimeout), 5)
+        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: 12, action: "tap", defaultTimeout: 5), 12)
+        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: 0, action: "tap", defaultTimeout: 5), 0)
+        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "scrollTo", defaultTimeout: 5))
+        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: nil, defaultTimeout: 5))
     }
 
     /// 横の棚の窓の外(横にだけ外れた)カードは縦の払いで戻さない。縦にも外れた対象は従来どおり戻す
