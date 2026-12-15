@@ -61,7 +61,7 @@ extension MCPServer {
             // 届いている = 撃ち直すと二重に実行する(DR-136)。どの要求で拒否されたかは分からないので、読むだけの道具だけ撃ち直す
             guard Self.repeatsAfterBridgeRebuild(tool: tool) else {
                 // port を明示して呼ぶ呼び手は新しいポートを知らないと次も古いポートへ撃つ(付け替えたときだけ args に載る)
-                throw BridgeRebuiltCallNotRepeated(tool: tool, newPort: args["port"] as? Int)
+                throw BridgeRebuiltCallNotRepeated(tool: tool, newPort: try? Self.intArgument(args, "port"))
             }
             let content = try await dispatch(tool: tool, args: args)
             return [["type": "text", "text": Self.bridgeRebuiltNote]] + content
