@@ -24,6 +24,32 @@ extension TapTargetGeometry {
         }
     }
 
+    /// 対象の中心を含み、塗り順の答え(DR-235)で対象より手前と言えたスクロール容器(対象の系譜の外)。無ければ nil。
+    /// 押せない覆い(シートの一覧の入れ物)の行の無い帯でも、タッチはその中のスクロール容器が受けて奥へ通らない
+    /// (実測: 縦向きの E2EY-Flutter の Android で、半分のシートの題名の下の帯に中心を残した裏の行を押すと結果が変わらなかった)。
+    /// 手前は答えだけで決める(答えの無い要素・同順位は数えない = 木の順・深さで補わない)
+    public static func frontScrollContainerAtCentre(_ target: ElementInfo, in elements: [ElementInfo],
+                                                    paintRanks: PaintRankAnswer) -> ElementInfo? {
+        scrollContainersOverCentre(target, in: elements).first { paintRanks.inFront($0, of: target) == true }
+    }
+
+    /// 対象の中心を含むスクロール容器のうち、対象の系譜(自分の容器・中身)の外のもの。手前かは言わない(候補だけ)
+    public static func scrollContainersOverCentre(_ target: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo] {
+        let targetLineage = lineage(of: target, in: elements)
+        return elements.filter {
+            $0.scrollable == true && !targetLineage.contains($0.ref)
+                && $0.frame.containsClosed(x: target.frame.centerX, y: target.frame.centerY)
+        }
+    }
+
+    /// `element` と枠がぴったり同じで識別子を持つ最も近い祖先(id の無いスクロール容器を包む一覧の入れ物)。無ければ nil。
+    /// 名指しのための差し替え(枠が同じなので送りの量・指の範囲は変わらない。手前かの判定には使わない)
+    public static func sameFrameIdentifiedWrapper(of element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        ancestors(of: element, in: elements).first {
+            $0.frame == element.frame && !($0.identifier ?? "").isEmpty
+        }
+    }
+
     public enum CoveredTouch {
         /// 見えている部分(対象の枠から覆いの枠を引いた残りのうち、床以上で最大のもの)。この中心を押す
         case visiblePart(FTRect, over: ElementInfo)

@@ -92,17 +92,47 @@ extension StepExecutor {
 
     /// 塗り順の無い Android の木で、今の規則では名指せず(`namingSuppressed`)アプリの塗り順の答え(DR-235)で手前と言えた、
     /// 対象の中心を覆う要素(DR-262)。答えが無い・今の規則で名指せる組(答えに頼っていない)は nil = 撃ち方を変えない。
+    /// 押せない覆い(シートの題名)と、今の規則が何も覆いと見ない中心(シートの一覧の行の無い帯)では、答えで手前と言えた
+    /// スクロール容器が中心にあれば覆いとして返す(`frontScrollCover`)。
     /// 木を撮った直後(撃つ前)の呼び手だけ(`resolvingPaintOrder` の fetch)
     func semanticsConfirmedCover(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> ElementInfo? {
         guard isAndroid, !paintOrderIsReal(snapshot.elements) else { return nil }
         let compute: (OccluderNamingContext) -> TapTargetGeometry.TapAdvisoryResult = {
             TapTargetGeometry.advisoryKindResult(for: element, in: snapshot.elements, screen: snapshot.screen, naming: $0)
         }
-        guard compute(OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: nil)).namingSuppressed else { return nil }
+        let base = compute(OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: nil))
+        guard base.namingSuppressed else {
+            // 押せない入れ物の帯は今の規則の候補にならない。答えを聞くのは Flutter だけ(VM サービスの答えがあるのは Flutter の debug だけ =
+            // `OccluderNaming` と同じ門)
+            guard base.kind == nil, uiFramework == .flutter else { return nil }
+            return await frontScrollCover(element, in: snapshot, fetch: true)
+        }
         let result = await resolvingPaintOrder(snapshot, fetch: true, compute, suppressed: \.namingSuppressed)
-        guard !result.namingSuppressed, case .overlayCovering(let over)? = result.kind,
-              TapTargetGeometry.receivesTouchesItself(over, in: snapshot.elements, target: element) else { return nil }
-        return over
+        guard !result.namingSuppressed else { return nil }
+        switch result.kind {
+        case .overlayCovering(let over)?:
+            if TapTargetGeometry.receivesTouchesItself(over, in: snapshot.elements, target: element) { return over }
+            return await frontScrollCover(element, in: snapshot, fetch: false)
+        case nil:
+            // 答えで候補が奥と分かった組。抑えていない側の `kind == nil` と同じく、中心の手前のスクロール容器は数える
+            return await frontScrollCover(element, in: snapshot, fetch: false)
+        default:
+            return nil
+        }
+    }
+
+    /// 中心を含む手前のスクロール容器(`TapTargetGeometry.frontScrollContainerAtCentre`)を覆いとして返す。名指しは同じ枠の id つきの入れ物。
+    /// 中心に系譜の外のスクロール容器が重ならなければ聞かない(重なる画面 = シート・FAB・一覧に重なるバーでは木ごとに1回聞いて控える)。
+    /// `fetch: false` = 控えた答えだけ使う。この経路の「答えが無い」は名指しを抑えた事実ではないので注記にしない(足跡だけ)
+    private func frontScrollCover(_ element: ElementInfo, in snapshot: SnapshotResponse, fetch: Bool) async -> ElementInfo? {
+        guard !TapTargetGeometry.scrollContainersOverCentre(element, in: snapshot.elements).isEmpty else { return nil }
+        let ranks = fetch
+            ? await paintRanks(elements: snapshot.elements, app: snapshot.sessionBundleID, notingUnavailable: false)
+            : occluderNaming(for: snapshot.elements).paintRanks
+        guard let ranks,
+              let scroller = TapTargetGeometry.frontScrollContainerAtCentre(element, in: snapshot.elements, paintRanks: ranks) else { return nil }
+        noteCodesThisStep.insert(.occluderOrderFromSemantics)
+        return TapTargetGeometry.sameFrameIdentifiedWrapper(of: scroller, in: snapshot.elements) ?? scroller
     }
 
     /// その木の塗り順の答え(DR-235)。控えが無ければ聞く(Android だけ)。**呼ぶのは木を撮った直後(撃つ前・検証の段)だけ** ——
@@ -112,14 +142,15 @@ extension StepExecutor {
     }
 
     /// `app` = 木のアプリ(`sessionBundleID`。無ければ起こしたアプリ)。VM サービスが無いと答えたアプリの控えの鍵
-    func paintRanks(elements: [ElementInfo], app: String?) async -> PaintRankAnswer? {
+    /// `notingUnavailable: false` = 答えが無くても注記 `semantics-order-unavailable` を立てない(名指しを抑えていない経路。足跡は残す)
+    func paintRanks(elements: [ElementInfo], app: String?, notingUnavailable: Bool = true) async -> PaintRankAnswer? {
         guard isAndroid else { return nil }
         let signature = ContentSignature.of(elements)
         if let cached = paintRanksCache, cached.signature == signature { return cached.answer }
         let response = await askSemanticsOrder(elements: elements, app: app)
         let answer = PaintRankAnswer.make(response: response, elements: elements)
         if answer == nil {
-            noteCodesThisStep.insert(.semanticsOrderUnavailable)
+            if notingUnavailable { noteCodesThisStep.insert(.semanticsOrderUnavailable) }
             traceThisStep.append(.semanticsOrder, ["outcome": "unavailable", "reason": Self.unavailableReason(response)])
             // ブリッジが答えられないと言い、その答えを控えた回だけ控える(木の食い違い・1回目の一時的な理由は控えない)
             if let reason = response?.reason,

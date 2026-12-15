@@ -60,7 +60,7 @@ tap(x: 120, y: 640)                    // only when no selector is available
   scrolls the list to bring the target out from under the header and then presses it (note `scrolled the container to bring the
   target out from under <header>`).
 - **Android with Flutter, a target under a cover the app reports in front**: When the app (a debug build) answers the drawing order, an element it reports in front (a pressable
-  element, or text inside one) that covers the target's centre makes the tool scroll the list to bring the target out first,
+  element, text inside one, or a scrolling list — the list also takes touches on its empty band between a sheet's title and its rows) that covers the target's centre makes the tool scroll the list to bring the target out first,
   and fail without pressing if it cannot (`its centre is covered by <element>, which the app reports is drawn in front of it`).
   There is no step that presses the visible part, so a row covered only at its centre with its edges showing also fails; close
   what covers it, or scroll the target clear first. This applies to touches at a position (tap, doubleTap, long press, the start
