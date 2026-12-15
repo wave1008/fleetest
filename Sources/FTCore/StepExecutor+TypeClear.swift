@@ -846,7 +846,9 @@ extension StepExecutor {
     /// (`SnapshotResponse.modalScope`)。待っても閉じないので `waitSeconds:` は案内しない。申告が無い木は nil = 従来の案内
     /// `step` = 失敗したステップ。**id で指しているとき**だけ、モーダルの中の id の無い操作できる要素の可能性を添える(
     /// 型・ラベルの一致で候補を推さない = 「居るかもしれない」までで、選び方は利用者へ)
-    static func modalScopeHint(_ snapshot: SnapshotResponse, step: FlowStep? = nil, systemUIWaited: Bool = false) -> String? {
+    /// `inFront`: in-app の木が空の間にアプリの XCUITest の木に要素があった(`xcuitestTreeInFrontOfEmptyTree`。照会しない呼び手は nil)
+    static func modalScopeHint(_ snapshot: SnapshotResponse, step: FlowStep? = nil, systemUIWaited: Bool = false,
+                               inFront: SnapshotResponse? = nil) -> String? {
         guard let scope = snapshot.modalScope, scope.droppedCount > 0 else { return nil }
         let frames = scope.frames.prefix(2).map { "(\(Int(saturating: $0.x)),\(Int(saturating: $0.y)) \(Int(saturating: $0.width))x\(Int(saturating: $0.height)))" }
             .joined(separator: ", ")
@@ -857,6 +859,11 @@ extension StepExecutor {
             if SystemUIOverEmptyTree.applies(snapshot, waitedForSystemUI: systemUIWaited) {
                 return " — the screen tree had 0 elements at the last read: " + SystemUIOverEmptyTree.fact
                     + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.remedy)
+            }
+            // XCUITest の木に要素がある = 閉じかけのメニューかは分からないので「閉じている途中」とも「待っても戻らない」とも言わない
+            if let inFront, SystemUIOverEmptyTree.xcuitestReadsInFront(inApp: snapshot, xcuitest: inFront) {
+                return " — the screen tree had 0 elements at the last read: " + SystemUIOverEmptyTree.xcuitestFact(inFront)
+                    + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.xcuitestRemedy)
             }
             return " — the screen tree had 0 elements at the last read, while a modal view or popup layer\(frames.isEmpty ? "" : " at \(frames)")"
                 + " was reported to leave \(scope.droppedCount) element group(s) out of the tree\(samples); a menu or transition that is"

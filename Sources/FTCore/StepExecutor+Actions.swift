@@ -640,7 +640,8 @@ extension StepExecutor {
             }
             // 救済の後も容器の窓の外(軸と直交する向き)に居て、枠が窓と交わらない(見えている幅 0)対象は人に押せない = 撃たない(画面との交わりだけでは
             // 棚の切り取りが見えず「描かれている」と数えていた)。中心だけ外で枠が窓に掛かっているカードは見えているので断らない
-            if !grabsOnly, let refusal = Self.acrossAxisLeftoverRefusalIfOutside(step, target: resolved?.0, in: snapshot, trace: ghostTrace) {
+            if !grabsOnly, let refusal = Self.acrossAxisLeftoverRefusalIfOutside(step, target: resolved?.0, in: snapshot, trace: ghostTrace,
+                                                                                   rescueSentAndTargetFollowed: ghostSwipes > 0 && !ghostDidNotMove) {
                 return StepOutcome(status: failed(.notFound, refusal))
             }
             if !grabsOnly, let target = resolved?.0, OcclusionGeometry.stackedRefs(snapshot.elements).contains(target.ref) {
@@ -844,9 +845,11 @@ extension StepExecutor {
                 if let closedNote = closedNoteForClause, !scopeHint.isEmpty {
                     keyboardClause = " (the soft keyboard was up: \(closedNote))"
                 }
+                let inFront = await xcuitestTreeInFrontOfEmptyTree(hintSnapshot)
                 var reasonHint = await leftForegroundHint()
                     ?? (scopeHint.isEmpty ? nil : scopeHint)
-                    ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI)))
+                    ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI),
+                                                                                      inFront: inFront))
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
                     ?? (isAndroid ? nil : Self.inAppAlertHint(hintSnapshot))
@@ -862,7 +865,8 @@ extension StepExecutor {
                         keyboardClause,
                         Self.webViewPathHint(hintSnapshot, precedingTapWasWeb: tapTargetBeforeThisStep?.web == true),
                         unresolvedActionTapHint(hintSnapshot.elements),
-                        (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)
+                        (reasonHint ?? Self.frontWindowCoverHint(hintSnapshot)
+                            ?? SystemUIOverEmptyTree.emptyTreeClause(inApp: hintSnapshot, xcuitest: inFront) ?? Self.emptyTreeActionHint(hintSnapshot)
                             ?? (keyboardKeptUp ? "" : Self.waitHintAfterSearch(step, settleCutOff: noteCodesThisStep.contains(.settleCapped),
                                                      hasScrollContainer: SnapshotContent.hasScrollContainer(hintSnapshot),
                                                      suggestScroll: Self.scrollOffHint(step, in: hintSnapshot).isEmpty,

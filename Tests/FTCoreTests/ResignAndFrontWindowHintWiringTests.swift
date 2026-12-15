@@ -32,8 +32,9 @@ final class ResignAndFrontWindowHintWiringTests: XCTestCase {
 
     func testNotFoundMessagePrefersTheFrontWindowHintOverTheWaitHint() throws {
         let src = try source("Sources/FTCore/StepExecutor+Actions.swift")
-        // 手前の窓 → 木が 0 要素だった事実 → 待ちの案内の順(どちらも待ちの案内より先)
-        XCTAssertTrue(src.contains("(reasonHint ?? Self.frontWindowCoverHint(hintSnapshot) ?? Self.emptyTreeActionHint(hintSnapshot)\n"
+        // 手前の窓 → XCUITest が読めた物 → 木が 0 要素だった事実 → 待ちの案内の順(どれも待ちの案内より先)
+        XCTAssertTrue(src.contains("(reasonHint ?? Self.frontWindowCoverHint(hintSnapshot)\n"
+            + "                            ?? SystemUIOverEmptyTree.emptyTreeClause(inApp: hintSnapshot, xcuitest: inFront) ?? Self.emptyTreeActionHint(hintSnapshot)\n"
             + "                            ?? (keyboardKeptUp ? \"\" : Self.waitHintAfterSearch("))
     }
 

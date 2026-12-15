@@ -1351,6 +1351,24 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 据え置きの理由(ユーザー決定 11/6): 待ちを足すと根拠の無い秒数を置くことになり、どの読みなら追いつくかも測っていない。飲まれた tap の警告(「another app had already come to the front」)で足りるとする
 
 ### 据え置きの理由: アプリの作り
+### OI-860 `ft_hide_keyboard` が iOS の複数画面で「キーボードの上をタップしても閉じない」で失敗し、次の手が書けない(SwiftUI の Form 風の一覧・長押しメニュー表示中・横向き・検索バー)
+- 状態: 据え置き
+- 確認: d4f8db9ef(2026-12-14〜15 のシナリオ作成の評価 17回目・r4_e2ex_ios_rest)
+- 属性: 据え置き・アプリの作り
+- 運用: 回避可 — `pressEnter()` / `ft_type(pressEnter: true)` で閉じる(失敗文が案内する。rn_ios・ip_swiftui はそれで通った)。Enter が効かない欄は閉じる手段が無い
+- 優先度: 低 — 回避可・MCP の探索だけ
+- 費用: 軽 — 見込み: 該当画面で押した点の周辺の木を採って、空きが無いのかを見る
+
+出典: 17回目の評価 r3_e2ey_ios_sim(SwiftUI・キーボード下の `#key_0` を押す手順を断念)・r4_e2ex_ios_rest(SwiftUI の Form 風・毎回。reports-digest.md:722)・s_files_ios(長押しメニュー表示中・2回)・r3_e2ex_rn_ios(検索バー。:600)・ip_swiftui(横向き)
+- 観測: `hideKeyboard failed: the keyboard is still shown: tapping (159, 529) above the keyboard did not close it; Enter was not sent`
+- 原因の観測: 未観測 — 「欄が隙間なく並び空き領域が無く、押した点が別の欄・ラベルに当たる」はセッションの推測 / 12/15 に再現(E2EX-iOS の入力の種類・Simulator)— 押した点 (108,513) は `txt_focus_echo (16,497 90x20)` の右の空き(何も無い)で、「空きが無い・別の欄に当たる」は誤り。アプリ(SwiftUI の ScrollView)が空きのタップでキーボードを閉じない作りで、`ft_hide_keyboard` の前提が成り立たない
+- 次の一手: スクロールビューの下向きのドラッグ(interactive dismiss)で閉じるかを同じ画面で1回試し、効くなら Enter の効かない欄の代わりの手段として案内するか決める
+- 関係: OI-680(Flutter・横向きの形)
+- 追記(2026-12-15・18回目のシナリオ作成の評価): iOS の hideKeyboard が経路で3通り — MCP の `ft_hide_keyboard` は「tapping … did not close it; Enter was not sent」で失敗・DSL の XCUITest は1行欄に「so sent Enter」で閉じ、複数行欄は「a newline was probably added」で失敗・inapp-boost は「closed the keyboard by resigning the focused Flutter / React Native text input (no Enter sent)」(r3_e2e_flutter_ios・r2_order_rn_ios ほか。56187b308 の resign は効いた)。数字パッドは inapp-boost で「has no Return key」の赤・XCUITest の作成では Enter で閉じて緑(r4_e2ex_ios_rest・r9_e2ey_ios)。作成者が known_caveats の「Flutter は Enter を送らない」を XCUITest の観測と食い違うと誤読(13 セッションが言及)。次の一手: known_caveats の行に「作成(MCP・XCUITest)と本番(inapp-boost)で違う」の一言を足すか、MCP の ft_hide_keyboard を本番と同じ順にそろえるか
+- 測定(2026-12-16・E2EX-iOS の入力の種類・xcuitest モード・手元の Simulator): キーボードを出したまま一覧を下向き・上向きに払う(`swipe(.down)` / `swipe(.up)`)と、中身は約 120pt 動くがキーボードは閉じない(`keyboardIsNotShown` が「keyboard is still shown」で赤・録画のコマで確認)。SwiftUI の ScrollView に `scrollDismissesKeyboard` が無く、空きを押しても払っても閉じない作り = ツールの代わりの手段は無い
+- 据え置きの理由: アプリがキーボードを閉じる手段(空きのタップ・払い)を持たない作り。人も Return か欄の外の決まった部品でしか閉じられない。Enter で閉じる回避は失敗文が案内している。追記の経路の割れ(MCP と本番で閉じ方の順が違う)は別の話で、作成者向けの一言を足すかは見直すときに決める
+- 検証の所要(2026-12-16): 約 20 分(一時シナリオを xcuitest モードで2回・録画のコマを読む)
+
 ### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(部品が外側の箱を値の無いアクセシビリティの要素にして、中のスライダーを隠す)
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)

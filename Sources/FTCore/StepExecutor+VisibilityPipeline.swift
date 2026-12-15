@@ -422,7 +422,11 @@ extension StepExecutor {
                     && !overlapping.contains { RegionText.readable(expected: $0, lines: [line]) }
             }
             guard unexplained.isEmpty else {
-                trace(.coverDrawnCheck, ["reason": "unexplained-line", "lines": reading.lines.joined(separator: " | ")])
+                // 枠と容器の窓は判定に使わない = 化けた行が窓の外の帯から来たのかを記録で見分ける材料(OI-839)
+                let window = ContainerGeometry.clippingContainer(of: target, in: elements, inferring: true)
+                trace(.coverDrawnCheck, ["reason": "unexplained-line", "lines": reading.lines.joined(separator: " | "),
+                                         "target": StepTraceFormat.rect(target.frame),
+                                         "window": window.map(StepTraceFormat.rect) ?? "none"])
                 return nil
             }
             let drawn = candidates.first { RegionText.readable(expected: $0.text, lines: reading.lines) }

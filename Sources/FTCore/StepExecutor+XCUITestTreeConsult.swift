@@ -102,6 +102,26 @@ extension StepExecutor {
         return tree
     }
 
+    /// in-app の木が空で終わった失敗の文のために、アプリの XCUITest の木を1回読み、要素があれば返す(`SystemUIOverEmptyTree.xcuitestReadsInFront`)。
+    /// 失敗の経路だけ(費用: /appstate 1回 + snapshot 1回)。システムの UI を待った注記がある回は既存の文が言うので読まない・
+    /// 全画面のキーボードが隠した木は別の文が言うので読まない。所要は失敗の文のためだけなのでステップの集計に入れない。
+    /// 2つの読みは同時でない(期限の時点で組み上がり途中だった画面が、照会の間に XCUITest の木に載る)ので、XCUITest を読んだ後に
+    /// in-app をもう1回読み、まだ空のときだけ返す(組み上がっていたら「何かが覆っている」と言わない = 従来の文のまま)
+    func xcuitestTreeInFrontOfEmptyTree(_ last: SnapshotResponse?) async -> SnapshotResponse? {
+        guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID,
+              let last, EmptyTreeAbsence.isEmpty(last), KeyboardWait.fullScreenKeyboardHidingTree(last) == nil,
+              !noteCodesThisStep.contains(.waitedForSystemUI) else { return nil }
+        var scratch = PhaseAccumulator()
+        // 読めなかったときに読み口が立てる `xcuitestTreeUnread` は DR-199 の照会の率を数える注記 = この照会の分は残さない
+        let unreadBefore = noteCodesThisStep.contains(.xcuitestTreeUnread)
+        let read = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &scratch)
+        if !unreadBefore { noteCodesThisStep.remove(.xcuitestTreeUnread) }
+        guard let tree = read,
+              SystemUIOverEmptyTree.xcuitestReadsInFront(inApp: last, xcuitest: tree),
+              let again = try? await driver.snapshot(), EmptyTreeAbsence.isEmpty(again) else { return nil }
+        return tree
+    }
+
     /// 否定形(notExist / waitForClose)が in-app の木で「無い」と結論する直前の照会の答え(DR-199)
     enum ScopedAbsenceVerdict: Equatable {
         /// 照会の条件に当たらない(スコープの容器が子を持つ・スコープ無し・Android・xcuitest モード)

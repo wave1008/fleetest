@@ -30,9 +30,9 @@
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 0 |  |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 24 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-844・OI-860・OI-865・OI-878 |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 23 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-865・OI-878・OI-880 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 7 | OI-641・OI-692・OI-700・OI-749・OI-768・OI-814・OI-847 |
-|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 9 | OI-597・OI-600・OI-710・OI-716・OI-738・OI-781・OI-839・OI-842・OI-855 |
+|  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 8 | OI-597・OI-600・OI-710・OI-716・OI-738・OI-781・OI-839・OI-855 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 23 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-626・OI-633・OI-648・OI-682・OI-730・OI-750・OI-820・OI-827・OI-831・OI-849・OI-850・OI-852・OI-853・OI-859・OI-863・OI-864・OI-866・OI-874 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし |  | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 27 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-828 |
@@ -42,7 +42,7 @@
 |  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 34 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-552・OI-604・OI-670・OI-671・OI-720・OI-723・OI-773・OI-777・OI-786・OI-795・OI-822・OI-834・OI-879 |
 |  | OS や機械の側 | OS・Simulator・機械の側が原因で、ツールは検知と回復までのもの。OS・機械が変わったら見直す | 8 | OI-184・OI-235・OI-255・OI-315・OI-425・OI-450・OI-480・OI-482 |
 |  | 費用に見合わない | 直せるが、影響(文言・表示・時間の損・MCP だけ・既定でない経路)に対して重いもの。実害・利用者の実例が出たら見直す | 18 | OI-155・OI-168・OI-192・OI-194・OI-202・OI-204・OI-207・OI-208・OI-209・OI-219・OI-253・OI-256・OI-282・OI-370・OI-564・OI-687・OI-848・OI-851 |
-|  | アプリの作り | ツールの誤りではなく、アプリ・SUT の配置や部品の作りによるもの。SUT・部品を直すときに見直す | 3 | OI-427・OI-441・OI-466 |
+|  | アプリの作り | ツールの誤りではなく、アプリ・SUT の配置や部品の作りによるもの。SUT・部品を直すときに見直す | 4 | OI-427・OI-441・OI-466・OI-860 |
 
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
@@ -52,6 +52,21 @@
 
 ### 次の一手: コードを読む
 ### 次の一手: デバイスで採る
+### OI-880 Android の CMP の横の棚で、窓の外のカードを引き戻す救済の払い(`swiped right`)が2回とも棚を動かさない(棚を名指して送れば届く形)
+- 状態: 再現済み
+- 確認: 作業ツリー(2026-12-16。容器の外の対象を押さずに断る直しの確かめの中で見た)
+- 属性: 要測定・デバイスで採る
+- 運用: 合否に響かない — 救済の後も窓の外なら押さずに断り、`withScrollLeft(scrollFrame:)` で棚を名指して送るよう案内する(赤は正しい)
+- 優先度: 低 — 人もツールも棚を送れば届く・断りの文が手を案内する
+- 費用: 軽 — 見込み: 救済の払いの経路(`sendGhostRescue` の遅いドラッグと払いの座標)を読み、払いが棚の上で撃たれたかを trace で確かめる
+
+出典: 救済の後も窓の外の対象を押さずに断る直しの確かめ(Emulator -01・E2EX-CMP の横の棚を右端まで送った後の `withScrollLeft { tap("#carousel_item_0") }`。直した版・外した版とも)
+- 観測: 救済の trace が `(216,516 72x432) in (288,516 944x432): swiped right -> … still outside` を2回。カードも棚も動かない。遅いドラッグ(`recoveryJump` は縦の量だけを測る)は使われず、払い(`scrollPath`)へ落ちている
+- 原因の観測: 未観測 — 払いの座標が棚(y 516〜948)の上だったかは記録に無い。「scrollFrame: の無い払いは画面の中央を払い、棚に当たらない」は推測。`recoveryJump` / `nearEdgeJump` が縦の量しか測らないこと(横の棚では縦に寄せるか、量が出ずに払いへ落ちる)はコードで確認
+- 次の一手: 同じ手順で払いの始点・終点を trace に出し、棚に当たっていなければ救済の払いを容器の上で撃つ(横の容器なら横の量を測る)形を考える
+- 関係: この形は救済の後も窓と交わらないので、押さずに断る(StepExecutor+TapDiagnosis.swift の `alongAxisLeftoverRefusal`)
+- 検証の所要(2026-12-16): 約 10 分(記録の trace とコードを読んだだけ。デバイスでは回していない)
+
 ### OI-878 `ft_scroll_to` の送る容器の取り違え(半開きシートの中で裏の一覧・scrollFrame 無しでシートを閉じて「reached its end」)
 - 状態: 経路確定
 - 確認: 56187b308(2026-12-15 のシナリオ作成の評価 18回目・ip_e2ey_flutter・e2ey_flutter_ios・e2ex_cmp_ios)
@@ -116,20 +131,6 @@
 - 観測: Pixel 3a(縦)・E2EX-Flutter の入力の種類。複数行欄に入力した直後、下の `#field_first` がキーボードの裏に押し込まれて 16px の薄い帯になり、`type` が `cannot type into the field that was tapped (... tap point (540,1276), nearest editable bounds [44,1097][1036,1251] ...)` で赤(reports-digest.md:697・702)
 - 原因の観測: 材料不足 — 帯になる理由は未観測。iOS の横向きの同じ型(探索がキーボードに押さえられた 12pt の切れ端を found にして押し、焦点が移らず 422)は、12/15 に切れ端の判定(`KeyboardPinchedField`)と、Flutter の受け口の resign でキーボードを閉じて探し直す直し(ブリッジ 360)で通った(E2EX-Flutter・横向き・4/4)。Android の閉じ方は戻るキーで、この形に切れ端の判定が掛かったかは測っていない
 - 次の一手: Pixel 3a の縦で同じ手順を回し、`keyboard-pinched-check` の足跡(`retryBy` を含む)と、押した点と欄の枠を読んで、判定が掛からなかったのか閉じても帯のままだったのかを分ける
-### OI-844 iOS の写真の権限のアラートを `iosAlertHandler(button: "写真を選択")` で押した後に前面に居座る写真の選択シート(システムの UI)を、続く失敗文が名指さず「a menu or transition that is still closing」(待てば直る)と言い、コマンドごとに4通りに割れる
-- 状態: 経路確定
-- 確認: 58288748e(2026-12-14 の探索 r4)
-- 属性: 要測定・デバイスで採る
-- 運用: 合否に響かない — 赤は正しい
-- 優先度: 低 — 事実と違う帰属(待っても閉じない)
-- 費用: 軽 — 見込み: 失敗文の前面の確かめが別プロセスのシステムの UI をどう数えるかを読むだけ
-
-出典: 2026-12-14 の探索 r4 im4 F1(M4Max の iPhone 18 Pro(iOS 27.2)・E2E-iOS の写真の権限・5/5)
-- 観測: 押した数秒後に写真の選択シートが前面に出て、MCP の木では 6 秒以上閉じない。`exist` / `tap` は「still closing」、`textIs` は「left it」、`notExist` は「not built yet」と割れる
-- 原因の観測: 一部確定(2026-12-15 に読んだ)— 3通りの文言の出どころはそれぞれ `modalScopeHint`(StepExecutor+TypeClear.swift:856-862。SwiftUI の Menu が約 1.2 秒で消えた1回の実測を根拠に「閉じている途中」と言う)・`vanishedAfterSeenFailure`(Assert.swift:150-158)・`emptyTreeAbsenceMessage`(同 345-357)。どれも XCUITest・システムの木を見ない。写真の選択シートが in-app の木を空にし modalScope を立てるかは未確認 / 12/15 に再現(E2E-iOS・inapp-boost・Simulator)— `textIs` は「left it」・`notExist` は「not built yet」で各 1/1。失敗時の木は `screen: 402x874` の0要素・foregroundWindows は空で、スクリーンショットは写真の選択シートが全面。`notExist` の notes には `waited-for-system-ui` があるのに文言は「not built yet」のまま。`exist` / `tap` の「still closing」は、アラートの4秒後ではシートがまだ出ておらず緑で再現せず / 12/15 に直しを確かめた(E2E-iOS・inapp-boost)— `notExist` は「system UI in front of the app (… such as a photo picker) is covering it」になった(1/1)。`textIs`(2/2「left it」)と `exist`(2/2「still closing」)はその経路で `waited-for-system-ui` の注記が立たず、変わらなかった / 12/15 にコードを読んだ — 文の組み立て側(`vanishedAfterSeenFailure`・`modalScopeHint(systemUIWaited:)`)は既に事実を受け取れる。足りないのは事実の側で、`waited-for-system-ui` を立てるのは登録済みのアラートを閉じた回と `waitOutSystemUI` の2か所だけ。写真の選択シートはアラートの照会に出ない。exist の「still closing」は `coverReportHint` と ModalWatch の呼び出しが `systemUIWaited` を渡していない経路も通る。textIs・exist の赤の回で事実が立たない理由はデバイスの観測が無い
-- 次の一手: textIs・exist の赤の回に、XCUITest の前面(写真の選択シートが前面か)を照会した答えを採り、事実を立てられる経路を決めてから文へ渡す
-- 関係: OI-200(前面の窓の名指しの取りこぼし)
-
 ### OI-678 SwiftUI のメニュー項目・Picker(.menu) を tap した直後の in-app の整定が返った時点の木が 0 要素で、待たない読み(`waitSeconds: 0`)が「cannot decide」で赤
 - 状態: 再現済み
 - 確認: 4d5d05670(2026-12-09)
@@ -265,21 +266,6 @@
 - 原因の観測: 未観測 — 「ツールバーのボタンの個数が遅延読み込みで変わる」はセッションの推測 / 12/15 に Simulator では採れず(標準のメモが Simulator に無い)
 - 次の一手: 実機(iPhone SE3)の標準のメモで run の直前直後の木を採る
 - 関係: OI-834・OI-839(`.hidden` の別の形)
-
-### OI-860 `ft_hide_keyboard` が iOS の複数画面で「キーボードの上をタップしても閉じない」で失敗し、次の手が書けない(SwiftUI の Form 風の一覧・長押しメニュー表示中・横向き・検索バー)
-- 状態: 再現済み
-- 確認: d4f8db9ef(2026-12-14〜15 のシナリオ作成の評価 17回目・r4_e2ex_ios_rest)
-- 属性: 要測定・デバイスで採る
-- 運用: 回避可 — `pressEnter()` / `ft_type(pressEnter: true)` で閉じる(失敗文が案内する。rn_ios・ip_swiftui はそれで通った)。Enter が効かない欄は閉じる手段が無い
-- 優先度: 低 — 回避可・MCP の探索だけ
-- 費用: 軽 — 見込み: 該当画面で押した点の周辺の木を採って、空きが無いのかを見る
-
-出典: 17回目の評価 r3_e2ey_ios_sim(SwiftUI・キーボード下の `#key_0` を押す手順を断念)・r4_e2ex_ios_rest(SwiftUI の Form 風・毎回。reports-digest.md:722)・s_files_ios(長押しメニュー表示中・2回)・r3_e2ex_rn_ios(検索バー。:600)・ip_swiftui(横向き)
-- 観測: `hideKeyboard failed: the keyboard is still shown: tapping (159, 529) above the keyboard did not close it; Enter was not sent`
-- 原因の観測: 未観測 — 「欄が隙間なく並び空き領域が無く、押した点が別の欄・ラベルに当たる」はセッションの推測 / 12/15 に再現(E2EX-iOS の入力の種類・Simulator)— 押した点 (108,513) は `txt_focus_echo (16,497 90x20)` の右の空き(何も無い)で、「空きが無い・別の欄に当たる」は誤り。アプリ(SwiftUI の ScrollView)が空きのタップでキーボードを閉じない作りで、`ft_hide_keyboard` の前提が成り立たない
-- 次の一手: スクロールビューの下向きのドラッグ(interactive dismiss)で閉じるかを同じ画面で1回試し、効くなら Enter の効かない欄の代わりの手段として案内するか決める
-- 関係: OI-680(Flutter・横向きの形)
-- 追記(2026-12-15・18回目のシナリオ作成の評価): iOS の hideKeyboard が経路で3通り — MCP の `ft_hide_keyboard` は「tapping … did not close it; Enter was not sent」で失敗・DSL の XCUITest は1行欄に「so sent Enter」で閉じ、複数行欄は「a newline was probably added」で失敗・inapp-boost は「closed the keyboard by resigning the focused Flutter / React Native text input (no Enter sent)」(r3_e2e_flutter_ios・r2_order_rn_ios ほか。56187b308 の resign は効いた)。数字パッドは inapp-boost で「has no Return key」の赤・XCUITest の作成では Enter で閉じて緑(r4_e2ex_ios_rest・r9_e2ey_ios)。作成者が known_caveats の「Flutter は Enter を送らない」を XCUITest の観測と食い違うと誤読(13 セッションが言及)。次の一手: known_caveats の行に「作成(MCP・XCUITest)と本番(inapp-boost)で違う」の一言を足すか、MCP の ft_hide_keyboard を本番と同じ順にそろえるか
 
 ### OI-609 失敗文の注記が繰り返し出る(ドロワーを開いたままの探索で同じ括弧書きが 2 回・`exist` の `[search]` で「under the soft keyboard」が 10 回)・覆いで断ったのに逆向きの案内を出す
 - 状態: 再現済み
@@ -734,6 +720,9 @@
   - ④E2EX-RN(Android・横向き)の FAB 画面: 拡張 FAB「新規作成」の真裏に文字がほぼ隠れた `#row_f_03` への `exist` が ✅(aultra 3/3。同じ形の `#row_f_04` の textIs は赤。SUT の拡張 FAB が左端に出て崩れている)
   - ⑤E2EY-RN(Android)の A9: 畳んだシートに中心だけ覆われ、文字の上端の数 px だけ見える `#row_main_13` への `exist` / `textIs` が ✅(alocal 4/4。完全に覆われた行には注記が付く = 判定の境目)
   - 原因の観測(追記の分): ①は trace で可視性の確かめの eligibility の段で通したことまで観測(`StepExecutor+VisibilityPipeline.swift` の `stageEligibility` = 型・ラベルの足切りか、iOS の枠が文字の1行より低い `tooShortForText`。どちらで通したかは注記が無く分からない)。②〜⑤は材料不足
+- 測定(2026-12-16・E2EX-iOS の貼り付く見出し・inapp-boost・手元の Simulator 1台): `unexplained-line` の trace に対象の枠 `target` と容器の窓 `window` を足して採った(StepExecutor+VisibilityPipeline.swift)。`#row_s_E9` は target (0,148 402x52)・window (0,160 402x714) = 化けた行は対象の枠のうち窓の上の 12pt の帯(窓の外 = 一覧の上の見出しの帯)から読めている。記録の 278 回の `unexplained-line` は枠が無く、同じ形か数えられない
+- 直さなかった理由(2026-12-16): 「窓の外の帯の行は数えない」で `exist` を赤にできるのは覆いのラベルが読めた回だけで、ほかの回は注記が増えるだけ。覆いの判定(`coverDrawnOver`)は tap と DR-333 の見えている帯の押下でも使う = 窓の外の帯を外すと tap が窓の外を押す形を作りうる。今後の記録で `target` / `window` 付きの `unexplained-line` を数え、帯が窓の外の回と本当に別の文字がある回を見分けられたら直す
+- 検証の所要(2026-12-16): 約 40 分(trace に枠を足す 10 分 → 一時シナリオと既存の2クラスを inapp-boost で1回 10 分 → 記録の `unexplained-line` を数え、直したときの tap への波及を読む 20 分)
 
 ### OI-855 同じ画面の `exist(…, visibility: .hidden)` が、作成の端末では「描かれていない」の緑、本番の端末では「cannot tell」の赤に割れた
 - 状態: 経路確定
@@ -748,19 +737,6 @@
 - 原因の観測: 未観測 — 「ドロワーの板の下か半透明の覆いの下か」は推測。セッションの「ft_start_run が fmAndVision を渡していない」説は根拠が崩れた(run.json の `effectiveSettings` は両方 on。失敗文の誤読は 12/15 に直した) / 12/15 に割れ目を観測(Emulator 赤 1/1・Pixel 3a 緑 1/1・どちらも FM と OCR は on)— 覆いは両方とも木の塗り順で `#drawer_item_inbox`。3a は切り抜きが真っ白で転写が空 → 確定で緑。Emulator は切り抜きの上端に覆いの行「受信箱」の字の断片が入り、FM が `SAMSUNG`(拡大で `士林`)と読む → 非空の食い違う転写は確定にしない設計で cannot tell。割れ目は対象の枠と覆いの行の位置関係(密度・行の高さ)で、覆いの字が切り抜きに入るか
 - 次の一手: 「覆いが木の塗り順で確定していれば、転写が覆いの字の断片でも確定にする」案を、FM が化けた転写(本当に描かれている文字)の反例と見分けられるかを既存の記録で確かめる
 - 関係: OI-839
-
-### OI-842 E2EX-CMP(Android)の横の棚を右端まで送った後の `withScrollLeft { tap("#carousel_item_0") }` が ✅(注記 `acted-outside-container` だけ)なのに押されていない
-- 状態: 経路確定
-- 確認: 58288748e(2026-12-14 の探索 r4)
-- 属性: 要測定・反例と見分ける
-- 運用: 要注意 — 押した結果を確かめれば赤になる(直後の textIs は `native=carousel:4` で赤)
-- 優先度: 中 — 誤った成功だが注記が付き、後続で赤になる
-- 費用: 重 — 見込み・不確か: DSL と MCP で木の読みが違う理由を分けていない
-
-出典: 2026-12-14 の探索 r4 aultra F2(M1Ultra の Pixel 10 Pro(Android 17)・2/2)
-- 観測: `tap("#carousel_item_4", scroll: .right)` → `withScrollLeft { tap("#carousel_item_0") }` が ✅・注記は「容器の外の切れ端で、押下が飲まれるかもしれない」(`acted-outside-container`)。直後の `textIs("native=carousel:0")` は actual `native=carousel:4` で赤。MCP では同じ状態で `#carousel_item_0` が木に居ない
-- 原因の観測: 材料不足 — DSL が押した `#carousel_item_0` の枠(容器の外の切れ端)がどの読みから来たのかを採っていない / 12/15 に再現 2/2(Emulator・Pixel 3a 実機)— `#carousel_item_0` の枠が容器の左の外に完全に出て(見えている幅 0)、`clip-recovery-drag` を2回送っても動かないのに中心を撃って passed にする。断る `acrossAxisLeftoverRefusalIfOutside`(`StepExecutor+Actions.swift`)は軸と直交する外だけで、軸に沿った外は断らない
-- 次の一手: 「救済の後も容器と交わらない(見えている幅 0)対象は軸に沿っても撃たずに断る」を、中心だけ外で枠が掛かるカード等の反例と既存の SUT の全数で見分けられるか確かめる
 
 ### 次の一手: 再現待ち
 ### OI-874 RN(iOS)の in-app の木で縦の一覧の id が落ち、本番(inapp-boost)の `scrollToTop(scrollFrame: "#list_nested")` が「matched nothing … Fix the scrollFrame selector」で赤(作成の XCUITest では通る)

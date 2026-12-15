@@ -150,12 +150,18 @@ extension StepExecutor {
     /// 言うと、最後の観測(要素が無い)と食い違う文言になる(負荷テストの実例: expected "state=idle", actual
     /// "state=idle"・両方の比較が一致、なのに赤)。最後の観測を主に、途中で見えた値は事実として添える
     func vanishedAfterSeenFailure(_ step: FlowStep, subject: String, lastActual: String?,
-                                  lastSnapshot: SnapshotResponse?) -> StepResult.Status {
+                                  lastSnapshot: SnapshotResponse?) async -> StepResult.Status {
         if SystemUIOverEmptyTree.applies(lastSnapshot, waitedForSystemUI: noteCodesThisStep.contains(.waitedForSystemUI)) {
             return failed(.notFound, FailureTextLayout.composed(
                 "element not found on the last read: \(step.locatorSummary)"
                     + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)); on the last read \(SystemUIOverEmptyTree.fact))"
                     + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.remedy)))
+        }
+        if let front = await xcuitestTreeInFrontOfEmptyTree(lastSnapshot) {
+            return failed(.notFound, FailureTextLayout.composed(
+                "element not found on the last read: \(step.locatorSummary)"
+                    + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)); on the last read \(SystemUIOverEmptyTree.xcuitestFact(front)))"
+                    + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.xcuitestRemedy)))
         }
         return failed(.notFound, FailureTextLayout.composed(
             "element not found on the last read: \(step.locatorSummary)"
@@ -350,7 +356,9 @@ extension StepExecutor {
     }
 
     /// 上限まで木が空だったときの失敗文言(事実だけ。アプリが空の画面なのか木が組み上がっていないのかは言わない)
-    static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse, systemUIWaited: Bool = false) -> String {
+    /// `inFront`: in-app の木が空の間にアプリの XCUITest の木に要素があった(`xcuitestTreeInFrontOfEmptyTree`)。照会しない呼び手は nil
+    static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse, systemUIWaited: Bool = false,
+                                        inFront: SnapshotResponse?) -> String {
         if let keyboard = KeyboardWait.fullScreenKeyboardHidingTree(last) {
             return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
                 + " and the soft keyboard covers most of the screen (\(Int(saturating: keyboard.width))x\(Int(saturating: keyboard.height))"
@@ -361,6 +369,10 @@ extension StepExecutor {
         if SystemUIOverEmptyTree.applies(last, waitedForSystemUI: systemUIWaited) {
             return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout: "
                 + SystemUIOverEmptyTree.fact + "." + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.remedy)
+        }
+        if let inFront, SystemUIOverEmptyTree.xcuitestReadsInFront(inApp: last, xcuitest: inFront) {
+            return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout: "
+                + SystemUIOverEmptyTree.xcuitestFact(inFront) + "." + FailureTextLayout.remedyLine(SystemUIOverEmptyTree.xcuitestRemedy)
         }
         return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
             + " so an absent element cannot be told apart from a tree that was not built yet."
@@ -931,7 +943,7 @@ extension StepExecutor {
             : (assert.hasPrefix("value") ? "value" : "text")
         let relation = Self.textMismatchRelation(assert)
         if found, missingOnLastRead {
-            return vanishedAfterSeenFailure(step, subject: subject, lastActual: lastActual,
+            return await vanishedAfterSeenFailure(step, subject: subject, lastActual: lastActual,
                                             lastSnapshot: lastSnapshot)
         }
         // 1度も見つからなかったときだけ、存在のアサーションと同じくアプリの XCUITest の木を1回照会する(DR-199)。in-app の木の id・
@@ -1127,7 +1139,8 @@ extension StepExecutor {
                         continue
                     }
                     return failedWithoutKind(Self.emptyTreeAbsenceMessage("absence", step: step, last: snapshot,
-                                                                           systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI)))
+                                                                           systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI),
+                                                                           inFront: await xcuitestTreeInFrontOfEmptyTree(snapshot)))
                 }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
@@ -1329,7 +1342,7 @@ extension StepExecutor {
         }
         let subject = assert.hasPrefix("value") ? "value" : "text"
         if missingOnLastRead {
-            return vanishedAfterSeenFailure(step, subject: subject, lastActual: lastActual,
+            return await vanishedAfterSeenFailure(step, subject: subject, lastActual: lastActual,
                                             lastSnapshot: lastSnapshot)
         }
         let coverHint = coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen)

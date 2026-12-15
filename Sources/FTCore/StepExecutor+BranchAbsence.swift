@@ -18,7 +18,8 @@ extension StepExecutor {
     /// `subject` = 失敗文の「cannot decide <subject>」に入る呼び手ごとの語(判定は共有・文言は呼び手ごと。既定値は置かない)
     public func branchAbsenceReading(snapshot: SnapshotResponse, step: FlowStep, subject: String) async -> BranchAbsenceReading {
         if EmptyTreeAbsence.isEmpty(snapshot) {
-            return BranchAbsenceReading(undecidable: Self.emptyTreeAbsenceMessage(subject, step: step, last: snapshot),
+            return BranchAbsenceReading(undecidable: Self.emptyTreeAbsenceMessage(subject, step: step, last: snapshot,
+                                                                                inFront: await xcuitestTreeInFrontOfEmptyTree(snapshot)),
                                         behindModal: nil)
         }
         return BranchAbsenceReading(undecidable: nil, behindModal: await absenceBehindModalNote(snapshot, step: step))

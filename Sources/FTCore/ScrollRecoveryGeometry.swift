@@ -139,6 +139,21 @@ enum ScrollRecoveryGeometry {
         }
     }
 
+    /// 要素の中心が容器の窓の外へ**探索の軸の向きに**外れ、枠が軸の向きで窓と交わらない(見えている長さ 0)か。
+    /// 救済の送りの後もこれなら、窓の外は描かれない = 人には押せない(例: 送っても動かない横の棚の左の外のカード)。
+    /// 中心だけ外で枠が窓に掛かっている対象は見えている = false
+    static func hasNoVisibleLengthAlongSwipeAxis(_ element: ElementInfo, container: FTRect, searching finger: FTSwipeDirection) -> Bool {
+        let f = element.frame
+        switch finger {
+        case .up, .down:
+            guard f.centerY < container.y || f.centerY > container.y + container.height else { return false }
+            return min(f.y + f.height, container.y + container.height) - max(f.y, container.y) <= 0
+        case .left, .right:
+            guard f.centerX < container.x || f.centerX > container.x + container.width else { return false }
+            return min(f.x + f.width, container.x + container.width) - max(f.x, container.x) <= 0
+        }
+    }
+
     static func recoveryDirection(for element: ElementInfo, container: FTRect,
                                   searching finger: FTSwipeDirection) -> FTSwipeDirection {
         let frame = element.frame

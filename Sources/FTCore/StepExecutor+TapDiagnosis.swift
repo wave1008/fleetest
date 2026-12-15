@@ -34,16 +34,34 @@ extension StepExecutor {
                 + " withScrollRight(scrollFrame: <that container>) { } (or withScrollLeft), and then touch it")
     }
 
-    /// `acrossAxisLeftoverRefusal` を言う場面か(救済の後も対象が容器の窓の外へ軸と直交する向きに外れ、枠が窓と交わらない = 見えている幅 0)。
-    /// 中心だけ外で枠が窓に掛かっているカードは見えているので nil(断らない)
+    /// 救済の送りの後も、容器の窓の外へ探索の軸の向きに外れたままの対象に撃たない断り(送っても窓へ入らなかった。窓の外は描かれない)
+    static func alongAxisLeftoverRefusal(_ step: FlowStep, target: ElementInfo, container: FTRect, trace: [String]) -> String {
+        "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(target)), which is still outside the visible window of its"
+            + " scroll container \(StepTraceFormat.rect(container)) (along the search direction) after the rescue swipes, so none of it is drawn on the screen (nothing was touched)."
+            + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
+            + FailureTextLayout.remedyLine("Scroll that container toward it until it is drawn, for example withScrollLeft(scrollFrame: <that container>) { }"
+                + " (or withScrollRight / withScrollUp / withScrollDown), and then touch it")
+    }
+
+    /// 撃たずに断る場面か: 救済の後も対象の枠が容器の窓と交わらない(見えている幅・長さ 0)。軸と直交する向きの外(`acrossAxisLeftoverRefusal`)と
+    /// 軸の向きの外(`alongAxisLeftoverRefusal`)。中心だけ外で枠が窓に掛かっているカードは見えているので nil(断らない)。
+    /// in-app ブリッジの ref のタップは窓の外の要素も発火させる(`#card_1_05`)が、人には押せない形なので断る側。
+    /// 軸の向きは `rescueSentAndTargetFollowed`(救済の払いを1本以上送り、`ghostDidNotMove` でない)のときだけ断る: 払っていない回は文の
+    /// 「after the rescue swipes」が嘘になり、対象だけ動かなかった回は容器の読み違い(中身でない物を外と読んだ)= 描かれている物を断る
     static func acrossAxisLeftoverRefusalIfOutside(_ step: FlowStep, target: ElementInfo?, in snapshot: SnapshotResponse,
-                                                   trace: [String]) -> String? {
+                                                   trace: [String], rescueSentAndTargetFollowed: Bool) -> String? {
         let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
         guard let target,
-              let container = ContainerGeometry.clippingContainer(of: target, in: snapshot.elements, inferring: step.containerInference ?? true),
-              ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(target, container: container, searching: finger),
-              ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger) else { return nil }
-        return acrossAxisLeftoverRefusal(step, target: target, container: container, trace: trace)
+              let container = ContainerGeometry.clippingContainer(of: target, in: snapshot.elements, inferring: step.containerInference ?? true)
+        else { return nil }
+        if ScrollRecoveryGeometry.isOutsideAcrossSwipeAxis(target, container: container, searching: finger),
+           ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger) {
+            return acrossAxisLeftoverRefusal(step, target: target, container: container, trace: trace)
+        }
+        if rescueSentAndTargetFollowed, ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(target, container: container, searching: finger) {
+            return alongAxisLeftoverRefusal(step, target: target, container: container, trace: trace)
+        }
+        return nil
     }
 
     /// 直前のタップについて、失敗した側の木から**分かることだけ**を失敗文言へ添える。

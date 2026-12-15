@@ -332,6 +332,15 @@ extension StepExecutor {
         let scope = Self.scopeReasonHint(step, snapshot?.elements, isAndroid: isAndroid, framework: uiFramework)
         if !scope.isEmpty { return scope }
         if let inModal = Self.scopeIsTheModalHint(step, snapshot) { return inModal }
+        // 木が空で終わった回だけ、システムの UI を待った注記と XCUITest の木の照会を空の木の言い分へ渡す(tap の経路と同じ)。
+        // 呼び手が他の理由を言った回は重ねない(失敗の文に載る案内は1つ = tap の連鎖で reasonHint が先に勝つのと同じ)
+        if askFlutterDialog, let snapshot, EmptyTreeAbsence.isEmpty(snapshot) {
+            let inFront = await xcuitestTreeInFrontOfEmptyTree(snapshot)
+            if let modal = Self.modalScopeHint(snapshot, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI), inFront: inFront) {
+                return modal
+            }
+            if let clause = SystemUIOverEmptyTree.emptyTreeClause(inApp: snapshot, xcuitest: inFront) { return clause }
+        }
         if let covered = Self.coverReportHint(snapshot) { return covered }
         guard askFlutterDialog else { return "" }
         return await flutterDialogHint(snapshot, step: step) ?? ""

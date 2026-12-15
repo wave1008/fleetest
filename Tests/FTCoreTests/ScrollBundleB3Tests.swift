@@ -61,6 +61,47 @@ final class ScrollBundleB3Tests: XCTestCase {
         XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleWidthAcrossSwipeAxis(elY(499), container: column, searching: .left))
     }
 
+    /// 軸の向きの外: 中心が窓の外で、枠が軸の向きで窓と交わらないときだけ断る(Android CMP の横の棚の実測の枠)
+    func testAlongAxisRefusalNeedsZeroVisibleLength() {
+        let shelf = FTRect(x: 288, y: 516, width: 944, height: 432)   // 窓の左端 288
+        func el(_ x: Double) -> ElementInfo {
+            ElementInfo(ref: 1, type: "other", identifier: "carousel_item_0", label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: 516, width: 72, height: 432), depth: 1)
+        }
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(el(216), container: shelf, searching: .left), "左の外に接するだけのカード")
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(el(100), container: shelf, searching: .right))
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(el(217), container: shelf, searching: .left), "1px 見えているカードを断った")
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(el(400), container: shelf, searching: .left))
+        // 縦の探索では軸の向き = 縦を見る(横の外は直交側の判定の受け持ち)
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(el(216), container: shelf, searching: .up))
+        let column = FTRect(x: 0, y: 100, width: 200, height: 400)
+        func elY(_ y: Double) -> ElementInfo {
+            ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 100, height: 100), depth: 1)
+        }
+        XCTAssertTrue(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(elY(500), container: column, searching: .up))
+        XCTAssertFalse(ScrollRecoveryGeometry.hasNoVisibleLengthAlongSwipeAxis(elY(499), container: column, searching: .up))
+    }
+
+    /// 断りの文: 軸の向きの外は along の文、直交の外は across の文(横の棚の形を木ごと通す)
+    func testLeftoverRefusalPicksTheAxis() {
+        let shelf = ElementInfo(ref: 1, type: "scrollView", identifier: "carousel", label: nil, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 288, y: 516, width: 944, height: 432), depth: 1, scrollable: true)
+        let card = ElementInfo(ref: 2, type: "other", identifier: "carousel_item_0", label: nil, value: nil, placeholder: nil, enabled: true,
+                               frame: FTRect(x: 216, y: 516, width: 72, height: 432), depth: 2)
+        let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1080, height: 2400), elements: [shelf, card], truncatedCount: 0)
+        var step = FlowStep(action: "tap", locator: FlowLocator(id: "carousel_item_0"))
+        step.direction = FTSwipeDirection.right.rawValue
+        let along = StepExecutor.acrossAxisLeftoverRefusalIfOutside(step, target: card, in: snapshot, trace: [], rescueSentAndTargetFollowed: true)
+        XCTAssertTrue(along?.contains("along the search direction") == true, along ?? "nil")
+        // 払っていない回・対象だけ動かなかった回は軸の向きでは断らない(従来どおり注記つきで撃つ)
+        XCTAssertNil(StepExecutor.acrossAxisLeftoverRefusalIfOutside(step, target: card, in: snapshot, trace: [], rescueSentAndTargetFollowed: false))
+        step.direction = FTSwipeDirection.up.rawValue
+        // 直交の向きは払いの事実に依らず断る
+        let across = StepExecutor.acrossAxisLeftoverRefusalIfOutside(step, target: card, in: snapshot, trace: [], rescueSentAndTargetFollowed: false)
+        XCTAssertTrue(across?.contains("across the search direction") == true, across ?? "nil")
+    }
+
     /// 配線: 断りは中心の判定と交わりの判定の両方を通る
     func testAcrossAxisRefusalIsWiredToTheVisibleWidth() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -69,6 +110,7 @@ final class ScrollBundleB3Tests: XCTestCase {
         let judge = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+TapDiagnosis.swift"), encoding: .utf8)
         XCTAssertTrue(judge.contains("isOutsideAcrossSwipeAxis(target, container: container, searching: finger)"))
         XCTAssertTrue(judge.contains("hasNoVisibleWidthAcrossSwipeAxis(target, container: container, searching: finger)"))
+        XCTAssertTrue(source.contains("rescueSentAndTargetFollowed: ghostSwipes > 0 && !ghostDidNotMove"), "軸の向きの断りが払いの事実を見ていない")
     }
 
     /// 対象の居る棚が分かれば、その1つだけを名指す
