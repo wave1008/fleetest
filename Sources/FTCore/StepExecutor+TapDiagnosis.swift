@@ -16,6 +16,14 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine("Scroll the list until it is drawn first (for example scrollTo or scrollToBottom()) and then touch it")
     }
 
+    /// `scroll: .noScroll` を明示したステップで、容器の外と報告されたままの対象に撃たない断り(救済の払いも送らない = DR-332)
+    static func noScrollLeftoverRefusal(_ step: FlowStep, target: ElementInfo?, trace: [String]) -> String {
+        "did not touch \(step.locatorSummary): it resolved to \(target.map(TapTargetGeometry.describe) ?? "an element"), which is reported"
+            + " outside its scroll container, and scroll: .noScroll sends no swipe, so it was not brought back into the container (nothing was touched)."
+            + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
+            + FailureTextLayout.remedyLine("To let the tool scroll it into view, pass a direction (scroll: .down etc.) or leave out scroll: .noScroll")
+    }
+
     /// 救済の後も、容器の窓の外へ探索の軸と直交する向きに外れたままの対象に撃たない断り(横の棚の窓の外のカード。
     /// 窓の外は画面に掛かっていても描かれない = 見えている幅 0)
     static func acrossAxisLeftoverRefusal(_ step: FlowStep, target: ElementInfo, container: FTRect, trace: [String]) -> String {

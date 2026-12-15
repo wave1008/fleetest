@@ -431,6 +431,8 @@ public enum ScenarioCodeGen {
     /// scrollTo ケースの写像と同じ規則だが、これらの scroll 既定は「探索しない」(nil)なので
     /// scrollTo と違い `.down` を特別扱いしない
     private static func searchScrollArgs(_ step: FlowStep) -> String {
+        // 明示の `.noScroll` は向き nil に畳まれるので印で戻す(落とすと下書きの行が救済の払いを撃つ = MCP と割れる。DR-332)
+        if step.noScroll == true, step.direction == nil { return ", scroll: .noScroll" }
         guard let swipe = step.direction.flatMap(FTSwipeDirection.init(rawValue:)),
               let scroll = FTScrollDirection.allCases.first(where: { $0.swipe == swipe }) else {
             return ""

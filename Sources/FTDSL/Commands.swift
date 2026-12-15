@@ -303,8 +303,9 @@ func tapImpl(_ selector: FTSelector, holdSeconds: Double, maxGestureSeconds: Dou
              scroll: FTScrollOption?, maxSwipes: Int?, containerInference: Bool?,
              file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "tap")
+    let noScroll: Bool? = scroll == .noScroll ? true : nil  // 下で `scroll` を解決後の向きで覆う前に読む(DR-332)
     let scroll = core.effectiveScroll(scroll)
-    let step = FlowStep(action: "tap", locator: selector.primary,
+    var step = FlowStep(action: "tap", locator: selector.primary,
                         fallbacks: selector.stepFallbacks,
                         direction: scroll?.swipe.rawValue,
                         timeout: waitSeconds, maxSwipes: scroll == nil ? nil : (maxSwipes ?? core.tunables.defaultMaxSwipes),
@@ -315,6 +316,7 @@ func tapImpl(_ selector: FTSelector, holdSeconds: Double, maxGestureSeconds: Dou
                         containerInference: core.effectiveContainerInference(containerInference),
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil),
                         linkText: linkText)
+    step.noScroll = noScroll
     let hold = holdSeconds == FlowStep.defaultTapHoldSeconds ? "" : " (hold \(FTSeconds.format(holdSeconds))s)"
     let result = perform("tap", selector, step: step,
                          description: "tap \"\(selector.text)\"" + hold,
@@ -371,8 +373,9 @@ func holdImpl(_ selector: FTSelector, holdSeconds: Double?, maxGestureSeconds: D
              file: StaticString, line: UInt, _ body: () -> Void) -> FTElement {
     let core = FTRuntime.requireCore(command: "hold")
     let holdSeconds = holdSeconds ?? core.tunables.defaultHoldDuration
+    let noScroll: Bool? = scroll == .noScroll ? true : nil  // 下で `scroll` を解決後の向きで覆う前に読む(DR-332)
     let scroll = core.effectiveScroll(scroll)
-    let step = FlowStep(action: "holdStart", locator: selector.primary,
+    var step = FlowStep(action: "holdStart", locator: selector.primary,
                         fallbacks: selector.stepFallbacks,
                         direction: scroll?.swipe.rawValue,
                         timeout: waitSeconds, maxSwipes: scroll == nil ? nil : (maxSwipes ?? core.tunables.defaultMaxSwipes),
@@ -380,6 +383,7 @@ func holdImpl(_ selector: FTSelector, holdSeconds: Double?, maxGestureSeconds: D
                         maxGestureSeconds: maxGestureSeconds,
                         settle: stepSettle(settle),
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
+    step.noScroll = noScroll
     let description = "hold \"\(selector.text)\" (\(FTSeconds.format(holdSeconds))s)"
     let result = perform("hold", selector, step: step, description: description, file: file, line: line)
     // 押している間(中のステップと離す操作)は減速しない(FTDriveCore.holdsInProgress)
@@ -471,6 +475,7 @@ func typeImpl(_ selector: FTSelector, _ text: String, replace: Bool, settle: Boo
                       scroll: FTScrollOption?, maxSwipes: Int?,
                       file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "type")
+    let noScroll: Bool? = scroll == .noScroll ? true : nil  // 下で `scroll` を解決後の向きで覆う前に読む(DR-332)
     let scroll = core.effectiveScroll(scroll)
     var step = FlowStep(action: "type", locator: selector.primary,
                         fallbacks: selector.stepFallbacks,
@@ -478,6 +483,7 @@ func typeImpl(_ selector: FTSelector, _ text: String, replace: Bool, settle: Boo
                         maxSwipes: scroll == nil ? nil : (maxSwipes ?? core.tunables.defaultMaxSwipes),
                         settle: stepSettle(settle),
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
+    step.noScroll = noScroll
     step.replace = replace ? true : nil
     let suffix = replace ? " (replace)" : ""
     // 表示だけエスケープする(打鍵内容の `step.text` は生のまま)
@@ -511,13 +517,15 @@ private func clearInputImpl(_ selector: FTSelector, settle: Bool, waitSeconds: D
                             scroll: FTScrollOption?, maxSwipes: Int?,
                             file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "clearInput")
+    let noScroll: Bool? = scroll == .noScroll ? true : nil  // 下で `scroll` を解決後の向きで覆う前に読む(DR-332)
     let scroll = core.effectiveScroll(scroll)
-    let step = FlowStep(action: "clearInput", locator: selector.primary,
+    var step = FlowStep(action: "clearInput", locator: selector.primary,
                         fallbacks: selector.stepFallbacks,
                         direction: scroll?.swipe.rawValue, timeout: waitSeconds,
                         maxSwipes: scroll == nil ? nil : (maxSwipes ?? core.tunables.defaultMaxSwipes),
                         settle: stepSettle(settle),
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
+    step.noScroll = noScroll
     let result = perform("clearInput", selector, step: step,
                          description: "clearInput \"\(selector.text)\"",
                          file: file, line: line)

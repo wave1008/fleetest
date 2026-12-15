@@ -360,6 +360,7 @@ extension StepExecutor {
         // 救済の「送り」1回(2周目以降の再試行から呼ぶ・両分岐で同じ救済)。撮り直し・再解決・打ち切りは呼び手の周回の末尾。関所を外したステップは撃たない
         func sendGhostRescue(_ element: ElementInfo, phase: inout PhaseAccumulator) async throws {
             guard liftedModalFramesThisStep == nil else { return ghostTrace.append("\(traceRect(element.frame)): not sent (searched behind an open sheet)") }
+            guard step.noScroll != true else { return ghostTrace.append("\(traceRect(element.frame)): not sent (scroll: .noScroll)") }
             frameBeforeGhostSwipe = element.frame
             framesBeforeGhostSwipe = snapshot.elements.map(\.frame)
             let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
@@ -633,6 +634,10 @@ extension StepExecutor {
                 + (ghostDidNotMove ? " and did not move when the container was swiped, so no more swipes were sent" : "")
                 + (grabsOnly ? "" : "; the interaction may be swallowed")
                 + (ghostTrace.isEmpty ? "" : " [rescue: " + ghostTrace.joined(separator: "; ") + "]")
+            // `scroll: .noScroll` の明示は救済の払いも送らない(上の `sendGhostRescue`)= 外のまま押すと背面の物に当たるか飲まれる(DR-332)
+            if !grabsOnly, step.noScroll == true {
+                return StepOutcome(status: failed(.notFound, Self.noScrollLeftoverRefusal(step, target: resolved?.0, trace: ghostTrace)))
+            }
             // 救済の後も容器の窓の外(軸と直交する向き)に居て、枠が窓と交わらない(見えている幅 0)対象は人に押せない = 撃たない(画面との交わりだけでは
             // 棚の切り取りが見えず「描かれている」と数えていた)。中心だけ外で枠が窓に掛かっているカードは見えているので断らない
             if !grabsOnly, let refusal = Self.acrossAxisLeftoverRefusalIfOutside(step, target: resolved?.0, in: snapshot, trace: ghostTrace) {

@@ -26,6 +26,7 @@ tap(x: 120, y: 640)                    // セレクタで指せないときだ�
 
 ## 注意点
 
+- **`scroll: .noScroll` を渡したとき**: 対象がスクロールの一覧の外にあると報告された場合(一覧の窓の外に残った行など)でも、一覧を送って引き戻しません。外のまま押すと背面の物に当たるか何も起きないので、押さずにステップを失敗にします(`did not touch <セレクタ>: … scroll: .noScroll sends no swipe, so it was not brought back into the container (nothing was touched)`)。`scroll:` を省いた `tap` は、従来どおり一覧を送って引き戻してから押します。`type`・`clearInput`・`hold` も同じです。
 - **重なりの順(どの要素が手前に描かれているか)を、ツールが画面から知れるとき**だけ、次の3つ(複数一致・覆われた中心・覆いの下の一覧外の対象)が働きます。知れるのは
   iOS の UIKit・React Native のアプリ(inapp-boost モード)と、Android の View・React Native のアプリです。
 - **同じセレクタに複数の要素が一致するとき**: 先頭の要素が手前の別の要素に覆われていて、覆われていない要素が別にあれば、

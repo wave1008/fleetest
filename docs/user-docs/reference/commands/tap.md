@@ -26,6 +26,7 @@ tap(x: 120, y: 640)                    // only when no selector is available
 
 ## Notes
 
+- **With `scroll: .noScroll`**: when the target is reported outside its scroll list (a row left outside the list's window, for example), the list is not scrolled to bring it back. Pressing it there would hit what is behind or do nothing, so nothing is tapped and the step fails (`did not touch <selector>: … scroll: .noScroll sends no swipe, so it was not brought back into the container (nothing was touched)`). A `tap` without `scroll:` still scrolls the list to bring the target back before pressing it. `type`, `clearInput` and `hold` behave the same.
 - The next three (several matches, a covered centre, an off-list target under a cover) apply **only when the tool can tell from the screen which element is drawn in front** — iOS apps built
   with UIKit or React Native (inapp-boost mode), and Android apps built with Views or React Native.
 - **When several elements match the selector**: if the first one is covered by another element in front and an uncovered

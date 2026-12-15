@@ -250,6 +250,7 @@
 - [settle: false は操作後の落ち着き待ちを省く](../commands/swipe_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 
 ### tap, tapAppIcon
+- [`scroll: .noScroll` は一覧の外と報告された対象を引き戻さない](../commands/tap_ja.md#注意点) — 押さずに失敗します。引き戻してから押すなら `scroll:` を省きます。
 - [重なりの順を知れる画面でだけ3つの保護が働く](../commands/tap_ja.md#注意点) — 知れるのは iOS の UIKit・React Native(inapp-boost)と、Android の View・React Native です。
 - [同じセレクタに複数一致するとき、覆われた先頭を避けて押す](../commands/tap_ja.md#注意点) — 覆われていない要素を押します(注記付き)。全部覆われているときは何も押さず失敗します。
 - [対象の中心がタブバーや固定フッタの下にあると、見えている部分を押す](../commands/tap_ja.md#注意点) — まず一覧を送って外し、外せなければ見えている部分を押します。薄すぎる(8pt/8dp 未満)と失敗します。

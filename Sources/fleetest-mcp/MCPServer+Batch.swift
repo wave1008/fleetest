@@ -86,7 +86,7 @@ extension MCPServer {
             }
             let selector = try requiredBatchSelector(raw, command: "tap")
             let search = try batchSearch(raw, command: "tap")
-            let step = FlowStep(action: "tap", locator: selector.primary,
+            var step = FlowStep(action: "tap", locator: selector.primary,
                                 fallbacks: batchFallbacks(selector),
                                 direction: search.direction,
                                 timeout: raw["waitSeconds"] as? Double, maxSwipes: search.maxSwipes,
@@ -95,6 +95,7 @@ extension MCPServer {
                                 // nil = 実行器の既定(プロファイルの containerInference)。DSL の明示 > 既定と同じ順
                                 containerInference: raw["containerInference"] as? Bool,
                                 linkText: raw["linkText"] as? String)
+            step.noScroll = batchNoScroll(raw)
             return (step, "tap \"\(selector.text)\"")
         },
         "select": BatchStepBuilder(keys: ["selector", "visibility", "waitSeconds", "scroll", "maxSwipes"]) { raw in
@@ -131,6 +132,7 @@ extension MCPServer {
                                 timeout: raw["waitSeconds"] as? Double, maxSwipes: search.maxSwipes,
                                 settle: batchSettle(raw))
             step.replace = replace ? true : nil
+            step.noScroll = batchNoScroll(raw)
             let target = selector.map { " \"\($0.text)\"" } ?? ""
             let suffix = replace ? " (replace)" : ""
             return (step, "type\(target) \"\(text)\"\(suffix)")
@@ -174,11 +176,12 @@ extension MCPServer {
         "clearInput": BatchStepBuilder(keys: ["selector", "settle", "waitSeconds", "scroll", "maxSwipes"]) { raw in
             let selector = try optionalBatchSelector(raw)
             let search = try batchSearch(raw, command: "clearInput", hasSelector: selector != nil)
-            let step = FlowStep(action: "clearInput", locator: selector?.primary,
+            var step = FlowStep(action: "clearInput", locator: selector?.primary,
                                 fallbacks: selector.flatMap(batchFallbacks),
                                 direction: search.direction,
                                 timeout: raw["waitSeconds"] as? Double, maxSwipes: search.maxSwipes,
                                 settle: batchSettle(raw))
+            step.noScroll = batchNoScroll(raw)
             return (step, selector.map { "clearInput \"\($0.text)\"" } ?? "clearInput")
         },
         "swipe": BatchStepBuilder(keys: ["direction", "settle"]) { raw in
@@ -357,7 +360,7 @@ extension MCPServer {
 
     /// `scroll:`(DSL の `FTScrollOption`)と `maxSwipes:` を FlowStep の探索欄へ写す(DSL の tapImpl 等と同じ規則:
     /// direction は**指の向き**・maxSwipes は探索するときだけ載せる)。バッチに `withScroll*` の文脈は無いので
-    /// `.noScroll` は省略と同じ。**`maxSwipes:` だけ・セレクタ無しの `scroll:` は断る**(指定したのに効かない形)
+    /// `.noScroll` は探索の欄では省略と同じ(明示の印は `batchNoScroll`)。**`maxSwipes:` だけ・セレクタ無しの `scroll:` は断る**(指定したのに効かない形)
     private static func batchSearch(_ raw: [String: Any], command: String,
                                     hasSelector: Bool = true) throws -> (direction: String?, maxSwipes: Int?) {
         guard let text = raw["scroll"] as? String, text != "noScroll" else {
@@ -373,6 +376,11 @@ extension MCPServer {
             throw MCPError("\(command): scroll: searches for the target, so it needs a selector")
         }
         return (direction.swipe.rawValue, raw["maxSwipes"] as? Int ?? FlowStep.defaultMaxSwipes)
+    }
+
+    /// `scroll: .noScroll` の明示(DSL の tapImpl 等と同じ写し = `FlowStep.noScroll`。探索の欄は省略と同じだが、救済の払いも送らない)
+    private static func batchNoScroll(_ raw: [String: Any]) -> Bool? {
+        (raw["scroll"] as? String) == "noScroll" ? true : nil
     }
 
     private static func optionalBatchSelector(_ raw: [String: Any]) throws -> FTSelector? {

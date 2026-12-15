@@ -284,6 +284,15 @@
         "S0010": { "expect": "red", "command": "tap", "detailContains": ["its centre is covered by #list_queue", "which the app reports is drawn in front of it", "nothing was touched"], "notesContains": ["occluder-order-from-semantics"] },
         "S0020": { "expect": "red", "command": "tap", "detailContains": ["did not touch id=row_main_12", "its centre is covered by #list_queue", "which the app reports is drawn in front of it", "nothing was touched"], "notesContains": ["occluder-order-from-semantics"] }
       }
+    },
+    {
+      "project": "E2EY-CMP", "file": "90_noScrollで一覧の外の行.swift", "profile": "ios-inapp-boost", "os": "ios",
+      "class": "noScrollで一覧の外の行を押さない",
+      "guards": "scroll: .noScroll を明示した tap は、容器の外と報告された行を引き戻す救済の払いを送らず、外のままなら押さずに断る(DR-332)。省略した tap は従来どおり引き戻して押す",
+      "watches": ["Sources/FTCore/StepExecutor+Actions.swift", "Sources/FTCore/StepExecutor+TapDiagnosis.swift", "Sources/FTCore/Flow.swift", "Sources/FTDSL/Commands.swift"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "tap", "detailContains": ["did not touch id=row_main_07", "scroll: .noScroll sends no swipe", "nothing was touched"] }
+      }
     }
   ],
   "photosAlertCleanup": {

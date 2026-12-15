@@ -45,6 +45,21 @@ final class TapGhostRescueWithWaitTests: XCTestCase {
         XCTAssertTrue(note.contains("-> (0,400 390x60)"), note)
     }
 
+    /// `scroll: .noScroll` を明示した tap は救済の払いも送らず、容器の外のままなら押さずに断る(DR-332: 半分のシートの裏の行を出すために背面の一覧を払って押した)。
+    /// 待ち付き・待ち無しの両分岐とも。印の無い tap は従来どおり救済する(上の陽性対照)
+    func testExplicitNoScrollSendsNoRescueAndRefusesTheGhost() async {
+        for timeout in [nil, 2.0] as [Double?] {
+            let driver = GhostUntilScrolledDriver()
+            var step = FlowStep(action: "tap", locator: FlowLocator(id: "row_30"), timeout: timeout, occlusionGuard: false)
+            step.noScroll = true
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+            guard case .failed(let message) = outcome.status else { XCTFail("timeout \(String(describing: timeout)): \(outcome.status)"); continue }
+            XCTAssertEqual(driver.scrolls, 0, "timeout \(String(describing: timeout)): .noScroll なのに送った")
+            XCTAssertEqual(driver.tapCount, 0, "timeout \(String(describing: timeout)): 容器の外のまま押した")
+            XCTAssertTrue(message.description.contains("scroll: .noScroll sends no swipe"), message.description)
+        }
+    }
+
     /// 送っても戻らない ghost に、待ち付きの分岐が既定の分岐より多く送らない(既定は attempt 1..N-1 で送る = N-1 回。
     /// 1回多いと行き過ぎて対象を容器の外へ押し戻す)
     func testWaitPathSendsNoMoreRescuesThanTheDefaultPath() async {

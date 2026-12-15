@@ -739,6 +739,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 再発(探索 2026-11-29(`_work/explore-20261129/findings-r<周>-<担当>.md`・版 5913887e4)・r3-im4 F1 の追記): E2EY-CMP の iOS の隠れた上部バーの `#btn_top_action` への `tap(scroll: .up)` が xcuitest で 8/8 ✅ なのに押せていない(hide=row_h_40 のまま)・SwiftUI の xcuitest も 3/8 が同じ。上の「CMP の隠れるバー … への触る操作が ✅」と同じ形の見込み(木は未採取)。範囲とモードの割れは OI-422
 - 再発(2026-12-13・探索 r5 iultra F1): E2EY-CMP の iOS(M1Ultra -01・inapp-boost)の隠れるバーで、下へ送って `bars=hidden` の後の `tap("#fab_hiding")` が ✅・echo `hide=fab`(縦 3/3 + 1/1・横 1/1・run 20261212-195644Z-8fcd86dd ほか)。simctl のスクリーンショットに FAB は描かれていない(木は `#fab_hiding (330,856 56x56)` を残す)。同じ ✅ の注記は「its centre (358, 884) is outside the visible screen, although part of it (56x18) is drawn … this may have done nothing」= 押下が届いた事実と逆。撃った点(中心か見えている部分か)は記録に無い。E2EY-RN(2/2)・E2EY-Flutter(4/4)は隠れた FAB が木から消えて「cannot resolve … add scroll:」の赤
 
+- 再発(2026-12-15・DR-332 で直した残件から移す): E2EY-CMP の引き伸ばせるシートを半分に開いたまま、XCUITest の ft_run_scenario で `tap("#row_main_10", scroll: .noScroll)` が注記なしの ✅ で `player=none`(押したことになっているが行は選ばれない。iPad Air 11)。inapp-boost の側(救済の払いで背面を送って押す)は DR-332 で直した
 ### OI-58 枠なしの払い・探索の払いの始点が容器の外に落ちる
 - 状態: 据え置き
 - 確認: コミット未記録(2026-11-07)

@@ -48,6 +48,9 @@ public struct FlowStep: Codable, Sendable {
     public var timeout: Double?
     /// scrollTo のスクロール回数上限(省略時 8)
     public var maxSwipes: Int?
+    /// `scroll: .noScroll` を明示した(true だけ載せる)。向き nil は「引数を省いた」と同じ形に畳まれるので、送らない明示はこの欄で運ぶ。
+    /// 明示したステップは、容器の外と報告された対象を引き戻す救済の払いも送らず、外のままなら押さずに断る(DR-332)
+    public var noScroll: Bool?
     /// tap の長押し秒数(nil / 0 = 通常タップ)。既定と同じなら nil のまま置く
     /// (生成コード・JSON を既定ケースで太らせないため)。swipeElementToElement では移動時間(秒)
     public var duration: Double?
