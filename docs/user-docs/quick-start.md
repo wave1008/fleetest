@@ -263,6 +263,8 @@ Expected result:
 
 - The result appears in the Test Sessions tab.
 
+- Click the latest session to open the recording player.
+
 ## 9. Read the results
 
 Click the report link in the run log to open the report.

@@ -262,6 +262,12 @@ VSCode からは **Test Explorer** でシナリオを選び、**実行**をク�
 
 - テストセッションタブに結果が出ます。
 
+<img src="images/quick_start/ja/test_sessions.png" width="640" alt="テストセッションタブに実行の結果が並んだところ">
+
+- 直近のセッションをクリックすると、録画の再生画面が表示されます。
+
+<img src="images/quick_start/ja/session_replay.png" width="640" alt="テストセッションの録画の再生画面">
+
 ## 9. 結果を見る
 
 実行ログの report のハイパーリンクをクリックするとレポートが開きます。
@@ -291,7 +297,7 @@ project1の直近の実行結果を要約して。
 
 - 実行結果の要約が返ります。
 
-<img src="images/quick_start/ja/run_summary.png" width="600" alt="AIアシスタントが返した実行結果の要約">
+<img src="images/quick_start/ja/run_summary.png" width="300" alt="AIアシスタントが返した実行結果の要約">
 
 ## 10. トラブルシュート
 
