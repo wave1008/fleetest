@@ -309,7 +309,10 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 原因の観測: 材料不足 — 閉じたのが払いであることは trace で観測。xcuitest の素の `/snapshot` はダイアログを示す欄を持たない(トップの欄は elements・truncatedCount・keyboardShown・safeAreaTop・screen だけ、全要素の axClass は "UIView")ので、inapp-boost の関所(`modalScope` の申告)の入力が無い。確認ダイアログの木に role alert は無い(アラートは `AlertTreeScope` で断る) / 12/15 に xcuitest の木を採った(Simulator)— SwiftUI の確認ダイアログは `sheet (81,62 240x136)`、アラートは `alert "確認" (41,388 320x126)` の型で木に出る。CMP のダイアログ・ボトムシートは scrollView と button・staticText だけで、sheet / alert の型は無い / 12/15 に SwiftUI の形を直した(xcuitest の木に sheet の型があって対象がその外なら払う前に断る)。Simulator の xcuitest で `tap` / `exist` の `scroll: .down` とも 2/2 で「a sheet … is in front at (81,62 240x136) … nothing was swiped」で断る。残るのは CMP のダイアログ・ボトムシートの形で、xcuitest の木に sheet / alert の型が無く判定の材料が無い
 - 直し方: 未定。xcuitest で「アプリ自身のモーダルが前面」を言える材料(ランナーの照会)を測るところから。少なくとも払いの直後の木で前面の要素が全部消えたら止める(Android の `androidCoverGone` と同じ考え方)案は、反例(払いで画面が普通に変わる一覧)を既存の SUT で見分けられるかを先に確かめる
 - 追記(2026-12-11・探索 r4 ilocal F3・xcuitest・E2EX-iOS): アクションシートが前面のとき、探索の失敗文がシートを名指さない(DSL の `scrollTo`・MCP の `ft_scroll_to`)。縦では探索がシートを閉じ、DSL の `select` は ⚠️ のまま続いて裏の要素が見える・MCP は「Raise maxSwipes」(約 9.5 秒)。横ではシートが残り名指しも案内も無い(2/2)= 向きで割れる
-- 次の一手: CMP の覆いを xcuitest の木で示す材料(型・申告)が手に入ったら見直す
+- 測定(2026-12-15・手元 iPhone 18 Pro(iOS 27.2)-01・xcuitest の木を MCP で採った): **CMP のダイアログ**(E2E-CMP `#btn_show_dialog`)の木は `scrollView (0,0 402x874)` とダイアログの中身(題名 85,403・キャンセル・OK)の5要素だけで、裏の画面の要素は全部木から外れる。暗幕の要素も sheet / alert の型も無い。**CMP のボトムシート**(E2EX-CMP `#btn_open_sheet`)の木も裏の要素は全部外れ、シートの中身(ドラッグハンドル 177,437・見出し・選択肢・行)に加えて、シートの上を覆う押せる要素 `button "シートを閉じる" (0,0 402x437)`(子なし・Material 3 の暗幕。ラベルは OS の言語で変わる)が出る。半分のシート(背面を操作できる形 = OI-879)は暗幕を持たず、裏の要素も木に残る
+- 見立て(推測・未検証): ボトムシートは「画面の上端から幅いっぱいに、残りの要素が始まる位置までを覆う、子の無い押せる要素」を幾何だけで暗幕と言える見込み(Android の `coveringScrim` に近い)。ダイアログは木に中身しか残らず、閉じたかを言う材料が「払いの前の要素が全部消えた」しか無い = 反例(行を飛び越す払い)と見分けられるかが未確認。どちらも MN-108 の反例の見分け(既存の SUT・実アプリのコーパスの xcuitest の木)を先に行う
+- 次の一手: ボトムシートの暗幕の幾何の条件を、既存の SUT と実アプリのコーパスの xcuitest の木に当てて反例が無いかを確かめる(1〜2時間の見込み)。ダイアログは材料待ちのまま
+- 検証の所要(2026-12-15): MCP で CMP のダイアログ・ボトムシートの xcuitest の木を採り、Android の幕の判定を読む・約 20 分
 
 ### OI-552 CMP の iOS でドロワー・日付ダイアログを開いたまま `notExist(…, scroll: .down)` を撃つと、直後の `exist`(開いたままの面の要素・画面は止まっている)が「古い絵」(`stale-screenshot`)と判定されて毎回約 4.6 秒余計に待つ
 - 状態: 据え置き
