@@ -694,6 +694,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 
 SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たない(FD-1.4。RN と UIKit は `z` で断る)。XCUITest の木(MCP の iOS・DSL の xcuitest モード)も同じ。観測した形:
 - 全開・半分のシートの裏の行への tap・doubleTap・hold が SwiftUI・Flutter・CMP で ok かキューの行に当たる(12周目 ilocal F18: CMP 11/11・Flutter 4/4 / iultra F1・F2・F6・F8)
+- 再発(2026-12-15・xcuitest モード・縦): E2EY-Flutter(iOS)の半分のシートで `tap("#row_main_12", scroll: .down)` が「the target's centre is covered by #queue_row_11, so this may have hit #queue_row_11 instead」の注記つきの ✅ で、結果は `player=queue:queue_row_11`(1/1・M1Ultra)
 - CMP の隠れるバー・縮み切ったヘッダの `#btn_top_action`・`#btn_follow` への触る操作が ✅(9周目 iultra F4・2/7・10周目 iultra F2)。隠れた間の木は容器を落とすのに中のボタンを固定領域の下に残し、固定領域の不透明な背景は木に無い
 - はみ出した行の tap が別の部品に当たる(se3 F4)・隠れたバーのボタンは警告が出るが撃つ(sim F10)・Flutter の Android 横向きも同じ形
 - E2EY-iOS(SwiftUI)の画面全体に半透明の幕を掛ける確認ダイアログの表示中、幕の下の `tap` / `type` が ✅ で下の要素に届く(22周目 im4 F2・6/6・3/3)
