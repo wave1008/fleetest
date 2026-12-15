@@ -58,6 +58,19 @@ extension StepExecutor {
             result.modalStopped = true
             return result
         }
+        // 申告の無い iOS の木で、始めに控えたシートの暗幕が消えた = 払いがシートを閉じた(CMP のボトムシート。DR-331)。シートの中を払う探索は暗幕が残る
+        if swipes > 0, let scrim = scrimAtSearchStart, !snapshot.elements.isEmpty,
+           base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
+           !SheetScrim.persists(scrim, in: snapshot) {
+            trace(.modalWatch, facts: ["at": "search-read", "scrim": StepTraceFormat.frame(scrim.frame), "scrimGone": "true"])
+            var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+            result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a sheet's dimmed background at"
+                + " \(StepTraceFormat.rect(scrim.frame)) was in front when the search began, and after \(swipes) scroll(s) it was gone, so the search stopped"
+                + " instead of acting on what is now on the screen (a swipe can close the sheet)"
+                + FailureTextLayout.remedyLine("If the target is behind the sheet, close it first; if it is inside, name the scroll area inside it with scrollFrame:")
+            result.modalStopped = true
+            return result
+        }
         guard swipes > 0, let start = modalAtSearchStart,
               base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
               ScrollSearchVerdict.modalGone(start: start, now: snapshot) else { return nil }
@@ -81,6 +94,14 @@ extension StepExecutor {
         guard !isAndroid, snapshot.modalScope != nil, EmptyTreeAbsence.isAwaitingRead(snapshot) else { return }
         var composeSeen = false
         _ = try await rereadWhileTreeIsEmpty(&snapshot, searchSwiped: false, composeSeen: &composeSeen, phase: &phase, resolve: { _ in nil })
+    }
+
+    /// 申告の無い iOS の木(XCUITest)のシートの暗幕を控える(DR-331)。申告のある木は `modalAtSearchStart` が同じ役をする。
+    /// 探索の最初の読みで呼ぶ(最初の送りは本線の払いとは限らない = 見切れの寄せ・縁の寄せ・ヒント跳躍が先に `swipes` を進める)
+    func recordSheetScrimAtSearchStart(_ snapshot: SnapshotResponse) {
+        guard !isAndroid, snapshot.modalScope == nil, let scrim = SheetScrim.find(in: snapshot) else { return }
+        scrimAtSearchStart = scrim
+        trace(.modalWatch, facts: ["at": "search-start", "scrim": StepTraceFormat.frame(scrim.frame)])
     }
 
     /// 探索の最初の払いの前に、Android の前面の覆い(`ScrollSearchVerdict.androidCoverAtSearchStart`)を控え、始点の幕の名指しを返す

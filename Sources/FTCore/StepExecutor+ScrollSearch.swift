@@ -192,7 +192,7 @@ extension StepExecutor {
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
         scrollSearchBuriedByOuterList = false; scrollSearchTargetShelf = nil; scrollSearchUnderKeyboard = false; scrollSearchOnlyAreaSwept = nil
-        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil; searchStartTreeHasList = true
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil; scrimAtSearchStart = nil; searchStartTreeHasList = true
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
         scrollSearchTrace = []
@@ -267,6 +267,7 @@ extension StepExecutor {
             cover.hint = Self.coverReportHint(snapshot)
             cover.scope = Self.searchScopeHint(step, snapshot.elements, isAndroid: isAndroid, framework: uiFramework)
             if firstRead { startSnapshot = snapshot }
+            if firstRead { recordSheetScrimAtSearchStart(snapshot) }  // 暗幕はどの送り(寄せ・跳躍を含む)より前のこの読みで控える
             // scrollFrame が行(自身は scrollable でない)なら、それを収める容器の中を払う。行は中身と一緒に動いて払う場所が細くなる
             if firstRead, step.scrollFrameRect == nil, let frameLocator = step.scrollFrame,
                let named = ScrollFrameResolution.resolve(frameLocator, in: snapshot, vertical: direction == .up || direction == .down),

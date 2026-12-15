@@ -58,6 +58,10 @@ extension StepExecutor {
             traceModalWatch("before-xcuitest-press", inApp)
             return .refused("\(head), but the modal (\(start.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", "))) that was open when the search began is gone, so it was not pressed")
         }
+        // 申告の無い木で探索の始めに控えた暗幕が今の in-app の木から消えていたら押さない(同じ理由。DR-331 の止めの後にここが裏を押す)
+        if let scrim = scrimAtSearchStart, !inApp.elements.isEmpty, !SheetScrim.persists(scrim, in: inApp) {
+            return .refused("\(head), but the sheet's dimmed background at \(StepTraceFormat.rect(scrim.frame)) that was in front when the search began is gone, so it was not pressed")
+        }
         if let cover = PointCover.at(x: px, y: py, in: inApp) {
             let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"
             return .refused("\(head), but the point to press \(pressedAt) is under \(what) in the in-app tree, so it was not pressed")

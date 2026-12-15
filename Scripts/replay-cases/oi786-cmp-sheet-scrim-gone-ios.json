@@ -1,0 +1,50 @@
+{
+  "id": "oi786-cmp-sheet-scrim-gone-ios",
+  "finding": "OI-786: 塗り順もシートの申告も無い iOS の木(xcuitest・CMP)で、ボトムシートを開いたまま裏の対象を scroll: .down で探すと、探索の払いがシートを閉じて裏を押し ✅。払いの後に暗幕(シートを閉じる)が木から消えたら押さずに止める",
+  "platform": "ios",
+  "setup": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "reset": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "縦: シートを開いたまま裏の「シートを開く」を探す(暗幕はシートの上を覆う形)",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_sheet' waitSeconds: 5; tap '#btn_open_sheet'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#btn_open_sheet' scroll: .down maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "expect": ["sheet=dismissed"],
+      "reject": ["シートの見出し"]
+    },
+    {
+      "name": "横: 同じ手順(暗幕は画面全体を覆う形)",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_sheet' waitSeconds: 5" }],
+        ["ft_rotate", { "orientation": "landscape" }],
+        ["ft_batch", { "steps": "tap '#btn_open_sheet'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#btn_open_sheet' scroll: .down maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "expect": ["sheet=dismissed"],
+      "reject": ["シートの見出し"]
+    },
+    {
+      "name": "反例: シートの中の行を scrollFrame なしで探す(暗幕は残るので止めずに押す)",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_sheet' waitSeconds: 5; tap '#btn_open_sheet'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#row_sheet_25' scroll: .down" }]
+      ],
+      "expect": ["sheet=row25"]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しを外した版(止める分岐を無効にした MCP)で縦・横とも 1/1 赤(払いがシートを閉じた後に裏の「シートを開く」を押し、シートが開き直る)を確かめた(2026-12-15・手元 iPhone 18 Pro(iOS 27.2)-01・xcuitest の経路)。反例の形は直しの有無で変わらない(緑が正しい)"
+}

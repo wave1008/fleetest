@@ -107,6 +107,29 @@ final class XCUITestTreeTapAfterSearchTests: XCTestCase {
         XCTAssertTrue(message.description.contains("that was open when the search began is gone"), message.description)
     }
 
+    /// 申告の無い in-app の木で探索の始めに控えたシートの暗幕(DR-331)が、押す前の in-app の木で消えていたら押さない(探索の止めの後に裏を押す口)
+    func testSheetScrimGoneSinceTheSearchBeganIsNotPressed() async {
+        let scrim = ElementInfo(ref: 30, type: "button", identifier: nil, label: "シートを閉じる", value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 0, y: 0, width: 402, height: 437), depth: 1)
+        let sheetRow = ElementInfo(ref: 31, type: "button", identifier: "row_sheet_00", label: "シート行 00", value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 16, y: 573, width: 370, height: 56), depth: 1)
+        let log = CallLog()
+        let inApp = FakeAppDriver(name: "primary", log: log, snapshotElements: [[sheetRow, scrim], [Self.row]])
+        inApp.advancesOnSends = true
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [[Self.row, Self.circle]])
+        xcuitest.appForeground = true
+        xcuitest.hitTestAnswer = .hittable(true)
+        xcuitest.acceptsCoordinatePress = true
+        let executor = StepExecutor(driver: inApp, typeDriver: xcuitest, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+        executor.launchedBundleID = "com.example.reminders"
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(label: "円"), direction: "down", maxSwipes: 1,
+                                                      occlusionGuard: false))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(xcuitest.coordinateTaps.isEmpty, "裏を押した")
+        XCTAssertTrue(message.description.contains("the sheet's dimmed background at (0,0 402x437) that was in front when the search began is gone"),
+                      message.description)
+    }
+
     func testAmbiguousMatchIsNotPressed() async {
         var s = Setup()
         var twin = Self.circle

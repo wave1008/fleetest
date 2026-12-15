@@ -542,6 +542,7 @@ SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40
 
 | 版・コミット | 内容 |
 |---|---|
+| — | Compose(iOS xcuitest モード)のボトムシートを開いたままの `scroll:` の探索で、払いの後にシートの暗幕(「シートを閉じる」の押せる要素)が木から消えたら押さずに止める(xcuitest の CMP の木はシートの裏の要素を外し sheet の型も無いので、払いがシートを閉じて裏を押す緑になっていた。暗幕は幾何だけで決める = `SheetScrim`・DR-331)。ダイアログの形は木に暗幕が無く残る(OI-786) |
 | Android v163・v164 | 木に `scrollAxis`(送れる容器の軸 = 向きつきの scroll 操作・CollectionInfo(行 1 は、見えている子が容器の上か下の縁に届き、かつ列の数 × 子の1列ぶんの最大幅が容器の幅を越えない = 縦に送れる1行の縦のグリッドの形のときだけ横と言わない。v164)・ScrollView の型)・`stateActions`(expand / collapse / dismiss)・`activeWindowFrame`(木の根の窓の枠)を載せる。ホストは `scrollFrame:` が申告で別の軸にしか動かない送り・探索を撃たずに断り(縦の払いが View・CMP・RN の横のカルーセルの項目を選んでいた。Flutter は touch slop で外れて選ばれない)、枠なしの払いの始点が状態を変える操作を申告する要素(CMP のシートの取っ手)の上なら注記し、「前面の小さな窓の外」の注記は木の要素を囲む矩形でなく申告の窓の枠で決める(横向きで全幅の要素が木から消える画面に誤って付いていた)。RN は `stateActions` を申告しない |
 | Android v155 | `POST /semanticsorder` の HTTP に締め切り 1.5 秒(最悪は約 2.5 秒 + shell。ブリッジは要求を1本ずつ処理する = 長引くと次の tap が待つ)・isolate は main だけを試す(DR-235) |
 | Android v154 | `POST /semanticsorder`: Android の Flutter のアプリ(debug / profile のビルド)の VM サービスからセマンティクスのダンプを読み、直近の木の仮想の要素の id と中心を添えて返す。DR-230 で名指しを止めた組だけ、ホストがダンプの前順で前後を決める(覆いが手前なら名指し・奥なら名指さない注意も出さない。DR-235)。DSL と MCP の両方。E2EX-Flutter の FAB の tap に出ていた外れた注意が消えた。release のビルド・答えの無い回は DR-230 のまま(注記 `semantics-order-unavailable`)。検証の側にも注記だけ: 覆いが手前なら `covered-by-front-element-from-semantics`、ダイアログの役割の間の否定の検証に `absence-behind-flutter-dialog`(FD-2.1 の Flutter の Android のダイアログ) |
