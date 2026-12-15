@@ -2,7 +2,7 @@ import SwiftUI
 
 /// NavigationLink(value:) で積む。A8 の編集画面だけは A8 が自前の状態を持つので route を使わない(BackGuardScreen)。
 enum Route: Hashable {
-    case nested, chat, loading, swipeActions, select, links, pin, backGuard, player, hideBars, tabHeader, staggered, partial, overflowSheet
+    case nested, chat, loading, swipeActions, select, links, pin, backGuard, player, hideBars, tabHeader, staggered, partial, overflowSheet, webViewInner
 }
 
 @main
@@ -37,6 +37,7 @@ struct RootView: View {
         case .staggered: StaggeredScreen()
         case .partial: PartialScreen()
         case .overflowSheet: OverflowSheetScreen()
+        case .webViewInner: WebViewInnerScrollScreen()
         }
     }
 }

@@ -17,6 +17,7 @@ struct HomeScreen: View {
             row(.staggered, "高さの揃わないグリッド", Tags.navStaggered)
             row(.partial, "半分覆われた行", Tags.navPartial)
             row(.overflowSheet, "はみ出すシート", Tags.navOverflowSheet)
+            row(.webViewInner, "内側だけ送れる WebView", Tags.navWebViewInner)
         }
         .screenTitleTag("E2EY ホーム")
     }

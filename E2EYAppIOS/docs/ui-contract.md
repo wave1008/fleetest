@@ -34,6 +34,7 @@ tag 定数は `Sources/Tags.swift`(ホームの `nav_*`・`#txt_screen_title`・
 | A12 高さの揃わないグリッド | 列ごとの `LazyVStack` を2本並べ、短い列へ詰める(同じなら左) |
 | A13 半分覆われた行 | 非スクロールの `VStack`(行 6 つ)の上に `ZStack(alignment: .topLeading)` + `offset` で `Button` を重ねる(行の子にしない) |
 | A14 はみ出すシート(この SUT だけ) | `.sheet` + `.presentationDetents([.large])` の中に `GeometryReader`。中身の高さを `geo.size.height + geo.frame(in: .global).minY + 30` にして `.frame(alignment: .bottom)` で下へ寄せる |
+| A15 内側だけ送れる WebView(この SUT だけ) | `UIViewRepresentable` の `WKWebView` に内蔵の HTML(`html, body { overflow: hidden }` + `overflow-y: scroll` の div を下端まで) |
 
 ## 契約からの逸脱
 

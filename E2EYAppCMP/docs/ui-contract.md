@@ -37,7 +37,7 @@
 
 ## ホーム(タイトル `E2EY ホーム`)
 
-縦の一覧(行全体が押せる)。13 行(E2EYAppIOS は 14 行)なので小さい画面では下の行が折り返しの下に来る
+縦の一覧(行全体が押せる)。13 行(E2EYAppIOS は 15 行)なので小さい画面では下の行が折り返しの下に来る
 (シナリオは `tap(..., scroll: .down)` で届かせる)。
 
 | `#id` | 見出し(= 遷移先の画面タイトル) | 節 |
@@ -56,6 +56,7 @@
 | `#nav_staggered` | 高さの揃わないグリッド | A12 |
 | `#nav_partial` | 半分覆われた行 | A13 |
 | `#nav_overflow_sheet` | はみ出すシート(**E2EYAppIOS だけ**) | A14 |
+| `#nav_webview_inner` | 内側だけ送れる WebView(**E2EYAppIOS だけ**) | A15 |
 
 ## A1 入れ子スクロール(タイトル `入れ子スクロール`)
 
@@ -313,6 +314,19 @@ Android の `CoordinatorLayout` + `AppBarLayout` + `ViewPager2`。
 - シートの中: `#row_ov_00` … `#row_ov_05` = `はみ出し 00` …(高さ 60pt)。中身はシートの高さ + シートの上端の y + 30pt で下に寄せ、
   **`#row_ov_00` の上端が画面の上端より 30pt 上**(木に居て上が見切れる)。`#row_ov_01..05` はシートの下端に詰める。押すと `overflow=row_ov_03`
 - **罠**: 見切れた行を見えるところへ寄せる容器が無い。送るとシートの外 = 背面を払うことになり、シートを閉じうる
+
+## A15 内側だけ送れる WebView(タイトル `内側だけ送れる WebView`。**E2EYAppIOS だけ**)
+
+実例: 本文は固定で、ページの中の一覧(`overflow: scroll` の div)だけが送れる Web ページを埋め込んだ画面。
+in-app ブリッジの払いが、指の点の当たり判定(hitTest)の祖先から送る先を選ぶ形(427331239)で、WebKit が内側の一覧ではなく
+本文の側のビューを返したときに「端」と読んで送らないかを見る画面。他の SUT には置かない(in-app ブリッジが UIKit の払いで WebView の
+中を送るのは SwiftUI / UIKit / RN のアプリだけ。CMP / Flutter の iOS は WebView の画面ごと XCUITest へ回す。E2EYAppRN は WebView の依存を持たない)。
+
+- 画面全体が WKWebView(`#wv_inner_container`)。中身は WebView の画面の規約に従う(指せるのは表示テキストと型)
+- 上端の見出し(高さ 56px・送れない): `wvin=none`(行を押すと `wvin=row_NN`)
+- その下から画面の下端まで: 送れる一覧(div)に `内側 行 01` … `内側 行 40`(button・高さ 56px)。本文(body)は `overflow: hidden` で送れない
+- **罠**: 送れるのはページの中の div だけ。div は WebKit の内側のスクロールビュー(本文の WKScrollView の子孫)になり、本文の側には余地が無い。
+  一覧の下端は画面の下端に揃え、はみ出した行が画面の中に残らないようにする(送らずに見つかる形にしない)
 
 ## Flutter だけの測る口(端末の統合ログの `ft-touch-trace:`)
 
