@@ -379,7 +379,13 @@ public enum DeviceBooter {
         if platform == "ios" {
             return (try? SimulatorCatalog.resolve(spec: spec, in: SimulatorCatalog.devices()))?.udid
         }
-        return try? AndroidDeviceCatalog.resolveSerial(spec: spec)
+        if let serial = try? AndroidDeviceCatalog.resolveSerial(spec: spec) { return serial }
+        // offline の Emulator(state=device に居ない)も run が掴んでいうる。鍵を引けないと使用中の検査が素通りする
+        if let avd = spec.avd,
+           case .running(let serial) = AndroidDataWiper.currentRunningVerdict(avdID: AndroidDeviceCatalog.canonicalAVDID(avd)) {
+            return serial
+        }
+        return nil
     }
 
     /// 実機 iOS の「解決後」UDID を devicectl の一覧から引く(宣言値が devicectl の Identifier
@@ -748,8 +754,19 @@ public enum DeviceBooter {
             do {
                 serial = try AndroidDeviceCatalog.resolveSerial(spec: spec)
             } catch let error where Self.isAlreadyStopped(error) {
-                log("✔ \(spec.name): already stopped")
-                return
+                // state=device に居ないだけでは止まっていると言えない(offline の Emulator は qemu が生きている)
+                guard let avd = spec.avd else { throw error }
+                switch AndroidDataWiper.currentRunningVerdict(avdID: AndroidDeviceCatalog.canonicalAVDID(avd)) {
+                case .notRunning:
+                    log("✔ \(spec.name): already stopped")
+                    return
+                case .running(let found):
+                    log("→ \(spec.name): adb does not list it as ready, but its emulator is running — stopping \(found)")
+                    serial = found
+                case .unknown(let reason):
+                    throw DeviceBooterError.commandFailed(
+                        "\(spec.name): could not confirm that the emulator is stopped (\(reason)) — nothing was sent")
+                }
             }
             // gRPC setVmState(SHUTDOWN) 優先(adb 経路がウェッジした個体にも届く)・
             // 不可なら従来の adb emu kill
@@ -759,17 +776,26 @@ public enum DeviceBooter {
             }
             // シャットダウンは非同期。serial 消失を待たずに戻ると runningDescription が停止直後も
             // 「起動中」と誤報する(AndroidDataWiper.stopIfRunning と同じ死活確認・上限15s)。
-            let deadline = Date().addingTimeInterval(15)
+            // **offline を含む一覧で見る**(state=device だけだと止まる途中の offline を「消えた」と読む)。adb が読めない回は
+            // 「まだ居る」に倒す。adb が詰まって offline の行が残るときは qemu の消失でも止まったと言う(AndroidDataWiper.stopIfRunning と同じ)
+            // adb が最初から載せていない serial(発見ファイルだけで引けた個体)は、一覧に無いことが止まった証拠にならない = qemu の消失だけで見る
+            let avdID = spec.avd.map(AndroidDeviceCatalog.canonicalAVDID)
+                let adbListedAtStart = (try? AndroidDeviceCatalog.allEmulatorSerials())?.contains(serial) ?? false  // 読めないなら qemu の消失で確かめる
+            // 締切は消去の停止確認と同じ値(根拠 = AndroidDataWiper.stopConfirmSeconds: 負荷の下の kill は adb が詰まって数十秒かかる)
+            let seconds = AndroidDataWiper.stopConfirmSeconds
+            let deadline = Date().addingTimeInterval(TimeInterval(seconds))
             while Date() < deadline {
-                // adb が読めない回は「消えた」と言わない(まだ居るに倒して待ち続ける)
-                let connected = (try? AndroidDeviceCatalog.connectedSerials()) ?? [serial]
-                if !connected.contains(serial) {
+                let present = (try? AndroidDeviceCatalog.allEmulatorSerials()) ?? [serial]
+                if (adbListedAtStart && !present.contains(serial))
+                    || avdID.map({ !AndroidDataWiper.emulatorProcessRunning(avdID: $0) }) == true {
                     log("✅ \(spec.name): emulator stopped (\(serial))")
                     return
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
-            log("⚠️ \(spec.name): sent emu kill but could not confirm the serial disappeared (\(serial))")
+            // 止まったと言えないまま成功にしない(iOS の shutdown の未確認と同じく失敗)
+            throw DeviceBooterError.commandFailed(
+                "\(spec.name): sent the stop but could not confirm the emulator stopped within \(seconds)s (\(serial))")
         }
     }
 

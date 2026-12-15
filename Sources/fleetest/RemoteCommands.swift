@@ -394,7 +394,7 @@ struct RemoteCommand: AsyncParsableCommand {
                     startTime: ProcessLiveness.startTime)
             if !force, case .release = decision {
                 decision = RemoteDispatchUnlock.guardingLiveRemoteRun(
-                    decision, livePIDs: liveDispatchedRunPIDs(target: target, base: layout.base))
+                    decision, livePIDs: liveDispatchedRunPIDs(target: target))
             }
             switch decision {
             case .nothingToDo:
@@ -418,10 +418,11 @@ struct RemoteCommand: AsyncParsableCommand {
     }
 
     /// ランナー上でディスパッチの run が生きている pid(unlock とモニター起動時の掃除が共有)。
-    /// ssh に失敗したら nil(guardingLiveRemoteRun は外さない側に倒す)
-    static func liveDispatchedRunPIDs(target: String, base: String) -> [Int32]? {
+    /// ssh に失敗したら nil(guardingLiveRemoteRun は外さない側に倒す)。**base で絞らない**(理由は
+    /// RemoteRunDispatcher の同名の関数。控えに base は残らない = 別の base の生きた run を「居ない」と読む)
+    static func liveDispatchedRunPIDs(target: String) -> [Int32]? {
         guard let probe = try? Shell.run(
-            remoteSSHBase + [target, RemoteDispatchLock.liveDispatchedRunsCommand(base: base)]),
+            remoteSSHBase + [target, RemoteDispatchLock.liveDispatchedRunsAnyBaseCommand()]),
               probe.status == 0 else { return nil }
         return RemoteDispatchLock.parseLivePIDs(probe.output)
     }
@@ -456,7 +457,7 @@ struct RemoteCommand: AsyncParsableCommand {
                         startTime: ProcessLiveness.startTime)
                     guard case .release = decision else { continue }
                     let guarded = RemoteDispatchUnlock.guardingLiveRemoteRun(
-                        decision, livePIDs: liveDispatchedRunPIDs(target: target, base: layout.base))
+                        decision, livePIDs: liveDispatchedRunPIDs(target: target))
                     guard case .release(let reason) = guarded else {
                         if case .refuse(let why) = guarded {
                             log("[monitor] kept the dispatch lock on \(machine): \(why)")
@@ -597,14 +598,25 @@ struct RemoteCommand: AsyncParsableCommand {
             }
 
             var totalEntries = 0
+            var uncountedCommands = 0
             for command in RemoteCleanPlan.commands(layout: layout, keepDays: keepDays, dryRun: true) {
                 let result = try Shell.run(remoteSSHBase + [target, command])
-                totalEntries += result.output.split(separator: "\n")
-                    .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+                // 数えるのは find が出したパス(絶対パス)の行だけ。エラー行(stderr は出力に混ざる)を件数に数えない。
+                // 終了コードだけでは足りない = for ループのコマンドは最後の find の終了コードしか返さない
+                let lines = result.output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                let paths = lines.filter { $0.hasPrefix("/") }
+                totalEntries += paths.count
+                if result.status != 0 || paths.count != lines.count {
+                    uncountedCommands += 1
+                    ConsoleOut.out("warning: could not list every old entry (exit \(result.status)): \(command)\n\(result.tail)")
+                }
             }
+            let uncounted = uncountedCommands == 0 ? ""
+                : " (plus whatever \(uncountedCommands) listing command(s) could not list)"
             ConsoleOut.out(dryRun
-                ? "→ \(totalEntries) entr\(totalEntries == 1 ? "y" : "ies") older than \(keepDays) day(s) (not deleted; --dry-run)"
-                : "→ deleting \(totalEntries) entr\(totalEntries == 1 ? "y" : "ies") older than \(keepDays) day(s)")
+                ? "→ \(totalEntries) entr\(totalEntries == 1 ? "y" : "ies") older than \(keepDays) day(s)\(uncounted) (not deleted; --dry-run)"
+                : "→ deleting \(totalEntries) entr\(totalEntries == 1 ? "y" : "ies") older than \(keepDays) day(s)\(uncounted)")
 
             if !dryRun {
                 for command in RemoteCleanPlan.commands(layout: layout, keepDays: keepDays, dryRun: false) {

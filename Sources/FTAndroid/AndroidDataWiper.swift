@@ -195,7 +195,7 @@ public enum AndroidDataWiper {
     /// 停止確認の締切(秒)。**この時間内に消えなければ削除へ進まない**(消したい相手より
     /// 「稼働中のイメージを抜かない」ほうが重い)。フリート実行中の kill は adb の応答が詰まって
     /// 数十秒かかることがあるため 60 秒(30 秒では取り切れず中止した実例あり)
-    private static let stopConfirmSeconds = 60
+    static let stopConfirmSeconds = 60
 
     /// 起動中なら emu kill → **停止したことの確認**を待つ。確認は2つのどちらかで取れればよい:
     ///   ① adb の serial が消えた ② **その AVD の qemu プロセスが消えた**
@@ -208,14 +208,8 @@ public enum AndroidDataWiper {
         // adb が失敗したら「空」として扱い、判定は発見ファイル・ps に委ねる(adb 死 = 走っていない、
         // ではない)。発見ファイルは pid 生存確認済み(EmulatorEndpoints.all)= adb を通さない
         // serial→AVD の写像で、offline のデバイスや adb が見失ったデバイスもここで引ける
-        let running = (try? AndroidDeviceCatalog.runningAVDs()) ?? [:]
-        let all = (try? AndroidDeviceCatalog.allEmulatorSerials()) ?? []
-        var discovered: [String: String] = [:]
-        for endpoint in EmulatorEndpoints.all() { discovered[endpoint.serial] = endpoint.avdID }
-        let ps = try? Shell.run(["/bin/ps", "-eo", "command"], timeout: 10).outputIfSucceeded
         let serial: String
-        switch runningVerdict(avdID: avdID, runningAVDs: running, allEmulatorSerials: all,
-                              discoveredAVDs: discovered, psOutput: ps) {
+        switch currentRunningVerdict(avdID: avdID) {
         case .notRunning:
             return .wasNotRunning
         case .running(let found):
@@ -232,13 +226,16 @@ public enum AndroidDataWiper {
             _ = try? Shell.run([adb, "-s", serial, "emu", "kill"], timeout: AndroidDriver.deviceAnswerTimeoutSeconds)
         }
 
+        // adb が最初から載せていない serial(発見ファイルだけで引けた = adb が見失った個体)は、一覧に無いことが止まった証拠に
+        // ならない(1周目で「消えた」と読み、生きた qemu の下でイメージを消す)。その個体は qemu の消失だけで確かめる
+        let adbListedAtStart = (try? AndroidDeviceCatalog.allEmulatorSerials())?.contains(serial) ?? false  // 読めないなら載っていない側(qemu の消失で確かめる)
         let deadline = Date().addingTimeInterval(TimeInterval(stopConfirmSeconds))
         while Date() < deadline {
             // ①は **offline を含む一覧**で見る(state=device だけだと、offline のデバイスは最初から
             // 「消えている」= 生きた qemu の下で削除へ進む。停止中のデバイスも device→offline→消失と
             // 遷移するので、offline の段で消えたと見ない)。adb が読めなければ「まだ居る」に倒す
             let present = (try? AndroidDeviceCatalog.allEmulatorSerials()) ?? [serial]
-            if !present.contains(serial) { return .wasRunning }
+            if adbListedAtStart, !present.contains(serial) { return .wasRunning }
             if !emulatorProcessRunning(avdID: avdID) {
                 log("→ \(deviceName): the emulator process is gone (adb still lists \(serial))")
                 return .wasRunning
@@ -249,7 +246,27 @@ public enum AndroidDataWiper {
             device: deviceName, serial: serial, seconds: stopConfirmSeconds)
     }
 
-    enum RunningVerdict: Equatable {
+    /// 今その AVD が走っているか(adb・発見ファイル・ps を1回ずつ読んで `runningVerdict` へ)。**offline の Emulator も走っている**。
+    /// 消去・停止(`DeviceBooter.shutdownOne`)・lease の鍵・AVD の削除が共有する(state=device だけの `runningAVDs` で
+    /// 「止まっている」と読むと、生きた qemu を止めたことにする・消す)
+    public static func currentRunningVerdict(avdID: String) -> RunningVerdict {
+        let running = (try? AndroidDeviceCatalog.runningAVDs()) ?? [:]
+        let listed = try? AndroidDeviceCatalog.allEmulatorSerials()
+        var discovered: [String: String] = [:]
+        for endpoint in EmulatorEndpoints.all() { discovered[endpoint.serial] = endpoint.avdID }
+        let ps = try? Shell.run(["/bin/ps", "-eo", "command"], timeout: 10).outputIfSucceeded
+        let verdict = runningVerdict(avdID: avdID, runningAVDs: running, allEmulatorSerials: listed ?? [],
+                                     discoveredAVDs: discovered, psOutput: ps)
+        // adb も ps も読めないと「offline は無い・qemu も見ていない」= notRunning に畳まれる。確かめていないので unknown。
+        // ps だけ読めない回は従来どおり(走る Emulator は発見ファイルを残す = adb が読めて一覧にも発見ファイルにも無ければ走っていない。
+        // runningVerdict のテスト testNothingAnywhereMeansNotRunning が固定)
+        if verdict == .notRunning, listed == nil, ps == nil {
+            return .unknown(reason: "neither adb nor ps could be read")
+        }
+        return verdict
+    }
+
+    public enum RunningVerdict: Equatable, Sendable {
         case notRunning
         /// この serial へ停止を撃つ(state=device でも offline でもよい)
         case running(serial: String)
@@ -289,7 +306,7 @@ public enum AndroidDataWiper {
     }
 
     /// その AVD の qemu プロセスが生きているか(`ps` の1回分を走査)。読み取りだけ
-    private static func emulatorProcessRunning(avdID: String) -> Bool {
+    static func emulatorProcessRunning(avdID: String) -> Bool {
         guard let output = try? Shell.run(["/bin/ps", "-eo", "command"], timeout: 10).outputIfSucceeded else {
             return true  // 見られないなら「居るかもしれない」に倒す(消す側へ倒さない)。非ゼロも同じ
         }

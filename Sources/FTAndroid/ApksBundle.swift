@@ -83,7 +83,8 @@ public enum ApksBundle {
         var files: [InstalledFile] = []
         for line in output.split(separator: "\n") {
             let fields = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard fields.count == 2, let size = Int(fields[0]), fields[1].count == 32 else { continue }
+            // 読めない行(stat / md5sum の失敗。両方失敗すると空白だけの行になる)を飛ばすと、残りの行だけで「全部この .apks 由来」と読み、古い split のまま install を飛ばす
+            guard fields.count == 2, let size = Int(fields[0]), fields[1].count == 32 else { return nil }
             files.append(InstalledFile(size: size, md5: String(fields[1]).lowercased()))
         }
         return files.isEmpty ? nil : files

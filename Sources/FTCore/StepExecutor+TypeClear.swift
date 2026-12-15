@@ -415,8 +415,9 @@ extension StepExecutor {
             waited = DurationConversion.seconds(d)
         }
         let deadline = deadline.addingTimeInterval(waited)
-        let frame = snapshot.elements.first { $0.ref == element.ref || $0.identifier == element.identifier
-            && element.identifier?.isEmpty == false }?.frame ?? element.frame
+        // この木は打つ前の木と別に撮ったもの = ref の番号がずれうるので ref では引かない(別の欄の枠を読むと「見えない」になり
+        // 追送 = 二重入力)。撮り直した後の同じ欄の引き方は TypeReadback.match の1箇所。1つに決まらなければ打つ前の枠
+        let frame = (TypeReadback.match(of: element, in: snapshot.elements) ?? element).frame
         let remaining = max(0, deadline.timeIntervalSinceNow)
         let result = await RegionText.resolveWithinBudget(
             expected: text, pngData: png, frame: frame, screen: snapshot.screen,

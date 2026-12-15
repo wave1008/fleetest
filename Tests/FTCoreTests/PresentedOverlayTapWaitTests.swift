@@ -94,6 +94,29 @@ final class PresentedOverlayTapWaitTests: XCTestCase {
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap(") }.last, "primary.tap(ref:14)", "\(log.entries)")
     }
 
+    /// 待った後に読み直した木に対象が居なければ**撃たずに失敗**(待つ前の木の ref は、読み直した木では別の要素を指しうる)
+    func testTheTapIsRefusedWhenTheTargetIsGoneAfterTheWait() async {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [screenTree])
+        driver.systemTouch = true
+        let midway = [el(3, "staticText", id: "txt_dialog_title", y: 698, height: 17), el(4, "button", id: "btn_dialog_ok", y: 727)]
+        let gone = [el(3, "staticText", id: "txt_other", y: 398, height: 17), el(4, "button", id: "btn_other", y: 427)]
+        driver.afterTap = { [unowned driver] in
+            guard driver.elementsAfter == nil else { return }
+            driver.snapshotElements = [midway]
+            driver.elementsAfter = (Date().addingTimeInterval(0.3), gone)
+        }
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(),
+                                    uiFramework: .reactNative)
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_show_dialog")))
+        let tapsBefore = log.entries.filter { $0.hasPrefix("primary.tap(") }.count
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_dialog_ok")))
+        XCTAssertFalse(outcome.status.isSuccess, "\(outcome.status)")
+        // 待ちの経路で断ったこと(解決の時点で消えていた = 待ちを通らない赤と区別する)
+        XCTAssertTrue("\(outcome.status)".contains("after waiting for the dialog or sheet"), "\(outcome.status)")
+        XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap(") }.count, tapsBefore, "\(log.entries)")
+    }
+
     func testInAppTapsDoNotWait() async {
         let (outcome, _) = await tapOK(framework: .reactNative, systemTouch: false)
         XCTAssertFalse(outcome.notes.contains(.waitedForPresentedOverlay), "\(outcome.notes)")

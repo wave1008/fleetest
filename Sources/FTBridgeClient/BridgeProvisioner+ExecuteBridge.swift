@@ -414,7 +414,7 @@ extension BridgeProvisioner {
                 } catch {
                     // 起動したアプリを残さない(ブリッジの無いアプリが前面に残ると次の run でも
                     // 残骸になる)。記録は relaunch が ready 前に書いているのでここで消す
-                    launcher.terminate(bundleID: bundleID)
+                    try? launcher.terminate(bundleID: bundleID)
                     try? FileManager.default.removeItem(
                         at: InAppBridgeState.url(stateDir: stateDir, port: port))
                     // **原因を名指しする**: 同じポートを別プロセスが掴んでいたなら、それが答え。

@@ -459,7 +459,7 @@ export class MonitorProfilesController {
       noun: t("profiles.noun.profileName"),
       dupLabel: t("profiles.label.runProfile"),
       existing,
-      caseInsensitiveDup: false,
+      caseInsensitiveDup: true,
     });
     if (input === undefined) {
       return;
@@ -475,7 +475,7 @@ export class MonitorProfilesController {
     try {
       fs.mkdirSync(runsDir, { recursive: true });
       const template = buildRunProfileTemplate(listAppProfileNames(this.deps.workspaceRoot, project));
-      fs.writeFileSync(path.join(runsDir, `${name}.json`), template, "utf8");
+      fs.writeFileSync(path.join(runsDir, `${name}.json`), template, { encoding: "utf8", flag: "wx" });  // 既存を上書きしない(重複の検証をすり抜けた最後の砦)
       this.deps.outputChannel.appendLine(t("profiles.log.runProfileAdded", { name }));
       this.postProfileInfo();
       this.deps.post({ type: "runProfileSelected", name });
@@ -505,7 +505,7 @@ export class MonitorProfilesController {
       noun: t("profiles.noun.profileName"),
       dupLabel: t("profiles.label.runProfile"),
       existing,
-      caseInsensitiveDup: false,
+      caseInsensitiveDup: true,
     });
     if (input === undefined) {
       return;
@@ -520,7 +520,7 @@ export class MonitorProfilesController {
     try {
       const content = fs.readFileSync(sourcePath, "utf8");
       fs.mkdirSync(runsDir, { recursive: true });
-      fs.writeFileSync(path.join(runsDir, `${name}.json`), content, "utf8");
+      fs.writeFileSync(path.join(runsDir, `${name}.json`), content, { encoding: "utf8", flag: "wx" });  // 既存を上書きしない(重複の検証をすり抜けた最後の砦)
       this.deps.outputChannel.appendLine(t("profiles.log.runProfileCopied", { source, name }));
       this.postProfileInfo();
       this.deps.post({ type: "runProfileSelected", name });
@@ -586,7 +586,7 @@ export class MonitorProfilesController {
       noun: t("profiles.noun.profileName"),
       dupLabel: t("profiles.label.runProfile"),
       existing,
-      caseInsensitiveDup: false,
+      caseInsensitiveDup: true,
     });
     if (input === undefined) {
       return;
@@ -599,6 +599,11 @@ export class MonitorProfilesController {
       return;
     }
     if (newName === profile) {
+      return;
+    }
+    // renameSync は宛先を黙って上書きする = 検証をすり抜けた最後の砦(大小だけ変える自分自身の改名は通す)
+    if (newName.toLowerCase() !== profile.toLowerCase() && fs.existsSync(path.join(runsDir, `${newName}.json`))) {
+      void vscode.window.showWarningMessage(`fleetest: ${t("monitor.runProfile.nameExists", { name: newName })}`);
       return;
     }
     try {
@@ -639,7 +644,7 @@ export class MonitorProfilesController {
       noun: t("profiles.noun.appProfileName"),
       dupLabel: t("profiles.label.appProfile"),
       existing,
-      caseInsensitiveDup: false,
+      caseInsensitiveDup: true,
     });
     if (input === undefined) {
       return;
@@ -657,7 +662,7 @@ export class MonitorProfilesController {
       // テンプレートは appName のみ(埋めるべき候補一覧が無く buildRunProfileTemplate とは異なる)。
       // 表示名は ios/android のそれぞれに書く。platform は既定の hybrid も明示で書く(updateAppProfileInObject と同じ)。
       const template = { platform: "hybrid", ios: { appName: name }, android: { appName: name } };
-      fs.writeFileSync(path.join(appsDir, `${name}.json`), `${JSON.stringify(template, null, 2)}\n`, "utf8");
+      fs.writeFileSync(path.join(appsDir, `${name}.json`), `${JSON.stringify(template, null, 2)}\n`, { encoding: "utf8", flag: "wx" });  // 既存を上書きしない(重複の検証をすり抜けた最後の砦)
       this.deps.outputChannel.appendLine(t("profiles.log.appProfileAdded", { name }));
       this.postProfileInfo();
       this.deps.post({ type: "appProfileSelected", name });
@@ -687,7 +692,7 @@ export class MonitorProfilesController {
       noun: t("profiles.noun.appProfileName"),
       dupLabel: t("profiles.label.appProfile"),
       existing,
-      caseInsensitiveDup: false,
+      caseInsensitiveDup: true,
     });
     if (input === undefined) {
       return;
@@ -702,7 +707,7 @@ export class MonitorProfilesController {
     try {
       const content = fs.readFileSync(sourcePath, "utf8");
       fs.mkdirSync(appsDir, { recursive: true });
-      fs.writeFileSync(path.join(appsDir, `${name}.json`), content, "utf8");
+      fs.writeFileSync(path.join(appsDir, `${name}.json`), content, { encoding: "utf8", flag: "wx" });  // 既存を上書きしない(重複の検証をすり抜けた最後の砦)
       this.deps.outputChannel.appendLine(t("profiles.log.appProfileCopied", { source, name }));
       this.postProfileInfo();
       this.deps.post({ type: "appProfileSelected", name });
@@ -761,7 +766,7 @@ export class MonitorProfilesController {
       noun: t("profiles.noun.appProfileName"),
       dupLabel: t("profiles.label.appProfile"),
       existing,
-      caseInsensitiveDup: false,
+      caseInsensitiveDup: true,
     });
     if (input === undefined) {
       return;
@@ -774,6 +779,10 @@ export class MonitorProfilesController {
       return;
     }
     if (newName === profile) {
+      return;
+    }
+    if (newName.toLowerCase() !== profile.toLowerCase() && fs.existsSync(path.join(appsDir, `${newName}.json`))) {
+      void vscode.window.showWarningMessage(`fleetest: ${t("monitor.appProfile.nameExists", { name: newName })}`);
       return;
     }
     try {
@@ -823,7 +832,7 @@ export class MonitorProfilesController {
         noun: t("profiles.noun.projectName"),
         dupLabel: t("profiles.label.project"),
         existing,
-        caseInsensitiveDup: false,
+        caseInsensitiveDup: true,
       });
       if (input === undefined) {
         return;
@@ -868,7 +877,7 @@ export class MonitorProfilesController {
         noun: t("profiles.noun.projectName"),
         dupLabel: t("profiles.label.project"),
         existing,
-        caseInsensitiveDup: false,
+        caseInsensitiveDup: true,
       });
       if (input === undefined) {
         return;
@@ -916,7 +925,7 @@ export class MonitorProfilesController {
         noun: t("profiles.noun.projectName"),
         dupLabel: t("profiles.label.project"),
         existing: dupCandidates,
-        caseInsensitiveDup: false,
+        caseInsensitiveDup: true,
       });
       if (input === undefined) {
         return;

@@ -292,7 +292,13 @@ extension BridgeClient {
                 + " unreadable location cannot be listed)."
                 + " The data container was emptied, but cfprefsd may keep those UserDefaults values until the Simulator restarts."
                 + " Keep the app's Library/Preferences free of symbolic links, or restart the Simulator to drop the cached values"
-        let entries = (try? fm.contentsOfDirectory(atPath: path)) ?? []
+        // 一覧が読めないのを空と読まない(0件消して緑になる)
+        let entries: [String]
+        do { entries = try fm.contentsOfDirectory(atPath: path) } catch {
+            throw DriverError.badResponse(status: 500,
+                body: "could not list the data container of \(bundleID) (\(path)), so nothing in it was deleted:"
+                    + " \(error.localizedDescription)")
+        }
         var failed: [String] = []
         for entry in entries {
             do { try fm.removeItem(atPath: path + "/" + entry) } catch { failed.append(entry) }

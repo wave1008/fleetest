@@ -262,6 +262,30 @@ final class ScenarioSourceEditorTests: XCTestCase {
         XCTAssertTrue(result.contains("class Network_internet_を開いて {"))
     }
 
+    /// 1行で閉じた func を消しても、次のメソッドは残す(同じインデントの次の `}` を自分の閉じと読まない)
+    func testRemoveOneLineMethodKeepsTheNextMethod() throws {
+        let src = "@TestClass\nclass C {\n    @Test\n    func a() { tap(\"x\") }  // 1行\n\n    @Test\n    func b() {\n        tap(\"y\")\n    }\n}\n"
+        let result = try ScenarioSourceEditor.removeMethod(inSource: src, className: "C", method: "a")
+        XCTAssertFalse(result.contains("func a()"))
+        XCTAssertTrue(result.contains("    func b() {\n        tap(\"y\")\n    }"), result)
+    }
+
+    /// 1行目が `}` で終わっても波括弧が釣り合っていなければ1行の func と読まない(宣言の行だけ消して本体を残さない)
+    func testMultiLineMethodWhoseFirstLineEndsWithABraceIsRemovedWhole() throws {
+        let src = "@TestClass\nclass C {\n    @Test\n    func a() { if x { y() }\n        tap(\"}\")\n    }\n\n    @Test\n    func b() {\n    }\n}\n"
+        let result = try ScenarioSourceEditor.removeMethod(inSource: src, className: "C", method: "a")
+        XCTAssertFalse(result.contains("func a()"))
+        XCTAssertFalse(result.contains("tap("), result)
+        XCTAssertTrue(result.contains("    func b() {\n    }"), result)
+        XCTAssertTrue(ScenarioSourceEditor.closesOnItsOwnLine("    func a() { tap(\"{\") }  // x"))
+    }
+
+    /// 閉じを見つける前に同じインデントの次の宣言に当たったら、消さずに断る(壊すより安全側)
+    func testRemoveMethodRefusesWhenItsEndRunsIntoTheNextDeclaration() {
+        let src = "@TestClass\nclass C {\n    @Test\n    func a() {\n        tap(\"x\")\n      }\n    @Test\n    func b() {\n    }\n}\n"
+        XCTAssertThrowsError(try ScenarioSourceEditor.removeMethod(inSource: src, className: "C", method: "a"))
+    }
+
     func testRemoveMethodNotFound() {
         XCTAssertThrowsError(try ScenarioSourceEditor.removeMethod(
             inSource: source, className: "ログインテスト", method: "S9999"))

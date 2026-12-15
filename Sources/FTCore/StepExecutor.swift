@@ -880,6 +880,9 @@ public final class StepExecutor {
     private var interruptStuck = false
     /// 検出は当たったのに dismiss が解決できず閉じられなかった宣言の detect(失敗したときだけ注記に出す)
     private var interruptDismissUnresolved: String?
+    /// このスコープで、閉じるタップが届いたか分からないまま失敗した割り込み(検出の要約と失敗)。撃ち直さない(DR-136)ので、
+    /// 条件判定はこれが立っていたら「無い」と言わず判定できないとする(覆いが残っているかもしれない)
+    public private(set) var interruptDismissUncertain: (key: String, error: String)?
 
     /// 直前の「画面を変えるはずの操作」の記録。**失敗の診断にだけ使い、判定は変えない**。
     ///
@@ -1235,6 +1238,16 @@ public final class StepExecutor {
                 phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 noteCodesThisStep.insert(.interruptDismissBlockedByAlert)
                 return
+            } catch {
+                // 届いたか分からない(DR-136)。このスコープでは同じ相手へ撃ち直さない —— 条件判定の待ち
+                // (`dismissDeclaredInterruption`)は throw を飲んで読み直すので、上限に数えないと閉じるボタンを撃ち続ける。
+                // **撃っていないと確定した断り(stale-ref / clipped-out)は数えない**: ステップの撃ち直し(executeActionRetryingUndelivered)と
+                // 条件判定の次の読みで閉じ直せる。数えると、出てくる途中の割り込みで1回断られただけで以後閉じず、分岐が黙って飛ぶ
+                if !DriverError.isRetryableStaleRef(error) {
+                    interruptDismissals[key] = handler.maxDismissals
+                    interruptDismissUncertain = (key, error.localizedDescription)
+                }
+                throw error
             }
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // **整定してから取り直す**(受け手報告)。閉じた直後の1枚は
@@ -1269,6 +1282,7 @@ public final class StepExecutor {
         lastDismissedInterrupt = nil
         interruptStuck = false
         interruptDismissUnresolved = nil
+        interruptDismissUncertain = nil
     }
 
     /// scrollFrame の空振り申告(ステップの注記へ載せる)。**「1ステップ1回」は nil 判定だけで

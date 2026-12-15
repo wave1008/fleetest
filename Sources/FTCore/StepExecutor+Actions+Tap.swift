@@ -212,18 +212,24 @@ extension StepExecutor {
             driverFallback = Self.joinNotes(driverFallback, StepNote.waitedForPresentedOverlay.text)
             // **待った後の位置で撃つ**(切り替えの途中に読んだ木 = せり上がる slide のシートなら動く前の枠)。
             // 撮り直しは primary の木なので、fallback へ切り替えたステップでは引き直さない(寄せと同じ規律)。
-            // 引けなければ待つ前の要素のまま撃つ
+            // **引けなければ撃たずに失敗**(撮った時点でブリッジの ref の表はこの木のもの = 待つ前の要素の ref は
+            // 別の要素を指しうる。executor.md「撮ったら、その後に撃つ ref はその木から引き直す」)
             if !switchedToFallbackDriver {
                 let refreshed = try await freshSnapshot(.afterOwnMove)
-                if let (moved, _) = SameTargetResolution.resolve(step: step, original: element,
-                                                                  originalElements: snapshot.elements, in: refreshed) {
-                    snapshot = refreshed
-                    element = moved
-                    resolvedElementThisStep = element
-                    // 飲まれたタップの基準も撃つ直前の木にする(寄せた後と同じ)
-                    await recordInteraction(step: step, element: moved, in: refreshed)
-                    lastTapTarget = moved
+                guard let (moved, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                                     originalElements: snapshot.elements, in: refreshed) else {
+                    return StepOutcome(status: failed(.notFound,
+                        "the element was found, but after waiting for the dialog or sheet that had just appeared it"
+                        + " could not be found again in the re-read screen. Nothing was tapped: the earlier reference"
+                        + " would now point at another element"
+                        + (await leftForegroundSuffix(refreshed.sessionBundleID))))
                 }
+                snapshot = refreshed
+                element = moved
+                resolvedElementThisStep = element
+                // 飲まれたタップの基準も撃つ直前の木にする(寄せた後と同じ)
+                await recordInteraction(step: step, element: moved, in: refreshed)
+                lastTapTarget = moved
             }
         }
         // **見えている部分が床に届かず、中心が容器の外に落ちる要素は撃たない**(撃つ先が無い)。

@@ -8,6 +8,12 @@ import { t } from "./i18n";
 import { isRecord } from "./guards";
 import type { MonitorPlatform } from "./monitorDeviceModel";
 
+/** `<name>.json` が既存のどれかと同じファイルになるか(大小を区別しない = macOS の既定のファイルシステム) */
+function sameFileNameExists(name: string, existing: readonly string[]): boolean {
+  const folded = name.toLowerCase();
+  return existing.some((item) => item.toLowerCase() === folded);
+}
+
 // ---- 実行プロファイルの追加/コピー(名前検証・テンプレート生成) ------------------------------
 // monitorPanel.ts の profileAdd/profileCopy ハンドラが使う純粋ロジック(ファイル I/O は呼び出し側)。
 
@@ -34,7 +40,8 @@ export function validateNewRunProfileName(name: string, existing: readonly strin
   if (name.startsWith("@")) {
     return t("monitor.runProfile.nameNoAtStart");
   }
-  if (existing.includes(name)) {
+  // 大小を区別しない: macOS の既定(APFS)はファイル名の大小を区別しないので、Foo と foo は同じファイルを上書きする
+  if (sameFileNameExists(name, existing)) {
     return t("monitor.runProfile.nameExists", { name });
   }
   return null;
@@ -82,7 +89,7 @@ export function validateNewAppProfileName(name: string, existing: readonly strin
   if (name.startsWith(".")) {
     return t("monitor.appProfile.nameNoDotStart");
   }
-  if (existing.includes(name)) {
+  if (sameFileNameExists(name, existing)) {
     return t("monitor.appProfile.nameExists", { name });
   }
   return null;
@@ -111,7 +118,7 @@ export function validateNewProjectName(name: string, existing: readonly string[]
   if (!PROJECT_NAME_PATTERN.test(name)) {
     return t("monitor.project.nameInvalid");
   }
-  if (existing.includes(name)) {
+  if (sameFileNameExists(name, existing)) {
     return t("monitor.project.nameExists", { name });
   }
   return null;

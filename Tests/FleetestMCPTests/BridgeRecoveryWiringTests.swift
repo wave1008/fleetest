@@ -24,9 +24,19 @@ final class BridgeRecoveryWiringTests: XCTestCase {
         guard let range = code.range(of: "func dispatchRetryingAfterBridgeRecovery(") else {
             return XCTFail("dispatchRetryingAfterBridgeRecovery が見当たらない")
         }
-        let body = String(code[range.lowerBound...].prefix(600))
+        // 窓は次の関数宣言まで(固定字数だと本体に行を足しただけで撃ち直しが窓の外へ出て落ちる)
+        let rest = code[range.upperBound...]
+        let end = [rest.range(of: "\n    func ")?.lowerBound, rest.range(of: "\n    static func ")?.lowerBound]
+            .compactMap { $0 }.min() ?? code.endIndex
+        let body = String(code[range.lowerBound..<end])
         XCTAssertEqual(body.components(separatedBy: "try await dispatch(tool: tool, args: args)").count - 1, 2,
                        "dispatch を撃つのは最初の1回と、起動し直せたときの1回だけであること")
+        // 撃ち直しは読むだけの道具だけ(操作の道具は途中まで届いていうる = DR-136)。門は2回目の dispatch より前
+        guard let gate = body.range(of: "Self.repeatsAfterBridgeRebuild(tool: tool)"),
+              let retry = body.range(of: "try await dispatch(tool: tool, args: args)", options: .backwards) else {
+            return XCTFail("撃ち直しの門(repeatsAfterBridgeRebuild)が見当たらない")
+        }
+        XCTAssertTrue(gate.lowerBound < retry.lowerBound, "撃ち直しの門は2回目の dispatch より前に置くこと")
         XCTAssertTrue(body.contains("attemptXCUITestBridgeRecovery("),
                       "リトライの可否は attemptXCUITestBridgeRecovery に判定させること")
     }

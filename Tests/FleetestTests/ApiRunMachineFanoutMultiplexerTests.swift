@@ -90,6 +90,17 @@ final class ApiRunMachineFanoutMultiplexerTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0 == finalizing }.count, 1)
     }
 
+    /// 親が合成した失敗(終わりを知らせなかった・誰にも渡せなかった)は `--failed` の記録へ渡す一覧に載る
+    /// (子は書かないので、載らないと次の `--failed` から漏れる。`fleetest run` の DeviceMachineRunner と揃える)
+    func testSynthesizedFailuresAreCollectedForTheFailedRecord() {
+        let keys = { (ids: [String]) in ids.map { ScenarioUnitKey(id: $0, variant: nil) } }
+        var mux = MachineFanoutMultiplexer(groupMachines: [nil, "M1Max"], assignedUnits: [keys(["A.S1"]), keys(["B.S1", "B.S2"])])
+        _ = mux.ingest(childIndex: 1, line: #"{"kind":"scenarioFinished","scenario":"B.S1","passed":true}"#)
+        _ = mux.childExited(1, exitCode: 1)
+        _ = mux.neverHanded(keys(["C.S1"]))
+        XCTAssertEqual(mux.synthesizedFailures, keys(["B.S2", "C.S1"]))
+    }
+
     /// 拡張(vscode-fleetest/src/model.ts の RunFinishedEvent.runID)が読むキー名を固定する。記録しない run ではキーごと省く
     func testRunFinishedEventEncodesRunIDOnlyWhenRecorded() throws {
         let encoder = JSONEncoder()

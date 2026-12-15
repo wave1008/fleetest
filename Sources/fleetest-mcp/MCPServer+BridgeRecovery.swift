@@ -16,6 +16,7 @@
 // 何も待ち受けていない」(`rebuildMissingSimulatorBridge`。`portForIOS` から)。udid を毎回添える呼び手は①を踏まない
 // (走査が先に「no running bridge」で落ちる)ので、②が無いとランナーが死んだ瞬間からそのセッションは二度と戻らない
 // (10/18 の負荷テスト: ランナーを殺した後の 5 分で 300 回)。どちらも provision は BridgeProvisioner.provision の 1 箇所。
+// ①で撃ち直すのは読むだけの道具だけ(`repeatsAfterBridgeRebuild`。操作の道具は途中まで届いていうる = DR-136)。
 
 import Foundation
 import FTBridgeClient
@@ -56,8 +57,31 @@ extension MCPServer {
             // 起動し直した先のポートが古いポートと違うことがあるので、撃ち直しの args は復帰の側が書き換える
             var args = args
             guard await attemptXCUITestBridgeRecovery(args: &args, error: error) else { throw error }
+            // 1回の道具の呼び出しは複数の要求からなる(撮る → 撃つ → snapshotAfter)。拒否が撃った後の要求で起きたなら操作は
+            // 届いている = 撃ち直すと二重に実行する(DR-136)。どの要求で拒否されたかは分からないので、読むだけの道具だけ撃ち直す
+            guard Self.repeatsAfterBridgeRebuild(tool: tool) else {
+                // port を明示して呼ぶ呼び手は新しいポートを知らないと次も古いポートへ撃つ(付け替えたときだけ args に載る)
+                throw BridgeRebuiltCallNotRepeated(tool: tool, newPort: args["port"] as? Int)
+            }
             let content = try await dispatch(tool: tool, args: args)
             return [["type": "text", "text": Self.bridgeRebuiltNote]] + content
+        }
+    }
+
+    /// **純粋関数**: 起動し直した後にその道具を撃ち直すか。読むだけの道具だけ(知らない道具は撃ち直さない)
+    static func repeatsAfterBridgeRebuild(tool: String) -> Bool { toolEffects[tool] == .readOnly }
+
+    /// 起動し直したが、画面を動かす道具なので撃ち直さなかった(本文は呼び手へそのまま出る)
+    struct BridgeRebuiltCallNotRepeated: LocalizedError {
+        let tool: String
+        /// 起動し直したブリッジのポート(args の port を付け替えたときだけ。プロファイルで宛てた呼び出しは記憶が追う)
+        let newPort: Int?
+        var errorDescription: String? {
+            "⚠️ the xcuitest bridge on this device had died (nothing was listening) and was rebuilt"
+                + (newPort.map { " on port \($0) — pass port: \($0) from now on" } ?? "")
+                + ", but \(tool) was NOT repeated: part of it may already have run before the bridge died"
+                + " (repeating it could do it twice). Every ref from an earlier ft_snapshot is gone — take a fresh one, check"
+                + " whether it happened, and call \(tool) again only if it did not. " + MCPServer.appStateNotChecked
         }
     }
 

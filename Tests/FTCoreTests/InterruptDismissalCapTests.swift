@@ -22,11 +22,17 @@ private final class InterruptingDriver: AppDriver {
     private(set) var taps = 0
     /// 最初の閉じるタップを、直前に出たシステムアラートでブリッジが届けずに断った形にする
     private var blockedTapsLeft: Int
+    /// 閉じるタップが届いたか分からないまま失敗する回数(届けずに断った印の無い失敗)
+    private var failingTapsLeft: Int
+    /// 閉じるタップをブリッジが stale-ref で断る回数(撃っていないと確定した断り)
+    private var staleTapsLeft: Int
 
-    init(appearances: Int, dismissible: Bool = true, blockedTaps: Int = 0) {
+    init(appearances: Int, dismissible: Bool = true, blockedTaps: Int = 0, failingTaps: Int = 0, staleTaps: Int = 0) {
         self.appearances = appearances
         self.dismissible = dismissible
         self.blockedTapsLeft = blockedTaps
+        self.failingTapsLeft = failingTaps
+        self.staleTapsLeft = staleTaps
     }
 
     func status() async throws -> StatusResponse {
@@ -44,6 +50,14 @@ private final class InterruptingDriver: AppDriver {
         if blockedTapsLeft > 0 {
             blockedTapsLeft -= 1
             throw DriverError.systemAlertBlocked(detail: "a system alert is in front of the app")
+        }
+        if staleTapsLeft > 0 {
+            staleTapsLeft -= 1
+            throw DriverError.staleRef(detail: "the element moved before the tap")
+        }
+        if failingTapsLeft > 0 {
+            failingTapsLeft -= 1
+            throw DriverError.badResponse(status: 500, body: "the connection was lost while tapping")
         }
         guard dismissible else { return }
         dismissed += 1
@@ -289,6 +303,36 @@ final class InterruptDismissalCapTests: XCTestCase {
 
         XCTAssertNotNil(dismissal, "数え直していないので1回も閉じられない")
         XCTAssertGreaterThan(driver.taps, afterStep)
+    }
+
+    /// **届いたか分からない閉じるタップは撃ち直さない**(DR-136)。条件判定の待ちは throw を飲んで読み直すので、
+    /// 上限に数えないと同じ閉じるボタンを毎回撃ち続ける
+    func testAnUncertainDismissTapIsNotRepeatedWithinTheScope() async throws {
+        let driver = InterruptingDriver(appearances: 1, failingTaps: 5)
+        let executor = executor(driver)
+        executor.beginInterruptionScope()
+        let covered = try await driver.snapshot()
+        let first = await executor.dismissDeclaredInterruption(in: covered)
+        let second = await executor.dismissDeclaredInterruption(in: covered)
+        XCTAssertNil(first)
+        XCTAssertNil(second)
+        XCTAssertEqual(driver.taps, 1, "届いたか分からない閉じるタップを撃ち直した")
+        XCTAssertEqual(executor.interruptDismissUncertain?.key.isEmpty, false, "条件判定が「無い」と言わないための印が立っていない")
+    }
+
+    /// **撃っていないと確定した断り(stale-ref)は上限に数えない** —— 出てくる途中の割り込みで1回断られただけで
+    /// 以後閉じなくなると、条件判定の分岐が黙って飛ぶ
+    func testAStaleRefRefusalDoesNotStopLaterDismissals() async throws {
+        let driver = InterruptingDriver(appearances: 1, staleTaps: 1)
+        let executor = executor(driver)
+        executor.beginInterruptionScope()
+        let covered = try await driver.snapshot()
+        let first = await executor.dismissDeclaredInterruption(in: covered)
+        XCTAssertNil(first, "前提: 1回目は断られて閉じていない")
+        let second = await executor.dismissDeclaredInterruption(in: covered)
+        XCTAssertNotNil(second, "stale-ref の断りを上限に数えて閉じ直さなかった")
+        XCTAssertEqual(driver.taps, 2)
+        XCTAssertNil(executor.interruptDismissUncertain, "撃っていないと確定した断りを「届いたか分からない」と記録した")
     }
 
     func testCapsTheNumberOfDismissalsPerStep() async throws {

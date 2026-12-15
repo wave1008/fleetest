@@ -117,6 +117,13 @@ extension FTDriveCore {
         }
         if foundWhilePolling { return result(true) }
         if appGone { return result(false) }
+        // 閉じるタップが届いたか分からないまま失敗した(撃ち直さない)。覆いが残っているかもしれないので「無い」と言わない
+        if let uncertain = executor.interruptDismissUncertain {
+            return CanSelectOutcome(found: false, dismissed: dismissed, unread: SnapshotReadFailure(
+                reason: "the interruption \(uncertain.key) covered the screen and the tap to close it failed without knowing"
+                    + " whether it reached the app (\(uncertain.error)); it was not sent again, so whether the selector is absent"
+                    + " cannot be decided", kind: nil, isDecision: true))
+        }
         // 木が空のまま「無い」と言わない(起動直後の木は空で来ることがある)。notExist と同じ上限(defaultTimeout)まで読み直す
         if !appStoppedByScenario, let last = lastPrimary, EmptyTreeAbsence.isAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)
             let emptyDeadline = Date().addingTimeInterval(executor.emptyTreeRereadSeconds)

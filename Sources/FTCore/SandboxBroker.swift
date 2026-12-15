@@ -404,7 +404,7 @@ public enum BrokerPolicy {
     /// 検めた後・実行する直前の形(`check` を通った引数列に掛ける)。**検めたパスを実体パスに固定する** ——
     /// 子が送ったパスの文字列のまま実行すると、途中に子が書ける場所の symlink を挟んで「子が書けない場所」として検めさせ、
     /// 実行の直前に向きを変えて子が作ったアプリ・ライブラリを入れさせられる(判定と実行の間の差し替え)。実体パスの祖先は
-    /// 子が書けない場所なので、固定した後は差し替えようがない。対象は install の元(simctl / devicectl / adb)・
+    /// 子が書けない場所なので、固定した後は差し替えようがない。対象は install の元(simctl / devicectl / adb)・実機へ送る dylib(devicectl copy to の `--source`)・
     /// 注入するライブラリ(`SIMCTL_CHILD_DYLD_INSERT_LIBRARIES` と、Simulator のレーンの devicectl launch の JSON 内の `DYLD_INSERT_LIBRARIES`)・bundletool の `--apks=`。
     /// devicectl の `--json-output <子のパス>` は親だけの一時ファイル(`outputDirectory` の下)へ差し替え、元のパスを
     /// `childOutput` で返す —— **親は子の書ける場所へ書かない**(書くと symlink を辿らされる)。中身は応答で子へ返し、子が枠の中で書く
@@ -426,6 +426,10 @@ public enum BrokerPolicy {
             if args.count == 3, args[0] == "install" || args[0] == "addmedia" { args[2] = real(args[2]) }
         case "devicectl":
             if args.count == 6, Array(args[0..<4]) == ["device", "install", "app", "--device"] { args[5] = real(args[5]) }
+            // 実機へ送る dylib の元(検めた `--source`)。実機の launch は env を検めないので、ここが送り込みの唯一の砦
+            if args.count == 16, Array(args[0..<4]) == ["device", "copy", "to", "--device"], args[5] == "--source" {
+                args[6] = real(args[6])
+            }
             // 注入するライブラリ(Simulator のレーン)。検めたパスを実体へ固定して JSON を作り直す。
             // 実機のレーンはデバイスの中のパスで Mac の実体パスではないので触らない
             if !physical, args.count == 10, Array(args[0..<4]) == ["device", "process", "launch", "--device"],

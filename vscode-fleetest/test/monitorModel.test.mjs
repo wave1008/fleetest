@@ -1147,6 +1147,14 @@ test("validateNewRunProfileName: '@' で始まる場合はエラー(予約値と
   assert.notEqual(validateNewRunProfileName("@other", []), null);
 });
 
+// macOS の既定のファイルシステムは大小を区別しない: Foo.json と foo.json は同じファイル = 大小違いを通すと既存を上書きする
+test("プロファイル名・プロジェクト名の重複は大小を区別しない(同じファイルになる)", () => {
+  assert.notEqual(validateNewRunProfileName("IOS", ["ios"]), null);
+  assert.notEqual(validateNewAppProfileName("MyApp", ["myapp"]), null);
+  assert.notEqual(validateNewProjectName("E2E-cmp", ["E2E-CMP"]), null);
+  assert.equal(validateNewRunProfileName("ios2", ["ios"]), null);
+});
+
 test("validateNewRunProfileName: 既存名と重複する場合はエラー", () => {
   assert.notEqual(validateNewRunProfileName("ios", ["ios", "android"]), null);
 });

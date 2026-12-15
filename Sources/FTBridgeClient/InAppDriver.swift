@@ -67,7 +67,7 @@ public final class InAppDriver: AppDriver {
         var target = lastBundleID
         if target == nil { target = try? await client.status(timeout: 3).sessionBundleID }
         guard let bundleID = target else { return }
-        launcher.terminate(bundleID: bundleID)
+        try launcher.terminate(bundleID: bundleID)
         stoppedBySession = true
     }
 
@@ -102,10 +102,13 @@ public final class InAppDriver: AppDriver {
         let target = try await withCrashContext { try await client.simulatorTarget() }
         // 終了させるのは消す相手が操作中のアプリのときだけ(別のアプリ B を消すときに撃つと A を巻き添えにする。
         // 判定は BridgeClient と共有。B の確実な終了は clearAppDataOnSimulator の stopOnSimulator が持つ)
-        if BridgeClient.shouldCloseSessionBeforeClearing(sessionBundleID: lastBundleID, clearing: bundleID) {
-            try await terminate()
-        }
+        // 失敗は飲む(XCUITest 側の BridgeClient.clearAppData と同じ): 止まったかは clearAppDataOnSimulator の stopOnSimulator が
+        // 「Host is down」の撃ち直し込みで確かめ、止められなければ投げる。ここで投げるとその撃ち直しより前に赤になる
+        let closesSession = BridgeClient.shouldCloseSessionBeforeClearing(sessionBundleID: lastBundleID, clearing: bundleID)
+        if closesSession { try? await terminate() }
         try client.clearAppDataOnSimulator(bundleID: bundleID, target: target)
+        // 消せた = stopOnSimulator が止まったと確かめた。terminate が投げた回もセッションのアプリは止まっている
+        if closesSession { stoppedBySession = true }
     }
     /// URL(ディープリンク)を配送する。**`simctl openurl` は環境変数を渡せない**ため、
     /// アプリが死んでいる状態で撃つと dylib 未注入のまま起動しブリッジごと死ぬ(注入起動は

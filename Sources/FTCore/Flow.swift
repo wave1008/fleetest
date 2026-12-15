@@ -360,11 +360,15 @@ public enum FlowMatchMode: String, Codable, Equatable, Sendable {
             if self != .endsWith, let last = scalars.last, normalization.foldsToSpace(last) {
                 normalizedExpected += " "
             }
-            // 実際の値の端の空白も同じ規則で戻す(戻さないと `*  埼京線*` が先頭に NBSP を持つラベル「  埼京線」に当たらない)
+            // 実際の値の端の空白も同じ規則で戻す(戻さないと `*  埼京線*` が先頭に NBSP を持つラベル「  埼京線」に当たらない)。
+            // **ワイルドカードの無い側は戻さない**(期待値と同じ = その端はトリムで比べる)。戻すと `埼京線*` が先頭 NBSP の
+            // 「 埼京線 方面」に当たらず、notExist("埼京線*") が実在する要素を見落として誤った緑になる
             let actualScalars = actual.unicodeScalars
             if !normalizedActual.isEmpty {
-                if let first = actualScalars.first, normalization.foldsToSpace(first) { normalizedActual = " " + normalizedActual }
-                if let last = actualScalars.last, normalization.foldsToSpace(last) { normalizedActual += " " }
+                if self != .startsWith, let first = actualScalars.first, normalization.foldsToSpace(first) {
+                    normalizedActual = " " + normalizedActual
+                }
+                if self != .endsWith, let last = actualScalars.last, normalization.foldsToSpace(last) { normalizedActual += " " }
             }
         }
         switch self {

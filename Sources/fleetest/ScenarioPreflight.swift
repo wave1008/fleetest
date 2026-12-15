@@ -22,16 +22,18 @@ enum ScenarioPreflight {
     static func rejectUnknownScenarios(project: TestProject, scenarios: [String], requireSingle: Bool = false) throws {
         guard !scenarios.isEmpty, !ScenarioHost.buildNeeded(project: project),
               let all = try? ScenarioHost.list(project: project), !all.isEmpty else { return }
+        let selectedCount: Int
         do {
-            let resolution = try ScenarioSelection.resolveReportingCollapsed(
-                scenarios, from: all, scenariosDir: project.scenariosDir)
-            if requireSingle, resolution.selected.count != 1 {
-                throw ValidationError(debugNeedsOneScenarioMessage(resolvedCount: resolution.selected.count))
-            }
+            selectedCount = try ScenarioSelection.resolveReportingCollapsed(
+                scenarios, from: all, scenariosDir: project.scenariosDir).selected.count
         } catch let error as ScenarioSelectionError {
             throw error
         } catch {
             return
+        }
+        // do の外で投げる(中で投げると下の汎用の catch が飲み、--debug の複数本がロックを待った後まで止まらない)
+        if requireSingle, selectedCount != 1 {
+            throw ValidationError(debugNeedsOneScenarioMessage(resolvedCount: selectedCount))
         }
     }
 }

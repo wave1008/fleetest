@@ -166,7 +166,7 @@ public enum ScenarioSourceEditor {
     // MARK: - 削除(TEST EXPLORER の右クリック「削除」= 物理削除)
 
     /// テスト関数を、直前の属性行(@Test / @Deleted 等)から func 本体の閉じ波括弧までまとめて除去する。
-    /// 本体末尾は「func 宣言と同じインデントの `}` 行」で判定する(DSL は固定インデント整形前提。
+    /// 本体末尾は「func 宣言と同じインデントの `}` 行」(1行で閉じた func はその行)で判定する(DSL は固定インデント整形前提。
     /// 文字列リテラル内の波括弧を数えないための割り切り。ファイル冒頭の方針と同じ)。
     /// 属性・func・末尾波括弧のいずれかを特定できないときは throw する(壊すより安全側で中断)。
     public static func removeMethod(inSource source: String, className: String,
@@ -185,13 +185,17 @@ public enum ScenarioSourceEditor {
         let closer = indent + "}"
 
         // 本体末尾: func 行より後で、末尾空白を除いてちょうど `<indent>}` になる最初の行。
-        // 本体・ネストしたブロックの閉じ波括弧はより深いインデントなので、これが func 自身の閉じになる
+        // 本体・ネストしたブロックの閉じ波括弧はより深いインデントなので、これが func 自身の閉じになる。
+        // **1行で閉じた func**(`func a() { … }`)はその行が末尾。**同じインデントの次の宣言(`@` / func 等)を
+        // 越えて探さない** —— 越えると次のメソッドの閉じを自分の閉じと読み、利用者の .swift から2本まとめて消す
         var closeIdx: Int?
+        if Self.closesOnItsOwnLine(lines[funcIdx]) { closeIdx = funcIdx }
         var i = funcIdx + 1
-        while i < lines.count {
+        while closeIdx == nil, i < lines.count {
             let stripped = lines[i].replacingOccurrences(of: #"[ \t]+$"#, with: "",
                                                          options: .regularExpression)
             if stripped == closer { closeIdx = i; break }
+            if Self.startsSiblingDeclaration(lines[i], indent: indent) { break }
             i += 1
         }
         guard let endIdx = closeIdx else {
@@ -214,6 +218,39 @@ public enum ScenarioSourceEditor {
         }
         lines.removeSubrange(startIdx...removeEnd)
         return lines.joined(separator: "\n")
+    }
+
+    /// func 宣言の行がその行の中で本体を閉じているか(行末コメントを除いて `}` で終わり、文字列リテラルの外の
+    /// `{` と `}` が同数で1組以上)。**末尾の `}` だけで決めない** —— `func a() { if x { y() }` の続きがある形を
+    /// 1行と読むと宣言の行だけ消して本体を残す(コンパイルできないファイルになる)
+    static func closesOnItsOwnLine(_ line: String) -> Bool {
+        let code = ScenarioSourceComments.trailingCommentStart(inLine: line).map { String(line[..<$0]) } ?? line
+        guard code.trimmingCharacters(in: .whitespaces).hasSuffix("}") else { return false }
+        var opens = 0, closes = 0, inString = false, escaped = false
+        for ch in code {
+            if inString {
+                if escaped { escaped = false } else if ch == "\\" { escaped = true } else if ch == "\"" { inString = false }
+                continue
+            }
+            switch ch {
+            case "\"": inString = true
+            case "{": opens += 1
+            case "}": closes += 1
+            default: break
+            }
+        }
+        return opens > 0 && opens == closes
+    }
+
+    /// func と同じインデントで始まる別の宣言(属性 `@…` か declPrefix 付きの func / var / let / init 等)か。
+    /// 本体の中身はより深いインデントなので、ここに当たったら閉じを見失っている
+    static func startsSiblingDeclaration(_ line: String, indent: String) -> Bool {
+        guard line.hasPrefix(indent) else { return false }
+        let rest = line.dropFirst(indent.count)
+        guard let first = rest.first, first != " ", first != "\t" else { return false }
+        if first == "@" { return true }
+        return String(rest).range(of: "^" + declPrefix + #"(?:func|var|let|init|class|struct|enum)\b"#,
+                                  options: .regularExpression) != nil
     }
 
     /// String.Index → 1 起点の行番号(index までの改行数 + 1)

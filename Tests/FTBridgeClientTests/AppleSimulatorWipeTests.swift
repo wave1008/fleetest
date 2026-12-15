@@ -34,6 +34,22 @@ final class AppleSimulatorWipeTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir), [AppleSimulatorWipe.containerMetadataName])
     }
 
+    /// 一覧が読めない(無い・読めない)のを「空 = 0件消して成功」と読まない
+    func testUnlistableDirectoryIsReportedAsAFailureNotAsEmpty() throws {
+        // 在るのに一覧が読めない(ディレクトリでない)= 失敗
+        let file = NSTemporaryDirectory() + "apple-wipe-file-\(UUID().uuidString)"
+        FileManager.default.createFile(atPath: file, contents: Data("x".utf8))
+        defer { try? FileManager.default.removeItem(atPath: file) }
+        let result = try XCTUnwrap(AppleSimulatorWipe.emptyContents(of: file))
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertEqual(result.failed.count, 1)
+        XCTAssertTrue(result.failed[0].contains("could not be listed"), result.failed[0])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file))
+        // 無いディレクトリは事実として空(消すものが無い)
+        let missing = NSTemporaryDirectory() + "apple-wipe-missing-\(UUID().uuidString)"
+        XCTAssertEqual(AppleSimulatorWipe.emptyContents(of: missing)?.failed, [])
+    }
+
     func testSymbolicLinkRootIsNotFollowed() throws {
         let base = NSTemporaryDirectory() + "apple-wipe-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: base) }

@@ -9,7 +9,7 @@ final class InAppLauncherFailureKindTests: XCTestCase {
         XCTAssertEqual(StepFailureKind.of(thrown: InAppLauncherError.notReady("connection refused")),
                        .driverUnreachable)
         for error in [InAppLauncherError.dylibMissing("x"), .repoRootInvalid("x"), .buildFailed("x"),
-                      .bootFailed("x"), .launchFailed("x")] {
+                      .bootFailed("x"), .launchFailed("x"), .terminateFailed("x")] {
             XCTAssertNil(StepFailureKind.of(thrown: error), "\(error)")
         }
     }

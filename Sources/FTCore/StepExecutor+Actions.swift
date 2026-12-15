@@ -529,11 +529,18 @@ extension StepExecutor {
                 start = clock.now
                 let fresh = try await freshSnapshot(.afterOwnMove)
                 phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-                if let (moved, _) = SameTargetResolution.resolve(step: step, original: target,
-                                                                  originalElements: snapshot.elements, in: fresh) {
-                    target = moved
-                    snapshot = fresh
+                // 撮った時点でブリッジの ref の表はこの木のもの。下で空打ちを撃たない枝も `resolved` の ref で撃つので、
+                // ここで引き直す。**引き直せなければ撃たずに失敗**(前の木の ref は別の要素を指しうる = 別の行を押して ok)
+                guard let refreshed = SameTargetResolution.resolve(step: step, original: target,
+                                                                   originalElements: snapshot.elements, in: fresh) else {
+                    return StepOutcome(status: failed(.notFound,
+                        "the element was found, but it could not be found again in the screen re-read to absorb the"
+                        + " previous swipe's momentum. Nothing was tapped: the earlier reference would now point at"
+                        + " another element"))
                 }
+                target = refreshed.0
+                snapshot = fresh
+                resolved = refreshed
             }
             let x = target.frame.centerX
             let y = min(target.frame.centerY,

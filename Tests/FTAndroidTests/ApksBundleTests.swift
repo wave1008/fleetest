@@ -50,6 +50,17 @@ final class ApksBundleTests: XCTestCase {
         XCTAssertNil(ApksBundle.parseInstalledFiles("Failure [not installed]"))
     }
 
+    /// 1行でも読めなければ判定不能(残りの行だけで「全部 .apks 由来」と読むと、古い split のまま install を飛ばす)
+    func testParseInstalledFilesIsNilWhenAnyLineIsUnreadable() {
+        let output = """
+            38808962 5765704ac5a622576aad448144722189
+            stat: /data/app/base.apk: Permission denied
+            """
+        XCTAssertNil(ApksBundle.parseInstalledFiles(output))
+        XCTAssertNil(ApksBundle.parseInstalledFiles("38808962 5765704ac5a622576aad448144722189\n \n"), "stat と md5sum が両方失敗した行(空白だけ)")
+        XCTAssertNotNil(ApksBundle.parseInstalledFiles("38808962 5765704ac5a622576aad448144722189\n"), "末尾の改行は行を作らない")
+    }
+
     // MARK: - installedIsFromBundle
 
     private var entries: [ApksBundle.Entry] { ApksBundle.parseZipListing(listing) }

@@ -62,6 +62,17 @@ final class FlowMatchModeTests: XCTestCase {
         XCTAssertTrue(FlowMatchMode.contains.matches(Self.nbspLabel, " 埼京線"))
     }
 
+    /// 前方一致・後方一致のワイルドカードの無い側では、実際の値の端の空白も戻さない(期待値と同じ規則)。
+    /// 戻すと先頭 NBSP のラベルに `埼京線*` が当たらず、notExist("埼京線*") が誤った緑になる
+    func testNonWildcardSideOfActualIsTrimmedForPrefixAndSuffix() {
+        XCTAssertTrue(FlowMatchMode.startsWith.matches("\u{00A0}埼京線 方面", "埼京線"))
+        XCTAssertTrue(FlowMatchMode.startsWith.matches(Self.nbspLabel, "埼京線"))
+        XCTAssertTrue(FlowMatchMode.endsWith.matches("埼京線 方面\u{00A0}", "方面"))
+        // ワイルドカード側は従来どおり(利用者が書いた境界の空白は接頭辞/接尾辞の一部)
+        XCTAssertTrue(FlowMatchMode.startsWith.matches("投稿\u{00A0}", "投稿 "))
+        XCTAssertTrue(FlowMatchMode.endsWith.matches("\u{00A0}投稿", " 投稿"))
+    }
+
     /// **除去したら別の一致崩れを作る**: `"A B"` が `"AB"` になってはいけない
     func testNoBreakSpaceKeepsItsColumn() {
         XCTAssertEqual(FlowMatchMode.normalizeInvisibleCharacters("A\u{00A0}B"), "A B")

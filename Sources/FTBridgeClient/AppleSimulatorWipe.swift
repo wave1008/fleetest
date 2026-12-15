@@ -53,9 +53,16 @@ public enum AppleSimulatorWipe {
     static func emptyContents(of path: String, skipping: Set<String> = []) -> (removed: Int, failed: [String])? {
         let fm = FileManager.default
         if (try? fm.destinationOfSymbolicLink(atPath: path)) != nil { return nil }
+        // 一覧が読めないのを空と読まない(0件消して緑になる)。消せなかった項目として返し、呼び手の失敗・問題の扱いに乗せる
+        // 無いディレクトリは事実として空(消すものが無い)。在るのに読めないときだけ失敗
+        guard fm.fileExists(atPath: path) else { return (0, []) }
+        let entries: [String]
+        do { entries = try fm.contentsOfDirectory(atPath: path) } catch {
+            return (0, ["(the directory could not be listed: \(error.localizedDescription))"])
+        }
         var removed = 0
         var failed: [String] = []
-        for entry in (try? fm.contentsOfDirectory(atPath: path)) ?? [] where !skipping.contains(entry) {
+        for entry in entries where !skipping.contains(entry) {
             do { try fm.removeItem(atPath: path + "/" + entry); removed += 1 } catch { failed.append(entry) }
         }
         return (removed, failed)

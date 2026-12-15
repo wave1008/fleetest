@@ -560,9 +560,21 @@ extension MCPServer {
         let probe = await Self.runOffCooperativePool(name: "fleetest-mcp-clear-app-data") {
             (box.value.isPersistentPackage(bundleID: bundleID), box.value.isSystemPackage(bundleID: bundleID))
         }
-        guard probe.0 == true || probe.1 == true else { return nil }
-        return "\(bundleID) is a system package, not an app under test — its data was NOT cleared (wiping system"
-            + " apps can delete user data or break the device). If it really is the app under test, ft_launch it first."
+        // 通すのは「persistent でも system でもない」と両方確かめられたときだけ(nil = adb が答えない・一覧に無いを
+        // 「system ではない」に畳むと、system アプリのデータを消しうる = 取り返しがつかない側。ft_launch の門と同じ向き)
+        return Self.clearAppDataSystemRefusal(bundleID: bundleID, isPersistent: probe.0, isSystem: probe.1)
+    }
+
+    /// 純粋関数: ft_clear_app_data の Android の system 判定(`clearAppDataSystemTargetRefusal` の判定部)
+    static func clearAppDataSystemRefusal(bundleID: String, isPersistent: Bool?, isSystem: Bool?) -> String? {
+        if isPersistent == false, isSystem == false { return nil }
+        if isPersistent == true || isSystem == true {
+            return "\(bundleID) is a system package, not an app under test — its data was NOT cleared (wiping system"
+                + " apps can delete user data or break the device). If it really is the app under test, ft_launch it first."
+        }
+        return "Could not confirm that \(bundleID) is not a system package (adb did not answer, or the package is not in"
+            + " the device's package list) — its data was NOT cleared. Check that the device is connected and the app is"
+            + " installed, or ft_launch it first."
     }
 
     func ftClearAppData(_ args: [String: Any]) async throws -> [[String: Any]] {

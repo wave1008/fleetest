@@ -50,6 +50,20 @@ final class SessionLifetimeToolsTests: XCTestCase {
         XCTAssertNil(plain)
     }
 
+    /// Android の system 判定は「persistent でも system でもない」と両方確かめられたときだけ通す。
+    /// adb が答えない(nil)を「system ではない」に畳むと、system アプリのデータを消しうる
+    func testAndroidSystemPackageClearIsRefusedUnlessConfirmedNotSystem() {
+        func refusal(_ p: Bool?, _ s: Bool?) -> String? {
+            MCPServer.clearAppDataSystemRefusal(bundleID: "com.example.app", isPersistent: p, isSystem: s)
+        }
+        XCTAssertNil(refusal(false, false))
+        XCTAssertTrue(refusal(true, false)?.contains("is a system package") == true)
+        XCTAssertTrue(refusal(false, true)?.contains("is a system package") == true)
+        XCTAssertTrue(refusal(nil, nil)?.contains("Could not confirm") == true)
+        XCTAssertTrue(refusal(false, nil)?.contains("Could not confirm") == true)
+        XCTAssertTrue(refusal(nil, false)?.contains("Could not confirm") == true)
+    }
+
     /// SpringBoard はドライバを作る前に断る(作ると、ブリッジの居ない udid でランナーの自動起動を払ってから断っていた)。
     /// 他の com.apple.* は宛先が Simulator と分かれば消す(宛先未確定ならドライバを作ってから判定する)
     func testAppleAppIsRefusedBeforeTheDriverIsMade() async {

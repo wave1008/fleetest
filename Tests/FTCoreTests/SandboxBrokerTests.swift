@@ -248,6 +248,12 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
                        "SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=" + real + "/lib.dylib")
         XCTAssertEqual(pinned(["xcrun", "devicectl", "device", "install", "app", "--device", "P-1", link + "/App.app"]).last,
                        real + "/App.app")
+        let copyTo = BrokerPolicy.pinned(
+            ["xcrun", "devicectl", "device", "copy", "to", "--device", "P-1", "--source", link + "/lib.dylib",
+             "--destination", "tmp/libFTInAppBridge.dylib", "--domain-type", "appDataContainer",
+             "--domain-identifier", "com.example.app", "--json-output", "-", "-q"],
+            outputDirectory: "/out", physical: true).argv
+        XCTAssertEqual(copyTo[copyTo.firstIndex(of: "--source")! + 1], real + "/lib.dylib")
         XCTAssertEqual(pinned(["/sdk/adb", "-s", "emulator-5554", "install", "-r", link + "/x.apk"]).last, real + "/x.apk")
         XCTAssertTrue(pinned(["bundletool", "install-apks", "--apks=" + link + "/x.apks", "--adb=/a"])
             .contains("--apks=" + real + "/x.apks"))

@@ -98,8 +98,14 @@ struct ApiDeleteDeviceCommand: AsyncParsableCommand {
 
         emitLog("Checking the AVD's state...")
         let match = AndroidDeviceCatalog.installedAVDs().first(where: { $0.id == avd })
-        let running = (try? AndroidDeviceCatalog.runningAVDs()) ?? [:]
-        let isRunning = running.values.contains(avd)
+        // offline の Emulator も走っている。走っているか決められないときは消さない(adb が読めないのを「止まっている」と読まない)
+        let isRunning: Bool
+        switch AndroidDataWiper.currentRunningVerdict(avdID: AndroidDeviceCatalog.canonicalAVDID(avd)) {
+        case .notRunning: isRunning = false
+        case .running: isRunning = true
+        case .unknown(let reason):
+            throw DeleteDeviceError("could not confirm that the AVD \(avd) is not running (\(reason)) — it was not deleted")
+        }
         if let reason = DeviceDeletion.refusalReason(isRunning: isRunning, exists: match != nil) {
             throw DeleteDeviceError(reason)
         }

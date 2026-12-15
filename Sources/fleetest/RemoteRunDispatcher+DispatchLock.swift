@@ -55,7 +55,7 @@ extension RemoteRunDispatcher {
     /// **`exitCode` が 0/1(正常終了)なら無条件に外す**。それ以外(timeout・ssh 断・
     /// SIGKILL 等。**不明(nil)も含む** —— 不明を正常と混同しない)は、親はこの子が使った
     /// `reportDir`(ディスパッチ単位の stamp)を知らないので `releaseLockIfRunEnded` は使えない ——
-    /// 代わりに `liveDispatchedRunPIDs`(このホストの base 配下に生きているディスパッチが
+    /// 代わりに `liveDispatchedRunPIDs`(このホストに生きているディスパッチが。base は問わない
     /// **どれか**あるか)で確かめてから外す。`autoReleaseOurStaleLock` と同じ生死判定を共有する
     /// (2つ目の判定を作らない)
     func releaseDispatchLockAsParent(layout: RemoteLayout, exitCode: Int32?) {
@@ -275,11 +275,12 @@ extension RemoteRunDispatcher {
         }
     }
 
-    /// ランナー上でディスパッチの run が生きている pid(`RemoteDispatchLock.liveDispatchedRunsCommand`)。
-    /// ssh に失敗したら nil(= 確かめられなかった。guardingLiveRemoteRun は外さない側に倒す)
+    /// ランナー上でディスパッチの run が生きている pid。ssh に失敗したら nil(= 確かめられなかった。guardingLiveRemoteRun は外さない側に倒す)。
+    /// **base で絞らない**(`liveDispatchedRunsAnyBaseCommand`): ロックは機械に1本(`~/.fleetest`)で、控えに base は残らない。
+    /// 前のディスパッチが別の `--remote-dir` で走っていれば、今の base の pgrep は生きた run を「居ない」と答えてロックを外す
     private func liveDispatchedRunPIDs(layout: RemoteLayout) -> [Int32]? {
         guard let probe = try? Shell.run(sshBase + [host.sshTarget,
-                                                    RemoteDispatchLock.liveDispatchedRunsCommand(base: layout.base)]),
+                                                    RemoteDispatchLock.liveDispatchedRunsAnyBaseCommand()]),
               probe.status == 0 else { return nil }
         return RemoteDispatchLock.parseLivePIDs(probe.output)
     }

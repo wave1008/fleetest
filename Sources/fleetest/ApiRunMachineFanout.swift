@@ -262,7 +262,13 @@ enum ApiRunMachineFanout {
         // シナリオが failed として赤く出る。キャンセル≠失敗)
         async let multiplexed = consume(
             stream: stream, groupMachines: groupMachines, assignedUnits: active.map { $0.ids },
-            isCancelled: { registry.isCancelled || hookParent?.beforeRunFailed == true })
+            isCancelled: { registry.isCancelled || hookParent?.beforeRunFailed == true },
+            recordFailed: { units in
+                for unit in units {
+                    LastResultsStore.record(project: project, unit: unit, passed: false, profile: profileName,
+                                            runID: nil, declaredVariants: [])
+                }
+            })
         // 中断(拡張のキャンセル = SIGTERM・端末の SIGINT)で子を止めて配るのをやめる。catchUp: ロックの取得中
         // (DispatchPrelock の購読が受けた)の中断も、ここで伝える = 自前のシグナルソースは過去の中断を知らない。
         // **stdin の EOF を打ち切りの合図に使わない** —— api run は --debug 以外 stdin を読まず、拡張は stdio[0] を
@@ -573,7 +579,8 @@ enum ApiRunMachineFanout {
 
     private static func consume(
         stream: AsyncStream<ChildEvent>, groupMachines: [String?], assignedUnits: [[ScenarioUnitKey]],
-        isCancelled: @escaping @Sendable () -> Bool
+        isCancelled: @escaping @Sendable () -> Bool,
+        recordFailed: @escaping @Sendable ([ScenarioUnitKey]) -> Void
     ) async -> (passed: Int, failed: Int, skipped: Int, runID: String?, testSeconds: Double?, unfinished: Int) {
         var multiplexer = MachineFanoutMultiplexer(groupMachines: groupMachines, assignedUnits: assignedUnits)
         for await event in stream {
@@ -592,6 +599,7 @@ enum ApiRunMachineFanout {
                 for line in multiplexer.neverHanded(ids) { writeLine(line) }
             }
         }
+        recordFailed(multiplexer.synthesizedFailures)
         return (multiplexer.totalPassed, multiplexer.totalFailed, multiplexer.totalSkipped,
                 multiplexer.runID, multiplexer.testSeconds, multiplexer.unfinishedTotal)
     }
@@ -644,6 +652,9 @@ struct MachineFanoutMultiplexer {
     /// 担当していたのに終わりの知らせが来ないまま子が終わったシナリオの数(キャンセルで合成しなかった分も数える)。
     /// 親の終了コードに載せる(子が 0 で終わっても 0 にしない = 配ったのに子が受け取らなかった分を成功に化けさせない)
     private(set) var unfinishedTotal = 0
+    /// 親が failed として合成した単位(終わりを知らせなかった・誰にも渡せなかった)。子が書かないので `--failed` の記録は親が書く
+    /// (`fleetest run` の DeviceMachineRunner と同じ = 書かないと次の `--failed` から漏れる)
+    private(set) var synthesizedFailures: [ScenarioUnitKey] = []
     /// 子の runFinished が運んだ runID のうち最初の1つ。子は同じ runGroup を共有するので
     /// どれでも束ねたセッション全体に届く(ApiRunFinishedEvent.runID の宣言参照)
     private(set) var runID: String?
@@ -715,6 +726,7 @@ struct MachineFanoutMultiplexer {
             return relayFinalizingIfAllDone(ScenarioEvent(kind: "recordingFinalizing").encodedLine())
         }
         totalFailed += unfinished.count
+        synthesizedFailures += unfinished
         let machineLabel = DeviceMachineGrouping.display(groupMachines[index])
         var log = ScenarioEvent(kind: "log")
         log.message = "[\(machineLabel)] sub-run exited (status \(exitCode)) — marking "
@@ -751,6 +763,7 @@ struct MachineFanoutMultiplexer {
     mutating func neverHanded(_ ids: [ScenarioUnitKey]) -> [String] {
         guard !ids.isEmpty else { return [] }
         totalFailed += ids.count
+        synthesizedFailures += ids
         var log = ScenarioEvent(kind: "log")
         log.message = "\(ids.count) scenario(s) were never handed to a device — marking them as failed"
         var lines = [log.encodedLine()]

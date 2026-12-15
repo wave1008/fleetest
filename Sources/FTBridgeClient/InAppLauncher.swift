@@ -485,12 +485,32 @@ public struct InAppLauncher: Sendable {
         verdict == .notInstalled ? .appNotInstalled(tail) : .launchFailed(tail)
     }
 
-    public func terminate(bundleID: String) {
+    /// **止まったと言えるのは simctl が 0 を返したか、失敗の後に「居ない」と確かめられたときだけ**(simctl は動いていない
+    /// アプリにも非 0 を返すので、非 0 だけでは失敗と言えない)。居る・確かめられない(nil)は投げる —— 飲むと terminateApp が
+    /// 止まっていないアプリのまま緑になる。後始末の呼び手は `try?` で飲む
+    public func terminate(bundleID: String) throws {
         if physical {
-            Self.terminateOnPhysicalDevice(udid: udid, bundleID: bundleID)
+            do { _ = try IOSPhysicalRunningApps.terminate(udid: udid, bundleID: bundleID, timeout: 15) }
+            catch { throw InAppLauncherError.terminateFailed("\(error)") }
             return
         }
-        _ = try? Shell.run(["xcrun", "simctl", "terminate", udid, bundleID], timeout: 15)
+        let result = try? Shell.run(["xcrun", "simctl", "terminate", udid, bundleID], timeout: 15)
+        let udid = self.udid
+        if let failure = Self.terminateFailure(status: result?.status, tail: result?.tail ?? "simctl did not answer",
+                                               stillRunning: { SimulatorAppProcess.isRunning(udid: udid, bundleID: bundleID) }) {
+            throw InAppLauncherError.terminateFailed(failure)
+        }
+    }
+
+    /// 純粋関数(生死の照会は失敗のときだけ撃つ): nil = 止まった・文字列 = 止まったと言えない理由
+    static func terminateFailure(status: Int32?, tail: String, stillRunning: () -> Bool?) -> String? {
+        if status == 0 { return nil }
+        switch stillRunning() {
+        case .some(false): return nil
+        case .some(true): return "simctl terminate failed and the app is still running: \(tail)"
+        case nil: return "simctl terminate failed and whether the app stopped could not be confirmed"
+            + " (launchctl list did not answer): \(tail)"
+        }
     }
 
     /// 失敗は飲む(呼び手は後始末・撃ち直しの前段で、止められなくても次の手が理由を言う)。実体は IOSPhysicalRunningApps.terminate
@@ -565,7 +585,7 @@ extension InAppLauncherError: StepFailureKindProviding {
     public var stepFailureKind: StepFailureKind? {
         switch self {
         case .notReady: return .driverUnreachable
-        case .dylibMissing, .repoRootInvalid, .buildFailed, .buildInterrupted, .bootFailed, .launchFailed, .appNotInstalled: return nil
+        case .dylibMissing, .repoRootInvalid, .buildFailed, .buildInterrupted, .bootFailed, .launchFailed, .appNotInstalled, .terminateFailed: return nil
         }
     }
 }
@@ -581,6 +601,8 @@ public enum InAppLauncherError: Error, LocalizedError {
     /// 起動に失敗し、アプリがこのデバイスに入っていないと確かめられた(`InstalledAppCheck` の判定が `.notInstalled`)
     case appNotInstalled(String)
     case notReady(String)
+    /// アプリを止められたと確かめられなかった(`terminate(bundleID:)`)
+    case terminateFailed(String)
 
     public var errorDescription: String? {
         switch self {
@@ -607,6 +629,8 @@ public enum InAppLauncherError: Error, LocalizedError {
                 + " Install it with installApp(), or install it again before launching after removeApp():\n\(tail)"
         case .notReady(let detail):
             return "the in-app bridge did not respond in time: \(detail)"
+        case .terminateFailed(let detail):
+            return "could not stop the app: \(detail)"
         }
     }
 }
