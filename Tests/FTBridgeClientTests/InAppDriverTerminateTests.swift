@@ -1,6 +1,6 @@
 // InAppDriver.terminate の対象アプリ解決。**失敗が「黙って何もしない」形で出る**箇所なので、
 // launchApp を経ていないときに /status を引きに行くことをここで固定する。
-// simctl は実際に走るが、存在しない UDID なので即エラー(InAppLauncher が握り潰す)。
+// simctl は実際に走るが、存在しない UDID なので即エラー(止まったと確かめられず投げる。ここでは対象の解決だけを見るので飲む)。
 
 import XCTest
 @testable import FTBridgeClient
@@ -82,7 +82,7 @@ final class InAppDriverTerminateTests: XCTestCase {
         let driver = InAppDriver(repoRoot: URL(fileURLWithPath: NSTemporaryDirectory()),
                                  udid: "no-such-udid", port: stub.port)
 
-        try await driver.terminate()
+        try? await driver.terminate()
 
         XCTAssertTrue(stub.paths.contains("/status"),
                       "launch 前の terminate は注入先を /status から引くこと: \(stub.paths)")
@@ -97,7 +97,7 @@ final class InAppDriverTerminateTests: XCTestCase {
         // launch は simctl 注入に失敗するが lastBundleID は先に立つ(失敗は無視してよい)
         _ = try? await driver.launch(bundleID: "com.example.target")
 
-        try await driver.terminate()
+        try? await driver.terminate()
 
         XCTAssertFalse(stub.paths.contains("/status"),
                        "launch 済みなら /status を引かないこと: \(stub.paths)")

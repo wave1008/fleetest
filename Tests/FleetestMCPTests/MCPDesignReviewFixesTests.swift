@@ -76,10 +76,11 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         }
     }
 
-    func testBatchNoScrollIsTheSameAsOmitting() async throws {
+    /// 明示の `.noScroll` は下書きにも残る(落とすと写したシナリオだけ救済の払いを撃つ。DR-332)
+    func testBatchNoScrollIsKeptInTheDraft() async throws {
         _ = try await server.call(tool: "ft_batch", args: ["steps": "tap '#login_btn' scroll: .noScroll"])
         let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["all": true, "commentLanguage": "en"]))
-        XCTAssertTrue(draft.contains("tap(\"#login_btn\")"), draft)
+        XCTAssertTrue(draft.contains("tap(\"#login_btn\", scroll: .noScroll)"), draft)
     }
 
     func testBatchRunsSwipePointToPoint() async throws {

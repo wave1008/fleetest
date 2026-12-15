@@ -166,6 +166,9 @@ final class TapTargetDrawnOverTests: XCTestCase {
                                      placeholder: nil, enabled: true, frame: FTRect(x: 10, y: 300, width: 200, height: 40), depth: 3)
     private let field = ElementInfo(ref: 2, type: "textField", identifier: nil, label: nil, value: "Ja",
                                     placeholder: nil, enabled: true, frame: FTRect(x: 10, y: 315, width: 300, height: 40), depth: 3)
+    /// 外に押せる片を残さない覆い(上に 2pt の帯だけ = 床 8pt 未満)。片が残ると iOS は片を押して通る(DR-333)ので、断る経路はこの枠で見る。
+    /// 対象を丸ごと包む枠は覆いの候補にならない(`coverDrawnOver` の encloses)ので包ませない
+    private let fullCover = FTRect(x: 5, y: 302, width: 300, height: 40)
 
     private func tap(read: [String], delivery: TapDelivery? = nil, isAndroid: Bool = true,
                      framework: AppUIFramework = .flutter, inAppPrimary: Bool = false,
@@ -199,7 +202,8 @@ final class TapTargetDrawnOverTests: XCTestCase {
     /// 自分の文字なら in-app でも撃つ
     func testInAppPrimaryIsAlsoRefusedBeforeTapping() async {
         let log = CallLog()
-        let outcome = await tap(read: ["Ja"], delivery: .activate, isAndroid: false, framework: .swiftUI, inAppPrimary: true, log: log)
+        let outcome = await tap(read: ["Ja"], delivery: .activate, isAndroid: false, framework: .swiftUI, inAppPrimary: true, log: log,
+                                coverFrame: fullCover)
         guard case .failed(let message) = outcome.status else { return XCTFail("断らなかった: \(outcome.status)") }
         XCTAssertTrue(message.contains("did not touch") && message.contains("nothing was touched"), message)
         XCTAssertTrue(outcome.notes.contains(.tapTargetDrawnOver), "\(outcome.notes)")
@@ -221,7 +225,7 @@ final class TapTargetDrawnOverTests: XCTestCase {
     /// XCUITest が座標で押す iOS(xcuitest モード)は、覆いの文字が読めたら撃たずに断る(DR-234)。自分の文字なら撃つ
     func testCoordinateTouchOnIOSIsRefusedBeforeTapping() async {
         let log = CallLog()
-        let outcome = await tap(read: ["Ja"], isAndroid: false, framework: .swiftUI, log: log)
+        let outcome = await tap(read: ["Ja"], isAndroid: false, framework: .swiftUI, log: log, coverFrame: fullCover)
         guard case .failed(let message) = outcome.status else { return XCTFail("断らなかった: \(outcome.status)") }
         XCTAssertTrue(message.contains("did not touch") && message.contains("shows the text of a textField (\"Ja\")"), message)
         XCTAssertTrue(message.contains("nothing was touched"), message)
@@ -245,7 +249,7 @@ final class TapTargetDrawnOverTests: XCTestCase {
     /// 反例: 同じ id でも画面の中に収まった覆い(使い回しの id のシートの行・ピン)は今までどおり覆い = 撃たずに断る
     func testSameIdentifierCoverInsideTheScreenStillRefuses() async {
         let outcome = await tap(read: ["Ja"], isAndroid: false, framework: .swiftUI, coverID: "auto_opt_japan",
-                                coverFrame: FTRect(x: 20, y: 305, width: 200, height: 40))
+                                coverFrame: fullCover)
         guard case .failed(let message) = outcome.status else { return XCTFail("同じ id の本物の覆いを見逃した: \(outcome.status)") }
         XCTAssertTrue(message.contains("did not touch"), message)
     }
