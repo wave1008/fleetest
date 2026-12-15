@@ -2003,13 +2003,20 @@ final class FTInAppBridge {
         }
         // **指の点の当たり判定(hitTest)が入るスクロールビューを先に選ぶ**(本物の指が届く先)。面積だけで選ぶと、全面に提示したシートの一覧より
         // 小さい背面の一覧へ届き、背面を動かして木の一覧は動かなかった(E2EY-iOS の横向きの全面のシート: 払いの注記の届け先の持ち主が
-        // NavigationStackHostingController)。当たったビューの祖先に候補が無ければ従来どおり最小の面積
-        if let window = containing.first?.window, let hit = window.hitTest(point, with: nil) {
+        // NavigationStackHostingController)。**当たったビューの祖先にスクロールビューが居るなら、その鎖の外へは回さない**: 鎖の中に余地が
+        // 無ければ nil(端)。鎖の外の余地のある容器へ回すと、下端に着いたシートの一覧の次の払いがシートの裏の一覧を送った(E2EY-RN の
+        // 半分開きのシート)。入れ子の内側が端なら外側(祖先)が動くのは鎖の中なので変わらない。祖先にスクロールビューが無い(自前描画等)ときだけ最小の面積
+        if let window = scrollViews.first?.window, let hit = window.hitTest(point, with: nil) {
             var view: UIView? = hit
+            var chainHasScrollView = false
             while let current = view {
-                if let sv = current as? UIScrollView, containing.contains(where: { $0 === sv }) { return sv }
+                if let sv = current as? UIScrollView, scrollViews.contains(where: { $0 === sv }) {
+                    chainHasScrollView = true
+                    if containing.contains(where: { $0 === sv }) { return sv }
+                }
                 view = current.superview
             }
+            if chainHasScrollView { return nil }
         }
         return containing.min(by: { $0.bounds.width * $0.bounds.height
                                     < $1.bounds.width * $1.bounds.height })
