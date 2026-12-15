@@ -74,7 +74,7 @@ extension RuntimeCLI {
         let readHandle = pipe.fileHandleForReading
         let readDone = DispatchSemaphore(value: 0)
         let sink = ServicesLineSink()
-        DispatchQueue.global(qos: .utility).async {
+        DedicatedThread.start(name: "fleetest.services.output") {
             let splitter = StreamLineSplitter()
             while true {
                 // availableData は届いた分だけ返す。1回ごとに解放の区切り(自動解放の NSData が抜けないループで溜まる)

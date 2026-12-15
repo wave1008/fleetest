@@ -345,7 +345,7 @@ enum RunHookRunner {
         defer { unregister?() }
         onStart(process)
         let pid = process.processIdentifier
-        DispatchQueue.global(qos: .utility).async {
+        DedicatedThread.start(name: "fleetest.hook.output") {
             let splitter = StreamLineSplitter()
             while true {
                 // availableData = 届いた分だけ返す(readData(ofLength:) は EOF まで貯める)。

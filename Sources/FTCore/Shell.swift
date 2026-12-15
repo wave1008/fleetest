@@ -80,7 +80,8 @@ private final class PipeDrain: @unchecked Sendable {
     var data: Data { lock.lock(); defer { lock.unlock() }; return buffer }
 
     func start() {
-        DispatchQueue.global(qos: .utility).async { [self] in
+        // 専用スレッド(`DedicatedThread`。共有の列は協調スレッドが塞がると始まらず、呼び手の待ちが永久に返らない)
+        DedicatedThread.start(name: "fleetest.shell.drain") { [self] in
             var chunk = [UInt8](repeating: 0, count: 65536)
             loop: while true {
                 var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
@@ -231,6 +232,7 @@ public enum Shell {
             if drain.done.wait(timeout: .now() + outputDrainGraceSeconds) == .timedOut {
                 // 読み手が抜けてから閉じる(開いたまま閉じると fd 番号が再利用され、読み手が無関係な
                 // fd を読む)。cancel 後は poll の刻み(200ms)+ 1 回の read で必ず抜けるので無期限で待てる
+                // (読み手が必ず始まるのは専用スレッドだから。共有の列へ戻すとここが永久に返らない)
                 drain.cancel()
                 drain.done.wait()
             }

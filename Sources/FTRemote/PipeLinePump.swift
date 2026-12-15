@@ -3,6 +3,7 @@
 // 同期版は RemoteRunDispatcher.runInheritedWithLineRewrite(警告が無いので寄せていない)。
 
 import Foundation
+import FTCore
 
 /// パイプを専用スレッドでブロッキング読みし、行ごとに onLine を読み取りスレッド上で同期に呼ぶ。
 /// 不変条件: splitter は読み取りスレッドだけが触り、flush は EOF(drain の完了)後だけ。
@@ -25,7 +26,8 @@ public final class PipeLinePump: @unchecked Sendable {
     /// splitter/handle を個別に捕捉すると非 Sendable な型がクロージャ境界を直接越えて警告になる
     /// (self は @unchecked Sendable なのでこれ越しなら越えられる)
     public func start() {
-        DispatchQueue.global(qos: .utility).async { [self] in
+        // 共有の列(`DispatchQueue.global`)に載せない = 協調スレッドが塞がると始まらず、子の出力が詰まる(`DedicatedThread`)
+        DedicatedThread.start(name: "fleetest.pipe.lines") { [self] in
             while true {
                 // availableData = 届いた分だけ返す(readData(ofLength:) は EOF まで貯める。実測)。
                 // **1回ごとに解放の区切り**(autoreleasepool)—— 自動解放の NSData が抜けないループで溜まる

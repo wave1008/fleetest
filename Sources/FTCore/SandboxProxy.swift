@@ -119,6 +119,9 @@ public final class SandboxProxy: @unchecked Sendable {
     private let destinationPolicy: ProxyDestinationPolicy
     private let bindAddress: String
     private let queue = DispatchQueue(label: "fleetest.sandbox-proxy", attributes: .concurrent)
+    /// 待受の状態の通知と受付を受ける直列の列(ここではブロックしない)。init が準備完了を同期で待つので、並行の列(非 overcommit)に載せると協調スレッドが
+    /// 塞がっている間は通知が届かず init が返らない(`DedicatedThreadTests`)
+    private let listenerQueue = DispatchQueue(label: "fleetest.sandbox-proxy.listener")
 
     /// 要求ヘッダの上限(バイト)。これを超えても空行が来なければ断る(無限に溜めない)
     static let maxHeaderBytes = 64 * 1024
@@ -157,7 +160,7 @@ public final class SandboxProxy: @unchecked Sendable {
             }
         }
         listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
-        listener.start(queue: queue)
+        listener.start(queue: listenerQueue)
         ready.wait()
         guard let bound = listener.port?.rawValue, bound != 0 else {
             listener.cancel()

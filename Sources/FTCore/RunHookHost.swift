@@ -235,7 +235,7 @@ extension ScenarioHost {
                                            lockAccess: .immediate, lockWaitCapSeconds: 0, lockOwnerToken: "")
         let handoffData = Data((handoff.encodedLine() + "\n").utf8)
         let stdinWriter = stdinPipe.fileHandleForWriting
-        DispatchQueue.global(qos: .utility).async {
+        DedicatedThread.start(name: "fleetest.hook.handoff") {
             try? stdinWriter.write(contentsOf: handoffData)
             try? stdinWriter.close()
         }

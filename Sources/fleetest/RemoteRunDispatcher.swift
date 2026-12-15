@@ -973,7 +973,7 @@ struct RemoteRunDispatcher {
             ConsoleOut.out(mode == .apiRun ? RemoteRelay.strippingWorkerDeviceKeys(rewritten) : rewritten)
         }
         try process.run()
-        DispatchQueue.global(qos: .utility).async {
+        DedicatedThread.start(name: "fleetest.remote.relay") {
             while true {
                 // availableData = 届いた分だけ返す(readData(ofLength:) は length か EOF まで
                 // 貯めるので、NDJSON 中継が ssh の終了時の一括になる。実測)。
