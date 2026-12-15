@@ -280,6 +280,22 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
   - 材料: 推測(セレクタなしの消去は木の焦点の欄 `focusedEditable` を要し、押し潰されて木から外れると no-input-focus で断ると読める。消去側のコードは読んでいない)。DR-264(木に焦点の欄が無い type はキーイベントで送らない)と同じ扱いなら断るのは決まりどおりで、残るのは失敗文に対処の行が無い点(`inputFocusMissMessage` = OI-648 の文言の直しと同じ箇所)
 
 ### 据え置きの理由: 材料が無い
+### OI-879 iOS の xcuitest モードで、半分のシートを開いたまま背面の一覧の行への `tap("#row_main_12", scroll: .down)` が、行を見つけられず・画面へ出せずに赤(inapp-boost の CMP・RN は同じ手順で押せる)
+- 状態: 経路確定
+- 確認: bac64ebd2(2026-12-15)
+- 属性: 据え置き・材料が無い
+- 運用: 回避可 — 先にシートを畳む(`tap("#btn_player_collapse")`)。押していないので誤った緑ではない
+- 優先度: 中 — 人には押せる行(inapp-boost の CMP・RN は横向きで押して `player=main:row_main_12`)を、xcuitest モードだけ探索で取りこぼす
+- 費用: 重 — xcuitest の木にシートの申告も塗り順も無く、背面の一覧だけの容器も無い(下の原因)。払いの始点をシートの外へ寄せる材料が無い
+
+出典: 覆いの形の表(docs/verification/overlay-search.md)の iOS の横向きの半分のシートの欄を埋める確認(2026-12-15・手元 iPhone 18 Pro(iOS 27.2)-01 と M1Ultra・E2EY の A9 引き伸ばせるシート・各 1/1)
+- 観測(横向き・xcuitest): `tap("#nav_player", scroll: .down)` → `tap("#txt_mini_title")` → `textIs("sheet=half")` ✅ → `rotateTo(.landscape)` → `tap("#row_main_12", scroll: .down)` ❌。CMP「element not found after 3 scroll(s) (the scroll area reached its end …) [round 1: moved 70 of 402; round 2: moved 0 of 402]」/ Flutter「element not found after 12 scroll(s) … round 1: moved 145 of 402 … a swipe skipped past rows … the following swipes use the size of the scroll area scrollView; round 3〜: moved 175 of 290」/ RN「element not found after 7 scroll(s) (the scroll area reached its end) [moved 126・351・357・357・306 of 402]」
+- 観測(縦向き・xcuitest・同じ手順から回転を抜いたもの): CMP「element not brought onto the screen after 9 scroll(s) … the target was in the tree at (0,864 402x56) with its centre outside the screen (0,0 402x874) [round 1: moved 277 of 874; round 2・3: moved 0 of 874]」/ RN は撃たずに断る(「#queue_row_04 is drawn over it … The search never moved the content」= 正しい側)/ Flutter は注記つきの ✅ でキューの行に当たった(OI-170 の形)
+- 対照: inapp-boost の横向きは CMP・RN が押して `player=main:row_main_12`(✅)・Flutter は OI-716 の形で断る・SwiftUI は横向きでシートが画面全体に広がり背面が木から外れる(半分のシートの形が無い)
+- 原因の観測: 観測済み — 探索の払いがシートを掴んで引き上げ、背面の一覧は動かない。足跡: 3 SUT とも最初の払いは画面全体への既定の払い(`swipe-up bridge-default screen=0,0 874x402`)で、背面の先頭の行は動かずにシートの行が増える(RN は先頭が `queue_row_20` に替わる・Flutter はその後の払いを `0,112 874x290` の中・始点 437,282 = シートの上へ切り替える)。MCP(xcuitest の木・CMP・横・手元 -01)で同じ状態から `scrollDown` を1回 → `sheet=half` が `sheet=expanded` に変わり、`row_main_00` は y148 のまま。木の送れる容器は画面全体の `scrollView (0,0 874x402)` 1つだけで(縦も `0,0 402x874`)、シートの一覧 `list_queue` は送れる容器と申告されない = 背面の一覧とシートを木から分けられない。inapp-boost は in-app の送りが容器へ直に届くので、シートを掴まない
+- 次の一手: 材料待ち — xcuitest の木が覆い(シート)の枠か塗り順を申告できるようになったら、払いの始点をシートの外へ寄せる。OI-786(同じ木の欠けで、探索の払いがシート・ダイアログを閉じて誤った緑)と同じ材料で直す
+- 検証の所要(2026-12-15): 一時シナリオを 4 SUT の iOS に置き、inapp-boost の横・xcuitest の横・xcuitest の縦を手元と M1Ultra で並列に各1回・約 30 分 / 足跡の払いの容器を3 SUT ぶん読み、MCP で1回払ってシートの状態を読む・約 15 分
+
 ### OI-786 xcuitest モードで、アプリ自身の確認ダイアログ(SwiftUI の confirmationDialog)・CMP のダイアログ・CMP のボトムシートを出したまま裏の対象を `scroll:` で探すと、探索の払いがそれを閉じて裏の対象を押し、注記なしの緑になる(inapp-boost は「close the modal first」で断る)
 - 状態: 経路確定
 - 確認: e33fb4cfc(2026-12-11)

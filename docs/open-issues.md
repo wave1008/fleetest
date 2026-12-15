@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-876・OI-878 |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 0 |  |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 24 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-844・OI-860・OI-865・OI-879  |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 23 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-844・OI-860・OI-865 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 7 | OI-641・OI-692・OI-700・OI-749・OI-768・OI-814・OI-847 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 9 | OI-597・OI-600・OI-710・OI-716・OI-738・OI-781・OI-839・OI-842・OI-855 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 23 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-626・OI-633・OI-648・OI-682・OI-730・OI-750・OI-820・OI-827・OI-831・OI-849・OI-850・OI-852・OI-853・OI-859・OI-863・OI-864・OI-866・OI-874 |
@@ -39,7 +39,7 @@
 | 低頻度 |  | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-320・OI-325・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-552・OI-648・OI-730・OI-768・OI-775・OI-850 |
 | 環境側 |  | OS・Simulator・GPU・マシンの側が原因と測定で分かった部分があるもの。ツールは検知と回復まで | 10 | OI-184・OI-198・OI-235・OI-315・OI-406・OI-413・OI-425・OI-450・OI-482・OI-564 |
 | 据え置き | 方針で直さない | 挙動が意図どおりか、DR・ユーザーの決定で直さないと決めたもの。方針を変えるときに見直す | 17 | OI-140・OI-172・OI-182・OI-186・OI-193・OI-195・OI-197・OI-206・OI-224・OI-225・OI-291・OI-379・OI-474・OI-526・OI-676・OI-758・OI-775 |
-|  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 33 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-552・OI-604・OI-670・OI-671・OI-720・OI-723・OI-773・OI-777・OI-786・OI-795・OI-822・OI-834 |
+|  | 材料が無い | 木・ブリッジに判定の材料が無く、直すにはブリッジの申告・版上げ・新しい測り方が要るもの。材料が手に入ったら見直す | 34 | OI-58・OI-161・OI-170・OI-181・OI-200・OI-201・OI-205・OI-210・OI-211・OI-216・OI-238・OI-279・OI-298・OI-386・OI-411・OI-435・OI-445・OI-448・OI-481・OI-484・OI-504・OI-552・OI-604・OI-670・OI-671・OI-720・OI-723・OI-773・OI-777・OI-786・OI-795・OI-822・OI-834・OI-879 |
 |  | OS や機械の側 | OS・Simulator・機械の側が原因で、ツールは検知と回復までのもの。OS・機械が変わったら見直す | 8 | OI-184・OI-235・OI-255・OI-315・OI-425・OI-450・OI-480・OI-482 |
 |  | 費用に見合わない | 直せるが、影響(文言・表示・時間の損・MCP だけ・既定でない経路)に対して重いもの。実害・利用者の実例が出たら見直す | 18 | OI-155・OI-168・OI-192・OI-194・OI-202・OI-204・OI-207・OI-208・OI-209・OI-219・OI-253・OI-256・OI-282・OI-370・OI-564・OI-687・OI-848・OI-851 |
 |  | アプリの作り | ツールの誤りではなく、アプリ・SUT の配置や部品の作りによるもの。SUT・部品を直すときに見直す | 3 | OI-427・OI-441・OI-466 |
@@ -80,22 +80,6 @@
 
 ### 次の一手: コードを読む
 ### 次の一手: デバイスで採る
-### OI-879 iOS の xcuitest モードで、半分のシートを開いたまま背面の一覧の行への `tap("#row_main_12", scroll: .down)` が、行を見つけられず・画面へ出せずに赤(inapp-boost の CMP・RN は同じ手順で押せる)
-- 状態: 再現済み
-- 確認: 48fd01c74(2026-12-15)
-- 属性: 要測定・デバイスで採る
-- 運用: 回避不可 — 普通の書き方の誤った赤。押していないので誤った緑ではない
-- 優先度: 中 — 人には押せる行(inapp-boost の CMP・RN は横向きで押して `player=main:row_main_12`)を、xcuitest モードだけ探索で取りこぼす
-- 費用: 重 — 見込み・不確か: 探索の払いがどの容器(背面の一覧かシートの一覧か)を送ったかを足跡から分けていない
-
-出典: 覆いの形の表(docs/verification/overlay-search.md)の iOS の横向きの半分のシートの欄を埋める確認(2026-12-15・手元 iPhone 18 Pro(iOS 27.2)-01 と M1Ultra・E2EY の A9 引き伸ばせるシート・各 1/1)
-- 観測(横向き・xcuitest): `tap("#nav_player", scroll: .down)` → `tap("#txt_mini_title")` → `textIs("sheet=half")` ✅ → `rotateTo(.landscape)` → `tap("#row_main_12", scroll: .down)` ❌。CMP「element not found after 3 scroll(s) (the scroll area reached its end …) [round 1: moved 70 of 402; round 2: moved 0 of 402]」/ Flutter「element not found after 12 scroll(s) … round 1: moved 145 of 402 … a swipe skipped past rows … the following swipes use the size of the scroll area scrollView; round 3〜: moved 175 of 290」/ RN「element not found after 7 scroll(s) (the scroll area reached its end) [moved 126・351・357・357・306 of 402]」
-- 観測(縦向き・xcuitest・同じ手順から回転を抜いたもの): CMP「element not brought onto the screen after 9 scroll(s) … the target was in the tree at (0,864 402x56) with its centre outside the screen (0,0 402x874) [round 1: moved 277 of 874; round 2・3: moved 0 of 874]」/ RN は撃たずに断る(「#queue_row_04 is drawn over it … The search never moved the content」= 正しい側)/ Flutter は注記つきの ✅ でキューの行に当たった(OI-170 の形)
-- 対照: inapp-boost の横向きは CMP・RN が押して `player=main:row_main_12`(✅)・Flutter は OI-716 の形で断る・SwiftUI は横向きでシートが画面全体に広がり背面が木から外れる(半分のシートの形が無い)
-- 原因の観測: 未観測 — 足跡の払いの容器(`swipe-up` の owner)と各回の木を読んでいない。CMP の縦の「moved 0 of 874」は画面全体の高さを容器としている = 背面の一覧ではなくシートか画面を払った疑い(推測)
-- 次の一手: 結果 JSON の trace で各回の払いの容器と始点を読み、背面の一覧・シートの一覧のどちらを送ったかを分ける
-- 検証の所要(2026-12-15): 一時シナリオを 4 SUT の iOS に置き、inapp-boost の横・xcuitest の横・xcuitest の縦を手元と M1Ultra で並列に各1回・約 30 分
-
 ### OI-628 iOS の inapp-boost で、横向きで全面に出たシート(E2EY-iOS の引き伸ばせるシート)の中の一覧を、探索の払いが1ミリも送れず「見つからない・モーダルを閉じよ」で赤(XCUITest の払いは送れる)
 - 状態: 経路確定
 - 確認: efe36d5e7(2026-12-08)
