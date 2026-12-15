@@ -27,7 +27,7 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     case semanticsOrder = "semantics-order"
     /// 撃つ前の「覆いの文字が描かれている」確かめ(`coverDrawnOver`)の分かれ目(`reason`)。
     /// 値: ocr-not-ready / no-screenshot / budget-exhausted / unreadable / own-text-readable / no-cover-text-readable /
-    /// unexplained-line(読み違いの行が混じり決めなかった・`lines`)/ cover-text-readable(手前と読んだ・`lines` `target` `cover`)。
+    /// unexplained-line(読み違いの行が混じり決めなかった・`lines`)/ cover-text-readable(手前と読んだ・`lines` `target` `cover`) / clear-part-tapped(iOS で覆いの枠の外の帯を押した・`part`)。
     /// 候補が無い回(ほとんどのタップ)と OCR の段を切った回は残さない。inapp-boost で確かめが黙る理由・断りが事実かを測る材料
     case coverDrawnCheck = "cover-drawn-check"
     /// 塗り順のある木の検証で「手前の要素に覆われている」の注記(`covered-by-front-element`)を立てた回の覆いと枠(`cover` `coverFrame` `target`)

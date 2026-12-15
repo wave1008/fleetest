@@ -52,8 +52,9 @@ tap(x: 120, y: 640)                    // only when no selector is available
   message then tells you to close the sheet or panel in front, or to scroll the list before this step until the target is clear.
   On iOS (both modes), when another element overlaps the target's centre (and OCR text visibility checking, `ocrTextVisibilityCheck`, is on
   and the target has its own text), the tool first reads the text drawn in the target's
-  frame from the screen. If it shows the overlapping element's text instead of the target's own, a press there would land on that
-  element, so the step fails without pressing
+  frame from the screen. If it shows the overlapping element's text instead of the target's own, a press at the centre would land on that
+  element. If part of the target's frame outside that element is left at a pressable size (at least 8pt both ways), the tool presses
+  that part (note `touched the part of the target outside <element>`); otherwise the step fails without pressing
   (`did not touch <selector>: where its frame is, the screen shows the text of <element> … (nothing was touched)`).
   In inapp-boost mode this applies even though the in-app bridge could reach the element through the cover, because a person
   could not press it. On Android the tool presses and adds a note instead.

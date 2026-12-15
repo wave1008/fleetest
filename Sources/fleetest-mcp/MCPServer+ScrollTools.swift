@@ -243,6 +243,16 @@ extension MCPServer {
     /// ghost の掴み直し・飛び越しの拾い直し・打ち切りは全部 StepExecutor に入っており、
     /// **同じ知見の2つ目の実装を作ると必ず割れる**(CLAUDE.md「判定は1箇所に置く」)。
     /// ここは FlowStep を1つ組んで投げるだけにする = MCP で届く要素はシナリオでも届く。
+    /// `direction` を省いた(既定の down = 縦に払う)のに、名指した scrollFrame が横にしか動かないと読めるときの注記(払いは止めない)。
+    /// 断りにしない: 軸の読み(`runsOtherAxis`)は申告の無い木で直下の子の並びに頼り、縦の容器を横と読む反例がある(`declaresOnlyOtherAxis` の doc)。
+    /// 縦に払うと外側の縦の一覧が動いて棚が画面の外へ出る(E2EY-Flutter の A1・xcuitest)。木が無い(このセッションで未撮影)なら言わない
+    static func omittedDirectionOtherAxisNote(_ args: [String: Any], step: FlowStep, in snapshot: SnapshotResponse?) -> String {
+        guard args["direction"] == nil, let snapshot,
+              ExplicitScrollFrame.scrollFrameRunsOtherAxis(step: step, in: snapshot, vertical: true) else { return "" }
+        return "note: direction was left out, so the search swipes down (vertically), but the scrollFrame appears to scroll only horizontally —"
+            + " the swipes can move an outer vertical list instead. Pass direction: \"right\" (or \"left\") to scroll it.\n"
+    }
+
     func scrollTo(_ args: [String: Any]) async throws -> [[String: Any]] {
         // **型違いだけ共有の門と同じ文言**にする(stringArgument は使わない —— あちらは
         // selector が ArgumentBounds.mustNotBeEmpty に載っているため空文字を自前の文言より先に
@@ -279,6 +289,7 @@ extension MCPServer {
             scrollFrame: scrollFrameArg.locator,
             scrollFrameRect: scrollFrameArg.rect)
         var scrollFrameLabelNote = positionalNote + (scrollFrameArg.note.isEmpty ? "" : "note: the scrollFrame ref was re-checked against the current tree\(scrollFrameArg.note).\n")
+        scrollFrameLabelNote += Self.omittedDirectionOtherAxisNote(args, step: step, in: lastSnapshots[Self.sessionKey(args)])
         let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(scrollDriver, args: args)
         // **直前の ft_type のキーボードが上がりきってから探索する**(新しい executor は type の印を持たない。
         // 待たないと上がる前の木で「見えている」と判断して送らず、後から上がったキーボードの下に対象が入る =

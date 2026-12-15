@@ -165,6 +165,36 @@ extension TapTargetGeometry {
         }.max { PaintOrder.drawnAbove($1, $0) }
     }
 
+    /// 撃つ前の確かめ(`coverDrawnOver` = OCR)が対象の枠に `cover` の文字を読んだときの、覆いの外に残る見えている部分。
+    /// 対象の枠を画面と容器(あれば)で切り、`cover` の枠と、対象の系譜(自分・祖先・子孫 = `lineage`)の外で対象に掛かる**全ての**要素
+    /// (文字の有無・型・scrollable を問わない)の枠を引いた片のうち、幅・高さとも床以上で最大のもの。無ければ nil(= 呼び手は従来どおり断る)。
+    /// 手前の判定はしない: 系譜の外の物はどれも手前でありうるとして避ける(OCR は覆いの文字しか言えない = ラベルの無いダイアログの台・
+    /// 対象を収める暗幕・シートの台を残すと、残りの片を押してそちらに当たる)。床は `minimumVisibleTapExtent` × scale
+    public static func drawnCoverClearPart(of element: ElementInfo, cover: ElementInfo, in elements: [ElementInfo],
+                                           screen: FTRect, inferring: Bool, scale: Double) -> FTRect? {
+        let floor = minimumVisibleTapExtent * scale
+        var area = ScrollGeometry.intersection(element.frame, screen)
+        if let a = area, let container = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferring) {
+            area = ScrollGeometry.intersection(a, container)
+        }
+        guard let t = area else { return nil }
+        // 祖先は木に出した祖先の数(keptDepth)で引く。素の depth は出さなかった入れ物も数え、直前の別の枝(貼り付く見出し)を祖先に読んで
+        // 引き算から漏らす。keptDepth の無い木(ホストで組んだ木・コーパス)だけ depth の復元
+        let ancestors = LocatorResolver.keptAncestors(of: element, in: elements) ?? TapTargetGeometry.ancestors(of: element, in: elements)
+        let lineage = Set([element.ref] + ancestors.map(\.ref) + LocatorResolver.scopeDescendants(of: element, in: elements).map(\.ref))
+        let others = elements.filter { other in
+            other.ref != cover.ref && !lineage.contains(other.ref)
+                && other.frame.width > 0 && other.frame.height > 0
+                && ScrollGeometry.intersection(other.frame, t) != nil
+        }
+        var pieces = [t]
+        for hole in [cover] + others {
+            pieces = pieces.flatMap { subtract(hole.frame, from: $0) }
+        }
+        return pieces.filter { min($0.width, $0.height) >= floor }
+            .max { $0.width * $0.height < $1.width * $1.height }
+    }
+
     /// `rect` から `hole` を引いた残り(上・下・左・右の最大4片。重ならなければ `rect` そのもの)
     static func subtract(_ hole: FTRect, from rect: FTRect) -> [FTRect] {
         guard let o = ScrollGeometry.intersection(rect, hole), o.width > 0, o.height > 0 else { return [rect] }

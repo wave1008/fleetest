@@ -28,9 +28,9 @@
 
 | 属性 | 副属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|---|
-| 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 2 | OI-876・OI-878 |
+| 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 0 |  |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 23 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-844・OI-860・OI-865 |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 24 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-844・OI-860・OI-865・OI-878 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 7 | OI-641・OI-692・OI-700・OI-749・OI-768・OI-814・OI-847 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 9 | OI-597・OI-600・OI-710・OI-716・OI-738・OI-781・OI-839・OI-842・OI-855 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 23 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-626・OI-633・OI-648・OI-682・OI-730・OI-750・OI-820・OI-827・OI-831・OI-849・OI-850・OI-852・OI-853・OI-859・OI-863・OI-864・OI-866・OI-874 |
@@ -48,10 +48,14 @@
 
 ## 着手可
 
-### OI-878 `ft_scroll_to` の送る容器の取り違え(`direction:` 省略で外側の縦・半開きシートの中で裏の一覧・scrollFrame 無しでシートを閉じて「reached its end」)
+## 要測定
+
+### 次の一手: コードを読む
+### 次の一手: デバイスで採る
+### OI-878 `ft_scroll_to` の送る容器の取り違え(半開きシートの中で裏の一覧・scrollFrame 無しでシートを閉じて「reached its end」)
 - 状態: 経路確定
 - 確認: 56187b308(2026-12-15 のシナリオ作成の評価 18回目・ip_e2ey_flutter・e2ey_flutter_ios・e2ex_cmp_ios)
-- 属性: 着手可
+- 属性: 要測定・デバイスで採る
 - 運用: 合否に響かない — 探索(MCP)だけ。シナリオには残らない
 - 優先度: 低 — 作成の手間が増えるだけ
 - 費用: 重 — 見込み・不確か
@@ -59,27 +63,11 @@
 出典: 18回目の評価(各セッションの EVAL_REPORT 2・6 節。オーケストレータは木を見ていない)
 - 観測: ip_e2ey_flutter `ft_scroll_to(selector: "#card_0_08", scrollFrame: "#shelf_0")` →「scrollFrame "id=shelf_0" disappeared from the tree after 1 swipe(s) … moved 249 of 1180, content went up」/ e2ey_flutter_ios 半開きシートの中の一覧で「round1 moved 131 of 700」と裏が動いた / e2ex_cmp_ios 上向きの scrollFrame 無しでシートが閉じ「the scroll area reached its end」
 - 原因の観測: 未観測(報告の引用だけ) / 12/15 に再現(手元 -07・xcuitest・E2EY-Flutter A1)— `ft_scroll_to(#card_0_08, scrollFrame: #shelf_0)` で `direction` を省くと既定の down で横の棚に縦の払いを送り、外側の縦の一覧が動いて棚が画面外へ出る(「scrollFrame id=shelf_0 disappeared … moved 242 of 874, content went up」)。`direction: right` なら 3 本で届く
-- 次の一手: MCP の ft_scroll_to で `direction` を省き、名指した scrollFrame が `runsOtherAxis` で横と読めるときは、払いは止めずに応答へ注記(direction: right / left を渡す)を添える。断りにするなら先に反例と見分けられるかをコーパスで確かめる(MN-108。ContainerGeometry.swift:98-100 の `declaresOnlyOtherAxis` の doc が、直下の子の並び(`runsOtherAxis`)は縦の容器を横と読む反例が実アプリのコーパスにあり払わない判定には使わない、と禁じ、撃たずに断る既存の判定 `declaredOtherAxisRefusal` も申告の軸だけを使う。再現は iOS xcuitest で scrollActions の申告が無いので、断りは禁じられた側そのもの)。`runsOtherAxis` は internal なので MCP から使うには public の口が要る
+- 処理(2026-12-15): `direction:` を省いて横の棚を名指した形は、払いは止めずに応答へ注記(`direction was left out … Pass direction: "right"`)を添えるようにした(`MCPServer.omittedDirectionOtherAxisNote`)。棚の id は押せない入れ物(`other #shelf_0`)が持ち同じ枠の `scrollView` を子に持つので、名指した scrollFrame の軸は同じ枠の scrollable の子孫で読む(`ExplicitScrollFrame.scrollFrameRunsOtherAxis`。DSL の探索の失敗文と逆走査の門も同じ判定)。手元 -01・xcuitest の新しい MCP で注記が出ることを確かめた(所要 約 45 分: 実装と単体テスト 15 分 → 新しい MCP で注記が出ず、棚の id が同じ枠の scrollView を包む入れ物だと木で分かり判定を直す 20 分 → 入れ子スクロールのシナリオを2モードで回す 10 分)
+- 次の一手: 残りの2つの形(e2ey_flutter_ios の半開きシートの中の一覧で裏が動いた・e2ex_cmp_ios の上向きの scrollFrame 無しでシートが閉じた)を、払いの届け先を読みながら再現させる(どちらも報告の引用だけ)
+- 済んだ形の当時の次の一手: MCP の ft_scroll_to で `direction` を省き、名指した scrollFrame が `runsOtherAxis` で横と読めるときは、払いは止めずに応答へ注記(direction: right / left を渡す)を添える。断りにするなら先に反例と見分けられるかをコーパスで確かめる(MN-108。ContainerGeometry.swift:98-100 の `declaresOnlyOtherAxis` の doc が、直下の子の並び(`runsOtherAxis`)は縦の容器を横と読む反例が実アプリのコーパスにあり払わない判定には使わない、と禁じ、撃たずに断る既存の判定 `declaredOtherAxisRefusal` も申告の軸だけを使う。再現は iOS xcuitest で scrollActions の申告が無いので、断りは禁じられた側そのもの)。`runsOtherAxis` は internal なので MCP から使うには public の口が要る
 - 関係: OI-866・OI-863
 
-### OI-876 下半分を覆われた行(E2EY A13)への tap が、OCR の準備の有無で割れ、OCR が読めた側は行の上の見えている帯を押さずに断る
-- 状態: 経路確定
-- 確認: 56187b308(2026-12-15 のシナリオ作成の評価 18回目・r6_e2ey_flutter_ios)
-- 属性: 着手可
-- 運用: 要注意 — 同じシナリオが機械で緑と赤に割れる(作成者は期待を「どちらでも緑」に緩めた)
-- 優先度: 中 — 人には行の上半分が見えて押せる形で、撃たない側は人より厳しい
-- 費用: 重 — 見込み: 撃つ前の覆いの判定が FM の読みで変わる所を読む
-
-出典: 18回目の評価 r6_e2ey_flutter_ios(E2EY Flutter・Sim -06・本番 M1Max)
-- 観測: XCUITest は中心を押して `partial=cover`・手元の inapp(FM 死)は見えている部分を押して `partial=row_q_03`・リモート inapp(FM 生・run-20261215-083849-1f23c906)は「did not touch id=row_q_03: where its frame is, the screen shows the text of #btn_partial_cover ("覆うボタン") instead of its own … (nothing was touched)」で赤
-- 原因の観測: 未観測 — FM の読みが撃つ前の判定に入ったと読めるが、コードは読んでいない / 12/15 に3経路で採った — 共通の足跡は `cover-suspect`(覆う #btn_partial_cover 16,398 370x40・対象 #row_q_03 0,374 402x56)。割れは `cover-drawn-check` が OCR の準備に左右されるため(not-ready なら判定なしで中心を押す = xcuitest の `partial=cover`・ready なら `cover-text-readable` で断る)で、これは DR-330 で許容する割れ。OCR と FM が有効な側の断り(手元 inapp・リモート inapp とも同じ足跡)は、行の上 24pt(374〜398)が見えているのに「行の枠の中に覆いの文字が読める」だけで撃たない = 人は見えている上半分を押せる
-- 次の一手: `cover-drawn-check` が覆いの文字を読めたとき、覆いの枠(木)の外に残る対象の帯が押せる高さなら、そこを押す(撃つ前の断りと同じ見えている部分の寄せ)。判定は OCR だけで FM は使わない(`cover-drawn-check` は StepExecutor+VisibilityPipeline.swift:364-440)。既存の見えている部分の寄せ(`coveredTouchPlan` は塗り順のある木だけ・StepExecutor+PreTouch.swift:378-381 / `hitPointPartPlan` は isSelfRendered でないときだけ・PreTouch:257)は Flutter に掛からないので、OCR で手前と読めた後の新しい分岐になる。E2EY-Flutter A13 の @Draft と FD-5.1 の「残っている制約」の行を直す
-- 関係: OI-773(閉じた)
-
-## 要測定
-
-### 次の一手: コードを読む
-### 次の一手: デバイスで採る
 ### OI-628 iOS の inapp-boost で、横向きで全面に出たシート(E2EY-iOS の引き伸ばせるシート)の中の一覧を、探索の払いが1ミリも送れず「見つからない・モーダルを閉じよ」で赤(XCUITest の払いは送れる)
 - 状態: 経路確定
 - 確認: efe36d5e7(2026-12-08)

@@ -313,6 +313,27 @@ extension StepExecutor {
             }
             // 撃つ前の確かめ(DR-233)と、iOS の断り(DR-234・DR-240)。中身と理由は `preTapDrawnCover` / `drawnCoverRefusal`
             let drawnCover = await preTapDrawnCover(element, in: snapshot, phase: &phase)
+            // iOS: 覆いの枠の外に押せる厚みの帯が残れば、そこを押す(人は覆いの外に見えている部分を押せる。断るのは帯が床に届かないときだけ)
+            if !isAndroid, let drawnCover,
+               let clear = TapTargetGeometry.drawnCoverClearPart(of: element, cover: drawnCover.element, in: snapshot.elements,
+                                                                 screen: snapshot.screen, inferring: step.containerInference ?? true,
+                                                                 scale: driver.pointScale) {
+                let name = drawnCover.element.identifier.map { "#\($0)" } ?? "a \(drawnCover.element.type)"
+                trace(.coverDrawnCheck, ["reason": "clear-part-tapped", "part": StepTraceFormat.rect(clear)])
+                noteCoverSuspect(name, for: element)
+                // 座標で押す他の経路(見えている部分)と同じく、帯(ジェスチャ帯等)の寄せと注記を通す
+                let band = await bandClearedTap(for: clear, snapshot: snapshot)
+                if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: clear, screen: snapshot.screen)) }
+                traceTapPointStack(target: element, point: (x: clear.centerX, y: band?.y ?? clear.centerY), in: snapshot)
+                try await actingDriver.tap(x: clear.centerX, y: band?.y ?? clear.centerY)
+                driverFallback = Self.joinNotes(driverFallback, "touched the part of the target outside \(name), whose text"
+                    + " (\"\(drawnCover.text)\") the screen shows over the target's centre")
+                if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
+                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+                lastInteraction?.fired = true
+                driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
+                return nil
+            }
             if let refusal = drawnCoverRefusal(drawnCover, step: step) {
                 return StepOutcome(status: failedWithoutKind(refusal))
             }
