@@ -984,11 +984,16 @@ extension MCPServer {
     /// `operation` = 文言の操作名(ft_tap の経路は "tap"。ref のジェスチャは "double tap" / "drag" / "pinch")
     static func screenNotRepresentedWarning(_ found: ElementInfo, nativeRef: Int, otherNativeRefs: [Int], driver: AppDriver,
                                             hitTests: HitTestMemo, insideInAppAlert: Bool, operation: String) async -> String {
-        let covering = await systemUICoveringWarning(found, driver: driver, operation: operation)
+        // 2つの問い合わせを段に分ける(呼び手の段へ戻す = marking)
+        let covering = await SlowCallWatchdog.marking("asking SpringBoard whether system UI covers the app") {
+            await systemUICoveringWarning(found, driver: driver, operation: operation)
+        }
         if !covering.isEmpty { return covering }
         if insideInAppAlert { return "" }
-        return await treeDoesNotMatchScreenWarning(found, nativeRef: nativeRef, otherNativeRefs: otherNativeRefs,
-                                                   hitTests: hitTests, operation: operation)
+        return await SlowCallWatchdog.marking("hit-testing the target") {
+            await treeDoesNotMatchScreenWarning(found, nativeRef: nativeRef, otherNativeRefs: otherNativeRefs,
+                                                hitTests: hitTests, operation: operation)
+        }
     }
 
     /// **`screenNotRepresentedWarning` を毎タップ聞き直さない**。
@@ -1134,6 +1139,14 @@ extension MCPServer {
     }
 
     static let performingActionPhase = "performing the action"
+    /// 押す前の確かめ・押す点の選択・ブリッジへの送信を分ける段(mcp-rpc.log の phases。iOS の tap の遅さの内訳を取るため)
+    static let checkingInFrontPhase = "checking what is in front of the target"
+    static let choosingTapPointPhase = "choosing the point to tap"
+    static let sendingTapPhase = "sending the tap to the bridge"
+    static let askingWhatCoversPhase = "asking what covers the target"
+    static let askingUnderChromePhase = "asking whether the target is under a bar"
+    static let askingScreenMatchesPhase = "asking whether the screen matches the tree"
+    static let askingCentreCoveredPhase = "asking whether the centre of the target is covered"
 
     static func systemAlertGate(_ target: ElementInfo, driver: AppDriver,
                                 bridge: String?) async -> SystemAlertGate {
@@ -1446,14 +1459,16 @@ extension MCPServer {
             if let refusal = Self.aboveScreenRefusal(found, screen: fresh.screen, label: "[\(ref)]") {
                 throw MCPError(refusal)
             }
+            SlowCallWatchdog.mark(Self.askingWhatCoversPhase)
+            let ghostNaming = await refOccluderNaming(fresh, driver: driver, args: args, askingFor: found)
+            SlowCallWatchdog.mark(Self.checkingInFrontPhase)
             return (found.ref, originNote + retarget
                 + RefGuard.preTapWarnings(found, keyboardOcclusion: keyboardOcclusion,
                                         suppressKeyboardWarning: Self.typesWithoutTouching(found, in: fresh.elements),
                                         clearsTopBand: Self.operationClearsTopBand(operation),
                                         overlayWindows: overlayWindows,
                                         safeAreaTop: fresh.safeAreaTop, screen: fresh.screen)
-                + RefGuard.ghostWarning(found: found, in: fresh.elements, screen: fresh.screen,
-                                        naming: await refOccluderNaming(fresh, driver: driver, args: args, askingFor: found)))
+                + RefGuard.ghostWarning(found: found, in: fresh.elements, screen: fresh.screen, naming: ghostNaming))
         case .found(let found, let moved):
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
@@ -1470,7 +1485,21 @@ extension MCPServer {
             }
             let labelNote = retarget
             // クロムの下の確認と画面の確認は同じ要素を聞く(この照合の中だけ答えを使い回す。HitTestMemo)
+            // 押す前の確かめ(手前の覆い・クロムの下・画面の確認はブリッジへの問い合わせを含む)を操作の段から分ける
+            SlowCallWatchdog.mark(Self.checkingInFrontPhase)
             let hitTests = HitTestMemo(driver: driver)
+            SlowCallWatchdog.mark(Self.askingWhatCoversPhase)
+            let occluderNaming = await refOccluderNaming(fresh, driver: driver, args: args, askingFor: found)
+            SlowCallWatchdog.mark(Self.askingUnderChromePhase)
+            let underChrome = await Self.hiddenUnderChromeWarning(found, nativeRef: nativeRef(found.ref, args: args),
+                                                                  in: fresh, hitTests: hitTests)
+            // SpringBoard に attach している間は「面がアプリを覆っている」系の注記を出さない
+            // —— その面(許可アラート等)のボタンを撃っている最中に「SpringBoard へ attach して
+            // 読め」と言うことになる(実機 iPhone 13 で実際に出た)
+            SlowCallWatchdog.mark(Self.askingScreenMatchesPhase)
+            let screenProbe = launchedBundleIDs[Self.sessionKey(args)] == "com.apple.springboard" ? ""
+                : await memoizedScreenProbe(found, fresh: fresh, driver: driver, hitTests: hitTests, args: args, operation: operation)
+            SlowCallWatchdog.mark(Self.checkingInFrontPhase)
             // **ghost でなくても別の物に当たり得る**2形(上に描かれた overlay / 同一矩形への
             // 積み重なり)。どちらも容器の内側なので RefGuard.relocate では .found になる
             let overlap = originNote
@@ -1480,18 +1509,11 @@ extension MCPServer {
                                         overlayWindows: overlayWindows,
                                         safeAreaTop: fresh.safeAreaTop, screen: fresh.screen)
                 + RefGuard.overlapWarning(found: found, in: fresh.elements, screen: fresh.screen,
-                                        naming: await refOccluderNaming(fresh, driver: driver, args: args, askingFor: found)
-                                            .withOS(isAndroid: Self.platformName(args) == "android"),
+                                        naming: occluderNaming.withOS(isAndroid: Self.platformName(args) == "android"),
                                         operation: operation)
                 // 貼り付く見出しの下(DSL は送って外す。判定は TapTargetGeometry.pinnedBandNote)
                 + (TapTargetGeometry.pinnedBandNote(for: found, in: fresh.elements, operation: "touch") ?? "")
-                + (await Self.hiddenUnderChromeWarning(found, nativeRef: nativeRef(found.ref, args: args),
-                                                       in: fresh, hitTests: hitTests))
-                // SpringBoard に attach している間は「面がアプリを覆っている」系の注記を出さない
-                // —— その面(許可アラート等)のボタンを撃っている最中に「SpringBoard へ attach して
-                // 読め」と言うことになる(実機 iPhone 13 で実際に出た)
-                + (launchedBundleIDs[Self.sessionKey(args)] == "com.apple.springboard" ? ""
-                    : await memoizedScreenProbe(found, fresh: fresh, driver: driver, hitTests: hitTests, args: args, operation: operation))
+                + underChrome + screenProbe
             // **容器の縁にまたがる行**(DSL は内側へ寄せてから撃つ。MCP は ref を撃つだけなので警告する)。
             // 判定は DSL と共有(`TapTargetGeometry.straddlingContainerEdge`)
             let straddle = Self.straddleWarning(found, in: fresh.elements, operation: operation)

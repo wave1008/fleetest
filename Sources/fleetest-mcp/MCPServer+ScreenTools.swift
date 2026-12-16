@@ -368,6 +368,7 @@ extension MCPServer {
         }
         if let ref = try Self.intArgument(args, "ref") {
             let target = try await verifiedRef(ref, driver: d, args: args, operation: "tap")
+            SlowCallWatchdog.mark(Self.choosingTapPointPhase)
             // **target.ref はセッション ref**。ブリッジは native の番号しか知らないので、
             // 撃つ直前にだけ nativeRef で戻す(応答・記録には引き続きセッション ref を使う)。
             // 中心が Android の下端のジェスチャ帯の中なら、帯より上の部分を座標で撃つ(ref はブリッジが中心へ解決する)
@@ -386,6 +387,7 @@ extension MCPServer {
                     visiblePoint = (visible.centerX, visible.centerY)
                 }
             }
+            SlowCallWatchdog.mark(Self.askingCentreCoveredPhase)
             // 手前の覆いに中心を覆われた対象は、覆われていない見えている部分を押す(薄ければ撃たない)。DSL の tap と同じ判定
             var coverPart: (x: Double, y: Double, note: String)?
             if visiblePoint == nil,
@@ -406,6 +408,7 @@ extension MCPServer {
                 case .part(let x, let y, let note): coverPart = (x, y, note)
                 }
             }
+            SlowCallWatchdog.mark(Self.choosingTapPointPhase)
             // 中心を ref で押すしかないときだけ、ブリッジが申告した可視域を押す(覆いと当たり点の確かめの後 = DSL の tap と同じ順。理由は `lastResortTapRect`)
             var visibleFromDeclaration = false
             if visiblePoint == nil, coverPart == nil,
@@ -430,6 +433,7 @@ extension MCPServer {
                     Self.keyboardMayOnlyDismissNote(ref: ref, element: $0, in: tree, framework: knownUIFramework(args: args))
                 }
             } ?? ""
+            SlowCallWatchdog.mark(Self.sendingTapPhase)
             if let visiblePoint {
                 try await d.tap(x: visiblePoint.x, y: visiblePoint.y)
             } else if let coverPart {

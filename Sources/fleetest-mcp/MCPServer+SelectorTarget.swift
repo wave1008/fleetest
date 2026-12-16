@@ -69,6 +69,7 @@ extension MCPServer {
         guard let selector = args["selector"] as? String else { return try await run(args) }
         let d = try await driver(args)
         let isAndroid = bridges[Self.sessionKey(args)] == "android" || d is AndroidDriver
+        SlowCallWatchdog.mark("reading the tree to resolve the selector")
         var snapshot = try await freshSnapshot(d, args: args)
         let target: (element: ElementInfo, note: String)
         // 一致なしは何も撃っていないので、シナリオの行と同じ回数・間隔(`LocatorRetry.defaultAttempts` と

@@ -48,7 +48,8 @@ final class MCPElapsedBreakdownTests: XCTestCase {
         let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
-        XCTAssertEqual(phaseAtTap, "performing the action")
+        // ft_tap は押す前の確かめ・押す点の選択と分けた送信の段(`sendingTapPhase`)で撃つ
+        XCTAssertEqual(phaseAtTap, "sending the tap to the bridge")
     }
 
     /// **起動・データ消去は自分の段に積む**(実測: SpringBoard の確認 0.17s が、後ろの起動まで積まれて 4.7s と出た)
