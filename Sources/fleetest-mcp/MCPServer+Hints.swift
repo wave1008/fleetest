@@ -1222,6 +1222,24 @@ extension MCPServer {
             + " something the destination has, and check ft_screenshot if it stays empty.\n"
     }
 
+    /// 枠を持たない名前付きの文字(`SnapshotResponse.framelessTexts`)を名指す。要素の一覧に無い・セレクタが当たらない・
+    /// 見えているかは木から確かめられない、を言う(読めるのは中身だけ)。場所は木に出した最も近い祖先の ref
+    static func framelessTextsNote(_ snapshot: SnapshotResponse) -> String {
+        guard let texts = snapshot.framelessTexts, !texts.isEmpty else { return "" }
+        let named = texts.map { text -> String in
+            let shown = SnapshotRenderer.displayText(text.label).trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = "\"" + SnapshotRenderer.truncate(shown, 40) + "\""
+            guard let ref = text.containerRef, let container = snapshot.elements.first(where: { $0.ref == ref }) else {
+                return label
+            }
+            return label + " (inside [\(ref)] " + RefGuard.describe(container) + ")"
+        }.joined(separator: ", ")
+        let capped = texts.count >= BridgeAPI.maxFramelessTexts ? " (the bridge stops listing at \(BridgeAPI.maxFramelessTexts), so there may be more)" : ""
+        return "note: \(texts.count) text(s) are exposed with no position (a zero-size frame)\(capped), so they are not in the"
+            + " list and no selector or ref reaches them — read them as content of the named container; whether they are"
+            + " drawn cannot be confirmed from the tree: " + named + ".\n"
+    }
+
     /// **打ち切りは先頭でも言う**。`(+91 elements truncated)` は render の末尾に
     /// 1行出るだけで、120 行の一覧のいちばん下にあった —— 実測(Apple マップの経路プランナー)で
     /// **候補 211 件中 91 件が木から落ちて**いたのに、いちばん重い事実がいちばん読まれない位置に

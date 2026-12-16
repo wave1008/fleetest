@@ -332,6 +332,8 @@ final class BridgeRouter {
         let offscreen: [ElementInfo]
         /// アプリ本体の窓より手前の別 UIWindow の枠(SnapshotResponse.overlayWindowFrames。`overlayWindows` の doc)
         var overlayWindowFrames: [FTRect] = []
+        /// 枠の無い名前付きの文字(SnapshotResponse.framelessTexts)。主画面の木だけ(他の画面の木は申告しない)
+        var framelessTexts: [FramelessText] = []
     }
 
     private func handleSnapshot(_ request: BridgeHTTPServer.Request) throws
@@ -384,7 +386,8 @@ final class BridgeRouter {
             overlayWindowFrames: cap.overlayWindowFrames.isEmpty ? nil : cap.overlayWindowFrames,
             truncatedTiers: cap.truncatedTiers.isEmpty ? nil : cap.truncatedTiers,
             bulkExemptCount: cap.bulkExempt > 0 ? cap.bulkExempt : nil,
-            safeAreaTop: statusBarBand(screen: cap.screen))
+            safeAreaTop: statusBarBand(screen: cap.screen),
+            framelessTexts: cap.framelessTexts.isEmpty ? nil : cap.framelessTexts)
     }
 
     /// アプリの safeAreaInsets は別プロセスのランナーから読めないので、**SpringBoard のステータスバーの枠の下端**を帯の高さとして申告する
@@ -820,6 +823,7 @@ final class BridgeRouter {
         var bulkExempt = 0
         var keyboardFrame: CGRect?
         var offscreenHints: [ElementInfo] = []
+        var framelessTexts: [FramelessText] = []
         // **SpringBoard のセッションでは手前の窓を申告しない**: 窓はすべてシステムの窓(ステータスバー等が全画面の枠で
         // 中身を出す)で、アプリの手前に浮く UIWindow と区別できず、ホーム画面の全アイコンが「窓の下」と警告された(実機 3/3)。見逃す側に倒す
         let overlays = sessionBundleID == "com.apple.springboard" ? [] : Self.overlayWindows(root: root)
@@ -829,7 +833,7 @@ final class BridgeRouter {
                 elements: &elements, frames: &frames, identities: &identities, nodeLinks: &nodeLinks,
                 truncated: &truncated,
                 truncatedTiers: &truncatedTiers, bulkExempt: &bulkExempt,
-                keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints,
+                keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints, framelessTexts: &framelessTexts,
                 overlayWindowIndices: Set(overlays.map(\.index)))
         // **木に中身を1つも出さなかった窓は申告しない**: キーボードを閉じた後に残る窓は名前の無い入れ物だけで(実測 3 段・
         // 要素 0)、数えると以後の全要素が「手前の窓に覆われている」と警告された。アプリのバナー・モーダルは中身を出す
@@ -848,7 +852,7 @@ final class BridgeRouter {
                         truncated: truncated,
                         truncatedTiers: truncatedTiers, bulkExempt: bulkExempt, screen: screen,
                         keyboardFrame: keyboardFrame, offscreen: offscreenHints,
-                        overlayWindowFrames: overlayFrames)
+                        overlayWindowFrames: overlayFrames, framelessTexts: framelessTexts)
     }
 
     /// 主画面以外の画面に出ている SpringBoard の木(`DisplayRouting.Target.treeInNative`)。**その画面の窓だけ**を採る
@@ -865,13 +869,14 @@ final class BridgeRouter {
         var bulkExempt = 0
         var keyboardFrame: CGRect?
         var offscreenHints: [ElementInfo] = []
+        var framelessTexts: [FramelessText] = []
         lastContributingOverlayWindows = []
         for window in root.children where DisplayRouting.displayID(ofSnapshot: window) == display.displayID {
             collect(window, depth: 1, screen: display.nativeBounds,
                     elements: &elements, frames: &frames, identities: &identities, nodeLinks: &nodeLinks,
                     truncated: &truncated,
                     truncatedTiers: &truncatedTiers, bulkExempt: &bulkExempt,
-                    keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints,
+                    keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints, framelessTexts: &framelessTexts,
                     overlayWindowIndices: [])
         }
         func rotated(_ info: ElementInfo) -> ElementInfo {

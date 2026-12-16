@@ -29,6 +29,9 @@ public enum BridgeAPI {
     /// 落ちた行を `ft_scroll_to` が2回で 101 秒探した)。間引きの優先度を変える案は採らない(同じ規則がネイティブのリスト行にも当たる)。
     /// 天井の根拠: 出力は要素あたり約1行なので、これ以上は読み手側が読み切れない
     public static let maxSnapshotElementsCeiling = 400
+    /// `SnapshotResponse.framelessTexts` の上限(件)。根拠: 読み手は MCP の注記1行で、実測は1画面2件(Apple マップの運賃)・
+    /// 他の5アプリで0件。尽きたら超えた分を送らず、読み手は件数がこの値に達したら「まだあるかもしれない」と言う(超えたかどうかは送らない)
+    public static let maxFramelessTexts = 20
 
     /// `max=` クエリの唯一の解釈者(ホスト・3ブリッジで同じ規則)。
     /// nil・0以下・非整数 = 既定、天井超え = 天井へ丸める。**呼び手の指定を黙って捨てない**
@@ -47,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 361
+    public static let bridgeProtocolVersion = 362
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -975,6 +978,12 @@ public struct SnapshotResponse: Codable, Sendable {
     /// 読み手はホストのタップ警告(`TapTargetGeometry.topSafeAreaAdvisory`)。
     public var safeAreaTop: SafeAreaTop
 
+    /// **枠を持たない(大きさ0で申告された)名前付きの文字**。**iOS の XCUITest だけが申告する**(無ければ nil)。
+    /// 枠が無いので要素の一覧には入れない(見えているかを確かめようがない = 入れると exist / tap が見えない文字に当たる)。
+    /// 読み手は MCP の注記だけ(位置の分からない文字として名指す)。実測(Apple マップの経路カード): 運賃「¥715」の UILabel が
+    /// 0,0 0x0 で来て、大きさの門で木から消えていた(画面には描かれている)
+    public var framelessTexts: [FramelessText]?
+
     /// `truncatedTiers` を出すときの並びと表示名。**ホストの表示順を固定する**ため、
     /// 辞書の列挙順に頼らない
     public static let truncatedTierOrder: [(key: String, label: String)] = [
@@ -993,7 +1002,9 @@ public struct SnapshotResponse: Codable, Sendable {
                 safeAreaTop: SafeAreaTop = .unknown,
                 coveredByFrontWindow: FrontWindowCover? = nil,
                 modalScope: ModalScopeCover? = nil,
-                activeWindowFrame: FTRect? = nil) {
+                activeWindowFrame: FTRect? = nil,
+                framelessTexts: [FramelessText]? = nil) {
+        self.framelessTexts = framelessTexts
         self.activeWindowFrame = activeWindowFrame
         self.safeAreaTop = safeAreaTop
         self.modalScope = modalScope
@@ -1010,6 +1021,17 @@ public struct SnapshotResponse: Codable, Sendable {
         self.overlayWindowFrames = overlayWindowFrames
         self.truncatedTiers = truncatedTiers
         self.bulkExemptCount = bulkExemptCount
+    }
+}
+
+/// `SnapshotResponse.framelessTexts` の1件。`containerRef` = 木に出した最も近い祖先の ref(無ければ nil)。
+/// **ref なので、ref を振り直す読み手(MCP の世代)は一緒に付け替える**(`MCPServer.remapped`)
+public struct FramelessText: Codable, Sendable, Equatable {
+    public let label: String
+    public var containerRef: Int?
+    public init(label: String, containerRef: Int?) {
+        self.label = label
+        self.containerRef = containerRef
     }
 }
 

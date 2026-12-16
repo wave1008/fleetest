@@ -542,6 +542,7 @@ SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40
 
 | 版・コミット | 内容 |
 |---|---|
+| iOS v362 | XCUITest ランナーが大きさ0で出る文字(UILabel。Apple マップの経路一覧の運賃で実測)を木に入れず `framelessTexts`(文字と最寄りの残った祖先の ref・上限 20)で申告し、MCP が注記で名指す(見えているか確かめられないので `exist` / タップの相手にしない)。in-app ブリッジ・Android は申告しない |
 | — | Compose(iOS xcuitest モード)のボトムシートを開いたままの `scroll:` の探索で、払いの後にシートの暗幕(「シートを閉じる」の押せる要素)が木から消えたら押さずに止める(xcuitest の CMP の木はシートの裏の要素を外し sheet の型も無いので、払いがシートを閉じて裏を押す緑になっていた。暗幕は幾何だけで決める = `SheetScrim`・DR-331)。ダイアログの形は木に暗幕が無く残る(OI-786) |
 | Android v163・v164 | 木に `scrollAxis`(送れる容器の軸 = 向きつきの scroll 操作・CollectionInfo(行 1 は、見えている子が容器の上か下の縁に届き、かつ列の数 × 子の1列ぶんの最大幅が容器の幅を越えない = 縦に送れる1行の縦のグリッドの形のときだけ横と言わない。v164)・ScrollView の型)・`stateActions`(expand / collapse / dismiss)・`activeWindowFrame`(木の根の窓の枠)を載せる。ホストは `scrollFrame:` が申告で別の軸にしか動かない送り・探索を撃たずに断り(縦の払いが View・CMP・RN の横のカルーセルの項目を選んでいた。Flutter は touch slop で外れて選ばれない)、枠なしの払いの始点が状態を変える操作を申告する要素(CMP のシートの取っ手)の上なら注記し、「前面の小さな窓の外」の注記は木の要素を囲む矩形でなく申告の窓の枠で決める(横向きで全幅の要素が木から消える画面に誤って付いていた)。RN は `stateActions` を申告しない |
 | Android v155 | `POST /semanticsorder` の HTTP に締め切り 1.5 秒(最悪は約 2.5 秒 + shell。ブリッジは要求を1本ずつ処理する = 長引くと次の tap が待つ)・isolate は main だけを試す(DR-235) |

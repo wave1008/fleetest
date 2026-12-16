@@ -124,6 +124,9 @@ extension MCPServer {
         guard base != 0 else { return snapshot }
         var copy = snapshot
         copy.elements = snapshot.elements.map { withRef($0, $0.ref + base) }
+        copy.framelessTexts = snapshot.framelessTexts?.map {
+            FramelessText(label: $0.label, containerRef: $0.containerRef.map { $0 + base })
+        }
         return copy
     }
 

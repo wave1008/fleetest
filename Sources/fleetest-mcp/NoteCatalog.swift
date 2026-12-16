@@ -151,6 +151,9 @@ enum NoteCatalog {
         Entry(key: "sliverNote", contexts: [.snapshot, .scrollTo], abbreviates: false) { input, _ in
             MCPServer.sliverNote(input.snapshot)
         },
+        Entry(key: "framelessTextsNote", contexts: [.snapshot, .scrollTo], abbreviates: false) { input, _ in
+            MCPServer.framelessTextsNote(input.snapshot)
+        },
         Entry(key: "truncatedLabelNote", contexts: [.snapshot, .scrollTo], abbreviates: true) { input, abbreviated in
             // **短縮形をさらに短くした**: 実運用の記録で 105 B が **6回/run**
             // 出ていた(Bench/measurements.md)。短縮形なのに満額の指示をそのまま繰り返して

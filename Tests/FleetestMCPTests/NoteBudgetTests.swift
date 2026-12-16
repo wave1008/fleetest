@@ -33,7 +33,12 @@ final class NoteBudgetTests: XCTestCase {
     // 誤検知0」の側 —— 申告 `webViewPath == dom-unread` でしか出ず、盤面(HTML の配信)では作れない
     // 形(非 debuggable の Android 実機 = Pixel 4a・E2E-RN release で発火を確認)。DSL 側は同じ事実を
     // 注記 `webview-unread` と失敗文言で既に言っており、MCP だけが黙っていた
-    static let budget = 19
+    // 20 本目 = `framelessTextsNote`(2026-12-16)。根拠は「実機の witness + 固定コーパス全数で誤検知0」の側
+    // (ここでは Simulator の Apple マップ)—— XCTest が大きさ0で出す文字(経路一覧の運賃)は一覧から落ちて
+    // どの読み方でも見えず、エージェントは「運賃は表示されていない」と誤って報告する。申告
+    // `framelessTexts` でしか出ないのでコーパスでは黙る(NoteCoverageTests.knownSilent に理由)。
+    // 台帳は docs/mcp-audit-rounds.md の当該節
+    static let budget = 20
 
     /// **等号**で照合する。`<=` にすると「上限に余裕があるうちは黙って増やせる」ことになり、
     /// ラチェットとして機能しない(`knownSilent` を等号で照合しているのと同じ理由 ——
@@ -60,6 +65,8 @@ final class NoteBudgetTests: XCTestCase {
             // 2026-09-14 F25: 申告(dom-unread)由来。コーパスの木は全部 DOM が読めた回なので
             // NoteCoverageTests.knownSilent に理由付きで登録(理由はそちら)
             "webViewUnreadNote",
+            // 2026-12-16: 申告(framelessTexts)由来。knownSilent に理由付きで登録
+            "framelessTextsNote",
         ]
         let actual = Set(NoteCatalog.snapshotNotes.map(\.key))
         XCTAssertEqual(

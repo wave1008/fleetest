@@ -1050,6 +1050,17 @@ iOS 設定の行を壊す・面積比で切ると Android の戻るボタン 25%
 **消す判断は別**(未着手): 測ったのは2盤面だけで、`ios-home` / `ios-maps_route_options` では
 真陽性として出ている(`SweepHarnessTests`)。消すならその2形にも手数タスクが要る。
 
+### 大きさ0で出る文字(2026-12-16・`framelessTextsNote` を足した = 注記 20 本目)
+
+- **観測**: Simulator の Apple マップの経路一覧(乗換)で、運賃 `¥715` / `¥1,475` が XCTest に
+  `staticText`・frame 0,0,0,0 で出る(UILabel)。大きさの門(2pt 未満を落とす)で一覧から落ち、
+  `ft_snapshot` のどの読み方でも見えない = エージェントは「運賃は出ていない」と報告する
+- **一覧には入れない**: 見えているか確かめられない文字を `exist` / タップの相手にすると、描かれていない文字で緑になる。
+  ランナーが `SnapshotResponse.framelessTexts`(上限 `BridgeAPI.maxFramelessTexts`)で文字と最寄りの残った祖先の ref を申告し、
+  注記が「位置の無い文字・どの容器の中か」だけを言う
+- **誤検知0の確かめ**: 大きさ0で label を持つ文字は 設定・E2E iOS・E2EX iOS・Safari・ヘルスで 0 件、マップの経路画面で 2 件。
+  コーパスは欄の無い版で採ったので黙る(`NoteCoverageTests.knownSilent`)
+
 ## 各ラウンドの記録(セッションの形)
 
 | 記録 | 形 | ラウンド | 内容 |

@@ -281,6 +281,10 @@ final class NoteCoverageTests: XCTestCase {
         // 発火する木は非 debuggable の Android 実機でしか作れない(Pixel 4a・E2E-RN release)。
         // 両方向は WebViewUnreadNoteTests の合成木で固定
         "webViewUnreadNote",
+        // **申告(`framelessTexts`)でしか出ない**: XCUITest ランナーが v362 から出す欄で、コーパスの全枚は
+        // それより前のブリッジで採った(欄自体が無い)。木の形からは決まらない(大きさ0の文字は elements に入らない)。
+        // 発火は Apple マップの経路一覧(運賃の文字)で確認。両方向は FramelessTextsNoteTests で固定
+        "framelessTextsNote",
     ]
 
     /// 1画面ぶんの注記の合計バイトの上限。**エージェントは木を読みに来ているのであって
@@ -465,6 +469,8 @@ final class NoteCoverageTests: XCTestCase {
             // 「この一覧をそのまま報告してよいか」の側(WebView の中身を1つも読めていない事実)
             "webViewUnreadNote",
             "truncatedLabelNote", "browserA11yFallbackNote",
+            // 「この一覧をそのまま報告してよいか」の側(一覧に無い文字が画面の中身にある事実)
+            "framelessTextsNote",
         ])
     }
 

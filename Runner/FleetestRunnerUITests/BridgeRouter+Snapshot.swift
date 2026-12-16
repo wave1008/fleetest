@@ -43,14 +43,16 @@ extension BridgeRouter {
                          bulkExempt: inout Int,
                          keyboardFrame: inout CGRect?,
                          offscreenHints: inout [ElementInfo],
+                         framelessTexts: inout [FramelessText],
                          insideWebView: Bool = false,
                          overlayWindowIndices: Set<Int> = []) {
         var gathered: [Gathered] = []
+        var pendingFrameless: [(label: String, parent: Int?)] = []
         if overlayWindowIndices.isEmpty {
             gather(node, depth: depth, screen: screen, insideWebView: insideWebView,
                    parent: nil,
                    gathered: &gathered,
-                   keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints)
+                   keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints, frameless: &pendingFrameless)
         } else {
             // 根(アプリ)を自分で出してから窓ごとに辿る(手前の窓の中身に inOverlayWindow を付ける。
             // BridgeRouter.overlayWindows の doc)。順序・深さは gather(node) 1回と同じ
@@ -67,7 +69,7 @@ extension BridgeRouter {
                        parentLink: rootLink,
                        parent: rootIncluded ? 0 : nil,
                        gathered: &gathered,
-                       keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints)
+                       keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints, frameless: &pendingFrameless)
                 if overlayWindowIndices.contains(index) {
                     for i in start..<gathered.count { gathered[i].info.inOverlayWindow = true }
                     if gathered.count > start {
@@ -97,6 +99,11 @@ extension BridgeRouter {
                 if isFullScreenToolbar(item) { newIndex.append(nil) } else { newIndex.append(next); next += 1 }
             }
             let oldParents = gathered.map(\.parent)
+            pendingFrameless = pendingFrameless.map { item in
+                var parent = item.parent
+                while let p = parent, newIndex[p] == nil { parent = oldParents[p] }
+                return (item.label, parent.flatMap { newIndex[$0] })
+            }
             var survivors: [Gathered] = []
             for (old, var item) in gathered.enumerated() where newIndex[old] != nil {
                 var parent = item.parent
@@ -138,8 +145,10 @@ extension BridgeRouter {
         // 木に出した祖先の数。間引き・重複除きの後に出した要素で数える(全要素に付ける = ホストは全部にあるときだけ使う)
         let keptDepths = BridgeAPI.keptDepths(keptParents: BridgeAPI.keptParents(
             parents: gathered.map(\.parent), order: keptIndices.map { dedupedSource[$0] }))
+        var refByGathered: [Int: Int] = [:]
         for (position, index) in keptIndices.enumerated() {
             let ref = elements.count + 1
+            refByGathered[dedupedSource[index]] = ref
             var info = deduped[index].info
             info.ref = ref
             info.keptDepth = keptDepths[position]
@@ -147,6 +156,12 @@ extension BridgeRouter {
             identities[ref] = (info.identifier, info.label, info.type)
             if let link = deduped[index].link { nodeLinks[ref] = link }
             elements.append(info)
+        }
+        // 枠の無い文字は、木に出した最も近い祖先の ref で場所を言う(重複除き・間引きで落ちた祖先は飛ばして上へ)
+        for item in pendingFrameless where framelessTexts.count < BridgeAPI.maxFramelessTexts {
+            var parent = item.parent
+            while let p = parent, refByGathered[p] == nil { parent = gathered[p].parent }
+            framelessTexts.append(FramelessText(label: item.label, containerRef: parent.flatMap { refByGathered[$0] }))
         }
     }
 
@@ -162,7 +177,8 @@ extension BridgeRouter {
                         parent: Int?,
                         gathered: inout [Gathered],
                         keyboardFrame: inout CGRect?,
-                        offscreenHints: inout [ElementInfo]) {
+                        offscreenHints: inout [ElementInfo],
+                        frameless: inout [(label: String, parent: Int?)]) {
         // キーボードはキー1つ1つが Button として大量に写り込むため、サブツリーごと除外
         // (4Kトークン対策。入力は /type がキーイベント合成で行うので情報として不要)。
         // 除外前に frame だけ記録する(SnapshotResponse.keyboardShown/keyboardFrame。
@@ -186,7 +202,7 @@ extension BridgeRouter {
                        parentLink: link, parent: parent,
                        gathered: &gathered,
                        keyboardFrame: &keyboardFrame,
-                       offscreenHints: &offscreenHints)
+                       offscreenHints: &offscreenHints, frameless: &frameless)
             }
             return
         }
@@ -201,6 +217,10 @@ extension BridgeRouter {
             // ref 0(座標表に入れない・タップ対象にしない)。Captured.offscreen 参照。
             // **この別枠上限は間引きと無関係**(hint は elements に混ざらない)
             offscreenHints.append(makeInfo(node, ref: 0, depth: depth))
+        } else if !insideWebView, node.elementType == .staticText, !node.label.isEmpty,
+                  frame.width < 2 || frame.height < 2 {
+            // 大きさの門で落ちた名前付きの文字(SnapshotResponse.framelessTexts)。要素には入れない = 見えているかを確かめようがない
+            frameless.append((node.label, parent))
         }
         // **Flutter のセマンティクスの容器**(木に出ない。先頭の子が容器自身のノード、中身はその後ろの兄弟)は、先頭の子を木に出したら
         // 後ろの兄弟をその子の中身として数える(in-app の `InAppSnapshot.collect` と同じ規則)。クラス名を問うのは
@@ -218,7 +238,7 @@ extension BridgeRouter {
                    insideWebView: insideWebView || isWebView, rescale: rescale,
                    parentLink: link, parent: childParents.parent,
                    gathered: &gathered, keyboardFrame: &keyboardFrame,
-                   offscreenHints: &offscreenHints)
+                   offscreenHints: &offscreenHints, frameless: &frameless)
             // 先頭の子が自分の ref を持った(= その子の直後に集めた最初の要素がその子)ときだけ付け替える
             childParents.finishedChild(
                 isFirst: at == 0,
