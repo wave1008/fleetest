@@ -201,6 +201,9 @@ struct DeviceSession {
     /// `selector` で指した単発操作が解決に使った木(`withSelectorTarget` が預け、直後の `verifiedRef` が1回だけ取る)。
     /// 間に操作が無いので読み直しと同じ = 撃つ前に2枚目を払わない。取らずに終わった預けは次の `verifiedRef` の冒頭で捨てる
     var selectorJustRead: SnapshotResponse?
+    /// 直近の `verifiedRef` が撃つ前の確かめで聞いたヒットテスト(呼び出しの番号・聞いた木の対象・答え)。同じ呼び出しの
+    /// 撃つ直前の素性+枠の問い(`clippedRefTouchRefusal` / `coverHitPointTouch`)が `refHitTestDetail` で引く。`verifiedRef` の冒頭で消す
+    var refHitTests: (callID: Int, target: ElementInfo, memo: HitTestMemo)?
     /// 版ズレの内容。ft_status が「失敗するが理由を返す」ために覚えておく
     var versionSkew: String?
 }

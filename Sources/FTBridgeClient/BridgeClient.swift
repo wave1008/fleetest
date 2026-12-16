@@ -253,19 +253,27 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
+        try await hitTestWithPoint(ref: ref).answer
+    }
+
+    /// `AppDriver.hitTestWithPoint(ref:)`。点の扱いは `hitTestWithPoint(query:)` と同じ(押せると答えたときだけ)
+    public func hitTestWithPoint(ref: Int) async throws -> HitTestDetail {
         // DOM の要素はランナーが引けない = 聞くと「引き当て不能」が返り、木が画面を代表していない
         // という別の検知の根拠に化ける。答えられない、と返す
-        if browserDOMCenters[ref] != nil { return .unavailable }
-        struct Answer: Decodable { let hittable: Bool? }
+        if browserDOMCenters[ref] != nil { return HitTestDetail(answer: .unavailable) }
+        struct Point: Decodable { let x: Double; let y: Double }
+        struct Answer: Decodable { let hittable: Bool?; let hitPoint: Point? }
         do {
             let answer: Answer = try await get("/hittable", query: "ref=\(ref)",
                                                timeout: sessionTimeout)
             // **写像は FTCore の1箇所**(HitTestAnswer.fromBridge)。ここに条件を書き直さない
-            return HitTestAnswer.fromBridge(hittable: answer.hittable)
+            let result = HitTestAnswer.fromBridge(hittable: answer.hittable)
+            guard result == .hittable(true), let point = answer.hitPoint else { return HitTestDetail(answer: result) }
+            return HitTestDetail(answer: result, pointX: point.x, pointY: point.y)
         } catch {
             // 未対応(旧ブリッジ)・一時的な失敗は「答えられない」——
             // **タップの手前の照会で失敗して操作ごと落とすのは本末転倒**
-            return .unavailable
+            return HitTestDetail(answer: .unavailable)
         }
     }
 

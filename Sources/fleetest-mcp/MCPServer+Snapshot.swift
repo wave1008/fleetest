@@ -1358,6 +1358,7 @@ extension MCPServer {
     func verifiedRef(_ ref: Int, driver: AppDriver,
                              args: [String: Any], operation: String, keyboardClosed: Bool = false) async throws -> (ref: Int, note: String) {
         sessions[Self.sessionKey(args), default: DeviceSession()].refRetarget = nil
+        sessions[Self.sessionKey(args)]?.refHitTests = nil
         var sessionRef = resolveSessionRef(ref, args: args)
         // 撮ってから引いた木。下の「撃つ直前の読み直し」はこれを使う(間に操作が無いので読み直しと同じ = 2枚払わない)。
         // selector で指した呼び出しは解決に使った木を預けている(DeviceSession.selectorJustRead)
@@ -1488,6 +1489,7 @@ extension MCPServer {
             // 押す前の確かめ(手前の覆い・クロムの下・画面の確認はブリッジへの問い合わせを含む)を操作の段から分ける
             SlowCallWatchdog.mark(Self.checkingInFrontPhase)
             let hitTests = HitTestMemo(driver: driver)
+            sessions[Self.sessionKey(args), default: DeviceSession()].refHitTests = (Self.currentCallID, found, hitTests)
             SlowCallWatchdog.mark(Self.askingWhatCoversPhase)
             let occluderNaming = await refOccluderNaming(fresh, driver: driver, args: args, askingFor: found)
             SlowCallWatchdog.mark(Self.askingUnderChromePhase)

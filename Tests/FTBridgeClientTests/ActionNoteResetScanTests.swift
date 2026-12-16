@@ -61,7 +61,7 @@ final class ActionNoteResetScanTests: XCTestCase {
     private static let bridgeClientReadOnly: Set<String> = [
         "status", "backGestureFacts", "clearAppData", "resetPrivacyOnSimulator", "simulatorTarget", "clearAppDataOnSimulator", "install", "uninstall",
         "openURL", "deliverURL", "addMedia", "isAppForeground", "fetchSystemAlert", "systemUISnapshot",
-        "attach", "launchReportingStoppedForeground", "snapshot", "waitForSettle", "hitTest", "scrollAction", "pickerStep", "pickerType",
+        "attach", "launchReportingStoppedForeground", "snapshot", "waitForSettle", "hitTest", "hitTestWithPoint", "scrollAction", "pickerStep", "pickerType",
         "sliderStep", "sliderSet", "setDeviceOrientation", "setHingeAngle", "restoreOrientationIfNeeded", "screenshot", "settle",
         "responsePrepare", "responseObservation", "responseObservationStop", "responseCollect", "prepareResponseMeasurement",
         "collectResponseMeasurement", "fetchResponseObservation", "stopResponseObservation", "terminate", "setDeviceLocale",

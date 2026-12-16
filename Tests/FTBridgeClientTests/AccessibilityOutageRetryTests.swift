@@ -151,7 +151,7 @@ final class AccessibilityOutageRetryTests: XCTestCase {
 
     /// 読み(撃ち直しの注記を控えるだけで渡さない)。ここに無い throw する public 関数は操作として `beginOperation` を呼ぶ
     private static let reads: Set<String> = [
-        "status", "isAppForeground", "snapshot", "hitTest", "observationSnapshot", "screenshot", "waitForSettle",
+        "status", "isAppForeground", "snapshot", "hitTest", "hitTestWithPoint", "observationSnapshot", "screenshot", "waitForSettle",
         "fetchResponseObservation", "stopResponseObservation", "prepareResponseMeasurement", "collectResponseMeasurement",
     ]
 

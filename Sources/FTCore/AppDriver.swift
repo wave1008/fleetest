@@ -140,6 +140,10 @@ public protocol AppDriver {
     /// **全要素に付けてはいけない**(実測 121 要素で 5.1 秒 = snapshot の 50 倍)。
     /// 呼び手が疑ったときだけ1件聞く。**プロトコル要件として宣言すること**(理由は上と同じ)
     func hitTest(ref: Int) async throws -> HitTestAnswer
+    /// `hitTest(ref:)` に XCTest が押す点を添えた版(同じ1往復)。同じ照合の中で ref の答えを素性+枠の問い
+    /// (`hitTestWithPoint(query:)`)の代わりに使い回すための口(`HitTestMemo`)。**プロトコル要件として宣言し、ラッパーは転送すること**
+    /// (落ちると点が常に nil = 使い回しが黙って効かなくなる。`HitTestQueryForwardingTests`)
+    func hitTestWithPoint(ref: Int) async throws -> HitTestDetail
     /// `hitTest(ref:)` の素性+枠版。ref を持たない呼び手(DSL は inapp-boost モードで in-app の番号しか持たない)用。
     /// 答えられない・失敗は全部 `.unavailable`(throw しない)。**プロトコル要件として宣言すること**(理由は上と同じ)
     func hitTest(query: HitTestQuery) async -> HitTestAnswer
@@ -818,6 +822,7 @@ public extension AppDriver {
     func inAppDisplayReport() async -> InAppDisplayReport? { nil }
     /// 既定は「答えられない」。答えられるのは XCUITest ブリッジを話す BridgeClient だけ
     func hitTest(ref: Int) async throws -> HitTestAnswer { .unavailable }
+    func hitTestWithPoint(ref: Int) async throws -> HitTestDetail { HitTestDetail(answer: try await hitTest(ref: ref)) }
     func hitTest(query: HitTestQuery) async -> HitTestAnswer { .unavailable }
     func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail { HitTestDetail(answer: await hitTest(query: query)) }
     func elementRenderer(ref: Int) async -> String? { nil }

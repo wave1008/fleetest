@@ -50,4 +50,27 @@ final class HitTestQueryForwardingTests: XCTestCase {
         XCTAssertEqual(missing.sorted(), [],
                        "別のドライバを包むのに hitTest(query:) を転送していない(既定実装に落ちて照会が黙って消える): \(missing.sorted())")
     }
+
+    /// `hitTest(ref:)` を転送する型は `hitTestWithPoint(ref:)` も転送する(既定実装は点を落とす = 撃つ前の確かめの答えを
+    /// 押す点の問いへ使い回せず、黙って聞き直しに戻る。`MCPServer.refHitTestDetail`)
+    func testEveryDriverForwardingRefHitTestAlsoForwardsItsPointVersion() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let files = FileManager.default.enumerator(at: root.appendingPathComponent("Sources"), includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        var forwarding: [String] = []
+        var missing: [String] = []
+        for file in files {
+            guard let source = try? String(contentsOf: file, encoding: .utf8),
+                  source.contains("func hitTest(ref: Int) async throws -> HitTestAnswer") else { continue }
+            forwarding.append(file.lastPathComponent)
+            if !source.contains("func hitTestWithPoint(ref: Int) async throws -> HitTestDetail") {
+                missing.append(file.lastPathComponent)
+            }
+        }
+        for known in ["BridgeClient.swift", "SessionRecoveryDriver.swift", "ActionCountingDriver.swift"] {
+            XCTAssertTrue(forwarding.contains(known), "走査が \(known) を拾えていない: \(forwarding.sorted())")
+        }
+        XCTAssertEqual(missing.sorted(), [], "hitTest(ref:) を転送するのに hitTestWithPoint(ref:) を転送していない: \(missing.sorted())")
+    }
 }

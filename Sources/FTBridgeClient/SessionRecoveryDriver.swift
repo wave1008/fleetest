@@ -282,6 +282,9 @@ public final class SessionRecoveryDriver: AppDriver {
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
         try await withRecovery(isRead: true) { try await self.base.hitTest(ref: ref) }
     }
+    public func hitTestWithPoint(ref: Int) async throws -> HitTestDetail {
+        try await withRecovery(isRead: true) { try await self.base.hitTestWithPoint(ref: ref) }
+    }
 
     /// **転送必須**。throw しない照会なので回復は掛けない(失敗は nil = 答えられない)
     public func elementRenderer(ref: Int) async -> String? { await base.elementRenderer(ref: ref) }

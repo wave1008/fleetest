@@ -145,6 +145,9 @@ public final class AppAttachDriver: AppDriver {
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
         try await client.hitTest(ref: ref)
     }
+    public func hitTestWithPoint(ref: Int) async throws -> HitTestDetail {
+        try await client.hitTestWithPoint(ref: ref)
+    }
 
     /// **転送必須**。ref は `client`(XCUITest ブリッジ)の最後の木のもの = hitTest(ref:) と同じ宛先
     public func elementRenderer(ref: Int) async -> String? { await client.elementRenderer(ref: ref) }

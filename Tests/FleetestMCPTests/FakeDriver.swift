@@ -124,6 +124,15 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         return hitTestAnswersByRef[ref] ?? hitTestAnswer
     }
 
+    /// ref の問いで XCTest が答える押す点(`hitTestWithPoint(ref:)`)。nil = 点を返さない(既定)。押せる答えのときだけ載せる(本物と同じ)
+    var hitTestRefPoint: (x: Double, y: Double)?
+
+    func hitTestWithPoint(ref: Int) async throws -> HitTestDetail {
+        let answer = try await hitTest(ref: ref)
+        guard answer == .hittable(true), let hitTestRefPoint else { return HitTestDetail(answer: answer) }
+        return HitTestDetail(answer: answer, pointX: hitTestRefPoint.x, pointY: hitTestRefPoint.y)
+    }
+
     /// 素性と枠で引く問い(`hitTest(query:)`)の答え。既定は「答えられない」(番号の答え `hitTestAnswer` とは別に持つ =
     /// 既存のテストの番号の答えを素性の問いへ漏らさない)
     var hitTestQueryAnswer: HitTestAnswer = .unavailable

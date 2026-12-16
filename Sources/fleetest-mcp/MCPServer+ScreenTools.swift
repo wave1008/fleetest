@@ -281,7 +281,7 @@ extension MCPServer {
               TapTargetGeometry.screenOverrunningContainer(of: element, in: snapshot.elements, screen: snapshot.screen) != nil
         else { return nil }
         if field, InputFocusRescue.holdsFocus(element, in: snapshot.elements) { return nil }
-        let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+        let detail = await refHitTestDetail(element, args: args, driver: driver)
         if detail.answer == .hittable(false), !(field && KeyboardWait.centreUnderKeyboard(element, in: snapshot)) {
             throw MCPError("refusing \(operation) [\(ref)]: XCUITest reports that no part of \(RefGuard.describe(element)) can be"
                 + " touched. Nothing was sent. Its list runs past the edge of the screen in the tree, so it may be cut off on screen by"
@@ -300,6 +300,29 @@ extension MCPServer {
             + " as touchable was used at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
     }
 
+    /// 撃つ直前の素性+枠の問い。同じ呼び出しの `verifiedRef` が同じ木の同じ要素を ref で聞いて答えを得ていれば使い回す
+    /// (Apple マップの出発時刻で同じ問いが続けて2回 = ランナーは候補ごとに枠を読む。0.9 秒ずつ)。
+    /// **名前(identifier か label)のある要素だけ**: ランナーは ref の問いも素性+枠の問いも identifier → label の順に枠の一致で引くが、
+    /// 名前の無い要素は ref の問いだけが型と枠で引く(素性+枠の問いは型を送らない)= 答えが別の経路になる。
+    /// 使い回すのは押せる/押せないの答えだけ(引き当て不能・答えられないは聞き直す = 使い回す前と同じ)
+    func refHitTestDetail(_ element: ElementInfo, args: [String: Any], driver: AppDriver) async -> HitTestDetail {
+        if !(element.identifier ?? "").isEmpty || !(element.label ?? "").isEmpty,
+           let detail = cachedRefHitTest(element, args: args) {
+            return detail
+        }
+        return await driver.hitTestWithPoint(query: HitTestQuery(element))
+    }
+
+    /// 同じ呼び出しの `verifiedRef` が同じ木の同じ要素(ref・枠・素性が一致)を ref で聞いて得た押せる/押せないの答え。無ければ nil
+    func cachedRefHitTest(_ element: ElementInfo, args: [String: Any]) -> HitTestDetail? {
+        guard let stash = sessions[Self.sessionKey(args)]?.refHitTests, stash.callID == Self.currentCallID,
+              stash.target.ref == element.ref, stash.target.frame == element.frame,
+              stash.target.identifier == element.identifier, stash.target.label == element.label,
+              let detail = stash.memo.cachedDetail(nativeRef: nativeRef(element.ref, args: args)),
+              case .hittable = detail.answer else { return nil }
+        return detail
+    }
+
     /// 覆い(`TapTargetGeometry.hitPointAvoidedCovers`)に中心を覆われた対象で、XCTest が覆いの外に選んだ押す点(DSL の `coveredTouchPlan` と同じ
     /// `TapTargetGeometry.hitPointClearOfCovers`。OI-216)。聞くのは覆いの疑いがある回だけ・iOS だけ。nil = 従来どおり。
     /// 指の操作(ft_tap・ft_double_tap・ft_long_press・ft_drag の始点)だけが呼ぶ(欄は中心で操作する = DSL と同じ)
@@ -311,7 +334,7 @@ extension MCPServer {
                                                              inferContainer: containerInferenceEnabled(args),
                                                              paintOrderIsReal: refTreePaintOrderIsReal(snapshot, driver: driver, args: args))
         guard !covers.isEmpty else { return nil }
-        let detail = await driver.hitTestWithPoint(query: HitTestQuery(element))
+        let detail = await refHitTestDetail(element, args: args, driver: driver)
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: covers.map(\.frame),
                                                                    in: snapshot.elements) else { return nil }
         let names = covers.map { RefGuard.describe($0) }.joined(separator: ", ")
@@ -330,7 +353,7 @@ extension MCPServer {
         // 候補が空でも、送り残しと読まれた行が中心に重なる形は聞く(手前とは言えないので名指さない)
         guard cover != nil
                 || TapTargetGeometry.outsideWindowOverlapProbe(element, in: snapshot.elements, screen: snapshot.screen) != nil,
-              (try? await driver.hitTest(ref: nativeRef(element.ref, args: args))) == .hittable(false)
+              await cachedOrFreshRefHitTest(element, args: args, driver: driver) == .hittable(false)
         else { return nil }
         guard let cover else {
             return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position"
@@ -340,6 +363,11 @@ extension MCPServer {
         return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position —"
             + " \(RefGuard.describe(cover)) is drawn over it, so a touch would land there. Nothing was sent."
             + " Dismiss or scroll away what covers it, then take a fresh ft_snapshot"
+    }
+
+    private func cachedOrFreshRefHitTest(_ element: ElementInfo, args: [String: Any], driver: AppDriver) async -> HitTestAnswer? {
+        if let cached = cachedRefHitTest(element, args: args) { return cached.answer }
+        return try? await driver.hitTest(ref: nativeRef(element.ref, args: args))
     }
 
     static let bottomBandTouchNote = " Its centre is inside the Android bottom gesture band (a touch there can go to"

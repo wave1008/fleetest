@@ -323,6 +323,9 @@ public final class HybridFallbackDriver: AppDriver {
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
         try await active.hitTest(ref: ref)
     }
+    public func hitTestWithPoint(ref: Int) async throws -> HitTestDetail {
+        try await active.hitTestWithPoint(ref: ref)
+    }
 
     /// **転送必須**(同上)
     public func elementRenderer(ref: Int) async -> String? { await active.elementRenderer(ref: ref) }

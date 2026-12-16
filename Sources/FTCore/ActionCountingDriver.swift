@@ -156,6 +156,7 @@ public final class ActionCountingDriver: AppDriver {
         try await timed("snapshot") { try await base.snapshot(bypassingCache: bypassingCache) }
     }
     public func hitTest(ref: Int) async throws -> HitTestAnswer { try await base.hitTest(ref: ref) }
+    public func hitTestWithPoint(ref: Int) async throws -> HitTestDetail { try await base.hitTestWithPoint(ref: ref) }
     public func hitTest(query: HitTestQuery) async -> HitTestAnswer { await timedProbe("hitTest") { await base.hitTest(query: query) } }
     public func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail { await base.hitTestWithPoint(query: query) }
     public func elementRenderer(ref: Int) async -> String? { await base.elementRenderer(ref: ref) }

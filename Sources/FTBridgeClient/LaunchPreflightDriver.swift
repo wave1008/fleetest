@@ -123,6 +123,9 @@ public final class LaunchPreflightDriver: AppDriver {
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
         try await base.hitTest(ref: ref)
     }
+    public func hitTestWithPoint(ref: Int) async throws -> HitTestDetail {
+        try await base.hitTestWithPoint(ref: ref)
+    }
 
     /// **転送必須**(同上)
     public func elementRenderer(ref: Int) async -> String? { await base.elementRenderer(ref: ref) }
