@@ -346,13 +346,24 @@ final class SnapshotBuilder {
             if (!node.clickable || !node.text.isEmpty() || !node.contentDesc.isEmpty()) continue;
             if (isInputType(mappedType(node))) continue;
             String descendantDesc = null;
+            int descendantDescIndex = -1;
             java.util.Set<String> keptDescs = new java.util.HashSet<>();   // 木に残る子孫が自分で出す名前(借りると2つになる)
             int skipBelow = Integer.MAX_VALUE;   // 押せる子孫の部分木の深さ(その中の名前は別の操作のものなので借りない)
             for (int j = i + 1; j < nodes.size() && nodes.get(j).depth > node.depth; j++) {
                 UINode d = nodes.get(j);
                 if (d.depth <= skipBelow) skipBelow = Integer.MAX_VALUE;
                 if (!d.text.isEmpty()) {
-                    node.text = d.text;
+                    // 落ちる入れ物の説明がこの文字を部分木に持ち、文字を含む(説明 ⊇ 文字)なら説明を名前にする。文字だけだと
+                    // 中身の一部しか言わない(Google マップの移動手段のタブ: 入れ物「運転モード: 1 時間」の下の文字「1 時間」が勝ち、
+                    // 乗り物の種類が消えて2つのタブが同じ名前になった = uiautomator dump で実測)。比べるのは素の文字列(空白を揃えると
+                    // 経路の行「埼京線」まで「埼京線、その後、中央線」に化けた = 生の木 63 画面の照合)
+                    String shown = d.text.trim();
+                    if (descendantDesc != null && !shown.isEmpty() && !descendantDesc.equals(d.text)
+                            && descendantDesc.contains(shown) && isWithinSubtree(nodes, descendantDescIndex, j)) {
+                        node.contentDesc = descendantDesc;
+                    } else {
+                        node.text = d.text;
+                    }
                     descendantDesc = null;
                     break;
                 }
@@ -368,6 +379,7 @@ final class SnapshotBuilder {
                     keptDescs.add(d.contentDesc);
                 } else if (descendantDesc == null) {
                     descendantDesc = d.contentDesc;
+                    descendantDescIndex = j;
                 }
             }
             if (node.text.isEmpty() && descendantDesc != null && !keptDescs.contains(descendantDesc)) {
@@ -985,6 +997,16 @@ final class SnapshotBuilder {
             default:
                 return !node.resourceID.isEmpty();
         }
+    }
+
+    /** nodes[index] が nodes[ancestor] の部分木の中か(nodes は前順・depth 付き) */
+    static boolean isWithinSubtree(List<UINode> nodes, int ancestor, int index) {
+        if (ancestor < 0 || index <= ancestor) return false;
+        int rootDepth = nodes.get(ancestor).depth;
+        for (int k = ancestor + 1; k <= index; k++) {
+            if (nodes.get(k).depth <= rootDepth) return false;
+        }
+        return true;
     }
 
     /** "com.example:id/foo" → "foo"(makeInfo の identifier と同じ短縮規則。片方だけ変えない) */
