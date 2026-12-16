@@ -372,6 +372,12 @@ extension BridgeClient {
         return PickerStepResult(performed: res.performed, value: res.value)
     }
 
+    /// Android ブリッジ(POST /pickerType)。NumberPicker の入力欄へ値を打って合わせる。ref は直近の木の番号
+    public func pickerType(ref: Int, value: String) async throws -> PickerTypeResponse {
+        try refuseIfStepExpectationContradicts(ref)
+        return try await post("/pickerType", body: PickerTypeRequest(ref: ref, value: value), timeout: interactionTimeout)
+    }
+
     /// iOS のスライダーを値で合わせる。in-app ブリッジは /sliderStep(accessibilityIncrement / Decrement を1段ずつ)、
     /// XCUITest ランナーは /sliderStep を持たない(404)ので /sliderPosition(adjust(toNormalizedSliderPosition:) で位置を狭める)。
     /// **合ったかの判定はホスト**(`SliderValueLoop`)。合わなければ止まった値を言って 422

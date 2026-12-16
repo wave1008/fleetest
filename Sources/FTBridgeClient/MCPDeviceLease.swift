@@ -251,6 +251,7 @@ public enum MCPDeviceLease {
         }
         if let otherSession = mcpOthers.min() {
             return "⚠️ another MCP session (pid \(otherSession)"
+                + lastOperatedClause(markDate(stateDir: stateDir, key: key, pid: otherSession), now: Date())
                 + ProcessLiveness.orphanedLauncherClause(sessionPID: otherSession)
                 + ") is driving this device too — the two"
                 + " sessions move each other's screens, so refs and snapshots go stale under you."
@@ -264,6 +265,15 @@ public enum MCPDeviceLease {
         guard let live = operated.map(\.pid).min() else { return nil }
         return "⚠️ the monitor's live control (pid \(live)) operated this device since your previous call —"
             + " refs and snapshots taken before that may be stale. Take a fresh snapshot before acting on them."
+    }
+
+    /// 相手の最後の操作(相手の印の mtime = デバイスを指す呼び出しのたびに書き直される)からの経過。放置された常駐セッションか
+    /// 今まさに操作しているセッションかを読み手が分けるための事実(閾値で黙らせない)。mtime が読めなければ何も言わない
+    static func lastOperatedClause(_ mark: Date?, now: Date) -> String {
+        guard let mark else { return "" }
+        let seconds = max(0, Int(now.timeIntervalSince(mark)))
+        let ago = seconds < 120 ? "\(seconds)s" : seconds < 7200 ? "\(seconds / 60)m" : "\(seconds / 3600)h"
+        return ", last operated \(ago) ago"
     }
 
     /// 1つの鍵について**自分(pid)の印だけ**を消す(ft_release_device)。印と進行中の印の両方・他人の (鍵, pid) は触らない。

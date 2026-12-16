@@ -38,6 +38,21 @@ final class MCPDeviceLeaseFileShapeTests: XCTestCase {
 
     /// writeAndWarnIfInUse は自分の (key, pid) しか書かない ―― 相手を書いたあとも
     /// 相手はまだ「使用中」として見える(以前は自分の書き込みが相手の印を上書きして消していた)
+    /// 経過秒は実時間で揺れる(同じ秒に収まらない回がある)ので、形だけ見て 0s に揃える
+    static func zeroingAge(_ text: String) -> String {
+        text.replacingOccurrences(of: #"last operated \d+s ago"#, with: "last operated 0s ago", options: .regularExpression)
+    }
+
+    /// 経過は相手の印の mtime から。2分未満は秒・2時間未満は分・それ以上は時間。読めなければ言わない
+    func testLastOperatedClauseUnits() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(MCPDeviceLease.lastOperatedClause(now.addingTimeInterval(-119), now: now), ", last operated 119s ago")
+        XCTAssertEqual(MCPDeviceLease.lastOperatedClause(now.addingTimeInterval(-120), now: now), ", last operated 2m ago")
+        XCTAssertEqual(MCPDeviceLease.lastOperatedClause(now.addingTimeInterval(-7200), now: now), ", last operated 2h ago")
+        XCTAssertEqual(MCPDeviceLease.lastOperatedClause(now.addingTimeInterval(5), now: now), ", last operated 0s ago")
+        XCTAssertEqual(MCPDeviceLease.lastOperatedClause(nil, now: now), "")
+    }
+
     func testWriteAndWarnIfInUseDoesNotEraseTheOtherHoldersLease() {
         let stateDir = makeStateDir()
         defer { try? FileManager.default.removeItem(at: stateDir) }
@@ -46,8 +61,8 @@ final class MCPDeviceLeaseFileShapeTests: XCTestCase {
 
         MCPDeviceLease.write(stateDir: stateDir, key: udid, pid: other)
         let warning = MCPDeviceLease.writeAndWarnIfInUse(stateDir: stateDir, key: udid, pid: me)
-        XCTAssertEqual(warning, "⚠️ another MCP session (pid \(other)) is driving this device too — the two"
-            + " sessions move each other's screens, so refs and snapshots go stale under you."
+        XCTAssertEqual(warning.map(Self.zeroingAge), "⚠️ another MCP session (pid \(other), last operated 0s ago) is driving"
+            + " this device too — the two sessions move each other's screens, so refs and snapshots go stale under you."
             + " Drive another device, or finish one of the sessions.")
         // もう一度呼んでも(自分の印を書き直しても)相手はまだ見える ―― 上書きで消えていない。相手はその間に操作していないので
         // 警告はしない(相手の印 = 相手の最後の操作)
@@ -184,8 +199,9 @@ final class MCPDeviceLeaseFileShapeTests: XCTestCase {
         XCTAssertNil(MCPDeviceLease.writeLiveAndWarnIfInUse(stateDir: stateDir, key: udid, pid: me, acting: false))
         let acted = Date(timeIntervalSince1970: 1_800_000_000.5)
         XCTAssertEqual(
-            MCPDeviceLease.writeLiveAndWarnIfInUse(stateDir: stateDir, key: udid, pid: me, acting: true, now: acted),
-            "⚠️ another MCP session (pid 1) is driving this device too — the two"
+            MCPDeviceLease.writeLiveAndWarnIfInUse(stateDir: stateDir, key: udid, pid: me, acting: true, now: acted)
+                .map(Self.zeroingAge),
+            "⚠️ another MCP session (pid 1, last operated 0s ago) is driving this device too — the two"
                 + " sessions move each other's screens, so refs and snapshots go stale under you."
                 + " Drive another device, or finish one of the sessions.")
         _ = MCPDeviceLease.writeLiveAndWarnIfInUse(stateDir: stateDir, key: udid, pid: me, acting: false)

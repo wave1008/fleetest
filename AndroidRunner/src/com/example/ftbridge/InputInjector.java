@@ -535,14 +535,14 @@ final class InputInjector {
             "the target is not an input field; the text was typed into the field that took input focus after the tap"
             + " (an input connection that is not in the accessibility tree)";
 
-    private static boolean imeWindowVisible(UiAutomation ua) {
+    static boolean imeWindowVisible(UiAutomation ua) {
         for (AccessibilityWindowInfo w : ua.getWindows()) {
             if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
         }
         return false;
     }
 
-    private static void injectKey(UiAutomation ua, KeyEvent e) {
+    static void injectKey(UiAutomation ua, KeyEvent e) {
         if (!ua.injectInputEvent(e, true)) {
             // 口が死んでいれば 503 + exit(BridgeRouter.assertConnectionAlive)。生きていて拒否なら 500
             BridgeRouter.assertConnectionAlive(ua);

@@ -71,7 +71,7 @@ final class MCPDeviceLeaseTests: XCTestCase {
     func testTouchingADeviceAnotherMCPSessionDrivesIsNamed() async throws {
         MCPDeviceLease.write(stateDir: stateDir, key: "UDID-X", pid: 1)
         let text = try await snapshotText()
-        XCTAssertTrue(text.contains("another MCP session (pid 1) is driving this device too"), text)
+        XCTAssertTrue(text.range(of: #"another MCP session \(pid 1, last operated \d+s ago\) is driving this device too"#, options: .regularExpression) != nil, text)
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("snapshot") }, "警告して進むこと: \(driver.calls)")
         // 印は「鍵 × pid」ごとに別ファイルなので、自分の印を書いても pid 1 の印は消えない
         // (どちらも生きているデバイスの代表は最小 pid = 1)
@@ -85,7 +85,7 @@ final class MCPDeviceLeaseTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(50))
         MCPDeviceLease.write(stateDir: stateDir, key: "UDID-X", pid: 1)
         let again = try await snapshotText()
-        XCTAssertTrue(again.contains("another MCP session (pid 1) is driving this device too"),
+        XCTAssertTrue(again.range(of: #"another MCP session \(pid 1, last operated \d+s ago\) is driving this device too"#, options: .regularExpression) != nil,
                       "相手が操作したら言う: \(again)")
     }
 

@@ -694,6 +694,15 @@ final class SnapshotBuilder {
      * id では引かず親の NumberPicker から読む)。読めない・空は空文字。上下のボタン(`button "13"`)は隣の行の文字で値ではない。
      * 呼び手は先に node.refresh() して戻り値を見ること(キャッシュ供給で古い値を返し続ける。.claude/rules/android.md)
      */
+    /** NumberPicker の中の入力欄(EditText)。無ければ null(numberPickerValue と同じ見つけ方) */
+    static AccessibilityNodeInfo numberPickerInput(AccessibilityNodeInfo picker) {
+        for (int i = 0; i < picker.getChildCount(); i++) {
+            AccessibilityNodeInfo child = picker.getChild(i);
+            if (child != null && "android.widget.EditText".contentEquals(charSeq(child.getClassName()))) return child;
+        }
+        return null;
+    }
+
     static String numberPickerValue(AccessibilityNodeInfo picker) {
         for (int i = 0; i < picker.getChildCount(); i++) {
             AccessibilityNodeInfo child = picker.getChild(i);

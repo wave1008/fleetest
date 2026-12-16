@@ -41,6 +41,29 @@ public enum PickerValueLoop {
     }
 
     /// `start` = 呼び手が持っている現在の値(木から。nil = 読めていない)。`step` = ブリッジへ1段送って読み直す
+    /// **まず入力欄へ打ち、合わなければ1段ずつ送る**(Android)。`type` = 打つ(typed:false = 何も撃っていない)。打って合えば1段で済み、
+    /// 途中の値を通らない(ただし境の値どうしの飛び = 日 31 → 1 はピッカー自身が隣の輪を繰る。戻すのは呼び手の PickerCarryRepair)。打てなかった・打っても合わなかった(範囲の外で戻された等)ときは、読み直した値から `run`。
+    /// 既に合っていれば何も撃たない。返す段数は打った1回を含む
+    public static func typingFirst(start: String?, wanted: String,
+                                   type: (String) async throws -> (typed: Bool, value: String?),
+                                   step: (PickerValueMatch.Step) async throws -> PickerStepResult) async throws -> Outcome {
+        if let now = start, PickerValueMatch.matches(current: now, wanted: wanted) {
+            return Outcome(value: now, steps: 0)
+        }
+        let typed = try await type(wanted)
+        guard typed.typed else { return try await run(start: start, wanted: wanted, step: step) }
+        // 打った後に読めなければ送らない(打つ前の値から向きを決めると、打って変わった値を逆へ回す = run の読めない回と同じ)
+        guard let read = typed.value else {
+            throw Failure.stopped(lastValue: nil, wanted: wanted, reason: "the value could not be read after typing")
+        }
+        if PickerValueMatch.matches(current: read, wanted: wanted) {
+            return Outcome(value: read, steps: 1)
+        }
+        var outcome = try await run(start: read, wanted: wanted, step: step)
+        outcome.steps += 1
+        return outcome
+    }
+
     public static func run(start: String?, wanted: String,
                            step: (PickerValueMatch.Step) async throws -> PickerStepResult) async throws -> Outcome {
         var current = start

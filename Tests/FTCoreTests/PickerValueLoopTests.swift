@@ -37,6 +37,57 @@ final class PickerValueLoopTests: XCTestCase {
 
     private let hours = (0..<24).map { String(format: "%02d", $0) }
 
+    /// 打って合えば送りは撃たない(1段と数える)
+    func testTypingFirstStopsWhenTheTypedValueMatches() async throws {
+        let wheel = FakeWheel((0..<60).map { String(format: "%02d", $0) }, at: 41)
+        var typedValues: [String] = []
+        let outcome = try await PickerValueLoop.typingFirst(start: "41", wanted: "10", type: { v in
+            typedValues.append(v); return (true, "10")
+        }, step: { wheel.step($0) })
+        XCTAssertEqual(outcome, PickerValueOutcome(value: "10", steps: 1))
+        XCTAssertEqual(typedValues, ["10"])
+        XCTAssertTrue(wheel.sent.isEmpty, "打って合ったのに送った")
+    }
+
+    /// 打てなかった(typed:false)ら打つ前の値から送る・打っても合わなければ読み直した値から送る(段数は打った1回を含む)
+    func testTypingFirstFallsBackToSteppingFromTheValueItRead() async throws {
+        let refused = FakeWheel(["午前", "午後"], at: 1, wraps: false)
+        let viaSteps = try await PickerValueLoop.typingFirst(start: "午後", wanted: "午前", type: { _ in (false, "午後") },
+                                                             step: { refused.step($0) })
+        XCTAssertEqual(viaSteps.value, "午前")
+        XCTAssertEqual(viaSteps.steps, refused.sent.count, "打っていない回は打った1回を数えない")
+
+        let wheel = FakeWheel((0..<10).map(String.init), at: 5, wraps: false)
+        let corrected = try await PickerValueLoop.typingFirst(start: "2", wanted: "7", type: { _ in (true, "5") },
+                                                              step: { wheel.step($0) })
+        XCTAssertEqual(corrected.value, "7")
+        XCTAssertEqual(wheel.sent, [.forward, .forward], "読み直した 5 から送る(打つ前の 2 からではない)")
+        XCTAssertEqual(corrected.steps, 3)
+    }
+
+    /// 打った後に読めなければ送らずに止める(打つ前の値から向きを決めない)
+    func testTypingFirstStopsWithoutSteppingWhenTheValueAfterTypingIsUnreadable() async throws {
+        let wheel = FakeWheel((0..<10).map(String.init), at: 5, wraps: false)
+        do {
+            _ = try await PickerValueLoop.typingFirst(start: "2", wanted: "7", type: { _ in (true, nil) },
+                                                      step: { wheel.step($0) })
+            XCTFail("読めないのに成功した")
+        } catch let PickerValueLoop.Failure.stopped(lastValue, _, reason) {
+            XCTAssertNil(lastValue)
+            XCTAssertTrue(reason.contains("after typing"), reason)
+        }
+        XCTAssertTrue(wheel.sent.isEmpty, "読めないまま送った")
+    }
+
+    /// 既に合っていれば打たない
+    func testTypingFirstSendsNothingWhenAlreadyMatching() async throws {
+        var typed = false
+        let outcome = try await PickerValueLoop.typingFirst(start: "07", wanted: "7", type: { _ in typed = true; return (true, "7") },
+                                                            step: { _ in XCTFail(); return PickerStepResult(performed: false, value: nil) })
+        XCTAssertEqual(outcome.steps, 0)
+        XCTAssertFalse(typed)
+    }
+
     func testAlreadyMatchingSendsNothing() async throws {
         let wheel = FakeWheel(hours, at: 14)
         let outcome = try await run(wheel, wanted: "14")

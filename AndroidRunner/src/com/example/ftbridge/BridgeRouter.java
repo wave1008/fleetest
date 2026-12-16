@@ -176,6 +176,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
                 case "POST /swipe": return handleSwipe(body(request));
                 case "POST /scrollAction": return handleScrollAction(body(request));
                 case "POST /pickerStep": return handlePickerStep(body(request));
+                case "POST /pickerType": return handlePickerType(body(request));
                 case "POST /sliderSet": return handleSliderSet(body(request));
                 case "POST /sliderStep": return handleSliderStep(body(request));
                 case "POST /doubletap": return handleDoubleTap(body(request));
@@ -616,7 +617,36 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         if (!direction.equals("forward") && !direction.equals("backward")) {
             throw new BridgeException(400, "direction must be forward or backward");
         }
-        int ref = body.optInt("ref");
+        AccessibilityNodeInfo picker = numberPickerForRef(body.optInt("ref"));
+        AccessibilityNodeInfo.AccessibilityAction action = direction.equals("forward")
+                ? AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
+                : AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD;
+        String before = SnapshotBuilder.numberPickerValue(picker);
+        boolean performed = picker.performAction(action.getId());
+        JSONObject o = new JSONObject();
+        o.put("performed", performed);
+        // **値が送る前と変わるまで読み直す**(画面全体の settle() は待たない)。待ちたいのは表示の値の変化だけで、settle() を含めると
+        // 1段 約 0.55s(分の 34→00 に 19.9s)かかっていた。待たずに読むと送る前の値が返る(実測: 1段ずつ遅れて読めた)。
+        // 変わらないまま上限(SCROLL_SETTLE_CAP_MS)に着いたら、その値を返す = 一覧の端(ホストのループが「動かない」で止まる)
+        String value = null;
+        if (performed) {
+            long deadline = SystemClock.uptimeMillis() + SCROLL_SETTLE_CAP_MS;
+            while (SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(PICKER_POLL_MS);
+                // 取り直せていない(false)回は中身が古いので読まない(.claude/rules/android.md)
+                if (!picker.refresh()) continue;
+                String now = SnapshotBuilder.numberPickerValue(picker);
+                if (!now.isEmpty() && !now.equals(before)) { value = now; break; }
+            }
+        }
+        if (value == null && picker.refresh()) value = SnapshotBuilder.numberPickerValue(picker);
+        if (value != null && !value.isEmpty()) o.put("value", value);
+        return BridgeHttpServer.Response.json(200, o.toString());
+    }
+
+
+    /** ref の位置にある NumberPicker(同じ ref なら前の段のノードを使い回す)。型が違えば 422・今その位置に無ければ 422 stale-ref(どちらも何も撃たない) */
+    private AccessibilityNodeInfo numberPickerForRef(int ref) {
         double[] center = centerOf(ref);
         String storedType = refTypes.get(ref);
         if (storedType == null || !normalizedType(storedType).equals("pickerWheel")) {
@@ -644,30 +674,108 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             throw new BridgeException(422, "no NumberPicker is at reference [" + ref + "]'s position now;"
                     + " nothing was sent — take a new snapshot and resolve the target again", STALE_REF_REASON);
         }
-        AccessibilityNodeInfo.AccessibilityAction action = direction.equals("forward")
-                ? AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
-                : AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD;
+        return picker;
+    }
+
+    /**
+     * POST /pickerType {ref, value}。NumberPicker の中の入力欄へ値を打って合わせる(人が欄を押して数字を打つのと同じ):
+     * 欄へ入力の焦点を移し(ACTION_FOCUS)、全体を選び、value をキー入力で送り、焦点を外す(NumberPicker は焦点が外れた時に
+     * 打たれた文字を値へ確定する)。**1段ずつ送らないので途中の値を通らない**(分 58 → 03 で時を繰らない)。
+     * **キー入力で書けない value(ASCII 以外)・入力欄の無いホイール・焦点を移せない欄は何も撃たずに typed:false**
+     * (ホストは /pickerStep の送りへ回る)。ACTION_SET_TEXT は使わない(handlePickerStep の doc)。
+     * 返す {typed, value}: typed = キーを送ったか・value = 焦点を外した後に読み直した値(合ったかの判定はホスト)。
+     * 同期相手: Sources/FTCore/BridgeOperations.swift PickerTypeRequest / PickerTypeResponse・Sources/FTAndroid/AndroidDriver.swift setPickerValue
+     */
+    private BridgeHttpServer.Response handlePickerType(JSONObject body) throws JSONException {
+        if (!body.has("ref") || !body.has("value")) throw new BridgeException(400, "ref and value are required");
+        String value = body.optString("value");
+        AccessibilityNodeInfo picker = numberPickerForRef(body.optInt("ref"));
         String before = SnapshotBuilder.numberPickerValue(picker);
-        boolean performed = picker.performAction(action.getId());
         JSONObject o = new JSONObject();
-        o.put("performed", performed);
-        // **値が送る前と変わるまで読み直す**(画面全体の settle() は待たない)。待ちたいのは表示の値の変化だけで、settle() を含めると
-        // 1段 約 0.55s(分の 34→00 に 19.9s)かかっていた。待たずに読むと送る前の値が返る(実測: 1段ずつ遅れて読めた)。
-        // 変わらないまま上限(SCROLL_SETTLE_CAP_MS)に着いたら、その値を返す = 一覧の端(ホストのループが「動かない」で止まる)
-        String value = null;
-        if (performed) {
-            long deadline = SystemClock.uptimeMillis() + SCROLL_SETTLE_CAP_MS;
-            while (SystemClock.uptimeMillis() < deadline) {
-                SystemClock.sleep(PICKER_POLL_MS);
-                // 取り直せていない(false)回は中身が古いので読まない(.claude/rules/android.md)
-                if (!picker.refresh()) continue;
-                String now = SnapshotBuilder.numberPickerValue(picker);
-                if (!now.isEmpty() && !now.equals(before)) { value = now; break; }
-            }
+        android.view.KeyEvent[] keys = value.isEmpty() ? null
+                : android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(value.toCharArray());
+        AccessibilityNodeInfo input = SnapshotBuilder.numberPickerInput(picker);
+        UiAutomation ua = ua();
+        // 焦点を移す前に見る(焦点で出たキーボードを「前から出ていた」と取り違えると閉じずに残す)
+        boolean imeBefore = InputInjector.imeWindowVisible(ua);
+        if (keys == null || input == null || !input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) {
+            o.put("typed", false);
+            if (!before.isEmpty()) o.put("value", before);
+            return BridgeHttpServer.Response.json(200, o.toString());
         }
-        if (value == null && picker.refresh()) value = SnapshotBuilder.numberPickerValue(picker);
-        if (value != null && !value.isEmpty()) o.put("value", value);
+        // 取り直せない(古い)ノードの文字数で選ぶと打鍵が後ろへ足される。打つ前なので焦点を戻して打たなかったと返す
+        if (!input.refresh()) {
+            input.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS);
+            o.put("typed", false);
+            if (!before.isEmpty()) o.put("value", before);
+            o.put("keyboardClosed", closeKeyboardOpenedByFocus(ua, imeBefore));
+            return BridgeHttpServer.Response.json(200, o.toString());
+        }
+        CharSequence shown = input.getText();
+        android.os.Bundle selection = new android.os.Bundle();
+        selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
+        selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, shown == null ? 0 : shown.length());
+        input.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection);
+        for (android.view.KeyEvent k : keys) {
+            InputInjector.injectKey(ua, android.view.KeyEvent.changeTimeRepeat(k, SystemClock.uptimeMillis(), 0));
+        }
+        input.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS);
+        o.put("typed", true);
+        // 欄に入力の焦点が残っていれば NumberPicker は値を確定していない(欄には打った文字が見えるので、読めた値で合うと誤った成功になる)。
+        // 値が変わり、かつ焦点が外れたと読めるまで待つ(取り直しの失敗は次の周で読み直す)。上限まで確かめられなければ値を返さない =
+        // ホストは送らずに止める(打った後に読めない回と同じ)
+        String now = null;
+        boolean committed = false;
+        long deadline = SystemClock.uptimeMillis() + SCROLL_SETTLE_CAP_MS;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (picker.refresh()) {
+                now = SnapshotBuilder.numberPickerValue(picker);
+                AccessibilityNodeInfo field = SnapshotBuilder.numberPickerInput(picker);
+                committed = field != null && field.refresh() && !field.isFocused();
+                if (committed && !now.isEmpty() && !now.equals(before)) break;
+            }
+            SystemClock.sleep(PICKER_POLL_MS);
+        }
+        if (committed && now != null && !now.isEmpty()) o.put("value", now);
+        o.put("keyboardClosed", closeKeyboardOpenedByFocus(ua, imeBefore));
         return BridgeHttpServer.Response.json(200, o.toString());
+    }
+
+    /**
+     * 欄へ焦点を移したことで OS が出したソフトキーボードを閉じる(窓をキーボードに合わせて縮める画面は、編集欄が焦点を取ると
+     * 自動で出す。時刻・日付のダイアログでは出ない = 実測)。**前から出ていたキーボードは閉じない**。出るのは焦点の後の非同期なので
+     * `PICKER_IME_APPEAR_WAIT_MS` まで出るのを待ち、出ていれば BACK を1回(**出ている間の BACK はキーボードだけを閉じる**。
+     * 出ていないのに撃つと画面が戻る = reconnectInput と同じ守り)。閉じたら true
+     */
+    private static boolean closeKeyboardOpenedByFocus(UiAutomation ua, boolean imeBefore) {
+        if (imeBefore) return false;
+        long deadline = SystemClock.uptimeMillis() + PICKER_IME_APPEAR_WAIT_MS;
+        while (!InputInjector.imeWindowVisible(ua)) {
+            if (SystemClock.uptimeMillis() >= deadline) return false;
+            SystemClock.sleep(PICKER_POLL_MS);
+        }
+        // 消え始めた(焦点を外したことで OS が閉じている)キーボードへは撃たない = 隠す動きの間も窓は一覧に残り、BACK がアプリへ
+        // 届いて画面が戻る。窓の有無でなく、入力メソッドのサービスが表示中と記録しているか(mInputShown。隠す要求で動きより先に
+        // false になる = AOSP の InputMethodManagerService)で決める。読めなければ撃たない(キーボードが残るだけ)
+        if (!Boolean.TRUE.equals(imeShownByService(ua)) || !InputInjector.imeWindowVisible(ua)) return false;
+        long downTime = SystemClock.uptimeMillis();
+        InputInjector.injectKey(ua, new android.view.KeyEvent(downTime, downTime, android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_BACK, 0));
+        InputInjector.injectKey(ua, new android.view.KeyEvent(downTime, SystemClock.uptimeMillis(),
+                android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK, 0));
+        long gone = SystemClock.uptimeMillis() + SCROLL_SETTLE_CAP_MS;
+        while (InputInjector.imeWindowVisible(ua) && SystemClock.uptimeMillis() < gone) SystemClock.sleep(PICKER_POLL_MS);
+        return true;
+    }
+
+    /** /pickerType の後にキーボードが出るのを待つ上限(ms)。根拠: 焦点からキーボードの窓が出るまで Emulator の実測は
+     *  打鍵と読み直しの間(約 0.1〜0.2 秒)に収まる。尽きたら出なかったとみなし何もしない(出なかった画面ではこの分だけ遅くなる) */
+    private static final long PICKER_IME_APPEAR_WAIT_MS = 300;
+    /** `dumpsys input_method` の mInputShown(Android 12・13・17 で実在を確認)。見つからなければ null */
+    private static Boolean imeShownByService(UiAutomation ua) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("mInputShown=(true|false)")
+                .matcher(rawShell(ua, "dumpsys input_method"));
+        return m.find() ? Boolean.valueOf(m.group(1)) : null;
     }
 
     /** 直前の /pickerStep が使ったホイール(同じ ref の次の段で使い回す。handlePickerStep 参照) */

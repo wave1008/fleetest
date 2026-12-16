@@ -722,10 +722,14 @@ public final class AndroidDriver: AppDriver {
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
         beginAction()
+        // まず入力欄へ打ち、合わなければ1段ずつ送る(`PickerValueLoop.typingFirst`)
         do {
-            return try await PickerValueLoop.run(start: currentValue, wanted: value) { direction in
+            return try await PickerValueLoop.typingFirst(start: currentValue, wanted: value, type: { wanted in
+                let res = try await self.withBridge { try await $0.pickerType(ref: ref, value: wanted) }
+                return (res.typed, res.value)
+            }, step: { direction in
                 try await self.withBridge { try await $0.pickerStep(ref: ref, direction: direction) }
-            }
+            })
         } catch let failure as PickerValueLoop.Failure {
             throw DriverError.badResponse(status: 422, body: failure.description)
         }

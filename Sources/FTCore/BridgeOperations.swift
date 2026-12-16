@@ -468,6 +468,30 @@ public struct PickerStepResponse: Codable {
     }
 }
 
+/// POST /pickerType(**Android ブリッジだけ**。同期相手: AndroidRunner/.../BridgeRouter.java handlePickerType)。
+/// NumberPicker の入力欄へ value をキー入力で打って焦点を外す(途中の値を通らない)
+public struct PickerTypeRequest: Codable {
+    public var ref: Int
+    public var value: String
+    public init(ref: Int, value: String) {
+        self.ref = ref
+        self.value = value
+    }
+}
+
+/// `typed` = キーを送ったか(false = 何も撃っていない: キーで書けない値・入力欄が無い・焦点を移せない)・
+/// `value` = その後に読み直した値(nil = 読めなかった)・`keyboardClosed` = 焦点で OS が出したキーボードを閉じたか(typed のときだけ)
+public struct PickerTypeResponse: Codable {
+    public var typed: Bool
+    public var value: String?
+    public var keyboardClosed: Bool?
+    public init(typed: Bool, value: String?, keyboardClosed: Bool? = nil) {
+        self.typed = typed
+        self.value = value
+        self.keyboardClosed = keyboardClosed
+    }
+}
+
 /// POST /sliderStep(**in-app ブリッジと Android ブリッジ**。同期相手: InAppBridge/Sources/InAppBridge.swift handleSliderStep・
 /// AndroidRunner/.../BridgeRouter.java handleSliderStep)。スライダーを1段動かして値を読み直す。`direction` = "increment" / "decrement"
 /// (in-app = accessibilityIncrement / Decrement・Android = ACTION_SCROLL_FORWARD / BACKWARD)。ref はそのブリッジの直近の木の番号。

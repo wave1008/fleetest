@@ -613,7 +613,7 @@ extension MCPServer {
         } catch DriverError.badResponse(let status, let body) where status == 422 {
             throw MCPError("set picker value \"\(wanted)\" on [\(ref)] failed: \(body)")
         }
-        // Android は1段ずつ送るので隣の輪を繰ることがある。撃つ前の木と読み直した木で比べ、1行だけ動いた輪を戻す(判定と戻し方は
+        // Android は打てずに1段ずつ送った回に隣の輪を繰ることがある(打つ回も 59 → 00 は繰りうる)。撃つ前の木と読み直した木で比べ、1行だけ動いた輪を戻す(判定と戻し方は
         // DSL と同じ `PickerCarryRepair`)。送っていない回(0 段)は読まない。iOS は値を直接置くので見ない(読み足さない)
         let beforeAction = lastSnapshots[Self.sessionKey(args)]
         var carryNote = ""
