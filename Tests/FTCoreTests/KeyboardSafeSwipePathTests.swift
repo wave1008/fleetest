@@ -68,7 +68,7 @@ final class KeyboardSafeSwipePathTests: XCTestCase {
         XCTAssertEqual(driver.hideKeyboardCalls, 0)
     }
 
-    /// 木を渡さない呼び手は、flick の path 無しの落ち先(木が手元に無い汎用スワイプ)の1本だけ
+    /// 木を渡さない呼び手は無い(flick の path 無しの落ち先と container-redirect も、始点をピッカーのホイールから外すために木を渡す)
     func testEverySwipeWithFallbackCallerPassesTheSnapshot() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Sources/FTCore")
@@ -85,7 +85,6 @@ final class KeyboardSafeSwipePathTests: XCTestCase {
                 from = hit.upperBound
             }
         }
-        // ScrollSearch の1本はキーボードが出ていない回だけ撃つ container-redirect(`!KeyboardWait.isShown` の門の内側)
-        XCTAssertEqual(unguarded.sorted(), ["StepExecutor+DirectActions.swift", "StepExecutor+ScrollSearch.swift"], "木を渡さない呼び手が増えた/減った: \(unguarded)")
+        XCTAssertEqual(unguarded.sorted(), [], "木を渡さない呼び手が増えた: \(unguarded)")
     }
 }
