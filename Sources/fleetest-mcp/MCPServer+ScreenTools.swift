@@ -580,9 +580,9 @@ extension MCPServer {
             // in-app ブリッジでは焦点のある**別の**欄へ入って黙って成功扱いになる。
             // 対象そのものが分かっているのだから、ここで一度に断る
             if let priorElement, let elements = lastSnapshots[Self.sessionKey(args)]?.elements {
+                SlowCallWatchdog.mark(Self.askingFieldTouchablePhase)
                 switch TapTargetGeometry.typeTargetVerdict(priorElement, in: elements) {
                 case .textInput:
-                    SlowCallWatchdog.mark(Self.askingFieldTouchablePhase)
                     // XCUITest が押せないと答えた欄は撃たずに断る(DSL の type と同じ門。DR-252)。容器は欄ではないので聞かない
                     try await clippedRefTouchRefusal(priorElement, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
                                                      operation: "type", driver: typeDriver, args: args, field: true,
