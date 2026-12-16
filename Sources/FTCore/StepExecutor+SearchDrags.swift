@@ -62,13 +62,15 @@ extension StepExecutor {
                   avoidingInputsIn elements: [ElementInfo]? = nil,
                   avoidingPressablesIn pressableTree: [ElementInfo]? = nil,
                   refusingStartBesidePressables: Bool = false,
+                  avoidingPickerWheelsIn wheelTree: [ElementInfo]? = nil,
                   phase: inout PhaseAccumulator) async -> Bool {
         slowDragRefusedBesidePressables = false
         // 帯を先に切り落としてから始点を選ぶ(下の clearingBottomGestureBand は残る見落としの最後の砦)
         guard let raw = ScrollGeometry.dragGesture(jump: jump, container: rawContainer, viewport: rawContainer, vertical: vertical),
               var container = await areasAboveBottomGestureBand([rawContainer], startY: raw.fromY, screen: screen)?.first,
               var chosen = slowDragStart(jump: jump, container: container, vertical: vertical,
-                                         inputs: elements, pressables: pressableTree) else { return false }
+                                         inputs: elements, pressables: pressableTree,
+                                         wheels: wheelTree ?? pressableTree ?? elements, aim: rawContainer, screen: screen) else { return false }
         // **避けた後の始点で篩い直す**(Android): 押せる要素・入力欄を避ける処理は始点を枠の下端の近くまで下げうるが、上の切り落としは
         // 避ける前の始点で篩っている。下げた先が帯の中だと最後の砦が帯の上端へ戻し、戻した先が押せる要素の上になりうる(押下に化ける)。
         // 篩い直すのは避ける処理が始点を動かしたときだけ・既に切った枠(`container != rawContainer`)は問い合わせ直さない
@@ -78,7 +80,8 @@ extension StepExecutor {
             if clipped != container {
                 container = clipped
                 guard let again = slowDragStart(jump: jump, container: container, vertical: vertical,
-                                                inputs: elements, pressables: pressableTree) else { return false }
+                                                inputs: elements, pressables: pressableTree,
+                                                wheels: wheelTree ?? pressableTree ?? elements, aim: rawContainer, screen: screen) else { return false }
                 chosen = again
             }
         }
@@ -88,12 +91,24 @@ extension StepExecutor {
             return false
         }
         guard let g = chosen.afterInputs else { return false }
+        let wheels = wheelTree ?? pressableTree ?? elements
         let clock = ContinuousClock()
         let start = clock.now
         defer { phase.actionMs += DurationConversion.milliseconds(clock.now - start) }
         do {
-            let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
-                                                        frame: container, screen: screen)
+            let banded = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
+                                                             frame: container, screen: screen)
+            // **撃つ直前の始点でもう一度ホイールを確かめる**(縦の調整・帯の砦は y だけを動かし、ホイールの上へ戻しうる。
+            // 押せる要素の避けはホイールを避けない)。注記はこの1本のぶんを送れた後に残す = 撃たずに終わった回に残さない
+            let recheck = avoidingPickerWheelStart(banded, vertical: vertical, aim: rawContainer, in: wheels, screen: screen)
+            let p = recheck.path
+            // ずらし直した先は押せる要素を確かめていない(押下に化ける)= 押せる要素の上・脇なら撃たない(呼び手は払いへ進む)
+            if p != banded, let pressableTree,
+               TapTargetGeometry.dragStartTouchesPressable(y: p.fromY, x: p.fromX, area: container, elements: pressableTree,
+                                                           reach: TapTargetGeometry.dragStartPressableReachPt * driver.pointScale) {
+                return false
+            }
+            let pickerNote = recheck.note ?? (chosen.shiftedOffWheel ? .swipeStartMovedOffPicker : nil)
             let distance = vertical ? abs(p.toY - p.fromY) : abs(p.toX - p.fromX)
             let duration = min(max(distance / Self.reverseSweepDragSpeed, 0.6), 3.0)
             // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
@@ -102,6 +117,7 @@ extension StepExecutor {
             try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
                                        pressSeconds: 0.15, durationSeconds: duration,
                                        avoidingXCUITest: noteCodesThisStep.contains(.systemAlertPresent))
+            notePickerStart(pickerNote)
             slowDragsThisStep = (slowDragsThisStep ?? 0) + 1
             return true
         } catch {
@@ -113,11 +129,22 @@ extension StepExecutor {
     /// 避けるのは縦だけ。`startY` = 最終の始点(入力欄を避けられなければ押せる要素を避けた始点。帯の篩い直しの材料)。
     /// `besidePressable` = 押せる要素を避けた後も隙間の脇(断りの材料)。`afterInputs` = 撃つ軌跡(入力欄を避けられなければ nil)。
     /// 枠からドラッグを作れなければ nil
+    /// **最初にピッカーのホイールの上から横へずらす**(ホイールが指を取り、中身でなく値が回る。`PickerSwipeStart`。Android だけ)——
+    /// 押せる要素・入力欄を避ける縦の調整と帯の篩い直しは、ずらした後の x で行う(後でずらすと、ずらした先の押せる要素を確かめない)。
+    /// `wheels` = 呼び手が渡した木のどれか・`aim` = 呼び手の枠(ホイールの内側ならずらさない)
     private func slowDragStart(jump: Double, container: FTRect, vertical: Bool, inputs elements: [ElementInfo]?,
-                               pressables pressableTree: [ElementInfo]?)
-        -> (startY: Double, besidePressable: Bool,
+                               pressables pressableTree: [ElementInfo]?, wheels: [ElementInfo]?, aim: FTRect, screen: FTRect)
+        -> (startY: Double, besidePressable: Bool, shiftedOffWheel: Bool,
             afterInputs: (fromX: Double, fromY: Double, toX: Double, toY: Double)?)? {
         guard var g = ScrollGeometry.dragGesture(jump: jump, container: container, viewport: container, vertical: vertical) else { return nil }
+        var shifted = false
+        if vertical, isAndroid, let wheels,
+           case .moved(let m, _) = PickerSwipeStart.decide(path: FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
+                                                          vertical: true, aim: aim, elements: wheels, screen: screen,
+                                                          minimumSpan: PickerSwipeStart.minimumFreeSpanDp * driver.pointScale) {
+            g = (m.fromX, g.fromY, m.toX, g.toY)
+            shifted = true
+        }
         var beside = false
         if vertical, let pressableTree {
             let reach = TapTargetGeometry.dragStartPressableReachPt * driver.pointScale
@@ -136,6 +163,6 @@ extension StepExecutor {
                 fromY: g.fromY, x: g.fromX, distance: distance, fingerUp: g.toY < g.fromY,
                 area: container, elements: elements).map { y in (g.fromX, y, g.toX, g.toY < g.fromY ? y - distance : y + distance) }
         }
-        return ((final ?? g).fromY, beside, final)
+        return ((final ?? g).fromY, beside, shifted, final)
     }
 }

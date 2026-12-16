@@ -6,11 +6,22 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- echo は固定(下の部品だけスクロールする = 背の低い画面で末尾の日付ピッカーへ送っても echo が木に載る) -->
     <TextView
         android:id="@+id/txt_native_result"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="16dp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
     <Spinner
         android:id="@+id/spinner_native"
@@ -43,4 +54,85 @@
             android:layout_height="48dp"
             android:background="?attr/colorPrimary" />
     </androidx.constraintlayout.motion.widget.MotionLayout>
+
+    <!-- ホイール形の日付ピッカー(中に NumberPicker が年・月・日の3本)。既存の部品の位置をずらさないよう末尾に置く -->
+    <DatePicker
+        android:id="@+id/date_picker_native"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:calendarViewShown="false"
+        android:datePickerMode="spinner" />
+
+    <!-- ホイール形の時刻ピッカー(時・分・午前午後の3本)。12 時間制はコードで固定(端末の設定に依らない) -->
+    <TimePicker
+        android:id="@+id/time_picker_native"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:timePickerMode="spinner" />
+
+    <!-- 一周しない数値のホイール / 文字の値のホイール / 連動する2本(国 → 都市)。値と一周の有無はコードで決める。
+         NumberPicker の id は OS がアクセシビリティに載せない = 1本ずつ id の付いた入れ物で包み `#box_* >> .pickerWheel` で指す -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/box_nowrap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+            <NumberPicker
+                android:id="@+id/number_picker_nowrap"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/box_size"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp">
+
+            <NumberPicker
+                android:id="@+id/number_picker_size"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/box_country"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+
+            <NumberPicker
+                android:id="@+id/picker_country"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/box_city"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp">
+
+            <NumberPicker
+                android:id="@+id/picker_city"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
+    </LinearLayout>
+    </LinearLayout>
+    </ScrollView>
 </LinearLayout>

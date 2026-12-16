@@ -180,20 +180,21 @@ public enum ProfileWorkerFactory {
             for (label, driver) in targets {
                 let transfer = UncheckedTransfer(driver)
                 group.addTask {
-                    nonPortraitWarning(label: label, orientation: try? await transfer.value.status().orientation)
+                    nonPortraitWarning(label: label, orientation: try? await transfer.value.status().orientation, natural: .portrait)
                 }
             }
             for await line in group { if let line { log(line) } }
         }
     }
 
-    /// `warnOnNonPortraitIOS` の文言(純粋関数)。縦向き・不明は nil
-    static func nonPortraitWarning(label: String, orientation: FTOrientation?) -> String? {
-        guard let orientation, orientation != .portrait else { return nil }
+    /// `warnOnNonPortraitIOS` / `warnOnNonPortraitAndroid` の文言(純粋関数)。`natural` = その端末の本来の向き
+    /// (Android のタブレットは横 = 横のまま始まるのは正常)。本来の向き・不明は nil
+    static func nonPortraitWarning(label: String, orientation: FTOrientation?, natural: FTOrientation) -> String? {
+        guard let orientation, orientation != natural else { return nil }
         return "⚠️ \(label): the device is in \(orientation.rawValue) orientation before the run starts."
             + " rotateTo restores the orientation a scenario started in, so it stays \(orientation.rawValue);"
-            + " scenarios written for portrait may not find elements near the bottom."
-            + " Rotate it back to portrait (e.g. rotateTo(.portrait) or the live view)"
+            + " scenarios written for \(natural.rawValue) may not find elements near the bottom."
+            + " Rotate it back to \(natural.rawValue) (e.g. rotateTo(.\(natural.rawValue)) or the live view)"
     }
 
     /// Android 版。`dumpsys window` の回転の固定と表示の寸法から向きを読む(`androidOrientation`)。
@@ -212,7 +213,8 @@ public enum ProfileWorkerFactory {
                 group.addTask {
                     let output = (try? Shell.run([adb, "-s", serial, "shell", "dumpsys", "window"],
                                                  timeout: AndroidHealthProbe.adbTimeoutSeconds))?.outputIfSucceeded
-                    return nonPortraitWarning(label: label, orientation: output.flatMap(androidOrientation(fromDumpsysWindow:)))
+                    return nonPortraitWarning(label: label, orientation: output.flatMap(androidOrientation(fromDumpsysWindow:)),
+                                              natural: output.flatMap(androidNaturalOrientation(fromDumpsysWindow:)) ?? .portrait)
                 }
             }
             for await line in group { if let line { log(line) } }
@@ -223,14 +225,25 @@ public enum ProfileWorkerFactory {
     /// 警告を出す時点はホームを押した直後で、縦固定のランチャーが前面にあり `cur` は縦になるが、固定が 90/270 なら
     /// 次に開くアプリは横で出る(実測: Android 16 の Emulator。`settings get system user_rotation` は 0 を返して当てにならない)。
     /// 固定でなければ先頭のディスプレイの `cur=WxH`(回転後の寸法)。正方形・読めない出力は nil(不明)
+    /// 固定の角度は本来の向きからの回転(本来が横のタブレットは 90/270 で縦)。本来の向きが読めなければ縦の端末として読む
     static func androidOrientation(fromDumpsysWindow output: String) -> FTOrientation? {
         if let lock = output.range(of: #"mUserRotationMode=USER_ROTATION_LOCKED mUserRotation=ROTATION_(\d+)"#,
                                    options: .regularExpression),
            let degrees = Int(output[lock].split(separator: "_").last ?? "") {
-            return degrees == 90 || degrees == 270 ? .landscape : .portrait
+            let turned = degrees == 90 || degrees == 270
+            let naturalLandscape = androidNaturalOrientation(fromDumpsysWindow: output) == .landscape
+            return turned != naturalLandscape ? .landscape : .portrait
         }
         guard let range = output.range(of: #"cur=(\d+)x(\d+)"#, options: .regularExpression) else { return nil }
         let parts = output[range].dropFirst(4).split(separator: "x").compactMap { Int($0) }
+        guard parts.count == 2, parts[0] != parts[1] else { return nil }
+        return parts[0] < parts[1] ? .portrait : .landscape
+    }
+
+    /// `dumpsys window` の先頭のディスプレイの `init=WxH`(回転前の寸法)から本来の向き(純粋関数)。正方形・読めない出力は nil
+    static func androidNaturalOrientation(fromDumpsysWindow output: String) -> FTOrientation? {
+        guard let range = output.range(of: #"init=(\d+)x(\d+)"#, options: .regularExpression) else { return nil }
+        let parts = output[range].dropFirst(5).split(separator: "x").compactMap { Int($0) }
         guard parts.count == 2, parts[0] != parts[1] else { return nil }
         return parts[0] < parts[1] ? .portrait : .landscape
     }

@@ -490,9 +490,11 @@ extension StepExecutor {
                let stroke = path ?? ScrollGeometry.flickPath(
                     container: element.frame, viewport: settled.snapshot.screen, kind: FlickKind.edge(for: direction),
                     startMarginRatio: FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: vertical)) {
-                let stroke = try await clearingBottomGestureBand(stroke, frame: element.frame, screen: settled.snapshot.screen)
-                let viaTypeDriver = try await dragWithFallback(path: stroke, durationSeconds: FlowStep.defaultFlickDurationSeconds,
+                let avoided = avoidingPickerWheelStart(try await clearingBottomGestureBand(stroke, frame: element.frame, screen: settled.snapshot.screen),
+                                                       vertical: vertical, aim: element.frame, in: settled.snapshot.elements, screen: settled.snapshot.screen)
+                let viaTypeDriver = try await dragWithFallback(path: avoided.path, durationSeconds: FlowStep.defaultFlickDurationSeconds,
                                                                phase: &phase)
+                notePickerStart(avoided.note)
                 // フリングは慣性を残す = 次のステップが吸収する(swipeWithFallback と同じ印)
                 swipeInertiaPending = !swipeLeavesNoInertia(swipedViaXCUITest: viaTypeDriver)
                 swipeInertiaDirection = direction
@@ -605,6 +607,7 @@ extension StepExecutor {
         let intervalSeconds = step.intervalSeconds ?? tunables.defaultFlickInterval
 
         var path: FTSwipePath?
+        var flickPickerNote: StepNote?
         var flickBefore: SnapshotResponse?
         if ScrollGeometry.coordinateScrollEnabled {
             // **枠は静止した木から取る**(キャッシュを迂回して2枚一致まで。settledSignature が phase へ計上する)。
@@ -664,7 +667,10 @@ extension StepExecutor {
                         + " nothing to move, so the whole screen was swiped"
                 }
                 if let built = path {
-                    path = try await clearingBottomGestureBand(built, frame: container, screen: snapshot.screen)
+                    let avoided = avoidingPickerWheelStart(try await clearingBottomGestureBand(built, frame: container, screen: snapshot.screen),
+                                                           vertical: kind.isVertical, aim: container, in: snapshot.elements, screen: snapshot.screen)
+                    path = avoided.path
+                    flickPickerNote = avoided.note
                 }
             }
         }
@@ -683,11 +689,13 @@ extension StepExecutor {
                                               phase: &phase) {
                     viaXCUITest = true
                 }
+                notePickerStart(flickPickerNote)
             }
         } else {
             // 殺しスイッチ有効時、または領域を削りすぎて座標を作れないとき: 向き基準の汎用スワイプへ
             // 落ちる(scroll アクションが scrollPath nil のとき辿る経路と同じ考え方)
-            if try await swipeWithFallback(kind.fingerDirection, phase: &phase) { viaXCUITest = true }
+            // 木だけ渡す(キーボードの寄せは step を渡したときだけ = ここはホイールの始点だけ確かめる)
+            if try await swipeWithFallback(kind.fingerDirection, guardingKeyboardIn: flickBefore, phase: &phase) { viaXCUITest = true }
         }
         let settledAfter = skippingSettle(step) ? nil : try await settledSignature(phase: &phase)
         let settled = settledAfter?.settled ?? true

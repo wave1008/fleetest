@@ -49,6 +49,11 @@ extension TapTargetGeometry {
         return !near.contains { x >= $0.x && x <= $0.x + $0.width }
     }
 
+    /// 始点が押せる要素の上か左右 `reach` の脇(縦の帯の中)にあるか。避ける処理を通っていない始点(ずらし直した始点)を撃つ前の確かめ
+    public static func dragStartTouchesPressable(y: Double, x: Double, area: FTRect, elements: [ElementInfo], reach: Double) -> Bool {
+        pressableFrames(x: x, area: area, elements: elements, reach: reach).contains { y >= $0.y && y <= $0.y + $0.height }
+    }
+
     private static func pressableFrames(x: Double, area: FTRect, elements: [ElementInfo], reach: Double) -> [FTRect] {
         elements.filter {
             (interactiveTypes.contains($0.type) || TypeReadback.isTextInput($0))

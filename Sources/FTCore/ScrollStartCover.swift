@@ -123,6 +123,26 @@ public enum ScrollStartCover {
         }
     }
 
+    /// Android で path なしの払いが実際に撃つ軌跡。端送り(`.edge`)は `AndroidDriver.edgeStroke` のストローク(画面の端から端・
+    /// 唯一の定義はここ)、それ以外はブリッジ既定(縦 0.7→0.3・横 0.8→0.2 = `BridgeRouter.java` の handleSwipe の distance 既定。
+    /// ホストは distance を送らない)。画面の大きさが無ければ nil
+    public static func androidDefaultSwipePath(finger: FTSwipeDirection, intent: FTSwipeIntent, screen: FTRect) -> FTSwipePath? {
+        guard screen.width > 0, screen.height > 0 else { return nil }
+        if intent == .edge {
+            let kind = FlickKind.edge(for: finger)
+            return ScrollGeometry.flickPath(
+                container: screen, viewport: screen, kind: kind,
+                startMarginRatio: FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: kind.isVertical))
+        }
+        let start = androidDefaultSwipeStart(finger: finger, intent: intent, screen: screen)
+        switch finger {
+        case .up: return FTSwipePath(fromX: start.x, fromY: start.y, toX: start.x, toY: screen.y + screen.height * 0.3)
+        case .down: return FTSwipePath(fromX: start.x, fromY: start.y, toX: start.x, toY: screen.y + screen.height * 0.7)
+        case .left: return FTSwipePath(fromX: start.x, fromY: start.y, toX: screen.x + screen.width * 0.2, toY: start.y)
+        case .right: return FTSwipePath(fromX: start.x, fromY: start.y, toX: screen.x + screen.width * 0.8, toY: start.y)
+        }
+    }
+
     /// 始点が**前面の浮いた窓(ダイアログ・メニュー)の外**か。窓の枠はブリッジの申告(`activeWindowFrame` = Android の
     /// 木の根の `AccessibilityWindowInfo` の枠)だけで決める: 枠の左右が両方とも・上下の少なくとも一方が画面の縁から離れている(浮いた窓)・始点がその枠の外・キーボードが出ていない。
     /// **木の要素を囲む矩形から窓を推さない** —— 横向きで全幅の要素が木から消える画面(左寄せの文字だけ)が浮いた窓と同じ形になった(誤った注記。

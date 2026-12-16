@@ -69,6 +69,123 @@ extension StepExecutorTests {
         XCTAssertEqual(primary.lastPickerSet?.currentValue, "30", "2本目のホイールを回す")
     }
 
+    /// 時 19・分 10 の時刻ピッカー。輪の枠の中に隣の行(時は 18 / 20・分は 09 / 11)が見えている。`refBase` で木ごとに ref をずらす
+    private func timePicker(hour: String, minute: String, refBase: Int, hourRows: [String] = ["18", "20"],
+                            minuteRows: [String] = ["09", "11"]) -> [ElementInfo] {
+        func row(_ ref: Int, _ label: String, y: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "button", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 20, y: y, width: 100, height: 10), depth: 2)
+        }
+        return [wheelElement(refBase + 1, id: "w", value: hour, y: 100),
+                row(refBase + 2, hourRows[0], y: 100), row(refBase + 3, hourRows[1], y: 130),
+                wheelElement(refBase + 4, id: "w", value: minute, y: 200),
+                row(refBase + 5, minuteRows[0], y: 200), row(refBase + 6, minuteRows[1], y: 230)]
+    }
+
+    private var minuteWheel: FlowLocator {
+        var minute = FlowLocator(id: "w")
+        minute.index = 1
+        return minute
+    }
+
+    /// 分を回したら時が1行(19 → 18)動いた: Android は直後に読んだ木の ref で 19 へ戻して注記する
+    func testSetPickerValueSetsTheCarriedWheelBackOnAndroid() async throws {
+        let before = timePicker(hour: "19", minute: "10", refBase: 0)
+        let carried = timePicker(hour: "18", minute: "45", refBase: 10, hourRows: ["17", "19"], minuteRows: ["44", "46"])
+        let fixed = timePicker(hour: "19", minute: "45", refBase: 20, minuteRows: ["44", "46"])
+        let android = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried, carried, fixed])
+        let outcome = await StepExecutor(driver: android, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        guard case .passed = outcome.status else { return XCTFail("passed を期待: \(outcome.status)") }
+        XCTAssertEqual(android.pickerSets.map(\.value), ["45", "19"])
+        XCTAssertEqual(android.pickerSets.last?.ref, 11, "戻すときの ref は合わせた直後に読んだ木のもの")
+        XCTAssertTrue(outcome.driverFallback?.contains("set back: \"18\" → \"19\"") == true, outcome.driverFallback ?? "nil")
+        XCTAssertFalse(outcome.driverFallback?.contains("changed while turning") == true, outcome.driverFallback ?? "nil")
+    }
+
+    /// 整定を省いた回(settle: false)も Android で段を送ったら1回読んで戻す(読まないとずらした値のまま緑)
+    func testSetPickerValueSetsTheCarriedWheelBackEvenWithoutSettle() async throws {
+        let before = timePicker(hour: "19", minute: "10", refBase: 0)
+        let carried = timePicker(hour: "18", minute: "45", refBase: 10, hourRows: ["17", "19"], minuteRows: ["44", "46"])
+        let fixed = timePicker(hour: "19", minute: "45", refBase: 20, minuteRows: ["44", "46"])
+        let android = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried, carried, fixed])
+        var step = FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45")
+        step.settle = false
+        let outcome = await StepExecutor(driver: android, isAndroid: true, tunables: RunTunables()).execute(step)
+        guard case .passed = outcome.status else { return XCTFail("passed を期待: \(outcome.status)") }
+        XCTAssertEqual(android.pickerSets.map(\.value), ["45", "19"])
+    }
+
+    /// 1行の移動でない変化(日の詰め 31 → 28・連動する輪の入れ替え)は戻さず、事実だけ注記する(赤にしない)
+    func testSetPickerValueLeavesAChangeThatIsNotOneRowAndOnlyNotesIt() async throws {
+        let before = timePicker(hour: "31", minute: "10", refBase: 0, hourRows: ["30", "01"])
+        let clamped = timePicker(hour: "28", minute: "45", refBase: 10, hourRows: ["27", "01"])
+        let android = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, clamped])
+        let outcome = await StepExecutor(driver: android, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        guard case .passed = outcome.status else { return XCTFail("passed を期待: \(outcome.status)") }
+        XCTAssertEqual(android.pickerSets.map(\.value), ["45"], "戻さない")
+        XCTAssertTrue(outcome.driverFallback?.contains("changed while turning this one: \"31\" → \"28\"") == true,
+                      outcome.driverFallback ?? "nil")
+    }
+
+    /// iOS は値を直接置くので戻さず注記だけ。送っていない回(0 段)は見ない
+    func testSetPickerValueOnlyNotesOnIOSAndIgnoresAZeroStepTurn() async throws {
+        let before = timePicker(hour: "19", minute: "10", refBase: 0)
+        let carried = timePicker(hour: "18", minute: "45", refBase: 10)
+        let ios = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried])
+        let warned = await StepExecutor(driver: ios, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        XCTAssertEqual(ios.pickerSets.map(\.value), ["45"], "iOS は戻さない")
+        XCTAssertTrue(warned.driverFallback?.contains("changed while turning this one: \"19\" → \"18\"") == true,
+                      warned.driverFallback ?? "nil")
+
+        let still = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried])
+        still.pickerSteps = 0
+        let quiet = await StepExecutor(driver: still, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        XCTAssertEqual(still.pickerSets.map(\.value), ["45"])
+        XCTAssertFalse(quiet.driverFallback?.contains("picker wheel") == true, quiet.driverFallback ?? "nil")
+    }
+
+    /// 戻そうとした輪が戻らなかったら赤(ツールがずらした値のまま緑にしない)
+    func testSetPickerValueFailsWhenTheMovedWheelCouldNotBeSetBack() async throws {
+        let before = timePicker(hour: "19", minute: "10", refBase: 0)
+        let carried = timePicker(hour: "18", minute: "45", refBase: 10, hourRows: ["17", "19"])
+        let android = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried])
+        android.pickerError = nil
+        let outcome = await StepExecutor(driver: android, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("failed を期待: \(outcome.status)") }
+        XCTAssertTrue(message.contains("\"19\" is now \"18\""), message)
+        XCTAssertEqual(android.pickerSets.map(\.value), ["45", "19", "19"], "戻らなかった輪は上限(2回)まで試す")
+    }
+
+    /// 戻した輪につられて合わせた輪が外れたら赤(頼まれた値になっていない)。注記は失敗にも残す
+    func testSetPickerValueFailsWhenSettingTheOtherWheelBackMovesTheTarget() async throws {
+        let before = timePicker(hour: "19", minute: "10", refBase: 0)
+        let carried = timePicker(hour: "18", minute: "45", refBase: 10, hourRows: ["17", "19"])
+        let moved = timePicker(hour: "19", minute: "44", refBase: 20)
+        let android = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried, carried, moved])
+        let outcome = await StepExecutor(driver: android, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("failed を期待: \(outcome.status)") }
+        XCTAssertTrue(message.contains("changed it to \"44\""), message)
+        XCTAssertTrue(outcome.driverFallback?.contains("set back") == true, outcome.driverFallback ?? "nil")
+    }
+
+    /// 戻した後に合わせた輪を読み直せなければ赤(頼まれた値か確かめられていない = 緑にしない)
+    func testSetPickerValueFailsWhenTheTargetCannotBeReadAfterSettingBack() async throws {
+        let before = timePicker(hour: "19", minute: "10", refBase: 0)
+        let carried = timePicker(hour: "18", minute: "45", refBase: 10, hourRows: ["17", "19"])
+        let hourOnly = Array(timePicker(hour: "19", minute: "45", refBase: 20).prefix(3))
+        let android = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [before, carried, carried, hourOnly])
+        let outcome = await StepExecutor(driver: android, isAndroid: true, tunables: RunTunables())
+            .execute(FlowStep(action: "setPickerValue", locator: minuteWheel, text: "45"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("failed を期待: \(outcome.status)") }
+        XCTAssertTrue(message.contains("could not be read again"), message)
+    }
+
     func testSetPickerValueFailureCarriesTheStoppedValue() async throws {
         let log = CallLog()
         let primary = FakeAppDriver(name: "primary", log: log,

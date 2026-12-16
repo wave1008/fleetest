@@ -72,7 +72,8 @@ setPickerValue(".pickerWheel[2]", "30")  // the second wheel (minutes) of a time
 - The selector must name **one wheel** — the wheel inside the picker, not the picker around it. A selector that resolves to anything but a `pickerWheel`, or matches several wheels, fails without sending anything.
 - An Android `NumberPicker` shows no id on the wheel, even when the layout gives it one (the OS leaves it out of the accessibility data). Name it with `.pickerWheel` or `.pickerWheel[2]`.
 - If the wheel cannot reach the value (no such row, end of the list), the step fails and the message says the value it stopped at.
-- iOS goes through the XCUITest bridge even in the default inapp-boost mode. On Android the wheel is stepped one row at a time (the wheel's own scroll action; typing into its field does not change it) until it reads the value or goes all the way round.
+- iOS goes through the XCUITest bridge even in the default inapp-boost mode. On Android the wheel is stepped one row at a time (the wheel's own scroll action; typing into its field does not change it) until it reads the value or goes all the way round. A wheel that wraps around is turned the shorter way (minutes 53 → 00 go forward 7 rows).
+- In an Android date or time picker, stepping one row at a time can move the next wheel too (the hour moves by one when minutes pass between 59 and 00; in 12-hour time, AM/PM flips when the hour passes between 11 and 12). After setting the wheel, any other wheel on the same screen that moved by exactly one row (to the value shown in the row next to it before the step, with the old value now shown in the row next to it) is set back to its old value, and the step leaves a warning saying so. If a wheel does not stay at its old value after being set back, or setting it back moves the wheel you set off the value, the step fails. A change that is not a one-row move (the day squeezed from 31 to 28 when the month changes, a city list replaced to match the chosen country, and so on) is not set back; the warning lists its old and new values. On iOS the value is set directly, so nothing is set back, but a scenario still warns when another wheel changed.
 
 ## `setSliderValue`: set a slider by value
 
@@ -161,6 +162,7 @@ keep in mind:
 ## Notes
 
 - **`setPickerValue` turns exactly one wheel.** Name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
+- **`setPickerValue` on Android may set another wheel back.** A wheel that moved by one row while the set wheel was stepped (the hour when minutes pass 59 ↔ 00, AM/PM in 12-hour time) is set back to its old value with a warning. Other changes (a day squeezed from 31 to 28, a list replaced to match another wheel) are not set back; the warning lists them.
 - **Set a slider with `setSliderValue`, not `swipeBy`.** `swipeBy` swipes across the element's centre, so when the thumb is not at the centre the swipe starts off the thumb and the slider does not move (seen with SwiftUI sliders on iOS).
 - **`setSliderValue` may tap the slider's track.** A slider that accessibility actions cannot move is set by tapping along its track (it passes through other values on the way).
 - **`setSliderValue` refuses a switch or a text field without sending anything.** On iOS a switch whose value reads as a number would otherwise be toggled by the track tap and reported as set. On Android, a range slider whose two thumbs overlap at the same position cannot be told apart, so the step fails; move the thumbs apart first.

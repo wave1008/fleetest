@@ -7,15 +7,6 @@ import FTCore
 import FTEmulatorGrpc
 
 extension AndroidDriver {
-    /// Android Surface.ROTATION_*。**どちらの landscape でもよい**(契約は「アプリの UI が
-    /// 横になること」で、物理方向はテストから観測できないので約束しない。FTOrientation の宣言を参照)
-    private static func androidRotation(for orientation: FTOrientation) -> Int {
-        switch orientation {
-        case .portrait: return 0
-        case .landscape: return 1
-        }
-    }
-
     /// **終了コードを見る**(失敗の出力を既定の 0/1 へ畳むと、`restoreOrientationIfNeeded` が
     /// その偽の値をデバイスへ書き戻す)。"null"(未設定)は成功の出力なので既定へ倒してよい
     private func currentRotationSettings() throws -> (userRotation: Int, accelerometerRotation: Int) {
@@ -92,10 +83,13 @@ extension AndroidDriver {
         if originalRotationSettings == nil {
             originalRotationSettings = try currentRotationSettings()
         }
-        _ = try adbAnswering(["shell", "settings", "put", "system", "user_rotation",
-                              String(Self.androidRotation(for: orientation))])
-        _ = try adbAnswering(["shell", "settings", "put", "system", "accelerometer_rotation", "0"])
         let wantsLandscape = orientation != .portrait
+        // 書く値は本来の向きで決める(タブレットは本来が横 = 回転 1 が縦。`AndroidDisplayRotation.userRotation`)
+        let natural = (try? adbAnswering(["shell", "dumpsys", "window", "displays"]).outputIfSucceeded)
+            .flatMap { AndroidDisplayRotation.parse($0).naturalSize }
+        _ = try adbAnswering(["shell", "settings", "put", "system", "user_rotation",
+                              String(AndroidDisplayRotation.userRotation(wantsLandscape: wantsLandscape, naturalSize: natural))])
+        _ = try adbAnswering(["shell", "settings", "put", "system", "accelerometer_rotation", "0"])
         let deadline = Date().addingTimeInterval(Self.rotationStallCapSeconds)
         var refusals = 0
         var lastDisplay = AndroidDisplayRotation.State(requestedOrientation: nil, rotation: nil)
@@ -109,6 +103,7 @@ extension AndroidDriver {
             if let requested = lastDisplay.requestedOrientation,
                let reason = AndroidDisplayRotation.refusal(requestedOrientation: requested,
                                                            rotation: lastDisplay.rotation,
+                                                           naturalSize: lastDisplay.naturalSize ?? natural,
                                                            wantsLandscape: wantsLandscape) {
                 refusals += 1
                 if refusals >= Self.rotationRefusalConfirmations {

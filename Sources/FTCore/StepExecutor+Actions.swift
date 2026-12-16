@@ -1214,10 +1214,53 @@ extension StepExecutor {
             if let picked, !PickerValueMatch.matches(current: picked.value, wanted: wanted) {  // 一致の確認文は ⚠️ の注記に載せない
                 driverFallback = Self.joinNotes(driverFallback, "picker now reads \"\(picked.value)\"")
             }
-            if !skippingSettle(step), try await settledSignature(phase: &phase).settled == false {
-                var settleNotes: [String] = []
-                note(.settleCapped, into: &settleNotes)
-                driverFallback = Self.joinNotes(driverFallback, settleNotes.joined(separator: " / "))
+            // **Android で段を送った回は整定を省いても1回読む**(1段ずつ送るので隣の輪を繰りうる。読まないとツールがずらした値のまま緑になる)
+            let skipSettle = skippingSettle(step)
+            if !skipSettle || (isAndroid && (picked?.steps ?? 0) > 0) {
+                let settled = try await settledSignature(phase: &phase)
+                if !settled.settled {
+                    var settleNotes: [String] = []
+                    note(.settleCapped, into: &settleNotes)
+                    driverFallback = Self.joinNotes(driverFallback, settleNotes.joined(separator: " / "))
+                }
+                // 整定が読んだ木と撃つ前の木で、他の輪が動いたかを見る(読み足さない)。Android は1段ずつ送るので途中で隣の輪を
+                // 繰ることがあり、1行だけ動いた輪は戻す(`PickerCarryRepair`)。iOS は値を直接置くので戻さず、動いていれば言うだけ。
+                // 送っていない回(0 段)は見ない(アプリ自身の変化を戻しに行かない)
+                var shifted = (picked?.steps ?? 0) > 0
+                    ? PickerValueMatch.siblingWheelChanges(before: snapshot.elements, after: settled.snapshot.elements,
+                                                           target: element.frame)
+                    : []
+                if isAndroid, !shifted.isEmpty {
+                    let report = try await PickerCarryRepair.run(
+                        before: snapshot.elements, after: settled.snapshot.elements, target: element.frame,
+                        read: { try await settledSignature(phase: &phase).snapshot.elements },
+                        set: { wheel, value in
+                            _ = try await driver.setPickerValue(ref: wheel.ref, frame: wheel.frame, identifier: wheel.identifier,
+                                                                currentValue: wheel.value, value: value)
+                        })
+                    driverFallback = Self.joinNotes(driverFallback, Self.pickerCarryNote(report.restored, report.remaining))
+                    shifted = []
+                    // ツールが動かした輪を戻し切れなかった = 画面がツールのずらした値のまま(緑にしない)
+                    if !report.unrestored.isEmpty {
+                        return StepOutcome(status: .failed("setPickerValue \"\(wanted)\": turning it moved another picker wheel,"
+                            + " and setting it back did not hold: "
+                            + report.unrestored.map { "\"\($0.before)\" is now \"\($0.after)\"" }.joined(separator: ", ")),
+                                           driverFallback: driverFallback)
+                    }
+                    // 戻した輪につられて合わせた輪が外れた = 頼まれた値になっていない(緑にしない)。読み直せないのも確かめられていない = 緑にしない
+                    if !report.restored.isEmpty {
+                        guard let now = report.targetValue else {
+                            return StepOutcome(status: .failed("setPickerValue \"\(wanted)\": the wheel reached it, but after setting back"
+                                + " the other wheel it moved, this wheel could not be read again, so whether it still reads"
+                                + " \"\(wanted)\" is not known"), driverFallback: driverFallback)
+                        }
+                        if !PickerValueMatch.matches(current: now, wanted: wanted) {
+                            return StepOutcome(status: .failed("setPickerValue \"\(wanted)\": the wheel reached it, but setting back"
+                                + " the other wheel it moved changed it to \"\(now)\""), driverFallback: driverFallback)
+                        }
+                    }
+                }
+                driverFallback = Self.joinNotes(driverFallback, Self.pickerCarryNote([], shifted))
             }
         case "setSliderValue":
             guard let wanted = step.text.flatMap(Double.init) else {

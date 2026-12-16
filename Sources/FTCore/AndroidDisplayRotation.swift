@@ -56,7 +56,9 @@ public enum AndroidDisplayRotation {
     /// 前面の宣言がこの向きを禁じているときの理由(禁じていない・不明なら nil = 待つ側)。
     /// 縦専用(1/7/9/12)へ横を、横専用(0/6/8/11)へ縦を求めたとき、および nosensor(5)/ locked(14)で
     /// 表示がまだ目標でないとき(どちらも user_rotation に従わない)
-    public static func refusal(requestedOrientation: Int, rotation: Int?, wantsLandscape: Bool) -> String? {
+    /// `naturalSize` = 回転前の大きさ(`State.naturalSize`)。読めなければ回転の偶奇からは判定しない(待つ側)
+    public static func refusal(requestedOrientation: Int, rotation: Int?, naturalSize: AndroidTouchRotation.Size?,
+                               wantsLandscape: Bool) -> String? {
         let name = orientationName(requestedOrientation)
         if wantsLandscape, portraitOnly.contains(requestedOrientation) {
             return "the app in front requests a portrait-only orientation (\(name)), so it does not rotate to landscape"
@@ -65,11 +67,24 @@ public enum AndroidDisplayRotation {
             return "the app in front requests a landscape-only orientation (\(name)), so it does not rotate to portrait"
         }
         if ignoresUserRotation.contains(requestedOrientation),
-           let rotation, (rotation % 2 == 1) != wantsLandscape {
+           let rotation, let naturalSize, displayIsLandscape(rotation: rotation, naturalSize: naturalSize) != wantsLandscape {
             return "the app in front requests \(name), which does not follow the rotation fleetest sets"
                 + " (the display stays at rotation \(rotation))"
         }
         return nil
+    }
+
+    /// その回転で表示が横か。**本来の向きが横の端末(タブレット)では回転 0 が横**(偶奇だけで決めると逆になる。
+    /// Pixel Tablet の Emulator: `init=2560x1600`・回転 1 で縦)
+    public static func displayIsLandscape(rotation: Int, naturalSize: AndroidTouchRotation.Size) -> Bool {
+        (rotation % 2 == 1) != (naturalSize.width > naturalSize.height)
+    }
+
+    /// `rotateTo` が書く `user_rotation`(0 か 1。どちらの横でもよい = `FTOrientation` の契約)。本来の向きが読めなければ
+    /// 縦の端末として書く —— 書いた後は表示の縦横で確かめて待つので、外れても黙って成功にはならない(期限で 422)
+    public static func userRotation(wantsLandscape: Bool, naturalSize: AndroidTouchRotation.Size?) -> Int {
+        let naturalLandscape = naturalSize.map { $0.width > $0.height } ?? false
+        return wantsLandscape == naturalLandscape ? 0 : 1
     }
 
     static let portraitOnly: Set<Int> = [1, 7, 9, 12]

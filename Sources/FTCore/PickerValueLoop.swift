@@ -96,6 +96,14 @@ public enum PickerValueLoop {
             let result = try await step(stepDirection)
             steps += 1
             guard result.performed else {
+                // 向きを推した回は、端で「送れなかった」(撃っていない)も端の印 = 一度だけ反対へ振る。一周しない NumberPicker は端で
+                // その向きの送りを申告せず performed:false で返り、値の不変には来ない(実測・E2EX-Android の文字の値の輪 M → S が XXL で止まった)
+                if guessed {
+                    guessed = false
+                    stepDirection = stepDirection == .forward ? .backward : .forward
+                    if let value = result.value ?? current { visited = [value]; current = value }
+                    continue
+                }
                 throw Failure.stopped(lastValue: result.value ?? current, wanted: wanted,
                                       reason: "the bridge could not scroll the picker \(stepDirection.rawValue)")
             }

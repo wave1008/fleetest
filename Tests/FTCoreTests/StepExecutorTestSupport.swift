@@ -445,13 +445,17 @@ final class FakeAppDriver: AppDriver {
     func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                         value: String) async throws -> PickerValueOutcome {
         lastPickerSet = (ref, frame, currentValue, value)
+        pickerSets.append((ref, value))
         if let pickerError {
             log.entries.append("\(name).setPickerValue(throws)")
             throw pickerError
         }
         log.entries.append("\(name).setPickerValue")
-        return PickerValueOutcome(value: value, steps: 1)
+        return PickerValueOutcome(value: value, steps: pickerSteps)
     }
+    /// 撃った setPickerValue の (ref, 値) の順。`pickerSteps` = 返す送りの段数(0 = 既に合っていた)
+    private(set) var pickerSets: [(ref: Int, value: String)] = []
+    var pickerSteps = 1
 
     var sliderError: Error?
     private(set) var lastSliderSet: (ref: Int?, frame: FTRect, currentValue: String?, value: Double)?

@@ -55,6 +55,33 @@ final class MCPSetPickerValueTests: XCTestCase {
         XCTAssertTrue(fake.calls.contains { $0.hasPrefix("setPickerValue(ref:2,") }, "\(fake.calls)")
     }
 
+    /// Android で分を回したら時が1行(14 → 13)動いた: 読み直した木の番号で時を戻して言う。snapshotAfter は撃つ前の木と比べる
+    /// (戻しの判定で読み直すと lastSnapshots が操作後の木になる = 後の木どうしを比べて「変わっていない」と言っていた)
+    func testAndroidSetsTheCarriedWheelBackAndComparesSnapshotAfterWithTheTreeBeforeTheAction() async throws {
+        let (server, fake) = make()
+        func tree(hour: String, minute: String, shift: Int) -> SnapshotResponse {
+            let neighbours = [String(format: "%02d", Int(hour)! - 1), String(format: "%02d", Int(hour)! + 1)]
+            var response = fake.snapshotResponse
+            let row = { (ref: Int, label: String, y: Double) in
+                ElementInfo(ref: ref, type: "button", identifier: nil, label: label, value: nil, placeholder: nil,
+                            enabled: true, frame: FTRect(x: 0, y: y, width: 200, height: 10), depth: 2)
+            }
+            response.elements = [wheel(1 + shift, id: "hour", value: hour, y: 0), row(2 + shift, neighbours[0], 0), row(3 + shift, neighbours[1], 30),
+                                 wheel(4 + shift, id: "minute", value: minute, y: 60)]
+            return response
+        }
+        fake.scriptedSnapshots = [tree(hour: "14", minute: "10", shift: 0), tree(hour: "14", minute: "10", shift: 0), tree(hour: "13", minute: "45", shift: 10),
+                                  tree(hour: "14", minute: "45", shift: 20)]
+        let text = texts(try await server.call(tool: "ft_set_picker_value",
+                                               args: ["selector": "#minute", "value": "45", "platform": "android",
+                                                      "snapshotAfter": true]))
+        let sets = fake.calls.filter { $0.hasPrefix("setPickerValue(") }
+        XCTAssertEqual(sets.count, 2, "\(fake.calls)")
+        XCTAssertTrue(sets.last?.hasPrefix("setPickerValue(ref:11,id:hour,current:13,value:14)") == true, "\(sets)")
+        XCTAssertTrue(text.contains("set back: \"13\" → \"14\""), text)
+        XCTAssertFalse(text.contains("may not have changed the screen"), text)
+    }
+
     func testRefusesAnythingButAPickerWheelWithoutSending() async throws {
         let (server, fake) = make()
         do {

@@ -74,8 +74,55 @@ public enum PickerValueMatch {
         return now < target ? .forward : .backward
     }
 
-    private static func canonical(_ s: String) -> String {
+    static func canonical(_ s: String) -> String {
         TextNormalization.selector.apply(TextNormalization.text.apply(s))
+    }
+
+    /// 合わせた輪の他で値が変わった輪(撮る前と後の pickerWheel を、輪がまとめて動いた分 = `wheelShift` を差し引いた枠で突き合わせる。
+    /// 対応の付かない輪は比べない)。`frame` は撃つ前の木の枠(輪の名前 = 戻す回数の数え・合わせた輪の除外に使う)。
+    /// 日付・時刻のピッカーは1本の輪を回すと隣の輪も動くことがある(分 59 ↔ 00 で時・12 時間制の時 11 ↔ 12 で午前午後)。
+    /// 返すのは事実(枠・前と後の値)だけ —— なぜ動いたかの推定はしない
+    public struct WheelChange: Sendable, Equatable {
+        public var frame: FTRect
+        public var before: String
+        public var after: String
+    }
+
+    public static func siblingWheelChanges(before: [ElementInfo], after: [ElementInfo], target: FTRect) -> [WheelChange] {
+        let shift = wheelShift(before: before, after: after)
+        return before.compactMap { old in
+            guard old.type == "pickerWheel", old.frame != target,
+                  let new = wheel(at: old.frame, shiftedBy: shift, in: after),
+                  let was = old.value, let now = new.value,
+                  canonical(was) != canonical(now) else { return nil }
+            return WheelChange(frame: old.frame, before: was, after: now)
+        }
+    }
+
+    /// 撃つ前の木の輪の枠を後の木へ写す平行移動。**輪を送るとページごと動くことがある**(実測・E2EX-Android: 12 時間制の TimePicker の
+    /// 午前午後の輪を1段送ると、ピッカーを窓へ入れるためにページが 177px 送られた。同じ枠で突き合わせると時の輪の繰り上がりを見落とし、
+    /// 合わせた輪も読み直せなかった)。候補は大きさの同じ輪の組ごとの移動量で、いちばん多くの輪が重なる量(同数なら動いていない (0, 0) を先に)。
+    /// 輪が1本も対応しなければ (0, 0)
+    public static func wheelShift(before: [ElementInfo], after: [ElementInfo]) -> (dx: Double, dy: Double) {
+        let old = before.filter { $0.type == "pickerWheel" }.map(\.frame)
+        let new = after.filter { $0.type == "pickerWheel" }.map(\.frame)
+        func overlaps(_ dx: Double, _ dy: Double) -> Int {
+            old.filter { o in new.contains { $0 == FTRect(x: o.x + dx, y: o.y + dy, width: o.width, height: o.height) } }.count
+        }
+        var best = (dx: 0.0, dy: 0.0), bestCount = overlaps(0, 0)
+        for o in old {
+            for n in new where n.width == o.width && n.height == o.height {
+                let count = overlaps(n.x - o.x, n.y - o.y)
+                if count > bestCount { best = (n.x - o.x, n.y - o.y); bestCount = count }
+            }
+        }
+        return best
+    }
+
+    /// 撃つ前の木の枠 `frame` の輪を、`shift` だけ動いた後の木から引く
+    public static func wheel(at frame: FTRect, shiftedBy shift: (dx: Double, dy: Double), in elements: [ElementInfo]) -> ElementInfo? {
+        let moved = FTRect(x: frame.x + shift.dx, y: frame.y + shift.dy, width: frame.width, height: frame.height)
+        return elements.first { $0.type == "pickerWheel" && $0.frame == moved }
     }
 
     /// 数字(ASCII)だけの文字列の数値。桁あふれ・空は nil

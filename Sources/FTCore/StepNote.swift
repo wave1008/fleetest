@@ -466,6 +466,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// flick・swipe・scroll の前に木の静止を待ち、**待っている間に実際に木が動いた**(= 待たなければ動いている
     /// 最中か古い枠へ指を置いていた)。立たない = 既に静止していた
     case settledBeforeGesture = "settled-before-gesture"
+    /// 画面を送る払い(探索・scroll・端送り)の始点が Android のピッカーのホイールの上だったので、同じ高さでホイールの無い所へ横にずらして撃った
+    /// (ホイールは縦の払いを受けて値を送り、ページを動かさない = `PickerSwipeStart`)。**率を見る注記**: 立つ画面ではずらす前の払いが値を変えていた
+    case swipeStartMovedOffPicker = "swipe-start-moved-off-picker"
+    /// 上と同じ形で、同じ高さにホイールの無い所が無く、ずらせないままホイールの上から撃った(その払いはホイールの値を変えうる)。合否は変えない
+    case swipeStartedOnPicker = "swipe-started-on-picker"
     /// ブリッジが ref の指す要素はもう同じ場所に居ないと**撃たずに断り**(`DriverError.staleRef`)、木を撮り直して
     /// 引き直した(`executeActionRetryingUndelivered`)。立つのは断りが1回でもあった回だけ。**緑の run でこの経路が
     /// 働いたかを数える唯一の印**(無いと、経路が黙って効かなくなっても赤の率でしか気付けない)
@@ -702,6 +707,12 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " (the reason is in the end-of-scenario warning)"
         case .settledBeforeGesture:
             return "the screen was still moving before the gesture, so the gesture waited for it to settle"
+        case .swipeStartMovedOffPicker:
+            return "the swipe would have started on a picker wheel (which turns the wheel instead of scrolling),"
+                + " so it was started beside the wheel at the same height"
+        case .swipeStartedOnPicker:
+            return "the swipe started on a picker wheel because no spot beside the wheels was free at that height;"
+                + " it may have turned the wheel instead of scrolling"
         case .staleRefAtTap:
             return "the element had already moved from where the last snapshot saw it when the tap was sent"
                 + " (measured with FT_STALE_TAP_PROBE; the tap was sent anyway)"

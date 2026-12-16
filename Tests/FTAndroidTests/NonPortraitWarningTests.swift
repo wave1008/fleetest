@@ -9,14 +9,14 @@ final class NonPortraitWarningTests: XCTestCase {
 
     func testLandscapeIsWarnedWithTheDeviceName() throws {
         let line = try XCTUnwrap(ProfileWorkerFactory.nonPortraitWarning(
-            label: "iPhone 17 Pro(iOS 27.0)-08(ios:8146)", orientation: .landscape))
+            label: "iPhone 17 Pro(iOS 27.0)-08(ios:8146)", orientation: .landscape, natural: .portrait))
         XCTAssertTrue(line.contains("iPhone 17 Pro(iOS 27.0)-08"), line)
         XCTAssertTrue(line.contains("landscape"), line)
     }
 
     func testPortraitAndUnknownAreSilent() {
-        XCTAssertNil(ProfileWorkerFactory.nonPortraitWarning(label: "d", orientation: .portrait))
-        XCTAssertNil(ProfileWorkerFactory.nonPortraitWarning(label: "d", orientation: nil),
+        XCTAssertNil(ProfileWorkerFactory.nonPortraitWarning(label: "d", orientation: .portrait, natural: .portrait))
+        XCTAssertNil(ProfileWorkerFactory.nonPortraitWarning(label: "d", orientation: nil, natural: .portrait),
                      "読めない台は黙って飛ばす(不明を警告にしない)")
     }
 
@@ -54,5 +54,20 @@ final class NonPortraitWarningTests: XCTestCase {
         XCTAssertEqual(ProfileWorkerFactory.androidOrientation(fromDumpsysWindow: lock("USER_ROTATION_LOCKED", 0)), .portrait)
         // 自動回転(FREE)は固定の値を見ず、表示の寸法に従う
         XCTAssertEqual(ProfileWorkerFactory.androidOrientation(fromDumpsysWindow: lock("USER_ROTATION_FREE", 90)), .portrait)
+    }
+
+    // 実測(Pixel Tablet の Emulator): 本来の向きが横(init=2560x1600)。横のまま始まるのは正常 = 警告しない。縦へ回されていたら「横へ戻せ」と言う
+    func testTabletIsJudgedAgainstItsNaturalLandscape() throws {
+        let tablet = "    init=2560x1600 320dpi cur=2560x1600 app=2560x1600\n"
+        XCTAssertEqual(ProfileWorkerFactory.androidNaturalOrientation(fromDumpsysWindow: tablet), .landscape)
+        XCTAssertEqual(ProfileWorkerFactory.androidNaturalOrientation(fromDumpsysWindow: "    init=1080x2424 420dpi cur=2424x1080"), .portrait)
+        XCTAssertNil(ProfileWorkerFactory.androidNaturalOrientation(fromDumpsysWindow: "no display info"))
+        XCTAssertNil(ProfileWorkerFactory.nonPortraitWarning(label: "t", orientation: .landscape, natural: .landscape))
+        let line = try XCTUnwrap(ProfileWorkerFactory.nonPortraitWarning(label: "t", orientation: .portrait, natural: .landscape))
+        XCTAssertTrue(line.contains("Rotate it back to landscape"), line)
+        // 固定の角度は本来の向きからの回転: タブレットの 90° は縦・0° は横
+        let locked = { (degrees: Int) in tablet + "    mUserRotationMode=USER_ROTATION_LOCKED mUserRotation=ROTATION_\(degrees) mCameraRotationMode=0" }
+        XCTAssertEqual(ProfileWorkerFactory.androidOrientation(fromDumpsysWindow: locked(90)), .portrait)
+        XCTAssertEqual(ProfileWorkerFactory.androidOrientation(fromDumpsysWindow: locked(0)), .landscape)
     }
 }

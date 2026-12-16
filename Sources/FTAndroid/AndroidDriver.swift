@@ -640,11 +640,8 @@ public final class AndroidDriver: AppDriver {
         // 画面の大きさが分からないとき(snapshot 前)は ScrollGeometry が nil を返し、
         // 呼び手は通常の /swipe へ落ちる。**ここで別途ガードしない**(同じ判定を2箇所に置くと、
         // 変異テストで「殺せない条件」として残るだけで何も守らない)
-        let kind = FlickKind.edge(for: direction)
-        return ScrollGeometry.flickPath(
-            container: screen, viewport: screen, kind: kind,
-            startMarginRatio: FTScrollDefaults.startMarginRatio(
-                intent: .gesture, vertical: kind.isVertical))
+        // ホストが始点の下を確かめる軌跡(`StepExecutor.avoidingPickerWheelStart`)と同じ定義を使う
+        return ScrollStartCover.androidDefaultSwipePath(finger: direction, intent: .edge, screen: screen)
     }
 
     /// 端送りストロークの所要(秒)。**flick の既定と同じ値**にしてある ——

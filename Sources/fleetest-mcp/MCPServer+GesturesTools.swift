@@ -613,11 +613,64 @@ extension MCPServer {
         } catch DriverError.badResponse(let status, let body) where status == 422 {
             throw MCPError("set picker value \"\(wanted)\" on [\(ref)] failed: \(body)")
         }
+        // Android は1段ずつ送るので隣の輪を繰ることがある。撃つ前の木と読み直した木で比べ、1行だけ動いた輪を戻す(判定と戻し方は
+        // DSL と同じ `PickerCarryRepair`)。送っていない回(0 段)は読まない。iOS は値を直接置くので見ない(読み足さない)
+        let beforeAction = lastSnapshots[Self.sessionKey(args)]
+        var carryNote = ""
+        if pickerDriver is AndroidDriver || args["platform"] as? String == "android", outcome.steps > 0,
+           let before = beforeAction?.elements {
+            let after = try await freshSnapshot(pickerDriver, args: args).elements
+            if !PickerValueMatch.siblingWheelChanges(before: before, after: after, target: element.frame).isEmpty {
+                let report = try await PickerCarryRepair.run(
+                    before: before, after: after, target: element.frame,
+                    read: { try await freshSnapshot(pickerDriver, args: args).elements },
+                    set: { wheel, value in
+                        _ = try await pickerDriver.setPickerValue(ref: nativeRef(wheel.ref, args: args), frame: wheel.frame,
+                                                                  identifier: wheel.identifier, currentValue: wheel.value,
+                                                                  value: value)
+                    })
+                if !report.restored.isEmpty {
+                    carryNote += " Turning it moved another picker wheel, set back: "
+                        + report.restored.map { "\"\($0.after)\" → \"\($0.before)\"" }.joined(separator: ", ") + "."
+                }
+                if !report.remaining.isEmpty {
+                    carryNote += " Another picker wheel changed while turning this one: "
+                        + report.remaining.map { "\"\($0.before)\" → \"\($0.after)\"" }.joined(separator: ", ") + "."
+                }
+                if !report.unrestored.isEmpty {
+                    throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: turning it moved another picker wheel, and setting it"
+                        + " back did not hold: "
+                        + report.unrestored.map { "\"\($0.before)\" is now \"\($0.after)\"" }.joined(separator: ", ") + "."
+                        + carryNote)
+                }
+                if !report.restored.isEmpty {
+                    guard let now = report.targetValue else {
+                        throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: the wheel reached it, but after setting back the"
+                            + " other wheel it moved, this wheel could not be read again, so whether it still reads \"\(wanted)\""
+                            + " is not known." + carryNote)
+                    }
+                    if !PickerValueMatch.matches(current: now, wanted: wanted) {
+                        throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: the wheel reached it, but setting back the other"
+                            + " wheel it moved changed it to \"\(now)\"." + carryNote)
+                    }
+                }
+            }
+        }
+        return try await pickerReply(ref: ref, outcome: outcome, carryNote: carryNote, guardNote: guardNote, labelNote: labelNote,
+                                     element: element, wanted: wanted, args: args, baseline: beforeAction)
+    }
+
+    /// ft_set_picker_value の応答。`baseline` = 撃つ前の木(戻しの判定で読み直した後は lastSnapshots が操作後の木になるので、
+    /// snapshotAfter の前後比較に渡さないと後の木どうしを比べて「変わっていない」と言う)
+    private func pickerReply(ref: Int, outcome: PickerValueOutcome, carryNote: String, guardNote: String, labelNote: String,
+                             element: ElementInfo, wanted: String, args: [String: Any],
+                             baseline: SnapshotResponse?) async throws -> [[String: Any]] {
         recordInteraction(action: "setPickerValue", resolvedRef: element.ref, args: args, text: wanted)
-        return text("picker [\(ref)] now reads \"\(outcome.value)\"." + guardNote + labelNote
+        return text("picker [\(ref)] now reads \"\(outcome.value)\"." + carryNote + guardNote + labelNote
             + reproductionNote(resolvedRef: element.ref, args: args)
             + changedHintOnce(args)
-            + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
+            + waitForWithoutSnapshotAfterNote(args)
+            + (await snapshotAfterBody(args, outsideTheAppTree: false, baseline: baseline)))
     }
 
     /// スライダーを値で合わせる。**判定(どれを動かすか・合ったか・止める条件)は FTCore の `SliderTarget` とドライバの

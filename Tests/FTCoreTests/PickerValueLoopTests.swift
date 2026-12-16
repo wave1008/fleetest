@@ -14,6 +14,8 @@ final class PickerValueLoopTests: XCTestCase {
         private(set) var sent: [PickerValueMatch.Step] = []
         var performed = true
         var unreadable = false
+        /// 一周しないホイールの端で、その向きの送りを申告せず performed:false で返す(Android の NumberPicker の実際の形)
+        var refusesAtEnd = false
         init(_ values: [String], at start: Int, wraps: Bool = true) {
             self.values = values; self.index = start; self.wraps = wraps
         }
@@ -22,6 +24,7 @@ final class PickerValueLoopTests: XCTestCase {
             sent.append(direction)
             guard performed else { return PickerStepResult(performed: false, value: current) }
             let next = index + (direction == .forward ? 1 : -1)
+            if refusesAtEnd, !wraps, next < 0 || next >= values.count { return PickerStepResult(performed: false, value: current) }
             if wraps { index = (next + values.count) % values.count }
             else if next >= 0 && next < values.count { index = next }
             return PickerStepResult(performed: true, value: unreadable ? nil : current)
@@ -59,6 +62,28 @@ final class PickerValueLoopTests: XCTestCase {
         XCTAssertEqual(outcome.value, "Jan")
         XCTAssertEqual(wheel.sent, [.forward, .forward, .backward, .backward, .backward],
                        "端で動かなかったら1度だけ反対へ振る(Apr の次は動かない → 反対へ)")
+    }
+
+    /// 一周しない輪が端で「送れなかった」(performed:false = 撃っていない)と答える形でも、向きを推した回は一度だけ反対へ振る
+    /// (実測・E2EX-Android の文字の値の輪: M → S が XXL で「could not scroll forward」で止まった)
+    func testNonNumericFlipsOnceWhenTheEndRefusesTheStep() async throws {
+        let sizes = ["S", "M", "L", "XL", "XXL"]
+        let wheel = FakeWheel(sizes, at: 1, wraps: false)
+        wheel.refusesAtEnd = true
+        let outcome = try await run(wheel, wanted: "S")
+        XCTAssertEqual(outcome.value, "S")
+        XCTAssertEqual(wheel.sent, [.forward, .forward, .forward, .forward, .backward, .backward, .backward, .backward],
+                       "L・XL・XXL と送り、4回目が端で断られて反対へ(XL・L・M・S)")
+        // 反対の端でも見つからなければ、2度目は振らずに止まる(必ず終わる)
+        let missing = FakeWheel(sizes, at: 1, wraps: false)
+        missing.refusesAtEnd = true
+        do {
+            _ = try await run(missing, wanted: "XS")
+            XCTFail("両端で止まるはず")
+        } catch let failure as PickerValueLoop.Failure {
+            XCTAssertTrue(failure.description.contains("could not scroll the picker backward"), failure.description)
+            XCTAssertEqual(missing.sent.count, 4 + 5, "前へ4回(最後は断られた)・後ろへ5回(最後は断られた)")
+        }
     }
 
     func testStopsWhenTheValueDoesNotChangeAtTheEnd() async throws {

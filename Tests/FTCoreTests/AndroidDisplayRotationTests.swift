@@ -55,33 +55,51 @@ final class AndroidDisplayRotationTests: XCTestCase {
 
     /// ランチャー(nosensor)は表示が目標でない限り断る。目標に居れば断らない
     func testNosensorRefusesWhileTheDisplayIsElsewhere() {
-        XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 0, wantsLandscape: true))
-        XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 1, wantsLandscape: true))
-        XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: 14, rotation: nil, wantsLandscape: true),
+        XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 0, naturalSize: phone, wantsLandscape: true))
+        XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 1, naturalSize: phone, wantsLandscape: true))
+        XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: 14, rotation: nil, naturalSize: phone, wantsLandscape: true),
                      "表示の回転が読めないときは断らない")
     }
 
     func testFixedOrientationsRefuseTheOtherOne() {
         for portraitOnly in [1, 7, 9, 12] {
-            XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: portraitOnly, rotation: 0,
+            XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: portraitOnly, rotation: 0, naturalSize: phone,
                                                            wantsLandscape: true), "\(portraitOnly)")
-            XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: portraitOnly, rotation: 0,
+            XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: portraitOnly, rotation: 0, naturalSize: phone,
                                                         wantsLandscape: false), "\(portraitOnly)")
         }
         for landscapeOnly in [0, 6, 8, 11] {
-            XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: landscapeOnly, rotation: 1,
+            XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: landscapeOnly, rotation: 1, naturalSize: phone,
                                                            wantsLandscape: false), "\(landscapeOnly)")
-            XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: landscapeOnly, rotation: 1,
+            XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: landscapeOnly, rotation: 1, naturalSize: phone,
                                                         wantsLandscape: true), "\(landscapeOnly)")
         }
     }
+
+    /// 本来の向きが横の端末(タブレット)は回転 0 が横: nosensor の判定も、書く user_rotation も逆になる
+    func testTabletNaturalLandscapeFlipsTheRotationParity() {
+        XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 0, naturalSize: tablet, wantsLandscape: true),
+                     "タブレットの回転 0 は横 = 目標に居る")
+        XCTAssertNotNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 1, naturalSize: tablet, wantsLandscape: true))
+        XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: 5, rotation: 0, naturalSize: nil, wantsLandscape: true),
+                     "本来の向きが読めなければ偶奇から断らない")
+        XCTAssertEqual(AndroidDisplayRotation.userRotation(wantsLandscape: true, naturalSize: tablet), 0)
+        XCTAssertEqual(AndroidDisplayRotation.userRotation(wantsLandscape: false, naturalSize: tablet), 1)
+        XCTAssertEqual(AndroidDisplayRotation.userRotation(wantsLandscape: true, naturalSize: phone), 1)
+        XCTAssertEqual(AndroidDisplayRotation.userRotation(wantsLandscape: false, naturalSize: phone), 0)
+        XCTAssertEqual(AndroidDisplayRotation.userRotation(wantsLandscape: true, naturalSize: nil), 1, "読めなければ縦の端末として書く")
+    }
+
+    private let phone = AndroidTouchRotation.Size(width: 1280, height: 2856)
+    /// Pixel Tablet の Emulator(`wm size` = 2560x1600・回転 1 で縦)
+    private let tablet = AndroidTouchRotation.Size(width: 2560, height: 1600)
 
     /// 回れる宣言(未指定・sensor・user 等)は断らない = 待つ側
     func testRotatableDeclarationsNeverRefuse() {
         for rotatable in [-1, 2, 3, 4, 10, 13] {
             for rotation in [0, 1] {
                 for wantsLandscape in [true, false] {
-                    XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: rotatable, rotation: rotation,
+                    XCTAssertNil(AndroidDisplayRotation.refusal(requestedOrientation: rotatable, rotation: rotation, naturalSize: phone,
                                                                 wantsLandscape: wantsLandscape),
                                  "\(rotatable) rotation=\(rotation) landscape=\(wantsLandscape)")
                 }

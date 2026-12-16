@@ -135,6 +135,6 @@ Android では木から消えるため)。
 echo は `#txt_native_result` 1つに `native=<部品名>:<値>` の形で出す(初期 `native=none`)。候補:
 - Flutter: `Hero` での画面遷移 / `CupertinoSwitch`・`CupertinoPicker` / `PlatformView`(iOS `UiKitView`・Android `AndroidView` のネイティブのラベル)
 - React Native: `FlashList`(`@shopify/flash-list`)/ core の `Modal` / core の `Alert` / `KeyboardAvoidingView`
-- Android(View): `Spinner` / `NumberPicker` / `MotionLayout` の遷移 / `Toast`
+- Android(View): `Spinner` / `NumberPicker` / `MotionLayout` の遷移 / `Toast` / ホイール形の `DatePicker`(`#date_picker_native`。初期 2026-01-31 固定・echo `native=date_picker:YYYY-MM-DD`。中の年・月・日の3本は pickerWheel で、1本の端を越えると隣を繰る)/ ホイール形の 12 時間制 `TimePicker`(`#time_picker_native`。初期 23:58・echo `native=time_picker:HH:MM`(24 時間表記)。午前午後の輪を持ち、時の輪の並びは言語で違う = ja は 0〜11・en は 1〜12)/ 一周しない `NumberPicker`(`#box_nowrap` の中。0〜20・初期 2・echo `native=nowrap:<値>`)/ 文字の `NumberPicker`(`#box_size` の中。S・M・L・XL・XXL・初期 M・一周しない・echo `native=size:<値>`)/ 連動する2本(`#box_country` の国 Japan・France と `#box_city` の都市。国を変えると都市の候補が入れ替わり先頭へ戻る・初期 Japan/Osaka・echo `native=place:<国>/<都市>`)。**NumberPicker の id は木に出ない**(OS の a11y の提供口が落とす)ので、輪は id の付いた箱の中で `#box_x >> .pickerWheel` と引く
 - iOS(SwiftUI/UIKit): `UICollectionView`(compositional)/ `.fullScreenCover` / `.popover` / `.confirmationDialog`
 - CMP: M3 `HorizontalMultiBrowseCarousel` / `NavigationRail` / `BottomSheetScaffold`

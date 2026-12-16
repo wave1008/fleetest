@@ -128,7 +128,7 @@ extension StepExecutor {
         var previousRead = sweepStart
         for _ in 0..<maxDrags {
             guard await slowDrag(jump: jump, container: container, screen: sweepStart.screen, vertical: vertical,
-                                 phase: &phase) else {
+                                 avoidingPickerWheelsIn: previousRead.elements, phase: &phase) else {
                 // 撃てなかった・投げた理由は slowDrag が畳む。アプリが居なければ「見つからない」でなく不在を言う(撃ち直さない)
                 if let gone = await appGoneAfterFailedReverseDrag() { reverseSweepStop = .appGone(gone) }
                 return nil
@@ -364,7 +364,8 @@ extension StepExecutor {
                                                 screen: snapshot.screen,
                                                 keyboard: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
                                                                                     in: snapshot.elements, screen: snapshot.screen).frame)
-            if await slowDrag(jump: widened, container: area, screen: snapshot.screen, vertical: true, phase: &phase) { sentJump = widened }
+            if await slowDrag(jump: widened, container: area, screen: snapshot.screen, vertical: true,
+                              avoidingPickerWheelsIn: snapshot.elements, phase: &phase) { sentJump = widened }
         }
         if drag != nil {
             var facts = ["found": StepTraceFormat.frame(element.frame), "lastFrame": StepTraceFormat.frame(settled.lastFrame),
@@ -695,11 +696,15 @@ extension StepExecutor {
             path = try await keyboardSafePath(path, direction: direction, in: keyboardSnapshot,
                                               step: keyboardStep, phase: &phase)
         }
+        // キーボードの帯へ寄せた後の始点で見る(寄せた始点がホイールに落ちることもある)
+        var pickerNote: StepNote?
+        if let keyboardSnapshot { (path, pickerNote) = avoidingPickerWheelStart(path, direction: direction, intent: intent, in: keyboardSnapshot) }
         let latched = path == nil ? swipeFallbackLatched : pathSwipeFallbackLatched
         if typeDriverGestures.contains("swipe") || latched, let td = typeDriver {
             let start = clock.now
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
+            notePickerStart(pickerNote)
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start),
@@ -712,6 +717,7 @@ extension StepExecutor {
             let start = clock.now
             try await driver.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
+            notePickerStart(pickerNote)
             consumeSwipeBridgeNote(from: driver)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: false, ms: DurationConversion.milliseconds(clock.now - start),
@@ -728,6 +734,7 @@ extension StepExecutor {
             let start = clock.now
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
+            notePickerStart(pickerNote)
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             if path == nil { swipeFallbackLatched = true } else { pathSwipeFallbackLatched = true }
@@ -737,6 +744,41 @@ extension StepExecutor {
             swipeInertiaDirection = direction
             return true
         }
+    }
+
+    /// 画面を送る払いの始点が Android のピッカーのホイールの上なら、同じ高さで横にずらした軌跡(判定は `PickerSwipeStart`)。
+    /// path なしの払いはブリッジ既定の軌跡(`ScrollStartCover.androidDefaultSwipePath`)で確かめ、ずらすときだけ座標つきに替える
+    /// (ストロークの時間・速さは path の有無で変わらない = `BridgeClient.strokeMs`)。ずらせなければ撃ったうえで注記。iOS は始点を知らない
+    /// (path なしの払いは XCUITest が決める)・観測していないので見ない
+    /// `note` = 送れたときに呼び手が `notePickerStart` で残す注記(送る前に残さない = 送らずに投げた回に注記だけ残る)
+    func avoidingPickerWheelStart(_ path: FTSwipePath?, direction: FTSwipeDirection, intent: FTSwipeIntent,
+                                  in snapshot: SnapshotResponse) -> (path: FTSwipePath?, note: StepNote?) {
+        guard isAndroid,
+              let effective = path ?? ScrollStartCover.androidDefaultSwipePath(finger: direction, intent: intent, screen: snapshot.screen)
+        else { return (path, nil) }
+        let decided = avoidingPickerWheelStart(effective, vertical: direction == .up || direction == .down, aim: effective.region,
+                                               in: snapshot.elements, screen: snapshot.screen)
+        return (decided.path == effective ? path : decided.path, decided.note)
+    }
+
+    /// 軌跡が決まっている送り(ドラッグ・明示の軌跡)の版。Android だけ・木が無ければそのまま。塞がれていたら元の軌跡と
+    /// `.swipeStartedOnPicker`、ずらしたら `.swipeStartMovedOffPicker`(注記は送れた後に呼び手が `notePickerStart` で残す)
+    func avoidingPickerWheelStart(_ path: FTSwipePath, vertical: Bool, aim: FTRect?, in elements: [ElementInfo]?,
+                                  screen: FTRect) -> (path: FTSwipePath, note: StepNote?) {
+        guard isAndroid, let elements else { return (path, nil) }
+        switch PickerSwipeStart.decide(path: path, vertical: vertical, aim: aim, elements: elements, screen: screen,
+                                       minimumSpan: PickerSwipeStart.minimumFreeSpanDp * driver.pointScale) {
+        case .keep:
+            return (path, nil)
+        case .moved(let moved, _):
+            return (moved, .swipeStartMovedOffPicker)
+        case .blocked:
+            return (path, .swipeStartedOnPicker)
+        }
+    }
+
+    func notePickerStart(_ note: StepNote?) {
+        if let note { noteCodesThisStep.insert(note) }
     }
 
     /// Android の下端のジェスチャ帯(ホーム・アプリ切替)の中から始まるスクロールの払いを帯の外へ寄せる(`ScrollGeometry.clearingBottomGestureBand(path:)`)。

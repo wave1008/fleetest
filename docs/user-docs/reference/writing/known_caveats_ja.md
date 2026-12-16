@@ -79,6 +79,7 @@
 
 ### マップ・キャンバス系のジェスチャ(doubleTap, pinchIn, pinchOut, gesture, hold)
 - [`setPickerValue` が回すのはホイール1本だけ](../commands/gestures_ja.md#注意点) — ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールやホイールでない要素は、何も送る前に拒否します。
+- [Android の `setPickerValue` は他のホイールを戻すことがある](../commands/gestures_ja.md#注意点) — 回している間に1行だけ動いたホイール(分が 59 と 00 の境を越えたときの時、午前・午後)は、元の値へ戻して警告に残します。それ以外の変化は警告に出すだけです。
 - [スライダーは `swipeBy` では動かないことがある](../commands/gestures_ja.md#注意点) — `swipeBy` は要素の中心を挟んでスワイプするので、つまみが中心に無いと動きません。値は `setSliderValue` で合わせます。
 - [`setSliderValue` はスライダーの帯をタップすることがある](../commands/gestures_ja.md#注意点) — アクセシビリティの操作で動かせないスライダーは、帯の上のタップで値を合わせます(途中の値を通ります)。
 - [`setSliderValue` はスイッチ・文字入力欄と、Android で重なった範囲スライダーのつまみを受け付けない](../commands/gestures_ja.md#注意点) — 何も送りません。重なったつまみは先に離してください。
@@ -213,6 +214,7 @@
 - [Android で横にしか動かないと申告する `scrollFrame:` を縦に送る・探すとスワイプせずに失敗する](../commands/scroll_ja.md#注意点) — 縦にスワイプすると項目のタップになるためです。その領域の軸(`scroll: .left / .right`)で送るか、縦に動く領域を指定します。
 - [Android で縦の一覧の上から枠なしで横にスワイプすると行を押すことがある](../commands/scroll_ja.md#注意点) — 横のスワイプは画面の中ほどから始まるためです。横に送る領域は `scrollFrame:` で指定します。
 - [Android の画面最下端の帯にかかった `scrollFrame:` は帯より上でスワイプする](../commands/scroll_ja.md#注意点) — 枠の全体が帯の中ならスワイプせずに失敗します。先に画面を送って枠を帯より上へ出します。
+- [Android で縦のスワイプの始点がピッカーのホイールの上なら横にずらす](../commands/scroll_ja.md#注意点) — ホイールが指を受け取り、画面は動かず値だけ変わるためです。同じ高さに指の幅ほどの空きが無ければそのままスワイプし、注記 `swipe-started-on-picker` が付きます(値が変わっていることがあります)。
 - [前面のダイアログやシートが、素のスクロール・スワイプ・フリックで閉じることがある(`modal-gone-after-scroll`)](../commands/scroll_ja.md#注意点) — スクロールは止めずにそのまま送り、送った後にダイアログが消えていれば注記を付けて成功にします。ダイアログの中の一覧をスクロールするなら `scrollFrame:` を指定します。xcuitest モードの Compose のダイアログは検知できません。
 - [`withScroll*` の入れ子は使えない](../commands/scroll_ja.md#注意点) — 内側のブロックだけが効き、外側のブロックは画面外の内側の `scrollFrame` を画面に出しません。先に `scrollTo("#内側", scrollFrame: "#外側")` で画面に出します。
 - [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じることがあります(人が同じようにスワイプしても閉じることがあります)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中をスクロールするときは `scrollFrame:` で中の一覧を指定します。`scroll:` を付けた探索は窓の外からスワイプせず、そのステップを失敗にします(裏を探すなら先に閉じます)。

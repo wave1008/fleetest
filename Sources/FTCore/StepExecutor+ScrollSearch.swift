@@ -792,7 +792,8 @@ extension StepExecutor {
                    frame: frame,
                    screen: ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard),
                    elements: snapshot.elements),
-               await slowDrag(jump: reach.jump, container: reach.outer, screen: snapshot.screen, vertical: true, phase: &phase) {
+               await slowDrag(jump: reach.jump, container: reach.outer, screen: snapshot.screen, vertical: true,
+                              avoidingPickerWheelsIn: snapshot.elements, phase: &phase) {
                 bringIntoViewDrags += 1
                 leftInertia = true
                 swipes += 1
@@ -1018,7 +1019,9 @@ extension StepExecutor {
                             var redirected = step
                             redirected.scrollFrameRect = only.frame
                             if let path = scrollPath(step: redirected, intent: .search, in: confirmed.snapshot) {
-                                let viaX = try await swipeWithFallback(direction, intent: .search, path: path, phase: &phase)
+                                // 木だけ渡す = ホイールの始点だけ確かめる(キーボードの寄せは step を渡したときだけ)
+                                let viaX = try await swipeWithFallback(direction, intent: .search, path: path,
+                                                                       guardingKeyboardIn: confirmed.snapshot, phase: &phase)
                                 if viaX { viaXCUITest = true }
                                 if !swipeLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                                 swipes += 1

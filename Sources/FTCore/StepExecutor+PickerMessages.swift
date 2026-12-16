@@ -29,3 +29,19 @@ extension StepExecutor {
             + " swipe or drag on the wheel and read the result back"
     }
 }
+
+extension StepExecutor {
+    /// setPickerValue の後で他の輪が動いたときの注記(戻した輪 / 戻していない・戻せなかった輪)。両方空なら nil
+    static func pickerCarryNote(_ restored: [PickerValueMatch.WheelChange], _ remaining: [PickerValueMatch.WheelChange]) -> String? {
+        var parts: [String] = []
+        if !restored.isEmpty {
+            parts.append("turning it moved another picker wheel, set back: "
+                + restored.map { "\"\($0.after)\" → \"\($0.before)\"" }.joined(separator: ", "))
+        }
+        if !remaining.isEmpty {  // 何が動かしたかは木から言えない(繰り上がり・日の詰め・連動する輪)ので事実だけ
+            parts.append("another picker wheel changed while turning this one: "
+                + remaining.map { "\"\($0.before)\" → \"\($0.after)\"" }.joined(separator: ", "))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " / ")
+    }
+}

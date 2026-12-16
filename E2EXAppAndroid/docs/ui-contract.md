@@ -112,7 +112,7 @@ Android 標準の `Snackbar.LENGTH_LONG`(約2.75秒)/ `LENGTH_SHORT`(約1.5秒)�
 | ステッパーと進捗 | `MaterialButton` の +/- + `LinearProgressIndicator`(`ValueAnimator` で2秒)+ `CircularProgressIndicator` |
 | 無限スクロール | `RecyclerView` + `OnScrollListener`(末尾検知で0.8秒後に追加読み込み) |
 | ピンチで拡大 | 自前 `ImageView` サブクラス(`PinchZoomImageView`。`ScaleGestureDetector` + 簡易パン) |
-| 固有部品 | `Spinner` / `NumberPicker` / `MotionLayout`(`androidx.constraintlayout.motion.widget`) |
+| 固有部品 | `Spinner` / `NumberPicker` / `MotionLayout`(`androidx.constraintlayout.motion.widget`)/ `DatePicker`(`datePickerMode="spinner"`・`calendarViewShown=false`。`#date_picker_native`)/ `TimePicker`(`timePickerMode="spinner"`・12 時間制。`#time_picker_native`)/ `NumberPicker` 3種(一周しない数・文字の値・連動する2本。id の付いた `FrameLayout` の箱 `#box_nowrap` / `#box_size` / `#box_country` / `#box_city` に1本ずつ) |
 
 `docs/ui-contract-wave2.md` からの逸脱(すべて「id が存在しない」方向、または表内の書式で
 明記されていない初期値を実装で決めた方向):
@@ -151,6 +151,8 @@ Android 標準の `Snackbar.LENGTH_LONG`(約2.75秒)/ `LENGTH_SHORT`(約1.5秒)�
   切り取りは親 ViewGroup の役目)
 - **並べ替えは `ItemTouchHelper.onMove` を都度 swap する定番実装**。ドラッグ中に複数行をまたいだ場合も
   1回のドラッグで最終的な release 位置まで正しく移動する(隣接1回の入替えに留めない)
+- **固有部品の画面は echo(`#txt_native_result`)だけ固定し、下の部品は `ScrollView` に入れる**(末尾の `#date_picker_native` は
+  背の低い画面で折り返しの下になる。echo まで一緒に流すと送った後に echo が木から外れる)
 - **固有部品の `MotionLayout` はボタン駆動の片道遷移**(`OnSwipe` は使わない。契約が求めるのは
   「ボタンで起動」で、ジェスチャ入力は要求されていない)。完了時の echo は契約どおり常に
   `native=motion:end`
