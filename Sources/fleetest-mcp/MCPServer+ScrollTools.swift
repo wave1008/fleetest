@@ -581,7 +581,7 @@ extension MCPServer {
                 let alertFailure = failedSwitched + "note: \(RefGuard.describe(alert)) is in front of the app"
                     + Self.inAppAlertButtonsClause(buttons: buttons, refs: refs) + ".\n"
                     + "scrollTo \"\(selectorText)\" did not reach the element (\(reason)) — scrolling cannot move the screen behind"
-                    + " the alert, so close it first (ft_tap its button by ref or label — alertButton is only for system alerts)"
+                    + " the alert, so close it first (ft_tap alertButton: \"<button>\", or its button by ref or label)"
                     + " and search again."
                 if let cause = outcome.thrownDriverError {
                     throw MCPAnnotatedError(underlying: cause, suffix: "", fullMessage: alertFailure)

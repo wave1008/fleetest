@@ -82,6 +82,38 @@ final class MCPSetPickerValueTests: XCTestCase {
         XCTAssertFalse(text.contains("may not have changed the screen"), text)
     }
 
+    /// Android で ref で撃ち、繰り上がりの確かめで木を撮り直しても、応答のセレクタは撃った要素の世代の木で名付ける
+    /// (最新の木で引いていた版は ref が見つからず、セレクタが黙って出なかった = Emulator で実測)
+    func testSelectorIsNamedFromTheTreeTheRefCameFromAfterTheCarryReread() async throws {
+        let (server, fake) = make()
+        let before = fake.snapshotResponse
+        var after = before
+        after.elements = [ElementInfo(ref: 1, type: "staticText", identifier: "title", label: "時刻", value: nil, placeholder: nil,
+                                      enabled: true, frame: FTRect(x: 0, y: -60, width: 100, height: 40), depth: 1),
+                          wheel(2, id: "hour", value: "14時", y: 0), wheel(3, id: "minute", value: "45分", y: 60)]
+        fake.scriptedSnapshots = [before, before, after, after]
+        let listed = texts(try await server.call(tool: "ft_snapshot", args: ["platform": "android"]))
+        let line = try XCTUnwrap(listed.split(separator: "\n").first { $0.contains("pickerWheel") && $0.contains("minute") })
+        let ref = try XCTUnwrap(Int(line.dropFirst().prefix { $0.isNumber }))
+        let text = texts(try await server.call(tool: "ft_set_picker_value",
+                                               args: ["ref": ref, "value": "45", "platform": "android"]))
+        XCTAssertTrue(text.contains("(selector: #minute)"), text)
+    }
+
+    /// 2本のホイールに当たるセレクタはシナリオの行と同じく撃たずに断る(MCP だけ最初の1本を回していた)。序数で選べば通る
+    func testSelectorMatchingSeveralWheelsIsRefusedLikeTheScenarioLine() async throws {
+        let (server, fake) = make()
+        do {
+            _ = try await server.call(tool: "ft_set_picker_value", args: ["selector": ".pickerWheel", "value": "19"])
+            XCTFail("2本に当たるのに撃った")
+        } catch let error as MCPError {
+            XCTAssertTrue(error.message.contains("matches 2 picker wheels"), error.message)
+        }
+        XCTAssertFalse(fake.calls.contains { $0.hasPrefix("setPickerValue(") }, "\(fake.calls)")
+        _ = try await server.call(tool: "ft_set_picker_value", args: ["selector": ".pickerWheel[2]", "value": "30"])
+        XCTAssertTrue(fake.calls.contains { $0.hasPrefix("setPickerValue(ref:2,") }, "\(fake.calls)")
+    }
+
     func testRefusesAnythingButAPickerWheelWithoutSending() async throws {
         let (server, fake) = make()
         do {

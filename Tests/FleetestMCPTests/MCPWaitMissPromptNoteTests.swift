@@ -129,7 +129,7 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         } catch {
             let message = (error as? MCPAnnotatedError)?.fullMessage ?? (error as? MCPError)?.message ?? "\(error)"
             XCTAssertTrue(message.contains("[11] \"OK\""), message)
-            XCTAssertTrue(message.contains("alertButton is only for system alerts"), message)
+            XCTAssertTrue(message.contains("ft_tap alertButton:"), message)
         }
     }
 
@@ -335,11 +335,11 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
     /// **alertButton の断りは、前面がアプリ内アラートならそれを ref つきで名指す**(計測: 何で押すのか分からなかった)
     func testNoSystemAlertRefusalNamesTheInAppAlert() {
         let alert = el(10, "alert", "安全に目的地に到達するために")
-        let named = MCPServer.noSystemAlertRefusal(inApp: (alert: alert, buttons: ["OK"], buttonRefs: [11]))
+        let named = MCPServer.noSystemAlertRefusal("閉じる", inApp: (alert: alert, buttons: ["OK"], buttonRefs: [11]))
         XCTAssertTrue(named.contains("[11] \"OK\""), named)
-        XCTAssertTrue(named.contains("ft_tap") && named.contains("安全に目的地に到達するために"), named)
-        XCTAssertEqual(MCPServer.noSystemAlertRefusal(inApp: nil),
-                       "alertButton: no system alert is in front of the app — nothing was tapped")
+        XCTAssertTrue(named.contains("no button \"閉じる\"") && named.contains("安全に目的地に到達するために"), named)
+        XCTAssertEqual(MCPServer.noSystemAlertRefusal("閉じる", inApp: nil),
+                       "alertButton: no alert is in front of the app — nothing was tapped")
     }
 
     /// **途中の `*` は文字どおり**と言う(実測: `waitFor "19:*–*"` が `19:02 – 20:03` に当たらず上限まで待った = 3回)

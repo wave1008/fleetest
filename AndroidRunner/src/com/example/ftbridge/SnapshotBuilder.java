@@ -345,11 +345,33 @@ final class SnapshotBuilder {
             UINode node = nodes.get(i);
             if (!node.clickable || !node.text.isEmpty() || !node.contentDesc.isEmpty()) continue;
             if (isInputType(mappedType(node))) continue;
+            String descendantDesc = null;
+            java.util.Set<String> keptDescs = new java.util.HashSet<>();   // 木に残る子孫が自分で出す名前(借りると2つになる)
+            int skipBelow = Integer.MAX_VALUE;   // 押せる子孫の部分木の深さ(その中の名前は別の操作のものなので借りない)
             for (int j = i + 1; j < nodes.size() && nodes.get(j).depth > node.depth; j++) {
-                if (!nodes.get(j).text.isEmpty()) {
-                    node.text = nodes.get(j).text;
+                UINode d = nodes.get(j);
+                if (d.depth <= skipBelow) skipBelow = Integer.MAX_VALUE;
+                if (!d.text.isEmpty()) {
+                    node.text = d.text;
+                    descendantDesc = null;
                     break;
                 }
+                if (skipBelow != Integer.MAX_VALUE) continue;
+                if (d.clickable) { skipBelow = d.depth; continue; }
+                // 子孫に文字が無ければ、**木から落ちる**子孫の contentDescription を名前にする(残る子孫 = 名前付きの Image /
+                // StaticText は自分で木に出るので借りると同じ名前が2つになる)。名前の入れ物が id も文字も無い Other だと
+                // shouldInclude が落とし、押せる要素が無名のまま名前ごと木から消えた(Google マップの移動手段のタブ: 選ばれていない側 =
+                // 押せる親の子に「徒歩モード: 」。選ばれた側は selected で残るので読めていた = uiautomator dump と突き合わせた実測)
+                // 小さすぎ・画面外で落ちる子孫(隠れた補助の説明)からは借りない = 描かれた入れ物が落ちる形だけ
+                if (d.contentDesc.trim().isEmpty() || d.bounds.width() < 2 || d.bounds.height() < 2 || d.offscreen) continue;
+                if (shouldInclude(d, d.ownerWindowBounds)) {
+                    keptDescs.add(d.contentDesc);
+                } else if (descendantDesc == null) {
+                    descendantDesc = d.contentDesc;
+                }
+            }
+            if (node.text.isEmpty() && descendantDesc != null && !keptDescs.contains(descendantDesc)) {
+                node.contentDesc = descendantDesc;
             }
         }
 

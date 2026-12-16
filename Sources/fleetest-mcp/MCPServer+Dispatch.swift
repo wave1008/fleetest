@@ -1406,7 +1406,11 @@ extension MCPServer {
     /// `resolvedRef` は verifiedRef が撮り直した木での ref(掴み直しで動いていることがある)
     /// `innerTextOK` = 押す手(tap / doubleTap / press)だけ true。番号入りの #id は中の文字で言い換える(DR-271)
     func reproductionNote(resolvedRef: Int, args: [String: Any], innerTextOK: Bool = false) -> String {
-        guard let snapshot = lastSnapshots[Self.sessionKey(args)],
+        // ref が属する世代の木で名付ける(下書きの recordInteraction と同じ)。操作の後に撮り直す経路(ft_set_picker_value の
+        // 繰り上がりの確かめ)では最新の木に ref が無く、セレクタが黙って出なかった
+        guard let snapshot = Self.namingSnapshot(ref: resolvedRef,
+                                                 generation: generationSnapshot(containing: resolvedRef, args: args),
+                                                 latest: lastSnapshots[Self.sessionKey(args)]),
               let element = snapshot.elements.first(where: { $0.ref == resolvedRef })
         else { return "" }
         // 呼び手が渡したセレクタがこの要素だけを選ぶならそれを返す(別の形を勧めると、状態を映す文字を錨にした

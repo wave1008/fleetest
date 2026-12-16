@@ -86,8 +86,8 @@ extension MCPServer {
     /// ref の代わりの指し方。**説明に `a||b` を残す**(`selectorQuoteStrippedKeys` との同期テストの印)
     /// ft_tap / ft_type / ft_batch が共有する。対象と一緒なら「押してから操作」を1回で(`withSystemAlertPressedFirst`)
     nonisolated(unsafe) static let alertButtonProperty: [String: Any] = ["type": "string", "description": "iOS: first press "
-        + "this button of the system alert (SpringBoard) in front of the app and return to the app, then do the rest of "
-        + "this call — one call instead of two. Alone on ft_tap it only presses the button. The alert note names its buttons"]
+        + "this button of the alert in front of the app — the system alert (SpringBoard), or else the app's own alert — and "
+        + "return to the app, then do the rest of this call — one call instead of two. Alone on ft_tap it only presses the button. The alert note names its buttons"]
 
     nonisolated(unsafe) static let selectorTargetProperty: [String: Any] = [
         "type": "string",
@@ -722,7 +722,13 @@ extension MCPServer {
     /// 木に焦点のある要素が無いときの文言。**「どこにも行っていないかも」と言えるのはキーボードも出ていないときだけ**。
     /// キーボードが出ている(= 入力接続がある)か木が空のとき(横向きの全画面 IME・WebView の中の欄・木に載らない隠れた入力欄)は、
     /// 入っていても焦点が木に出ない —— 警告すると読み手が打ち直して二重に入力する。確かめられなかった事実だけを言う
-    static func noFocusNote(_ snapshot: SnapshotResponse) -> String {
+    /// `typedNewline` = 打った文字に改行がある: 改行(IME アクション)は送信・次の欄への移動で焦点を外すので、焦点が無いのは
+    /// 入らなかった印ではない(DSL も改行入りは見ない = StepExecutor+DirectActions)。警告すると打ち直して二重に送る
+    static func noFocusNote(_ snapshot: SnapshotResponse, typedNewline: Bool) -> String {
+        if typedNewline {
+            return " (the text ended a line, which submits or moves focus, so no field holds input focus now and where it went"
+                + " cannot be confirmed from the tree — check the screen; do not type it again blindly)"
+        }
         if TypeFocusConfirmation.verdict(snapshot) != .nowhere {
             return " (no element reports input focus in the tree (keyboard up, tree empty or a WebView on screen), so where the text went could not"
                 + " be confirmed — the field may be hidden from the tree: full-screen keyboard, WebView, hidden input; check the screen)"
@@ -738,7 +744,7 @@ extension MCPServer {
                               snapshot: SnapshotResponse?) async -> String {
         guard let snapshot else { return " (could not re-read the screen to confirm where it went)" }
         guard let field = snapshot.elements.first(where: { $0.focused == true }) else {
-            return noFocusNote(snapshot)
+            return noFocusNote(snapshot, typedNewline: expected?.contains("\n") ?? false)
         }
         let name = RefGuard.describe(field)
         guard let value = field.value.map(FlowMatchMode.normalizeInvisibleCharacters), !value.isEmpty
@@ -796,7 +802,7 @@ extension MCPServer {
         }
         guard let found else {
             return target == nil
-                ? noFocusNote(fresh)
+                ? noFocusNote(fresh, typedNewline: expected.contains("\n"))
                 : " (\(requestedAs) requested; the field could not be read back)"
         }
         guard let rawValue = found.value else {

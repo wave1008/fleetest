@@ -129,7 +129,115 @@ final class SystemAlertButtonTapTests: XCTestCase {
             _ = try await server.call(tool: "ft_tap", args: ["alertButton": "許可しない"])
             XCTFail("アラートが無いのに通った")
         } catch {
-            XCTAssertTrue(error.localizedDescription.contains("no system alert"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("no alert is in front"), error.localizedDescription)
+        }
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(driver.calls)")
+    }
+
+    /// アプリ内のアラート(木の中の alert)と裏の画面。`withAlert` = アラートを載せる
+    private func appTree(withAlert: Bool) -> SnapshotResponse {
+        var elements = [element(1, "button", "時間とオプション", depth: 2)]
+        if withAlert {
+            elements.append(ElementInfo(ref: 5, type: "alert", identifier: nil, label: "安全に目的地に到達するために", value: nil,
+                                        placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 300, width: 362, height: 300),
+                                        depth: 1))
+            elements.append(ElementInfo(ref: 6, type: "button", identifier: nil, label: "OK", value: nil, placeholder: nil,
+                                        enabled: true, frame: FTRect(x: 40, y: 540, width: 322, height: 44), depth: 2))
+        }
+        return SnapshotResponse(sessionBundleID: "com.apple.Maps", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                elements: elements, truncatedCount: 0)
+    }
+
+    /// **システムのアラートが無ければ、アプリ内のアラートの名指したボタンを押してから対象を撃つ**(1回の呼び出し)。
+    /// 実測(Apple マップ): アプリ内のお知らせで断られ → OK を押す → 撃ち直す の2往復を払っていた。SpringBoard へは向けない
+    func testAlertButtonPressesTheAppsOwnAlertThenActs() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        driver.scriptedSnapshots = [appTree(withAlert: true), appTree(withAlert: false)]
+        driver.snapshotResponse = appTree(withAlert: false)
+        let result = try await server.call(tool: "ft_tap", args: ["alertButton": "OK", "x": 100.0, "y": 200.0])
+        let text = result.compactMap { $0["text"] as? String }.joined()
+        XCTAssertTrue(text.hasPrefix("Pressed \"OK\" on the app's alert \"安全に目的地に到達するために\"."), text)
+        let calls = driver.calls
+        let press = try XCTUnwrap(calls.firstIndex(of: "tap(ref:6)"), "アラートのボタンを押していない: \(calls)")
+        let tap = try XCTUnwrap(calls.firstIndex(of: "tap(x:100.0,y:200.0)"), "対象を押していない: \(calls)")
+        XCTAssertLessThan(press, tap, "\(calls)")
+        XCTAssertFalse(calls.contains("launch(com.apple.springboard)"), "アプリ内のアラートで SpringBoard へ向けた: \(calls)")
+    }
+
+    /// 押してもアラートが残るなら、残りは撃たない(アラートの陰へ撃たない)・押したことは言う
+    func testAlertThatStaysAfterThePressStopsTheRestOfTheCall() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        driver.snapshotResponse = appTree(withAlert: true)
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["alertButton": "OK", "x": 100.0, "y": 200.0])
+            XCTFail("アラートが残ったのに通った")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Pressed \"OK\""), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("is in front of the app") && error.localizedDescription.contains("rest of this call was not sent"), error.localizedDescription)
+        }
+        XCTAssertTrue(driver.calls.contains("tap(ref:6)"), "\(driver.calls)")
+        XCTAssertFalse(driver.calls.contains("tap(x:100.0,y:200.0)"), "\(driver.calls)")
+    }
+
+    /// **システムのアラートが前面なら、そちらを押す**(システムのアラートはアプリ内のアラートより手前。同じ名前のボタンがあっても
+    /// アプリ内のほうを先に押さない)
+    func testSystemAlertWinsOverTheAppsOwnAlert() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        driver.scriptedSystemAlert = SystemAlertProbeResponse(present: true, title: "通知", buttons: ["OK"])
+        driver.snapshotResponse = SnapshotResponse(
+            sessionBundleID: "com.apple.springboard", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+            elements: [element(2, "alert", "通知", depth: 1), element(3, "button", "OK", depth: 3)], truncatedCount: 0)
+        _ = try await server.call(tool: "ft_tap", args: ["alertButton": "OK"])
+        let toBoard = try XCTUnwrap(driver.calls.firstIndex(of: "launch(com.apple.springboard)"), "\(driver.calls)")
+        // SpringBoard へ向ける前に木を撮って押していない(= アプリ内のアラートの経路を先に通っていない)
+        XCTAssertFalse(driver.calls[..<toBoard].contains { $0.hasPrefix("snapshot") || $0.hasPrefix("tap(") }, "\(driver.calls)")
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:3)"], "\(driver.calls)")
+    }
+
+    /// 押した後に**別の**アラートが開いたら(題名では見分けない)、続きは撃たずに名指す。ボタンだけの呼び出しは成功のまま名指す
+    func testAnotherAlertOpenedByThePressStopsTheRestButNotAPressAlone() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        var next = appTree(withAlert: false)
+        next.elements.append(ElementInfo(ref: 7, type: "alert", identifier: nil, label: nil, value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 20, y: 300, width: 362, height: 300), depth: 1))
+        next.elements.append(ElementInfo(ref: 8, type: "button", identifier: nil, label: "閉じる", value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 40, y: 540, width: 322, height: 44), depth: 2))
+        driver.scriptedSnapshots = [appTree(withAlert: true), next]
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["alertButton": "OK", "selector": "時間とオプション"])
+            XCTFail("次のアラートの陰へ続きを撃った")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("\"閉じる\""), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("rest of this call was not sent"), error.localizedDescription)
+        }
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:6)"], "\(driver.calls)")
+        driver.scriptedSnapshots = [appTree(withAlert: true), next]
+        let alone = try await server.call(tool: "ft_tap", args: ["alertButton": "OK"])
+        let text = alone.compactMap { $0["text"] as? String }.joined()
+        XCTAssertTrue(text.contains("Pressed \"OK\"") && text.contains("\"閉じる\""), text)
+    }
+
+    /// セレクタの対象と一緒でも、押した後の木で対象を引いて撃つ(押す前の木の ref を使わない)
+    func testAlertButtonWithASelectorTapsTheTargetBehindTheClosedAlert() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        driver.scriptedSnapshots = [appTree(withAlert: true), appTree(withAlert: false)]
+        driver.snapshotResponse = appTree(withAlert: false)
+        _ = try await server.call(tool: "ft_tap", args: ["alertButton": "OK", "selector": "時間とオプション"])
+        let taps = driver.calls.filter { $0.hasPrefix("tap(") }
+        XCTAssertEqual(taps.first, "tap(ref:6)", "\(driver.calls)")
+        XCTAssertEqual(taps.count, 2, "対象を押していない: \(driver.calls)")
+    }
+
+    /// アプリ内のアラートに無いボタンは押さない(裏の同じ文字も押さない)。ボタンを ref つきで並べる
+    func testAppAlertWithoutTheNamedButtonPressesNothing() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        driver.snapshotResponse = appTree(withAlert: true)
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["alertButton": "時間とオプション"])
+            XCTFail("アラートに無いボタンが通った")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("has no button \"時間とオプション\""), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("\"OK\""), error.localizedDescription)
         }
         XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(driver.calls)")
     }

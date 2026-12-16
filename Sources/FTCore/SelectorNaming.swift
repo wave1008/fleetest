@@ -236,9 +236,8 @@ public struct SelectorNaming {
         for candidate in candidates(for: element, in: snapshot)
         where holds(candidate.selector, candidate.durability) {
             // **勧める形と書かれる形を揃える**: 下書きは locator を
-            // `FTSelector.serialize` で書き戻すので、`[1]` のような冗長な節はそこで落ちる。
-            // 勧めた文字列をそのまま出すと「注記は `.clickable[1]`、コードは `.clickable`」
-            // という食い違いになり、1箇所で決める意味が無くなる
+            // `FTSelector.serialize` で書き戻す(エスケープ等の綴りが揃う)。勧めた文字列をそのまま出すと
+            // 注記とコードの綴りが食い違い、1箇所で決める意味が無くなる
             let written = Self.asWritten(candidate.selector)
             let agreed = holds(written, candidate.durability)
             return (agreed ? written : candidate.selector, candidate.durability)

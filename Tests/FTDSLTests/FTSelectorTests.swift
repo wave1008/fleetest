@@ -667,4 +667,14 @@ final class FTSelectorTests: XCTestCase {
         XCTAssertNil(FTSelector.validationError("(a|b|c|d|e) >> (g|h|i|j|k|l)"))  // 30
         XCTAssertNil(FTSelector.validationError("(a|b|c|d|e|f) >> (g|h|i|j|k)"))  // 30
     }
+
+    /// **書かれた `[1]`(index 0)を落とさない**: 序数の無い節は「1本に選んでいない」と読まれ、複数に当たると断られる
+    /// (setPickerValue の `.pickerWheel` と `.pickerWheel[1]`)。条件が複数の節(末尾の `[n]`)でも往復で残る
+    func testExplicitFirstIndexSurvivesSerialization() {
+        let labelled = FlowLocator(label: "OK", type: "button", index: 0)
+        let serialized = FTSelector.serialize(labelled)
+        XCTAssertTrue(serialized.hasSuffix("[1]"), serialized)
+        XCTAssertEqual(FTSelector.parse(serialized).primary, labelled)
+        XCTAssertNotEqual(FTSelector.parse(FTSelector.serialize(FlowLocator(label: "OK", type: "button"))).primary.index, 0)
+    }
 }

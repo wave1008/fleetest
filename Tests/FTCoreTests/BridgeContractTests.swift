@@ -202,7 +202,7 @@ final class BridgeContractTests: XCTestCase {
             "AndroidRunner/src/com/example/ftbridge/QuietWaiter.java": "b939eb89d48c6a3591a78b8457b31f851cd95c0f188fffdaa1668f557153347d",
             "AndroidRunner/src/com/example/ftbridge/ResponseObserver.java": "f2f52a49eb907786fc7a60b89a1c89b87d417fd0e07de0c9b01054a820574f09",
             "AndroidRunner/src/com/example/ftbridge/ResponseProbe.java": "1c49c669fdc21ca27da02833f82e2f65f56dfd209b3264a8dbb2ab9f756801c1",
-            "AndroidRunner/src/com/example/ftbridge/SnapshotBuilder.java": "d14959134ae4a582815492df904d4f647831dd5d1cb265b60a99ab5b2d915b09",
+            "AndroidRunner/src/com/example/ftbridge/SnapshotBuilder.java": "781b44459f33852c8bcc4f5d9c503e60f0fa691e9b3d657a58ce7d25531836f8",
         ],
     ]
 

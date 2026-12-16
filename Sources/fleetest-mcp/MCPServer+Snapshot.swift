@@ -849,7 +849,8 @@ extension MCPServer {
         return "note: \(RefGuard.describe(alert)) is in front of the app"
             + (buttons.isEmpty ? "" : " (buttons: " + buttons.map { "\"\($0)\"" }.joined(separator: " / ") + ")")
             + ". The screen behind it is left out of the list below — nothing there can be reached until the"
-            + " alert is closed. It is part of the app's tree, so press its button with ft_tap selector: \"<button>\" (or its ref).\n"
+            + " alert is closed. It is part of the app's tree, so press its button with ft_tap selector: \"<button>\" (or its ref), or ft_tap alertButton: \"<button>\" —"
+            + " ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call.\n"
     }
 
     /// 明細を畳む注記の鍵(`FT_MCP_NOTES_BRIEF` の指定に足す)
@@ -1159,7 +1160,7 @@ extension MCPServer {
     }
 
     private static let handleAlertFirst = "Handle the alert first: `ft_tap alertButton: \"<button>\"`"
-        + " presses one of its buttons and returns to your app — pass alertButton with this same call to press it and then act, in one call"
+        + " presses one of its buttons and returns to your app — ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call"
 
     /// 座標の ft_tap は ref の門(アラートの確認)を通らないので、ブリッジがアラートで届けずに断った 422
     /// (`DriverError.systemAlertBlocked`)に、ref の門と同じ出口をここで足す(ブリッジの本文はシナリオ向けで iosAlertHandler しか言わない)

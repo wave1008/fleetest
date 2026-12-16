@@ -38,9 +38,10 @@ final class SelTests: XCTestCase {
         assertSame(.type(.input).checked(false), ".input&&checked=false")
     }
 
-    /// nth は 1 オリジン(内部 index は 0 オリジン)。1 番目は「指定なし」と同じ形に畳む
+    /// nth は 1 オリジン(内部 index は 0 オリジン)。1 番目も畳まない(記法の `[1]` と同じ = 選んだ書き方)
     func testNthIsOneOrigin() {
-        XCTAssertEqual(Sel.type(.button).nth(1).ftSelector.primary, FlowLocator(type: "button"))
+        XCTAssertEqual(Sel.type(.button).nth(1).ftSelector.primary, FlowLocator(type: "button", index: 0))
+        XCTAssertEqual(Sel.type(.button).nth(1).ftSelector.primary, FTSelector.parse(".button[1]").primary)
         XCTAssertEqual(Sel.type(.button).nth(3).ftSelector.primary,
                        FlowLocator(type: "button", index: 2))
     }

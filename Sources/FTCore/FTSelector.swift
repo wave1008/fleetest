@@ -778,7 +778,7 @@ public struct FTSelector {
         let single = tokenCount(locator) == 1 && negations.isEmpty
         // id + 順番だけの節は `#id[n]` へ畳む(`.型[n]` と同じ短縮形)。`id=` 完全形では
         // `[n]` が値の一部として読まれてしまうので、`#` 短縮形が使えるときだけ畳む
-        if locator.type == nil, locator.id != nil, let index = locator.index, index > 0,
+        if locator.type == nil, locator.id != nil, let index = locator.index,
            tokenCount(locator) == 2, negations.isEmpty {
             let token = idToken(locator)
             if token.hasPrefix("#") { return "\(token)[\(index + 1)]" }
@@ -790,7 +790,7 @@ public struct FTSelector {
                 let token = idToken(locator)
                 if token.hasPrefix("#") { return ".\(type)\(token)" }
             }
-            if let index = locator.index, index > 0, tokenCount(locator) == 2, negations.isEmpty {
+            if let index = locator.index, tokenCount(locator) == 2, negations.isEmpty {
                 return ".\(type)[\(index + 1)]"
             }
             tokens.append(".\(type)")
@@ -805,15 +805,16 @@ public struct FTSelector {
         }
         if let checked = locator.checked { tokens.append("checked=\(checked)") }
         if let enabled = locator.enabled { tokens.append("enabled=\(enabled)") }
-        // 1番目は普段は省略するが、序数しか条件が無い節(`#list >> [1]`)では書かないと式が空になる
-        if let index = locator.index, index > 0 || (tokens.isEmpty && negations.isEmpty) {
+        // 書かれた `[1]` も落とさない: 序数の無い節は「1本に選んでいない」と読まれ、複数に当たれば断る・注記する側に回る
+        // (setPickerValue は `.pickerWheel` を断り `.pickerWheel[1]` を通す)。落とすと勧めた形が貼った先で断られる
+        if let index = locator.index {
             tokens.append("[\(index + 1)]")
         }
         tokens.append(contentsOf: negations)
         return tokens.joined(separator: "&&")
     }
 
-    /// 短縮形にできるかの判定に使う「条件の数」(index は 0 のとき条件ではない)
+    /// 短縮形にできるかの判定に使う「条件の数」(書かれた序数は `[1]` も条件に数える)
     private static func tokenCount(_ locator: FlowLocator) -> Int {
         var count = 0
         if locator.id != nil { count += 1 }
@@ -823,7 +824,7 @@ public struct FTSelector {
         if locator.type != nil { count += 1 }
         if locator.checked != nil { count += 1 }
         if locator.enabled != nil { count += 1 }
-        if let index = locator.index, index > 0 { count += 1 }
+        if locator.index != nil { count += 1 }
         return count
     }
 

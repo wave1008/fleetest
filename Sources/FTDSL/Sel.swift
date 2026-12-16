@@ -190,7 +190,8 @@ public struct Sel: Sendable, Equatable {
                 copy.relative = steps
                 return copy
             }
-            copy.index = n > 1 ? n - 1 : nil
+            // 1番目も落とさない(序数の無い節は「選んでいない」と読まれ、setPickerValue が複数のホイールで断る = `[1]` と同じ形。相対の後の序数は上で1番目を畳む = 記法も同じ)
+            copy.index = n - 1
             return copy
         }
         var copy = self

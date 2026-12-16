@@ -1193,12 +1193,9 @@ extension StepExecutor {
                 return StepOutcome(status: .failed(Self.setPickerValueNotAWheelMessage(
                     element: element, treeHasPickerWheel: snapshot.elements.contains { $0.type == "pickerWheel" })))
             }
-            // 序数 `[n]`・相対の指定は自分で1本を選んだ書き方なので数えない(数えると `.pickerWheel[1]` まで断った = 実測)
-            if let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
-               let matched = LocatorResolver.resolvedCandidates(locator, elements: snapshot.elements),
-               matched.filter({ $0.type == "pickerWheel" }).count > 1 {
+            if let locator = step.locator, let count = PickerValueMatch.ambiguousWheelCount(locator, in: snapshot.elements) {
                 return StepOutcome(status: .failed(
-                    "setPickerValue: the selector matches \(matched.filter { $0.type == "pickerWheel" }.count) picker wheels,"
+                    "setPickerValue: the selector matches \(count) picker wheels,"
                         + " so which one to turn is ambiguous and nothing was sent. Narrow the selector to one wheel"))
             }
             var picked: PickerValueOutcome?

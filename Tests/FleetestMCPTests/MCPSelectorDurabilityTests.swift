@@ -41,14 +41,12 @@ final class MCPSelectorDurabilityTests: XCTestCase {
 
     // MARK: - 実アプリのコーパス全数
 
-    /// `scopedSelector`(`#容器 >> .型[n]`)から採った式は**綴りに `[n]` が出なくても** indexed。
-    /// `#容器 >> .clickable` は「容器の中の最初の clickable」で、位置依存は消えていない ——
-    /// 綴りで判定していた版はこの形だけを取りこぼして無印にしていた。
+    /// `scopedSelector`(`#容器 >> .型[n]`)から採った式は indexed で、1番目も `[1]` を綴る。
     ///
     /// **判定は綴りではなく出所**: `>>` を含むかで見ていた版は、
     /// 位置に依存しない `#容器 >> ラベル`(スコープ内で一意なラベル)まで indexed だと
     /// 言い張った —— 同じ「綴りで判定するな」の失敗を裏側から踏んでいた
-    func testScopedIndexSelectorStaysIndexedEvenWhenTheIndexIsNotSpelledOut() throws {
+    func testScopedIndexSelectorStaysIndexedAndSpellsTheFirstIndex() throws {
         var checkedFirstSibling = false
         for name in try fixtureNames() {
             let snapshot = try fixture(name)
@@ -60,11 +58,13 @@ final class MCPSelectorDurabilityTests: XCTestCase {
                 else { continue }
                 XCTAssertEqual(graded.durability, .indexed,
                                "\(name): \(graded.selector) は添字形なのに stable")
-                if !graded.selector.contains("[") { checkedFirstSibling = true }
+                // 1番目も `[1]` を綴る(落とすと複数に当たる節として断る命令がある = setPickerValue)
+                XCTAssertTrue(graded.selector.hasSuffix("]"), "\(name): \(graded.selector) は添字が落ちた")
+                if graded.selector.hasSuffix("[1]") { checkedFirstSibling = true }
             }
         }
         XCTAssertTrue(checkedFirstSibling,
-                      "添字の出ないスコープ記法がコーパスに1件も無く、この回帰を検証できていない")
+                      "1番目の兄弟のスコープ記法がコーパスに1件も無く、この回帰を検証できていない")
     }
 
     /// **位置に依存しない式は `>>` を含んでも stable**。`#容器 >> ラベル` は

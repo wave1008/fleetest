@@ -100,6 +100,13 @@ extension MCPServer {
                 snapshot = try await freshSnapshot(d, args: args)
             }
         }
+        // 複数のホイールに当たるセレクタは、シナリオの行と同じく撃たずに断る(判定は DSL と共有)
+        if Self.currentTool == "ft_set_picker_value", let parsed = try? Self.parseSelectorArgument(selector, argument: "selector"),
+           let count = PickerValueMatch.ambiguousWheelCount(parsed.primary, in: snapshot.elements) {
+            throw MCPError("selector \(selector) matches \(count) picker wheels, so which one to turn is ambiguous — nothing was"
+                + " sent (a scenario line refuses it too). Add an index ([1], [2], …) or name one wheel; ft_snapshot lists them as"
+                + " pickerWheel, and ft_set_picker_value with ref prints a selector for the one it turned.")
+        }
         var resolved = args
         resolved["ref"] = target.element.ref
         sessions[Self.sessionKey(args), default: DeviceSession()].selectorJustRead = snapshot
@@ -174,7 +181,8 @@ extension MCPServer {
     static func frontAlertClause(_ snapshot: SnapshotResponse, driver: AppDriver) async -> String {
         if let (alert, buttons, refs) = frontInAppAlertWithButtons(snapshot) {
             return "\(RefGuard.describe(alert)) is in front of the app"
-                + inAppAlertButtonsClause(buttons: buttons, refs: refs) + " — handle it first."
+                + inAppAlertButtonsClause(buttons: buttons, refs: refs)
+                + " — handle it first (ft_tap alertButton: \"<button>\" presses it; ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call)."
         }
         guard let system = await frontSystemAlert(driver: driver) else { return "" }
         return "\(system) — handle it first (ft_tap alertButton:)."

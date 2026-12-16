@@ -130,4 +130,14 @@ public enum PickerValueMatch {
         guard !s.isEmpty, s.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return Int(s)
     }
+
+    /// setPickerValue の宛先のセレクタが当たる pickerWheel の本数(2本以上のときだけ。1本以下は nil)。序数 `[n]`・相対は
+    /// 自分で1本を選んだ書き方なので数えない(数えると `.pickerWheel[1]` まで断った = 実測)。**DSL(StepExecutor)と
+    /// MCP(ft_set_picker_value)が共有する** —— MCP だけ最初の1本を回していた版は、MCP で通った行がシナリオで断られた
+    public static func ambiguousWheelCount(_ locator: FlowLocator, in elements: [ElementInfo]) -> Int? {
+        guard locator.index == nil, locator.relative?.isEmpty ?? true,
+              let matched = LocatorResolver.resolvedCandidates(locator, elements: elements) else { return nil }
+        let count = matched.filter { $0.type == "pickerWheel" }.count
+        return count > 1 ? count : nil
+    }
 }

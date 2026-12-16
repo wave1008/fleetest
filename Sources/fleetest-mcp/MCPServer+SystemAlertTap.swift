@@ -1,4 +1,4 @@
-// ft_tap alertButton: — 前面のシステムアラート(SpringBoard)のボタンを、アプリへのセッションを保ったまま押す。
+// ft_tap alertButton: — 前面のシステムアラート(SpringBoard)か、無ければアプリ内のアラートのボタンを、アプリへのセッションを保ったまま押す。
 // 以前は ft_launch(springboard)→ ft_tap(ref)→ ft_launch(resume)の3回が要った。
 
 import Foundation
@@ -11,18 +11,20 @@ extension MCPServer {
     /// 順序: 照会(`/systemalert`)でボタンの実在を確かめる →
     /// SpringBoard へ向ける(ft_launch の springboard と同じ非破壊の経路)→ 同じラベルの button を押す →
     /// **元のアプリへ attach で向け直す**(activate は使わない = 前面確認だけ。CLAUDE.md の attach の規律)
-    /// alertButton を撃ったがシステムのアラートが無いときの断り。アプリ内のアラートが前面なら ft_tap で押すよう名指す
-    static func noSystemAlertRefusal(inApp: (alert: ElementInfo, buttons: [String], buttonRefs: [Int])?) -> String {
-        guard let inApp else { return "alertButton: no system alert is in front of the app — nothing was tapped" }
-        return "alertButton: no system alert is in front of the app — nothing was tapped. The alert in front is the app's own:"
-            + " \(RefGuard.describe(inApp.alert))" + inAppAlertButtonsClause(buttons: inApp.buttons, refs: inApp.buttonRefs)
-            + " — press its button with ft_tap (ref or selector), not alertButton"
+    /// alertButton を撃ったが押せるボタンが無いときの断り。アプリ内のアラートが前面なら(名指したボタンが無かった)そのボタンを並べる
+    static func noSystemAlertRefusal(_ label: String,
+                                     inApp: (alert: ElementInfo, buttons: [String], buttonRefs: [Int])?) -> String {
+        guard let inApp else { return "alertButton: no alert is in front of the app — nothing was tapped" }
+        return "alertButton: the alert in front is the app's own \(RefGuard.describe(inApp.alert)), and it has no button"
+            + " \"\(label)\"" + inAppAlertButtonsClause(buttons: inApp.buttons, refs: inApp.buttonRefs)
+            + " — nothing was tapped. Pass one of its buttons as alertButton"
     }
 
     func tapSystemAlertButton(_ label: String, driver d: AppDriver,
                               args: [String: Any]) async throws -> [[String: Any]] {
-        let pressed = try await pressSystemAlertButton(label, driver: d, args: args)
-        return text(pressed + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: true)))
+        let pressed = try await pressSystemAlertButton(label, driver: d, args: args, restFollows: false)
+        return text(pressed.sentence + waitForWithoutSnapshotAfterNote(args)
+            + (await snapshotAfterBody(args, outsideTheAppTree: pressed.outsideTheAppTree)))
     }
 
     /// `alertButton` を本来の操作(selector / ref / text 等)と一緒に渡された呼び出しの前段: ボタンを押してアプリへ向け直し、
@@ -30,7 +32,7 @@ extension MCPServer {
     /// 実測(Apple マップの計測): 許可のアラートが操作のたびに後から出て、断られる → 押す → 撃ち直す で1周あたり4〜6回の呼び出しを使っていた
     func pressingSystemAlertFirst(_ args: [String: Any], driver d: AppDriver) async throws -> String {
         guard let button = try Self.stringArgument(args, "alertButton") else { return "" }
-        return try await pressSystemAlertButton(button, driver: d, args: args) + " Then: "
+        return try await pressSystemAlertButton(button, driver: d, args: args, restFollows: true).sentence + " Then: "
     }
 
     /// `alertButton` と本来の操作を1回の呼び出しで: 先にボタンを押し(押せなければ何も撃たずに投げる)、
@@ -47,7 +49,7 @@ extension MCPServer {
             content = try await body(rest)
         } catch {
             throw MCPError(prefix + error.localizedDescription
-                + " (the alert is already closed — retry without alertButton)")
+                + " (alertButton was already pressed — do not pass it again for that alert)")
         }
         if let i = content.firstIndex(where: { $0["type"] as? String == "text" }), let first = content[i]["text"] as? String {
             content[i]["text"] = prefix + first
@@ -57,8 +59,11 @@ extension MCPServer {
         return content
     }
 
-    /// 前面のシステムアラートのボタンを押し、セッションをアプリへ戻す。戻り値は「押した・どこへ戻ったか」の1文
-    func pressSystemAlertButton(_ label: String, driver d: AppDriver, args: [String: Any]) async throws -> String {
+    /// 前面のシステムアラートのボタンを押し、セッションをアプリへ戻す(無ければアプリ内のアラート)。戻り値は「押した・どこへ戻ったか」の1文と、
+    /// 押した相手がアプリの木の外(SpringBoard)だったか(snapshotAfter の前後比較に渡す)
+    /// `restFollows` = 押した後に本来の操作が続く(アプリ内のアラートを押した後にまたアラートが前面なら、続きを撃たずに投げる)
+    func pressSystemAlertButton(_ label: String, driver d: AppDriver, args: [String: Any],
+                                restFollows: Bool) async throws -> (sentence: String, outsideTheAppTree: Bool) {
         let key = Self.sessionKey(args)
         let probe: SystemAlertProbeResponse?
         switch await d.systemAlert() {
@@ -71,12 +76,15 @@ extension MCPServer {
                 + " (\(reason)) — nothing was tapped")
         }
         guard let alert = probe, alert.present else {
+            // システムのアラートが無く、アプリ内のアラートに名指したボタンがあればそれを押す(計測: アプリ内のお知らせで断られ →
+            // OK を押す → 撃ち直す、の2往復を払っていた。システムのアラートと同じく押すのは名指したボタンだけ)
+            if let pressed = try await pressInAppAlertButton(label, driver: d, args: args, restFollows: restFollows) { return (pressed, false) }
             // **前面がアプリ内のアラートなら、それとボタンの ref を名指す**(計測: アプリ内アラートへ alertButton を撃ち、
             // この断りだけでは何で押すのか分からなかった)。撮り直すのは断る経路だけ
             let inApp = (try? await freshSnapshot(d, args: args)).flatMap { Self.frontInAppAlertWithButtons($0) }
             // 名指した ref を返した世代として印す(印さないと後の撮影で世代ごと捨てられ、案内した ref が失効する)
             if inApp != nil { markLastGenerationDelivered(args: args) }
-            throw MCPError(Self.noSystemAlertRefusal(inApp: inApp))
+            throw MCPError(Self.noSystemAlertRefusal(label, inApp: inApp))
         }
         let title = alert.title.map { "\"\($0)\"" } ?? "(untitled)"
         guard alert.buttons.contains(where: { Self.alertButtonMatches($0, label) }) else {
@@ -117,15 +125,42 @@ extension MCPServer {
                     + " than the app may be in front (another alert?). Check with ft_snapshot."
             }
         }
-        return "Pressed \"\(label)\" on the system alert \(title).\(back)"
+        return ("Pressed \"\(label)\" on the system alert \(title).\(back)", true)
     }
 
     static let springboardBundleID = "com.apple.springboard"
 
+    /// 前面のアプリ内アラート(木の中の alert)の、名指したボタンを押す。そのアラートが無い・ボタンが無ければ nil(呼び手が断る)。
+    /// 撮るのは素の木(世代に入れない = 呼び手の ref の世代を動かさない)で、**撮ってすぐその木の ref で押す**(ref は最後に撮った木でだけ有効)。
+    /// 押した後に1回撮り直し、**どれかの**アラートがまだ前面なら(閉じなかった・次のアラートが開いた。題名では見分けない = 無題・同じ題名の
+    /// 連鎖を取り違える)名指し、続きがあれば撃たずに投げる(座標の続きはアラートへ黙って届く)。
+    /// 待たない: XCUITest のタップは画面が落ち着くまで返らないので、閉じるアラートはこの1回の読みで消えている
+    func pressInAppAlertButton(_ label: String, driver d: AppDriver, args: [String: Any],
+                               restFollows: Bool) async throws -> String? {
+        let tree = try await d.snapshot(bypassingCache: d.supportsCacheBypass)
+        guard let alert = AlertTreeScope.frontInAppAlert(in: tree),
+              let button = AlertTreeScope.buttonElements(of: alert, in: tree)
+                .first(where: { Self.alertButtonMatches($0.label, label) }) else { return nil }
+        let title = RefGuard.describe(alert)
+        try await d.tap(ref: button.ref)
+        recordAction(InteractionLog.Entry(
+            step: nil,
+            unresolved: "pressed \"\(label)\" on the app's \(title) — in a scenario, tap that button where the alert appears",
+            summary: "tap in-app alert button \"\(label)\""), args: args)
+        let pressed = "Pressed \"\(label)\" on the app's \(title)."
+        let after = try await d.snapshot(bypassingCache: d.supportsCacheBypass)
+        guard let front = AlertTreeScope.frontInAppAlert(in: after) else { return pressed }
+        let named = " After the press, \(RefGuard.describe(front)) is in front of the app"
+            + Self.inAppAlertButtonsClause(buttons: AlertTreeScope.buttonLabels(of: front, in: after), refs: [])
+            + " (the same alert did not close, or another one opened)"
+        guard restFollows else { return pressed + named + "." }
+        throw MCPError(pressed + named + ", so the rest of this call was not sent — check it with ft_snapshot")
+    }
+
     /// システムアラートの扱い方の案内(断り・注記が共有する)。**SpringBoard を開いて ref で押す3手を案内しない** ——
     /// 計測で ft_type の失敗がその古い手順を返し、ft_tap の断り(alertButton)と食い違った
     static let pressSystemAlertAdvice = "press its button with `ft_tap alertButton: \"<button>\"` (it returns to your"
-        + " app; pass alertButton together with your next action's target to do both in one call)"
+        + " app; ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call)"
 
     /// SpringBoard の木のうち、alert の部分木にある button(preorder + depth で alert の子孫を取る)
     static func systemAlertButtons(in board: SnapshotResponse) -> [ElementInfo] {
