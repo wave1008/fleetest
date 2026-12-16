@@ -1147,6 +1147,25 @@ extension MCPServer {
     static let askingUnderChromePhase = "asking whether the target is under a bar"
     static let askingScreenMatchesPhase = "asking whether the screen matches the tree"
     static let askingCentreCoveredPhase = "asking whether the centre of the target is covered"
+    /// ft_type の段(同上)
+    static let askingFieldTouchablePhase = "asking whether the field can be touched"
+    static let clearingFieldPhase = "clearing the field"
+    static let readingAfterClearPhase = "re-reading the screen after clearing"
+    static let checkingFocusPhase = "checking where input focus is"
+    static let readingBeforeTypingPhase = "reading the tree before typing"
+    static let sendingTextPhase = "sending the text to the bridge"
+    static let readingWhereTextWentPhase = "reading where the text went"
+    static let checkingTypedTextPhase = "checking the typed text"
+    static let focusingFieldPhase = "focusing the field"
+    static let pressingEnterPhase = "pressing Enter"
+    /// alertButton の段(同上)
+    static let askingSystemAlertPhase = "asking whether a system alert is up"
+    static let pressingInAppAlertPhase = "pressing a button of the app's own alert"
+    static let readingInAppAlertAfterPhase = "re-reading the app after pressing its alert"
+    static let pointingAtSpringBoardPhase = "pointing the session at SpringBoard"
+    static let readingSpringBoardPhase = "reading SpringBoard's tree"
+    static let tappingAlertButtonPhase = "tapping the alert button"
+    static let reattachingPhase = "re-attaching to the app"
 
     static func systemAlertGate(_ target: ElementInfo, driver: AppDriver,
                                 bridge: String?) async -> SystemAlertGate {

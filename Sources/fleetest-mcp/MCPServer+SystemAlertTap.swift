@@ -66,6 +66,7 @@ extension MCPServer {
                                 restFollows: Bool) async throws -> (sentence: String, outsideTheAppTree: Bool) {
         let key = Self.sessionKey(args)
         let probe: SystemAlertProbeResponse?
+        SlowCallWatchdog.mark(Self.askingSystemAlertPhase)
         switch await d.systemAlert() {
         case .value(let answer): probe = answer
         case .notAnswerable:
@@ -78,6 +79,7 @@ extension MCPServer {
         guard let alert = probe, alert.present else {
             // システムのアラートが無く、アプリ内のアラートに名指したボタンがあればそれを押す(計測: アプリ内のお知らせで断られ →
             // OK を押す → 撃ち直す、の2往復を払っていた。システムのアラートと同じく押すのは名指したボタンだけ)
+            SlowCallWatchdog.mark(Self.pressingInAppAlertPhase)
             if let pressed = try await pressInAppAlertButton(label, driver: d, args: args, restFollows: restFollows) { return (pressed, false) }
             // **前面がアプリ内のアラートなら、それとボタンの ref を名指す**(計測: アプリ内アラートへ alertButton を撃ち、
             // この断りだけでは何で押すのか分からなかった)。撮り直すのは断る経路だけ
@@ -96,7 +98,9 @@ extension MCPServer {
         // **SpringBoard へ向けた後の失敗(木が読めない・ref が古い・横向きで 422)でも元のアプリへ向け直して抜ける**
         // (向けたまま抜けると、以後の ft_snapshot は「ホーム画面の木」・ft_status は springboard と言い続ける)
         func reattachOnFailure() async { if let app = returnTo { try? await d.attach(bundleID: app) } }
+        SlowCallWatchdog.mark(Self.pointingAtSpringBoardPhase)
         try await d.launch(bundleID: Self.springboardBundleID)
+        SlowCallWatchdog.mark(Self.readingSpringBoardPhase)
         let board: SnapshotResponse
         do { board = try await d.snapshot() } catch { await reattachOnFailure(); throw error }
         // **アラートの中の button だけ**を見る(ホーム画面にも同じ文字のアイコンがありうる)
@@ -106,6 +110,7 @@ extension MCPServer {
             throw MCPError("alertButton: the alert \(title) listed \"\(label)\" but SpringBoard's tree has"
                 + " no such button inside an alert (it may have just closed) — nothing was tapped")
         }
+        SlowCallWatchdog.mark(Self.tappingAlertButtonPhase)
         do { try await d.tap(ref: button.ref) } catch { await reattachOnFailure(); throw error }
         recordAction(InteractionLog.Entry(
             step: nil,
@@ -115,6 +120,7 @@ extension MCPServer {
         var back = " The session is still pointed at SpringBoard (the app to return to is not known) —"
             + " ft_launch your app with resume: true to go back to it with its state kept."
         if let app = returnTo {
+            SlowCallWatchdog.mark(Self.reattachingPhase)
             do {
                 try await d.attach(bundleID: app)
                 back = " The session is back on \(app)."
@@ -142,12 +148,14 @@ extension MCPServer {
               let button = AlertTreeScope.buttonElements(of: alert, in: tree)
                 .first(where: { Self.alertButtonMatches($0.label, label) }) else { return nil }
         let title = RefGuard.describe(alert)
+        SlowCallWatchdog.mark(Self.tappingAlertButtonPhase)
         try await d.tap(ref: button.ref)
         recordAction(InteractionLog.Entry(
             step: nil,
             unresolved: "pressed \"\(label)\" on the app's \(title) — in a scenario, tap that button where the alert appears",
             summary: "tap in-app alert button \"\(label)\""), args: args)
         let pressed = "Pressed \"\(label)\" on the app's \(title)."
+        SlowCallWatchdog.mark(Self.readingInAppAlertAfterPhase)
         let after = try await d.snapshot(bypassingCache: d.supportsCacheBypass)
         guard let front = AlertTreeScope.frontInAppAlert(in: after) else { return pressed }
         let named = " After the press, \(RefGuard.describe(front)) is in front of the app"

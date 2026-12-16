@@ -582,6 +582,7 @@ extension MCPServer {
             if let priorElement, let elements = lastSnapshots[Self.sessionKey(args)]?.elements {
                 switch TapTargetGeometry.typeTargetVerdict(priorElement, in: elements) {
                 case .textInput:
+                    SlowCallWatchdog.mark(Self.askingFieldTouchablePhase)
                     // XCUITest が押せないと答えた欄は撃たずに断る(DSL の type と同じ門。DR-252)。容器は欄ではないので聞かない
                     try await clippedRefTouchRefusal(priorElement, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
                                                      operation: "type", driver: typeDriver, args: args, field: true,
@@ -603,6 +604,7 @@ extension MCPServer {
         // ブリッジに stale-ref で断られる。DSL の `relocateAfterClear` と同じ規律)
         var relocatedNativeRef: Int?
         if wantsReplace {
+            SlowCallWatchdog.mark(Self.clearingFieldPhase)
             do {
                 try await typeDriver.clearInput(ref: targetRef.map { nativeRef($0, args: args) })
             } catch {
@@ -633,6 +635,7 @@ extension MCPServer {
                             + " ft_type the new text")
                     }
                 }
+                SlowCallWatchdog.mark(Self.readingAfterClearPhase)
                 var afterClear: SnapshotResponse? = try await readAfterClear()
                 var refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
                 if refoundField == nil, let shown = afterClear, KeyboardWait.isShown(shown),
@@ -703,6 +706,7 @@ extension MCPServer {
             // 入れ先が一意に決まらなければ焦点の欄へ送るが、**焦点が叩いた欄の外に
             // あることは警告に出す**(typedIntoNote の「どこへ入ったか」と対で読める)
             var rescuedNativeRef: Int?
+            SlowCallWatchdog.mark(Self.checkingFocusPhase)
             if targetRef == nil, !content.contains("\n"),
                let tapped = lastTapTargets[Self.sessionKey(args)],
                let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
@@ -734,6 +738,7 @@ extension MCPServer {
             let keyboardBeforeType = lastSnapshots[Self.sessionKey(args)]
             // 事後の照合の「打つ前」(`TypedInputCheck`。DSL と同じ入口)。ref なしは前の数が要る形だけ打つ直前に木を読む
             let typedPrior: TypedInputCheck.Prior
+            SlowCallWatchdog.mark(Self.readingBeforeTypingPhase)
             if let priorElement {
                 typedPrior = TypedInputCheck.Prior(target: priorElement, priorValue: priorValue ?? "", replace: wantsReplace,
                                                    treeBefore: treeBeforeType)
@@ -744,6 +749,7 @@ extension MCPServer {
                 typedPrior = TypedInputCheck.Prior(focusedIn: nil)
             }
             var bridgeReadTheFieldBack = false
+            SlowCallWatchdog.mark(Self.sendingTextPhase)
             do {
                 do {
                     try await typeDriver.type(ref: resolvedTypeRef, text: content)
@@ -796,6 +802,7 @@ extension MCPServer {
             // Android は焦点ノードを読み返すので ref なしでも検証される。
             // **replace のときはここでは読み返さない** —— 下の replaceVerificationNote が
             // 同じ理由(生読み・settle-lite 基準を壊さない)で改めて読むので、二重に払わない
+            SlowCallWatchdog.mark(Self.readingWhereTextWentPhase)
             if targetRef == nil, !wantsReplace {
                 // **注意書きで済ませず、ここで確かめる**: iOS の XCUITest ランナーは ref から
                 // 対象を引けたときだけ TypeReadback を回すので、ref なしは無検証で OK が返る。
@@ -818,6 +825,7 @@ extension MCPServer {
             // **secure 欄の文字数・改行入りの宛先の照合**(判定は DSL と共有 = `TypedInputVerdict`)。ref あり / なしとも。
             // 打った文字は既に届いているので、失敗にしても撃ち直しは勧めない
             let isAndroidTarget = Self.platformName(args) == "android"
+            SlowCallWatchdog.mark(Self.checkingTypedTextPhase)
             if TypedInputCheck.needsAfterRead(prior: typedPrior, text: content, isAndroid: isAndroidTarget),
                let fresh = await cachedVerification(),
                let failure = TypedInputCheck.failure(prior: typedPrior, text: content, isAndroid: isAndroidTarget,
@@ -853,6 +861,7 @@ extension MCPServer {
                 // **タップの直後に撃たない**(下の awaitFocus): 直前に別の欄へ入力していると
                 // フォーカスの移動が間に合わず、Enter が**前の欄**へ飛んで黙って何も起きない
                 // (Android で観測。ime カウンタが増えなかった)
+                SlowCallWatchdog.mark(Self.focusingFieldPhase)
                 try await typeDriver.tap(ref: nativeTarget)
                 note += await awaitFocus(ref: ref, driver: typeDriver, args: args)
             }
@@ -875,6 +884,7 @@ extension MCPServer {
                 + waitForWithoutSnapshotAfterNote(args)
                 + afterBody)
         }
+        SlowCallWatchdog.mark(Self.pressingEnterPhase)
         do {
             try await typeDriver.pressEnter()
         } catch {
