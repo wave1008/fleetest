@@ -65,6 +65,14 @@ final class MCPGuidanceTests: XCTestCase {
         XCTAssertTrue(text.contains("*text*"), text)
     }
 
+    /// **まだ読んでいない画面のラベルを推測して waitFor に書かない**。計測(Apple マップ): 「経路」「出発」を推測で待ち、
+    /// 外れた3回で約 12.7 秒(ツール所要の 22%)を払った
+    func testInstructionsSayNotToWaitForAGuessedLabel() {
+        let text = MCPServer.serverInstructions
+        XCTAssertTrue(text.contains("a guessed label misses"), text)
+        XCTAssertTrue(text.contains("leave waitFor out"), text)
+    }
+
     /// **案内は1箇所だけ**(2026-08-10 のスキーマ痩身)。個別ツールの説明へ同じ文言を複製すると、
     /// 全ツールぶん毎セッションのコンテキスト費用になる —— 複製を求められたことがあるが、
     /// 同じ効果は instructions 1箇所で得られる

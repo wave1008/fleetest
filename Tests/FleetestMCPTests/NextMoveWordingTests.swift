@@ -63,4 +63,11 @@ final class NextMoveWordingTests: XCTestCase {
         let description = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_clear_app_data" }?["description"] as? String ?? ""
         XCTAssertTrue(description.contains("runs do not reset app data"), description)
     }
+
+    /// Android の system アプリは先に ft_launch したものしか消せない(`clearAppDataSystemTargetRefusal`)。説明に無いと
+    /// 計測で「消す → 断られる → 起動 → 消す」と2手増えた(Google マップ)ので、順序を説明に書いておく
+    func testClearAppDataDescriptionStatesLaunchFirstForAndroidSystemApps() {
+        let description = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_clear_app_data" }?["description"] as? String ?? ""
+        XCTAssertTrue(description.contains("ft_launch, ft_clear_app_data, then ft_launch again"), description)
+    }
 }

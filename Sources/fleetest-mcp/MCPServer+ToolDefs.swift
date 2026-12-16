@@ -170,7 +170,10 @@ extension MCPServer {
         right after the action, and if it looks identical to the tree before the action (a \
         likely sign a transition has not finished) it is re-read once after a short wait. If an \
         animation is still running after that, pass waitFor (a selector to wait for on the \
-        resulting screen) instead of repeating the action. On a screen that refreshes in place \
+        resulting screen) instead of repeating the action. Wait for a label or #id you have \
+        already seen in a tree: on a screen you have not read yet, a guessed label misses and \
+        costs the whole wait — leave waitFor out (snapshotAfter shows what came up) or pass \
+        waitForChange: true. On a screen that refreshes in place \
         (a re-run search, a pull-to-refresh) waitFor matches the OLD content immediately and does \
         not wait — pass waitForChange: true there instead. waitForChange means "something \
         changed", not "the final content arrived": a screen that first shows a loading or empty \
@@ -438,7 +441,8 @@ extension MCPServer {
             + "reinstalls instead — pass packagePath or ft_install first. Apple apps (com.apple.*): Simulator "
             + "only — the data container and its app group containers are emptied (the reply lists what was "
             + "and was not wiped); refused on a physical iPhone, for SpringBoard, and when the target cannot be confirmed "
-            + "as a Simulator (pass udid)", [
+            + "as a Simulator (pass udid). Android preinstalled (system) apps such as Maps: wiped only after ft_launch "
+            + "has started them in this session, else refused — ft_launch, ft_clear_app_data, then ft_launch again", [
             "bundleId": bundleIdProperty,
             "packagePath": ["type": "string", "description": "iOS physical device: .app/.ipa to "
                 + "reinstall (default: the last ft_install)"],
