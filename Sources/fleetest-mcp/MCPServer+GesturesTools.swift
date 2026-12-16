@@ -1173,7 +1173,8 @@ extension MCPServer {
         // 覆う面・木と画面の食い違い(ft_tap の verifiedRef と同じ探針・同じメモ。SpringBoard へ attach 中は言わない)
         var screenProbe = ""
         if let snapshot, launchedBundleIDs[Self.sessionKey(args)] != "com.apple.springboard" {
-            screenProbe = await memoizedScreenProbe(element, fresh: snapshot, driver: driver, args: args, operation: operation)
+            screenProbe = await memoizedScreenProbe(element, fresh: snapshot, driver: driver, hitTests: HitTestMemo(driver: driver),
+                                                    args: args, operation: operation)
         }
         return refFrontAppNote(snapshot, args: args) + RefGuard.preTapWarnings(
             element, keyboardOcclusion: keyboard,

@@ -684,12 +684,13 @@ extension MCPServer {
             case .found(let found, _), .ghost(let found):
                 landedRef = found.ref
                 landed = " → [\(found.ref)] \(RefGuard.describe(found))"
+                let hitTests = HitTestMemo(driver: scrollDriver)
                 landedHidden = await !Self.hiddenUnderChromeWarning(
-                    found, nativeRef: nativeRef(found.ref, args: args), in: after, driver: scrollDriver).isEmpty
+                    found, nativeRef: nativeRef(found.ref, args: args), in: after, hitTests: hitTests).isEmpty
                 // 「画面にある」「スクロールした」と言い切る前に1件だけ直接聞く(上のゲートは覆う相手が居ない
                 // 「描かれていないだけ」の形で開かない = 隠れたバーのボタンを「already on screen」と言っていた。1件 72〜146ms で探索の所要に比べ小さい)
                 if !landedHidden {
-                    landedHidden = await Self.isReportedNotHittable(nativeRef: nativeRef(found.ref, args: args), driver: scrollDriver)
+                    landedHidden = await Self.isReportedNotHittable(nativeRef: nativeRef(found.ref, args: args), hitTests: hitTests)
                 }
                 landedUnderKeyboard = KeyboardOcclusion.resolve(
                     reported: after.keyboardFrame, in: after.elements, screen: after.screen).covers(found)

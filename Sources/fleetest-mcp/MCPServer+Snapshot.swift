@@ -983,12 +983,12 @@ extension MCPServer {
     /// 問い合わせ対象が外れたという推論は成り立たないので聞かない(覆いは聞く)
     /// `operation` = 文言の操作名(ft_tap の経路は "tap"。ref のジェスチャは "double tap" / "drag" / "pinch")
     static func screenNotRepresentedWarning(_ found: ElementInfo, nativeRef: Int, otherNativeRefs: [Int], driver: AppDriver,
-                                            insideInAppAlert: Bool, operation: String) async -> String {
+                                            hitTests: HitTestMemo, insideInAppAlert: Bool, operation: String) async -> String {
         let covering = await systemUICoveringWarning(found, driver: driver, operation: operation)
         if !covering.isEmpty { return covering }
         if insideInAppAlert { return "" }
         return await treeDoesNotMatchScreenWarning(found, nativeRef: nativeRef, otherNativeRefs: otherNativeRefs,
-                                                   driver: driver, operation: operation)
+                                                   hitTests: hitTests, operation: operation)
     }
 
     /// **`screenNotRepresentedWarning` を毎タップ聞き直さない**。
@@ -1004,7 +1004,7 @@ extension MCPServer {
     ///
     /// **アラートはここで聞かない**(`verifiedRef` / `verifiedElement` が毎回聞いて断る。`systemAlertGate` 参照)
     func memoizedScreenProbe(_ found: ElementInfo, fresh: SnapshotResponse,
-                             driver: AppDriver, args: [String: Any], operation: String) async -> String {
+                             driver: AppDriver, hitTests: HitTestMemo, args: [String: Any], operation: String) async -> String {
         let key = Self.sessionKey(args)
         // **要素も鍵に入れる**: 答えには要素ごとに変わるもの(`/hittable`・警告の中の名指し)が
         // 混ざる。木の指紋だけで使い回すと、同じ画面の別の要素へ前の要素の答えが返る(全面の覆いの警告が前の要素を
@@ -1023,7 +1023,7 @@ extension MCPServer {
         let others = fresh.elements.filter { $0.ref != found.ref && !($0.label ?? "").isEmpty && TapTargetGeometry.platformShouldResolve($0) }
             .prefix(2).map { nativeRef($0.ref, args: args) }
         let warning = await Self.screenNotRepresentedWarning(found, nativeRef: nativeRef(found.ref, args: args), otherNativeRefs: others,
-                                                             driver: driver, insideInAppAlert: insideAlert,
+                                                             driver: driver, hitTests: hitTests, insideInAppAlert: insideAlert,
                                                              operation: operation)
         lastScreenProbe[key] = (fingerprint, warning)
         return warning
@@ -1284,12 +1284,12 @@ extension MCPServer {
     /// `nativeRef` = ブリッジの番号(`found.ref` はセッションの番号 = 最初の世代以外は別の要素を指す)
     /// `otherNativeRefs` = 同じ木の別の要素。どれかが引き当てられたらアプリは問い合わせ対象のまま = 帰属を言わない(連絡先の検索結果の行だけが引き当てられない形。スイッチャーでは全要素 12/12 が引き当てられない)
     static func treeDoesNotMatchScreenWarning(_ found: ElementInfo, nativeRef: Int, otherNativeRefs: [Int],
-                                              driver: AppDriver, operation: String = "tap") async -> String {
+                                              hitTests: HitTestMemo, operation: String = "tap") async -> String {
         guard TapTargetGeometry.platformShouldResolve(found),
-              (try? await driver.hitTest(ref: nativeRef)) == .unresolvable
+              await hitTests.answer(nativeRef: nativeRef) == .unresolvable
         else { return "" }
         for other in otherNativeRefs {
-            if let answer = try? await driver.hitTest(ref: other), answer != .unresolvable { return "" }
+            if let answer = await hitTests.answer(nativeRef: other), answer != .unresolvable { return "" }
         }
         return " (warning: the platform cannot find \(RefGuard.describe(found)) at all, even though"
             + " the tree just listed it — the app is no longer the one being queried (the app"
@@ -1300,8 +1300,8 @@ extension MCPServer {
     }
 
     /// ゲートなしでヒットテストだけ聞く。`.hittable(false)` と断言されたときだけ true(答えられない・失敗は黙る)
-    static func isReportedNotHittable(nativeRef: Int, driver: AppDriver) async -> Bool {
-        (try? await driver.hitTest(ref: nativeRef)) == .hittable(false)
+    static func isReportedNotHittable(nativeRef: Int, hitTests: HitTestMemo) async -> Bool {
+        await hitTests.answer(nativeRef: nativeRef) == .hittable(false)
     }
 
     /// **木では答えられない「上のクロムの下へ潜っているか」をプラットフォームに聞く**(iOS だけ)。
@@ -1314,10 +1314,10 @@ extension MCPServer {
     /// 木の限界を別の推測で置き換えないため、`false` と断言されたときだけ言う
     /// `nativeRef` = ブリッジの番号(`found.ref` はセッションの番号 = 最初の世代以外は別の要素を指す)
     static func hiddenUnderChromeWarning(_ found: ElementInfo, nativeRef: Int, in fresh: SnapshotResponse,
-                                         driver: AppDriver) async -> String {
+                                         hitTests: HitTestMemo) async -> String {
         guard TapTargetGeometry.suspectedHiddenUnderChrome(found, in: fresh.elements,
                                                            screen: fresh.screen),
-              (try? await driver.hitTest(ref: nativeRef)) == .hittable(false)
+              await hitTests.answer(nativeRef: nativeRef) == .hittable(false)
         else { return "" }
         return " (warning: the platform reports \(RefGuard.describe(found)) is NOT hittable at its"
             + " reported position — it is scrolled under the navigation bar or another overlay, so"
@@ -1469,6 +1469,8 @@ extension MCPServer {
                 throw MCPError(refusal)
             }
             let labelNote = retarget
+            // クロムの下の確認と画面の確認は同じ要素を聞く(この照合の中だけ答えを使い回す。HitTestMemo)
+            let hitTests = HitTestMemo(driver: driver)
             // **ghost でなくても別の物に当たり得る**2形(上に描かれた overlay / 同一矩形への
             // 積み重なり)。どちらも容器の内側なので RefGuard.relocate では .found になる
             let overlap = originNote
@@ -1484,12 +1486,12 @@ extension MCPServer {
                 // 貼り付く見出しの下(DSL は送って外す。判定は TapTargetGeometry.pinnedBandNote)
                 + (TapTargetGeometry.pinnedBandNote(for: found, in: fresh.elements, operation: "touch") ?? "")
                 + (await Self.hiddenUnderChromeWarning(found, nativeRef: nativeRef(found.ref, args: args),
-                                                       in: fresh, driver: driver))
+                                                       in: fresh, hitTests: hitTests))
                 // SpringBoard に attach している間は「面がアプリを覆っている」系の注記を出さない
                 // —— その面(許可アラート等)のボタンを撃っている最中に「SpringBoard へ attach して
                 // 読め」と言うことになる(実機 iPhone 13 で実際に出た)
                 + (launchedBundleIDs[Self.sessionKey(args)] == "com.apple.springboard" ? ""
-                    : await memoizedScreenProbe(found, fresh: fresh, driver: driver, args: args, operation: operation))
+                    : await memoizedScreenProbe(found, fresh: fresh, driver: driver, hitTests: hitTests, args: args, operation: operation))
             // **容器の縁にまたがる行**(DSL は内側へ寄せてから撃つ。MCP は ref を撃つだけなので警告する)。
             // 判定は DSL と共有(`TapTargetGeometry.straddlingContainerEdge`)
             let straddle = Self.straddleWarning(found, in: fresh.elements, operation: operation)
