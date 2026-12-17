@@ -139,8 +139,8 @@ export const panelsStrings = {
     en: "Enable FM-based screenLooksLike (Experimental, macOS 27+)",
   },
   "panels.runProfile.ocrTextVisibilityCheckLabel": {
-    ja: "OCRを使用したテキストの可視性検証を有効にする",
-    en: "Enable OCR-based text visibility check",
+    ja: "OCRを使用したテキストの可視性検証を有効にする(Experimental, macOS 27+)",
+    en: "Enable OCR-based text visibility check (Experimental, macOS 27+)",
   },
   "panels.runProfile.preferCheckStateClassifierLabel": {
     ja: "チェック状態の判定はCheckStateClassifierによる視覚検証を優先する",
