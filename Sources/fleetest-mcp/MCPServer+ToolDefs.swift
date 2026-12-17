@@ -154,8 +154,8 @@ extension MCPServer {
         unscoped [n] or the first of several can differ in a scenario run in the default inapp-boost mode); if it \
         matches none, nothing is sent and the call is refused, naming any alert in front of the app.
 
-        Exploring included (but while writing a scenario, step through screens you have not seen one call at a time — \
-        accuracy first): whenever the tree you just read already shows the targets of the next two or \
+        Exploring included (but while writing a scenario, step through screens you have not seen one call at a time): \
+        whenever the tree you just read already shows the targets of the next two or \
         more steps, send them as one ft_batch — one call and one approval instead of one per step, and the \
         reply is the screen after the last step. Typical: tap a field — or a box that opens a search screen — and type \
         into it without reading the screen in between \
