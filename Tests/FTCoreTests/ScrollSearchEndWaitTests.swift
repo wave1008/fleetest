@@ -12,12 +12,21 @@ private final class LateFooterDriver: AppDriver {
     private let appearsAfterSeconds: TimeInterval?
     private var endReachedAt: Date?
 
-    init(appearsAfterSwipes: Int, appearsAfterSeconds: TimeInterval? = nil) {
+    /// true なら一覧は1度も動かない(開いた直後の読み込み中)。出る時刻は探索の開始(最初の読み)から数える
+    private let frozen: Bool
+    private var firstReadAt: Date?
+
+    init(appearsAfterSwipes: Int, appearsAfterSeconds: TimeInterval? = nil, frozen: Bool = false) {
         self.appearsAfterSwipes = appearsAfterSwipes
         self.appearsAfterSeconds = appearsAfterSeconds
+        self.frozen = frozen
     }
 
     private func footerShown() -> Bool {
+        if frozen, let appearsAfterSeconds {
+            if firstReadAt == nil { firstReadAt = Date() }
+            return Date().timeIntervalSince(firstReadAt!) >= appearsAfterSeconds
+        }
         if let appearsAfterSeconds {
             guard swipeCount >= 2 else { return false }
             if endReachedAt == nil { endReachedAt = Date() }
@@ -42,7 +51,7 @@ private final class LateFooterDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection) async throws { swipeCount += 1 }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { swipeCount += 1 }
     func snapshot() async throws -> SnapshotResponse {
-        let y = 600 - Double(min(swipeCount, 2)) * 40
+        let y = frozen ? 600 : 600 - Double(min(swipeCount, 2)) * 40
         var elements = [ElementInfo(ref: 1, type: "clickable", identifier: "anchor", label: "行", value: nil,
                                     placeholder: nil, enabled: true,
                                     frame: FTRect(x: 16, y: y, width: 370, height: 56), depth: 1)]
@@ -58,8 +67,8 @@ private final class LateFooterDriver: AppDriver {
 
 final class ScrollSearchEndWaitTests: XCTestCase {
 
-    private func step(waitSeconds: Double?, maxSwipes: Int = 12) -> FlowStep {
-        var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "btn_retry"), direction: "up", maxSwipes: maxSwipes)
+    private func step(waitSeconds: Double?, maxSwipes: Int = 12, action: String = "scrollTo") -> FlowStep {
+        var step = FlowStep(action: action, locator: FlowLocator(id: "btn_retry"), direction: "up", maxSwipes: maxSwipes)
         step.timeout = waitSeconds
         return step
     }
@@ -108,5 +117,24 @@ final class ScrollSearchEndWaitTests: XCTestCase {
         XCTAssertTrue(result.found)
         XCTAssertLessThanOrEqual(driver.swipeCount, control.swipeCount,
                                  "待つ間に払った(対照 \(control.swipeCount) 本)")
+    }
+
+    /// waitSeconds: を書かない tap は、動いた後に着いた端では待たない(DR-291): 端に着いて 1.5 秒後に出る要素を待たずに打ち切る
+    func testTapWithoutAWrittenBudgetDoesNotWaitAtTheEndAfterMoving() async throws {
+        let driver = LateFooterDriver(appearsAfterSwipes: .max, appearsAfterSeconds: 1.5)
+        var phase = StepExecutor.PhaseAccumulator()
+        let result = try await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .runScrollSearch(step: step(waitSeconds: nil, action: "tap"), phase: &phase)
+        XCTAssertFalse(result.found, "動いた後の端で既定の予算を待った")
+        XCTAssertTrue(result.contentEverMoved)
+    }
+
+    /// 対照: 1度も動かない一覧(開いた直後の読み込み中)なら、waitSeconds: を書かない tap も既定の予算の内は待って見つける(DR-291)
+    func testTapWithoutAWrittenBudgetWaitsWhenNothingEverMoved() async throws {
+        let driver = LateFooterDriver(appearsAfterSwipes: .max, appearsAfterSeconds: 1.5, frozen: true)
+        var phase = StepExecutor.PhaseAccumulator()
+        let result = try await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .runScrollSearch(step: step(waitSeconds: nil, action: "tap"), phase: &phase)
+        XCTAssertTrue(result.found, "1度も動かない探索で既定の予算を待たなかった")
     }
 }

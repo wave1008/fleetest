@@ -902,7 +902,7 @@ extension StepExecutor {
                     }
                     let redirectPending = ContainerRedirect.target(in: snapshot, step: step, vertical: vertical, alreadyTried: containerRedirectTried,
                                                                    contentEverMoved: contentEverMoved, liftedModal: false) != nil
-                    if unmovedRounds >= Self.unmovedRoundsToStopSearch, !redirectPending, let budget = ScrollSearchVerdict.endWaitBudget(stepTimeout: step.timeout, action: step.action, defaultTimeout: tunables.defaultTimeout),
+                    if unmovedRounds >= Self.unmovedRoundsToStopSearch, !redirectPending, let budget = ScrollSearchVerdict.endWaitBudget(stepTimeout: step.timeout, action: step.action, contentEverMoved: contentEverMoved, defaultTimeout: tunables.defaultTimeout),
                        clock.now - ScrollSearchVerdict.endWaitStart(contentEverMoved: contentEverMoved, searchStart: searchStart,
                                                      firstEndClaim: &firstEndClaim, now: clock.now) < .seconds(budget) {
                         let waitStart = clock.now
@@ -1050,7 +1050,7 @@ extension StepExecutor {
                         }
                         // 予算の待ちを払い直しのために飛ばした回(上の redirectPending)は、払い直しが動かなかった・撃てなかった
                         // (整定した木で門が閉じた)なら、予算が残っていれば待ちへ戻る(払わずに読み直す)。待たずに打ち切ると書かれた予算を縮める
-                        if redirectPending, let budget = ScrollSearchVerdict.endWaitBudget(stepTimeout: step.timeout, action: step.action, defaultTimeout: tunables.defaultTimeout),
+                        if redirectPending, let budget = ScrollSearchVerdict.endWaitBudget(stepTimeout: step.timeout, action: step.action, contentEverMoved: contentEverMoved, defaultTimeout: tunables.defaultTimeout),
                            clock.now - ScrollSearchVerdict.endWaitStart(contentEverMoved: contentEverMoved, searchStart: searchStart,
                                                          firstEndClaim: &firstEndClaim, now: clock.now) < .seconds(budget) {
                             containerRedirectTried = true

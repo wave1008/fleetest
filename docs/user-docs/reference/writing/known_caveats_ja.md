@@ -210,7 +210,7 @@
 ### スクロール(scrollTo, scrollDown, withScrollDown, scrollFrame, …)
 
 - [iOS の inapp-boost モードの送りは慣性を持たない](../commands/scroll_ja.md#注意点) — 1回の送りは xcuitest(MCP)より短く(SwiftUI・UIKit・React Native で約半分)、scrollDown() の後に見えている前提で書いた tap・exist はモードで分かれます。行き先は scrollTo か tap(scroll:) で書きます(探索は進んだ距離で数えるので、作成時に届けば本番でも届きます)。キーボードは先に閉じます。
-- [scrollToBottom() の後に非同期で足される末尾の行](../commands/scroll_ja.md#注意点) — 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗・再試行ボタン等)は窓の下に残ることがあります。`exist(..., scroll: .down)` や `tap(..., scroll: .down)` で探します。
+- [scrollToBottom() の後に非同期で足される末尾の行](../commands/scroll_ja.md#注意点) — 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗・再試行ボタン等)は窓の下に残ることがあります。`exist(..., scroll: .down)` や `tap(..., waitSeconds: 5, scroll: .down)` で探します(`tap` は `waitSeconds:` が無いと端で待ちません)。
 - [Android で横にしか動かないと申告する `scrollFrame:` を縦に送る・探すとスワイプせずに失敗する](../commands/scroll_ja.md#注意点) — 縦にスワイプすると項目のタップになるためです。その領域の軸(`scroll: .left / .right`)で送るか、縦に動く領域を指定します。
 - [Android で縦の一覧の上から枠なしで横にスワイプすると行を押すことがある](../commands/scroll_ja.md#注意点) — 横のスワイプは画面の中ほどから始まるためです。横に送る領域は `scrollFrame:` で指定します。
 - [Android の画面最下端の帯にかかった `scrollFrame:` は帯より上でスワイプする](../commands/scroll_ja.md#注意点) — 枠の全体が帯の中ならスワイプせずに失敗します。先に画面を送って枠を帯より上へ出します。

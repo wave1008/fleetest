@@ -418,10 +418,13 @@ extension ScrollSearchVerdict {
                     + (takesScrollFrame ? "scrollFrame:" : "\(withScrollBlock)(scrollFrame: …) { }") + named + "."))
     }
 
-    /// 探索が端で動かないときに中身が増えるのを待つ予算。`waitSeconds:` を書かない触る操作も exist / select と同じ既定(`tunables.defaultTimeout`)の内は
-    /// 待つ(端で動かないときだけ = 緑の経路は遅くならない)。scrollTo・notExist は書かれたときだけ(毎回の「無い」の確認を遅くしない)
-    static func endWaitBudget(stepTimeout: Double?, action: String?, defaultTimeout: Double) -> Double? {
+    /// 探索が端で動かないときに中身が増えるのを待つ予算。書かれた `waitSeconds:` はいつでもそれ。書かれていない触る操作は、**1度も動かなかった
+    /// 探索だけ** exist / select と同じ既定(`tunables.defaultTimeout`)の内は待つ(開いた直後の読み込み中・骨組みは作成時に見分けられず、
+    /// 書く側に任せると時々の赤になる。DR-291)。動いた後に着いた端は待たない(下端で続きを読む一覧は書く側が `waitSeconds:` を書く。
+    /// 待つと見つからない赤の run が既定の秒数だけ延びる。DR-291)。scrollTo・notExist は書かれたときだけ(毎回の「無い」の確認を遅くしない)
+    static func endWaitBudget(stepTimeout: Double?, action: String?, contentEverMoved: Bool, defaultTimeout: Double) -> Double? {
         if let stepTimeout { return stepTimeout }
+        guard !contentEverMoved else { return nil }
         return action.map(TouchAction.interactsByTouch) == true ? defaultTimeout : nil
     }
 

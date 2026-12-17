@@ -356,8 +356,9 @@ extension StepExecutor {
     /// 書かれていない探索だけ(書かれた予算は使い切った後なので、足せと言わない)。止めた理由が前面を離れた・別の軸のときは言わない
     static func loadingWaitHint(_ step: FlowStep, _ result: ScrollSearchResult?) -> String {
         guard result?.stoppedUnmoving == true, step.timeout == nil, result?.appLeftForeground == nil else { return "" }
-        // 触る操作は既定の予算を使い切った後(`endWaitBudget`)なので「長い」を添える。scrollTo・notExist は既定で待たない
-        let longer = step.action.map(TouchAction.interactsByTouch) == true ? "a longer " : ""
+        // 既定の予算を使い切った後(`endWaitBudget` = 1度も動かなかった触る操作)だけ「長い」を添える。動いた後の端・scrollTo・notExist は既定で待たない
+        let usedDefault = step.action.map(TouchAction.interactsByTouch) == true && result?.contentEverMoved != true
+        let longer = usedDefault ? "a longer " : ""
         return FailureTextLayout.remedyLine("If the screen was still loading (a skeleton or a trailing spinner), add \(longer)waitSeconds: so the search waits for more content before stopping.")
     }
 

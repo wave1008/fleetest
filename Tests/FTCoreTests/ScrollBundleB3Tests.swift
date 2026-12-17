@@ -8,14 +8,17 @@ final class ScrollBundleB3Tests: XCTestCase {
         ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 0)
     }
 
-    /// waitSeconds: を書かない探索も既定の待ち(exist と同じ 5 秒)の内は端で待つ。既定はリテラルで固定する
-    func testEndWaitBudgetFallsBackToTheDefaultTimeout() {
+    /// waitSeconds: を書かない触る操作は、1度も動かなかった探索だけ既定の待ち(exist と同じ 5 秒)の内は端で待つ。
+    /// 動いた後の端は待たない(DR-291)。書かれた waitSeconds: は動いた後でも効く。既定はリテラルで固定する
+    func testEndWaitBudgetFallsBackToTheDefaultTimeoutOnlyWhenNothingMoved() {
         XCTAssertEqual(RunTunables().defaultTimeout, 5)
-        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "tap", defaultTimeout: RunTunables().defaultTimeout), 5)
-        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: 12, action: "tap", defaultTimeout: 5), 12)
-        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: 0, action: "tap", defaultTimeout: 5), 0)
-        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "scrollTo", defaultTimeout: 5))
-        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: nil, defaultTimeout: 5))
+        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "tap", contentEverMoved: false,
+                                                         defaultTimeout: RunTunables().defaultTimeout), 5)
+        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "tap", contentEverMoved: true, defaultTimeout: 5))
+        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: 12, action: "tap", contentEverMoved: true, defaultTimeout: 5), 12)
+        XCTAssertEqual(ScrollSearchVerdict.endWaitBudget(stepTimeout: 0, action: "tap", contentEverMoved: false, defaultTimeout: 5), 0)
+        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: "scrollTo", contentEverMoved: false, defaultTimeout: 5))
+        XCTAssertNil(ScrollSearchVerdict.endWaitBudget(stepTimeout: nil, action: nil, contentEverMoved: false, defaultTimeout: 5))
     }
 
     /// 横の棚の窓の外(横にだけ外れた)カードは縦の払いで戻さない。縦にも外れた対象は従来どおり戻す
