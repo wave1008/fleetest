@@ -254,6 +254,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### tap, tapAppIcon
 - [`scroll: .noScroll` does not bring back a target reported outside its list](../commands/tap.md#notes) — the step fails without tapping; leave out `scroll:` to have it scrolled back and pressed.
+- [Whether rows outside the screen are in the element list depends on the screen size](../commands/tap.md#notes) — a row pressed without `scroll:` on a large screen can fail as not found on a small one; write `scroll:` for a target that may be outside the screen.
 - [Covered-element handling applies only where draw order is known](../commands/tap.md#notes) — the next three notes apply to UIKit/React Native on iOS inapp-boost and Views/React Native on Android.
 - [Several matches, first one covered](../commands/tap.md#notes) — an uncovered match is tapped with a note; if every match is covered, nothing is tapped and the step fails.
 - [Centre under a tab bar or footer](../commands/tap.md#notes) — the list scrolls once, then the visible part is pressed with a note; a part thinner than 8pt/8dp fails without tapping.
