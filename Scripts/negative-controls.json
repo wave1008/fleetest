@@ -124,6 +124,34 @@
       }
     },
     {
+      "project": "E2E-iOS", "file": "88_逆走査の判定.swift", "profile": "ios-xcuitest", "os": "ios",
+      "class": "逆走査の判定",
+      "guards": "xcuitest モードで、逆走査を通り過ぎた根拠のある探索でだけ撃つ(DR-337)。S0010 = 枠なしの払いが慣性で行を飛ばした探索は逆走査で拾って押せる(見えている行だけを木に出す一覧)。S0020 = 帯の外の行も木に出す UITableView を容器の長さ近く流した探索は、共通の行が木に残っても容器の中に残らないので端で見つからなければ逆走査する(画面の長さで量ると「通り過ぎていない」と読んで撃たなかった)",
+      "watches": ["Sources/FTCore/ScrollRecoveryGeometry.swift", "Sources/FTCore/ScrollTravel.swift", "Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "Sources/FTCore/StepExecutor+Settle.swift", "E2EAppIOS/Sources/Screens/JumpScreen.swift"],
+      "scenarios": {
+        "S0010": { "expect": "green", "noteTextContains": ["found by sweeping back after overshooting it"] },
+        "S0020": { "expect": "red", "command": "scrollTo", "detailContains": ["reverse sweep of"], "detailNotContains": ["it did not sweep back the opposite way"] }
+      }
+    },
+    {
+      "project": "E2EX-iOS", "file": "89_貼り付く見出しの逆走査.swift", "profile": "ios-xcuitest", "os": "ios",
+      "class": "貼り付く見出しの逆走査",
+      "guards": "xcuitest モードの SwiftUI の貼り付く見出しの一覧(List(.plain))で無い行を探すと、払い1本が容器の長さ近く流れて前の読みの行が容器に残らない = 逆走査する(DR-337)。押されて少しだけ動く見出しを重なりの証拠に数えない",
+      "watches": ["Sources/FTCore/ScrollRecoveryGeometry.swift", "Sources/FTCore/ScrollTravel.swift", "Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "E2EXAppIOS/Sources/Screens/StickyScreen.swift"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "scrollTo", "detailContains": ["reverse sweep of"], "detailNotContains": ["it did not sweep back the opposite way"] }
+      }
+    },
+    {
+      "project": "E2EX-Flutter", "file": "89_貼り付く見出しの逆走査.swift", "profile": "ios-xcuitest", "os": "ios",
+      "class": "貼り付く見出しの逆走査",
+      "guards": "xcuitest モードの Flutter の貼り付く見出しの一覧で無い行を探すと、払いごとに前の読みの行が2つ以上容器に残る(払い 480〜520pt・容器 704pt)= 通り過ぎていないので逆走査せず、失敗文が撃たなかったと言う(DR-337)。見出しが一緒に動いても証拠は行で取る",
+      "watches": ["Sources/FTCore/ScrollRecoveryGeometry.swift", "Sources/FTCore/ScrollTravel.swift", "Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "E2EXAppFlutter/lib/screens/sticky_screen.dart"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "scrollTo", "detailContains": ["it did not sweep back the opposite way"], "detailNotContains": ["reverse sweep of"] }
+      }
+    },
+    {
       "project": "E2E-iOS", "file": "93_待つ間に出た登録済みのアラート.swift", "profile": "ios-xcuitest", "os": "ios",
       "class": "待つ間に出た登録済みのアラート",
       "resetPhotos": "com.ftester.e2e.ios",

@@ -116,6 +116,14 @@ enum Tags {
     /// 行ラベル("行 01")。
     static func rowLabel(_ n: Int) -> String { String(format: "行 %02d", n) }
 
+    // 飛び越し(診断画面から開く。契約 E2EAppCMP/docs/ui-contract.md「飛び越し画面」)
+    static let btnOpenJump = "btn_open_jump"
+    static let txtJumpSelected = "txt_jump_selected"
+    static let listJump = "list_jump"
+    static let jumpRowCount = 12
+    static func jrow(_ n: Int) -> String { String(format: "jrow_%02d", n) }
+    static func jrowLabel(_ n: Int) -> String { String(format: "跳 %02d", n) }
+
     // 非同期表示
     static let txtDelayState = "txt_delay_state"
     static let btnDelay1 = "btn_delay_1"

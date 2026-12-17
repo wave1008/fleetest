@@ -48,6 +48,9 @@ struct ScrollSearchResult {
     /// 文言は読まない)。失敗文が「after N scroll(s)」と言うだけだと、直後に反対向きへ遅いドラッグが走り画面が
     /// 動いたこと・所要時間の大半がそれであることが読み手に見えない
     var reverseSweepRan: Bool = false
+    /// 逆走査の門は開いていたが、前向きの読みが通り過ぎていないと言えたので撃たなかった(DR-337。`ScrollRecoveryGeometry.reverseSweepWarranted`)。
+    /// 失敗文は「戻して探していない」と言い、戻したときだけ現れる物は逆向きの探索を書くよう案内する
+    var reverseSweepWithheldNoOvershoot: Bool = false
     /// 実際に撃った逆走査のドラッグ本数(`reverseSweepDragsSent`)。失敗文は上限でなくこの数を言う
     /// (最初の slowDrag が撃てずに打ち切る回があり、上限を言うと探索の範囲を実際より広く読ませる)
     var reverseSweepDrags: Int = 0

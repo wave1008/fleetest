@@ -753,9 +753,10 @@ extension StepExecutorTests {
                       "後回し指定では逆走査のドラッグを撃たないこと: \(primary.dragCalls)")
     }
 
-    /// 既定(DSL・MCP の再試行)は従来どおり逆走査で拾い直しに行くこと。
-    /// 上のテストと対(「常に逆走査を切る」変異はこちらが落とす)
-    func testPartialSheetStallStillReverseSweepsByDefault() async throws {
+    /// 既定(DSL・MCP の再試行)は後回しにせず逆走査の門まで進むこと。
+    /// 上のテストと対(「常に後回しにする」変異はこちらが落とす)。台本の1本は 60 しか動かず行が丸ごと見え続けるので、
+    /// 門は「通り過ぎていない」で撃たない(DR-337)= 門に着いた印は失敗文の「did not sweep back」
+    func testPartialSheetStallStillReachesTheReverseSweepGateByDefault() async throws {
         let log = CallLog()
         let primary = FakeAppDriver(name: "primary", log: log,
                                     snapshotElements: partialSheetStallScript())
@@ -765,9 +766,10 @@ extension StepExecutorTests {
 
         let outcome = await executor.execute(step)
 
-        guard case .failed = outcome.status else { XCTFail("見つからないので failed のはず"); return }
-        XCTAssertFalse(primary.dragCalls.isEmpty,
-                       "既定では逆走査のドラッグで拾い直しに行くこと(DSL の唯一の救済)")
+        guard case .failed(let message) = outcome.status else { XCTFail("見つからないので failed のはず"); return }
+        XCTAssertTrue(message.contains("it did not sweep back the opposite way"),
+                      "既定では逆走査の門まで進むこと: \(message)")
+        XCTAssertTrue(primary.dragCalls.isEmpty, "通り過ぎた根拠の無い探索で逆走査を撃った: \(primary.dragCalls)")
     }
 
     /// 探索の打ち切りは文言が別(「after the search」)でも同じコードで数えること

@@ -105,8 +105,9 @@ final class ScrollSearchBounceTests: XCTestCase {
 
         let result = try await executor.runScrollSearch(step: step, phase: &phase)
 
-        // 弾切れの結果は contentEverMoved を持たない。動いたと読んだ印は「まだ動いていた」と逆走査
+        // 弾切れの結果は contentEverMoved を持たない。動いたと読んだ印は「まだ動いていた」と逆走査の門に着いたこと
+        // (行が丸ごと見え続ける動きなので、門は通り過ぎていないとして撃たない = DR-337)
         XCTAssertTrue(result.exhaustedWhileMoving, "本物の移動を動かなかったと読んでいる")
-        XCTAssertTrue(result.reverseSweepRan)
+        XCTAssertTrue(result.reverseSweepRan || result.reverseSweepWithheldNoOvershoot, "逆走査の門に着いていない")
     }
 }

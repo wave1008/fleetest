@@ -2,6 +2,7 @@ import Photos
 import SwiftUI
 
 struct DiagnosticsScreen: View {
+    let onOpenJump: () -> Void
     @State private var confirmOpen = false
     @State private var photosResult = "photos=none"
     @State private var lateTargetEnabled = true
@@ -42,6 +43,7 @@ struct DiagnosticsScreen: View {
             TaggedButton(tag: Tags.btnLateTarget, label: "遅れて押せる対象", enabled: lateTargetEnabled) {
                 lateTargetResult = "late=tapped"
             }
+            TaggedButton(tag: Tags.btnOpenJump, label: "飛び越し") { onOpenJump() }
         }
         .alert("クラッシュ確認", isPresented: $confirmOpen) {
             // 押すと即プロセス異常終了する。クラッシュレポート添付・ブリッジ切断の検証専用。

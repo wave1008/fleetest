@@ -361,7 +361,7 @@ iOS では XCUITest の2タッチを間欠的に取りこぼす(2026-09-24 実�
 - **Flutter: `Semantics(container: true, explicitChildNodes: true)`。`tagged()`(=`MergeSemantics`)で
   包んではいけない** — 畳むと子孫が消えてスコープの対象が無くなる(2026-07-26 実測)
 
-## 飛び越し画面(タイトル `飛び越し`。**今のところ CMP のみ**・他 3 SUT には無い)
+## 飛び越し画面(タイトル `飛び越し`。**CMP と iOS(E2EAppIOS)だけ**・他の SUT には無い)
 
 スクロール探索が要素を「飛び越す」現象(発生率 0.8%)を決定的に再現する witness 画面。
 
@@ -387,7 +387,8 @@ iOS では XCUITest の2タッチを間欠的に取りこぼす(2026-09-24 実�
 
 `scrollFrame: "#list_jump"` を書いた経路は刻みが容器基準に縮むので中間位置でも木を撮れ、
 同じ行に到達できる = 対照になる。**iOS では別の病理(容器の外に出た ghost 行が木に残る)が先に
-出るため、この witness が狙いどおり効くのは Android**。
+出るため、この witness が狙いどおり効くのは Android**。iOS の xcuitest モードの witness は E2EAppIOS の同じ画面
+(容器を画面の中央に置き、見えている行だけを木に出す。寸法と罠は `E2EAppIOS/docs/ui-contract.md`「飛び越し画面」)。
 
 ## 非同期表示画面(タイトル `非同期表示`)
 

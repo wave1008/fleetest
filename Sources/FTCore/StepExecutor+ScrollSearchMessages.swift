@@ -283,8 +283,14 @@ extension StepExecutor {
               + " (not counted in the \(swipes) above) also \(targetStayedCovered ? "did not bring it out from under the cover" : "found nothing")"
               + " back to where the search started, so the screen is"
               + " left at the swept-back position; what lies before that starting position was not searched)"
+            : result?.reverseSweepWithheldNoOvershoot == true
+            // 撃たなかった理由(読みの組ごとに前の読みの行が2つ以上、容器の中に丸ごと残った = `overlapCoversRows`)だけを言い、「無い」とは言わない
+            // (戻したときだけ出る物は探していない)。先頭の "it did not sweep back the opposite way" は Scripts/negative-controls.json が照合する
+            ? " (it did not sweep back the opposite way: after every scroll, at least two rows of the previous read were still wholly"
+              + " inside the scroll area, so it judged that no row was passed over; anything that appears only when scrolling back was not searched)"
             : ""
-        if result?.reverseSweepRan == true, result?.reverseSweepMovedNothing != true, result?.reverseSweepReachedStart != false, !targetStayedCovered {
+        if result?.reverseSweepWithheldNoOvershoot == true
+            || (result?.reverseSweepRan == true && result?.reverseSweepMovedNothing != true && result?.reverseSweepReachedStart != false && !targetStayedCovered) {
             extraRemedyLines += FailureTextLayout.remedyLine(
                 "If the element is on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue)")
         }

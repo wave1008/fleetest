@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Screen {
-    case selector, input, gesture, map, scroll, async, dialog, lifecycle, heal, diagnostics, noid, webview, cover, keyboardCover, display
+    case selector, input, gesture, map, scroll, async, dialog, lifecycle, heal, diagnostics, noid, webview, cover, keyboardCover, display, jump
 }
 
 private enum Tab { case home, controls, about }
@@ -46,6 +46,7 @@ struct AppShell: View {
             case .cover: return "覆い"
             case .keyboardCover: return "キーボードの覆い"
             case .display: return "表示条件"
+            case .jump: return "飛び越し"
             }
         }
     }
@@ -111,12 +112,13 @@ struct AppShell: View {
             case .dialog: DialogScreen()
             case .lifecycle: LifecycleScreen(onOpenDisplay: { homeChild = .display })
             case .heal: HealScreen()
-            case .diagnostics: DiagnosticsScreen()
+            case .diagnostics: DiagnosticsScreen(onOpenJump: { homeChild = .jump })
             case .noid: NoIdScreen()
             case .webview: WebViewScreen()
             case .cover: CoverScreen()
             case .keyboardCover: KeyboardCoverScreen()
             case .display: DisplayScreen()
+            case .jump: JumpScreen()
             }
         }
     }

@@ -113,6 +113,59 @@ enum ScrollTravel {
         !uniquelyIdentified(snapshot.elements).isEmpty
     }
 
+    /// 払いの前後で、窓(`window`)の中に**両方の読みで丸ごと居て、同じだけ動いた**要素が2つ以上あるか
+    /// (= 前の読みの行が窓の中に残っていた = 間を通り過ぎていない)。動いた共通の要素が1つも無ければ nil(測れない)、
+    /// あっても条件に満たなければ false(薄い)。逆走査を撃つかの材料(`ScrollRecoveryGeometry.reverseSweepWarranted`。DR-337)。
+    /// - 窓で絞るのは、窓の外に出ても木に残って一緒に動く行(Compose の iOS の ghost 行・帯の外を先に用意する UITableView)を数えないため。
+    ///   画面の長さで量ると、行を飛ばした払いでも共通の行が残って「通り過ぎていない」と読む(xcuitest で窓 395 に 692 動いて proven)
+    /// - 2つ以上・移動量が揃うことを求めるのは、押されて少しだけ動く要素(貼り付く見出し・伸び縮みするバー)1つで重なりを証明しないため
+    ///   (行は一覧と一体で動くので移動量は揃う)
+    static func overlapCoversRows(before: SnapshotResponse, after: SnapshotResponse, window: FTRect, vertical: Bool) -> Bool? {
+        let index = uniquelyIdentified(before.elements)
+        var anyMoved = false
+        var kept: [Double] = []
+        for (key, element) in uniquelyIdentified(after.elements) {
+            guard let old = index[key] else { continue }
+            let delta = vertical ? element.frame.y - old.frame.y : element.frame.x - old.frame.x
+            guard abs(delta) > 1 else { continue }
+            anyMoved = true
+            if TapTargetGeometry.contains(window, element.frame), TapTargetGeometry.contains(window, old.frame) { kept.append(delta) }
+        }
+        guard anyMoved else { return nil }
+        guard kept.count >= 2 else { return false }
+        let median = kept.sorted()[kept.count / 2]
+        return kept.filter { abs($0 - median) <= rowDeltaTolerance }.count >= 2
+    }
+
+    /// 同じ一覧の行の移動量の揺れの許容(木の単位 = iOS pt / Android px)。根拠: 枠は前後の読みでそれぞれ整数へ丸められて届くので、
+    /// 一体で動いた行どうしでも差は最大 1 + 1。尽きたとき(揺れが 2 を超える一覧)は揃わない = 撃つ側(従来どおり)
+    static let rowDeltaTolerance: Double = 2
+
+    /// 枠なしの探索で重なりを量る窓: 払う軸に動く申告された容器(画面で切る)のうち、動いた共通の要素の中心(払う前か後)を最も多く含むもの。
+    /// 申告された容器が無い・どれも含まなければ nil(量らない = 測れない側)。木の形から容器を推し量らない(MN-108)
+    static func movedRowsWindow(before: SnapshotResponse, after: SnapshotResponse, vertical: Bool) -> FTRect? {
+        let index = uniquelyIdentified(before.elements)
+        let moved = uniquelyIdentified(after.elements).compactMap { key, element -> (old: FTRect, new: FTRect)? in
+            guard let old = index[key] else { return nil }
+            let delta = vertical ? element.frame.y - old.frame.y : element.frame.x - old.frame.x
+            return abs(delta) > 1 ? (old.frame, element.frame) : nil
+        }
+        var best: (frame: FTRect, count: Int)?
+        for container in ContainerGeometry.scrollContainers(in: after, vertical: vertical) {
+            guard let frame = ScrollGeometry.intersection(container.frame, after.screen) else { continue }
+            // 前か後のどちらかで中心が容器にあれば数える(払いで容器の外へ出た行 = 木に残る ghost 行も、出る前の容器を窓にして「薄い」と言える)
+            let count = moved.filter {
+                frame.containsClosed(x: $0.new.centerX, y: $0.new.centerY) || frame.containsClosed(x: $0.old.centerX, y: $0.old.centerY)
+            }.count
+            guard count > 0 else { continue }
+            if best == nil || count > best!.count
+                || (count == best!.count && frame.width * frame.height < best!.frame.width * best!.frame.height) {
+                best = (frame, count)
+            }
+        }
+        return best?.frame
+    }
+
     /// 突き合わせの鍵 → 要素。鍵は**木の中で1つだけの id**、id を共有する要素は **id とラベルの組がその木で1つだけ**のとき
     /// その組(ラベルの無い・同じラベルの重複は鍵にしない)。**同じ id の先頭同士を組まない** —— 行を使い回す一覧
     /// (`android:id/text1` = RN の年の一覧)では先頭が別の行に替わり、向きも量も別物になった(実際は上へ動いたのに

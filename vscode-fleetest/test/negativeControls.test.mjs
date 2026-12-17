@@ -150,6 +150,15 @@ test('注記の期待が満たされなければ ❌', () => {
   assert.equal(judge(spec, withNote).verdict, 'ok')
 })
 
+test('文の注記(note)の期待が満たされなければ ❌(noteTextContains・緑と赤の両方)', () => {
+  const green = { expect: 'green', noteTextContains: ['found by sweeping back after overshooting it'] }
+  assert.equal(judge(green, { passed: true, timeline: [{ note: 'found by sweeping back after overshooting it (specify scrollFrame: #list_jump …)' }] }).verdict, 'ok')
+  assert.equal(judge(green, { passed: true, timeline: [{ note: 'fell back to XCUITest' }, {}] }).verdict, 'fail')
+  const red = { expect: 'red', noteTextContains: ['moved nothing'] }
+  assert.equal(judge(red, failed(offscreen)).verdict, 'fail')
+  assert.equal(judge(red, failed(offscreen, { timeline: [{ note: 'the swipe moved nothing' }] })).verdict, 'ok')
+})
+
 test('緑の対照に別の救済の注記が付いたら ❌(notesAbsent)', () => {
   const spec = { expect: 'green', notesAbsent: ['heal-fingerprint-match'] }
   assert.equal(judge(spec, { passed: true, timeline: [{ notes: [] }] }).verdict, 'ok')

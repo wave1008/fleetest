@@ -43,6 +43,22 @@ enum ScrollRecoveryGeometry {
     /// 上のバーの伸縮が変える長さはバーの高さ(一覧の長さの半分に届かない)。尽きたとき(バーが一覧の半分を超える画面)は従来どおり続ける側
     static let sweptContainerCollapsedRatio: Double = 0.5
 
+    /// 前向きの読みの組ごとの重なり(`ScrollTravel.overlapCoversRows` の答え)の控え。`fact` は `scroll-search-end` の `overlap`
+    struct ForwardOverlap: Equatable {
+        private(set) var thin = false, unmeasured = false, proven = false
+        mutating func note(_ covers: Bool?) {
+            switch covers { case true?: proven = true; case false?: thin = true; case nil: unmeasured = true }
+        }
+        var fact: String { thin ? "thin" : unmeasured ? "unmeasured" : proven ? "proven" : "none" }
+    }
+
+    /// 逆走査(飛び越しの救済)を撃つか(DR-337)。撃たないのは「通り過ぎていない」と木から言えるときだけ = 前向きの読みの組を1つ以上測り、
+    /// 全部の組で前の読みの行が2つ以上、窓(容器)の中に丸ごと残り(`ScrollTravel.overlapCoversRows`)、飛び越しを観測せず、対象を前向きの読みで1度も見ていない。測れない組が1つでも・1つも測れて
+    /// いなくても撃つ(材料の無い所を「通り過ぎていない」で埋めない)。撃たないと、戻したときだけ現れる物(隠れるバーの中)は拾わない = 割り切り
+    static func reverseSweepWarranted(overlap: ForwardOverlap, contentSkipped: Bool, targetSeenForward: Bool) -> Bool {
+        contentSkipped || targetSeenForward || overlap.thin || overlap.unmeasured || !overlap.proven
+    }
+
     /// 逆走査の上限本数。飛び越しを観測しなかった探索は `reverseSweepMaxSwipes` のまま
     static func reverseSweepBudget(forwardSwipes: Int, contentSkipped: Bool) -> Int {
         guard contentSkipped else { return reverseSweepMaxSwipes }

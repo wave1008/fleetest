@@ -24,6 +24,7 @@ tag 定数は `Sources/Tags.swift` に集約する(値は共通契約の表と b
 |---|---|---|
 | テキスト入力 | `UITextField` / `UITextView`(UIViewRepresentable) | `textField` / `secureTextField` / `textView` |
 | スクロール | `UITableView`(UIViewRepresentable) | `table` + 行ごとに `clickable` |
+| 飛び越し | `UIScrollView` + 行の `UIButton`(UIViewRepresentable) | `scrollView` + 行ごとに `button` |
 | それ以外 | SwiftUI | `button` / `staticText` / `switch` / `slider` / `other` |
 
 ## Compose 版との差分(実スナップショットで採取。2026-07-23・iPhone 17 Pro/iOS 27.0)
@@ -106,6 +107,19 @@ keyboard focus を持つ要素として見えず無言 no-op になる**。だ�
   ブリッジが `value == placeholderValue` を空へ正規化するので、
   スナップショットは `ph="WebView 入力" empty` になる(2026-08-06 / protocol 53)。
   これが無いと `valueIs("")` が iOS の WebView でだけ通らない。
+
+## 飛び越し画面(`#btn_open_jump`。診断画面から開く)の作りと罠
+
+xcuitest モードで逆走査を確かめる witness(`TestProjects/E2E-iOS/scenarios/_disabled/88_逆走査の判定.swift`・DR-337)。
+契約の `#id` は CMP と同じだが、作りは iOS の XCUITest の木に合わせて変えてある(`Sources/Screens/JumpScreen.swift`):
+
+- **容器は画面の中央**(高さ 160pt)。XCUITest の枠なしの払いは `app.swipeUp()` = アプリの中央から払う(CMP の下寄せは Android の既定の払い 70% → 30% に合わせたもの)
+- **見えている帯に掛かる行だけを a11y の木に出す**。UITableView は帯の外のセルも木に載せ、セルの a11y を切っても表が行の要素を出し続ける
+  (最初の読みから `#jrow_05` が居て前向きで見つかった。2026-12-17 実測)ので、素の `UIScrollView` に行のボタンを並べている
+- **一覧が行のボタンのタッチを奪う**(`touchesShouldCancel(in:)` が true = UITableView と同じ)。素の UIScrollView のままだと、
+  押してから動かすドラッグ(逆走査のゆっくりしたドラッグ)がボタンに留まり1pt も動かなかった(2026-12-17 実測)
+- inapp-boost モードの送りは慣性が無く容器の半分ずつ進むので、行を飛ばさない(この画面は xcuitest モード専用の witness)
+- **`#btn_open_jump` は診断画面の末尾**(`#btn_late_target` の後)。CMP は `#btn_crash` 系より前だが、iOS は既存のボタン(`_disabled/93` が押す `#btn_photos_then_unlock` 等)の位置を動かさないため末尾に足した。到達は `tap("#btn_open_jump", scroll: .down)`
 
 ## ホームの `#nav_heal` / `#nav_diagnostics` は**意図して下部タブに重ねてある**
 

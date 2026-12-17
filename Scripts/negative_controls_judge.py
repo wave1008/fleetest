@@ -22,6 +22,17 @@ def _notes(result):
     return {n for st in (result.get("timeline") or []) for n in (st.get("notes") or [])}
 
 
+def _note_texts(result):
+    """ステップの文の注記(`note`)。機械可読の欄(`notes`)を持たない注記(逆走査で拾った 等)を見る"""
+    return [st.get("note") for st in (result.get("timeline") or []) if st.get("note")]
+
+
+def _note_text_shortfalls(spec, result):
+    texts = _note_texts(result)
+    return [f"注記の文に「{s}」が無い(この経路を通っていない): {[t[:120] for t in texts]}"
+            for s in spec.get("noteTextContains", []) if not any(s in t for t in texts)]
+
+
 def fm_gave_no_verdict(result):
     """その run で FM が判定を返さなかった事実(注記か失敗文言)。FM の生死の推測はしない"""
     detail = _failed_step(result).get("detail") or ""
@@ -45,6 +56,7 @@ def judge_scenario(spec, result):
             rescued = [n for n in spec.get("notesAbsent", []) if n in _notes(result)]
             problems = [f"緑だが注記 {n} が無い(この経路を通っていない): {sorted(_notes(result))}" for n in missing]
             problems += [f"緑だが注記 {n} が付いた(別の救済で通った): {sorted(_notes(result))}" for n in rescued]
+            problems += _note_text_shortfalls(spec, result)
             # FM を呼んだ回数(画面外の幾何など FM より前の段で緑になった回を見分ける)
             problems += _fm_call_shortfalls(spec, result)
             return ("fail", problems) if problems else ("ok", [])
@@ -75,6 +87,7 @@ def judge_scenario(spec, result):
     for n in spec.get("notesContains", []):
         if n not in notes:
             problems.append(f"注記 {n} が無い: {sorted(notes)}")
+    problems += _note_text_shortfalls(spec, result)
 
     crash = result.get("appCrash")
     if spec.get("knownGap"):

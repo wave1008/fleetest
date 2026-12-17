@@ -110,6 +110,30 @@ extension StepExecutor {
         var contentSkipped = false   // ScrollSearchResult.contentSkipped
         // 飛び越しと数えた読みの回数と最初の1件(`scroll-search-end` の `skips`。足跡の行は件数の上限で切られるので終端の欄へも載せる)
         var skipCount = 0
+        // 前向きの読みの組ごとの重なり = 逆走査を撃つかの材料(`ScrollRecoveryGeometry.reverseSweepWarranted`。DR-337)。
+        // **中身を動かした送りの後の読みは全部ここへ積む**(積み漏れた送りは「通り過ぎていない」側へ黙って倒れる)
+        var forwardOverlap = ScrollRecoveryGeometry.ForwardOverlap()
+        var overlapNotedThisRead = false  // この読みの組を積んだか(動いたのに積まなかった組は下の「動いた」で測れない側に積む)
+        func noteOverlap(_ covers: Bool?) {
+            forwardOverlap.note(covers)
+            overlapNotedThisRead = true
+            noteEndFact("overlap", forwardOverlap.fact)
+        }
+        /// 2つの読みの重なり。窓は名指した容器(`area` の scrollFrame)か、無ければ動いた行を含む申告された容器。窓が無ければ nil
+        func overlapAcross(_ before: SnapshotResponse, _ after: SnapshotResponse, area: FlowStep) -> Bool? {
+            let vertical = direction == .up || direction == .down
+            guard let window = scrollContainer(step: area, in: after, vertical: vertical).flatMap({ ScrollGeometry.intersection($0, after.screen) })
+                    ?? ScrollTravel.movedRowsWindow(before: before, after: after, vertical: vertical) else { return nil }
+            return ScrollTravel.overlapCoversRows(before: before, after: after, window: window, vertical: vertical)
+        }
+        /// 逆走査を撃たない(通り過ぎた根拠が無い)なら結果と足跡に残して true
+        func noteSweepWithheld(_ result: inout ScrollSearchResult) -> Bool {
+            guard !ScrollRecoveryGeometry.reverseSweepWarranted(overlap: forwardOverlap, contentSkipped: contentSkipped,
+                                                                targetSeenForward: targetSeenForward) else { return false }
+            result.reverseSweepWithheldNoOvershoot = true
+            noteEndFact("reverseSweep", "withheld-no-overshoot")
+            return true
+        }
         var firstSkipFacts: String?
         func noteSkip(_ facts: String) {
             skipCount += 1
@@ -344,6 +368,7 @@ extension StepExecutor {
             // 記録に添える移動量(前の回と重なっていたか = 飛び越しの有無を後から読むための測る口。端・飛び越しの判定には使わず、払いの回数の重みにだけ使う)
             var travelTrace = ""
             var skippedThisRead = false
+            overlapNotedThisRead = false
             if let previousSnapshot {
                 // searchStep = 払い直した容器を持つ(scroll-redirected-to-container の後は画面ではなくその容器で量る)
                 let namedContainer = scrollContainer(step: searchStep, in: snapshot, vertical: vertical)
@@ -359,14 +384,17 @@ extension StepExecutor {
                     let heading = Self.measuredContentDirection(before: previousSnapshot, after: snapshot, vertical: vertical)
                         .map { ", content went \($0)" } ?? ""
                     measuredShiftMax = max(measuredShiftMax, moved)
+                    if !heading.isEmpty { noteOverlap(overlapAcross(previousSnapshot, snapshot, area: searchStep)) }
                     // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
                     let replaced = heading.isEmpty && (ScrollTravel.contentReplaced(before: previousSnapshot, after: snapshot, region: container)  // ラベルが1つも共通しない読みも飛び越し(`labelsShareNone`)
                         || ScrollTravel.labelsShareNone(before: previousSnapshot, after: snapshot, region: container))
                     if replaced {
                         contentSkipped = true; skippedThisRead = true
                         noteSkip(ScrollSearchEvidence.skipFacts(label: "r\(readRound)", before: previousSnapshot, after: snapshot, by: "replaced"))
+                        noteOverlap(false)
                     }
                     let unmatched = !replaced && heading.isEmpty && ScrollTravel.labelsChanged(before: previousSnapshot, after: snapshot, region: container)
+                    if unmatched { noteOverlap(nil) }
                     travelTrace = replaced
                         ? " (moved ? of \(Int(saturating: shownExtent.rounded())) — the content was replaced: only elements that did not move"
                             + " are in common with the previous read)"
@@ -389,6 +417,9 @@ extension StepExecutor {
                     if ScrollTravel.hasIdentifiedElement(previousSnapshot), ScrollTravel.hasIdentifiedElement(snapshot) {
                         contentSkipped = true; skippedThisRead = true
                         noteSkip(ScrollSearchEvidence.skipFacts(label: "r\(readRound)", before: previousSnapshot, after: snapshot, by: "no-common"))
+                        noteOverlap(false)
+                    } else if !ScrollTravel.labelledFramesUnchanged(before: previousSnapshot, after: snapshot, region: container) {
+                        noteOverlap(nil)
                     }
                     travelTrace = ScrollTravel.labelledFramesUnchanged(before: previousSnapshot, after: snapshot, region: container)  // 鍵の無い木で同じ = 動いていない(r4 imax F4)
                         ? " (moved 0 of \(Int(saturating: shownExtent.rounded())))" : " (moved ? of \(Int(saturating: shownExtent.rounded())) — no element in common with the previous read)"
@@ -443,7 +474,7 @@ extension StepExecutor {
             } else if traced != nil {
                 scrollSearchClipRecoveryVanished = false   // 後の読みで戻った = 失敗の理由ではない
             }
-            if traced != nil { targetSeenForward = true }
+            if traced != nil { targetSeenForward = true; noteEndFact("targetSeenForward", "true") }
             if let (element, fallback) = traced {
                 // **見つけただけでは足りない**: 画面の縁で見切れている要素は、フレームワークに
                 // よっては frame がクランプされて**タップが外れる**(Compose iOS の既知の上流制約)。
@@ -814,6 +845,7 @@ extension StepExecutor {
                     && ScrollMotionEvidence.moved(before: earlier.elements, after: snapshot.elements, pointScale: driver.pointScale)
                 if lastSwipeMoved {
                     noteContentMoved(before: earlier, after: snapshot, site: "last-round")
+                    if !overlapNotedThisRead { noteOverlap(nil) }
                     contentEverMoved = true
                     previousSnapshot = snapshot
                 }
@@ -927,6 +959,7 @@ extension StepExecutor {
                         if searchSignature(confirmed.snapshot)
                             != searchSignature(snapshot) {
                             noteContentMoved(before: snapshot, after: confirmed.snapshot, site: "confirm")
+                            noteOverlap(overlapAcross(snapshot, confirmed.snapshot, area: searchStep))
                             snapshot = confirmed.snapshot
                             previousSnapshot = snapshot
                             unmovedRounds = 0
@@ -972,6 +1005,7 @@ extension StepExecutor {
                                         + " so the sheet was expanded by a drag inside the scrollFrame first"
                                 }
                                 unmovedRounds = 0
+                                noteOverlap(overlapAcross(confirmed.snapshot, expanded, area: step))  // 広げるドラッグは容器の中を掴む = 中身も送りうる
                                 previousSnapshot = expanded
                                 continue
                             }
@@ -1038,6 +1072,7 @@ extension StepExecutor {
                                         pendingScrollFrameNote = ContainerRedirect.note(vertical: vertical)
                                     }
                                     noteContentMoved(before: confirmed.snapshot, after: after, site: "container-redirect")
+                                    noteOverlap(overlapAcross(confirmed.snapshot, after, area: redirected))
                                     contentEverMoved = true
                                     lastMoveAt = clock.now
                                     unmovedRounds = 0
@@ -1092,13 +1127,15 @@ extension StepExecutor {
                         // 何も通り過ぎていない。撃つと指定と逆の向きを探す別の機能になり、`scrollTo(direction: .up)` が
                         // 先頭から下の要素を見つけて成功する(「上にある」の確認にならない)
                         // 始点が起こしたアプリでない探索は撃たない(別のアプリの画面を逆向きの遅いドラッグで動かす)
+                        // **通り過ぎた根拠が無ければ撃たない**(DR-337。`noteSweepWithheld` が失敗文の材料を残す)
                         guard startedOnOther == nil, contentEverMoved, !frameOtherAxis, recoverOnMiss, step.containerInference ?? true,
                               // 半開きシートで呼び手が展開・再試行するなら、逆走査はそちらの
                               // 再試行(全画面高)に譲る(defersPartialSheetRecovery の宣言参照)
                               !(defersPartialSheetRecovery && containerIsPartialHeight),
                               let container = (scrolledContainer
                                                ?? ContainerGeometry.overflowingContainer(in: snapshot))
-                                  .flatMap({ ScrollGeometry.intersection($0, snapshot.screen) })
+                                  .flatMap({ ScrollGeometry.intersection($0, snapshot.screen) }),
+                              !noteSweepWithheld(&result)
                         else { return result }
                         // **端に着いたのに見つからない = 途中で飛び越した可能性**。
                         // 既定経路(scrollFrame 未指定)は刻みがブリッジ任せで縮められないので、
@@ -1135,6 +1172,7 @@ extension StepExecutor {
                     // 無いので、ここへ来ても何とも比べていない)
                     if let earlier = previousSnapshot {
                         noteContentMoved(before: earlier, after: snapshot, site: "swipe")
+                        if !overlapNotedThisRead { noteOverlap(nil) }  // 動いたのに重なりを量れなかった組(id の無い行だけが動いた 等)
                         contentEverMoved = true
                         lastMoveAt = clock.now
                     }
@@ -1191,7 +1229,8 @@ extension StepExecutor {
         // **弾切れでも逆走査を1回だけ試す**(実測: 端のバウンスで内容署名が毎周
         // 揺れ、「2周連続不変」の端判定に到達しないまま maxSwipes を使い切る形が RN の
         // 横カルーセルで 2/10 残った。既に通り過ぎている公算が高い局面で、失敗経路限定なので
-        // 正常系のコストはゼロ。ゲートは stoppedUnmoving 側の逆走査と同じ)
+        // 正常系のコストはゼロ。ゲートは stoppedUnmoving 側の逆走査と同じ = 通り過ぎた根拠が無ければ撃たない(DR-337。カルーセルの救済が
+        // この門の下で残るかはデバイスで未確認 = 横の払いが前の読みの項目を2つ以上容器に残す形なら撃たなくなる)
         var reverseSweepRan = false
         var reverseSweepDrags = 0
         var reverseSweepMovedNothing = false
@@ -1204,10 +1243,14 @@ extension StepExecutor {
         // 順方向で1度も動かなかったら撃たない(端で打ち切った側の guard と同じ理由)
         // 逆走査がこの探索で走ったときだけ打ち切りの控えを写す(控えは次の逆走査の始めまで前のステップの分が残る)
         var sweepRanHere = false
+        var exhausted = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
+                                           hintJumps: hintJumps, swipes: swipes,
+                                           maxTruncatedDuringSearch: truncatedDuringSearch)
         if startedOnOther == nil, movedByEvidence, !frameOtherAxis, recoverOnMiss, step.containerInference ?? true,
            let latest = previousSnapshot,
            let container = (scrolledContainer ?? ContainerGeometry.overflowingContainer(in: latest))
-               .flatMap({ ScrollGeometry.intersection($0, latest.screen) }) {
+               .flatMap({ ScrollGeometry.intersection($0, latest.screen) }),
+           !noteSweepWithheld(&exhausted) {
             let recoveredBySweep = try await reverseSweep(step: step, container: container,
                                                           searching: direction, start: startSnapshot,
                                                           maxDrags: ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: swipes, contentSkipped: contentSkipped),
@@ -1231,10 +1274,7 @@ extension StepExecutor {
                 return result
             }
         }
-        var exhausted = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
-                                           hintJumps: hintJumps, swipes: swipes,
-                                           reverseSweepRan: reverseSweepRan,
-                                           maxTruncatedDuringSearch: truncatedDuringSearch)
+        exhausted.reverseSweepRan = reverseSweepRan
         exhausted.reverseSweepDrags = reverseSweepDrags
         exhausted.reverseSweepMovedNothing = reverseSweepMovedNothing
         exhausted.reverseSweepReachedStart = reverseSweepStartReached
