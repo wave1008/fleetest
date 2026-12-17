@@ -147,9 +147,9 @@ final class BatchLineParserTests: XCTestCase {
                 return ""
             } catch { return error.localizedDescription }
         }
-        XCTAssertTrue(message("type 'x' pressEnter: true").contains("write pressEnter() as the next line"),
+        XCTAssertTrue(message("type 'x' pressEnter: true").contains("add it as the next step, with no parentheses: …; pressEnter."),
                       message("type 'x' pressEnter: true"))
-        XCTAssertFalse(message("type 'x' submit: true").contains("as the next line"), message("type 'x' submit: true"))
+        XCTAssertFalse(message("type 'x' submit: true").contains("as the next step"), message("type 'x' submit: true"))
     }
 
     /// scrollTo の `waitSeconds:` は ft_batch でも受け、FlowStep.timeout に載る(読み込み中の一覧で端と確定しない待ち)

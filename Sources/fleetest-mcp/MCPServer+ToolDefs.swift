@@ -131,40 +131,52 @@ extension MCPServer {
         "description": "Raise the \(Int(BridgeAPI.defaultMaxGestureSeconds))s cap on duration/hold"
             + " for THIS call (max \(Int(BridgeAPI.gestureSecondsCeiling))s)",
     ]
-    /// 共通引数の詳細。**各ツールのプロパティ説明は短文に留め、ニュアンスはここに1本化する**
-    /// (initialize の instructions で1回だけ渡る。プロパティ側に書くと全ツールへ複製され、
-    /// 毎セッションのコンテキスト費用になる)
-    static let serverInstructions = """
-        Common arguments accepted by every ft_* device tool: platform (default ios) / project / \
-        profile (profiles/runs/<name>; same device as ft_run_scenario — iOS is always driven through XCUITest) / \
-        udid (iOS simulator or physical device, as printed by ft_list_devices — resolved to the bridge running on \
-        it; a device with no bridge cannot be driven and says so; if port is also given the two \
-        must agree) / serial (Android device) / port (iOS bridge port — normally leave it out and \
-        pass udid: the server picks the device's XCUITest bridge) / allowVersionSkew (off by default: a bridge of another \
-        version — older, or on Android a newer one left on the device — answers with its own version's behaviour and \
-        notes, so selectors written from them are silently wrong; pass it on every call that should go through — a \
-        call without it is re-checked and refused while the mismatch remains — and each such response carries a warning). Once a call explicitly gives udid/port (iOS) or \
-        serial (Android), or a profile, this server process remembers it for its lifetime: a later call that \
-        omits udid, port, AND serial entirely defaults to that same device. Giving udid/port or \
-        serial again on a later call overrides the memory for that call and replaces it. \
-        That default only applies while the target is unambiguous: once this session has driven \
-        a second device (or both platforms, with platform omitted too), a call that names no \
-        target is refused with the candidates listed instead of being sent to the most recent \
-        one — running against the wrong device changes its real state, which no retry undoes.
+    /// 優先の段落を収める字数(Character)。根拠: Claude Code へ届いた本文が 4,081 字目で "[truncated]" に
+    /// なった(実測は Bench/measurements.md「ft_batch の案内を…届いていない」)。余裕 約 280 字。優先の段落がはみ出したら `MCPGuidanceTests` が落ちる
+    static let deliveredInstructionsPrefix = 3800
 
+    /// initialize の instructions(1回だけ渡る)。**各ツールのプロパティ説明は短文に留め、ニュアンスはここに1本化する**
+    /// (プロパティ側に書くと全ツールへ複製され、毎セッションのコンテキスト費用になる)。
+    /// **段落の順 = 届く順**: Claude Code は約 4,000 字より後ろを落とす(`deliveredInstructionsPrefix`)。
+    /// 手の選び方を変える段落(セレクタ・ft_batch・書き方・推測で待たない)を前に、エラーや引数の説明で補える段落(共通引数・木のオプション)を後ろに置く
+    static let serverInstructions = """
         Coordinates (x/y and frames) are always in ft_snapshot units — iOS=pt / Android=px — never \
         screenshot pixels. Selector arguments use the DSL syntax: #id, a label, .type, a||b; quotes \
         wrapped around the whole selector are stripped. A bare label must equal the whole label — \
         write text*, *text or *text* for a prefix, suffix or substring; waitFor on a bare label \
         ignores partial matches and runs to waitSeconds.
 
-        Tree options on tools that return an element list: expandBulk unfolds groups of 20+ \
-        non-interactive leaves sharing one id (map pins and the like) that are folded into one \
-        line plus a label/ref index by default — turn it on when you need their frames. \
-        interactiveOnly hides layout-only lines (no label/value, neither operable nor a scroll \
-        container) — typically half to two thirds of a dense screen; refs and frames of the \
-        remaining lines are unchanged, and the notes above the tree are computed from the full \
-        tree either way.
+        Prefer selectors over refs: ft_tap / ft_type / ft_long_press / ft_double_tap / ft_clear_input / ft_set_picker_value / ft_set_slider_value take \
+        `selector` (same syntax and resolution as a scenario line, matched on a fresh tree) and it survives \
+        redraws, alerts and scrolls that make refs stale; the passing step is a scenario line as written. \
+        Use ref (or x/y) only for parts with no label or id. If a selector matches several elements, the one a \
+        scenario line would pick is acted on and the reply says so (on iOS it is counted in the XCUITest tree, so an \
+        unscoped [n] or the first of several can differ in a scenario run in the default inapp-boost mode); if it \
+        matches none, nothing is sent and the call is refused, naming any alert in front of the app.
+
+        Exploring included (but while writing a scenario, step through screens you have not seen one call at a time — \
+        accuracy first): whenever the tree you just read already shows the targets of the next two or \
+        more steps, send them as one ft_batch — one call and one approval instead of one per step, and the \
+        reply is the screen after the last step. Typical: tap a field — or a box that opens a search screen — and type \
+        into it without reading the screen in between \
+        (tap '<box>'; type '<text>'; pressEnter — a type without a selector types into the field the tap focused; \
+        Enter is a step of its own, not a type argument), or tap a tab \
+        and then a control already on screen. If your client loads tool definitions on demand, load ft_batch \
+        with ft_tap and ft_type. End the batch before a step whose target you have not seen yet (results that load \
+        after typing, a page that opens): a guessed target misses, costs its wait and stops the batch — read that \
+        screen in the batch's reply and continue from it. Every step after the first takes a selector, not a ref; when \
+        a label is on several elements, pick one with 'label[2]' (counted in the order of the tree you read) or \
+        a container scope '#list >> label'. Assertions and lifecycle commands (launchApp, clearAppData, …) are \
+        rejected and the run stops at the first failure. A batch that passes converts 1:1 into scenario lines.
+
+        Write scenarios the way a tester does: do not read source code (fleetest's Sources/ and Tests/, or the \
+        app's); the project's own scenarios (TestProjects/<project>/scenarios/) are the exception. Learn the app \
+        from its screens, the request and the project's docs/testbases/, and ask the user when that is not enough. \
+        Learn fleetest from ft_dsl_commands and the docs in the fleetest clone (FT_TOOL_ROOT): \
+        docs/user-docs/index.md and docs/commands.md. Before writing a scenario, always read \
+        docs/user-docs/reference/writing/known_caveats.md (one line per caveat, including operations that stay \
+        green while doing the wrong thing; follow a line's link when it applies). If the docs do not answer, say \
+        so in your report.
 
         Operation tools take snapshotAfter to append the resulting screen's tree: it is read \
         right after the action, and if it looks identical to the tree before the action (a \
@@ -187,34 +199,30 @@ extension MCPServer {
         Every tree-returning call (ft_snapshot, snapshotAfter, ft_scroll_to) inherits interactiveOnly/expandBulk from \
         the last call that passed them unless passed explicitly; the first response that inherits a value says so.
 
-        Prefer selectors over refs: ft_tap / ft_type / ft_long_press / ft_double_tap / ft_clear_input / ft_set_picker_value / ft_set_slider_value take \
-        `selector` (same syntax and resolution as a scenario line, matched on a fresh tree) and it survives \
-        redraws, alerts and scrolls that make refs stale; the passing step is a scenario line as written. \
-        Use ref (or x/y) only for parts with no label or id. If a selector matches several elements, the one a \
-        scenario line would pick is acted on and the reply says so (on iOS it is counted in the XCUITest tree, so an \
-        unscoped [n] or the first of several can differ in a scenario run in the default inapp-boost mode); if it \
-        matches none, nothing is sent and the call is refused, naming any alert in front of the app.
+        Common arguments accepted by every ft_* device tool: platform (default ios) / project / \
+        profile (profiles/runs/<name>; same device as ft_run_scenario — iOS is always driven through XCUITest) / \
+        udid (iOS simulator or physical device, as printed by ft_list_devices — resolved to the bridge running on \
+        it; a device with no bridge cannot be driven and says so; if port is also given the two \
+        must agree) / serial (Android device) / port (iOS bridge port — normally leave it out and \
+        pass udid: the server picks the device's XCUITest bridge) / allowVersionSkew (off by default: a bridge of another \
+        version — older, or on Android a newer one left on the device — answers with its own version's behaviour and \
+        notes, so selectors written from them are silently wrong; pass it on every call that should go through — a \
+        call without it is re-checked and refused while the mismatch remains — and each such response carries a warning). Once a call explicitly gives udid/port (iOS) or \
+        serial (Android), or a profile, this server process remembers it for its lifetime: a later call that \
+        omits udid, port, AND serial entirely defaults to that same device. Giving udid/port or \
+        serial again on a later call overrides the memory for that call and replaces it. \
+        That default only applies while the target is unambiguous: once this session has driven \
+        a second device (or both platforms, with platform omitted too), a call that names no \
+        target is refused with the candidates listed instead of being sent to the most recent \
+        one — running against the wrong device changes its real state, which no retry undoes.
 
-        Once you can name the next few steps by selector — typically right after reading a tree \
-        — ft_batch runs them in one call and one approval, and a batch that passes converts 1:1 \
-        into scenario lines, so it doubles as the check that the sequence is writable. It is not \
-        the tool for finding your way: every step after the first must use a selector rather than \
-        a ref, assertions and lifecycle commands (launchApp, clearAppData, …) are rejected, and \
-        the run stops at the first failure. Explore with the single-operation tools, then batch \
-        the part you have already worked out.
-
-        Write scenarios the way a tester does: do not read source code — neither fleetest's \
-        (its Sources/ and its unit tests in Tests/) nor the app under test's. The test code of the fleetest \
-        test projects is the exception: read the project's scenarios (TestProjects/<project>/scenarios/) when you add to them or match their \
-        style. Learn the app from its screens (ft_snapshot, \
-        ft_screenshot), the request and the project's test bases (docs/testbases/), and ask the \
-        user when that is not enough. Learn fleetest from its documentation: ft_dsl_commands lists \
-        every DSL command and the values you can read from a grabbed element, and the user docs in \
-        the fleetest clone (the folder in FT_TOOL_ROOT) start at docs/user-docs/index.md, with the \
-        full DSL reference in docs/commands.md. Before writing a scenario, always read \
-        docs/user-docs/reference/writing/known_caveats.md: one line per caveat of the commands and UI \
-        components, including operations that stay green while doing the wrong thing; follow the linked \
-        section when a line applies. If the docs do not answer the question, say so in your report.
+        Tree options on tools that return an element list: expandBulk unfolds groups of 20+ \
+        non-interactive leaves sharing one id (map pins and the like) that are folded into one \
+        line plus a label/ref index by default — turn it on when you need their frames. \
+        interactiveOnly hides layout-only lines (no label/value, neither operable nor a scroll \
+        container) — typically half to two thirds of a dense screen; refs and frames of the \
+        remaining lines are unchanged, and the notes above the tree are computed from the full \
+        tree either way.
         """
 
     /// 全ツール共通のデバイス選択プロパティ。tool() が無条件で足す
@@ -336,7 +344,10 @@ extension MCPServer {
         ], extra: afterActionProperties()),
         tool("ft_type", "Type text; with selector (preferred) or ref it taps the field and waits for focus. APPENDS by default — "
             + "replace: true (or ft_clear_input) to replace. Typing never closes the keyboard; Enter "
-            + "usually does on UIKit/SwiftUI but not on Compose/Flutter — do not retry pressEnter to close it", [
+            + "usually does on UIKit/SwiftUI but not on Compose/Flutter — do not retry pressEnter to close it. "
+            + "To tap something that opens a field and type into it, use one ft_batch instead of ft_tap + ft_type: "
+            + "tap '<what you tap>'; type '<text>' (no selector = the field the tap focused; add '; pressEnter' to submit). "
+            + "Not while writing a scenario: there, check each new screen", [
             "text": ["type": "string", "description": "Omit to fire Enter only"],
             "pressEnter": ["type": "boolean", "description": "Fire the Enter/IME action (search, submit)"],
             "selector": selectorTargetProperty,
@@ -385,8 +396,8 @@ extension MCPServer {
                                 + "two unmoved rounds"],
             "maxSwipes": ["type": "integer", "description": "Swipe limit (default \(FlowStep.defaultMaxSwipes))"],
         ], extra: foldingProperties, required: ["selector"]),
-        tool("ft_batch", "Run several operation/scroll DSL steps in one approval, stopping at the first "
-            + "failure; replies with the screen after the last step. Arguments are quoted and "
+        tool("ft_batch", "Run several operation/scroll DSL steps (tap, type, scroll …) in one call and one approval, "
+            + "stopping at the first failure; replies with the screen after the last step. Arguments are quoted and "
             + "space-separated, no parentheses or commas: type '#field' 'abc'; scrollTo '#item' "
             + "direction: .down (argument names as ft_dsl_commands prints). A passing batch converts "
             + "1:1 into scenario lines. Lifecycle/data-wiping commands and assertions are rejected. "
@@ -394,7 +405,8 @@ extension MCPServer {
             + "step of this call closes it if it is showing before that step acts (not carried over to the next call). "
             + "Only the FIRST step may use ref: N (re-checked, then converted to its selector; refused "
             + "when no unique selector exists — ft_tap it instead, or write the selector yourself); later steps need selectors, since "
-            + "an earlier step can make a ref stale", [
+            + "an earlier step can make a ref stale. A selector on several elements acts on the first and says so; "
+            + "pick another with 'label[2]' or '#list >> label'", [
             "steps": ["type": "string",
                       "description": "Up to \(batchStepLimit) DSL lines separated by ';' or newlines, "
                         + "e.g. \"tap '#btn_next'; type '#field' 'batch'\""],

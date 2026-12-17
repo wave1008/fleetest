@@ -7,6 +7,73 @@
 
 ---
 
+## 2026-12-17 (5) セレクタ無しの type は CI を速くしない(Android View で 523ms 対 487ms)
+
+**問い**: 押すと別の入力欄が開く形で、シナリオの `tap(箱); type("文字")`(セレクタ無し)は `tap(箱); type("#開いた欄", "文字")` より
+速いか(ユーザーの条件: 速さにつながるならセレクタ無しを優先する)。E2EX-Android の検索バー(Material SearchView)を emulator-5554 で、
+`ft_batch` の `launch:` 付き `tap '#nav_search' scroll: .down; tap '#field_search'; type …` を A/B 交互に3回ずつ。`ft_batch` は
+シナリオと同じ実行器で、手ごとの所要を返す。
+
+| 書き方 | type の所要(各回) | 平均 |
+|---|---|---|
+| A `type 'ap'`(セレクタ無し) | 519 / 535 / 514ms | 523ms |
+| B `type '#field_search_input' 'ap'` | 483 / 482 / 496ms | 487ms |
+
+**読み**: セレクタ無しはわずかに遅い(Android の改行なしのセレクタ無しの type は、打った後に焦点の欄を確かめる読みを1回足す =
+`StepExecutor+DirectActions.swift` の ref 無しの type)。前後の手(起動・2回の tap)は A/B で同じ幅。速さは CI の書き方ではなく、
+探索の呼び出しの往復(ft_batch)から来る。**測ったのは Android View だけ**(iOS・他のフレームワークは未測定)。決定は DR-336
+
+---
+
+## 2026-12-17 (4) ft_batch の案内を「探索中もまとめる」に変えても0回のまま —— 案内の段落がクライアントに届いていない
+
+**問い**: instructions の ft_batch の段落を「探索は1手ずつ」から「読んだ木に次の2手以上の相手が見えていれば、探索中でも
+まとめる(見ていない画面の相手の手前で切る)」に変え、同じラベルの選び方(`'label[2]'`・`'#list >> label'`)を足した版で、
+ft_batch が使われるか。前 = e80f554e1 を worktree(`--tool-root`)、後 = 作業ツリー。`maps-fare`(iOS Simulator・`--device` 指定)と
+`and-maps-route`(Android Emulator 1台・`--device emulator-5554`)を並行に、前 → 後を交互に3周(`--repeat 1` × 3)。
+
+| task | 版 | ok | tools(各 run) | wall(各 run) | ft_batch |
+|---|---|---|---|---|---|
+| maps-fare | 前 | 3/3 | 9 / 12 / 21 | 103.5 / 118.9 / 240.3s | 0 / 0 / 0 |
+| maps-fare | 後 | 3/3 | 11 / 11 / 13 | 93.0 / 139.3 / 113.4s | 0 / 0 / 0 |
+| and-maps-route | 前 | 3/3 | 4 / 9 / 9 | 50.7 / 66.8 / 73.3s | 0 / 0 / 0 |
+| and-maps-route | 後 | 3/3 | 10 / 9 / 9 | 73.6 / 76.2 / 59.1s | 0 / 0 / 0 |
+
+**読み**:
+- **12本とも ft_batch は0回で、ToolSearch で ft_batch を読み込んだ run も0本**(選んだのは ft_tap / ft_type / ft_snapshot 等)。
+  手数・所要の差は run 間の幅の内側(前の 21 手は回り道の1本・前の 4 手は経路の URL で解いた1本)
+- **原因は案内の中身ではなく、段落が届いていないこと**: instructions は全体で 7,197 字、ft_batch の段落は 4,983 字目から。
+  同じ日の Claude Code のセッションに届いた fleetest の instructions は「… inherits intera… [truncated]」(4,081 字目)で切れていた
+  = **約 4,000 字より後ろは Claude Code のエージェントに届かない**。届いていないのは ft_batch の段落・「ソースを読まずに
+  テスターとして書く」・known_caveats を読む指示まで。2026-10-09 (3) の「サーバ指示どおり1手ずつ」という読みも、段落が届いていたかは
+  確かめていなかった
+- 陽性対照: 記録(stream-json)には instructions の本文が残らないので、届いたかは記録からは数えられない。切れた位置は
+  このセッションに届いた本文で確かめた(fleetest-mcp の initialize の応答で文字の位置を数えた)
+- **並べ替えた版(優先の段落を先頭 3,600 字に収めた)の1周目で打ち切り**: iOS は ToolSearch で ft_batch を読み込み3回使った
+  (`tap '#MapsSearchTextField'; type '立川駅'; pressEnter`)が、うち2回は Enter の書き方で断られた —— ft_type の
+  `pressEnter: true` を type に付け、断りの文が案内した `pressEnter()` を書いて括弧で再び断られた(**断りの文がバッチの表記と
+  食い違っていた**)。Android は ft_batch を使わず(キーワードの ToolSearch の結果には ft_batch も入っていた = 読み込んだうえで選ばなかった)。断りの文を「括弧なしで次の手に」へ直し、
+  案内の例に `pressEnter` を足した
+- **直した版(断りの文・例の pressEnter・「押すと検索画面が開く箱」も例に)で打ち切り**: iOS は 2/2 本で ft_batch を使い断られず
+  (`tap '#MapsSearchTextField'; type '#MapsSearchTextField' '立川駅'` 等。tools 9 / 8)。Android は 0/5 本 —— ft_batch は
+  ToolSearch の結果に入っていたが、「目的地の欄を押して打つ」と自分で書いたうえで ft_tap と ft_type を別に呼んだ。
+  **押した後に開く入力欄が押す前の木に無い形**では、案内(セレクタ無しの type は焦点の欄へ打つ)だけでは選ばれない。
+  あわせて台本の不具合を直した: `--device` に Android の serial を渡しても課題文が「iOS シミュレータの udid」と書いていた
+  (エージェントがその食い違いの確認に手を使っていた。前後の両側に同じく乗っていたので比較は崩れていない)
+- **ft_type の説明に「押すと開く欄へ打つなら ft_batch の tap; type 1回で」を足した版を3周**(ユーザーの提案。instructions だけの
+  案内の例外として ft_type に1本だけ置く = `MCPGuidanceTests`):
+
+  | task | ok | tools(各 run) | wall(各 run) | ft_batch(各 run) | 断り |
+  |---|---|---|---|---|---|
+  | maps-fare | 3/3 | 9 / 7 / 8 | 80.3 / 84.9 / 83.7s | 1 / 1 / 1 | 0 |
+  | and-maps-route | 3/3 | 6 / 8 / 7 | 37.2 / 48.0 / 42.2s | 2 / 0 / 0 | 0 |
+
+  Android で初めて使われた(`tap '現在地'; type '赤羽駅'` と `tap '目的地を入力'; type '立川駅'`。1本だけ)。iOS は 3/3 本。
+  Android の所要は前の版(51〜76s)より短いが、台本の課題文の直し(serial)が同じ時期に入っているので、ft_batch の効果とは分けられない
+  (ft_batch を使わなかった 48.0 / 42.2s も短い)
+
+---
+
 ## 2026-12-17 (2) 地図の運賃(赤羽→立川 19:45)の測り直し: iOS の同じ15手は 41.3s → 35.7s。Android は変わらず
 
 **問い**: 同じ日の3つの高速化(同じ要素へのヒットテストの使い回し 78655006a・ランナー側の候補の絞り込み = XCUITest ブリッジ v363

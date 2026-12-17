@@ -47,14 +47,34 @@ final class MCPGuidanceTests: XCTestCase {
     /// 評価者の申し立ては「個別ツールが並んでいるので順に呼ぶのが自然に見え、ft_batch を使う
     /// 動機が生まれなかった」。実際 ft_batch は**自分のツール説明にしか出ていなかった**。
     ///
-    /// **境界も一緒に固定する** —— 「常に batch」ではない: 2手目以降は ref を受けず、
-    /// アサーションと lifecycle は拒否し、最初の失敗で止まる。探索は個別ツールが正しい
+    /// **探索中も、読んだ木に相手が見えている手はまとめると言う**。「探索は1手ずつ」と書いていた間、
+    /// 探索の課題(地図の運賃)で ft_batch は Bench の6本とも0回・外部の計測でも13回中2回で、
+    /// 「欄を押して打つ」が毎回2呼び出しになっていた(Bench/measurements.md 2026-10-09 (3))。
+    /// **境界も一緒に固定する** —— 「常に batch」ではない: まだ見ていない画面の相手(推測)の手の手前で切る。
+    /// 同じラベルが複数ある相手を2手目以降でも選べる書き方([n]・スコープ)も言う(ref は2手目以降で使えない = DR-71)
     func testInstructionsPointAtBatchWithItsBoundary() {
         let text = MCPServer.serverInstructions
         XCTAssertTrue(text.contains("ft_batch"), "instructions が ft_batch に触れていない")
         XCTAssertTrue(text.contains("one call and one approval"), text)
-        XCTAssertTrue(text.contains("not the tool for finding your way"),
-                      "「常に batch」と読めてはいけない(探索は個別ツール): \(text)")
+        XCTAssertTrue(text.contains("Exploring included"), "探索中もまとめてよいと読めること: \(text)")
+        XCTAssertTrue(text.contains("End the batch before a step whose target you have not seen yet"),
+                      "「常に batch」と読めてはいけない(見ていない画面の相手で切る): \(text)")
+        XCTAssertTrue(text.contains("'label[2]'"), "同じラベルの選び方を言うこと: \(text)")
+    }
+
+    /// **手の選び方を変える段落は、クライアントが切る位置より手前に置く**。Claude Code は instructions の約 4,000 字より後ろを
+    /// 落とし、後ろにあった ft_batch の段落は Bench の12本で1度も読まれなかった(Bench/measurements.md)。
+    /// 段落を足して優先の文が押し出されたら、ここで落ちる(優先でない段落を後ろへ回すか削る)
+    func testPriorityGuidanceFitsWhereClientsTruncate() {
+        let text = MCPServer.serverInstructions
+        XCTAssertEqual(MCPServer.deliveredInstructionsPrefix, 3800)
+        for phrase in ["Prefer selectors over refs", "'#list >> label'", "End the batch before a step",
+                       "known_caveats.md", "leave waitFor out"] {
+            guard let range = text.range(of: phrase) else { return XCTFail("instructions に無い: \(phrase)") }
+            let end = text.distance(from: text.startIndex, to: range.upperBound)
+            XCTAssertLessThanOrEqual(end, MCPServer.deliveredInstructionsPrefix,
+                                     "「\(phrase)」が \(end) 字目で、クライアントが切る位置の手前に収まっていない")
+        }
     }
 
     /// **ラベルの完全一致と部分一致の書き方を最初に言う**。実地: `waitFor: "円"` が画面の
@@ -74,11 +94,12 @@ final class MCPGuidanceTests: XCTestCase {
     }
 
     /// **案内は1箇所だけ**(2026-08-10 のスキーマ痩身)。個別ツールの説明へ同じ文言を複製すると、
-    /// 全ツールぶん毎セッションのコンテキスト費用になる —— 複製を求められたことがあるが、
-    /// 同じ効果は instructions 1箇所で得られる
+    /// 全ツールぶん毎セッションのコンテキスト費用になる。
+    /// **例外は ft_type の1本だけ**: 「押すと開く入力欄へ打つ」は押す前の木に欄が無く、instructions の案内では選ばれなかった
+    /// (Android の Bench で 0/5 本。Bench/measurements.md)。ft_type はその場面で必ず読み込まれる説明なので、そこで ft_batch を指す
     func testBatchGuidanceIsNotDuplicatedIntoEveryToolDescription() {
         let mentions = MCPServer.toolDefinitions.filter { def in
-            guard let name = def["name"] as? String, name != "ft_batch",
+            guard let name = def["name"] as? String, name != "ft_batch", name != "ft_type",
                   let description = def["description"] as? String else { return false }
             return description.contains("ft_batch")
         }.compactMap { $0["name"] as? String }

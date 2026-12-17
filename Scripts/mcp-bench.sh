@@ -266,7 +266,13 @@ JSON
 drop: や lastN: で刈り込んでから、もう一度呼んでください。"
     fi
 
-    if [ -n "$DEVICE" ]; then
+    # adb が知っている serial なら Android、それ以外は iOS の udid(物理 iPhone の udid は UUID の形でないので形では分けない)。
+    # 取り違えると課題文が自己矛盾し、エージェントがその確認に手を使う
+    if [ -n "$DEVICE" ] && adb -s "$DEVICE" get-state >/dev/null 2>&1; then
+      prompt="$prompt
+
+使うデバイスは serial $DEVICE の Android デバイスに決まっています(ft_list_devices で選ばずに、この serial を渡してください)。"
+    elif [ -n "$DEVICE" ]; then
       prompt="$prompt
 
 使うデバイスは udid $DEVICE の iOS シミュレータに決まっています(ft_list_devices で選ばずに、この udid を渡してください)。"
