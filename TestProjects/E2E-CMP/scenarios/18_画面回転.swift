@@ -57,8 +57,7 @@ class 横向きでも操作できること {
                     launchApp()
                     rotateTo(.landscape)
                 }.action {
-                    scrollTo("#nav_scroll")
-                    tap("#nav_scroll")
+                    tap("#nav_scroll", scroll: .down)
                 }.expectation {
                     exist("#row_01")
                 }

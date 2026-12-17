@@ -89,8 +89,7 @@ class デモ_Android設定3 {
                 }.action {
                     // A15/16 実ラベルは「ディスプレイとタップ」(旧「ディスプレイ」は消滅)。
                     // 「ディスプレイ」単体はユーザー補助の要約にも部分一致し曖昧解決不能になる
-                    scrollTo("ディスプレイとタップ||Display & touch", maxSwipes: 12)
-                    tap("ディスプレイとタップ||Display & touch")
+                    tap("ディスプレイとタップ||Display & touch", scroll: .down, maxSwipes: 12)
                     tap("画面消灯||Screen timeout")  // A15/16 実ラベル「画面消灯」(旧「画面自動消灯」は説明文にのみ残存)
                 }.expectation {
                     exist("#collapsing_toolbar")
@@ -116,8 +115,7 @@ class デモ_Android設定3 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("システム||System", maxSwipes: 12)
-                    tap("システム||System")
+                    tap("システム||System", scroll: .down, maxSwipes: 12)
                     // A15=言語 / A16=言語と地域(既存ファイルで確認済みの表記差)
                     tap("言語||言語と地域||Languages||Language & region")
                 }.expectation {
@@ -143,8 +141,7 @@ class デモ_Android設定3 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("システム||System", maxSwipes: 12)
-                    tap("システム||System")
+                    tap("システム||System", scroll: .down, maxSwipes: 12)
                     tap("ジェスチャー||Gestures")
                 }.expectation {
                     exist("#collapsing_toolbar")
@@ -162,8 +159,7 @@ class デモ_Android設定3 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("システム||System", maxSwipes: 12)
-                    tap("システム||System")
+                    tap("システム||System", scroll: .down, maxSwipes: 12)
                     tap("日付と時刻||Date & time")
                 }.expectation {
                     exist("#collapsing_toolbar")

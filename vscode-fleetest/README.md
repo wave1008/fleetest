@@ -870,7 +870,7 @@ F5 で Extension Development Host を起動した状態(またはパッケージ
 (`node --test` の実行前に `node esbuild.mjs --tests` で `out-test/` を更新しておくこと)。
 
 `test/e2e-dryrun-debug.test.mjs` は `.build/debug/fleetest` を実際に spawn し、
-`ログインテスト.S0010` を `--debug --dry-run` で動かして
+`iOS設定のデバイス画面.S0010` を `--debug --dry-run` で動かして
 `stopped(entry)` → `next` → `stopped(step)` → `continue` → `stopped(breakpoint)` → `continue` →
 `scenarioFinished` → `terminated` の一連の流れを検証する(デバイス/シミュレータ不要)。
 通常の `npm test` では skip されるので、明示的に実行する。

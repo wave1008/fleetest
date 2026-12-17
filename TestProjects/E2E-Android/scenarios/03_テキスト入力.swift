@@ -31,9 +31,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(2, "単一行に入力して echo される") {
                 action {
-                    // Android は input connection が張られるまで ACTION_SET_TEXT を受け付けない。
-                    // tap で先にフォーカスしてから type する
-                    tap("#field_single")
                     type("#field_single", "hello123")
                 }.expectation {
                     select("#txt_echo_single").textIs("single=hello123")
@@ -80,7 +77,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(7, ".secureTextField[1] は #field_password に解決される") {
                 action {
-                    tap(".secureTextField[1]")
                     type(".secureTextField[1]", "pw0001")
                 }.expectation {
                     select("#txt_echo_password").textIs("password=pw0001")
@@ -91,7 +87,6 @@ class テキスト入力が正しくechoされること {
                     hideKeyboard()
                     tap("#tab_home")
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "hello123")
                 }.expectation {
                     select("#field_single").valueIs("hello123")
@@ -118,7 +113,6 @@ class テキスト入力が正しくechoされること {
                     tap("#tab_home")
                 }.action {
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "hello123")
                 }.expectation {
                     select("#txt_echo_length").textIs("len=8")
@@ -134,7 +128,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(11, "clearInput() 引数なしはフォーカス中の欄(パスワード)を空にする") {
                 action {
-                    tap("#field_password")
                     type("#field_password", "secret42")
                     clearInput()
                 }.expectation {
@@ -171,8 +164,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(15, "pressEnter で IME アクションが発火する") {
                 action {
-                    // Android inapp は input connection が張られるまで SET_TEXT を受け付けない(05 と同じ規律)
-                    tap("#field_single")
                     type("#field_single", "abc")
                     pressEnter()
                 }.expectation {
@@ -187,7 +178,6 @@ class テキスト入力が正しくechoされること {
                     // クリアは ime=0 にも戻す。発火後のフォーカスは SUT ごとに違うので tap し直す
                     tap("#btn_input_clear")
                 }.action {
-                    tap("#field_single")
                     type("#field_single", "xyz\n")
                 }.expectation {
                     select("#txt_ime_action").textIs("ime=1")
@@ -241,7 +231,6 @@ class テキスト入力が正しくechoされること {
                     tap("#nav_input")
                     tap("#btn_input_clear")
                 }.action {
-                    tap("#field_single")
                     type("#field_single", "kb")
                 }.expectation {
                     select("#txt_echo_single").textIs("single=kb")

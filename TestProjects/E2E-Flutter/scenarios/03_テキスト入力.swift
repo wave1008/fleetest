@@ -199,8 +199,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(13, "pressEnter で IME アクションが発火する") {
                 action {
-                    // input connection が張られるまで SET_TEXT を受け付けない(scene 2 と同じ規律)
-                    tap("#field_single")
                     type("#field_single", "abc")
                     pressEnter()
                 }.expectation {
@@ -215,7 +213,6 @@ class テキスト入力が正しくechoされること {
                     // クリアは ime=0 にも戻す。発火後のフォーカスは SUT ごとに違うので tap し直す
                     tap("#btn_input_clear")
                 }.action {
-                    tap("#field_single")
                     type("#field_single", "xyz\n")
                 }.expectation {
                     select("#txt_ime_action").textIs("ime=1")
@@ -244,7 +241,6 @@ class テキスト入力が正しくechoされること {
                     tap("#nav_input")
                     tap("#btn_input_clear")
                 }.action {
-                    tap("#field_single")
                     type("#field_single", "abc")
                     // Flutter の iOS は clear が in-app では効かず XCUITest 経路へ落ちる
                     // (docs/shirates-parity.md の clearInput 行)。replace もその経路を通る

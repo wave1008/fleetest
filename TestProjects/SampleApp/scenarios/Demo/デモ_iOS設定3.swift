@@ -20,8 +20,7 @@ class デモ_iOS設定3 {
                 condition {
                     launchApp("com.apple.Preferences")
                 }.action {
-                    scrollTo("#com.apple.settings.search||検索")
-                    tap("#com.apple.settings.search||検索")
+                    tap("#com.apple.settings.search||検索", scroll: .down)
                 }.expectation {
                     exist("#検索履歴を表示")
                     exist("#関連コンテンツを表示")
@@ -62,8 +61,7 @@ class デモ_iOS設定3 {
                 condition {
                     launchApp("com.apple.Preferences")
                 }.action {
-                    scrollTo("#com.apple.settings.search||検索")
-                    tap("#com.apple.settings.search||検索")
+                    tap("#com.apple.settings.search||検索", scroll: .down)
                     tap("#SEARCH_ENGINE_SETTING||検索エンジン")
                 }.expectation {
                     exist("#Google")
@@ -100,8 +98,7 @@ class デモ_iOS設定3 {
                     launchApp("com.apple.Preferences")
                 }.action {
                     tap("#com.apple.settings.general||一般")
-                    scrollTo("#com.apple.settings.general.pointerDevice||トラックパッド")
-                    tap("#com.apple.settings.general.pointerDevice||トラックパッド")
+                    tap("#com.apple.settings.general.pointerDevice||トラックパッド", scroll: .down)
                 }.expectation {
                     exist("#trackingSpeed")
                     exist(".switch#naturalScrolling")
@@ -170,8 +167,7 @@ class デモ_iOS設定3 {
                     launchApp("com.apple.Preferences")
                 }.action {
                     tap("#com.apple.settings.general||一般")
-                    scrollTo("#com.apple.settings.general.screenCapture||画面の取り込み")
-                    tap("#com.apple.settings.general.screenCapture||画面の取り込み")
+                    tap("#com.apple.settings.general.screenCapture||画面の取り込み", scroll: .down)
                 }.expectation {
                     exist("フルスクリーンプレビュー")
                     exist("自動的に画像を調べる")
@@ -181,8 +177,7 @@ class デモ_iOS設定3 {
                 action {
                     tap("#BackButton")
                     wait(1)  // 戻りアニメの整定待ち(既存デモの流儀を踏襲)
-                    scrollTo("#com.apple.settings.general.vpnAndDeviceManagement||VPNとデバイス管理")
-                    tap("#com.apple.settings.general.vpnAndDeviceManagement||VPNとデバイス管理")
+                    tap("#com.apple.settings.general.vpnAndDeviceManagement||VPNとデバイス管理", scroll: .down)
                 }.expectation {
                     // プロファイル未導入のため画面タイトルは「デバイス管理」になる。空状態文言は label でなく id で露出する
                     exist(".navigationBar#デバイス管理")

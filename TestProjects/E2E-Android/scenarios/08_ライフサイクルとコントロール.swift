@@ -223,7 +223,6 @@ class ライフサイクルとコントロールが正しく働くこと {
                     launchApp()
                 }.action {
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "persist99")
                     tap("#btn_input_submit")
                 }.expectation {

@@ -17,8 +17,7 @@ class デモ_Android設定2 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("ストレージ||Storage", maxSwipes: 12)
-                    tap("ストレージ||Storage")
+                    tap("ストレージ||Storage", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#usage_summary")  // 使用量の大型表示
                     exist("空き容量を増やす||Free up space")
@@ -43,8 +42,7 @@ class デモ_Android設定2 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("システム||System", maxSwipes: 12)
-                    tap("システム||System")
+                    tap("システム||System", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     // A15=言語 / A16=言語と地域(exist 用途なので contains 誤マッチも許容範囲)
                     exist("言語||言語と地域||Languages||Language & region")
@@ -93,8 +91,7 @@ class デモ_Android設定2 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("パスワード、パスキー、アカウント||Passwords, passkeys & accounts", maxSwipes: 12)
-                    tap("パスワード、パスキー、アカウント||Passwords, passkeys & accounts")
+                    tap("パスワード、パスキー、アカウント||Passwords, passkeys & accounts", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     // A15=優先するサービス / A16=優先サービス
                     exist("優先するサービス||優先サービス||Preferred service")

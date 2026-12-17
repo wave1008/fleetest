@@ -18,8 +18,7 @@ class 検索バーで検索できること {
                     launchApp()
                     tap("#nav_search", scroll: .down)
                 }.action {
-                    tap("#field_search")
-                    type("ap")
+                    type("#field_search", "ap")
                 }.expectation {
                     exist("#suggestion_apricot")
                     notExist("#suggestion_banana")
@@ -43,8 +42,7 @@ class 検索バーで検索できること {
                     launchApp()
                     tap("#nav_search", scroll: .down)
                 }.action {
-                    tap("#field_search")
-                    type("banana")
+                    type("#field_search", "banana")
                     pressEnter()
                 }.expectation {
                     select("#txt_search_result").textIs("search=banana")
@@ -61,8 +59,7 @@ class 検索バーで検索できること {
                     launchApp()
                     tap("#nav_search", scroll: .down)
                 }.action {
-                    tap("#field_search")
-                    type("bx")
+                    type("#field_search", "bx")
                     type("ap", replace: true)
                 }.expectation {
                     exist("#suggestion_apricot")

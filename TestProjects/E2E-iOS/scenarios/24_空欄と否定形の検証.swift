@@ -25,7 +25,6 @@ class 空欄と否定形の検証 {
             }
             scene(2, "打ってから入力クリアで消す") {
                 action {
-                    tap("#field_single")
                     type("#field_single", "abc")
                     tap("#btn_input_clear")
                 }.expectation {
@@ -51,7 +50,6 @@ class 空欄と否定形の検証 {
             }
             scene(2, "日付を打つ") {
                 action {
-                    tap("#field_single")
                     type("#field_single", "2026/10/02")
                 }.expectation {
                     select("#field_single").valueMatchesDateFormat("yyyy/MM/dd")

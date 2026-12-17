@@ -58,8 +58,7 @@ class デモ_Android設定 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("ディスプレイ||Display")
-                    tap("ディスプレイ||Display")
+                    tap("ディスプレイ||Display", scroll: .down)
                 }.expectation {
                     exist("明るさのレベル||Brightness level")
                 }
@@ -100,8 +99,7 @@ class デモ_Android設定 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("バッテリー||Battery")
-                    tap("バッテリー||Battery")
+                    tap("バッテリー||Battery", scroll: .down)
                 }.expectation {
                     exist("#usage_summary")  // 残量%の大型表示
                     exist("バッテリー使用量||Battery usage")
@@ -119,8 +117,7 @@ class デモ_Android設定 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("音とバイブレーション||Sound & vibration")
-                    tap("音とバイブレーション||Sound & vibration")
+                    tap("音とバイブレーション||Sound & vibration", scroll: .down)
                 }.expectation {
                     exist("メディアの音量||Media volume")
                     exist("着信音の音量||Ring volume")
@@ -146,8 +143,7 @@ class デモ_Android設定 {
                     launchApp("com.android.settings")
                 }.action {
                     // Android 16/ja は「エミュレートされたデバイスについて」、15/en は「About emulated device」(実機は「デバイス情報」/「About phone」)
-                    scrollTo("エミュレートされたデバイスについて||About emulated device||デバイス情報||About phone", maxSwipes: 12)
-                    tap("エミュレートされたデバイスについて||About emulated device||デバイス情報||About phone")
+                    tap("エミュレートされたデバイスについて||About emulated device||デバイス情報||About phone", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("デバイス名||Device name")
                     exist("sdk_gphone64_arm64")
@@ -174,8 +170,7 @@ class デモ_Android設定 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("位置情報||Location", maxSwipes: 12)
-                    tap("位置情報||Location")
+                    tap("位置情報||Location", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist(".other&&位置情報||.other&&Location")  // collapsing_toolbar のタイトル
                 }
@@ -184,8 +179,7 @@ class デモ_Android設定 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("ユーザー補助||Accessibility", maxSwipes: 12)
-                    tap("ユーザー補助||Accessibility")
+                    tap("ユーザー補助||Accessibility", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist(".other&&ユーザー補助||.other&&Accessibility")  // collapsing_toolbar のタイトル
                 }

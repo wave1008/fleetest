@@ -27,8 +27,6 @@ class EnterキーでIMEアクションが発火すること {
             }
             scene(2, "pressEnter で IME アクションが発火する") {
                 action {
-                    // Android inapp は input connection が張られるまで SET_TEXT を受け付けない(05 と同じ規律)
-                    tap("#field_single")
                     type("#field_single", "abc")
                     pressEnter()
                 }.expectation {
@@ -47,7 +45,6 @@ class EnterキーでIMEアクションが発火すること {
                     ios { tap("#txt_echo_single") }  // iOS の Compose は hideKeyboard できない。欄の外を叩いて閉じる(InputScreen.kt)
                     tap("#btn_input_clear")
                 }.action {
-                    tap("#field_single")
                     type("#field_single", "xyz\n")
                 }.expectation {
                     select("#txt_ime_action").textIs("ime=1")

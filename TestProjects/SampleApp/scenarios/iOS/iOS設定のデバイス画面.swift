@@ -16,8 +16,7 @@ class iOS設定のデバイス画面 {
                 condition {
                     launchApp("com.apple.Preferences")
                 }.action {
-                    scrollTo("#com.apple.settings.developer||デベロッパ||Developer")  // 設定トップを下へスクロールして「デベロッパ」行を探す
-                    tap("#com.apple.settings.developer||デベロッパ||Developer")
+                    tap("#com.apple.settings.developer||デベロッパ||Developer", scroll: .down)  // 設定トップを下へスクロールして「デベロッパ」行を探す
                     scrollTo(".switch#PHOTOS_UPLOAD_DEVELOPER_MODE||.switch&&Resource Upload Test Mode", maxSwipes: 12)  // デベロッパ画面を下へスクロールして Photos セクションのスイッチを探す
                 }.expectation {
                     select(".switch#PHOTOS_UPLOAD_DEVELOPER_MODE||.switch&&Resource Upload Test Mode").valueIs("1")  // スイッチの value が "1"(ON)なら OK、"0"(OFF)なら NG

@@ -15,8 +15,7 @@ class デモ_iOS設定2 {
                 condition {
                     launchApp("com.apple.Preferences")
                 }.action {
-                    scrollTo("#com.apple.settings.privacyAndSecurity||プライバシーとセキュリティ")
-                    tap("#com.apple.settings.privacyAndSecurity||プライバシーとセキュリティ")
+                    tap("#com.apple.settings.privacyAndSecurity||プライバシーとセキュリティ", scroll: .down)
                 }.expectation {
                     exist("#LOCATION||位置情報サービス")
                     exist("#USER_TRACKING||トラッキング")
@@ -81,8 +80,7 @@ class デモ_iOS設定2 {
                     launchApp("com.apple.Preferences")
                 }.action {
                     // label フォールバック不可: 「アプリ」は「ホーム画面とアプリライブラリ」に部分一致で誤タップする
-                    scrollTo("#com.apple.settings.apps")
-                    tap("#com.apple.settings.apps")
+                    tap("#com.apple.settings.apps", scroll: .down)
                 }.expectation {
                     exist("#com.apple.Settings.Apps.DefaultApps||デフォルトのアプリ")
                 }
@@ -98,8 +96,7 @@ class デモ_iOS設定2 {
             scene(3, "設定トップへ戻って Game Center を開く") {
                 action {
                     tap("#BackButton")
-                    scrollTo("#com.apple.settings.gameCenter||Game Center")
-                    tap("#com.apple.settings.gameCenter||Game Center")
+                    tap("#com.apple.settings.gameCenter||Game Center", scroll: .down)
                 }.expectation {
                     // サインイン状態は個体差があるため exist のみ
                     exist(".switch#SignIn||.switch&&Game Center")
@@ -122,8 +119,7 @@ class デモ_iOS設定2 {
                 condition {
                     launchApp("com.apple.Preferences")
                 }.action {
-                    scrollTo("#com.apple.settings.standBy||スタンバイ")
-                    tap("#com.apple.settings.standBy||スタンバイ")
+                    tap("#com.apple.settings.standBy||スタンバイ", scroll: .down)
                 }.expectation {
                     exist(".switch#AMBIENT_MODE_ENABLED")
                     exist("#ALWAYS_ON_DISPLAY_OPTIONS||画面表示")
@@ -156,8 +152,7 @@ class デモ_iOS設定2 {
                     launchApp("com.apple.Preferences")
                 }.action {
                     tap("#com.apple.settings.general||一般")
-                    scrollTo("#com.apple.settings.general.keyboard||キーボード")
-                    tap("#com.apple.settings.general.keyboard||キーボード")
+                    tap("#com.apple.settings.general.keyboard||キーボード", scroll: .down)
                 }.expectation {
                     exist("#KEYBOARDS||キーボード")
                     exist("ハードウェアキーボード")
@@ -166,8 +161,7 @@ class デモ_iOS設定2 {
             scene(2, "一般へ戻って 言語と地域 を開く") {
                 action {
                     tap("#BackButton")
-                    scrollTo("#com.apple.settings.general.languageAndRegion||言語と地域")
-                    tap("#com.apple.settings.general.languageAndRegion||言語と地域")
+                    tap("#com.apple.settings.general.languageAndRegion||言語と地域", scroll: .down)
                 }.expectation {
                     exist("#ja-JP||日本語")
                     exist("#ADD_PREFERRED_LANGUAGE||言語を追加…")
@@ -203,8 +197,7 @@ class デモ_iOS設定2 {
             scene(2, "一般へ戻って 辞書 を開く") {
                 action {
                     tap("#BackButton")
-                    scrollTo("#com.apple.settings.general.dictionary||辞書")
-                    tap("#com.apple.settings.general.dictionary||辞書")
+                    tap("#com.apple.settings.general.dictionary||辞書", scroll: .down)
                 }.expectation {
                     exist("スーパー大辞林")
                 }

@@ -130,7 +130,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(8, ".secureTextField[1] は #field_password に解決される(予測。ネイティブ SUT の型に揃うはず)") {
                 action {
-                    tap(".secureTextField[1]")
                     type(".secureTextField[1]", "pw0001")
                 }.expectation {
                     select("#txt_echo_password").textIs("password=pw0001")
@@ -236,8 +235,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(15, "pressEnter で IME アクションが発火する") {
                 action {
-                    // input connection が張られるまで SET_TEXT を受け付けない(05 と同じ規律)
-                    tap("#field_single")
                     type("#field_single", "abc")
                     pressEnter()
                 }.expectation {
@@ -252,7 +249,6 @@ class テキスト入力が正しくechoされること {
                     // クリアは ime=0 にも戻す。発火後のフォーカスは SUT ごとに違うので tap し直す
                     tap("#btn_input_clear")
                 }.action {
-                    tap("#field_single")
                     type("#field_single", "xyz\n")
                 }.expectation {
                     select("#txt_ime_action").textIs("ime=1")

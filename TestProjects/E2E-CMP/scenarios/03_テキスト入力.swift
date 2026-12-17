@@ -21,9 +21,6 @@ class テキスト入力が正しくechoされること {
             }
             scene(2, "単一行に入力して echo される") {
                 action {
-                    // Android inapp は input connection が張られるまで ACTION_SET_TEXT を受け付けない。
-                    // tap で先にフォーカスしてから type する
-                    tap("#field_single")
                     type("#field_single", "hello123")
                 }.expectation {
                     select("#txt_echo_single").textIs("single=hello123")
@@ -88,7 +85,6 @@ class テキスト入力が正しくechoされること {
                     launchApp()
                 }.action {
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "hello123")
                 }.expectation {
                     select("#txt_echo_length").textIs("len=8")
@@ -109,11 +105,9 @@ class テキスト入力が正しくechoされること {
                     // iOS は単一行の欄で確かめる: 背の低い iPhone(SE3)ではキーボード表示中にパスワード欄が
                     // 下のタブバーの裏へ回って画面に描かれない(焦点のある欄が見えない = 消えたかを確かめられない)
                     android {
-                        tap("#field_password")
                         type("#field_password", "secret42")
                     }
                     ios {
-                        tap("#field_single")
                         type("#field_single", "secret42")
                     }
                     clearInput()
@@ -133,7 +127,6 @@ class テキスト入力が正しくechoされること {
                     launchApp()
                 }.action {
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "abc")
                     type("#field_single", "xyz", replace: true)
                 }.expectation {
@@ -147,7 +140,6 @@ class テキスト入力が正しくechoされること {
                     // iOS は単一行の欄で確かめる: 背の低い iPhone(SE3)ではキーボード表示中にパスワード欄が
                     // 下のタブバーの裏へ回って画面に描かれない(焦点のある欄が見えない = 消えたかを確かめられない)
                     android {
-                        tap("#field_password")
                         type("#field_password", "secret42")
                     }
                     ios { tap("#field_single") }  // 単一行には scene 1 の "xyz" が入っている
@@ -196,7 +188,6 @@ class テキスト入力が正しくechoされること {
                     launchApp()
                 }.action {
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "hello")
                 }.expectation {
                     select("#txt_echo_single").textIs("single=hello")

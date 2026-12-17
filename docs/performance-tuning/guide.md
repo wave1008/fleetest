@@ -132,8 +132,7 @@ swift Scripts/bench.swift --project SampleApp --profile android-1 \
 
 # iOS(プラットフォーム専用シナリオは --scenario で絞る。PT-7 の落とし穴参照)
 swift Scripts/bench.swift --project SampleApp --profile ios-1 --iterations 3 \
-  --scenario iOS設定のデバイス画面.S0010 --scenario ログインテスト.S0010 \
-  --scenario ログイン画面.S0010 --out bench-results/<名前>
+  --scenario iOS設定のデバイス画面.S0010 --out bench-results/<名前>
 ```
 
 - `summary.md` に壁時計中央値/シナリオ毎所要/ステップ所要(durationMs と

@@ -56,8 +56,7 @@ class 横向きでも操作できること {
                     launchApp()
                     rotateTo(.landscape)
                 }.action {
-                    scrollTo("#nav_scroll")
-                    tap("#nav_scroll")
+                    tap("#nav_scroll", scroll: .down)
                 }.expectation {
                     // **行では確かめない**: SwiftUI の横向きでは行の一覧が高さ 0 に潰れて行が描かれない(木には残る =
                     // 行のラベルが見えていないと正しく赤になる)。この画面に着いたことは横向きでも見えている部品で確かめる

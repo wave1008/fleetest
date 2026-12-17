@@ -25,7 +25,6 @@ class 空欄と否定形の検証 {
             }
             scene(2, "打ってから入力クリアで消す") {
                 action {
-                    tap("#field_single")
                     type("#field_single", "abc")
                     // Android: 背の低い実機(Pixel 4a 851dp)ではキーボードで窓が縮み、送信/クリアの Row が木から消える。
                     // 容器はスクロールしないので scroll: では届かず、閉じてから撃つ(03_テキスト入力 S0010 scene 4 と同じ)
@@ -55,7 +54,6 @@ class 空欄と否定形の検証 {
             }
             scene(2, "日付を打つ") {
                 action {
-                    tap("#field_single")
                     type("#field_single", "2026/10/02")
                 }.expectation {
                     select("#field_single").valueMatchesDateFormat("yyyy/MM/dd")

@@ -109,7 +109,6 @@ class ライフサイクルとプラットフォーム分岐が正しく働く�
                     launchApp()
                 }.action {
                     tap("#nav_input")
-                    tap("#field_single")
                     type("#field_single", "persist99")
                     // 小さい実機(Pixel 4a)ではキーボードで窓が縮み送信ボタンが木から消える(03 と同じ規律)
                     android { hideKeyboard() }

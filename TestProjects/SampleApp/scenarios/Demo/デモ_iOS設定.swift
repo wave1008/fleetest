@@ -90,8 +90,7 @@ class デモ_iOS設定 {
                 action {
                     tap("#BackButton")
                     tap("#BackButton")
-                    scrollTo("#com.apple.settings.developer||デベロッパ||Developer")
-                    tap("#com.apple.settings.developer||デベロッパ||Developer")
+                    tap("#com.apple.settings.developer||デベロッパ||Developer", scroll: .down)
                 }.expectation {
                     exist("デベロッパ||Developer")
                 }

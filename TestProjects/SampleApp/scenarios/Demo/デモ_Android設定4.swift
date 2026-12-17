@@ -20,8 +20,7 @@ class デモ_Android設定4 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("接続設定||Connected devices", maxSwipes: 12)
-                    tap("接続設定||Connected devices")
+                    tap("接続設定||Connected devices", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#collapsing_toolbar")
                 }
@@ -44,8 +43,7 @@ class デモ_Android設定4 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("ディスプレイ||Display", maxSwipes: 12)
-                    tap("ディスプレイ||Display")
+                    tap("ディスプレイ||Display", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#collapsing_toolbar")
                 }
@@ -68,8 +66,7 @@ class デモ_Android設定4 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("通知||Notifications", maxSwipes: 12)
-                    tap("通知||Notifications")
+                    tap("通知||Notifications", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#collapsing_toolbar")
                 }
@@ -92,8 +89,7 @@ class デモ_Android設定4 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("音とバイブレーション||Sound & vibration", maxSwipes: 12)
-                    tap("音とバイブレーション||Sound & vibration")
+                    tap("音とバイブレーション||Sound & vibration", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#collapsing_toolbar")
                 }
@@ -116,8 +112,7 @@ class デモ_Android設定4 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("バッテリー||Battery", maxSwipes: 12)
-                    tap("バッテリー||Battery")
+                    tap("バッテリー||Battery", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#collapsing_toolbar")
                 }
@@ -140,8 +135,7 @@ class デモ_Android設定4 {
                 condition {
                     launchApp("com.android.settings")
                 }.action {
-                    scrollTo("位置情報||Location", maxSwipes: 12)
-                    tap("位置情報||Location")
+                    tap("位置情報||Location", scroll: .down, maxSwipes: 12)
                 }.expectation {
                     exist("#collapsing_toolbar")
                 }
