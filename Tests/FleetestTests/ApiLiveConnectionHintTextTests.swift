@@ -138,16 +138,21 @@ final class BridgeUnreachableGuidanceTests: XCTestCase {
 
 /// a11y サーバの一時的な停止(500 + kAXErrorAPIDisabled)の出口。
 /// run は同じ判定で結果を捨てて振り直すが、MCP とライブ操作は人・エージェントが次の一手を
-/// 打つ場なので**環境要因であることと「待って再試行」**を言う(実地 2026-09-23 の負荷テスト:
+/// 打つ場なので**環境要因であることと次の一手(アプリを完全に終了して開き直す。MN-65.7)**を言う(実地 2026-09-23 の負荷テスト:
 /// 生の `Error Domain=com.apple.dt.xctest.automation-support.error Code=8 …` だけが返っていた)。
 final class ApiLiveAccessibilityOutageHintTests: XCTestCase {
 
-    func testHintSaysItIsAnEnvironmentFaultAndToWait() {
+    func testHintSaysItIsAnEnvironmentFault() {
         let hint = ApiLiveServe.accessibilityOutageHint
         XCTAssertTrue(hint.contains("environment"), hint)
-        XCTAssertTrue(hint.lowercased().contains("wait"), hint)
         // **アプリの不具合と読ませない**(run の分類と同じ立場)
         XCTAssertTrue(hint.contains("not a"), hint)
+    }
+
+    /// 前面へ戻すだけでは直らず、完全に終了して開き直すと直った(MN-65.7)
+    func testHintSaysToQuitAndReopenTheApp() {
+        XCTAssertTrue(ApiLiveServe.accessibilityOutageHint.contains("quit the app completely"),
+                      ApiLiveServe.accessibilityOutageHint)
     }
 
     /// 判定は共有・文言は呼び手ごと: MCP の文言をそのまま写していない

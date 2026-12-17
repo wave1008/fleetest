@@ -24,7 +24,15 @@ final class AccessibilityOutageHintTests: XCTestCase {
         XCTAssertFalse(hint.isEmpty)
         XCTAssertTrue(hint.contains("kAXErrorAPIDisabled"), hint)
         XCTAssertTrue(hint.contains("environment"), hint)
-        XCTAssertTrue(hint.lowercased().contains("try again"), hint)
+        XCTAssertFalse(hint.contains("usually clears within seconds"), hint)
+    }
+
+    /// 数分続いた2件はどちらもアプリの起動し直しで即座に直り、resume では直らなかった(MN-65.7)。
+    /// 待って撃ち直せとだけ言うと、失敗1回約 40 秒の読みを数分撃ち続けた
+    func testHintPointsToARelaunchWithoutResume() {
+        let hint = MCPServer.accessibilityOutageHint(outage())
+        XCTAssertTrue(hint.contains("ft_launch without resume"), hint)
+        XCTAssertTrue(hint.contains("minutes"), hint)
     }
 
     /// 他の失敗には足さない(全部の失敗に同じ注記が付くと読み飛ばされる)

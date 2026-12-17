@@ -942,14 +942,17 @@ struct ApiLiveServe: AsyncParsableCommand {
         + " likely fail the same way, so wait a few seconds first. Bringing the app back to the"
         + " foreground (send it Home, then reopen it) tends to clear it faster."
 
-    /// XCTest の a11y サーバが一時的に落ちている(500 + kAXErrorAPIDisabled)ときの人間向けヒント。
+    /// XCTest の a11y サーバが読みを断る(500 + kAXErrorAPIDisabled)ときの人間向けヒント。
     /// 判定は `SessionRecoveryDriver.isAccessibilityTemporarilyDown`(run の再キューと同じ1箇所)で、
-    /// 文言だけライブ操作の利用者向けに持つ。読みは既に数秒ぶん撃ち直した後なので、
-    /// できるのは「少し待つ」だけ —— これが無いと生の XCTest のエラーだけが画面に出る
+    /// 文言だけライブ操作の利用者向けに持つ(事実は MCP の `accessibilityOutageHint` と同じ: アプリを
+    /// 完全に終了して開き直すと即座に直った実例2件・前面へ戻すだけでは直らなかった。MN-65.7)。
+    /// これが無いと生の XCTest のエラーだけが画面に出る
     static let accessibilityOutageHint =
-        " The device's accessibility server is momentarily down — an environment fault, not a"
-        + " problem with the app or this tool. The read was already retried for a few seconds."
-        + " Wait a moment and try again; if it keeps happening, restart the simulator/device."
+        " The device's accessibility server is refusing reads — an environment fault, not a"
+        + " problem with the app or this tool. The read was already retried. It can clear within"
+        + " seconds but has also lasted for minutes; if it keeps happening, quit the app completely"
+        + " and open it again (bringing it back to the front was not enough when this was seen)."
+        + " If that does not help, restart the simulator/device."
 
     /// 操作の命令が command watchdog の窓を使い切って serve が終了するときの actionResult の文
     static func stalledCommandMessage(limitSeconds: Int) -> String {

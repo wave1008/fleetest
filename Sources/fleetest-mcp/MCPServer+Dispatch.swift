@@ -991,19 +991,22 @@ extension MCPServer {
             + " ft_launch."
     }
 
-    /// XCTest の a11y サーバが一時的に落ちている(500 + kAXErrorAPIDisabled)ときの対処。
+    /// XCTest の a11y サーバが読みを断る(500 + kAXErrorAPIDisabled)ときの対処。
     /// **判定は `SessionRecoveryDriver.isAccessibilityTemporarilyDown` の1箇所**(run の
     /// 再キューと同じ判定)・文言はここだけ。`SessionRecoveryDriver` が 1/2/3 秒の間隔で
-    /// 読みを撃ち直した**後**に出るので、呼び手にできるのは「数秒おいてから」だけ。
-    /// これが無いと生の `Error Domain=com.apple.dt.xctest.automation-support.error Code=8 …` が
-    /// そのまま返り、run では「環境要因」と分かっている事象を呼び手が**アプリの不具合**と
-    /// 読み違える(実地の負荷テストで確認)
+    /// 読みを撃ち直した**後**に出る。これが無いと生の `Error Domain=… Code=8 …` がそのまま返り、
+    /// 呼び手が**アプリの不具合**と読み違える(実地の負荷テストで確認)。
+    /// 「アプリの起動し直し(resume でない ft_launch)で即座に直った」は実例2件(MN-65.7)で、原因は不明 ——
+    /// 数秒で戻るとだけ言うと、エージェントは失敗1回約 40 秒の読みを数分撃ち続けた。resume では直らなかった
     static func accessibilityOutageHint(_ error: Error) -> String {
         guard SessionRecoveryDriver.isAccessibilityTemporarilyDown(error) else { return "" }
-        return " The device's accessibility server is momentarily down (kAXErrorAPIDisabled) —"
-            + " this is an environment fault, not an app or tool bug, and the reads were already"
-            + " retried for a few seconds. It usually clears within seconds: wait, then try again."
-            + " If every call keeps failing this way, restart the simulator/device."
+        return " The device's accessibility server is refusing reads (kAXErrorAPIDisabled) —"
+            + " an environment fault, not an app or tool bug; the read was already retried."
+            + " It can clear within seconds, but it has also lasted for minutes (each failing call"
+            + " can take about 40s). If the next call fails the same way, do not keep retrying:"
+            + " relaunch the app with ft_launch without resume (its screen state is lost) — that"
+            + " cleared it at once in the cases seen so far, while resume did not when tried."
+            + " If it still fails after that, restart the simulator/device."
     }
 
     /// セレクタ引数の両端の引用符を入口で剥がす(実アプリ監査)。
