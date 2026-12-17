@@ -152,6 +152,33 @@
       }
     },
     {
+      "project": "E2E-RN", "file": "89_横カルーセルの逆走査.swift", "profile": "ios-xcuitest", "os": "ios",
+      "class": "横カルーセルの逆走査",
+      "guards": "RN の横カルーセル(#carousel_tags・項目 120pt)で無い項目を探すと、払いごとに前の読みの項目が一覧に1つしか丸ごと残らない(払い 約 380pt)= 薄い として、上限まで払い切った後に逆走査する(DR-337 の門の下で弾切れの救済が残る)",
+      "watches": ["Sources/FTCore/ScrollRecoveryGeometry.swift", "Sources/FTCore/ScrollTravel.swift", "Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "E2EAppRN/src/screens/ScrollScreen.tsx"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "scrollTo", "detailContains": ["reverse sweep of"], "detailNotContains": ["it did not sweep back the opposite way"] }
+      }
+    },
+    {
+      "project": "E2E-RN", "file": "89_横カルーセルの逆走査.swift", "profile": "ios-inapp-boost", "os": "ios",
+      "class": "横カルーセルの逆走査",
+      "guards": "RN の横カルーセル(#carousel_tags・項目 120pt)で無い項目を探すと、払いごとに前の読みの項目が一覧に1つしか丸ごと残らない(払い 222pt)= 薄い として、上限まで払い切った後に逆走査する(DR-337 の門の下で弾切れの救済が残る)",
+      "watches": ["Sources/FTCore/ScrollRecoveryGeometry.swift", "Sources/FTCore/ScrollTravel.swift", "Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "E2EAppRN/src/screens/ScrollScreen.tsx"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "scrollTo", "detailContains": ["reverse sweep of"], "detailNotContains": ["it did not sweep back the opposite way"] }
+      }
+    },
+    {
+      "project": "E2E-RN", "file": "89_横カルーセルの逆走査.swift", "profile": "android", "os": "android",
+      "class": "横カルーセルの逆走査",
+      "guards": "RN の横カルーセル(#carousel_tags・項目 120pt)で無い項目を探すと、払いごとに前の読みの項目が一覧に1つしか丸ごと残らない(払い 約 693px / 一覧 1184px)= 薄い として、上限まで払い切った後に逆走査する(DR-337 の門の下で弾切れの救済が残る)",
+      "watches": ["Sources/FTCore/ScrollRecoveryGeometry.swift", "Sources/FTCore/ScrollTravel.swift", "Sources/FTCore/StepExecutor+ScrollSearch.swift", "Sources/FTCore/StepExecutor+ScrollSearchMessages.swift", "E2EAppRN/src/screens/ScrollScreen.tsx"],
+      "scenarios": {
+        "S0010": { "expect": "red", "command": "scrollTo", "detailContains": ["reverse sweep of"], "detailNotContains": ["it did not sweep back the opposite way"] }
+      }
+    },
+    {
       "project": "E2E-iOS", "file": "93_待つ間に出た登録済みのアラート.swift", "profile": "ios-xcuitest", "os": "ios",
       "class": "待つ間に出た登録済みのアラート",
       "resetPhotos": "com.ftester.e2e.ios",
