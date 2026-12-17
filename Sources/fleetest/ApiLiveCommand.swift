@@ -602,7 +602,9 @@ struct ApiLiveServe: AsyncParsableCommand {
                        + " other apps and home/appSwitcher go through XCUITest (port \(resolution.endpoint.port))")
         // **合成は HybridDriverComposition の1箇所**(MCP の ft_* と同じ形。二つ目の実装を書かない)
         let driver = HybridDriverComposition.inAppFirst(
-            inApp: inAppDriver, attach: attach, foreignApp: xcui, bundleID: inApp.bundleID)
+            inApp: inAppDriver, attach: attach, foreignApp: xcui, bundleID: inApp.bundleID,
+            appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: physical ? nil : udid,
+                                                            physicalUDID: physical ? udid : nil))
         // 以後の自動起動・再起動が見るのは **XCUITest 側**(in-app は dylib 注入で起動し直せない)。
         // fallback(xcuitest)側の期待ブリッジは常に "xcuitest"(MCP の hybridFallbackPorts と同じ)
         return (driver, resolution.endpoint.port, "xcuitest")

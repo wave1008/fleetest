@@ -66,10 +66,11 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   **`ft_status` / `ft_snapshot` / `ft_tap` / `ft_type` / `ft_swipe` / `ft_launch` すべてに、
   後で `ft_run_scenario` へ渡すのと同じ `profile` を渡すこと**。
 - **マップ・キャンバス系の画面は `ft_pinch` / `ft_double_tap` / `ft_drag` で実際に試してから書く**
-  (`profile` は上の原則どおり渡す = 同じデバイス)。**MCP の iOS は `profile` を渡しても常に XCUITest
-  ブリッジで動く**ので、Compose のダブルタップや Flutter のピンチのように、モードで結果が割れる操作は
-  MCP では本番(既定の inapp-boost モード)と違いうる(理由と実測は docs/commands.md)。そうした手が
-  効いたかどうかは、`ft_start_run`(プロファイルのモードで走る)で確かめる。
+  (`profile` は上の原則どおり渡す = 同じデバイス)。**シナリオ作成中の MCP の iOS は xcuitest モードで動かす**
+  (下の手順3で最初の `ft_launch` に `iosMode: "xcuitest"` を渡す。セレクタの数え方がモードで割れ、inapp-boost で採った
+  `[n]` が別の要素を指しうるため。`ft_draft_scenario` は inapp-boost で実行した手を含む下書きを断る)ので、Compose の
+  ダブルタップや Flutter のピンチのように、モードで結果が割れる操作は MCP では本番(既定の inapp-boost モード)と違いうる
+  (理由と実測は docs/commands.md)。そうした手が効いたかどうかは、`ft_start_run`(プロファイルのモードで走る)で確かめる。
 - **人間チェックポイント(🧑)では停止**して、テストの意図・期待結果を確認する。何をテストしたいのかは
   エージェントが勝手に決めない。ただし確認は**推奨案を1つ出して短く承認を取る**形にする(多肢の重い
   設問で意思決定を丸投げしない。セレクタ・経路・後始末など既定で決められることは決めて進める)。
@@ -145,7 +146,8 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
    `ft_services`(`action: up`・同じ `profile`)で起こす。終わっても `down` しない(`ft_start_run` が引き取って起こし直す)。
    `ft_run_scenario` はサービスを起こさないので、書いている途中の確認もこの `up` が前提。
 2. `ft_status`(profile 指定)で接続を確認。未起動なら実行プロファイルのデバイスを起動しておく。
-3. `ft_launch`(bundleId=対象アプリ・profile 指定)で先頭画面へ。
+3. `ft_launch`(bundleId=対象アプリ・profile 指定・**iOS は `iosMode: "xcuitest"`**)で先頭画面へ。モードは
+   以後の `ft_launch` に引き継がれるので、渡すのは最初の1回でよい(省略した最初の `ft_launch` は inapp-boost になる)。
 4. **画面ごとに `ft_snapshot`** を撮り、各行 `[ref] Type "label" id=... (x,y WxH)` から
    **セレクタに使う id / ラベル / 型を控える**。`ft_tap` / `ft_type` / `ft_long_press` は **`selector:`(`#id`・ラベル)で撃つのを基本**にし(再描画・アラートで ref が古くなっても外れず、通った手がそのままシナリオの行になる。渡すセレクタも、対象を1つに決める一番短い形で選ぶ。データの状態で変わる番号を含む id と画面に見えない要素は避ける = 全文はステップ3で読む `dsl-reference.md` の「セレクタの規約」)、
    ラベルも id も無い部品だけ ref / 座標を使って、フローを1手ずつ進め、遷移の各画面でまた snapshot する。これが CAE の action と expectation の素になる。

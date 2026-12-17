@@ -656,12 +656,20 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
 
 **MCP(`ft_*`)の iOS の構成と応答の規律**(MCP が撃つ・読む経路の設計。判定を DSL と共有するものは dsl-execution.md の「失敗時に返す情報」)
 
-- **MCP の iOS は常に XCUITest**(DR-69。in-app は使わない。in-app を主にした合成 `HybridFallbackDriver` を使うのはライブ操作だけ)。
-  profile 無しで in-app のポートに繋いでも `ExploreDriverResolver` が同じデバイスの XCUITest へ振り替え(用意できなければ in-app へは落とさず断る)、
-  udid だけの呼び出しは XCUITest のポートを先に採る(`MCPServer.explorationOrder`)。profile ありもモードを xcuitest に差し替えて供給する
-  (`resolveProfileTarget`)。理由: in-app の合成タッチは注入される前提で作られていないアプリ(Apple マップの経路カード)で効かないまま ok を返し、
-  別アプリ・システムアラートの扱いでもブリッジを意識させた。システムアラートは `ft_tap alertButton:`(SpringBoard へ向けて押し、`attach` で戻る)。`ft_tap`(対象つき)・`ft_type`・`ft_batch` は `alertButton` を本来の操作と一緒に受け、押してから操作する(`MCPServer.withSystemAlertPressedFirst`。押せなければ何も撃たない。計測でアラートの往復が1周あたり4〜6回あった)。システムアラートが無ければ、アプリ内のアラート(木の中の alert)の同じ名前のボタンを押す(`pressInAppAlertButton`。押した後もどれかのアラートが前面なら = 閉じなかった・次のアラートが開いた、残りを撃たない)。
-  このため `profile` 無しではダブルタップ(Compose)・ピンチ(Flutter)が効かず、応答に切り分けを添える(`MCPServer.iosModeHint`。表と実測は docs/commands.md)
+- **MCP の iOS のモードは `ft_launch` の `iosMode` だけで決める**(DR-338。DR-69 の「常に XCUITest」を置き換えた)。
+  決め方は純粋関数 `IOSModeDecision.decide`(初回の省略は inapp-boost・以後の省略は udid ごと(profile ならその鍵ごと)に引き継ぐ・明示を引き継いだら明示として扱う)。
+  inapp-boost は Simulator だけで、シナリオ実行と同じ合成(`HybridDriverComposition.inAppFirst` = in-app が主・XCUITest が予備・
+  アプリのプロセス照会を attach と foreignApp の両方へ入れる)を `ft_launch` が組む(`MCPServer.inAppBoostUpgrade`。空きポートの採番から
+  注入した起動が返るまで `ProvisionLock` を持つ)。組めないとき(実機・SpringBoard・準備や注入の失敗)は、既定から来たなら xcuitest で続けて
+  注記し、明示なら断る。注入した起動が失敗して in-app も答えなければ巻き戻し(台帳の udid と bundleID が合うときだけ止める)、既定なら XCUITest で
+  起動し直す。**`ft_launch` 以外のツールと `resume: true` はアプリを起動し直さない**(profile の供給は in-app が答えているときだけ inapp-boost、
+  resume で in-app が答えなければ XCUITest の構成へ組み直して続ける)。`ft_launch` より前の呼び出しと xcuitest モードは従来どおり XCUITest:
+  profile 無しで in-app のポートに繋いでも `ExploreDriverResolver` が同じデバイスの XCUITest へ振り替え、udid だけの呼び出しは XCUITest のポートを
+  先に採る(inapp-boost の udid は in-app を先に採る = `MCPServer.explorationOrder`)。1台のデバイスのセッションは1つに保つ。
+  シナリオ作成は xcuitest(`ft_run_scenario` は常に xcuitest・`ft_draft_scenario` は inapp-boost の手を含む下書きを断る。セレクタの数え方が
+  モードで割れるため)。inapp-boost の応答には毎回1行の注意(`MCPServer.inAppBoostCaution`)を添える: in-app の合成タッチは注入を前提にしない
+  アプリ(Apple マップの経路カード)で効かないまま ok を返す。システムアラートは `ft_tap alertButton:`(SpringBoard へ向けて押し、`attach` で戻る)。`ft_tap`(対象つき)・`ft_type`・`ft_batch` は `alertButton` を本来の操作と一緒に受け、押してから操作する(`MCPServer.withSystemAlertPressedFirst`。押せなければ何も撃たない。計測でアラートの往復が1周あたり4〜6回あった)。システムアラートが無ければ、アプリ内のアラート(木の中の alert)の同じ名前のボタンを押す(`pressInAppAlertButton`。押した後もどれかのアラートが前面なら = 閉じなかった・次のアラートが開いた、残りを撃たない)。
+  xcuitest モードではダブルタップ(Compose)・ピンチ(Flutter)が効かず、応答に切り分けを添える(`MCPServer.iosModeHint`。表と実測は docs/commands.md)
 - **宛先そのものも探す**(`BridgeDiscovery`)。`port` 未指定で既定 8123 が無応答なら範囲(8123〜8154)を走査し、**生きているブリッジが1本だけなら自動採用**
   (採用理由を stderr へ)・**複数ならデバイス名付きで列挙してエラー**(別デバイスを黙って操作させない)・0本なら `fleetest bridge up` を案内する。
   `bridge up` が別ポートを選ぶ(稼働中ブリッジの再利用・pid ファイルの残り)と既定固定では全ツールがタイムアウトするため。**`port` を明示したときは探索しない**。

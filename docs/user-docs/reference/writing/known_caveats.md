@@ -336,6 +336,9 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A dry-run does not compare values in assertions](../running/dry_run.md#notes) — a mismatch still shows ✅. A dry-run checks the shape (selector spelling and the like); check anything that depends on values or the run memo in a run.
 - [In a dry-run, ifCanSelect shows "→ true" whatever the condition](../running/dry_run.md#notes) — it walks both blocks. Check which way a branch goes in a device run.
 
+### Exploring with MCP (ft_*)
+- [In iOS inapp-boost mode a tap that had no effect can report success](../tools/mcp_server.md#notes) — It happens in system apps launched without `profile`, among others. If in doubt, pass `iosMode: "xcuitest"` to `ft_launch` and compare; when writing a scenario, explore in xcuitest mode from the start.
+
 ### Comments in the run log
 - [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.
 - [Steps inside a `switch` `case` look like children of the line before them](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — neither the `switch` nor the `case` has a line of its own; to read which branch ran, rewrite it as an `if` or put a comment first inside the `case`.

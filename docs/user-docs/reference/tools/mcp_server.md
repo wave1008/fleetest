@@ -41,7 +41,7 @@ Every device tool accepts the same targeting arguments:
 |---|---|
 | `platform` | `ios` (default) or `android` |
 | `project` | Test project name |
-| `profile` | Run profile name (`profiles/runs/<name>`) — drives the same device as `ft_run_scenario` (iOS is always XCUITest) |
+| `profile` | Run profile name (`profiles/runs/<name>`) — drives the same device as `ft_run_scenario` (for the iOS mode see [iOS mode selection](#ios-mode-selection)) |
 | `udid` | iOS device UDID — Simulator or physical (from `ft_list_devices`) |
 | `serial` | Android device serial |
 | `port` | iOS bridge port (normally leave it out and pass `udid`; with neither, a session that has not named a device uses the running bridge) |
@@ -59,7 +59,7 @@ that omit all of these; naming a second device (including through `profile`) req
 | `ft_launch` / `ft_terminate` | Launch or terminate the app |
 | `ft_install` | Install the app from a package file (`.app` on iOS, `.apk` or a split `.apks` bundle on Android) |
 | `ft_snapshot` | Element list snapshot (compressed, set-of-mark style); `waitFor` waits for a selector to appear. Warns at the top when the target app is not in the foreground. Elements stranded outside a scroll container (ghosts) are named with `⚠️scroll-leftover` (a different thing may be drawn at their coordinates). Scroll containers carry a `scroll` mark (usable as `scrollFrame:`), but no mark does not mean it does not scroll (Compose / Flutter in-app trees are self-drawn and cannot declare it). A swarm of same-id elements (map POIs and the like: 20 or more non-interactive leaves) is folded into one line (`expandBulk: true` unfolds it; folded elements can still be hit by selector or ref). When the element cap drops elements, the top says how many (dropped elements are found by neither `waitFor` nor `ft_scroll_to`, and scrolling never brings them back; raise the cap with `maxElements` and read again). `interactiveOnly: true` hides layout-only lines (refs and frames unchanged; hidden lines can still be hit by selector or ref). When one label or id matches several elements, a selector you can write instead is shown per match (for items only an index could name, a relative form anchored on text in the same row is shown). The `#id`s in every tree an `ft_*` tool returns (this one, an action's `snapshotAfter`, `ft_scroll_to`, `ft_batch`, …) accumulate in `<project>/.fleetest/selector-inventory.json`, which `ft_dry_run` uses to check for typos |
-| `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | Screen operations — tap, type (`pressEnter: true` sends Enter/IME after typing; `ft_type` with `replace: true` replaces the text, with a read-back, cheaper than the two steps `ft_clear_input` + `ft_type`), swipe, long press. Prefer `selector` (the same syntax and resolution as a scenario line, matched on a fresh tree). It is taken by `ft_tap`, `ft_type`, `ft_long_press`, `ft_double_tap`, `ft_clear_input`, `ft_set_picker_value` and `ft_set_slider_value`; `ft_swipe` does not take it (its container is `scrollFrame`). It survives redraws that make refs stale, and the step becomes a scenario line as written. It is exclusive with `ref` and x/y; with no match the call is refused and nothing is sent (an alert in front of the app is named), and several matches act on the one a scenario line would pick (the reply says so; on iOS it is counted in the XCUITest tree, so an unscoped `[n]` or the first of several matches can be a different element in a scenario run in the default inapp-boost mode). A ref is re-checked against a fresh tree just before the action (moved: retargeted to its current position; gone: refused with the reason; a scroll leftover is hit with a warning). An operation by ref returns the selector that reproduces it (`tap [40] done (selector: #btn_add)`; a ref is a session-only number that cannot go into a scenario; with no stable selector it says so). Operation tools take `snapshotAfter: true` to return the resulting element list too (pass `waitFor` as well to wait until the selector you want appears; use `waitForChange: true` for a screen that refreshes in place). `ft_tap` takes `linkText` to press a link inside a paragraph, like `tap(selector, linkText:)` in a scenario (text that is not its own element in the tree is found by OCR, only with `fmAndVision: true`). The hold time of a long press is `holdSeconds` |
+| `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | Screen operations — tap, type (`pressEnter: true` sends Enter/IME after typing; `ft_type` with `replace: true` replaces the text, with a read-back, cheaper than the two steps `ft_clear_input` + `ft_type`), swipe, long press. Prefer `selector` (the same syntax and resolution as a scenario line, matched on a fresh tree). It is taken by `ft_tap`, `ft_type`, `ft_long_press`, `ft_double_tap`, `ft_clear_input`, `ft_set_picker_value` and `ft_set_slider_value`; `ft_swipe` does not take it (its container is `scrollFrame`). It survives redraws that make refs stale, and the step becomes a scenario line as written. It is exclusive with `ref` and x/y; with no match the call is refused and nothing is sent (an alert in front of the app is named), and several matches act on the one a scenario line would pick (the reply says so; on iOS the tree differs by mode, so an unscoped `[n]` or the first of several matches counted in xcuitest mode can be a different element in a scenario run in the default inapp-boost mode). A ref is re-checked against a fresh tree just before the action (moved: retargeted to its current position; gone: refused with the reason; a scroll leftover is hit with a warning). An operation by ref returns the selector that reproduces it (`tap [40] done (selector: #btn_add)`; a ref is a session-only number that cannot go into a scenario; with no stable selector it says so). Operation tools take `snapshotAfter: true` to return the resulting element list too (pass `waitFor` as well to wait until the selector you want appears; use `waitForChange: true` for a screen that refreshes in place). `ft_tap` takes `linkText` to press a link inside a paragraph, like `tap(selector, linkText:)` in a scenario (text that is not its own element in the tree is found by OCR, only with `fmAndVision: true`). The hold time of a long press is `holdSeconds` |
 | `ft_scroll_to` | Scroll a container until a selector appears, then return the refreshed element list. `scrollFrame:` takes the selector of a container marked `scroll`, or the **ref of any element** (its frame becomes the swipe area — for Compose chip rows and carousels) |
 | `ft_batch` | Run several operation/scroll steps in one call under a single approval |
 | `ft_rotate` | Rotate the device and return the element list in the new orientation. Refs from before the rotation no longer resolve. Unlike the scenario `rotateTo()`, it does not restore the orientation at the end, so rotate back yourself before handing over |
@@ -70,7 +70,7 @@ that omit all of these; naming a second device (including through `profile`) req
 | `ft_clear_input` | Clear a text field, named by `selector` or `ref` (default: the focused one) (`ft_type` appends, so clear first to replace) |
 | `ft_clear_app_data` | Reset app data and permissions (on a physical iOS device it falls back to uninstall + install, using the path from `ft_install` or `packagePath:`). Apple apps (`com.apple.*`) are wiped on an iOS Simulator only (the data container and its app group containers; the reply lists what was and was not wiped; data kept in a device-wide store, such as contacts, remains); it is refused on a physical iPhone, for SpringBoard, and when the target cannot be confirmed as a Simulator (pass `udid`) |
 | `ft_dsl_commands` | DSL command index (names and signatures), for checking a command exists before writing it |
-| `ft_double_tap` / `ft_pinch` / `ft_drag` | Double tap (by `selector`, `ref` or x/y), pinch, and arbitrary-direction drag. MCP always drives iOS through XCUITest, so a double tap on a Compose iOS app does not take effect from MCP (it does in a scenario run in inapp-boost mode). Use `ft_pinch` when the goal is zooming in ([gestures](../commands/gestures.md)). `ft_drag` can also be written with `fromRef` (from the element's centre) and `dx`/`dy` (travel), e.g. to expand a half-open bottom sheet by pulling its grabber up. `ft_pinch` targets a `ref` or `x`/`y` (a map is not an element in the tree; with no target the fingers spread over the whole screen and a sheet in front may be grabbed instead) |
+| `ft_double_tap` / `ft_pinch` / `ft_drag` | Double tap (by `selector`, `ref` or x/y), pinch, and arbitrary-direction drag. In xcuitest mode a double tap on a Compose iOS app does not take effect (it does in inapp-boost mode). Use `ft_pinch` when the goal is zooming in ([gestures](../commands/gestures.md)). `ft_drag` can also be written with `fromRef` (from the element's centre) and `dx`/`dy` (travel), e.g. to expand a half-open bottom sheet by pulling its grabber up. `ft_pinch` targets a `ref` or `x`/`y` (a map is not an element in the tree; with no target the fingers spread over the whole screen and a sheet in front may be grabbed instead) |
 | `ft_set_picker_value` / `ft_set_slider_value` | Set one picker wheel (iOS `pickerWheel`, Android `NumberPicker`) or a slider to a value in one call, instead of dragging or typing — the DSL's `setPickerValue` / `setSliderValue` ([gestures](../commands/gestures.md)). Name the target by `selector` or `ref`; for a picker, name ONE wheel (not the picker); anything but a `pickerWheel` is refused without sending. `value` is the text the wheel shows (digits alone match its leading number), or the number the slider's value shows in `ft_snapshot` (a % sign is ignored). When it cannot match the value (a step size that skips it, or out of range), it fails with the value it stopped at |
 | `ft_gesture` | Replay several fingers' timed paths as one continuous touch sequence (fingers never lift between segments) — for a pattern-lock swipe, a long-press that then drags, or a custom multi-finger gesture; absolute coordinates only, no ref/selector form |
 | `ft_screenshot` | Screenshot image, for visual inspection |
@@ -102,14 +102,33 @@ returned on its own, without the screen behind it. After dismissing a system ale
 
 ## iOS mode selection
 
-**MCP always drives iOS through the XCUITest bridge.** You never need to choose a mode. Name the device with
-`udid` and leave `port` out — the server uses that device's XCUITest bridge.
+**MCP drives iOS in inapp-boost mode by default, the same as a scenario run.** Only `iosMode` on `ft_launch`
+(`"inapp-boost"` / `"xcuitest"`) changes the mode. Name the device with `udid` and leave `port` out.
 
-- Passing `profile` still drives iOS through XCUITest (the profile's `iosMode` is not used by MCP); the
-  profile still decides which device is used.
-- If you connect to an in-app bridge's port, the server switches to the XCUITest bridge of the same device. When no
-  XCUITest bridge can be prepared, it reports an error instead of falling back to in-app.
-- Other apps (Maps, for example), SpringBoard and system alerts can be driven as they are.
+- Leaving `iosMode` out on the first `ft_launch` of a device gives inapp-boost. Leaving it out later keeps the
+  previous mode (per device, or per `profile` when you pass one, while the MCP server is running). The same holds with `profile`; the profile's `iosMode` is not used.
+- **When writing a scenario, pass `iosMode: "xcuitest"` on the first `ft_launch`.** Selectors are counted differently
+  in each mode, so an `[n]` checked in inapp-boost can point at another element in the scenario. `ft_draft_scenario`
+  refuses a draft that contains steps run in inapp-boost. `ft_run_scenario` always runs in xcuitest mode.
+- Every reply in inapp-boost mode carries a one-line caution: a tap synthesized inside the app can report success
+  without taking effect in some apps. If a step seems to do nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare.
+- Without `profile`, system apps (Maps, Settings and so on) are also launched with the in-app bridge injected.
+- When inapp-boost mode cannot be built (a physical device, SpringBoard, or a failed injection), the default
+  inapp-boost continues in xcuitest mode and the reply gives the reason. With `"inapp-boost"` given (also when it is
+  inherited by leaving `iosMode` out after giving it before), the call fails.
+- When a mode switch rebuilds the bridge, the device's refs and session memory are discarded and the reply says so;
+  take a fresh `ft_snapshot`.
+- Calls before `ft_launch` are answered through the XCUITest bridge. Other tools refuse `iosMode`.
+- `resume: true` never relaunches the app, also in inapp-boost mode. When the in-app bridge does not answer, it
+  continues in xcuitest mode and says so.
+- Other apps, SpringBoard and system alerts can be driven as they are.
+
+## Notes
+
+- In iOS inapp-boost mode, a tap synthesized inside the app can report success without taking effect. It happens in
+  apps that do not expect the injection (such as system apps launched without `profile`). If a step seems to do
+  nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare. When writing a scenario, explore in xcuitest mode
+  from the start.
 
 ## Differences when copying into a scenario
 

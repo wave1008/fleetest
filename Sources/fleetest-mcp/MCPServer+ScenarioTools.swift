@@ -33,10 +33,10 @@ extension MCPServer {
         + " the OCR a run uses to locate a tap(linkText:) target (notes say `located by ocr`). Pass"
         + " fmAndVision: true to use the Foundation Models and Vision checks"
 
-    /// iOS で走らせた ft_run_scenario の応答に必ず添える。**MCP の iOS は常に XCUITest**(ユーザー決定)なのに、
+    /// iOS で走らせた ft_run_scenario の応答に必ず添える。**ft_run_scenario の iOS は常に XCUITest**(ft_launch の iosMode とは無関係)なのに、
     /// `fleetest run` / ft_start_run はプロファイルのモード(既定 inapp-boost)で走る。黙ると、
     /// モードで割れる挙動(Compose の doubleTap・in-app に無い慣性)の結果を本番の結果と読まれる
-    static let iosXCUITestBridgeNote = "ℹ️ ran on the XCUITest bridge (MCP drives iOS through XCUITest only)."
+    static let iosXCUITestBridgeNote = "ℹ️ ran on the XCUITest bridge (ft_run_scenario always runs iOS through XCUITest)."
         + " fleetest run and ft_start_run use the run profile's iOS mode (inapp-boost by default), so a step"
         + " whose result depends on the bridge (a Compose doubleTap, scroll inertia) can differ there"
 }
@@ -328,7 +328,7 @@ extension MCPServer {
             let (platform, resolved, target) = try await resolveProfileTarget(
                 project: project, profileName: profileName,
                 platformArg: infos.first?.platform, fallback: .undeclaredScenario,
-                deviceName: chosenDeviceName, prologue: &prologue)
+                deviceName: chosenDeviceName, mode: IOSMode.xcuitest, prologue: &prologue)
             // **プロファイルの実行設定は丸ごと通す**(欄ごとに拾うと、足した欄が黙って落ちる)
             exec = ScenarioExecutionSettings(resolved)
             // heal 引数は override(未指定は resolved のまま)。FM を使わないので fm.enabled は見ない

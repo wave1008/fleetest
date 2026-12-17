@@ -1192,7 +1192,10 @@ extension MCPServer {
         }
         guard let what = Self.describeFrontSystemAlert(probe) else { return .proceed(note: "") }
         let consequence: String
-        switch bridge {   // MCP の iOS は常に XCUITest(in-app ブリッジの帰結は起きない)
+        switch bridge {
+        case "inapp":
+            consequence = "the in-app bridge acts inside the app's own process, so it would still reach the app"
+                + " behind the alert, which no user could do"
         case "xcuitest":
             consequence = "XCTest would handle the alert on its own first and can press one of its"
                 + " buttons (observed: the deny button), silently changing the permission"

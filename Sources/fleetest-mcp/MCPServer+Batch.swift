@@ -1026,13 +1026,13 @@ extension MCPServer {
             }
             // **アプリのプロセスが消えたと確定したら、続く手を撃たない**。前面の変化では止めない
             // (権限ダイアログ・別アプリへの遷移の batch は正しい)。判定できない(nil)・iOS 以外は止めない。
-            // **聞くのは次に撃つ手がセレクタを持たないときだけ**(`batchProcessCheckNeeded`)。包みの SessionRecoveryDriver は iOS の
-            // XCUITest だけで、前面のアプリ名は答えない(`DriverAnswers.iosXCUITest`)ので前面で省けない。`simctl spawn … launchctl list`
+            // **聞くのは次に撃つ手がセレクタを持たないときだけ**(`batchProcessCheckNeeded`)。包み(SessionRecoveryDriver / inapp-boost の HybridFallbackDriver = `AppProcessAnswering`)は iOS の
+            // 答えで、前面のアプリ名は答えない(`DriverAnswers.iosXCUITest`)ので前面で省けない。`simctl spawn … launchctl list`
             // は1回約 0.45 秒。速い読みに替えない(`SimulatorAppProcess.isRunning` の doc)。アプリを止める手は batch に無い
             // (`batchAppCommandAlternatives` が断る)
             if Self.batchProcessCheckNeeded(beforeRemaining: plans[(index + 1)...].map(\.step)),
                let bundleID = launchedBundleIDs[Self.sessionKey(args)],
-               let recovery = batchDriver as? SessionRecoveryDriver,
+               let recovery = batchDriver as? AppProcessAnswering,
                await SlowCallWatchdog.marking("step \(index + 1) checking the app process", {
                    await recovery.appProcessRunning(bundleID: bundleID)
                }) == false {
@@ -1093,7 +1093,8 @@ extension MCPServer {
                     + Self.similarLabelsHint(waitFor, in: final) + "\n"
             return text(lines.joined(separator: "\n") + Self.batchVerdict(stepCount: plans.count, suspects: suspectSteps,
                                                                        appLeftFront: await appLeftFront(final),
-                                                                       unobservedTouches: unobservedTouches())
+                                                                       unobservedTouches: unobservedTouches(),
+                                                                       inAppBoost: bridges[Self.sessionKey(args)] == "inapp")
                 + Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap)
                 + waitNote + waitFlatNote + inheritedNote + (await snapshotBody(final, driver: batchDriver, args: treeArgs, foldsSelectorTables: true)))
         }
@@ -1140,7 +1141,8 @@ extension MCPServer {
         let leftFront = await appLeftFront(final)
         return text(lines.joined(separator: "\n") + Self.batchVerdict(stepCount: plans.count, suspects: suspectSteps,
                                                                    appLeftFront: leftFront,
-                                                                   unobservedTouches: unobservedTouches())
+                                                                   unobservedTouches: unobservedTouches(),
+                                                                   inAppBoost: bridges[Self.sessionKey(args)] == "inapp")
             + Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap)
             + (leftFront ? "" : unchangedNote) + displayOffNote + inheritedNote + (await snapshotBody(final, driver: batchDriver, args: treeArgs, foldsSelectorTables: true)))
     }
@@ -1246,8 +1248,9 @@ extension MCPServer {
     }
 
     /// 結論の行。ok でも何も起きていないかもしれない手(`suspects` = 手の番号)があれば「passed」と言わない
+    /// `inAppBoost`: inapp-boost で撃ったバッチは「シナリオ行にしても同じく通る」と言わない(シナリオは xcuitest で書く)
     static func batchVerdict(stepCount: Int, suspects: [Int], appLeftFront: Bool = false,
-                             unobservedTouches: [Int]) -> String {
+                             unobservedTouches: [Int], inAppBoost: Bool = false) -> String {
         if appLeftFront {
             return "\n\nAll \(stepCount) step(s) ran, but the app is no longer in front after the last step — it may have"
                 + " crashed or moved to another app, possibly during an EARLIER step (then the steps after it acted on"
@@ -1257,8 +1260,8 @@ extension MCPServer {
         guard !suspects.isEmpty else { return "\n\nAll \(stepCount) step(s) passed.\n\n" }
         let numbers = suspects.sorted().map(String.init).joined(separator: ", ")
         return "\n\nAll \(stepCount) step(s) ran, but step(s) \(numbers) may have done nothing (see the warning on"
-            + " each) — check the screen below before relying on this sequence. As scenario lines they would pass"
-            + " the same way unless an assertion follows.\n\n"
+            + " each) — check the screen below before relying on this sequence."
+            + (inAppBoost ? "" : " As scenario lines they would pass the same way unless an assertion follows.") + "\n\n"
     }
 
     /// 宣言の手(`irregularHandler`)から実行器の割り込みハンドラを作る。DSL の `FTRuntime.addInterruptHandler`

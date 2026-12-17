@@ -92,7 +92,7 @@ enum ScenarioDeviceSelection {
     static func profileCandidates(devices: [ResolvedDevice]) -> [Candidate] {
         let entries = devices.map { DeviceMachineGrouping.CatalogEntry(platform: $0.platform, spec: $0.spec) }
         let traits = DeviceTraitsObservation.observe(entries: entries, simctlJSON: { DeviceTraitsObservation.localSimctlJSON() })
-        // MCP の iOS は常に XCUITest(DR-69)
+        // この候補は ft_run_scenario の台選びだけが使い、ft_run_scenario は iOS を常に XCUITest で走らせる(DR-69)。ft_launch の iosMode とは無関係
         return devices.map { Candidate(name: $0.name, traits: traits[$0.name]?.withIOSMode(IOSMode.xcuitest)) }
     }
 

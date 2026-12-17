@@ -13,7 +13,18 @@
 import Foundation
 import FTCore
 
-public final class HybridFallbackDriver: AppDriver {
+/// アプリのプロセスが居るか(iOS。nil = 判定できない)を答えられるドライバ。MCP の「ブリッジ越しでは分からない死」の確認
+/// (ft_batch の手の間・ft_status)が、包みの種類(SessionRecoveryDriver / HybridFallbackDriver)を問わず聞く口
+public protocol AppProcessAnswering: AnyObject {
+    func appProcessRunning(bundleID: String) async -> Bool?
+}
+
+public final class HybridFallbackDriver: AppDriver, AppProcessAnswering {
+    /// inapp-boost の合成では foreignApp(XCUITest 側の `SessionRecoveryDriver`)が probe を持つ。無ければ nil = 判定しない
+    public func appProcessRunning(bundleID: String) async -> Bool? {
+        await (foreignApp as? AppProcessAnswering)?.appProcessRunning(bundleID: bundleID)
+    }
+
     private let primary: AppDriver
     /// 対象アプリに attach した XCUITest ドライバ。home/appSwitcher もこれが受ける
     /// (AppAttachDriver はセッション不要の操作を素通しする)
@@ -59,6 +70,9 @@ public final class HybridFallbackDriver: AppDriver {
         guard delegatedApp, let own = primaryBundleID else { return nil }
         return "delegated to XCUITest (the in-app bridge only sees \(own))"
     }
+
+    /// in-app ブリッジが住んでいるアプリ(MCP が「このアプリへ注入済みか」を見るのに使う)
+    public var ownBundleID: String? { primaryBundleID }
 
     /// primary を使えない状態か(背面化 or primary が抱えられない対象)
     private var delegating: Bool { appBackgrounded || delegatedApp }

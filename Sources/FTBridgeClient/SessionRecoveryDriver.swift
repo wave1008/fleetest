@@ -17,7 +17,7 @@
 import Foundation
 import FTCore
 
-public final class SessionRecoveryDriver: AppDriver {
+public final class SessionRecoveryDriver: AppDriver, AppProcessAnswering {
     private let base: AppDriver
     private var lastBundleID: String?
     /// このセッションが terminate を撃ってから launch / activate / attach していない間 true
@@ -36,6 +36,7 @@ public final class SessionRecoveryDriver: AppDriver {
 
     /// アプリのプロセスが居るか(iOS。nil = 判定できない)。前面に居ないときに「死んだ」と「別アプリが前面」を分ける
     public func appProcessRunning(bundleID: String) async -> Bool? { await appIsRunning?(bundleID) }
+
 
     /// openURL が起こしたアプリへ張れなかった(撃った直後はまだ前面に居ない)とき、次の 409 で前面に来るのを待つ上限(秒)。
     /// nil = 待たずにその時点で1回だけ聞く。**既定を置かない**(シナリオ実行は RunTunables.defaultTimeout = 書かれた待ちの既定。

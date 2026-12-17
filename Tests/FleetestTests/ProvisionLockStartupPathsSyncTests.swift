@@ -15,6 +15,8 @@ final class ProvisionLockStartupPathsSyncTests: XCTestCase {
         // ライブ操作が「要求されたデバイスのブリッジがどこにも無い」ときに空きポートを選ぶ経路
         // (選ぶだけで起動はしない = 予約ではないが、**同時に同じポートを選ばない**ためにロックを通す)
         "Sources/fleetest/ApiLiveCommand.swift",
+        // MCP の ft_launch(inapp-boost)が注入先の空きポートを選ぶ経路。採番から注入した起動の完了までロックを持つ
+        "Sources/fleetest-mcp/MCPServer+IOSMode.swift",
     ]
 
     private func repoRoot() -> URL {

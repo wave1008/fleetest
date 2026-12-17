@@ -76,9 +76,10 @@ extension MCPServer {
             + " does not keep it on)"
     }
 
-    // **MCP の iOS は常に XCUITest**(ユーザー決定。in-app は使わない)。profile 指定時は resolveProfileTarget が
-    // ft_run_scenario と同じデバイスを XCUITest で供給し、profile 無しは ExploreDriverResolver が in-app のポートでも
-    // 同じデバイスの XCUITest へ振り替える
+    // **MCP の iOS のモードは ft_launch の iosMode の設定で決まる**(設定が無い = ft_launch の前は XCUITest)。
+    // profile 指定時は resolveProfileTarget がその設定のモードで供給し(実機は常に XCUITest・ft_launch 以外は答えている
+    // in-app だけを inapp-boost で再利用)、profile 無しは ExploreDriverResolver が設定に従って in-app 先頭の合成か
+    // XCUITest(in-app のポートでも同じデバイスの XCUITest へ振り替える)を組む
     func resolveDriver(_ args: [String: Any]) async throws -> AppDriver {
         if let makeDriver {
             // 差し替えドライバのブリッジは分からない。**助言が出る側(xcuitest)を既定**にする
@@ -145,30 +146,62 @@ extension MCPServer {
             }
             let project = try ScenarioHost.project(named: args["project"] as? String)
             var prologue: [String] = []
+            // **モードは ft_launch の iosMode が決めた設定**。ft_launch の前(設定が無い)は XCUITest で供給して1度だけ言う
+            let modeSetting = iosModeSetting(key: key, udid: nil)
+            if modeSetting == nil, args["platform"] as? String != "android", Self.currentTool != "ft_launch" {
+                pendingWarnings[key, default: []].append(Self.noLaunchYetModeNote)
+            }
             // profile 指定の初回はブリッジ provision を伴い、コールドスタートは分単位かかりうる
             // (既存ブリッジ再利用時は数秒。進捗は stderr に出る)
+            // **ft_launch 以外・resume はアプリを起動し直さない**: inapp-boost の供給は答えない in-app を見ると注入して
+            // 起動し直すので、答えているときだけ inapp-boost で供給する(門が false = xcuitest で供給し、設定は残す)
+            let needsLiveInApp = Self.currentTool != "ft_launch" || args["resume"] as? Bool == true
+            var inAppGateDenied = false
+            let rememberedUDID = udids[key] ?? nil
+            let gate: ((String?) async -> Bool)? = modeSetting?.mode == IOSMode.inappBoost && needsLiveInApp
+                ? { [self] bundleID in
+                    let alive = await inAppBridgeAliveForProfile(udid: rememberedUDID, bundleID: bundleID)
+                    if !alive { inAppGateDenied = true }
+                    return alive
+                } : nil
             let (_, resolvedProfile, target) = try await resolveProfileTarget(
                 project: project, profileName: profileName,
-                platformArg: args["platform"] as? String, fallback: .firstDevice, prologue: &prologue)
+                platformArg: args["platform"] as? String, fallback: .firstDevice,
+                mode: modeSetting?.mode ?? IOSMode.xcuitest, inAppBoostGate: gate, prologue: &prologue)
             prologue.forEach(Self.logStderr)
             // **警告を stderr に捨てない**(外部フィードバック)。MCP クライアントは
             // stderr を見ないので、「runs の name が machines のデバイスに解決できない」等の
             // 設定ミスが**実行するまで表に出なかった**。次の応答に1度だけ載せる
-            pendingWarnings[key] = prologue.filter { $0.hasPrefix("⚠️") }
+            pendingWarnings[key, default: []] += prologue.filter { $0.hasPrefix("⚠️") }
             let created: AppDriver
             var probePort: UInt16?
+            var provisionedBridge = "xcuitest"
             switch target {
-            case .ios(let provisioned, _):
-                (created, probePort) = try await Self.iosDriver(provisioned: provisioned)
+            case .ios(let provisioned, let iosApp):
+                if provisioned.mode == IOSMode.inappBoost, let bundleID = iosApp?.bundleID {
+                    (created, probePort) = try await Self.inAppBoostDriver(provisioned: provisioned, bundleID: bundleID)
+                    provisionedBridge = "inapp"
+                } else {
+                    (created, probePort) = try await Self.iosDriver(provisioned: provisioned)
+                    // 供給側が縮退した(実機など)ときは設定に理由を残す(ft_launch が既定なら注記・明示なら断る)
+                    if let setting = modeSetting, setting.mode == IOSMode.inappBoost {
+                        recordProfileDowngrade(key: key, setting: setting, physical: provisioned.physical,
+                                               gateDenied: inAppGateDenied, supplyReason: provisioned.modeFallbackReason)
+                    }
+                }
             case .android(let serial, _):
                 created = try await androidDriver(serial: serial, key: key, args: args)
             }
             drivers[key] = created
             bridges[key] = {
-                if case .ios = target { "xcuitest" }   // MCP の iOS は常に XCUITest(iosDriver)
+                if case .ios = target { provisionedBridge }
                 else { "android" }
             }()
-            hybridFallbackPorts[key] = nil   // MCP の iOS は XCUITest だけ(前の機の予備ポートを残さない)
+            // inapp-boost は XCUITest ブリッジが予備(それ以外は前の機の予備ポートを残さない)
+            hybridFallbackPorts[key] = {
+                if case .ios(let provisioned, _) = target, provisionedBridge == "inapp" { return provisioned.xcuiPort }
+                return nil
+            }()
             // **udid と port を両方記録する**。`deviceIdentityChanged`
             // はこの2つが揃っているときだけ動くので、**port を書かないとガードが黙って no-op になる**
             // (直接ポート経路で実際に踏んだ形。DeviceStateInvalidationTests が両方を守る)。
@@ -248,7 +281,8 @@ extension MCPServer {
             // MCP は XCUITest で供給する(resolveProfileTarget)ので、ここで入れないと inapp-boost モード / in-app のプロファイルで
             // 「入っていない」と ft_launch が断る。**入っていないときだけ**入れる(入れ直しは動いているアプリを
             // 終了させる = 探索中の画面を失う。差分の入れ直しは run の installIfNeeded の役目)
-            if case .ios(let provisioned, let iosApp) = target, let iosApp, iosApp.autoInstall,
+            if case .ios(let provisioned, let iosApp) = target, provisioned.mode != IOSMode.inappBoost,
+               let iosApp, iosApp.autoInstall,
                let packagePath = iosApp.packagePath(physical: provisioned.physical),
                await installedVerdict(bundleID: iosApp.bundleID, driver: created, args: args) == .notInstalled {
                 let installNote = try await created.install(packagePath: packagePath)
@@ -326,7 +360,8 @@ extension MCPServer {
             // 「記録」するだけにする(rememberResolvedTarget) —— 適用と記録を二重に持たない
             let port = try await Self.resolveIOSPort(explicit: explicitPort)
             let resolved = try await ExploreDriverResolver.resolve(
-                preferred: port, repoRoot: try? RepoRoot.find(),
+                preferred: port, mode: iosModeSetting(key: key, udid: args["udid"] as? String)?.mode ?? IOSMode.xcuitest,
+                repoRoot: try? RepoRoot.find(),
                 logger: { Self.logStderr($0) })
             // **このキーが前と別の機を指し始めていたら、キーの記憶を全部捨てる**。
             // ドライバを作り直す経路は forgetConnection(ここは既に forgetDeviceState 済み)
@@ -342,10 +377,14 @@ extension MCPServer {
                     Self.reusedPortWarning(port: port, previousUDID: previousUDID,
                                            nowUDID: resolved.udid ?? ""))
             }
+            // ft_launch の前の呼び出しは XCUITest だけで答える(ft_launch 自身は決めてから組むので言わない)
+            if iosModeSetting(key: key, udid: args["udid"] as? String) == nil, Self.currentTool != "ft_launch" {
+                pendingWarnings[key, default: []].append(Self.noLaunchYetModeNote)
+            }
             created = resolved.driver
             bridges[key] = resolved.bridge
             udids[key] = resolved.udid
-            hybridFallbackPorts[key] = nil   // MCP の iOS は XCUITest だけ(inapp-boost モードの予備ポートは無い)
+            hybridFallbackPorts[key] = resolved.xcuiPort   // inapp-boost の予備(XCUITest)ポート。XCUITest 単独は nil
             // **宛先は port だけでなく udid まで書く**(実アプリ監査): ブリッジは
             // 落ちても monitor が別ポートで起動し直すので、**同じセッション中にポートが動く**
             // (実測: -03 が 8128→8126、-07 が 8136→8147)。port だけを覚えて使い回す読み手は、
@@ -758,7 +797,8 @@ extension MCPServer {
             callerNamedUDID: callerNamedUDID)
         if case .unchanged = outcome { return outcome }
         if drift == .differentDevice, case .refuse = outcome { return outcome }
-        forgetDeviceState(key)
+        // 同じ機のブリッジの種類が入れ替わっただけなら、設定したモードは残す(別の機なら捨てる)
+        forgetDeviceState(key, keepingIOSMode: drift == .sameDeviceBridgeChanged)
         return outcome
     }
 
@@ -980,7 +1020,7 @@ extension MCPServer {
         }
     }
 
-    /// profile 経由の iOS ドライバ。**実行プロファイルのモードに追従する**(XCUITest 固定に
+    /// profile 経由の iOS ドライバ(XCUITest 単独の素の1本)。**inapp-boost の合成は `inAppBoostDriver`**(XCUITest 固定に
     /// しない —— in-app が実装できない home/drag/座標 press は HybridFallbackDriver が埋める)。
     /// モードを揃える理由は**探索と実行で見えるものを一致させる**こと: snapshot の内容も
     /// ジェスチャの成否もモードで変わるので、揃えないと「MCP では動いたのにシナリオでは falls」
@@ -997,7 +1037,7 @@ extension MCPServer {
     /// **確かめられないときは nil**(ガードは何もしない)
     static func iosDriver(provisioned: ProvisionedIOSDevice) async throws
         -> (driver: AppDriver, probePort: UInt16?) {
-        // **MCP の iOS は常に XCUITest**(ユーザー決定。in-app は使わない)。供給は resolveProfileTarget が
+        // **XCUITest の素の1本**(inapp-boost は `inAppBoostDriver`)。供給は resolveProfileTarget が
         // bridge を xcuitest に差し替えてから行う。resolve は接続先が in-app だったときの振り替えも担う
         let resolution = await XCUIBridgeResolver.resolve(
             preferred: provisioned.xcuiPort ?? provisioned.port, repoRoot: try? RepoRoot.find(),
@@ -1027,8 +1067,8 @@ extension MCPServer {
     /// **iOS(= XCUITest)のときだけ**添える切り分け。XCUITest では成立しないジェスチャがあり
     /// (表と実測は docs/commands.md)、何も起きなかったときに原因が分からないと詰む。
     /// **Android には付けない**(この制限が無い。無関係な助言は誤誘導になる)。
-    /// **MCP の iOS は常に XCUITest なので、in-app へ切り替える手は勧めない**(profile を渡しても XCUITest のまま =
-    /// 従っても何も変わらない助言になる)。確かめる場はシナリオ(実行の既定 inapp-boost モードはこのジェスチャを届ける)。
+    /// **XCUITest のブリッジのときだけ出す**(inapp-boost ではこの助言は当たらない)。**ft_launch iosMode で切り替える手は勧めない**
+    /// (in-app の合成タッチは効かないまま ok を返しうるので、ジェスチャの確認先にならない)。確かめる場はシナリオ(実行の既定 inapp-boost モードはこのジェスチャを届ける)。
     /// **1文に圧縮**: UIKit アプリでも xcuitest モードなら毎回この助言が出ており、長文の苦情があった。
     /// **`frameworkKey` が判明していて一致しなければ黙る**(この助言は `framework` 1つに
     /// 固有の欠陥で、他のフレームワーク(判明した uikit や、もう一方の compose/flutter)には
@@ -1037,7 +1077,7 @@ extension MCPServer {
     func iosModeHint(_ framework: String, frameworkKey: AppUIFramework, _ gesture: String,
                       args: [String: Any]) -> String {
         guard bridges[Self.sessionKey(args)] == "xcuitest" else { return "" }
-        let advice = " MCP drives iOS through XCUITest only, so this is not something to retry here;"
+        let advice = " this device is driven through XCUITest (ft_launch iosMode: \"xcuitest\"), so this is not something to retry here;"
             + " a scenario run in the default inapp-boost mode delivers it — verify the gesture there."
         // 起動したアプリが分かっていて判定と別のアプリなら、判定は不明として扱う
         let key = Self.sessionKey(args)
@@ -1281,7 +1321,7 @@ extension MCPServer {
     /// **in-app 経路で背面化すると、以降は XCUITest ブリッジ側が受ける**
     /// (in-app ブリッジはアプリのプロセス内に住み、suspend されると応答しない。
     /// 寄せ替えは HybridFallbackDriver が持つ)。XCUITest は外側のプロセスなので関係なく、
-    /// back は前面のままなので関係ない。**MCP の iOS は常に XCUITest なので今は到達しない**(判定は残す)
+    /// back は前面のままなので関係ない。**inapp-boost モードの接続で届く**(XCUITest 単独では bridge が inapp にならない)
     static func backgroundedAppNote(target: String, bridge: String?) -> String {
         guard target != "back", bridge == "inapp" else { return "" }
         return ". The app is in the background now, so the tools run through the XCUITest bridge"

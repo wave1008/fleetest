@@ -336,6 +336,9 @@
 - [dry-run は値の検証を比べない](../running/dry_run_ja.md#注意点) — 一致しなくても ✅ になります。dry-run が確認するのはセレクタの綴りなどの形で、値や run メモに頼る手順は run で確認します。
 - [dry-run の ifCanSelect は条件の成否に関わらず「→ true」と出る](../running/dry_run_ja.md#注意点) — 両方のブロックをたどるためです。分岐の向きはデバイス実行で確認します。
 
+### MCP での探索(ft_*)
+- [iOS の inapp-boost モードでは、効かないタップが成功を返すことがある](../tools/mcp_server_ja.md#注意点) — `profile` を渡さずに起動したシステムのアプリなどで起きます。疑わしければ `ft_launch` に `iosMode: "xcuitest"` を渡して比べ、シナリオを書くときは最初から xcuitest モードで探索します。
+
 ### 実行ログのコメント
 - [関数の中のステップの字下げは呼んだ位置の深さを足さない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 実行ログの字下げは関数の中の入れ子だけで決まり、`for` や `ifCanSelect` の中から呼んでも関数の中のステップはその分下がりません。
 - [`switch` の `case` の中のステップは直前の行の子に見える](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — `switch` にも `case` にも自分の行が無いためです。分岐の結果を読みたいときは `if` に書き直すか、`case` の中の最初にコメントを書いてください。

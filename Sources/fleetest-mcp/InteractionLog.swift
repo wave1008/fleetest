@@ -43,6 +43,9 @@ struct InteractionLog {
         /// 撃つ直前に ref を撮り直しの木の別の位置へ付け替えた手の注記(`RefGuard.movedNote` の文)。nil = 付け替えていない。
         /// 手は消さず、下書きでは印なしの行にせず TODO を前に付ける(`failure` と同じ流儀。構造化した印 = 文言の一致で決めない)
         var retargeted: String?
+        /// 手を撃ったときのモード("inapp-boost" / "xcuitest")。nil = iOS ではない・記録口が知らない(ライブ操作の記録)。
+        /// inapp-boost の手は下書きにしない(`MCPServer.inAppBoostDraftRefusal`)
+        var iosMode: String?
         /// step なしの手を、この文のまま TODO として行の位置に残す(下書きの生成時に作る)
         var todoNote: String?
     }

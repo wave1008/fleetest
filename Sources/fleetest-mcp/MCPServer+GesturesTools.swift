@@ -389,7 +389,7 @@ extension MCPServer {
         if error.deliveryIsUnknown { return true }
         switch error {
         case .badResponse(let status, _): return status == 503 || status == 409
-        // returnKeyInsertsLine は in-app ブリッジだけが返す(MCP の iOS は XCUITest = DR-69 で届かない)。網羅の switch のために置く
+        // returnKeyInsertsLine は in-app ブリッジだけが返す(inapp-boost の接続で届く)。網羅の switch のために置く
         case .bridgeConnectionRefused, .notDelivered, .bridgeIdentityMismatch, .returnKeyInsertsLine: return true
         case .bridgeUnreachable, .deliveryUnknown, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected, .displayNotApplied, .realTouchElsewhere: return false
         }

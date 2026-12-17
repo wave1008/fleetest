@@ -67,6 +67,16 @@ final class SystemAlertTapRefusalTests: XCTestCase {
         XCTAssertTrue(taps.isEmpty, "\(driver.calls)")
     }
 
+    /// **inapp-boost(in-app が主)**: アプリ自身のプロセスで撃つのでアラートの裏のアプリへ届いてしまう、と理由を言う
+    func testInAppBoostRefusalSaysTheInAppBridgeWouldReachBehindTheAlert() async throws {
+        server.bridges[MCPServer.sessionKey([:])] = "inapp"
+        driver.scriptedSystemAlert = Self.photosAlert
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let text = await refusal() ?? "not refused"
+        XCTAssertTrue(text.contains("acts inside the app's own process"), text)
+        XCTAssertTrue(taps.isEmpty, "\(driver.calls)")
+    }
+
     /// ref の操作は同じ門を通る(ft_long_press も断る)
     func testLongPressIsRefusedToo() async throws {
         driver.scriptedSystemAlert = Self.photosAlert

@@ -792,7 +792,7 @@ extension MCPServer {
     /// 前面のダイアログの回の候補はダイアログの中の一覧だけ(関所が「一覧の1つを scrollFrame: で名指せ」と断る回に名前を挙げる唯一の口。
     /// E2EX-Android の AlertDialog の木で裏の画面の要素が消えることを観測)。nil(途中でドライバが投げた)は払ったかもしれないので従来どおり出す
     static func scrollAreaHint(_ snapshot: SnapshotResponse, args: [String: Any],
-                               isAndroid: Bool, swipes: Int?) -> String {
+                               isAndroid: Bool, swipes: Int?, inAppBridge: Bool = false) -> String {
         // **渡した scrollFrame が複数に当たっているなら、それを先に言う**。`matchDetailed` は
         // 添字が無ければ `matches[0]` を黙って採るので、同名の容器が並ぶ画面では
         // preorder 先頭(たいてい横カルーセル)を掴んだまま「見つからない」で終わる。
@@ -829,12 +829,12 @@ extension MCPServer {
                 + " was used — add [n] to pick another: \(listed)."
         }
         // **スクロール容器が1つも申告されない木**では、案内が出せない理由ごと言う(
-        // 監査)。XCUITest ブリッジの木には Compose/Flutter のスクロール容器が出ない(MCP の iOS は常に XCUITest
-        // なので、in-app を勧めない = エージェントが選べない手を示さない)。黙ると「scrollFrame を渡せ」という
+        // 監査)。XCUITest ブリッジの木には Compose/Flutter のスクロール容器が出ない(in-app ブリッジの木は出す =
+        // `inAppBridge` のときは言わない)。in-app を勧めない = 選べない手を示さない。黙ると「scrollFrame を渡せ」という
         // ツール説明だけが残り、渡す候補が無いことに気づけない
         if !ScrollStartCover.treeHasList(snapshot) {
             guard swipes != 0 else { return "" }
-            let bridgeCaveat = isAndroid ? "" : " (the XCUITest tree does not show Compose/Flutter"
+            let bridgeCaveat = isAndroid || inAppBridge ? "" : " (the XCUITest tree does not show Compose/Flutter"
                 + " scroll containers)"
             // Android の scrollable は a11y の申告(SnapshotBuilder の isScrollable)。申告の無い木で「#id の容器を scrollFrame: に渡せ」は、一覧の無い
             // ダイアログ・メニューで従えない案内になった(r4 amax F1)。申告しない自作の容器(指の操作だけで動く View)は木から見分けられないので、
@@ -1437,8 +1437,8 @@ extension MCPServer {
     ///
     /// **縁は外**(`<`): 幅 1080 の画面で x=1080 は画素の外(0…1079)。iOS の pt も同じ。
     /// 含み側にすると `(1080, 2220)` が done になる
-    /// MCP の iOS は常に XCUITest なので、in-app の当たり判定を理由に挙げない(木は画面外にも要素を持つ
-    /// ことがある、という事実は bridge を問わず有効)
+    /// in-app ブリッジ(inapp-boost)は「どれかの frame が点を含むか」しか見ないので、その理由を言う。
+    /// 木が画面外にも要素を持つことがある、という事実は bridge を問わず有効
     static func offscreenCoordinateError(x: Double, y: Double, screen: FTRect?,
                                          bridge: String?) -> MCPError? {
         // **判定は TapTargetGeometry.isPointOnScreen の1箇所**(ライブ操作の座標コマンドと共有。
@@ -1447,7 +1447,9 @@ extension MCPServer {
         guard let screen, !TapTargetGeometry.isPointOnScreen(x: x, y: y, screen: screen) else {
             return nil
         }
-        let reason = "The tree can include elements that are off-screen, so"
+        let reason = bridge == "inapp"
+            ? "The in-app bridge hit-tests only \"does some frame contain this point\", not \"is this point on screen\", so"
+            : "The tree can include elements that are off-screen, so"
         return MCPError("(\(x), \(y)) is outside the screen (\(FTSeconds.format(screen.width))"
             + "x\(FTSeconds.format(screen.height)), origin \(FTSeconds.format(screen.x)),"
             + "\(FTSeconds.format(screen.y))) — refusing to fire. \(reason) an offscreen"

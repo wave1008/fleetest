@@ -1,8 +1,8 @@
 // in-app と XCUITest を組み合わせたドライバの**組み立て方を1箇所に置く**。
 //
-// 呼び手は**ライブ操作**(`ApiLiveCommand`)だけ。StepExecutor を通らない直接の操作口で、実行(inapp-boost モード)と
-// 同じ形でなければならない —— 合成を別に書くと、層が抜けても緑のまま通る。
-// **MCP(ft_*)はここを通らない**(MCP の iOS は常に XCUITest = ユーザー決定。`MCPBridgeFollowingTests` が固定)。
+// 呼び手は**ライブ操作**(`ApiLiveCommand`)と **MCP の inapp-boost モード**(ft_launch の iosMode。`MCPServer+IOSMode`・
+// `ExploreDriverResolver`)。StepExecutor を通らない直接の操作口で、実行(inapp-boost モード)と
+// 同じ形でなければならない —— 合成を別に書くと、層が抜けても緑のまま通る。MCP の xcuitest モードはここを通らない。
 //
 // **シナリオ実行はここを通らない**(意図的): あちらは StepExecutor が「501 なら typeDriver へ」の
 // 判断を持っているので、HybridFallbackDriver を被せず WebViewDelegatingDriver だけを使う。
@@ -31,9 +31,15 @@ public enum HybridDriverComposition {
     ///   - foreignApp: 別 bundle のセッションを張れる XCUITest(別アプリ・SpringBoard 用)。
     ///     nil = そこまでは面倒を見ない(シナリオ実行のように対象アプリしか触らない呼び手)
     ///   - bundleID: in-app が住んでいるアプリ。**自アプリかの判定に要る**
+    ///   - appIsRunning: アプリのプロセスが居るかの照会(`SimulatorAppProcess.recoveryProbe`)。**attach に必ず入れる** ——
+    ///     nil のままだと、アプリが落ちた後に attach 経由の操作(back・座標 press 等)が `activate` でアプリを
+    ///     注入なしで冷間起動し、ok を返す(ScenarioRunnerMain の `simulatorAppProbe` と同じ)。
+    ///     foreignApp の `SessionRecoveryDriver` にも同じ probe を渡す(`HybridFallbackDriver.appProcessRunning` がそちらへ聞く)
     public static func inAppFirst(inApp: AppDriver, attach: AppDriver, foreignApp: AppDriver?,
-                                  bundleID: String) -> AppDriver {
-        HybridFallbackDriver(primary: WebViewDelegatingDriver(primary: inApp, delegated: attach),
+                                  bundleID: String,
+                                  appIsRunning: (@Sendable (String) async -> Bool?)?) -> AppDriver {
+        (attach as? AppAttachDriver)?.appIsRunning.withLock { $0 = appIsRunning }
+        return HybridFallbackDriver(primary: WebViewDelegatingDriver(primary: inApp, delegated: attach),
                              fallback: attach, primaryBundleID: bundleID, foreignApp: foreignApp)
     }
 }

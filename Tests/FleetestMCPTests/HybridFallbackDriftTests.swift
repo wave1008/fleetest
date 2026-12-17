@@ -184,11 +184,12 @@ final class HybridFallbackDriftTests: XCTestCase {
     /// と同じ理由): 記録し忘れると `hybridFallbackDrifted` が材料無しで常に no-op になる
     func testBothPathsRecordTheHybridFallbackPort() throws {
         let source = try String(contentsOf: Self.driverSourceURL(), encoding: .utf8)
-        // MCP の iOS は XCUITest だけなので、両経路とも予備ポートを消す(前の機の値を残さない)
-        XCTAssertTrue(source.contains("hybridFallbackPorts[key] = nil   // MCP の iOS は XCUITest だけ(前の機の予備ポートを残さない)"),
-                      "profile 経路が inapp-boost モードの予備ポートを消していない")
-        XCTAssertTrue(source.contains("hybridFallbackPorts[key] = nil   // MCP の iOS は XCUITest だけ(inapp-boost モードの予備ポートは無い)"),
-                      "直接ポート経路が inapp-boost モードの予備ポートを消していない")
+        // profile 経路は供給が返した inapp-boost の XCUITest ポート(無ければ nil = 前の機の値を残さない)・
+        // 直接ポート経路は解決が返した予備ポートを毎回書き直す
+        XCTAssertTrue(source.contains("if case .ios(let provisioned, _) = target, provisionedBridge == \"inapp\" { return provisioned.xcuiPort }"),
+                      "profile 経路が inapp-boost モードの予備ポートを記録していない")
+        XCTAssertTrue(source.contains("hybridFallbackPorts[key] = resolved.xcuiPort"),
+                      "直接ポート経路が inapp-boost モードの予備ポートを記録していない")
     }
 
     private static func driverSourceURL() -> URL {

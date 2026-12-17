@@ -53,6 +53,11 @@ public enum InAppBridgeState {
         }
     }
 
+    /// 指定ポートの udid と bundleID(無ければ nil)。MCP が「この端末のこのアプリへ注入したポート」を使い回すのに使う
+    public static func record(stateDir: URL, port: UInt16) -> (udid: String, bundleID: String)? {
+        read(at: url(stateDir: stateDir, port: port)).map { ($0.udid, $0.bundleID) }
+    }
+
     /// このポートの台帳の udid(無い・読めないは nil)
     public static func recordedUDID(stateDir: URL, port: UInt16) -> String? {
         read(at: url(stateDir: stateDir, port: port))?.udid

@@ -91,7 +91,7 @@
 - DR-66 回転の契約は「アプリの UI がその向きになること」・語彙は portrait / landscape の2値
 - DR-67 「in-app で不可・XCUITest で可」の操作は常に XCUITest へ回す
 - DR-68 比較前の正規化は用途で2つに割れる(セレクタは寛容・テキスト比較は見た目が一致すれば同じ)
-- DR-69 MCP の iOS は常に XCUITest(in-app は使わない)
+- DR-69 MCP の iOS は常に XCUITest(in-app は使わない)(DR-338 で置き換えた)
 - DR-70 `ft_batch` の steps は DSL の手を並べた文字列1本・表記は最小記述の1つだけ
 - DR-71 `ft_batch` の2手目以降は ref を採用しない(再提案しない)
 - DR-72 `#x` は identifier で引けなければ placeholder を引く
@@ -369,3 +369,4 @@
 - DR-335 macOS 26 の機械で赤になる単体テストは直さない(単体テストは macOS 27 の機械で回す前提のまま)
 - DR-336 シナリオは CI で速く回る書き方で書く・作成中の探索は新しい画面を1手ずつ・書かない探索は ft_batch でまとめる
 - DR-337 スクロール探索の逆走査は、通り過ぎた根拠がある探索でだけ撃つ
+- DR-338 MCP の iOS は既定で inapp-boost モード・モードの指定は `ft_launch` の `iosMode` だけ・シナリオ作成は xcuitest(DR-69 を置き換える)

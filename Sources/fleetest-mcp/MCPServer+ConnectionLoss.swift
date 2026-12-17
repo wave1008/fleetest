@@ -240,8 +240,8 @@ extension MCPServer {
     /// 前面のときしか応答しない(kernel が handshake を返すので isBound は true のまま)ので、
     /// XCUITest 向けの「busy・リトライせよ」は永遠に的外れな助言になる。
     /// **bridge が不明なら呼び手が `resolvedBridge` でディスクの台帳を見てから渡す契約**
-    /// (この関数自身はディスクを見ない)。**MCP の iOS は常に XCUITest なので、in-app ブリッジの分岐には今は到達しない**
-    /// (判定は残す = 台帳から in-app と分かった相手に XCUITest 向けの「リトライせよ」を言わない砦は、仕様が戻っても要る)
+    /// (この関数自身はディスクを見ない)。**inapp-boost モード(ft_launch の iosMode)の主は in-app ブリッジ**なので、
+    /// その接続の応答無しはこの分岐に来る(台帳から in-app と分かった相手に XCUITest 向けの「リトライせよ」を言わない)
     /// **操作のツールに「Retry the call」と言わない**: タイムアウトは応答が来なかっただけで、要求は
     /// ランナーに届いて実行済みのことがある(ft_type が実際に打たれていた)。撃ち直すと二重に打つ・二重に押す
     static func bridgeBusyHint(connection: String, bridge: String?, mayHaveTakenEffect: Bool) -> String {
@@ -322,7 +322,7 @@ extension MCPServer {
             // 実機かどうかの控えも捨てる(TCP の `host:port` は戻ったとき別の台でありうる。長く動く MCP で古い答えを使わない)
             AndroidPhysicalness.forget(serial: serial)
         }
-        forgetDeviceState(key)
+        forgetDeviceState(key, keepingIOSMode: true)
     }
 
     /// 切断で捨てる起動の記録のうち、**同じ serial が戻ったら残してよいもの**。物理端末の serial は端末固有なので同じ端末が戻っただけ。
@@ -359,8 +359,22 @@ extension MCPServer {
     /// **網羅は構造で担保する**: sessionKey ごとの記憶は全部 `DeviceSession` の欄なので、
     /// セッションを丸ごと捨てれば漏れようが無い。並列の `[String: …]` / `Set<String>` を
     /// MCPServer に戻すと網羅が再び人の注意力頼みになる(`DeviceStateInvalidationTests` が落とす)
-    func forgetDeviceState(_ key: String) {
+    ///
+    /// **`keepingIOSMode` は同じ機の接続断だけ**(`forgetConnection`・同じ機でブリッジの種類が入れ替わった照合)。
+    /// 設定したモードを捨てると、明示した xcuitest が次の ft_launch で既定の inapp-boost に戻る。
+    /// udid も残す(別のセッションの鍵から同じ機の設定を引くため)。**機の入れ替わり・モードの切り替えでは残さない**
+    /// (別の機に前の機のモードを引き継がせない)
+    func forgetDeviceState(_ key: String, keepingIOSMode: Bool = false) {
+        let kept = keepingIOSMode ? sessions[key].flatMap { session in
+            session.iosMode.map { (mode: $0, udid: session.udid) }
+        } : nil
         sessions[key] = nil
+        if let kept {
+            var session = DeviceSession()
+            session.iosMode = kept.mode
+            session.udid = kept.udid
+            sessions[key] = session
+        }
     }
 
     /// 名指しする上限本数: 実測で17本が1行に並び、読み手が要るのは

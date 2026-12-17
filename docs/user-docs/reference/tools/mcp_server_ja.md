@@ -40,7 +40,7 @@ cwd(あなたのパッケージ)とは別物です。
 |---|---|
 | `platform` | `ios`(既定)または `android` |
 | `project` | テストプロジェクト名 |
-| `profile` | 実行プロファイル名(`profiles/runs/<name>`)。`ft_run_scenario` と同じデバイスを動かす(iOS は常に XCUITest) |
+| `profile` | 実行プロファイル名(`profiles/runs/<name>`)。`ft_run_scenario` と同じデバイスを動かす(iOS のモードは [iOS のモード選択](#ios-のモード選択)) |
 | `udid` | iOS デバイスの UDID(Simulator・実機とも。`ft_list_devices` で取得) |
 | `serial` | Android デバイスのシリアル番号 |
 | `port` | iOS ブリッジのポート(通常は省略して `udid` を渡す。どちらも無く、まだデバイスを指していないセッションでは起動中のブリッジを使う) |
@@ -58,7 +58,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_launch` / `ft_terminate` | アプリの起動・終了 |
 | `ft_install` | パッケージファイルからアプリをインストール(iOS: `.app` / Android: `.apk` または分割バンドルの `.apks`) |
 | `ft_snapshot` | 画面要素一覧のスナップショット(圧縮された set-of-mark 形式)。`waitFor` でセレクタが出るまで待つ。対象アプリが前面に居なければ先頭で警告する。スクロールコンテナの外に取り残された要素(ghost)は `⚠️scroll-leftover` で名前を挙げる(その座標には別のものが描かれていることがある)。スクロールコンテナの行には `scroll` が付く(`scrollFrame:` に指定できる領域)が、印が無い = スクロールしない、ではない(Compose / Flutter の in-app は自前描画で申告できない)。同じ id の大群(地図の POI など、非操作の要素が20件以上)は1行にまとめられる(`expandBulk: true` で展開。まとめられた要素も selector でも ref でも指定できる)。上限で要素が落ちたときは先頭で件数を言う(落ちた要素は `waitFor` でも `ft_scroll_to` でも見つからず、スクロールでは戻らない。`maxElements` で上限を上げて撮り直す)。`interactiveOnly: true` でレイアウト専用の行を隠せる(ref・frame は変わらず、隠れた行も selector でも ref でも指定できる)。同じラベルや id が複数に当たるときは、代わりに書けるセレクタを一致ごとに示す(順番でしか指定できない項目には、同じ行の文字を起点にした相対形を示す)。`ft_*` が返したツリー(これ・操作の `snapshotAfter`・`ft_scroll_to`・`ft_batch` 等)の `#id` は `<プロジェクト>/.fleetest/selector-inventory.json` に貯まり、`ft_dry_run` の綴り誤りの照合に使われる |
-| `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | 画面操作 — タップ・入力(`pressEnter: true` で入力後 Enter/IME まで実行する。`ft_type` の `replace: true` で置き換え(読み返し付き。`ft_clear_input` + `ft_type` の2手より安い))・スワイプ・長押し。`selector`(シナリオの行と同じ構文・同じ解決を、撮り直したツリーで行う)を優先する。取るのは `ft_tap` / `ft_type` / `ft_long_press` / `ft_double_tap` / `ft_clear_input` / `ft_set_picker_value` / `ft_set_slider_value` で、`ft_swipe` は取らない(コンテナは `scrollFrame`)。再描画で ref が古くなっても外れず、その手がそのままシナリオの行になる。`ref`・座標とは併用できず、一致が無ければ呼び出しは失敗して何も実行されず(アプリの手前にアラートがあればそのアラートの名前を挙げる)、複数一致ならシナリオの行が選ぶ1つを実行する(応答がそう言う。iOS では XCUITest のツリーで数えるので、スコープ無しの `[n]` や複数一致の先頭は、既定の inapp-boost モードで回すシナリオでは別の要素になりうる)。ref は実行する直前に撮り直して照合する(動いていれば今の位置へ送り直し、消えていれば実行せずに理由を返す。スクロール残像は警告つきで実行する)。ref を実行する操作は「その操作を再現するセレクタ」を返す(`tap [40] done (selector: #btn_add)`。ref はセッション限りの番号でシナリオには書けないため。安定したセレクタが無ければ「無い」と言う)。操作系のツールは `snapshotAfter: true` で操作後の要素一覧まで一緒に返す(`waitFor` を併せて渡せば、目的のセレクタが出るまで待つ。その場で書き換わる画面は `waitForChange: true`)。`ft_tap` は `linkText` で段落の中のリンクを押す(シナリオの `tap(selector, linkText:)` と同じ。ツリーで要素になっていない文字は OCR で探すので、`fmAndVision: true` のときだけ)。長押しの秒数は `holdSeconds` |
+| `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | 画面操作 — タップ・入力(`pressEnter: true` で入力後 Enter/IME まで実行する。`ft_type` の `replace: true` で置き換え(読み返し付き。`ft_clear_input` + `ft_type` の2手より安い))・スワイプ・長押し。`selector`(シナリオの行と同じ構文・同じ解決を、撮り直したツリーで行う)を優先する。取るのは `ft_tap` / `ft_type` / `ft_long_press` / `ft_double_tap` / `ft_clear_input` / `ft_set_picker_value` / `ft_set_slider_value` で、`ft_swipe` は取らない(コンテナは `scrollFrame`)。再描画で ref が古くなっても外れず、その手がそのままシナリオの行になる。`ref`・座標とは併用できず、一致が無ければ呼び出しは失敗して何も実行されず(アプリの手前にアラートがあればそのアラートの名前を挙げる)、複数一致ならシナリオの行が選ぶ1つを実行する(応答がそう言う。iOS ではモードによってツリーが違うので、xcuitest モードで数えたスコープ無しの `[n]` や複数一致の先頭は、既定の inapp-boost モードで回すシナリオでは別の要素になりうる)。ref は実行する直前に撮り直して照合する(動いていれば今の位置へ送り直し、消えていれば実行せずに理由を返す。スクロール残像は警告つきで実行する)。ref を実行する操作は「その操作を再現するセレクタ」を返す(`tap [40] done (selector: #btn_add)`。ref はセッション限りの番号でシナリオには書けないため。安定したセレクタが無ければ「無い」と言う)。操作系のツールは `snapshotAfter: true` で操作後の要素一覧まで一緒に返す(`waitFor` を併せて渡せば、目的のセレクタが出るまで待つ。その場で書き換わる画面は `waitForChange: true`)。`ft_tap` は `linkText` で段落の中のリンクを押す(シナリオの `tap(selector, linkText:)` と同じ。ツリーで要素になっていない文字は OCR で探すので、`fmAndVision: true` のときだけ)。長押しの秒数は `holdSeconds` |
 | `ft_scroll_to` | セレクタが出るまでスクロールして、撮り直した要素一覧を返す。`scrollFrame:` には `scroll` 印のコンテナのセレクタのほか、**任意の要素の ref**(その frame を帯として使う。Compose のチップ列・カルーセル向け)も渡せる |
 | `ft_batch` | 複数の操作/スクロール手を1回の呼び出しにまとめ、1回の承認で実行する |
 | `ft_rotate` | デバイスを回転し、新しい向きの要素一覧を返す。回転前の ref は解決しなくなる。シナリオの `rotateTo()` と違い終了時に向きを戻さないので、次の作業へ渡す前に自分で戻す |
@@ -69,7 +69,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_clear_input` | 入力欄を空にする。欄は `selector` か `ref` で指せる(既定はフォーカス中のもの)(`ft_type` は追記なので、置き換えるならまず消す) |
 | `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確認できない宛先(`udid` を渡す)では拒否される |
 | `ft_dsl_commands` | DSL コマンドの索引(名前と署名)。書く前に存在確認できる |
-| `ft_double_tap` / `ft_pinch` / `ft_drag` | ダブルタップ(`selector`・`ref`・x/y で指せる)・ピンチ・任意方向のドラッグ。MCP の iOS は常に XCUITest なので、Compose の iOS アプリのダブルタップは MCP からは届きません(シナリオを inapp-boost モードで回せば成立します)。拡大が目的なら `ft_pinch` を使う([ジェスチャ](../commands/gestures_ja.md))。`ft_drag` は `fromRef`(要素の中心から)と `dx`/`dy`(移動量)でも書ける(半開きのボトムシートはグラバーを引き上げて広げる)。`ft_pinch` は `ref` でも `x`/`y` でも対象を指せる(地図は要素としてツリーに無い。対象を省くと指が画面全体に開き、手前のシートが取得されることがある) |
+| `ft_double_tap` / `ft_pinch` / `ft_drag` | ダブルタップ(`selector`・`ref`・x/y で指せる)・ピンチ・任意方向のドラッグ。xcuitest モードでは、Compose の iOS アプリのダブルタップは届きません(inapp-boost モードなら届きます)。拡大が目的なら `ft_pinch` を使う([ジェスチャ](../commands/gestures_ja.md))。`ft_drag` は `fromRef`(要素の中心から)と `dx`/`dy`(移動量)でも書ける(半開きのボトムシートはグラバーを引き上げて広げる)。`ft_pinch` は `ref` でも `x`/`y` でも対象を指せる(地図は要素としてツリーに無い。対象を省くと指が画面全体に開き、手前のシートが取得されることがある) |
 | `ft_set_picker_value` / `ft_set_slider_value` | ピッカーのホイール1つ(iOS の `pickerWheel`・Android の `NumberPicker`)またはスライダーを、ドラッグや入力の代わりに1回の呼び出しで値に合わせる —— DSL の `setPickerValue` / `setSliderValue`([gestures](../commands/gestures_ja.md))。対象は `selector` か `ref` で指す。ピッカーはピッカー本体でなく内側のホイール1つを指し、`pickerWheel` 以外は送らずに失敗にする。`value` はホイールに出ている文字(数字だけなら先頭の数字に合わせる)、スライダーは `ft_snapshot` の value に出ている数(% は無視)。合わせられなかったとき(刻みで飛ばす・範囲外)は、止まった値を添えて失敗する |
 | `ft_gesture` | 指ごとの時刻つき経路を1本の連続タッチとして再生する(区切りで指を離さない)—— パターンロック・長押しからのドラッグ・独自の複数指ジェスチャ用。絶対座標のみ・ref/セレクタ形は無い |
 | `ft_screenshot` | 視覚確認用のスクリーンショット画像 |
@@ -101,14 +101,32 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 
 ## iOS のモード選択
 
-**MCP の iOS は常に XCUITest ブリッジで動きます。** モードを選ぶ必要はありません。デバイスは `udid` で指定し、
-`port` は渡さずにおけば、サーバーがそのデバイスの XCUITest ブリッジを使います。
+**MCP の iOS は、シナリオの実行と同じく既定で inapp-boost モードで動きます。** モードを変えられるのは `ft_launch` の
+`iosMode`(`"inapp-boost"` / `"xcuitest"`)だけです。デバイスは `udid` で指定し、`port` は渡さずにおきます。
 
-- `profile` を渡しても、iOS は XCUITest で動きます(プロファイルの `iosMode` は MCP では使いません)。
-  デバイスの選び方はプロファイルに従います。
-- in-app ブリッジのポートに繋いだ場合も、同じデバイスの XCUITest ブリッジへ自動で切り替えます。
-  XCUITest ブリッジを用意できないときは、in-app には落とさずエラーで知らせます。
-- 別のアプリ(マップなど)・SpringBoard・システムアラートも、そのまま操作できます。
+- そのデバイスで最初の `ft_launch` で `iosMode` を省くと inapp-boost になります。2回目以降に省くと、前回のモードを
+  引き継ぎます(デバイスごと、`profile` を渡すならその `profile` ごと。MCP サーバーが動いている間だけ)。`profile` を渡しても同じで、プロファイルの `iosMode` は使いません。
+- **シナリオを書くときは、最初の `ft_launch` に `iosMode: "xcuitest"` を渡します。** セレクタの数え方がモードで
+  違うため、inapp-boost で確認した `[n]` がシナリオで別の要素を指すことがあります。`ft_draft_scenario` は、
+  inapp-boost で実行した手を含む下書きを受け付けません。`ft_run_scenario` はいつも xcuitest モードで走ります。
+- inapp-boost モードの応答には、毎回1行の注意が付きます。アプリの中で合成したタップは、アプリによっては
+  効かないまま成功を返します。手が効いていないように見えたら、`ft_launch` に `iosMode: "xcuitest"` を渡して比べます。
+- `profile` を渡さないときは、システムのアプリ(マップ・設定など)にも in-app ブリッジを入れて起動します。
+- inapp-boost モードにできないとき(実機・SpringBoard・アプリへの注入の失敗)は、既定の inapp-boost なら
+  xcuitest モードで続けて理由を応答に書きます。`"inapp-boost"` を明示したとき(前回明示したモードを省略で引き継いだときも)は、
+  呼び出しは失敗します。
+- モードの切り替えでブリッジを組み直したときは、そのデバイスの ref と記憶が捨てられ、応答がそう言います。
+  `ft_snapshot` を撮り直してください。
+- `ft_launch` より前の呼び出しは XCUITest ブリッジで答えます。ほかのツールに `iosMode` を渡すと失敗します。
+- `resume: true` は inapp-boost モードでもアプリを起動し直しません。in-app ブリッジが答えないときは、
+  xcuitest モードで続けて応答に書きます。
+- 別のアプリ・SpringBoard・システムアラートも、そのまま操作できます。
+
+## 注意点
+
+- iOS の inapp-boost モードでは、アプリの中で合成したタップが、効かないまま成功を返すことがあります。注入を前提にしない
+  アプリ(`profile` を渡さずに起動したシステムのアプリなど)で起きます。手が効いていないように見えたら、`ft_launch` に
+  `iosMode: "xcuitest"` を渡して比べます。シナリオを書くときは、最初から xcuitest モードで探索します。
 
 ## シナリオに写すときの違い
 

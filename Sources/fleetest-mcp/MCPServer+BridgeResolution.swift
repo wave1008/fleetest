@@ -16,7 +16,9 @@ extension MCPServer {
     /// **udidPorts が空のときだけ追加調査(IO)を払う** —— 応答が1本でもあればそのまま素通り
     /// `rebuildSimulatorBridge`: 診断が「Simulator に何も待ち受けていない」のとき、その udid の xcuitest ランナーを起動し直して
     /// ポートを返す閉包(`MCPServer.rebuildMissingSimulatorBridge`。門と記憶はあちら)。nil = 起動し直さない(読むだけの呼び手)
-    static func portForIOS(_ args: [String: Any], rememberedPort: UInt16?,
+    /// `preferInAppPort`: その udid の設定が inapp-boost のとき true(in-app のポートを先に採る = 一度 suspend で
+    /// 答えなくなっても XCUITest のポートへ固定されない)
+    static func portForIOS(_ args: [String: Any], rememberedPort: UInt16?, preferInAppPort: Bool = false,
                            rebuildSimulatorBridge: ((String, UDIDBridgeDiagnosis) async -> UInt16?)? = nil) async throws -> UInt16? {
         let port = try Self.portArgument(args)
         guard let udid = (args["udid"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) else {
@@ -36,7 +38,7 @@ extension MCPServer {
                 knownExplicitIdentity = known
             }
         }
-        let udidPorts = await bridgePorts(forUDID: udid)
+        let udidPorts = await bridgePorts(forUDID: udid, preferInApp: preferInAppPort)
         guard udidPorts.isEmpty else {
             return try reconcilePort(port, udid: udid, udidPorts: udidPorts)
         }
@@ -612,15 +614,18 @@ extension MCPServer {
     /// 素通し** —— 「見つからない」と「そのブリッジは答えられない」を混ぜないため。
     /// **scan の応答をそのまま濾すだけ**: scan は全ポートへ並列 timeout 2s で
     /// 既に status を撃っており、その StatusResponse は udid を含む(BridgeDTO.swift)
-    static func bridgePorts(forUDID udid: String) async -> [UInt16] {
+    static func bridgePorts(forUDID udid: String, preferInApp: Bool = false) async -> [UInt16] {
         explorationOrder(await BridgeDiscovery.scan(excluding: 0, repoRoot: try? RepoRoot.find())
-            .filter { $0.udid == udid })
+            .filter { $0.udid == udid }, preferInApp: preferInApp)
     }
 
-    /// udid だけの呼び出しが使うポートの順(先頭が採られる)。**XCUITest を先に置く**(MCP の iOS は常に XCUITest =
-    /// ユーザー決定)。in-app のポートを採っても ExploreDriverResolver が同じデバイスの XCUITest へ振り替えるが、
-    /// 先に XCUITest を採れば振り替えの走査(XCUIBridgeResolver)を払わずに済む
-    static func explorationOrder(_ found: [BridgeDiscovery.Found]) -> [UInt16] {
-        found.filter { $0.bridge != "inapp" }.map(\.port) + found.filter { $0.bridge == "inapp" }.map(\.port)
+    /// udid だけの呼び出しが使うポートの順(先頭が採られる)。**既定は XCUITest が先**(xcuitest モードでは in-app のポートを採っても
+    /// ExploreDriverResolver が同じデバイスの XCUITest へ振り替えるが、先に XCUITest を採れば振り替えの走査を払わずに済む)。
+    /// **設定が inapp-boost の udid は in-app を先に**(`preferInApp`): XCUITest を先に採ると、in-app が suspend で一度答えなかった
+    /// だけで XCUITest の鍵へ固定され、同じ端末のセッションが2つ並ぶ
+    static func explorationOrder(_ found: [BridgeDiscovery.Found], preferInApp: Bool = false) -> [UInt16] {
+        let inApp = found.filter { $0.bridge == "inapp" }.map(\.port)
+        let others = found.filter { $0.bridge != "inapp" }.map(\.port)
+        return preferInApp ? inApp + others : others + inApp
     }
 }

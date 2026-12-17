@@ -2,8 +2,8 @@
 //
 // AppDriver.activate(bundleID:) は実装済み(BridgeClient → POST /session LaunchRequest(activate:
 // true)・ランナー・Android も)だったが MCP は一度も呼んでいなかった。inapp-boost モード(in-app ブリッジ)は
-// activate に override が無く AppDriver の既定実装(= launch)へ落ちるので、そのまま resume を
-// 通すと「resumed」と嘘をついて実際には毎回終了→起動する — その構成だけ拒否する。
+// activate に override が無く AppDriver の既定実装(= launch)へ落ちる。MCP の inapp-boost は
+// XCUITest で前面へ出して向け直す(`resumeOnInAppBoost`)ので、in-app 単独の構成は作らない。
 
 import XCTest
 import FTCore
@@ -52,5 +52,27 @@ final class MCPLaunchResumeTests: XCTestCase {
             tool: "ft_launch", args: ["bundleId": "com.apple.springboard", "resume": true])
         XCTAssertEqual(driver.calls, ["activate(com.apple.springboard)"])
         XCTAssertFalse(server.systemAlertProbePending.contains(key))
+    }
+
+    /// **bridge = inapp だが合成ドライバでない(差し替え)ときの resume**: `resumeOnInAppBoost` の「自アプリの合成でなければ
+    /// activate するだけ」の枝。合成ドライバの本体(XCUITest で前面へ→in-app の応答を待つ→attach)は実ブリッジが要るので
+    /// デバイス実行で確かめる。応答は inapp-boost の注意書きを持つ
+    func testResumeWithANonCompositeDriverOnInAppBridgeActivatesAndCarriesTheCaution() async throws {
+        server.bridges[key] = "inapp"
+        let result = try await server.call(
+            tool: "ft_launch", args: ["bundleId": "com.example.app", "resume": true])
+        XCTAssertEqual(driver.calls, ["activate(com.example.app)"], "起動し直してはいけない")
+        let message = try XCTUnwrap(result.first?["text"] as? String)
+        XCTAssertTrue(message.contains(MCPServer.inAppBoostCaution), message)
+    }
+
+    /// 起動の記録に実際のブリッジのモードが付く(inapp-boost の手を下書きから外す印)
+    func testLaunchEntryIsTaggedWithTheActualMode() async throws {
+        server.bridges[key] = "inapp"
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        XCTAssertEqual(server.interactions.entries.last?.iosMode, "inapp-boost")
+        server.bridges[key] = "xcuitest"
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        XCTAssertEqual(server.interactions.entries.last?.iosMode, "xcuitest")
     }
 }
