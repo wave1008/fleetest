@@ -164,7 +164,7 @@ final class BridgeContractTests: XCTestCase {
             "Runner/FleetestRunnerUITests/BridgeRouter+Renderer.swift": "4c75fb95f95ed6a69c5d8a97d13329e3622ea58aac974f83b960763e768aa44c",
             "Runner/FleetestRunnerUITests/BridgeRouter+Snapshot.swift": "8a61701dca0c3adc6a2ac6182ed7469de1d1c780487ff134546e6bbd6abfa5e8",
             "Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift": "f9147ef6ab9d0d6c6d2256021983b1597e478ad80da9fc7876414c2c67651d80",
-            "Runner/FleetestRunnerUITests/BridgeRouter.swift": "27de3e57593f6739326c24f4234d4cbd45cf9007ad0c9b7d601a6a08694d8a8a",
+            "Runner/FleetestRunnerUITests/BridgeRouter.swift": "2a76c77ab2181343a10457435f1d6d816a03f064e210c3303579d2d0fd78f474",
             "Runner/FleetestRunnerUITests/BridgingHeader.h": "61af8b60b5173c25c8203d6f44b2c44b191a374902ba96956c904f518e4b7413",
             "Runner/FleetestRunnerUITests/CoordinatePinch.swift": "ebb8c8348f4dc8826e0555370a5386d627ce5210dfe49f4ecacae9addc8b9ad9",
             "Runner/FleetestRunnerUITests/DisplayHeartbeat.swift": "c62c30a45e842d5ec7aff60210284d679b76f6e44358a3f4c97429fe918e5ffa",

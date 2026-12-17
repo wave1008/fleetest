@@ -659,32 +659,15 @@ extension MCPServer {
                 relocatedNativeRef = refound.ref
             }
         }
-        // **replace + snapshotAfter(Enter を伴わない形)は同じ木を2回読まない**:
-        // この組み合わせでは検証が読みたい瞬間(clear/type 直後)と snapshotAfter が読みたい
-        // 瞬間が同じなので、snapshotAfterBodyWithStatus を先に1回だけ実行し、成功していれば
-        // その木(lastSnapshots)を検証にも使う。失敗時だけ生読みへフォールバックする。
-        // **pressEnter を伴う形は対象外**: Enter の前後で状態が変わるので、検証は Enter 前に
-        // 読む必要があり(下の呼び出し位置のまま)、最終的に返す木は Enter 後でなければならない
-        // —— そもそも2回読む理由がある(この最適化を適用すると Enter 前の古い木を返す)
-        // 追記(replace なし)も読み返して確かめるので、同じ merge の対象にする。
-        // これが無いと `snapshotAfter: true` の呼び方で**同じ木を2回読む**
-        let verifiesAppend = !wantsReplace && !(priorValue ?? "").isEmpty
-            && !(content ?? "").isEmpty
-        let mergesSnapshotAfterIntoVerification =
-            (wantsReplace || verifiesAppend) && !wantsEnter
-            && args["snapshotAfter"] as? Bool == true
-        var precomputedAfterBody: String?
+        // 打った後の照合(secure の数・改行の宛先・replace / 追記の読み返し・ref なしの入った先)は打った直後の**生読み**を見る
+        // (adoptSnapshot を通さない = 世代を進めない。照合で赤なら読み手へ返さない木なので採らない)。
+        // snapshotAfter はこの読みから始める(`snapshotAfterBody(firstRead:)`。同じ木を2回読まない)—— 採るのは
+        // `recordInteraction` の後 = 世代に「打った後」の操作回数が刻まれる(先に採ると、その木の ref が打つ前の木の ref に見え、
+        // 次の ref 操作が自分の操作による変化を断る)。読んだ後に画面を触った回(Enter・欄へのタップ)は渡さない
         func verificationSnapshot() async -> SnapshotResponse? {
-            guard mergesSnapshotAfterIntoVerification else {
-                return try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
-            }
-            let result = await snapshotAfterBodyWithStatus(args, outsideTheAppTree: false)
-            precomputedAfterBody = result.text
-            guard result.succeeded else {
-                return try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
-            }
-            return lastSnapshots[Self.sessionKey(args)]
+            try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
         }
+        var touchedAfterVerificationRead = false
         // 同じ手の中で複数の判定(secure の数・改行の宛先・replace / 追記の読み返し)が読むので1回だけ読む
         var verificationCache: SnapshotResponse??
         func cachedVerification() async -> SnapshotResponse? {
@@ -862,6 +845,7 @@ extension MCPServer {
                 // フォーカスの移動が間に合わず、Enter が**前の欄**へ飛んで黙って何も起きない
                 // (Android で観測。ime カウンタが増えなかった)
                 SlowCallWatchdog.mark(Self.focusingFieldPhase)
+                touchedAfterVerificationRead = true
                 try await typeDriver.tap(ref: nativeTarget)
                 note += await awaitFocus(ref: ref, driver: typeDriver, args: args)
             }
@@ -874,12 +858,8 @@ extension MCPServer {
         }
         if wantsEnter { recordInteraction(action: "pressEnter", resolvedRef: nil, args: args) }
         guard wantsEnter else {
-            let afterBody: String
-            if let precomputedAfterBody {
-                afterBody = precomputedAfterBody
-            } else {
-                afterBody = await snapshotAfterBody(args, outsideTheAppTree: false)
-            }
+            let afterBody = await snapshotAfterBody(args, outsideTheAppTree: false,
+                                                    firstRead: touchedAfterVerificationRead ? nil : verificationCache ?? nil)
             return text("Typed: \"\(content ?? "")\"\(note)\(typedSelector)"
                 + waitForWithoutSnapshotAfterNote(args)
                 + afterBody)

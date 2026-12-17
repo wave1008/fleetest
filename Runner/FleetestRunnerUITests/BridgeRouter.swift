@@ -783,7 +783,8 @@ final class BridgeRouter {
         if let id = identity.identifier, !id.isEmpty {
             // 同じ id の部品が並ぶ画面(一覧の行の部品)では、枠の読みが候補ごとの往復になる(Apple マップの出発時刻:
             // 同じ id 15 件・1往復 58ms)。ラベルもあれば先に id+ラベルで絞る(同じ画面で 1 件)。絞った問いで引けなければ
-            // id だけの問いへ(従来どおり)。ラベルは snapshot の `node.label` = この述語が見る値と同じ
+            // id だけの問いへ(従来どおり)。ref の問いのラベルは snapshot の `node.label` = この述語が見る値と同じ。ref の無い問いは
+            // 呼び手が送ったラベル(inapp-boost モードの DSL は in-app の木のラベル)で、食い違うと絞った問いの解決1回ぶん遅れるだけ(答えは同じ)
             if let label = identity.label, !label.isEmpty,
                let hit = unique(app.descendants(matching: .any)
                                 .matching(NSPredicate(format: "identifier == %@ AND label == %@", id, label)),

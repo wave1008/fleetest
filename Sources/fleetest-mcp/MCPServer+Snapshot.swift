@@ -710,10 +710,12 @@ extension MCPServer {
     /// 撮り直しも「効かなかったかも」の注記も出さない(実測: 同じ値を2回入れると「read the screen again before repeating」と誤誘導した)。
     /// `baseline`: 操作の前の木。**操作と snapshotAfter の間に `freshSnapshot` で読む呼び手は渡す** —— `adoptSnapshot` が
     /// `lastSnapshots` を後の木で上書きし、後の木どうしを比べて「unchanged」と言う(実測: CMP iOS の帯のタップの経路で 25→50 に動いたのに出た)
+    /// `firstRead` = 操作の直後に呼び手が既に撮った生の木(ft_type の照合の読み)。最初の読みの代わりに使う(同じ木を2回読まない)。
+    /// 呼び手が撮った後に画面を触っていないこと。`freshSnapshot` と同じ木にならない形(maxElements の指定・web ページの天井)は使わず読む
     func snapshotAfterBody(_ args: [String: Any], outsideTheAppTree: Bool, unchangedIsExpected: Bool = false,
-                           baseline: SnapshotResponse? = nil) async -> String {
+                           baseline: SnapshotResponse? = nil, firstRead: SnapshotResponse? = nil) async -> String {
         await snapshotAfterBodyWithStatus(args, outsideTheAppTree: outsideTheAppTree, unchangedIsExpected: unchangedIsExpected,
-                                          baseline: baseline).text
+                                          baseline: baseline, firstRead: firstRead).text
     }
 
     /// `snapshotAfterBody` 本体。**back の無効判定(ft_navigate)が succeeded を見る**
@@ -723,7 +725,8 @@ extension MCPServer {
     /// (実測)。他の呼び出し口は text だけを使い、この差は見ない
     func snapshotAfterBodyWithStatus(_ args: [String: Any], outsideTheAppTree: Bool,
                                      unchangedIsExpected: Bool = false,
-                                     baseline: SnapshotResponse? = nil) async -> (text: String, succeeded: Bool) {
+                                     baseline: SnapshotResponse? = nil,
+                                     firstRead: SnapshotResponse? = nil) async -> (text: String, succeeded: Bool) {
         guard args["snapshotAfter"] as? Bool == true else { return ("", false) }
         SlowCallWatchdog.mark("reading the screen after the action")
         do {
@@ -733,7 +736,13 @@ extension MCPServer {
 
             let (effectiveArgs, inheritedNote) = inheritingSnapshotFilters(args)
 
-            var snapshot = try await freshSnapshot(snapshotDriver, args: args)
+            var snapshot: SnapshotResponse
+            if let firstRead, try Self.intArgument(args, "maxElements") == nil, !webPageCeilingLatched.contains(key),
+               !Self.needsWebPageCeiling(firstRead) {
+                snapshot = adoptSnapshot(firstRead, args: args)
+            } else {
+                snapshot = try await freshSnapshot(snapshotDriver, args: args)
+            }
             // 直前の type のキーボードが上がりきる前の木を操作後の木として返さない(印が無ければ何も読まない)
             snapshot = try await consumePendingTypeKeyboardCheck(snapshot, driver: snapshotDriver, args: args)
             var settleNote = ""
