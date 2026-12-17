@@ -47,6 +47,16 @@ fleetest-scenario スキル(SKILL.md)のステップ3「シナリオ .swift を�
   `wait` を入れても冗長。待ちが足りなければ `exist(sel, waitSeconds:)` / `tap(sel, waitSeconds:)` を上げる。
 - **`ifCanSelect` だけは既定で即時判定**(`waitSeconds:0`)。遷移直後に分岐条件を待ちたいときは
   先行 `wait` ではなく `ifCanSelect(sel, waitSeconds:)` を使う(解決できたら即進む)。
+- **速く回る書き方**(同じことを書けるときの選び方。DR-336。E2E-Android(View・Emulator)と E2E-iOS(SwiftUI・Simulator・inapp-boost)で
+  各5回測った。Bench/measurements.md):
+  - **`tap` / `type` の前に `exist(sel)` を置かない** —— 見つからなければ `tap` 自体が失敗する。`exist` を挟むと1回あたり Android で約220ms・iOS で約330ms
+    増える。出るまで時間がかかる要素なら `tap(sel, waitSeconds:)` を上げる
+  - **出るか不定のアプリ内メッセージは、操作ごとの `ifCanSelect` でなく `irregularHandler` の宣言で閉じる** —— 出ていないときの費用は
+    `ifCanSelect` が1回あたり約60〜80ms、`irregularHandler` はほぼ0
+  - **速さに差が出ない組は、ステップの少ない方で書く**: 書き換えは `type(sel, text, replace: true)`(`clearInput(sel)` + `type(sel, text)` にしない)/
+    画面外の要素を押すのは `tap(sel, scroll: .down)`(`scrollTo(sel)` + `tap(sel)` にしない)/ 起動し直しは `restartApp()`
+    (`terminateApp()` + `launchApp()` にしない)。3組とも測って差は1〜3%
+  - ここに無い組は、推測で速いと決めない(測っていない組もステップの少ない方で書く)
 - **`type` は Compose Multiplatform / Flutter 等(UIKit の入力欄を持たないアプリ)でもそのまま書いてよい**。
   iOS の既定の inapp-boost モードが Compose を自動判定し、type だけ XCUITest ブリッジ実行に切り替える(tap/exist は
   高速な in-app ブリッジのまま)。Android はモードの選択肢が無く、常に type できる。`type` は打つ前に対象を自分でタップするので、前に `tap` を置かない。

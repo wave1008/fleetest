@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-17 (6) 同じことを書ける5組の速さ: 差が出たのは `tap` の前の `exist` と、操作ごとの `ifCanSelect` だけ
+
+**問い**: シナリオで同じことを書ける組のうち、CI で速く回るのはどちらか(DR-336)。一時シナリオ(測り終えて消した)で A/B を交互に5回ずつ、
+E2E-Android(View・Emulator・android プロファイル)と E2E-iOS(SwiftUI・Simulator・inapp-boost)で1回ずつ回し、結果 JSON の `timeline` の
+`durationMs` を足した(1回あたりの平均)。
+
+| 組 | Android A | Android B | iOS A | iOS B | 読み |
+|---|---|---|---|---|---|
+| A `type(sel, text, replace: true)` / B `clearInput` + `type` | 733 | 744 | 551 | 561 | 差なし |
+| A `tap(sel, scroll: .down)` / B `scrollTo` + `tap`(40行目) | 5049 | 5112 | 1332 | 1308 | 差なし(向きが OS で割れる) |
+| A `tap` / B `exist` + `tap` | 284 | 500 | 347 | 681 | `exist` が +216 / +334ms |
+| A `restartApp()` / B `terminateApp()` + `launchApp()` | 1219 | 1185 | 2473 | 2467 | 差なし |
+
+出るか不定のメッセージ(出ない `#id`)で `tap` 2回の区間(前の手の終わりから後の手の終わりまで。`ifCanSelect` の行は所要を持たないので区間で測る。
+1周目は捨てた):
+
+| 書き方 | Android | iOS |
+|---|---|---|
+| 何もしない | 688 | 682 |
+| `irregularHandler` を宣言 | 686 | 686 |
+| `tap` ごとに `ifCanSelect` | 842 | 807 |
+
+**読み**: `exist` を `tap` の前に置くと読みが1回増える(`tap` は見つからなければ自分で失敗する)。`ifCanSelect` は1回あたり約60〜80ms、
+`irregularHandler` は出ていない間ほぼ無料。他の3組は差が1〜3%で、回の揺れの中(差が無い組はステップの少ない方で書く)。規則は `dsl-reference.md` の「速く回る書き方」
+
+---
+
 ## 2026-12-17 (5) セレクタ無しの type は CI を速くしない(Android View で 523ms 対 487ms)
 
 **問い**: 押すと別の入力欄が開く形で、シナリオの `tap(箱); type("文字")`(セレクタ無し)は `tap(箱); type("#開いた欄", "文字")` より
