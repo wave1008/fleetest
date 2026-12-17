@@ -8,7 +8,7 @@
 # 使い方:
 #   Scripts/soak.py --dry-run                                  # 機械ごとに撃つコマンドだけ出す(デバイスを使わない)
 #   Scripts/soak.py --check                                    # 対象表の project / profile / シナリオの実在だけ確かめる
-#   Scripts/soak.py --targets OI-315,OI-325 --rounds 20        # 全機械(既定 = all)で 20 周ずつ
+#   Scripts/soak.py --targets OI-325 --rounds 20        # 全機械(既定 = all)で 20 周ずつ
 #   Scripts/soak.py --runner local --hours 8                   # 手元の Mac だけ
 #   Scripts/soak.py --runner M1Max,M4Max --hours 8             # 名指しの機械だけ(local も並べられる)
 # --runner = local / 登録簿(fleetest remote machines)の機械名 / all(= 手元 + enabled なホスト)のカンマ区切り。既定は all。
@@ -459,7 +459,7 @@ def machine_loop(index, machine, targets, opts, out, stats, started, rounds_done
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description="低頻度の台帳項目の再現シナリオを回し続けて、赤の出た回の材料を貯める")
-    ap.add_argument("--targets", default="", help="OI の ID をカンマ区切り(例 OI-315,OI-325)。省略で soak-targets.json の全部")
+    ap.add_argument("--targets", default="", help="OI の ID をカンマ区切り(例 OI-325)。省略で soak-targets.json の全部")
     ap.add_argument("--hours", type=float, help="この時間を過ぎたら次の周を始めない(走っている周は終える。機械ごと)")
     ap.add_argument("--rounds", type=int, help="周の数(機械ごと)")
     ap.add_argument("--runner", default="all",

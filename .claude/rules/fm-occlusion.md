@@ -175,7 +175,8 @@ paths:
   (fmTextVisibilityCheck off・delegate 無し)/ 使えない(実呼び出しの失敗・`FT_FAKE_FM_NO_VERDICT=1`)ときは
   OCR の判定だけで決める —— 近道が既に読んだ行を `TranscriptMatch.judge` に通し、行が無ければインク量(`occlusionInkThreshold`)で
   「描かれていない / 判定不能」を分ける(`FTCore.OCROnlyVisibility`。**追加の OCR は撃たない**)。
-  **OCR は macOS 27+ だけ**(`FTCore.OCRSupport`。26 では `RegionText.mode` が off・`recognizeObservations` が `OCRUnsupportedError` を投げる。
+  **文字の照合・位置に使う OCR は macOS 27+ だけ**(`FTCore.OCRSupport`・`OCRUse.textMatching`。26 では `RegionText.mode` が off・`recognizeObservations` が `OCRUnsupportedError` を投げる。
+  **欄に文字があるかだけを見る消え残りの確かめは 26 でも撃つ** = `OCRUse.presenceOnly`・`RegionText.presenceMode`・`StepExecutor.presenceOCRMode`。DR-334。
   非対応を OCR の故障(`readerIsAlive`)と混ぜない。26 は FM の画像入力も無いので可視性検証は文字を読まずに通し、注記 `visual-text-check-unsupported`)。
   **不可視なら FM の反転と同じく赤**(警告から始め、コーパスの誤った赤 0 と配信を止めた E2E の赤 0 を確かめて
   上げた。**近道が撃たれていない = 読みが nil なら判定しない** —— [] と混ぜるとインク量だけで赤にする)。

@@ -66,7 +66,7 @@ final class RegionTextCorpusTests: XCTestCase {
                 let factor = try XCTUnwrap(Int(step))
                 let readingRaw = await RegionText.read(pngData: data, frame: rect, screen: rect,
                                                        languages: RegionText.defaultLanguages,
-                                                       upscale: factor)
+                                                       upscale: factor, use: .textMatching)
                 let reading = try XCTUnwrap(readingRaw)
                 XCTAssertEqual(RegionText.readable(expected: crop.expectedText, lines: reading.lines),
                                expected,

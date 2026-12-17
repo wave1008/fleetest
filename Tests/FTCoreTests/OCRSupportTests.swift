@@ -2,8 +2,8 @@ import CoreGraphics
 import XCTest
 @testable import FTCore
 
-/// OCR は macOS 27+ だけ(OCRSupport)。非対応を「OCR の故障」「読めなかった」に倒さないことを、注入口
-/// `FT_FAKE_OCR_UNSUPPORTED` で通す(macOS 27 の上で非対応として振る舞わせる)
+/// 文字の照合に使う OCR は macOS 27+ だけ(OCRSupport)。非対応を「OCR の故障」「読めなかった」に倒さないことを、注入口
+/// `FT_FAKE_OCR_UNSUPPORTED` で通す(macOS 27 の上で macOS 26 として振る舞わせる)。文字があるかだけの使い方は 26 でも撃つ(DR-334)
 final class OCRSupportTests: XCTestCase {
     override func tearDown() {
         unsetenv(OCRSupport.fakeUnsupportedKey)
@@ -18,7 +18,27 @@ final class OCRSupportTests: XCTestCase {
     }
 
     func testRequirementNamesTheOSVersion() {
-        XCTAssertEqual(OCRSupport.requirement, "On-device OCR (Vision text recognition) requires macOS 27+")
+        XCTAssertEqual(OCRSupport.requirement,
+                       "fleetest matches or locates text with on-device OCR (Vision text recognition) only on macOS 27+")
+    }
+
+    func testPresenceOnlyUseIsAllowedOnMacOS26() {
+        setenv(OCRSupport.fakeUnsupportedKey, "1", 1)
+        XCTAssertFalse(OCRSupport.allows(.textMatching))
+        XCTAssertTrue(OCRSupport.allows(.presenceOnly))
+        unsetenv(OCRSupport.fakeUnsupportedKey)
+        XCTAssertEqual(OCRSupport.allows(.textMatching), OCRSupport.osSupportsOCR, "注入を外せば実際の OS の答え(macOS 26 の機械では false)")
+        XCTAssertTrue(OCRSupport.allows(.presenceOnly))
+    }
+
+    func testPresenceModeStaysOnWhereTheVisibilityModeIsOff() {
+        let mac26 = [OCRSupport.fakeUnsupportedKey: "1"]
+        XCTAssertEqual(RegionText.mode(environment: mac26), .off)
+        XCTAssertEqual(RegionText.presenceMode(environment: mac26), .on)
+        XCTAssertEqual(RegionText.presenceMode(environment: mac26.merging(["FT_OCCLUSION_OCR": "off"]) { $1 }), .off,
+                       "殺しスイッチは macOS 26 の消え残りの確かめにも効く")
+        XCTAssertEqual(RegionText.presenceMode(environment: [:]), .on)
+        XCTAssertEqual(RegionText.mode(environment: [:]), OCRSupport.osSupportsOCR ? .on : .off, "27+ では2つが同じ値")
     }
 
     func testModeIsOffWhenUnsupported() {
@@ -33,19 +53,43 @@ final class OCRSupportTests: XCTestCase {
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let image = try XCTUnwrap(ctx.makeImage())
         do {
-            _ = try await RegionText.recognizeObservations(image, languages: ["en-US"])
+            _ = try await RegionText.recognizeObservations(image, languages: ["en-US"], use: .textMatching)
             XCTFail("非対応なのに Vision を撃った(または [] を返した)")
         } catch is OCRUnsupportedError {
         }
     }
 
-    func testReaderIsNotReportedAliveOrReadyWhenUnsupported() async {
+    /// 消え残りの確かめの下回り(コンパイル)は macOS 26 でも頼む(DR-334)。門を戻すと 26 では読みが毎回コールドになる
+    func testCompileIsRequestedOnMacOS26() {
         setenv(OCRSupport.fakeUnsupportedKey, "1", 1)
         let before = RegionText.modelCompileRequestCount
-        RegionText.compileModelIfNeeded(mode: .on)
-        XCTAssertEqual(RegionText.modelCompileRequestCount, before, "非対応ではコンパイルを頼まない")
-        let readable = await RegionText.awaitReadableVision()
-        XCTAssertFalse(readable)
+        RegionText.compileModelIfNeeded(mode: RegionText.presenceMode(environment: [OCRSupport.fakeUnsupportedKey: "1"]))
+        XCTAssertEqual(RegionText.modelCompileRequestCount, before + 1)
+    }
+
+    /// 消え残りの確かめの読みは `.presenceOnly` で撃つ(`.textMatching` にすると macOS 26 で投げて判断不能 = 赤に戻る)
+    func testClearResidualReadsWithThePresenceOnlyUse() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/FTCore/ClearResidualCheck.swift"), encoding: .utf8)
+        let body = source.components(separatedBy: "static func readFieldLines(").dropFirst().first.map { String($0.prefix(900)) } ?? ""
+        XCTAssertTrue(body.contains("use: .presenceOnly"), body)
+        XCTAssertFalse(body.contains(".textMatching"), body)
+    }
+
+    /// 消え残りの確かめの入口に OS の門を戻さない(差し替え口が手前で返すので、配線のテストは門を戻しても緑のまま)
+    func testClearResidualReadHasNoOSGate() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/FTCore/ClearResidualCheck.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains("OCRSupport.isSupported"), "消え残りの確かめが macOS 26 で判断不能に戻る(DR-334)")
+    }
+
+    /// 可視性検証の近道の待ち(文字の照合の下回り)は macOS 26 では探りを撃たない
+    func testReadableVisionWaitDoesNotProbeOnMacOS26() async {
+        setenv(OCRSupport.fakeUnsupportedKey, "1", 1)
+        RegionText.modelReadyOverrideForTesting = false
+        defer { RegionText.modelReadyOverrideForTesting = nil }
+        let outcome = await RegionText.awaitReadableVisionOutcome(cap: .milliseconds(1))
+        XCTAssertEqual(outcome, .noProbe)
     }
 
     private func paragraph() -> ElementInfo {

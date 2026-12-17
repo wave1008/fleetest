@@ -101,23 +101,28 @@ final class ClearResidualDrawnTests: XCTestCase {
         XCTAssertFalse(outcome.notes.contains(.clearResidualNotDrawn))
     }
 
-    /// OCR が切られた run と、OCR の無い macOS(26)を言い分ける(後者で「設定で切った」と言うと設定を探させる。M4Max の赤がそうだった)
-    func testOCROffReasonTellsTheUnsupportedMacApart() async {
-        func message(unsupported: Bool) async -> String {
-            if unsupported { setenv(OCRSupport.fakeUnsupportedKey, "1", 1) }
-            defer { unsetenv(OCRSupport.fakeUnsupportedKey) }
+    /// macOS 26 でも消え残りの確かめは欄を読む(見るのは1行でも読めたかだけ = DR-334)。可視性検証の OCR(occlusionOCRMode)が
+    /// off でも presenceOCRMode が立っていれば確かめに進み、描かれていなければ緑。両方 off なら「この run で切った」と言う
+    func testMacOS26StillChecksTheFieldWhenThePresenceOCRIsOn() async {
+        setenv(OCRSupport.fakeUnsupportedKey, "1", 1)
+        defer { unsetenv(OCRSupport.fakeUnsupportedKey) }
+        ClearResidualCheck.drawnOverrideForTesting = { _ in (false, nil) }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
+        func outcome(presence: RegionTextGateMode) async -> StepOutcome {
             let primary = FakeAppDriver(name: "primary", log: CallLog(),
                                         snapshotElements: [[searchField(value: residual, focused: true)]])
-            let executor = StepExecutor(driver: primary, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
-            let outcome = await executor.execute(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")))
-            guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); return "" }
-            return message
+            let executor = StepExecutor(driver: primary, occlusionOCRMode: RegionText.mode(environment: ProcessInfo.processInfo.environment),
+                                        isAndroid: false, tunables: RunTunables())
+            XCTAssertEqual(executor.occlusionOCRMode, .off, "macOS 26 では可視性検証の OCR は off")
+            executor.presenceOCRMode = presence
+            return await executor.execute(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")))
         }
-        let unsupported = await message(unsupported: true)
-        XCTAssertTrue(unsupported.contains("requires macOS 27+ and this Mac runs an older macOS"), unsupported)
-        XCTAssertFalse(unsupported.contains("OCR is off for this run"), unsupported)
-        let off = await message(unsupported: false)
-        XCTAssertTrue(off.contains("OCR is off for this run"), off)
+        let checked = await outcome(presence: RegionText.presenceMode(environment: ProcessInfo.processInfo.environment))
+        guard case .passed = checked.status else { XCTFail("\(checked.status)"); return }
+        XCTAssertTrue(checked.notes.contains(.clearResidualNotDrawn))
+        let off = await outcome(presence: .off)
+        guard case .failed(let message) = off.status else { XCTFail("\(off.status)"); return }
+        XCTAssertTrue(message.contains("OCR is off for this run"), message)
     }
 
     func testSelectorClearStaysRedWithReasonWhenUndetermined() async {

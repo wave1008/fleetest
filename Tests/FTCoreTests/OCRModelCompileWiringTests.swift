@@ -44,6 +44,10 @@ final class OCRModelCompileWiringTests: XCTestCase {
         let body = host.components(separatedBy: "static func listForRun(").dropFirst().first.map { String($0.prefix(300)) } ?? ""
         XCTAssertTrue(body.contains("startOCRModelCompile(project: project)"), "listForRun がコンパイルを起こしていない: \(body)")
         XCTAssertTrue(body.contains("if !dryRun, compilesOCR {"), "listForRun が run の設定を見ずにコンパイルを起こす: \(body)")
+        // macOS 26 でも起こす(消え残りの確かめが使う = DR-334)。`mode` を見ると 26 では起きず、シナリオごとにコールドのコンパイルを払う
+        let start = host.components(separatedBy: "static func startOCRModelCompile(").dropFirst().first.map { String($0.prefix(400)) } ?? ""
+        XCTAssertTrue(start.contains("guard RegionText.presenceMode(environment: ProcessInfo.processInfo.environment) != .off else { return }"),
+                      "compile-ocr の門が macOS 26 で閉じる: \(start)")
     }
 
     /// **OCR の段も FM のテキストの可視性検証も切った run ではコンパイルを起こさない**(プロファイルで切っても、MCP が `--set` で
@@ -61,8 +65,11 @@ final class OCRModelCompileWiringTests: XCTestCase {
         }
         XCTAssertTrue(try text("fleetest/DeviceMachineRunner.swift").contains("compilesOCR: false"))
         XCTAssertFalse(ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: false, ocrTextVisibilityCheck: false))
-        XCTAssertTrue(ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: true, ocrTextVisibilityCheck: false))
         XCTAssertTrue(ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: false, ocrTextVisibilityCheck: true))
+        // macOS 26: FM の段だけでは使う経路が無い(惜しい転写の読み直しは文字の照合)= 起こさない。OCR の段は消え残りの確かめが使う
+        XCTAssertFalse(ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: true, ocrTextVisibilityCheck: false, textMatchingSupported: false))
+        XCTAssertTrue(ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: false, ocrTextVisibilityCheck: true, textMatchingSupported: false))
+        XCTAssertTrue(ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: true, ocrTextVisibilityCheck: false, textMatchingSupported: true))
     }
 }
 

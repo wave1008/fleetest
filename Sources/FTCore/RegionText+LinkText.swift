@@ -34,7 +34,7 @@ extension RegionText {
             let start = Date()
             let observations: [RecognizedTextObservation]
             do {
-                observations = try await recognizeObservations(crop, languages: languages)
+                observations = try await recognizeObservations(crop, languages: languages, use: .textMatching)
             } catch {
                 VisionUsageLedger.record(ok: false, ms: Date().timeIntervalSince(start) * 1000)
                 return nil

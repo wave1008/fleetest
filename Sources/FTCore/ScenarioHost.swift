@@ -481,11 +481,12 @@ public enum ScenarioHost {
     /// 1回撃ち切ってコンパイルキャッシュをコミットさせる(理由と実測は `RegionText.commitCompileCache`)。
     /// **待たない** —— デバイス供給と並行して走らせる(コールドで 20〜45 秒 × 2 言語集合。
     /// コンパイル済みなら 0.5 秒)。最初の数本のシナリオは間に合わないことがあるが、以後は全部速い。
-    /// OCR の殺しスイッチが効いている run では起こさない(使わない Vision を読ませない)。
+    /// OCR の殺しスイッチが効いている run では起こさない(使わない Vision を読ませない)。macOS 26 でも起こす = 消え残りの確かめが
+    /// 使う(`RegionText.presenceMode`・DR-334。`mode` を見ると 26 では毎シナリオがコールドのコンパイルを払う)。
     /// 失敗は握りつぶす(コンパイルであって合否に関わらない)。**起こすのは `listForRun` だけ**
     /// (dry-run / MCP / codegen の一覧取得(`list`)では起こさない。`OCRModelCompileWiringTests`)
     static func startOCRModelCompile(project: TestProject) {
-        guard RegionText.mode(environment: ProcessInfo.processInfo.environment) != .off else { return }
+        guard RegionText.presenceMode(environment: ProcessInfo.processInfo.environment) != .off else { return }
         // **1 プロセスにつき 1 回**。複数の機械に跨る profile は同じ親の中で run 経路を 3 回通る
         // (実測: compile-ocr が 3 本同時に走った)。同じキャッシュを 3 本が競ってコンパイルするだけ
         let already = ocrCompileStarted.withLock { started in
@@ -587,9 +588,12 @@ public enum ScenarioHost {
         return all
     }
 
-    /// 子の `FTRuntime` がコンパイルを頼む条件と同じ(fmTextVisibilityCheck || ocrTextVisibilityCheck)。2箇所で別に書かない
-    public static func ocrCompileNeeded(fmTextVisibilityCheck: Bool, ocrTextVisibilityCheck: Bool) -> Bool {
-        fmTextVisibilityCheck || ocrTextVisibilityCheck
+    /// 子の `FTRuntime` がコンパイルを頼む条件と同じ。2箇所で別に書かない。FM の段がコンパイルを要るのは惜しい転写の読み直し
+    /// (DR-132 = 文字の照合)のためだけなので macOS 27+ に限る。macOS 26 で使うのは OCR の段のスイッチが立てる消え残りの確かめだけ(DR-334)。
+    /// 判定は実行する機械の OS で決まる(リモートは向こうの RunPreparation が決める)
+    public static func ocrCompileNeeded(fmTextVisibilityCheck: Bool, ocrTextVisibilityCheck: Bool,
+                                        textMatchingSupported: Bool = OCRSupport.isSupported) -> Bool {
+        ocrTextVisibilityCheck || (fmTextVisibilityCheck && textMatchingSupported)
     }
 
     private static let ocrCompileStarted = Mutex(false)

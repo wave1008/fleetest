@@ -8,16 +8,6 @@
     "broadcast": true,
     "watch": "tap(#sel_row_05, hold: 1)(fell back to XCUITest)が ✅ なのに textIs(#txt_select_mode) が mode=normal。XCUITest の press の所要とアプリが受けた長押しの長さを見る"
   },
-  "OI-315": {
-    "project": "E2EX-CMP",
-    "profile": "ios-inapp-boost",
-    "scenario": [
-      "検索バーで検索できること.S0030",
-      "検索バーで検索できること.S0040"
-    ],
-    "mode_note": "inapp-boost モード。M4Max でだけ 3 回(他の機械では出ない)。実行機は M4Max を推奨",
-    "watch": "clearInput が「could not empty the field」(422)か「reported success but the value remained」。失敗時の木の欄の value(検索候補の読み上げの文か)と候補の窓が前面かを見る"
-  },
   "OI-501": {
     "project": "E2EX-iOS",
     "profile": "ios-inapp-boost",

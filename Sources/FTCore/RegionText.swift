@@ -33,8 +33,14 @@ public enum RegionText {
     /// `FT_OCCLUSION_OCR`: "0"/"off" → 殺しスイッチ(OCR を呼ばず FM だけ呼ぶ)/
     /// "measure" → 訊くが必ず FM にも回しコーパスを書く(採取用)/ 未設定・その他 → on(既定)
     public static func mode(environment: [String: String]) -> RegionTextGateMode {
-        // macOS 26 では OCR を使わない(OCRSupport)。off にすると近道・コンパイル・待ちが止まる
+        // macOS 26 では可視性検証に OCR を使わない(OCRSupport = 読んだ文字の照合)。off にすると近道・待ちが止まる
         guard OCRSupport.isSupported(environment: environment) else { return .off }
+        return presenceMode(environment: environment)
+    }
+
+    /// 欄に文字があるかだけを見る確かめ(消え残り)の OCR の段。`mode` と同じ殺しスイッチを見るが、macOS 26 でも off にしない
+    /// (`OCRUse.presenceOnly`)。FTRuntime がコンパイルを頼むのもこちら(macOS 27+ では `mode` と同じ値)
+    public static func presenceMode(environment: [String: String]) -> RegionTextGateMode {
         switch environment["FT_OCCLUSION_OCR"] {
         case "0", "off": return .off
         case "measure": return .measure
@@ -46,7 +52,7 @@ public enum RegionText {
     /// 40〜130ms)。ガードが撃たれる前に背景で載せておく。モデルの読み込みはプロセスに1回だけ
     /// 走る(modelCompileOnce)。off のときは撃たない(ゲートを切った run に Vision を読ませない)。
     public static func compileModelIfNeeded(mode: RegionTextGateMode) {
-        guard mode != .off, OCRSupport.isSupported else { return }
+        guard mode != .off else { return }
         modelCompileRequests.withLock { $0 += 1 }
         _ = modelCompileOnce
     }
@@ -86,7 +92,7 @@ public enum RegionText {
     /// `languages(for:)` の言語判定は通さず `defaultLanguages` 固定でよい
     static func recognizeForModelCompile(_ image: CGImage) async throws -> [String] {
         if let override = recognizeOverrideForTesting { return try await override(image) }
-        return try await recognize(image, languages: defaultLanguages)
+        return try await recognize(image, languages: defaultLanguages, use: .presenceOnly)
     }
 
     /// テストが Vision を実際に叩かずに探りの結果を制御するための差し替え口(production では nil)。
@@ -364,8 +370,6 @@ public enum RegionText {
     public static func awaitModelCompile(mode: RegionTextGateMode,
                                     cap: Duration = modelCompileWaitCap) async -> ModelCompileWaitOutcome {
         if isModelReady { return .alreadyReady }
-        // 非対応(macOS 26)では待つものが無い。読み手は永久に ready にならないので待たせない
-        guard OCRSupport.isSupported else { return .finishedUnready(waited: .zero) }
         // コンパイルが終わったのに読めない(Vision が空を返す)状態では、ガードのたびに差し引きの窓を開けない
         // (待つものが無いのに子→親の deadlineExclusion を毎ステップ 2 行ずつ流すことになる)
         // ただし**探り直しは頼む**(待たない)。開始時の探りは予算(modelCompileRetryBudget)内に読めなかっただけで、
@@ -415,7 +419,6 @@ public enum RegionText {
     }
 
     public static func commitCompileCache() async -> [ModelCompileResult] {
-        guard OCRSupport.isSupported else { return [] }
         let compileMark = OCRModelCompileLedger.begin()
         defer { OCRModelCompileLedger.end(compileMark) }
         guard let image = renderedProbe() else { return [] }
@@ -423,7 +426,7 @@ public enum RegionText {
         for languages in compileLanguageSets {
             let started = Date()
             do {
-                let lines = try await recognize(image, languages: languages)
+                let lines = try await recognize(image, languages: languages, use: .presenceOnly)
                 results.append(ModelCompileResult(languages: languages, ms: Int(Date().timeIntervalSince(started) * 1000),
                                             lines: lines, error: nil))
             } catch {
@@ -551,7 +554,7 @@ public enum RegionText {
         var last: Reading?
         for (index, step) in upscaleLadder.enumerated() {
             guard let reading = await read(pngData: pngData, frame: frame, screen: screen,
-                                           cropPadding: cropPadding, languages: languages, upscale: step)
+                                           cropPadding: cropPadding, languages: languages, upscale: step, use: .textMatching)
             else { return last.map { (false, $0) } }
             let accumulated = Reading(lines: reading.lines,
                                       elapsedMs: (last?.elapsedMs ?? 0) + reading.elapsedMs,
@@ -736,7 +739,7 @@ public enum RegionText {
     public static func read(pngData: Data, frame: FTRect, screen: FTRect,
                             cropPadding: CGFloat = 24,
                             languages: [String] = defaultLanguages,
-                            upscale: Int = 1) async -> Reading? {
+                            upscale: Int = 1, use: OCRUse) async -> Reading? {
         guard let source = CGImageSourceCreateWithData(pngData as CFData, nil),
               let full = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         guard let rect = OcclusionCrop.rect(frame: frame, screen: screen,
@@ -747,7 +750,7 @@ public enum RegionText {
         let start = Date()
         let lines: [String]
         do {
-            lines = try await recognize(crop, languages: languages)
+            lines = try await recognize(crop, languages: languages, use: use)
         } catch {
             VisionUsageLedger.record(ok: false, ms: Date().timeIntervalSince(start) * 1000)
             return nil
@@ -799,7 +802,7 @@ public enum RegionText {
         }
         let lines: [String]
         do {
-            lines = try await recognizeObservations(region, languages: languages).compactMap { $0.topCandidates(1).first?.string }
+            lines = try await recognizeObservations(region, languages: languages, use: .textMatching).compactMap { $0.topCandidates(1).first?.string }
         } catch {
             VisionUsageLedger.record(ok: false, ms: Date().timeIntervalSince(start) * 1000)
             return nil
@@ -866,9 +869,9 @@ public enum RegionText {
         return candidates.first(where: { if case .gpu = $0 { return true } else { return false } })
     }
 
-    private static func recognize(_ image: CGImage, languages: [String]) async throws -> [String] {
+    private static func recognize(_ image: CGImage, languages: [String], use: OCRUse) async throws -> [String] {
         if let override = readRecognizeOverrideForTesting { return try await override(languages) }
-        return try await recognizeObservations(image, languages: languages)
+        return try await recognizeObservations(image, languages: languages, use: use)
             .compactMap { $0.topCandidates(1).first?.string }
     }
 
@@ -882,9 +885,9 @@ public enum RegionText {
     }
 
     /// `recognize` と `RegionText.locateLink` が共有する唯一の Vision 呼び出し(設定の二重実装を作らない)
-    static func recognizeObservations(_ image: CGImage, languages: [String]) async throws -> [RecognizedTextObservation] {
+    static func recognizeObservations(_ image: CGImage, languages: [String], use: OCRUse) async throws -> [RecognizedTextObservation] {
         // 保険の門。[] を返すと readerIsAlive が「OCR が死んだ」と誤った理由を言うので、専用のエラーで投げる
-        guard OCRSupport.isSupported else { throw OCRUnsupportedError() }
+        guard OCRSupport.allows(use) else { throw OCRUnsupportedError() }
         // 陽性対照の注入口(OCRDeadInjection)。読み手の故障は意図的に起こせないので、観測だけを差し替える
         if OCRDeadInjection.isActive(environment: ProcessInfo.processInfo.environment) { return [] }
         var request = RecognizeTextRequest()
@@ -941,7 +944,7 @@ public enum RegionText {
         }
         let lines: [String]
         do {
-            lines = try await recognize(image, languages: ["en-US"])
+            lines = try await recognize(image, languages: ["en-US"], use: .presenceOnly)
         } catch {
             return "Vision returned an error: \(error)"
         }

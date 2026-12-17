@@ -7,7 +7,7 @@ fleetest 固有の用語を五十音順に並べました。英字で始まる�
 ## 用語
 
 - **アプリプロファイル** — テスト対象のアプリ(bundle ID / パッケージ名、ビルド成果物のパス)を記す設定です。`profiles/apps/<name>.json` に置きます。 詳しくは [プロファイル(アプリ / 実行)](../reference/project/profiles_ja.md)。
-- **FM(Foundation Models)** — Apple のオンデバイスの言語モデルです。macOS 26 以降で使えます(有効にする方法は環境のページを見てください)。画像を渡す機能(`screenLooksLike`・テキストの可視性検証の FM 段)だけは macOS 27 以降で、オンデバイス OCR も同じです。`draft-from-testbase` の構造化はテキスト系なので macOS 26 で動きます。使うのはオンデバイスのモデルだけで、画面の情報は Mac の外に出ません。 詳しくは [環境](environments_ja.md)。
+- **FM(Foundation Models)** — Apple のオンデバイスの言語モデルです。macOS 26 以降で使えます(有効にする方法は環境のページを見てください)。画像を渡す機能(`screenLooksLike`・テキストの可視性検証の FM 段)だけは macOS 27 以降で、オンデバイス OCR も同じです(消した欄に文字が残っていないかの確認だけは macOS 26 でも行います)。`draft-from-testbase` の構造化はテキスト系なので macOS 26 で動きます。使うのはオンデバイスのモデルだけで、画面の情報は Mac の外に出ません。 詳しくは [環境](environments_ja.md)。
 - **MCP サーバー(ft_*)** — デバイス操作・シナリオ実行・シナリオ作成を `ft_*` ツールとして公開する stdio の MCP サーバー(`fleetest-mcp`)です。AIアシスタントが人の代わりに CLI・拡張と同じ機能を呼び出せます。 詳しくは [MCP サーバー](../reference/tools/mcp_server_ja.md)。
 - **仮想デバイス** — Simulator(iOS)と Emulator(Android)の総称です。実機とは区別します。 詳しくは [フリートの考え方](../fleet/concepts_ja.md)。
 - **型付きセレクタ(Sel)** — セレクタ記法を型で書けるようにしたものです(例: `.id("login_btn").or(.text("ログイン"))`)。文字列版に併設され、綴り誤りをコンパイラで捕まえられます。 詳しくは [型付きセレクタ(Sel)](../reference/selector/typed_selector_ja.md)。

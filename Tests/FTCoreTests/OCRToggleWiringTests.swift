@@ -43,7 +43,15 @@ final class OCRToggleWiringTests: XCTestCase {
             "occlusionOCREnabled=false のとき FT_OCCLUSION_OCR を読んでしまう(プロファイルが環境変数に負ける)")
         XCTAssertTrue(runtime.contains("occlusionOCRMode: occlusionOCRResolvedMode,"),
                       "executor へ解いた実効モードを渡していない")
-        XCTAssertTrue(runtime.contains("RegionText.compileModelIfNeeded(mode: occlusionOCRResolvedMode)"),
-                      "シナリオ開始時のコンパイルが実効モードを使っていない(OCR を切った run でも Vision を読む)")
+        // 消え残りの確かめ(macOS 26 でも撃つ = DR-334)も同じスイッチで解き、コンパイルはそちらで頼む(27+ では同じ値)
+        XCTAssertTrue(
+            runtime.contains(
+                "let presenceOCRResolvedMode: RegionTextGateMode = occlusionOCREnabled "
+                + "? RegionText.presenceMode(environment: ProcessInfo.processInfo.environment) : .off"),
+            "消え残りの確かめの OCR がプロファイルの ocrTextVisibilityCheck を見ていない")
+        XCTAssertTrue(runtime.contains("executor.presenceOCRMode = presenceOCRResolvedMode"),
+                      "executor へ消え残りの確かめの OCR を渡していない(macOS 26 で確かめずに赤のまま)")
+        XCTAssertTrue(runtime.contains("RegionText.compileModelIfNeeded(mode: presenceOCRResolvedMode)"),
+                      "シナリオ開始時のコンパイルが実効モードを使っていない(OCR を切った run でも Vision を読む・macOS 26 で消え残りの読みがコールドになる)")
     }
 }

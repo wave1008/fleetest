@@ -59,7 +59,6 @@ public enum ClearResidualCheck {
             return Answer(residual: left, notDrawn: !drawn, why: nil, snapshot: snap,
                           drawnLines: drawn ? answer.fact.map { [$0] } ?? [] : [])
         }
-        guard OCRSupport.isSupported else { return undetermined(OCRSupport.requirement, left, snap) }
         guard let png = try? await treeDriver.screenshot(), !png.isEmpty else {
             return undetermined("the screen could not be captured", left, snap)
         }
@@ -99,7 +98,8 @@ public enum ClearResidualCheck {
         var readAny = false
         for step in RegionText.upscaleLadder {
             guard let reading = await RegionText.read(pngData: png, frame: frame, screen: screen, cropPadding: 0,
-                                                      languages: RegionText.defaultLanguages, upscale: step) else { continue }
+                                                      languages: RegionText.defaultLanguages, upscale: step,
+                                                      use: .presenceOnly) else { continue }
             readAny = true
             lines += reading.lines
         }

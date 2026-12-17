@@ -141,7 +141,7 @@ final class VisionUsageLedgerTests: XCTestCase {
             XCTAssertEqual(VisionUsageLedger.drain(previous: &previous)?.calls, 0, "基準取り")
 
             _ = await RegionText.read(pngData: data, frame: rect, screen: rect,
-                                      languages: RegionText.defaultLanguages, upscale: 1)
+                                      languages: RegionText.defaultLanguages, upscale: 1, use: .textMatching)
 
             let delta = VisionUsageLedger.drain(previous: &previous)
             XCTAssertEqual(delta?.calls, 1, "read 1回につき控えは1件増える")

@@ -456,6 +456,11 @@ public final class FTDriveCore {
         let occlusionOCRResolvedMode: RegionTextGateMode = occlusionOCREnabled
             ? RegionText.mode(environment: ProcessInfo.processInfo.environment)
             : .off
+        // 消え残りの確かめ(欄に文字があるかだけ)の OCR。同じスイッチで、macOS 26 でも off にしない(DR-334)。
+        // macOS 27+ では occlusionOCRResolvedMode と同じ値
+        let presenceOCRResolvedMode: RegionTextGateMode = occlusionOCREnabled
+            ? RegionText.presenceMode(environment: ProcessInfo.processInfo.environment)
+            : .off
         self.executor = StepExecutor(driver: driver, fallbackDriver: fallbackDriver,
                                      primaryCaptureOmitsSystemUI: primaryCaptureOmitsSystemUI,
                                      typeDriver: typeDriver, preferTypeDriver: preferTypeDriver,
@@ -473,6 +478,7 @@ public final class FTDriveCore {
                                      containerInference: containerInference,
                                      responseMeasurement: responseMeasurement,
                                      commandTimeoutSeconds: tunables.commandTimeout)
+        executor.presenceOCRMode = presenceOCRResolvedMode
         executor.renderCollapseCheckEnabled = RenderCollapse.checks(
             platform: platform, physical: physical, framework: uiFramework)
         executor.appUnderTestBundleID = app
@@ -528,11 +534,11 @@ public final class FTDriveCore {
         // かかる)。StepExecutor.init の既定ゲート(executor 既定でガードが効くときだけ撃つ)は
         // DSL の経路では実質発火しない(executor 既定の occlusionGuard は常に false)ため、
         // ここで実行プロファイルのマスタースイッチだけを見て頼む。off のときは compileModelIfNeeded
-        // 自身が no-op(occlusionOCRResolvedMode の doc)。**dry-run では頼まない**(ガードを撃たない。
+        // 自身が no-op(presenceOCRResolvedMode の doc)。**dry-run では頼まない**(ガードを撃たない。
         // 短命なので途中で捨てた上にキャッシュの 1 モデルを上書きし、次の run に払い直させる = PT-3.33)
         if !dryRun, ScenarioHost.ocrCompileNeeded(fmTextVisibilityCheck: fmTextVisibilityCheckEnabled,
                                                   ocrTextVisibilityCheck: occlusionOCREnabled) {
-            RegionText.compileModelIfNeeded(mode: occlusionOCRResolvedMode)
+            RegionText.compileModelIfNeeded(mode: presenceOCRResolvedMode)
         }
         // 画像照合の特徴量も同じくシナリオ開始時に(見本を持つプロジェクトだけ。FindImage+Prewarm.swift)
         if !dryRun, findImagePrewarm {

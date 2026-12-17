@@ -239,6 +239,10 @@ public final class StepExecutor {
     /// から決まる(`RegionText.mode` 参照。**既定 on**・殺しスイッチは `FT_OCCLUSION_OCR=0`)。
     /// テストから直接差し替えられる
     public var occlusionOCRMode: RegionTextGateMode
+    /// 欄に文字があるかだけを見る確かめ(消え残り = `checkClearResidual`)の OCR。`occlusionOCRMode` と違い macOS 26 でも off にならない
+    /// (`RegionText.presenceMode`・`OCRUse.presenceOnly`)。**既定 off** = 設定を読まない呼び手(MCP の StepExecutor は OCR を使わない = DR-61)
+    /// へ漏らさない。立てるのは FTRuntime(実行プロファイルの `ocrTextVisibilityCheck`)だけ
+    public var presenceOCRMode: RegionTextGateMode = .off
     /// [occlusion-guard] スクショ再利用キャッシュ。操作を挟まない連続ガード(exist を並べる等)で
     /// 直近のスクショを使い回し、往復(~125ms)を省く。無効化は action/performCustom(launch/wait)/
     /// poll 待機、および 200ms TTL(下記 guardScreenshot)。静止画面前提のため TTL で staleness を上限。

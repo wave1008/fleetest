@@ -167,7 +167,7 @@ final class RegionTextTests: XCTestCase {
     func testReadRoundTripsThroughVisionForRenderedText() async throws {
         let png = makeTextPNG("ログイン")
         let rect = FTRect(x: 0, y: 0, width: 240, height: 80)
-        let readingRaw = await RegionText.read(pngData: png, frame: rect, screen: rect)
+        let readingRaw = await RegionText.read(pngData: png, frame: rect, screen: rect, use: .textMatching)
         let reading = try XCTUnwrap(readingRaw)
         XCTAssertTrue(RegionText.readable(expected: "ログイン", lines: reading.lines),
                      "描いた文字列が読めるはず: \(reading.lines)")
@@ -178,7 +178,7 @@ final class RegionTextTests: XCTestCase {
     func testReadFindsNothingOnBlankImage() async throws {
         let png = makeTextPNG(nil)
         let rect = FTRect(x: 0, y: 0, width: 240, height: 80)
-        let readingRaw = await RegionText.read(pngData: png, frame: rect, screen: rect)
+        let readingRaw = await RegionText.read(pngData: png, frame: rect, screen: rect, use: .textMatching)
         let reading = try XCTUnwrap(readingRaw)
         XCTAssertFalse(RegionText.readable(expected: "ログイン", lines: reading.lines))
     }
@@ -252,7 +252,7 @@ final class RegionTextTests: XCTestCase {
         RegionText.compileModelIfNeeded(mode: .on)
         let png = makeTextPNG("ログイン")
         let rect = FTRect(x: 0, y: 0, width: 240, height: 80)
-        let readingRaw = await RegionText.read(pngData: png, frame: rect, screen: rect)
+        let readingRaw = await RegionText.read(pngData: png, frame: rect, screen: rect, use: .textMatching)
         let reading = try XCTUnwrap(readingRaw)
         XCTAssertTrue(RegionText.readable(expected: "ログイン", lines: reading.lines))
     }

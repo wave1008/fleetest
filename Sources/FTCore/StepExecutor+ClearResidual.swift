@@ -2,7 +2,7 @@ import Foundation
 
 /// clearInput の事後検証が消え残りと読んだとき、欄の絵を OCR して 2 つ目の材料にする(読みは `ClearResidualCheck.read`・判定は `ClearResidualDrawn`。ここは OCR を切った回の門と 422 の救済)。
 /// value が入力を映さない欄(M3 SearchBar の iOS)で、空になった欄を赤にしないための確かめ。
-/// type の `typedTextIsOnScreen` の対。**判断できない理由は全部「今まで通り赤」**(OCR は macOS 26 では recognize が投げる)
+/// type の `typedTextIsOnScreen` の対。**判断できない理由は全部「今まで通り赤」**。見るのは「1行でも読めたか」だけなので macOS 26 でも撃つ(`OCRUse.presenceOnly`・DR-334)
 extension StepExecutor {
 
     /// `residual` が nil なら欄の現在の value を残りとして使う(ブリッジの 422 の経路)
@@ -10,13 +10,11 @@ extension StepExecutor {
                             locate: (SnapshotResponse) -> ElementInfo?) async -> ClearResidualCheck.Answer {
         // OCR を切った実行機(プロファイルの ocrTextVisibilityCheck: false・MCP の ft_batch は fmAndVision が無ければ切る)では画面を読まない
         // (オフでも OCR を使うのは惜しい転写の読み直しだけのユーザー決定 = 別の確かめへ広げない。48周目 duo F4: ft_batch で OCR が走った)
-        // macOS 26 でも mode は off になる(`RegionText.mode`)。理由を取り違えない(「この run で切った」と言うと設定を探させる)
-        guard occlusionOCRMode != .off else {
-            let why = OCRSupport.isSupported
-                ? "OCR is off for this run (ocrTextVisibilityCheck is false, or MCP without fmAndVision)"
-                : "\(OCRSupport.requirement) and this Mac runs an older macOS"
+        // macOS 26 では occlusionOCRMode が off でも presenceOCRMode が立つ(FTRuntime)。両方 off = この run で切った
+        guard occlusionOCRMode != .off || presenceOCRMode != .off else {
             return ClearResidualCheck.Answer(residual: residual, notDrawn: false,
-                                       why: why + ", so the field's area on the screen was not read", snapshot: nil)
+                                       why: "OCR is off for this run (ocrTextVisibilityCheck is false, or MCP without fmAndVision)"
+                                           + ", so the field's area on the screen was not read", snapshot: nil)
         }
         return await ClearResidualCheck.read(treeDriver, residual: residual, locate: locate)
     }
