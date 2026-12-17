@@ -120,4 +120,29 @@ final class MCPElapsedBreakdownTests: XCTestCase {
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1, "snapshotAfter": true, "waitForChange": true])
         XCTAssertTrue(phases.contains("confirming the change has settled"), "\(phases)")
     }
+
+    /// **応答では ft_batch の手ごとの段を番号を外して合算する**(mcp-rpc.log は手ごとのまま)。畳まないと 20 手の batch で
+    /// 段が手の数だけ ⏱ 行に並ぶ。手の番号の無い段は触らない
+    func testBatchStepPhasesAreFoldedByKindInTheReply() {
+        let folded = MCPServer.foldedBatchStepPhases([
+            ("resolving the device's bridge", 0.2), ("step 1 tap", 2.0), ("step 1 checking the app process", 1.0),
+            ("step 2 type", 3.0), ("step 2 checking the app process", 0.9), ("step 3 tap", 4.0),
+            ("step 4", 0.5), ("reading the screen after the last step", 1.5),
+        ])
+        XCTAssertEqual(folded.map(\.phase), ["resolving the device's bridge", "tap", "checking the app process", "type",
+                                              "steps", "reading the screen after the last step"])
+        XCTAssertEqual(folded.map(\.seconds), [0.2, 6.0, 1.9, 3.0, 0.5, 1.5])
+    }
+
+    /// **応答の ⏱ 行は畳んでから足切りする**(手ごとに 0.1 秒未満の段も合算してから数える)。畳む関数を直に呼ぶテストだけだと、
+    /// withElapsed へつないだ1行を消しても緑のまま
+    func testTheReplyFoldsStepPhasesBeforeDroppingShortOnes() {
+        let clock = ContinuousClock()
+        let reply = MCPServer.withElapsed([], since: clock.now - .seconds(20), clock: clock, breakdown: [
+            ("step 1 tap", 9.0), ("step 1 checking the app process", 0.06), ("step 2 tap", 9.0),
+            ("step 2 checking the app process", 0.06), ("reading the screen after the last step", 1.5),
+        ])
+        let text = reply.last?["text"] as? String ?? ""
+        XCTAssertTrue(text.contains("(tap 18.0s · checking the app process 120ms · reading the screen after the last step 1.5s)"), text)
+    }
 }

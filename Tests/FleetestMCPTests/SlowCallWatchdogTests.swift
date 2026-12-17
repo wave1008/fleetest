@@ -9,6 +9,7 @@ final class SlowCallWatchdogTests: XCTestCase {
     /// 記録し始めるまでの秒(正常な最長 25 秒の2倍強)。値はリテラルで固定する
     func testTheReportThresholdIsPinned() {
         XCTAssertEqual(SlowCallWatchdog.reportAfterSeconds, 60)
+        XCTAssertEqual(SlowCallWatchdog.shortestReportedPhaseSeconds, 0.1)
     }
 
     /// 記録にはツール名・いまの段階が載り、呼び出しが終われば消える

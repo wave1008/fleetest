@@ -66,6 +66,7 @@ Scripts/mcp-bench.sh --task cmp-scroll-find --repeat 5 \
 | `maps-route` | map | 実アプリ・高密度・システムアプリ(xcuitest ブリッジが要る) |
 | `maps-fare` | map | `maps-route` と同じ Apple マップで**IC 運賃**を読む(運賃は日によって変わらないので `expect` で値まで照合できる)。URL を使わず画面を操作させる |
 | `and-maps-route` | map | `maps-route` の **Android 版**(Google マップ・同じ赤羽→立川)。経路はサーバから来るので盤面は日により変わる = 同じ日の A/B でだけ比べる |
+| `maps-fare-depart` / `and-maps-fare-depart` | map | **出発時刻(19:45)を指定して運賃を読む**(iOS は `maps-fare` に時刻の指定を足した版で IC 715円・Android は Google マップで 720円。`and-maps-route` は所要時間を読む課題で別物)。時刻のピッカーの操作と、確定の後に経路が読み直されるまでの待ち(待つ対象の選び方)が手数に出る。データを `ft_clear_app_data` で消すところから始めさせるので、Android では初回の案内・ログインの勧誘も毎回手数に入る(前後の比べでは両側に同じく入る) |
 | `ios-settings-about` | settings | 実アプリ・深い設定ツリー(2階層たどって値を読む) |
 | `and-settings-keyboard` | settings | **Android の**設定ツリー(3階層 + 根のスクロール。行の状態=スイッチも読む) |
 | `and-chat-newconv` | chat | **Android の**チャット。入力 + ソフトキーボード遮蔽 + **`unlabeledClickablesNote` が偽の主張をする戻るボタン**を実際に押させる |

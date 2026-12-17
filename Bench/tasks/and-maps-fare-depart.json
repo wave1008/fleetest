@@ -1,0 +1,8 @@
+{
+  "id": "and-maps-fare-depart",
+  "archetype": "map",
+  "requires": "Android エミュレータ1台に ftbridge + Google マップ(com.google.android.apps.maps)。表示言語は日本語・ネットワーク接続あり。and-maps-route に出発時刻の指定と運賃の読み取りを足した版",
+  "maxTurns": 80,
+  "expect": "720",
+  "prompt": "fleetest の MCP ツール(ft_*)だけを使って、Android エミュレータ上の Google マップ(com.google.android.apps.maps)を操作してください。\n\nゴール: 今日の 19:45 に出発する条件で、赤羽駅から立川駅までの電車の運賃を調べること。前回の検索条件が残っている可能性があるので、最初に ft_clear_app_data でマップのデータを消してから起動してください。経路の URL やインテントは使わず、画面を操作してください。ログインはしないでください。\n\n手順や使うツールは自分で決めてください。デバイスは ft_list_devices で選びます(Android なので serial を渡します)。\n\n最後に必ず1行だけ次の形式で出力してください: RESULT: 赤羽→立川 <運賃>\n読み取れなかった場合は RESULT: unknown と出力してください。"
+}

@@ -839,7 +839,7 @@ extension MCPServer {
                 if !pending.isEmpty { content = [["type": "text", "text": pending.trimmingCharacters(in: .newlines)]] + content }
             }
             return Self.withElapsed(content, since: start, clock: clock,
-                                    breakdown: SlowCallWatchdog.breakdown())
+                                    breakdown: SlowCallWatchdog.breakdown(minimumSeconds: 0))
         }
         // モニターの実行中のランプ用に、呼び出しの進行中だけ印を立てる(lease とは別の印。MCPDeviceLease の `.active`)
         if Self.holdsDeviceLease(tool), let stateDir = deviceLeaseStateDir {
@@ -1076,6 +1076,7 @@ extension MCPServer {
     /// **末尾に独立した content ブロックとして足す**(本文へ混ぜない): 本文を読む側は
     /// `content[0].text` を見るので、混ぜると所要時間が結果の文字列の一部になって
     /// 照合や引用を汚す。画像を返す ft_screenshot でも同じ形で足せる
+    /// `breakdown` は足切り前の値(畳んでから `shortestReportedPhaseSeconds` 未満を落とす)。
     /// **`elapsedBreakdownSeconds` 以上かかった呼び出しは段階ごとの内訳を添える**(何に時間を使ったかを言う。
     /// 実測: Apple マップの「今はしない」の ft_tap が 25.2 秒かかり、応答からは理由が読めなかった)
     static func withElapsed(_ content: [[String: Any]], since start: ContinuousClock.Instant,
@@ -1083,12 +1084,32 @@ extension MCPServer {
                             breakdown: [(phase: String, seconds: Double)]) -> [[String: Any]] {
         let ms = (clock.now - start) / .milliseconds(1)
         var text = "⏱ \(Self.elapsedText(milliseconds: ms))"
+        let breakdown = foldedBatchStepPhases(breakdown).filter { $0.seconds >= SlowCallWatchdog.shortestReportedPhaseSeconds }
         if ms >= elapsedBreakdownSeconds * 1000, breakdown.count > 1 {
             text += " (" + breakdown.map { "\($0.phase) \(Self.elapsedText(milliseconds: $0.seconds * 1000))" }
                 .joined(separator: " · ") + ")"
         }
         return content + [["type": "text", "text": text]]
     }
+    /// 応答の内訳では ft_batch の手ごとの段(`step N <段>`)を番号を外して合算する(mcp-rpc.log は手ごとのまま)。
+    /// 畳まないと 20 手の batch で段が手の数だけ並び、毎回の応答の費用になる。順は初出の順
+    static func foldedBatchStepPhases(_ phases: [(phase: String, seconds: Double)]) -> [(phase: String, seconds: Double)] {
+        var folded: [(phase: String, seconds: Double)] = []
+        for (phase, seconds) in phases {
+            var name = phase
+            if let match = phase.firstMatch(of: /^step \d+ ?/) {
+                let rest = String(phase[match.range.upperBound...])
+                name = rest.isEmpty ? "steps" : rest
+            }
+            if let index = folded.firstIndex(where: { $0.phase == name }) {
+                folded[index].seconds += seconds
+            } else {
+                folded.append((name, seconds))
+            }
+        }
+        return folded
+    }
+
     /// 内訳を添える下限(秒)。**根拠**: 地図の計測で、説明の要らない呼び出し(waitFor の空振りの
     /// 切り上げ・データ消去を含む)の最長は 12.8 秒。それを超えた1本(25.2 秒)は理由が読めなかった。
     /// **尽きたとき**: 内訳が付かないだけ(⏱ の総計は常に出る)

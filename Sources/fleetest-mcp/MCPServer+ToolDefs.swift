@@ -396,7 +396,7 @@ extension MCPServer {
                                 + "two unmoved rounds"],
             "maxSwipes": ["type": "integer", "description": "Swipe limit (default \(FlowStep.defaultMaxSwipes))"],
         ], extra: foldingProperties, required: ["selector"]),
-        tool("ft_batch", "Run several operation/scroll DSL steps (tap, type, scroll …) in one call and one approval, "
+        tool("ft_batch", "Run several operation/scroll DSL steps (tap, type, setPickerValue, scroll …) in one call and one approval, "
             + "stopping at the first failure; replies with the screen after the last step. Arguments are quoted and "
             + "space-separated, no parentheses or commas: type '#field' 'abc'; scrollTo '#item' "
             + "direction: .down (argument names as ft_dsl_commands prints). A passing batch converts "

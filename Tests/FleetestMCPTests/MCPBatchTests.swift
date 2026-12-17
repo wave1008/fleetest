@@ -43,6 +43,23 @@ final class MCPBatchTests: XCTestCase {
                         frame: FTRect(x: 10, y: 80, width: 300, height: 40), depth: 1))
     }
 
+    // MARK: - 段の内訳(mcp-rpc.log の phases)
+
+    /// **手ごとに段を区切る**。区切らないと、1手目の照合や alertButton が最後に付けた段の名前が残りの手の時間まで抱え込み
+    /// (実測: 「アプリへの付け直し 4.7s」の中身は後続のタップと入力だった)、内訳が別の段の遅さに見える
+    func testEachStepRunsUnderItsOwnPhase() async throws {
+        let phases = LockedValue<[String]>([])
+        driver.onTap = {
+            let line = SlowCallWatchdog.report(callID: MCPServer.currentCallID, now: Date()) ?? "nil"
+            phases.withLock { $0.append(line) }
+        }
+        _ = try await server.call(tool: "ft_batch", args: steps("tap '#login_btn'; tap '#login_btn'"))
+        let seen = phases.withLock { $0 }
+        XCTAssertEqual(seen.count, 2, "\(seen)")
+        XCTAssertTrue(seen.first?.contains("phase: step 1 tap (") == true, "\(seen)")
+        XCTAssertTrue(seen.last?.contains("phase: step 2 tap (") == true, "\(seen)")
+    }
+
     // MARK: - 欄を空にする type(replace: true + 空文字)
 
     /// **シナリオに書ける行は batch も通す**: `type("#field", "", replace: true)` は DSL でも

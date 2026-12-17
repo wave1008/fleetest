@@ -96,12 +96,17 @@ struct SlowCallWatchdog: Sendable {
         return try await body()
     }
 
-    /// いまの呼び出しの段階ごとの所要(秒・初出の順。0.1 秒未満の段階は落とす)。呼び出しの外では空
-    static func breakdown(now: Date = Date()) -> [(phase: String, seconds: Double)] {
+    /// 内訳に載せる段の下限(秒)。**根拠**: これ未満の段は読み1回(約 0.1〜0.3 秒)より短く、内訳の帰属を変えない。
+    /// **尽きたとき**: その段が内訳から消えるだけ(総計は変わらない)
+    static let shortestReportedPhaseSeconds = 0.1
+
+    /// いまの呼び出しの段階ごとの所要(秒・初出の順。`minimumSeconds` 未満の段階は落とす)。呼び出しの外では空。
+    /// 段を畳んでから足切りする呼び手(応答の ⏱ 行)は 0 で受け取る(先に切ると、手ごとに 0.1 秒未満の段が合算前に消える)
+    static func breakdown(now: Date = Date(), minimumSeconds: Double = shortestReportedPhaseSeconds) -> [(phase: String, seconds: Double)] {
         let callID = MCPServer.currentCallID
         guard callID != 0, var entry = entries.withLock({ $0[callID] }) else { return [] }
         entry.closeSegment(at: now)
-        return entry.spent.filter { $0.seconds >= 0.1 }
+        return entry.spent.filter { $0.seconds >= minimumSeconds }
     }
 
     /// 記録の1行(呼び出しが既に終わっていれば nil)
@@ -133,7 +138,7 @@ struct SlowCallWatchdog: Sendable {
     /// 1行は約 400 バイト・約 5,000 件ぶん。尽きたとき: `.prev` へ1世代だけ回して書き続ける
     static let unchangedDefinitionsMaxBytes = 2_000_000
 
-    /// 1行は約 100 バイト・1呼び出し2行 = 約 1 万呼び出しぶん。**尽きたとき**: それまでの分を `.prev` に1世代だけ残して書き続ける
+    /// 1呼び出し3行(受信・送信 約 100 バイト・phases は段の数に比例し、ft_batch は手の数ぶん伸びて 20 手で約 1KB)= 数千呼び出しぶん。**尽きたとき**: それまでの分を `.prev` に1世代だけ残して書き続ける
     static let rpcTraceMaxBytes = 2_000_000
 
     private static func append(_ line: String, to relativePath: String, rotateAbove limit: Int? = nil) {

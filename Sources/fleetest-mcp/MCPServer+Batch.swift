@@ -858,6 +858,9 @@ extension MCPServer {
                     + " if it is showing before that step acts; not carried over to the next call)")
                 continue
             }
+            // 手ごとに段を区切る(mcp-rpc.log の phases)。区切らないと、1手目の照合や alertButton が最後に付けた段の名前が
+            // 残りの手の時間まで抱え込み、内訳が別の段の遅さに見える
+            SlowCallWatchdog.mark("step \(index + 1)" + (plan.step.action.map { " \($0)" } ?? ""))
             let start = clock.now
             let treeBeforeStep = lastSnapshots[Self.sessionKey(args)]
             // 画面の外の座標は撃たずに断る(ft_tap / ft_double_tap の座標形と同じ判定 `offscreenCoordinateError`)。
@@ -936,6 +939,7 @@ extension MCPServer {
                         + " would wait for its own timeout. Take an ft_snapshot once the driver answers again.")
                 }
                 let stopped: SnapshotResponse
+                SlowCallWatchdog.mark("step \(index + 1) reading the screen after the failure")
                 do {
                     stopped = try await freshSnapshot(batchDriver, args: args)
                 } catch {
@@ -1014,7 +1018,9 @@ extension MCPServer {
             if index < plans.count - 1,
                let bundleID = launchedBundleIDs[Self.sessionKey(args)],
                let recovery = batchDriver as? SessionRecoveryDriver,
-               await recovery.appProcessRunning(bundleID: bundleID) == false {
+               await SlowCallWatchdog.marking("step \(index + 1) checking the app process", {
+                   await recovery.appProcessRunning(bundleID: bundleID)
+               }) == false {
                 let stoppedNote = Self.batchAppProcessGoneNote(
                     bundleID: bundleID, stoppedAfter: index + 1, total: plans.count)
                 if let stopped = try? await freshSnapshot(batchDriver, args: args) {
@@ -1026,6 +1032,7 @@ extension MCPServer {
                     + "No snapshot was taken: the app is not running. Take an ft_snapshot after relaunching it.")
             }
         }
+        SlowCallWatchdog.mark("reading the screen after the last step")
         // 最後の手が tap なら、その撃つ前の木。最後の手の後に出たアラートはその手の結果でありうる(吸われたとは言えない)
         let treeBeforeLastTap = pendingTap.flatMap { $0.step == plans.count ? $0.before : nil }
         // 全手を撃った後の読みが失敗した(落ちた・前面を離れた)。手の一覧は捨てない —— 捨てると撃ち直しを誘う(届いた手の二重実行)

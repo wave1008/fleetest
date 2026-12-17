@@ -93,6 +93,13 @@ final class MCPGuidanceTests: XCTestCase {
         XCTAssertTrue(text.contains("leave waitFor out"), text)
     }
 
+    /// **ft_batch の説明が setPickerValue を名指す**。実地(地図の運賃・iOS と Android): ピッカー2本と確定のボタンを3〜4回に分けて呼び、
+    /// 「バッチで書けるコマンド名を知らなかった」と報告した(ft_set_picker_value の説明へ書くのは上の1本化の規則に反する)
+    func testBatchDescriptionNamesSetPickerValue() {
+        let batch = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_batch" }
+        XCTAssertTrue((batch?["description"] as? String)?.contains("setPickerValue") == true)
+    }
+
     /// **案内は1箇所だけ**(2026-08-10 のスキーマ痩身)。個別ツールの説明へ同じ文言を複製すると、
     /// 全ツールぶん毎セッションのコンテキスト費用になる。
     /// **例外は ft_type の1本だけ**: 「押すと開く入力欄へ打つ」は押す前の木に欄が無く、instructions の案内では選ばれなかった
