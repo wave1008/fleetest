@@ -19,6 +19,9 @@ public enum SimulatorAppProcess {
 
     /// ホストのプロセス表(proc_pidpath)で先に見て速くしない: 落ちたアプリはクラッシュの報告を書き出す間(0.2〜0.5 秒)も
     /// プロセスが残り、「居る」と読んで ft_batch が落ちた後の手を撃った(SwiftUI の fatalError で 11/11)。
+    /// Simulator に常駐させたシェルで launchctl を読んで速くしない(1回 0.45 → 0.2 秒にはなる): ft_batch の手の間では、
+    /// 落ちる手が返ってから launchctl から消えるまで 0.15〜0.5 秒かかり、1回ずつの起動の遅れがその待ちを兼ねていた。
+    /// 速く読むと落ちる前に「居る」と読み、落ちた後の手を撃った(SwiftUI の fatalError で 2/3。1回ずつの起動では止まった)。
     /// 生きていれば true・居なければ false・simctl が答えなければ nil(判定できない = 生きていない、にはしない)。
     /// **同期で最大 5 秒ブロックする**(協調スレッドプールから呼ぶなら Task.detached で包む)
     public static func isRunning(udid: String, bundleID: String) -> Bool? {

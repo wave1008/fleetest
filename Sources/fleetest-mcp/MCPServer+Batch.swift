@@ -54,6 +54,20 @@ extension MCPServer {
         let build: @Sendable ([String: Any]) throws -> (step: FlowStep, summary: String)
     }
 
+    /// 手の間でアプリのプロセスを聞いてから撃つべき手か。**セレクタを持つ手は聞かない**: iOS の XCUITest の問い合わせはアプリの
+    /// セッションに縛られ、落ちた・落ちかけのアプリには木を読む段で失敗する(落とす手の直後のセレクタの手で Simulator 5/5・
+    /// 実機 4/4。503 / 500「not running」、実機の1回は 500「Error getting main window」)。セレクタを持たない手
+    /// (座標・セレクタ無しの type / pressEnter / swipe / scroll 等)は前面の別の物(ホーム画面)に効くので聞く
+    static func batchStepNeedsProcessCheck(_ step: FlowStep) -> Bool {
+        step.locator == nil
+    }
+
+    /// 残りの手の前でプロセスを聞くか。**相手は次に撃つ手**(irregularHandler の宣言はループの先頭で continue して
+    /// 確認まで届かないので飛ばす。宣言を「次の手」と読むと、その後の座標の手を聞かずに撃つ)。撃つ手が残っていなければ聞かない
+    static func batchProcessCheckNeeded(beforeRemaining remaining: some Collection<FlowStep>) -> Bool {
+        remaining.first { $0.action != "irregularHandler" }.map(batchStepNeedsProcessCheck) ?? false
+    }
+
     static let batchStepBuilders: [String: BatchStepBuilder] = [
         "tap": BatchStepBuilder(
             keys: ["selector", "holdSeconds", "maxGestureSeconds", "settle", "waitSeconds", "scroll", "maxSwipes",
@@ -1012,10 +1026,11 @@ extension MCPServer {
             }
             // **アプリのプロセスが消えたと確定したら、続く手を撃たない**。前面の変化では止めない
             // (権限ダイアログ・別アプリへの遷移の batch は正しい)。判定できない(nil)・iOS 以外は止めない。
-            // **毎手プロセスを聞く**: 包みの SessionRecoveryDriver は iOS の XCUITest だけで、前面のアプリ名は答えない
-            // (`DriverAnswers.iosXCUITest`)ので前面で省けない。`simctl spawn … launchctl list` は1回約 0.95 秒・実機の devicectl も
-            // 同程度。アプリを止める手は batch に無い(`batchAppCommandAlternatives` が断る)
-            if index < plans.count - 1,
+            // **聞くのは次に撃つ手がセレクタを持たないときだけ**(`batchProcessCheckNeeded`)。包みの SessionRecoveryDriver は iOS の
+            // XCUITest だけで、前面のアプリ名は答えない(`DriverAnswers.iosXCUITest`)ので前面で省けない。`simctl spawn … launchctl list`
+            // は1回約 0.45 秒。速い読みに替えない(`SimulatorAppProcess.isRunning` の doc)。アプリを止める手は batch に無い
+            // (`batchAppCommandAlternatives` が断る)
+            if Self.batchProcessCheckNeeded(beforeRemaining: plans[(index + 1)...].map(\.step)),
                let bundleID = launchedBundleIDs[Self.sessionKey(args)],
                let recovery = batchDriver as? SessionRecoveryDriver,
                await SlowCallWatchdog.marking("step \(index + 1) checking the app process", {
