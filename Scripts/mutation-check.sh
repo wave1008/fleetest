@@ -468,7 +468,14 @@ def build_products_for(mutation):
         target, _, cls = name.rpartition(".")
         if not re.fullmatch(r"[A-Za-z_]\w*", cls) or (target and not re.fullmatch(r"[A-Za-z_]\w*", target)):
             return None
-        owners = {target} if target else test_class_owners.get(cls, set())
+        # `--filter` は「<ターゲット>.<クラス>/<テスト>」への**部分一致の正規表現**なので、名前が一致するクラスだけでなく
+        # **名前を含むクラス**も走る(`AccessibilityOutageHintTests` は別ターゲットの `ApiLiveAccessibilityOutageHintTests` にも当たる)。
+        # 当たるクラスの持ち主を全部ビルドする —— 1つでも漏らすと `--skip-build` が前の変異の入った古いバンドルを走らせ、
+        # 変異の前の確認が赤になる(2026-12-17 に踏んだ)。前の確認の緑を覚えた後なら、変異していないのに「検出した」と数えうる
+        pattern = re.compile(name)
+        owners = {t for c, ts in test_class_owners.items() for t in ts if pattern.search(f"{t}.{c}")}
+        if target:
+            owners &= {target}
         if not owners or any(not os.path.isdir(os.path.join(repo, "Tests", t)) for t in owners):
             return None
         targets |= owners
