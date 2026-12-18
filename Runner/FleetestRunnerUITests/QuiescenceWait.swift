@@ -6,9 +6,11 @@
 // - private API 依存: セレクタは Xcode バージョンで変わりうるため候補を全て試し、1つも
 //   見つからなければ無効(available=false)として通常動作にフォールバックする。
 // - skipping / capArmed はリクエスト処理(main queue 直列。BridgeHTTPServer 参照)からのみ触ること。
-// - **type / clear / pressEnter は待ちを飛ばさず、上限だけ縮める**(`QuiescenceWait.capping`。ヘッダで飛ばす口は無い)。
-//   **/type だけは操作の後の待ちを飛ばす**(`skipPostEvent`。完了は読み返しが確かめる)
-//   キーボード出現待ちを quiescence に依存しているので飛ばすと入力欠落の実害が出るが、縮めないと落ち着かないアプリで
+// - **type / clear / pressEnter は、知らせを返すアプリでは待ちを飛ばさず上限だけ縮める**(`QuiescenceWait.capping`。ヘッダで飛ばす口は無い)。
+//   **/type だけは操作の後の待ちを飛ばす**(`skipPostEvent`。完了は読み返しが確かめる)。
+//   **押す前に閾値までに知らせが来なければ、3つとも前後の待ちを飛ばす**(`BridgeRouter.inputQuiescence`。DR-344。
+//   そのときキーボードの出現・焦点の移動・消去の反映は TextInput 側の焦点と値の確認が代わりに担う)
+//   知らせを返すアプリではキーボード出現待ちを quiescence に依存しているので飛ばすと入力欠落の実害が出るが、縮めないと落ち着かないアプリで
 //   打鍵1回ごとに XCTest の既定 60s を待つ(実測・Apple マップの経路画面: `Type` の後の "Wait for … to idle" が 60s ×2 で、
 //   その間ランナーは他の要求に答えられず、読み手は再試行を繰り返した)。キーボードの出現は 1s 以内(上限 6s はその数倍)。
 // - **タップ・ダブルタップ・長押し・打鍵の直前のタップは既定で待ちを飛ばす**(QuiescenceWait.around の skipByDefault)。
@@ -179,7 +181,8 @@ enum QuiescenceWait {
     /// 6 回中 4 回落ちた —— 探索が対象を見つけて止まった後も慣性で流れて画面外へ出る。タップ系は 4 SUT で退行無し。
     /// 実測と経緯は PT-8)。`skip: true` はどちらも飛ばす
     /// **待ちは飛ばさず、上限だけ `quiescenceCapSeconds` に縮める**(type / clear / pressEnter 用。ヘッダ `X-FT-Settle` を見ない =
-    /// 打鍵の前の待ちはキーボードの出現を兼ねるので、利用者の `settle: false` でも飛ばさない)
+    /// 打鍵の前の待ちはキーボードの出現を兼ねるので、利用者の `settle: false` でも飛ばさない。知らせを返さないアプリで飛ばす経路
+    /// `BridgeRouter.inputQuiescence`(DR-344)は、その役を叩いた欄の焦点の確認 `awaitFocusOnTappedField` が代わりに担う)
     /// `skipPostEvent`: 操作の後の待ちを飛ばす(/type だけ true。既定値を置かない = 呼び手に決めさせる)
     static func capping<T>(skipPostEvent: Bool, _ body: () throws -> T) rethrows -> T {
         guard available else { return try body() }
@@ -243,15 +246,19 @@ enum QuiescenceWait {
     private static let idleMarginSeconds: TimeInterval = 0.05
 
     static func around<T>(skip: Bool, skipByDefault: Bool = false, _ body: () throws -> T) rethrows -> T {
+        // 入れ子(入力の飛ばす経路の中の打鍵の前のタップ)では抜けるときに外側の値へ戻す —— 無条件に下ろすと、
+        // 続く打鍵の待ちが上限なし(XCTest 既定の 60s)になる
         guard available, skip || skipByDefault else {
+            let outer = capArmed
             capArmed = true
-            defer { capArmed = false }
+            defer { capArmed = outer }
             return try body()
         }
         // 検証用(ヘッダで待ちが飛んだことの確認)。タップ系は既定で毎回ここを通るので、ヘッダが待ちを外させた回だけ出す
         if skip && !skipByDefault { NSLog("[fleetest] QuiescenceWait: skipping (settle: false)") }
+        let outer = skipping
         skipping = true
-        defer { skipping = false }
+        defer { skipping = outer }
         return try body()
     }
 }

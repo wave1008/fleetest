@@ -132,10 +132,10 @@ final class BridgeRouter {
     /// xctestrun の環境変数へ注入する(同期相手: Sources/FTBridgeClient/BridgeLauncher.swift)
     private static let timingEnabled =
         ProcessInfo.processInfo.environment["FT_BRIDGE_TIMING"] == "1"
-    /// 陽性対照の注入(同期相手: ProcessEnvironmentKey.fakeGestureNoIdle・BridgeLauncher.injectPort)。`appGestureQuiescence` が
-    /// 知らせを聞かずに木の経路を通る
-    private static let fakeGestureNoIdle =
-        ProcessInfo.processInfo.environment["FT_FAKE_GESTURE_NO_IDLE"] == "1"
+    /// 陽性対照の注入(同期相手: ProcessEnvironmentKey.fakeNoIdle・BridgeLauncher.injectPort)。`appGestureQuiescence` と
+    /// `inputQuiescence` が知らせを聞かずに XCTest の待ちを呼ばない経路を通る
+    private static let fakeNoIdle =
+        ProcessInfo.processInfo.environment["FT_FAKE_NO_IDLE"] == "1"
     /// ゲート off でも記録する閾値(ms)。実測の p90 は 439ms・最大 889ms なので、
     /// 通常運転では1行も出ない値にしてある(2026-08-02 実測)
     private static let timingAlwaysLogMs: Double = 1500
@@ -1088,14 +1088,14 @@ final class BridgeRouter {
         let threshold = stableBeforeTouchSeconds
         let entered = Date()
         // nil = 聞けなかった(private API の連鎖が引けない)→ 従来の待ち。「来なかった」と読むと知らせを返すアプリでも毎回木の経路を通る
-        if !Self.fakeGestureNoIdle {
+        if !Self.fakeNoIdle {
             switch QuiescenceWait.preEventIdle(app, capSeconds: threshold) {
             case nil, true?: return try gestureQuiescence(body)
             case false?: break
             }
         }
         NSLog("[fleetest] gesture: no idle notification within %.2fs — settling on the tree%@", threshold,
-              Self.fakeGestureNoIdle ? " (injected)" : "")
+              Self.fakeNoIdle ? " (injected)" : "")
         if !waitForStableTree(app, threshold: threshold, since: entered, label: "gesture (before)", whileForeground: true),
            app.state != .runningForeground {
             _ = try requireForegroundAppForGesture()
@@ -1109,6 +1109,29 @@ final class BridgeRouter {
         // 測る口(この経路だけ・まれ): 前の木の待ち・操作・後の木の待ちの内訳
         NSLog("[fleetest] gesture tree path: before=%.2fs action=%.2fs after=%.2fs", sent.timeIntervalSince(entered),
               afterStart.timeIntervalSince(sent), Date().timeIntervalSince(afterStart))
+        return result
+    }
+
+    /// 入力系(/type・/clear・Enter)の XCTest の待ち(DR-344)。押す前に `stableBeforeTouchSeconds` までに知らせが来なければ
+    /// 前後の待ちを飛ばす(打鍵とクリアは値の読み返しが・Enter の結果はホストの整定が見る。XCTest の待ちが担っていた焦点の移動と
+    /// 消去の反映は、飛ばす経路でだけ `awaitFocusOnTappedField`・`requireKeyboardFocus`・`clearFocusedInput` が見る)。知らせが来た・聞けない・前面に居ないときは
+    /// 従来どおり上限だけ縮める(`capping`)。知らせを返さないアプリで入力 1 回に前 6 秒、クリア・Enter に前後 12 秒かかっていた
+    func inputQuiescence<T>(skipPostEvent: Bool, _ body: () throws -> T) throws -> T {
+        guard QuiescenceWait.canReportIdle, let app, app.state == .runningForeground else {
+            return try QuiescenceWait.capping(skipPostEvent: skipPostEvent, body)
+        }
+        let threshold = stableBeforeTouchSeconds
+        if !Self.fakeNoIdle {
+            switch QuiescenceWait.preEventIdle(app, capSeconds: threshold) {
+            case nil, true?: return try QuiescenceWait.capping(skipPostEvent: skipPostEvent, body)
+            case false?: break
+            }
+        }
+        NSLog("[fleetest] input: no idle notification within %.2fs — skipping XCTest's waits%@", threshold,
+              Self.fakeNoIdle ? " (injected)" : "")
+        let start = Date()
+        let result = try QuiescenceWait.around(skip: false, skipByDefault: true, body)
+        NSLog("[fleetest] input skip path: action=%.2fs", Date().timeIntervalSince(start))
         return result
     }
 
@@ -1197,7 +1220,7 @@ final class BridgeRouter {
                 + " Tap the input field first (or type into it), then press Enter")
         }
         _ = QuiescenceWait.takeCapNote()
-        QuiescenceWait.capping(skipPostEvent: false) {   // 上限は handleType と同じ理由
+        try inputQuiescence(skipPostEvent: false) {   // 上限は handleType と同じ理由
             ResponseMeasurement.noteInjection()
             app.typeText("\n")
         }

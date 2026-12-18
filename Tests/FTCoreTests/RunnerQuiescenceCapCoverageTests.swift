@@ -1,5 +1,5 @@
 // XCUITest ランナーの操作(タップ・スワイプ・ドラッグ・ピンチ・回転・打鍵・ホーム)は、XCTest の待ちを
-// `QuiescenceWait.around` / `capping`(または `gestureQuiescence` / `tapBeforeTyping`)の中で撃つ。外で撃つと待ちの上限が縮まらず、
+// `QuiescenceWait.around` / `capping`(または `gestureQuiescence` / `appGestureQuiescence` / `inputQuiescence` / `tapBeforeTyping`)の中で撃つ。外で撃つと待ちの上限が縮まらず、
 // 知らせを返さないアプリ(Apple マップ)で XCTest 既定の 60s 止まる(実測: シートを広げる /drag で 60s → ホストがランナーを起動し直した)。
 // 走査は「操作の行を含む関数が、その行より前に包みを開いているか」を見る。呼び手が包む関数は表に載せ、呼び手の包みも確かめる
 
@@ -9,14 +9,16 @@ final class RunnerQuiescenceCapCoverageTests: XCTestCase {
 
     private static let interaction = try! NSRegularExpression(pattern:
         #"\.(tap|doubleTap)\(\)|\.press\(|\.pinch\(|\.swipe(Up|Down|Left|Right)\(|typeText\(|XCUIDevice\.shared\.(press\(|orientation *=)"#)
-    private static let wrappers = ["gestureQuiescence {", "QuiescenceWait.around(", "QuiescenceWait.capping"]
+    /// `appGestureQuiescence` / `dragQuiescence` / `inputQuiescence` は中で `around` / `capping` を開く(DR-343・DR-344)
+    private static let wrappers = ["gestureQuiescence {", "QuiescenceWait.around(", "QuiescenceWait.capping",
+                                   "appGestureQuiescence(", "dragQuiescence(", "inputQuiescence("]
     /// 呼び手が包みの中で呼ぶ関数 → その包みの印(呼び手のソースに現れるべき文字列)
     private static let wrappedByCaller: [String: String] = [
-        "typeAndReadBack": "QuiescenceWait.capping(skipPostEvent: true) { try typeAndReadBack(body) }",
-        "performTypeReadback": "QuiescenceWait.capping(skipPostEvent: true) { try typeAndReadBack(body) }",
-        "clearFocusedInput": "QuiescenceWait.capping(skipPostEvent: false) { try clearFocusedInput(body) }",
+        "typeAndReadBack": "inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }",
+        "performTypeReadback": "inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }",
+        "clearFocusedInput": "inputQuiescence(skipPostEvent: false) { try clearFocusedInput(body) }",
         // clearFocusedInput の中からだけ呼ぶ(チャンクごとに打ち切り予算を見る delete の送り)
-        "typeDeletes": "QuiescenceWait.capping(skipPostEvent: false) { try clearFocusedInput(body) }",
+        "typeDeletes": "inputQuiescence(skipPostEvent: false) { try clearFocusedInput(body) }",
         "sendHomeGesture": "gestureQuiescence { sendHomeGesture(sb, attempt: attempt) }",
     ]
 

@@ -1,5 +1,5 @@
-// XCUITest ランナーのアプリへのスワイプ・ドラッグが、知らせを返さないアプリで木の止まりを見る待ち(`appGestureQuiescence`。DR-343)を
-// 通ることと、その陽性対照の注入(FT_FAKE_GESTURE_NO_IDLE)がホストからランナーへ届くことの配線。ランナーは XCUITest の中でしか
+// XCUITest ランナーのアプリへのスワイプ・ドラッグが、知らせを返さないアプリで木の止まりを見る待ち(`appGestureQuiescence`。DR-343)を、
+// 入力(打鍵・クリア・Enter)が XCTest の待ちを飛ばす待ち(`inputQuiescence`。DR-344)を通ることと、その陽性対照の注入(FT_FAKE_NO_IDLE)がホストからランナーへ届くことの配線。ランナーは XCUITest の中でしか
 // 動かないので、ソースを読んで確かめる(外すと Apple マップのような画面でジェスチャー1本が約 12 秒に戻るが、自前の SUT は知らせを
 // 返すのでデバイス実行は緑のまま通る)
 
@@ -16,11 +16,12 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
 
     /// `name` の関数の本文(次の関数の宣言まで)
     private func body(of name: String, in code: String) throws -> String {
-        let start = try XCTUnwrap(code.range(of: "private func \(name)(") ?? code.range(of: "private func \(name)<"),
-                                  "\(name) が見つからない(走査の前提が崩れた)")
+        let heads = ["private func \(name)(", "private func \(name)<", "private static func \(name)(", "func \(name)(", "func \(name)<"]
+        let start = try XCTUnwrap(heads.lazy.compactMap { code.range(of: $0) }.first, "\(name) が見つからない(走査の前提が崩れた)")
         let rest = code[start.upperBound...]
-        let end = rest.range(of: "\n    private func ")?.lowerBound ?? rest.endIndex
-        return String(rest[..<end])
+        let ends = ["\n    private func ", "\n    private static func ", "\n    func ", "\n    static func "]
+            .compactMap { rest.range(of: $0)?.lowerBound }
+        return String(rest[..<(ends.min() ?? rest.endIndex)])
     }
 
     func testAppSwipesAndDragsGoThroughTheAppGestureWait() throws {
@@ -57,12 +58,53 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
         XCTAssertTrue(tap.contains("whileForeground: false"), "タップの前の待ち(DR-340)の読み方が変わっている")
     }
 
+    /// 入力系(DR-344): 打鍵・クリア・Enter が知らせを返さないアプリで XCTest の待ちを飛ばす経路を通ること・聞けなかった回は従来の
+    /// 上限の形へ戻ること・入れ子の待ちの口が外側の状態へ戻すこと(無条件に下ろすと打鍵の待ちが上限なしの 60 秒になる)・
+    /// 飛ばす経路でも焦点の待ちの延長が残ること(空振りすると窓が 3 秒に縮み、遅れて立つ焦点を取りこぼす)
+    func testTextInputGoesThroughTheInputWaitAndKeepsItsSafeguards() throws {
+        let router = try source("Runner/FleetestRunnerUITests/BridgeRouter.swift")
+        let input = try source("Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift")
+        for (name, code, skipPost) in [("handleType", input, true), ("handleClear", input, false), ("handlePressEnter", router, false)] {
+            let text = try body(of: name, in: code)
+            XCTAssertTrue(text.contains("inputQuiescence(skipPostEvent: \(skipPost))"), "\(name) が入力の待ちを通っていない(後の待ちの扱いも込み)")
+            XCTAssertFalse(text.contains("QuiescenceWait.capping("), "\(name) が XCTest の待ちを直接呼んでいる(知らせを返さないアプリで 6 秒 × 2 に戻る)")
+        }
+        let wait = try body(of: "inputQuiescence", in: router)
+        XCTAssertTrue(wait.contains("case nil, true?: return try QuiescenceWait.capping(skipPostEvent: skipPostEvent, body)"),
+                      "知らせを聞けなかった・来た回まで待ちを飛ばしている")
+        XCTAssertTrue(wait.contains("try QuiescenceWait.around(skip: false, skipByDefault: true, body)"),
+                      "知らせが来なかった回に XCTest の待ちを飛ばしていない")
+        let quiescence = try source("Runner/FleetestRunnerUITests/QuiescenceWait.swift")
+        XCTAssertTrue(quiescence.contains("let outer = skipping") && quiescence.contains("defer { skipping = outer }")
+                        && quiescence.contains("let outer = capArmed") && quiescence.contains("defer { capArmed = outer }"),
+                      "QuiescenceWait.around が抜けるときに外側の状態へ戻していない(入力の中のタップの後、打鍵の待ちが上限なしになる)")
+        let focus = try body(of: "requireKeyboardFocus", in: input)
+        XCTAssertTrue(focus.contains("if QuiescenceWait.skipping {") && focus.contains("addingTimeInterval(QuiescenceWait.quiescenceCapSeconds)"),
+                      "待ちを飛ばす経路で焦点の待ちの延長が空振りする")
+        let type = try body(of: "typeAndReadBack", in: input)
+        XCTAssertTrue(type.contains("let markBefore = landing ? Self.focusMark(app) : nil")
+                        && type.contains("if landing { awaitFocusOnTappedField(app, ref: ref, tapped: point, before: markBefore) }"),
+                      "待ちを飛ばす経路で、欄を叩いた直後に焦点を待たずに打つ(前の欄へ入る・焦点が無ければランナーごと落ちる)")
+        let landing = try body(of: "awaitFocusOnTappedField", in: input)
+        XCTAssertTrue(landing.contains("addingTimeInterval(QuiescenceWait.quiescenceCapSeconds)"),
+                      "叩いた欄の焦点を待つ上限が従来の XCTest の待ちと揃っていない")
+        XCTAssertTrue(landing.contains("mark.frame.contains(tapped) || (!byIdIsAmbiguous && mark != before && focusIsRefField(mark, ref: ref))"),
+                      "叩く前の焦点のままでも id の一致で「乗った」と読む(同じ id の欄が並ぶ画面で前の欄へ打って 200 になる)")
+        XCTAssertTrue(landing.contains("let byIdIsAmbiguous = focusIsRefField(before, ref: ref)"),
+                      "叩く前の焦点が同じ id の欄のとき、枠が動いただけで「乗った」と読む")
+        XCTAssertTrue(landing.contains("while app.state == .runningForeground"), "前面から外れたアプリへ焦点のライブクエリを撃つ")
+        let clear = try body(of: "clearFocusedInput", in: input)
+        XCTAssertEqual(clear.components(separatedBy: "if QuiescenceWait.skipping {").count - 1, 2,
+                       "クリアの2つの周回(焦点の要素・木の読み返し)が、待ちを飛ばす経路で消去の反映を待っていない")
+        XCTAssertTrue(wait.contains("app.state == .runningForeground"), "前面に居ないアプリへ知らせを聞いている(ランナーごと落ちうる)")
+    }
+
     func testTheInjectionReachesTheRunner() throws {
         let router = try source("Runner/FleetestRunnerUITests/BridgeRouter.swift")
-        XCTAssertTrue(router.contains("environment[\"\(ProcessEnvironmentKey.fakeGestureNoIdle)\"] == \"1\""),
-                      "ランナーが読む注入の環境変数の名前が ProcessEnvironmentKey.fakeGestureNoIdle と食い違っている")
+        XCTAssertTrue(router.contains("environment[\"\(ProcessEnvironmentKey.fakeNoIdle)\"] == \"1\""),
+                      "ランナーが読む注入の環境変数の名前が ProcessEnvironmentKey.fakeNoIdle と食い違っている")
         let launcher = try source("Sources/FTBridgeClient/BridgeLauncher.swift")
-        XCTAssertTrue(launcher.contains("env[ProcessEnvironmentKey.fakeGestureNoIdle] = \"1\""),
+        XCTAssertTrue(launcher.contains("env[ProcessEnvironmentKey.fakeNoIdle] = \"1\""),
                       "ランナーの起動時に注入の環境変数を渡していない(陽性対照が黙って従来の経路を通る)")
     }
 }

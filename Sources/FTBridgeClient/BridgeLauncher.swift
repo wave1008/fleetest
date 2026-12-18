@@ -367,8 +367,8 @@ public struct BridgeLauncher: Sendable {
             if ProcessInfo.processInfo.environment[ProcessEnvironmentKey.bridgeTiming] == "1" {
                 env[ProcessEnvironmentKey.bridgeTiming] = "1"
             }
-            if ProcessInfo.processInfo.environment[ProcessEnvironmentKey.fakeGestureNoIdle] == "1" {
-                env[ProcessEnvironmentKey.fakeGestureNoIdle] = "1"
+            if ProcessInfo.processInfo.environment[ProcessEnvironmentKey.fakeNoIdle] == "1" {
+                env[ProcessEnvironmentKey.fakeNoIdle] = "1"
             }
             target["EnvironmentVariables"] = env
             for (key, value) in Self.captureSettings { target[key] = value }

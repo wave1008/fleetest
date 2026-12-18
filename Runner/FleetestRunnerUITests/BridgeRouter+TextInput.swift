@@ -52,7 +52,7 @@ extension BridgeRouter {
     func handleType(_ body: Data) throws -> BridgeHTTPServer.Response {
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
         // **待ちの上限を縮めて打つ**(QuiescenceWait の冒頭)。上限まで待った回は注記に残す(読み手が遅さの理由を読める)
-        let note = try QuiescenceWait.capping(skipPostEvent: true) { try typeAndReadBack(body) }
+        let note = try inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }
         return .json(OKResponse(note: [note, QuiescenceWait.takeCapNote()].compactMap { $0 }.joined(separator: "; ")
             .nilIfEmpty))
     }
@@ -70,11 +70,15 @@ extension BridgeRouter {
         let focusBefore = focusBeforeTappingNonInput(app, ref: req.ref)
         var tapped: CGPoint?
         if let ref = req.ref, alreadyFocusedInput(app, ref) == nil {
-            // キーボードの出現は直後の typeText の前の待ち(上限つき)が待つ(keyboards クエリは
+            // キーボードの出現は直後の typeText の前の待ち(上限つき。飛ばす経路では下の awaitFocusOnTappedField)が待つ(keyboards クエリは
             // キーボードが別プロセス扱いのため常にタイムアウトし逆効果だった。2026-07-12実測)
             let point = try focusTapPointOffKeyboard(ref: ref, centre: try resolvePoint(ref: ref, x: nil, y: nil), fresh: fresh)
+            // 待ちを飛ばす経路(DR-344)で入力欄を叩くときだけ、叩く前の焦点を控えて叩いた欄に焦点が乗るまで見る
+            let landing = QuiescenceWait.skipping && refElements[ref].map(TypeReadback.isTextInput) == true
+            let markBefore = landing ? Self.focusMark(app) : nil
             Self.tapBeforeTyping(coordinate(app, point))
             tapped = point
+            if landing { awaitFocusOnTappedField(app, ref: ref, tapped: point, before: markBefore) }
             moveCursorToEndAfterRefocus(app, ref: ref)
         }
         // 末尾の改行1つは本文と分けて送る(改行は Return キー相当で、値には残らない=検証対象外)。
@@ -386,9 +390,19 @@ extension BridgeRouter {
             // QuiescenceWait.quiescenceCapSeconds)。同じ機械で 8 台の Flutter が同時に描くと、タップの後の焦点が 1.8〜4.6 秒後に
             // 立った(32 本中 16 回が上限を越え、立たなかった回は 0)。焦点が立たない形(容器を叩いた)はこの分だけ断りが遅れる
             let waitStart = Date()
-            QuiescenceWait.waitPreEvent(app)
+            if QuiescenceWait.skipping {
+                // 入力の XCTest の待ちを飛ばす経路(`inputQuiescence`。DR-344)では下の待ちが空振りする(swizzle が即 return)ので、
+                // 同じ上限だけ焦点そのものを見続ける(空振りのままだと窓が 1.5s × 2 に縮み、4.6 秒後に立つ焦点を取りこぼす)
+                let extraDeadline = Date().addingTimeInterval(QuiescenceWait.quiescenceCapSeconds)
+                while mark == nil, Date() < extraDeadline {
+                    Thread.sleep(forTimeInterval: FocusWait.pollSeconds)
+                    mark = focusMark(app)
+                }
+            } else {
+                QuiescenceWait.waitPreEvent(app)
+            }
             let retryDeadline = Date().addingTimeInterval(FocusWait.waitSeconds)
-            mark = focusMark(app)
+            if mark == nil { mark = focusMark(app) }
             while mark == nil, Date() < retryDeadline {
                 Thread.sleep(forTimeInterval: FocusWait.pollSeconds)
                 mark = focusMark(app)
@@ -507,7 +521,7 @@ extension BridgeRouter {
     /// (`awaitClearFocusTarget` 参照。InAppBridge.requireFocusMoved と同じ設計)。
     func handleClear(_ body: Data) throws -> BridgeHTTPServer.Response {
         _ = QuiescenceWait.takeCapNote()
-        try QuiescenceWait.capping(skipPostEvent: false) { try clearFocusedInput(body) }   // 上限は handleType と同じ理由
+        try inputQuiescence(skipPostEvent: false) { try clearFocusedInput(body) }   // 上限は handleType と同じ理由
         return .json(OKResponse(note: QuiescenceWait.takeCapNote()))
     }
 
@@ -592,6 +606,14 @@ extension BridgeRouter {
             // 入力先は叩いた欄 = 最前のレスポンダ。下の木で読み返す経路と同じ)
             ResponseMeasurement.noteInjection()
             Self.typeDeletes(app, count: text.count, deadline: deadline)
+            // 待ちを飛ばす経路(DR-344)では消去の反映を待つ XCTest の後の待ちが無い。反映前に読むと同じ文字数を消し足し、
+            // 「減らない」の数え(clearMaxStagnantRounds)が進んで残りのある欄で抜けうるので、値が変わるまで見る
+            if QuiescenceWait.skipping {
+                let settleBy = min(deadline, Date().addingTimeInterval(FocusWait.waitSeconds))
+                while Date() < settleBy, (try? Self.presentRemainingText(of: focused)) == text {
+                    Thread.sleep(forTimeInterval: Self.typePollSeconds)
+                }
+            }
         }
         if let residual = try Self.presentRemainingText(of: focused) {
             // 残った値そのものは出さない(パスワード欄も通る経路)。長さと周回数だけ出す
@@ -622,6 +644,15 @@ extension BridgeRouter {
                 Self.tapBeforeTyping(coordinate(app, CGPoint(x: now.x + now.width - 4, y: now.y + now.height / 2)))
                 ResponseMeasurement.noteInjection()
                 Self.typeDeletes(app, count: left.count, deadline: deadline)
+                // 待ちを飛ばす経路(DR-344)では、反映前に読み直すと次の周回が右端をすぐ押し直す = 焦点のある欄への短い間隔の
+                // 2回押しで編集メニューが出て残る(上の rounds == 2 の門と同じ形)。木の値が変わるまで見る
+                if QuiescenceWait.skipping {
+                    let settleBy = min(deadline, Date().addingTimeInterval(FocusWait.waitSeconds))
+                    while Date() < settleBy,
+                          let elements = try? captureOnce(app).elements, TypeReadback.value(of: target, in: elements) == left {
+                        Thread.sleep(forTimeInterval: Self.typePollSeconds)
+                    }
+                }
             }
         }
         // **控えの値も空にする**: /type は「入力前の値」を直近スナップショットの控え(refElements)から
@@ -632,6 +663,29 @@ extension BridgeRouter {
             // 消した欄は焦点を持ったまま = 撮り直さずに続く /type(MCP の replace)が押し直さないよう、次の POST へ渡す
             lastReadFocusedRef = ref
         }
+    }
+
+    /// 待ちを飛ばす経路(`inputQuiescence`。DR-344)では、タップの後の打鍵の前の XCTest の待ち(キーボードの出現と焦点の移動を兼ねる)が
+    /// 空振りするので、叩いた欄に焦点が乗るまで見る(前の欄に焦点が残ったまま打つと前の欄へ入る・焦点が無いまま打つとランナーごと落ちる)。
+    /// 乗った = 焦点の枠が叩いた点を含む、または**叩く前の焦点から変わり**、識別子と型が ref の欄と一致する(`focusIsRefField`)。
+    /// 「変わり」を外さない —— 行ごとに同じ id の欄が並ぶ画面で、前の行の欄に焦点が残ったままでも一致して即抜け、前の欄へ打って
+    /// 読み返しも id の重複で値を引けず 200 になる(誤った緑)。上限は従来の待ちと同じ `quiescenceCapSeconds`(知らせを返さない
+    /// アプリでは従来もこの上限まで待ってから打っていた)。乗らないまま上限に来たら従来どおり打つ(断らない = 従来より悪くしない。
+    /// 行き先の食い違いは読み返しと焦点の門が受け持つ)。前面から外れたら読まずに抜ける(前面に居ないアプリへのライブクエリはランナーごと落ちる)
+    private func awaitFocusOnTappedField(_ app: XCUIApplication, ref: Int, tapped: CGPoint, before: FocusMark?) {
+        let start = Date()
+        let deadline = start.addingTimeInterval(QuiescenceWait.quiescenceCapSeconds)
+        // 叩く前の焦点がすでに同じ id・型の欄なら id の一致では決めない(枠の比較を含む `!=` は、前の欄がキーボードの出現で
+        // 動いただけでも成り立つ = 前の欄のまま「乗った」と読む)。叩いた点を含む枠だけで受け入れる
+        let byIdIsAmbiguous = focusIsRefField(before, ref: ref)
+        while app.state == .runningForeground {
+            if let mark = Self.focusMark(app),
+               mark.frame.contains(tapped) || (!byIdIsAmbiguous && mark != before && focusIsRefField(mark, ref: ref)) { return }
+            guard Date() < deadline else { break }
+            Thread.sleep(forTimeInterval: FocusWait.pollSeconds)
+        }
+        NSLog("[fleetest] input: focus did not land on the tapped field within %.1fs — typing anyway (as before)",
+              Date().timeIntervalSince(start))
     }
 
     /// 直前の読み(GET /snapshot)で ref の入力欄が焦点を持ち、キーボードが出ていて(`focusedRefForThisRequest`)、
