@@ -74,6 +74,9 @@ final class QuietWaiter {
     private String target;
     /** target(またはウィンドウ切替全般)に関する最後の関連イベントの uptimeMillis。未観測は 0 */
     private long lastRelevantEventMs = 0;
+    /** パッケージごとの最後のイベントの uptimeMillis(lock の中だけで触る)。quietWaitSince 用: 床から呼び出しまでの間のイベントは
+     *  その時点の target で振り分けられており、target が前の操作の別パッケージのままだと落ちるので、対象のパッケージで引き直す */
+    private final java.util.HashMap<String, Long> lastEventMsByPackage = new java.util.HashMap<>();
 
     /** BridgeRouter 構築時に UiAutomation へ1回だけ渡すリスナ。
      *  javac -source/-target 8 + android.jar 単独 bootclasspath ではメソッド参照/ラムダが
@@ -94,6 +97,7 @@ final class QuietWaiter {
                 event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
         long now = SystemClock.uptimeMillis();
         synchronized (lock) {
+            if (pkg != null) lastEventMsByPackage.put(pkg, now);
             if (windowStateChanged) {
                 // ウィンドウ切替は送信元パッケージを問わず常に関連(静穏タイマーを延長)。
                 // 除外パッケージでなければ、その瞬間に静穏対象をこのパッケージへ追従させる
@@ -138,6 +142,35 @@ final class QuietWaiter {
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
+                }
+            }
+        }
+    }
+
+    /**
+     * POST /quiet 用。pkg を静穏対象にして、「最後の関連イベントから quietMs」と「floorMs から quietMs」の両方を満たすまで待つ
+     * (deadline = uptime の絶対時刻で必ず抜ける)。**呼び出し開始を関連イベントに数えない**(quietWait との違い = 既に静かなら床だけで即返る)。
+     * floorMs は直近の GET /snapshot の読み始め: 読んだ直後の変化のイベントが届くまで(a11y のイベント間引きは約 100ms < QUIET_MS)待つ下限。
+     * 返り値 = 静穏で抜けたか(false = 上限で抜けた)。例外は投げない
+     */
+    boolean quietWaitSince(String pkg, long floorMs, long quietMs, long deadline) {
+        synchronized (lock) {
+            target = pkg;
+            Long pkgLast = pkg == null ? null : lastEventMsByPackage.get(pkg);
+            while (true) {
+                long now = SystemClock.uptimeMillis();
+                long last = Math.max(floorMs, lastRelevantEventMs);
+                if (pkgLast != null) last = Math.max(last, pkgLast);
+                long quietElapsed = now - last;
+                if (quietElapsed >= quietMs) return true;
+                long remaining = deadline - now;
+                if (remaining <= 0) return false;
+                long waitFor = Math.min(quietMs - quietElapsed, remaining);
+                try {
+                    lock.wait(Math.max(1, waitFor));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
                 }
             }
         }

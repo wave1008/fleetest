@@ -176,6 +176,22 @@ final class MCPServer {
     var changeSettleGraceSeconds: Double? = MCPServer.changeSettleGrace(
         fromEnvironment: ProcessInfo.processInfo.environment["FT_MCP_CHANGE_SETTLE_GRACE"]).value
 
+    /// waitForChange の落ち着きの確認の待ち方(DR-341 の A/B 計測用の切り替え。起動時に `FT_MCP_CHANGE_SETTLE_MODE` から読む)。
+    /// `.quiet` = Android ではブリッジの a11y 静穏待ち(`POST /quiet`)→ 即読み直し(既定)/ `.grace` = どこでも固定の猶予(従来)。iOS は常に固定の猶予
+    enum ChangeSettleMode: Equatable { case quiet, grace }
+    var changeSettleMode: ChangeSettleMode = MCPServer.changeSettleMode(
+        fromEnvironment: ProcessInfo.processInfo.environment["FT_MCP_CHANGE_SETTLE_MODE"]).value
+
+    /// 未設定・空 = quiet / `grace` = grace / それ以外は無視して名乗る(既定のまま)
+    static func changeSettleMode(fromEnvironment raw: String?) -> (value: ChangeSettleMode, warning: String?) {
+        guard let raw else { return (.quiet, nil) }
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return (.quiet, nil) }
+        if trimmed == "grace" { return (.grace, nil) }
+        return (.quiet, "FT_MCP_CHANGE_SETTLE_MODE: ignored \"\(raw)\" — give \"grace\" or leave it unset;"
+            + " waitForChange keeps the default mode")
+    }
+
     /// 受け付けるのは 0〜0.4 秒(既定 0.4 より長くは縮める目的に合わない)。それ以外・読めない値は無視して名乗る
     static func changeSettleGrace(fromEnvironment raw: String?) -> (value: Double?, warning: String?) {
         guard let raw else { return (nil, nil) }
@@ -252,6 +268,12 @@ final class MCPServer {
         if let seconds = grace.value {
             Self.logStderr("FT_MCP_CHANGE_SETTLE_GRACE: waitForChange re-reads after \(seconds)s"
                 + " (default \(settleWaitSeconds)s) — a tree still moving is more often reported as settled")
+        }
+        // 落ち着きの確認を固定の猶予へ戻した起動も名乗る(A/B の陽性対照。DR-341)
+        let settleMode = Self.changeSettleMode(fromEnvironment: ProcessInfo.processInfo.environment["FT_MCP_CHANGE_SETTLE_MODE"])
+        if let warning = settleMode.warning { Self.logStderr(warning) }
+        if settleMode.value == .grace {
+            Self.logStderr("FT_MCP_CHANGE_SETTLE_MODE: waitForChange confirms the settle with the fixed grace on Android too")
         }
         // 明細だけ畳む指定も同じ規律で名乗る(A/B の陽性対照。NoteCatalog.brief の宣言参照)
         if !NoteCatalog.brief.isEmpty {

@@ -812,6 +812,11 @@ public final class AndroidDriver: AppDriver {
         try await withBridge { try await $0.waitForSettle(request, timeoutSeconds: timeoutSeconds) }
     }
 
+    /// Waits inside the bridge until the app's accessibility events have been quiet (up to `capSeconds`). Read-only.
+    public func waitForQuiet(capSeconds: Double) async throws -> QuietResponse {
+        try await withBridge { try await $0.waitForQuiet(capSeconds: capSeconds) }
+    }
+
     // MARK: - Rotation (host-side adb; no bridge route — adb already does this without one)
 
     /// Captured only on this driver instance's first `rotate(to:)` call (nil = not used yet, or

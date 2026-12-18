@@ -372,3 +372,4 @@
 - DR-338 MCP の iOS は既定で xcuitest モード・inapp-boost は `profile` の自分のアプリだけ(シナリオ作成)・モードの指定は `ft_launch` の `iosMode` だけ(DR-69 を改める)
 - DR-339 MCP の waitForChange の落ち着きの確認の猶予を、起動時の切り替えで縮められるようにする(既定 0.4 秒は変えない・既定にするかは bench で決める)
 - DR-340 XCUITest のタップ前の待ちは XCTest の待ちを閾値で打ち切り、知らせが来なければ木が一定時間変わらないことで決める(閾値はアプリプロファイルの `ios` セクション・既定 0.65 秒)
+- DR-341 Android の MCP の waitForChange の落ち着きの確認は、固定の 0.4 秒の代わりにブリッジの a11y イベントの静穏を待ってから読み直す

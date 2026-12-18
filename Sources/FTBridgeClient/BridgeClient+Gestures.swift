@@ -457,6 +457,14 @@ extension BridgeClient {
         try await post("/waitForSettle", body: request, timeout: timeoutSeconds)
     }
 
+    /// Android v174〜 のみ(`POST /quiet`)。a11y イベントが静かになるまでブリッジの中で最長 `capSeconds` 待つ。
+    /// HTTP の待ちは上限に余裕を足す(短いと待っている最中に bridgeUnreachable を誤報する)
+    public func waitForQuiet(capSeconds: Double) async throws -> QuietResponse {
+        let capMs = Int((capSeconds * 1000).rounded())
+        return try await post("/quiet", body: QuietRequest(capMs: capMs),
+                              timeout: max(interactionTimeout, capSeconds + 5))
+    }
+
     /// Captured only on this client's first `rotate(to:)` call in the current scenario (nil = not
     /// used yet, or already restored). Read from the bridge (GET /status) rather than assumed,
     /// since the bridge is the source of truth for its own orientation.

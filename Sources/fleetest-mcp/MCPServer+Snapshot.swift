@@ -945,7 +945,7 @@ extension MCPServer {
         // 変化を待った時間と、変わった後の安定確認の時間を分ける(waitForChange が平均約 1s で、どちらが主か分からなかった)
         SlowCallWatchdog.mark("confirming the change has settled")
         for _ in 0..<Self.changeSettleRereads {
-            let reread = try await rereadAfterGrace(driver, args: args, grace: changeSettleGraceSeconds)
+            let reread = try await settleConfirmReread(driver: driver, args: args, snapshot: snapshot)
             if Self.looksUnchanged(snapshot, reread) { stable = true; break }
             snapshot = reread
             churn += 1
@@ -1623,6 +1623,38 @@ extension MCPServer {
         return (snapshot, "note: the keyboard came up with this action and the screen was still moving after"
             + " \(Self.changeSettleRereads) re-reads — positions below may still change; read the screen again before"
             + " relying on what the keyboard covers.\n")
+    }
+
+    /// 落ち着きの確認の読み直しで静穏待ちを使うか(純粋。DR-341)。**Android だけ**: ブリッジの a11y イベントを待つ。
+    /// WebView の画面は DOM の変化が a11y イベントを出さないので固定の猶予のまま。`.grace` は従来の挙動(A/B 用)
+    static func settleConfirmUsesQuiet(isAndroid: Bool, mode: ChangeSettleMode, hasWebViewContent: Bool) -> Bool {
+        isAndroid && mode == .quiet && !hasWebViewContent
+    }
+
+    /// DOM の変化を a11y イベントで知れない画面か。ブラウザ本体は webView のノードが無い画面でも DOM を差し込む
+    /// (`AndroidDriver.snapshot` の `browserContentFrame`)ので、前面がブラウザなら木の形を問わず含める
+    static func hasWebViewContent(_ snapshot: SnapshotResponse) -> Bool {
+        snapshot.webViewPath != nil || WebViewDOM.webViewElement(in: snapshot.elements) != nil
+            || snapshot.sessionBundleID.map(WebViewDOM.knownBrowserIDs.contains) == true
+    }
+
+    func settleConfirmUsesQuiet(driver: AppDriver, snapshot: SnapshotResponse) -> Bool {
+        Self.settleConfirmUsesQuiet(isAndroid: driver is AndroidDriver, mode: changeSettleMode,
+                                    hasWebViewContent: Self.hasWebViewContent(snapshot))
+    }
+
+    /// waitForChange の落ち着きの確認の1回の読み直し。静穏の経路は**待ってから必ず読み直す**(読み直しと比較は固定の猶予と同じ)。
+    /// 上限は固定の猶予と同じ(`changeSettleGraceSeconds ?? settleWaitSeconds`)。他の `rereadAfterGrace` の呼び手には効かせない
+    func settleConfirmReread(driver: AppDriver, args: [String: Any], snapshot: SnapshotResponse) async throws -> SnapshotResponse {
+        let grace = changeSettleGraceSeconds ?? settleWaitSeconds
+        if settleConfirmUsesQuiet(driver: driver, snapshot: snapshot), let android = driver as? AndroidDriver {
+            // 段を分ける(mcp-rpc.log の phases で静穏待ちと読み直しを見分ける)。上限で抜けたか(`quiet`)は読み直しの比較が拾うので使わない
+            _ = try await SlowCallWatchdog.marking("waiting for the app's accessibility events to go quiet") {
+                try await android.waitForQuiet(capSeconds: grace)
+            }
+            return try await freshSnapshot(driver, args: args)
+        }
+        return try await rereadAfterGrace(driver, args: args, grace: changeSettleGraceSeconds)
     }
 
     /// settle-lite の1回の読み直し(`settleWaitSeconds` だけ待って撮る)

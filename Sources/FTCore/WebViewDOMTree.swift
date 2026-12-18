@@ -93,7 +93,7 @@ public extension WebViewDOM {
     /// DOM で読む対象のブラウザ(**この集合の外は自作アプリ扱い = a11y のまま**)。
     /// 口の実装は OS ごとに別だが、**「ブラウザかどうか」の判定は1箇所**に置く
     /// —— 割れると「Safari では DOM・注記は a11y 前提」のような食い違いが出る
-    static let knownBrowserIDs: Set<String> = ["com.apple.mobilesafari", "com.android.chrome"]
+    public static let knownBrowserIDs: Set<String> = ["com.apple.mobilesafari", "com.android.chrome"]
 
     /// **ブラウザの a11y が足りているか**(純粋)。足りていれば DOM は読まない。
     ///

@@ -192,6 +192,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
                 case "POST /settle": return handleSettle();
                 case "POST /semanticsorder": return handleSemanticsOrder();
                 case "POST /waitForSettle": return handleWaitForSettle(body(request));
+                case "POST /quiet": return handleQuiet(body(request));
                 case "POST /responsePrepare": return handleResponsePrepare(body(request));
                 case "POST /responseCollect": return handleResponseCollect();
                 case "POST /responseObservation": return handleResponseObservation(body(request));
@@ -332,7 +333,38 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
                 ua(), snapshotPackage, refVirtualIds, refHostKeys, refCenters).toString());
     }
 
+    /** 直近の GET /snapshot の読み始め(uptime ms)。未取得は 0。POST /quiet の床(QuietWaiter.quietWaitSince) */
+    private volatile long lastSnapshotStartedMs = 0;
+
+    /** POST /quiet の capMs の受け付け範囲(ms)。Sources/FTCore/BridgeOperations.swift の QuietRequest の写し。
+     *  上は ACTION_CAP_MS(操作後の静穏待ちの上限 2s)より大きく、ホストの HTTP の待ち(capSeconds + 5s)に収まる値。ホストが送るのは 0.4s */
+    private static final int QUIET_CAP_MIN_MS = 0;
+    private static final int QUIET_CAP_MAX_MS = 5000;
+
+    /**
+     * POST /quiet(契約は FTCore/BridgeOperations.QuietRequest)。アプリの a11y イベントが QUIET_MS 静かになるまで(最長 capMs)待つ。
+     * 読むだけ: 入力を注入せず rejectWhileHolding も settle も通さない(skipSettle も見ない = 明示の問い合わせ)。
+     * 床 = 直近の snapshot の読み始め(無ければ呼び出し開始)
+     */
+    private BridgeHttpServer.Response handleQuiet(JSONObject body) throws JSONException {
+        if (!body.has("capMs") || !(body.opt("capMs") instanceof Number)) {
+            throw new BridgeException(400, "capMs is required and must be a number");
+        }
+        long capMs = Math.max(QUIET_CAP_MIN_MS, Math.min(QUIET_CAP_MAX_MS, body.optLong("capMs")));
+        long t0 = SystemClock.uptimeMillis();
+        long floor = lastSnapshotStartedMs == 0 ? t0 : lastSnapshotStartedMs;
+        // 上限はパッケージの確定(最長 STABLE_PACKAGE_BUDGET_MS)も含めて呼び出しの開始から数える
+        String pkg = stableActivePackage(Math.min(STABLE_PACKAGE_BUDGET_MS, capMs));
+        boolean quiet = quietWaiter.quietWaitSince(pkg, floor, QuietWaiter.QUIET_MS, t0 + capMs);
+        JSONObject o = new JSONObject();
+        o.put("ok", true);
+        o.put("quiet", quiet);
+        o.put("waitedMs", SystemClock.uptimeMillis() - t0);
+        return BridgeHttpServer.Response.json(200, o.toString());
+    }
+
     private BridgeHttpServer.Response handleSnapshot(BridgeHttpServer.Request request) throws JSONException {
+        lastSnapshotStartedMs = SystemClock.uptimeMillis();
         // クエリ `refresh=1`(または `true`)は「タイムアウト直前の1回だけ全ノード refresh() する」
         // 契約(ホスト側と同期。SnapshotBuilder.collect のコメント参照)。無指定は従来どおり false
         boolean forceRefresh = isTruthy(queryParam(request.query, "refresh"));

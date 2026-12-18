@@ -358,6 +358,29 @@ public struct WaitForSettleResponse: Codable, Sendable, Equatable {
     }
 }
 
+/// `POST /quiet`(**Android ブリッジだけ**。iOS のブリッジは持たないので iOS の `bridgeProtocolVersion` は上げない)。
+/// アプリの a11y イベントが静かになるまでブリッジの中で待つ(最長 `capMs`)。入力は注入しない読むだけの口
+public struct QuietRequest: Codable, Sendable, Equatable {
+    /// 待ちの上限(ms。ブリッジが 0...5000 へ丸める)
+    public var capMs: Int
+    public init(capMs: Int) {
+        self.capMs = capMs
+    }
+}
+
+public struct QuietResponse: Codable, Sendable, Equatable {
+    public var ok: Bool
+    /// true = 静穏で返った / false = 上限で返った
+    public var quiet: Bool
+    /// 待った時間(ms)
+    public var waitedMs: Int
+    public init(ok: Bool, quiet: Bool, waitedMs: Int) {
+        self.ok = ok
+        self.quiet = quiet
+        self.waitedMs = waitedMs
+    }
+}
+
 public struct SwipeRequest: Codable {
     public var direction: FTSwipeDirection
     /// **スクロールが目的**の swipe か(scrollTo / scrollToEdge / scrollDown が立てる)。
