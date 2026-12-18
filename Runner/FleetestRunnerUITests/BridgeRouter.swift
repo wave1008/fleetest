@@ -80,6 +80,9 @@ final class BridgeRouter {
     private var stableBeforeTouchFresh = false
     /// 木の署名の履歴。captureOnce が撮るたびに更新する(読みは main で直列 = 排他は要らない)
     private var treeHistory = StableBeforeTouch.History()
+    /// この要求が操作の後に木の止まりを見届けた(`appGestureQuiescence` の木の経路)。立っていれば要求の終わりで履歴を捨てない ——
+    /// 捨てると次のスワイプの前に同じ止まりを閾値ぶん見直す(探索の1本ごとに約 0.65 秒)。要求の頭で下ろす
+    private var treeSettledAfterAction = false
     /// 直前の `waitUntilStableBeforeTouch` が上限まで待ったときの注記(`touchNote` が読んで消す)
     private var stableWaitNote: String?
 
@@ -129,6 +132,10 @@ final class BridgeRouter {
     /// xctestrun の環境変数へ注入する(同期相手: Sources/FTBridgeClient/BridgeLauncher.swift)
     private static let timingEnabled =
         ProcessInfo.processInfo.environment["FT_BRIDGE_TIMING"] == "1"
+    /// 陽性対照の注入(同期相手: ProcessEnvironmentKey.fakeGestureNoIdle・BridgeLauncher.injectPort)。`appGestureQuiescence` が
+    /// 知らせを聞かずに木の経路を通る
+    private static let fakeGestureNoIdle =
+        ProcessInfo.processInfo.environment["FT_FAKE_GESTURE_NO_IDLE"] == "1"
     /// ゲート off でも記録する閾値(ms)。実測の p90 は 439ms・最大 889ms なので、
     /// 通常運転では1行も出ない値にしてある(2026-08-02 実測)
     private static let timingAlwaysLogMs: Double = 1500
@@ -153,7 +160,8 @@ final class BridgeRouter {
         // 来ると、操作の前と同じ署名を「ずっと静止」と読んで遷移の途中に撃つ。読むだけの POST は捨てない(MCP の ref の照会が
         // 毎回捨てると、操作の間が空いても毎回閾値ぶん待つ)。表に無い POST は捨てる側 = 新しい経路を足しても安全側に倒れる
         let movesScreen = request.method == "POST" && !Self.historyKeepingPostPaths.contains(request.path)
-        defer { if movesScreen { treeHistory = StableBeforeTouch.History() } }
+        treeSettledAfterAction = false
+        defer { if movesScreen, !treeSettledAfterAction { treeHistory = StableBeforeTouch.History() } }
         do {
             var response: BridgeHTTPServer.Response
             switch (request.method, request.path) {
@@ -1024,19 +1032,84 @@ final class BridgeRouter {
         if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return }
         // 測る口: 知らせが来ずに木へ回った回だけ1行(まれ。回った後の所要は次の行が無ければ閾値+読み)
         NSLog("[fleetest] stable-before-touch: no idle notification within %.2fs — checking the tree", threshold)
+        if !waitForStableTree(app, threshold: threshold, since: entered, label: "stable-before-touch",
+                              whileForeground: false) {
+            stableWaitNote = StableBeforeTouch.capNote
+        }
+    }
+
+    /// 木が `threshold` 秒変わっていない状態まで 0.1 秒ごとに読む(`entered` から `StableBeforeTouch.waitCapSeconds` で打ち切る)。
+    /// 打ち切ったら false。木の読みの失敗は「変わった」と数える(撃つのを止めない)。
+    /// `whileForeground`: 読む前に前面かを見て、外れたら読まずに false(ジェスチャーの後 = ホームのジェスチャーになるドラッグ・
+    /// 別のアプリを開く・落ちる。前面に居ないアプリの木を読むと XCTest が Tear Down してランナーごと落ちる)。その間は
+    /// `Thread.sleep` でなく run loop を回す —— 寝ている間は `app.state` が更新されない(`handleHome` と同じ)。タップの前の待ち(DR-340)は false のまま
+    private func waitForStableTree(_ app: XCUIApplication, threshold: Double, since entered: Date, label: String,
+                                   whileForeground: Bool) -> Bool {
         while true {
+            if whileForeground, app.state != .runningForeground {
+                NSLog("[fleetest] %@: the app left the foreground — stopped reading the tree", label)
+                return false
+            }
             if (try? captureOnce(app)) == nil { treeHistory = StableBeforeTouch.History() }
             let now = Date()
-            if StableBeforeTouch.isStable(treeHistory, now: now, threshold: threshold) { return }
+            if StableBeforeTouch.isStable(treeHistory, now: now, threshold: threshold) { return true }
             if !StableBeforeTouch.shouldKeepWaiting(treeHistory, now: now, threshold: threshold,
                                                     elapsed: now.timeIntervalSince(entered)) {
-                stableWaitNote = StableBeforeTouch.capNote
-                NSLog("[fleetest] stable-before-touch: tree kept changing for %.0fs — touched anyway",
+                NSLog("[fleetest] %@: tree kept changing for %.0fs — went ahead", label,
                       StableBeforeTouch.waitCapSeconds)
-                return
+                return false
             }
-            Thread.sleep(forTimeInterval: StableBeforeTouch.pollSeconds)
+            if whileForeground {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: StableBeforeTouch.pollSeconds))
+            } else {
+                Thread.sleep(forTimeInterval: StableBeforeTouch.pollSeconds)
+            }
         }
+    }
+
+    /// `/drag` はアプリへ・`/systemui/drag` はシステム UI へ(後者は従来どおり `gestureQuiescence`。原点の SpringBoard は知らせを返す)
+    private func dragQuiescence<T>(_ app: XCUIApplication, systemUI: Bool, _ body: () throws -> T) throws -> T {
+        systemUI ? try gestureQuiescence(body) : try appGestureQuiescence(app, body)
+    }
+
+    /// アプリへのスワイプ・ドラッグの XCTest の待ち(DR-343)。**知らせを返すアプリは従来どおり**(`gestureQuiescence` =
+    /// 前後とも XCTest の待ち・上限 `quiescenceCapSeconds`)—— 送った後の待ちが慣性を吸う前提で探索直後のタップが組まれている
+    /// (待ちを飛ばすと S0080/S0060・RN の横スクロール S0090 が落ちた。PT-8)。
+    /// **押す前に `stableBeforeTouchSeconds` までに知らせが来なかったときだけ**(判定はジェスチャーごと = 知らせを返すアプリでも、
+    /// 前の動きが閾値を超えて続いていればその1回は木の経路になる。アニメーションを止めないアプリ。Apple マップで
+    /// 前後とも毎回 6 秒の上限まで待ち、1本 約 12 秒かかっていた)、XCTest の待ちを呼ばずに木で止まりを見る:
+    /// 送る前は木が閾値だけ変わらないまで、送った後は履歴を捨てて同じく閾値だけ変わらないまで(各 `waitCapSeconds` で打ち切り)。
+    /// 打ち切るのは押す前の XCTest の待ちだけ(閾値で。安全なことは DR-340 の陽性対照が担う)で、送った後の XCTest の待ちは呼ばない
+    /// = 上限を縮めた打ち切りの後に止まる型(上限 0.3 秒の陽性対照で約 50 秒)を踏まない。
+    /// 送る前の待ちの間に前面から外れたら送らずに断る(前面に居ないアプリへ送るとランナーごと落ちる。未送信なので断ってよい)
+    private func appGestureQuiescence<T>(_ app: XCUIApplication, _ body: () throws -> T) throws -> T {
+        guard !skipSettle, QuiescenceWait.canReportIdle else { return try gestureQuiescence(body) }
+        if stableBeforeTouchFresh { treeHistory = StableBeforeTouch.History() }
+        let threshold = stableBeforeTouchSeconds
+        let entered = Date()
+        // nil = 聞けなかった(private API の連鎖が引けない)→ 従来の待ち。「来なかった」と読むと知らせを返すアプリでも毎回木の経路を通る
+        if !Self.fakeGestureNoIdle {
+            switch QuiescenceWait.preEventIdle(app, capSeconds: threshold) {
+            case nil, true?: return try gestureQuiescence(body)
+            case false?: break
+            }
+        }
+        NSLog("[fleetest] gesture: no idle notification within %.2fs — settling on the tree%@", threshold,
+              Self.fakeGestureNoIdle ? " (injected)" : "")
+        if !waitForStableTree(app, threshold: threshold, since: entered, label: "gesture (before)", whileForeground: true),
+           app.state != .runningForeground {
+            _ = try requireForegroundAppForGesture()
+        }
+        let sent = Date()
+        let result = try QuiescenceWait.around(skip: false, skipByDefault: true, body)
+        treeHistory = StableBeforeTouch.History()
+        let afterStart = Date()
+        treeSettledAfterAction = waitForStableTree(app, threshold: threshold, since: afterStart, label: "gesture (after)",
+                                                   whileForeground: true)
+        // 測る口(この経路だけ・まれ): 前の木の待ち・操作・後の木の待ちの内訳
+        NSLog("[fleetest] gesture tree path: before=%.2fs action=%.2fs after=%.2fs", sent.timeIntervalSince(entered),
+              afterStart.timeIntervalSince(sent), Date().timeIntervalSince(afterStart))
+        return result
     }
 
     /// タップ系の応答へ載せる注記(XCTest の待ちの上限と、木の安定待ちの上限)
@@ -1214,7 +1287,7 @@ final class BridgeRouter {
         // 速度未指定のときは既定速度を模倣せず**素の press-drag** にする —— 指定領域を
         // 動かすことが目的で、未指定側(全画面)の挙動を変えるものではない
         if let path = req.path {
-            pressDrag(app, from: CGPoint(x: path.fromX, y: path.fromY),
+            try pressDrag(app, from: CGPoint(x: path.fromX, y: path.fromY),
                       to: CGPoint(x: path.toX, y: path.toY), velocity: velocity)
             return .json(OKResponse())
         }
@@ -1222,10 +1295,10 @@ final class BridgeRouter {
         // 8方向 switch のどれも画面を動かさない。縦向きは同じ switch のままでよい)。
         // path 指定と同じ press-drag へ落とし、始点・終点は landscapeDefaultSwipe が決める
         if let (from, to) = Self.landscapeDefaultSwipe(req.direction, frame: app.frame) {
-            pressDrag(app, from: from, to: to, velocity: velocity)
+            try pressDrag(app, from: from, to: to, velocity: velocity)
             return .json(OKResponse())
         }
-        QuiescenceWait.around(skip: skipSettle) {
+        try appGestureQuiescence(app) {
             ResponseMeasurement.noteInjection()
             switch (req.direction, velocity) {
             case (.up, nil): app.swipeUp()
@@ -1244,10 +1317,10 @@ final class BridgeRouter {
     /// path 指定 swipe と横向き既定 swipe が共有する press-drag(velocity nil = 素の
     /// `press(forDuration:thenDragTo:)`。既定速度を模倣しない理由は handleSwipe のコメント)
     private func pressDrag(_ app: XCUIApplication, from: CGPoint, to: CGPoint,
-                           velocity: XCUIGestureVelocity?) {
+                           velocity: XCUIGestureVelocity?) throws {
         let fromCoordinate = coordinate(app, from)
         let toCoordinate = coordinate(app, to)
-        QuiescenceWait.around(skip: skipSettle) {
+        try appGestureQuiescence(app) {
             ResponseMeasurement.noteInjection()
             if let velocity {
                 fromCoordinate.press(forDuration: BridgeRouter.gestureMinSeconds, thenDragTo: toCoordinate,
@@ -1330,7 +1403,7 @@ final class BridgeRouter {
             return .json(OKResponse())
         }
         guard let requestedDuration = req.duration else {
-            gestureQuiescence {
+            try dragQuiescence(app, systemUI: systemUI) {
                 ResponseMeasurement.noteInjection()
                 from.press(forDuration: press, thenDragTo: to)
             }
@@ -1348,7 +1421,7 @@ final class BridgeRouter {
         }
         // **thenHoldForDuration に正の値を渡しても慣性は消えない**(2026-08-02 実測。
         // 指を保持するだけでイベントが出ず velocity 計算が更新されない)。0 のままにすること
-        gestureQuiescence {
+        try dragQuiescence(app, systemUI: systemUI) {
             ResponseMeasurement.noteInjection()
             from.press(forDuration: press, thenDragTo: to,
                        withVelocity: XCUIGestureVelocity(velocity), thenHoldForDuration: 0)

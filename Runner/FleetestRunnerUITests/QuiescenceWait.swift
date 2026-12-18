@@ -12,7 +12,9 @@
 //   打鍵1回ごとに XCTest の既定 60s を待つ(実測・Apple マップの経路画面: `Type` の後の "Wait for … to idle" が 60s ×2 で、
 //   その間ランナーは他の要求に答えられず、読み手は再試行を繰り返した)。キーボードの出現は 1s 以内(上限 6s はその数倍)。
 // - **タップ・ダブルタップ・長押し・打鍵の直前のタップは既定で待ちを飛ばす**(QuiescenceWait.around の skipByDefault)。
-//   /drag・/pinch・/rotate・/systemui/*・アプリスイッチャー・ホームのジェスチャは /swipe と同じ扱い(gestureQuiescence)
+//   /drag・/pinch・/rotate・/systemui/*・アプリスイッチャー・ホームのジェスチャは /swipe と同じ扱い(gestureQuiescence)。
+//   **アプリへの /swipe・/drag は、押す前に閾値までに知らせが来なかったときだけ XCTest の待ちを呼ばず木で見る**
+//   (`BridgeRouter.appGestureQuiescence`。DR-343)
 // - **操作の待ちを around / capping の外で呼ばない**(縮まらず XCTest 既定の 60s になる)。外してよいのは起動・前面化だけ
 // - **飛ばさない回(スワイプ = スクロールを含む)も、操作(QuiescenceWait.around の中)の間だけ待ちの上限を
 //   `quiescenceCapSeconds` に縮める**(cappedWait)。起動・前面化・入力の中の待ちは縮めない —— activate の中の待ちを
@@ -220,14 +222,22 @@ enum QuiescenceWait {
     /// 上限の口(`_XCTSetApplicationStateTimeout`)が無いと待ちは XCTest 既定の 60s になる。`capping` の内側では呼ばない
     /// (`waitPreEvent` と同じ理由)。上限で抜けた判定は `idleMarginSeconds` を引いて行う(実測の超過は約 12ms)
     static func waitPreEventReportingIdle(_ app: XCUIApplication, capSeconds: TimeInterval) -> Bool {
-        guard available, timeoutGetter != nil, timeoutSetter != nil, !capArmed else { return false }
+        preEventIdle(app, capSeconds: capSeconds) == true
+    }
+
+    /// `waitPreEventReportingIdle` の3値版: nil = 聞けなかった(上限の口・private API の連鎖が無い・`capping` の内側)。
+    /// 「来なかった」(false)と分けたい呼び手(アプリへのジェスチャー。DR-343)が使う
+    static func preEventIdle(_ app: XCUIApplication, capSeconds: TimeInterval) -> Bool? {
+        guard canReportIdle, !capArmed else { return nil }
         capOverrideSeconds = capSeconds
         defer { capOverrideSeconds = nil }
         let start = DispatchTime.now()
-        guard waitPreEvent(app) else { return false }
+        guard waitPreEvent(app) else { return nil }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
         return elapsed < capSeconds - idleMarginSeconds
     }
+    /// `waitPreEventReportingIdle` が答えられるか(false のとき、その false は「知らせが来なかった」ではなく「聞けなかった」)
+    static var canReportIdle: Bool { available && timeoutGetter != nil && timeoutSetter != nil }
     /// 上限ちょうどで抜けた(知らせが来なかった)とみなす幅[秒]。上限 6s の実測で超過は約 12ms。上限の直前に来た知らせを
     /// 「来なかった」に数えても、木で見る側へ倒れるだけ(安全側)
     private static let idleMarginSeconds: TimeInterval = 0.05

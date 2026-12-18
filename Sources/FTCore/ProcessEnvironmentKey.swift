@@ -17,6 +17,9 @@ public enum ProcessEnvironmentKey {
     public static let bridgeTTL = "FT_BRIDGE_TTL"
     /// ブリッジの処理時間の記録(`1` で有効。診断用)
     public static let bridgeTiming = "FT_BRIDGE_TIMING"
+    /// 陽性対照の注入(`1` で有効): XCUITest ランナーがアプリへのスワイプ・ドラッグの前に XCTest の知らせが「来なかった」とみなし、
+    /// 木で止まりを見る経路を必ず通る(DR-343。知らせを止めるアプリの状態は意図して作れない)。ランナー起動時にだけ効く
+    public static let fakeGestureNoIdle = "FT_FAKE_GESTURE_NO_IDLE"
     /// シナリオ実行パッケージのルートの差し替え(MCP・掃除の子が親から渡す)
     public static let packageRoot = "FT_PACKAGE_ROOT"
     /// ツール(このリポジトリのクローン)のルートの差し替え。受け手の `.mcp.json` の `env` にも書かれる
