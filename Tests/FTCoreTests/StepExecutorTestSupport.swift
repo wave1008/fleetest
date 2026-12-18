@@ -220,6 +220,9 @@ final class FakeAppDriver: AppDriver {
     /// アプリの状態が変わる**因果を模す(このフックが無いと fake は snapshot ごとに
     /// フレームを進めるので、覆いの下でも値が勝手に更新され Fix B を検証できない)
     var afterTap: (() -> Void)?
+    /// `lastActionNote` が返す値(ブリッジが操作の応答に載せた注記の擬似。既定 nil = 注記なし)
+    var actionNote: String?
+    var lastActionNote: String? { actionNote }
 
     /// 応答時間計測の擬似(prepare / collect の呼び出しを log に積み、引数を控える)
     var prepareResult: Result<ResponsePrepareResult, Error> = .success(ResponsePrepareResult(quiet: true, waitedMs: 12))

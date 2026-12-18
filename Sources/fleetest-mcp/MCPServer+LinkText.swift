@@ -77,10 +77,11 @@ extension MCPServer {
         let keyboardWarning = await keyboardCoordinateWarning(d, x: point.x, y: point.y, args: args)
         let linkFrontWarning = await coordinateFrontAppWarning(d, args: args)
         try await d.tap(x: point.x, y: point.y)
+        let bridgeNote = Self.driverFallbackNote(d)  // 撃った直後に読む
         recordInteraction(action: "tap", resolvedRef: target.ref, args: args, linkText: linkText)
         lastTapTargets[Self.sessionKey(args)] = nil
         return text("tap link text \"\(linkText)\" at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))"
-            + " — located by \(point.source.rawValue) inside \(RefGuard.describe(element)); done"
+            + " — located by \(point.source.rawValue) inside \(RefGuard.describe(element)); done" + bridgeNote
             + target.note + suppressedTopBandWarning(ref: target.ref, args: args)
             + keyboardWarning + linkFrontWarning
             + waitForWithoutSnapshotAfterNote(args)

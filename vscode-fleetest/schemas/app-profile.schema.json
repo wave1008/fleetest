@@ -23,7 +23,7 @@
       "description": "アプリが依存するバックエンドの死活確認 URL。実行前に到達確認し不達なら警告(ブロックはしない)"
     },
     "ios": {
-      "$ref": "#/definitions/platformSection",
+      "allOf": [{ "$ref": "#/definitions/platformSection" }, { "$ref": "#/definitions/iosOnlyKeys" }],
       "description": "iOS 用のセクション。"
     },
     "android": {
@@ -32,6 +32,17 @@
     }
   },
   "definitions": {
+    "iosOnlyKeys": {
+      "type": "object",
+      "properties": {
+        "stableBeforeTouchSeconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2,
+          "description": "タップ・ダブルタップ・長押しの直前に、画面の要素の一覧が何秒変わっていなければ撃つか(秒。既定 0.65)。変わり続ける画面では最大 3 秒待って撃つ。iOS だけが読む(android セクションに書くと警告して無視する)。"
+        }
+      }
+    },
     "platformSection": {
       "type": "object",
       "description": "アプリケーションプロファイルの ios/android セクション(AppProfileSection)。autoInstall / healthCheckURL は最上位キー。",

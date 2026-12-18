@@ -65,6 +65,8 @@ extension StepExecutor {
             viaXCUITest = try await doubleTapWithFallback(x: target.centerX, y: band?.y ?? target.centerY,
                                                           phase: &phase)
             if let band { bandNote = band.note } else { bandNote = await bottomBandWholeAdvisory(for: target, screen: viewport) }
+            // 撃ったドライバの注記(XCUITest の押す前の待ちが上限で切れた等)
+            bandNote = Self.joinNotes(bandNote, (viaXCUITest ? typeDriver : driver)?.lastActionNote)
         case "swipeBy":
             // iOS/3ボタン navigation は nil → 除外なし(0, 0)。既定値を panPath 側に置かないのは
             // この分岐に確実に決めさせるため(ScrollGeometry.panPath の doc 参照)

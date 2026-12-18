@@ -280,6 +280,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`settle: false` skips the settle wait](../commands/tap.md#notes) — the next step may see a moving screen; use it only when speed matters and the next step does not depend on final positions.
 - [A tap target missing from the app's element list may be pressed from the XCUITest list (iOS inapp-boost)](../commands/tap.md#notes) — only one pressable, uncovered match is pressed, with a note; an ordinal-only selector is not looked up.
 - [In an inapp-boost run a tap can carry `activate did not fire -> synthetic touch` / `fell back to XCUITest`](../commands/tap.md#notes) — the step still passes and the MCP never shows these while writing; check the result with the assertion that follows.
+- [On iOS, a press sent through XCUITest waits for the app to settle (without an idle report, until the screen's elements stay unchanged for 0.65 s)](../commands/tap.md#notes) — for an app with long transition animations, raise `stableBeforeTouchSeconds` in the app profile if taps have no effect.
 
 ### Text assertion (textIs, textContains, ...)
 - [Four rules for comparing text](../commands/text_assertion.md#notes) — compared as it looks on screen, half-width/full-width spaces and line breaks differ (a line of `ft_snapshot` shows a line break as a space), empty expected values cannot be used with contains-style checks, and regexes are used as written.

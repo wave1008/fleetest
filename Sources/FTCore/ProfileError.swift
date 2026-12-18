@@ -25,6 +25,8 @@ public enum ProfileError: Error, LocalizedError {
     /// 同じ (platform 横断で machine, name) が2つある。**別マシンの同名は重複ではない**(DeviceMachineGrouping)
     case duplicateDeviceName(name: String, deviceMachine: String?, run: String)
     case missingBundleID(platform: String, appProfile: String)
+    /// ios セクションの `stableBeforeTouchSeconds` が範囲外(`StableBeforeTouch.rangeRule`)
+    case invalidStableBeforeTouchSeconds(appProfile: String, value: Double)
     case invalidWipeDataThreshold(run: String)
     /// `scenarioTimeout` が 1 未満(ホスト watchdog が 0 秒・即トリガーになる)。validate と resolve で `ProfileResolver.isValidScenarioTimeout` を共有
     case invalidScenarioTimeout(run: String)
@@ -86,6 +88,8 @@ public enum ProfileError: Error, LocalizedError {
             // 案内は platform セクション限定
             return "app profile \(appProfile) has no \"app\" (bundle ID / package name) for \(platform)"
                 + " (add it in the \(platform) section)"
+        case .invalidStableBeforeTouchSeconds(let appProfile, let value):
+            return "stableBeforeTouchSeconds \(value) in app profile \(appProfile) \(StableBeforeTouch.rangeRule)"
         case .invalidWipeDataThreshold(let run):
             return "wipeDataThresholdGB in run profile \(run) must be a positive number (GB)"
         case .invalidScenarioTimeout(let run):

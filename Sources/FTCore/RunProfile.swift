@@ -27,18 +27,24 @@ public struct AppProfileSection: Codable, Sendable, Equatable {
     /// プロファイルを分けない**ためのフィールド(ユーザー決定)。
     /// Android は同じ APK が両方で動くので普通は書かない
     public var appPathPhysical: String?
+    /// iOS の XCUITest ランナーが、タップ・ダブルタップ・長押しの直前に「木が変わっていない」を待つ秒数
+    /// (`StableBeforeTouch`。省略 = 既定。0 < v ≤ `StableBeforeTouch.maxSeconds`)。**ios セクションだけが読む**
+    /// (android セクションに書くと警告して無視する)
+    public var stableBeforeTouchSeconds: Double?
 
     public init(appName: String? = nil, app: String? = nil,
-                appPath: String? = nil, appPathPhysical: String? = nil) {
+                appPath: String? = nil, appPathPhysical: String? = nil,
+                stableBeforeTouchSeconds: Double? = nil) {
         self.appName = appName
         self.app = app
         self.appPath = appPath
         self.appPathPhysical = appPathPhysical
+        self.stableBeforeTouchSeconds = stableBeforeTouchSeconds
     }
 
     /// ios/android セクションが読むキー。読まないキーを既知に入れると checkAppProfileKeys の
     /// 未知キー警告をすり抜け、書いたのに効かない設定が黙る
-    static let knownKeys: Set<String> = ["appName", "app", "appPath", "appPathPhysical"]
+    static let knownKeys: Set<String> = ["appName", "app", "appPath", "appPathPhysical", "stableBeforeTouchSeconds"]
 }
 
 /// アプリプロファイルの対象 OS。キー無しは hybrid と同じ扱い(両 OS)

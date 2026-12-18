@@ -280,6 +280,7 @@
 - [settle: false はそのコマンド1回だけ操作後の待ちを省く](../commands/tap_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見て位置がずれることがあります。
 - [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり押せて覆われていないときだけ押し、注記が付きます。序数だけのセレクタは調べません。
 - [inapp-boost の実行ではタップの行に `activate did not fire -> synthetic touch` / `fell back to XCUITest` の注記が付くことがある](../commands/tap_ja.md#注意点) — どちらもステップは成功のままで、作成時の MCP では出ません。押した結果は後続の検証で確認します。
+- [iOS で XCUITest を使って押すときは、アプリが落ち着くのを待ってから押す(知らせが来なければ画面の要素が 0.65 秒変わらなくなるまで)](../commands/tap_ja.md#注意点) — 切り替えのアニメーションが長いアプリでタップが効かないときは、アプリプロファイルの `stableBeforeTouchSeconds` を上げます。
 
 ### テキストの検証(textIs, textContains, …)
 - [比べ方の約束は4つ](../commands/text_assertion_ja.md#注意点) — 見えているとおりに比較・半角と全角スペースと改行は区別(`ft_snapshot` の行は改行を空白で表示する)・空の期待値は不可・正規表現は書いたとおりです。

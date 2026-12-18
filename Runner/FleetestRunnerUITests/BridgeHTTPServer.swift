@@ -19,6 +19,10 @@ final class BridgeHTTPServer {
         let token: String?
         /// `X-FT-Settle: 0` が付いていれば true(操作後の整定待ちを全部飛ばす)。同期相手: BridgeAPI.settleHeader
         let skipSettle: Bool
+        /// `X-FT-Stable-Before-Touch` の秒(無い・不正は既定。同期相手: BridgeAPI.stableBeforeTouchHeader)
+        let stableBeforeTouchSeconds: Double
+        /// `X-FT-Stable-Before-Touch-Fresh: 1`(同期相手: BridgeAPI.stableBeforeTouchFreshHeader)
+        let stableBeforeTouchFresh: Bool
         /// ブラウザ由来かの判定材料(BridgeAPI.browserRequestRefusal)
         let origin: String?
         let secFetchSite: String?
@@ -307,8 +311,12 @@ final class BridgeHTTPServer {
         var secFetchSite: String?
         var host: String?
         var skipSettle = false
+        var stableBeforeTouchSeconds = StableBeforeTouch.defaultSeconds
+        var stableBeforeTouchFresh = false
         let tokenHeaderKey = BridgeAPI.bridgeTokenHeader.lowercased()
         let settleHeaderKey = BridgeAPI.settleHeader.lowercased()
+        let stableHeaderKey = BridgeAPI.stableBeforeTouchHeader.lowercased()
+        let stableFreshHeaderKey = BridgeAPI.stableBeforeTouchFreshHeader.lowercased()
         for line in lines.dropFirst() {
             let kv = line.split(separator: ":", maxSplits: 1)
             guard kv.count == 2 else { continue }
@@ -317,6 +325,8 @@ final class BridgeHTTPServer {
             case "content-length": contentLength = Int(value) ?? 0
             case tokenHeaderKey: token = value
             case settleHeaderKey: skipSettle = value == "0"
+            case stableHeaderKey: stableBeforeTouchSeconds = StableBeforeTouch.seconds(fromHeader: value)
+            case stableFreshHeaderKey: stableBeforeTouchFresh = value == "1"
             case "origin": origin = value
             case "sec-fetch-site": secFetchSite = value
             case "host": host = value
@@ -338,7 +348,9 @@ final class BridgeHTTPServer {
                        path: cut.map { String(target[target.startIndex..<$0]) } ?? target,
                        query: cut.map { String(target[target.index(after: $0)...]) } ?? "",
                        body: body,
-                       token: token, skipSettle: skipSettle, origin: origin, secFetchSite: secFetchSite, host: host)
+                       token: token, skipSettle: skipSettle,
+                       stableBeforeTouchSeconds: stableBeforeTouchSeconds, stableBeforeTouchFresh: stableBeforeTouchFresh,
+                       origin: origin, secFetchSite: secFetchSite, host: host)
     }
 
     private func writeResponse(_ fd: Int32, _ response: Response) {

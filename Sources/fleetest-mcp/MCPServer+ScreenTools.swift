@@ -509,9 +509,10 @@ extension MCPServer {
                 alertWasInFront = await d.systemAlert().value?.present == true
             }
             try await d.tap(x: x, y: y)
+            let bridgeNote = Self.driverFallbackNote(d)  // 撃った直後に読む(後の照会が別の操作で消さないうちに)
             recordInteraction(action: "tap", resolvedRef: nil, args: args, coordinate: (x, y))
             lastTapTargets[Self.sessionKey(args)] = nil
-            return text("tap (\(x), \(y)) done" + keyboardWarning
+            return text("tap (\(x), \(y)) done" + bridgeNote + keyboardWarning
                 + frontWarning
                 + once("coordinateReproductionNote",
                 full: Self.coordinateReproductionNote,

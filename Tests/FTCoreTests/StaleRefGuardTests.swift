@@ -295,7 +295,7 @@ final class StaleRefRunnerWiringTests: XCTestCase {
         let tap = try body(of: "private func handleTap(", in: router)
         let probeAt = try XCTUnwrap(tap.range(of: "req.probeStaleRef == true ? movedBeforeFire(")?.lowerBound,
                                     "handleTap がプローブを見ていない")
-        let waitAt = try XCTUnwrap(tap.range(of: "QuiescenceWait.waitBeforeTouch(")?.lowerBound)
+        let waitAt = try XCTUnwrap(tap.range(of: "waitUntilStableBeforeTouch(")?.lowerBound)
         XCTAssertLessThan(waitAt, probeAt, "整定の待ちの前に確かめている(撃つ瞬間から遠い)")
         for fire in ["CoordinatePinch.tap(at:", "CoordinatePinch.tapOnMainScreen(", "coordinate(app, point).tap()"] {
             let fireAt = try XCTUnwrap(tap.range(of: fire)?.lowerBound, fire)

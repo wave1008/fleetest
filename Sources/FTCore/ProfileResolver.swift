@@ -272,6 +272,11 @@ public enum ProfileResolver {
             checkAppProfileKeys(json, context: "apps/\(appRef).json")
         }
 
+        let stableBeforeTouchSeconds = appProfile.ios?.stableBeforeTouchSeconds ?? StableBeforeTouch.defaultSeconds
+        guard StableBeforeTouch.isValidProfileSeconds(stableBeforeTouchSeconds) else {
+            throw ProfileError.invalidStableBeforeTouchSeconds(appProfile: appRef, value: stableBeforeTouchSeconds)
+        }
+
         // 3. デバイス(enabled のデバイスだけ)。一意なのは (machine, name)。別マシンの同名は許す
         // (DeviceMachineGrouping にすべての規則がある)。重複は無効のデバイスも含めて見る(台帳として壊れている)
         if let duplicate = DeviceMachineGrouping.firstDuplicate(
@@ -533,6 +538,7 @@ public enum ProfileResolver {
             appearance: settings.appearance, textSize: settings.textSize,
             variants: variants)
         resolvedProfile.simulatorServices = simulatorServices
+        resolvedProfile.stableBeforeTouchSeconds = stableBeforeTouchSeconds
         return resolvedProfile
     }
 
@@ -610,6 +616,11 @@ public enum ProfileResolver {
                 errors.append("cannot load as an app profile (\(describeDecodingError(error)))")
             }
             warnings += checkAppProfileKeys(json, context: context)
+            if let decoded = try? decoder.decode(AppProfile.self, from: data),
+               let value = decoded.ios?.stableBeforeTouchSeconds,
+               !StableBeforeTouch.isValidProfileSeconds(value) {
+                errors.append("\"stableBeforeTouchSeconds\" in the ios section \(StableBeforeTouch.rangeRule)")
+            }
         case .run:
             if let doc = try? decoder.decode(RunProfileDocument.self, from: data) {
                 if doc.app == nil { errors.append("no \"app\" (a reference into apps/)") }
@@ -767,6 +778,9 @@ public enum ProfileResolver {
         for key in AppProfile.sectionKeys {
             guard let section = json[key] as? [String: Any] else { continue }
             warnings += checkKeys(section, allowed: AppProfileSection.knownKeys, context: "\(context) \(key)")
+        }
+        if let android = json["android"] as? [String: Any], android["stableBeforeTouchSeconds"] != nil {
+            warnings.append("\(context) android: \"stableBeforeTouchSeconds\" applies to the ios section only and is ignored here")
         }
         return warnings
     }

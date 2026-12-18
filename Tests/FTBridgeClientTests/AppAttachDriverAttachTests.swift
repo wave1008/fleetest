@@ -11,17 +11,20 @@ import FTCore
 /// `delaySeconds` 後に返す最小 HTTP スタブ。
 /// **private ではなく internal**: HybridFallbackDriverTests.swift・WaitForSettleWireTests.swift(同じ FTBridgeClientTests
 /// ターゲット)が実物のドライバ経由の統合テストで再利用する
-/// @unchecked: `_paths` / `_bodies` / `_responseBody` は lock の下・`serverFD` は init と stop(テストのスレッド)だけが書く
+/// @unchecked: `_paths` / `_bodies` / `_headers` / `_responseBody` は lock の下・`serverFD` は init と stop(テストのスレッド)だけが書く
 final class RecordingStubServer: @unchecked Sendable {
     private var serverFD: Int32 = -1
     let port: UInt16
     private let lock = NSLock()
     private var _paths: [String] = []
     private var _bodies: [String: String] = [:]
+    private var _headers: [String: String] = [:]
     private var _responseBody: String
     var paths: [String] { lock.lock(); defer { lock.unlock() }; return _paths }
     /// "POST /waitForSettle" のように「メソッド パス」で引く。最後に受けた本文
     func body(for path: String) -> String? { lock.lock(); defer { lock.unlock() }; return _bodies[path] }
+    /// 「メソッド パス」で引く。最後に受けた要求のヘッダ部(要求行を含む生の文字列)
+    func headers(for path: String) -> String? { lock.lock(); defer { lock.unlock() }; return _headers[path] }
     /// 以降の応答の本文を差し替える(リクエストの合間に変えられる)
     func setBody(_ body: String) { lock.lock(); _responseBody = body; lock.unlock() }
     private var responseBody: String { lock.lock(); defer { lock.unlock() }; return _responseBody }
@@ -96,6 +99,7 @@ final class RecordingStubServer: @unchecked Sendable {
                         self?.lock.lock()
                         self?._paths.append("\(head[0]) \(head[1])")
                         self?._bodies["\(head[0]) \(head[1])"] = requestBody
+                        self?._headers["\(head[0]) \(head[1])"] = header
                         self?.lock.unlock()
                     }
                     break

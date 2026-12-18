@@ -81,4 +81,27 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
         let remember = try XCTUnwrap(driverSource.range(of: "rememberProfileExecution(ProfileExecutionDefaults("))
         XCTAssertLessThan(forget.lowerBound, remember.lowerBound, "rememberProfileExecution が forgetDeviceState(key) より前にある。機の入れ替わりの後始末が覚えた設定を消すので、覚えるのは後始末の後に置く")
     }
+
+    /// 操作前の「木が変わっていない」待ちの秒数は、profile で作ったセッションだけそのプロファイルの値(それ以外は既定)
+    func testStableBeforeTouchSecondsFollowsTheProfileSessionOnly() {
+        let server = MCPServer()
+        var tunables = RunTunables()
+        tunables.stableBeforeTouchSeconds = 1.3
+        server.profileExecutions[MCPServer.sessionKey(profileArgs)] = ProfileExecutionDefaults(
+            ScenarioExecutionSettings(tunables: tunables))
+        XCTAssertEqual(server.executionDefaults(profileArgs).tunables.stableBeforeTouchSeconds, 1.3)
+        XCTAssertEqual(server.executionDefaults(["platform": "ios", "port": 8123]).tunables.stableBeforeTouchSeconds, 0.65)
+    }
+
+    /// ツールの呼び出しはセッションの値を TaskLocal に入れてから dispatch する(ref で撃つ ft_tap 等は executor を通らない。
+    /// 外すとプロファイルの値が黙って既定の 0.65 秒に負ける)
+    func testDispatchCarriesTheSessionValueIntoTheTaskLocal() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/fleetest-mcp/MCPServer+Dispatch.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let wrap = try XCTUnwrap(source.range(of: "StableBeforeTouchOverride.$seconds.withValue(touchSeconds) {"))
+        XCTAssertTrue(source[..<wrap.lowerBound].hasSuffix(
+            "let touchSeconds = executionDefaults(resolved).tunables.stableBeforeTouchSeconds\n            let content = try await "))
+        XCTAssertTrue(source[wrap.upperBound...].hasPrefix("\n                try await dispatchRetryingAfterBridgeRecovery(tool: tool, args: resolved)"))
+    }
 }

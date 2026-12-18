@@ -359,7 +359,8 @@ Android 実機はグローバル設定が**永続的に**書き換わるので�
 影響はほぼゼロ。UI は「プロファイル」タブの実行プロファイル設定。
 
 **XCUITest ランナーはタップ・ダブルタップ・長押しの前の quiescence 待ちを既定で飛ばし、整定は木の観察で行う**(操作後の
-`captureSettled`。DR-57)。**スワイプ(スクロールを含む)は待ちを残す**(慣性の終わりを木では
+`captureSettled`。DR-57)。**撃つ前は、XCTest の操作の前の待ちを閾値(アプリプロファイルの `ios.stableBeforeTouchSeconds`・既定 0.65s)を上限に呼び、
+知らせが来なければ木の署名が閾値だけ変わらないのを見てから撃つ**(ホストがヘッダ `X-FT-Stable-Before-Touch` で閾値を送る。`StableBeforeTouch`。DR-340)。**スワイプ(スクロールを含む)は待ちを残す**(慣性の終わりを木では
 見届けられない = E2E-RN S0090 が 6 回中 4 回落ちた)が、操作の間は待ちの上限を 6 秒に縮める(`QuiescenceWait.quiescenceCapSeconds`)。
 **DSL の `settle: false`(コマンド1回だけ、操作後の整定をすべて飛ばす)**: スワイプ(スクロールを含む)・/drag・/pinch・/rotate・/systemui/*・アプリスイッチャー・ホームの XCTest の待ちは
 `settle: false` のときだけ飛ばし、それ以外は上限 6s に縮める(/drag と /systemui/* も縮める: 縮めないと、知らせを返さないアプリで 60s 止まってランナーが起動し直される。走査 `RunnerQuiescenceCapCoverageTests` が上限の外の操作を落とす。/type・/clear の中の焦点のタップは待ちを飛ばす = 直後の打鍵の前の待ちと二重になり、/type 1回が 24s でホストの上限 20s を超えるため。/type の中だけ操作の**後**の待ち(isPreEvent == false)も飛ばす = `QuiescenceWait.capping(skipPostEvent:)`。完了は読み返しが値で確かめるので二重で、知らせを返さないアプリで /type が 7.8〜12.9s → 0.9〜1.8s)(/type・/clear・/pressEnter は前の待ちを飛ばさないが、待ちの上限だけ 6s に縮める = `QuiescenceWait.capping`。キーボード出現待ちを quiescence に頼るため飛ばせないが、上限が無いと落ち着かないアプリでは打鍵ごとに XCTest 既定の 60s を待つ)。契約:

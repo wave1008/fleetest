@@ -51,7 +51,9 @@ enum QuiescenceWait {
     /// ("App animations complete notification not received")、整定は木の観察(captureSettled 等)が担う。
     /// 尽きた回は応答の注記に出す(`takeCapNote`)。**正常な待ちの最大より短くしない** —— 上限は「イベントループが空いた」
     /// 知らせの待ちにも効き、アプリが実際に忙しいときにそれを打ち切ると、続く処理が別の待ちで長く止まる(上限 0.3s の
-    /// 陽性対照で、打ち切りの後に元の待ちが戻るまで約 50s。アニメーション完了の知らせの打ち切りは問題なく続行した)
+    /// 陽性対照で、打ち切りの後に元の待ちが戻るまで約 50s。アニメーション完了の知らせの打ち切りは問題なく続行した)。
+    /// **例外はタップ系の押す前の待ち**(`waitPreEventReportingIdle`。上限 = 閾値 0.65〜2s。来なければ木で見る。DR-340):
+    /// 閾値 0.01s の陽性対照・iOS 3 スイートで打ち切りの後の止まりは出なかった
     static let quiescenceCapSeconds: TimeInterval = 6
 
     private typealias TimeoutGetter = @convention(c) () -> Double
@@ -65,6 +67,8 @@ enum QuiescenceWait {
         .map { unsafeBitCast($0, to: TimeoutSetter.self) }
     /// 入れ子の待ち(XCUIApplication → XCUIApplicationProcess)で、差し替えと戻しをいちばん外側だけで行う
     private static var capDepth = 0
+    /// 押す前の待ちだけの上限(`waitPreEventReportingIdle` が立てて戻す)。nil = `quiescenceCapSeconds`
+    private static var capOverrideSeconds: TimeInterval?
     /// 上限まで待った回数(リクエストごとに takeCapNote が読んで消す)
     private static var capHits = 0
     /// true の間だけ待ちの上限を縮める(QuiescenceWait.around が操作の間だけ立てる)
@@ -75,9 +79,10 @@ enum QuiescenceWait {
         guard capArmed, let get = timeoutGetter, let set = timeoutSetter else { return wait() }
         let outermost = capDepth == 0
         var previous = 0.0
+        let cap = capOverrideSeconds ?? quiescenceCapSeconds
         if outermost {
             previous = get()
-            set(min(previous, quiescenceCapSeconds))
+            set(min(previous, cap))
         }
         capDepth += 1
         let start = DispatchTime.now()
@@ -85,9 +90,10 @@ enum QuiescenceWait {
         capDepth -= 1
         if outermost {
             set(previous)
-            // 上限ちょうどで抜けた = 知らせが来なかった(XCTest の続行の処理ぶんの余裕を引いて判定する)
+            // 上限ちょうどで抜けた = 知らせが来なかった(XCTest の続行の処理ぶんの余裕を引いて判定する)。
+            // 押す前の待ち(上限の差し替え中)は数えない: 来なければ呼び手が木で見るので、この注記は誤りになる
             let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
-            if elapsed >= quiescenceCapSeconds - 0.2 {
+            if capOverrideSeconds == nil, elapsed >= quiescenceCapSeconds - 0.2 {
                 capHits += 1
                 NSLog("[fleetest] quiescence: no idle notification within %.0fs — continued", quiescenceCapSeconds)
             }
@@ -187,23 +193,13 @@ enum QuiescenceWait {
         return try body()
     }
 
-    /// タップ・ダブルタップ・長押しの直前に、XCTest の**操作の前の**待ち(isPreEvent: true)だけを明示的に呼ぶ。
-    /// これらは操作の前後の待ちを飛ばしている(`around` の skipByDefault・直接合成は XCTest の操作を経由しない)ので、
-    /// **画面の出入りの遷移の途中に撃って吸われていた** —— ポップオーバーを開いた直後の OK のタップが、開く操作から
-    /// 約 0.5 秒の間は届かない(遷移中の UIKit はタッチを受け付けない)。木はその時点で最終位置を出しているので
-    /// 木の整定では見張れない(実測 2026-10-21・E2EX-iOS の 42_固有部品 S0010)。後の待ちは飛ばしたまま(木の観察が担う)。
-    /// 実費(Simulator): 静かな画面 2〜5ms・ポップオーバーの直後 147ms・アニメーション中 815ms・Apple マップ 2〜844ms。
-    /// 上限は `quiescenceCapSeconds`。`skip`(`settle: false`)なら待たない。非公開の口が無ければ何もしない
-    static func waitBeforeTouch(_ app: XCUIApplication, skip: Bool) {
-        guard !skip else { return }
-        waitPreEvent(app)
-    }
-
     /// XCTest の操作の前の待ちを1回だけ明示的に呼ぶ(上限は `quiescenceCapSeconds`)。**`capping` の内側では入れ子にしない** ——
     /// `capping` の defer は capArmed / skippingPostEvent を無条件に下ろすので、/type の中で入れ子にすると外側の上限が外れ、
     /// 続く打鍵の待ちが既定の 60s に戻る
-    static func waitPreEvent(_ app: XCUIApplication) {
-        guard available else { return }
+    /// 戻り値 = XCTest の待ちを実際に呼んだか(private API が引けなければ false)
+    @discardableResult
+    static func waitPreEvent(_ app: XCUIApplication) -> Bool {
+        guard available else { return false }
         let sel = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:")
         let appObject = app as NSObject
         // value(forKey:) は無い鍵で例外を投げてランナーを落とすので、各段で responds を先に見る
@@ -211,12 +207,30 @@ enum QuiescenceWait {
               let impl = appObject.value(forKey: "applicationImpl") as? NSObject,
               impl.responds(to: NSSelectorFromString("currentProcess")),
               let process = impl.value(forKey: "currentProcess") as? NSObject,
-              process.responds(to: sel) else { return }
+              process.responds(to: sel) else { return false }
         typealias Fn = @convention(c) (AnyObject, Selector, Bool, Bool) -> Void
         let wait = unsafeBitCast(process.method(for: sel), to: Fn.self)
         // swizzle 済みの実装を通る = 上限は capping の間だけ縮む
         if capArmed { wait(process, sel, true, true) } else { capping(skipPostEvent: false) { wait(process, sel, true, true) } }
+        return true
     }
+
+    /// タップ・ダブルタップ・長押しの前に XCTest の待ちを上限 `capSeconds` で1回呼び、上限より前に「落ち着いた」と
+    /// 知らせが来たかを返す(DR-340。来なければ呼び手が木で止まりを見る)。**縮められないときは呼ばずに false** ——
+    /// 上限の口(`_XCTSetApplicationStateTimeout`)が無いと待ちは XCTest 既定の 60s になる。`capping` の内側では呼ばない
+    /// (`waitPreEvent` と同じ理由)。上限で抜けた判定は `idleMarginSeconds` を引いて行う(実測の超過は約 12ms)
+    static func waitPreEventReportingIdle(_ app: XCUIApplication, capSeconds: TimeInterval) -> Bool {
+        guard available, timeoutGetter != nil, timeoutSetter != nil, !capArmed else { return false }
+        capOverrideSeconds = capSeconds
+        defer { capOverrideSeconds = nil }
+        let start = DispatchTime.now()
+        guard waitPreEvent(app) else { return false }
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
+        return elapsed < capSeconds - idleMarginSeconds
+    }
+    /// 上限ちょうどで抜けた(知らせが来なかった)とみなす幅[秒]。上限 6s の実測で超過は約 12ms。上限の直前に来た知らせを
+    /// 「来なかった」に数えても、木で見る側へ倒れるだけ(安全側)
+    private static let idleMarginSeconds: TimeInterval = 0.05
 
     static func around<T>(skip: Bool, skipByDefault: Bool = false, _ body: () throws -> T) rethrows -> T {
         guard available, skip || skipByDefault else {

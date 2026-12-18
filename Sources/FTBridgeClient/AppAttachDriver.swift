@@ -198,7 +198,13 @@ public final class AppAttachDriver: AppDriver {
     public var retapsFocusedFieldWithoutPriorTap: Bool { client.retapsFocusedFieldWithoutPriorTap }
     public var tapsWithSystemTouch: Bool { client.tapsWithSystemTouch }
 
-    public func tap(ref: Int) async throws { try await client.tap(ref: ref) }
+    /// タッチ(tap・press・doubleTap)は `fresh` で包む: この間の操作は in-app ブリッジが撃っており、ランナーの木の履歴は
+    /// その変化を見ていない(古い読みと同じ署名を「ずっと静止」と読んで遷移の途中に撃たせない。`StableBeforeTouch`)
+    private func fresh<T>(_ body: () async throws -> T) async rethrows -> T {
+        try await StableBeforeTouchOverride.$ignoreEarlierReads.withValue(true) { try await body() }
+    }
+
+    public func tap(ref: Int) async throws { try await fresh { try await client.tap(ref: ref) } }
     /// ref 無し(フォーカス中要素への入力)は swipe と同じ回復を入れる(下の swipe のコメント参照)。
     /// **ref 有りには入れない**: activate が refFrames をクリアするため再試行時に別要素を指す
     public func type(ref: Int?, text: String) async throws {
@@ -222,12 +228,14 @@ public final class AppAttachDriver: AppDriver {
             try await client.pressEnter()
         }
     }
-    public func press(ref: Int, duration: Double) async throws { try await client.press(ref: ref, duration: duration) }
+    public func press(ref: Int, duration: Double) async throws {
+        try await fresh { try await client.press(ref: ref, duration: duration) }
+    }
     /// 座標も ref を使わないので撃つ前に対象へ揃える(揃えないと前に attach した別アプリを指したまま
     /// ランナーが「対象アプリが動いていない」(503)で断る。文中リンクの OCR の点を撃つ経路で踏む)
     public func tap(x: Double, y: Double) async throws {
         try await ensureAttached()
-        try await client.tap(x: x, y: y)
+        try await fresh { try await client.tap(x: x, y: y) }
     }
 
     /// ref を使わないので pressEnter と同じ回復を入れる(上の pressEnter のコメント参照)
@@ -312,10 +320,10 @@ public final class AppAttachDriver: AppDriver {
     public func press(x: Double, y: Double, duration: Double) async throws {
         try await ensureAttached()
         do {
-            try await client.press(x: x, y: y, duration: duration)
+            try await fresh { try await client.press(x: x, y: y, duration: duration) }
         } catch {
             try await recoverSession(after: error)
-            try await client.press(x: x, y: y, duration: duration)
+            try await fresh { try await client.press(x: x, y: y, duration: duration) }
         }
     }
 
@@ -337,10 +345,10 @@ public final class AppAttachDriver: AppDriver {
     public func doubleTap(x: Double, y: Double) async throws {
         try await ensureAttached()
         do {
-            try await client.doubleTap(x: x, y: y)
+            try await fresh { try await client.doubleTap(x: x, y: y) }
         } catch {
             try await recoverSession(after: error)
-            try await client.doubleTap(x: x, y: y)
+            try await fresh { try await client.doubleTap(x: x, y: y) }
         }
     }
 

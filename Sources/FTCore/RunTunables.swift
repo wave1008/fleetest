@@ -58,6 +58,9 @@ public struct RunTunables: Codable, Sendable, Equatable {
     /// 根拠: 静けさの上限と同じ桁(静けさの 10 秒の元は観測した最長の連続描画 約 6.6 秒・Pixel 4a)。
     /// 試作で観測した t2 の最長は約 3.3 秒(メインスレッドを止めた陽性対照)
     public var responseObserveMs: Int
+    /// iOS(XCUITest ランナー)のタップ・ダブルタップ・長押しの直前に「木が変わっていない」を待つ秒数。
+    /// 定義元は `StableBeforeTouch`(根拠・上限)。アプリプロファイルの ios セクション `stableBeforeTouchSeconds` から入る
+    public var stableBeforeTouchSeconds: Double
 
     public init(defaultTimeout: Double = DefaultWait.seconds,
                 commandTimeout: Double = 120,
@@ -76,7 +79,8 @@ public struct RunTunables: Codable, Sendable, Equatable {
                 httpRequestTimeout: Double = 30,
                 responseQuietMs: Int = 500,
                 responseQuietTimeoutMs: Int = 10000,
-                responseObserveMs: Int = 10000) {
+                responseObserveMs: Int = 10000,
+                stableBeforeTouchSeconds: Double = StableBeforeTouch.defaultSeconds) {
         self.defaultTimeout = defaultTimeout
         self.commandTimeout = commandTimeout
         self.commandCancelUnwindSeconds = commandCancelUnwindSeconds
@@ -95,5 +99,6 @@ public struct RunTunables: Codable, Sendable, Equatable {
         self.responseQuietMs = responseQuietMs
         self.responseQuietTimeoutMs = responseQuietTimeoutMs
         self.responseObserveMs = responseObserveMs
+        self.stableBeforeTouchSeconds = stableBeforeTouchSeconds
     }
 }

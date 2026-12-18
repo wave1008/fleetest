@@ -17,7 +17,8 @@ extension StepExecutor {
         if try await !tapViaTypeDriver(td, step: step, phase: &phase) {
             try await td.tap(x: element.frame.centerX, y: element.frame.centerY)
         }
-        driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest")
+        // XCUITest の注記(押す前の待ちが上限で切れた等)。呼び手の末尾の合流は in-app 側を読むので、ここで足す
+        driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest", td.lastActionNote)
         return nil
     }
 
@@ -52,7 +53,7 @@ extension StepExecutor {
         try await td.tap(x: pressFrame.centerX, y: pressFrame.centerY)
         phase.actionMs += DurationConversion.milliseconds(clock.now - phaseStart)
         noteCodesThisStep.insert(.realTouchAfterInAppHitMiss)
-        driverFallback = Self.joinNotes(driverFallback, StepNote.realTouchAfterInAppHitMiss.text + " (" + detail + ")")
+        driverFallback = Self.joinNotes(driverFallback, StepNote.realTouchAfterInAppHitMiss.text + " (" + detail + ")", td.lastActionNote)
         noteCoverSuspect("another view", for: element)
         return nil
     }

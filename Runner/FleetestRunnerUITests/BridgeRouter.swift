@@ -74,6 +74,14 @@ final class BridgeRouter {
     /// ここで captureSettled を省くと前の操作の整定を次のステップの settle: false が打ち消す
     /// (settle: false の操作は settlePending を立てないので、自分の分は元から待たない)
     private var skipSettle = false
+    /// 処理中のリクエストの `X-FT-Stable-Before-Touch`(秒。handle の冒頭で毎回入れ直す)
+    private var stableBeforeTouchSeconds = StableBeforeTouch.defaultSeconds
+    /// 処理中のリクエストの `X-FT-Stable-Before-Touch-Fresh`(handle の冒頭で毎回入れ直す)
+    private var stableBeforeTouchFresh = false
+    /// 木の署名の履歴。captureOnce が撮るたびに更新する(読みは main で直列 = 排他は要らない)
+    private var treeHistory = StableBeforeTouch.History()
+    /// 直前の `waitUntilStableBeforeTouch` が上限まで待ったときの注記(`touchNote` が読んで消す)
+    private var stableWaitNote: String?
 
     /// この snapshot 1回に適用する要素上限(`?max=`)。**要求ごとに handleSnapshot が入れ直す**
     /// ので持ち越しは起きない(接続は1本ずつ順に処理される = 別要求と混ざらない)
@@ -110,6 +118,11 @@ final class BridgeRouter {
     // 明示的な swipe/scroll コマンドは同 settledSignature(どちらも「連続2回一致」で待つ)。
     // **/pinch と /doubletap も同じ理由で入れない**: ズーム・展開のアニメーションは budget 内に
     // 収まらないことがあり、ホストの performGesture が末尾で必ず整定を待つ(二重に待たない)。
+    /// 画面を動かさない POST(木の履歴を捨てない)。ここに無い POST は処理の後で履歴を捨てる(`handle`)
+    private static let historyKeepingPostPaths: Set<String> = [
+        "/renderer", "/waitForSettle", "/appstate",
+        "/responsePrepare", "/responseCollect", "/responseObservation", "/responseObservationStop",
+    ]
     private static let mutatingPaths: Set<String> = ["/session", "/systemui/tap", "/tap", "/type", "/clear", "/pressEnter", "/hidekeyboard", "/press", "/appswitcher", "/home"]
 
     /// 所要内訳ログの on/off(既定 off)。ホストの FT_BRIDGE_TIMING=1 を BridgeLauncher が
@@ -125,6 +138,8 @@ final class BridgeRouter {
         // `/home` の対象は要求ごとに消す(handleHome の defer で消すと、出た後にこの関数が組む 422 の名指しが読めない)
         homeTargetApp = nil
         skipSettle = request.skipSettle
+        stableBeforeTouchSeconds = request.stableBeforeTouchSeconds
+        stableBeforeTouchFresh = request.stableBeforeTouchFresh
         focusedRefForThisRequest = nil
         if request.method == "POST" {
             focusedRefForThisRequest = lastReadFocusedRef
@@ -134,6 +149,11 @@ final class BridgeRouter {
         // タイマーが操作の途中に割り込みうる
         ResponseMeasurement.requestDepth += 1
         defer { ResponseMeasurement.requestDepth -= 1 }
+        // **画面を動かしうる要求の後は木の履歴を捨てる**(失敗で抜けても): 操作の直後、アプリが木を更新する前に次のタップの読みが
+        // 来ると、操作の前と同じ署名を「ずっと静止」と読んで遷移の途中に撃つ。読むだけの POST は捨てない(MCP の ref の照会が
+        // 毎回捨てると、操作の間が空いても毎回閾値ぶん待つ)。表に無い POST は捨てる側 = 新しい経路を足しても安全側に倒れる
+        let movesScreen = request.method == "POST" && !Self.historyKeepingPostPaths.contains(request.path)
+        defer { if movesScreen { treeHistory = StableBeforeTouch.History() } }
         do {
             var response: BridgeHTTPServer.Response
             switch (request.method, request.path) {
@@ -812,7 +832,16 @@ final class BridgeRouter {
         return answer(nil, "unresolved")
     }
 
+    /// セッションのアプリを撮るたびに署名を履歴へ入れる(/snapshot・整定・読み戻しの全部が履歴を育てる)。
+    /// **他のアプリ(SpringBoard のアラートの照会など)の読みは入れない** —— 入れると交互の読みで毎回「変わった」になり、
+    /// 静止した画面でも毎回閾値ぶん待つ。セッションを向け直す /session は処理の後で履歴を捨てる(`handle`)
     func captureOnce(_ app: XCUIApplication) throws -> Captured {
+        let captured = try captureTree(app)
+        if app === self.app { treeHistory.observe(Self.signature(captured), at: Date()) }
+        return captured
+    }
+
+    private func captureTree(_ app: XCUIApplication) throws -> Captured {
         let root = try app.snapshot()
         // 別 UIWindow の上部バナー(高さ180)の本体に触れた直後、root.frame が**そのバナー窓の
         // frame** に縮む(402x180)。そのまま使うと下の shouldInclude の `frame.intersects(screen)`
@@ -982,6 +1011,41 @@ final class BridgeRouter {
         max(size.width, size.height) <= display.long + 1 && min(size.width, size.height) <= display.short + 1
     }
 
+    /// タップ・ダブルタップ・長押しの直前の待ち(`settle: false` なら待たない)。理由・実測・上限の根拠は `StableBeforeTouch`。
+    /// ①XCTest の待ちを上限 `stableBeforeTouchSeconds` で呼び、上限より前に知らせが来たら押す
+    /// ②来なければ(知らせを出さないアプリ)、木が `stableBeforeTouchSeconds` 秒変わっていない状態まで待つ。
+    /// 木の読みの失敗は「変わった」と数える(撃つのを止めない)。上限まで待ったら `stableWaitNote` に注記を残す
+    private func waitUntilStableBeforeTouch(_ app: XCUIApplication, skip: Bool) {
+        stableWaitNote = nil
+        guard !skip else { return }
+        if stableBeforeTouchFresh { treeHistory = StableBeforeTouch.History() }
+        let threshold = stableBeforeTouchSeconds
+        let entered = Date()
+        if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return }
+        // 測る口: 知らせが来ずに木へ回った回だけ1行(まれ。回った後の所要は次の行が無ければ閾値+読み)
+        NSLog("[fleetest] stable-before-touch: no idle notification within %.2fs — checking the tree", threshold)
+        while true {
+            if (try? captureOnce(app)) == nil { treeHistory = StableBeforeTouch.History() }
+            let now = Date()
+            if StableBeforeTouch.isStable(treeHistory, now: now, threshold: threshold) { return }
+            if !StableBeforeTouch.shouldKeepWaiting(treeHistory, now: now, threshold: threshold,
+                                                    elapsed: now.timeIntervalSince(entered)) {
+                stableWaitNote = StableBeforeTouch.capNote
+                NSLog("[fleetest] stable-before-touch: tree kept changing for %.0fs — touched anyway",
+                      StableBeforeTouch.waitCapSeconds)
+                return
+            }
+            Thread.sleep(forTimeInterval: StableBeforeTouch.pollSeconds)
+        }
+    }
+
+    /// タップ系の応答へ載せる注記(XCTest の待ちの上限と、木の安定待ちの上限)
+    private func touchNote() -> String? {
+        let notes = [QuiescenceWait.takeCapNote(), stableWaitNote].compactMap { $0 }
+        stableWaitNote = nil
+        return notes.isEmpty ? nil : notes.joined(separator: "; ")
+    }
+
     private func handleTap(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(TapRequest.self, body)
         let app = try requireForegroundAppForGesture()
@@ -990,13 +1054,13 @@ final class BridgeRouter {
         }
         let point = try resolvePoint(ref: req.ref, x: req.x, y: req.y, expect: req.expect)
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
-        QuiescenceWait.waitBeforeTouch(app, skip: skipSettle)
+        waitUntilStableBeforeTouch(app, skip: skipSettle)
         // 測定用(probeStaleRef のときだけ): 整定の待ちの後 = 撃つ直前に確かめ、結果に関わらず撃つ
         let moved = req.probeStaleRef == true ? movedBeforeFire(app, ref: req.ref, point: point) : nil
         // アプリが主画面以外の画面(Duo の内側)に出ているときは XCUICoordinate が届かない(DisplayRouting)
         if let display = DisplayRouting.target(for: app) {
             try CoordinatePinch.tap(at: point, display: display, touchSeconds: Self.doubleTapTouchDuration)
-            return .json(OKResponse(note: QuiescenceWait.takeCapNote(), hitAreaMiss: moved))
+            return .json(OKResponse(note: touchNote(), hitAreaMiss: moved))
         }
         // 非公開 API が無い Xcode では下の XCUICoordinate へ縮退する。
         // **セッションが SpringBoard のタップは直接合成に乗せない** —— 相手がシステム UI そのもの(inapp-boost モードの
@@ -1017,7 +1081,7 @@ final class BridgeRouter {
             try CoordinatePinch.tapOnMainScreen(
                 at: point, touchSeconds: Self.tapTouchDuration,
                 orientation: orientation)
-            return .json(OKResponse(note: QuiescenceWait.takeCapNote(), hitAreaMiss: moved))
+            return .json(OKResponse(note: touchNote(), hitAreaMiss: moved))
         }
         // 縮退経路の計測: `tap()` は「イベント合成」と「暗黙の quiescence 待ち」の両方を含む1呼び出しで、
         // ホスト側の actionMs からは分解できない。quiescence 側だけ swizzle 経由で数え、
@@ -1036,7 +1100,7 @@ final class BridgeRouter {
             NSLog("[fleetest] tapTiming total=%.0f quiesce=%.0f synth=%.0f", totalMs,
                   QuiescenceWait.quiescenceMs, totalMs - QuiescenceWait.quiescenceMs)
         }
-        return .json(OKResponse(note: QuiescenceWait.takeCapNote(), hitAreaMiss: moved))
+        return .json(OKResponse(note: touchNote(), hitAreaMiss: moved))
     }
 
     /// typeText("\n") は XCUITest 内部で Return キー相当に落ちる(ソフトキーボードの改行/送信
@@ -1306,7 +1370,7 @@ final class BridgeRouter {
         let app = try requireForegroundAppForGesture()
         let point = try resolvePoint(ref: req.ref, x: req.x, y: req.y, expect: req.expect)
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
-        QuiescenceWait.waitBeforeTouch(app, skip: skipSettle)
+        waitUntilStableBeforeTouch(app, skip: skipSettle)
         // 主画面以外の画面(DisplayRouting)は API が無ければ縮退先も無い(XCUICoordinate は届かない)ので、
         // synthesize の 422 をそのまま返す
         let display = DisplayRouting.target(for: app)
@@ -1319,13 +1383,13 @@ final class BridgeRouter {
                 ],
                 name: "fleetest doubletap",
                 orientation: synthesisOrientation(), display: display, systemUI: false)
-            return .json(OKResponse(note: QuiescenceWait.takeCapNote()))
+            return .json(OKResponse(note: touchNote()))
         }
         try QuiescenceWait.around(skip: skipSettle, skipByDefault: true) {
             ResponseMeasurement.noteInjection()
             coordinate(app, point).doubleTap()
         }
-        return .json(OKResponse(note: QuiescenceWait.takeCapNote()))
+        return .json(OKResponse(note: touchNote()))
     }
 
     /// 各タッチの接触時間[秒]。実測 2026-09-24 でこの長さのときだけ RN の PanResponder が拾った
@@ -1668,17 +1732,17 @@ final class BridgeRouter {
         let app = try requireForegroundAppForGesture()
         let point = try resolvePoint(ref: req.ref, x: req.x, y: req.y, expect: req.expect)
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
-        QuiescenceWait.waitBeforeTouch(app, skip: skipSettle)
+        waitUntilStableBeforeTouch(app, skip: skipSettle)
         if let display = DisplayRouting.target(for: app) {
             try CoordinatePinch.synthesize(fingers: [[(point: point, offset: 0), (point: point, offset: req.duration)]],
                                            name: "fleetest press", orientation: .portrait, display: display, systemUI: false)
-            return .json(OKResponse(note: QuiescenceWait.takeCapNote()))
+            return .json(OKResponse(note: touchNote()))
         }
         try QuiescenceWait.around(skip: skipSettle, skipByDefault: true) {
             ResponseMeasurement.noteInjection()
             coordinate(app, point).press(forDuration: req.duration)
         }
-        return .json(OKResponse(note: QuiescenceWait.takeCapNote()))
+        return .json(OKResponse(note: touchNote()))
     }
 
     /// 指を置いたら応答を返し、duration 秒後に離れる(契約は BridgeDTO.HoldRequest)。/press は離すまで

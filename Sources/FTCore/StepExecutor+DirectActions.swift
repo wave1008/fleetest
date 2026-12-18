@@ -793,19 +793,23 @@ extension StepExecutor {
                 try await fire(td)
                 phase.actionMs += DurationConversion.milliseconds(clock.now - start)
                 return StepOutcome(status: .passed,
-                                   driverFallback: "sent via XCUITest (no element at this point in the tree)")
+                                   driverFallback: Self.joinNotes("sent via XCUITest (no element at this point in the tree)",
+                                                                  td.lastActionNote))
             }
         }
+        // 撃ったドライバの注記(XCUITest の押す前の待ちが上限で切れた等)を運ぶ
+        var fired: AppDriver = driver
         do {
             try await fire(driver)
         } catch {
             // in-app は座標ジェスチャを持たない(501)。inapp-boost モードでは XCUITest へ回す
             guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
             try await fire(td)
+            fired = td
             note = "fell back to XCUITest"
         }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-        return StepOutcome(status: .passed, driverFallback: note)
+        return StepOutcome(status: .passed, driverFallback: Self.joinNotes(note, fired.lastActionNote))
     }
 
     /// 座標の tap / doubleTap の点が画面の外なら断る文。`screen` が nil なら負の座標と非有限だけ(`isDragPointOffScreen`)、

@@ -878,7 +878,11 @@ extension MCPServer {
             // (MCPToolFailure は接続拒否ではないので撃ち直しの対象にならない = シナリオを二重に走らせない)
             SlowCallWatchdog.mark("running \(tool)")
             noteScope = Self.toolAcceptsDeviceTarget(tool) ? Self.sessionKey(resolved) : ""
-            let content = try await dispatchRetryingAfterBridgeRecovery(tool: tool, args: resolved)
+            // ref で撃つ ft_tap 等は executor を通らないので、プロファイルの値をここで TaskLocal に入れる
+            let touchSeconds = executionDefaults(resolved).tunables.stableBeforeTouchSeconds
+            let content = try await StableBeforeTouchOverride.$seconds.withValue(touchSeconds) {
+                try await dispatchRetryingAfterBridgeRecovery(tool: tool, args: resolved)
+            }
             return await decorated(bridgeStarted.prepended(to: content))
         } catch let failure as MCPToolFailure {
             // 中身は呼び手が組み上げた報告そのもの。接続断の診断(デバイス走査)は足さない

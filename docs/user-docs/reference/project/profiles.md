@@ -54,6 +54,13 @@ combined by reference rather than by inheritance:
   settle it for good.
 - `healthCheckURL` (top-level, optional): a backend URL checked at the start of a run
   (3-second timeout, warns but does not block).
+- `stableBeforeTouchSeconds` (`ios` section, optional, default 0.65, more than 0 and at most 2): the wait before a
+  tap, double tap or long press is sent through XCUITest on iOS (xcuitest mode, and the operations inapp-boost mode
+  hands to XCUITest). Taps can be ignored while a screen transition is running, so fleetest waits up to this long for
+  XCTest to report the app idle, and without that report it touches once the elements on the screen have stayed
+  unchanged this long. Raise it
+  for an app with long transition animations if taps that should have landed have no effect. Over MCP it applies
+  when `ft_launch` launched that app with `profile`.
 
 ## Devices
 

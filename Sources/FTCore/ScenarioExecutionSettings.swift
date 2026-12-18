@@ -77,6 +77,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
     public init(_ resolved: ResolvedProfile) {
         var t = RunTunables()
         if let v = resolved.defaultTimeout { t.defaultTimeout = v }
+        t.stableBeforeTouchSeconds = resolved.stableBeforeTouchSeconds
         self.init(fm: resolved.fm, heal: resolved.heal, occlusionOCR: resolved.ocrTextVisibilityCheck,
                   preferCheckStateClassifier: resolved.preferCheckStateClassifier,
                   containerInference: resolved.containerInference,

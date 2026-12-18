@@ -38,7 +38,7 @@ extension StepExecutor {
             return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
                 "link text \"\(linkText)\" located by the app's XCUITest tree at (\(Int(saturating: found.x.rounded())), \(Int(saturating: found.y.rounded())))"
                     + (hit != nil ? Self.linkHitPointNote : uncovered != nil ? Self.linkUncoveredNote : Self.linkCentreNote),
-                "sent via XCUITest"))
+                "sent via XCUITest", td.lastActionNote))
         }
         // 主の木で決まった点でも、子の枠が1行の高さに収まらないとき(折り返したかもしれない)だけ、アプリの XCUITest の木の同じ子で
         // XCTest の押す点を聞き直す。1行のリンクでは木も照会も増やさない(Android は XCTest が無い)
@@ -154,7 +154,7 @@ extension StepExecutor {
                                driverFallback: Self.joinNotes(notes,
                                    "link text \"\(linkText)\" located by ocr"
                                        + " at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))",
-                                   "sent via XCUITest (a point inside one node)", waitedFact, unsettledFact))
+                                   "sent via XCUITest (a point inside one node)", td.lastActionNote, waitedFact, unsettledFact))
         }
         // XCTest が押す点は本物のタッチで押す(in-app の座標タップは点を含むノードの activate)
         if xcuitestHit, let td = typeDriver {
@@ -165,7 +165,7 @@ extension StepExecutor {
             return StepOutcome(status: .passed, driverFallback: Self.joinNotes(notes,
                 "link text \"\(linkText)\" located by tree at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded())))"
                     + Self.linkHitPointNote,
-                "sent via XCUITest", waitedFact, unsettledFact))
+                "sent via XCUITest", td.lastActionNote, waitedFact, unsettledFact))
         }
         let tapped = try await executeDirectCoordinateTap(step: step, x: point.x, y: point.y, phase: &phase)
         return StepOutcome(status: tapped.status,

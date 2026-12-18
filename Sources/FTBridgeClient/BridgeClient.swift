@@ -80,6 +80,9 @@ public final class BridgeClient: AppDriver, Sendable {
     }
     /// `SettleOverride.skip` の間だけ `X-FT-Settle: 0` を載せる(BridgeAPI.settleHeader)。nil = ヘッダ無し = 従来どおり整定
     static func settleHeaderValue(skip: Bool) -> String? { skip ? "0" : nil }
+    /// `StableBeforeTouchOverride.seconds` を毎回載せる(BridgeAPI.stableBeforeTouchHeader。in-app・Android は無視する)。
+    /// 載せないと、プロファイルの値がランナーの既定に黙って負ける
+    static func stableBeforeTouchHeaderValue(seconds: Double) -> String { String(seconds) }
 
     /// tap(ref:) が受け取った OKResponse.note(AppDriver.lastActionNote 参照)。
     /// tap(ref:) 呼び出しの冒頭で必ずクリアする(残ると別ステップに誤って付く)。
@@ -705,6 +708,11 @@ public final class BridgeClient: AppDriver, Sendable {
         }
         if let v = Self.settleHeaderValue(skip: SettleOverride.skip) {
             req.setValue(v, forHTTPHeaderField: BridgeAPI.settleHeader)
+        }
+        req.setValue(Self.stableBeforeTouchHeaderValue(seconds: StableBeforeTouchOverride.seconds),
+                     forHTTPHeaderField: BridgeAPI.stableBeforeTouchHeader)
+        if StableBeforeTouchOverride.ignoreEarlierReads {
+            req.setValue("1", forHTTPHeaderField: BridgeAPI.stableBeforeTouchFreshHeader)
         }
         let (data, response) = try await send(req)
         guard (response as? HTTPURLResponse)?.statusCode == 401 else { return (data, response) }

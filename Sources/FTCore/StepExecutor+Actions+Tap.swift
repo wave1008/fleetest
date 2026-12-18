@@ -115,7 +115,8 @@ extension StepExecutor {
                                    healedByFingerprint: healedByFingerprint,
                                    driverFallback: Self.joinNotes(driverFallback, note,
                                                                   band?.note,
-                                                                  viaXCUITest ? "fell back to XCUITest" : nil))
+                                                                  viaXCUITest ? "fell back to XCUITest" : nil,
+                                                                  (viaXCUITest ? typeDriver : driver)?.lastActionNote))
             }
             if typeDriverGestures.contains("press") || pressFallbackLatched, let td = typeDriver,
                try await pressViaTypeDriver(td, step: step, phase: &phase) {
@@ -123,7 +124,7 @@ extension StepExecutor {
                 return StepOutcome(status: .passed, healedStep: healedStep,
                                    healedByFingerprint: healedByFingerprint,
                                    driverFallback: Self.joinNotes(driverFallback,
-                                                                  "fell back to XCUITest"))
+                                                                  "fell back to XCUITest", td.lastActionNote))
             }
             do {
                 start = clock.now
@@ -137,6 +138,8 @@ extension StepExecutor {
                     }
                 }
                 phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+                // 撃ったドライバの注記(XCUITest の押す前の待ちが上限で切れた等)
+                driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
             } catch {
                 // 「このブリッジでは不可」(501 / ルート不明 404)だけ XCUITest へ回す。
                 // 409 を含めない理由は DriverError.isBridgeIncapable 参照
@@ -144,7 +147,7 @@ extension StepExecutor {
                 guard try await pressViaTypeDriver(td, step: step, phase: &phase) else { throw error }
                 bandAdvisoryIfNotCleared()
                 pressFallbackLatched = true
-                driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest")
+                driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest", td.lastActionNote)
             }
             return nil
         }

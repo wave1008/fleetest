@@ -86,6 +86,7 @@ extension StepExecutor {
         return .tapped(StepOutcome(status: usedFallback.map { .passedViaFallback($0) } ?? .passed,
             driverFallback: Self.joinNotes(notes, "located by the app's XCUITest tree (not in the in-app tree) at \(pressedAt)"
                                            + (hit != nil ? " (the point XCTest presses, away from the centre of its frame)" : ""),
-                                           hold > 0 ? "sent via XCUITest (hold \(hold)s)" : "sent via XCUITest")))
+                                           hold > 0 ? "sent via XCUITest (hold \(hold)s)" : "sent via XCUITest",
+                                           xcuitest.lastActionNote)))
     }
 }

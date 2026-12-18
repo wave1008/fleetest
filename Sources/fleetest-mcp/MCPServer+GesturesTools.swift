@@ -581,9 +581,12 @@ extension MCPServer {
             throw MCPError("selector, ref or x/y is required")
         }
         try await doubleTapDriver.doubleTap(x: doubleTapPoint.x, y: doubleTapPoint.y)
+        // ブリッジの注記(XCUITest の押す前の待ちが上限で切れた等)は撃った直後に読む。DSL は driverFallback へ運ぶ
+        let doubleTapBridgeNote = Self.driverFallbackNote(doubleTapDriver)
         recordInteraction(action: "doubleTap", resolvedRef: doubleTapResolvedRef, args: args,
                           coordinate: doubleTapResolvedRef == nil ? doubleTapPoint : nil)
         return text("double tap \(doubleTapWhat) done.\(doubleTapNote)\(doubleTapWholeBandNote)\(doubleTapSelector)"
+            + doubleTapBridgeNote
             + changedHintOnce(args)
             + iosModeHint("Compose Multiplatform", frameworkKey: .compose, "double tap", args: args)
             + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
@@ -1105,12 +1108,14 @@ extension MCPServer {
                 try await pressDriver.press(ref: nativeRef(pressTarget.ref, args: args),
                                             duration: pressDuration)
             }
+            // ブリッジの注記は撃った直後に読む(下の前面の確かめより前)
+            let pressBridgeNote = Self.driverFallbackNote(pressDriver)
             recordInteraction(action: "press", resolvedRef: pressTarget.ref, args: args,
                               duration: pressDuration,
                               maxGestureSeconds: pressCap)
             // 長押しも ft_gesture と同じく、操作の後に前面を確かめる(画面の端での長押しがシェード・ホームに取られうる)
             let pressLeftAppNote = await leftAppAfterGestureNote(pressDriver, args: args, alreadyWarned: false)
-            return text("press [\(ref)] done.\(pressTarget.note)"
+            return text("press [\(ref)] done.\(pressTarget.note)" + pressBridgeNote
                 + (bandPoint?.note ?? "") + pressWholeBandNote + (coverPart?.note ?? "")
                 + (coverPart != nil ? suppressedTopBandWarning(ref: pressTarget.ref, args: args) : "")
                 + pressLeftAppNote
@@ -1128,12 +1133,13 @@ extension MCPServer {
             let keyboardWarning = await keyboardCoordinateWarning(pressDriver, x: x, y: y, args: args)
             let frontWarning = await coordinateFrontAppWarning(pressDriver, args: args)
             try await pressDriver.press(x: x, y: y, duration: pressDuration)
+            let pressBridgeNote = Self.driverFallbackNote(pressDriver)  // 撃った直後に読む
             recordInteraction(action: "press", resolvedRef: nil, args: args, coordinate: (x, y),
                               duration: pressDuration,
                               maxGestureSeconds: pressCap)
             let pressLeftAppNote = await leftAppAfterGestureNote(
                 pressDriver, args: args, alreadyWarned: !frontWarning.isEmpty)
-            return text("press (\(x), \(y)) done." + keyboardWarning
+            return text("press (\(x), \(y)) done." + pressBridgeNote + keyboardWarning
                 + frontWarning + pressLeftAppNote
                 + once("coordinateHoldReproductionNote",
                 full: Self.coordinateHoldReproductionNote(

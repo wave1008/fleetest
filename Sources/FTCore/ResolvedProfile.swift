@@ -185,6 +185,9 @@ public struct ResolvedProfile: Sendable {
     /// 含むラベルは無効へ・含まない許可表のラベルは有効へ戻す・許可表の外は触らない。nil = Simulator に一切触らない
     /// (run プロファイルの解決は常に非 nil を返す。nil は MCP・ライブ操作など解決を通らない経路用)。既定値付きの `var`
     public var simulatorServices: Set<String>? = nil
+    /// アプリプロファイルの ios セクションの `stableBeforeTouchSeconds`(省略 = `StableBeforeTouch.defaultSeconds`)。
+    /// `ScenarioExecutionSettings(resolved)` が `RunTunables` へ写す。既定値付きの `var`(memberwise init を直に呼ぶ既存テストのため)
+    public var stableBeforeTouchSeconds: Double = StableBeforeTouch.defaultSeconds
 
     public var iosDevices: [ResolvedDevice] { devices.filter { $0.platform == "ios" } }
     /// platform を宣言していないシナリオをどちらの OS で走らせるか(iOS のデバイスがあれば ios)。**唯一の規則** ——

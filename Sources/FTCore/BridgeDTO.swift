@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 363
+    public static let bridgeProtocolVersion = 365
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -357,6 +357,11 @@ public enum BridgeAPI {
     /// in-app ブリッジ(InAppHTTPServer)・Android ブリッジ(BridgeHttpServer.java = 文字列を複製。同期相手)。
     /// 検証の待ち(回転到達・ホーム到達・打鍵の読み戻し・前面待ち)と操作前の待ちは飛ばさない
     public static let settleHeader = "X-FT-Settle"
+    /// タップ・ダブルタップ・長押しの直前に「木が変わっていない」を待つ秒数(`StableBeforeTouch`)。
+    /// BridgeClient が全リクエストに載せ、読むのは XCUITest ランナーだけ(in-app・Android は無視する)
+    public static let stableBeforeTouchHeader = "X-FT-Stable-Before-Touch"
+    /// `1` なら、ランナーはそれまでの木の履歴を捨て、撃つ前の読みから数え直す(`StableBeforeTouchOverride.ignoreEarlierReads`)
+    public static let stableBeforeTouchFreshHeader = "X-FT-Stable-Before-Touch-Fresh"
 
     /// 暗号論的乱数 32 バイトを16進(64文字)にしたもの
     public static func makeBridgeToken() -> String {

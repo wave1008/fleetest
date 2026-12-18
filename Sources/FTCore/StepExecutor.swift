@@ -560,8 +560,10 @@ public final class StepExecutor {
     public func execute(_ original: FlowStep,
                         fingerprint rawFingerprint: LocatorFingerprint? = nil) async -> StepOutcome {
         // 常に withValue で入れる = 外側のステップの上書きを持ち越さない
-        await SettleOverride.$skip.withValue(original.settle == false) {
-            await executeStep(original, fingerprint: rawFingerprint)
+        await StableBeforeTouchOverride.$seconds.withValue(tunables.stableBeforeTouchSeconds) {
+            await SettleOverride.$skip.withValue(original.settle == false) {
+                await executeStep(original, fingerprint: rawFingerprint)
+            }
         }
     }
 
