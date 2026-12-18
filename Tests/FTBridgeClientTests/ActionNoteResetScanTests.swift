@@ -65,6 +65,8 @@ final class ActionNoteResetScanTests: XCTestCase {
         "sliderStep", "sliderSet", "setDeviceOrientation", "setHingeAngle", "restoreOrientationIfNeeded", "screenshot", "settle",
         "responsePrepare", "responseObservation", "responseObservationStop", "responseCollect", "prepareResponseMeasurement",
         "collectResponseMeasurement", "fetchResponseObservation", "stopResponseObservation", "terminate", "setDeviceLocale",
+        // 操作の直後の落ち着きの確認で呼ぶ(直前の操作の注記を消さない)
+        "waitForQuiet",
     ]
 
     func testBridgeClientActionsResetTheirFactsBeforeFiring() throws {
@@ -78,6 +80,7 @@ final class ActionNoteResetScanTests: XCTestCase {
         "setDeviceLocale", "prepareResponseMeasurement", "fetchResponseObservation", "stopResponseObservation",
         "collectResponseMeasurement", "readRotationSettings", "writeRotationSettings", "setHingeAngle",
         "restoreOrientationIfNeeded", "restoreAutoRotateIfItWasOn", "screenshot", "terminate", "waitForSettle",
+        "waitForQuiet",
     ]
 
     func testAndroidDriverActionsResetTheirNoteBeforeFiring() throws {
