@@ -39,6 +39,46 @@ final class SlowCallWatchdogTests: XCTestCase {
         XCTAssertTrue(SlowCallWatchdog.report(callID: callID, now: Date())?.contains("phase: running ft_tap") == true)
     }
 
+    /// 段の名前の差し替えは区切らない: 差し替える前からの所要ごと新しい名前に積み、古い名前は内訳に残らない
+    func testRenamingTheCurrentPhaseCarriesItsTimeUnderTheNewName() {
+        let callID = 987_656
+        let watchdog = SlowCallWatchdog.start(callID: callID, tool: "ft_scroll_to")
+        defer { watchdog.finish() }
+        let phases = MCPServer.$currentCallID.withValue(callID) { () -> [String] in
+            SlowCallWatchdog.mark("scroll search")
+            SlowCallWatchdog.renameCurrentPhase("scroll search (3 swipes)")
+            return SlowCallWatchdog.breakdown(now: Date().addingTimeInterval(1), minimumSeconds: 0).map(\.phase)
+        }
+        XCTAssertTrue(phases.contains("scroll search (3 swipes)"), "\(phases)")
+        XCTAssertFalse(phases.contains("scroll search"), "\(phases)")
+    }
+
+    /// ft_scroll_to の段の名前にスワイプと逆走査のドラッグの本数を添える(読めない回は名前を変えない)
+    func testScrollPhaseNameCarriesTheSwipeAndSlowDragCounts() {
+        XCTAssertEqual(MCPServer.scrollPhaseName("sheet rescue: searching again",
+                                                 StepOutcome(status: .failed("not found"), scrollSwipes: 7, slowDrags: 2)),
+                       "sheet rescue: searching again (7 swipes, 2 slow drags)")
+        XCTAssertEqual(MCPServer.scrollPhaseName("scroll search", StepOutcome(status: .passed, scrollSwipes: 1, slowDrags: 0)),
+                       "scroll search (1 swipe)")
+        XCTAssertEqual(MCPServer.scrollPhaseName("scroll search", StepOutcome(status: .passed)), "scroll search")
+    }
+
+    /// ft_scroll_to の2つの探索(最初の探索・シート救済の探し直し)は、どちらも実行の直後に本数を段の名前へ載せる
+    /// (配線を外すと記録から本数が黙って消える。名前を作る関数の単体テストでは捕まらない)
+    func testBothScrollSearchesPutTheirCountsIntoThePhaseName() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/fleetest-mcp/MCPServer+ScrollTools.swift")
+        let code = try String(contentsOf: url, encoding: .utf8)
+        for phase in ["scroll search", "sheet rescue: searching again"] {
+            let mark = try XCTUnwrap(code.range(of: "SlowCallWatchdog.mark(\"\(phase)\")"), "段の印 \(phase) が見つからない")
+            let rest = code[mark.upperBound...]
+            let execute = try XCTUnwrap(rest.range(of: ".execute(step)"), "\(phase) の探索の実行が見つからない")
+            let nextLine = rest[execute.upperBound...].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true).first ?? ""
+            XCTAssertTrue(nextLine.contains("SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName(\"\(phase)\", outcome))"),
+                          "\(phase) の探索の直後に本数を段の名前へ載せていない: \(nextLine)")
+        }
+    }
+
     /// **ft_status は FM を呼ばない**(台帳を読むだけ)。MCP のソースに FM の実呼び出しの口が出たら落とす
     /// (ft_doctor は FMDoctor 経由で呼ぶ = 実呼び出しで確かめるのが役目)
     func testTheMCPServerNeverProbesFMOutsideTheDoctor() throws {

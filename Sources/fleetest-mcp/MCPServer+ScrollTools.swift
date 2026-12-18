@@ -8,6 +8,16 @@ import FTBridgeClient
 import FTCore
 
 extension MCPServer {
+    /// 所要の内訳(`.fleetest/mcp-rpc.log` の phases と応答の ⏱ 行)に載せる探索の段の名前。撃った本数を添える
+    /// (救済の探し直しが 18.6 秒かかった回に、何本撃ったかが記録に無く原因を分けられなかった)。
+    /// `slowDrags` は逆走査・見切れ回復のドラッグ(`scrollSwipes` に数えない)。本数が読めない回は名前を変えない
+    static func scrollPhaseName(_ base: String, _ outcome: StepOutcome) -> String {
+        var parts: [String] = []
+        if let swipes = outcome.scrollSwipes { parts.append("\(swipes) swipe\(swipes == 1 ? "" : "s")") }
+        if let drags = outcome.slowDrags, drags > 0 { parts.append("\(drags) slow drag\(drags == 1 ? "" : "s")") }
+        return parts.isEmpty ? base : "\(base) (\(parts.joined(separator: ", ")))"
+    }
+
     /// `scrollFrame` 引数の解決結果。**ref(整数)は rect へ、文字列は locator へ**
     /// (FlowStep.scrollFrameRect 参照)。`original` は ref 経由のときだけ埋まり、
     /// シート展開後に同じ要素を撮り直した木から再照合して rect を作り直すのに使う
@@ -318,6 +328,7 @@ extension MCPServer {
         // どれに使われたかを分ける(16.5 秒の呼び出しの内訳が読めなかった)
         SlowCallWatchdog.mark("scroll search")
         var outcome = await executor.execute(step)
+        SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("scroll search", outcome))
         if let switched = executor.scrollFrameSwitchNote { scrollFrameLabelNote += "note: \(switched).\n" }  // 探索が行の容器へ差し替えた注記(DSL は driverFallback)
         // **必ず撮り直す**(0スワイプで見つかった回も)。executor が解決に使った木を再利用して
         // 1枚ぶん(iOS 実測 2.0s)節約する案は実装して**撤回**した ——
@@ -454,6 +465,7 @@ extension MCPServer {
                 wireDialogSearchGate(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
                 SlowCallWatchdog.mark("sheet rescue: searching again")
                 outcome = await retryExecutor.execute(step)
+                SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("sheet rescue: searching again", outcome))
                 after = try await freshSnapshot(scrollDriver, args: args)
                 rescueMs = Int((timingClock.now - rescueStart) / .milliseconds(1))
                 // **再試行後にシートが元より縮んでいたら名指しする**(実測: Apple

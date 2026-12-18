@@ -76,6 +76,18 @@ struct SlowCallWatchdog: Sendable {
         }
     }
 
+    /// いまの段階の名前だけを差し替える(区切らない = その段の開始からの所要ごと新しい名前に積む)。
+    /// 段の中身が終わってから分かる事実(スワイプの本数等)を内訳の名前に載せる。呼び出しの外では何もしない
+    static func renameCurrentPhase(_ phase: String) {
+        let callID = MCPServer.currentCallID
+        guard callID != 0 else { return }
+        entries.withLock { entries in
+            guard var entry = entries[callID] else { return }
+            entry.phase = phase
+            entries[callID] = entry
+        }
+    }
+
     /// `mark` の前の段階へ戻す(入れ子の段階を抜けたとき。外側の段階の経過秒は外側の開始から数える)
     static func restore(_ previous: (phase: String, since: Date)?) {
         let callID = MCPServer.currentCallID
