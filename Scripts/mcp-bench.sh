@@ -20,6 +20,9 @@
 # 「事実が要るか」ではなく「明細まで要るか」を測るときはこちら:
 #   --variant full= --variant brief=brief:duplicateIDsNote,ambiguousLabelsNote
 #
+# `grace:<秒>` は waitForChange の落ち着きの確認の猶予を縮める(`FT_MCP_CHANGE_SETTLE_GRACE`。DR-339。注記は既定のまま):
+#   --variant base= --variant grace02=grace:0.2
+#
 # **作成フローのタスク**(`"kind": "authoring"`。2026-09-25): 壊れたシナリオを直して緑にするまでを測る。
 # このときだけエージェントに**ファイルの読み書き**(Read/Edit/Write/Glob/Grep)も許し、作業場所は
 # `~/.fleetest/bench/authoring-pkg/<tool-root のハッシュ>/authoring-pkg`(`fleetest init` で作る外部
@@ -240,14 +243,19 @@ for vi in "${!VARIANT_NAMES[@]}"; do
   vdir="$OUT/$variant"
   mkdir -p "$vdir"
   # `brief:` 接頭辞は「落とす」ではなく「明細だけ畳む」側へ回す(冒頭の使い方を参照)
+  grace_spec=""
   case "$spec" in
     brief:*) off_spec=""; brief_spec="${spec#brief:}" ;;
+    grace:*) off_spec=""; brief_spec=""; grace_spec="${spec#grace:}" ;;
     *) off_spec="$spec"; brief_spec="" ;;
   esac
+  # 猶予の欄は指定したときだけ書く(空文字はサーバが「読めない値」として名乗って無視する)
+  grace_env=""
+  [ -n "$grace_spec" ] && grace_env=",\"FT_MCP_CHANGE_SETTLE_GRACE\":\"$grace_spec\""
   cat > "$vdir/mcp.json" <<JSON
-{"mcpServers":{"fleetest":{"command":"$BIN","env":{"FT_MCP_NOTES_OFF":"$off_spec","FT_MCP_NOTES_BRIEF":"$brief_spec"}}}}
+{"mcpServers":{"fleetest":{"command":"$BIN","env":{"FT_MCP_NOTES_OFF":"$off_spec","FT_MCP_NOTES_BRIEF":"$brief_spec"$grace_env}}}}
 JSON
-  say "==> variant $variant (FT_MCP_NOTES_OFF='$off_spec' FT_MCP_NOTES_BRIEF='$brief_spec')"
+  say "==> variant $variant (FT_MCP_NOTES_OFF='$off_spec' FT_MCP_NOTES_BRIEF='$brief_spec' FT_MCP_CHANGE_SETTLE_GRACE='$grace_spec')"
 
   for id in "${TASKS[@]}"; do
     f="$TASK_DIR/$id.json"

@@ -945,7 +945,7 @@ extension MCPServer {
         // 変化を待った時間と、変わった後の安定確認の時間を分ける(waitForChange が平均約 1s で、どちらが主か分からなかった)
         SlowCallWatchdog.mark("confirming the change has settled")
         for _ in 0..<Self.changeSettleRereads {
-            let reread = try await rereadAfterGrace(driver, args: args)
+            let reread = try await rereadAfterGrace(driver, args: args, grace: changeSettleGraceSeconds)
             if Self.looksUnchanged(snapshot, reread) { stable = true; break }
             snapshot = reread
             churn += 1
@@ -1626,8 +1626,9 @@ extension MCPServer {
     }
 
     /// settle-lite の1回の読み直し(`settleWaitSeconds` だけ待って撮る)
-    func rereadAfterGrace(_ driver: AppDriver, args: [String: Any]) async throws -> SnapshotResponse {
-        try await Task.sleep(nanoseconds: UInt64(max(0, settleWaitSeconds) * 1_000_000_000))
+    /// `grace` = この読み直しだけの猶予(nil = `settleWaitSeconds`)。縮めてよいのは waitForChange の落ち着きの確認だけ(DR-339)
+    func rereadAfterGrace(_ driver: AppDriver, args: [String: Any], grace: Double? = nil) async throws -> SnapshotResponse {
+        try await Task.sleep(nanoseconds: UInt64(max(0, grace ?? settleWaitSeconds) * 1_000_000_000))
         return try await freshSnapshot(driver, args: args)
     }
 }

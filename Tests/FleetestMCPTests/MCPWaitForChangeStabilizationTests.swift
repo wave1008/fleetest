@@ -61,6 +61,39 @@ final class MCPWaitForChangeStabilizationTests: XCTestCase {
         XCTAssertFalse(text.contains("kept changing after the first difference"), text)
     }
 
+    /// 猶予の切り替え(DR-339): 受け付けるのは 0〜0.4 秒だけ・読めない値は無視して名乗る・既定は切り替え無し(0.4 秒)
+    func testChangeSettleGraceSwitchAcceptsOnlyShorterGraces() {
+        XCTAssertNil(MCPServer.changeSettleGrace(fromEnvironment: nil).value)
+        XCTAssertNil(MCPServer.changeSettleGrace(fromEnvironment: nil).warning)
+        XCTAssertEqual(MCPServer.changeSettleGrace(fromEnvironment: "0.2").value, 0.2)
+        XCTAssertEqual(MCPServer.changeSettleGrace(fromEnvironment: " 0 ").value, 0)
+        XCTAssertEqual(MCPServer.changeSettleGrace(fromEnvironment: "0.4").value, 0.4)
+        for bad in ["0.5", "-0.1", "fast", "", "nan"] {
+            let parsed = MCPServer.changeSettleGrace(fromEnvironment: bad)
+            XCTAssertNil(parsed.value, bad)
+            XCTAssertNotNil(parsed.warning, bad)
+        }
+        let server = MCPServer(write: { _ in }, recordSnapshot: { _, _, _ in })
+        XCTAssertEqual(server.settleWaitSeconds, 0.4, "既定の猶予")
+        XCTAssertNil(server.changeSettleGraceSeconds, "環境変数が無いのに既定を縮めている")
+    }
+
+    /// 縮めた猶予は waitForChange の落ち着きの確認に効く(読み直し3回 × 1 秒の既定なら 3 秒かかる台本)
+    func testChangeSettleGraceShortensOnlyTheSettleConfirmation() async throws {
+        let script = [Self.screen("base")]
+            + (0...MCPServer.changeSettleRereads).map { Self.screen("churn-\($0)") }
+        let driver = FakeDriver()
+        driver.scriptedSnapshots = script
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        server.settleWaitSeconds = 1.0
+        server.changeSettleGraceSeconds = 0
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let started = Date()
+        _ = try await server.call(tool: "ft_tap", args: ["x": 10.0, "y": 10.0, "snapshotAfter": true,
+                                                          "waitForChange": true])
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.0, "落ち着きの確認が縮めた猶予を使っていない")
+    }
+
     /// 台本の先頭1枚を ft_snapshot で基準にし、残りを操作後の読みとして流す
     private func runWaitForChange(script: [SnapshotResponse]) async throws -> String {
         let driver = FakeDriver()

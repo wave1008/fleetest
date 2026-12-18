@@ -170,6 +170,23 @@ final class MCPServer {
     /// (snapshotAfterBody 参照。既定 0.4 は実測に基づく調整値ではなく、1回だけの短い猶予)
     var settleWaitSeconds: Double = 0.4
 
+    /// waitForChange の「変わった後の落ち着きの確認」だけの猶予(秒)。nil = `settleWaitSeconds`(既定)。
+    /// 起動時に `FT_MCP_CHANGE_SETTLE_GRACE` から読む(DR-339。速さと引き換えに途中の木を「安定」と返す回が増える =
+    /// 0.4→0.2 で地図 iOS 5→13%。実測は DR-339 の割り切り)
+    var changeSettleGraceSeconds: Double? = MCPServer.changeSettleGrace(
+        fromEnvironment: ProcessInfo.processInfo.environment["FT_MCP_CHANGE_SETTLE_GRACE"]).value
+
+    /// 受け付けるのは 0〜0.4 秒(既定 0.4 より長くは縮める目的に合わない)。それ以外・読めない値は無視して名乗る
+    static func changeSettleGrace(fromEnvironment raw: String?) -> (value: Double?, warning: String?) {
+        guard let raw else { return (nil, nil) }
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        guard let seconds = Double(trimmed), seconds.isFinite, (0...0.4).contains(seconds) else {
+            return (nil, "FT_MCP_CHANGE_SETTLE_GRACE: ignored \"\(raw)\" — give seconds from 0 to 0.4;"
+                + " waitForChange keeps the default grace")
+        }
+        return (seconds, nil)
+    }
+
     /// ft_rotate の整定ポーリングの締め切り(秒)。**テストは 0 にする** —— cap
     /// (rotationSettleDeadlineSeconds ÷ pollInterval)が0本になり、
     /// 一度も整定しないフェイクドライバでもすぐに「未整定」の注記へ落ちる。
@@ -228,6 +245,13 @@ final class MCPServer {
         if !unknownNoteKeys.isEmpty {
             Self.logStderr("FT_MCP_NOTES_OFF: NOT a note key (ignored): "
                 + unknownNoteKeys.joined(separator: ", "))
+        }
+        // 落ち着きの確認の猶予を縮めた起動も名乗る(A/B の陽性対照。DR-339)
+        let grace = Self.changeSettleGrace(fromEnvironment: ProcessInfo.processInfo.environment["FT_MCP_CHANGE_SETTLE_GRACE"])
+        if let warning = grace.warning { Self.logStderr(warning) }
+        if let seconds = grace.value {
+            Self.logStderr("FT_MCP_CHANGE_SETTLE_GRACE: waitForChange re-reads after \(seconds)s"
+                + " (default \(settleWaitSeconds)s) — a tree still moving is more often reported as settled")
         }
         // 明細だけ畳む指定も同じ規律で名乗る(A/B の陽性対照。NoteCatalog.brief の宣言参照)
         if !NoteCatalog.brief.isEmpty {
