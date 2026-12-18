@@ -33,12 +33,24 @@ extension MCPServer {
         + " the OCR a run uses to locate a tap(linkText:) target (notes say `located by ocr`). Pass"
         + " fmAndVision: true to use the Foundation Models and Vision checks"
 
-    /// iOS で走らせた ft_run_scenario の応答に必ず添える。**ft_run_scenario の iOS は常に XCUITest**(ft_launch の iosMode とは無関係)なのに、
-    /// `fleetest run` / ft_start_run はプロファイルのモード(既定 inapp-boost)で走る。黙ると、
-    /// モードで割れる挙動(Compose の doubleTap・in-app に無い慣性)の結果を本番の結果と読まれる
-    static let iosXCUITestBridgeNote = "ℹ️ ran on the XCUITest bridge (ft_run_scenario always runs iOS through XCUITest)."
-        + " fleetest run and ft_start_run use the run profile's iOS mode (inapp-boost by default), so a step"
-        + " whose result depends on the bridge (a Compose doubleTap, scroll inertia) can differ there"
+    /// iOS で走らせた ft_run_scenario の応答に必ず添える。モードで割れる挙動(Compose の doubleTap・in-app に無い慣性)の結果を
+    /// 別のモードの結果と読まれないよう、走ったモードと決まり方を言う(`mode` = 実際に走ったモード)
+    /// `physical` = 実機(MCP は実機へ注入しない = プロファイルが inapp-boost でも xcuitest。`fleetest run` はプロファイルに従う)
+    static func iosRunModeNote(mode: String, fromProfile: Bool, physical: Bool) -> String {
+        let origin = !fromProfile
+            ? "a run without profile always uses XCUITest; pass profile to run in the profile's iOS mode (inapp-boost by default)"
+            : physical
+            ? "MCP runs a physical device through XCUITest only, whatever the profile's iOS mode — fleetest run follows the profile"
+            : "the run profile's iOS mode"
+        return "ℹ️ ran in iOS \(mode) mode (\(origin)). A step whose result depends on the bridge (a Compose doubleTap,"
+            + " scroll inertia) can differ in the other mode."
+    }
+
+    /// ft_run_scenario の台選びと供給が使う iOS のモード(profile のとき)。**プロファイルの台の mode**(`resolve()` が既定を埋める)・
+    /// 実機は xcuitest 扱い(MCP は実機へ注入しない)。profile 無しは xcuitest(呼び手が直接 `IOSMode.xcuitest`)
+    static func scenarioIOSMode(device: ResolvedDevice) -> String {
+        device.spec.isPhysical ? IOSMode.xcuitest : (device.spec.mode ?? IOSMode.inappBoost)
+    }
 }
 
 extension MCPServer {
@@ -328,7 +340,7 @@ extension MCPServer {
             let (platform, resolved, target) = try await resolveProfileTarget(
                 project: project, profileName: profileName,
                 platformArg: infos.first?.platform, fallback: .undeclaredScenario,
-                deviceName: chosenDeviceName, mode: IOSMode.xcuitest, prologue: &prologue)
+                deviceName: chosenDeviceName, mode: nil, prologue: &prologue)
             // **プロファイルの実行設定は丸ごと通す**(欄ごとに拾うと、足した欄が黙って落ちる)
             exec = ScenarioExecutionSettings(resolved)
             // heal 引数は override(未指定は resolved のまま)。FM を使わないので fm.enabled は見ない
@@ -429,7 +441,10 @@ extension MCPServer {
             exec = Self.withoutFMAndVision(exec)
             prologue.append(Self.fmAndVisionOffNote)
         }
-        if connection.platform == "ios" { prologue.append(Self.iosXCUITestBridgeNote) }
+        if connection.platform == "ios" {
+            prologue.append(Self.iosRunModeNote(mode: connection.recordedMode ?? IOSMode.xcuitest, fromProfile: args["profile"] != nil,
+                                                  physical: connection.physical))
+        }
         if let note = skipBuildStaleNote(args, project: project) { prologue.insert(note, at: 0) }
         var lines: [String] = prologue
         var passedCount = 0

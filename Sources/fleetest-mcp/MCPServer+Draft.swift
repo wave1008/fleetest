@@ -67,7 +67,6 @@ extension MCPServer {
         let (prunedScope, droppedCount, ignoredNumbers) = InteractionLog.prune(
             recorded, lastN: lastN,
             drop: try Self.intArrayArgument(args, "drop") ?? [])
-        if let refusal = Self.inAppBoostDraftRefusal(prunedScope) { throw MCPError(refusal) }
         guard !prunedScope.isEmpty else {
             return "Every recorded step was pruned away (\(recorded.count) recorded,"
                 + " \(droppedCount) dropped). Call ft_draft_scenario again with a smaller"
@@ -369,8 +368,6 @@ extension MCPServer {
         lastActionCallIDs[Self.sessionKey(args)] = Self.currentCallID
         var tagged = entry
         if tagged.deviceKey == nil { tagged.deviceKey = draftDeviceKey(args) }
-        // 撃った時点の実際の構成で印を付ける(設定ではなく bridges。inapp-boost を組めず XCUITest で動いた手は xcuitest)
-        if tagged.iosMode == nil { tagged.iosMode = Self.iosMode(forBridge: bridges[Self.sessionKey(args)]) }
         interactions.record(tagged)
     }
 

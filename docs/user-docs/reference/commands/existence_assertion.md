@@ -64,7 +64,7 @@ expectation {
   that text when the element is known to be a View or Compose component. In Flutter apps, and on devices where the component kind cannot be told, an
   element whose label is only read aloud and never drawn fails. To check only that it exists, write `exist("#formula", visibility: .any)`.
   The MCP check while writing does not run the visibility check, so this first fails in the real run.
-- **On iOS inapp-boost, decorative images inside a component are not in the tree.** An image that is not an accessibility element, such as the magnifying glass in a search bar, appears only in the xcuitest mode tree (the MCP checks while writing). So `exist("#magnifyingglass")` that passed while writing fails with `element not found` in the real run. Do not check decorative images; check the component itself (such as the `searchField`).
+- **On iOS inapp-boost, decorative images inside a component are not in the tree.** An image that is not an accessibility element, such as the magnifying glass in a search bar, appears only in the xcuitest mode tree (MCP checks without `profile`, or a launch in xcuitest to compare). So `exist("#magnifyingglass")` that passed in xcuitest fails with `element not found` in the real run. Do not check decorative images; check the component itself (such as the `searchField`).
 
 ### Link
 - [index](../../index.md)

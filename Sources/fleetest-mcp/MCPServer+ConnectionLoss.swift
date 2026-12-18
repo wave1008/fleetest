@@ -361,8 +361,8 @@ extension MCPServer {
     /// MCPServer に戻すと網羅が再び人の注意力頼みになる(`DeviceStateInvalidationTests` が落とす)
     ///
     /// **`keepingIOSMode` は同じ機の接続断だけ**(`forgetConnection`・同じ機でブリッジの種類が入れ替わった照合)。
-    /// 設定したモードを捨てると、明示した xcuitest が次の ft_launch で既定の inapp-boost に戻る。
-    /// udid も残す(別のセッションの鍵から同じ機の設定を引くため)。**機の入れ替わり・モードの切り替えでは残さない**
+    /// 設定したモードを捨てると、明示した xcuitest が次の ft_launch で既定(プロファイルの iosMode)に戻る。
+    /// udid も残す(in-app が今答えているかの門 `inAppBridgeAliveForProfile` が udid で問い合わせる)。**機の入れ替わり・モードの切り替えでは残さない**
     /// (別の機に前の機のモードを引き継がせない)
     func forgetDeviceState(_ key: String, keepingIOSMode: Bool = false) {
         let kept = keepingIOSMode ? sessions[key].flatMap { session in

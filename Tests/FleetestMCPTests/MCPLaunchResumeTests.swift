@@ -65,14 +65,4 @@ final class MCPLaunchResumeTests: XCTestCase {
         let message = try XCTUnwrap(result.first?["text"] as? String)
         XCTAssertTrue(message.contains(MCPServer.inAppBoostCaution), message)
     }
-
-    /// 起動の記録に実際のブリッジのモードが付く(inapp-boost の手を下書きから外す印)
-    func testLaunchEntryIsTaggedWithTheActualMode() async throws {
-        server.bridges[key] = "inapp"
-        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
-        XCTAssertEqual(server.interactions.entries.last?.iosMode, "inapp-boost")
-        server.bridges[key] = "xcuitest"
-        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
-        XCTAssertEqual(server.interactions.entries.last?.iosMode, "xcuitest")
-    }
 }

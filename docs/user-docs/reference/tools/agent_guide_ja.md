@@ -29,7 +29,7 @@
 7. **実行する。** `ft_run_scenario`。失敗は isError で返り、失敗したステップ・**失敗した瞬間の要素一覧と
    スクリーンショット**・レポートのパスが載る。まず要素一覧を読む —— スクリーンショットからは `#id` を
    読めない。
-   iOS では `ft_run_scenario` は常に XCUITest ブリッジで走り、既定では FM・Vision を使わない(可視性検証なし)。本番と同じ条件の確認は `ft_start_run`。
+   iOS では `ft_run_scenario` は `profile` を渡せばプロファイルのモード(既定は inapp-boost)で走り、既定では FM・Vision を使わない(可視性検証なし)。本番と同じ条件の確認は `ft_start_run`。
 
 ## シナリオの例
 

@@ -1,9 +1,9 @@
 // profile を渡さない探索(MCP の ft_*)向けのドライバ組み立て。
 //
-// モードは呼び手(MCP の ft_launch の `iosMode`)が渡す。**xcuitest モード**は、接続先が in-app ブリッジでも同じデバイスの
-// XCUITest ブリッジへ振り替える(無ければ XCUIBridgeResolver が起動する)。**inapp-boost モード**は、答えている in-app ブリッジを
-// 主に XCUITest ブリッジを予備にした構成(`HybridDriverComposition`)を組む。どちらも XCUITest を用意できなければ in-app へは
-// 落とさず断る。背面で止まって答えない in-app は、モードによらず XCUITest だけで答える(`bridge` の値が実際の構成)。
+// **profile を渡さない MCP の iOS は常に XCUITest**(DR-338)。接続先が in-app ブリッジでも、同じデバイスの XCUITest ブリッジへ
+// 振り替える(無ければ XCUIBridgeResolver が起動する)。in-app を主にしたハイブリッド構成は組まない —— in-app の合成タッチは
+// 注入される前提で作られていないアプリ(Apple マップの経路カード等)で効かないまま ok を返し、別アプリ・システムアラートの
+// 扱いでもブリッジを意識させた。XCUITest を用意できなければ in-app へは落とさず断る。
 
 import FTCore
 import Foundation
@@ -41,22 +41,18 @@ public enum ExploreDriverResolver {
         /// 指定ポート(in-app)を覚えると、ブリッジの照合がそちらへ問い合わせて毎回「ブリッジが変わった」と読み、
         /// 呼び出しのたびにドライバを作り直す(実地で踏んだ)
         public let port: UInt16
-        /// inapp-boost モードで組んだときの XCUITest 側(予備)のポート。それ以外は nil
-        public let xcuiPort: UInt16?
 
-        public init(driver: AppDriver, bridge: String, udid: String?, port: UInt16, xcuiPort: UInt16? = nil) {
+        public init(driver: AppDriver, bridge: String, udid: String?, port: UInt16) {
             self.driver = driver
             self.bridge = bridge
             self.udid = udid
             self.port = port
-            self.xcuiPort = xcuiPort
         }
     }
 
     /// 稼働中ブリッジを見て組み立てる。XCUITest ブリッジが要るケースでは
     /// XCUIBridgeResolver に探索/起動を任せる(起動を伴うと分単位ブロックし得る)
-    /// - Parameter mode: `IOSMode` の値。**既定値を置かない**(渡し忘れが黙って xcuitest 側へ倒れる)
-    public static func resolve(preferred: UInt16, mode: String, repoRoot: URL?,
+    public static func resolve(preferred: UInt16, repoRoot: URL?,
                                logger: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Resolved {
         let endpoint = repoRoot.map { BridgeEndpoint.load(port: preferred, repoRoot: $0) }
             ?? BridgeEndpoint(port: preferred)
@@ -112,20 +108,7 @@ public enum ExploreDriverResolver {
         let xcuiPort: UInt16? = resolution.endpoint.port == preferred ? nil : resolution.endpoint.port
         switch plan(preferred: preferred, bridge: "inapp", xcuiPort: xcuiPort) {
         case .rerouteToXCUI(let port):
-            // inapp-boost モードで in-app が答えているなら、振り替えずに in-app を主にして組む(止まった in-app は組めない)
-            if mode == IOSMode.inappBoost, suspended == nil, let repoRoot, let udid,
-               let bundleID = resolution.inApp?.bundleID ?? status?.sessionBundleID {
-                let attach = AppAttachDriver(port: port, host: resolution.endpoint.host, bundleID: bundleID,
-                                             physicalUDID: nil)
-                let probe = SimulatorAppProcess.recoveryProbe(simulatorUDID: udid)
-                let hybrid = HybridDriverComposition.inAppFirst(
-                    inApp: InAppDriver(repoRoot: repoRoot, udid: udid, port: preferred), attach: attach,
-                    foreignApp: SessionRecoveryDriver(base: BridgeClient(endpoint: resolution.endpoint),
-                                                      appIsRunning: probe, openURLAttachWaitSeconds: nil),
-                    bundleID: bundleID, appIsRunning: probe)
-                return Resolved(driver: hybrid, bridge: "inapp", udid: udid, port: preferred, xcuiPort: port)
-            }
-            logger("port \(preferred) is an in-app bridge — this session runs in xcuitest mode, so using the"
+            logger("port \(preferred) is an in-app bridge — MCP drives iOS through XCUITest, so using the"
                 + " XCUITest bridge of the same device (port \(port))")
             // endpoint をそのまま渡す(host だけ渡すと usb トンネルの token を落とす)
             return Resolved(driver: SessionRecoveryDriver(
@@ -164,7 +147,7 @@ public enum ExploreDriverResolverError: Error, LocalizedError {
         switch self {
         case .noXCUITestBridge(let port):
             "port \(port) is an in-app bridge, and no XCUITest bridge could be prepared on the same device —"
-                + " the XCUITest bridge is needed in both iOS modes. Start one with `fleetest bridge up --device <name>`"
+                + " MCP drives iOS only through XCUITest. Start one with `fleetest bridge up --device <name>`"
                 + " and try again"
         }
     }

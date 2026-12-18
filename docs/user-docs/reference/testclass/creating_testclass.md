@@ -258,7 +258,7 @@ class Checkout {
   `.minOS(ios: "18")` / `.minOS(android: "15")`, `.model("iPhone 1*")`, `.os("iOS 27*")`. `.model` / `.os` take the same `*` and `||` patterns as selectors,
   and `.os` must name the OS (`"iOS 27*"`, not `"27*"`).
   `.iosMode(.inappBoost)` / `.iosMode(.xcuitest)` is the mode an iOS device is driven in (the run profile's `iosMode`: `inapp-boost` / `xcuitest`); it does not constrain Android devices.
-  A physical device that could not use inapp-boost mode and ran in xcuitest mode counts as xcuitest. MCP `ft_run_scenario` always drives iOS in xcuitest mode.
+  A physical device that could not use inapp-boost mode and ran in xcuitest mode counts as xcuitest. MCP `ft_run_scenario` drives iOS in the profile's mode when `profile` is passed, otherwise in xcuitest mode.
 - `.minOS(ios:)` and `.minOS(android:)` are separate conditions, each limiting only its own OS: a `.minOS(android: "13")` alone does not exclude iOS devices, and `.minOS(ios: "27")` alone does not exclude Android devices. This lets you list both OS minimums in one `@RequiresDevice`. To restrict to one OS, add `.os` (e.g. `.os("Android *")` / `.os("iOS *")`).
 - Write the conditions as literals. A variable, a bad pattern, a `.os` without an OS name, conditions that contradict each other, or an empty list is a compile error.
   A test-level declaration in a `@RunInOrder` / `@RunOnSingleDevice` / `@RunOnSingleMachine` class is also a compile error (declare it on the class).

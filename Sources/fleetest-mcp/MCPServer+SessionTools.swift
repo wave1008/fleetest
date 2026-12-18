@@ -280,13 +280,11 @@ extension MCPServer {
     }
 
     /// 今の構成(XCUITest / inapp-boost のどちらか)のまま起動する本体。モードの決定と組み替えは `ftLaunch`(MCPServer+IOSModeLaunch.swift)
-    /// `afterLaunch`: 起動(launch / activate)が返った直後に1度呼ぶ(ProvisionLock の解放。snapshotAfter・waitFor の待ちまで持たない)
-    func launchOnCurrentComposition(_ args: [String: Any], afterLaunch: (() -> Void)? = nil) async throws -> [[String: Any]] {
-        var args = args   // inapp-boost の resume を XCUITest へ組み直したら、以後の記録・snapshotAfter は組み直した宛先で行う
+    func launchOnCurrentComposition(_ args: [String: Any]) async throws -> [[String: Any]] {
         resetOnceNotes(forScope: noteScope)   // 新しい探索の始まり = 初出の注記を数え直す(resetOnceNotes の doc)
         let bundleID = try Self.requiredStringArgument(args, "bundleId")
         if let refusal = Self.bridgeSelfRefusal(tool: "ft_launch", bundleID: bundleID) { throw MCPError(refusal) }
-        var launchKey = Self.sessionKey(args)
+        let launchKey = Self.sessionKey(args)
         var launchDriver = try await driver(args)
         let springBoardNote = await recheckXCUITestRunnerBeforeLaunch(args: args)
         var resumes = args["resume"] as? Bool == true
@@ -320,10 +318,8 @@ extension MCPServer {
                 let reason = outcome == .noInAppProcess
                     ? "no process with the in-app bridge is running on this device"
                     : "the app came to the front but its in-app bridge did not answer"
-                let rebuilt = try await rebuildOnXCUITest(args: args, key: launchKey, reason: reason)
-                launchKey = rebuilt.key
-                args = rebuilt.args
-                launchDriver = try await driver(rebuilt.args)
+                try await rebuildOnXCUITest(args: args, key: launchKey, reason: reason)
+                launchDriver = try await driver(args)
                 if outcome == .noInAppProcess { try await launchDriver.activate(bundleID: bundleID) }
                 resumeStayedNote = Self.resumeStaysOnXCUITestNote(reason: reason)
             }
@@ -332,7 +328,6 @@ extension MCPServer {
         } else {
             try await launchDriver.launch(bundleID: bundleID)
         }
-        afterLaunch?()
         // 以後の snapshot は「これの木か」を突き合わせられる(switchedAppNote)
         launchedBundleIDs[launchKey] = bundleID
         launchTimestamps[launchKey] = Date()
@@ -367,7 +362,7 @@ extension MCPServer {
         // **操作前の木と比べない**(outsideTheAppTree: true): 起動し直しは前と同じ最初の画面に着くのが普通で、resume は背面から
         // 戻した木と前面だった頃の木を比べることになる。どちらも一致して「効かなかったかも」と出て、撃ち直しを誘っていた(実測)
         // SpringBoard は常に走っていて attach するだけ = 走っていたかを確かめない分の「起動し直したかも」を言わない
-        let cautionLine = bridges[launchKey] == "inapp" ? Self.inAppBoostCaution + "\n" : ""
+        let cautionLine = inAppBoostDrivesItsOwnApp(key: launchKey) ? Self.inAppBoostCaution + "\n" : ""
         return text(cautionLine + resumeStayedNote + springBoardNote + (resumes && !attachesToSpringBoard
                                        ? Self.resumeSummary(bundleID: bundleID, wasRunning: wasRunningBeforeResume)
                                        : resumes ? "Activated: \(bundleID)"

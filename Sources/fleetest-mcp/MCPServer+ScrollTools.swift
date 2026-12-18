@@ -620,7 +620,7 @@ extension MCPServer {
                                           backDirection: Self.reversedDirection(direction)))
                 + Self.similarLabelsHint(selectorText, in: after)
                 + Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after), args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes,
-                                         inAppBridge: bridges[Self.sessionKey(args)] == "inapp"))
+                                         inAppBridge: inAppBoostDrivesItsOwnApp(key: Self.sessionKey(args))))
             // 投げられた DriverError があれば抱えたまま投げる(MCPError に畳むと notDelivered / deliveryUnknown / 接続断の案内が消える)。
             // 文面は組み終えたものをそのまま使う(元の文は reason の「execution error: …」に入っている)
             if let cause = outcome.thrownDriverError {
@@ -644,7 +644,7 @@ extension MCPServer {
                 + " Go back to the screen that has it and retry;"
                 + " scrollFrame: <container> keeps the swipes inside the list."
                 + Self.scrollAreaHint(after, args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes,
-                                         inAppBridge: bridges[Self.sessionKey(args)] == "inapp"))
+                                         inAppBridge: inAppBoostDrivesItsOwnApp(key: Self.sessionKey(args))))
         }
         // **木に居ること ≠ 画面に居ること**: FTCore 側のゲート(runScrollSearch)を通っても、
         // ここは独立した砦として残す。当たった要素が**すべて**中心画面外なら、探索は届いていない
@@ -664,7 +664,7 @@ extension MCPServer {
                 + " Pass scrollFrame: <container> to keep the swipes inside the right scroll area"
                 + " instead of falling back to a whole-screen swipe."
                 + Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after), args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes,
-                                         inAppBridge: bridges[Self.sessionKey(args)] == "inapp"))
+                                         inAppBridge: inAppBoostDrivesItsOwnApp(key: Self.sessionKey(args))))
         }
         // fallback 一致は成功だが、利用者が書いた式では見つからなかったことを伝える
         // (primary が空振りする式は将来また空振りしうる)
@@ -720,7 +720,7 @@ extension MCPServer {
         let scrollAreaNote = args["scrollFrame"] == nil ? (ScrollFrameCandidates.note(after) ?? "")
             : Self.lineNote(Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after),
                                                 args: args, isAndroid: isAndroid, swipes: outcome.scrollSwipes,
-                                         inAppBridge: bridges[Self.sessionKey(args)] == "inapp"))
+                                         inAppBridge: inAppBoostDrivesItsOwnApp(key: Self.sessionKey(args))))
         // **利用者が渡した式をそのまま残す**(F): 探索はセレクタで書くのが DSL の形なので、
         // ここだけは解決後の要素ではなく渡された式が正しい下書きになる
         var scrollStep = FlowStep(action: "scrollTo", locator: selector.primary)

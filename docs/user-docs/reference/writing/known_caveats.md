@@ -53,7 +53,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A failing `screen rendering check` is not a scenario mistake](../commands/existence_assertion.md#notes) — the iOS Simulator stopped drawing text; run again without rewriting, and restart the Simulator if it repeats.
 - [`exist(sel, visibility: .hidden)` checks that the element is not drawn](../commands/existence_assertion.md#notes) — buttons, images, description-only labels and input fields with no text fail as undecidable unless off the screen (use `notExist` or `.any`), whether the keyboard hides an element depends on the screen size, and so do a pattern at the text's position (transparent text over a gradient or an image), a different or partial text being read and a screen that is not drawn at all; to check that it left the tree, use `notExist`.
 - [The visibility check looks for the label even with `#id`](../commands/existence_assertion.md#notes) — spoken-only labels of Android View and Compose components are not required to be drawn; in Flutter apps and where the component kind cannot be told, an element whose label is never drawn fails; use `visibility: .any` to check only that it exists.
-- [Decorative images inside a component are not in the iOS inapp-boost tree](../commands/existence_assertion.md#notes) — the magnifying glass in a search bar and the like appear only in the xcuitest mode tree (MCP while writing) and fail with `element not found` in the real run. Check the component itself.
+- [Decorative images inside a component are not in the iOS inapp-boost tree](../commands/existence_assertion.md#notes) — the magnifying glass in a search bar and the like appear only in the xcuitest mode tree (MCP without `profile` and the like) and fail with `element not found` in the real run. Check the component itself.
 
 ### Find by image (findImage, findImages, existImage)
 - [Distance is recorded](../commands/find_image.md#notes) — read the recorded distance and number of candidates to choose `threshold`.
@@ -337,7 +337,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [In a dry-run, ifCanSelect shows "→ true" whatever the condition](../running/dry_run.md#notes) — it walks both blocks. Check which way a branch goes in a device run.
 
 ### Exploring with MCP (ft_*)
-- [In iOS inapp-boost mode a tap that had no effect can report success](../tools/mcp_server.md#notes) — It happens in system apps launched without `profile`, among others. If in doubt, pass `iosMode: "xcuitest"` to `ft_launch` and compare; when writing a scenario, explore in xcuitest mode from the start.
+- [In iOS inapp-boost mode a tap that had no effect can report success](../tools/mcp_server.md#notes) — If in doubt, pass `iosMode: "xcuitest"` to `ft_launch` and compare. Only the profile's app runs in inapp-boost; other apps always run in xcuitest.
 
 ### Comments in the run log
 - [Indentation inside a function does not add the depth of the calling line](../testclass/testcode_structure.md#step-comments-appear-in-the-run-log) — the run log indentation comes only from the nesting inside the function; steps in a function called from inside a `for` or `ifCanSelect` are not indented further.

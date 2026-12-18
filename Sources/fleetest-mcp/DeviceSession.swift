@@ -14,10 +14,10 @@ import FTCore
 struct DeviceSession {
     var driver: AppDriver?
     /// 「実際に主となったブリッジ」。iosModeHint がこれで助言を出し分ける
-    /// (引数からは決まらない: profile 無しでも in-app を掴めば inapp-boost モード)
+    /// (引数からは決まらない: profile の自アプリの ft_launch が inapp-boost を組んだときだけ inapp)
     var bridge: String?
     /// ft_launch の `iosMode`(明示)か既定が決めた iOS のモード(`MCPServer+IOSMode.swift`)。**`bridge`(実際の構成)とは別**:
-    /// 既定の inapp-boost が組めず XCUITest で続けているときも設定は inapp-boost のまま残る。
+    /// 既定の inapp-boost(profile の自アプリ)が組めず XCUITest で続けているときも設定は inapp-boost のまま残る。
     /// 次の ft_launch が引き継ぐ元で、`forgetConnection`(同じ機の接続断)は残し、機の入れ替わり・モードの切り替えは捨てる
     var iosMode: IOSModeSetting?
     /// **直前にエージェントへ返した木**。ref を撃つ直前に撮り直して同じ要素を引き直すための起点

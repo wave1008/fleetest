@@ -150,9 +150,8 @@ extension MCPServer {
         `selector` (same syntax and resolution as a scenario line, matched on a fresh tree) and it survives \
         redraws, alerts and scrolls that make refs stale; the passing step is a scenario line as written. \
         Use ref (or x/y) only for parts with no label or id. If a selector matches several elements, the one a \
-        scenario line would pick is acted on and the reply says so (in iOS xcuitest mode an unscoped [n] or the first of several can differ from an inapp-boost run); if it \
-        matches none, nothing is sent and the call is refused, naming any alert in front of the app. \
-        When writing a scenario, ft_launch with iosMode: \"xcuitest\".
+        scenario line would pick is acted on and the reply says so (on iOS a profile's own app runs in inapp-boost, other targets in xcuitest; an unscoped [n] can differ between the two); if it \
+        matches none, nothing is sent and the call is refused, naming any alert in front of the app.
 
         Exploring included (but while writing a scenario, step through screens you have not seen one call at a time): \
         whenever the tree you just read already shows the targets of the next two or \
@@ -316,11 +315,11 @@ extension MCPServer {
             "resume": ["type": "boolean", "description": "Bring it to front WITHOUT terminating (state "
                 + "kept)"],
             "iosMode": ["type": "string", "enum": ["inapp-boost", "xcuitest"], "description": "iOS only; "
-                + "only ft_launch takes it. How the device is driven. Omitted: the device's previous mode, "
-                + "or inapp-boost on its first launch (falls back to xcuitest with a note when it cannot be "
-                + "built, e.g. a physical device without profile). \"xcuitest\": the mode to use when WRITING a "
-                + "scenario (inapp-boost can report a tap ok that had no effect, and its steps cannot be "
-                + "drafted). Changing the mode rebuilds the session: refs and the tree are discarded"],
+                + "only ft_launch takes it. Omitted: the previous setting for this profile, at first the profile's iOS mode (inapp-boost unless the profile sets xcuitest) when you pass profile and launch the profile's own app "
+                + "(falls back to xcuitest with a note when it cannot be built, e.g. a physical device), "
+                + "xcuitest for everything else. \"inapp-boost\" is only for the profile's own app (anything else is "
+                + "refused before launching); \"xcuitest\" always works. Changing the mode rebuilds the session: refs "
+                + "and the tree are discarded"],
         ], extra: afterActionProperties(waitForChange: false), required: ["bundleId"]),
         tool("ft_open_url", "Deliver a URL/deep link WITHOUT restarting the app (unlike ft_launch); the "
             + "destination is pushed over the current screen. Delivery is async, so snapshotAfter waits "

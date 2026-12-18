@@ -30,7 +30,7 @@ read the runbook when you need the full rules.
 7. **Run.** `ft_run_scenario`. A failure is isError and carries the failing step, **the element
    list and a screenshot at the moment of failure**, and the report path. Read the element list
    first — the screenshot cannot give you an `#id`.
-   On iOS `ft_run_scenario` always runs on the XCUITest bridge and, by default, without FM/Vision (no text visibility check); confirm under production conditions with `ft_start_run`.
+   On iOS `ft_run_scenario` runs in the profile's mode (inapp-boost by default) when `profile` is passed and, by default, without FM/Vision (no text visibility check); confirm under production conditions with `ft_start_run`.
 
 ## A scenario
 

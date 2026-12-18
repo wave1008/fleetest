@@ -74,7 +74,7 @@ cwd(あなたのパッケージ)とは別物です。
 | `ft_gesture` | 指ごとの時刻つき経路を1本の連続タッチとして再生する(区切りで指を離さない)—— パターンロック・長押しからのドラッグ・独自の複数指ジェスチャ用。絶対座標のみ・ref/セレクタ形は無い |
 | `ft_screenshot` | 視覚確認用のスクリーンショット画像 |
 | `ft_capture_element` | 要素を画像分類器の学習用画像として保存し、学習の点検結果を返す(`checkIsON` / `imageIs` の学習用画像。[imageIs](../commands/image_assertion_ja.md))。`variant`(プロファイルが宣言するバリアントの名前。`profile` と `selector` が必須で `ref` は使えない。外観・文字サイズだけ)を付けると、端末をそのバリアントの表示条件にし、画面が落ち着くのを待ってからセレクタで要素を探し直して撮り、`<日時>-variant-<名前>.png` で保存し、終わりに開始時の値へ戻して読み返します。戻せなかったときは応答に出ます。向きを持つバリアントは使えません(プロファイルの最上位に `orientation` があると全バリアントが受け継ぐので、使えません)。`name` とは併用できません。保存しなかったとき(画面が落ち着かない・要素が見つからない など)は理由が返ります。バリアント用の画像を足すときだけ使い、そのバリアントの画像が既にあるときは追加で撮らないでください |
-| `ft_list_scenarios` / `ft_run_scenario` | シナリオ一覧 / 決定的実行(自動ビルド込み。コンパイルエラーはそのまま返る)。バリアントのあるプロファイルでは `variant` に名前を1つ渡せ、省くと宣言の最初のバリアントで1回だけ回し、応答にその旨が出る(バリアントの無いプロファイルで `variant` を渡すとエラーになる)。`id` にクラス名を渡すと `fleetest run` と同じく `@Deleted`/`@Draft` 以外の全本を順に流す。`profile:` は `port`/`serial`/`platform`/`udid` と併用できない。**`fleetest run` と違い、プロファイルの setup/teardown スクリプト・run 開始時の home・`results/` への記録は行わない**。また **iOS では常に XCUITest ブリッジで走る**(`fleetest run` はプロファイルのモード = 既定 inapp-boost)ので、Compose Multiplatform のダブルタップのようにモードで結果が分かれるステップは本番と違いうる(応答にもそう出る)(フルの run は CLI で)。アプリを入れるのは、`autoInstall` のアプリを持つ `profile:` を iOS で指定したときだけ(ワークスペースへコピーし、入っている版が古ければインストールする)。それ以外は `ft_install` で入れておく。**失敗は isError で返り**、失敗したステップ・失敗した瞬間の要素一覧とスクリーンショット(最初に落ちた1本だけ)・レポートパスが載る。**既定では FM と Vision を使わずに動く**(テキストの可視性検証なし・`screenLooksLike` のステップは飛ばす・`checkIsON` はツリーだけで読む)。使うときは `fmAndVision: true`。`heal`(フィンガープリント照合の上書き。既定はプロファイルの値、無ければ false)を渡せる。`scripts/compose.yaml` のサービスは起動しない(先に `ft_services` で上げておく) |
+| `ft_list_scenarios` / `ft_run_scenario` | シナリオ一覧 / 決定的実行(自動ビルド込み。コンパイルエラーはそのまま返る)。バリアントのあるプロファイルでは `variant` に名前を1つ渡せ、省くと宣言の最初のバリアントで1回だけ回し、応答にその旨が出る(バリアントの無いプロファイルで `variant` を渡すとエラーになる)。`id` にクラス名を渡すと `fleetest run` と同じく `@Deleted`/`@Draft` 以外の全本を順に流す。`profile:` は `port`/`serial`/`platform`/`udid` と併用できない。**`fleetest run` と違い、プロファイルの setup/teardown スクリプト・run 開始時の home・`results/` への記録は行わない**。iOS では `profile:` を渡せばプロファイルのモード(既定 inapp-boost)で走り、渡さなければ xcuitest で走る(フルの run は CLI で)。アプリを入れるのは、`autoInstall` のアプリを持つ `profile:` を iOS で指定したときだけ(ワークスペースへコピーし、入っている版が古ければインストールする)。それ以外は `ft_install` で入れておく。**失敗は isError で返り**、失敗したステップ・失敗した瞬間の要素一覧とスクリーンショット(最初に落ちた1本だけ)・レポートパスが載る。**既定では FM と Vision を使わずに動く**(テキストの可視性検証なし・`screenLooksLike` のステップは飛ばす・`checkIsON` はツリーだけで読む)。使うときは `fmAndVision: true`。`heal`(フィンガープリント照合の上書き。既定はプロファイルの値、無ければ false)を渡せる。`scripts/compose.yaml` のサービスは起動しない(先に `ft_services` で上げておく) |
 | `ft_start_run` / `ft_run_status` / `ft_stop_run` | `fleetest run --profile` と同じ本番の実行。`ft_start_run` は裏で始めてすぐ返り(`profile` 必須・`scenario` / `folder` は配列(`scenario` には `Class.method@variant` でバリアント1つの単位も書ける)・`variant` はバリアント名の配列・`failed`・`broadcast`・その回だけ別のマシンへ送る `runner` = 登録済みのマシン名か `local`)、`ft_run_status` が進み具合と結果(runID・合否・失敗したシナリオのレポート・ログの末尾)を返す。結果を待つときは `ft_run_status` に `waitSeconds`(1回で最大 50 秒)を渡すと、終わった時点か指定の秒数で返る(何度も呼び直さずに済む。50 を超える指定は 50 秒にする)。まだ走っていれば応答の先頭にそう出るので、同じ呼び出しを繰り返す。待っている間は他の ft_*(`ft_stop_run` も)はその応答まで待つ。止めるのは `ft_stop_run`(SIGTERM)。結果の履歴(`results/`)・録画・セットアップ/後処理のスクリプトまで含む。MCP サーバーの中で動くので、シェルのサンドボックスの中のエージェント(Codex の既定など)からも使える。同時に動かせるのはこのサーバーから1本。**この Mac で別の run が走っていると既定ではすぐ終わる**(1台の Mac で同時に走る run は1本)—— 並んで待たせるときは `waitLockSeconds`(待つ上限の秒数。`fleetest run --wait-lock` と同じ)を渡す。並んで待っている run も `ft_stop_run` で止められる。**`ft_run_scenario` と同じく、`fmAndVision: true` を渡さなければ FM と Vision を使わずに動く**(プロファイルの4つのスイッチを `--set` で切る) |
 | `ft_services` | `scripts/compose.yaml` が宣言するサービスを、探索・ライブ操作のために起動・停止・確認する(`fleetest services up` / `down` / `status` と同じ)。`action`: `up` / `down` / `status`・`profile`(すべての実行プロファイルが同じワークスペースなら省略可)・`project`・`physical`・`androidSerials`(文字列の配列)。`ft_start_run` と同じく承認を求める(下記)。詳細は[アプリが依存するサービス](../writing/services_ja.md) |
 | `ft_results` | 結果の履歴。`fleetest results <query>` と同じ文面(JSON は無い)。`query` は必須で `list` / `summary` / `flaky` / `trend`(`scenario` 必須) / `devices` / `slow` / `insights` / `log`(1 run のシナリオごとの実行ログ。`runId`・既定 `latest`)。任意: `since`(既定 `90d`・`log` では使わない)・`scenario`・`limit`(`list` / `slow`)・`minRuns`(`flaky`)。ファイルを読むだけなので、シェルのサンドボックスの中のエージェント(Codex の既定など)からも使える |
@@ -101,20 +101,22 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 
 ## iOS のモード選択
 
-**MCP の iOS は、シナリオの実行と同じく既定で inapp-boost モードで動きます。** モードを変えられるのは `ft_launch` の
-`iosMode`(`"inapp-boost"` / `"xcuitest"`)だけです。デバイスは `udid` で指定し、`port` は渡さずにおきます。
+**MCP の iOS は既定で xcuitest モードで動きます。** inapp-boost モードになるのは、`profile` を渡した `ft_launch` で、
+そのプロファイルのアプリを起動したときだけです。シナリオを書くときはこの形で探索するので、シナリオの本番と同じモードで
+セレクタを確認できます。モードを変えられるのは `ft_launch` の `iosMode`(`"inapp-boost"` / `"xcuitest"`)だけです。
 
-- そのデバイスで最初の `ft_launch` で `iosMode` を省くと inapp-boost になります。2回目以降に省くと、前回のモードを
-  引き継ぎます(デバイスごと、`profile` を渡すならその `profile` ごと。MCP サーバーが動いている間だけ)。`profile` を渡しても同じで、プロファイルの `iosMode` は使いません。
-- **シナリオを書くときは、最初の `ft_launch` に `iosMode: "xcuitest"` を渡します。** セレクタの数え方がモードで
-  違うため、inapp-boost で確認した `[n]` がシナリオで別の要素を指すことがあります。`ft_draft_scenario` は、
-  inapp-boost で実行した手を含む下書きを受け付けません。`ft_run_scenario` はいつも xcuitest モードで走ります。
-- inapp-boost モードの応答には、毎回1行の注意が付きます。アプリの中で合成したタップは、アプリによっては
-  効かないまま成功を返します。手が効いていないように見えたら、`ft_launch` に `iosMode: "xcuitest"` を渡して比べます。
-- `profile` を渡さないときは、システムのアプリ(マップ・設定など)にも in-app ブリッジを入れて起動します。
-- inapp-boost モードにできないとき(実機・SpringBoard・アプリへの注入の失敗)は、既定の inapp-boost なら
-  xcuitest モードで続けて理由を応答に書きます。`"inapp-boost"` を明示したとき(前回明示したモードを省略で引き継いだときも)は、
-  呼び出しは失敗します。
+- `profile` のアプリを `iosMode` を省いて起動すると、プロファイルの `iosMode` のモード(書いていなければ inapp-boost)になります。`iosMode: "xcuitest"` を渡すと xcuitest になり、
+  以後の省略はそのモードを引き継ぎます(`profile` ごと。MCP サーバーが動いている間だけ)。
+- `profile` を渡さない呼び出し(`udid` の指定)・プロファイル以外のアプリ・SpringBoard は、いつも xcuitest です。
+  このとき `iosMode: "inapp-boost"` を渡すと、何も起動せずに失敗します。
+- セレクタの数え方はモードで違います。xcuitest で確認した `[n]` や複数一致の先頭は、inapp-boost で回すシナリオでは別の
+  要素を指すことがあります。シナリオのために探索するときは、必ず `profile` を渡します。
+- inapp-boost モードの応答には、毎回1行の注意が付きます。アプリの中で合成したタップは、効かないまま成功を返すことが
+  あります。手が効いていないように見えたら、`ft_launch` に `iosMode: "xcuitest"` を渡して比べます。比べ終えたら、
+  `iosMode: "inapp-boost"` を渡して起動し直します(省くと xcuitest を引き継ぎます)。
+- プロファイルのデバイスが実機のときは inapp-boost にできないので、xcuitest で続けて理由を応答に書きます。
+  `"inapp-boost"` を明示したとき(前回明示したモードを省略で引き継いだときも)は、呼び出しは失敗します。
+- `ft_run_scenario` は、`profile` を渡せばプロファイルのモードで走ります。
 - モードの切り替えでブリッジを組み直したときは、そのデバイスの ref と記憶が捨てられ、応答がそう言います。
   `ft_snapshot` を撮り直してください。
 - `ft_launch` より前の呼び出しは XCUITest ブリッジで答えます。ほかのツールに `iosMode` を渡すと失敗します。
@@ -124,9 +126,9 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 
 ## 注意点
 
-- iOS の inapp-boost モードでは、アプリの中で合成したタップが、効かないまま成功を返すことがあります。注入を前提にしない
-  アプリ(`profile` を渡さずに起動したシステムのアプリなど)で起きます。手が効いていないように見えたら、`ft_launch` に
-  `iosMode: "xcuitest"` を渡して比べます。シナリオを書くときは、最初から xcuitest モードで探索します。
+- iOS の inapp-boost モードでは、アプリの中で合成したタップが、効かないまま成功を返すことがあります。手が効いていないように
+  見えたら、`ft_launch` に `iosMode: "xcuitest"` を渡して比べます。inapp-boost になるのは `profile` のアプリだけで、
+  ほかのアプリはいつも xcuitest で動きます。
 
 ## シナリオに写すときの違い
 

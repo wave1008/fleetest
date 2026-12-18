@@ -66,11 +66,11 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   **`ft_status` / `ft_snapshot` / `ft_tap` / `ft_type` / `ft_swipe` / `ft_launch` すべてに、
   後で `ft_run_scenario` へ渡すのと同じ `profile` を渡すこと**。
 - **マップ・キャンバス系の画面は `ft_pinch` / `ft_double_tap` / `ft_drag` で実際に試してから書く**
-  (`profile` は上の原則どおり渡す = 同じデバイス)。**シナリオ作成中の MCP の iOS は xcuitest モードで動かす**
-  (下の手順3で最初の `ft_launch` に `iosMode: "xcuitest"` を渡す。セレクタの数え方がモードで割れ、inapp-boost で採った
-  `[n]` が別の要素を指しうるため。`ft_draft_scenario` は inapp-boost で実行した手を含む下書きを断る)ので、Compose の
-  ダブルタップや Flutter のピンチのように、モードで結果が割れる操作は MCP では本番(既定の inapp-boost モード)と違いうる
-  (理由と実測は docs/commands.md)。そうした手が効いたかどうかは、`ft_start_run`(プロファイルのモードで走る)で確かめる。
+  (`profile` は上の原則どおり渡す = 同じデバイス)。**MCP の iOS は、`profile` を渡してそのプロファイルのアプリを
+  起動したときだけ本番と同じモード(プロファイルの `iosMode`。既定は inapp-boost)で動く**。`profile` を渡さない呼び出し・
+  ほかのアプリは xcuitest になり、セレクタの数え方(`[n]`・複数候補の先頭)が本番と割れうるので、探索には必ず `profile` を渡す。
+  inapp-boost では、タップが効かないまま成功を返すことがある(応答に1行の注意が付く)。疑わしい手は `ft_launch` に
+  `iosMode: "xcuitest"` を渡して比べ、比べ終えたら `iosMode` を省かずに `"inapp-boost"` で起動し直す(省くと前回の xcuitest を引き継ぐ)。
 - **人間チェックポイント(🧑)では停止**して、テストの意図・期待結果を確認する。何をテストしたいのかは
   エージェントが勝手に決めない。ただし確認は**推奨案を1つ出して短く承認を取る**形にする(多肢の重い
   設問で意思決定を丸投げしない。セレクタ・経路・後始末など既定で決められることは決めて進める)。
@@ -146,8 +146,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
    `ft_services`(`action: up`・同じ `profile`)で起こす。終わっても `down` しない(`ft_start_run` が引き取って起こし直す)。
    `ft_run_scenario` はサービスを起こさないので、書いている途中の確認もこの `up` が前提。
 2. `ft_status`(profile 指定)で接続を確認。未起動なら実行プロファイルのデバイスを起動しておく。
-3. `ft_launch`(bundleId=対象アプリ・profile 指定・**iOS は `iosMode: "xcuitest"`**)で先頭画面へ。モードは
-   以後の `ft_launch` に引き継がれるので、渡すのは最初の1回でよい(省略した最初の `ft_launch` は inapp-boost になる)。
+3. `ft_launch`(bundleId=対象アプリ・profile 指定)で先頭画面へ。
 4. **画面ごとに `ft_snapshot`** を撮り、各行 `[ref] Type "label" id=... (x,y WxH)` から
    **セレクタに使う id / ラベル / 型を控える**。`ft_tap` / `ft_type` / `ft_long_press` は **`selector:`(`#id`・ラベル)で撃つのを基本**にし(再描画・アラートで ref が古くなっても外れず、通った手がそのままシナリオの行になる。渡すセレクタも、対象を1つに決める一番短い形で選ぶ。データの状態で変わる番号を含む id と画面に見えない要素は避ける = 全文はステップ3で読む `dsl-reference.md` の「セレクタの規約」)、
    ラベルも id も無い部品だけ ref / 座標を使って、フローを1手ずつ進め、遷移の各画面でまた snapshot する。これが CAE の action と expectation の素になる。
@@ -188,7 +187,7 @@ ref・座標で撃った手のセレクタはツールの推奨のままなの�
 
 **期待値(`textIs` の文字・`checkIsON` 等の状態)も推測しない**。取るのは次のどちらかだけ:
 - 仕様書(testbase)・依頼文に書いてある値
-- **シナリオと同じ手順を `ft_batch` で流した直後**に読んだ値。`ft_batch` は DSL と同じ実行器で撃つ(iOS は `ft_run_scenario` と同じく XCUITest)。
+- **シナリオと同じ手順を `ft_batch` で流した直後**に読んだ値。`ft_batch` は DSL と同じ実行器で撃つ(iOS のモードはそのデバイスの `ft_launch` で決まったもの)。
   `launch:` で起動から始め、`steps` にシナリオの action と同じ操作を `ft_batch` の書式(括弧なし・引数は引用符で区切る)で並べ、
   返った最後の画面の木から読む。探索の別の時点で見た値(画面を開いた直後の初期値・別の操作の後の値)を写さない ——
   探索の `ft_scroll_to` 等とシナリオの命令は同じ状態に着くとは限らない(`ft_scroll_to` で大きく動かした一覧が、
@@ -367,9 +366,8 @@ id の照合は**ステップ2で木を返させた画面ぶんだけ**効く(�
   `@Draft("理由")` を付けるか(`@Draft` はクラスか `@Test` に付き、付けたテストは一括実行から外れる = 通る場面ごと外さない)、
   削った場面とその理由(失敗文)を完了報告に書く(黙って削ると、利用者には範囲の狭いテストの緑だけが見える)。
   ロケータの指紋照合による自己修復は既定で有効(`--profile` の run)。止めるときだけ `heal: false`(FM は使わない)。
-  `ft_run_scenario` は iOS では常に XCUITest ブリッジで走り、既定では FM と Vision を使わない(テキストの
-  可視性検証なし・`screenLooksLike` は飛ばす)。本番(`fleetest run` / `ft_start_run`)の既定は inapp-boost
-  モードで可視性検証もあるので、**完了と報告する前に必ず `ft_start_run` で1回回す**(`ft_run_scenario` の緑は
+  `ft_run_scenario` は `profile` を渡せばプロファイルのモード(既定は inapp-boost)で走るが、既定では FM と Vision を使わない(テキストの
+  可視性検証なし・`screenLooksLike` は飛ばす)。本番(`fleetest run` / `ft_start_run`)は可視性検証もあるので、**完了と報告する前に必ず `ft_start_run` で1回回す**(`ft_run_scenario` の緑は
   可視性検証なしの緑。開いたドロワーの下の文字・画面外の要素の検証は、ここで初めて赤になる)。
   **`ft_start_run` も MCP なので既定では FM と Vision を使わない** —— 本番と同じ可視性検証をさせるには `fmAndVision: true` を渡す。
   1台の Mac で run は同時に1本なので、同じ Mac で別の run が走っていると断られる。待つなら `waitLockSeconds` を渡す。

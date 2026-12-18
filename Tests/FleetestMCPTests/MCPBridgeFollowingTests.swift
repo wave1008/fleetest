@@ -1,9 +1,10 @@
-// **MCP の iOS のモードは ft_launch の iosMode だけで決まる**ことを固定する(初回の省略は inapp-boost・以後の省略は引き継ぎ・
-// 他のツールは断る)。決め方は純粋関数 `IOSModeDecision` の表で、組み立ての配線(profile 供給のモード・inapp-boost の構成を
-// 作る場所)はソースで固定する。
+// **MCP の iOS のモードは ft_launch の iosMode だけで決まる**ことを固定する(既定は xcuitest・inapp-boost は profile を渡して
+// そのプロファイルの自アプリを起動したときだけ・他のツールは断る)。入口の分け方は純粋関数 `IOSModeDecision.launchScope`、
+// 自アプリの決め方は `IOSModeDecision.decide` の表で、組み立ての配線(profile 供給のモード・inapp-boost の構成を作る場所)は
+// ソースで固定する。
 //
 // **実ブリッジに触らない**: iosDriver / ExploreDriverResolver は XCUIBridgeResolver でブリッジを探し、無ければ
-// 起動まで試みる(ユニットテストから手元のデバイスを動かしうる)。実際の注入・巻き戻しはデバイス実行で確かめる。
+// 起動まで試みる(ユニットテストから手元のデバイスを動かしうる)。実際の注入はデバイス実行で確かめる。
 
 import XCTest
 import FTCore
@@ -26,33 +27,99 @@ final class MCPBridgeFollowingTests: XCTestCase {
             .joined(separator: "\n")
     }
 
-    /// **inapp-boost の構成(InAppDriver / ハイブリッド合成)を作る場所は決まっている**: MCPServer+Driver.swift の
-    /// 素の経路(XCUITest = iosDriver)に無く、ExploreDriverResolver では inapp-boost モードの条件の内側にだけ在る。
-    /// 変異: Driver.swift に合成を戻す / 条件を外すと落ちる
+    /// **inapp-boost の構成(InAppDriver / ハイブリッド合成)を作る場所は決まっている**: profile 供給の MCPServer+IOSMode.swift だけ。
+    /// MCPServer+Driver.swift の素の経路(XCUITest = iosDriver)にも ExploreDriverResolver(profile 無し = 常に xcuitest)にも無い。
+    /// 変異: Driver.swift や ExploreDriverResolver に合成を戻すと落ちる
     func testInAppBoostCompositionOnlyWhereTheModeAsksForIt() throws {
         let driverSource = try code("Sources/fleetest-mcp/MCPServer+Driver.swift")
         for forbidden in ["InAppDriver(", "HybridFallbackDriver(", "HybridDriverComposition."] {
             XCTAssertFalse(driverSource.contains(forbidden), "MCPServer+Driver.swift が \(forbidden) を組んでいる(組む場所は MCPServer+IOSMode.swift)")
         }
         let resolver = try code("Sources/FTBridgeClient/ExploreDriverResolver.swift")
-        let guardRange = try XCTUnwrap(resolver.range(of: "if mode == IOSMode.inappBoost"), "inapp-boost モードの条件が無い")
-        let composeRange = try XCTUnwrap(resolver.range(of: "HybridDriverComposition.inAppFirst("))
-        XCTAssertLessThan(guardRange.lowerBound, composeRange.lowerBound, "合成が inapp-boost モードの条件より前に在る")
+        XCTAssertFalse(resolver.contains("HybridDriverComposition"), "profile 無し(ExploreDriverResolver)は inapp-boost を組まない")
+        XCTAssertFalse(resolver.contains("mode:"), "ExploreDriverResolver がモードを受けている(profile 無しは常に xcuitest)")
         let mode = try code("Sources/fleetest-mcp/MCPServer+IOSMode.swift")
         XCTAssertTrue(mode.contains("HybridDriverComposition.inAppFirst("), "profile 供給の inapp-boost の構成が無い")
     }
 
-    /// **profile 経路の供給モードは呼び手が渡す**(ft_run_scenario は常に xcuitest・直接操作は ft_launch の設定)。
-    /// プロファイルの mode は使わない
+    /// **profile 経路の供給モードは呼び手が渡す**(直接操作は ft_launch の設定・ft_run_scenario はプロファイル自身のモード)
     func testProfileProvisioningTakesTheModeFromTheCaller() throws {
         let source = try code("Sources/fleetest-mcp/MCPServer+Dispatch.swift")
-        XCTAssertTrue(source.contains("requested: mode") && source.contains("spec.mode = suppliedMode"), "供給のモードを呼び手の引数にしていない")
+        XCTAssertTrue(source.contains("requested: requestedMode") && source.contains("spec.mode = suppliedMode"), "供給のモードを呼び手の引数にしていない")
+        XCTAssertTrue(source.contains("mode ?? Self.scenarioIOSMode(device: device)"), "mode が nil のときプロファイルのモードを使っていない")
         XCTAssertFalse(source.contains("spec.mode = \"xcuitest\""), "モードを固定している")
         XCTAssertTrue(source.contains("devices: [(device.name, spec)]"), "差し替えた spec を供給へ渡していない")
         let scenario = try code("Sources/fleetest-mcp/MCPServer+ScenarioTools.swift")
-        XCTAssertTrue(scenario.contains("mode: IOSMode.xcuitest"), "ft_run_scenario が xcuitest を渡していない")
+        XCTAssertTrue(scenario.contains("deviceName: chosenDeviceName, mode: nil,"), "ft_run_scenario がプロファイルのモードで供給していない")
+        XCTAssertFalse(scenario.contains("mode: IOSMode.xcuitest,"), "ft_run_scenario が xcuitest を渡している")
         let driver = try code("Sources/fleetest-mcp/MCPServer+Driver.swift")
         XCTAssertTrue(driver.contains("mode: modeSetting?.mode ?? IOSMode.xcuitest"), "ft_launch の前は xcuitest で供給する")
+        let deviceRequirements = try code("Sources/fleetest-mcp/MCPServer+DeviceRequirements.swift")
+        XCTAssertTrue(deviceRequirements.contains("withIOSMode(MCPServer.scenarioIOSMode(device: $0))"), "台選びの iosMode がプロファイルのモードでない")
+        XCTAssertTrue(deviceRequirements.contains("withIOSMode(IOSMode.xcuitest)"), "profile 無しの台選びが xcuitest でない")
+    }
+
+    // MARK: - ft_launch の入口(profile の自アプリだけ inapp-boost)
+
+    private typealias Scope = IOSModeDecision.LaunchScope
+
+    private func scope(profile: Bool, _ bundle: String, appBundle: String?, _ requested: String?) -> Scope {
+        IOSModeDecision.launchScope(hasProfile: profile, bundleID: bundle, profileAppBundleID: appBundle, requested: requested)
+    }
+
+    /// 決定表: inapp-boost になりうるのは「profile あり・bundleID がプロファイルの iOS アプリと一致」だけ。
+    /// それ以外は xcuitest(省略・明示とも)で、inapp-boost の明示は断る
+    func testLaunchScopeTable() {
+        let app = "com.example.app"
+        for requested in [nil, "xcuitest", "inapp-boost"] as [String?] {
+            XCTAssertEqual(scope(profile: true, app, appBundle: app, requested), .profileApp, "own app / \(requested ?? "nil")")
+        }
+        let refusal = IOSModeDecision.notProfileAppRefusal
+        // profile 無し: 既定 xcuitest・inapp-boost は断る
+        XCTAssertEqual(scope(profile: false, app, appBundle: nil, nil), .xcuitestOnly)
+        XCTAssertEqual(scope(profile: false, app, appBundle: nil, "xcuitest"), .xcuitestOnly)
+        XCTAssertEqual(scope(profile: false, app, appBundle: app, "inapp-boost"), .refused(refusal), "profile 無しは bundleID が合っても断る")
+        // profile でも別の bundleID
+        XCTAssertEqual(scope(profile: true, "com.other.app", appBundle: app, nil), .xcuitestOnly)
+        XCTAssertEqual(scope(profile: true, "com.other.app", appBundle: app, "xcuitest"), .xcuitestOnly)
+        XCTAssertEqual(scope(profile: true, "com.other.app", appBundle: app, "inapp-boost"), .refused(refusal))
+        // プロファイルの iOS アプリが読めない
+        XCTAssertEqual(scope(profile: true, app, appBundle: nil, nil), .xcuitestOnly)
+        XCTAssertEqual(scope(profile: true, app, appBundle: nil, "inapp-boost"), .refused(refusal))
+        // SpringBoard は常に xcuitest
+        XCTAssertEqual(scope(profile: true, MCPServer.springboardBundleID, appBundle: MCPServer.springboardBundleID, nil), .xcuitestOnly)
+        XCTAssertEqual(scope(profile: true, MCPServer.springboardBundleID, appBundle: nil, "inapp-boost"), .refused(refusal))
+        XCTAssertTrue(refusal.contains("Nothing was launched"))
+    }
+
+    /// ft_run_scenario の台選び・供給の iOS のモード: profile はプロファイルの台の mode(省略 = inapp-boost)・実機は xcuitest
+    func testScenarioIOSModeFollowsTheProfileDeviceAndTreatsPhysicalAsXCUITest() {
+        func device(_ mode: String?, physical: Bool) -> ResolvedDevice {
+            var spec = DeviceSpec(name: "d")
+            spec.mode = mode
+            if physical { spec.kind = .physical }
+            return ResolvedDevice(platform: "ios", spec: spec)
+        }
+        XCTAssertEqual(MCPServer.scenarioIOSMode(device: device("xcuitest", physical: false)), "xcuitest")
+        XCTAssertEqual(MCPServer.scenarioIOSMode(device: device("inapp-boost", physical: false)), "inapp-boost")
+        XCTAssertEqual(MCPServer.scenarioIOSMode(device: device(nil, physical: false)), "inapp-boost")
+        XCTAssertEqual(MCPServer.scenarioIOSMode(device: device("inapp-boost", physical: true)), "xcuitest")
+    }
+
+    /// ft_run_scenario の台選び(`@RequiresDevice(.iosMode(...))` の照合): profile の候補はプロファイルのモード、profile 無しは xcuitest
+    func testRunScenarioCandidatesCarryTheProfileModeAndDirectIsXCUITest() {
+        func device(_ name: String, _ mode: String?) -> ResolvedDevice {
+            var spec = DeviceSpec(name: name)
+            spec.mode = mode
+            return ResolvedDevice(platform: "ios", spec: spec)
+        }
+        let traits = DeviceTraits(platform: "ios", physical: false)
+        let candidates = ["a": device("a", "inapp-boost"), "b": device("b", "xcuitest")].map { name, device in
+            (name, traits.withIOSMode(MCPServer.scenarioIOSMode(device: device)))
+        }.sorted { $0.0 < $1.0 }
+        XCTAssertEqual(candidates.map(\.1.iosMode), ["inapp-boost", "xcuitest"])
+        let direct = ScenarioDeviceSelection.directCandidate(DriverConnection(platform: "ios", port: 8137, mode: "inapp-boost", udid: "U1"))
+        XCTAssertEqual(direct.traits?.iosMode, "xcuitest", "profile 無しの台選びは常に xcuitest")
     }
 
     // MARK: - モードの決め方(純粋関数の表)
@@ -60,8 +127,19 @@ final class MCPBridgeFollowingTests: XCTestCase {
     private typealias D = IOSModeDecision
 
     private func decide(_ requested: String?, _ previous: IOSModeSetting?,
-                        _ availability: D.Availability = .available) -> D.Result {
-        D.decide(requested: requested, previous: previous, availability: availability)
+                        _ availability: D.Availability = .available, profileMode: String? = nil) -> D.Result {
+        D.decide(requested: requested, previous: previous, profileMode: profileMode, availability: availability)
+    }
+
+    /// 省略の既定はプロファイルの iosMode(`ft_run_scenario` が回すモード)。前回の設定と明示はそれより先
+    func testOmittedFirstLaunchFollowsTheProfilesMode() {
+        let result = decide(nil, nil, profileMode: "xcuitest")
+        XCTAssertEqual(result.runMode, "xcuitest", "xcuitest のプロファイルで inapp-boost の探索をしている")
+        XCTAssertEqual(result.setting, IOSModeSetting(mode: "xcuitest", explicit: false, fallbackReason: nil))
+        XCTAssertEqual(decide(nil, nil, profileMode: "inapp-boost").runMode, "inapp-boost")
+        XCTAssertEqual(decide("inapp-boost", nil, profileMode: "xcuitest").runMode, "inapp-boost", "明示がプロファイルより先")
+        let previous = IOSModeSetting(mode: "inapp-boost", explicit: true, fallbackReason: nil)
+        XCTAssertEqual(decide(nil, previous, profileMode: "xcuitest").runMode, "inapp-boost", "引き継いだ設定がプロファイルより先")
     }
 
     func testFirstLaunchDefaultsToInAppBoost() {
@@ -167,16 +245,12 @@ final class MCPBridgeFollowingTests: XCTestCase {
         XCTAssertNotNil(MCPServer.enumValueRefusal(tool: "ft_launch", args: ["iosMode": "boost"]))
     }
 
-    // MARK: - 巻き戻し・台帳の再利用
-
-    private func status(bridge: String, bundle: String, udid: String?) -> StatusResponse {
-        StatusResponse(ready: true, device: "iPhone", osVersion: "27.0", sessionBundleID: bundle,
-                       bridge: bridge, udid: udid)
-    }
-
     /// 台帳のポートは、使っているのが自分だと言えるときだけ使い回す(台帳は古いまま残りポートは端末をまたいで再利用される)
     func testLedgerPortIsReusedOnlyWhenItIsVerifiablyOurs() {
         let reuse = MCPServer.ledgerPortIsReusable
+        func status(bridge: String, bundle: String, udid: String?) -> StatusResponse {
+            StatusResponse(ready: true, device: "iPhone", osVersion: "27.0", sessionBundleID: bundle, bridge: bridge, udid: udid)
+        }
         XCTAssertTrue(reuse(true, nil, "U1", "com.apple.Maps"), "誰も待ち受けていない")
         XCTAssertTrue(reuse(false, status(bridge: "inapp", bundle: "com.apple.Maps", udid: "u1"), "U1", "com.apple.Maps"))
         XCTAssertFalse(reuse(false, nil, "U1", "com.apple.Maps"), "答えない相手は区別できない")
@@ -184,49 +258,6 @@ final class MCPBridgeFollowingTests: XCTestCase {
         XCTAssertFalse(reuse(false, status(bridge: "inapp", bundle: "com.apple.Maps", udid: "U2"), "U1", "com.apple.Maps"))
         XCTAssertFalse(reuse(false, status(bridge: "inapp", bundle: "com.example", udid: "U1"), "U1", "com.apple.Maps"))
         XCTAssertFalse(reuse(false, status(bridge: "inapp", bundle: "com.apple.Maps", udid: nil), "U1", "com.apple.Maps"))
-    }
-
-    /// 起動に失敗したら組み替える前の記憶(設定を含む)・名指しの記憶・同じ端末の他セッションへ戻す
-    func testRollbackRestoresTheSessionTheSettingAndTheNamedTargetMemory() async {
-        let server = MCPServer(write: { _ in }, makeDriver: nil, recordSnapshot: { _, _, _ in })
-        var old = DeviceSession()
-        old.bridge = "xcuitest"
-        old.iosMode = IOSModeSetting(mode: "xcuitest", explicit: true, fallbackReason: nil)
-        server.sessions["old"] = old
-        var other = DeviceSession()
-        other.bridge = "xcuitest"
-        server.sessions["other"] = other
-        server.lastExplicitIOSTarget = (8137, "U1")
-        server.seenExplicitIOSPorts = [8137]
-        server.seenExplicitIOSUDIDs = [8137: "U1"]
-        server.everNamedIOSTarget = true
-        server.lastExplicitPlatform = "ios"
-        let rollback = MCPServer.InAppBoostRollback(
-            key: "old", session: server.sessions["old"], newKey: "new", newKeySession: nil,
-            otherSessions: ["other": other], targets: server.captureTargetMemory(), inAppPort: 8123, udid: "U1", repoRoot: nil)
-        server.sessions["old"] = nil
-        server.sessions["other"] = nil
-        var upgraded = DeviceSession()
-        upgraded.bridge = "inapp"
-        upgraded.iosMode = IOSModeSetting(mode: "inapp-boost", explicit: true, fallbackReason: nil)
-        server.sessions["new"] = upgraded
-        server.lastExplicitIOSTarget = (8123, "U1")
-        server.seenExplicitIOSPorts = [8123]
-        server.seenExplicitIOSUDIDs = [8123: "U1"]
-        server.lastExplicitPlatform = "android"
-        server.everNamedIOSTarget = false
-
-        await server.rollBackInAppBoostUpgrade(rollback, bundleID: "com.example.app")
-
-        XCTAssertEqual(server.sessions["old"]?.bridge, "xcuitest")
-        XCTAssertEqual(server.sessions["old"]?.iosMode?.mode, "xcuitest", "巻き戻しで設定も元に戻る")
-        XCTAssertNotNil(server.sessions["other"], "捨てた同じ端末の他セッションも戻る")
-        XCTAssertNil(server.sessions["new"])
-        XCTAssertEqual(server.lastExplicitIOSTarget?.port, 8137)
-        XCTAssertEqual(server.seenExplicitIOSPorts, [8137])
-        XCTAssertEqual(server.seenExplicitIOSUDIDs, [8137: "U1"], "名指しの記憶の udid 表も戻る")
-        XCTAssertTrue(server.everNamedIOSTarget)
-        XCTAssertEqual(server.lastExplicitPlatform, "ios")
     }
 
     // MARK: - 設定の記憶
@@ -250,19 +281,6 @@ final class MCPBridgeFollowingTests: XCTestCase {
 
     // MARK: - 下書き・バッチ・状態表示
 
-    private func entry(_ mode: String?) -> InteractionLog.Entry {
-        var entry = InteractionLog.Entry(step: nil, unresolved: nil, summary: "tap x")
-        entry.iosMode = mode
-        return entry
-    }
-
-    func testDraftIsRefusedWhenAnyStepRanInAppBoost() {
-        XCTAssertNil(MCPServer.inAppBoostDraftRefusal([entry("xcuitest"), entry(nil)]))
-        let refusal = MCPServer.inAppBoostDraftRefusal([entry("xcuitest"), entry("inapp-boost")])
-        XCTAssertTrue(refusal?.contains("xcuitest") == true, "\(refusal ?? "nil")")
-        XCTAssertTrue(refusal?.contains("1 of the recorded steps") == true, "\(refusal ?? "nil")")
-    }
-
     func testBatchVerdictOmitsTheScenarioLineSentenceInAppBoost() {
         let plain = MCPServer.batchVerdict(stepCount: 3, suspects: [2], unobservedTouches: [])
         XCTAssertTrue(plain.contains("As scenario lines"), plain)
@@ -275,13 +293,13 @@ final class MCPBridgeFollowingTests: XCTestCase {
         let key = "direct:ios:8128:"
         server.bridges[key] = "inapp"
         server.iosModes[key] = IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil)
-        XCTAssertEqual(server.iosModeStatusSuffix(key: key), " (mode: inapp-boost (default))")
+        XCTAssertEqual(server.iosModeStatusSuffix(key: key), " (mode: inapp-boost (the profile's mode))")
         server.bridges[key] = "xcuitest"
         server.iosModes[key] = IOSModeSetting(mode: "inapp-boost", explicit: true, fallbackReason: "a physical device needs a profile")
         XCTAssertEqual(server.iosModeStatusSuffix(key: key),
                        " (mode: inapp-boost (set by iosMode), running as xcuitest: a physical device needs a profile)")
         server.iosModes[key] = nil
-        XCTAssertTrue(server.iosModeStatusSuffix(key: key).contains("no ft_launch yet"))
+        XCTAssertEqual(server.iosModeStatusSuffix(key: key), " (mode: xcuitest)")
     }
 
     /// **profile の autoInstall は MCP でも効く**: 供給が先に入れるのは inapp-boost のときだけなので、XCUITest で供給する

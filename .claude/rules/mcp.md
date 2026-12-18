@@ -111,8 +111,8 @@ paths:
   `outsideTheAppTree: true`(既定値を置かない = 呼び手に決めさせる)。`looksUnchanged` はキーボードの出入りも変化に数える
   (キーボードもアプリの木の外)。⑤**DSL が操作の前後で待っているもの**(type の後のキーボードの出現 = `KeyboardWait.shouldAwaitAppearance`
   等)は、MCP では次の ref 操作の撮り直し(`verifiedRef`)で払う(読みを足さない)
-- **MCP の iOS のモードは `ft_launch` の `iosMode` だけで決める**(DR-338。初回の省略は inapp-boost・以後の省略は引き継ぎ・
-  シナリオ作成は xcuitest。他のツールの `iosMode` は断る)。モードの決め方は純粋関数の1箇所に置き、`MCPBridgeFollowingTests` が固定する。
+- **MCP の iOS のモードは `ft_launch` の `iosMode` だけで決める**(DR-338。既定は xcuitest・inapp-boost は `profile` を渡してそのプロファイルの
+  アプリを起動したとき = シナリオ作成だけ・それ以外の `iosMode: "inapp-boost"` と他のツールの `iosMode` は断る)。モードの決め方は純粋関数の1箇所に置き、`MCPBridgeFollowingTests` が固定する。
   inapp-boost では下の予備ポートの規律が MCP にも効く。
 - **inapp-boost モードの予備(XCUITest ブリッジ)ポートも使うたびに本人確認する**(`FTBridgeClient.HybridFallbackIdentity` を
   MCP のキャッシュ命中とライブ操作の命令ごとが共有。主の udid だけ見ると、起動し直しで予備ポートが別のデバイス・
@@ -154,7 +154,7 @@ paths:
   `ft_launch` の門(`MCPServer.launchGuardDecision`)は DSL の `LaunchPreflightDriver` と同じく
   **「確かめられないなら撃たない」**側に倒す(在否は udid で引く =
   `InstalledAppCheck.simulatorInstallVerdict(udid:)`。**素通しでよいのは Android と in-app
-  ブリッジだけ** = ランナーが死なない経路(MCP の inapp-boost の起動は注入する前に XCUITest 側の目で在否を確かめるので、素通しになるのは Android だけ)。`com.apple.springboard` は launch しないので門の外)。
+  ブリッジだけ** = ランナーが死なない経路(MCP の inapp-boost は profile の供給が起動するので、`ft_launch` の門で素通しになるのは Android だけ)。`com.apple.springboard` は launch しないので門の外)。
   **判定は `InstalledAppCheck.launchGuard` の1箇所で、MCP の `ft_launch` と CLI の `fleetest launch` が共有する**
   (門が無いと端末に無い bundleID で**そのコマンドが 30 秒刺さり、健全なブリッジまで起動し直しになる** → MN-42.7)。
   **ライブ操作(`api live serve`)は launch / activate を持たない**(拡張が撃つ命令だけ = DS-13.3 (b))。

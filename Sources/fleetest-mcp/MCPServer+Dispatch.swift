@@ -251,7 +251,7 @@ extension MCPServer {
     /// BridgeProvisioner.provision を伴うため、初回コールドスタートは分単位かかりうる
     func resolveProfileTarget(
         project: TestProject, profileName: String, platformArg: String?, fallback: PlatformFallback,
-        deviceName: String? = nil, mode: String,
+        deviceName: String? = nil, mode: String?,
         inAppBoostGate: ((_ bundleID: String?) async -> Bool)? = nil, prologue: inout [String]
     ) async throws -> (platform: String, resolved: ResolvedProfile, target: ResolvedDriverTarget) {
         let resolved = try ProfileResolver.resolve(project: project, runName: profileName)
@@ -296,17 +296,18 @@ extension MCPServer {
             let iosApp = resolved.apps["ios"]
             // provision の進捗クロージャは @escaping のため inout の prologue を直接キャプチャできない
             var provisionLog: [String] = []
-            // **モードは呼び手が決める**(ft_run_scenario は常に xcuitest・直接操作は ft_launch の iosMode)。
-            // プロファイルの mode は使わない。実機などで inapp-boost を組めなければ供給側が xcuitest へ縮退する
+            // **モードは呼び手が決める**(直接操作は ft_launch の iosMode・ft_run_scenario はプロファイル自身のモード)。実機などで inapp-boost を組めなければ供給側が xcuitest へ縮退する
             var spec = device.spec
             // **実機は常に xcuitest で供給する**(MCP の inapp-boost は Simulator だけ。供給に任せると実機へ注入する)。
-            // `inAppBoostGate` = ft_launch 以外・resume は起動し直さないので、in-app が答えているときだけ inapp-boost で供給する
+            // `inAppBoostGate` = プロファイルのアプリを起動する ft_launch(resume でない)以外は起動し直さないので、in-app が答えているときだけ inapp-boost で供給する
             // (答えない in-app を供給が見ると、注入して起動し直す)。false を返したら xcuitest で供給する
+            // mode が nil = プロファイル自身のモード(ft_run_scenario。`scenarioIOSMode`)
+            let requestedMode = mode ?? Self.scenarioIOSMode(device: device)
             var gateAllows: Bool?
-            if mode == IOSMode.inappBoost, !device.spec.isPhysical, let inAppBoostGate {
+            if requestedMode == IOSMode.inappBoost, !device.spec.isPhysical, let inAppBoostGate {
                 gateAllows = await inAppBoostGate(iosApp?.bundleID)
             }
-            let suppliedMode = Self.profileSuppliedMode(requested: mode, isPhysical: device.spec.isPhysical, gateAllowsInApp: gateAllows)
+            let suppliedMode = Self.profileSuppliedMode(requested: requestedMode, isPhysical: device.spec.isPhysical, gateAllowsInApp: gateAllows)
             spec.mode = suppliedMode
             let provisioned = try await provisioner.provision(
                 devices: [(device.name, spec)],
@@ -721,6 +722,10 @@ extension MCPServer {
         if let refusal = Self.renamedArgumentRefusal(tool: tool, args: cleaned) { throw MCPError(refusal) }
         // **iosMode は ft_launch だけ**(読むだけのツールも含め、撃つ前に断る)
         if let refusal = Self.iosModeOnOtherToolRefusal(tool: tool, args: cleaned) { throw MCPError(refusal) }
+        // **profile 無しの ft_launch の inapp-boost は、宛先の解決(udid の走査・ブリッジの起動)より前に断る**
+        if tool == "ft_launch", cleaned["profile"] == nil, cleaned["iosMode"] as? String == IOSMode.inappBoost {
+            throw MCPError(IOSModeDecision.notProfileAppRefusal)
+        }
         if let refusal = Self.unknownArgumentRefusal(tool: tool, args: cleaned) { throw MCPError(refusal) }
         let unknownArgumentNote = [Self.unknownArgumentNote(tool: tool, args: cleaned),
                                    Self.ignoredWaitSecondsNote(tool: tool, args: cleaned)]
@@ -794,7 +799,6 @@ extension MCPServer {
                     ? try await SlowCallWatchdog.marking("resolving the target device") {
                         try await Self.foldingUDIDIntoPort(
                             args, rememberedPort: self.rememberedPort(forUDID: args["udid"] as? String),
-                            preferInAppPort: self.iosModeSetting(forUDID: args["udid"] as? String)?.mode == IOSMode.inappBoost,
                             rebuildSimulatorBridge: { [self, sessionKey = Self.sessionKey(args)] udid, diagnosis in
                                 let port = await self.rebuildMissingSimulatorBridge(
                                     udid: udid, diagnosis: diagnosis, sessionKey: sessionKey)
@@ -839,7 +843,7 @@ extension MCPServer {
                 content = [["type": "text", "text": runNote]] + content
             }
             // inapp-boost の応答には毎回1行(ft_launch は本文の先頭で自分で付ける)
-            if tool != "ft_launch", Self.toolAcceptsDeviceTarget(tool), bridges[Self.sessionKey(resolved)] == "inapp" {
+            if tool != "ft_launch", Self.toolAcceptsDeviceTarget(tool), inAppBoostDrivesItsOwnApp(key: Self.sessionKey(resolved)) {
                 content = [["type": "text", "text": Self.inAppBoostCaution]] + content
             }
             if let note = takeUIFrameworkUnknownNote(args: resolved) {
@@ -1057,12 +1061,11 @@ extension MCPServer {
     /// `udid` を解決して `port` として畳んだ引数。**udid が無いときは触らない**
     /// (Android や profile 指定はブリッジ走査を1回も払わない)。
     /// 解決と食い違い検査は `portForIOS` に委ねる = 宛先の決め方は1箇所のまま
-    static func foldingUDIDIntoPort(_ args: [String: Any], rememberedPort: UInt16?, preferInAppPort: Bool = false,
+    static func foldingUDIDIntoPort(_ args: [String: Any], rememberedPort: UInt16?,
                                     rebuildSimulatorBridge: ((String, UDIDBridgeDiagnosis) async -> UInt16?)? = nil)
         async throws -> [String: Any] {
         guard (args["udid"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) != nil else { return args }
         return injectingPort(args, port: try await portForIOS(args, rememberedPort: rememberedPort,
-                                                              preferInAppPort: preferInAppPort,
                                                               rebuildSimulatorBridge: rebuildSimulatorBridge))
     }
 
@@ -1070,15 +1073,11 @@ extension MCPServer {
     /// in-app の2本を覚えていれば nil = 従来の走査に任せる)。候補にすぎず、使う前に本人確認する(portForIOS)
     func rememberedPort(forUDID udid: String?) -> UInt16? {
         guard let udid, !udid.isEmpty else { return nil }
-        let matching = sessions.values.filter { $0.udid == .some(.some(udid)) }
-        let ports = Set(matching.compactMap(\.connectedPort))
-        if ports.count == 1 { return ports.first }
-        // 設定が inapp-boost の端末に2本残っていれば(一度 suspend で XCUITest 側に固定された名残)、in-app のほうを採る
-        if iosModeSetting(forUDID: udid)?.mode == IOSMode.inappBoost {
-            let inAppPorts = Set(matching.filter { $0.bridge == "inapp" }.compactMap(\.connectedPort))
-            if inAppPorts.count == 1 { return inAppPorts.first }
-        }
-        return nil
+        let ports = Set(sessions.values.compactMap { session -> UInt16? in
+            guard session.udid == .some(.some(udid)) else { return nil }
+            return session.connectedPort
+        })
+        return ports.count == 1 ? ports.first : nil
     }
 
     /// 解決したポートを引数へ載せる。**純粋関数**(走査を伴う解決と切り離してあるので、

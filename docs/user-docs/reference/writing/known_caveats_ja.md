@@ -53,7 +53,7 @@
 - [screen rendering check の赤はシナリオの誤りではない](../commands/existence_assertion_ja.md#注意点) — iOS Simulator の描画が壊れて文字が描かれていない事実です。書き換えずにもう一度実行し、続けば Simulator を起動し直します。
 - [exist(sel, visibility: .hidden) は描かれていないことを確認する](../commands/existence_assertion_ja.md#注意点) — ボタン・画像・説明だけのラベル・文字の無い入力欄は画面外のとき以外は判定できずに失敗します(`notExist` か `.any` を使います)。キーボードに隠れるかは画面の大きさで変わります。文字の位置に模様があるとき(グラデーションや画像の上の透明な文字)・別の文字や文字の一部が読めたとき・画面全体が描かれていないときも判定できない側です。消えたことの確認は `notExist` です。
 - [`#id` で指しても可視性検証はラベルが描かれているかを見る](../commands/existence_assertion_ja.md#注意点) — Android の View・Compose の部品の読み上げ用のラベルは描かれた文字を求めません。Flutter のアプリと部品の種類が分からない端末では、描かれないラベルの要素は失敗します。あることだけなら `visibility: .any` です。
-- [iOS の inapp-boost のツリーには部品の中の飾りの画像が出ない](../commands/existence_assertion_ja.md#注意点) — 検索バーの虫眼鏡などは xcuitest モード(作成中の MCP)のツリーにだけ出て、本番の run で `element not found` になります。部品そのものを確認します。
+- [iOS の inapp-boost のツリーには部品の中の飾りの画像が出ない](../commands/existence_assertion_ja.md#注意点) — 検索バーの虫眼鏡などは xcuitest モード(`profile` を渡さない MCP など)のツリーにだけ出て、本番の run で `element not found` になります。部品そのものを確認します。
 
 ### 画像で探す(findImage, findImages, existImage)
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
@@ -337,7 +337,7 @@
 - [dry-run の ifCanSelect は条件の成否に関わらず「→ true」と出る](../running/dry_run_ja.md#注意点) — 両方のブロックをたどるためです。分岐の向きはデバイス実行で確認します。
 
 ### MCP での探索(ft_*)
-- [iOS の inapp-boost モードでは、効かないタップが成功を返すことがある](../tools/mcp_server_ja.md#注意点) — `profile` を渡さずに起動したシステムのアプリなどで起きます。疑わしければ `ft_launch` に `iosMode: "xcuitest"` を渡して比べ、シナリオを書くときは最初から xcuitest モードで探索します。
+- [iOS の inapp-boost モードでは、効かないタップが成功を返すことがある](../tools/mcp_server_ja.md#注意点) — 疑わしければ `ft_launch` に `iosMode: "xcuitest"` を渡して比べます。inapp-boost になるのは `profile` のアプリだけで、ほかのアプリはいつも xcuitest です。
 
 ### 実行ログのコメント
 - [関数の中のステップの字下げは呼んだ位置の深さを足さない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 実行ログの字下げは関数の中の入れ子だけで決まり、`for` や `ifCanSelect` の中から呼んでも関数の中のステップはその分下がりません。

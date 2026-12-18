@@ -75,7 +75,7 @@ that omit all of these; naming a second device (including through `profile`) req
 | `ft_gesture` | Replay several fingers' timed paths as one continuous touch sequence (fingers never lift between segments) — for a pattern-lock swipe, a long-press that then drags, or a custom multi-finger gesture; absolute coordinates only, no ref/selector form |
 | `ft_screenshot` | Screenshot image, for visual inspection |
 | `ft_capture_element` | Saves an element as a sample image of an image classifier and reports the training check (samples for `checkIsON` / `imageIs`; see [imageIs](../commands/image_assertion.md)). With `variant` (the name of a variant the run profile declares; needs `profile` and `selector`, `ref` is refused; appearance and text size only) it puts the device in that variant's display settings, waits for the screen to settle, finds the element again by selector, saves the crop as `<date>-variant-<name>.png`, and returns the device to its starting values and reads them back (a failure to return is reported in the response). It cannot be used for a variant that has an orientation (a top-level `orientation` in the profile is inherited by every variant, so then it cannot be used), and it cannot be combined with `name`. When nothing was saved (the screen does not settle, the element is not found, and so on) the response gives the reason. Use it only to add an image for a variant that has none yet |
-| `ft_list_scenarios` / `ft_run_scenario` | List scenarios / run deterministically (auto-builds; compile errors are returned as-is). With a profile that declares variants, `variant` takes one name; omitted, it runs once under the first declared variant and the response says so (refused for a profile without variants). A class name as `id` runs every scenario of the class except `@Deleted`/`@Draft`, like `fleetest run`. `profile:` cannot be combined with `port`/`serial`/`platform`/`udid`. **Unlike `fleetest run` it does not run the profile's setup/teardown scripts, send the device home first, or record into `results/`**, and **on iOS it always runs through the XCUITest bridge** (`fleetest run` uses the profile's mode, inapp-boost by default), so a step whose result depends on the mode, such as a double tap in a Compose Multiplatform app, can differ; the response says so (use the CLI for a full run). It installs the app only on iOS with a `profile:` whose app has `autoInstall` (copied into the workspace, then installed when the installed copy is out of date); otherwise install it with `ft_install`. **A failure comes back as isError** with the failing step, the element list and screenshot at the moment of failure (first failed scenario only), and the report path. **By default it runs without Foundation Models and Vision** (no text visibility check, `screenLooksLike` steps skipped, `checkIsON` reads the tree only); pass `fmAndVision: true` to use them. `heal` overrides fingerprint matching (default: the profile's value, otherwise false). It does not start the services of `scripts/compose.yaml` (bring them up first with `ft_services`) |
+| `ft_list_scenarios` / `ft_run_scenario` | List scenarios / run deterministically (auto-builds; compile errors are returned as-is). With a profile that declares variants, `variant` takes one name; omitted, it runs once under the first declared variant and the response says so (refused for a profile without variants). A class name as `id` runs every scenario of the class except `@Deleted`/`@Draft`, like `fleetest run`. `profile:` cannot be combined with `port`/`serial`/`platform`/`udid`. **Unlike `fleetest run` it does not run the profile's setup/teardown scripts, send the device home first, or record into `results/`**, and on iOS it runs in the profile's mode (inapp-boost by default) when `profile:` is passed, otherwise in xcuitest (use the CLI for a full run). It installs the app only on iOS with a `profile:` whose app has `autoInstall` (copied into the workspace, then installed when the installed copy is out of date); otherwise install it with `ft_install`. **A failure comes back as isError** with the failing step, the element list and screenshot at the moment of failure (first failed scenario only), and the report path. **By default it runs without Foundation Models and Vision** (no text visibility check, `screenLooksLike` steps skipped, `checkIsON` reads the tree only); pass `fmAndVision: true` to use them. `heal` overrides fingerprint matching (default: the profile's value, otherwise false). It does not start the services of `scripts/compose.yaml` (bring them up first with `ft_services`) |
 | `ft_start_run` / `ft_run_status` / `ft_stop_run` | The real run, same as `fleetest run --profile`. `ft_start_run` starts it in the background and returns at once (`profile` required; `scenario` / `folder` are arrays (`scenario` also takes `Class.method@variant` for one variant unit); `variant` is an array of variant names; `failed`, `broadcast`, and `runner` to send this run to another machine — a registered machine name or `local`); `ft_run_status` returns progress and the result (runID, pass/fail, reports of failed scenarios, the tail of the log). To wait for the result, pass `waitSeconds` to `ft_run_status` (at most 50 seconds per call): it answers as soon as the run ends or when the time is up, so you do not have to call it over and over (a value above 50 is treated as 50). If the run is still going, the reply says so at the top; call it again. While it waits, other ft_* calls (including `ft_stop_run`) wait until it answers. Stop it with `ft_stop_run` (SIGTERM). Includes result history (`results/`), recordings and the setup/teardown scripts. It runs inside the MCP server, so agents whose shell is sandboxed (such as Codex by default) can use it too. One run at a time per server. **If another run is already running on this Mac, the run exits at once by default** (a Mac runs one run at a time) — pass `waitLockSeconds` (how long to wait, in seconds; the same as `fleetest run --wait-lock`) to queue behind it. `ft_stop_run` also stops a run that is still queued. **Like `ft_run_scenario`, it runs without Foundation Models and Vision unless `fmAndVision: true`** (it turns the four profile switches off with `--set`) |
 | `ft_services` | Starts, stops and inspects the services that `scripts/compose.yaml` declares, for exploring and Live Control (the same as `fleetest services up` / `down` / `status`). `action`: `up` / `down` / `status`; `profile` (can be omitted when every run profile uses the same workspace); `project`; `physical`; `androidSerials` (an array of strings). Asks for approval like `ft_start_run` (see below). Details: [Services the app depends on](../writing/services.md) |
 | `ft_results` | The run-results history, same text as `fleetest results <query>` (no JSON). `query` is required: `list`, `summary`, `flaky`, `trend` (needs `scenario`), `devices`, `slow`, `insights` or `log` (a run's per-scenario execution log; `runId`, default `latest`). Optional: `since` (default `90d`; not for `log`), `scenario`, `limit` (`list` / `slow`), `minRuns` (`flaky`). Reads files only, so it works for agents whose shell is sandboxed (such as Codex by default) |
@@ -102,20 +102,23 @@ returned on its own, without the screen behind it. After dismissing a system ale
 
 ## iOS mode selection
 
-**MCP drives iOS in inapp-boost mode by default, the same as a scenario run.** Only `iosMode` on `ft_launch`
-(`"inapp-boost"` / `"xcuitest"`) changes the mode. Name the device with `udid` and leave `port` out.
+**MCP drives iOS in xcuitest mode by default.** It runs in inapp-boost mode only when `ft_launch` is given `profile` and
+launches that profile's app. Exploring for a scenario is done this way, so selectors are checked in the same mode as the
+scenario run. Only `iosMode` on `ft_launch` (`"inapp-boost"` / `"xcuitest"`) changes the mode.
 
-- Leaving `iosMode` out on the first `ft_launch` of a device gives inapp-boost. Leaving it out later keeps the
-  previous mode (per device, or per `profile` when you pass one, while the MCP server is running). The same holds with `profile`; the profile's `iosMode` is not used.
-- **When writing a scenario, pass `iosMode: "xcuitest"` on the first `ft_launch`.** Selectors are counted differently
-  in each mode, so an `[n]` checked in inapp-boost can point at another element in the scenario. `ft_draft_scenario`
-  refuses a draft that contains steps run in inapp-boost. `ft_run_scenario` always runs in xcuitest mode.
-- Every reply in inapp-boost mode carries a one-line caution: a tap synthesized inside the app can report success
-  without taking effect in some apps. If a step seems to do nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare.
-- Without `profile`, system apps (Maps, Settings and so on) are also launched with the in-app bridge injected.
-- When inapp-boost mode cannot be built (a physical device, SpringBoard, or a failed injection), the default
-  inapp-boost continues in xcuitest mode and the reply gives the reason. With `"inapp-boost"` given (also when it is
-  inherited by leaving `iosMode` out after giving it before), the call fails.
+- Launching the profile's app with `iosMode` left out gives the profile's `iosMode` (inapp-boost when the profile does not set it). Passing `iosMode: "xcuitest"` gives xcuitest, and
+  leaving it out later keeps that mode (per `profile`, while the MCP server is running).
+- Calls without `profile` (naming a `udid`), apps other than the profile's, and SpringBoard always run in xcuitest. Passing
+  `iosMode: "inapp-boost"` there fails without launching anything.
+- Selectors are counted differently in each mode: an `[n]` or the first of several matches checked in xcuitest can point at
+  another element in a scenario run in inapp-boost. Always pass `profile` when exploring for a scenario.
+- Every reply in inapp-boost mode carries a one-line caution: a tap synthesized inside the app can report success without
+  taking effect. If a step seems to do nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare. When done, launch again
+  with `iosMode: "inapp-boost"` (leaving it out keeps xcuitest).
+- When the profile's device is a physical device, inapp-boost cannot be built; the call continues in xcuitest and the reply
+  gives the reason. With `"inapp-boost"` given (also when it is inherited by leaving `iosMode` out after giving it before),
+  the call fails.
+- `ft_run_scenario` runs in the profile's mode when `profile` is passed.
 - When a mode switch rebuilds the bridge, the device's refs and session memory are discarded and the reply says so;
   take a fresh `ft_snapshot`.
 - Calls before `ft_launch` are answered through the XCUITest bridge. Other tools refuse `iosMode`.
@@ -125,10 +128,9 @@ returned on its own, without the screen behind it. After dismissing a system ale
 
 ## Notes
 
-- In iOS inapp-boost mode, a tap synthesized inside the app can report success without taking effect. It happens in
-  apps that do not expect the injection (such as system apps launched without `profile`). If a step seems to do
-  nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare. When writing a scenario, explore in xcuitest mode
-  from the start.
+- In iOS inapp-boost mode, a tap synthesized inside the app can report success without taking effect. If a step seems to
+  do nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare. Only the profile's app runs in inapp-boost; other apps
+  always run in xcuitest.
 
 ## Differences when copying into a scenario
 

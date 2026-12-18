@@ -1,4 +1,4 @@
-// MCP の iOS は常に XCUITest(`MCPBridgeFollowingTests` が経路を固定)。ツールの説明文が「profile: を渡せば
+// MCP の iOS は profile 無しなら常に XCUITest(`MCPBridgeFollowingTests` が経路を固定)。ツールの説明文が「profile: を渡せば
 // 別のモードになる」と存在しない切替を案内していた(ft_double_tap・ft_pinch)ので、説明文の側を縛る。
 
 import XCTest
@@ -16,12 +16,19 @@ final class IOSModeWordingTests: XCTestCase {
                   text.contains("pass profile:") else { return nil }
             return name
         }
-        XCTAssertEqual(offenders, [], "MCP の iOS は profile を渡しても XCUITest: \(offenders)")
+        XCTAssertEqual(offenders, [], "モードを変えるのは ft_launch の iosMode だけ(profile の受け渡しでモードが変わると説明しない): \(offenders)")
         XCTAssertTrue(description("ft_double_tap").contains("XCUITest only"), description("ft_double_tap"))
     }
 
-    func testRunScenarioNoteSaysWhichBridgeRan() {
-        XCTAssertTrue(MCPServer.iosXCUITestBridgeNote.contains("XCUITest bridge"))
-        XCTAssertTrue(MCPServer.iosXCUITestBridgeNote.contains("iOS mode"))
+    func testRunScenarioNoteSaysWhichModeRanAndWhy() {
+        let profile = MCPServer.iosRunModeNote(mode: "inapp-boost", fromProfile: true, physical: false)
+        XCTAssertTrue(profile.contains("inapp-boost mode") && profile.contains("run profile's iOS mode"), profile)
+        let direct = MCPServer.iosRunModeNote(mode: "xcuitest", fromProfile: false, physical: false)
+        XCTAssertTrue(direct.contains("xcuitest mode") && direct.contains("without profile always uses XCUITest"), direct)
+        XCTAssertFalse(direct.contains("ft_run_scenario always runs iOS through XCUITest"))
+        // 実機は MCP では注入しない: 「プロファイルのモードで走った」と言うと、inapp-boost のプロファイルの本番との割れを隠す
+        let physical = MCPServer.iosRunModeNote(mode: "xcuitest", fromProfile: true, physical: true)
+        XCTAssertTrue(physical.contains("physical device through XCUITest only"), physical)
+        XCTAssertFalse(physical.contains("run profile's iOS mode"), physical)
     }
 }

@@ -1094,7 +1094,7 @@ extension MCPServer {
             return text(lines.joined(separator: "\n") + Self.batchVerdict(stepCount: plans.count, suspects: suspectSteps,
                                                                        appLeftFront: await appLeftFront(final),
                                                                        unobservedTouches: unobservedTouches(),
-                                                                       inAppBoost: bridges[Self.sessionKey(args)] == "inapp")
+                                                                       inAppBoost: inAppBoostDrivesItsOwnApp(key: Self.sessionKey(args)))
                 + Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap)
                 + waitNote + waitFlatNote + inheritedNote + (await snapshotBody(final, driver: batchDriver, args: treeArgs, foldsSelectorTables: true)))
         }
@@ -1142,7 +1142,7 @@ extension MCPServer {
         return text(lines.joined(separator: "\n") + Self.batchVerdict(stepCount: plans.count, suspects: suspectSteps,
                                                                    appLeftFront: leftFront,
                                                                    unobservedTouches: unobservedTouches(),
-                                                                   inAppBoost: bridges[Self.sessionKey(args)] == "inapp")
+                                                                   inAppBoost: inAppBoostDrivesItsOwnApp(key: Self.sessionKey(args)))
             + Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap)
             + (leftFront ? "" : unchangedNote) + displayOffNote + inheritedNote + (await snapshotBody(final, driver: batchDriver, args: treeArgs, foldsSelectorTables: true)))
     }
@@ -1248,7 +1248,7 @@ extension MCPServer {
     }
 
     /// 結論の行。ok でも何も起きていないかもしれない手(`suspects` = 手の番号)があれば「passed」と言わない
-    /// `inAppBoost`: inapp-boost で撃ったバッチは「シナリオ行にしても同じく通る」と言わない(シナリオは xcuitest で書く)
+    /// `inAppBoost`: inapp-boost で撃ったバッチは「シナリオ行にしても同じく通る」と言わない(同じ手がシナリオの実行モードでも通るとは限らない)
     static func batchVerdict(stepCount: Int, suspects: [Int], appLeftFront: Bool = false,
                              unobservedTouches: [Int], inAppBoost: Bool = false) -> String {
         if appLeftFront {
