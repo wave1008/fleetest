@@ -64,11 +64,17 @@ final class MCPPhysicalAndroidWakeTests: XCTestCase {
         XCTAssertTrue(code.contains("guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {"),
                       "物理端末だけに絞る判定")
         XCTAssertTrue(code.contains("preparedPhysicalAndroid.insert(key)"), "初回の記録")
-        // Emulator(毎回)と実機の2回目以降は、上の1つのガードの else で同じ確認を撃つ
-        guard let gate = code.range(of: "guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {")
-        else { return XCTFail("ガードが無い") }
-        XCTAssertTrue(code[gate.upperBound...].prefix(200).contains("AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)"),
-                      "エミュレータ(毎回)と実機の2回目以降の両方で確かめていない。2回目以降に消灯を確かめていない(セッションの途中で消えた画面を起こさない)")
+        // Emulator(呼び出しごと)と実機の2回目以降は、上の1つのガードの else で同じ確認を撃つ。間に挟んでよいのは
+        // 「同じ呼び出しの中で済ませた」門(`wakeCheckNeeded`)だけ
+        guard let gate = code.range(of: "guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {"),
+              let wake = code.range(of: "await AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)",
+                                    range: gate.upperBound..<code.endIndex)
+        else { return XCTFail("エミュレータ(呼び出しごと)と実機の2回目以降の両方で確かめていない。2回目以降に消灯を確かめていない(セッションの途中で消えた画面を起こさない)") }
+        let between = code[gate.upperBound..<wake.lowerBound].split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("//") }
+        XCTAssertEqual(between, ["let callID = Self.currentCallID",
+                                 "guard Self.wakeCheckNeeded(callID: callID, checkedCallID: sessions[key]?.wakeCheckedCallID) else { return }"],
+                       "確認の前に呼び出しごとの門以外の分岐を挟んでいる(確かめずに抜ける経路になる)")
         XCTAssertTrue(code.contains("AndroidPhysicalDevice.prepareForRun(serial: serial, log: log)"),
                       "run 経路と同じ関数を呼んでいること")
     }

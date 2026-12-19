@@ -229,8 +229,9 @@ extension MCPServer {
     ///
     /// **どちらかが不明なら何もしない**(旧ブリッジは sessionBundleID を返さない。
     /// 「分からない」を「変わった」と読むと毎回拒否になる)
+    /// `screenAttached` = 呼び手が今の画面の木を断りの後ろに添える(`refFromAnotherAppRefusal`)。添えるなら撮り直しを促さない
     static func refFromAnotherAppMessage(ref: Int, takenFrom: SnapshotResponse?,
-                                         fresh: SnapshotResponse) -> String? {
+                                         fresh: SnapshotResponse, screenAttached: Bool) -> String? {
         guard let taken = takenFrom?.sessionBundleID, let now = fresh.sessionBundleID,
               taken != now else { return nil }
         return "[\(ref)] was taken from \(taken) but the app in front is now \(now)"
@@ -239,7 +240,28 @@ extension MCPServer {
             + (now == SystemUITreeKind.systemUIPackage
                 ? " The system UI (notification shade, quick settings or lock screen) is in front, so a fresh"
                     + " ft_snapshot would only show its tree: close it first (ft_navigate back), then take a fresh ft_snapshot."
+                : screenAttached ? " What is in front now is shown below — act on it from there."
                 : " Take a fresh ft_snapshot and use the new refs.")
+    }
+
+    /// 前面のアプリが変わったと断るときに、判定に使った木(`freshSnapshot` が採用済み = ref は有効)を ft_snapshot と同じ形で添える。
+    /// 初見の評価(Google マップ・2本とも)で、許可ダイアログの後に断られたエージェントは次に必ず ft_snapshot を撮っていた —— その1回を省く。
+    /// 読み直しは足さない(木は手元にある)。シェード(systemui)は閉じ方を言う文言なので添えない(その木では欄が出てこない)
+    func refFromAnotherAppRefusal(ref: Int, takenFrom: SnapshotResponse?, fresh: SnapshotResponse,
+                                  driver: AppDriver, args: [String: Any]) async -> String? {
+        let attaches = fresh.sessionBundleID != SystemUITreeKind.systemUIPackage
+        guard let message = Self.refFromAnotherAppMessage(
+            ref: ref, takenFrom: takenFrom, fresh: fresh, screenAttached: attaches) else { return nil }
+        guard attaches else { return message }
+        return message + "\n" + (await attachedCurrentScreen(fresh, driver: driver, args: args))
+    }
+
+    /// 断りに添える今の画面(ft_snapshot と同じ形・同じ台帳の扱い)。木は `freshSnapshot` が採用済みのもの = ref はそのまま撃てる。
+    /// ref の断り(`refFromAnotherAppRefusal`)とセレクタの一致なし(`withSelectorTarget`)が共有する。
+    /// 渡した印は付けない(`snapshotBody` が木を出したときだけ自分で付ける。アラートが前面だと木を伏せて注記だけを返す = 文言は両方で通る形にしてある)
+    func attachedCurrentScreen(_ snapshot: SnapshotResponse, driver: AppDriver, args: [String: Any]) async -> String {
+        recordSnapshot(snapshot, driver is AndroidDriver ? "android" : "ios", args)  // 失敗文が列挙する木も台帳へ
+        return await snapshotBody(snapshot, driver: driver, args: args, foldsSelectorTables: false, probesCovering: true)
     }
 
     /// **ref を採ったときの木と、撃つ直前の木が違う**ことの警告(Simulator で再現)。
@@ -1435,8 +1457,8 @@ extension MCPServer {
             fresh = try await freshSnapshot(driver, args: args)
         }
         fresh = try await consumePendingTypeKeyboardCheck(fresh, driver: driver, args: args)
-        if let message = Self.refFromAnotherAppMessage(
-            ref: ref, takenFrom: takenFrom, fresh: fresh) { throw MCPError(message) }
+        if let message = await refFromAnotherAppRefusal(
+            ref: ref, takenFrom: takenFrom, fresh: fresh, driver: driver, args: args) { throw MCPError(message) }
         let key = Self.sessionKey(args)
         var probeNote = ""
         if launchedBundleIDs[key] != "com.apple.springboard" {

@@ -76,8 +76,8 @@ extension MCPServer {
             // **ref を食う3つ目の経路**(掃討漏れ)。verifiedRef / verifiedElement /
             // ここ、で全部。容器の ref も id・ラベルで再照合されるので、放置すると
             // **別アプリの同名容器の中でジェスチャが走る**
-            if let message = Self.refFromAnotherAppMessage(
-                ref: ref, takenFrom: takenFrom, fresh: fresh) { throw MCPError(message) }
+            if let message = await refFromAnotherAppRefusal(
+                ref: ref, takenFrom: takenFrom, fresh: fresh, driver: driver, args: args) { throw MCPError(message) }
             let outcome = RefGuard.relocate(target, in: fresh.elements, screen: fresh.screen)
             let retarget = try Self.retargetNote(
                 outcome, ref: ref, target: target, fresh: fresh.elements, taken: takenFrom?.elements ?? [],

@@ -22,7 +22,7 @@ final class RefAppProvenanceTests: XCTestCase {
     /// **本命**: 採った木と今の木でアプリが違えば断る
     func testARefTakenInAnotherAppIsRefused() {
         let message = MCPServer.refFromAnotherAppMessage(
-            ref: 54, takenFrom: snapshot("com.ftester.e2e"), fresh: snapshot("com.ftester.e2e.ios"))
+            ref: 54, takenFrom: snapshot("com.ftester.e2e"), fresh: snapshot("com.ftester.e2e.ios"), screenAttached: false)
         XCTAssertNotNil(message)
         XCTAssertTrue(message!.contains("com.ftester.e2e"), message!)
         XCTAssertTrue(message!.contains("com.ftester.e2e.ios"),
@@ -33,7 +33,7 @@ final class RefAppProvenanceTests: XCTestCase {
     /// 前面がシェード(systemui)のときは、読み直しでなく閉じ方を言う(読み直してもシェードの木で欄は出てこない)
     func testARefRefusedBehindTheShadeSaysHowToCloseIt() {
         let message = MCPServer.refFromAnotherAppMessage(
-            ref: 3, takenFrom: snapshot("com.ftester.e2e"), fresh: snapshot("com.android.systemui"))
+            ref: 3, takenFrom: snapshot("com.ftester.e2e"), fresh: snapshot("com.android.systemui"), screenAttached: false)
         XCTAssertNotNil(message)
         XCTAssertTrue(message!.contains("ft_navigate back"), message!)
         XCTAssertFalse(message!.contains("use the new refs"), message!)
@@ -42,18 +42,18 @@ final class RefAppProvenanceTests: XCTestCase {
     /// 同じアプリなら何もしない(通常の再照合を邪魔しない)
     func testTheSameAppIsNotRefused() {
         XCTAssertNil(MCPServer.refFromAnotherAppMessage(
-            ref: 1, takenFrom: snapshot("com.example.app"), fresh: snapshot("com.example.app")))
+            ref: 1, takenFrom: snapshot("com.example.app"), fresh: snapshot("com.example.app"), screenAttached: false))
     }
 
     /// **「分からない」を「変わった」と読まない**(旧ブリッジは sessionBundleID を返さない)。
     /// ここで断ると、その構成では ref がまったく使えなくなる
     func testUnknownBundleIDOnEitherSideIsNotRefused() {
         XCTAssertNil(MCPServer.refFromAnotherAppMessage(
-            ref: 1, takenFrom: snapshot(nil), fresh: snapshot("com.example.app")))
+            ref: 1, takenFrom: snapshot(nil), fresh: snapshot("com.example.app"), screenAttached: false))
         XCTAssertNil(MCPServer.refFromAnotherAppMessage(
-            ref: 1, takenFrom: snapshot("com.example.app"), fresh: snapshot(nil)))
+            ref: 1, takenFrom: snapshot("com.example.app"), fresh: snapshot(nil), screenAttached: false))
         XCTAssertNil(MCPServer.refFromAnotherAppMessage(
-            ref: 1, takenFrom: nil, fresh: snapshot("com.example.app")))
+            ref: 1, takenFrom: nil, fresh: snapshot("com.example.app"), screenAttached: false))
     }
 
     // MARK: - 配線(純粋関数だけを固定すると、呼び出しを外す変異が生き残る)
@@ -143,5 +143,105 @@ final class RefAppProvenanceTests: XCTestCase {
         } catch {
             XCTAssertTrue("\(error)".contains("com.ftester.e2e.ios"), "\(error)")
         }
+    }
+
+    /// 今の画面を添えるときは撮り直しを促さない(添えた木の ref を使わせる)
+    func testTheAttachedFormPointsAtTheScreenBelow() {
+        let message = MCPServer.refFromAnotherAppMessage(
+            ref: 12, takenFrom: snapshot("com.example.app"),
+            fresh: snapshot("com.google.android.permissioncontroller"), screenAttached: true)!
+        XCTAssertTrue(message.contains("shown below"), message)
+        XCTAssertFalse(message.contains("Take a fresh ft_snapshot"), message)
+    }
+
+    /// **断りに今の画面を添える**(許可ダイアログが後から出た形。初見の評価で次に必ず ft_snapshot を撮っていた)。
+    /// 添えた木の ref はそのまま撃てる = 撮り直しの1回が要らない
+    func testTheRefusalCarriesTheCurrentScreenWithUsableRefs() async throws {
+        let driver = FakeDriver()
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver },
+                               recordSnapshot: { _, _, _ in })
+        driver.snapshotResponse = tree("com.ftester.e2e", id: "nav_selector")
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+
+        driver.snapshotResponse = tree("com.google.android.permissioncontroller", id: "permission_deny_button")
+        var refusal = ""
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+            XCTFail("別アプリの前面で ref が通った")
+        } catch { refusal = error.localizedDescription }
+        guard let line = refusal.split(separator: "\n").first(where: { $0.contains("id=permission_deny_button") }) else {
+            return XCTFail("今の画面が添えられていない: \(refusal)")
+        }
+        let ref = Int(line.split(separator: "]").first!.split(separator: "[").last!)!
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap") }, "\(driver.calls)")
+        _ = try await server.call(tool: "ft_tap", args: ["ref": ref])
+        XCTAssertTrue(driver.calls.contains { $0.hasPrefix("tap") }, "添えた木の ref で押せない: \(driver.calls)")
+    }
+
+    /// シェード(systemui)の前では添えない(閉じ方を言う文言のまま。その木では欄が出てこない)
+    func testTheShadeRefusalDoesNotAttachItsTree() async throws {
+        let driver = FakeDriver()
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver },
+                               recordSnapshot: { _, _, _ in })
+        driver.snapshotResponse = tree("com.ftester.e2e", id: "nav_selector")
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = tree("com.android.systemui", id: "qs_tile")
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+            XCTFail("シェードの前で ref が通った")
+        } catch {
+            XCTAssertTrue("\(error)".contains("ft_navigate back"), "\(error)")
+            XCTAssertFalse("\(error)".contains("id=qs_tile"), "\(error)")
+        }
+    }
+
+    // MARK: - セレクタの一致なし(ref を使わない呼び手。Android の権限ダイアログは窓ごと別のアプリで、アラートの判定に掛からない)
+
+    private func parsed(_ text: String) -> FTSelector { try! MCPServer.parseSelectorArgument(text, argument: "selector") }
+
+    /// 起こしたアプリと木の持ち主が違えば、前面の木で探したと言い、撮り直しも一覧の送りも促さない
+    func testASelectorMissOverAnotherAppSaysSoWithoutAskingForASnapshot() {
+        let message = MCPServer.frontAppChangedMiss(
+            "経路", parsed: parsed("経路"), launched: "com.example.app",
+            snapshot: snapshot("com.google.android.permissioncontroller"), isAndroid: true, framework: nil)!
+        XCTAssertTrue(message.contains("belongs to com.google.android.permissioncontroller"), message)
+        XCTAssertTrue(message.contains("In that tree, no element matches 経路"), message)
+        XCTAssertFalse(message.contains("Behind it"), message)
+        XCTAssertFalse(message.contains("Take an ft_snapshot"), message)
+        XCTAssertFalse(message.contains("ft_scroll_to"), message)
+    }
+
+    /// 同じアプリ・不明・シェードは従来の文(nil)
+    func testASelectorMissKeepsThePlainFormOtherwise() {
+        func miss(_ launched: String?, _ owner: String?) -> String? {
+            MCPServer.frontAppChangedMiss("x", parsed: parsed("x"), launched: launched, snapshot: snapshot(owner),
+                                          isAndroid: true, framework: nil)
+        }
+        XCTAssertNil(miss("com.example.app", "com.example.app"))
+        XCTAssertNil(miss(nil, "com.example.app"))
+        XCTAssertNil(miss("com.example.app", nil))
+        XCTAssertNil(miss("com.example.app", "com.android.systemui"))
+    }
+
+    /// **配線**: セレクタが見つからず、木が別のアプリのものなら、今の画面(ref つき)を添えて断り、その ref で押せる
+    func testASelectorMissOverAnotherAppCarriesTheCurrentScreen() async throws {
+        let driver = FakeDriver()
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver },
+                               recordSnapshot: { _, _, _ in })
+        server.launchedBundleIDs[MCPServer.sessionKey([:])] = "com.ftester.e2e"
+        driver.snapshotResponse = tree("com.google.android.permissioncontroller", id: "permission_deny_button")
+        var refusal = ""
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["selector": "経路"])
+            XCTFail("見つからないセレクタが通った")
+        } catch { refusal = error.localizedDescription }
+        XCTAssertTrue(refusal.contains("belongs to com.google.android.permissioncontroller"), refusal)
+        guard let line = refusal.split(separator: "\n").first(where: { $0.contains("id=permission_deny_button") }) else {
+            return XCTFail("今の画面が添えられていない: \(refusal)")
+        }
+        let ref = Int(line.split(separator: "]").first!.split(separator: "[").last!)!
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap") }, "\(driver.calls)")
+        _ = try await server.call(tool: "ft_tap", args: ["ref": ref])
+        XCTAssertTrue(driver.calls.contains { $0.hasPrefix("tap") }, "添えた木の ref で押せない: \(driver.calls)")
     }
 }

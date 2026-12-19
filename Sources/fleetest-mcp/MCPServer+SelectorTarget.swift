@@ -20,7 +20,7 @@ extension MCPServer {
         step.containerInference = inferring
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else {
             throw MCPError(noMatchMessage(text, parsed: parsed, in: snapshot, isAndroid: isAndroid, framework: framework,
-                                          offscreenListHint: true))
+                                          offscreenListHint: true, snapshotAdvice: true))
         }
         // 序数 `[n]` と相対セレクタは「複数のうちの1つ」を自分で選んだ書き方なので数えない
         let used = resolved.usedFallback ?? parsed.primary
@@ -33,14 +33,28 @@ extension MCPServer {
     }
 
     /// 一致なしの本文。`offscreenListHint`: 「一覧の外なら ft_scroll_to」を添えるか(前面のダイアログを名指す経路が、関所の断る形でだけ外す =
-    /// `ownDialogMissMessage(windows:snapshot:miss:)`)
+    /// `ownDialogMissMessage(windows:snapshot:miss:)`)。`snapshotAdvice`: 「ft_snapshot を撮れ」を添えるか(今の画面を添える形 = `frontAppChangedMiss` は外す)
     static func noMatchMessage(_ text: String, parsed: FTSelector, in snapshot: SnapshotResponse, isAndroid: Bool,
-                               framework: AppUIFramework?, offscreenListHint: Bool) -> String {
+                               framework: AppUIFramework?, offscreenListHint: Bool, snapshotAdvice: Bool) -> String {
         "no element matches \(text) on the current screen — nothing was sent."
             + notationHint(text, in: snapshot) + similarLabelsHint(text, in: snapshot)
             + childlessScopeHint(parsed.primary, in: snapshot, isAndroid: isAndroid, framework: framework)
             + hiddenOrOffscreenHint(in: snapshot, isAndroid: isAndroid, offscreenListHint: offscreenListHint)
-            + " Take an ft_snapshot to read the current labels/ids."
+            + (snapshotAdvice ? " Take an ft_snapshot to read the current labels/ids." : "")
+    }
+
+    /// 一致なしで、読んだ木が起こしたアプリのものでない(Android の権限ダイアログ等 = 窓ごと別のアプリ。アラートの判定には掛からない)なら、
+    /// そう言って今の画面を添える文の頭。初見の評価(Google マップ)で、この断りの次に必ず ft_snapshot を撮っていた —— その1回を省く。
+    /// **探したのは前面の木**(起こしたアプリの木ではない)なので「その木では」と言う(「裏に無い」と読ませない)。一覧の外の案内も添えない(前面の画面を送らせない)。
+    /// どちらかのアプリが不明・同じ・シェード(systemui。閉じ方は木の注記が言う)なら nil(従来の文)
+    static func frontAppChangedMiss(_ selector: String, parsed: FTSelector, launched: String?, snapshot: SnapshotResponse,
+                                    isAndroid: Bool, framework: AppUIFramework?) -> String? {
+        guard let launched, let now = snapshot.sessionBundleID, now != launched,
+              now != SystemUITreeKind.systemUIPackage else { return nil }
+        let miss = noMatchMessage(selector, parsed: parsed, in: snapshot, isAndroid: isAndroid, framework: framework,
+                                  offscreenListHint: false, snapshotAdvice: false)
+        return "refusing: the tree in front belongs to \(now), not \(launched), and the selector was looked up in that tree"
+            + " (shown below — act on it from there). In that tree, " + miss
     }
 
     /// 一致なしの断りに添える「木に無い理由の候補」。キーボードが出ていれば、窓が縮んで下の要素が木から消えている
@@ -93,6 +107,12 @@ extension MCPServer {
                        let dialog = await ownDialogMissMessage(selector, parsed: parsed!, snapshot: snapshot,
                                                                framework: knownUIFramework(args: args), driver: d, args: args) {
                         throw MCPError(dialog)
+                    }
+                    // アプリ自身のダイアログ(より具体的な名指し)の後。木が別のアプリのものなら今の画面を添える
+                    if alertClause.isEmpty, let changed = Self.frontAppChangedMiss(
+                        selector, parsed: parsed!, launched: launchedBundleIDs[Self.sessionKey(args)], snapshot: snapshot,
+                        isAndroid: isAndroid, framework: knownUIFramework(args: args)) {
+                        throw MCPError(changed + "\n" + (await attachedCurrentScreen(snapshot, driver: d, args: args)))
                     }
                     throw MCPError(Self.selectorMissMessage(miss.message, alertClause: alertClause))
                 }
@@ -156,7 +176,8 @@ extension MCPServer {
             query(package, launched, serial)
         }
         return Self.ownDialogMissMessage(windows: lines, snapshot: snapshot) { listHint in
-            Self.noMatchMessage(selector, parsed: parsed, in: snapshot, isAndroid: true, framework: framework, offscreenListHint: listHint)
+            Self.noMatchMessage(selector, parsed: parsed, in: snapshot, isAndroid: true, framework: framework, offscreenListHint: listHint,
+                                snapshotAdvice: true)
         }
     }
 

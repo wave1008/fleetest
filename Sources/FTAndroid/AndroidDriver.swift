@@ -846,14 +846,20 @@ public final class AndroidDriver: AppDriver {
         let toYi = try Self.checkedInt32(toY, field: "toY")
         try await requireDeviceAnswersOffPool()
         let request = Self.dragGestureRequest(fromX: Double(fromXi), fromY: Double(fromYi), toX: Double(toXi), toY: Double(toYi),
-                                              durationMs: durationMs, densityPxPerDp: pointScale)
+                                              durationMs: durationMs, densityPxPerDp: pointScale,
+                                              comesToRest: RestingDrag.requested)
         try await withBridge { try await $0.gesture(request) }
     }
 
     /// 1本指のドラッグの経路(純粋)。短くて遅いドラッグが長押しと読まれないよう、slop を越えるのが長押しのしきい値に近いときは
     /// 最初の区間を速める点を足す(`EmulatorGrpcSession.leadInPlan` と同じ計画 = OI-168 ⑥。ブリッジは点の間を時刻どおりに補間する)
+    /// `comesToRest` = 慣性を残さずに終える形を頼まれた(`RestingDrag.requested`)。一定の遅さより短く撃てるなら減速の形
+    /// (`RestingDrag.points`)で撃ち、短くならなければ下の一定の速さのまま
     static func dragGestureRequest(fromX: Double, fromY: Double, toX: Double, toY: Double,
-                                   durationMs: Int, densityPxPerDp: Double) -> GestureRequest {
+                                   durationMs: Int, densityPxPerDp: Double, comesToRest: Bool) -> GestureRequest {
+        if comesToRest, let rested = RestingDrag.points(fromX: fromX, fromY: fromY, toX: toX, toY: toY, linearDurationMs: durationMs) {
+            return GestureRequest(fingers: [GestureFinger(points: rested)])
+        }
         let distance = ((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY)).squareRoot()
         var points = [GesturePoint(x: fromX, y: fromY, t: 0)]
         if let lead = EmulatorGrpcSession.leadInPlan(distancePx: distance, durationMs: durationMs, densityPxPerDp: densityPxPerDp) {

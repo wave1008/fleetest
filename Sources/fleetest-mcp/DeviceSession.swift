@@ -210,6 +210,8 @@ struct DeviceSession {
     var refHitTests: (callID: Int, target: ElementInfo, memo: HitTestMemo)?
     /// 版ズレの内容。ft_status が「失敗するが理由を返す」ために覚えておく
     var versionSkew: String?
+    /// Android の消灯・ロックの確認(`prepareAndroidDeviceIfNeeded`)を済ませた呼び出しの番号(`MCPServer.currentCallID`)。同じ呼び出しの中では撃ち直さない
+    var wakeCheckedCallID: Int?
 }
 
 /// `sessions` の1欄を「sessionKey → 値」の辞書として見る窓。書き込みは `sessions` へ直接届く

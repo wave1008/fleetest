@@ -72,8 +72,8 @@ extension MCPServer {
         let takenFrom = generationSnapshot(containing: ref, args: args)
         let fresh = try await freshSnapshot(driver, args: args)
         // **ref の出自がアプリを跨いでいないか**(verifiedRef と同じガード。理由はあちらの doc)
-        if resolved != nil, let message = Self.refFromAnotherAppMessage(
-            ref: ref, takenFrom: takenFrom, fresh: fresh) { throw MCPError(message) }
+        if resolved != nil, let message = await refFromAnotherAppRefusal(
+            ref: ref, takenFrom: takenFrom, fresh: fresh, driver: driver, args: args) { throw MCPError(message) }
         // **アラートの前面では断る**(`verifiedRef` と同じ門。ここを通る double_tap / drag / pinch だけが
         // 門の外に居て、XCTest が「許可しない」を押して done と返していた —— 実機 SE3 で実測)
         let key = Self.sessionKey(args)

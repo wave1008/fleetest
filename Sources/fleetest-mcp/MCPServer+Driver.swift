@@ -50,11 +50,22 @@ extension MCPServer {
         // 準備済みの台は実機かどうかを聞き直さない(読めない TCP の台で毎回 adb を待たない)。
         // Emulator と確定した台だけ準備を飛ばす(読めない台は実機として準備する)
         guard !preparedPhysicalAndroid.contains(key), AndroidPhysicalness.resolve(serial: serial) != false else {
+            // **確認は1回の呼び出しにつき1回**(1回の呼び出しは driver() を2〜3回通る = 確認 約 33ms × 2〜3。Emulator で実測)。
+            // 呼び出しの外(番号 0)は毎回確かめる
+            let callID = Self.currentCallID
+            guard Self.wakeCheckNeeded(callID: callID, checkedCallID: sessions[key]?.wakeCheckedCallID) else { return }
             await AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log, retriesAfterGivingUp: false)
+            sessions[key, default: DeviceSession()].wakeCheckedCallID = callID
             return
         }
         preparedPhysicalAndroid.insert(key)
         await AndroidPhysicalDevice.prepareForRun(serial: serial, log: log)
+        sessions[key, default: DeviceSession()].wakeCheckedCallID = Self.currentCallID   // 準備が起こした = 同じ呼び出しで確かめ直さない
+    }
+
+    /// 消灯・ロックの確認を撃つか(純粋)。同じ呼び出し(番号が同じ・0 でない)の中で済ませていれば撃たない
+    static func wakeCheckNeeded(callID: Int, checkedCallID: Int?) -> Bool {
+        callID == 0 || checkedCallID != callID
     }
 
     /// **操作の後に Android の画面が消灯・ロックしていたら言う**(実測: 手の途中で消灯すると、直前の tap は `ok` なのに

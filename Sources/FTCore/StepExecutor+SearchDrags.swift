@@ -53,7 +53,7 @@ extension StepExecutor {
     /// **フリングを出さないドラッグ**。逆走査専用。hintDrag(0.3〜0.7s)は Android では
     /// まだ速く、189px のドラッグが慣性で 700px 走って**逆向きの飛び越し**になった
     /// (Emulator で観測)。指を離す直前の速度が閾値を下回るよう、
-    /// **距離ぶんの時間を必ず取る**(reverseSweepDragSpeed px/s)
+    /// **距離ぶんの時間を必ず取る**(reverseSweepDragSpeed px/s)。Android は同じ止まり方(離す瞬間の速さ 0)を減速の形で短く撃つ(`RestingDrag`)。呼び手の全部(探索の逆走査・端の寄せ・切れの回復・キーボードの覆い・アイコンの探し 等)に効く
     /// `avoidingInputsIn` = 渡したら、始点が入力欄に乗るときにずらす(`dragStartAvoidingTextInputs`。縦だけ)
     /// `screen` = 木の画面の枠。**始点は下端の帯(Android のジェスチャ帯・iOS のホームインジケータの帯)を切り落とした枠の中で選び(`areasAboveBottomGestureBand`)、枠が帯より上に無ければ撃たずに false**
     /// (`clearingBottomGestureBand`。帯の中のドラッグはアプリを背面へ回す: 横向きの Flutter で縁の寄せが y=1205/1280 から
@@ -114,9 +114,13 @@ extension StepExecutor {
             // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
             // **登録の無いシステムアラートが前面と分かっている間は XCUITest へ回さない**: 遮られた XCUITest のドラッグは
             // 約 7 秒待って投げる(実測 7383ms・in-app の払いは 107ms で通った)。false = 呼び手は払いへ進む
-            try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
-                                       pressSeconds: 0.15, durationSeconds: duration,
-                                       avoidingXCUITest: noteCodesThisStep.contains(.systemAlertPresent))
+            // **慣性を残さずに終える形を頼む**(`RestingDrag`。読むのは Android だけ = 一定の遅さの 3 秒が約 1.5 秒になる)
+            let avoidingXCUITest = noteCodesThisStep.contains(.systemAlertPresent)
+            try await RestingDrag.$requested.withValue(true) {
+                try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
+                                           pressSeconds: 0.15, durationSeconds: duration,
+                                           avoidingXCUITest: avoidingXCUITest)
+            }
             notePickerStart(pickerNote)
             slowDragsThisStep = (slowDragsThisStep ?? 0) + 1
             return true
