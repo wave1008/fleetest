@@ -54,6 +54,15 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
                       "送る前の待ちの間に前面から外れたアプリへ、そのままジェスチャーを送っている(ランナーごと落ちる)")
         XCTAssertTrue(router.contains("if movesScreen, !treeSettledAfterAction { treeHistory = "),
                       "送った後に止まりを見届けた要求でも履歴を捨てている(次の待ちが閾値ぶん長くなる)")
+        // 履歴を残すのは送った後に止まりを見届けた回だけ: 送った直後に履歴を捨ててから読む(捨てないと、操作がまだ木に出ていない時点で
+        // 送る前の静止を引き継いで「止まった」と読む)・印は後の木の待ちの戻り値そのもの(常に true にすると止まらない回も履歴を残す)
+        XCTAssertTrue(text.contains("let result = try QuiescenceWait.around(skip: false, skipByDefault: true, body)\n"
+            + "        treeHistory = StableBeforeTouch.History()\n"
+            + "        let afterStart = Date()\n"
+            + "        treeSettledAfterAction = waitForStableTree(app, threshold: threshold, since: afterStart, label: \"gesture (after)\","),
+                      "送った後の木の待ちの前に履歴を捨てていないか、止まりの印を待ちの戻り値から作っていない")
+        XCTAssertEqual(router.components(separatedBy: "treeSettledAfterAction = ").count - 1, 3,
+                       "止まりの印を立てる所が増えた(宣言の初期値・要求ごとに下ろす1箇所・後の木の待ちの1箇所だけ)")
         let tap = try body(of: "waitUntilStableBeforeTouch", in: router)
         XCTAssertTrue(tap.contains("whileForeground: false"), "タップの前の待ち(DR-340)の読み方が変わっている")
     }

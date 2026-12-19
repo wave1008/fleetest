@@ -87,6 +87,9 @@ final class StableBeforeTouchRunnerWiringTests: XCTestCase {
         // 縮められないときは呼ばない(既定 60s になる)・上限の差し替えは呼ぶ間だけ
         XCTAssertTrue(quiescence.contains("guard canReportIdle, !capArmed else { return nil }"))
         XCTAssertTrue(quiescence.contains("static var canReportIdle: Bool { available && timeoutGetter != nil && timeoutSetter != nil }"))
+        // タップの入口も門のある3値版を通る(waitPreEvent を直に呼ぶと、上限を縮められないときに既定 60s の待ちになる)
+        XCTAssertTrue(quiescence.contains("static func waitPreEventReportingIdle(_ app: XCUIApplication, capSeconds: TimeInterval) -> Bool {\n"
+            + "        preEventIdle(app, capSeconds: capSeconds) == true\n    }"))
         XCTAssertTrue(quiescence.contains("let cap = capOverrideSeconds ?? quiescenceCapSeconds"))
         XCTAssertTrue(quiescence.contains("defer { capOverrideSeconds = nil }"))
         // 上限の差し替えを実際に立てて効かせる(外すと知らせを出さないアプリで毎回 6s に戻る)
