@@ -15,6 +15,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ftester.e2ey.screens.BackGuardScreen
+import com.ftester.e2ey.screens.EdgeShelfScreen
 import com.ftester.e2ey.screens.ChatScreen
 import com.ftester.e2ey.screens.EditorScreen
 import com.ftester.e2ey.screens.HideBarsScreen
@@ -82,6 +83,7 @@ fun App() {
                 composable(Routes.TAB_HEADER) { TabHeaderScreen() }
                 composable(Routes.STAGGERED) { StaggeredScreen() }
                 composable(Routes.PARTIAL) { PartialCoverScreen() }
+                composable(Routes.EDGE_SHELF) { EdgeShelfScreen() }
             }
         }
     }

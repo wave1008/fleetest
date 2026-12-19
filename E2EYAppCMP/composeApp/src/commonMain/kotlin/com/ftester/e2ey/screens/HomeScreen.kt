@@ -28,6 +28,7 @@ private val HOME_ROWS = listOf(
     "nav_tab_header" to Routes.TAB_HEADER,
     "nav_staggered" to Routes.STAGGERED,
     "nav_partial" to Routes.PARTIAL,
+    "nav_edge_shelf" to Routes.EDGE_SHELF,
 )
 
 @Composable

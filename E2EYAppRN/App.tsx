@@ -29,6 +29,7 @@ import { HideBarsScreen } from './src/screens/HideBarsScreen';
 import { TabHeaderScreen } from './src/screens/TabHeaderScreen';
 import { StaggeredScreen } from './src/screens/StaggeredScreen';
 import { PartialCoverScreen } from './src/screens/PartialCoverScreen';
+import { EdgeShelfScreen } from './src/screens/EdgeShelfScreen';
 
 enableScreens();
 
@@ -84,6 +85,11 @@ function App() {
               name="PartialCover"
               component={PartialCoverScreen}
               options={{ title: '半分覆われた行' }}
+            />
+            <Stack.Screen
+              name="EdgeShelf"
+              component={EdgeShelfScreen}
+              options={{ title: '下端の棚' }}
             />
           </Stack.Navigator>
         </NavigationContainer>

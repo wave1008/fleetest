@@ -21,6 +21,7 @@ class Tags {
   static const navTabHeader = 'nav_tab_header';
   static const navStaggered = 'nav_staggered';
   static const navPartial = 'nav_partial';
+  static const navEdgeShelf = 'nav_edge_shelf';
 
   // A1 入れ子スクロール
   static const listNested = 'list_nested';
@@ -168,4 +169,13 @@ class Tags {
   static const rowQCount = 6;
   static String rowQ(int n) => 'row_q_${two(n)}';
   static String rowQLabel(int n) => '行 Q${two(n)}';
+
+  // A16 下端の棚
+  static const edgeShelfResult = 'txt_edge_shelf_result';
+  static const listEdgeShelf = 'list_edge_shelf';
+  static const edgeSpacer = 'edge_spacer';
+  static const edgeShelf = 'edge_shelf';
+  static const edgeCardCount = 15;
+  static String edgeCard(int n) => 'edge_card_${two(n)}';
+  static String edgeCardLabel(int n) => '端カード ${two(n)}';
 }

@@ -28,6 +28,7 @@ private val HOME_ROWS = listOf(
     HomeRow(R.id.nav_tab_header, "折りたたみヘッダとタブ", R.id.tabHeaderFragment),
     HomeRow(R.id.nav_staggered, "高さの揃わないグリッド", R.id.staggeredFragment),
     HomeRow(R.id.nav_partial, "半分覆われた行", R.id.partialFragment),
+    HomeRow(R.id.nav_edge_shelf, "下端の棚", R.id.edgeShelfFragment),
 )
 
 class TextHolder(val text: TextView) : RecyclerView.ViewHolder(text)

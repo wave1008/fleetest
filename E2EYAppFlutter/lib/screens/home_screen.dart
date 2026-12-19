@@ -21,6 +21,7 @@ class HomeScreen extends StatelessWidget {
     (Tags.navTabHeader, '折りたたみヘッダとタブ', '/tab_header'),
     (Tags.navStaggered, '高さの揃わないグリッド', '/staggered'),
     (Tags.navPartial, '半分覆われた行', '/partial'),
+    (Tags.navEdgeShelf, '下端の棚', '/edge_shelf'),
   ];
 
   @override

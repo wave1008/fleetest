@@ -96,4 +96,10 @@
         android:label="半分覆われた行"
         tools:layout="@layout/fragment_partial" />
 
+    <fragment
+        android:id="@+id/edgeShelfFragment"
+        android:name="com.ftester.e2ey.android.fragments.EdgeShelfFragment"
+        android:label="下端の棚"
+        tools:layout="@layout/fragment_edge_shelf" />
+
 </navigation>

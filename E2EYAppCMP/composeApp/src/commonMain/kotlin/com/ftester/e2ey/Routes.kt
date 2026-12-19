@@ -17,6 +17,7 @@ object Routes {
     const val TAB_HEADER = "tab_header"
     const val STAGGERED = "staggered"
     const val PARTIAL = "partial"
+    const val EDGE_SHELF = "edge_shelf"
 }
 
 fun titleForRoute(route: String?): String = when (route) {
@@ -34,5 +35,6 @@ fun titleForRoute(route: String?): String = when (route) {
     Routes.TAB_HEADER -> "折りたたみヘッダとタブ"
     Routes.STAGGERED -> "高さの揃わないグリッド"
     Routes.PARTIAL -> "半分覆われた行"
+    Routes.EDGE_SHELF -> "下端の棚"
     else -> "E2EY ホーム"
 }

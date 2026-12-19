@@ -123,4 +123,11 @@ export const Tags = {
   txtPartialResult: 'txt_partial_result',
   rowQ: (n: number) => `row_q_${pad2(n)}`,
   btnPartialCover: 'btn_partial_cover',
+
+  // A16
+  txtEdgeShelfResult: 'txt_edge_shelf_result',
+  listEdgeShelf: 'list_edge_shelf',
+  edgeSpacer: 'edge_spacer',
+  edgeShelf: 'edge_shelf',
+  edgeCard: (n: number) => `edge_card_${pad2(n)}`,
 };

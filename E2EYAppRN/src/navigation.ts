@@ -14,4 +14,5 @@ export type RootStackParamList = {
   TabHeader: undefined;
   Staggered: undefined;
   PartialCover: undefined;
+  EdgeShelf: undefined;
 };

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'screens/back_guard_screen.dart';
 import 'screens/chat_screen.dart';
+import 'screens/edge_shelf_screen.dart';
 import 'screens/hide_bars_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/links_screen.dart';
@@ -69,6 +70,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/partial',
       builder: (context, state) => const PartialScreen(),
+    ),
+    GoRoute(
+      path: '/edge_shelf',
+      builder: (context, state) => const EdgeShelfScreen(),
     ),
   ],
 );

@@ -37,6 +37,7 @@
 | A11 折りたたみヘッダとタブ | `NestedScrollView` + `SliverAppBar(pinned)`(`bottom: TabBar`)+ `TabBarView`(左右の払いで切り替わる) | |
 | A12 高さの揃わないグリッド | `MasonryGridView.count(crossAxisCount: 2)` | flutter_staggered_grid_view 0.7.0 |
 | A13 半分覆われた行 | `Column`(行 6 つ)+ `Stack` / `Positioned` で重ねた `ElevatedButton` | |
+| A16 下端の棚 | 縦 `ListView`(`#list_edge_shelf`)の中に横 `ListView.builder`(`#edge_shelf`)。空きの高さは `LayoutBuilder` で測った一覧の高さ − 40 | |
 
 ## 契約からの逸脱・実装メモ
 

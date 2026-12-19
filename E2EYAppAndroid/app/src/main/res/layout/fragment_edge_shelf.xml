@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/txt_edge_shelf_result"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/list_edge_shelf"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- 高さは onViewCreated が一覧の高さ − 40dp に決める(測る前は 0) -->
+            <View
+                android:id="@+id/edge_spacer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/edge_shelf"
+                android:layout_width="match_parent"
+                android:layout_height="120dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="400dp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>
