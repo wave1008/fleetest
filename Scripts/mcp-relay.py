@@ -7,10 +7,14 @@
 # 説明文に足した注意が届かないまま「書き間違いが減らない」と測っていた)。なので:
 #   - `schema <tool>` が tools/list の定義をそのまま見せる(クライアントがツールを読み込むのと同じ)
 #   - **定義を読む前の呼び出しは中継が断る**(サーバへ送らない)。断りの1行が読み方を言う = 指示文に書き忘れても定義は必ず届く
+#   - **サーバの説明(initialize の instructions)も同じ**: 本物のクライアントは接続時に必ず読ませる。`instructions` で見せ、
+#     読む前の呼び出しは断る(見せない中継では、説明に足した注意の効き目を測れない)
 #
 # 使い方:
-#   Scripts/mcp-relay.py serve <fleetest-mcp の実体> [--schemas F] [--dir D]   # 常駐(1プロセス = 1回の計測。回ごとに起こし直す)
+#   Scripts/mcp-relay.py serve <fleetest-mcp の実体> [--schemas F] [--instructions F] [--dir D]   # 常駐(1プロセス = 1回の計測。回ごとに起こし直す)
 #     --schemas F = 見せる定義を F(tools/list の名前 → 定義)に差し替える。説明文だけを A/B するとき(挙動は同じサーバ)
+#     --instructions F = 見せるサーバの説明を F(素のテキスト)に差し替える。同上
+#   Scripts/mcp-relay.py instructions [--dir D]                     # サーバの説明を読む(呼び出しの前に1回)
 #   Scripts/mcp-relay.py schema [<tool>] [--dir D]                  # 定義を読む(tool 無し = 一覧)
 #   Scripts/mcp-relay.py call <tool> '<json>' [--dir D]             # 呼ぶ。出力は "[tool 秒 isError=…]" + 応答の文
 #   Scripts/mcp-relay.py stop [--dir D]
@@ -32,10 +36,13 @@ def parse(argv):
     return d, rest
 
 
-def serve(binp, d, schemas_file=None):
+STATE = ("ready", "schemas.json", "schemas-read", "instructions.txt", "instructions-read")
+
+
+def serve(binp, d, schemas_file=None, instructions_file=None):
     os.makedirs(d, exist_ok=True)
     for name in os.listdir(d):
-        if name.startswith("out-") or name in ("counter", "ready", "schemas.json", "schemas-read"):
+        if name.startswith("out-") or name == "counter" or name in STATE:
             os.remove(os.path.join(d, name))
     fifo = os.path.join(d, "in")
     if not os.path.exists(fifo):
@@ -57,7 +64,11 @@ def serve(binp, d, schemas_file=None):
 
     send({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "mcp-relay", "version": "0"}}})
-    recv(0)
+    instructions = recv(0)["result"].get("instructions") or ""
+    if instructions_file:
+        instructions = open(instructions_file).read()
+    with open(os.path.join(d, "instructions.txt"), "w") as f:
+        f.write(instructions)
     send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     # 定義は今のサーバが返したもの(差し替えた版の説明文がそのまま届く)
     send({"jsonrpc": "2.0", "id": -1, "method": "tools/list"})
@@ -120,8 +131,18 @@ def schema(d, tool):
     return 0
 
 
+def show_instructions(d):
+    schemas(d)   # 起きていなければここで止まる
+    print(open(os.path.join(d, "instructions.txt")).read())
+    open(os.path.join(d, "instructions-read"), "w").close()
+    return 0
+
+
 def call(d, tool, raw):
     defs = schemas(d)
+    if not os.path.exists(os.path.join(d, "instructions-read")):
+        print(f"[relay] not sent: read the server's instructions first — {sys.argv[0]} instructions")
+        return 2
     if tool not in read_set(d):
         # 本物のクライアントでは定義を読み込まずに呼べない。読まずに組んだ引数を送らない(サーバには何も届いていない)
         print(f"[relay] not sent: read the definition of {tool} first — {sys.argv[0]} schema {tool}"
@@ -150,21 +171,29 @@ def main():
     if not rest:
         sys.exit(__doc__ or "usage: mcp-relay.py serve|schema|call|stop")
     cmd = rest[0]
-    if cmd == "serve" and len(rest) in (2, 4) and (len(rest) == 2 or rest[2] == "--schemas"):
-        serve(rest[1], d, rest[3] if len(rest) == 4 else None); return 0
+    if cmd == "serve" and len(rest) >= 2:
+        opts, extra = {}, rest[2:]
+        while extra:
+            if len(extra) < 2 or extra[0] not in ("--schemas", "--instructions"):
+                sys.exit(f"unknown serve option: {extra[0]}")
+            opts[extra[0]] = extra[1]; extra = extra[2:]
+        serve(rest[1], d, opts.get("--schemas"), opts.get("--instructions")); return 0
+    if cmd == "instructions":
+        return show_instructions(d)
     if cmd == "schema":
         return schema(d, rest[1] if len(rest) > 1 else None)
     if cmd == "call" and len(rest) in (2, 3):
         return call(d, rest[1], rest[2] if len(rest) == 3 else "")
     if cmd == "stop":
         # 次の serve を待つ側が古い ready を「起きた」と読まないように先に消す
-        for name in ("ready", "schemas.json", "schemas-read"):
+        for name in STATE:
             if os.path.exists(os.path.join(d, name)):
                 os.remove(os.path.join(d, name))
         with open(os.path.join(d, "in"), "w") as f:
             f.write(json.dumps({"tool": "__stop__"}) + "\n")
         return 0
-    sys.exit("usage: mcp-relay.py serve <bin> | schema [<tool>] | call <tool> '<json>' | stop  [--dir D]")
+    sys.exit("usage: mcp-relay.py serve <bin> [--schemas F] [--instructions F] | instructions | schema [<tool>]"
+             " | call <tool> '<json>' | stop  [--dir D]")
 
 
 if __name__ == "__main__":

@@ -177,6 +177,33 @@ final class MCPToolCallTests: XCTestCase {
         XCTAssertTrue(rendered.contains("login_btn"), "木そのものは返すこと")
     }
 
+    /// **前面が権限ダイアログなら名指し、ft_launch を勧めない**(OI-881 の計測: 操作の直後に許可ダイアログが出た回で
+    /// 「ft_launch で戻せ」とだけ言い、エージェントは何が前に居るかを知るために読み直しを1回足した。ft_launch はダイアログを残す)
+    func testNotInForegroundNamesASystemDialogInFrontAndDoesNotAdviseLaunch() async throws {
+        driver.answers = .android
+        driver.foregroundBundleID = "com.google.android.permissioncontroller"
+
+        let result = try await server.call(tool: "ft_snapshot", args: [:])
+        let rendered = try XCTUnwrap(result.first?["text"] as? String)
+
+        XCTAssertTrue(rendered.hasPrefix("com.example.app is NOT in the foreground: com.google.android.permissioncontroller,"
+            + " a system dialog"), rendered)
+        XCTAssertTrue(rendered.contains("operate the dialog"), rendered)
+        XCTAssertFalse(rendered.contains("Bring it back with ft_launch"), rendered)
+    }
+
+    /// 前面が別のアプリなら名前を言う(戻す手は従来どおり ft_launch)
+    func testNotInForegroundNamesTheOtherAppInFront() async throws {
+        driver.answers = .android
+        driver.foregroundBundleID = "com.example.other"
+
+        let result = try await server.call(tool: "ft_snapshot", args: [:])
+        let rendered = try XCTUnwrap(result.first?["text"] as? String)
+
+        XCTAssertTrue(rendered.hasPrefix("com.example.app is NOT in the foreground: com.example.other is in front"), rendered)
+        XCTAssertTrue(rendered.contains("Bring it back with ft_launch"), rendered)
+    }
+
     /// 前面に居るときは黙る(毎回付くと注記が読み飛ばされる)
     func testSnapshotIsQuietWhenTheAppIsInTheForeground() async throws {
         driver.foregroundBundleID = "com.example.app"

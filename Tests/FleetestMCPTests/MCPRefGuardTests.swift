@@ -30,7 +30,7 @@ final class MCPRefGuardTests: XCTestCase {
     }
 
     /// 前面判定(backgroundedSessionNote)の往復は本題ではないので落とす
-    private var actions: [String] { driver.calls.filter { !$0.hasPrefix("isAppForeground") && !$0.hasPrefix("hitTest") && !$0.hasPrefix("systemUICovering") } }
+    private var actions: [String] { driver.calls.filter { !$0.hasPrefix("isAppForeground") && !$0.hasPrefix("foregroundAppID") && !$0.hasPrefix("hitTest") && !$0.hasPrefix("systemUICovering") } }
 
     private func screen(_ elements: [ElementInfo]) -> SnapshotResponse {
         SnapshotResponse(sessionBundleID: "com.example.app",

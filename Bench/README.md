@@ -22,11 +22,13 @@ Scripts/mcp-bench.sh --task cmp-scroll-find --repeat 5 \
 ## mcp-bench.sh で回せない課題・版の比較(`Scripts/mcp-relay.py`。2026-12-19)
 
 課題の盤面が無い・MCP の版(バイナリ)を差し替えて比べたいときは、初見のエージェントに Bash 経由で叩かせる中継
-`Scripts/mcp-relay.py`(`serve <fleetest-mcp> [--schemas F]` / `schema <tool>` / `call <tool> '<json>'` / `stop`)を使う。
+`Scripts/mcp-relay.py`(`serve <fleetest-mcp> [--schemas F] [--instructions F]` / `instructions` / `schema <tool>` / `call <tool> '<json>'` / `stop`)を使う。
 **手作りの中継を作らない** —— **ツールの定義(説明・引数の定義)を見せない中継では説明文の変更が測れない**
 (2026-12-19: 定義を渡さない中継で、説明文に足した注意が届かないまま「書き間違いが減らない」と測った)。
 この中継は定義を読む前の `call` を断り、サーバへ送らない(本物のクライアントと同じく、読み込んでから呼ぶ)。
-説明文だけを比べるときは `--schemas` に旧版の tools/list を渡す(挙動は同じサーバのまま)。1回の計測ごとに `serve` を起こし直す
+**サーバの説明(initialize の instructions)も同じく、`instructions` で読む前の `call` を断る**(12/19 までの中継は説明を見せず、
+これを通した計測のエージェントは本物のクライアントなら必ず届く説明を読んでいなかった)。
+説明文だけを比べるときは `--schemas` に旧版の tools/list を、`--instructions` に旧版の説明を渡す(挙動は同じサーバのまま)。1回の計測ごとに `serve` を起こし直す
 
 ## 読み方
 

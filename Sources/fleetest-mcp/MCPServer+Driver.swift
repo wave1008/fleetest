@@ -1466,6 +1466,19 @@ extension MCPServer {
             sessionInForeground: bundleID == ForegroundState.springboard || systemDialogPackages.contains(bundleID)
                 ? .notAnswerable : await ForegroundState.inForegroundProbe(driver, bundleID: bundleID)))
         guard case .otherApp(name: .none) = verdict else { return "" }
+        // 前面に居ないと分かった回だけ前面の名前を聞く(1往復)。名前が無いと権限ダイアログでも「ft_launch で戻せ」と言い、
+        // その手はアプリだけ起動し直してダイアログを残す(初見のエージェントが読み直しを1回足していた。判定は judge の1箇所)
+        let named = ForegroundState.judge(ForegroundFacts(sessionBundleID: bundleID,
+                                                          front: await ForegroundState.frontProbe(driver)))
+        if case .dialog(let package) = named {
+            return "\(bundleID) is NOT in the foreground: \(package), a system dialog (e.g. a permission prompt), is in"
+                + " front of it — this tree is the app's last state, not what is on screen now. Read the screen again"
+                + " (ft_snapshot) and operate the dialog; ft_launch restarts the app and leaves the dialog on screen.\n"
+        }
+        if case .otherApp(name: let front?) = named {
+            return "\(bundleID) is NOT in the foreground: \(front) is in front — this tree is its last state, not what is on"
+                + " screen now. Bring it back with ft_launch before trusting these refs\n"
+        }
         return "\(bundleID) is NOT in the foreground: this tree is its last state, not what is on"
             + " screen now (\(notInFrontCauses))."
             + " Bring it back with ft_launch before trusting these refs\n"

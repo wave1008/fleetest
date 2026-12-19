@@ -197,7 +197,8 @@ extension MCPServer {
         changed", not "the final content arrived": a screen that first shows a loading or empty \
         intermediate (a search still fetching) satisfies it early — the response notes when the \
         difference was already on the first read, and only checking for the expected content \
-        guarantees it is there. Both waits run to waitSeconds (default \(number(defaultWaitSeconds))s) when they miss, \
+        guarantees it is there. After you change a filter, date or time, the control showing the new \
+        value updates before the results do: wait for something in the results, not the value you just set. Both waits run to waitSeconds (default \(number(defaultWaitSeconds))s) when they miss, \
         except that a waitFor miss ends early once the tree has stayed still for \(number(waitForQuietCutoffSeconds))s — pass a \
         smaller waitSeconds on a wait you expect to miss, a larger one for a slow load. Here waitSeconds bounds only these \
         two waits (given alone it is ignored); it is not the DSL action's waitSeconds:, which is the retry for finding \
