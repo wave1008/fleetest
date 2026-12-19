@@ -992,10 +992,12 @@ extension MCPServer {
             note += once("waitForChangeFirstReadNote",
                 // 「遷移は観測されなかった」と書くと、遷移が確かに起きた場面で誤読される(計測で指摘)。
                 // 言いたいのは「読む前に終わっていた」
-                // 4文あり長いと計測で繰り返し指摘された。残すのは「済んでいる・撮り直しても同じ」と、唯一の疑い(静止した読み込み中)に効く手
-                full: "note: the change had already completed by the first read and the tree has stopped changing —"
-                    + " another ft_snapshot returns the same tree. A loading or empty state can be stable too, so if you"
-                    + " expect specific content, wait for it with ft_snapshot waitFor: <selector>.\n",
+                // 4文あり長いと計測で繰り返し指摘された。残すのは「済んでいる・直後の読み直しは同じ」と、唯一の疑い(静止した読み込み中)に効く手。
+                // 「another ft_snapshot returns the same tree」と言い切らない: 安定と返した1秒後に変わっていたのは地図で 2%・SUT で約15%
+                // (Bench/measurements.md の waitForChange の落ち着きの確認の計測)、条件のチップが先に変わり一覧が後から変わる画面でも外れた(OI-881)
+                full: "note: the change had already completed by the first read, and a re-read right after it was identical."
+                    + " A loading state can hold still and change later, so if you expect specific content, wait for it with"
+                    + " ft_snapshot waitFor: <selector> rather than a plain ft_snapshot.\n",
                 // 短縮形も出さない: 画面遷移のタップでは「初回で差があった」のが当然で、7回の tap 全部に付いていた(計測で指摘)
                 short: "")
         }

@@ -26,12 +26,21 @@ final class MCPWaitForChangeStabilizationTests: XCTestCase {
     func testChangedOnFirstReadDoesNotInviteAPlainReSnapshot() async throws {
         let text = try await runWaitForChange(
             script: [Self.screen("base"), Self.screen("empty-intermediate")])
-        XCTAssertTrue(text.contains("the tree has stopped changing"),
+        XCTAssertTrue(text.contains("a re-read right after it was identical"),
                       "済んでいる確認を言っていない: \(text)")
-        XCTAssertTrue(text.contains("another ft_snapshot returns the same tree"),
-                      "素の読み直しが無駄だと言っていない: \(text)")
+        XCTAssertTrue(text.contains("rather than a plain ft_snapshot"),
+                      "素の読み直しより waitFor だと言っていない: \(text)")
         XCTAssertTrue(text.contains("ft_snapshot waitFor:"),
                       "残る疑いに効く手を名指ししていない: \(text)")
+    }
+
+    /// **「読み直しても同じ」と言い切らない**: 根拠は直後の読み直し1回だけで、1秒後に変わっていた回がある
+    /// (Bench/measurements.md の waitForChange の落ち着きの確認の計測。OI-881 の一覧が後から変わる画面)
+    func testChangedOnFirstReadDoesNotPromiseTheTreeStaysTheSame() async throws {
+        let text = try await runWaitForChange(
+            script: [Self.screen("base"), Self.screen("empty-intermediate")])
+        XCTAssertFalse(text.contains("returns the same tree"), text)
+        XCTAssertFalse(text.contains("has stopped changing"), text)
     }
 
     /// **ポーリング中に遷移を観測した**: 注意書きは出さない(どこにでも付く注意は読み飛ばされる)
