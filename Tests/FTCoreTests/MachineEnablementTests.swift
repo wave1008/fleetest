@@ -37,13 +37,13 @@ final class MachineEnablementTests: XCTestCase {
         XCTAssertNil(fresh.first?.enabled)
     }
 
-    func testDisabledMachinesIncludesLocalOnlyWhenTurnedOff() {
+    func testDisabledMachinesIncludesLocalOnlyWhenTurnedOff() throws {
         let hosts = [RemoteHostEntry(machine: "A", host: "u@a", enabled: false),
                      RemoteHostEntry(machine: "B", host: "u@b")]
-        XCTAssertEqual(MachineEnablement.disabledMachines(config: LocalConfig(remoteHosts: hosts)), ["A"])
-        XCTAssertEqual(MachineEnablement.disabledMachines(
-            config: LocalConfig(remoteHosts: hosts, localMachineEnabled: false)), ["A", "local"])
-        XCTAssertEqual(MachineEnablement.disabledMachines(config: LocalConfig()), [])
+        XCTAssertEqual(try MachineEnablement.disabledMachines(config: LocalConfig(remoteHosts: hosts), environment: [:]), ["A"])
+        XCTAssertEqual(try MachineEnablement.disabledMachines(
+            config: LocalConfig(remoteHosts: hosts, localMachineEnabled: false), environment: [:]), ["A", "local"])
+        XCTAssertEqual(try MachineEnablement.disabledMachines(config: LocalConfig(), environment: [:]), [])
     }
 
     func testPartitionKeepsOrderAndNamesEachExcludedMachineOnce() {
@@ -54,5 +54,31 @@ final class MachineEnablementTests: XCTestCase {
         let (kept, excluded) = MachineEnablement.partition(devices, disabled: ["A", "local"])
         XCTAssertEqual(kept.map(\.name), ["b"])
         XCTAssertEqual(excluded, ["local", "A"])
+    }
+
+    func testEnvironmentExcludesRegisteredMachinesForThisRunOnly() throws {
+        let config = LocalConfig(remoteHosts: [RemoteHostEntry(machine: "A", host: "u@a", enabled: false),
+                                               RemoteHostEntry(machine: "B", host: "u@b"),
+                                               RemoteHostEntry(machine: "C", host: "u@c")])
+        let env = [MachineEnablement.excludeEnvironmentKey: " B , local "]
+        XCTAssertEqual(try MachineEnablement.disabledMachines(config: config, environment: env), ["A", "B", "local"])
+        XCTAssertEqual(try MachineEnablement.disabledMachines(config: config, environment: [:]), ["A"])
+    }
+
+    func testEnvironmentNamingAnUnregisteredMachineIsRefused() {
+        let config = LocalConfig(remoteHosts: [RemoteHostEntry(machine: "M1Max", host: "u@m")])
+        XCTAssertThrowsError(try MachineEnablement.disabledMachines(
+            config: config, environment: [MachineEnablement.excludeEnvironmentKey: "M1max"])) { error in
+            XCTAssertEqual(error as? MachineEnablementError,
+                           .unknownExcludedMachines(["M1max"], known: ["M1Max", "local"]))
+        }
+    }
+
+    func testNoticeSaysWhyEachMachineWasSkipped() {
+        let env = [MachineEnablement.excludeEnvironmentKey: "B"]
+        let notice = MachineEnablement.skippedNotice(["A", "B"], environment: env)
+        XCTAssertEqual(notice, "→ Skipping disabled machine(s): A (\"Machine enabled\" is off in the monitor's Settings tab)"
+                       + "; B (excluded for this run by FT_EXCLUDE_MACHINES)")
+        XCTAssertFalse(MachineEnablement.skippedNotice(["A"], environment: [:]).contains("FT_EXCLUDE_MACHINES"))
     }
 }

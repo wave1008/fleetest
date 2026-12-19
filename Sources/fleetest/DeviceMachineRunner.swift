@@ -68,10 +68,10 @@ enum DeviceMachineRunner {
         if !excluded.isEmpty {
             guard !kept.isEmpty else {
                 throw ValidationError(MachineEnablement.allDisabledMessage(
-                    excluded, subject: "hosts run profile \"\(profileName)\"'s devices"))
+                    excluded, subject: "hosts run profile \"\(profileName)\"'s devices", environment: ProcessInfo.processInfo.environment))
             }
             // stderr へ(api run の stdout は NDJSON 専用)
-            ConsoleOut.err(MachineEnablement.skippedNotice(excluded))
+            ConsoleOut.err(MachineEnablement.skippedNotice(excluded, environment: ProcessInfo.processInfo.environment))
         }
         // 計測の run は機械をまたいで1台(並行に測らない)。分割へ進む前のここで数える —— 入口の検査
         // (validateDevices)は分割の後にしか届かず、子はそれぞれ1台で通ってしまう(run / api run の両方がここを通る)

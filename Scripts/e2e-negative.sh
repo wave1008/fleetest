@@ -27,6 +27,7 @@
 #   Scripts/e2e-negative.sh --ios-device "<名前>" --android-device "<名前>"   # 手元のレーンの台を変える
 #   Scripts/e2e-negative.sh --with-slow      # 表で "slow": true の対照も回す(出力の途切れの打ち切り = 約 8 分。既定は回さない)
 #   Scripts/e2e-negative.sh --project E2E-iOS --file 97_入力欄でないrefへのtype.swift   # 対照のファイル名で絞る(併記可。推奨の出た対照だけ回す)
+#   Scripts/e2e-negative.sh --exclude-machine M1Max   # この回だけ機械を外す(繰り返し可。登録簿は書き換えない = 環境 FT_EXCLUDE_MACHINES で子へ渡す)
 #   Scripts/e2e-negative.sh --dry-run ...    # デバイスにも ssh にも触らず、レーン・台・各レーンが取りうる単位だけ出す
 # 自己修復(heal-verify.sh)と FM 経路(fm-verify.sh)は、Scripts/verification_watch.py stale に出ている(見ているソースが前回 ✅ から
 # 変わった・未記録)ときだけ同じ回の手元のレーンに入る。--with-heal / --with-fm で必ず入れ、--no-heal / --no-fm で外す(iOS を回さない回は入らない)。
@@ -55,6 +56,7 @@ LOCAL_ONLY=0
 DRY_RUN=0
 WITH_HEAL=auto   # auto = verification_watch.py stale に出ているときだけ
 WITH_FM=auto
+EXCLUDE_MACHINES=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -67,6 +69,7 @@ while [ $# -gt 0 ]; do
     --with-slow) WITH_SLOW=1; shift ;;
     --local-only) LOCAL_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --exclude-machine) EXCLUDE_MACHINES+=("$2"); shift 2 ;;
     --with-heal) WITH_HEAL=yes; shift ;;
     --no-heal) WITH_HEAL=no; shift ;;
     --with-fm) WITH_FM=yes; shift ;;
@@ -74,6 +77,11 @@ while [ $# -gt 0 ]; do
     *) echo "不明な引数: $1" >&2; exit 2 ;;
   esac
 done
+if [ ${#EXCLUDE_MACHINES[@]} -gt 0 ]; then
+  # 既に環境で外している分に足す(regress.py --negative から来た回は親が立てている)
+  FT_EXCLUDE_MACHINES="$(IFS=,; echo "${FT_EXCLUDE_MACHINES:+$FT_EXCLUDE_MACHINES,}${EXCLUDE_MACHINES[*]}")"
+  export FT_EXCLUDE_MACHINES
+fi
 
 [ -x "$FLEETEST" ] || { echo "❌ $FLEETEST がありません(swift build --product fleetest)" >&2; exit 1; }
 

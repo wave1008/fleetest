@@ -135,15 +135,38 @@ def run_args(targets, record=False):
     return args + ["--set", f"record={'true' if record else 'false'}"]   # 回帰は既定で録画しない(e2e.sh 等の --record と同じ)
 
 
+EXCLUDE_ENV = "FT_EXCLUDE_MACHINES"   # MachineEnablement.excludeEnvironmentKey と同じ名前(子の fleetest run も同じ環境で機械を外す)
+
+
+def excluded_machines():
+    return [n.strip() for n in os.environ.get(EXCLUDE_ENV, "").split(",") if n.strip()]
+
+
+def exclude_machines(names):
+    """--exclude-machine の名前を環境へ足す。子(fleetest run・e2e-negative.sh・先回りの用意)は環境ごと継ぐので、
+    登録簿を書き換えずにこの回だけ外れる"""
+    merged = excluded_machines() + [n for n in names if n not in excluded_machines()]
+    if merged:
+        os.environ[EXCLUDE_ENV] = ",".join(merged)
+
+
 def machines():
     out = subprocess.run([FLEETEST, "remote", "machines", "list", "--json"], capture_output=True, text=True)
     if out.returncode != 0:
         sys.exit(f"❌ fleetest remote machines list --json が失敗しました: {out.stderr.strip()}")
     doc = json.loads(out.stdout)
+    excluded = excluded_machines()
+    # 綴りの誤りを黙って通すと外したつもりの機械へ配る(fleetest 側も同じ名前を断る)
+    known = {"local"} | {h["machine"] for h in doc.get("hosts", [])}
+    unknown = [n for n in excluded if n not in known]
+    if unknown:
+        sys.exit(f"❌ {EXCLUDE_ENV} / --exclude-machine に登録されていない機械: {', '.join(unknown)}"
+                 f"(登録: {', '.join(sorted(known))})")
     found = []
-    if doc.get("local", {}).get("enabled", True):
+    if doc.get("local", {}).get("enabled", True) and "local" not in excluded:
         found.append(("local", None))
-    found += [(h["machine"], h["host"]) for h in doc.get("hosts", []) if h.get("enabled")]
+    found += [(h["machine"], h["host"]) for h in doc.get("hosts", [])
+              if h.get("enabled") and h["machine"] not in excluded]
     return found
 
 
@@ -581,6 +604,8 @@ def main():
     ap.add_argument("--no-warmup", action="store_true",
                     help="段1と並行に iOS のデバイスとブリッジを先に用意しない(効き目を比べるとき)")
     ap.add_argument("--dry-run", action="store_true", help="対象の一覧と撃つコマンドだけ出す(デバイスを使わない)")
+    ap.add_argument("--exclude-machine", action="append", default=[], metavar="NAME",
+                    help="この回だけ機械を外す(繰り返し可・local も可)。登録簿は書き換えない(環境 FT_EXCLUDE_MACHINES で子へ渡す)")
     ap.add_argument("--no-restart", action="store_true",
                     help="回帰の終わりに、長く動いた Simulator / Emulator を裏で起動し直さない(既定は起動し直す。DR-307)")
     ap.add_argument("--restart-every", type=int, default=None, metavar="N",
@@ -588,6 +613,7 @@ def main():
                          f"Android {regress_device_restart.EVERY['android']})")
     ap.add_argument("--restart-devices", action="store_true", help="回数に関わらず、この回帰の終わりに台を起動し直す")
     opts = ap.parse_args()
+    exclude_machines(opts.exclude_machine)
     if opts.restart_every is not None and opts.restart_every < 1:
         sys.exit("❌ --restart-every は 1 以上")
     if opts.no_restart and (opts.restart_devices or opts.restart_every is not None):

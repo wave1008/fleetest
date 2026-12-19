@@ -141,7 +141,7 @@ enum MultiTargetRunner {
         defer { if let junitTempDir { try? FileManager.default.removeItem(at: junitTempDir) } }
 
         // 1. 対象の解決(プロジェクト・グループ)。読むだけで、デバイスにもビルドにも触らない
-        let disabled = MachineEnablement.disabledMachines(config: LocalConfig.load())
+        let disabled = try MachineEnablement.disabledMachines(config: LocalConfig.load(), environment: ProcessInfo.processInfo.environment)
         struct Resolved {
             let project: TestProject
             let profile: String

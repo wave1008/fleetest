@@ -117,6 +117,12 @@ E2E-Android(View/XML)を回して初めて赤くなり、a11y の `ACTION_IME_EN
 再起動の直後(Spotlight の索引づくりが走る)は避ける**。外れた機械のロックをその場で外し、届かなかっただけの機械を後で試し直す扱いは
 MN-65.8・DR-256(それでも外れた間の分は他の機械が背負うので遅くなる)
 
+## 別の作業で使っているマシンを1回だけ外す(2026-12-19)
+
+`Scripts/regress.py --exclude-machine <名>` / `Scripts/e2e-negative.sh --exclude-machine <名>`(繰り返し可)。登録簿の「マシン有効」を
+書き換えずに、その回だけ外す(環境 `FT_EXCLUDE_MACHINES` で子の fleetest へ継ぐ。仕様は RR-21)。外した機械を含む組は先回りの用意をしない
+(`api start-all-devices` はプロファイルの全機械へ配るため。登録簿で外したときと同じ)。変異テストは `MUT_REMOTES` で外す
+
 ## モニターと E2E(**止めるのは性能を測るときと regress.py の回帰だけ** = DR-2)
 
 **運用**: モニターを止めるのは**こちらが性能を測るとき**と **`Scripts/regress.py` の回帰**だけ。合否を見るだけの実行では止めない

@@ -106,7 +106,7 @@ struct ApiRemoteCompatCommand: AsyncParsableCommand {
     private static func remoteHostNames(project: TestProject, profile: String) throws -> [String] {
         if let groups = try DeviceMachineRunner.plan(
             project: project, profileName: profile, explicitHost: nil, deviceFilter: [],
-            disabledMachines: MachineEnablement.disabledMachines(config: LocalConfig.load())) {
+            disabledMachines: try MachineEnablement.disabledMachines(config: LocalConfig.load(), environment: ProcessInfo.processInfo.environment)) {
             return ApiRemoteCompat.remoteMachineLabels(planGroups: groups, autoDispatchMachine: nil)
         }
         let dispatch = try? resolveEffectiveDispatchTarget(

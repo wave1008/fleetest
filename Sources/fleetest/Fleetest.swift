@@ -575,7 +575,7 @@ struct RunScenarios: AsyncParsableCommand {
            let groups = try DeviceMachineRunner.plan(
                project: try ScenarioHost.project(named: common.project), profileName: profile,
                explicitHost: runner, deviceFilter: common.devices,
-               disabledMachines: MachineEnablement.disabledMachines(config: LocalConfig.load()),
+               disabledMachines: try MachineEnablement.disabledMachines(config: LocalConfig.load(), environment: ProcessInfo.processInfo.environment),
                overrides: profileOverrides) {
             try common.rejectToolSyncOutsideSingleRemote()
             let exitCode = try await DeviceMachineRunner.run(
@@ -1278,13 +1278,13 @@ struct RunScenarios: AsyncParsableCommand {
                 .joined(separator: "\n"))
         }
         let (enabledDoc, skipped) = FleetRunner.excludingDisabledMachines(
-            doc, disabled: MachineEnablement.disabledMachines(config: config))
+            doc, disabled: try MachineEnablement.disabledMachines(config: config, environment: ProcessInfo.processInfo.environment))
         if !skipped.isEmpty {
             guard !enabledDoc.runs.isEmpty else {
                 throw ValidationError(MachineEnablement.allDisabledMessage(
-                    skipped, subject: "fleet \"\(fleetName)\" runs on"))
+                    skipped, subject: "fleet \"\(fleetName)\" runs on", environment: ProcessInfo.processInfo.environment))
             }
-            FleetRunner.log(MachineEnablement.skippedNotice(skipped))
+            FleetRunner.log(MachineEnablement.skippedNotice(skipped, environment: ProcessInfo.processInfo.environment))
         }
         // 計測モードのプロファイルは --fleet / --split に載せない(--set でもプロファイル側の指定でも)。
         // 読めないプロファイルは各エントリの run が自分の言葉で言うのでここでは飛ばす

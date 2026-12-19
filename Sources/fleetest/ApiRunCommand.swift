@@ -264,7 +264,7 @@ struct ApiRunCommand: AsyncParsableCommand {
            let groups = try DeviceMachineRunner.plan(
                project: testProject, profileName: profile, explicitHost: runner,
                deviceFilter: common.devices,
-               disabledMachines: MachineEnablement.disabledMachines(config: LocalConfig.load()),
+               disabledMachines: try MachineEnablement.disabledMachines(config: LocalConfig.load(), environment: ProcessInfo.processInfo.environment),
                overrides: profileOverrides) {
             try common.rejectToolSyncOutsideSingleRemote()
             if debug {
