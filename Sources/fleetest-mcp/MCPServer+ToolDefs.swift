@@ -25,7 +25,8 @@ extension MCPServer {
         "type": "string", "description": "Android device serial",
     ]
     nonisolated(unsafe) static let profileProperty: [String: Any] = [
-        "type": "string", "description": "Run profile name (profiles/runs/)",
+        "type": "string", "description": "Run profile name (profiles/runs/). It picks that profile's device, so "
+            + "it is not combined with udid/serial/port",
     ]
     nonisolated(unsafe) static let projectProperty: [String: Any] = [
         "type": "string", "description": "Test project name",
@@ -45,8 +46,13 @@ extension MCPServer {
     /// **説明に `a||b` を残す**(`selectorQuoteStrippedKeys` との同期テストの印)
     nonisolated(unsafe) static let snapshotAfterWaitForProperty: [String: Any] = [
         "type": "string",
-        "description": "Needs snapshotAfter. Selector to wait for on the result (#id, label, .type, a||b)",
+        "description": "Needs snapshotAfter. Selector to wait for on the result (#id, label, .type, a||b)"
+            + waitForWildcardClause,
     ]
+    /// waitFor の `*` は先頭・末尾だけが任意の文字列(途中の `*` は文字そのもの = 入口で断る。`MCPServer+Hints.swift` の断りと同じ規則)
+    /// 素のラベルは全体一致(部分一致は `*` を付ける。サーバの instructions と同じ規則)
+    static let selectorWholeLabelClause = ". A bare label must equal the whole label: write text* or *text* for part of it"
+    static let waitForWildcardClause = ". * matches only at the start or end (text*, *text, *text*); one in the middle is literal"
     nonisolated(unsafe) static let snapshotAfterWaitSecondsProperty: [String: Any] = [
         "type": "number", "description": "Max wait for waitFor/waitForChange (default \(number(defaultWaitSeconds)))",
     ]
@@ -91,7 +97,8 @@ extension MCPServer {
 
     nonisolated(unsafe) static let selectorTargetProperty: [String: Any] = [
         "type": "string",
-        "description": "Preferred over ref: resolved on a fresh tree like a scenario line (#id, label, .type, a||b)",
+        "description": "Preferred over ref: resolved on a fresh tree like a scenario line (#id, label, .type, a||b)"
+            + selectorWholeLabelClause,
     ]
     nonisolated(unsafe) static let pointXProperty: [String: Any] = ["type": "number", "description": "ft_snapshot coordinates"]
     nonisolated(unsafe) static let pointYProperty: [String: Any] = ["type": "number", "description": "ft_snapshot coordinates"]
@@ -270,7 +277,7 @@ extension MCPServer {
             + "machine are named but not listed", [
             "platform": ["type": "string", "enum": ["ios", "android"],
                          "description": "Only this platform (default: both)"],
-            "profile": profileProperty,
+            "profile": ["type": "string", "description": "Run profile name (profiles/runs/)"],
         ], scope: .project),
         tool("ft_list_apps", "List installed apps, to find the bundle ID / package name ft_launch takes. "
             + "User apps only by default — Maps, browsers and other preinstalled apps are system apps: "
@@ -333,7 +340,8 @@ extension MCPServer {
             + "lines marked scroll are containers usable as scrollFrame. Act by selector (#id / label) when the "
             + "line has one — refs only for unlabeled parts. "
             + "waitFor polls for you", [
-            "waitFor": ["type": "string", "description": "Wait until this selector is on screen (#id, label, .type, a||b)"],
+            "waitFor": ["type": "string", "description": "Wait until this selector is on screen (#id, label, .type, a||b)"
+                + waitForWildcardClause],
             "waitSeconds": ["type": "number", "description": "Max wait for waitFor (default \(number(defaultWaitSeconds)))"],
             "maxElements": maxElementsProperty,
         ], extra: foldingProperties),
@@ -385,7 +393,8 @@ extension MCPServer {
         tool("ft_scroll_to", "Scroll until a selector is on screen and return the fresh tree — the DSL's "
             + "scrollTo search (settling, container-sized steps, overshoot recovery). Use it instead of "
             + "repeating ft_swipe + ft_snapshot", [
-            "selector": ["type": "string", "description": "#id, label, .type, a||b (write a label bare)"],
+            "selector": ["type": "string", "description": "#id, label, .type, a||b (write a label bare)"
+                + selectorWholeLabelClause],
             "direction": ["type": "string", "enum": ["down", "up", "right", "left"],
                           "description": "Content direction to read towards (default down)"],
             "scrollFrame": ["type": ["string", "integer"],
@@ -422,7 +431,7 @@ extension MCPServer {
                         + "waitSeconds: if the first screen takes a while"],
             "waitFor": ["type": "string",
                         "description": "Selector to wait for before reading the final screen (a result "
-                         + "that loads after the last step)"],
+                         + "that loads after the last step)" + waitForWildcardClause],
             "waitSeconds": ["type": "number",
                             "description": "Max wait for waitFor (default \(number(defaultWaitSeconds)))"],
         ], extra: foldingProperties, required: ["steps"]),

@@ -140,7 +140,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
 別デバイスを使うか、モニターを止めてから行う。
 
 **以下すべての `ft_*` に `profile=<実行プロファイル名>` を渡す**(上の原則。渡さないと既定ポートの
-別デバイスを見てしまう)。初回はブリッジのコールドスタートで分単位かかることがある。
+別デバイスを見てしまう)。`udid` / `serial` / `port` は添えない(台は profile が選ぶ。併せると断られる)。初回はブリッジのコールドスタートで分単位かかることがある。
 
 1. `TestProjects/<プロジェクト>/workspace/scripts/compose.yaml` にサービスの宣言があれば(コメントだけの雛形は除く)、探索の前に
    `ft_services`(`action: up`・同じ `profile`)で起こす。終わっても `down` しない(`ft_start_run` が引き取って起こし直す)。
