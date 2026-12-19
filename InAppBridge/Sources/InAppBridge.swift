@@ -2117,16 +2117,26 @@ final class FTInAppBridge {
                                                                cap: BridgeAPI.gestureSecondsCeiling) {
             throw InAppError(400, violation)
         }
-        let steps = max(2, Int((duration / Self.pinchStepInterval).rounded()))
+        // 経路(`DragRequest.path` = 慣性を残さずに終える形)があれば、その時刻のとおりの位置を一定の刻みで切り直して送る
+        // (FTSynthDrag は刻みが一定の点の列しか受けない。刻みごとに実時間を進めるので、点の間の速さがアプリの速度計算に載る)
+        if let path = req.path, let violation = DragRequest.pathViolation(path, press: press) {
+            throw InAppError(400, violation)
+        }
+        let moveSeconds = req.path?.last?.t ?? duration
+        let steps = max(2, Int((moveSeconds / Self.pinchStepInterval).rounded()))
         try performWithSettle { window in
             // 座標は screen(snapshot と同じ)→ window(handleTap の topmostHitView と同じ変換)
             let points = (0...steps).map { i -> CGPoint in
                 let f = Double(i) / Double(steps)
+                if let path = req.path {
+                    let p = DragRequest.position(on: path, at: moveSeconds * f)
+                    return window.convert(CGPoint(x: p.x, y: p.y), from: nil)
+                }
                 return window.convert(CGPoint(x: req.fromX + (req.toX - req.fromX) * f,
                                               y: req.fromY + (req.toY - req.fromY) * f), from: nil)
             }
             points.withUnsafeBufferPointer {
-                FTSynthDrag(window, $0.baseAddress!, Int32(points.count), press, duration / Double(steps))
+                FTSynthDrag(window, $0.baseAddress!, Int32(points.count), press, moveSeconds / Double(steps))
             }
         }
         return ok()

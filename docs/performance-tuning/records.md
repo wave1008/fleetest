@@ -545,4 +545,50 @@ E2EY-Android のスクロール系 7 クラス(21 本)は緑の経路で `slowDr
 **払い1本**(中央値): `leading-edge-nudge` 3.38 秒 → 1.33 秒(各 28 本)・`reverse-sweep-drag` 2.36 秒 → 1.20 秒(各 40 本)。
 
 **読み方**: 速くなるのは長いゆっくりのドラッグを撃つシナリオ(上の 45 本)だけで、1本あたり 1〜5 秒。撃たないシナリオは変わらない。
-iOS は `RestingDrag` を読まないので変わらない。MCP の固定手順の計測(E2E の操作 16.1 → 13.2 秒)は別の経路。
+iOS は PT-21。MCP の固定手順の計測(E2E の操作 16.1 → 13.2 秒)は別の経路。
+
+## PT-21 iOS のゆっくりのドラッグを減速の形にした(`DragRequest.path`)DSL での効果(2026-12-19〜20 実測)
+
+**材料**: 手元(M2 Ultra)の Simulator(iPhone 18 Pro(iOS 27.3)-01・iPad Pro 11 (M5))と実機 iPhone SE3。新しい版(作業ツリー)と、
+`BridgeClient` が経路を載せない(`comesToRest: false`)だけの版(別の worktree でビルド。ブリッジは同じ版)を、周ごとに順番を
+入れ替えて(ABBA)交互に回した。各 3 周・モニターは止めた。値は結果 JSON の `durationMs` と、足跡の段 `scroll-search-gestures` /
+`scroll-gestures` の払いの所要。
+
+**経路**: inapp-boost モードでは自前で描く Compose・Flutter が in-app ブリッジの `/drag`(経路を一定の刻みに切り直して送る)、
+SwiftUI・RN は in-app が断って XCUITest ランナーの `/drag`(経路の点と時刻のとおりに座標合成)へ回る。xcuitest モードは全部ランナー。
+
+**iPhone・縦・inapp-boost**(中央値・24 本全部緑):
+
+| シナリオ | 経路 | 切った版 | 新しい版 | 差 |
+|---|---|---|---|---|
+| E2EY-iOS 入れ子のスクロールで画面外のカードを押せること.S0020 | SwiftUI・ランナー | 14.41 秒 | 12.24 秒 | −2.17 秒 |
+| E2EY-Flutter 高さの揃わないグリッドのタイルへ届くこと.S0010 | Flutter・in-app | 18.80 秒 | 17.32 秒 | −1.48 秒 |
+| E2EX-RN グリッドを操作できること.S0010 | RN・ランナー | 13.13 秒 | 12.13 秒 | −1.00 秒 |
+| E2E-CMP スクロールで折り返し下の要素に到達できること.S0130 | CMP・in-app | 8.98 秒 | 8.25 秒 | −0.73 秒 |
+
+払い1本(中央値): `bring-into-view-drag` 4.00 秒 → 1.56 秒・`clip-recovery-drag` 1.68 秒 → 1.42 秒。
+
+**横向き**(`--set orientation=landscape`): SwiftUI 10.05 → 9.48 秒・RN 13.52 → 13.33 秒・Flutter 21.90 → 21.95 秒
+(`bring-into-view-drag` 2.26 → 1.34 秒)。E2E-CMP S0130 は両方の版で毎周、ドラッグの前の `tap "#nav_scroll"` で赤(横では画面外)。
+
+**xcuitest モード**(iPhone・縦・24 本全部緑): 差は ±0.4 秒以内。このモードの探索は長いゆっくりのドラッグをほとんど撃たない
+(撃ったのは 1.2 秒前後の `clip-recovery-drag` だけ)。
+
+**iPad**: E2E-iOS のスクロール 7 本・アラート・OCR、E2EY-iOS S0020 は長いゆっくりのドラッグを撃たず、差なし(25.31 → 25.41 秒)。
+慣性は `ft_gesture` で直接確かめた: 減速の形で指 500pt → 中身は 480pt 動いて止まり、読み直しても動かない。速く動かして 0.1 秒止める
+対照は指 300pt で 565pt 流れた。
+
+**慣性の確認(iPhone の Simulator・`ft_gesture` で 300pt)**: 減速の形は CMP 290・RN 288・Flutter 258・SwiftUI 287pt で止まった。
+速く動かして止めるだけの対照は RN・SwiftUI で 545pt 流れた(Android と同じく遅い尾が要る)。
+
+**実機**: iPhone SE3 で E2E-CMP S0130(xcuitest モード = ランナーの合成)と E2E-iOS のスクロール 7 本(inapp-boost)が緑。
+SE3 の `clip-recovery-drag` は 1.14 秒。iPhone 13(M1Ultra)は ssh のセッションで鍵束がロックされていて実機用ランナーに署名できず、未確認。
+
+**ランナーの待ち**: 座標合成は XCUICoordinate の操作が中で呼ぶ XCTest の前後の待ちを呼ばないので、`dragQuiescence` の中で
+`QuiescenceWait.waitPreEvent` を前後に明示的に呼ぶ(送った後の待ちに頼る PT-8 のシナリオ = E2E-iOS・E2E-RN のスクロールが緑)。
+足した後の E2EY-iOS S0020 は 12.41 秒(`bring-into-view-drag` 1.98 秒)。
+
+**読み方**: 速くなるのは長いゆっくりのドラッグを撃つシナリオだけで、1本あたり 0.7〜2.2 秒。iOS は Android(PT-20)より
+撃つ場面が少ない(iPad・xcuitest モードではほぼ撃たない)。
+
+**回帰(全マシン・inapp-boost と xcuitest モード・iOS 約 1,230 本)**: 前の2回の回帰と比べて、`bring-into-view-drag` 4.05 秒 → 1.55 秒・`leading-edge-nudge` 中央値 2.3〜3.3 秒 → 1.48 秒。本数の大半を占める `clip-recovery-drag`(約 150 本・中央値 約 1.16 秒)は短いドラッグで減速の形が一定の遅さより短くならず(`RestingDrag.points` が nil)変わらない。ゆっくりのドラッグの合計は回帰1回あたり 226〜237 秒 → 216 秒。赤は M1Ultra の devicectl が Simulator を見つけない機械の状態(外観の切り替え・折りたたみ)と、回し直しで緑に戻った起動直後の時間切れだけ。

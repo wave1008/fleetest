@@ -38,3 +38,4 @@
 - PT-18 Simulator を軽くした(`slimSimulator`・DR-299)効果と、iOS の台数を増やす試し(2026-12-09 実測)
 - PT-19 Android Emulator のアプリを止めて1台のメモリを減らす試し(不採用・DR-300。2026-12-09 実測)
 - PT-20 Android のゆっくりのドラッグを減速の形にした(`RestingDrag`)DSL での効果(2026-12-19 実測)
+- PT-21 iOS のゆっくりのドラッグを減速の形にした(`DragRequest.path`)DSL での効果(2026-12-19〜20 実測)

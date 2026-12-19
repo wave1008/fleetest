@@ -32,8 +32,20 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
             XCTAssertFalse(text.contains("QuiescenceWait.around("), "\(name) が XCTest の待ちを直接呼んでいる(知らせを返さないアプリで 6 秒 × 2 に戻る)")
         }
         let drag = try body(of: "performDrag", in: router)
-        XCTAssertEqual(drag.components(separatedBy: "dragQuiescence(app, systemUI: systemUI)").count - 1, 2,
-                       "performDrag の2つの送り方(速度の指定あり・なし)がアプリとシステム UI を分ける待ちを通っていない")
+        XCTAssertEqual(drag.components(separatedBy: "dragQuiescence(app, systemUI: systemUI)").count - 1, 3,
+                       "performDrag の3つの送り方(経路・速度の指定あり・なし)がアプリとシステム UI を分ける待ちを通っていない")
+        // 経路の合成は XCUICoordinate を通らない = XCTest の前後の待ちが中で呼ばれないので、自分で前後に呼ぶ(PT-8 の送った後の待ち)
+        // 位置まで見る: 待ち → 主画面への合成(orientation: orientation)→ 待ち の順(2つとも前にあると送った後に待たない)
+        let wait = "QuiescenceWait.waitPreEvent(app)"
+        let send = "name: \"fleetest drag\", orientation: orientation,"
+        let waits = drag.ranges(of: wait).map(\.lowerBound)
+        let sends = drag.ranges(of: send).map(\.lowerBound)
+        XCTAssertEqual(waits.count, 2, "経路のドラッグの合成の前後に XCTest の待ちを1回ずつ呼んでいない")
+        XCTAssertEqual(sends.count, 1, "経路のドラッグの主画面への合成が1つではない")
+        if waits.count == 2, let sent = sends.first {
+            XCTAssertTrue(waits[0] < sent && sent < waits[1],
+                          "経路のドラッグの合成の前後に XCTest の待ちが無い(探索の直後のタップが送った後の待ちを前提にしている)")
+        }
         XCTAssertFalse(drag.contains("gestureQuiescence {"), "performDrag がアプリへのドラッグでも従来の待ちを直接呼んでいる")
         XCTAssertTrue(try body(of: "dragQuiescence", in: router)
                         .contains("systemUI ? try gestureQuiescence(body) : try appGestureQuiescence(app, body)"),

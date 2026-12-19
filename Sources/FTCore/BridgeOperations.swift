@@ -61,14 +61,46 @@ public struct DragRequest: Codable {
     /// 所要だけ +200ms)。XCUITest の hold は指を保持するだけでイベントを出さず、
     /// `UIPanGestureRecognizer` の速度計算が更新されない。詳細は PT-6
     public var duration: Double?
+    /// 慣性を残さずに終える移動の経路(`RestingDrag.points`。t は移動開始 = 押下の `press` 秒後からの秒・先頭は from)。
+    /// ある = 両ブリッジはこの点と時刻のとおりに動かす(一定の速さの duration を使わない)。
+    /// **from / to / duration は併せて必ず送る** —— XCUITest ランナーは座標合成の非公開 API が無いとき一定の速さへ縮退する
+    public var path: [GesturePoint]?
     public init(fromX: Double, fromY: Double, toX: Double, toY: Double,
-                press: Double? = nil, duration: Double? = nil) {
+                press: Double? = nil, duration: Double? = nil, path: [GesturePoint]? = nil) {
         self.fromX = fromX
         self.fromY = fromY
         self.toX = toX
         self.toY = toY
         self.press = press
         self.duration = duration
+        self.path = path
+    }
+
+    /// `path` の検査(両ブリッジが共有)。nil = 撃ってよい。点の数の上限は `/gesture` の1本の指と同じ
+    public static func pathViolation(_ path: [GesturePoint], press: Double) -> String? {
+        guard path.count >= 2, path.count <= BridgeAPI.gestureMaxPointsPerFinger else {
+            return "drag path needs 2 to \(BridgeAPI.gestureMaxPointsPerFinger) points (got \(path.count))"
+        }
+        var previous = 0.0
+        for (i, p) in path.enumerated() {
+            guard p.x.isFinite, p.y.isFinite, p.t.isFinite, i > 0 || p.t == 0, p.t >= previous else {
+                return "drag path points must be finite, start at t=0 and never go back in time"
+            }
+            previous = p.t
+        }
+        return BridgeAPI.gestureDurationViolation("drag", seconds: press + previous, cap: BridgeAPI.gestureSecondsCeiling)
+    }
+
+    /// 経路上の時刻 t の位置(点の間は直線で補間・範囲外は端に留める)。in-app ブリッジが一定の刻みへ切り直すのに使う
+    public static func position(on path: [GesturePoint], at t: Double) -> (x: Double, y: Double) {
+        guard let first = path.first, let last = path.last else { return (0, 0) }
+        if t <= first.t { return (first.x, first.y) }
+        for (a, b) in zip(path, path.dropFirst()) where t <= b.t {
+            let span = b.t - a.t
+            let f = span > 0 ? (t - a.t) / span : 1
+            return (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+        }
+        return (last.x, last.y)
     }
 }
 

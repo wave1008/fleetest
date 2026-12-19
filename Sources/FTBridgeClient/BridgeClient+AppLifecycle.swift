@@ -627,9 +627,9 @@ extension BridgeClient {
     public func systemUIDrag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                              pressSeconds: Double, durationSeconds: Double) async throws {
         beginAction()
-        let _: OKResponse = try await post("/systemui/drag", body: DragRequest(
+        let _: OKResponse = try await post("/systemui/drag", body: Self.dragRequest(
             fromX: fromX, fromY: fromY, toX: toX, toY: toY,
-            press: pressSeconds, duration: durationSeconds),
+            pressSeconds: pressSeconds, durationSeconds: durationSeconds, comesToRest: RestingDrag.requested),
             timeout: interactionTimeout)
     }
 

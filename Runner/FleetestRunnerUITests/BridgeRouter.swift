@@ -1412,6 +1412,33 @@ final class BridgeRouter {
                                                                cap: BridgeAPI.gestureSecondsCeiling) {
             throw BridgeError(400, violation)
         }
+        // **経路があれば点と時刻のとおりに合成する**(慣性を残さずに終える形 = `RestingDrag`。XCUICoordinate の
+        // press(…thenDragTo:withVelocity:) は一定の速さしか撃てない)。合成の API が無ければ下の一定の速さへ縮退する。
+        // **合成は XCTest の前後の待ちを呼ばない**(XCUICoordinate の操作の中で呼ばれる待ち)ので、`dragQuiescence` の中で
+        // `QuiescenceWait.waitPreEvent` を前後に明示的に呼ぶ(探索の直後のタップが送った後の待ちを前提にしている = PT-8)。
+        // 木で見る経路・settle: false では `around` が skipping を立てるので、XCUICoordinate と同じく待たない。
+        // 注入の記録は `CoordinatePinch.send` が数える(ここで数えると二重)
+        if let path = req.path, CoordinatePinch.isAvailable {
+            if let violation = DragRequest.pathViolation(path, press: press) { throw BridgeError(400, violation) }
+            let start = CGPoint(x: req.fromX, y: req.fromY)
+            let finger = [(point: start, offset: TimeInterval(0))]
+                + path.map { (point: CGPoint(x: $0.x, y: $0.y), offset: press + $0.t) }
+            // 主画面以外の画面は下の一定の速さの合成と同じく待たずに送る(向きは DisplayRouting が回す)
+            if let display = DisplayRouting.target(for: app) {
+                try CoordinatePinch.synthesize(fingers: [finger], name: "fleetest drag", orientation: .portrait,
+                                               display: display, systemUI: systemUI)
+                return .json(OKResponse())
+            }
+            // ホーム画面(systemUI)は縦だけ。アプリの向きはセッションのアプリから読む(前面に居なければ読まない = synthesisOrientation)
+            let orientation = systemUI ? UIInterfaceOrientation.portrait : synthesisOrientation()
+            try dragQuiescence(app, systemUI: systemUI) {
+                QuiescenceWait.waitPreEvent(app)
+                try CoordinatePinch.synthesize(fingers: [finger], name: "fleetest drag", orientation: orientation,
+                                               display: nil, systemUI: systemUI)
+                QuiescenceWait.waitPreEvent(app)
+            }
+            return .json(OKResponse())
+        }
         // 主画面以外の画面(DisplayRouting)は合成イベントで送る。移動の所要は指定どおり(無ければ床)
         if let display = DisplayRouting.target(for: app) {
             let move = max(req.duration ?? BridgeRouter.gestureMinSeconds, BridgeRouter.gestureMinSeconds)

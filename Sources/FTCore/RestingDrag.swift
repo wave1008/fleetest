@@ -1,6 +1,7 @@
 /// 慣性を残さずに終えるドラッグ(`StepExecutor.slowDrag` = 探索の寄せ・逆走査など)をドライバ層へ運ぶ TaskLocal と、その経路の計画。
 /// AppDriver の `drag` のシグネチャ(包むドライバが10個以上)を変えないための経路(`SettleOverride` と同じ形)。
-/// **読むのは AndroidDriver.drag だけ**(iOS のドライバは読まない = 従来どおり一定の遅さで動かす)。
+/// **読むのは AndroidDriver.drag と iOS の `BridgeClient.drag` / `systemUIDrag`**(iOS は経路を `DragRequest.path` で両ブリッジへ渡す)。
+/// 単位は木の座標(Android px / iOS pt)。iOS も同じ数字のまま pt で SwiftUI・RN・Compose・Flutter の一覧に慣性が出なかった。
 ///
 /// 形: 速く大半を動かす → 0.3 秒で減速 → 最後の少しを遅く動かす → 止まって離す。一定の遅さ(120 px/s)で全部を動かすのと
 /// 同じく慣性を残さず、780px で 3.5〜3.8 秒が約 1.5 秒になる(Emulator・View/XML・Compose・Flutter・RN の E2E の一覧で実測)。

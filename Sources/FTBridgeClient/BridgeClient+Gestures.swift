@@ -265,10 +265,22 @@ extension BridgeClient {
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
         beginAction()
-        let _: OKResponse = try await post("/drag", body: DragRequest(
+        let _: OKResponse = try await post("/drag", body: Self.dragRequest(
             fromX: fromX, fromY: fromY, toX: toX, toY: toY,
-            press: pressSeconds, duration: durationSeconds),
+            pressSeconds: pressSeconds, durationSeconds: durationSeconds, comesToRest: RestingDrag.requested),
             timeout: timeout(forDuration: pressSeconds + durationSeconds))
+    }
+
+    /// `/drag` と `/systemui/drag` の要求(純粋)。`comesToRest` = 慣性を残さずに終える形を頼まれた(`RestingDrag.requested`)。
+    /// 一定の速さより短く撃てるときだけ経路(`DragRequest.path`)を載せる。座標の単位は木のまま(iOS は pt)
+    static func dragRequest(fromX: Double, fromY: Double, toX: Double, toY: Double,
+                            pressSeconds: Double, durationSeconds: Double, comesToRest: Bool) -> DragRequest {
+        let path = comesToRest
+            ? RestingDrag.points(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+                                 linearDurationMs: Int((durationSeconds * 1000).rounded()))
+            : nil
+        return DragRequest(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+                           press: pressSeconds, duration: durationSeconds, path: path)
     }
 
     public func doubleTap(x: Double, y: Double) async throws {
