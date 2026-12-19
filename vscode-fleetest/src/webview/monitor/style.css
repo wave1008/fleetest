@@ -615,45 +615,21 @@ body.vscode-high-contrast-light {
   /* フェードで隠す途中・隠した後(transition は runBoard.js の setTachometerVisible が書く) */
   opacity: 0;
 }
+/* バーと数値は canvas(runBoard.js の drawMeter が --tacho-* の色で描く。毎フレームの更新を塗り直しだけにする)。
+   段の色・途中の段の濃さ・暗いテーマの発光・ハイコントラストの枠も drawMeter が描く */
 .tacho-meter {
   flex: 0 0 auto;
   display: block;
   margin-left: 8px;
 }
-.tacho-seg {
-  fill: var(--tacho-off);
-  transition: fill 0.15s;
-}
-body.vscode-high-contrast .tacho-seg,
-body.vscode-high-contrast-light .tacho-seg {
-  stroke: var(--vscode-contrastBorder, var(--vscode-foreground));
-  stroke-width: 1;
-}
-.tacho-seg[data-lit="1"][data-tier="low"] { fill: var(--tacho-low); }
-.tacho-seg[data-lit="1"][data-tier="mid"] { fill: var(--tacho-mid); }
-.tacho-seg[data-lit="1"][data-tier="high"] { fill: var(--tacho-high); }
-body.vscode-dark .tacho-seg[data-lit="1"][data-tier="low"] { filter: drop-shadow(0 0 2px var(--tacho-low)); }
-body.vscode-dark .tacho-seg[data-lit="1"][data-tier="mid"] { filter: drop-shadow(0 0 2px var(--tacho-mid)); }
-body.vscode-dark .tacho-seg[data-lit="1"][data-tier="high"] { filter: drop-shadow(0 0 2px var(--tacho-high)); }
 .tacho-value {
-  /* 桁で右の並び(単位・バー)が動かないよう幅を固定して右寄せ。5文字 = 999.9/秒まで(実測の負荷は手元 8 台で
-     約 15/秒・バーの全段 30/秒)。min-width では桁が増えたところで欄が広がって左右に揺れた */
+  /* 字体は drawMeter がこの要素の計算値から読む。幅は5文字(999.9/秒まで)+ 発光の余白で、余白は負の margin で
+     打ち消す(余白の値は runBoard.js の VALUE_GLOW_PAD と同じ) */
   flex: 0 0 auto;
-  width: 5ch;
-  white-space: nowrap;
-  text-align: right;
+  display: block;
+  margin: 0 -8px;
   font-family: var(--vscode-editor-font-family, monospace);
-  font-variant-numeric: tabular-nums;
   font-weight: 700;
-  /* 色はいちばん上に点いている段の色(data-tier は runBoard.js の drawMeter が書く。ユーザー決定) */
-  color: var(--tacho-low);
-}
-.tacho-value[data-tier="mid"] { color: var(--tacho-mid); }
-.tacho-value[data-tier="high"] { color: var(--tacho-high); }
-/* 発光は暗いテーマだけ。色は文字色(= 段の色)から作る */
-body.vscode-dark .tacho-value {
-  text-shadow: 0 0 6px color-mix(in srgb, currentColor 75%, transparent),
-    0 0 14px color-mix(in srgb, currentColor 35%, transparent);
 }
 .tacho-unit {
   white-space: nowrap;
@@ -669,9 +645,6 @@ body.vscode-high-contrast .tacho-trend-area,
 body.vscode-high-contrast-light .tacho-trend-area { fill: transparent; }
 .tacho-trend-line { stroke: url(#tacho-trend-grad); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 body.vscode-dark .tacho-trend-line { filter: url(#tacho-trend-glow); }
-@media (prefers-reduced-motion: reduce) {
-  .tacho-seg { transition: none; }
-}
 /* プラットフォームの表示フィルタ(iOS / Android の独立トグル)。**見た目はバッジ**(ユーザー決定)——
    ON だけ色付き、OFF は灰色。押せる面なので cursor は pointer */
 .run-board-platform-filter {
@@ -4369,6 +4342,10 @@ button.settings-remote-hosts-move-up[hidden] {
   border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, #454545));
   border-radius: 3px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+/* ツールチップの中の赤い語(setHoverTip の redTailLines。run の一覧の「失敗」) */
+.hover-tip-red {
+  color: var(--vscode-errorForeground, #f14c4c);
 }
 
 /* レーン見出しのホスト札(複数の機械にまたがる実行のときだけ出る)。地色・字色は

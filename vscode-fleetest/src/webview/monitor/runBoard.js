@@ -462,6 +462,7 @@ function updateIdleRow(row, entry) {
   row.leadEl.style.display = 'none';
   row.progressEl.style.display = 'none';
   row.countsEl.textContent = '';
+  row.countsParts = null;
   row.countsKey = undefined;
   // 空でも箱を残すと列の gap と margin-right ぶん「空き」が右へずれる(ユーザー指摘)ので畳む
   row.countsEl.style.display = 'none';
@@ -808,6 +809,37 @@ function supplyLabel(supply, whilePreparing) {
   return t(keys[step]);
 }
 
+// 進捗の欄(countsEl)の中身: 「n/m」→ ❌ → RUN_DEVICE_STATES の順の件数 → 供給の段階。
+// 準備中の文言(textContent の代入)で消えるので、そのとき row.countsParts を null に戻す
+const COUNTS_PART_ORDER = ['failed', ...RUN_DEVICE_STATES.map(([kind]) => kind), 'supply'];
+
+function countsPartsOf(row) {
+  if (!row.countsParts) {
+    row.countsEl.textContent = '';
+    const progress = document.createElement('span');
+    row.countsEl.append(progress);
+    row.countsParts = { progress, els: new Map() };
+  }
+  return row.countsParts;
+}
+
+/** 欄を出す/消す(0 の種類は要素ごと出さない)。出すときは並びの位置へ差し込み、出ている間は update だけで書き換える */
+function setCountsPart(row, parts, name, shown, create, update) {
+  let el = parts.els.get(name);
+  if (!shown) {
+    if (el) { el.remove(); parts.els.delete(name); }
+    return;
+  }
+  if (!el) {
+    el = create();
+    const later = COUNTS_PART_ORDER.slice(COUNTS_PART_ORDER.indexOf(name) + 1);
+    const ref = later.map((other) => parts.els.get(other)).find((other) => other !== undefined) ?? null;
+    row.countsEl.insertBefore(el, ref);
+    parts.els.set(name, el);
+  }
+  update(el);
+}
+
 // run のある機械の行。**1行に「(マシン名) プロジェクト / 実行プロファイル  進捗  経過 / 残り」**
 // (ユーザー決定)。値はこの機械の run のもの —— 機械分担の run は機械ごとに行が分かれ、
 // それぞれが自分の進捗を出す。
@@ -854,35 +886,35 @@ function updateRow(row, run) {
     row.countsEl.textContent = run.phase === 'building' ? t('runBoard.building')
       : run.phase === 'compiling' ? t('runBoard.compiling')
       : (supplyText ?? t('runBoard.preparing'));
+    row.countsParts = null;
   } else {
     const pct = run.total > 0 ? Math.max(0, Math.min(1, run.done / run.total)) * 100 : 0;
     row.progressBarEl.style.width = pct + '%';
-    row.countsEl.textContent = `${run.done}/${run.total}`;
-    if (run.failed > 0) {
-      const failedEl = document.createElement('span');
-      failedEl.className = 'run-board-counts-failed';
-      failedEl.textContent = `❌${run.failed}`;
-      row.countsEl.append(failedEl);
-    }
+    // **欄はその場で書き換える**(数が変わるたびに作り直すと、マウスを載せた件数バッジのツールチップが
+    // シナリオが終わるたびに消えて出直す)。出し入れするのは 0 ⇄ 1 以上が変わった欄だけ
+    const parts = countsPartsOf(row);
+    setTextIfChanged(parts.progress, `${run.done}/${run.total}`);
+    setCountsPart(row, parts, 'failed', run.failed > 0, () => jobCountSpan('run-board-counts-failed', ''),
+      (el) => setTextIfChanged(el, `❌${run.failed}`));
     // この run の中で凍結で離脱した・白紙を検出した・文字消えを検出したデバイスの数。0 の種類は出さない。❌ の後ろに並べる
     for (const [kind, markKey, titleKey] of RUN_DEVICE_STATES) {
-      if (!(run[kind] > 0)) continue;
-      const stateEl = document.createElement('span');
-      stateEl.className = 'run-board-counts-state';
-      const markEl = document.createElement('span');
-      markEl.textContent = t(markKey);
-      markEl.classList.toggle('screen-mark-textless', kind === 'textlessDevices');
-      stateEl.append(markEl, String(run[kind]));
-      setHoverTip(stateEl, t(titleKey));
-      row.countsEl.append(stateEl);
+      setCountsPart(row, parts, kind, run[kind] > 0, () => {
+        const stateEl = document.createElement('span');
+        stateEl.className = 'run-board-counts-state';
+        const markEl = document.createElement('span');
+        markEl.textContent = t(markKey);
+        markEl.classList.toggle('screen-mark-textless', kind === 'textlessDevices');
+        stateEl.append(markEl, document.createTextNode(''));
+        setHoverTip(stateEl, t(titleKey));
+        return stateEl;
+      }, (el) => {
+        const text = String(run[kind]);
+        if (el.lastChild.data !== text) { el.lastChild.data = text; }
+      });
     }
     // 混在 run で iOS の供給が続いている間(最初のレーンが合流して phase は running)
-    if (supplyText !== undefined) {
-      const supplyEl = document.createElement('span');
-      supplyEl.className = 'run-board-counts-supply';
-      supplyEl.textContent = supplyText;
-      row.countsEl.append(supplyEl);
-    }
+    setCountsPart(row, parts, 'supply', supplyText !== undefined, () => jobCountSpan('run-board-counts-supply', ''),
+      (el) => setTextIfChanged(el, supplyText));
   }
 
   // **詰まりは事実だけ**(0 のときは出さない)。「遅い」「異常」とは書かない ——
@@ -1043,7 +1075,20 @@ function ensureJobRow(key) {
   const elapsedEl = document.createElement('span');
   elapsedEl.className = 'run-board-job-elapsed';
   headEl.append(titleEl, leadEl, elapsedEl);
-  const row = { key, headEl, titleEl, leadEl, elapsedEl, sig: '', job: null, slotWidths: new Map() };
+  // 数の欄は**最初に1回だけ作り、以後は文字と説明だけを書き換える**(作り直すとマウスを載せた欄が消えて
+  // ツールチップが出直す = 回帰中はどこかでシナリオが終わるたびに点滅した。.claude/rules/vscode-i18n.md)。
+  // 並び: scenario n/m → run N/M → % → ❌n(0 なら隠す)→ 実行中 → 待機中
+  const countEls = {
+    scenarios: jobCountSpan('run-board-job-count run-board-job-count-scenarios', ''),
+    done: jobCountSpan('run-board-job-count run-board-job-count-done', ''),
+    percent: jobCountSpan('run-board-job-count run-board-job-count-percent', ''),
+    failed: jobCountSpan('run-board-counts-failed', ''),
+    running: jobCountSpan('run-board-job-count run-board-job-count-running', ''),
+    pending: jobCountSpan('run-board-job-count run-board-job-count-pending', ''),
+  };
+  countEls.failed.style.display = 'none';
+  leadEl.append(...Object.values(countEls));
+  const row = { key, headEl, titleEl, leadEl, elapsedEl, countEls, sig: '', job: null, slotWidths: new Map() };
   jobRows.set(key, row);
   return row;
 }
@@ -1080,21 +1125,22 @@ function holdSlotWidth(row, slot, el, probes = []) {
 
 function updateJobRow(row, job, showTitle, scenarios) {
   row.job = job;
-  // **要素は中身が変わったときだけ作り直す**(周期描画でマウスを載せた数のツールチップが点滅しない)。
+  // 中身が変わったときだけ書き換える(要素は ensureJobRow が作ったものを使い続ける)。
   // 鍵 = 表示に効く欄の全部(経過は秒読みで別に書く)
   const sig = JSON.stringify([job.title, job.runs, showTitle, scenarios.done, scenarios.total, scenarios.unresolved]);
   if (row.sig !== sig) {
     row.sig = sig;
-    row.titleEl.textContent = showTitle ? `${job.title}:` : '';
+    setTextIfChanged(row.titleEl, showTitle ? `${job.title}:` : '');
     row.titleEl.style.display = showTitle ? '' : 'none';
     const counts = jobCounts(job);
-    row.leadEl.textContent = '';
+    const { scenarios: scenariosEl, done: doneEl, percent: percentEl, failed: failedEl,
+      running: runningEl, pending: pendingEl } = row.countEls;
     // scenario n/m(run N/M の左)。本数が未確定の run があれば分母は「+」付き。
     // 分母が 0 なら「-」(run の「run -」と同じ規則。0/0 も「+」も出さない)
     const unresolved = scenarios.unresolved;
     const scenarioKey = scenarios.total === 0 ? 'runBoard.jobScenariosNoTotal'
       : unresolved > 0 ? 'runBoard.jobScenariosUnresolved' : 'runBoard.jobScenarios';
-    const scenariosEl = jobCountSpan('run-board-job-count run-board-job-count-scenarios', t(scenarioKey, {
+    setTextIfChanged(scenariosEl, t(scenarioKey, {
       done: String(scenarios.done), total: String(scenarios.total),
     }));
     // 「-」には分母が無いので「分母に加わる」「終えた/予定」と言わない。run 0 本・未確定の run が無い「-」は
@@ -1105,33 +1151,27 @@ function updateJobRow(row, job, showTitle, scenarios) {
       : unresolved > 0
       ? t('runBoard.jobScenariosUnresolvedTip', { count: String(unresolved) })
       : t('runBoard.jobScenariosTip'));
-    row.leadEl.append(scenariosEl);
     // run N/M。予定の run が 0 本なら scenario と同じく「-」
-    const doneEl = jobCountSpan('run-board-job-count run-board-job-count-done', counts.total === 0
+    setTextIfChanged(doneEl, counts.total === 0
       ? t('runBoard.jobDoneNoTotal')
       : t('runBoard.jobDone', { done: String(counts.finished), total: String(counts.total) }));
     // 「run N/M」のホバーは M 本の全件(終わっていない run も状態付きで)
     // run 0 本なら一覧が空 = 説明を出さない
-    setHoverTip(doneEl, jobRunsTip(job, null, 'runBoard.jobAllTip', 'state', counts.finished));
-    row.leadEl.append(doneEl);
+    setJobRunsTip(doneEl, jobRunsTip(job, null, 'runBoard.jobAllTip', 'state', counts.finished));
     // 全体の % は run N/M から(run N/M の右。ユーザー決定)。run が無ければ「-%」
     const percent = jobRunPercent(counts);
-    const percentEl = jobCountSpan('run-board-job-count run-board-job-count-percent', percent === null
+    setTextIfChanged(percentEl, percent === null
       ? t('runBoard.jobPercentNone') : t('runBoard.jobPercent', { percent: String(percent) }));
     setHoverTip(percentEl, percent !== null ? t('runBoard.jobPercentTip') : '');
-    row.leadEl.append(percentEl);
-    let failedEl = null;
-    if (counts.failed > 0) {
-      failedEl = jobCountSpan('run-board-counts-failed', `❌${counts.failed}`);
-      setHoverTip(failedEl, t('runBoard.jobFailedTip'));
-      row.leadEl.append(failedEl);
-    }
-    const runningEl = jobCountSpan('run-board-job-count run-board-job-count-running', t('runBoard.jobRunning', { count: String(counts.running) }));
-    setHoverTip(runningEl, jobRunsTip(job, ['running'], 'runBoard.jobRunningTip', 'machines'));
+    const hasFailed = counts.failed > 0;
+    setTextIfChanged(failedEl, hasFailed ? `❌${counts.failed}` : '');
+    failedEl.style.display = hasFailed ? '' : 'none';
+    setHoverTip(failedEl, hasFailed ? t('runBoard.jobFailedTip') : '');
+    setTextIfChanged(runningEl, t('runBoard.jobRunning', { count: String(counts.running) }));
+    setJobRunsTip(runningEl, jobRunsTip(job, ['running'], 'runBoard.jobRunningTip', 'machines'));
     // 待機中の run は数のホバーで一覧する(並びの行は置かない)
-    const pendingEl = jobCountSpan('run-board-job-count run-board-job-count-pending', t('runBoard.jobPending', { count: String(counts.pending) }));
-    setHoverTip(pendingEl, jobRunsTip(job, ['pending'], 'runBoard.jobPendingTip', 'none'));
-    row.leadEl.append(runningEl, pendingEl);
+    setTextIfChanged(pendingEl, t('runBoard.jobPending', { count: String(counts.pending) }));
+    setJobRunsTip(pendingEl, jobRunsTip(job, ['pending'], 'runBoard.jobPendingTip', 'none'));
     // 分子は分母と同じ桁まで・分母の「+」は消えうるので、その形の幅も先に取っておく
     const total = String(scenarios.total);
     holdSlotWidth(row, 'scenarios', scenariosEl, [
@@ -1141,7 +1181,7 @@ function updateJobRow(row, job, showTitle, scenarios) {
     holdSlotWidth(row, 'done', doneEl, [t('runBoard.jobDone', { done: String(counts.total), total: String(counts.total) })]);
     holdSlotWidth(row, 'percent', percentEl, [t('runBoard.jobPercent', { percent: '100' })]);
     // ❌n は出るまで欄が無い(出た1回は右がずれる)。出た後は桁が増えても縮めない
-    if (failedEl) holdSlotWidth(row, 'failed', failedEl, [`❌${counts.total}`]);
+    if (hasFailed) holdSlotWidth(row, 'failed', failedEl, [`❌${counts.total}`]);
     holdSlotWidth(row, 'running', runningEl);
     holdSlotWidth(row, 'pending', pendingEl);
   }
@@ -1163,10 +1203,10 @@ const jobTipStage = (kind) => (kind === 'pending' ? 2 : kind === 'running' ? 1 :
 /** 見出しの数のホバー: kinds に当たる run の一覧(jobTipStage の順・同じ段は宣言順。番号は並べた順で、省いた分は飛ぶ)。kinds = null は全件
  * (jobCounts の total と同じ集合)。detail = 'state'(状態を添える。実行中はマシン名も)/ 'machines'(マシン名を添える)/ 'none'。
  * done は見出しの {done} に入れる数。上限を超えたら JOB_TIP_OMITTABLE_KINDS を前から省き(先頭に省いた本数)、
- * それでも超える分は末尾を「…ほか N 本」に畳む。該当が無ければ空(ツールチップを出さない) */
+ * それでも超える分は末尾を「…ほか N 本」に畳む。該当が無ければ text は空(ツールチップを出さない)。redTailLines = 「失敗」の行の番号(見出しが 0 行目。setJobRunsTip が赤で出す) */
 function jobRunsTip(job, kinds, titleKey, detail, done = 0) {
   const runs = kinds === null ? job.runs : job.runs.filter((run) => kinds.includes(jobRunKind(run.state)));
-  if (runs.length === 0) return '';
+  if (runs.length === 0) return { text: '', redTailLines: [] };
   // Array.prototype.sort は安定(ES2019)なので同じ段の中は宣言順のまま
   const all = runs.map((run) => ({ run, kind: jobRunKind(run.state) }))
     .sort((a, b) => jobTipStage(a.kind) - jobTipStage(b.kind))
@@ -1179,23 +1219,33 @@ function jobRunsTip(job, kinds, titleKey, detail, done = 0) {
     }
     return true;
   });
+  const failedLines = [];
   const lines = kept.slice(0, JOB_TIP_MAX_RUN_LINES).map(({ run, index, kind }) => {
     let text = jobRunScope(run);
     if ((detail === 'machines' || (detail === 'state' && kind === 'running')) && run.machines.length > 0) {
       text = t('runBoard.jobRunWithMachines', { scope: text, machines: run.machines.join(', ') });
     }
     if (detail === 'state') {
+      // 区切りは hoverTip の赤の切れ目(最後の「 — 」の後ろ)と同じ
       text += ` — ${t(`runBoard.jobState.${kind}`)}`;
     }
-    return `${index + 1}. ${text}`;
+    return { text: `${index + 1}. ${text}`, failed: detail === 'state' && kind === 'failed' };
   });
   if (omitted > 0) {
-    lines.unshift(t('runBoard.jobTipOmittedDone', { count: String(omitted) }));
+    lines.unshift({ text: t('runBoard.jobTipOmittedDone', { count: String(omitted) }), failed: false });
   }
   if (kept.length > JOB_TIP_MAX_RUN_LINES) {
-    lines.push(t('runBoard.jobTipMore', { count: String(kept.length - JOB_TIP_MAX_RUN_LINES) }));
+    lines.push({ text: t('runBoard.jobTipMore', { count: String(kept.length - JOB_TIP_MAX_RUN_LINES) }), failed: false });
   }
-  return [t(titleKey, { count: String(runs.length), done: String(done) }), ...lines].join('\n');
+  // 行番号は見出しの1行ぶん後ろへずれる
+  lines.forEach((line, i) => { if (line.failed) { failedLines.push(i + 1); } });
+  return { text: [t(titleKey, { count: String(runs.length), done: String(done) }), ...lines.map((line) => line.text)].join('\n'),
+    redTailLines: failedLines };
+}
+
+/** jobRunsTip の結果を説明に書く(「失敗」の語を赤で出す) */
+function setJobRunsTip(el, tip) {
+  setHoverTip(el, tip.text, { redTailLines: tip.redTailLines });
 }
 
 function renderJobTime(row) {
@@ -1203,6 +1253,14 @@ function renderJobTime(row) {
   if (entry) {
     row.elapsedEl.textContent = formatMinSec(liveElapsedSeconds(entry.elapsedSeconds, entry.receivedAtMs, Date.now()));
   }
+}
+
+/** el を parent の index 番目に置く。**既にそこに居れば触らない** —— 既存ノードへの appendChild も移動 = 外して付け直しで、
+ * 描き直しのたびにマウスの下の要素(見出しのジョブの数・機械の行)が外れて、カーソルとツールチップがちらついた。
+ * 前から順に呼ぶ前提(後ろの差し込みは前の位置を動かさない。消えた要素は後ろへ押し出され、呼び手が消す) */
+function placeInOrder(parent, el, index) {
+  const at = parent.children[index] ?? null;
+  if (at !== el) { parent.insertBefore(el, at); }
 }
 
 function render() {
@@ -1229,24 +1287,25 @@ function render() {
   // **並びは常に機械の順**(machineList = local → 設定タブの順)。run が始まっても機械の位置は
   // 動かさない(ユーザー決定)—— 動くと目が追えない
   const seen = new Set();
+  let rowIndex = 0;
   const placeRun = (run) => {
     const key = runRowKey(run);
     seen.add(key);
     const row = ensureRow(key);
     updateRow(row, run);
-    // 既存ノードへの appendChild は移動として働く(重複しない)
-    runBoardRows.appendChild(row.rowEl);
+    placeInOrder(runBoardRows, row.rowEl, rowIndex++);
   };
   // ジョブの数と経過は見出しの行(タコメーターの右)へ。run の行はマシンの行の中のまま(ジョブへ移さない)
   const seenJobs = new Set();
+  let jobIndex = 0;
   for (const job of jobs) {
     const key = jobKey(job);
     seenJobs.add(key);
     const jobRow = ensureJobRow(key);
     const scenarios = jobScenarioCounts(job, runsByMachine, jobRow.scenarioSeen);
     jobRow.scenarioSeen = scenarios.seen;
-    // 先に文書へ入れる(holdSlotWidth は文書の外では幅 0 しか測れない = 最初の描画で幅を取れない)。既にある要素なら移動だけ
-    runBoardHeaderJobs.appendChild(jobRow.headEl);
+    // 先に文書へ入れる(holdSlotWidth は文書の外では幅 0 しか測れない = 最初の描画で幅を取れない)
+    placeInOrder(runBoardHeaderJobs, jobRow.headEl, jobIndex++);
     updateJobRow(jobRow, job, jobs.length > 1, scenarios);
   }
   for (const [key, jobRow] of jobRows) {
@@ -1272,7 +1331,7 @@ function render() {
       seen.add(key);
       const row = ensureRow(key);
       updateIdleRow(row, idle);
-      runBoardRows.appendChild(row.rowEl);
+      placeInOrder(runBoardRows, row.rowEl, rowIndex++);
     }
   }
   // machineList から外した機械(無効にした機械)の run も落とさない —— 走っている事実は隠さない
@@ -1346,14 +1405,13 @@ function svgEl(name, attrs) {
 }
 
 function buildTachometer() {
-  const meter = svgEl('svg', { class: 'tacho-meter', width: METER_W, height: METER_H,
-    viewBox: `0 0 ${METER_W} ${METER_H}`, 'aria-hidden': 'true' });
+  const meter = document.createElement('canvas');
+  meter.className = 'tacho-meter';
+  meter.setAttribute('aria-hidden', 'true');
   tachoUi.meter = meter;
-  tachoUi.segs = [];
-  ensureSegments(METER_SEGMENTS);
-  const value = document.createElement('span');
+  const value = document.createElement('canvas');
   value.className = 'tacho-value';
-  value.textContent = formatPerSecond(0);
+  value.setAttribute('aria-hidden', 'true');
   const unit = document.createElement('span');
   unit.className = 'tacho-unit';
   const trend = svgEl('svg', { class: 'tacho-trend', width: TREND_W, height: TREND_H,
@@ -1390,6 +1448,14 @@ function buildTachometer() {
   runBoardTachometer.append(trend, value, unit, meter);
   tachoUi.value = value;
   tachoUi.unit = unit;
+  // GPU の都合で 2D の中身が失われて戻ったら描き直す(値が変わらない間は drawnKey で描画を省くので、放っておくと空のまま)
+  for (const canvas of [meter, value]) {
+    canvas.addEventListener('contextrestored', () => { tachoUi.drawnKey = undefined; drawMeter(); });
+  }
+  // テスト用の読み口(DOM の属性に書くと毎フレームのスタイル計算になるので、要素の JS プロパティにだけ置く)
+  runBoardTachometer.tachoView = { count: 0, lit: 0, text: '', tier: 'low', topTier: 'low', width: 0 };
+  refreshMeterPalette();
+  drawMeter();
 }
 
 function setAttrIfChanged(el, name, value) {
@@ -1401,38 +1467,154 @@ function setTextIfChanged(el, text) {
 
 // 段の間隔(px)は既定の幅 ÷ 既定の段数で固定し、既定の段数を超える値では同じ間隔の段を右へ足す(右端に張り付かせない)
 const SEG_PITCH = METER_W / METER_SEGMENTS;
+/** 数値の canvas の左右の余白(px)。暗いテーマの発光(最大 14px のぼかし)が数値の欄で切れないように。
+ *  CSS の負の margin で打ち消すので並びは変わらない(style.css の .tacho-value と同じ値) */
+const VALUE_GLOW_PAD = 8;
 
-/** 段を count 個まで用意する。**作った段は消さない**(下がったら隠すだけ = 周期描画で要素を作り直さない規律) */
-function ensureSegments(count) {
-  for (let i = tachoUi.segs.length; i < count; i += 1) {
-    const seg = svgEl('rect', { class: 'tacho-seg', x: (i * SEG_PITCH + 1).toFixed(2),
-      y: 0, width: (SEG_PITCH - 2).toFixed(2), height: METER_H, rx: 1,
-      'data-tier': segmentTier(i), 'data-lit': '0' });
-    tachoUi.meter.appendChild(seg);
-    tachoUi.segs.push(seg);
+// **バーと数値は canvas に描く**(毎フレームの更新を絵の塗り直しだけにする)。段ごとの要素の属性・文字を
+// 毎フレーム書くと、スタイル計算と配置が毎フレーム走り、見出し(cursor: pointer)に載せたマウスの
+// カーソルがメーターの動きに合わせて点滅した。要素の大きさ(style.width 等)を書くのは段数・寸法が変わったときだけ
+/** テーマの色(style.css の --tacho-*)。毎フレームは読まない(renderTachometer = 1秒ごと・monitorRuns の受信ごとと、作ったときに読む) */
+function refreshMeterPalette() {
+  const body = document.body;
+  const css = getComputedStyle(body);
+  const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const highContrast = body.classList.contains('vscode-high-contrast') || body.classList.contains('vscode-high-contrast-light');
+  const valueCss = getComputedStyle(tachoUi.value);
+  const palette = {
+    low: v('--tacho-low', '#0f8b8d'),
+    mid: v('--tacho-mid', '#3d5afe'),
+    high: v('--tacho-high', '#d32f2f'),
+    off: v('--tacho-off', '#dde3ea'),
+    stroke: highContrast ? v('--vscode-contrastBorder', v('--vscode-foreground', '#fff')) : '',
+    glow: body.classList.contains('vscode-dark'),
+    dpr: window.devicePixelRatio || 1,
+    font: `700 ${valueCss.fontSize || '13px'} ${valueCss.fontFamily || 'monospace'}`,
+    valueH: Math.ceil(parseFloat(valueCss.lineHeight) || (parseFloat(valueCss.fontSize) || 13) * 1.3),
+  };
+  // 数値の欄の幅 = 5文字(999.9/秒まで。桁で右の並びが動かない)。描く字体で測る
+  // (要素の実寸から測らない = 自分で書いた style.width を読み返して毎回広がる)
+  const measureCtx = tachoUi.value.getContext('2d');
+  if (measureCtx) { measureCtx.font = palette.font; }
+  // 切り上げない(CSS の 5ch と同じ幅にする。切り上げると右の単位・バーが 1px ずれる)
+  palette.valueW = measureCtx ? measureCtx.measureText('00000').width : 0;
+  const key = JSON.stringify(palette);
+  if (key === tachoUi.paletteKey) { return false; }
+  tachoUi.paletteKey = key;
+  tachoUi.palette = palette;
+  tachoUi.drawnKey = undefined;
+  return true;
+}
+
+/** canvas の大きさ(CSS px)を合わせる。変わったときだけ書く(大きさの書き込みは配置の計算になる) */
+function sizeCanvas(canvas, cssW, cssH, dpr) {
+  const w = Math.max(1, Math.round(cssW * dpr));
+  const h = Math.max(1, Math.round(cssH * dpr));
+  if (canvas.width !== w) { canvas.width = w; }
+  if (canvas.height !== h) { canvas.height = h; }
+  // 書いた寸法は JS のプロパティに控えて比べる(style から読み返すと小数が丸めて返り、毎フレーム書き込みになりうる)
+  if (canvas.cssSize !== `${cssW}x${cssH}`) {
+    canvas.cssSize = `${cssW}x${cssH}`;
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
   }
+  const ctx = canvas.getContext('2d');
+  if (ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  return ctx;
 }
 
 function drawMeter() {
+  const shownValue = tachoUi.shown ?? 0;
+  const p = tachoUi.palette;
   // 数値(アクション/秒)はバーが今表示している値そのもの = バーが 0 なら 0・慣性で一緒に動く(ユーザー決定)
-  setTextIfChanged(tachoUi.value, formatPerSecond(tachoUi.shown));
+  const text = formatPerSecond(shownValue);
   // 数値の色は、いちばん上に点いている段(途中の段を含む)の色。何も点いていなければ最下段の色
-  setAttrIfChanged(tachoUi.value, 'data-tier', segmentTier(Math.max(0, Math.ceil(tachoUi.shown) - 1)));
+  const tier = segmentTier(Math.max(0, Math.ceil(shownValue) - 1));
   // 既定の段数に収まらなければ右へ延ばす(下がれば戻る)。幅は段数 × 間隔
-  const count = segmentCount(tachoUi.shown);
-  ensureSegments(count);
-  const width = (count * SEG_PITCH).toFixed(2);
-  setAttrIfChanged(tachoUi.meter, 'width', width);
-  setAttrIfChanged(tachoUi.meter, 'viewBox', `0 0 ${width} ${METER_H}`);
-  tachoUi.segs.forEach((seg, i) => {
-    const shown = i < count;
-    if (seg.style.display !== (shown ? '' : 'none')) { seg.style.display = shown ? '' : 'none'; }
-    const level = segmentLevel(tachoUi.shown, i);
-    setAttrIfChanged(seg, 'data-lit', level > 0 ? '1' : '0');
-    // 途中の段だけ薄く点ける(満ちた段・消えた段は既定の不透明度)
-    const opacity = level > 0 && level < 1 ? level.toFixed(2) : '';
-    if (seg.style.fillOpacity !== opacity) { seg.style.fillOpacity = opacity; }
-  });
+  const count = segmentCount(shownValue);
+  const width = Number((count * SEG_PITCH).toFixed(2));
+  const levels = Array.from({ length: count }, (_, i) => segmentLevel(shownValue, i));
+  const view = runBoardTachometer.tachoView;
+  view.count = count;
+  view.lit = levels.filter((l) => l > 0).length;
+  view.text = text;
+  view.tier = tier;
+  view.topTier = segmentTier(count - 1);
+  view.width = width;
+  const key = `${text}|${levels.map((l) => l.toFixed(2)).join(',')}|${tachoUi.paletteKey}`;
+  if (key === tachoUi.drawnKey) { return; }
+  tachoUi.drawnKey = key;
+
+  const meterCtx = sizeCanvas(tachoUi.meter, width, METER_H, p.dpr);
+  if (meterCtx) {
+    meterCtx.clearRect(0, 0, width, METER_H);
+    levels.forEach((level, i) => {
+      const x = i * SEG_PITCH + 1;
+      const w = SEG_PITCH - 2;
+      // 消えた段 = 地の色。満ちた段 = 帯の色。途中の段 = 帯の色を level の濃さで(地の色は敷かない)
+      meterCtx.globalAlpha = 1;
+      meterCtx.shadowBlur = 0;
+      if (level <= 0) {
+        meterCtx.fillStyle = p.off;
+        roundedRect(meterCtx, x, 0, w, METER_H);
+        meterCtx.fill();
+      } else {
+        const color = p[segmentTier(i)];
+        meterCtx.globalAlpha = level;
+        meterCtx.fillStyle = color;
+        // 発光は暗いテーマの点いた段だけ(CSS の drop-shadow(0 0 2px) と同じぼかし。影は実ピクセルなので dpr を掛ける)
+        if (p.glow) { meterCtx.shadowColor = color; meterCtx.shadowBlur = 2 * p.dpr; }
+        roundedRect(meterCtx, x, 0, w, METER_H);
+        meterCtx.fill();
+      }
+      if (p.stroke) {
+        meterCtx.globalAlpha = 1;
+        meterCtx.shadowBlur = 0;
+        meterCtx.strokeStyle = p.stroke;
+        meterCtx.lineWidth = 1;
+        // 枠は段の縁の上に引く(SVG の stroke と同じ。上下は canvas の端で半分切れるのも同じ)
+        roundedRect(meterCtx, x, 0, w, METER_H);
+        meterCtx.stroke();
+      }
+    });
+    meterCtx.globalAlpha = 1;
+    meterCtx.shadowBlur = 0;
+  }
+
+  if (p.valueW <= 0) { return; } // 2D の描画口が無い環境(jsdom)
+  const vw = p.valueW + VALUE_GLOW_PAD * 2;
+  const valueCtx = sizeCanvas(tachoUi.value, vw, p.valueH, p.dpr);
+  if (!valueCtx) { return; }
+  valueCtx.clearRect(0, 0, vw, p.valueH);
+  valueCtx.font = p.font;
+  valueCtx.textAlign = 'right';
+  valueCtx.textBaseline = 'middle';
+  const color = p[tier];
+  const x = vw - VALUE_GLOW_PAD;
+  const y = p.valueH / 2;
+  if (p.glow) {
+    // CSS の text-shadow(0 0 6px 75% / 0 0 14px 35%)と同じ。影だけを描くため文字は欄の外に置いて影をずらし戻す。
+    // 影のぼかしとずらしは setTransform の拡大を受けない(実ピクセル)ので dpr を掛ける
+    const off = vw * 4;
+    valueCtx.fillStyle = color;
+    valueCtx.shadowColor = color;
+    valueCtx.shadowOffsetX = off * p.dpr;
+    for (const [blur, alpha] of [[14, 0.35], [6, 0.75]]) {
+      valueCtx.globalAlpha = alpha;
+      valueCtx.shadowBlur = blur * p.dpr;
+      valueCtx.fillText(text, x - off, y);
+    }
+    valueCtx.globalAlpha = 1;
+    valueCtx.shadowBlur = 0;
+    valueCtx.shadowOffsetX = 0;
+  }
+  valueCtx.fillStyle = color;
+  valueCtx.fillText(text, x, y);
+}
+
+function roundedRect(ctx, x, y, w, h) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') { ctx.roundRect(x, y, w, h, 1); } else { ctx.rect(x, y, w, h); }
 }
 
 // バーは目標(直近 3 秒の 1 秒あたり)へ慣性で追いつく(easeToward)。元の更新は約 2 秒ごとなので、
@@ -1463,7 +1645,7 @@ function setMeterTarget(perSecond) {
 // 推移のチャートは CPU・GPU のチャートと同じ瞬間に描く(host-metrics の tick = onHostMetricsCommitted。ユーザー決定)。
 // 別の時計で描くと隣のチャートと動く瞬間がずれる。host-metrics が来ない間(モニター停止中など)は止まる = 隣と同じ
 function drawTrend() {
-  if (!tachoUi.segs) { return; }
+  if (!tachoUi.meter) { return; }
   // その瞬間にカウンタが表示している値(= バーの値。アクション/秒)を積む = ゲージが 0 ならチャートも 0(ユーザー決定)。
   // CPU・GPU と同じく直近 HM_MAX_SAMPLES 点を右詰めで並べ、古い点は左へ流れて消える
   tachoUi.trendSamples ??= [];
@@ -1514,7 +1696,8 @@ function drawTrend() {
 onHostMetricsCommitted(drawTrend);
 
 function renderTachometer() {
-  if (!tachoUi.segs) { buildTachometer(); }
+  if (!tachoUi.meter) { buildTachometer(); }
+  if (refreshMeterPalette()) { drawMeter(); }
   const now = Date.now();
   const snap = tachometer.snapshot(now);
   // 説明と読み上げは目標の値(バーが追いついた先)。表示中の数値は drawMeter が毎フレーム書く

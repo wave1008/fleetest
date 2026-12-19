@@ -57,6 +57,16 @@ function createWebview() {
     getState: () => state,
   });
   window.HTMLElement.prototype.scrollIntoView = () => {};
+  // jsdom は canvas を持たない(getContext が null)。タコメーターの描画経路を通すため、何もしない 2D を返す
+  window.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, {
+    get: (target, key) => key in target ? target[key]
+      : key === "measureText" ? (text) => ({ width: 8 * String(text).length }) : () => {},
+    set: (target, key, value) => {
+      target[key] = value;
+      if (key === "fillStyle") { (window.canvasFills ??= []).push(value); } // 描いた色(テーマの追従のテスト)
+      return true;
+    },
+  });
   window.eval(webviewBundle);
   return { window, document: window.document, sent, getState: () => state };
 }
@@ -1083,10 +1093,11 @@ test("アクション/秒メーター: run 0 本でも出て、再適用で要�
   t.after(() => window.close());
   const tacho = document.getElementById("run-board-tachometer");
   assert.ok(tacho, "見出しにメーターの入れ物がある");
-  assert.equal(tacho.querySelectorAll(".tacho-seg").length, 30, "run 0 本でも30段は作ってある");
+  assert.equal(tacho.tachoView.count, 30, "run 0 本でも30段は描いてある");
+  assert.equal(tacho.querySelectorAll("canvas.tacho-meter").length, 1, "バーは1枚の canvas(段ごとの要素を持たない)");
   assert.equal(tacho.style.display, "none", "run 0 本の間は出さない");
-  assert.equal(tacho.querySelectorAll(".tacho-seg[data-lit='1']").length, 0, "全段消灯");
-  assert.equal(tacho.querySelector(".tacho-value").textContent, "0.0");
+  assert.equal(tacho.tachoView.lit, 0, "全段消灯");
+  assert.equal(tacho.tachoView.text, "0.0");
 
   const withActions = (machine, actions) => monitorRunsMessage({
     machine,
@@ -1098,13 +1109,22 @@ test("アクション/秒メーター: run 0 本でも出て、再適用で要�
   post(window, withActions("M1Max", 160));
   assert.deepEqual([...tacho.querySelectorAll("*")], nodes, "同じノードのまま(作り直さない)");
   // 数値はバーと連動する(直後はバーも数値も 0 のまま)
-  assert.equal(tacho.querySelector(".tacho-value").textContent, "0.0", "直後はバーと同じく 0");
+  assert.equal(tacho.tachoView.text, "0.0", "直後はバーと同じく 0");
   // バーは慣性で追いつくので、直後はまだ点いていない。数フレーム待つと点き始める(連続的に伸びる)
-  assert.equal(tacho.querySelectorAll(".tacho-seg[data-lit='1']").length, 0, "直後は跳ねない");
+  assert.equal(tacho.tachoView.lit, 0, "直後は跳ねない");
+  // 慣性で動いている間、メーターの中の要素の属性・文字・子を1つも書かない(書くと毎フレームのスタイル計算と配置になり、
+  // 見出しに載せたマウスのカーソルが点滅した)。大きさの書き込みは段数が変わったときだけ = ここでは起きない
+  const mutations = [];
+  const observer = new window.MutationObserver((records) => mutations.push(...records));
+  observer.observe(tacho, { subtree: true, attributes: true, childList: true, characterData: true });
   await new Promise((resolve) => setTimeout(resolve, 300));
-  const litAfter = tacho.querySelectorAll(".tacho-seg[data-lit='1']").length;
+  observer.disconnect();
+  assert.deepEqual(mutations.filter((m) => m.target !== tacho && !m.target.closest?.(".tacho-trend"))
+    .map((m) => `${m.type}:${m.target.className?.baseVal ?? m.target.className}:${m.attributeName}`), [],
+    "毎フレームの描画は canvas の塗り直しだけ");
+  const litAfter = tacho.tachoView.lit;
   assert.ok(litAfter > 0 && litAfter < 30, `途中まで伸びている(${litAfter} 段)`);
-  const shownNumber = Number(tacho.querySelector(".tacho-value").textContent);
+  const shownNumber = Number(tacho.tachoView.text);
   // 数値 = バーの表示値(1 目盛り = 1/秒)。点いている段数(途中の段を含む)と同じ値の帯にある。
   // 下端は等号を含める: 表示値 13.03 は14段目を薄く点けるが数値は小数1桁に丸めて「13.0」になる(> だと実時間次第で落ちる)
   assert.ok(shownNumber >= litAfter - 1 && shownNumber <= litAfter, `数値 ${shownNumber} が ${litAfter} 段と連動`);
@@ -1115,6 +1135,19 @@ test("アクション/秒メーター: run 0 本でも出て、再適用で要�
   // 同じ内容の再適用で説明を書き直さない
   post(window, withActions("M1Max", 160));
   assert.equal(tacho.getAttribute("data-hover-tip"), tip);
+});
+
+test("タコメーター: テーマの色が変わったら、値が同じままでも新しい色で描き直す(色は CSS の --tacho-* から読む)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const run = monitorRunsMessage({ runs: [{ ...monitorRunsMessage().runs[0], actions: 0 }] });
+  post(window, run);
+  window.canvasFills = [];
+  post(window, run);
+  assert.deepEqual(window.canvasFills, [], "値も色も同じなら描き直さない");
+  document.body.style.setProperty("--tacho-off", "#123456");
+  post(window, run);
+  assert.ok(window.canvasFills.includes("#123456"), `消えた段を新しい地の色で塗る(${window.canvasFills.slice(0, 3)})`);
 });
 
 const hostMetricsTick = {
@@ -1155,20 +1188,20 @@ test("タコメーター: 30段に収まらない値では右端に張り付か�
   t.after(() => window.close());
   const tacho = document.getElementById("run-board-tachometer");
   const meter = tacho.querySelector(".tacho-meter");
-  const visible = () => [...tacho.querySelectorAll(".tacho-seg")].filter((s) => s.style.display !== "none");
-  assert.equal(visible().length, 30);
-  assert.equal(tacho.querySelector(".tacho-value").getAttribute("data-tier"), "low", "0 のときは最下段の色");
-  assert.equal(Number(meter.getAttribute("width")), 210);
+  const view = tacho.tachoView;
+  assert.equal(view.count, 30);
+  assert.equal(view.tier, "low", "0 のときは最下段の色");
+  assert.equal(meter.style.width, "210px");
   const run = (actions) => monitorRunsMessage({ runs: [{ ...monitorRunsMessage().runs[0], actions }] });
   post(window, run(0));
   post(window, run(600)); // 直近 3 秒に 600 = 200/秒 → 200 段まで延びていく
   await new Promise((resolve) => setTimeout(resolve, 400));
-  const grown = visible();
-  assert.ok(grown.length > 30, `右へ足した(${grown.length} 段)`);
-  assert.ok(Number(meter.getAttribute("width")) > 210, "幅も延びる");
-  assert.equal(grown[grown.length - 1].getAttribute("data-tier"), "high", "足した段は高の色");
-  assert.equal(grown.filter((s) => s.getAttribute("data-lit") === "1").length, grown.length, "延ばした段まで点いている");
-  assert.equal(tacho.querySelector(".tacho-value").getAttribute("data-tier"), "high", "数値の色はいちばん上の段の色");
+  assert.ok(view.count > 30, `右へ足した(${view.count} 段)`);
+  assert.ok(parseFloat(meter.style.width) > 210, "幅も延びる");
+  assert.equal(parseFloat(meter.style.width), view.width);
+  assert.equal(view.topTier, "high", "足した段は高の色");
+  assert.equal(view.lit, view.count, "延ばした段まで点いている");
+  assert.equal(view.tier, "high", "数値の色はいちばん上の段の色");
   // 推移の面は各時刻の値の帯の色で縦一列に塗る(高い時刻の面は高の色)
   post(window, hostMetricsTick);
   post(window, hostMetricsTick);
@@ -1610,6 +1643,98 @@ test("run 行の ❄️/○/🫥 の件数バッジは、数が変わらない�
   assert.match(runRows(document)[0].querySelector(".run-board-counts").textContent, /8\/12/, "数が変われば描き直す");
   post(window, monitorRunsMessage({ runs: [{ ...monitorRunsMessage().runs[0], blankDevices: 0 }] }));
   assert.equal(runRows(document)[0].querySelector(".run-board-counts-state"), null, "0 になれば消える");
+});
+
+test("run 行の進捗の欄は、終えた本数が変わっても ❌ と件数バッジを作り直さない(シナリオが終わるたびにツールチップが点滅する)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const withBlank = (done) => monitorRunsMessage({ runs: [{ ...monitorRunsMessage().runs[0], done, blankDevices: 1 }] });
+  post(window, withBlank(7));
+  const counts = runRows(document)[0].querySelector(".run-board-counts");
+  const badge = counts.querySelector(".run-board-counts-state");
+  const failed = counts.querySelector(".run-board-counts-failed");
+  post(window, withBlank(8));
+  assert.equal(counts.textContent, "8/12❌2○1", "数は書き換わる");
+  assert.equal(counts.querySelector(".run-board-counts-state"), badge, "件数バッジは同じ要素");
+  assert.equal(counts.querySelector(".run-board-counts-failed"), failed, "❌ は同じ要素");
+  assert.ok(badge.getAttribute("data-hover-tip"), "説明は残る");
+});
+
+test("ジョブ: 見出しの数は、終えた本数が変わっても要素を作り直さない(回帰中にマウスを載せた数のツールチップが点滅した)", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const job = {
+    jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 60, preparing: [],
+    runs: [
+      { project: "ec-mobile", profile: "ios-smoke", state: "running", machines: ["local"], scenarios: 12 },
+      { project: "B", profile: "ios", state: "pending", machines: [] },
+    ],
+  };
+  const liveWith = (done) => {
+    const live = monitorRunsMessage({ jobs: [job] });
+    live.runs = live.runs.map((run) => ({ ...run, jobID: "j1", done }));
+    return live;
+  };
+  post(window, liveWith(7));
+  const [head] = jobHeadsOf(document);
+  const names = ["scenarios", "done", "percent", "running", "pending"];
+  const before = names.map((name) => head.querySelector(`.run-board-job-count-${name}`));
+  const tips = before.map((el) => el.getAttribute("data-hover-tip"));
+  post(window, liveWith(8));
+  const [after] = jobHeadsOf(document);
+  assert.equal(after, head);
+  assert.match(after.querySelector(".run-board-job-count-scenarios").textContent, /^scenario 8\/12/, "数は書き換わる");
+  names.forEach((name, i) => {
+    assert.equal(after.querySelector(`.run-board-job-count-${name}`), before[i], `${name} は同じ要素`);
+    assert.equal(before[i].getAttribute("data-hover-tip"), tips[i], `${name} の説明はそのまま`);
+  });
+});
+
+test("描き直しで並びが変わらなければ、ジョブの見出しも機械の行も付け直さない(マウスの下の要素が外れてカーソルがちらつく)", async (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  const job = { jobID: "j1", title: "E2E", mine: true, elapsedSeconds: 60, preparing: [],
+    runs: [{ project: "ec-mobile", profile: "ios-smoke", state: "running", machines: ["local"], scenarios: 12 }] };
+  const liveWith = (done) => {
+    const live = monitorRunsMessage({ jobs: [job] });
+    live.runs = live.runs.map((run) => ({ ...run, jobID: "j1", done }));
+    return live;
+  };
+  post(window, liveWith(7));
+  const jobsBox = jobHeadsOf(document)[0].parentElement;
+  const rowsBox = runRows(document)[0].parentElement;
+  const moved = [];
+  const observer = new window.MutationObserver((records) => {
+    for (const r of records) {
+      for (const node of [...r.addedNodes, ...r.removedNodes]) { moved.push(node.className || node.nodeName); }
+    }
+  });
+  observer.observe(jobsBox, { childList: true });
+  observer.observe(rowsBox, { childList: true });
+  post(window, liveWith(8));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  observer.disconnect();
+  assert.deepEqual(moved, [], "見出しのジョブと機械の行の出し入れが無い");
+  assert.match(jobHeadsOf(document)[0].querySelector(".run-board-job-count-scenarios").textContent, /^scenario 8\/12/);
+});
+
+test("ジョブ: 「run N/M」のホバーの run の一覧で、「失敗」の語だけを赤で出す(文言の正典は data-hover-tip のまま)", async (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  post(window, monitorRunsMessage({ jobs: [jobFixture()] }));
+  const doneEl = jobHeadsOf(document)[0].querySelector(".run-board-job-count-done");
+  const lines = doneEl.getAttribute("data-hover-tip").split("\n");
+  doneEl.dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const tip = document.querySelector(".hover-tip");
+  assert.equal(tip.style.display, "block");
+  assert.equal(tip.textContent, lines.join("\n"), "表示される文言は data-hover-tip と同じ");
+  const reds = [...tip.querySelectorAll(".hover-tip-red")].map((el) => el.textContent);
+  assert.deepEqual(reds, ["失敗"], "失敗の run の状態の語だけが赤");
+  const failedLine = lines.find((line) => line.endsWith("— 失敗"));
+  assert.ok(failedLine && failedLine.includes("E2E-CMP / android"), "赤にしたのは失敗した run の行");
+  // 実行中・待機中のホバーは状態を書かないので赤は無い
+  assert.equal(jobHeadsOf(document)[0].querySelector(".run-board-job-count-running").getAttribute("data-hover-tip-red-tails"), null);
 });
 
 test("ジョブ: 「scenario n/m」を「run」の左に出し、本数が未確定の run が残る間は「+」とその本数のホバーを付ける", (t) => {

@@ -12,6 +12,9 @@
 
 const DELAY_MS = 200;
 const ATTR = 'data-hover-tip';
+// 赤で出す行の番号(setHoverTip の options.redTailLines)
+const RED_TAILS_ATTR = 'data-hover-tip-red-tails';
+const TAIL_SEPARATOR = ' — ';
 // この印のある要素は、中身が切れている(横に溢れている)ときだけ出す(setClippedHoverTip)
 const CLIPPED_ONLY_ATTR = 'data-hover-tip-clipped-only';
 
@@ -19,12 +22,16 @@ let tipEl = null;
 let timer = null;
 let current = null;
 
-/// text が空/未指定なら属性を消す(消し忘れると空のツールチップが出る)
-export function setHoverTip(el, text) {
+/// text が空/未指定なら属性を消す(消し忘れると空のツールチップが出る)。
+/// options.redTailLines = 行番号(0 始まり)の配列: その行の最後の「 — 」より後ろを赤で出す(run の一覧の「失敗」)。
+/// 文言の正典は data-hover-tip のまま(テストと読み上げはそちらを読む)
+export function setHoverTip(el, text, options = {}) {
   if (!el) { return; }
   if (text) {
-    const changed = el.getAttribute(ATTR) !== text;
+    const tails = (options.redTailLines ?? []).join(',');
+    const changed = el.getAttribute(ATTR) !== text || (el.getAttribute(RED_TAILS_ATTR) ?? '') !== tails;
     el.setAttribute(ATTR, text);
+    if (tails) { el.setAttribute(RED_TAILS_ATTR, tails); } else { el.removeAttribute(RED_TAILS_ATTR); }
     // 表示中の要素の説明が周期的な更新で変わったら、その場で文言を差し替える(古い文言を出し続けない)
     if (changed && current === el && tipEl && tipEl.style.display === 'block') {
       placeTip(tipEl, el, text);
@@ -36,6 +43,7 @@ export function setHoverTip(el, text) {
     el.title = '';
   } else {
     el.removeAttribute(ATTR);
+    el.removeAttribute(RED_TAILS_ATTR);
     if (current === el) { hide(); }
   }
 }
@@ -80,9 +88,30 @@ function hide() {
   if (tipEl) { tipEl.style.display = 'none'; }
 }
 
+function renderTipText(tip, el, text) {
+  const tails = new Set((el.getAttribute(RED_TAILS_ATTR) ?? '').split(',').filter((v) => v !== '').map(Number));
+  if (tails.size === 0) {
+    tip.textContent = text;
+    return;
+  }
+  tip.textContent = '';
+  text.split('\n').forEach((line, index) => {
+    if (index > 0) { tip.append('\n'); }
+    const cut = tails.has(index) ? line.lastIndexOf(TAIL_SEPARATOR) : -1;
+    if (cut < 0) {
+      tip.append(line);
+      return;
+    }
+    const red = document.createElement('span');
+    red.className = 'hover-tip-red';
+    red.textContent = line.slice(cut + TAIL_SEPARATOR.length);
+    tip.append(line.slice(0, cut + TAIL_SEPARATOR.length), red);
+  });
+}
+
 /// 対象要素の直下に置き、画面外へはみ出す分だけ内側へ寄せる(下が入らなければ上へ回す)
 function placeTip(tip, el, text) {
-  tip.textContent = text;
+  renderTipText(tip, el, text);
   tip.style.display = 'block';
   // 先に left/top を確定させてから測る(未配置だと offsetWidth が折り返し後の値になる)
   tip.style.left = '0px';
