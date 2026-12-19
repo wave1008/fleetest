@@ -7,10 +7,10 @@ import XCTest
 /// 静かに崩れるので、集合の等号で縛る。変えるときは**全プロジェクト+この期待値**を一緒に。
 final class SuiteProfileLaneParityTests: XCTestCase {
     private static let iosLanes: Set<String> =
-        Set((1...8).map { String(format: "local|iPhone 18 Pro(iOS 27.2)-%02d", $0) })
-        .union((1...4).map { String(format: "M1Max|iPhone 18 Pro(iOS 27.2)-%02d", $0) })
-        .union((1...6).map { String(format: "M1Ultra|iPhone 18 Pro(iOS 27.2)-%02d", $0) })
-        .union((1...2).map { String(format: "M4Max|iPhone 18 Pro(iOS 27.2)-%02d", $0) })  // M4Max は iOS 2台・Android 1台(ユーザー決定 2026-11-10)
+        Set((1...8).map { String(format: "local|iPhone 18 Pro(iOS 27.3)-%02d", $0) })
+        .union((1...4).map { String(format: "M1Max|iPhone 18 Pro(iOS 27.3)-%02d", $0) })
+        .union((1...6).map { String(format: "M1Ultra|iPhone 18 Pro(iOS 27.3)-%02d", $0) })
+        .union((1...2).map { String(format: "M4Max|iPhone 18 Pro(iOS 27.3)-%02d", $0) })  // M4Max は iOS 2台・Android 1台(ユーザー決定 2026-11-10)
     private static let androidLanes: Set<String> =
         Set((1...6).map { String(format: "local|Pixel 10 Pro(Android 17)-%02d", $0) })
         .union((1...4).map { String(format: "M1Max|Pixel 10 Pro(Android 17)-%02d", $0) })
