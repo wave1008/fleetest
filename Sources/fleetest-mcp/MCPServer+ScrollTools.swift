@@ -27,7 +27,7 @@ extension MCPServer {
         var rect: FTRect?
         var original: ElementInfo?
         var note: String = ""
-        /// 解決した枠が `scrollable` を申告しているか。nil = 確かめられない(セレクタ文字列で渡された枠)
+        /// 解決した枠が `scrollable` を申告しているか。nil = 確かめられない(セレクタ文字列の枠が直近に読んだ木で当たらない)
         var declaresScrollable: Bool?
     }
 
@@ -100,7 +100,7 @@ extension MCPServer {
                 }
                 var note = retarget
                 // 行(自身は scrollable でない)は中身と一緒に動くので、収める容器を払う(判定は DSL の探索と共有)
-                let swipeArea = ScrollFrameResolution.enclosingScrollable(of: found, in: fresh.elements, vertical: !["left", "right"].contains((args["direction"] ?? args["finger"]) as? String ?? "down")) ?? found
+                let swipeArea = ScrollFrameResolution.enclosingScrollable(of: found, in: fresh.elements, vertical: Self.scrollFrameIsVertical(args)) ?? found
                 if swipeArea.ref != found.ref { note += " — " + ScrollFrameResolution.enclosingScrollableNote(frame: "[\(ref)]", container: swipeArea) }
                 // **ref はどんな要素の frame も掴める**(scrollable 申告を確かめない = id の重複・欠落で選べない容器の逃げ道)。
                 // 黙って撃つと「マークされた容器の中を振った」と誤読させるので、申告が無いときは出所を名乗る
@@ -110,9 +110,9 @@ extension MCPServer {
                 // **id が一意なら矩形でなく `#id` で渡す**(DSL のシナリオと同じ形 = 1本ごとに今の木で引き直し、消えれば止まる)。
                 // 矩形は探索の途中で容器が動いても追従しない(scrollFrameLocator の doc)。一意でなければ従来の矩形
                 if let locator = Self.scrollFrameLocator(for: swipeArea, in: fresh) {
-                    return ScrollFrameArg(locator: locator, original: swipeArea.ref == found.ref ? target : swipeArea, note: note, declaresScrollable: swipeArea.scrollable == true)
+                    return ScrollFrameArg(locator: locator, original: swipeArea.ref == found.ref ? target : swipeArea, note: note, declaresScrollable: Self.frameDeclaresScrollable(found: found, area: swipeArea, in: fresh.elements, vertical: Self.scrollFrameIsVertical(args)))
                 }
-                return ScrollFrameArg(rect: swipeArea.frame, original: swipeArea.ref == found.ref ? target : swipeArea, note: note, declaresScrollable: swipeArea.scrollable == true)
+                return ScrollFrameArg(rect: swipeArea.frame, original: swipeArea.ref == found.ref ? target : swipeArea, note: note, declaresScrollable: Self.frameDeclaresScrollable(found: found, area: swipeArea, in: fresh.elements, vertical: Self.scrollFrameIsVertical(args)))
             }
         }
         if let text = args["scrollFrame"] as? String {
@@ -128,9 +128,38 @@ extension MCPServer {
                         + FailureTextLayout.remedyLine("A snapshot ref is passed as a number: scrollFrame: \(number)"))
                 }
             }
-            return ScrollFrameArg(locator: resolved.locator)
+            return ScrollFrameArg(locator: resolved.locator,
+                                  declaresScrollable: Self.cachedScrollFrameDeclaresScrollable(
+                                      resolved.locator, in: lastSnapshots[Self.sessionKey(args)],
+                                      vertical: Self.scrollFrameIsVertical(args)))
         }
         return ScrollFrameArg()
+    }
+
+    /// 払う向きが縦か(ref 形の容器解決と同じ読み方。ft_swipe は finger・ft_scroll_to は direction)
+    static func scrollFrameIsVertical(_ args: [String: Any]) -> Bool {
+        !["left", "right"].contains((args["direction"] ?? args["finger"]) as? String ?? "down")
+    }
+
+    /// セレクタ文字列の容器が `scrollable` を申告しているかを**直近に読んだ木(控え)**で決める(読みを足さない)。
+    /// ref 形と同じく行は収める容器へ寄せてから見る。控えが無い・控えで当たらないときは nil = 確かめられない
+    /// (下書きは実行した scroll の手のまま = 従来)。**控えは操作より前の木**で、画面が替わって同じ id が別の物を指すと
+    /// 今の画面と違う答えを返しうる(false を誤ると下書きが swipeBy ±0.5 になり、送る量が違うので後の手が赤になる側)
+    static func cachedScrollFrameDeclaresScrollable(_ locator: FlowLocator?, in cached: SnapshotResponse?,
+                                                    vertical: Bool) -> Bool? {
+        guard let locator, let cached,
+              let found = ScrollFrameResolution.resolve(locator, in: cached, vertical: vertical) else { return nil }
+        let area = ScrollFrameResolution.enclosingScrollable(of: found, in: cached.elements, vertical: vertical) ?? found
+        return frameDeclaresScrollable(found: found, area: area, in: cached.elements, vertical: vertical)
+    }
+
+    /// 払う枠が申告で「スクロールする」(true)/「しない領域」(false)/ 決められない(nil)。**申告が無くても中身が枠の外へ続けば nil** ——
+    /// 申告の無い一覧(XCUITest の木の CMP の `#list_rows`)を false にすると、下書きが scroll の手でなく swipeBy になる。ref 形とセレクタ形が共有する
+    static func frameDeclaresScrollable(found: ElementInfo, area: ElementInfo, in elements: [ElementInfo],
+                                        vertical: Bool) -> Bool? {
+        if area.scrollable == true { return true }
+        if ScrollFrameResolution.contentContinuesPastFrame(of: found, in: elements, vertical: vertical) { return nil }
+        return false
     }
 
     /// `54` / `#54` / `[54]` の形なら数字。ref の書き間違い判定用(DSL のセレクタ解析は変えない)

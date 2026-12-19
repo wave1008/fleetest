@@ -140,6 +140,13 @@ public enum ScrollFrameResolution {
         return elements.filter(holds).min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
+    /// スクロールを申告しない要素の中身が枠の外へ続くか(申告の無い一覧の形。`enclosingScrollable` が行と見ない条件と同じ2つ)。
+    /// MCP の ft_swipe の下書きが「申告が無い = スクロールしない領域」と決める前に見る(続くならスクロールしうる = 決めない)
+    public static func contentContinuesPastFrame(of element: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
+        ViewportCount.contentContinuesPastEdge(of: element, in: elements)
+            || clippedEdgeChildContinues(LocatorResolver.descendants(of: element, in: elements), of: element, vertical: vertical)
+    }
+
     /// 払う軸の縁で切られて載る子孫(枠の中で縁に接する)があり、その子孫の子孫が同じ縁の外へ続いているか(1 = 端数の遊び)。
     /// **「子孫が枠の外にある」だけに広げない** —— 深さで取る子孫が枠に収まらない木は普通にある(Android の Web の木の文字・リンク。
     /// 広げた版は実アプリのコーパスで行の切り替えを広く止めた)

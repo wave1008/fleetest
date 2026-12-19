@@ -200,6 +200,32 @@ final class MCPSwipeScrollFrameDispatchTests: XCTestCase {
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("swipe(") }, "\(driver.calls)")
     }
 
+    /// **セレクタ文字列の枠も下書きの手を直近に読んだ木で決める**(配線): スクロールしない領域は swipeBy、
+    /// 申告が無くても中身が枠の外へ続く一覧(XCUITest の木の CMP の `#list_rows` の形)は scroll の手のまま
+    func testSelectorFrameDraftFollowsTheLastReadTree() async throws {
+        driver.snapshotResponse = SnapshotResponse(
+            sessionBundleID: "com.example.app", screen: screen,
+            elements: [el(1, id: "pad_swipe", frame: FTRect(x: 0, y: 100, width: 402, height: 300)),
+                       el(2, id: "list_rows", frame: FTRect(x: 0, y: 420, width: 402, height: 300)),
+                       ElementInfo(ref: 3, type: "cell", identifier: "row_9", label: "行9", value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 700, width: 402, height: 60), depth: 2)],
+            truncatedCount: 0)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "left", "scrollFrame": "#pad_swipe"])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up", "scrollFrame": "#list_rows"])
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "ja"]))
+        XCTAssertTrue(draft.contains("swipeBy(\"#pad_swipe\", dxRatio: -0.5, dyRatio: 0)"), draft)
+        XCTAssertTrue(draft.contains("scrollDown(scrollFrame: \"#list_rows\""), draft)
+        XCTAssertFalse(draft.contains("scrollRight(scrollFrame: \"#pad_swipe\""), draft)
+        // ref 形も同じ判定(id が一意なら `#id` で書き戻す): 一覧は scroll の手・スワイプ領域は swipeBy
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "down", "scrollFrame": 2])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "right", "scrollFrame": 1])
+        let byRef = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "ja"]))
+        XCTAssertTrue(byRef.contains("scrollUp(scrollFrame: \"#list_rows\""), byRef)
+        XCTAssertTrue(byRef.contains("swipeBy(\"#pad_swipe\", dxRatio: 0.5, dyRatio: 0)"), byRef)
+    }
+
     /// **未指定は今までと1バイトも変えない**: scrollFrame を渡さなければ従来どおり
     /// 「swipe <direction> sent.」だけで、容器の名乗りは出ない
     func testWithoutScrollFrameBehaviorIsUnchanged() async throws {
