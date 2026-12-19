@@ -38,7 +38,8 @@ final class StableBeforeTouchRunnerWiringTests: XCTestCase {
         let switchAt = try XCTUnwrap(router[handle.upperBound...].range(of: "switch (request.method, request.path)")?.lowerBound)
         let prologue = String(router[handle.upperBound..<switchAt])
         XCTAssertTrue(prologue.contains("let movesScreen = request.method == \"POST\" && !Self.historyKeepingPostPaths.contains(request.path)"))
-        XCTAssertTrue(prologue.contains("defer { if movesScreen { treeHistory = StableBeforeTouch.History() } }"))
+        // 操作の後に木の止まりを確かめた回(DR-343)だけ残す。印は要求ごとに defer より前で下ろす(残すと次の要求が捨て損なう)
+        XCTAssertTrue(prologue.contains("treeSettledAfterAction = false\n        defer { if movesScreen, !treeSettledAfterAction { treeHistory = StableBeforeTouch.History() } }"))
     }
 
     /// 履歴へ入れるのはセッションのアプリの読みだけ(SpringBoard の照会が交互に入ると、静止した画面でも毎回待つ)
@@ -84,7 +85,8 @@ final class StableBeforeTouchRunnerWiringTests: XCTestCase {
             "if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return }"))
         let quiescence = try runnerSource("QuiescenceWait.swift")
         // 縮められないときは呼ばない(既定 60s になる)・上限の差し替えは呼ぶ間だけ
-        XCTAssertTrue(quiescence.contains("guard available, timeoutGetter != nil, timeoutSetter != nil, !capArmed else { return false }"))
+        XCTAssertTrue(quiescence.contains("guard canReportIdle, !capArmed else { return nil }"))
+        XCTAssertTrue(quiescence.contains("static var canReportIdle: Bool { available && timeoutGetter != nil && timeoutSetter != nil }"))
         XCTAssertTrue(quiescence.contains("let cap = capOverrideSeconds ?? quiescenceCapSeconds"))
         XCTAssertTrue(quiescence.contains("defer { capOverrideSeconds = nil }"))
         // 上限の差し替えを実際に立てて効かせる(外すと知らせを出さないアプリで毎回 6s に戻る)
