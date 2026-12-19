@@ -24,6 +24,23 @@ HISTORY = os.path.join(ROOT, ".fleetest", "unit-test-history.ndjson")
 # 負荷の下でもその約10倍に収まる。尽きたら process group ごと SIGKILL し、そのプロセスは「期限切れ」として赤に数える
 # (ハングを待ち続けて全体の結果も履歴も残らない形にしない)。--process-timeout で変えられる
 PROCESS_TIMEOUT_SECONDS = 900
+# Vision の特徴量の縮退を名乗るエラー文の先頭(機械の状態でコードの誤りではない)。定義元は Sources/FTCore/FindImage.swift の
+# degeneratePrints / inconsistentPrints。文言を変えたら合わせる(VisionAnomalyHintSyncTests)。source-scan-tests.py も使う
+VISION_ANOMALY_MARKERS = (
+    "Vision returned the same image feature print for different images",
+    "Vision returned a different image feature print for the same image",
+)
+
+
+def vision_anomaly_hint(outputs):
+    """失敗した出力のどれかが Vision の縮退を名乗っていれば1行の案内、無ければ None"""
+    if not any(m in out for out in outputs for m in VISION_ANOMALY_MARKERS):
+        return None
+    return ("Vision anomaly: a failing test reports that this Mac's Vision image feature prints are broken"
+            " (a state of the machine, not the code; the monitor shows it as ⚠︎FP)."
+            " Rebooting this Mac has cleared it before; rerun after the reboot.")
+
+
 CASE_END = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([0-9.]+) seconds\)", re.M)
 
 
@@ -174,6 +191,7 @@ def main():
 
     t1 = time.time()
     new_durations, failed, missing, crashed, slow, timed_out_jobs = {}, [], [], [], [], []
+    failed_outputs = []
     executed = set()
     done = 0
     with cf.ThreadPoolExecutor(args.jobs) as pool:
@@ -197,6 +215,7 @@ def main():
             if bad or lost or rc != 0:
                 log = os.path.join(LOG_DIR, selector.replace("/", "__") + ".log")
                 open(log, "w").write(out)
+                failed_outputs.append(out)
                 failed += bad
                 missing += lost
                 if timed_out:
@@ -226,6 +245,9 @@ def main():
           f" {len(crashed)} processes exited non-zero without a failed test, {len(timed_out_jobs)} processes timed out;"
           f" build {t_build:.1f}s, tests {time.time() - t1:.1f}s, total {time.time() - t0:.1f}s")
     ok = not failed and not missing and not crashed and not timed_out_jobs and len(executed) == expected_total
+    hint = vision_anomaly_hint(failed_outputs)
+    if hint:
+        print(hint)
     append_history({"startedAt": started, "jobs": args.jobs, "skipBuild": args.skip_build,
                     "result": "passed" if ok else "failed",
                     "buildSeconds": None if args.skip_build else round(t_build, 1),

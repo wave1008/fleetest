@@ -103,7 +103,7 @@ def main():
                               timeout=unit_tests.PROCESS_TIMEOUT_SECONDS)
         return k, proc.returncode, proc.stdout
 
-    seen, failed, bad_logs = set(), [], []
+    seen, failed, bad_logs, failed_outputs = set(), [], [], []
     with cf.ThreadPoolExecutor(args.jobs) as pool:
         for k, rc, out in pool.map(execute, jobs):
             ends = unit_tests.CASE_END.findall(out)
@@ -112,6 +112,7 @@ def main():
             if bad or rc != 0:
                 log = os.path.join(LOG_DIR, k + ".log")
                 open(log, "w").write(out)
+                failed_outputs.append(out)
                 failed += bad or [k]
                 bad_logs.append(os.path.relpath(log, ROOT))
     missing = sorted(expected - seen)
@@ -123,6 +124,9 @@ def main():
         print(f"  DID NOT FINISH {m}")
     for log in bad_logs:
         print(f"  log: {log}")
+    hint = unit_tests.vision_anomaly_hint(failed_outputs)
+    if hint:
+        print(hint)
     if failed or missing:
         print("A test that pins the shape of the source is red. Read it before changing its table: if the source"
               " skipped the shared path, fix the source, not the table.")
