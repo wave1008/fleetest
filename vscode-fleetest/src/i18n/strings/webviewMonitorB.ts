@@ -149,8 +149,8 @@ export const webviewMonitorBStrings = {
     en: "This Mac's Vision text recognition (OCR) is not working: it could not read a built-in image of known text. Checks that rely on reading text (text visibility checks, tapping link text, etc.) cannot be trusted right now.",
   },
   "wvMonitor2.hostCharts.visionFeaturePrintDeadLine": {
-    ja: "この Mac の Vision の画像特徴量が正しく働いていません(同じ画像で結果が揺れる、または別の画像が同じになります)。画像の照合(findImage など)の結果は当てになりません",
-    en: "This Mac's Vision image feature prints are not working correctly (the same image gives different results, or different images give identical ones). Image matching (findImage, etc.) cannot be trusted right now.",
+    ja: "FP(Feature Print: 画像特徴量): この Mac の Vision の画像特徴量が正しく働いていません(同じ画像で結果が揺れる、または別の画像が同じになります)。画像の照合(findImage など)の結果は当てになりません",
+    en: "FP (Feature Print: image feature print): this Mac's Vision image feature prints are not working correctly (the same image gives different results, or different images give identical ones). Image matching (findImage, etc.) cannot be trusted right now.",
   },
   // ハードウェアビデオエンコーダー故障のバッジ。dead のときだけ出る(alive/不明は何も出さない)
   "wvMonitor2.hostCharts.encoderDeadLine": {
