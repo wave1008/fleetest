@@ -24,6 +24,7 @@ final class ParentDeathWatchWiringTests: XCTestCase {
     private static let armedSpawnSites: Set<String> = [
         "FTCore/ScenarioHost.swift",
         "FTCore/VisionHelperHost.swift",
+        "FTCore/VisionColdCheck.swift",
         "fleetest/ApiRunMachineFanout.swift",
         "fleetest/RemoteDeviceFanout.swift",
         "fleetest/RemoteMonitorFanout.swift",

@@ -461,6 +461,7 @@ RecordingIndex.swift・RecordingWallClock.swift)。録画自体の失敗は run 
 注入は `FT_FAKE_VIDEO_ENCODER_DEAD=1`(ハードウェアに触らずに死を返す)。
 Apple Vision の死活も同じ形(`VisionLiveness` = `~/.fleetest/vision-liveness.json`。OCR と特徴量は別の判定。書き手は `api host-metrics --vision-probe` だけ・
 内蔵の絵で確かめ `VisionUsageLedger` には書かない・OCR モデルのコンパイル中と OCR 非対応の機械の OCR は撃たない。
+**特徴量は毎回新しく起こした `fleetest api vision-check` で確かめる**(`VisionColdCheck`。縮退はプロセスで最初の特徴量に出るので、長く生きる host-metrics の中では捉えられない = 新しいテストのプロセスが約45分 毎回当たる間も死を一度も書かなかった。子は約 0.1〜1.3 秒・CPU 約 0.07 秒。判定が取れなければ host-metrics の中で確かめる)。
 期限は `RegionText.modelCompileWaitCap`(OCR はプロセスで最初の1回が認識器のコンパイル = 約 1 分を払う。15 秒の版は健全な機械で死と書いた)・
 期限を過ぎた確かめが返るまでは撃ち重ねず死を書き続ける(撃たずにいると台帳が古くなって不明に戻り、固まった OCR がモニターから消える)。
 **単発の失敗で死と書かない**(連続 `FMBreaker.threshold` 回 = 60 秒間隔で 2〜3 分続いた失敗で書く・生で数え直す。作り直した直後の健全な機械で OCR が1回だけ読めなかった)。

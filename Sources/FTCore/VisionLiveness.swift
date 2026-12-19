@@ -358,11 +358,15 @@ public enum VisionLivenessProbe {
         case .ocr:
             return await RegionText.readerFailure().map { "OCR did not read the built-in check image: \($0)" }
         case .featurePrint:
+            // 新しいプロセスで確かめる: 縮退はプロセスで最初の特徴量に出て、長く生きる host-metrics の中では捉えられない
+            // (同じ機械で新しいテストのプロセスが約45分 毎回当たる間、ここの確かめは一度も死を記録しなかった)。起こせなければこのプロセスで
+            if case .verdict(let failure) = await VisionColdCheck.run() { return failure }
             return await featurePrintFailure()
         }
     }
 
-    private static func featurePrintFailure() async -> String? {
+    /// このプロセスでの確かめ(nil = 生)。`fleetest api vision-check` が新しいプロセスで呼ぶ
+    public static func featurePrintFailure() async -> String? {
         guard let source = CGImageSourceCreateWithData(RegionText.livenessProbePNG as CFData, nil),
               let imageA = CGImageSourceCreateImageAtIndex(source, 0, nil), let imageB = distinctImage() else {
             return "could not build the built-in check images"
