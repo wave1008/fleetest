@@ -35,7 +35,7 @@ extension MCPServer {
             // waitSeconds いっぱい振り切る — ft_scroll_to の selector と同じ形の穴)
             _ = try Self.parseSelectorArgument(waitFor, argument: "waitFor")
             let seconds = try Self.doubleArgument(args, "waitSeconds") ?? Self.defaultWaitSeconds
-            let waited = try await Self.waitFor(waitFor, driver: snapshotDriver,
+            let waited = try await Self.waitFor(waitFor, driver: snapshotDriver, before: previousRead,
                                                 first: snapshot, seconds: seconds,
                                                 elementLimit: try pollElementLimit(args))
             // **撃ち直しが起きたときだけ adoptSnapshot を通す**: 撃ち直しが無ければ
@@ -49,6 +49,7 @@ extension MCPServer {
             } else {
                 let explain = firstTime("waitMissExplained")
                 waitNote = Self.waitMissHeadline(waitFor, seconds: seconds, quietStopAfter: waited.quietStopAfter,
+                                                 alertStopAfter: waited.alertStopAfter,
                                                  explain: explain, canWaitForChange: true)
                     + Self.appearedPromptNote(before: previousRead, now: snapshot)
                     + " — this is the screen as it is now\(Self.truncationHint(snapshot))"

@@ -422,7 +422,7 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         let driver = FakeDriver()
         let screen = tree([el(1, "staticText", "¥715 IC料金")])
         driver.snapshotResponse = screen
-        let waited = try await MCPServer.waitFor("*円*", driver: driver, first: screen, seconds: 8)
+        let waited = try await MCPServer.waitFor("*円*", driver: driver, before: nil, first: screen, seconds: 8)
         XCTAssertFalse(waited.found)
         XCTAssertNotNil(waited.quietStopAfter, "止まった画面を上限まで待った")
         XCTAssertTrue(MCPServer.notationHint("*円*", in: screen).contains("written with \"¥\""))

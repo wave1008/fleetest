@@ -1061,13 +1061,13 @@ extension MCPServer {
             let seconds = try Self.doubleArgument(args, "waitSeconds") ?? Self.defaultWaitSeconds
             let first: SnapshotResponse
             let waited: (found: Bool, snapshot: SnapshotResponse, partialSeenAfter: Double?, partialHint: String,
-                         refetched: Bool, quietStopAfter: Double?)
+                         refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?)
             do {
                 // 最後の手が type なら、キーボードが上がりきるのを払ってから読む(返す木にキーボードが無いと、
                 // 直後の座標の手・ref の手が「キーボードは無い」前提で撃たれる)
                 first = try await consumePendingTypeKeyboardCheck(
                     try await freshSnapshot(batchDriver, args: args), driver: batchDriver, args: args)
-                waited = try await Self.waitFor(waitFor, driver: batchDriver, first: first, seconds: seconds,
+                waited = try await Self.waitFor(waitFor, driver: batchDriver, before: beforeBatch, first: first, seconds: seconds,
                                                 elementLimit: try pollElementLimit(args))
             } catch { throw unreadableAfterBatch(error) }
             let final = waited.refetched ? adoptSnapshot(waited.snapshot, args: args) : waited.snapshot
@@ -1084,7 +1084,7 @@ extension MCPServer {
                     // ft_batch は waitForChange を持たない
                     + Self.waitMatchedBeforeNote(waitFor, before: beforeBatch, now: final, canWaitForChange: false)
                 : Self.waitMissHeadline(waitFor, seconds: seconds, quietStopAfter: waited.quietStopAfter,
-                                        explain: explainMiss, canWaitForChange: false)
+                                        alertStopAfter: waited.alertStopAfter, explain: explainMiss, canWaitForChange: false)
                     // alert は batchAlertAppearedNote が先に言う(重ねない)
                     + (Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap).isEmpty
                        ? Self.appearedPromptNote(before: beforeBatch, now: final) : "")

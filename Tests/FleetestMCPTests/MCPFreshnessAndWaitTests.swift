@@ -138,7 +138,7 @@ final class MCPWaitForPartialMatchTests: XCTestCase {
     /// 完全一致が最初の1枚に既にあれば、待たずに返す(部分一致の情報は空のまま)
     func testFullMatchInTheFirstSnapshotReturnsImmediately() async throws {
         let target = testSnapshot([testElement(identifier: "login_btn")])
-        let result = try await MCPServer.waitFor("#login_btn", driver: FakeDriver(),
+        let result = try await MCPServer.waitFor("#login_btn", driver: FakeDriver(), before: nil,
                                                   first: target, seconds: 5)
         XCTAssertTrue(result.found)
         XCTAssertNil(result.partialSeenAfter)
@@ -149,7 +149,7 @@ final class MCPWaitForPartialMatchTests: XCTestCase {
     func testPartialMatchInTheFirstSnapshotCountsAsZeroSeconds() async throws {
         let firstScreen = testSnapshot([testElement(identifier: nil, label: "総武線直通武蔵野線")])
         // seconds: 0 = 一度もポーリングせずに締め切りへ達する(タイミング非依存にするため)
-        let result = try await MCPServer.waitFor("武蔵野線", driver: FakeDriver(),
+        let result = try await MCPServer.waitFor("武蔵野線", driver: FakeDriver(), before: nil,
                                                   first: firstScreen, seconds: 0)
         XCTAssertFalse(result.found)
         XCTAssertEqual(result.partialSeenAfter, 0)
@@ -165,7 +165,7 @@ final class MCPWaitForPartialMatchTests: XCTestCase {
         driver.scriptedSnapshots = [partial, empty]
 
         let start = Date()
-        let result = try await MCPServer.waitFor("武蔵野線", driver: driver,
+        let result = try await MCPServer.waitFor("武蔵野線", driver: driver, before: nil,
                                                   first: empty, seconds: 0.5)
         XCTAssertFalse(result.found)
         XCTAssertNotNil(result.partialSeenAfter)
@@ -180,7 +180,7 @@ final class MCPWaitForPartialMatchTests: XCTestCase {
         let stillPartial = testSnapshot([testElement(identifier: nil, label: "総武線直通武蔵野線")])
         driver.scriptedSnapshots = [partial, stillPartial]
 
-        let result = try await MCPServer.waitFor("武蔵野線", driver: driver,
+        let result = try await MCPServer.waitFor("武蔵野線", driver: driver, before: nil,
                                                   first: testSnapshot([]), seconds: 0.5)
         XCTAssertFalse(result.found)
         // 2枚とも同じ部分一致を出すが、記録されるのは最初に見えた1回分だけ

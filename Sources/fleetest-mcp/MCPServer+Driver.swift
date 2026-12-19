@@ -1362,6 +1362,19 @@ extension MCPServer {
         cap > waitForQuietCutoffSeconds && !partialSeen && emptyLoadingScroller(in: latest) == nil
     }
 
+    /// 待ちを止めるアラート: 待つ前の木(操作前・前回の読み。無ければ待ちの最初の読み)に無かったアプリ内の alert が
+    /// いちばん手前に描かれ、ボタンを持ち、**直前の読みにも同じものが前面にあった**。閉じるまで画面は先へ進めない(読み手の次の手は
+    /// これを閉じること)ので待ち続けない。2回続けて見るのは、閉じる途中の alert が1回の読みに残るため(ft_batch の `tap 'OK'` の直後は
+    /// 待つ前の木にその alert が無い)。**ボタンの無い alert は数えない**(処理中の表示は自分で消えうる)。システムアラート(SpringBoard)は
+    /// 木に無いので対象外(照会を足さない)。DR-345
+    static func waitBlockingAlert(before: SnapshotResponse?, first: SnapshotResponse, previous: SnapshotResponse,
+                                  now: SnapshotResponse) -> ElementInfo? {
+        guard let alert = newFrontAlert(before: before ?? first, now: now),
+              !AlertTreeScope.buttonElements(of: alert, in: now).isEmpty,
+              let earlier = AlertTreeScope.frontInAppAlert(in: previous), earlier.label == alert.label else { return nil }
+        return alert
+    }
+
     /// selector が出るまで snapshot を撃ち直す。**照合は DSL と同じ**(FTSelector →
     /// StepExecutor)なので、ここで書ける式はそのままシナリオへ持ち込める。
     ///
@@ -1382,10 +1395,11 @@ extension MCPServer {
     /// 素の 120 で撮り直すため、**返る木は切り詰められたまま**になり
     /// 「maxElements を上げろ」の旧注記が出続けていた(`raiseElementLimitOnNextSnapshot` は
     /// 1回ぶんの指定なので、freshSnapshot の読みで消費されている)
-    static func waitFor(_ selector: String, driver: AppDriver, first: SnapshotResponse,
+    /// `before`: 待つ前に読み手が見た木(操作前・前回の読み)。`waitBlockingAlert` の比べる相手。`alertStopAfter` = アラートで止めた経過秒
+    static func waitFor(_ selector: String, driver: AppDriver, before: SnapshotResponse?, first: SnapshotResponse,
                         seconds: Double, elementLimit: Int? = nil) async throws
         -> (found: Bool, snapshot: SnapshotResponse, partialSeenAfter: Double?, partialHint: String,
-            refetched: Bool, quietStopAfter: Double?) {
+            refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?) {
         var partialSeenAfter: Double?
         var partialHint = ""
         // 構文は呼び手が待つ前に門(parseSelectorArgument)で確かめ済み。ここで弾かれたら通貨の除外を掛けない側に倒す
@@ -1399,7 +1413,7 @@ extension MCPServer {
             partialSeenAfter = elapsed
             partialHint = hint
         }
-        if matches(selector, in: first) { return (true, first, nil, "", false, nil) }
+        if matches(selector, in: first) { return (true, first, nil, "", false, nil, nil) }
         SlowCallWatchdog.mark("waiting for \(selector) (cap \(secondsText(seconds)))")
         notePartial(first, elapsed: 0)
         let start = Date()
@@ -1415,7 +1429,10 @@ extension MCPServer {
             latest = driver.supportsCacheBypass
                 ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
             refetched = true
-            if matches(selector, in: latest) { return (true, latest, nil, "", true, nil) }
+            if matches(selector, in: latest) { return (true, latest, nil, "", true, nil, nil) }
+            if waitBlockingAlert(before: before, first: first, previous: previous, now: latest) != nil {
+                return (false, latest, nil, "", true, nil, Date().timeIntervalSince(start))
+            }
             notePartial(latest, elapsed: Date().timeIntervalSince(start))
             if !looksUnchanged(previous, latest) { lastChange = Date() }
             // **上限の後の読みでは切り上げと言わない**(最後の読みが上限を跨ぐと「上限より前に止めた」と言いながら
@@ -1423,11 +1440,11 @@ extension MCPServer {
             if Date() < deadline,
                quietCutoffApplies(cap: seconds, partialSeen: partialSeenAfter != nil, latest: latest),
                Date().timeIntervalSince(lastChange) >= waitForQuietCutoffSeconds {
-                return (false, latest, nil, "", true, Date().timeIntervalSince(start))
+                return (false, latest, nil, "", true, Date().timeIntervalSince(start), nil)
             }
         }
         // ループが1周も回らなかった(seconds <= 0 等)ときは latest === first のまま = 未撃ち直し
-        return (false, latest, partialSeenAfter, partialHint, refetched, nil)
+        return (false, latest, partialSeenAfter, partialHint, refetched, nil, nil)
     }
 
     /// セレクタ式(`#id` / ラベル / `.type` / `||` 等)がこの画面に1つでも当たるか。

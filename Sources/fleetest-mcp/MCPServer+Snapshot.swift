@@ -776,7 +776,7 @@ extension MCPServer {
             // waitFor 分岐と同じ(refetched の扱いも含め)
             if let waitFor = args["waitFor"] as? String {
                 let seconds = try Self.doubleArgument(args, "waitSeconds") ?? Self.defaultWaitSeconds
-                let waited = try await Self.waitFor(waitFor, driver: snapshotDriver,
+                let waited = try await Self.waitFor(waitFor, driver: snapshotDriver, before: beforeAction,
                                                     first: snapshot, seconds: seconds,
                                                     elementLimit: try pollElementLimit(args))
                 snapshot = waited.refetched ? adoptSnapshot(waited.snapshot, args: args) : waited.snapshot
@@ -789,6 +789,7 @@ extension MCPServer {
                     ? Self.waitForAppearedNote(waitFor, in: snapshot,
                                                collapsingBulk: effectiveArgs["expandBulk"] as? Bool != true) + Self.waitMatchedBeforeNote(waitFor, before: beforeAction, now: snapshot, canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
                     : Self.waitMissHeadline(waitFor, seconds: seconds, quietStopAfter: waited.quietStopAfter,
+                                            alertStopAfter: waited.alertStopAfter,
                                             explain: explainMiss,
                                             // ft_launch は waitForChange を持たない = 持つツールでだけ案内する
                                             canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))

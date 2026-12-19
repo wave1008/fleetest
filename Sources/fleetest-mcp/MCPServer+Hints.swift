@@ -197,8 +197,15 @@ extension MCPServer {
     /// (勧めずに ft_snapshot へ誘導する。既定を置かない = 新しい呼び手の渡し忘れをコンパイルで止める)
     /// `explain`: 逃げ道の説明(waitForChange・waitSeconds)を付けるか。**デバイスごとに初回だけ**(呼び手が
     /// `firstTime("waitMissExplained")` を渡す。同じ長文が1計測で3回出ていた)
-    static func waitMissHeadline(_ waitFor: String, seconds: Double, quietStopAfter: Double?,
+    /// `alertStopAfter`: 前面に新しく出たアラートで待ちを止めた経過秒(`waitBlockingAlert`)。アラートの名前とボタンはここでは言わない
+    /// (比べる木がある呼び手は続く `appearedPromptNote` が言い、無くても返す木はアラートだけに絞られ `snapshotBody` の注記が名指す)
+    static func waitMissHeadline(_ waitFor: String, seconds: Double, quietStopAfter: Double?, alertStopAfter: Double?,
                                  explain: Bool = true, canWaitForChange: Bool) -> String {
+        if let stopped = alertStopAfter {
+            return "waitFor \"\(waitFor)\" did not appear — an alert came up in front of the app, so the wait stopped"
+                + " after \(secondsText((stopped * 10).rounded() / 10))"
+                + " instead of running to the \(secondsText(seconds)) cap (the screen behind it waits until it is closed)"
+        }
         guard let stopped = quietStopAfter else {
             return "waitFor \"\(waitFor)\" did not appear within \(secondsText(seconds))"
                 + (explain ? waitTimeoutRemedy : "")
@@ -265,15 +272,13 @@ extension MCPServer {
     /// しか無い画面 → そのボタン(型の無い全面シートはこの形でしか見えない)。比べる木(操作前・前回の読み)が無ければ言わない
     static func appearedPromptNote(before: SnapshotResponse?, now: SnapshotResponse) -> String {
         guard let before else { return "" }
-        let earlierAlerts = Set(before.elements.filter { ElementInfo.normalizedType($0.type) == "alert" }
-            .map { $0.label ?? "" })
         func buttonLabels(_ elements: [ElementInfo]) -> [String] {
             elements.filter { BridgeSnapshotThinning.operableTypes.contains($0.type) }
                 .compactMap { $0.label.map(SnapshotRenderer.displayText) }.filter { !$0.isEmpty }
         }
         // **木を伏せる側と同じ判定**(`AlertTreeScope.frontInAppAlert` = いちばん手前・描かれているもの)。別に数えると
         // 注記と木で別のアラートを指す
-        if let alert = AlertTreeScope.frontInAppAlert(in: now), !earlierAlerts.contains(alert.label ?? "") {
+        if let alert = newFrontAlert(before: before, now: now) {
             let buttons = AlertTreeScope.buttonLabels(of: alert, in: now)
             // `describe` が型名(alert)を含むので「an alert」を重ねない(計測で "an alert alert" と指摘)
             return " — \(RefGuard.describe(alert)) has come up since the previous read"
@@ -290,6 +295,14 @@ extension MCPServer {
         return " — the screen now offers only " + buttons.map { "\"\($0)\"" }.joined(separator: " / ")
             + " (fewer than before, and not all of them were in the previous read): a prompt or sheet may have come up in front"
     }
+    /// `before` に同じラベルの alert が無い、いちばん手前の alert(`AlertTreeScope.frontInAppAlert`)。注記(`appearedPromptNote`)と
+    /// 待ちの打ち切り(`waitBlockingAlert`)が共有する = 名指すアラートと止めたアラートを同じにする
+    static func newFrontAlert(before: SnapshotResponse, now: SnapshotResponse) -> ElementInfo? {
+        guard let alert = AlertTreeScope.frontInAppAlert(in: now) else { return nil }
+        let earlier = Set(before.elements.filter { ElementInfo.normalizedType($0.type) == "alert" }.map { $0.label ?? "" })
+        return earlier.contains(alert.label ?? "") ? nil : alert
+    }
+
     /// 「前面に出たもの」とみなす操作子の上限。**根拠**: 実測の全面シートは2個(通知を有効にする / 今はしない)、
     /// アプリ内 alert のボタンは1〜3個。普通の画面は操作子がこれより多い。**尽きたとき**: 注記が出ないだけ
     static let appearedPromptMaxButtons = 3
