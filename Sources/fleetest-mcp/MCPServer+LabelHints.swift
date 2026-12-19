@@ -117,7 +117,7 @@ extension MCPServer {
                                      overflowNoun: String, abbreviated: Bool,
                                      brief: Bool = false) -> String {
         guard !sortedGroups.isEmpty else { return "" }
-        // brief は代替セレクタを列挙しないので「Write one of these instead」と凡例を言わない(言うと列挙の無い一覧を
+        // brief は索引形・相対形の代替セレクタを列挙しない(全員が位置に依存しない形で書ける群だけ書く)ので「Write one of these instead」と凡例を言わない(言うと列挙の無い一覧を
         // 書けと読ませる。実機 Pixel 4a: 一意な id を持つ2件に「次のどれかを書け」→ ref だけが並んだ)
         var lines: [String] = [brief ? briefHeader : abbreviated ? shortHeader : fullHeader]
         var anyStable = false
@@ -137,11 +137,20 @@ extension MCPServer {
                     lines.append(compact)
                     continue
                 }
+                let cut = matches.count > ambiguousMatchesShown
+                    ? " (+\(matches.count - ambiguousMatchesShown) more matches not shown)" : ""
+                // 見せる全員に位置に依存しないセレクタがあるなら full と同じ明細で出す(ref だけ並べて「ref で押せ」と言うと、
+                // `#id` で書ける「ホーム」×2(画面タイトルとタブ)まで ref へ誘う。full の行と同一なので brief ⊂ full は保たれる)
+                if gradedShown.allSatisfy({ $0?.durability == .stable }) {
+                    let shown = zip(matches.prefix(ambiguousMatchesShown), gradedShown)
+                        .map { element, graded in "[\(element.ref)] \(graded!.selector)" }
+                        .joined(separator: " / ")
+                    lines.append("  \(label) ×\(matches.count): \(shown)\(cut)")
+                    continue
+                }
                 foldedAny = true
                 let shownRefs = matches.prefix(ambiguousMatchesShown).map { "[\($0.ref)]" }
                     .joined(separator: " ")
-                let cut = matches.count > ambiguousMatchesShown
-                    ? " (+\(matches.count - ambiguousMatchesShown) more matches not shown)" : ""
                 lines.append("  \(label) ×\(matches.count): \(shownRefs)\(cut)")
             }
             if sortedGroups.count > ambiguousLabelsShown {
@@ -151,7 +160,7 @@ extension MCPServer {
             }
             // **定型のフッターは初出(凡例と同じ回)だけ**(ref で打つ探索中は毎回読まない = 計測で指摘)
             if foldedAny, !abbreviated {
-                lines.append("  Tap these by ref. To get a selector for one of them, ft_snapshot lists the"
+                lines.append("  For groups listed with refs only, tap by ref. To get a selector for one of them, ft_snapshot lists the"
                     + " alternatives, and ft_tap prints the selector it recommends for the element it hit.")
             }
             return Self.foldingSharedReasons(lines).joined(separator: "\n") + "\n"

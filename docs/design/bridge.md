@@ -841,7 +841,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
   3経路(ft_snapshot の waitFor / snapshotAfter の waitFor / waitForChange)に同じ1文を出す。**当たった回には出さない**。
   **⑵ 木の畳み方の継承**(`MCPServer.inheritingSnapshotFilters`)—— 木を返す口はすべてこの1関数を通す(2つ目の継承規則を書かない)。素の `ft_snapshot` と `ft_batch` も継承する
   (ft_snapshot の省略を「記憶を消す」にすると、「以後は黙って引き継ぐ」と宣言した直後の素の ft_snapshot が全行を返して宣言が嘘になる)。外すのは `interactiveOnly: false` の明示だけ。**宣言は値が変わったときに1回**。
-  操作の応答(snapshotAfter・ft_scroll_to・ft_batch・ft_rotate)では曖昧ラベル・重複 id の表の**明細を畳む**(`snapshotBody(foldsSelectorTables:)`。事実 = ×N は残す)、
+  操作の応答(snapshotAfter・ft_scroll_to・ft_batch・ft_rotate)では曖昧ラベル・重複 id の表の**明細を畳む**(`snapshotBody(foldsSelectorTables:)`。事実 = ×N は残す。**見せる全員が位置に依存しない形で書ける群だけは full と同じ明細を出す** = ref へ誘わない)、
   **操作できる要素を含む群だけ**を並べる(`NoteCatalog.Input.actionResponse`)。満額は `ft_snapshot` だけ。ベンチ(`Scripts/mcp-bench.sh`)での手数の確認は未実施。
   **初出だけ満額の注記(`once` / `onceNonEmpty`)の鍵はデバイス(sessionKey)ごと**(`MCPServer.noteScope`。1サーバを2エージェントが別デバイスで共有すると2人目が初出を見ていないのに「初出を見よ」と言われる)。
   **ft_launch / ft_clear_app_data でそのデバイスの鍵を忘れる**(`resetOnceNotes`。サーバはプロセス寿命で鍵を持つので次の呼び手が最初の操作から短縮形を受け取る)。

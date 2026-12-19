@@ -545,11 +545,14 @@ final class NoteCoverageTests: XCTestCase {
         XCTAssertTrue(briefText.contains("[11]"), "ref は残ること(叩く手段を奪わない)")
         XCTAssertFalse(briefText.contains(" >> .button["),
                        "明細(要素ごとの索引セレクタ)は畳まれること: \(briefText)")
-        // 実測(2026-08-16): 1,810B → 912B(50.4%)。**既に畳まれている群には触らない**ので
-        // 全部が消えるわけではない —— 残るのは compactGroupLine が既に1行にした群
-        XCTAssertLessThan(briefText.utf8.count, fullText.utf8.count * 6 / 10,
-                          "畳んでも 6 割を切らないなら、明細は出力量の主因ではない"
-                          + "(実測 1810B → 912B)")
+        // 実測(2026-12-19): 1,735B → 1,089B(62.8%)。**既に畳まれている群には触らない**ので
+        // 全部が消えるわけではない —— 残るのは compactGroupLine が既に1行にした群と、見せる全員が位置に依存しない形で
+        // 書ける群(ref へ誘わないために full と同じ明細を出す。この画面では #SecondaryLabel と手順の行の2群 = 約 180B)
+        XCTAssertLessThan(briefText.utf8.count, fullText.utf8.count * 7 / 10,
+                          "畳んでも 7 割を切らないなら、明細は出力量の主因ではない"
+                          + "(実測 1735B → 1089B)")
+        XCTAssertTrue(briefText.contains("#SecondaryLabel ×6: [10] 赤羽駅 / "),
+                      "全員が位置に依存しない形で書ける群は brief でも明細を出す: \(briefText)")
 
         // 既定は素通し(brief を渡さない Input は従来と1バイトも変わらない)
         XCTAssertEqual(NoteCatalog.Input(snapshot: snapshot, brief: []).brief, [])

@@ -133,16 +133,33 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         }
     }
 
-    /// **表の定型フッター(「Tap these by ref…」)は初出だけ**(ref で打つ探索中は毎回読まない)
+    /// **表の定型フッター(「…tap by ref…」)は初出だけ**(ref で打つ探索中は毎回読まない)
     func testTheTableFooterIsOnlyInTheFirstNote() {
-        // 同じラベルで id が一意 = 群は畳めず(安定なセレクタがある)、brief では明細を畳んでフッターが付く形
-        let snapshot = tree([el(2, "button", "項目", id: "item_a", y: 100), el(3, "button", "項目", id: "item_b", y: 200),
-                             el(4, "button", "行", id: "row_a", y: 300), el(5, "button", "行", id: "row_b", y: 400)])
+        // 同じラベルで片方だけ一意な id = 群は畳めず、位置に依存しない形で書けない要素が混じるので brief では ref だけ並べてフッターが付く形
+        let snapshot = tree([el(2, "button", "項目", id: "item_a", y: 100), el(3, "button", "項目", y: 200),
+                             el(4, "button", "行", id: "row_a", y: 300), el(5, "button", "行", y: 400)])
         let first = MCPServer.ambiguousLabelsNote(snapshot, abbreviated: false, brief: true)
-        XCTAssertTrue(first.contains("Tap these by ref"), first)
+        XCTAssertTrue(first.contains("\"項目\" ×2: [2] [3]"), first)
+        XCTAssertTrue(first.contains("For groups listed with refs only, tap by ref"), first)
         let later = MCPServer.ambiguousLabelsNote(snapshot, abbreviated: true, brief: true)
         XCTAssertTrue(later.contains("\"項目\" ×2"), later)
-        XCTAssertFalse(later.contains("Tap these by ref"), later)
+        XCTAssertFalse(later.contains("tap by ref"), later)
+    }
+
+    /// **全員が位置に依存しない形で書ける群は、brief でもそのセレクタを出し、ref へ誘わない**(MCP でシナリオを書く評価:
+    /// 画面タイトルとタブの「ホーム」×2 がどちらも一意な `#id` を持つのに「Tap these by ref」と勧めた)。行は full と同じ
+    func testBriefListsSelectorsWhenEveryMemberHasAStableOne() {
+        let snapshot = tree([el(2, "staticText", "ホーム", id: "txt_screen_title", y: 100),
+                             el(3, "button", "ホーム", id: "tab_home", y: 800)])
+        let brief = MCPServer.ambiguousLabelsNote(snapshot, abbreviated: false, brief: true)
+        XCTAssertTrue(brief.contains("\"ホーム\" ×2: [2] #txt_screen_title / [3] #tab_home\n"), brief)
+        XCTAssertFalse(brief.lowercased().contains("by ref"), brief)
+        let full = MCPServer.ambiguousLabelsNote(snapshot, abbreviated: false, brief: false)
+        XCTAssertTrue(full.contains("\"ホーム\" ×2: [2] #txt_screen_title / [3] #tab_home\n"), "brief の行は full の行と同一: \(full)")
+        // 見せる上限を超える群も、見せない件数を full と同じく添える
+        let many = tree((0..<7).map { el(10 + $0, "button", "項目", id: "item_\($0)a", y: Double(100 * $0)) })
+        let manyBrief = MCPServer.ambiguousLabelsNote(many, abbreviated: false, brief: true)
+        XCTAssertTrue(manyBrief.contains("[15] #item_5a (+1 more matches not shown)\n"), manyBrief)
     }
 
     /// **brief は代替を列挙しないので「次のどれかを書け」と言わない**(実機 Pixel 4a の ft_launch snapshotAfter:
@@ -251,11 +268,12 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         XCTAssertFalse(action.contains("#TextStackView ×2"), "容器だけの群を操作の応答に並べた: \(action)")
     }
 
-    /// **操作の応答では表の明細を畳み、ft_snapshot では満額**(同じ木で比べる)
+    /// **操作の応答では表の明細を畳み、ft_snapshot では満額**(同じ木で比べる)。畳むのは位置に依存しない形で書けない要素が
+    /// 混じる群(全員が書ける群は brief でも出す = testBriefListsSelectorsWhenEveryMemberHasAStableOne)
     func testSelectorTablesAreFoldedInActionResponsesButNotInFtSnapshot() async throws {
         let driver = FakeDriver()
         driver.snapshotResponse = tree([el(1, "button", "保存", id: "save_top", y: 100),
-                                        el(2, "button", "保存", id: "save_bottom", y: 600)])
+                                        el(2, "button", "保存", y: 600)])
         let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
         let full = try await server.call(tool: "ft_snapshot", args: [:]).compactMap { $0["text"] as? String }.joined()
         XCTAssertTrue(full.contains("[1] #save_top"), full)
