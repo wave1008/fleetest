@@ -4,17 +4,17 @@
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)",
+      "name": "iPhone 18 Pro(iOS 27.3)",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 17(iOS 27.2)",
+      "name": "iPhone 17(iOS 27.3)",
       "enabled": false,
       "model": "iPhone 17",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "android",

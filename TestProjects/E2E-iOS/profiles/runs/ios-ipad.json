@@ -4,16 +4,16 @@
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPad Pro 11-inch (M5)(iOS 27.2)-01",
+      "name": "iPad Pro 11-inch (M5)(iOS 27.3)-01",
       "model": "iPad Pro 11-inch (M5)",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPad Air 11-inch (M4)(iOS 27.2)-01",
+      "name": "iPad Air 11-inch (M4)(iOS 27.3)-01",
       "model": "iPad Air 11-inch (M4)",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     }
   ],
   "heal": true,

@@ -6,160 +6,160 @@
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-01",
+      "name": "iPhone 18 Pro(iOS 27.3)-01",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-02",
+      "name": "iPhone 18 Pro(iOS 27.3)-02",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-03",
+      "name": "iPhone 18 Pro(iOS 27.3)-03",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-04",
+      "name": "iPhone 18 Pro(iOS 27.3)-04",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-05",
+      "name": "iPhone 18 Pro(iOS 27.3)-05",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-06",
+      "name": "iPhone 18 Pro(iOS 27.3)-06",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-07",
+      "name": "iPhone 18 Pro(iOS 27.3)-07",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-08",
+      "name": "iPhone 18 Pro(iOS 27.3)-08",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2",
+      "osVersion": "iOS 27.3",
       "enabled": true
     },
     {
       "platform": "ios",
       "machine": "M1Max",
-      "name": "iPhone 18 Pro(iOS 27.2)-01",
+      "name": "iPhone 18 Pro(iOS 27.3)-01",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Max",
-      "name": "iPhone 18 Pro(iOS 27.2)-02",
+      "name": "iPhone 18 Pro(iOS 27.3)-02",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Max",
-      "name": "iPhone 18 Pro(iOS 27.2)-03",
+      "name": "iPhone 18 Pro(iOS 27.3)-03",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Max",
-      "name": "iPhone 18 Pro(iOS 27.2)-04",
+      "name": "iPhone 18 Pro(iOS 27.3)-04",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M4Max",
       "enabled": false,
-      "name": "iPhone 18 Pro(iOS 27.2)-01",
+      "name": "iPhone 18 Pro(iOS 27.3)-01",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M4Max",
       "enabled": false,
-      "name": "iPhone 18 Pro(iOS 27.2)-02",
+      "name": "iPhone 18 Pro(iOS 27.3)-02",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M4Max",
       "enabled": false,
-      "name": "iPhone 18 Pro(iOS 27.2)-03",
+      "name": "iPhone 18 Pro(iOS 27.3)-03",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Ultra",
-      "name": "iPhone 18 Pro(iOS 27.2)-01",
+      "name": "iPhone 18 Pro(iOS 27.3)-01",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Ultra",
-      "name": "iPhone 18 Pro(iOS 27.2)-02",
+      "name": "iPhone 18 Pro(iOS 27.3)-02",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Ultra",
-      "name": "iPhone 18 Pro(iOS 27.2)-03",
+      "name": "iPhone 18 Pro(iOS 27.3)-03",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Ultra",
-      "name": "iPhone 18 Pro(iOS 27.2)-04",
+      "name": "iPhone 18 Pro(iOS 27.3)-04",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Ultra",
-      "name": "iPhone 18 Pro(iOS 27.2)-05",
+      "name": "iPhone 18 Pro(iOS 27.3)-05",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "M1Ultra",
-      "name": "iPhone 18 Pro(iOS 27.2)-06",
+      "name": "iPhone 18 Pro(iOS 27.3)-06",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     }
   ]
 }

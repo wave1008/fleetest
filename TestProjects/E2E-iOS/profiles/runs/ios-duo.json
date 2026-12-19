@@ -4,16 +4,16 @@
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone Duo(iOS 27.2)-01",
+      "name": "iPhone Duo(iOS 27.3)-01",
       "model": "iPhone Duo",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone Duo(iOS 27.2)-02",
+      "name": "iPhone Duo(iOS 27.3)-02",
       "model": "iPhone Duo",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     }
   ],
   "heal": true,

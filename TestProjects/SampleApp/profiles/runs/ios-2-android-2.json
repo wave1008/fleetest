@@ -4,32 +4,32 @@
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-01",
+      "name": "iPhone 18 Pro(iOS 27.3)-01",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-02",
+      "name": "iPhone 18 Pro(iOS 27.3)-02",
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-03",
+      "name": "iPhone 18 Pro(iOS 27.3)-03",
       "enabled": false,
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone 18 Pro(iOS 27.2)-04",
+      "name": "iPhone 18 Pro(iOS 27.3)-04",
       "enabled": false,
       "model": "iPhone 18 Pro",
-      "osVersion": "iOS 27.2"
+      "osVersion": "iOS 27.3"
     },
     {
       "platform": "android",
