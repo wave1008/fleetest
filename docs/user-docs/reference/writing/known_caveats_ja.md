@@ -78,6 +78,7 @@
 - [flick は端に着いたかを判定しない](../commands/flick_ja.md#注意点) — 並べて送っても到達は分かりません。フリックした後は自分で到達先を検証します。
 
 ### マップ・キャンバス系のジェスチャ(doubleTap, pinchIn, pinchOut, gesture, hold)
+- [iOS の `setPickerValue` は、値で合わなかったホイールを押して隣の行を確認する](../commands/gestures_ja.md#注意点) — 値の指定で動かないホイールで届くのは隣の行までです。遠い行は中心から1行ずれた所を押して1行ずつ回します。
 - [`setPickerValue` が回すのはホイール1本だけ](../commands/gestures_ja.md#注意点) — ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールやホイールでない要素は、何も送る前に拒否します。
 - [Android の `setPickerValue` は他のホイールを戻すことがある](../commands/gestures_ja.md#注意点) — 回している間に1行だけ動いたホイール(分が 59 と 00 の境を越えたときの時、午前・午後)は、元の値へ戻して警告に残します。それ以外の変化は警告に出すだけです。
 - [スライダーは `swipeBy` では動かないことがある](../commands/gestures_ja.md#注意点) — `swipeBy` は要素の中心を挟んでスワイプするので、つまみが中心に無いと動きません。値は `setSliderValue` で合わせます。

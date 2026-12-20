@@ -147,6 +147,19 @@ final class MCPSetPickerValueTests: XCTestCase {
         }
     }
 
+    /// iOS で隣の行を押して合わせた回に他の輪が変わった(アプリが日付の変更で時刻を 0時 に戻した実測)なら、成功の応答で言う
+    func testSuccessByTappingSaysTheOtherWheelsItChanged() async throws {
+        let (server, fake) = make()
+        fake.scriptedPickerTappedWheelChanges = [
+            PickerValueMatch.WheelChange(frame: FTRect(x: 0, y: 60, width: 200, height: 40), before: "30分", after: "00分"),
+        ]
+        let text = texts(try await server.call(tool: "ft_set_picker_value", args: ["selector": "#hour", "value": "19"]))
+        XCTAssertTrue(text.contains("also changed other picker wheels: \"30分\" → \"00分\""), text)
+        fake.scriptedPickerTappedWheelChanges = []
+        let plain = texts(try await server.call(tool: "ft_set_picker_value", args: ["selector": "#hour", "value": "19"]))
+        XCTAssertFalse(plain.contains("also changed other picker wheels"), plain)
+    }
+
     func testDraftWritesTheSelectorLine() async throws {
         let (server, _) = make()
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])

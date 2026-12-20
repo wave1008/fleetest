@@ -86,6 +86,11 @@ public enum PickerValueMatch {
         public var frame: FTRect
         public var before: String
         public var after: String
+        public init(frame: FTRect, before: String, after: String) {
+            self.frame = frame
+            self.before = before
+            self.after = after
+        }
     }
 
     public static func siblingWheelChanges(before: [ElementInfo], after: [ElementInfo], target: FTRect) -> [WheelChange] {

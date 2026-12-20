@@ -205,6 +205,55 @@ final class SelectorTargetTests: XCTestCase {
         XCTAssertFalse(fake.calls.contains { $0.hasPrefix("tap(") }, "\(fake.calls)")
     }
 
+    /// **snapshotAfter を頼んだ一致なしは今の画面を添える**(断りの次に必ず ft_snapshot を撮っていた = Apple マップの計測)。
+    /// 添えた木の ref でそのまま押せる。頼んでいなければ従来どおり「ft_snapshot を撮れ」で木を添えない
+    func testNoMatchWithSnapshotAfterCarriesTheCurrentScreen() async throws {
+        let (server, fake) = make([element(1, id: "save_button", label: "Save", y: 0)])
+        var refusal = ""
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["selector": "Savee", "snapshotAfter": true])
+            XCTFail("一致なしは断るはず")
+        } catch { refusal = (error as? MCPError)?.message ?? "\(error)" }
+        XCTAssertTrue(refusal.contains("no element matches Savee") && refusal.contains("nothing was sent"), refusal)
+        XCTAssertTrue(refusal.contains(MCPServer.currentScreenShownBelow), refusal)
+        XCTAssertFalse(refusal.contains("Take an ft_snapshot"), "木を添えたのに撮れと言う: \(refusal)")
+        guard let line = refusal.split(separator: "\n").first(where: { $0.contains("id=save_button") }) else {
+            return XCTFail("今の画面が添えられていない: \(refusal)")
+        }
+        let ref = Int(line.split(separator: "]").first!.split(separator: "[").last!)!
+        XCTAssertFalse(fake.calls.contains { $0.hasPrefix("tap(") }, "\(fake.calls)")
+        _ = try await server.call(tool: "ft_tap", args: ["ref": ref])
+        XCTAssertTrue(fake.calls.contains { $0.hasPrefix("tap(") }, "添えた木の ref で押せない: \(fake.calls)")
+
+        let (plain, _) = make([element(1, id: "save_button", label: "Save", y: 0)])
+        do {
+            _ = try await plain.call(tool: "ft_tap", args: ["selector": "Savee"])
+            XCTFail("一致なしは断るはず")
+        } catch {
+            let message = (error as? MCPError)?.message ?? "\(error)"
+            XCTAssertTrue(message.contains("Take an ft_snapshot"), message)
+            XCTAssertFalse(message.contains("id=save_button"), "頼まれていない木を添えた: \(message)")
+        }
+    }
+
+    /// アラートの陰の一致なしでも、snapshotAfter なら添えた木にアラートのボタンが載る(アラートは先頭のまま)
+    func testNoMatchBehindAnAlertWithSnapshotAfterStillLeadsWithTheAlert() async throws {
+        let alert = ElementInfo(ref: 10, type: "alert", identifier: nil, label: "安全に目的地に到達するために", value: nil,
+                                placeholder: nil, enabled: true, frame: FTRect(x: 10, y: 300, width: 360, height: 200), depth: 1)
+        let ok = ElementInfo(ref: 11, type: "button", identifier: nil, label: "OK", value: nil, placeholder: nil,
+                             enabled: true, frame: FTRect(x: 20, y: 440, width: 100, height: 40), depth: 2)
+        let (server, _) = make([alert, ok])
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["selector": "#TransitButton", "snapshotAfter": true])
+            XCTFail("一致なしは断るはず")
+        } catch {
+            let message = (error as? MCPError)?.message ?? "\(error)"
+            XCTAssertTrue(message.hasPrefix("refusing: "), message)
+            XCTAssertTrue(message.contains(MCPServer.currentScreenShownBelow), message)
+            XCTAssertTrue(message.contains("button \"OK\""), "添えた木にアラートのボタンが無い: \(message)")
+        }
+    }
+
     /// **アプリ内アラートの陰で一致しなかったら、アラートを先頭に書く**(末尾だと「要素が無い」と誤読された = Apple マップの計測)
     func testNoMatchBehindAnInAppAlertLeadsWithTheAlert() async throws {
         let alert = ElementInfo(ref: 10, type: "alert", identifier: nil, label: "安全に目的地に到達するために", value: nil,

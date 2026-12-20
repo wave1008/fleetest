@@ -351,11 +351,13 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
 
     /// ピッカーのホイールの偽。撃った引数を `calls` に積み、`scriptedPickerFailure` があればそれで失敗する(止まった値の文言の写し)
     var scriptedPickerFailure: String?
+    /// iOS の隣の行を押して合わせた回に、ドライバが持ち帰る他の輪の変化の写し
+    var scriptedPickerTappedWheelChanges: [PickerValueMatch.WheelChange] = []
     func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                         value: String) async throws -> PickerValueOutcome {
         try record("setPickerValue(ref:\(ref),id:\(identifier ?? "nil"),current:\(currentValue ?? "nil"),value:\(value))", "setPickerValue")
         if let scriptedPickerFailure { throw DriverError.badResponse(status: 422, body: scriptedPickerFailure) }
-        return PickerValueOutcome(value: value, steps: 1)
+        return PickerValueOutcome(value: value, steps: 1, tappedWheelChanges: scriptedPickerTappedWheelChanges)
     }
 
     /// スライダーの偽。撃った引数を `calls` に積み、`scriptedSliderFailure` があればそれで失敗する

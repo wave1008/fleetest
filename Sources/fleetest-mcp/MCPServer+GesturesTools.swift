@@ -662,6 +662,12 @@ extension MCPServer {
                 }
             }
         }
+        // iOS で隣の行を押して合わせた回は、押した間に他の輪が変わった事実をドライバが持ち帰る(戻さない = iOS は押す経路の連動を戻す手段を持たない)
+        if !outcome.tappedWheelChanges.isEmpty {
+            carryNote += " Tapping this wheel to reach that row also changed other picker wheels: "
+                + outcome.tappedWheelChanges.map { "\"\($0.before)\" → \"\($0.after)\"" }.joined(separator: ", ")
+                + " — set them again if they matter."
+        }
         return try await pickerReply(ref: ref, outcome: outcome, carryNote: carryNote, guardNote: guardNote, labelNote: labelNote,
                                      element: element, wanted: wanted, args: args, baseline: beforeAction)
     }

@@ -31,9 +31,17 @@ final class RecordingStubServer: @unchecked Sendable {
     /// "METHOD path" ごとに応答のステータスと本文を差し替える(無ければ 200 と `responseBody`)
     private var _overrides: [String: (status: Int, body: String)] = [:]
     func setResponse(status: Int, body: String, for path: String) { lock.lock(); _overrides[path] = (status, body); lock.unlock() }
+    /// "METHOD path" ごとに 200 の本文を順に返す(最後の1つは以後も返し続ける)。`setResponse` より先に引く
+    private var _sequences: [String: [String]] = [:]
+    func setResponses(_ bodies: [String], for path: String) { lock.lock(); _sequences[path] = bodies; lock.unlock() }
     fileprivate func override(for path: String?) -> (status: Int, body: String)? {
         guard let path else { return nil }
-        lock.lock(); defer { lock.unlock() }; return _overrides[path]
+        lock.lock(); defer { lock.unlock() }
+        if var queue = _sequences[path], let first = queue.first {
+            if queue.count > 1 { queue.removeFirst(); _sequences[path] = queue }
+            return (200, first)
+        }
+        return _overrides[path]
     }
 
     /// 応答を返すまでの待ち(秒)。クライアントのタイムアウトが効くかを見るテスト用(受付スレッドは1本なので直列に待つ)

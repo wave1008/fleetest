@@ -323,11 +323,87 @@ extension BridgeClient {
                                value: String) async throws -> PickerValueOutcome {
         beginAction()
         let candidates = PickerValueMatch.iosCandidates(current: currentValue ?? "", wanted: value)
-        return try await Self.searchPickerValue(candidates: candidates, wanted: value, startingValue: currentValue) { candidate in
+        let adjust: (String) async throws -> PickerValueResponse = { candidate in
             // 1リクエスト = 候補1つ = 操作1回ぶんの上限
             try await self.post("/pickerValue", body: PickerValueRequest(frame: frame, identifier: identifier, candidates: [candidate]),
                                 timeout: self.interactionTimeout)
         }
+        do {
+            return try await Self.searchPickerValueOrStop(candidates: candidates, wanted: value, startingValue: currentValue,
+                                                          send: adjust)
+        } catch let stopped as PickerSearchStopped {
+            // 押す前と後の木で他の輪を比べる(実測: Apple マップは日付を翌日へ動かして戻すと時・分を 0時・00分 に戻した)
+            let before = try? await snapshot().elements
+            let sample = await Self.samplePickerRow(
+                frame: frame, stoppedAt: stopped.read, wanted: value,
+                tap: { x, y in try await self.tap(x: x, y: y) },
+                read: { try await self.pickerWheelValue(at: frame) },
+                restore: { try await adjust($0).value })
+            let changes: [PickerValueMatch.WheelChange]
+            if sample.tapped, let before, let after = try? await snapshot().elements {
+                changes = PickerValueMatch.siblingWheelChanges(before: before, after: after, target: frame)
+            } else {
+                changes = []
+            }
+            if let reached = sample.reached(value) {
+                return PickerValueOutcome(value: reached, steps: stopped.tried + 1, tappedWheelChanges: changes)
+            }
+            let body = stopped.message + sample.sentence(stoppedAt: stopped.read) + PickerRowSample.siblingSentence(changes)
+            throw DriverError.badResponse(status: 422, body: body)
+        }
+    }
+
+    /// 今の木で `frame`(1pt 以内)の pickerWheel の値。無い・複数なら nil
+    private func pickerWheelValue(at frame: FTRect) async throws -> String? {
+        let wheels = try await snapshot().elements.filter {
+            $0.type == "pickerWheel" && abs($0.frame.x - frame.x) <= 1 && abs($0.frame.y - frame.y) <= 1
+                && abs($0.frame.width - frame.width) <= 1 && abs($0.frame.height - frame.height) <= 1
+        }
+        return wheels.count == 1 ? wheels[0].value : nil
+    }
+
+    /// 値で合わなかった輪の隣の行を押して読む(失敗の経路だけで撃つ)。行の文字は今の行しか木に出ないので、輪の中心の1行下、
+    /// 次に1行上を押して読む。**読めた行が頼まれた値ならそこで止める**(合わせた)。そうでなければ最初に読めた行を見本として持ち、
+    /// 逆側の1行を押して元の行へ戻す。戻らなければ値の指定(adjust)で戻し、それでも戻らなければもう押さない。
+    /// 押して戻すのが先: Apple マップの日付の輪は adjust で一度も動かず(「明日」も実際の行「12月21日, 月」も、隣の「今日」へも)、
+    /// 1行を押すと1行ずつ動いた。adjust の成否は同じ輪でも行の書き方・向きで割れる(E2EX-iOS の時の輪: '11' は届き '11 o’clock' は
+    /// 届かなかった)ので、戻しの成否から「値で動く輪か」を言わない。
+    /// **押した結果が読めなければ次を押さない**(届いたか分からない操作を重ねない)。
+    /// 行の高さは木に無い: `rowStep` = 枠の高さの 1/8(実測: 枠 291pt・行 約 36pt)。外れても別の行に当たるか動かないだけで、
+    /// 動かなければ見本を言わない(読めた行の文字だけを言う)。隣より遠い行は探さない(行の数も向きも木から分からない = 日付の輪は1年分ある)
+    static func samplePickerRow(frame: FTRect, stoppedAt: String, wanted: String,
+                                tap: (Double, Double) async throws -> Void,
+                                read: () async throws -> String?,
+                                restore: (String) async throws -> String?) async -> PickerRowSample {
+        let rowStep = frame.height / 8
+        let centreX = frame.x + frame.width / 2
+        let centreY = frame.y + frame.height / 2
+        var sample = PickerRowSample(row: nil, leftAt: stoppedAt, tapped: false)
+        sides: for offset in [rowStep, -rowStep] {
+            sample.tapped = true
+            var tapped = true
+            do { try await tap(centreX, centreY + offset) } catch { tapped = false }
+            sample.leftAt = try? await read()
+            guard let landed = sample.leftAt else { break sides }
+            guard landed != stoppedAt else {
+                if tapped { continue sides } else { break sides }
+            }
+            if sample.row == nil { sample.row = landed }
+            if PickerValueMatch.matches(current: landed, wanted: wanted) {
+                sample.row = landed
+                return sample
+            }
+            if (try? await tap(centreX, centreY - offset)) != nil {
+                sample.leftAt = try? await read()
+                if sample.leftAt == stoppedAt { continue sides }
+            }
+            break sides
+        }
+        // 押して戻らなかった・読めなかったなら値の指定で戻す(押すのはもうやめる)
+        if sample.leftAt != stoppedAt {
+            sample.leftAt = (try? await restore(stoppedAt)) ?? nil
+        }
+        return sample
     }
 
     /// `setPickerValue` の候補ループ(送り口を差し替えられる形。単体テスト用に分けてある)。
@@ -339,6 +415,16 @@ extension BridgeClient {
     /// **開始時の値を「見た値」に数えない** —— 1つ目の候補が逆へ回し 2つ目が手前で止まると、巡の終わりが開始時の値に戻るのに次の巡で届く(13 → 12 → 13 → 14)
     static func searchPickerValue(candidates: [String], wanted: String, startingValue: String?,
                                   send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
+        do {
+            return try await searchPickerValueOrStop(candidates: candidates, wanted: wanted, startingValue: startingValue, send: send)
+        } catch let stopped as PickerSearchStopped {
+            throw DriverError.badResponse(status: 422, body: stopped.message)
+        }
+    }
+
+    /// `searchPickerValue` の本体。読めた値で止まった(合わなかった)回だけ `PickerSearchStopped` で投げる(呼び手が行の見本を足す)
+    static func searchPickerValueOrStop(candidates: [String], wanted: String, startingValue: String?,
+                                        send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
         var tried: [String] = []
         var lastRead: String?
         var lastNote: String?
@@ -375,7 +461,7 @@ extension BridgeClient {
         guard let read = lastRead else {
             throw DriverError.badResponse(status: 422, body: "the picker's value could not be read after trying \(triedText())")
         }
-        throw DriverError.badResponse(status: 422, body: "the picker stopped at '\(read)', not '\(wanted)'"
+        throw PickerSearchStopped(read: read, tried: tried.count, message: "the picker stopped at '\(read)', not '\(wanted)'"
             + " (tried \(triedText()); the wheel may not have a row with that text)")
     }
 
@@ -564,5 +650,48 @@ extension BridgeClient {
         beginAction()
         let _: OKResponse = try await post("/hold", body: HoldRequest(x: x, y: y, duration: duration),
                                            timeout: interactionTimeout)
+    }
+}
+
+/// 候補を試し切って、読めた値のまま合わずに止まった(`searchPickerValueOrStop`)。`read` = 止まった値、`tried` = 送った候補の数、
+/// `message` = 失敗の本文
+struct PickerSearchStopped: Error {
+    let read: String
+    let tried: Int
+    let message: String
+}
+
+/// `samplePickerRow` の結果。`row` = 隣の行の文字(読めなければ nil)、`leftAt` = 終わったときに読めた輪の値(nil = 読めない)
+struct PickerRowSample: Equatable {
+    var row: String?
+    var leftAt: String?
+    /// 輪を押したか(押していなければ他の輪を比べない)
+    var tapped: Bool
+
+    /// 隣の行が頼まれた値で、押したそこに止まっている(= 押して合わせた)ならその値
+    func reached(_ wanted: String) -> String? {
+        guard let row, leftAt == row, PickerValueMatch.matches(current: row, wanted: wanted) else { return nil }
+        return row
+    }
+
+    /// 行を読むために押した間に他の輪が変わった事実(何が変えたかは言わない = アプリの連動か繰り上がりかは木から分からない)
+    static func siblingSentence(_ changes: [PickerValueMatch.WheelChange]) -> String {
+        guard !changes.isEmpty else { return "" }
+        return " Tapping the wheel to read a row also changed other wheels: "
+            + changes.map { "'\($0.before)' → '\($0.after)'" }.joined(separator: ", ") + " — set them again if they matter."
+    }
+
+    /// 失敗の本文に足す一文。見本も戻しの不一致も無ければ空
+    func sentence(stoppedAt: String) -> String {
+        var text = ""
+        if let row {
+            text += " A row next to '\(stoppedAt)' reads '\(row)' (read by tapping one row off the centre) — rows are"
+                + " matched exactly as they read, punctuation and spaces included."
+        }
+        if leftAt != stoppedAt {
+            text += leftAt.map { " Turning it back did not hold: the wheel now reads '\($0)'." }
+                ?? " After tapping it to read a row, the wheel's value could not be read, so whether it is back at '\(stoppedAt)' is not known."
+        }
+        return text
     }
 }

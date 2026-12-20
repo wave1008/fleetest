@@ -57,6 +57,9 @@ extension MCPServer {
             + " (shown below — act on it from there). In that tree, " + miss
     }
 
+    /// 一致なしの断りに今の画面を添えるときの一言(「ft_snapshot を撮れ」の代わり)
+    static let currentScreenShownBelow = " The current screen is shown below."
+
     /// 一致なしの断りに添える「木に無い理由の候補」。キーボードが出ていれば、窓が縮んで下の要素が木から消えている
     /// (Android と、iOS の Compose Multiplatform = 窓をキーボードの上へ詰める。iOS の他の作りは覆われても木に残るので「消えうる」と言う)。
     /// MCP の ft_tap / ft_type はキーボードを閉じない(シナリオの tap / type は閉じる)ので、閉じる手を先に言う。判定は共有の `KeyboardWait.isShown`
@@ -114,7 +117,17 @@ extension MCPServer {
                         isAndroid: isAndroid, framework: knownUIFramework(args: args)) {
                         throw MCPError(changed + "\n" + (await attachedCurrentScreen(snapshot, driver: d, args: args)))
                     }
-                    throw MCPError(Self.selectorMissMessage(miss.message, alertClause: alertClause))
+                    // snapshotAfter を頼んだ呼び出しには今の画面を添える(断りの次に必ず ft_snapshot を撮っていた = Apple マップの計測。
+                    // ft_batch の失敗も木を添える)。頼んでいなければ従来の「ft_snapshot を撮れ」。
+                    // 上のアプリ自身のダイアログの断りには添えない(ダイアログの窓は木に載らず、添えた木は裏の要素を押させる)
+                    guard (args["snapshotAfter"] as? Bool) == true else {
+                        throw MCPError(Self.selectorMissMessage(miss.message, alertClause: alertClause))
+                    }
+                    let shown = Self.noMatchMessage(selector, parsed: parsed!, in: snapshot, isAndroid: isAndroid,
+                                                    framework: knownUIFramework(args: args), offscreenListHint: true,
+                                                    snapshotAdvice: false) + Self.currentScreenShownBelow
+                    throw MCPError(Self.selectorMissMessage(shown, alertClause: alertClause) + "\n"
+                        + (await attachedCurrentScreen(snapshot, driver: d, args: args)))
                 }
                 attempt += 1
                 try await Task.sleep(for: backoff.nextDelay())

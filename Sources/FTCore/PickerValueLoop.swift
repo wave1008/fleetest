@@ -14,13 +14,17 @@ public struct PickerStepResult: Sendable, Equatable {
     }
 }
 
-/// 合わせた後に読めた値と、送った回数(iOS は adjust に渡した候補の数)
+/// 合わせた後に読めた値と、送った回数(iOS は adjust に渡した候補の数)。
+/// `tappedWheelChanges` = iOS で隣の行を押して合わせた回に、押す前と後の木で他の輪が変わった事実(押していない回は空。
+/// MCP の iOS は合わせた後の木を読み足さないので、これが無いとアプリの連動 = 日付を変えると時刻が 0時 に戻る を黙る)
 public struct PickerValueOutcome: Sendable, Equatable {
     public var value: String
     public var steps: Int
-    public init(value: String, steps: Int) {
+    public var tappedWheelChanges: [PickerValueMatch.WheelChange]
+    public init(value: String, steps: Int, tappedWheelChanges: [PickerValueMatch.WheelChange] = []) {
         self.value = value
         self.steps = steps
+        self.tappedWheelChanges = tappedWheelChanges
     }
 }
 

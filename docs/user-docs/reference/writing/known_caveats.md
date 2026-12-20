@@ -78,6 +78,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`flick` has no notion of the edge](../commands/flick.md#notes) — chained flicks do not tell you whether you arrived; verify the destination yourself afterwards.
 
 ### Gestures for maps and canvases (doubleTap, pinchIn, pinchOut, gesture, hold)
+- [On iOS, `setPickerValue` taps a wheel it could not set by value to check the rows next to it](../commands/gestures.md#notes) — on a wheel that does not move when set by value, only the next row is reached; for rows further away, tap one row off the centre to turn it a row at a time.
 - [`setPickerValue` turns exactly one wheel](../commands/gestures.md#notes) — name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
 - [`setPickerValue` on Android may set another wheel back](../commands/gestures.md#notes) — a wheel that moved by one row while the set wheel was stepped (the hour when minutes pass 59 ↔ 00, AM/PM) is set back to its old value with a warning; other changes are only reported in the warning.
 - [A slider may not move with `swipeBy`](../commands/gestures.md#notes) — `swipeBy` swipes across the element's centre, so the slider does not move unless the thumb is at the centre. Set the value with `setSliderValue`.
