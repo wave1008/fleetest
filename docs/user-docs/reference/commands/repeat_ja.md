@@ -19,12 +19,12 @@ repeatWhileCanSelect("#dismiss_card", maxLoopCount: 10) {
 }
 
 doUntilTrue("バックグラウンドジョブの完了", waitSeconds: 10, intervalSeconds: 0.5) {
-    select("#job_status").text == "done"
+    select("#job_status", waitSeconds: 0).text == "done"
 }
 
 doUntilTrue("「設定」が見えるまで下へ送る") {
     scrollDown()
-    return select("設定").isNotEmpty
+    return select("設定", waitSeconds: 0).isNotEmpty
 }
 tap("設定")
 ```
@@ -38,6 +38,8 @@ tap("設定")
 - 1周ごとに `"<説明> #n"` のまとまりとして記録され、最後に結果が1ステップ残ります。ブロックの中のコマンドが
   失敗すると、そこでシナリオが止まります。
 - `doUntilTrue` が止まるのは `waitSeconds:` と `maxLoopCount:` だけです(コマンド1つの上限 120 秒は掛かりません)。中の操作の前でステップの減速が待った分は上限から差し引きます。
+- 条件を判定する `select` には `waitSeconds: 0` を書いてください。書かないと、要素が無い間は1周ごとに既定の待ち
+  (約 5 秒)を使い、`doUntilTrue` の既定の 10 秒で2周ほどしか回らずに失敗します。
 - 条件ブロック内での `throw` はリトライせずそのステップを即座に失敗させます。一時的な読み取り
   エラーではなく、「絶対に true にならない条件」を検出したときのために使ってください。
 

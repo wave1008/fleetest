@@ -194,6 +194,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [To wait for appear/disappear, do not loop](../commands/repeat.md#notes) — use `waitForDisplay` / `waitForClose` or `waitSeconds:` instead of `doUntilTrue`; they already poll and record one step.
 - [Each attempt is a group](../commands/repeat.md#notes) — attempts are recorded as `"<description> #n"`, and a failing command inside the block stops the scenario.
 - [`doUntilTrue` stops only on its own limits](../commands/repeat.md#notes) — `waitSeconds:` and `maxLoopCount:` apply; the 120-second single-command cap does not.
+- [Write `waitSeconds: 0` on the condition's `select`](../commands/repeat.md#notes) — otherwise each attempt waits about 5 seconds for a missing element and the default 10 seconds covers only about 2 attempts.
 - [A `throw` in the condition fails immediately](../commands/repeat.md#notes) — reserve throwing for a condition that can never become true, not for transient read errors.
 
 ### Screen assertion (screenLooksLike)

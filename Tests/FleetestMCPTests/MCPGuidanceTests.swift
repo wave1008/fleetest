@@ -59,7 +59,7 @@ final class MCPGuidanceTests: XCTestCase {
         XCTAssertTrue(text.contains("Exploring included"), "探索中もまとめてよいと読めること: \(text)")
         XCTAssertTrue(text.contains("End the batch before a step whose target you have not seen yet"),
                       "「常に batch」と読めてはいけない(見ていない画面の相手で切る): \(text)")
-        XCTAssertTrue(text.contains("'label[2]'"), "同じラベルの選び方を言うこと: \(text)")
+        XCTAssertTrue(text.contains("'label&&[2]'"), "同じラベルの選び方を言うこと: \(text)")
     }
 
     /// **手の選び方を変える段落は、クライアントが切る位置より手前に置く**。Claude Code は instructions の約 4,000 字より後ろを

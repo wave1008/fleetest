@@ -1320,6 +1320,12 @@ public final class FTDriveCore {
     /// 対象アプリを止める3コマンド。`AppUnderTestLifeRecord` と `_appStoppedByScenario` の両方がこの1つの集合で「このシナリオが止めた」を数える
     /// (片方だけが terminateApp しか数えず、clearAppData / removeApp の後の失敗に「クラッシュしたかも」が並んでいた)
     static let stoppingCommands: Set<String> = ["terminateApp", "removeApp", "clearAppData"]
+    /// 止めたのが対象アプリか。`clearAppData(id)` / `removeApp(id)` は別のアプリを指せる —— 数えると対象アプリが居ない失敗に
+    /// 「this scenario stopped it」と事実と違う帰属を言った。`stoppedBundleID` nil = 引数なし = 対象アプリ
+    func stopsAppUnderTest(command: String?, stoppedBundleID: String?) -> Bool {
+        guard let command, Self.stoppingCommands.contains(command) else { return false }
+        return stoppedBundleID.map { $0 == appBundleID } ?? true
+    }
     /// キーボードごとアプリの面を離れる・止める・URL で移すコマンド(`clearTypeKeyboardMarks` を呼ぶ)。launch 系は `noteAppLaunched` が呼ぶ
     static let keyboardDismissingCommands: Set<String> = ["home", "appSwitcher", "tapAppIcon", "openURL", "terminateApp", "removeApp"]
     /// 撃つと画面が移る(直前の tap の記録を捨てる)コマンド。`StepExecutor.forgetLastInteraction` を呼ぶ

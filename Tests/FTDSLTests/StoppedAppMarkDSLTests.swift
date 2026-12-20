@@ -21,6 +21,7 @@ final class StoppedAppMarkDSLTests: XCTestCase {
         }
         func install(packagePath: String) async throws -> String? { nil }
         func uninstall(bundleID: String) async throws {}
+        func clearAppData(bundleID: String) async throws {}
         func isAppForeground(bundleID: String) async throws -> Bool { true }
         var launchError: Error?
         func launch(bundleID: String) async throws {
@@ -181,6 +182,28 @@ final class StoppedAppMarkDSLTests: XCTestCase {
             XCTAssertTrue(core.appStoppedByScenario)
             wake()
             XCTAssertFalse(core.appStoppedByScenario)
+        }
+    }
+
+    /// 別のアプリを指した clearAppData / removeApp は対象アプリの停止に数えない(対象アプリが居ない赤に
+    /// 「this scenario stopped it」と言った)。引数なし・対象アプリの ID を書いた形は従来どおり数える
+    func testStoppingAnotherAppDoesNotMarkTheAppUnderTestStopped() {
+        let cases: [(() -> Void, Bool)] = [
+            ({ clearAppData("com.android.camera2") }, false),
+            ({ removeApp("com.android.camera2") }, false),
+            ({ clearAppData() }, true),
+            ({ clearAppData(Self.bundle) }, true),
+            ({ removeApp(Self.bundle) }, true),
+        ]
+        for (stop, stopsTarget) in cases {
+            let events = LockedValue<[ScenarioEvent]>([])
+            let core = androidCore(FakeDriver(), events: events)
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            launchApp()
+            stop()
+            XCTAssertEqual(core.appStoppedByScenario, stopsTarget)
+            XCTAssertEqual(core.executor.appUnderTestLife.isStopped, stopsTarget)
         }
     }
 

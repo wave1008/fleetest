@@ -44,7 +44,7 @@ extension FTDriveCore {
     /// command: DSL のコマンド名(`tap` / `exist` …)。**説明文から切り出さない**ために運ぶ。
     /// failureKind: 失敗の素性(`StepFailureKind`)。failed 以外では常に nil
     func recordStep(description: String, status: StepResult.Status, file: String, line: Int,
-                    launchedBundleID: String? = nil,
+                    launchedBundleID: String? = nil, stoppedBundleID: String? = nil,
                     durationMs: Int? = nil, snapshotMs: Int? = nil,
                     actionMs: Int? = nil, waitMs: Int? = nil,
                     scheduleDelayMs: Int? = nil, cpuMs: Int? = nil, ioBlockedMs: Int? = nil,
@@ -74,7 +74,7 @@ extension FTDriveCore {
             _stepBeforeLastBackStayNote = _lastStepBackStayNote
             _lastStepBackStayNote = command == "back" ? [StepNote.backNoGesture, .backIneffective].first(where: notes.contains) : nil
         } else if executor.backFiredAtStepCount == stepCounter - 1 { executor.backFiredAtStepCount = stepCounter }  // back の直後のまま
-        if let command, Self.stoppingCommands.contains(command) {
+        if let command, stopsAppUnderTest(command: command, stoppedBundleID: stoppedBundleID) {
             // 失敗しても止める段は先に走る(clearAppData は止めてから消す)= 立てないと失敗の診断が「落ちたかも」と言う
             switch status { case .passed, .failed: _appStoppedByScenario = true; _appStoppedCommand = command; _launchFailedAfterStop = false
             case .passedViaFallback, .healed, .skipped, .inconclusive: break }

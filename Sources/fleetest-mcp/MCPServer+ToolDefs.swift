@@ -171,7 +171,8 @@ extension MCPServer {
         with ft_tap and ft_type. End the batch before a step whose target you have not seen yet (results that load \
         after typing, a page that opens): a guessed target misses, costs its wait and stops the batch — read that \
         screen in the batch's reply and continue from it. Every step after the first takes a selector, not a ref; when \
-        a label is on several elements, pick one with 'label[2]' (counted in the order of the tree you read) or \
+        a label is on several elements, pick one with 'label&&[2]' (counted in the order of the tree you read; a bare \
+        'label[2]' is read as literal text) or \
         a container scope '#list >> label'. Assertions and lifecycle commands (launchApp, clearAppData, …) are \
         rejected and the run stops at the first failure. A batch that passes converts 1:1 into scenario lines.
 
@@ -421,7 +422,7 @@ extension MCPServer {
             + "Only the FIRST step may use ref: N (re-checked, then converted to its selector; refused "
             + "when no unique selector exists — ft_tap it instead, or write the selector yourself); later steps need selectors, since "
             + "an earlier step can make a ref stale. A selector on several elements acts on the first and says so; "
-            + "pick another with 'label[2]' or '#list >> label'", [
+            + "pick another with 'label&&[2]' (not 'label[2]', which is literal text) or '#list >> label'", [
             "steps": ["type": "string",
                       "description": "Up to \(batchStepLimit) DSL lines separated by ';' or newlines, "
                         + "e.g. \"tap '#btn_next'; type '#field' 'batch'\""],

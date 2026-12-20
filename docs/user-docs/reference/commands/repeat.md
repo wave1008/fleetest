@@ -19,12 +19,12 @@ repeatWhileCanSelect("#dismiss_card", maxLoopCount: 10) {
 }
 
 doUntilTrue("background job finished", waitSeconds: 10, intervalSeconds: 0.5) {
-    select("#job_status").text == "done"
+    select("#job_status", waitSeconds: 0).text == "done"
 }
 
 doUntilTrue("scroll down until Settings shows") {
     scrollDown()
-    return select("Settings").isNotEmpty
+    return select("Settings", waitSeconds: 0).isNotEmpty
 }
 tap("Settings")
 ```
@@ -40,6 +40,9 @@ tap("Settings")
   result. If a command inside the block fails, the scenario stops there.
 - `doUntilTrue` stops only on `waitSeconds:` and `maxLoopCount:` (the 120-second cap of a single
   command does not apply). Time the step slowdown spent waiting before an action inside the block is subtracted from that limit.
+- Write `waitSeconds: 0` on a `select` that judges the condition. Without it, each attempt waits the
+  default wait (about 5 seconds) while the element is missing, so the default 10 seconds of `doUntilTrue`
+  covers only about 2 attempts and the step fails.
 - A `throw` inside the condition block fails the step immediately (no further retries) —
   reserve throwing for a condition that can never become true, not for a transient read error.
 

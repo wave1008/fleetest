@@ -168,7 +168,7 @@ public func clearAppData(_ appID: String? = nil,
     // (RunOrchestrator / ApiRunCommand が `packagePath(physical:)` で決め、`--app-path` で届く)
     let profilePackage = core.appPackagePath
     let outcome = ClearAppDataOutcome()
-    core.performCustom(description: "clearAppData \(bundle)", command: "clearAppData",
+    core.performCustom(description: "clearAppData \(bundle)", command: "clearAppData", stoppedBundleID: bundle,
                        file: file, line: line,
                        note: { outcome.viaReinstall ? .reinstalledToClearData : nil }) {
         try refuseBridgeItself(command: "clearAppData", bundleID: bundle)
@@ -267,7 +267,8 @@ public func removeApp(_ appID: String? = nil,
     let core = FTRuntime.requireCore(command: "removeApp")
     let driver = core.driver
     let target = appID ?? core.appBundleID
-    core.performCustom(description: "removeApp \"\(target)\"", command: "removeApp", file: file, line: line) {
+    core.performCustom(description: "removeApp \"\(target)\"", command: "removeApp", stoppedBundleID: target,
+                       file: file, line: line) {
         try refuseBridgeItself(command: "removeApp", bundleID: target)
         try await driver.uninstall(bundleID: target)
     }

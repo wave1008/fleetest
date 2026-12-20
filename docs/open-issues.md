@@ -28,7 +28,7 @@
 
 | 属性 | 副属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|---|
-| 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 3 | OI-886・OI-887・OI-898 |
+| 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 16 | OI-883・OI-888・OI-889・OI-895・OI-897・OI-899・OI-900・OI-901・OI-902・OI-905・OI-908・OI-910・OI-911・OI-912・OI-913・OI-914 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 36 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-865・OI-878・OI-880・OI-884・OI-885・OI-890・OI-891・OI-892・OI-893・OI-894・OI-896・OI-903・OI-904・OI-906・OI-907・OI-909 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 8 | OI-641・OI-692・OI-700・OI-749・OI-768・OI-814・OI-847・OI-881 |
@@ -47,43 +47,6 @@
 低頻度の項目は、手順のシナリオが分かるものを `Scripts/soak.py` で空いた機械に回し続けて出た回を貯める(対象の表は `Scripts/soak-targets.json`・使い方は docs/verification/operations.md)。各ステップの判定の分かれ目は結果 JSON の `trace`(docs/results-json.md)に残る。
 
 ## 着手可
-
-### OI-898 docs の `doUntilTrue { …; return select("…").isNotEmpty }` の例が、要素の無い間 `select` が毎回既定の待ち(約 5.7 秒)を使うため、既定の 10 秒で 2 周しか回らず赤になる(失敗文は待ちに触れない)
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 着手可
-- 運用: 回避可 — 判定の `select` に `waitSeconds: 0` を付ける(または `canSelect`)
-- 優先度: 低 — 赤で止まる。docs の例どおりに書くと踏む
-- 費用: 軽 — 見込み: user-docs の repeat(_ja).md の例と注意点、known_caveats に1行
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r3 ilocal F4
-- 観測(手元 -02・E2E-iOS・inapp-boost・1/1): `doUntilTrue("5まで", maxLoopCount: 8) { tap("#btn_tap_counter"); return select("tap=5").isNotEmpty }` が「did not hold within 10s (2 attempt(s))」で赤。結果 JSON の各 select は `waitMs` 5678・5645
-- 原因の観測: 観測済み(結果 JSON の select の waitMs = select の既定の待ち)
-
-### OI-887 MCP の案内が同じラベルの要素を `'label[2]'` で選べと言うが、ラベルの後ろの `[n]` は序数に読まれず、DSL でも MCP でも「cannot resolve the locator: text=label[2]」になる(`label&&[2]`・`#id[n]`・`.型[n]` は通る)
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 着手可
-- 運用: 回避可 — `label&&[2]` か `#list >> label` で書く
-- 優先度: 低 — 赤で止まる(別の要素は押さない)。案内に従うと必ず赤
-- 費用: 軽 — 見込み: 案内の文字列2箇所(`Sources/fleetest-mcp/MCPServer+ToolDefs.swift` の 174 行・424 行)を通る書き方へ直す
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r1 ilocal 対象外・r1 pios 対象外・r2 aultra・r2 amax F1・r2 alocal 対象外(5担当が別々に踏んだ)
-- 観測: `tap("タブB[2]")`・`select("タブB[1]")`(DSL)・ft_tap `ホーム[2]`(MCP)がどれも「cannot resolve the locator: text=…[2]」。`変更&&[2]`・`.button[2]` は通る
-- 原因の観測: 観測済み(コード: `FTSelector.swift` の序数の切り出しは `#id[n]`(`idOrdinalLocator`)と `.型[n]` だけで、素のラベルは `textLocator` が `[2]` を文字のまま比べる)
-
-### OI-886 別のアプリへの `clearAppData` / `removeApp` / `terminateApp` が「対象アプリをこのシナリオが止めた」記録を立て、対象アプリが居ないときの失敗文が「this scenario stopped it」と事実と違う帰属を言う(Android)
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 着手可
-- 運用: 合否に響かない — 赤は正しい(対象アプリは前のシナリオの terminateApp で居ない)。失敗文の帰属と「クラッシュかも」の注記だけが事実と違う
-- 優先度: 低 — 文言
-- 費用: 軽 — 見込み: 止めた記録を立てる1箇所(`FTRuntime+PerformCustom.swift` の `stoppingCommands` の後の `noteStopped`)で、引数のアプリが対象アプリのときだけ立てる
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r2 alocal F2
-- 観測(Emulator -01・E2E-Android・DSL 2/2): 前のシナリオが `terminateApp()` で終わった後、`launchApp()` を書かない次のシナリオで `clearAppData("com.android.camera2")` → `launchApp("com.android.camera2")` → 権限ダイアログが前面 → `tap("#mode_list")` ❌「The app under test (com.ftester.e2e.android) is not running — this scenario stopped it …」+ 注記「it may have crashed」。対照: 対象アプリを先に起こした形・clearAppData を使わない形は正しい文(前面の別の窓を名指す)
-- 原因の観測: 観測済み(コード: `FTRuntime+PerformCustom.swift:110-111` が `stoppingCommands`(terminateApp / removeApp / clearAppData)を通ったら引数のアプリを見ずに止めた記録を立てる。`StepExecutor+AppLeftRefusal.swift` の `stoppedAppRefusal` が「止めた・プロセスが居ない・対象が木に無い」で上の文を出す)
-
 
 ## 要測定
 

@@ -13,6 +13,7 @@ extension FTDriveCore {
     /// 入れ物で、中の操作が各自で待つ。true だと入れ物の前と中の最初の操作の前で二重に待つ)
     @discardableResult
     func performCustom(description: String, command: String? = nil, launchedBundleID: String? = nil,
+                       stoppedBundleID: String? = nil,
                        installedPackagePath: String? = nil,
                        file: StaticString, line: UInt,
                        launchTiming: (() -> LaunchTiming?)? = nil,
@@ -107,8 +108,10 @@ extension FTDriveCore {
             failureKind = .timeout
         }
         if case .passed = status, let command {
-            if Self.stoppingCommands.contains(command) {
+            if stopsAppUnderTest(command: command, stoppedBundleID: stoppedBundleID) {
                 executor.appUnderTestLife.noteStopped(by: command)
+            } else if Self.stoppingCommands.contains(command) {
+                // 別のアプリを止めた: 対象アプリの生死の記録は動かさない
             } else if ["launchApp", "restartApp"].contains(command), launchedBundleID == appBundleID {
                 executor.appUnderTestLife.noteLaunched()
             } else if command == "installApp" {
@@ -125,7 +128,7 @@ extension FTDriveCore {
         // perform() の heldValue と同じ理由(run 横断で率を見たい注記は notes: 経由にする)
         let resolvedNote = note?()
         recordStep(description: description, status: status, file: "\(file)", line: Int(line),
-                   launchedBundleID: launchedBundleID,
+                   launchedBundleID: launchedBundleID, stoppedBundleID: stoppedBundleID,
                    durationMs: elapsedMs, actionMs: timing?.actionMs, waitMs: timing?.waitMs,
                    pacingMs: pacingMs, at: ISO8601Millis.string(from: Date()),
                    notes: resolvedNote.map { [$0] } ?? [], trace: trace?() ?? [],

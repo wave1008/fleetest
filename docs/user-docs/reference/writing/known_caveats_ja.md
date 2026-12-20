@@ -194,6 +194,7 @@
 - [出る / 消えるを待つだけなら waitForDisplay / waitForClose か waitSeconds:](../commands/repeat_ja.md#注意点) — `doUntilTrue` で書くより記録が1ステップで済みます。
 - [1周ごとにまとまりとして記録され、中の失敗でシナリオが止まる](../commands/repeat_ja.md#注意点) — ブロックの中のコマンドが失敗するとそこで止まります。
 - [doUntilTrue が止まるのは waitSeconds: と maxLoopCount: だけ](../commands/repeat_ja.md#注意点) — コマンド1つの上限 120 秒は掛かりません。
+- [条件の select には waitSeconds: 0 を書く](../commands/repeat_ja.md#注意点) — 書かないと要素が無い間は1周ごとに約 5 秒待ち、既定の 10 秒で2周ほどしか回りません。
 - [条件ブロック内の throw はリトライせず即失敗する](../commands/repeat_ja.md#注意点) — 「絶対に true にならない条件」を検出したときに使います。
 
 ### 画面の検証(screenLooksLike)
