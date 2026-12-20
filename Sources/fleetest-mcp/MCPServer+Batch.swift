@@ -54,9 +54,11 @@ extension MCPServer {
         let build: @Sendable ([String: Any]) throws -> (step: FlowStep, summary: String)
     }
 
-    /// 手の間でアプリのプロセスを聞いてから撃つべき手か。**セレクタを持つ手は聞かない**: iOS の XCUITest の問い合わせはアプリの
-    /// セッションに縛られ、落ちた・落ちかけのアプリには木を読む段で失敗する(落とす手の直後のセレクタの手で Simulator 5/5・
-    /// 実機 4/4。503 / 500「not running」、実機の1回は 500「Error getting main window」)。セレクタを持たない手
+    /// 手の間でアプリのプロセスを聞いてから撃つべき手か。**セレクタを持つ手は聞かない**: 守っているのは読みの失敗ではなく
+    /// ランナーの門(`BridgeRouter.requireLiveApp` = 木の読みも操作も XCUI に触る前に state が notRunning/unknown なら 503)。
+    /// 落ちた直後は state が追いつかず読みが 200 で通ることがあるが、続く要求が同じ門で止まる(落とす手の直後のセレクタの手で
+    /// Simulator 3/3 が読み 200 → 次の要求 503、以前の観測は Simulator 5/5・実機 4/4 が 503 / 500。実機の1回は 500「Error getting
+    /// main window」)。**門を緩めるとセレクタの手が守られなくなる**。セレクタを持たない手
     /// (座標・セレクタ無しの type / pressEnter / swipe / scroll 等)は前面の別の物(ホーム画面)に効くので聞く
     static func batchStepNeedsProcessCheck(_ step: FlowStep) -> Bool {
         step.locator == nil
