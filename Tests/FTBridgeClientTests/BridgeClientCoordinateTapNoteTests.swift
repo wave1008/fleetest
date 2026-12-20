@@ -39,6 +39,8 @@ final class BridgeClientCoordinateTapNoteTests: XCTestCase {
         let stub = try RecordingStubServer(
             body: #"{"ok":true,"note":"tree note","screen":{"x":0,"y":0,"width":402,"height":874},"elements":[],"truncatedCount":0,"safeAreaTop":{"measured":false}}"#)
         defer { stub.stop() }
+        // 送りの応答は木と分ける(本物の /drag は木の注記を返さない。同じ本文だと送りが注記を運ぶようになった日に二重に見える)
+        stub.setResponse(status: 200, body: #"{"ok":true}"#, for: "POST /drag")
         let client = BridgeClient(port: stub.port, interactionTimeout: 5, sessionTimeout: 5)
         try await client.back()
         XCTAssertEqual(stub.paths.filter { $0.hasPrefix("POST /drag") }.count, 1, "\(stub.paths)")
