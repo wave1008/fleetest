@@ -128,11 +128,19 @@ def build_targets(suites, xcuitest, suts=None, xcuitest_only=False):
 MACHINE_STATE_TIMEOUT = 30   # 秒。ssh の接続 + sysctl と台帳の読みだけ。尽きたら読めなかったと記録して回帰は進める
 
 
-def run_args(targets, record=False):
+def set_args(record=False, sets=()):
+    """子の fleetest run へ渡す --set。回帰は既定で録画しない(e2e.sh 等の --record と同じ)。`sets` は --set でそのまま足す(KEY=VALUE)"""
+    args = ["--set", f"record={'true' if record else 'false'}"]
+    for item in sets:
+        args += ["--set", item]
+    return args
+
+
+def run_args(targets, record=False, sets=()):
     args = [FLEETEST, "run"]
     for _, project, profile in targets:
         args += ["--target", f"{project}:{profile}"]
-    return args + ["--set", f"record={'true' if record else 'false'}"]   # 回帰は既定で録画しない(e2e.sh 等の --record と同じ)
+    return args + set_args(record, sets)
 
 
 EXCLUDE_ENV = "FT_EXCLUDE_MACHINES"   # MachineEnablement.excludeEnvironmentKey と同じ名前(子の fleetest run も同じ環境で機械を外す)
@@ -601,6 +609,9 @@ def main():
     ap.add_argument("--negative", action="store_true", help="最後に陽性対照(Scripts/e2e-negative.sh)をこの Mac で回す")
     ap.add_argument("--skip-build", action="store_true", help="最初の SUT の鮮度確認・ビルドの段を飛ばす")
     ap.add_argument("--record", action="store_true", help="録画する(既定は --set record=false)")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", dest="sets",
+                    help="実行プロファイルの値をこの回だけ上書きする(繰り返し可。子の fleetest run と証人へ --set で渡す)。"
+                         "既定と違う設定で回した回なので検証済みの印を書かない")
     ap.add_argument("--no-warmup", action="store_true",
                     help="段1と並行に iOS のデバイスとブリッジを先に用意しない(効き目を比べるとき)")
     ap.add_argument("--dry-run", action="store_true", help="対象の一覧と撃つコマンドだけ出す(デバイスを使わない)")
@@ -636,7 +647,7 @@ def main():
             fleet = machines()
             for project, profile in warmup_jobs(warmup_plan(targets, fleet)):
                 print("+ 段1と並行(先に用意): " + " ".join(shlex.quote(a) for a in warmup_command(project, profile)))
-        print(" ".join(shlex.quote(a) for a in run_args(targets, opts.record)))
+        print(" ".join(shlex.quote(a) for a in run_args(targets, opts.record, opts.sets)))
         if witness:
             print(f"+ in-app の証人: {WITNESS[0]} / {WITNESS[1]}")
         if not opts.no_restart:
@@ -776,7 +787,7 @@ def stage2(opts, fleet, targets, suts, suites, witness, run_dir, env, started, w
         return interrupted_exit(fleet, run_dir)
     print("==> 段 2: fleetest run(空いたマシンが次の対象を取る)")
     run_started = time.time()
-    run_ok = run_child(run_args(targets, opts.record), timed_log=os.path.join(run_dir, "stage2.timed.log"), env=env) == 0
+    run_ok = run_child(run_args(targets, opts.record, opts.sets), timed_log=os.path.join(run_dir, "stage2.timed.log"), env=env) == 0
     finish_warmup(warmup, run_started)
     if _interrupted:
         return interrupted_exit(fleet, run_dir)
@@ -784,7 +795,7 @@ def stage2(opts, fleet, targets, suts, suites, witness, run_dir, env, started, w
     if witness:
         print(f"\n═══ {WITNESS[0]} / ios-inapp-boost(in-app の証人: {WITNESS[1]})═══")
         witness_ok = run_child([FLEETEST, "run", "--project", WITNESS[0], "--profile", "ios-inapp-boost",
-                                "--scenario", WITNESS[1], "--runner", "local", "--set", "record=false"],
+                                "--scenario", WITNESS[1], "--runner", "local", *set_args(sets=opts.sets)],
                                env=env) == 0
         if _interrupted:
             return interrupted_exit(fleet, run_dir)
@@ -817,7 +828,7 @@ def stage2(opts, fleet, targets, suts, suites, witness, run_dir, env, started, w
         print(f"⚠️ 印の条件から外した赤 {len(excluded)} 本(赤はこれだけ。シナリオは回し続ける):")
         for project, profile, sid, reason in excluded:
             print(f"   {project} / {profile}: {sid}({reason})")
-    if (all_green or (excluded and witness_ok and not degraded and not placement and not memo_failures)) and not suts:
+    if (all_green or (excluded and witness_ok and not degraded and not placement and not memo_failures)) and not suts and not opts.sets:
         # スクリプトが全体を回したときと同じ印。iOS の対象をそのモードで全部回したスイートだけ書く
         for suite in suites:
             for mode, profile in (("inapp", "ios-inapp-boost"), ("xcuitest", "ios-xcuitest")):
