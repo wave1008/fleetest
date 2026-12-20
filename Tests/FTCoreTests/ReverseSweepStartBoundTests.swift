@@ -35,6 +35,28 @@ final class ReverseSweepStartBoundTests: XCTestCase {
                                                     container: list, finger: .down), "越えていなければ従来どおり")
     }
 
+    /// 一覧に1行しか収まらない横向き(E2E-RN Android: row_01 = list_rows = 204,609 2604x121)。行が枠と同じフレームでも
+    /// 出発点から外さない。外すのは scrollable の枠そのもの(ラベルが送るたびに変わっても判定を潰さない)
+    func testRowWithTheContainerFrameStillCounts() {
+        let region = FTRect(x: 204, y: 609, width: 2604, height: 121)
+        func row(_ id: String, _ y: Double, _ h: Double) -> ElementInfo {
+            ElementInfo(ref: 0, type: "button", identifier: id, label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 204, y: y, width: 2604, height: h), depth: 2)
+        }
+        func list(_ label: String) -> ElementInfo {
+            var e = ElementInfo(ref: 0, type: "scrollView", identifier: "list_rows", label: label, value: nil, placeholder: nil,
+                                enabled: true, frame: region, depth: 1)
+            e.scrollable = true
+            return e
+        }
+        let start = [list("trace=a"), row("row_01", 609, 121)]
+        XCTAssertTrue(ScrollRecoveryGeometry.reverseSweepBackAtStart(start: start, beforeSweep: [list("trace=b"), row("row_08", 609, 121)],
+                                                                    now: [list("trace=c"), row("row_01", 609, 121)], region: region, vertical: true))
+        XCTAssertFalse(ScrollRecoveryGeometry.reverseSweepBackAtStart(start: start, beforeSweep: [list("trace=b"), row("row_08", 609, 121)],
+                                                                     now: [list("trace=c"), row("row_02", 609, 121)], region: region, vertical: true),
+                       "まだ戻り切っていない")
+    }
+
     func testBothCallSitesPassTheStartSnapshot() throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

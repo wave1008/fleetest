@@ -12,11 +12,13 @@ enum ScrollMotionEvidence {
     /// 数えるので、失敗文が「端に着いた」側に倒れる(合否は変わらない)
     static let minimumShiftDp: Double = 4
 
-    /// 動きの比較に使う要素。描かれていない残像(`SnapshotGhostFlags.ghostRefs` = MCP の `⚠️scroll-leftover`)を除く。
-    /// XCUITest の木は画面の外の行の寄せられた残像の文字を読むたびに変える(位置は動かない)ので、含めると動いていない一覧を「動いた」と数え、端を確定できない。
-    /// 本当に送れた回は残像でない行の位置が変わるので「動いた」は残る
+    /// 動きの比較に使う要素。描かれていない残像を除く —— MCP の `⚠️scroll-leftover` と同じ集合(`SnapshotGhostFlags.flags` =
+    /// 容器の外の残像 `ghostRefs` ∪ 同じ矩形への積み重なり `OcclusionGeometry.stackedRefs`)。
+    /// XCUITest の木は画面の外の行の文字を枠の上端の同じ矩形へ寄せ、読むたびに顔ぶれと並びを変える(位置は動かない)ので、含めると動いていない一覧を
+    /// 「動いた」と数え、端を確定できない(E2E-iOS のスクロール画面の上端で上向きの探索が maxSwipes まで払った。寄せられた文字は容器の内側なので
+    /// `ghostRefs` だけでは除けない)。本当に送れた回は残像でない行の位置が変わるので「動いた」は残る
     static func comparable(_ snapshot: SnapshotResponse) -> [ElementInfo] {
-        let ghosts = Set(SnapshotGhostFlags.ghostRefs(snapshot))
+        let ghosts = Set(SnapshotGhostFlags.ghostRefs(snapshot)).union(OcclusionGeometry.stackedRefs(snapshot.elements))
         return ghosts.isEmpty ? snapshot.elements : snapshot.elements.filter { !ghosts.contains($0.ref) }
     }
 

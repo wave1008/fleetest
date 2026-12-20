@@ -29,8 +29,8 @@
 | 属性 | 副属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 1 | OI-883 |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 32 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-865・OI-878・OI-880・OI-884・OI-885・OI-891・OI-892・OI-893・OI-894・OI-903・OI-907・OI-909 |
+| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 0 |  |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 29 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-865・OI-878・OI-880・OI-884・OI-885・OI-892・OI-903・OI-907・OI-909 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 9 | OI-641・OI-692・OI-700・OI-749・OI-768・OI-814・OI-847・OI-881・OI-905 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 8 | OI-597・OI-600・OI-710・OI-716・OI-738・OI-781・OI-839・OI-855 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 23 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-626・OI-633・OI-648・OI-682・OI-730・OI-750・OI-820・OI-827・OI-831・OI-849・OI-850・OI-852・OI-853・OI-859・OI-863・OI-864・OI-866・OI-874 |
@@ -51,20 +51,6 @@
 ## 要測定
 
 ### 次の一手: コードを読む
-### OI-883 横の棚をスコープに書いた `tap("#carousel_tags >> #tag_16", scroll: .right)` の探索が、棚でなく縦の一覧を払って赤になる(Android の View・RN、iOS の SwiftUI・RN)。Android と iOS の xcuitest モードでは払いが縦の一覧の行を押して選択を変えたまま赤になる
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 要測定・コードを読む
-- 運用: 回避可 — `withScrollRight(scrollFrame: "#carousel_tags") { tap("#tag_16") }` か `scrollTo(…, scrollFrame:)` で棚を名指す
-- 優先度: 中 — 赤だが、払いが縦の一覧の行を押してアプリの状態を変えたまま失敗文がそれを言わない(Android・iOS の xcuitest)
-- 費用: 軽 — 見込み: 探索の容器を決める所で、セレクタのスコープの祖先が払う向きにスクロールする容器ならそれを使うかを読む
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r1 alocal F1・F2、r2 alocal F1、r2 ilocal F1・F2、r2 imax F1
-- 観測①(Android・DSL): E2E-Android(View)1/1・E2E-RN 1/1 で赤、開始時 `selected=-` が赤の後 `selected=row_06` / `row_04`。MCP の ft_batch では View 6回中4回・RN 6/6 赤、CMP は 8回中7回・Flutter は緑(救済の注記「the swipe started on #row_05 inside a list that scrolls only vertically」)
-- 観測②(iOS・inapp-boost の DSL): SwiftUI 1/1・RN 2/2 赤(「nothing moved at all」・`no scroll view takes this path; candidates: … id=carousel_tags …, … id=list_rows`)・行は押されない。CMP・Flutter は救済で緑。xcuitest モード(MCP の ft_batch)では SwiftUI 3/3 で `selected=row_03`・RN 2/2 で `row_04`、CMP は 2/2 赤 + `row_04`
-- 失敗文: View は「scroll: .left で探せ」「scrollFrame: で名指せ」(tap に無い引数。この案内は 2026-12-21 に直した)、RN と iOS は `withScrollRight(scrollFrame: "#carousel_tags")` を案内(従える)
-- 原因の観測: 未観測 — スコープの祖先(`#carousel_tags`)が探索の容器の選び方に使われていないことは症状から言えるが、容器を決めるコードは未読。枠を書かない形の救済の取りこぼしは OI-435(据え置き)
-
 ### 次の一手: デバイスで採る
 ### OI-909 横向きで `iosAlertHandler` を登録済みなのにボタンが押せなかった(ボタンがアラートの枠の外)失敗文の末尾が「register iosAlertHandler before the step that raises the alert, or raise it in portrait」と、既に登録した手を勧める
 - 状態: 再現済み
@@ -105,30 +91,6 @@
 - 原因の観測: 未観測
 - 直した部分(2026-12-21): 緑で終わったシナリオの終わりに Android のアプリのプロセスが居なければ ⚠️ で言う(`UnobservedAppProcessLoss`。最後のステップの後に検証が無い形が黙って緑になるのを見えるようにした)。約 5.26 秒の中身(`injectInputEvent` の同期の上限 5 秒と推測)は未測定 —— `timing=1` の trace で採る
 
-### OI-894 横向きで出たシステムのアラート(ボタンがアラートの枠の外へはみ出す)に `ft_tap alertButton:"許可しない"` を撃つと「Pressed "許可しない" …」と成功を返すが、アラートは残る(MCP。DSL の tap は同じ状況で押せないと正しく言う)
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 要測定・デバイスで採る
-- 運用: 要注意 — MCP の応答が押せたと言うのにアラートが残る(次の手で気付ける)
-- 優先度: 低 — MCP だけ
-- 費用: 軽 — 見込み: alertButton の経路が押した後にアラートの消失を確かめているか、DSL の「枠の外」の判定を共有しているかを採る
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r3 imax 対象外
-- 観測(M1Max -01・E2E-iOS の写真の権限・横向き・3/3): 上の応答の直後の ft_snapshot とシミュレータのスクリーンショットでアラートが残る
-- 原因の観測: 未観測
-
-### OI-893 xcuitest モードの MCP で、push の遷移を起こす `ft_tap` / `ft_batch` の応答の木が遷移の途中(遷移前のホームの一覧が x=-121 に載ったまま)になる
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 要測定・デバイスで採る
-- 運用: 回避可 — 次の手の前に `ft_snapshot` を読み直す・`waitFor` を付ける
-- 優先度: 低 — MCP だけ(DSL の期待値は通る)
-- 費用: 軽 — 見込み: 応答の木を読む時点と XCTest の静止の待ち(DR-340)の関係を trace で採る
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r1 im4 対象外・r2 im4・r2 ilocal 対象外
-- 観測(M4Max・手元・E2EX-iOS / E2E-iOS): `tap "#nav_date"` 直後の ft_batch の応答の木に遷移前のホーム(collectionView x=-121)が残る 6/6。3 秒後の ft_snapshot は正しい
-- 原因の観測: 未観測
-
 ### OI-892 画面の下に半分はみ出した時刻ピッカーのホイールへの `ft_set_picker_value` が別のホイール(下の都市の NumberPicker)を動かし、失敗文は別のホイールの値を「stopped at 'Tokyo'」と言う(MCP・実機 Pixel 3a。DSL は先に画面へ入れるので出ない)
 - 状態: 再現済み
 - 確認: 277728cb7(2026-12-21)
@@ -139,18 +101,6 @@
 
 出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r1 pand F2・r2 pand F2
 - 観測(Pixel 3a・E2EX-Android の固有部品画面・開いた直後・5/5): `ft_set_picker_value selector:"#time_picker_native >> .pickerWheel&&value=11" value:"12"` → 「the picker stopped at 'Tokyo', not '12'」・echo が `native=place:Japan/Tokyo`。時刻ホイールの枠 (308,2110 176x495) は中心が画面(高さ 2220)の外。画面へ入れてからなら別ホイールは動かない(1/1)。DSL の `setPickerValue` は 2/2 で先に画面へ入れて緑
-- 原因の観測: 未観測
-
-### OI-891 先頭に居る一覧へ上向きの `ft_scroll_to(direction: up)` を撃つと「the content was still moving when the last swipe was used … Raise maxSwipes」で赤になり、maxSwipes 20 では 20 本・26 秒を使う(iOS の xcuitest モードの MCP)
-- 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
-- 属性: 要測定・デバイスで採る
-- 運用: 合否に響かない — 赤は正しい(対象は下)。従えない対処文と時間
-- 優先度: 低 — MCP・xcuitest モードだけ(iOS の inapp-boost の DSL と Android では 0 本で短く赤)
-- 費用: 軽 — 見込み: 先頭での上向きの払いの前後の木を採り、ゴム紐の戻りを「動いた」と数えたかを見る
-
-出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r1 iultra F1
-- 観測(M1Ultra -01・E2E-iOS のスクロール画面・top=row_01・5/5): `ft_scroll_to {selector:"#row_36", direction:"up", maxSwipes:3|4|20}` → 上の文・5.6 秒 / 26.0 秒。失敗後は top=row_04(逆走査の分)
 - 原因の観測: 未観測
 
 ### OI-885 見える高さが小さい横の棚(縦の一覧の端に 42px だけ出ている)への `scrollTo(…, direction:, scrollFrame: "#shelf_5")` が、棚は動いているのに2本で打ち切り「nothing the search was reading moved … Raising maxSwipes will not help」・「.left で探せ」(右へ探している)と赤
@@ -165,19 +115,19 @@
 - 観測(実機 Pixel 3a・E2EY-CMP の A1 入れ子スクロール): `scrollTo("#shelf_5", scrollFrame: "#list_nested")` の後(`#shelf_5` = (0,363 1080x42))の `scrollTo("#card_5_14", direction: .right, scrollFrame: "#shelf_5")` ❌(DSL 3/3・`[search: round 1: … (moved 666 of 1080, content went left); (extra send) (moved 1006 …)]`)。MCP の左向きも 5/5。Pixel 4a(見える高さ 81px)では同じ DSL が 3/3 緑
 - 原因の観測: 未観測。近縁 OI-880
 
-### OI-884 窓が1行ぶんしかない一覧(横向きの E2E のスクロール画面)への縦の探索が、Android の RN では逆走査の遅いドラッグを 88 本撃って 120 秒の命令の時間切れで赤(探索の失敗文が出ない)・View は 63 本で 85 秒・iOS の xcuitest モードは動いていたのに「the scroll area reached its end」と言う
+### OI-884 窓が1行ぶんしかない一覧(横向きの E2E のスクロール画面)への縦の探索で、逆走査が行きに進んだ距離を遅いドラッグで戻り切るまで撃つ(Android の View 65 本・96 秒、RN 47 本・71 秒)・iOS の xcuitest モードは動いていたのに「the scroll area reached its end」と言う
 - 状態: 再現済み
-- 確認: 277728cb7(2026-12-21)
+- 確認: 作業ツリー(2026-12-21・520032913 の上)
 - 属性: 要測定・デバイスで採る
-- 運用: 合否に響かない — 届かない探索の赤は正しい。時間(120 秒)と失敗文が事実と違う
+- 運用: 合否に響かない — 届かない探索の赤は正しい。所要が長い(DSL の命令の時間切れ 120 秒より下)・iOS の失敗文が事実と違う
 - 優先度: 低 — 窓が1行の配置(SUT の横向き)でだけ出る
-- 費用: 軽 — 見込み: 逆走査の本数の上限がどの量で決まるか(窓の高さで数えた本数か)を trace で採る
+- 費用: 軽 — 見込み: 窓の高さに対する遅いドラッグの1本の量を trace で採る(戻りの本数は行きの距離 ÷ 1本の量)
 
 出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r1 amax F1・r1 aultra F1・F4・r2 imax F2
-- 観測①(Android RN・横向き・`#list_rows` 2604x121): `tap("#row_35", scroll: .down, maxSwipes: 15)` が「the command timed out (120s)」(DSL 2/2・M1Max と M1Ultra)。MCP の ft_scroll_to は 122.9 秒で「22 swipe(s) + 88 slow no-fling drag(s)」(maxSwipes 15 に 22 本)
-- 観測②(Android View・横向き・窓 158px): `tap("#row_20", scroll: .down, maxSwipes: 20)` が「37 scroll(s) … then a reverse sweep of 63 slow drag(s)」で 85.6 秒の赤
-- 観測③(iOS SwiftUI・横向き・窓 718x56): xcuitest モードは「the scroll area reached its end — the content stopped moving」(`round 1: moved 357 of 402; round 2: moved 5; round 3: moved 0`・DSL 1/1・MCP 4/4)。inapp-boost は「nothing moved at all … the tool cannot tell which」(正しい)
-- 原因の観測: 未観測(逆走査の本数・端の判定の入力)
+- 直した部分(2026-12-21): Android RN では一覧の唯一の行(row_01)のフレームが一覧の枠と同じ(204,609 2604x121)で、出発点へ戻ったかの判定(`ScrollRecoveryGeometry.reverseSweepBackAtStart`)が「枠と同じフレームの要素」として行まで除いて空になり、88 本で命令の時間切れ(120 秒)まで撃っていた(一時的な出力でデバイスの木を見て確認)。除くのを scrollable の枠そのものに絞り、出発点に戻ったところで止まる(MCP で 106 秒・88 本 → 71 秒・47 本・2/2)
+- 観測①(Android View・横向き・窓 158px・直した後): `ft_scroll_to #row_20 maxSwipes 20` が 29 本 + 逆走査 65 本・96 秒で「found nothing back to where the search started」(1/1。直す前の DSL は 63 本・85.6 秒)
+- 観測②(iOS SwiftUI・横向き・窓 718x56): xcuitest モードは「the scroll area reached its end — the content stopped moving」(`round 1: moved 357 of 402; round 2: moved 5; round 3: moved 0`・DSL 1/1・MCP 4/4)。inapp-boost は「nothing moved at all … the tool cannot tell which」(正しい)
+- 原因の観測: ①は未観測(1本の量)。②は未観測(端の判定の入力)
 
 ### OI-880 Android の CMP の横の棚で、窓の外のカードを引き戻す救済の払い(`swiped right`)が2回とも棚を動かさない(棚を名指して送れば届く形)
 - 状態: 再現済み
@@ -881,7 +831,7 @@
 - 測定(2026-12-16・E2EX-iOS の貼り付く見出し・inapp-boost・手元の Simulator 1台): `unexplained-line` の trace に対象の枠 `target` と容器の窓 `window` を足して採った(StepExecutor+VisibilityPipeline.swift)。`#row_s_E9` は target (0,148 402x52)・window (0,160 402x714) = 化けた行は対象の枠のうち窓の上の 12pt の帯(窓の外 = 一覧の上の見出しの帯)から読めている。記録の 278 回の `unexplained-line` は枠が無く、同じ形か数えられない
 - 直さなかった理由(2026-12-16): 「窓の外の帯の行は数えない」で `exist` を赤にできるのは覆いのラベルが読めた回だけで、ほかの回は注記が増えるだけ。覆いの判定(`coverDrawnOver`)は tap と DR-333 の見えている帯の押下でも使う = 窓の外の帯を外すと tap が窓の外を押す形を作りうる。今後の記録で `target` / `window` 付きの `unexplained-line` を数え、帯が窓の外の回と本当に別の文字がある回を見分けられたら直す
 - 検証の所要(2026-12-16): 約 40 分(trace に枠を足す 10 分 → 一時シナリオと既存の2クラスを inapp-boost で1回 10 分 → 記録の `unexplained-line` を数え、直したときの tap への波及を読む 20 分)
-- 追記(2026-12-21・探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r3 ilocal・r3 aultra・r3 imax): ①E2EY A13 の貼り付く見出しの裏の「行 Q03」への `exist` が iOS の SwiftUI で注記なしの ✅・CMP では覆いで切られた枠(54x4)に `tooShortForText` の注記だけで ✅(手元 -01・inapp-boost)②Android の RN の `#row_q_03` で 6/6 ✅(M1Ultra Emulator)③A9 の半分のシートの裏の「本文 08」への `exist` が「covered by a front element read on screen」の注記つきの ✅(M1Max iOS・inapp-boost 5/5・xcuitest 4/4)。どれも同じ状態の tap は覆いを名指して断る。画面の端で切れた形は OI-894
+- 追記(2026-12-21・探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r3 ilocal・r3 aultra・r3 imax): ①E2EY A13 の貼り付く見出しの裏の「行 Q03」への `exist` が iOS の SwiftUI で注記なしの ✅・CMP では覆いで切られた枠(54x4)に `tooShortForText` の注記だけで ✅(手元 -01・inapp-boost)②Android の RN の `#row_q_03` で 6/6 ✅(M1Ultra Emulator)③A9 の半分のシートの裏の「本文 08」への `exist` が「covered by a front element read on screen」の注記つきの ✅(M1Max iOS・inapp-boost 5/5・xcuitest 4/4)。どれも同じ状態の tap は覆いを名指して断る。画面の端で切れた形は e32e18455 で直した
 
 ### OI-855 同じ画面の `exist(…, visibility: .hidden)` が、作成の端末では「描かれていない」の緑、本番の端末では「cannot tell」の赤に割れた
 - 状態: 経路確定

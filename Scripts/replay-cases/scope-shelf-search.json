@@ -1,35 +1,62 @@
 {
   "id": "scope-shelf-search",
-  "finding": "スコープに書いた横の棚 `#carousel_tags >> #tag_16` の探索が棚の中を払わず、縦の一覧の行を押して selected が変わる(直すと棚を払って tag_16 を押す)",
+  "finding": "スコープに書いた横の棚 `#carousel_tags >> #tag_16` の探索が棚の中を払わず縦の一覧を払って赤になる(探索的テスト 2026-12-21)。直しを外した版(ScopeScrollFrame の差し込みを外す)で 2 形とも 3/3 赤(縦の一覧を払って棚へ届かない・約 3.9 秒)、直した版で 3/3 緑を手元の Emulator で確かめた(2026-12-21)",
   "platform": "android",
-  "redNote": "デバイスを動かさずに書いた。統合時に確認: ScopeScrollFrame の差し込み(StepExecutor+ScrollSearch の implicitFrame)を外した版で、tap が行を押し txt_tag_selected が tag_16 にならず赤になること。赤の理由(行の選択の表示 selected=row_NN)まで読む",
+  "redConfirmed": true,
   "setup": [
-    ["ft_launch", {"bundleId": "com.ftester.e2e.android"}]
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.android"
+      }
+    ]
   ],
   "reset": [
-    ["ft_launch", {"bundleId": "com.ftester.e2e.android", "resume": true}]
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.android"
+      }
+    ]
   ],
-  "resetSeconds": 1,
+  "resetSeconds": 2,
   "rounds": 10,
   "forms": [
     {
       "name": "ft_batch: スコープ付きの tap(scroll: .right)",
       "steps": [
-        ["ft_batch", {"steps": "tap '#nav_scroll'\ntap '#carousel_tags >> #tag_16', scroll: .right"}]
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_scroll'\ntap '#carousel_tags >> #tag_16' scroll: .right"
+          }
+        ]
       ],
       "settleSeconds": 1,
-      "expect": ["tag_16"],
-      "reject": ["selected=row_"]
+      "expect": [
+        "tag=tag_16"
+      ],
+      "reject": [
+        "selected=row_"
+      ]
     },
     {
-      "name": "ft_tap: スコープ付きの selector + scroll",
+      "name": "ft_batch: スコープ付きの scrollTo(direction: .right)の後に tap",
       "steps": [
-        ["ft_batch", {"steps": "tap '#nav_scroll'"}],
-        ["ft_tap", {"selector": "#carousel_tags >> #tag_16", "scroll": "right"}]
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_scroll'\nscrollTo '#carousel_tags >> #tag_16' direction: .right\ntap '#carousel_tags >> #tag_16'"
+          }
+        ]
       ],
       "settleSeconds": 1,
-      "expect": ["tag_16"],
-      "reject": ["selected=row_"]
+      "expect": [
+        "tag=tag_16"
+      ],
+      "reject": [
+        "selected=row_"
+      ]
     }
   ]
 }

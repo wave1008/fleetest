@@ -51,7 +51,7 @@ final class MCPRereadIfEmptyOrBlankTests: XCTestCase {
     /// ft_batch: 無変化の撮り直しが無く、最後の木が何も読めない → 1回撮り直して返す。外すと空の木が返る
     func testBatchFinalReadReReadsABlankTree() async throws {
         var calls = 0
-        let r = await MCPServer.batchFinalSettle(unchangedNote: "", beforeBatch: nil, final: snap([], marker: 0)) {
+        let r = await MCPServer.batchFinalSettle(unchangedNote: "", baseline: nil, final: snap([], marker: 0)) {
             calls += 1
             return self.snap([self.label(1)], marker: 7)
         }
@@ -63,7 +63,7 @@ final class MCPRereadIfEmptyOrBlankTests: XCTestCase {
     /// ft_batch: 無変化の撮り直しを既に払った回は重ねない(待ちを二重に払わない)
     func testBatchFinalReadDoesNotStackOnTheUnchangedReRead() async throws {
         var calls = 0
-        let r = await MCPServer.batchFinalSettle(unchangedNote: "note: unchanged\n", beforeBatch: nil, final: snap([], marker: 0)) {
+        let r = await MCPServer.batchFinalSettle(unchangedNote: "note: unchanged\n", baseline: nil, final: snap([], marker: 0)) {
             calls += 1
             return self.snap([self.label(1)], marker: 7)
         }
@@ -97,7 +97,7 @@ final class MCPRereadIfPreviousPageLingersTests: XCTestCase {
     /// 前のページが横にずれて残る木 → 1回だけ撮り直して撮り直した木を返す。外せば nil で落ちる
     func testLingeringPageIsReReadOnce() async {
         var calls = 0
-        let r = await MCPServer.rereadIfPreviousPageLingers(before: snap(x: 16, marker: 0), snapshot: snap(x: -105, marker: 1)) {
+        let r = await MCPServer.rereadIfPreviousPageLingers(before: snap(x: 16, marker: 0).elements, snapshot: snap(x: -105, marker: 1)) {
             calls += 1
             return self.snap(x: 16, marker: 2)
         }
@@ -109,13 +109,13 @@ final class MCPRereadIfPreviousPageLingersTests: XCTestCase {
     /// 変わっていない木は撮り直さない。ft_batch の最終読みも同じ関数を通る
     func testUnshiftedTreeIsNotReRead() async {
         var calls = 0
-        let r = await MCPServer.rereadIfPreviousPageLingers(before: snap(x: 16, marker: 0), snapshot: snap(x: 16, marker: 1)) {
+        let r = await MCPServer.rereadIfPreviousPageLingers(before: snap(x: 16, marker: 0).elements, snapshot: snap(x: 16, marker: 1)) {
             calls += 1
             return self.snap(x: 16, marker: 2)
         }
         XCTAssertNil(r)
         XCTAssertEqual(calls, 0)
-        let b = await MCPServer.batchFinalSettle(unchangedNote: "", beforeBatch: snap(x: 16, marker: 0), final: snap(x: -105, marker: 1)) {
+        let b = await MCPServer.batchFinalSettle(unchangedNote: "", baseline: snap(x: 16, marker: 0).elements, final: snap(x: -105, marker: 1)) {
             self.snap(x: 16, marker: 3)
         }
         XCTAssertEqual(b.snapshot.sessionBundleID, "marker-3")
@@ -130,5 +130,21 @@ final class MCPRereadIfPreviousPageLingersTests: XCTestCase {
         XCTAssertTrue(MCPServer.movesContentSideways(FlowStep(action: "swipe", locator: nil, direction: "left")))
         XCTAssertTrue(MCPServer.movesContentSideways(FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "right")))
         XCTAssertFalse(MCPServer.movesContentSideways(FlowStep(action: "tap", locator: FlowLocator(id: "x"))))
+    }
+
+    /// 起動直後の batch(`beforeBatch` を持たない)でも、最後の tap の前の木で判定する。破ると: 起動直後の push の応答に前のページが残ったまま返る
+    func testLingerBaselinePrefersTheTreeBeforeTheLastTap() {
+        let tap = FlowStep(action: "tap", locator: FlowLocator(id: "x"))
+        let lastTap = snap(x: 16, marker: 0).elements, batch = snap(x: 200, marker: 1)
+        XCTAssertEqual(MCPServer.lingerBaseline(steps: [tap], beforeLastTap: lastTap, beforeBatch: nil)?.map(\.frame), lastTap.map(\.frame))
+        XCTAssertEqual(MCPServer.lingerBaseline(steps: [tap], beforeLastTap: lastTap, beforeBatch: batch)?.map(\.frame), lastTap.map(\.frame))
+        XCTAssertEqual(MCPServer.lingerBaseline(steps: [tap], beforeLastTap: nil, beforeBatch: batch)?.map(\.frame), batch.elements.map(\.frame))
+        XCTAssertNil(MCPServer.lingerBaseline(steps: [tap, FlowStep(action: "swipe", locator: nil, direction: "left")],
+                                              beforeLastTap: lastTap, beforeBatch: batch), "送った手を含む batch は掛けない")
+        // 配線: ft_batch の最後の読みが最後の tap の前の木を渡している(純粋関数だけ通っても、呼び手が nil を渡せば起動直後の batch で効かない)
+        let source = (try? String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/fleetest-mcp/MCPServer+Batch.swift"), encoding: .utf8)) ?? ""
+        XCTAssertTrue(source.contains("Self.lingerBaseline(steps: plans.map(\\.step), beforeLastTap: treeBeforeLastTap, beforeBatch: beforeBatch)"))
+        XCTAssertTrue(source.contains("batchFinalSettle(unchangedNote: unchangedNote, baseline: lingerBaseline,"))
     }
 }

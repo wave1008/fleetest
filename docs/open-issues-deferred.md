@@ -525,7 +525,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 再発(2026-12-06・版 986cb4e20・amax F2): M1Max の E2E-RN の Android で枠なしの `tap("#tag_15", scroll: .right)` が赤・失敗の払いで縦の一覧の `#row_04` が押された(selected=row_01 → row_04。1/1)。`withScrollRight(scrollFrame:)` なら緑・Flutter は `scroll-redirected-to-container` 付きで緑
 - 再発(2026-12-07・探索 aultra): E2EX-RN(Android・縦・-02)のページャで枠なしの `tap("#btn_page_3", scroll: .right)` が「nothing moved」で赤・案内 `withScrollRight(scrollFrame: "#pager_main")`(1/1)。
 - 再発(2026-12-14・探索 r4 ilocal・aultra F1): iOS(inapp-boost)の E2EX-iOS・Flutter・RN・CMP のページャで枠なしの `tap("#btn_page_3", scroll: .right)` が「moved 0 of 402」で赤(4/4)・E2E-iOS と E2E-RN の横の棚も同じ(Flutter・CMP の棚は救済で緑)。CMP の棚は `.right` の緑の直後の `tap("#tag_02", scroll: .left)` が赤(1/1)。Android の E2EX のページャの最後のページからの `exist("#txt_page_1", scroll: .left)` は CMP だけ救済で緑・Flutter と RN は赤(各 1/1)。`scrollFrame:` を付けると届く
-- 追記(2026-12-21・探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r4 iultra F2): iOS の E2EY の下端の棚(A16)への枠を書かない `tap("#edge_card_12", scroll: .right)` が「did not reach a scrolling area」で赤(M1Ultra -01・inapp-boost)。スコープで棚を書いた形の取り違えは OI-883
+- 追記(2026-12-21・探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r4 iultra F2): iOS の E2EY の下端の棚(A16)への枠を書かない `tap("#edge_card_12", scroll: .right)` が「did not reach a scrolling area」で赤(M1Ultra -01・inapp-boost)。スコープで棚を書いた形の取り違えは e32e18455 で直した(DR-354)
 - 追記(2026-12-21): 枠を書かずにスコープだけ書いた形(`tap("#carousel_tags >> #tag_16", scroll: .right)`)は DR-354 でスコープの容器を送るようになり、この項目の対象から外れた。逆向きの案内(探索が一度でも動いたなら反対向きも試せと言う)も直した。枠もスコープも無い形は従来どおり
 
 ### OI-481 Apple マップ(iPad)の地図モードのボタンが、ツールのどの押し方でも開かない(木にメニューが出ないのではなく、メニューが開かない)

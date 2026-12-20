@@ -76,6 +76,29 @@ final class ScrollMotionEvidenceTests: XCTestCase {
         XCTAssertTrue(ScrollMotionEvidence.moved(before: a, after: b, pointScale: 1))
     }
 
+    /// 実測の形(E2E-iOS のスクロール画面の上端・xcuitest): 画面の外の行の文字は容器の**内側**の上端の同じ矩形へ寄せられ、読むたびに顔ぶれが変わる
+    /// (`ghostRefs` では捕まらず、積み重なり `stackedRefs` で捕まる)。破ると: 上端で上向きの探索が maxSwipes を使い切る
+    private func clamped(_ label: String, ref: Int) -> ElementInfo {
+        ElementInfo(ref: ref, type: "staticText", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: 16, y: 100, width: 350, height: 56), depth: 2)
+    }
+
+    func testClampedTextInsideTheContainerIsNotMovement() {
+        let rows = [row("row_01", y: 100, ref: 1), row("row_02", y: 160, ref: 2)]
+        let a = snap(rows + [clamped("行 11", ref: 3), clamped("行 12", ref: 4), clamped("行 14", ref: 5)])
+        let b = snap(rows + [clamped("行 32", ref: 3), clamped("行 12", ref: 4), clamped("行 34", ref: 5), clamped("行 09", ref: 6)])
+        XCTAssertTrue(SnapshotGhostFlags.ghostRefs(a).isEmpty, "fixture: 容器の内側なので ghostRefs では捕まらない形")
+        XCTAssertFalse(ScrollMotionEvidence.moved(before: a, after: b, pointScale: 1))
+        XCTAssertEqual(ContentSignature.of(ScrollMotionEvidence.comparable(a)), ContentSignature.of(ScrollMotionEvidence.comparable(b)),
+                       "探索の署名(端の判定)も同じ材料を使う")
+    }
+
+    func testRealRowShiftWithClampedTextIsStillMovement() {
+        let a = snap([row("row_01", y: 100, ref: 1), clamped("行 11", ref: 3), clamped("行 12", ref: 4), clamped("行 14", ref: 5)])
+        let b = snap([row("row_01", y: 40, ref: 1), clamped("行 32", ref: 3), clamped("行 12", ref: 4), clamped("行 34", ref: 5)])
+        XCTAssertTrue(ScrollMotionEvidence.moved(before: a, after: b, pointScale: 1))
+    }
+
     /// 残像しか違わない木は比較の材料から外れる
     func testComparableDropsGhosts() {
         let s = snap([row("row_01", y: 200, ref: 1), row("row_02", y: 260, ref: 2), leftover("行 12", ref: 3)])

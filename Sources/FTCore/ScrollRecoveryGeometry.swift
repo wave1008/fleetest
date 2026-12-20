@@ -99,7 +99,9 @@ enum ScrollRecoveryGeometry {
     static func reverseSweepBackAtStart(start: [ElementInfo], beforeSweep: [ElementInfo], now: [ElementInfo], region: FTRect,
                                         vertical: Bool) -> Bool {
         func inside(_ elements: [ElementInfo]) -> [ElementInfo] {
-            elements.filter { ScrollGeometry.intersection($0.frame, region) != nil && !Self.sameFrame($0.frame, region) }
+            // 除くのは枠そのもの(scrollable の申告)だけ。一覧に1行しか収まらない横向きでは行も枠と同じフレームになる
+            // (E2E-RN Android 横向き: row_01 = list_rows = 204,609 2604x121。フレームで除くと出発点が空になり止まらない)
+            elements.filter { ScrollGeometry.intersection($0.frame, region) != nil && !($0.scrollable == true && Self.sameFrame($0.frame, region)) }
         }
         func differs(_ a: FTRect, _ b: FTRect) -> Bool {
             max(abs(a.x - b.x), abs(a.y - b.y), abs(a.width - b.width), abs(a.height - b.height)) > SettleMotion.restThresholdPt

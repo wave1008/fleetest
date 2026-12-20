@@ -843,7 +843,7 @@ extension MCPServer {
                 snapshot = settled.snapshot
             } else if let beforeAction, !Self.toolMovesContentSideways(Self.currentTool, args: args),
                       let settled = try await Self.rereadIfPreviousPageLingers(
-                before: beforeAction, snapshot: snapshot, reread: { try await self.rereadAfterGrace(snapshotDriver, args: args) }) {
+                before: beforeAction.elements, snapshot: snapshot, reread: { try await self.rereadAfterGrace(snapshotDriver, args: args) }) {
                 settleNote = settled.note
                 snapshot = settled.snapshot
             } else if let settled = try await Self.rereadIfEmptyOrBlank(snapshot, reread: {
@@ -906,10 +906,10 @@ extension MCPServer {
         ["ft_swipe", "ft_scroll_to", "ft_drag", "ft_gesture", "ft_pinch"].contains(tool) || args["direction"] != nil
     }
 
-    static func rereadIfPreviousPageLingers(before: SnapshotResponse, snapshot: SnapshotResponse,
+    static func rereadIfPreviousPageLingers(before: [ElementInfo], snapshot: SnapshotResponse,
                                             reread: () async throws -> SnapshotResponse) async rethrows
         -> (note: String, snapshot: SnapshotResponse)? {
-        guard LingeringPageDetector.previousPageLingers(before: before.elements, after: snapshot.elements) else { return nil }
+        guard LingeringPageDetector.previousPageLingers(before: before, after: snapshot.elements) else { return nil }
         SlowCallWatchdog.mark("re-reading: the previous page still lingered in the tree")
         let again = try await reread()
         return ("note: the tree right after the action still held the previous screen's elements shifted sideways"
