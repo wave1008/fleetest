@@ -33,7 +33,7 @@
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 29 | OI-603・OI-609・OI-628・OI-660・OI-669・OI-678・OI-680・OI-681・OI-691・OI-695・OI-696・OI-702・OI-707・OI-719・OI-727・OI-753・OI-788・OI-801・OI-821・OI-840・OI-865・OI-878・OI-880・OI-884・OI-885・OI-892・OI-903・OI-907・OI-909 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 9 | OI-641・OI-692・OI-700・OI-749・OI-768・OI-814・OI-847・OI-881・OI-905 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 8 | OI-597・OI-600・OI-710・OI-716・OI-738・OI-781・OI-839・OI-855 |
-|  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 23 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-626・OI-633・OI-648・OI-682・OI-730・OI-750・OI-820・OI-827・OI-831・OI-849・OI-850・OI-852・OI-853・OI-859・OI-863・OI-864・OI-866・OI-874 |
+|  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 24 | OI-198・OI-320・OI-378・OI-406・OI-483・OI-626・OI-633・OI-648・OI-682・OI-730・OI-750・OI-820・OI-827・OI-831・OI-849・OI-850・OI-852・OI-853・OI-859・OI-863・OI-864・OI-866・OI-874・OI-915 |
 | 要判断 |  | 直し方の選択をユーザーが決めるもの | 0 |  |
 | 木に材料なし |  | 木(スナップショット)に判定の材料が無く、ブリッジの申告など別の材料が要るもの | 28 | OI-156・OI-161・OI-163・OI-170・OI-200・OI-205・OI-211・OI-216・OI-238・OI-245・OI-279・OI-386・OI-387・OI-411・OI-422・OI-434・OI-445・OI-448・OI-504・OI-526・OI-552・OI-555・OI-558・OI-570・OI-583・OI-604・OI-828・OI-881 |
 | 低頻度 |  | たまにしか出ない(数十〜数百回に1回)か、しばらく再現していないもの。効果の判定や再現に多くの周回が要る | 18 | OI-146・OI-161・OI-163・OI-198・OI-320・OI-325・OI-405・OI-406・OI-412・OI-413・OI-450・OI-483・OI-552・OI-648・OI-730・OI-768・OI-775・OI-850 |
@@ -848,6 +848,19 @@
 - 関係: OI-839
 
 ### 次の一手: 再現待ち
+### OI-915 E2EY-RN の xcuitest モードで、高さの揃わないグリッドの画面外のタイル(`tap("#stag_59")`)が1回目の読みで見切れて見つかったのに、見切れの寄せを「始点が押せる要素の隣」として撃たずに赤(1/4)
+- 状態: 再現済み
+- 確認: 628ad1a63(2026-12-21 の回帰・M1Max -04)
+- 属性: 要測定・再現待ち
+- 運用: 要注意 — 回帰の赤(揺れ)。同じ機械で直後に 3/3 緑
+- 優先度: 低 — 赤になる側。払いの止まる位置で寄せの始点が変わる形と見ている(推測)
+- 費用: 軽 — 見込み: 赤の回の木で寄せの始点と隣の押せる要素の位置を採る
+
+出典: 回帰(`Scripts/regress.py --ios-xcuitest`・M1Max の E2EY-RN/ios-xcuitest・62_高さの揃わないグリッド S0020)
+- 観測: `element not found: id=stag_59 — it is only partly inside its scrolling container, and a drag to bring it in would start beside a pressable element, so no drag or swipe was sent (stopped after 1 scroll(s))`・`round 1: (4,874 193x170) (moved 707 of 874, content went up) clipped by (0,149 402x725) clip recovery not sent`。直後の同じ機械・同じプロファイルで 3/3 緑
+- 原因の観測: 未観測 — 寄せの門は1回目の読みでは `refusingStartBesidePressables: !contentEverMoved` が常に真(contentEverMoved が立つのは同じ周回の後ろ)= 1回目の払いの止まる位置が近い回だけ断る、までコードで読んだ。始点の位置は記録に無い
+- 次の一手: 赤の回の trace に寄せの始点と隣の押せる要素を残す(測る口)か、反復で赤を拾って木を採る
+
 ### OI-874 RN(iOS)の in-app の木で縦の一覧の id が落ち、本番(inapp-boost)の `scrollToTop(scrollFrame: "#list_nested")` が「matched nothing … Fix the scrollFrame selector」で赤(作成の XCUITest では通る)
 - 状態: 再現済み
 - 確認: 56187b308(2026-12-15 のシナリオ作成の評価 18回目・ip_e2ey_rn)
