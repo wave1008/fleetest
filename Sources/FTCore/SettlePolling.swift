@@ -31,3 +31,13 @@ enum SettlePolling {
 
     static let scrollSettleIntervalMs = 100
 }
+
+/// `StepExecutor.settledTreeCarry` の中身。`readEnd` = その木を読み終えた時刻・`stableFor` = 静止を見た2枚の読みの間隔
+struct SettledTreeCarry {
+    let snapshot: SnapshotResponse
+    let readEnd: ContinuousClock.Instant
+    let stableFor: Duration
+
+    /// `now` がまだ静止を見た間隔の内か
+    func stillCovers(at now: ContinuousClock.Instant) -> Bool { now - readEnd <= stableFor }
+}

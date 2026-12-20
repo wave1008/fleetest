@@ -28,6 +28,7 @@ extension StepExecutor {
         // 慣性が止まるまで待つ。ランナー側は /swipe を整定対象から外している(そこで待っても
         // budget 内に収束しないため)ので、直後に tap する書き方をここで支える
         let settledAfter = skippingSettle(step) ? nil : try await settledSignature(phase: &phase)
+        if settledAfter != nil { carrySettledTreeToNextStep() }
         let settled = settledAfter?.settled ?? true
         var notes: [String] = []
         if viaXCUITest { notes.append("fell back to XCUITest") }
@@ -698,6 +699,7 @@ extension StepExecutor {
             if try await swipeWithFallback(kind.fingerDirection, guardingKeyboardIn: flickBefore, phase: &phase) { viaXCUITest = true }
         }
         let settledAfter = skippingSettle(step) ? nil : try await settledSignature(phase: &phase)
+        if settledAfter != nil { carrySettledTreeToNextStep() }
         let settled = settledAfter?.settled ?? true
         var notes: [String] = []
         if let note = pendingScrollFrameNote { notes.append(note) }

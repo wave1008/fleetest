@@ -417,9 +417,9 @@ extension BridgeAPI {
     }
 }
 
-/// XCUITest ランナーが送る `ElementInfo.visibleFrame` の決め方(`BridgeRouter+Snapshot.clippedVisibleFrame` が XCTest の `visibleFrame` を読んで渡す)。
+/// XCUITest ランナーが送る `ElementInfo.visibleFrame` の決め方(`BridgeRouter+Snapshot.gather` が自分の枠と親の可視域の重なり = 祖先の枠で切った可視域を `read` に渡す)。
 /// 送るのは画面で切った枠と `BridgeCoordinateTapTarget.clipTolerance`(端数を吸う同じ見逃し幅)を越えて違う縁があるときだけ(画面の縁だけで切れた分は送らない)。
-/// 読めた値が空・null・無限・非有限 = 大きさ 0(原点は枠。丸ごと切られたか、XCTest が値を返さなかったかは区別できない)。大きさ 0 の要素・読めない・画面の外の要素は nil
+/// 渡された値が空・null・無限・非有限 = 大きさ 0(原点は枠 = 祖先で丸ごと切られた)。大きさ 0 の要素・`read` が nil・画面の外の要素は nil
 public enum RunnerVisibleFrame {
     public static func report(read: CGRect?, frame: CGRect, screen: CGRect) -> FTRect? {
         guard let read, frame.width > 0, frame.height > 0 else { return nil }  // 大きさ 0 の要素は visibleFrame が常に空 = 切られたと区別できない

@@ -231,8 +231,9 @@ extension StepExecutor {
               !AbsenceStep.passes(step) else { return nil }
         if let action = step.action, Self.runsWithoutTheApp.contains(action) { return nil }
         guard let running = appProcessRunning, await running(bundleID) == false,
-              let tree = try? await driver.snapshot(),
-              step.locator == nil || LocatorResolver.resolve(step: step, in: tree) == nil else { return nil }
+              let tree = try? await driver.snapshot() else { return nil }
+        settledTreeCarryThisStep = nil   // この読みがブリッジの ref の表を作り直した = 前のステップの木は使えない(settledTreeCarry の ①)
+        guard step.locator == nil || LocatorResolver.resolve(step: step, in: tree) == nil else { return nil }
         let what = step.locator == nil
             ? (FrontActingStep.typesIntoFocus(step)
                 ? (step.action == "clearInput"

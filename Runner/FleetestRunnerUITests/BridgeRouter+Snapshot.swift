@@ -50,7 +50,7 @@ extension BridgeRouter {
         var pendingFrameless: [(label: String, parent: Int?)] = []
         if overlayWindowIndices.isEmpty {
             gather(node, depth: depth, screen: screen, insideWebView: insideWebView,
-                   parent: nil,
+                   parentVisible: nil, parent: nil,
                    gathered: &gathered,
                    keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints, frameless: &pendingFrameless)
         } else {
@@ -66,7 +66,7 @@ extension BridgeRouter {
             for (index, window) in node.children.enumerated() {
                 let start = gathered.count
                 gather(window, depth: depth + 1, screen: screen, insideWebView: insideWebView,
-                       parentLink: rootLink,
+                       parentLink: rootLink, parentVisible: node.frame,
                        parent: rootIncluded ? 0 : nil,
                        gathered: &gathered,
                        keyboardFrame: &keyboardFrame, offscreenHints: &offscreenHints, frameless: &pendingFrameless)
@@ -174,6 +174,7 @@ extension BridgeRouter {
                         insideWebView: Bool,
                         rescale inherited: AXFrameRescale? = nil,
                         parentLink: NodeLink? = nil,
+                        parentVisible: CGRect?,
                         parent: Int?,
                         gathered: inout [Gathered],
                         keyboardFrame: inout CGRect?,
@@ -188,6 +189,10 @@ extension BridgeRouter {
         }
         if node.elementType == .keyboard || node.elementType == .key { return }
         let link = NodeLink(node, parent: parentLink)
+        // 祖先の枠で切った可視域(`ElementInfo.visibleFrame` の元。送るかは `RunnerVisibleFrame.report`)。**XCTest の非公開 `visibleFrame` を読まない** ——
+        // 要素ごとに祖先まで計算し直し、1段ごとにデバッグログを組んで Xcode へ送るので、読み取りの所要の約3割を占めた(採取)。
+        // 自分の枠と親の可視域の重なりで、地図・設定・Safari 等の全要素で XCTest の値と送る値が一致した(DR-351)。固定: `RunnerVisibleFrameSourceTests`
+        let ownVisible = parentVisible.map { node.frame.intersection($0) } ?? node.frame
         // WebView は入れ子で複数出る(Compose iOS の interop ラッパで実測3重)。外側だけ残さないと
         // `.webView[1]` がどれを指すか読めない。Android ブリッジの nestedWebView と同じ規則
         let isWebView = node.elementType == .webView
@@ -199,7 +204,7 @@ extension BridgeRouter {
         if isWebView && insideWebView {
             for child in node.children {
                 gather(child, depth: depth, screen: screen, insideWebView: true, rescale: rescale,
-                       parentLink: link, parent: parent,
+                       parentLink: link, parentVisible: ownVisible, parent: parent,
                        gathered: &gathered,
                        keyboardFrame: &keyboardFrame,
                        offscreenHints: &offscreenHints, frameless: &frameless)
@@ -210,7 +215,7 @@ extension BridgeRouter {
         if included {
             var info = makeInfo(node, frame: frame, ref: 0, depth: depth)
             // 写した枠(Flutter の縮んだ木)は visibleFrame と座標系が違うので送らない
-            if frame == node.frame { info.visibleFrame = Self.clippedVisibleFrame(node, screen: screen) }
+            if frame == node.frame { info.visibleFrame = RunnerVisibleFrame.report(read: ownVisible, frame: node.frame, screen: screen) }
             gathered.append(Gathered(info: info, frame: frame, link: link, parent: parent))
         } else if insideWebView, offscreenHints.count < BridgeAPI.maxSnapshotElements,
                   isOffscreenHintCandidate(node, screen: screen) {
@@ -236,7 +241,7 @@ extension BridgeRouter {
             let before = gathered.count
             gather(child, depth: depth + 1, screen: screen,
                    insideWebView: insideWebView || isWebView, rescale: rescale,
-                   parentLink: link, parent: childParents.parent,
+                   parentLink: link, parentVisible: ownVisible, parent: childParents.parent,
                    gathered: &gathered, keyboardFrame: &keyboardFrame,
                    offscreenHints: &offscreenHints, frameless: &frameless)
             // 先頭の子が自分の ref を持った(= その子の直後に集めた最初の要素がその子)ときだけ付け替える
@@ -244,15 +249,6 @@ extension BridgeRouter {
                 isFirst: at == 0,
                 gatheredIndexIfKept: gathered.count > before && gathered[before].link?.node === child ? before : nil)
         }
-    }
-
-    /// `ElementInfo.visibleFrame`: XCTest の非公開 `visibleFrame`(祖先の枠で切った可視域)を読み、送るかは `RunnerVisibleFrame.report`(ホストと共有・単体テストあり)
-    private static func clippedVisibleFrame(_ node: XCUIElementSnapshot, screen: CGRect) -> FTRect? {
-        var read: CGRect?
-        _ = FTCatchObjCException({
-            read = ((node as AnyObject).value(forKey: "visibleFrame") as? NSValue)?.cgRectValue
-        })
-        return RunnerVisibleFrame.report(read: read, frame: node.frame, screen: screen)
     }
 
     /// 本当のクラス名(`XC_kAXXCAttributeElementType`。属性 5004 は Flutter の容器も `UIAccessibilityElement` と返すので使えない)。

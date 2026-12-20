@@ -22,7 +22,7 @@ final class PickerValueWireTests: XCTestCase {
         XCTAssertEqual(stub.paths, ["POST /pickerValue"])
         let sent = try JSONDecoder().decode(PickerValueRequest.self,
                                             from: Data(try XCTUnwrap(stub.body(for: "POST /pickerValue")).utf8))
-        XCTAssertEqual(sent.candidates, ["19"], "候補は1本ずつ送る(合えば残りは送らない)")
+        XCTAssertEqual(sent.candidates, ["19", "19時"], "残りの候補をまとめて送る(ランナーが合った所で止まる)")
         XCTAssertEqual(sent.frame, frame, "ref ではなく frame で指す(inapp-boost モードの ref は別名前空間)")
     }
 
@@ -51,16 +51,47 @@ final class PickerValueWireTests: XCTestCase {
         }
     }
 
-    /// 1つ目の候補で値が動いても合わなければ、次の候補を別のリクエストで試す
+    /// 1つ目の候補で値が動いても合わなければ、残りの候補を次のリクエストで試す(ランナーは動いたら止まる = 試したのは1本)
     func testPickerSearchTriesNextCandidateWhenFirstOnlyMovedTheWheel() async throws {
         var sent: [String] = []
-        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock", startingValue: "9 o’clock") { c in
+        var batches: [[String]] = []
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock", startingValue: "9 o’clock") { cs in
+            let c = cs[0]
             sent.append(c)
+            batches.append(cs)
             return PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : "14 o’clock", tried: [c])
         }
         XCTAssertEqual(sent, ["14", "14 o’clock"])
+        XCTAssertEqual(batches, [["14", "14 o’clock"], ["14 o’clock"]], "残りの候補をまとめて送り、止まった所から続ける")
         XCTAssertEqual(outcome.value, "14 o’clock")
         XCTAssertEqual(outcome.steps, 2)
+    }
+
+    /// ランナーが行に無い候補を飛ばして次で合わせた(1リクエストで2本試した)なら、往復は1回で済む
+    func testPickerSearchLetsTheRunnerSkipARejectedCandidateInOneRequest() async throws {
+        var batches: [[String]] = []
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["07", "7"], wanted: "7", startingValue: "10") { cs in
+            batches.append(cs)
+            return PickerValueResponse(matched: "7", value: "7", tried: cs, note: "not one of the possible values")
+        }
+        XCTAssertEqual(batches, [["07", "7"]])
+        XCTAssertEqual(outcome.value, "7")
+        XCTAssertEqual(outcome.steps, 2)
+    }
+
+    /// 試した数の答えが壊れていても止まらずに回り切る: 0本は1本と数えて進み、送った本数より多ければ全部試したと数える(撃ち直さない)
+    func testPickerSearchCountsAnImplausibleTriedSafely() async throws {
+        var batches: [[String]] = []
+        do {
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14時", "14 o’clock"], wanted: "14",
+                                                         startingValue: "12 o’clock") { cs in
+                batches.append(cs)
+                return PickerValueResponse(matched: nil, value: "12 o’clock", tried: batches.count == 1 ? [] : ["a", "b", "c"])
+            }
+            XCTFail()
+        } catch DriverError.badResponse {
+            XCTAssertEqual(batches, [["14", "14時", "14 o’clock"], ["14時", "14 o’clock"]])
+        }
     }
 
     // 最初の候補への断り(未達が確定)は staleRef のまま通す = ホストが引き直せる。後の候補への断りは前の候補が届いた後なので引き直さない
@@ -74,7 +105,8 @@ final class PickerValueWireTests: XCTestCase {
         }
         var sent = 0
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock", startingValue: "9 o’clock") { c in
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14 o’clock", startingValue: "9 o’clock") { cs in
+                let c = cs[0]
                 sent += 1
                 if sent > 1 { throw DriverError.staleRef(detail: "gone") }
                 return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
@@ -88,8 +120,9 @@ final class PickerValueWireTests: XCTestCase {
 
     func testPickerSearchReportsLastReadValueAndAllTriedWhenNothingMatches() async throws {
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { c in
-                PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : nil, tried: [c], note: "n-\(c)")
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { cs in
+                let c = cs[0]
+                return PickerValueResponse(matched: nil, value: c == "14" ? "12 o’clock" : nil, tried: [c], note: "n-\(c)")
             }
             XCTFail()
         } catch DriverError.badResponse(let status, let body) {
@@ -102,7 +135,8 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchRunsAnotherRoundWhileTheValueKeepsMoving() async throws {
         var wheel = 9
         var sent: [String] = []
-        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { c in
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "9 o’clock") { cs in
+            let c = cs[0]
             sent.append(c)
             if c == "14 o’clock" { wheel = min(wheel + 1, 14) } else if wheel < 12 { wheel = min(wheel + 3, 12) }
             return PickerValueResponse(matched: nil, value: "\(wheel) o’clock", tried: [c])
@@ -115,7 +149,8 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchStopsWhenARoundEndsOnAValueSeenBefore() async throws {
         var sent = 0
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "12 o’clock") { c in
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "12 o’clock") { cs in
+                let c = cs[0]
                 sent += 1
                 return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
             }
@@ -130,7 +165,8 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchContinuesWhenARoundMovedButEndedOnTheStartingValue() async throws {
         var script = ["12 o’clock", "13 o’clock", "14 o’clock"]
         var sent = 0
-        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "13 o’clock") { c in
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "13 o’clock") { cs in
+            let c = cs[0]
             sent += 1
             return PickerValueResponse(matched: nil, value: script.removeFirst(), tried: [c])
         }
@@ -142,7 +178,8 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchTreatsAFormatOnlyDifferenceFromTheStartAsNotMoved() async throws {
         var sent = 0
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "13") { c in
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: "13") { cs in
+                let c = cs[0]
                 sent += 1
                 return PickerValueResponse(matched: nil, value: "13 o’clock", tried: [c])
             }
@@ -153,8 +190,9 @@ final class PickerValueWireTests: XCTestCase {
     // 先頭の整数が同じでも別の行("1" → "1.5")へ動いたら動いたと数え、次の巡で届く
     func testPickerSearchCountsAMoveToARowSharingTheLeadingIntegerAsMoved() async throws {
         var script = ["1.5", "1.5", "2"]
-        let outcome = try await BridgeClient.searchPickerValue(candidates: ["2", "2.0"], wanted: "2", startingValue: "1") { c in
-            PickerValueResponse(matched: nil, value: script.removeFirst(), tried: [c])
+        let outcome = try await BridgeClient.searchPickerValue(candidates: ["2", "2.0"], wanted: "2", startingValue: "1") { cs in
+            let c = cs[0]
+            return PickerValueResponse(matched: nil, value: script.removeFirst(), tried: [c])
         }
         XCTAssertEqual(outcome.value, "2")
     }
@@ -163,7 +201,8 @@ final class PickerValueWireTests: XCTestCase {
     func testPickerSearchWithoutStartingValueStopsAfterTwoRounds() async throws {
         var sent = 0
         do {
-            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: nil) { c in
+            _ = try await BridgeClient.searchPickerValue(candidates: ["14", "14 o’clock"], wanted: "14", startingValue: nil) { cs in
+                let c = cs[0]
                 sent += 1
                 return PickerValueResponse(matched: nil, value: "12 o’clock", tried: [c])
             }

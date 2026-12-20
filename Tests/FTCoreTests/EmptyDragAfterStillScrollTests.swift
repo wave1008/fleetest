@@ -1,4 +1,4 @@
-// 探索の動きが慣性を残さなかった(Flutter の in-app の送りだけ)ときは、見つけた後の空打ちを撃たない
+// 探索の動きが慣性を残さなかった(Flutter・Compose の in-app の送り。DR-349)ときは、見つけた後の空打ちを撃たない
 // (StepExecutor.swipeLeavesNoInertia)。空打ち自身が慣性を作り、流れている間 Flutter は一覧の中の操作を塞ぐ(FD-2.2)
 
 import XCTest
@@ -42,9 +42,10 @@ final class EmptyDragAfterStillScrollTests: XCTestCase {
         XCTAssertEqual(n, 1)
     }
 
-    func testComposeInAppScrollsKeepTheEmptyDrag() async {
+    /// Compose の in-app の送りも慣性を残さない(DR-349。一覧の枠が動いた回の例外は `SlowDragNoEmptyDragTests`)
+    func testComposeInAppScrollsSkipTheEmptyDrag() async {
         let n = await emptyDrags(uiFramework: .compose, inAppPrimary: true)
-        XCTAssertEqual(n, 1)
+        XCTAssertEqual(n, 0)
     }
 
     func testThePredicate() {

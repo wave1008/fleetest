@@ -769,6 +769,8 @@ extension MCPServer {
                                     containerInference: executionDefaults(args).containerInference,
                                     fastSwipe: executionDefaults(args).fastSwipe)
         executor.notesLandscapeWithoutRotate = false
+        // 手の間でこの関数が木を撮り直さない(座標の手の前の読みは、解決を使わない手の前だけ)ので持ち越せる(StepExecutor.carriesSettledTreeBetweenSteps)
+        executor.carriesSettledTreeBetweenSteps = true
         wireAppGoneGuard(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
         wireDialogSearchGate(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
 

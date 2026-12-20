@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 369
+    public static let bridgeProtocolVersion = 370
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -799,8 +799,8 @@ public struct ElementInfo: Codable, Sendable {
     /// 追加 optional フィールドなので bridgeProtocolVersion の判断は変更側(`drawnTitle` と同じ方針)
     public var scrollExtent: ScrollExtent?
 
-    /// **祖先の枠で切った後の見えている部分**(XCUITest ランナーだけが、XCTest の `visibleFrame` を画面で切った形が、画面で切った枠と `BridgeCoordinateTapTarget.clipTolerance` を越えて違うときに送る。
-    /// 大きさ 0 = 可視域が空(丸ごと切られた、または XCTest が値を返さなかった = 区別できない。読み手は使わない)。省略 = 違わない・測っていない: in-app・Android)。塗り順ではない。読み方は `DeclaredVisibleFrame`
+    /// **祖先の枠で切った後の見えている部分**(XCUITest ランナーだけが、祖先の枠で切った可視域(XCTest の `visibleFrame` と同じ値をランナーが自分で計算する)を画面で切った形が、画面で切った枠と `BridgeCoordinateTapTarget.clipTolerance` を越えて違うときに送る。
+    /// 大きさ 0 = 可視域が空(丸ごと切られた。読み手は使わない)。省略 = 違わない・測っていない: in-app・Android)。塗り順ではない。読み方は `DeclaredVisibleFrame`
     public var visibleFrame: FTRect?
 
     public init(ref: Int, type: String, identifier: String?, label: String?, value: String?,

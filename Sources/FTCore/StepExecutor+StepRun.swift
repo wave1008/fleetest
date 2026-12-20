@@ -59,6 +59,10 @@ extension StepExecutor {
         ambiguousMatchReplacedThisStep = false
         elementLimitCeilingLatchedThisStep = false
         systemAlertAdvisoryThisStep = nil
+        systemUICoveredThisStep = false
+        // 入口の断り・検証のステップも含めて、前のステップの持ち越しはこのステップだけが受け取る(settledTreeCarry の ①)
+        settledTreeCarryThisStep = settledTreeCarry
+        settledTreeCarry = nil
         systemAlertProbeFailure = nil
         lastAlertPressFailure = nil
         // iOS の序数は木の並びに依存し、モード(in-app / XCUITest)で別の要素を指しうる(`FlowLocator.hasUnscopedOrdinal`)

@@ -1001,6 +1001,28 @@ public final class StepExecutor {
     /// E2E-CMP 09 S0010 の `#btn_async_reset` が実機 Android で 8/9)。**消費する読み自身では立て直さない**
     /// (立て直すと以後の操作が全部迂回する)。exist / textIs は座標を使わないので消費しない
     var nextResolveBypassesCache = false
+    /// 直近の `settledSignature` が2枚続けて同じ署名を見たときの木(見なかった・打ち切った回は nil)。次のステップへ渡すかは呼び手が決める
+    var lastSettleEvidence: SettledTreeCarry?
+    /// **この読みがステップの最後のデバイスとのやり取りである呼び手だけが呼ぶ**(後に操作を撃つ呼び手が呼ぶと、次のステップが操作の前の木で解決する)。
+    /// 渡すのは直前の `settledSignature` が静止を見たときだけ
+    func carrySettledTreeToNextStep() {
+        guard carriesSettledTreeBetweenSteps else { return }
+        settledTreeCarry = lastSettleEvidence
+    }
+    /// **持ち越しを使う実行器だけが true にする(既定 false)**。true にしてよいのは、ステップの間に呼び手が自分でデバイスを読まない・撃たない
+    /// 実行器だけ(ref は最後に撮った木の中でだけ有効 = 間の読みが ref の表を作り直すと、持ち越した木の ref は別の物を指す)。
+    /// 今は MCP の ft_batch だけ。DSL は `performCustom`・`ifCanSelect`・back/home 等がステップの外でドライバを直接呼ぶので使わない(DR-351)
+    public var carriesSettledTreeBetweenSteps = false
+    /// 前のステップの最後の `settledSignature` が静止を見た木(`carrySettledTreeToNextStep` が置く)。**次のステップの解決の1枚に使う**(読み直すと静止を確かめた直後の同じ木を
+    /// もう1回撮るだけ = XCUITest で1回 0.17〜0.5 秒)。使ってよいのは①次のステップが `executeStep` の入口で受け取った(検証を含め、間にステップが挟まらない。
+    /// 受け取りは `settledTreeCarryThisStep`)②システムの UI が覆っていなかった(`waitOutSystemUI` が閉じた・待った木は古い)③探すためのスクロールをしていない
+    /// ④入口までの経過が静止を見た2枚の間隔(`stableFor`)以内 = 同じ長さの静止を見た根拠の内(呼び手が間で寝ていれば読み直す)。
+    /// 起動直後の配置待ち(`pendingLaunchSettle`)と、この1枚より上限を上げた読み(`elementLimitCeilingLatchedThisStep`)にも使わない(DR-351)
+    var settledTreeCarry: SettledTreeCarry?
+    /// このステップが入口で受け取った持ち越し(`executeAction` の解決が1回だけ取り出す = 撃ち直しの2回目は読み直す)
+    var settledTreeCarryThisStep: SettledTreeCarry?
+    /// このステップで `waitOutSystemUI` がシステムの UI に覆われていると見た(`settledTreeCarry` の②)
+    var systemUICoveredThisStep = false
     /// 画面を動かす操作(`StepAction.mayChangeScreen`)が成功した後、**次のアサーションの最初の1読み**を迂回にする印
     /// (`assertionSnapshot` が消費する)。`nextResolveBypassesCache` と別なのは、あちらはアサーションが消費しない(座標を使わない)ため、
     /// 流用すると操作の後の全アサーションが毎回迂回してしまうから

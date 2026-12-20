@@ -37,6 +37,7 @@ extension StepExecutor {
         var start = clock.now
         var probe = await probeSystemAlert(fb, phase: &phase)
         guard SystemUIGate.isCovered(probe) else { return nil }
+        systemUICoveredThisStep = true
 
         let deadline = clock.now.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout))
         var backoff = PollBackoff()

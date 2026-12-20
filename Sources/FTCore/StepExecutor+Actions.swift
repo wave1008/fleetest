@@ -43,6 +43,9 @@ extension StepExecutor {
         if action == "waitForSettle", let violation = waitForSettleViolation(for: step) {
             return StepOutcome(status: .failed(violation))
         }
+        // 前のステップが静止を確かめた木(settledTreeCarry の doc)。このステップの最初の解決でしか使わない
+        let carriedTree = settledTreeCarryThisStep
+        settledTreeCarryThisStep = nil
         let clock = ContinuousClock()
         let actionStart = clock.now   // waitForSettle の待ち時間(範囲の要素の解決を含む)の起点
         cachedScreenshot = nil   // 画面を変える操作 → occlusion-guard スクショ再利用を無効化
@@ -234,7 +237,13 @@ extension StepExecutor {
         nextResolveBypassesCache = false
         var snapshot: SnapshotResponse
         do {
-            snapshot = try await freshSnapshot(freshness)
+            if let carriedTree, !searchSwiped, !systemUICoveredThisStep, !pendingLaunchSettle,
+               !elementLimitCeilingLatchedThisStep, carriedTree.stillCovers(at: clock.now) {
+                snapshot = carriedTree.snapshot
+                lastTreeThisStep = snapshot; observeTreeAfterLastInteraction(snapshot.elements)
+            } else {
+                snapshot = try await freshSnapshot(freshness)
+            }
         } catch where action == "select" && StepFailureKind.of(thrown: error) == .appStoppedBySession {
             // 止めたアプリの select は空要素(Android と同じ)。次の検証が app-stopped-by-session で赤になる
             return StepOutcome(status: .skipped(selectEmptyReason), selectNotFound: true)
@@ -1258,6 +1267,7 @@ extension StepExecutor {
                     }
                 }
                 driverFallback = Self.joinNotes(driverFallback, Self.pickerCarryNote([], shifted))
+                carrySettledTreeToNextStep()   // 戻しの撃ちは読み(settledSignature)で終わる = 最後のやり取りは読み
             }
         case "setSliderValue":
             guard let wanted = step.text.flatMap(Double.init) else {

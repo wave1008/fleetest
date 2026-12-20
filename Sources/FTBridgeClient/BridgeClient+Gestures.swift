@@ -317,16 +317,17 @@ extension BridgeClient {
 
     /// XCUITest ランナー(POST /pickerValue)。候補は `PickerValueMatch.iosCandidates`。**合ったかの判定はここ(ホスト)** ——
     /// ランナーは最後に読めた値を返すだけ。読めない・合わないときは事実(止まった値・試した候補)を言って 422 で投げる。
-    /// **候補は1本ずつ別のリクエストで送る**: ランナーは「値が動いた」時点で残りの候補を試さずに止まるので、
-    /// まとめて送ると行の文字の違う候補("14" → 9時から12時へ動いて止まり "14 o’clock" を試さない)に届かない
+    /// **残りの候補をまとめて送り、ランナーが止まった所(`tried` の数)から続ける**: ランナーは XCTest に断られた候補
+    /// (行に無い値 = 動かさずに投げる)を飛ばして次を試し、値が動いたら残りを試さずに止まる。止まった後の候補("14" で 9時から12時へ
+    /// 動いた後の "14 o’clock")は次のリクエストで送る = 1本ずつ送るのと同じ順に試し、外れの候補の往復(1回 約 0.3 秒)だけを省く(DR-351)
     public func setPickerValue(ref: Int, frame: FTRect, identifier: String?, currentValue: String?,
                                value: String) async throws -> PickerValueOutcome {
         beginAction()
         let candidates = PickerValueMatch.iosCandidates(current: currentValue ?? "", wanted: value)
-        let adjust: (String) async throws -> PickerValueResponse = { candidate in
-            // 1リクエスト = 候補1つ = 操作1回ぶんの上限
-            try await self.post("/pickerValue", body: PickerValueRequest(frame: frame, identifier: identifier, candidates: [candidate]),
-                                timeout: self.interactionTimeout)
+        let adjust: ([String]) async throws -> PickerValueResponse = { batch in
+            // 上限は候補1つ = 操作1回ぶん × 送る本数(ランナーは候補ごとに adjust を1回撃つ)
+            try await self.post("/pickerValue", body: PickerValueRequest(frame: frame, identifier: identifier, candidates: batch),
+                                timeout: self.interactionTimeout * Double(max(1, batch.count)))
         }
         do {
             return try await Self.searchPickerValueOrStop(candidates: candidates, wanted: value, startingValue: currentValue,
@@ -338,7 +339,7 @@ extension BridgeClient {
                 frame: frame, stoppedAt: stopped.read, wanted: value,
                 tap: { x, y in try await self.tap(x: x, y: y) },
                 read: { try await self.pickerWheelValue(at: frame) },
-                restore: { try await adjust($0).value })
+                restore: { try await adjust([$0]).value })
             let changes: [PickerValueMatch.WheelChange]
             if sample.tapped, let before, let after = try? await snapshot().elements {
                 changes = PickerValueMatch.siblingWheelChanges(before: before, after: after, target: frame)
@@ -414,7 +415,7 @@ extension BridgeClient {
     /// 一巡の終わりの値が前の巡の終わりに見た値に戻ったとき(往復)** = 行は有限なので必ず止まる(回数の定数は置かない)。
     /// **開始時の値を「見た値」に数えない** —— 1つ目の候補が逆へ回し 2つ目が手前で止まると、巡の終わりが開始時の値に戻るのに次の巡で届く(13 → 12 → 13 → 14)
     static func searchPickerValue(candidates: [String], wanted: String, startingValue: String?,
-                                  send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
+                                  send: ([String]) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
         do {
             return try await searchPickerValueOrStop(candidates: candidates, wanted: wanted, startingValue: startingValue, send: send)
         } catch let stopped as PickerSearchStopped {
@@ -423,8 +424,10 @@ extension BridgeClient {
     }
 
     /// `searchPickerValue` の本体。読めた値で止まった(合わなかった)回だけ `PickerSearchStopped` で投げる(呼び手が行の見本を足す)
+    /// `send` は残りの候補を受け取り、ランナーが試した分を `tried` に返す。空の答えは1本と数える(必ず進む)・送った本数を超える答えは全部試したと数える
+    /// (試したかもしれない候補を撃ち直さない)
     static func searchPickerValueOrStop(candidates: [String], wanted: String, startingValue: String?,
-                                        send: (String) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
+                                        send: ([String]) async throws -> PickerValueResponse) async throws -> PickerValueOutcome {
         var tried: [String] = []
         var lastRead: String?
         var lastNote: String?
@@ -437,15 +440,18 @@ extension BridgeClient {
         while true {
             let roundStart = lastRead ?? startingValue
             var movedThisRound = false
-            for candidate in candidates {
+            var next = candidates.startIndex
+            while next < candidates.endIndex {
                 let res: PickerValueResponse
                 do {
-                    res = try await send(candidate)
+                    res = try await send(Array(candidates[next...]))
                 } catch DriverError.staleRef(let detail) where !tried.isEmpty {
                     // 撃ち直してよいのは最初の候補への断りだけ(未達が確定)。前の候補が届いた後の「枠が無い」は、届いた操作の後なので撃ち直さない
                     throw DriverError.badResponse(status: 422, body: detail)
                 }
-                tried.append(candidate)
+                let count = min(max(res.tried.count, 1), candidates.endIndex - next)
+                tried += candidates[next..<(next + count)]
+                next += count
                 if let note = res.note { lastNote = note }
                 guard let read = res.value else { continue }
                 // 表記の違い("13" と "13 o’clock")は動いたと数えない(木の値とランナーの読みは書き方が揃わない)。"1" と "1.5" は別の行

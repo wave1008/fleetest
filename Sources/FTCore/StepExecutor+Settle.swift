@@ -569,6 +569,15 @@ extension StepExecutor {
         var previousElements = last.elements
         var lastSnapshotMs = DurationConversion.milliseconds(clock.now - start)
         phase.snapshotMs += lastSnapshotMs
+        var previousReadEnd = clock.now
+        lastSettleEvidence = nil
+        /// 2枚続けて同じ署名を見た = 次のステップへ渡せる(渡すのは呼び手 = `carrySettledTreeToNextStep`)。
+        /// 静止の間隔は読み終わりどうしの差だが、2枚目の読みの所要は眠った時間ぶんまでしか数えない(読みが遅かった回に窓だけ伸ばさない)
+        func carrying(_ tree: SnapshotResponse, readStart: ContinuousClock.Instant) {
+            let end = clock.now
+            let slept = readStart - previousReadEnd
+            lastSettleEvidence = SettledTreeCarry(snapshot: tree, readEnd: end, stableFor: min(end - previousReadEnd, slept * 2))
+        }
         // 変位の履歴(古い順)。**縮んでいる間は待つ**ので、周回上限は日常的には当たらない
         var motion: [Double?] = []
         for poll in 0..<Self.scrollSettleMaxDeceleratingPolls {
@@ -583,15 +592,16 @@ extension StepExecutor {
             let current = signature(last)
             lastSnapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += lastSnapshotMs
-            if current == previous { return (current, last, true, !motion.isEmpty) }
+            if current == previous { carrying(last, readStart: start); return (current, last, true, !motion.isEmpty) }
             let displacement = SettleMotion.displacement(from: previousElements, to: last.elements)
             // 名前のある要素が全部 restThresholdPt 以内しか動かず、要素の出入りも無ければ止まったとみなす
             // (フリングの尾は署名が一致しないまま這い続ける。settleAfterScroll と同じ規律)
             if let displacement, restsWithinThreshold(displacement),
                last.elements.count == previousElements.count {
-                return (current, last, true, true)
+                return (current, last, true, true)   // 動きは閾値の内で残る = 次の解決は読み直す(控えない)
             }
             motion.append(displacement)
+            previousReadEnd = clock.now
             previous = current
             previousElements = last.elements
             // 基本予算(6周)を超えて回すのは**まだ減速しているとき**だけ。
