@@ -109,8 +109,30 @@ public enum TextNormalization: String, Sendable, CaseIterable {
     /// 改行・タブ等)と区切り(`\p{Z}`)。`\A`〜`\z` で全体を縛る(`$` は末尾の改行の前でも一致する)
     static let blankPattern = #"\A[\p{White_Space}\p{Z}]*\z"#
 
+    /// `slowApply` の規則に掛かる文字(U+0020 以外の空白・`isInvisibleScalar` = 結合子・異体字セレクタ・CGJ を含む)を1つも含まないか。
+    /// 含まなければクラスタごとの処理は入力をそのまま写すので、`apply` はクラスタに分けずに返す(セレクタの照合の CPU の大半を占めていた)。
+    /// **`slowApply` に規則を足したら、その文字をここでも弾く**(弾かないと速い経路が規則を飛ばす)。結合文字(U+0301 等)はどの規則にも掛からないので通す。
+    /// 等価は `TextNormalizationFastPathTests` が実アプリのコーパスと境界の形で固定
+    static func passesThrough(_ s: String) -> Bool {
+        for scalar in s.unicodeScalars {
+            let v = scalar.value
+            if v >= 0x20 && v <= 0x7E { continue }
+            if v < 0x80 { return false }
+            if scalar.properties.isWhitespace || isInvisibleScalar(scalar) { return false }
+        }
+        return true
+    }
+
     public func apply(_ s: String) -> String {
         guard self != .strict else { return s }
+        if Self.passesThrough(s) {
+            guard self == .selector, s.utf8.contains(0x20) else { return s }
+            return s.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        }
+        return slowApply(s)
+    }
+
+    func slowApply(_ s: String) -> String {
         var out = ""
         out.reserveCapacity(s.count)
         for cluster in s {
