@@ -32,6 +32,12 @@ extension StepExecutor {
 
 extension StepExecutor {
     /// setPickerValue の後で他の輪が動いたときの注記(戻した輪 / 戻していない・戻せなかった輪)。両方空なら nil
+    /// ft_batch で落ち着き確認を省いて続けたピッカーの手の間に、どの手も合わせていない輪が変わった(最後の手が言う。`pickerRunBaseline`)
+    static func pickerRunChangeNote(_ changes: [PickerValueMatch.WheelChange]) -> String? {
+        changes.isEmpty ? nil : "another picker wheel changed during these picker steps: "
+            + changes.map { "\"\($0.before)\" → \"\($0.after)\"" }.joined(separator: ", ")
+    }
+
     static func pickerCarryNote(_ restored: [PickerValueMatch.WheelChange], _ remaining: [PickerValueMatch.WheelChange]) -> String? {
         var parts: [String] = []
         if !restored.isEmpty {

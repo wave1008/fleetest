@@ -1197,6 +1197,16 @@ extension StepExecutor {
             if TextNormalization.isBlank(wanted) {
                 return StepOutcome(status: .failed("setPickerValue needs a non-empty value to set"))
             }
+            // 前の手が落ち着き確認を省いた(`nextStepSetsPicker`)。輪の並びが前の手の撃つ前と違えば、止まり切る前の木かもしれない =
+            // 落ち着いてから解決し直す(この手はまだ輪を回していない。型・本数の断りもこの後 = 落ち着く前の木で誤って断らない)。
+            // 同じなら、この木の輪はその後に値が動いただけ
+            if let deferred = pickerDeferredTree {
+                pickerDeferredTree = nil
+                if !PickerValueMatch.sameWheelFrames(deferred, snapshot.elements) {
+                    _ = try await settledSignature(phase: &phase)
+                    return try await executeAction(action, step: step, fingerprint: fingerprint, phase: &phase)
+                }
+            }
             // 対象は pickerWheel(iOS)/ NumberPicker(Android)1本。型違い・複数本は撃たずに断る(別のホイールを回さない)
             guard element.type == "pickerWheel" else {
                 return StepOutcome(status: .failed(Self.setPickerValueNotAWheelMessage(
@@ -1221,7 +1231,15 @@ extension StepExecutor {
                 driverFallback = Self.joinNotes(driverFallback, "picker now reads \"\(picked.value)\"")
             }
             // **Android で段を送った回は整定を省いても1回読む**(1段ずつ送るので隣の輪を繰りうる。読まないとツールがずらした値のまま緑になる)
-            let skipSettle = skippingSettle(step)
+            var skipSettle = skippingSettle(step)
+            // ft_batch で次の手もピッカー(iOS): 落ち着き確認は次の手へ任せる(次の手が解決で読む。輪の並びの確かめは次の手の冒頭)
+            if !skipSettle, !isAndroid, nextStepSetsPicker {
+                skipSettle = true
+                pickerDeferredTree = snapshot.elements
+                let base = pickerRunBaseline?.tree ?? snapshot.elements
+                pickerRunBaseline = (base, (pickerRunBaseline?.set ?? [])
+                    + [(PickerValueMatch.frameInBase(element.frame, base: base, tree: snapshot.elements), wanted)])
+            }
             if !skipSettle || (isAndroid && (picked?.steps ?? 0) > 0) {
                 let settled = try await settledSignature(phase: &phase)
                 if !settled.settled {
@@ -1267,6 +1285,15 @@ extension StepExecutor {
                     }
                 }
                 driverFallback = Self.joinNotes(driverFallback, Self.pickerCarryNote([], shifted))
+                // 落ち着き確認を省いて続いた手の間の変化: 連続の最初の手の前の木と比べて言う(合わせた輪は頼んだ値から。この手の輪と上で言った分は除く)
+                if let run = pickerRunBaseline {
+                    let inBase = { (frame: FTRect) in PickerValueMatch.frameInBase(frame, base: run.tree, tree: snapshot.elements) }
+                    let runChanges = PickerValueMatch.runWheelChanges(base: run.tree, final: settled.snapshot.elements, set: run.set,
+                                                                      excluding: inBase(element.frame))
+                        .filter { change in !shifted.contains { inBase($0.frame) == change.frame } }
+                    driverFallback = Self.joinNotes(driverFallback, Self.pickerRunChangeNote(runChanges))
+                }
+                pickerRunBaseline = nil
                 carrySettledTreeToNextStep()   // 戻しの撃ちは読み(settledSignature)で終わる = 最後のやり取りは読み
             }
         case "setSliderValue":

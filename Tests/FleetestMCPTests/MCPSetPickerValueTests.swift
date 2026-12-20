@@ -168,6 +168,30 @@ final class MCPSetPickerValueTests: XCTestCase {
         XCTAssertTrue(draft.contains("setPickerValue(\"#minute\", \"30\")"), draft)
     }
 
+    /// ft_batch で次の手も setPickerValue の iOS の手は落ち着き確認を省く(次の手の解決の読み1回だけ。`StepExecutor.nextStepSetsPicker`)。
+    /// 次がピッカーでなければ今どおり確かめる(読み2回以上)
+    func testBatchSkipsTheSettleOnlyBetweenPickers() async throws {
+        func readsBetweenFirstTwoSends(_ steps: String, second: String) async throws -> Int {
+            let (server, fake) = make()
+            _ = try await server.call(tool: "ft_batch", args: ["steps": steps])
+            guard let first = fake.calls.firstIndex(where: { $0.hasPrefix("setPickerValue(ref:1,") }),
+                  let next = fake.calls[(first + 1)...].firstIndex(where: { $0.hasPrefix(second) }) else {
+                XCTFail("2手目まで撃っていない: \(fake.calls)"); return -1
+            }
+            return fake.calls[first..<next].filter { $0.hasPrefix("snapshot") }.count
+        }
+        let betweenPickers = try await readsBetweenFirstTwoSends("setPickerValue '#hour' '19'; setPickerValue '#minute' '30'",
+                                                                 second: "setPickerValue(ref:2,")
+        XCTAssertEqual(betweenPickers, 1, "次がピッカーなら落ち着き確認を省き、次の手の解決だけ読む")
+        let beforeTap = try await readsBetweenFirstTwoSends("setPickerValue '#hour' '19'; tap '#ok'", second: "tap")
+        XCTAssertGreaterThanOrEqual(beforeTap, 2, "次がピッカーでなければ落ち着きを確かめる")
+        // 最後のピッカーの手は確かめる(次の手を見る・置いた値を手ごとに置き直す)
+        let (server, fake) = make()
+        _ = try await server.call(tool: "ft_batch", args: ["steps": "setPickerValue '#hour' '19'; setPickerValue '#minute' '30'"])
+        guard let last = fake.calls.lastIndex(where: { $0.hasPrefix("setPickerValue(ref:2,") }) else { return XCTFail("\(fake.calls)") }
+        XCTAssertGreaterThanOrEqual(fake.calls[last...].filter { $0.hasPrefix("snapshot") }.count, 2, "\(fake.calls)")
+    }
+
     func testBatchLineBuildsTheStep() async throws {
         let (server, fake) = make()
         _ = try await server.call(tool: "ft_batch", args: ["steps": "setPickerValue '#hour' '19'"])

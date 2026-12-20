@@ -1013,6 +1013,16 @@ public final class StepExecutor {
     /// 実行器だけ(ref は最後に撮った木の中でだけ有効 = 間の読みが ref の表を作り直すと、持ち越した木の ref は別の物を指す)。
     /// 今は MCP の ft_batch だけ。DSL は `performCustom`・`ifCanSelect`・back/home 等がステップの外でドライバを直接呼ぶので使わない(DR-351)
     public var carriesSettledTreeBetweenSteps = false
+    /// 次に撃つ手も setPickerValue か(ft_batch が手ごとに置く。既定 false = DSL は使わない)。true の iOS の setPickerValue は落ち着き確認を
+    /// 省く(次の手が自分で木を読んで解決する。最後の手の後は今どおり確かめる)。iOS は値を直接置く(1段ずつ送らない)ので隣の輪を
+    /// 繰る心配が無く、Android は送った段の後に必ず読む(`PickerCarryRepair`)ので省かない
+    public var nextStepSetsPicker = false
+    /// 落ち着き確認を省いた前の手(setPickerValue)の撃つ前の木。次の setPickerValue は解決の木の輪の並び(枠)をこれと比べ、違えば
+    /// 落ち着いてから解決し直す(止まり切る前の木で序数 `.pickerWheel[n]` が別の輪を指さない)。ピッカー以外の手の入口で捨てる
+    var pickerDeferredTree: [ElementInfo]?
+    /// 落ち着き確認を省いて続いたピッカーの手の、最初の手の撃つ前の木と、途中の手が合わせた輪(最初の木の座標)と頼んだ値。最後の手(確かめる手)が
+    /// 連続の間の輪の変化を言うのに使う(省いた手は自分の後の変化を見ないので、黙って消さない。`PickerValueMatch.runWheelChanges`)
+    var pickerRunBaseline: (tree: [ElementInfo], set: [(frame: FTRect, value: String)])?
     /// 前のステップの最後の `settledSignature` が静止を見た木(`carrySettledTreeToNextStep` が置く)。**次のステップの解決の1枚に使う**(読み直すと静止を確かめた直後の同じ木を
     /// もう1回撮るだけ = XCUITest で1回 0.17〜0.5 秒)。使ってよいのは①次のステップが `executeStep` の入口で受け取った(検証を含め、間にステップが挟まらない。
     /// 受け取りは `settledTreeCarryThisStep`)②システムの UI が覆っていなかった(`waitOutSystemUI` が閉じた・待った木は古い)③探すためのスクロールをしていない

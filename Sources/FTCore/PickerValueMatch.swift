@@ -93,6 +93,37 @@ public enum PickerValueMatch {
         }
     }
 
+    /// 2つの木の輪(`pickerWheel`)の枠の集まりが同じか(値は見ない)。輪の出し入れ・ページの移動で違う
+    public static func sameWheelFrames(_ a: [ElementInfo], _ b: [ElementInfo]) -> Bool {
+        func frames(_ e: [ElementInfo]) -> [FTRect] {
+            e.filter { $0.type == "pickerWheel" }.map(\.frame).sorted { ($0.y, $0.x, $0.width, $0.height) < ($1.y, $1.x, $1.width, $1.height) }
+        }
+        return frames(a) == frames(b)
+    }
+
+    /// ft_batch で落ち着き確認を省いて続いたピッカーの手の間の変化(最後の手が言う)。`base` = 連続の最初の手の撃つ前の木、`final` = 最後の手の
+    /// 整定した木。`set` = 途中の手が合わせた輪(`base` の座標)と頼んだ値(同じ輪を合わせ直したら後の値)。合わせた輪は頼んだ値から、合わせていない
+    /// 輪は `base` の値から変わっていれば返す(合わせた後に別の手が動かした輪も言う)。`excluding` = 最後の手の輪(`base` の座標。自分の結果は別に言う)
+    public static func runWheelChanges(base: [ElementInfo], final: [ElementInfo], set: [(frame: FTRect, value: String)],
+                                       excluding: FTRect) -> [WheelChange] {
+        let shift = wheelShift(before: base, after: final)
+        return base.compactMap { old in
+            guard old.type == "pickerWheel", old.frame != excluding,
+                  let new = wheel(at: old.frame, shiftedBy: shift, in: final), let now = new.value else { return nil }
+            if let requested = set.last(where: { $0.frame == old.frame })?.value {
+                return matches(current: now, wanted: requested) ? nil : WheelChange(frame: old.frame, before: requested, after: now)
+            }
+            guard let was = old.value, canonical(was) != canonical(now) else { return nil }
+            return WheelChange(frame: old.frame, before: was, after: now)
+        }
+    }
+
+    /// `tree` の輪の枠を `base` の座標へ戻す(`wheelShift` の逆)
+    public static func frameInBase(_ frame: FTRect, base: [ElementInfo], tree: [ElementInfo]) -> FTRect {
+        let shift = wheelShift(before: base, after: tree)
+        return FTRect(x: frame.x - shift.dx, y: frame.y - shift.dy, width: frame.width, height: frame.height)
+    }
+
     public static func siblingWheelChanges(before: [ElementInfo], after: [ElementInfo], target: FTRect) -> [WheelChange] {
         let shift = wheelShift(before: before, after: after)
         return before.compactMap { old in

@@ -909,6 +909,7 @@ extension MCPServer {
                 throw MCPError(lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")
                     + "\(index + 1). \(plan.summary) — REFUSED, nothing was sent: \(mistake)")
             }
+            executor.nextStepSetsPicker = plans[(index + 1)...].first { $0.step.action != "irregularHandler" }?.step.action == "setPickerValue"
             let outcome = await executor.execute(plan.step)
             sessions[Self.sessionKey(args), default: DeviceSession()].keyboardKnownAbsent = executor.keyboardKnownAbsent
             let ms = Int((clock.now - start) / .milliseconds(1))
