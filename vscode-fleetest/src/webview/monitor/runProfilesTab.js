@@ -38,6 +38,7 @@ const runProfileScreenLooksLike = document.getElementById('run-profile-screen-lo
 const runProfileOcrTextVisibilityCheck = document.getElementById('run-profile-ocr-text-visibility-check');
 const runProfilePreferCheckStateClassifier = document.getElementById('run-profile-prefer-check-state-classifier');
 const runProfileContainerInference = document.getElementById('run-profile-container-inference');
+const runProfileFastSwipe = document.getElementById('run-profile-fast-swipe');
 const runProfileIosMode = document.getElementById('run-profile-ios-mode');
 const runProfileIosPreActionPing = document.getElementById('run-profile-ios-pre-action-ping');
 const runProfileSlimSimulator = document.getElementById('run-profile-slim-simulator');
@@ -264,6 +265,7 @@ function renderRunProfileEditor(fields) {
   runProfileEnableAnimations.checked = fields.enableAnimations;
   runProfileResponseMeasurement.checked = fields.responseMeasurement;
   runProfileContainerInference.checked = fields.containerInference;
+  runProfileFastSwipe.checked = fields.fastSwipe;
   runProfileUpdateWebView.checked = fields.updateWebView;
   runProfileWipeDataOnBloat.checked = fields.wipeDataOnBloat;
   runProfileRecoverCpuFallback.checked = fields.recoverCpuFallbackToGpu;
@@ -409,6 +411,7 @@ function runProfileValuesEqual(fields) {
     runProfileEnableAnimations.checked === fields.enableAnimations &&
     runProfileResponseMeasurement.checked === fields.responseMeasurement &&
     runProfileContainerInference.checked === fields.containerInference &&
+    runProfileFastSwipe.checked === fields.fastSwipe &&
     runProfileUpdateWebView.checked === fields.updateWebView &&
     runProfileWipeDataOnBloat.checked === fields.wipeDataOnBloat &&
     runProfileRecoverCpuFallback.checked === fields.recoverCpuFallbackToGpu &&
@@ -505,6 +508,7 @@ function collectRunProfileFields() {
     enableAnimations: runProfileEnableAnimations.checked,
     responseMeasurement: runProfileResponseMeasurement.checked,
     containerInference: runProfileContainerInference.checked,
+    fastSwipe: runProfileFastSwipe.checked,
     updateWebView: runProfileUpdateWebView.checked,
     wipeDataOnBloat: runProfileWipeDataOnBloat.checked,
     recoverCpuFallbackToGpu: runProfileRecoverCpuFallback.checked,

@@ -137,7 +137,7 @@ final class RunVariantCarryingTests: XCTestCase {
             runName: "run", appName: "app", apps: [:], devices: [], fm: FMConfig(), heal: false,
             reportDir: URL(fileURLWithPath: "/tmp/dummy/reports"), defaultTimeout: nil, scenarioTimeout: nil,
             wipeDataOnBloat: true, updateWebView: true, wipeDataThresholdGB: 8, recoverCpuFallbackToGpu: false,
-            locale: "ja_JP", iosPreActionPing: true, containerInference: true, ocrTextVisibilityCheck: true,
+            locale: "ja_JP", iosPreActionPing: true, containerInference: true, fastSwipe: true, ocrTextVisibilityCheck: true,
             preferCheckStateClassifier: true, enableAnimations: false, responseMeasurement: false, responseRepeat: 5,
             homeOnStart: true, playProtectBypass: true, record: false, recordFailuresOnly: false,
             recordBitrateKbps: 1000, recordFullResolution: false, warnings: [])

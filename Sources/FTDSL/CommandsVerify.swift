@@ -951,7 +951,7 @@ public struct FTElement {
         guard let imageLabel else {
             return tapImpl(selector, holdSeconds: holdSeconds, maxGestureSeconds: maxGestureSeconds,
                            settle: settle, waitSeconds: nil, scroll: nil,
-                           maxSwipes: nil, containerInference: nil, file: file, line: line)
+                           maxSwipes: nil, containerInference: nil, fastSwipe: nil, file: file, line: line)
         }
         guard let imageFrame else {
             FTRuntime.requireCore(command: "tap").performCustom(

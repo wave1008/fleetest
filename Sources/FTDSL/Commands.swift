@@ -254,6 +254,7 @@ func stepSettle(_ settle: Bool) -> Bool? { settle ? nil : false }
 public func tap(_ selector: String, holdSeconds: Double = FlowStep.defaultTapHoldSeconds,
                 maxGestureSeconds: Double? = nil,
                 containerInference: Bool? = nil,
+                fastSwipe: Bool? = nil,
                 linkText: String? = nil,
                 settle: Bool = true,
                 waitSeconds: Double? = nil,
@@ -262,6 +263,7 @@ public func tap(_ selector: String, holdSeconds: Double = FlowStep.defaultTapHol
     tapImpl(FTSelector.parse(selector), holdSeconds: holdSeconds, maxGestureSeconds: maxGestureSeconds,
             settle: settle, waitSeconds: waitSeconds, linkText: linkText,
             scroll: scroll, maxSwipes: maxSwipes, containerInference: containerInference,
+            fastSwipe: fastSwipe,
             file: file, line: line)
 }
 
@@ -269,6 +271,7 @@ public func tap(_ selector: String, holdSeconds: Double = FlowStep.defaultTapHol
 public func tap(_ selector: Sel, holdSeconds: Double = FlowStep.defaultTapHoldSeconds,
                 maxGestureSeconds: Double? = nil,
                 containerInference: Bool? = nil,
+                fastSwipe: Bool? = nil,
                 linkText: String? = nil,
                 settle: Bool = true,
                 waitSeconds: Double? = nil,
@@ -277,6 +280,7 @@ public func tap(_ selector: Sel, holdSeconds: Double = FlowStep.defaultTapHoldSe
     tapImpl(selector.ftSelector, holdSeconds: holdSeconds, maxGestureSeconds: maxGestureSeconds,
             settle: settle, waitSeconds: waitSeconds, linkText: linkText,
             scroll: scroll, maxSwipes: maxSwipes, containerInference: containerInference,
+            fastSwipe: fastSwipe,
             file: file, line: line)
 }
 
@@ -300,7 +304,7 @@ func resolvedScrollFrame(_ core: FTDriveCore, _ explicit: String?) -> (locator: 
 /// 探索の実体は StepExecutor.runScrollSearch(scrollTo コマンドと共有)
 func tapImpl(_ selector: FTSelector, holdSeconds: Double, maxGestureSeconds: Double?,
              settle: Bool, waitSeconds: Double?, linkText: String? = nil,
-             scroll: FTScrollOption?, maxSwipes: Int?, containerInference: Bool?,
+             scroll: FTScrollOption?, maxSwipes: Int?, containerInference: Bool?, fastSwipe: Bool?,
              file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "tap")
     let noScroll: Bool? = scroll == .noScroll ? true : nil  // 下で `scroll` を解決後の向きで覆う前に読む(DR-332)
@@ -314,6 +318,7 @@ func tapImpl(_ selector: FTSelector, holdSeconds: Double, maxGestureSeconds: Dou
                         maxGestureSeconds: maxGestureSeconds,
                         settle: stepSettle(settle),
                         containerInference: core.effectiveContainerInference(containerInference),
+                        fastSwipe: core.effectiveFastSwipe(fastSwipe),
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil),
                         linkText: linkText)
     step.noScroll = noScroll
@@ -1289,6 +1294,12 @@ public func withoutContainerInference(_ body: () -> Void) {
     FTRuntime.requireCore(command: "withoutContainerInference").runWithContainerInference(false, body)
 }
 
+/// ブロック内のコマンドで、スワイプの高速化(ゆっくりのドラッグの短い形)を止める。
+/// プロファイルの `fastSwipe` が false なら元から常に無効(このブロックで有効にはならない)
+public func withoutFastSwipe(_ body: () -> Void) {
+    FTRuntime.requireCore(command: "withoutFastSwipe").runWithFastSwipe(false, body)
+}
+
 // MARK: - スクロール
 
 /// 要素が見つかるまでスクロールする(見つかったら成功。タップはしない)。
@@ -1299,13 +1310,14 @@ public func scrollTo(_ selector: String, direction: FTScrollDirection = .down,
                      scrollFrame: String? = nil,
                      startMarginRatio: Double? = nil, endMarginRatio: Double? = nil,
                      containerInference: Bool? = nil,
+                     fastSwipe: Bool? = nil,
                      settle: Bool = true,
                      waitSeconds: Double? = nil,
                      maxSwipes: Int? = nil,
                      file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     scrollToImpl(FTSelector.parse(selector), direction: direction, scrollFrame: scrollFrame,
                  startMarginRatio: startMarginRatio, endMarginRatio: endMarginRatio,
-                 maxSwipes: maxSwipes, containerInference: containerInference,
+                 maxSwipes: maxSwipes, containerInference: containerInference, fastSwipe: fastSwipe,
                  settle: settle, waitSeconds: waitSeconds, file: file, line: line)
 }
 
@@ -1314,19 +1326,20 @@ public func scrollTo(_ selector: Sel, direction: FTScrollDirection = .down,
                      scrollFrame: String? = nil,
                      startMarginRatio: Double? = nil, endMarginRatio: Double? = nil,
                      containerInference: Bool? = nil,
+                     fastSwipe: Bool? = nil,
                      settle: Bool = true,
                      waitSeconds: Double? = nil,
                      maxSwipes: Int? = nil,
                      file: StaticString = #filePath, line: UInt = #line) -> FTElement {
     scrollToImpl(selector.ftSelector, direction: direction, scrollFrame: scrollFrame,
                  startMarginRatio: startMarginRatio, endMarginRatio: endMarginRatio,
-                 maxSwipes: maxSwipes, containerInference: containerInference,
+                 maxSwipes: maxSwipes, containerInference: containerInference, fastSwipe: fastSwipe,
                  settle: settle, waitSeconds: waitSeconds, file: file, line: line)
 }
 
 private func scrollToImpl(_ selector: FTSelector, direction: FTScrollDirection,
                           scrollFrame: String?, startMarginRatio: Double?,
-                          endMarginRatio: Double?, maxSwipes: Int?, containerInference: Bool?,
+                          endMarginRatio: Double?, maxSwipes: Int?, containerInference: Bool?, fastSwipe: Bool?,
                           settle: Bool, waitSeconds: Double?,
                           file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "scrollTo")
@@ -1336,6 +1349,7 @@ private func scrollToImpl(_ selector: FTSelector, direction: FTScrollDirection,
                         direction: direction.swipe.rawValue, timeout: waitSeconds, maxSwipes: maxSwipes ?? core.tunables.defaultMaxSwipes,
                         settle: stepSettle(settle),
                         containerInference: core.effectiveContainerInference(containerInference),
+                        fastSwipe: core.effectiveFastSwipe(fastSwipe),
                         scrollFrame: frame.locator,
                         startMarginRatio: startMarginRatio, endMarginRatio: endMarginRatio)
     let result = perform("scrollTo", selector, step: step, description: "scrollTo \"\(selector.text)\"",

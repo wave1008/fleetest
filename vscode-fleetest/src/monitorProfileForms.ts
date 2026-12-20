@@ -163,6 +163,8 @@ export interface RunProfileFormFields {
   readonly fmTextVisibilityCheck: boolean;
   readonly screenLooksLike: boolean;
   readonly containerInference: boolean;
+  /** スワイプを高速化する(既定 true。false ならシナリオ側の指定に関わらず常に無効)。 */
+  readonly fastSwipe: boolean;
   /** occlusion guard の OCR の段(独立トグル。fmTextVisibilityCheck = FM の段と独立で、どちらかが true なら guard は走る)。 */
   readonly ocrTextVisibilityCheck: boolean;
   /** checkIsON/checkIsOFF で CheckStateClassifier(vision/classifiers/CheckStateClassifier/ の見本画像)を
@@ -215,7 +217,7 @@ export interface RunProfileFormFields {
  * 扱わない(CLI `--set defaultTimeout=` と手編集のためにキーとしては有効なまま。
  * updateRunProfileInObject の `{ ...source }` がそのまま保つ)。recordFailuresOnly/
  * recordFullResolution/enableAnimations は既定 false、recordBitrateKbps は既定 ""(未設定=CLI側既定1000)。
- * heal/screenLooksLike/fmTextVisibilityCheck/ocrTextVisibilityCheck/preferCheckStateClassifier/containerInference/
+ * heal/screenLooksLike/fmTextVisibilityCheck/ocrTextVisibilityCheck/preferCheckStateClassifier/containerInference/fastSwipe/
  * homeOnStart/playProtectBypass/record はスキーマ既定と合わせ既定 true。
  */
 export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFields | null {
@@ -235,6 +237,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
     typeof source.preferCheckStateClassifier === "boolean" ? source.preferCheckStateClassifier : true;
   const screenLooksLike = typeof source.screenLooksLike === "boolean" ? source.screenLooksLike : true;
   const containerInference = typeof source.containerInference === "boolean" ? source.containerInference : true;
+  const fastSwipe = typeof source.fastSwipe === "boolean" ? source.fastSwipe : true;
   // inapp-boost / xcuitest 以外の文字列もそのまま持つ(黙って "inapp-boost" へ書き換えない。CLI が値を名指しで断る)
   const iosMode = typeof source.iosMode === "string" && source.iosMode.length > 0 ? source.iosMode : "inapp-boost";
   const iosPreActionPing = typeof source.iosPreActionPing === "boolean" ? source.iosPreActionPing : true;
@@ -306,6 +309,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
     fmTextVisibilityCheck,
     screenLooksLike,
     containerInference,
+    fastSwipe,
     ocrTextVisibilityCheck,
     preferCheckStateClassifier,
     iosMode,
@@ -373,6 +377,7 @@ export function updateRunProfileInObject(
   result.fmTextVisibilityCheck = fields.fmTextVisibilityCheck;
   result.screenLooksLike = fields.screenLooksLike;
   result.containerInference = fields.containerInference;
+  result.fastSwipe = fields.fastSwipe;  // 同上(既定 true 側。false を落とすと既定へ戻る)
   result.ocrTextVisibilityCheck = fields.ocrTextVisibilityCheck;  // 同上(既定 true 側。containerInference と同じ理由で常に書く)
   result.preferCheckStateClassifier = fields.preferCheckStateClassifier;  // 同上(既定 true 側)
   // inapp-boost は書かない(未指定 = inapp-boost)。明示すると、レスポンス計測の run で解決側の既定(xcuitest)が効かず断られる

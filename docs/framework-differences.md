@@ -195,12 +195,16 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   - **RN・SwiftUI・UIKit・Android では撃たない**(RN は横4pt の抜きが `pressRetentionOffset` 内でクリックになり、
     Android は 2pt ドラッグがクリックとして発火する)。**不明なら撃たない**
   - 殺しスイッチ `FT_EMPTY_DRAG=off`(保守者向け)
+  - **探索がゆっくりのドラッグ(見切れ・先頭・画面へ入れる寄せ)で終わったときも撃たない**(止まってから離す形で慣性が無い。DR-347)
   - **Flutter の in-app の送り(inapp-boost モード)だけで見つけたときは撃たない**(`StepExecutor.swipeLeavesNoInertia`)。
     in-app ブリッジは Flutter をセマンティクスの scroll で送り、Flutter はそれを速度 0 のドラッグとして処理する = 吸う慣性が無い。
     撃つと空打ち(本物の合成ドラッグ)自身が慣性を作り、流れている間 Flutter は一覧の中の操作を全部塞ぐ(Scrollable の
     IgnorePointer)ので、2pt のしきい値で「止まった」と読んだ直後のタップが activate も合成タッチも効かずに ✅ になった
     (2026-10-27 E2EY-Flutter の折りたたみヘッダ: 撃つと 16 本中 6 本赤・探索の後に 0.5 秒待つだけで 12/12)。
-    XCUITest へ落ちた送り・ドラッグが1本でも混じれば撃つ。Compose の in-app の送りはアニメで動くので撃つ(要らない根拠が無い)
+    最後の送りが XCUITest へ落ちた送り・ヒントの跳躍(速いドラッグ)なら撃つ
+  - **Compose の in-app の送り(inapp-boost モード)で見つけたときも撃たない**(アクセシビリティの scroll で指を使わない = 吸う慣性が無い。
+    `StepExecutor.searchSendLeavesNoInertia`)。ただし送りが一覧の枠ごと動かした回(シートを途中まで引っ張った)は撃ってシートを確定させる
+    (E2EY-CMP のシート S0020。DR-349。確かめた環境: 2026-12-20・Simulator iPhone 18 Pro / iOS 27.3・CMP の 26 シナリオ × 新旧3周)
   - **整定(探索の後・署名)は Flutter では完全に止まるまで待つ**(`StepExecutor.restsWithinThreshold`)。Compose の尾の這い
     (1 周 2pt 以内)は中心を撃てば届くので止まったとみなすが、Flutter は這っている間も操作を塞ぐ(XCUITest へ落ちた送りの後の空打ちで
     568.2 → 564.2pt と這う最中に撃って同じ赤になった)
@@ -218,6 +222,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 | SwiftUI / UIKit / RN | 合成タッチのドラッグをジェスチャ認識器が受理しない | `contentOffset` を直接動かす。端送りは1回で端へ寄せる | C |
 | Compose / Flutter | `UIScrollView` を持たず、合成ドラッグも受理されない | UIAccessibility の scroll(VoiceOver と同じ経路)で送る。**1回 = 1ページで刻み幅は選べない** | C |
 | 自前描画の WebView | interop がタッチと入力を横取りする | 中の `WKScrollView` の `contentOffset` を動かす | C |
+| 全部(ゆっくりのドラッグ = 探索の寄せ・切れの回復・逆走査 等。両 OS・両モード) | 慣性を残さずに終える形の短さの限界が割れる(PT-22): 速い区間 0.1 秒で Compose は従来と同じだけ動き、RN・SwiftUI は移動量が 0.66 まで落ちる回があった。Android は遅い尾がタッチのしきい値(22px)より短いと、一覧の端に当たる寄せで View/XML が端の手前で止まった | 「スワイプを高速化する」(`fastSwipe`・既定 ON)の間、形をフレームワークと OS で選ぶ(`RestingDrag.Shape.fast(for:android:)`: 速い区間 Compose 0.2 秒・他 0.3 秒、遅い尾 iOS 10pt を 60pt/s・Android 40px を 120px/s。UIKit・不明は従来の形。DR-348。確かめた環境: 2026-12-20・Simulator iPhone 18 Pro / iOS 27.3(in-app とランナーの両方の送り)・Emulator の 4 台・E2E の各 SUT) | C |
 
 **揃えている点(A)**:
 - **`scrollFrame` を付けたスクロール**: Compose / Flutter でも、指定した要素がスクロール容器(枠が一致する)なら

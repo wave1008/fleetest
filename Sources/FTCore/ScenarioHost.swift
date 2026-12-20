@@ -727,6 +727,7 @@ public enum ScenarioHost {
         defer { deviceSession.releaseBeforeAll(className: className) }
         let fm = settings.fm
         let containerInference = settings.containerInference
+        let fastSwipe = settings.fastSwipe
         let occlusionOCR = settings.occlusionOCR
         let responseMeasurement = settings.responseMeasurement
         let preferCheckStateClassifier = settings.preferCheckStateClassifier
@@ -939,6 +940,7 @@ public enum ScenarioHost {
         }
         // **FM とは無関係**(幾何ヒューリスティックの既定)なので FMConfig には入れない
         if !containerInference { args.append("--no-container-inference") }
+        if !fastSwipe { args.append("--no-fast-swipe") }
         if responseMeasurement { args.append("--response-measurement") }
         if let orientation = variant.childOrientation(fallback: settings.orientation) {
             args += ["--orientation", orientation.rawValue]

@@ -41,4 +41,56 @@ final class RestingDragTests: XCTestCase {
         XCTAssertTrue(p.allSatisfy { $0.y == 500 })
         XCTAssertEqual(p.last?.x, 200)
     }
+
+    // MARK: - fastSwipe の形(PT-22)
+
+    /// 全フレームワークの形をリテラルで固定する。語彙(AppUIFramework)が増えたら `fast(for:)` の switch がコンパイルで止め、
+    /// ここでも決め直させる
+    func testFastShapePerFrameworkIsPinned() {
+        func shape(_ fast: Double, android: Bool) -> RestingDrag.Shape {
+            android
+                ? RestingDrag.Shape(fastSeconds: fast, easeSeconds: 0, easeMaxPx: 0, easeMaxFraction: 0,
+                                    tailMaxPx: 40, tailMaxFraction: 0.15, tailSpeedPxPerSecond: 120, holdSeconds: 0)
+                : RestingDrag.Shape(fastSeconds: fast, easeSeconds: 0, easeMaxPx: 0, easeMaxFraction: 0,
+                                    tailMaxPx: 10, tailMaxFraction: 0.05, tailSpeedPxPerSecond: 60, holdSeconds: 0)
+        }
+        for android in [false, true] {
+            for framework in AppUIFramework.allCases {
+                let expected: RestingDrag.Shape
+                switch framework {
+                case .compose: expected = shape(0.2, android: android)
+                case .flutter, .reactNative, .swiftUI, .androidView: expected = shape(0.3, android: android)
+                case .uikit: expected = .standard
+                }
+                XCTAssertEqual(RestingDrag.Shape.fast(for: framework, android: android), expected, "\(framework) android=\(android)")
+            }
+            XCTAssertEqual(RestingDrag.Shape.fast(for: nil, android: android), .standard, "判定できないアプリは未計測 = 従来の形")
+        }
+        XCTAssertEqual(RestingDrag.Shape.standard, RestingDrag.Shape(
+            fastSeconds: 0.3, easeSeconds: 0.3, easeMaxPx: 90, easeMaxFraction: 0.15,
+            tailMaxPx: 20, tailMaxFraction: 0.05, tailSpeedPxPerSecond: 60, holdSeconds: 0.1))
+    }
+
+    /// 速い形: 減速・止まりの点を持たず、終点で終わり、最後の区間は形の這う速さ以下、所要は従来より短い。
+    /// Android は最後の遅い区間がタッチのしきい値(22px)を越える(距離が足りる限り。端の手前で止まらない)
+    func testFastShapesHaveNoEaseOrHoldAndAreShorter() throws {
+        for android in [false, true] {
+            let standard = try XCTUnwrap(RestingDrag.points(fromX: 0, fromY: 780, toX: 0, toY: 0, linearDurationMs: 3000, shape: .standard))
+            for framework in AppUIFramework.allCases {
+                let shape = RestingDrag.Shape.fast(for: framework, android: android)
+                guard shape != .standard else { continue }
+                for distance in [150.0, 400, 780, 1500, 2600] {
+                    let p = try XCTUnwrap(RestingDrag.points(fromX: 0, fromY: distance, toX: 0, toY: 0, linearDurationMs: 3000, shape: shape),
+                                          "\(framework) \(distance)")
+                    XCTAssertEqual(p.count, 3, "\(framework) \(distance): 速い区間の終点・終点の3点のはず: \(p)")
+                    XCTAssertEqual(p.last?.y, 0, "\(framework) \(distance)")
+                    XCTAssertLessThanOrEqual(abs(p[2].y - p[1].y) / (p[2].t - p[1].t), (android ? 120 : 60) + 1e-9, "\(framework) \(distance)")
+                    XCTAssertEqual(zip(p, p.dropFirst()).filter { $0.t >= $1.t }.count, 0, "\(framework) \(distance)")
+                    if android, distance >= 400 { XCTAssertGreaterThan(abs(p[2].y - p[1].y), 22, "\(framework) \(distance)") }
+                }
+                let p = try XCTUnwrap(RestingDrag.points(fromX: 0, fromY: 780, toX: 0, toY: 0, linearDurationMs: 3000, shape: shape))
+                XCTAssertLessThan(try XCTUnwrap(p.last).t, try XCTUnwrap(standard.last).t, "\(framework)")
+            }
+        }
+    }
 }

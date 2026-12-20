@@ -129,6 +129,8 @@ public struct ResolvedProfile: Sendable {
     public let iosPreActionPing: Bool
     /// 容器の推測に依存する補正(RunProfileDocument.containerInference。**既定 true**)
     public let containerInference: Bool
+    /// スワイプの高速化(RunProfileDocument.fastSwipe。**既定 true**)
+    public let fastSwipe: Bool
     /// OCR を使ったテキストの可視性検証の実効値(RunProfileDocument.ocrTextVisibilityCheck。既定 true)
     public let ocrTextVisibilityCheck: Bool
     /// RunProfileDocument.preferCheckStateClassifier の実効値(既定 true)

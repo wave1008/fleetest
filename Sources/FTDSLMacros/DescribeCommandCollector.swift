@@ -253,7 +253,7 @@ enum DescribeCommandCollector {
         "type", "unfold", "useHandler", "valueContains", "valueContainsNot", "valueEndsWith", "valueEndsWithNot", "valueIs",
         "valueIsEmpty", "valueIsNot", "valueIsNotEmpty", "valueMatches", "valueMatchesDateFormat", "valueMatchesNot", "valueStartsWith",
         "valueStartsWithNot", "verify", "wait", "waitForClose", "waitForDisplay", "waitForSettle", "withRunLock", "withScrollDown",
-        "withScrollLeft", "withScrollRight", "withScrollUp", "withoutContainerInference", "withoutScroll", "writeMemo", "writeRunMemo"
+        "withScrollLeft", "withScrollRight", "withScrollUp", "withoutContainerInference", "withoutFastSwipe", "withoutScroll", "writeMemo", "writeRunMemo"
     ]
 
     /// 自分の行でステップを記録しないブロックの呼び出し(表示の行の候補にしない)
@@ -348,7 +348,7 @@ enum DescribeCommandCollector {
     /// 中が走るかを決め自分の行を持つブロック(ifCanSelect 等)はここに入れない
     static let flatBlockCalls: Set<String> = [
         "verify", "withScrollDown", "withScrollUp", "withScrollLeft", "withScrollRight", "withoutScroll",
-        "suppressHandler", "useHandler", "withoutContainerInference", "ios", "android",
+        "suppressHandler", "useHandler", "withoutContainerInference", "withoutFastSwipe", "ios", "android",
     ]
     /// クロージャが深さを足す呼び出し(中が走るかを決める・自分の行を持つ。DR-274)。上の2つと合わせて、ブロックを受ける DSL の公開関数を
     /// 全部どれか1つに分類する(`DSLBlockCallClassificationTests` が FTDSL を走査して漏れと重複を落とす = 新しいブロックのコマンドは扱いを

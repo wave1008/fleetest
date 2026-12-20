@@ -158,7 +158,7 @@ action {
   `ifCanSelect("…") { }` などコマンドに渡したブロックの中です。`scene` と `condition` / `action` / `expectation` のブロックでは字下げしません。
   ループ(`for` / `while` / `repeat`)の中も字下げしません(ループには自分の行が無いので、下げると直前の無関係な行の子に見えるため)。
   `verify` のブロックも、中のステップの後に `verify` の行が出るので字下げしません。中の動かし方だけを変えるブロック(`withScrollDown` などの
-  `withScroll…`・`withoutScroll`・`suppressHandler`・`useHandler`・`withoutContainerInference`)も字下げしません(中が走るかを決めないため)。
+  `withScroll…`・`withoutScroll`・`suppressHandler`・`useHandler`・`withoutContainerInference`・`withoutFastSwipe`)も字下げしません(中が走るかを決めないため)。
   `ios { }` / `android { }` も字下げしません(中が走るかは決めますが、自分の行が無いので、下げると直前の無関係な行の子に見えるため)。
   `procedure` はそれを呼んだ行の深さで出ます
 

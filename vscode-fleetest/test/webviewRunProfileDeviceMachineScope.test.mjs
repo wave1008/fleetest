@@ -78,7 +78,7 @@ function runProfileData(devices) {
       app: "", devices,
       heal: true, fmTextVisibilityCheck: true, screenLooksLike: true, ocrTextVisibilityCheck: true, preferCheckStateClassifier: true,
       iosMode: "inapp-boost", iosPreActionPing: true, slimSimulator: true, homeOnStart: true,
-      playProtectBypass: true, enableAnimations: false, responseMeasurement: false, containerInference: true, updateWebView: true,
+      playProtectBypass: true, enableAnimations: false, responseMeasurement: false, containerInference: true, fastSwipe: true, updateWebView: true,
       wipeDataOnBloat: true, recoverCpuFallbackToGpu: false, record: false, recordFailuresOnly: false,
       recordBitrateKbps: "", recordFullResolution: false, wipeDataThresholdGB: "", scenarioTimeout: "", responseRepeat: "",
       locale: "", workspace: "", reportDir: "",

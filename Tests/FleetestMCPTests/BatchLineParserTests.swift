@@ -613,6 +613,10 @@ final class BatchLineParserTests: XCTestCase {
         let cases: [(FlowStep, String, (FlowStep) -> Bool)] = [
             (FlowStep(action: "tap", locator: sel.primary, containerInference: false),
              "containerInference: false", { $0.containerInference == false }),
+            (FlowStep(action: "tap", locator: sel.primary, fastSwipe: false),
+             "fastSwipe: false", { $0.fastSwipe == false }),
+            (FlowStep(action: "scrollTo", locator: sel.primary, fastSwipe: false),
+             "fastSwipe: false", { $0.fastSwipe == false }),
             (FlowStep(action: "select", locator: sel.primary, occlusionGuard: false),
              "visibility: .any", { $0.occlusionGuard == false }),
             (FlowStep(action: "scrollTo", locator: sel.primary, containerInference: false),

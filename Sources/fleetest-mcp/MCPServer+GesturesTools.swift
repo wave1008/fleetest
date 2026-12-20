@@ -74,7 +74,8 @@ extension MCPServer {
             let step = FlowStep(action: "swipe", direction: direction.rawValue)
             let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(swipeDriver, args: args)
             let executor = StepExecutor(driver: swipeDriver, occlusionOCRMode: .off, releasesScrollTouch: !isAndroid, isAndroid: isAndroid, tunables: executionDefaults(args).tunables,
-                                        uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference)
+                                        uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference,
+                                        fastSwipe: executionDefaults(args).fastSwipe)
             executor.notesLandscapeWithoutRotate = false
             let outcome = await executor.execute(step)
             guard outcome.status.isSuccess else {
@@ -106,7 +107,8 @@ extension MCPServer {
         let step = Self.swipeScrollFrameStep(direction: direction, scrollFrameArg: scrollFrameArg)
         let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(swipeDriver, args: args)
         let executor = StepExecutor(driver: swipeDriver, occlusionOCRMode: .off, releasesScrollTouch: !isAndroid, isAndroid: isAndroid, tunables: executionDefaults(args).tunables,
-                                    uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference)
+                                    uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference,
+                                    fastSwipe: executionDefaults(args).fastSwipe)
         executor.notesLandscapeWithoutRotate = false
         let outcome = await executor.execute(step)
         guard outcome.status.isSuccess else {
@@ -313,7 +315,8 @@ extension MCPServer {
         let (isAndroid, uiFramework) = await resolveExecutorHints(driver, args: args)
         let executor = StepExecutor(driver: driver, occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
                                     isAndroid: isAndroid, tunables: executionDefaults(args).tunables, uiFramework: uiFramework,
-                                    containerInference: executionDefaults(args).containerInference)
+                                    containerInference: executionDefaults(args).containerInference,
+                                    fastSwipe: executionDefaults(args).fastSwipe)
         executor.hideKeyboardFallsBackToEnter = false
         executor.notesLandscapeWithoutRotate = false
         return (executor, isAndroid)

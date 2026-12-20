@@ -118,6 +118,7 @@ function runProfileData(app, devices) {
       fmTextVisibilityCheck: true,
       screenLooksLike: true,
       containerInference: true,
+      fastSwipe: true,
       ocrTextVisibilityCheck: true,
       preferCheckStateClassifier: true,
       iosMode: "inapp-boost",

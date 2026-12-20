@@ -595,7 +595,9 @@ extension StepExecutor {
                         scrollTraceLastSend = "clip-recovery-drag"
                         clipRecoverySent += 1
                         clipRecoveryTargetBeforeSend = element; clipRecoveryScreenBeforeSend = snapshot.screen
-                        leftInertia = true
+                        // **ゆっくりのドラッグの後は空打ちを撃たない**(印を下ろす): 止まってから離す形(`RestingDrag`・一定の遅さ)は慣性を残さず、触れた時点で前の払いの
+                        // 慣性も止まる。容器がタッチを吸うのは慣性の間に届いたときで(FD-2.2)、Flutter では空打ち自身が慣性を作る。DR-347
+                        leftInertia = false
                         previousSnapshot = snapshot
                         justSentClipRecovery = true
                         continue
@@ -611,7 +613,7 @@ extension StepExecutor {
                                                                             guardingKeyboardIn: snapshot, step: step,
                                                                             phase: &phase)
                         if swipedViaXCUITest { viaXCUITest = true }
-                        if !swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
+                        if !searchSendLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
                         swipes += 1
                         scrollTraceLastSend = "clip-recovery-swipe"
                         clipRecoverySent += 1
@@ -650,13 +652,13 @@ extension StepExecutor {
                     if let liftedPath {
                         let viaX = try await swipeWithFallback(direction, intent: .search, path: liftedPath, guardingKeyboardIn: snapshot, step: searchStep, phase: &phase)
                         if viaX { viaXCUITest = true }
-                        if !swipeLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
+                        if !searchSendLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                         nudged = true
                     } else if let nudgeArea = await nudgeDragArea(for: element, in: snapshot, viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard)),
                               await slowDrag(jump: jump, container: nudgeArea,
                                              screen: snapshot.screen, vertical: alongVertical,
                                              avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !contentEverMoved, phase: &phase) {
-                        leftInertia = true; nudged = true
+                        leftInertia = false; nudged = true  // ゆっくりのドラッグ = 慣性を残さない(見切れの寄せと同じ。DR-347)
                     } else if slowDragRefusedBesidePressables {
                         // 押せる要素の脇で断った回は撃たない(再生ケース oi631)。見つかったにできなければ下で止める
                         noteSearchTrace(" leading-edge nudge not sent (the drag start would be beside a pressable element)")
@@ -712,6 +714,14 @@ extension StepExecutor {
                     // **スワイプしたなら静止を待つ**(空打ち→静止待ちの順。settleAfterFind 参照)。
                     // スワイプしていない周回(attempt == 0)は静止しているので追加コストを払わない
                     if attempt > 0 {
+                        // 送りが探索の領域(一覧の枠)まで動かした = 入れ子の親(シート等)が途中で止まった。空打ちで確定させる(DR-349)
+                        // **Compose だけ** —— Flutter は空打ち自身が慣性を作り操作を塞ぐ(FD-2.2。折りたたみヘッダは枠が伸び縮みする)
+                        if !leftInertia, uiFramework == .compose, let startSnapshot,
+                           let before = SearchContentRegion.region(searchStep, in: startSnapshot),
+                           let after = SearchContentRegion.region(searchStep, in: snapshot), before != after {
+                            noteSearchTrace(" search region moved \(StepTraceFormat.frame(before)) -> \(StepTraceFormat.frame(after))")
+                            leftInertia = true
+                        }
                         settleCapped = try await settleAfterFind(step: step, element: element,
                                                                  snapshot: snapshot, afterInertialMove: leftInertia, returnsDrift: true,
                                                                  phase: &phase)
@@ -826,7 +836,7 @@ extension StepExecutor {
                await slowDrag(jump: reach.jump, container: reach.outer, screen: snapshot.screen, vertical: true,
                               avoidingPickerWheelsIn: snapshot.elements, phase: &phase) {
                 bringIntoViewDrags += 1
-                leftInertia = true
+                leftInertia = false  // ゆっくりのドラッグ = 慣性を残さない(見切れの寄せと同じ。DR-347)
                 swipes += 1
                 scrollTraceLastSend = "bring-into-view-drag"
                 previousSnapshot = snapshot
@@ -1057,7 +1067,7 @@ extension StepExecutor {
                                 let viaX = try await swipeWithFallback(direction, intent: .search, path: path,
                                                                        guardingKeyboardIn: confirmed.snapshot, phase: &phase)
                                 if viaX { viaXCUITest = true }
-                                if !swipeLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
+                                if !searchSendLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                                 swipes += 1
                                 scrollTraceLastSend = "container-redirect-swipe"; scrollSearchOnlyAreaSwept = only.frame
                                 let after = try await settledSignature(phase: &phase).snapshot
@@ -1218,7 +1228,7 @@ extension StepExecutor {
                                                                     guardingKeyboardIn: snapshot, step: searchStep,
                                                                     phase: &phase)
                 if swipedViaXCUITest { viaXCUITest = true }
-                if !swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
+                if !searchSendLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
                 swipes += 1
                 scrollTraceLastSend = "swipe"
                 previousSnapshot = snapshot

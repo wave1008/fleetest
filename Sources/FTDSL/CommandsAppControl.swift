@@ -877,7 +877,7 @@ public func tapAppIcon(_ appIconName: String? = nil,
             // 一致はあるが一覧の縁で切れて撃てない(末尾まで送ると先頭側の行が上端で切れて縮む)なら、
             // 慣性を出さないドラッグで見える位置へ戻して選び直す。送りの向きに送り続けても戻らない
             if platform == "android", AppIconLocator.findTappableIcon(appIconName, in: last, isAndroid: true) == nil,
-               await core.executor.revealClippedAppIcon(named: appIconName, in: last) {
+               await core.executor.revealClippedAppIcon(named: appIconName, in: last, fastSwipe: core.effectiveFastSwipe(nil)) {
                 last = try await driver.snapshot()
             }
             if let icon = findTappable(in: last) {

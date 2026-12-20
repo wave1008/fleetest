@@ -86,6 +86,8 @@ public struct FlowStep: Codable, Sendable {
     /// 見えている部分を撃つ座標補正・壊れた座標の候補除外)。nil = 実行プロファイルの既定に従う。
     /// 想定外のツリーで補正が裏目に出る画面だけ、利用者が1コマンド単位で切れるようにするためのもの
     public var containerInference: Bool?
+    /// スワイプの高速化をこのステップで使うか。**切る方向だけ効く**(プロファイルが false なら true を書いても無効)。nil = プロファイルに従う
+    public var fastSwipe: Bool?
     /// type のとき: 撃つ前に同じ要素を空にする(clearInput 相当)。既定(nil/false)は追記のまま
     public var replace: Bool?
 
@@ -227,6 +229,7 @@ public struct FlowStep: Codable, Sendable {
                 expectedCount: Int? = nil,
                 note: String? = nil, occlusionGuard: Bool? = nil, visibility: Visibility? = nil,
                 containerInference: Bool? = nil,
+                fastSwipe: Bool? = nil,
                 replace: Bool? = nil,
                 scrollFrame: FlowLocator? = nil,
                 scrollFrameRect: FTRect? = nil,
@@ -280,6 +283,7 @@ public struct FlowStep: Codable, Sendable {
         self.occlusionGuard = visibility.map { $0 != .any } ?? occlusionGuard
         self.requiresHidden = visibility == .hidden ? true : nil
         self.containerInference = containerInference
+        self.fastSwipe = fastSwipe
         self.replace = replace
     }
 

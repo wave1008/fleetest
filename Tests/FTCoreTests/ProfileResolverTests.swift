@@ -1129,6 +1129,24 @@ final class ProfileResolverTests: XCTestCase {
         XCTAssertTrue(fmOffOnly.warnings.isEmpty, "containerInference は既知キー: \(fmOffOnly.warnings)")
     }
 
+    // MARK: - fastSwipe(既定 true。--set で切れる)
+
+    func testFastSwipeDefaultsToTrueAndFollowsExplicitFalse() throws {
+        try writeStandardFixture()
+        let onByDefault = try ProfileResolver.resolve(project: project, runName: "all")
+        XCTAssertTrue(onByDefault.fastSwipe, "省略時は既定 true のはず")
+        XCTAssertTrue(ScenarioExecutionSettings(onByDefault).fastSwipe)
+
+        try write("""
+        { "app": "sampleapp", "devices": [ { "platform": "ios", "machine": "local", "name": "メイン機", "osVersion": "iOS 27.0", "udid": "AAAA-1111" } ],
+          "fastSwipe": false }
+        """, to: project.runsDir, name: "fastswipeoff")
+        let off = try ProfileResolver.resolve(project: project, runName: "fastswipeoff")
+        XCTAssertFalse(off.fastSwipe)
+        XCTAssertFalse(ScenarioExecutionSettings(off).fastSwipe, "子へ --no-fast-swipe で運ぶ元の値")
+        XCTAssertTrue(off.warnings.isEmpty, "fastSwipe は既知キー: \(off.warnings)")
+    }
+
     // MARK: - ocrTextVisibilityCheck(occlusion guard 前段の Vision OCR 事前判定。既定 true。親スイッチは無い)
 
     func testOcrTextVisibilityCheckDefaultsToTrueAndFollowsExplicitValue() throws {

@@ -30,7 +30,7 @@ paths:
   フレームワークを推定しない**(実アプリの 10/22 画面が Compose と同形・RN は Flutter と同形。
   docs/verification/)。クラス名は非公開属性なので `Tests/Fixtures/AXClass/` の等号テストで Xcode の版の
   変化を検出し、取れなければ nil = 撃たない側へ縮退する
-  **探索の動きが慣性を残さなかったとき(Flutter の in-app の送りだけ = `swipeLeavesNoInertia`)は撃たない** —— 空打ち自身が
+  **探索の動きが慣性を残さなかったとき(Flutter の in-app の送り = `swipeLeavesNoInertia`・探索の中の Compose の in-app の送り = `searchSendLeavesNoInertia`(一覧の枠が動いた回を除く。DR-349)・探索の3種の寄せ(見切れ・先頭・画面へ入れる)のゆっくりのドラッグ = DR-347。ghost の救済と見つけた後の戻しのドラッグの後は従来どおり撃つ)は撃たない** —— 空打ち自身が
   慣性を作り、流れている間 Flutter は操作を塞ぐ(FD-2.2)。送りを足す経路は `leftInertia` / `ghostLeftInertia` を立てる
   同じ理由で**整定の 2pt のしきい値(`restsWithinThreshold`)を Flutter には使わない**(這いの最中のタップは届かない = Android と同じ扱い)
 - **アプリの UI フレームワークは `FTCore.AppUIFrameworkQuery` だけで決める**(語彙 `AppUIFramework` =

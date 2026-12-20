@@ -97,9 +97,9 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   無いラベルを受ける。`BatchLineParserTests.testWaitCapLabelFollowsTheDSL` が縛る)
 - **引数の並びは「対象 → コマンド固有 → `waitSeconds:` → `scroll:` → `maxSwipes:`」**(ユーザー決定 2026-09-19)。
   `exist(sel, visibility:, waitSeconds:, scroll:, maxSwipes:)` / `textIs(expected, visibility:, strict:, waitSeconds:)` /
-  `checkIsON(prefer:, waitSeconds:)` / `tap(sel, holdSeconds:, maxGestureSeconds:, containerInference:, waitSeconds:, scroll:, maxSwipes:)` /
-  `scrollTo(sel, direction:, scrollFrame:, startMarginRatio:, endMarginRatio:, containerInference:, maxSwipes:)`
-  (`containerInference:` もコマンド固有の引数)。検証系も `waitSeconds` を固有の引数の後ろに置く(`checkIsON`・操作系と揃える)
+  `checkIsON(prefer:, waitSeconds:)` / `tap(sel, holdSeconds:, maxGestureSeconds:, containerInference:, fastSwipe:, waitSeconds:, scroll:, maxSwipes:)` /
+  `scrollTo(sel, direction:, scrollFrame:, startMarginRatio:, endMarginRatio:, containerInference:, fastSwipe:, maxSwipes:)`
+  (`containerInference:` / `fastSwipe:` もコマンド固有の引数)。検証系も `waitSeconds` を固有の引数の後ろに置く(`checkIsON`・操作系と揃える)
 - tap/type/select は `waitSeconds:`(ロケータ解決の再試行待ち上限秒。0=リトライなし。
   省略時は tap/type が約0.7秒・select は `defaultTimeout`)を取る。
   出るか不定の要素を `ifCanSelect` で見るときの空振り短縮用(PT-5)

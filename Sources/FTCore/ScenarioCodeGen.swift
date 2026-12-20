@@ -179,7 +179,8 @@ public enum ScenarioCodeGen {
                 if step.locator == nil, let x = step.x, let y = step.y {
                     return "tap(x: \(FTSeconds.format(x)), y: \(FTSeconds.format(y))\(hold)\(cap)\(settleArg(step)))"
                 }
-                let inference = step.containerInference == false ? ", containerInference: false" : ""
+                let inference = (step.containerInference == false ? ", containerInference: false" : "")
+                    + (step.fastSwipe == false ? ", fastSwipe: false" : "")
                 let link = step.linkText.map { ", linkText: \(literal($0))" } ?? ""
                 return "tap(\(literal(selector))\(hold)\(cap)\(inference)\(link)\(settleArg(step))\(actionWaitArg(step))\(searchScrollArgs(step)))"
             case "type":
@@ -380,6 +381,7 @@ public enum ScenarioCodeGen {
                 }
                 args += scrollFrameArgs(step)
                 if step.containerInference == false { args.append("containerInference: false") }
+                if step.fastSwipe == false { args.append("fastSwipe: false") }
                 if step.skipsSettle { args.append("settle: false") }
                 if let timeout = step.timeout { args.append("waitSeconds: \(FTSeconds.format(timeout))") }
                 if let maxSwipes = step.maxSwipes, maxSwipes != FlowStep.defaultMaxSwipes {

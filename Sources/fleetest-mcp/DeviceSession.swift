@@ -226,16 +226,19 @@ struct UIFrameworkHint {
 struct ProfileExecutionDefaults {
     var tunables: RunTunables
     var containerInference: Bool
+    var fastSwipe: Bool
 
     init(_ settings: ScenarioExecutionSettings) {
         tunables = settings.tunables
         containerInference = settings.containerInference
+        fastSwipe = settings.fastSwipe
     }
 
     /// profile を使っていないセッション(既定の定義元は `RunTunables.init` と `RunProfileDocument` の容器推定の既定 true)
     init() {
         tunables = RunTunables()
         containerInference = true
+        fastSwipe = true
     }
 }
 

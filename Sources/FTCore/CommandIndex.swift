@@ -112,7 +112,7 @@ public enum DSLCommandIndex {
 
         // MARK: operation
         .init("tap", "operation",
-              "tap(selector, holdSeconds:, maxGestureSeconds:, containerInference:, linkText:, settle:, waitSeconds:, scroll:, maxSwipes:)",
+              "tap(selector, holdSeconds:, maxGestureSeconds:, containerInference:, fastSwipe:, linkText:, settle:, waitSeconds:, scroll:, maxSwipes:)",
               // **座標形はオーバーロードなので別項目にできない**(索引は関数名で一意。
               // signature 文字列は BatchArgSpecTable が位置引数名を導出するのにも使うので触らない)
               "Taps an element. holdSeconds greater than 0 makes it a long press, capped at 10s by "
@@ -277,7 +277,7 @@ public enum DSLCommandIndex {
         // MARK: scroll
         .init("scrollTo", "scroll",
               "scrollTo(selector, direction:, scrollFrame:, startMarginRatio:, endMarginRatio:,"
-                  + " containerInference:, settle:, waitSeconds:, maxSwipes:)",
+                  + " containerInference:, fastSwipe:, settle:, waitSeconds:, maxSwipes:)",
               "Scrolls until the element is found. Does not tap it. Returns the element it found,"
                   + " so assertions chain directly."),
         .init("scrollDown", "scroll",
@@ -319,6 +319,9 @@ public enum DSLCommandIndex {
                 + "There are no *WithScrollDown/Up/Right/Left or *WithoutScroll functions."),
         .init("withoutContainerInference", "scroll", "withoutContainerInference { }",
               "Disables container-inference-based tap/scroll correction for every command in the block."),
+        .init("withoutFastSwipe", "scroll", "withoutFastSwipe { }",
+              "Keeps the original, slower inertia-free drags (turns off the run profile's fastSwipe) for every command in the block."
+                  + " Cannot turn on what the profile turned off."),
 
         // MARK: flick
         .init("flickCenterToTop", "flick",

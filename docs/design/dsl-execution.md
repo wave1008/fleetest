@@ -245,6 +245,10 @@ DS-10 の前半は dsl-syntax.md。
   **回復まで本当に撃つ**ので保守者の自分のデバイスでだけ使う)。
   プロセス内の `StaleFrameDetector`(上)はこの用途には使えない —— 2 週間の結果で `stale-screenshot` は通ったステップに
   約 1.4 万回立っており(木の更新と描画の間の揺れを拾う設計)、デバイスを触る根拠にはならない
+- **スワイプの高速化(`fastSwipe`・DR-348)は実行プロファイルが親**: 実効値は `RestingDrag.fastSwipeEffective(profile:step:)` =
+  `プロファイル && (step.fastSwipe ?? true)`(DSL の `tap/scrollTo(fastSwipe:)`・`withoutFastSwipe { }` は切る方向だけ効く = `containerInference` と違い、
+  プロファイルの false をコマンドで上書きできない)。`StepExecutor.execute` の入口で `fastSwipeThisStep` へ畳み、`execute` を通らない
+  `revealClippedAppIcon` は自分で畳む
 - **容器の推測に依存する補正は3層で止められる**(上位から `FT_CONTAINER_INFERENCE=off` の殺しスイッチ /
   実行プロファイルの `containerInference` / DSL の `tap(containerInference:)`・`withoutContainerInference { }`。
   実装は `StepExecutor.execute` 冒頭の `Self.containerInferenceEnabled && (step.containerInference ?? 既定)` 1式)。

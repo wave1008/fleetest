@@ -117,9 +117,11 @@ extension StepExecutor {
             // **慣性を残さずに終える形を頼む**(`RestingDrag`。Android のドライバと iOS の BridgeClient が読む = 一定の遅さの 3 秒が約 1 秒になる)
             let avoidingXCUITest = noteCodesThisStep.contains(.systemAlertPresent)
             try await RestingDrag.$requested.withValue(true) {
-                try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
-                                           pressSeconds: 0.15, durationSeconds: duration,
-                                           avoidingXCUITest: avoidingXCUITest)
+                try await RestingDrag.$shape.withValue(fastSwipeThisStep ? RestingDrag.Shape.fast(for: uiFramework, android: isAndroid) : .standard) {
+                    try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
+                                               pressSeconds: 0.15, durationSeconds: duration,
+                                               avoidingXCUITest: avoidingXCUITest)
+                }
             }
             notePickerStart(pickerNote)
             slowDragsThisStep = (slowDragsThisStep ?? 0) + 1

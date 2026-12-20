@@ -177,7 +177,7 @@ action {
   (`for` / `while` / `repeat`) add none either: they have no line of their own, so their steps would look like children of
   the unrelated line before the loop. Neither
   does a `verify` block, whose own line comes after the steps inside it, nor a block that only changes how the steps inside run
-  (`withScroll…` such as `withScrollDown`, `withoutScroll`, `suppressHandler`, `useHandler`, `withoutContainerInference`), since it does not
+  (`withScroll…` such as `withScrollDown`, `withoutScroll`, `suppressHandler`, `useHandler`, `withoutContainerInference`, `withoutFastSwipe`), since it does not
   decide whether they run. `ios { }` / `android { }` add none either: they decide whether the steps inside run, but have no line of
   their own, so their steps would look like children of the unrelated line before them. A `procedure` is shown at the depth of the line that calls it
 

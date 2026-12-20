@@ -110,6 +110,11 @@
       "description": "容器(スクロール領域)の推測に基づくタップ/スクロール座標補正を行うか(既定 true)。false で見切れ判定・掴み直し・救済ドラッグ・座標補正・壊れた座標の候補除外を止める。FM とは無関係の幾何ヒューリスティック。",
       "default": true
     },
+    "fastSwipe": {
+      "type": "boolean",
+      "description": "スワイプを高速化するか(既定 true)。慣性を残さないゆっくりしたドラッグを UI フレームワークごとに短くする。false のときはシナリオ側の指定に関わらず常に無効。",
+      "default": true
+    },
     "reportDir": {
       "type": "string",
       "description": "レポート出力先(プロジェクトルート相対 or 絶対。既定 \"reports\")。",

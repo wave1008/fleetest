@@ -194,6 +194,11 @@ struct RunScenario: AsyncParsableCommand {
           help: "Disable corrections that infer the scroll container from the tree")
     var noContainerInference = false
 
+    /// 実行プロファイルの fastSwipe 由来。false なら `tap(..., fastSwipe:)` の指定に関わらず常に無効
+    @Flag(name: .customLong("no-fast-swipe"),
+          help: "Disable the fast resting-drag shapes for slow drags")
+    var noFastSwipe = false
+
     @Flag(name: .customLong("response-measurement"),
           help: "Response measurement mode (set by ScenarioHost from the run profile's responseMeasurement)")
     var responseMeasurement = false
@@ -660,6 +665,7 @@ struct RunScenario: AsyncParsableCommand {
                                fmTextVisibilityCheckEnabled: !noFMTextVisibilityCheck,
                                screenLooksLikeEnabled: !noScreenLooksLike,
                                containerInference: !noContainerInference,
+                               fastSwipe: !noFastSwipe,
                                responseMeasurement: responseMeasurement,
                                occlusionOCREnabled: !noOcclusionOCR,
                                visionClassifierProjectRoot: projectDir.map { URL(fileURLWithPath: $0) },

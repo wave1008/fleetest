@@ -206,6 +206,7 @@ export const panelsStrings = {
     ja: "タップ/スクロールの領域推測による補正",
     en: "Container-inference corrections for taps/scrolls",
   },
+  "panels.runProfile.fastSwipeLabel": { ja: "スワイプを高速化する", en: "Speed up swipes" },
   "panels.runProfile.recordLabel": { ja: "録画する", en: "Record video" },
   "panels.runProfile.recordFailuresOnlyLabel": {
     ja: "OKになったテストの録画は保存しない",

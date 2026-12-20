@@ -71,7 +71,7 @@ extension MCPServer {
     static let batchStepBuilders: [String: BatchStepBuilder] = [
         "tap": BatchStepBuilder(
             keys: ["selector", "holdSeconds", "maxGestureSeconds", "settle", "waitSeconds", "scroll", "maxSwipes",
-                   "x", "y", "linkText", "containerInference"]
+                   "x", "y", "linkText", "containerInference", "fastSwipe"]
         ) { raw in
             let hold = raw["holdSeconds"] as? Double ?? FlowStep.defaultTapHoldSeconds
             let duration = hold == FlowStep.defaultTapHoldSeconds ? nil : hold
@@ -108,6 +108,7 @@ extension MCPServer {
                                 settle: batchSettle(raw),
                                 // nil = 実行器の既定(プロファイルの containerInference)。DSL の明示 > 既定と同じ順
                                 containerInference: raw["containerInference"] as? Bool,
+                                fastSwipe: raw["fastSwipe"] as? Bool,
                                 linkText: raw["linkText"] as? String)
             step.noScroll = batchNoScroll(raw)
             return (step, "tap \"\(selector.text)\"")
@@ -317,7 +318,7 @@ extension MCPServer {
         },
         "scrollTo": BatchStepBuilder(
             keys: ["selector", "direction", "settle", "waitSeconds", "maxSwipes", "scrollFrame",
-                   "startMarginRatio", "endMarginRatio", "containerInference"]
+                   "startMarginRatio", "endMarginRatio", "containerInference", "fastSwipe"]
         ) { raw in
             let selector = try requiredBatchSelector(raw, command: "scrollTo")
             guard let direction = FTScrollDirection(rawValue: raw["direction"] as? String ?? "down") else {
@@ -329,6 +330,7 @@ extension MCPServer {
                                 maxSwipes: raw["maxSwipes"] as? Int ?? FlowStep.defaultMaxSwipes,
                                 settle: batchSettle(raw),
                                 containerInference: raw["containerInference"] as? Bool,
+                                fastSwipe: raw["fastSwipe"] as? Bool,
                                 scrollFrame: try batchScrollFrame(raw),
                                 startMarginRatio: raw["startMarginRatio"] as? Double,
                                 endMarginRatio: raw["endMarginRatio"] as? Double)
@@ -764,7 +766,8 @@ extension MCPServer {
         let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(batchDriver, args: args)
         let executor = StepExecutor(driver: batchDriver, occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
                                     isAndroid: isAndroid, tunables: executionDefaults(args).tunables, uiFramework: uiFrameworkHint,
-                                    containerInference: executionDefaults(args).containerInference)
+                                    containerInference: executionDefaults(args).containerInference,
+                                    fastSwipe: executionDefaults(args).fastSwipe)
         executor.notesLandscapeWithoutRotate = false
         wireAppGoneGuard(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
         wireDialogSearchGate(executor, driver: batchDriver, isAndroid: isAndroid, args: args)

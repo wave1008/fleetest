@@ -105,6 +105,7 @@ const RUN_PROFILE_FIELDS = {
   fmTextVisibilityCheck: false,
   screenLooksLike: true,
   containerInference: true,
+  fastSwipe: true,
   ocrTextVisibilityCheck: true,
   preferCheckStateClassifier: true,
   iosMode: "inapp-boost",

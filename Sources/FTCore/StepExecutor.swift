@@ -421,6 +421,14 @@ public final class StepExecutor {
         primaryCaptureOmitsSystemUI && !swipedViaXCUITest && uiFramework == .flutter
     }
 
+    /// 探索の送り1本が慣性を残さないか。上の Flutter に加えて **Compose の in-app の送り**(アクセシビリティの scroll =
+    /// 指を使わないので慣性が無い。DR-349)。Compose は探索の中だけ —— 送りが一覧の枠ごと動かした回(入れ子の親 = シートが
+    /// 途中で止まった)は見つけた所で空打ちを撃ってシートを確定させる(`StepExecutor+ScrollSearch` の領域の比較。E2EY-CMP S0020)
+    func searchSendLeavesNoInertia(swipedViaXCUITest: Bool) -> Bool {
+        swipeLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest)
+            || (primaryCaptureOmitsSystemUI && !swipedViaXCUITest && uiFramework == .compose)
+    }
+
     /// 掴んだ要素に対して空打ちを撃つか。アプリのフレームワークが判っていればそれ、
     /// 不明なら**要素のクラス名**(`AppUIFrameworkQuery.hostsOwnTouches`)。どちらも無ければ撃たない
     /// `renderer` = `emptyDragRenderer(for:)` の答え(同期の判定の前に聞いておく。聞かない構成は nil)
@@ -452,6 +460,11 @@ public final class StepExecutor {
     /// 環境変数 `FT_CONTAINER_INFERENCE=off` はどちらより上位の殺しスイッチ。
     /// **`execute` の入口でステップへ畳む**ので、下流(解決・探索・タップ)はステップだけ見ればよい
     let containerInference: Bool
+
+    /// **スワイプの高速化**のプロファイル値(`fastSwipe`。既定 true)。false なら常に無効(ステップ側の指定で上げられない)
+    let fastSwipe: Bool
+    /// このステップの実効値(`RestingDrag.fastSwipeEffective`)。execute の入口で畳む。`execute` を通らずに slowDrag を撃つ口(`revealClippedAppIcon`)は自分で畳む
+    var fastSwipeThisStep: Bool
 
     /// レスポンス計測モード(`--response-measurement`)。画面を動かす操作の前後で prepare / collect を撃つ(executeStep)
     let responseMeasurement: Bool
@@ -517,6 +530,7 @@ public final class StepExecutor {
                 tunables: RunTunables,
                 uiFramework: AppUIFramework? = nil,
                 containerInference: Bool = true,
+                fastSwipe: Bool = true,
                 responseMeasurement: Bool = false,
                 defersPartialSheetRecovery: Bool = false,
                 commandTimeoutSeconds: TimeInterval? = nil) {
@@ -525,6 +539,8 @@ public final class StepExecutor {
         self.tunables = tunables
         self.uiFramework = uiFramework
         self.containerInference = containerInference
+        self.fastSwipe = fastSwipe
+        self.fastSwipeThisStep = fastSwipe
         self.responseMeasurement = responseMeasurement
         self.defersPartialSheetRecovery = defersPartialSheetRecovery
         self.commandTimeoutMs = commandTimeoutSeconds.map { Int($0 * 1000) }

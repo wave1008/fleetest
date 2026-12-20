@@ -57,7 +57,7 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 
 | Shirates | fleetest | |
 |---|---|---|
-| `tap` | `tap(sel, holdSeconds:maxGestureSeconds:containerInference:linkText:settle:waitSeconds:scroll:maxSwipes:)` | ✅ Shirates と同じく**掴んだ要素を返す**(`tap("#ok").textIs("OK")`)。セレクタで1要素を掴む他の操作(`type(sel, …)` / `clearInput(sel)` / `doubleTap(sel)` / `swipeBy(sel, …)` / `pinchOut(sel)` / `pinchIn(sel)` / `gesture(sel)` / `swipeElementToElement` / `scrollTo`)も同じ |
+| `tap` | `tap(sel, holdSeconds:maxGestureSeconds:containerInference:fastSwipe:linkText:settle:waitSeconds:scroll:maxSwipes:)` | ✅ Shirates と同じく**掴んだ要素を返す**(`tap("#ok").textIs("OK")`)。セレクタで1要素を掴む他の操作(`type(sel, …)` / `clearInput(sel)` / `doubleTap(sel)` / `swipeBy(sel, …)` / `pinchOut(sel)` / `pinchIn(sel)` / `gesture(sel)` / `swipeElementToElement` / `scrollTo`)も同じ |
 | `tap(holdSeconds:)` | 同名 | ✅ |
 | — | `tap(sel, linkText:)` | 🟢 **Shirates に無い拡張**。段落の中の文中リンクを、解決した要素の中での文字列の位置で押す(名前は Espresso の `openLinkWithText` に倣う)。位置は木の子孫 → OCR の順で、見つからなければ失敗(要素の中心へ落とさない)。押すのは座標タップの既存経路 |
 | `tapWithScrollDown/Up/Left/Right` | `tap(sel, scroll: .down)` | 🟡 関数は置かない(下記「スクロールの指定は `scroll:` だけ」) |
@@ -114,6 +114,7 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 | `scrollDurationSeconds` / `scrollIntervalSeconds` | — | ➖ フリング前提の実測値を優先(承認済み差分) |
 | — | `scrollTo(sel, direction:waitSeconds:maxSwipes:)` | 🟢 |
 | — | `withoutContainerInference { … }` | 🟢 容器の推測に依存する補正をブロック内で止める(commands.md) |
+| — | `withoutFastSwipe { … }` | 🟢 スワイプの高速化(ゆっくりのドラッグの短い形)をブロック内で止める(commands.md) |
 | — | `swipeBy(sel?, dxRatio:dyRatio:)` | 🟢 2026-08-04 **斜めを含む相対ドラッグ**(マップのパン)。Shirates は縦横 4 方向しか持たない |
 | — | `doubleTap(sel?)` / `doubleTap(x:y:settle:)` | 🟢 2026-08-04 ブリッジ側の1操作(往復するとダブルタップ判定時間を超える)。座標形は `tap(x:y:)` と同じ座標系(戻り値なし) |
 | — | `pinchOut(sel?, scale:)` / `pinchIn(sel?, scale:)` | 🟢 2026-08-04 2本指ズーム。**Shirates(Classic) にピンチ系は無い**ので名前の準拠先も無い。対象指定は Android=座標合成 / iOS=XCUITest は identifier・in-app は座標。**指の座標は host 側 `FTCore.PinchGesture` の1箇所が決め、XCUITest は非公開 API で再生する**(2026-09-24)ので、ピンチは全フレームワークとも両モードで動く。Compose のダブルタップだけがモードで割れる(inapp-boost モードなら成立・xcuitest モードでは不成立。docs/commands.md の表) |

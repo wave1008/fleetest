@@ -69,7 +69,7 @@ final class ProfileRunnerEffectiveSettingsTests: XCTestCase {
             DeviceIndependentRunSettings(
                 fm: FMConfig(enabled: true, fmTextVisibilityCheck: fmVisibility, screenLooksLike: looksLike),
                 heal: heal, ocrTextVisibilityCheck: ocr, preferCheckStateClassifier: true,
-                iosPreActionPing: true, containerInference: true, enableAnimations: false, responseMeasurement: false,
+                iosPreActionPing: true, containerInference: true, fastSwipe: true, enableAnimations: false, responseMeasurement: false,
                 responseRepeat: 5, playProtectBypass: true, homeOnStart: true, record: false, recordFailuresOnly: false,
                 recordFullResolution: false, reportDir: nil, defaultTimeout: nil, scenarioTimeout: nil,
                 recordBitrateKbps: nil)

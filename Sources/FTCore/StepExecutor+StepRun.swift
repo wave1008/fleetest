@@ -35,6 +35,7 @@ extension StepExecutor {
         notVisibleSelectionThisStep = nil
         scrollSwipesThisStep = nil
         slowDragsThisStep = nil
+        fastSwipeThisStep = RestingDrag.fastSwipeEffective(profile: fastSwipe, step: original.fastSwipe)
         gestureDeliveredThisStep = false
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []

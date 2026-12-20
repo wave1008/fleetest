@@ -314,6 +314,21 @@ public final class FTDriveCore {
         containerInferenceStack.removeLast()
     }
 
+    /// `withoutFastSwipe { }` が積む文脈(`containerInferenceStack` と同じ形)。解決順は明示 > ブロック > nil(プロファイルに従う)。
+    /// **プロファイルが false なら、ここがどの値でも実行器が常に無効にする**(`RestingDrag.fastSwipeEffective`)
+    var fastSwipeStack: [Bool] = []
+
+    func effectiveFastSwipe(_ explicit: Bool?) -> Bool? {
+        if let explicit { return explicit }
+        return fastSwipeStack.last
+    }
+
+    func runWithFastSwipe(_ enabled: Bool, _ body: () -> Void) {
+        fastSwipeStack.append(enabled)
+        body()
+        fastSwipeStack.removeLast()
+    }
+
     /// true = デバイスに触れず全コマンドを記録のみで通過させる(ステップ列挙・コード生成の検証用)
     let dryRun: Bool
 
@@ -408,6 +423,8 @@ public final class FTDriveCore {
                 fmTextVisibilityCheckEnabled: Bool = true, screenLooksLikeEnabled: Bool = true,
                 // 容器の推測に依存する補正の既定(実行プロファイル由来。**FM とは無関係**)
                 containerInference: Bool = true,
+                // スワイプの高速化のプロファイル値(false なら常に無効)
+                fastSwipe: Bool = true,
                 // レスポンス計測モード(`--response-measurement`)。StepExecutor へ渡すだけ
                 responseMeasurement: Bool = false,
                 // occlusion guard 前段の Vision OCR 事前判定(`ocrTextVisibilityCheck` の実効値。
@@ -476,6 +493,7 @@ public final class FTDriveCore {
                                      tunables: tunables,
                                      uiFramework: uiFramework,
                                      containerInference: containerInference,
+                                     fastSwipe: fastSwipe,
                                      responseMeasurement: responseMeasurement,
                                      commandTimeoutSeconds: tunables.commandTimeout)
         executor.presenceOCRMode = presenceOCRResolvedMode
@@ -808,6 +826,9 @@ public final class FTDriveCore {
         var step = step
         if step.containerInference == nil {
             step.containerInference = effectiveContainerInference(nil)
+        }
+        if step.fastSwipe == nil {
+            step.fastSwipe = effectiveFastSwipe(nil)
         }
         if step.scrollFrame != nil, step.outerScrollFrame == nil { step.outerScrollFrame = outerScrollFrameExpression }
         let filePath = relativePath("\(file)")

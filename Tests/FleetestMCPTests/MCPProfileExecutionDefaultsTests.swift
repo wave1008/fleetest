@@ -14,9 +14,10 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
         var tunables = RunTunables()
         tunables.defaultTimeout = 3
         server.profileExecutions[MCPServer.sessionKey(profileArgs)] = ProfileExecutionDefaults(
-            ScenarioExecutionSettings(containerInference: false, tunables: tunables))
+            ScenarioExecutionSettings(containerInference: false, fastSwipe: false, tunables: tunables))
 
         XCTAssertEqual(server.executionDefaults(profileArgs).tunables.defaultTimeout, 3)
+        XCTAssertFalse(server.executionDefaults(profileArgs).fastSwipe)
         XCTAssertFalse(server.executionDefaults(profileArgs).containerInference)
         XCTAssertFalse(server.containerInferenceEnabled(profileArgs))
     }
@@ -47,6 +48,7 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
         let direct: [String: Any] = ["platform": "ios", "port": 8123]
         XCTAssertEqual(server.executionDefaults(direct).tunables.defaultTimeout, RunTunables().defaultTimeout)
         XCTAssertTrue(server.executionDefaults(direct).containerInference)
+        XCTAssertTrue(server.executionDefaults(direct).fastSwipe)
     }
 
     /// MCP の executor は全部セッションの設定を通す(既定値の `RunTunables()` を直に渡さない)。profile のドライバを作る所で
@@ -70,6 +72,8 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
                               "\(file.lastPathComponent): StepExecutor の生成が tunables: executionDefaults(args).tunables を渡していない(セッションの profile 設定を通す。.claude/rules/executor.md): \(call.prefix(120))")
                 XCTAssertTrue(call.contains("containerInference: executionDefaults(args).containerInference"),
                               "\(file.lastPathComponent): StepExecutor の生成が containerInference: executionDefaults(args).containerInference を渡していない(.claude/rules/executor.md): \(call.prefix(120))")
+                XCTAssertTrue(call.contains("fastSwipe: executionDefaults(args).fastSwipe"),
+                              "\(file.lastPathComponent): StepExecutor の生成が fastSwipe: executionDefaults(args).fastSwipe を渡していない(渡さないと MCP の slowDrag がプロファイルの false を無視する): \(call.prefix(120))")
             }
         }
         XCTAssertGreaterThanOrEqual(executorSites, 6, "StepExecutor(driver: の生成箇所を6件未満しか見つけられない。走査が空振りしている(書式変更か移動)。走査の対象を直す")

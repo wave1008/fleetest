@@ -279,6 +279,7 @@ final class RunProfileDocumentApplyingOverridesTests: XCTestCase {
         case "iosMode": return doc.iosMode.map(RunProfileSetValue.string)
         case "iosPreActionPing": return doc.iosPreActionPing.map(RunProfileSetValue.bool)
         case "containerInference": return doc.containerInference.map(RunProfileSetValue.bool)
+        case "fastSwipe": return doc.fastSwipe.map(RunProfileSetValue.bool)
         case "enableAnimations": return doc.enableAnimations.map(RunProfileSetValue.bool)
         case "responseMeasurement": return doc.responseMeasurement.map(RunProfileSetValue.bool)
         case "homeOnStart": return doc.homeOnStart.map(RunProfileSetValue.bool)
@@ -313,7 +314,7 @@ final class RunProfileDocumentApplyingOverridesTests: XCTestCase {
         "heal": "false", "fmTextVisibilityCheck": "false",
         "screenLooksLike": "false", "ocrTextVisibilityCheck": "false", "preferCheckStateClassifier": "false",
         "iosMode": "xcuitest", "iosPreActionPing": "false",
-        "containerInference": "false", "enableAnimations": "true", "responseMeasurement": "true",
+        "containerInference": "false", "fastSwipe": "false", "enableAnimations": "true", "responseMeasurement": "true",
         "homeOnStart": "false",
         "playProtectBypass": "false", "updateWebView": "false", "wipeDataOnBloat": "false", "slimSimulator": "false",
         "recoverCpuFallbackToGpu": "true", "record": "true", "recordFailuresOnly": "true",
@@ -387,7 +388,18 @@ final class DeviceIndependentRunSettingsTests: XCTestCase {
         XCTAssertTrue(settings.fm.screenLooksLike)
         XCTAssertTrue(settings.ocrTextVisibilityCheck)
         XCTAssertTrue(settings.containerInference)
+        XCTAssertTrue(settings.fastSwipe)
         XCTAssertFalse(settings.record)
+    }
+
+    /// `--set fastSwipe=false` はプロファイルの欄へ当たり、実効設定と子への運び元(ScenarioExecutionSettings)まで届く
+    func testSetFastSwipeFalseReachesTheSettings() throws {
+        let overrides = try RunProfileSetOverride.parse(["fastSwipe=false"])
+        XCTAssertEqual(overrides, ["fastSwipe": false])
+        let settings = DeviceIndependentRunSettings.resolve(
+            DeviceIndependentRunSettings.profileLessBase.applyingOverrides(overrides))
+        XCTAssertFalse(settings.fastSwipe)
+        XCTAssertFalse(ScenarioExecutionSettings(settings).fastSwipe)
     }
 
     /// `--set` は基底の上に当たる(profile-less でも `--set heal=true` が効く)

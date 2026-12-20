@@ -40,6 +40,7 @@ const VALID_RUN_PROFILE_SAVE = {
     fmTextVisibilityCheck: true,
     screenLooksLike: true,
     containerInference: true,
+    fastSwipe: true,
     ocrTextVisibilityCheck: true,
     preferCheckStateClassifier: true,
     iosMode: "inapp-boost",
@@ -102,6 +103,7 @@ test("isMonitorFromWebviewMessage: runProfileSave は profile 非空・fields22�
         fmTextVisibilityCheck: false,
         screenLooksLike: false,
         containerInference: false,
+        fastSwipe: true,
         ocrTextVisibilityCheck: false,
         preferCheckStateClassifier: false,
         iosMode: "xcuitest",
@@ -642,6 +644,7 @@ test("parseRunProfileForForm: 正常な値は各フィールドをそのまま�
     fmTextVisibilityCheck: false,
     screenLooksLike: false,
     containerInference: false,
+    fastSwipe: true,
     ocrTextVisibilityCheck: false,
     preferCheckStateClassifier: false,
     iosMode: "xcuitest",
@@ -673,6 +676,7 @@ test("parseRunProfileForForm: 正常な値は各フィールドをそのまま�
     fmTextVisibilityCheck: false,
     screenLooksLike: false,
     containerInference: false,
+    fastSwipe: true,
     ocrTextVisibilityCheck: false,
     preferCheckStateClassifier: false,
     iosMode: "xcuitest",
@@ -707,6 +711,7 @@ test("parseRunProfileForForm: 欠落キーは既定値(app/reportDir/locale/reco
     fmTextVisibilityCheck: true,
     screenLooksLike: true,
     containerInference: true,
+    fastSwipe: true,
     ocrTextVisibilityCheck: true,
     preferCheckStateClassifier: true,
     iosMode: "inapp-boost",
@@ -761,6 +766,7 @@ test("parseRunProfileForForm: 型不正のキーは既定値扱い(heal が文�
     fmTextVisibilityCheck: true,
     screenLooksLike: true,
     containerInference: true,
+    fastSwipe: true,
     ocrTextVisibilityCheck: true,
     preferCheckStateClassifier: true,
     iosMode: "inapp-boost",
@@ -812,8 +818,8 @@ test("parseRunProfileForForm: remoteControl はネストしたオブジェクト
   assert.equal(parseRunProfileForForm({ remoteControl: { workspace: "../ws", other: 1 } }).workspace, "../ws");
 });
 
-test("parseRunProfileForForm: heal/screenLooksLike/containerInference は boolean ならそのまま返し、欠落/非 boolean は既定値 true", () => {
-  for (const key of ["heal", "screenLooksLike", "containerInference"]) {
+test("parseRunProfileForForm: heal/screenLooksLike/containerInference/fastSwipe は boolean ならそのまま返し、欠落/非 boolean は既定値 true", () => {
+  for (const key of ["heal", "screenLooksLike", "containerInference", "fastSwipe"]) {
     assert.equal(parseRunProfileForForm({ [key]: false })[key], false);
     assert.equal(parseRunProfileForForm({ [key]: true })[key], true);
     assert.equal(parseRunProfileForForm({})[key], true);
@@ -1054,6 +1060,7 @@ const BASE_RUN_PROFILE_FIELDS = {
   fmTextVisibilityCheck: true,
   screenLooksLike: true,
   containerInference: true,
+  fastSwipe: true,
   ocrTextVisibilityCheck: true,
   preferCheckStateClassifier: true,
   iosMode: "inapp-boost",
@@ -1147,7 +1154,7 @@ test("updateRunProfileInObject: recordFailuresOnly/recordFullResolution/enableAn
 });
 
 test("updateRunProfileInObject: heal/fmTextVisibilityCheck/screenLooksLike/containerInference/record は true/false どちらも常時書き込む(キー削除しない)", () => {
-  for (const key of ["heal", "fmTextVisibilityCheck", "screenLooksLike", "containerInference", "record"]) {
+  for (const key of ["heal", "fmTextVisibilityCheck", "screenLooksLike", "containerInference", "fastSwipe", "record"]) {
     const enabled = updateRunProfileInObject({}, { ...BASE_RUN_PROFILE_FIELDS, [key]: true });
     assert.equal(enabled.object[key], true, `${key}: true で書き込まれるべき`);
 

@@ -436,6 +436,10 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
     /// 推測を持たなかった頃の挙動へ戻る。**FM とは無関係**(幾何ヒューリスティック)。
     /// シナリオ側は `tap(..., containerInference:)` で1コマンド単位に上書きできる
     public var containerInference: Bool?
+    /// **スワイプを高速化する**(既定 true)。ゆっくりのドラッグ(`slowDrag`)をフレームワークごとの短い形(`RestingDrag.Shape.fast(for:)`)で撃つ。
+    /// **false のときは常に無効**(シナリオ側の指定に関わらず)。true のとき、シナリオ側は `tap(..., fastSwipe: false)` /
+    /// `withoutFastSwipe { }` で1コマンド単位に切れる(true への上書きはできない)
+    public var fastSwipe: Bool?
     /// テスト対象アプリのアニメーションを残すか(既定 false = 実行開始時に無効化する)。
     /// true で FT_ANIMATIONS=1 を実行環境に注入する(判定元は AnimationPolicy)。ON にすると
     /// 整定待ちが伸び、Android では静穏判定後もスクリーンショットが遷移途中の絵を掴みうる。
@@ -508,7 +512,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
                 wipeDataThresholdGB: Double? = nil,
                 recoverCpuFallbackToGpu: Bool? = nil,
                 locale: String? = nil, iosPreActionPing: Bool? = nil,
-                containerInference: Bool? = nil,
+                containerInference: Bool? = nil, fastSwipe: Bool? = nil,
                 enableAnimations: Bool? = nil, responseMeasurement: Bool? = nil, responseRepeat: Int? = nil,
                 homeOnStart: Bool? = nil, orientation: String? = nil,
                 appearance: String? = nil, textSize: String? = nil, variants: [RunVariantEntry]? = nil,
@@ -534,6 +538,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         self.locale = locale
         self.iosPreActionPing = iosPreActionPing
         self.containerInference = containerInference
+        self.fastSwipe = fastSwipe
         self.enableAnimations = enableAnimations
         self.responseMeasurement = responseMeasurement
         self.responseRepeat = responseRepeat
@@ -560,7 +565,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "iosPreActionPing", "enableAnimations", "responseMeasurement", "responseRepeat", "homeOnStart", "orientation",
         "appearance", "textSize", "variants",
         "playProtectBypass",
-        "containerInference",
+        "containerInference", "fastSwipe",
         "record", "recordFailuresOnly", "recordBitrateKbps", "recordFullResolution", "remoteControl",
     ]
 
@@ -587,7 +592,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "heal": .bool, "fmTextVisibilityCheck": .bool,
         "screenLooksLike": .bool, "ocrTextVisibilityCheck": .bool, "preferCheckStateClassifier": .bool,
         "iosPreActionPing": .bool,
-        "containerInference": .bool, "enableAnimations": .bool, "responseMeasurement": .bool, "homeOnStart": .bool,
+        "containerInference": .bool, "fastSwipe": .bool, "enableAnimations": .bool, "responseMeasurement": .bool, "homeOnStart": .bool,
         "playProtectBypass": .bool, "updateWebView": .bool, "wipeDataOnBloat": .bool,
         "recoverCpuFallbackToGpu": .bool, "record": .bool, "recordFailuresOnly": .bool,
         "recordFullResolution": .bool,
@@ -623,6 +628,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
             case ("preferCheckStateClassifier", .bool(let v)): copy.preferCheckStateClassifier = v
             case ("iosPreActionPing", .bool(let v)): copy.iosPreActionPing = v
             case ("containerInference", .bool(let v)): copy.containerInference = v
+            case ("fastSwipe", .bool(let v)): copy.fastSwipe = v
             case ("enableAnimations", .bool(let v)): copy.enableAnimations = v
             case ("responseMeasurement", .bool(let v)): copy.responseMeasurement = v
             case ("homeOnStart", .bool(let v)): copy.homeOnStart = v
@@ -867,6 +873,7 @@ public struct DeviceIndependentRunSettings: Sendable, Equatable {
     public let preferCheckStateClassifier: Bool
     public let iosPreActionPing: Bool
     public let containerInference: Bool
+    public let fastSwipe: Bool
     public let enableAnimations: Bool
     /// RunProfileDocument.responseMeasurement(既定 false)。true なら下の欄は強制値
     /// (enableAnimations=true・fm 無効・ocrTextVisibilityCheck=false・record=false)
@@ -932,6 +939,7 @@ public struct DeviceIndependentRunSettings: Sendable, Equatable {
             preferCheckStateClassifier: doc.preferCheckStateClassifier ?? true,
             iosPreActionPing: doc.iosPreActionPing ?? true,
             containerInference: doc.containerInference ?? true,
+            fastSwipe: doc.fastSwipe ?? true,
             enableAnimations: measuring || (doc.enableAnimations ?? false),
             responseMeasurement: measuring,
             responseRepeat: doc.responseRepeat ?? ResponseMeasurementPolicy.defaultRepeat,
