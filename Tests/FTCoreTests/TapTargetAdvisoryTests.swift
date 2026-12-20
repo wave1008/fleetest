@@ -1109,11 +1109,14 @@ private final class AdvisoryProbeDriver: AppDriver {
 /// **新チェーンの配線テスト専用ドライバ**: 固定の SnapshotResponse をそのまま返すだけ
 /// (AdvisoryProbeDriver の分岐では表現しにくい複数要素の木を組むため)
 private final class FixedSnapshotDriver: AppDriver {
-    let response: SnapshotResponse
+    /// 読むたびに次の木を返し、尽きたら最後を繰り返す(1枚なら固定の木)
+    let responses: [SnapshotResponse]
+    private var reads = 0
     private(set) var taps = 0
     private(set) var presses = 0
     private(set) var doubleTaps = 0
-    init(_ response: SnapshotResponse) { self.response = response }
+    init(_ response: SnapshotResponse) { self.responses = [response] }
+    init(sequence: [SnapshotResponse]) { self.responses = sequence }
     var lastActionNote: String? { nil }
 
     func status() async throws -> StatusResponse {
@@ -1134,7 +1137,10 @@ private final class FixedSnapshotDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection) async throws {}
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {}
     func doubleTap(x: Double, y: Double) async throws { doubleTaps += 1 }
-    func snapshot() async throws -> SnapshotResponse { response }
+    func snapshot() async throws -> SnapshotResponse {
+        defer { reads += 1 }
+        return responses[min(reads, responses.count - 1)]
+    }
 }
 
 final class TapAdvisoryWiringTests: XCTestCase {
@@ -1303,14 +1309,34 @@ final class TapAdvisoryWiringTests: XCTestCase {
         XCTAssertTrue(note.contains("not covered by #overlay"), note)
     }
 
+    /// 容器の外の対象を押す前の救済の払いで、他の行は動いたのに対象だけ動かなかった(= 容器の読み違い)ときの木の並び。
+    /// **1枚の固定の木(何も動かない)にしない** —— 救済の後も窓と交わらない対象は押さずに断る(OI-842)ので、
+    /// scrolledOut の注記が出るのは対象だけ動かなかった回(`ghostDidNotMove`)だけ
+    /// 画面は固定の木の 402x874 のまま(`FakeAppDriver` の 400x800 では対象 y750 が画面下端の帯 = 固定のバー扱いになり判定が外れる)
+    private func scrolledOutDriver() -> FixedSnapshotDriver {
+        let snapshot = scrolledOutSnapshot()
+        let before = snapshot.elements
+        let after = before.map { e -> ElementInfo in
+            guard e.identifier == "row_a" || e.identifier == "row_b" else { return e }
+            return ElementInfo(ref: e.ref, type: e.type, identifier: e.identifier, label: e.label, value: e.value,
+                               placeholder: e.placeholder, enabled: e.enabled,
+                               frame: FTRect(x: e.frame.x, y: e.frame.y + 200, width: e.frame.width, height: e.frame.height),
+                               depth: e.depth)
+        }
+        // 解決と払う前の読みの2枚は前の木、払った後から他の行だけ動いた木
+        let moved = SnapshotResponse(sessionBundleID: nil, screen: snapshot.screen, elements: after, truncatedCount: 0)
+        return FixedSnapshotDriver(sequence: [snapshot, snapshot, moved])
+    }
+
     /// 素の tap で scrolledOut が注記に出る
     func testTapCarriesScrolledOutAdvisory() async throws {
-        let driver = FixedSnapshotDriver(scrolledOutSnapshot())
+        let driver = scrolledOutDriver()
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "tap", locator: FlowLocator(id: "target")))
         let note = outcome.driverFallback ?? ""
         XCTAssertTrue(note.contains("#scroller"), "scrolledOut の注記が出ていない: \(note)")
         XCTAssertTrue(note.contains("leftover from scrolling"), note)
+        XCTAssertEqual(driver.taps, 1, "押していない(救済の後の断りに落ちた): \(outcome.status)")
     }
 
     /// 塗り順の無い木(z 無しの iOS)では、注記は出るが見えている部分へ寄せず中心を撃つ(tap・長押しとも)
@@ -1343,11 +1369,12 @@ final class TapAdvisoryWiringTests: XCTestCase {
 
     /// doubleTap(advisory() 経由)でも scrolledOut が出る
     func testDoubleTapCarriesScrolledOutAdvisory() async throws {
-        let driver = FixedSnapshotDriver(scrolledOutSnapshot())
+        let driver = scrolledOutDriver()
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "doubleTap", locator: FlowLocator(id: "target")))
         let note = outcome.driverFallback ?? ""
         XCTAssertTrue(note.contains("#scroller"), "doubleTap で scrolledOut の注記が出ていない: \(note)")
+        XCTAssertEqual(driver.doubleTaps, 1, "押していない(救済の後の断りに落ちた): \(outcome.status)")
     }
 
     /// **visibleTapRect で寄せた経路では新チェーンを出さない**(撃つ点が変わるので、

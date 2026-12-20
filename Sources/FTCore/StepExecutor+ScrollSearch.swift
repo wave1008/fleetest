@@ -674,9 +674,9 @@ extension StepExecutor {
                 // 続けるので、免除しないとゲートだけが弾切れ前から found を拒否し、探索方向へ
                 // 進むたび遠ざかる(縦3000pt の要素で確認)。
                 // **基準は viewport(容器)ではなく screen**: 容器の外だが画面には映っている
-                // ghost は、掴み直し + `RefGuard` の警告つきタップという既存の設計で扱う
-                // (ここで failed にすると、その警告が拒否へ格上げされて
-                // `testTapAfterSearchNotesWhenTheGhostPersists` の経路ごと消える)。
+                // ghost は、掴み直し → 救済の払い → それでも窓の外なら断る(OI-842)という後段で扱う
+                // (ここで failed にすると救済の払いを1本も送らずに断り、掴み直せば押せた回まで落とす。
+                // `testTapAfterSearchRefusesWhenTheGhostStaysOutsideTheWindow`)。
                 // 見切れ(中心は画面内)も同じ理由で found のまま —— タップは通る。
                 // 判定は MCP の ⚠️offscreen と共有(TapTargetGeometry.offscreenScrollGateAdvisory)
                 // **触る操作は、容器の外で縁に接しない覆い(ナビゲーションバー)の下に潜った対象を「見つかった」にしない**
