@@ -1121,7 +1121,8 @@ extension MCPServer {
                           let tree = await batchDriver.systemUITree().value else { return nil }
                     return SystemUIGate.springBoardSheet(in: tree, statusBandBottom: top)
                 }) {
-                try await self.rereadAfterGrace(batchDriver, args: args)
+                SlowCallWatchdog.mark("re-reading: the tree looked unchanged after the steps")
+                return try await self.rereadAfterGrace(batchDriver, args: args)
             }
             // 最後の手でキーボードが出た回は、画面がキーボードぶん詰め直すのを待つ(snapshotAfter と同じ判定)。
             // 無変化の読み直しの後でも見る(読み直した木がキーボードの出始めのことがある)
@@ -1131,9 +1132,11 @@ extension MCPServer {
                 (unchangedNote, final) = (unchangedNote + settled.note, settled.snapshot)
             }
             (unchangedNote, final) = try await Self.batchFinalSettle(unchangedNote: unchangedNote, final: final) {
-                try await self.rereadAfterGrace(batchDriver, args: args)
+                SlowCallWatchdog.mark("re-reading: the tree was empty after the steps")
+                return try await self.rereadAfterGrace(batchDriver, args: args)
             }
         } catch { throw unreadableAfterBatch(error) }
+        SlowCallWatchdog.mark("composing the tree and notes")
         recordSnapshot(final, batchDriver is AndroidDriver ? "android" : "ios", args)
         flagUnchangedTap(now: final.elements)
         applyUnchangedTaps(final: final)

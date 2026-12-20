@@ -20,6 +20,7 @@ swift run fleetest doctor      # FM・Xcode・Simulator・adb の事前診断。
 - macOS ベータでは Xcode を同じベータへ揃えてフルリビルドする(FoundationModels の ABI 不整合で全バイナリが dyld で落ちる)
 - `TestProjects/` を手で持ち込んだら `swift run fleetest project sync`(Package.swift のマーカー区間を再生成)
 - `swift run` は毎回 SwiftPM の確認で約1.6秒上乗せされる。連続実行は `.build/debug/fleetest` を直接呼ぶ
+- 本体のターゲットは debug でも `-O` でコンパイルされる(テスト・シナリオは最適化しない。DR-350)。lldb で追うときはその間だけ `Package.swift` の末尾のループを外す
 - テスト・E2E の回し方と範囲は CLAUDE.md「ビルド・検証」
 
 ## 全体の構造

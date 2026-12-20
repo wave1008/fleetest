@@ -154,6 +154,19 @@ public struct SelectorNaming {
     private final class AlternativeCache { var storage: [Int: String?] = [:] }
     private let alternativeCache = AlternativeCache()
 
+    /// `anchorName` のメモ化(キーは ref。値 nil = 基準にできない)。`relativeCandidates` は対象ごとに木の全要素へ
+    /// `anchorName` を引くので、外すと書けない要素の多い画面で O(N²) の `displayText` になる。
+    /// 答えは要素と init の数え上げだけで決まる(文脈の足切りは呼び元の guard。木の前提は `GradedCache`)
+    private final class AnchorNameCache {
+        var storage: [Int: String?] = [:]
+        /// テスト用: 実際に計算した回数(キャッシュヒットは数えない)
+        var computeCount = 0
+    }
+    private let anchorNameCache = AnchorNameCache()
+
+    /// テスト用: このインスタンスで anchorName が実際に計算された回数
+    public var anchorNameComputeCount: Int { anchorNameCache.computeCount }
+
     /// 最良の形が索引形(`.indexed`)の要素にだけ、位置の並びに依存しない相対形
     /// (`一意な近傍:方向[型]`)を返す。**`graded` の優先順は変えない**(ft_draft_scenario 等も使う)——
     /// 曖昧ラベル・重複 id の注記だけが索引形の前に出す。実測: Google マップの検索候補
@@ -387,6 +400,14 @@ public struct SelectorNaming {
     /// アンカーに使える**一意な名指し**(`#id` か素のラベル)。`:` を含むものは相対記法の区切りと
     /// 混ざるので使わない
     private func anchorName(for element: ElementInfo) -> String? {
+        if let cached = anchorNameCache.storage[element.ref] { return cached }
+        anchorNameCache.computeCount += 1
+        let name = computeAnchorName(for: element)
+        anchorNameCache.storage[element.ref] = .some(name)
+        return name
+    }
+
+    private func computeAnchorName(for element: ElementInfo) -> String? {
         // キーボードの部品はキーボードが引っ込めば消える = 錨にすると、キーボードを出していた画面でだけ通るセレクタになる
         if let id = element.identifier, TapTargetGeometry.keyboardChromeIdentifiers.contains(id) { return nil }
         if let id = element.identifier, Self.isWritableIdentifier(id), idCounts[id] == 1, !id.contains(":") {

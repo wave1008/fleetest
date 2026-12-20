@@ -372,3 +372,13 @@ let package = Package(
         ),
     ]
 )
+
+// 本体のターゲットは debug でも最適化する(DR-350)。テスト・シナリオ・テスト支援・マクロは最適化しない = 直したときのビルドが延びない。
+// コマンドの `-Xswiftc -O` にしない: 全ターゲットに効き、付け忘れた呼び出しが混ざるたびに全体を作り直す。
+// `unsafeFlags` を持つので、利用者のパッケージから版の指定(`from:`)では参照できない(パス指定・ブランチ指定は通る)。
+// C/ObjC だけのターゲットには Swift の設定が効かないので型で選ぶだけでよい。固定: `BuildOptimizationTests`・`MCPBuildOptimizationTests`
+for target in package.targets
+where (target.type == .regular || target.type == .executable)
+    && !target.name.hasPrefix("fleetest-scenarios-") && target.name != "FTTestSupport" {
+    target.swiftSettings = (target.swiftSettings ?? []) + [.unsafeFlags(["-O"], .when(configuration: .debug))]
+}

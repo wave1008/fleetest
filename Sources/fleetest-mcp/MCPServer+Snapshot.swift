@@ -399,6 +399,7 @@ extension MCPServer {
             after: fresh.keyboardFrame, screen: fresh.screen, typedNewline: pending.typedNewline,
             keyboardKnownAbsent: knownAbsent) else { return fresh }
         var read = fresh
+        SlowCallWatchdog.mark("waiting for the keyboard to come up after typing")
         let deadline = ContinuousClock.now + .milliseconds(Int(KeyboardWait.appearSeconds * 1000))
         while ContinuousClock.now < deadline, !KeyboardWait.onScreen(read.keyboardFrame, screen: read.screen) {
             try await Task.sleep(for: .milliseconds(Int(KeyboardWait.pollSeconds * 1000)))
@@ -1634,6 +1635,7 @@ extension MCPServer {
     func rereadWhileLayoutFollowsKeyboard(before: SnapshotResponse, first: SnapshotResponse, driver: AppDriver,
                                           args: [String: Any]) async throws -> (snapshot: SnapshotResponse, note: String)? {
         guard !KeyboardWait.isShown(before), KeyboardWait.isShown(first) else { return nil }
+        SlowCallWatchdog.mark("re-reading while the screen makes room for the keyboard")
         var snapshot = first
         var moved = false
         for _ in 0..<Self.changeSettleRereads {

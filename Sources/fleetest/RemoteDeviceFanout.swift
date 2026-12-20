@@ -221,7 +221,8 @@ enum RemoteDeviceFanout {
                     }
                     if eof { break }
                 }
-                waitForExit()
+                // run() の後に process を読む行が無いので、-O(DR-350)では終了待ちの前に解放されうる。終了の通知を確実に受けるため待ちの間は持つ
+                withExtendedLifetime(process) { waitForExit() }
                 continuation.resume()
             }
             thread.start()

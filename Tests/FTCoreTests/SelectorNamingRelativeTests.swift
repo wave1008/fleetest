@@ -92,4 +92,22 @@ final class SelectorNamingRelativeTests: XCTestCase {
         XCTAssertNil(SelectorNaming(snap).selector(for: snap.elements[2], in: snap),
                      "右の最寄りは ref 2 なので ref 3 には書けない")
     }
+
+    /// 基準の名前は要素ごとに1回だけ計算する(対象ごとに全要素へ引き直すと O(N²) の文字整形で、Apple マップの経路画面では
+    /// ft_snapshot 1回に約 0.3 秒かかっていた)。無名のスイッチ3つ × 他の要素5つ = 覚えなければ 15 回、覚えれば要素数の 6 回
+    func testAnchorNamesAreComputedOncePerElementAcrossTargets() throws {
+        let snap = snapshot([
+            element(1, type: "staticText", label: "通知", x: 16, y: 100),
+            element(2, type: "switch", x: 300, y: 100, width: 50),
+            element(3, type: "staticText", label: "メール", x: 16, y: 200),
+            element(4, type: "switch", x: 300, y: 200, width: 50),
+            element(5, type: "staticText", label: "音", x: 16, y: 300),
+            element(6, type: "switch", x: 300, y: 300, width: 50),
+        ])
+        let naming = SelectorNaming(snap)
+        for (index, expected) in [(1, "通知:rightSwitch"), (3, "メール:rightSwitch"), (5, "音:rightSwitch")] {
+            XCTAssertEqual(naming.graded(for: snap.elements[index], in: snap)?.selector, expected)
+        }
+        XCTAssertEqual(naming.anchorNameComputeCount, 6, "基準の名前を対象ごとに計算し直している")
+    }
 }
