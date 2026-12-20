@@ -56,6 +56,20 @@ final class PickerValueMatchTests: XCTestCase {
         XCTAssertEqual(PickerValueMatch.iosCandidates(current: "09", wanted: "09"), ["09"], "重複は除く")
     }
 
+    /// 今の値と同じ単位の付いた指定は数字だけの指定と同じ候補(Apple マップの分の輪: "50分" だけでは動かず "50" で通った)
+    func testIOSCandidatesTreatTheCurrentUnitLikeDigitsOnly() {
+        XCTAssertEqual(PickerValueMatch.iosCandidates(current: "34分", wanted: "50分"), ["50", "50分"])
+        XCTAssertEqual(PickerValueMatch.iosCandidates(current: "34分", wanted: "5分"), ["05", "5分", "05分"], "桁は current に合わせる")
+        XCTAssertEqual(PickerValueMatch.iosCandidates(current: "34分", wanted: "50秒"), ["50秒"], "単位が違えばそのまま")
+        XCTAssertEqual(PickerValueMatch.iosCandidates(current: "10:30", wanted: "11:30"), ["11:30"], "単位に数字を含む形は数で読まない")
+        XCTAssertTrue(PickerValueMatch.matches(current: "05分", wanted: "5分"), "同じ単位なら数で比べる")
+        XCTAssertFalse(PickerValueMatch.matches(current: "50秒", wanted: "50分"), "単位が違えば別の行")
+        XCTAssertFalse(PickerValueMatch.matches(current: "51分", wanted: "50分"))
+        XCTAssertFalse(PickerValueMatch.matches(current: "5時間", wanted: "5時"), "単位の前方一致は同じ単位でない")
+        XCTAssertTrue(PickerValueMatch.matches(current: "05 分", wanted: "5分"), "単位の前の空白は単位を変えない")
+        XCTAssertEqual(PickerValueMatch.iosCandidates(current: "15 分", wanted: "5分"), ["05", "5分", "05 分", "5 分"], "行の書き方(空白付き)も候補に残す")
+    }
+
     func testIOSCandidatesFallBackToTheWantedTextOnly() {
         XCTAssertEqual(PickerValueMatch.iosCandidates(current: "AM", wanted: "PM"), ["PM"])
         XCTAssertEqual(PickerValueMatch.iosCandidates(current: "AM", wanted: "9"), ["9"], "current が数字で始まらない")

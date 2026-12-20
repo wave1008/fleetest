@@ -13,11 +13,13 @@ public enum PickerValueMatch {
 
     /// 完全一致(見えない文字・空白の揺れを除いて)か、`wanted` が数字だけで `current` と同じ行(`sameRow` = 先頭の数が等しく
     /// 残りが単位・接尾だけ)か。**先頭の整数だけでは比べない**("1.5"・"10:30" を "1"・"10" と読むと止まった別の行で成功になる)
+    /// 数字に単位の付いた指定("5分")は、単位が `current` と同じときだけ数で比べる("05分" と同じ行。単位の違う "50秒" とは比べない)
     public static func matches(current: String, wanted: String) -> Bool {
         let c = canonical(current), w = canonical(wanted)
         if !w.isEmpty, c == w { return true }
-        guard digitsOnly(w) != nil else { return false }
-        return sameRow(c, w)
+        if digitsOnly(w) != nil { return sameRow(c, w) }
+        guard let now = numberAndUnit(c), let want = numberAndUnit(w), now.unit == want.unit else { return false }
+        return now.number == want.number
     }
 
     /// 2つの読みが同じ行か(合わせ直しの巡で「動いたか」を決める)。正規化して一致するか、先頭の数(小数も含む)が等しく、
@@ -46,10 +48,13 @@ public enum PickerValueMatch {
     /// ②`current` の先頭の数字列をその数字に置き換えた形("14時" → "19時")。ゼロ埋めした形の後に、埋めない形も置く
     /// (時計のタイマーの分の行は "5 分" で、"05" / "5" / "05 分" ではホイールが動かなかった = 実測)
     /// **桁をそろえた数字を先に置く**(1候補ごとに XCTest の待ちを払う = 外れの候補を先に試すと時間を使い切る。
-    /// 実測で行の文字は "19" / "00" の形で通り、"19時" の形は断られた = 置き換えた形は最後)
+    /// 実測で行の文字は "19" / "00" の形で通り、"19時" の形は断られた = 置き換えた形は最後)。
+    /// **`current` と同じ単位の付いた指定("34分" に "50分")も数字だけの指定と同じ候補にする**(日本語の Simulator の Apple マップで
+    /// "50分" だけを送ると輪が動かず失敗し、"50" で通った = 実測)。単位の違う指定はそのまま1つ
     public static func iosCandidates(current: String, wanted: String) -> [String] {
-        let c = canonical(current)
-        guard let number = digitsOnly(canonical(wanted)) else { return [wanted] }
+        let c = canonical(current), w = canonical(wanted)
+        let sameUnit = numberAndUnit(w).flatMap { want in numberAndUnit(c)?.unit == want.unit ? want.number : nil }
+        guard let number = digitsOnly(w) ?? sameUnit else { return [wanted] }
         let lead = c.prefix(while: { $0.isASCII && $0.isNumber })
         guard !lead.isEmpty else { return [wanted] }
         let digits = String(number)
@@ -159,6 +164,15 @@ public enum PickerValueMatch {
     public static func wheel(at frame: FTRect, shiftedBy shift: (dx: Double, dy: Double), in elements: [ElementInfo]) -> ElementInfo? {
         let moved = FTRect(x: frame.x + shift.dx, y: frame.y + shift.dy, width: frame.width, height: frame.height)
         return elements.first { $0.type == "pickerWheel" && $0.frame == moved }
+    }
+
+    /// 先頭の数字(ASCII)と、その後の数字を含まない単位("05分" → (5, "分"))。単位は空白を除いて比べる形("5 分" と "5分" は同じ単位)。
+    /// 単位が空・数字で始まらない・単位に数字がある("10:30"・"1.5")は nil
+    private static func numberAndUnit(_ s: String) -> (number: Int, unit: String)? {
+        let lead = s.prefix(while: { $0.isASCII && $0.isNumber })
+        let unit = String(s.dropFirst(lead.count).filter { !$0.isWhitespace })
+        guard !lead.isEmpty, !unit.isEmpty, !unit.contains(where: { $0.isNumber }), let number = Int(lead) else { return nil }
+        return (number, unit)
     }
 
     /// 数字(ASCII)だけの文字列の数値。桁あふれ・空は nil

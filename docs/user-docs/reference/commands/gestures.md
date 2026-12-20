@@ -68,7 +68,7 @@ setPickerValue("#hour_wheel", "19")     // the wheel the snapshot lists as picke
 setPickerValue(".pickerWheel[2]", "30")  // the second wheel (minutes) of a time picker
 ```
 
-- `value` is the text the wheel shows (`"09"`, `"30 minutes"`), or **digits only to match the number the row starts with**: `"19"` also matches a row that reads `19 o’clock`, and `"7"` matches `07`. There is no partial match or rounding.
+- `value` is the text the wheel shows (`"09"`, `"30 minutes"`), or **digits only to match the number the row starts with**: `"19"` also matches a row that reads `19 o’clock`, and `"7"` matches `07`. A number with the same unit as the wheel's current value is read the same way (`"50分"` on a wheel that reads `34分`, `"5分"` matches `05分`). There is no partial match or rounding.
 - The selector must name **one wheel** — the wheel inside the picker, not the picker around it. A selector that resolves to anything but a `pickerWheel`, or matches several wheels, fails without sending anything.
 - An Android `NumberPicker` shows no id on the wheel, even when the layout gives it one (the OS leaves it out of the accessibility data). Name it with `.pickerWheel` or `.pickerWheel[2]`.
 - If the wheel cannot reach the value (no such row, end of the list), the step fails and the message says the value it stopped at. On iOS, before failing, it taps one row below and then one row above the centre of the wheel and reads the rows next to the current one. If one of them is the value, the wheel is left there and the step passes; otherwise the message quotes a row as it reads (punctuation included, such as `12月21日, 月`) and the wheel is turned back.
