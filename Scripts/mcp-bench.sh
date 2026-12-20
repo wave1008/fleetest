@@ -309,7 +309,10 @@ drop: や lastN: で刈り込んでから、もう一度呼んでください。
       [ "$kind" != authoring ] || [ "$DRY_RUN" = 1 ] || reset_authoring "$fixture" "$(task_field "$f" appId)"
       reset_bundle="$(task_field "$f" resetSavedState)"
       [ -z "$reset_bundle" ] || [ "$DRY_RUN" = 1 ] || reset_saved_state "$reset_bundle"
-      set -- claude -p "$prompt" \
+      # **計測するサーバのツールを最初から全部読ませる**(`ENABLE_TOOL_SEARCH=false` = Claude Code のツールの遅延読み込みを切る。
+      # `--strict-mcp-config` なので読まれるのは mcp.json のサーバだけ)。遅延読み込みのままだと、エージェントの最初のキーワード検索
+      # (max_results 25〜30)から約45本のうち ft_snapshot 等が漏れ、読み込み直しの往復(1回約4秒・最大3回)が回ごとにばらつく。DR-353
+      set -- env ENABLE_TOOL_SEARCH=false claude -p "$prompt" \
         --output-format stream-json --verbose \
         --mcp-config "$vdir/mcp.json" --strict-mcp-config \
         --allowedTools "$allowed" \
