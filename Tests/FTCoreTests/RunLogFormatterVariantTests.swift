@@ -34,4 +34,20 @@ final class RunLogFormatterVariantTests: XCTestCase {
         XCTAssertEqual(RunLogFormatter.lines(for: .flowSkipped(worker: nil, flowURL: item.url, reason: "r")).first,
                        "⚠️ Cannot run C.S0030: r")
     }
+
+    /// 飛ばした scene だけ1行出す(成功した scene は出さない)
+    func testSkippedSceneIsSaidInTheRunLogOnly() {
+        let url = ScenarioRunItem(info: ScenarioInfo(id: "C.S0010", title: "t"), variant: nil).url
+        XCTAssertEqual(RunLogFormatter.lines(for: .sceneFinished(worker: "W1", flowURL: url, scene: 6, sceneTitle: "after", passed: true, skipped: true)),
+                       ["  scene 6: after — skipped (not run)"])
+        XCTAssertEqual(RunLogFormatter.lines(for: .sceneFinished(worker: "W1", flowURL: url, scene: 6, sceneTitle: "after", passed: true, skipped: false)), [])
+    }
+
+    func testSkippedSceneInTheScenarioAndEventLogs() {
+        var event = ScenarioEvent(kind: "sceneFinished")
+        event.scene = 2; event.sceneTitle = "x"; event.skipped = true
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true), ["  scene 2: x — skipped (not run)"])
+        event.skipped = false
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true), [])
+    }
 }

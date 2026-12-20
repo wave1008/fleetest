@@ -203,7 +203,7 @@ extension StepExecutor {
         var keyboardRescueNotClosed: String?
         var keyboardClosedAndRecounted = false  // 閉じて本数を数え直した(失敗文が払った本数の多さの理由を取り違えないため)
         let searchSignature: (SnapshotResponse) -> String = { snapshot in
-            ContentSignature.of(SearchContentRegion.elementsInside(SearchContentRegion.region(searchStep, in: snapshot), snapshot.elements))
+            ContentSignature.of(SearchContentRegion.elementsInside(SearchContentRegion.region(searchStep, in: snapshot), ScrollMotionEvidence.comparable(snapshot)))
         }
         // while で回すのは、書かれた waitSeconds: の待ちの周回に払いの回数(maxSwipes)を使わせないため
         var attempt = -1; var declaredTopRetries = 0  // 申告の上端の待ちで木が変わって戻った回数(払いの周回に数えない = attempt を戻す)。まだ払っていなければ近道を判定し直す
@@ -292,6 +292,13 @@ extension StepExecutor {
             cover.scope = Self.searchScopeHint(step, snapshot.elements, isAndroid: isAndroid, framework: uiFramework)
             if firstRead { startSnapshot = snapshot }
             if firstRead { recordSheetScrimAtSearchStart(snapshot) }  // 暗幕はどの送り(寄せ・跳躍を含む)より前のこの読みで控える
+            // 枠を書かない探索で、スコープの最内の容器が払う軸に動く scrollable なら、それを scrollFrame にする(毎回の読みで解き直され、消えたら `scrollFrameGone`)
+            if firstRead, step.scrollFrame == nil, step.scrollFrameRect == nil,
+               let implicit = ScopeScrollFrame.implicitFrame(locator: step.locator, in: snapshot, vertical: direction == .up || direction == .down) {
+                step.scrollFrame = implicit
+                searchStep = step
+                if pendingScrollFrameNote == nil { pendingScrollFrameNote = ScopeScrollFrame.note(frame: implicit) }
+            }
             // scrollFrame が行(自身は scrollable でない)なら、それを収める容器の中を払う。行は中身と一緒に動いて払う場所が細くなる
             if firstRead, step.scrollFrameRect == nil, let frameLocator = step.scrollFrame,
                let named = ScrollFrameResolution.resolve(frameLocator, in: snapshot, vertical: direction == .up || direction == .down),
@@ -674,7 +681,7 @@ extension StepExecutor {
                 // 続けるので、免除しないとゲートだけが弾切れ前から found を拒否し、探索方向へ
                 // 進むたび遠ざかる(縦3000pt の要素で確認)。
                 // **基準は viewport(容器)ではなく screen**: 容器の外だが画面には映っている
-                // ghost は、掴み直し → 救済の払い → それでも窓の外なら断る(OI-842)という後段で扱う
+                // ghost は、掴み直し → 救済の払い → それでも窓の外なら断るという後段で扱う
                 // (ここで failed にすると救済の払いを1本も送らずに断り、掴み直せば押せた回まで落とす。
                 // `testTapAfterSearchRefusesWhenTheGhostStaysOutsideTheWindow`)。
                 // 見切れ(中心は画面内)も同じ理由で found のまま —— タップは通る。
@@ -852,7 +859,7 @@ extension StepExecutor {
                 lastSwipeMoved = searchSignature(earlier) != searchSignature(snapshot)
                 // 「まだ動いていた(maxSwipes を上げよ)」の文言だけは止まる間際の揺れを数えない(`ScrollMotionEvidence`)。逆走査の門(contentEverMoved)は署名のまま
                 lastSwipeMovedBeyondJitter = lastSwipeMoved
-                    && ScrollMotionEvidence.moved(before: earlier.elements, after: snapshot.elements, pointScale: driver.pointScale)
+                    && ScrollMotionEvidence.moved(before: earlier, after: snapshot, pointScale: driver.pointScale)
                 if lastSwipeMoved {
                     noteContentMoved(before: earlier, after: snapshot, site: "last-round")
                     if !overlapNotedThisRead { noteOverlap(nil) }

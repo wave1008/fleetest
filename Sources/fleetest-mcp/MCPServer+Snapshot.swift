@@ -841,6 +841,11 @@ extension MCPServer {
                 before: beforeAction, first: snapshot, driver: snapshotDriver, args: args) {
                 settleNote = settled.note
                 snapshot = settled.snapshot
+            } else if let beforeAction, !Self.toolMovesContentSideways(Self.currentTool, args: args),
+                      let settled = try await Self.rereadIfPreviousPageLingers(
+                before: beforeAction, snapshot: snapshot, reread: { try await self.rereadAfterGrace(snapshotDriver, args: args) }) {
+                settleNote = settled.note
+                snapshot = settled.snapshot
             } else if let settled = try await Self.rereadIfEmptyOrBlank(snapshot, reread: {
                 try await self.rereadAfterGrace(snapshotDriver, args: args)
             }) {
@@ -892,6 +897,23 @@ extension MCPServer {
     /// 明細を畳む注記の鍵(`FT_MCP_NOTES_BRIEF` の指定に足す)
     static func briefKeys(foldsSelectorTables: Bool) -> Set<String> {
         foldsSelectorTables ? NoteCatalog.brief.union(["ambiguousLabelsNote", "duplicateIDsNote"]) : NoteCatalog.brief
+    }
+
+    /// 操作の後の木に、操作前の木の要素の多くが同じ量だけ横にずれて残っている(push の終わり際の前のページ)ときだけ1回撮り直す。
+    /// 判定は `LingeringPageDetector`(FTCore)。読み直すだけで合否・操作は変えない
+    /// 中身を送るツール・探索付きの呼び出しか(`movesContentSideways` の MCP 側。送った後の木はページャの正常な形と区別できない)
+    static func toolMovesContentSideways(_ tool: String, args: [String: Any]) -> Bool {
+        ["ft_swipe", "ft_scroll_to", "ft_drag", "ft_gesture", "ft_pinch"].contains(tool) || args["direction"] != nil
+    }
+
+    static func rereadIfPreviousPageLingers(before: SnapshotResponse, snapshot: SnapshotResponse,
+                                            reread: () async throws -> SnapshotResponse) async rethrows
+        -> (note: String, snapshot: SnapshotResponse)? {
+        guard LingeringPageDetector.previousPageLingers(before: before.elements, after: snapshot.elements) else { return nil }
+        SlowCallWatchdog.mark("re-reading: the previous page still lingered in the tree")
+        let again = try await reread()
+        return ("note: the tree right after the action still held the previous screen's elements shifted sideways"
+            + " (likely a transition finishing), so it was re-read once — the tree below is the re-read.\n", again)
     }
 
     /// 操作の後の木が「空の一覧」または「何も読めない」ときだけ1回撮り直す(snapshotAfter と ft_batch の最終読みが共有。

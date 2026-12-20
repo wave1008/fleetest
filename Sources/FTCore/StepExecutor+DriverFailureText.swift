@@ -49,7 +49,23 @@ extension StepExecutor {
             // 本文の書き出し(Self.pressEnterRefusalPrefix)は残す: pressEnter では1行目の主文そのもの
             return "execution error: " + detail
         }
+        // 接続できない失敗(接続拒否・応答なし)で Simulator が起動していないなら、ランナーの停止を推測する前に事実を先頭に言う
+        if let fact = await simulatorNotBootedFact(for: error) {
+            return "execution error: " + fact + " (read when the connection failed). " + plain
+        }
         return "execution error: " + plain
+    }
+
+    /// 接続拒否 / 応答なしの Simulator が起動していないという事実(`SimulatorBootState.notBootedFact`)。読めない・起動中・実機・Android は nil。
+    /// 読みは失敗の経路でだけ1回
+    func simulatorNotBootedFact(for error: Error) async -> String? {
+        let context: DriverErrorContext
+        switch error as? DriverError {
+        case .bridgeConnectionRefused(let c, _)?, .bridgeUnreachable(let c, _)?: context = c
+        default: return nil
+        }
+        guard !context.physicalDevice, context.bridge != .android, let reader = simulatorStateReader else { return nil }
+        return SimulatorBootState.notBootedFact(await reader())
     }
 
     /// ブリッジが pressEnter を断る 422 の本文の書き出し。hideKeyboard が「Enter was not sent: 」で包むときは外す(同じ否定が二重に続く)

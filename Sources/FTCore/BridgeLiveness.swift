@@ -57,6 +57,10 @@ public enum BridgeLiveness {
     /// - runnerProcessAlive: ホスト側のランナープロセス(xcuitest の xcodebuild)の生死。
     ///   **`nil` は「分からない」**(in-app ブリッジのようにホスト側のプロセスが無い形)。
     /// - logSilentSeconds: ランナーログが最後に伸びてからの秒数(ログが無ければ nil)。
+    /// - inAppBridgeRecordsGone: inapp-boost の実機で、in-app のポートの台帳(endpoint の token)か USB トンネル(iproxy)が
+    ///   消えていると確かめたか。**`nil` は「分からない・対象外」**(読めない・Simulator・xcuitest モードは判定しない)。
+    ///   `true` なら XCUITest 側が応答していても不達とする —— 応答するのは落としていない側で、
+    ///   起こし直し(`relaunchPhysical`)が使う記録はもう無く、再キューしても同じ失敗になる
     /// - windowExpired: 観察窓(`BRIDGE_PROBE_OBSERVE_SECONDS`)を使い切ったか。
     ///
     /// **プロセスが生きている間はログ静止の近道を使わない** —— XCUITest の 1 照会は、対象アプリが
@@ -65,9 +69,12 @@ public enum BridgeLiveness {
     /// 逆にプロセスが消えていれば、それが最も確かな死の証拠なので窓の残りを待たない。
     public static func decide(probe: BridgeProbeOutcome, host: String?, runnerProcessAlive: Bool?,
                              logSilentSeconds: TimeInterval?, logSilenceThreshold: TimeInterval,
-                             windowExpired: Bool) -> Verdict {
+                             inAppBridgeRecordsGone: Bool?, windowExpired: Bool) -> Verdict {
         switch probe {
         case .ok:
+            if inAppBridgeRecordsGone == true {
+                return .unreachable(detail: "the in-app bridge's records or tunnel for its port are gone")
+            }
             return .reachable
         case .hijacked(let detail):
             return .unreachable(detail: detail)

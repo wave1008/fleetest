@@ -543,7 +543,7 @@ public enum DriverErrorMessage {
         + " did go through would do it twice."
 
     public static func unreachable(context: DriverErrorContext, detail: String) -> String {
-        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail) {
+        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice) {
             return text
         }
         let base = "Cannot reach the driver (not running, or slow to respond)."
@@ -561,7 +561,7 @@ public enum DriverErrorMessage {
     }
 
     /// アプリの運命が測れているときの先頭の文(bridge up を勧めない。in-app ブリッジはアプリの中にいる)
-    static func appFateMessage(_ fate: AppFate, detail: String) -> String? {
+    static func appFateMessage(_ fate: AppFate, detail: String, physicalDevice: Bool) -> String? {
         switch fate {
         case .crashed:
             return "The app under test crashed, and the in-app bridge went down with it" + (detail.isEmpty ? "" : " — \(detail)")
@@ -578,7 +578,10 @@ public enum DriverErrorMessage {
             return nil
         case .processGone:
             // 入力・ドラッグ等の途中で消えた回は届いた分が分からない(撃ち直さない = DR-136)ので、その可能性も言う
-            return "The app under test is not running (no crash report was found, and this scenario did not stop it),"
+            // 実機のクラッシュ報告(.ips)はこの Mac から読まない(探していない)ので「無かった」と言わない
+            return "The app under test is not running ("
+                + (physicalDevice ? "this scenario did not stop it; crash reports on a physical device are not read"
+                                  : "no crash report was found, and this scenario did not stop it") + "),"
                 + " so the in-app bridge inside it is gone — the bridge itself is fine" + (detail.isEmpty ? "" : " — \(detail)")
                 + FailureTextLayout.remedyLine("Launch the app again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)."
                     + " If this step was an input, part of it may already have reached the app before it went away.")
@@ -590,7 +593,7 @@ public enum DriverErrorMessage {
     }
 
     public static func connectionRefused(context: DriverErrorContext, detail: String) -> String {
-        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail) { return text }
+        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice) { return text }
         let base = "Connection to the driver was refused (nothing listening on the port)."
         let suspect: String
         switch context.bridge {

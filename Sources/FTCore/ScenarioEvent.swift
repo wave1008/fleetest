@@ -292,6 +292,12 @@ public enum StepLogLayout {
     /// マクロの `DescribeCommandCollector.branchHeadingSections`(IfChainCollector.swift)・拡張の stepDisplayText.ts の `DISPLAY_SECTIONS` と同じ集合(片方だけ変えない)
     public static let displaySections: Set<String> = ["condition", "action", "expectation"]
 
+    /// 飛ばした scene(`sceneFinished` の `skipped`)の1行。本体は節の外の合成ステップで実行ログから消えるので、実行ログはこの行で飛ばしたことを言う。
+    /// 理由は決め打たない(前のステップの失敗・対象外の宣言のどちらでも「走らなかった」は事実)
+    public static func skippedSceneLine(scene: Int, title: String?) -> String {
+        "  scene \(scene)\(title.flatMap { $0.isEmpty ? nil : ": \($0)" } ?? "") — skipped (not run)"
+    }
+
     /// 人が読む形で出さないステップか = condition / action / expectation の外(scene の直下・前後処理)の成功とスキップ(ユーザー決定。DR-284)。
     /// 失敗・判定不能・代替で解決・自己修復・注記つきは出す(黙って消すと気づけない)。記録(結果 JSON・NDJSON)には全部残す。
     /// 拡張の stepDisplayText.ts の `hiddenInLog` と同じ規則(片方だけ変えない)。MCP の形(`commandLines`)は全部出す

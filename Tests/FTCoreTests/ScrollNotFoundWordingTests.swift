@@ -74,4 +74,14 @@ final class ScrollNotFoundWordingTests: XCTestCase {
             XCTAssertFalse(m.contains("withScroll"), m)
         }
     }
+
+    /// 逆走査が出発点まで戻れず上限で止まった回にも、出発点より手前(反対側)を探していない事実と逆向きの案内を付ける
+    func testLimitStoppedSweepStillOffersTheOppositeDirection() {
+        var r = stopped(moved: true, sweepRan: true)
+        r.reverseSweepReachedStart = false
+        let m = StepExecutor.scrollNotFoundMessage(step("scrollTo"), r, defaultMaxSwipes: 8)
+        XCTAssertTrue(m.contains("stopped at its limit"), m)
+        XCTAssertTrue(m.contains("on the opposite side, was not searched"), m)
+        XCTAssertTrue(m.contains("search with direction: .up"), m)
+    }
 }

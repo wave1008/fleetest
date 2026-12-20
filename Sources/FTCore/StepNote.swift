@@ -354,6 +354,12 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 文字は申告の枠の外に描かれている = 枠を切り出しても読めない(読むと誤った赤)。**率を見たい注記**
     case frameTooShortForTextNotChecked = "frame-too-short-for-text-not-checked"
 
+    /// occlusion-guard が、**スクロール容器の縁・画面の端で切れている疑いのある押せる要素**(ボタン・clickable。文字の型でないので
+    /// 足切りで描かれた文字を読まない。`OcclusionEligibility.isClippedAtEdgeUnread`)を、在ることと幾何だけで緑にした。切れた枠の中の文字は
+    /// 確かめていない = 文字が窓の外で見えていなくても緑になりうる。縁に接しているだけの要素(先頭・末尾まで送った行)でも立つ。
+    /// 合否は変えない警告。**率を見る注記**
+    case edgeCutLabelNotChecked = "edge-cut-label-not-checked"
+
     /// occlusion-guard の OCR と FM の判定が割れ、**OCR は見えないと言ったが FM は期待の文字を読めた**ので
     /// 緑にした。多ければ OCR の読み違い(短い文字列・字形)を疑う
     case fmReadWhatOCRMissed = "fm-read-what-ocr-missed"
@@ -955,6 +961,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .frameTooShortForTextNotChecked:
             return "the element's frame is too short to hold a line of text, so the drawn text was not checked and this passed on tree presence alone"
                 + " — check the value through text the app shows elsewhere"
+        case .edgeCutLabelNotChecked:
+            return "the element touches the edge of its scroll container or of the screen, so part of it may be cut off; the drawn text was not checked"
+                + " and this passed on tree presence alone — scroll it fully into view, or check text the app shows elsewhere"
         case .xcuitestTreeNoMatch:
             return "not in the in-app tree, and the app's XCUITest tree had no match either"
         case .xcuitestTreeUnverified:

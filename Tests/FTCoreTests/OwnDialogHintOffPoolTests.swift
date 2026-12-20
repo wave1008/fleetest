@@ -78,7 +78,7 @@ final class OwnDialogHintOffPoolTests: XCTestCase {
             let text = message(await e.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "up", maxSwipes: 2,
                                                         occlusionGuard: false)))
             XCTAssertTrue(text.contains("no scroll was sent"), "関所の断りに着いた: \(text)")
-            XCTAssertEqual(text.contains("name it with scrollFrame:"), offered, text)
+            XCTAssertEqual(text.contains("To scroll one of the lists inside the dialog, name it by wrapping the step in withScrollDown(scrollFrame: …) { }"), offered, text)
         }
     }
 

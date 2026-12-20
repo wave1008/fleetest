@@ -195,6 +195,20 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         check("V9 short on Android", await android.step(), "passed | notes=[] | fm=1 | gate=false | blank=false | pixels=true")
     }
 
+    /// V9(縁で切れた押せる要素): 容器の下端に接するボタンは絵を読まず注記つきで素通り(合否は変えない)。容器の中ほどのボタンは注記なし
+    func testV9ButtonAtScrollEdgeIsNotedButStillPasses() async {
+        let container = Self.element(id: "list", label: "list", type: "scrollView", ref: 2,
+                                     frame: FTRect(x: 0, y: 100, width: 400, height: 500), depth: 0, scrollable: true)
+        let atEdge = Self.element(type: "button", ref: 3, frame: FTRect(x: 0, y: 560, width: 200, height: 40), depth: 1)
+        let edge = rig([[container, atEdge]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        check("V9 edge", await edge.step(),
+              "passed | notes=[edge-cut-label-not-checked] | fm=0 | gate=false | blank=false | pixels=false")
+        let inner = Self.element(type: "button", ref: 3, frame: FTRect(x: 0, y: 300, width: 200, height: 40), depth: 1)
+        let middle = rig([[container, inner]], shots: [blank], delegate: FakeVisibilityDelegate(visible: false))
+        check("V9 middle", await middle.step(),
+              "passed | notes=[] | fm=0 | gate=false | blank=false | pixels=false")
+    }
+
     /// V3: 塗り順が本物の木(全要素が z を持つ)で、覆いの下にある要素 → 注記 covered-by-front-element(合否は変えない)
     func testV3CoveredByFrontElementNote() async {
         let target = Self.element(ref: 1, z: 0)

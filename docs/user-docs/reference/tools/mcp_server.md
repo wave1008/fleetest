@@ -94,7 +94,9 @@ Emulator-only operations are routed automatically: `ft_install` uses `devicectl`
 `pm clear` still works on a physical device). Apple apps (`com.apple.*`) are never wiped on a physical iPhone. An iOS system alert (a location permission prompt, for
 example) can be answered in one call with `ft_tap alertButton: "Don't Allow"` — it presses that button and
 returns to the app (the alert note lists the button names). Passed together with an `ft_tap` `selector`, or on
-`ft_type` / `ft_batch`, `alertButton` presses the alert first and then does the rest of the call. When no system alert is up, it presses
+`ft_type` / `ft_batch`, `alertButton` presses the alert first and then does the rest of the call. If the button lies outside the
+alert's frame (an alert raised in landscape), nothing is tapped and the reply asks you to rotate to portrait first; if an alert with
+the same title is still up after the press, the reply says so instead of reporting success (the press is not repeated). When no system alert is up, it presses
 that button on an alert drawn by the app itself. While a system alert is up, the app's element
 list is left out of every tree response (nothing in it can be reached); an alert drawn by the app itself is
 returned on its own, without the screen behind it. After dismissing a system alert on SpringBoard,

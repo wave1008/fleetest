@@ -143,15 +143,15 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
                                  frame: FTRect(x: 100, y: 440, width: 100, height: 44), depth: 2)
         let tree = snapshot([button], modalScope: ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 85, y: 403, width: 232, height: 96)]))
         let text = ScrollSearchVerdict.modalStartRefusal(headline: "element not found", locator: "#btn", container: nil, scrollables: [],
-                                                         modalHint: StepExecutor.modalScopeHint(tree) ?? "")
+                                                         modalHint: StepExecutor.modalScopeHint(tree) ?? "", remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up))
         XCTAssertTrue(text.contains("nothing was swiped"), text)
         XCTAssertTrue(text.contains("close the modal"), text)
         XCTAssertTrue(text.contains("nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, name it with scrollFrame:)"), text)
         let named = ScrollSearchVerdict.modalStartRefusal(headline: "element not found", locator: "#btn", container: FTRect(x: 16, y: 158, width: 370, height: 618),
-                                                          scrollables: [], modalHint: "")
+                                                          scrollables: [], modalHint: "", remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up))
         XCTAssertTrue(named.contains("(16,158 370x618)"), named)
         let behind = ScrollSearchVerdict.modalStartRefusal(headline: "element not found", locator: "#btn", container: nil,
-                                                           scrollables: [FTRect(x: 16, y: 158, width: 370, height: 618)], modalHint: "")
+                                                           scrollables: [FTRect(x: 16, y: 158, width: 370, height: 618)], modalHint: "", remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up))
         XCTAssertTrue(behind.contains("the scroll areas on the screen ((16,158 370x618)) are outside"), behind)
     }
 

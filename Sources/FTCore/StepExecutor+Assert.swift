@@ -167,7 +167,7 @@ extension StepExecutor {
             "element not found on the last read: \(step.locatorSummary)"
                 + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)),"
                 + " and then left it)",
-            Self.truncationAndKeyboardHint(lastSnapshot),
+            Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
             tapDiagnosisHint(lastSnapshot?.elements)))
     }
 
@@ -229,6 +229,13 @@ extension StepExecutor {
             + " \(Int(saturating: kb.width))x\(Int(saturating: kb.height))) and the window has shrunk to fit above it,"
             + " so elements that sat below the keyboard are gone from the tree, not just covered)"
             + FailureTextLayout.remedyLine("Close it first (hideKeyboard()) or scroll inside the container, then retry")
+    }
+
+    /// 検証の「見つからない」用: キーボードの縮みの案内は、対象がキーボードの出る前の木に居たときだけ添える
+    /// (`KeyboardGeometry.targetWasInTreeBeforeKeyboard`。前の木が無い・そこにも居なかった対象には付けない)
+    static func truncationAndKeyboardHint(_ snapshot: SnapshotResponse?, step: FlowStep, keyboardFree: SnapshotResponse?) -> String {
+        guard KeyboardGeometry.mayExplainMissing(step, snapshot, keyboardFree: keyboardFree) else { return truncationHint(snapshot) }
+        return truncationAndKeyboardHint(snapshot)
     }
 
     /// 切り詰めとキーボードの縮みの案内を続けて添えるときの連結(どちらも対処の行を持つので、後の事実を前の対処の行へ載せない)
@@ -724,7 +731,7 @@ extension StepExecutor {
         // アプリ自身のダイアログの窓が手前なら名指す(操作側と同じ `ownDialogHint`。窓は木に載らず、裏の要素は待っても出ない)
         // スコープが原因なら自分のダイアログは名指さない(閉じても直らない。理由は notFoundCoverOrScopeHint が言う = 58周目 amax F3)
         let scopeIsTheReason = !Self.scopeReasonHint(step, lastSnapshot?.elements, isAndroid: isAndroid, framework: uiFramework).isEmpty
-        var reason = await leftForegroundHint() ?? (scopeIsTheReason ? nil : ownDialogHint())
+        var reason = await lockOrLeftForegroundHint(lastSnapshot) ?? (scopeIsTheReason ? nil : ownDialogHint())
         if reason == nil, !scopeIsTheReason { reason = await ownDialogHintOffPool(treeOwner: lastSnapshot?.sessionBundleID) }
         // iOS のアプリ自身のアラート(`inAppAlertHint`)。覆いの申告(modalScope・手前の窓 = `coverReportHint`)は下の coverHint が言うので重ねない
         if reason == nil, !scopeIsTheReason, !isAndroid, Self.coverReportHint(lastSnapshot) == nil {
@@ -736,7 +743,7 @@ extension StepExecutor {
         let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: reason == nil)
         return failed(.notFound, FailureTextLayout.composed(
             "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)",
-            Self.truncationAndKeyboardHint(lastSnapshot),
+            Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
             tapDiagnosisHint(lastSnapshot?.elements),
             Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
             leftHint,
@@ -961,7 +968,7 @@ extension StepExecutor {
             noteCodesThisStep.insert(.foundInXCUITestTree)
             return .passed
         }
-        let leftHint = found ? "" : (await leftForegroundHint() ?? "")
+        let leftHint = found ? "" : (await lockOrLeftForegroundHint(lastSnapshot) ?? "")
         let coverHint = found ? "" : await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: leftHint.isEmpty)
         return found
             ? .failed(FailureTextLayout.composed(
@@ -977,7 +984,7 @@ extension StepExecutor {
                       tapDiagnosisHint(lastSnapshot?.elements)))
             : failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",
-                Self.truncationAndKeyboardHint(lastSnapshot),
+                Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
                 tapDiagnosisHint(lastSnapshot?.elements),
                 Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
                 leftHint,
@@ -1336,7 +1343,7 @@ extension StepExecutor {
             let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: true)
             return failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",
-                Self.truncationAndKeyboardHint(lastSnapshot),
+                Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
                 tapDiagnosisHint(lastSeenElements),
                 coverHint))
         }
@@ -1441,7 +1448,7 @@ extension StepExecutor {
             ? .failed("the element is \(wantEnabled ? "disabled" : "enabled"): \(step.locatorSummary)")
             : failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",
-                Self.truncationAndKeyboardHint(lastSnapshot),
+                Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
                 coverHint))
     }
 
@@ -1632,7 +1639,7 @@ extension StepExecutor {
                       + tapDiagnosisHint(lastSnapshot?.elements))
             : failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",
-                Self.truncationAndKeyboardHint(lastSnapshot),
+                Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
                 coverHint))
     }
 

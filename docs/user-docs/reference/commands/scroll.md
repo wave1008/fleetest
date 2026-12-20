@@ -60,6 +60,8 @@ withScrollDown {
 
 A `scrollFrame:` that is empty, has a syntax error, or has alternatives (`||` or `(a|b)`) fails before anything is scrolled (the region is one container).
 
+Without `scrollFrame:`, when the selector's scope (`#shelf >> #item`) is a container that scrolls along the search direction, the search swipes inside that container. A note says so.
+
 When `scrollFrame:` names a row of a list (an element that does not scroll itself) and a scrolling list holds that row, the search swipes inside that list instead (the row moves with the content). A note says so.
 
 When a layer outside the list (a bottom sheet, a mini player) covers part of the `scrollFrame:` from its top or bottom edge, the swipe runs in the uncovered part (a swipe started on that layer is taken by the layer and the list does not move). This works where the tree tells which element is in front: UIKit and React Native in iOS inapp-boost mode, and Android View and React Native (not Compose or Flutter).

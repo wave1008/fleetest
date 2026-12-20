@@ -330,13 +330,15 @@ enum DescribeCommandCollector {
         let visitor = Visitor(viewMode: .sourceAccurate)
         visitor.walk(node)
         var byLine: [Int: Int] = [:]
+        var seenLines = Set<Int>()
         for item in visitor.items {
             let depth = depth(of: item)
-            guard depth > 0,
-                  let location = context.location(of: item, at: .afterLeadingTrivia, filePathMode: .filePath),
+            guard let location = context.location(of: item, at: .afterLeadingTrivia, filePathMode: .filePath),
                   let line = location.line.as(IntegerLiteralExprSyntax.self)
                     .flatMap({ Int($0.literal.text) }) else { continue }
-            if byLine[line] == nil { byLine[line] = depth }
+            // 前順 = 行で始まるいちばん外の文が先に来る。1行に書いたブロック付きの文は、中の文の段を取らない
+            guard seenLines.insert(line).inserted, depth > 0 else { continue }
+            byLine[line] = depth
         }
         return byLine
     }

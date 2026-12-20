@@ -1136,7 +1136,9 @@ extension MCPServer {
                                                                         driver: batchDriver, args: args) {
                 (unchangedNote, final) = (unchangedNote + settled.note, settled.snapshot)
             }
-            (unchangedNote, final) = try await Self.batchFinalSettle(unchangedNote: unchangedNote, final: final) {
+            // 中身を横へ送る手順を含む回は前のページの残りを見ない(ページャ・カルーセルの送りの後の木は同じ形 = 区別できない)
+            let lingerBaseline = plans.contains { Self.movesContentSideways($0.step) } ? nil : beforeBatch
+            (unchangedNote, final) = try await Self.batchFinalSettle(unchangedNote: unchangedNote, beforeBatch: lingerBaseline, final: final) {
                 SlowCallWatchdog.mark("re-reading: the tree was empty after the steps")
                 return try await self.rereadAfterGrace(batchDriver, args: args)
             }
@@ -1364,11 +1366,21 @@ extension MCPServer {
 
     /// ft_batch の最後の読みの仕上げ。**無変化の撮り直し(unchangedNote)が無かった回だけ**、snapshotAfter と同じ
     /// 「空の一覧・何も読めない木」の1回撮り直し(`rereadIfEmptyOrBlank`)を払う(遷移中の空の木をそのまま返していた)
-    static func batchFinalSettle(unchangedNote: String, final: SnapshotResponse,
+    /// 中身を送る手順か(送り・探索付きの操作)。`LingeringPageDetector` は横に送った正常な画面(ページャ・カルーセル)と
+    /// push の終わり際の前のページを木の形で区別できないので、送った回は判定に掛けない
+    static func movesContentSideways(_ step: FlowStep) -> Bool {
+        ["swipe", "scrollTo", "scroll", "scrollToEdge", "flick", "drag", "pinch"].contains(step.action) || step.direction != nil
+    }
+
+    static func batchFinalSettle(unchangedNote: String, beforeBatch: SnapshotResponse?, final: SnapshotResponse,
                                  reread: () async throws -> SnapshotResponse) async rethrows
         -> (note: String, snapshot: SnapshotResponse) {
-        guard unchangedNote.isEmpty,
-              let settled = try await rereadIfEmptyOrBlank(final, reread: reread) else { return (unchangedNote, final) }
+        guard unchangedNote.isEmpty else { return (unchangedNote, final) }
+        if let beforeBatch,
+           let lingered = try await rereadIfPreviousPageLingers(before: beforeBatch, snapshot: final, reread: reread) {
+            return lingered
+        }
+        guard let settled = try await rereadIfEmptyOrBlank(final, reread: reread) else { return (unchangedNote, final) }
         return settled
     }
 }

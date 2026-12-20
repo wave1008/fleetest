@@ -68,6 +68,27 @@ public enum OcclusionEligibility {
         return element.frame.height < floor ? (element.frame.height, floor) : nil
     }
 
+    /// 足切り(`eligible` の型)で文字を読まずに通す、**押せる文字の型でない要素**(ボタン・clickable)が、スクロール容器の縁・画面の端で
+    /// 切れているか。切れた枠の中に描かれた文字は読まれていない(ボタンに畳まれた文字・Android は枠が可視域で切られて元の高さが木に無い)ので、
+    /// **合否は変えず注記だけ**(`StepNote.edgeCutLabelNotChecked`)。条件は幾何だけ:
+    /// ①押せる(`isOperableCover`)・文字の型でない・Web(DOM)でない・期待文字列が描かれうる文字を含む(`eligible` のラベルの規則)
+    /// ②`touchesScrollEdge`(容器の縁に接する・またぐ)か、画面の端に枠がまたがり見えている面積が半分以下。
+    /// 縁に接しているだけでも真になる(先頭・末尾まで送った行も接する)ので「切れている疑い」までしか言わない。DSL の可視性検証の足切りが唯一の呼び手
+    public static func isClippedAtEdgeUnread(_ element: ElementInfo, expectedText: String, isUserText: Bool,
+                                             in elements: [ElementInfo], screen: FTRect) -> Bool {
+        guard !isTextType(element.type), element.web != true, TapTargetGeometry.isOperableCover(element),
+              element.frame.width > 0, element.frame.height > 0,
+              eligible(type: "staticText", label: expectedText, isUserText: isUserText,
+                       value: nil, placeholder: nil, web: nil).ok
+        else { return false }
+        if OcclusionSuspicion.touchesScrollEdge(element: element, in: elements) { return true }
+        let f = element.frame
+        let visibleWidth = max(0, min(f.x + f.width, screen.x + screen.width) - max(f.x, screen.x))
+        let visibleHeight = max(0, min(f.y + f.height, screen.y + screen.height) - max(f.y, screen.y))
+        let visibleFraction = visibleWidth * visibleHeight / (f.width * f.height)
+        return visibleFraction < 1 && visibleFraction <= 0.5
+    }
+
     /// 行(セル)の型。iOS の in-app の木は UITableView のセルを `clickable`、XCUITest 経由は `cell` で出す
     /// (実測 `clickable "行 08"`)。`button`・アイコンのボタンは描かれない a11y ラベルを持つので含めない
     private static let rowTypes: Set<String> = ["clickable", "cell"]

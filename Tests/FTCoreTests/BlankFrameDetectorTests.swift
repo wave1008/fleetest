@@ -80,20 +80,32 @@ final class BlankFrameDetectorTests: XCTestCase {
 
     func testBlankWithNoSystemAlertIsFrozen() {
         XCTAssertTrue(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true,
-                                                            systemAlertPresent: false))
+                                                            systemAlertPresent: false,
+                                                            capturedFromAppWindowOnly: false))
     }
 
     /// 白フレームでも、前面にシステムアラートがあると分かっているなら凍結ではない
     func testBlankWithSystemAlertPresentIsNotFrozen() {
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true,
-                                                             systemAlertPresent: true))
+                                                             systemAlertPresent: true,
+                                                            capturedFromAppWindowOnly: false))
+    }
+
+    /// アプリ自身の window の描き直し(in-app の絵)の白は、アラートが無くても凍結の根拠にしない
+    func testBlankRedrawOfTheAppWindowIsNotFrozen() {
+        XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true, systemAlertPresent: false,
+                                                             capturedFromAppWindowOnly: true))
+        XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true, systemAlertPresent: true,
+                                                             capturedFromAppWindowOnly: true))
     }
 
     func testNotBlankIsNeverFrozenRegardlessOfAlert() {
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: false,
-                                                             systemAlertPresent: false))
+                                                             systemAlertPresent: false,
+                                                            capturedFromAppWindowOnly: false))
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: false,
-                                                             systemAlertPresent: true))
+                                                             systemAlertPresent: true,
+                                                            capturedFromAppWindowOnly: false))
     }
 
     // MARK: - テスト用 PNG 合成

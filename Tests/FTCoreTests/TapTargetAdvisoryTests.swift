@@ -1310,7 +1310,7 @@ final class TapAdvisoryWiringTests: XCTestCase {
     }
 
     /// 容器の外の対象を押す前の救済の払いで、他の行は動いたのに対象だけ動かなかった(= 容器の読み違い)ときの木の並び。
-    /// **1枚の固定の木(何も動かない)にしない** —— 救済の後も窓と交わらない対象は押さずに断る(OI-842)ので、
+    /// **1枚の固定の木(何も動かない)にしない** —— 救済の後も窓と交わらない対象は押さずに断るので、
     /// scrolledOut の注記が出るのは対象だけ動かなかった回(`ghostDidNotMove`)だけ
     /// 画面は固定の木の 402x874 のまま(`FakeAppDriver` の 400x800 では対象 y750 が画面下端の帯 = 固定のバー扱いになり判定が外れる)
     private func scrolledOutDriver() -> FixedSnapshotDriver {

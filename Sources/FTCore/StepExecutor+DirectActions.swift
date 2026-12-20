@@ -719,12 +719,13 @@ extension StepExecutor {
                         finger: FTSwipeDirection, intent: FTSwipeIntent) {
         guard isAndroid, path == nil, step.scrollFrame == nil, step.scrollFrameRect == nil,
               pendingScrollFrameNote == nil else { return }
+        let remedy = ScrollFrameRemedy(action: step.action, finger: finger)
         let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: intent, screen: snapshot.screen)
         if let scrim = ScrollStartCover.coveringScrim(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.startNote(name: TapTargetGeometry.describe(scrim),
-                                                                hasList: ScrollStartCover.treeHasList(snapshot))
+                                                                hasList: ScrollStartCover.treeHasList(snapshot), remedy: remedy)
         } else if ScrollStartCover.startsOutsideFloatingWindow(in: snapshot, at: start) {
-            pendingScrollFrameNote = ScrollStartCover.outsideWindowNote(hasList: ScrollStartCover.treeHasList(snapshot))
+            pendingScrollFrameNote = ScrollStartCover.outsideWindowNote(hasList: ScrollStartCover.treeHasList(snapshot), remedy: remedy)
             // 判定の入力(申告された前面の窓の枠・画面・始点)を残す(測る口)
             trace(.floatingWindowStart, facts: [
                 "window": StepTraceFormat.frame(snapshot.activeWindowFrame), "screen": StepTraceFormat.frame(snapshot.screen),
@@ -733,10 +734,10 @@ extension StepExecutor {
         } else if let changing = ScrollStartCover.stateChangingElement(in: snapshot, at: start) {
             pendingScrollFrameNote = ScrollStartCover.stateChangeNote(name: TapTargetGeometry.describe(changing),
                                                                       actions: changing.stateActions ?? [],
-                                                                      hasList: ScrollStartCover.treeHasList(snapshot))
+                                                                      hasList: ScrollStartCover.treeHasList(snapshot), remedy: remedy)
         } else if finger == .left || finger == .right,
                   let row = ScrollStartCover.rowUnderHorizontalStart(in: snapshot, at: start) {
-            pendingScrollFrameNote = ScrollStartCover.rowTapNote(name: TapTargetGeometry.describe(row))
+            pendingScrollFrameNote = ScrollStartCover.rowTapNote(name: TapTargetGeometry.describe(row), remedy: remedy)
         }
     }
 
@@ -1183,7 +1184,7 @@ extension StepExecutor {
             guard let td = typeDriver else {
                 // Android の 409 は「焦点の欄が無い・欄の入力の接続が閉じている」(Flutter は Enter の後に接続を閉じる = OI-163 ⑬)
                 // home() / back() でアプリを出た後なら「欄をタップし直せ」でなく前面に無いことを言う
-                let left = appUnderTestStopped ? nil : await leftForegroundHint()
+                let left = appUnderTestStopped ? nil : await lockOrLeftForegroundHint(lastTreeThisStep)
                 return StepOutcome(status: .failed(Self.focusedFieldRefusal("press Enter in", isAndroid: isAndroid)
                     + (left ?? Self.pressEnterRefusalAdvice(isAndroid: isAndroid, stopped: appUnderTestStopped,
                                                             stoppedCommand: appUnderTestStoppedCommand,

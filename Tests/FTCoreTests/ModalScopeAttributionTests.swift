@@ -147,7 +147,8 @@ final class ModalScopeAttributionTests: XCTestCase {
 
     func testFailureMessageDropsKeyboardClauseUnderModal() throws {
         let src = try source("Sources/FTCore/StepExecutor+Actions.swift")
-        XCTAssertTrue(src.contains("keyboardClause = ModalCoverGeometry.hasModalScope(snapshot) ? \"\" : Self.keyboardResizedHint(snapshot)"))
+        XCTAssertTrue(src.contains("keyboardClause = ModalCoverGeometry.hasModalScope(snapshot) || !KeyboardGeometry.mayExplainMissing(step, snapshot, keyboardFree: lastKeyboardFreeSnapshot)"))
+        XCTAssertTrue(src.contains("? \"\" : Self.keyboardResizedHint(snapshot)"))
     }
 
     /// モーダルの中に送れる一覧があれば、tap の「解決できない」はモーダルを名指したうえで送りの案内も言う

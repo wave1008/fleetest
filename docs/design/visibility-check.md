@@ -140,6 +140,7 @@ occlusion-guard の FM 判定を、
 | V8 | 枠の復元 | Compose が削った枠 | 次へ | `a11yFrameRestored` | — |
 | V9 | 対象の足切り | `OcclusionEligibility.eligible` が偽 | 緑 | キーボードが中心を覆えば `under-soft-keyboard-not-checked`(絵を撮る前の緑の出口すべて) | 残す |
 | V9 | 文字の1行より低い枠(iOS だけ) | `OcclusionEligibility.tooShortForText`(高さ < `minimumVisibleTapExtent` × scale。Web は除く) | 緑 | `frame-too-short-for-text-not-checked`。iOS の枠は画面で切られない = 文字は申告の枠の外(入力バーの欄の枠が高さ 2pt で来る・画像地図のリンク)。Android は低いのが可視域で切られた結果なので絵で確かめる | 残す |
+| V9 | 縁で切れた押せる要素 | `OcclusionEligibility.isClippedAtEdgeUnread`(押せる・文字の型でない・Web でない・ラベルが描かれうる文字を含む + `touchesScrollEdge` か画面の端に枠がまたがり見える面積が半分以下) | 緑(足切りで素通りしたものに注記だけ) | `edge-cut-label-not-checked`。ボタンに畳まれた文字は絵で読まれず、Android の枠は可視域で切られて元の高さが木に無い。縁に接しただけの行(先頭・末尾)でも立つ警告。固定コーパス 55 枚で 19 件 | 残す |
 | V10 | 古い絵(新規撮影) | 撮り直しても `StaleFrameDetector` が古い | 緑 | 期待が OCR で読めれば `staleFrameTextVisible`、読めなければ `staleScreenshot`・`knownStaleGuardImageHash`・`guardFrameStaleThisEval` | 残す |
 | V11 | 既知の古い絵 | 前に古いと見た絵のまま(使い回しの絵を含む) | 緑 | V10 と同じ | 残す |
 | V12 | インクの足切り | 幾何の疑いなし・容器の縁でない・閾値 > 0・stdDev ≥ 閾値 | 緑 | 文字の型なら `pixelsShowedTextThisStep`・`lastGreenTextByElement` | **残す** |

@@ -10,6 +10,8 @@ public final class InAppDriver: AppDriver {
     private let launcher: InAppLauncher
     /// "booted" は nil(AppUIFrameworkQuery の simctl の宛先にしない)
     private let simulatorUDID: String?
+    /// 実機の UDID(devicectl の生死照会の宛先)。Simulator なら nil
+    private let physicalUDID: String?
     // terminate() は bundleID を取らないため、直近 launch のものを使う
     private var lastBundleID: String?
     private var lastLaunchTimingValue: LaunchTiming?
@@ -39,6 +41,7 @@ public final class InAppDriver: AppDriver {
         self.context = DriverErrorContext(bridge: .iosInApp, physicalDevice: physical)
         let simulatorUDID = udid == "booted" ? nil : udid
         self.simulatorUDID = simulatorUDID
+        self.physicalUDID = physical && udid != "booted" ? udid : nil
         // 実機は iproxy のループバック + token(台帳から推測)で到達する。シミュレータは従来どおりループバック直結
         self.client = physical
             ? BridgeClient(port: port, physicalUDID: udid, simulatorUDID: nil)
@@ -443,8 +446,9 @@ public final class InAppDriver: AppDriver {
             return (detail + " / the app is running again but was started without the in-app bridge (not by launchApp(),"
                 + " e.g. from its home-screen icon or an activate) — launchApp() restarts it with the bridge", nil)
         }
-        // .ips もプロセスの生死もこの Mac の Simulator でしか引けない。実機で探すと何も確かめないまま「OS に殺されたかも」と言う
-        guard !context.physicalDevice, let bundleID = lastBundleID else { return (detail, nil) }
+        guard let bundleID = lastBundleID else { return (detail, nil) }
+        // .ips はこの Mac の Simulator でしか引けない。実機は生死だけを devicectl で照会する(読めなければ nil = 従来の文)
+        guard !context.physicalDevice else { return await physicalAnnotated(detail, bundleID: bundleID) }
         for attempt in 0..<8 {
             // within を既定(120s)のままにすると、**前の実行が残した .ips** が先に窓へ入って
             // 古いパスと終了理由を報告してしまう(実測: 94 秒前のレポートを拾った)。
@@ -475,12 +479,29 @@ public final class InAppDriver: AppDriver {
         }
     }
 
+    /// 実機の接続断の帰属。居ない = `.processGone`・居るのに答えない = `.aliveButNotAnswering`(背面の判定は呼び手の
+    /// `StepExecutor.attributingBackgroundedApp` が前面照会と合わせて行う)・照会できない = 従来の文
+    private func physicalAnnotated(_ detail: String, bundleID: String) async -> (String, AppFate?) {
+        switch await appIsStillRunning(bundleID: bundleID) {
+        case true:
+            // 実機は Mac との経路(USB トンネル)だけが切れた形もある = 「固まり・一時停止」と推さず、照会の事実だけを言う
+            return (detail + " / the app process is still running on the device (devicectl)", .aliveButNotAnswering)
+        case false:
+            return (detail, .processGone)
+        default:
+            return (detail, nil)
+        }
+    }
+
     /// .ips が見つからなかったときの生死確認。simulatorUDID が nil("booted" 起動で宛先が
     /// 曖昧)や simctl 自体の失敗では判定できない(nil)ので、呼び出し側は通常の
     /// 「殺された可能性」の文言を使う(判定できない=生きていない、にはしない)
     /// **協調スレッドプールで待たない**(Shell.run は同期で最大 timeout 秒ブロックする)
     private func appIsStillRunning(bundleID: String) async -> Bool? {
         if let appRunningProbe { return await appRunningProbe(bundleID) }
+        if let physicalUDID {
+            return await Task.detached { IOSPhysicalRunningApps.isRunning(udid: physicalUDID, bundleID: bundleID) }.value
+        }
         guard let udid = simulatorUDID else { return nil }
         return await Task.detached { SimulatorAppProcess.isRunning(udid: udid, bundleID: bundleID) }.value
     }

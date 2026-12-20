@@ -91,6 +91,39 @@ enum ScrollRecoveryGeometry {
         return shift > SettleMotion.restThresholdPt ? shift : 0
     }
 
+    /// 逆走査が出発前の位置へ戻り切ったか(越えは起きない = 出発点が一覧の端)。**出発点の木で容器に重なっていた要素(容器自身を除く)が
+    /// 全部、今の木に同じ型・id・ラベルで出発点と `restThresholdPt` 以内の枠に居て**、そのうち少なくとも1つの行の形(払う軸と交わる向きに
+    /// 容器の半分以上)の要素が前向きの払いで動いていた(`beforeSweep` に同じ枠で居ない)なら true。id の無い行も照合に入れる = 隠れるバー・
+    /// FAB・ヘッダーだけが元へ戻った回で止まらない。容器自身は比べない(ラベルが毎回変わりうる = RN の測る口)。戻り切っていない読みで
+    /// 止まると飛び越した行を見落とすので、照合できない要素が1つでもあれば続ける(遅くなるだけ)。見つかる・見つからないの判定は変えない
+    static func reverseSweepBackAtStart(start: [ElementInfo], beforeSweep: [ElementInfo], now: [ElementInfo], region: FTRect,
+                                        vertical: Bool) -> Bool {
+        func inside(_ elements: [ElementInfo]) -> [ElementInfo] {
+            elements.filter { ScrollGeometry.intersection($0.frame, region) != nil && !Self.sameFrame($0.frame, region) }
+        }
+        func differs(_ a: FTRect, _ b: FTRect) -> Bool {
+            max(abs(a.x - b.x), abs(a.y - b.y), abs(a.width - b.width), abs(a.height - b.height)) > SettleMotion.restThresholdPt
+        }
+        func sameFace(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
+            a.type == b.type && a.identifier == b.identifier && a.label == b.label
+        }
+        func rowShaped(_ frame: FTRect) -> Bool {
+            vertical ? frame.width >= region.width * 0.5 : frame.height >= region.height * 0.5
+        }
+        let a = inside(start), m = inside(beforeSweep)
+        var n = inside(now)
+        guard !a.isEmpty else { return false }
+        for e in a {
+            guard let k = n.firstIndex(where: { sameFace($0, e) && !differs($0.frame, e.frame) }) else { return false }
+            n.remove(at: k)
+        }
+        return a.contains { e in rowShaped(e.frame) && !m.contains { sameFace($0, e) && !differs($0.frame, e.frame) } }
+    }
+
+    private static func sameFrame(_ a: FTRect, _ b: FTRect) -> Bool {
+        max(abs(a.x - b.x), abs(a.y - b.y), abs(a.width - b.width), abs(a.height - b.height)) <= SettleMotion.restThresholdPt
+    }
+
     /// 開始位置を越えて戻った帯(指の向きの側の縁から `crossed`)に中心がある = 送る前の画面より向こうにあった要素
     static func liesBeyondStart(_ frame: FTRect, crossed: Double, container: FTRect, finger: FTSwipeDirection) -> Bool {
         guard crossed > 0 else { return false }

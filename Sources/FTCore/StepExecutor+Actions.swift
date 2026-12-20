@@ -840,7 +840,8 @@ extension StepExecutor {
                     keyboardClause = " (the soft keyboard is up; closing it without side effects failed: \(tried))"
                 default:
                     hintSnapshot = snapshot
-                    keyboardClause = ModalCoverGeometry.hasModalScope(snapshot) ? "" : Self.keyboardResizedHint(snapshot)
+                    keyboardClause = ModalCoverGeometry.hasModalScope(snapshot) || !KeyboardGeometry.mayExplainMissing(step, snapshot, keyboardFree: lastKeyboardFreeSnapshot)
+                        ? "" : Self.keyboardResizedHint(snapshot)
                 }
                 let hint = LocatorResolver.candidateHint(for: step, in: hintSnapshot)
                 // 理由は1つだけ言う。順は「前面を離れた → スコープの容器に中身が無い → モーダル → 自分のダイアログ → 窓の覆い →
@@ -855,7 +856,7 @@ extension StepExecutor {
                     keyboardClause = " (the soft keyboard was up: \(closedNote))"
                 }
                 let inFront = await xcuitestTreeInFrontOfEmptyTree(hintSnapshot)
-                var reasonHint = await leftForegroundHint()
+                var reasonHint = await lockOrLeftForegroundHint(hintSnapshot)
                     ?? (scopeHint.isEmpty ? nil : scopeHint)
                     ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI),
                                                                                       inFront: inFront))
@@ -1378,7 +1379,7 @@ extension StepExecutor {
                     FailureTextLayout.composed(
                         "cannot resolve the end locator: \(endStep.locatorSummary)" + (hint.map { ". \($0)" } ?? ""),
                         Self.scopeReasonHint(endStep, snapshot.elements, isAndroid: isAndroid, framework: uiFramework),
-                        Self.truncationAndKeyboardHint(snapshot))))
+                        Self.truncationAndKeyboardHint(snapshot, step: endStep, keyboardFree: lastKeyboardFreeSnapshot))))
             }
             if let refusal = Self.offscreenCentreRefusal(action: action, step: step, element: endElement,
                                                          screen: snapshot.screen, isAndroid: isAndroid, role: "end target") {

@@ -175,7 +175,7 @@ final class AbsenceUnverifiedTests: XCTestCase {
         XCTAssertEqual(ScrollSearchVerdict.refusalHeadline(for: notExist), "absence not verified")
         XCTAssertEqual(ScrollSearchVerdict.refusalHeadline(for: tap), "element not found")
         let text = ScrollSearchVerdict.modalStartRefusal(headline: ScrollSearchVerdict.refusalHeadline(for: notExist), locator: "#x",
-                                                         container: nil, scrollables: [], modalHint: "")
+                                                         container: nil, scrollables: [], modalHint: "", remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up))
         XCTAssertTrue(text.hasPrefix("absence not verified: #x"), text)
     }
 

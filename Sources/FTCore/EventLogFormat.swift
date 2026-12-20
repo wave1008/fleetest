@@ -79,7 +79,7 @@ public enum EventLogFormat {
         case "step":
             return stepLines(event, showsComments: showsComments)
         case "sceneFinished":
-            return []
+            return event.skipped == true ? [StepLogLayout.skippedSceneLine(scene: event.scene ?? 0, title: event.sceneTitle)] : []
         case "fixSuggestion":
             return ["    💡 Suggested fix: \(event.detail ?? "")"]
         case "paused":

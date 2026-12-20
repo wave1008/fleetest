@@ -39,6 +39,11 @@ public enum ScenarioReportText {
         "このシナリオの実行中にアプリがクラッシュしましたが、それを見たステップはありませんでした: \(summary)"
     }
 
+    /// Android: 緑で終わったときに対象アプリのプロセスが居なかった
+    public static func unobservedAppProcessLoss(package: String) -> String {
+        "このシナリオが緑で終わった時点で、アプリのプロセス(\(package))が動いていませんでした(このシナリオは止めていません。止まった理由は測っていません)。最後のほうのステップがアプリを操作していたなら、その後に検証を置いて結果を確かめてください"
+    }
+
     /// Simulator のシステムプロセス(SpringBoard 等)の落ち。counts の順と役割は `SimulatorCrashReport.screenSystemProcesses`
     /// last = nil は1回だけ(英語の文と同じ条件 = SimulatorCrashReport.crashSummary)
     public static func systemProcessCrashes(counts: [(file: String, count: Int)], first: String, last: String?,

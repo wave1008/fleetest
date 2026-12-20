@@ -134,4 +134,33 @@ final class DriverFailureTextTests: XCTestCase {
                                 encoding: .utf8)
         XCTAssertTrue(source.contains(StepExecutor.runnerFieldWentAwayPrefix), "Runner の requirePresent の文が変わった")
     }
+
+    /// 起動していない Simulator への接続拒否・応答なしは、ランナーの停止を推測する前に事実(起動していない)を先頭に言う。起動中・読めない・実機・他の失敗は従来の文
+    func testNotBootedSimulatorIsStatedFirstForConnectionFailures() async {
+        let driver = ThrowingDriver()
+        let ctx = DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false)
+        let refused = DriverError.bridgeConnectionRefused(context: ctx, detail: "Could not connect to the server.")
+        let unreachable = DriverError.bridgeUnreachable(context: ctx, detail: "")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        executor.simulatorStateReader = { SimulatorBootState.Reading(name: "iPhone 17", state: "Shutdown") }
+        for error in [refused, unreachable] {
+            let text = await executor.driverFailureText(for: error)
+            XCTAssertTrue(text.hasPrefix("execution error: The Simulator iPhone 17 is not booted (state: Shutdown)"), text)
+        }
+        let other = await executor.driverFailureText(for: DriverError.badResponse(status: 500, body: "x"))
+        XCTAssertFalse(other.contains("not booted"), other)
+
+        executor.simulatorStateReader = { SimulatorBootState.Reading(name: "iPhone 17", state: "Booted") }
+        let booted = await executor.driverFailureText(for: refused)
+        XCTAssertEqual(booted, "execution error: " + refused.localizedDescription)
+        executor.simulatorStateReader = { nil }
+        let unreadable = await executor.driverFailureText(for: refused)
+        XCTAssertEqual(unreadable, "execution error: " + refused.localizedDescription)
+
+        executor.simulatorStateReader = { SimulatorBootState.Reading(name: "iPhone 17", state: "Shutdown") }
+        let physical = DriverError.bridgeConnectionRefused(
+            context: DriverErrorContext(bridge: .iosXCUITest, physicalDevice: true), detail: "")
+        let physicalText = await executor.driverFailureText(for: physical)
+        XCTAssertFalse(physicalText.contains("not booted"), physicalText)
+    }
 }

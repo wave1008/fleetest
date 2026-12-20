@@ -103,7 +103,10 @@ extension FTDriveCore {
             if let said = _stepDisplay.branch.passed[entryKey(chain)] {
                 // 続きと見るのは、前に言い終えた行も同じループの中のとき(別のループの周から来た行は次の通過)
                 let inLaterLoop = chain.laterLoops.contains { $0.contains(line) && $0.contains(said) }
-                let chainedOnSameLine = line == said && command.map { !(_stepDisplay.branch.passedCommands[entryKey(chain)] ?? []).contains($0) } == true
+                // 繰り返さない本体の if なら、同じ行の同名コマンド(1行に並べた2つ目の `tap`)も同じ通過の続き
+                let chainedOnSameLine = line == said && command.map {
+                    !chain.repeatable || !(_stepDisplay.branch.passedCommands[entryKey(chain)] ?? []).contains($0)
+                } == true
                 if line > said || inLaterLoop || chainedOnSameLine {
                     if line > said { _stepDisplay.branch.passed[entryKey(chain)] = line; _stepDisplay.branch.passedCommands[entryKey(chain)] = nil }
                     if line >= said, let command { _stepDisplay.branch.passedCommands[entryKey(chain), default: []].insert(command) }

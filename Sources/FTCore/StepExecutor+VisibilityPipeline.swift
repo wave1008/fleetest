@@ -500,7 +500,14 @@ extension StepExecutor {
                                             isUserText: e.expectedIsUserText,
                                             value: e.element.value, placeholder: e.element.placeholder,
                                             web: e.element.web).ok
-        else { return .pass(.keep) }
+        else {
+            if !e.rowCheckByOCR, !titleDrawn,
+               OcclusionEligibility.isClippedAtEdgeUnread(e.element, expectedText: e.expectedText, isUserText: e.expectedIsUserText,
+                                                          in: e.elements, screen: e.screen) {
+                noteCodesThisStep.insert(.edgeCutLabelNotChecked)
+            }
+            return .pass(.keep)
+        }
         // 説明だけから来たラベルは描かれた文字を求めない(判定は `DescriptionOnlyLabel` の1箇所。フレームワーク不明は従来どおり検証する)
         if DescriptionOnlyLabel.skipsDrawnTextCheck(element: e.element, expectedText: e.expectedText,
                                                     in: e.elements, app: uiFramework) {

@@ -356,8 +356,9 @@ extension TestClassMacro: ExtensionMacro {
         let comment = chain.comment.map { ", comment: \(literalString($0))" } ?? ""
         let loops = chain.laterLoops.isEmpty ? "" : ", laterLoops: [" + chain.laterLoops.map { "\($0.lowerBound)...\($0.upperBound)" }.joined(separator: ", ") + "]"
         let shares = chain.sharesLine ? ", sharesLine: true" : ""
+        let repeatable = chain.repeatable ? ", repeatable: true" : ""
         return "FTDSL.FTIfChain(line: \(chain.line), end: \(chain.end), scopeStart: \(chain.scopeStart), scopeEnd: \(chain.scopeEnd)\(comment), "
-            + "hasFinalElse: \(chain.hasFinalElse), branches: [\(branches)]\(loops)\(shares))"
+            + "hasFinalElse: \(chain.hasFinalElse), branches: [\(branches)]\(loops)\(shares)\(repeatable))"
     }
 
     /// Swift 文字列リテラルとしてエスケープする(日本語はそのまま)

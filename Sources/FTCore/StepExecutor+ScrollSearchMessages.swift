@@ -143,7 +143,8 @@ extension StepExecutor {
             if let scrim = result?.startedOnScrim {
                 let split = FailureTextLayout.splitRemedy(
                     ScrollSearchVerdict.scrimStartStopped(name: scrim, stillOnScreen: result?.scrimStillOnScreen == true,
-                                                         hasList: result?.scrimStartTreeHasList != false))
+                                                         hasList: result?.scrimStartTreeHasList != false,
+                                                         remedy: ScrollFrameRemedy(action: step.action, finger: direction)))
                 stopped = split.fact
                 extraRemedyLines += split.remedyLines
             } else if result?.contentEverMoved == true {
@@ -232,12 +233,7 @@ extension StepExecutor {
         // 「has no scrollFrame: parameter」で落ちる)。それ以外は withScroll*(scrollFrame:) { } を勧める
         let takesScrollFrame = step.action == "scrollTo"
         // 貼ってそのまま書けるブロック名(`direction` は指の向き = スクロールの向きはその逆。FTScrollDirection.swipe と対)
-        let withScrollBlock: String = switch direction {
-        case .up: "withScrollDown"
-        case .down: "withScrollUp"
-        case .left: "withScrollRight"
-        case .right: "withScrollLeft"
-        }
+        let withScrollBlock = ScrollFrameRemedy.withScrollBlock(finger: direction)
         // **動いた末に止まった(端まで送った)なら勧めない**: 全画面スワイプが送っていたのは多くがその容器自身で、
         // 包んでも同じ端に着く。動かなかった(届いていないのか既に端なのか区別できない)ときだけ勧める
         let sweptToItsEnd = result?.stoppedUnmoving == true && result?.contentEverMoved == true
@@ -277,7 +273,7 @@ extension StepExecutor {
             ? " (then a reverse sweep of \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way"
               + " (not counted in the \(swipes) above) found nothing, but it stopped at its limit before it returned to the position the search started from,"
               + " so the part between there and where the search ended was not searched again and the screen is left at the position"
-              + " where the sweep stopped, not where the search started)"
+              + " where the sweep stopped, not where the search started; what lies before the starting position, on the opposite side, was not searched either)"
             : result?.reverseSweepRan == true
             ? " (then a reverse sweep of \(result?.reverseSweepDrags ?? 0) slow drag(s) the opposite way"
               + " (not counted in the \(swipes) above) also \(targetStayedCovered ? "did not bring it out from under the cover" : "found nothing")"
@@ -290,7 +286,7 @@ extension StepExecutor {
               + " inside the scroll area, so it judged that no row was passed over; anything that appears only when scrolling back was not searched)"
             : ""
         if result?.reverseSweepWithheldNoOvershoot == true
-            || (result?.reverseSweepRan == true && result?.reverseSweepMovedNothing != true && result?.reverseSweepReachedStart != false && !targetStayedCovered) {
+            || (result?.reverseSweepRan == true && result?.reverseSweepMovedNothing != true && !targetStayedCovered) {
             extraRemedyLines += FailureTextLayout.remedyLine(
                 "If the element is on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue)")
         }

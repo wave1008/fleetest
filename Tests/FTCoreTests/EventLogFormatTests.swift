@@ -27,6 +27,13 @@ final class EventLogFormatTests: XCTestCase {
         XCTAssertEqual(EventLogFormat.format(raw, showsComments: true, timeZone: utc), ["00:14:03.123 [host] watchdog extended"])
     }
 
+    func testSkippedSceneLineIsShownOnlyWhenSkipped() {
+        let skipped = line(##"{"kind":"sceneFinished","scene":3,"sceneTitle":"x","passed":true,"skipped":true}"##)
+        XCTAssertTrue(EventLogFormat.format(skipped, showsComments: true, timeZone: utc).joined().contains("scene 3: x — skipped (not run)"))
+        let ran = line(##"{"kind":"sceneFinished","scene":3,"sceneTitle":"x","passed":true,"skipped":false}"##)
+        XCTAssertFalse(EventLogFormat.format(ran, showsComments: true, timeZone: utc).joined().contains("skipped"))
+    }
+
     // MARK: - 壊れた行
 
     func testMalformedJSONIsPassedThroughNotSkipped() {

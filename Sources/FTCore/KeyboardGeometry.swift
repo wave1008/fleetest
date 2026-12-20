@@ -102,6 +102,13 @@ extension KeyboardGeometry {
         return ScrollGeometry.intersection(container, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: keyboard))
     }
 
+    /// キーボードの案内を添えてよいか。対象がキーボードの出る前の木に居たときだけ。
+    /// 例外: 全画面のキーボードが窓ごと木を隠しているときは、どの対象も解決できない(対象によらない事実)ので常に添える
+    static func mayExplainMissing(_ step: FlowStep, _ snapshot: SnapshotResponse?, keyboardFree: SnapshotResponse?) -> Bool {
+        if let snapshot, KeyboardWait.fullScreenKeyboardHidingTree(snapshot) != nil { return true }
+        return targetWasInTreeBeforeKeyboard(step, keyboardFree)
+    }
+
     /// 対象が、キーボードの出る前に読んだ木に居たか。木が無い・居なかったときは false = キーボードの帰属を言わない
     static func targetWasInTreeBeforeKeyboard(_ step: FlowStep, _ before: SnapshotResponse?) -> Bool {
         guard let before else { return false }

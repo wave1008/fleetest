@@ -103,11 +103,17 @@ public enum SystemAlertDismissal {
         guard !alerts.isEmpty else { return nil }
         for (index, rule) in rules.enumerated() {
             for alert in alerts where ValuePattern.patternMatches(rule.alert, value: alert.label) {
-                let scoped = elements.filter { alert.frame.contains($0.frame) }
+                let scoped = elements.filter { isWithinAlert($0, alert: alert) }
                 if let hit = buttonToTap(in: scoped, pattern: rule.button) { return (hit, index) }
             }
         }
         return nil
+    }
+
+    /// 要素の枠がアラートの枠に収まっているか。DSL(`ruleToApply`)と MCP(`ft_tap alertButton`)が同じ関数で押せるボタンを選ぶ
+    /// (横向きの SpringBoard は縦の座標のまま回った枠を返し、ボタンがアラートの枠の外へはみ出す = 押しても届かない)
+    public static func isWithinAlert(_ element: ElementInfo, alert: ElementInfo) -> Bool {
+        alert.frame.contains(element.frame)
     }
 
     /// 題名もボタンのラベルも登録に一致するのに、**ボタンの枠がアラートの枠からはみ出して**候補(`ruleToApply`)から落ちた形の
@@ -121,7 +127,7 @@ public enum SystemAlertDismissal {
             a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
         }
         for rule in rules where ValuePattern.patternMatches(rule.alert, value: alert.label) {
-            let outside = elements.filter { !alert.frame.contains($0.frame) && intersects(alert.frame, $0.frame) }
+            let outside = elements.filter { !isWithinAlert($0, alert: alert) && intersects(alert.frame, $0.frame) }
             if let hit = buttonToTap(in: outside, pattern: rule.button) { return hit }
         }
         return nil

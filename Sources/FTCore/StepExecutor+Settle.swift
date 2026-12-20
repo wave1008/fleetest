@@ -138,7 +138,7 @@ extension StepExecutor {
             let snapshot = try await freshSnapshot(.afterOwnMove)
             logSearchRead("read back\(reverseSweepDragsSent)", snapshot, container: container)
             // 「戻した」の材料なので止まる間際の揺れは数えない(`ScrollMotionEvidence`)
-            if ScrollMotionEvidence.moved(before: sweepStart.elements, after: snapshot.elements, pointScale: driver.pointScale) {
+            if ScrollMotionEvidence.moved(before: sweepStart, after: snapshot, pointScale: driver.pointScale) {
                 reverseSweepMovedContent = true
             }
             // 本番の払いと同じ確かめ: このドラッグが一覧でなく前面の覆い(シート・ダイアログ)を閉じたら、続けず止める
@@ -182,6 +182,12 @@ extension StepExecutor {
             }
             // 開始位置まで戻った = 飛び越した区間は見終えた
             if crossed > 0 { reverseSweepReachedStart = true; return nil }
+            // 出発点が一覧の端だと戻り切っても「越えた」が起きない。前向きの払いで動いた行が全部出発前と同じ位置へ戻ったら止める
+            if let start, ScrollRecoveryGeometry.reverseSweepBackAtStart(start: start.elements, beforeSweep: sweepStart.elements,
+                                                                         now: snapshot.elements, region: container, vertical: vertical) {
+                reverseSweepReachedStart = true
+                return nil
+            }
             // 反対の端まで戻った(もう動かない)なら、この画面には無い
             let signature = ContentSignature.of(snapshot.elements)
             if signature == previous {

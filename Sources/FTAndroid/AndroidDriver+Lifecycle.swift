@@ -267,6 +267,9 @@ extension AndroidDriver {
         try AndroidPackageName.require(bundleID)
         let lockBefore = rotationSettingsBeforeLaunch()
         defer { restoreRotationSettings(lockBefore) }
+        // launch の直前に /status を1往復読む(読みなので張り直してよい)。切れていればここでレジストリを捨てて張り直すので、
+        // launch 自体は生きたブリッジへ1回だけ撃つ(launch は届いたか分からない操作 = 撃ち直さない)。答えなくても launch の門に任せる
+        _ = try? await withBridge(readOnly: true) { try await $0.status() }
         lastLaunchStoppedForeground = try await withBridge { try await $0.launchReportingStoppedForeground(bundleID: bundleID) }
         // 再起動で旧 snapshot の ref は無効。メモリ・永続化の両方から落とし、
         // 以後の tap(ref:) を「先に snapshot」エラーに倒す(古い座標への誤タップ防止)
@@ -290,7 +293,7 @@ extension AndroidDriver {
     func settleViaBridge() async {
         if SettleOverride.skip { return }  // settle: false = 操作後の整定待ちを全部飛ばす(800ms の縮退も含む)
         do {
-            try await withBridge { try await $0.settle() }
+            try await withBridge(readOnly: true) { try await $0.settle() }
         } catch {
             try? await Task.sleep(nanoseconds: 800_000_000)
         }

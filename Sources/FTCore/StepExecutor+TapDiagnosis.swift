@@ -331,8 +331,10 @@ extension StepExecutor {
               let target = LocatorResolver.targetOutsideScope(locator, in: elements) else { return "" }
         let named = LocatorResolver.nearMatchSummary(target)
         if LocatorResolver.scopedPool(locator.scope, elements: elements) == nil {
-            return " (the target itself is in the tree (\(named)), but the scope's container is not, so waiting, scrolling or"
-                + " closing anything will not help — drop the scope, or name a container that holds the target)"
+            // 容器が木に無い理由は区別できない(セレクタの誤り / 画面の外 = Android の木は見えている窓だけ)。送れば出うる側を潰さない
+            return " (the target itself is in the tree (\(named)), but the scope's container is not — either the container's selector is wrong,"
+                + " or the container is off screen and scrolling may bring it into view; check the selector, or drop the scope /"
+                + " name a container that holds the target)"
         }
         return " (the target itself is in the tree (\(named)) but not inside the scope, so waiting or scrolling will not bring it in"
             + " — drop the scope, or name the container that holds the target)"
@@ -412,8 +414,13 @@ extension StepExecutor {
         // (焦点 → キーボードで押し上げ等)のことが多く、失敗したステップが tap と無関係でも同じ文が付いていた
         // 動いたのは直前の tap の対象(失敗したステップの対象とは限らない)= 主語を「the target」にしない(探索 11/27 amax F1)
         return (" (the element that \(last.description) hit has moved (\(Int(saturating: dx)),\(Int(saturating: dy))) since that tap"
-            + " — the layout shifted after that tap (for example the keyboard opened and pushed the content up)."
+            + " — the layout shifted after that tap\(keyboardIsShownOnLastRead ? " (the soft keyboard is up, which may have pushed the content)" : "")."
             + " This is only a fact about the screen: the tap itself may have been fine)", false)
+    }
+
+    /// 直近に読んだ木でキーボードが出ているか。読んでいなければ false = 「キーボードのせい」の例示は添えない
+    private var keyboardIsShownOnLastRead: Bool {
+        lastTreeThisStep.map(KeyboardWait.isShown) == true
     }
 
     /// 「動いた」と言い切る下限(pt)。整定のわずかな揺れやサブピクセルで注記を出さないための床。

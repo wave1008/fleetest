@@ -46,7 +46,7 @@ final class IfChainCollectorTests: XCTestCase {
                 .init(condition: "exist(\"#login\")", start: 7, end: 7, hasCommands: true, surelyRecords: true, containsLoop: false),
                 .init(condition: "flag", start: 9, end: 9, hasCommands: true, surelyRecords: true, containsLoop: false),
                 .init(condition: "", start: 11, end: 11, hasCommands: true, surelyRecords: true, containsLoop: false),
-            ]),
+            ], repeatable: true),  // 素材の関数は @Test を持たない = 何度も呼ばれうる本体
         ])
     }
 
@@ -368,7 +368,7 @@ final class IfChainCollectorTests: XCTestCase {
         }
         """)
         let argument = TestClassMacro.describeCommandsArgument(in: cls, context: context)
-        XCTAssertTrue(argument.contains(#"ifChains: [FTDSL.FTIfChain(line: 5, end: 7, scopeStart: 3, scopeEnd: 7, comment: "説明 \"あ\"", hasFinalElse: false, branches: [FTDSL.FTIfBranch(condition: "flag", start: 6, end: 6, hasCommands: true, surelyRecords: true, containsLoop: false)])]"#), argument)
+        XCTAssertTrue(argument.contains(#"ifChains: [FTDSL.FTIfChain(line: 5, end: 7, scopeStart: 3, scopeEnd: 7, comment: "説明 \"あ\"", hasFinalElse: false, branches: [FTDSL.FTIfBranch(condition: "flag", start: 6, end: 6, hasCommands: true, surelyRecords: true, containsLoop: false)], repeatable: true)]"#), argument)
         XCTAssertTrue(argument.contains("functionSpans: [3: 8]"), "偽の if の検出が同じ関数かを引く")
     }
 
@@ -413,6 +413,34 @@ final class IfChainCollectorTests: XCTestCase {
         XCTAssertEqual(try sharesLines(##"        if a { tap("#x") }"##), [false], "外側の波括弧だけの共有・1文の1行の枝は数えない")
     }
 
+    /// @Test の本体で繰り返さない if は repeatable を載せない(同じ行の同名コマンドを続きと見る根拠)
+    func testRepeatableIsPassedOnlyForIfsThatCanBePassedAgain() throws {
+        let (cls, context) = try parse("""
+        @TestClass
+        class A {
+            @Test("t") func S0010() { action {
+                if flag { tap("#a") }
+            } }
+            func helper() { action {
+                if flag { tap("#a") }
+            } }
+            @Test("u") func S0020() { action {
+                repeatWhileCanSelect("#row") {
+                    if flag { tap("#b") }
+                    tap("#row")
+                }
+                doUntilTrue {
+                    if flag { tap("#c") }
+                    return exist("#done")
+                }
+            } }
+        }
+        """)
+        let argument = TestClassMacro.describeCommandsArgument(in: cls, context: context)
+        // helper の1つ + 周回の呼び出しのクロージャの中の2つ(周ごとに同じ行を通る)
+        XCTAssertEqual(argument.components(separatedBy: "repeatable: true").count - 1, 3, argument)
+    }
+
     func testTheSharesLineFlagIsPassedToTheRuntimeOnlyWhenSet() throws {
         let (cls, context) = try parse("""
         @TestClass
@@ -423,6 +451,6 @@ final class IfChainCollectorTests: XCTestCase {
         }
         """)
         let argument = TestClassMacro.describeCommandsArgument(in: cls, context: context)
-        XCTAssertTrue(argument.contains("], sharesLine: true)"), argument)
+        XCTAssertTrue(argument.contains("], sharesLine: true"), argument)
     }
 }

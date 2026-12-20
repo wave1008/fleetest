@@ -401,7 +401,7 @@ final class ScenarioReportWriterTests: XCTestCase {
 
     // MARK: - 白い証拠スクショの原因の書き分け
 
-    private func reportForBlankEvidence(underSystemAlert: Bool) throws -> String {
+    private func reportForBlankEvidence(underSystemAlert: Bool, fromAppWindowOnly: Bool = false) throws -> String {
         var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",
                                         app: "com.example.app", platform: "ios")
         var scene = SceneRecordData(number: 1, title: "s")
@@ -410,11 +410,19 @@ final class ScenarioReportWriterTests: XCTestCase {
         scene.failureScreenshot = Data([0x01])
         scene.evidenceBlank = true
         scene.failureUnderSystemAlert = underSystemAlert
+        scene.evidenceFromAppWindowOnly = fromAppWindowOnly
         record.scenes = [scene]
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = try ScenarioReportWriter.write(record: record, to: dir)
         return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// アプリ自身の window の描き直しの白は凍結と書かない(FrozenFrameJudgement と同じ判定)
+    func testBlankRedrawOfTheAppWindowIsNotCalledFrozen() throws {
+        let content = try reportForBlankEvidence(underSystemAlert: false, fromAppWindowOnly: true)
+        XCTAssertFalse(content.contains("frozen device display"), content)
+        XCTAssertTrue(content.contains("redraw of the app's own window"), content)
     }
 
     func testBlankEvidenceWithoutSystemAlertIsCalledFrozen() throws {

@@ -1690,7 +1690,7 @@ public enum ScenarioLogFormatter {
                                               text: event.description ?? "", note: event.note,
                                               status: event.status, detail: event.detail)
         case "sceneFinished":
-            return []
+            return event.skipped == true ? [StepLogLayout.skippedSceneLine(scene: event.scene ?? 0, title: event.sceneTitle)] : []
         case "fixSuggestion":
             return ["    💡 Suggested fix: \(event.detail ?? "")"]
         case "paused":

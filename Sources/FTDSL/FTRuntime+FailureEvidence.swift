@@ -43,9 +43,18 @@ extension FTDriveCore {
         // (Android・XCUITest ブリッジが無いとき)なら主ドライバのまま。xcuitest モードの fallbackDriver は主と
         // 同じランナーなので同じ絵になる
         let wholeScreen = executor.fallbackDriver
+        // 最後に採れた絵の出どころ。主ドライバが in-app(`primaryCaptureOmitsSystemUI`)で、そちらへ落ちた絵はアプリの window の描き直し
+        // = 白でもデバイスの凍結の根拠にしない(`FrozenFrameJudgement`)
+        let primaryRedrawsAppWindowOnly = executor.primaryCaptureOmitsSystemUI
+        let shotFromAppWindowOnly = LockedValue(false)
         let takeScreenshot: () async -> Data? = {
-            if let wholeScreen, let shot = try? await wholeScreen.screenshot() { return shot }
-            return try? await driver.screenshot()
+            if let wholeScreen, let shot = try? await wholeScreen.screenshot() {
+                shotFromAppWindowOnly.withLock { $0 = false }
+                return shot
+            }
+            let shot = try? await driver.screenshot()
+            if shot != nil { shotFromAppWindowOnly.withLock { $0 = primaryRedrawsAppWindowOnly } }
+            return shot
         }
         // 背面で停止したアプリの木は読まない(StepExecutor.appStillInBackground。読むと 45 秒返らない)。絵は XCUITest が撮る
         let executor = self.executor
@@ -84,6 +93,7 @@ extension FTDriveCore {
                 record.scenes[index].failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)
                 record.scenes[index].evidenceBlank = evidenceBlank
                 record.scenes[index].failureUnderSystemAlert = systemAlertPresent
+                record.scenes[index].evidenceFromAppWindowOnly = shotFromAppWindowOnly.value
                 record.scenes[index].failureElements = elementsText
                 record.scenes[index].failureScreenshotNote = secureKeyboard ? .screenshotOmitsSecureKeyboard : nil
             }
@@ -91,7 +101,8 @@ extension FTDriveCore {
             // 判定は FrozenFrameJudgement(純関数)。システムアラートに覆われている間の白は
             // 凍結の証拠にしない
             if FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: evidenceBlank,
-                                                     systemAlertPresent: systemAlertPresent) {
+                                                     systemAlertPresent: systemAlertPresent,
+                                                     capturedFromAppWindowOnly: shotFromAppWindowOnly.value) {
                 markDeviceFrozen()
             }
         }

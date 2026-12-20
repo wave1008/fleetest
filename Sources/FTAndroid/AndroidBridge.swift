@@ -199,32 +199,67 @@ extension AndroidDriver {
     /// を知らず、既定で iosXCUITest の context を付けて投げる(BridgeClient.send 参照)。
     /// 付け替えないと Android の一時的な adb 断に xcuitest/inapp 向けの案内が付く
     /// (負荷テストで実際に踏んだ)
-    func withBridge<T>(_ operation: (BridgeClient) async throws -> T) async throws -> T {
-        let client = try await ensureBridge()
-        client.setAppUIFramework(appUIFramework)
+    ///
+    /// `readOnly: true` は副作用の無い照会(snapshot / screenshot / 整定の読み)だけが渡す。読みは届いていても
+    /// 二重実行の害が無いので、`bridgeUnreachable`(接続が確立してから切れた)でも1回だけ張り直して読み直す。
+    /// **操作と、run の死活確認の `status()` には渡さない**(操作は届いたか分からないので撃ち直さない。死活確認は落ちたことを見るのが目的)。
+    /// launch の直前に張り直すための `status()` だけは渡す(`AndroidDriver+Lifecycle` の launch)
+    func withBridge<T>(readOnly: Bool = false,
+                       _ operation: (BridgeClient) async throws -> T) async throws -> T {
+        try await Self.runWithBridgeRecovery(
+            readOnly: readOnly,
+            acquire: {
+                let client = try await self.ensureBridge()
+                client.setAppUIFramework(self.appUIFramework)
+                return client
+            },
+            invalidate: { Self.setRegistry(self.bridgeKey, nil) },
+            rewrap: { self.androidContext() },
+            operation: operation)
+    }
+
+    /// `withBridge` の回復の本体(接続を差し替えられる形にして単体テストが偽の接続で通す)。
+    /// 張り直して撃ち直すのは `bridgeConnectionRefused`(届いていないと確実)と、`readOnly` のときの `bridgeUnreachable` だけ
+    static func runWithBridgeRecovery<C, T>(
+        readOnly: Bool,
+        acquire: () async throws -> C,
+        invalidate: () -> Void,
+        rewrap: () -> DriverErrorContext,
+        operation: (C) async throws -> T) async throws -> T {
+        let client = try await acquire()
         do {
             return try await operation(client)
         } catch DriverError.bridgeConnectionRefused {
-            Self.setRegistry(bridgeKey, nil)
-            do {
-                let retried = try await ensureBridge()
-                retried.setAppUIFramework(appUIFramework)
-                return try await operation(retried)
-            } catch DriverError.bridgeConnectionRefused(_, let retryDetail) {
-                throw DriverError.bridgeConnectionRefused(context: androidContext(), detail: retryDetail)
-            } catch DriverError.bridgeUnreachable(_, let retryDetail) {
-                Self.setRegistry(bridgeKey, nil)
-                throw DriverError.bridgeUnreachable(context: androidContext(), detail: retryDetail)
-            }
+            return try await retryOnce(acquire: acquire, invalidate: invalidate, rewrap: rewrap, operation: operation)
         } catch DriverError.bridgeUnreachable(_, let detail) {
+            if readOnly {
+                return try await retryOnce(acquire: acquire, invalidate: invalidate, rewrap: rewrap, operation: operation)
+            }
             // **接続が確立してから切れた**(instrumentation の死。コールドブート直後の
             // 起動ストームで頻発する。実測: 起動17s→21s で死亡)。
             // 同じ操作は自動再試行しない — 届いた可能性があり tap/type の二重実行になる。
             // ただし**レジストリは必ず捨てる**: .active は生存確認なしで即返す設計なので、
             // 死んだクライアントを握ったままだと以後の全操作と worker の revive が
             // 同じ死体に当たり続け、二度と復帰しない(復帰しなかった実害の根因)
-            Self.setRegistry(bridgeKey, nil)
-            throw DriverError.bridgeUnreachable(context: androidContext(), detail: detail)
+            invalidate()
+            throw DriverError.bridgeUnreachable(context: rewrap(), detail: detail)
+        }
+    }
+
+    private static func retryOnce<C, T>(
+        acquire: () async throws -> C,
+        invalidate: () -> Void,
+        rewrap: () -> DriverErrorContext,
+        operation: (C) async throws -> T) async throws -> T {
+        invalidate()
+        do {
+            let retried = try await acquire()
+            return try await operation(retried)
+        } catch DriverError.bridgeConnectionRefused(_, let retryDetail) {
+            throw DriverError.bridgeConnectionRefused(context: rewrap(), detail: retryDetail)
+        } catch DriverError.bridgeUnreachable(_, let retryDetail) {
+            invalidate()
+            throw DriverError.bridgeUnreachable(context: rewrap(), detail: retryDetail)
         }
     }
 

@@ -217,6 +217,29 @@ extension DescribeCommandCollectorTests {
         XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [5: 1, 6: 1])
     }
 
+    /// 1行に書いたブロック付きの文は、中の文でなくその文自身の段(いちばん外の文)で行を取る
+    func testOneLineBlockStatementTakesTheOutermostStatementDepth() throws {
+        let source = Parser.parse(source: """
+        @TestClass
+        class A {
+            @Test("t") func S0010() {
+                action {
+                    ifCanSelect("#x") { tap("#x") }
+                    ifCanSelect("#y") {
+                        tap("#y")
+                        ifCanSelect("#z") { tap("#z") }
+                    }
+                }
+            }
+        }
+        """)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        // 5 の ifCanSelect は action 直下(0 → 載らない)・7 の tap #y は段 1・8 の ifCanSelect も段 1(中の tap #z の段 2 ではない)
+        XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [7: 1, 8: 1])
+    }
+
     /// 自分の行を持たないブロック(withScroll* 等・ios / android)は段を足さない・自分の行を持つブロック(ifCanSelect)は足す(DR-274・DR-296)
     func testBlocksWithoutTheirOwnRowDoNotAddDepthButIfCanSelectDoes() throws {
         let source = Parser.parse(source: """

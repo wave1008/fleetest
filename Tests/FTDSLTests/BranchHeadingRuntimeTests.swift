@@ -14,12 +14,13 @@ final class BranchHeadingRuntimeTests: XCTestCase {
     private let base = 4000
 
     /// 4000: if c1 { 4001, 4002 } / 4004: else if c2 { 4004 }… 行は下の chain() の表のとおり
-    private func chain(comment: String? = nil, finalElse: Bool = true) -> FTIfChain {
+    private func chain(comment: String? = nil, finalElse: Bool = true, repeatable: Bool = false) -> FTIfChain {
         let b = base
         var branches = [FTIfBranch(condition: "c1", start: b + 1, end: b + 2, hasCommands: true),
                         FTIfBranch(condition: "c2", start: b + 4, end: b + 4, hasCommands: true)]
         if finalElse { branches.append(FTIfBranch(condition: "", start: b + 6, end: b + 6, hasCommands: true)) }
-        return FTIfChain(line: b, end: b + 7, scopeStart: b - 5, scopeEnd: b + 50, comment: comment, hasFinalElse: finalElse, branches: branches)
+        return FTIfChain(line: b, end: b + 7, scopeStart: b - 5, scopeEnd: b + 50, comment: comment, hasFinalElse: finalElse, branches: branches,
+                          repeatable: repeatable)
     }
 
     private func table(_ chains: [FTIfChain], byLine: [Int: String] = [:], depthByLine: [Int: Int] = [:]) -> FTDescribeCommands {
@@ -147,7 +148,7 @@ final class BranchHeadingRuntimeTests: XCTestCase {
     /// 枝に入った通過の後ろのステップでは偽と言わない
     func testFalseHeadingIsSaidOncePerPass() {
         let b = base
-        let steps = run([table([chain(finalElse: false)])]) { core in
+        let steps = run([table([chain(finalElse: false, repeatable: true)])]) { core in
             step(core, b + 10)
             step(core, b + 11)  // 同じ通過の続き
             step(core, b + 10)  // 次の周(前のステップ無し)
@@ -452,9 +453,9 @@ final class BranchHeadingRuntimeTests: XCTestCase {
 
     // MARK: 同じ通過の続き(同じ行の鎖の2つ目・後ろのループの周・真の枝に入った if)
 
-    private func falseIf(laterLoops: [ClosedRange<Int>] = []) -> FTIfChain {
+    private func falseIf(laterLoops: [ClosedRange<Int>] = [], repeatable: Bool = false) -> FTIfChain {
         FTIfChain(line: base, end: base + 2, scopeStart: base - 5, scopeEnd: base + 50, hasFinalElse: false,
-                  branches: [FTIfBranch(condition: "x", start: base + 1, end: base + 1, hasCommands: true)], laterLoops: laterLoops)
+                  branches: [FTIfBranch(condition: "x", start: base + 1, end: base + 1, hasCommands: true)], laterLoops: laterLoops, repeatable: repeatable)
     }
 
     /// 偽の if の後の同じ行の鎖(`exist(..).textIs(..)`)は見出しを1回だけ
@@ -499,16 +500,36 @@ final class BranchHeadingRuntimeTests: XCTestCase {
     /// (行番号だけでは後ろのループの次の周と外側の次の周を区別できない = 重複しても事実を消さない側)
     func testSecondOuterPassHeadsAgainWhenLaterLoopsAreEmpty() {
         let b = base
-        let steps = run([table([falseIf()])]) { core in
+        let steps = run([table([falseIf(repeatable: true)])]) { core in
             for _ in 0..<2 { step(core, b + 5); step(core, b + 5, command: "tap") }
         }
         XCTAssertGreaterThanOrEqual(steps.filter { $0.command == "branch" }.count, 2)
     }
 
+    /// 繰り返さない本体の偽の if の後ろに、同じ行へ同名のコマンドが2つ並んでも(`{ tap("#a"); tap("#b") }`)見出しは1回
+    func testSameNamedCommandsOnOneLineAfterAFalseIfInAOnePassBodyHeadOnce() {
+        let b = base
+        let steps = run([table([falseIf()])]) { core in
+            step(core, b + 5, command: "tap")
+            step(core, b + 5, command: "tap")
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 1)
+    }
+
+    /// 同じ並びでも、繰り返しうる本体なら次の通過として見出しを出し直す
+    func testSameNamedCommandsOnOneLineInARepeatableBodyHeadAgain() {
+        let b = base
+        let steps = run([table([falseIf(repeatable: true)])]) { core in
+            step(core, b + 5, command: "tap")
+            step(core, b + 5, command: "tap")
+        }
+        XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2)
+    }
+
     /// if を囲むループの周(後ろのループではない)は、偽なら周ごとに見出しを出す(従来どおり)
     func testAnEnclosingLoopStillHeadsEachFalsePass() {
         let b = base
-        let steps = run([table([falseIf()])]) { core in
+        let steps = run([table([falseIf(repeatable: true)])]) { core in
             for _ in 0..<2 { step(core, b + 5) }
         }
         XCTAssertEqual(steps.filter { $0.command == "branch" }.count, 2)

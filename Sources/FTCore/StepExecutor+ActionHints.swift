@@ -120,6 +120,21 @@ extension StepExecutor {
                 + " on the device before this step")
     }
 
+    /// 木がロック画面・常時表示(AOD)なら、その事実を最初の理由として言う(判定は `SystemUITreeKind.isLockScreenOrAlwaysOn`)。
+    /// 待ち・送りの案内は添えない(アプリが映っていないので待っても出ない)
+    static func lockScreenHint(_ snapshot: SnapshotResponse?) -> String? {
+        guard let snapshot, SystemUITreeKind.isLockScreenOrAlwaysOn(
+            sessionBundleID: snapshot.sessionBundleID, identifiers: snapshot.elements.map(\.identifier)) else { return nil }
+        return " — the lock screen / always-on display is in front (the device screen went dark or is locked), so the app is not being shown"
+            + FailureTextLayout.remedyLine("Waiting or scrolling will not find it. Wake and unlock the screen, then bring the app back")
+    }
+
+    /// 失敗文の「理由」の先頭: ロック画面 → 前面を離れた。どちらも無ければ nil
+    func lockOrLeftForegroundHint(_ snapshot: SnapshotResponse?) async -> String? {
+        if let lock = Self.lockScreenHint(snapshot) { return lock }
+        return await leftForegroundHint()
+    }
+
     func leftForegroundHint() async -> String? {
         guard isAndroid, appMayHaveLeft, let prober = foregroundProber, let bundleID = lastLaunchedAppBundleID else { return nil }
         let candidates = [bundleID] + [appUnderTestBundleID].compactMap { $0 }.filter { $0 != bundleID }

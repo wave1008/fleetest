@@ -75,17 +75,17 @@ enum ScrollSearchVerdict {
     /// 閉じたせいかもしれない(閉じた後の木は変わらない)。**止めた時点の木にも幕が居るなら(`stillOnScreen`)閉じていない**
     /// (閉じていれば探索の途中で `androidCoverGone` が止める) = 払いは幕に落ちて裏の一覧へ届かなかったので、「閉じたかも・開き直せ」とは言わない
     /// `hasList` = 探索の始めの木に送れる一覧があった(`ScrollStartCover.treeHasList`)。無ければ scrollFrame: を勧めない(名指す相手が無い)
-    static func scrimStartStopped(name: String, stillOnScreen: Bool = false, hasList: Bool) -> String {
+    static func scrimStartStopped(name: String, stillOnScreen: Bool = false, hasList: Bool, remedy: ScrollFrameRemedy) -> String {
         if stillOnScreen {
             return " (the swipe started on \(name), a full-screen touchable that is still on the screen after the search, so the swipes landed on it"
                 + " and the content stopped moving because of that, not because the list ended, and raising maxSwipes will not help;"
                 + " nothing was dismissed)"
                 + FailureTextLayout.remedyLine("If the target is behind it, close the sheet or dialog first"
-                    + (hasList ? "; if it is inside, name the list inside it with scrollFrame:" : ""))
+                    + (hasList ? "; if it is inside, \(remedy.naming("the list inside it"))" : ""))
         }
         return " (the swipe started on \(name), a full-screen touchable, so it may have dismissed a sheet or dialog —"
             + " the content stopped moving after that, which may be the sheet closing rather than the list ending, and raising maxSwipes will not help)"
-            + FailureTextLayout.remedyLine(hasList ? "If one was dismissed, reopen it and name the list inside it with scrollFrame:"
+            + FailureTextLayout.remedyLine(hasList ? "If one was dismissed, reopen it and \(remedy.naming("the list inside it"))"
                                            : "If the target is behind a sheet or dialog, close it from the app before the search (a swipe on its background can dismiss it)")
     }
 
@@ -210,9 +210,9 @@ enum ScrollSearchVerdict {
 
     /// 対象が木に無くモーダルが開いていて、探索がモーダルの外を送るとき、払わずに断る文。
     /// Compose のポップアップの層は外の操作で閉じ、払った後の探索は背面の要素を押す(誤った成功)
-    static func modalStartRefusal(headline: String, locator: String, container: FTRect?, scrollables: [FTRect], modalHint: String) -> String {
+    static func modalStartRefusal(headline: String, locator: String, container: FTRect?, scrollables: [FTRect], modalHint: String, remedy: ScrollFrameRemedy) -> String {
         let what = container.map { "the scroll area to search at \(StepTraceFormat.rect($0)) is outside the open modal's frame" }
-            ?? (scrollables.isEmpty ? "nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, name it with scrollFrame:)"
+            ?? (scrollables.isEmpty ? "nothing inside the open modal is reported as a scroll area (if a list inside it scrolls, \(remedy.naming("it")))"
                 : "the scroll areas on the screen (\(scrollables.map { StepTraceFormat.rect($0) }.joined(separator: ", "))) are outside the open modal's frame")
         return "\(headline): \(locator) — scroll search not started: \(what), and scrolling"
             + " behind it can dismiss the modal and then act on what is behind it (nothing was swiped)" + modalHint

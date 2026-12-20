@@ -98,11 +98,24 @@ final class ChildlessScopeHintTests: XCTestCase {
         }
     }
 
-    /// 容器が木に無く、対象は居る: 容器が無いと言う(閉じろ・待て・送れは言わない)
+    /// 容器が木に無く、対象は居る: 容器が無いと言い、理由を断定しない(セレクタの誤り / 画面の外 = 送れば出うる)。
+    /// 「待っても送っても無駄」と言わない(容器が画面の外なら送れば出る)
     func testScopeContainerMissingButTargetPresent() async {
         let locator = scoped(FlowLocator(id: "btn_remove_fashion_5"), "no_such_row")
         let text = message(await executor(nested).execute(FlowStep(assert: "exists", locator: locator, timeout: 0.2)).status)
         XCTAssertTrue(text.contains("but the scope's container is not"), text)
+        XCTAssertTrue(text.contains("the container's selector is wrong"), text)
+        XCTAssertTrue(text.contains("off screen and scrolling may bring it into view"), text)
+        XCTAssertFalse(text.contains("will not help"), text)
+        XCTAssertFalse(text.contains("closing anything"), text)
+    }
+
+    /// 操作(tap)の解決失敗でも同じ文(`scopeReasonHint` を直接)。送りの案内を潰す側の文なので、送れば出うる可能性を言い残す
+    func testScopeReasonHintKeepsTheOffScreenPossibilityForTap() {
+        let step = FlowStep(action: "tap", locator: scoped(FlowLocator(id: "btn_remove_fashion_5"), "no_such_row"))
+        let reason = StepExecutor.scopeReasonHint(step, nested, isAndroid: true)
+        XCTAssertTrue(reason.contains("off screen and scrolling may bring it into view"), reason)
+        XCTAssertFalse(reason.contains("will not help"), reason)
     }
 
     /// 送りの探索の後に容器も対象も木に無ければ、容器が無いと言う(59周目 iultra F2)。送りの無い操作の理由には含めない(待てば出うる)
@@ -218,7 +231,7 @@ final class ChildlessScopeHintTests: XCTestCase {
         let text = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         XCTAssertTrue(text.contains(#"let why = result.startedOnScrim != nil ? "" : (pendingScrollFrameNote.map"#))
         for stillOnScreen in [false, true] {
-            let split = FailureTextLayout.splitRemedy(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true))
+            let split = FailureTextLayout.splitRemedy(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)))
             XCTAssertFalse(split.fact.contains("scrollFrame:"), "対処は次の行: \(split.fact)")
             XCTAssertFalse(split.remedyLines.isEmpty)
         }
@@ -228,15 +241,15 @@ final class ChildlessScopeHintTests: XCTestCase {
     /// (名指す相手が無い。E2EX-Android のアクションシート・E2EX-RN のメニュー・Flutter の AlertDialog の Dismiss)。一覧があれば勧める
     func testScrimAndCoverTextsOfferScrollFrameOnlyWhenTheTreeHasAList() {
         for stillOnScreen in [false, true] {
-            XCTAssertTrue(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true).contains("scrollFrame:"))
-            let none = ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: false)
+            XCTAssertTrue(ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: true, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)).contains("scrollFrame:"))
+            let none = ScrollSearchVerdict.scrimStartStopped(name: "#scrim", stillOnScreen: stillOnScreen, hasList: false, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up))
             XCTAssertFalse(none.contains("scrollFrame:"), none)
             XCTAssertTrue(none.contains("close"), none)
         }
-        XCTAssertTrue(ScrollStartCover.startNote(name: "#touch_outside", hasList: true).contains("scrollFrame:"))
-        XCTAssertFalse(ScrollStartCover.startNote(name: "#touch_outside", hasList: false).contains("scrollFrame:"))
-        XCTAssertTrue(ScrollStartCover.outsideWindowNote(hasList: true).contains("scrollFrame:"))
-        XCTAssertFalse(ScrollStartCover.outsideWindowNote(hasList: false).contains("scrollFrame:"))
+        XCTAssertTrue(ScrollStartCover.startNote(name: "#touch_outside", hasList: true, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)).contains("scrollFrame:"))
+        XCTAssertFalse(ScrollStartCover.startNote(name: "#touch_outside", hasList: false, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)).contains("scrollFrame:"))
+        XCTAssertTrue(ScrollStartCover.outsideWindowNote(hasList: true, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)).contains("scrollFrame:"))
+        XCTAssertFalse(ScrollStartCover.outsideWindowNote(hasList: false, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)).contains("scrollFrame:"))
         let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
         func tree(_ elements: [ElementInfo]) -> SnapshotResponse {
             SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)

@@ -86,13 +86,26 @@ public struct BridgeLauncher: Sendable {
         // 署名設定(チーム・接頭辞)が変わっても増分ビルドは旧 bundle id のランナー .app を
         // 作り直さない。ビルドは成功するのに起動が「The requested application
         // com.example.… is not installed (-10814)」で落ちる(実害)ので成果物ごと捨てる
-        if Self.signingMismatch(
+        let recordState = Self.signingRecordState(
             stored: try? String(contentsOf: signingFingerprintPath, encoding: .utf8),
-            current: signing) {
+            current: signing)
+        switch recordState {
+        case .changed:
             ConsoleOut.err(
                 "[bridge] The code-signing settings (team / bundle id prefix) changed — "
                  + "discarding \(derivedDataPath.lastPathComponent) and rebuilding")
             try? FileManager.default.removeItem(at: derivedDataPath)
+        case .absent:
+            // 控えが無いだけでは「変わった」と言わない。捨てるのは、署名不明の成果物(xctestrun)が
+            // 実在するときだけ(失敗したビルドの残骸は捨てる物が無く、毎回の捨てと文言を繰り返さない)
+            if (try? findXCTestRun()) != nil {
+                ConsoleOut.err(
+                    "[bridge] There is no record of the code-signing settings the existing build used — "
+                     + "discarding \(derivedDataPath.lastPathComponent) and rebuilding")
+                try? FileManager.default.removeItem(at: derivedDataPath)
+            }
+        case .matches:
+            break
         }
         let result = try Shell.run([
             "xcodebuild", "build-for-testing",
@@ -151,12 +164,21 @@ public struct BridgeLauncher: Sendable {
         ((try? codeSigningArguments()) ?? []).joined(separator: "\n")
     }
 
+    enum SigningRecordState: Sendable, Equatable {
+        case matches
+        case changed
+        /// 控えが無い(この仕組み以前の成果物・ビルドが成功する前)。「変わった」とは別 —— 変わったと
+        /// 言うと、毎回失敗するビルドが毎回「署名設定が変わった」と出す
+        case absent
+    }
+
     /// current が空(シミュレータ = 署名なし)は常に一致扱い —— 空同士を不一致にすると
-    /// 署名の無いビルドを毎回捨てることになる。指紋ファイル不在(この仕組み以前の成果物)は
-    /// 不一致 = 一度だけビルドし直す(古いまま走らせるより安全。ToolchainFingerprint と同じ向き)
-    static func signingMismatch(stored: String?, current: String) -> Bool {
-        guard !current.isEmpty else { return false }
-        return stored?.trimmingCharacters(in: .whitespacesAndNewlines) != current
+    /// 署名の無いビルドを毎回捨てることになる。控え不在は成果物の署名が不明 = 作り直す側
+    /// (古いまま走らせるより安全。ToolchainFingerprint と同じ向き)
+    static func signingRecordState(stored: String?, current: String) -> SigningRecordState {
+        guard !current.isEmpty else { return .matches }
+        guard let stored else { return .absent }
+        return stored.trimmingCharacters(in: .whitespacesAndNewlines) == current ? .matches : .changed
     }
 
     /// 既存の xctestrun があってもソース/ツールチェーン/署名設定が変わっていればビルドし直す。
@@ -1350,6 +1372,7 @@ public struct BridgeLauncher: Sendable {
         case sourcesChanged
         case toolchainChanged
         case signingChanged
+        case signingRecordMissing
 
         var summary: String {
             switch self {
@@ -1357,6 +1380,8 @@ public struct BridgeLauncher: Sendable {
             case .sourcesChanged: return "Runner sources changed"
             case .toolchainChanged: return "The Xcode toolchain changed"
             case .signingChanged: return "The code-signing settings changed"
+            case .signingRecordMissing:
+                return "There is no record of the code-signing settings the existing build used"
             }
         }
     }
@@ -1382,7 +1407,11 @@ public struct BridgeLauncher: Sendable {
         let storedSigning = try? String(
             contentsOf: fingerprint.deletingLastPathComponent().appendingPathComponent(".signing"),
             encoding: .utf8)
-        return signingMismatch(stored: storedSigning, current: signing) ? .signingChanged : nil
+        switch signingRecordState(stored: storedSigning, current: signing) {
+        case .matches: return nil
+        case .changed: return .signingChanged
+        case .absent: return .signingRecordMissing
+        }
     }
 
     /// ランナーのビルド入力の最終更新時刻。入力 = **`BridgeSourceSet.xcuitest`(ブリッジの入力の正本:

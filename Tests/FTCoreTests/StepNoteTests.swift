@@ -12,6 +12,7 @@ final class StepNoteTests: XCTestCase {
     /// 過去の results/ と比較できなくなる**(rawValue は永続化されるため)
     func testRawValuesArePersistedIdentifiers() {
         XCTAssertEqual(StepNote.settleCapped.rawValue, "settle-capped")
+        XCTAssertEqual(StepNote.edgeCutLabelNotChecked.rawValue, "edge-cut-label-not-checked")
         XCTAssertEqual(StepNote.axHitOtherElementAtCentre.rawValue, "ax-hit-other-element-at-centre")
         XCTAssertEqual(StepNote.heldValue.rawValue, "held-value")
         XCTAssertEqual(StepNote.visibilityGuardSkipped.rawValue, "visibility-guard-skipped")

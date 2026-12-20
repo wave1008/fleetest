@@ -355,6 +355,17 @@ public enum IOSDeviceTransport {
         return isIproxy(pid: pid)
     }
 
+    /// iproxy の控えが無い・pid が死んでいる・別のプロセス = 消えた(true)。`ps` が読めないときは nil(`isPortHeldByIproxy` は
+    /// false に倒す = 負荷で ps が失敗した回を「消えた」と読み、生きたレーンを不達として離脱させる)
+    public static func iproxyGone(hostPort: UInt16, repoRoot: URL) -> Bool? {
+        guard let text = try? String(contentsOf: pidURL(hostPort: hostPort, repoRoot: repoRoot), encoding: .utf8),
+              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ProcessLiveness.isAlive(pid) else { return true }
+        guard let ps = try? Shell.run(["ps", "-p", String(pid), "-o", "command="]),
+              let command = ps.outputIfSucceeded else { return nil }
+        return !isIproxy(command: command)
+    }
+
     /// 既存トンネルが生きていれば再利用、無ければ起動して pid を残す。
     /// 既存トンネルが**別 UDID**向けなら(前回この host port を使ったデバイスの残骸)、
     /// 再利用せず止めてから張り直す(そうしないと iPhone B の供給が iPhone A 宛のトンネルを

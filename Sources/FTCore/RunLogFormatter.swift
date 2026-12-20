@@ -7,11 +7,14 @@ public enum RunLogFormatter {
         switch event {
         case .runStarted, .workerReady, .runFinished, .flowStartedAt, .flowEndedAt:
             return []
-        case .sceneStarted, .sceneFinished:
+        case .sceneStarted:
             // 表示は flowStarted〜flowFinished 間の step 行だけで完結させる方針のため、
             // scene 区切り用の専用行は意図的に出さない(scene/sceneTitle は各 step 行の
             // 構造化フィールドとして参照できる)
             return []
+        case .sceneFinished(_, _, let scene, let sceneTitle, _, let skipped):
+            // 飛ばした scene だけは言う(本体の記録は節の外の合成ステップで、実行ログから消えるため)
+            return skipped ? [StepLogLayout.skippedSceneLine(scene: scene, title: sceneTitle)] : []
         case .workerFailed(let worker, let message):
             return ["❌ Worker \(worker) \(message)"]
         case .workerLog(let worker, let message):

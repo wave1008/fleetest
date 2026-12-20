@@ -410,7 +410,7 @@ public final class AndroidDriver: AppDriver {
         pendingElementLimit = nil
         let bypass = bypassingCache || nextSnapshotBypassesCache
         nextSnapshotBypassesCache = false
-        var snapshot = try await withBridge {
+        var snapshot = try await withBridge(readOnly: true) {
             $0.raiseElementLimitOnNextSnapshot(limit)
             return try await $0.snapshot(bypassingCache: bypass)
         }
@@ -420,7 +420,7 @@ public final class AndroidDriver: AppDriver {
         if bypass {
             cacheStalenessGuard.noteRefreshed(signature)
         } else if cacheStalenessGuard.plainReadNeedsConfirmation(signature) {
-            let refreshed = try await withBridge {
+            let refreshed = try await withBridge(readOnly: true) {
                 $0.raiseElementLimitOnNextSnapshot(limit)
                 return try await $0.snapshot(bypassingCache: true)
             }
@@ -809,12 +809,12 @@ public final class AndroidDriver: AppDriver {
 
     public func waitForSettle(_ request: WaitForSettleRequest,
                               timeoutSeconds: Double) async throws -> WaitForSettleResponse {
-        try await withBridge { try await $0.waitForSettle(request, timeoutSeconds: timeoutSeconds) }
+        try await withBridge(readOnly: true) { try await $0.waitForSettle(request, timeoutSeconds: timeoutSeconds) }
     }
 
     /// Waits inside the bridge until the app's accessibility events have been quiet (up to `capSeconds`). Read-only.
     public func waitForQuiet(capSeconds: Double) async throws -> QuietResponse {
-        try await withBridge { try await $0.waitForQuiet(capSeconds: capSeconds) }
+        try await withBridge(readOnly: true) { try await $0.waitForQuiet(capSeconds: capSeconds) }
     }
 
     // MARK: - Rotation (host-side adb; no bridge route — adb already does this without one)
@@ -946,7 +946,7 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func screenshot() async throws -> Data {
-        let device = try await withBridge { try await $0.screenshot() }
+        let device = try await withBridge(readOnly: true) { try await $0.screenshot() }
         return await webViewComposited(device) ?? device
     }
 

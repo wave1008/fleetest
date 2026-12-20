@@ -11,7 +11,7 @@ extension StepExecutor {
                                                 .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
                                                 .coveredByFrontElementFromSemantics, .typeFocusNotReported,
                                                 .countInScrollingList, .underSoftKeyboardNotChecked,
-                                                .frameTooShortForTextNotChecked]
+                                                .frameTooShortForTextNotChecked, .edgeCutLabelNotChecked]
     func readerNotesText() -> String? {
         Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
             if note == .absenceCheckedOnAnotherApp || note == .absenceOnStoppedApp,

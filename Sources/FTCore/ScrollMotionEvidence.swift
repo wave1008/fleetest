@@ -12,6 +12,18 @@ enum ScrollMotionEvidence {
     /// 数えるので、失敗文が「端に着いた」側に倒れる(合否は変わらない)
     static let minimumShiftDp: Double = 4
 
+    /// 動きの比較に使う要素。描かれていない残像(`SnapshotGhostFlags.ghostRefs` = MCP の `⚠️scroll-leftover`)を除く。
+    /// XCUITest の木は画面の外の行の寄せられた残像の文字を読むたびに変える(位置は動かない)ので、含めると動いていない一覧を「動いた」と数え、端を確定できない。
+    /// 本当に送れた回は残像でない行の位置が変わるので「動いた」は残る
+    static func comparable(_ snapshot: SnapshotResponse) -> [ElementInfo] {
+        let ghosts = Set(SnapshotGhostFlags.ghostRefs(snapshot))
+        return ghosts.isEmpty ? snapshot.elements : snapshot.elements.filter { !ghosts.contains($0.ref) }
+    }
+
+    static func moved(before: SnapshotResponse, after: SnapshotResponse, pointScale: Double) -> Bool {
+        moved(before: comparable(before), after: comparable(after), pointScale: pointScale)
+    }
+
     /// `before` → `after` で中身が動いたか。**木の署名の差だけでは決めない**: 要素の顔ぶれ(id の集合・id の無い要素の数と並び)と
     /// 文字(label/value)・型が同じで、どの要素のずれも `minimumShiftDp` 未満なら動いていない(止まる間際の揺れ)。
     /// id の無い要素は木の順で対にする(数が違えば動いた)

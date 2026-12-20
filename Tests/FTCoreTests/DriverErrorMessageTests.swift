@@ -155,14 +155,23 @@ final class DriverErrorMessageTests: XCTestCase {
     /// DR-283: アプリの運命の文は1行目が事実だけ・対処は次の行(起動し直せ・ブリッジを上げ直しても効かない 等)
     func testAppFateMessagesPutTheRemedyOnTheNextLine() throws {
         for fate in [AppFate.crashed, .stoppedBySession, .inBackground, .processGone] {
-            let text = try XCTUnwrap(DriverErrorMessage.appFateMessage(fate, detail: "detail-fact"))
+            let text = try XCTUnwrap(DriverErrorMessage.appFateMessage(fate, detail: "detail-fact", physicalDevice: false))
             let split = FailureTextLayout.splitRemedy(text)
             XCTAssertFalse(split.remedyLines.isEmpty, "\(fate): \(text)")
             XCTAssertFalse(split.fact.lowercased().contains("launch the app again") || split.fact.contains("Launch it again")
                            || split.fact.contains("Bring the app back"), "\(fate): 対処が1行目に混ざった: \(split.fact)")
         }
-        let crashed = try XCTUnwrap(DriverErrorMessage.appFateMessage(.crashed, detail: "detail-fact"))
+        let crashed = try XCTUnwrap(DriverErrorMessage.appFateMessage(.crashed, detail: "detail-fact", physicalDevice: false))
         XCTAssertTrue(FailureTextLayout.splitRemedy(crashed).fact.contains("detail-fact"), "detail は事実の側: \(crashed)")
+    }
+
+    /// 実機はクラッシュ報告を読まない(探していない)ので、「報告が無かった」と言わない。Simulator は探した事実を言う
+    func testProcessGoneOnPhysicalDoesNotClaimNoCrashReport() throws {
+        let physical = try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: true))
+        XCTAssertFalse(physical.contains("no crash report was found"), physical)
+        XCTAssertTrue(physical.contains("crash reports on a physical device are not read"), physical)
+        let sim = try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: false))
+        XCTAssertTrue(sim.contains("no crash report was found"), sim)
     }
 
     /// プロセスが居ない(記録なし)の1行目は「ブリッジの不達」でなくアプリが居ないこと。bridge up を勧めず、入力の途中の可能性を言う

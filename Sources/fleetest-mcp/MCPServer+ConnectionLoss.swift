@@ -30,9 +30,12 @@ extension MCPServer {
         let key = Self.sessionKey(args)
         guard let connection = connections[key] else { return "" }
         if connectedPorts[key] != nil {
-            return await iosConnectionLostHint(error, key: key, connection: connection, facts: facts,
-                                               mayHaveTakenEffect: Self.mayHaveTakenEffect(tool: tool),
-                                               keepsMemory: keepsMemory)
+            // udid は iosConnectionLostHint が接続を忘れる前に引く
+            let udid = udids[key].flatMap { $0 }
+            let hint = await iosConnectionLostHint(error, key: key, connection: connection, facts: facts,
+                                                   mayHaveTakenEffect: Self.mayHaveTakenEffect(tool: tool),
+                                                   keepsMemory: keepsMemory)
+            return await Self.simulatorNotBootedLine(error, udid: udid, facts: facts) + hint
         }
         if let serial = connectedAndroidSerials[key] {
             return await androidConnectionLostHint(error, key: key, connection: connection, serial: serial,
@@ -40,6 +43,17 @@ extension MCPServer {
                                                    mayHaveTakenEffect: Self.mayHaveTakenEffect(tool: tool))
         }
         return ""
+    }
+
+    /// 接続拒否・応答なしで、対象が起動していない Simulator なら事実の1行(先頭に足す)。読めない・起動中・実機(simctl に居ない)は空。
+    /// 読みは失敗の経路でだけ1回。文言は MCP の呼び手が持ち、判定は `SimulatorBootState`(DSL の `driverFailureText` と同じ)
+    static func simulatorNotBootedLine(_ error: Error, udid: String?, facts: ConnectionFacts) async -> String {
+        switch error {
+        case DriverError.bridgeConnectionRefused, DriverError.bridgeUnreachable: break
+        default: return ""
+        }
+        guard let udid, let fact = SimulatorBootState.notBootedFact(await facts.simulatorState(udid)) else { return "" }
+        return " \(fact) (read when the connection failed) — boot it, then reconnect."
     }
 
     /// iOS(port 経由のブリッジ)の死活。Android には無い判定材料(BridgeDiscovery.isBound/scan)を
@@ -463,11 +477,14 @@ struct ConnectionFacts: Sendable {
     var probeStatus: @Sendable (_ port: UInt16, _ repoRoot: URL?) async -> BridgeDiscovery.StatusProbe
     /// `adb devices` の全行の serial(offline / unauthorized も含む)。読めなければ nil(「消えた」と言わない)
     var androidListed: @Sendable () -> [String]?
+    /// 対象 Simulator の起動状態(`simctl list devices -j` を1回)。読めない・Simulator でなければ nil。**既定は nil を返す**(テストが実 simctl を撃たない)
+    var simulatorState: @Sendable (_ udid: String) async -> SimulatorBootState.Reading? = { _ in nil }
 
     static let live = ConnectionFacts(
         scan: { await BridgeDiscovery.scan(excluding: 0, repoRoot: $0) },
         mayBeListening: { BridgeDiscovery.mayBeListening(port: $0, repoRoot: $1) },
         ownerAlive: { MCPServer.bridgeOwnerAlive(port: $0, repoRoot: $1) },
         probeStatus: { await BridgeDiscovery.probeStatus(port: $0, repoRoot: $1) },
-        androidListed: { (try? AndroidDeviceCatalog.listedSerialStates()).map { Array($0.keys) } })
+        androidListed: { (try? AndroidDeviceCatalog.listedSerialStates()).map { Array($0.keys) } },
+        simulatorState: { udid in await Task.detached { SimulatorBootState.read(udid: udid) }.value })
 }

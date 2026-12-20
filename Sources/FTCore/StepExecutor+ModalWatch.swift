@@ -54,7 +54,7 @@ extension StepExecutor {
                 + " began, and after \(swipes) scroll(s) it was gone, so the search stopped instead of acting on what is now on the screen"
                 + " (the swipe can close it: a touch outside a dialog's content or on a sheet's dimmed background dismisses it)"
                 + FailureTextLayout.remedyLine("If the target is behind it, close it first"
-                    + (searchStartTreeHasList ? "; if it is inside, name the scroll area inside it with scrollFrame:" : ""))
+                    + (searchStartTreeHasList ? "; if it is inside, \(ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up).naming("the scroll area inside it"))" : ""))
             result.modalStopped = true
             return result
         }
@@ -67,7 +67,7 @@ extension StepExecutor {
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a sheet's dimmed background at"
                 + " \(StepTraceFormat.rect(scrim.frame)) was in front when the search began, and after \(swipes) scroll(s) it was gone, so the search stopped"
                 + " instead of acting on what is now on the screen (a swipe can close the sheet)"
-                + FailureTextLayout.remedyLine("If the target is behind the sheet, close it first; if it is inside, name the scroll area inside it with scrollFrame:")
+                + FailureTextLayout.remedyLine("If the target is behind the sheet, close it first; if it is inside, \(ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up).naming("the scroll area inside it"))")
             result.modalStopped = true
             return result
         }
@@ -80,7 +80,7 @@ extension StepExecutor {
         result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a modal at \(frames) was open when the search began, and after"
             + " \(swipes) scroll(s) it was no longer reported and elements outside its frame were back in the tree, so the search stopped"
             + " instead of acting on what is now on the screen"
-            + FailureTextLayout.remedyLine("If the target is behind the modal, close it first; if it is inside, name the scroll area inside the modal with scrollFrame:")
+            + FailureTextLayout.remedyLine("If the target is behind the modal, close it first; if it is inside, \(ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up).naming("the scroll area inside the modal"))")
         result.modalStopped = true
         return result
     }
@@ -182,7 +182,8 @@ extension StepExecutor {
         var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
         result.immediateRefusal = ScrollSearchVerdict.modalStartRefusal(
             headline: ScrollSearchVerdict.refusalHeadline(for: step), locator: step.locatorSummary, container: container,
-            scrollables: scrollables, modalHint: Self.modalScopeHint(snapshot) ?? "")
+            scrollables: scrollables, modalHint: Self.modalScopeHint(snapshot) ?? "",
+            remedy: ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up))
         result.modalStopped = true
         return result
     }
@@ -251,7 +252,7 @@ extension StepExecutor {
                         + " own controls, such as a clock face or a picker, instead of scrolling)")
                 // 窓に送れる一覧が無い断り(0個)で scrollFrame: を勧めると、名指す相手の無い手を配る(r2 探索で観測)。1つ以上あるときだけ勧める(重複・入れ子を除いて1つなら関所は絞って通す = ここに来るのは2つ以上)
                 + (snapshot.activeWindowFrame.map { !ScrollStartCover.listsInWindow($0, in: snapshot, vertical: vertical).isEmpty } == true
-                    ? FailureTextLayout.remedyLine("To scroll one of the lists inside the dialog, name it with scrollFrame:") : "")
+                    ? FailureTextLayout.remedyLine("To scroll one of the lists inside the dialog, \(ScrollFrameRemedy(action: step.action, finger: finger).naming("it"))") : "")
             result.modalStopped = true
             return result
         }
@@ -328,7 +329,7 @@ extension StepExecutor {
             + " but \(gone.count) element(s) that covered the target (\(gone.prefix(3).map { "#\($0)" }.joined(separator: ", "))) were gone —"
             + " the swipe most likely closed a dialog or sheet instead of scrolling (or it went away on its own), so the target was not touched"
             + FailureTextLayout.remedyLine("Close it from the app first, or wait for it to go away"
-                + (!isAndroid || ScrollStartCover.treeHasList(before) ? "; if the target is inside it, name the scroll area inside it with scrollFrame:" : ""))
+                + (!isAndroid || ScrollStartCover.treeHasList(before) ? "; if the target is inside it, \(ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up).naming("the scroll area inside it"))" : ""))
         stopped.swipeClosedCover = true
         return stopped
     }

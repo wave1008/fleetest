@@ -281,6 +281,26 @@ extension BridgeLauncherRebuildTests {
                       "この仕組み以前の成果物は一度だけビルドし直す(古いまま走らせない)")
     }
 
+    /// 控えが無い = 「変わった」ではない。3値で固定する(記録なしを changed と言うと、毎回失敗するビルドが
+    /// 毎回「署名設定が変わった」と出す)
+    func testSigningRecordStateSeparatesAbsentFromChanged() {
+        typealias L = BridgeLauncher
+        XCTAssertEqual(L.signingRecordState(stored: nil, current: "T=A"), .absent)
+        XCTAssertEqual(L.signingRecordState(stored: "T=B\n", current: "T=A"), .changed)
+        XCTAssertEqual(L.signingRecordState(stored: "T=A\n", current: "T=A"), .matches)
+        XCTAssertEqual(L.signingRecordState(stored: nil, current: ""), .matches)
+        XCTAssertEqual(L.signingRecordState(stored: "T=A", current: ""), .matches)
+    }
+
+    func testRebuildReasonDistinguishesMissingRecordFromChange() throws {
+        let xctestrun = try makeXCTestRun(modified: Date())
+        for input in Self.inputs { try setModified(input, Date(timeIntervalSinceNow: -3600)) }
+        XCTAssertEqual(String(describing: rebuildReason(xctestrun, signing: "T=A")), "Optional(FTBridgeClient.BridgeLauncher.RunnerRebuildReason.signingRecordMissing)")
+        try storeSigning("T=B")
+        XCTAssertEqual(String(describing: rebuildReason(xctestrun, signing: "T=A")), "Optional(FTBridgeClient.BridgeLauncher.RunnerRebuildReason.signingChanged)")
+        XCTAssertFalse(BridgeLauncher.RunnerRebuildReason.signingRecordMissing.summary.contains("changed"))
+    }
+
     func testEmptySigningNeverRebuilds() throws {
         // シミュレータ(署名なし)は指紋の有無に関わらずビルドし直さない
         let xctestrun = try makeXCTestRun(modified: Date())

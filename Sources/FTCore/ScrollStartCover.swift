@@ -279,9 +279,9 @@ public enum ScrollStartCover {
     }
 
     /// `hasList` = 木に送れる一覧がある(`treeHasList`)。無ければ名指す相手が無いので scrollFrame: を勧めない(一覧の無いドロワー = r4 aultra F0)
-    public static func stateChangeNote(name: String, actions: [String], hasList: Bool) -> String {
+    public static func stateChangeNote(name: String, actions: [String], hasList: Bool, remedy: ScrollFrameRemedy) -> String {
         "the swipe started on \(name), which reports it can \(actions.joined(separator: " / ")) — a swipe there can change it"
-            + " instead of scrolling" + (hasList ? "; to scroll a list, name it with scrollFrame:" : "")
+            + " instead of scrolling" + (hasList ? "; to scroll a list, \(remedy.naming("it"))" : "")
     }
 
     /// 横の払いの始点が、**縦の向きだけを申告する一覧の中の押せる行**の上か。Android の一覧は、横に動かしても指が行の中で離れれば
@@ -301,22 +301,22 @@ public enum ScrollStartCover {
         return row
     }
 
-    public static func rowTapNote(name: String) -> String {
+    public static func rowTapNote(name: String, remedy: ScrollFrameRemedy) -> String {
         "the swipe started on \(name) inside a list that scrolls only vertically — a horizontal swipe there can be taken as a tap"
-            + " on it; to swipe a horizontal area, name it with scrollFrame:"
+            + " on it; to swipe a horizontal area, \(remedy.naming("it"))"
     }
 
     /// `hasList` = 木に送れる一覧がある(`treeHasList`)。無ければ scrollFrame: を勧めない
-    public static func outsideWindowNote(hasList: Bool) -> String {
+    public static func outsideWindowNote(hasList: Bool, remedy: ScrollFrameRemedy) -> String {
         "the swipe started outside the window in front (a dialog or menu smaller than the screen); a touch outside such a window"
-            + " can close it" + (hasList ? " — to scroll inside it, name it with scrollFrame:" : "")
+            + " can close it" + (hasList ? " — to scroll inside it, \(remedy.naming("it"))" : "")
     }
 
     /// 注記の文(英語)。`name` は `TapTargetGeometry.describe` の名指し。払いは撃っている(断らない)。
     /// `hasList` = 木に送れる一覧がある(`treeHasList`)。無ければ名指す相手が無いので scrollFrame: を勧めない
-    public static func startNote(name: String, hasList: Bool) -> String {
+    public static func startNote(name: String, hasList: Bool, remedy: ScrollFrameRemedy) -> String {
         "the swipe started on \(name) — a full-screen touchable; "
-            + (hasList ? "if a sheet or dialog was dismissed, name the list inside it with scrollFrame:" : "a swipe there can dismiss a sheet or dialog")
+            + (hasList ? "if a sheet or dialog was dismissed, \(remedy.naming("the list inside it"))" : "a swipe there can dismiss a sheet or dialog")
     }
 
     /// 木に送れる一覧(scrollable の申告)が1つでもあるか。覆いの前で「中の一覧を scrollFrame: で名指せ」と勧めてよいかの境界

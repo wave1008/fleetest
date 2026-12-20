@@ -105,8 +105,15 @@ extension MCPServer {
         do { board = try await d.snapshot() } catch { await reattachOnFailure(); throw error }
         // **アラートの中の button だけ**を見る(ホーム画面にも同じ文字のアイコンがありうる)
         let inAlert = Self.systemAlertButtons(in: board)
-        guard let button = inAlert.first(where: { Self.alertButtonMatches($0.label, label) }) else {
+        let named = inAlert.filter { Self.alertButtonMatches($0.button.label, label) }
+        guard let button = named.first(where: { SystemAlertDismissal.isWithinAlert($0.button, alert: $0.alert) })?.button else {
             await reattachOnFailure()
+            if let outside = named.first {
+                throw MCPError("alertButton: the button \"\(label)\" of the alert \(title) lies outside the alert's frame"
+                    + " (button \(Self.frameText(outside.button.frame)), alert \(Self.frameText(outside.alert.frame)) — typically the device"
+                    + " is in landscape and SpringBoard reports portrait coordinates), so a tap would miss — nothing was tapped."
+                    + " Rotate to portrait (ft_rotate) and retry")
+            }
             throw MCPError("alertButton: the alert \(title) listed \"\(label)\" but SpringBoard's tree has"
                 + " no such button inside an alert (it may have just closed) — nothing was tapped")
         }
@@ -130,6 +137,26 @@ extension MCPServer {
                 back = " Could not re-attach to \(app) (\(error.localizedDescription)) — something other"
                     + " than the app may be in front (another alert?). Check with ft_snapshot."
             }
+        }
+        // 押した後も同じ題名のアラートが前面なら「Pressed」と言わない(閉じなかった・同題の次のアラート。撃ち直さない)
+        SlowCallWatchdog.mark(Self.askingSystemAlertPhase)
+        let afterPress = await d.systemAlert().value
+        // 続きがあるのに押した後の前面を照会で言えない(失敗・答えられない)なら、続きは送らない(別のアラートが開いていれば座標がそこへ届く)
+        if restFollows, afterPress == nil {
+            throw MCPError("Pressed \"\(label)\" on the system alert \(title), but what is in front afterwards could not be read."
+                + "\(back) The rest of this call was not sent — check with ft_snapshot, then send it again")
+        }
+        // 押した後に別の(題の違う)アラートが前面なら、続きの操作は送らない(座標の続きはそのアラートへ黙って届く。撃ち直しもしない)
+        if restFollows, let after = afterPress, after.present, after.title != alert.title {
+            let next = after.title.map { "\"\($0)\"" } ?? "(untitled)"
+            throw MCPError("Pressed \"\(label)\" on the system alert \(title), and then another system alert \(next) was in front."
+                + "\(back) The rest of this call was not sent — answer that alert first (ft_tap alertButton:)")
+        }
+        if let after = afterPress, after.present, after.title == alert.title {
+            let still = "Pressed \"\(label)\" on the system alert \(title), but an alert with the same title is still in front"
+                + " (it did not close, or another one with that title opened).\(back) Check with ft_snapshot — the press was not repeated."
+            if restFollows { throw MCPError(still + " The rest of this call was not sent.") }
+            return (still, true)
         }
         return ("Pressed \"\(label)\" on the system alert \(title).\(back)", true)
     }
@@ -170,21 +197,26 @@ extension MCPServer {
     static let pressSystemAlertAdvice = "press its button with `ft_tap alertButton: \"<button>\"` (it returns to your"
         + " app; ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call)"
 
-    /// SpringBoard の木のうち、alert の部分木にある button(preorder + depth で alert の子孫を取る)
-    static func systemAlertButtons(in board: SnapshotResponse) -> [ElementInfo] {
-        var result: [ElementInfo] = []
-        var alertDepth: Int?
+    /// SpringBoard の木のうち、alert の部分木にある button を、属する alert と対で返す(preorder + depth で alert の子孫を取る)。
+    /// 枠が alert に収まるかは呼び手が `SystemAlertDismissal.isWithinAlert` で見る
+    static func systemAlertButtons(in board: SnapshotResponse) -> [(alert: ElementInfo, button: ElementInfo)] {
+        var result: [(alert: ElementInfo, button: ElementInfo)] = []
+        var current: (depth: Int, alert: ElementInfo)?
         for element in board.elements {
-            if let depth = alertDepth, element.depth <= depth { alertDepth = nil }
+            if let c = current, element.depth <= c.depth { current = nil }
             if ElementInfo.normalizedType(element.type) == "alert" {
-                alertDepth = element.depth
+                current = (element.depth, element)
                 continue
             }
-            if alertDepth != nil, ElementInfo.normalizedType(element.type) == "button" {
-                result.append(element)
+            if let c = current, ElementInfo.normalizedType(element.type) == "button" {
+                result.append((c.alert, element))
             }
         }
         return result
+    }
+
+    static func frameText(_ f: FTRect) -> String {
+        "(\(Int(f.x)),\(Int(f.y)) \(Int(f.width))x\(Int(f.height)))"
     }
 }
 

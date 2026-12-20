@@ -160,7 +160,7 @@ final class ScrollRoutePolishTests: XCTestCase {
         XCTAssertNil(ScrollStartCover.coveringScrim(in: tree))
         XCTAssertEqual(ScrollStartCover.coveringScrim(in: snap([el(2, id: "page_image", frame: screen, depth: 2, clickable: true)]))?.ref, 2,
                        "陽性対照: scrollable が無ければ暗幕")
-        XCTAssertFalse(ScrollStartCover.startNote(name: "x", hasList: true).contains("nothing scrollable is under"))
+        XCTAssertFalse(ScrollStartCover.startNote(name: "x", hasList: true, remedy: ScrollFrameRemedy(action: "scrollTo", finger: .up)).contains("nothing scrollable is under"))
     }
 
     /// キーボード表示中の払いは keyboardSafePath が上の帯へ移すので画面中央を通らない = 暗幕の注記を見ない

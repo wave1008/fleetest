@@ -56,6 +56,8 @@ extension DescribeCommandCollector {
         /// 行の範囲から走った枝を決められない形: if の最初 / 最後の行を連なりの外の文と共有する(`tap("#z"); if a { }` / `if a { }; tap("#z")`)・
         /// 1行に収めた枝の本体に入れ子の if か2つ目の文がある。実行時は見出しを出さない(行の一致だけでは別の文のステップを枝のものと誤る)
         var sharesLine: Bool = false
+        /// if が複数回通りうる本体の中(`isInsideRepeatableBody`)。false なら同じ行の同名コマンドは次の通過ではなく同じ通過の続き
+        var repeatable: Bool = false
     }
 
     /// 連なりの最初 / 最後の行を、連なりの外のトークンと共有しているか(外側の `{` / `}` だけの共有は数えない)
@@ -183,7 +185,9 @@ extension DescribeCommandCollector {
         var node = Syntax(item).parent
         while let current = node {
             if current.is(ForStmtSyntax.self) || current.is(WhileStmtSyntax.self) || current.is(RepeatStmtSyntax.self) { return true }
-            if let closure = current.as(ClosureExprSyntax.self), calleeName(ofClosure: closure) == "forEach" { return true }
+            // 周回の呼び出し(`repeatWhileCanSelect` / `doUntilTrue`)のクロージャも周ごとに同じ行を通る = for と同じく繰り返しうる
+            if let closure = current.as(ClosureExprSyntax.self),
+               let callee = calleeName(ofClosure: closure), ["forEach", "repeatWhileCanSelect", "doUntilTrue"].contains(callee) { return true }
             if let function = current.as(FunctionDeclSyntax.self) {
                 return !function.attributes.contains {
                     $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Test"
@@ -287,10 +291,12 @@ extension DescribeCommandCollector {
             guard complete, branches.contains(where: \.hasCommands) else { continue }
             guard let scope = scope(of: item, lineOf: lineOf) else { continue }
             let leading = item.firstToken(viewMode: .sourceAccurate)?.leadingTrivia ?? []
+            let repeatable = isInsideRepeatableBody(item)
             chains.append(IfChain(line: line, end: end, scopeStart: scope.start, scopeEnd: scope.end,
                                   comment: precedingComment(leading), hasFinalElse: hasFinalElse, branches: branches,
-                                  laterLoops: isInsideRepeatableBody(item) ? [] : loopRanges.filter { $0.lowerBound > end && $0.upperBound <= scope.end },
-                                  sharesLine: crowded || sharesLineOutsideChain(item, line: line, end: end, lineOf: lineOf)))
+                                  laterLoops: repeatable ? [] : loopRanges.filter { $0.lowerBound > end && $0.upperBound <= scope.end },
+                                  sharesLine: crowded || sharesLineOutsideChain(item, line: line, end: end, lineOf: lineOf),
+                                  repeatable: repeatable))
         }
         return chains.sorted { $0.line < $1.line }
     }

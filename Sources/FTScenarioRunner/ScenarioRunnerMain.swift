@@ -943,6 +943,17 @@ struct RunScenario: AsyncParsableCommand {
             appLossNotices.append(notice)
             reportNotices.append(ReportNotice(english: notice, japanese: ScenarioReportText.unobservedAppCrash(summary: summary)))
         }
+        // Android: 緑で終わった回の終わりに、起こした対象アプリのプロセスが居なければ警告(合否は変えない。pidof 1回・読めなければ黙る)
+        if passed, !deviceTeardownOnly, let watch = androidCrashWatch, core.appUnderTestLife == .launched,
+           let probe = core.appProcessRunning,
+           UnobservedAppProcessLoss.shouldWarn(passed: passed, life: core.appUnderTestLife,
+                                               processRunning: await probe(watch.package)) {
+            let notice = UnobservedAppProcessLoss.notice(package: watch.package)
+            ConsoleOut.err("⚠️ \(notice)")
+            appLossNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice,
+                                              japanese: ScenarioReportText.unobservedAppProcessLoss(package: watch.package)))
+        }
         // 緑・赤どちらでも、このシナリオの間にシミュレータの SpringBoard / InputUI が落ちていたら事実として添える
         // (起き直す間はアプリが背景・キーボードが無い = その間のステップの ✅ は欠けた画面を見ている)。
         // .ips は落ちてから遅れて書かれるので、終わりの直前の落ちは載らないことがある(待たない)

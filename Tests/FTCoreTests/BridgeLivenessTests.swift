@@ -12,10 +12,24 @@ final class BridgeLivenessTests: XCTestCase {
     private let threshold: TimeInterval = 15
 
     private func decide(_ probe: BridgeProbeOutcome, host: String? = nil, alive: Bool? = nil,
-                        logSilent: TimeInterval? = nil, expired: Bool = false) -> BridgeLiveness.Verdict {
+                        logSilent: TimeInterval? = nil, recordsGone: Bool? = nil,
+                        expired: Bool = false) -> BridgeLiveness.Verdict {
         BridgeLiveness.decide(probe: probe, host: host, runnerProcessAlive: alive,
                               logSilentSeconds: logSilent, logSilenceThreshold: threshold,
-                              windowExpired: expired)
+                              inAppBridgeRecordsGone: recordsGone, windowExpired: expired)
+    }
+
+    /// inapp-boost の実機: XCUITest 側が応答しても、in-app の台帳・トンネルが消えていれば不達(再キューしても同じ失敗になる)
+    func testAnsweringBridgeWithGoneInAppRecordsIsUnreachable() {
+        guard case .unreachable(let detail) = decide(.ok, alive: true, recordsGone: true) else {
+            return XCTFail("台帳が消えている回は離脱させる")
+        }
+        XCTAssertTrue(detail?.contains("records or tunnel") == true, "\(String(describing: detail))")
+    }
+
+    func testAnsweringBridgeStaysReachableWhenRecordsArePresentOrUnknown() {
+        XCTAssertEqual(decide(.ok, alive: true, recordsGone: false), .reachable)
+        XCTAssertEqual(decide(.ok, alive: true, recordsGone: nil), .reachable)
     }
 
     func testAnAnsweringBridgeIsReachableEvenWhenItsLogIsSilent() {

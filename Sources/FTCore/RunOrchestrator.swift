@@ -153,6 +153,9 @@ public final class RunOrchestrator: Sendable {
     /// ホスト側のランナープロセス(xcuitest の xcodebuild)の生死。nil を返すのは「分からない」
     /// (in-app ブリッジのようにホスト側にプロセスが無い形)。BridgeLiveness.decide の材料
     private let runnerProcessAlive: (@Sendable (RunWorker) -> Bool?)?
+    /// inapp-boost の実機で、in-app のポートの台帳(endpoint の token)か USB トンネルが消えているか。
+    /// nil を返すのは「分からない・対象外」(`BridgeLiveness.decide` の材料)。台帳は FTBridgeClient の知識なので注入
+    private let inAppBridgeRecordsGone: (@Sendable (RunWorker) -> Bool?)?
     /// 失敗後チェックの /status プローブ 1 回分。isDeviceFrozen と同じ理由で注入(BridgeClient は
     /// FTBridgeClient)。inapp-boost モードは主ポート(in-app)が別アプリのシナリオ中サスペンドされ
     /// 「TCP 受理・HTTP 無応答」になるため、注入側で xcuitest 側ポートを叩く(DS-8.8)。
@@ -395,6 +398,7 @@ public final class RunOrchestrator: Sendable {
                 isDeviceUnreachable: (@Sendable (String) async -> Bool)? = nil,
                 bridgeLogSize: (@Sendable (RunWorker) -> UInt64?)? = nil,
                 runnerProcessAlive: (@Sendable (RunWorker) -> Bool?)? = nil,
+                inAppBridgeRecordsGone: (@Sendable (RunWorker) -> Bool?)? = nil,
                 probeBridge: (@Sendable (RunWorker) async -> BridgeProbeOutcome)? = nil,
                 writeRunLease: (@Sendable (String) -> Void)? = nil,
                 removeRunLease: (@Sendable (String) -> Void)? = nil,
@@ -444,6 +448,7 @@ public final class RunOrchestrator: Sendable {
         self.isDeviceUnreachable = isDeviceUnreachable
         self.bridgeLogSize = bridgeLogSize
         self.runnerProcessAlive = runnerProcessAlive
+        self.inAppBridgeRecordsGone = inAppBridgeRecordsGone
         self.probeBridge = probeBridge
         self.runLeases = RunLeaseLedger(write: writeRunLease, remove: removeRunLease)
         self.recordingLeases = RunLeaseLedger(write: writeRecordingLease, remove: removeRecordingLease)
@@ -568,6 +573,7 @@ public final class RunOrchestrator: Sendable {
                 runnerProcessAlive: runnerProcessAlive?(worker),
                 logSilentSeconds: hasLogSignal ? Date().timeIntervalSince(lastGrowth) : nil,
                 logSilenceThreshold: BRIDGE_PROBE_LOG_SILENCE_SECONDS,
+                inAppBridgeRecordsGone: inAppBridgeRecordsGone?(worker),
                 windowExpired: Date() >= deadline) {
             case .reachable:
                 return nil

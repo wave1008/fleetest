@@ -17,6 +17,20 @@ enum ProfileRunOrchestrator {
     /// ワーカー復帰待ちの上限(秒)。監視側の再起動やデバイス自己回復を待ち、尽きたら復帰させない
     static let reviveTimeout: TimeInterval = 90
 
+    /// inapp-boost の実機の in-app ポートの台帳が消えているか。**読めないときは nil(判定しない)**: 対象外(Simulator・xcuitest・
+    /// ポート不明)・台帳はあるが解釈できない・LAN(iproxy を持たない)で token がある場合は false
+    static func inAppBridgeRecordsGone(_ connection: DriverConnection, repoRoot: URL) -> Bool? {
+        guard connection.physical, connection.mode == IOSMode.inappBoost,
+              connection.xcuiPort != nil, let port = connection.port else { return nil }
+        let endpointPath = repoRoot.appendingPathComponent(".fleetest/bridge-\(port).endpoint").path
+        guard FileManager.default.fileExists(atPath: endpointPath) else { return true }
+        guard let endpoint = BridgeEndpoint.recorded(port: port, repoRoot: repoRoot) else { return nil }
+        if endpoint.token == nil { return true }
+        if endpoint.isLoopback { return IOSDeviceTransport.iproxyGone(hostPort: port, repoRoot: repoRoot) }
+        return false
+    }
+
+
     /// record:true のときだけ録画の設定を渡す(runDir が無ければ録画自体しない)
     static func recordingConfig(resolved: ResolvedProfile, recorder: RunRecorder?) -> VideoRecordingConfig? {
         guard resolved.record, let recorder else { return nil }
@@ -95,6 +109,7 @@ enum ProfileRunOrchestrator {
                       let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
                 return ProcessLiveness.isAlive(pid)
             },
+            inAppBridgeRecordsGone: { worker in inAppBridgeRecordsGone(worker.connection, repoRoot: repoRoot) },
             probeBridge: { worker in
                 // inapp-boost モードの主ポート(in-app)は別アプリのシナリオ中サスペンドされ TCP 受理・HTTP
                 // 無応答になる(DS-8.8)ため、死活確認は suspend されない xcuitest 側で行う

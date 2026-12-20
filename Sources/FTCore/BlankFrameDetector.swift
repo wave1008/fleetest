@@ -214,9 +214,13 @@ public enum PersistentBlank: Equatable, Sendable {
 /// **白フレームを凍結の根拠にしてよいか**。前面にシステムアラートがある
 /// (`StepNote.systemAlertPresent`)と分かっている間は、in-app スクショが一様な白になるのは
 /// アプリの非アクティブ化のせいであって画面凍結ではない。ここを見ずに「白 = 凍結」と決めると、
-/// デバイスは生きているのにワーカー離脱・ブリッジ停止・同じデバイスでの再実行を繰り返して結果が変わらない
+/// デバイスは生きているのにワーカー離脱・ブリッジ停止・同じデバイスでの再実行を繰り返して結果が変わらない。
+/// **アプリ自身の window の描き直し(in-app のスクリーンショット)の白も根拠にしない**: デバイスの表示ではなくアプリの描画の結果で、
+/// 背面に回ったアプリは白く描く(画面全体を撮れる XCUITest が落ちて主ドライバの絵へ落ちた回に、ブリッジ断が凍結の離脱になっていた)。
+/// 白い絵は証跡としては残す(`evidenceBlank`)
 public enum FrozenFrameJudgement {
-    public static func shouldMarkFrozen(evidenceBlank: Bool, systemAlertPresent: Bool) -> Bool {
-        evidenceBlank && !systemAlertPresent
+    public static func shouldMarkFrozen(evidenceBlank: Bool, systemAlertPresent: Bool,
+                                        capturedFromAppWindowOnly: Bool) -> Bool {
+        evidenceBlank && !systemAlertPresent && !capturedFromAppWindowOnly
     }
 }

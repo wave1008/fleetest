@@ -73,7 +73,7 @@ extension StepExecutor {
         }
         guard flip == nil, pixelsShowedTextThisStep, noteCodesThisStep.subtracting(notesBefore).isDisjoint(with: Self.unverifiedVisibilityNotes) else {
             // 「通った」と言う注記なので、採らなかった(ステップは赤へ進む)照会の評価が立てた分は残さない
-            for note in [StepNote.underSoftKeyboardNotChecked, .frameTooShortForTextNotChecked] where !notesBefore.contains(note) {
+            for note in [StepNote.underSoftKeyboardNotChecked, .frameTooShortForTextNotChecked, .edgeCutLabelNotChecked] where !notesBefore.contains(note) {
                 noteCodesThisStep.remove(note)
             }
             noteCodesThisStep.insert(.xcuitestTreeUnverified)

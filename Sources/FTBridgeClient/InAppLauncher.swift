@@ -178,6 +178,13 @@ public struct InAppLauncher: Sendable {
         return LaunchTiming(actionMs: actionMs, waitMs: waitMs, relaunchedAfterUnconfirmedLaunch: relaunchedAfterUnconfirmed)
     }
 
+    /// 起こし直しに要る供給の記録のうち無いもの(順序は固定)。純粋関数
+    static func missingRelaunchRecords(port: UInt16, signedDylibName: String, signedDylibExists: Bool,
+                                       hasEndpointToken: Bool) -> [String] {
+        [signedDylibExists ? nil : "the signed dylib \(signedDylibName)",
+         hasEndpointToken ? nil : "the bridge endpoint with its token (.fleetest/bridge-\(port).endpoint)"].compactMap { $0 }
+    }
+
     /// 実機 in-app。**署名・配置・iproxy は供給(親プロセス)でだけ行い**、シナリオ(サンドボックスの中)の
     /// 起こし直しは devicectl の起動だけにする —— サンドボックスはキーチェーン(codesign)も iproxy の
     /// spawn も通さないため。初回(台帳が無い)は full、以降は token と container パスを台帳から再利用する。
@@ -202,11 +209,12 @@ public struct InAppLauncher: Sendable {
         // 初回(供給・親): 署名(か発行側の署名済みの写し)→ データコンテナへ配置 → iproxy トンネル → 起動 → 到達待ち
         guard let appBundle else {
             // 起こし直し(シナリオ)なら供給の記録が欠けたときにだけ来る。初回の供給からも来るので帰属は言わず、無い記録だけを並べる
-            let missing = [FileManager.default.fileExists(atPath: signed.path) ? nil : "the signed dylib \(signed.lastPathComponent)",
-                           BridgeEndpoint.recorded(port: port, repoRoot: repoRoot)?.token != nil ? nil
-                               : "the bridge endpoint with its token (.fleetest/bridge-\(port).endpoint)"].compactMap { $0 }
-            throw InAppLauncherError.launchFailed("no app bundle to sign the in-app dylib against"
-                + (missing.isEmpty ? "" : " — relaunch records not found: " + missing.joined(separator: ", ")))
+            let missing = Self.missingRelaunchRecords(
+                port: port, signedDylibName: signed.lastPathComponent,
+                signedDylibExists: FileManager.default.fileExists(atPath: signed.path),
+                hasEndpointToken: BridgeEndpoint.recorded(port: port, repoRoot: repoRoot)?.token != nil)
+            if missing.isEmpty { throw InAppLauncherError.launchFailed("no app bundle to sign the in-app dylib against") }
+            throw InAppLauncherError.relaunchRecordsMissing(port: port, missing: missing)
         }
         // 初回の供給は接続の種類を渡される(渡されていなければ張れない = 上の断りは供給の経路だけで効く)
         guard let wired else {
@@ -585,7 +593,7 @@ extension InAppLauncherError: StepFailureKindProviding {
     public var stepFailureKind: StepFailureKind? {
         switch self {
         case .notReady: return .driverUnreachable
-        case .dylibMissing, .repoRootInvalid, .buildFailed, .buildInterrupted, .bootFailed, .launchFailed, .appNotInstalled, .terminateFailed: return nil
+        case .dylibMissing, .repoRootInvalid, .buildFailed, .buildInterrupted, .bootFailed, .launchFailed, .relaunchRecordsMissing, .appNotInstalled, .terminateFailed: return nil
         }
     }
 }
@@ -598,6 +606,8 @@ public enum InAppLauncherError: Error, LocalizedError {
     case buildInterrupted
     case bootFailed(String)
     case launchFailed(String)
+    /// 実機の起こし直しに要る供給の記録(署名済み dylib・endpoint の token)が無い(`bridge down` 等で消えた・供給を通っていない)。端末の不調やアプリの落ちではない
+    case relaunchRecordsMissing(port: UInt16, missing: [String])
     /// 起動に失敗し、アプリがこのデバイスに入っていないと確かめられた(`InstalledAppCheck` の判定が `.notInstalled`)
     case appNotInstalled(String)
     case notReady(String)
@@ -623,6 +633,11 @@ public enum InAppLauncherError: Error, LocalizedError {
             return "the injected app launch failed"
                 + " (the install was verified during provisioning, so look for device trouble "
                 + "or an app crash):\n\(tail)"
+        case .relaunchRecordsMissing(let port, let missing):
+            return "the injected app cannot be relaunched: the bridge records for port \(port) are gone"
+                + " (e.g. after `fleetest bridge down`, or the port was never supplied) — not found: "
+                + missing.joined(separator: ", ")
+                + ". The bridge has to be supplied again (`fleetest bridge up`, or a new run)"
         case .appNotInstalled(let tail):
             return "the injected app launch failed because the app is not installed on this device"
                 + " (it may have been removed after provisioning, e.g. by removeApp() — including in a previous scenario)."

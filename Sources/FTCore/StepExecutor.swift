@@ -106,6 +106,9 @@ public final class StepExecutor {
     public var appAliveProbe: (@Sendable (String) async -> Bool?)?
     /// 開閉の読み(iOS Simulator だけ DSL が注入 = devicectl。iOS のドライバはどの包みも開閉を読めない)。nil ならドライバに聞く(Android)
     public var foldObserver: (@Sendable () async -> FoldObservation?)?
+    /// 対象 Simulator の起動状態の読み(iOS Simulator だけ DSL が注入 = `simctl list devices -j`)。接続拒否・到達不能の失敗文の
+    /// 先頭に「起動していない」事実を足すためだけに使う(`driverFailureText`。失敗の経路だけで1回読む)。nil = 読まない
+    public var simulatorStateReader: (@Sendable () async -> SimulatorBootState.Reading?)?
     func observeFold() async -> FoldObservation? {
         if let foldObserver { return await foldObserver() }
         return await (fallbackDriver ?? driver).foldObservation()

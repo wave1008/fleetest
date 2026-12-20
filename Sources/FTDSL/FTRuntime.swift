@@ -504,6 +504,8 @@ public final class FTDriveCore {
         if platform == "ios", !physical, let udid = deviceIdentifier {
             let foldableModel = foldableModel
             executor.foldObserver = { FoldControl.observeIOSSimulator(udid: udid, foldableModel: foldableModel) }
+            // 協調スレッドプールで同期の子プロセスを待たない
+            executor.simulatorStateReader = { await Task.detached { SimulatorBootState.read(udid: udid) }.value }
         }
         if !dryRun, RenderCollapse.publishesScreenState(platform: platform, physical: physical),
            let stateDir = screenStateDirectory, let key = deviceIdentifier {
