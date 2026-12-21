@@ -24,8 +24,17 @@ final class SystemAlertButtonTapTests: XCTestCase {
                     depth: depth)
     }
 
+    /// アラートの枠: 中のボタン(ref 3・4 = y 626〜730)を囲む。縦向きの SpringBoard の形(ボタンがアラートの枠に収まる)。
+    /// ボタンと同じ 288x48 の枠にすると、枠の外のボタンを押さない確認(`SystemAlertDismissal.isWithinAlert`)に断られる
+    private func alertElement(_ ref: Int, _ title: String) -> ElementInfo {
+        ElementInfo(ref: ref, type: "alert", identifier: nil, label: title, value: nil, placeholder: nil,
+                    enabled: true, frame: FTRect(x: 37, y: 540, width: 328, height: 220), depth: 1)
+    }
+
     /// SpringBoard の木: ホーム画面に**同じ文字のアイコン**があり、アラートの中に本物のボタンがある
+    /// 既定は「押せば閉じる」(成功の形)。押した後も同じ題名のアラートが残る経路は `testSaysTheAlertIsStillInFrontAndSendsNothingMore`
     private func arrangeLocationAlert() {
+        driver.tapClosesSystemAlert = true
         driver.scriptedSystemAlert = SystemAlertProbeResponse(
             present: true, title: "“マップ”に位置情報の使用を許可しますか?",
             buttons: ["1度だけ許可", "アプリの使用中は許可", "許可しない"])
@@ -33,7 +42,7 @@ final class SystemAlertButtonTapTests: XCTestCase {
             sessionBundleID: "com.apple.springboard", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
             elements: [
                 element(1, "button", "許可しない", depth: 1),
-                element(2, "alert", "“マップ”に位置情報の使用を許可しますか?", depth: 1),
+                alertElement(2, "“マップ”に位置情報の使用を許可しますか?"),
                 element(3, "button", "1度だけ許可", depth: 3),
                 element(4, "button", "許可しない", depth: 3),
             ], truncatedCount: 0)
@@ -198,7 +207,7 @@ final class SystemAlertButtonTapTests: XCTestCase {
         driver.scriptedSystemAlert = SystemAlertProbeResponse(present: true, title: "通知", buttons: ["OK"])
         driver.snapshotResponse = SnapshotResponse(
             sessionBundleID: "com.apple.springboard", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
-            elements: [element(2, "alert", "通知", depth: 1), element(3, "button", "OK", depth: 3)], truncatedCount: 0)
+            elements: [alertElement(2, "通知"), element(3, "button", "OK", depth: 3)], truncatedCount: 0)
         _ = try await server.call(tool: "ft_tap", args: ["alertButton": "OK"])
         let toBoard = try XCTUnwrap(driver.calls.firstIndex(of: "launch(com.apple.springboard)"), "\(driver.calls)")
         // SpringBoard へ向ける前に木を撮って押していない(= アプリ内のアラートの経路を先に通っていない)
@@ -282,6 +291,21 @@ final class SystemAlertButtonTapTests: XCTestCase {
 
     /// **対象と一緒なら、アラートを押してから対象を押す(1回の呼び出し)**。実測(Apple マップの計測): 許可のアラートが
     /// 操作のたびに後から出て、断られる → 押す → 撃ち直す で1周あたり4〜6回の呼び出しを使っていた
+    /// 押した後も同じ題名のアラートが前面なら「Pressed」と言い切らず、押し直さず、続きの操作も送らない(e32e18455 の確認)
+    func testSaysTheAlertIsStillInFrontAndSendsNothingMore() async throws {
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        arrangeLocationAlert()
+        driver.tapClosesSystemAlert = false
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["alertButton": "許可しない", "x": 100.0, "y": 200.0])
+            XCTFail("アラートが残っているのに続きを送った: \(driver.calls)")
+        } catch {
+            XCTAssertTrue("\(error)".contains("still in front"), "\(error)")
+        }
+        XCTAssertEqual(driver.calls.filter { $0 == "tap(ref:4)" }.count, 1, "押し直している: \(driver.calls)")
+        XCTAssertFalse(driver.calls.contains("tap(x:100.0,y:200.0)"), "続きを送った: \(driver.calls)")
+    }
+
     func testAlertButtonWithACoordinatePressesTheAlertThenTaps() async throws {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
         arrangeLocationAlert()

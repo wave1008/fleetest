@@ -80,6 +80,7 @@ Scripts/mcp-bench.sh --task cmp-scroll-find --repeat 5 \
 | `maps-fare-depart` / `and-maps-fare-depart` | map | **出発時刻(19:45)を指定して運賃を読む**(iOS は `maps-fare` に時刻の指定を足した版で IC 715円・Android は Google マップで 720円。`and-maps-route` は所要時間を読む課題で別物)。時刻のピッカーの操作と、確定の後に経路が読み直されるまでの待ち(待つ対象の選び方)が手数に出る。データを `ft_clear_app_data` で消すところから始めさせるので、Android では初回の案内・ログインの勧誘も毎回手数に入る(前後の比べでは両側に同じく入る) |
 | `ios-settings-about` | settings | 実アプリ・深い設定ツリー(2階層たどって値を読む) |
 | `and-settings-keyboard` | settings | **Android の**設定ツリー(3階層 + 根のスクロール。行の状態=スイッチも読む) |
+| `and-settings-display-steps` | settings | **手順を名指しした依頼**(「ディスプレイとタッチ → 表示サイズとテキスト」と進みスイッチを読む。スクロール無しの2階層)。ft_batch で起動から1回にまとめるか(DR-355・DR-357)を測る。`ios-settings-about` の Android の対 |
 | `and-chat-newconv` | chat | **Android の**チャット。入力 + ソフトキーボード遮蔽 + **`unlabeledClickablesNote` が偽の主張をする戻るボタン**を実際に押させる |
 | `and-form-wifi` | form | 通常欄 + **伏せ字欄** + 有効化条件つきボタン。**フォームが伸びると操作ボタンがツリーから消える**状態を必ず通るので、そこからの回復の手数が測れる |
 | `cmp-webview-grid` | webview-grid | 見出し行が `aria-hidden` の表。**列見出しはツリーから原理的に取れず `ft_screenshot` でしか読めない** = 代替手段の無い盤面(`gridWithoutHeaderNote` の offline witness) |
