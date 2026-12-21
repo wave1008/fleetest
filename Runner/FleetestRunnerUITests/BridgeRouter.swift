@@ -1023,19 +1023,35 @@ final class BridgeRouter {
     /// ①XCTest の待ちを上限 `stableBeforeTouchSeconds` で呼び、上限より前に知らせが来たら押す
     /// ②来なければ(知らせを出さないアプリ)、木が `stableBeforeTouchSeconds` 秒変わっていない状態まで待つ。
     /// 木の読みの失敗は「変わった」と数える(撃つのを止めない)。上限まで待ったら `stableWaitNote` に注記を残す
-    private func waitUntilStableBeforeTouch(_ app: XCUIApplication, skip: Bool) {
+    /// 木を読んで整定した回だけ、その整定した木を返す(撃つ前に ref の相手が動いていないかを見る木に使い回す = `refuseIfMovedBeforeFire`)
+    @discardableResult
+    private func waitUntilStableBeforeTouch(_ app: XCUIApplication, skip: Bool) -> Captured? {
         stableWaitNote = nil
-        guard !skip else { return }
+        guard !skip else { return nil }
         if stableBeforeTouchFresh { treeHistory = StableBeforeTouch.History() }
         let threshold = stableBeforeTouchSeconds
         let entered = Date()
-        if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return }
+        if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return nil }
         // 測る口: 知らせが来ずに木へ回った回だけ1行(まれ。回った後の所要は次の行が無ければ閾値+読み)
         NSLog("[fleetest] stable-before-touch: no idle notification within %.2fs — checking the tree", threshold)
+        var lastCapture: Captured?
         if !waitForStableTree(app, threshold: threshold, since: entered, label: "stable-before-touch",
-                              whileForeground: false) {
+                              whileForeground: false, onCapture: { lastCapture = $0 }) {
             stableWaitNote = StableBeforeTouch.capNote
+            return nil
         }
+        return lastCapture
+    }
+
+    /// 押す点は控えた枠から決めている(`resolvePoint`)。撃つ直前の木で相手が動いていたら撃たずに断る(届けていない = ホストが
+    /// 木を撮り直して引き直す)。木は待ちが木を読んで整定した回はその木(読み直さない)、それ以外は1回読む(30〜120ms)。
+    /// `settle: false`(skipSettle)では待ちと一緒に省く(利用者が待たないと決めた手 = コマンドごとの無効スイッチ)。判定は `StaleRefGuard.movedSinceSnapshot`
+    private func refuseIfMovedBeforeFire(_ app: XCUIApplication, ref: Int?, settled: Captured?) throws {
+        guard let ref, !skipSettle, let stored = refElements[ref] else { return }
+        let fresh = settled ?? (try? captureOnce(app))
+        guard StaleRefGuard.movedSinceSnapshot(stored, in: fresh?.elements) else { return }
+        NSLog("[fleetest] touch: ref [%d] is no longer where the last snapshot saw it — refused", ref)
+        throw refuseStaleRef(ref, "it moved after the last snapshot, before the touch was sent")
     }
 
     /// 木が `threshold` 秒変わっていない状態まで 0.1 秒ごとに読む(`entered` から `StableBeforeTouch.waitCapSeconds` で打ち切る)。
@@ -1044,13 +1060,13 @@ final class BridgeRouter {
     /// 別のアプリを開く・落ちる。前面に居ないアプリの木を読むと XCTest が Tear Down してランナーごと落ちる)。その間は
     /// `Thread.sleep` でなく run loop を回す —— 寝ている間は `app.state` が更新されない(`handleHome` と同じ)。タップの前の待ち(DR-340)は false のまま
     private func waitForStableTree(_ app: XCUIApplication, threshold: Double, since entered: Date, label: String,
-                                   whileForeground: Bool) -> Bool {
+                                   whileForeground: Bool, onCapture: ((Captured) -> Void)? = nil) -> Bool {
         while true {
             if whileForeground, app.state != .runningForeground {
                 NSLog("[fleetest] %@: the app left the foreground — stopped reading the tree", label)
                 return false
             }
-            if (try? captureOnce(app)) == nil { treeHistory = StableBeforeTouch.History() }
+            if let captured = try? captureOnce(app) { onCapture?(captured) } else { treeHistory = StableBeforeTouch.History() }
             let now = Date()
             if StableBeforeTouch.isStable(treeHistory, now: now, threshold: threshold) { return true }
             if !StableBeforeTouch.shouldKeepWaiting(treeHistory, now: now, threshold: threshold,
@@ -1150,7 +1166,7 @@ final class BridgeRouter {
         }
         let point = try resolvePoint(ref: req.ref, x: req.x, y: req.y, expect: req.expect)
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
-        waitUntilStableBeforeTouch(app, skip: skipSettle)
+        try refuseIfMovedBeforeFire(app, ref: req.ref, settled: waitUntilStableBeforeTouch(app, skip: skipSettle))
         // 測定用(probeStaleRef のときだけ): 整定の待ちの後 = 撃つ直前に確かめ、結果に関わらず撃つ
         let moved = req.probeStaleRef == true ? movedBeforeFire(app, ref: req.ref, point: point) : nil
         // アプリが主画面以外の画面(Duo の内側)に出ているときは XCUICoordinate が届かない(DisplayRouting)
@@ -1493,7 +1509,7 @@ final class BridgeRouter {
         let app = try requireForegroundAppForGesture()
         let point = try resolvePoint(ref: req.ref, x: req.x, y: req.y, expect: req.expect)
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
-        waitUntilStableBeforeTouch(app, skip: skipSettle)
+        try refuseIfMovedBeforeFire(app, ref: req.ref, settled: waitUntilStableBeforeTouch(app, skip: skipSettle))
         // 主画面以外の画面(DisplayRouting)は API が無ければ縮退先も無い(XCUICoordinate は届かない)ので、
         // synthesize の 422 をそのまま返す
         let display = DisplayRouting.target(for: app)
@@ -1855,7 +1871,7 @@ final class BridgeRouter {
         let app = try requireForegroundAppForGesture()
         let point = try resolvePoint(ref: req.ref, x: req.x, y: req.y, expect: req.expect)
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
-        waitUntilStableBeforeTouch(app, skip: skipSettle)
+        try refuseIfMovedBeforeFire(app, ref: req.ref, settled: waitUntilStableBeforeTouch(app, skip: skipSettle))
         if let display = DisplayRouting.target(for: app) {
             try CoordinatePinch.synthesize(fingers: [[(point: point, offset: 0), (point: point, offset: req.duration)]],
                                            name: "fleetest press", orientation: .portrait, display: display, systemUI: false)

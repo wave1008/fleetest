@@ -89,6 +89,32 @@ final class StaleRefGuardTests: XCTestCase {
         let plain = try JSONEncoder().encode(ErrorResponse(error: "x"))
         XCTAssertFalse(String(decoding: plain, as: UTF8.self).contains("reason"))
     }
+
+    // MARK: 撃つ直前の木で相手が動いていたか(movedSinceSnapshot)
+
+    /// Apple マップの経路のシート: 2行が同じ id。ホストが読んだ後にシートが上がり、控えた「出発地を選択」の枠(y 731.7)には
+    /// もう何も無い(出発地 664・目的地 713)= 古い点は目的地の行に当たる
+    func testMovedWhenTheSheetRoseUnderTheStoredFrame() {
+        let stored = element(type: "button", id: "IconImage-WaypointNameText", label: "出発地を選択",
+                             frame: FTRect(x: 23, y: 731.7, width: 355, height: 49))
+        let fresh = [
+            element(ref: 284, type: "button", id: "IconImage-WaypointNameText", label: "出発地を選択",
+                    frame: FTRect(x: 23, y: 664, width: 355, height: 49)),
+            element(ref: 291, type: "button", id: "IconImage-WaypointNameText", label: "立川駅",
+                    frame: FTRect(x: 23, y: 713, width: 355, height: 49)),
+        ]
+        XCTAssertTrue(StaleRefGuard.movedSinceSnapshot(stored, in: fresh))
+    }
+
+    func testNotMovedWhenStillInTheStoredFrame() {
+        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(element(), in: [element(ref: 9)]))
+    }
+
+    /// 木が読めない・控えが無いときは断らない = 従来どおり撃つ
+    func testNoVerdictWithoutAFreshTreeOrAStoredElement() {
+        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(element(), in: nil))
+        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(nil, in: []))
+    }
 }
 
 /// 断りを受けたときの引き直し。撃たずに断られたものだけ撃ち直し、他の 422 は撃ち直さない
@@ -341,5 +367,23 @@ final class StaleRefRunnerWiringTests: XCTestCase {
             XCTAssertTrue(try body(of: signature, in: router).contains("expect: req.expect"),
                           "\(signature) がホストの期待を渡していない")
         }
+    }
+
+    /// 3つの指で触る口が、待ちの後・撃つ前に動きを見ている(点は控えた枠から決めているので、外すと古い点を押す)。
+    /// 待ちが木を読んで整定した回はその木を使い回し、それ以外は1回読む。`settle: false` では省く
+    func testTouchHandlersRefuseWhenTheTargetMovedBeforeFire() throws {
+        let router = try runnerSource("BridgeRouter.swift")
+        for signature in ["private func handleTap(", "private func handleDoubleTap(", "private func handlePress("] {
+            XCTAssertTrue(try body(of: signature, in: router)
+                .contains("try refuseIfMovedBeforeFire(app, ref: req.ref, settled: waitUntilStableBeforeTouch(app, skip: skipSettle))"),
+                          "\(signature) が撃つ前に動きを見ていない")
+        }
+        let wait = try body(of: "private func waitUntilStableBeforeTouch(", in: router)
+        XCTAssertTrue(wait.contains("onCapture: { lastCapture = $0 }"), "整定した木を返していない")
+        let refuse = try body(of: "private func refuseIfMovedBeforeFire(", in: router)
+        XCTAssertTrue(refuse.contains("guard let ref, !skipSettle, let stored = refElements[ref] else { return }"))
+        XCTAssertTrue(refuse.contains("let fresh = settled ?? (try? captureOnce(app))"), "整定した木が無い回に読んでいない")
+        XCTAssertTrue(refuse.contains("StaleRefGuard.movedSinceSnapshot(stored, in: fresh?.elements)"))
+        XCTAssertTrue(refuse.contains("throw refuseStaleRef("))
     }
 }

@@ -82,7 +82,7 @@ final class StableBeforeTouchRunnerWiringTests: XCTestCase {
         let start = try XCTUnwrap(router.range(of: "private func waitUntilStableBeforeTouch(")?.upperBound)
         let loop = try XCTUnwrap(router[start...].range(of: "while true")?.lowerBound)
         XCTAssertTrue(router[start..<loop].contains(
-            "if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return }"))
+            "if QuiescenceWait.waitPreEventReportingIdle(app, capSeconds: threshold) { return nil }"))
         let quiescence = try runnerSource("QuiescenceWait.swift")
         // 縮められないときは呼ばない(既定 60s になる)・上限の差し替えは呼ぶ間だけ
         XCTAssertTrue(quiescence.contains("guard canReportIdle, !capArmed else { return nil }"))

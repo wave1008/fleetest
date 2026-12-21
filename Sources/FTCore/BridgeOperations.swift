@@ -908,6 +908,15 @@ public enum StaleRefGuard {
         }
     }
 
+    /// タップ・ダブルタップ・長押しを撃つ直前に読んだ木(待ちが木を読んで整定した回はその木)で、控えた要素がもう控えた枠に
+    /// 居ないか。true なら撃たずに `stale-ref` で断る(押す点は控えた枠から決める = ホストが動きの途中の画面を読んでいると、
+    /// 待ちの後に古い点を押して下から上がってきた別の行に当たり ok になった。Apple マップの経路のシート)。
+    /// 木が読めない・控えが無いときは false = 従来どおり撃つ(確かめられないことを理由に撃てていた操作を失敗させない)
+    public static func movedSinceSnapshot(_ stored: ElementInfo?, in freshTree: [ElementInfo]?) -> Bool {
+        guard let stored, let freshTree else { return false }
+        return !isStillPresent(stored, in: freshTree)
+    }
+
     private static func sameFrame(_ a: FTRect, _ b: FTRect) -> Bool {
         abs(a.x - b.x) <= frameTolerance && abs(a.y - b.y) <= frameTolerance
             && abs(a.width - b.width) <= frameTolerance && abs(a.height - b.height) <= frameTolerance
