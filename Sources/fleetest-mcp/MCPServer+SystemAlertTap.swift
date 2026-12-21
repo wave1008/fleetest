@@ -216,7 +216,7 @@ extension MCPServer {
     }
 
     static func frameText(_ f: FTRect) -> String {
-        "(\(Int(f.x)),\(Int(f.y)) \(Int(f.width))x\(Int(f.height)))"
+        "(\(Int(saturating: f.x)),\(Int(saturating: f.y)) \(Int(saturating: f.width))x\(Int(saturating: f.height)))"
     }
 }
 
