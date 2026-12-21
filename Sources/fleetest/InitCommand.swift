@@ -30,8 +30,8 @@ struct InitCommand: AsyncParsableCommand {
             help: "git URL of fleetest (depends via .package(url:branch:); mutually exclusive with --fleetest-path)")
     var fleetestURL: String?
 
-    // 配布口は main の1本(docs/releasing.md)。タグを指す `from:` 依存は案内しない導線だったので
-    // 落とし、git 依存はブランチ追従だけにしてある
+    // git 依存はブランチ追従だけ(`from:` のタグ依存は無い)。既定の main は開発線で、
+    // 受け手の配布口(最新リリースタグ。docs/releasing.md)ではない
     @Option(name: .customLong("fleetest-branch"),
             help: "Branch to track for the git dependency (used with --fleetest-url; default main)")
     var fleetestBranch: String = "main"

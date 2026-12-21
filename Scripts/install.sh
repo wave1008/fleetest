@@ -1054,12 +1054,12 @@ else:
     skills = tool_root + "/.claude/skills"
     BODY = "## テスト(fleetest)\n\n" + MANAGED + """
 
-- シナリオ作成・対象アプリ/デバイスの追加・更新は手順書に従う: `""" + skills + """/fleetest-scenario/SKILL.md`・`fleetest-profiles/SKILL.md`・`fleetest-update/SKILL.md`(Claude Code ではスキル `/fleetest-scenario` 等として呼べる)
+- シナリオ作成・対象アプリ/デバイスの追加・更新は手順書に従う: `""" + skills + """/fleetest-scenario/SKILL.md`・`fleetest-profiles/SKILL.md`・`fleetest-update/SKILL.md`・`fleetest-operate/SKILL.md`(Claude Code ではスキル `/fleetest-scenario` 等として呼べる)
 - シナリオを書いて通すまでの短い手引き(英語): `""" + tool_root + """/docs/user-docs/reference/tools/agent_guide.md`
 - `""" + tool_root + """`(fleetest 本体のクローン)は**読み取り専用**として扱う。手順書・docs は読んでよいが、ファイルの編集・作成・削除はしない(編集ツール・シェル・自作のスクリプトのどれでも)。中を書き換えてよいのは fleetest のコマンドと手順書が呼ぶスクリプト(install.sh・update.sh)だけ。本体に不具合や直したい点を見つけたら、自分で直さず利用者に報告する
 - CLI の `fleetest` は PATH に通っていない。docs やツールの応答にある `fleetest …` は `""" + tool_root + """/.build/debug/fleetest …` で実行する
 - 報告では Simulator・Emulator を「実機」と呼ばない(「実機」は USB でつないだ本物の端末だけ。分からなければ「デバイス」)
-- 画面の探索・操作は `ft_*` ツール。**長いリストは `ft_swipe` の繰り返しでなく `ft_scroll_to`**
+- 画面の探索・操作は `ft_*` ツール。**長いリストは `ft_swipe` の繰り返しでなく `ft_scroll_to`**。アプリを操作する依頼では、最初の `ft_*` の前に `fleetest-operate/SKILL.md` に従う(手順が指示されていれば起動ごと1回の `ft_batch`)
 - DSL のコマンド名は推測せず `ft_dsl_commands` で索引を引く(無いコマンドを書かないため)
 - シナリオは `TestProjects/<プロジェクト>/scenarios/*.swift`
 - **利用者に実行を頼まれたら `ft_start_run`**(`fleetest run --profile` と同じ実行を裏で始めてすぐ返る。進み具合と結果は `ft_run_status`・止めるのは `ft_stop_run`)。結果の履歴・前回の失敗だけ(`failed`)・全デバイスで1回ずつ(`broadcast`)・録画はこの経路だけ。シェルのサンドボックスの中のエージェントからも動く。`ft_run_scenario` はシナリオを書いている途中の確認用(履歴・録画を残さない)。結果の集計(不安定・遅い・実行ログ)は `ft_results`
@@ -1287,7 +1287,7 @@ fi
 if "$FT" doctor --fm-only >/dev/null 2>&1; then
   record "Apple Intelligence" ok "available"
 else
-  record "Apple Intelligence" warn "off/not downloaded (only affects visual verification and scenario drafting; can be enabled later)"
+  record "Apple Intelligence" warn "not confirmed usable (doctor --fm-only exited non-zero; run fleetest doctor --fm-only for the reason) — only affects visual verification and scenario drafting"
 fi
 
 # ---- 3. 環境レポート(SKILL ステップ3。ゲートではない) ------------------------

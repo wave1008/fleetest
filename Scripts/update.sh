@@ -100,7 +100,7 @@ WORK_DIR="$(cd "$WORK_DIR" && pwd -P)" || { echo "error: cannot resolve WORK_DIR
 case "$WORK_DIR" in
   "$TOOL_ROOT"/*)
     echo "❌ WORK_DIR ($WORK_DIR) is inside the fleetest clone ($TOOL_ROOT)." >&2
-    echo "   Run from the top of the clone (WORK_DIR = clone root), or point --work-dir outside the clone. → SKILL.md step 0.5" >&2
+    echo "   Run from the top of the clone (WORK_DIR = clone root), or point --work-dir outside the clone. → fleetest-setup SKILL.md step 0.5" >&2
     exit 1 ;;
 esac
 

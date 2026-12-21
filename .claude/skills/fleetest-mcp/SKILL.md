@@ -17,6 +17,14 @@ description: fleetest の MCP サーバ(fleetest-mcp)だけをエージェント
 **MCP サーバ(`fleetest-mcp`)だけ**を登録する。VSCode 拡張(.vsix)・`fleetest init`(プロジェクト作成)・
 プロファイル設定は**やらない**。それらまで含むフル導入は `/fleetest-setup`。
 
+ただしインストーラ(ステップ0.7)は MCP の登録に付随して WORK_DIR へ次も書く:
+`.mcp.json`(MCP の登録)・`.claude/settings.json`(fleetest 由来のコマンドの許可、クローンの Read の許可と Edit の禁止)・
+`AGENTS.md` と `CLAUDE.md` の fleetest の入口(マーカー付きのブロック)・`.claude/skills/`(スキルのコピー。
+`fleetest-operate` 等)・`.fleetest/`(導入のログと state.json)、WORK_DIR が git リポジトリなら `.gitignore` への追記。
+clone 構成では入口とスキルのコピーだけ skip される(クローンの追跡ファイルを汚さないため)。
+AGENTS.md / CLAUDE.md を触られたくない利用者には先にその旨を伝え、`--skip-entry-point` を足して実行する
+(スキルのコピーを断るなら `--skip-skills`)。
+
 MCP サーバのバイナリは TOOL_ROOT のクローンから**起動のたびにビルド**される(配布はソースビルド前提。
 rebuild-on-start なので更新後も版ズレしない)。ここは登録に必要な最小手順だけを踏む。
 
@@ -61,15 +69,23 @@ git clone https://github.com/wave1008/fleetest.git ../fleetest
 bash <TOOL_ROOT>/Scripts/install.sh --work-dir <WORK_DIR> --skip-project --skip-extension
 ```
 
-出力は行頭の `[ok]` / `[skip]` / `[warn]` / `[fail]` で読む。**exit 0 ならステップ3(承認)へ**。
-**exit 1 は `[fail]` 行の「→ SKILL.md step N」の手順を手で通して原因を解決し、同じ引数で再実行**
-(N は `/fleetest-setup` スキルのステップ番号。このスキルのステップ1・2にも同じ内容がある)。
+出力は行頭の `[ok]` / `[skip]` / `[warn]` / `[fail]` で読む。**exit 0 なら検証ゲート(ステップ2.6)→ ステップ3(承認)へ**。
+- **exit 1**(中断): 最後の「Aborted. → … step N」の行の手順を手で通して原因を解決し、同じ引数で再実行
+  (N は `/fleetest-setup` スキルのステップ番号。このスキルのステップ1・2にも同じ内容がある。`[fail]` 行自体には
+  ステップ番号が付かない)。ルートの解決で止まった(`Cannot resolve the tool root` / `Resolved to a different clone`)ときは
+  ステップ2.6 の検証ゲートで確かめる。
+- **exit 2**(続行可能な警告あり): `→ SKILL.md step N` の付いた `[warn]` 行を読む。**`[warn] MCP …`(`.mcp.json` をマージできなかった)
+  ならステップ2を手で行う**(python3 が無い場合はそれも 🧑 に伝える)。それ以外(スキルのコピー・クローンの更新の失敗)は
+  MCP の登録には無関係なので、`/fleetest-setup` の該当ステップで確認し、直す必要があるかを 🧑 に伝えて判断を仰ぐ。
+- exit 0 でも、ステップ番号の付かない `[warn]` は出うる。`Apple Intelligence` は MCP の登録に無関係(ステップ1の注記)、
+  `AGENTS.md` / `entry point` は入口が書けなかっただけ(MCP は使える)。
+
 以降のステップ1・2は**インストーラが失敗したときの手作業手順**。
 
 ### 1. fleetest-mcp をビルド(疎通確認)
 
-**TOOL_ROOT で** `swift build --product fleetest-mcp` を実行する(初回は数分。products 未宣言でも暗黙 product
-として通る)。**exit code で成否を判定**(パイプで grep に繋がない —— tsc/swift の失敗を握りつぶす事故を避ける)。
+**TOOL_ROOT で** `swift build --product fleetest-mcp` と `swift build --product fleetest` を実行する
+(初回は数分。products 未宣言でも暗黙 product として通る。後者はステップ2.6 の検証ゲート用)。**exit code で成否を判定**(パイプで grep に繋がない —— tsc/swift の失敗を握りつぶす事故を避ける)。
 これで `TOOL_ROOT/.build/debug/fleetest-mcp` が揃い、`.mcp.json` の rebuild-on-start が即座に返るようになる。
 
 失敗したら stderr をそのままユーザーに見せる。よくある原因: Xcode 未導入/版ズレ(macOS ベータ更新後は
@@ -171,14 +187,23 @@ FT_TOOL_ROOT = "<ABS_TOOL_ROOT>"
 **エージェントが `~/.codex/config.toml` を手で書き換えてはいけない**(受け手のセキュリティ境界。
 MCP の登録は 🧑 に頼まれたときだけ `codex mcp add` で行う。サンドボックスの設定は 🧑 に任せる)。
 
-**検証ゲート**: **WORK_DIR で**(承認前でもここは確認できる)
+### 2.6 検証ゲート(Claude Code・他のエージェントとも共通)
+
+**WORK_DIR で**(シナリオのパッケージは cwd から上へ探すので WORK_DIR で打つ。承認前でもここは確認できる)
 
 ```
 <ABS_TOOL_ROOT>/.build/debug/fleetest doctor --roots-only
 ```
 
-exit 0 で、**ツール本体 = TOOL_ROOT / シナリオのパッケージ = WORK_DIR** と表示されること
-(この2つが逆・同一なら `.mcp.json` の値か開く場所が違う)。FM 判定を挟まないので即座に返る。
+exit 0 で、**ツール本体 = TOOL_ROOT** と表示されること。シナリオのパッケージの行は構成で変わる:
+- MCP だけの導入(`--skip-project`。WORK_DIR に Package.swift が無い)→ `⚠️ No scenario package (Package.swift) found above the current directory` が正。
+  別のパスのパッケージが出たら、上の階層の Package.swift を拾っているので開く場所を確かめる
+- WORK_DIR に受け手パッケージがある外部構成 → WORK_DIR(ツール本体とは別のパス)
+- clone 構成 → TOOL_ROOT と同じパス
+
+このゲートは `.mcp.json` を読まない(ツール本体は実行ファイルの位置から決まる)。`.mcp.json` の値はファイルを読んで別に確かめる。
+FM 判定を挟まないので即座に返る。
+`.build/debug/fleetest` が無いときは(手作業の経路)ステップ1の `swift build --product fleetest` を先に行う。
 
 ### 3. 🧑 人間チェックポイント(承認と反映)
 
@@ -195,6 +220,9 @@ exit 0 で、**ツール本体 = TOOL_ROOT / シナリオのパッケージ = WO
 
 ### 4. この先
 
+- アプリを ft_* で直接操作する(画面を辿って値を読む・手順どおりに押す)ときは `/fleetest-operate`
+  (依頼文が手順を指定していれば、起動から1回の ft_batch で実行する。Claude Code は依頼に合えば自動で使う。
+  作業フォルダに置くのはインストーラ(ステップ0.7)で、ステップ1・2の手作業では置かれない。クローン構成ならリポジトリに元からある)。
 - テスト対象アプリ・デバイス・実行プロファイルの用意は `/fleetest-profiles`。
 - シナリオ(.swift)の作成は `/fleetest-scenario`。
 - VSCode 拡張・プロジェクト作成まで含むフル導入が必要になったら `/fleetest-setup`。

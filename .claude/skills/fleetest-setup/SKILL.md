@@ -137,7 +137,7 @@ bash <SCRIPTS>/preflight.sh
   - シナリオの作成 → `/fleetest-scenario`
   - **再インストール**(clone 先の変更・導入のやり直し)→ **まずアンインストールを 🧑 に案内**し、
     完了を確認してから `/fleetest-setup` を再実行する。手順は docs/user-docs/uninstall_ja.md
-    (3層+ WORK_DIR 側の生成物削除。`TestProjects/` は資産なので残してよい)。アンインストール前に
+    (`TestProjects/` は資産なので、作業フォルダを消す前に退避する)。アンインストール前に
     セットアップを続行しない。`Package.swift` 等の部分的な書き換えで済まさない(1箇所でも残すと
     旧 clone と新 clone に分裂し、更新が旧側に当たり続ける)
 
@@ -228,14 +228,17 @@ bash <SCRIPTS>/install.sh --no-doctor
 出力全体から拾う（同じ書式）。`swift build` などの生ログは画面に出ず
 `<WORK_DIR>/.fleetest/install-<日時>.log` にある。**ログを grep で漁らない**（必要なら `--verbose`）。
 
-- **exit 0** → 機械作業は完了。**ステップ6へ**。
+- **exit 0** → 機械作業は完了。**ステップ6へ**。ただし exit 0 でも、`→ SKILL.md step N` の付かない `[warn]` 行
+  (Apple Intelligence など)が出ることがある。これは手作業の手順を指さない。Apple Intelligence の warn はステップ9の doctor で原因を分けて報告する。
 - **exit 2** → 必須は通ったが任意ステップが未完（`[warn]` 行）。CLI と MCP は使える。
   warn 行が指す**下のステップ番号の手順だけ**を手で通し、原因を直してから同じ引数で再実行する。
-- **exit 1** → 必須ステップで停止（`[fail]` 行に「→ SKILL.md step N」が出る）。
+  Homebrew が無いときは VSCode 拡張(ステップ7)が未導入のまま exit 2 になる。ステップ0で「入れずに続ける」を選んでいれば
+  再実行せず次へ進み、ステップ9で未導入を報告する。そうでなければ Homebrew の導入を 🧑 に依頼する。
+- **exit 1** → 必須ステップで停止（`→ … SKILL.md step N` の行が手順を指す。多くは `[fail]` 行の後の「❌ Aborted. → Complete …」の行）。
   **N の手順を読んで原因を解決し、同じ引数で再実行する**（済んだ手順は skip されるので巻き戻らない）。
-  解決に人間の操作が要るもの（Xcode の license 同意・`-runFirstLaunch`・Homebrew 導入）は 🧑 に依頼する。
+  解決に人間の操作が要るもの（Xcode の license 同意・`-runFirstLaunch`）は 🧑 に依頼する。
 
-**以降のステップ2〜4・7・7.5 は「インストーラが失敗したときの手作業手順」**（成功したなら読み飛ばしてよい）。
+**以降のステップ2〜4・7・7.5・7.6・7.8 は「インストーラが失敗したときの手作業手順」**（成功したなら読み飛ばしてよい）。
 必ず実施するのは **9（環境レポートの報告と反映操作の案内）** だけ。
 
 **インストーラの出力に載っている情報を、別コマンドで取り直さない**（承認が増えるだけ）:
@@ -268,6 +271,9 @@ MCP のデバイス操作・`/fleetest-scenario` のシナリオ作成・dry-run
   - `On-device model: unavailable (…)`（無効／ダウンロード中／対象外）→「Apple Intelligence 要有効化（FM 機能を使う場合）」
   - `On-device model: a live call failed` など**実呼び出しの失敗**（availability は使える側）→「FM が一時的に動いていない
     （モデルの資産か ANE の不調。この Mac の再起動で直ることがある）」として、doctor の出力の Error の行を添える
+  - `⚠️ … not checked — this process runs inside a sandbox`(エージェントのシェルのサンドボックスの中で実行したため
+    判定できていない)→ 再起動を案内しない。同じコマンドをサンドボックスの外での実行として求めて再実行する
+    （外で実行できないなら「サンドボックスの中のため判定できず」と報告に書く。ステップ9と同じ）
 
   「要有効化」の対処: 後から システム設定 →
   Siri で Siri をオン(macOS 27。Siri が Apple Intelligence を使う)/ システム設定 → Apple Intelligence と Siri で
@@ -298,10 +304,11 @@ MCP のデバイス操作・`/fleetest-scenario` のシナリオ作成・dry-run
   **プロジェクトは作られない** —— セットアップの後、`/fleetest-profiles` が `TestProjects/project1/` を作る
   (VSCode 拡張も、`TestProjects/` があって `project1` が無ければ起動時に自動で作る)。
   ローカルパス依存なので `swift build` はネットワーク不要・
-  TOOL_ROOT を `git pull` すれば fleetest 側も更新される。git 依存にしたい場合のみ `--fleetest-url
-  https://github.com/wave1008/fleetest.git` を使う(`--fleetest-path` と排他。追従先は `main`。
-  **git 依存では `.vscode/settings.json` の `fleetest.binaryPath` が自動設定されない** — CLI・拡張は
-  ローカル clone からのビルドが別途必要なので、拡張を使うなら path 依存を推奨し、git 依存を選んだら
+  fleetest 側の更新は `/fleetest-update`(`update.sh`)で行う(外部構成のクローンは最新リリースタグに detached で
+  置かれるので `git pull` は使えない)。git 依存にしたい場合のみ `--fleetest-url
+  https://github.com/wave1008/fleetest.git` を使う(`--fleetest-path` と排他。追従先は `main` = 開発線で、
+  クローンが載っているリリースとは版がずれうる。さらに**git 依存では `.vscode/settings.json` の `fleetest.binaryPath` が
+  自動設定されない**(CLI・拡張はローカル clone からのビルドが別途必要)。このため path 依存を推奨し、git 依存を選んだら
   binaryPath の手動設定を 🧑 に案内する)。
   以降このスキル内で `fleetest ...` と書いたら `../fleetest/.build/debug/fleetest ...` を実行する。
 
@@ -309,10 +316,10 @@ MCP のデバイス操作・`/fleetest-scenario` のシナリオ作成・dry-run
   `/fleetest-profiles` が `swift run fleetest project create project1` で作る)。
 
 **検証ゲート(init 後の .gitignore)**: WORK_DIR が git リポジトリ(既存 repo 直下を含む)なら、
-`.gitignore` に `.build/` と `TestProjects/*/reports/` があることを確認する(`fleetest init` が自動整備する。
-欠けていればこの2行を追記)。`git status` に `.build/` の未追跡ノイズが出ないことまで見る。
+`.gitignore` に `.build/`・`.fleetest/`・`TestProjects/*/reports/`・`TestProjects/*/results/`・
+`TestProjects/*/workspace/apps/` の5行があることを確認する(`fleetest init` が自動整備する。欠けていればその行を追記)。`git status` に `.build/` の未追跡ノイズが出ないことまで見る。
 何をコミットすべきかを受け手に案内する: `Package.swift`・`Package.resolved`・`TestProjects/`・`.gitignore` は
-コミット、`.build/` と `TestProjects/*/reports/` は ignore(init が整備済み)。`.mcp.json` は TOOL_ROOT の
+コミット、上の5つは ignore(init が整備済み)。`.mcp.json` は TOOL_ROOT の
 絶対パスを含むためマシン固有。
 
 ### 6. プロジェクトとプロファイルは後から作る(質問も設定もしない)
@@ -328,12 +335,13 @@ MCP のデバイス操作・`/fleetest-scenario` のシナリオ作成・dry-run
 ### 7. VSCode 拡張のインストール
 
 **TOOL_ROOT の拡張を**ビルド・インストールする（外部構成でも拡張は TOOL_ROOT 側から入れる）。
-ビルドに使う Node.js は Homebrew の `node@26` に固定する（無ければ `brew install node@26`。受け手の既存の
+ビルドに使う Node.js は Homebrew の `node@26` に固定する（無ければ `brew install node@26`。brew は PATH に無くても `/opt/homebrew/bin/brew` を使う。受け手の既存の
 node は書き換えず、このコマンドの中でだけ PATH の先頭に置く）:
 
+1回の呼び出しで実行する(シェル変数は呼び出しをまたいで残らない):
+
 ```
-brew install node@26
-cd ../fleetest/vscode-fleetest && PATH="$(brew --prefix node@26)/bin:$PATH" npm install && PATH="$(brew --prefix node@26)/bin:$PATH" npm run install-local
+BREW="$(command -v brew || echo /opt/homebrew/bin/brew)" && "$BREW" install node@26 && cd ../fleetest/vscode-fleetest && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm install && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm run install-local
 ```
 
 （clone 構成なら `cd vscode-fleetest && ...`。）`install-local` はパッケージ→インストール→到達確認まで
@@ -408,7 +416,7 @@ Claude Code は v2.1.277 から AGENTS.md を読むが、同じ場所か上に C
 二重管理になり必ずズレる）。入口の数行だけを、**マーカーの内側だけ**差し替える形で置く
 （受け手の既存の記述には触れない。ファイルが無ければ新規作成、マーカーが無ければ末尾に追記）。
 **マーカーは説明文を含めない**（文言を変えた瞬間に既存ブロックを見失い二重に追記されるため。
-説明は本文側に置く）。`<TOOL_ROOT>` はクローンの絶対パス:
+説明は本文側に置く）。`<TOOL_ROOT>` は入口ファイルのあるフォルダからの相対パス(例: `../fleetest`。install.sh が書く形):
 
 `AGENTS.md`:
 
@@ -420,12 +428,12 @@ Claude Code は v2.1.277 から AGENTS.md を読むが、同じ場所か上に C
      不要なら begin〜end ごと削除するか、インストーラに --skip-entry-point を
      渡してください。 -->
 
-- シナリオ作成・対象アプリ/デバイスの追加・更新は手順書に従う: `<TOOL_ROOT>/.claude/skills/fleetest-scenario/SKILL.md`・`fleetest-profiles/SKILL.md`・`fleetest-update/SKILL.md`(Claude Code ではスキル `/fleetest-scenario` 等として呼べる)
+- シナリオ作成・対象アプリ/デバイスの追加・更新は手順書に従う: `<TOOL_ROOT>/.claude/skills/fleetest-scenario/SKILL.md`・`fleetest-profiles/SKILL.md`・`fleetest-update/SKILL.md`・`fleetest-operate/SKILL.md`(Claude Code ではスキル `/fleetest-scenario` 等として呼べる)
 - シナリオを書いて通すまでの短い手引き(英語): `<TOOL_ROOT>/docs/user-docs/reference/tools/agent_guide.md`
 - `<TOOL_ROOT>`(fleetest 本体のクローン)は**読み取り専用**として扱う。手順書・docs は読んでよいが、ファイルの編集・作成・削除はしない(編集ツール・シェル・自作のスクリプトのどれでも)。中を書き換えてよいのは fleetest のコマンドと手順書が呼ぶスクリプト(install.sh・update.sh)だけ。本体に不具合や直したい点を見つけたら、自分で直さず利用者に報告する
 - CLI の `fleetest` は PATH に通っていない。docs やツールの応答にある `fleetest …` は `<TOOL_ROOT>/.build/debug/fleetest …` で実行する
 - 報告では Simulator・Emulator を「実機」と呼ばない(「実機」は USB でつないだ本物の端末だけ。分からなければ「デバイス」)
-- 画面の探索・操作は `ft_*` ツール。**長いリストは `ft_swipe` の繰り返しでなく `ft_scroll_to`**
+- 画面の探索・操作は `ft_*` ツール。**長いリストは `ft_swipe` の繰り返しでなく `ft_scroll_to`**。アプリを操作する依頼では、最初の `ft_*` の前に `fleetest-operate/SKILL.md` に従う(手順が指示されていれば起動ごと1回の `ft_batch`)
 - DSL のコマンド名は推測せず `ft_dsl_commands` で索引を引く(無いコマンドを書かないため)
 - シナリオは `TestProjects/<プロジェクト>/scenarios/*.swift`
 - **利用者に実行を頼まれたら `ft_start_run`**(`fleetest run --profile` と同じ実行を裏で始めてすぐ返る。進み具合と結果は `ft_run_status`・止めるのは `ft_stop_run`)。結果の履歴・前回の失敗だけ(`failed`)・全デバイスで1回ずつ(`broadcast`)・録画はこの経路だけ。シェルのサンドボックスの中のエージェントからも動く。`ft_run_scenario` はシナリオを書いている途中の確認用(履歴・録画を残さない)。結果の集計(不安定・遅い・実行ログ)は `ft_results`
@@ -540,7 +548,7 @@ Claude Code 以外のエージェントは、このコピーを使わずクロ�
   「**『MCP を登録して』と頼めば登録します**」と案内する（手で設定する手順を先に並べない）
 - **テストプロジェクトとプロファイルの作成はまだ**。続けて `/fleetest-profiles` を実行する(サンプルアプリで試すなら、先にクイックスタートのステップ4「サンプルアプリの準備」(`prepare.sh`)を行う)
   （iOS/Android とアプリIDを聞いて `TestProjects/project1/` とプロファイルを作る）。最初のシナリオ作成は
-  `/fleetest-scenario`。流れはクイックスタート(`<TOOL_ROOT>/docs/user-docs/quick-start_ja.md`。
+  `/fleetest-scenario`。アプリを操作して画面の値を読むだけの依頼は `/fleetest-operate`。流れはクイックスタート(`<TOOL_ROOT>/docs/user-docs/quick-start_ja.md`。
   英語は `quick-start.md`)
 
 **この案内より前に VSCode の反映操作（Reload Window 等）を求めたり、完了したか質問したりしない** ——
@@ -559,5 +567,5 @@ clone 構成では既定 `.build/debug/fleetest` のままでよい）。プロ�
 
 外部パッケージ構成では、以後の `/fleetest-setup`(環境検証・プロジェクトとプロファイルの作成案内・動作確認)は `fleetest init` が
 WORK_DIR に置いた**受け手専用スキル**が担う。更新（新しい修正版が出たとき）は `/fleetest-update` を使う
-（TOOL_ROOT で git pull → swift build 再ビルド → 依存版を揃える → 拡張再インストール → Reload Window）。
+（最新リリースへ移す → 再ビルド → 依存版を揃える → 拡張再インストール → Reload Window）。
 手動手順は docs/user-docs/update_ja.md。

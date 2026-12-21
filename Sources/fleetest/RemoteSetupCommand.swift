@@ -52,7 +52,7 @@ extension RemoteCommand {
             abstract: "Provision a remote Mac to receive --runner dispatches (idempotent)",
             discussion: "Steps: local → reach → preflight → install → align → verify "
                 + "(RR-14). Exit codes match install.sh: "
-                + "0 = done / 2 = stopped with steps left for a human / 1 = failed.")
+                + "0 = done / 2 = finished with warnings (steps left for a human, or verify skipped without --profile) / 1 = failed.")
 
         @Argument(help: "Remote runner to set up: a registered machine (fleetest remote machines) or a raw user@host/host")
         var runner: String

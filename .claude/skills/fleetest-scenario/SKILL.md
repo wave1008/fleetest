@@ -34,7 +34,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   **テスト対象アプリのソースも**読まない。**例外は fleetest のテストプロジェクトのテストコード**(`TestProjects/<プロジェクト>/scenarios/` のシナリオ)で、
   既存のテストに足す・書き方を合わせるときは読む。アプリの振る舞いは、画面(`ft_snapshot` / `ft_screenshot`)・依頼文・
   プロジェクトの仕様書(`TestProjects/<プロジェクト>/docs/testbases/`)から得て、それでも決まらないことは人に聞く(選択ダイアログ)。
-  fleetest の仕様は docs から得る。docs はクローン(`.fleetest/state.json` の TOOL_ROOT。外部構成なら作業フォルダの隣の
+  fleetest の仕様は docs から得る。docs はクローン(`.fleetest/state.json` の `toolRoot`。外部構成なら作業フォルダの隣の
   `../fleetest`)にある。**この手順書に出る `docs/…` のパスはすべてそのクローンのルートからの相対**(スキルのフォルダ
   `.claude/skills/fleetest-scenario/` の下には無い):
 
@@ -48,7 +48,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   docs で答えが見つからなければ、ソースを読みに行かず、完了報告で「docs に無かったこと」として挙げる
   (docs の不足を直す材料になる)。
 - **書く前に必ずクローンの docs/user-docs/reference/writing/known_caveats_ja.md(注意事項の一覧)を読む**(スキルのフォルダにも作業フォルダにも無い。
-  `<クローン>/docs/user-docs/reference/writing/known_caveats_ja.md` と、上の TOOL_ROOT のルートからのパスで Read する)。
+  `<クローン>/docs/user-docs/reference/writing/known_caveats_ja.md` と、上のクローン(`toolRoot`)のルートからのパスで Read する)。
   コマンドと UI 部品の注意事項(黙って誤る操作を含む)が1行ずつ並んでいる。使うコマンド・画面の部品に当てはまる行があれば、
   リンク先の節を読み、そこに書いた書き方で書く。完了報告では、当てはまった注意事項とどう書いたかを挙げる
 - **画面に Material3 の定番部品(ページャ・ボトムシート・メニュー・日付ピッカー・ドロワー・
@@ -69,6 +69,9 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   (`profile` は上の原則どおり渡す = 同じデバイス)。**MCP の iOS は、`profile` を渡してそのプロファイルのアプリを
   起動したときだけ本番と同じモード(プロファイルの `iosMode`。既定は inapp-boost)で動く**。`profile` を渡さない呼び出し・
   ほかのアプリは xcuitest になり、セレクタの数え方(`[n]`・複数候補の先頭)が本番と割れうるので、探索には必ず `profile` を渡す。
+  **実機(物理端末)の iOS は、MCP では inapp-boost にできず xcuitest で動く**(本番の run は実機でも inapp-boost なので、
+  `[n]`・複数候補の先頭が割れうる。数えに頼らない一意なセレクタで書く)。実機では下の xcuitest との比較は要らず、
+  `iosMode: "inapp-boost"` の明示は断られる。
   inapp-boost では、タップが効かないまま成功を返すことがある(応答に1行の注意が付く)。疑わしい手は `ft_launch` に
   `iosMode: "xcuitest"` を渡して比べ、比べ終えたら `iosMode` を省かずに `"inapp-boost"` で起動し直す(省くと前回の xcuitest を引き継ぐ)。
 - **人間チェックポイント(🧑)では停止**して、テストの意図・期待結果を確認する。何をテストしたいのかは
@@ -145,17 +148,22 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
 1. `TestProjects/<プロジェクト>/workspace/scripts/compose.yaml` にサービスの宣言があれば(コメントだけの雛形は除く)、探索の前に
    `ft_services`(`action: up`・同じ `profile`)で起こす。終わっても `down` しない(`ft_start_run` が引き取って起こし直す)。
    `ft_run_scenario` はサービスを起こさないので、書いている途中の確認もこの `up` が前提。
-2. `ft_status`(profile 指定)で接続を確認。未起動なら実行プロファイルのデバイスを起動しておく。
-3. `ft_launch`(bundleId=対象アプリ・profile 指定)で先頭画面へ。
+2. `ft_status`(profile 指定)で接続を確認。未起動の Simulator・Emulator は、`profile` を渡した `ft_*` がブリッジごと起こす(初回は分単位かかる。実機はつないでおく)。
+3. `ft_launch`(bundleId=対象アプリ・profile 指定)で先頭画面へ(依頼文が起動からの手順を名指ししているときは、下の 4 の例外(依頼文が手順を名指ししているとき)のとおり `ft_batch` の `launch:` で1回にまとめる)。
 4. **画面ごとに `ft_snapshot`** を撮り、各行 `[ref] Type "label" id=... (x,y WxH)` から
    **セレクタに使う id / ラベル / 型を控える**。`ft_tap` / `ft_type` / `ft_long_press` は **`selector:`(`#id`・ラベル)で撃つのを基本**にし(再描画・アラートで ref が古くなっても外れず、通った手がそのままシナリオの行になる。渡すセレクタも、対象を1つに決める一番短い形で選ぶ。データの状態で変わる番号を含む id と画面に見えない要素は避ける = 全文はステップ3で読む `dsl-reference.md` の「セレクタの規約」)、
-   ラベルも id も無い部品だけ ref / 座標を使って、フローを1手ずつ進め、遷移の各画面でまた snapshot する。これが CAE の action と expectation の素になる。
+   ラベルも id も無い部品だけ ref / 座標を使って、フローを進め(まとめてよい場合は下に書く)、遷移の各画面でまた snapshot する。これが CAE の action と expectation の素になる。
    **シナリオを書くときの探索は、新しい画面へ進む手を `ft_batch` でまとめず1手ずつ**撃って、各手の後の画面を見る(DR-336。
    まとめると途中の画面が返らず、通ったのに別の画面へ進んでいた手を見逃す。探索のやり方は CI の実行時間に効かない。MCP の案内の
-   「探索中もまとめる」はシナリオを書かない探索のためのもの)。`ft_batch` は手順が決まった後の確かめと期待値の読み取り(下の「期待値も推測しない」)に使う。
+   「探索中もまとめる」も、まだ見ていない画面へ進む手には効かない)。**直前に読んだ木に次の2手以上の相手がもう見えているとき**
+   で、**画面が変わらない手**(入力欄を押して文字を打つ 等)なら、書く最中でも `ft_batch` にまとめてよい。`ft_batch` は手順が決まった後の確かめと期待値の読み取り(下の「期待値も推測しない」)にも使う。
    **例外: 依頼文が操作の手順を画面の文字で名指ししているとき**(「設定 → 一般 → 情報 を押す」等)は、その手順を見ていない画面を跨いでも
    `ft_batch` でまとめて撃つ(DR-355。相手は依頼文から来るので推測ではない)。区切るのは、期待値を読む画面(シーンの境目)と、
    手順に書かれていない相手(推測になる)の手前。外れた手でバッチは止まるので、返った画面から1手ずつ続ける。
+   **起動からの手順を名指しされたときは `ft_launch` を別に撃たず `ft_batch` の `launch:` で1回にする**(`launch:` は `ft_launch` の本体を通すので、
+   `ft_draft_scenario` の範囲もそこから始まる。期待値を読むために後で `launch:` 付きの `ft_batch` を撃つと範囲はそこからになるので、全体は `all: true`。
+   1手目は ref でなくセレクタ・最初の画面が遅いならその手に `waitSeconds:` を付ける = 例 `tap '一般' waitSeconds: 10`。`ft_batch` の最上位の `waitSeconds` ではない)。
+   依頼文から手順を書き出して送る形は `/fleetest-operate` と同じ。
    途中の画面の木は返らない = その画面の `#id` は台帳に入らないので、途中の画面の `#id` を書くならその画面を撮る
    **最初の `ft_snapshot` に `interactiveOnly: true` を渡す**(以後の木を返す呼び出しにも引き継がれる)。レイアウトだけの行
    (ラベルも値も無く、操作もスクロールもしない行)を省くので木が半分〜3分の1になり、ラベル・値を持つ行(検証に使う文字)は残る。
@@ -197,7 +205,7 @@ ref・座標で撃った手のセレクタはツールの推奨のままなの�
   探索の `ft_scroll_to` 等とシナリオの命令は同じ状態に着くとは限らない(`ft_scroll_to` で大きく動かした一覧が、
   相手がもう見えている `scrollTo` では動かない 等)
   - **`launch:` はデータを消さない**。シナリオが `clearAppData()` から始まるなら、先に `ft_clear_app_data` を撃つ
-    (`ft_batch` はアプリの命令 = `clearAppData`・`launchApp`・`setAppearance` 等を受けない)
+    (`ft_batch` はアプリの命令 = `clearAppData`・`launchApp` 等も、表示条件の命令 = `setAppearance` 等も受けない)
   - `ft_batch` は1回 20 手まで。長い手順は分けて続けて撃つ(2回目からは `launch:` を付けない)。
     プロジェクトのヘルパー・表示条件の命令を挟む手順は `ft_batch` で流せないので、仮の期待値で `ft_run_scenario` を回し、
     赤のときに返る失敗した瞬間の要素一覧から読む
@@ -312,7 +320,7 @@ class ログインできること {
 
 - 属性のコンパイルエラーが出たら、属性を足して黙らせる前に、まず属性を外してテストを独立させられないか考える
 
-詳細: `docs/user-docs/reference/testclass/creating_testclass_ja.md`・`reference/writing/test_data_placement_ja.md`
+詳細: `docs/user-docs/reference/testclass/creating_testclass_ja.md`・`docs/user-docs/reference/writing/test_data_placement_ja.md`
 
 ### 4. コンパイル検証ゲート
 
@@ -333,7 +341,7 @@ class ログインできること {
 ### 4.5. dry-run ゲート(デバイス不要・数秒)
 
 **コンパイルの次・デバイス実行の前に必ず1回**。デバイスを1台も使わずに、セレクタの構文誤りを
-失敗として落とし、**アサーションが0個の expectation** と台帳に無い `#id` を ⚠️ 行で言う(どれも
+失敗として落とし、**アサーションが0個の expectation**・台帳に無い `#id`・画像だけが持つラベルを型なしで指したセレクタを ⚠️ 行で言う(どれも
 コンパイルは通り、デバイス実行では「なぜか緑」になって気付けない類)。**⚠️ 行は失敗扱いではない**
 (結果は passed のまま)が、放置してよい意味ではない。
 
@@ -345,6 +353,7 @@ class ログインできること {
 | 出る警告 | 意味 | 直し方 |
 |---|---|---|
 | `contains no assertions` / `no assertions at all` | 操作しただけで何も検証していない | expectation に `exist` / `textIs` / `thisIs` 等を足す |
+| `only an image has this label` | 型なしのラベルは画像に当たらないが、撮ったスナップショットではそのラベルを持つのが画像だけ | 警告が示すとおり、セレクタに型を指定する |
 | `no snapshot taken for this project contains this id` | その `#id` は、**ステップ2で撮ったスナップショットのどれにも無い** = 綴り誤りの疑い | スナップショットの実物と突き合わせる。まだ木を見ていない画面のものなら `ft_snapshot` を撮る(木を返した時点で台帳に入る) |
 
 **CLI の dry-run の出力は、実行ログと同じくステップをコメントで表示する**(`ft_dry_run` の応答はコマンドで出るので、

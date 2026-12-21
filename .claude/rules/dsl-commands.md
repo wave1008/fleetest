@@ -29,6 +29,9 @@ paths:
 - **機械可読な索引は `Sources/FTCore/CommandIndex.swift`**(`fleetest api dsl-commands` が出す)。
   **コマンドを足す/消す/改名したら索引も直す**(`CommandIndexSyncTests` が FTDSL の
   `Commands*.swift` 全部 / ValueAssertions.swift / FTElement と突き合わせる)
+- **コマンドを足す・改名する・引数や挙動を変えたら、そのコマンドに触れているスキルも読み直して同じ作業で直す**
+  (`grep -rn "<コマンド名>" .claude/skills/`。主に fleetest-scenario の SKILL.md と dsl-reference.md、ft_batch の書式・書けない命令に触れる fleetest-operate)。
+  docs と違ってスキルの文面はテストが固定しないので、古いままでも緑で通り、シナリオを書くエージェントが古い書き方をする(MCP 側の同じ規律は mcp.md)
 - **利用者が scenarios/ に書いた `@FTCommand("summary")` 付き関数(FTDSL の空展開マーカー)は
   `fleetest api dsl-commands --project` / MCP `ft_dsl_commands` の索引に `origin: "project"` で載る**。
   出典は `Sources/FTCore/ProjectCommandIndex.swift`(ソーステキストを直接読む純粋な走査。デバイス・

@@ -69,6 +69,11 @@ bash <TOOL_ROOT>/Scripts/update.sh
 (カレントが WORK_DIR でなければ `--work-dir <WORK_DIR>`。クローンの場所が既定と違うなら `--tool-root <dir>`。
 オプション: `--skip-extension` / `--skip-skills` / `--no-pull` / `--force`。)
 
+**版が変わった回は、出力に「What's new (A → B)」(間のリリースノート)が出る**。**完了報告でその要点を利用者の言語で
+伝える**(ノートは英語の節の後に `---` を挟んで日本語の節が続く。利用者の言語の側を要約する)。
+出るのはクローンが X.Y.Z のリリースタグに居て、更新前と版が違うときだけ(ブランチを追うクローン構成では出ない。
+更新前の版が無いと見出しは `What's new (branch → X.Y.Z)` になる)。
+
 **更新が無ければ「✅ Up to date」だけ出して即終了する**(全工程は更新が無くても約30秒かかるため。
 判定は update-check.sh)。**前回が途中で失敗した・入れ直したいときだけ `--force`** を付ける。
 
@@ -86,6 +91,9 @@ vsce)は画面に出ず `<WORK_DIR>/.fleetest/install-*.log` にだけ入り、*
 (人が全文を見たいと言った場合だけ `--verbose` で再実行するか、そのパスを案内する)。
 
 - **exit 1** → 中断。出力の `[fail]` 行(と `→ SKILL.md step N`)の原因を解決して再実行する。
+  **`step N` は `<TOOL_ROOT>/.claude/skills/fleetest-setup/SKILL.md` のステップ番号**(install.sh が指す。
+  作業フォルダの `.claude/skills/fleetest-setup/SKILL.md` は `fleetest init` が書く別内容のファイルで、番号は対応しない)。
+  update.sh 自身の案内は `fleetest-setup SKILL.md step N` と名前付きで出る。
   **`❌ The update did not take effect` が出たら**、更新は最後まで走ったのにクローンが古い版のまま
   (まだ新しいリリースがある)。**「更新できた」と報告せず**、その行の下に出たコマンド
   (上流でリリースタグが付け直されたときの `git -C <TOOL_ROOT> fetch --tags --force origin`)を人に示して
@@ -118,9 +126,9 @@ git 管理下にあると衝突しやすい。その場合は TestProjects/ を 
   (リリースタグは上流が正)
 - **遅れ かつ 進みの両方がある(分岐)** … `git rev-list --count HEAD..origin/<branch>` と
   `origin/<branch>..HEAD` を見て判定する。**分岐したクローンは二度と fast-forward せず、
-  以後すべての更新が届かない**。外部構成(TOOL_ROOT ≠ WORK_DIR)なら受け手の資産は
+  以後すべての更新が届かない**。**ブランチ上に居るクローンで**外部構成(TOOL_ROOT ≠ WORK_DIR)なら受け手の資産は
   WORK_DIR 側にあるので `git fetch origin <branch>` のうえ `git reset --hard origin/<branch>`
-  で上流へ寄せる。clone 構成では勝手に捨てず、**中止して人に判断を仰ぐ**
+  で上流へ寄せる(update.sh の 0.6 もこの条件。detached のクローンには適用しない)。clone 構成では勝手に捨てず、**中止して人に判断を仰ぐ**
 - **進みだけ** … 保守者が手元にコミットを持つ通常の状態。取り込むものが無いだけで失敗ではない
 
 **古いクローンのまま「更新できた」と報告しない** —— 旧コードをビルドし直しても表面上は成功に見える。
@@ -141,7 +149,8 @@ TOOL_ROOT で `swift build`。CLI 本体・拡張ランタイム・FTScenarioRun
   - `.package(path:)`（既定）: pull 済みソースを SPM が直接見るため反映済み。シナリオは実行時に
     自動ビルドされる（明示するなら WORK_DIR で `swift build --product fleetest-scenarios-<名>`）。
   - `.package(url: branch: "main")`（git 依存）: WORK_DIR で `swift package update`(main を追従するので
-    Package.swift の版を書き換える作業は無い)。
+    Package.swift の版を書き換える作業は無い)。**ただしこの依存は main に追従し、TOOL_ROOT(リリースタグ)とは
+    版がずれうる**(リリース前の変更が入る)。**`.package(path:)` への切り替えを勧める**(TOOL_ROOT と常に同じ版になる)。
 
 **版の一致が要る**: CLI と拡張と（git 依存なら）FTScenarioRunner の版を揃える。protocol 契約を跨ぐ
 更新では拡張が起動時に `fleetest api version` で照合し不一致を警告する（`compatCheck.ts`）。
@@ -156,10 +165,11 @@ fleetest doctor
 
 ### 5. VSCode 拡張の再インストール（TOOL_ROOT）
 
-ビルドに使う Node.js は Homebrew の `node@26` に固定する（無ければ先に `brew install node@26`）:
+ビルドに使う Node.js は Homebrew の `node@26` に固定する(brew は PATH に無くても `/opt/homebrew/bin/brew` を使う)。
+1回の呼び出しで実行する(シェル変数は呼び出しをまたいで残らない):
 
 ```
-cd <TOOL_ROOT>/vscode-fleetest && PATH="$(brew --prefix node@26)/bin:$PATH" npm install && PATH="$(brew --prefix node@26)/bin:$PATH" npm run install-local
+BREW="$(command -v brew || echo /opt/homebrew/bin/brew)" && "$BREW" install node@26 && cd <TOOL_ROOT>/vscode-fleetest && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm install && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm run install-local
 ```
 
 （clone 構成なら `cd vscode-fleetest && ...`。）`install-local` はパッケージ→インストール→到達確認まで一括。
@@ -175,9 +185,9 @@ cd <TOOL_ROOT>/vscode-fleetest && PATH="$(brew --prefix node@26)/bin:$PATH" npm 
 - デバイスモニター等のパネルは**開き直す**（retainContextWhenHidden で古い HTML が残るため）。
 - スキルのコピーが更新された場合（0.7 の出力に再起動案内が出る）は **エージェントの再起動**
   （再起動するまでスキルは旧版のまま読まれる）。
-- **MCP（`ft_*` ツール）を使っている場合も Claude Code の再起動**。`Scripts/mcp-server.sh` の
-  ビルドは**サーバの起動時にしか走らない**ので、既に動いている
-  `fleetest-mcp` プロセスは更新前のバイナリのまま応答し続ける。再起動せずに動作確認すると、
+- **MCP（`ft_*` ツール）を使っている場合も Claude Code の再起動**。install.sh は `fleetest-mcp` を毎回
+  ビルドするが、**既に動いている `fleetest-mcp` プロセスは更新前のバイナリのまま応答し続ける**。
+  加えて `.mcp.json`(`"alwaysLoad": true` 等)の変更も再起動で初めて効く。再起動せずに動作確認すると、
   取り込んだはずの修正が効いていないように見える（`ft_*` の挙動だけが古い）。
 
 ### 7. 動作確認

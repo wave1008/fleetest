@@ -183,7 +183,8 @@ fleetest remote setup <ユーザー>@<ホスト> --project <プロジェクト�
 | align | FM 常駐を安全に退役し、ランナー機のクローンを**手元の作業ツリーと同じ中身**へ(push 不要の直送)合わせてビルドし、新版の版・起動元まで確認する(下記) |
 | verify | `--profile`(と任意の `--scenario`)を渡すと**実ディスパッチを1本走らせる**。ここが通って初めてセットアップ成功 |
 
-終了コードは install.sh と同じ語彙: **0 = 完了 / 2 = 必須は通ったが人手の項目が残っている / 1 = 失敗**。
+終了コードは install.sh と同じ語彙: **0 = 完了 / 2 = 警告が残る(人手の項目が残っている、または `--profile` を渡さず verify を省いた) / 1 = 失敗**。
+`--profile` なしの実行は verify が必ず `skipped` の warn になるので、正常でも 2 で終わる。
 
 - **`--project` は手元と同じプロジェクト名**(`TestProjects/<名前>`)。手元にプロジェクトが1つだけなら省略できる
 - **スクリプトは curl ではなく手元から送る**。GitHub の main ではなく、**いま自分がいるコミットの
@@ -764,6 +765,7 @@ FileVault 有効のランナーは**再起動のたびに誰かが解錠+ログ�
 | `cannot reach … over ssh` だが**ランナー機の前では sshd が動いている** | macOS の「すべての着信接続をブロック」が ON / ルーター側でポートが閉じている | ランナー機で `sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getblockall` を確認(`disabled` であること)。手元から `nc -z -G5 <ホスト> <ポート>` で層を切り分ける |
 | `must not contain ':'` / 非標準ポートを指定できない | 宛先にポートを書いた(`host:2222`) | `~/.ssh/config` の Host エイリアスに畳んで、そのエイリアスを宛先にする(「別のネットワーク(ルーター越し)のランナー」) |
 | `remote setup` が preflight で warn 終了(exit 2) | ランナー機に人手の項目が残っている | 出力に列挙された操作を行い、同じコマンドを再実行(冪等) |
+| `verify: dispatch failed: profile "…" assigns no devices to machine "user@host"` | verify の宛先に生の `user@host` を渡した(プロファイルの `machine` は登録名で照合される) | `remote setup <登録名> --profile …` と登録名で打ち直す |
 | `Failed to connect to <名前> port 8080`(clone が75秒待って失敗) | ランナー機の git に古いプロキシ設定が残っている | `git config --global --unset-all http.proxy` / 同 `https.proxy`（必要な環境ならプロキシ側を直す） |
 | `Xcode 27.2 or later is required` | ランナー機の Xcode が 27.2 未満(ブリッジのプロジェクトは Xcode 27.2 の形式 `project.xcproj`) | ランナー機の Xcode を App Store で 27.2 以上へ上げてから `remote setup` を再実行 |
 | `cannot resolve the local project` | 手元にプロジェクトが複数 | `--project <名前>` を付ける |

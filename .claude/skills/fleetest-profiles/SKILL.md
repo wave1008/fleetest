@@ -60,6 +60,10 @@ description: fleetest のアプリプロファイル・実行プロファイル�
   「中止する」→ 入れたら同じ依頼で続きから作れると伝えて終える
 - `avdmanager-missing` → SDK はあるが cmdline-tools が無い。ステップ4の末尾の手順(導入の可否を聞いて
   `fleetest api install-cmdline-tools`)をここで行う
+- `avdmanager-failed` → cmdline-tools はあるが `avdmanager` の実行が失敗した(Java が無い・壊れている等)。
+  `android.error` の文言をそのまま 🧑 に見せて相談する(fleetest は Android Studio に同梱の Java を自動で使うので、
+  Android Studio を入れれば足りる。別の JDK を使うなら `JAVA_HOME`)。
+  このまま次へ進むと Android の機種が選べず `profile setup --auto-device` が失敗する
 - それ以外 → 次へ
 
 ### 2. 🧑 アプリ情報を確認
@@ -85,7 +89,9 @@ Android の Gradle は既定でリポジトリの中 = `<モジュール>/build/
 
 `appRef`(アプリプロファイルのファイル名)は既定で `<plat>-app`(`ios-app` / `android-app` / `hybrid-app`)、
 実行プロファイル名は既定で `<plat>-run`(`ios-run` / `android-run`)になる。
-`--app-ref` / `--run` は渡さない(既存の実行プロファイルがあればそのアプリプロファイルを使い続ける)。ただし利用者が実行プロファイル名を指定したときは `--run <名>` を渡す(既定の `ios-run` を書き換えて共有プロファイルを壊さないため)。
+`--app-ref` / `--run` は渡さない(既存の実行プロファイルがあればそのアプリプロファイルを使い続ける)。ただし利用者が実行プロファイル名を指定したときは `--run <名>` を渡す(既定の `ios-run` を書き換えて共有プロファイルを壊さないため)。**`--platform hybrid` は `--run` と併用できない**ので、両 OS で名前の指定があるときは `--platform ios --run <名>` と `--platform android --run <名>` を OS ごとに撃つ。
+同じ名前なら両 OS が1つの実行プロファイルに入る(アプリプロファイル名は先に撃った OS の `<plat>-app` のまま。気になるなら `--app-ref` を明示する)。
+OS ごとに分けたいなら別の名前にする。どちらにするかが依頼から決まらないときだけ 🧑 に聞く。
 
 ### 3. 🧑 デバイスの指定を確認
 
@@ -181,7 +187,7 @@ Android で `android.models` が空(`android.errorCode` = `avdmanager-missing`)�
 fleetest profile list --project <プロジェクト>
 ```
 
-作った実行プロファイル `<plat>-run` が **アプリ名・デバイス @ マシン名** まで解決し、`❌`/`⚠️` が出ない
+作った実行プロファイル `<plat>-run`(`--platform hybrid` なら `ios-run` と `android-run` の両方)が **アプリ名・デバイス @ マシン名** まで解決し、`❌`/`⚠️` が出ない
 ことを確認してユーザーに要約報告する。赤が出たら原因(デバイス名の不一致・アプリパス不在など)を
 そのまま見せて相談する。
 

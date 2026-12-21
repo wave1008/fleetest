@@ -9,6 +9,10 @@ description: 別の Mac(ランナー機)を用意して、手元から SSH で�
 > この手順書は日本語だが、読者はエージェントであり利用者の言語とは独立している。
 
 手元の Mac から**別の Mac(ランナー機)へジョブ単位でディスパッチする**ための導入。
+**`fleetest` は PATH に通っていない**。この手順書の `fleetest …` は、手元の作業フォルダ(WORK_DIR)で
+`<TOOL_ROOT>/.build/debug/fleetest …` として実行する(`/fleetest-setup` と同じ)。
+**プレースホルダは2つ**: `<宛先>` = ssh の宛先(`user@host` かホスト名。ステップ1の ssh と `machines add --host` だけで使う)、
+`<登録名>` = `fleetest remote machines add` で付けた名前(`remote …` のコマンドと、デバイスの `machine` に書く名前)。
 実行は `ft_start_run`(MCP)のまま、デバイスの `machine` かその回だけの `runner` で行き先が決まり、シナリオとプロファイルは実行のたびに自動転送される。
 
 **利用者向けの全体像・前提の一覧・トラブルシュート表は docs/remote-runner-setup.md**
@@ -31,7 +35,9 @@ description: 別の Mac(ランナー機)を用意して、手元から SSH で�
 - **機械作業は `fleetest remote setup` に委ねる**。この手順書がやるのは
   「聞くこと」「人手が要る項目を人へ渡すこと」「結果の読み方」だけ。
 - 各ステップは **exit code で判定**する(パイプで grep に繋がない)。
-  `remote setup` の終了コードは install.sh と同じ語彙: **0=完了 / 2=人手の項目が残る / 1=失敗**。
+  `remote setup` の終了コードは install.sh と同じ語彙: **0=完了 / 2=警告(warn)が残る / 1=失敗**。
+  **ステップ2(`--profile` なし)は検証が必ず `skipped` の warn になるので、正常でも 2 で終わる**(0 になるのは
+  ステップ6の検証まで通ったときだけ)。
 - **人間チェックポイント(🧑)では停止する**。パスワード入力・GUI 設定・物理操作は代行できない。
 
 ## 手順
@@ -43,7 +49,7 @@ description: 別の Mac(ランナー機)を用意して、手元から SSH で�
 | 聞くこと | 例 | 補足 |
 |---|---|---|
 | ランナー機の SSH 宛先 | `user@192.168.20.95` | ホスト名でも可 |
-| ランナー機の呼び名(マシン名) | `M1Ultra` | **ハードウェア名を勧める**(ホスト名は変わる・社内名が混ざる) |
+| ランナー機の呼び名(マシン名 = `<登録名>`) | `M1Ultra` | **ハードウェア名を勧める**(ホスト名は変わる・社内名が混ざる) |
 | 使うプロジェクト | `MyApp` | 手元に1つだけなら聞かずにそれを使う |
 
 **聞かない**(既定でよい): ベースディレクトリ(`~/fleetest-runner`)。
@@ -66,16 +72,17 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 <宛先> 'echo ok'
   ただし**ポート番号・踏み台は `~/.ssh/config` の Host エイリアスに畳む**(宛先に `host:2222` は書けない
   = `:` を含む宛先は拒否される。ツールは `ssh` に `-p`/`-J` を付けない)。以後の宛先はそのエイリアス
 - **`cannot reach` だがランナー機の前では sshd が動いている**ときは、macOS の
-  「すべての着信接続をブロック」かルーターのポートを疑う(ステップ3の人手項目)。
+  「すべての着信接続をブロック」かルーターのポートを疑う(「詰まったとき」の `reach` 行)。
   切り分けは `nc -z -G5 <ホスト> <ポート>`
 
 ### 2. セットアップを実行する
 
-先に `fleetest remote machines add <マシン名> --host <宛先>` で登録し、以後の `<宛先>` は `<マシン名>` で指す
-(実行プロファイルの `devices[].machine` に書く名前)。
+先に `fleetest remote machines add <登録名> --host <宛先>` で登録し、以後は `<登録名>` で指す
+(実行プロファイルの `devices[].machine` に書く名前。**ディスパッチ先の絞り込みも登録名で照合される**ので、
+ここ以降で生の `user@host` を渡さない)。
 
 ```
-fleetest remote setup <宛先> --project <プロジェクト>
+fleetest remote setup <登録名> --project <プロジェクト>
 ```
 
 **初回は数分〜十数分かかる**(clone・`swift build` のコールドビルド)。
@@ -89,27 +96,29 @@ FM が未起動ならビルドだけを行い、FM は起こさない。常駐�
 
 終了コードで分岐する:
 
-- **0** → ステップ4へ
-- **2**(`[warn] preflight: needs manual steps`)→ **ステップ3**(人手の項目が残っている)
-- **1** → 出力の `[fail]` 行が原因。よくある3つは下の「詰まったとき」。直して**同じコマンドを再実行**
+- **2** → 出力末尾の warn 行を見る:
+  - `[warn] preflight: needs manual steps` がある → **ステップ3**(人手の項目が残っている)
+  - それが無い → 導入は済んでいる。**ステップ4へ**(`verify: skipped (no --profile given)` は必ず出る。
+    `reach: could not determine the remote console login state` は情報だけ)
+- **1** → 出力の `[fail]` 行が原因。`[fail] preflight: blocked` なら理由行をそのまま 🧑 に渡す
+  (下の「詰まったとき」)。それ以外もよくある原因は下の表。直して**同じコマンドを再実行**
   (冪等。済んだ工程は skip される)
 
 ### 3. 🧑 人手の項目を渡して停止する
 
 `preflight` が列挙した項目を**そのまま**ユーザーへ見せ、ランナー機で実施してもらう。
-代表的なもの(すべて sudo か GUI が要るので代行しない):
+**このステップに来るのは preflight が needs-manual(exit 2)を返したときだけで、項目は次の3種類**
+(sudo か GUI が要るので代行しない):
 
-- リモートログイン ON(システム設定 → 一般 → 共有)・画面共有 ON(推奨)
-- ファイアウォールを確認する。**ファイアウォールが OFF なら何もしなくてよい**。ON なら
-  **「すべての着信接続をブロック」を OFF に**する(ON だと sshd も遮断される。ファイアウォール自体は
-  ON のままでよい)。確認は `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` が
-  `disabled` ならここまで、`enabled` なら同 `--getblockall` が `disabled`)
-- `sudo pmset -a sleep 0`(システムスリープ無効。ディスプレイスリープと画面ロックは可)
-- **コンソールにログインしたままにする**(ログイン画面のままだとディスパッチは
+- リモートログイン(sshd)が動いていない → システム設定 → 一般 → 共有 で ON
+- システムスリープが有効(または値を読めない)→ `sudo pmset -a sleep 0`(ディスプレイスリープと画面ロックは可)
+- **コンソールにログインしていない** → ログインしたままにする(ログイン画面のままだとディスパッチは
   「loginwindow で待機中」で止まる。**画面ロックは可**)
-- Xcode を手元と同じ版にし、`sudo xcodebuild -license accept` / `xcodebuild -runFirstLaunch`。
-  **すでに別の製品版が `/Applications` に入っている場合は消さず、別名(`Xcode_27.app` 等)で
-  並べて入れる**(ディスパッチが発行側に合う方を自動で選ぶ)
+
+Xcode のライセンス未同意・初回セットアップ未了(`sudo xcodebuild -license accept` / `xcodebuild -runFirstLaunch`)・
+Xcode の欠落や版不足は**ここではなく blocked(exit 1)**。「詰まったとき」の `[fail] preflight: blocked` の行を見る。
+**すでに別の製品版が `/Applications` に入っている場合は消さず、別名(`Xcode_27.app` 等)で
+並べて入れる**(ディスパッチが発行側に合う方を自動で選ぶ)。
 
 済んだらステップ2を再実行する。
 
@@ -124,7 +133,7 @@ FM が未起動ならビルドだけを行い、FM は起こさない。常駐�
 ランナー機に**実在するデバイス**を書く必要がある。手元の構成をコピーしない。
 
 ```
-fleetest remote exec <宛先> -- api installed-devices
+fleetest remote exec <登録名> -- api installed-devices
 ```
 
 の結果から、実行プロファイル(`profiles/runs/<名前>.json`)の `devices` へ、そのマシンの
@@ -163,11 +172,14 @@ fleetest remote exec <宛先> -- api installed-devices
 ### 6. 実ディスパッチ1本で検証する(ここが成功の定義)
 
 ```
-fleetest remote setup <宛先> --project <プロジェクト> --profile <実行プロファイル> --scenario <シナリオID>
+fleetest remote setup <登録名> --project <プロジェクト> --profile <実行プロファイル> --scenario <シナリオID>
 ```
 
 **ビルドが通っただけでは成功ではない。** 実ディスパッチ1本が通って初めて完了。
-`✅ [ok] verify: dispatch to <宛先> passed` が出れば導入完了(`<宛先>` は ssh 宛先)。
+`✅ [ok] verify: dispatch to … passed` が出れば導入完了(出力の宛先は ssh 宛先)。
+**`<登録名>` を渡す**。生の `user@host` を渡すと `[fail] verify: dispatch failed: profile "…" assigns no devices to machine "user@host"`
+で終了コード 1 になる(プロファイルの `"machine"` は登録名で照合される)。この行が出たら `<登録名>` で打ち直す。
+終了コードは通常 0(`[warn] reach` のログイン状態不明が出ると 2 になるが、verify が `[ok]` なら完了)。
 
 以後の実行は **`runner` を付けない**(ステップ4 でデバイスに `machine` を書いてあれば、
 実行プロファイルを選ぶだけでその機械へ飛ぶ)。エージェントは `ft_start_run`(project=`<プロジェクト>`,
@@ -182,11 +194,11 @@ profile=`<実行プロファイル>`)で始め、`ft_run_status` で結果を引
 - 実行の仕方(上の `ft_start_run` の形。端末からなら `fleetest run`)
 - 成果物の場所: レポートと録画は手元の `TestProjects/<プロジェクト>/reports` / `results` へ回収される
 - 日常運用の口を3つだけ伝える:
-  - `fleetest remote status --runner <宛先>` — 使える状態か(到達性・ログイン・版・シミュレータのランタイム・空き容量)
-  - `fleetest remote clean --runner <宛先> --keep-days 7` — **定期的に。**
+  - `fleetest remote status --runner <登録名>` — 使える状態か(到達性・ログイン・版・シミュレータのランタイム・空き容量)
+  - `fleetest remote clean --runner <登録名> --keep-days 7` — **定期的に。**
     ランナー機は誰も見ないので results/録画が溜まり、ある日ディスクフルで止まる
-  - `fleetest remote setup <宛先>` — **ツールを更新したらこれを流し直す**(版を合わせる。
-    更新専用の手順は無い = 導入と同じコマンド。**Xcode の製品版をまたぐ更新だけは例外**で、
+  - `fleetest remote align <登録名>` — **ツールを更新したらこれで版を合わせる**(`remote setup` の align の
+    工程だけを行う。`fleetest remote setup <登録名>` を流し直しても版は揃う(setup は前提判定・導入の工程も流し直す)。**Xcode の製品版をまたぐ更新だけは例外**で、
     両機を同じ製品版に揃える人手の作業が要る(ベータの build 番号だけの違いは揃えなくても
     ディスパッチは止まらない)。macOS の更新は照合に掛からない)
 - モニターの見え方も伝える: **リモートのデバイスも手元と同じようにタイルに映る**
@@ -194,14 +206,16 @@ profile=`<実行プロファイル>`)で始め、`ft_run_status` で結果を引
   状態も映像も来ず**、タイルは「状態不明」のままになる —— 版合わせはディスパッチ
   だけの話ではない
 
-## 詰まったとき(頻出の3つ)
+## 詰まったとき(頻出)
 
 | 症状 | 原因 | 対処 |
 |---|---|---|
-| `git revision mismatch` | 手元とランナー機の版が違う | `fleetest remote setup <宛先>` を流し直す(align が手元の作業ツリーを直送して合わせる。**コミットも push も要らない**。中身が既に同じなら何もせずに終わる)。手元が古い側(`localBehind`)のときは手元を更新する |
+| `[fail] preflight: blocked` | ランナー機の前提が満たされていない(出力の理由行に原因が出る。Xcode のライセンス未同意・初回セットアップ未了・Xcode の欠落や版不足・macOS 26 未満・git/swift 欠落など。**人が入れるもの**) | **理由行をそのまま 🧑 に渡す**(`sudo xcodebuild -license accept` / `xcodebuild -runFirstLaunch` / Xcode の導入・更新など。代行しない)。済んだら同じコマンドを再実行 |
+| `[fail] reach` / `cannot reach` | ssh が通らない(ログイン画面なら下の `is sitting at the login window` の行) | ステップ1。sshd が動いているのに届かないなら、macOS の「すべての着信接続をブロック」(ファイアウォールが ON のとき OFF にする。確認は `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` が `disabled` ならここまで、`enabled` なら同 `--getblockall` が `disabled`)かルーターのポートを疑う |
+| `git revision mismatch` | 手元とランナー機の版が違う | `fleetest remote setup <登録名>` を流し直す(align が手元の作業ツリーを直送して合わせる。**コミットも push も要らない**。中身が既に同じなら何もせずに終わる)。手元が古い側(`localBehind`)のときは手元を更新する |
 | `FM alignment failed` / `FM resident alignment failed` | FM 常駐の切替・確認が未完了 | 使用中・保守ロック取得失敗なら処理終了後に再実行。安全な切替に非対応の旧常駐(通信版2・3)は自動停止しない。古い呼び手を止めて FM の利用終了を確認し、人手で一度だけ旧常駐を終了してから再実行する。常駐が手元より新しい場合は手元も更新。詳しくは docs/remote-runner-setup.md ステップ3。強制停止で押し切らない |
 | `toolchain mismatch` | 発行側の製品版に一致する Xcode がランナーに1つも無い(macOS は照合しない。ベータの build 番号だけの違いはこのエラーにならず `remote status` の TOOLCHAIN 欄に ⚠️(advisory)が出るだけで、ディスパッチは止まらない) | **`remote setup` では直らない**(Xcode の導入は GUI と sudo が要る)。🧑 に発行側と同じ Xcode 製品版を**ランナーの `/Applications` へ追加で**入れてもらう(既存の Xcode を消す必要はない。入れれば自動で選ばれる)。既存を置き換える運用にする場合だけ、フリートでは1台だけ更新して検証してから残りへ広げる |
-| `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | ランナーの `/Applications` に同じ製品版の Xcode が複数ある | 登録簿に pin する: `fleetest remote machines add <名前> --host <宛先> --developer-dir <使わせたい Xcode.app のパス>`(作業ベースディレクトリを変えている場合は `--dir <パス>` も付ける) |
+| `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | ランナーの `/Applications` に同じ製品版の Xcode が複数ある | 登録簿に pin する: `fleetest remote machines add <登録名> --host <宛先> --developer-dir <使わせたい Xcode.app のパス>`(作業ベースディレクトリを変えている場合は `--dir <パス>` も付ける) |
 | `could not tell which installed Xcode to dispatch with: none of the …` | ランナーに手元と一致する Xcode が1つも無い | 🧑 にその製品版の Xcode の導入を依頼する(既存の Xcode は消さなくてよい)。**pin では直らない** |
 | `is sitting at the login window` | ランナー機がログイン画面 | 🧑 に解錠+ログインを依頼(画面共有で可) |
 | `Cannot code-sign the bridge runner for a physical device` / `the keychain holding the signing key is locked in this session` | 実機 iPhone をランナー機で使うとき、署名鍵を持つキーチェーンが ssh セッションでロックされている(検索リスト全部に対する空パスワードの自動 unlock が効かない = 実パスワードが設定されている) | 🧑 に依頼: 署名鍵を**空パスワードの専用キーチェーン**へ移して検索リスト(`security list-keychains -d user`)に載せる(手順は docs/remote-runner-setup.md「うまくいかないとき」の同じ行)か、実機の run は GUI セッションから起こす。シミュレータだけなら無関係 |
@@ -214,17 +228,17 @@ profile=`<実行プロファイル>`)で始め、`ft_run_status` で結果を引
 ## 2台目以降を足すとき
 
 同じ手順を繰り返すだけ。**登録簿に名前を付けておく**(その名前をデバイスの `machine` に
-書くと、実行プロファイルの選択だけで行き先が決まる。`--runner <名前>` でも指せる):
+書くと、実行プロファイルの選択だけで行き先が決まる。`--runner <登録名>` でも指せる):
 
 ```
-fleetest remote machines add <名前> --host <宛先>
+fleetest remote machines add <登録名> --host <宛先>
 ```
 
-複数台へ一斉に流すなら**フリート**を作る(`TestProjects/<プロジェクト>/profiles/fleets/<名前>.json`。
+複数台へ一斉に流すなら**フリート**を作る(`TestProjects/<プロジェクト>/profiles/fleets/<フリート名>.json`。
 `host` は `"local"` か登録名だけで、ssh 宛先は書けない):
 
 ```
-fleetest run --project <プロジェクト> --fleet <名前>
+fleetest run --project <プロジェクト> --fleet <フリート名>
 ```
 
 (**フリートは CLI だけ**。試験的な機能で、実行プロファイルと併用せず機械ごとに別の実行として記録されるので、
@@ -248,8 +262,8 @@ CI から回すなら `--junit <パス>` を足す(全エントリが1ファイ�
   読むだけなので、特別な操作は要らない)
 - **コミットも push も要らない** —— align は手元の作業ツリー(未コミットを含む)をランナーへ直送する。
   ツール本体を変えたら align し直すまでディスパッチが止まる。中身が既に同じなら即終わる
-- 揃えてすぐ回すなら `fleetest run --runner <宛先> --align …`(手元が古い・分岐している・ランナーの状態が読めないときはランナーを巻き戻さずに止まる。`--tool-rev` を付けたときはこの確認を行わない)。
-  2台へ別の版を同時に回す(直した版と直す前の比較)には `fleetest remote align <宛先B> --tool-rev HEAD` と
-  `run --runner <宛先B> --tool-rev HEAD …`。どちらも1台のリモートへのディスパッチだけ(手元・`--fleet`・`--target`・複数マシンでは断られる)
+- 揃えてすぐ回すなら `fleetest run --runner <登録名> --align …`(手元が古い・分岐している・ランナーの状態が読めないときはランナーを巻き戻さずに止まる。`--tool-rev` を付けたときはこの確認を行わない)。
+  2台へ別の版を同時に回す(直した版と直す前の比較)には `fleetest remote align <登録名B> --tool-rev HEAD` と
+  `run --runner <登録名B> --tool-rev HEAD …`。どちらも1台のリモートへのディスパッチだけ(手元・`--fleet`・`--target`・複数マシンでは断られる)
 - リポジトリ外の回避策(`StrictHostKeyChecking` の無効化・ベースディレクトリを
   ランナー機のローカルインストールと同じ場所にする等)

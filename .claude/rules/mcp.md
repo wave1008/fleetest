@@ -102,6 +102,10 @@ paths:
   **ライブ操作の文言は人間向け**(拡張の UI を触っている人が読む)なので、MCP のエージェント向けの
   文言をそのまま写さない。**CLI 側だけ直しても受け手には届かない** —— 観測に注記を足したら
   `notes` 欄と ProtocolVersion、拡張の表示まで通す
+- **ツールを変えたら(スキーマ・説明・`serverInstructions`・応答・挙動)、そのツールに触れているスキルも読み直して同じ作業で直す**
+  (`grep -rn "<ツール名>" .claude/skills/` = 付属ファイル(fleetest-scenario の dsl-reference.md 等)も含む。とくに fleetest-operate・
+  fleetest-scenario・fleetest-mcp と、fleetest-setup ステップ7.6 の AGENTS.md の本文 = install.sh と組)。スキルはテストが文面を
+  固定しないので、古いままでも緑で通り、エージェントは古い手順に従う(実例: DR-355)
 - **書けないテストのための道具(外観・文字サイズの変更・Simulator の起こし直し・作成中に run 全体の機能を確かめる口 等)は足さない**(DR-227。足すなら1つずつ見直す)
 - **ツールを足す・経路を足すときは、同じ種類の操作が通る共有の門を通す**(2026-10-11 の掃討で、通っていない経路が10件出た。
   どれもビルドもテストも緑のまま)。①**ref で始点を指すジェスチャ**は `refGestureGuard`(ft_tap と同じ被覆。`verifiedRef` は中で通す)/
