@@ -51,12 +51,13 @@ extension StepExecutor {
                                                       inAppBridge: primaryCaptureOmitsSystemUI)
         return .failed(FailureTextLayout.appending(" — " + advice, to: message))
     }
-    /// 待ちの周回でアプリの木に相手が無いとき、**登録の無い**システムアラートが前面にあり、SpringBoard の木でロケータが解けるか。
-    /// true なら呼び手は待ちを打ち切る(撃つのは待ちの後のドライバ切替 = 解ける木の側)。払うのはアプリの木で外した周回だけ
-    /// (照会1問。前面に出ているときだけ木を1回)。登録がある間は `waitOutSystemUI` / `SystemUIGate` が担う・`select` は掴むだけなので見ない
     /// 待ちの周回でアラートを聞く間隔の下限。根拠: 打ち切りが遅れるのは最大この長さ(12 秒 → 約 1 秒)で、本物の待ちに足す照会は
     /// 1 秒に1問(SpringBoard への GET 1回)まで。尽きたとき = 照会しないだけ(待ちは従来どおり続く)
     static let unregisteredAlertCheckInterval: Duration = .seconds(1)
+
+    /// 待ちの周回でアプリの木に相手が無いとき、**登録の無い**システムアラートが前面にあり、SpringBoard の木でロケータが解けるか。
+    /// true なら呼び手は待ちを打ち切る(撃つのは待ちの後のドライバ切替 = 解ける木の側)。払うのはアプリの木で外した周回だけ
+    /// (照会1問。前面に出ているときだけ木を1回)。登録がある間は `waitOutSystemUI` / `SystemUIGate` が担う・`select` は掴むだけなので見ない
     /// **nil = 聞けなかった**(呼び手はこの待ちの間もう聞かない)。この照会は速さのためだけなので、落ちた跡(注記
     /// `.systemAlertProbeFailed` と理由)は残さない —— 残すと、照会の通らない構成(実機の token 無し等)で待った手が全部注記付きになる。
     /// 失敗時の1問(`annotatedWithSystemAlert`)は別に聞くので、落ちたステップの説明は従来どおり残る
