@@ -1275,6 +1275,15 @@ extension StepExecutor {
             return StepOutcome(status: .failed(  // 種別なし(背景のタップは撃った)
                 "the keyboard is still shown: \(tried); Enter was not sent: \(Self.withoutPressEnterRefusalPrefix(split.fact))"
                 + split.remedyLines))
+        } catch DriverError.badResponse(422, let body) where body.hasPrefix(Self.runnerPressEnterNoFocusPrefix) {
+            // XCUITest ランナーが「焦点の欄が無い」で Enter を撃たずに断った(xcuitest モード・inapp-boost の回送の両方)。
+            // ランナーの本文は pressEnter 向けの案内(「欄を叩いてから Enter を押せ」)なので、hideKeyboard の事実と対処に言い換える。
+            // 種別は付けない(背景のタップは撃った)
+            return StepOutcome(status: .failed(
+                "the keyboard is still shown: \(tried); Enter was not sent: nothing has keyboard focus (the keyboard stays up"
+                + " without a focused field, so Enter has no field to go to)"
+                + FailureTextLayout.remedyLine("Close it with the app's own control, or tap the input field the keyboard"
+                    + " belongs to and run hideKeyboard() again (Enter then goes to that field and fires its return-key action)")))
         }
         guard enter.status.isSuccess else {
             return StepOutcome(status: .failed("the keyboard was not closed: \(tried), and"

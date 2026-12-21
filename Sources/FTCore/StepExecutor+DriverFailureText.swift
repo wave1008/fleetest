@@ -72,6 +72,11 @@ extension StepExecutor {
     /// 同期相手: InAppBridge/Sources/InAppBridge.swift の pressEnter の断り(dylib は単体でコンパイルされ共有できない。`KeyboardDismissPointTests` が突き合わせる)
     static let pressEnterRefusalPrefix = "did not press Enter: "
 
+    /// XCUITest ランナーが焦点の無い Enter を断る 422 の本文の書き出し。hideKeyboard が自分の文言へ言い換える目印
+    /// 文言の整形だけに使う(failureKind・撃ち直しをこの一致で決めない)
+    /// 同期相手: Runner/FleetestRunnerUITests/BridgeRouter.swift の `handlePressEnter`(`KeyboardDismissPointTests` が突き合わせる)
+    static let runnerPressEnterNoFocusPrefix = "nothing has keyboard focus, so Enter has nowhere to go"
+
     static func withoutPressEnterRefusalPrefix(_ detail: String) -> String {
         detail.hasPrefix(pressEnterRefusalPrefix) ? String(detail.dropFirst(pressEnterRefusalPrefix.count)) : detail
     }

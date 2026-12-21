@@ -259,6 +259,50 @@ final class KeyboardDismissPointTests: XCTestCase {
         XCTAssertTrue(bridge.contains("\"\(StepExecutor.pressEnterRefusalPrefix)\""), "InAppBridge の pressEnter の断りの書き出しが変わった")
     }
 
+    /// XCUITest ランナーが焦点の無い Enter を 422 で断ったら、hideKeyboard は pressEnter 向けの本文をそのまま出さず、
+    /// 背景では閉じなかった事実と「焦点の欄が無い」を hideKeyboard の言葉で言う(Apple マップで検索の後に焦点の無いキーボードが残った形)
+    func testIOSHideKeyboardRephrasesTheRunnersNoFocusEnterRefusal() async throws {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [form()])
+        driver.keyboardFrame = keyboard
+        driver.tapProbeAnswer = background
+        driver.pressEnterError = DriverError.badResponse(status: 422, body: "nothing has keyboard focus, so Enter has nowhere to go."
+            + " Tap the input field first (or type into it), then press Enter")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("the keyboard is still shown: tapping"), message)
+        XCTAssertTrue(message.contains("Enter was not sent: nothing has keyboard focus"), message)
+        XCTAssertTrue(message.contains("hideKeyboard() again"), message)
+        XCTAssertFalse(message.contains("then press Enter"), message)
+        XCTAssertNil(outcome.failureKind)
+    }
+
+    /// inapp-boost モードの形: in-app の Enter が焦点無しの 409 → XCUITest へ回した Enter もランナーが 422 で断る。同じく言い換える
+    func testIOSHideKeyboardRephrasesTheRunnersNoFocusRefusalAfterTheInAppFallback() async throws {
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [form()])
+        let typeDriver = FakeAppDriver(name: "type", log: log, snapshotElements: [form()])
+        driver.keyboardFrame = keyboard
+        driver.tapProbeAnswer = background
+        driver.pressEnterError = DriverError.badResponse(status: 409, body: "could not fire Enter via the in-app bridge")
+        typeDriver.pressEnterError = DriverError.badResponse(status: 422, body: "nothing has keyboard focus, so Enter has nowhere to go."
+            + " Tap the input field first (or type into it), then press Enter")
+        let executor = StepExecutor(driver: driver, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(log.entries.contains("type.pressEnter(throws)"), log.entries.description)
+        XCTAssertTrue(message.contains("Enter was not sent: nothing has keyboard focus"), message)
+        XCTAssertFalse(message.contains("then press Enter"), message)
+        XCTAssertNil(outcome.failureKind)
+    }
+
+    /// 言い換えの目印はランナーの断りの本文と同じ文字列(ランナー側だけ変わると黙って pressEnter の文言に戻る)
+    func testRunnerPressEnterNoFocusPrefixMatchesTheRunnerBody() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let runner = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter.swift"), encoding: .utf8)
+        XCTAssertTrue(runner.contains("\"\(StepExecutor.runnerPressEnterNoFocusPrefix).\""), "ランナーの pressEnter の断りの書き出しが変わった")
+    }
+
     /// in-app ブリッジが「焦点の Flutter の欄のリターンキーは改行」と断ったら、hideKeyboard は XCUITest の Enter へ回さずに止める
     /// (回すと改行が入って値が変わり、閉じない = OI-245)。種別は付けない(背景のタップは撃った)
     func testIOSHideKeyboardDoesNotSendEnterWhenTheFocusedFieldsReturnKeyInsertsALine() async throws {
