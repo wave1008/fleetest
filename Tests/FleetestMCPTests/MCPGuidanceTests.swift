@@ -72,7 +72,9 @@ final class MCPGuidanceTests: XCTestCase {
         // instructions の一文だけでは Bench で 0/5 本、ft_batch の説明に起動からの例を足して 2/5 本(Bench/measurements.md 2026-12-21)
         let batch = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_batch" }
         XCTAssertTrue((batch?["description"] as? String)?.contains("When the request names the steps") == true)
-        XCTAssertTrue((batch?["description"] as? String)?.contains("tap 'General'; tap 'About'") == true)
+        XCTAssertTrue((batch?["description"] as? String)?.contains("tap 'General' scroll: .down; tap 'About' scroll: .down") == true)
+        // 見ていない相手に scroll: .down を付けないと、一覧の下に隠れた相手で外れて止まる(Bench の 5/5 本・2026-12-21 (6))
+        XCTAssertTrue((batch?["description"] as? String)?.contains("without it a hidden target misses") == true)
         // 起動の応答の末尾に、次の手をまとめるかを問う(DR-357)
         let hinted = MCPServer.appendingBatchHint([["type": "text", "text": "launched"]])
         XCTAssertEqual(hinted.count, 2)

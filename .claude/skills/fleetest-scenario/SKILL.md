@@ -162,7 +162,9 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
    手順に書かれていない相手(推測になる)の手前。外れた手でバッチは止まるので、返った画面から1手ずつ続ける。
    **起動からの手順を名指しされたときは `ft_launch` を別に撃たず `ft_batch` の `launch:` で1回にする**(`launch:` は `ft_launch` の本体を通すので、
    `ft_draft_scenario` の範囲もそこから始まる。期待値を読むために後で `launch:` 付きの `ft_batch` を撃つと範囲はそこからになるので、全体は `all: true`。
-   1手目は ref でなくセレクタ・最初の画面が遅いならその手に `waitSeconds:` を付ける = 例 `tap '一般' waitSeconds: 10`。`ft_batch` の最上位の `waitSeconds` ではない)。
+   1手目は ref でなくセレクタ。見ていない画面の相手には `scroll: .down` を付ける(見えていればそのまま押し、一覧の下に隠れていれば送って探す。
+   付けないと隠れた相手で外れて止まる)。最初の画面が遅いと分かっているときだけその手に `waitSeconds:` を付ける = 例 `tap '一般' waitSeconds: 10`。
+   `ft_batch` の最上位の `waitSeconds` ではない。外れた手はその秒数を待ってから止まる)。
    依頼文から手順を書き出して送る形は `/fleetest-operate` と同じ。
    途中の画面の木は返らない = その画面の `#id` は台帳に入らないので、途中の画面の `#id` を書くならその画面を撮る
    **最初の `ft_snapshot` に `interactiveOnly: true` を渡す**(以後の木を返す呼び出しにも引き継がれる)。レイアウトだけの行
