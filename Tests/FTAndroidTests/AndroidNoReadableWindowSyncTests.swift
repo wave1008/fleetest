@@ -56,6 +56,44 @@ final class AndroidNoReadableWindowSyncTests: XCTestCase {
                       "RootNotOnScreen は IllegalStateException(WAKEUP の再試行)より先に catch すること")
     }
 
+    /// 読みの最中に根の窓が消えた(アプリが落ちた)回は、消えた窓のキャッシュの木を返さず読み直す。
+    /// 返すと死んだアプリの木でセレクタが解決し、操作が前面の別アプリへ ok で届く(Emulator の負荷下で実測)。
+    /// 読み終わりの確かめが返す直前にあること・/snapshot が読み直しの口を通ること・読み直しが WAKEUP を撃たないことを固定
+    /// 照合は改行と字下げ込み(`// ` でコメントアウトした行に当たって緑のまま通らないように)
+    func testSnapshotRereadsWhenTheRootWindowLeftDuringTheRead() throws {
+        let builder = try String(contentsOf: repoRoot.appendingPathComponent(
+            "AndroidRunner/src/com/example/ftbridge/SnapshotBuilder.java"), encoding: .utf8)
+        guard let buildStart = builder.range(of: "static Result build("),
+              let check = builder[buildStart.upperBound...].range(
+                of: "\n        if (!isRootListedAmongWindows(ua, root)) throw new RootLeftDuringRead();"),
+              let ret = builder[buildStart.upperBound...].range(of: "return new Result(") else {
+            return XCTFail("build の読み終わりに根の窓の確かめ(RootLeftDuringRead)が無い")
+        }
+        XCTAssertTrue(check.lowerBound < ret.lowerBound, "読み終わりの確かめは結果を返す前に置くこと")
+        XCTAssertNil(builder[check.upperBound..<ret.lowerBound].range(of: "collect("),
+                     "確かめの後に木を読み足さないこと(読み足した分が確かめの外になる)")
+
+        let router = try routerSource
+        guard let start = router.range(of: "private BridgeHttpServer.Response handleSnapshot("),
+              let end = router[start.upperBound...].range(of: "\n    private ") else {
+            return XCTFail("handleSnapshot が見つからない(改名したら走査も直す)")
+        }
+        let snapshotBody = router[start.upperBound..<end.lowerBound]
+        XCTAssertNil(snapshotBody.range(of: "SnapshotBuilder.build("),
+                     "handleSnapshot は build を直に呼ばず buildRereadingIfRootLeft を通すこと")
+        XCTAssertEqual(snapshotBody.components(separatedBy: "buildRereadingIfRootLeft(").count - 1, 2,
+                       "初回と WAKEUP 後の再試行の両方で読み直しの口を通すこと")
+        guard let helper = router.range(of: "private SnapshotBuilder.Result buildRereadingIfRootLeft("),
+              let helperEnd = router[helper.upperBound...].range(of: "\n    }\n") else {
+            return XCTFail("buildRereadingIfRootLeft が見つからない")
+        }
+        let helperBody = router[helper.upperBound..<helperEnd.lowerBound]
+        XCTAssertTrue(helperBody.contains("\n        } catch (SnapshotBuilder.RootLeftDuringRead"), "窓が消えた回だけ読み直すこと")
+        XCTAssertEqual(helperBody.components(separatedBy: "\n            return SnapshotBuilder.build(").count - 1, 2,
+                       "読み直しは1回だけ(2回続けば 422)")
+        XCTAssertNil(helperBody.range(of: "KEYCODE_WAKEUP"), "窓が消えた回の読み直しで WAKEUP を撃たないこと")
+    }
+
     /// handleSnapshot の再試行も root=null なら 422 + NO_ACTIVE_WINDOW_ROOT を投げる
     /// (生の IllegalStateException を BridgeRouter.handle の総括 catch へ落とさない)
     func testSnapshotRetryFailureIsWrappedAs422() throws {
