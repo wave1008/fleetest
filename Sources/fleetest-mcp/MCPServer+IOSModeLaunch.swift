@@ -39,6 +39,16 @@ extension MCPServer {
         }
     }
 
+    /// 起動の応答の末尾に、次の手をまとめるかを問う1行。サーバは依頼文を見られないので判断はエージェントに委ねる。
+    /// 起動の直後 = 次の手を決める直前に必ず読まれる場所(Bench で手順を名指しした課題のまとめる率 4/10 → 8/10。DR-357)。
+    /// ft_batch の `launch:` からの起動は ftLaunch を直接呼ぶので付かない(既にまとめている)
+    static let batchHintAfterLaunch = "Next: if the request already names the next steps (\"open General, then About\") or this screen "
+        + "shows their targets, send them as ONE ft_batch, not one ft_tap per step."
+
+    static func appendingBatchHint(_ content: [[String: Any]]) -> [[String: Any]] {
+        content + [["type": "text", "text": batchHintAfterLaunch]]
+    }
+
     static let physicalDeviceReason = "inapp-boost is available for Simulators only (a physical device cannot be injected through MCP)"
 
     static func explicitInAppBoostRefusal(reason: String) -> String {

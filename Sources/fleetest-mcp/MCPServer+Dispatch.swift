@@ -1174,7 +1174,7 @@ extension MCPServer {
             return try await ftInstall(args)
 
         case "ft_launch":
-            return try await ftLaunch(args)
+            return Self.appendingBatchHint(try await ftLaunch(args))
 
         case "ft_open_url":
             return try await ftOpenUrl(args)

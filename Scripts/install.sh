@@ -970,6 +970,9 @@ servers["fleetest"] = {
     "command": "bash",
     "args": ["-c", 'exec "%s/Scripts/mcp-server.sh"' % tool_root],
     "env": {"FT_TOOL_ROOT": tool_root},
+    # Claude Code の遅延読み込み(tool search)でも全ツールを最初から読ませる。読み込みの往復(1回約4秒)が無くなり
+    # ft_batch を検索で見つけ損ねない。差は2手目以降で約 20〜24K トークン(DR-356)
+    "alwaysLoad": True,
 }
 with open(path, "w") as f:
     json.dump(data, f, indent=2, ensure_ascii=False)

@@ -120,6 +120,7 @@ written not to depend on any one agent's features, so an agent can simply read o
 | `fleetest-update` | pull in a newer version |
 | `fleetest-profiles` | create app / run profiles in one pass |
 | `fleetest-scenario` | author a test scenario (.swift) |
+| `fleetest-operate` | check before driving an app: send the steps the request names as one `ft_batch` |
 | `fleetest-mcp` | register only the MCP server |
 | `fleetest-remote-setup` | turn another Mac into a runner |
 

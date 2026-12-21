@@ -62,6 +62,46 @@ final class MCPGuidanceTests: XCTestCase {
         XCTAssertTrue(text.contains("'label&&[2]'"), "同じラベルの選び方を言うこと: \(text)")
     }
 
+    /// **依頼文が手順を名指ししていれば、見ていない画面を跨いでもまとめる**(DR-355)。相手は依頼文から来るので推測ではない。
+    /// シナリオ作成中も同じ(作成中の「1手ずつ」は手順が名指しされていないときだけ)
+    func testInstructionsBatchStepsSpelledOutByTheRequest() {
+        let text = MCPServer.serverInstructions
+        XCTAssertTrue(text.contains("When the request spells out the steps"), text)
+        XCTAssertTrue(text.contains("batch them across unseen screens too"), text)
+        XCTAssertTrue(text.contains("one call at a time unless the request names the steps"), text)
+        // instructions の一文だけでは Bench で 0/5 本、ft_batch の説明に起動からの例を足して 2/5 本(Bench/measurements.md 2026-12-21)
+        let batch = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_batch" }
+        XCTAssertTrue((batch?["description"] as? String)?.contains("When the request names the steps") == true)
+        XCTAssertTrue((batch?["description"] as? String)?.contains("tap 'General'; tap 'About'") == true)
+        // 起動の応答の末尾に、次の手をまとめるかを問う(DR-357)
+        let hinted = MCPServer.appendingBatchHint([["type": "text", "text": "launched"]])
+        XCTAssertEqual(hinted.count, 2)
+        XCTAssertEqual(hinted.last?["text"] as? String, MCPServer.batchHintAfterLaunch)
+        XCTAssertTrue(MCPServer.batchHintAfterLaunch.contains("send them as ONE ft_batch"))
+        let launch = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_launch" }
+        XCTAssertTrue((launch?["description"] as? String)?.contains("use ft_batch with launch: instead") == true)
+    }
+
+    /// **ft_batch だけは、利用者が `.mcp.json` の `alwaysLoad` を外しても最初から読まれる**(`_meta` の印。DR-356)。
+    /// 他のツールには付けない(付けるなら DR-356 の計測を読んでから。`claude -p` では印の効きを測れなかった)
+    func testOnlyBatchCarriesTheAlwaysLoadMark() {
+        let marked = MCPServer.toolDefinitions.compactMap { def -> String? in
+            guard let meta = def["_meta"] as? [String: Any], meta["anthropic/alwaysLoad"] as? Bool == true else { return nil }
+            return def["name"] as? String
+        }
+        XCTAssertEqual(marked, ["ft_batch"])
+    }
+
+    /// **全ツールの説明が 4,096 字に収まる**。利用者の `.mcp.json` は全ツールを最初から読ませる(DR-356)ので、Claude Code は
+    /// 最初から読むツールの説明を 4,096 字で切る(遅延読み込みなら 16,384 字)。超えた分は黙って届かない
+    func testEveryToolDescriptionFitsTheUpfrontLimit() {
+        for def in MCPServer.toolDefinitions {
+            let name = def["name"] as? String ?? "?"
+            let count = (def["description"] as? String ?? "").count
+            XCTAssertLessThanOrEqual(count, 4096, "\(name) の説明が \(count) 字で、最初から読むツールの上限 4,096 字を超えている")
+        }
+    }
+
     /// **手の選び方を変える段落は、クライアントが切る位置より手前に置く**。Claude Code は instructions の約 4,000 字より後ろを
     /// 落とし、後ろにあった ft_batch の段落は Bench の12本で1度も読まれなかった(Bench/measurements.md)。
     /// 段落を足して優先の文が押し出されたら、ここで落ちる(優先でない段落を後ろへ回すか削る)
@@ -69,6 +109,7 @@ final class MCPGuidanceTests: XCTestCase {
         let text = MCPServer.serverInstructions
         XCTAssertEqual(MCPServer.deliveredInstructionsPrefix, 3800)
         for phrase in ["Prefer selectors over refs", "'#list >> label'", "End the batch before a step",
+                       "When the request spells out the steps",
                        "known_caveats.md", "leave waitFor out"] {
             guard let range = text.range(of: phrase) else { return XCTFail("instructions に無い: \(phrase)") }
             let end = text.distance(from: text.startIndex, to: range.upperBound)
@@ -103,10 +144,12 @@ final class MCPGuidanceTests: XCTestCase {
     /// **案内は1箇所だけ**(2026-08-10 のスキーマ痩身)。個別ツールの説明へ同じ文言を複製すると、
     /// 全ツールぶん毎セッションのコンテキスト費用になる。
     /// **例外は ft_type の1本だけ**: 「押すと開く入力欄へ打つ」は押す前の木に欄が無く、instructions の案内では選ばれなかった
-    /// (Android の Bench で 0/5 本。Bench/measurements.md)。ft_type はその場面で必ず読み込まれる説明なので、そこで ft_batch を指す
+    /// (Android の Bench で 0/5 本。Bench/measurements.md)。ft_type はその場面で必ず読み込まれる説明なので、そこで ft_batch を指す。
+    /// **ft_launch も例外**: 依頼文が名指しした手順は起動から1回の ft_batch(`launch:`)にできるが、instructions と ft_batch の説明だけでは
+    /// 起動まで入れた run が 0/15 本、ft_launch の説明に1文足して 4/15 本(DR-355・Bench/measurements.md 2026-12-21)
     func testBatchGuidanceIsNotDuplicatedIntoEveryToolDescription() {
         let mentions = MCPServer.toolDefinitions.filter { def in
-            guard let name = def["name"] as? String, name != "ft_batch", name != "ft_type",
+            guard let name = def["name"] as? String, name != "ft_batch", name != "ft_type", name != "ft_launch",
                   let description = def["description"] as? String else { return false }
             return description.contains("ft_batch")
         }.compactMap { $0["name"] as? String }

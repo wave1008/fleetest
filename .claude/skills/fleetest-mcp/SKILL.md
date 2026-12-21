@@ -93,7 +93,8 @@ Xcode を同ベータへ揃えてフルリビルド。FoundationModels の ABI �
     "fleetest": {
       "command": "bash",
       "args": ["-c", "exec \"<ABS_TOOL_ROOT>/Scripts/mcp-server.sh\""],
-      "env": { "FT_TOOL_ROOT": "<ABS_TOOL_ROOT>" }
+      "env": { "FT_TOOL_ROOT": "<ABS_TOOL_ROOT>" },
+      "alwaysLoad": true
     }
   }
 }

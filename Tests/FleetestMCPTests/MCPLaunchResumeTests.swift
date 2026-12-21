@@ -34,8 +34,11 @@ final class MCPLaunchResumeTests: XCTestCase {
 
     /// resume を付けなければ従来どおり launch(退行が無いこと)
     func testWithoutResumeStillCallsLaunch() async throws {
-        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        let result = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
         XCTAssertEqual(driver.calls, ["launch(com.example.app)"])
+        // 起動の応答の末尾に「次はまとめるか」の1行が付く(呼び出しの経路を通して。DR-357)
+        // (最後は call が足す所要時間の行なので、要素のどれかで見る)
+        XCTAssertTrue(result.contains { $0["text"] as? String == MCPServer.batchHintAfterLaunch }, "\(result)")
     }
 
     /// resume でも launchedBundleIDs は更新される(以後の switchedAppNote 判定の基準)

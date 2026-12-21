@@ -148,8 +148,7 @@ extension MCPServer {
     /// 手の選び方を変える段落(セレクタ・ft_batch・書き方・推測で待たない)を前に、エラーや引数の説明で補える段落(共通引数・木のオプション)を後ろに置く
     static let serverInstructions = """
         Coordinates (x/y and frames) are always in ft_snapshot units — iOS=pt / Android=px — never \
-        screenshot pixels. Selector arguments use the DSL syntax: #id, a label, .type, a||b; quotes \
-        wrapped around the whole selector are stripped. A bare label must equal the whole label — \
+        screenshot pixels. Selector arguments use the DSL syntax: #id, a label, .type, a||b. A bare label must equal the whole label — \
         write text*, *text or *text* for a prefix, suffix or substring; waitFor on a bare label \
         ignores partial matches and runs to waitSeconds.
 
@@ -160,29 +159,30 @@ extension MCPServer {
         scenario line would pick is acted on and the reply says so (on iOS a profile's own app runs in inapp-boost, other targets in xcuitest; an unscoped [n] can differ between the two); if it \
         matches none, nothing is sent and the call is refused, naming any alert in front of the app.
 
-        Exploring included (but while writing a scenario, step through screens you have not seen one call at a time): \
+        Exploring included (but while writing a scenario, step through unseen screens one call at a time unless the request names the steps): \
         whenever the tree you just read already shows the targets of the next two or \
-        more steps, send them as one ft_batch — one call and one approval instead of one per step, and the \
-        reply is the screen after the last step. Typical: tap a field — or a box that opens a search screen — and type \
-        into it without reading the screen in between \
+        more steps, send them as one ft_batch — one call and one approval, and the \
+        reply is the screen after the last step. Typical: tap a field (or a box that opens a search screen) and type \
+        into it without reading in between \
         (tap '<box>'; type '<text>'; pressEnter — a type without a selector types into the field the tap focused; \
         Enter is a step of its own, not a type argument), or tap a tab \
         and then a control already on screen. If your client loads tool definitions on demand, load ft_batch \
         with ft_tap and ft_type. End the batch before a step whose target you have not seen yet (results that load \
-        after typing, a page that opens): a guessed target misses, costs its wait and stops the batch — read that \
-        screen in the batch's reply and continue from it. Every step after the first takes a selector, not a ref; when \
+        after typing, a page that opens): a guessed target misses, costs its wait and stops the batch — continue \
+        from the screen in its reply. When the request spells out the steps by their on-screen \
+        labels, they are given, not guessed: batch them across unseen screens too. Every step after the first takes a selector, not a ref; when \
         a label is on several elements, pick one with 'label&&[2]' (counted in the order of the tree you read; a bare \
         'label[2]' is read as literal text) or \
         a container scope '#list >> label'. Assertions and lifecycle commands (launchApp, clearAppData, …) are \
-        rejected and the run stops at the first failure. A batch that passes converts 1:1 into scenario lines.
+        rejected; the batch stops at the first failure. A batch that passes converts 1:1 into scenario lines.
 
-        Write scenarios the way a tester does: do not read source code (fleetest's Sources/ and Tests/, or the \
-        app's); the project's own scenarios (TestProjects/<project>/scenarios/) are the exception. Learn the app \
+        Write scenarios the way a tester does: do not read source code (fleetest's or the \
+        app's); the project's own scenarios (TestProjects/<project>/scenarios/) are fine. Learn the app \
         from its screens, the request and the project's docs/testbases/, and ask the user when that is not enough. \
         Learn fleetest from ft_dsl_commands and the docs in the fleetest clone (FT_TOOL_ROOT): \
         docs/user-docs/index.md and docs/commands.md. Before writing a scenario, always read \
         docs/user-docs/reference/writing/known_caveats.md (one line per caveat, including operations that stay \
-        green while doing the wrong thing; follow a line's link when it applies). If the docs do not answer, say \
+        green while doing the wrong thing; follow its link when it applies). If the docs do not answer, say \
         so in your report.
 
         Operation tools take snapshotAfter to append the resulting screen's tree: it is read \
@@ -319,7 +319,8 @@ extension MCPServer {
             + "their previous UI, so do not assume the first screen — check with ft_snapshot, or pass "
             + "snapshotAfter + waitFor an element only the expected screen has (right after launch can "
             + "still be the splash). iOS: com.apple.springboard attaches to the home screen without "
-            + "launching — use it to read the home screen or a system dialog", [
+            + "launching — use it to read the home screen or a system dialog. When the request names the steps "
+            + "after launch (\"open General, then About\"), use ft_batch with launch: instead (one call for both)", [
             "bundleId": bundleIdProperty,
             "resume": ["type": "boolean", "description": "Bring it to front WITHOUT terminating (state "
                 + "kept)"],
@@ -362,7 +363,7 @@ extension MCPServer {
             + "usually does on UIKit/SwiftUI but not on Compose/Flutter — do not retry pressEnter to close it. "
             + "To tap something that opens a field and type into it, use one ft_batch instead of ft_tap + ft_type: "
             + "tap '<what you tap>'; type '<text>' (no selector = the field the tap focused; add '; pressEnter' to submit). "
-            + "Not while writing a scenario: there, check each new screen", [
+            + "Not while writing a scenario, unless the request names the steps: there, check each new screen", [
             "text": ["type": "string", "description": "Omit to fire Enter only"],
             "pressEnter": ["type": "boolean", "description": "Fire the Enter/IME action (search, submit)"],
             "selector": selectorTargetProperty,
@@ -413,7 +414,9 @@ extension MCPServer {
             "maxSwipes": ["type": "integer", "description": "Swipe limit (default \(FlowStep.defaultMaxSwipes))"],
         ], extra: foldingProperties, required: ["selector"]),
         tool("ft_batch", "Run several operation/scroll DSL steps (tap, type, setPickerValue, scroll …) in one call and one approval, "
-            + "stopping at the first failure; replies with the screen after the last step. Arguments are quoted and "
+            + "stopping at the first failure; replies with the screen after the last step. When the request names the "
+            + "steps (\"open General, then About\"), send them as one call even across screens you have not read: "
+            + "launch: '<app>', steps: \"tap 'General'; tap 'About'\". Arguments are quoted and "
             + "space-separated, no parentheses or commas: type '#field' 'abc'; scrollTo '#item' "
             + "direction: .down (argument names as ft_dsl_commands prints). A passing batch converts "
             + "1:1 into scenario lines. Lifecycle/data-wiping commands and assertions are rejected. "
@@ -972,6 +975,12 @@ extension MCPServer {
         var definition: [String: Any] = ["name": name, "description": description, "inputSchema": schema]
         // 表に無いツールは annotations を持たない(ToolAnnotationsTests が落とす)
         if let effect = toolEffects[name] { definition["annotations"] = annotations(for: effect) }
+        if alwaysLoadedTools.contains(name) { definition["_meta"] = ["anthropic/alwaysLoad": true] }
         return definition
     }
+
+    /// Claude Code のツールの遅延読み込み(tool search)でも最初から定義を読ませるツール(`_meta` の印)。
+    /// 利用者の `.mcp.json` は install.sh がサーバの欄に `"alwaysLoad": true` を書き全ツールを最初から読ませる(DR-356。欄の値が印より勝つ)ので、
+    /// この印は利用者が欄を外したときの保険。最初から読むツールの説明は 4,096 字で切られる(`MCPGuidanceTests` が全ツールで固定)
+    static let alwaysLoadedTools: Set<String> = ["ft_batch"]
 }

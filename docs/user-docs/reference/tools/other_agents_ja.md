@@ -118,6 +118,7 @@ approval_mode = "prompt"
 | `fleetest-update` | 修正版の取り込み |
 | `fleetest-profiles` | アプリ/実行プロファイルの一括作成 |
 | `fleetest-scenario` | テストシナリオ(.swift)の作成 |
+| `fleetest-operate` | アプリを操作する前の確認(依頼文が指定している手順を1回の `ft_batch` で実行する) |
 | `fleetest-mcp` | MCP サーバーだけの登録 |
 | `fleetest-remote-setup` | 別の Mac をランナー機にする |
 

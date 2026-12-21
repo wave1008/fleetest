@@ -55,6 +55,8 @@ test(".mcp.json は bash -c(ログインシェルでない)で mcp-server.sh を
   assert.deepEqual(entry.args, ["-c", `exec "${root}/Scripts/mcp-server.sh"`]);
   assert.ok(!entry.args.some((a) => /^-\w*l/.test(a)), `-l(ログインシェル)が混ざっている: ${entry.args}`);
   assert.deepEqual(entry.env, { FT_TOOL_ROOT: root });
+  // Claude Code の遅延読み込みでも全ツールを最初から読ませる(DR-356)
+  assert.equal(entry.alwaysLoad, true);
 });
 
 test("既存の他サーバは残し、TOOL_ROOT の差し替えは REPLACED で報告する", () => {

@@ -33,6 +33,10 @@ server finds the Swift/Xcode toolchain even when the client starts it with a min
 `-l` (a login shell): any `echo` in `~/.bash_profile` lands on stdout and breaks the JSON-RPC handshake. `FT_TOOL_ROOT` points at the bridge assets, which is a
 different location from the working directory (your test package).
 
+For Claude Code, setup also writes `"alwaysLoad": true` in this entry, so all `ft_*` tools load at session start
+instead of being looked up on demand (no lookup round trip; `ft_batch` is always at hand). Other clients ignore or
+do not need this key.
+
 ## Common arguments
 
 Every device tool accepts the same targeting arguments:

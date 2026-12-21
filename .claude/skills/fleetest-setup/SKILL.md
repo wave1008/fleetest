@@ -367,7 +367,8 @@ products 未宣言でも `swift build --product fleetest-mcp` は暗黙 product 
     "fleetest": {
       "command": "bash",
       "args": ["-c", "exec \"<ABS_TOOL_ROOT>/Scripts/mcp-server.sh\""],
-      "env": { "FT_TOOL_ROOT": "<ABS_TOOL_ROOT>" }
+      "env": { "FT_TOOL_ROOT": "<ABS_TOOL_ROOT>" },
+      "alwaysLoad": true
     }
   }
 }

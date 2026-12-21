@@ -28,6 +28,7 @@ through [Update](../../update.md) or `/fleetest-update`.
 | `fleetest-update` | `/fleetest-update` | Take in the latest release: switch to it, resync `TestProjects/`/`Package.swift`, rebuild, reinstall the VSCode extension, and reload |
 | `fleetest-profiles` | `/fleetest-profiles` | Create app and run profiles together in one pass (asks for iOS/Android and the app's display name/ID, then picks or creates a device) |
 | `fleetest-scenario` | `/fleetest-scenario` | Author one Swift DSL scenario (`.swift`) in an already set-up project, from live exploration through compile verification |
+| `fleetest-operate` | `/fleetest-operate` | Before driving an app with the `ft_*` tools, list the steps the request names and send them as one `ft_batch` from launch (Claude Code picks it up on its own for such requests) |
 | `fleetest-mcp` | `/fleetest-mcp` | Register just the MCP server (`fleetest-mcp`) with your AI assistant (`.mcp.json` for Claude Code, the assistant's own settings file for Codex and others) — no VSCode extension, project creation, or profiles |
 | `fleetest-remote-setup` | `/fleetest-remote-setup` | Provision another Mac as a runner machine so scenarios can be dispatched to it over SSH |
 

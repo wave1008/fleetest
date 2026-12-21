@@ -33,6 +33,9 @@
 # `mustNotContain`(最終ファイルに残っていてはいけない文字列)と `lastRunMustNotContain`(最後の
 # ft_run_scenario の応答に出てはいけない文字列。例: 自己修復の印 🔧)も見る。
 #
+# `--skill <名前>` はそのスキルだけを入れて測る(スキルの効きの A/B)。
+# `--tool-search` は Claude Code のツールの遅延読み込みを入れたまま測る(利用者の既定。無いと全ツールを最初から読ませる = DR-353)。
+#
 # `--device <udid>` は**並列に回すとき**に使う: 課題の文面へ「このデバイスを使う」1行を添え、盤面の初期化
 # (resetSavedState)もそのデバイスだけに絞る。指定しないと全員が先頭のシミュレータを選び、初期化は全台の
 # アプリを落とすので、並列の別の run を壊す。文面が変わるので、比べるのは同じ --device 付きの run どうしだけ
@@ -58,6 +61,8 @@ DRY_RUN=0
 LIST=0
 MODEL=""
 DEVICE=""
+TOOL_SEARCH=false
+SKILL=""
 OUT=""
 TASKS=()
 VARIANT_NAMES=()
@@ -78,6 +83,8 @@ while [ $# -gt 0 ]; do
     --out) OUT="$2"; shift 2 ;;
     --model) MODEL="$2"; shift 2 ;;
     --device) DEVICE="$2"; shift 2 ;;
+    --tool-search) TOOL_SEARCH=true; shift ;;
+    --skill) SKILL="$2"; shift 2 ;;
     --tool-root) TOOL_ROOT="$(cd "$2" && pwd)"; shift 2 ;;
     --list) LIST=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -141,6 +148,14 @@ BIN="$TOOL_ROOT/.build/debug/fleetest-mcp"
 # 効いたかは各 run の起動イベント(memory_paths / skills / plugins)で集計が確かめる(isolated 列)
 BENCH_HOME="$HOME/.fleetest/bench"
 CWD="$BENCH_HOME/cwd"
+# `--skill <名前>` はスキルの効きを測る口: そのスキルだけを別の作業場所の .claude/skills/ へ写し、スキルを有効にして起動する
+# (集計の isolated 列は false になり「まっさらな読み手ではない」が出る = 写したスキルの分だけ。他のスキル・メモリは入らない)
+if [ -n "$SKILL" ]; then
+  [ -f "$TOOL_ROOT/.claude/skills/$SKILL/SKILL.md" ] || die "スキルが無い: $TOOL_ROOT/.claude/skills/$SKILL"
+  CWD="$BENCH_HOME/cwd-skill-$SKILL-$(printf '%s' "$TOOL_ROOT" | shasum | cut -c1-8)"
+  rm -rf "$CWD/.claude/skills"; mkdir -p "$CWD/.claude/skills"
+  cp -R "$TOOL_ROOT/.claude/skills/$SKILL" "$CWD/.claude/skills/"
+fi
 mkdir -p "$CWD"
 git -C "$CWD" rev-parse --show-toplevel >/dev/null 2>&1 \
   && die "作業場所が git の中にある($CWD)。Claude Code がそのリポジトリのメモリ・設定を読む"
@@ -289,6 +304,11 @@ drop: や lastN: で刈り込んでから、もう一度呼んでください。
     kind="$(task_field "$f" kind)"
     run_cwd="$CWD"
     allowed=mcp__fleetest
+    # スキルを入れた回はスキルを呼ぶ道具も許す。作成フロー(authoring)の作業場所にはスキルを写さないので組み合わせない
+    if [ -n "$SKILL" ]; then
+      [ "$kind" != authoring ] || die "--skill は作成フローの課題と組み合わせない($id)"
+      allowed="$allowed,Skill"
+    fi
     if [ "$kind" = authoring ]; then
       fixture="$(task_field "$f" fixture)"
       [ -d "$FIXTURE_DIR/$fixture" ] || die "フィクスチャが無い: $FIXTURE_DIR/$fixture"
@@ -312,11 +332,12 @@ drop: や lastN: で刈り込んでから、もう一度呼んでください。
       # **計測するサーバのツールを最初から全部読ませる**(`ENABLE_TOOL_SEARCH=false` = Claude Code のツールの遅延読み込みを切る。
       # `--strict-mcp-config` なので読まれるのは mcp.json のサーバだけ)。遅延読み込みのままだと、エージェントの最初のキーワード検索
       # (max_results 25〜30)から約45本のうち ft_snapshot 等が漏れ、読み込み直しの往復(1回約4秒・最大3回)が回ごとにばらつく。DR-353
-      set -- env ENABLE_TOOL_SEARCH=false claude -p "$prompt" \
+      # `--tool-search` は利用者の既定(遅延読み込みあり)で測る口。`_meta` の `anthropic/alwaysLoad` を付けたツールだけが最初から読まれる
+      set -- env ENABLE_TOOL_SEARCH="$TOOL_SEARCH" claude -p "$prompt" \
         --output-format stream-json --verbose \
         --mcp-config "$vdir/mcp.json" --strict-mcp-config \
         --allowedTools "$allowed" \
-        --setting-sources project --settings "$ISOLATION_SETTINGS" --disable-slash-commands \
+        --setting-sources project --settings "$ISOLATION_SETTINGS" $( [ -n "$SKILL" ] || echo --disable-slash-commands ) \
         --no-session-persistence \
         --max-turns "$max_turns"
       [ -z "$MODEL" ] || set -- "$@" --model "$MODEL"

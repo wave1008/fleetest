@@ -461,7 +461,8 @@ public enum ProjectScaffold {
             "fleetest": {
               "command": "bash",
               "args": ["-c", "exec \\"<CLONE_ABS>/Scripts/mcp-server.sh\\""],
-              "env": { "\(ProcessEnvironmentKey.toolRoot)": "<CLONE_ABS>" }
+              "env": { "\(ProcessEnvironmentKey.toolRoot)": "<CLONE_ABS>" },
+              "alwaysLoad": true
             }
           }
         }
