@@ -195,7 +195,7 @@ final class BridgeContractTests: XCTestCase {
             "AndroidRunner/build.sh": "b136074f6bd0753af9c4186ec066407492125748aef24dd13e6556cfd3c3524a",
             "AndroidRunner/src/com/example/ftbridge/BridgeHttpServer.java": "042e90f918e2b15e03293e881bd082bce59077921731929631101b6ded1b0eb4",
             "AndroidRunner/src/com/example/ftbridge/BridgeInstrumentation.java": "78fe5cc272782a091bbbc512d1693bed0a192cf363548699a586cb0f3d614824",
-            "AndroidRunner/src/com/example/ftbridge/BridgeRouter.java": "345778d992c246dae32c35be7821ed48d1b6f429b6753388c382e5783d47467e",
+            "AndroidRunner/src/com/example/ftbridge/BridgeRouter.java": "35e208d6985b4fb8c3486021f7b86a9fc71b9b1a17234615986e650ddf5353e6",
             "AndroidRunner/src/com/example/ftbridge/DisplayHeartbeat.java": "77528d6e36f12d477cc3dfe4d9920f5ce69ad7912bc2461b698ace89a0ba6808",
             "AndroidRunner/src/com/example/ftbridge/FirstFrameState.java": "378cd2f84f8fa12de57da78bc19354933bf10ef32691d0225c6950b52109770a",
             "AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java": "62bc8109fb910c1599621d85481fb58e3ea28160d23fedc8f263c950cd7ae20b",
@@ -205,7 +205,7 @@ final class BridgeContractTests: XCTestCase {
             "AndroidRunner/src/com/example/ftbridge/QuietWaiter.java": "f7716cd9c73f033b4c8d4c39d92c07937e38433cdad605e799ba4bc705f20ef5",
             "AndroidRunner/src/com/example/ftbridge/ResponseObserver.java": "f2f52a49eb907786fc7a60b89a1c89b87d417fd0e07de0c9b01054a820574f09",
             "AndroidRunner/src/com/example/ftbridge/ResponseProbe.java": "1c49c669fdc21ca27da02833f82e2f65f56dfd209b3264a8dbb2ab9f756801c1",
-            "AndroidRunner/src/com/example/ftbridge/SnapshotBuilder.java": "50cd223e834e9192976ff26d36bc2bf8d0ead130916459715af62442c425afab",
+            "AndroidRunner/src/com/example/ftbridge/SnapshotBuilder.java": "18eb854999bdb55001a92d2b65d696ca2d89376f7914b1aa4ba09bb7f9a50c59",
         ],
     ]
 

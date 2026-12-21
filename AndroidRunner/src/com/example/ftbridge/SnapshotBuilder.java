@@ -183,6 +183,14 @@ final class SnapshotBuilder {
         RootNotOnScreen() { super("the active window is not among the windows on screen"); }
     }
 
+    /** 読み始めに一覧に居た根の窓が、読み終えたときには一覧から消えていた(読みの最中にアプリが落ちた・窓が閉じた)。
+     *  中身は消えた窓のキャッシュで、返すと死んだアプリの木でセレクタが解決して操作が別のアプリへ届く
+     *  (実測 Emulator・負荷下: 強制終了の 5 秒後に元の木 13 行が返り、タップが前面の別アプリに ok で届いた)。
+     *  handleSnapshot は WAKEUP せずに読み直す(読みは撃ち直してよい) */
+    static final class RootLeftDuringRead extends IllegalStateException {
+        RootLeftDuringRead() { super("the window the UI tree was read from left the list of windows during the read"); }
+    }
+
     /**
      * 根の窓が一覧に載るまで読み直して返す。**回転・遷移の途中は一覧が一瞬追いつかない**ので、1回の不一致では断らない
      * (Emulator の回転の直後の読みで断って赤になった)。期限は根の待ちと同じ BUILD_ROOT_WAIT_MS で、
@@ -468,6 +476,8 @@ final class SnapshotBuilder {
             for (Rect overlay : hidden.overlays) overlayFrames.put(rectJSON(overlay));
             response.put("overlayWindowFrames", overlayFrames);
         }
+        // 読みの最後に確かめる(読み始めの rootSettledAmongWindows だけでは、読みの最中に消えた窓を通す)
+        if (!isRootListedAmongWindows(ua, root)) throw new RootLeftDuringRead();
         return new Result(response.toString(), centers, ids, types, virtualIds, hostKeys, pkg, screen);
     }
 

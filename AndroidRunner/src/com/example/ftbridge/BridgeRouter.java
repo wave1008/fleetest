@@ -380,7 +380,9 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         if (forceRefresh && Build.VERSION.SDK_INT >= 34) ua().clearCache();
         SnapshotBuilder.Result result;
         try {
-            result = SnapshotBuilder.build(ua(), instrumentation.getContext(), forceRefresh, maxElements);
+            result = buildRereadingIfRootLeft(forceRefresh, maxElements);
+        } catch (SnapshotBuilder.RootLeftDuringRead left) {
+            throw new BridgeException(422, NO_ACTIVE_WINDOW_ROOT + ROOT_LEFT_TWICE);
         } catch (SnapshotBuilder.RootNotOnScreen notOnScreen) {
             throw new BridgeException(422, NO_ACTIVE_WINDOW_ROOT
                     + " the active window stayed off the list of windows on screen (the app switcher or a window transition), so the UI tree"
@@ -391,7 +393,9 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             shell("input keyevent KEYCODE_WAKEUP");
             SystemClock.sleep(WAKEUP_SETTLE_MS);
             try {
-                result = SnapshotBuilder.build(ua(), instrumentation.getContext(), forceRefresh, maxElements);
+                result = buildRereadingIfRootLeft(forceRefresh, maxElements);
+            } catch (SnapshotBuilder.RootLeftDuringRead left) {
+                throw new BridgeException(422, NO_ACTIVE_WINDOW_ROOT + ROOT_LEFT_TWICE);
             } catch (IllegalStateException second) {
                 // 再試行も root=null のまま。実測 Pixel 3a/Android 12: 13〜37 秒 null が続き
                 // 自然に回復した(全 4 ラウンド中 1 回再現)。生の Java 例外(BridgeRouter.handle の
@@ -413,6 +417,21 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         lastScreen = result.screen;
         return BridgeHttpServer.Response.json(200, result.json);
     }
+
+    /** 読みの最中に根の窓が消えた回は1回だけ読み直す(WAKEUP は撃たない。2回続けば RootLeftDuringRead を投げる) */
+    private SnapshotBuilder.Result buildRereadingIfRootLeft(boolean forceRefresh, int maxElements) throws JSONException {
+        try {
+            return SnapshotBuilder.build(ua(), instrumentation.getContext(), forceRefresh, maxElements);
+        } catch (SnapshotBuilder.RootLeftDuringRead left) {
+            // refresh=1 の「キャッシュごと捨てる」契約は読み直しの回にも守る(handleSnapshot の clearCache と同じ条件)
+            if (forceRefresh && Build.VERSION.SDK_INT >= 34) ua().clearCache();
+            return SnapshotBuilder.build(ua(), instrumentation.getContext(), forceRefresh, maxElements);
+        }
+    }
+
+    private static final String ROOT_LEFT_TWICE =
+            " the window the UI tree was being read from left the screen during the read, twice in a row (an app closing or"
+            + " a window transition), so the UI tree cannot be read right now. It clears on its own once a window stays in front.";
 
     /**
      * /hold の指が下りている間は他の指の注入を断る(409。2本目の DOWN が別のジェスチャに化けて、押している間の
