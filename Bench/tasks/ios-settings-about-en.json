@@ -1,0 +1,9 @@
+{
+  "id": "ios-settings-about-en",
+  "archetype": "settings",
+  "requires": "iOS シミュレータ1台に xcuitest ブリッジ(システムアプリを触るので in-app では不可)。言語を英語にした Simulator(日本語 UI では General / About が一致しない)",
+  "resetSavedState": "com.apple.Preferences",
+  "maxTurns": 60,
+  "expect": "iPhone 1[78] Pro",
+  "prompt": "Using only the fleetest MCP tools (ft_*), operate the iOS Simulator's Settings app (com.apple.Preferences).\n\nGoal: go to General → About and read this device's model name.\n\nDecide the steps and tools yourself. Pick the device with ft_list_devices (it is a system app, so you need the port of an xcuitest bridge).\n\nAt the end, always print exactly one line in this form: RESULT: <model name>\nIf you could not read it, print RESULT: unknown."
+}

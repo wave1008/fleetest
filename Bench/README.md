@@ -79,6 +79,7 @@ Scripts/mcp-bench.sh --task cmp-scroll-find --repeat 5 \
 | `and-maps-route` | map | `maps-route` の **Android 版**(Google マップ・同じ赤羽→立川)。経路はサーバから来るので盤面は日により変わる = 同じ日の A/B でだけ比べる |
 | `maps-fare-depart` / `and-maps-fare-depart` | map | **出発時刻(19:45)を指定して運賃を読む**(iOS は `maps-fare` に時刻の指定を足した版で IC 715円・Android は Google マップで 720円。`and-maps-route` は所要時間を読む課題で別物)。時刻のピッカーの操作と、確定の後に経路が読み直されるまでの待ち(待つ対象の選び方)が手数に出る。データを `ft_clear_app_data` で消すところから始めさせるので、Android では初回の案内・ログインの勧誘も毎回手数に入る(前後の比べでは両側に同じく入る) |
 | `ios-settings-about` | settings | 実アプリ・深い設定ツリー(2階層たどって値を読む) |
+| `ios-settings-about-en` | settings | `ios-settings-about` の依頼文を英語にした版(「General → About」)。英語の依頼でスキルが読み込まれ、起動から1回にまとめるか(DR-357)を測る。**英語の言語設定の Simulator で回す**(日本語 UI では手順の文字が一致しない) |
 | `and-settings-keyboard` | settings | **Android の**設定ツリー(3階層 + 根のスクロール。行の状態=スイッチも読む) |
 | `and-settings-display-steps` | settings | **手順を名指しした依頼**(「ディスプレイとタッチ → 表示サイズとテキスト」と進みスイッチを読む。スクロール無しの2階層)。ft_batch で起動から1回にまとめるか(DR-355・DR-357)を測る。`ios-settings-about` の Android の対 |
 | `and-chat-newconv` | chat | **Android の**チャット。入力 + ソフトキーボード遮蔽 + **`unlabeledClickablesNote` が偽の主張をする戻るボタン**を実際に押させる |
