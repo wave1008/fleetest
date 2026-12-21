@@ -437,9 +437,11 @@ extension StepExecutor {
                     let retryDeadline = clock.now.advanced(by: .seconds(timeout))
                     var backoff = PollBackoff()
                     var attempt = 0
+                    var lastAlertCheck: ContinuousClock.Instant?
+                    var alertCheckable = true
                     // **「対象だけ動かない」でも待ちは打ち切らない**(送りをやめるだけ)。明示した待ちは書き手が「この間に
                     // 落ち着く」と言っている = スピナー等で立った印で残りを捨てると、落ち着く前の残像を叩く
-                    while resolved == nil || grabbedGhost(resolved), clock.now < retryDeadline {
+                    retryLoop: while resolved == nil || grabbedGhost(resolved), clock.now < retryDeadline {
                         toolWaitedForTarget = true
                         start = clock.now
                         try await Task.sleep(for: backoff.nextDelay())
@@ -470,6 +472,18 @@ extension StepExecutor {
                         traceAfterRescue()
                         if previous != nil { ghostRetries += 1 }
                         if stillUnmovedGhost() { ghostDidNotMove = true }
+                        // 相手が登録の無いシステムアラートのボタンなら、待ちを打ち切って下のドライバ切替(fallback の木)へ渡す。
+                        // 打ち切らないと、アプリの木を `waitSeconds` いっぱい探してからアラートを見る(Apple マップの起動直後の
+                        // `tap '許可しない' waitSeconds: 10` が 12 秒)
+                        // 照会は `unregisteredAlertCheckInterval` に1回まで(待ちの周回は最短 0.1 秒刻み = 毎周聞くと本物の待ちが照会の分だけ間延びする)
+                        if resolved == nil, alertCheckable, lastAlertCheck.map({ clock.now - $0 >= Self.unregisteredAlertCheckInterval }) ?? true {
+                            lastAlertCheck = clock.now
+                            switch await targetIsOnUnregisteredSystemAlert(step: step, action: action, phase: &phase) {
+                            case true?: break retryLoop
+                            case false?: break
+                            case nil: alertCheckable = false
+                            }
+                        }
                     }
                 }
             } else {

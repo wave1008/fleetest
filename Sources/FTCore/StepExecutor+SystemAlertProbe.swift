@@ -51,6 +51,33 @@ extension StepExecutor {
                                                       inAppBridge: primaryCaptureOmitsSystemUI)
         return .failed(FailureTextLayout.appending(" — " + advice, to: message))
     }
+    /// 待ちの周回でアプリの木に相手が無いとき、**登録の無い**システムアラートが前面にあり、SpringBoard の木でロケータが解けるか。
+    /// true なら呼び手は待ちを打ち切る(撃つのは待ちの後のドライバ切替 = 解ける木の側)。払うのはアプリの木で外した周回だけ
+    /// (照会1問。前面に出ているときだけ木を1回)。登録がある間は `waitOutSystemUI` / `SystemUIGate` が担う・`select` は掴むだけなので見ない
+    /// 待ちの周回でアラートを聞く間隔の下限。根拠: 打ち切りが遅れるのは最大この長さ(12 秒 → 約 1 秒)で、本物の待ちに足す照会は
+    /// 1 秒に1問(SpringBoard への GET 1回)まで。尽きたとき = 照会しないだけ(待ちは従来どおり続く)
+    static let unregisteredAlertCheckInterval: Duration = .seconds(1)
+    /// **nil = 聞けなかった**(呼び手はこの待ちの間もう聞かない)。この照会は速さのためだけなので、落ちた跡(注記
+    /// `.systemAlertProbeFailed` と理由)は残さない —— 残すと、照会の通らない構成(実機の token 無し等)で待った手が全部注記付きになる。
+    /// 失敗時の1問(`annotatedWithSystemAlert`)は別に聞くので、落ちたステップの説明は従来どおり残る
+    func targetIsOnUnregisteredSystemAlert(step: FlowStep, action: String, phase: inout PhaseAccumulator) async -> Bool? {
+        guard action != "select", step.locator != nil, !systemAlertWatchlist.isWatching, let fb = fallbackDriver else { return nil }
+        let notedBefore = noteCodesThisStep.contains(.systemAlertProbeFailed)
+        let reasonBefore = systemAlertProbeFailure
+        let probe = await probeSystemAlert(fb, phase: &phase)
+        if probe == nil {
+            if !notedBefore { noteCodesThisStep.remove(.systemAlertProbeFailed) }
+            systemAlertProbeFailure = reasonBefore
+            return nil
+        }
+        guard SystemUIGate.isCovered(probe) else { return false }
+        let clock = ContinuousClock()
+        let start = clock.now
+        defer { phase.snapshotMs += DurationConversion.milliseconds(clock.now - start) }
+        guard let tree = try? await fb.snapshot() else { return false }
+        return LocatorResolver.resolveDetailed(step: step, in: tree) != nil
+    }
+
     /// SpringBoard への1問(`GET /systemalert`)の**唯一の口**。**失敗は「アラート無し」ではない** ——
     /// nil を返して呼び手を「覆われていない」側へ倒すが、注記 `.systemAlertProbeFailed` と理由を残す
     /// (P2: 登録があるのに照会が落ちると、吸われた操作が注記なしの緑になっていた。実機 SE3)。
