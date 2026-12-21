@@ -1,0 +1,9 @@
+{
+  "id": "ios-settings-location-scroll",
+  "archetype": "settings",
+  "requires": "iOS シミュレータ1台に xcuitest ブリッジ(システムアプリを触るので in-app では不可)。日本語の Simulator。最初の画面で「プライバシーとセキュリティ」が下に隠れていること(iPhone 18 Pro の縦)・マップの位置情報が「使用中のみ」であること",
+  "resetSavedState": "com.apple.Preferences",
+  "maxTurns": 60,
+  "expect": "使用中のみ",
+  "prompt": "fleetest の MCP ツール(ft_*)だけを使って、iOS シミュレータの「設定」アプリ(com.apple.Preferences)を操作してください。\n\nゴール: 「プライバシーとセキュリティ」→「位置情報サービス」と進み、「マップ」の位置情報の許可(「常に」「使用中のみ」など)を読み取ること。\n\n手順や使うツールは自分で決めてください。デバイスは ft_list_devices で選びます(システムアプリなので xcuitest ブリッジのポートが要ります)。\n\n最後に必ず1行だけ次の形式で出力してください: RESULT: <許可>\n読み取れなかった場合は RESULT: unknown と出力してください。"
+}
