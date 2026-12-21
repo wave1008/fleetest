@@ -276,8 +276,8 @@ export const monitorStrings = {
   "monitor.remoteHosts.removeButton": { ja: "削除", en: "Remove" },
   // 設定タブ「更新する」の確認(モーダル)。webview では confirm が効かないのでホスト側で出す。
   "monitor.update.confirmMessage": {
-    ja: "fleetest を更新します。git pull・再ビルド・拡張の再インストールを行い、数分かかります。続けますか?",
-    en: "Update fleetest? It runs git pull, rebuild, and extension reinstall, and takes a few minutes.",
+    ja: "fleetest を更新します。新しい版の取得・再ビルド・拡張の再インストールを行い、数分かかります。続けますか?",
+    en: "Update fleetest? It fetches the new version, rebuilds it, and reinstalls the extension, and takes a few minutes.",
   },
   "monitor.update.confirmButton": { ja: "更新する", en: "Update" },
   // 「今すぐクリーンアップ」の確認(モーダル)。webview では confirm が効かないのでホスト側で出す。

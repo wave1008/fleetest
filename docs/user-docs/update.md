@@ -29,7 +29,7 @@ Press "Open Settings tab" in the notification (or click **fleetest** in the stat
 The "Updates" section shows the current and the new version. Press "Update now".
 
 ```
-Update fleetest? It runs git pull, rebuild, and extension reinstall, and takes a few minutes.
+Update fleetest? It fetches the new version, rebuilds it, and reinstalls the extension, and takes a few minutes.
 [Update]
 ```
 
