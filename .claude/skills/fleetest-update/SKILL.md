@@ -145,6 +145,7 @@ TOOL_ROOT で `swift build`。CLI 本体・拡張ランタイム・FTScenarioRun
 
 - **構成を問わず** `fleetest project sync`（TestProjects/ ↔ Package.swift マーカー再整合）を update.sh が行う
   (外部パッケージ構成でも、受け手の Package.swift に書かれたシナリオのパスは pull だけでは直らない)。
+  WORK_DIR に Package.swift が無い(MCP だけの導入)ときは `project sync skipped` と出して飛ばす(異常ではない)。
 - **外部パッケージ構成**の依存の解決:
   - `.package(path:)`（既定）: pull 済みソースを SPM が直接見るため反映済み。シナリオは実行時に
     自動ビルドされる（明示するなら WORK_DIR で `swift build --product fleetest-scenarios-<名>`）。

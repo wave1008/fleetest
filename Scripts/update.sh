@@ -240,8 +240,13 @@ fi
 # **依存の解決**だけで、**受け手の Package.swift に書かれたシナリオのパス**には効かない
 # (置き場の構成を変えると外部構成の受け手だけビルドが落ちる)。
 # syncManifest は external を明示的に扱う実装なので、両構成でそのまま安全に走る。
+# **WORK_DIR に Package.swift が無い(MCP だけの導入 = install.sh --skip-project)なら撃たない** —— 同期する相手が無く、
+# 撃つと毎回の更新で「project sync failed」の要らない警告になる
 FT="$TOOL_ROOT/.build/debug/fleetest"
-if [ -x "$FT" ]; then
+if [ -x "$FT" ] && [ ! -f "$WORK_DIR/Package.swift" ]; then
+  echo ""
+  echo "⏭️  project sync skipped: no Package.swift in $WORK_DIR (MCP-only install; nothing to resync)"
+elif [ -x "$FT" ]; then
   echo ""
   echo "==> fleetest project sync (resyncing TestProjects/ ↔ Package.swift)"
   # install.sh の ensure-settings 呼び出しが既に通っている以上ここで dyld が新たに失敗することは
