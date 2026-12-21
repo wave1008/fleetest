@@ -766,7 +766,8 @@ extension MCPServer {
         // 上書きより先に取れる
         let beforeBatch = launchBaselineStale.contains(Self.sessionKey(args)) ? nil : lastSnapshots[Self.sessionKey(args)]
         let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(batchDriver, args: args)
-        let executor = StepExecutor(driver: batchDriver, occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
+        let executor = StepExecutor(driver: batchDriver, fallbackDriver: systemUIFallbackDriver(args, isAndroid: isAndroid),
+                                    occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
                                     isAndroid: isAndroid, tunables: executionDefaults(args).tunables, uiFramework: uiFrameworkHint,
                                     containerInference: executionDefaults(args).containerInference,
                                     fastSwipe: executionDefaults(args).fastSwipe)
@@ -1008,6 +1009,7 @@ extension MCPServer {
                 }
             }
             if sentNothing { okLine += " (the keyboard was not shown; nothing was sent)" }
+            if let pressed = Self.pressedPointNote(outcome.trace) { okLine += pressed }
             // ft_double_tap と同じ但し書き(Compose は XCUITest ブリッジでダブルタップを受けない)。届かない確定した形は結論も passed にしない
             if plan.step.action == "doubleTap" {
                 let hint = iosModeHint("Compose Multiplatform", frameworkKey: .compose, "double tap", args: args)
@@ -1389,5 +1391,40 @@ extension MCPServer {
         }
         guard let settled = try await rereadIfEmptyOrBlank(final, reread: reread) else { return (unchangedNote, final) }
         return settled
+    }
+}
+
+extension MCPServer {
+    /// **ft_batch の手がシステムアラート(SpringBoard)のボタンも文字で引けるようにする**: DSL の xcuitest モードと同じく
+    /// SpringBoard 参照のドライバ(`SystemUIDriver` = セッションと ref を触らない `/systemui/*`)を fallbackDriver に渡す
+    /// (ScenarioRunnerMain の xcuitest 分岐と同じ)。渡さないと `tap '許可しない'` がアプリの木だけを探して「見つからない」になり、
+    /// シナリオでは通る同じ行が MCP では通らなかった(Apple マップの起動直後の位置情報のアラートで実地)。
+    /// 差し替えドライバ(テスト)・Android・in-app のセッションでは nil(inapp-boost の MCP は別のドライバが予備を持つ)
+    func systemUIFallbackDriver(_ args: [String: Any], isAndroid: Bool) -> AppDriver? {
+        guard makeDriver == nil, !isAndroid else { return nil }
+        let key = Self.sessionKey(args)
+        guard let port = Self.systemUIFallbackPort(bridge: bridges[key], connectedPort: connectedPorts[key]) else { return nil }
+        let repoRoot = try? RepoRoot.find()
+        let endpoint = repoRoot.map { BridgeEndpoint.load(port: port, repoRoot: $0) } ?? BridgeEndpoint(port: port)
+        return SystemUIDriver(port: endpoint.port, host: endpoint.host,
+                              physicalUDID: repoRoot.flatMap { BridgeDeviceRecord.load(port: port, repoRoot: $0) })
+    }
+
+    /// SpringBoard 参照のドライバを向けるポート(純粋)。**XCUITest のセッションのときだけ**繋いだポート(in-app のポートは
+    /// SpringBoard を見られない = 409)
+    static func systemUIFallbackPort(bridge: String?, connectedPort: UInt16?) -> UInt16? {
+        bridge == "xcuitest" ? connectedPort : nil
+    }
+}
+
+extension MCPServer {
+    /// **測る口**: 押した手の行に、押した要素・押した点・その点にある木の順で最後の要素(`tap-point-stack` の足跡の `c1`)を添える。
+    /// 判定には使わない。押し違えて ok になった手(覆いの下を押した・前の画面の同名の要素を押した)の原因を、行だけから見分けるため。
+    /// 足跡を残さない押し方(activate・in-app の断りの後・システムアラート)では何も足さない
+    static func pressedPointNote(_ trace: [StepTraceEntry]) -> String? {
+        guard let facts = trace.last(where: { $0.stage == StepTraceStage.tapPointStack.rawValue })?.facts,
+              let target = facts["target"], let point = facts["point"] else { return nil }
+        let top = facts["c1"].map { "; topmost other element there: \($0)" } ?? ""
+        return " (pressed \(target) at \(point)\(top))"
     }
 }
