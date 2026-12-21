@@ -447,7 +447,7 @@
   "devDependencies": {
     "@types/node": "^24.13.3",
     "@types/vscode": "^1.90.0",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
     "jsdom": "^29.1.1",
     "typescript": "^6.0.3"
@@ -455,5 +455,8 @@
   "dependencies": {
     "@vscode/debugadapter": "^1.65.0",
     "@vscode/debugprotocol": "^1.65.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }
