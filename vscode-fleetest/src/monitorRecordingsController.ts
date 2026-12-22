@@ -75,9 +75,9 @@ export class MonitorRecordingsController {
 
   /** 一覧は選択中のプロジェクト(fleetest.project の解決結果)だけ。未解決なら空で、選択から復帰させる。
    *  「(すべて)」選択中は全プロジェクト横断。
-   *  **前回の結果があれば先に refreshing:true で送り、読み込み後に差し替える** —— 列挙は run ごとの
-   *  ファイル読みで、拡張ホスト起動直後は他拡張と共有の libuv スレッドプールが埋まり 30 秒かかった
-   *  (単体では 0.2 秒。1 回の読みが平均 26ms 待たされ、それが run 数ぶん積み重なる)。 */
+   *  **前回の結果があれば先に refreshing:true で送り、読み込み後に差し替える** —— 列挙は
+   *  ファイル読みで、拡張ホスト起動直後は他拡張と共有の libuv スレッドプールが埋まり1回の読みが数十 ms 待たされる
+   *  (読む回数は recordingsStore.ts の listRecordingSessions が抑える)。 */
   async refreshSessions(): Promise<void> {
     const generation = ++this.refreshGeneration;
     const projects = listProjectCandidates(this.deps.workspaceRoot);

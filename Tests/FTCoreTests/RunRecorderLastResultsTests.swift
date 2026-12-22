@@ -98,6 +98,29 @@ final class RunRecorderLastResultsTests: XCTestCase {
         XCTAssertEqual(LastResultsStore.recordedCount(stateDir: stateDir), 0)
     }
 
+    /// 拡張(lastResults.ts)はプロファイルのディレクトリの更新時刻で読み直しを決める。その場で上書きする書き方では動かない
+    func testRecordReplacesTheFileSoTheDirectoryModificationTimeMoves() throws {
+        func stamp(_ url: URL) throws -> (inode: UInt64, mtime: [Int]) {
+            var s = stat()
+            guard lstat(url.path, &s) == 0 else { throw CocoaError(.fileReadNoSuchFile) }
+            return (UInt64(s.st_ino), [Int(s.st_mtimespec.tv_sec), Int(s.st_mtimespec.tv_nsec)])
+        }
+        let file = stateDir.appendingPathComponent("A.one")
+        for variant in [nil, "dark"] as [String?] {
+            // 控え(`.A.one.run`)の書き込みに頼らず、ID の記録だけで動くことを見る(runID なし)
+            func record(_ passed: Bool) {
+                LastResultsStore.record(stateDir: stateDir, unit: ScenarioUnitKey(id: "A.one", variant: variant), passed: passed,
+                                        runID: nil, declaredVariants: variant.map { [$0] } ?? [])
+            }
+            record(true)
+            let before = (try stamp(file), try stamp(stateDir))
+            record(false)
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "failed")
+            XCTAssertNotEqual(try stamp(file).inode, before.0.inode, "\(variant ?? "-")")
+            XCTAssertNotEqual(try stamp(stateDir).mtime, before.1.mtime, "\(variant ?? "-")")
+        }
+    }
+
     func testNothingFailedMessageSeparatesNeverRunFromAllPassed() {
         XCTAssertTrue(LastResultsStore.nothingFailedMessage(recordedCount: 0, failedCount: 0).contains("nothing has run"))
         XCTAssertTrue(LastResultsStore.nothingFailedMessage(recordedCount: 3, failedCount: 0)

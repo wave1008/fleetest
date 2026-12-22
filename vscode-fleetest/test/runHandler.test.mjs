@@ -150,6 +150,88 @@ test("readAllResults: プロファイルの走査順に関わらず failed が�
   }
 });
 
+// ---- readAllResults の控え(プロファイルのディレクトリの更新時刻が鍵) ----
+
+/** LastResultsStore.swift と同じ書き方(同じ階層の一時ファイル → rename)。 */
+function recordResult(profileDir, id, state) {
+  const temp = path.join(profileDir, `.tmp-${id}`);
+  fs.writeFileSync(temp, state);
+  fs.renameSync(temp, path.join(profileDir, id));
+}
+
+test("readAllResults: 読んだ後の書き込みが次の読みに出る(passed と failed は同じサイズ)", () => {
+  const dir = makeStateDir({ "A.S0010": "passed", "A.S0020": "passed" });
+  const profileDir = path.join(dir, "profileA");
+  assert.equal(readAllResults(dir).get("A.S0010"), "passed");
+  for (const state of ["failed", "passed", "failed"]) {
+    recordResult(profileDir, "A.S0010", state);
+    assert.equal(readAllResults(dir).get("A.S0010"), state);
+    assert.equal(readFailedScenarioIds(dir).has("A.S0010"), state === "failed");
+  }
+  assert.equal(readAllResults(dir).get("A.S0020"), "passed");
+});
+
+test("readAllResults: 変わっていないプロファイルのファイルは読み直さない", (t) => {
+  const dir = makeStateDir({ "A.S0010": "passed" });
+  const other = path.join(dir, "profileB");
+  fs.mkdirSync(other);
+  recordResult(other, "B.S0010", "failed");
+  readAllResults(dir);
+  const readFile = t.mock.method(fs, "readFileSync");
+  readAllResults(dir);
+  assert.equal(readFile.mock.callCount(), 0);
+  recordResult(other, "B.S0010", "passed");
+  assert.equal(readAllResults(dir).get("B.S0010"), "passed");
+  assert.deepEqual(readFile.mock.calls.map((c) => c.arguments[0]), [path.join(other, "B.S0010")]);
+});
+
+test("readAllResults: 返した Map を書き換えても次の読みに影響しない(absorbIntoSnapshot がその場で書き換える)", () => {
+  const dir = makeStateDir({ "A.S0010": "failed" });
+  const first = readAllResults(dir);
+  first.set("A.S0010", "passed");
+  first.delete("A.S0010");
+  assert.deepEqual([...readAllResults(dir)], [["A.S0010", "failed"]]);
+});
+
+test("readAllResults: 読めなかったファイルがある回は控えない(次の読みで拾う)", (t) => {
+  const dir = makeStateDir({ "A.S0010": "failed" });
+  t.mock.method(fs, "readFileSync", () => { throw new Error("EMFILE"); }, { times: 1 });
+  assert.equal(readAllResults(dir).size, 0);
+  assert.equal(readAllResults(dir).get("A.S0010"), "failed");
+});
+
+test("readAllResults: 読んでいる間の書き込みを次の読みで拾う", (t) => {
+  const dir = makeStateDir({ "A.S0010": "passed" });
+  const profileDir = path.join(dir, "profileA");
+  const readFile = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (...args) => {
+    const content = readFile(...args);
+    recordResult(profileDir, "A.S0010", "failed");
+    return content;
+  }, { times: 1 });
+  assert.equal(readAllResults(dir).get("A.S0010"), "passed");
+  assert.equal(readAllResults(dir).get("A.S0010"), "failed");
+});
+
+test("readAllResults: . 始まりの控えを ID と読まない", () => {
+  const dir = makeStateDir({ "A.S0010": "passed", ".A.S0010.run": "failed", ".lock": "" });
+  assert.deepEqual([...readAllResults(dir)], [["A.S0010", "passed"]]);
+});
+
+test("readAllResults: プロファイルの追加・削除・作り直しが次の読みに出る", () => {
+  const dir = makeStateDir({ "A.S0010": "passed" });
+  readAllResults(dir);
+  const added = path.join(dir, "profileB");
+  fs.mkdirSync(added);
+  recordResult(added, "A.S0010", "failed");
+  assert.equal(readAllResults(dir).get("A.S0010"), "failed");
+  fs.rmSync(added, { recursive: true });
+  assert.equal(readAllResults(dir).get("A.S0010"), "passed");
+  fs.mkdirSync(added);
+  recordResult(added, "B.S0010", "failed");
+  assert.deepEqual([...readAllResults(dir)].sort(), [["A.S0010", "passed"], ["B.S0010", "failed"]]);
+});
+
 // ---- resolveTargets ----
 // 空クラス(@Test なし。list-scenarios の emptyClasses)は testTree.ts が子の無い class ノードとして
 // 出す。children.size === 0 を leaf の根拠にすると `class:<folder>/<Class>` が --scenario として CLI に

@@ -11,7 +11,7 @@ import * as vscode from "vscode";
 import { type FleetestConfig, resolveProjectName } from "./config";
 import { t } from "./i18n";
 import { lastResultsDir, lookupKey, readAllResults, type ResultState } from "./lastResults";
-import { findLatestReport, reportsDir } from "./scenarioReports";
+import { indexLatestReports, latestReportIn, reportsDir } from "./scenarioReports";
 import { isContainerNodeId } from "./testTree";
 
 const DEBOUNCE_MS = 1000;
@@ -92,10 +92,7 @@ function findLeaf(items: vscode.TestItemCollection, id: string): vscode.TestItem
  * 無ければプレーンテキスト。location(テスト宣言位置)が無いとエディタの
  * インライン peek に出ず Test Results パネル限定になる(テストをクリックした時にリンクが
  * 見えない)ため、item の uri/range があれば付ける。 */
-function buildFailedMessage(
-  workspaceRoot: string, project: string, item: vscode.TestItem,
-): vscode.TestMessage {
-  const reportPath = findLatestReport(reportsDir(workspaceRoot, project), item.id);
+function buildFailedMessage(reportPath: string | undefined, item: vscode.TestItem): vscode.TestMessage {
   let message: vscode.TestMessage;
   if (!reportPath) {
     message = new vscode.TestMessage(t("workbench.lastResults.cliFailedNoReport"));
@@ -162,11 +159,15 @@ export function registerLastResultsSync(deps: LastResultsSyncDeps): LastResultsS
       return;
     }
     const run = controller.createTestRun(new vscode.TestRunRequest(), t("workbench.lastResults.testRunName"), false);
+    // 失敗の数だけ reports/ を列挙しない(全件が一度に来る起動直後の反映で秒単位の停止になる)
+    const reports = reportsDir(workspaceRoot, resolution.project);
+    const reportIndex = matches.some(({ state }) => state === "failed")
+      ? indexLatestReports(reports) : new Map<string, string>();
     for (const { item, state } of matches) {
       if (state === "passed") {
         run.passed(item);
       } else {
-        run.failed(item, buildFailedMessage(workspaceRoot, resolution.project, item));
+        run.failed(item, buildFailedMessage(latestReportIn(reportIndex, reports, item.id), item));
       }
     }
     run.end();

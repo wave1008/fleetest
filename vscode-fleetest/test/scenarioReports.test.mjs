@@ -94,6 +94,34 @@ test("listRecentReports: 複数シナリオを新しい順(ファイル名降順
   }
 });
 
+test("listRecentReports: 何件引いても reports/ の列挙は1回", (t) => {
+  const dir = makeDir();
+  try {
+    for (const slug of ["A_S0001", "B_S0001", "C_S0001"]) {
+      fs.writeFileSync(path.join(dir, `scenario-20260716-090000-000-${slug}.md`), "");
+    }
+    const readdir = t.mock.method(fs, "readdirSync");
+    assert.equal(listRecentReports(dir, new Set(["A.S0001", "B.S0001", "C.S0001"])).length, 3);
+    assert.equal(readdir.mock.callCount(), 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("listRecentReports: slug が衝突する ID はどちらからも同じ最新レポートが引ける", () => {
+  const dir = makeDir();
+  try {
+    fs.writeFileSync(path.join(dir, "scenario-20260716-090000-000-A_B_S0001.md"), "");
+    fs.writeFileSync(path.join(dir, "scenario-20260716-100000-000-A_B_S0001.md"), "");
+    assert.deepEqual(
+      listRecentReports(dir, new Set(["A_B.S0001", "A-B.S0001"])).map((r) => r.fileName),
+      ["scenario-20260716-100000-000-A_B_S0001.md", "scenario-20260716-100000-000-A_B_S0001.md"],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // Swift の ReportSlugContractTests.table と同じ表(片方だけ変えない)
 const SLUG_TABLE = [
   ["Demo.S0001", "Demo_S0001"],

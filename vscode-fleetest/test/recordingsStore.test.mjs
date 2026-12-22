@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -522,6 +523,133 @@ test("resolveSessionRunIDs: 鍵を共有する run を全部返す(鍵が無け�
       await resolveSessionRunIDs(root, "SampleApp", "20260826-010013Z-M1Ultra-ccc3"),
       ["20260826-010013Z-M1Ultra-ccc3"],
     );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---- 新しい順に上限まで読んで止める ----
+
+/** 2026-08-31T20:00:00Z から minute 分後の runID(月を跨ぐ並びを作れる起点)。 */
+function runIDAt(minute, hex) {
+  const at = new Date(Date.UTC(2026, 7, 31, 20, 0, 0) + minute * 60000).toISOString();
+  return `${at.replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}Z-${hex}`;
+}
+
+/** 録画なしの完了済み run(run.json だけ)。 */
+function writeFinishedRun(root, runID, extra = {}) {
+  writeJson(path.join(runDir(root, "SampleApp", runID), "run.json"), { finishedAt: "x", passed: 1, failed: 0, ...extra });
+}
+
+/** action の間に読もうとした run.json の runID を返す。 */
+async function readRunIDs(t, action) {
+  const spy = t.mock.method(fs.promises, "readFile");
+  syncBuiltinESMExports();
+  try {
+    await action();
+    return spy.mock.calls.map((c) => String(c.arguments[0])).filter((p) => p.endsWith("/run.json"))
+      .map((p) => path.basename(path.dirname(p)));
+  } finally {
+    spy.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+test("listRecordingSessions: 上限まで埋まり束の残りがあり得なければ、古い run は読まない", async (t) => {
+  const root = makeWorkspace();
+  try {
+    // 新しい側に束(鍵の1時間前まで = 60 件は読み進める)、古い側に 300 件
+    const group = runIDAt(400, "aaaaaaaa");
+    for (let i = 0; i < 400; i += 1) writeFinishedRun(root, runIDAt(i, "00000000"));
+    writeFinishedRun(root, runIDAt(401, "bbbbbbbb"), { runGroup: group });
+    let sessions;
+    const read = await readRunIDs(t, async () => { sessions = await listRecordingSessions(root); });
+    assert.equal(sessions.length, 50);
+    assert.equal(sessions[0].runID, runIDAt(401, "bbbbbbbb"));
+    assert.equal(sessions[49].runID, runIDAt(351, "00000000"));
+    assert.ok(read.includes(runIDAt(341, "00000000")), "束の残りがあり得る範囲(鍵の1時間前まで)は読む");
+    assert.ok(read.length < 150, `読んだ run: ${read.length}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("listRecordingSessions: 上限より下にある束の残り(月跨ぎ)まで読んで束ねる", async () => {
+  const root = makeWorkspace();
+  try {
+    const group = runIDAt(0, "aaaaaaaa");
+    const oldest = runIDAt(1, "bbbbbbbb");
+    const newest = runIDAt(400, "cccccccc");
+    writeFinishedRun(root, oldest, { runGroup: group });
+    for (let i = 2; i < 400; i += 1) writeFinishedRun(root, runIDAt(i, "00000000"));
+    writeFinishedRun(root, newest, { runGroup: group });
+    assert.notEqual(oldest.slice(0, 6), newest.slice(0, 6), "実験系: 月を跨いでいる");
+    const sessions = await listRecordingSessions(root);
+    assert.equal(sessions.length, 50);
+    assert.deepEqual(sessions[0].runIDs, [oldest, newest]);
+    assert.equal(sessions[0].passed, 2);
+    assert.deepEqual(await resolveSessionRunIDs(root, "SampleApp", newest), [oldest, newest]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("listRecordingSessions / resolveSessionRunIDs: 時計が遅れた機械の run(鍵より前の runID)も束に入る", async () => {
+  const root = makeWorkspace();
+  try {
+    const group = runIDAt(300, "aaaaaaaa");
+    const late = runIDAt(241, "dddddddd"); // 鍵の59分前
+    const local = runIDAt(301, "eeeeeeee");
+    writeFinishedRun(root, late, { runGroup: group });
+    writeFinishedRun(root, local, { runGroup: group });
+    for (let i = 0; i < 400; i += 1) writeFinishedRun(root, runIDAt(i, "00000000"));
+    const sessions = await listRecordingSessions(root);
+    // 新しい側の単独 run が 98 件あるので束は上限の外。上限の中へ入れて見る
+    assert.equal(sessions.some((s) => s.runGroup === group), false, "実験系: 束が上限の外にある");
+    for (let i = 330; i < 400; i += 1) fs.rmSync(runDir(root, "SampleApp", runIDAt(i, "00000000")), { recursive: true });
+    const bundle = (await listRecordingSessions(root)).find((s) => s.runGroup === group);
+    assert.deepEqual(bundle?.runIDs, [late, local]);
+    assert.deepEqual(await resolveSessionRunIDs(root, "SampleApp", local), [late, local]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("一覧と開く側の束が一致する: 鍵の1時間前より古い run・空の鍵の run は単独のセッション", async () => {
+  const root = makeWorkspace();
+  try {
+    const group = runIDAt(100, "aaaaaaaa");
+    const tooOld = runIDAt(39, "bbbbbbbb"); // 鍵の61分前
+    const edge = runIDAt(40, "cccccccc"); // ちょうど60分前
+    const local = runIDAt(101, "dddddddd");
+    const empty = [runIDAt(102, "eeeeeeee"), runIDAt(103, "ffffffff")];
+    for (const runID of [tooOld, edge, local]) writeFinishedRun(root, runID, { runGroup: group });
+    for (const runID of empty) writeFinishedRun(root, runID, { runGroup: "" });
+    const sessions = await listRecordingSessions(root);
+    assert.deepEqual(sessions.map((s) => s.runIDs), [[empty[1]], [empty[0]], [edge, local], [tooOld]]);
+    for (const session of sessions) {
+      for (const runID of session.runIDs) {
+        assert.deepEqual(await resolveSessionRunIDs(root, "SampleApp", runID), session.runIDs, `${runID} から開く`);
+      }
+    }
+    // 束に入らない run は、鍵を持たない run と同じ形で並ぶ
+    const { runID, runIDs, startedAt, ...lone } = sessions[3];
+    writeFinishedRun(root, runIDAt(38, "00000000"));
+    const { runID: r, runIDs: rs, startedAt: at, ...plain } = (await listRecordingSessions(root))[4];
+    assert.deepEqual(lone, plain);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("listRecordingSessions: 日時を読めない形の鍵があれば最後まで読む", async () => {
+  const root = makeWorkspace();
+  try {
+    writeFinishedRun(root, runIDAt(0, "bbbbbbbb"), { runGroup: "G1" });
+    for (let i = 1; i < 300; i += 1) writeFinishedRun(root, runIDAt(i, "00000000"));
+    writeFinishedRun(root, runIDAt(300, "cccccccc"), { runGroup: "G1" });
+    const [session] = await listRecordingSessions(root);
+    assert.deepEqual(session.runIDs, [runIDAt(0, "bbbbbbbb"), runIDAt(300, "cccccccc")]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

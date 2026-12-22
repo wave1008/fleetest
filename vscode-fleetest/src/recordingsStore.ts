@@ -31,7 +31,7 @@ export interface RecordingSessionSummary {
   readonly clipsFailed: number | null;
   /** 録画ソースが1本も使えなかったワーカー数(RecordingIndex.sourcesFailed)。 */
   readonly sourcesFailed: number | null;
-  /** 束ね鍵(run.json の runGroup)。単機の run では null = 束ねない。 */
+  /** 束ね鍵(sessionGroup)。束に入らない run では null。 */
   readonly runGroup: string | null;
 }
 
@@ -157,58 +157,122 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
+/** 1度に並列で読む run の数。読みは拡張ホスト全体で共有の libuv スレッドプール(既定4本)に並ぶので、増やしても速くならず
+ *  他の拡張を待たせ、一覧が埋まった後に捨てる読みも増える。
+ *  32 自体は比べて決めた値ではない(最適は未計測)。 */
+const READ_CHUNK = 32;
+
+/** 束の鍵より前まで探す幅。鍵は親の機械・runID は run を回した機械の時計なので、遅れた時計の機械の run は鍵より前に並ぶ。
+ *  これより大きくずれた機械の run は束に入らず、単独のセッションになる。
+ *  1時間は時計のずれの余裕で、必要な量は未計測(手元の記録では鍵より前の runID は0件)。大きくすると読み進める run が増える。 */
+const GROUP_CLOCK_SLACK_MS = 60 * 60 * 1000;
+
+/** その束の run があり得る最小の runID の先頭(これより小さい runID は束に入らない)。鍵の形は runID と同じ
+ *  (RunRecorder.makeRunGroupID)。形が違えば空文字 = 下限なし(全件を見る)。 */
+function groupFloor(group: string): string {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})Z/.exec(group);
+  if (m === null) {
+    return "";
+  }
+  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+  // ISO 8601(ミリ秒・Z 付き)→ runID の先頭と同じ yyyyMMdd-HHmmss
+  return new Date(at - GROUP_CLOCK_SLACK_MS).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+}
+
+/** この runID はこの鍵の束に入り得るか。**一覧の束ね・読み進めの停止・開くときの解決が同じ答えを使う**
+ *  (割れると、一覧に出ている run を開いた結果にその run が居なくなる)。 */
+function canBelongToGroup(runID: string, group: string): boolean {
+  return runID >= groupFloor(group);
+}
+
+/** run が入る束の鍵。鍵が無い・空・束に入り得ない(canBelongToGroup)run は null = 単独のセッション。 */
+function sessionGroup(meta: Record<string, unknown> | null, runID: string): string | null {
+  const group = stringField(meta, "runGroup");
+  return group === undefined || group === "" || !canBelongToGroup(runID, group) ? null : group;
+}
+
+interface RunRef {
+  readonly project: string;
+  readonly runID: string;
+  readonly runDir: string;
+}
+
+/** 名前だけを集めて新しい順(runID 降順)に並べる(run の中は読まない)。 */
+async function listRunRefs(workspaceRoot: string, projects: readonly string[]): Promise<RunRef[]> {
+  const refs: RunRef[] = [];
+  for (const project of projects) {
+    const runsDir = path.join(workspaceRoot, "TestProjects", project, "results", "runs");
+    for (const month of await listDirNames(runsDir)) {
+      const monthDir = path.join(runsDir, month);
+      for (const runID of await listDirNames(monthDir)) {
+        refs.push({ project, runID, runDir: path.join(monthDir, runID) });
+      }
+    }
+  }
+  return refs.sort((a, b) => (a.runID < b.runID ? 1 : a.runID > b.runID ? -1 : 0));
+}
+
+async function readSessionSummary(
+  ref: RunRef, aliases: ReadonlyMap<string, string>,
+): Promise<RecordingSessionSummary | null> {
+  const metaRaw = await readJson(path.join(ref.runDir, "run.json"));
+  const meta = isRecord(metaRaw) ? metaRaw : null;
+  const session = await readSessionIndex(ref.runDir, meta);
+  if (session === null) {
+    return null;
+  }
+  // isRecordingIndex は clipsAttempted/clipsFailed の型を検証しない(型不一致でも
+  // index 全体は有効なまま)ため、ここで record として再取得し stringField/numberField と同じ
+  // 寛容さで読む。
+  const indexRecord = session.index as unknown as Record<string, unknown>;
+  const machine = sessionMachineLabel(meta, aliases);
+  return {
+    project: ref.project,
+    runID: ref.runID,
+    runIDs: [ref.runID],
+    startedAt: stringField(meta, "startedAt") ?? ref.runID,
+    machine,
+    machines: machine === null ? [] : [machine],
+    passed: numberField(meta, "passed") ?? null,
+    failed: numberField(meta, "failed") ?? null,
+    recorded: session.recorded,
+    clipsAttempted: numberField(indexRecord, "clipsAttempted") ?? null,
+    clipsFailed: numberField(indexRecord, "clipsFailed") ?? null,
+    sourcesFailed: numberField(indexRecord, "sourcesFailed") ?? null,
+    runGroup: sessionGroup(meta, ref.runID),
+  };
+}
+
 /** セッションになる run(readSessionIndex)を新しい順(runID 降順)に列挙する。上限 SESSION_LIMIT 件。
- *  onlyProject を渡すとそのプロジェクトだけ(上限はそのプロジェクト内で数える)。省略で全プロジェクト横断。 */
+ *  onlyProject を渡すとそのプロジェクトだけ(上限はそのプロジェクト内で数える)。省略で全プロジェクト横断。
+ *  **上限に届いても、表示する束の残りの run があり得る間は読み進める**(止めると束の件数と代表の runID が欠ける)。 */
 export async function listRecordingSessions(
   workspaceRoot: string, onlyProject?: string,
 ): Promise<RecordingSessionSummary[]> {
   const aliases = await readMachineAliases(workspaceRoot);
-  const projectsDir = path.join(workspaceRoot, "TestProjects");
+  const projects = onlyProject === undefined
+    ? await listDirNames(path.join(workspaceRoot, "TestProjects")) : [onlyProject];
+  const refs = await listRunRefs(workspaceRoot, projects);
   const sessions: RecordingSessionSummary[] = [];
-  const projects = onlyProject === undefined ? await listDirNames(projectsDir) : [onlyProject];
-  for (const project of projects) {
-    const runsDir = path.join(projectsDir, project, "results", "runs");
-    for (const month of await listDirNames(runsDir)) {
-      const monthDir = path.join(runsDir, month);
-      for (const runID of await listDirNames(monthDir)) {
-        const runDir = path.join(monthDir, runID);
-        const metaRaw = await readJson(path.join(runDir, "run.json"));
-        const meta = isRecord(metaRaw) ? metaRaw : null;
-        const session = await readSessionIndex(runDir, meta);
-        if (session === null) {
-          continue;
-        }
-        // isRecordingIndex は clipsAttempted/clipsFailed の型を検証しない(型不一致でも
-        // index 全体は有効なまま)ため、ここで record として再取得し stringField/numberField と同じ
-        // 寛容さで読む。
-        const indexRecord = session.index as unknown as Record<string, unknown>;
-        const machine = sessionMachineLabel(meta, aliases);
-        sessions.push({
-          project,
-          runID,
-          runIDs: [runID],
-          startedAt: stringField(meta, "startedAt") ?? runID,
-          machine,
-          machines: machine === null ? [] : [machine],
-          passed: numberField(meta, "passed") ?? null,
-          failed: numberField(meta, "failed") ?? null,
-          recorded: session.recorded,
-          clipsAttempted: numberField(indexRecord, "clipsAttempted") ?? null,
-          clipsFailed: numberField(indexRecord, "clipsFailed") ?? null,
-          sourcesFailed: numberField(indexRecord, "sourcesFailed") ?? null,
-          runGroup: stringField(meta, "runGroup") ?? null,
-        });
-      }
+  let top: RecordingSessionSummary[] = [];
+  for (let at = 0; at < refs.length; at += READ_CHUNK) {
+    const chunk = await Promise.all(
+      refs.slice(at, at + READ_CHUNK).map((ref) => readSessionSummary(ref, aliases)));
+    sessions.push(...chunk.filter((s) => s !== null));
+    top = mergeSessionsByRunGroup(sessions).slice(0, SESSION_LIMIT);
+    const next = refs[at + READ_CHUNK];
+    if (next !== undefined && top.length === SESSION_LIMIT
+        && top.every((s) => s.runGroup === null || !canBelongToGroup(next.runID, s.runGroup))) {
+      break;
     }
   }
-  sessions.sort((a, b) => (a.runID < b.runID ? 1 : a.runID > b.runID ? -1 : 0));
-  return mergeSessionsByRunGroup(sessions).slice(0, SESSION_LIMIT);
+  return top;
 }
 
 /**
  * **同じ実行から分かれた run を1セッションに束ねる**(docs/results-json.md の runGroup)。
  * デバイスが複数の機械にまたがるプロファイルは機械ごとに別 run になるため、束ねないと
- * 「Mac ごとにセッションが並ぶ」。鍵を持たない run(単機・runGroup 導入前の記録)は
+ * 「Mac ごとにセッションが並ぶ」。束に入らない run(`sessionGroup` が null)は
  * **束ねない** —— profile 名と開始時刻からの推測は、同じプロファイルの連続実行や
  * 機械間の時計ずれで別の実行を混ぜるので採らない。
  * 入力は runID 降順。代表は**最も古い run**(親が最初に起こした = 一覧の並びと同じ基準)。
@@ -265,28 +329,28 @@ function combineSessions(
 }
 
 /**
- * runID と同じセッション(= 同じ runGroup)を構成する run をすべて返す(runID 昇順)。
- * 鍵が無ければその run 単体。**再生ビューを開くときの解決はここだけ** —— webview から
+ * runID と同じセッション(= 同じ sessionGroup)を構成する run をすべて返す(runID 昇順)。
+ * 束に入らない run はその run 単体。**再生ビューを開くときの解決はここだけ** —— webview から
  * 受け取った一覧を信じずにディスクから引き直す(一覧は古くなりうる)。
  */
 export async function resolveSessionRunIDs(
   workspaceRoot: string, project: string, runID: string,
 ): Promise<string[]> {
   const meta = await readJson(path.join(runDirFor(workspaceRoot, project, runID), "run.json"));
-  const group = stringField(isRecord(meta) ? meta : null, "runGroup");
-  if (group === undefined || group === "") {
+  const group = sessionGroup(isRecord(meta) ? meta : null, runID);
+  if (group === null) {
     return [runID];
   }
-  const runsDir = path.join(workspaceRoot, "TestProjects", project, "results", "runs");
+  const refs = (await listRunRefs(workspaceRoot, [project])).filter((ref) => canBelongToGroup(ref.runID, group));
   const found: string[] = [];
-  for (const month of await listDirNames(runsDir)) {
-    const monthDir = path.join(runsDir, month);
-    for (const candidate of await listDirNames(monthDir)) {
-      const candidateMeta = await readJson(path.join(monthDir, candidate, "run.json"));
-      if (stringField(isRecord(candidateMeta) ? candidateMeta : null, "runGroup") === group) {
-        found.push(candidate);
+  for (let at = 0; at < refs.length; at += READ_CHUNK) {
+    const chunk = refs.slice(at, at + READ_CHUNK);
+    const metas = await Promise.all(chunk.map((ref) => readJson(path.join(ref.runDir, "run.json"))));
+    metas.forEach((candidate, i) => {
+      if (sessionGroup(isRecord(candidate) ? candidate : null, chunk[i]!.runID) === group) {
+        found.push(chunk[i]!.runID);
       }
-    }
+    });
   }
   return found.length === 0 ? [runID] : found.sort();
 }
