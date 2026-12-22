@@ -23,7 +23,7 @@ paths:
   - "Sources/fleetest/HooksCommand.swift"
   - "Sources/fleetest/InterruptRelay.swift"
   - "Sources/fleetest/MachineFanoutFrontHalf.swift"
-  - "Sources/fleetest/ProfileRunner.swift"
+  - "Sources/fleetest/ProfileRunner*.swift"
   - "Sources/fleetest/RunHookRunner.swift"
   - "Sources/fleetest/RunnerProfileTransfer.swift"
   - "Tests/**/*Remote*.swift"
@@ -47,6 +47,9 @@ paths:
   - "Tests/FleetestTests/DispatchRefusalReportTests.swift"
   - "Tests/FTCoreTests/MachineDispatchTests.swift"
   - "Tests/FleetestTests/RunProfileMachineDispatchTests.swift"
+  - "Sources/fleetest/AndroidDeviceKindResolver.swift"
+  - "Sources/fleetest/DeviceRequirementFanout.swift"
+  - "Sources/fleetest/IOSDeviceKindResolver.swift"
 ---
 
 # リモート(SSH ディスパッチ・登録簿・Xcode の選択・run 前後のスクリプト) の規律
@@ -87,6 +90,8 @@ paths:
     **補正は Homebrew の2つだけなので、fleetest が呼ぶ外部の道具は素の名前を PATH 任せで撃たず Locator を通す**
     (`AdbLocator` / `BundletoolLocator`。ランナー機の道具は `~/.local/bin` にあることがあり、素の名前を PATH 任せで撃つと
     非対話 ssh から見えず供給が落ちる)
+  - **ssh 越しのコマンドにグロブを書かない**(相手は zsh。`for w in <マッチ無し>` は**シェルごと
+    落ちて後続の文が全部消える**)—— 一覧は `find … 2>/dev/null` で作る → MN-3.5
   - **子プロセスを spawn する経路を足したら中断のリレーも足す**(`InterruptRelay`)。
     **async 文脈でパイプを行読みするときは `FTRemote.PipeLinePump`**(semaphore の `wait` を
     async 文脈に書かない = Swift 6 でエラー。同期関数の既存2箇所は据え置き)。

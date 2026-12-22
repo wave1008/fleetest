@@ -42,6 +42,16 @@ paths:
   - "Tests/FTCoreTests/AndroidPackageInspectorTests.swift"
   - "Tests/FTCoreTests/AppUIFrameworkQueryTests.swift"
   - "Tests/FTCoreTests/ElementInfoCodingTests.swift"
+  - "Sources/FTCore/StepExecutor+Assert.swift"
+  - "Sources/FTCore/StepExecutor+FindImage.swift"
+  - "Sources/FTCore/StepExecutor+TypeClear.swift"
+  - "Sources/FTCore/ContainerRedirect.swift"
+  - "Sources/FTCore/ExplicitScrollFrame.swift"
+  - "Sources/FTCore/ScrollGeometry*.swift"
+  - "Sources/FTCore/ScrollSearch*.swift"
+  - "InAppBridge/Sources/InAppBridge.swift"
+  - "Runner/FleetestRunnerUITests/BridgeRouter+Snapshot.swift"
+  - "Sources/FTBridgeClient/InAppDriver.swift"
 ---
 
 # UI フレームワーク判定・容器推定・スクロールの端 の規律

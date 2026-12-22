@@ -27,6 +27,9 @@ paths:
   - "Tests/FTCoreTests/ServiceGatewayTests.swift"
   - "Tests/FleetestTests/RunHook*.swift"
   - "docs/sandbox-seatbelt.md"
+  - "Sources/FTCore/RunHookHost.swift"
+  - "Sources/fleetest/ProfileRunner+Supply.swift"
+  - "Sources/fleetest-services/**"
 ---
 
 # サンドボックス・compose のサービス・run 前後のスクリプトの枠 の規律

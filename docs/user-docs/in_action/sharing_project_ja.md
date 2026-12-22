@@ -47,7 +47,7 @@ TestProjects/*/workspace/apps/
 | `TestProjects/<プロジェクト>/vision/`(分類器の学習用画像。あれば)<br>`TestProjects/<プロジェクト>/workspace/data/`(`run-setup.sh` が使うシード。秘密を含まないもの)<br>`TestProjects/<プロジェクト>/docs/`(あれば) | `TestProjects/*/workspace/apps/`(run のたびにアプリの束が複製される) |
 | `TestProjects/<プロジェクト>/workspace/scripts/compose.yaml`(サーバーの宣言。[アプリが依存するサービス](../reference/writing/services_ja.md)) | `.mcp.json`(絶対パスを含むので Mac ごとに違う。`.gitignore` には自動では入らないので、`git add` しないか自分で足す) |
 | | `~/.config/fleetest/` の中身(作業フォルダの外にあり、そもそも git に入らない) |
-| | `.vscode/settings.json`・`.claude/settings.json`(クローンの絶対パスを含む。入れるなら2人目が自分のパスへ書き直す) |
+| `.vscode/settings.json`(中の `fleetest.binaryPath` が相対パスのとき。クローンが作業フォルダの隣か中にあれば、`fleetest init` が相対パスで書く) | `.claude/settings.json` と、`fleetest.binaryPath` が絶対パスの `.vscode/settings.json`(クローンの絶対パスを含む。入れるなら2人目が自分のパスへ書き直す) |
 
 - `results/` は `.gitignore` が外します。結果 JSON を共有したいときは、同じ `results/runs/<月>/<runID>/` の下に
   **画面の文字が写る録画**も入ることを知ったうえで、入れるものを選んでください([テスト結果に何が残るかを確認する](../security/test_outputs_ja.md))。
@@ -70,6 +70,7 @@ Package.swift の .package(path:) が絶対パスなら ../fleetest に直して
 
 ```bash
 git add Package.swift .gitignore TestProjects/*/scenarios TestProjects/*/profiles TestProjects/*/workspace/scripts TestProjects/*/dataset TestProjects/*/vision TestProjects/*/docs TestProjects/*/workspace/data   # 無いパスは git add がエラーにするので、ある分だけ足す
+git add .vscode/settings.json   # 中の fleetest.binaryPath が相対パスのときだけ
 git status --short           # reports/ と results/ が入っていないことを確認する
 git commit -m "Add fleetest test project"
 git push
@@ -110,7 +111,8 @@ https://github.com/wave1008/fleetest をこのフォルダの隣に clone して
 <br>
 
 セットアップが終わったら、`Package.swift` の `.package(path:)` が自分のクローン(隣に clone したなら `../fleetest`)を
-指しているか確認します。
+指しているか確認します。`.vscode/settings.json` も共有されていれば、中の `fleetest.binaryPath` が同じクローン
+(そのパス + `/.build/debug/fleetest`)を指しているかも確認します。
 
 期待する結果:
 

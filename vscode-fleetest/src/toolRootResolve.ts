@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { workspaceCandidates } from "./binaryPathResolve";
 
 /** クローンであることの判別に使うディレクトリ(受け手のパッケージには存在しない)。 */
 const CLONE_MARKER = path.join("Sources", "FTScenarioRunner");
@@ -43,9 +44,9 @@ export function resolveToolRoot(workspaceRoot: string): string | undefined {
   candidates.push(path.join("..", "fleetest"));
 
   for (const candidate of candidates) {
-    const abs = path.isAbsolute(candidate) ? candidate : path.join(workspaceRoot, candidate);
-    if (isCloneRoot(abs)) {
-      return abs;
+    const found = workspaceCandidates(workspaceRoot, candidate).find(isCloneRoot);
+    if (found) {
+      return found;
     }
   }
   return undefined;

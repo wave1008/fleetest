@@ -254,11 +254,13 @@ public enum ProjectScaffold {
     /// 受け手のパッケージに `.vscode/settings.json` を書く(fleetest init から呼ぶ)。
     /// `fleetest.project`/`fleetest.binaryPath` を自動設定し、受け手の手動設定を不要にする。
     /// projectName が nil なら `fleetest.project` は書かない(拡張が単一/既定プロジェクトを自分で解決する。
-    /// 既存の値も消さない)。
+    /// 既存の値も消さない)。binaryPath は Package.swift の `.package(path:)` と同じ規則(`dependencyPath`)で書く =
+    /// クローンが隣・中なら相対(拡張は作業フォルダ基準で解く。install.sh は絶対パスを渡すので、そのまま書くと git で共有した別の Mac で外れる)。
+    /// toolRoot は Package.swift に使ったのと同じ URL を渡す(別々に絶対化すると、リンクや `~` で2つの値が割れる)。
     /// 既存ファイルが JSON としてパースできない(VSCode の settings.json は JSONC のことがある)場合は
     /// 触らず警告のみ出して false を返す(init 全体を失敗させない)
     public static func writeVSCodeSettings(
-        packageRoot: URL, fleetestPath: String?, projectName: String?
+        packageRoot: URL, toolRoot: URL?, projectName: String?
     ) throws -> Bool {
         let dir = packageRoot.appendingPathComponent(".vscode")
         let url = dir.appendingPathComponent("settings.json")
@@ -278,8 +280,9 @@ public enum ProjectScaffold {
         if let projectName {
             settings["fleetest.project"] = projectName
         }
-        if let fleetestPath {
-            settings["fleetest.binaryPath"] = "\(fleetestPath)/.build/debug/fleetest"
+        if let toolRoot {
+            settings["fleetest.binaryPath"] = dependencyPath(toolRoot: toolRoot, packageRoot: packageRoot)
+                + "/.build/debug/fleetest"
         }
 
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -289,12 +292,10 @@ public enum ProjectScaffold {
         return true
     }
 
-    /// 受け手のパッケージの .gitignore に SwiftPM ビルド成果物と実行レポートの ignore を冪等に足す
-    /// (fleetest init から呼ぶ)。無ければ作成、あれば欠けている行だけ追記。戻り値は追記した行(全部揃って
-    /// いれば空 = 何も書かない)
     /// `fleetest init` が Package.swift に書く `.package(path:)` の値。クローンが作業フォルダの隣(`../fleetest`)か
     /// 中にあれば相対パス(git で共有した2人目の Mac でもそのまま解決する)、それ以外は絶対パス。
-    /// 相対を作業フォルダ基準で解く読み手: install.sh / preflight.sh / update.sh / toolRootResolve.ts / BuildFingerprint
+    /// 相対を作業フォルダ基準で解く読み手: install.sh / preflight.sh / update.sh / toolRootResolve.ts / BuildFingerprint /
+    /// binaryPathResolve.ts(`writeVSCodeSettings` の binaryPath)
     public static func dependencyPath(toolRoot: URL, packageRoot: URL) -> String {
         // リンクは解かない(隣に置いたシンボリックリンクも `../名前` で書け、SwiftPM がリンクを辿る)
         let tool = toolRoot.standardizedFileURL.pathComponents
@@ -308,6 +309,9 @@ public enum ProjectScaffold {
         return toolRoot.standardizedFileURL.path
     }
 
+    /// 受け手のパッケージの .gitignore に SwiftPM ビルド成果物と実行レポートの ignore を冪等に足す
+    /// (fleetest init から呼ぶ)。無ければ作成、あれば欠けている行だけ追記。戻り値は追記した行(全部揃って
+    /// いれば空 = 何も書かない)
     @discardableResult
     public static func ensureGitignore(packageRoot: URL) throws -> [String] {
         // 対の実装: Scripts/install.sh の .gitignore の行(片方だけ変えない)。

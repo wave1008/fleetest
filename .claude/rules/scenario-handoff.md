@@ -21,6 +21,15 @@ paths:
   - "Tests/FTCoreTests/DynamicSplit*.swift"
   - "Tests/FTCoreTests/ScenarioQueue*.swift"
   - "Tests/FTCoreTests/PulledDispatchTests.swift"
+  - "Sources/FTCore/RunOrchestrator+Supervision.swift"
+  - "Sources/FTCore/RunTypes.swift"
+  - "Sources/FTCore/StdioPullSource.swift"
+  - "Sources/fleetest/ApiRunMachineFanout.swift"
+  - "Sources/fleetest/DeviceMachineRunner.swift"
+  - "Sources/fleetest/MultiTargetRunner.swift"
+  - "Sources/FTCore/RunOrchestrator.swift"
+  - "Sources/FTCore/WorkQueueProtocol.swift"
+  - "Sources/fleetest/RunMemoRelay.swift"
 ---
 
 # シナリオの台への割り当て(台の条件・対象外の回し直し) の規律

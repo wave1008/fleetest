@@ -25,9 +25,24 @@ test("CLAUDE.md の索引と .claude/rules/ の規則ファイルが一致する
   const claude = readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
   const indexed = [...claude.matchAll(/^\| `([a-z0-9-]+\.md)` \|/gm)].map((m) => m[1]);
   assert.deepEqual([...indexed].sort(), ruleFiles, "索引の表(1規則1行)と規則ファイルが食い違う");
-  // 本文からの名指し(`.claude/rules/<名>.md`・括弧の中の「<名>.md」)も実在すること(規則を分けた・改名したときの直し漏れ)
-  const cited = [...claude.matchAll(/\.claude\/rules\/([a-z0-9-]+\.md)/g)].map((m) => m[1]);
-  assert.deepEqual(cited.filter((f) => !ruleFiles.includes(f)), []);
+});
+
+// 規則を分けた・改名したときの直し漏れ。`.claude/rules/<名>.md` は規則として、「(executor.md)」のような裸の名前は
+// 文書(docs・スキル・Bench・SUT の docs)のどれかの名前としてディスク上に実在すること。小文字始まりの名前だけ見る(中身が別の規則へ移っただけの古い名指しは検出できない)
+test("CLAUDE.md と規則ファイルが名指す .md は実在する", () => {
+  const known = new Set(["docs/**/*.md", ".claude/**/*.md", "Bench/**/*.md", "*/docs/**/*.md"]
+    .flatMap((p) => globSync(p, { cwd: ROOT })).map((f) => path.basename(f)));
+  const missing = [];
+  for (const file of ["CLAUDE.md", ...ruleFiles.map((f) => `.claude/rules/${f}`)]) {
+    const text = readFileSync(path.join(ROOT, file), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+    for (const [, name] of text.matchAll(/\.claude\/rules\/([a-z0-9-]+\.md)/g)) {
+      if (!ruleFiles.includes(name)) missing.push(`${file}: .claude/rules/${name}`);
+    }
+    for (const [, name] of text.matchAll(/(?<![\w>)-])([a-z][a-z0-9_-]*\.md)/g)) {
+      if (!known.has(name)) missing.push(`${file}: ${name}`);
+    }
+  }
+  assert.deepEqual(missing, []);
 });
 
 test("規則ファイルの paths: は全部、実在のファイルに当たる(書き誤りは黙って無視されるため)", () => {

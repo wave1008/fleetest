@@ -1451,7 +1451,7 @@ RR-17(サービスの宣言)のサーバーを run ボードの2か所で出す:
 - **ジョブが続いている間の見出しの行**(ユーザー決定 2026-11-18): **タコメーターを隠さない**(run 0 本でも。run と run のあいだに隠すと右の数が左右に動く。
   判定は表示の一覧 = `listJobs` が空でないか)、**「全て終了」を押させない**(DR-198。run と run のあいだはデバイスの lease が無く、CLI の使用中の門
   `deviceInUseRefusal` も素通りして次の run のデバイスを止める)。「全て終了」の判定は **`jobsMayBeRunning`** = 観測できている機械のジョブに加え、
-  **観測できなくなった機械が最後に知らせたジョブも数える**(不明を空きに倒さない = 破壊的操作を誤って許さない。remote-monitor.md ①)。
+  **観測できなくなった機械が最後に知らせたジョブも数える**(不明を空きに倒さない = 破壊的操作を誤って許さない。remote-monitor.md「共有の規律」①)。
   `runBoard.js` の render が `deviceTiles.setJobActive` へ渡す。**門は webview のボタンの無効化だけ**(ホストの `confirmThenBulkDown` も CLI もジョブを
   見ない。一括停止の入口を足すときはジョブも見る)。監視の起動し直し(`resetRunBoard`)の直後は最初の `monitorRuns` が届くまで控えが空 = その間は押せる
 - ProtocolVersion 76(`monitorRuns.jobs`・`runs[].jobID`)

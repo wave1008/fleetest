@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { binaryDirs, findFleetestOnPath, realBinaryPath, resolveBinaryPath } from "../src/binaryPathResolve.ts";
+import { resolveToolRoot } from "../src/toolRootResolve.ts";
 
 /** 実行可能な空の fleetest を dir に作る。 */
 function makeExecutable(dir) {
@@ -84,6 +85,33 @@ test("リンクを経た設定値は実体へ解決し、見分けの置き場�
     process.env.PATH = saved;
   }
   assert.equal(realBinaryPath(path.join(ws, ".build/debug/fleetest")), real);
+});
+
+// install.sh は作業フォルダを `pwd -P` にしてから書くので、`../fleetest` は実体の親が基準
+test("作業フォルダ自体がリンクでも、隣のクローンへの相対パスを実体の親から解決する", () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ftbp-")));
+  const bin = makeExecutable(path.join(base, "dev", "fleetest", ".build", "debug"));
+  fs.mkdirSync(path.join(base, "dev", "fleetest", "Sources", "FTScenarioRunner"), { recursive: true });
+  fs.mkdirSync(path.join(base, "dev", "work"));
+  fs.writeFileSync(path.join(base, "dev", "work", "Package.swift"), '.package(path: "../fleetest"),\n');
+  const link = path.join(base, "work");
+  fs.symlinkSync(path.join(base, "dev", "work"), link);
+  const pathDir = fs.mkdtempSync(path.join(os.tmpdir(), "ftpath-"));
+  makeExecutable(pathDir); // PATH の別の fleetest より先
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = pathDir;
+    assert.equal(resolveBinaryPath(link, "../fleetest/.build/debug/fleetest"), bin);
+  } finally {
+    process.env.PATH = saved;
+  }
+  assert.equal(resolveToolRoot(link), path.join(base, "dev", "fleetest"));
+
+  // リンクの隣に別のクローンがあっても、書いた側の基準(実体の親)のクローンを使う
+  makeExecutable(path.join(base, "fleetest", ".build", "debug"));
+  fs.mkdirSync(path.join(base, "fleetest", "Sources", "FTScenarioRunner"), { recursive: true });
+  assert.equal(resolveBinaryPath(link, "../fleetest/.build/debug/fleetest"), bin);
+  assert.equal(resolveToolRoot(link), path.join(base, "dev", "fleetest"));
 });
 
 test("解決できないパスは元のまま返す", () => {

@@ -41,6 +41,18 @@ paths:
   - "Tests/FleetestTests/RemoteDeviceFanoutTests.swift"
   - "Tests/FleetestTests/RemoteMonitorFanout*.swift"
   - "Tests/FleetestTests/SharedResourceOwnershipParityTests.swift"
+  - "Sources/FTRemote/RemoteDispatch.swift"
+  - "Sources/fleetest/ApiRestartBridgeCommand.swift"
+  - "Sources/fleetest/ApiRunMachineFanout.swift"
+  - "Sources/fleetest/BridgeCommand.swift"
+  - "Sources/fleetest/DispatchTicketIssuer.swift"
+  - "Sources/fleetest/RemoteCommands.swift"
+  - "Sources/FTAndroid/DeviceWiper.swift"
+  - "vscode-fleetest/src/liveTabHost.ts"
+  - "vscode-fleetest/src/monitorHealthWatchdog.ts"
+  - "vscode-fleetest/src/monitorPanel.ts"
+  - "Sources/FTCore/HostMetricsSampler.swift"
+  - "vscode-fleetest/src/monitorLiveController.ts"
 ---
 
 # リモートの監視と配信・占有(使用中のデバイスを止める操作の断り) の規律
@@ -136,5 +148,3 @@ paths:
   (`LiveTabHost.suspendServeForSweep` → 掃討 → `resumeServeAfterSweep`。ライブ操作も MCP と同じ印を
   書くので、畳まないと全掃討がその印で丸ごと断られ何も止まらない → MN-48)。
   **奪う口(`--force-lock` / `--force`)を GUI に出さない**。
-  **ssh 越しのコマンドにグロブを書かない**(相手は zsh。`for w in <マッチ無し>` は**シェルごと
-  落ちて後続の文が全部消える**)—— 一覧は `find … 2>/dev/null` で作る → MN-3.5

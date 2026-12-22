@@ -57,10 +57,11 @@ struct InitCommand: AsyncParsableCommand {
                 + " (letters, digits, _ and - only; specify one with --name)")
         }
 
+        // 絶対化はここの1回だけ。Package.swift・.vscode・.claude の設定が同じ値を使う
+        let toolRoot = fleetestPath.map { URL(fileURLWithPath: $0, relativeTo: cwd).standardizedFileURL }
         let dependencyLine: String
-        if let fleetestPath {
-            let abs = URL(fileURLWithPath: fleetestPath, relativeTo: cwd).standardizedFileURL
-            dependencyLine = #".package(path: "\#(ProjectScaffold.dependencyPath(toolRoot: abs, packageRoot: cwd))"),"#
+        if let toolRoot {
+            dependencyLine = #".package(path: "\#(ProjectScaffold.dependencyPath(toolRoot: toolRoot, packageRoot: cwd))"),"#
         } else if let fleetestURL {
             dependencyLine = #".package(url: "\#(fleetestURL)", branch: "\#(fleetestBranch)"),"#
         } else {
@@ -89,15 +90,13 @@ struct InitCommand: AsyncParsableCommand {
                 packageRoot: cwd, projectName: scaffoldedProjectName)
             // VSCode 拡張が fleetest.project/fleetest.binaryPath を手動設定なしで解決できるように
             let wroteVSCodeSettings = try ProjectScaffold.writeVSCodeSettings(
-                packageRoot: cwd, fleetestPath: fleetestPath, projectName: scaffoldedProjectName)
+                packageRoot: cwd, toolRoot: toolRoot, projectName: scaffoldedProjectName)
             // fleetest のコマンドを毎回 Bash 承認させないための許可リスト(fleetest 由来のみ)。
             // 失敗しても init は続行する
             var addedClaudeAllows: [String] = []
             do {
                 addedClaudeAllows = try ProjectScaffold.writeClaudeSettings(
-                    packageRoot: cwd, toolRoot: fleetestPath.map {
-                        URL(fileURLWithPath: $0, relativeTo: cwd).standardizedFileURL.path
-                    })
+                    packageRoot: cwd, toolRoot: toolRoot?.path)
             } catch {
                 ConsoleOut.err("⚠️ Failed to prepare .claude/settings.json: "
                     + "\(error.localizedDescription)")

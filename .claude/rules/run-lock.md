@@ -28,6 +28,12 @@ paths:
   - "Tests/FleetestTests/RemoteLockCommandTests.swift"
   - "Tests/FTCoreTests/DispatchUnlockThisMachineTests.swift"
   - "Tests/FleetestTests/DispatchWaitingEventTests.swift"
+  - "Sources/FTRemote/RemoteDispatch.swift"
+  - "Sources/FTRemote/RemoteHostFacts.swift"
+  - "Sources/fleetest/Fleetest.swift"
+  - "Sources/fleetest/MultiTargetRunner.swift"
+  - "Sources/fleetest/RemoteAlign.swift"
+  - "Sources/fleetest/RemoteCommands.swift"
 ---
 
 # run のロック(1マシン1 run・待機列・複数機械の取得順) の規律

@@ -47,7 +47,7 @@ TestProjects/*/workspace/apps/
 | `TestProjects/<project>/vision/` (image samples, if any)<br>`TestProjects/<project>/workspace/data/` (seed files used by `run-setup.sh`, no secrets)<br>`TestProjects/<project>/docs/` (if present) | `TestProjects/*/workspace/apps/` (the app bundles are copied there on every run) |
 | `TestProjects/<project>/workspace/scripts/compose.yaml` (server declarations; [Services the app depends on](../reference/writing/services.md)) | `.mcp.json` (contains absolute paths, so it differs per Mac; it is not added to `.gitignore` automatically, so do not `git add` it or add it yourself) |
 | | The contents of `~/.config/fleetest/` (outside the work folder, so never in git to begin with) |
-| | `.vscode/settings.json`, `.claude/settings.json` (contain the absolute path of the clone; if you do commit them, the second person rewrites them to their own path) |
+| `.vscode/settings.json`, if the `fleetest.binaryPath` in it is a relative path (`fleetest init` writes one when the clone is next to or inside the work folder) | `.claude/settings.json`, and `.vscode/settings.json` with an absolute `fleetest.binaryPath` (they contain the absolute path of the clone; if you do commit them, the second person rewrites them to their own path) |
 
 - `results/` is excluded by `.gitignore`. If you want to share result JSON, remember that **recordings showing screen text** live under the
   same `results/runs/<month>/<runID>/`, and pick what goes in ([Checking what a test leaves behind](../security/test_outputs.md)).
@@ -70,6 +70,7 @@ If the .package(path:) in Package.swift is an absolute path, change it to ../fle
 
 ```bash
 git add Package.swift .gitignore TestProjects/*/scenarios TestProjects/*/profiles TestProjects/*/workspace/scripts TestProjects/*/dataset TestProjects/*/vision TestProjects/*/docs TestProjects/*/workspace/data   # git add errors on paths that do not exist, so add only the ones you have
+git add .vscode/settings.json   # only if fleetest.binaryPath in it is a relative path
 git status --short           # confirm reports/ and results/ are not included
 git commit -m "Add fleetest test project"
 git push
@@ -110,6 +111,7 @@ If you did not share `Package.swift`, run `project sync` first. It scans `TestPr
 <br>
 
 When setup is done, check that the `.package(path:)` in `Package.swift` points at your own clone (`../fleetest` if you cloned it next to the work folder).
+If `.vscode/settings.json` was shared, check that its `fleetest.binaryPath` points at the same clone too (that path followed by `/.build/debug/fleetest`).
 
 Expected result:
 

@@ -24,21 +24,44 @@ export function findFleetestOnPath(pathEnv: string | undefined = process.env.PAT
 }
 
 /**
+ * 作業フォルダ基準の相対パスの候補(先頭が優先)。作業フォルダ自体がリンクだと、外へ出る相対(`../x`)の親が「リンクの親」と
+ * 「実体の親」で違う。書いた側(install.sh の `pwd -P`・`fleetest init` の getcwd)の基準は実体の親なので**そちらを先に見る** ——
+ * 文字列どおりを先にすると、リンクの隣に別の fleetest があるとき、違うクローンのバイナリを黙って使う。
+ */
+export function workspaceCandidates(workspaceRoot: string, raw: string): string[] {
+  if (path.isAbsolute(raw)) {
+    return [raw];
+  }
+  const literal = path.join(workspaceRoot, raw);
+  if (path.normalize(raw).split(path.sep)[0] !== "..") {
+    return [literal];
+  }
+  try {
+    const physical = path.join(fs.realpathSync(workspaceRoot), raw);
+    return physical === literal ? [literal] : [physical, literal];
+  } catch {
+    return [literal]; // 作業フォルダが無い/読めない
+  }
+}
+
+/**
  * 解決順: 設定値(絶対 or ワークスペース相対)が実在すればそれ → PATH の fleetest → 実在しなくても
  * 設定値(未ビルド時の既存エラー経路に委ねる)。clone 構成は前者、外部パッケージ構成は PATH。
  */
 export function resolveBinaryPath(workspaceRoot: string, raw: string): string {
-  const configured = path.isAbsolute(raw) ? raw : path.join(workspaceRoot, raw);
-  // 覚えた実体を先に使う: リンクの作り直しの瞬間は existsSync(configured) が false になり、下の PATH の別の fleetest へ切り替わる
-  const cached = realByLink.get(configured);
-  if (cached && fs.existsSync(cached)) {
-    return cached;
-  }
-  if (fs.existsSync(configured)) {
-    return realBinaryPath(configured);
+  const candidates = workspaceCandidates(workspaceRoot, raw);
+  for (const configured of candidates) {
+    // 覚えた実体を先に使う: リンクの作り直しの瞬間は existsSync(configured) が false になり、下の PATH の別の fleetest へ切り替わる
+    const cached = realByLink.get(configured);
+    if (cached && fs.existsSync(cached)) {
+      return cached;
+    }
+    if (fs.existsSync(configured)) {
+      return realBinaryPath(configured);
+    }
   }
   const onPath = findFleetestOnPath();
-  return onPath ? realBinaryPath(onPath) : configured;
+  return onPath ? realBinaryPath(onPath) : (candidates[0] ?? raw);
 }
 
 // 解決できた実体だけを覚える(起動のたびに解決すると、その解決が同じ窓に当たる)。キー = リンクを経たパス

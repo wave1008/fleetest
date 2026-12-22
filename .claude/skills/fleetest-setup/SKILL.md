@@ -86,8 +86,8 @@ bash <SCRIPTS>/preflight.sh
   (別の Mac で作った作業フォルダを受け取った・`fleetest init` だけで始めた・クローンを移動・削除した)。
   中止せず、**0 = ready と同じ扱いで**(`homebrew=no` / `android_sdk=no` の案内も同じ)下の `install.sh` へ進む。既存の `Package.swift` と `TestProjects/` は残る。
   `install.sh` の後、次の2つがこの Mac のクローンを指すか確かめ、違えば直す(この経路では `fleetest init` が走らず、`install.sh` は書かない):
-  ①`Package.swift` の `.package(path:)`(クローンが作業フォルダの隣なら `../<クローンのフォルダ名>`、それ以外は絶対パス)
-  ②`.vscode/settings.json` の `fleetest.binaryPath`(①と同じパス + `/.build/debug/fleetest`。git で共有しても他の Mac で通じるよう、隣なら絶対パスで書かない。
+  ①`Package.swift` の `.package(path:)`(クローンが作業フォルダの隣なら `../<クローンのフォルダ名>`、中なら作業フォルダからの相対、それ以外は絶対パス)
+  ②`.vscode/settings.json` の `fleetest.binaryPath`(①と同じパス + `/.build/debug/fleetest`。git で共有しても他の Mac で通じるよう、隣か中なら絶対パスで書かない。
   ファイルかキーが無ければ足し、他のキーは残す)
   全部 yes でも `vscode_extension=no` なら、VSCode 拡張が未導入であることを伝え、入れるなら `install.sh --no-doctor` を実行して①②も確かめる。
 - **1 = blocked** → このままでは導入できない。**下の「人が入れるものの案内」で 🧑 に入れてもらい、確かめ直す**

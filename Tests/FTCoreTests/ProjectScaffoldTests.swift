@@ -13,22 +13,39 @@ final class ProjectScaffoldTests: XCTestCase {
         settingsURL = dir.appendingPathComponent(".vscode/settings.json")
     }
 
+    private var siblingClone: URL { packageRoot.deletingLastPathComponent().appendingPathComponent("fleetest") }
+
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: packageRoot)
     }
 
     func testFreshGeneratesProjectAndBinaryPath() throws {
         XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
-            packageRoot: packageRoot, fleetestPath: "../fleetest", projectName: "MyApp"))
+            packageRoot: packageRoot, toolRoot: siblingClone, projectName: "MyApp"))
         let settings = try readSettings()
         XCTAssertEqual(settings["fleetest.project"] as? String, "MyApp")
         XCTAssertEqual(settings["fleetest.binaryPath"] as? String,
                        "../fleetest/.build/debug/fleetest")
     }
 
+    /// install.sh は絶対パスを渡す。隣のクローンなら Package.swift と同じ相対パスで書く(git で共有した別の Mac でも解ける)。離れていれば絶対のまま
+    func testBinaryPathIsWrittenByTheSameRuleAsPackageSwift() throws {
+        XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
+            packageRoot: packageRoot, toolRoot: siblingClone, projectName: nil))
+        XCTAssertEqual(try readSettings()["fleetest.binaryPath"] as? String, "../fleetest/.build/debug/fleetest")
+
+        XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
+            packageRoot: packageRoot, toolRoot: packageRoot.appendingPathComponent("vendor/ft"), projectName: nil))
+        XCTAssertEqual(try readSettings()["fleetest.binaryPath"] as? String, "vendor/ft/.build/debug/fleetest")
+
+        XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
+            packageRoot: packageRoot, toolRoot: URL(fileURLWithPath: "/opt/tools/fleetest"), projectName: nil))
+        XCTAssertEqual(try readSettings()["fleetest.binaryPath"] as? String, "/opt/tools/fleetest/.build/debug/fleetest")
+    }
+
     func testNilFleetestPathOmitsBinaryPath() throws {
         XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
-            packageRoot: packageRoot, fleetestPath: nil, projectName: "MyApp"))
+            packageRoot: packageRoot, toolRoot: nil, projectName: "MyApp"))
         let settings = try readSettings()
         XCTAssertEqual(settings["fleetest.project"] as? String, "MyApp")
         XCTAssertNil(settings["fleetest.binaryPath"])
@@ -46,7 +63,7 @@ final class ProjectScaffoldTests: XCTestCase {
         try existing.write(to: settingsURL, atomically: true, encoding: .utf8)
 
         XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
-            packageRoot: packageRoot, fleetestPath: "../fleetest", projectName: "NewProject"))
+            packageRoot: packageRoot, toolRoot: siblingClone, projectName: "NewProject"))
         let settings = try readSettings()
         XCTAssertEqual(settings["editor.fontSize"] as? Int, 14, "他キーは温存")
         XCTAssertEqual(settings["fleetest.project"] as? String, "NewProject", "自キーは上書き")
@@ -66,7 +83,7 @@ final class ProjectScaffoldTests: XCTestCase {
         try invalid.write(to: settingsURL, atomically: true, encoding: .utf8)
 
         XCTAssertFalse(try ProjectScaffold.writeVSCodeSettings(
-            packageRoot: packageRoot, fleetestPath: "../fleetest", projectName: "MyApp"))
+            packageRoot: packageRoot, toolRoot: siblingClone, projectName: "MyApp"))
 
         XCTAssertEqual(try String(contentsOf: settingsURL, encoding: .utf8), invalid,
                        "パース不能なら触らない")
@@ -281,7 +298,7 @@ final class ProjectScaffoldTests: XCTestCase {
 
     func testVSCodeSettingsWithoutProjectOmitsProjectKeyButKeepsBinaryPath() throws {
         XCTAssertTrue(try ProjectScaffold.writeVSCodeSettings(
-            packageRoot: packageRoot, fleetestPath: "../fleetest", projectName: nil))
+            packageRoot: packageRoot, toolRoot: siblingClone, projectName: nil))
         let settings = try readSettings()
         XCTAssertNil(settings["fleetest.project"])
         XCTAssertEqual(settings["fleetest.binaryPath"] as? String,
