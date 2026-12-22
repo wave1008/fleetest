@@ -19,7 +19,7 @@ public enum HybridFallbackIdentity {
     /// `port` が今も `expectedUDID` の `expectedBridge` ブリッジを指しているかを確かめる。
     /// **不明(/status を読めない・タイムアウト)は `.none` に倒す**(「変わった」にしない)——
     /// busy な XCUITest は正常に無応答になるので、読めないだけで毎回作り直すと健全な呼び出しが
-    /// 遅くなり続ける(`deviceIdentityChanged`/MCP の `hybridFallbackDrifted` と同じ規律)
+    /// 遅くなり続ける(`deviceIdentityChanged`/MCP の `primaryBridgeDrift` と同じ規律)
     public static func drifted(
         port: UInt16, expectedUDID: String, expectedBridge: String = "xcuitest",
         repoRoot: URL?, timeoutSeconds: Double = 3

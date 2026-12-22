@@ -14,12 +14,8 @@ import FTCore
 struct DeviceSession {
     var driver: AppDriver?
     /// 「実際に主となったブリッジ」。iosModeHint がこれで助言を出し分ける
-    /// (引数からは決まらない: profile の自アプリの ft_launch が inapp-boost を組んだときだけ inapp)
+    /// (iOS は常に xcuitest。DR-363)
     var bridge: String?
-    /// ft_launch の `iosMode`(明示)か既定が決めた iOS のモード(`MCPServer+IOSMode.swift`)。**`bridge`(実際の構成)とは別**:
-    /// 既定の inapp-boost(profile の自アプリ)が組めず XCUITest で続けているときも設定は inapp-boost のまま残る。
-    /// 次の ft_launch が引き継ぐ元で、`forgetConnection`(同じ機の接続断)は残し、機の入れ替わり・モードの切り替えは捨てる
-    var iosMode: IOSModeSetting?
     /// **直前にエージェントへ返した木**。ref を撃つ直前に撮り直して同じ要素を引き直すための起点
     /// (RefGuard 参照)。**ref はスナップショットごとに振り直される**ので、番号ではなく要素の同一性で照合する
     var lastSnapshot: SnapshotResponse?
@@ -171,11 +167,6 @@ struct DeviceSession {
     /// —— 表示用の文と機械判定を同じ文字列に相乗りさせると、表記を整えるたびに判定が壊れる。
     /// タイムアウト時にそのポートがまだ生きているかを確かめる `connectionLostHint` が使う
     var connectedPort: UInt16?
-    /// inapp-boost モード(in-app + XCUITest)キャッシュ命中の XCUITest フォールバックポート。
-    /// **`connectedPort` とは別枠**(あちらは主(in-app)のポート): `HybridFallbackDriver` の
-    /// fallback は home/drag/座標 press/gesture 等をこちらへ回すので、起動し直しで別デバイスへ
-    /// 移っていないかは主の udid だけでは検知できない(MN-51.2。hybridFallbackDrifted 参照)
-    var hybridFallbackPort: UInt16?
     /// 掴んでいる Android ブリッジの serial。iOS の `connectedPort` と同じ理由で
     /// `connection` の表示文字列からは読み解かない —— 直接指定は "serial <serial>"、profile
     /// 経由は "<device name> serial <serial>" と経路ごとに書式が違い、文字列切り出しに頼ると

@@ -118,11 +118,10 @@ paths:
   `outsideTheAppTree: true`(既定値を置かない = 呼び手に決めさせる)。`looksUnchanged` はキーボードの出入りも変化に数える
   (キーボードもアプリの木の外)。⑤**DSL が操作の前後で待っているもの**(type の後のキーボードの出現 = `KeyboardWait.shouldAwaitAppearance`
   等)は、MCP では次の ref 操作の撮り直し(`verifiedRef`)で払う(読みを足さない)
-- **MCP の iOS のモードは `ft_launch` の `iosMode` だけで決める**(DR-338。既定は xcuitest・inapp-boost は `profile` を渡してそのプロファイルの
-  アプリを起動したとき = シナリオ作成だけ・それ以外の `iosMode: "inapp-boost"` と他のツールの `iosMode` は断る)。モードの決め方は純粋関数の1箇所に置き、`MCPBridgeFollowingTests` が固定する。
-  inapp-boost では下の予備ポートの規律が MCP にも効く。
+- **MCP の画面操作は iOS では常に XCUITest**(DR-363。モードを選ぶ引数を足さない・in-app の構成を MCP で組まない。`MCPBridgeFollowingTests` が固定する)。
+  プロファイルの `iosMode` に従うのは `ft_run_scenario` / `ft_start_run` だけ。
 - **inapp-boost モードの予備(XCUITest ブリッジ)ポートも使うたびに本人確認する**(`FTBridgeClient.HybridFallbackIdentity` を
-  MCP のキャッシュ命中とライブ操作の命令ごとが共有。主の udid だけ見ると、起動し直しで予備ポートが別のデバイス・
+  ライブ操作の命令ごとが使い、MCP はキャッシュ命中で主のブリッジの入れ替わりを同じ判定で見る。主の udid だけ見ると、起動し直しで予備ポートが別のデバイス・
   in-app に化けても home/drag を撃ち続ける。**`BridgeIdentityCheck.verdict` は udid が両側にあるとブリッジの種別を
   見ない**ので、種別の決まった片側は `hybridFallbackDrift` で先に見る)。**ずれは3値で扱う** (`BridgeIdentityCheck.HybridFallbackDrift`: none / sameDeviceBridgeChanged / differentDevice)—— **別のデバイス(differentDevice)は ref の有無を問わず断り、記憶を捨てない**(捨てると次の同じ呼び出しが `keyChangedDevice` の previous=nil を通って黙って別のデバイスに固定される。抜けるのは呼び手が `udid` を明示したときと、`profile` で台を名指したとき = `callerNamesDevice`。profile は udid と併用できないので、外すと抜け道が無くなる)。ライブ操作も別のデバイスなら同じポートで作り直さず、そのコマンドを撃たずに失敗を返す。**udid の診断が予算切れなら
   「確認できなかった」と言い、不在も `bridge up` も言わない**(`diagnosisTimedOut`)→ MN-51
@@ -161,7 +160,7 @@ paths:
   `ft_launch` の門(`MCPServer.launchGuardDecision`)は DSL の `LaunchPreflightDriver` と同じく
   **「確かめられないなら撃たない」**側に倒す(在否は udid で引く =
   `InstalledAppCheck.simulatorInstallVerdict(udid:)`。**素通しでよいのは Android と in-app
-  ブリッジだけ** = ランナーが死なない経路(MCP の inapp-boost は profile の供給が起動するので、`ft_launch` の門で素通しになるのは Android だけ)。`com.apple.springboard` は launch しないので門の外)。
+  ブリッジだけ** = ランナーが死なない経路(MCP は常に XCUITest なので、`ft_launch` の門で素通しになるのは Android だけ)。`com.apple.springboard` は launch しないので門の外)。
   **判定は `InstalledAppCheck.launchGuard` の1箇所で、MCP の `ft_launch` と CLI の `fleetest launch` が共有する**
   (門が無いと端末に無い bundleID で**そのコマンドが 30 秒刺さり、健全なブリッジまで起動し直しになる** → MN-42.7)。
   **ライブ操作(`api live serve`)は launch / activate を持たない**(拡張が撃つ命令だけ = DS-13.3 (b))。

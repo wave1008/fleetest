@@ -38,9 +38,8 @@ extension MCPServer {
         // キーボード遮蔽・型語彙・読み返しの有無が変わるので、宛先と一緒に出す。
         // **走査は増やさない** — driver(args) が解決時に埋めた bridges[key] を読むだけ
         // (android は platform で既に分かっているので冗長・出さない)
-        // iOS は設定したモード(明示/既定)と実際の構成を並べる(`iosModeStatusSuffix`)
         let bridgeSuffix = bridges[statusKey].flatMap {
-            $0 == "android" ? nil : " bridge: \($0)" + iosModeStatusSuffix(key: statusKey)
+            $0 == "android" ? nil : " bridge: \($0)"
         } ?? ""
         let endpoint = connections[statusKey].map { " @ \($0)\(bridgeSuffix)" } ?? ""
         let session = status.sessionBundleID
@@ -279,16 +278,14 @@ extension MCPServer {
             + " Pass your app's bundle ID / package (ft_list_apps shows the installed apps)."
     }
 
-    /// 今の構成(XCUITest / inapp-boost のどちらか)のまま起動する本体。モードの決定と組み替えは `ftLaunch`(MCPServer+IOSModeLaunch.swift)
-    func launchOnCurrentComposition(_ args: [String: Any]) async throws -> [[String: Any]] {
+    func ftLaunch(_ args: [String: Any]) async throws -> [[String: Any]] {
         resetOnceNotes(forScope: noteScope)   // 新しい探索の始まり = 初出の注記を数え直す(resetOnceNotes の doc)
         let bundleID = try Self.requiredStringArgument(args, "bundleId")
         if let refusal = Self.bridgeSelfRefusal(tool: "ft_launch", bundleID: bundleID) { throw MCPError(refusal) }
         let launchKey = Self.sessionKey(args)
-        var launchDriver = try await driver(args)
+        let launchDriver = try await driver(args)
         let springBoardNote = await recheckXCUITestRunnerBeforeLaunch(args: args)
-        var resumes = args["resume"] as? Bool == true
-        var resumeStayedNote = ""
+        let resumes = args["resume"] as? Bool == true
         // **撃つ前に弾く**(ランナー死の予防。installedVerdict/launchGuardDecision のコメント参照)。
         // 段を切らないと在否の確認と起動の時間が直前の SpringBoard の確認に積まれる(実測: 確認 0.17s が 4.7s と出た)
         SlowCallWatchdog.mark("checking the app is installed")
@@ -310,20 +307,7 @@ extension MCPServer {
             ? await appWasRunning(bundleID: bundleID, driver: launchDriver, key: launchKey, args: args) : nil
         let startedFresh = wasRunningBeforeResume == false
         SlowCallWatchdog.mark(resumes ? "activating the app" : "launching the app")
-        if resumes, bridges[launchKey] == "inapp" {
-            // inapp-boost: in-app だけの activate は launch へ落ちるので XCUITest で前面へ出して向け直す(resumeOnInAppBoost)。
-            // **続けられなくても起動し直さない**(状態を保つのが resume の約束): XCUITest の構成へ組み直して続ける
-            let outcome = try await resumeOnInAppBoost(bundleID: bundleID, driver: launchDriver, key: launchKey)
-            if outcome != .resumed {
-                let reason = outcome == .noInAppProcess
-                    ? "no process with the in-app bridge is running on this device"
-                    : "the app came to the front but its in-app bridge did not answer"
-                try await rebuildOnXCUITest(args: args, key: launchKey, reason: reason)
-                launchDriver = try await driver(args)
-                if outcome == .noInAppProcess { try await launchDriver.activate(bundleID: bundleID) }
-                resumeStayedNote = Self.resumeStaysOnXCUITestNote(reason: reason)
-            }
-        } else if resumes {
+        if resumes {
             try await launchDriver.activate(bundleID: bundleID)
         } else {
             try await launchDriver.launch(bundleID: bundleID)
@@ -362,8 +346,7 @@ extension MCPServer {
         // **操作前の木と比べない**(outsideTheAppTree: true): 起動し直しは前と同じ最初の画面に着くのが普通で、resume は背面から
         // 戻した木と前面だった頃の木を比べることになる。どちらも一致して「効かなかったかも」と出て、撃ち直しを誘っていた(実測)
         // SpringBoard は常に走っていて attach するだけ = 走っていたかを確かめない分の「起動し直したかも」を言わない
-        let cautionLine = inAppBoostDrivesItsOwnApp(key: launchKey) ? Self.inAppBoostCaution + "\n" : ""
-        return text(cautionLine + resumeStayedNote + springBoardNote + (resumes && !attachesToSpringBoard
+        return text(springBoardNote + (resumes && !attachesToSpringBoard
                                        ? Self.resumeSummary(bundleID: bundleID, wasRunning: wasRunningBeforeResume)
                                        : resumes ? "Activated: \(bundleID)"
                 : "Launched: \(bundleID)" + Self.stoppedForegroundClause((launchDriver as? AndroidDriver)?.lastLaunchStoppedForeground))

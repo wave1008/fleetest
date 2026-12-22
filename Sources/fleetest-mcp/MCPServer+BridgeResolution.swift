@@ -617,8 +617,8 @@ extension MCPServer {
             .filter { $0.udid == udid })
     }
 
-    /// udid だけの呼び出しが使うポートの順(先頭が採られる)。**XCUITest を先に置く**(profile を渡さない MCP の iOS は常に
-    /// XCUITest = DR-338)。in-app のポートを採っても ExploreDriverResolver が同じデバイスの XCUITest へ振り替えるが、
+    /// udid だけの呼び出しが使うポートの順(先頭が採られる)。**XCUITest を先に置く**(MCP の画面操作は iOS では常に
+    /// XCUITest = DR-363)。in-app のポートを採っても ExploreDriverResolver が同じデバイスの XCUITest へ振り替えるが、
     /// 先に XCUITest を採れば振り替えの走査(XCUIBridgeResolver)を払わずに済む
     static func explorationOrder(_ found: [BridgeDiscovery.Found]) -> [UInt16] {
         found.filter { $0.bridge != "inapp" }.map(\.port) + found.filter { $0.bridge == "inapp" }.map(\.port)

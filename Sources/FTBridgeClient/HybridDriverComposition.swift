@@ -1,8 +1,7 @@
 // in-app と XCUITest を組み合わせたドライバの**組み立て方を1箇所に置く**。
 //
-// 呼び手は**ライブ操作**(`ApiLiveCommand`)と **MCP の inapp-boost モード**(ft_launch の iosMode。`MCPServer+IOSMode`・
-// `ExploreDriverResolver`)。StepExecutor を通らない直接の操作口で、実行(inapp-boost モード)と
-// 同じ形でなければならない —— 合成を別に書くと、層が抜けても緑のまま通る。MCP の xcuitest モードはここを通らない。
+// 呼び手は**ライブ操作**(`ApiLiveCommand`)。StepExecutor を通らない直接の操作口で、実行(inapp-boost モード)と
+// 同じ形でなければならない —— 合成を別に書くと、層が抜けても緑のまま通る。MCP の画面操作は XCUITest だけなのでここを通らない(DR-363)。
 //
 // **シナリオ実行はここを通らない**(意図的): あちらは StepExecutor が「501 なら typeDriver へ」の
 // 判断を持っているので、HybridFallbackDriver を被せず WebViewDelegatingDriver だけを使う。

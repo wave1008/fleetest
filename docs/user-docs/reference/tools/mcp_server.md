@@ -78,7 +78,7 @@ Set `FT_MCP_CONCURRENT_DEVICES=0` in the MCP server's environment to handle ever
 | `ft_clear_input` | Clear a text field, named by `selector` or `ref` (default: the focused one) (`ft_type` replaces by default; use this to empty a field without typing) |
 | `ft_clear_app_data` | Reset app data and permissions (on a physical iOS device it falls back to uninstall + install, using the path from `ft_install` or `packagePath:`). Apple apps (`com.apple.*`) are wiped on an iOS Simulator only (the data container and its app group containers; the reply lists what was and was not wiped; data kept in a device-wide store, such as contacts, remains); it is refused on a physical iPhone, for SpringBoard, and when the target cannot be confirmed as a Simulator (pass `udid`) |
 | `ft_dsl_commands` | DSL command index (names and signatures), for checking a command exists before writing it |
-| `ft_double_tap` / `ft_pinch` / `ft_drag` | Double tap (by `selector`, `ref` or x/y), pinch, and arbitrary-direction drag. In xcuitest mode a double tap on a Compose iOS app does not take effect (it does in inapp-boost mode). Use `ft_pinch` when the goal is zooming in ([gestures](../commands/gestures.md)). `ft_drag` can also be written with `fromRef` (from the element's centre) and `dx`/`dy` (travel), e.g. to expand a half-open bottom sheet by pulling its grabber up. `ft_pinch` targets a `ref` or `x`/`y` (a map is not an element in the tree; with no target the fingers spread over the whole screen and a sheet in front may be grabbed instead) |
+| `ft_double_tap` / `ft_pinch` / `ft_drag` | Double tap (by `selector`, `ref` or x/y), pinch, and arbitrary-direction drag. On a Compose iOS app a double tap through MCP does not take effect (it does in a scenario run in inapp-boost mode). Use `ft_pinch` when the goal is zooming in ([gestures](../commands/gestures.md)). `ft_drag` can also be written with `fromRef` (from the element's centre) and `dx`/`dy` (travel), e.g. to expand a half-open bottom sheet by pulling its grabber up. `ft_pinch` targets a `ref` or `x`/`y` (a map is not an element in the tree; with no target the fingers spread over the whole screen and a sheet in front may be grabbed instead) |
 | `ft_set_picker_value` / `ft_set_slider_value` | Set one picker wheel (iOS `pickerWheel`, Android `NumberPicker`) or a slider to a value in one call, instead of dragging or typing — the DSL's `setPickerValue` / `setSliderValue` ([gestures](../commands/gestures.md)). Name the target by `selector` or `ref`; for a picker, name ONE wheel (not the picker); anything but a `pickerWheel` is refused without sending. `value` is the text the wheel shows (digits alone match its leading number), or the number the slider's value shows in `ft_snapshot` (a % sign is ignored). When it cannot match the value (a step size that skips it, or out of range), it fails with the value it stopped at |
 | `ft_gesture` | Replay several fingers' timed paths as one continuous touch sequence (fingers never lift between segments) — for a pattern-lock swipe, a long-press that then drags, or a custom multi-finger gesture; absolute coordinates only, no ref/selector form |
 | `ft_screenshot` | Screenshot image, for visual inspection |
@@ -112,35 +112,23 @@ returned on its own, without the screen behind it. After dismissing a system ale
 
 ## iOS mode selection
 
-**MCP drives iOS in xcuitest mode by default.** It runs in inapp-boost mode only when `ft_launch` is given `profile` and
-launches that profile's app. Exploring for a scenario is done this way, so selectors are checked in the same mode as the
-scenario run. Only `iosMode` on `ft_launch` (`"inapp-boost"` / `"xcuitest"`) changes the mode.
+**On iOS, MCP screen operations always run in xcuitest mode**, with or without `profile`. No argument selects the mode.
+Only scenario runs follow the profile's mode.
 
-- Launching the profile's app with `iosMode` left out gives the profile's `iosMode` (inapp-boost when the profile does not set it). Passing `iosMode: "xcuitest"` gives xcuitest, and
-  leaving it out later keeps that mode (per `profile`, while the MCP server is running).
-- Calls without `profile` (naming a `udid`), apps other than the profile's, and SpringBoard always run in xcuitest. Passing
-  `iosMode: "inapp-boost"` there fails without launching anything.
-- Selectors are counted differently in each mode: an `[n]` or the first of several matches checked in xcuitest can point at
-  another element in a scenario run in inapp-boost. Always pass `profile` when exploring for a scenario.
-- Every reply in inapp-boost mode carries a one-line caution: a tap synthesized inside the app can report success without
-  taking effect. If a step seems to do nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare. When done, launch again
-  with `iosMode: "inapp-boost"` (leaving it out keeps xcuitest).
-- When the profile's device is a physical device, inapp-boost cannot be built; the call continues in xcuitest and the reply
-  gives the reason. With `"inapp-boost"` given (also when it is inherited by leaving `iosMode` out after giving it before),
-  the call fails.
-- `ft_run_scenario` runs in the profile's mode when `profile` is passed.
-- When a mode switch rebuilds the bridge, the device's refs and session memory are discarded and the reply says so;
-  take a fresh `ft_snapshot`.
-- Calls before `ft_launch` are answered through the XCUITest bridge. Other tools refuse `iosMode`.
-- `resume: true` never relaunches the app, also in inapp-boost mode. When the in-app bridge does not answer, it
-  continues in xcuitest mode and says so.
+| Tool | iOS mode |
+|---|---|
+| Screen operations and reads (`ft_launch` / `ft_tap` / `ft_snapshot` / `ft_batch` and so on) | Always xcuitest |
+| `ft_run_scenario` | With `profile`, the profile's `iosMode` (inapp-boost when it is not set); without it, xcuitest. Also xcuitest when the profile's device is a physical device |
+| `ft_start_run` | The profile's `iosMode` (inapp-boost when it is not set) |
+
 - Other apps, SpringBoard and system alerts can be driven as they are.
+- To check behavior in inapp-boost mode, write a scenario and run it with `ft_run_scenario` and `profile`.
 
 ## Notes
 
-- In iOS inapp-boost mode, a tap synthesized inside the app can report success without taking effect. If a step seems to
-  do nothing, pass `iosMode: "xcuitest"` to `ft_launch` and compare. Only the profile's app runs in inapp-boost; other apps
-  always run in xcuitest.
+- On iOS, a selector checked through MCP can be counted differently in the scenario run. MCP screen operations use xcuitest
+  mode and scenario runs use inapp-boost mode by default, so an `[n]` or the first of several matches can point at another
+  element. Write selectors that match exactly one element, and check them with `ft_run_scenario` and `profile`.
 
 ## Differences when copying into a scenario
 

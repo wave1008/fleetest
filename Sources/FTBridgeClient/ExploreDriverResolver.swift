@@ -1,6 +1,6 @@
 // profile を渡さない探索(MCP の ft_*)向けのドライバ組み立て。
 //
-// **profile を渡さない MCP の iOS は常に XCUITest**(DR-338)。接続先が in-app ブリッジでも、同じデバイスの XCUITest ブリッジへ
+// **MCP の画面操作は iOS では常に XCUITest**(DR-363)。接続先が in-app ブリッジでも、同じデバイスの XCUITest ブリッジへ
 // 振り替える(無ければ XCUIBridgeResolver が起動する)。in-app を主にしたハイブリッド構成は組まない —— in-app の合成タッチは
 // 注入される前提で作られていないアプリ(Apple マップの経路カード等)で効かないまま ok を返し、別アプリ・システムアラートの
 // 扱いでもブリッジを意識させた。XCUITest を用意できなければ in-app へは落とさず断る。

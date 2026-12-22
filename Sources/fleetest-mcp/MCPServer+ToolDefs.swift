@@ -317,12 +317,6 @@ extension MCPServer {
             "bundleId": bundleIdProperty,
             "resume": ["type": "boolean", "description": "Bring it to front WITHOUT terminating (state "
                 + "kept)"],
-            "iosMode": ["type": "string", "enum": ["inapp-boost", "xcuitest"], "description": "iOS only; "
-                + "only ft_launch takes it. Omitted: the previous setting for this profile, at first the profile's iOS mode (inapp-boost unless the profile sets xcuitest) when you pass profile and launch the profile's own app "
-                + "(falls back to xcuitest with a note when it cannot be built, e.g. a physical device), "
-                + "xcuitest for everything else. \"inapp-boost\" is only for the profile's own app (anything else is "
-                + "refused before launching); \"xcuitest\" always works. An unscoped [n] can pick a different element in the two modes. Changing the mode rebuilds the session: refs "
-                + "and the tree are discarded"],
         ], extra: afterActionProperties(waitForChange: false), required: ["bundleId"]),
         tool("ft_open_url", "Deliver a URL/deep link WITHOUT restarting the app (unlike ft_launch); the "
             + "destination is pushed over the current screen. Delivery is async, so snapshotAfter waits "
@@ -518,7 +512,7 @@ extension MCPServer {
                 + "the only or default project)"],
         ], scope: .none),
         tool("ft_double_tap", "Double-tap an element (selector preferred, or ref) or a point (x,y); two ft_tap calls miss the OS "
-            + "double-tap window. MCP in iOS xcuitest mode (ft_launch iosMode) drives XCUITest only, where Compose apps never receive the "
+            + "double-tap window. MCP drives iOS through XCUITest only, where Compose apps never receive the "
             + "double tap — a scenario in the default inapp-boost mode delivers it. " + coordinateCaveat, [
             "selector": selectorTargetProperty, "ref": refProperty, "x": pointXProperty, "y": pointYProperty,
         ], extra: afterActionProperties()),

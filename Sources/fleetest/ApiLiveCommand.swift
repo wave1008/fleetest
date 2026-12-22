@@ -606,7 +606,7 @@ struct ApiLiveServe: AsyncParsableCommand {
             appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: physical ? nil : udid,
                                                             physicalUDID: physical ? udid : nil))
         // 以後の自動起動・再起動が見るのは **XCUITest 側**(in-app は dylib 注入で起動し直せない)。
-        // fallback(xcuitest)側の期待ブリッジは常に "xcuitest"(MCP の hybridFallbackPorts と同じ)
+        // fallback(xcuitest)側の期待ブリッジは常に "xcuitest"
         return (driver, resolution.endpoint.port, "xcuitest")
     }
 

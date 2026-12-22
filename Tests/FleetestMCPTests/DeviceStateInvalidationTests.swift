@@ -152,31 +152,12 @@ final class DeviceStateInvalidationTests: XCTestCase {
     /// 後始末がセッションを丸ごと捨てていること(欄ごとに消す形へ戻ると網羅が崩れる)
     func testForgetDeviceStateDropsTheWholeSession() throws {
         let body = try MCPServerSourceText.combined()
-        guard let purge = body.range(of: "func forgetDeviceState(_ key: String, keepingIOSMode: Bool = false) {"),
+        guard let purge = body.range(of: "func forgetDeviceState(_ key: String) {"),
               let end = body.range(of: "\n    }", range: purge.upperBound..<body.endIndex) else {
             return XCTFail("forgetDeviceState が見つからない — 改名したらこのテストも直す")
         }
         let purgeBody = body[purge.upperBound..<end.lowerBound]
         XCTAssertTrue(purgeBody.contains("sessions[key] = nil"), String(purgeBody))
-        // 残すのは同じ機の接続断のときの設定(と udid)だけ。既定では丸ごと捨てる
-        XCTAssertTrue(purgeBody.contains("keepingIOSMode ?"), String(purgeBody))
-    }
-
-    /// 設定したモードは同じ機の接続断では残り、機の入れ替わり・組み替え(forgetDeviceState の既定)では捨てる。
-    /// 残すのは設定と udid だけ(木・ref・ドライバは残さない)
-    func testIOSModeIsKeptOnlyAcrossSameDeviceConnectionLoss() {
-        let server = serverWithFullStateForKey()
-        let setting = IOSModeSetting(mode: "xcuitest", explicit: true, fallbackReason: nil)
-        server.iosModes[key] = setting
-
-        server.forgetConnection(key)
-        XCTAssertEqual(server.iosModes[key], setting, "接続断で明示のモードが既定に戻る")
-        XCTAssertEqual(server.udids[key] ?? nil, "AAA")
-        XCTAssertNil(server.lastSnapshots[key], "残すのは設定だけ")
-        XCTAssertNil(server.drivers[key])
-
-        server.forgetDeviceState(key)
-        XCTAssertNil(server.iosModes[key], "別の機・組み替えにモードを引き継がない")
     }
 
     /// 走査そのものが効いていることの確認(常に空を返す走査を「漏れ0」と読まないため)

@@ -31,9 +31,6 @@ final class MCPServer {
     var sessions: [String: DeviceSession] = [:]
     var drivers: SessionMap<AppDriver> { SessionMap(server: self, path: \.driver) }
     var bridges: SessionMap<String> { SessionMap(server: self, path: \.bridge) }
-    /// ユニットテストが組み替えを本番のコードで踏むための差し替え口(本番は nil)
-    var iosModeSeam: IOSModeSeam?
-    var iosModes: SessionMap<IOSModeSetting> { SessionMap(server: self, path: \.iosMode) }
     var lastSnapshots: SessionMap<SnapshotResponse> { SessionMap(server: self, path: \.lastSnapshot) }
     var refGenerations: SessionMap<[(base: Int, snapshot: SnapshotResponse, actionCount: Int, followsOwnAction: Bool, delivered: Bool)]> { SessionMap(server: self, path: \.refGenerations) }
     var sessionActionCounts: SessionMap<Int> { SessionMap(server: self, path: \.sessionActionCount) }
@@ -99,7 +96,6 @@ final class MCPServer {
     var semanticsOrderUnavailableApps: SessionMap<String> { SessionMap(server: self, path: \.semanticsOrderUnavailableApp) }
     var connections: SessionMap<String> { SessionMap(server: self, path: \.connection) }
     var connectedPorts: SessionMap<UInt16> { SessionMap(server: self, path: \.connectedPort) }
-    var hybridFallbackPorts: SessionMap<UInt16> { SessionMap(server: self, path: \.hybridFallbackPort) }
     var connectedAndroidSerials: SessionMap<String> { SessionMap(server: self, path: \.connectedAndroidSerial) }
     var versionSkew: SessionMap<String> { SessionMap(server: self, path: \.versionSkew) }
     var uiFrameworkUnknownPending: SessionFlags { SessionFlags(server: self, path: \.uiFrameworkUnknownPending) }

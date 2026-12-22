@@ -1,4 +1,4 @@
-// MCP の iOS は profile 無しなら常に XCUITest(`MCPBridgeFollowingTests` が経路を固定)。ツールの説明文が「profile: を渡せば
+// MCP の画面操作は iOS では常に XCUITest(DR-363。`MCPBridgeFollowingTests` が経路を固定)。ツールの説明文が「profile: を渡せば
 // 別のモードになる」と存在しない切替を案内していた(ft_double_tap・ft_pinch)ので、説明文の側を縛る。
 
 import XCTest
@@ -16,7 +16,7 @@ final class IOSModeWordingTests: XCTestCase {
                   text.contains("pass profile:") else { return nil }
             return name
         }
-        XCTAssertEqual(offenders, [], "モードを変えるのは ft_launch の iosMode だけ(profile の受け渡しでモードが変わると説明しない): \(offenders)")
+        XCTAssertEqual(offenders, [], "MCP の画面操作のモードは変えられない(profile の受け渡しでモードが変わると説明しない): \(offenders)")
         XCTAssertTrue(description("ft_double_tap").contains("XCUITest only"), description("ft_double_tap"))
     }
 

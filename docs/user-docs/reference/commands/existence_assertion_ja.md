@@ -62,7 +62,7 @@ expectation {
   (電卓の空の数式欄の `No formula`・アイコンのボタンなど)は、その要素が View か Compose の部品だと分かれば描かれた文字を求めません。
   Flutter のアプリと、部品の種類が分からない端末では、読み上げ用で描かれないラベルの要素は失敗します。あることだけを確認するなら
   `exist("#formula", visibility: .any)` と書きます。作成中の MCP の確認は可視性検証をしないので、本番の run で初めて赤になります。
-- **iOS の inapp-boost モードのツリーには、部品の中の飾りの画像が出ません。** 検索バーの虫眼鏡のように、アクセシビリティの要素でない画像は xcuitest モード(`profile` を渡さない MCP の確認や、比べるために xcuitest で起動したとき)のツリーにだけ出ます。そのため、xcuitest で確認して緑だった `exist("#magnifyingglass")` が本番の run で `element not found` になります。飾りの画像は検証の対象にせず、部品そのもの(`searchField` など)を確認してください。
+- **iOS の inapp-boost モードのツリーには、部品の中の飾りの画像が出ません。** 検索バーの虫眼鏡のように、アクセシビリティの要素でない画像は xcuitest モード(MCP の画面操作も同じ)のツリーにだけ出ます。そのため、xcuitest で確認して緑だった `exist("#magnifyingglass")` が本番の run で `element not found` になります。飾りの画像は検証の対象にせず、部品そのもの(`searchField` など)を確認してください。
 
 ### Link
 - [index](../../index_ja.md)

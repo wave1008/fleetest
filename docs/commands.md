@@ -336,7 +336,7 @@ action を持たない欄など)—— 黙って「全部入った」にはし�
   | `gesture` | ✅ XCUITest | ✅ XCUITest | ✅ XCUITest | ✅ XCUITest |
 
   「in-app のみ」= **xcuitest モードと、開発署名でない実機では効かない**(どちらも
-  XCUITest ブリッジしか経路が無い)。**MCP の iOS は既定で xcuitest なので、inapp-boost モードの挙動を MCP で試すには `profile` を渡してそのアプリを `ft_launch` する**(DR-338)。理由は注入側の性質で、どちらも実測(2026-09-24)で確定している:
+  XCUITest ブリッジしか経路が無い)。**MCP の画面操作は iOS では常に XCUITest なので、inapp-boost モードの挙動は、シナリオに書いて `ft_run_scenario` を `profile` 付きで回して確かめる**(DR-363)。理由は注入側の性質で、どちらも実測(2026-09-24)で確定している:
   - **XCUITest ランナーの `/doubletap` は非公開 API で2回の独立したタッチ(0.08秒ずつ・
     2回目は0.25秒後)を送る**(XCTest の `doubleTap()` は1回のタッチに tapCount=2 が乗るだけで、
     RN の PanResponder には1タップにしか見えず Compose も2打目を捨てていた)。この形に変えた

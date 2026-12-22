@@ -71,9 +71,6 @@ public final class HybridFallbackDriver: AppDriver, AppProcessAnswering {
         return "delegated to XCUITest (the in-app bridge only sees \(own))"
     }
 
-    /// in-app ブリッジが住んでいるアプリ(MCP が「このアプリへ注入済みか」を見るのに使う)
-    public var ownBundleID: String? { primaryBundleID }
-
     /// primary を使えない状態か(背面化 or primary が抱えられない対象)
     private var delegating: Bool { appBackgrounded || delegatedApp }
     /// primary(in-app)が回した向きの控えを持っている見込み(rotate を primary が受けた)。シナリオ終端の復元が

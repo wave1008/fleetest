@@ -150,19 +150,6 @@ final class MCPToolCallTests: XCTestCase {
         }
     }
 
-    /// **in-app 経路の背面化は「次が無応答になりうる」ことまで返す**(in-app ブリッジは
-    /// 対象アプリの中に住む)。back は前面のままなので黙る
-    func testHomeWarnsAboutTheSuspendedInAppBridge() {
-        XCTAssertTrue(MCPServer.backgroundedAppNote(target: "home", bridge: "inapp")
-            .contains("XCUITest bridge"))
-        XCTAssertTrue(MCPServer.backgroundedAppNote(target: "appSwitcher", bridge: "inapp")
-            .contains("ft_launch"))
-        XCTAssertEqual(MCPServer.backgroundedAppNote(target: "home", bridge: "xcuitest"), "",
-                       "XCUITest はアプリの外なので関係ない")
-        XCTAssertEqual(MCPServer.backgroundedAppNote(target: "back", bridge: "inapp"), "",
-                       "back は背面化しない")
-    }
-
     /// **背面のアプリのツリーを「今の画面」として返さない**。XCUITest の snapshot は
     /// セッションのアプリに閉じているので、別のアプリが前面に来ても同じ木を返し続ける
     /// (実機の iPhone で症状に当たり、シミュレータで機構を確定: ステータスバーの

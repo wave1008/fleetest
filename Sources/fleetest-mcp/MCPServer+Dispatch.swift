@@ -251,8 +251,7 @@ extension MCPServer {
     /// BridgeProvisioner.provision を伴うため、初回コールドスタートは分単位かかりうる
     func resolveProfileTarget(
         project: TestProject, profileName: String, platformArg: String?, fallback: PlatformFallback,
-        deviceName: String? = nil, mode: String?,
-        inAppBoostGate: ((_ bundleID: String?) async -> Bool)? = nil, prologue: inout [String]
+        deviceName: String? = nil, mode: String?, prologue: inout [String]
     ) async throws -> (platform: String, resolved: ResolvedProfile, target: ResolvedDriverTarget) {
         let resolved = try ProfileResolver.resolve(project: project, runName: profileName)
         prologue.append(contentsOf: resolved.warnings.map { "⚠️ \($0)" })
@@ -296,19 +295,10 @@ extension MCPServer {
             let iosApp = resolved.apps["ios"]
             // provision の進捗クロージャは @escaping のため inout の prologue を直接キャプチャできない
             var provisionLog: [String] = []
-            // **モードは呼び手が決める**(直接操作は ft_launch の iosMode・ft_run_scenario はプロファイル自身のモード)。実機などで inapp-boost を組めなければ供給側が xcuitest へ縮退する
+            // **モードは呼び手が決める**(画面操作は xcuitest・ft_run_scenario は nil = プロファイル自身のモード `scenarioIOSMode`)。
+            // 組めなければ供給側が xcuitest へ縮退する
             var spec = device.spec
-            // **実機は常に xcuitest で供給する**(MCP の inapp-boost は Simulator だけ。供給に任せると実機へ注入する)。
-            // `inAppBoostGate` = プロファイルのアプリを起動する ft_launch(resume でない)以外は起動し直さないので、in-app が答えているときだけ inapp-boost で供給する
-            // (答えない in-app を供給が見ると、注入して起動し直す)。false を返したら xcuitest で供給する
-            // mode が nil = プロファイル自身のモード(ft_run_scenario。`scenarioIOSMode`)
-            let requestedMode = mode ?? Self.scenarioIOSMode(device: device)
-            var gateAllows: Bool?
-            if requestedMode == IOSMode.inappBoost, !device.spec.isPhysical, let inAppBoostGate {
-                gateAllows = await inAppBoostGate(iosApp?.bundleID)
-            }
-            let suppliedMode = Self.profileSuppliedMode(requested: requestedMode, isPhysical: device.spec.isPhysical, gateAllowsInApp: gateAllows)
-            spec.mode = suppliedMode
+            spec.mode = Self.suppliedIOSMode(requested: mode ?? Self.scenarioIOSMode(device: device), isPhysical: device.spec.isPhysical)
             let provisioned = try await provisioner.provision(
                 devices: [(device.name, spec)],
                 bundleID: iosApp?.bundleID,
@@ -720,12 +710,6 @@ extension MCPServer {
         // 投げるより前に確定させ、成功(decorated)・失敗(下の catch)の両方へ同じ注記を乗せる
         // **改名した引数は、宣言していない欄を落とす前に断る**(落とした後では本体に届かない)
         if let refusal = Self.renamedArgumentRefusal(tool: tool, args: cleaned) { throw MCPError(refusal) }
-        // **iosMode は ft_launch だけ**(読むだけのツールも含め、撃つ前に断る)
-        if let refusal = Self.iosModeOnOtherToolRefusal(tool: tool, args: cleaned) { throw MCPError(refusal) }
-        // **profile 無しの ft_launch の inapp-boost は、宛先の解決(udid の走査・ブリッジの起動)より前に断る**
-        if tool == "ft_launch", cleaned["profile"] == nil, cleaned["iosMode"] as? String == IOSMode.inappBoost {
-            throw MCPError(IOSModeDecision.notProfileAppRefusal)
-        }
         if let refusal = Self.unknownArgumentRefusal(tool: tool, args: cleaned) { throw MCPError(refusal) }
         let unknownArgumentNote = [Self.unknownArgumentNote(tool: tool, args: cleaned),
                                    Self.ignoredWaitSecondsNote(tool: tool, args: cleaned)]
@@ -841,10 +825,6 @@ extension MCPServer {
             }
             if Self.holdsDeviceLease(tool), let runNote = markDeviceInUse(args: resolved) {
                 content = [["type": "text", "text": runNote]] + content
-            }
-            // inapp-boost の応答には毎回1行(ft_launch は本文の先頭で自分で付ける)
-            if tool != "ft_launch", Self.toolAcceptsDeviceTarget(tool), inAppBoostDrivesItsOwnApp(key: Self.sessionKey(resolved)) {
-                content = [["type": "text", "text": Self.inAppBoostCaution]] + content
             }
             if let note = takeUIFrameworkUnknownNote(args: resolved) {
                 content = [["type": "text", "text": note]] + content

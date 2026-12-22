@@ -75,7 +75,7 @@ MCP サーバーの環境変数に `FT_MCP_CONCURRENT_DEVICES=0` を設定する
 | `ft_clear_input` | 入力欄を空にする。欄は `selector` か `ref` で指せる(既定はフォーカス中のもの)(`ft_type` は既定で置き換えるので、何も入力せずに空にしたいときに使う) |
 | `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確認できない宛先(`udid` を渡す)では拒否される |
 | `ft_dsl_commands` | DSL コマンドの索引(名前と署名)。書く前に存在確認できる |
-| `ft_double_tap` / `ft_pinch` / `ft_drag` | ダブルタップ(`selector`・`ref`・x/y で指せる)・ピンチ・任意方向のドラッグ。xcuitest モードでは、Compose の iOS アプリのダブルタップは届きません(inapp-boost モードなら届きます)。拡大が目的なら `ft_pinch` を使う([ジェスチャ](../commands/gestures_ja.md))。`ft_drag` は `fromRef`(要素の中心から)と `dx`/`dy`(移動量)でも書ける(半開きのボトムシートはグラバーを引き上げて広げる)。`ft_pinch` は `ref` でも `x`/`y` でも対象を指せる(地図は要素としてツリーに無い。対象を省くと指が画面全体に開き、手前のシートが取得されることがある) |
+| `ft_double_tap` / `ft_pinch` / `ft_drag` | ダブルタップ(`selector`・`ref`・x/y で指せる)・ピンチ・任意方向のドラッグ。Compose の iOS アプリでは、MCP のダブルタップは届きません(inapp-boost モードのシナリオの実行なら届きます)。拡大が目的なら `ft_pinch` を使う([ジェスチャ](../commands/gestures_ja.md))。`ft_drag` は `fromRef`(要素の中心から)と `dx`/`dy`(移動量)でも書ける(半開きのボトムシートはグラバーを引き上げて広げる)。`ft_pinch` は `ref` でも `x`/`y` でも対象を指せる(地図は要素としてツリーに無い。対象を省くと指が画面全体に開き、手前のシートが取得されることがある) |
 | `ft_set_picker_value` / `ft_set_slider_value` | ピッカーのホイール1つ(iOS の `pickerWheel`・Android の `NumberPicker`)またはスライダーを、ドラッグや入力の代わりに1回の呼び出しで値に合わせる —— DSL の `setPickerValue` / `setSliderValue`([gestures](../commands/gestures_ja.md))。対象は `selector` か `ref` で指す。ピッカーはピッカー本体でなく内側のホイール1つを指し、`pickerWheel` 以外は送らずに失敗にする。`value` はホイールに出ている文字(数字だけなら先頭の数字に合わせる)、スライダーは `ft_snapshot` の value に出ている数(% は無視)。合わせられなかったとき(刻みで飛ばす・範囲外)は、止まった値を添えて失敗する |
 | `ft_gesture` | 指ごとの時刻つき経路を1本の連続タッチとして再生する(区切りで指を離さない)—— パターンロック・長押しからのドラッグ・独自の複数指ジェスチャ用。絶対座標のみ・ref/セレクタ形は無い |
 | `ft_screenshot` | 視覚確認用のスクリーンショット画像 |
@@ -109,34 +109,23 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 
 ## iOS のモード選択
 
-**MCP の iOS は既定で xcuitest モードで動きます。** inapp-boost モードになるのは、`profile` を渡した `ft_launch` で、
-そのプロファイルのアプリを起動したときだけです。シナリオを書くときはこの形で探索するので、シナリオの本番と同じモードで
-セレクタを確認できます。モードを変えられるのは `ft_launch` の `iosMode`(`"inapp-boost"` / `"xcuitest"`)だけです。
+**MCP の画面操作は、iOS ではいつも xcuitest モードで動きます。** `profile` を渡しても渡さなくても同じで、モードを選ぶ引数はありません。
+シナリオの実行だけがプロファイルのモードに従います。
 
-- `profile` のアプリを `iosMode` を省いて起動すると、プロファイルの `iosMode` のモード(書いていなければ inapp-boost)になります。`iosMode: "xcuitest"` を渡すと xcuitest になり、
-  以後の省略はそのモードを引き継ぎます(`profile` ごと。MCP サーバーが動いている間だけ)。
-- `profile` を渡さない呼び出し(`udid` の指定)・プロファイル以外のアプリ・SpringBoard は、いつも xcuitest です。
-  このとき `iosMode: "inapp-boost"` を渡すと、何も起動せずに失敗します。
-- セレクタの数え方はモードで違います。xcuitest で確認した `[n]` や複数一致の先頭は、inapp-boost で回すシナリオでは別の
-  要素を指すことがあります。シナリオのために探索するときは、必ず `profile` を渡します。
-- inapp-boost モードの応答には、毎回1行の注意が付きます。アプリの中で合成したタップは、効かないまま成功を返すことが
-  あります。手が効いていないように見えたら、`ft_launch` に `iosMode: "xcuitest"` を渡して比べます。比べ終えたら、
-  `iosMode: "inapp-boost"` を渡して起動し直します(省くと xcuitest を引き継ぎます)。
-- プロファイルのデバイスが実機のときは inapp-boost にできないので、xcuitest で続けて理由を応答に書きます。
-  `"inapp-boost"` を明示したとき(前回明示したモードを省略で引き継いだときも)は、呼び出しは失敗します。
-- `ft_run_scenario` は、`profile` を渡せばプロファイルのモードで走ります。
-- モードの切り替えでブリッジを組み直したときは、そのデバイスの ref と記憶が捨てられ、応答がそう言います。
-  `ft_snapshot` を撮り直してください。
-- `ft_launch` より前の呼び出しは XCUITest ブリッジで答えます。ほかのツールに `iosMode` を渡すと失敗します。
-- `resume: true` は inapp-boost モードでもアプリを起動し直しません。in-app ブリッジが答えないときは、
-  xcuitest モードで続けて応答に書きます。
+| ツール | iOS のモード |
+|---|---|
+| 画面操作と読み取り(`ft_launch` / `ft_tap` / `ft_snapshot` / `ft_batch` など) | いつも xcuitest |
+| `ft_run_scenario` | `profile` を渡せばプロファイルの `iosMode`(書いていなければ inapp-boost)、渡さなければ xcuitest。プロファイルのデバイスが実機のときも xcuitest |
+| `ft_start_run` | プロファイルの `iosMode`(書いていなければ inapp-boost) |
+
 - 別のアプリ・SpringBoard・システムアラートも、そのまま操作できます。
+- inapp-boost モードでの動きを確認するときは、シナリオに書いて `ft_run_scenario` に `profile` を渡します。
 
 ## 注意点
 
-- iOS の inapp-boost モードでは、アプリの中で合成したタップが、効かないまま成功を返すことがあります。手が効いていないように
-  見えたら、`ft_launch` に `iosMode: "xcuitest"` を渡して比べます。inapp-boost になるのは `profile` のアプリだけで、
-  ほかのアプリはいつも xcuitest で動きます。
+- iOS では、MCP で確認したセレクタの数え方が、シナリオの実行と違うことがあります。MCP の画面操作は xcuitest モード、シナリオの実行は
+  既定で inapp-boost モードなので、`[n]` や複数一致の先頭が別の要素を指すことがあります。数え方に頼らず、1つに決まるセレクタで
+  書き、`ft_run_scenario` に `profile` を渡して確認します。
 
 ## シナリオに写すときの違い
 

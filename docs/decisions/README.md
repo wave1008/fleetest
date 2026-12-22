@@ -91,7 +91,7 @@
 - DR-66 回転の契約は「アプリの UI がその向きになること」・語彙は portrait / landscape の2値
 - DR-67 「in-app で不可・XCUITest で可」の操作は常に XCUITest へ回す
 - DR-68 比較前の正規化は用途で2つに割れる(セレクタは寛容・テキスト比較は見た目が一致すれば同じ)
-- DR-69 MCP の iOS は常に XCUITest(in-app は使わない)(DR-338 で改めた)
+- DR-69 MCP の iOS は常に XCUITest(in-app は使わない)(DR-338 で改めた。DR-363 で画面操作は戻した)
 - DR-70 `ft_batch` の steps は DSL の手を並べた文字列1本・表記は最小記述の1つだけ
 - DR-71 `ft_batch` の2手目以降は ref を採用しない(再提案しない)
 - DR-72 `#x` は identifier で引けなければ placeholder を引く
@@ -372,7 +372,7 @@
 - DR-335 macOS 26 の機械で赤になる単体テストは直さない(単体テストは macOS 27 の機械で回す前提のまま)
 - DR-336 シナリオは CI で速く回る書き方で書く・作成中の探索は新しい画面を1手ずつ・書かない探索は ft_batch でまとめる
 - DR-337 スクロール探索の逆走査は、通り過ぎた根拠がある探索でだけ撃つ
-- DR-338 MCP の iOS は既定で xcuitest モード・inapp-boost は `profile` の自分のアプリだけ(シナリオ作成)・モードの指定は `ft_launch` の `iosMode` だけ(DR-69 を改める)
+- DR-338 MCP の iOS は既定で xcuitest モード・inapp-boost は `profile` の自分のアプリだけ(シナリオ作成)・モードの指定は `ft_launch` の `iosMode` だけ(DR-69 を改める)(DR-363 で改めた)
 - DR-339 MCP の waitForChange の落ち着きの確認の猶予を、起動時の切り替えで縮められるようにする(既定 0.4 秒は変えない・既定にするかは bench で決める)
 - DR-340 XCUITest のタップ前の待ちは XCTest の待ちを閾値で打ち切り、知らせが来なければ木が一定時間変わらないことで決める(閾値はアプリプロファイルの `ios` セクション・既定 0.65 秒)
 - DR-341 Android の MCP の waitForChange の落ち着きの確認は、固定の 0.4 秒の代わりにブリッジの a11y イベントの静穏を待ってから読み直す
@@ -400,3 +400,4 @@
 
 - DR-361 置き換え(`type` の既定)の前の消去は、打つ前に読んだ木で欄が空なら省く(`fastReplace`・既定 ON)
 - DR-362 MCP サーバは、接続済みの別のデバイスへの呼び出しを並行に処理する
+- DR-363 MCP の画面操作は iOS では常に XCUITest(モードの指定は無い・シナリオの実行だけがプロファイルの `iosMode` に従う。DR-338 を改める)

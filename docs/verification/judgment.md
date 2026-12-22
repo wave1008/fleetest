@@ -277,7 +277,7 @@ Swift の複数行リテラルで字下げ不足)。
   (この witness が無いと「たまたま通った」と見分けられない)
 - **in-app ブリッジは `simctl launch` で消える**(dylib が注入されない素の起動になる)。
   検証の下準備でアプリを前面に戻すつもりの `simctl launch` が**検証対象のブリッジを壊す**ので、
-  in-app を使う実験では前面化も `ft_launch`(= 注入つき再起動)で行う
+  in-app を使う実験では前面化もシナリオの `launchApp()`(inapp-boost モード)かライブ操作で行う(MCP の `ft_launch` は XCUITest で起動し、注入しない = DR-363)
 
 ### 実機 iPhone では `press(.home)` が黙って効かない
 

@@ -66,14 +66,10 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   **`ft_status` / `ft_snapshot` / `ft_tap` / `ft_type` / `ft_swipe` / `ft_launch` すべてに、
   後で `ft_run_scenario` へ渡すのと同じ `profile` を渡すこと**。
 - **マップ・キャンバス系の画面は `ft_pinch` / `ft_double_tap` / `ft_drag` で実際に試してから書く**
-  (`profile` は上の原則どおり渡す = 同じデバイス)。**MCP の iOS は、`profile` を渡してそのプロファイルのアプリを
-  起動したときだけ本番と同じモード(プロファイルの `iosMode`。既定は inapp-boost)で動く**。`profile` を渡さない呼び出し・
-  ほかのアプリは xcuitest になり、セレクタの数え方(`[n]`・複数候補の先頭)が本番と割れうるので、探索には必ず `profile` を渡す。
-  **実機(物理端末)の iOS は、MCP では inapp-boost にできず xcuitest で動く**(本番の run は実機でも inapp-boost なので、
-  `[n]`・複数候補の先頭が割れうる。数えに頼らない一意なセレクタで書く)。実機では下の xcuitest との比較は要らず、
-  `iosMode: "inapp-boost"` の明示は断られる。
-  inapp-boost では、タップが効かないまま成功を返すことがある(応答に1行の注意が付く)。疑わしい手は `ft_launch` に
-  `iosMode: "xcuitest"` を渡して比べ、比べ終えたら `iosMode` を省かずに `"inapp-boost"` で起動し直す(省くと前回の xcuitest を引き継ぐ)。
+  (`profile` は上の原則どおり渡す = 同じデバイス)。**MCP の iOS の画面操作は常に XCUITest で動く**
+  (本番の run と、`profile` を渡した `ft_run_scenario` はプロファイルの `iosMode`。既定は inapp-boost)。セレクタの数え方(`[n]`・複数候補の先頭)が
+  本番と割れうるので、数えに頼らない一意なセレクタで書き、`ft_run_scenario` に `profile` を渡して確かめる。
+  Compose の iOS アプリのダブルタップのように MCP では届かない操作も、シナリオに書いて `ft_run_scenario` で確かめる。
 - **人間チェックポイント(🧑)では停止**して、テストの意図・期待結果を確認する。何をテストしたいのかは
   エージェントが勝手に決めない。ただし確認は**推奨案を1つ出して短く承認を取る**形にする(多肢の重い
   設問で意思決定を丸投げしない。セレクタ・経路・後始末など既定で決められることは決めて進める)。

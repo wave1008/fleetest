@@ -1,7 +1,5 @@
-// **MCP の iOS のモードは ft_launch の iosMode だけで決まる**ことを固定する(既定は xcuitest・inapp-boost は profile を渡して
-// そのプロファイルの自アプリを起動したときだけ・他のツールは断る)。入口の分け方は純粋関数 `IOSModeDecision.launchScope`、
-// 自アプリの決め方は `IOSModeDecision.decide` の表で、組み立ての配線(profile 供給のモード・inapp-boost の構成を作る場所)は
-// ソースで固定する。
+// **MCP の画面操作(ft_run_scenario 以外の ft_*)は iOS では常に XCUITest で動く**ことを固定する(DR-363)。
+// in-app の構成を組む場所が MCP に無い・モードを選ぶ引数がどのツールにも無い・シナリオの実行だけがプロファイルのモードに従う、の3つ。
 //
 // **実ブリッジに触らない**: iosDriver / ExploreDriverResolver は XCUIBridgeResolver でブリッジを探し、無ければ
 // 起動まで試みる(ユニットテストから手元のデバイスを動かしうる)。実際の注入はデバイス実行で確かめる。
@@ -27,69 +25,45 @@ final class MCPBridgeFollowingTests: XCTestCase {
             .joined(separator: "\n")
     }
 
-    /// **inapp-boost の構成(InAppDriver / ハイブリッド合成)を作る場所は決まっている**: profile 供給の MCPServer+IOSMode.swift だけ。
-    /// MCPServer+Driver.swift の素の経路(XCUITest = iosDriver)にも ExploreDriverResolver(profile 無し = 常に xcuitest)にも無い。
-    /// 変異: Driver.swift や ExploreDriverResolver に合成を戻すと落ちる
-    func testInAppBoostCompositionOnlyWhereTheModeAsksForIt() throws {
-        let driverSource = try code("Sources/fleetest-mcp/MCPServer+Driver.swift")
-        for forbidden in ["InAppDriver(", "HybridFallbackDriver(", "HybridDriverComposition."] {
-            XCTAssertFalse(driverSource.contains(forbidden), "MCPServer+Driver.swift が \(forbidden) を組んでいる(組む場所は MCPServer+IOSMode.swift)")
+    /// **in-app の構成(InAppDriver / ハイブリッド合成)を組む場所は MCP に無い**(ファイル名で名指しせず全ファイルを見る)。
+    /// profile 無しの宛先を解く ExploreDriverResolver も同じ
+    func testNoInAppCompositionIsBuiltAnywhereInTheMCP() throws {
+        let directory = Self.repoRoot.appendingPathComponent("Sources/fleetest-mcp")
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") }
+        XCTAssertGreaterThan(names.count, 20, "走査の対象が空に近い(置き場が変わった)")
+        for path in names.map({ "Sources/fleetest-mcp/\($0)" }) + ["Sources/FTBridgeClient/ExploreDriverResolver.swift"] {
+            let source = try code(path)
+            for forbidden in ["InAppDriver(", "HybridFallbackDriver(", "HybridDriverComposition."] {
+                XCTAssertFalse(source.contains(forbidden), "\(path) が \(forbidden) を組んでいる(MCP の画面操作は XCUITest だけ = DR-363)")
+            }
         }
-        let resolver = try code("Sources/FTBridgeClient/ExploreDriverResolver.swift")
-        XCTAssertFalse(resolver.contains("HybridDriverComposition"), "profile 無し(ExploreDriverResolver)は inapp-boost を組まない")
-        XCTAssertFalse(resolver.contains("mode:"), "ExploreDriverResolver がモードを受けている(profile 無しは常に xcuitest)")
-        let mode = try code("Sources/fleetest-mcp/MCPServer+IOSMode.swift")
-        XCTAssertTrue(mode.contains("HybridDriverComposition.inAppFirst("), "profile 供給の inapp-boost の構成が無い")
+        XCTAssertFalse(try code("Sources/FTBridgeClient/ExploreDriverResolver.swift").contains("mode:"),
+                       "ExploreDriverResolver がモードを受けている(常に xcuitest)")
     }
 
-    /// **profile 経路の供給モードは呼び手が渡す**(直接操作は ft_launch の設定・ft_run_scenario はプロファイル自身のモード)
+    /// 実機は常に xcuitest(MCP は実機へ注入しない)・Simulator は頼まれたモードのまま
+    func testSuppliedIOSModeTable() {
+        XCTAssertEqual(MCPServer.suppliedIOSMode(requested: "inapp-boost", isPhysical: true), "xcuitest")
+        XCTAssertEqual(MCPServer.suppliedIOSMode(requested: "xcuitest", isPhysical: true), "xcuitest")
+        XCTAssertEqual(MCPServer.suppliedIOSMode(requested: "inapp-boost", isPhysical: false), "inapp-boost")
+        XCTAssertEqual(MCPServer.suppliedIOSMode(requested: "xcuitest", isPhysical: false), "xcuitest")
+    }
+
+    /// **profile 経路の供給モードは呼び手が渡す**(画面操作は xcuitest・ft_run_scenario はプロファイル自身のモード)
     func testProfileProvisioningTakesTheModeFromTheCaller() throws {
         let source = try code("Sources/fleetest-mcp/MCPServer+Dispatch.swift")
-        XCTAssertTrue(source.contains("requested: requestedMode") && source.contains("spec.mode = suppliedMode"), "供給のモードを呼び手の引数にしていない")
-        XCTAssertTrue(source.contains("mode ?? Self.scenarioIOSMode(device: device)"), "mode が nil のときプロファイルのモードを使っていない")
+        XCTAssertTrue(source.contains("spec.mode = Self.suppliedIOSMode(requested: mode ?? Self.scenarioIOSMode(device: device), isPhysical:"),
+                      "供給のモードが「呼び手の引数・nil ならプロファイルのモード」でない")
         XCTAssertFalse(source.contains("spec.mode = \"xcuitest\""), "モードを固定している")
         XCTAssertTrue(source.contains("devices: [(device.name, spec)]"), "差し替えた spec を供給へ渡していない")
         let scenario = try code("Sources/fleetest-mcp/MCPServer+ScenarioTools.swift")
         XCTAssertTrue(scenario.contains("deviceName: chosenDeviceName, mode: nil,"), "ft_run_scenario がプロファイルのモードで供給していない")
         XCTAssertFalse(scenario.contains("mode: IOSMode.xcuitest,"), "ft_run_scenario が xcuitest を渡している")
         let driver = try code("Sources/fleetest-mcp/MCPServer+Driver.swift")
-        XCTAssertTrue(driver.contains("mode: modeSetting?.mode ?? IOSMode.xcuitest"), "ft_launch の前は xcuitest で供給する")
+        XCTAssertTrue(driver.contains("mode: IOSMode.xcuitest, prologue: &prologue)"), "画面操作を xcuitest で供給していない")
         let deviceRequirements = try code("Sources/fleetest-mcp/MCPServer+DeviceRequirements.swift")
         XCTAssertTrue(deviceRequirements.contains("withIOSMode(MCPServer.scenarioIOSMode(device: $0))"), "台選びの iosMode がプロファイルのモードでない")
         XCTAssertTrue(deviceRequirements.contains("withIOSMode(IOSMode.xcuitest)"), "profile 無しの台選びが xcuitest でない")
-    }
-
-    // MARK: - ft_launch の入口(profile の自アプリだけ inapp-boost)
-
-    private typealias Scope = IOSModeDecision.LaunchScope
-
-    private func scope(profile: Bool, _ bundle: String, appBundle: String?, _ requested: String?) -> Scope {
-        IOSModeDecision.launchScope(hasProfile: profile, bundleID: bundle, profileAppBundleID: appBundle, requested: requested)
-    }
-
-    /// 決定表: inapp-boost になりうるのは「profile あり・bundleID がプロファイルの iOS アプリと一致」だけ。
-    /// それ以外は xcuitest(省略・明示とも)で、inapp-boost の明示は断る
-    func testLaunchScopeTable() {
-        let app = "com.example.app"
-        for requested in [nil, "xcuitest", "inapp-boost"] as [String?] {
-            XCTAssertEqual(scope(profile: true, app, appBundle: app, requested), .profileApp, "own app / \(requested ?? "nil")")
-        }
-        let refusal = IOSModeDecision.notProfileAppRefusal
-        // profile 無し: 既定 xcuitest・inapp-boost は断る
-        XCTAssertEqual(scope(profile: false, app, appBundle: nil, nil), .xcuitestOnly)
-        XCTAssertEqual(scope(profile: false, app, appBundle: nil, "xcuitest"), .xcuitestOnly)
-        XCTAssertEqual(scope(profile: false, app, appBundle: app, "inapp-boost"), .refused(refusal), "profile 無しは bundleID が合っても断る")
-        // profile でも別の bundleID
-        XCTAssertEqual(scope(profile: true, "com.other.app", appBundle: app, nil), .xcuitestOnly)
-        XCTAssertEqual(scope(profile: true, "com.other.app", appBundle: app, "xcuitest"), .xcuitestOnly)
-        XCTAssertEqual(scope(profile: true, "com.other.app", appBundle: app, "inapp-boost"), .refused(refusal))
-        // プロファイルの iOS アプリが読めない
-        XCTAssertEqual(scope(profile: true, app, appBundle: nil, nil), .xcuitestOnly)
-        XCTAssertEqual(scope(profile: true, app, appBundle: nil, "inapp-boost"), .refused(refusal))
-        // SpringBoard は常に xcuitest
-        XCTAssertEqual(scope(profile: true, MCPServer.springboardBundleID, appBundle: MCPServer.springboardBundleID, nil), .xcuitestOnly)
-        XCTAssertEqual(scope(profile: true, MCPServer.springboardBundleID, appBundle: nil, "inapp-boost"), .refused(refusal))
-        XCTAssertTrue(refusal.contains("Nothing was launched"))
     }
 
     /// ft_run_scenario の台選び・供給の iOS のモード: profile はプロファイルの台の mode(省略 = inapp-boost)・実機は xcuitest
@@ -122,185 +96,70 @@ final class MCPBridgeFollowingTests: XCTestCase {
         XCTAssertEqual(direct.traits?.iosMode, "xcuitest", "profile 無しの台選びは常に xcuitest")
     }
 
-    // MARK: - モードの決め方(純粋関数の表)
+    // MARK: - モードを選ぶ引数は無い
 
-    private typealias D = IOSModeDecision
-
-    private func decide(_ requested: String?, _ previous: IOSModeSetting?,
-                        _ availability: D.Availability = .available, profileMode: String? = nil) -> D.Result {
-        D.decide(requested: requested, previous: previous, profileMode: profileMode, availability: availability)
-    }
-
-    /// 省略の既定はプロファイルの iosMode(`ft_run_scenario` が回すモード)。前回の設定と明示はそれより先
-    func testOmittedFirstLaunchFollowsTheProfilesMode() {
-        let result = decide(nil, nil, profileMode: "xcuitest")
-        XCTAssertEqual(result.runMode, "xcuitest", "xcuitest のプロファイルで inapp-boost の探索をしている")
-        XCTAssertEqual(result.setting, IOSModeSetting(mode: "xcuitest", explicit: false, fallbackReason: nil))
-        XCTAssertEqual(decide(nil, nil, profileMode: "inapp-boost").runMode, "inapp-boost")
-        XCTAssertEqual(decide("inapp-boost", nil, profileMode: "xcuitest").runMode, "inapp-boost", "明示がプロファイルより先")
-        let previous = IOSModeSetting(mode: "inapp-boost", explicit: true, fallbackReason: nil)
-        XCTAssertEqual(decide(nil, previous, profileMode: "xcuitest").runMode, "inapp-boost", "引き継いだ設定がプロファイルより先")
-    }
-
-    func testFirstLaunchDefaultsToInAppBoost() {
-        let result = decide(nil, nil)
-        XCTAssertEqual(result.setting, IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil))
-        XCTAssertEqual(result.runMode, "inapp-boost")
-        XCTAssertNil(result.switchedFrom)
-        XCTAssertNil(result.refusal)
-    }
-
-    func testOmittedLaunchInheritsThePreviousModeAndItsOrigin() {
-        let explicit = IOSModeSetting(mode: "xcuitest", explicit: true, fallbackReason: nil)
-        let result = decide(nil, explicit)
-        XCTAssertEqual(result.setting, explicit)
-        XCTAssertEqual(result.runMode, "xcuitest")
-        XCTAssertNil(result.switchedFrom)
-        // 既定の inapp-boost の引き継ぎは既定のまま
-        XCTAssertFalse(decide(nil, IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil)).setting.explicit)
-    }
-
-    func testExplicitDifferentModeSwitchesAndSaysFrom() {
-        let result = decide("xcuitest", IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil))
-        XCTAssertEqual(result.setting.mode, "xcuitest")
-        XCTAssertTrue(result.setting.explicit)
-        XCTAssertEqual(result.switchedFrom, "inapp-boost")
-        // 同じモードの明示は切り替えではない(印だけ明示に変わる)
-        let same = decide("inapp-boost", IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil))
-        XCTAssertNil(same.switchedFrom)
-        XCTAssertTrue(same.setting.explicit)
-        // 初回の明示も切り替えではない
-        XCTAssertNil(decide("xcuitest", nil).switchedFrom)
-    }
-
-    /// 引き継いだ明示(前回 iosMode で決めた inapp-boost)も明示として扱う: 組めなければ断る(「既定」と言って黙って続けない)
-    func testInheritedExplicitInAppBoostRefusesWhenUnavailable() {
-        let previous = IOSModeSetting(mode: "inapp-boost", explicit: true, fallbackReason: nil)
-        let result = decide(nil, previous, .unavailable("only a booted Simulator can be injected without a profile"))
-        XCTAssertNotNil(result.refusal)
-        XCTAssertNil(result.fallbackReason)
-        XCTAssertTrue(result.setting.explicit)
-    }
-
-    func testModeSwitchedNoteClaimsDiscardOnlyWhenSomethingWasDiscarded() {
-        XCTAssertTrue(MCPServer.modeSwitchedNote(from: "a", to: "b", discardedState: true).contains("discarded"))
-        XCTAssertFalse(MCPServer.modeSwitchedNote(from: "a", to: "b", discardedState: false).contains("discarded"))
-    }
-
-    /// 組めない inapp-boost: 既定なら XCUITest で続けて理由を言う(設定は inapp-boost のまま)・明示なら断る
-    func testUnavailableInAppBoostFallsBackWhenDefaultAndRefusesWhenExplicit() {
-        let unavailable = D.Availability.unavailable("a physical device needs a profile")
-        let fallback = decide(nil, nil, unavailable)
-        XCTAssertEqual(fallback.runMode, "xcuitest")
-        XCTAssertEqual(fallback.setting.mode, "inapp-boost")
-        XCTAssertEqual(fallback.fallbackReason, "a physical device needs a profile")
-        XCTAssertNil(fallback.refusal)
-        // 引き継ぎの既定も同じ(前回が既定の inapp-boost)
-        XCTAssertNotNil(decide(nil, IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil), unavailable).fallbackReason)
-        let refused = decide("inapp-boost", nil, unavailable)
-        XCTAssertNotNil(refused.refusal)
-        XCTAssertTrue(refused.refusal?.contains("a physical device needs a profile") == true, "\(refused.refusal ?? "")")
-        // xcuitest は組めないことがない
-        XCTAssertNil(decide("xcuitest", nil, unavailable).refusal)
-        XCTAssertNil(decide("xcuitest", nil, unavailable).fallbackReason)
-    }
-
-    // MARK: - 他のツールは iosMode を受けない
-
-    func testEveryToolButLaunchRefusesIOSMode() throws {
+    func testNoToolSchemaOffersAnIOSMode() throws {
+        XCTAssertGreaterThan(MCPServer.toolDefinitions.count, 20)
         for definition in MCPServer.toolDefinitions {
             let tool = try XCTUnwrap(definition["name"] as? String)
-            let refusal = MCPServer.iosModeOnOtherToolRefusal(tool: tool, args: ["iosMode": "xcuitest"])
-            if tool == "ft_launch" {
-                XCTAssertNil(refusal)
-            } else {
-                XCTAssertTrue(refusal?.contains("ft_launch") == true, "\(tool): \(refusal ?? "nil")")
-            }
+            let schema = try XCTUnwrap(definition["inputSchema"] as? [String: Any], tool)
+            let properties = schema["properties"] as? [String: Any] ?? [:]
+            XCTAssertNil(properties["iosMode"], "\(tool) がモードの引数を出している(DR-363)")
         }
-        XCTAssertNil(MCPServer.iosModeOnOtherToolRefusal(tool: "ft_tap", args: [:]))
     }
 
-    /// 入口で断る(デバイスの駆動に入る前)。ft_snapshot のように読むだけのツールも断る
-    func testCallRefusesIOSModeOnOtherToolsBeforeDriving() async {
+    /// 渡されたら黙って落とさない(無視すると、inapp-boost で動いたと思ったまま続く)。端末を動かすツールはデバイスに触る前に断り、
+    /// 読むだけのツールは注記して続ける(`refusesUnknownArguments`)
+    func testIOSModeIsRefusedOrNotedNeverSilentlyDropped() async throws {
         let drove = LockedValue(false)
         let server = MCPServer(write: { _ in }, makeDriver: { _ in drove.value = true; return FakeDriver() },
                                recordSnapshot: { _, _, _ in })
-        for tool in ["ft_tap", "ft_snapshot", "ft_status"] {
+        for (tool, args) in [("ft_launch", ["bundleId": "com.example.app"]), ("ft_tap", ["selector": "a"])] as [(String, [String: Any])] {
             do {
-                _ = try await server.call(tool: tool, args: ["iosMode": "xcuitest"])
+                _ = try await server.call(tool: tool, args: args.merging(["iosMode": "inapp-boost"]) { $1 })
                 XCTFail("\(tool) が iosMode を受けた")
             } catch {
-                XCTAssertTrue("\(error)".contains("ft_launch"), "\(tool): \(error)")
+                XCTAssertTrue("\(error)".contains("iosMode"), "\(tool): \(error)")
             }
         }
         XCTAssertFalse(drove.value, "断る前にドライバを作った")
+        let read = try await server.call(tool: "ft_snapshot", args: ["iosMode": "inapp-boost"])
+        XCTAssertTrue(read.contains { ($0["text"] as? String)?.contains("ignored unknown argument(s): iosMode") == true }, "\(read)")
     }
 
-    func testLaunchSchemaOffersExactlyTheTwoModes() throws {
-        let launch = try XCTUnwrap(MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_launch" })
-        let schema = try XCTUnwrap(launch["inputSchema"] as? [String: Any])
-        let properties = try XCTUnwrap(schema["properties"] as? [String: Any])
-        let iosMode = try XCTUnwrap(properties["iosMode"] as? [String: Any])
-        XCTAssertEqual(iosMode["enum"] as? [String], ["inapp-boost", "xcuitest"])
-        XCTAssertNotNil(MCPServer.enumValueRefusal(tool: "ft_launch", args: ["iosMode": "boost"]))
-    }
+    // MARK: - アプリのプロセスの照会
 
-    /// 台帳のポートは、使っているのが自分だと言えるときだけ使い回す(台帳は古いまま残りポートは端末をまたいで再利用される)
-    func testLedgerPortIsReusedOnlyWhenItIsVerifiablyOurs() {
-        let reuse = MCPServer.ledgerPortIsReusable
-        func status(bridge: String, bundle: String, udid: String?) -> StatusResponse {
-            StatusResponse(ready: true, device: "iPhone", osVersion: "27.0", sessionBundleID: bundle, bridge: bridge, udid: udid)
+    /// 合成ドライバを組むライブ操作は、アプリのプロセス照会を渡す(落ちたアプリを注入なしで冷間起動しない)
+    func testLiveControlCompositionWiresTheAppProcessProbe() throws {
+        let parts = try code("Sources/fleetest/ApiLiveCommand.swift").components(separatedBy: "HybridDriverComposition.inAppFirst(").dropFirst()
+        XCTAssertFalse(parts.isEmpty)
+        for part in parts {
+            let window = part.split(separator: "\n").prefix(8).joined(separator: "\n")
+            XCTAssertTrue(window.contains("appIsRunning:"), "合成がプロセス照会を渡していない")
+            XCTAssertFalse(window.contains("appIsRunning: nil)"), "合成がプロセス照会に nil を渡している")
         }
-        XCTAssertTrue(reuse(true, nil, "U1", "com.apple.Maps"), "誰も待ち受けていない")
-        XCTAssertTrue(reuse(false, status(bridge: "inapp", bundle: "com.apple.Maps", udid: "u1"), "U1", "com.apple.Maps"))
-        XCTAssertFalse(reuse(false, nil, "U1", "com.apple.Maps"), "答えない相手は区別できない")
-        XCTAssertFalse(reuse(false, status(bridge: "xcuitest", bundle: "com.apple.Maps", udid: "U1"), "U1", "com.apple.Maps"))
-        XCTAssertFalse(reuse(false, status(bridge: "inapp", bundle: "com.apple.Maps", udid: "U2"), "U1", "com.apple.Maps"))
-        XCTAssertFalse(reuse(false, status(bridge: "inapp", bundle: "com.example", udid: "U1"), "U1", "com.apple.Maps"))
-        XCTAssertFalse(reuse(false, status(bridge: "inapp", bundle: "com.apple.Maps", udid: nil), "U1", "com.apple.Maps"))
     }
 
-    // MARK: - 設定の記憶
-
-    /// 接続断(同じ機)では設定を残し、機の入れ替わり・モードの組み替え(forgetDeviceState)では捨てる
-    func testSettingSurvivesConnectionLossButNotDeviceForget() {
-        let server = MCPServer(write: { _ in }, makeDriver: nil, recordSnapshot: { _, _, _ in })
-        let key = "direct:ios:8128:"
-        let setting = IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil)
-        server.iosModes[key] = setting
-        server.drivers[key] = FakeDriver()
-        server.connectedPorts[key] = 8128
-        server.udids[key] = "AAA"
-        server.forgetConnection(key)
-        XCTAssertNil(server.drivers[key])
-        XCTAssertEqual(server.iosModes[key], setting, "同じ機の接続断では設定を覚えている")
-        XCTAssertEqual(server.udids[key] ?? nil, "AAA")
-        server.forgetDeviceState(key)
-        XCTAssertNil(server.iosModes[key], "機・モードを捨てるときは設定も捨てる")
+    func testCompositionAnswersAboutTheAppProcessAndGivesTheProbeToAttach() async throws {
+        let probe: @Sendable (String) async -> Bool? = { _ in false }
+        let attach = AppAttachDriver(port: 9, host: "127.0.0.1", bundleID: "com.x", physicalUDID: nil)
+        let composed = HybridDriverComposition.inAppFirst(
+            inApp: FakeDriver(), attach: attach,
+            foreignApp: SessionRecoveryDriver(base: FakeDriver(), appIsRunning: probe, openURLAttachWaitSeconds: nil),
+            bundleID: "com.x", appIsRunning: probe)
+        XCTAssertNotNil(attach.appIsRunning.withLock { $0 }, "attach にプロセス照会が入っていない")
+        let answer = await (composed as? AppProcessAnswering)?.appProcessRunning(bundleID: "com.x")
+        XCTAssertEqual(answer, false, "ft_batch の手の間の確認・ft_status が合成ドライバ越しに聞けない")
     }
 
-    // MARK: - 下書き・バッチ・状態表示
-
-    func testBatchVerdictOmitsTheScenarioLineSentenceInAppBoost() {
-        let plain = MCPServer.batchVerdict(stepCount: 3, suspects: [2], unobservedTouches: [])
-        XCTAssertTrue(plain.contains("As scenario lines"), plain)
-        let boosted = MCPServer.batchVerdict(stepCount: 3, suspects: [2], unobservedTouches: [], inAppBoost: true)
-        XCTAssertFalse(boosted.contains("scenario lines"), boosted)
+    /// ft_batch の手の間の確認と ft_status は SessionRecoveryDriver 固定でなく、答えられるドライバ全般へ聞く
+    func testBatchAndStatusAskAnyAppProcessAnsweringDriver() throws {
+        XCTAssertTrue(try code("Sources/fleetest-mcp/MCPServer+Batch.swift").contains("batchDriver as? AppProcessAnswering"))
+        XCTAssertTrue(try code("Sources/fleetest-mcp/MCPServer+SessionTools.swift").contains("foregroundDriver as? AppProcessAnswering"))
+        XCTAssertTrue(try code("Sources/fleetest-mcp/MCPServer+Batch.swift").contains("batchProcessCheckNeeded"))
     }
 
-    func testStatusSuffixShowsSettingAndActualComposition() {
-        let server = MCPServer(write: { _ in }, makeDriver: nil, recordSnapshot: { _, _, _ in })
-        let key = "direct:ios:8128:"
-        server.bridges[key] = "inapp"
-        server.iosModes[key] = IOSModeSetting(mode: "inapp-boost", explicit: false, fallbackReason: nil)
-        XCTAssertEqual(server.iosModeStatusSuffix(key: key), " (mode: inapp-boost (the profile's mode))")
-        server.bridges[key] = "xcuitest"
-        server.iosModes[key] = IOSModeSetting(mode: "inapp-boost", explicit: true, fallbackReason: "a physical device needs a profile")
-        XCTAssertEqual(server.iosModeStatusSuffix(key: key),
-                       " (mode: inapp-boost (set by iosMode), running as xcuitest: a physical device needs a profile)")
-        server.iosModes[key] = nil
-        XCTAssertEqual(server.iosModeStatusSuffix(key: key), " (mode: xcuitest)")
-    }
+    // MARK: - プロファイル供給のアプリの用意と台の確認
 
     /// **profile の autoInstall は MCP でも効く**: 供給が先に入れるのは inapp-boost のときだけなので、XCUITest で供給する
     /// 回は MCP が自分で入れる(入っていないときだけ。入れ直しは動いているアプリを終了させる)。差し替えドライバでは
@@ -312,7 +171,6 @@ final class MCPBridgeFollowingTests: XCTestCase {
         XCTAssertEqual(parts.count, 3, "enforceVersion の呼び出しが2箇所から変わった(目印を見直す)")
         let profileTail = parts.count >= 2 ? parts[1] : ""
         XCTAssertTrue(profileTail.contains("iosApp.autoInstall"), "profile 経路が autoInstall を見ていない")
-        XCTAssertTrue(profileTail.contains("provisioned.mode != IOSMode.inappBoost"), "inapp-boost の供給済みまで入れている")
         XCTAssertTrue(profileTail.contains("== .notInstalled"), "入っているアプリまで入れ直している(動いているアプリが終了する)")
         XCTAssertTrue(profileTail.contains("created.install(packagePath: packagePath)"), "profile 経路がアプリを入れていない")
     }

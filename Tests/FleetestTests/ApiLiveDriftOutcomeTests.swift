@@ -7,7 +7,7 @@ import FTCore
 /// 実ブリッジ無しで固定する。判定そのもの(`FTCore.BridgeIdentityCheck.hybridFallbackDrift`)は
 /// Tests/FTCoreTests/BridgeIdentityCheckTests.swift が固定するので、ここで見るのは
 /// 「その3値をライブ操作がどう扱うか」だけ。MCP 側の対の振り分け(`primaryBridgeOutcome`)は
-/// Tests/FleetestMCPTests/HybridFallbackDriftTests.swift。
+/// Tests/FleetestMCPTests/PrimaryBridgeDriftTests.swift。
 final class ApiLiveDriftOutcomeTests: XCTestCase {
 
     func testUnchangedWhenNoDrift() {

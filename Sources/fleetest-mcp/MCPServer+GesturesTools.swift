@@ -392,7 +392,7 @@ extension MCPServer {
         if error.deliveryIsUnknown { return true }
         switch error {
         case .badResponse(let status, _): return status == 503 || status == 409
-        // returnKeyInsertsLine は in-app ブリッジだけが返す(inapp-boost の接続で届く)。網羅の switch のために置く
+        // returnKeyInsertsLine は in-app ブリッジだけが返す(MCP の画面操作では来ない)。網羅の switch のために置く
         case .bridgeConnectionRefused, .notDelivered, .bridgeIdentityMismatch, .returnKeyInsertsLine: return true
         case .bridgeUnreachable, .deliveryUnknown, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected, .displayNotApplied, .realTouchElsewhere: return false
         }
@@ -514,7 +514,6 @@ extension MCPServer {
             + Self.changedHint(args, otherwise: ". Take a fresh ft_snapshot to see the result")
             + Self.backNoOpNote(target: target, bridge: bridges[Self.sessionKey(args)])
             + backIneffectiveNote + backCoverWarning
-            + Self.backgroundedAppNote(target: target, bridge: bridges[Self.sessionKey(args)])
             + Self.backgroundingNavigationNote(target: target, bridge: bridges[Self.sessionKey(args)],
                                                          switcherSeen: switcherSeen)
             + waitForWithoutSnapshotAfterNote(args) + afterBody)

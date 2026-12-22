@@ -48,18 +48,6 @@ final class SystemAlertButtonTapTests: XCTestCase {
             ], truncatedCount: 0)
     }
 
-    /// **inapp-boost(bridge = inapp)でも押せる**: SpringBoard は合成ドライバの XCUITest 側(fallback)へ回るので
-    /// in-app 単独の「SpringBoard を掴めない」断りは持たない。応答には inapp-boost の注意書きが付く
-    func testPressesTheButtonWhenTheDeviceRunsInAppBoost() async throws {
-        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
-        server.bridges[MCPServer.sessionKey([:])] = "inapp"
-        arrangeLocationAlert()
-        let result = try await server.call(tool: "ft_tap", args: ["alertButton": "許可しない"])
-        let text = result.compactMap { $0["text"] as? String }.joined()
-        XCTAssertTrue(text.contains("Pressed \"許可しない\""), text)
-        XCTAssertTrue(text.contains(MCPServer.inAppBoostCaution), text)
-    }
-
     func testPressesTheNamedButtonInsideTheAlertAndReturnsToTheApp() async throws {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
         arrangeLocationAlert()

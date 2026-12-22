@@ -816,7 +816,7 @@ extension MCPServer {
     /// 前面のダイアログの回の候補はダイアログの中の一覧だけ(関所が「一覧の1つを scrollFrame: で名指せ」と断る回に名前を挙げる唯一の口。
     /// E2EX-Android の AlertDialog の木で裏の画面の要素が消えることを観測)。nil(途中でドライバが投げた)は払ったかもしれないので従来どおり出す
     static func scrollAreaHint(_ snapshot: SnapshotResponse, args: [String: Any],
-                               isAndroid: Bool, swipes: Int?, inAppBridge: Bool = false) -> String {
+                               isAndroid: Bool, swipes: Int?) -> String {
         // **渡した scrollFrame が複数に当たっているなら、それを先に言う**。`matchDetailed` は
         // 添字が無ければ `matches[0]` を黙って採るので、同名の容器が並ぶ画面では
         // preorder 先頭(たいてい横カルーセル)を掴んだまま「見つからない」で終わる。
@@ -853,12 +853,11 @@ extension MCPServer {
                 + " was used — add [n] to pick another: \(listed)."
         }
         // **スクロール容器が1つも申告されない木**では、案内が出せない理由ごと言う(
-        // 監査)。XCUITest ブリッジの木には Compose/Flutter のスクロール容器が出ない(in-app ブリッジの木は出す =
-        // `inAppBridge` のときは言わない)。in-app を勧めない = 選べない手を示さない。黙ると「scrollFrame を渡せ」という
+        // 監査)。XCUITest ブリッジの木には Compose/Flutter のスクロール容器が出ない。in-app を勧めない = 選べない手を示さない。黙ると「scrollFrame を渡せ」という
         // ツール説明だけが残り、渡す候補が無いことに気づけない
         if !ScrollStartCover.treeHasList(snapshot) {
             guard swipes != 0 else { return "" }
-            let bridgeCaveat = isAndroid || inAppBridge ? "" : " (the XCUITest tree does not show Compose/Flutter"
+            let bridgeCaveat = isAndroid ? "" : " (the XCUITest tree does not show Compose/Flutter"
                 + " scroll containers)"
             // Android の scrollable は a11y の申告(SnapshotBuilder の isScrollable)。申告の無い木で「#id の容器を scrollFrame: に渡せ」は、一覧の無い
             // ダイアログ・メニューで従えない案内になった(r4 amax F1)。申告しない自作の容器(指の操作だけで動く View)は木から見分けられないので、

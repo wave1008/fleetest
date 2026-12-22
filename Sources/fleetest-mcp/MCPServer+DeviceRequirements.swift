@@ -93,7 +93,6 @@ enum ScenarioDeviceSelection {
         let entries = devices.map { DeviceMachineGrouping.CatalogEntry(platform: $0.platform, spec: $0.spec) }
         let traits = DeviceTraitsObservation.observe(entries: entries, simctlJSON: { DeviceTraitsObservation.localSimctlJSON() })
         // この候補は ft_run_scenario の台選びだけが使う。iOS のモードは走らせるモードと同じ(`scenarioIOSMode` = プロファイルの台の mode・実機は xcuitest)。
-        // ft_launch の iosMode とは無関係
         return devices.map { Candidate(name: $0.name, traits: traits[$0.name]?.withIOSMode(MCPServer.scenarioIOSMode(device: $0))) }
     }
 

@@ -7,7 +7,7 @@ import FTCore
 extension MCPServer {
 
     /// **押すのはエージェントが名指ししたボタンだけ**(自動では押さない。ツールが自分で閉じる範囲 =
-    /// 何も決めないボタンと権限の拒否側は広げない)。XCUITest 単独でも inapp-boost(合成の XCUITest 側)でも SpringBoard を掴める。
+    /// 何も決めないボタンと権限の拒否側は広げない)。XCUITest は SpringBoard を掴める。
     /// 順序: 照会(`/systemalert`)でボタンの実在を確かめる →
     /// SpringBoard へ向ける(ft_launch の springboard と同じ非破壊の経路)→ 同じラベルの button を押す →
     /// **元のアプリへ attach で向け直す**(activate は使わない = 前面確認だけ。CLAUDE.md の attach の規律)
