@@ -7,6 +7,7 @@
 
 import XCTest
 import FTCore
+@testable import FTCore
 @testable import fleetest_mcp
 
 final class MCPTypeFocusRescueTests: XCTestCase {
@@ -40,6 +41,17 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         return snapshot(elements)
     }
 
+    private static func relabel(_ s: SnapshotResponse, from: Int, to: Int) -> SnapshotResponse {
+        var out = s
+        if let i = out.elements.firstIndex(where: { $0.ref == from }) {
+            let o = out.elements[i]
+            out.elements[i] = ElementInfo(ref: to, type: o.type, identifier: o.identifier, label: o.label, value: o.value,
+                                          placeholder: o.placeholder, enabled: o.enabled, frame: o.frame, depth: o.depth,
+                                          focused: o.focused)
+        }
+        return out
+    }
+
     override func setUp() {
         super.setUp()
         driver = FakeDriver()
@@ -67,6 +79,131 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         let body = text(result)
         XCTAssertTrue(body.contains("tapping #field_wrapped left input focus on #field_single"), body)
         XCTAssertTrue(body.contains("sent to the input field inside it"), body)
+    }
+
+    /// 既定の置き換えは、救済の行き先の欄(叩いた容器の中)を消す。消去を先に撃つと `ref: nil` が焦点の欄 = 前の欄を空にしていた
+    func testReplaceClearsTheRescuedFieldNotTheFocusedOne() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        let before = driver.calls.count
+        // 救済の1枚(焦点はまだ [1])→ 消去後の引き直し → 入力後の読み返し
+        // 消去後の引き直しでは ref が 3 → 9 にずれる(ブリッジの表の作り直し)。引き直しを外すと古い 3 へ撃つ
+        let shifted = Self.relabel(screen(focusOn: 1), from: 3, to: 9)
+        driver.scriptedSnapshots = [screen(focusOn: 1), shifted, Self.relabel(screen(focusOn: 3, innerValue: "W3"), from: 3, to: 9)]
+
+        _ = try await server.call(tool: "ft_type", args: ["text": "W3"])
+
+        let clears = driver.calls[before...].filter { $0.hasPrefix("clearInput(") }
+        XCTAssertEqual(clears, ["clearInput(ref:3)"], "焦点の前の欄(ref なし)でなく救済の欄を消す: \(driver.calls)")
+        XCTAssertEqual(typeCalls(), ["type(ref:9,text:W3)"], "消去後の木から引き直した ref で撃つ: \(driver.calls)")
+    }
+
+    /// 救済の欄を消した後に引き直せなければ、救済の木の古い ref で撃たずに断る(別の要素へ打つ = MN-92.4)
+    func testRescuedFieldLostAfterTheClearIsNotTypedInto() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        let before = driver.calls.count
+        var withoutInner = screen(focusOn: 1)
+        withoutInner.elements.removeAll { $0.ref == 3 }
+        driver.scriptedSnapshots = [screen(focusOn: 1), withoutInner]
+        do {
+            _ = try await server.call(tool: "ft_type", args: ["text": "W3"])
+            XCTFail("引けなければ断る")
+        } catch {
+            XCTAssertTrue("\(error)".contains("nothing was typed"), "\(error)")
+        }
+        XCTAssertEqual(driver.calls[before...].filter { $0.hasPrefix("type(") }, [], "\(driver.calls)")
+    }
+
+    /// 打つ前の読み(iOS の非 ASCII)でブリッジの ref の表が作り直されるので、救済の ref はその木から引き直す
+    func testRescuedRefIsRelocatedAfterThePriorRead() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        var shifted = screen(focusOn: 1)
+        if let i = shifted.elements.firstIndex(where: { $0.ref == 3 }) {
+            let old = shifted.elements[i]
+            shifted.elements[i] = ElementInfo(ref: 9, type: old.type, identifier: old.identifier, label: old.label, value: old.value,
+                                              placeholder: old.placeholder, enabled: old.enabled, frame: old.frame, depth: old.depth,
+                                              focused: old.focused)
+        }
+        // 救済の1枚 → 打つ前の読み(inner の ref が 9 にずれる)→ 入力後の読み返し
+        driver.scriptedSnapshots = [screen(focusOn: 1), shifted, shifted]
+        _ = try await server.call(tool: "ft_type", args: ["text": "日本語", "replace": false])
+        XCTAssertEqual(typeCalls(), ["type(ref:9,text:日本語)"], "\(driver.calls)")
+    }
+
+    /// 既定の置き換え + 救済 + 非 ASCII: 消去後の引き直し(3 → 9)と打つ前の読みの引き直し(→ 11)が2回続き、最後の ref で撃つ
+    func testDefaultReplaceRescuedRefIsRelocatedAfterBothReads() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        let afterClear = Self.relabel(screen(focusOn: 1), from: 3, to: 9)
+        let priorRead = Self.relabel(screen(focusOn: 1), from: 3, to: 11)
+        // 救済の1枚 → 消去後の引き直し → 打つ前の読み → 入力後の読み返し
+        driver.scriptedSnapshots = [screen(focusOn: 1), afterClear, priorRead, priorRead]
+        _ = try await server.call(tool: "ft_type", args: ["text": "日本語"])
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("clearInput(") }, ["clearInput(ref:3)"], "\(driver.calls)")
+        XCTAssertEqual(typeCalls(), ["type(ref:11,text:日本語)"], "\(driver.calls)")
+    }
+
+    /// ref 無しの clear-only も救済の判定を通す: 容器を叩いた後に焦点が前の欄に残っていても、消すのは容器の中の欄(前の欄を空にしない)
+    func testRefLessClearOnlyClearsTheRescuedFieldNotTheFocusedOne() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        let before = driver.calls.count
+        driver.scriptedSnapshots = [screen(focusOn: 1)]
+        let body = text(try await server.call(tool: "ft_type", args: ["text": ""]))
+        XCTAssertEqual(driver.calls[before...].filter { $0.hasPrefix("clearInput(") }, ["clearInput(ref:3)"], "\(driver.calls)")
+        XCTAssertTrue(body.contains("left input focus"), body)
+        XCTAssertFalse(body.contains("the text was sent"), "clear-only は「文字を送った」と言わない: \(body)")
+    }
+
+    /// 改行入りの text も救済する(MCP は木の読みも撃つ手も同じドライバの ref 空間。DSL が外すのは in-app の ref を XCUITest へ渡せない構成だけ)
+    func testTextWithANewlineIsRescuedToo() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        driver.scriptedSnapshots = [screen(focusOn: 1), screen(focusOn: 1), screen(focusOn: 3, innerValue: "W3\n")]
+        _ = try await server.call(tool: "ft_type", args: ["text": "W3\n", "replace": false])
+        XCTAssertEqual(typeCalls(), ["type(ref:3,text:W3\n)"], "\(driver.calls)")
+    }
+
+    /// 救済した欄へ置き換えたときの読み返しは、救済した欄で照合する(焦点の別の欄 = 前の欄の値と比べない)
+    func testRescuedReplaceVerificationReadsTheRescuedField() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        // 救済 → 消去後の引き直し → 打った後の読み返し(焦点は前の欄 [1] = kb のまま・救済した欄 [3] は W3)
+        driver.scriptedSnapshots = [screen(focusOn: 1), screen(focusOn: 1), screen(focusOn: 1, innerValue: "W3")]
+        let body = text(try await server.call(tool: "ft_type", args: ["text": "W3"]))
+        XCTAssertFalse(body.contains("does not match"), "焦点の前の欄(kb)で照合した: \(body)")
+    }
+
+    /// 救済の欄を消して 422 で断られたときの OCR の確かめは、救済の欄を読む(焦点の前の欄を読まない)
+    func testRescuedFieldIsTheOneTheEmptyRefusalCheckReads() async throws {
+        var read: [String] = []
+        ClearResidualCheck.drawnOverrideForTesting = { left in read.append(left); return (false, nil) }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
+        func tree(_ value: String) -> SnapshotResponse {
+            var s = screen(focusOn: 1)
+            if let i = s.elements.firstIndex(where: { $0.ref == 3 }) {
+                s.elements[i] = el(3, "textField", id: nil, frame: s.elements[i].frame, value: value)
+            }
+            return s
+        }
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        driver.clearInputError = DriverError.badResponse(
+            status: 422, body: ClearResidualCheck.runnerEmptyRefusalPrefix + " (3 character(s) still there)")
+        driver.scriptedSnapshots = [tree("INNER"), tree("INNER"), tree("INNER"), tree("W3")]
+        // ft_type のスキーマは fmAndVision を宣言していない(ツール経由では断られる)ので、本体を直に呼んで OCR 経路の取り違えだけを見る
+        do { _ = try await server.ftType(["text": "W3", "fmAndVision": true]) } catch { XCTFail("\(error)") }
+        XCTAssertEqual(read, ["INNER"], "救済の欄(INNER)を読む。焦点の前の欄は kb: \(read)")
     }
 
     /// **ref つきの ft_type の後は、数手前の ft_tap をもとに救済しない**(ref なしの ft_type はその欄の続き。
@@ -164,7 +301,8 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         _ = try await server.call(tool: "ft_type", args: ["text": "W3"])
 
         XCTAssertEqual(typeCalls(), ["type(ref:nil,text:W3)"], "\(driver.calls)")
-        // 入力の前に木を読んでいない(最初の呼び出しが type)
-        XCTAssertTrue(driver.calls[before].hasPrefix("type("), "\(driver.calls[before...])")
+        // 入力の前に木を読んでいない(置き換えの消去 = clearInput(ref:nil) の後、最初の読みは type の後)
+        let upToType = driver.calls[before...].prefix { !$0.hasPrefix("type(") }
+        XCTAssertEqual(Array(upToType), ["clearInput(ref:nil)"], "\(driver.calls[before...])")
     }
 }

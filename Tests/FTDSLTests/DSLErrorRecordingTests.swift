@@ -67,10 +67,17 @@ final class DSLErrorRecordingTests: XCTestCase {
 
     /// 引数の断り(空の type)は argumentRejected。selectorSyntax に丸めない
     func testEmptyTypeIsArgumentRejected() {
-        let (sink, _, _) = run { _ in type("") }
+        let (sink, _, _) = run { _ in type("", replace: false) }
         let step = sink.steps.first { $0.command == "type" }
         XCTAssertEqual(step?.status, "failed")
         XCTAssertEqual(step?.failureKind, StepFailureKind.argumentRejected.rawValue)
+    }
+
+    /// 既定(置き換え)の空文字は引数の断りにならない(欄を空にする手として実行へ進む)
+    func testEmptyTypeWithTheDefaultReplaceIsNotArgumentRejected() {
+        let (sink, _, _) = run { _ in type("") }
+        let step = sink.steps.first { $0.command == "type" }
+        XCTAssertNotEqual(step?.failureKind, StepFailureKind.argumentRejected.rawValue)
     }
 
     /// セレクタの構文誤りは selectorSyntax のまま(終点セレクタ・ifCanSelect・scrollFrame・withScroll・

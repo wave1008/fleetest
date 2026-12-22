@@ -47,7 +47,7 @@ present, and what only fleetest has.
 | Shirates | fleetest | Note |
 |---|---|---|
 | `dontExist` | `notExist(sel, waitSeconds:scroll:maxSwipes:)` | reads more clearly as a negation of `exist` |
-| `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…", replace: true)` also folds in a clear-before-type, which Shirates does as two separate calls |
+| `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…")` clears the field before typing by default, whereas Shirates' `sendKeys` appends (and clearing is a separate call). Pass `replace: false` to append like Shirates |
 | `pressBack` | `back()` | works on both OS (iOS falls back to an edge swipe when there's no navigation bar back button) |
 | `pressHome` | `home()` | works on both OS |
 | `irregularHandler { }` (lambda registration) | `irregularHandler(sel, dismiss:, maxDismissals:)` | declared by selector rather than by registering a lambda; auto-dismisses an in-app modal whenever it appears |

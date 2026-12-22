@@ -528,7 +528,9 @@ enum InAppSnapshot {
             // 判定は isScrollableContainer(Compose/Flutter も 2026-08-08 から判る。false は送らない)
             scrollable: Self.isScrollableContainer(node),
             drawnTitle: type == .button ? drawnTitle(node) : nil,
-            scrollExtent: Self.isScrollableContainer(node) == true ? scrollExtent(node) : nil)
+            scrollExtent: Self.isScrollableContainer(node) == true ? scrollExtent(node) : nil,
+            // 実物(UITextField / UITextView)の text が空と読めた欄だけ(`ElementInfo.inputEmpty`)。CMP・Flutter の自前描画の欄は UITextField でなく申告しない
+            inputEmpty: Self.declaresInputEmpty(node) ? true : nil)
     }
 
     /// `UIStepper` が子として出す +/- の要素(`UIAccessibilityElement`・container が UIStepper)の押せるか。
@@ -611,6 +613,14 @@ enum InAppSnapshot {
         if isEmptyTextInput(node) { return nil }
         let value = node.accessibilityValue
         return (value?.isEmpty ?? true) ? nil : value
+    }
+
+    /// `ElementInfo.inputEmpty` を申告してよい欄。`isEmptyTextInput` に加え、`UISearchTextField` はトークン(検索のチップ)を持つ間は
+    /// 中身があるので申告しない(`text` はトークンを含まない)。`valueString` の placeholder 除外は `isEmptyTextInput` のまま(挙動を変えない)
+    static func declaresInputEmpty(_ node: NSObject) -> Bool {
+        guard isEmptyTextInput(node) else { return false }
+        if let search = node as? UISearchTextField, !search.tokens.isEmpty { return false }
+        return true
     }
 
     /// 実テキストが空の UITextField / UITextView(accessibilityValue が placeholder を返す対象)

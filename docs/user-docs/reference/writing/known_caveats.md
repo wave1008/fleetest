@@ -26,7 +26,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Non-input target fails before clearing](../commands/clear_input.md#notes) — `clearInput` taps first, so a button, switch or link would be pressed; it refuses them, but an element wrapping exactly one input is accepted.
 - [Fields whose value does not mirror input](../commands/clear_input.md#notes) — a value that seems to remain may pass via OCR with note `clear-residual-not-drawn`; otherwise (or with OCR turned off) it fails. This check also runs on macOS 26.
 - [Whitespace cannot be verified](../commands/clear_input.md#notes) — whitespace-only content is invisible to accessibility, so lost spaces go undetected; assert values with `valueIs` where whitespace matters.
-- [`type` appends](../commands/clear_input.md#notes) — clear first when replacing, or use `type(sel, "text", replace: true)` to do both in one command.
+- [`type` replaces by default](../commands/clear_input.md#notes) — it clears the field first (skipped when the screen read just before typing shows the field as empty, so an empty field costs nothing extra; `fastReplace: false` always clears); pass `replace: false` to append (needed when typing a multi-line field in several steps).
 - [Flutter iOS falls back to XCUITest for this command](../commands/clear_input.md#notes) — the in-app bridge cannot clear it, adding roughly one to two seconds; no change in how you write it.
 - [`settle: false` skips the settle wait](../commands/clear_input.md#notes) — the next step may see a moving screen, so use it only when the next step does not depend on final positions.
 
@@ -296,11 +296,11 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### type
 - [Letters typed into a number-keyboard field only get a note](../commands/type.md#notes) — the step passes although a person could not type them there (iOS number pad in the `inapp-boost` mode, Android number / phone input type); check the field's accepted characters yourself. The `xcuitest` mode on iOS, and Compose Multiplatform and Flutter fields on Android, give no note.
-- [`type("")` fails before typing](../commands/type.md#notes) — it would do nothing; to empty a field use `clearInput()` or `type("", replace: true)`. A dry-run does not fail it but notes it, since values read from the screen and the run memo are empty there.
+- [`type("", replace: false)` fails before typing](../commands/type.md#notes) — it would do nothing; to empty a field use `clearInput()` or `type("")` (the default replaces, so an empty text empties the field; only the appending form `replace: false` fails). A dry-run does not fail it but notes it, since values read from the screen and the run memo are empty there.
 - [Android: field under a popup window](../commands/type.md#notes) — the focusing tap would select the suggestion, so the step fails before typing; close the popup first.
 - [Non-input target fails before typing](../commands/type.md#notes) — `type` taps first, so a button would be pressed; an element wrapping exactly one input types into it with a warning.
-- [A `type` over 1000 characters fails before typing](../commands/type.md#notes) — a cap so a long run of keystrokes cannot outlast the runner's watchdog and take the bridge down; split it into several `type` calls (it appends).
-- [Typing into a filled field appends](../commands/type.md#notes) — the step stays green with only a note; use `replace: true` or `clearInput(sel)` first when replacing.
+- [A `type` over 1000 characters fails before typing](../commands/type.md#notes) — a cap so a long run of keystrokes cannot outlast the runner's watchdog and take the bridge down; split it into several `type` calls, with `replace: false` on the later ones.
+- [`type(replace: false)` into a filled field appends](../commands/type.md#notes) — the step stays green with only a note; drop `replace: false` when you meant to replace.
 - [Line breaks (`\n`) follow the OS](../commands/type.md#notes) — newline versus commit depends on the field; to commit use `pressEnter()`, and on iOS xcuitest a middle newline is not read back, so split the text.
 - [The next action waits for the soft keyboard](../commands/type.md#notes) — up to 1.5 s before resolving its target, with `keyboard-not-shown-after-type` if it never appears; skipped when the text ends with a newline.
 - [`tap(field)` then `type("text")` is supported](../commands/type.md#notes) — on Android `type` recovers focus into the single inner field (`type-focus-recovered`); if ambiguous, write `type(sel, "text")` instead.

@@ -538,7 +538,8 @@ extension MCPServer {
         // docs/commands.md)。そのため text は「pressEnter だけを撃つとき」は省略できる
         let wantsEnter = args["pressEnter"] as? Bool == true
         let content = args["text"] as? String
-        let wantsReplace = args["replace"] as? Bool == true
+        // 既定は置き換え(DR-360)。text を省いた Enter だけの呼び出しは欄を消さない(明示の replace: true だけが消す)
+        let wantsReplace = args["replace"] as? Bool ?? (content != nil)
         guard content != nil || wantsEnter else {
             throw MCPError("text is required (or pass pressEnter: true to fire Enter only)")
         }
@@ -548,7 +549,7 @@ extension MCPServer {
         wireAndroidUIFramework(typeDriver, args: args)
         var targetRef = try Self.intArgument(args, "ref")
         var note = Self.tabCharacterNote(content) ?? ""
-        // **type は追記**(docs/commands.md)。既に入っている欄へ撃つと連結された文字列になり、
+        // **replace: false の type は追記**(docs/commands.md)。既に入っている欄へ撃つと連結された文字列になり、
         // 戻り値が `Typed: "東京タワー"` だけだと気づけない —— 検索欄なら検索自体は成立するので
         // **沈黙した誤りになる**(Google マップで `レストラン東京タワー` を実測)。
         // 撃つ前の値は verifiedRef が撮り直した木から引く(追加の snapshot を払わない)
@@ -605,16 +606,82 @@ extension MCPServer {
         // 消去の後に撮り直した木で引き直した native ref(消去でキーボードが引っ込むと欄が動き、撃つ前の ref は
         // ブリッジに stale-ref で断られる。DSL の `relocateAfterClear` と同じ規律)
         var relocatedNativeRef: Int?
-        if wantsReplace {
+        // **ref なしの type は、救済の行き先(叩いた容器の中の欄)を消去の前に決める**(DSL の `performClearInputFocused` と同じ順)。
+        // 消去を先に撃つと `ref: nil` が焦点の欄 = 前の欄を空にし、その後の救済が別の欄へ打つ
+        var rescuedNativeRef: Int?
+        var rescuedField: ElementInfo?
+        // 打った(消した)直後の生読みの控え。clear-only + Enter は消去後の引き直しの読みをここへ入れ、後段の確かめと同じ木で ref を使う
+        var verificationCache: SnapshotResponse??
+        // **ref を渡さない手の失敗に前面の SpringBoard アラートを名指しする**(消去の失敗も打鍵の失敗も同じ添え書き = 判定と文言は1箇所)。
+        // SystemUIGate の申告は木に載らないので、素の失敗は「焦点が無い」としか言えず、原因がアラートだと気づけないまま撃ち直しがちになる。
+        // 元のエラーを抱えたまま返す(MCPError に畳むと、届いたか分からない注記と接続断の案内が出ない)
+        func alertAnnotated(_ error: Error, afterClear: String = "") async -> Error? {
+            guard let alert = await Self.frontSystemAlert(driver: typeDriver) else { return nil }
+            return MCPAnnotatedError(underlying: error, suffix: " — \(alert) is in front of the"
+                + " app, which likely explains the missing focus.\(afterClear) Handle it first:"
+                + " \(Self.pressSystemAlertAdvice).")
+        }
+        let clearOnly = content?.isEmpty ?? true
+        // clear-only の手の ref 無しも救済の判定を通す(DSL の `performClearInputFocused` は救済の欄を消す。素の clearInput(ref: nil) は
+        // 焦点の欄 = 前の欄を空にする)
+        if content.map({ !$0.isEmpty }) ?? false || (wantsReplace && targetRef == nil) {
+            // **`ft_tap(容器)` → ref なし `ft_type` を成立させる**(DSL の `retypeTargetIfUnfocused` と
+            // 同じ規律・判定は `InputFocusRescue` を共有)。Android は容器を叩いても前の欄の焦点を
+            // 外さないので、ref なし type は**前の欄へ入って「Typed」とだけ返していた**
+            // (Pixel 3a。DSL の同じ救済の MCP 版)。払うのは tap の直後の1枚だけ。
+            // **生読み**(adoptSnapshot を通さない)= 返る ref は native なのでそのまま撃てる。
+            // 入れ先が一意に決まらなければ焦点の欄へ送るが、**焦点が叩いた欄の外に
+            // あることは警告に出す**(typedIntoNote の「どこへ入ったか」と対で読める)
+            SlowCallWatchdog.mark(Self.checkingFocusPhase)
+            // 改行入りも救済する: DSL が改行入りを外すのは、主ドライバ(in-app)の ref を別の typeDriver(XCUITest)へ渡せないため。
+            // MCP は木の読みも撃つ手も同じドライバの ref 空間なので外す理由が無い(DSL の typeDriver が無い構成と同じ扱い)
+            if targetRef == nil,
+               let tapped = lastTapTargets[Self.sessionKey(args)],
+               let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
+               InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
+                let focused = fresh.elements.first { $0.focused == true }
+                let focusedName = focused.map(RefGuard.describe)
+                if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {
+                    rescuedNativeRef = field.ref
+                    rescuedField = field
+                    note += " (tapping \(RefGuard.describe(tapped)) left input focus"
+                        + (focusedName.map { " on \($0)" } ?? " nowhere")
+                        + (clearOnly ? ", so the field inside it was cleared instead," : ", so the text was sent to the input field inside it,")
+                        + " \(RefGuard.describe(field)))"
+                } else if let focused, !InputFocusRescue.focusWasAlreadyThere(
+                              before: focusedBeforeLastTaps[Self.sessionKey(args)], after: focused) {
+                    // 焦点は叩いた操作が動かした先(検索ボタンが開いた検索欄など)= 意図どおり。警告しない
+                    // (入った先は下の typedIntoNote が言う。実測: 「目的地を入力」→ 検索欄で誤った警告が出ていた)
+                } else if focused == nil, KeyboardWait.isShown(fresh) {
+                    // 焦点が木に出ないがキーボードは出ている(隠し入力欄・OTP)= 届いたか確かめられない形。
+                    // 下の noFocusNote が「確かめられない」と言うので、矛盾する警告は出さない
+                } else {
+                    note += " (warning: tapping \(RefGuard.describe(tapped)) left input focus"
+                        + (focusedName.map { " on \($0)" } ?? " nowhere")
+                        + ", and no single input field inside the tapped element could be chosen"
+                        + (clearOnly ? " — the field that has focus was cleared; pass the field's ref)"
+                                     : " — the text went to whichever field has focus; pass the field's ref)")
+                }
+            }
+        }
+        // **欄が空と読めた回は消去を省く**(`ReplaceClearSkip`。DR-361。判定・無効スイッチ・安全網は DSL と同じ)。
+        // 対象は ref で指した入力欄で、打つ文字があるときだけ(クリアだけの手・ref なしの手は読んだ木が無いので従来どおり消す)
+        let skipsReplaceClear = wantsReplace
+            && ReplaceClearSkip.skipsClear(profile: executionDefaults(args).fastReplace, step: args["fastReplace"] as? Bool,
+                                           text: content ?? "", field: priorElement)
+        if wantsReplace, !skipsReplaceClear {
             SlowCallWatchdog.mark(Self.clearingFieldPhase)
             do {
-                try await typeDriver.clearInput(ref: targetRef.map { nativeRef($0, args: args) })
+                try await typeDriver.clearInput(ref: rescuedNativeRef ?? targetRef.map { nativeRef($0, args: args) })
             } catch {
+                // ref 無しの消去が前面のアラートで断られた形(ランナーの 422「nothing has keyboard focus」)は、打鍵の失敗と同じにアラートを名指しする
+                if (rescuedNativeRef ?? targetRef) == nil, let annotated = await alertAnnotated(error) { throw annotated }
                 // 「消え残り」の 422 は ft_clear_input と同じ確かめを通す(`emptyRefusalResolution`。43周目 ilocal F1: CMP の
                 // 検索バーで空にできていたのに断った)。OCR は fmAndVision: true のときだけ・使わなかった事実は文に添える
                 var answer: ClearResidualCheck.Answer?
                 if Self.isEmptyRefusal(error), args["fmAndVision"] as? Bool == true {
-                    let before = priorElement
+                    // 救済の欄を消したときは、その欄を読む(焦点の欄 = 前の欄を読むと取り違える)
+                    let before = rescuedField ?? priorElement
                     answer = await ClearResidualCheck.read(typeDriver, residual: nil) { snap in
                         before.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } ?? snap.elements.first { $0.focused == true }
                     }
@@ -625,16 +692,27 @@ extension MCPServer {
                 case .notEmptyRefusal: throw error
                 }
             }
-            if let priorElement, let content, !content.isEmpty {
+            if let priorElement, !clearOnly || wantsEnter {
+                // clear-only は Enter を撃つ前に欄へ焦点を合わせる手(tap)の ref が要るときだけ引き直す。Enter が無ければ消去で手は完了
+                // (消えたかの確かめは下の `replaceVerificationNote`)で、読み・引き直しの失敗で消去済みの手を赤にしない。
+                // 消去の後に断る形は、消した事実を下書きに残してから断る(`recordClearIfClearOnly`)
+                func recordClearIfClearOnly() {
+                    if clearOnly {
+                        recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: "",
+                                          replace: true, fastReplace: args["fastReplace"] as? Bool)
+                    }
+                }
+                let notTyped = clearOnly ? "Enter was not pressed" : "nothing was typed"
+                let nextStep = clearOnly ? "ft_snapshot, then ft_type with pressEnter: true and no text on the field" : "ft_snapshot and ft_type the new text"
                 // 生読み(adoptSnapshot を通さない = 世代・settle-lite の基準を壊さない)。返る ref は native
                 // **読みの失敗は「欄が見つからない」に化けさせない**: 消去は済んでいて、読めなかっただけ(接続断・503・422)。
                 // 元のエラーを抱えたまま投げる = dispatcher が接続断の案内(届いたか分からない等)を足せる
                 func readAfterClear() async throws -> SnapshotResponse {
                     do { return try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) }
                     catch {
-                        throw MCPAnnotatedError(underlying: error, suffix: " — replace: the field was cleared, then reading the"
-                            + " screen failed, so nothing was typed. Once the driver answers again, ft_snapshot and"
-                            + " ft_type the new text")
+                        recordClearIfClearOnly()
+                        throw MCPAnnotatedError(underlying: error, suffix: " — replace: the field was cleared\(note), then reading the"
+                            + " screen failed, so \(notTyped). Once the driver answers again, \(nextStep)")
                     }
                 }
                 SlowCallWatchdog.mark(Self.readingAfterClearPhase)
@@ -655,11 +733,33 @@ extension MCPServer {
                     note += " — warning: " + TypedInputVerdict.clearedOtherInputMessage(other)
                 }
                 guard let refound = refoundField else {
-                    throw MCPError("the field was cleared for replace:, but it could not be found on the screen afterwards"
-                        + " (nothing was typed) — ft_snapshot, then ft_type the new text")
+                    recordClearIfClearOnly()
+                    throw MCPError("the field was cleared for replace:\(note), but it could not be found on the screen afterwards"
+                        + " (\(notTyped)) — \(clearOnly ? nextStep : "ft_snapshot, then ft_type the new text")")
                 }
                 relocatedNativeRef = refound.ref
+                // この木を後段の確かめの控えにする(別の生読みを挟むとブリッジの ref の表が作り直され、`relocatedNativeRef` が古くなる)
+                if clearOnly { verificationCache = .some(afterClear) }
             }
+        }
+        // 救済の行き先の欄を消したら、消去でキーボードが引っ込んで欄が動きうるので、撃つ前に生読みで引き直す。
+        // **引けなければ撃たずに断る**(救済の木の ref のまま撃つと、番号のずれた別の要素へ打つ = MN-92.4。ref ありの置き換えと同じ)
+        if wantsReplace, let rescuedField, rescuedNativeRef != nil, !clearOnly {
+            let reread: SnapshotResponse
+            do { reread = try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) }
+            catch {
+                throw MCPAnnotatedError(underlying: error, suffix: " — replace: the field was cleared\(note), then reading the"
+                    + " screen failed, so nothing was typed. Once the driver answers again, ft_snapshot and ft_type the new text")
+            }
+            guard let moved = Self.relocateAfterClear(rescuedField, in: reread.elements) else {
+                throw MCPError("the field was cleared for replace:\(note), but it could not be found on the screen afterwards"
+                    + " (nothing was typed) — ft_snapshot, then ft_type the new text")
+            }
+            rescuedNativeRef = moved.ref
+        }
+        // ref なしで救済先も決まらないまま置き換えた回は、焦点の欄を消した(どの欄かは打った後の読みで言う)
+        if wantsReplace, targetRef == nil, rescuedNativeRef == nil {
+            note += " (replace: no field was named, so the field that has focus was cleared — pass the field's ref to name it)"
         }
         // 打った後の照合(secure の数・改行の宛先・replace / 追記の読み返し・ref なしの入った先)は打った直後の**生読み**を見る
         // (adoptSnapshot を通さない = 世代を進めない。照合で赤なら読み手へ返さない木なので採らない)。
@@ -670,8 +770,7 @@ extension MCPServer {
             try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
         }
         var touchedAfterVerificationRead = false
-        // 同じ手の中で複数の判定(secure の数・改行の宛先・replace / 追記の読み返し)が読むので1回だけ読む
-        var verificationCache: SnapshotResponse??
+        // 同じ手の中で複数の判定(secure の数・改行の宛先・replace / 追記の読み返し)が読むので1回だけ読む(控えは上で宣言)
         func cachedVerification() async -> SnapshotResponse? {
             if let cached = verificationCache { return cached }
             let read = await verificationSnapshot()
@@ -683,43 +782,8 @@ extension MCPServer {
         let nativeTargetRef = targetRef.map { nativeRef($0, args: args) }
         let typedSelector = targetRef.map { reproductionNote(resolvedRef: $0, args: args) } ?? ""
         if let content, !content.isEmpty {
-            // **`ft_tap(容器)` → ref なし `ft_type` を成立させる**(DSL の `retypeTargetIfUnfocused` と
-            // 同じ規律・判定は `InputFocusRescue` を共有)。Android は容器を叩いても前の欄の焦点を
-            // 外さないので、ref なし type は**前の欄へ入って「Typed」とだけ返していた**
-            // (Pixel 3a。DSL の同じ救済の MCP 版)。払うのは tap の直後の1枚だけ。
-            // **生読み**(adoptSnapshot を通さない)= 返る ref は native なのでそのまま撃てる。
-            // 入れ先が一意に決まらなければ焦点の欄へ送るが、**焦点が叩いた欄の外に
-            // あることは警告に出す**(typedIntoNote の「どこへ入ったか」と対で読める)
-            var rescuedNativeRef: Int?
-            SlowCallWatchdog.mark(Self.checkingFocusPhase)
-            if targetRef == nil, !content.contains("\n"),
-               let tapped = lastTapTargets[Self.sessionKey(args)],
-               let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
-               InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
-                let focused = fresh.elements.first { $0.focused == true }
-                let focusedName = focused.map(RefGuard.describe)
-                if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {
-                    rescuedNativeRef = field.ref
-                    note += " (tapping \(RefGuard.describe(tapped)) left input focus"
-                        + (focusedName.map { " on \($0)" } ?? " nowhere")
-                        + ", so the text was sent to the input field inside it,"
-                        + " \(RefGuard.describe(field)))"
-                } else if let focused, !InputFocusRescue.focusWasAlreadyThere(
-                              before: focusedBeforeLastTaps[Self.sessionKey(args)], after: focused) {
-                    // 焦点は叩いた操作が動かした先(検索ボタンが開いた検索欄など)= 意図どおり。警告しない
-                    // (入った先は下の typedIntoNote が言う。実測: 「目的地を入力」→ 検索欄で誤った警告が出ていた)
-                } else if focused == nil, KeyboardWait.isShown(fresh) {
-                    // 焦点が木に出ないがキーボードは出ている(隠し入力欄・OTP)= 届いたか確かめられない形。
-                    // 下の noFocusNote が「確かめられない」と言うので、矛盾する警告は出さない
-                } else {
-                    note += " (warning: tapping \(RefGuard.describe(tapped)) left input focus"
-                        + (focusedName.map { " on \($0)" } ?? " nowhere")
-                        + ", and no single input field inside the tapped element could be chosen"
-                        + " — the text went to whichever field has focus; pass the field's ref)"
-                }
-            }
             // targetRef はセッション ref。ブリッジへ渡す直前にだけ native へ戻す
-            let resolvedTypeRef = rescuedNativeRef ?? relocatedNativeRef ?? nativeTargetRef
+            var resolvedTypeRef = rescuedNativeRef ?? relocatedNativeRef ?? nativeTargetRef
             let keyboardBeforeType = lastSnapshots[Self.sessionKey(args)]
             // 事後の照合の「打つ前」(`TypedInputCheck`。DSL と同じ入口)。ref なしは前の数が要る形だけ打つ直前に木を読む
             let typedPrior: TypedInputCheck.Prior
@@ -728,8 +792,27 @@ extension MCPServer {
                 typedPrior = TypedInputCheck.Prior(target: priorElement, priorValue: priorValue ?? "", replace: wantsReplace,
                                                    treeBefore: treeBeforeType)
             } else if TypedInputCheck.needsPriorRead(text: content, isAndroid: Self.platformName(args) == "android") {
-                let before = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
+                // 救済の欄へ打つ回は、この読みの失敗を「読めなかっただけ」として握りつぶさない(撃つ ref をこの木から引き直すため)
+                let alreadyCleared = wantsReplace ? "replace: the field had already been cleared, and " : ""
+                var before: SnapshotResponse?
+                if rescuedField != nil {
+                    do { before = try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) }
+                    catch {
+                        throw MCPAnnotatedError(underlying: error, suffix: "\(note) — \(alreadyCleared)reading the screen again failed, so nothing was typed."
+                            + " Once the driver answers again, ft_snapshot and ft_type the new text")
+                    }
+                } else {
+                    before = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
+                }
                 typedPrior = TypedInputCheck.Prior(focusedIn: before?.elements)
+                // この読みでブリッジの ref の表が作り直されるので、救済の ref はこの木から引き直す(古い木の ref で撃たない)
+                if let rescuedField, rescuedNativeRef != nil {
+                    guard let moved = before.flatMap({ Self.relocateAfterClear(rescuedField, in: $0.elements) }) else {
+                        throw MCPError("the input field inside the tapped element could not be found on the screen after reading it again\(note)"
+                            + " (\(wantsReplace ? "the field had already been cleared, and " : "")nothing was typed) — ft_snapshot, then ft_type with the field's ref")
+                    }
+                    resolvedTypeRef = moved.ref
+                }
             } else {
                 typedPrior = TypedInputCheck.Prior(focusedIn: nil)
             }
@@ -762,11 +845,24 @@ extension MCPServer {
                 // 一発物の照会を添える(SystemUIGate の申告は木に載らないので、素の失敗は
                 // 「焦点が無い」としか言えず、原因がアラートだと気づけないまま撃ち直しがちになる)。
                 // target が無い形なので systemAlertGate(要素前提)ではなく frontSystemAlert を使う
-                if resolvedTypeRef == nil, let alert = await Self.frontSystemAlert(driver: typeDriver) {
-                    // 元のエラーを抱えたまま投げる(MCPError に畳むと、届いたか分からない注記と接続断の案内が出ない)
-                    throw MCPAnnotatedError(underlying: error, suffix: " — \(alert) is in front of the"
-                        + " app, which likely explains the missing focus. Handle it first:"
-                        + " \(Self.pressSystemAlertAdvice).")
+                if resolvedTypeRef == nil {
+                    // 消去は済んでいる(replace)なら、消した事実と、届いたか分からない手なら入っているかもしれない旨も言う
+                    var afterClear = ""
+                    if wantsReplace, !skipsReplaceClear {
+                        afterClear = " The field had already been cleared (replace)"
+                            + ((error as? DriverError)?.deliveryIsUnknown == true
+                                ? ", and the new text may already have been typed (fully or in part)." : ".")
+                    }
+                    if let annotated = await alertAnnotated(error, afterClear: afterClear) { throw annotated }
+                }
+                if wantsReplace, skipsReplaceClear {
+                    // 消去は省いた(欄は空と読めていた)ので「消去は済んでいる」とは言わない。届いたか分からない手だけ読み直しを案内する
+                    if (error as? DriverError)?.deliveryIsUnknown == true {
+                        throw MCPAnnotatedError(underlying: error,
+                                                suffix: " — replace: clearing was skipped (the field read as empty), and the new text may already"
+                                                    + " have been typed (fully or in part) — ft_snapshot to read the field before typing again")
+                    }
+                    throw error
                 }
                 if wantsReplace {
                     // 失敗の文言は「何も送っていない」だが、replace の消去は済んでいる(欄は空)
@@ -785,10 +881,10 @@ extension MCPServer {
             // ref から対象を引けたときだけ TypeReadback の resend/deleteExcess を回し、
             // 引けない(= ref なし)ときは無検証の `typeText` へ落ちて OK を返す。
             // Android は焦点ノードを読み返すので ref なしでも検証される。
-            // **replace のときはここでは読み返さない** —— 下の replaceVerificationNote が
-            // 同じ理由(生読み・settle-lite 基準を壊さない)で改めて読むので、二重に払わない
+            // **ref なしは replace でもここで読む**(既定が置き換えなので普通の「tap → type」がこの形)。入った欄の名指し(typedIntoNote)と
+            // F1 の抑制を通す。読みは1回(`verificationCache`)で、下の replaceVerificationNote も同じ木を使う = 二重に払わない
             SlowCallWatchdog.mark(Self.readingWhereTextWentPhase)
-            if targetRef == nil, !wantsReplace {
+            if targetRef == nil {
                 // **注意書きで済ませず、ここで確かめる**: iOS の XCUITest ランナーは ref から
                 // 対象を引けたときだけ TypeReadback を回すので、ref なしは無検証で OK が返る。
                 // 木は `focused` を持っているのだから、撮り直して**どこへ入ったか**を名指しできる。
@@ -816,8 +912,64 @@ extension MCPServer {
                let failure = TypedInputCheck.failure(prior: typedPrior, text: content, isAndroid: isAndroidTarget,
                                                      after: fresh.elements) {
                 recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                  replace: wantsReplace)
+                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
                 throw MCPError(failure + " (the text was already sent; ft_snapshot shows the field — do not type it again blindly)")
+            }
+            if skipsReplaceClear, let priorElement {
+                // **安全網(失敗経路だけ)**: 空と読んで消去を省いたが、打った後に打った文字列のほかの中身があった = 判定が誤っていた。
+                // 消してから全文を打ち直す(1回まで。DSL の `retypeAfterSkippedClear` と同じ)。
+                // 読めない・欄を引けないときは確かめていない事実を注記に残す(DSL の `replace-clear-skip-unverified` と同じ。合否は変えない)
+                if let fresh = await cachedVerification(),
+                   let field = TypeReadback.match(of: priorElement, in: fresh.elements),
+                   !TypeReadback.isMaskedInput(field) {
+                    if ReplaceClearSkip.holdsExtraContent(fieldValue: TypeReadback.normalizedValue(of: field), typed: content) {
+                        SlowCallWatchdog.mark(Self.clearingFieldPhase)
+                        // 以降の失敗は「消去を省いて1回打った後」の手 = 他の失敗の経路に倣い、記録と事実の添え書きを付けて投げる
+                        let safetyNetFailureSuffix = " — replace: clearing was skipped (the field read as empty), the text was typed once, and"
+                            + " the field then held other content; clearing it and typing again did not complete — ft_snapshot to read the field"
+                        func failSafetyNet(_ error: Error) -> Error {
+                            recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
+                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                            return MCPAnnotatedError(underlying: error, suffix: safetyNetFailureSuffix)
+                        }
+                        let reread: SnapshotResponse
+                        let refound: ElementInfo
+                        do {
+                            // `field` は生読み(typeDriver.snapshot)から引いたので ref はもう native(nativeRef を通すと世代の base を二重に足す)
+                            try await typeDriver.clearInput(ref: field.ref)
+                            reread = try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
+                        } catch { throw failSafetyNet(error) }
+                        guard let found = Self.relocateAfterClear(priorElement, in: reread.elements) else {
+                            recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
+                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                            throw MCPError("replace read the field as empty and skipped clearing it, but it held other content after typing;"
+                                + " after emptying it the field could not be found on the screen (nothing was typed again) —"
+                                + " ft_snapshot, then ft_type the new text")
+                        }
+                        refound = found
+                        // 消え残りなら打ち直さない(DSL の `performClearInput` と同じ。重ねて打つと連結になる)
+                        if !TypeReadback.normalizedValue(of: refound).isEmpty {
+                            recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
+                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                            throw MCPError("replace read the field as empty and skipped clearing it, but it held other content after typing;"
+                                + " clearing it left \"\(TypeReadback.normalizedValue(of: refound))\" in the field, so nothing was typed again —"
+                                + " ft_snapshot shows the field (use fastReplace: false to always clear first)")
+                        }
+                        do { try await typeDriver.type(ref: refound.ref, text: content) } catch { throw failSafetyNet(error) }
+                        verificationCache = nil
+                        note += " (replace: the field read as empty so clearing was skipped, but it held other content after typing — cleared it and typed again)"
+                        if let again = await cachedVerification(),
+                           let field2 = TypeReadback.match(of: priorElement, in: again.elements),
+                           ReplaceClearSkip.holdsExtraContent(fieldValue: TypeReadback.normalizedValue(of: field2), typed: content) {
+                            // 消してから打った後に残る中身はアプリが足したもの(整形)。DSL の `replaceClearSkipExtraKept` と同じ扱いで通す
+                            note += " (the field still held more than the typed text after clearing it and typing again, so the extra content is taken as"
+                                + " added by the app (formatting))"
+                        }
+                    }
+                } else {
+                    note += " (replace: the field read as empty so clearing was skipped, but the field could not be read again after"
+                        + " typing, so it was not checked that nothing else was left in it — fastReplace: false always clears first)"
+                }
             }
             if wantsReplace {
                 // **無条件の「replaced」を断言しない**: clearInput → type の後、
@@ -825,8 +977,12 @@ extension MCPServer {
                 // 返すので、clear が効いていなくても(旧値の後ろに新しい文字が連結されても)
                 // 「replaced」と嘘をつく。読み返して期待どおり/マスクで検証不能/旧値残存/
                 // 読めないの4形に分ける(replaceVerificationNote)
-                note += Self.replaceVerificationNote(
-                    target: priorElement, expected: content, fresh: await cachedVerification())
+                // ref なしで焦点の欄が木に無いときの「どこへも入っていないかも」は typedIntoNote(F1 の抑制つき)が言い済み
+                // = ここで二重に、しかも抑制を外して言わない。焦点の欄が読めたときだけ、置き換わったか(旧値の連結)を見る
+                let fresh = await cachedVerification()
+                if targetRef != nil || rescuedField != nil || fresh?.elements.contains(where: { $0.focused == true }) == true {
+                    note += Self.replaceVerificationNote(target: rescuedField ?? priorElement, expected: content, fresh: fresh)
+                }
             } else if let prior = priorValue, !prior.isEmpty {
                 // **予告ではなく観測**(appendVerificationNote の doc に witness)
                 note += Self.appendVerificationNote(target: priorElement, typed: content,
@@ -837,26 +993,43 @@ extension MCPServer {
             // **clear-only({replace:true, text:"" or 省略})も無条件に「cleared」と断言しない**
             //: 読み返して期待どおり(空)/マスク/残存の3形に分ける
             // (replaceVerificationNote は expected 空でこの3形を返す)
+            // 消した後の確かめ。Enter 付きなら上の引き直しの読みと同じ木(`verificationCache`)を使う = ref の表が作り直されない
             if wantsReplace {
                 note += Self.replaceVerificationNote(
-                    target: priorElement, expected: "", fresh: await cachedVerification())
+                    target: rescuedField ?? priorElement, expected: "", fresh: await cachedVerification())
             }
-            if let nativeTarget = nativeTargetRef, let ref = targetRef {
+            // **焦点を合わせる tap は Enter を撃つときだけ**(Enter が無ければ消去で手は完了)。押す ref は消去後の読みの木から引き直した値
+            if wantsEnter, let nativeTargetRef, let ref = targetRef {
+                let nativeTarget = relocatedNativeRef ?? nativeTargetRef
                 // 入力せず Enter だけ撃つときも、対象が指定されていればフォーカスを立ててから。
                 // **タップの直後に撃たない**(下の awaitFocus): 直前に別の欄へ入力していると
                 // フォーカスの移動が間に合わず、Enter が**前の欄**へ飛んで黙って何も起きない
                 // (Android で観測。ime カウンタが増えなかった)
                 SlowCallWatchdog.mark(Self.focusingFieldPhase)
                 touchedAfterVerificationRead = true
-                try await typeDriver.tap(ref: nativeTarget)
+                do { try await typeDriver.tap(ref: nativeTarget) }
+                catch {
+                    guard wantsReplace else { throw error }  // Enter だけの手は消していない
+                    // 消去は済んでいる = 下書きにも消した手を残す(Enter はまだ撃っていない)
+                    recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: "",
+                                      replace: true, fastReplace: args["fastReplace"] as? Bool)
+                    throw MCPAnnotatedError(underlying: error, suffix: " — replace: the field was cleared\(note), then the tap that"
+                        + " focuses it for Enter failed, so Enter was not pressed. ft_snapshot, then ft_type with pressEnter: true"
+                        + " and no text on the field")
+                }
                 note += await awaitFocus(ref: ref, driver: typeDriver, args: args)
             }
         }
         // 入力欄も**セレクタで再現できないと書けない**(E)。ref を渡さない
         // (フォーカス任せの)呼び方では対象が確定しないので黙る
-        if let content, !content.isEmpty {
+        // 空文字で消した手(`text: ""` の置き換え)も記録する(DSL の `type("")` = 欄を空にする、と同じ動き。落とすと下書きから消去が消える)
+        // text を省いた `{replace: true, pressEnter: true}` も欄を消した手なので、`text: ""` と同じに残す
+        if content == nil, wantsReplace {
+            recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: "",
+                              replace: true, fastReplace: args["fastReplace"] as? Bool)
+        } else if let content, !content.isEmpty || wantsReplace {
             recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                              replace: wantsReplace)
+                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
         }
         if wantsEnter { recordInteraction(action: "pressEnter", resolvedRef: nil, args: args) }
         guard wantsEnter else {
@@ -867,10 +1040,17 @@ extension MCPServer {
                 + afterBody)
         }
         SlowCallWatchdog.mark(Self.pressingEnterPhase)
+        let clearOnlyMove = clearOnly && wantsReplace
         do {
             try await typeDriver.pressEnter()
         } catch {
             // 文字は既に届いている(撃ち直すと二重に入る)ので、入力済みを先に言って Enter の失敗だけを分ける
+            if clearOnlyMove {
+                throw MCPError("Cleared the field" + note + typedSelector + " — Enter was not delivered: "
+                    + error.localizedDescription + " (the clear was already sent — ft_snapshot shows the field, its value and"
+                    + " its focus; if it reads empty, call ft_type with pressEnter: true and no text on the field,"
+                    + " or ft_tap the field first)")
+            }
             let typedPart = content.map { "Typed: \"\($0)\"" } ?? "Nothing was typed"
             throw MCPError(typedPart + note + typedSelector + " — the text was typed, but Enter was not delivered: "
                 + error.localizedDescription + " (the text was already sent — do not type it again; ft_snapshot"

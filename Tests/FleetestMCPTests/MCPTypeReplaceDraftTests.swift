@@ -35,6 +35,7 @@ final class MCPTypeReplaceDraftTests: XCTestCase {
             truncatedCount: 0)
     }
 
+    /// 置き換えは DSL の既定なので、明示の `replace: true` も引数なしで下書きに残る(置き換えとして再生される)。追記だけ `replace: false` を出す
     func testDraftRecordsReplaceWhenFtTypeUsesIt() async throws {
         useTextFieldAsTheDefaultElement()
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
@@ -43,7 +44,19 @@ final class MCPTypeReplaceDraftTests: XCTestCase {
 
         let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
 
-        XCTAssertTrue(text.contains("type(\"#login_btn\", \"abc\", replace: true)"), text)
+        XCTAssertTrue(text.contains("type(\"#login_btn\", \"abc\")"), text)
+        XCTAssertFalse(text.contains("replace:"), text)
+    }
+
+    func testDraftRecordsAppendAsReplaceFalse() async throws {
+        useTextFieldAsTheDefaultElement()
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "abc", "replace": false])
+
+        let text = bodyText(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
+
+        XCTAssertTrue(text.contains("type(\"#login_btn\", \"abc\", replace: false)"), text)
     }
 
     /// replace 未指定の通常呼び出しでは "replace: true" が出ないこと(退行防止)

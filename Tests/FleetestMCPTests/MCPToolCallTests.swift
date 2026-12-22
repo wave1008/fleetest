@@ -438,12 +438,12 @@ final class MCPToolCallTests: XCTestCase {
     /// 末尾の `snapshot` は **ref なし入力の確認**(下の testTypeWithoutRefIsConfirmed 参照)
     func testTypeFiresEnterOnlyWhenAsked() async throws {
         _ = try await server.call(tool: "ft_type", args: ["text": "abc"])
-        XCTAssertEqual(driver.calls, ["type(ref:nil,text:abc)", "snapshot"])
+        XCTAssertEqual(driver.calls, ["clearInput(ref:nil)", "type(ref:nil,text:abc)", "snapshot"])
 
         _ = try await server.call(tool: "ft_type", args: ["text": "abc", "pressEnter": true])
         XCTAssertEqual(driver.calls,
-                       ["type(ref:nil,text:abc)", "snapshot",
-                        "type(ref:nil,text:abc)", "snapshot", "pressEnter"])
+                       ["clearInput(ref:nil)", "type(ref:nil,text:abc)", "snapshot",
+                        "clearInput(ref:nil)", "type(ref:nil,text:abc)", "snapshot", "pressEnter"])
     }
 
     /// 索引はデバイスに触らない。**既定は署名だけ**(全件の要約まで返すと 15KB 級になる)
@@ -621,13 +621,14 @@ final class MCPToolCallTests: XCTestCase {
         seedRefsTwoToFour()
         _ = try await server.call(tool: "ft_type", args: ["text": "あいう", "ref": 2])
         // 非 ASCII は打った後の木で secure 欄の照合を決める(TypedInputVerdict.wantsMaskedCheck)ので1回読む
-        XCTAssertEqual(driver.calls, verified(2) + ["type(ref:2,text:あいう)", "snapshot"])
+        XCTAssertEqual(driver.calls, verified(2) + ["clearInput(ref:2)", "snapshot", "type(ref:2,text:あいう)", "snapshot"],
+                       "既定は置き換え(DR-360): 消してから打つ")
     }
 
     /// ref 省略時は「フォーカス中の要素」= ref nil をドライバへ渡す
     func testTypeWithoutRefPassesNil() async throws {
         _ = try await server.call(tool: "ft_type", args: ["text": "hello"])
-        XCTAssertEqual(driver.calls, ["type(ref:nil,text:hello)", "snapshot"])
+        XCTAssertEqual(driver.calls, ["clearInput(ref:nil)", "type(ref:nil,text:hello)", "snapshot"])
     }
 
     /// replace: true は type の前に clearInput(ft_clear_input と同じ呼び出し形)を挟み、消去の後の木で欄を引き直して
@@ -638,7 +639,7 @@ final class MCPToolCallTests: XCTestCase {
         XCTAssertEqual(driver.calls, verified(2) + ["clearInput(ref:2)", "snapshot", "type(ref:2,text:あいう)", "snapshot"])
     }
 
-    /// replace: false(既定と同じ)は今までどおり追記のみで、clearInput は呼ばない
+    /// replace: false(明示の追記。既定は置き換え = DR-360)は clearInput を呼ばない
     func testTypeReplaceFalseStillAppends() async throws {
         seedRefsTwoToFour()
         _ = try await server.call(tool: "ft_type", args: ["text": "あいう", "ref": 2, "replace": false])
@@ -660,7 +661,7 @@ final class MCPToolCallTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
 
         let appended = Self.responseText(try await server.call(
-            tool: "ft_type", args: ["text": "world", "ref": 1]))
+            tool: "ft_type", args: ["text": "world", "ref": 1, "replace": false]))
         XCTAssertTrue(appended.contains("the field already held"), appended)
 
         // 読み返しが「入力どおり」を確認できたときだけ置換の注記が付く(clear の嘘 200 対策)。

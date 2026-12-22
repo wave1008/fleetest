@@ -1147,6 +1147,24 @@ final class ProfileResolverTests: XCTestCase {
         XCTAssertTrue(off.warnings.isEmpty, "fastSwipe は既知キー: \(off.warnings)")
     }
 
+    // MARK: - fastReplace(既定 true。--set で切れる。DR-361)
+
+    func testFastReplaceDefaultsToTrueAndFollowsExplicitFalse() throws {
+        try writeStandardFixture()
+        let onByDefault = try ProfileResolver.resolve(project: project, runName: "all")
+        XCTAssertTrue(onByDefault.fastReplace, "省略時は既定 true のはず")
+        XCTAssertTrue(ScenarioExecutionSettings(onByDefault).fastReplace)
+
+        try write("""
+        { "app": "sampleapp", "devices": [ { "platform": "ios", "machine": "local", "name": "メイン機", "osVersion": "iOS 27.0", "udid": "AAAA-1111" } ],
+          "fastReplace": false }
+        """, to: project.runsDir, name: "fastreplaceoff")
+        let off = try ProfileResolver.resolve(project: project, runName: "fastreplaceoff")
+        XCTAssertFalse(off.fastReplace)
+        XCTAssertFalse(ScenarioExecutionSettings(off).fastReplace, "子へ --no-fast-replace で運ぶ元の値")
+        XCTAssertTrue(off.warnings.isEmpty, "fastReplace は既知キー: \(off.warnings)")
+    }
+
     // MARK: - ocrTextVisibilityCheck(occlusion guard 前段の Vision OCR 事前判定。既定 true。親スイッチは無い)
 
     func testOcrTextVisibilityCheckDefaultsToTrueAndFollowsExplicitValue() throws {

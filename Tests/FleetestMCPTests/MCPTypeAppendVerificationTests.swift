@@ -1,4 +1,4 @@
-// `ft_type`(replace なし)の追記警告を「予告」から「観測」へ変えた回の回帰(2026-08-13)。
+// `ft_type(replace: false)`(追記)の追記警告を「予告」から「観測」へ変えた回の回帰(2026-08-13)。
 //
 // witness: Google メッセージの「新しい会話」画面。宛先欄 `#ContactSearchField` は空のとき
 // ヒント文字列を `value` に載せる(`isShowingHintText()` が false なのでブリッジは
@@ -52,7 +52,7 @@ final class MCPTypeAppendVerificationTests: XCTestCase {
             target: Self.field("old"), typed: "new", prior: "old",
             fresh: Self.screen(Self.field("oldnew")))
         XCTAssertTrue(note.contains("oldnew"), note)
-        XCTAssertTrue(note.contains("ft_clear_input"), note)
+        XCTAssertTrue(note.contains("Drop replace: false"), note)
     }
 
     /// 読み返せないときは断定しない(値を名乗らない)
@@ -98,7 +98,7 @@ final class MCPTypeAppendVerificationTests: XCTestCase {
             Self.screen(Self.field("5551234567")),
         ]
         let content = try await server.call(
-            tool: "ft_type", args: ["ref": 1, "text": "5551234567"])
+            tool: "ft_type", args: ["ref": 1, "text": "5551234567", "replace": false])
         let text = try XCTUnwrap(content.first?["text"] as? String)
         XCTAssertFalse(text.contains("already held"), "ヒントを内容と誤認している: \(text)")
         XCTAssertFalse(text.contains(Self.hint), text)
@@ -115,7 +115,7 @@ final class MCPTypeAppendVerificationTests: XCTestCase {
             Self.screen(Self.field("old")),
             Self.screen(Self.field("oldnew")),
         ]
-        let content = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "new"])
+        let content = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "new", "replace": false])
         let text = try XCTUnwrap(content.first?["text"] as? String)
         XCTAssertTrue(text.contains("already held"), text)
         XCTAssertTrue(text.contains("oldnew"), text)
@@ -131,7 +131,7 @@ final class MCPTypeAppendVerificationTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         driver.scriptedSnapshots = [Self.screen(Self.field("単一行", placeholder: "単一行"))]
         let before = driver.calls.count
-        let content = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "abc"])
+        let content = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "abc", "replace": false])
         let text = try XCTUnwrap(content.first?["text"] as? String)
         XCTAssertFalse(text.contains("already held"), text)
         XCTAssertFalse(text.contains("could not be read back"), text)
@@ -170,5 +170,44 @@ final class MCPTypeAppendVerificationTests: XCTestCase {
         let text = try XCTUnwrap(content.first?["text"] as? String)
         XCTAssertTrue(text.contains("cleared the field"), text)
         XCTAssertFalse(text.contains("warning"), text)
+    }
+}
+
+/// 既定は置き換え(DR-360): `replace` を省いた ft_type は打つ前に消し、Enter だけ(text 省略)の呼び出しは欄を消さない
+final class FtTypeDefaultReplaceTests: XCTestCase {
+    private func calls(_ args: [String: Any]) async throws -> [String] {
+        let driver = FakeDriver()
+        driver.snapshotResponse = SnapshotResponse(
+            sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+            elements: [ElementInfo(ref: 1, type: "textField", identifier: "f", label: nil, value: "old", placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: 100, width: 300, height: 40), depth: 0)],
+            truncatedCount: 0)
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let start = driver.calls.count
+        // 断りを握りつぶさない(握ると「消さない」側が、撃つ前に落ちた回でも通る)
+        _ = try await server.call(tool: "ft_type", args: args)
+        return Array(driver.calls[start...])
+    }
+
+    func testDefaultClearsBeforeTyping() async throws {
+        let calls = try await calls(["ref": 1, "text": "abc"])
+        let clear = calls.firstIndex { $0.hasPrefix("clearInput") }
+        let type = calls.firstIndex { $0.hasPrefix("type(ref:1,text:abc)") }
+        XCTAssertNotNil(clear, "\(calls)")
+        XCTAssertNotNil(type, "\(calls)")
+        if let clear, let type { XCTAssertLessThan(clear, type, "\(calls)") }
+    }
+
+    func testReplaceFalseDoesNotClear() async throws {
+        let calls = try await calls(["ref": 1, "text": "abc", "replace": false])
+        XCTAssertFalse(calls.contains { $0.hasPrefix("clearInput") }, "\(calls)")
+        XCTAssertTrue(calls.contains { $0.hasPrefix("type(ref:1,text:abc)") }, "\(calls)")
+    }
+
+    func testEnterOnlyDoesNotClear() async throws {
+        let calls = try await calls(["ref": 1, "pressEnter": true])
+        XCTAssertFalse(calls.contains { $0.hasPrefix("clearInput") }, "\(calls)")
+        XCTAssertTrue(calls.contains("pressEnter"), "\(calls)")
     }
 }

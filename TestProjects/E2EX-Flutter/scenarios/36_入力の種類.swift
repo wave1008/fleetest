@@ -38,7 +38,7 @@ class 入力の種類ごとに入力できること {
                     // Android は IME アクションでなくキーイベントの改行(複数行の Compose / RN で ACTION_IME_ENTER が空振りしていた)
                     type("#field_multiline", "d", replace: true)
                     pressEnter()
-                    type("e")
+                    type("e", replace: false)
                 }.expectation {
                     select("#txt_multiline_echo").textIs("lines=2")
                 }
@@ -112,7 +112,7 @@ class 入力の種類ごとに入力できること {
                 }.action {
                     tap("#field_first")
                     tap("#field_number")
-                    type("3")
+                    type("3", replace: false)
                 }.expectation {
                     select("#txt_number_echo").textIs("number=123")
                 }

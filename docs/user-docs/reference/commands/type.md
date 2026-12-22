@@ -8,9 +8,9 @@ Types text into a field, either the currently focused one or a specified element
 
 | function | description |
 |---|---|
-| `type("some text", replace: false, settle:)` | Types into the **currently focused** element (focus it first with `tap(inputField)`). The argument is text, not a selector — passing something that looks like a selector (a single word of `#` followed only by ASCII letters, digits, `_`, `-` or `*`, or text containing `\|\|` / `>>`) fails before execution rather than silently typing the literal string. To actually type such a string, use the two-argument form `type("#field", "#email")`. `replace: true` clears the field (like `clearInput`) before typing. It reads the field back after typing and fixes dropped characters, the same as `type(sel, "some text")` (when the focused field cannot be told apart in the screen, or it is a password field, it types once without checking). |
-| `type(sel, "some text", replace:settle:waitSeconds:scroll:maxSwipes:)` | Resolves the element, then types into it. Japanese text is typed as-is (no IME switching needed). `replace: true` clears the field before typing. After clearing, it finds the same field again before typing, and fails without typing if it cannot (so it never types into a different field). |
-| `select(sel).type("some text", replace:settle:waitSeconds:)` | Types into the grabbed element. It resolves the grabbed selector again, so it behaves exactly like `type(sel, "some text")`. It fails on an element that was not found. Elements found by `findImage` / `findImages` cannot be typed into this way (call `.tap()` first, then `type("some text")`). **To just type, write `type(sel, "some text")`** — `select` only adds a step. |
+| `type("some text", replace: true, fastReplace: true, settle:)` | Types into the **currently focused** element (focus it first with `tap(inputField)`). The argument is text, not a selector — passing something that looks like a selector (a single word of `#` followed only by ASCII letters, digits, `_`, `-` or `*`, or text containing `\|\|` / `>>`) fails before execution rather than silently typing the literal string. To actually type such a string, use the two-argument form `type("#field", "#email")`. By default it clears the field (like `clearInput`) before typing; pass `replace: false` to append to the existing contents instead. It reads the field back after typing and fixes dropped characters, the same as `type(sel, "some text")` (when the focused field cannot be told apart in the screen, or it is a password field, it types once without checking). |
+| `type(sel, "some text", replace:fastReplace:settle:waitSeconds:scroll:maxSwipes:)` | Resolves the element, then types into it. Japanese text is typed as-is (no IME switching needed). By default it clears the field before typing; pass `replace: false` to append to the existing contents. After clearing, it finds the same field again before typing, and fails without typing if it cannot (so it never types into a different field). |
+| `select(sel).type("some text", replace:fastReplace:settle:waitSeconds:)` | Types into the grabbed element. It resolves the grabbed selector again, so it behaves exactly like `type(sel, "some text")`. It fails on an element that was not found. Elements found by `findImage` / `findImages` cannot be typed into this way (call `.tap()` first, then `type("some text")`). **To just type, write `type(sel, "some text")`** — `select` only adds a step. |
 
 ## Example
 
@@ -19,7 +19,9 @@ tap("#field")
 type("abc")                        // tap first to focus, then type
 
 type("#email", "test@example.com") // selector form: resolve + focus + type in one step
-type("#note", "new contents", replace: true)
+type("#note", "new contents")      // clears the field first (the default)
+type("#note", " more", replace: false) // appends to what is already there
+type("#note", "x", fastReplace: false)  // always clears first, even when the field looks empty
 
 let field = select("#login_id")    // only when the grabbed element is used later
 field.type("alice")                // same as type("#login_id", "alice")
@@ -28,18 +30,27 @@ field.type("alice")                // same as type("#login_id", "alice")
 ## Notes
 
 - **Typing characters the field's number keyboard does not have adds a note; the step still passes.** A person cannot type letters on a number pad, so `type("#field_number", "12a")` gets a note naming `a`. On iOS this applies to a number pad (digits 0-9 only; phone and decimal pads are not checked) in the `inapp-boost` mode, and not to the `xcuitest` mode, which cannot read the keyboard type. On Android it applies to letters in a field with a number or phone input type; Compose Multiplatform and Flutter fields on Android do not report their input type, so they get no note.
-- **`type("")` (empty text, without `replace: true`) fails before anything is typed** — it would do nothing. To empty a field use `clearInput()` or `type("", replace: true)`. A dry-run does not fail it but adds the note `dry-run-empty-text` (values read from the screen and the run memo are empty in a dry-run).
-- **A text longer than 1000 characters fails before anything is typed.** One `type` is capped so a long run of keystrokes cannot outlast the runner's watchdog and take the bridge down. Split it into several `type` calls (`type` appends, so each call adds the next piece).
+- **`type("", replace: false)` (empty text that appends) fails before anything is typed** — it would do nothing. To empty a field use `clearInput()` or `type("")` (the default replaces, so an empty text empties the field). A dry-run does not fail it but adds the note `dry-run-empty-text` (values read from the screen and the run memo are empty in a dry-run).
+- **A text longer than 1000 characters fails before anything is typed.** One `type` is capped so a long run of keystrokes cannot outlast the runner's watchdog and take the bridge down. Split it into several `type` calls, giving the later ones `replace: false` so each call adds the next piece instead of clearing the previous one.
 - **On Android, `type(sel, …)` into a field whose centre is under a popup window (such as autocomplete suggestions) fails before anything is typed.**
   The tap that focuses the field would select the suggestion instead. Close the popup first.
 - **Pointing it at a button or another non-input element fails before anything is typed.** `type` taps its target
   first, so typing into a button would press it (a submit or a purchase). It refuses whatever the UI framework (Compose and Flutter
   included), only when the element's type is a button, switch, link and so on. Pointing at an
   element that wraps exactly one input field types into it with a warning.
-- **Typing into a field that already has a value appends; the step does not fail** (it only gets a
-  note that the field already held a value). To replace the contents, use
-  `type(sel, "some text", replace: true)` or call `clearInput(sel)` first. See
-  [clearInput](./clear_input.md).
+- **`type` replaces the field's contents by default.** It clears the field first, then types, and reads the result back.
+  **When the screen read just before typing shows the field as empty, the clear is skipped** (the run profile's
+  `fastReplace`, on by default; "Speed up typing into empty fields" in the extension). "Empty" means an input field that the
+  bridge itself reported as having no text. Only some setups can report that: iOS in-app `UITextField` / `UITextView` (UIKit, SwiftUI; other frameworks only when their field is a real `UITextField` / `UITextView`) and Android View / Compose fields. Flutter, web views, Compose for iOS and the XCUITest mode do not, so those fields are always cleared as before. A missing value (`nil`) is **not** read as empty by itself — an empty field and a field that does not report its contents look the same. A text containing a line break (`\n`) is always cleared first (a retype would press Return twice). A password field, a container
+  and a `type("some text")` whose focused field cannot be found in the tree are all cleared as before. After a skipped clear
+  the step reads the field once more, and if it holds anything besides the typed text it clears the field and types again
+  (note `replace-clear-skip-retyped`; at most once). If the field still holds more than the typed text after that (a field that adds a currency sign, a unit or a URL completion), the step passes with the note `replace-clear-skip-extra-kept`. If the field cannot be read again after typing, the step still passes and gets the note `replace-clear-skip-unverified` (nothing checked that the field held nothing else). **Pass `fastReplace: false` to always clear first on one command, or set
+  `fastReplace` to `false` in the run profile to always clear on every command** (the profile wins).
+  Otherwise the clear costs one extra round trip per `type`, and on a setup that does not report which field has focus the
+  clear of `type("some text")` (no selector) always gets the note `clear-input-unverified`. To add to what the field already
+  holds, pass `replace: false` — the step does not fail when the field already had a value (it only gets a note saying so).
+  A multi-line field typed in two steps (`type("line 1\n")` then `type("line 2")`) loses line 1 unless the second step is
+  `type("line 2", replace: false)`. See [clearInput](./clear_input.md).
 - **Line breaks (`\n`) follow the OS default.** On iOS this arrives as a Return key press: it
   inserts a newline in a multi-line field, or fires the field's commit action (search, done, …)
   in a single-line field — which one happens depends on the field, not on `type`. On Android, a
@@ -48,7 +59,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   [`pressEnter()`](./press_enter_hide_keyboard.md) instead — `type("watch\n")` does not tell the
   reader whether a newline or a submit was intended.
   On iOS in the `xcuitest` mode (where the XCUITest bridge types), text with a newline in the middle is typed in one go
-  and is not read back; the step's note says so. To have each line checked, split it: `type("a")`, `pressEnter()`, `type("b")`.
+  and is not read back; the step's note says so. To have each line checked, split it: `type("a")`, `pressEnter()`, `type("b", replace: false)`.
 - **The next action waits for the soft keyboard, on Android and also on iOS.** `type` can return before the keyboard is shown, so the
   next action waits up to 1.5 seconds for it to appear before resolving its target (otherwise the layout can move
   after the target was resolved). On Android this is every `type` that started with no keyboard showing; on iOS it is only while the keyboard is reported below the

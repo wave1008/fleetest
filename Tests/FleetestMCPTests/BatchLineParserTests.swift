@@ -339,16 +339,34 @@ final class BatchLineParserTests: XCTestCase {
         let builder = MCPServer.batchStepBuilders["type"]!
         let (step, summary) = try builder.build(raw)
         XCTAssertEqual(step.replace, true)
-        XCTAssertTrue(summary.contains("(replace)"), summary)
+        XCTAssertFalse(summary.contains("(append)"), summary)
     }
 
-    /// `replace: false` は `type`(素の追記)と区別が付かなくてよいので `nil` に畳む
-    /// (FTDSL の `type(_:_:replace:)` と同じ畳み方。`Flow.swift` 参照)
-    func testTypeReplaceFalseLeavesReplaceNil() throws {
+    /// 既定は置き換え(DR-360)。`replace` を省いても明示の true が立つ
+    func testTypeDefaultsToReplace() throws {
+        let raw = try resolve(command: "type", line: "type '#field' 'x'")
+        let builder = MCPServer.batchStepBuilders["type"]!
+        let (step, summary) = try builder.build(raw)
+        XCTAssertEqual(step.replace, true)
+        XCTAssertFalse(summary.contains("(append)"), summary)
+        let noSelector = try resolve(command: "type", line: "type 'x'")
+        XCTAssertEqual(try builder.build(noSelector).0.replace, true)
+    }
+
+    /// `replace: false` は追記。明示の false が立つ(nil に畳まない)
+    func testTypeReplaceFalseSetsExplicitFalse() throws {
         let raw = try resolve(command: "type", line: "type '#field' 'x' replace: false")
         let builder = MCPServer.batchStepBuilders["type"]!
-        let (step, _) = try builder.build(raw)
-        XCTAssertNil(step.replace)
+        let (step, summary) = try builder.build(raw)
+        XCTAssertEqual(step.replace, false)
+        XCTAssertTrue(summary.contains("(append)"), summary)
+    }
+
+    /// 空文字の断りは replace: false のときだけ(既定の置き換えは欄を空にする形)
+    func testEmptyTextIsRefusedOnlyWithReplaceFalse() throws {
+        let builder = MCPServer.batchStepBuilders["type"]!
+        XCTAssertNoThrow(try builder.build(try resolve(command: "type", line: "type '#field' ''")))
+        XCTAssertThrowsError(try builder.build(try resolve(command: "type", line: "type '#field' '' replace: false")))
     }
 
     func testTypeReplaceRejectsANonBoolValue() {

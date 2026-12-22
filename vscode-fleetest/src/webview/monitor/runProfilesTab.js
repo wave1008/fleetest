@@ -39,6 +39,7 @@ const runProfileOcrTextVisibilityCheck = document.getElementById('run-profile-oc
 const runProfilePreferCheckStateClassifier = document.getElementById('run-profile-prefer-check-state-classifier');
 const runProfileContainerInference = document.getElementById('run-profile-container-inference');
 const runProfileFastSwipe = document.getElementById('run-profile-fast-swipe');
+const runProfileFastReplace = document.getElementById('run-profile-fast-replace');
 const runProfileIosMode = document.getElementById('run-profile-ios-mode');
 const runProfileIosPreActionPing = document.getElementById('run-profile-ios-pre-action-ping');
 const runProfileSlimSimulator = document.getElementById('run-profile-slim-simulator');
@@ -266,6 +267,7 @@ function renderRunProfileEditor(fields) {
   runProfileResponseMeasurement.checked = fields.responseMeasurement;
   runProfileContainerInference.checked = fields.containerInference;
   runProfileFastSwipe.checked = fields.fastSwipe;
+  runProfileFastReplace.checked = fields.fastReplace;
   runProfileUpdateWebView.checked = fields.updateWebView;
   runProfileWipeDataOnBloat.checked = fields.wipeDataOnBloat;
   runProfileRecoverCpuFallback.checked = fields.recoverCpuFallbackToGpu;
@@ -412,6 +414,7 @@ function runProfileValuesEqual(fields) {
     runProfileResponseMeasurement.checked === fields.responseMeasurement &&
     runProfileContainerInference.checked === fields.containerInference &&
     runProfileFastSwipe.checked === fields.fastSwipe &&
+    runProfileFastReplace.checked === fields.fastReplace &&
     runProfileUpdateWebView.checked === fields.updateWebView &&
     runProfileWipeDataOnBloat.checked === fields.wipeDataOnBloat &&
     runProfileRecoverCpuFallback.checked === fields.recoverCpuFallbackToGpu &&
@@ -509,6 +512,7 @@ function collectRunProfileFields() {
     responseMeasurement: runProfileResponseMeasurement.checked,
     containerInference: runProfileContainerInference.checked,
     fastSwipe: runProfileFastSwipe.checked,
+    fastReplace: runProfileFastReplace.checked,
     updateWebView: runProfileUpdateWebView.checked,
     wipeDataOnBloat: runProfileWipeDataOnBloat.checked,
     recoverCpuFallbackToGpu: runProfileRecoverCpuFallback.checked,

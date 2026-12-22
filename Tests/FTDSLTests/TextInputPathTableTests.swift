@@ -141,6 +141,7 @@ final class TextInputPathTableTests: XCTestCase {
         let selectorGate = Self.row(blank: .refused, ok: .accepted, cls: .refused, smile: .accepted, ascii: .accepted, esc: .accepted)
         let plainGate = Self.row(blank: .refused, ok: .accepted, cls: .accepted, smile: .accepted, ascii: .accepted, esc: .accepted)
         let typeGate: [Outcome] = [.refused] + Array(repeating: .accepted, count: 9)
+        let allAccepted: [Outcome] = Array(repeating: .accepted, count: 10)
 
         // 文字列セレクタ(perform → FTSelector.preflightError)
         paths += [
@@ -158,12 +159,16 @@ final class TextInputPathTableTests: XCTestCase {
             // 題名・ボタン名のパターン(`||` と `*`)。空の分岐と見えない文字だけの分岐を断る
             ("iosAlertHandler@alert", plainGate, { v in self.dslGate { iosAlertHandler(alert: v, button: "OK") } }),
             ("iosAlertHandler@button", plainGate, { v in self.dslGate { iosAlertHandler(alert: "*x*", button: v) } }),
-            // 入力する文字列: 空文字は replace 無しだと何も起きないので断る。空白だけは入力として正しい。
+            // 入力する文字列: 空文字は追記(`replace: false`)だと何も起きないので断る(既定の置き換えは欄を空にする手なので通す = 下の `@default` の行)。空白だけは入力として正しい。
             // **デバイスでの実行の門を直に呼ぶ**: dry-run は空の入力を注記つきで通す(DR-211・`DryRunEmptyValueNoteTests`)ので dslGate では測れない。
             // 組み立ては production の `type(_:)` / `type(_:_:)` の commandError と同じ式
             ("type@text", typeGate, { v in
                 FTSelector.selectorLikeInputError(v) ?? emptyTypeRefusal(v, replace: false, dryRun: false) == nil ? .accepted : .refused }),
             ("type@selector", typeGate, { v in emptyTypeRefusal(v, replace: false, dryRun: false) == nil ? .accepted : .refused }),
+            // 既定(replace: true)の空文字は断らない
+            ("type@text@default", allAccepted, { v in
+                FTSelector.selectorLikeInputError(v) ?? emptyTypeRefusal(v, replace: true, dryRun: false) == nil ? .accepted : .refused }),
+            ("type@selector@default", allAccepted, { v in emptyTypeRefusal(v, replace: true, dryRun: false) == nil ? .accepted : .refused }),
         ]
 
         // 型付きセレクタ(Sel)

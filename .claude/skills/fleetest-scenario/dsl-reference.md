@@ -55,7 +55,7 @@ fleetest-scenario スキル(SKILL.md)のステップ3「シナリオ .swift を�
     増える。出るまで時間がかかる要素なら `tap(sel, waitSeconds:)` を上げる
   - **出るか不定のアプリ内メッセージは、操作ごとの `ifCanSelect` でなく `irregularHandler` の宣言で閉じる** —— 出ていないときの費用は
     `ifCanSelect` が1回あたり約60〜80ms、`irregularHandler` はほぼ0
-  - **速さに差が出ない組は、ステップの少ない方で書く**: 書き換えは `type(sel, text, replace: true)`(`clearInput(sel)` + `type(sel, text)` にしない)/
+  - **速さに差が出ない組は、ステップの少ない方で書く**: 書き換えは `type(sel, text)`(既定が置き換え。`clearInput(sel)` + `type(sel, text)` にしない。足すときだけ `replace: false`。欄が空と読めた回は消去を省く = 実行プロファイルの `fastReplace`。1手だけ必ず消すなら `fastReplace: false`)/
     画面外の要素を押すのは `tap(sel, scroll: .down)`(`scrollTo(sel)` + `tap(sel)` にしない)/ 起動し直しは `restartApp()`
     (`terminateApp()` + `launchApp()` にしない)。3組とも測って差は1〜3%。**下端で続きを読み込む一覧**(下端まで送ると「読み込み中」等が出て行が足される)を
     探すときだけ `tap(sel, waitSeconds: 5, scroll: .down)` のように `waitSeconds:` を書く(書かないと、送って端に着いた時点で待たずに失敗する。

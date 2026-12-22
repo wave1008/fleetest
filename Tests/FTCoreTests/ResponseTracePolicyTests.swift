@@ -12,7 +12,7 @@ final class ResponseTracePolicyTests: XCTestCase {
             reportDir: URL(fileURLWithPath: "/tmp/dummy/reports"),
             defaultTimeout: nil, scenarioTimeout: nil, wipeDataOnBloat: true, updateWebView: false,
             wipeDataThresholdGB: 8, recoverCpuFallbackToGpu: false, locale: "ja_JP",
-            iosPreActionPing: true, containerInference: true, fastSwipe: true, ocrTextVisibilityCheck: true,
+            iosPreActionPing: true, containerInference: true, fastSwipe: true, fastReplace: true, ocrTextVisibilityCheck: true,
             preferCheckStateClassifier: true,
             enableAnimations: measuring, responseMeasurement: measuring, responseRepeat: 5,
             homeOnStart: true, playProtectBypass: true, record: false, recordFailuresOnly: false,

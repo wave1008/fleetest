@@ -101,8 +101,15 @@ final class MCPTypeTypedCheckMergeTests: XCTestCase {
 
     /// snapshotAfter が無ければ照合の1枚だけ(撮り直し + 照合)
     func testWithoutSnapshotAfterTheCheckStillReadsOnce() async throws {
-        let outcome = try await typed(["text": "立川駅"], before: Self.field(nil), after: Self.field("立川駅"))
+        let outcome = try await typed(["text": "立川駅", "replace": false], before: Self.field(nil), after: Self.field("立川駅"))
         XCTAssertEqual(outcome.reads, 2, "\(outcome.calls)")
+    }
+
+    /// 既定(置き換え)は消した後の確かめの読みが1回増えるだけで、打った後の照合は1枚のまま(撮り直し + 消した後 + 照合)
+    func testDefaultReplaceReadsOneMoreForTheClearOnly() async throws {
+        let outcome = try await typed(["text": "立川駅"], before: Self.field(nil), after: Self.field("立川駅"))
+        XCTAssertEqual(outcome.reads, 3, "\(outcome.calls)")
+        XCTAssertTrue(outcome.calls.contains("clearInput(ref:1)"), "\(outcome.calls)")
     }
 
     /// 消すだけ(ref あり)は照合の読みの後に欄を押す = その読みを snapshotAfter に使わない(押した後の木を返す)。
@@ -112,7 +119,7 @@ final class MCPTypeTypedCheckMergeTests: XCTestCase {
         focused.elements.append(ElementInfo(ref: 9, type: "button", identifier: "ClearHistory", label: "履歴を消去", value: nil,
                                             placeholder: nil, enabled: true, frame: FTRect(x: 16, y: 480, width: 370, height: 44),
                                             depth: 1))
-        let outcome = try await typed(["text": "", "replace": true, "snapshotAfter": true], before: Self.field("旧い値"),
+        let outcome = try await typed(["text": "", "replace": true, "pressEnter": true, "snapshotAfter": true], before: Self.field("旧い値"),
                                       after: Self.field(nil), afterFocusTap: focused)
         let text = try outcome.result.get()
         XCTAssertTrue(outcome.calls.contains { $0.hasPrefix("tap(") }, "前提: 欄を押した: \(outcome.calls)")

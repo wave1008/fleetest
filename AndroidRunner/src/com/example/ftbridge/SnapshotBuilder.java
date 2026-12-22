@@ -127,6 +127,8 @@ final class SnapshotBuilder {
         boolean hasRange;
         float rangeCurrent, rangeMin, rangeMax;
         boolean enabled = true;
+        /** AccessibilityNodeInfo.isEditable()(BridgeDTO.ElementInfo.inputEmpty の申告条件) */
+        boolean editable;
         boolean password;
         /** android.widget.NumberPicker の中の EditText の文字(= 今のホイールの値)。NumberPicker 以外は空。numberPickerValue 参照 */
         String pickerValue = "";
@@ -647,6 +649,7 @@ final class SnapshotBuilder {
         }
 
         n.enabled = node.isEnabled();
+        n.editable = node.isEditable();
         n.password = node.isPassword();
         if (n.className.equals(NUMBER_PICKER_CLASS)) n.pickerValue = numberPickerValue(node);
         n.chromeRole = chromeRole(node);
@@ -1091,6 +1094,12 @@ final class SnapshotBuilder {
         // renderer / renderHost は申告できたときだけ(BridgeDTO.ElementInfo.renderer / renderHost 参照。z と同じ木の中でだけ比べる)
         if (node.renderer != null) info.put("renderer", node.renderer);
         if (node.renderHostNode != null) info.put("renderHost", node.renderHostNode.z);
+        // inputEmpty: 編集可能な入力欄で文字が空(ヒント表示中は text を空にしてある)と読めたときだけ(BridgeDTO.ElementInfo.inputEmpty 参照)。
+        // 出どころが view / compose の欄だけ: Flutter の仮想ノード(virtual)・WebView の DOM(web)・出どころ不明(null)は a11y の木が実物と食い違いうる(DR-315)ので申告しない
+        if (isInput && node.editable && node.text.isEmpty()
+                && ("view".equals(node.renderer) || "compose".equals(node.renderer))) {
+            info.put("inputEmpty", true);
+        }
         // scrollActions は scrollable な容器だけ(端で撃つ空振りの回避に使う。BridgeDTO.ElementInfo 参照)
         if (node.scrollActions != null) {
             JSONArray actions = new JSONArray();

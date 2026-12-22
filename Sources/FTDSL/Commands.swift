@@ -407,11 +407,12 @@ func holdImpl(_ selector: FTSelector, holdSeconds: Double?, maxGestureSeconds: D
 /// フォーカス中の要素にテキストを送信する(直前の tap でフォーカスした欄など。ロケータ指定なし)。
 /// ref なし = ブリッジがフォーカス中要素へ入力する(StepExecutor がロケータ解決を挟まず driver.type(ref: nil) を呼ぶ)。
 /// **セレクタを渡す引数落としは実行前に落とす**(FTSelector.selectorLikeInputError)
-public func type(_ text: String, replace: Bool = false, settle: Bool = true,
+public func type(_ text: String, replace: Bool = true, fastReplace: Bool = true, settle: Bool = true,
                  file: StaticString = #filePath, line: UInt = #line) {
     var step = FlowStep(action: "type", text: text, settle: stepSettle(settle))
-    step.replace = replace ? true : nil
-    let suffix = replace ? " (replace)" : ""
+    step.replace = replace
+    step.fastReplace = fastReplace
+    let suffix = replace ? "" : " (append)"
     // **改行等はログ・レポート表示のためにエスケープする** —— 生のまま埋めると
     // `type("xyz\n")` の描画行がそこで割れる。ステップ自身に送るテキスト(`step.text`)は
     // 生のまま(実際に打鍵する内容は変えない)
@@ -424,16 +425,16 @@ public func type(_ text: String, replace: Bool = false, settle: Bool = true,
                  file: file, line: line)
 }
 
-/// 空文字の入力は replace: true のときだけ通す(欄を空にする形)。replace 無しは何も起きないので断る(`ft_batch` の `type` と同じ)。
+/// 空文字の入力は replace が既定(true)のときだけ通す(欄を空にする形)。replace: false は何も起きないので断る(`ft_batch` の `type` と同じ)。
 /// 空白だけの文字列は入力として正しい(空白を打つ)ので断らない。**dry-run では断らない**(DR-211。画面から読んだ値・run メモが
 /// 空になるので、正しいシナリオが dry-run だけ赤になる。注記 `dry-run-empty-text` は `FTDriveCore.perform` の dry-run の分岐が付ける)
 func emptyTypeRefusal(_ text: String, replace: Bool, dryRun: Bool) -> String? {
     guard text.isEmpty, !replace, !dryRun else { return nil }
-    return "type: nothing to type (the text is empty) — to empty a field use clearInput(), or pass replace: true with an empty string"
+    return "type: nothing to type (the text is empty) — to empty a field use clearInput(), or drop replace: false to type an empty string"
 }
 
 extension FTDriveCore {
-    /// dry-run で値が空だった行の注記(DR-211。付けるのは `perform` の dry-run の分岐)。空の入力(replace 無し)と、文字の検証の空の期待値
+    /// dry-run で値が空だった行の注記(DR-211。付けるのは `perform` の dry-run の分岐)。空の入力(replace: false)と、文字の検証の空の期待値
     static func dryRunEmptyValueNotes(_ step: FlowStep) -> [StepNote] {
         if step.action == "type", (step.text ?? "").isEmpty, step.replace != true { return [.dryRunEmptyText] }
         if step.countsAsAssertion, let expected = step.expected, expected.isEmpty { return [.dryRunEmptyExpected] }
@@ -458,25 +459,25 @@ public func clearInput(settle: Bool = true, file: StaticString = #filePath, line
 
 /// waitSeconds: 要素解決を待つ上限秒(0 = 初回スナップショットのみ)。省略時は既定の再試行(約0.7秒)
 @discardableResult
-public func type(_ selector: String, _ text: String, replace: Bool = false, settle: Bool = true,
+public func type(_ selector: String, _ text: String, replace: Bool = true, fastReplace: Bool = true, settle: Bool = true,
                  waitSeconds: Double? = nil,
                  scroll: FTScrollOption? = nil, maxSwipes: Int? = nil,
                  file: StaticString = #filePath, line: UInt = #line) -> FTElement {
-    typeImpl(FTSelector.parse(selector), text, replace: replace, settle: settle, waitSeconds: waitSeconds,
+    typeImpl(FTSelector.parse(selector), text, replace: replace, fastReplace: fastReplace, settle: settle, waitSeconds: waitSeconds,
              scroll: scroll, maxSwipes: maxSwipes, file: file, line: line)
 }
 
 @discardableResult
-public func type(_ selector: Sel, _ text: String, replace: Bool = false, settle: Bool = true,
+public func type(_ selector: Sel, _ text: String, replace: Bool = true, fastReplace: Bool = true, settle: Bool = true,
                  waitSeconds: Double? = nil,
                  scroll: FTScrollOption? = nil, maxSwipes: Int? = nil,
                  file: StaticString = #filePath, line: UInt = #line) -> FTElement {
-    typeImpl(selector.ftSelector, text, replace: replace, settle: settle, waitSeconds: waitSeconds,
+    typeImpl(selector.ftSelector, text, replace: replace, fastReplace: fastReplace, settle: settle, waitSeconds: waitSeconds,
              scroll: scroll, maxSwipes: maxSwipes, file: file, line: line)
 }
 
 /// `FTElement.type(_:)` も通る(記録・失敗の文言・伏せ字化を自由関数と同一に保つ)
-func typeImpl(_ selector: FTSelector, _ text: String, replace: Bool, settle: Bool, waitSeconds: Double?,
+func typeImpl(_ selector: FTSelector, _ text: String, replace: Bool, fastReplace: Bool, settle: Bool, waitSeconds: Double?,
                       scroll: FTScrollOption?, maxSwipes: Int?,
                       file: StaticString, line: UInt) -> FTElement {
     let core = FTRuntime.requireCore(command: "type")
@@ -489,8 +490,9 @@ func typeImpl(_ selector: FTSelector, _ text: String, replace: Bool, settle: Boo
                         settle: stepSettle(settle),
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil))
     step.noScroll = noScroll
-    step.replace = replace ? true : nil
-    let suffix = replace ? " (replace)" : ""
+    step.replace = replace
+    step.fastReplace = fastReplace
+    let suffix = replace ? "" : " (append)"
     // 表示だけエスケープする(打鍵内容の `step.text` は生のまま)
     let result = perform("type", selector, step: step,
                          description: "type \"\(selector.text)\" \"\(StepDescription.escapingControlCharacters(text))\"\(suffix)",

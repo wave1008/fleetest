@@ -975,11 +975,11 @@ public struct FTElement {
     /// **findImage / findImages で掴んだ要素は入力せずに失敗する** —— 書けるセレクタを持たない(飾りの名前は
     /// 引き直すと必ず落ちる)うえ、座標へは入力できない。`tap()` で焦点を立ててから `type(text)` と書く
     @discardableResult
-    public func type(_ text: String, replace: Bool = false, settle: Bool = true,
+    public func type(_ text: String, replace: Bool = true, fastReplace: Bool = true, settle: Bool = true,
                      waitSeconds: Double? = nil,
                      file: StaticString = #filePath, line: UInt = #line) -> FTElement {
         guard let imageLabel else {
-            return typeImpl(selector, text, replace: replace, settle: settle, waitSeconds: waitSeconds,
+            return typeImpl(selector, text, replace: replace, fastReplace: fastReplace, settle: settle, waitSeconds: waitSeconds,
                             scroll: nil, maxSwipes: nil, file: file, line: line)
         }
         FTRuntime.requireCore(command: "type").performCustom(

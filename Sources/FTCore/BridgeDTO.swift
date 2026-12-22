@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 372
+    public static let bridgeProtocolVersion = 374
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -803,6 +803,15 @@ public struct ElementInfo: Codable, Sendable {
     /// 大きさ 0 = 可視域が空(丸ごと切られた。読み手は使わない)。省略 = 違わない・測っていない: in-app・Android)。塗り順ではない。読み方は `DeclaredVisibleFrame`
     public var visibleFrame: FTRect?
 
+    /// **入力欄の文字が空だと、実物を読んで確定したか**(true のときだけ送る。省略 = 空かどうか分からない・空でない・入力欄でない = DR-75 の省略)。
+    /// `value` が nil なのは空の欄と「中身があっても value を出さない欄」の両方なので、空は `value` からは言えない。**申告するのは実物が読める所だけ**:
+    /// iOS の in-app = `UITextField` / `UITextView` の `text` が空 / Android = 編集可能で `text` が空(ヒント表示中を含む)の欄のうち、出どころが
+    /// `view` または `compose` のもの(Flutter の仮想ノード・WebView の DOM は a11y の木が実物と食い違いうる = 申告しない)。
+    /// **XCUITest ランナーは申告しない**(XCUIElement の value は placeholder と区別できない)。伏せ字欄にも立つので、読み手は `TypeReadback.isMaskedInput` を別に見る。
+    /// 読み手は `ReplaceClearSkip.fieldIsEmpty`(DR-361)だけ。比較・指紋・木の表示には入れない。
+    /// 追加 optional フィールドだが読み手が挙動を変えるので iOS は bridgeProtocolVersion・Android は AndroidBridge.expectedBridgeVersionCode を上げた
+    public var inputEmpty: Bool?
+
     public init(ref: Int, type: String, identifier: String?, label: String?, value: String?,
                 placeholder: String?, enabled: Bool, frame: FTRect, depth: Int,
                 checked: Bool? = nil, web: Bool? = nil, focused: Bool? = nil,
@@ -811,7 +820,9 @@ public struct ElementInfo: Codable, Sendable {
                 scrollAxis: String? = nil, stateActions: [String]? = nil,
                 inOverlayWindow: Bool? = nil, clickable: Bool? = nil, keptDepth: Int? = nil,
                 labelSource: String? = nil, renderer: String? = nil, renderHost: Int? = nil,
-                drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil, visibleFrame: FTRect? = nil) {
+                drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil, visibleFrame: FTRect? = nil,
+                inputEmpty: Bool? = nil) {
+        self.inputEmpty = inputEmpty
         self.scrollExtent = scrollExtent
         self.visibleFrame = visibleFrame
         self.drawnTitle = drawnTitle
@@ -872,6 +883,7 @@ public struct ElementInfo: Codable, Sendable {
         drawnTitle = try container.decodeIfPresent(String.self, forKey: .drawnTitle)
         scrollExtent = try container.decodeIfPresent(ScrollExtent.self, forKey: .scrollExtent)
         visibleFrame = try container.decodeIfPresent(FTRect.self, forKey: .visibleFrame)
+        inputEmpty = try container.decodeIfPresent(Bool.self, forKey: .inputEmpty)
     }
 
     /// 先頭 1 文字だけ小文字化する(`StaticText` → `staticText`)。冪等なので二重適用しても安全

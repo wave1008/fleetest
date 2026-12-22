@@ -14,10 +14,11 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
         var tunables = RunTunables()
         tunables.defaultTimeout = 3
         server.profileExecutions[MCPServer.sessionKey(profileArgs)] = ProfileExecutionDefaults(
-            ScenarioExecutionSettings(containerInference: false, fastSwipe: false, tunables: tunables))
+            ScenarioExecutionSettings(containerInference: false, fastSwipe: false, fastReplace: false, tunables: tunables))
 
         XCTAssertEqual(server.executionDefaults(profileArgs).tunables.defaultTimeout, 3)
         XCTAssertFalse(server.executionDefaults(profileArgs).fastSwipe)
+        XCTAssertFalse(server.executionDefaults(profileArgs).fastReplace)
         XCTAssertFalse(server.executionDefaults(profileArgs).containerInference)
         XCTAssertFalse(server.containerInferenceEnabled(profileArgs))
     }
@@ -49,6 +50,7 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
         XCTAssertEqual(server.executionDefaults(direct).tunables.defaultTimeout, RunTunables().defaultTimeout)
         XCTAssertTrue(server.executionDefaults(direct).containerInference)
         XCTAssertTrue(server.executionDefaults(direct).fastSwipe)
+        XCTAssertTrue(server.executionDefaults(direct).fastReplace)
     }
 
     /// MCP の executor は全部セッションの設定を通す(既定値の `RunTunables()` を直に渡さない)。profile のドライバを作る所で
@@ -72,6 +74,8 @@ final class MCPProfileExecutionDefaultsTests: XCTestCase {
                               "\(file.lastPathComponent): StepExecutor の生成が tunables: executionDefaults(args).tunables を渡していない(セッションの profile 設定を通す。.claude/rules/executor.md): \(call.prefix(120))")
                 XCTAssertTrue(call.contains("containerInference: executionDefaults(args).containerInference"),
                               "\(file.lastPathComponent): StepExecutor の生成が containerInference: executionDefaults(args).containerInference を渡していない(.claude/rules/executor.md): \(call.prefix(120))")
+                XCTAssertTrue(call.contains("fastReplace: executionDefaults(args).fastReplace"),
+                              "\(file.lastPathComponent): StepExecutor の生成が fastReplace: executionDefaults(args).fastReplace を渡していない(渡さないと MCP の type がプロファイルの false を無視する): \(call.prefix(120))")
                 XCTAssertTrue(call.contains("fastSwipe: executionDefaults(args).fastSwipe"),
                               "\(file.lastPathComponent): StepExecutor の生成が fastSwipe: executionDefaults(args).fastSwipe を渡していない(渡さないと MCP の slowDrag がプロファイルの false を無視する): \(call.prefix(120))")
             }

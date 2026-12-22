@@ -12,6 +12,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
         XCTAssertEqual(settings.occlusionOCR, true)
         XCTAssertEqual(settings.containerInference, true)
         XCTAssertEqual(settings.fastSwipe, true)
+        XCTAssertEqual(settings.fastReplace, true)
         XCTAssertEqual(settings.tunables, RunTunables())
         XCTAssertNil(settings.scenarioTimeout)
         XCTAssertNil(settings.profileName)
@@ -48,6 +49,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
             iosPreActionPing: false,
             containerInference: false,
             fastSwipe: false,
+            fastReplace: false,
             enableAnimations: true, responseMeasurement: true, responseRepeat: 5,
             playProtectBypass: false,
             homeOnStart: false,
@@ -67,7 +69,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
     func testDeviceIndependentRunSettingsMappingLeavesProfileNameNil() {
         let settings = ScenarioExecutionSettings(DeviceIndependentRunSettings(
             fm: FMConfig(), heal: false, ocrTextVisibilityCheck: true, preferCheckStateClassifier: true,
-            iosPreActionPing: true, containerInference: true, fastSwipe: true, enableAnimations: false, responseMeasurement: false, responseRepeat: 5,
+            iosPreActionPing: true, containerInference: true, fastSwipe: true, fastReplace: true, enableAnimations: false, responseMeasurement: false, responseRepeat: 5,
             playProtectBypass: true, homeOnStart: true, record: false, recordFailuresOnly: false,
             recordFullResolution: false, reportDir: nil, defaultTimeout: nil, scenarioTimeout: nil,
             recordBitrateKbps: nil))
@@ -87,7 +89,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
             reportDir: URL(fileURLWithPath: "/tmp/dummy/reports"),
             defaultTimeout: 12.5, scenarioTimeout: 42, wipeDataOnBloat: true, updateWebView: false,
             wipeDataThresholdGB: 8, recoverCpuFallbackToGpu: false, locale: "ja_JP",
-            iosPreActionPing: true, containerInference: false, fastSwipe: false,
+            iosPreActionPing: true, containerInference: false, fastSwipe: false, fastReplace: false,
             ocrTextVisibilityCheck: false,
             preferCheckStateClassifier: false,
             enableAnimations: false, responseMeasurement: true, responseRepeat: 5,

@@ -9,7 +9,7 @@ final class FTElementTypeTests: XCTestCase {
 
     /// 入力欄1つ(`#login_id`)。打った値を保持して読み返しに返す(返さないと読み返しが追送・失敗に倒れる)
     private final class FieldDriver: AppDriver {
-        private let state = LockedValue((value: "", log: [String]()))
+        private let state = LockedValue((value: "old", log: [String]()))
         var calls: [String] { state.value.log }
 
         func status() async throws -> StatusResponse {
@@ -99,7 +99,7 @@ final class FTElementTypeTests: XCTestCase {
             let chainedStep = try XCTUnwrap(typeStep(chained))
             XCTAssertEqual(chainedStep.description, freeStep.description, "replace=\(replace)")
             XCTAssertEqual(chainedStep.description,
-                           "type \"#login_id\" \"abc\"" + (replace ? " (replace)" : ""))
+                           "type \"#login_id\" \"abc\"" + (replace ? "" : " (append)"))
             XCTAssertEqual(statusText(chainedStep.status), statusText(freeStep.status))
             XCTAssertEqual(statusText(chainedStep.status), statusText(.passed))
             XCTAssertEqual(chained.calls, free.calls, "replace=\(replace)")
@@ -107,6 +107,31 @@ final class FTElementTypeTests: XCTestCase {
             XCTAssertEqual(chained.calls.contains("clearInput(1)"), replace)
             XCTAssertEqual(returned?.id, "login_id", "自由関数と同じく掴んだ要素を返す(検証を繋げられる)")
         }
+    }
+
+    /// 既定は置き換え(DR-360): セレクタの2形と element.type は何も渡さなくても clearInput を撃ち、`replace: false` では撃たない
+    func testTypeDefaultsToReplaceInEverySelectorForm() throws {
+        let forms: [(String, () -> Void, () -> Void)] = [
+            ("String", { type("#login_id", "abc") }, { type("#login_id", "abc", replace: false) }),
+            ("Sel", { type(Sel.id("login_id"), "abc") }, { type(Sel.id("login_id"), "abc", replace: false) }),
+            ("element", { select("#login_id").type("abc") }, { select("#login_id").type("abc", replace: false) }),
+        ]
+        for (name, byDefault, appending) in forms {
+            let replaced = run(byDefault)
+            XCTAssertTrue(replaced.calls.contains("clearInput(1)"), "\(name): \(replaced.calls)")
+            XCTAssertFalse(try XCTUnwrap(typeStep(replaced)).description.hasSuffix("(append)"), name)
+            let appended = run(appending)
+            XCTAssertFalse(appended.calls.contains("clearInput(1)"), "\(name): \(appended.calls)")
+            XCTAssertTrue(try XCTUnwrap(typeStep(appended)).description.hasSuffix("(append)"), name)
+        }
+    }
+
+    /// セレクタ無しの形も同じ既定(説明文の接尾辞で見る。実行は焦点の欄が要るのでここでは見ない)
+    func testFocusedFormDefaultsToReplace() throws {
+        let replaced = run { type("abc") }
+        XCTAssertFalse(try XCTUnwrap(typeStep(replaced)).description.hasSuffix("(append)"))
+        let appended = run { type("abc", replace: false) }
+        XCTAssertTrue(try XCTUnwrap(typeStep(appended)).description.hasSuffix("(append)"))
     }
 
     /// `waitSeconds:` が解決の待ちに届く。**下限だけを測る**(負荷で伸びることはあっても縮まない)——
@@ -178,6 +203,6 @@ final class FTElementTypeTests: XCTestCase {
         let step = try XCTUnwrap(typeStep(outcome))
         XCTAssertEqual(statusText(step.status), statusText(.passed))
         XCTAssertEqual(step.description, "type \"#login_id\" \"***\"")
-        XCTAssertEqual(outcome.calls, ["type(1, alice-login)"], "デバイスへは生の値を送る")
+        XCTAssertEqual(outcome.calls, ["clearInput(1)", "type(1, alice-login)"], "デバイスへは生の値を送る")
     }
 }

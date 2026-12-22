@@ -30,4 +30,22 @@ final class InAppTextViewPlaceholderTests: XCTestCase {
         XCTAssertTrue(b.contains("node is UITextView, isEmptyTextInput(node)"), "実テキストがあるときは placeholder を出さない")
         XCTAssertTrue(b.contains("accessibilityValue"))
     }
+
+    /// `ElementInfo.inputEmpty` は実物(UITextField / UITextView)の text が空と読めた欄だけ(`isEmptyTextInput` と同じ判定。DR-361)
+    func testInputEmptyIsDeclaredOnlyFromTheRealTextInput() throws {
+        let s = try snapshotSource()
+        XCTAssertTrue(s.contains("inputEmpty: Self.declaresInputEmpty(node) ? true : nil"), "申告は isEmptyTextInput の1つの判定から")
+        let empty = try body(of: "static func isEmptyTextInput(", in: s)
+        XCTAssertTrue(empty.contains("(tf.text ?? \"\").isEmpty"), "text が空のときだけ(accessibilityValue は placeholder を返す)")
+    }
+
+    /// UISearchTextField はトークンを持つ間は空と申告しない。`valueString` の placeholder 除外(`isEmptyTextInput`)は変えない
+    func testInputEmptyIsNotDeclaredWhileASearchFieldHoldsTokens() throws {
+        let s = try snapshotSource()
+        let declare = try body(of: "static func declaresInputEmpty(", in: s)
+        XCTAssertTrue(declare.contains("isEmptyTextInput(node)"))
+        XCTAssertTrue(declare.contains("node as? UISearchTextField") && declare.contains("search.tokens.isEmpty"))
+        XCTAssertTrue(try body(of: "private static func valueString(", in: s).contains("isEmptyTextInput(node)"),
+                      "placeholder の除外はトークンを見ない従来の判定のまま")
+    }
 }

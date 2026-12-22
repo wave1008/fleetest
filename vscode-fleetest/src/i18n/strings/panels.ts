@@ -207,6 +207,7 @@ export const panelsStrings = {
     en: "Container-inference corrections for taps/scrolls",
   },
   "panels.runProfile.fastSwipeLabel": { ja: "スワイプを高速化する", en: "Speed up swipes" },
+  "panels.runProfile.fastReplaceLabel": { ja: "空の欄への入力を高速化する", en: "Speed up typing into empty fields" },
   "panels.runProfile.recordLabel": { ja: "録画する", en: "Record video" },
   "panels.runProfile.recordFailuresOnlyLabel": {
     ja: "OKになったテストの録画は保存しない",

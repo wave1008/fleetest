@@ -992,15 +992,27 @@ extension StepExecutor {
         // **replace はここでも型の有無に関わらず効かせる**(下の clearInput ロケータなし版と
         // 同じヘルパを通す)。ここで見落とすと `type(text, replace: true)` だけ無言で追記に戻る
         var replaceFallbackNote: String?
+        replaceClearSkippedFocusedField = nil
+        let text = step.text ?? ""
         if step.replace == true {
-            switch try await performClearInputFocused(phase: &phase) {
+            let skipsWhenEmpty = ReplaceClearSkip.allows(profile: fastReplace, step: step.fastReplace, text: text)
+            switch try await performClearInputFocused(phase: &phase, skipsWhenEmpty: skipsWhenEmpty) {
             case .cleared(let fallback, _):
                 replaceFallbackNote = fallback
             case .failed(let message):
                 return StepOutcome(status: .failed(message))
             }
         }
-        let text = step.text ?? ""
+        // **消去を省いた回の安全網**(`ReplaceClearSkip`。失敗経路だけ): 打った後に `reader` で1回読み返し、打った文字列のほかの中身があれば
+        // 消してから全文を打ち直す(1回まで)。`locate` = 読み返しで欄を引く規則・`clearAgain` = 消す手(欄の引き方が経路で違う)
+        func netAfterSkippedClear(reader: AppDriver, locate: @escaping (SnapshotResponse) -> ElementInfo?,
+                                  clearAgain: (SnapshotResponse, ElementInfo) async throws -> String?) async throws -> String? {
+            guard replaceClearSkippedFocusedField != nil else { return nil }
+            guard case .extra(let readSnapshot, let readField) = await readSkippedClear(
+                reader: reader, locate: locate, text: text, phase: &phase) else { return nil }
+            if let failure = try await clearAgain(readSnapshot, readField) { return failure }
+            return try await retypeAfterSkippedClear(reader: reader, locate: locate, text: text, phase: &phase)
+        }
         // **`tap(入力欄)` → `type("文字列")` を成立させる**(Shirates 伝統の書き方)。
         // Android の入力欄は容器(TextInputLayout)と中身(TextInputEditText)に分かれ、
         // **id は容器側に付くことが多い** —— 容器を叩いても入力フォーカスは中身へ移らないので、
@@ -1028,7 +1040,9 @@ extension StepExecutor {
                 return StepOutcome(status: failed(.driverError,
                     Self.rescuedTypeRefusalMessage(aimedAt: TapTargetGeometry.describe(recovered))
                         + (replaceFallbackNote.map { " (before this, replace: true cleared the focused field: \($0))" }
-                            ?? (step.replace == true ? " (before this, replace: true cleared the focused field)" : ""))))
+                            ?? (replaceClearSkippedFocusedField != nil
+                                ? " (replace: true skipped clearing because the field read as empty)"
+                                : step.replace == true ? " (before this, replace: true cleared the focused field)" : ""))))
             }
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             let bridgeNote = driver.lastActionNote
@@ -1056,6 +1070,24 @@ extension StepExecutor {
                 // recovered も同じ木から引いたので焦点の有無は変わらない
                 treeBefore: retypeRescueTreeBefore)
             if let failure = await typedInputFailure(driver, prior: recoveredPrior, text: text, phase: &phase) {
+                return StepOutcome(status: .failed(failure))
+            }
+            if let failure = try await netAfterSkippedClear(
+                reader: driver, locate: { TypeReadback.match(of: recovered, in: $0.elements) },
+                clearAgain: { _, readField in
+                    // 読み返した木の欄の ref で消す(救済が撮った木の ref は読み返しの撮影でずれうる)
+                    do { try await driver.clearInput(ref: readField.ref) } catch let error as DriverError {
+                        return Self.readbackRefusal(error, action: "emptying the field") ?? "\(error)"
+                    }
+                    // **消えたかを確かめる**(残ったまま打ち直すと連結が緑で通る)。残っていれば打ち直さず失敗にする
+                    if let after = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass),
+                       let left = TypeReadback.match(of: recovered, in: after.elements),
+                       !TypeReadback.isMaskedInput(left), !TypeReadback.normalizedValue(of: left).isEmpty {
+                        return "replace read the field as empty and skipped clearing it, but it held other content after typing; emptying it"
+                            + " left \"\(SnapshotRenderer.truncate(TypeReadback.normalizedValue(of: left), 40))\" in the field — not retyped, so the text is not typed on top of it"
+                    }
+                    return nil
+                }) {
                 return StepOutcome(status: .failed(failure))
             }
             // ロケータ有り type(case "type")と同じ判定(TypeKeyboardMark.keyboardBefore の doc)。
@@ -1098,6 +1130,18 @@ extension StepExecutor {
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         if let failure = await typedInputFailure(driver, prior: typedPrior, text: text, phase: &phase) {
             return StepOutcome(status: .failed(failure))
+        }
+        if let skipped = replaceClearSkippedFocusedField {
+            if let failure = try await netAfterSkippedClear(
+                reader: driver, locate: { TypeReadback.match(of: skipped, in: $0.elements) },
+                clearAgain: { _, _ in
+                    switch try await self.performClearInputFocused(phase: &phase) {
+                    case .failed(let message): return message
+                    case .cleared: return nil
+                    }
+                }) {
+                return StepOutcome(status: .failed(failure))
+            }
         }
         // **改行(IME アクション)で焦点は次の欄へ移りうる** —— 叩いた欄を覚えたままだと、続くロケータなしの type が
         // 「焦点が木に無い」(次の欄がキーボードの下)を救済の対象と読んで、叩いた欄(移る前の欄)へ打つ

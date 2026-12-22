@@ -344,7 +344,7 @@ extension MCPServer {
                                     occlusionOCRMode: .off, releasesScrollTouch: !isAndroid, isAndroid: isAndroid, tunables: executionDefaults(args).tunables,
                                     uiFramework: uiFrameworkHint,
                                     containerInference: executionDefaults(args).containerInference,
-                                    fastSwipe: executionDefaults(args).fastSwipe,
+                                    fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace,
                                     defersPartialSheetRecovery: true)
         executor.notesLandscapeWithoutRotate = false
         executor.namesInAppAlertInSearchFailure = false  // アラートは下の失敗文の分岐(`frontInAppAlertWithButtons`)が名指す
@@ -489,7 +489,7 @@ extension MCPServer {
                                                  occlusionOCRMode: .off, releasesScrollTouch: !isAndroid, isAndroid: isAndroid, tunables: executionDefaults(args).tunables,
                                                  uiFramework: uiFrameworkHint,
                                                  containerInference: executionDefaults(args).containerInference,
-                                                 fastSwipe: executionDefaults(args).fastSwipe)
+                                                 fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace)
                 retryExecutor.notesLandscapeWithoutRotate = false
                 retryExecutor.namesInAppAlertInSearchFailure = false  // アラートは下の失敗文の分岐(`frontInAppAlertWithButtons`)が名指す
                 wireAppGoneGuard(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)

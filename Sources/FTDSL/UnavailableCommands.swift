@@ -225,10 +225,10 @@ public func sleep(_ seconds: Double) { fatalError() }
 @available(*, unavailable, message: "fleetest spells this type(selector, text), or type(text) for the focused field")
 public func sendKeys(_ selector: String, _ text: String) { fatalError() }
 
-@available(*, unavailable, message: "fleetest spells this type(selector, text). Note that type appends — call clearInput(selector) first to replace")
+@available(*, unavailable, message: "fleetest spells this type(selector, text). Note that type replaces the content by default — pass replace: false to append")
 public func inputText(_ selector: String, _ text: String) { fatalError() }
 
-@available(*, unavailable, message: "fleetest spells this type(selector, text). Note that type appends — call clearInput(selector) first to replace")
+@available(*, unavailable, message: "fleetest spells this type(selector, text). Note that type replaces the content by default — pass replace: false to append")
 public func setText(_ selector: String, _ text: String) { fatalError() }
 
 @available(*, unavailable, message: "fleetest spells this tap(selector)")

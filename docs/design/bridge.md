@@ -852,7 +852,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
   **シート展開救済が引くのは、半開きシートの上端の縁に載ったグラバーだけ**(`SheetGeometry.draggableSheetGrabber`。名前に grabber を含むことに加え、`looksLikeBottomSheet` を満たす要素の上端の y がグラバーの縦の範囲に入る。手で開く案内も同じ判定。名前だけで引くと、一覧の行の並べ替えの取っ手など自前で grabber と名付けた部品を画面の上まで引きずる)。
   **⑶ シート展開救済の名乗り**(`MCPServer.sheetRescueMarker`)—— 所要時間の内訳(`sheet-expand rescue +1.4s`)と散文の語を揃え、4形(記憶で省いた/伸びなかった/展開だけで出た/再試行した)の先頭の語を固定する
   (この応答の宛先はエージェントの本文1本なので機械可読チャネルは増やさない)。
-  **⑷ `ft_type` の `replace: true` は素の type の約2倍**(実測 6.1s 対 2.3s)。内訳は clear の1往復と打った結果の読み返し(in-app iOS は clear/type の成否を検証せず YES を返すので、
+  **⑷ `ft_type` の置き換え(既定 = DR-360。`replace: false` の追記が「素の type」)は追記の約2倍**(実測 6.1s 対 2.3s)。内訳は clear の1往復と打った結果の読み返し(in-app iOS は clear/type の成否を検証せず YES を返すので、
   読み返さないと「replaced」が嘘になる)。`snapshotAfter`(かつ `pressEnter` 無し)ならその1枚と共有するので、値段と避け方をスキーマに書く
 - **「書けるセレクタが無い」を黙らない**: 同じ id を複数の要素が持つとき行内に `×N`(`SnapshotRenderer`)/ **ラベルも id も無い clickable** の件数と ref(座標でしか指せないことを伝える)/
   3件以上が共有するラベル(素のラベルでは一意に指せない)/ `ft_scroll_to` にも複数スクロール領域の注記(`scrollFrame:` を渡すべき当人に出す)
@@ -896,6 +896,9 @@ WebView(iOS=WKWebView / Android=android.webkit.WebView)の中身は、経路ご�
 - **画面に入るとき1回だけ委譲側へ接続確認する**(`delegated.snapshot()`)。これが XCUITest の attach を
   兼ねており、省くと**最初の座標タップが 200 を返しても効かない**。1画面1回に留めること
   (毎 snapshot 撃つと委譲と同じコストに戻る)。
+- **`ElementInfo.inputEmpty = true` は、実物の文字が空と読めた入力欄だけが申告する**(DR-361。`value` は空の欄も nil で来る = 空は value から言えない)。
+  iOS in-app = `UITextField` / `UITextView` の `text` が空 / Android = 編集可能で `text` が空(ヒント表示中を含む)かつ `renderer` が `view` か `compose` /
+  **XCUITest ランナー・Flutter(`virtual`)・WebView は申告しない**(省略 = 測っていない。読み手は `ReplaceClearSkip.fieldIsEmpty` だけ。比較・指紋には入れない)。
 - **DOM 由来の要素は `ElementInfo.web = true`** で申告する。ホスト(`WebViewDelegatingDriver`)は
   これを見て委譲要否を決める。**幾何で「中に何か居るか」を見てはいけない**: Compose iOS の
   interop 容器は WebView と同じ矩形を持つため、中身と誤認して委譲が止まる(2026-07-29 実害)。

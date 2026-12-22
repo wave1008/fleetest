@@ -29,6 +29,8 @@ final class AuthoringGuardTests: XCTestCase {
         func tap(ref: Int) async throws {}
         func tap(x: Double, y: Double) async throws {}
         func type(ref: Int?, text: String) async throws { typed.append(text) }
+        // type の既定は置き換え(DR-360)= 打つ前に clearInput を撃つ。AppDriver の既定実装は 501 で断る
+        func clearInput(ref: Int?) async throws {}
         func swipe(_ direction: FTSwipeDirection) async throws {}
         func press(ref: Int, duration: Double) async throws {}
         func screenshot() async throws -> Data { Data() }

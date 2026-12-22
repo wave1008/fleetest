@@ -199,6 +199,11 @@ struct RunScenario: AsyncParsableCommand {
           help: "Disable the fast resting-drag shapes for slow drags")
     var noFastSwipe = false
 
+    /// 実行プロファイルの fastReplace 由来。false なら `type(..., fastReplace:)` の指定に関わらず常に消す
+    @Flag(name: .customLong("no-fast-replace"),
+          help: "Always clear the field before typing (turns off skipping the clear for empty fields)")
+    var noFastReplace = false
+
     @Flag(name: .customLong("response-measurement"),
           help: "Response measurement mode (set by ScenarioHost from the run profile's responseMeasurement)")
     var responseMeasurement = false
@@ -666,6 +671,7 @@ struct RunScenario: AsyncParsableCommand {
                                screenLooksLikeEnabled: !noScreenLooksLike,
                                containerInference: !noContainerInference,
                                fastSwipe: !noFastSwipe,
+                               fastReplace: !noFastReplace,
                                responseMeasurement: responseMeasurement,
                                occlusionOCREnabled: !noOcclusionOCR,
                                visionClassifierProjectRoot: projectDir.map { URL(fileURLWithPath: $0) },

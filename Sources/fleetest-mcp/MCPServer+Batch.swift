@@ -132,14 +132,14 @@ extension MCPServer {
                                 visibility: visibility)
             return (step, "select \"\(selector.text)\"")
         },
-        "type": BatchStepBuilder(keys: ["selector", "text", "replace", "settle", "waitSeconds", "scroll", "maxSwipes"]) { raw in
-            let replace = raw["replace"] as? Bool == true
-            // **空文字は replace: true のときだけ通す**: 欄を空にする形で、DSL の
+        "type": BatchStepBuilder(keys: ["selector", "text", "replace", "fastReplace", "settle", "waitSeconds", "scroll", "maxSwipes"]) { raw in
+            let replace = raw["replace"] as? Bool ?? true
+            // **空文字は replace: false のときだけ断る**: 既定の置き換えなら欄を空にする形で、DSL の
             // `type(_:_:replace:)` と `ft_type` が同じことをする(断ると「シナリオに書ける行が
-            // batch を通らない」になる)。replace 無しの空文字は何も起きないので断る
+            // batch を通らない」になる)。replace: false の空文字は何も起きないので断る
             guard let text = raw["text"] as? String, !text.isEmpty || replace else {
                 throw MCPError("type requires text — to empty a field use clearInput,"
-                    + " or pass replace: true with an empty string")
+                    + " or type an empty string without replace: false")
             }
             let selector = try optionalBatchSelector(raw)
             let search = try batchSearch(raw, command: "type", hasSelector: selector != nil)
@@ -148,10 +148,12 @@ extension MCPServer {
                                 direction: search.direction,
                                 timeout: raw["waitSeconds"] as? Double, maxSwipes: search.maxSwipes,
                                 settle: batchSettle(raw))
-            step.replace = replace ? true : nil
+            step.replace = replace
+            // DSL の `fastReplace: Bool = true` と同じく、省略は true(実効値は ReplaceClearSkip.effective でプロファイルと畳む)
+            step.fastReplace = raw["fastReplace"] as? Bool ?? true
             step.noScroll = batchNoScroll(raw)
             let target = selector.map { " \"\($0.text)\"" } ?? ""
-            let suffix = replace ? " (replace)" : ""
+            let suffix = replace ? "" : " (append)"
             return (step, "type\(target) \"\(text)\"\(suffix)")
         },
         "setPickerValue": BatchStepBuilder(keys: ["selector", "value", "waitSeconds"]) { raw in
@@ -770,7 +772,8 @@ extension MCPServer {
                                     occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
                                     isAndroid: isAndroid, tunables: executionDefaults(args).tunables, uiFramework: uiFrameworkHint,
                                     containerInference: executionDefaults(args).containerInference,
-                                    fastSwipe: executionDefaults(args).fastSwipe)
+                                    fastSwipe: executionDefaults(args).fastSwipe,
+                                    fastReplace: executionDefaults(args).fastReplace)
         executor.notesLandscapeWithoutRotate = false
         // 手の間でこの関数が木を撮り直さない(座標の手の前の読みは、解決を使わない手の前だけ)ので持ち越せる(StepExecutor.carriesSettledTreeBetweenSteps)
         executor.carriesSettledTreeBetweenSteps = true

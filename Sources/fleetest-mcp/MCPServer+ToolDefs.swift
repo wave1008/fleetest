@@ -358,13 +358,13 @@ extension MCPServer {
                 + "descendants; reading the pixels (OCR) needs fmAndVision: true"],
             "fmAndVision": fmAndVisionProperty,
         ], extra: afterActionProperties()),
-        tool("ft_type", "Type text; with selector (preferred) or ref it taps the field and waits for focus. APPENDS by default — "
-            + "replace: true (or ft_clear_input) to replace. Typing never closes the keyboard; Enter "
+        tool("ft_type", "Type text; with selector (preferred) or ref it taps the field and waits for focus. REPLACES the field's content by default — "
+            + "replace: false to append. Typing never closes the keyboard; Enter "
             + "usually does on UIKit/SwiftUI but not on Compose/Flutter — do not retry pressEnter to close it. "
             + "To tap something that opens a field and type into it, use one ft_batch instead of ft_tap + ft_type: "
             + "tap '<what you tap>'; type '<text>' (no selector = the field the tap focused; add '; pressEnter' to submit). "
             + "Not while writing a scenario, unless the request names the steps: there, check each new screen", [
-            "text": ["type": "string", "description": "Omit to fire Enter only"],
+            "text": ["type": "string", "description": "Omit to fire Enter only (the field is not cleared); \"\" empties the field (the default replace), then fires Enter if pressEnter"],
             "pressEnter": ["type": "boolean", "description": "Fire the Enter/IME action (search, submit)"],
             "selector": selectorTargetProperty,
             "ref": ["type": "integer", "description": "Input field ref (default: the focused element)"],
@@ -373,9 +373,11 @@ extension MCPServer {
             // 約2倍かかる(実測 6.1s 対 2.3s)。内訳は clear の1往復と、**打った結果の読み返し**
             // (in-app iOS は clear/type の成否を検証せず YES を返すので、読み返さないと
             // 「replaced」が嘘になる)。snapshotAfter を付ければその1枚と共有する
-            "replace": ["type": "boolean", "description": "Clear before typing. Costs a clear plus a "
+            "replace": ["type": "boolean", "description": "Default true: clear before typing. false appends to the existing content. Costs a clear plus a "
                 + "verifying read-back — with snapshotAfter (no pressEnter) that read is shared, so "
                 + "prefer it over a separate ft_snapshot"],
+            "fastReplace": ["type": "boolean", "description": "Default true: when the field reads as empty before typing (ref given), the clear is skipped "
+                + "(the run profile's fastReplace can turn this off for the whole session). false always clears first"],
         ], extra: afterActionProperties()),
         // **引数名が「指の向き」と言い切っていること**: 隣の ft_scroll_to の `direction` はコンテンツの向きで
         // 意味が逆。説明を遅延ロードするクライアントは名前だけで書くので、同じ名前にしない
@@ -480,7 +482,7 @@ extension MCPServer {
             "packagePath": ["type": "string", "description": "iOS physical device: .app/.ipa to "
                 + "reinstall (default: the last ft_install)"],
         ], required: ["bundleId"]),
-        tool("ft_clear_input", "Empty an input field (ft_type appends, so clear first to replace)", [
+        tool("ft_clear_input", "Empty an input field (ft_type replaces by default; use this to empty a field without typing)", [
             "selector": selectorTargetProperty,
             "ref": ["type": "integer", "description": "Field ref (default: the focused one)"],
             "fmAndVision": fmAndVisionProperty,
@@ -892,7 +894,7 @@ extension MCPServer {
             + " \"\(SnapshotRenderer.truncate(value, 40))\" — this does not match what was typed)"
     }
 
-    /// `ft_type`(replace なし)で既存値へ追記したときの読み返し。
+    /// `ft_type(replace: false)` で既存値へ追記したときの読み返し。
     /// **連結後の値を予告しない** —— 空欄のヒント文字列が `value` に載るアプリでは撃つ前の値が
     /// 実在の内容ではないので、「今は "ヒント+入力" と読める」は**同じ応答が返す木に否定される**。
     /// witness は Google メッセージの宛先欄(`ContactSearchField`。撃つ前 value="名前、電話番号、
@@ -903,7 +905,7 @@ extension MCPServer {
     static func appendVerificationNote(target: ElementInfo?, typed: String, prior: String,
                                        fresh: SnapshotResponse?) -> String {
         let unread = " (the field showed \"\(SnapshotRenderer.truncate(prior, 30))\" before this;"
-            + " ft_type appends rather than replacing, but the result could not be read back"
+            + " ft_type(replace: false) appends rather than replacing, but the result could not be read back"
             + " — check it with ft_snapshot)"
         guard let fresh else { return unread }
         let found: ElementInfo?
@@ -926,13 +928,13 @@ extension MCPServer {
             if let short = Self.maskedShortfallWarning(held: value.count, atLeast: normalizedTyped.count) {
                 return short
             }
-            return " (the field held a value before this and ft_type appends, but it reads back"
+            return " (the field held a value before this and ft_type(replace: false) appends, but it reads back"
                 + " masked, so the result could not be verified)"
         }
         return " (the field already held \"\(SnapshotRenderer.truncate(prior, 30))\";"
-            + " ft_type appends, so it now reads"
+            + " ft_type(replace: false) appends, so it now reads"
             + " \"\(SnapshotRenderer.truncate(value, 60))\"."
-            + " Call ft_clear_input first if you meant to replace it)"
+            + " Drop replace: false if you meant to replace it)"
     }
 
     /// 伏せ字の数は読める: 打った文字数に届かないなら、欄が一部の文字を受けなかった(iOS の secure 欄は非 ASCII を捨てる)。

@@ -15,14 +15,12 @@ Empties an input field.
 
 ```swift
 tap("#note")
-clearInput()
-type("new content")
+clearInput()                      // empty the focused field
 
-clearInput("#note")
+clearInput("#note")               // empty a specified field
+
+// type clears first by default, so no clearInput is needed before it
 type("#note", "new content")
-
-// one step instead of clearInput + type
-type("#note", "new content", replace: true)
 ```
 
 ## Notes
@@ -40,9 +38,9 @@ type("#note", "new content", replace: true)
   This check runs on macOS 26 too: it only asks whether any text is drawn in the field, so a misread character cannot make it pass (a misread placeholder makes it fail).
 - **Whitespace cannot be verified.** Whitespace-only content is invisible to accessibility, so the tool cannot verify that it was cleared, and a lost trailing/middle space after `type` is not detected either — assert values where whitespace matters with `valueIs`.
 
-- `type` appends rather than overwrites, so clear the field first when you need to replace its
-  contents. If you only want to save a selector resolution, `type(sel, "some text", replace: true)`
-  folds the clear and the type into a single command. See [type](./type.md).
+- `type` replaces the field's contents by default (it clears first), so you do not need a `clearInput`
+  before it. Use `clearInput` to empty a field without typing anything. To append instead,
+  pass `replace: false` to `type`. See [type](./type.md).
 - On the Flutter iOS build, the in-app bridge cannot clear the field itself and automatically
   falls back to the XCUITest bridge for this one command (adds roughly one to two seconds).
 - **`settle: false`** skips this command's post-action wait for the screen to settle (the next step may see a moving screen). See [tap](./tap.md) for details.

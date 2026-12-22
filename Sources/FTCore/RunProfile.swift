@@ -440,6 +440,11 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
     /// **false のときは常に無効**(シナリオ側の指定に関わらず)。true のとき、シナリオ側は `tap(..., fastSwipe: false)` /
     /// `withoutFastSwipe { }` で1コマンド単位に切れる(true への上書きはできない)
     public var fastSwipe: Bool?
+    /// **空の欄への入力を高速化する**(既定 true。DR-361)。置き換え(`type` の既定 = `replace: true`)の前の消去を、打つ前に読んだ木で
+    /// 欄の値が空と分かったときだけ省く(省いた回は打った後に読み返し、余計な中身があれば消して打ち直す)。
+    /// **false のときは常に消す**(シナリオ側の指定に関わらず)。true のとき、シナリオ側は `type(..., fastReplace: false)` で1コマンド単位に切れる
+    /// (true への上書きはできない)
+    public var fastReplace: Bool?
     /// テスト対象アプリのアニメーションを残すか(既定 false = 実行開始時に無効化する)。
     /// true で FT_ANIMATIONS=1 を実行環境に注入する(判定元は AnimationPolicy)。ON にすると
     /// 整定待ちが伸び、Android では静穏判定後もスクリーンショットが遷移途中の絵を掴みうる。
@@ -512,7 +517,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
                 wipeDataThresholdGB: Double? = nil,
                 recoverCpuFallbackToGpu: Bool? = nil,
                 locale: String? = nil, iosPreActionPing: Bool? = nil,
-                containerInference: Bool? = nil, fastSwipe: Bool? = nil,
+                containerInference: Bool? = nil, fastSwipe: Bool? = nil, fastReplace: Bool? = nil,
                 enableAnimations: Bool? = nil, responseMeasurement: Bool? = nil, responseRepeat: Int? = nil,
                 homeOnStart: Bool? = nil, orientation: String? = nil,
                 appearance: String? = nil, textSize: String? = nil, variants: [RunVariantEntry]? = nil,
@@ -539,6 +544,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         self.iosPreActionPing = iosPreActionPing
         self.containerInference = containerInference
         self.fastSwipe = fastSwipe
+        self.fastReplace = fastReplace
         self.enableAnimations = enableAnimations
         self.responseMeasurement = responseMeasurement
         self.responseRepeat = responseRepeat
@@ -565,7 +571,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "iosPreActionPing", "enableAnimations", "responseMeasurement", "responseRepeat", "homeOnStart", "orientation",
         "appearance", "textSize", "variants",
         "playProtectBypass",
-        "containerInference", "fastSwipe",
+        "containerInference", "fastSwipe", "fastReplace",
         "record", "recordFailuresOnly", "recordBitrateKbps", "recordFullResolution", "remoteControl",
     ]
 
@@ -592,7 +598,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "heal": .bool, "fmTextVisibilityCheck": .bool,
         "screenLooksLike": .bool, "ocrTextVisibilityCheck": .bool, "preferCheckStateClassifier": .bool,
         "iosPreActionPing": .bool,
-        "containerInference": .bool, "fastSwipe": .bool, "enableAnimations": .bool, "responseMeasurement": .bool, "homeOnStart": .bool,
+        "containerInference": .bool, "fastSwipe": .bool, "fastReplace": .bool, "enableAnimations": .bool, "responseMeasurement": .bool, "homeOnStart": .bool,
         "playProtectBypass": .bool, "updateWebView": .bool, "wipeDataOnBloat": .bool,
         "recoverCpuFallbackToGpu": .bool, "record": .bool, "recordFailuresOnly": .bool,
         "recordFullResolution": .bool,
@@ -629,6 +635,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
             case ("iosPreActionPing", .bool(let v)): copy.iosPreActionPing = v
             case ("containerInference", .bool(let v)): copy.containerInference = v
             case ("fastSwipe", .bool(let v)): copy.fastSwipe = v
+            case ("fastReplace", .bool(let v)): copy.fastReplace = v
             case ("enableAnimations", .bool(let v)): copy.enableAnimations = v
             case ("responseMeasurement", .bool(let v)): copy.responseMeasurement = v
             case ("homeOnStart", .bool(let v)): copy.homeOnStart = v
@@ -874,6 +881,7 @@ public struct DeviceIndependentRunSettings: Sendable, Equatable {
     public let iosPreActionPing: Bool
     public let containerInference: Bool
     public let fastSwipe: Bool
+    public let fastReplace: Bool
     public let enableAnimations: Bool
     /// RunProfileDocument.responseMeasurement(既定 false)。true なら下の欄は強制値
     /// (enableAnimations=true・fm 無効・ocrTextVisibilityCheck=false・record=false)
@@ -940,6 +948,7 @@ public struct DeviceIndependentRunSettings: Sendable, Equatable {
             iosPreActionPing: doc.iosPreActionPing ?? true,
             containerInference: doc.containerInference ?? true,
             fastSwipe: doc.fastSwipe ?? true,
+            fastReplace: doc.fastReplace ?? true,
             enableAnimations: measuring || (doc.enableAnimations ?? false),
             responseMeasurement: measuring,
             responseRepeat: doc.responseRepeat ?? ResponseMeasurementPolicy.defaultRepeat,

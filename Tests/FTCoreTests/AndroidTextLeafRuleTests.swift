@@ -58,4 +58,20 @@ final class AndroidTextLeafRuleTests: XCTestCase {
                       "default 分岐が resource-id 要求でなくなったなら、"
                       + "葉テキストの救済規則の意味も変わる。両方まとめて見直すこと")
     }
+
+    /// `ElementInfo.inputEmpty`(DR-361)は、編集可能で text が空の入力欄のうち出どころが view / compose のものだけ。
+    /// Flutter の仮想ノード(virtual)・WebView(web)・出どころ不明(null)へ広げない(a11y の木が実物と食い違いうる = DR-315)
+    func testInputEmptyIsClaimedOnlyForEditableViewAndComposeInputs() throws {
+        let source = try snapshotBuilderSource()
+        let stripped = source.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? "" : String($0) }
+            .joined(separator: "\n")
+        let range = try XCTUnwrap(stripped.range(of: "info.put(\"inputEmpty\", true)"), "inputEmpty の申告が見つからない")
+        let condition = String(stripped[..<range.lowerBound].suffix(260))
+        for part in ["isInput", "node.editable", "node.text.isEmpty()", "\"view\".equals(node.renderer)", "\"compose\".equals(node.renderer)"] {
+            XCTAssertTrue(condition.contains(part), "申告の条件に \(part) が無い: \(condition)")
+        }
+        XCTAssertFalse(condition.contains("virtual") || condition.contains("\"web\""), "virtual / web へ広げない")
+        XCTAssertTrue(source.contains("n.editable = node.isEditable()"))
+    }
 }

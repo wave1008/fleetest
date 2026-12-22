@@ -162,14 +162,16 @@ public enum DSLCommandIndex {
               "The name of the run profile variant this scenario runs as (String?; nil in a run without variants)."
                   + " Run memos are shared across variants, so put the name in the memo key to keep values apart."),
         .init("type", "operation",
-              "type(selector, text, replace:, settle:, waitSeconds:, scroll:, maxSwipes:) / type(text, replace:, settle:)",
+              "type(selector, text, replace:, fastReplace:, settle:, waitSeconds:, scroll:, maxSwipes:) / type(text, replace:, fastReplace:, settle:)",
               "Types text. Prefer type(selector, text): one step resolves, focuses, types and reads the value"
                   + " back — a preceding tap(selector) or select(selector) only adds a step."
-                  + " replace: true clears the field first (like clearInput) instead of appending."
+                  + " By default it clears the field first (like clearInput); replace: false appends to the existing content instead."
+                  + " When the field reads as empty before typing the clear is skipped (the run profile's fastReplace);"
+                  + " fastReplace: false always clears first."
                   + " The single-argument form targets the focused element and takes text, not a selector."
                   + " The selector form returns the element it grabbed (like exist / select), so"
                   + " assertions chain directly."
-                  + " Also chains as element.type(text, replace:, settle:, waitSeconds:) on a grabbed element:"
+                  + " Also chains as element.type(text, replace:, fastReplace:, settle:, waitSeconds:) on a grabbed element:"
                   + " select(\"#login_id\").type(\"alice\") re-resolves the grabbed selector and types"
                   + " exactly like type(selector, text). An element grabbed by findImage/findImages has no"
                   + " selector, so it fails without typing (tap it, then type(text)).",
@@ -180,7 +182,7 @@ public enum DSLCommandIndex {
               "Closes the soft keyboard (iOS: taps an empty spot above it, then Enter if that did not close it)."),
         .init("clearInput", "operation",
               "clearInput(selector, settle:, waitSeconds:, scroll:, maxSwipes:) / clearInput(settle:)",
-              "Empties an input field. type appends, so clear first to replace."
+              "Empties an input field. type replaces the content by default, so this is for emptying without typing."
                   + " The selector form returns the element it grabbed, so assertions chain directly."),
         .init("swipe", "operation", "swipe(.up / .down / .left / .right, settle:)",
               "Swipes the whole screen. The direction is the finger motion, unlike the scroll commands."),

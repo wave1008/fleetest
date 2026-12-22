@@ -87,7 +87,7 @@ const RUN_FIELDS = {
   fmTextVisibilityCheck: true,
   screenLooksLike: true,
   containerInference: true,
-  fastSwipe: true,
+  fastSwipe: true, fastReplace: true,
   ocrTextVisibilityCheck: true,
   preferCheckStateClassifier: true,
   iosMode: "inapp-boost",

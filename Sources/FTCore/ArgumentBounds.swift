@@ -240,7 +240,7 @@ public enum ArgumentBounds {
         let count = text.count
         guard count > BridgeAPI.maxTypeCharacters else { return nil }
         return "text is \(count) characters long, but type accepts at most \(BridgeAPI.maxTypeCharacters) characters"
-            + " at a time — split it into several type calls (type appends, so each call adds the next piece)"
+            + " at a time — split it into several type calls (pass replace: false on the later calls, otherwise each call clears what the previous one typed)"
     }
 
     /// 文字列の欄の NUL の断り(MCP・ライブ操作が共有)。外部コマンドの引数へ流れると `Process` が ObjC 例外で

@@ -35,12 +35,14 @@ final class MCPBatchTests: XCTestCase {
     }
 
     /// 打ち込み先の入力欄を木に足す(type / clearInput は入力欄でない型を撃つ前に断るので、#login_btn へは打てない)
-    private func addTextField() {
+    /// `value == ""` は「ブリッジが文字が空と申告した欄」(`inputEmpty`。value は nil で来る)として組む
+    private func addTextField(value: String? = nil) {
         driver.typedTextVerified = true
         driver.snapshotResponse.elements.append(
-            ElementInfo(ref: 2, type: "TextField", identifier: "field_email", label: nil, value: nil,
+            ElementInfo(ref: 2, type: "TextField", identifier: "field_email", label: nil, value: value == "" ? nil : value,
                         placeholder: "メール", enabled: true,
-                        frame: FTRect(x: 10, y: 80, width: 300, height: 40), depth: 1))
+                        frame: FTRect(x: 10, y: 80, width: 300, height: 40), depth: 1,
+                        inputEmpty: value == "" ? true : nil))
     }
 
     // MARK: - 段の内訳(mcp-rpc.log の phases)
@@ -68,18 +70,18 @@ final class MCPBatchTests: XCTestCase {
     func testEmptyTextWithReplaceEmptiesTheField() async throws {
         addTextField()
         let text = body(try await server.call(tool: "ft_batch",
-                                              args: steps("type '#field_email' '' replace: true")))
-        XCTAssertTrue(text.contains("(replace)"), text)
+                                              args: steps("type '#field_email' ''")))
+        XCTAssertFalse(text.contains("(append)"), text)
         XCTAssertFalse(text.contains("FAILED"), text)
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("type(") }, "\(driver.calls)")
     }
 
-    /// **replace 無しの空文字は断る**(何も起きない手なので、通すと黙って無駄な1手になる)。
+    /// **replace: false の空文字は断る**(何も起きない手なので、通すと黙って無駄な1手になる)。
     /// 断り文は代わりに撃つものを名指しする
     func testEmptyTextWithoutReplaceIsRefusedAndNamesClearInput() async {
         do {
-            _ = try await server.call(tool: "ft_batch", args: steps("type '#field' ''"))
-            XCTFail("replace 無しの空文字が通った")
+            _ = try await server.call(tool: "ft_batch", args: steps("type '#field' '' replace: false"))
+            XCTFail("replace: false の空文字が通った")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("clearInput"),
                           error.localizedDescription)
@@ -465,11 +467,23 @@ final class MCPBatchTests: XCTestCase {
     // (clearInput→type の呼び出し順・失敗時の扱いは Tests/FTCoreTests/StepExecutorTests+TextEntry.swift
     // が既に固めている)
 
+    /// 欄が空なら消去を省く(`fastReplace`。DR-361)。`fastReplace: false` なら空でも消す
+    func testTypeReplaceSkipsTheClearOnAnEmptyFieldUnlessFastReplaceIsOff() async throws {
+        addTextField(value: "")
+        _ = try await server.call(tool: "ft_batch", args: steps("type '#field_email' 'abc'"))
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("clearInput(ref:") }, "\(driver.calls)")
+        XCTAssertTrue(driver.calls.contains { $0.hasPrefix("type(ref:") }, "\(driver.calls)")
+        let before = driver.calls.count
+        _ = try await server.call(tool: "ft_batch", args: steps("type '#field_email' 'abc' fastReplace: false"))
+        XCTAssertTrue(driver.calls[before...].contains { $0.hasPrefix("clearInput(ref:") }, "\(driver.calls)")
+    }
+
     func testTypeReplaceClearsBeforeTypingInABatch() async throws {
-        addTextField()
+        addTextField(value: "old")
+        driver.clearInputEmptiesField = true
         let text = body(try await server.call(
-            tool: "ft_batch", args: steps("type '#field_email' 'abc' replace: true")))
-        XCTAssertTrue(text.contains("(replace)"), text)
+            tool: "ft_batch", args: steps("type '#field_email' 'abc'")))
+        XCTAssertFalse(text.contains("(append)"), text)
         let clearIndex = driver.calls.firstIndex { $0.hasPrefix("clearInput(ref:") }
         let typeIndex = driver.calls.firstIndex { $0.hasPrefix("type(ref:") }
         XCTAssertNotNil(clearIndex, "replace は type の前に clearInput を呼ぶこと: \(driver.calls)")
@@ -493,7 +507,7 @@ final class MCPBatchTests: XCTestCase {
         // #id の行のコメントは解決した要素の名前で書く(セレクタの言い直しにしない)
         XCTAssertTrue(draft.contains("// Tap \"ログイン\"\n"), draft)
         // 名前の無い要素はセレクタで言う
-        XCTAssertTrue(draft.contains("// Type \"abc\" into \"#field_email\"\n"), draft)
+        XCTAssertTrue(draft.contains("// Replace the content of \"#field_email\" with \"abc\"\n"), draft)
     }
 
     // MARK: - (f) ステップ数の上限を超えたら実行前に弾く

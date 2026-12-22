@@ -491,7 +491,7 @@ enum BatchStepResolver {
         // scroll 系の余白の比率(DSL も値域で縛らない。幅が潰れたら実行時の注記で言う)
         "startMarginRatio", "endMarginRatio",
     ]
-    static let boolKeys: Set<String> = ["replace", "settle", "throwsException", "containerInference", "fastSwipe"]
+    static let boolKeys: Set<String> = ["replace", "settle", "throwsException", "containerInference", "fastSwipe", "fastReplace"]
 
     private static func assign(_ raw: inout [String: Any], dictKey: String, value: BatchLineValue,
                                command: String, displayName: String) throws {

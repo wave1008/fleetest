@@ -91,10 +91,11 @@ final class TextInputPathTableMCPTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
-    /// ft_batch の type: 空文字は replace: true のときだけ通す
-    func testBatchTypeRefusesEmptyTextWithoutReplace() throws {
+    /// ft_batch の type: 空文字は追記(`replace: false`)のときだけ断る。既定(置き換え)と明示の `replace: true` は通す
+    func testBatchTypeRefusesEmptyTextOnlyWhenAppending() throws {
         let builder = try XCTUnwrap(MCPServer.batchStepBuilders["type"])
-        XCTAssertNil(try? builder.build(["text": ""]))
+        XCTAssertNil(try? builder.build(["text": "", "replace": false]))
+        XCTAssertNotNil(try? builder.build(["text": ""]), "既定は置き換え = 空文字は欄を空にする手")
         XCTAssertNotNil(try? builder.build(["text": "", "replace": true]))
         XCTAssertNotNil(try? builder.build(["text": " "]))
     }

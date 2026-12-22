@@ -131,6 +131,8 @@ public struct ResolvedProfile: Sendable {
     public let containerInference: Bool
     /// スワイプの高速化(RunProfileDocument.fastSwipe。**既定 true**)
     public let fastSwipe: Bool
+    /// type の replace の消去を欄が空なら省く高速化(RunProfileDocument.fastReplace。**既定 true**)
+    public let fastReplace: Bool
     /// OCR を使ったテキストの可視性検証の実効値(RunProfileDocument.ocrTextVisibilityCheck。既定 true)
     public let ocrTextVisibilityCheck: Bool
     /// RunProfileDocument.preferCheckStateClassifier の実効値(既定 true)

@@ -675,7 +675,7 @@ extension StepExecutorTests {
                        "replace 未指定では clear もその下ごしらえの snapshot も撃たないこと: \(log.entries)")
     }
 
-    /// replace: false(既定・未指定)は今までどおり clearInput を一切呼ばないこと(退行防止)
+    /// replace が nil/false(実行機の意味は追記。既定が置き換えなのは生産者の側 = DR-360)は clearInput を一切呼ばないこと(退行防止)
     func testTypeWithoutReplaceNeverCallsClearInput() async throws {
         let log = CallLog()
         let primary = FakeAppDriver(name: "primary", log: log,
@@ -1677,7 +1677,7 @@ extension StepExecutorTests {
                 primary.snapshotElements = [[refocused]]
             }
             let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.5),
-                                        uiFramework: .reactNative)
+                                        uiFramework: .reactNative, fastReplace: false)
             _ = await executor.execute(FlowStep(action: "type", locator: FlowLocator(id: "field_phone"), text: "q",
                                                 replace: true))
             let typed = log.entries.filter { $0.hasPrefix("primary.type(") }

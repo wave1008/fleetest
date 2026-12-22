@@ -26,7 +26,7 @@
 - [入力欄でない要素(ボタン等)を指すと消す前に失敗する](../commands/clear_input_ja.md#注意点) — 事前タップで送信・購入ボタンを押す事故を防ぐための失敗です。入力欄を指して書きます。
 - [値が入力を映さない欄は消した後も値が残って見える](../commands/clear_input_ja.md#注意点) — iOS の Material 3 の SearchBar 等では、OCR で欄に何も描かれていなければ注記付きで通り、ほかの文字が描かれている・伏せ字・キーボードが重なる・OCR がオフのときは失敗します。この確認は macOS 26 でも行います。
 - [空白は検証できない](../commands/clear_input_ja.md#注意点) — 空白が欠けても検出されないので、空白が意味を持つ値は `valueIs` で確認します。
-- [type は追記なので書き換えはクリアが先](../commands/clear_input_ja.md#注意点) — `type(sel, "文字列", replace: true)` でクリアと入力を1コマンドにできます。
+- [type は既定で置き換える](../commands/clear_input_ja.md#注意点) — 先に欄を空にします(入力の直前に読んだ画面で欄が空と分かれば省くので、空の欄への入力で余分にはかかりません。必ず消すなら `fastReplace: false`)。追記するときは `replace: false` を渡します(複数行の欄へ何手かに分けて入力するときに必要です)。
 - [Flutter の iOS ビルドは XCUITest ブリッジへ自動で切り替わる](../commands/clear_input_ja.md#注意点) — in-app ブリッジでは欄を消せないため、この1コマンドだけ1〜2秒余分にかかります。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/clear_input_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 
@@ -298,11 +298,11 @@
 - [Android で欄が入力を加工した形は注記だけ](../commands/type_ja.md#注意点) — 読み返しが先頭の短縮でない(英字を捨てた・整形した)ときは「the field read back …」が付いて緑のままです。
 - [Android の Flutter で1文字も描かれない入力は失敗](../commands/type_ja.md#注意点) — 入力した文字がどれも欄に描かれていなければ失敗します(macOS 27+ の OCR で確認します。OCR がオフのときは注記 `typed-text-drawn-not-checked` だけ)。
 - [数字キーボードの欄に入力した英字は注記が付くだけ](../commands/type_ja.md#注意点) — 人がそこで入力できない文字でも、ステップは成功します(iOS は inapp-boost モードの数字パッド、Android は入力タイプが数字・電話の欄)。欄が受け付ける文字は自分で確認してください。iOS の `xcuitest` モード、Android の Compose Multiplatform と Flutter の欄では注記が付きません。
-- [type("") は入力する前に失敗する](../commands/type_ja.md#注意点) — 欄を空にするなら `clearInput()` か `type("", replace: true)` を使います。dry-run では画面から読んだ値と run メモが空になるので、失敗にせず注記を付けて通します。
+- [type("", replace: false) は入力する前に失敗する](../commands/type_ja.md#注意点) — 欄を空にするなら `clearInput()` か `type("")` を使います(既定は置き換えなので空の欄になります。失敗するのは追記の `replace: false` の空の文字列だけです)。dry-run では画面から読んだ値と run メモが空になるので、失敗にせず注記を付けて通します。
 - [Android で欄が候補一覧などの下にあると入力する前に失敗する](../commands/type_ja.md#注意点) — フォーカスを当てるタップが候補を選んでしまうので、先に一覧を閉じます。
 - [入力欄でない要素(ボタン等)を指すと入力する前に失敗する](../commands/type_ja.md#注意点) — 事前タップで送信・購入ボタンを押す事故を防ぐための失敗です。入力欄を指して書きます。
-- [1000 文字を超える type は入力する前に失敗する](../commands/type_ja.md#注意点) — 長い打鍵がランナーの見張りを超えてブリッジごと落ちるのを防ぐ上限です。何回かの `type` に分けます(追記なので続きを足せます)。
-- [値の入っている欄への type は追記で、失敗しない](../commands/type_ja.md#注意点) — 置き換えるなら `replace: true` か先に `clearInput(sel)` を呼びます。
+- [1000 文字を超える type は入力する前に失敗する](../commands/type_ja.md#注意点) — 長い打鍵がランナーの見張りを超えてブリッジごと落ちるのを防ぐ上限です。何回かの `type` に分け、2回目以降に `replace: false` を付けます。
+- [値の入っている欄への `type(replace: false)` は追記で、失敗しない](../commands/type_ja.md#注意点) — 置き換えるつもりなら `replace: false` を外します。
 - [改行(\n)は OS 既定の挙動になる](../commands/type_ja.md#注意点) — iOS は Return キーで、単一行なら確定アクションが発火します。Android は文中の改行を文字として書きます。
 - [次の操作がソフトキーボードの表示を待つ](../commands/type_ja.md#注意点) — `type` はキーボードが出る前に返ることがあるため、次の操作は最大 1.5 秒待ちます。
 - [tap(入力欄) → type("文字列") の書き方に対応している](../commands/type_ja.md#注意点) — Android でフォーカスが当たらなかったときだけ、`type` が入力欄を指定して入れ直します。

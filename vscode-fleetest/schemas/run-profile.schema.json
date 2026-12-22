@@ -115,6 +115,11 @@
       "description": "スワイプを高速化するか(既定 true)。慣性を残さないゆっくりしたドラッグを UI フレームワークごとに短くする。false のときはシナリオ側の指定に関わらず常に無効。",
       "default": true
     },
+    "fastReplace": {
+      "type": "boolean",
+      "description": "空の欄への入力を高速化するか(既定 true)。type の置き換え(既定)の前の消去を、打つ前に読んだ木で欄が空と分かったときだけ省く。false のときはシナリオ側の指定に関わらず常に消す。",
+      "default": true
+    },
     "reportDir": {
       "type": "string",
       "description": "レポート出力先(プロジェクトルート相対 or 絶対。既定 \"reports\")。",

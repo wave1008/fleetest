@@ -742,6 +742,10 @@ function renderRunProfileSection(): string {
               <input type="checkbox" id="run-profile-fast-swipe">
               <label for="run-profile-fast-swipe">${t("panels.runProfile.fastSwipeLabel")}</label>
             </div>
+            <div class="modal-row profile-checkbox-row">
+              <input type="checkbox" id="run-profile-fast-replace">
+              <label for="run-profile-fast-replace">${t("panels.runProfile.fastReplaceLabel")}</label>
+            </div>
             <div class="modal-row">
               <label for="run-profile-report-dir">${t("panels.runProfile.reportDirLabel")}</label>
               <!-- 透かしは未指定時の既定(Sources/FTCore/RunProfile.swift の runDoc.reportDir ?? "reports"。runProfilePlaceholderSync.test.mjs) -->

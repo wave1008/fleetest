@@ -12,7 +12,8 @@ final class DryRunEmptyValueNoteTests: XCTestCase {
     }
 
     func testEmptyTypeGetsTheNote() {
-        let step = FlowStep(action: "type", text: "")
+        var step = FlowStep(action: "type", text: "")
+        step.replace = false
         XCTAssertEqual(FTDriveCore.dryRunEmptyValueNotes(step), [.dryRunEmptyText])
         var replacing = FlowStep(action: "type", text: "")
         replacing.replace = true

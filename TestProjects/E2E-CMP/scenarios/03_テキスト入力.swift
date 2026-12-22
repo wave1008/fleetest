@@ -224,7 +224,7 @@ class テキスト入力が正しくechoされること {
                     type("#field_multiline", "L3")
                     type("#field_password", "p")
                 }.action {
-                    type("#field_multiline", "x")
+                    type("#field_multiline", "x", replace: false)
                 }.expectation {
                     select("#field_multiline").valueIs("L3x")
                 }

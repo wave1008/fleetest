@@ -1271,6 +1271,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
         typeof value.fields.screenLooksLike === "boolean" &&
         typeof value.fields.containerInference === "boolean" &&
         typeof value.fields.fastSwipe === "boolean" &&
+        typeof value.fields.fastReplace === "boolean" &&
         typeof value.fields.ocrTextVisibilityCheck === "boolean" &&
         typeof value.fields.preferCheckStateClassifier === "boolean" &&
         typeof value.fields.iosMode === "string" && value.fields.iosMode.length > 0 &&

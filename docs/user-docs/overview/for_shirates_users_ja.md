@@ -46,7 +46,7 @@ fleetest の Swift DSL は Shirates(Classic)の慣習に準拠しています。
 | Shirates | fleetest | 備考 |
 |---|---|---|
 | `dontExist` | `notExist(sel, waitSeconds:scroll:maxSwipes:)` | `exist` の否定として読みやすい |
-| `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…", replace: true)` で「クリアしてから入力」を1コマンドにまとめられる(Shirates は2コマンドに分かれる) |
+| `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…")` は既定でクリアしてから入力します(Shirates の `sendKeys` は追記で、クリアは別のコマンドです)。Shirates と同じく追記したいときは `replace: false` を付けます |
 | `pressBack` | `back()` | 両 OS で使える(iOS はナビゲーションバーの戻るボタンが無ければエッジスワイプに落ちる) |
 | `pressHome` | `home()` | 両 OS で使える |
 | `irregularHandler { }`(ラムダ登録) | `irregularHandler(sel, dismiss:, maxDismissals:)` | ラムダではなくセレクタで宣言する形。出るかどうか決まっていないアプリ内モーダルを出るたびに自動で閉じる |

@@ -255,6 +255,20 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// **率を見たい注記**: 緑の run で増えるなら誤検知(本当は加工された入力を打ち直している)を疑う
     case typeRetyped = "type-retyped"
 
+    /// replace の消去を「欄が空」と読んで省いた(`ReplaceClearSkip`・DR-361)が、打った後の読み返しに打った文字列のほかの中身があった
+    /// (省いた判定が誤っていた)ので、消してから全文を打ち直した。**率を見たい注記**: 緑の run で増えるなら判定が合っていない
+    /// (`fastReplace: false` で常に消せる)
+    case replaceClearSkipRetyped = "replace-clear-skip-retyped"
+
+    /// replace の消去を省いた(`ReplaceClearSkip`)後の読み返しで、欄を読めなかった・木から引けなかったので、**省いた判定が正しかったか確かめていない**。
+    /// 合否は変えない(確かめられないものは通す = 既存の読み返しと同じ)。複数行の欄が打つと高さを変えて引けなくなる形など。
+    /// 前の中身が残っていないかは `valueIs` 等で別途確かめる(`fastReplace: false` で常に消せる)
+    case replaceClearSkipUnverified = "replace-clear-skip-unverified"
+
+    /// `replaceClearSkipRetyped` の後、消してから打ち直しても欄に打った文字列のほかの中身が残った。消した後なので前の中身ではなく、
+    /// アプリが足したもの(通貨記号・単位・URL 補完など整形)とみなして通した(`fastReplace: false` の回と同じ結果)
+    case replaceClearSkipExtraKept = "replace-clear-skip-extra-kept"
+
     /// 打ち直し(`TypeReadback.maxRetypes`)・末尾の追送をしても同じ形で欠けたので、アプリ側の加工とみなして受理した。
     /// 打ち直しの側は `typeRetyped` と対で立つ。**これが立つ欄は打鍵の落ちではない** —— `textIs` で値を別途確かめる
     case typeRetypeAbandoned = "type-retype-abandoned"
@@ -845,6 +859,15 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "system UI was covering the app, so this waited for it to go away before acting"
         case .typeRetyped:
             return "a keystroke was dropped mid-string, so the text was cleared and retyped"
+        case .replaceClearSkipRetyped:
+            return "the field was read as empty so replace skipped clearing it, but it held other content after typing,"
+                + " so it was cleared and the text was typed again (fastReplace: false always clears first)"
+        case .replaceClearSkipExtraKept:
+            return "after clearing the field and typing again it still held more than the typed text, so the extra content is"
+                + " taken as added by the app (formatting) and the step passed"
+        case .replaceClearSkipUnverified:
+            return "the field was read as empty so replace skipped clearing it, but the field could not be read again after typing,"
+                + " so it was not checked that nothing else was left in it (fastReplace: false always clears first)"
         case .typeRetypeAbandoned:
             return "the field still lost the same characters after they were typed again, so the value was accepted"
                 + " as input the app transforms"
@@ -1030,7 +1053,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "nothing was written under this key in this test (the memo lives inside one test)"
         case .dryRunEmptyText:
             return "the text is empty in this dry-run (values read from the screen or the run memo are empty when no device runs);"
-                + " a device run refuses typing an empty text without replace: true"
+                + " a device run refuses typing an empty text with replace: false"
         case .dryRunEmptyExpected:
             return "the expected value is empty in this dry-run (values read from the screen or the run memo are empty when no device runs);"
                 + " a dry-run does not compare it with the screen"

@@ -249,9 +249,9 @@ final class ScenarioCodeGenTests: XCTestCase {
             .contains("tap(x: 10, y: 20, settle: false)"))
         XCTAssertTrue(code(FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "a", timeout: 2,
                                     settle: false, replace: true))
-            .contains("type(\"#f\", \"a\", replace: true, settle: false, waitSeconds: 2)"))
+            .contains("type(\"#f\", \"a\", settle: false, waitSeconds: 2)"))
         XCTAssertTrue(code(FlowStep(action: "type", text: "a", settle: false))
-            .contains("type(\"a\", settle: false)"))
+            .contains("type(\"a\", replace: false, settle: false)"))
         XCTAssertTrue(code(FlowStep(action: "rotateTo", direction: "landscape", settle: false))
             .contains("rotateTo(.landscape, settle: false)"))
         XCTAssertTrue(code(FlowStep(action: "pressEnter", settle: false)).contains("pressEnter(settle: false)"))
@@ -268,27 +268,28 @@ final class ScenarioCodeGenTests: XCTestCase {
             .contains("settle"))
     }
 
-    /// replace: true のステップだけ `replace: true` を出し、未指定/false は既定ケースとして
-    /// 引数ごと出さない(両方向を確認: 出すべき/出してはいけない)
-    func testTypeEmitsReplaceOnlyWhenTrue() {
+    /// 既定が置き換え(DR-360): replace: true は引数を出さず、追記(false / 未指定 = ライブ操作の記録)だけ
+    /// `replace: false` を出す(両方向を確認: 出すべき/出してはいけない)
+    func testTypeEmitsReplaceFalseOnlyForAppend() {
         let withSelector = render([
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "new", replace: true),
         ])
-        XCTAssertTrue(withSelector.contains("type(\"#field\", \"new\", replace: true)"), withSelector)
+        XCTAssertTrue(withSelector.contains("type(\"#field\", \"new\")"), withSelector)
+        XCTAssertFalse(withSelector.contains("replace:"), withSelector)
 
         let withoutLocator = render([FlowStep(action: "type", text: "new", replace: true)])
-        XCTAssertTrue(withoutLocator.contains("type(\"new\", replace: true)"), withoutLocator)
+        XCTAssertTrue(withoutLocator.contains("type(\"new\")"), withoutLocator)
+        XCTAssertFalse(withoutLocator.contains("replace:"), withoutLocator)
 
         let unspecified = render([
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "new"),
         ])
-        XCTAssertTrue(unspecified.contains("type(\"#field\", \"new\")"), unspecified)
-        XCTAssertFalse(unspecified.contains("replace:"), unspecified)
+        XCTAssertTrue(unspecified.contains("type(\"#field\", \"new\", replace: false)"), unspecified)
 
         let explicitFalse = render([
             FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "new", replace: false),
         ])
-        XCTAssertFalse(explicitFalse.contains("replace:"), explicitFalse)
+        XCTAssertTrue(explicitFalse.contains("type(\"#field\", \"new\", replace: false)"), explicitFalse)
     }
 
     /// notExist(scroll:) も同じ規則(scroll 引数を再構成する唯一のもう1箇所)

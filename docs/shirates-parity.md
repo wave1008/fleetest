@@ -81,7 +81,7 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 
 | Shirates | fleetest | |
 |---|---|---|
-| `sendKeys` | `type("…")` / `type(sel, "…")` / `select(sel).type("…")`(掴んだ要素へ。Shirates の `TestElement.sendKeys` の形) | 🟡 **承認済み差分**: Shirates は `sendKeys` と `clearInput` が別コマンドで結合形を持たないが、fleetest は `type(sel, "…", replace: true)` でクリア+入力を1コマンドに畳める(セレクタ解決も1回で済む) |
+| `sendKeys` | `type("…", replace:fastReplace:)` / `type(sel, "…", replace:fastReplace:)` / `select(sel).type("…")`(掴んだ要素へ。Shirates の `TestElement.sendKeys` の形) | 🟡 **承認済み差分**: Shirates は `sendKeys` と `clearInput` が別コマンドで結合形を持たないが、fleetest は `type(sel, "…")` が**既定でクリアしてから入力する**(DR-360。Shirates の `sendKeys` は追記なので既定が違う。追記は `replace: false`。セレクタ解決も1回で済む) 追加の引数 `fastReplace: Bool = true`(DR-361。欄が空と読めたら消去を省く高速化の無効スイッチ。Shirates に無い)。 |
 | `pressEnter` | 同名 | ✅ |
 | `clearInput` | 同名(`clearInput()` / `clearInput(sel, …)`) | ✅ |
 | `hideKeyboard` | 同名。Android は戻るキー・iOS は木から選んだ何もない点のタップ(閉じなければ Enter) | 🟡 iOS の閉じ方が違う |

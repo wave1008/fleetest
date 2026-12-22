@@ -30,7 +30,33 @@ extension StepExecutor {
         }
         // 欄の中心が別ウィンドウの下なら焦点のタップが覆いを押す(replace は消去の段 = coveredFieldRefusal が同じ判定で断る)。
         // 焦点がすでにその欄にありキーボードが出ていれば触らずに打つので断らない
-        if isAndroid, step.replace != true,
+        // **replace の消去を省く回**(欄が空 = `ReplaceClearSkip`。DR-361)は消去の段が覆いを見ないので、ここで見る
+        var skipsReplaceClear = step.replace == true
+            && ReplaceClearSkip.skipsClear(profile: fastReplace, step: step.fastReplace, text: text, field: element)
+        // **省く判定が通りそうなときは、キャッシュを迂回して撮った木で判定し直す**(Android のキャッシュの木は編集欄の text が古いまま出る =
+        // `valueBeforeClear` の doc。実物に中身があるのに空の申告で省く形)。解決の木が迂回で撮られたかは持ち回っていない(持ち上げ・整定で
+        // 差し替わる)ので、迂回できるドライバでは常に1枚足す(従来の消去が払っていた迂回の読みと同じ費用)。
+        // **撃つ ref・以後の木もこの読みから引き直す**(撮った後に前の ref で撃たない = MN-92.4)。引き直せなければ省かず従来の消去へ
+        if skipsReplaceClear, actingDriver.supportsCacheBypass {
+            if elementLimitCeilingLatchedThisStep {
+                actingDriver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
+            }
+            let rereadStart = clock.now
+            // 読みの失敗は省かない側へ倒す。取り消しだけは握りつぶさない(同じファイルの他の撮影と同じ)
+            let reread: SnapshotResponse?
+            do { reread = try await actingDriver.snapshot(bypassingCache: true) }
+            catch is CancellationError { throw CancellationError() }
+            catch { reread = nil }
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - rereadStart)
+            if let reread, let refound = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread),
+               ReplaceClearSkip.skipsClear(profile: fastReplace, step: step.fastReplace, text: text, field: refound) {
+                element = refound
+                snapshot = reread
+            } else {
+                skipsReplaceClear = false
+            }
+        }
+        if isAndroid, step.replace != true || skipsReplaceClear,
            !(KeyboardWait.isShown(snapshot) && element.focused == true),
            let refusal = overlayWindowFieldRefusal(element, in: snapshot, step: step, verb: "type") {
             return StepOutcome(status: .failed(refusal))
@@ -51,15 +77,15 @@ extension StepExecutor {
             : (priorValue.isEmpty ? nil
                 : element.type == "secureTextField"
                     ? "the field already holds a value; a masked field may append or replace it,"
-                        + " so the result may not be what you typed. Call clearInput first if you meant to replace it"
+                        + " so the result may not be what you typed. Drop replace: false if you meant to replace it"
                     // **連結後の値を予告しない**(MCP 側の同名警告と同じ理由)——
                     // 空欄のヒント文字列が `value` に載り `placeholder` が来ないアプリ
                     // (Google メッセージの宛先欄が witness)では前の値が実在の内容ではなく、
                     // 予告は外れる。**ここでは読み返さない**(型ステップごとの往復を増やさない)
                     // ので、観測していない値は名乗らず「撃つ前に入っていた値」だけを言う
                     : "the field already held \"\(SnapshotRenderer.truncate(priorValue, 30))\";"
-                        + " type appends, so the result will not simply be what you typed."
-                        + " Call clearInput first if you meant to replace it" + Self.severalFieldsMatchedNote(step, in: snapshot.elements))
+                        + " replace: false appends, so the result will not simply be what you typed."
+                        + " Drop replace: false if you meant to replace it" + Self.severalFieldsMatchedNote(step, in: snapshot.elements))
         // **キーボードの下の欄へは打たない**。焦点を当てるタップがキーボードに
         // 当たるので焦点が移らず、**打鍵が直前に焦点のあった欄へ流れ込む**
         // (受け手の 4.7 インチ実機で実測: 市区町村の欄に住所が3回ぶん追記された。
@@ -118,7 +144,7 @@ extension StepExecutor {
         var typesIntoFocusAfterClear = false
         // **replace の消去は、容器を送る・キーボードの向こうへ届かせる段の後**(消去も欄へ焦点を当てるタップを伴う。先に撃つと
         // キーボードの下の欄で焦点のタップがキーの上になり、ブリッジが撃たずに断って赤になった = 9周目の探索 im4 F1)
-        if step.replace == true {
+        if step.replace == true, !skipsReplaceClear {
             switch try await performClearInput(element: element, step: step,
                                                actingDriver: actingDriver, in: snapshot.elements,
                                                keyboardWitness: snapshot.keyboardFrame, phase: &phase) {
@@ -202,6 +228,24 @@ extension StepExecutor {
         // (typeDriver 優先/通常/409フォールバック)で打っても、成功したら等しく次のロケータ
         // 操作へ引き継ぐ —— モードで挙動を変えない(読み返しの有無に依存しない)
         let keyboardBefore = snapshot.keyboardFrame
+        // **消去を省いた回の安全網**(失敗経路だけ。`ReplaceClearSkip`)。打った経路(typeDriver 優先/通常/409 フォールバック)の
+        // どれでも、打った後に**打ったドライバで1回読み返し**、打った文字列のほかの中身があれば消して全文を打ち直す(1回まで)。
+        // ランナー・注入器の読み返しは「撃つ前の値 + 本文」を目標にするので、判定が誤った回(撃つ前の値が実在)は一致と読んで通す = ここでしか拾えない
+        func netAfterSkippedClear(reader: AppDriver) async throws -> String? {
+            guard skipsReplaceClear else { return nil }
+            let fieldElement = element
+            let locate: (SnapshotResponse) -> ElementInfo? = { TypeReadback.match(of: fieldElement, in: $0.elements) }
+            guard case .extra(let readSnapshot, let readField) = await readSkippedClear(
+                reader: reader, locate: locate, text: text, phase: &phase) else { return nil }
+            // **消す手は読み返した木の欄の ref で撃つ**(撃つ前の木の ref は読み返しの撮影でずれうる)
+            switch try await performClearInput(element: readField, step: step, actingDriver: reader,
+                                               in: readSnapshot.elements, keyboardWitness: readSnapshot.keyboardFrame, phase: &phase) {
+            case .failed(let message): return message
+            case .cleared: break
+            }
+            return try await retypeAfterSkippedClear(reader: reader, locate: locate, text: text, phase: &phase)
+        }
+        var typedVia: AppDriver = actingDriver
         if let td = typeDriver, preferTypeDriver || text.contains("\n") {
             let routed = try await typeViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase)
             if routed.typed {
@@ -216,6 +260,9 @@ extension StepExecutor {
                 // 描かれたかの確認は主経路と同じ条件で(この経路で返すと届かない)
                 if let failure = await typedTextDrawnFailure(driver: actingDriver, element: element, elements: snapshot.elements,
                                                              step: step, text: text, fieldValue: existingValue + text, phase: &phase) {
+                    return StepOutcome(status: .failed(failure))
+                }
+                if let failure = try await netAfterSkippedClear(reader: td) {
                     return StepOutcome(status: .failed(failure))
                 }
                 // ランナーの打ち直しの申告(OKResponse.note)はこの経路でも拾う(下の主経路と同じ)
@@ -293,6 +340,10 @@ extension StepExecutor {
             // (typeDriver = xcuitest が自前で読み返し済みなので、ここでも読み返さない)
             driverFallback = Self.joinNotes("fell back to XCUITest", routed.note, td.lastActionNote,
                                             replaceFallbackNote, existingValueNote, nonInputNote)
+            typedVia = td
+        }
+        if let failure = try await netAfterSkippedClear(reader: typedVia) {
+            return StepOutcome(status: .failed(failure))
         }
         // **打った(do 成功/409フォールバックのどちらでも)ので、次のロケータ操作の解決で
         // 打つ前後のキーボードを比べる**(TypeKeyboardMark.keyboardBefore の doc)

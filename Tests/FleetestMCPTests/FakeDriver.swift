@@ -195,6 +195,9 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         if !scriptedSnapshots.isEmpty {
             let next = scriptedSnapshots.removeFirst()
             snapshotResponse = next
+            scriptConsumed = true
+        } else if failAfterScripted, scriptConsumed {
+            throw NSError(domain: "FakeDriver", code: 1, userInfo: [NSLocalizedDescriptionKey: "snapshot failed after the script ran out"])
         }
         return snapshotResponse
     }
@@ -214,9 +217,16 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         try record("snapshot(fresh)", "snapshot")
         if !scriptedSnapshots.isEmpty {
             snapshotResponse = scriptedSnapshots.removeFirst()
+            scriptConsumed = true
+        } else if failAfterScripted, scriptConsumed {
+            throw NSError(domain: "FakeDriver", code: 1, userInfo: [NSLocalizedDescriptionKey: "snapshot failed after the script ran out"])
         }
         return snapshotResponse
     }
+
+    /// true なら、台本を1枚でも読んだ後に尽きた撮り直しは投げる(読み直しの失敗の検証用)
+    var failAfterScripted = false
+    private var scriptConsumed = false
 
     /// snapshot が順に返す台本(空 = snapshotResponse を返し続ける)。
     ///
@@ -303,9 +313,13 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     /// type が投げるエラー(呼び出しは calls に積んでから投げる)。DriverError の種類で案内が変わる経路のテスト用
     var typeError: Error?
 
+    /// 打った直後の `lastActionNote`(Android の注入器が欄を読み返せたときの注記を模す)
+    var scriptedTypeNote: String?
+
     func type(ref: Int?, text: String) async throws {
         try record("type(ref:\(ref.map(String.init) ?? "nil"),text:\(text))", "type")
         if let typeError { throw typeError }
+        if let scriptedTypeNote { lastActionNote = scriptedTypeNote }
     }
 
     func swipe(_ direction: FTSwipeDirection) async throws {
@@ -434,7 +448,15 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     func clearInput(ref: Int?) async throws {
         try record("clearInput(ref:\(ref.map(String.init) ?? "nil"))", "clearInput")
         if let clearInputError { throw clearInputError }
+        if clearInputEmptiesField {
+            for i in snapshotResponse.elements.indices where ref == nil || snapshotResponse.elements[i].ref == ref {
+                snapshotResponse.elements[i].value = ""
+            }
+        }
     }
+
+    /// true なら clearInput が対象の欄の value を空にする(消した後の読み返しを本物らしくする)
+    var clearInputEmptiesField = false
 
     func screenshot() async throws -> Data {
         try record("screenshot", "screenshot")

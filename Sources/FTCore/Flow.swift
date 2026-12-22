@@ -88,7 +88,10 @@ public struct FlowStep: Codable, Sendable {
     public var containerInference: Bool?
     /// スワイプの高速化をこのステップで使うか。**切る方向だけ効く**(プロファイルが false なら true を書いても無効)。nil = プロファイルに従う
     public var fastSwipe: Bool?
-    /// type のとき: 撃つ前に同じ要素を空にする(clearInput 相当)。既定(nil/false)は追記のまま
+    /// type の replace の消去を、欄が空なら省く高速化をこのステップで使うか(DR-361)。**切る方向だけ効く**(プロファイルが false なら true を書いても無効)。nil = プロファイルに従う
+    public var fastReplace: Bool?
+    /// type のとき: 撃つ前に同じ要素を空にする(clearInput 相当)。**実行機は true のときだけ消す = nil は追記**。
+    /// 既定が置き換えなのは生産者(DSL・MCP・ft_batch)の側で、必ず明示の true/false を立てる(DR-360)。nil を出すのはライブ操作の記録(消さずに打つ = 追記)
     public var replace: Bool?
 
     /// `tap(holdSeconds:)` の既定。**0 = 通常タップ**(Shirates の `tapHoldSeconds` 準拠)。
@@ -230,6 +233,7 @@ public struct FlowStep: Codable, Sendable {
                 note: String? = nil, occlusionGuard: Bool? = nil, visibility: Visibility? = nil,
                 containerInference: Bool? = nil,
                 fastSwipe: Bool? = nil,
+                fastReplace: Bool? = nil,
                 replace: Bool? = nil,
                 scrollFrame: FlowLocator? = nil,
                 scrollFrameRect: FTRect? = nil,
@@ -284,6 +288,7 @@ public struct FlowStep: Codable, Sendable {
         self.requiresHidden = visibility == .hidden ? true : nil
         self.containerInference = containerInference
         self.fastSwipe = fastSwipe
+        self.fastReplace = fastReplace
         self.replace = replace
     }
 

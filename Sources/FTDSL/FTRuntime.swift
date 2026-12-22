@@ -425,6 +425,8 @@ public final class FTDriveCore {
                 containerInference: Bool = true,
                 // スワイプの高速化のプロファイル値(false なら常に無効)
                 fastSwipe: Bool = true,
+                // type の replace の消去を欄が空なら省く高速化のプロファイル値(false なら常に消す)
+                fastReplace: Bool = true,
                 // レスポンス計測モード(`--response-measurement`)。StepExecutor へ渡すだけ
                 responseMeasurement: Bool = false,
                 // occlusion guard 前段の Vision OCR 事前判定(`ocrTextVisibilityCheck` の実効値。
@@ -494,6 +496,7 @@ public final class FTDriveCore {
                                      uiFramework: uiFramework,
                                      containerInference: containerInference,
                                      fastSwipe: fastSwipe,
+                                     fastReplace: fastReplace,
                                      responseMeasurement: responseMeasurement,
                                      commandTimeoutSeconds: tunables.commandTimeout)
         executor.presenceOCRMode = presenceOCRResolvedMode

@@ -105,7 +105,7 @@ const RUN_PROFILE_DATA = {
     enableAnimations: false,
     responseMeasurement: false,
     containerInference: true,
-    fastSwipe: true,
+    fastSwipe: true, fastReplace: true,
     updateWebView: true,
     wipeDataOnBloat: true,
     recoverCpuFallbackToGpu: false,

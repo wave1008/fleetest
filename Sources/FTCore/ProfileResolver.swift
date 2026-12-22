@@ -519,6 +519,7 @@ public enum ProfileResolver {
             iosPreActionPing: settings.iosPreActionPing,
             containerInference: settings.containerInference,
             fastSwipe: settings.fastSwipe,
+            fastReplace: settings.fastReplace,
             ocrTextVisibilityCheck: settings.ocrTextVisibilityCheck,
             preferCheckStateClassifier: settings.preferCheckStateClassifier,
             enableAnimations: settings.enableAnimations,

@@ -67,7 +67,7 @@ final class BuildAndroidWorkersPartialFailureTests: XCTestCase {
             locale: "ja_JP",
             iosPreActionPing: true,
             containerInference: true,
-            fastSwipe: true,
+            fastSwipe: true, fastReplace: true,
             ocrTextVisibilityCheck: true,
             preferCheckStateClassifier: true,
             enableAnimations: false, responseMeasurement: false, responseRepeat: 5,

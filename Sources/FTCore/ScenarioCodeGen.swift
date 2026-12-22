@@ -184,7 +184,9 @@ public enum ScenarioCodeGen {
                 let link = step.linkText.map { ", linkText: \(literal($0))" } ?? ""
                 return "tap(\(literal(selector))\(hold)\(cap)\(inference)\(link)\(settleArg(step))\(actionWaitArg(step))\(searchScrollArgs(step)))"
             case "type":
-                let replaceArg = step.replace == true ? ", replace: true" : ""
+                // 既定が置き換え(DR-360)。追記(false / nil = ライブ操作の記録)だけ引数を出す
+                let replaceArg = (step.replace == true ? "" : ", replace: false")
+                    + (step.fastReplace == false ? ", fastReplace: false" : "")
                 // ロケータなし = フォーカス中要素へ入力(直前の tap 前提)。type("text") を出す。
                 if step.locator == nil {
                     return "type(\(literal(step.text ?? ""))\(replaceArg)\(settleArg(step)))"

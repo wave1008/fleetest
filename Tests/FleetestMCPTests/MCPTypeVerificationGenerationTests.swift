@@ -19,8 +19,8 @@ final class MCPTypeVerificationGenerationTests: XCTestCase {
                          elements: [element], truncatedCount: 0)
     }
 
-    /// clear-only + snapshotAfter: 検証の読み直しが顔ぶれの違う木(新世代)を採っても、
-    /// tap は元の世代の native ref(1)を撃ち、再現セレクタも消えない
+    /// clear-only + snapshotAfter: 検証の読み直しが顔ぶれの違う木(新世代。同じ欄は ref 5 へずれる)を採っても、
+    /// tap は読み直した木から引き直した native ref(5)を撃ち、再現セレクタも消えない
     func testClearOnlyTapAndSelectorSurviveAGenerationChangeDuringVerification() async throws {
         let driver = FakeDriver()
         let server = MCPServer(write: { _ in }, makeDriver: { _ in driver },
@@ -29,13 +29,17 @@ final class MCPTypeVerificationGenerationTests: XCTestCase {
         _ = try await server.call(tool: "ft_snapshot", args: [:])
 
         // 1枚目 = verifiedRef の撮り直し(同じ木)・以降 = 検証の読み直し(別の顔ぶれ)
-        driver.scriptedSnapshots = [tree(field(id: "search_box")), tree(field(id: "other_box"))]
+        var moved = field(id: "search_box")
+        moved.ref = 5
+        var shifted = tree(field(id: "other_box"))
+        shifted.elements.append(moved)
+        driver.scriptedSnapshots = [tree(field(id: "search_box")), shifted]
         let result = try await server.call(
-            tool: "ft_type", args: ["ref": 1, "text": "", "replace": true, "snapshotAfter": true])
+            tool: "ft_type", args: ["ref": 1, "text": "", "replace": true, "pressEnter": true, "snapshotAfter": true])
         let text = result.compactMap { $0["text"] as? String }.joined()
 
-        XCTAssertTrue(driver.calls.contains("tap(ref:1)"),
-                      "tap が新世代の base で引き直された: \(driver.calls)")
+        XCTAssertTrue(driver.calls.contains("tap(ref:5)"),
+                      "tap が読み直した木の ref で撃たれた: \(driver.calls)")
         XCTAssertTrue(text.contains("search_box"), "再現セレクタが消えた: \(text)")
     }
 }

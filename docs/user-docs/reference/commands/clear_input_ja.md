@@ -15,14 +15,12 @@
 
 ```swift
 tap("#note")
-clearInput()
-type("new content")
+clearInput()                      // フォーカス中の欄を空にする
 
-clearInput("#note")
+clearInput("#note")               // 指定した欄を空にする
+
+// type は既定で先に欄を空にするので、前に clearInput を置く必要はない
 type("#note", "new content")
-
-// clearInput + type を1コマンドにまとめる
-type("#note", "new content", replace: true)
 ```
 
 ## 注意点
@@ -39,9 +37,9 @@ type("#note", "new content", replace: true)
   この確認は macOS 26 でも行います。欄に文字が描かれているかどうかだけを見るので、文字を読み違えても誤って通ることはありません(プレースホルダを読み違えたときは失敗します)。
 - **空白は検証できません。** 空白だけの内容はアクセシビリティの値に載らないため、消えたことをツールは検証できません。`type` の後で末尾・途中の空白が欠けても検出できないので、空白が意味を持つ値は `valueIs` で確認してください。
 
-- `type` は追記なので、書き換えたいときはまずクリアします。セレクタ解決を1回で済ませたい
-  だけなら `type(sel, "文字列", replace: true)` でクリアと入力を1コマンドにまとめられます。
-  詳細は [type](./type_ja.md) 参照。
+- `type` は既定で欄の内容を置き換える(先にクリアする)ので、前に `clearInput` を置く必要はありません。
+  何も入力せずに欄を空にしたいときに `clearInput` を使います。追記したいときは `type` に
+  `replace: false` を渡します。詳細は [type](./type_ja.md) 参照。
 - **Flutter の iOS ビルド**では in-app ブリッジでは欄を消せず、この1コマンドだけ自動で
   XCUITest ブリッジへフォールバックします(1〜2秒ほど余分にかかります)。
 - **`settle: false`** を渡すと、このコマンドの操作後の「画面が落ち着くまでの待ち」を省きます(次のステップは動いている最中の画面を見ることがあります)。詳細は [tap](./tap_ja.md) 参照。

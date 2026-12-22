@@ -17,6 +17,8 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
     public var containerInference: Bool
     /// スワイプの高速化(プロファイルの `fastSwipe`)。子へは `--no-fast-swipe` で運ぶ。false なら常に無効
     public var fastSwipe: Bool
+    /// type の replace の消去を欄が空なら省く高速化(プロファイルの `fastReplace`)。子へは `--no-fast-replace` で運ぶ。false なら常に消す
+    public var fastReplace: Bool
     /// レスポンス計測モード(プロファイルの `responseMeasurement`)。子へは `--response-measurement` で運ぶ
     public var responseMeasurement: Bool
     /// 環境で正解が変わる既定の束(`defaultTimeout` 含む)。子プロセスへは `--tunables` で運ぶ
@@ -42,7 +44,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
     /// `homeOnStart` はデバイスに触る工程の設定なのでここには入れない
     public init(fm: FMConfig = FMConfig(), heal: Bool = false, occlusionOCR: Bool = true,
                 preferCheckStateClassifier: Bool = true, findImagePrewarm: Bool = true,
-                containerInference: Bool = true, fastSwipe: Bool = true, responseMeasurement: Bool = false,
+                containerInference: Bool = true, fastSwipe: Bool = true, fastReplace: Bool = true, responseMeasurement: Bool = false,
                 tunables: RunTunables = RunTunables(),
                 scenarioTimeout: Int? = nil, profileName: String? = nil,
                 orientation: FTOrientation? = nil,
@@ -55,6 +57,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
         self.findImagePrewarm = findImagePrewarm
         self.containerInference = containerInference
         self.fastSwipe = fastSwipe
+        self.fastReplace = fastReplace
         self.responseMeasurement = responseMeasurement
         self.tunables = tunables
         self.scenarioTimeout = scenarioTimeout
@@ -72,6 +75,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
                   preferCheckStateClassifier: settings.preferCheckStateClassifier,
                   containerInference: settings.containerInference,
                   fastSwipe: settings.fastSwipe,
+                  fastReplace: settings.fastReplace,
                   responseMeasurement: settings.responseMeasurement,
                   tunables: t, scenarioTimeout: settings.scenarioTimeout,
                   orientation: settings.orientation,
@@ -86,6 +90,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
                   preferCheckStateClassifier: resolved.preferCheckStateClassifier,
                   containerInference: resolved.containerInference,
                   fastSwipe: resolved.fastSwipe,
+                  fastReplace: resolved.fastReplace,
                   responseMeasurement: resolved.responseMeasurement,
                   tunables: t, scenarioTimeout: resolved.scenarioTimeout,
                   profileName: resolved.runName, orientation: resolved.orientation,
